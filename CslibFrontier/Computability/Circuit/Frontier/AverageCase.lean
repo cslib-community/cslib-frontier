@@ -50,6 +50,7 @@ with both sides of size at least `K_n` and `log K_n = o(n)`.
 * `Cslib.Circuits.Frontier.correlation_eq_two_mul_agreement_sub_one`: on finite inputs over a
   nonempty alphabet, correlation is twice agreement minus one.
 * `Cslib.Circuits.Frontier.correlation_mul_card_eq_sum`: correlation as a signed sum.
+* `Cslib.Circuits.Frontier.correlation_mul_card_slice`: correlation across uniform slices.
 * `Cslib.Circuits.Frontier.agreement_le`: agreement from the bias on a set and its complement.
 * `Cslib.Circuits.Frontier.agreement_le_of_layout`,
   `Cslib.Circuits.Frontier.agreement_le_of_unread`: the agreement of one circuit.
@@ -145,6 +146,30 @@ theorem correlation_mul_card_eq_sum [Fintype ι] [Fintype U] [DecidableEq ι] [N
     mul_neg_one, correlation_eq_two_mul_agreement_sub_one, sub_mul, mul_assoc, hagree]
   cast_linarith [(Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
     Finset.card_univ]
+
+/-- Under any product parametrization of the input cube, correlation is the uniform
+average of the correlations on the fibers of the first coordinate. -/
+theorem correlation_mul_card_slice {α κ : Type*} [Finite ι] [Finite U] [Nonempty U]
+    [Finite α] [Fintype κ] (S T : Set (ι → U)) (e : κ × (α → U) ≃ (ι → U)) :
+    correlation S T * Fintype.card κ =
+      ∑ z : κ, correlation {x | e (z, x) ∈ S} {x | e (z, x) ∈ T} := by
+  classical
+  let _ := Fintype.ofFinite ι
+  let _ := Fintype.ofFinite U
+  let _ := Fintype.ofFinite α
+  apply mul_right_cancel₀ (by positivity : (Fintype.card (α → U) : ℝ) ≠ 0)
+  have hc := Fintype.card_congr e
+  rw [Fintype.card_prod] at hc
+  rw [mul_assoc, ← Nat.cast_mul, hc, correlation_mul_card_eq_sum, Finset.sum_mul,
+    ← Equiv.sum_comp e, Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun z _ => ?_
+  rw [correlation_mul_card_eq_sum]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  split
+  · rename_i h
+    exact (ite_eq_left h).symm
+  · rename_i h
+    exact (ite_eq_right h).symm
 
 end Correlation
 

@@ -7,7 +7,8 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
+import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Routes and wires on the wrapped de Bruijn graph
@@ -39,6 +40,8 @@ bounds and an executable callback remain open under #8457.
   vertex.
 * `Cslib.PCP.wrappedDeBruijnWireGateInstance`: the wire constraint and an optional Boolean gate
   at every vertex.
+* `Cslib.PCP.wrappedDeBruijnWireGateClauses`: successor-triple clauses for the wires and gates
+  at a supplied list of vertices.
 
 ## Main results
 
@@ -57,6 +60,8 @@ bounds and an executable callback remain open under #8457.
 * `Cslib.PCP.exists_color_wrappedDeBruijnWireGateInstance_iff`: source colors extend to a valid
   coloring of the wires and the gates if and only if they extend to an assignment that is
   constant on each wired route and equals each gate on the two successor colors.
+* `Cslib.PCP.eval_wrappedDeBruijnWireGateClauses_iff`: the emitted CNF evaluates to true
+  exactly on colorings that satisfy every listed vertex.
 
 ## References
 
@@ -271,5 +276,85 @@ theorem exists_color_wrappedDeBruijnWireGateInstance_iff {k m t : ℕ} {ι : Typ
     dsimp only [WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnWireGateInstance,
       wrappedDeBruijnWireInstance] at hwire ⊢
     exact ⟨hwire, fun f hf => hgate v f hf⟩
+
+private def wireGateAcceptsBool (wire : Option (ZMod 2)) (gate : Option (Bool → Bool → Bool))
+    (colors : BitString 3) : Bool :=
+  wire.elim true (fun d => colors (if d = 0 then 1 else 2) == colors 0) &&
+    gate.elim true (fun f => colors 0 == f (colors 1) (colors 2))
+
+private theorem wireGateAcceptsBool_iff {k m : ℕ}
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (v : WrappedDeBruijnVertex k m) (colors : BitString 3) :
+    wireGateAcceptsBool (wire v) (gate v) colors = true ↔
+      (wrappedDeBruijnWireGateInstance k m wire gate).accepts v colors := by
+  cases hw : wire v <;> cases hg : gate v <;>
+    simp [wireGateAcceptsBool, wrappedDeBruijnWireGateInstance, wrappedDeBruijnWireAccepts, hw, hg]
+
+/-- Compile the wire and gate at each listed vertex by emitting one successor-triple clause
+for each rejecting color triple. The clause holds when at least one color differs from that
+triple. Vertices outside the list emit no clauses. -/
+def wrappedDeBruijnWireGateClauses {k m : ℕ} (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)) :
+    List (WrappedDeBruijnClause k m) :=
+  vertices.flatMap fun v =>
+    ((BitString.enum 3).filter
+      fun colors => !wireGateAcceptsBool (wire v) (gate v) colors).map fun colors =>
+        ⟨v, fun i => !colors i⟩
+
+/-- There are at most eight rejecting triples per listed vertex. -/
+theorem length_wrappedDeBruijnWireGateClauses_le {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)) :
+    (wrappedDeBruijnWireGateClauses vertices wire gate).length ≤ vertices.length * 8 := by
+  unfold wrappedDeBruijnWireGateClauses
+  apply List.length_flatMap_le
+  intro v _
+  rw [List.length_map]
+  exact (List.length_filter_le _ _).trans_eq (BitString.length_enum 3)
+
+private theorem exists_eq_not_iff_ne (x y : BitString 3) :
+    (∃ i, x i = !y i) ↔ x ≠ y := by
+  rw [Ne, funext_iff, not_forall]
+  exact exists_congr fun _ => Bool.eq_not_iff
+
+/-- For every coloring, the compiled CNF holds exactly when every listed wire and gate does.
+In particular this also applies when two local slots read the same vertex. -/
+theorem eval_wrappedDeBruijnWireGateClauses_iff {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (color : WrappedDeBruijnVertex k m → Bool) :
+    (wrappedDeBruijnCNFOfClauses (wrappedDeBruijnWireGateClauses vertices wire gate)).eval color =
+        true ↔ ∀ v ∈ vertices, (wrappedDeBruijnWireGateInstance k m wire gate).Valid color v := by
+  rw [← eval_wrappedDeBruijnCNFOfClauses_iff]
+  constructor
+  · intro h v hv
+    let colors : BitString 3 :=
+      ![color v, color (wrappedDeBruijnSuccessor 0 v), color (wrappedDeBruijnSuccessor 1 v)]
+    change (wrappedDeBruijnWireGateInstance k m wire gate).accepts v colors
+    rw [← wireGateAcceptsBool_iff]
+    by_contra hreject
+    let clause : WrappedDeBruijnClause k m := ⟨v, fun i => !colors i⟩
+    have hmem : clause ∈ wrappedDeBruijnWireGateClauses vertices wire gate := by
+      refine List.mem_flatMap.mpr ⟨v, hv, List.mem_map.mpr ⟨colors, ?_, rfl⟩⟩
+      apply List.mem_filter.mpr
+      refine ⟨BitString.mem_enum 3 colors, ?_⟩
+      simp [Bool.eq_false_iff.mpr hreject]
+    exact (exists_eq_not_iff_ne colors colors).mp (h v clause hmem rfl) rfl
+  · intro h v clause hmem hanchor
+    obtain ⟨u, hu, hcl⟩ := List.mem_flatMap.mp hmem
+    obtain ⟨colors, hcolors, rfl⟩ := List.mem_map.mp hcl
+    change u = v at hanchor
+    subst u
+    apply (exists_eq_not_iff_ne _ colors).mpr
+    intro hsame
+    have hpass := (wireGateAcceptsBool_iff wire gate v _).mpr (h v hu)
+    have hpass' : wireGateAcceptsBool (wire v) (gate v) colors = true :=
+      (congrArg (wireGateAcceptsBool (wire v) (gate v)) hsame).symm.trans hpass
+    have hreject := (List.mem_filter.mp hcolors).2
+    simp [hpass'] at hreject
 
 end Cslib.PCP

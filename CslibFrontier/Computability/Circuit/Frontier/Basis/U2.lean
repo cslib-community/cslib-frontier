@@ -103,7 +103,7 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
   have hA_sub : 0 ≤ A - δ_dirty := by linarith
   let C₀ : ℝ := 3 * (max 1 N₀ : ℝ) + |A| + 1
   refine ⟨C₀, fun {n k σ I} hU2 Acc c => ?_⟩
-  obtain ⟨Q, dirty, hsat, hdirty_sub, hgt1⟩ := exists_u2_saturated c hU2 (fun _ => Acc)
+  obtain ⟨Q, dirty, hsat, -, hgt1⟩ := exists_u2_saturated c hU2 (fun _ => Acc)
   set R := (hiddenNetwork c I fun _ => Acc).read.ncard
   have hfan : c.FanInAtMost 2 := hU2.fanInAtMost_two c
   have hR_le : R ≤ c.innerSize + 1 := by
@@ -158,34 +158,15 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
       fun e he => ⟨hclean3 _ (Q.quotient.src e).property he.2.1,
           hclean3 _ (Q.quotient.tgt e).property he.2.2⟩
     have hdrop_le : M_full.ncard ≤ M_clean.ncard + dirty.card := by
-      have := Fintype.ofFinite (Edge c)
-      let M_drop : Set Q.external := M_full \ M_clean
-      have hwit : ∀ e ∈ M_drop, ∃ b : dirty,
-          (⟨b.val, hdirty_sub b.property⟩ : Q.blocks) = Q.quotient.src e ∨
-            (⟨b.val, hdirty_sub b.property⟩ : Q.blocks) = Q.quotient.tgt e := by
-        rintro e ⟨heM, hnot⟩
-        by_cases hs : (Q.quotient.src e).val ∈ dirty
-        · exact ⟨⟨(Q.quotient.src e).val, hs⟩, Or.inl rfl⟩
-        · have ht : (Q.quotient.tgt e).val ∈ dirty :=
-            by_contra fun ht => hnot ⟨heM, hs, ht⟩
-          exact ⟨⟨(Q.quotient.tgt e).val, ht⟩, Or.inr rfl⟩
-      choose b_of hb_end using fun e : M_drop => hwit e.val e.property
-      have hinj : Function.Injective b_of := by
-        intro e₁ e₂ heq
-        have hBeq : (⟨(b_of e₁).val, hdirty_sub (b_of e₁).property⟩ : Q.blocks) =
-            ⟨(b_of e₂).val, hdirty_sub (b_of e₂).property⟩ := by rw [heq]
-        by_contra hne
-        have hmem₁ : (⟨(b_of e₁).val, hdirty_sub (b_of e₁).property⟩ : Q.blocks) ∈
-            ({Q.quotient.src e₁.val, Q.quotient.tgt e₁.val} : Set Q.blocks) := by
-          rcases hb_end e₁ with h | h <;> simp [h]
-        have hmem₂ : (⟨(b_of e₁).val, hdirty_sub (b_of e₁).property⟩ : Q.blocks) ∈
-            ({Q.quotient.src e₂.val, Q.quotient.tgt e₂.val} : Set Q.blocks) := by
-          rw [hBeq]; rcases hb_end e₂ with h | h <;> simp [h]
-        exact disjoint_left.mp (hM_full e₁.property.1 e₂.property.1 fun h => hne (Subtype.ext h))
-          hmem₁ hmem₂
-      have hcard_drop : (M_full \ M_clean).ncard ≤ dirty.card := by
-        have h1 := Nat.card_le_card_of_injective b_of hinj
-        rwa [Nat.card_coe_set_eq, Nat.card_eq_finsetCard] at h1
+      let D : Set Q.blocks := {v | v.val ∈ dirty}
+      have hD : D.ncard ≤ dirty.card := by
+        rw [← ncard_coe_finset]
+        exact ncard_le_ncard_of_injOn Subtype.val (fun _ hv => hv) Subtype.val_injective.injOn
+      have hsub : M_full \ M_clean ⊆ M_full ∩ Q.quotient.touching D :=
+        fun _ ⟨he, hn⟩ => ⟨he, by_contra fun h => hn ⟨he, mt Or.inl h, mt Or.inr h⟩⟩
+      have hdrop := (ncard_le_ncard hsub).trans
+        ((Q.quotient.ncard_matching_touching_le Q.quotient_loopless hM_full D).trans
+          ((min_le_left _ _).trans hD))
       have hpart := ncard_sdiff_add_ncard_of_subset (fun _ he => he.1 : M_clean ⊆ M_full)
       omega
     obtain ⟨score, pairLay, hσ⟩ := hN₀ Q.blocks Q.external Q.quotient Q.quotient_loopless

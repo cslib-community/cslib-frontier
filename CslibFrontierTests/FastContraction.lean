@@ -7,9 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAlgorithm
-import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAnalysis
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionLeaf
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLeaves
 
 /-!

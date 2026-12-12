@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 
 /-!
@@ -75,7 +75,7 @@ and the theorem here proves it.
 * `Cslib.Logic.PL.VeriPB.exists_lexLeader_le`: the optimum is preserved.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL
 
@@ -108,7 +108,7 @@ private theorem binaryValue_le_of_forall_true {x y : List Bool} (h : x.length = 
 
 /-- The terms `2^{n-i} ¬aᵢ + 2^{n-i} bᵢ` of `Cslib.Logic.PL.VeriPB.lexConstr`, for `i` from `1`
 to `n`. -/
-def lexTerms : List (Literal ℕ) → List (Literal ℕ) → List (ℕ × Literal ℕ)
+@[expose] def lexTerms : List (Literal ℕ) → List (Literal ℕ) → List (ℕ × Literal ℕ)
   | a :: as, b :: bs =>
     (2 ^ as.length, Std.Sat.Literal.negate a) :: (2 ^ as.length, b) :: lexTerms as bs
   | _, _ => []
@@ -116,7 +116,7 @@ def lexTerms : List (Literal ℕ) → List (Literal ℕ) → List (ℕ × Litera
 /-- **The lexicographic constraint** `a ⪯_lex b` on literals `a₁ … aₙ` and `b₁ … bₙ`, the single
 constraint `∑ᵢ 2^{n-i} (bᵢ - aᵢ) ≥ 0` of eq. (14) of Bogaerts, Gocht, McCreesh and Nordström,
 written with the negated literals `¬aᵢ = 1 - aᵢ` as `∑ᵢ 2^{n-i} ¬aᵢ + 2^{n-i} bᵢ ≥ 2ⁿ - 1`. -/
-def lexConstr (as bs : List (Literal ℕ)) : PBConstr := ⟨lexTerms as bs, 2 ^ as.length - 1⟩
+@[expose] def lexConstr (as bs : List (Literal ℕ)) : PBConstr := ⟨lexTerms as bs, 2 ^ as.length - 1⟩
 
 private theorem lhs_lexTerms (σ : ℕ → Bool) :
     ∀ {as bs : List (Literal ℕ)}, as.length = bs.length →
@@ -143,7 +143,7 @@ theorem slack_lexConstr {as bs : List (Literal ℕ)} (h : as.length = bs.length)
       binaryValue (bs.map (Literal.eval σ)) - binaryValue (as.map (Literal.eval σ)) := by
   have := lhs_lexTerms σ h
   have hp : 1 ≤ 2 ^ as.length := Nat.one_le_two_pow
-  simp only [PBConstr.slack, lexConstr]
+  simp only [PBConstr.slack_def, lexConstr]
   rw [Nat.cast_sub hp]
   push_cast
   omega
@@ -153,8 +153,12 @@ private theorem mem_lexTerms : ∀ {as bs : List (Literal ℕ)} {t : ℕ × Lite
   | a :: as, b :: bs, t, h => by
     simp only [lexTerms, List.mem_cons] at h
     rcases h with rfl | rfl | h
-    · left; obtain ⟨v, p⟩ := a; simp [Std.Sat.Literal.negate]
-    · right; obtain ⟨v, p⟩ := b; simp
+    · left
+      obtain ⟨v, p⟩ := a
+      simp [Std.Sat.Literal.negate]
+    · right
+      obtain ⟨v, p⟩ := b
+      simp
     · rcases mem_lexTerms h with h | h
       · exact .inl (List.mem_cons_of_mem _ h)
       · exact .inr (List.mem_cons_of_mem _ h)
@@ -164,7 +168,7 @@ private theorem mem_lexTerms : ∀ {as bs : List (Literal ℕ)} {t : ℕ × Lite
 /-! ### The lexicographic order -/
 
 /-- The positive literals of the variables `xs`. -/
-def posLits (xs : List ℕ) : List (Literal ℕ) := xs.map fun x => (x, true)
+@[expose] def posLits (xs : List ℕ) : List (Literal ℕ) := xs.map fun x => (x, true)
 
 theorem map_eval_posLits (σ : ℕ → Bool) (xs : List ℕ) :
     (posLits xs).map (Literal.eval σ) = xs.map σ := by
@@ -175,24 +179,24 @@ theorem map_eval_posLits (σ : ℕ → Bool) (xs : List ℕ) :
 specification, and the definition is the single constraint `u ⪯_lex v`
 (`Cslib.Logic.PL.VeriPB.lexConstr`), with coefficients up to `2^{n-1}`. It relates `x ⪯ y`
 exactly when `x ≤ y` lexicographically (`Cslib.Logic.PL.VeriPB.lexOrder_le_iff`). -/
-def lexOrder (n : ℕ) : Order :=
+@[expose] def lexOrder (n : ℕ) : Order :=
   ⟨List.range n, List.range' n n, [], [],
     [lexConstr (posLits (List.range n)) (posLits (List.range' n n))]⟩
 
 /-- The fresh right variables `w = 2n … 3n-1` of the transitivity proof of `lexOrder n`. -/
-def lexTransVars (n : ℕ) : TransVars := ⟨List.range' (2 * n) n, [], []⟩
+@[expose] def lexTransVars (n : ℕ) : TransVars := ⟨List.range' (2 * n) n, [], []⟩
 
 /-- The transitivity proof of `lexOrder n`: the premises `O⪯(u, v)` and `O⪯(v, w)` are `1` and
 `2`, the negated goal `#1`, `¬O⪯(u, w)`, is `3`, and the sum `1 + 2 + 3`, numbered `4`, is a
 contradiction, as the slacks `v - u`, `w - v` and at most `u - w - 1` add up to at most `-1`. -/
-def lexTransProof : OrderProof :=
+@[expose] def lexTransProof : OrderProof :=
   ⟨[.goal (.hash 1) [.pol [.id 1, .id 2, .add, .id 3, .add]] 4], none⟩
 
 /-- The reflexivity proof of `lexOrder n`, numbered after the transitivity proof: the negated
 goal `¬O⪯(u, u)`, numbered `5`, is itself a contradiction. (The checker would also accept an
 empty proof, `O⪯(u, u)` being trivially true after normalization; this explicit one is what
 VeriPB 3.0.2 accepts, as for the order `lex4` of the fixtures.) -/
-def lexReflProof : OrderProof := ⟨[.goal (.hash 1) [] 5], none⟩
+@[expose] def lexReflProof : OrderProof := ⟨[.goal (.hash 1) [] 5], none⟩
 
 private theorem lexOrder_nodup (n : ℕ) : (lexOrder n).vars.Nodup := by
   simp only [lexOrder, Order.vars, List.append_nil]
@@ -218,7 +222,7 @@ theorem slack_substC {ω : Witness} (hω : ∀ e ∈ ω, ∃ l, e.2 = .lit l) (c
   have h0 : (c.terms.map fun t => (Witness.substTerm ω t).2).sum = 0 := by
     simp [substTerm_snd hω]
   have := Witness.lhs_apply σ ω c.terms
-  simp only [PBConstr.slack, Witness.substC, h0, Nat.sub_zero] at this ⊢
+  simp only [PBConstr.slack_def, Witness.substC, h0, Nat.sub_zero] at this ⊢
   omega
 
 /-- The substitution of an order's variables by literals is a witness of literals. -/
@@ -280,14 +284,14 @@ private theorem exists_slack_instC_le {n : ℕ} {a b : List WVal} (ha : a.length
         simp only [List.mem_map]
         rintro _ ⟨w, hw, rfl⟩
         obtain ⟨x, rfl⟩ := hpos w hw
-        rfl)
+        simp [WVal.eval, Literal.eval])
     omega
   · refine ⟨fun _ => false, ?_⟩
     rw [slack_instC_lexOrder ha hb hal hbl hG, List.eq_replicate_iff.2 ⟨rfl, (by
       simp only [List.mem_map]
       rintro _ ⟨w, hw, rfl⟩
       obtain ⟨x, rfl⟩ := hpos w hw
-      rfl : ∀ c ∈ b.map (WVal.eval fun _ => false), c = false)⟩,
+      simp [WVal.eval, Literal.eval] : ∀ c ∈ b.map (WVal.eval fun _ => false), c = false)⟩,
       binaryValue_replicate_false]
     omega
 
@@ -326,13 +330,14 @@ theorem defCheck_lexOrder (n : ℕ) :
     rw [key _ _ hlr (hlr' _) P₁ (mem hP₁), key _ _ (hlr' _) (hlr' _) P₂ (mem hP₂),
       key _ _ hlr (hlr' _) G (mem hG)] at *
     omega
-  have hr : R.negate.IsContradiction := isContradiction_negate fun σ => holds_iff_slack.2 (by
-    rw [key _ _ hlr hlr R (mem hR)]; simp)
+  have hr : R.negate.IsContradiction := isContradiction_negate fun σ => holds_iff_slack.2 <| by
+    rw [key _ _ hlr hlr R (mem hR)]
+    simp
   have hnd : ((lexOrder n).vars ++ List.range' (2 * n) n).Nodup := by
     simp only [lexOrder, Order.vars, List.append_nil, List.nodup_append, List.nodup_range,
       List.mem_append, List.mem_range, List.mem_range'_1, true_and]
-    and_intros
-    all_goals first | exact List.nodup_range' | (intro a ha b hb; omega)
+    refine ⟨⟨List.nodup_range', fun a ha b hb => by omega⟩, List.nodup_range',
+      fun a ha b hb => by omega⟩
   have hwf : (lexOrder n).wellFormed = true := by
     refine Order.wellFormed_iff.2 ⟨by simp [lexOrder], lexOrder_nodup n, fun D hD t ht => ?_⟩
     simp only [lexOrder, List.nil_append, List.mem_singleton] at hD
@@ -362,8 +367,9 @@ theorem lexOrder_le_iff {n : ℕ} {x y : List Bool} (hx : x.length = n) (hy : y.
   have hnd := lexOrder_nodup n
   simp only [Order.vars, List.nodup_append] at hnd
   obtain ⟨⟨hl, hr, hlr⟩, -, -⟩ := hnd
-  have h1 : (List.range n).map ((lexOrder n).inst x y []) = x :=
-    map_assignOn hl (by simp [lexOrder, hx]) _
+  have h1 : (List.range n).map ((lexOrder n).inst x y []) = x := by
+    rw [Order.inst]
+    exact map_assignOn hl (by simp [lexOrder, hx]) _
   have h2 : (List.range' n n).map ((lexOrder n).inst x y []) = y := by
     rw [Order.inst, map_assignOn_of_disjoint (ks := (lexOrder n).left)
       (js := List.range' n n) (fun j hj hjl => hlr _ hjl _ hj rfl)]
@@ -374,6 +380,7 @@ theorem lexOrder_le_iff {n : ℕ} {x y : List Bool} (hx : x.length = n) (hy : y.
       map_eval_posLits]
     rw [h1, h2, ← binaryValue_le_iff_le (hx.trans hy.symm)]
     omega
+  rw [Order.le_iff]
   constructor
   · rintro ⟨ρ, hρ, h⟩
     obtain rfl : ρ = [] := List.length_eq_zero_iff.1 (by simpa [lexOrder] using hρ)
@@ -385,10 +392,10 @@ theorem lexOrder_le_iff {n : ℕ} {x y : List Bool} (hx : x.length = n) (hy : y.
 
 /-- The witness of a map of variables to literals, such as a symmetry `π` given by its
 non-identity part: `x ↦ π(x)` for each pair `(x, π(x))`. -/
-def Witness.ofLits (π : List (ℕ × Literal ℕ)) : Witness := π.map fun e => (e.1, .lit e.2)
+@[expose] def Witness.ofLits (π : List (ℕ × Literal ℕ)) : Witness := π.map fun e => (e.1, .lit e.2)
 
 /-- The image `ℓ↾ω` of a literal under a witness, when it is a literal; `ℓ` itself otherwise. -/
-def Witness.litImage (ω : Witness) (l : Literal ℕ) : Literal ℕ :=
+@[expose] def Witness.litImage (ω : Witness) (l : Literal ℕ) : Literal ℕ :=
   match Witness.litVal ω l with
   | .lit m => m
   | _ => l
@@ -418,7 +425,7 @@ theorem eval_litImage_ofLits (π : List (ℕ × Literal ℕ)) (σ : ℕ → Bool
   rfl
 
 /-- The lexicographic order loaded over the variables `xs`, `load_order lex xs`. -/
-def lexLoaded (xs : List ℕ) : LoadedOrder := ⟨lexOrder xs.length, posLits xs⟩
+@[expose] def lexLoaded (xs : List ℕ) : LoadedOrder := ⟨lexOrder xs.length, posLits xs⟩
 
 theorem good_lexLoaded (xs : List ℕ) : (lexLoaded xs).Good :=
   ⟨good_lexOrder _, by simp [lexLoaded, lexOrder, posLits], by simp [lexLoaded, lexOrder]⟩
@@ -426,7 +433,7 @@ theorem good_lexLoaded (xs : List ℕ) : (lexLoaded xs).Good :=
 /-- **The lex-leader constraint** `z ⪯_lex z↾π` of the map `π` of variables to literals, over the
 variables `z = xs` (eq. (20) of Bogaerts, Gocht, McCreesh and Nordström, `C_LL`, over the
 order's variables), as the single constraint `Cslib.Logic.PL.VeriPB.lexConstr`. -/
-def lexLeader (xs : List ℕ) (π : List (ℕ × Literal ℕ)) : PBConstr :=
+@[expose] def lexLeader (xs : List ℕ) (π : List (ℕ × Literal ℕ)) : PBConstr :=
   lexConstr (posLits xs) ((posLits xs).map (Witness.litImage (Witness.ofLits π)))
 
 /-- **The lex-leader constraint holds** exactly when the values of `xs` are lexicographically at
@@ -442,7 +449,7 @@ theorem holds_lexLeader_iff (xs : List ℕ) (π : List (ℕ × Literal ℕ)) (σ
 
 /-- The subproof of the `dom` step of `Cslib.Logic.PL.VeriPB.lexLeaderStep`, for the next
 number `n`. -/
-def lexLeaderItems (n : ℕ) : List RedItem :=
+@[expose] def lexLeaderItems (n : ℕ) : List RedItem :=
   [.goal (.hash 1) [.pol [.id n, .id (n + 1), .add]] (n + 2),
     .goal (.hash 2) [.pol [.id n, .id (n + 3), .add]] (n + 4)]
 
@@ -451,20 +458,20 @@ def lexLeaderItems (n : ℕ) : List RedItem :=
 `n + (n + 1)`, numbered `n + 2`; `proofgoal #2` refutes `O⪯(z, z↾ω)`, numbered `n + 3`, by the
 sum `n + (n + 3)`, numbered `n + 4`; the constraint takes the number `n + 5`. The core goals
 `D|ω` are left to the database, where a symmetry finds them. -/
-def lexLeaderStep (xs : List ℕ) (π : List (ℕ × Literal ℕ)) (n : ℕ) : TopStep :=
+@[expose] def lexLeaderStep (xs : List ℕ) (π : List (ℕ × Literal ℕ)) (n : ℕ) : TopStep :=
   .dom (lexLeader xs π) (Witness.ofLits π) (some (lexLeaderItems n)) none
 
 /-- The `dom` steps adding the lex-leader constraints of `π₁, …, πₖ` in turn, from the next
 number `n`; each takes six numbers. -/
-def lexLeaderSteps (xs : List ℕ) : List (List (ℕ × Literal ℕ)) → ℕ → List TopStep
+@[expose] def lexLeaderSteps (xs : List ℕ) : List (List (ℕ × Literal ℕ)) → ℕ → List TopStep
   | [], _ => []
   | π :: πs, n => lexLeaderStep xs π n :: lexLeaderSteps xs πs (n + 6)
 
 /-- **The symmetry-breaking proof prefix**: define the lexicographic order on `|xs|` bits under
 `name`, load it over `xs`, and add the lex-leader constraints of `π₁, …, πₖ` by `dom`, from the
 next number `n`. -/
-def symmetryBreaking (name : String) (xs : List ℕ) (πs : List (List (ℕ × Literal ℕ))) (n : ℕ) :
-    List TopStep :=
+@[expose] def symmetryBreaking (name : String) (xs : List ℕ) (πs : List (List (ℕ × Literal ℕ)))
+    (n : ℕ) : List TopStep :=
   .defOrder name (lexOrder xs.length) [] (lexTransVars xs.length) lexTransProof lexReflProof ::
     .loadOrder name (posLits xs) :: lexLeaderSteps xs πs n
 
@@ -472,13 +479,13 @@ def symmetryBreaking (name : String) (xs : List ℕ) (πs : List (List (ℕ × L
 normalized, is a constraint of `F`, normalized, up to the order of terms. For a permutation of
 literals compatible with negation, this says that `π` is a (syntactic) symmetry of `F`; it is
 what the core goals of the `dom` step need. -/
-def MapsInto (F : List PBConstr) (π : List (ℕ × Literal ℕ)) : Bool :=
+@[expose] def MapsInto (F : List PBConstr) (π : List (ℕ × Literal ℕ)) : Bool :=
   F.all fun D => F.any fun D' =>
     sameUpToOrder D'.normalize (Witness.substC (Witness.ofLits π) D.normalize).normalize
 
 /-- The constraints added by `Cslib.Logic.PL.VeriPB.lexLeaderSteps` from the number `n`, latest
 first, as the database lists them. -/
-def lexLeaderDb (xs : List ℕ) : List (List (ℕ × Literal ℕ)) → ℕ → List (ℕ × PBConstr)
+@[expose] def lexLeaderDb (xs : List ℕ) : List (List (ℕ × Literal ℕ)) → ℕ → List (ℕ × PBConstr)
   | [], _ => []
   | π :: πs, n => lexLeaderDb xs πs (n + 6) ++ [(n + 5, (lexLeader xs π).normalize)]
 
@@ -490,6 +497,61 @@ private theorem mem_lexLeaderDb {xs : List ℕ} :
     · exact ⟨n + 5, by simp [lexLeaderDb]⟩
     · obtain ⟨m, hm⟩ := mem_lexLeaderDb (xs := xs) (n := n + 6) h
       exact ⟨m, by simp [lexLeaderDb, hm]⟩
+
+/-- The two order goals of a lex-leader `dom` step are refuted by summing with `¬C`:
+`¬C + ¬O⪯(z↾ω, z)` and `¬C + O⪯(z, z↾ω)` both normalize to contradictions. -/
+private theorem lexLeader_refutations (xs : List ℕ) (π : List (ℕ × Literal ℕ)) {G₁ G₂ : PBConstr}
+    (hG₁ : (lexLoaded xs).leGoals (Witness.ofLits π) = [G₁])
+    (hG₂ : (lexLoaded xs).geGoals (Witness.ofLits π) = [G₂]) :
+    ((lexLeader xs π).negate.add G₁.negate).IsContradiction ∧
+      ((lexLeader xs π).negate.add G₂.normalize).IsContradiction := by
+  set ω := Witness.ofLits π
+  set C := lexLeader xs π
+  have hlv : ∀ w ∈ (posLits xs).map (Witness.litVal ω), ∃ l, w = .lit l :=
+    fun _ hw => let ⟨l, _, h⟩ := List.mem_map.1 hw; ⟨_, h ▸ litVal_ofLits π l⟩
+  have hl : ∀ w ∈ (posLits xs).map WVal.lit, ∃ l, w = .lit l :=
+    fun _ hw => let ⟨l, _, h⟩ := List.mem_map.1 hw; ⟨l, h.symm⟩
+  have hpos : ∀ w ∈ (posLits xs).map WVal.lit, ∃ x, w = .lit (x, true) := fun _ hw =>
+    let ⟨_, hl', h⟩ := List.mem_map.1 hw
+    let ⟨x, _, hx⟩ := List.mem_map.1 hl'
+    ⟨x, h ▸ hx ▸ rfl⟩
+  have hm1 : G₁ ∈ (lexOrder xs.length).instC ((posLits xs).map (Witness.litVal ω))
+      ((posLits xs).map WVal.lit) [] :=
+    show G₁ ∈ (lexLoaded xs).leGoals ω from hG₁.symm ▸ List.mem_singleton_self _
+  have hm2 : G₂ ∈ (lexOrder xs.length).instC ((posLits xs).map WVal.lit)
+      ((posLits xs).map (Witness.litVal ω)) [] :=
+    show G₂ ∈ (lexLoaded xs).geGoals ω from hG₂.symm ▸ List.mem_singleton_self _
+  have hC : ∀ σ, C.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
+      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
+    change (lexConstr (posLits xs) ((posLits xs).map (Witness.litImage ω))).slack σ = _
+    rw [slack_lexConstr (by simp), List.map_map, Function.comp_def]
+    simp only [ω, eval_litImage_ofLits]
+  have h₁ : ∀ σ, G₁.slack σ = binaryValue ((posLits xs).map (Literal.eval σ)) -
+      binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) := fun σ => by
+    rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hlv hl hm1,
+      LoadedOrder.map_eval_lit, LoadedOrder.map_eval_litVal]
+  have h₂ : ∀ σ, G₂.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
+      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
+    rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hl hlv hm2,
+      LoadedOrder.map_eval_lit, LoadedOrder.map_eval_litVal]
+  have hCex : ∃ τ, C.slack τ ≤ 0 := ⟨fun _ => true, by
+    rw [hC]
+    have := binaryValue_le_of_forall_true
+      (x := (posLits xs).map (Literal.eval (Witness.apply (fun _ => true) ω)))
+      (y := (posLits xs).map (Literal.eval fun _ => true)) (by simp)
+      (by simp [posLits, Literal.eval])
+    omega⟩
+  have hG₁ex := exists_slack_instC_le (by simp [posLits]) (by simp [posLits]) hlv hl (.inr hpos)
+    hm1
+  refine ⟨isContradiction_add fun σ => ?_, isContradiction_add fun σ => ?_⟩
+  · have := slack_negate_le C σ
+    have := slack_negate_le G₁ σ
+    rw [slack_normalize_of_exists hCex, slack_normalize_of_exists hG₁ex, hC, h₁] at *
+    omega
+  · have := slack_negate_le C σ
+    have := slack_normalize_le G₂ σ
+    rw [slack_normalize_of_exists hCex, hC, h₂] at *
+    omega
 
 /-- **The `dom` check accepts the lex-leader constraint** of `π` under the lexicographic order
 loaded over `xs`, whatever `xs` and `π`, provided `π` leaves the preserved variables alone, does
@@ -507,71 +569,7 @@ theorem domCheck_lexLeader {pres : Option (List ℕ)} {obj : Option Objective} {
   set C := lexLeader xs π
   obtain ⟨G₁, hG₁⟩ : ∃ G, (lexLoaded xs).leGoals ω = [G] := ⟨_, rfl⟩
   obtain ⟨G₂, hG₂⟩ : ∃ G, (lexLoaded xs).geGoals ω = [G] := ⟨_, rfl⟩
-  have hz : (posLits xs).length = xs.length := by simp [posLits]
-  have hlv : ∀ w ∈ (posLits xs).map (Witness.litVal ω), ∃ l, w = .lit l := by
-    intro w hw
-    obtain ⟨l, -, rfl⟩ := List.mem_map.1 hw
-    exact ⟨_, litVal_ofLits π l⟩
-  have hl : ∀ w ∈ (posLits xs).map WVal.lit, ∃ l, w = .lit l := by
-    intro w hw
-    obtain ⟨l, -, rfl⟩ := List.mem_map.1 hw
-    exact ⟨l, rfl⟩
-  have hpos : ∀ w ∈ (posLits xs).map WVal.lit, ∃ x, w = .lit (x, true) := by
-    intro w hw
-    obtain ⟨l, hl', rfl⟩ := List.mem_map.1 hw
-    simp only [posLits, List.mem_map] at hl'
-    obtain ⟨x, -, rfl⟩ := hl'
-    exact ⟨x, rfl⟩
-  have hm1 : G₁ ∈ (lexOrder xs.length).instC ((posLits xs).map (Witness.litVal ω))
-      ((posLits xs).map WVal.lit) [] := by
-    have : (lexLoaded xs).leGoals ω = (lexOrder xs.length).instC
-        ((posLits xs).map (Witness.litVal ω)) ((posLits xs).map WVal.lit) [] := rfl
-    rw [← this, hG₁]; exact List.mem_singleton_self _
-  have hm2 : G₂ ∈ (lexOrder xs.length).instC ((posLits xs).map WVal.lit)
-      ((posLits xs).map (Witness.litVal ω)) [] := by
-    have : (lexLoaded xs).geGoals ω = (lexOrder xs.length).instC
-        ((posLits xs).map WVal.lit) ((posLits xs).map (Witness.litVal ω)) [] := rfl
-    rw [← this, hG₂]; exact List.mem_singleton_self _
-  -- The slacks, as binary values of `z` and of `z↾ω`.
-  have hC : ∀ σ, C.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
-      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
-    change (lexConstr (posLits xs) ((posLits xs).map (Witness.litImage ω))).slack σ = _
-    rw [slack_lexConstr (by simp), List.map_map, Function.comp_def]
-    simp only [ω, eval_litImage_ofLits]
-  have h₁ : ∀ σ, G₁.slack σ = binaryValue ((posLits xs).map (Literal.eval σ)) -
-      binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) := fun σ => by
-    rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hlv hl hm1,
-      LoadedOrder.map_eval_lit,
-      LoadedOrder.map_eval_litVal]
-  have h₂ : ∀ σ, G₂.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
-      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
-    rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hl hlv hm2,
-      LoadedOrder.map_eval_lit,
-      LoadedOrder.map_eval_litVal]
-  have hCex : ∃ τ, C.slack τ ≤ 0 := ⟨fun _ => true, by
-    rw [hC]
-    have := binaryValue_le_of_forall_true
-      (x := (posLits xs).map (Literal.eval (Witness.apply (fun _ => true) ω)))
-      (y := (posLits xs).map (Literal.eval fun _ => true)) (by simp)
-      (by simp [posLits, Literal.eval])
-    omega⟩
-  have hG₁ex := exists_slack_instC_le (by simp [posLits]) (by simp [posLits]) hlv hl (.inr hpos)
-    hm1
-  -- The two refutations.
-  have hc₁ : (C.negate.add G₁.negate).IsContradiction := isContradiction_add fun σ => by
-    have := slack_negate_le C σ
-    have := slack_negate_le G₁ σ
-    rw [slack_normalize_of_exists hCex] at *
-    rw [slack_normalize_of_exists hG₁ex] at *
-    rw [hC] at *; rw [h₁] at *
-    omega
-  have hc₂ : (C.negate.add G₂.normalize).IsContradiction := isContradiction_add fun σ => by
-    have := slack_negate_le C σ
-    have := slack_normalize_le G₂ σ
-    rw [slack_normalize_of_exists hCex, hC] at *
-    rw [h₂] at *
-    omega
-  -- The objective goal is trivially true, and the core goals are in the database.
+  obtain ⟨hc₁, hc₂⟩ := lexLeader_refutations xs π hG₁ hG₂
   have hobj' : ∀ f ∈ obj, (objGoal f ω).normalize.degree = 0 := fun f hf =>
     normalize_degree_eq_zero fun σ => (holds_objGoal σ f ω).2 (hobj f hf σ)
   have hfresh : (lexLoaded xs).fresh (db ++ core) obj C ω = true := by
@@ -601,7 +599,7 @@ theorem domCheck_lexLeader {pres : Option (List ℕ)} {obj : Option Objective} {
     have : db.any (fun e' => sameUpToOrder e'.2 (Witness.substC ω e.2).normalize) = true :=
       List.any_eq_true.2 ⟨e', he', hs⟩
     simp [goalCovered, objuCovered, this]
-  simp [namesContra, lookup, hc₁, hc₂, h3, hok]
+  simp [C, namesContra, lookup, hc₁, hc₂, h3, hok]
 
 /-- **One lex-leader step is accepted** in a state with the lexicographic order loaded over `xs`:
 it adds the lex-leader constraint of `π` under the number `n + 5`, for the next number `n`. -/
@@ -665,8 +663,9 @@ private theorem exists_of_mem_initDb {F : List PBConstr} {e : ℕ × PBConstr}
 
 /-- The state after the symmetry-breaking prefix: the order defined and loaded, the lex-leader
 constraints added. -/
-def symmetryBreakingState (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ))
-    (name : String) (xs : List ℕ) (πs : List (List (ℕ × Literal ℕ))) : State :=
+@[expose] def symmetryBreakingState (F : List PBConstr) (obj : Option Objective)
+    (pres : Option (List ℕ)) (name : String) (xs : List ℕ)
+    (πs : List (List (ℕ × Literal ℕ))) : State :=
   { State.init F obj pres with
     db := lexLeaderDb xs πs (F.length + 1) ++ initDb F,
     next := F.length + 1 + 6 * πs.length,
@@ -692,7 +691,9 @@ theorem runTop_symmetryBreaking {F : List PBConstr} {obj : Option Objective}
     simp only [MapsInto, List.all_eq_true, List.any_eq_true] at this
     obtain ⟨D', hD', hs⟩ := this D hD
     obtain ⟨e', he', he'2⟩ := exists_initDb_of_mem hD'
-    exact ⟨e', he', by rw [he'2, he2]; exact hs⟩
+    exact ⟨e', he', by
+      rw [he'2, he2]
+      exact hs⟩
   have h := runTop_lexLeaderSteps (F := F) (obj := obj) (xs := xs) (πs := πs)
     (s := { State.init F obj pres with
       orders := [(name, lexOrder xs.length)], core := initDb F, order := some (lexLoaded xs),
@@ -729,7 +730,7 @@ theorem exists_lexLeader_le {F : List PBConstr} {obj : Option Objective} {xs : L
       objValue obj τ ≤ objValue obj σ := by
   obtain ⟨-, hinj⟩ := invariants_of_runTop (runTop_symmetryBreaking (pres := none)
     (name := "lex") (xs := xs) hsym (fun _ _ => rfl) hobj)
-  rcases hinj.reaches hσ with ⟨τ, hτ, hle⟩ | ⟨d, hd, -⟩
+  rcases reaches_iff.1 (hinj.reaches hσ) with ⟨τ, hτ, hle⟩ | ⟨d, hd, -⟩
   · refine ⟨τ, holds_of_allHold_initDb fun e he => hτ e (List.mem_append_right _ he),
       fun π hπ => ?_, hle⟩
     obtain ⟨m, hm⟩ := mem_lexLeaderDb (n := F.length + 1) hπ
