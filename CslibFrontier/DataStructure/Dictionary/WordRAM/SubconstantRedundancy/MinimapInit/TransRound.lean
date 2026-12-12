@@ -49,7 +49,8 @@ intermediate formalization infrastructure.
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.transRow_lt`,
-  `transSub_entry_lt`, `transMeta_entry_lt`, `reloc_row_lt`, `rowRelocEnv_valid`,
+  `base_tablesEnd_le_writeEnd`, `transSub_entry_lt`, `transMeta_entry_lt`, `reloc_row_lt`,
+  `reloc_entry_bd`, `writeBitsAt_base_step`, `rowRelocEnv_valid`,
   `transSub_disj_reloc`, `transMeta_disj_reloc`: layout bounds, `RelocEmitEnv.Valid` witness, and
   pairwise slice disjointness for transition-row slices.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.memoryCost_transRunRoundStep_pos`,
@@ -129,7 +130,8 @@ abbrev rowRelocEnv (env : MinimapBaseSubEnv) (row : ℕ) : RelocEmitEnv where
   bufOff := env.bufOff
   outOff := env.rep.relocOff + row * (2 * env.mm.nLeaf) * (2 + 2 * env.rep.slotBits)
 
-private theorem base_tablesEnd_le_writeEnd (env : MinimapBaseSubEnv) :
+/-- Shared lookup and transition tables end within `env.writeEndBit`. -/
+theorem base_tablesEnd_le_writeEnd (env : MinimapBaseSubEnv) :
     mmTablesEndOff env.mm env.rep ≤ env.writeEndBit :=
   ((le_max_left _ _).trans (le_max_left _ _)).trans ((le_max_left _ _).trans (le_max_left _ _))
 
@@ -228,19 +230,23 @@ theorem transMeta_disj_reloc {X fr row t : ℕ} {env : MinimapBaseSubEnv} (hv : 
 
 /-! ### 2. Round-commit loop (`transCommitStepProg` / `transCommitLoopProg`) -/
 
-private theorem reloc_entry_bd {X fr row j : ℕ} {env : MinimapBaseSubEnv} (hv : env.Valid X fr)
+/-- Entry `(row, j)` of `relocTab` lies within `[mmTabBitOff, mmTablesEndOff]` and strictly
+below `env.endBit`. -/
+theorem reloc_entry_bd {X fr row j : ℕ} {env : MinimapBaseSubEnv} (hv : env.Valid X fr)
     (hrow : row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf) (hj : j < 2 * env.mm.nLeaf) :
     env.mm.mmTabBitOff ≤ env.rep.relocOff +
       (row * (2 * env.mm.nLeaf) + j) * (2 + 2 * env.rep.slotBits) ∧
     env.rep.relocOff + (row * (2 * env.mm.nLeaf) + j) * (2 + 2 * env.rep.slotBits) +
-      env.rep.slotBits ≤ mmTablesEndOff env.mm env.rep := by
+      (2 + 2 * env.rep.slotBits) ≤ mmTablesEndOff env.mm env.rep ∧
+    env.rep.relocOff + (row * (2 * env.mm.nLeaf) + j) * (2 + 2 * env.rep.slotBits) <
+      env.endBit := by
   have hm := StrideOmega.mul_add_le_of_lt (s := 2 + 2 * env.rep.slotBits) hj
   have hrl := reloc_row_lt hv hrow
-  have hlo := reloc_lo_ge_tables hv
-  have h2s := hv.two_le_slotBits hv.nLeaf_pos
+  have hro := hv.relocOff_eq
+  have htb := (base_tablesEnd_le_writeEnd env).trans env.writeEndBit_le_endBit
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-  simp only [Nat.add_mul, Nat.mul_assoc] at hm hrl ⊢
-  exact ⟨by omega, by omega⟩
+  rw [Nat.add_mul]
+  exact ⟨by wram_omega, by wram_omega, by wram_omega⟩
 
 private theorem reloc_entry_disj_act {X fr row j : ℕ} {env : MinimapBaseSubEnv}
     (hv : env.Valid X fr) (hrow : row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf)
@@ -249,18 +255,19 @@ private theorem reloc_entry_disj_act {X fr row j : ℕ} {env : MinimapBaseSubEnv
       env.rep.slotBits ≤ env.actOff ∨
     env.scan.actEndBit ≤
       env.rep.relocOff + (row * (2 * env.mm.nLeaf) + j) * (2 + 2 * env.rep.slotBits) := by
-  obtain ⟨hlo, hhi⟩ := reloc_entry_bd hv hrow hj
-  exact hv.tables_act_disjoint.imp (Nat.le_trans hhi) (fun h => h.trans hlo)
+  obtain ⟨hlo, hhi, _⟩ := reloc_entry_bd hv hrow hj
+  exact hv.tables_act_disjoint.imp
+    (fun h => (Nat.add_le_add_left (by omega : env.rep.slotBits ≤ 2 + 2 * env.rep.slotBits) _).trans
+      (hhi.trans h))
+    (fun h => h.trans hlo)
 
 private theorem trans_reloc_pos_lt {env : MinimapBaseSubEnv} {X fr row r : ℕ}
     (hv : env.Valid X fr) (hrow : row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf)
     (hr : r < env.mm.nLeaf) :
     env.rep.relocOff + (row * (2 * env.mm.nLeaf) + r) * (2 + 2 * env.rep.slotBits) <
       env.writeEndBit := by
-  have hsb_pos : 0 < env.rep.slotBits :=
-    Nat.lt_of_lt_of_le (by decide) (hv.two_le_slotBits hv.nLeaf_pos)
-  obtain ⟨_, hr_hi⟩ := reloc_entry_bd hv hrow (by omega : r < 2 * env.mm.nLeaf)
-  exact lt_of_lt_of_le (Nat.lt_add_of_pos_right hsb_pos)
+  obtain ⟨_, hr_hi, _⟩ := reloc_entry_bd hv hrow (by omega : r < 2 * env.mm.nLeaf)
+  exact lt_of_lt_of_le (Nat.lt_add_of_pos_right (by omega : 0 < 2 + 2 * env.rep.slotBits))
     (hr_hi.trans (base_tablesEnd_le_writeEnd env))
 
 private def transCommitStepProg : (MinimapBaseSubEnv × TransRowArgs) × ℕ → Memory.Prog ℕ := fun x =>
@@ -312,15 +319,9 @@ private theorem realizes_transCommitStep :
     have hmul_rel := Nat.le_mul_of_pos_right (row * (2 * env.mm.nLeaf) + r)
       (Nat.add_pos_left (by decide : 0 < 2) (2 * env.rep.slotBits))
     have hmul_buf := Nat.le_mul_of_pos_right r (Nat.lt_of_lt_of_le (by decide) h2s)
-    have h2w : 2 + 2 * env.mm.w < 2 ^ env.mm.w := by
-      have hle : ∀ k, 6 ≤ k → 2 + 2 * k < 2 ^ k := fun k hk => by
-        induction hk with
-        | refl => decide
-        | @step m hm ih =>
-          have : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 6).trans (Nat.pow_le_pow_right two_pos hm)
-          rw [Nat.pow_succ]
-          omega
-      exact hle env.mm.w hv.six_le_w
+    have h2w : 2 + 2 * env.rep.slotBits < 2 ^ env.mm.w :=
+      (by omega : 2 + 2 * env.rep.slotBits ≤ 3 * env.rep.slotBits).trans_lt
+        (hv.three_slotBits_le_w.trans_lt Nat.lt_two_pow_self)
     have hlt_pow := hv.two_nLeaf_lt_slotBits.trans_le (Nat.pow_le_pow_right two_pos hsb_w)
     have hwe_fits : env.writeEndBit < 2 ^ env.mm.w := hwe_le.trans_lt hbe_fits
     have hfr_we := hv.frontier_writeEnd
@@ -432,7 +433,8 @@ private theorem elemTab_preserve_of_reloc {X row m : ℕ} {env : MinimapBaseSubE
       (reloc_row_disj_tables hv hrow hm_le (off := o) (width := w)
         (by wram_omega [hv.tables_elem_disjoint]))
 
-private theorem writeBitsAt_base_step {X pos width val : ℕ} {env : MinimapBaseSubEnv}
+/-- Single-write memory step and `Memory.FramedTriple` at `pos < env.writeEndBit`. -/
+theorem writeBitsAt_base_step {X pos width val : ℕ} {env : MinimapBaseSubEnv}
     {s : Memory.State} (hwf : Memory.WellFormed env.mm.w s) (hv : env.Valid X s.frontier)
     (hwid : width ≤ env.mm.w) (hlt : pos < env.writeEndBit) :
     let s' : Memory.State :=
@@ -874,7 +876,7 @@ private theorem transRunRoundStepProg_ft {X subIdx row roundIdx : ℕ} {env : Mi
   cases DynamicMatching.roundMatchOpt (scheme ⟨roundIdx, hrnd⟩) st.1 st.2 (f r).val with
   | some _ => rfl
   | none =>
-    obtain ⟨hlo, hhi⟩ := reloc_entry_bd hv hrow
+    obtain ⟨hlo, hhi, _⟩ := reloc_entry_bd hv hrow
       (Nat.lt_of_lt_of_le r.isLt (Nat.le_mul_of_pos_left _ (by decide)))
     have htb := hv.tables_buf_disjoint
     dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hlo hhi htb ⊢

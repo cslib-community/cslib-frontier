@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Certified word ports for UC Diffie–Hellman key exchange
@@ -59,103 +58,26 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM
 
-/-! ### Private low-level encodings and decoders -/
-
-private def fin2ToBool (i : Fin 2) : Bool := decide (i = 1)
-
-private def boolToFin2 (b : Bool) : Fin 2 := if b then 1 else 0
-
-private theorem boolToFin2_fin2ToBool (i : Fin 2) : boolToFin2 (fin2ToBool i) = i := by
-  fin_cases i <;> rfl
-
-private theorem fin2ToBool_boolToFin2 (b : Bool) : fin2ToBool (boolToFin2 b) = b := by
-  cases b <;> rfl
-
-private def embedOfLeftInv {α β : Type} (enc : β ↪ List Bool) (toB : α → β) (ofB : β → α)
-    (hinv : ∀ a, ofB (toB a) = a) : α ↪ List Bool where
-  toFun a := enc (toB a)
-  inj' a₁ a₂ h := by
-    rw [← hinv a₁, ← hinv a₂, enc.injective h]
-
-private def keGroupInputToBool : KeGroupInput → Bool
-  | .params => false
-  | .key => true
-
-private def boolToKeGroupInput (b : Bool) : KeGroupInput :=
-  if b then .key else .params
-
-private def encKeGroupInput : KeGroupInput ↪ List Bool :=
-  embedOfLeftInv encBool keGroupInputToBool boolToKeGroupInput fun x => by cases x <;> rfl
-
-private def keGroupInputDecoder : Decoder encKeGroupInput :=
-  Decoder.bool.map boolToKeGroupInput keGroupInputToBool
-    (fun x => by cases x <;> rfl) (fun b => by cases b <;> rfl)
-
-private def authInputToOption : AuthInput → Option (List Bool)
-  | .recv => none
-  | .send w => some w
-
-private def optionToAuthInput : Option (List Bool) → AuthInput
-  | none => .recv
-  | some w => .send w
+/-! ### Public encodings and certified word ports -/
 
 /-- Binary encoding of `AuthInput` (`recv ↦ []`, `send w ↦ true :: w`). -/
-def encAuthInput : AuthInput ↪ List Bool :=
-  embedOfLeftInv (encSilentOption encBits) authInputToOption optionToAuthInput
-    fun x => by cases x <;> rfl
+@[expose] def encAuthInput : AuthInput ↪ List Bool where
+  toFun a := encSilentOption encBits (match a with | .recv => none | .send w => some w)
+  inj' a₁ a₂ h := by
+    have h' := (encSilentOption encBits).injective h
+    cases a₁ <;> cases a₂ <;> simp_all
 
 /-- Encoding length of `encAuthInput (.send w)`. -/
 @[simp] theorem length_encAuthInput_send (w : List Bool) :
-    (encAuthInput (.send w)).length = w.length + 1 := by
-  simp [encAuthInput, embedOfLeftInv, authInputToOption]
+    (encAuthInput (.send w)).length = w.length + 1 :=
+  rfl
 
 /-- Total decoder for `encAuthInput`. -/
-def authInputDecoder : Decoder encAuthInput :=
-  (Decoder.option Decoder.bits).map optionToAuthInput authInputToOption
+@[expose] def authInputDecoder : Decoder encAuthInput :=
+  (Decoder.option Decoder.bits).map
+    (fun o => match o with | none => .recv | some w => .send w)
+    (fun x => match x with | .recv => none | .send w => some w)
     (fun x => by cases x <;> rfl) (fun o => by cases o <;> rfl)
-
-private def duplexBackdoorToPair : DuplexBackdoor → Bool × Bool
-  | .leak i => (false, fin2ToBool i)
-  | .release i => (true, fin2ToBool i)
-
-private def pairToDuplexBackdoor : Bool × Bool → DuplexBackdoor
-  | (false, b) => .leak (boolToFin2 b)
-  | (true, b) => .release (boolToFin2 b)
-
-private def encDuplexBackdoor : DuplexBackdoor ↪ List Bool :=
-  embedOfLeftInv (encProd encBool encBool) duplexBackdoorToPair pairToDuplexBackdoor
-    fun q => by cases q <;> simp [pairToDuplexBackdoor, duplexBackdoorToPair, boolToFin2_fin2ToBool]
-
-private def duplexBackdoorDecoder : Decoder encDuplexBackdoor :=
-  (Decoder.pair Decoder.bool Decoder.bool).map pairToDuplexBackdoor duplexBackdoorToPair
-    (fun q => by
-      cases q <;> simp [pairToDuplexBackdoor, duplexBackdoorToPair, boolToFin2_fin2ToBool])
-    (fun ⟨k, b⟩ => by
-      cases k <;> simp [encDuplexBackdoor, embedOfLeftInv, pairToDuplexBackdoor,
-        duplexBackdoorToPair, fin2ToBool_boolToFin2])
-
-private def keBackdoorToSum : KeBackdoor → Unit ⊕ (Bool ⊕ List Bool)
-  | .status => .inl ()
-  | .deliver i => .inr (.inl (fin2ToBool i))
-  | .setKey k => .inr (.inr k)
-
-private def sumToKeBackdoor : Unit ⊕ (Bool ⊕ List Bool) → KeBackdoor
-  | .inl () => .status
-  | .inr (.inl b) => .deliver (boolToFin2 b)
-  | .inr (.inr k) => .setKey k
-
-private def encKeBackdoor : KeBackdoor ↪ List Bool :=
-  embedOfLeftInv (encSum encUnit (encSum encBool encBits)) keBackdoorToSum sumToKeBackdoor
-    fun q => by cases q <;> simp [sumToKeBackdoor, keBackdoorToSum, boolToFin2_fin2ToBool]
-
-private def keBackdoorDecoder : Decoder encKeBackdoor :=
-  (Decoder.sum Decoder.unit (Decoder.sum Decoder.bool Decoder.bits)).map
-    sumToKeBackdoor keBackdoorToSum
-    (fun q => by cases q <;> simp [sumToKeBackdoor, keBackdoorToSum, boolToFin2_fin2ToBool])
-    (fun s => by
-      rcases s with ⟨⟩ | (b | k) <;>
-        simp [encKeBackdoor, embedOfLeftInv, sumToKeBackdoor, keBackdoorToSum,
-          fin2ToBool_boolToFin2])
 
 /-- Binary encoding of `KeGroupStatus F` in declaration field order `(desc, req0, req1)` via
 `encProd F.encDesc (encProd encBool encBool)`: framed `F.encDesc st.desc`, framed one-bit
@@ -163,22 +85,20 @@ private def keBackdoorDecoder : Decoder encKeBackdoor :=
 enc_structure encKeGroupStatus (F : DecodablePrimeOrderGroupFamily) : KeGroupStatus F where
   desc : F.encDesc, req0 : encBool, req1 : encBool
 
-private def keGroupStatusDecoder (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) : Decoder (encKeGroupStatus F) :=
-  (Decoder.pair descDecoder (Decoder.pair Decoder.bool Decoder.bool)).map
-    (fun p => { desc := p.1, req0 := p.2.1, req1 := p.2.2 })
-    (fun st => (st.desc, st.req0, st.req1))
-    (fun _ => rfl) (fun _ => rfl)
-
-/-! ### Public certified word ports -/
-
 /-- Per-party `WordPort` wrapped by `keGroupPartyPort`: encodes `KeGroupInput` as one bit
 (`params ↦ [false]`, `key ↦ [true]`) and `F.Desc ⊕ List Bool` via `encSum F.encDesc encBits`
 (`false :: F.encDesc d` for `.inl d`, `true :: k` for `.inr k`). -/
-def keGroupInputPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
-    WordPort KeGroupInput (F.Desc ⊕ List Bool) where
-  query := encKeGroupInput
-  queryDecoder := keGroupInputDecoder
+@[expose] def keGroupInputPort (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) : WordPort KeGroupInput (F.Desc ⊕ List Bool) where
+  query :=
+    { toFun := fun x => encBool (match x with | .params => false | .key => true)
+      inj' := fun a₁ a₂ h => by
+        have hb := encBool.injective h
+        cases a₁ <;> cases a₂ <;> simp_all }
+  queryDecoder :=
+    Decoder.bool.map (fun b => if b then .key else .params)
+      (fun x => match x with | .params => false | .key => true)
+      (fun x => by cases x <;> rfl) (fun b => by cases b <;> rfl)
   reply := encSum F.encDesc encBits
   replyDecoder := Decoder.sum descDecoder Decoder.bits
 
@@ -197,7 +117,7 @@ abbrev keGroupPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Deco
 
 /-- Certified per-party `WordPort` for `AuthInput → List Bool` wrapped by `duplexPartyPort` and
 multi-session duplex ports. -/
-def authInputPort : WordPort AuthInput (List Bool) where
+@[expose] def authInputPort : WordPort AuthInput (List Bool) where
   query := encAuthInput
   queryDecoder := authInputDecoder
   reply := encBits
@@ -207,15 +127,39 @@ def authInputPort : WordPort AuthInput (List Bool) where
 `Fin 2 × AuthInput` via `WordPort.party` (framed unary `encUnary i.val`, then unframed
 `encSilentOption encBits` with `recv ↦ []`, `send w ↦ true :: w`) and replies `Option (List Bool)`
 via `encSilentOption encBits`. -/
-def duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
+abbrev duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
   WordPort.party authInputPort
 
 /-- Certified backdoor `WordPort` for `fauthDuplex`: encodes `DuplexBackdoor` as a framed pair of
 booleans `(isRelease, isPartyOne)` (`leak ↦ false`, `release ↦ true`; `0 ↦ false`, `1 ↦ true`) and
 replies `Option (List Bool)` via `encSilentOption encBits`. -/
-def duplexBackdoorPort : WordPort DuplexBackdoor (Option (List Bool)) where
-  query := encDuplexBackdoor
-  queryDecoder := duplexBackdoorDecoder
+@[expose] def duplexBackdoorPort : WordPort DuplexBackdoor (Option (List Bool)) where
+  query :=
+    { toFun := fun q => encProd encBool encBool
+        (match q with | .leak i => (false, decide (i = 1)) | .release i => (true, decide (i = 1)))
+      inj' := fun a₁ a₂ h => by
+        have hp := (encProd encBool encBool).injective h
+        cases a₁ with
+        | leak i => cases a₂ with
+          | leak j =>
+            simp only [Prod.mk.injEq, true_and] at hp
+            congr 1
+            fin_cases i <;> fin_cases j <;> simp_all
+          | release j => simp only [Prod.mk.injEq, Bool.false_eq_true, false_and] at hp
+        | release i => cases a₂ with
+          | leak j => simp only [Prod.mk.injEq, Bool.true_eq_false, false_and] at hp
+          | release j =>
+            simp only [Prod.mk.injEq, true_and] at hp
+            congr 1
+            fin_cases i <;> fin_cases j <;> simp_all }
+  queryDecoder :=
+    (Decoder.pair Decoder.bool Decoder.bool).map
+      (fun p => if p.1 then .release (if p.2 then 1 else 0) else .leak (if p.2 then 1 else 0))
+      (fun q => match q with
+        | .leak i => (false, decide (i = 1))
+        | .release i => (true, decide (i = 1)))
+      (fun q => by cases q with | leak i | release i => fin_cases i <;> rfl)
+      (fun ⟨k, b⟩ => by cases k <;> cases b <;> rfl)
   reply := encSilentOption encBits
   replyDecoder := Decoder.option Decoder.bits
 
@@ -229,7 +173,7 @@ abbrev duplexNetPort : WordPort (RoutedNetQ 2 AuthInput DuplexBackdoor)
 /-- Certified unrouted network `WordPort` for `dhReal` (`DhNetQ → DhNetR F`): left branch
 (`false :: ...`) carries the parameter-read query `Unit → Option F.Desc` (`encUnit ↦ []`,
 `encSilentOption F.encDesc`), and right branch (`true :: ...`) carries `duplexNetPort`. -/
-def dhRawNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
+@[expose] def dhRawNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort DhNetQ (DhNetR F) :=
   WordPort.sum
     { query := encUnit
@@ -253,12 +197,55 @@ Wire layout:
 * *Reply `st`*: `encKeGroupStatus F st`, i.e.,
   `encProd F.encDesc (encProd encBool encBool) (st.desc, st.req0, st.req1)` — framed
   `F.encDesc st.desc`, framed one-bit `[st.req0]`, and unframed one-bit `[st.req1]`. -/
-def keBackdoorPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
-    WordPort KeBackdoor (KeGroupStatus F) where
-  query := encKeBackdoor
-  queryDecoder := keBackdoorDecoder
+@[expose] def keBackdoorPort (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) : WordPort KeBackdoor (KeGroupStatus F) where
+  query :=
+    { toFun := fun q => encSum encUnit (encSum encBool encBits)
+        (match q with
+          | .status => .inl ()
+          | .deliver i => .inr (.inl (decide (i = 1)))
+          | .setKey k => .inr (.inr k))
+      inj' := fun a₁ a₂ h => by
+        have hs := (encSum encUnit (encSum encBool encBits)).injective h
+        cases a₁ with
+        | status => cases a₂ <;> simp_all
+        | deliver i => cases a₂ with
+          | deliver j =>
+            simp only [Sum.inr.injEq, Sum.inl.injEq] at hs
+            congr 1
+            fin_cases i <;> fin_cases j <;> simp_all
+          | _ => simp_all
+        | setKey k₁ => cases a₂ with
+          | setKey k₂ =>
+            simp only [Sum.inr.injEq] at hs
+            exact congrArg _ hs
+          | _ => simp_all }
+  queryDecoder :=
+    (Decoder.sum Decoder.unit (Decoder.sum Decoder.bool Decoder.bits)).map
+      (fun s => match s with
+        | .inl () => .status
+        | .inr (.inl b) => .deliver (if b then 1 else 0)
+        | .inr (.inr k) => .setKey k)
+      (fun q => match q with
+        | .status => .inl ()
+        | .deliver i => .inr (.inl (decide (i = 1)))
+        | .setKey k => .inr (.inr k))
+      (fun q => by
+        cases q with
+        | status => rfl
+        | deliver i => fin_cases i <;> rfl
+        | setKey _ => rfl)
+      (fun s => by
+        rcases s with ⟨⟩ | (b | k)
+        · rfl
+        · cases b <;> rfl
+        · rfl)
   reply := encKeGroupStatus F
-  replyDecoder := keGroupStatusDecoder F descDecoder
+  replyDecoder :=
+    (Decoder.pair descDecoder (Decoder.pair Decoder.bool Decoder.bool)).map
+      (fun ⟨desc, req0, req1⟩ => { desc, req0, req1 })
+      (fun st => (st.desc, st.req0, st.req1))
+      (fun _ => rfl) (fun ⟨_, _, _⟩ => rfl)
 
 /-- Certified corruption-routed network `WordPort` for `fkeGroup`
 (`KeGroupNetQ → KeGroupNetR F`), built as the disjoint sum of `keGroupPartyPort` and
