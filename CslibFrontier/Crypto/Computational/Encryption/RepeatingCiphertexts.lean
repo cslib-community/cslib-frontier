@@ -12,12 +12,9 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Pointwise
@@ -69,14 +66,20 @@ This module formalizes Exercise 5.12 of
 
 * `Cslib.Crypto.SymmetricCipher.repeatCiphertextGame`: adaptive repeated-ciphertext attack game
   ([BonehShoup2023], Exercise 5.12, printed p. 211).
-* `Cslib.Crypto.SymmetricCipher.repeatToCPAAdversary`: elementary CPA wrapper around a
-  repeated-ciphertext adversary ([BonehShoup2023], Exercise 5.12, printed p. 211).
+* `Cslib.Crypto.SymmetricCipher.repeatWrapperStep`,
+  `Cslib.Crypto.SymmetricCipher.repeatToCPAAdversary`: stateful CPA oracle step and elementary CPA
+  wrapper around a repeated-ciphertext adversary ([BonehShoup2023], Exercise 5.12, printed p. 211).
+* `Cslib.Crypto.SymmetricCipher.pairWithUniform`: pairs each logged ciphertext independently with a
+  uniform `n`-bit string, characterizing Experiment `false` of `repeatToCPAAdversary`.
 
 ## Main results
 
 * `Cslib.Crypto.SymmetricCipher.isOraclePPT_repeatToCPAAdversary`,
   `Cslib.Crypto.SymmetricCipher.isQueryBounded_repeatToCPAAdversary`: strict uniform oracle-PPT
   and query-count preservation certificates for `repeatToCPAAdversary`.
+* `Cslib.Crypto.SymmetricCipher.eval_cpaGame_repeatToCPAAdversary_true`,
+  `Cslib.Crypto.SymmetricCipher.eval_cpaGame_repeatToCPAAdversary_false_eq`: exact CPA-game
+  evaluation characterizations of `repeatToCPAAdversary` in Experiments `true` and `false`.
 * `Cslib.Crypto.SymmetricCipher.succProbability_repeatCiphertextGame_le_two_mul_advantage`,
   `Cslib.Crypto.SymmetricCipher.INDCPA.negligible_repeatCiphertextGame`: quantitative reduction
   `RepeatAdv[A, E] ≤ 2 · CPAadv[B, E]` and asymptotic repeated-ciphertext security from `INDCPA`
