@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -21,7 +20,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Ring
 
 /-!
