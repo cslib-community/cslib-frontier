@@ -180,15 +180,16 @@ example : QEmulatesWithin falseProtocol falseProtocol Polynomial.X (fun _ _ _ =>
 
 /-! ### A live party distinguishes two worlds even against a quantum simulator -/
 
-/-- An honest party that returns its fixed bit in one activation. -/
-abbrev bitParty (b : Bool) :
-    QProtocol 1 Unit Bool Unit Unit (fun _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty) :=
-  fun _ _ =>
-    { State := Unit
-      init := pure ()
-      handle
-        | .inl _ => fun s => pure (some b, s)
-        | .inr _ => fun s => pure ((), s) }
+/-- The ideal functionality returns its fixed bit on every party input. -/
+abbrev bitIdeal (b : Bool) : QIdealFunctionality 1 Unit Bool Unit Unit
+    (fun _ _ => Empty) (fun _ _ => Empty) where
+  State := Unit
+  init _ _ := pure ()
+  onInput _ _ _ s := pure (some b, s)
+  onBackdoor _ _ s := pure ((), s)
+
+/-- The protocol implementing the constant-bit functionality directly. -/
+abbrev bitParty (b : Bool) := (bitIdeal b).toQProtocol
 
 private abbrev idle :
     QExecAdversary 1 Unit Bool Unit Unit Empty Unit (fun _ _ => Empty) (fun _ _ => Empty)
@@ -219,7 +220,7 @@ private theorem ask_law (b : Bool)
       rw [Machine.runFrom_map, Machine.runFrom_query]
       rw [qExecMachine_host_party_of_notMem (bitParty b) A 0 ∅ (i := 0) (by simp) ()
         (Function.Embedding.refl Empty) s]
-      simp only [bitParty, StateT.run, ProbOracleComp.simulate_pure, map_pure]
+      simp only [bitParty, QIdealFunctionality.toQProtocol, bitIdeal, StateT.run]
       change (ProbOracleComp.runWith _ (pure b) _).map Prod.fst = PMF.pure b
       rw [ProbOracleComp.runWith_pure, PMF.pure_map]
     _ = PMF.pure b := PMF.bind_const _ _
@@ -227,7 +228,7 @@ private theorem ask_law (b : Bool)
 /-- The honest party's reply distinguishes the two protocols against every quantum simulator. -/
 theorem not_emulatesWithin_bit (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (hε : ε 0 1 0 < 1) :
-    ¬ QEmulatesWithin (bitParty true) (bitParty false) g ε := by
+    ¬ QEmulatesWithin (bitParty true) (bitIdeal false).toQProtocol g ε := by
   intro h
   obtain ⟨S, _, _, _, hadv⟩ := h Empty Unit (fun _ _ => Empty) idle 0
     (fun _ _ => ⟨OracleComp.IsCostBounded.pure _ _, fun q => q.elim⟩)
@@ -245,7 +246,7 @@ theorem not_emulatesUpTo_bit (g r : Polynomial ℕ)
     (sim : QSimulatorMap 1 Unit Bool Unit Unit Unit Unit
       (fun _ _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty))
     (red : QReductionMap 1 Unit Bool Unit Unit (fun _ _ => Empty) (fun _ _ => Empty) Gs) :
-    ¬ QEmulatesUpTo (bitParty true) (bitParty false) g ε Gs sim red r :=
+    ¬ QEmulatesUpTo (bitParty true) (bitIdeal false).toQProtocol g ε Gs sim red r :=
   fun h => not_emulatesWithin_bit g ε hε h.toQEmulatesWithin
 
 end CslibFrontierTests.Crypto.UCQuantumReduction
