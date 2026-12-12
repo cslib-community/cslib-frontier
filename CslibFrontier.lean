@@ -3811,6 +3811,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Connected
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceSpokes
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Memory
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
+public import CslibFrontier.Crypto.Computational.ThresholdElGamal.Security
 public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.SharedCircuitCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -7877,6 +7878,7 @@ public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.E
 public import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 public import CslibFrontier.Crypto.Primitives.FrameproofCode
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
+public import CslibFrontier.Crypto.Computational.ThresholdElGamal.Scheme
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Sparse
 public import CslibFrontier.Computability.BranchingProgram.WidthBPSharpSAT
