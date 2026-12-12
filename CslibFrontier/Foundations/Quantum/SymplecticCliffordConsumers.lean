@@ -403,16 +403,14 @@ private lemma hermPauliOp_single_submatrix_append {n K : ℕ} (hKn : K ≤ n) (i
     have hsplit : splitAppendEquiv hKn (y₁, y₂) + Pi.single i' true =
         splitAppendEquiv hKn (y₁ + Pi.single i true, y₂) := by
       funext q
-      dsimp only [splitAppendEquiv]
-      change (if h : q.val < K then y₁ ⟨q.val, h⟩ else y₂ ⟨q.val - K, _⟩) ^^
-          (Pi.single i' true : Fin n → Bool) q = _
+      simp only [splitAppendEquiv, Equiv.coe_fn_mk, Pi.add_apply]
       split_ifs with hq
       · by_cases hqi : q = i'
         · subst hqi; simp only [i', Pi.single_eq_same, Pi.add_apply]; rfl
         · have hne : (⟨q.val, hq⟩ : Fin K) ≠ i := fun h => hqi (Fin.ext (congrArg Fin.val h))
-          simp only [Pi.single_eq_of_ne hqi, Pi.add_apply, Pi.single_eq_of_ne hne, Bool.xor_false]
+          rw [Pi.single_eq_of_ne hqi, Pi.add_apply, Pi.single_eq_of_ne hne]; rfl
       · have hqi : q ≠ i' := fun h => hq (by rw [h]; exact i.isLt)
-        rw [Pi.single_eq_of_ne hqi, Bool.xor_false]
+        rw [Pi.single_eq_of_ne hqi]; exact Bool.xor_false _
     rw [hsplit, (splitAppendEquiv hKn).apply_eq_iff_eq, Prod.ext_iff]
   have hdot : (toZModSpace (Fin n)).symm b_n ⬝ᵥ splitAppendEquiv hKn (z₁, z₂) =
       (toZModSpace (Fin K)).symm b_K ⬝ᵥ z₁ := by
@@ -420,13 +418,10 @@ private lemma hermPauliOp_single_submatrix_append {n K : ℕ} (hKn : K ≤ n) (i
     · simp only [map_zero, zero_dotProduct]
     · rw [hsingle_n, hsingle_K, single_dotProduct, single_dotProduct, Bool.mul_eq_and,
         Bool.true_and, Bool.mul_eq_and, Bool.true_and]
-      dsimp only [splitAppendEquiv, i']; rw [dite_eq_left i.isLt]
+      dsimp only [splitAppendEquiv, Equiv.coe_fn_mk, i']; rw [dite_eq_left i.isLt]
   rw [hdot]
   by_cases hyz : y₂ = z₂
   · subst hyz; simp only [↓reduceIte, mul_one, hadd, and_true]
-    by_cases h1 : z₁ = y₁ + Pi.single i true
-    · rw [ite_eq_left h1, ite_eq_left h1, mul_one]
-    · rw [ite_eq_right h1, ite_eq_right h1, mul_zero, zero_mul]
   · have hf : ¬(z₁ = y₁ + Pi.single i true ∧ z₂ = y₂) := fun h => hyz h.2.symm
     rw [ite_eq_right (mt hadd.mp hf), ite_eq_right hyz, mul_zero, mul_zero]
 
@@ -446,9 +441,8 @@ theorem magicLocalHamiltonianOn_submatrix_append {n K : ℕ} (hKn : K ≤ n) (i 
   simp only [magicLocalHamiltonianOn, magicLocalHamiltonian, Matrix.submatrix_apply,
     Matrix.smul_apply, Matrix.add_apply, Matrix.kroneckerMap_apply, Matrix.one_apply,
     smul_eq_mul] at h1' h2' ⊢
-  rw [← h1', ← h2']
-  simp only [Matrix.submatrix_apply, Matrix.kroneckerMap_apply, Matrix.one_apply]
-  split_ifs <;> ring
+  simp only [h1', h2']
+  ring
 
 /-- Every check of the form `(hermPauliOp (P₁ i) + hermPauliOp (P₂ i)) / √2` squaring to `1`
 forces `pauliSymp (P₁ i) (P₂ i) = 1`. -/
@@ -467,7 +461,8 @@ theorem pauliSymp_pair_eq_one_of_checkHamiltonian {n K : ℕ} (H : CheckHamilton
         (hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
           hermPauliOp (P₂ i) * hermPauliOp (P₁ i))) = 1 := by
       rw [hhalf] at hsq
-      rw [← hsq]; congr 1
+      conv_rhs => rw [← hsq]
+      congr 1
       rw [two_smul]; abel
     have hmul2 := congrArg (fun M => (2 : ℂ) • M) h2
     rw [smul_smul, show (2 : ℂ) * (1 / 2 : ℂ) = 1 by norm_num, one_smul] at hmul2
@@ -597,7 +592,9 @@ private lemma applyTGates_branches {n : ℕ} :
         (if x ⟨k, hk⟩ then zeta8 else 1) * ψ.ofLp x := by
       change (Matrix.diagonal (tTwistDiag {⟨k, hk⟩}) *ᵥ ψ.ofLp) x = _
       rw [Matrix.mulVec_diagonal, tTwistDiag, Finset.prod_singleton]
-    rw [hdiag, Fin.prod_univ_castSucc, Fin.val_last]
+    have hidx : (⟨(Fin.last k).val, Nat.lt_of_lt_of_le (Fin.last k).isLt hk⟩ : Fin n) =
+        ⟨k, hk⟩ := Fin.ext (Fin.val_last k)
+    rw [hdiag, Fin.prod_univ_castSucc, hidx]
     ring
 
 private noncomputable def magicEmbedState (n K : ℕ) (hKn : K ≤ n) : Qubits n :=
@@ -627,8 +624,8 @@ private lemma magicEmbedState_update_ratio {n K : ℕ} (hKn : K ≤ n) (i : Fin 
   · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, one_mul]; ring
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, one_mul]
     calc (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) *
-          ∏ j ∈ Finset.univ.erase i,
-            if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1
+          (∏ j ∈ Finset.univ.erase i,
+            if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1)
         = (zeta8 * star zeta8) * ((((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) *
             ∏ j ∈ Finset.univ.erase i,
               if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1) := by
@@ -824,7 +821,7 @@ private lemma exists_destabilizer_preimage {n r : ℕ} (S : Submodule (ZMod 2) (
     { toFun := fun x => b.repr x i
       map_add' := fun x₁ x₂ => by rw [map_add, Finsupp.add_apply]
       map_smul' := fun c x => by
-        rw [map_smul, Finsupp.smul_apply, RingHom.id_apply, smul_eq_mul, smul_eq_mul] }
+        rw [map_smul, Finsupp.smul_apply, RingHom.id_apply, smul_eq_mul] }
   have hsurj : Function.Surjective (S.subtype.dualMap.comp (pauliSympToDual n)) :=
     (LinearMap.dualMap_surjective_iff.mpr S.injective_subtype).comp (pauliSympToDual_bijective n).2
   obtain ⟨p, hp⟩ := hsurj φ
@@ -1104,7 +1101,7 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
   have hinf : C.stab ⊓ L = ⊥ := by
     rw [Submodule.eq_bot_iff]; intro p ⟨hpS, hpL⟩
     dsimp only [L] at hpL
-    rw [← hrange, Submodule.mem_span_range_iff_exists_fun (ZMod 2)] at hpL
+    rw [← hrange, SetLike.mem_coe, Submodule.mem_span_range_iff_exists_fun (ZMod 2)] at hpL
     obtain ⟨c, hc⟩ := hpL
     rw [Fintype.sum_sum_type] at hc
     have h0 := symp_pair_coords_eq_zero hlbp hlbc hc.symm
@@ -1148,7 +1145,7 @@ theorem exists_stabilizerCode_cliffordEncoder {n : ℕ} (C : StabilizerCode n) :
   let stabGen : Fin (Module.finrank (ZMod 2) C.stab) → PauliVec n := fun j => (b j).val
   have hspan : Submodule.span (ZMod 2) (Set.range stabGen) = C.stab := by
     have htop := congrArg (Submodule.map C.stab.subtype) b.span_eq
-    rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype] at htop
+    rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, ← Set.range_comp] at htop
     exact htop
   have hli_stab : LinearIndependent (ZMod 2) stabGen :=
     b.linearIndependent.map' C.stab.subtype (Submodule.ker_subtype C.stab)
@@ -1245,8 +1242,8 @@ theorem exists_clifford_stabilizerVec_to_ket_zero {n : ℕ} (L : UnitStabilizerL
     have hconjX : pauliXPow a * pauliZPow (Pi.single j true) * (pauliXPow a)ᴴ =
         (signVal (a j) : ℂ) • pauliZPow (Pi.single j true) := by
       rw [(pauliXPow_isHermitian a).eq, Matrix.mul_assoc (pauliXPow a), pauliZPow_mul_pauliXPow,
-        single_dotProduct, Bool.mul_eq_and, Bool.true_and, Matrix.mul_smul, ← Matrix.mul_assoc,
-        pauliXPow_mul_self, Matrix.one_mul]
+        dotProduct_comm a (Pi.single j true), single_dotProduct, Bool.mul_eq_and, Bool.true_and,
+        Matrix.mul_smul, ← Matrix.mul_assoc, pauliXPow_mul_self, Matrix.one_mul]
     have hconj : U.val * hermPauliOp (s j) * U.valᴴ =
         (signVal (a j) : ℂ) • pauliZPow (Pi.single j true) := by
       change (pauliXPow a * U₀.val) * hermPauliOp (s j) * (pauliXPow a * U₀.val)ᴴ = _
@@ -1330,7 +1327,6 @@ theorem exists_unitStabilizerLabel_ket_zero (n : ℕ) :
     rw [hpq']
     conv_lhs => rw [hp', hq']
     rw [hermPauliOp_of_Z, hermPauliOp_of_Z, hermPauliOp_of_Z, pauliZPow_mul, ← map_add]
-    rfl
   let L₀ : UnitStabilizerLabel n :=
     { lagrangian := ⟨S₀, hiso, hdim⟩
       sign :=
