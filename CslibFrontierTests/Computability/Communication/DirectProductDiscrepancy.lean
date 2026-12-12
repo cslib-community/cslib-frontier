@@ -145,4 +145,35 @@ example :
   have h1 : (2 : ℝ) ^ 0 = 1 := by norm_num
   exact ⟨hdepth, hsol, by linarith⟩
 
+/-- Boundary checks for SDP duality at equality (`t = gamma2Dual W`, including `t = 0`) and
+bipolar duality without `0 < t` (`t = -1 < 0 = gamma2Norm 0` and `t = 0 < 1 = gamma2Norm I₁`). -/
+example :
+    (∃ (p : Fin 1 → ℝ) (q : Fin 1 → ℝ), (∀ x, 0 ≤ p x) ∧ (∀ y, 0 ≤ q y) ∧
+      (∑ x, p x) + (∑ y, q y) ≤ 2 * 0 ∧
+      (Matrix.fromBlocks (Matrix.diagonal p) (-(0 : Matrix (Fin 1) (Fin 1) ℝ))
+        (-Matrix.transpose (0 : Matrix (Fin 1) (Fin 1) ℝ)) (Matrix.diagonal q)).PosSemidef) ∧
+    (∃ (p : Fin 1 → ℝ) (q : Fin 1 → ℝ), (∀ x, 0 ≤ p x) ∧ (∀ y, 0 ≤ q y) ∧
+      (∑ x, p x) + (∑ y, q y) ≤ 2 * 1 ∧
+      (Matrix.fromBlocks (Matrix.diagonal p) (-(1 : Matrix (Fin 1) (Fin 1) ℝ))
+        (-Matrix.transpose (1 : Matrix (Fin 1) (Fin 1) ℝ)) (Matrix.diagonal q)).PosSemidef) ∧
+    (∃ W : Matrix (Fin 1) (Fin 1) ℝ, gamma2Dual W ≤ 1 ∧
+      (-1 : ℝ) < |∑ x, ∑ y, (0 : Matrix (Fin 1) (Fin 1) ℝ) x y * W x y|) ∧
+    (∃ W : Matrix (Fin 1) (Fin 1) ℝ, gamma2Dual W ≤ 1 ∧
+      (0 : ℝ) < |∑ x, ∑ y, (1 : Matrix (Fin 1) (Fin 1) ℝ) x y * W x y|) := by
+  have hI1_dual : gamma2Dual (1 : Matrix (Fin 1) (Fin 1) ℝ) ≤ 1 :=
+    (gamma2Dual_le_sum_abs _).trans_eq (by simp)
+  have h0_norm : gamma2Norm (0 : Matrix (Fin 1) (Fin 1) ℝ) = 0 :=
+    le_antisymm (gamma2Norm_le HasFactorNorm.zero) (gamma2Norm_nonneg _)
+  have hI1_norm : gamma2Norm (1 : Matrix (Fin 1) (Fin 1) ℝ) = 1 := by
+    apply le_antisymm
+    · refine gamma2Norm_le ?_
+      rw [show (1 : Matrix (Fin 1) (Fin 1) ℝ) = Matrix.of fun _ _ => (1 : ℝ) from by
+        ext i j; fin_cases i; fin_cases j; rfl]
+      simpa using HasFactorNorm.const (X := Fin 1) (Y := Fin 1) (1 : ℝ)
+    · simpa using abs_apply_le_gamma2Norm (F := (1 : Matrix (Fin 1) (Fin 1) ℝ)) 0 0
+  refine ⟨exists_posSemidef_of_gamma2Dual_le 0 ((gamma2Dual_le_sum_abs _).trans_eq (by simp)),
+    exists_posSemidef_of_gamma2Dual_le 1 hI1_dual,
+    exists_gamma2Dual_le_one_lt_abs_sum (0 : Matrix (Fin 1) (Fin 1) ℝ) (by linarith [h0_norm]),
+    exists_gamma2Dual_le_one_lt_abs_sum (1 : Matrix (Fin 1) (Fin 1) ℝ) (by linarith [hI1_norm])⟩
+
 end CslibFrontierTests.Computability.Communication.DirectProductDiscrepancy

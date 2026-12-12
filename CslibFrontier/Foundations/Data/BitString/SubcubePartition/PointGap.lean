@@ -167,11 +167,14 @@ theorem hittingDegree_gap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
     omega
 
 /-- Even the largest point count among minimal covers falls arbitrarily far below
-the hitting minimum degree optimum, at arbitrarily large deficiencies. -/
+the hitting minimum degree optimum. At arbitrarily large deficiencies `k`,
+the gap is at least half the iterated floor logarithm of `k`, minus one. -/
 theorem hittingDegree_gap_unbounded (G K : ℕ) :
     ∃ k ≥ K, 2 ≤ k ∧
-      sSup (pointCounts (fun _ => IsMinimalCover) k) + G ≤ hittingDegree k := by
-  obtain ⟨k, n, hk, hn, P, hp, _, hc, hgap⟩ := degree_point_gap_unbounded.{0} (G + 2 * K + 4)
+      sSup (pointCounts (fun _ => IsMinimalCover) k) + G ≤ hittingDegree k ∧
+      2 * sSup (pointCounts (fun _ => IsMinimalCover) k) + Nat.log 2 (Nat.log 2 k) ≤
+        2 * hittingDegree k + 2 := by
+  obtain ⟨k, n, hk, hn, hlog, P, hp, _, hc, hgap⟩ := degree_point_gap_unbounded.{0} (G + 2 * K + 4)
   obtain ⟨m, Q, hQ, _, hcQ, hf⟩ := (isGreatest_minimal_pointCount hk).1
   have hs := hgap Q hQ (by simpa using hcQ.le)
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
@@ -181,6 +184,6 @@ theorem hittingDegree_gap_unbounded (G K : ℕ) :
   have hk2 : 2 ≤ k := by omega
   obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree hc hk2 hn
   have := hs i
-  exact ⟨k, by omega, hk2, by omega⟩
+  exact ⟨k, by omega, hk2, by omega, by omega⟩
 
 end Cslib.BitString.SubcubePartition

@@ -696,7 +696,7 @@ theorem realizes_appendTailItemGen :
     rcases appendTailItem_bounds h2 with ⟨hr_i, h1_i, hptr_i, hown_i, hr1_le, ht1_le⟩
     first
     | dictSide
-    | exact fits_of_le_globalMetaLen hdict hb_pos hw hnU hU (by omega)
+    | exact fits_of_le_globalMetaLen hdict hb_pos (by omega)
 
 /-! ## Section 4: Slice-polymorphic `GlobalMeta` tail removal (`GmParams`) -/
 

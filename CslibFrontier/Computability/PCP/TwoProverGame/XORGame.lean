@@ -11,13 +11,9 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
 public import CslibFrontier.Foundations.Quantum.Clifford
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
 
 /-!
 # General XOR games, Tsirelson's vector characterization, and the Odd-Cycle game
@@ -142,11 +138,11 @@ theorem tsirelson_vectors_of_observables {S T ι : Type*} [Fintype ι] [Decidabl
   let δ (t : T) : EuclideanSpace ℂ (ι × ι) :=
     WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ (B t)) *ᵥ ψ.ofLp)
   have hγ_norm (s : S) : ‖γ s‖ = 1 :=
-    (Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self (by
+    (Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self (by
       rw [conjTranspose_kronecker, (hA_herm s).eq, conjTranspose_one, ← mul_kronecker_mul,
         hA_sq s, Matrix.mul_one, one_kronecker_one]) ψ).trans hψ
   have hδ_norm (t : T) : ‖δ t‖ = 1 :=
-    (Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self (by
+    (Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self (by
       rw [conjTranspose_kronecker, conjTranspose_one, (hB_herm t).eq, ← mul_kronecker_mul,
         Matrix.mul_one, hB_sq t, one_kronecker_one]) ψ).trans hψ
   let e : ((ι × ι) × Bool) ≃ Fin (2 * Fintype.card ι ^ 2) :=
