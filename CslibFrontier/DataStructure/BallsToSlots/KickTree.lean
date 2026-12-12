@@ -13,20 +13,12 @@ public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
-import CslibFrontier.Foundations.Data.Finset.Density
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Basic.ENNReal.BigOperators
-import Mathlib.Basic.ENNReal.Inv
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -59,8 +51,8 @@ full-independence Chernoff bounds.
 
 ## Main definitions
 * `Cslib.DataStructure.BallsToSlots.KickTree.Params`, `State`, `Params.ValidState`,
-  `effectiveDepth`, `standardParams`, `standardInsert`, `standardRun`, `slotBinExpSum`,
-  `epochPreSet`.
+  `Params.snapshotProbeBound`, `effectiveDepth`, `standardParams`, `standardInsert`,
+  `standardRun`, `slotBinExpSum`, `epochPreSet`.
 
 ## Main results
 * `max_iterLog_two_le_logLogFactor`, `logLogFactor_le_two_mul_max_iterLog_two`.
@@ -578,8 +570,8 @@ theorem binSize_le_binLoad_of_binSaturated {α : Type*} [DecidableEq α] {P : Pa
     simp only [hy₁, hy₂, Option.getD_some] at heq; subst heq; exact st.assignment.injective hy₁ hy₂
 /-- Insertion-time active-set upper bound on `x`'s probe complexity: depends only on the hash
 values on `insert x S`, independent of slot layout and of later operations not deleting `x`. -/
-def snapshotProbeBound {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α)
-    (x : α) : ℕ :=
+@[expose] def snapshotProbeBound {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    (S : Finset α) (x : α) : ℕ :=
   min (1 + P.slotBits) (1 + P.binExp (Fin.last P.depth) + ∑ i : Fin P.depth,
     if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨ (P.depthCap (f x)).val < i.val + 1 then
       P.binExp i.castSucc else 0)
@@ -1362,7 +1354,7 @@ theorem slotBinExpSum_run_map_insert_le {α : Type*} [DecidableEq α]
 from initial present set `A₀`: equals `activeSetFrom A₀ pre` at `x`'s last absent-to-present
 insertion in `epochOps` if one occurs, and `A₀.erase x` otherwise. Depends only on `A₀`,
 `epochOps`, and `x` (independent of the initial insertion permutation of `A₀`). -/
-noncomputable def epochPreSet {α : Type*} [DecidableEq α]
+@[expose] noncomputable def epochPreSet {α : Type*} [DecidableEq α]
     (A₀ : Finset α) (epochOps : List (Op α)) (x : α) : Finset α :=
   @dite (Finset α)
     (∃ p : List (Op α) × List (Op α),
@@ -1371,6 +1363,79 @@ noncomputable def epochPreSet {α : Type*} [DecidableEq α]
     (Classical.propDecidable _)
     (fun h => activeSetFrom A₀ h.choose.1)
     (fun _ => A₀.erase x)
+
+/-- When `epochOps` splits at a last absent-to-present insertion `pre ++ Op.insert x :: suf`
+(with `x ∉ activeSetFrom A₀ pre` and no later `Op.delete x` in `suf`), that split is unique and
+`epochPreSet A₀ epochOps x` equals `activeSetFrom A₀ pre`. -/
+theorem epochPreSet_eq_of_split {α : Type*} [DecidableEq α]
+    {A₀ : Finset α} {epochOps pre suf : List (Op α)} {x : α}
+    (heq : epochOps = pre ++ Op.insert x :: suf)
+    (hnin : x ∉ activeSetFrom A₀ pre)
+    (hsuf : ∀ o ∈ suf, o ≠ Op.delete x) :
+    epochPreSet A₀ epochOps x = activeSetFrom A₀ pre := by
+  have hex : ∃ p : List (Op α) × List (Op α),
+      epochOps = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x :=
+    ⟨(pre, suf), heq, hnin, hsuf⟩
+  unfold epochPreSet
+  rw [dite_eq_left hex]
+  obtain ⟨heq', hnin', hsuf'⟩ := hex.choose_spec
+  have hmem_of_no_del : ∀ {S : Finset α} {ops : List (Op α)},
+      x ∈ S → (∀ o ∈ ops, o ≠ Op.delete x) → x ∈ activeSetFrom S ops := by
+    intro S ops hx hnd
+    induction ops generalizing S with
+    | nil => exact hx
+    | cons o tl ih =>
+      refine ih ?_ fun o' ho' => hnd o' (List.mem_cons_of_mem o ho')
+      cases o with
+      | insert _ => exact Finset.mem_insert_of_mem hx
+      | delete y =>
+        exact Finset.mem_erase.mpr
+          ⟨fun h => hnd (Op.delete y) List.mem_cons_self (congrArg Op.delete h.symm), hx⟩
+      | query _ => exact hx
+  have hnot_lt : ∀ {a₁ b₁ a₂ b₂ : List (Op α)},
+      a₁ ++ Op.insert x :: b₁ = a₂ ++ Op.insert x :: b₂ →
+      (∀ o ∈ b₁, o ≠ Op.delete x) → x ∉ activeSetFrom A₀ a₂ → a₁.length < a₂.length → False := by
+    intro a₁ b₁ a₂ b₂ hab hb₁ hna₂ hlt
+    rcases List.append_eq_append_iff.mp hab with ⟨t, ha₂, hrest⟩ | ⟨t, ha₁, _⟩
+    · cases t with
+      | nil => simp [ha₂] at hlt
+      | cons o mid =>
+        simp only [List.cons_append, List.cons.injEq] at hrest
+        rcases hrest with ⟨rfl, rfl⟩
+        exact hna₂ (by
+          rw [ha₂, activeSetFrom_append, activeSetFrom_cons, stepSet_insert]
+          exact hmem_of_no_del (Finset.mem_insert_self x _) fun o' ho' =>
+            hb₁ o' (List.mem_append_left _ ho'))
+    · have := congrArg List.length ha₁
+      simp only [List.length_append] at this
+      omega
+  have hab : hex.choose.1 ++ Op.insert x :: hex.choose.2 = pre ++ Op.insert x :: suf :=
+    heq'.symm.trans heq
+  rcases lt_trichotomy hex.choose.1.length pre.length with hlt | hlen | hgt
+  · exact (hnot_lt hab hsuf' hnin hlt).elim
+  · exact congrArg (activeSetFrom A₀) (List.append_inj hab hlen).1
+  · exact (hnot_lt hab.symm hsuf hnin' hgt).elim
+
+/-- When `epochOps` has no absent-to-present insertion of `x` persisting to the end of `epochOps`,
+`epochPreSet A₀ epochOps x` equals `A₀.erase x`. -/
+theorem epochPreSet_eq_erase_of_not_split {α : Type*} [DecidableEq α]
+    {A₀ : Finset α} {epochOps : List (Op α)} {x : α}
+    (hno : ¬ ∃ pre suf : List (Op α),
+      epochOps = pre ++ Op.insert x :: suf ∧
+        x ∉ activeSetFrom A₀ pre ∧ ∀ o ∈ suf, o ≠ Op.delete x) :
+    epochPreSet A₀ epochOps x = A₀.erase x := by
+  have hno' : ¬ ∃ p : List (Op α) × List (Op α),
+      epochOps = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x :=
+    fun ⟨p, hp⟩ => hno ⟨p.1, p.2, hp⟩
+  unfold epochPreSet
+  exact dite_eq_right hno'
+
+/-- On an empty epoch continuation, `epochPreSet A₀ [] x` reduces to `A₀.erase x`. -/
+@[simp] theorem epochPreSet_nil {α : Type*} [DecidableEq α] (A₀ : Finset α) (x : α) :
+    epochPreSet A₀ [] x = A₀.erase x :=
+  epochPreSet_eq_erase_of_not_split fun ⟨_, _, h, _, _⟩ => by simp at h
 
 private theorem not_split_of_append_singleton {α : Type*} [DecidableEq α]
     {A₀ : Finset α} {init : List (Op α)} {o : Op α} {x : α}

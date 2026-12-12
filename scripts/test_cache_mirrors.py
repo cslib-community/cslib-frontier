@@ -926,6 +926,9 @@ class CandidateRevisionsTests(unittest.TestCase):
                         GIT_AUTHOR_EMAIL="fixture@example.invalid",
                         GIT_COMMITTER_EMAIL="fixture@example.invalid")
         self.git("init", "-q", "-b", "main")
+        # No background writers during the long commit sequences or fixture teardown.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
 
     def git(self, *args, timestamp=None):
         return run_git(self.root, self.env, *args, timestamp=timestamp)

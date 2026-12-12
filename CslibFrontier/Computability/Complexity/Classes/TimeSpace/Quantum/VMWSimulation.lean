@@ -372,22 +372,22 @@ private theorem signedExpectMat_bind_perm {q : ℕ} (μ : PMF (PairState q))
   · intro h; exact absurd (Finset.mem_univ _) h
 
 private theorem gateMat_hadamard_apply {q t : ℕ} (ht : t < q) (y x : Fin q → Bool) :
-    (Circuit.matrix (Circuit.ofCodes q [(true, t, [])])).val y x =
+    (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y x =
       if ∀ j, j ≠ ⟨t, ht⟩ → y j = x j then
         (if x ⟨t, ht⟩ && y ⟨t, ht⟩ then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
       else 0 := by
-  have hpg : GateCode.toPlacedGate? q (true, t, []) =
+  have hpg : GateCode.toPlacedGate? q ⟨true, t, []⟩ =
       some ⟨1, Gate.hadamard, ⟨![⟨t, ht⟩], fun i j _ => Subsingleton.elim i j⟩⟩ := by
     simp [GateCode.toPlacedGate?, ht]
-  have hrun : Circuit.run (Circuit.ofCodes q [(true, t, [])]) x =
+  have hrun : Circuit.run (Circuit.ofCodes q [⟨true, t, []⟩]) x =
       ∑ c : Bool, ((if x ⟨t, ht⟩ && c then (-1 : ℂ) else 1) *
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) • ket (Function.update x ⟨t, ht⟩ c) := by
     simpa only [Circuit.run, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hpg,
       Circuit.eval_cons, Circuit.eval_nil] using
       GateCode.eval_toPlacedGate_hadamard_ket hpg ht x
   have heq := congrArg (fun v : Qubits q => v.ofLp y) hrun
-  have hlhs : (Circuit.run (Circuit.ofCodes q [(true, t, [])]) x).ofLp y =
-      (Circuit.matrix (Circuit.ofCodes q [(true, t, [])])).val y x := by
+  have hlhs : (Circuit.run (Circuit.ofCodes q [⟨true, t, []⟩]) x).ofLp y =
+      (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y x := by
     simp only [Circuit.run, Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct,
       ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   rw [hlhs] at heq
@@ -416,8 +416,8 @@ private theorem gateMat_hadamard_apply {q t : ℕ} (ht : t < q) (y x : Fin q →
 
 private theorem hadamard_conj_apply {q t : ℕ} (ht : t < q)
     (M : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) (y y' : Fin q → Bool) :
-    ((Circuit.matrix (Circuit.ofCodes q [(true, t, [])])).val * M *
-      (Circuit.matrix (Circuit.ofCodes q [(true, t, [])])).valᴴ) y y' =
+    ((Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val * M *
+      (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).valᴴ) y y' =
       (1 / 2 : ℂ) * ∑ a : Bool, ∑ a' : Bool,
         (if (a && y ⟨t, ht⟩) ^^ (a' && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
           M (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a') := by
@@ -426,7 +426,7 @@ private theorem hadamard_conj_apply {q t : ℕ} (ht : t < q)
     norm_num
   have hinner (x' : Fin q → Bool) :
       (∑ x : Fin q → Bool,
-          (Circuit.matrix (Circuit.ofCodes q [(true, t, [])])).val y x * M x x') =
+          (Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y x * M x x') =
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * ∑ a : Bool,
           (if a && y ⟨t, ht⟩ then (-1 : ℂ) else 1) * M (Function.update y ⟨t, ht⟩ a) x' := by
     rw [sum_update_pair ⟨t, ht⟩ y _ fun x hx => by rw [gateMat_hadamard_apply ht,
@@ -445,7 +445,7 @@ private theorem hadamard_conj_apply {q t : ℕ} (ht : t < q)
         ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * ∑ a : Bool,
           (if a && y ⟨t, ht⟩ then (-1 : ℂ) else 1) *
             M (Function.update y ⟨t, ht⟩ a) (Function.update y' ⟨t, ht⟩ a')) *
-        star ((Circuit.matrix (Circuit.ofCodes q [(true, t, [])])).val y'
+        star ((Circuit.matrix (Circuit.ofCodes q [⟨true, t, []⟩])).val y'
           (Function.update y' ⟨t, ht⟩ a'))) =
       (1 / 2 : ℂ) * ∑ a' : Bool, ∑ a : Bool,
         (if (a && y ⟨t, ht⟩) ^^ (a' && y' ⟨t, ht⟩) then (-1 : ℂ) else 1) *
@@ -644,7 +644,7 @@ private theorem projBitMat_mul_conj_apply {q c : ℕ} (hc : c < q) (b : Bool)
   rw [hassoc, projBitMat_mul_mul_projBitMat hc]
 
 private theorem signedExpectMat_bind_ctrlNot {q t : ℕ} (ht : t < q) (cs : List ℕ)
-    (hwf : GateCode.WellFormed q (false, t, cs)) (μ : PMF (PairState q))
+    (hwf : GateCode.WellFormed q ⟨false, t, cs⟩) (μ : PMF (PairState q))
     (K : PairState q → PMF (PairState q)) (hdead : K .dead = PMF.pure .dead)
     (f : (Fin q → Bool) → (Fin q → Bool))
     (hf : ∀ x, f x = Function.update x ⟨t, ht⟩
@@ -653,9 +653,9 @@ private theorem signedExpectMat_bind_ctrlNot {q t : ℕ} (ht : t < q) (cs : List
     (halive : ∀ x x' σ, K (.alive x x' σ) = PMF.pure (.alive (f x) (f x') σ))
     (y y' : Fin q → Bool) :
     signedExpectMat (μ.bind K) y y' =
-      ((Circuit.matrix (Circuit.ofCodes q [(false, t, cs)])).val * signedExpectMat μ *
-        (Circuit.matrix (Circuit.ofCodes q [(false, t, cs)])).valᴴ) y y' := by
-  have hrun : ∀ x, Circuit.run (Circuit.ofCodes q [(false, t, cs)]) x = ket (f x) := fun x => by
+      ((Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).val * signedExpectMat μ *
+        (Circuit.matrix (Circuit.ofCodes q [⟨false, t, cs⟩])).valᴴ) y y' := by
+  have hrun : ∀ x, Circuit.run (Circuit.ofCodes q [⟨false, t, cs⟩]) x = ket (f x) := fun x => by
     obtain ⟨pg, hpg⟩ := Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr hwf)
     simpa only [Circuit.run, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hpg,
       Circuit.eval_cons, Circuit.eval_nil, hf] using GateCode.eval_toPlacedGate_ket hpg ht x
