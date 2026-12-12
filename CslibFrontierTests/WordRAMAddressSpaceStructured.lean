@@ -386,12 +386,8 @@ example (s : AddressSpaceStore (ULift.{1} Unit)) (hb : s.Bounded) :
     expectedTime 1 exactRandULiftProg (.init s) =
       ⨆ adv : Adv (ULift.{1} Unit) 2, ∑' t : ℕ,
         (evalRand 1 adv exactRandULiftProg t (.init s)).toOuterMeasure
-          {cfg | ∃ u, cfg = .next u} := by
-  have hle : expectedTime 1 exactRandULiftProg (.init s) ≤ 4 :=
-    (exactRandULift_solves 1 le_rfl s hb trivial).1
-  have hff : RandFaultFree 1 exactRandULiftProg (.init s) :=
-    fun _ _ hf => absurd (expectedTime_eq_top_of_fault hf) (ne_top_of_le_ne_top (by simp) hle)
-  exact hff.expectedTime_eq_tsum_next
+          {cfg | ∃ u, cfg = .next u} :=
+  ((exactRandULift_solves 1 le_rfl).faultFree hb trivial).expectedTime_eq_tsum_next
 
 namespace Rename
 
@@ -541,7 +537,7 @@ private theorem setOneThenSample_codeExecDist {ι : Type*} [DecidableEq ι] (slo
     .of_codeExecPeak (.op (by simp [Op.eval, Data.put, hfit1, x₁]) ⟨rfl, fun _ => le_rfl⟩)
   have hloop : CodeExecDist (σ := rwSig ι) (B := .exact) w (.loop (.lt 0 1) (.rand 0 1))
       x₁ peakBound ((1 + 2) / (1 / 2 : ℝ≥0∞) + 2) (loopExit g flipBitPMF x₁) :=
-    .loop_geometric I (by simp)
+    .loop_geometric I Q (by simp)
       (fun z ⟨_, hz1, hzs⟩ _ => by
         have hmap (n : ℕ) (hn : n = 1) :
             ((ProbComp.unifFin n).eval.map fun k => z.set 0 k.val) = flipBitPMF z := by
@@ -550,10 +546,8 @@ private theorem setOneThenSample_codeExecDist {ι : Type*} [DecidableEq ι] (slo
         exact (CodeExecDist.rand (w := w) (dst := 0) (src := 1) (x := z) (peakBound := peakBound)
           (fun t => by simp [hzs, peakBound])
           (show Fits w (z.regs 1) from hz1.symm ▸ hfit1)).congr_dist (hmap _ hz1) le_rfl)
-      (fun _ _ _ => le_rfl) (fun z hI hc y hy => (hinv z hI hc y hy).imp_right fun ⟨h, _⟩ =>
-        ⟨h, trivial⟩) (fun _ ⟨_, hz1, _⟩ _ => flipBitPMF_eq_one_ge_half hz1)
-      (fun _ t => by simp [x₁, Data.set, Data.init, peakBound])
-      (hx₁.imp_right fun ⟨h, _⟩ => ⟨h, trivial⟩)
+      (fun _ _ _ => le_rfl) hinv (fun _ ⟨_, hz1, _⟩ _ => flipBitPMF_eq_one_ge_half hz1)
+      (fun _ t => by simp [x₁, Data.set, Data.init, peakBound]) hx₁
   let bank' : AddressSpace :=
     ⟨(initStores slot).width, (initStores slot).frontier, Function.update (initStores slot).mem 0 1⟩
   have hw0 : (initStores slot).write? 0 1 = some bank' :=
@@ -615,9 +609,6 @@ end CodeDist
 
 namespace MapPort
 
-open scoped ENNReal
-open Cslib.WordRAM (AddressSpaceMode)
-
 universe u v
 
 private def portEmb : ULift.{u} Unit → ULift.{v} Bool :=
@@ -656,7 +647,7 @@ private def initRegs (val : ℕ) : Fin 2 → ℕ :=
 private def initData : Data (ULift.{u} Unit) 2 :=
   ⟨initRegs 1, fun _ => AddressSpace.ofList 4 [0]⟩
 
-private noncomputable def afterStore (val : ℕ) : Data (ULift.{u} Unit) 2 :=
+private def afterStore (val : ℕ) : Data (ULift.{u} Unit) 2 :=
   ⟨initRegs val, fun _ => ⟨4, 1, Function.update (AddressSpace.ofList 4 [0]).mem 0 val⟩⟩
 
 private theorem storeOp_eval (val : ℕ) (hv : Fits 4 val) :
@@ -694,7 +685,7 @@ example (untouched : AddressSpace) :
     (baseStore.{v} untouched)).mono ?_ le_rfl
   rintro _ _ ⟨_, _, ⟨rfl, hpk⟩, rfl, rfl⟩
   refine ⟨Function.extend_apply' _ _ _ not_mem_portEmb_false.{u, v}, ?_, ?_,
-    embedPeak_apply_not_mem _ _ _ not_mem_portEmb_false.{u, v}⟩
+    embedPeak_apply_notMem _ _ _ not_mem_portEmb_false.{u, v}⟩
   · rw [show ULift.up.{v} true = portEmb.{u, v} (.up ()) from rfl, Data.embedPort]
     dsimp only
     rw [portEmb_inj.extend_apply]

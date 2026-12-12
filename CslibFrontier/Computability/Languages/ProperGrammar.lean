@@ -121,8 +121,9 @@ private def nullableStep (g : ContextFreeGrammar T) [DecidableEq g.NT]
     (S : Finset g.NT) : Finset g.NT :=
   S ∪ (g.rules.filter fun r => r.output.all (isNullableSym S)).image ContextFreeRule.input
 
-/-- The finite set of nonterminals of `g` that derive `[]`. -/
-private def nullableNTs (g : ContextFreeGrammar T) [DecidableEq g.NT] : Finset g.NT :=
+/-- The nonterminals of `g` that derive `[]`, computed as a least fixed point over the finitely
+many left-hand sides of rules (`mem_nullableNTs_iff`). -/
+def nullableNTs (g : ContextFreeGrammar T) [DecidableEq g.NT] : Finset g.NT :=
   ((nullableStep g)^[(g.rules.image ContextFreeRule.input).card]) ∅
 
 private theorem nullableStep_fixed (g : ContextFreeGrammar T) [DecidableEq g.NT] :
@@ -375,6 +376,24 @@ theorem language_elimNil [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq
       have heq := (derives_map_terminal_iff
         (g := (⟨g.NT, g.initial, elimNilRules g⟩ : ContextFreeGrammar T)) (w := [])).mp hder
       exact absurd (List.map_eq_nil_iff.mp heq) hne
+
+/-- A nonterminal belongs to `g.nullableNTs` exactly when it derives the empty word. -/
+theorem mem_nullableNTs_iff {g : ContextFreeGrammar T} [DecidableEq g.NT] {A : g.NT} :
+    A ∈ g.nullableNTs ↔ g.Derives [.nonterminal A] [] := by
+  classical
+  refine ⟨derives_nil_of_mem_nullableNTs, fun h => ?_⟩
+  obtain ⟨v, hv, hder⟩ := exists_elimNilRules_derives (w := []) h
+  have hlen := length_le_of_derives_ne_nil (g := g.elimNil) (fun _ hr => elimNil_output_ne_nil g hr)
+    hder
+  rw [List.map_nil, List.length_nil, Nat.le_zero, List.length_eq_zero_iff] at hlen
+  subst hlen
+  cases hv with
+  | drop hA _ => exact hA
+
+/-- The empty word belongs to `g.language` exactly when the start symbol is nullable. -/
+theorem nil_mem_language_iff {g : ContextFreeGrammar T} [DecidableEq g.NT] :
+    [] ∈ g.language ↔ g.initial ∈ g.nullableNTs :=
+  mem_nullableNTs_iff.symm
 
 /-! ### Elimination of unit rules -/
 

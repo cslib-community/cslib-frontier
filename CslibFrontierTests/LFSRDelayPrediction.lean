@@ -132,4 +132,23 @@ example : Cslib.LeftKernelWitness.check seedToDelay 0 = false := by decide +kern
 example : Cslib.LeftKernelWitness.check seedToDelay ![1, 0, 0, 0, 1, 0, 0, 0] = false := by
   decide +kernel
 
+example :
+    ∃ i₀, witness i₀ ≠ 0 ∧ ∀ s : Fin 4 → ZMod 2,
+      (seedToDelay *ᵥ s) i₀ =
+        -(witness i₀)⁻¹ * ∑ i ∈ Finset.univ.erase i₀, witness i * (seedToDelay *ᵥ s) i :=
+  Cslib.LeftKernelWitness.exists_eq_neg_inv_mul_sum
+    (Cslib.LeftKernelWitness.check_eq_true_iff.1 witness_check).1
+    (Cslib.LeftKernelWitness.check_eq_true_iff.1 witness_check).2
+
+example :
+    let M : Matrix (Fin 3) (Fin 1) ℚ := !![0; 1; 1]
+    let v : Fin 3 → ℚ := ![0, 1, -1]
+    ∃ i₀, v i₀ ≠ 0 ∧ ∀ s : Fin 1 → ℚ,
+      (M *ᵥ s) i₀ = -(v i₀)⁻¹ * ∑ i ∈ Finset.univ.erase i₀, v i * (M *ᵥ s) i := by
+  intro M v
+  have hv : v ≠ 0 := by intro h; simpa [v] using congrFun h 1
+  have hvM : v ᵥ* M = 0 := by
+    ext j; fin_cases j; simp [v, M, Matrix.vecMul, dotProduct, Fin.sum_univ_three]
+  exact Cslib.LeftKernelWitness.exists_eq_neg_inv_mul_sum hv hvM
+
 end CslibFrontierTests.LFSRDelayPrediction

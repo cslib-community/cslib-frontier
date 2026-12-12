@@ -23,10 +23,11 @@ import Mathlib.Data.List.GetD
 Programming correctness of the construction of Figure 7 of Ghoshal, Zhou, Shi and Peng
 [GhoshalZhouShiPeng2025] (`Cslib.Crypto.ProgrammablePRF.parallel`): if the one-bit scheme is
 correct, so is the construction, for every polynomially bounded number of output bits. This is
-the correctness claim of Theorem 5.3, one component of the theorem and not the theorem itself.
-Privacy under the chosen-member random-to-random hypothesis, another step toward it, is in
-`CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPrivacy`, whose module docstring says
-what stays open in #12289.
+the correctness claim of Theorem 5.3. Its privacy claim,
+`parallel_functionalProgPrivate_of_nonuniformRandomToRandom`, is in
+`CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPrivacy`, whose module docstring lists
+the theorem's deviations. The results entry `parallel-pprf` registers the privacy claim and
+lists correctness among its corollaries.
 
 ## Main results
 
@@ -264,8 +265,8 @@ theorem eval_replicate_bind_zip_targets {α β γ : Type} (c : ProbComp α) (L :
   rfl
 
 /-- **Programming correctness of Figure 7**, the correctness claim of Theorem 5.3 of
-[GhoshalZhouShiPeng2025]. This is one component of Theorem 5.3, not the theorem, which stays open
-in #12289 (`parallel_generalFunctionalProgPrivate`). If the one-bit scheme `P` satisfies
+[GhoshalZhouShiPeng2025]; its privacy claim is
+`parallel_functionalProgPrivate_of_nonuniformRandomToRandom`. If the one-bit scheme `P` satisfies
 programming correctness, so does `parallel P outLen` for every polynomially bounded number of
 output bits.
 

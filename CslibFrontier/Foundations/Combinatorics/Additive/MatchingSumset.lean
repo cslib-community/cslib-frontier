@@ -17,7 +17,6 @@ import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Pointwise.Stabilizer
 import Mathlib.Algebra.Ring.Periodic
-import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -1676,7 +1675,8 @@ private theorem smooth_end {A B : Finset G} {z : G} {q d n R : ℕ} {H : AddSubg
     have hh' : 3 * (#A : ℚ) ≤ 2 * Fintype.card H := by exact_mod_cast hh
     apply le_of_mul_le_mul_left _ (show (0 : ℚ) < Fintype.card H by
       exact_mod_cast Fintype.card_pos)
-    linarith
+    rw [mul_left_comm, mul_comm _ (2 : ℚ)]
+    exact (mul_le_mul_of_nonneg_left hx (by decide : (0 : ℚ) ≤ 3)).trans hh'
   have ht := sum_le_sum (s := univ) fun x _ =>
     show f x ≤ 3 * (q : ℚ) * (2 * R * b x + w x) by
       nlinarith only [hp x, mul_le_mul_of_nonneg_right (bound x) (hf x)]
