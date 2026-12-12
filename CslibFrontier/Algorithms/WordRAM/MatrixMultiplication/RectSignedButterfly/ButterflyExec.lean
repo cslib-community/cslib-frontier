@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Model
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Program
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame -- shake: keep
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
@@ -358,12 +359,6 @@ private theorem exec_rightSliceCode {f : RectCallFrame} {w : ℕ} (hw : rectButt
       (hb6.seq (hb7.seq (hb8.seq hb9)))))))))).mono (by omega)
   · rw [hspec.1 d', psiStep_formula]; fin_cases d' <;> rfl
 
-private theorem ten_pow_pred_mul_ten {L : ℕ} (hL : 0 < L) : 10 * 10 ^ (L - 1) = 10 ^ L := by
-  have hsub : L = (L - 1) + 1 := by omega
-  calc 10 * 10 ^ (L - 1) = 10 ^ (L - 1) * 10 := by ring
-    _ = 10 ^ ((L - 1) + 1) := (Nat.pow_succ 10 (L - 1)).symm
-    _ = 10 ^ L := by rw [← hsub]
-
 private theorem kron_stage_bounds {b c L t M0 W : ℕ} (hb0 : 0 < b) (hb : b ≤ 10) (hc : 0 < c)
     (ht : t < L) (hM0 : c ^ L * M0 ≤ W) :
     b ^ (L - (t + 1)) * 10 * 10 ^ t ≤ 10 ^ L ∧
@@ -375,7 +370,7 @@ private theorem kron_stage_bounds {b c L t M0 W : ℕ} (hb0 : 0 < b) (hb : b ≤
           rw [Nat.pow_succ]; ring
       _ ≤ 10 ^ (L - (t + 1)) * 10 ^ (t + 1) := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hb _)
       _ = 10 ^ L := by rw [← Nat.pow_add, Nat.sub_add_cancel ht]
-  have h10 : 10 * 10 ^ (L - 1) = 10 ^ L := ten_pow_pred_mul_ten (by omega)
+  have h10 : 10 * 10 ^ (L - 1) = 10 ^ L := mul_pow_sub_one (by omega) 10
   have hnh : b ^ (L - (t + 1)) * 10 ^ t ≤ 10 ^ (L - 1) := by
     have : 10 * (b ^ (L - (t + 1)) * 10 ^ t) ≤ 10 * 10 ^ (L - 1) := by rw [h10]; linarith [htot]
     omega
@@ -407,211 +402,304 @@ private theorem stride_block_hi_lt {hi numHi r stride lo lim : ℕ}
     ring
   omega
 
-/-- Loop invariant for one `7 → 10` inner `lo` loop at stage `t`, block `hi`. -/
-private def Kron7LoInv (f : RectCallFrame) (c : ℕ → ℕ → ℤ) (srcCur dstCur : ℕ) (a0 : ℕ → ℤ)
-    (t hi : ℕ) (F : Finset ℕ) (mem0 : ℕ → ℕ) (lo : ℕ) (st : Data 48) : Prop :=
-  HoldsSession f st ∧ Modifies F mem0 st.mem ∧
-  st.regs rStage = t ∧ st.regs rStride = 10 ^ t ∧
-  st.regs rNumHi = 7 ^ (10 * f.level - (t + 1)) ∧ st.regs rHi = hi ∧
-  st.regs rSrc = srcCur ∧ st.regs rDst = dstCur ∧
-  st.regs rC1 = 1 ∧ st.regs rC2 = 7 ∧ st.regs rC3 = 10 ∧
-  (∀ idx < 7 ^ (10 * f.level - t) * 10 ^ t,
-    st.mem (srcCur + idx) = Signed.encode (lsbStages 7 10 c t a0 idx)) ∧
-  (∀ hi' < hi, ∀ d' < 10, ∀ lo' < 10 ^ t,
-    st.mem (dstCur + ((hi' * 10 + d') * 10 ^ t + lo')) =
-      Signed.encode (lsbStages 7 10 c (t + 1) a0 ((hi' * 10 + d') * 10 ^ t + lo'))) ∧
-  (∀ d' < 10, ∀ lo' < lo,
-    st.mem (dstCur + ((hi * 10 + d') * 10 ^ t + lo')) =
-      Signed.encode (lsbStages 7 10 c (t + 1) a0 ((hi * 10 + d') * 10 ^ t + lo')))
-
-private theorem exec_kron7to10LoStep {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
-    (slice : Code .standard 48) (c : ℕ → ℕ → ℤ) (srcCur dstCur : ℕ) (a0 : ℕ → ℤ)
-    (M0 t hi : ℕ) (F : Finset ℕ) (mem0 : ℕ → ℕ)
-    (htlt : t < 10 * f.level) (hhi : hi < 7 ^ (10 * f.level - (t + 1)))
-    (hRowL1 : ∀ d' < 10, ∑ d ∈ range 7, (c d' d).natAbs ≤ 3)
-    (ha0B : ∀ i < 7 ^ (10 * f.level), (a0 i).natAbs ≤ M0)
-    (hB_le : 3 * (3 ^ t * M0) ≤ widthEnv f)
-    (hsrcW : srcCur + 10 ^ (10 * f.level) ≤ widthEnv f)
-    (hdstW : dstCur + 10 ^ (10 * f.level) ≤ widthEnv f)
-    (hdisj : Disjoint (Block.mk srcCur (10 ^ (10 * f.level))).footprint
-      (Block.mk dstCur (10 ^ (10 * f.level))).footprint)
-    (hdstSub : (Block.mk dstCur (10 ^ (10 * f.level))).footprint ⊆ F)
-    (hpres33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → slice.Preserves r)
-    (hpresC : ∀ r ∈ ([rC1, rC2, rC3, rC4] : List (Fin 48)), slice.Preserves r)
-    (hslice : ∀ (s : Data 48) (inBase outBase stride B : ℕ) (v : ℕ → ℤ),
-      inBase + 6 * stride ≤ 16 * widthEnv f → outBase + 9 * stride ≤ 16 * widthEnv f →
-      0 < stride → 3 * B ≤ widthEnv f → (∀ d < 7, (v d).natAbs ≤ B) →
-      s.regs rInAddr = inBase → s.regs rOutAddr = outBase → s.regs rStride = stride →
-      (∀ d < 7, s.mem (inBase + d * stride) = Signed.encode (v d)) →
-      ∃ y, ExecWithin w slice s y 250 ∧
-        (∀ d' : Fin 10, y.mem (outBase + d'.val * stride) =
-          Signed.encode (∑ d ∈ range 7, c d'.val d * v d)) ∧
-        (∀ a, (∀ d' : Fin 10, a ≠ outBase + d'.val * stride) → y.mem a = s.mem a))
-    (st : Data 48) (hI : Kron7LoInv f c srcCur dstCur a0 t hi F mem0 (st.regs rLo) st)
-    (hlol : st.regs rLo < 10 ^ t) :
-    ∃ z, ExecWithin w ram[
-        rInAddr ← rHi * rC2; rInAddr ← rInAddr * rStride;
-        rInAddr ← rInAddr + rLo; rInAddr ← rSrc + rInAddr;
-        rOutAddr ← rHi * rC3; rOutAddr ← rOutAddr * rStride;
-        rOutAddr ← rOutAddr + rLo; rOutAddr ← rDst + rOutAddr;
-        ⟪slice⟫; rLo ← rLo + rC1 ] st z 259 ∧
-      Kron7LoInv f c srcCur dstCur a0 t hi F mem0 (st.regs rLo + 1) z ∧
-      z.regs rLo = st.regs rLo + 1 := by
-  set L := 10 * f.level
-  set stride := 10 ^ t
-  set lo := st.regs rLo
-  have hLo1 : st.regs rLo = lo := rfl
-  rcases hI with ⟨hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hSrc1, hDst1,
-    hC11, hC21, hC31, hSrcM, hPrevHi, hCurrHi⟩
-  have hStr1' : st.regs rStride = stride := hStr1
-  have hstride_pos : 0 < stride := Nat.pow_pos (by decide)
-  have htot_in : 7 ^ (L - t) * stride ≤ 10 ^ L := by
-    calc 7 ^ (L - t) * 10 ^ t ≤ 10 ^ (L - t) * 10 ^ t :=
-          Nat.mul_le_mul_right _ (seven_pow_le_ten_pow _)
-      _ = 10 ^ L := by rw [← Nat.pow_add, Nat.sub_add_cancel htlt.le]
-  have htot_out : 7 ^ (L - (t + 1)) * 10 * stride ≤ 10 ^ L :=
-    (kron_stage_bounds (b := 7) (c := 1) (M0 := 0) (W := 0) (by decide) (by decide) (by decide)
-      htlt (by simp)).1
-  have hhi7_le : hi * 7 * stride + 6 * stride + lo < 7 ^ (L - t) * stride := by
-    refine stride_block_hi_lt (r := 7) (by decide) hhi hlol ?_
-    rw [show 7 ^ (L - (t + 1)) * 7 = 7 ^ (L - t) by
-      rw [show L - t = (L - (t + 1)) + 1 by omega, Nat.pow_succ]]
-  have hhi10_le : hi * 10 * stride + 9 * stride + lo < 10 ^ L :=
-    stride_block_hi_lt (r := 10) (by decide) hhi hlol htot_out
-  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
-  have hst : stride ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt.le
+/-- Shared executor for `loadStridedAddr dst radixReg baseReg`. -/
+private theorem exec_loadStridedAddr {f : RectCallFrame} {w : ℕ}
+    (hw : rectButterflyWidth f ≤ w) (dst radixReg baseReg : Fin 48)
+    {hi radix stride lo base : ℕ} (x : Data 48)
+    (hne1 : dst ≠ rStride) (hne2 : dst ≠ rLo) (hne3 : dst ≠ baseReg)
+    (hstride_pos : 0 < stride)
+    (hbound : base + (hi * radix * stride + lo) ≤ 16 * widthEnv f)
+    (hxHi : x.regs rHi = hi) (hxRad : x.regs radixReg = radix)
+    (hxSt : x.regs rStride = stride) (hxLo : x.regs rLo = lo)
+    (hxBase : x.regs baseReg = base) :
+    ∃ y, ExecWithin w (loadStridedAddr dst radixReg baseReg) x y 4 ∧
+      y.mem = x.mem ∧ y.regs dst = base + (hi * radix * stride + lo) ∧
+      ∀ r : Fin 48, r ≠ dst → y.regs r = x.regs r := by
   have hfit := fun u (hu : u ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hu
-  let v : ℕ → ℤ := fun d => lsbStages 7 10 c t a0 ((hi * 7 + d) * stride + lo)
-  have hidx7_lt : ∀ d < 7, (hi * 7 + d) * stride + lo < 7 ^ (L - t) * stride := fun d hd => by
-    have h1 : d * stride ≤ 6 * stride := Nat.mul_le_mul_right stride (by omega)
-    have : (hi * 7 + d) * stride + lo = hi * 7 * stride + d * stride + lo := by ring
-    omega
-  have hvB : ∀ d < 7, (v d).natAbs ≤ 3 ^ t * M0 := fun d hd =>
-    lsbStages_natAbs_le 7 10 c 3 hRowL1 L t a0 M0 ha0B htlt.le _ (hidx7_lt d hd)
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hHi1, hC21, hStr1', hLo1, hSrc1, hC31, hDst1,
-    hfit (hi * 7) (by
-      have := Nat.le_mul_of_pos_right (hi * 7) hstride_pos
-      omega),
-    hfit (hi * 7 * stride) (by omega), hfit (hi * 7 * stride + lo) (by omega),
-    hfit (srcCur + (hi * 7 * stride + lo)) (by omega),
-    hfit (hi * 10) (by
-      have := Nat.le_mul_of_pos_right (hi * 10) hstride_pos
-      omega),
-    hfit (hi * 10 * stride) (by omega), hfit (hi * 10 * stride + lo) (by omega),
-    hfit (dstCur + (hi * 10 * stride + lo)) (by omega)]
-  wram_call (hslice _ (srcCur + (hi * 7 * stride + lo)) (dstCur + (hi * 10 * stride + lo))
-    stride (3 ^ t * M0) v (by omega) (by omega) hstride_pos hB_le hvB
-    (by wram_simp) (by wram_simp) (by wram_simp [hStr1'])
-    (fun d hd => by
-      wram_simp
-      rw [show srcCur + (hi * 7 * stride + lo) + d * stride =
-          srcCur + ((hi * 7 + d) * stride + lo) by ring]
-      exact hSrcM _ (hidx7_lt d hd))) with z1 ⟨hz1Out, hz1Frame⟩
-  have hreg33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → z1.regs r = st.regs r := fun r hr1 hr2 => by
-    rw [ExecWithin.regs_eq ‹ExecWithin w slice _ z1 250› (hpres33 r hr1 hr2)]
-    simp only [Data.set_regs_of_ne (fun h : r = rOutAddr => absurd (h ▸ hr2) (by decide)),
-      Data.set_regs_of_ne (fun h : r = rInAddr => absurd (h ▸ hr2) (by decide))]
-  have hregC : ∀ r ∈ ([rC1, rC2, rC3] : List (Fin 48)), z1.regs r = st.regs r := fun r hr => by
-    rw [ExecWithin.regs_eq ‹ExecWithin w slice _ z1 250›
-      (hpresC r (by simp only [List.mem_cons] at hr ⊢; tauto))]
-    rcases (by simpa only [List.mem_cons, List.not_mem_nil, or_false] using hr) with rfl | rfl | rfl
-      <;> wram_simp
-  have hz1Lo : z1.regs rLo = lo := hreg33 rLo (by decide) (by decide)
-  have hz1C1 : z1.regs rC1 = 1 := (hregC rC1 (by decide)).trans hC11
-  wram_exec [hz1Lo, hz1C1, hfit (lo + 1) (by omega)]
-  have hz1_writes_dst : ∀ d' : Fin 10,
-      dstCur + (hi * 10 * stride + lo) + d'.val * stride ∈ (Block.mk dstCur (10 ^ L)).footprint :=
-    fun d' => by
-      simp only [Block.mem_footprint, Block.Owns]
-      have h1 : d'.val * stride ≤ 9 * stride := Nat.mul_le_mul_right stride (by omega)
-      omega
-  refine ⟨⟨holdsSession_set (holdsSession_of_eq hss1 fun r hr1 hr2 =>
-      hreg33 r hr1 (by omega)) (by decide), ?_,
-    by wram_simp [hreg33 rStage (by decide) (by decide), hStg1],
-    by wram_simp [hreg33 rStride (by decide) (by decide), hStr1],
-    by wram_simp [hreg33 rNumHi (by decide) (by decide), hNH1],
-    by wram_simp [hreg33 rHi (by decide) (by decide), hHi1],
-    by wram_simp [hreg33 rSrc (by decide) (by decide), hSrc1],
-    by wram_simp [hreg33 rDst (by decide) (by decide), hDst1],
-    by wram_simp [hz1C1], by wram_simp [hregC rC2 (by decide), hC21],
-    by wram_simp [hregC rC3 (by decide), hC31], ?_, ?_, ?_⟩, by wram_simp⟩
-  · intro a ha
-    rw [Data.set_mem, hz1Frame a (fun d' heq => ha (hdstSub (heq ▸ hz1_writes_dst d')))]
-    exact hmod1 a ha
-  · intro idx hidx_in
-    have hidx_lt : idx < 10 ^ L := lt_of_lt_of_le hidx_in htot_in
-    have hsrc_in : srcCur + idx ∈ (Block.mk srcCur (10 ^ L)).footprint := by
-      simp only [Block.mem_footprint, Block.Owns]
-      omega
-    rw [Data.set_mem, hz1Frame (srcCur + idx) (fun d' heq =>
-      Finset.disjoint_left.mp hdisj hsrc_in (heq.symm ▸ hz1_writes_dst d'))]
-    exact hSrcM idx hidx_in
-  · intro hi' hhi' d' hd' lo' hlo'
-    rw [Data.set_mem, hz1Frame _ (fun d'' heq => by
-      have ⟨h1, _, _⟩ := stride_triple_inj hd' d''.isLt hlo' hlol
-        (show (hi' * 10 + d') * stride + lo' = (hi * 10 + d''.val) * stride + lo by
-          dsimp only [stride] at heq ⊢
-          linarith)
-      omega)]
-    exact hPrevHi hi' hhi' d' hd' lo' hlo'
-  · intro d' hd' lo' hlo'
-    by_cases hlo_eq : lo' = lo
-    · rw [hlo_eq]
-      rw [Data.set_mem, show dstCur + ((hi * 10 + d') * stride + lo) =
-          dstCur + (hi * 10 * stride + lo) + d' * stride by ring, hz1Out ⟨d', hd'⟩]
-      congr 1
-      exact (lsbStage_at_triple c _ t hi d' lo hd' hlol).symm
-    · rw [Data.set_mem, hz1Frame _ (fun d'' heq => by
-        have ⟨_, _, h3⟩ := stride_triple_inj hd' d''.isLt (by omega) hlol
-          (show (hi * 10 + d') * stride + lo' = (hi * 10 + d''.val) * stride + lo by
-            dsimp only [stride] at heq ⊢
-            linarith)
-        exact hlo_eq h3)]
-      exact hCurrHi d' hd' lo' (by omega)
+  have hhr : hi * radix ≤ hi * radix * stride := Nat.le_mul_of_pos_right _ hstride_pos
+  unfold loadStridedAddr
+  wram_exec* [hxHi, hxRad, hxSt, hxLo, hxBase, hne1, hne2, hne3,
+    hfit (hi * radix) (by omega), hfit (hi * radix * stride) (by omega),
+    hfit (hi * radix * stride + lo) (by omega),
+    hfit (base + (hi * radix * stride + lo)) (by omega)]
+  exact ⟨rfl, by wram_simp, fun r hr => by wram_simp [hr]⟩
 
-private theorem exec_kron7to10LoLoop {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
-    (slice : Code .standard 48) (c : ℕ → ℕ → ℤ) (srcCur dstCur : ℕ) (a0 : ℕ → ℤ)
-    (M0 t hi : ℕ) (F : Finset ℕ) (mem0 : ℕ → ℕ)
-    (htlt : t < 10 * f.level) (hhi : hi < 7 ^ (10 * f.level - (t + 1)))
-    (hRowL1 : ∀ d' < 10, ∑ d ∈ range 7, (c d' d).natAbs ≤ 3)
-    (ha0B : ∀ i < 7 ^ (10 * f.level), (a0 i).natAbs ≤ M0)
-    (hB_le : 3 * (3 ^ t * M0) ≤ widthEnv f)
-    (hsrcW : srcCur + 10 ^ (10 * f.level) ≤ widthEnv f)
-    (hdstW : dstCur + 10 ^ (10 * f.level) ≤ widthEnv f)
-    (hdisj : Disjoint (Block.mk srcCur (10 ^ (10 * f.level))).footprint
-      (Block.mk dstCur (10 ^ (10 * f.level))).footprint)
-    (hdstSub : (Block.mk dstCur (10 ^ (10 * f.level))).footprint ⊆ F)
-    (hpres33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → slice.Preserves r)
-    (hpresC : ∀ r ∈ ([rC1, rC2, rC3, rC4] : List (Fin 48)), slice.Preserves r)
-    (hslice : ∀ (s : Data 48) (inBase outBase stride B : ℕ) (v : ℕ → ℤ),
-      inBase + 6 * stride ≤ 16 * widthEnv f → outBase + 9 * stride ≤ 16 * widthEnv f →
-      0 < stride → 3 * B ≤ widthEnv f → (∀ d < 7, (v d).natAbs ≤ B) →
-      s.regs rInAddr = inBase → s.regs rOutAddr = outBase → s.regs rStride = stride →
-      (∀ d < 7, s.mem (inBase + d * stride) = Signed.encode (v d)) →
-      ∃ y, ExecWithin w slice s y 250 ∧
-        (∀ d' : Fin 10, y.mem (outBase + d'.val * stride) =
-          Signed.encode (∑ d ∈ range 7, c d'.val d * v d)) ∧
-        (∀ a, (∀ d' : Fin 10, a ≠ outBase + d'.val * stride) → y.mem a = s.mem a))
-    (z : Data 48) (hzLo : z.regs rLo = 0)
-    (hzI : Kron7LoInv f c srcCur dstCur a0 t hi F mem0 0 z) :
-    ∃ y, ExecWithin w (kron7to10LoLoop slice) z y (10 ^ t * 261 + 2) ∧
-      Kron7LoInv f c srcCur dstCur a0 t hi F mem0 (10 ^ t) y := by
-  obtain ⟨y, he, hI, _⟩ := ExecWithin.loop_count (w := w) (T := 259) (N := 10 ^ t)
-    (index := rLo) (limit := rStride)
-    (body := ram[
-      rInAddr ← rHi * rC2; rInAddr ← rInAddr * rStride;
-      rInAddr ← rInAddr + rLo; rInAddr ← rSrc + rInAddr;
-      rOutAddr ← rHi * rC3; rOutAddr ← rOutAddr * rStride;
-      rOutAddr ← rOutAddr + rLo; rOutAddr ← rDst + rOutAddr;
-      ⟪slice⟫; rLo ← rLo + rC1 ])
-    (Kron7LoInv f c srcCur dstCur a0 t hi F mem0)
-    (fun _ h => h.2.2.2.1)
-    (fun st hI hlol => exec_kron7to10LoStep hw slice c srcCur dstCur a0 M0 t hi F mem0
-      htlt hhi hRowL1 ha0B hB_le hsrcW hdstW hdisj hdstSub hpres33 hpresC hslice st hI hlol)
-    (by rw [hzLo]; exact Nat.zero_le _) (by rwa [hzLo])
-  rw [hzLo, Nat.sub_zero] at he
-  exact ⟨y, he, hI⟩
+/-- Shared executor for the 2-level `(rHi, rLo)` Kronecker butterfly loop `kronHiLoop loBody`. -/
+private theorem exec_kronHiLoop {f : RectCallFrame} {w numHi stride Tbody : ℕ}
+    (hw : rectButterflyWidth f ≤ w) (loBody : Code .standard 48)
+    (Inv : ℕ → ℕ → (ℕ → ℕ) → Prop) (x : Data 48)
+    (hnumHiW : numHi ≤ 10 ^ (10 * f.level)) (hstrideW : stride ≤ 10 ^ (10 * f.level))
+    (hpres : loBody.Preserves rStride ∧ loBody.Preserves rNumHi ∧ loBody.Preserves rHi ∧
+      loBody.Preserves rLo ∧ loBody.Preserves rC1)
+    (hstep : ∀ (hi lo : ℕ) (s : Data 48), hi < numHi → lo < stride →
+      Inv hi lo s.mem → s.regs rHi = hi → s.regs rLo = lo →
+      (∀ r : Fin 48, loBody.Preserves r → r ≠ rHi → r ≠ rLo → s.regs r = x.regs r) →
+      ∃ z, ExecWithin w loBody s z Tbody ∧ Inv hi (lo + 1) z.mem)
+    (hroll : ∀ hi < numHi, ∀ mem, Inv hi stride mem → Inv (hi + 1) 0 mem)
+    (hxHi : x.regs rHi = 0) (hxNH : x.regs rNumHi = numHi)
+    (hxSt : x.regs rStride = stride) (hxC1 : x.regs rC1 = 1) (hInv0 : Inv 0 0 x.mem) :
+    ∃ y, ExecWithin w (kronHiLoop loBody) x y (numHi * (stride * (Tbody + 3) + 6) + 2) ∧
+      Inv numHi 0 y.mem ∧
+      ∀ r : Fin 48, loBody.Preserves r → r ≠ rHi → r ≠ rLo → y.regs r = x.regs r := by
+  have h10_le : 10 ^ (10 * f.level) ≤ widthEnv f := (le_widthEnv_basic f).2.2
+  have hfit := fun u (hu : u ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hu
+  have hpresLo : ∀ r, loBody.Preserves r → r ≠ rLo →
+      (ram[⟪loBody⟫; rLo ← rLo + rC1] : Code .standard 48).Preserves r :=
+    fun _ hr hne => ⟨hr, fun h => hne (Option.some.inj h).symm⟩
+  have hpresHi : ∀ r, loBody.Preserves r → r ≠ rHi → r ≠ rLo →
+      (ram[rLo ← #0; while rLo < rStride do [⟪loBody⟫; rLo ← rLo + rC1];
+        rHi ← rHi + rC1] : Code .standard 48).Preserves r :=
+    fun _ hr hneH hneL => ⟨fun h => hneL (Option.some.inj h).symm, hpresLo _ hr hneL,
+      fun h => hneH (Option.some.inj h).symm⟩
+  have hpresNH := hpresHi rNumHi hpres.2.1 (by decide) (by decide)
+  have hpresSt := hpresLo rStride hpres.1 (by decide)
+  unfold kronHiLoop
+  wram_loop_count (fun hi s => Inv hi 0 s.mem) limit numHi cost (stride * (Tbody + 3) + 4)
+    [hxNH, hxHi, hpresNH, Nat.zero_le, hInv0]
+  · intro hi hhi v m hHi hInvHi
+    have hsReg := fun r (hr : loBody.Preserves r) (hneH : r ≠ rHi) (hneL : r ≠ rLo) =>
+      Data.havoc_regs_of_preserves (hpresHi r hr hneH hneL) x v m
+    wram_exec* [fits_const hw (c := 0) (by decide)]
+    wram_loop_count (fun lo s => Inv hi lo s.mem) limit stride cost (Tbody + 1)
+      [hsReg rStride hpres.1 (by decide) (by decide), hxSt, hpresSt, Nat.zero_le, hInvHi]
+    · intro lo hlo v1 m1 hLo hInvLo
+      have hloReg := fun r (hr : loBody.Preserves r) (hneH : r ≠ rHi) (hneL : r ≠ rLo) =>
+        (Data.havoc_regs_of_preserves (hpresLo r hr hneL) _ v1 m1).trans
+          ((Data.set_regs_of_ne hneL 0).trans (hsReg r hr hneH hneL))
+      have hloHi := (Data.havoc_regs_of_preserves (hpresLo rHi hpres.2.2.1 (by decide))
+        _ v1 m1).trans ((Data.set_regs_of_ne (by decide : rHi ≠ rLo) 0).trans hHi)
+      have hcall := hstep hi lo _ hhi hlo ((Data.havoc_mem _ _ _ _).symm ▸ hInvLo) hloHi hLo hloReg
+      wram_call hcall framed with v2 m2 hInvNext
+      have hzLo := (Data.havoc_regs_of_preserves hpres.2.2.2.1 _ v2 m2).trans hLo
+      have hzC1 := (Data.havoc_regs_of_preserves hpres.2.2.2.2 _ v2 m2).trans
+        ((hloReg rC1 hpres.2.2.2.2 (by decide) (by decide)).trans hxC1)
+      wram_exec* [hzLo, hzC1, hfit (lo + 1) (by omega)]
+      exact ⟨by wram_simp, by wram_simp; exact hInvNext⟩
+    · intro v1 m1 _ hInvEnd
+      have hzHi := (Data.havoc_regs_of_preserves (hpresLo rHi hpres.2.2.1 (by decide))
+        _ v1 m1).trans ((Data.set_regs_of_ne (by decide : rHi ≠ rLo) 0).trans hHi)
+      have hzC1 := (Data.havoc_regs_of_preserves (hpresLo rC1 hpres.2.2.2.2 (by decide))
+        _ v1 m1).trans ((Data.set_regs_of_ne (by decide : rC1 ≠ rLo) 0).trans
+          ((hsReg rC1 hpres.2.2.2.2 (by decide) (by decide)).trans hxC1))
+      wram_exec* [hzHi, hzC1, hfit (hi + 1) (by omega)]
+      exact ⟨by ring_nf; omega, by wram_simp; exact hroll hi hhi m1 hInvEnd⟩
+  · intro v m _ hInvDone
+    exact ⟨by ring_nf; omega, hInvDone, fun r hr hneH hneL =>
+      Data.havoc_regs_of_preserves (hpresHi r hr hneH hneL) x v m⟩
+
+/-- Shared executor for the 3-level `(rStage, rHi, rLo)` Kronecker butterfly loop
+`kronStageLoop divReg loBody postHi`, shared by Phases 4–5 (`7 → 10`) and Phase 7 (`10 → 10`). -/
+private theorem exec_kronStageLoop {f : RectCallFrame} {w radix Tbody Tpost Tstage : ℕ}
+    (hw : rectButterflyWidth f ≤ w) (hrad0 : 0 < radix) (hrad10 : radix ≤ 10)
+    (divReg : Fin 48) (loBody postHi : Code .standard 48)
+    (hTstage : Tbody + Tpost + 18 ≤ 10 * Tstage)
+    (StageInv : ℕ → Data 48 → Prop) (MemInv : ℕ → ℕ → ℕ → (ℕ → ℕ) → Prop) (x : Data 48)
+    (hLoPres33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → loBody.Preserves r)
+    (hLoPresC : ∀ r ∈ ([rC1, rC3, divReg] : List (Fin 48)), loBody.Preserves r)
+    (hPostPres : ∀ r ∈ ([rL, rStage, rStride, rNumHi, rC1, rC3, divReg] : List (Fin 48)),
+      postHi.Preserves r)
+    (hdivNe : divReg ≠ rNumHi ∧ divReg ≠ rHi ∧ divReg ≠ rLo ∧ divReg ≠ rStride ∧ divReg ≠ rStage)
+    (hStageToMem : ∀ t < 10 * f.level, ∀ s, StageInv t s → MemInv t 0 0 s.mem)
+    (hStep : ∀ (t hi lo : ℕ) (s0 s : Data 48), t < 10 * f.level →
+      hi < radix ^ (10 * f.level - (t + 1)) → lo < 10 ^ t →
+      StageInv t s0 → MemInv t hi lo s.mem → s.regs rHi = hi → s.regs rLo = lo →
+      s.regs rStride = 10 ^ t →
+      (∀ r : Fin 48, loBody.Preserves r → r ≠ rHi → r ≠ rLo → r ≠ rNumHi → s.regs r = s0.regs r) →
+      (∀ r : Fin 48, loBody.Preserves r → postHi.Preserves r →
+        r ∉ ([rNumHi, rHi, rLo, rStride, rStage] : List (Fin 48)) → s.regs r = x.regs r) →
+      ∃ z, ExecWithin w loBody s z Tbody ∧ MemInv t hi (lo + 1) z.mem)
+    (hRoll : ∀ t < 10 * f.level, ∀ hi < radix ^ (10 * f.level - (t + 1)), ∀ mem,
+      MemInv t hi (10 ^ t) mem → MemInv t (hi + 1) 0 mem)
+    (hPost : ∀ (t : ℕ) (s0 s1 : Data 48), t < 10 * f.level →
+      StageInv t s0 → MemInv t (radix ^ (10 * f.level - (t + 1))) 0 s1.mem →
+      (∀ r : Fin 48, loBody.Preserves r → r ≠ rHi → r ≠ rLo → r ≠ rNumHi → s1.regs r = s0.regs r) →
+      ∃ s2, ExecWithin w postHi s1 s2 Tpost ∧ s2.mem = s1.mem ∧
+        StageInv (t + 1) ((s2.set rStride (10 ^ (t + 1))).set rStage (t + 1)))
+    (hxL : x.regs rL = 10 * f.level) (hxStg : x.regs rStage = 0)
+    (hxStr : x.regs rStride = 1) (hxNH : x.regs rNumHi = radix ^ (10 * f.level))
+    (hxC1 : x.regs rC1 = 1) (hxC3 : x.regs rC3 = 10) (hxDiv : x.regs divReg = radix)
+    (hInv0 : StageInv 0 x) :
+    ∃ y, ExecWithin w (kronStageLoop divReg loBody postHi) x y
+        ((Tstage + 4) * (10 * f.level + 1) * 10 ^ (10 * f.level) + 2) ∧
+      StageInv (10 * f.level) y ∧
+      ∀ r : Fin 48, loBody.Preserves r → postHi.Preserves r →
+        r ∉ ([rNumHi, rHi, rLo, rStride, rStage] : List (Fin 48)) → y.regs r = x.regs r := by
+  set L := 10 * f.level
+  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2
+  have hL_le : L ≤ 10 ^ L := ten_mul_le_ten_pow f.level
+  have hfit := fun u (hu : u ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hu
+  have hpresBody : ∀ r : Fin 48, loBody.Preserves r → postHi.Preserves r →
+      r ∉ ([rNumHi, rHi, rLo, rStride, rStage] : List (Fin 48)) →
+      (ram[rNumHi ← rNumHi / divReg; rHi ← #0; ⟪kronHiLoop loBody⟫; ⟪postHi⟫;
+        rStride ← rStride * rC3; rStage ← rStage + rC1] : Code .standard 48).Preserves r := by
+    intro r hlo hpo hnot
+    have hne : ∀ q ∈ ([rNumHi, rHi, rLo, rStride, rStage] : List (Fin 48)), some q ≠ some r :=
+      fun q hq heq => hnot (Option.some.inj heq ▸ hq)
+    exact ⟨hne rNumHi (by decide), hne rHi (by decide),
+      ⟨hne rLo (by decide), ⟨hlo, hne rLo (by decide)⟩, hne rHi (by decide)⟩,
+      hpo, hne rStride (by decide), hne rStage (by decide)⟩
+  have hpresL := hpresBody rL (hLoPres33 rL (by decide) (by decide)) (hPostPres rL (by simp))
+    (by decide)
+  have hpresC1 := hpresBody rC1 (hLoPresC rC1 (by simp)) (hPostPres rC1 (by simp)) (by decide)
+  have hpresC3 := hpresBody rC3 (hLoPresC rC3 (by simp)) (hPostPres rC3 (by simp)) (by decide)
+  have hpresDiv := hpresBody divReg (hLoPresC divReg (by simp)) (hPostPres divReg (by simp)) (by
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
+    exact hdivNe)
+  unfold kronStageLoop
+  wram_loop_count (fun t s => StageInv t s ∧ s.regs rStride = 10 ^ t ∧
+      s.regs rNumHi = radix ^ (L - t))
+    limit L cost (Tstage * 10 ^ L)
+    [hxL, hxStg, hpresL, Nat.zero_le, hInv0, hxStr, hxNH, Nat.pow_zero, Nat.sub_zero]
+  · intro t htlt v m hStg ⟨hsInv, hsStr, hsNH⟩
+    let stride := 10 ^ t
+    let numHi := radix ^ (L - (t + 1))
+    obtain ⟨_, hnh_stride, _, hnh_div⟩ :=
+      kron_stage_bounds (b := radix) (c := 1) (M0 := 0) (W := 0) hrad0 hrad10 (by decide) htlt
+        (by simp)
+    have h10_sub : 10 * 10 ^ (L - 1) = 10 ^ L := mul_pow_sub_one (by omega) 10
+    have hnh_le : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ (Nat.pow_pos (by decide))
+    have hdiv_eq := (Data.havoc_regs_of_preserves hpresDiv x v m).trans hxDiv
+    have hc1_eq := (Data.havoc_regs_of_preserves hpresC1 x v m).trans hxC1
+    have hc3_eq := (Data.havoc_regs_of_preserves hpresC3 x v m).trans hxC3
+    have hnh_le_10 : numHi ≤ 10 ^ L := by
+      have : numHi * stride ≤ 10 ^ (L - 1) := hnh_stride
+      omega
+    wram_exec* [hsNH, hdiv_eq, Nat.ne_of_gt hrad0, hnh_div,
+      hfit (radix ^ (L - (t + 1))) (by omega), fits_const hw (c := 0) (by decide)]
+    wram_call (exec_kronHiLoop (Tbody := Tbody) hw loBody (MemInv t) _ hnh_le_10
+        (Nat.pow_le_pow_right (by decide) htlt.le)
+        ⟨hLoPres33 rStride (by decide) (by decide), hLoPres33 rNumHi (by decide) (by decide),
+         hLoPres33 rHi (by decide) (by decide), hLoPres33 rLo (by decide) (by decide),
+         hLoPresC rC1 (by simp)⟩
+        (fun hi lo s hhi hlo hMI hsHi hsLo hsReg =>
+          have hsReg0 : ∀ r, loBody.Preserves r → r ≠ rHi → r ≠ rLo → r ≠ rNumHi →
+              s.regs r = (Data.havoc _ x v m).regs r := fun r hr hH hL hNH => by
+            rw [hsReg r hr hH hL, Data.set_regs_of_ne hH, Data.set_regs_of_ne hNH]
+          hStep t hi lo _ s htlt hhi hlo hsInv hMI hsHi hsLo
+            ((hsReg0 rStride (hLoPres33 _ (by decide) (by decide))
+              (by decide) (by decide) (by decide)).trans hsStr)
+            hsReg0
+            (fun r hlo' hpo' hnot => by
+              have hnot' : r ≠ rNumHi ∧ r ≠ rHi ∧ r ≠ rLo ∧ r ≠ rStride ∧ r ≠ rStage := by
+                simpa only [List.mem_cons, List.not_mem_nil, or_false, not_or] using hnot
+              rw [hsReg0 r hlo' hnot'.2.1 hnot'.2.2.1 hnot'.1,
+                Data.havoc_regs_of_preserves (hpresBody r hlo' hpo' hnot)]))
+        (fun hi hhi mem hMI => hRoll t htlt hi hhi mem hMI)
+        (by wram_simp) (by wram_simp; rfl) (by wram_simp [hsStr]) (by wram_simp [hc1_eq])
+        (by simpa only [Data.set_mem] using hStageToMem t htlt _ hsInv))
+      with z1 ⟨hz1MI, hz1reg⟩
+    have hz1R0 : ∀ r, loBody.Preserves r → r ≠ rHi → r ≠ rLo → r ≠ rNumHi →
+        z1.regs r = (Data.havoc _ x v m).regs r := fun r hr hH hL hNH => by
+      rw [hz1reg r hr hH hL, Data.set_regs_of_ne hH, Data.set_regs_of_ne hNH]
+    wram_call (hPost t _ z1 htlt hsInv hz1MI hz1R0) with z2 ⟨hz2m, hz2Inv⟩
+    have hstepR := fun r hlo hpo hH hL hNH =>
+      (ExecWithin.regs_eq ‹ExecWithin w postHi z1 z2 Tpost› hpo).trans (hz1R0 r hlo hH hL hNH)
+    have hz2NH : z2.regs rNumHi = numHi := by
+      rw [ExecWithin.regs_eq ‹ExecWithin w postHi z1 z2 Tpost› (hPostPres rNumHi (by simp)),
+        hz1reg rNumHi (hLoPres33 rNumHi (by decide) (by decide)) (by decide) (by decide)]
+      wram_simp
+      rfl
+    have hfstr10 : Fits w (stride * 10) := hfit _ (by
+      have := Nat.pow_le_pow_right (by decide : 1 ≤ 10) htlt
+      rw [Nat.pow_succ] at this
+      omega)
+    wram_exec* [
+      (hstepR rStride (hLoPres33 _ (by decide) (by decide)) (hPostPres _ (by simp))
+        (by decide) (by decide) (by decide)).trans hsStr,
+      (hstepR rC3 (hLoPresC _ (by simp)) (hPostPres _ (by simp))
+        (by decide) (by decide) (by decide)).trans hc3_eq, hfstr10,
+      (hstepR rStage (hLoPres33 _ (by decide) (by decide)) (hPostPres _ (by simp))
+        (by decide) (by decide) (by decide)).trans hStg,
+      (hstepR rC1 (hLoPresC _ (by simp)) (hPostPres _ (by simp))
+        (by decide) (by decide) (by decide)).trans hc1_eq, hfit (t + 1) (by omega)]
+    refine ⟨?_, by wram_simp, by simpa only [stride, ← Nat.pow_succ] using hz2Inv,
+      by wram_simp [stride, ← Nat.pow_succ], by wram_simp [hz2NH]; rfl⟩
+    have h1 : numHi * (stride * (Tbody + 3) + 6) ≤
+        10 ^ (L - 1) * (Tbody + 3) + 10 ^ (L - 1) * 6 := by
+      rw [mul_add, ← mul_assoc]
+      exact Nat.add_le_add (Nat.mul_le_mul_right _ hnh_stride)
+        (Nat.mul_le_mul_right _ (hnh_le.trans hnh_stride))
+    have h2 : 1 ≤ 10 ^ (L - 1) := Nat.pow_pos (by decide)
+    have h3 := Nat.mul_le_mul_right (10 ^ (L - 1)) hTstage
+    rw [← h10_sub]
+    dsimp only [stride] at h1
+    nlinarith
+  · intro v m _ ⟨hyInv, _, _⟩
+    have hst := stage_time_le L Tstage
+    exact ⟨by dsimp only [L] at hst ⊢; omega, hyInv,
+      fun r hlo hpo hnot => Data.havoc_regs_of_preserves (hpresBody r hlo hpo hnot) x v m⟩
+
+private theorem preserves_loadStridedAddr {dst radixReg baseReg r : Fin 48} (hne : r ≠ dst) :
+    (loadStridedAddr dst radixReg baseReg).Preserves r :=
+  have h : some dst ≠ some r := fun heq => hne (Option.some.inj heq).symm
+  ⟨h, h, h, h⟩
+
+private theorem set_regs_of_gt26 {r q : Fin 48} (hr : r.val ≤ 26) (hq : 26 < q.val)
+    (x : Data 48) (v : ℕ) : (x.set q v).regs r = x.regs r :=
+  Data.set_regs_of_ne (by rintro rfl; omega) v
+
+/-- Shared session preservation across `exec_kronStageLoop` for Phases 4–5 and Phase 7. -/
+private theorem holdsSession_of_kronStageLoop {f : RectCallFrame} {x y x0 : Data 48}
+    {loBody postHi : Code .standard 48}
+    (hs : HoldsSession f x)
+    (hyReg : ∀ r : Fin 48, loBody.Preserves r → postHi.Preserves r →
+      r ∉ ([rNumHi, rHi, rLo, rStride, rStage] : List (Fin 48)) → y.regs r = x0.regs r)
+    (hlo33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → loBody.Preserves r)
+    (hpo : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → postHi.Preserves r)
+    (hpre : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → x0.regs r = x.regs r) :
+    HoldsSession f y :=
+  holdsSession_of_eq hs fun r hr1 hr2 => by
+    have hnot : r ∉ ([rNumHi, rHi, rLo, rStride, rStage] : List (Fin 48)) := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> (rintro rfl; exact absurd hr2 (by decide))
+    exact (hyReg r (hlo33 r hr1 (by omega)) (hpo r hr1 hr2) hnot).trans (hpre r hr1 hr2)
+
+/-- Shared distinct-address lemma for strided `(hi, d, lo)` writes across Phases 4–5 and 7. -/
+private theorem stride_addr_ne {base hi' d' lo' hi d'' lo t : ℕ}
+    (hd' : d' < 10) (hd'' : d'' < 10) (hlo' : lo' < 10 ^ t) (hlo : lo < 10 ^ t)
+    (hne : ¬(hi = hi' ∧ d'' = d' ∧ lo = lo')) :
+    base + ((hi' * 10 + d') * 10 ^ t + lo') ≠ base + (hi * 10 * 10 ^ t + lo) + d'' * 10 ^ t :=
+  fun heq => by
+    have ⟨h1, h2, h3⟩ := stride_triple_inj hd' hd'' hlo' hlo
+      (show (hi' * 10 + d') * 10 ^ t + lo' = (hi * 10 + d'') * 10 ^ t + lo by linarith)
+    exact hne ⟨h1.symm, h2.symm, h3.symm⟩
+
+/-- Shared per-step index, magnitude, and destination-footprint bounds for Phases 4–5 and 7. -/
+private theorem kron_step_bounds {b c L t hi lo M0 W : ℕ} {coeff : ℕ → ℕ → ℤ} {a0 : ℕ → ℤ}
+    (hb0 : 0 < b) (hb10 : b ≤ 10) (hc0 : 0 < c) (ht : t < L)
+    (hhi : hi < b ^ (L - (t + 1))) (hlo : lo < 10 ^ t)
+    (hRowL1 : ∀ r < 10, ∑ d ∈ range b, (coeff r d).natAbs ≤ c)
+    (ha0B : ∀ idx < b ^ L, (a0 idx).natAbs ≤ M0) (hM0B : c ^ L * M0 ≤ W) :
+    0 < 10 ^ t ∧
+    b ^ (L - t) * 10 ^ t ≤ 10 ^ L ∧
+    hi * b * 10 ^ t + (b - 1) * 10 ^ t + lo < b ^ (L - t) * 10 ^ t ∧
+    hi * 10 * 10 ^ t + 9 * 10 ^ t + lo < 10 ^ L ∧
+    c * (c ^ t * M0) ≤ W ∧
+    (∀ d < b, (hi * b + d) * 10 ^ t + lo < b ^ (L - t) * 10 ^ t) ∧
+    (∀ d < b, (lsbStages b 10 coeff t a0 ((hi * b + d) * 10 ^ t + lo)).natAbs ≤ c ^ t * M0) ∧
+    (∀ base (d' : Fin 10),
+      base + (hi * 10 * 10 ^ t + lo) + d'.val * 10 ^ t ∈ (Block.mk base (10 ^ L)).footprint) := by
+  have hst : 0 < 10 ^ t := Nat.pow_pos (by decide)
+  obtain ⟨htot_out, _, hB_le, _⟩ := kron_stage_bounds hb0 hb10 hc0 ht hM0B
+  have htot_in : b ^ (L - t) * 10 ^ t ≤ 10 ^ L :=
+    (Nat.mul_le_mul_right _ (pow_le_ten_pow_of_le hb0 hb10 le_rfl)).trans
+      (by rw [← Nat.pow_add, Nat.sub_add_cancel ht.le])
+  have hhi_in : hi * b * 10 ^ t + (b - 1) * 10 ^ t + lo < b ^ (L - t) * 10 ^ t := by
+    refine stride_block_hi_lt hb0 hhi hlo ?_
+    rw [show b ^ (L - (t + 1)) * b = b ^ (L - t) by
+      rw [show L - t = (L - (t + 1)) + 1 by omega, Nat.pow_succ]]
+  have hhi10 : hi * 10 * 10 ^ t + 9 * 10 ^ t + lo < 10 ^ L :=
+    stride_block_hi_lt (r := 10) (by decide) hhi hlo htot_out
+  have hidx : ∀ d < b, (hi * b + d) * 10 ^ t + lo < b ^ (L - t) * 10 ^ t := fun d hd => by
+    have := Nat.mul_le_mul_right (10 ^ t) (show d ≤ b - 1 by omega)
+    have : (hi * b + d) * 10 ^ t + lo = hi * b * 10 ^ t + d * 10 ^ t + lo := by ring
+    omega
+  refine ⟨hst, htot_in, hhi_in, hhi10, hB_le, hidx,
+    fun d hd => lsbStages_natAbs_le b 10 coeff c hRowL1 L t a0 M0 ha0B ht.le _ (hidx d hd),
+    fun base d' => by
+      simp only [Block.mem_footprint, Block.Owns]
+      have := Nat.mul_le_mul_right (10 ^ t) (show d'.val ≤ 9 by omega)
+      omega⟩
 
 private theorem exec_kron7to10Code {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
     (slice : Code .standard 48) (c : ℕ → ℕ → ℤ) (initSrc : Fin 48)
@@ -643,175 +731,135 @@ private theorem exec_kron7to10Code {f : RectCallFrame} {w : ℕ} (hw : rectButte
       ∀ idx < 10 ^ (10 * f.level),
         y.mem (srcBase + idx) = Signed.encode (lsbStages 7 10 c (10 * f.level) a0 idx) := by
   set L := 10 * f.level
-  set buf1Base := f.scratchPtr + 10 ^ L
   set F := (Block.mk srcBase (10 ^ L)).footprint ∪ (buf1Block f).footprint
-  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
   have hsc_le : f.scratchPtr + 4 * 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).1
-  have hL_le : L ≤ 10 ^ L := ten_mul_le_ten_pow f.level
-  have hfit := fun v (hv : v ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hv
-  have hfit0 : Fits w 0 := fits_const hw (by decide)
-  let srcOf : ℕ → ℕ := fun t => if t % 2 = 0 then srcBase else buf1Base
-  let dstOf : ℕ → ℕ := fun t => if t % 2 = 0 then buf1Base else srcBase
-  have hdisj_sd : ∀ t, Disjoint (Block.mk (srcOf t) (10 ^ L)).footprint
-      (Block.mk (dstOf t) (10 ^ L)).footprint := fun t => by
-    dsimp only [srcOf, dstOf]
-    split_ifs
-    · exact hdisjBuf1
-    · exact hdisjBuf1.symm
-  have hdst_sub : ∀ t, (Block.mk (dstOf t) (10 ^ L)).footprint ⊆ F := fun t => by
-    dsimp only [dstOf, F]
-    split_ifs
-    · exact Finset.subset_union_right
-    · exact Finset.subset_union_left
-  have hsrc_bound : ∀ t, srcOf t + 10 ^ L ≤ widthEnv f := fun t => by
-    dsimp only [srcOf, buf1Base]
-    split_ifs <;> omega
-  have hdst_bound : ∀ t, dstOf t + 10 ^ L ≤ widthEnv f := fun t => by
-    dsimp only [dstOf, buf1Base]
-    split_ifs <;> omega
-  let stageInv : ℕ → Data 48 → Prop := fun t s =>
-    HoldsSession f s ∧ Modifies F x.mem s.mem ∧
-    s.regs rStride = 10 ^ t ∧ s.regs rNumHi = 7 ^ (L - t) ∧
-    s.regs rSrc = srcOf t ∧ s.regs rDst = dstOf t ∧
-    s.regs rC1 = 1 ∧ s.regs rC2 = 7 ∧ s.regs rC3 = 10 ∧
+  let srcOf : ℕ → ℕ := fun t => if t % 2 = 0 then srcBase else f.scratchPtr + 10 ^ L
+  let dstOf : ℕ → ℕ := fun t => if t % 2 = 0 then f.scratchPtr + 10 ^ L else srcBase
+  have hpresLo33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → (kron7to10LoBody slice).Preserves r :=
+    fun r hr1 hr2 => ⟨preserves_loadStridedAddr (by rintro rfl; exact absurd hr2 (by decide)),
+      preserves_loadStridedAddr (by rintro rfl; exact absurd hr2 (by decide)), hpres33 r hr1 hr2⟩
+  have hpresLoC : ∀ r ∈ ([rC1, rC3, rC2] : List (Fin 48)), (kron7to10LoBody slice).Preserves r := by
+    intro r hr
+    rcases (by simpa only [List.mem_cons, List.not_mem_nil, or_false] using hr) with
+      rfl | rfl | rfl <;>
+      exact ⟨preserves_loadStridedAddr (by decide), preserves_loadStridedAddr (by decide),
+        hpresC _ (by decide)⟩
+  let StageInv (t : ℕ) (s : Data 48) : Prop :=
+    Modifies F x.mem s.mem ∧ s.regs rSrc = srcOf t ∧ s.regs rDst = dstOf t ∧
     ∀ idx < 7 ^ (L - t) * 10 ^ t, s.mem (srcOf t + idx) = Signed.encode (lsbStages 7 10 c t a0 idx)
+  let MemInv (t hi lo : ℕ) (mem : ℕ → ℕ) : Prop :=
+    Modifies F x.mem mem ∧
+    (∀ idx < 7 ^ (L - t) * 10 ^ t,
+      mem (srcOf t + idx) = Signed.encode (lsbStages 7 10 c t a0 idx)) ∧
+    (∀ hi' < 7 ^ (L - (t + 1)), ∀ d' < 10, ∀ lo' < 10 ^ t, hi' < hi ∨ (hi' = hi ∧ lo' < lo) →
+      mem (dstOf t + ((hi' * 10 + d') * 10 ^ t + lo')) =
+        Signed.encode (lsbStages 7 10 c (t + 1) a0 ((hi' * 10 + d') * 10 ^ t + lo')))
   unfold kron7to10Code
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hinitSrc, hs.rBuf1_eq, hfit0, fits_const hw (c := 1) (by decide), hs.rPow7_eq,
-    fits_const hw (c := 7) (by decide), fits_const hw (c := 10) (by decide)]
-  wram_call (ExecWithin.loop_count (w := w) (T := 36 * 10 ^ L) (N := L)
-      (index := rStage) (limit := rL)
-      (body := ram[
-        rNumHi ← rNumHi / rC2; rHi ← #0;
-        while rHi < rNumHi do [ rLo ← #0; ⟪kron7to10LoLoop slice⟫; rHi ← rHi + rC1 ];
-        rC4 ← rSrc; rSrc ← rDst; rDst ← rC4;
-        rStride ← rStride * rC3; rStage ← rStage + rC1 ]) stageInv
-      (fun _ h => h.1.rL_eq)
-      (fun s hI htlt => by
-        set t := s.regs rStage
-        set stride := 10 ^ t
-        set numHi := 7 ^ (L - (t + 1))
-        have hsStg : s.regs rStage = t := rfl
-        rcases hI with ⟨hss, hmod, hsStr, hsNH, hsSrc, hsDst, hsC1, hsC2, hsC3, hsMem⟩
-        have hstride_pos : 0 < stride := Nat.pow_pos (by decide)
-        obtain ⟨htot_out, hnh_stride, hB_le, hnh_div⟩ :=
-          kron_stage_bounds (b := 7) (c := 3) (by decide) (by decide) (by decide) htlt hM0B
-        change numHi * stride ≤ 10 ^ (L - 1) at hnh_stride
-        have hnh_div' : 7 ^ (L - t) / 7 = numHi := hnh_div
-        have h10_sub : 10 * 10 ^ (L - 1) = 10 ^ L := ten_pow_pred_mul_ten (by omega)
-        have hnh_le : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos
-        let hiInv : ℕ → Data 48 → Prop := fun hi st =>
-          HoldsSession f st ∧ Modifies F x.mem st.mem ∧
-          st.regs rStage = t ∧ st.regs rStride = stride ∧ st.regs rNumHi = numHi ∧
-          st.regs rSrc = srcOf t ∧ st.regs rDst = dstOf t ∧
-          st.regs rC1 = 1 ∧ st.regs rC2 = 7 ∧ st.regs rC3 = 10 ∧
-          (∀ idx < 7 ^ (L - t) * stride,
-            st.mem (srcOf t + idx) = Signed.encode (lsbStages 7 10 c t a0 idx)) ∧
-          (∀ hi' < hi, ∀ d' < 10, ∀ lo' < stride,
-            st.mem (dstOf t + ((hi' * 10 + d') * stride + lo')) =
-              Signed.encode (lsbStages 7 10 c (t + 1) a0 ((hi' * 10 + d') * stride + lo')))
-        have hfstr10 : Fits w (stride * 10) := hfit _ (by
-          have : stride * 10 = 10 ^ (t + 1) := (Nat.pow_succ 10 t).symm
-          have : 10 ^ (t + 1) ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt
-          omega)
-        refine (WP.seq ?_).exists_execWithin
-        wram_exec [hsNH, hsC2, hnh_div', hfit numHi (by omega), hfit0]
-        wram_call (ExecWithin.loop_count (w := w) (T := stride * 261 + 4) (N := numHi)
-            (index := rHi) (limit := rNumHi)
-            (body := ram[ rLo ← #0; ⟪kron7to10LoLoop slice⟫; rHi ← rHi + rC1 ]) hiInv
-            (fun _ h => h.2.2.2.2.1)
-            (fun st hIhi hhilt => by
-              set hi := st.regs rHi
-              have hHi1 : st.regs rHi = hi := rfl
-              rcases hIhi with ⟨hss1, hmod1, hStg1, hStr1, hNH1, hSrc1, hDst1,
-                hC11, hC21, hC31, hSrcM, hPrevHi⟩
-              refine (WP.seq ?_).exists_execWithin
-              wram_exec [hfit0]
-              wram_call (exec_kron7to10LoLoop hw slice c (srcOf t) (dstOf t) a0 M0 t hi F x.mem
-                htlt hhilt hRowL1 ha0B hB_le (hsrc_bound t) (hdst_bound t) (hdisj_sd t)
-                (hdst_sub t) hpres33 hpresC hslice _ (by wram_simp)
-                ⟨holdsSession_set hss1 (by decide), hmod1, by wram_simp [hStg1],
-                  by wram_simp [hStr1, stride], by wram_simp [hNH1, numHi, L],
-                  by wram_simp [hHi1], by wram_simp [hSrc1], by wram_simp [hDst1],
-                  by wram_simp [hC11], by wram_simp [hC21], by wram_simp [hC31], hSrcM, hPrevHi,
-                  fun _ _ _ h0 => by omega⟩)
-                with z1 ⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Hi, hz1Src, hz1Dst,
-                  hz1C1, hz1C2, hz1C3, hz1SrcM, hz1Prev, hz1Curr⟩
-              wram_exec [hz1Hi, hz1C1, hfit (hi + 1) (by omega)]
-              refine ⟨⟨holdsSession_set hz1s (by decide), hz1mod,
-                by wram_simp [hz1Stg], by wram_simp [hz1Str, stride],
-                by wram_simp [hz1NH, numHi, L],
-                by wram_simp [hz1Src], by wram_simp [hz1Dst], by wram_simp [hz1C1],
-                by wram_simp [hz1C2], by wram_simp [hz1C3], hz1SrcM, ?_⟩, by wram_simp⟩
-              intro hi'' hhi'' d' hd' lo' hlo'
-              by_cases heq : hi'' = hi
-              · subst heq
-                exact hz1Curr d' hd' lo' hlo'
-              · exact hz1Prev hi'' (by omega) d' hd' lo' hlo')
-            (by wram_simp [Nat.zero_le])
-            ⟨holdsSession_set (holdsSession_set hss (by decide)) (by decide), hmod,
-              by wram_simp [hsStg], by wram_simp [hsStr, stride], by wram_simp,
-              by wram_simp [hsSrc], by wram_simp [hsDst], by wram_simp [hsC1],
-              by wram_simp [hsC2], by wram_simp [hsC3],
-              hsMem, fun _ h0 => by wram_simp at h0⟩)
-          with z1 ⟨⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Src, hz1Dst,
-            hz1C1, hz1C2, hz1C3, _, hz1DstM⟩, _⟩
-        wram_exec [hz1Src, hz1Dst, hz1Str, hz1C3, hfstr10, hz1Stg, hz1C1, hfit (t + 1) (by omega)]
-        have htime_stage : numHi * (stride * 261 + 4 + 2) + 2 + 7 ≤ 36 * 10 ^ L := by
-          have : numHi * (stride * 261 + 4 + 2) = numHi * stride * 261 + numHi * 6 := by ring
-          have : 1 ≤ 10 ^ (L - 1) := Nat.pow_pos (by decide)
-          omega
+  wram_exec* [hinitSrc, hs.rBuf1_eq, fits_const hw (c := 0) (by decide),
+    fits_const hw (c := 1) (by decide), hs.rPow7_eq, fits_const hw (c := 7) (by decide),
+    fits_const hw (c := 10) (by decide)]
+  have hstage := exec_kronStageLoop (radix := 7) (Tbody := 258) (Tpost := 3) (Tstage := 36)
+      hw (by decide) (by decide) rC2 (kron7to10LoBody slice)
+      ram[rC4 ← rSrc; rSrc ← rDst; rDst ← rC4] (by decide) StageInv MemInv
+      ((((((((x.set rSrc srcBase).set rDst (f.scratchPtr + 10 ^ (10 * f.level))).set
+        rStage 0).set rStride 1).set rNumHi (7 ^ (10 * f.level))).set rC1 1).set
+        rC2 7).set rC3 10)
+      hpresLo33 hpresLoC (by decide) (by decide)
+      (fun _ _ _ ⟨hmod, _, _, hM⟩ => ⟨hmod, hM, fun _ _ _ _ _ _ h => by omega⟩)
+      (fun t hi lo s0 s htlt hhi hlo ⟨_, hs0Src, hs0Dst, _⟩ ⟨hmod1, hSrcM, hDstM⟩ hsHi hsLo
+          hsSt hsReg0 hsRegX => by
+        obtain ⟨hstride_pos, htot_in, hhi7, hhi10, hB_le, hidx7, hvB, hw_dst⟩ :=
+          kron_step_bounds (L := L) (by decide) (by decide) (by decide) htlt hhi hlo hRowL1 ha0B
+            hM0B
+        have hbufs : srcOf t + 10 ^ L ≤ widthEnv f ∧ dstOf t + 10 ^ L ≤ widthEnv f ∧
+            Disjoint (Block.mk (srcOf t) (10 ^ L)).footprint
+              (Block.mk (dstOf t) (10 ^ L)).footprint ∧
+            (Block.mk (dstOf t) (10 ^ L)).footprint ⊆ F := by
+          dsimp only [srcOf, dstOf, F]
+          split_ifs
+          · exact ⟨by omega, by omega, hdisjBuf1, subset_union_right⟩
+          · exact ⟨by omega, by omega, hdisjBuf1.symm, subset_union_left⟩
+        unfold kron7to10LoBody
+        refine WP.exists_execWithin ?_
+        have h1 := exec_loadStridedAddr hw rInAddr rC2 rSrc (hi := hi) (radix := 7)
+          (stride := 10 ^ t) (lo := lo) (base := srcOf t) s (by decide) (by decide) (by decide)
+          hstride_pos (by omega) hsHi
+          ((hsRegX rC2 (hpresLoC _ (by decide)) (by decide) (by decide)).trans (by wram_simp))
+          hsSt hsLo ((hsReg0 rSrc (hpresLo33 _ (by decide) (by decide))
+            (by decide) (by decide) (by decide)).trans hs0Src)
+        wram_call h1 with z1 ⟨hz1m, hz1In, hz1k⟩
+        have h2 := exec_loadStridedAddr hw rOutAddr rC3 rDst (hi := hi) (radix := 10)
+          (stride := 10 ^ t) (lo := lo) (base := dstOf t) z1 (by decide) (by decide) (by decide)
+          hstride_pos (by omega) (by rw [hz1k _ (by decide), hsHi])
+          (by rw [hz1k _ (by decide)]
+              exact (hsRegX rC3 (hpresLoC _ (by decide)) (by decide) (by decide)).trans
+                (by wram_simp))
+          (by rw [hz1k _ (by decide), hsSt]) (by rw [hz1k _ (by decide), hsLo])
+          (by rw [hz1k _ (by decide), (hsReg0 rDst (hpresLo33 _ (by decide) (by decide))
+                (by decide) (by decide) (by decide)).trans hs0Dst])
+        wram_call h2 with z2 ⟨hz2m, hz2Out, hz2k⟩
+        have h3 := hslice z2 (srcOf t + (hi * 7 * 10 ^ t + lo)) (dstOf t + (hi * 10 * 10 ^ t + lo))
+          (10 ^ t) (3 ^ t * M0) (fun d => lsbStages 7 10 c t a0 ((hi * 7 + d) * 10 ^ t + lo))
+          (by omega) (by omega) hstride_pos hB_le hvB
+          (by rw [hz2k _ (by decide), hz1In]) hz2Out
+          (by rw [hz2k _ (by decide), hz1k _ (by decide), hsSt])
+          (fun d hd => by
+            rw [hz2m, hz1m, show srcOf t + (hi * 7 * 10 ^ t + lo) + d * 10 ^ t =
+              srcOf t + ((hi * 7 + d) * 10 ^ t + lo) by ring]
+            exact hSrcM _ (hidx7 d hd))
+        wram_call h3 with z3 ⟨hz3Out, hz3Fr⟩
+        refine ⟨by omega, fun a ha => ?_, fun idx hidx => ?_,
+          fun hi' hhi' d' hd' lo' hlo' hlex => ?_⟩
+        · rw [hz3Fr a fun d' heq => ha (hbufs.2.2.2 (heq ▸ hw_dst (dstOf t) d')), hz2m, hz1m]
+          exact hmod1 a ha
+        · have hsin : srcOf t + idx ∈ (Block.mk (srcOf t) (10 ^ L)).footprint := by
+            simp only [Block.mem_footprint, Block.Owns]
+            exact ⟨Nat.le_add_right _ _, by omega⟩
+          rw [hz3Fr (srcOf t + idx) fun d' heq =>
+            disjoint_left.mp hbufs.2.2.1 hsin (heq.symm ▸ hw_dst (dstOf t) d'), hz2m, hz1m]
+          exact hSrcM idx hidx
+        · by_cases heq : hi = hi' ∧ lo = lo'
+          · rcases heq with ⟨rfl, rfl⟩
+            rw [show dstOf t + ((hi * 10 + d') * 10 ^ t + lo) =
+              dstOf t + (hi * 10 * 10 ^ t + lo) + d' * 10 ^ t by ring, hz3Out ⟨d', hd'⟩]
+            exact congrArg Signed.encode (lsbStage_at_triple c _ t hi d' lo hd' hlo).symm
+          · rw [hz3Fr _ fun d'' => stride_addr_ne hd' d''.isLt hlo' hlo (fun h => heq ⟨h.1, h.2.2⟩),
+              hz2m, hz1m]
+            exact hDstM hi' hhi' d' hd' lo' hlo' (by omega))
+      (fun _ _ _ _ _ ⟨hm1, hsm1, hdm1⟩ =>
+        ⟨hm1, hsm1, fun hi' hhi' d' hd' lo' hlo' hlex => hdm1 hi' hhi' d' hd' lo' hlo' (by omega)⟩)
+      (fun t s0 s1 htlt ⟨_, hs0Src, hs0Dst, _⟩ ⟨hz1mod, _, hz1DstM⟩ hs1R0 => by
         have hswap : dstOf t = srcOf (t + 1) ∧ srcOf t = dstOf (t + 1) := by
           dsimp only [srcOf, dstOf]
-          by_cases hpar : t % 2 = 0
-          · simp only [hpar, show (t + 1) % 2 ≠ 0 by omega, ↓reduceIte, and_self]
-          · simp only [hpar, show (t + 1) % 2 = 0 by omega, ↓reduceIte, and_self]
-        refine ⟨by
-            wram_simp
-            omega, ⟨holdsSession_set (holdsSession_set (holdsSession_set
-            (holdsSession_set (holdsSession_set hz1s (by decide)) (by decide)) (by decide))
-            (by decide)) (by decide),
-          hz1mod, by wram_simp [stride, ← Nat.pow_succ], by wram_simp [hz1NH, numHi],
-          by wram_simp [hswap.1], by wram_simp [hswap.2],
-          by wram_simp [hz1C1], by wram_simp [hz1C2], by wram_simp [hz1C3], ?_⟩, by wram_simp⟩
-        intro idx hidx
-        rw [← hswap.1]
-        have hidx' : idx < numHi * 10 * stride := by
-          have : 7 ^ (L - (t + 1)) * 10 ^ (t + 1) = numHi * 10 * stride := by
-            dsimp only [numHi, stride]
-            rw [Nat.pow_succ]
-            ring
-          linarith
-        obtain ⟨hi', d', lo', hhi', hd', hlo', rfl⟩ := idx_decomp_ten hstride_pos hidx'
-        exact hz1DstM hi' hhi' d' hd' lo' hlo')
-      (by wram_simp [Nat.zero_le])
-      (by
-        have h0 : ((((((((x.set rSrc srcBase).set rDst (f.scratchPtr + 10 ^ (10 * f.level))).set
-            rStage 0).set rStride 1).set rNumHi (7 ^ (10 * f.level))).set rC1 1).set rC2 7).set
-            rC3 10).regs rStage = 0 := by wram_simp
-        rw [h0]
-        refine ⟨holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set
-          (holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set hs (by decide))
-            (by decide)) (by decide)) (by decide)) (by decide)) (by decide))
-            (by decide)) (by decide),
-          Modifies.refl _ _, by wram_simp [Nat.pow_zero], by wram_simp [L],
-          by wram_simp [srcOf], by wram_simp [dstOf, buf1Base, L],
-          by wram_simp, by wram_simp, by wram_simp, fun idx hidx => by
-            simp only [Nat.sub_zero, Nat.pow_zero, Nat.mul_one] at hidx
-            simp only [srcOf, Nat.zero_mod, ↓reduceIte, lsbStages]
-            exact hxMem idx hidx⟩))
-    with y ⟨⟨hys, hymod, _, _, _, _, _, _, _, hyMem⟩, _⟩
+          split_ifs <;> first | exact ⟨rfl, rfl⟩ | omega
+        wram_exec [(hs1R0 rSrc (hpresLo33 _ (by decide) (by decide))
+            (by decide) (by decide) (by decide)).trans hs0Src,
+          (hs1R0 rDst (hpresLo33 _ (by decide) (by decide))
+            (by decide) (by decide) (by decide)).trans hs0Dst]
+        refine ⟨rfl, hz1mod, by wram_simp [hswap.1], by wram_simp [hswap.2], fun idx hidx => ?_⟩
+        rw [Data.set_mem, Data.set_mem, Data.set_mem, Data.set_mem, Data.set_mem, ← hswap.1]
+        have hidx' : idx < 7 ^ (L - (t + 1)) * 10 * 10 ^ t := by
+          have : 7 ^ (L - (t + 1)) * 10 ^ (t + 1) = 7 ^ (L - (t + 1)) * 10 * 10 ^ t := by
+            rw [Nat.pow_succ]; ring
+          omega
+        obtain ⟨hi', d', lo', hhi', hd', hlo', rfl⟩ :=
+          idx_decomp_ten (Nat.pow_pos (by decide)) hidx'
+        exact hz1DstM hi' hhi' d' hd' lo' hlo' (Or.inl hhi'))
+      (by wram_simp [hs.rL_eq]) (by wram_simp) (by wram_simp) (by wram_simp [L]) (by wram_simp)
+      (by wram_simp) (by wram_simp)
+      ⟨Modifies.refl _ _, by wram_simp [srcOf], by wram_simp [dstOf, L], fun idx hidx => by
+        simp only [Nat.sub_zero, Nat.pow_zero, Nat.mul_one] at hidx
+        simp only [srcOf, Nat.zero_mod, ↓reduceIte, lsbStages]
+        exact hxMem idx hidx⟩
+  wram_call hstage with y ⟨⟨hymod, _, _, hyMem⟩, hyReg⟩
   have hLeven : srcOf L = srcBase := by
     simp only [srcOf, L, show 10 * f.level % 2 = 0 by omega, ↓reduceIte]
-  refine ⟨?_, hys, hymod, fun idx hidx => ?_⟩
-  · have hst := stage_time_le (10 * f.level) 36
-    change 10 * f.level * (36 * 10 ^ (10 * f.level) + 2) ≤
-      40 * (10 * f.level + 1) * 10 ^ (10 * f.level) at hst
-    wram_simp
-    dsimp only [L]
-    omega
-  · rw [← hLeven]
-    exact hyMem idx (by simpa only [L, Nat.sub_self, Nat.pow_zero, Nat.one_mul] using hidx)
+  refine ⟨by dsimp only [L]; ring_nf; omega,
+    holdsSession_of_kronStageLoop hs hyReg hpresLo33 (by decide)
+      (fun _ _ hr2 => by repeat rw [set_regs_of_gt26 hr2 (by decide)]),
+    hymod, fun idx hidx => hLeven ▸ hyMem idx (by
+      dsimp only [L] at hidx ⊢
+      simpa only [Nat.sub_self, Nat.pow_zero, Nat.one_mul] using hidx)⟩
 
 theorem exec_phase4LeftButterflyCode {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
     (a0 : ℕ → ℤ) (M0 : ℕ)
@@ -873,94 +921,47 @@ theorem exec_phase6PointwiseMulCode {f : RectCallFrame} {w : ℕ}
       ∀ idx < 10 ^ (10 * f.level),
         y.mem (f.scratchPtr + idx) = Signed.encode (a idx * b idx) := by
   set L := 10 * f.level
-  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
+  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2
   have hsc_le : f.scratchPtr + 4 * 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).1
   have hfit := fun v (hv : v ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hv
   unfold phase6PointwiseMulCode
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [fits_const hw (c := 0) (by decide), fits_const hw (c := 1) (by decide)]
-  let P : ℕ → Data 48 → Prop := fun idx s =>
-    HoldsSession f s ∧ Modifies (buf0Block f).footprint x.mem s.mem ∧ s.regs rT3 = 1 ∧
-    (∀ j < idx, s.mem (f.scratchPtr + j) = Signed.encode (a j * b j)) ∧
-    (∀ j, idx ≤ j → j < 10 ^ L → s.mem (f.scratchPtr + j) = Signed.encode (a j))
-  wram_call (ExecWithin.loop_count (w := w) (T := 23) (N := 10 ^ L)
-      (index := rI) (limit := rPow10)
-      (body := ram[
-        rAddr ← rBuf0 + rI; rV0 ← *rAddr; rAddr2 ← rBuf2 + rI; rV1 ← *rAddr2;
-        ⟪signedMul rAcc rV0 rV1⟫; *rAddr ← rAcc; rI ← rI + rT3 ]) P
-      (fun _ h => h.1.rPow10_eq)
-      (fun s hI hidxlt => by
-        set idx := s.regs rI
-        have hsI : s.regs rI = idx := rfl
-        rcases hI with ⟨hss, hmod, hsT3, hdone, hrem⟩
-        have hbuf0_mem : f.scratchPtr + idx ∈ (buf0Block f).footprint := by
-          simp only [Block.mem_footprint, Block.Owns, buf0Block]
-          dsimp only [L] at hidxlt
-          omega
-        have hnot_buf0 : f.scratchPtr + 2 * 10 ^ L + idx ∉ (buf0Block f).footprint := by
-          simp only [Block.mem_footprint, Block.Owns, buf0Block]
-          dsimp only [L]
-          omega
-        have hmB : s.mem (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) = Signed.encode (b idx) :=
-          (hmod _ hnot_buf0).trans (hMemB idx hidxlt)
-        have habW : (a idx * b idx).natAbs ≤ widthEnv f :=
-          Int.natAbs_mul (a idx) (b idx) ▸
-            (Nat.mul_le_mul (haB idx hidxlt) (hbB idx hidxlt)).trans hProdW
-        refine (WP.seq ?_).exists_execWithin
-        wram_exec [hss.rBuf0_eq, hsI, hfit (f.scratchPtr + idx) (by omega),
-          hrem idx le_rfl hidxlt, hss.rBuf2_eq,
-          hfit (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) (by
-            dsimp only [L] at *
-            omega), hmB]
-        wram_call (exec_signedMul hw (dst := rAcc) (by decide)
-          ((haB idx hidxlt).trans hBaW) ((hbB idx hidxlt).trans hBbW) habW _
-          (by wram_simp) (by wram_simp)) with z1 ⟨hz1r, hz1m, hz1k⟩
-        have hz1Addr : z1.regs rAddr = f.scratchPtr + idx := by
-          rw [hz1k _ (by decide) (by decide)]
-          wram_simp
-        have hz1I : z1.regs rI = idx := by
-          rw [hz1k _ (by decide) (by decide)]
-          wram_simp [hsI]
-        have hz1T3 : z1.regs rT3 = 1 := by
-          rw [hz1k _ (by decide) (by decide)]
-          wram_simp [hsT3]
-        wram_exec [hz1Addr, hz1r, hz1I, hz1T3, hfit (idx + 1) (by omega)]
-        refine ⟨⟨holdsSession_of_eq hss (fun r hr1 hr2 => by
-            rw [set_regs_of_le26 (by decide) hr2, Data.write_regs,
-              hz1k r hr1 (fun h => by rw [h] at hr2; exact absurd hr2 (by decide)),
-              set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2,
-              set_regs_of_le26 (by decide) hr2, set_regs_of_le26 (by decide) hr2]),
-          ?_, by wram_simp [hz1T3], ?_, ?_⟩, by wram_simp⟩
-        · intro addr haddr
-          have hne : addr ≠ f.scratchPtr + idx := fun heq => haddr (heq ▸ hbuf0_mem)
-          wram_simp [hne, hz1m]
-          exact hmod addr haddr
-        · intro j hj
-          by_cases hjeq : j = idx
-          · subst hjeq
-            wram_simp
-          · have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
-            wram_simp [hne, hz1m]
-            exact hdone j (by omega)
-        · intro j hj1 hj2
-          have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
-          wram_simp [hne, hz1m]
-          exact hrem j (by omega) hj2)
-      (by wram_simp [Nat.zero_le])
-      ⟨holdsSession_set (holdsSession_set hs (by decide)) (by decide), Modifies.refl _ _,
-        by wram_simp, fun _ h0 => by wram_simp at h0, fun j _ hj => hMemA j hj⟩)
-    with y ⟨⟨hys, hmod, _, hdone, _⟩, _⟩
-  exact ⟨by
-    wram_simp
-    omega, hys, hmod, hdone⟩
+  wram_exec* [fits_const hw (c := 0) (by decide), fits_const hw (c := 1) (by decide)]
+  wram_loop_count (fun idx s => Modifies (buf0Block f).footprint x.mem s.mem ∧
+      (∀ j < idx, s.mem (f.scratchPtr + j) = Signed.encode (a j * b j)) ∧
+      (∀ j, idx ≤ j → j < 10 ^ L → s.mem (f.scratchPtr + j) = Signed.encode (a j)))
+    limit (10 ^ L) cost 23 [hs.rPow10_eq, Nat.zero_le, Modifies.refl]
+  · exact fun j _ hj => hMemA j hj
+  · intro idx hidxlt v m hI ⟨hmod, hdone, hrem⟩
+    have hbuf0_mem : f.scratchPtr + idx ∈ (buf0Block f).footprint := by
+      simp only [Block.mem_footprint, Block.Owns, buf0Block]; dsimp only [L] at hidxlt; omega
+    have hnot_buf0 : f.scratchPtr + 2 * 10 ^ L + idx ∉ (buf0Block f).footprint := by
+      simp only [Block.mem_footprint, Block.Owns, buf0Block]; dsimp only [L]; omega
+    have hmB : m (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) = Signed.encode (b idx) :=
+      (hmod _ hnot_buf0).trans (hMemB idx hidxlt)
+    have habW : (a idx * b idx).natAbs ≤ widthEnv f :=
+      Int.natAbs_mul (a idx) (b idx) ▸
+        (Nat.mul_le_mul (haB idx hidxlt) (hbB idx hidxlt)).trans hProdW
+    wram_exec* [hs.rBuf0_eq, hI, hfit (f.scratchPtr + idx) (by omega), hrem idx le_rfl hidxlt,
+      hs.rBuf2_eq,
+      hfit (f.scratchPtr + 2 * 10 ^ (10 * f.level) + idx) (by dsimp only [L] at *; omega), hmB]
+    wram_call (exec_signedMul hw (dst := rAcc) (by decide)
+        ((haB idx hidxlt).trans hBaW) ((hbB idx hidxlt).trans hBbW) habW _
+        (by wram_simp) (by wram_simp))
+      framed with v1 m1 ⟨hz1r, hz1m, _⟩
+    wram_exec* [hz1r, hI, hfit (idx + 1) (by omega)]
+    refine ⟨by wram_simp, fun addr haddr => ?_, fun j hj => ?_, fun j hj1 hj2 => ?_⟩
+    · have hne : addr ≠ f.scratchPtr + idx := fun heq => haddr (heq ▸ hbuf0_mem)
+      wram_simp [hne, hz1m]; exact hmod addr haddr
+    · by_cases hjeq : j = idx
+      · subst hjeq; wram_simp
+      · have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
+        wram_simp [hne, hz1m]; exact hdone j (by omega)
+    · have hne : f.scratchPtr + j ≠ f.scratchPtr + idx := by omega
+      wram_simp [hne, hz1m]; exact hrem j (by omega) hj2
+  · intro v m _ ⟨hmod, hdone, _⟩
+    exact ⟨by omega, by regs_frame, hmod, hdone⟩
 
 /-! ### Phase 7: In-place `10 → 10` output Kronecker butterfly -/
-
-private theorem preserves_outSliceCode :
-    ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → outSliceCode.Preserves r := by decide
-
-private theorem preserves_outSliceCode_consts :
-    ∀ r ∈ ([rC1, rC3] : List (Fin 48)), outSliceCode.Preserves r := by decide
 
 private def partialSum (v : ℕ → ℤ) : ℕ → ℤ
   | 0 => v 0
@@ -992,13 +993,12 @@ private theorem exec_outAddStep {f : RectCallFrame} {w : ℕ} (hw : rectButterfl
   have hf : Fits w (base + step * stride + stride) := fits_of_le_widthEnv hw (by
     stride_omega [hbound, hstep])
   unfold outAddStep
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hzIn, hzSt, hf, hnext, hzMem]
+  wram_exec* [hzIn, hzSt, hf, hnext, hzMem]
   wram_call (exec_signedAdd hw (dst := rAcc) (by decide) haccB hvalB _
-    (by wram_simp [hzAcc]) (by wram_simp)) with z' ⟨hz'r, hz'm, hz'k⟩
-  refine ⟨by omega, hz'm, ?_, ?_, hz'r⟩
-  · rw [hz'k _ (by decide) (by decide)]; wram_simp
-  · rw [hz'k _ (by decide) (by decide)]; wram_simp [hzSt]
+      (by wram_simp [hzAcc]) (by wram_simp))
+    with z' ⟨hz'r, hz'm, hz'k⟩
+  exact ⟨by omega, hz'm, by rw [hz'k _ (by decide) (by decide)]; wram_simp,
+    by rw [hz'k _ (by decide) (by decide)]; wram_simp [hzSt], hz'r⟩
 
 private theorem exec_repeatOutAddStep {f : RectCallFrame} {w base stride B : ℕ}
     (hw : rectButterflyWidth f ≤ w) {v : ℕ → ℤ}
@@ -1047,175 +1047,19 @@ private theorem exec_outSliceCode {f : RectCallFrame} {w : ℕ} (hw : rectButter
   have hm0 : x.mem base = Signed.encode (v 0) := by
     simpa only [Nat.zero_mul, Nat.add_zero] using hmem 0 (by decide)
   unfold outSliceCode
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hxIn, hm0]
+  wram_exec* [hxIn, hm0]
   wram_call (exec_repeatOutAddStep hw hbound hB hvB 8 0 _ (by decide)
     (by wram_simp [hxIn]; ring) (by wram_simp [hxSt]) (by wram_simp [partialSum]) hmem)
     with z1 ⟨hz1m, hz1i, _, hz1a⟩
-  wram_exec [hz1i, hz1a]
+  wram_exec* [hz1i, hz1a]
   rw [Data.write_mem, hz1m, chiStep_formula v ⟨9, by decide⟩]
   rfl
 
-/-- Loop invariant for one `10 → 10` output inner `lo` loop at stage `t`, block `hi`. -/
-private def OutLoInv (f : RectCallFrame) (a0 : ℕ → ℤ) (t hi : ℕ) (mem0 : ℕ → ℕ)
-    (lo : ℕ) (st : Data 48) : Prop :=
-  HoldsSession f st ∧ Modifies (buf0Block f).footprint mem0 st.mem ∧
-  st.regs rStage = t ∧ st.regs rStride = 10 ^ t ∧
-  st.regs rNumHi = 10 ^ (10 * f.level - (t + 1)) ∧ st.regs rHi = hi ∧
-  st.regs rC1 = 1 ∧ st.regs rC3 = 10 ∧
-  (∀ hi' < hi, ∀ d' < 10, ∀ lo' < 10 ^ t,
-    st.mem (f.scratchPtr + ((hi' * 10 + d') * 10 ^ t + lo')) =
-      Signed.encode (lsbStages 10 10 chiCoeff (t + 1) a0 ((hi' * 10 + d') * 10 ^ t + lo'))) ∧
-  (∀ d' < 10, ∀ lo' < lo,
-    st.mem (f.scratchPtr + ((hi * 10 + d') * 10 ^ t + lo')) =
-      Signed.encode (lsbStages 10 10 chiCoeff (t + 1) a0 ((hi * 10 + d') * 10 ^ t + lo'))) ∧
-  (∀ d' < 10, ∀ lo', lo ≤ lo' → lo' < 10 ^ t →
-    st.mem (f.scratchPtr + ((hi * 10 + d') * 10 ^ t + lo')) =
-      Signed.encode (lsbStages 10 10 chiCoeff t a0 ((hi * 10 + d') * 10 ^ t + lo'))) ∧
-  (∀ hi', hi + 1 ≤ hi' → hi' < 10 ^ (10 * f.level - (t + 1)) → ∀ d' < 10, ∀ lo' < 10 ^ t,
-    st.mem (f.scratchPtr + ((hi' * 10 + d') * 10 ^ t + lo')) =
-      Signed.encode (lsbStages 10 10 chiCoeff t a0 ((hi' * 10 + d') * 10 ^ t + lo')))
+private theorem preserves_phase7OutLoBody :
+    ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → phase7OutLoBody.Preserves r := by decide
 
-private theorem exec_phase7OutLoStep {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
-    (a0 : ℕ → ℤ) (M0 t hi : ℕ) (mem0 : ℕ → ℕ)
-    (htlt : t < 10 * f.level) (hhi : hi < 10 ^ (10 * f.level - (t + 1)))
-    (ha0B : ∀ i < 10 ^ (10 * f.level), (a0 i).natAbs ≤ M0)
-    (hB_le : 10 * (10 ^ t * M0) ≤ widthEnv f)
-    (st : Data 48) (hI : OutLoInv f a0 t hi mem0 (st.regs rLo) st) (hlol : st.regs rLo < 10 ^ t) :
-    ∃ z, ExecWithin w ram[
-        rInAddr ← rHi * rC3; rInAddr ← rInAddr * rStride;
-        rInAddr ← rInAddr + rLo; rInAddr ← rBuf0 + rInAddr;
-        ⟪outSliceCode⟫; rLo ← rLo + rC1 ] st z 192 ∧
-      OutLoInv f a0 t hi mem0 (st.regs rLo + 1) z ∧ z.regs rLo = st.regs rLo + 1 := by
-  set L := 10 * f.level
-  set stride := 10 ^ t
-  set numHi := 10 ^ (L - (t + 1))
-  set lo := st.regs rLo
-  have hLo1 : st.regs rLo = lo := rfl
-  rcases hI with ⟨hss1, hmod1, hStg1, hStr1, hNH1, hHi1, hC11, hC31,
-    hPrev, hDone, hCurRem, hNextRem⟩
-  have hStr1' : st.regs rStride = stride := hStr1
-  have hstride_pos : 0 < stride := Nat.pow_pos (by decide)
-  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
-  have hsc_le : f.scratchPtr + 4 * 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).1
-  have hfit := fun u (hu : u ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hu
-  have htot : numHi * 10 * stride = 10 ^ L := by
-    dsimp only [numHi, stride]
-    calc 10 ^ (L - (t + 1)) * 10 * 10 ^ t = 10 ^ (L - (t + 1)) * 10 ^ (t + 1) := by
-          rw [Nat.pow_succ]
-          ring
-      _ = 10 ^ L := by rw [← Nat.pow_add, Nat.sub_add_cancel htlt]
-  have hhi10_le : hi * 10 * stride + 9 * stride + lo < 10 ^ L :=
-    stride_block_hi_lt (r := 10) (by decide) hhi hlol htot.le
-  have hst : stride ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt.le
-  let v : ℕ → ℤ := fun d => lsbStages 10 10 chiCoeff t a0 ((hi * 10 + d) * stride + lo)
-  have hvB : ∀ d < 10, (v d).natAbs ≤ 10 ^ t * M0 := fun d hd => by
-    refine lsbStages_natAbs_le 10 10 chiCoeff 10 (fun t _ => chiCoeff_rowL1 t) L t a0 M0 ha0B
-      htlt.le _ ?_
-    rw [← Nat.pow_add, Nat.sub_add_cancel htlt.le]
-    have h1 : d * stride ≤ 9 * stride := Nat.mul_le_mul_right stride (by omega)
-    have : (hi * 10 + d) * stride + lo = hi * 10 * stride + d * stride + lo := by ring
-    omega
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hHi1, hC31, hStr1', hLo1, hss1.rBuf0_eq,
-    hfit (hi * 10) (by
-      have := Nat.le_mul_of_pos_right (hi * 10) hstride_pos
-      omega),
-    hfit (hi * 10 * stride) (by omega), hfit (hi * 10 * stride + lo) (by omega),
-    hfit (f.scratchPtr + (hi * 10 * stride + lo)) (by omega)]
-  wram_call (exec_outSliceCode hw _ (base := f.scratchPtr + (hi * 10 * stride + lo))
-    (stride := stride) (B := 10 ^ t * M0) (v := v) (by omega) hB_le hvB
-    (by wram_simp) (by wram_simp [hStr1'])
-    (fun d hd => by
-      wram_simp
-      have haddr : f.scratchPtr + (hi * 10 * stride + lo) + d * stride =
-          f.scratchPtr + ((hi * 10 + d) * stride + lo) := by ring
-      exact haddr ▸ hCurRem d hd lo le_rfl hlol)) with z1 hz1m
-  have hreg33 : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 33 → z1.regs r = st.regs r := fun r hr1 hr2 => by
-    rw [ExecWithin.regs_eq ‹ExecWithin w outSliceCode _ z1 186› (preserves_outSliceCode r hr1 hr2)]
-    have hneIn : r ≠ rInAddr := fun h => by rw [h] at hr2; exact absurd hr2 (by decide)
-    simp only [Data.set_regs_of_ne hneIn]
-  have hregC : ∀ r ∈ ([rC1, rC3] : List (Fin 48)), z1.regs r = st.regs r := fun r hr => by
-    rw [ExecWithin.regs_eq ‹ExecWithin w outSliceCode _ z1 186›
-      (preserves_outSliceCode_consts r hr)]
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> wram_simp
-  have hz1Lo : z1.regs rLo = lo := hreg33 rLo (by decide) (by decide)
-  have hz1C1 : z1.regs rC1 = 1 := (hregC rC1 (by decide)).trans hC11
-  wram_exec [hz1Lo, hz1C1, hfit (lo + 1) (by omega)]
-  have haddr9 : f.scratchPtr + (hi * 10 * stride + lo) + 9 * stride =
-      f.scratchPtr + ((hi * 10 + 9) * stride + lo) := by ring
-  have hmem9_in : f.scratchPtr + ((hi * 10 + 9) * stride + lo) ∈ (buf0Block f).footprint := by
-    simp only [Block.mem_footprint, Block.Owns, buf0Block]
-    have : (hi * 10 + 9) * stride + lo = hi * 10 * stride + 9 * stride + lo := by ring
-    dsimp only [L] at hhi10_le
-    omega
-  have hne_upd : ∀ {hi' d' lo' : ℕ}, d' < 10 → lo' < stride → (hi' ≠ hi ∨ d' ≠ 9 ∨ lo' ≠ lo) →
-      (z1.set rLo (lo + 1)).mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) =
-        st.mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) := by
-    intro hi' d' lo' hd' hlo' hdiff
-    have hne : f.scratchPtr + ((hi' * 10 + d') * stride + lo') ≠
-        f.scratchPtr + ((hi * 10 + 9) * stride + lo) := fun heq => by
-      have ⟨h1, h2, h3⟩ := stride_triple_inj hd' (by decide) hlo' hlol
-        (show (hi' * 10 + d') * stride + lo' = (hi * 10 + 9) * stride + lo by omega)
-      omega
-    wram_simp [hz1m, haddr9, Function.update_of_ne hne]
-  refine ⟨⟨holdsSession_set (holdsSession_of_eq hss1 fun r hr1 hr2 =>
-      hreg33 r hr1 (by omega)) (by decide), ?_,
-    by wram_simp [hreg33 rStage (by decide) (by decide), hStg1],
-    by wram_simp [hreg33 rStride (by decide) (by decide), hStr1],
-    by wram_simp [hreg33 rNumHi (by decide) (by decide), hNH1],
-    by wram_simp [hreg33 rHi (by decide) (by decide), hHi1],
-    by wram_simp [hz1C1], by wram_simp [hregC rC3 (by decide), hC31],
-    ?_, ?_, ?_, ?_⟩, by wram_simp⟩
-  · intro a ha
-    have hne : a ≠ f.scratchPtr + ((hi * 10 + 9) * stride + lo) := fun heq => ha (heq ▸ hmem9_in)
-    wram_simp [hz1m, haddr9, Function.update_of_ne hne]
-    exact hmod1 a ha
-  · intro hi' hhi' d' hd' lo' hlo'
-    exact (hne_upd hd' hlo' (Or.inl (by omega))).trans (hPrev hi' hhi' d' hd' lo' hlo')
-  · intro d' hd' lo' hlo'
-    by_cases hlo_eq : lo' = lo
-    · rw [hlo_eq]
-      by_cases hd9 : d' = 9
-      · rcases hd9 with rfl
-        rw [Data.set_mem, hz1m, haddr9, Function.update_self]
-        exact congrArg Signed.encode (lsbStage_at_triple chiCoeff _ t hi 9 lo (by decide) hlol).symm
-      · rw [hne_upd hd' hlol (Or.inr (Or.inl hd9))]
-        have hlt9 : lsbStages 10 10 chiCoeff (t + 1) a0 ((hi * 10 + d') * stride + lo) =
-            lsbStages 10 10 chiCoeff t a0 ((hi * 10 + d') * stride + lo) := by
-          rw [lsbStages, lsbStage_at_triple chiCoeff _ t hi d' lo hd' hlol]
-          have := chiStep_formula (fun d => lsbStages 10 10 chiCoeff t a0
-            ((hi * 10 + d) * stride + lo)) ⟨d', hd'⟩
-          simpa only [show d' < 9 by omega, ↓reduceIte] using this
-        exact hlt9 ▸ hCurRem d' hd' lo le_rfl hlol
-    · exact (hne_upd hd' (by omega) (Or.inr (Or.inr hlo_eq))).trans (hDone d' hd' lo' (by omega))
-  · intro d' hd' lo' hlo1 hlo2
-    exact (hne_upd hd' hlo2 (Or.inr (Or.inr (by omega)))).trans (hCurRem d' hd' lo' (by omega) hlo2)
-  · intro hi' hhi1 hhi2 d' hd' lo' hlo'
-    exact (hne_upd hd' hlo' (Or.inl (by omega))).trans (hNextRem hi' hhi1 hhi2 d' hd' lo' hlo')
-
-private theorem exec_phase7OutLoLoop {f : RectCallFrame} {w : ℕ} (hw : rectButterflyWidth f ≤ w)
-    (a0 : ℕ → ℤ) (M0 t hi : ℕ) (mem0 : ℕ → ℕ)
-    (htlt : t < 10 * f.level) (hhi : hi < 10 ^ (10 * f.level - (t + 1)))
-    (ha0B : ∀ i < 10 ^ (10 * f.level), (a0 i).natAbs ≤ M0)
-    (hB_le : 10 * (10 ^ t * M0) ≤ widthEnv f)
-    (z : Data 48) (hzLo : z.regs rLo = 0)
-    (hzI : OutLoInv f a0 t hi mem0 0 z) :
-    ∃ y, ExecWithin w phase7OutLoLoop z y (10 ^ t * 194 + 2) ∧
-      OutLoInv f a0 t hi mem0 (10 ^ t) y := by
-  obtain ⟨y, he, hI, _⟩ := ExecWithin.loop_count (w := w) (T := 192) (N := 10 ^ t)
-    (index := rLo) (limit := rStride)
-    (body := ram[
-      rInAddr ← rHi * rC3; rInAddr ← rInAddr * rStride;
-      rInAddr ← rInAddr + rLo; rInAddr ← rBuf0 + rInAddr;
-      ⟪outSliceCode⟫; rLo ← rLo + rC1 ])
-    (OutLoInv f a0 t hi mem0)
-    (fun _ h => h.2.2.2.1)
-    (fun st hI hlol => exec_phase7OutLoStep hw a0 M0 t hi mem0 htlt hhi ha0B hB_le st hI hlol)
-    (by rw [hzLo]; exact Nat.zero_le _) (by rwa [hzLo])
-  rw [hzLo, Nat.sub_zero] at he
-  exact ⟨y, he, hI⟩
+private theorem preserves_phase7OutLoBody_consts :
+    ∀ r ∈ ([rC1, rC3, rC3] : List (Fin 48)), phase7OutLoBody.Preserves r := by decide
 
 theorem exec_phase7OutButterflyCode {f : RectCallFrame} {w : ℕ}
     (hw : rectButterflyWidth f ≤ w) (x : Data 48) (hs : HoldsSession f x)
@@ -1230,128 +1074,107 @@ theorem exec_phase7OutButterflyCode {f : RectCallFrame} {w : ℕ}
         y.mem (f.scratchPtr + idx) =
           Signed.encode (lsbStages 10 10 chiCoeff (10 * f.level) a0 idx) := by
   set L := 10 * f.level
-  have h10_le : 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).2.2.2
-  have hL_le : L ≤ 10 ^ L := ten_mul_le_ten_pow f.level
-  have hfit := fun v (hv : v ≤ 16 * widthEnv f) => fits_of_le_widthEnv hw hv
-  have hfit0 : Fits w 0 := fits_const hw (by decide)
-  let stageInv : ℕ → Data 48 → Prop := fun t s =>
-    HoldsSession f s ∧ Modifies (buf0Block f).footprint x.mem s.mem ∧
-    s.regs rStride = 10 ^ t ∧ s.regs rNumHi = 10 ^ (L - t) ∧
-    s.regs rC1 = 1 ∧ s.regs rC3 = 10 ∧
+  have hsc_le : f.scratchPtr + 4 * 10 ^ L ≤ widthEnv f := (le_widthEnv_basic f).1
+  let StageInv (t : ℕ) (s : Data 48) : Prop :=
+    Modifies (buf0Block f).footprint x.mem s.mem ∧
     ∀ idx < 10 ^ L, s.mem (f.scratchPtr + idx) = Signed.encode (lsbStages 10 10 chiCoeff t a0 idx)
+  let MemInv (t hi lo : ℕ) (mem : ℕ → ℕ) : Prop :=
+    Modifies (buf0Block f).footprint x.mem mem ∧
+    ∀ hi' < 10 ^ (L - (t + 1)), ∀ d' < 10, ∀ lo' < 10 ^ t,
+      mem (f.scratchPtr + ((hi' * 10 + d') * 10 ^ t + lo')) = Signed.encode
+        (lsbStages 10 10 chiCoeff (if hi' < hi ∨ (hi' = hi ∧ lo' < lo) then t + 1 else t) a0
+          ((hi' * 10 + d') * 10 ^ t + lo'))
+  have htot : ∀ t < L, 10 ^ (L - (t + 1)) * 10 * 10 ^ t = 10 ^ L := fun t ht => by
+    rw [show 10 ^ (L - (t + 1)) * 10 * 10 ^ t = 10 ^ (L - (t + 1)) * 10 ^ (t + 1) by
+      rw [Nat.pow_succ]; ring, ← Nat.pow_add, Nat.sub_add_cancel ht]
   unfold phase7OutButterflyCode
-  refine (WP.seq ?_).exists_execWithin
-  wram_exec [hfit0, fits_const hw (c := 1) (by decide), hs.rPow10_eq,
-    fits_const hw (c := 10) (by decide)]
-  wram_call (ExecWithin.loop_count (w := w) (T := 22 * 10 ^ L) (N := L)
-      (index := rStage) (limit := rL)
-      (body := ram[
-        rNumHi ← rNumHi / rC3; rHi ← #0;
-        while rHi < rNumHi do [ rLo ← #0; ⟪phase7OutLoLoop⟫; rHi ← rHi + rC1 ];
-        rStride ← rStride * rC3; rStage ← rStage + rC1 ]) stageInv
-      (fun _ h => h.1.rL_eq)
-      (fun s hI htlt => by
-        set t := s.regs rStage
-        set stride := 10 ^ t
-        set numHi := 10 ^ (L - (t + 1))
-        have hsStg : s.regs rStage = t := rfl
-        rcases hI with ⟨hss, hmod, hsStr, hsNH, hsC1, hsC3, hsMem⟩
-        have hstride_pos : 0 < stride := Nat.pow_pos (by decide)
-        obtain ⟨_, _, hB_le, hnh_div⟩ :=
-          kron_stage_bounds (b := 10) (c := 10) (by decide) (by decide) (by decide) htlt hM0B
-        have hnh_div' : 10 ^ (L - t) / 10 = numHi := hnh_div
-        have h10_sub : 10 * 10 ^ (L - 1) = 10 ^ L := ten_pow_pred_mul_ten (by omega)
-        have hnh_stride : numHi * stride = 10 ^ (L - 1) := by
-          dsimp only [numHi, stride]
-          rw [← Nat.pow_add, show L - (t + 1) + t = L - 1 by omega]
-        have htot : numHi * 10 * stride = 10 ^ L := by
-          rw [show numHi * 10 * stride = 10 * (numHi * stride) by ring, hnh_stride, h10_sub]
-        have hnh_le : numHi ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) (by omega)
-        let hiInv : ℕ → Data 48 → Prop := fun hi st =>
-          HoldsSession f st ∧ Modifies (buf0Block f).footprint x.mem st.mem ∧
-          st.regs rStage = t ∧ st.regs rStride = stride ∧ st.regs rNumHi = numHi ∧
-          st.regs rC1 = 1 ∧ st.regs rC3 = 10 ∧
-          (∀ hi' < hi, ∀ d' < 10, ∀ lo' < stride,
-            st.mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) = Signed.encode
-              (lsbStages 10 10 chiCoeff (t + 1) a0 ((hi' * 10 + d') * stride + lo'))) ∧
-          (∀ hi', hi ≤ hi' → hi' < numHi → ∀ d' < 10, ∀ lo' < stride,
-            st.mem (f.scratchPtr + ((hi' * 10 + d') * stride + lo')) =
-              Signed.encode (lsbStages 10 10 chiCoeff t a0 ((hi' * 10 + d') * stride + lo')))
-        have hfstr10 : Fits w (stride * 10) := hfit _ (by
-          have : stride * 10 = 10 ^ (t + 1) := (Nat.pow_succ 10 t).symm
-          have : 10 ^ (t + 1) ≤ 10 ^ L := Nat.pow_le_pow_right (by decide) htlt
-          omega)
-        refine (WP.seq ?_).exists_execWithin
-        wram_exec [hsNH, hsC3, hnh_div', hfit numHi (by omega), hfit0]
-        wram_call (ExecWithin.loop_count (w := w) (T := stride * 194 + 4) (N := numHi)
-            (index := rHi) (limit := rNumHi)
-            (body := ram[ rLo ← #0; ⟪phase7OutLoLoop⟫; rHi ← rHi + rC1 ]) hiInv
-            (fun _ h => h.2.2.2.2.1)
-            (fun st hIhi hhilt => by
-              set hi := st.regs rHi
-              have hHi1 : st.regs rHi = hi := rfl
-              rcases hIhi with ⟨hss1, hmod1, hStg1, hStr1, hNH1, hC11, hC31, hPrev, hRem⟩
-              refine (WP.seq ?_).exists_execWithin
-              wram_exec [hfit0]
-              wram_call (exec_phase7OutLoLoop hw a0 M0 t hi x.mem htlt hhilt ha0B hB_le _
-                (by wram_simp)
-                ⟨holdsSession_set hss1 (by decide), hmod1, by wram_simp [hStg1],
-                  by wram_simp [hStr1, stride], by wram_simp [hNH1, numHi, L],
-                  by wram_simp [hHi1], by wram_simp [hC11], by wram_simp [hC31],
-                  hPrev, fun _ _ _ h0 => by omega,
-                  fun d' hd' lo' _ hlo' => hRem hi le_rfl hhilt d' hd' lo' hlo',
-                  fun hi' h1 h2 d' hd' lo' hlo' => hRem hi' (by omega) h2 d' hd' lo' hlo'⟩)
-                with z1 ⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1Hi, hz1C1, hz1C3,
-                  hz1Prev, hz1Done, _, hz1Next⟩
-              wram_exec [hz1Hi, hz1C1, hfit (hi + 1) (by omega)]
-              refine ⟨⟨holdsSession_set hz1s (by decide), hz1mod, by wram_simp [hz1Stg],
-                by wram_simp [hz1Str, stride], by wram_simp [hz1NH, numHi, L],
-                by wram_simp [hz1C1], by wram_simp [hz1C3], ?_, hz1Next⟩, by wram_simp⟩
-              intro hi' hhi' d' hd' lo' hlo'
-              by_cases heq : hi' = hi
-              · subst heq
-                exact hz1Done d' hd' lo' hlo'
-              · exact hz1Prev hi' (by omega) d' hd' lo' hlo')
-            (by wram_simp [Nat.zero_le])
-            ⟨holdsSession_set (holdsSession_set hss (by decide)) (by decide), hmod,
-              by wram_simp [hsStg], by wram_simp [hsStr, stride], by wram_simp, by wram_simp [hsC1],
-              by wram_simp [hsC3], fun _ h0 => by wram_simp at h0,
-              fun hi' _ hhi' d' hd' lo' hlo' => hsMem _ (by
-                have h1 : hi' * 10 + d' + 1 ≤ numHi * 10 := by omega
-                have h2 := Nat.mul_le_mul_right stride h1
-                rw [htot] at h2
-                nlinarith)⟩)
-          with z1 ⟨⟨hz1s, hz1mod, hz1Stg, hz1Str, hz1NH, hz1C1, hz1C3, hz1Done, _⟩, _⟩
-        wram_exec [hz1Str, hz1C3, hfstr10, hz1Stg, hz1C1, hfit (t + 1) (by omega)]
-        have htime : numHi * (stride * 194 + 4 + 2) + 2 + 4 ≤ 22 * 10 ^ L := by
-          have : numHi * (stride * 194 + 4 + 2) = numHi * stride * 194 + numHi * 6 := by ring
-          have : numHi ≤ numHi * stride := Nat.le_mul_of_pos_right _ hstride_pos
-          have : 1 ≤ 10 ^ (L - 1) := Nat.pow_pos (by decide)
-          omega
-        refine ⟨by
-            wram_simp
-            omega,
-          ⟨holdsSession_set (holdsSession_set hz1s (by decide)) (by decide), hz1mod,
-            by wram_simp [stride, ← Nat.pow_succ], by wram_simp [hz1NH, numHi],
-            by wram_simp [hz1C1], by wram_simp [hz1C3], ?_⟩, by wram_simp⟩
-        intro idx hidx
-        obtain ⟨hi', d', lo', hhi', hd', hlo', rfl⟩ := idx_decomp_ten hstride_pos (htot.symm ▸ hidx)
-        exact hz1Done hi' hhi' d' hd' lo' hlo')
-      (by wram_simp [Nat.zero_le])
-      ⟨holdsSession_set (holdsSession_set (holdsSession_set (holdsSession_set
-        (holdsSession_set hs (by decide)) (by decide)) (by decide)) (by decide)) (by decide),
-        Modifies.refl _ _, by wram_simp [Nat.pow_zero], by wram_simp [L],
-        by wram_simp, by wram_simp,
-        fun idx hidx => by
-          wram_simp [lsbStages]
-          exact hxMem idx hidx⟩)
-    with y ⟨⟨hys, hymod, _, _, _, _, hyMem⟩, _⟩
-  refine ⟨?_, hys, hymod, hyMem⟩
-  have hst := stage_time_le (10 * f.level) 22
-  change 10 * f.level * (22 * 10 ^ (10 * f.level) + 2) ≤
-    26 * (10 * f.level + 1) * 10 ^ (10 * f.level) at hst
-  wram_simp
-  dsimp only [L]
-  omega
+  wram_exec* [fits_const hw (c := 0) (by decide), fits_const hw (c := 1) (by decide),
+    hs.rPow10_eq, fits_const hw (c := 10) (by decide)]
+  have hstage := exec_kronStageLoop (radix := 10) (Tbody := 190) (Tpost := 0) (Tstage := 22)
+      hw (by decide) (by decide) rC3 phase7OutLoBody .skip (by decide) StageInv MemInv
+      (((((x.set rStage 0).set rStride 1).set rNumHi (10 ^ (10 * f.level))).set rC1 1).set rC3 10)
+      preserves_phase7OutLoBody preserves_phase7OutLoBody_consts (by decide) (by decide)
+      (fun t htlt s ⟨hmod, hsMem⟩ => ⟨hmod, fun hi' hhi' d' hd' lo' hlo' => by
+        rw [ite_eq_right (by omega)]
+        exact hsMem _ (by
+          have := Nat.mul_le_mul_right (10 ^ t) (show hi' * 10 + d' + 1 ≤ 10 ^ (L - (t + 1)) * 10 by
+            omega)
+          rw [htot t htlt] at this
+          nlinarith)⟩)
+      (fun t hi lo _ s htlt hhi hlo _ ⟨hmod1, hMem1⟩ hsHi hsLo hsSt _ hsRegX => by
+        obtain ⟨hstride_pos, _, _, hhi10, hB_le, _, hvB, hw_dst⟩ :=
+          kron_step_bounds (L := L) (by decide) (by decide) (by decide) htlt hhi hlo
+            (fun r _ => chiCoeff_rowL1 r) ha0B hM0B
+        unfold phase7OutLoBody
+        refine WP.exists_execWithin ?_
+        have h1 := exec_loadStridedAddr hw rInAddr rC3 rBuf0 (hi := hi) (radix := 10)
+          (stride := 10 ^ t) (lo := lo) (base := f.scratchPtr) s (by decide) (by decide) (by decide)
+          hstride_pos (by omega) hsHi
+          ((hsRegX rC3 (preserves_phase7OutLoBody_consts _ (by decide))
+            (by decide) (by decide)).trans (by wram_simp))
+          hsSt hsLo ((hsRegX rBuf0 (preserves_phase7OutLoBody _ (by decide) (by decide))
+            (by decide) (by decide)).trans (by wram_simp [hs.rBuf0_eq]))
+        wram_call h1 with z1 ⟨hz1m, hz1In, hz1k⟩
+        have h2 := exec_outSliceCode hw z1 (base := f.scratchPtr + (hi * 10 * 10 ^ t + lo))
+          (stride := 10 ^ t) (B := 10 ^ t * M0)
+          (v := fun d => lsbStages 10 10 chiCoeff t a0 ((hi * 10 + d) * 10 ^ t + lo))
+          (by omega) hB_le hvB hz1In (by rw [hz1k _ (by decide), hsSt])
+          (fun d hd => by
+            rw [hz1m, show f.scratchPtr + (hi * 10 * 10 ^ t + lo) + d * 10 ^ t =
+              f.scratchPtr + ((hi * 10 + d) * 10 ^ t + lo) by ring]
+            have hm := hMem1 hi hhi d hd lo hlo
+            rwa [ite_eq_right (by omega)] at hm)
+        wram_call h2 with z2 hz2m
+        refine ⟨by omega, fun a ha => ?_, fun hi' hhi' d' hd' lo' hlo' => ?_⟩
+        · have hne : a ≠ f.scratchPtr + (hi * 10 * 10 ^ t + lo) + 9 * 10 ^ t :=
+            fun h => ha (h ▸ hw_dst f.scratchPtr ⟨9, by decide⟩)
+          rw [hz2m, Function.update_of_ne hne, hz1m]
+          exact hmod1 a ha
+        · by_cases heq : hi = hi' ∧ lo = lo'
+          · rcases heq with ⟨rfl, rfl⟩
+            by_cases hd9 : d' = 9
+            · rcases hd9 with rfl
+              rw [show f.scratchPtr + ((hi * 10 + 9) * 10 ^ t + lo) =
+                f.scratchPtr + (hi * 10 * 10 ^ t + lo) + 9 * 10 ^ t by ring,
+                hz2m, Function.update_self, ite_eq_left (by omega)]
+              exact congrArg Signed.encode
+                (lsbStage_at_triple chiCoeff _ t hi 9 lo (by decide) hlo).symm
+            · have hne := stride_addr_ne (base := f.scratchPtr) (hi := hi) (hi' := hi)
+                hd' (by decide : 9 < 10) hlo hlo (fun h => hd9 h.2.1.symm)
+              rw [hz2m, Function.update_of_ne hne, hz1m, ite_eq_left (by omega)]
+              have hlt9 : lsbStages 10 10 chiCoeff (t + 1) a0 ((hi * 10 + d') * 10 ^ t + lo) =
+                  lsbStages 10 10 chiCoeff t a0 ((hi * 10 + d') * 10 ^ t + lo) := by
+                rw [lsbStages, lsbStage_at_triple chiCoeff _ t hi d' lo hd' hlo]
+                simpa only [show d' < 9 by omega, ↓reduceIte] using
+                  chiStep_formula (fun d => lsbStages 10 10 chiCoeff t a0
+                    ((hi * 10 + d) * 10 ^ t + lo)) ⟨d', hd'⟩
+              rw [hlt9]
+              have hm := hMem1 hi hhi d' hd' lo hlo
+              rwa [ite_eq_right (by omega)] at hm
+          · have hne := stride_addr_ne (base := f.scratchPtr) hd' (by decide : 9 < 10) hlo' hlo
+              (fun h => heq ⟨h.1, h.2.2⟩)
+            rw [hz2m, Function.update_of_ne hne, hz1m]
+            simpa only [show (hi' < hi ∨ (hi' = hi ∧ lo' < lo + 1)) ↔
+              (hi' < hi ∨ (hi' = hi ∧ lo' < lo)) by omega] using hMem1 hi' hhi' d' hd' lo' hlo')
+      (fun t _ hi _ mem ⟨hm1, hdm1⟩ =>
+        ⟨hm1, fun hi' hhi' d' hd' lo' hlo' => by
+          simpa only [show (hi' < hi + 1 ∨ (hi' = hi + 1 ∧ lo' < 0)) ↔
+            (hi' < hi ∨ (hi' = hi ∧ lo' < 10 ^ t)) by omega] using hdm1 hi' hhi' d' hd' lo' hlo'⟩)
+      (fun t _ s1 htlt _ ⟨hz1mod, hz1Done⟩ _ =>
+        ⟨s1, ⟨0, le_rfl, .skip⟩, rfl, hz1mod, fun idx hidx => by
+          obtain ⟨hi', d', lo', hhi', hd', hlo', rfl⟩ :=
+            idx_decomp_ten (Nat.pow_pos (by decide)) ((htot t htlt).symm ▸ hidx)
+          have hm := hz1Done hi' hhi' d' hd' lo' hlo'
+          rw [ite_eq_left (Or.inl hhi')] at hm
+          simpa only [Data.set_mem] using hm⟩)
+      (by wram_simp [hs.rL_eq]) (by wram_simp) (by wram_simp) (by wram_simp [L]) (by wram_simp)
+      (by wram_simp) (by wram_simp)
+      ⟨Modifies.refl _ _, fun idx hidx => by
+        simpa only [Data.set_mem, lsbStages] using hxMem idx hidx⟩
+  wram_call hstage with y ⟨⟨hymod, hyMem⟩, hyReg⟩
+  exact ⟨by dsimp only [L]; ring_nf; omega,
+    holdsSession_of_kronStageLoop hs hyReg preserves_phase7OutLoBody (by decide)
+      (fun _ _ hr2 => by repeat rw [set_regs_of_gt26 hr2 (by decide)]),
+    hymod, hyMem⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Internal

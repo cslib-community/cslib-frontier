@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Model
+public import CslibFrontier.Algorithms.WordRAM.NatSqrt
 public import CslibFrontier.Computability.WordRAM.Heap
-public import CslibFrontier.Computability.WordRAM.MemoryView
+public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
+import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega
@@ -55,7 +56,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly
 
-open Cslib.WordRAM Cslib.WordRAM.Signed Cslib.Tensor
+open Cslib.WordRAM Cslib.WordRAM.Signed Cslib.Algorithms.WordRAM
 
 /-! ### Call-frame descriptor and space/width envelopes -/
 
@@ -251,11 +252,16 @@ abbrev rC4 : Fin 48 := rT4
     rPow10 ← rPow10 * rT0;
     rI ← rI + rT3 ] ]
 
-/-- Phase 0 loop B: compute `3^(9*level)`. -/
-@[expose] def setupPow3Loop : Code .standard 48 := ram[
-  while rI < rTmp do [
-    rPow3 ← rPow3 * rT1;
-    rI ← rI + rT3 ] ]
+/-- Register map placing `Power.program` onto `(rPow3, rI, rT1, rTmp, rT3)` for `3^(9*level)`. -/
+@[expose] def setupPow3Map : Fin 5 → Fin 48
+  | 0 => rPow3
+  | 1 => rI
+  | 2 => rT1
+  | 3 => rTmp
+  | 4 => rT3
+
+/-- `setupPow3Map` is injective. -/
+theorem setupPow3Map_injective : Function.Injective setupPow3Map := by decide
 
 /-- Phase 0 code: compute `L, 2^L, 7^L, 10^L, 3^(9*level)` and scratch buffer pointers. -/
 @[expose] def setupCode : Code .standard 48 := ram[
@@ -265,8 +271,8 @@ abbrev rC4 : Fin 48 := rT4
   rI ← #0;
   ⟪setupPowsLoop⟫;
   rT0 ← #9; rTmp ← rLevel * rT0;
-  rT1 ← #3; rPow3 ← #1; rI ← #0;
-  ⟪setupPow3Loop⟫;
+  rT1 ← #3;
+  ⟪Power.program.rename setupPow3Map⟫;
   rBuf0 ← rScratchPtr;
   rBuf1 ← rBuf0 + rPow10;
   rBuf2 ← rBuf1 + rPow10;
@@ -293,20 +299,24 @@ abbrev rC4 : Fin 48 := rT4
       *rAddr ← rPow2 ];
     rI ← rI + rT1 ] ]
 
-/-- Phase 1 integer square-root loop: compute `rS := Nat.sqrt rVal`. -/
-@[expose] def phase1SqrtCode : Code .standard 48 := ram[
-  while rTmp < rTmp2 do [
-    rS ← rS + rT1;
-    rTmp3 ← rS + rT1;
-    rTmp ← rTmp3 * rTmp3 ] ]
+/-- Register map placing `NatSqrt.program` onto `(rVal, rS, rTmp3, rTmp, rT1, rTmp2)`. -/
+@[expose] def phase1SqrtMap : Fin 6 → Fin 48
+  | 0 => rVal
+  | 1 => rS
+  | 2 => rTmp3
+  | 3 => rTmp
+  | 4 => rT1
+  | 5 => rTmp2
+
+/-- `phase1SqrtMap` is injective. -/
+theorem phase1SqrtMap_injective : Function.Injective phase1SqrtMap := by decide
 
 /-- Phase 1 code: populate the Hamming-shell table `maskTbl[0..2^L)` and compute `s, s^2`. -/
 @[expose] def phase1MaskCode : Code .standard 48 := ram[
   rI ← #0; rVal ← #0;
   rT0 ← #2; rT1 ← #1;
   ⟪phase1ScanCode⟫;
-  rS ← #0; rTmp ← #1; rTmp2 ← rVal + rT1;
-  ⟪phase1SqrtCode⟫;
+  ⟪NatSqrt.program.rename phase1SqrtMap⟫;
   rS2 ← rS * rS ]
 
 /-- Shared digit-splitting loop parameterized by its per-digit branch block. -/
@@ -440,19 +450,38 @@ abbrev rC4 : Fin 48 := rT4
   ⟪signedAdd rAcc rV0 rV1⟫; ⟪signedAdd rAcc rAcc rV2⟫;
   *rOutAddr ← rAcc ]
 
-/-- Inner `lo` loop of one `7 → 10` butterfly stage. -/
-@[expose] def kron7to10LoLoop (slice : Code .standard 48) : Code .standard 48 := ram[
-  while rLo < rStride do [
-    rInAddr ← rHi * rC2;
-    rInAddr ← rInAddr * rStride;
-    rInAddr ← rInAddr + rLo;
-    rInAddr ← rSrc + rInAddr;
-    rOutAddr ← rHi * rC3;
-    rOutAddr ← rOutAddr * rStride;
-    rOutAddr ← rOutAddr + rLo;
-    rOutAddr ← rDst + rOutAddr;
-    ⟪slice⟫;
-    rLo ← rLo + rC1 ] ]
+/-- Compute strided address `dst := baseReg + (rHi * radixReg * rStride + rLo)`. -/
+@[expose] def loadStridedAddr (dst radixReg baseReg : Fin 48) : Code .standard 48 := ram[
+  dst ← rHi * radixReg;
+  dst ← dst * rStride;
+  dst ← dst + rLo;
+  dst ← baseReg + dst ]
+
+/-- Shared 2-level `(rHi, rLo)` Kronecker butterfly loop over `rHi < rNumHi` and `rLo < rStride`. -/
+@[expose] def kronHiLoop (loBody : Code .standard 48) : Code .standard 48 := ram[
+  while rHi < rNumHi do [
+    rLo ← #0;
+    while rLo < rStride do [
+      ⟪loBody⟫;
+      rLo ← rLo + rC1 ];
+    rHi ← rHi + rC1 ] ]
+
+/-- Shared 3-level `(rStage, rHi, rLo)` Kronecker butterfly loop over `rStage < rL`. -/
+@[expose] def kronStageLoop (divReg : Fin 48) (loBody postHi : Code .standard 48) :
+    Code .standard 48 := ram[
+  while rStage < rL do [
+    rNumHi ← rNumHi / divReg;
+    rHi ← #0;
+    ⟪kronHiLoop loBody⟫;
+    ⟪postHi⟫;
+    rStride ← rStride * rC3;
+    rStage ← rStage + rC1 ] ]
+
+/-- Inner `(hi, lo)` body of one `7 → 10` butterfly stage. -/
+@[expose] def kron7to10LoBody (slice : Code .standard 48) : Code .standard 48 := ram[
+  ⟪loadStridedAddr rInAddr rC2 rSrc⟫;
+  ⟪loadStridedAddr rOutAddr rC3 rDst⟫;
+  ⟪slice⟫ ]
 
 /-- `L`-stage `7 → 10` Kronecker butterfly applying `slice` from `initSrc` using `rBuf1`. -/
 @[expose] def kron7to10Code (slice : Code .standard 48) (initSrc : Fin 48) : Code .standard 48 :=
@@ -460,16 +489,7 @@ abbrev rC4 : Fin 48 := rT4
     rSrc ← initSrc; rDst ← rBuf1;
     rStage ← #0; rStride ← #1; rNumHi ← rPow7;
     rC1 ← #1; rC2 ← #7; rC3 ← #10;
-    while rStage < rL do [
-      rNumHi ← rNumHi / rC2;
-      rHi ← #0;
-      while rHi < rNumHi do [
-        rLo ← #0;
-        ⟪kron7to10LoLoop slice⟫;
-        rHi ← rHi + rC1 ];
-      rC4 ← rSrc; rSrc ← rDst; rDst ← rC4;
-      rStride ← rStride * rC3;
-      rStage ← rStage + rC1 ] ]
+    ⟪kronStageLoop rC2 (kron7to10LoBody slice) ram[rC4 ← rSrc; rSrc ← rDst; rDst ← rC4]⟫ ]
 
 /-- Phase 4 code: left `7 → 10` Kronecker butterfly on `buf0`. -/
 @[expose] def phase4LeftButterflyCode : Code .standard 48 :=
@@ -500,29 +520,16 @@ weights into lane `9`. -/
   ⟪repeatCode outAddStep 8⟫;
   *rInAddr ← rAcc ]
 
-/-- Inner `lo` loop of one `10 → 10` output butterfly stage. -/
-@[expose] def phase7OutLoLoop : Code .standard 48 := ram[
-  while rLo < rStride do [
-    rInAddr ← rHi * rC3;
-    rInAddr ← rInAddr * rStride;
-    rInAddr ← rInAddr + rLo;
-    rInAddr ← rBuf0 + rInAddr;
-    ⟪outSliceCode⟫;
-    rLo ← rLo + rC1 ] ]
+/-- Inner `(hi, lo)` body of one `10 → 10` output butterfly stage. -/
+@[expose] def phase7OutLoBody : Code .standard 48 := ram[
+  ⟪loadStridedAddr rInAddr rC3 rBuf0⟫;
+  ⟪outSliceCode⟫ ]
 
 /-- Phase 7 code: `L`-stage in-place `10 → 10` output Kronecker butterfly on `buf0`. -/
 @[expose] def phase7OutButterflyCode : Code .standard 48 := ram[
   rStage ← #0; rStride ← #1; rNumHi ← rPow10;
   rC1 ← #1; rC3 ← #10;
-  while rStage < rL do [
-    rNumHi ← rNumHi / rC3;
-    rHi ← #0;
-    while rHi < rNumHi do [
-      rLo ← #0;
-      ⟪phase7OutLoLoop⟫;
-      rHi ← rHi + rC1 ];
-    rStride ← rStride * rC3;
-    rStage ← rStage + rC1 ] ]
+  ⟪kronStageLoop rC3 phase7OutLoBody .skip⟫ ]
 
 /-- Initialize base-10 digit decoder accumulators (part A). -/
 @[expose] def decode10InitA : Code .standard 48 := ram[
@@ -593,14 +600,21 @@ end Internal
 /-! ### Public subroutine interface and static properties -/
 
 /-- Register precondition passing a `RectCallFrame` in registers `9..15`. -/
-@[expose] def HoldsRectArgs (f : RectCallFrame) (x : Data 48) : Prop :=
-  x.regs rN = f.n ∧
-  x.regs rD = f.d ∧
-  x.regs rLevel = f.level ∧
-  x.regs rLeftPtr = f.leftPtr ∧
-  x.regs rRightPtr = f.rightPtr ∧
-  x.regs rOutPtr = f.outPtr ∧
-  x.regs rScratchPtr = f.scratchPtr
+structure HoldsRectArgs (f : RectCallFrame) (x : Data 48) : Prop where
+  /-- `rN = f.n`. -/
+  rN_eq : x.regs rN = f.n
+  /-- `rD = f.d`. -/
+  rD_eq : x.regs rD = f.d
+  /-- `rLevel = f.level`. -/
+  rLevel_eq : x.regs rLevel = f.level
+  /-- `rLeftPtr = f.leftPtr`. -/
+  rLeftPtr_eq : x.regs rLeftPtr = f.leftPtr
+  /-- `rRightPtr = f.rightPtr`. -/
+  rRightPtr_eq : x.regs rRightPtr = f.rightPtr
+  /-- `rOutPtr = f.outPtr`. -/
+  rOutPtr_eq : x.regs rOutPtr = f.outPtr
+  /-- `rScratchPtr = f.scratchPtr`. -/
+  rScratchPtr_eq : x.regs rScratchPtr = f.scratchPtr
 
 /-- Deterministic (`Code.IsRandFree`), width-oblivious (`¬Code.ReadsWidth`) structured
 `Basis.standard` rectangular signed matrix multiplication butterfly on `48` registers. -/
@@ -675,7 +689,7 @@ theorem preserves_phase2PackLeftCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → phase2PackLeftCode.Preserves r := by decide
 theorem preserves_phase3PackRightCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → phase3PackRightCode.Preserves r := by decide
-theorem preserves_phase8UnpackCode :
+private theorem preserves_phase8UnpackCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → phase8UnpackCode.Preserves r := by decide
 private theorem preserves_setupCode_args :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 15 → setupCode.Preserves r := by decide
@@ -692,7 +706,7 @@ private theorem preserves_phase7_args :
 
 /-! ### Shared width-envelope, signed-arithmetic, session-register, and block helpers -/
 
-theorem widthEnv_lt_two_pow_sub_three {f : RectCallFrame} {w : ℕ}
+private theorem widthEnv_lt_two_pow_sub_three {f : RectCallFrame} {w : ℕ}
     (hw : rectButterflyWidth f ≤ w) : 16 * widthEnv f < 2 ^ (w - 3) := by
   have hw64 : 64 ≤ w := by unfold rectButterflyWidth at hw; omega
   have hclog : widthEnv f ≤ 2 ^ Nat.clog 2 (widthEnv f) := Nat.le_pow_clog (by decide) _
@@ -714,7 +728,7 @@ theorem fits_of_le_widthEnv {f : RectCallFrame} {w v : ℕ}
   have hpow : 2 ^ (w - 3) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
   exact lt_of_le_of_lt hv (lt_of_lt_of_le hlt hpow)
 
-theorem signedFits_of_natAbs_le_widthEnv {f : RectCallFrame} {w : ℕ} {z : ℤ}
+private theorem signedFits_of_natAbs_le_widthEnv {f : RectCallFrame} {w : ℕ} {z : ℤ}
     (hw : rectButterflyWidth f ≤ w) (hz : z.natAbs ≤ widthEnv f) :
     GenericRAM.Signed.Fits (w - 2) z := by
   have hw64 : 64 ≤ w := by unfold rectButterflyWidth at hw; omega
@@ -743,7 +757,7 @@ theorem mat_idx_mem_footprint {base rows cols : ℕ} {i : Fin rows} {j : Fin col
   simp only [Block.mem_footprint, Block.Owns]
   exact ⟨by omega, by stride_omega [i.isLt, j.isLt]⟩
 
-theorem exec_signedBinOp {f : RectCallFrame} {w T : ℕ} (hw : rectButterflyWidth f ≤ w)
+private theorem exec_signedBinOp {f : RectCallFrame} {w T : ℕ} (hw : rectButterflyWidth f ≤ w)
     (inner : Code .standard 48) {dst a b : Fin 48} (hb9 : 9 ≤ b.val) {u v res : ℤ}
     (hinner : ∀ z : Data 48, z.regs left = Signed.encode u → z.regs right = Signed.encode v →
       ∃ y, ExecWithin (w - 2 + 2) inner z y T ∧ y.regs result = Signed.encode res ∧
@@ -836,28 +850,15 @@ structure HoldsSession (f : RectCallFrame) (x : Data 48) : Prop extends HoldsPow
 theorem holdsRectArgs_of_eq {f : RectCallFrame} {x y : Data 48}
     (hx : HoldsRectArgs f x) (heq : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 15 → y.regs r = x.regs r) :
     HoldsRectArgs f y :=
-  ⟨(heq rN (by decide) (by decide)).trans hx.1,
-   (heq rD (by decide) (by decide)).trans hx.2.1,
-   (heq rLevel (by decide) (by decide)).trans hx.2.2.1,
-   (heq rLeftPtr (by decide) (by decide)).trans hx.2.2.2.1,
-   (heq rRightPtr (by decide) (by decide)).trans hx.2.2.2.2.1,
-   (heq rOutPtr (by decide) (by decide)).trans hx.2.2.2.2.2.1,
-   (heq rScratchPtr (by decide) (by decide)).trans hx.2.2.2.2.2.2⟩
+  ⟨(heq rN (by decide) (by decide)).trans hx.rN_eq,
+   (heq rD (by decide) (by decide)).trans hx.rD_eq,
+   (heq rLevel (by decide) (by decide)).trans hx.rLevel_eq,
+   (heq rLeftPtr (by decide) (by decide)).trans hx.rLeftPtr_eq,
+   (heq rRightPtr (by decide) (by decide)).trans hx.rRightPtr_eq,
+   (heq rOutPtr (by decide) (by decide)).trans hx.rOutPtr_eq,
+   (heq rScratchPtr (by decide) (by decide)).trans hx.rScratchPtr_eq⟩
 
-theorem holdsRectArgs_set {f : RectCallFrame} {x : Data 48} {d : Fin 48} {v : ℕ}
-    (hx : HoldsRectArgs f x) (hd : 16 ≤ d.val) : HoldsRectArgs f (x.set d v) :=
-  holdsRectArgs_of_eq hx fun r _ hr2 =>
-    Data.set_regs_of_ne (fun h : r = d => by rw [h] at hr2; omega) v
-
-theorem set_regs_of_le24 {x : Data 48} {d r : Fin 48} {v : ℕ}
-    (hd : 25 ≤ d.val) (hr : r.val ≤ 24) : (x.set d v).regs r = x.regs r :=
-  Data.set_regs_of_ne (fun h : r = d => by rw [h] at hr; omega) v
-
-theorem set_regs_of_le26 {x : Data 48} {d r : Fin 48} {v : ℕ}
-    (hd : 27 ≤ d.val) (hr : r.val ≤ 26) : (x.set d v).regs r = x.regs r :=
-  Data.set_regs_of_ne (fun h : r = d => by rw [h] at hr; omega) v
-
-theorem holdsPows_of_eq {f : RectCallFrame} {x y : Data 48}
+private theorem holdsPows_of_eq {f : RectCallFrame} {x y : Data 48}
     (hx : HoldsPows f x) (heq : ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 24 → y.regs r = x.regs r) :
     HoldsPows f y :=
   ⟨holdsRectArgs_of_eq hx.args fun r hr1 hr2 => heq r hr1 (by omega),
@@ -877,18 +878,6 @@ theorem holdsSession_of_eq {f : RectCallFrame} {x y : Data 48}
   ⟨holdsPows_of_eq hx.toHoldsPows fun r hr1 hr2 => heq r hr1 (by omega),
    (heq rS (by decide) (by decide)).trans hx.rS_eq,
    (heq rS2 (by decide) (by decide)).trans hx.rS2_eq⟩
-
-theorem holdsPows_set {f : RectCallFrame} {x : Data 48} {d : Fin 48} {v : ℕ}
-    (hx : HoldsPows f x) (hd : 25 ≤ d.val) : HoldsPows f (x.set d v) :=
-  holdsPows_of_eq hx fun _ _ hr2 => set_regs_of_le24 hd hr2
-
-theorem holdsPows_write {f : RectCallFrame} {x : Data 48} {a v : ℕ}
-    (hx : HoldsPows f x) : HoldsPows f (x.write a v) :=
-  holdsPows_of_eq hx fun _ _ _ => rfl
-
-theorem holdsSession_set {f : RectCallFrame} {x : Data 48} {d : Fin 48} {v : ℕ}
-    (hx : HoldsSession f x) (hd : 27 ≤ d.val) : HoldsSession f (x.set d v) :=
-  holdsSession_of_eq hx fun _ _ hr2 => set_regs_of_le26 hd hr2
 
 theorem stride_triple_inj {stride hi₁ d₁ lo₁ hi₂ d₂ lo₂ : ℕ}
     (hd₁ : d₁ < 10) (hd₂ : d₂ < 10) (hlo₁ : lo₁ < stride) (hlo₂ : lo₂ < stride)
@@ -933,24 +922,15 @@ theorem idx_decomp_ten {numHi stride idx : ℕ} (hstride : 0 < stride)
 @[expose] def scratchBlock (f : RectCallFrame) : Block :=
   Block.mk f.scratchPtr (rectButterflySpace f.n f.level)
 
-theorem two_pow_le_ten_pow (m : ℕ) : 2 ^ m ≤ 10 ^ m :=
-  Nat.pow_le_pow_left (by decide) m
-
-theorem seven_pow_le_ten_pow (m : ℕ) : 7 ^ m ≤ 10 ^ m :=
-  Nat.pow_le_pow_left (by decide) m
-
-theorem three_pow_nine_le_ten_pow (k : ℕ) : 3 ^ (9 * k) ≤ 10 ^ (10 * k) :=
-  (Nat.pow_le_pow_right (by decide) (by omega)).trans (Nat.pow_le_pow_left (by decide) _)
-
 theorem ten_mul_le_ten_pow (k : ℕ) : 10 * k ≤ 10 ^ (10 * k) :=
-  Nat.lt_two_pow_self.le.trans (two_pow_le_ten_pow _)
+  Nat.lt_two_pow_self.le.trans (pow_le_ten_pow_of_le (by decide) (by decide) le_rfl)
 
 theorem buf_subset_scratch (f : RectCallFrame) :
     (buf0Block f).footprint ⊆ (scratchBlock f).footprint ∧
     (buf1Block f).footprint ⊆ (scratchBlock f).footprint ∧
     (buf2Block f).footprint ⊆ (scratchBlock f).footprint ∧
     (maskBlock f).footprint ⊆ (scratchBlock f).footprint := by
-  have h2 := two_pow_le_ten_pow (10 * f.level)
+  have h2 := pow_le_ten_pow_of_le (b := 2) (by decide) (by decide) (le_refl (10 * f.level))
   exact ⟨Block.footprint_subset le_rfl (by wram_omega),
     Block.footprint_subset (Nat.le_add_right _ _) (by wram_omega),
     Block.footprint_subset (Nat.le_add_right _ _) (by wram_omega),
@@ -958,7 +938,6 @@ theorem buf_subset_scratch (f : RectCallFrame) :
 
 theorem le_widthEnv_basic (f : RectCallFrame) :
     f.scratchPtr + 4 * 10 ^ (10 * f.level) ≤ widthEnv f ∧
-    f.leftPtr + f.n * f.d ≤ widthEnv f + f.n * f.d ∧
     f.outPtr + f.n * f.n ≤ widthEnv f ∧
     10 ^ (10 * f.level) ≤ widthEnv f := by
   have hsq : f.n * f.n = f.n ^ 2 := (sq f.n).symm
