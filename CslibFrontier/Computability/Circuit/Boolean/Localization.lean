@@ -62,11 +62,13 @@ private theorem pair_bound {ι : Type*} (i j : ι) :
 
 section Gate
 
-variable {ι : Type*} [Fintype ι] [DecidableEq ι] {p q : PMF (ι → Bool)} {y : ι → Bool}
+variable {ι : Type*} [Finite ι] {p q : PMF (ι → Bool)} {y : ι → Bool}
 
 private theorem transfer_binary (h : SameMarginals 2 p q) (hy : y ∈ q.support)
     (b : Bool) (i j o : ι) (hp : ∀ x ∈ p.support, x o = b ↔ x i = b ∧ x j = b) :
     y o = b ↔ y i = b ∧ y j = b := by
+  classical
+  let := Fintype.ofFinite ι
   have hpairs (a d : ι) :
       ∑ x, (p x).toReal * hit b (x a) (x d) = ∑ x, (q x).toReal * hit b (x a) (x d) :=
     h.sum_eq (pair_bound a d) (f := fun x => hit b (x a) (x d))
@@ -192,7 +194,8 @@ private def witnessFiberEquiv (A : Finset (BitString (n + w))) (x : BitString n)
 /-- Each accepting witness contributes exactly one equal share of the total mass. -/
 theorem witnessLaw_apply (A : Finset (BitString (n + w))) (hA : A.Nonempty)
     (x : BitString n) :
-    witnessLaw (n := n) (w := w) A hA x = (Nat.card {r : BitString w // Fin.append x r ∈ A} : ℝ≥0∞) / A.card := by
+    witnessLaw (n := n) (w := w) A hA x =
+      (Nat.card {r : BitString w // Fin.append x r ∈ A} : ℝ≥0∞) / A.card := by
   let : Nonempty A := Finset.nonempty_coe_sort.mpr hA
   rw [witnessLaw, ← uniformOfFintype_finset_map_val A, PMF.map_comp,
     uniformOfFintype_map_apply, Fintype.card_coe]
