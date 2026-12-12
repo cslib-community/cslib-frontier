@@ -11,9 +11,11 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Nat.CeilDiv.Mul
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
+import Mathlib.Algebra.Order.Ring.Nat
 
 /-!
 # Tracking a layered computation with bounded erasure
@@ -175,22 +177,23 @@ counting the empty transcript at cut zero. Unit capacity contributes no increase
   | 0 => 1
   | j + 1 => (∏ i ∈ range j, d i) * (d j - 1)
 
-private theorem interval_start (hd : ∀ t, 0 < d t) (t : ℕ) (y : S) :
+private theorem interval_start (t : ℕ) (hd : ∀ i < t, 0 < d i) (y : S) :
     interval δ start t t y = min 1 (copies δ start d t y) := by
-  have pos (j n : ℕ) (z : S) : 0 < interval δ start j n z ↔ 0 < copies δ start d n z := by
+  have pos (j n : ℕ) (hn : n ≤ t) (z : S) :
+      0 < interval δ start j n z ↔ 0 < copies δ start d n z := by
     induction n generalizing z with
     | zero => rfl
     | succ n ih =>
       have hc (k : ℕ) : 0 < k ⌈/⌉ d n ↔ 0 < k := by
-        rw [← not_le, ceilDiv_le_iff_le_mul (hd n), mul_zero, not_le]
+        rw [← not_le, ceilDiv_le_iff_le_mul (hd n hn), mul_zero, not_le]
       have hp (m : S → ℕ) : 0 < incoming (δ n) m z ↔
           ∃ a x, δ n x a = z ∧ 0 < m x := by
         have hi (p : Prop) [Decidable p] (r : ℕ) : 0 < (if p then r else 0) ↔ p ∧ 0 < r := by
           by_cases h : p <;> simp [h]
         simp only [incoming, Finset.lt_sup_iff, Finset.sum_pos_iff, mem_univ, true_and, hi]
       simp only [interval, copies, hc]
-      split <;> simp [lt_min_iff, hp, ih]
-  have h := pos t t y
+      split <;> simp [lt_min_iff, hp, ih (Nat.le_of_succ_le hn)]
+  have h := pos t t le_rfl y
   have hle : interval δ start t t y ≤ 1 := by
     cases t with
     | zero =>
@@ -213,31 +216,35 @@ private theorem incoming_sum {f : S → A → S} {m : S → ℕ} {b : ℕ}
   rw [sum_comm (s := I)]
   exact sum_le_sum fun x _ => by by_cases hx : f x a = y <;> simp [hx, h]
 
-private theorem interval_lower (hd : ∀ t, 0 < d t) {j t : ℕ} (hj : j ≤ t) (y : S) :
+private theorem interval_lower {j t : ℕ} (hd : ∀ i < t, 0 < d i) (hj : j ≤ t) (y : S) :
     (∏ i ∈ range j, d i) * interval δ start j t y ≤
       (∏ i ∈ range t, d i) * copies δ start d t y := by
   induction t, hj using Nat.le_induction generalizing y with
   | base =>
-    rw [interval_start δ start d hd]
+    rw [interval_start δ start d j hd]
     exact Nat.mul_le_mul_left _ (min_le_right _ _)
   | succ t hj ih =>
+    have hd' : ∀ i < t, 0 < d i := fun i hi => hd i (Nat.lt_succ_of_lt hi)
     simp only [interval, ite_eq_right (not_lt.mpr hj), copies, prod_range_succ, mul_assoc]
     have h := incoming_sum (f := δ t) (I := {0}) (m := interval δ start j t)
       (b := ∏ i ∈ range j, d i) (c := fun _ => ∏ i ∈ range t, d i)
-      (n := fun _ => copies δ start d t) (fun x => by simpa only [sum_singleton] using ih x) y
+      (n := fun _ => copies δ start d t)
+      (fun x => by simpa only [sum_singleton] using ih hd' x) y
     rw [sum_singleton] at h
-    exact h.trans (Nat.mul_le_mul_left _ ((ceilDiv_le_iff_le_mul (hd t)).mp le_rfl))
+    exact h.trans (Nat.mul_le_mul_left _
+      ((ceilDiv_le_iff_le_mul (hd t (Nat.lt_succ_self t))).mp le_rfl))
 
-private theorem interval_upper (hd : ∀ t, 0 < d t) (t : ℕ) (y : S) :
+private theorem interval_upper (t : ℕ) (hd : ∀ i < t, 0 < d i) (y : S) :
     (∏ i ∈ range t, d i) * copies δ start d t y ≤
       ∑ j ∈ range (t + 1), increment d j * interval δ start j t y := by
   induction t generalizing y with
   | zero => simp [copies, interval, increment]
   | succ t ih =>
-    rw [sum_range_succ, interval_start δ start d hd, increment, prod_range_succ,
+    have hd' : ∀ i < t, 0 < d i := fun i hi => hd i (Nat.lt_succ_of_lt hi)
+    rw [sum_range_succ, interval_start δ start d (t + 1) hd, increment, prod_range_succ,
       mul_assoc, mul_assoc]
     have hp := incoming_sum (f := δ t) (I := range (t + 1)) (c := increment d)
-      (n := fun j => interval δ start j t) ih y
+      (n := fun j => interval δ start j t) (ih hd') y
     refine le_trans ?_ (Nat.add_le_add (hp.trans ?_) le_rfl)
     · rw [← Nat.left_distrib]
       apply Nat.mul_le_mul_left
@@ -246,7 +253,7 @@ private theorem interval_upper (hd : ∀ t, 0 < d t) (t : ℕ) (y : S) :
       by_cases h : m ⌈/⌉ d t = 0
       · simp [h]
       rw [min_eq_left (Nat.one_le_iff_ne_zero.mpr h), mul_one, Nat.ceilDiv_eq_add_pred_div,
-        mul_comm, Nat.add_sub_assoc (hd t)]
+        mul_comm, Nat.add_sub_assoc (hd t (Nat.lt_succ_self t))]
       exact Nat.div_mul_le_self _ _
     · refine sum_le_sum fun j hj => le_of_eq ?_
       simp only [interval, ite_eq_right (not_lt.mpr (Nat.le_of_lt_succ (mem_range.mp hj)))]
@@ -308,7 +315,7 @@ private theorem interval_batch (k j t : ℕ) (y : Fin k → S) :
 /-- Bound the optimal joint width of `k` streams with arbitrary shared capacities `d`
 using only the reversible intervals of one stream. The lower bound maximizes over all
 cuts and the upper bound charges each cut only for its increase in discard volume. -/
-theorem batch_width_bounds (hd : ∀ t, 0 < d t) (k t : ℕ) :
+theorem batch_width_bounds (k t : ℕ) (hd : ∀ i < t, 0 < d i) :
     let cost := fun j => (∑ y, interval δ start j t y) ^ k
     let scaled := (∏ i ∈ range t, d i) * width (batch δ k) (fun _ => start) d t
     (range (t + 1)).sup (fun j => (∏ i ∈ range j, d i) * cost j) ≤ scaled ∧
@@ -325,7 +332,7 @@ theorem batch_width_bounds (hd : ∀ t, 0 < d t) (k t : ℕ) :
     rw [← expand]
     exact sum_le_sum fun y _ => interval_lower (batch δ k) (fun _ => start) d hd
       (Nat.le_of_lt_succ (mem_range.mp hj)) y
-  · refine (sum_le_sum fun y _ => interval_upper (batch δ k) (fun _ => start) d hd t y).trans ?_
+  · refine (sum_le_sum fun y _ => interval_upper (batch δ k) (fun _ => start) d t hd y).trans ?_
     rw [sum_comm]
     exact le_of_eq (sum_congr rfl fun j _ => expand (increment d j) j)
 
@@ -350,14 +357,14 @@ private theorem pow_gap (n t : ℕ) :
 /-- A finite test for whether some batch beats a per-stream target. Use the optimal
 single-stream width as `w` to test for a strict saving over separate simulations.
 One tight cut prevents savings at every batch size. -/
-theorem exists_batch_lt_pow_iff (hd : ∀ t, 0 < d t) (t w : ℕ) :
+theorem exists_batch_lt_pow_iff (t w : ℕ) (hd : ∀ i < t, 0 < d i) :
     (∃ k : ℕ, 0 < k ∧ width (batch δ k) (fun _ => start) (fun i => d i ^ k) t < w ^ k) ↔
       ∀ j ≤ t, (∏ i ∈ range j, d i) * (∑ y, interval δ start j t y) <
         (∏ i ∈ range t, d i) * w := by
   let cost := fun j => (∏ i ∈ range j, d i) * (∑ y, interval δ start j t y)
   let D := ∏ i ∈ range t, d i
   have bounds (k : ℕ) :=
-    batch_width_bounds δ start (fun i => d i ^ k) (fun i => Nat.pow_pos (hd i)) k t
+    batch_width_bounds δ start (fun i => d i ^ k) k t (fun i hi => Nat.pow_pos (hd i hi))
   constructor
   · rintro ⟨k, _, hk⟩ j hj
     have lo := Finset.le_sup (f := fun j => (∏ i ∈ range j, d i ^ k) *
@@ -365,7 +372,7 @@ theorem exists_batch_lt_pow_iff (hd : ∀ t, 0 < d t) (t w : ℕ) :
     have h := lo.trans (bounds k).1
     rw [prod_pow, prod_pow, ← mul_pow] at h
     have hD : 0 < D :=
-      Nat.pos_of_ne_zero (prod_ne_zero_iff.mpr fun i _ => (hd i).ne')
+      Nat.pos_of_ne_zero (prod_ne_zero_iff.mpr fun i hi => (hd i (mem_range.mp hi)).ne')
     have hlt := h.trans_lt (Nat.mul_lt_mul_of_pos_left hk (Nat.pow_pos hD))
     rw [← mul_pow] at hlt
     exact lt_of_not_ge fun hge => hlt.not_ge (Nat.pow_le_pow_left hge k)
@@ -406,13 +413,7 @@ private theorem overwrite_width (x : S) (c : ℕ) (hc : 0 < c) :
     · split <;> simp
     · exact Finset.le_sup_of_le (mem_univ y) (by simp)
   have one : 1 ⌈/⌉ c = 1 := by
-    have le : 1 ⌈/⌉ c ≤ 1 := by
-      rw [ceilDiv_le_iff_le_mul hc, mul_one]
-      exact hc
-    have pos : 0 < 1 ⌈/⌉ c := by
-      rw [← not_le, ceilDiv_le_iff_le_mul hc, mul_zero, not_le]
-      decide
-    exact le_antisymm le pos
+    rw [Nat.ceilDiv_eq_add_pred_div, Nat.add_sub_cancel_left, Nat.div_self hc]
   simp [width, copies, load, one]
 
 -- A pair need not detect the saving. Here the first saving occurs with three streams.
@@ -435,10 +436,6 @@ Three logical states suffice with binary inputs and at most one bit of erasure p
 Use `r` steps that double the total load, one that doubles it minus one, and `r` resets
 that divide by two. State 2 holds the one copy responsible for the subtraction. -/
 
-private theorem ceil_one (n : ℕ) : n ⌈/⌉ 1 = n := by
-  refine eq_of_forall_ge_iff fun i => ?_
-  rw [ceilDiv_le_iff_le_mul Nat.zero_lt_one, one_mul]
-
 private def grow (last : Bool) (x : Fin 3) (a : Bool) : Fin 3 :=
   if x = 2 ∧ (a = false ∨ last = true) then 2 else if a then 1 else 0
 
@@ -460,7 +457,7 @@ private theorem prefix_width (r : ℕ) :
   have step (t : ℕ) (ht : t ≤ r) :
       m (t + 1) = incoming (grow (decide (t = r))) (m t) := by
     funext y
-    simp [m, copies, table, capacity, ht, ceil_one]
+    simp [m, copies, table, capacity, ht]
   have first (t : ℕ) (ht : t ≤ r) : (∑ x, m t x) = 2 ^ t ∧ m t 2 = 1 := by
     induction t with
     | zero => simp [m, copies]
@@ -485,7 +482,7 @@ private theorem reversible_batch_width (k t : ℕ) (h : ∀ i < t, d i = 1) :
       congr 1
     | succ t ih =>
       have prev := funext (ih (fun i hi => h i (Nat.lt_succ_of_lt hi)))
-      simp only [copies, prev, h t (Nat.lt_succ_self _), one_pow, ceil_one]
+      simp only [copies, prev, h t (Nat.lt_succ_self _), one_pow, ceilDiv_one]
       exact incoming_batch (δ t) (copies δ start d t) k y
   simp only [width, Fintype.sum_pow, fact]
 
@@ -502,13 +499,10 @@ private theorem resets [Nonempty A] (t c : ℕ) (z : S) (hc : 0 < c)
     (hz : ∀ i ≥ t, ∀ x a, δ i x a = z) (hd : ∀ i ≥ t, d i = c) (u : ℕ) :
     width δ start d (t + u) = width δ start d t ⌈/⌉ c ^ u := by
   induction u with
-  | zero => rw [Nat.add_zero, pow_zero, ceil_one]
+  | zero => rw [Nat.add_zero, pow_zero, ceilDiv_one]
   | succ u ih =>
     rw [← Nat.add_assoc, reset_width δ start d _ z (hz _ (Nat.le_add_right t u)), ih,
-      hd _ (Nat.le_add_right t u)]
-    refine eq_of_forall_ge_iff fun v => ?_
-    rw [ceilDiv_le_iff_le_mul hc, ceilDiv_le_iff_le_mul (Nat.pow_pos hc),
-      ceilDiv_le_iff_le_mul (Nat.pow_pos hc), pow_succ c, mul_assoc]
+      hd _ (Nat.le_add_right t u), Nat.ceilDiv_ceilDiv (Nat.pow_pos hc) hc, ← pow_succ]
 
 private theorem delay_width (r k : ℕ) :
     width (batch (table r) k) (fun _ => 2) (fun i => capacity r i ^ k) (r + 1 + r) =
@@ -548,7 +542,7 @@ private theorem small_batches {b k : ℕ} (hb : k * 2 ^ k < b) :
   · rw [← mul_pow, ← he]
     exact Nat.pow_le_pow_left (Nat.le_succ n) k
   cases k with
-  | zero => simp [ceil_one]
+  | zero => simp
   | succ k =>
     have h := diff k
     rw [he, mul_pow, mul_pow] at h

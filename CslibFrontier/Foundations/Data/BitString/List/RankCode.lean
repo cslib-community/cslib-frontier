@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 
 /-!
 # Length-optimal bijection between natural numbers and binary words
@@ -35,6 +36,8 @@ a strict prefix of `(0, [], 1)`).
   `(eliasGamma (k + 1)).length ≤ 2 * Nat.clog 2 (k + 2)`.
 * `Cslib.BitString.eliasGamma_succ_append_inj`:
   uniqueness of `(k, z, r)` from `eliasGamma (k + 1) ++ z ++ rankEncode r` when `z.length = k`.
+* `Cslib.BitString.rankDecode_lt_iff_shortlex`, `Cslib.BitString.rankDecode_le_iff_shortlex`:
+  `rankDecode` orders words by length and then lexicographically.
 
 ## References
 
@@ -129,5 +132,58 @@ theorem eliasGamma_succ_append_inj {k₁ k₂ r₁ r₂ : ℕ} {z₁ z₂ : List
   subst hk
   obtain ⟨hz, hr⟩ := List.append_inj htail (hz₁.trans hz₂.symm)
   exact ⟨rfl, hz, rankEquiv.injective hr⟩
+
+/-- `rankDecode` orders words strictly by length and then by numeric binary value. -/
+theorem rankDecode_lt_iff_length_binaryValue (x y : List Bool) :
+    rankDecode x < rankDecode y ↔
+      x.length < y.length ∨
+        (x.length = y.length ∧ binaryValue x < binaryValue y) := by
+  have hx1 : 1 ≤ 2 ^ x.length := Nat.one_le_two_pow
+  have hy1 : 1 ≤ 2 ^ y.length := Nat.one_le_two_pow
+  have hxv : binaryValue x < 2 ^ x.length := binaryValue_lt_two_pow x
+  have hyv : binaryValue y < 2 ^ y.length := binaryValue_lt_two_pow y
+  have hpow {m n : ℕ} (h : m < n) : 2 ^ m + 2 ^ m ≤ 2 ^ n := by
+    calc 2 ^ m + 2 ^ m = 2 ^ (m + 1) := by rw [pow_succ, mul_two]
+      _ ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) h
+  rcases lt_trichotomy x.length y.length with hlt | heq | hgt
+  · have := hpow hlt
+    simp only [rankDecode, hlt, true_or, iff_true]
+    omega
+  · simp only [rankDecode, heq, lt_self_iff_false, true_and, false_or]
+    omega
+  · have := hpow hgt
+    simp only [rankDecode, not_lt.mpr hgt.le, ne_of_gt hgt, false_and, or_false, iff_false]
+    omega
+
+/-- `rankDecode` is the strict length-then-lexicographic order on `{0, 1}^*`. -/
+theorem rankDecode_lt_iff_shortlex (x y : List Bool) :
+    rankDecode x < rankDecode y ↔
+      x.length < y.length ∨ (x.length = y.length ∧ x < y) := by
+  rw [rankDecode_lt_iff_length_binaryValue]
+  exact or_congr_right (and_congr_right fun h => binaryValue_lt_iff_lt h)
+
+/-- `rankDecode` is the non-strict length-then-lexicographic order on `{0, 1}^*`. -/
+theorem rankDecode_le_iff_shortlex (x y : List Bool) :
+    rankDecode x ≤ rankDecode y ↔
+      x.length < y.length ∨ (x.length = y.length ∧ x ≤ y) := by
+  rw [← not_lt, rankDecode_lt_iff_shortlex]
+  rcases lt_trichotomy x.length y.length with hlt | heq | hgt
+  · simp [hlt, not_lt_of_gt hlt, ne_of_gt hlt]
+  · simp [heq]
+  · simp [not_lt_of_gt hgt, hgt, ne_of_gt hgt]
+
+/-- Every word of length `n` is at most the all-ones word `1^n` in length-lexicographic order. -/
+theorem rankDecode_le_replicate_true (x : List Bool) :
+    rankDecode x ≤ rankDecode (List.replicate x.length true) := by
+  have hx := binaryValue_lt_two_pow x
+  have h1 := binaryValue_replicate_true x.length
+  have h2 : 1 ≤ 2 ^ x.length := Nat.one_le_two_pow
+  simp only [rankDecode, List.length_replicate]
+  omega
+
+/-- The all-ones word of any shorter length `m < |x|` strictly precedes `x`. -/
+theorem rankDecode_replicate_true_lt {m : ℕ} {x : List Bool} (hm : m < x.length) :
+    rankDecode (List.replicate m true) < rankDecode x :=
+  (rankDecode_lt_iff_shortlex _ _).mpr (Or.inl (by simp [hm]))
 
 end Cslib.BitString
