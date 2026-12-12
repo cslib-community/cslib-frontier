@@ -11,10 +11,12 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Instance
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimLoop
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FinalProd
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.InitFactors
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.List
 
 /-!
 # Top-Level `runProg` Compilation and Realization
@@ -25,6 +27,13 @@ Combines `initFactors`, `elimOrderLoop`, and `finalResultProd` into the complete
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.VariableElimination.runProg`: top-level bucket-elimination program.
+* `ElimInstance.limbCount`: precision for encoding live weights in any radix greater than one.
+
+## Main results
+
+* `ElimInstance.liveLimbs_spec` bounds the live payload and gives exact decoding at each prefix.
+* `ElimInstance.bucketSum_lt` bounds partial sums of partial products in the same precision.
+  These are representation bounds. The program below still performs single-word arithmetic.
 -/
 
 public section
@@ -68,6 +77,113 @@ private theorem stateCap_eliminateOrder_le (d : ℕ) :
         _ ≤ (max 1 d) ^ xs.length * (max 1 d * stateCap es) :=
             Nat.mul_le_mul_left _ (stateCap_elimVar_le d x es)
         _ = (max 1 d) ^ xs.length * max 1 d * stateCap es := (Nat.mul_assoc ..).symm
+
+namespace ElimInstance
+
+/-- Digits per count in radix `b`. Take `b = 2` for bits, or `b = 2 ^ (w / 2)` for limbs
+with room for a digit product in one machine word. -/
+@[expose] def limbCount (inst : ElimInstance) (b : ℕ) : ℕ :=
+  Nat.log b ((max 1 inst.domain) ^ inst.order.length *
+    (max 1 inst.maxEntry) ^ inst.factors.length) + 1
+
+private theorem prefixCap_lt (inst : ElimInstance) {b : ℕ} (hb : 1 < b) (k extra : ℕ)
+    (hk : (inst.order.take k).length + extra ≤ inst.order.length) :
+    (max 1 inst.domain) ^ extra *
+      stateCap (eliminateOrder inst.domain (inst.order.take k) inst.initState) <
+        b ^ inst.limbCount b := by
+  have h := stateCap_eliminateOrder_le inst.domain (inst.order.take k) inst.initState
+  refine lt_of_le_of_lt (Nat.mul_le_mul_left _ h) ?_
+  rw [← Nat.mul_assoc, ← pow_add, Nat.add_comm extra]
+  exact lt_of_le_of_lt
+    (Nat.mul_le_mul (Nat.pow_le_pow_right (le_max_left 1 _) hk) (initState_stateCap_le inst))
+    (Nat.lt_pow_succ_log_self hb _)
+
+private theorem cap_mem_le_prod {fs : List (FactorTable ℕ ℕ)} {f : FactorTable ℕ ℕ}
+    (h : f ∈ fs) : capFactor f ≤ (fs.map capFactor).prod := by
+  obtain ⟨xs, ys, rfl⟩ := List.append_of_mem h
+  rw [List.map_append, List.prod_append, List.map_cons, List.prod_cons]
+  have hxs : 1 ≤ (xs.map capFactor).prod :=
+    List.one_le_prod_of_one_le (by simp [one_le_capFactor])
+  have hys : 1 ≤ (ys.map capFactor).prod :=
+    List.one_le_prod_of_one_le (by simp [one_le_capFactor])
+  exact (Nat.le_mul_of_pos_right _ hys).trans (Nat.le_mul_of_pos_left _ hxs)
+
+/-- At each prefix, encode the scalar and all live entries in their original table order.
+Every row decodes exactly, and the total payload fits the peak live-entry bound plus one
+scalar. This excludes descriptors, transient buffers and retired tables. -/
+theorem liveLimbs_spec (inst : ElimInstance) {b : ℕ} (hb : 1 < b) (k : ℕ) :
+    let s := eliminateOrder inst.domain (inst.order.take k) inst.initState
+    let weights := s.scalar :: s.live.flatMap (fun f => f.entries.toList)
+    let rows := weights.map (lsbDecode b (inst.limbCount b))
+    rows.map (Nat.ofDigits b) = weights ∧
+      (∀ limb ∈ rows.flatten, limb < b) ∧
+      rows.flatten.length ≤
+        (peakLiveEntries inst.domain inst.order inst.initState + 1) * inst.limbCount b := by
+  intro s weights rows
+  have hcap : stateCap s < b ^ inst.limbCount b := by
+    simpa using inst.prefixCap_lt hb k 0 (by simp)
+  have hval : ∀ v ∈ weights, v < b ^ inst.limbCount b := by
+    intro v hv
+    refine lt_of_le_of_lt ?_ hcap
+    rcases List.mem_cons.mp hv with rfl | h
+    · have hp : 1 ≤ (s.live.map capFactor).prod :=
+        List.one_le_prod_of_one_le (by simp [one_le_capFactor])
+      exact (le_max_right 1 _).trans (Nat.le_mul_of_pos_right _ hp)
+    · obtain ⟨f, hf, hv⟩ := List.mem_flatMap.mp h
+      have hvf : v ≤ capFactor f := (List.mem_le_foldl_max hv).trans (le_max_right 1 _)
+      exact (hvf.trans (cap_mem_le_prod hf)).trans
+        (Nat.le_mul_of_pos_left _ (le_max_left 1 s.scalar))
+  refine ⟨?_, ?_, ?_⟩
+  · rw [show rows = weights.map (lsbDecode b (inst.limbCount b)) from rfl, List.map_map]
+    refine (List.map_congr_left (g := id) ?_).trans (List.map_id _)
+    intro v hv
+    exact ofDigits_lsbDecode (hval v hv)
+  · intro limb hl
+    obtain ⟨row, hr, hl⟩ := List.mem_flatten.mp hl
+    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hr
+    exact mem_lsbDecode_lt (by omega : 0 < b) _ _ _ hl
+  · have hlen : weights.length = liveEntries s.live + 1 := by
+      simp [weights, List.length_flatMap, liveEntries]
+    have hrows : rows.flatten.length = weights.length * inst.limbCount b := by
+      simp only [rows, List.length_flatten, List.map_map, Function.comp_def, length_lsbDecode,
+        List.map_const', List.sum_replicate_nat]
+    rw [hrows, hlen]
+    exact Nat.mul_le_mul_right _ (Nat.succ_le_succ
+      (liveEntries_eliminateOrder_take_le inst.domain inst.order inst.initState k))
+
+/-- Any partial domain sum of prefix products from a live bucket fits the same limb
+budget. The arbitrary assignments include mixed-radix table lookups and the arbitrary
+prefix length includes the empty product. -/
+theorem bucketSum_lt (inst : ElimInstance) {b : ℕ} (hb : 1 < b) {k : ℕ}
+    (hk : k < inst.order.length) (x j : ℕ) (D : Finset (Fin inst.domain))
+    (σ : Fin inst.domain → ℕ → ℕ) :
+    let s := eliminateOrder inst.domain (inst.order.take k) inst.initState
+    let bucket := s.live.filter fun f => decide (x ∈ f.scope)
+    (∑ a ∈ D, ((bucket.take j).map fun f => f.evalAt inst.domain (σ a)).prod) <
+      b ^ inst.limbCount b := by
+  intro s bucket
+  have htake : ((bucket.take j).map capFactor).prod ≤ stateCap s := by
+    have htail : 1 ≤ ((bucket.drop j).map capFactor).prod :=
+      List.one_le_prod_of_one_le (by simp [one_le_capFactor])
+    refine (Nat.le_mul_of_pos_right _ htail).trans ?_
+    rw [← List.prod_append, ← List.map_append, List.take_append_drop]
+    exact bucket_prod_le_stateCap x s
+  have hsum : (∑ a ∈ D, ((bucket.take j).map fun f =>
+      f.evalAt inst.domain (σ a)).prod) ≤ ∑ _ ∈ D, stateCap s := by
+    refine Finset.sum_le_sum fun a _ => le_trans ?_ htake
+    refine List.prod_map_le_prod_map₀ _ _ (fun _ _ => Nat.zero_le _) fun f _ => ?_
+    rw [FactorTable.evalAt, Array.getD]
+    split_ifs with h
+    · exact (List.mem_le_foldl_max (Array.getElem_mem_toList h)).trans (le_max_right 1 _)
+    · exact Nat.zero_le _
+  have hcard : D.card ≤ inst.domain := by simpa using Finset.card_le_univ D
+  have hcap := inst.prefixCap_lt hb k 1 (by rw [List.length_take]; omega)
+  rw [pow_one] at hcap
+  rw [Finset.sum_const, smul_eq_mul] at hsum
+  exact lt_of_le_of_lt (hsum.trans
+    (Nat.mul_le_mul_right _ (hcard.trans (le_max_right 1 _)))) hcap
+
+end ElimInstance
 
 /-- Top-level Word-RAM memory program executing bucket elimination on `ElimInstance`. -/
 def runProg (_ : Unit) : Memory.Prog ℕ :=
