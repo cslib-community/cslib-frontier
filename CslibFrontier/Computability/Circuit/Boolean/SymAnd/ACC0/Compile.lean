@@ -16,14 +16,9 @@ import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
@@ -38,7 +33,6 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Sort
 import Mathlib.Tactic.Ring
 
 /-!
@@ -80,11 +74,20 @@ nested streaming loops, the compiler separates:
   tower depth `d` and modulus `m`.
 * `Cslib.Circuits.Boolean.SymAnd.compileToSymAnd`: executable compiler matching `Circuit.toSymAnd`
   for all circuits of depth at most `d`.
+* `Cslib.Circuits.Boolean.SymAnd.SymCountParam`, `.encSymCountParam`,
+  `.SymCountParam.decodeCount`: seed-averaged rounding decoder for multi-output `ACC⁰` sum
+  compilation.
+* `Cslib.Circuits.Boolean.SymAnd.MultiOutACC0`, `.encMultiOutACC0`, `.MultiOutACC0.sumEval`:
+  multi-output `Unbounded.extSignature` circuits and their exact output sum.
+* `Cslib.Circuits.Boolean.SymAnd.compileMultiSumFixed`: executable seed-averaged Beigel–Tarui
+  multi-output sum compiler.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.SymAnd.SymOutParam.computableInPolyTime_eval`: evaluating the collapsed
   symmetric output gate is polynomial-time in binary.
+* `Cslib.Circuits.Boolean.SymAnd.SymCountParam.computableInPolyTime_decodeCount`: evaluating the
+  seed-averaged rounding decoder is polynomial-time in binary.
 * `Cslib.Circuits.Boolean.SymAnd.computableInO_pow2_unary`: `2 ^ k` in unary from binary `k`.
 * `Cslib.Circuits.Boolean.SymAnd.computableInPolyTime_extCircuit_depth`: circuit depth in unary
   from `Unbounded.encExtCircuit 1`.
@@ -95,6 +98,10 @@ nested streaming loops, the compiler separates:
 * `Cslib.Circuits.Boolean.SymAnd.computableInO_compileSymAndFixed`,
   `Cslib.Circuits.Boolean.SymAnd.computableInO_compileToSymAnd`: Williams's Lemma 4.1 on native
   multi-tape Turing machines.
+* `Cslib.Circuits.Boolean.SymAnd.decodeCount_compileMultiSumFixed`,
+  `Cslib.Circuits.Boolean.SymAnd.compileMultiSumFixed_bounds`,
+  `Cslib.Circuits.Boolean.SymAnd.computableInO_compileMultiSumFixed`: exactness, shape/size
+  bounds, and native multi-tape Turing machine complexity for `compileMultiSumFixed`.
 
 ## References
 
@@ -140,20 +147,97 @@ private theorem nestedMod_eq_foldl_reverse (mods : List ℕ) (z : ℕ) :
     SymOutParam.nestedMod mods z = mods.reverse.foldl (fun acc M => acc % M) z := by
   simp only [SymOutParam.nestedMod, List.foldl_reverse]
 
+private theorem computableInPolyTime_nestedMod {α : Type} {encA : α ↪ List Bool}
+    {f : α → List ℕ} (hf : ComputableInPolyTime f encA (encList encNat)) :
+    ComputableInPolyTime (fun q : α × ℕ => SymOutParam.nestedMod (f q.1) q.2)
+      (encProd encA encNat) encNat :=
+  (ComputableInPolyTime.foldl_inv (by polytime) (by fun_prop) ComputableInPolyTime.binary_mod
+    (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
+    (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
+    (ComputableInPolyTime.snd encA encNat).polyBounded_length
+    (fun _ _ h => length_encNat_mono h)).of_enc_eq fun q =>
+      congrArg encNat (nestedMod_eq_foldl_reverse (f q.1) q.2)
+
 /-- Evaluating `SymOutParam.eval` is polynomial-time in the binary encodings of `p` and `z`. -/
 theorem SymOutParam.computableInPolyTime_eval :
     ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.eval q.2)
       (encProd encSymOutParam encNat) encBool := by
-  have hred : ComputableInPolyTime (fun q : SymOutParam × ℕ => SymOutParam.nestedMod q.1.mods q.2)
-      (encProd encSymOutParam encNat) encNat :=
-    (ComputableInPolyTime.foldl_inv (by polytime) (by fun_prop) ComputableInPolyTime.binary_mod
-      (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
-      (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
-      (ComputableInPolyTime.snd encSymOutParam encNat).polyBounded_length
-      (fun _ _ h => length_encNat_mono h)).of_enc_eq fun q =>
-        congrArg encNat (nestedMod_eq_foldl_reverse q.1.mods q.2)
+  have hred := computableInPolyTime_nestedMod (f := SymOutParam.mods) (by fun_prop)
   unfold SymOutParam.eval
   fun_prop
+
+/-- Parameters decoding the exact integer count `∑ j : Fin M, (C.eval x j).toNat` from the
+satisfied-AND count `z` of a seed-averaged collapsed `SymAnd` circuit via right-to-left nested
+modular reduction followed by nearest-multiple-of-`2 ^ seedBits` rounding:
+`(SymOutParam.nestedMod mods z + 2 ^ (seedBits - 1)) / 2 ^ seedBits`. -/
+structure SymCountParam where
+  /-- Binary field degree `κ ≥ 1` (number of seeds is `2 ^ seedBits`, encoded in unary). -/
+  seedBits : ℕ
+  /-- Prime-power collapse moduli `[M₀, …, M_{L - 1}]` applied right-to-left. -/
+  mods : List ℕ
+  deriving DecidableEq
+
+/-- Binary-tape encoding of `SymCountParam`: unary `seedBits` (`encUnary`) paired with the framed
+list of binary moduli (`encList encNat`). -/
+enc_structure encSymCountParam : SymCountParam where
+  seedBits : encUnary, mods : (encList encNat)
+
+/-- Decode the exact number of `true` outputs in `{0, …, M}` from a collapsed satisfied-AND
+count `z`. -/
+@[expose] def SymCountParam.decodeCount (p : SymCountParam) (z : ℕ) : ℕ :=
+  (SymOutParam.nestedMod p.mods z + 2 ^ (p.seedBits - 1)) / 2 ^ p.seedBits
+
+/-- Evaluating `SymCountParam.decodeCount` is polynomial-time in `encSymCountParam` and binary
+`z`. -/
+theorem SymCountParam.computableInPolyTime_decodeCount :
+    ComputableInPolyTime (fun q : SymCountParam × ℕ => q.1.decodeCount q.2)
+      (encProd encSymCountParam encNat) encNat := by
+  have hred := computableInPolyTime_nestedMod (f := SymCountParam.mods) (by fun_prop)
+  have hhalf : ComputableInPolyTime (fun q : SymCountParam × ℕ => 2 ^ (q.1.seedBits - 1))
+      (encProd encSymCountParam encNat) encNat :=
+    ComputableInPolyTime.binary_two_pow.comp (by polytime)
+  have hfull : ComputableInPolyTime (fun q : SymCountParam × ℕ => 2 ^ q.1.seedBits)
+      (encProd encSymCountParam encNat) encNat :=
+    ComputableInPolyTime.binary_two_pow.comp (by fun_prop)
+  exact (ComputableInPolyTime.binary_div' (ComputableInPolyTime.binary_add' hred hhalf)
+    hfull).of_enc_eq fun _ => rfl
+
+/-- A multi-output circuit over `Unbounded.extSignature` with `numInputs` Boolean inputs and
+`numOutputs` Boolean outputs. -/
+structure MultiOutACC0 where
+  /-- Number of Boolean inputs `n` (encoded in unary). -/
+  numInputs : ℕ
+  /-- Number of Boolean outputs `M` (encoded in unary). -/
+  numOutputs : ℕ
+  /-- Underlying multi-output circuit over `Unbounded.extSignature`. -/
+  circuit : Circuit Unbounded.extSignature numInputs numOutputs
+
+/-- Binary-tape encoding of `MultiOutACC0`: unary `numInputs`, unary `numOutputs`, and
+`Circuit.encCode Unbounded.encExtOp c.circuit.code` (framed gates and framed binary output wire
+indices). -/
+def encMultiOutACC0 : MultiOutACC0 ↪ List Bool :=
+  ⟨fun c => encProd encUnary (encProd encUnary (Circuit.encCode Unbounded.encExtOp))
+      (c.numInputs, (c.numOutputs, c.circuit.code)), by
+    rintro ⟨n₁, M₁, C₁⟩ ⟨n₂, M₂, C₂⟩ h
+    have hp := (encProd encUnary
+      (encProd encUnary (Circuit.encCode Unbounded.encExtOp))).injective h
+    have hn : n₁ = n₂ := (Prod.mk.inj hp).1
+    have hp2 := Prod.mk.inj (Prod.mk.inj hp).2
+    have hM : M₁ = M₂ := hp2.1
+    subst hn hM
+    congr 1
+    exact Circuit.code_injective hp2.2⟩
+
+/-- Unfolding formula for `encMultiOutACC0`. -/
+theorem encMultiOutACC0_apply (c : MultiOutACC0) :
+    encMultiOutACC0 c = encProd encUnary (encProd encUnary (Circuit.encCode Unbounded.encExtOp))
+      (c.numInputs, (c.numOutputs, c.circuit.code)) := by
+  rfl
+
+/-- Exact integer sum of the `c.numOutputs` Boolean outputs of `c` under `modGate m` on input `x`.
+-/
+@[expose] def MultiOutACC0.sumEval (c : MultiOutACC0) (m : ℕ) (x : BitString c.numInputs) : ℕ :=
+  ∑ j : Fin c.numOutputs, (c.circuit.eval (Unbounded.extInterpretation (modGate m)) x j).toNat
 
 /-! ### 2. Materializing `2 ^ k` in unary from binary `k` -/
 
@@ -611,15 +695,13 @@ private theorem computableInPolyTime_seedPowsForSeed {α : Type} {encIn : α ↪
   exact (hcore.comp (htab.prod (hw.prod (hnW.prod hr)))).of_enc_eq fun _ =>
     congrArg (encList encBits) (by simp only [Function.comp_apply])
 
-private def buildCtx (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) : CompileCtx :=
-  let n := c.1
-  let gatesRaw := c.2.code.1
+private def buildCtxWithLog (m : ℕ) (n : ℕ) (gatesRaw : List (Unbounded.ExtOp × List ℕ))
+    (ℓ cap : ℕ) : CompileCtx :=
   let g := gatesRaw.length
   let nWire := n + g
-  let ℓ := Nat.log 2 nWire + 1
   let w := 2 * ℓ + 2
-  let nSeed := min (2 ^ w) (16 * (nWire + 1) ^ 2)
-  let modBound := min (2 ^ (w + 1)) (32 * (nWire + 1) ^ 2)
+  let nSeed := min (2 ^ w) cap
+  let modBound := min (2 ^ (w + 1)) (2 * cap)
   let modBits := (leastIrreducibleCode modBound w).bits
   let tab := powerMulTable modBits
   let m1 := m + 1
@@ -629,6 +711,10 @@ private def buildCtx (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) : 
   let gatesDedup := gatesU.map fun line => line.2.eraseDupsBy fun a b => decide (a = b)
   let seedPows := (List.range nSeed).map fun r => seedPowsForSeed tab w nWire r
   ⟨n, g, m, w, nSeed, nSlot, nTotal, gatesU, gatesDedup, seedPows⟩
+
+private def buildCtx (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) : CompileCtx :=
+  let nWire := c.1 + c.2.code.1.length
+  buildCtxWithLog m c.1 c.2.code.1 (Nat.log 2 nWire + 1) (16 * (nWire + 1) ^ 2)
 
 private theorem two_pow_w_le (nWire : ℕ) :
     2 ^ (2 * (Nat.log 2 nWire + 1) + 2) ≤ 16 * (nWire + 1) ^ 2 ∧
@@ -643,128 +729,128 @@ private theorem two_pow_w_le (nWire : ℕ) :
   rw [h1, h2]
   exact ⟨Nat.mul_le_mul_left 16 hsq, Nat.mul_le_mul_left 32 hsq⟩
 
-@[simp]
-private theorem buildCtx_n (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    (buildCtx m c).n = c.1 := rfl
+private structure CtxValid {n g : ℕ} (P : Program Unbounded.extSignature n g) (m ℓ : ℕ)
+    (ctx : CompileCtx) : Prop where
+  hn : ctx.n = n
+  hg : ctx.g = g
+  hw : ctx.w = 2 * ℓ + 2
+  hnSeed : ctx.nSeed = 2 ^ (2 * ℓ + 2)
+  hnSlot : ctx.nSlot = n + g + g * ((m + 1) * (m + 1))
+  hnTotal : ctx.nTotal = 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))
+  hgates : ∀ k : Fin g, ctx.gates.getD k.val (0, []) =
+    (extOpTag (P.lines k).op, List.ofFn fun a => ((P.lines k).wires a).toNat)
+  hdedup : ∀ k : Fin g, ctx.gatesDedup.getD k.val [] =
+    (List.ofFn fun a => ((P.lines k).wires a).toNat).eraseDupsBy fun a b => decide (a = b)
+  hseedPows : ∀ r, r < 2 ^ (2 * ℓ + 2) →
+    ctx.seedPows.getD r [] = seedPowsForSeed (fieldTable (2 * ℓ + 2)) (2 * ℓ + 2) (n + g) r
 
-@[simp]
-private theorem buildCtx_g (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    (buildCtx m c).g = c.2.size := Circuit.length_code_fst c.2
+private theorem ctxValid_buildCtxWithLog {n k m ℓ cap : ℕ}
+    (C : Circuit Unbounded.extSignature n k)
+    (hcap1 : 2 ^ (2 * ℓ + 2) ≤ cap) (hcap2 : 2 ^ (2 * ℓ + 2 + 1) ≤ 2 * cap) :
+    CtxValid C.program m ℓ (buildCtxWithLog m n C.code.1 ℓ cap) := by
+  set ctx := buildCtxWithLog m n C.code.1 ℓ cap
+  have hlen : C.code.1.length = C.size := Circuit.length_code_fst C
+  have hnSeed : ctx.nSeed = 2 ^ (2 * ℓ + 2) := Nat.min_eq_left hcap1
+  have hnSlot : ctx.nSlot = n + C.size + C.size * ((m + 1) * (m + 1)) := by
+    dsimp only [ctx, buildCtxWithLog]; rw [hlen]
+  have hgates : ∀ j : Fin C.size, ctx.gates.getD j.val (0, []) =
+      (extOpTag (C.program.lines j).op,
+        List.ofFn fun a => ((C.program.lines j).wires a).toNat) := by
+    intro j
+    have hjlt : j.val < ctx.gates.length := by
+      simp only [ctx, buildCtxWithLog, List.length_map]; rw [hlen]; exact j.isLt
+    rw [List.getD_eq_getElem _ _ hjlt]
+    simp only [ctx, buildCtxWithLog, Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn,
+      Line.code, List.map_ofFn, Function.comp_def, List.length_ofFn]
+    refine Prod.ext rfl (List.ext_getElem (by simp only [List.length_ofFn]) fun a ha1 ha2 => ?_)
+    simp only [List.getElem_ofFn]
+    exact Nat.min_eq_left (Wire.toNat_lt _).le
+  refine ⟨rfl, hlen, rfl, hnSeed, hnSlot, by change ctx.nSeed * ctx.nSlot = _; rw [hnSeed, hnSlot],
+    hgates, fun j => ?_, fun r hr => ?_⟩
+  · exact (List.getD_map (l := ctx.gates) (d := (0, [])) (n := j.val)
+      fun line : ℕ × List ℕ => line.2.eraseDupsBy fun a b => decide (a = b)).trans
+      (congrArg (fun x => x.2.eraseDupsBy fun a b => decide (a = b)) (hgates j))
+  · have hrlt : r < ctx.seedPows.length := by
+      have hsp : ctx.seedPows.length = ctx.nSeed := by
+        simp only [ctx, buildCtxWithLog, List.length_map, List.length_range]
+      rw [hsp, hnSeed]; exact hr
+    rw [List.getD_eq_getElem _ _ hrlt]
+    simp only [ctx, buildCtxWithLog, List.getElem_map, List.getElem_range]
+    rw [hlen, Nat.min_eq_left hcap2]
+    rfl
 
-@[simp]
-private theorem buildCtx_w (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    (buildCtx m c).w = 2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2 := by
-  dsimp only [buildCtx]; rw [Circuit.length_code_fst]
+private theorem ctxValid_buildCtx (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
+    CtxValid c.2.program m (Nat.log 2 (c.1 + c.2.size) + 1) (buildCtx m c) := by
+  have htw := two_pow_w_le (c.1 + c.2.size)
+  dsimp only [buildCtx]
+  rw [Circuit.length_code_fst]
+  exact ctxValid_buildCtxWithLog (m := m) c.2 htw.1 (by have := htw.2; omega)
 
-@[simp]
-private theorem buildCtx_nSeed (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    (buildCtx m c).nSeed = 2 ^ (2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2) := by
-  dsimp only [buildCtx]; rw [Circuit.length_code_fst]; exact Nat.min_eq_left (two_pow_w_le _).1
-
-@[simp]
-private theorem buildCtx_nSlot (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    (buildCtx m c).nSlot = c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1)) := by
-  dsimp only [buildCtx]; rw [Circuit.length_code_fst]
-
-@[simp]
-private theorem buildCtx_nTotal (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    (buildCtx m c).nTotal =
-      2 ^ (2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2) *
-        (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1))) := by
-  dsimp only [buildCtx]; rw [Circuit.length_code_fst, Nat.min_eq_left (two_pow_w_le _).1]
-
-private theorem buildCtx_gates_getD (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1)
-    (k : Fin c.2.size) :
-    (buildCtx m c).gates.getD k.val (0, []) =
-      (extOpTag (c.2.program.lines k).op,
-        List.ofFn fun a => ((c.2.program.lines k).wires a).toNat) := by
-  have hklt : k.val < (buildCtx m c).gates.length := by
-    simp only [buildCtx, List.length_map]; rw [Circuit.length_code_fst]; exact k.isLt
-  rw [List.getD_eq_getElem _ _ hklt]
-  simp only [buildCtx, Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn, Line.code,
-    List.map_ofFn, Function.comp_def, List.length_ofFn]
-  refine Prod.ext rfl (List.ext_getElem (by simp only [List.length_ofFn]) fun a ha1 ha2 => ?_)
-  simp only [List.getElem_ofFn]
-  exact Nat.min_eq_left (Wire.toNat_lt _).le
-
-private theorem buildCtx_gatesDedup_getD (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1)
-    (k : Fin c.2.size) :
-    (buildCtx m c).gatesDedup.getD k.val [] =
-      (List.ofFn fun a => ((c.2.program.lines k).wires a).toNat).eraseDupsBy
-        fun a b => decide (a = b) :=
-  (List.getD_map (l := (buildCtx m c).gates) (d := (0, [])) (n := k.val)
-    fun line : ℕ × List ℕ => line.2.eraseDupsBy fun a b => decide (a = b)).trans
-    (congrArg (fun x => x.2.eraseDupsBy fun a b => decide (a = b)) (buildCtx_gates_getD m c k))
-
-private theorem buildCtx_seedPows_getD (m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1)
-    {r : ℕ} (hr : r < 2 ^ (2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2)) :
-    let w := 2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2
-    (buildCtx m c).seedPows.getD r [] = seedPowsForSeed (fieldTable w) w (c.1 + c.2.size) r := by
-  have hrlt : r < (buildCtx m c).seedPows.length := by
-    have hlen : (buildCtx m c).seedPows.length = (buildCtx m c).nSeed := by
-      simp only [buildCtx, List.length_map, List.length_range]
-    rw [hlen, buildCtx_nSeed]; exact hr
-  rw [List.getD_eq_getElem _ _ hrlt]
-  simp only [buildCtx, List.getElem_map, List.getElem_range]
-  rw [Circuit.length_code_fst c.2, Nat.min_eq_left (two_pow_w_le _).2]
-  rfl
+private theorem computableInPolyTime_buildCtxWithLog (m : ℕ)
+    {α : Type} {encIn : α ↪ List Bool}
+    {fn fℓ fcap : α → ℕ} {fgates : α → List (Unbounded.ExtOp × List ℕ)}
+    (hn : ComputableInPolyTime fn encIn encUnary)
+    (hgates : ComputableInPolyTime fgates encIn (encList (Circuit.encGate Unbounded.encExtOp)))
+    (hℓ : ComputableInPolyTime fℓ encIn encUnary)
+    (hcap : ComputableInPolyTime fcap encIn encUnary) :
+    ComputableInPolyTime (fun a => buildCtxWithLog m (fn a) (fgates a) (fℓ a) (fcap a))
+      encIn encCompileCtx := by
+  unfold buildCtxWithLog
+  dsimp only
+  let fg (a : α) := (fgates a).length
+  let nWire (a : α) := fn a + fg a
+  let w (a : α) := 2 * fℓ a + 2
+  let nSeed (a : α) := min (2 ^ w a) (fcap a)
+  let modBound (a : α) := min (2 ^ (w a + 1)) (2 * fcap a)
+  have hg : ComputableInPolyTime fg encIn encUnary := by polytime
+  have hnWire : ComputableInPolyTime nWire encIn encUnary := by polytime
+  have hw : ComputableInPolyTime w encIn encUnary := by polytime
+  have hnSeed : ComputableInPolyTime nSeed encIn encUnary :=
+    binary_min_unary_left' (by polytime) hcap
+  have hmodBound : ComputableInPolyTime modBound encIn encUnary :=
+    binary_min_unary_left' (by polytime) (by polytime)
+  have htab : ComputableInPolyTime
+      (fun a => powerMulTable (leastIrreducibleCode (modBound a) (w a)).bits)
+      encIn encTable :=
+    (BinaryField.computableInPolyTime_powerMulTable.comp
+      (BinaryField.computableInPolyTime_bits_unary.comp
+        (BinaryField.computableInPolyTime_leastIrreducibleCode.comp (hmodBound.prod hw)))).of_enc_eq
+      fun _ => rfl
+  have hgatesU : ComputableInPolyTime
+      (fun a => (fgates a).map fun line =>
+        (extOpTag line.1, line.2.map fun wire => min wire (nWire a)))
+      encIn (encList (encProd encUnary (encList encUnary))) := by
+    have _ := @binary_min_unary_left'
+    polytime
+  have htab' : ComputableInPolyTime
+      (fun p : α × ℕ => powerMulTable (leastIrreducibleCode (modBound p.1) (w p.1)).bits)
+      (encProd encIn encUnary) encTable :=
+    (htab.comp (ComputableInPolyTime.fst encIn encUnary)).of_enc_eq fun _ => rfl
+  have hrng : ComputableInPolyTime (fun a => List.range (nSeed a)) encIn (encList encUnary) := by
+    polytime
+  have hseedPows := ComputableInPolyTime.mapWithInput
+    (f := fun a r => seedPowsForSeed (powerMulTable (leastIrreducibleCode (modBound a) (w a)).bits)
+      (w a) (nWire a) r)
+    hrng (computableInPolyTime_seedPowsForSeed htab'
+      (hw.comp (ComputableInPolyTime.fst encIn encUnary))
+      (hnWire.comp (ComputableInPolyTime.fst encIn encUnary))
+      (ComputableInPolyTime.snd encIn encUnary))
+  have hnSlot : ComputableInPolyTime (fun a => nWire a + fg a * ((m + 1) * (m + 1)))
+      encIn encUnary := by polytime
+  have hprod : ComputableInPolyTime (fun a => nSeed a * (nWire a + fg a * ((m + 1) * (m + 1))))
+      encIn encUnary := by polytime
+  exact encCompileCtx_mk_polyTime hn hg (ComputableInPolyTime.const m) hw hnSeed
+    hnSlot hprod hgatesU (ComputableInPolyTime.mapWithInput hgatesU (by fun_prop)) hseedPows
 
 @[local fun_prop]
 private theorem computableInPolyTime_buildCtx (m : ℕ) :
     ComputableInPolyTime (buildCtx m) (Unbounded.encExtCircuit 1) encCompileCtx := by
   unfold buildCtx
-  dsimp only
-  let nWire (c : Σ n, Circuit Unbounded.extSignature n 1) := c.1 + c.2.code.1.length
-  let w (c : Σ n, Circuit Unbounded.extSignature n 1) := 2 * (Nat.log 2 (nWire c) + 1) + 2
-  let nSeed (c : Σ n, Circuit Unbounded.extSignature n 1) := min (2 ^ w c) (16 * (nWire c + 1) ^ 2)
-  let modBound (c : Σ n, Circuit Unbounded.extSignature n 1) :=
-    min (2 ^ (w c + 1)) (32 * (nWire c + 1) ^ 2)
-  have hnWire : ComputableInPolyTime nWire (Unbounded.encExtCircuit 1) encUnary := by fun_prop
-  have hw : ComputableInPolyTime w (Unbounded.encExtCircuit 1) encUnary := by
-    dsimp only [w]
-    polytime
-  have hnSeed : ComputableInPolyTime nSeed (Unbounded.encExtCircuit 1) encUnary :=
-    binary_min_unary_left' (ComputableInPolyTime.binary_two_pow.comp hw)
-      (by dsimp only [nWire]; polytime)
-  have hmodBound : ComputableInPolyTime modBound (Unbounded.encExtCircuit 1) encUnary :=
-    binary_min_unary_left' (ComputableInPolyTime.binary_two_pow.comp (by fun_prop))
-      (by dsimp only [nWire]; polytime)
-  have htab : ComputableInPolyTime
-      (fun c => powerMulTable (leastIrreducibleCode (modBound c) (w c)).bits)
-      (Unbounded.encExtCircuit 1) encTable :=
-    (BinaryField.computableInPolyTime_powerMulTable.comp
-      (BinaryField.computableInPolyTime_bits_unary.comp
-        (BinaryField.computableInPolyTime_leastIrreducibleCode.comp (hmodBound.prod hw)))).of_enc_eq
-      fun _ => congrArg encTable (by simp only [Function.comp_apply])
-  have hgatesU : ComputableInPolyTime
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-        c.2.code.1.map fun line => (extOpTag line.1, line.2.map fun wire => min wire (nWire c)))
-      (Unbounded.encExtCircuit 1) (encList (encProd encUnary (encList encUnary))) :=
-    ComputableInPolyTime.mapWithInput computableInPolyTime_extCircuit_gates
-      (ComputableInPolyTime.prod (by fun_prop)
-        (ComputableInPolyTime.mapWithInput (by fun_prop)
-          (binary_min_unary_left' (by fun_prop)
-            (hnWire.comp (ComputableInPolyTime.fst _ _).fst'))))
-  have htab' : ComputableInPolyTime
-      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
-        powerMulTable (leastIrreducibleCode (modBound p.1) (w p.1)).bits)
-      (encProd (Unbounded.encExtCircuit 1) encUnary) encTable :=
-    (htab.comp (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ =>
-      congrArg encTable (by simp only [Function.comp_apply])
-  have hrng : ComputableInPolyTime (fun c => List.range (nSeed c))
-      (Unbounded.encExtCircuit 1) (encList encUnary) :=
-    (ComputableInPolyTime.range.comp hnSeed).of_enc_eq fun _ =>
-      congrArg (encList encUnary) (by simp only [Function.comp_apply])
-  have hseedPows := ComputableInPolyTime.mapWithInput
-    (f := fun c r => seedPowsForSeed (powerMulTable (leastIrreducibleCode (modBound c) (w c)).bits)
-      (w c) (nWire c) r)
-    hrng
-    (computableInPolyTime_seedPowsForSeed htab'
-      (hw.comp (ComputableInPolyTime.fst _ _))
-      (hnWire.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
-  exact encCompileCtx_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) hw hnSeed
-    (by fun_prop) (ComputableInPolyTime.unary_mul' hnSeed (by fun_prop)) hgatesU
-    (ComputableInPolyTime.mapWithInput hgatesU (by fun_prop)) hseedPows
+  have hnWire : ComputableInPolyTime
+      (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.1 + c.2.code.1.length)
+      (Unbounded.encExtCircuit 1) encUnary := by fun_prop
+  exact computableInPolyTime_buildCtxWithLog m (by fun_prop) computableInPolyTime_extCircuit_gates
+    (by polytime) (by polytime)
 
 /-! #### Budget-capped subset enumeration -/
 
@@ -1799,30 +1885,26 @@ private theorem orTestProdMod_modEq {n g m ℓ M ar : ℕ} (hM : 0 < M) (r : See
   exact (Int.mod_modEq _ _).trans (Int.ModEq.prod fun j _ =>
     (sub_modEq_of_pos hM 1 _).trans (by rw [hcnt_eq j, Nat.cast_one]))
 
-private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1) (uSub : List ℕ)
-    (t : Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    ((evalLayerQMod m none (buildCtx m c) M uSub (slotToNat t) : ℕ) : ℤ) ≡
-      combineQ c.2.program t.1 t.2
-        (fun s' => decide ((t.1, s') ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] := by
+private theorem evalCombineQMod_modEq {n g m ℓ M : ℕ} (hM : 0 < M)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
+    (uSub : List ℕ) (t : Seed ℓ × Slot n g m) :
+    ((evalLayerQMod m none ctx M uSub (slotToNat t) : ℕ) : ℤ) ≡
+      combineQ P t.1 t.2
+        (fun s' => decide ((t.1, s') ∈ decodeIdxSet n g m ℓ uSub)) [ZMOD (M : ℤ)] := by
   rcases t with ⟨r, s⟩
-  let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
   let w := 2 * ℓ + 2
   have hw : w ≠ 0 := by omega
-  let nSlot := c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1))
+  let nSlot := n + g + g * ((m + 1) * (m + 1))
   let rIdx := (BinaryField.equivFin hw r).val
-  simp only [evalLayerQMod, buildCtx_n, buildCtx_g, buildCtx_nSlot, buildCtx_w, slotToNat_div,
-    slotToNat_mod]
+  simp only [evalLayerQMod, hctx.hn, hctx.hg, hctx.hnSlot, hctx.hw, slotToNat_div, slotToNat_mod]
   rcases s with (i | k) | ⟨k, p, i⟩
   · simp only [slotOffset, i.isLt, ↓reduceIte, combineQ, ← List.decide_mem_eq_any, mem_decodeIdxSet]
     exact bitMod_modEq _
-  · have hnotlt : ¬ c.1 + k.val < c.1 := by omega
-    have hltWire : c.1 + k.val < c.1 + c.2.size := by have := k.isLt; omega
+  · have hnotlt : ¬ n + k.val < n := by omega
+    have hltWire : n + k.val < n + g := by have := k.isLt; omega
     simp only [slotOffset, hnotlt, hltWire, ↓reduceIte, Nat.add_sub_cancel_left, combineQ]
-    rw [buildCtx_gates_getD m c k, buildCtx_gatesDedup_getD m c k,
-      buildCtx_seedPows_getD m c (BinaryField.equivFin hw r).isLt]
-    cases hop : c.2.program.lines k with
+    rw [hctx.hgates k, hctx.hdedup k, hctx.hseedPows _ (BinaryField.equivFin hw r).isLt]
+    cases hop : P.lines k with
     | mk op ws =>
       rcases op with ((_ | ar | ar) | ar)
       · have hlen1 : 0 < (List.ofFn fun a => (ws a).toNat).length := by
@@ -1844,9 +1926,9 @@ private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
           show (3 : ℕ) ≠ 2 by decide, ↓reduceIte, linePoly]
         have hany_iff : ((relList m).any fun pi =>
             uSub.any fun x =>
-              decide (x = rIdx * nSlot + (c.1 + c.2.size) +
+              decide (x = rIdx * nSlot + (n + g) +
                 (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) = true ↔
-            ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈ decodeIdxSet c.1 c.2.size m ℓ uSub := by
+            ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈ decodeIdxSet n g m ℓ uSub := by
           simp only [List.any_eq_true, ← List.decide_mem_eq_any, decide_eq_true_eq,
             mem_decodeIdxSet, mem_rel]
           refine ⟨fun ⟨⟨p, i⟩, hpi, hmem⟩ => ?_, fun ⟨⟨p, i⟩, ⟨hpr, hdvd⟩, hmem⟩ =>
@@ -1859,29 +1941,26 @@ private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
           Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)]
         exact bitMod_modEq _
   · simp only [slotOffset,
-      show ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < c.1 by
-        omega,
-      show ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) <
-        c.1 + c.2.size by omega, ↓reduceIte, combineQ, ← List.decide_mem_eq_any, mem_decodeIdxSet]
+      show ¬ n + g + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < n by omega,
+      show ¬ n + g + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < n + g by omega,
+      ↓reduceIte, combineQ, ← List.decide_mem_eq_any, mem_decodeIdxSet]
     exact bitMod_modEq _
 
-private theorem evalDigitQMod_modEq {m M : ℕ} (hm : 0 < m)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1) (p₀ : ℕ) (uSub : List ℕ)
-    (t : Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    ((evalLayerQMod m (some p₀) (buildCtx m c) M uSub (slotToNat t) : ℕ) : ℤ) ≡
-      digitQ c.2.program p₀ t.2
-        (fun s' => decide ((t.1, s') ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] := by
+private theorem evalDigitQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
+    (p₀ : ℕ) (uSub : List ℕ) (t : Seed ℓ × Slot n g m) :
+    ((evalLayerQMod m (some p₀) ctx M uSub (slotToNat t) : ℕ) : ℤ) ≡
+      digitQ P p₀ t.2
+        (fun s' => decide ((t.1, s') ∈ decodeIdxSet n g m ℓ uSub)) [ZMOD (M : ℤ)] := by
   rcases t with ⟨r, wire | ⟨k, p, i⟩⟩
-  · simp only [evalLayerQMod, buildCtx_n, buildCtx_g, buildCtx_nSlot, slotToNat_mod,
+  · simp only [evalLayerQMod, hctx.hn, hctx.hg, hctx.hnSlot, slotToNat_mod,
       slotOffset_inl, Wire.toNat_lt wire, ↓reduceIte, digitQ, ← List.decide_mem_eq_any,
       mem_decodeIdxSet]
     exact bitMod_modEq _
-  · let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    simp only [evalLayerQMod, buildCtx_n, buildCtx_g, buildCtx_nSlot, slotToNat_div, slotToNat_mod,
+  · simp only [evalLayerQMod, hctx.hn, hctx.hg, hctx.hnSlot, slotToNat_div, slotToNat_mod,
       slotOffset]
-    have hnotlt : ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) <
-        c.1 + c.2.size := by omega
+    have hnotlt : ¬ n + g + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < n + g := by
+      omega
     obtain ⟨hk, hp, hi⟩ := inrOffset_div_mod k p i
     simp only [hnotlt, ↓reduceIte, Nat.add_sub_cancel_left, hk, hp, hi, digitQ]
     have hcond_iff : (decide (p.val = p₀) && (relList m).any
@@ -1897,13 +1976,13 @@ private theorem evalDigitQMod_modEq {m M : ℕ} (hm : 0 < m)
         obtain ⟨rfl, hpi⟩ := hcond
         exact (Nat.pow_le_pow_right (mem_rel.1 hpi).1.pos (Nat.le_succ _)).trans
           (Nat.le_of_dvd hm (mem_rel.1 hpi).2)
-      rw [Nat.min_eq_left he_le, buildCtx_gates_getD m c k, digitPoly, sum_powersetCard_monomial]
-      have hcnt_eq : ((List.ofFn fun a => ((c.2.program.lines k).wires a).toNat).countP
+      rw [Nat.min_eq_left he_le, hctx.hgates k, digitPoly, sum_powersetCard_monomial]
+      have hcnt_eq : ((List.ofFn fun a => ((P.lines k).wires a).toNat).countP
           fun wire => uSub.any fun x =>
             decide (x = (BinaryField.equivFin (show 2 * ℓ + 2 ≠ 0 by omega) r).val *
-              (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1))) + wire)) =
-          #{a | decide ((r, Sum.inl ((c.2.program.lines k).wires a)) ∈
-            decodeIdxSet c.1 c.2.size m ℓ uSub) = true} := by
+              (n + g + g * ((m + 1) * (m + 1))) + wire)) =
+          #{a | decide ((r, Sum.inl ((P.lines k).wires a)) ∈
+            decodeIdxSet n g m ℓ uSub) = true} := by
         rw [List.countP_ofFn, Finset.card_filter, Finset.card_filter]
         exact Finset.sum_congr rfl fun a _ => by
           simp only [← List.decide_mem_eq_any, mem_decodeIdxSet, slotToNat_inl]
@@ -1913,51 +1992,46 @@ private theorem evalDigitQMod_modEq {m M : ℕ} (hm : 0 < m)
       simp only [← List.decide_mem_eq_any, mem_decodeIdxSet]
       exact bitMod_modEq _
 
-private theorem evalLayerQMod_modEq {m M : ℕ} (hm : 0 < m) (hM : 0 < M)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1) (layer : Option ℕ) (uSub : List ℕ)
-    (t : Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    ((evalLayerQMod m layer (buildCtx m c) M uSub (slotToNat t) : ℕ) : ℤ) ≡
-      (layerOfOpt c.2.program m ℓ layer).lift.q t
-        (fun t' => decide (t' ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] := by
+private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
+    (layer : Option ℕ) (uSub : List ℕ) (t : Seed ℓ × Slot n g m) :
+    ((evalLayerQMod m layer ctx M uSub (slotToNat t) : ℕ) : ℤ) ≡
+      (layerOfOpt P m ℓ layer).lift.q t
+        (fun t' => decide (t' ∈ decodeIdxSet n g m ℓ uSub)) [ZMOD (M : ℤ)] := by
   cases layer with
-  | none => exact evalCombineQMod_modEq hM c uSub t
-  | some p₀ => exact evalDigitQMod_modEq hm c p₀ uSub t
+  | none => exact evalCombineQMod_modEq hM P hctx uSub t
+  | some p₀ => exact evalDigitQMod_modEq hm P hctx p₀ uSub t
 
-private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1)
+private theorem amplifiedCountMod_modEq {n g m ℓ M k : ℕ} (hm : 0 < m) (hM : 0 < M)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
     (layer : Option ℕ) (W : List WGate)
-    (C : SymAnd (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m))
-    (hW : WListRep c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) W C)
-    (uSub : List ℕ) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    let L := layerOfOpt c.2.program m ℓ layer
-    ((amplifiedCountMod m layer (buildCtx m c) k M W uSub : ℕ) : ℤ) ≡
+    (C : SymAnd (Seed ℓ × Slot n g m)) (hW : WListRep n g m ℓ W C) (uSub : List ℕ) :
+    let L := layerOfOpt P m ℓ layer
+    ((amplifiedCountMod m layer ctx k M W uSub : ℕ) : ℤ) ≡
       SymAnd.amplifiedCount C L.lift k
-        (fun t' => decide (t' ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] := by
-  let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-  let L := layerOfOpt c.2.program m ℓ layer
-  let v : Seed ℓ × Slot c.1 c.2.size m → Bool :=
-    fun t' => decide (t' ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)
+        (fun t' => decide (t' ∈ decodeIdxSet n g m ℓ uSub)) [ZMOD (M : ℤ)] := by
+  let L := layerOfOpt P m ℓ layer
+  let v : Seed ℓ × Slot n g m → Bool :=
+    fun t' => decide (t' ∈ decodeIdxSet n g m ℓ uSub)
   have hL_p : L.lift.p = layer.getD 2 := by cases layer <;> rfl
-  have hslot_mod : ∀ t : Seed ℓ × Slot c.1 c.2.size m,
+  have hslot_mod : ∀ t : Seed ℓ × Slot n g m,
       ((evalOneSubParityAmpMod k M
-        (powMod M (evalLayerQMod m layer (buildCtx m c) M uSub (slotToNat t))
+        (powMod M (evalLayerQMod m layer ctx M uSub (slotToNat t))
           (layer.getD 2 - 1)) : ℕ) : ℤ) ≡
       1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1)) [ZMOD (M : ℤ)] := by
     intro t
-    set q := evalLayerQMod m layer (buildCtx m c) M uSub (slotToNat t)
+    set q := evalLayerQMod m layer ctx M uSub (slotToNat t)
     have hpow : ((powMod M q (layer.getD 2 - 1) : ℕ) : ℤ) ≡
         L.lift.q t v ^ (L.lift.p - 1) [ZMOD (M : ℤ)] := by
       rw [powMod_of_ne_zero hM.ne', Int.natCast_emod, Int.natCast_pow, hL_p]
-      exact (Int.mod_modEq _ _).trans ((evalLayerQMod_modEq hm hM c layer uSub t).pow _)
+      exact (Int.mod_modEq _ _).trans ((evalLayerQMod_modEq hm hM P hctx layer uSub t).pow _)
     refine (evalOneSubParityAmpMod_modEq hM).trans (Int.ModEq.sub_left 1 ?_)
     rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
     exact Int.ModEq.sum fun i _ => Int.ModEq.mul_left _ (hpow.pow i)
   have hprod_mod : ∀ (S : List ℕ), S.Nodup →
-      (∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1)))) →
-      ((ampGateProdMod m layer (buildCtx m c) k M uSub S : ℕ) : ℤ) ≡
-      ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ S,
+      (∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) →
+      ((ampGateProdMod m layer ctx k M uSub S : ℕ) : ℤ) ≡
+      ∏ t ∈ decodeIdxSet n g m ℓ S,
         (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1))) [ZMOD (M : ℤ)] := by
     intro S hnd hlt
     simp only [ampGateProdMod, posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul,
@@ -1967,7 +2041,7 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
       Finset.prod_image slotToNat_injective.injOn]
     exact Int.ModEq.prod fun t _ => hslot_mod t
   have hsum_eq : SymAnd.amplifiedCount C L.lift k v =
-      (W.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1,
+      (W.map fun e => (e.2 : ℤ) * ∏ t ∈ decodeIdxSet n g m ℓ e.1,
         (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1)))).sum := by
     rw [SymAnd.amplifiedCount, ← hW.1, decodeWList, Multiset.map_bind, Multiset.sum_bind]
     simp only [Multiset.map_replicate, Multiset.sum_replicate, ← Multiset.sum_coe, Multiset.map_coe]
@@ -1975,7 +2049,7 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
   dsimp only
   rw [hsum_eq, amplifiedCountMod]
   simp only [posMod_eq_of_pos hM]
-  let weight (e : WGate) := e.2 % M * ampGateProdMod m layer (buildCtx m c) k M uSub e.1 % M
+  let weight (e : WGate) := e.2 % M * ampGateProdMod m layer ctx k M uSub e.1 % M
   have hsum := Nat.foldl_add_mod weight M W 0
   simp only [Nat.zero_mod, Nat.zero_add] at hsum
   change ((W.foldl (fun acc e => (acc + weight e) % M) 0 : ℕ) : ℤ) ≡ _ [ZMOD (M : ℤ)]
@@ -1986,33 +2060,29 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
   exact (Int.mod_modEq _ _).trans
     ((Int.mod_modEq _ _).mul (hprod_mod e.1 (hW.2 e he).1 (hW.2 e he).2.1))
 
-private theorem mobiusCoeffMod_eq {m k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1)
+private theorem mobiusCoeffMod_eq {n g m ℓ k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
     (layer : Option ℕ) (W : List WGate)
-    (C : SymAnd (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m))
-    (hW : WListRep c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) W C)
+    (C : SymAnd (Seed ℓ × Slot n g m)) (hW : WListRep n g m ℓ W C)
     {S : List ℕ} (hSnd : S.Nodup)
-    (hSlt : ∀ a ∈ S, a < 2 ^ (2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2) *
-      (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1))))
+    (hSlt : ∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
     (h2S : 2 ^ S.length ≤ U) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    let L := layerOfOpt c.2.program m ℓ layer
-    mobiusCoeffMod m layer (buildCtx m c) k M U W S =
+    let L := layerOfOpt P m ℓ layer
+    mobiusCoeffMod m layer ctx k M U W S =
       (subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift k fun t => decide (t ∈ U'))
-        (decodeIdxSet c.1 c.2.size m ℓ S) % (M : ℤ)).toNat := by
-  let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-  let L := layerOfOpt c.2.program m ℓ layer
+        (decodeIdxSet n g m ℓ S) % (M : ℤ)).toNat := by
+  let L := layerOfOpt P m ℓ layer
   obtain ⟨hsubs_nd, hsubs_sub, hsubs_bij⟩ := allSubsetsCapped_uncapped hSnd h2S
   let term (uSub : List ℕ) :=
-    let val := amplifiedCountMod m layer (buildCtx m c) k M W uSub
+    let val := amplifiedCountMod m layer ctx k M W uSub
     if (S.length - uSub.length) % 2 = 0 then val % M else (M - val % M) % M
-  have hresidue : mobiusCoeffMod m layer (buildCtx m c) k M U W S =
+  have hresidue : mobiusCoeffMod m layer ctx k M U W S =
       ((allSubsetsCapped S U).map term).sum % M := by
     simpa only [mobiusCoeffMod, posMod_eq_of_pos hM, Nat.zero_mod, Nat.zero_add] using
       Nat.foldl_add_mod term M (allSubsetsCapped S U) 0
   have hterm (uSub : List ℕ) : (term uSub : ℤ) ≡
       (-1 : ℤ) ^ (S.length - uSub.length) *
-        (amplifiedCountMod m layer (buildCtx m c) k M W uSub : ℤ) [ZMOD (M : ℤ)] := by
+        (amplifiedCountMod m layer ctx k M W uSub : ℤ) [ZMOD (M : ℤ)] := by
     dsimp only [term]
     by_cases hpar : (S.length - uSub.length) % 2 = 0
     · rw [ite_eq_left hpar, Int.natCast_emod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
@@ -2021,14 +2091,14 @@ private theorem mobiusCoeffMod_eq {m k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
       simpa only [Nat.add_zero, Nat.cast_zero, zero_sub] using sub_modEq_of_pos hM 0 _
   have hsum : (((allSubsetsCapped S U).map term).sum : ℤ) ≡
       subsetMobius (fun U' => SymAnd.amplifiedCount C L.lift k fun t => decide (t ∈ U'))
-        (decodeIdxSet c.1 c.2.size m ℓ S) [ZMOD (M : ℤ)] := by
+        (decodeIdxSet n g m ℓ S) [ZMOD (M : ℤ)] := by
     rw [Nat.cast_list_sum, List.map_map]
     refine (Int.ModEq.listSum_map fun u _ => hterm u).trans ?_
     rw [subsetMobius, ← List.sum_toFinset _ hsubs_nd]
     simp only [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one]
     refine (Int.ModEq.sum fun uSub _ =>
-      Int.ModEq.mul_left _ (amplifiedCountMod_modEq hm hM c layer W C hW uSub)).trans ?_
-    exact congrArg (· % (M : ℤ)) (Finset.sum_bij (fun uSub _ => decodeIdxSet c.1 c.2.size m ℓ uSub)
+      Int.ModEq.mul_left _ (amplifiedCountMod_modEq hm hM P hctx layer W C hW uSub)).trans ?_
+    exact congrArg (· % (M : ℤ)) (Finset.sum_bij (fun uSub _ => decodeIdxSet n g m ℓ uSub)
       (fun uSub hu => Finset.mem_powerset.2 fun t ht =>
         mem_decodeIdxSet.2 ((hsubs_sub uSub (List.mem_toFinset.1 hu)).2 (mem_decodeIdxSet.1 ht)))
       (fun u₁ hu₁ u₂ hu₂ heq => by
@@ -2057,46 +2127,42 @@ private theorem mobiusCoeffMod_eq {m k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
   rw [hresidue]
   exact (Int.toNat_natCast _).symm.trans (congrArg Int.toNat (by rw [Int.natCast_emod]; exact hsum))
 
-private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1)
+private theorem collapseStepExec_rep {n g m ℓ B U : ℕ} (hm : 0 < m)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
     (layer : Option ℕ) (hp : (layer.getD 2).Prime)
-    (W : List WGate)
-    (C : SymAnd (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m))
-    (hW : WListRep c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) W C)
+    (W : List WGate) (C : SymAnd (Seed ℓ × Slot n g m)) (hW : WListRep n g m ℓ W C)
     (hD_U : C.fanIn * ((2 * (B + 1) - 1) * ((layer.getD 2 - 1) * B)) ≤ U)
-    (hSub_U : (Fintype.card (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m) + 1) ^
+    (hSub_U : (Fintype.card (Seed ℓ × Slot n g m) + 1) ^
         (C.fanIn * ((2 * (B + 1) - 1) * ((layer.getD 2 - 1) * B))) ≤ U)
     (hPow_U : 2 ^ (C.fanIn * ((2 * (B + 1) - 1) * ((layer.getD 2 - 1) * B))) ≤ U) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    let L := layerOfOpt c.2.program m ℓ layer
-    WListRep c.1 c.2.size m ℓ
-      (collapseStepExec m layer (buildCtx m c) U B W)
+    let L := layerOfOpt P m ℓ layer
+    WListRep n g m ℓ
+      (collapseStepExec m layer ctx U B W)
       (SymAnd.collapseStep C L.lift (B + 1) B) := by
-  let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
   let p := layer.getD 2
-  let L := layerOfOpt c.2.program m ℓ layer
+  let L := layerOfOpt P m ℓ layer
   let M := p ^ (B + 1)
   have hM : 0 < M := pow_pos hp.pos _
   have hLp : L.lift.p = p := by cases layer <;> rfl
   let D := C.fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B))
-  let N := 2 ^ (2 * ℓ + 2) * (c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1)))
+  let N := 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))
   have hD_min : min ((W.map fun e => e.1.length).foldl max 0 *
       ((2 * (B + 1) - 1) * ((layer.getD 2 - 1) * B))) U = D := by
     rw [fanIn_eq_of_wListRep hW]; exact Nat.min_eq_left hD_U
   obtain ⟨hcand_nd, hcand_mem⟩ :=
     subsetsUpToCapped_uncapped (N := N) (D := D) (U := U)
-      (by dsimp only [N]; rwa [← card_seed_slot_eq c.1 c.2.size m ℓ])
+      (by dsimp only [N]; rwa [← card_seed_slot_eq n g m ℓ])
   refine ⟨?_, fun e he => ?_⟩
   · rw [collapseStepExec]
     dsimp only
-    rw [buildCtx_nTotal, hD_min, SymAnd.collapseStep, SymAnd.ofLowDegree, SymAnd.mobiusGates, hLp]
-    have hbind_filt : decodeWList c.1 c.2.size m ℓ
+    rw [hctx.hnTotal, hD_min, SymAnd.collapseStep, SymAnd.ofLowDegree, SymAnd.mobiusGates, hLp]
+    have hbind_filt : decodeWList n g m ℓ
         (((subsetsUpToCapped N D U).map fun S =>
-            (S, mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S)).filter
+            (S, mobiusCoeffMod m layer ctx (B + 1) M U W S)).filter
           fun e => decide (0 < e.2)) =
         ((subsetsUpToCapped N D U : Multiset (List ℕ)).bind fun S =>
-          Multiset.replicate (mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S)
-            (decodeIdxSet c.1 c.2.size m ℓ S)) := by
+          Multiset.replicate (mobiusCoeffMod m layer ctx (B + 1) M U W S)
+            (decodeIdxSet n g m ℓ S)) := by
       simp only [decodeWList, ← Multiset.filter_coe, ← Multiset.map_coe, Multiset.bind_filter,
         Multiset.bind_map]
       refine Multiset.bind_congr fun S _ => ?_
@@ -2104,8 +2170,8 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
       · rfl
       · rw [Nat.eq_zero_of_not_pos h, Multiset.replicate_zero]
     have hmap_sets : (subsetsUpToCapped N D U : Multiset (List ℕ)).map
-        (decodeIdxSet c.1 c.2.size m ℓ) =
-        (Finset.univ.filter fun S : Finset (Seed ℓ × Slot c.1 c.2.size m) => #S ≤ D).val := by
+        (decodeIdxSet n g m ℓ) =
+        (Finset.univ.filter fun S : Finset (Seed ℓ × Slot n g m) => #S ≤ D).val := by
       rw [Multiset.map_coe]
       refine (Multiset.Nodup.ext (Multiset.coe_nodup.2 (hcand_nd.map_on fun s₁ hs₁ s₂ hs₂ heq => by
           obtain ⟨hp₁, _, hlt₁⟩ := (hcand_mem s₁).1 hs₁
@@ -2124,11 +2190,11 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
     rw [hbind_filt, ← hmap_sets, Multiset.bind_map]
     refine Multiset.bind_congr fun S hS => ?_
     obtain ⟨hSp, hSl, hSlt⟩ := (hcand_mem S).1 hS
-    rw [mobiusCoeffMod_eq hm hM c layer W C hW hSp.nodup hSlt
+    rw [mobiusCoeffMod_eq hm hM P hctx layer W C hW hSp.nodup hSlt
       ((Nat.pow_le_pow_right (by decide) hSl).trans hPow_U)]
   · rw [collapseStepExec] at he
     dsimp only at he
-    rw [buildCtx_nTotal, hD_min] at he
+    rw [hctx.hnTotal, hD_min] at he
     simp only [List.mem_filter, List.mem_map, decide_eq_true_eq] at he
     obtain ⟨⟨S, hS, rfl⟩, hpos⟩ := he
     obtain ⟨hp, _, hlt⟩ := (hcand_mem S).1 hS
@@ -2149,33 +2215,28 @@ private theorem layersOfSpec_layerSpec (P : Program Unbounded.extSignature n g) 
     simp only [layerSpec, towerS, macroS, List.map_append, List.map_cons, List.map_map,
       Function.comp_def, layerOfOpt, ih]
 
-private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
-    (c : Σ n', Circuit Unbounded.extSignature n' 1)
+private theorem collapseRunExec_spec {n g m ℓ B_init B U : ℕ} (hm : 0 < m)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
     (Ls : List (Option ℕ))
-    (W : List WGate)
-    (C : SymAnd (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m))
-    (hW : WListRep c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) W C)
+    (W : List WGate) (C : SymAnd (Seed ℓ × Slot n g m)) (hW : WListRep n g m ℓ W C)
     (hB_ge : B_init ≤ B)
     (hLs_ok : ∀ layer ∈ Ls, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B_init)
-    (hLs_deg : ∀ L ∈ (layersOfSpec c.2.program m
-        (Nat.log 2 (c.1 + c.2.size) + 1) Ls).map SLayer.lift,
-      L.p.Prime ∧ L.p ≤ B ∧
-        ∀ t, L.q t ∈ lowDegree ℤ (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m) B)
-    (hT : Fintype.card (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m) + 1 ≤
-      2 ^ B_init)
+    (hLs_deg : ∀ L ∈ (layersOfSpec P m ℓ Ls).map SLayer.lift,
+      L.p.Prime ∧ L.p ≤ B ∧ ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot n g m) B)
+    (hT : Fintype.card (Seed ℓ × Slot n g m) + 1 ≤ 2 ^ B_init)
     (hf : C.fanIn ≤ B) (hs : C.size ≤ 2 ^ B)
     (hU : 2 ^ ((B_init + 2) * (2 * B) ^ 5 ^ Ls.length) ≤ U) :
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-    let Ls' := (layersOfSpec c.2.program m ℓ Ls).map SLayer.lift
-    let res := collapseRunExec m (buildCtx m c) U Ls B W
-    WListRep c.1 c.2.size m ℓ res.1 (SymAnd.collapseRun C Ls' B) ∧
-    (∀ z, (SymAnd.collapseRun C Ls' B).out z = C.out (SymOutParam.nestedMod res.2 z)) ∧
+    let Ls' := (layersOfSpec P m ℓ Ls).map SLayer.lift
+    let res := collapseRunExec m ctx U Ls B W
+    WListRep n g m ℓ res.1 (SymAnd.collapseRun C Ls' B) ∧
+    (∀ (C' : SymAnd (Seed ℓ × Slot n g m)) z,
+      (SymAnd.collapseRun C' Ls' B).out z = C'.out (SymOutParam.nestedMod res.2 z)) ∧
     res.2.length = Ls.length ∧
     (∀ M ∈ res.2, M ≤ 2 ^ ((B_init + 2) * (2 * B) ^ 5 ^ Ls.length)) ∧
     (∀ e ∈ res.1, e.2 ≤ U) := by
   induction Ls generalizing W C B with
   | nil =>
-    refine ⟨hW, fun _ => rfl, rfl, fun _ h => absurd h List.not_mem_nil, fun e he => ?_⟩
+    refine ⟨hW, fun _ _ => rfl, rfl, fun _ h => absurd h List.not_mem_nil, fun e he => ?_⟩
     simp only [collapseRunExec] at he
     have hcard_le : e.2 ≤ C.size := by
       rw [SymAnd.size, ← hW.1, decodeWList, Multiset.card_bind]
@@ -2186,7 +2247,6 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
       exact (show B ≤ 1 * (2 * B) by omega).trans (Nat.mul_le_mul_right _ (by omega))
     exact hcard_le.trans (hs.trans ((Nat.pow_le_pow_right (by decide) hB0).trans hU))
   | cons layer rest ih =>
-    let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
     let p := layer.getD 2
     let D := C.fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B))
     let B₁ := 5 * B ^ 5
@@ -2217,7 +2277,7 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
       (Nat.pow_le_pow_right (by decide)
         (hD_pow.trans (Nat.le_mul_of_pos_left _ (by omega)))).trans hU
     have hD_U : D ≤ U := Nat.lt_two_pow_self.le.trans hPow_U
-    have hSub_U : (Fintype.card (Seed ℓ × Slot c.1 c.2.size m) + 1) ^ D ≤ U := by
+    have hSub_U : (Fintype.card (Seed ℓ × Slot n g m) + 1) ^ D ≤ U := by
       calc _ ≤ (2 ^ B_init) ^ D := Nat.pow_le_pow_left hT _
         _ = 2 ^ (B_init * D) := (pow_mul 2 B_init D).symm
         _ ≤ 2 ^ E := Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul (by omega) hD_pow)
@@ -2225,8 +2285,8 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
     have hB1_U : B₁ ≤ U :=
       ((hB1_le_pow.trans (Nat.le_mul_of_pos_left _ (by omega))).trans
         Nat.lt_two_pow_self.le).trans hU
-    have hStep := collapseStepExec_rep hm c layer hp W C hW hD_U hSub_U hPow_U
-    let L₀ : SLayer (Seed ℓ) (Slot c.1 c.2.size m) := layerOfOpt c.2.program m ℓ layer
+    have hStep := collapseStepExec_rep hm P hctx layer hp W C hW hD_U hSub_U hPow_U
+    let L₀ : SLayer (Seed ℓ) (Slot n g m) := layerOfOpt P m ℓ layer
     have hL₀_p : L₀.lift.p = p := by cases layer <;> rfl
     have hf1 : (SymAnd.collapseStep C L₀.lift (B + 1) B).fanIn ≤ B₁ := by
       have h1 := SymAnd.fanIn_collapseStep_le C L₀.lift (B + 1) B
@@ -2247,7 +2307,7 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
               (Nat.pow_le_pow_left (hT.trans (Nat.pow_le_pow_right (by decide) hB_ge)) _))
         _ = 2 ^ (B * (B + 1) + B * D) := by rw [← pow_mul, ← pow_mul, ← pow_add]
         _ ≤ 2 ^ B₁ := Nat.pow_le_pow_right (by decide) hlog
-    have hIH := ih (collapseStepExec m layer (buildCtx m c) U B W)
+    have hIH := ih (collapseStepExec m layer ctx U B W)
       (SymAnd.collapseStep C L₀.lift (B + 1) B) hStep (hB_ge.trans hB_le_B1)
       (fun l hl => hLs_ok l (List.mem_cons_of_mem layer hl))
       (fun L' hL' => by
@@ -2264,35 +2324,33 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
     obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := hIH
     have hminB1 : min (5 * B ^ 5) U = B₁ := Nat.min_eq_left hB1_U
     dsimp only
-    rw [show layersOfSpec c.2.program m ℓ (layer :: rest) =
-        L₀ :: layersOfSpec c.2.program m ℓ rest from rfl, List.map_cons, SymAnd.collapseRun]
+    rw [show layersOfSpec P m ℓ (layer :: rest) =
+        L₀ :: layersOfSpec P m ℓ rest from rfl, List.map_cons, SymAnd.collapseRun]
     simp only [collapseRunExec, hminB1]
-    refine ⟨hRep, fun z => by rw [hOut z, SymAnd.collapseStep, SymAnd.ofLowDegree, hL₀_p]; rfl,
+    refine ⟨hRep, fun C' z => by
+      rw [SymAnd.collapseRun, hOut _ z, SymAnd.collapseStep, SymAnd.ofLowDegree, hL₀_p]; rfl,
       by simp [hLen], fun M' hM' => (List.mem_cons.1 hM').elim (· ▸ hM_le)
         fun h => (hMods M' h).trans (Nat.pow_le_pow_right (by decide) hExp_step), hE⟩
 
-private theorem restrictAndExpand_spec {m U : ℕ}
-    (c : Σ n', Circuit Unbounded.extSignature n' 1)
-    (W : List WGate)
-    (C : SymAnd (Seed (Nat.log 2 (c.1 + c.2.size) + 1) × Slot c.1 c.2.size m))
-    (hW : WListRep c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) W C)
+private theorem restrictAndExpand_spec {n g m ℓ U : ℕ} {ctx : CompileCtx}
+    (hn : ctx.n = n) (hnSlot : ctx.nSlot = n + g + g * ((m + 1) * (m + 1)))
+    (W : List WGate) (C : SymAnd (Seed ℓ × Slot n g m)) (hW : WListRep n g m ℓ W C)
     (hU : ∀ e ∈ W, e.2 ≤ U) :
-    let inst := restrictAndExpand (buildCtx m c) U W
-    inst.n = c.1 ∧
-    (∀ g ∈ inst.gates, g.length = c.1) ∧
-    (inst.gates.map (gateSet c.1) : Multiset (Finset (Fin c.1))) =
+    let inst := restrictAndExpand ctx U W
+    inst.n = n ∧
+    (∀ g' ∈ inst.gates, g'.length = n) ∧
+    (inst.gates.map (gateSet n) : Multiset (Finset (Fin n))) =
       (C.restrict slotInput).gates := by
-  let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
-  let nSlot := c.1 + c.2.size + c.2.size * ((m + 1) * (m + 1))
-  refine ⟨rfl, fun g hg => ?_, ?_⟩
-  · simp only [restrictAndExpand, List.mem_flatMap, List.mem_filter, List.mem_replicate] at hg
-    obtain ⟨_, _, _, rfl⟩ := hg
-    simp only [List.length_map, List.length_range, buildCtx_n]
+  let nSlot := n + g + g * ((m + 1) * (m + 1))
+  refine ⟨hn, fun g' hg' => ?_, ?_⟩
+  · simp only [restrictAndExpand, List.mem_flatMap, List.mem_filter, List.mem_replicate] at hg'
+    obtain ⟨_, _, _, rfl⟩ := hg'
+    simp only [List.length_map, List.length_range, hn]
   · dsimp only [restrictAndExpand]
-    rw [buildCtx_n, buildCtx_nSlot, SymAnd.restrict, ← hW.1, decodeWList]
-    have hSlot_mod : ∀ t : Seed ℓ × Slot c.1 c.2.size m,
-        (slotToNat t % nSlot < c.1 ↔ (slotInput t).isSome) ∧
-        ∀ i : Fin c.1, (slotToNat t % nSlot = i.val ↔ slotInput t = some i) := by
+    rw [hn, hnSlot, SymAnd.restrict, ← hW.1, decodeWList]
+    have hSlot_mod : ∀ t : Seed ℓ × Slot n g m,
+        (slotToNat t % nSlot < n ↔ (slotInput t).isSome) ∧
+        ∀ i : Fin n, (slotToNat t % nSlot = i.val ↔ slotInput t = some i) := by
       rintro ⟨r, (i | k) | ⟨k, p, i⟩⟩ <;> rw [slotToNat_mod]
       · exact ⟨by simp [slotOffset, slotInput, i.isLt],
           fun j => by simp [slotOffset, slotInput, Fin.ext_iff]⟩
@@ -2301,8 +2359,8 @@ private theorem restrictAndExpand_spec {m U : ℕ}
       · exact ⟨by simp [slotOffset, slotInput]; omega,
           fun j => by have := j.isLt; simp [slotOffset, slotInput]; omega⟩
     have hEntry_eq : ∀ e ∈ W,
-        (e.1.all fun a => decide (a % nSlot < c.1)) = true ↔
-          ∀ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1, (slotInput t).isSome := by
+        (e.1.all fun a => decide (a % nSlot < n)) = true ↔
+          ∀ t ∈ decodeIdxSet n g m ℓ e.1, (slotInput t).isSome := by
       intro e he
       have hlt := (hW.2 e he).2.1
       simp only [List.all_eq_true, decide_eq_true_eq, mem_decodeIdxSet]
@@ -2311,8 +2369,8 @@ private theorem restrictAndExpand_spec {m U : ℕ}
       rw [← ht_val]
       exact (hSlot_mod _).1.2 (h _ (ht_val.symm ▸ ha))
     have hGateSet_eq : ∀ e ∈ W,
-        gateSet c.1 ((List.range c.1).map fun i => e.1.any fun a => decide (a % nSlot = i)) =
-          (decodeIdxSet c.1 c.2.size m ℓ e.1).biUnion fun t => (slotInput t).toFinset := by
+        gateSet n ((List.range n).map fun i => e.1.any fun a => decide (a % nSlot = i)) =
+          (decodeIdxSet n g m ℓ e.1).biUnion fun t => (slotInput t).toFinset := by
       intro e he
       have hlt := (hW.2 e he).2.1
       ext i
@@ -2326,15 +2384,15 @@ private theorem restrictAndExpand_spec {m U : ℕ}
       have ht_val := slotToNat_slotEquiv_symm (hlt a ha)
       exact ⟨_, ht_val.symm ▸ ha, ((hSlot_mod _).2 i).1 (ht_val.symm ▸ hmod)⟩
     have hfilt :
-        ((W.filter fun e => e.1.all fun a => decide (a % nSlot < c.1)) : Multiset WGate) =
+        ((W.filter fun e => e.1.all fun a => decide (a % nSlot < n)) : Multiset WGate) =
         (W : Multiset WGate).filter fun e =>
-          (e.1.all fun a => decide (a % nSlot < c.1)) = true := by
+          (e.1.all fun a => decide (a % nSlot < n)) = true := by
       rw [Multiset.filter_coe]; simp only [Bool.decide_eq_true]
     rw [← Multiset.map_coe, ← Multiset.coe_bind, hfilt, Multiset.map_bind, Multiset.bind_filter,
       Multiset.filter_bind, Multiset.map_bind]
     refine Multiset.bind_congr fun e he => ?_
     have he' : e ∈ W := Multiset.mem_coe.1 he
-    by_cases hkeep : ∀ t ∈ decodeIdxSet c.1 c.2.size m ℓ e.1, (slotInput t).isSome = true
+    by_cases hkeep : ∀ t ∈ decodeIdxSet n g m ℓ e.1, (slotInput t).isSome = true
     · rw [ite_eq_left ((hEntry_eq e he').2 hkeep), Multiset.coe_replicate, Multiset.map_replicate,
         Multiset.filter_eq_self.2 (fun _ hs => Multiset.eq_of_mem_replicate hs ▸ hkeep),
         Multiset.map_replicate, Nat.min_eq_left (hU e he'), hGateSet_eq e he']
@@ -2358,8 +2416,36 @@ def compileSymAndFixed (d m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1
 /-- The compiled `SymAndInstance` preserves the input arity `c.1`. -/
 theorem compileSymAndFixed_n (d m : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
     (compileSymAndFixed d m c).1.n = c.1 := by
-  unfold compileSymAndFixed compileWithBudget restrictAndExpand buildCtx
+  unfold compileSymAndFixed compileWithBudget restrictAndExpand buildCtx buildCtxWithLog
   rfl
+
+private theorem towerS_lift_bounds_core {n g : ℕ} (P : Program Unbounded.extSignature n g)
+    (d : ℕ) {m ℓ : ℕ} (hm : 0 < m) (hN : n + g < 2 ^ ℓ) :
+    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+    (∀ L ∈ (towerS P m ℓ d).map SLayer.lift,
+      L.p.Prime ∧ L.p ≤ B₀ ∧ ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot n g m) B₀) ∧
+    Fintype.card (Seed ℓ × Slot n g m) + 1 ≤ 2 ^ B₀ := by
+  set B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+  refine ⟨fun L hL => ?_,
+    (card_seed_slot_lt (m := m) hN).trans_le (Nat.pow_le_pow_right (by decide) (by omega))⟩
+  obtain ⟨L₀, hL₀, rfl⟩ := List.mem_map.1 hL
+  obtain ⟨hp, hpB, hq⟩ := layer_ok P hm (mem_macroS_of_mem_towerS P hL₀)
+  have hm1 : m + 1 ≤ (m + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
+  exact ⟨hp, by change L₀.p ≤ B₀; omega, SLayer.lift_mem_lowDegree L₀ fun r s =>
+    lowDegree_mono (by omega) (hq r s)⟩
+
+private theorem seedFin_range_multiset (ℓ : ℕ) :
+    (List.range (2 ^ (2 * ℓ + 2)) : Multiset ℕ) =
+      (Finset.univ : Finset (Seed ℓ)).val.map fun r =>
+        (BinaryField.equivFin (show 2 * ℓ + 2 ≠ 0 by omega) r).val := by
+  have hhw : 2 * ℓ + 2 ≠ 0 := by omega
+  refine (Multiset.Nodup.ext (Multiset.coe_nodup.2 List.nodup_range)
+    ((Finset.nodup _).map fun _ _ h => (BinaryField.equivFin hhw).injective (Fin.ext h))).2
+    fun a => by
+      simp only [Multiset.mem_coe, List.mem_range, Multiset.mem_map, Finset.mem_val,
+        Finset.mem_univ, true_and]
+      exact ⟨fun ha => ⟨(BinaryField.equivFin hhw).symm ⟨a, ha⟩, by simp⟩,
+        fun ⟨r, hr⟩ => hr ▸ (BinaryField.equivFin hhw r).isLt⟩
 
 private theorem towerS_lift_bounds (d : ℕ) {m : ℕ} (hm : 0 < m)
     (c : Σ n, Circuit Unbounded.extSignature n 1) :
@@ -2373,16 +2459,77 @@ private theorem towerS_lift_bounds (d : ℕ) {m : ℕ} (hm : 0 < m)
   set ℓ := Nat.log 2 (c.1 + c.2.size) + 1
   set B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
   have hN : c.1 + c.2.size < 2 ^ ℓ := Nat.lt_pow_succ_log_self one_lt_two _
-  refine ⟨fun L hL => ?_,
-    (card_seed_slot_lt (m := m) hN).trans_le (Nat.pow_le_pow_right (by decide) (by omega)),
-    (fanIn_top_le _).trans (by omega), ?_⟩
-  · obtain ⟨L₀, hL₀, rfl⟩ := List.mem_map.1 hL
-    obtain ⟨hp, hpB, hq⟩ := layer_ok c.2.program hm (mem_macroS_of_mem_towerS c.2.program hL₀)
-    have hm1 : m + 1 ≤ (m + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
-    exact ⟨hp, by change L₀.p ≤ B₀; omega, SLayer.lift_mem_lowDegree L₀ fun r s =>
-      lowDegree_mono (by omega) (hq r s)⟩
-  · rw [size_top, BinaryField.card (by omega)]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  obtain ⟨hLs, hT⟩ := towerS_lift_bounds_core c.2.program d hm hN
+  refine ⟨hLs, hT, (fanIn_top_le _).trans (by omega), ?_⟩
+  rw [size_top, BinaryField.card (by omega)]
+  exact Nat.pow_le_pow_right (by decide) (by omega)
+
+/-- Shared collapse-and-restrict specification backing both `compileSymAndFixed_spec` and
+`compileMultiSumFixed_spec`. -/
+private theorem collapseRun_restrict_spec (d : ℕ) {m n g ℓ U : ℕ} (hm : 0 < m)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
+    (W₀ : List WGate) (C₀ : SymAnd (Seed ℓ × Slot n g m)) (hW₀ : WListRep n g m ℓ W₀ C₀)
+    (hLs_tower : ∀ L ∈ (towerS P m ℓ d).map SLayer.lift,
+      L.p.Prime ∧ L.p ≤ 3 * ((m + 1) ^ 2 + ℓ + 1) ∧
+        ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot n g m) (3 * ((m + 1) ^ 2 + ℓ + 1)))
+    (hT : Fintype.card (Seed ℓ × Slot n g m) + 1 ≤ 2 ^ (3 * ((m + 1) ^ 2 + ℓ + 1)))
+    (hf : C₀.fanIn ≤ 3 * ((m + 1) ^ 2 + ℓ + 1)) (hs : C₀.size ≤ 2 ^ (3 * ((m + 1) ^ 2 + ℓ + 1)))
+    (hU : 2 ^ ((3 * ((m + 1) ^ 2 + ℓ + 1) + 2) *
+      (2 * (3 * ((m + 1) ^ 2 + ℓ + 1))) ^ 5 ^ (d * (m + 2))) ≤ U) :
+    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+    let resExec := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
+    let inst := restrictAndExpand ctx U resExec.1
+    B₀ ≤ U ∧
+    (∀ g' ∈ inst.gates, g'.length = n) ∧
+    (inst.gates.map (gateSet n) : Multiset (Finset (Fin n))) =
+      ((SymAnd.collapseRun C₀ ((towerS P m ℓ d).map SLayer.lift) B₀).restrict slotInput).gates ∧
+    inst.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) ∧
+    (∀ g' ∈ inst.gates, #(gateSet n g') ≤ (2 * B₀) ^ 5 ^ (d * (m + 2))) ∧
+    (∀ C' z, (SymAnd.collapseRun C' ((towerS P m ℓ d).map SLayer.lift) B₀).out z =
+      C'.out (SymOutParam.nestedMod resExec.2 z)) ∧
+    resExec.2.length ≤ d * (m + 2) ∧
+    ∀ M ∈ resExec.2, M ≤ 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (d * (m + 2))) := by
+  intro B₀ resExec inst
+  have hLs_len : (layerSpec d m).length ≤ d * (m + 2) := by
+    rw [length_layerSpec]
+    exact Nat.mul_le_mul_left d (by have := length_primes_le m; omega)
+  have hPow_len : (2 * B₀) ^ 5 ^ (layerSpec d m).length ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
+    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hLs_len)
+  have hU_ge : 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (layerSpec d m).length) ≤ U :=
+    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len)).trans hU
+  have hB₀_U : B₀ ≤ U :=
+    (((show B₀ ≤ B₀ + 2 by omega).trans (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero
+      (pow_ne_zero _ (by omega))))).trans Nat.lt_two_pow_self.le).trans hU_ge
+  have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := fun l hl => by
+    have h := hLs_tower _ (List.mem_map_of_mem
+      (by rw [← layersOfSpec_layerSpec]; exact List.mem_map_of_mem hl))
+    cases l <;> exact ⟨h.1, h.2.1⟩
+  obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := collapseRunExec_spec hm P hctx
+    (layerSpec d m) W₀ C₀ hW₀ le_rfl hLs_ok (by rwa [layersOfSpec_layerSpec]) hT hf hs hU_ge
+  rw [layersOfSpec_layerSpec] at hRep hOut
+  obtain ⟨_, hinst_len, hinst_gates⟩ := restrictAndExpand_spec hctx.hn hctx.hnSlot resExec.1
+    (SymAnd.collapseRun C₀ ((towerS P m ℓ d).map SLayer.lift) B₀) hRep hE
+  have hlen_t : ((towerS P m ℓ d).map SLayer.lift).length ≤ d * (m + 2) := by
+    rwa [List.length_map, length_towerS, ← length_layerSpec]
+  have hPow_t : (2 * B₀) ^ 5 ^ ((towerS P m ℓ d).map SLayer.lift).length ≤
+      (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
+    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hlen_t)
+  have hcard : inst.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) := by
+    have h1 := congrArg Multiset.card hinst_gates
+    simp only [Multiset.coe_card, List.length_map] at h1
+    rw [h1]
+    exact (SymAnd.size_restrict_le _ _).trans
+      ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
+        (Nat.pow_le_pow_right (by decide) hPow_t))
+  have hfan : ∀ g' ∈ inst.gates, #(gateSet n g') ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) := fun g' hg' => by
+    have hmem : gateSet n g' ∈
+        ((SymAnd.collapseRun C₀ ((towerS P m ℓ d).map SLayer.lift) B₀).restrict slotInput).gates :=
+      hinst_gates ▸ Multiset.mem_map_of_mem _ (Multiset.mem_coe.2 hg')
+    exact (SymAnd.card_le_fanIn hmem).trans
+      ((SymAnd.fanIn_restrict_le _ _).trans
+        ((SymAnd.fanIn_collapseRun_le _ _ hLs_tower hT hf hs).trans hPow_t))
+  exact ⟨hB₀_U, hinst_len, hinst_gates, hcard, hfan, hOut, hLen.le.trans hLs_len, fun M hM =>
+    (hMods M hM).trans (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len))⟩
 
 /-- Bundled internal specification of `compileSymAndFixed d m c`, backing
 `compileSymAndFixed_eq_compile` and `compileSymAndFixed_bounds`. -/
@@ -2409,18 +2556,10 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
   let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
   let U := 2 ^ budgetExp d m c
   have hhw : 2 * ℓ + 2 ≠ 0 := by omega
-  have hLs_len : (layerSpec d m).length ≤ d * (m + 2) := by
-    rw [length_layerSpec]; exact Nat.mul_le_mul_left d (by have := length_primes_le m; omega)
-  have hPow_len : (2 * B₀) ^ 5 ^ (layerSpec d m).length ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
-    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hLs_len)
-  have hU_ge : 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (layerSpec d m).length) ≤ U :=
-    Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len)
-  have hB₀_U : B₀ ≤ U :=
-    (((show B₀ ≤ B₀ + 2 by omega).trans (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero
-      (pow_ne_zero _ (by omega))))).trans Nat.lt_two_pow_self.le).trans hU_ge
   set ctx := buildCtx m c
+  have hctx : CtxValid c.2.program m ℓ ctx := ctxValid_buildCtx m c
   have hout_eq : min (c.2.code.2.getD 0 0) (ctx.n + ctx.g) = (c.2.outputs 0).toNat := by
-    rw [buildCtx_n, buildCtx_g, Circuit.code,
+    rw [hctx.hn, hctx.hg, Circuit.code,
       show (List.ofFn fun j : Fin 1 => (c.2.outputs j).toNat).getD 0 0 =
         (c.2.outputs 0).toNat by simp]
     exact Nat.min_eq_left (Wire.toNat_lt _).le
@@ -2430,25 +2569,14 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       (top ℓ (Sum.inl (c.2.outputs 0) : Slot c.1 c.2.size m)) := by
     refine ⟨?_, fun e he => ?_⟩
     · rw [decodeWList, top]
-      have hfin_eq : (List.range (2 ^ (2 * ℓ + 2)) : Multiset ℕ) =
-          (Finset.univ : Finset (Seed ℓ)).val.map fun r => (BinaryField.equivFin hhw r).val := by
-        refine (Multiset.Nodup.ext (Multiset.coe_nodup.2 List.nodup_range)
-          ((Finset.nodup _).map fun _ _ h => (BinaryField.equivFin hhw).injective (Fin.ext h))).2
-          fun a => by
-            simp only [Multiset.mem_coe, List.mem_range, Multiset.mem_map, Finset.mem_val,
-              Finset.mem_univ, true_and]
-            exact ⟨fun ha => ⟨(BinaryField.equivFin hhw).symm ⟨a, ha⟩, by simp⟩,
-              fun ⟨r, hr⟩ => hr ▸ (BinaryField.equivFin hhw r).isLt⟩
-      simp only [W₀, hout_eq, ctx, buildCtx_nSeed, buildCtx_nSlot, ← Multiset.map_coe,
+      simp only [W₀, hout_eq, hctx.hnSeed, hctx.hnSlot, ← Multiset.map_coe,
         Multiset.bind_map, Multiset.replicate_one, Multiset.bind_singleton]
-      rw [show (List.range (2 ^ (2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2)) : Multiset ℕ) =
-          (List.range (2 ^ (2 * ℓ + 2)) : Multiset ℕ) from rfl, hfin_eq, Multiset.map_map]
+      rw [seedFin_range_multiset ℓ, Multiset.map_map]
       exact Multiset.map_congr rfl fun r _ => by
         simp only [Function.comp_apply, ← slotToNat_inl]
         exact Finset.decodeFinEquiv_singleton (slotEquiv c.1 c.2.size m ℓ)
           (r, Sum.inl (c.2.outputs 0))
-    · simp only [W₀, hout_eq, ctx, buildCtx_nSeed, buildCtx_nSlot, List.mem_map,
-        List.mem_range] at he
+    · simp only [W₀, hout_eq, hctx.hnSeed, hctx.hnSlot, List.mem_map, List.mem_range] at he
       obtain ⟨r, hr, rfl⟩ := he
       refine ⟨List.nodup_singleton _, fun a ha => ?_, Nat.one_pos⟩
       have hslot := slotToNat_inl (m := m) (ℓ := ℓ) ((BinaryField.equivFin hhw).symm ⟨r, hr⟩)
@@ -2456,51 +2584,37 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       simp only [Equiv.apply_symm_apply] at hslot
       exact List.mem_singleton.1 ha ▸ hslot ▸ slotToNat_lt _
   obtain ⟨hLs_tower, hT, hf, hs⟩ := towerS_lift_bounds d hm c
-  have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := fun l hl => by
-    have h := hLs_tower _ (List.mem_map_of_mem
-      (by rw [← layersOfSpec_layerSpec]; exact List.mem_map_of_mem hl))
-    cases l <;> exact ⟨h.1, h.2.1⟩
-  obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := collapseRunExec_spec hm c (layerSpec d m) W₀
-    (top ℓ (Sum.inl (c.2.outputs 0) : Slot c.1 c.2.size m)) hW₀_rep le_rfl hLs_ok
-    (by rwa [layersOfSpec_layerSpec]) hT hf hs hU_ge
-  rw [layersOfSpec_layerSpec] at hRep hOut
+  obtain ⟨hB₀_U, hinst_len, hinst_gates, hcard, -, hOut, hLen, hMods⟩ :=
+    collapseRun_restrict_spec d hm c.2.program hctx W₀ _ hW₀_rep hLs_tower hT hf hs
+      (U := U) le_rfl
   set resExec := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
-  obtain ⟨_, hinst_len, hinst_gates⟩ := restrictAndExpand_spec c resExec.1
-    (SymAnd.collapseRun (top ℓ (Sum.inl (c.2.outputs 0) : Slot c.1 c.2.size m))
-      ((towerS c.2.program m ℓ d).map SLayer.lift) B₀) hRep hE
   have hcompile_eq : compileSymAndFixed d m c =
       (restrictAndExpand ctx U resExec.1, ⟨2 ^ (2 * ℓ + 2), resExec.2⟩) := by
     dsimp only [compileSymAndFixed, compileWithBudget, resExec, W₀, U, ctx]
-    rw [buildCtx_n, buildCtx_g, buildCtx_w, Nat.min_eq_left hB₀_U]
+    rw [hctx.hn, hctx.hg, hctx.hw, Nat.min_eq_left hB₀_U]
   have hcast : ∀ (inst : SymAndInstance) (out : ℕ → Bool) (hn : inst.n = c.1),
       (hn ▸ inst.toSymAnd out : SymAnd (Fin c.1)) =
         { out := out, gates := inst.gates.map (gateSet c.1) } := by
-    rintro ⟨n', gates'⟩ out hn; dsimp only at hn ⊢; subst hn; rfl
-  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, ?_, ?_,
+    rintro ⟨n', gates'⟩ out hn
+    dsimp only at hn ⊢
+    subst hn
+    rfl
+  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, ?_, by rw [hcompile_eq]; exact hcard,
     congrArg (fun p => p.2.thresh) hcompile_eq,
-    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen ▸ hLs_len, fun M hM => ?_⟩
+    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen, fun M hM => ?_⟩
   · rw [hcast (compileSymAndFixed d m c).1 (compileSymAndFixed d m c).2.eval
       (compileSymAndFixed_n d m c), hcompile_eq]
     have hg_eq : ((restrictAndExpand ctx U resExec.1).gates.map (gateSet c.1) : Multiset _) =
         (ACC0ToSymAnd.compile c.2.program m ℓ d (c.2.outputs 0)).gates := hinst_gates
     have ho_eq : (SymOutParam.mk (2 ^ (2 * ℓ + 2)) resExec.2).eval =
         (ACC0ToSymAnd.compile c.2.program m ℓ d (c.2.outputs 0)).out := funext fun z => by
-      rw [ACC0ToSymAnd.compile, SymAnd.restrict, hOut z]
+      rw [ACC0ToSymAnd.compile, SymAnd.restrict, hOut _ z]
       simp only [top, SymOutParam.eval, Seed, BinaryField.card hhw]
     cases hC : ACC0ToSymAnd.compile c.2.program m ℓ d (c.2.outputs 0)
     rw [hC] at hg_eq ho_eq
     exact congrArg₂ SymAnd.mk hg_eq ho_eq
-  · have h1 := congrArg Multiset.card hinst_gates
-    simp only [Multiset.coe_card, List.length_map] at h1
-    rw [hcompile_eq, h1]
-    have hlen_t : ((towerS c.2.program m ℓ d).map SLayer.lift).length ≤ d * (m + 2) := by
-      rwa [List.length_map, length_towerS, ← length_layerSpec]
-    exact (SymAnd.size_restrict_le _ _).trans
-      ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
-        (Nat.pow_le_pow_right (by decide)
-          (Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hlen_t))))
   · rw [hcompile_eq] at hM
-    exact (hMods M hM).trans (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len))
+    exact hMods M hM
 
 /-- **Exact agreement with `ACC0ToSymAnd.compile`**: for `m > 0`, `compileSymAndFixed d m c`
 produces the exact `SYM ∘ AND` circuit `ACC0ToSymAnd.compile c.2.program m ℓ d (c.2.outputs 0)`. -/
@@ -2551,6 +2665,76 @@ theorem compileSymAndFixed_bounds (d : ℕ) {m : ℕ} (hm : 0 < m)
   have h := compileSymAndFixed_spec d hm c
   exact ⟨h.arity_eq, h.gate_length, h.gates_length_le, h.thresh_eq, h.mods_length_le, h.mods_le⟩
 
+/-- Shared `ComputableInO` envelope for budget-padded Beigel–Tarui compilers
+(`compileSymAndFixed` and `compileMultiSumFixed`). -/
+private theorem computableInO_compileFixed_core {α β : Type}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {compileWithBudgetFn : α × ℕ → β} {budgetFn Lfn : α → ℕ} {K A : ℕ}
+    (hbud : ComputableInPolyTime budgetFn encIn encNat)
+    (hcomp : ComputableInPolyTime compileWithBudgetFn (encProd encIn encUnary) encOut)
+    (hbud_ge : ∀ c, 4 ≤ budgetFn c)
+    (hbud_le : ∀ c, budgetFn c ≤ A * (Lfn c) ^ (K + 1)) :
+    ∃ C, ComputableInO (fun c => compileWithBudgetFn (c, 2 ^ budgetFn c)) encIn encOut
+      (fun c => ((encIn c).length + 1) ^ C * 2 ^ (C * (Lfn c) ^ (K + 1)))
+      (fun c => ((encIn c).length + 1) ^ C * 2 ^ (C * (Lfn c) ^ (K + 1))) := by
+  obtain ⟨db, _, hbudDeg⟩ := hbud.exists_degree
+  obtain ⟨dc, _, hcompDeg⟩ := hcomp.exists_degree
+  have hfull : ComputableInO (fun c => compileWithBudgetFn (c, 2 ^ budgetFn c)) encIn encOut _ _ :=
+    (hcompDeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod
+      (computableInO_pow2_unary.comp hbudDeg.inO))).of_enc_eq fun _ => rfl
+  let C := max db 1 + (dc + 4) * A + dc
+  have hdom : ∀ (c : α) (pad : ℕ),
+      pad ≤ (budgetFn c + 1) * (2 ^ budgetFn c + (budgetFn c + 1) ^ 2) →
+      (encIn c).length + (((encIn c).length + 1) ^ db + pad) +
+        ((encProd encIn encUnary (c, 2 ^ budgetFn c)).length + 1) ^ dc ≤
+      (4 ^ dc + 3) *
+        (((encIn c).length + 1) ^ C * 2 ^ (C * (Lfn c) ^ (K + 1)) + 1) := fun c pad hpad_le => by
+    set E := (encIn c).length + 1
+    set b := budgetFn c
+    set L := Lfn c
+    set target := E ^ C * 2 ^ (C * L ^ (K + 1))
+    have hE1 : 1 ≤ E := Nat.succ_pos _
+    have h2kb : ∀ k ≤ dc + 4, 2 ^ (k * b) ≤ 2 ^ (C * L ^ (K + 1)) := fun k hk =>
+      Nat.pow_le_pow_right (by decide) <|
+        calc k * b ≤ k * (A * L ^ (K + 1)) := Nat.mul_le_mul_left k (hbud_le c)
+          _ = (k * A) * L ^ (K + 1) := by ring
+          _ ≤ C * L ^ (K + 1) :=
+              Nat.mul_le_mul_right _ ((Nat.mul_le_mul_right A hk).trans (by dsimp only [C]; omega))
+    have hE_pow : ∀ k ≤ C, E ^ k ≤ target := fun k hk =>
+      (Nat.pow_le_pow_right hE1 hk).trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
+    have hpair_len : (encProd encIn encUnary (c, 2 ^ b)).length + 1 ≤ 4 * (E * 2 ^ b) := by
+      rw [length_encProd, encUnary_apply, List.length_replicate]
+      have h1 : E ≤ E * 2 ^ b := Nat.le_mul_of_pos_right E (Nat.two_pow_pos b)
+      have h2 : 2 ^ b ≤ E * 2 ^ b := Nat.le_mul_of_pos_left (2 ^ b) hE1
+      dsimp only [E] at h1 h2 ⊢; omega
+    have hpair_pow : ((encProd encIn encUnary (c, 2 ^ b)).length + 1) ^ dc ≤ 4 ^ dc * target :=
+      calc _ ≤ (4 * (E * 2 ^ b)) ^ dc := Nat.pow_le_pow_left hpair_len dc
+        _ = 4 ^ dc * (E ^ dc * 2 ^ (dc * b)) := by
+              rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, mul_comm b dc]
+        _ ≤ 4 ^ dc * target := Nat.mul_le_mul_left _ (Nat.mul_le_mul
+              (Nat.pow_le_pow_right hE1 (by dsimp only [C]; omega)) (h2kb dc (by omega)))
+    have hb4 : 4 ≤ b := hbud_ge c
+    have hb_pow : (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ target := by
+      have hb2 : b + 1 ≤ 2 ^ b := Nat.lt_two_pow_self
+      calc (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ 2 ^ b * (2 ^ b + (2 ^ b) ^ 2) := by gcongr
+        _ ≤ 2 ^ b * ((2 ^ b) ^ 2 + (2 ^ b) ^ 2) :=
+              Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.le_self_pow two_ne_zero _) _)
+        _ = 2 ^ (3 * b + 1) := by ring
+        _ ≤ 2 ^ (4 * b) := Nat.pow_le_pow_right (by decide) (by omega)
+        _ ≤ target := (h2kb 4 (by omega)).trans (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ hE1))
+    have hE_t : (encIn c).length ≤ target :=
+      (Nat.le_succ _).trans (by simpa only [pow_one] using hE_pow 1 (by dsimp only [C]; omega))
+    have hEdb : E ^ db ≤ target := hE_pow db (by dsimp only [C]; omega)
+    have hpad_t : pad ≤ target := hpad_le.trans hb_pow
+    calc (encIn c).length + (E ^ db + pad) +
+          ((encProd encIn encUnary (c, 2 ^ b)).length + 1) ^ dc
+        ≤ target + (target + target) + 4 ^ dc * target := by omega
+      _ = (4 ^ dc + 3) * target := by ring
+      _ ≤ (4 ^ dc + 3) * (target + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
+  exact ⟨C, hfull.mono (4 ^ dc + 3) (fun c => hdom c _ le_rfl) fun c => hdom c _ <|
+    (Nat.add_le_add_left ((Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)) _).trans
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))⟩
+
 /-- **Williams's Lemma 4.1 on multi-tape Turing machines** ([Williams2014], Lemma 4.1, author full
 version of 31 July 2012, Section 4, p. 14 and Appendix A): for every fixed depth bound `d` and
 modulus `m`, `compileSymAndFixed d m` computes an encoding of the equivalent `SYM ∘ AND`
@@ -2562,88 +2746,27 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
-        2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1))) := by
-  obtain ⟨db, _, hbudDeg⟩ := (computableInPolyTime_budgetExp d m).exists_degree
-  obtain ⟨dc, _, hcompDeg⟩ := (computableInPolyTime_compileWithBudget d m).exists_degree
-  have hfull : ComputableInO (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
-      (encProd encSymAndInstance encSymOutParam) _ _ :=
-    (hcompDeg.inO.comp ((ComputableInO.id' (encMid := Unbounded.encExtCircuit 1)).prod
-      (computableInO_pow2_unary.comp hbudDeg.inO))).of_enc_eq fun _ => rfl
-  set K := 5 ^ (d * (m + 2))
-  set A₀ := 6 * ((m + 1) ^ 2 + 2)
-  set A := A₀ ^ (K + 1)
-  have hbud_le : ∀ c : Σ n, Circuit Unbounded.extSignature n 1,
-      budgetExp d m c ≤ A * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (K + 1) := fun c => by
-    set L := Nat.log 2 (c.1 + c.2.size) + 2
-    set B₀ := 3 * ((m + 1) ^ 2 + (Nat.log 2 (c.1 + c.2.size) + 1) + 1)
-    have h2B0 : 2 * B₀ ≤ A₀ * L := by
-      have hmul : A₀ * L = 6 * (m + 1) ^ 2 * L + 12 * L := by dsimp only [A₀]; ring
-      have h1 : 6 * (m + 1) ^ 2 ≤ 6 * (m + 1) ^ 2 * L :=
-        Nat.le_mul_of_pos_right _ (by dsimp only [L]; omega)
-      dsimp only [B₀]; dsimp only [L] at hmul h1 ⊢; omega
-    calc budgetExp d m c = (B₀ + 2) * (2 * B₀) ^ K := rfl
-      _ ≤ (A₀ * L) * (A₀ * L) ^ K :=
-            Nat.mul_le_mul ((show B₀ + 2 ≤ 2 * B₀ by dsimp only [B₀]; omega).trans h2B0)
-              (Nat.pow_le_pow_left h2B0 K)
-      _ = A * L ^ (K + 1) := by rw [← pow_succ', Nat.mul_pow]
-  let C := max db 1 + (dc + 4) * A + dc
-  have hdom : ∀ (c : Σ n, Circuit Unbounded.extSignature n 1) (pad : ℕ),
-      pad ≤ (budgetExp d m c + 1) * (2 ^ budgetExp d m c + (budgetExp d m c + 1) ^ 2) →
-      (Unbounded.encExtCircuit 1 c).length +
-        (((Unbounded.encExtCircuit 1 c).length + 1) ^ db + pad) +
-        ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ budgetExp d m c)).length + 1) ^ dc ≤
-      (4 ^ dc + 3) *
-        (((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
-          2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (K + 1)) + 1) := fun c pad hpad_le => by
-    set E := (Unbounded.encExtCircuit 1 c).length + 1
-    set b := budgetExp d m c
-    set L := Nat.log 2 (c.1 + c.2.size) + 2
-    set target := E ^ C * 2 ^ (C * L ^ (K + 1))
-    have hE1 : 1 ≤ E := Nat.succ_pos _
-    have h2kb : ∀ k ≤ dc + 4, 2 ^ (k * b) ≤ 2 ^ (C * L ^ (K + 1)) := fun k hk =>
-      Nat.pow_le_pow_right (by decide) <|
-        calc k * b ≤ k * (A * L ^ (K + 1)) := Nat.mul_le_mul_left k (hbud_le c)
-          _ = (k * A) * L ^ (K + 1) := by ring
-          _ ≤ C * L ^ (K + 1) :=
-              Nat.mul_le_mul_right _ ((Nat.mul_le_mul_right A hk).trans (by dsimp only [C]; omega))
-    have hE_pow : ∀ k ≤ C, E ^ k ≤ target := fun k hk =>
-      (Nat.pow_le_pow_right hE1 hk).trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
-    have hpair_len : (encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1 ≤
-        4 * (E * 2 ^ b) := by
-      rw [length_encProd, encUnary_apply, List.length_replicate]
-      have h1 : E ≤ E * 2 ^ b := Nat.le_mul_of_pos_right E (Nat.two_pow_pos b)
-      have h2 : 2 ^ b ≤ E * 2 ^ b := Nat.le_mul_of_pos_left (2 ^ b) hE1
-      dsimp only [E] at h1 h2 ⊢; omega
-    have hpair_pow : ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc ≤
-        4 ^ dc * target :=
-      calc _ ≤ (4 * (E * 2 ^ b)) ^ dc := Nat.pow_le_pow_left hpair_len dc
-        _ = 4 ^ dc * (E ^ dc * 2 ^ (dc * b)) := by
-              rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, mul_comm b dc]
-        _ ≤ 4 ^ dc * target := Nat.mul_le_mul_left _ (Nat.mul_le_mul
-              (Nat.pow_le_pow_right hE1 (by dsimp only [C]; omega)) (h2kb dc (by omega)))
-    have hb4 : 4 ≤ b :=
-      (show 4 ≤ 3 * ((m + 1) ^ 2 + (Nat.log 2 (c.1 + c.2.size) + 1) + 1) + 2 by omega).trans
-        (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero (pow_ne_zero _ (by omega))))
-    have hb_pow : (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ target := by
-      have hb2 : b + 1 ≤ 2 ^ b := Nat.lt_two_pow_self
-      calc (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ 2 ^ b * (2 ^ b + (2 ^ b) ^ 2) := by gcongr
-        _ ≤ 2 ^ b * ((2 ^ b) ^ 2 + (2 ^ b) ^ 2) :=
-              Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.le_self_pow two_ne_zero _) _)
-        _ = 2 ^ (3 * b + 1) := by ring
-        _ ≤ 2 ^ (4 * b) := Nat.pow_le_pow_right (by decide) (by omega)
-        _ ≤ target := (h2kb 4 (by omega)).trans (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ hE1))
-    have hE_t : (Unbounded.encExtCircuit 1 c).length ≤ target :=
-      (Nat.le_succ _).trans (by simpa only [pow_one] using hE_pow 1 (by dsimp only [C]; omega))
-    have hEdb : E ^ db ≤ target := hE_pow db (by dsimp only [C]; omega)
-    have hpad_t : pad ≤ target := hpad_le.trans hb_pow
-    calc (Unbounded.encExtCircuit 1 c).length + (E ^ db + pad) +
-          ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc
-        ≤ target + (target + target) + 4 ^ dc * target := by omega
-      _ = (4 ^ dc + 3) * target := by ring
-      _ ≤ (4 ^ dc + 3) * (target + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
-  exact ⟨C, hfull.mono (4 ^ dc + 3) (fun c => hdom c _ le_rfl) fun c => hdom c _ <|
-    (Nat.add_le_add_left ((Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)) _).trans
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))⟩
+        2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1))) :=
+  computableInO_compileFixed_core (K := 5 ^ (d * (m + 2)))
+    (A := (6 * ((m + 1) ^ 2 + 2)) ^ (5 ^ (d * (m + 2)) + 1))
+    (computableInPolyTime_budgetExp d m) (computableInPolyTime_compileWithBudget d m)
+    (fun c => (show 4 ≤ 3 * ((m + 1) ^ 2 + (Nat.log 2 (c.1 + c.2.size) + 1) + 1) + 2 by omega).trans
+      (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero (pow_ne_zero _ (by omega)))))
+    fun c => by
+      set K := 5 ^ (d * (m + 2))
+      set A₀ := 6 * ((m + 1) ^ 2 + 2)
+      set L := Nat.log 2 (c.1 + c.2.size) + 2
+      set B₀ := 3 * ((m + 1) ^ 2 + (Nat.log 2 (c.1 + c.2.size) + 1) + 1)
+      have h2B0 : 2 * B₀ ≤ A₀ * L := by
+        have hmul : A₀ * L = 6 * (m + 1) ^ 2 * L + 12 * L := by dsimp only [A₀]; ring
+        have h1 : 6 * (m + 1) ^ 2 ≤ 6 * (m + 1) ^ 2 * L :=
+          Nat.le_mul_of_pos_right _ (by dsimp only [L]; omega)
+        dsimp only [B₀]; dsimp only [L] at hmul h1 ⊢; omega
+      calc budgetExp d m c = (B₀ + 2) * (2 * B₀) ^ K := rfl
+        _ ≤ (A₀ * L) * (A₀ * L) ^ K :=
+              Nat.mul_le_mul ((show B₀ + 2 ≤ 2 * B₀ by dsimp only [B₀]; omega).trans h2B0)
+                (Nat.pow_le_pow_left h2B0 K)
+        _ = A₀ ^ (K + 1) * L ^ (K + 1) := by rw [← pow_succ', Nat.mul_pow]
 
 /-- **Executable compiler matching `Circuit.toSymAnd`** for all circuits of depth at most `d`:
 runs `compileSymAndFixed (min c.2.depth d) m c`. -/
@@ -2727,5 +2850,501 @@ theorem computableInO_compileToSymAnd (d m : ℕ) :
       have hTarget_2 := hmono C₂ _ ((le_max_right _ _).trans (le_max_left _ _)) le_rfl
       split_ifs <;> omega
     exact ⟨C, hite.mono 4 hbound hbound⟩
+
+/-! ### 7. Multi-output seed-averaged Beigel–Tarui sum compiler (`compileMultiSumFixed`) -/
+
+section MultiSum
+
+attribute [local irreducible] encCompileCtx
+
+private noncomputable def topMulti (ℓ : ℕ) {n g m M : ℕ} (outs : Fin M → Wire n g) :
+    SymAnd (Seed ℓ × Slot n g m) where
+  gates := (Finset.univ : Finset (Seed ℓ)).val.bind fun r =>
+    (Finset.univ : Finset (Fin M)).val.map fun j => {(r, (Sum.inl (outs j) : Slot n g m))}
+  out _ := false
+
+private theorem size_topMulti (ℓ : ℕ) {n g m M : ℕ} (outs : Fin M → Wire n g) :
+    (topMulti (m := m) ℓ outs).size = Fintype.card (Seed ℓ) * M := by
+  rw [SymAnd.size, topMulti, Multiset.card_bind]
+  simp only [Function.comp_def, Multiset.card_map, Finset.card_val, Finset.card_univ,
+    Fintype.card_fin, Multiset.map_const', Multiset.sum_replicate, smul_eq_mul]
+
+private theorem fanIn_topMulti_le (ℓ : ℕ) {n g m M : ℕ} (outs : Fin M → Wire n g) :
+    (topMulti (m := m) ℓ outs).fanIn ≤ 1 := by
+  rw [SymAnd.fanIn_le_iff]
+  intro S hS
+  simp only [topMulti, Multiset.mem_bind, Multiset.mem_map] at hS
+  obtain ⟨_, _, _, _, rfl⟩ := hS
+  simp
+
+private theorem count_topMulti (ℓ : ℕ) {n g m M : ℕ} (outs : Fin M → Wire n g)
+    (v : Seed ℓ × Slot n g m → Bool) :
+    (topMulti (m := m) ℓ outs).count v =
+      ∑ r : Seed ℓ, ∑ j : Fin M, (v (r, Sum.inl (outs j))).toNat := by
+  rw [SymAnd.count, topMulti, Multiset.countP_eq_card_filter, Multiset.filter_bind,
+    Multiset.card_bind]
+  change ∑ r : Seed ℓ, Multiset.card (Multiset.filter (fun S => ∀ i ∈ S, v i = true)
+    ((Finset.univ : Finset (Fin M)).val.map fun j =>
+      {(r, (Sum.inl (outs j) : Slot n g m))})) = _
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [Multiset.filter_map, Multiset.card_map, ← Finset.filter_val, Finset.card_val,
+    Finset.card_filter]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [Function.comp_apply, Finset.mem_singleton, forall_eq]
+  cases v (r, Sum.inl (outs j)) <;> rfl
+
+private theorem count_restrict {T ι : Type*} [DecidableEq ι] (C : SymAnd T)
+    (ρ : T → Option ι) (x : ι → Bool) :
+    (C.restrict ρ).count x = C.count fun t => (ρ t).elim false x := by
+  let C' : SymAnd T := ⟨C.gates, fun z => decide (z = C.count fun t => (ρ t).elim false x)⟩
+  have h := SymAnd.eval_restrict C' ρ x
+  exact of_decide_eq_true (by simpa only [C', SymAnd.eval, SymAnd.restrict, SymAnd.count,
+    decide_true] using h)
+
+private theorem collapseRun_gates_congr {T : Type*} [Fintype T] [DecidableEq T]
+    (Ls : List (ModPolyLayer T)) (B : ℕ) {A₁ A₂ : SymAnd T} (h : A₁.gates = A₂.gates) :
+    (SymAnd.collapseRun A₁ Ls B).gates = (SymAnd.collapseRun A₂ Ls B).gates := by
+  induction Ls generalizing B A₁ A₂ with
+  | nil => exact h
+  | cons L rest ih =>
+    refine ih (5 * B ^ 5) ?_
+    have hfan : A₁.fanIn = A₂.fanIn := by simp only [SymAnd.fanIn, h]
+    have hamp : SymAnd.amplifiedCount A₁ L (B + 1) = SymAnd.amplifiedCount A₂ L (B + 1) :=
+      funext fun _ => by simp only [SymAnd.amplifiedCount, h]
+    simp only [SymAnd.collapseStep, SymAnd.ofLowDegree, hfan, hamp]
+
+private theorem nestedMod_count_collapseRun {T : Type*} [Fintype T] [DecidableEq T]
+    (C : SymAnd T) (Ls : List (ModPolyLayer T)) {B : ℕ} (mods : List ℕ)
+    (hOut : ∀ (C' : SymAnd T) z,
+      (SymAnd.collapseRun C' Ls B).out z = C'.out (SymOutParam.nestedMod mods z))
+    (hLs : ∀ L ∈ Ls, L.p.Prime ∧ L.p ≤ B ∧ ∀ t, L.q t ∈ lowDegree ℤ T B)
+    (hT : Fintype.card T + 1 ≤ 2 ^ B) (hf : C.fanIn ≤ B) (hs : C.size ≤ 2 ^ B)
+    (v : T → Bool) :
+    SymOutParam.nestedMod mods ((SymAnd.collapseRun C Ls B).count v) =
+      C.count (ModPolyLayer.run Ls v) := by
+  let C' : SymAnd T := ⟨C.gates, fun z => decide (z = C.count (ModPolyLayer.run Ls v))⟩
+  have hev := SymAnd.eval_collapseRun C' Ls hLs hT hf hs v
+  have hcount_eq : (SymAnd.collapseRun C' Ls B).count v = (SymAnd.collapseRun C Ls B).count v := by
+    rw [SymAnd.count, SymAnd.count, collapseRun_gates_congr Ls B (A₁ := C') (A₂ := C) rfl]
+  rw [SymAnd.eval, hOut C', hcount_eq] at hev
+  exact of_decide_eq_true (by simpa only [C', SymAnd.eval, SymAnd.count, decide_true] using hev)
+
+private theorem decodeCount_seedAvg_eq {F : Type*} [Fintype F] {w M W : ℕ}
+    (hw : 1 ≤ w) (hcard : Fintype.card F = 2 ^ w)
+    (G : F → Prop) [DecidablePred G] (f : F → ℕ)
+    (hG : ∀ r, G r → f r = W) (hbound : ∀ r, f r ≤ M) (hWM : W ≤ M)
+    (hbad : #{r : F | ¬ G r} * M < 2 ^ (w - 1)) :
+    ((∑ r : F, f r) + 2 ^ (w - 1)) / 2 ^ w = W := by
+  have h2w : 2 ^ w = 2 * 2 ^ (w - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel hw]
+  have hsplit_card : #{r : F | G r} + #{r : F | ¬ G r} = 2 ^ w :=
+    hcard ▸ card_univ (α := F) ▸ card_filter_add_card_filter_not G
+  have hsplit_sum := (Finset.sum_filter_add_sum_filter_not univ G f).symm
+  have hgood_sum : (∑ r ∈ univ.filter G, f r) = #{r : F | G r} * W := by
+    rw [Finset.sum_congr rfl fun r hr => hG r (Finset.mem_filter.1 hr).2, Finset.sum_const,
+      smul_eq_mul]
+  have hbad_sum : (∑ r ∈ univ.filter fun r => ¬ G r, f r) ≤ #{r : F | ¬ G r} * M :=
+    (Finset.sum_le_sum fun r _ => hbound r).trans_eq (by rw [Finset.sum_const, smul_eq_mul])
+  have hbadW : #{r : F | ¬ G r} * W ≤ #{r : F | ¬ G r} * M := Nat.mul_le_mul_left _ hWM
+  have hgood_le : #{r : F | G r} * W ≤ 2 ^ w * W := Nat.mul_le_mul_right W (by omega)
+  refine Nat.div_eq_of_lt_le ?_ ?_
+  · rw [mul_comm, hsplit_sum, hgood_sum, ← hsplit_card, Nat.add_mul]
+    omega
+  · rw [hsplit_sum, hgood_sum, Nat.succ_mul, mul_comm W]
+    omega
+
+private def multiSeedLog (c : MultiOutACC0) : ℕ :=
+  Nat.log 2 (c.numInputs + c.circuit.size) + Nat.log 2 (c.numOutputs + 1) + 3
+
+private theorem two_pow_multiW_le (nWire M : ℕ) :
+    2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2) ≤
+      256 * (nWire + 1) ^ 2 * (M + 1) ^ 2 ∧
+    2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2 + 1) ≤
+      512 * (nWire + 1) ^ 2 * (M + 1) ^ 2 := by
+  have h1 : 2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2) ≤
+      256 * (nWire + 1) ^ 2 * (M + 1) ^ 2 := by
+    have hsq := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero M)) 2
+    calc 2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2)
+        = 16 * 2 ^ (2 * (Nat.log 2 nWire + 1) + 2) * (2 ^ Nat.log 2 (M + 1)) ^ 2 := by ring
+      _ ≤ 16 * (16 * (nWire + 1) ^ 2) * (M + 1) ^ 2 :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 16 (two_pow_w_le nWire).1) hsq
+      _ = 256 * (nWire + 1) ^ 2 * (M + 1) ^ 2 := by ring
+  exact ⟨h1, by rw [pow_succ']; exact (Nat.mul_le_mul_left 2 h1).trans_eq (by ring)⟩
+
+private def buildMultiCtx (m : ℕ) (c : MultiOutACC0) : CompileCtx :=
+  let nWire := c.numInputs + c.circuit.code.1.length
+  buildCtxWithLog m c.numInputs c.circuit.code.1
+    (Nat.log 2 nWire + Nat.log 2 (c.numOutputs + 1) + 3)
+    (256 * (nWire + 1) ^ 2 * (c.numOutputs + 1) ^ 2)
+
+private theorem computableInPolyTime_multiView :
+    ComputableInPolyTime
+      (fun c : MultiOutACC0 => (c.numInputs, (c.numOutputs, c.circuit.code)))
+      encMultiOutACC0
+      (encProd encUnary (encProd encUnary (Circuit.encCode Unbounded.encExtOp))) :=
+  ComputableInPolyTime.of_enc_eq (f := id) (encMid := encMultiOutACC0)
+    (ComputableInPolyTime.id' (encIn := encMultiOutACC0)) fun _ => rfl
+
+private theorem computableInPolyTime_multiNumInputs :
+    ComputableInPolyTime (fun c : MultiOutACC0 => c.numInputs) encMultiOutACC0 encUnary :=
+  (ComputableInPolyTime.fst encUnary _).comp computableInPolyTime_multiView
+
+private theorem computableInPolyTime_multiNumOutputs :
+    ComputableInPolyTime (fun c : MultiOutACC0 => c.numOutputs) encMultiOutACC0 encUnary :=
+  computableInPolyTime_multiView.snd'.fst'
+
+private theorem computableInPolyTime_multiCode :
+    ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.code) encMultiOutACC0
+      (Circuit.encCode Unbounded.encExtOp) :=
+  computableInPolyTime_multiView.snd'.snd'
+
+private theorem computableInPolyTime_multiGates :
+    ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.code.1) encMultiOutACC0
+      (encList (Circuit.encGate Unbounded.encExtOp)) :=
+  (ComputableInPolyTime.fst _ _).comp computableInPolyTime_multiCode
+
+private theorem computableInPolyTime_multiOutputs :
+    ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.code.2) encMultiOutACC0
+      (encList encNat) :=
+  (ComputableInPolyTime.snd _ _).comp computableInPolyTime_multiCode
+
+private theorem computableInPolyTime_buildMultiCtx (m : ℕ) :
+    ComputableInPolyTime (buildMultiCtx m) encMultiOutACC0 encCompileCtx := by
+  unfold buildMultiCtx
+  have hn := computableInPolyTime_multiNumInputs
+  have hM := computableInPolyTime_multiNumOutputs
+  have hgates := computableInPolyTime_multiGates
+  have hg : ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.code.1.length)
+      encMultiOutACC0 encUnary :=
+    (ComputableInPolyTime.length_list (Circuit.encGate Unbounded.encExtOp)).comp hgates
+  have hnWire : ComputableInPolyTime (fun c : MultiOutACC0 => c.numInputs + c.circuit.code.1.length)
+      encMultiOutACC0 encUnary :=
+    ComputableInPolyTime.unary_add' hn hg
+  exact computableInPolyTime_buildCtxWithLog m hn hgates (by polytime) (by polytime)
+
+private def multiInitW0 (nSeed nSlot : ℕ) (outs : List ℕ) : List WGate :=
+  (List.range nSeed).flatMap fun r => outs.map fun o => ([r * nSlot + o], 1)
+
+private theorem computableInPolyTime_multiInitW0 {α : Type} {encIn : α ↪ List Bool}
+    {fnSeed fnSlot : α → ℕ} {fouts : α → List ℕ}
+    (hnSeed : ComputableInPolyTime fnSeed encIn encUnary)
+    (hnSlot : ComputableInPolyTime fnSlot encIn encUnary)
+    (houts : ComputableInPolyTime fouts encIn (encList encUnary)) :
+    ComputableInPolyTime (fun a => multiInitW0 (fnSeed a) (fnSlot a) (fouts a)) encIn encWList := by
+  polytime [multiInitW0]
+
+private def compileMultiWithBudget (d m : ℕ) (p : MultiOutACC0 × ℕ) :
+    SymAndInstance × SymCountParam :=
+  let c := p.1
+  let U := p.2
+  let ctx := buildMultiCtx m c
+  let ℓ := Nat.log 2 (ctx.n + ctx.g) + Nat.log 2 (c.numOutputs + 1) + 3
+  let B₀ := min (3 * ((m + 1) ^ 2 + ℓ + 1)) U
+  let outsU := c.circuit.code.2.map fun o => min o (ctx.n + ctx.g)
+  let W₀ : List WGate := multiInitW0 ctx.nSeed ctx.nSlot outsU
+  let res := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
+  (restrictAndExpand ctx U res.1, ⟨ctx.w, res.2⟩)
+
+private theorem computableInPolyTime_compileMultiWithBudget (d m : ℕ) :
+    ComputableInPolyTime (compileMultiWithBudget d m)
+      (encProd encMultiOutACC0 encUnary) (encProd encSymAndInstance encSymCountParam) := by
+  let encP := encProd encMultiOutACC0 encUnary
+  unfold compileMultiWithBudget
+  have hc := ComputableInPolyTime.fst encMultiOutACC0 encUnary
+  have hU := ComputableInPolyTime.snd encMultiOutACC0 encUnary
+  have hctx : ComputableInPolyTime (fun p : MultiOutACC0 × ℕ => buildMultiCtx m p.1)
+      encP encCompileCtx := (computableInPolyTime_buildMultiCtx m).comp hc
+  have hM := computableInPolyTime_multiNumOutputs.comp hc
+  have houts := computableInPolyTime_multiOutputs.comp hc
+  have hnWire : ComputableInPolyTime
+      (fun p : MultiOutACC0 × ℕ => (buildMultiCtx m p.1).n + (buildMultiCtx m p.1).g)
+      encP encUnary :=
+    ComputableInPolyTime.unary_add' (encCompileCtx_n_polyTime hctx) (encCompileCtx_g_polyTime hctx)
+  have hB₀ : ComputableInPolyTime
+      (fun p : MultiOutACC0 × ℕ =>
+        min (3 * ((m + 1) ^ 2 +
+          (Nat.log 2 ((buildMultiCtx m p.1).n + (buildMultiCtx m p.1).g) +
+            Nat.log 2 (p.1.numOutputs + 1) + 3) + 1)) p.2)
+      encP encUnary :=
+    ComputableInPolyTime.unary_min' (by polytime) hU
+  have houtsU : ComputableInPolyTime
+      (fun p : MultiOutACC0 × ℕ =>
+        p.1.circuit.code.2.map fun o => min o ((buildMultiCtx m p.1).n + (buildMultiCtx m p.1).g))
+      encP (encList encUnary) :=
+    ComputableInPolyTime.mapWithInput houts
+      (binary_min_unary_left' (ComputableInPolyTime.snd _ _)
+        (hnWire.comp (ComputableInPolyTime.fst _ _)))
+  have hW₀ := computableInPolyTime_multiInitW0 (encCompileCtx_nSeed_polyTime hctx)
+    (encCompileCtx_nSlot_polyTime hctx) houtsU
+  have hres := computableInPolyTime_collapseRunExec m (layerSpec d m) hctx hU hB₀ hW₀
+  have hinst := computableInPolyTime_restrictAndExpand hctx hU hres.fst'
+  have hparam := encSymCountParam_mk_polyTime (encCompileCtx_w_polyTime hctx) hres.snd'
+  exact (hinst.prod hparam).of_enc_eq fun _ => rfl
+
+private def budgetExpMulti (d m : ℕ) (c : MultiOutACC0) : ℕ :=
+  let ℓ := multiSeedLog c
+  let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+  (B₀ + 2) * (2 * B₀) ^ 5 ^ (d * (m + 2))
+
+private theorem computableInPolyTime_budgetExpMulti (d m : ℕ) :
+    ComputableInPolyTime (budgetExpMulti d m) encMultiOutACC0 encNat := by
+  unfold budgetExpMulti multiSeedLog
+  have hn := computableInPolyTime_multiNumInputs
+  have hM := computableInPolyTime_multiNumOutputs
+  have hg : ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.size)
+      encMultiOutACC0 encUnary :=
+    ((ComputableInPolyTime.length_list (Circuit.encGate Unbounded.encExtOp)).comp
+      computableInPolyTime_multiGates).of_enc_eq fun c =>
+      congrArg encUnary (Circuit.length_code_fst c.circuit).symm
+  have hB₀B : ComputableInPolyTime
+      (fun c : MultiOutACC0 =>
+        3 * ((m + 1) ^ 2 +
+          (Nat.log 2 (c.numInputs + c.circuit.size) + Nat.log 2 (c.numOutputs + 1) + 3) + 1))
+      encMultiOutACC0 encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  fun_prop
+
+/-- **Seed-averaged Beigel–Tarui multi-output sum compiler**: compiles any depth-`≤ d` multi-output
+`AC⁰[m]` circuit `c : MultiOutACC0` into `(S : SymAndInstance, p : SymCountParam)` with
+`S.n = c.numInputs` such that `p.decodeCount ((S.toSymAnd (fun _ => false)).count x) =
+c.sumEval m x` for every input `x : BitString c.numInputs`. -/
+def compileMultiSumFixed (d m : ℕ) (c : MultiOutACC0) : SymAndInstance × SymCountParam :=
+  compileMultiWithBudget d m (c, 2 ^ budgetExpMulti d m c)
+
+private theorem towerS_lift_bounds_multi (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
+    let ℓ := multiSeedLog c
+    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+    (∀ L ∈ (towerS c.circuit.program m ℓ d).map SLayer.lift,
+      L.p.Prime ∧ L.p ≤ B₀ ∧
+        ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot c.numInputs c.circuit.size m) B₀) ∧
+    Fintype.card (Seed ℓ × Slot c.numInputs c.circuit.size m) + 1 ≤ 2 ^ B₀ ∧
+    (topMulti (m := m) ℓ c.circuit.outputs).fanIn ≤ B₀ ∧
+    (topMulti (m := m) ℓ c.circuit.outputs).size ≤ 2 ^ B₀ := by
+  set ℓ := multiSeedLog c
+  set B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+  have hN : c.numInputs + c.circuit.size < 2 ^ ℓ :=
+    (Nat.lt_pow_succ_log_self one_lt_two _).trans_le
+      (Nat.pow_le_pow_right (by decide) (by dsimp only [ℓ, multiSeedLog]; omega))
+  have hM : c.numOutputs < 2 ^ ℓ :=
+    (Nat.lt_succ_self _).trans ((Nat.lt_pow_succ_log_self one_lt_two (c.numOutputs + 1)).trans_le
+      (Nat.pow_le_pow_right (by decide) (by dsimp only [ℓ, multiSeedLog]; omega)))
+  obtain ⟨hLs, hT⟩ := towerS_lift_bounds_core c.circuit.program d hm hN
+  refine ⟨hLs, hT, (fanIn_topMulti_le ℓ _).trans (by omega), ?_⟩
+  rw [size_topMulti, BinaryField.card (by omega)]
+  calc 2 ^ (2 * ℓ + 2) * c.numOutputs
+      ≤ 2 ^ (2 * ℓ + 2) * 2 ^ ℓ := Nat.mul_le_mul_left _ hM.le
+    _ = 2 ^ (3 * ℓ + 2) := by rw [← pow_add]; congr 1; omega
+    _ ≤ 2 ^ B₀ := Nat.pow_le_pow_right (by decide) (by dsimp only [B₀]; omega)
+
+private structure CompileMultiSpec (d m : ℕ) (c : MultiOutACC0)
+    (res : SymAndInstance × SymCountParam) : Prop where
+  arity_eq : res.1.n = c.numInputs
+  gate_length : ∀ g ∈ res.1.gates, g.length = c.numInputs
+  gates_eq :
+    (res.1.gates.map (gateSet c.numInputs) :
+      Multiset (Finset (Fin c.numInputs))) =
+    ((SymAnd.collapseRun (topMulti (m := m) (multiSeedLog c) c.circuit.outputs)
+      ((towerS c.circuit.program m (multiSeedLog c) d).map SLayer.lift)
+      (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))).restrict slotInput).gates
+  gates_length_le :
+    res.1.gates.length ≤
+      2 ^ (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2))
+  gate_fanIn_le :
+    ∀ g ∈ res.1.gates,
+      #(gateSet c.numInputs g) ≤
+        (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2))
+  seedBits_eq : res.2.seedBits = 2 * multiSeedLog c + 2
+  out_eq : ∀ (C' : SymAnd (Seed (multiSeedLog c) × Slot c.numInputs c.circuit.size m)) z,
+    (SymAnd.collapseRun C'
+      ((towerS c.circuit.program m (multiSeedLog c) d).map SLayer.lift)
+      (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))).out z =
+    C'.out (SymOutParam.nestedMod res.2.mods z)
+  mods_length_le : res.2.mods.length ≤ d * (m + 2)
+  mods_le : ∀ M ∈ res.2.mods,
+    M ≤ 2 ^ (((3 * ((m + 1) ^ 2 + multiSeedLog c + 1)) + 2) *
+      (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2)))
+
+private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
+    CompileMultiSpec d m c (compileMultiSumFixed d m c) := by
+  let ℓ := multiSeedLog c
+  let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+  let U := 2 ^ budgetExpMulti d m c
+  have hhw : 2 * ℓ + 2 ≠ 0 := by omega
+  set ctx := buildMultiCtx m c
+  have hctx : CtxValid c.circuit.program m ℓ ctx := by
+    have hlen : c.circuit.code.1.length = c.circuit.size := Circuit.length_code_fst c.circuit
+    have htw := two_pow_multiW_le (c.numInputs + c.circuit.size) c.numOutputs
+    simpa only [ctx, buildMultiCtx, ℓ, multiSeedLog, hlen] using
+      ctxValid_buildCtxWithLog (m := m) c.circuit htw.1 (by have := htw.2; omega)
+  have houtsU_eq : (c.circuit.code.2.map fun o => min o (ctx.n + ctx.g)) =
+      List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat := by
+    rw [hctx.hn, hctx.hg]
+    simp only [Circuit.code, List.map_ofFn, Function.comp_def]
+    refine List.ext_getElem (by simp) fun j hj1 _ => ?_
+    simp only [List.getElem_ofFn]
+    exact Nat.min_eq_left (Wire.toNat_lt _).le
+  set W₀ : List WGate :=
+    multiInitW0 ctx.nSeed ctx.nSlot (c.circuit.code.2.map fun o => min o (ctx.n + ctx.g))
+  have hW₀_eq : W₀ = (List.range (2 ^ (2 * ℓ + 2))).flatMap fun r =>
+      (List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat).map fun o =>
+        ([r * (c.numInputs + c.circuit.size + c.circuit.size * ((m + 1) * (m + 1))) + o], 1) := by
+    dsimp only [W₀, multiInitW0]
+    rw [hctx.hnSeed, hctx.hnSlot, houtsU_eq]
+  have hW₀_rep : WListRep c.numInputs c.circuit.size m ℓ W₀
+      (topMulti (m := m) ℓ c.circuit.outputs) := by
+    refine ⟨?_, fun e he => ?_⟩
+    · rw [decodeWList, topMulti, hW₀_eq, ← Multiset.coe_bind, Multiset.bind_assoc,
+        seedFin_range_multiset ℓ, Multiset.bind_map]
+      have hout_ms : ((List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat) :
+          Multiset ℕ) = (Finset.univ : Finset (Fin c.numOutputs)).val.map
+            fun j => (c.circuit.outputs j).toNat := by
+        rw [List.ofFn_eq_map, ← Multiset.map_coe]
+        rfl
+      refine Multiset.bind_congr fun r _ => ?_
+      simp only [← Multiset.map_coe, Multiset.bind_map, Multiset.replicate_one,
+        Multiset.bind_singleton]
+      rw [hout_ms, Multiset.map_map]
+      refine Multiset.map_congr rfl fun j _ => ?_
+      simp only [Function.comp_apply, ← slotToNat_inl]
+      exact Finset.decodeFinEquiv_singleton (slotEquiv c.numInputs c.circuit.size m ℓ)
+        (r, Sum.inl (c.circuit.outputs j))
+    · rw [hW₀_eq] at he
+      simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_ofFn] at he
+      obtain ⟨r, hr, _, ⟨j, rfl⟩, rfl⟩ := he
+      refine ⟨List.nodup_singleton _, fun a ha => ?_, Nat.one_pos⟩
+      have hslot := slotToNat_inl (m := m) (ℓ := ℓ) ((BinaryField.equivFin hhw).symm ⟨r, hr⟩)
+        (c.circuit.outputs j)
+      simp only [Equiv.apply_symm_apply] at hslot
+      exact List.mem_singleton.1 ha ▸ hslot ▸ slotToNat_lt _
+  obtain ⟨hLs_tower, hT, hf, hs⟩ := towerS_lift_bounds_multi d hm c
+  obtain ⟨hB₀_U, hinst_len, hinst_gates, hcard, hfan, hOut, hLen, hMods⟩ :=
+    collapseRun_restrict_spec d hm c.circuit.program hctx W₀ _ hW₀_rep hLs_tower hT hf hs
+      (U := U) le_rfl
+  set resExec := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
+  have hcompile_eq : compileMultiSumFixed d m c =
+      (restrictAndExpand ctx U resExec.1, ⟨2 * ℓ + 2, resExec.2⟩) := by
+    have hB0_eq : min (3 * ((m + 1) ^ 2 +
+        (Nat.log 2 (ctx.n + ctx.g) + Nat.log 2 (c.numOutputs + 1) + 3) + 1)) U = B₀ := by
+      rw [hctx.hn, hctx.hg]
+      exact Nat.min_eq_left hB₀_U
+    dsimp only [compileMultiSumFixed, compileMultiWithBudget, resExec, W₀, U, ctx]
+    rw [hB0_eq, hctx.hw]
+  rw [hcompile_eq]
+  exact ⟨hctx.hn, hinst_len, hinst_gates, hcard, hfan, rfl, hOut, hLen, hMods⟩
+
+/-- Explicit shape, size, and AND-gate fan-in bounds on the output of `compileMultiSumFixed d m c`.
+-/
+theorem compileMultiSumFixed_bounds (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
+    let ℓ := Nat.log 2 (c.numInputs + c.circuit.size) + Nat.log 2 (c.numOutputs + 1) + 3
+    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+    let res := compileMultiSumFixed d m c
+    res.1.n = c.numInputs ∧
+    (∀ g ∈ res.1.gates, g.length = c.numInputs) ∧
+    res.1.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) ∧
+    (∀ g ∈ res.1.gates, #(gateSet c.numInputs g) ≤ (2 * B₀) ^ 5 ^ (d * (m + 2))) ∧
+    res.2.seedBits = 2 * ℓ + 2 ∧
+    res.2.mods.length ≤ d * (m + 2) ∧
+    ∀ M ∈ res.2.mods, M ≤ 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (d * (m + 2))) := by
+  have h := compileMultiSumFixed_spec d hm c
+  exact ⟨h.arity_eq, h.gate_length, h.gates_length_le, h.gate_fanIn_le, h.seedBits_eq,
+    h.mods_length_le, h.mods_le⟩
+
+/-- **Exactness of `compileMultiSumFixed`**: for `m > 0` and any `c : MultiOutACC0` of depth at
+most `d`, decoding the satisfied-AND count of `(compileMultiSumFixed d m c).1` with
+`(compileMultiSumFixed d m c).2` recovers the exact integer output sum `c.sumEval m x` at every
+input `x : BitString c.numInputs`. -/
+theorem decodeCount_compileMultiSumFixed (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0)
+    (hd : c.circuit.depth ≤ d) (x : BitString c.numInputs) :
+    (compileMultiSumFixed d m c).2.decodeCount
+      (((compileMultiSumFixed d m c).1.toSymAnd (fun _ => false)).count
+        ((compileMultiSumFixed_bounds d hm c).1.symm ▸ x)) =
+      c.sumEval m x := by
+  let ℓ := multiSeedLog c
+  let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+  have hspec := compileMultiSumFixed_spec d hm c
+  obtain ⟨hLs, hT, hf, hs⟩ := towerS_lift_bounds_multi d hm c
+  have hcast : ∀ (inst : SymAndInstance) (hn : inst.n = c.numInputs),
+      (inst.toSymAnd (fun _ => false)).count (hn.symm ▸ x) =
+        ({ gates := inst.gates.map (gateSet c.numInputs), out := fun _ => false } :
+          SymAnd (Fin c.numInputs)).count x := by
+    rintro ⟨n', gates'⟩ hn
+    dsimp only at hn ⊢
+    subst hn
+    rfl
+  have hcnt_eq : ((compileMultiSumFixed d m c).1.toSymAnd (fun _ => false)).count
+        ((compileMultiSumFixed_bounds d hm c).1.symm ▸ x) =
+      ((SymAnd.collapseRun (topMulti (m := m) ℓ c.circuit.outputs)
+        ((towerS c.circuit.program m ℓ d).map SLayer.lift) B₀).restrict slotInput).count x := by
+    rw [hcast _ (compileMultiSumFixed_bounds d hm c).1, SymAnd.count, SymAnd.count, hspec.gates_eq]
+  rw [SymCountParam.decodeCount, hcnt_eq, hspec.seedBits_eq, count_restrict,
+    nestedMod_count_collapseRun _ _ _ hspec.out_eq hLs hT hf hs _, count_topMulti]
+  refine decodeCount_seedAvg_eq (hw := by omega) (hcard := BinaryField.card (by omega))
+    (G := fun r : Seed ℓ => Good c.circuit.program m x r)
+    (f := fun r : Seed ℓ => ∑ j : Fin c.numOutputs,
+      (ModPolyLayer.run ((towerS c.circuit.program m ℓ d).map SLayer.lift)
+        (fun t => (slotInput t).elim false x) (r, Sum.inl (c.circuit.outputs j))).toNat)
+    (W := c.sumEval m x) (M := c.numOutputs)
+    (fun r hr => Finset.sum_congr rfl fun j _ => congrArg Bool.toNat <| by
+      rw [SLayer.run_lift]
+      simp only [slotInput_elim]
+      exact wiresOK_run_towerS c.circuit.program hm x hr d _
+        ((c.circuit.outputDepths_le_depth j).trans hd))
+    (fun _ => (Finset.sum_le_sum fun _ _ => Bool.toNat_le _).trans_eq (by simp))
+    ((Finset.sum_le_sum fun _ _ => Bool.toNat_le _).trans_eq (by simp)) ?_
+  have hA : (c.numInputs + c.circuit.size) ^ 2 <
+      (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 :=
+    Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self one_lt_two _) two_ne_zero
+  have hB : c.numOutputs < (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 :=
+    (Nat.lt_succ_self _).trans <|
+      (Nat.lt_pow_succ_log_self one_lt_two _).trans_le (Nat.le_self_pow two_ne_zero _)
+  have hbad := (card_not_good_le (ℓ := ℓ) c.circuit.program m x).trans
+    (show c.circuit.size * (2 * (c.numInputs + c.circuit.size)) ≤
+      2 * (c.numInputs + c.circuit.size) ^ 2 by nlinarith)
+  have hpow : 2 ^ (2 * ℓ + 2 - 1) =
+      8 * (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 *
+        (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 := by
+    rw [show 2 * ℓ + 2 - 1 = 2 * (Nat.log 2 (c.numInputs + c.circuit.size) + 1) +
+        2 * (Nat.log 2 (c.numOutputs + 1) + 1) + 3 by dsimp only [ℓ, multiSeedLog]; omega]
+    ring
+  rw [hpow]
+  nlinarith [Nat.mul_le_mul_right c.numOutputs hbad]
+
+/-- **Multi-output Beigel–Tarui sum compilation on native `MultiTapeTM`**: for every fixed depth
+`d` and modulus `m`, `compileMultiSumFixed d m` runs in time and space
+`O((|enc c| + 1) ^ C₀ * 2 ^ (C₀ * (⌊log₂(n + M + g + 2)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
+theorem computableInO_compileMultiSumFixed (d m : ℕ) :
+    ∃ C₀ : ℕ, ComputableInO (compileMultiSumFixed d m) encMultiOutACC0
+      (encProd encSymAndInstance encSymCountParam)
+      (fun c => ((encMultiOutACC0 c).length + 1) ^ C₀ *
+        2 ^ (C₀ * (Nat.log 2 (c.numInputs + c.numOutputs + c.circuit.size + 2) + 2) ^
+          (5 ^ (d * (m + 2)) + 1)))
+      (fun c => ((encMultiOutACC0 c).length + 1) ^ C₀ *
+        2 ^ (C₀ * (Nat.log 2 (c.numInputs + c.numOutputs + c.circuit.size + 2) + 2) ^
+          (5 ^ (d * (m + 2)) + 1))) :=
+  computableInO_compileFixed_core (K := 5 ^ (d * (m + 2)))
+    (A := (12 * ((m + 1) ^ 2 + 4)) ^ (5 ^ (d * (m + 2)) + 1))
+    (computableInPolyTime_budgetExpMulti d m) (computableInPolyTime_compileMultiWithBudget d m)
+    (fun c => (show 4 ≤ 3 * ((m + 1) ^ 2 + multiSeedLog c + 1) + 2 by omega).trans
+      (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero (pow_ne_zero _ (by omega)))))
+    fun c => by
+      set K := 5 ^ (d * (m + 2))
+      set A₀ := 12 * ((m + 1) ^ 2 + 4)
+      set L := Nat.log 2 (c.numInputs + c.numOutputs + c.circuit.size + 2) + 2
+      set B₀ := 3 * ((m + 1) ^ 2 + multiSeedLog c + 1)
+      have hL2 : 2 ≤ L := by dsimp only [L]; omega
+      have hlog1 : Nat.log 2 (c.numInputs + c.circuit.size) ≤ L - 2 := Nat.log_mono_right (by omega)
+      have hlog2 : Nat.log 2 (c.numOutputs + 1) ≤ L - 2 := Nat.log_mono_right (by omega)
+      have hℓ_le : multiSeedLog c + 1 ≤ 2 * L := by dsimp only [multiSeedLog]; omega
+      have h2B0 : 2 * B₀ ≤ A₀ * L := by
+        have hmul : A₀ * L = 12 * (m + 1) ^ 2 * L + 48 * L := by dsimp only [A₀]; ring
+        have h1 : 6 * (m + 1) ^ 2 ≤ 12 * (m + 1) ^ 2 * L := by nlinarith
+        dsimp only [B₀]; omega
+      have hB02 : B₀ + 2 ≤ A₀ * L :=
+        (show B₀ + 2 ≤ 2 * B₀ by dsimp only [B₀]; omega).trans h2B0
+      calc budgetExpMulti d m c = (B₀ + 2) * (2 * B₀) ^ K := rfl
+        _ ≤ (A₀ * L) * (A₀ * L) ^ K := Nat.mul_le_mul hB02 (Nat.pow_le_pow_left h2B0 K)
+        _ = A₀ ^ (K + 1) * L ^ (K + 1) := by rw [← pow_succ', Nat.mul_pow]
+
+end MultiSum
 
 end Cslib.Circuits.Boolean.SymAnd
