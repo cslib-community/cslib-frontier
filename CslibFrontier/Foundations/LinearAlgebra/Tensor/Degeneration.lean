@@ -58,10 +58,7 @@ each a restriction of `unit r`, combine into a restriction of `unit ((D + 1) r)`
   `Cslib.Tensor.IsSLDegen.tprod`, `Cslib.Tensor.IsSLDegen.tprodPi`,
   `Cslib.Tensor.IsSLDegen.slSum_comp`, `Cslib.Tensor.IsSLDegen.slSum_source_comp`,
   `Cslib.Tensor.IsSLDegen.toIsDegen`.
-* `Cslib.Tensor.IsDegen.rank_of_natDegree_le_of_inj`,
-  `Cslib.Tensor.IsDegen.rank_tpow_of_natDegree_le_of_inj`,
-  `Cslib.Tensor.IsDegen.exists_rank_tpow`: Bini's conversion over fields with enough distinct
-  points and over infinite fields.
+* `Cslib.Tensor.IsDegen.exists_rank_tpow`: Bini's conversion.
 
 ## References
 
@@ -548,20 +545,19 @@ end Degenerations
 
 section Bini
 
-variable [Field K]
+variable [Field K] [Infinite K]
 
-/-- A degeneration of `unit r` whose witness has degree at most `D` gives rank `(D + 1) r` over
-any field admitting `D + 1` distinct evaluation points. -/
-theorem IsDegen.rank_of_natDegree_le_of_inj [Finite X] [Finite Y] [Finite Z] {h D r : ℕ}
+/-- A degeneration of `unit r` whose witness has degree at most `D` gives rank `(D + 1) r`. -/
+theorem IsDegen.rank_of_natDegree_le [Finite X] [Finite Y] [Finite Z] {h D r : ℕ}
     {T : Tensor K X Y Z} (α : Matrix (Fin r) X K[X]) (β : Matrix (Fin r) Y K[X])
     (γ : Matrix Z (Fin r) K[X]) (E : Tensor K[X] X Y Z)
     (hw : restrict α β γ ((unit r).map C) =
       (Polynomial.X ^ h : K[X]) • T.map C + (Polynomial.X ^ (h + 1) : K[X]) • E)
-    (hD : ∀ x y z, (restrict α β γ ((unit r).map C) x y z).natDegree ≤ D)
-    (v : Fin (D + 1) → K) (hv : Function.Injective v) :
+    (hD : ∀ x y z, (restrict α β γ ((unit r).map C) x y z).natDegree ≤ D) :
     Rank ((D + 1) * r) T := by
   rcases nonempty_fintype X, nonempty_fintype Y, nonempty_fintype Z with ⟨⟨_⟩, ⟨_⟩, ⟨_⟩⟩
   classical
+  let v : Fin (D + 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
   let c (k : Fin (D + 1)) := (Lagrange.basis univ v k).coeff h
   have hT : T = ∑ k : Fin (D + 1), c k •
       (restrict α β γ ((unit r).map C)).map (Polynomial.evalRingHom (v k)) := by
@@ -572,7 +568,7 @@ theorem IsDegen.rank_of_natDegree_le_of_inj [Finite X] [Finite Y] [Finite Z] {h 
            rw [hw]
            exact (coeff_X_pow_mul_C_add h _ _).symm
          _ = _ := by
-           simpa [c] using Lagrange.coeff_eq_sum_coeff_basis_smul_eval hv.injOn hdeg h
+           simpa [c] using Lagrange.coeff_eq_sum_coeff_basis_smul_eval v.injective.injOn hdeg h
   have h₁ (k : Fin (D + 1)) : IsRestriction
       ((restrict α β γ ((unit r).map C)).map (Polynomial.evalRingHom (v k))) (unit r) := by
     let ev := Polynomial.evalRingHom (v k)
@@ -585,64 +581,34 @@ theorem IsDegen.rank_of_natDegree_le_of_inj [Finite X] [Finite Y] [Finite Z] {h 
   exact Rank.of_isRestriction ((isRestriction_sum_dsum c _).trans (IsRestriction.dsum h₁))
     (Rank.dsum (D + 1) (IsRestriction.refl _))
 
-/-- A degeneration of `unit r` whose witness has degree at most `D` gives rank `(D + 1) r` over
-any infinite field. -/
-theorem IsDegen.rank_of_natDegree_le [Infinite K] [Finite X] [Finite Y] [Finite Z] {h D r : ℕ}
-    {T : Tensor K X Y Z} (α : Matrix (Fin r) X K[X]) (β : Matrix (Fin r) Y K[X])
-    (γ : Matrix Z (Fin r) K[X]) (E : Tensor K[X] X Y Z)
-    (hw : restrict α β γ ((unit r).map C) =
-      (Polynomial.X ^ h : K[X]) • T.map C + (Polynomial.X ^ (h + 1) : K[X]) • E)
-    (hD : ∀ x y z, (restrict α β γ ((unit r).map C) x y z).natDegree ≤ D) :
-    Rank ((D + 1) * r) T :=
-  let v : Fin (D + 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
-  IsDegen.rank_of_natDegree_le_of_inj α β γ E hw hD v v.injective
-
-/-- **Bini's conversion on tensor powers (explicit evaluation points):** a degeneration of `unit r`
-to `T` whose witness has entry degrees at most `D` gives rank `(D * m + 1) * r ^ m` on `tpow m T`
-over any field admitting `D * m + 1` distinct evaluation points. -/
-theorem IsDegen.rank_tpow_of_natDegree_le_of_inj [Finite X] [Finite Y] [Finite Z] {h D r : ℕ}
-    {T : Tensor K X Y Z} (α : Matrix (Fin r) X K[X]) (β : Matrix (Fin r) Y K[X])
-    (γ : Matrix Z (Fin r) K[X]) (E : Tensor K[X] X Y Z)
-    (hw : restrict α β γ ((unit r).map C) =
-      (Polynomial.X ^ h : K[X]) • T.map C + (Polynomial.X ^ (h + 1) : K[X]) • E)
-    (hD : ∀ x y z, (restrict α β γ ((unit r).map C) x y z).natDegree ≤ D) (m : ℕ)
-    (v : Fin (D * m + 1) → K) (hv : Function.Injective v) :
-    Rank ((D * m + 1) * r ^ m) (Tensor.tpow m T) := by
-  rcases nonempty_fintype X, nonempty_fintype Y, nonempty_fintype Z with ⟨⟨_⟩, ⟨_⟩, ⟨_⟩⟩
-  classical
-  obtain ⟨R, hR⟩ := exists_tprodPi_eq (fun _ : Fin m => h) (fun _ => T) fun _ => E
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hR
-  obtain ⟨α₁, β₁, γ₁, h₁⟩ := Rank.tpow (IsRestriction.refl (unit r : Tensor K _ _ _)) m
-  have h₂ : restrict (piKronecker fun _ : Fin m => α) (piKronecker fun _ : Fin m => β)
-      (piKronecker fun _ : Fin m => γ)
-        (restrict (α₁.map C) (β₁.map C) (γ₁.map C) ((unit (r ^ m)).map C)) =
-      Tensor.tprodPi fun _ => restrict α β γ ((unit r).map C) := by
-    rw [← map_restrict, h₁, Tensor.tpow, tprodPi_map, ← restrict_tprodPi]
-  refine IsDegen.rank_of_natDegree_le_of_inj (h := m * h) (D := D * m)
-    (α₁.map C * piKronecker fun _ => α) (β₁.map C * piKronecker fun _ => β)
-    ((piKronecker fun _ => γ) * γ₁.map C) R ?_ ?_ v hv
-  · rw [← restrict_restrict, h₂, hw]
-    exact hR
-  · intro x y z
-    rw [← restrict_restrict, h₂, tprodPi_apply]
-    exact (Polynomial.natDegree_prod_le _ _).trans <|
-      (Finset.sum_le_card_nsmul _ _ D fun i _ => hD (x i) (y i) (z i)).trans_eq (by simp [mul_comm])
-
 /-- **Bini's conversion** ([Bini][Bini1980]; [Pass][Pass2026], Lemma 2.4): a degeneration of
 `unit r` to `T` gives rank bounds `(D m + 1) r ^ m` on the tensor powers of `T`, for a degree
 bound `D` depending only on the degeneration. -/
-theorem IsDegen.exists_rank_tpow [Infinite K] [Finite X] [Finite Y] [Finite Z] {h r : ℕ}
+theorem IsDegen.exists_rank_tpow [Finite X] [Finite Y] [Finite Z] {h r : ℕ}
     {T : Tensor K X Y Z} (hT : IsDegen h T (unit r)) :
     ∃ D : ℕ, ∀ m : ℕ, Rank ((D * m + 1) * r ^ m) (Tensor.tpow m T) := by
   rcases nonempty_fintype X, nonempty_fintype Y, nonempty_fintype Z with ⟨⟨_⟩, ⟨_⟩, ⟨_⟩⟩
-  rcases hT with ⟨α, β, γ, E, hw⟩
+  classical
+  obtain ⟨α, β, γ, E, hw⟩ := hT
   let f : X × Y × Z → ℕ := fun ⟨x, y, z⟩ => (restrict α β γ ((unit r).map C) x y z).natDegree
   refine ⟨univ.sup f, fun m => ?_⟩
-  let v : Fin (univ.sup f * m + 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
-  refine IsDegen.rank_tpow_of_natDegree_le_of_inj (h := h) (D := univ.sup f) α β γ E hw
-    (fun x y z => ?_) m v v.injective
-  have hle : f (x, y, z) ≤ univ.sup f := Finset.le_sup (Finset.mem_univ (x, y, z))
-  exact hle
+  obtain ⟨R, hR⟩ := exists_tprodPi_eq (fun _ : Fin m => h) (fun _ => T) fun _ => E
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hR
+  obtain ⟨α₁, β₁, γ₁, h₁⟩ := Rank.tpow (IsRestriction.refl (unit r : Tensor K _ _ _)) m
+  have h₂ : restrict (piKronecker fun _ : Fin m => α) (piKronecker fun _ => β)
+      (piKronecker fun _ => γ)
+        (restrict (α₁.map C) (β₁.map C) (γ₁.map C) ((unit (r ^ m)).map C)) =
+      Tensor.tprodPi fun _ => restrict α β γ ((unit r).map C) := by
+    rw [← map_restrict, h₁, Tensor.tpow, tprodPi_map, ← restrict_tprodPi]
+  refine IsDegen.rank_of_natDegree_le (h := m * h) (D := univ.sup f * m)
+    (α₁.map C * piKronecker fun _ => α) (β₁.map C * piKronecker fun _ => β)
+    ((piKronecker fun _ => γ) * γ₁.map C) R ?_ ?_
+  · rwa [← restrict_restrict, h₂, hw]
+  · intro x y z
+    rw [← restrict_restrict, h₂, tprodPi_apply]
+    exact (Polynomial.natDegree_prod_le _ _).trans <|
+      (Finset.sum_le_card_nsmul _ _ (univ.sup f) fun i _ =>
+        Finset.le_sup (f := f) (Finset.mem_univ (x i, y i, z i))).trans_eq (by simp [mul_comm])
 
 end Bini
 

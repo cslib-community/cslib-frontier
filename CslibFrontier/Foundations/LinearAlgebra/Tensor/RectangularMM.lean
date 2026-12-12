@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.Nat.LogRpow
-import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FinCases
@@ -25,37 +24,41 @@ import Mathlib.Tactic.Ring
 /-!
 # Elementary rectangular matrix multiplication `ω(1, 1/9, 1) ≤ 2`
 
-Original self-contained, field-uniform bilinear rank upper bound on rectangular matrix
-multiplication of size `N × (⌊N ^ (1 / 9)⌋ + 1)` by `(⌊N ^ (1 / 9)⌋ + 1) × N`:
+Original self-contained bilinear rank upper bound on rectangular matrix multiplication of size
+`N × (⌊N ^ (1 / 9)⌋ + 1)` by `(⌊N ^ (1 / 9)⌋ + 1) × N`:
 
-`Tensor.Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2) (Tensor.mm N (Nat.nthRoot 9 N + 1) N)`
+`Tensor.Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1)) (Tensor.mm N (Nat.nthRoot 9 N + 1) N)`
 
-over every infinite field `K` of arbitrary characteristic (including `char K = 2` and `char K = 0`),
-and over every finite field `K` with `40 * (Nat.log 2 N / 13 + 1) < Fintype.card K`. In particular,
-for every `ε > 0`, `Tensor.mm N (Nat.nthRoot 9 N + 1) N` has rank at most `N ^ (2 + ε)` for all
-sufficiently large `N` (`eventually_rank_mm_rect_le_rpow`), proving `ω(1, 1/9, 1) ≤ 2` directly
-without the laser method, Stirling's formula, or recursive tensor-power amplification.
+over every commutative ring `R` (including `ℤ` and `ZMod 2`). In particular, for every `ε > 0`,
+`Tensor.mm N (Nat.nthRoot 9 N + 1) N` has rank at most `N ^ (2 + ε)` for all sufficiently large
+`N` (`eventually_rank_mm_rect_le_rpow`), proving `ω(1, 1/9, 1) ≤ 2` directly without the laser
+method, Stirling's formula, Bini interpolation, or recursive tensor-power amplification.
 
 These explicit rank bounds and constants are original formalizations built on the 10-term
 `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩` border-rank identity of Schönhage ([Bläser][Blaser2013], Section 7,
 Lemma 7.1(3), pp. 29–30; [Alman and Vassilevska Williams][AlmanWilliams2026], Section 2.2,
-Lemma 6 and Footnote 6, pp. 16–17; originally due to [Schönhage][Schonhage1981]) and Bini's
-interpolation conversion ([Bini][Bini1980]), serving as the algebraic tensor-rank foundation toward
-fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Williams2014]):
+Lemma 6 and Footnote 6, pp. 16–17; originally due to [Schönhage][Schonhage1981]), serving as the
+algebraic tensor-rank foundation toward fast rectangular matrix multiplication in circuit-SAT
+pipelines ([Williams][Williams2014]):
 
-1. **Exact 10-term `R[ε]` border-rank identity (`rectMMBaseTensor`, `isDegen_rectMMBaseTensor`):**
+1. **Exact 10-term `R[ε]` border-rank identity and `ε = 1` specialization
+   (`rectMMBaseTensor`, `isDegen_rectMMBaseTensor`):**
    Over any `[CommRing R]`, the `10`-term polynomial restriction
    `∑_{i, j < 3} (x_i + ε u_{i,j})(y_j + ε v_{i,j})(ε² z_{i,j} + w) - (∑_i x_i)(∑_j y_j) w`,
    with `u_{i,2} = 0`, `u_{2,s} = -(u_{0,s} + u_{1,s})`, `v_{2,j} = 0`, and
    `v_{r,2} = -(v_{r,0} + v_{r,1})`, has vanishing `ε⁰` and `ε¹` coefficients and `ε²` coefficient
    equal to the direct sum `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`, proving
-   `IsDegen 2 (rectMMBaseTensor R) (unit 10)`. Internally, this polynomial witness has degree at
-   most `4` in `ε`, which is used directly in Bini's conversion below.
-2. **`(10 k)`-th tensor power and unique binomial peak
-   (`isRestriction_dsum_mm_tpow_rectMMBaseTensor`):**
-   Selecting the `k`-element subsets of `Fin (10 * k)` restricts `tpow (10 * k) rectMMBaseTensor`
-   to `C_k = (10 * k).choose k` disjoint copies of `mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`.
-   Elementary term-ratio comparison shows `T(j) = (10 * k).choose j * 9 ^ (10 * k - j)` peaks
+   `IsDegen 2 (rectMMBaseTensor R) (unit 10)`. Evaluating this restriction at `ε = 1` produces an
+   exact rank-`10` tensor over `R` whose error terms vanish on all inner outputs `Sum.inr ()` and
+   on all pure outer triples `(Sum.inl _, Sum.inl _, Sum.inl _)`.
+2. **`(10 k)`-th tensor power, fixed-weight error cancellation, and unique binomial peak:**
+   Selecting the `k`-element subsets of `Fin (10 * k)` restricts the `(10 * k)`-th tensor power of
+   the `ε = 1` rank-`10` tensor directly to `C_k = (10 * k).choose k` disjoint copies of
+   `mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`: whenever three `k`-element subsets do not all agree,
+   equal cardinality forces an index `t ∈ S₃` with `t ∉ S₁ ∨ t ∉ S₂`, where the `ε = 1` tensor
+   vanishes identically, eliminating all cross-terms with no interpolation step. Elementary
+   term-ratio comparison (`Cslib.add_one_pow_le_mul_choose_mul_pow`,
+   `Cslib.choose_mul_pow_le_peak`) shows `T(j) = (10 * k).choose j * 9 ^ (10 * k - j)` peaks
    uniquely at `j = k`, yielding `10 ^ (10 * k) ≤ (10 * k + 1) * C_k * 9 ^ (9 * k)` and, via
    Vandermonde's identity, `C_{k+1} * 9 ^ (9 * (k + 1)) ≤ C_k * 9 ^ (9 * k) * 10 ^ 10`.
 3. **Direct-sum block packing (`rectMMBlockSize`, `rectLevelFor`):**
@@ -67,20 +70,20 @@ fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Will
    `rectMMBlockSize (k + 1) ≤ 2 * 10 ^ 5 * rectMMBlockSize k`. Choosing the least level
    `rectLevelFor N` with `N ≤ rectMMBlockSize k` provides uniform padding for both algebraic rank
    bounds and downstream Word-RAM rectangular multiplication.
-4. **Field-uniform Bini conversion and general-`N` padding
-   (`rank_mm_rect_of_inj`, `rank_mm_rect`):**
-   Applying `IsDegen.rank_tpow_of_natDegree_le_of_inj` at degree `40 * k` gives
-   `Rank ((40 * k + 1) * 10 ^ (10 * k)) (mm (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k))`
-   over any field with `40 * k + 1` distinct elements. Handling `N ≤ 1` directly (since
-   `Nat.nthRoot 9 1 + 1 = 2 > 4 ^ 0`) and padding `N ≥ 2` via `rectLevelFor N` yields the explicit
-   `O(N ^ 2 * (log₂ N + 1) ^ 2)` bound for every `N : ℕ`.
+4. **Exact ring-uniform rank bounds and general-`N` padding
+   (`rank_mm_rectMMBlockSize`, `rank_mm_rect`):**
+   Combining `Rank.tpow` on the `ε = 1` rank-`10` tensor with fixed-weight restriction and block
+   packing gives `Rank (10 ^ (10 * k)) (mm (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k))` over
+   every commutative ring `R`. Handling `N ≤ 1` directly (since `Nat.nthRoot 9 1 + 1 = 2 > 4 ^ 0`)
+   and padding `N ≥ 2` via `rectLevelFor N` yields the explicit `O(N ^ 2 * (log₂ N + 1))` bound
+   for every `N : ℕ`.
 
 ## Main definitions
 
 * `Cslib.Tensor.rectMMBaseTensor`: the `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩` base tensor on `Sum` index types.
 * `Cslib.Tensor.rectMMBlockSize`: the block dimension `Nat.sqrt ((10 * k).choose k) * 3 ^ (9 * k)`.
 * `Cslib.Tensor.rectLevelFor`: least tensor-power level `k` such that `n ≤ rectMMBlockSize k`.
-* `Cslib.Tensor.rectMMConst`: the explicit leading constant `7216 * 10 ^ 10`.
+* `Cslib.Tensor.rectMMConst`: the explicit leading constant `176 * 10 ^ 10`.
 
 ## Main results
 
@@ -88,22 +91,18 @@ fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Will
   to `rectMMBaseTensor` ([Bläser][Blaser2013], Section 7, Lemma 7.1(3), pp. 29–30;
   [Alman and Vassilevska Williams][AlmanWilliams2026], Section 2.2, Lemma 6 and Footnote 6,
   pp. 16–17; originally due to [Schönhage][Schonhage1981]).
-* `Cslib.Tensor.isRestriction_dsum_mm_tpow_rectMMBaseTensor`: restriction of the `(10 * k)`-th
-  tensor power to `(10 * k).choose k` copies of `mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`.
-* `Cslib.Tensor.rank_mm_rectMMBlockSize_of_inj`: bilinear rank bound at block size
-  `rectMMBlockSize k`.
-* `Cslib.Tensor.rank_mm_rect_of_inj`, `Cslib.Tensor.rank_mm_rect_of_card_gt`,
-  `Cslib.Tensor.rank_mm_rect`: uniform `O(N ^ 2 * (Nat.log 2 N + 1) ^ 2)` rank bounds for
-  `Tensor.mm N (Nat.nthRoot 9 N + 1) N` for all `N : ℕ`.
+* `Cslib.Tensor.rank_mm_rectMMBlockSize`: exact `10 ^ (10 * k)` bilinear rank bound at block size
+  `rectMMBlockSize k` over every commutative ring.
+* `Cslib.Tensor.rank_mm_rect`: uniform `O(N ^ 2 * (Nat.log 2 N + 1))` rank bound for
+  `Tensor.mm N (Nat.nthRoot 9 N + 1) N` over every commutative ring and all `N : ℕ`.
 * `Cslib.Tensor.eventually_rank_mm_rect_le_rpow`: asymptotic `N ^ (2 + ε)` rank bound
-  (`ω(1, 1/9, 1) ≤ 2`) over every infinite field.
+  (`ω(1, 1/9, 1) ≤ 2`) over every commutative ring.
 
 ## References
 
 * [J. Alman and V. Vassilevska Williams, *Truly Subquadratic 3SUM and Truly Subcubic APSP via
   Triangles in Sparse Lopsided Graphs*][AlmanWilliams2026], Section 2.2, Lemma 6 and Footnote 6,
   pp. 16–17 (`arXiv:2610.06783v1`)
-* [D. Bini, *Relations between exact and approximate bilinear algorithms*][Bini1980]
 * [M. Bläser, *Fast Matrix Multiplication*][Blaser2013], Section 7, Lemma 7.1(3), pp. 29–30
 * [A. Schönhage, *Partial and total matrix multiplication*][Schonhage1981] (original historical
   source; paywalled journal text not inspected firsthand, so no internal locator is claimed here)
@@ -200,58 +199,16 @@ private noncomputable def baseError (R : Type*) [CommRing R] :
   | Sum.inr a, Sum.inr b, Sum.inl (i, j) => Polynomial.X * C (uCoeff R i j a * vCoeff R i j b)
   | _, _, _ => 0
 
-private theorem natDegree_baseLeft_le {R : Type*} [CommRing R] (t : Fin 10) (x : RectMMInput) :
-    (baseLeft R t x).natDegree ≤ 1 := by
-  dsimp only [baseLeft, Matrix.of_apply]
-  rcases termEquiv t with ⟨i, j⟩ | ⟨⟩ <;> rcases x with i' | rs <;> dsimp only
-  · split_ifs <;> simp
-  · nat_degree
-  · simp
-  · simp
-
-private theorem natDegree_baseRight_le {R : Type*} [CommRing R] (t : Fin 10) (y : RectMMInput) :
-    (baseRight R t y).natDegree ≤ 1 := by
-  dsimp only [baseRight, Matrix.of_apply]
-  rcases termEquiv t with ⟨i, j⟩ | ⟨⟩ <;> rcases y with j' | rs <;> dsimp only
-  · split_ifs <;> simp
-  · nat_degree
-  · simp
-  · simp
-
-private theorem natDegree_baseOut_le {R : Type*} [CommRing R] (z : RectMMOutput) (t : Fin 10) :
-    (baseOut R z t).natDegree ≤ 2 := by
-  dsimp only [baseOut, Matrix.of_apply]
-  rcases z with ⟨i', j'⟩ | ⟨⟩ <;> rcases termEquiv t with ⟨i, j⟩ | ⟨⟩ <;> dsimp only
-  · split_ifs
-    · exact Polynomial.natDegree_X_pow_le 2
-    · simp
-  · simp
-  · simp
-  · simp
-
-private theorem map_C_unit_ten {R : Type*} [CommRing R] :
-    ((unit 10 : Tensor R _ _ _).map (C : R →+* R[X])) = unit 10 := by
-  ext i j k
-  simp only [Tensor.map_apply, unit_apply]
-  split_ifs <;> simp
-
-private theorem natDegree_restrict_base_le {R : Type*} [CommRing R]
-    (x y : RectMMInput) (z : RectMMOutput) :
-    (restrict (baseLeft R) (baseRight R) (baseOut R) ((unit 10).map C) x y z).natDegree ≤ 4 := by
-  rw [map_C_unit_ten, restrict_unit]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun t _ => ?_
-  have h1 := natDegree_baseLeft_le (R := R) t x
-  have h2 := natDegree_baseRight_le (R := R) t y
-  have h3 := natDegree_baseOut_le (R := R) z t
-  exact Polynomial.natDegree_mul_le.trans ((Nat.add_le_add Polynomial.natDegree_mul_le h3).trans
-    (by omega))
-
 private theorem restrict_base_eq {R : Type*} [CommRing R] :
     restrict (baseLeft R) (baseRight R) (baseOut R) ((unit 10).map C) =
       (Polynomial.X ^ 2 : R[X]) • (rectMMBaseTensor R).map C +
         (Polynomial.X ^ 3 : R[X]) • baseError R := by
+  have hunit : ((unit 10 : Tensor R _ _ _).map (C : R →+* R[X])) = unit 10 := by
+    ext i j k
+    simp only [Tensor.map_apply, unit_apply]
+    split_ifs <;> simp
   funext x y z
-  rw [map_C_unit_ten, restrict_unit]
+  rw [hunit, restrict_unit]
   simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply]
   have hsum :
       (∑ t : Fin 10, baseLeft R t x * baseRight R t y * baseOut R z t) =
@@ -313,13 +270,34 @@ theorem isDegen_rectMMBaseTensor (R : Type*) [CommRing R] :
     IsDegen 2 (rectMMBaseTensor R) (unit 10) :=
   ⟨baseLeft R, baseRight R, baseOut R, baseError R, restrict_base_eq⟩
 
+private noncomputable def rectMMExactBaseTensor (R : Type*) [CommRing R] :
+    Tensor R RectMMInput RectMMInput RectMMOutput :=
+  (restrict (baseLeft R) (baseRight R) (baseOut R) ((unit 10).map C)).map
+    (Polynomial.evalRingHom 1)
+
+private theorem rank_rectMMExactBaseTensor (R : Type*) [CommRing R] :
+    Rank 10 (rectMMExactBaseTensor R) := by
+  refine ⟨(baseLeft R).map (Polynomial.evalRingHom 1),
+    (baseRight R).map (Polynomial.evalRingHom 1),
+    (baseOut R).map (Polynomial.evalRingHom 1), ?_⟩
+  rw [rectMMExactBaseTensor, map_restrict]
+  congr 1
+  ext i j k
+  simp only [Tensor.map_apply, Polynomial.coe_evalRingHom, Polynomial.eval_C]
+
+private theorem rectMMExactBaseTensor_apply {R : Type*} [CommRing R]
+    (x y : RectMMInput) (z : RectMMOutput) :
+    rectMMExactBaseTensor R x y z =
+      rectMMBaseTensor R x y z + Polynomial.eval 1 (baseError R x y z) := by
+  simp [rectMMExactBaseTensor, restrict_base_eq]
+
 end BaseIdentity
 
 /-! ### `(10 k)`-th tensor power restriction to `choose (10 * k) k` matrix products -/
 
 section TensorPower
 
-variable {R : Type*} [CommSemiring R]
+variable {R : Type*} [CommRing R]
 
 private abbrev SubsetK (k : ℕ) := { S : Finset (Fin (10 * k)) // S.card = k }
 
@@ -352,21 +330,17 @@ private def digits4 (k : ℕ) : Fin (4 ^ k) ≃ (Fin k → Fin 2 × Fin 2) :=
 private theorem isRestriction_dsum_subsetK_tpow (k : ℕ) :
     IsRestriction
       (dsum fun _ : SubsetK k => (mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k)) : Tensor R _ _ _))
-      (tpow (10 * k) (rectMMBaseTensor R)) := by
+      (tpow (10 * k) (rectMMExactBaseTensor R)) := by
   classical
-  let fL : SubsetK k × (Fin (3 ^ (9 * k)) × Fin (4 ^ k)) → Fin (10 * k) → RectMMInput :=
-    fun ⟨S, a, b⟩ t =>
-      if ht : t ∈ S.val then Sum.inr (digits4 k b (eIn k S ⟨t, ht⟩))
-      else Sum.inl (digits3 k a (eOut k S ⟨t, ht⟩))
-  let fR : SubsetK k × (Fin (4 ^ k) × Fin (3 ^ (9 * k))) → Fin (10 * k) → RectMMInput :=
-    fun ⟨S, b, c⟩ t =>
-      if ht : t ∈ S.val then Sum.inr (digits4 k b (eIn k S ⟨t, ht⟩))
-      else Sum.inl (digits3 k c (eOut k S ⟨t, ht⟩))
+  let fIn (S : SubsetK k) (u : Fin (3 ^ (9 * k))) (v : Fin (4 ^ k)) (t : Fin (10 * k)) :
+      RectMMInput :=
+    if ht : t ∈ S.val then Sum.inr (digits4 k v (eIn k S ⟨t, ht⟩))
+    else Sum.inl (digits3 k u (eOut k S ⟨t, ht⟩))
   let fO : SubsetK k × (Fin (3 ^ (9 * k)) × Fin (3 ^ (9 * k))) → Fin (10 * k) → RectMMOutput :=
     fun ⟨S, a, c⟩ t =>
       if ht : t ∈ S.val then Sum.inr ()
       else Sum.inl (digits3 k a (eOut k S ⟨t, ht⟩), digits3 k c (eOut k S ⟨t, ht⟩))
-  refine ⟨incl fL, incl fR, (incl fO)ᵀ, ?_⟩
+  refine ⟨incl (fun ⟨S, a, b⟩ => fIn S a b), incl (fun ⟨S, b, c⟩ => fIn S c b), (incl fO)ᵀ, ?_⟩
   ext ⟨S₁, a₁, b₁⟩ ⟨S₂, b₂, c₂⟩ ⟨S₃, a₃, c₃⟩
   rw [restrict_incl]
   simp only [tpow_apply, dsum_apply, mm_apply]
@@ -374,17 +348,17 @@ private theorem isRestriction_dsum_subsetK_tpow (k : ℕ) :
   · rcases hS with ⟨rfl, rfl⟩
     simp only [and_self, ↓reduceIte]
     have hterm (t : Fin (10 * k)) :
-        rectMMBaseTensor R (fL (S₁, a₁, b₁) t) (fR (S₁, b₂, c₂) t) (fO (S₁, a₃, c₃) t) =
+        rectMMExactBaseTensor R (fIn S₁ a₁ b₁ t) (fIn S₁ c₂ b₂ t) (fO (S₁, a₃, c₃) t) =
           if if ht : t ∈ S₁.val then
               digits4 k b₁ (eIn k S₁ ⟨t, ht⟩) = digits4 k b₂ (eIn k S₁ ⟨t, ht⟩)
             else
               digits3 k a₁ (eOut k S₁ ⟨t, ht⟩) = digits3 k a₃ (eOut k S₁ ⟨t, ht⟩) ∧
               digits3 k c₂ (eOut k S₁ ⟨t, ht⟩) = digits3 k c₃ (eOut k S₁ ⟨t, ht⟩)
           then 1 else 0 := by
-      by_cases ht : t ∈ S₁.val <;> simp [fL, fR, fO, ht, rectMMBaseTensor]
+      by_cases ht : t ∈ S₁.val <;>
+        simp [fIn, fO, ht, rectMMExactBaseTensor_apply, rectMMBaseTensor, baseError]
     simp_rw [hterm, Fintype.prod_ite_zero, Finset.prod_const_one]
-    refine if_congr ⟨fun hall => ?_, fun ⟨ha, hb, hc⟩ t => by subst ha hb hc; split_ifs <;> simp⟩
-      rfl rfl
+    refine if_congr ⟨fun hall => ?_, fun ⟨rfl, rfl, rfl⟩ t => by split_ifs <;> simp⟩ rfl rfl
     have hOut (i : Fin (9 * k)) := hall ((eOut k S₁).symm i).val
     have hIn (i : Fin k) := hall ((eIn k S₁).symm i).val
     simp only [((eOut k S₁).symm _).property, ↓reduceDIte, Subtype.coe_eta,
@@ -395,28 +369,18 @@ private theorem isRestriction_dsum_subsetK_tpow (k : ℕ) :
       (digits4 k).injective (funext fun i => hIn i),
       (digits3 k).injective (funext fun i => (hOut i).2)⟩
   · simp only [hS, ↓reduceIte]
-    have hdiff : ∃ t : Fin (10 * k), ¬ ((t ∈ S₁.val ↔ t ∈ S₂.val) ∧ (t ∈ S₂.val ↔ t ∈ S₃.val)) := by
+    have hdiff : ∃ t ∈ S₃.val, t ∉ S₁.val ∨ t ∉ S₂.val := by
       by_contra hall
       push Not at hall
-      exact hS ⟨Subtype.ext (Finset.ext fun t => (hall t).1),
-        Subtype.ext (Finset.ext fun t => (hall t).2)⟩
-    obtain ⟨t, ht⟩ := hdiff
+      have h31 := Finset.eq_of_subset_of_card_le (fun t ht => (hall t ht).1)
+        (S₁.property.trans S₃.property.symm).le
+      have h32 := Finset.eq_of_subset_of_card_le (fun t ht => (hall t ht).2)
+        (S₂.property.trans S₃.property.symm).le
+      exact hS ⟨Subtype.ext (h31.symm.trans h32), Subtype.ext h32.symm⟩
+    obtain ⟨t, h3, h12⟩ := hdiff
     refine Finset.prod_eq_zero (Finset.mem_univ t) ?_
-    by_cases h1 : t ∈ S₁.val <;> by_cases h2 : t ∈ S₂.val <;> by_cases h3 : t ∈ S₃.val <;>
-      simp [fL, fR, fO, h1, h2, h3, rectMMBaseTensor] at ht ⊢
-
-/-- Selecting the `k`-subsets of `Fin (10 * k)` restricts the `(10 * k)`-th tensor power of
-`rectMMBaseTensor R` to `(10 * k).choose k` disjoint copies of
-`mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`. -/
-theorem isRestriction_dsum_mm_tpow_rectMMBaseTensor (k : ℕ) :
-    IsRestriction
-      (dsum fun _ : Fin ((10 * k).choose k) =>
-        (mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k)) : Tensor R _ _ _))
-      (tpow (10 * k) (rectMMBaseTensor R)) := by
-  classical
-  have hcard : Fintype.card (Fin ((10 * k).choose k)) ≤ Fintype.card (SubsetK k) := by
-    rw [Fintype.card_fin, card_subsetK]
-  exact (isRestriction_dsum_const_of_card_le hcard _).trans (isRestriction_dsum_subsetK_tpow k)
+    by_cases h1 : t ∈ S₁.val <;> by_cases h2 : t ∈ S₂.val <;>
+      simp [fIn, fO, h1, h2, h3, rectMMExactBaseTensor_apply, rectMMBaseTensor, baseError] at h12 ⊢
 
 end TensorPower
 
@@ -428,8 +392,8 @@ section Arithmetic
 @[expose] def rectMMBlockSize (k : ℕ) : ℕ :=
   Nat.sqrt ((10 * k).choose k) * 3 ^ (9 * k)
 
-/-- Explicit leading constant `7216 * 10 ^ 10` in the general-`N` rank bound. -/
-@[expose] def rectMMConst : ℕ := 7216 * 10 ^ 10
+/-- Explicit leading constant `176 * 10 ^ 10` in the general-`N` rank bound. -/
+@[expose] def rectMMConst : ℕ := 176 * 10 ^ 10
 
 @[simp] theorem rectMMBlockSize_zero : rectMMBlockSize 0 = 1 := by
   simp [rectMMBlockSize]
@@ -629,118 +593,70 @@ theorem nthRoot_nine_add_one_le_four_pow_rectLevelFor {n : ℕ} (hn : 2 ≤ n) :
 
 end Arithmetic
 
-/-! ### Field-uniform rectangular matrix multiplication rank bounds -/
+/-! ### Ring-uniform rectangular matrix multiplication rank bounds -/
 
 section RankBounds
 
-variable {K : Type*} [Field K]
+variable {R : Type*} [CommRing R]
 
-/-- Bilinear rank bound at block size `rectMMBlockSize k` over any field `K` admitting
-`40 * k + 1` distinct points. -/
-theorem rank_mm_rectMMBlockSize_of_inj (k : ℕ) (pts : Fin (40 * k + 1) → K)
-    (hpts : Function.Injective pts) :
-    Rank ((40 * k + 1) * 10 ^ (10 * k))
-      (mm (R := K) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k)) := by
+/-- Exact bilinear rank bound at block size `rectMMBlockSize k` over every commutative ring `R`. -/
+theorem rank_mm_rectMMBlockSize (k : ℕ) :
+    Rank (10 ^ (10 * k))
+      (mm (R := R) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k)) := by
   classical
-  let e : Fin (4 * (10 * k) + 1) ≃ Fin (40 * k + 1) := finCongr (by ring)
-  have hpow : Rank ((4 * (10 * k) + 1) * 10 ^ (10 * k)) (tpow (10 * k) (rectMMBaseTensor K)) :=
-    IsDegen.rank_tpow_of_natDegree_le_of_inj (baseLeft K) (baseRight K) (baseOut K) (baseError K)
-      restrict_base_eq natDegree_restrict_base_le (10 * k) (pts ∘ e) (hpts.comp e.injective)
-  have hpow' : Rank ((40 * k + 1) * 10 ^ (10 * k)) (tpow (10 * k) (rectMMBaseTensor K)) :=
-    hpow.mono (by rw [show 4 * (10 * k) = 40 * k by ring])
   let s := Nat.sqrt ((10 * k).choose k)
-  have hcard : Fintype.card (Fin (s * 1 * s)) ≤ Fintype.card (Fin ((10 * k).choose k)) := by
-    rw [Fintype.card_fin, Fintype.card_fin, mul_one]
+  have hcard : Fintype.card (Fin (s * 1 * s)) ≤ Fintype.card (SubsetK k) := by
+    rw [Fintype.card_fin, card_subsetK, mul_one]
     exact Nat.sqrt_le _
-  have hpack :
-      IsRestriction
-        (mm (R := K) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k))
-        (tpow (10 * k) (rectMMBaseTensor K)) :=
+  exact ((rank_rectMMExactBaseTensor R).tpow (10 * k)).of_isRestriction <|
     (isRestriction_mm_of_eq rfl (one_mul _).symm rfl).trans <|
       (isRestriction_mm_mul_dsum s 1 s (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))).trans <|
-        (isRestriction_dsum_const_of_card_le hcard _).trans
-          (isRestriction_dsum_mm_tpow_rectMMBaseTensor k)
-  exact hpow'.of_isRestriction hpack
+        (isRestriction_dsum_const_of_card_le hcard _).trans (isRestriction_dsum_subsetK_tpow k)
 
-/-- **Field-uniform rectangular matrix multiplication rank bound (explicit evaluation points):**
-for every `N : ℕ` and every field `K` with `40 * (Nat.log 2 N / 13 + 1) + 1` distinct elements,
-`Tensor.mm N (Nat.nthRoot 9 N + 1) N` has bilinear rank at most
-`rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2`. -/
-theorem rank_mm_rect_of_inj (N : ℕ)
-    (pts : Fin (40 * (Nat.log 2 N / 13 + 1) + 1) → K) (hpts : Function.Injective pts) :
-    Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2)
-      (mm (R := K) N (Nat.nthRoot 9 N + 1) N) := by
-  classical
+/-- **Rectangular matrix multiplication rank bound (`ω(1, 1/9, 1) ≤ 2`):** over every commutative
+ring `R` (including `ℤ` and `ZMod 2`) and every `N : ℕ`, `Tensor.mm N (Nat.nthRoot 9 N + 1) N`
+has bilinear rank at most `rectMMConst * N ^ 2 * (Nat.log 2 N + 1)`. -/
+theorem rank_mm_rect (N : ℕ) :
+    Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1))
+      (mm (R := R) N (Nat.nthRoot 9 N + 1) N) := by
   by_cases hN : N ≤ 1
   · rcases N with _ | _ | N
-    · exact (rank_mm (R := K) 0 (Nat.nthRoot 9 0 + 1) 0).mono (by simp)
+    · exact (rank_mm (R := R) 0 (Nat.nthRoot 9 0 + 1) 0).mono (by simp)
     · have hroot : Nat.nthRoot 9 1 = 1 := Nat.nthRoot_eq_of_le_of_lt (by decide) (by decide)
-      exact (rank_mm (R := K) 1 (Nat.nthRoot 9 1 + 1) 1).mono (by rw [hroot, rectMMConst]; norm_num)
+      exact (rank_mm (R := R) 1 (Nat.nthRoot 9 1 + 1) 1).mono (by rw [hroot, rectMMConst]; norm_num)
     · omega
   · have hN2 : 2 ≤ N := by omega
     set k := rectLevelFor N
     have hk_le : k ≤ Nat.log 2 N / 13 + 1 := rectLevelFor_le_log N
-    have hpts_k : 40 * k + 1 ≤ 40 * (Nat.log 2 N / 13 + 1) + 1 := by omega
-    have hrank_k :=
-      rank_mm_rectMMBlockSize_of_inj k (pts ∘ Fin.castLE hpts_k)
-        (hpts.comp (Fin.castLE_injective hpts_k))
     have hpad :
-        IsRestriction (mm (R := K) N (Nat.nthRoot 9 N + 1) N)
-          (mm (R := K) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k)) :=
+        IsRestriction (mm (R := R) N (Nat.nthRoot 9 N + 1) N)
+          (mm (R := R) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k)) :=
       isRestriction_mm_of_le_rect (le_rectMMBlockSize_rectLevelFor N)
         (nthRoot_nine_add_one_le_four_pow_rectLevelFor hN2) (le_rectMMBlockSize_rectLevelFor N)
-    refine (hrank_k.of_isRestriction hpad).mono ?_
-    have hf1 : 40 * k + 1 ≤ 41 * (Nat.log 2 N + 1) := by omega
-    have hf2 : 40 * k + 4 ≤ 44 * (Nat.log 2 N + 1) := by omega
+    refine ((rank_mm_rectMMBlockSize (R := R) k).of_isRestriction hpad).mono ?_
+    have hf : 40 * k + 4 ≤ 44 * (Nat.log 2 N + 1) := by omega
     have hMsq : (rectMMBlockSize k) ^ 2 ≤ (2 * 10 ^ 5 * N) ^ 2 :=
       Nat.pow_le_pow_left (rectMMBlockSize_rectLevelFor_le (by omega)) 2
-    calc (40 * k + 1) * 10 ^ (10 * k)
-        ≤ (40 * k + 1) * ((40 * k + 4) * (rectMMBlockSize k) ^ 2) :=
-          Nat.mul_le_mul_left _ (ten_pow_le_rectMMBlockSize_sq k)
-      _ ≤ (41 * (Nat.log 2 N + 1)) * ((44 * (Nat.log 2 N + 1)) * (2 * 10 ^ 5 * N) ^ 2) := by
-          gcongr
-      _ = rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2 := by rw [rectMMConst]; ring
-
-/-- **Finite-field rectangular matrix multiplication rank bound:** for every `N : ℕ` and every
-finite field `K` with `40 * (Nat.log 2 N / 13 + 1) < Fintype.card K`,
-`Tensor.mm N (Nat.nthRoot 9 N + 1) N` has bilinear rank at most
-`rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2`. -/
-theorem rank_mm_rect_of_card_gt [Fintype K] (N : ℕ)
-    (hK : 40 * (Nat.log 2 N / 13 + 1) < Fintype.card K) :
-    Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2)
-      (mm (R := K) N (Nat.nthRoot 9 N + 1) N) := by
-  have hle : Fintype.card (Fin (40 * (Nat.log 2 N / 13 + 1) + 1)) ≤ Fintype.card K := by
-    rw [Fintype.card_fin]
-    exact hK
-  exact (Function.Embedding.nonempty_of_card_le hle).elim fun e =>
-    rank_mm_rect_of_inj N e e.injective
-
-/-- **All-characteristic rectangular matrix multiplication rank bound (`ω(1, 1/9, 1) ≤ 2`):**
-over every infinite field `K` (of arbitrary characteristic, including `char K = 2` and
-`char K = 0`) and every `N : ℕ`, `Tensor.mm N (Nat.nthRoot 9 N + 1) N` has bilinear rank at most
-`rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2`. -/
-theorem rank_mm_rect [Infinite K] (N : ℕ) :
-    Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2)
-      (mm (R := K) N (Nat.nthRoot 9 N + 1) N) :=
-  let e : Fin (40 * (Nat.log 2 N / 13 + 1) + 1) ↪ K :=
-    Fin.valEmbedding.trans (Infinite.natEmbedding K)
-  rank_mm_rect_of_inj N e e.injective
+    calc 10 ^ (10 * k)
+        ≤ (40 * k + 4) * (rectMMBlockSize k) ^ 2 := ten_pow_le_rectMMBlockSize_sq k
+      _ ≤ (44 * (Nat.log 2 N + 1)) * (2 * 10 ^ 5 * N) ^ 2 := by gcongr
+      _ = rectMMConst * N ^ 2 * (Nat.log 2 N + 1) := by rw [rectMMConst]; ring
 
 /-- **Asymptotic rectangular matrix multiplication exponent `ω(1, 1/9, 1) ≤ 2`:** over every
-infinite field `K` and every `ε > 0`, for all sufficiently large `N`,
+commutative ring `R` and every `ε > 0`, for all sufficiently large `N`,
 `Tensor.mm N (Nat.nthRoot 9 N + 1) N` admits a bilinear algorithm of rank at most
 `N ^ (2 + ε)`. -/
-theorem eventually_rank_mm_rect_le_rpow [Infinite K] {ε : ℝ} (hε : 0 < ε) :
+theorem eventually_rank_mm_rect_le_rpow {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ N : ℕ in Filter.atTop,
-      ∃ r : ℕ, Rank r (mm (R := K) N (Nat.nthRoot 9 N + 1) N) ∧ (r : ℝ) ≤ (N : ℝ) ^ (2 + ε) := by
+      ∃ r : ℕ, Rank r (mm (R := R) N (Nat.nthRoot 9 N + 1) N) ∧ (r : ℝ) ≤ (N : ℝ) ^ (2 + ε) := by
   have hconst_pos : (0 : ℝ) < rectMMConst := by rw [rectMMConst]; positivity
-  filter_upwards [Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 2 hconst_pos hε,
+  filter_upwards [Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 1 hconst_pos hε,
     Filter.eventually_ge_atTop 1] with N hlog hN1
-  refine ⟨rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2, rank_mm_rect N, ?_⟩
+  refine ⟨rectMMConst * N ^ 2 * (Nat.log 2 N + 1), rank_mm_rect N, ?_⟩
   have hNpos : (0 : ℝ) < N := by exact_mod_cast (show 0 < N by omega)
-  simp only [Nat.add_zero, Nat.cast_one] at hlog
-  calc ((rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2 : ℕ) : ℝ)
-      = (N : ℝ) ^ (2 : ℕ) * ((rectMMConst : ℝ) * ((Nat.log 2 N : ℝ) + 1) ^ 2) := by
+  simp only [Nat.add_zero, Nat.cast_one, pow_one] at hlog
+  calc ((rectMMConst * N ^ 2 * (Nat.log 2 N + 1) : ℕ) : ℝ)
+      = (N : ℝ) ^ (2 : ℕ) * ((rectMMConst : ℝ) * ((Nat.log 2 N : ℝ) + 1)) := by
           push_cast; ring
     _ ≤ (N : ℝ) ^ (2 : ℕ) * (N : ℝ) ^ ε := mul_le_mul_of_nonneg_left hlog (by positivity)
     _ = (N : ℝ) ^ (2 + ε) := by rw [← Real.rpow_natCast, ← Real.rpow_add hNpos]; norm_num
