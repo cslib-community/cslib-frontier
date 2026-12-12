@@ -413,7 +413,7 @@ private theorem sqNormRatList_eq_sqNormRat (n : ℕ) (v : List ℚ) :
     change ((D : ℚ) * v[k.val] * ((D : ℚ) * v[k.val])) / ((D : ℚ) * (D : ℚ)) = v[k.val] ^ 2
     field_simp [hDQ]
   · have hlen : (v.map fun q => q.num * Int.ofNat (D / q.den)).length ≤ k.val := by
-      simp
+      simp only [List.length_map]
       omega
     rw [List.getD_eq_default _ _ hlen, List.getD_eq_default _ _ (by omega)]
     simp

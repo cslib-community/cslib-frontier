@@ -233,9 +233,8 @@ private theorem one_le_q_mul_s_of_dualMass {n q : ℕ} (hn : 1 ≤ n) (hq : 1 �
   have hvPos_ne : vPos ≠ 0 := fun h => by simpa [vPos, e0] using hv_coord _ _ h
   have hvNeg_ne : vNeg ≠ 0 := fun h => by simpa [vNeg, e0] using hv_coord _ _ h
   have hvPos_ne_neg : vPos ≠ vNeg := fun h => by
-    have h1 := hv_coord _ _ h
-    simp [vPos, vNeg, e0] at h1
-    linarith
+    have h1 : (1 : ℝ) = -1 := by simpa [vPos, vNeg, e0] using hv_coord _ _ h
+    norm_num at h1
   have he0_norm : ‖e0‖ = 1 := by simp [e0]
   have hsumm :
       Summable fun v : D => gaussianWeight (2 / s) ((v : EuclideanSpace ℝ (Fin n)) - 0) :=
@@ -682,9 +681,8 @@ private theorem combineColInt_rhs_sol_spec {n q : ℕ} (hq : 0 < q)
     let sol : List ℚ :=
       (ratSolve ⟨(RowTable.ofMatrix S).map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD
         (List.replicate n 0)
-    (∀ r : Fin n, (rhs.getD r.val 0 : ℝ) = WithLp.ofLp (v_rep.toVec + c_rep.toVec) r) ∧
-    (∀ j : Fin n, (sol.getD j.val 0 : ℝ) =
-      ((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j) := by
+    ∀ j : Fin n, (sol.getD j.val 0 : ℝ) =
+      ((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j := by
   intro rhs sol
   have hqR : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne'
   have hrhs : ∀ r : Fin n, (rhs.getD r.val 0 : ℝ) =
@@ -696,7 +694,7 @@ private theorem combineColInt_rhs_sol_spec {n q : ℕ} (hq : 0 < q)
     push_cast
     rw [PiLp.add_apply, ← hv r, ← hu r]
     field_simp [hqR]
-  refine ⟨hrhs, fun j => ?_⟩
+  intro j
   rw [ratSolve_intTable_real_spec (RowTable.ofMatrix S) S rfl rfl
     (fun a b => RowTable.entry_ofMatrix_of_lt S a.isLt b.isLt) hS rhs (List.replicate n 0) j]
   congr 1
@@ -736,7 +734,7 @@ private theorem combineColInt_eq_combineColumn {n q : ℕ} (hq : 0 < q)
   let sol : List ℚ :=
     (ratSolve ⟨(RowTable.ofMatrix S).map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD
       (List.replicate n 0)
-  obtain ⟨hrhs_R, hsolR⟩ := combineColInt_rhs_sol_spec hq B S hS v_rep c_rep v u hv hu
+  have hsolR := combineColInt_rhs_sol_spec hq B S hS v_rep c_rep v u hv hu
   let k : List ℤ := (List.range n).map fun r => (sol.getD r 0).floor
   let sk : List ℤ := intTableMulVec (RowTable.ofMatrix S) k
   have hk_getD : ∀ j : Fin n, k.getD j.val 0 = Int.floor (sol.getD j.val 0) := fun j => by

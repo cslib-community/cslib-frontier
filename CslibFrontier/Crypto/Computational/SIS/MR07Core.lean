@@ -203,18 +203,26 @@ private theorem intLattice_eq_span_basis {n : ℕ} (B : Matrix (Fin n) (Fin n) �
     simp [intColBasis, intCol, matR]
   rw [intLattice, hcoe]
 
-/-- Every integer lattice `intLattice B` is discrete in `EuclideanSpace ℝ (Fin n)`. -/
-instance discreteTopology_intLattice {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
-    DiscreteTopology (intLattice B) := by
-  let b := (EuclideanSpace.basisFun (Fin n) ℝ).toBasis
-  refine DiscreteTopology.of_subset (inferInstance : DiscreteTopology (Submodule.span ℤ
-    (Set.range b))) (Submodule.span_le.mpr ?_)
+private theorem intLattice_le_span_basisFun {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
+    (intLattice B : Set (EuclideanSpace ℝ (Fin n))) ⊆
+      (Submodule.span ℤ (Set.range (EuclideanSpace.basisFun (Fin n) ℝ).toBasis) :
+        Set (EuclideanSpace ℝ (Fin n))) := by
+  refine SetLike.coe_subset_coe.mpr (Submodule.span_le.mpr ?_)
   rintro _ ⟨j, rfl⟩
+  let b := (EuclideanSpace.basisFun (Fin n) ℝ).toBasis
   have heq : intCol B j = ∑ i : Fin n, B i j • b i := by
     ext i
     simp [intCol, b, EuclideanSpace.basisFun_apply, Pi.single_apply]
   rw [SetLike.mem_coe, heq]
   exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
+
+/-- Every integer lattice `intLattice B` is discrete in `EuclideanSpace ℝ (Fin n)`. -/
+instance discreteTopology_intLattice {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
+    DiscreteTopology (intLattice B) :=
+  DiscreteTopology.of_subset
+    (inferInstance : DiscreteTopology
+      (Submodule.span ℤ (Set.range (EuclideanSpace.basisFun (Fin n) ℝ).toBasis)))
+    (intLattice_le_span_basisFun B)
 
 /-- Full-rank integer lattices are full-rank `ℤ`-lattices in `EuclideanSpace ℝ (Fin n)`. -/
 theorem isZLattice_intLattice {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
@@ -1398,7 +1406,7 @@ theorem combineOutput_mem_intLattice_and_norm_sub_le
               (sum_abs_le_sqrt_mul_norm z)
         exact mul_le_mul hcoeff (norm_le_pi_norm (intCol S) k) (norm_nonneg _) (by positivity)
     _ = Real.sqrt m * n * ‖intCol S‖ * ‖toVecℤ z‖ := by
-      simp
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       ring
 
 /-! ### Part 4: Finite Single-Call `IncGDD` Reduction Step (Finite MR07 Theorem 5.9 Step) -/
