@@ -34,8 +34,7 @@ Convolution-3SUM, and `k`-SUM decision trees into explicit `O(n^{3/2} √(log₂
 * `Cslib.Query.ThreeSum.gpBlockSize`: block size `min n (max 1 ⌊√(n * logParam n)⌋)`.
 * `Cslib.Query.ThreeSum.gpGridSize`, `Cslib.Query.ThreeSum.gpDiffCount`: grid dimension
   `⌈N / s⌉ = (N + s - 1) / s` and difference-form count `g * (s * (s - 1))`.
-* `Cslib.Query.ThreeSum.gpScaleReal`, `Cslib.Query.ThreeSum.gpLogScaleReal`: real scale functions
-  `n √n √(logParam n)` and `n √n √(log₂ (n + 2))`.
+* `Cslib.Query.ThreeSum.gpLogScaleReal`: continuous-log real scale `n √n √(log₂ (n + 2))`.
 
 ## Main results
 
@@ -51,8 +50,7 @@ Convolution-3SUM, and `k`-SUM decision trees into explicit `O(n^{3/2} √(log₂
 ## Implementation notes
 
 Small regimes `2 ≤ n < 16` are handled symbolically via `SmallGpBounds` and `SmallGpConcrete` to
-avoid kernel reduction of `Nat.log` and `Nat.sqrt`. All square-root coefficient bounds share
-`sqrt_le_mul_sqrt_of_le_sq_mul` rather than ad-hoc nested rewrites.
+avoid kernel reduction of `Nat.log` and `Nat.sqrt`.
 -/
 
 public section
@@ -78,7 +76,7 @@ section Parameters
   gpGridSize N s * (s * (s - 1))
 
 /-- Discrete-log real scale `n √n √(logParam n)`. -/
-@[expose] noncomputable def gpScaleReal (n : ℕ) : ℝ :=
+private noncomputable def gpScaleReal (n : ℕ) : ℝ :=
   (n : ℝ) * Real.sqrt (n : ℝ) * Real.sqrt (logParam n : ℝ)
 
 /-- Continuous-log real scale `n √n √(log₂ (n + 2))`. -/
@@ -92,14 +90,6 @@ lemma gpBlockSize_one : gpBlockSize 1 = 1 :=
 end Parameters
 
 section BasicRealNatBounds
-
-/-- If `a ≤ c ^ 2 * b` with `0 ≤ c`, then `√a ≤ c * √b`. -/
-lemma sqrt_le_mul_sqrt_of_le_sq_mul {a b c : ℝ} (hc : 0 ≤ c) (h : a ≤ c ^ 2 * b) :
-    Real.sqrt a ≤ c * Real.sqrt b := by
-  calc Real.sqrt a
-      ≤ Real.sqrt (c ^ 2 * b) := Real.sqrt_le_sqrt h
-    _ = Real.sqrt (c ^ 2) * Real.sqrt b := Real.sqrt_mul (sq_nonneg c) b
-    _ = c * Real.sqrt b := by rw [Real.sqrt_sq hc]
 
 /-- For `n ≥ 2`, `3 ≤ logParam n`. -/
 lemma three_le_logParam {n : ℕ} (hn : 2 ≤ n) : 3 ≤ logParam n := by
@@ -255,18 +245,6 @@ lemma mul_div_sqrt_mul_eq {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) :
   rw [Real.sq_sqrt ha.le, Real.sq_sqrt hb.le]
   ring
 
-/-- `n ^ (3 / 2) = n * √n` for every `n : ℕ`. -/
-lemma real_rpow_three_halves (n : ℕ) :
-    (n : ℝ) ^ (3 / 2 : ℝ) = (n : ℝ) * Real.sqrt (n : ℝ) := by
-  rw [Real.sqrt_eq_rpow]
-  by_cases hn : n = 0
-  · subst hn
-    simp only [Nat.cast_zero, zero_mul]
-    rw [Real.zero_rpow (by norm_num)]
-  · have hpos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
-    have hexp : (3 / 2 : ℝ) = 1 + (1 / 2 : ℝ) := by norm_num
-    rw [hexp, Real.rpow_add hpos, Real.rpow_one]
-
 /-- `n ^ ((2 * r + 1) / 2) = n ^ r * √n` for all `r, n : ℕ`. -/
 lemma real_rpow_odd_half (r n : ℕ) :
     (n : ℝ) ^ ((2 * r + 1 : ℝ) / 2) = (n : ℝ) ^ r * Real.sqrt (n : ℝ) := by
@@ -278,6 +256,12 @@ lemma real_rpow_odd_half (r n : ℕ) :
   · have hpos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
     have hexp : ((2 * r + 1 : ℝ) / 2) = (r : ℝ) + (1 / 2 : ℝ) := by ring
     rw [hexp, Real.rpow_add hpos, Real.rpow_natCast]
+
+/-- `n ^ (3 / 2) = n * √n` for every `n : ℕ`. -/
+lemma real_rpow_three_halves (n : ℕ) :
+    (n : ℝ) ^ (3 / 2 : ℝ) = (n : ℝ) * Real.sqrt (n : ℝ) := by
+  simpa only [Nat.cast_one, pow_one, show (2 * (1 : ℝ) + 1) / 2 = (3 / 2 : ℝ) by norm_num]
+    using real_rpow_odd_half 1 n
 
 /-- `Nat.clog 2 (n + 1) ≤ logParam n`. -/
 private lemma clog_le_logParam (n : ℕ) : Nat.clog 2 (n + 1) ≤ logParam n := by
@@ -309,7 +293,8 @@ lemma nat_log_mul_logParam_lt {n : ℕ} (hn : 2 ≤ n) :
 private lemma sqrt_logParam_le_three_fifths {n : ℕ} (h16 : 16 ≤ n) :
     Real.sqrt (logParam n : ℝ) ≤ (3 / 5 : ℝ) * Real.sqrt (n : ℝ) := by
   have h3L := three_mul_logParam_le h16
-  exact sqrt_le_mul_sqrt_of_le_sq_mul (by norm_num) (by cast_linarith)
+  rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 3 / 5), ← Real.sqrt_mul (by positivity)]
+  exact Real.sqrt_le_sqrt (by cast_linarith)
 
 /-- For `n ≥ 16`, `√(logParam n) ≤ (9 / 8) * √(log₂ (n + 2))`. -/
 private lemma sqrt_logParam_le_nine_eighths_logb {n : ℕ} (h16 : 16 ≤ n) :
@@ -317,7 +302,8 @@ private lemma sqrt_logParam_le_nine_eighths_logb {n : ℕ} (h16 : 16 ≤ n) :
   have hlog4 := four_le_real_logb h16
   have hlog_nat := natLog_two_le_logb (n + 2)
   have hLdef := logParam_cast n
-  exact sqrt_le_mul_sqrt_of_le_sq_mul (by norm_num) (by linarith)
+  rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 9 / 8), ← Real.sqrt_mul (by positivity)]
+  exact Real.sqrt_le_sqrt (by linarith)
 
 /-- For `n ≥ 2`, `√(logParam n) ≤ (5 / 4) * √(log₂ (n + 2))`. -/
 lemma sqrt_logParam_le_five_fourths_logb {n : ℕ} (hn : 2 ≤ n) :
@@ -325,7 +311,8 @@ lemma sqrt_logParam_le_five_fourths_logb {n : ℕ} (hn : 2 ≤ n) :
   have hlog2 := two_le_real_logb hn
   have hlog_nat := natLog_two_le_logb (n + 2)
   have hLdef := logParam_cast n
-  exact sqrt_le_mul_sqrt_of_le_sq_mul (by norm_num) (by linarith only [hlog2, hlog_nat, hLdef])
+  rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 5 / 4), ← Real.sqrt_mul (by positivity)]
+  exact Real.sqrt_le_sqrt (by linarith only [hlog2, hlog_nat, hLdef])
 
 private lemma mul_logParam_le_three_fifths_X {n : ℕ} (h16 : 16 ≤ n) :
     (n : ℝ) * (logParam n : ℝ) ≤ (3 / 5 : ℝ) * gpScaleReal n := by
@@ -381,9 +368,9 @@ lemma real_le_of_le_const_sqrt {q c : ℕ} (hq : q ≤ c) :
   cast_nlinarith
 
 /-- Simplify the `n = 1` block-query expression when `s = g = 1`. -/
-lemma nat_le_of_gp_one {q k c : ℕ} (hk : k ≤ c)
-    (hq : q ≤ k + (4 * 1 * Nat.clog 2 (gpDiffCount 1 (gpBlockSize 1) + 1) +
-      2 * (gpDiffCount 1 (gpBlockSize 1) - 1))) :
+lemma nat_le_of_gp_one {q a k c : ℕ} (hk : k ≤ c)
+    (hq : q ≤ a * Nat.clog 2 (gpDiffCount 1 (gpBlockSize 1) + 1) +
+      2 * (gpDiffCount 1 (gpBlockSize 1) - 1) + k) :
     q ≤ c := by
   have hc : Nat.clog 2 1 = 0 := by decide
   unfold gpDiffCount gpGridSize at hq
@@ -514,13 +501,8 @@ private theorem gp_large_terms {n : ℕ} (h16 : 16 ≤ n) : GpLargeTerms n := by
   have hdiv_sqrt : ((n / s : ℕ) : ℝ) ≤
       (9 / 8 : ℝ) * ((n : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) :=
     div_le_mul_div_of_lower (N := n) (by omega) (by norm_num) (by positivity) (by norm_num) hs_lower
-  have hmul_div : (n : ℝ) * ((n : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) * (L : ℝ) = X := by
-    have hsq : Real.sqrt ((n : ℝ) * (L : ℝ)) * Real.sqrt ((n : ℝ) * (L : ℝ)) =
-        (n : ℝ) * (L : ℝ) := Real.mul_self_sqrt (by positivity)
-    have hpos_sq : 0 < Real.sqrt ((n : ℝ) * (L : ℝ)) := by positivity
-    field_simp
-    rw [← hX_eq]
-    nlinarith [hsq]
+  have hmul_div : (n : ℝ) * ((n : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) * (L : ℝ) = X :=
+    mul_div_sqrt_mul_eq (by positivity) (by positivity)
   have hnL_le : (n : ℝ) * (L : ℝ) ≤ (3 / 5 : ℝ) * X := mul_logParam_le_three_fifths_X h16
   have hm_real : ((gpDiffCount n s - 1 : ℕ) : ℝ) ≤ 2 * X := by
     have h2 : ((gpDiffCount n s - 1 : ℕ) : ℝ) ≤ 2 * (n : ℝ) * (s : ℝ) := by

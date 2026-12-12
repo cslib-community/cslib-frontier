@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.FredmanSort
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Choose.Sum
@@ -394,33 +395,6 @@ theorem lexRankPerm_mem_realizableLexPerms (K : Type*) [Field K] [LinearOrder K]
     lexRankPerm f x ∈ realizableLexPerms K f :=
   mem_realizableLexPerms.mpr ⟨x, rfl⟩
 
-/-- The number of strictly increasing pairs `(a, b) : Fin m × Fin m` is `Nat.choose m 2`. -/
-theorem card_lt_pairs_eq_choose_two (m : ℕ) :
-    (Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2).card = Nat.choose m 2 := by
-  have hbij : (Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2).card =
-      (Finset.univ.powersetCard 2 : Finset (Finset (Fin m))).card := by
-    refine Finset.card_bij (fun p _ => ({p.1, p.2} : Finset (Fin m))) ?_ ?_ ?_
-    · intro p hp
-      have hlt : p.1 < p.2 := (Finset.mem_filter.mp hp).2
-      exact Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, Finset.card_pair (ne_of_lt hlt)⟩
-    · intro p₁ hp₁ p₂ hp₂ heq
-      have h1 : p₁.1 < p₁.2 := (Finset.mem_filter.mp hp₁).2
-      have h2 : p₂.1 < p₂.2 := (Finset.mem_filter.mp hp₂).2
-      have hm1 : p₁.1 ∈ ({p₂.1, p₂.2} : Finset (Fin m)) := heq ▸ Finset.mem_insert_self _ _
-      have hm2 : p₁.2 ∈ ({p₂.1, p₂.2} : Finset (Fin m)) :=
-        heq ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self _)
-      have hm3 : p₂.1 ∈ ({p₁.1, p₁.2} : Finset (Fin m)) := heq.symm ▸ Finset.mem_insert_self _ _
-      have hm4 : p₂.2 ∈ ({p₁.1, p₁.2} : Finset (Fin m)) :=
-        heq.symm ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self _)
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hm1 hm2 hm3 hm4
-      ext <;> omega
-    · intro s hs
-      obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp (Finset.mem_powersetCard.mp hs).2
-      rcases lt_or_gt_of_ne hab with hlt | hgt
-      · exact ⟨(a, b), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩, rfl⟩
-      · exact ⟨(b, a), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hgt⟩, Finset.pair_comm b a⟩
-  rw [hbij, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
-
 private lemma eval_eq_sum_on_support {K : Type*} [CommRing K] {n r : ℕ} (q : LinearQuery n r)
     (S : Finset (Fin n)) (hsupp : ∀ j : Fin n, j ∉ S → q.weights j = 0)
     (eS : Fin S.card ≃ S) (x : Fin n → K) :
@@ -463,7 +437,7 @@ theorem card_realizableLexPerms_le (K : Type*) [Field K] [LinearOrder K] [IsStri
   classical
   -- Form the `Nat.choose m 2` pairwise difference forms restricted to coordinates in `S`.
   set pairs : Finset (Fin m × Fin m) := Finset.univ.filter fun p => p.1 < p.2
-  have hpairs_card : pairs.card = Nat.choose m 2 := card_lt_pairs_eq_choose_two m
+  have hpairs_card : pairs.card = Nat.choose m 2 := Fin.card_lt_pairs_eq_choose_two m
   set ePairs : Fin (Nat.choose m 2) ≃ pairs := (pairs.equivFin.trans (finCongr hpairs_card)).symm
   set eS : Fin S.card ≃ S := S.equivFin.symm
   set v : Fin (Nat.choose m 2) → Fin S.card → K := fun idx t =>

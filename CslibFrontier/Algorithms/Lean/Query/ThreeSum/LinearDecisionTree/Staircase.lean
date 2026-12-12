@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Zaslavsky
-public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.SortSearch
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.SortSearch
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -123,7 +123,7 @@ private lemma length_blockOffsetPairs (s : ℕ) :
     ext p
     simp only [List.mem_toFinset, mem_blockOffsetPairs, Finset.mem_filter, Finset.mem_univ,
       true_and]
-  rw [hcard, card_lt_pairs_eq_choose_two s, Nat.choose_two_right,
+  rw [hcard, Fin.card_lt_pairs_eq_choose_two s, Nat.choose_two_right,
     Nat.mul_div_cancel' (Nat.even_mul_pred_self s).two_dvd]
 
 /-- Complete list of `g * s * (s - 1)` intra-block difference entries for `U` and `V`. -/

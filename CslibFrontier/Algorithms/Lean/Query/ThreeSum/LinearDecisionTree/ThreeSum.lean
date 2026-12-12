@@ -12,8 +12,9 @@ public import CslibFrontier.Algorithms.ThreeSum.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Bounds
+import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.SortSearch
 import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Staircase
-import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -123,20 +124,6 @@ namespace Concat3
   dsimp only
   omega
 
-/-- The first two array blocks occupy exactly `2 * n` coordinates of `Fin (3 * n)`. -/
-lemma card_firstTwo (n : ℕ) :
-    (Finset.univ.filter fun idx : Fin (3 * n) => idx.val < 2 * n).card = 2 * n := by
-  have hbij : (Finset.univ.filter fun idx : Fin (3 * n) => idx.val < 2 * n).card =
-      (Finset.univ : Finset (Fin (2 * n))).card := by
-    refine Finset.card_bij (fun idx h => ⟨idx.val, (Finset.mem_filter.mp h).2⟩) ?_ ?_ ?_
-    · intro _ _
-      exact Finset.mem_univ _
-    · intro a _ b _ heq
-      exact Fin.ext (Fin.mk.inj heq)
-    · intro j _
-      exact ⟨⟨j.val, by omega⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.isLt⟩, rfl⟩
-  rw [hbij, Finset.card_univ, Fintype.card_fin]
-
 /-- Any coordinate query in the first two blocks of `Fin (3 * n)` vanishes outside them. -/
 lemma coord_supp {n : ℕ} {idx j : Fin (3 * n)} (hidx : idx.val < 2 * n)
     (hj : j ∉ Finset.univ.filter fun t : Fin (3 * n) => t.val < 2 * n) :
@@ -218,7 +205,8 @@ private lemma realThreeSetSum4Linear_pos_spec {n : ℕ} (hn : 0 < n) (A B C : Fi
       refine ⟨⟨pi, by omega⟩, ⟨pj, by omega⟩, k, rfl, ?_⟩
       simpa only [U, V, fA, fB, fC, x, LinearQuery.eval_coord, Concat3.apply_idxA,
         Concat3.apply_idxB, Concat3.apply_idxC] using hsum
-  · simp only [Bool.false_eq_true, ↓reduceIte, S_UV, Concat3.card_firstTwo] at hgp_q
+  · simp only [Bool.false_eq_true, ↓reduceIte, S_UV,
+      Fin.card_filter_val_lt_of_le (by omega : 2 * n ≤ 3 * n)] at hgp_q
     have hqA := countQueries_sortIndicesByLinear_le fA x
     have hqB := countQueries_sortIndicesByLinear_le fB x
     have h2n : 2 * n * Nat.clog 2 n = n * Nat.clog 2 n + n * Nat.clog 2 n := by ring
@@ -253,15 +241,12 @@ theorem countQueries_realThreeSetSum4Linear_le {n : ℕ} (A B C : Fin n → ℝ)
     have hq := (realThreeSetSum4Linear_pos_spec (by omega : 0 < 1) A B C).2
     have h1 : (realThreeSetSum4Linear 1).countQueries
         (honestLinearOracle (concat3 A B C)) ≤ 24 := by
-      have hl : Nat.log 2 (gpBlockSize 1 * gpBlockSize 1) = 0 := by
-        rw [gpBlockSize_one]
-        decide
+      have hl : Nat.log 2 (1 * 1) = 0 := by decide
       have hc1 : Nat.clog 2 1 = 0 := by decide
-      refine nat_le_of_gp_one (k := 2) (by omega) ?_
-      unfold gpDiffCount gpGridSize at hq ⊢
-      rw [hl, hc1, gpBlockSize_one] at hq
-      rw [gpBlockSize_one]
-      simp only [Nat.add_sub_cancel, Nat.div_one, Nat.sub_self, mul_zero, zero_add] at hq ⊢
+      rw [hc1, mul_zero, zero_add] at hq
+      refine nat_le_of_gp_one ?_ hq
+      unfold gpGridSize
+      rw [gpBlockSize_one, hl]
       omega
     simpa only [Nat.cast_ofNat] using real_le_of_le_const_sqrt (c := 24) h1
   | n + 2 =>
@@ -346,6 +331,16 @@ private structure CompressedRunsSpec {n : ℕ} {G : Type*} [LinearOrder G] (x : 
   covers_triple : ∀ a b c, a ∈ S → b ∈ S → c ∈ S → a ≠ b → b ≠ c → a ≠ c →
     x a = x b → x b = x c → ∃ r ∈ runs, x a = x r.rep ∧ r.hasThree = true
 
+private lemma CompressedRunsSpec.of_subset {n : ℕ} {G : Type*} [LinearOrder G] {x : Fin n → G}
+    {S₁ S₂ : List (Fin n)} {runs : List (ValueRun n)}
+    (h : CompressedRunsSpec x S₁ runs) (hsub : ∀ a ∈ S₂, a ∈ S₁) :
+    CompressedRunsSpec x S₂ runs where
+  pairwise_lt := h.pairwise_lt
+  valid := h.valid
+  covers a ha := h.covers a (hsub a ha)
+  covers_dup a b ha hb := h.covers_dup a b (hsub a ha) (hsub b hb)
+  covers_triple a b c ha hb hc := h.covers_triple a b c (hsub a ha) (hsub b hb) (hsub c hc)
+
 /-- Loop invariant for the active run `(cur, Scur)` inside `compressRunsAux`. -/
 private structure RunInv {n : ℕ} {G : Type*} (x : Fin n → G) (cur : ValueRun n)
     (Scur : List (Fin n)) : Prop where
@@ -429,23 +424,15 @@ private lemma runInv_push_eq {n : ℕ} {G : Type*} (x : Fin n → G) {cur : Valu
     rcases List.mem_cons.mp ha with rfl | ha'
     · exact heq.symm
     · exact hinv.val_eq a ha'
-  · cases hcd : cur.dup with
+  · intro d hd
+    rw [hr_eq]
+    cases hcd : cur.dup with
     | none =>
-      intro d hd
-      have hdeq : d = i := by
-        simp only [pushValueRun, hcd, Option.some.injEq] at hd
-        exact hd.symm
-      subst hdeq
-      rw [hr_eq]
-      exact ⟨List.mem_cons_self, fun h => hi (h ▸ hinv.rep_mem)⟩
+      simp only [pushValueRun, hcd, Option.some.injEq] at hd
+      exact hd ▸ ⟨List.mem_cons_self, fun h => hi (h ▸ hinv.rep_mem)⟩
     | some d₀ =>
-      intro d hd
-      have hdeq : d = d₀ := by
-        simp only [pushValueRun, hcd, Option.some.injEq] at hd
-        exact hd.symm
-      subst hdeq
-      rw [hr_eq]
-      exact ⟨List.mem_cons_of_mem i (hinv.dup_spec d hcd).1, (hinv.dup_spec d hcd).2⟩
+      simp only [pushValueRun, hcd, Option.some.injEq] at hd
+      exact hd ▸ ⟨List.mem_cons_of_mem i (hinv.dup_spec d₀ hcd).1, (hinv.dup_spec d₀ hcd).2⟩
   · intro _
     cases hcd : cur.dup <;> simp only [pushValueRun, hcd, Option.isSome_some]
   · cases hcd : cur.dup with
@@ -562,15 +549,8 @@ private lemma compressRunsAux_spec {n : ℕ} {G : Type*} [AddCommGroup G] [Linea
           (fun hR => (List.mem_cons.mp hR).elim
             (fun h => h ▸ List.mem_append_left rest List.mem_cons_self)
             (List.mem_append_right (i :: Scur)))
-      refine ⟨?_, fun r hr => hr_eq ▸ ih_ge r hr, by simp only [List.length_cons]; omega,
-        by simp only [List.length_cons]; omega⟩
-      exact
-        { pairwise_lt := ih_spec.pairwise_lt
-          valid := ih_spec.valid
-          covers := fun a ha => ih_spec.covers a (hmem_eq a ha)
-          covers_dup := fun a b ha hb => ih_spec.covers_dup a b (hmem_eq a ha) (hmem_eq b hb)
-          covers_triple := fun a b c ha hb hc =>
-            ih_spec.covers_triple a b c (hmem_eq a ha) (hmem_eq b hb) (hmem_eq c hc) }
+      exact ⟨ih_spec.of_subset hmem_eq, fun r hr => hr_eq ▸ ih_ge r hr,
+        by simp only [List.length_cons]; omega, by simp only [List.length_cons]; omega⟩
     · -- Strictly larger value: flush `cur` and start a fresh singleton run at `i`.
       rw [compare_lt_iff_lt.mpr (sub_lt_zero.mpr hlt)]
       dsimp only
@@ -646,14 +626,7 @@ private lemma compressRuns_sorted_spec {n : ℕ} (hn : 0 < n) (x : Fin n → ℝ
     simp only [List.length_cons] at hord_len
     unfold compressedCoordRuns
     rw [hord_eq]
-    refine ⟨?_, hlen_r.trans (by omega), hq.trans (by omega)⟩
-    exact
-      { pairwise_lt := hspec.pairwise_lt
-        valid := hspec.valid
-        covers := fun a _ => hspec.covers a (hmem_all a)
-        covers_dup := fun a b _ _ => hspec.covers_dup a b (hmem_all a) (hmem_all b)
-        covers_triple := fun a b c _ _ _ =>
-          hspec.covers_triple a b c (hmem_all a) (hmem_all b) (hmem_all c) }
+    exact ⟨hspec.of_subset fun a _ => hmem_all a, hlen_r.trans (by omega), hq.trans (by omega)⟩
 
 /-- Case-3 strict block search on `runs : List (ValueRun n)` when `3 ≤ runs.length`. -/
 private noncomputable def threeSumCase3Prog {n : ℕ} (runs : List (ValueRun n))
@@ -814,14 +787,12 @@ noncomputable def realThreeSum4Linear (n : ℕ) : FreeM (LinearSignQuery n 4) Bo
   else
     pure false
 
-private lemma distinct_reps_of_strict_pairwise {n : ℕ} (x : Fin n → ℝ) (runs : List (ValueRun n))
+private lemma distinct_vals_of_strict_pairwise {n : ℕ} (x : Fin n → ℝ) (runs : List (ValueRun n))
     (hruns_pw : runs.Pairwise fun r₁ r₂ => x r₁.rep < x r₂.rep)
-    {u v : Fin runs.length} (huv : u ≠ v) : runs[u.val].rep ≠ runs[v.val].rep :=
-  fun heq => (lt_or_gt_of_ne huv).elim
-    (fun hlt => ne_of_lt (List.pairwise_iff_getElem.mp hruns_pw u.val v.val u.isLt v.isLt hlt)
-      (congrArg x heq))
-    (fun hgt => ne_of_gt (List.pairwise_iff_getElem.mp hruns_pw v.val u.val v.isLt u.isLt hgt)
-      (congrArg x heq))
+    {u v : Fin runs.length} (huv : u ≠ v) : x runs[u.val].rep ≠ x runs[v.val].rep :=
+  (lt_or_gt_of_ne huv).elim
+    (fun hlt => ne_of_lt (List.pairwise_iff_getElem.mp hruns_pw u.val v.val u.isLt v.isLt hlt))
+    (fun hgt => ne_of_gt (List.pairwise_iff_getElem.mp hruns_pw v.val u.val v.isLt u.isLt hgt))
 
 private lemma distinctThreeSum_case3_iff {n : ℕ} (x : Fin n → ℝ) (runs : List (ValueRun n))
     (hruns_pw : runs.Pairwise fun r₁ r₂ => x r₁.rep < x r₂.rep)
@@ -834,9 +805,9 @@ private lemma distinctThreeSum_case3_iff {n : ℕ} (x : Fin n → ℝ) (runs : L
   constructor
   · rintro ⟨a, b, c, ⟨hab, hbc, hac⟩, hsum⟩
     exact ⟨runs[a.val].rep, runs[b.val].rep, runs[c.val].rep,
-      distinct_reps_of_strict_pairwise x runs hruns_pw hab,
-      distinct_reps_of_strict_pairwise x runs hruns_pw hbc,
-      distinct_reps_of_strict_pairwise x runs hruns_pw hac, hsum⟩
+      fun h => distinct_vals_of_strict_pairwise x runs hruns_pw hab (congrArg x h),
+      fun h => distinct_vals_of_strict_pairwise x runs hruns_pw hbc (congrArg x h),
+      fun h => distinct_vals_of_strict_pairwise x runs hruns_pw hac (congrArg x h), hsum⟩
   · rintro ⟨i, j, k, hij, hjk, hik, hsum⟩
     obtain ⟨hxij, hxjk, hxik⟩ := hno_same_val i j k hij hjk hik hsum
     obtain ⟨ri, hri, hxi⟩ := hruns_mem i
@@ -916,13 +887,11 @@ theorem eval_realThreeSum4Linear (n : ℕ) (x : Fin n → ℝ) :
         obtain ⟨hdne, hxd⟩ := (hspec.valid r hr).dup_spec d hdp
         have hq_ne_d : q.rep ≠ d := by
           intro heq
-          have hxrq : x q.rep = x r.rep := by rw [heq, hxd]
           obtain ⟨iq, hiq, rfl⟩ := List.mem_iff_getElem.mp hq
           obtain ⟨ir, hir, rfl⟩ := List.mem_iff_getElem.mp hr
-          rcases lt_trichotomy iq ir with hlt | rfl | hgt
-          · exact ne_of_lt (List.pairwise_iff_getElem.mp hspec.pairwise_lt iq ir hiq hir hlt) hxrq
-          · exact hne rfl
-          · exact ne_of_gt (List.pairwise_iff_getElem.mp hspec.pairwise_lt ir iq hir hiq hgt) hxrq
+          have hne_idx : (⟨iq, hiq⟩ : Fin runs.length) ≠ ⟨ir, hir⟩ := fun h =>
+            hne (by cases h; rfl)
+          exact distinct_vals_of_strict_pairwise x runs hspec.pairwise_lt hne_idx (by rw [heq, hxd])
         exact ⟨r.rep, d, q.rep, hdne.symm, hq_ne_d.symm, hne.symm, by linarith⟩
       · -- Case 3: all solution triples must have three pairwise distinct values.
         simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte]
@@ -938,19 +907,12 @@ theorem eval_realThreeSum4Linear (n : ℕ) (x : Fin n → ℝ) :
               (fun a => hspec.covers a (List.mem_finRange a)) hno_same_val)
         · rw [dite_eq_right hR]
           simp only [FreeM.eval_pure, Bool.false_eq_true, false_iff]
-          rintro ⟨i, j, k, hij, hjk, hik, hsum⟩
-          obtain ⟨hxij, hxjk, hxik⟩ := hno_same_val i j k hij hjk hik hsum
-          obtain ⟨ri, hri, hxi⟩ := hspec.covers i (List.mem_finRange i)
-          obtain ⟨rj, hrj, hxj⟩ := hspec.covers j (List.mem_finRange j)
-          obtain ⟨rk, hrk, hxk⟩ := hspec.covers k (List.mem_finRange k)
-          have hne_ij : ri ≠ rj := fun h => hxij (by rw [hxi, hxj, h])
-          have hne_jk : rj ≠ rk := fun h => hxjk (by rw [hxj, hxk, h])
-          have hne_ik : ri ≠ rk := fun h => hxik (by rw [hxi, hxk, h])
-          have hri' : ri ∈ runs.toFinset := List.mem_toFinset.mpr hri
-          have hrj' : rj ∈ runs.toFinset := List.mem_toFinset.mpr hrj
-          have hrk' : rk ∈ runs.toFinset := List.mem_toFinset.mpr hrk
-          have hle := List.toFinset_card_le runs
-          have h3 : 3 ≤ runs.toFinset.card := by finset_card
+          intro h
+          obtain ⟨a, b, c, ⟨hab, hbc, hac⟩, _⟩ := (distinctThreeSum_case3_iff x runs
+            hspec.pairwise_lt (fun a => hspec.covers a (List.mem_finRange a)) hno_same_val).mpr h
+          have := Fin.val_ne_of_ne hab
+          have := Fin.val_ne_of_ne hbc
+          have := Fin.val_ne_of_ne hac
           omega
   · simp only [hn, ↓reduceDIte, FreeM.eval_pure, Bool.false_eq_true, false_iff,
       HasDistinctThreeSum, not_exists]
@@ -988,73 +950,45 @@ private lemma distinctThreeSum_countQueries_nat_le {n : ℕ} (hn3 : 3 ≤ n) (x 
   unfold realThreeSum4Linear
   simp only [hn3, ↓reduceDIte, FreeM.countQueries_bind, eval_weakenLinear,
     countQueries_weakenLinear]
-  set runs := compressedCoordRuns x
-  set R := runs.length
   obtain ⟨hspec, hruns_len, hruns_q⟩ := compressRuns_sorted_spec (by omega) x
+  set runs := compressedCoordRuns x
   have hq_sort := countQueries_sortIndicesByLinear_le (fun i : Fin n => LinearQuery.coord i) x
   have hq_zero := countQueries_searchSortedFiltered_le (by decide : 1 + 0 ≤ 4)
     (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0) (fun r => r.hasThree)
     runs x
   have hq_dup := (checkDupRuns_spec x runs hspec.pairwise_lt runs).2
+  set pZero := searchSortedFiltered (by decide : 1 + 0 ≤ 4)
+    (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
+    (fun r => r.hasThree) runs
+  set pDup := checkDupRuns runs runs
   have hlog_r : Nat.log 2 runs.length ≤ Nat.log 2 n := Nat.log_mono_right (b := 2) hruns_len
-  have hq_zero' : (searchSortedFiltered (by decide : 1 + 0 ≤ 4)
-      (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
-      (fun r => r.hasThree) runs).countQueries (honestLinearOracle x) ≤ Nat.log 2 n + 2 := by
+  have hq_zero' : pZero.countQueries (honestLinearOracle x) ≤ Nat.log 2 n + 2 := by
     split_ifs at hq_zero <;> omega
-  have hq_dup' : (checkDupRuns runs runs).countQueries (honestLinearOracle x) ≤
-      n * (Nat.log 2 n + 2) :=
+  have hq_dup' : pDup.countQueries (honestLinearOracle x) ≤ n * (Nat.log 2 n + 2) :=
     hq_dup.trans (Nat.mul_le_mul hruns_len (by split_ifs <;> omega))
   have hpref := distinctThreeSum_prefix_nat_le hn3
+  dsimp only [sortedCoordIndices] at hruns_q
   refine ⟨hruns_len, ?_⟩
-  by_cases hz : (searchSortedFiltered (by decide : 1 + 0 ≤ 4)
-      (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
-      (fun r => r.hasThree) runs).eval (honestLinearOracle x) = true
-  · rw [ite_eq_left hz, FreeM.countQueries_pure]
-    change (sortIndicesByLinear (fun i : Fin n => LinearQuery.coord i)).countQueries _ +
-      ((compressRuns (sortedCoordIndices x)).countQueries _ +
-        ((searchSortedFiltered (by decide : 1 + 0 ≤ 4)
-          (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
-          (fun r => r.hasThree) runs).countQueries _ + 0)) ≤ _
+  by_cases hz : pZero.eval (honestLinearOracle x) = true
+  · simp only [hz, ↓reduceIte, FreeM.countQueries_pure, add_zero]
     omega
-  · rw [ite_eq_right hz, FreeM.countQueries_bind]
-    by_cases hd : (checkDupRuns runs runs).eval (honestLinearOracle x) = true
-    · rw [ite_eq_left hd, FreeM.countQueries_pure, add_zero]
-      change (sortIndicesByLinear (fun i : Fin n => LinearQuery.coord i)).countQueries _ +
-        ((compressRuns (sortedCoordIndices x)).countQueries _ +
-          ((searchSortedFiltered (by decide : 1 + 0 ≤ 4)
-            (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
-            (fun r => r.hasThree) runs).countQueries _ +
-            (checkDupRuns runs runs).countQueries _)) ≤ _
+  · simp only [Bool.eq_false_iff.mpr hz, Bool.false_eq_true, ↓reduceIte, FreeM.countQueries_bind]
+    by_cases hd : pDup.eval (honestLinearOracle x) = true
+    · simp only [hd, ↓reduceIte, FreeM.countQueries_pure, add_zero]
       omega
-    · rw [ite_eq_right hd]
-      by_cases hR : 3 ≤ R
-      · have hR' : 3 ≤ runs.length := hR
-        rw [dite_eq_left hR', ite_eq_left hR]
-        have hcase3 := (realThreeSum4Linear_case3_spec x runs hR' hspec.pairwise_lt).2
+    · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte]
+      by_cases hR : 3 ≤ runs.length
+      · have hcase3 := (realThreeSum4Linear_case3_spec x runs hR hspec.pairwise_lt).2
         have hclog_mR := clog_gpBlock_le (R := runs.length) (by omega) hruns_len
         have hm1 : 2 * n * Nat.clog 2 (gpDiffCount runs.length (gpBlockSize runs.length) + 1) ≤
             2 * n * (2 * logParam n + 1) := Nat.mul_le_mul_left (2 * n) hclog_mR
-        change (sortIndicesByLinear (fun i : Fin n => LinearQuery.coord i)).countQueries _ +
-          ((compressRuns (sortedCoordIndices x)).countQueries _ +
-            ((searchSortedFiltered (by decide : 1 + 0 ≤ 4)
-              (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
-              (fun r => r.hasThree) runs).countQueries _ +
-              ((checkDupRuns runs runs).countQueries _ +
-                (threeSumCase3Prog runs hR').countQueries _))) ≤
-          (2 * n * logParam n + 3 * n) +
-          (2 * n * (2 * logParam n + 1) +
-            (2 * (gpDiffCount runs.length (gpBlockSize runs.length) - 1) +
-              runs.length * ((2 * gpGridSize runs.length (gpBlockSize runs.length) - 1) *
-                (Nat.log 2 (gpBlockSize runs.length * gpBlockSize runs.length) + 3))))
+        simp only [hR, ↓reduceIte]
+        dsimp only [runs, compressedCoordRuns, sortedCoordIndices] at hR hcase3 hm1 ⊢
+        rw [dite_eq_left hR]
         omega
-      · have hR' : ¬ (3 ≤ runs.length) := hR
-        rw [dite_eq_right hR', ite_eq_right hR, FreeM.countQueries_pure, add_zero, add_zero]
-        change (sortIndicesByLinear (fun i : Fin n => LinearQuery.coord i)).countQueries _ +
-          ((compressRuns (sortedCoordIndices x)).countQueries _ +
-            ((searchSortedFiltered (by decide : 1 + 0 ≤ 4)
-              (fun r : ValueRun n => LinearQuery.coord r.rep) (LinearQuery.zero n 0)
-              (fun r => r.hasThree) runs).countQueries _ +
-              (checkDupRuns runs runs).countQueries _)) ≤ _
+      · simp only [hR, ↓reduceIte]
+        dsimp only [runs, compressedCoordRuns, sortedCoordIndices] at hR
+        rw [dite_eq_right hR, FreeM.countQueries_pure, add_zero]
         omega
 
 /-- Subquadratic query bound for 4-linear distinct-position Real 3SUM:

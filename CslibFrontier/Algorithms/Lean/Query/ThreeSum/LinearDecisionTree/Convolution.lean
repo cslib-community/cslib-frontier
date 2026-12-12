@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.ThreeSum
 public import CslibFrontier.Algorithms.ThreeSum.Convolution
 import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Bounds
+import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.SortSearch
 import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Staircase
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -514,11 +516,10 @@ private lemma conv3Sum_real_bound_one {n_vars : ℕ}
     Finset.univ (fun _ _ h => absurd (Finset.mem_univ _) h)
     (fun _ _ h => absurd (Finset.mem_univ _) h) x).2
   have h1 : (convSearchCore (by omega : 0 < 1) U V W).countQueries (honestLinearOracle x) ≤ 20 := by
-    have hc : Nat.clog 2 1 = 0 := by decide
     have hl : Nat.log 2 1 = 0 := by decide
-    unfold gpDiffCount gpGridSize at hq
-    rw [gpBlockSize_one] at hq
-    simp only [Nat.add_sub_cancel, Nat.div_one, Nat.sub_self, mul_zero, zero_add, hc, hl] at hq
+    refine nat_le_of_gp_one ?_ hq
+    unfold gpGridSize
+    rw [gpBlockSize_one, hl]
     omega
   simpa only [Nat.cast_ofNat] using real_le_of_le_const_sqrt (c := 20) h1
 
@@ -586,7 +587,7 @@ theorem countQueries_realThreeArrayConv3Sum4Linear_le {n : ℕ} (A B C : Fin n �
       (fun i j hj => Concat3.coord_supp (by simp only [Concat3.idxB]; omega) hj)
       (concat3 A B C)).2
     have h4 : 2 * (2 * (n + 2)) = 4 * (n + 2) := by ring
-    rw [Concat3.card_firstTwo (n + 2), h4] at hq
+    rw [Fin.card_filter_val_lt_of_le (by omega : 2 * (n + 2) ≤ 3 * (n + 2)), h4] at hq
     exact hq
 
 /-- Deterministic 4-linear decision tree for one-array Real & Integer Convolution-3SUM. -/

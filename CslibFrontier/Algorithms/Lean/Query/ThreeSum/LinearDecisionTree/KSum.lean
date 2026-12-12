@@ -400,8 +400,9 @@ private theorem oddKSum_nL_le_X {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n)
   have hn_le_N : (n : ℝ) ≤ ((n ^ r : ℕ) : ℝ) := by
     have : n ≤ n ^ r := by simpa only [pow_one] using Nat.pow_le_pow_right (by omega) hr
     exact_mod_cast this
-  have hsqrtL_le_n : Real.sqrt (logParam n : ℝ) ≤ (5 / 4 : ℝ) * Real.sqrt (n : ℝ) :=
-    sqrt_le_mul_sqrt_of_le_sq_mul (by norm_num) (by cast_linarith)
+  have hsqrtL_le_n : Real.sqrt (logParam n : ℝ) ≤ (5 / 4 : ℝ) * Real.sqrt (n : ℝ) := by
+    rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 5 / 4), ← Real.sqrt_mul (by positivity)]
+    exact Real.sqrt_le_sqrt (by cast_linarith)
   have hsq : Real.sqrt (logParam n : ℝ) * Real.sqrt (logParam n : ℝ) = (logParam n : ℝ) :=
     Real.mul_self_sqrt (by positivity)
   have h1 : (n : ℝ) * (logParam n : ℝ) ≤
