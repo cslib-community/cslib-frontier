@@ -165,29 +165,35 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (nSec : ℕ)
 
 /-- Helper certifying a uniform strict-PPT distinguisher on `encDDHOTComposedGuessInput` that XORs
 honest party `0`'s output bit, corrupted party `1`'s output bit, and any polynomial-time Boolean
-predicate on party `1`'s encoded view `DDHOTComposedViewWords`, exercising joint `(view_I, out)`
+predicate on party `1`'s encoded view `PlainViewWords`, exercising joint `(view_I, out)`
 visibility across the external `module` boundary. -/
 private theorem isPPTOn_xorOutputViewBit {F : PrimeOrderGroupFamily}
     {sc₀ : Schedule 2 (otSpec Bool)} {Coins₀ : Fin 2 → Type}
     (encCoins₀ : (i : Fin 2) → Coins₀ i ↪ List Bool)
     (encMsg : sc₀.OuterMessageEncodings)
-    {bitOfView : DDHOTComposedViewWords → Bool}
-    (hbit : ComputableInPolyTime bitOfView encDDHOTComposedViewWords encBool) :
+    {bitOfView : PlainViewWords → Bool}
+    (hbit : ComputableInPolyTime bitOfView encPlainViewWords encBool) :
     IsPPTOn
       (encDDHOTComposedGuessInput (F := F) (fun _ _ => encBitString 1)
         (fun _ => encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (fun _ _ => encBitString 1)
-        (fun _ => encMsg.liftSeqOne sc₀) {1})
+        (fun d => Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) sc₀ encMsg) {1})
       encBool fun y =>
         pure (xor (xor (y.outputs 0 0) (y.outputs 1 0))
           (bitOfView (ddhOTComposedViewWords F (fun _ => encBitString 1)
-            (encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (encMsg.liftSeqOne sc₀)
+            (encUnitComposedCoins (sc₀ := sc₀) encCoins₀)
+            (Schedule.OuterMessageEncodings.compose
+              (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier y.desc)) (fun _ => ()) sc₀ encMsg)
             1 (y.views ⟨1, by decide⟩)))) := by
   let encG := encDDHOTComposedGuessInput (F := F) (fun _ _ => encBitString 1)
     (fun _ => encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (fun _ _ => encBitString 1)
-    (fun _ => encMsg.liftSeqOne sc₀) {1}
+    (fun d => Schedule.OuterMessageEncodings.compose
+      (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) sc₀ encMsg) {1}
   have hout := (encDDHOTComposedGuessInput_outputs_polyTime (F := F) (fun _ _ => encBitString 1)
     (fun _ => encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (fun _ _ => encBitString 1)
-    (fun _ => encMsg.liftSeqOne sc₀) {1} .id').of_enc_eq
+    (fun d => Schedule.OuterMessageEncodings.compose
+      (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) sc₀ encMsg)
+    {1} .id').of_enc_eq
     (encD := encDPi fun _ : Fin 2 => encBitString 1)
     (g := fun y => y.outputs) fun _ => rfl
   have hbitAt : ∀ i : Fin 2, ComputableInPolyTime (fun y => y.outputs i 0) encG encBool := fun i =>
@@ -198,13 +204,17 @@ private theorem isPPTOn_xorOutputViewBit {F : PrimeOrderGroupFamily}
   have _ := hbitAt 1
   have hviews := (encDDHOTComposedGuessInput_views_polyTime (F := F) (fun _ _ => encBitString 1)
     (fun _ => encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (fun _ _ => encBitString 1)
-    (fun _ => encMsg.liftSeqOne sc₀) {1} .id').of_enc_eq
-    (encD := encPi encDDHOTComposedViewWords)
+    (fun d => Schedule.OuterMessageEncodings.compose
+      (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) sc₀ encMsg)
+    {1} .id').of_enc_eq
+    (encD := encPi encPlainViewWords)
     (g := fun y (i : ({1} : Finset (Fin 2))) =>
       ddhOTComposedViewWords F (fun _ => encBitString 1)
-        (encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (encMsg.liftSeqOne sc₀)
+        (encUnitComposedCoins (sc₀ := sc₀) encCoins₀)
+        (Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier y.desc)) (fun _ => ()) sc₀ encMsg)
         i.val (y.views i)) fun _ => rfl
-  have _ := (ComputableInPolyTime.pi_apply encDDHOTComposedViewWords
+  have _ := (ComputableInPolyTime.pi_apply encPlainViewWords
     (⟨1, by decide⟩ : ({1} : Finset (Fin 2)))).comp hviews
   realize_ppt
 
@@ -219,14 +229,18 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH s
     let D : (nSec : ℕ) → (d : F.Desc) → _ → ProbComp Bool := fun _ d r =>
       let vw := ddhOTComposedViewWords F (fun _ => encBitString 1)
         (encUnitComposedCoins (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit))
-        ((gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit).liftSeqOne _)
+        (Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) _
+          (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit))
         1 (r.1 ⟨1, by decide⟩)
       pure (xor (xor (r.2 0 0) (r.2 1 0)) ((vw.received.headD []).headD false))
     let DR : (nSec : ℕ) → (d : F.Desc) → _ → ProbComp Bool := fun _ d r =>
       let vw := ddhOTComposedViewWords F (fun _ => encBitString 1)
         (encUnitComposedCoins (gmwOT12RandomizedCoinsEnc 2 1 1 1 twoPartyMaskCircuit))
-        ((gmwOT12MessageEncodings 2 (1 + 1) 1
-          (twoPartyMaskCircuit.comp (xorPreludeCircuit 2 1 1))).liftSeqOne _)
+        (Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) _
+          (gmwOT12MessageEncodings 2 (1 + 1) 1
+            (twoPartyMaskCircuit.comp (xorPreludeCircuit 2 1 1))))
         1 (r.1 ⟨1, by decide⟩)
       pure (xor (xor (r.2 0 0) (r.2 1 0)) (vw.coins.headD false))
     (Negligible fun nSec =>
