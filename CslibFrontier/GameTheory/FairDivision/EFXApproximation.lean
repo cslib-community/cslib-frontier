@@ -36,6 +36,9 @@ For every integer `K ≥ 6` the exclusion holds when `α > 2/3 + 1/K`.
 ## Main results
 
 * `ApproximateCounterexample.not_isApproximateEFX_and_isParetoOptimal`: the parameterized exclusion.
+* `ApproximateCounterexample.exists_isApproximateEFX_and_isParetoOptimal_iff`: original tightness
+  characterization showing that for every `K ≥ 6` and real `α`, `valuation K` admits a complete
+  `α`-EFX and Pareto optimal allocation if and only if `α ≤ 2/3 + 1/K`.
 * `ApproximateCounterexample.exists_counterexample`: the arbitrary-real-factor endpoint.
 
 The proof uses symbolic certificates, not a bound on `K`: write `K = 6 + z` and check
@@ -199,6 +202,14 @@ private instance (n : ℕ) : Decidable (verified n) := by
   unfold verified
   infer_instance
 
+private theorem bundleVal_sdiff_ofAssignment {K : ℕ} (a : Allocation) (i : Fin 4) (g : Fin 9) :
+    (valuation K).bundleVal i ((BundleAllocation.ofAssignment a).bundle (a g) \ {g}) =
+      bundleValue (values K) a i (a g) - values K i g := by
+  have h := (valuation K).bundleVal_sdiff_singleton_add (i := i)
+    ((BundleAllocation.mem_ofAssignment (f := a) (g := g)).mpr rfl)
+  rw [AdditiveValuation.bundleVal_ofAssignment] at h
+  exact Nat.eq_sub_of_add_eq h
+
 private theorem violation_not_approximateEFX {K : ℕ} (hK : 6 ≤ K)
     {α : ℝ} (hα : 2 / 3 + 1 / (K : ℝ) < α) (a : Allocation)
     (hv : violation a) :
@@ -207,19 +218,9 @@ private theorem violation_not_approximateEFX {K : ℕ} (hK : 6 ≤ K)
   simp only [violation, violates, utility_eq] at hv
   obtain ⟨i, g, _, hij, hr, h0, h1, h2⟩ := hv
   intro ha
-  have hg : g ∈ (BundleAllocation.ofAssignment a).bundle (a g) :=
-    BundleAllocation.mem_ofAssignment.mpr rfl
-  have hfair := ha i (a g) hij g hg
-  have hrem := (valuation K).bundleVal_sdiff_singleton_add (i := i) hg
-  rw [AdditiveValuation.bundleVal_ofAssignment] at hrem
-  change _ + values K i g = bundleValue (values K) a i (a g) at hrem
-  have hrem' : (valuation K).bundleVal i
-      ((BundleAllocation.ofAssignment a).bundle (a g) \ {g}) =
-        bundleValue (values K) a i (a g) - values K i g := by omega
-  rw [AdditiveValuation.toMonotoneValuation_val, AdditiveValuation.toMonotoneValuation_val,
-    hrem', AdditiveValuation.bundleVal_ofAssignment] at hfair
-  change α * ((bundleValue (values K) a i (a g) - values K i g : ℕ) : ℝ) ≤
-    (bundleValue (values K) a i i : ℝ) at hfair
+  have hfair := ha i (a g) hij g (BundleAllocation.mem_ofAssignment.mpr rfl)
+  simp only [AdditiveValuation.toMonotoneValuation_val, bundleVal_sdiff_ofAssignment,
+    AdditiveValuation.bundleVal_ofAssignment, ← bundleValue.eq_def] at hfair
   rw [removed_affine hK, bundle_affine hK] at hfair
   let u := bundleValue (values 6) a i i
   let t := bundleValue slope a i i
@@ -297,122 +298,99 @@ theorem not_isApproximateEFX_and_isParetoOptimal {K : ℕ} (hK : 6 ≤ K)
   · exact hcontra b hb
 
 -- One assignment achieves the endpoint throughout the parameter range.
-private def endpoint : Allocation := ![2,3,0,1,1,2,0,0,0]
+private def endpoint : Allocation := ![2, 3, 0, 1, 1, 2, 0, 0, 0]
 
 -- Charge the large goods three units, each ordinary good one, and the two small goods zero.
+private def unitWeight : Fin 9 → ℕ := ![3, 3, 1, 1, 1, 1, 1, 0, 0]
+
 private def units (a : Allocation) (i : Fin 4) : ℕ :=
-  ∑ g : Fin 9, if a g = i then ![3,3,1,1,1,1,1,0,0] g else 0
+  ∑ g : Fin 9, if a g = i then unitWeight g else 0
 
 private theorem units_total (a : Allocation) : ∑ i, units a i = 11 := by
-  unfold units
+  simp only [units]
   rw [sum_comm]
-  simp only [sum_ite_eq, mem_univ, if_true]
-  decide +kernel
+  simp only [sum_ite_eq, mem_univ, ite_true]
+  decide
 
 private theorem utility_cap {K : ℕ} (hK : 6 ≤ K) (a : Allocation) (i : Fin 4) :
     bundleValue (values K) a i i ≤ units a i * K +
       (if a 7 = i then 2 else 0) + (if a 8 = i then if i = 0 then 1 else 2 else 0) := by
-  let w : Fin 9 → ℕ := ![3,3,1,1,1,1,1,0,0]
-  have h (g : Fin 9) : values K i g ≤ w g * K + (if g = 7 then 2 else 0) +
+  have h (g : Fin 9) : values K i g ≤ unitWeight g * K + (if g = 7 then 2 else 0) +
       (if g = 8 then if i = 0 then 1 else 2 else 0) := by
-    fin_cases i <;> fin_cases g <;> simp [values, valuation, w] <;> omega
+    fin_cases i <;> fin_cases g <;> simp [values, valuation, unitWeight] <;> omega
   have hs := Finset.sum_le_sum (s := Finset.univ) fun (g : Fin 9) _ =>
     show (if a g = i then values K i g else 0) ≤
-      (if a g = i then w g else 0) * K +
+      (if a g = i then unitWeight g else 0) * K +
       (if g = 7 then if a g = i then 2 else 0 else 0) +
       (if g = 8 then if a g = i then if i = 0 then 1 else 2 else 0 else 0) from by
         by_cases he : a g = i
-        · simpa only [he, if_true] using h g
+        · simpa only [he, ite_true] using h g
         · simp [he]
-  simpa only [bundleValue, units, w, sum_add_distrib, ← sum_mul, Finset.sum_ite_eq',
-    mem_univ, if_true] using hs
+  simpa only [bundleValue, units, sum_add_distrib, ← sum_mul, Finset.sum_ite_eq',
+    mem_univ, ite_true] using hs
 
 private theorem endpoint_optimal {K : ℕ} (hK : 6 ≤ K) :
     (valuation K).toMonotoneValuation.IsParetoOptimal (BundleAllocation.ofAssignment endpoint) := by
   refine ⟨BundleAllocation.isComplete_ofAssignment _, ?_⟩
   rintro ⟨B, hB, hw, j, hj⟩
-  have hm := BundleAllocation.mem_completeAllocationList_iff.mpr hB
-  rw [BundleAllocation.completeAllocationList, List.mem_map] at hm
-  obtain ⟨a, _, rfl⟩ := hm
+  obtain ⟨a, _, rfl⟩ := List.mem_map.mp (BundleAllocation.mem_completeAllocationList_iff.mpr hB)
   simp only [AdditiveValuation.toMonotoneValuation_val, AdditiveValuation.bundleVal_ofAssignment,
     ← bundleValue.eq_def] at hw hj
-  let need : Fin 4 → ℕ := ![2,2,4,3]
+  let need : Fin 4 → ℕ := ![2, 2, 4, 3]
   have hu (i : Fin 4) : bundleValue (values K) endpoint i i =
       need i * K + if i = 0 then 3 else 0 := by
     rw [← utility_eq]
     fin_cases i <;> simp [utility, endpoint, values, valuation, need] <;> omega
   have hl (i : Fin 4) : need i ≤ units a i := by
     by_contra hbad
-    have hlt := lt_of_not_ge hbad
     have h := (hw i).trans (utility_cap hK a i)
     rw [hu] at h
-    have hm := Nat.mul_le_mul_right K (show units a i + 1 ≤ need i from hlt)
+    have hm : (units a i + 1) * K ≤ need i * K := Nat.mul_le_mul_right K (by omega)
     rw [Nat.add_mul, one_mul] at hm
     split_ifs at h <;> omega
-  have he (i : Fin 4) : units a i = need i := by
-    have ht := units_total a
-    have h₀ := hl 0
-    have h₁ := hl 1
-    have h₂ := hl 2
-    have h₃ := hl 3
-    have heq : units a 0 + units a 1 + units a 2 + units a 3 = 11 := by
-      simpa [Fin.sum_univ_succ, Nat.add_assoc] using ht
-    change 2 ≤ units a 0 at h₀
-    change 2 ≤ units a 1 at h₁
-    change 4 ≤ units a 2 at h₂
-    change 3 ≤ units a 3 at h₃
-    fin_cases i <;> simp [need] <;> omega
+  have he (i : Fin 4) : units a i = need i :=
+    ((Finset.sum_eq_sum_iff_of_le fun k _ => hl k).mp
+      (by rw [units_total]; decide) i (mem_univ i)).symm
   have small : a 7 = 0 ∧ a 8 = 0 := by
     have h := (hw 0).trans (utility_cap hK a 0)
     rw [hu, he] at h
     by_cases h₇ : a 7 = 0 <;> by_cases h₈ : a 8 = 0 <;> simp [h₇, h₈] at h ⊢
   have h := hj.trans_le (utility_cap hK a j)
   rw [hu, he, small.1, small.2] at h
-  by_cases hz : j = 0
-  · simp [hz, Nat.add_assoc] at h
-  · simp [hz, Ne.symm hz] at h
+  rcases eq_or_ne j 0 with rfl | hz
+  · simp [Nat.add_assoc] at h
+  · simp [hz, hz.symm] at h
 
 private theorem endpoint_fair {K : ℕ} (hK : 6 ≤ K) :
     (valuation K).toMonotoneValuation.IsApproximateEFX (2 / 3 + 1 / (K : ℝ))
       (BundleAllocation.ofAssignment endpoint) := by
   intro i j hij g hg
-  have hgj := BundleAllocation.mem_ofAssignment.mp hg
-  subst j
+  obtain rfl := BundleAllocation.mem_ofAssignment.mp hg
   have hc : ∀ (i : Fin 4) (g : Fin 9), i ≠ endpoint g →
       let u := utility (values 6) endpoint i i
       let t := utility slope endpoint i i
       let r := utility (values 6) endpoint i (endpoint g) - values 6 i g
       let s := utility slope endpoint i (endpoint g) - slope i g
-      15*r ≤ 18*u ∧ 2*r+15*s ≤ 3*u+18*t ∧ 2*s ≤ 3*t := by
+      15 * r ≤ 18 * u ∧ 2 * r + 15 * s ≤ 3 * u + 18 * t ∧ 2 * s ≤ 3 * t := by
     decide +kernel
-  have h := hc i g hij
-  simp only [utility_eq] at h
-  obtain ⟨h₀, h₁, h₂⟩ := h
-  have hr := (valuation K).bundleVal_sdiff_singleton_add (i := i) hg
-  rw [AdditiveValuation.bundleVal_ofAssignment] at hr
-  change _ + values K i g = bundleValue (values K) endpoint i (endpoint g) at hr
-  have hrem : (valuation K).bundleVal i
-      ((BundleAllocation.ofAssignment endpoint).bundle (endpoint g) \ {g}) =
-        bundleValue (values K) endpoint i (endpoint g) - values K i g := by omega
-  rw [AdditiveValuation.toMonotoneValuation_val, AdditiveValuation.toMonotoneValuation_val,
-    hrem, AdditiveValuation.bundleVal_ofAssignment]
-  change _ ≤ (bundleValue (values K) endpoint i i : ℝ)
+  obtain ⟨h₀, h₁, h₂⟩ := by simpa only [utility_eq] using hc i g hij
+  simp only [AdditiveValuation.toMonotoneValuation_val, bundleVal_sdiff_ofAssignment,
+    AdditiveValuation.bundleVal_ofAssignment, ← bundleValue.eq_def]
   rw [removed_affine hK, bundle_affine hK]
-  have hk : (0 : ℝ) < K := by exact_mod_cast (show 0 < K by omega)
-  have hs : (K : ℝ) = 6 + ((K-6 : ℕ) : ℝ) := by
-    exact_mod_cast (show K = 6 + (K-6) by omega)
-  have hp := Nat.mul_le_mul_left (K-6) h₁
-  have hq := Nat.mul_le_mul_left ((K-6)^2) h₂
+  have hk : (0 : ℝ) < K := by positivity
+  have hs : (K : ℝ) = 6 + ((K - 6 : ℕ) : ℝ) := by exact_mod_cast (by omega : K = 6 + (K - 6))
+  have hnat := Nat.add_le_add (Nat.add_le_add h₀ (Nat.mul_le_mul_left (K - 6) h₁))
+    (Nat.mul_le_mul_left ((K - 6) ^ 2) h₂)
+  have hr' : (_ : ℝ) ≤ _ := (Nat.cast_le (α := ℝ)).mpr hnat
+  push_cast at hr' ⊢
   field_simp
   rw [hs]
-  push_cast
-  have hnat := Nat.add_le_add (Nat.add_le_add h₀ hp) hq
-  have hr' := (Nat.cast_le (α := ℝ)).mpr hnat
-  push_cast at hr'
   linarith only [hr']
 
-/-- Exact endpoint for the nine-good family. The same allocation attains the bound for
-all `K ≥ 6`. Its utility vector is `(2K + 3, 2K, 4K, 3K)`. -/
+/-- Original tightness characterization for `valuation K`: for every `K ≥ 6` and real `α`,
+there exists a complete allocation that is both `α`-EFX and Pareto optimal if and only if
+`α ≤ 2 / 3 + 1 / K`. For all `K ≥ 6`, the same allocation attains the threshold `2 / 3 + 1 / K`
+with utility vector `(2K + 3, 2K, 4K, 3K)`. -/
 theorem exists_isApproximateEFX_and_isParetoOptimal_iff {K : ℕ} (hK : 6 ≤ K) (α : ℝ) :
     (∃ A, (valuation K).toMonotoneValuation.IsApproximateEFX α A ∧
       (valuation K).toMonotoneValuation.IsParetoOptimal A) ↔ α ≤ 2 / 3 + 1 / (K : ℝ) := by
@@ -424,6 +402,22 @@ theorem exists_isApproximateEFX_and_isParetoOptimal_iff {K : ℕ} (hK : 6 ≤ K)
     intro i j hij g hg
     exact (mul_le_mul_of_nonneg_right h (Nat.cast_nonneg _)).trans
       (endpoint_fair hK i j hij g hg)
+
+-- Concrete regime check at `K = 6` (`2 / 3 + 1 / 6 = 5 / 6`): `endpoint` achieves the sharp
+-- threshold with positive utilities `(15, 12, 24, 18)`, whereas `α = 1` is infeasible.
+private example :
+    (fun i : Fin 4 =>
+      (valuation 6).bundleVal i ((BundleAllocation.ofAssignment endpoint).bundle i)) =
+        ![15, 12, 24, 18] ∧
+      (∃ A, (valuation 6).toMonotoneValuation.IsApproximateEFX (5 / 6) A ∧
+        (valuation 6).toMonotoneValuation.IsParetoOptimal A) ∧
+      ¬ ∃ A, (valuation 6).toMonotoneValuation.IsApproximateEFX 1 A ∧
+        (valuation 6).toMonotoneValuation.IsParetoOptimal A := by
+  refine ⟨by decide, ?_, ?_⟩
+  · exact (exists_isApproximateEFX_and_isParetoOptimal_iff (by decide) _).2 (by push_cast; linarith)
+  · rw [exists_isApproximateEFX_and_isParetoOptimal_iff (by decide)]
+    push_cast
+    linarith
 
 /-- Archimedean choice supplies a valid integer parameter for every real factor above `2/3`.
 There is no restriction to rational approximation factors or to a fixed finite set of parameters. -/
