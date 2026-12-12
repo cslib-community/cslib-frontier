@@ -75,8 +75,8 @@ namespace Cslib.ProbOracleComp
 
 open OracleComp
 
-/-- Sampling a fair-bit tape and then running a query-bounded verifier charges the bits
-and the external queries separately. -/
+/-- Sampling a fair-bit tape of length `n` and then running a verifier that is query-bounded on
+tapes of length `n` charges the bits and the external queries separately. -/
 theorem isCostBounded_sampleList_bind_liftRight {ι α : Type} {spec : OracleSpec ι}
     (n : ℕ) {verify : List Bool → OracleComp spec α} {q : ℕ}
     (h : ∀ tape, tape.length = n → (verify tape).IsQueryBounded q)
