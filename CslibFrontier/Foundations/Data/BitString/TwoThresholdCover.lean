@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.HeavyCover
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -22,11 +21,11 @@ The two reductions benefit from different block sizes.
 ## Main result
 
 * `Cslib.BitString.exists_pair_or_triple_cover` gives an original two-threshold bound.
-  With equal halves, `a ≤ b / 4` and `6 * b + 2 * a < m` suffice for two complementary
+  With equal halves, `4 * a ≤ 3 * b` and `6 * b + 2 * a < m` suffice for two complementary
   patterns occurring more than `a` times each, or three patterns occurring more than
   `b` times each and meeting all eight sides.
 
-The strict inequality `6 * b + 2 * a < m` is sharp. For `b > 0` and `4 * a ≤ b`, split
+The strict inequality `6 * b + 2 * a < m` is sharp. For `b > 0` and `4 * a < 3 * b`, split
 patterns by their first bit. On side zero give the two constant three-bit suffixes
 weight `a` and the other six weight `b`. On side one give the constant suffixes
 weight `3 * b - 2 * a` and the rest weight `a`. All eight sides have mass `6 * b + 2 * a`.
@@ -39,83 +38,74 @@ open Finset
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] (w : (ι → Bool) → ℕ) {m a b : ℕ}
 
-/-- If no complementary pair reaches the first threshold, a single pattern cannot
-account for almost all of one side. Count the four sides opposite that pattern. -/
-private theorem pattern_mass_lt (hι : Fintype.card ι = 4)
+/-- Fixing one bit among four leaves eight patterns. -/
+private theorem card_four_cut_side (hι : Fintype.card ι = 4) (i : ι) (v : Bool) :
+    #{z : ι → Bool | z i = v} = 8 := by
+  rw [show 8 = 2 ^ (4 - 1 : ℕ) by decide]
+  simpa only [Fintype.piFinset_univ, card_univ, Fintype.card_bool, hι] using
+    Fintype.card_filter_piFinset_const_eq_of_mem univ i (mem_univ v)
+
+/-- If one side has no weight above `b`, at most one of its eight weights can be at
+most `a`. Two such weights would leave only six other contributions to its mass. -/
+private theorem eq_of_light_on_side (hι : Fintype.card ι = 4)
     (hside : ∀ i v, m ≤ ∑ x : ι → Bool with x i = v, w x)
-    (hgap : 3 * (∑ x, w x) + 22 * a < 7 * m)
-    (hp : ∀ x, a < w x → w (fun i => !x i) ≤ a) (x : ι → Bool) (hx : a < w x) :
-    w x + 7 * a < m := by
-  let z : ι → Bool := fun i => !x i
-  have hl := card_nsmul_le_sum univ
-    (fun i => ∑ y : ι → Bool with y i = z i, w y) m fun i _ => hside i (z i)
-  rw [card_univ, hι, Nat.nsmul_eq_mul, sum_comm' (t' := univ)
-    (s' := fun y : ι → Bool => univ.filter fun i => y i = z i) fun _ _ => by simp] at hl
-  have hu (y : ι → Bool) :
-      (∑ _i ∈ univ.filter (fun i => y i = z i), w y) + (if y = x then 3 * w x else 0) ≤
-        3 * w y + if y = z then a else 0 := by
-    rw [sum_const, Nat.nsmul_eq_mul]
-    by_cases h : y = x
-    · subst y
-      simp [z]
-    rw [ite_eq_right h, add_zero]
-    by_cases he : y = z
-    · subst y
-      rw [ite_eq_left rfl, filter_true_of_mem fun _ _ => rfl, card_univ, hι]
-      have : w z ≤ a := hp x hx
-      omega
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp he
-    have hs : (univ.filter fun j => y j = z j) ⊂ univ :=
-      ⟨subset_univ _, fun hsub => hi (mem_filter.mp (hsub (mem_univ i))).2⟩
-    have hc := card_lt_card hs
-    rw [card_univ, hι] at hc
-    exact Nat.le_add_right_of_le (Nat.mul_le_mul_right _ (show _ ≤ 3 from Nat.le_of_lt_succ hc))
-  have h := sum_le_sum (s := univ) fun y _ => hu y
-  rw [sum_add_distrib, sum_add_distrib, ← mul_sum] at h
-  simp only [sum_ite_eq', mem_univ, ↓reduceIte] at h
+    (hsmall : 6 * b + 2 * a < m) (i : ι) (v : Bool)
+    (hu : ∀ x, x i = v → w x ≤ b)
+    {x y : ι → Bool} (hx : x i = v) (hy : y i = v) (hxl : w x ≤ a) (hyl : w y ≤ a) :
+    x = y := by
+  by_contra hne
+  let S := univ.filter fun z : ι → Bool => z i = v
+  have hc : #S = 8 := card_four_cut_side hι i v
+  have hx' : x ∈ S := mem_filter.mpr ⟨mem_univ _, hx⟩
+  have hy' : y ∈ S.erase x := mem_erase.mpr ⟨Ne.symm hne, mem_filter.mpr ⟨mem_univ _, hy⟩⟩
+  have hb := sum_le_card_nsmul ((S.erase x).erase y) (fun z => w z) b
+    fun z hz => hu z (mem_filter.mp (mem_of_mem_erase (mem_of_mem_erase hz))).2
+  have hl : m ≤ ∑ z ∈ S, w z := hside i v
+  rw [← sum_erase_add _ w hx', ← sum_erase_add _ w hy'] at hl
+  rw [card_erase_of_mem hy', card_erase_of_mem hx', hc, Nat.nsmul_eq_mul] at hb
   omega
 
-/-- Every side contains two patterns above the first threshold. Their complements
-give two discounts in the upper bound for the opposite side. -/
+/-- A side without a heavy pattern forces all but one pattern on the opposite
+side to be light. Looking across a different coordinate then gives two light
+patterns on a side without a heavy pattern. -/
 private theorem exists_heavy_on_side (hι : Fintype.card ι = 4)
     (hside : ∀ i v, m ≤ ∑ x : ι → Bool with x i = v, w x)
-    (hgap : 3 * (∑ x, w x) + 22 * a < 7 * m) (hsmall : 6 * b + 2 * a < m)
-    (hab : a ≤ b) (hp : ∀ x, a < w x → w (fun i => !x i) ≤ a) (i : ι) (v : Bool) :
+    (hsmall : 6 * b + 2 * a < m) (hab : a ≤ b)
+    (hp : ∀ x, a < w x → w (fun i => !x i) ≤ a) (i : ι) (v : Bool) :
     ∃ x : ι → Bool, b < w x ∧ x i = v := by
-  let S := fun c : Bool => univ.filter fun x : ι → Bool => x i = c
-  have hc (c : Bool) : #(S c) = 8 := by
-    rw [show 8 = 2 ^ (4 - 1 : ℕ) by decide]
-    simpa only [S, Fintype.piFinset_univ, card_univ, Fintype.card_bool, hι] using
-      Fintype.card_filter_piFinset_const_eq_of_mem univ i (mem_univ c)
-  obtain ⟨y, hy, hy'⟩ : ∃ y ∈ S (!v), a < w y := by
-    by_contra! hn
-    have hu := sum_le_card_nsmul _ (fun x => w x) a hn
-    rw [hc, Nat.nsmul_eq_mul] at hu
-    have := (hside i (!v)).trans hu
-    omega
-  obtain ⟨z, hz, hz'⟩ : ∃ z ∈ (S (!v)).erase y, a < w z := by
-    by_contra! hn
-    have hu := sum_le_card_nsmul _ (fun x => w x) a hn
-    rw [card_erase_of_mem hy, hc, Nat.nsmul_eq_mul] at hu
-    have hl : m ≤ ∑ x ∈ S (!v), w x := hside i (!v)
-    rw [← sum_erase_add _ w hy] at hl
-    have := pattern_mass_lt w hι hside hgap hp y hy'
-    omega
-  let f := fun (x : ι → Bool) (j : ι) => !x j
-  have hinv : Function.Involutive f := fun x => funext fun j => Bool.not_not (x j)
-  have flip (x) (hx : x ∈ S (!v)) : f x ∈ S v :=
-    mem_filter.mpr ⟨mem_univ _, by simp [f, (mem_filter.mp hx).2]⟩
-  have hyf := flip y hy
-  have hzf := mem_erase.mpr ⟨hinv.injective.ne (mem_erase.mp hz).1, flip z (mem_erase.mp hz).2⟩
   by_contra! hn
-  have hu := sum_le_card_nsmul (((S v).erase (f y)).erase (f z)) (fun x => w x) b
-    fun x hx => le_of_not_gt fun h => hn x h (mem_filter.mp (mem_erase.mp (mem_erase.mp hx).2).2).2
-  have hl : m ≤ ∑ x ∈ S v, w x := hside i v
-  rw [← sum_erase_add _ w hyf, ← sum_erase_add _ w hzf] at hl
-  rw [card_erase_of_mem hzf, card_erase_of_mem hyf, hc, Nat.nsmul_eq_mul] at hu
-  have hfy : w (f y) ≤ a := hp y hy'
-  have hfz : w (f z) ≤ a := hp z hz'
-  omega
+  have hu (x : ι → Bool) (hx : x i = v) : w x ≤ b := le_of_not_gt fun h => hn x h hx
+  have : Nontrivial ι := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
+  obtain ⟨j, hji⟩ := exists_ne i
+  let f := fun (x : ι → Bool) (k : ι) => !x k
+  have hf : Function.Involutive f := fun x => funext fun k => Bool.not_not (x k)
+  have unique {x y : ι → Bool} (hx : x i ≠ v) (hy : y i ≠ v)
+      (hx' : a < w x) (hy' : a < w y) : x = y := by
+    apply hf.injective
+    apply eq_of_light_on_side w hι hside hsmall i v hu _ _ (hp x hx') (hp y hy')
+    · cases v <;> simpa [f] using hx
+    · cases v <;> simpa [f] using hy
+  obtain ⟨x, hx, hx'⟩ : ∃ x : ι → Bool, x i ≠ v ∧ a < w x := by
+    by_contra! h
+    have hle := sum_le_card_nsmul (univ.filter fun x : ι → Bool => x i = !v) (fun x => w x) a
+      fun x hx => h x (by simp [(mem_filter.mp hx).2])
+    rw [card_four_cut_side hι, Nat.nsmul_eq_mul] at hle
+    have := (hside i (!v)).trans hle
+    omega
+  let y := Function.update x j (!x j)
+  have hy : y i ≠ v := by simpa [y, Ne.symm hji] using hx
+  have low (z : ι → Bool) (hz : z j = !x j) (hi : z i ≠ v) : w z ≤ a := by
+    by_contra! hb
+    have he := unique hx hi hx' hb
+    simp [← he] at hz
+  have hub (z : ι → Bool) (hz : z j = !x j) : w z ≤ b := by
+    by_cases hi : z i = v
+    · exact hu z hi
+    · exact (low z hz hi).trans hab
+  have hyj : y j = !x j := by simp [y]
+  have he : f x = y := eq_of_light_on_side w hι hside hsmall j (!x j) hub
+    rfl hyj (hp x hx') (low y hyj hy)
+  simpa [f, y, Ne.symm hji] using congrFun he i
 
 /-- Add the same mass to both ends of every pair containing a heavy pattern.
 Every side gains the same amount. The lighter ends stay below the heavy threshold. -/
@@ -170,7 +160,7 @@ the first threshold or a covering triple above both thresholds. Either threshold
 zero. The strict second inequality is sharp, including for equal halves. -/
 public theorem exists_pair_or_triple_cover (hι : Fintype.card ι = 4)
     (hside : ∀ i v, m ≤ ∑ x : ι → Bool with x i = v, w x)
-    (hgap : 3 * (∑ x, w x) + 22 * a < 7 * m) (hsmall : 6 * b + 2 * a < m) :
+    (hgap : (∑ x, w x) + 9 * max a b + 8 * a < 4 * m) (hsmall : 6 * b + 2 * a < m) :
     (∃ x, a < w x ∧ a < w (fun i => !x i)) ∨
       ∃ s : Finset (ι → Bool), #s = 3 ∧ (∀ x ∈ s, max a b < w x) ∧ (∀ i v, ∃ x ∈ s, x i = v) := by
   by_cases h : ∃ x, a < w x ∧ a < w (fun i => !x i)
@@ -188,10 +178,10 @@ public theorem exists_pair_or_triple_cover (hι : Fintype.card ι = 4)
   obtain ⟨s, hs, hw, hc⟩ : ∃ s : Finset (ι → Bool), #s < 4 ∧ (∀ x ∈ s, B < w x) ∧
       (∀ i v, ∃ x ∈ s, x i = v) := by
     by_cases hcard : 4 ≤ #{x | B < w x}
-    · exact exists_small_cover_of_four_heavy w hι hside h hab (by omega) hcard
+    · exact exists_small_cover_of_four_heavy w hι hside h hab hgap hcard
     refine ⟨univ.filter fun x => B < w x, lt_of_not_ge hcard,
       fun _ hx => (mem_filter.mp hx).2, fun j v => ?_⟩
-    obtain ⟨x, hx, he⟩ := exists_heavy_on_side w hι hside hgap hB hab h j v
+    obtain ⟨x, hx, he⟩ := exists_heavy_on_side w hι hside hB hab h j v
     exact ⟨x, mem_filter.mpr ⟨mem_univ _, hx⟩, he⟩
   refine Or.inr ⟨s, le_antisymm (Nat.le_of_lt_succ hs) ?_, hw, hc⟩
   obtain ⟨x, hx, hxi⟩ := hc i true
