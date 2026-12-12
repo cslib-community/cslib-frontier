@@ -404,13 +404,15 @@ traces and derives the bound on the full tree depth, rather than assuming a simu
 connects these results: for any outer relation and protocol `p`, the polynomial family above
 admits a correct decision tree `t` with `B ^ (31 * t.depth) ≤ 8 ^ (2 * p.depth)`.
 This endpoint has no assumed safety, full-range or simulation guarantees.
-[Lifting/LogarithmicLifting](../../CslibFrontier/Computability/Communication/Lifting/LogarithmicLifting.lean)
-covers every positive discrepancy exponent `η`. Its `exists_general_lifting_parameter`
+[Lifting/ExponentLifting](../../CslibFrontier/Computability/Communication/Lifting/ExponentLifting.lean)
+now covers every positive discrepancy exponent `η`. Its `exists_general_lifting_parameter`
 chooses an integer `1 ≤ k ≤ 1/(2η)+1`, uniformly over all input dimensions and relations.
 For `n ≥ 2`, any nonempty alphabet of size `m ≥ n^(2048k²)`, and any gadget with discrepancy
 at most `m^(-η)`, every correct protocol has a correct decision-tree simulation satisfying
-`m ^ t.depth ≤ 8 ^ (256*k*p.depth)`. Taking logarithms gives
-`t.depth * log₂ m ≤ 768*k*p.depth`, the equivalent bit-length threshold for `m = 2^b`, and the
+`m ^ t.depth ≤ 8 ^ (256*k*p.depth)`. Equivalently, taking logarithms gives
+`t.depth * log₂ m ≤ 768*k*p.depth`.
+[Lifting/LogarithmicLifting](../../CslibFrontier/Computability/Communication/Lifting/LogarithmicLifting.lean)
+checks the logarithmic bound, the equivalent bit-length threshold for `m = 2^b`, and the
 resulting `t.depth*b ≤ 768*k*p.depth`.
 [Lifting/BitStringLifting](../../CslibFrontier/Computability/Communication/Lifting/BitStringLifting.lean)
 exposes this theorem directly for gadgets and protocols on literal `BitString b` inputs.
@@ -426,8 +428,8 @@ Callers can transfer a query lower bound directly, without exhibiting a protocol
 the proof handles infinite communication complexity. Arbitrary output relations retain the
 more general protocol-to-tree simulation above.
 [Lifting/GeneralParameters](../../CslibFrontier/Computability/Communication/Lifting/GeneralParameters.lean)
-uses density levels `m^(1−1/(32k))` and `m^(1−1/(64k))` in its real-base representation, and
-`density_root_parameters` in [Lifting/LogarithmicLifting](../../CslibFrontier/Computability/Communication/Lifting/LogarithmicLifting.lean)
+uses density levels `m^(1−1/(32k))` and `m^(1−1/(64k))` in its real-base representation.
+[Lifting/ExponentParameters](../../CslibFrontier/Computability/Communication/Lifting/ExponentParameters.lean)
 takes a real root of `m`, so this result has no perfect-power restriction on the alphabet.
 This proves the deterministic lifting conclusion of CFKMP Theorem 1.2 with explicit constants;
 randomized lifting and round-sensitive refinements remain open.

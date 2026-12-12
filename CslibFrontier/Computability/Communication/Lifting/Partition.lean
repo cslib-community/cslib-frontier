@@ -97,8 +97,8 @@ abbrev agreeOn (W : Finset (Fin n → Fin m)) (I : Finset (Fin n)) (α : Fin n �
 
 /-- The vectors of `W` are too concentrated on `I`: more than a `τ ^ (-#I)` fraction agrees with
 `α` there. -/
-def Violates (τ : ℝ) (W : Finset (Fin n → Fin m)) (I : Finset (Fin n)) (α : Fin n → Fin m) :
-    Prop :=
+@[expose] def Violates (τ : ℝ) (W : Finset (Fin n → Fin m)) (I : Finset (Fin n))
+    (α : Fin n → Fin m) : Prop :=
   (#W : ℝ) < #(agreeOn W I α) * τ ^ #I
 
 /-- For disjoint `I` and `J`, agreeing with `if i ∈ I then α i else β i` on `I ∪ J` is agreeing

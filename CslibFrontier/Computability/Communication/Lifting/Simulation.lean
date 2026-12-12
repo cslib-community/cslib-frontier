@@ -293,7 +293,7 @@ end SimState
 /-! ### The simulating decision tree -/
 
 /-- The density-restoring partition used by the simulation. -/
-noncomputable def partitionOf (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) :
+@[expose] noncomputable def partitionOf (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) :
     List (Piece n m) :=
   @dite _ (∃ L, IsPartition τ F X L) (Classical.dec _) (fun h => h.choose) fun _ => []
 
@@ -305,27 +305,27 @@ theorem isPartition_partitionOf {τ : ℝ} (hτ : 0 < τ) (F : Finset (Fin n))
 
 /-- A piece leaving every value `β` on its fixed coordinates possible for a `(4 τ) ^ (-#I)`
 fraction of `Y`. -/
-def GoodPiece (τ : ℝ) (Y : Finset (Fin n → Fin m → Bool)) (q : Piece n m) : Prop :=
+@[expose] def GoodPiece (τ : ℝ) (Y : Finset (Fin n → Fin m → Bool)) (q : Piece n m) : Prop :=
   ∀ β : Fin n → Bool, (#Y : ℝ) ≤ #(allowing Y q.I q.α β) * (4 * τ) ^ #q.I
 
 /-- The answers `ρ'` on `I` and `ρ` elsewhere. -/
-def mergeAnswers (I : Finset (Fin n)) (ρ' ρ : Fin n → Bool) : Fin n → Bool :=
+@[expose] def mergeAnswers (I : Finset (Fin n)) (ρ' ρ : Fin n → Bool) : Fin n → Bool :=
   fun i => if i ∈ I then ρ' i else ρ i
 
 /-- Bob's blocks fixed in Phase II. -/
-noncomputable def fixBlocks (Y : Finset (Fin n → Fin m → Bool)) (I : Finset (Fin n))
+@[expose] noncomputable def fixBlocks (Y : Finset (Fin n → Fin m → Bool)) (I : Finset (Fin n))
     (α : Fin n → Fin m) (β : Fin n → Bool) : Fin n → Fin m → Bool :=
   (exists_fix_blocks Y I α β).choose
 
 namespace SimState
 
 /-- The state after Bob speaks: the larger half of `Y`. -/
-def afterBob (st : SimState n m) (send : (Fin n → Fin m → Bool) → Bool) : SimState n m :=
+@[expose] def afterBob (st : SimState n m) (send : (Fin n → Fin m → Bool) → Bool) : SimState n m :=
   ⟨st.J, st.ρ, st.X, st.Y.filter fun y => send y = bigHalf st.Y send, st.t + 1⟩
 
 /-- The state after Alice speaks and the coordinates of the piece `q` are queried with answers
 `ρ'`. -/
-noncomputable def afterAlice (st : SimState n m) (q : Piece n m) (ρ' : Fin n → Bool) :
+@[expose] noncomputable def afterAlice (st : SimState n m) (q : Piece n m) (ρ' : Fin n → Bool) :
     SimState n m :=
   ⟨st.J ∪ q.I, mergeAnswers q.I ρ' st.ρ, q.P,
     st.Y.filter fun y => ∀ i ∈ q.I, y i = fixBlocks st.Y q.I q.α (mergeAnswers q.I ρ' st.ρ) i,
@@ -486,7 +486,7 @@ end Invariants
 /-! ### The lifting theorem -/
 
 /-- The initial state: nothing queried, all inputs. -/
-def SimState.init (n m : ℕ) : SimState n m :=
+@[expose] def SimState.init (n m : ℕ) : SimState n m :=
   ⟨∅, fun _ => false, univ, univ, 0⟩
 
 /-- When `4 ^ p.depth < (m / τ) ^ n` with `4 ≤ τ` and `320 * n ^ 2 * (Nat.log 2 m + 1) ≤ τ`,

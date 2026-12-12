@@ -31,12 +31,12 @@ open Finset
 variable {n m : ℕ}
 
 /-- Densities indexed by the next speaker: `true` means Alice. -/
-def TurnDense (τ σ : ℝ) (turn : Bool) (F : Finset (Fin n))
+@[expose] def TurnDense (τ σ : ℝ) (turn : Bool) (F : Finset (Fin n))
     (X Y : Finset (Fin n → Fin m)) : Prop :=
   if turn then IsDense σ F X ∧ IsDense τ F Y else IsDense τ F X ∧ IsDense σ F Y
 
 /-- Outside the free coordinates the rectangle realizes the already queried assignment. -/
-def OutputFixed (g : Fin m → Fin m → Bool) (F : Finset (Fin n))
+@[expose] def OutputFixed (g : Fin m → Fin m → Bool) (F : Finset (Fin n))
     (X Y : Finset (Fin n → Fin m)) (ρ : Fin n → Bool) : Prop :=
   ∀ x ∈ X, ∀ y ∈ Y, ∀ i ∉ F, g (x i) (y i) = ρ i
 

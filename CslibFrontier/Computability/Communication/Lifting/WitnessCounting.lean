@@ -41,7 +41,7 @@ structure ConditioningAssignment {α : Type*} (U : Finset α) (m k : ℕ) where
   values : coordinates → Fin m
 
 /-- The finite encoding used to count conditioning assignments. -/
-noncomputable def ConditioningAssignment.equivSigma {α : Type*} (U : Finset α) (m k : ℕ) :
+private noncomputable def ConditioningAssignment.equivSigma {α : Type*} (U : Finset α) (m k : ℕ) :
     ConditioningAssignment U m k ≃
       ((J : ↥(U.powerset.filter fun J => J.card ≤ k)) × (J.val → Fin m)) :=
   open scoped Classical in
@@ -52,10 +52,14 @@ noncomputable def ConditioningAssignment.equivSigma {α : Type*} (U : Finset α)
     left_inv := fun a => by cases a; rfl
     right_inv := fun a => by rcases a with ⟨⟨J, hJ⟩, a⟩; rfl }
 
-open scoped Classical in
+instance {α : Type*} (U : Finset α) (m k : ℕ) :
+    Finite (ConditioningAssignment U m k) :=
+  open scoped Classical in
+  Finite.of_equiv _ (ConditioningAssignment.equivSigma U m k).symm
+
 noncomputable instance {α : Type*} (U : Finset α) (m k : ℕ) :
     Fintype (ConditioningAssignment U m k) :=
-  Fintype.ofEquiv _ (ConditioningAssignment.equivSigma U m k).symm
+  Fintype.ofFinite (ConditioningAssignment U m k)
 
 /-- The exact number of partial conditioning assignments, including thresholds above `U.card`. -/
 theorem card_conditioningAssignment {α : Type*} (U : Finset α) (m k : ℕ) :

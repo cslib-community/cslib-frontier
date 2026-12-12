@@ -80,11 +80,6 @@ open Finset
 
 section LiftedCNF
 
-/-- An unsatisfiable CNF is nonempty, since the empty CNF is vacuously satisfied. -/
-theorem cnf_ne_nil_of_not_satisfiable {V : Type*} {φ : CNF V} (hunsat : ¬ φ.Satisfiable) :
-    φ ≠ [] :=
-  fun h => hunsat ⟨fun _ => false, by subst h; rfl⟩
-
 private theorem eq_of_testBit_fin_eq {b : ℕ} {a₁ a₂ : Fin (2 ^ b)}
     (h : ∀ j : Fin b, a₁.val.testBit j.val = a₂.val.testBit j.val) : a₁ = a₂ :=
   (BitString.equivFin b).symm.injective
@@ -355,7 +350,7 @@ private theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Ty
     refine hD.not_exists_forall_mem ⟨σ, ?_⟩
     rintro _ ⟨J, hJ, rfl⟩
     exact (CNF.holds_toIneqs_iff σ φ).2 hσ J hJ
-  let c₀ : Clause (X ⊕ Y) := φ.head (cnf_ne_nil_of_not_satisfiable hunsat)
+  let c₀ : Clause (X ⊕ Y) := φ.head (CNF.ne_nil_of_not_satisfiable hunsat)
   obtain ⟨hderiv, root, hrootEmpty⟩ := hD
   let wPair (j : Fin k) := exists_weights_not_holds_iff (I j)
   let lhsX : Fin k → (X → Bool) → ℤ := fun j => (wPair j).choose
@@ -394,7 +389,7 @@ theorem exists_triangleDag_of_isSemanticRefutation_ineq {n b k : ℕ} {φ : CNF 
     rintro _ ⟨J, hJ, rfl⟩
     exact (CNF.holds_toIneqs_iff _ _).2 hlifted J hJ
   obtain ⟨TD⟩ := exists_triangleDag_search_of_isSemanticRefutation_ineq hD hI
-  let c₀ : Clause (Fin n) := φ.head (cnf_ne_nil_of_not_satisfiable hunsat)
+  let c₀ : Clause (Fin n) := φ.head (CNF.ne_nil_of_not_satisfiable hunsat)
   refine ⟨{
     aliceWeight := fun v x => TD.aliceWeight v (aliceAssign x)
     bobWeight := fun v y => TD.bobWeight v (bobAssign y)
