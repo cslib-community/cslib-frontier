@@ -16,9 +16,11 @@ public import Mathlib.Data.ZMod.Basic
 
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Analysis.Fourier.Product
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
 import CslibFrontier.Foundations.Combinatorics.Additive.TorusBohrSet
 import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
@@ -106,58 +108,9 @@ open scoped BigOperators
 
 /-! ### Section 0: Analytic, Combinatorial, and `Lᵖ` Helpers -/
 
-lemma nonempty_of_div_card_pos {α : Type*} {A B : Finset α} (hB : B.Nonempty)
+lemma nonempty_of_div_card_pos {α : Type*} {A B : Finset α}
     (h : 0 < (A.card : ℝ) / (B.card : ℝ)) : A.Nonempty :=
-  card_pos.mp (by exact_mod_cast (div_pos_iff_of_pos_right (Nat.cast_pos.mpr hB.card_pos)).mp h)
-
-lemma log_one_add_ge_sub_sq {u : ℝ} (hlo : -(1 / 4 : ℝ) ≤ u) (hhi : u ≤ 1 / 4) :
-    u - u ^ 2 ≤ Real.log (1 + u) := by
-  let g : ℝ → ℝ := fun t => Real.log (1 + t) - (t - t ^ 2)
-  have hderiv : ∀ t ∈ Set.Ioi (-1 : ℝ),
-      HasDerivAt g (t * (1 + 2 * t) / (1 + t)) t := by
-    intro t ht
-    have ht1 : 1 + t ≠ 0 := by
-      have : -1 < t := ht
-      linarith
-    have h1 : HasDerivAt (fun x : ℝ => 1 + x) 1 t :=
-      (hasDerivAt_id t).const_add 1
-    have hlog : HasDerivAt (fun x : ℝ => Real.log (1 + x)) (1 / (1 + t)) t := by
-      simpa using h1.log ht1
-    have hpoly : HasDerivAt (fun x : ℝ => x - x ^ 2) (1 - 2 * t) t := by
-      have hsq : HasDerivAt (fun x : ℝ => x ^ 2) (2 * t) t := by
-        simpa using (hasDerivAt_pow 2 t)
-      exact (hasDerivAt_id t).sub hsq
-    have hsub := hlog.sub hpoly
-    convert hsub using 1
-    field_simp [ht1]
-    ring
-  have hg0 : g 0 = 0 := by simp [g]
-  have hcont {a b : ℝ} (ha : (-1 : ℝ) < a) : ContinuousOn g (Set.Icc a b) := fun t ht =>
-    (hderiv t (Set.mem_Ioi.mpr (by linarith [ht.left]))).continuousAt.continuousWithinAt
-  have hdiff {a b : ℝ} (ha : (-1 : ℝ) < a) : DifferentiableOn ℝ g (interior (Set.Icc a b)) :=
-    fun t ht => by
-      rw [interior_Icc] at ht
-      exact (hderiv t (Set.mem_Ioi.mpr
-        (by linarith [ht.left]))).differentiableAt.differentiableWithinAt
-  have hle : g 0 ≤ g u := by
-    rcases le_or_gt 0 u with hu | hu
-    · have hmono : MonotoneOn g (Set.Icc (0 : ℝ) (1 / 4)) :=
-        monotoneOn_of_deriv_nonneg (convex_Icc 0 (1 / 4)) (hcont (by norm_num))
-          (hdiff (by norm_num)) fun t ht => by
-            rw [interior_Icc] at ht
-            rw [(hderiv t (Set.mem_Ioi.mpr (by linarith [ht.left]))).deriv]
-            have ht0 : 0 ≤ t := ht.left.le; positivity
-      exact hmono ⟨le_rfl, by norm_num⟩ ⟨hu, hhi⟩ hu
-    · have hanti : AntitoneOn g (Set.Icc (-(1 / 4) : ℝ) 0) :=
-        antitoneOn_of_deriv_nonpos (convex_Icc (-(1 / 4)) 0) (hcont (by norm_num))
-          (hdiff (by norm_num)) fun t ht => by
-            rw [interior_Icc] at ht
-            rw [(hderiv t (Set.mem_Ioi.mpr (by linarith [ht.left]))).deriv]
-            exact div_nonpos_of_nonpos_of_nonneg (by nlinarith [ht.left, ht.right])
-              (by linarith [ht.left])
-      exact hanti ⟨hlo, hu.le⟩ ⟨by norm_num, le_rfl⟩ hu.le
-  dsimp only [g] at hle hg0
-  linarith
+  card_pos.mp (Nat.pos_of_ne_zero fun h0 => by simp [h0] at h)
 
 lemma logb_two_lt_self {x : ℝ} (hx : 0 < x) : Real.logb 2 x < x := by
   have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
@@ -332,37 +285,6 @@ lemma avg_pow_gt_of_add_const_gt {ι : Type*} {s : Finset ι} (hs : s.Nonempty) 
   refine hpow.trans_eq ?_
   congr 1
   exact sum_congr rfl fun i hi => by rw [abs_of_nonneg (hf i hi), Real.rpow_natCast]
-
-open scoped Classical in
-/-- Finite Markov inequality: if the average of nonnegative `err` over `P` is at most `c / 2`,
-at least half of `P` has `err ≤ c`. -/
-lemma markov_half_good_set {α : Type*} {P : Finset α} (hP : P.Nonempty) {err : α → ℝ}
-    (herr : ∀ x ∈ P, 0 ≤ err x) {c : ℝ} (hc : 0 < c)
-    (havg : (1 / (P.card : ℝ)) * ∑ x ∈ P, err x ≤ (1 / 2 : ℝ) * c) :
-    (1 / 2 : ℝ) * (P.card : ℝ) ≤ ((P.filter fun x => err x ≤ c).card : ℝ) := by
-  have hP_pos : (0 : ℝ) < (P.card : ℝ) := Nat.cast_pos.mpr hP.card_pos
-  set Gset := P.filter fun x => err x ≤ c
-  set Bset := P.filter fun x => ¬(err x ≤ c)
-  by_contra hlt
-  push Not at hlt
-  have hpart : Gset.card + Bset.card = P.card := by
-    rw [← card_union_of_disjoint (disjoint_filter.mpr fun _ _ h1 h2 => h2 h1),
-      filter_union_filter_not_eq]
-  have hB_gt : (1 / 2 : ℝ) * (P.card : ℝ) < (Bset.card : ℝ) := by cast_linarith [hpart]
-  have hB_pos : (0 : ℝ) < (Bset.card : ℝ) := lt_trans (by positivity) hB_gt
-  have hB_ne : Bset.Nonempty := card_pos.mp (by exact_mod_cast hB_pos)
-  have hsum_gt : (Bset.card : ℝ) * c < ∑ x ∈ P, err x := by
-    have hsub_le : ∑ x ∈ Bset, err x ≤ ∑ x ∈ P, err x :=
-      sum_le_sum_of_subset_of_nonneg (filter_subset _ P) (fun x hx _ => herr x hx)
-    have hstrict : (Bset.card : ℝ) * c < ∑ x ∈ Bset, err x := by
-      rw [← nsmul_eq_mul, ← sum_const]
-      exact sum_lt_sum_of_nonempty hB_ne fun x hx => lt_of_not_ge (mem_filter.mp hx).right
-    exact hstrict.trans_le hsub_le
-  have hdiv : (1 / 2 : ℝ) * c < (1 / (P.card : ℝ)) * ((Bset.card : ℝ) * c) := by
-    rw [← mul_assoc]
-    exact mul_lt_mul_of_pos_right (by rw [one_div_mul_eq_div, lt_div_iff₀ hP_pos]; linarith) hc
-  have hmul := mul_lt_mul_of_pos_left hsum_gt (by positivity : (0 : ℝ) < 1 / (P.card : ℝ))
-  linarith
 
 /-- Pure `log₂` bound for a geometric density chain `(1 / 2) * (y / 2) ^ k ≤ x`. -/
 lemma logb_div_le_of_pow_lb {c x y : ℝ} {k : ℕ} (hc : 0 < c) (hx : 0 < x) (hy : 0 < y)
@@ -706,12 +628,6 @@ lemma parseval {n M : ℕ} [NeZero M] (φ : Vec n M → ℝ) :
   rw [fourier, norm_mul, norm_pow, Complex.norm_natCast, mul_pow]
   field_simp [hM.ne']
 
-lemma holderConjugate_div_sub_one {p : ℝ} (hp : 1 < p) :
-    p.HolderConjugate (p / (p - 1)) := by
-  have hp_pos : 0 < p := lt_trans zero_lt_one hp
-  refine Real.holderConjugate_iff.mpr ⟨hp, ?_⟩
-  rw [inv_div, ← one_div, ← add_div, add_sub_cancel, div_self hp_pos.ne']
-
 lemma piFinset_const_card_and_nonempty {α : Type*} (K : ℕ)
     {S : Finset α} (hS : S.Nonempty) {P : Finset (Fin K → α)}
     (hP : P = Fintype.piFinset (fun _ : Fin K => S) := by rfl) :
@@ -959,18 +875,9 @@ lemma lp_norm_scaled_indSet_le_sqrt_two {n M : ℕ} {ι : Type*} {S : Finset ι}
 lemma threeAPFree_image_sub {n M : ℕ} {A : Finset (Vec n M)}
     (hfree : ThreeAPFree (A : Set (Vec n M))) (x₀ : Vec n M) :
     ThreeAPFree ((A.image (· - x₀) : Finset (Vec n M)) : Set (Vec n M)) := by
-  intro a ha b hb c hc habc
-  simp only [mem_coe, mem_image] at ha hb hc
-  obtain ⟨a', ha', rfl⟩ := ha
-  obtain ⟨b', hb', rfl⟩ := hb
-  obtain ⟨c', hc', rfl⟩ := hc
-  have hsum : a' + c' = b' + b' := by
-    have h1 : (a' + c') - (x₀ + x₀) = (b' + b') - (x₀ + x₀) := by
-      have hl : (a' - x₀) + (c' - x₀) = (a' + c') - (x₀ + x₀) := by abel
-      have hr : (b' - x₀) + (b' - x₀) = (b' + b') - (x₀ + x₀) := by abel
-      rw [← hl, ← hr, habc]
-    exact sub_left_inj.mp h1
-  rw [hfree ha' hb' hc' hsum]
+  convert hfree.vadd_set (a := -x₀) using 1
+  ext y
+  simp only [mem_coe, mem_image, Set.mem_vadd_set, vadd_eq_add, sub_eq_neg_add]
 
 lemma card_inter_image_add_eq {n M : ℕ} (A B : Finset (Vec n M)) (x₀ : Vec n M) :
     (A.image (· - x₀) ∩ B).card = (A ∩ B.image (· + x₀)).card := by
@@ -988,9 +895,8 @@ lemma card_inter_image_add_eq {n M : ℕ} (A B : Finset (Vec n M)) (x₀ : Vec n
     obtain ⟨u, huB, rfl⟩ := mem_image.mp hzB
     refine ⟨u, mem_inter.mpr ⟨mem_image.mpr ⟨u + x₀, hzA, add_sub_cancel_right u x₀⟩, huB⟩, rfl⟩
 
-/-- Helper: for `B = bohr Γ ρ` regular, `z ∈ bohr Γ (η * ρ)`, `f = a - 1_B` balanced on `B`
-(`∑ f = 0`, `|f| ≤ α⁻¹`, supported on `B`), bounds on `(1_B * 1_B)`, `(f * 1_B)`, `(1_B * f)`
-for both convolution and correlation. -/
+/-- For a regular Bohr set `B = bohr Γ ρ` and `z ∈ bohr Γ (η * ρ)`, the self-correlation
+`(1_B ∘_B 1_B)(z)` is at least `1 - 200 * |Γ| * η`. -/
 lemma corrB_ind_ge {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η : ℝ}
     (hreg : IsRegularBohr Γ ρ) (hη0 : 0 ≤ η)
     (hη1 : η ≤ 1 / (100 * max (1 : ℝ) (Γ.card : ℝ))) {z : Vec n M} (hz : z ∈ bohr Γ (η * ρ)) :
@@ -1013,12 +919,9 @@ lemma corrB_ind_ge {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η : ℝ}
               simp only [sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_zero, add_zero]
               exact_mod_cast (show (univ.filter fun y => y ∈ B ∧ y + z ∈ B).card =
                   (B.filter fun y => y + z ∈ B).card by congr 1; ext y; simp [mem_filter])
-    have hpart : (B.filter fun y => y + z ∈ B).card + (B.filter fun y => y + z ∉ B).card =
-        B.card := by
-      rw [← card_union_of_disjoint (disjoint_filter.mpr fun _ _ h1 h2 => h2 h1),
-        filter_union_filter_not_eq]
     have hpart_r : ((B.filter fun y => y + z ∈ B).card : ℝ) +
-        ((B.filter fun y => y + z ∉ B).card : ℝ) = (B.card : ℝ) := by exact_mod_cast hpart
+        ((B.filter fun y => y + z ∉ B).card : ℝ) = (B.card : ℝ) := by
+      exact_mod_cast B.card_filter_add_card_filter_not (fun y => y + z ∈ B)
     linarith
   have hbad : ((B.filter fun y => y + z ∉ B).card : ℝ) ≤
       200 * (Γ.card : ℝ) * η * (B.card : ℝ) := by
@@ -1035,11 +938,14 @@ lemma corrB_ind_ge {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η : ℝ}
   rw [hdiv]
   exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
 
+/-- For a regular Bohr set `B = bohr Γ ρ`, `z ∈ bohr Γ (η * ρ)`, and a zero-sum function `f`
+supported on `B` with `|f| ≤ C`, both cross-correlations `(f ∘_B 1_B)(z)` and `(1_B ∘_B f)(z)`
+are bounded by `C * (200 * |Γ| * η)`. -/
 lemma abs_corrB_bal_ind_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η C : ℝ}
     (hreg : IsRegularBohr Γ ρ) (hη0 : 0 ≤ η)
     (hη1 : η ≤ 1 / (100 * max (1 : ℝ) (Γ.card : ℝ))) {z : Vec n M} (hz : z ∈ bohr Γ (η * ρ))
     {f : Vec n M → ℝ} (hsupp : ∀ x, x ∉ bohr Γ ρ → f x = 0)
-    (hzero : ∑ x : Vec n M, f x = 0) (hC : 0 ≤ C) (hbdd : ∀ x, |f x| ≤ C) :
+    (hzero : ∑ x : Vec n M, f x = 0) (hbdd : ∀ x, |f x| ≤ C) :
     |corrB (bohr Γ ρ) f (indSet (bohr Γ ρ)) z| ≤ C * (200 * (Γ.card : ℝ) * η) ∧
     |corrB (bohr Γ ρ) (indSet (bohr Γ ρ)) f z| ≤ C * (200 * (Γ.card : ℝ) * η) := by
   classical
@@ -1077,11 +983,11 @@ lemma abs_corrB_bal_ind_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η
               rw [← mul_sum]
               congr 1
               simp only [sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_zero, add_zero]
-    have hbad := card_bohr_sdiff_shift_le hreg hη0 hη1 hw
     calc
       (1 / (B.card : ℝ)) * |∑ x ∈ B, f x * (indSet B (x - w) - 1)|
         ≤ (1 / (B.card : ℝ)) * (C * (200 * (Γ.card : ℝ) * η * (B.card : ℝ))) :=
-          mul_le_mul_of_nonneg_left (hsum_le.trans (mul_le_mul_of_nonneg_left hbad hC))
+          mul_le_mul_of_nonneg_left (hsum_le.trans (mul_le_mul_of_nonneg_left
+            (card_bohr_sdiff_shift_le hreg hη0 hη1 hw) ((abs_nonneg (f 0)).trans (hbdd 0))))
             (by positivity)
       _ = C * (200 * (Γ.card : ℝ) * η) := by field_simp [hB_pos.ne']
   constructor
@@ -1102,7 +1008,6 @@ lemma abs_corrB_bal_ind_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η
       rw [sub_neg_eq_add, mul_comm]
     rw [heq]
     exact hbound (-z) (neg_mem_bohr hz)
-
 
 lemma bohr_nonempty_and_card_pos {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
     {ρ : ℝ} (hρ : 0 ≤ ρ) {B : Finset (Vec n M)} (hB : B = bohr Γ ρ := by rfl) :
@@ -1256,11 +1161,12 @@ lemma exists_regularBohr_div_mul_200 {n M : ℕ} [NeZero M]
     nlinarith
   exact exists_isRegularBohr Γ (mul_pos hη_pos hreg.left)
     ((mul_le_of_le_one_left hreg.left.le hη_le1).trans hreg.right.left)
-/-- Diagonal 3-AP-free bound: for `v ∈ A' ∩ B₃`, only the diagonal `y = v` contributes to
+
+/-- Diagonal 3-AP-free bound: for `v ∈ A'`, only the diagonal `y = v` contributes to
 `(a₂ *_{B₂} a₂)(2 v)`. -/
-lemma convB_threeAPFree_diag_le {n M : ℕ} [NeZero M] {A' B₂ B₃ : Finset (Vec n M)}
+lemma convB_threeAPFree_diag_le {n M : ℕ} [NeZero M] {A' B₂ : Finset (Vec n M)}
     (hfree' : ThreeAPFree (A' : Set (Vec n M))) (hB₂ : B₂.Nonempty)
-    {v : Vec n M} (hv : v ∈ A' ∩ B₃) :
+    {v : Vec n M} (hv : v ∈ A') :
     let α₂ := ((A' ∩ B₂).card : ℝ) / (B₂.card : ℝ)
     let a₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet (A' ∩ B₂) x
     convB B₂ a₂ a₂ (twiceG v) ≤ α₂⁻¹ ^ 2 / (B₂.card : ℝ) := by
@@ -1276,7 +1182,7 @@ lemma convB_threeAPFree_diag_le {n M : ℕ} [NeZero M] {A' B₂ B₃ : Finset (V
     by_cases hy : y ∈ A₂
     · by_cases hy2 : twiceG v - y ∈ A₂
       · exfalso
-        have hvA' : v ∈ (A' : Set (Vec n M)) := mem_coe.mpr (mem_inter.mp hv).left
+        have hvA' : v ∈ (A' : Set (Vec n M)) := mem_coe.mpr hv
         have hyA' : y ∈ (A' : Set (Vec n M)) := mem_coe.mpr (mem_inter.mp hy).left
         have hy2A' : twiceG v - y ∈ (A' : Set (Vec n M)) := mem_coe.mpr (mem_inter.mp hy2).left
         exact hyv (hfree' hyA' hvA' hy2A' (by dsimp only [twiceG]; abel))
@@ -1341,7 +1247,7 @@ lemma abs_convB_bal_gt_of_bohr {n M : ℕ} [NeZero M] {Γ A₂ : Finset (Vec n M
     linarith [hρ₃_hi]
   have hbb := corrB_ind_ge hreg₂ (by positivity : 0 ≤ η) hη_le h2v
   have hfb := abs_corrB_bal_ind_le hreg₂ (by positivity : 0 ≤ η) hη_le h2v
-    hf₂_supp hf₂_zero (by positivity : 0 ≤ α₂⁻¹) hf₂_bdd
+    hf₂_supp hf₂_zero hf₂_bdd
   have h1 : (63 / 64 : ℝ) ≤ convB B₂ b₂ b₂ (twiceG v) := by
     rw [convB_bohr_eq_corrB]
     rw [h26] at h200dη
@@ -1418,7 +1324,8 @@ lemma lemma_2_2_avg_phi {n M : ℕ} [NeZero M]
         (1 / (B₃.card : ℝ)) * ∑ v ∈ A₃, convB B₂ a₂ a₂ (twiceG v)
           ≤ (1 / (B₃.card : ℝ)) * ∑ _v ∈ A₃, (α₂⁻¹ ^ 2 / (B₂.card : ℝ)) :=
               mul_le_mul_of_nonneg_left
-                (sum_le_sum fun v hv => convB_threeAPFree_diag_le hfree' hB₂_ne hv) (by positivity)
+                (sum_le_sum fun v hv => convB_threeAPFree_diag_le hfree' hB₂_ne
+                  (mem_inter.mp hv).left) (by positivity)
         _ = α₃ / (α₂ ^ 2 * (B₂.card : ℝ)) := by
               rw [sum_const, nsmul_eq_mul, inv_eq_one_div, one_div_pow]
               dsimp only [α₃]
@@ -1432,7 +1339,7 @@ lemma lemma_2_2_avg_phi {n M : ℕ} [NeZero M]
     refine hsum_a2.trans_lt ?_
     rw [div_lt_iff₀ (by positivity)]
     nlinarith
-  have hA₃_ne : A₃.Nonempty := nonempty_of_div_card_pos hB₃_ne hα₃_pos
+  have hA₃_ne : A₃.Nonempty := nonempty_of_div_card_pos hα₃_pos
   have hpt_lower : ∀ v ∈ B₃, (59 / 64 : ℝ) - convB B₂ a₂ a₂ (twiceG v) < |φ (twiceG v)| :=
     fun v hv => abs_convB_bal_gt_of_bohr hreg₂ hα_pos hα_le1 hρ₃_hi inter_subset_right hα₂_gt78 hv
   have hsum_strict :
@@ -1629,8 +1536,7 @@ lemma lemma_2_2_shift_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
     sum_ring
   have hp₁_pos : (0 : ℝ) < (p₁ : ℝ) := Nat.cast_pos.mpr (by omega)
   have hp₁_gt1 : (1 : ℝ) < (p₁ : ℝ) := by exact_mod_cast (by omega : 1 < p₁)
-  let q₁ : ℝ := (p₁ : ℝ) / ((p₁ : ℝ) - 1)
-  have hpq : ((p₁ : ℝ)).HolderConjugate q₁ := holderConjugate_div_sub_one hp₁_gt1
+  have hpq := Real.HolderConjugate.conjExponent hp₁_gt1
   have hprod_ne : (B₄ ×ˢ B₃).Nonempty := hB₄_ne.product hB₃_ne
   have hhold := Finset.expect_mul_le_rpow_mul_rpow (B₄ ×ˢ B₃)
     (f := fun p : Vec n M × Vec n M => |φ (twiceG p.fst + twiceG p.snd)|)
@@ -1826,7 +1732,7 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
 /-- Lemma 2.3(1a): exact local spectral positivity of `(g ∘_{B₂} g) ^ q` for EVERY `q : ℕ`
 (odd or even). -/
 lemma corrB_pow_avg_eq_sum_sq {n M : ℕ} [NeZero M] {B₂ R : Finset (Vec n M)}
-    (_hB₂ : B₂.Nonempty) (_hR : R.Nonempty) (g : Vec n M → ℝ) (q : ℕ) :
+    (g : Vec n M → ℝ) (q : ℕ) :
     (1 / ((R.card : ℝ) ^ 2)) * ∑ r ∈ R, ∑ r' ∈ R, (corrB B₂ g g (r - r')) ^ q =
       (1 / ((B₂.card : ℝ) ^ q)) *
         ∑ y : Fin q → Vec n M, ((1 / (R.card : ℝ)) * ∑ r ∈ R, ∏ j : Fin q, g (y j + r)) ^ 2 := by
@@ -1860,15 +1766,15 @@ lemma corrB_pow_avg_eq_sum_sq {n M : ℕ} [NeZero M] {B₂ R : Finset (Vec n M)}
   ring
 
 lemma corrB_pow_avg_nonneg {n M : ℕ} [NeZero M] {B₂ R : Finset (Vec n M)}
-    (hB₂ : B₂.Nonempty) (hR : R.Nonempty) (g : Vec n M → ℝ) (q : ℕ) :
+    (g : Vec n M → ℝ) (q : ℕ) :
     0 ≤ (1 / ((R.card : ℝ) ^ 2)) * ∑ r ∈ R, ∑ r' ∈ R, (corrB B₂ g g (r - r')) ^ q := by
-  rw [corrB_pow_avg_eq_sum_sq hB₂ hR g q]
+  rw [corrB_pow_avg_eq_sum_sq g q]
   refine mul_nonneg (by positivity) (sum_nonneg fun _ _ => sq_nonneg _)
 
 /-- Lemma 2.3(1b): Cauchy–Schwarz lifting from convolution on `R₁ × R₂` to correlation on
 `R₁ × R₁` and `R₂ × R₂` with zero boundary error. -/
 lemma convB_pow_avg_sq_le {n M : ℕ} [NeZero M] {B₂ R₁ R₂ : Finset (Vec n M)}
-    (hB₂ : B₂.Nonempty) (hR₁ : R₁.Nonempty) (hR₂ : R₂.Nonempty) (g : Vec n M → ℝ) (q : ℕ) :
+    (g : Vec n M → ℝ) (q : ℕ) :
     ((1 / ((R₁.card : ℝ) * (R₂.card : ℝ))) *
         ∑ r₁ ∈ R₁, ∑ r₂ ∈ R₂, (convB B₂ g g (r₁ + r₂)) ^ q) ^ 2 ≤
       ((1 / ((R₁.card : ℝ) ^ 2)) * ∑ r ∈ R₁, ∑ r' ∈ R₁, (corrB B₂ g g (r - r')) ^ q) *
@@ -1908,7 +1814,7 @@ lemma convB_pow_avg_sq_le {n M : ℕ} [NeZero M] {B₂ R₁ R₂ : Finset (Vec n
     refine Fintype.sum_equiv (Equiv.piCongrRight fun _ => Equiv.neg (Vec n M)) _ _ fun y => ?_
     dsimp only [B_fn]
     congr 2
-  rw [hlhs, corrB_pow_avg_eq_sum_sq hB₂ hR₁ g q, corrB_pow_avg_eq_sum_sq hB₂ hR₂ g q, ← hB_neg]
+  rw [hlhs, corrB_pow_avg_eq_sum_sq g q, corrB_pow_avg_eq_sum_sq g q, ← hB_neg]
   have hfac :
       ((1 / ((B₂.card : ℝ) ^ q)) * ∑ y : Fin q → Vec n M, A_fn y * B_fn y) ^ 2 =
         (1 / ((B₂.card : ℝ) ^ q)) ^ 2 * (∑ y : Fin q → Vec n M, A_fn y * B_fn y) ^ 2 :=
@@ -1964,7 +1870,7 @@ lemma repaired_shift_pt {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ₂ α
               _ = indSet B₂ y := one_mul _
       _ = (B₂.card : ℝ) := sum_indSet B₂
   have hcross := abs_corrB_bal_ind_le hreg₂ hη0 hη_le hz
-    hf₂_supp hf₂_zero (by positivity : 0 ≤ α₂⁻¹) hf₂_bdd
+    hf₂_supp hf₂_zero hf₂_bdd
   have hdiv_lt : α₂⁻¹ * ((1 / 32 : ℝ) * α) < 1 / 28 := by
     rw [← div_eq_inv_mul, div_lt_iff₀ hα₂_pos]
     linarith
@@ -1989,7 +1895,7 @@ lemma repaired_shift_pt {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ₂ α
 positive shift `0 < 9 / 8 + (f₂ ∘ f₂) ≤ (a₂ ∘ a₂) + 1 / 4` and spectral moment nonnegativity
 to `𝔼[(a₂ ∘_{B₂} a₂ + 1 / 4)^{8 p₁}] > (21 / 16)^{8 p₁}`. -/
 lemma corrB_shift_pow_avg_gt {n M : ℕ} [NeZero M] {B₂ R : Finset (Vec n M)}
-    (hB₂ : B₂.Nonempty) (hR : R.Nonempty) {f₂ a₂ : Vec n M → ℝ} {p₁ : ℕ} (hp₁ : 2 ≤ p₁)
+    {f₂ a₂ : Vec n M → ℝ} {p₁ : ℕ} (hp₁ : 2 ≤ p₁)
     (hcorr_gt : (1 / 2 : ℝ) ^ p₁ <
       (1 / ((R.card : ℝ) ^ 2)) * ∑ r ∈ R, ∑ r' ∈ R, (corrB B₂ f₂ f₂ (r - r')) ^ p₁)
     (hshift_pt : ∀ r ∈ R, ∀ r' ∈ R,
@@ -2024,7 +1930,7 @@ lemma corrB_shift_pow_avg_gt {n M : ℕ} [NeZero M] {B₂ R : Finset (Vec n M)}
             ((1 / ((R.card : ℝ) ^ 2)) * ∑ r ∈ R, ∑ r' ∈ R, (corrB B₂ f₂ f₂ (r - r')) ^ q) :=
     single_le_sum
       (fun q _ => mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (pow_nonneg (by norm_num) _))
-        (corrB_pow_avg_nonneg hB₂ hR f₂ q))
+        (corrB_pow_avg_nonneg f₂ q))
       (mem_range.mpr (by omega))
   have hchoose : (8 : ℝ) ^ p₁ ≤ (p₂.choose p₁ : ℝ) := by
     exact_mod_cast eight_pow_le_choose_eight_mul p₁
@@ -2049,7 +1955,7 @@ lemma corrB_shift_pow_avg_gt {n M : ℕ} [NeZero M] {B₂ R : Finset (Vec n M)}
           ((p₂.choose p₁ : ℝ) * (9 / 8 : ℝ) ^ (7 * p₁)) *
             ((1 / ((R.card : ℝ) ^ 2)) * ∑ r ∈ R, ∑ r' ∈ R, (corrB B₂ f₂ f₂ (r - r')) ^ p₁) := by
       gcongr
-      exact corrB_pow_avg_nonneg hB₂ hR f₂ p₁
+      exact corrB_pow_avg_nonneg f₂ p₁
     exact (hpow_lt.trans_eq h4_eq).trans (hmul1.trans_le hmul2)
   exact (hstrict.trans_le hstep3).trans_le (hstep2 ▸ hstep1)
 
@@ -2089,13 +1995,10 @@ lemma lemma_2_3_repaired_unbalancing {n M : ℕ} [NeZero M] (hodd : Odd M)
   set a₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x
   set b₂ : Vec n M → ℝ := indSet B₂
   set f₂ : Vec n M → ℝ := fun x => a₂ x - b₂ x
-  obtain ⟨hB₂_ne, _⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
-  have hR₁_ne : R₁.Nonempty := bohr_nonempty Γ_R hreg₄.left.le
-  have hR₂_ne : R₂.Nonempty := bohr_nonempty Γ_R hreg₃.left.le
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
   -- Pick `R ∈ {R₁, R₂}` with `𝔼_{r, r' ∈ R}[(f₂ ∘ f₂)(r - r') ^ p₁] > (1 / 2) ^ p₁`.
   have hsq_lt := (pow_lt_pow_left₀ hconv (by positivity) (by norm_num : 2 ≠ 0)).trans_le
-    (convB_pow_avg_sq_le hB₂_ne hR₁_ne hR₂_ne f₂ p₁)
+    (convB_pow_avg_sq_le f₂ p₁)
   have hex_R : ∃ ρ_R : ℝ, (ρ_R = ρ₄ ∨ ρ_R = ρ₃) ∧
       (1 / 2 : ℝ) ^ p₁ <
         (1 / (((bohr Γ_R ρ_R).card : ℝ) ^ 2)) *
@@ -2109,7 +2012,7 @@ lemma lemma_2_3_repaired_unbalancing {n M : ℕ} [NeZero M] (hodd : Odd M)
           ((1 / ((R₂.card : ℝ) ^ 2)) * ∑ r ∈ R₂, ∑ r' ∈ R₂, (corrB B₂ f₂ f₂ (r - r')) ^ p₁) ≤
         ((1 / 2 : ℝ) ^ p₁) ^ 2 := by
       rw [sq ((1 / 2 : ℝ) ^ p₁)]
-      exact mul_le_mul h1 h2 (corrB_pow_avg_nonneg hB₂_ne hR₂_ne f₂ p₁) (by positivity)
+      exact mul_le_mul h1 h2 (corrB_pow_avg_nonneg f₂ p₁) (by positivity)
     linarith
   obtain ⟨ρ_R, hρR_mem, hcorr_gt⟩ := hex_R
   refine ⟨ρ_R, hρR_mem, ?_⟩
@@ -2141,7 +2044,7 @@ lemma lemma_2_3_repaired_unbalancing {n M : ℕ} [NeZero M] (hodd : Odd M)
       (9 / 8 : ℝ) + corrB B₂ f₂ f₂ (r - r') ≤ corrB B₂ a₂ a₂ (r - r') + 1 / 4 := fun r hr r' hr' =>
     repaired_shift_pt hreg₂ hα_pos (by positivity) hη_le h200dη hα_le1 hA₂_sub hα₂_gt78
       (hdiff_mem r hr r' hr')
-  have hbinom_gt := corrB_shift_pow_avg_gt hB₂_ne hR_ne hp₁ hcorr_gt hshift_pt
+  have hbinom_gt := corrB_shift_pow_avg_gt hp₁ hcorr_gt hshift_pt
   have hcard_RR : ((R ×ˢ R).card : ℝ) = (R.card : ℝ) ^ 2 := by
     rw [card_product, Nat.cast_mul, sq]
   have hres := avg_pow_gt_of_add_const_gt (hR_ne.product hR_ne)
@@ -2214,19 +2117,12 @@ lemma sifting_weight_expectation {n M : ℕ} [NeZero M]
         prod_const, card_univ, Fintype.card_fin]
     rw [← mul_pow, hcorr_rew, hpow_sum]
     refine sum_congr rfl fun y _ => ?_
-    by_cases hmem : r ∈ S_of y ∧ r' ∈ S_of y
-    · simp only [hmem, and_self, ite_true]
-      exact (prod_eq_one fun j _ => by
-        simp only [indSet, (mem_filter.mp hmem.left).right j,
-          (mem_filter.mp hmem.right).right j, ite_true, mul_one]).symm
-    · simp only [hmem, ite_false]
-      have ⟨j₀, hj₀⟩ : ∃ j : Fin p, y j + r ∉ A₂ ∨ y j + r' ∉ A₂ := by
-        by_contra hall
-        push Not at hall
-        exact hmem ⟨mem_filter.mpr ⟨hr, fun j => (hall j).left⟩,
-          mem_filter.mpr ⟨hr', fun j => (hall j).right⟩⟩
-      exact (prod_eq_zero (mem_univ j₀) (by
-        rcases hj₀ with h | h <;> simp only [indSet, h, ite_false, zero_mul, mul_zero])).symm
+    trans ∏ j : Fin p, if y j + r ∈ A₂ ∧ y j + r' ∈ A₂ then (1 : ℝ) else 0
+    · rw [Finset.prod_boole]
+      simp only [S_of, mem_filter, mem_univ, true_implies, hr, hr', true_and, forall_and]
+    · exact prod_congr rfl fun j _ => by
+        dsimp only [indSet]
+        by_cases h1 : y j + r ∈ A₂ <;> by_cases h2 : y j + r' ∈ A₂ <;> simp [h1, h2]
   have hinner_S : ∀ y ∈ Yset,
       ∑ s ∈ S_of y, ∑ s' ∈ S_of y, W (s - s') =
         ∑ r ∈ R, ∑ r' ∈ R, (if r ∈ S_of y ∧ r' ∈ S_of y then (1 : ℝ) else 0) * W (r - r') := by
@@ -2285,6 +2181,9 @@ lemma sifting_ratio_gap {p : ℕ} (hp : 256 ≤ p) :
   linarith
 
 open scoped Classical in
+/-- Lemma 2.4 (Local dependent random choice / sifting): from a `(17 / 16) ^ p₂` correlation
+moment on `R × R`, extracts a dense subset `S ⊆ R` with `> 127 / 128` of pairs `(s, s') ∈ S²`
+landing in the heavy set `{z : (a₂ ∘_{B₂} a₂)(z) > 33 / 32}`. -/
 lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
     {Γ : Finset (Vec n M)} {ρ₂ ρ₃ ρ_R α : ℝ}
     (hreg₂ : IsRegularBohr Γ ρ₂) (hρR_pos : 0 < ρ_R) (hρR_le : ρ_R ≤ ρ₃)
@@ -2425,7 +2324,7 @@ lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
       (sq_nonneg α₂)
   have hσ_gt : (1 / 2 : ℝ) * (α₂ / 2) ^ p₃ < (S.card : ℝ) / (R.card : ℝ) :=
     lt_of_pow_lt_pow_left₀ 2 (by positivity) (lt_of_le_of_lt hσ_lb_sq hS_sq_gt)
-  have hS_ne : S.Nonempty := nonempty_of_div_card_pos hR_ne (lt_trans (by positivity) hσ_gt)
+  have hS_ne : S.Nonempty := nonempty_of_div_card_pos (lt_trans (by positivity) hσ_gt)
   have hS_pos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hS_ne.card_pos
   have hheavy_gt : (127 / 128 : ℝ) <
       (1 / ((S.card : ℝ) ^ 2)) * ∑ s ∈ S, ∑ s' ∈ S, indSet Mheavy (s - s') := by
@@ -2725,10 +2624,7 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
     have := (rpow_one_div_le_sqrt_two hσ_pos hσ_le1).left
     omega
   have hr_cs_pos : (0 : ℝ) < (r_cs : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hK_ge1 : 1 ≤ K := Nat.one_le_iff_ne_zero.mpr fun h0 => by
-    have hle : 24 * (r_cs : ℝ) / δ ^ 2 ≤ (K : ℝ) := Nat.le_ceil _
-    rw [h0, Nat.cast_zero] at hle
-    linarith [show (0 : ℝ) < 24 * (r_cs : ℝ) / δ ^ 2 by positivity]
+  have hK_ge1 : 1 ≤ K := Nat.ceil_pos.mpr (by positivity)
   have hK_pos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr (by omega)
   refine ⟨hq_ge1, hK_ge1, ?_⟩
   -- Step 1: Bound `(6 * q / K) ^ q ≤ (1 / 2) * (δ / 2) ^ r_cs`.
@@ -2769,10 +2665,15 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
           rw [sum_const, nsmul_eq_mul, ← mul_assoc, one_div_mul_cancel hRpp_pos.ne', one_mul]
   set Gset := piS.filter fun s => err s ≤ (δ / 2) ^ r_cs
   have hG_card : (1 / 2 : ℝ) * (S.card : ℝ) ^ K ≤ (Gset.card : ℝ) := by
-    have hm := markov_half_good_set hpiS_ne (fun s _ =>
-      mul_nonneg (by positivity) (sum_nonneg fun _ _ =>
-        Even.pow_nonneg ⟨q, two_mul q⟩ _)) (by positivity) havg_err
-    rwa [hpiS_card] at hm
+    have hbad := piS.card_filter_mul_le_sum (fun s => ¬err s ≤ (δ / 2) ^ r_cs) err
+      (fun _ _ => mul_nonneg (by positivity)
+        (sum_nonneg fun _ _ => Even.pow_nonneg ⟨q, two_mul q⟩ _))
+      (fun _ _ h => (lt_of_not_ge h).le)
+    rw [one_div_mul_eq_div, div_le_iff₀ (Nat.cast_pos.mpr hpiS_ne.card_pos),
+      mul_right_comm] at havg_err
+    have hB := le_of_mul_le_mul_right (hbad.trans havg_err) (by positivity)
+    cast_linarith [piS.card_filter_add_card_filter_not (fun s => err s ≤ (δ / 2) ^ r_cs),
+      hpiS_card]
   -- Step 3: Double counting `(Gset ×ˢ R') → (Rpp)^K`.
   have hadd_mem : ∀ r ∈ R, ∀ t ∈ R', r + t ∈ Rpp := fun r hr t ht =>
     bohr_mono Γ_R (by nlinarith [show (1 : ℝ) ≤ 2 * (k₂ : ℝ) by cast_linarith [hk₂]])
@@ -2795,7 +2696,7 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
           exact div_le_div_of_nonneg_right hG_card (by positivity)
       _ ≤ (T₀.card : ℝ) / (R'.card : ℝ) := huStar_dens
   have hT₀_ne : T₀.Nonempty :=
-    nonempty_of_div_card_pos hR'_ne (lt_of_lt_of_le (by positivity) hT₀_dens)
+    nonempty_of_div_card_pos (lt_of_lt_of_le (by positivity) hT₀_dens)
   exact ⟨T₀, uStar, filter_subset _ R', hT₀_ne, hT₀_dens,
     fun t ht => (mem_filter.mp (mem_filter.mp ht).right).right⟩
 
@@ -2987,8 +2888,8 @@ lemma croot_sisask_ap_step {n M : ℕ} [NeZero M]
   have hr_gt1 : (1 : ℝ) < (r_cs : ℝ) := by exact_mod_cast (by omega : 1 < r_cs)
   have hnorm_w := croot_sisask_telescope_norm hρR_pos hρR'_pos hS_sub hS_ne hk₂ hRpp_card hT₀_sub
     hT₀_good ht ht'
-  let q_cs : ℝ := (r_cs : ℝ) / ((r_cs : ℝ) - 1)
-  have hpq : ((r_cs : ℝ)).HolderConjugate q_cs := holderConjugate_div_sub_one hr_gt1
+  let q_cs : ℝ := Real.conjExponent (r_cs : ℝ)
+  have hpq : ((r_cs : ℝ)).HolderConjugate q_cs := Real.HolderConjugate.conjExponent hr_gt1
   have havg_ind : (1 / (R.card : ℝ)) * ∑ x ∈ R, indSet S x ≤ σ := by
     have hsum : ∑ x ∈ R, indSet S x = (S.card : ℝ) := by
       simpa only [mul_one, sum_const, nsmul_eq_mul] using
@@ -3564,12 +3465,14 @@ lemma lemma_2_6_step2_riesz_bound {n M : ℕ} [NeZero M]
       dsimp only [u]
       rw [← mul_sum, mul_left_comm, hre]
     linarith [hΛ_large γ hγ]
-  -- Lower bound `q / 16 ≤ 𝔼_{x ∈ T₀}[log P x]` via `log_one_add_ge_sub_sq`.
+  -- Lower bound `q / 16 ≤ 𝔼_{x ∈ T₀}[log P x]` via `Real.neg_sub_sq_le_log_one_sub`.
   have hlog_lb : (q : ℝ) / 16 ≤ (1 / (T₀.card : ℝ)) * ∑ x ∈ T₀, Real.log (P x) := by
     have hpt : ∀ x ∈ T₀, ∑ γ ∈ Λ, (u γ x - (u γ x) ^ 2) ≤ Real.log (P x) := fun x _ => by
       rw [Real.log_prod fun γ hγ => (h1u_pos γ hγ x).ne']
-      exact sum_le_sum fun γ hγ =>
-        log_one_add_ge_sub_sq (abs_le.mp (hu_bdd γ hγ x)).left (abs_le.mp (hu_bdd γ hγ x)).right
+      refine sum_le_sum fun γ hγ => ?_
+      simpa only [neg_neg, neg_sq, sub_neg_eq_add] using
+        Real.neg_sub_sq_le_log_one_sub (y := -(u γ x))
+          (by linarith [(abs_le.mp (hu_bdd γ hγ x)).left])
     calc
       (q : ℝ) / 16 = ∑ _γ ∈ Λ, (1 / 16 : ℝ) := by
           rw [sum_const, nsmul_eq_mul]
@@ -4460,7 +4363,7 @@ lemma density_increment_main_pipeline {n M : ℕ} [NeZero M] (hodd : Odd M)
   have hα₃_pos : 0 < α₃ := lt_trans (by positivity) hα₃_gt78
   have hα₂_le1 : α₂ ≤ 1 := subset_density_le_one inter_subset_right hB₂_ne
   have hα₃_le1 : α₃ ≤ 1 := subset_density_le_one inter_subset_right hB₃_ne
-  have hA₂_ne : A₂.Nonempty := nonempty_of_div_card_pos hB₂_ne hα₂_pos
+  have hA₂_ne : A₂.Nonempty := nonempty_of_div_card_pos hα₂_pos
   set p₁ := 2 * Nat.ceil (Real.logb 2 (2 / α₃))
   obtain ⟨ρ_R, hρR_mem, hLp2⟩ := lemma_2_3_repaired_unbalancing hodd hreg₂ hreg₃ hreg₄
     hα_pos hα_le1 hρ₃_hi hρ₄_le_ρ₃ inter_subset_right hα₂_gt78 hp₁_ge2 hconv
