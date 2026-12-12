@@ -12,7 +12,7 @@ public import Mathlib.RingTheory.Ideal.Height
 public import Mathlib.RingTheory.MvPolynomial.Basic
 public import Mathlib.RingTheory.Nullstellensatz
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Analysis.SpecificLimits.Basic

@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finsupp.Weight
-public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Finsupp.Supported
-public import Mathlib.LinearAlgebra.InvariantBasisNumber
 public import Mathlib.RingTheory.MvPolynomial.Basic
-import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 
 /-!
 # Truncating multivariate polynomials by total degree
@@ -47,8 +42,6 @@ require a domain or additive inverses.
 * `MvPolynomial.truncateTotalDegree_mul_of_gap`: multiplication commutes with truncation under
   a gap in the degrees of the second factor's monomials.
 * `MvPolynomial.subsetLowPart_univ`: subset truncation on `Finset.univ` is `truncateTotalDegree`.
-* `MvPolynomial.finrank_restrictTotalDegree`: the polynomials in `n` variables of total degree at
-  most `N` span a free module of rank `(N + n).choose n`.
 -/
 
 public section
@@ -205,30 +198,5 @@ def subsetLowPart (S : Finset V) (d : ℕ) (p : MvPolynomial V R) : MvPolynomial
     subsetLowPart Finset.univ d p = truncateTotalDegree d p := by
   ext s
   rw [coeff_subsetLowPart, coeff_truncateTotalDegree, subsetDegree_univ]
-
-section Dimension
-
-open Module
-
-/-- The polynomials in `n` variables of total degree at most `N` have dimension
-`(N + n).choose n`. -/
-theorem finrank_restrictTotalDegree (R σ : Type*) [CommSemiring R] [StrongRankCondition R]
-    [Fintype σ] (N : ℕ) :
-    finrank R (restrictTotalDegree σ R N) = (N + Fintype.card σ).choose (Fintype.card σ) := by
-  classical
-  rw [restrictTotalDegree, finrank_eq_nat_card_basis (basisRestrictSupport R _)]
-  have hs : {s : σ →₀ ℕ | (s.sum fun _ e => e) ≤ N} =
-      (((Finset.range (N + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·) :
-        Finset (σ →₀ ℕ)) : Set (σ →₀ ℕ)) := by
-    ext s
-    simp [Finset.mem_finsuppAntidiag, Finsupp.sum_fintype]
-  rw [hs, Nat.card_coe_set_eq, Set.ncard_coe_finset, Finset.card_biUnion]
-  · simp only [Finset.card_finsuppAntidiag_nat_eq_multichoose, Finset.card_univ]
-    rw [Nat.sum_range_multichoose]
-  · intro a _ b _ hab
-    exact Finset.disjoint_left.2 fun s ha hb => hab <|
-      (Finset.mem_finsuppAntidiag.1 ha).1.symm.trans (Finset.mem_finsuppAntidiag.1 hb).1
-
-end Dimension
 
 end MvPolynomial
