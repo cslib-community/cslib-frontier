@@ -25,10 +25,10 @@ price simplex `priceSimplex G` ([ArrowBlockHurwicz1959]; primary PDF unverified,
 `gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k, max (z p k) 0)`.
 
 At each price vector `p ∈ priceSimplex G`, goods in positive excess demand (`z p g > 0`) have
-their relative prices raised, and dividing by `1 + ∑ k, max (z p k) 0 ≥ 1` renormalizes back into
-`priceSimplex G`. Under Walras's law (`expenditure p (z p) ≤ 0`), fixed points of `gndPriceMap z`
-on `priceSimplex G` coincide exactly with excess-demand clearing vectors `∀ g, z p g ≤ 0`. Combined
-with Brouwer's fixed-point theorem on the simplex (`Cslib.Brouwer.exists_isFixedPt_simplex`), this
+their relative prices raised, and dividing by `1 + ∑ k, max (z p k) 0 ≥ 1` renormalizes back
+into `priceSimplex G`. Under Walras's law (`expenditure p (z p) ≤ 0`), fixed points of
+`gndPriceMap z` on `priceSimplex G` coincide exactly with excess-demand clearing vectors
+`∀ g, z p g ≤ 0`. Combined with Brouwer's fixed-point theorem on the simplex (`Cslib.Brouwer.exists_isFixedPt_simplex`), this
 gives a direct single-valued fixed-point proof of the Gale–Nikaido–Debreu equilibrium existence
 lemma (`exists_excessDemand_le_zero_of_continuousOn` in `GaleNikaidoDebreu.lean`, whose set-valued
 existence theorem historically traces to [Gale1955], [Nikaido1956], and [Debreu1956]).
@@ -55,10 +55,10 @@ existence theorem historically traces to [Gale1955], [Nikaido1956], and [Debreu1
 ## References
 
 * [ArrowBlockHurwicz1959] (primary PDF unverified; cited via [CodenottiVaradarajan2007])
-* Background for the Gale–Nikaido–Debreu theorem: [D. Gale, *The Law of Supply and Demand*][Gale1955]
-  (primary PDF unverified), [H. Nikaido, *On the Classical Multilateral Exchange
-  Problem*][Nikaido1956] (primary PDF unverified), [G. Debreu, *Market Equilibrium*][Debreu1956]
-  (primary PDF unverified)
+* Background for the Gale–Nikaido–Debreu theorem: [D. Gale, *The Law of Supply and
+  Demand*][Gale1955] (primary PDF unverified), [H. Nikaido, *On the Classical Multilateral
+  Exchange Problem*][Nikaido1956] (primary PDF unverified), [G. Debreu, *Market
+  Equilibrium*][Debreu1956] (primary PDF unverified)
 -/
 
 public section
@@ -157,7 +157,8 @@ theorem isFixedPt_gndPriceMap_iff {z : (G → ℝ) → G → ℝ} {p : G → ℝ
 
 /-- At strictly positive prices satisfying weak Walras's law, `IsWalrasianEquilibrium`
 coincides with being a fixed point of `gndPriceMap z`. -/
-theorem isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap {z : (G → ℝ) → G → ℝ} {p : G → ℝ}
+theorem isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap
+    {z : (G → ℝ) → G → ℝ} {p : G → ℝ}
     (hp_pos : ∀ g, 0 < p g) (hwalras : expenditure p (z p) ≤ 0) :
     IsWalrasianEquilibrium z p ↔ IsFixedPt (gndPriceMap z) p := by
   rw [IsWalrasianEquilibrium, and_iff_right hp_pos, isFixedPt_gndPriceMap_iff hwalras]

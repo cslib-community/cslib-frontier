@@ -351,12 +351,14 @@ theorem locallyLipschitzOn_scarfExcessDemand :
     LocallyLipschitzOn (posOrthant (Fin 3)) scarfExcessDemand := by
   refine locallyLipschitzOn_posOrthant_of_contDiffOn fun j => ?_
   have hcoord : ∀ k : Fin 3, ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p k) (posOrthant (Fin 3)) :=
-    fun k => (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 3 => ℝ) k).contDiff.contDiffOn
+    fun k =>
+      (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 3 => ℝ) k).contDiff.contDiffOn
   have hfun : (fun p : Fin 3 → ℝ => scarfExcessDemand p j) =
       fun p => p j / (p j + p (j + 1)) + p (j - 1) / (p (j - 1) + p j) - 1 :=
     funext fun p => scarfExcessDemand_apply p j
   rw [hfun]
-  have h1 : ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p j / (p j + p (j + 1))) (posOrthant (Fin 3)) :=
+  have h1 : ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p j / (p j + p (j + 1)))
+      (posOrthant (Fin 3)) :=
     (hcoord j).div ((hcoord j).add (hcoord (j + 1)))
       fun p hp => (add_pos (hp j) (hp (j + 1))).ne'
   have h2 : ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p (j - 1) / (p (j - 1) + p j))

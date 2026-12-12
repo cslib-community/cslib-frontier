@@ -155,7 +155,7 @@ theorem isWalrasianEquilibrium_iff_const_isContinuousTatonnementOn [Fintype G]
 end OrthantAndEquivalences
 
 /-- Continuity of `tatonnementLyapunov α pHat` on price vectors `G → ℝ`. -/
-theorem continuous_tatonnementLyapunov [Fintype G] (α pHat : G → ℝ) :
+theorem continuous_tatonnementLyapunov {G : Type*} [Fintype G] (α pHat : G → ℝ) :
     Continuous (tatonnementLyapunov α pHat) := by
   have heq : tatonnementLyapunov α pHat =
       fun q => (1 / 2 : ℝ) * ∑ g : G, (q g - pHat g) ^ 2 / α g :=
@@ -620,7 +620,7 @@ private lemma wgs_min_ratio_excessDemand_nonneg {Z : (G → ℝ) → G → ℝ}
   set c : ℝ := q j / pHat j
   have hc : 0 < c := div_pos (hq j) (heq.1 j)
   have hle : ∀ i, (c • pHat) i ≤ q i := fun i => by
-    simpa only [Pi.smul_apply, smul_eq_mul] using (div_le_iff₀ (heq.1 i)).1 (hmin i)
+    simpa only [Pi.smul_apply, smul_eq_mul] using (le_div_iff₀ (heq.1 i)).1 (hmin i)
   have heq_j : q j = (c • pHat) j := by
     simp only [c, Pi.smul_apply, smul_eq_mul, div_mul_cancel₀ _ (heq.1 j).ne']
   have h0 : Z (c • pHat) j = 0 := by
@@ -648,11 +648,13 @@ theorem forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes {Z : (G → �
   let f : G → ℝ → ℝ := fun k τ => γ τ k / pHat k + ε * (τ - a)
   have hf_cont : ∀ k, ContinuousOn (f k) (Icc a t) := fun k =>
     ((((continuous_apply k).comp_continuousOn hγd.continuousOn).mono
-      (fun _ h => ⟨h.1, h.2.trans ht.2⟩)).div_const (pHat k)).add
+      (fun _ (h : _ ∈ Icc a t) => ⟨h.1, h.2.trans ht.2⟩)).div_const (pHat k)).add
       (continuousOn_const.mul (continuousOn_id.sub continuousOn_const))
   let S : Set ℝ := Icc a t ∩ ⋂ k : G, (Icc a t ∩ (f k) ⁻¹' Ici m₀)
   have haS : a ∈ S := ⟨⟨le_rfl, hat.le⟩, mem_iInter.2 fun k => ⟨⟨le_rfl, hat.le⟩, by
-    simpa only [f, sub_self, mul_zero, add_zero] using (le_div_iff₀ (heq.1 k)).2 (ha k)⟩⟩
+    show m₀ ≤ γ a k / pHat k + ε * (a - a)
+    rw [sub_self, mul_zero, add_zero]
+    exact (le_div_iff₀ (heq.1 k)).2 (ha k)⟩⟩
   have hS_comp : IsCompact S := isCompact_Icc.of_isClosed_subset
     (isClosed_Icc.inter (isClosed_iInter fun k =>
       (hf_cont k).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici))
@@ -669,11 +671,11 @@ theorem forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes {Z : (G → �
     rcases lt_or_eq_of_le (mem_iInter.1 hsS.2 k).2 with hlt | hmin_k
     · have hnhd : Icc a t ∈ 𝓝[>] s :=
         mem_of_superset hIoc_nhd fun u hu => ⟨hsS.1.1.trans hu.1.le, hu.2⟩
-      exact (((hf_cont k s hsS.1).mono_of_mem_nhdsWithin hnhd).tendsto
+      exact (((hf_cont k s hsS.1).mono_of_mem_nhdsWithin hnhd).tendsto.eventually
         (Ioi_mem_nhds hlt)).mono fun _ h => h.le
     · have hmin_ratio : ∀ i, γ s k / pHat k ≤ γ s i / pHat i := fun i => by
-        have hsi := (mem_iInter.1 hsS.2 i).2
-        dsimp only [f] at hsi hmin_k
+        have hsi : m₀ ≤ γ s i / pHat i + ε * (s - a) := (mem_iInter.1 hsS.2 i).2
+        have hsk : m₀ = γ s k / pHat k + ε * (s - a) := hmin_k
         linarith
       have hZ := wgs_min_ratio_excessDemand_nonneg hH hW hWGS heq
         (hγU s ⟨hsS.1.1, hsS.1.2.trans ht.2⟩) hmin_ratio
@@ -718,9 +720,10 @@ theorem exists_tendsto_equilibrium_of_isWeakGrossSubstitutes {Z : (G → ℝ) �
       refine ⟨m₀ * pMin, mul_pos hm₀ hpMin, fun t ht g => ?_⟩
       have hmul := forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes hH hW hWGS heq hα
         (hode.isIntegralCurveOn.mono Icc_subset_Ici_self) (fun s hs => hp_pos s hs.1)
-        (fun k => by
-          simpa only [div_mul_cancel₀ _ (heq.1 k).ne'] using
-            mul_le_mul_of_nonneg_right (inf'_le _ (mem_univ k)) (heq.1 k).le)
+        (fun k =>
+          (mul_le_mul_of_nonneg_right
+            (inf'_le (fun j => p 0 j / pHat j) (mem_univ k)) (heq.1 k).le).trans_eq
+            (div_mul_cancel₀ (p 0 k) (heq.1 k).ne'))
         t ⟨ht, le_rfl⟩ g
       exact (mul_le_mul_of_nonneg_left (inf'_le pHat (mem_univ g)) hm₀.le).trans hmul
   obtain ⟨δ, hδ, hlow⟩ := hbound
@@ -809,9 +812,11 @@ theorem existsUnique_isContinuousTatonnementOn_of_isWeakGrossSubstitutes
     have hKU : K ⊆ posOrthant G := fun q hq g =>
       lt_of_lt_of_le (mul_pos hm₀ (heq.1 g)) (hq.1.1 g)
     have hp₀K : p₀ ∈ K := by
-      refine ⟨⟨fun g => by
-        simpa only [div_mul_cancel₀ _ (heq.1 g).ne'] using
-          mul_le_mul_of_nonneg_right (inf'_le _ (mem_univ g)) (heq.1 g).le, fun g => ?_⟩, rfl⟩
+      refine ⟨⟨fun g =>
+        (mul_le_mul_of_nonneg_right
+          (inf'_le (fun k => p₀ k / pHat k) (mem_univ g)) (heq.1 g).le).trans_eq
+          (div_mul_cancel₀ (p₀ g) (heq.1 g).ne'),
+        fun g => ?_⟩, rfl⟩
       have hle : p₀ g ^ 2 / α g ≤ C₀ :=
         single_le_sum (fun k _ => div_nonneg (sq_nonneg _) (hα k).le) (mem_univ g)
       exact Real.le_sqrt_of_sq_le ((div_le_iff₀ (hα g)).1 hle |>.trans_eq (mul_comm _ _))
@@ -1129,7 +1134,7 @@ theorem CobbDouglasExchangeMarket.existsUnique_tatonnement_and_tendsto [Nonempty
       ⟨Classical.arbitrary I, hw _ g, hend _ j⟩
   refine ⟨pHat, heq, fun q hq => hGS.eq_smul_of_isWalrasianEquilibrium
     E.isHomogeneousDegZero_excessDemandFn E.satisfiesWalrasLaw_excessDemandFn heq hq,
-    fun hα hp₀ => existsUnique_tatonnement_of_isGrossSubstitutes
+    fun hα {p₀} hp₀ => existsUnique_tatonnement_of_isGrossSubstitutes
       E.locallyLipschitzOn_excessDemandFn E.isHomogeneousDegZero_excessDemandFn
       E.satisfiesWalrasLaw_excessDemandFn hGS heq hα hp₀⟩
 

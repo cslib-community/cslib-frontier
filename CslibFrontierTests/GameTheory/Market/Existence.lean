@@ -357,7 +357,8 @@ private theorem cd2x2_tatonnement_lyapunov_and_convergence :
   have hp0 : (![1, 1] : Fin 2 → ℝ) ∈ posOrthant (Fin 2) := fun g => by
     fin_cases g <;> norm_num
   obtain ⟨pHat, _, huniq_eq, htraj⟩ := cd2x2.existsUnique_tatonnement_and_tendsto hend hw
-  obtain ⟨p, hp_at0, hode1, hp_pos, _, c, hc, hlim⟩ := htraj (fun _ => one_pos) hp0
+  obtain ⟨p, hp_at0, hode1, hp_pos, _, c, hc, hlim⟩ :=
+    htraj (α := fun _ => 1) (fun _ => one_pos) hp0
   have hode : IsContinuousTatonnementOn cd2x2.excessDemandFn (fun _ z => z) (Set.Ici 0) p :=
     fun t ht g => by simpa only [one_mul] using hode1 t ht g
   have hsum_sq : ∀ t ≥ 0, ∑ g : Fin 2, p t g ^ 2 = 2 := fun t ht => by
