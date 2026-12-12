@@ -211,6 +211,11 @@ noncomputable def rowEstimateDigit (request : Option (Bool × ℕ))
   | some (false, t) => read .row t
   | some (true, t) => NumCtx.dig read ⟨.main narrowOutputExpr, t, 0⟩
 
+/-- A rejected request returns the zero digit without reading any operand. -/
+theorem rowEstimateDigit_none (read : NarrowOutputInput → ℕ → Dig) :
+    rowEstimateDigit none read = zeroDig := by
+  rfl
+
 /-- Run the guarded row output. A narrow request runs the two numeric multiplication nodes
 with the supplied readers for the row, column gate, and column multiplier. -/
 noncomputable def runRowEstimate {S : Type} (request : Option (Bool × ℕ))

@@ -38,6 +38,8 @@ the earlier reads. They agree with the port-system versions when those reads agr
 ## Main results
 
 * `digitStreamInputs_value`: the streams represent the final clamped row and its default.
+* `digitStreamInputs_posList`: the final candidate positions list the clamped row, and the
+  streams are normalised.
 * `digitStreamInputs_approx`: the prefixes read by the exposure test approximate the first
   signal and the padded rank of the clamped row.
 * `digitStreamKeep_eq_encodedKeep`, `digitStreamInputs_eq_encodedStreams`,
@@ -138,6 +140,63 @@ private theorem abs_scaled_sub_prefix_le {U θ : ℝ} {precision : ℕ} (hU : 0 
     _ ≤ θ := (div_le_iff₀ hpow).mpr hprec
 
 open Classical in
+/-- **The generated streams are valid inputs of the row output digits.** The final candidate
+positions list the final clamped row with its nonnegative default, and every generated stream is
+normalised. With `digitStreamInputs_value`, these are the premises of the row output and rank
+digits. -/
+theorem digitStreamInputs_posList
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    (p : EstimatorParams) (τ : RowTask P concreteParams) {M ζBits ηBits c margin : ℕ}
+    (modulus roof port : ℕ) (σ : Environment P 3) (x : ZMod P)
+    (hcover : ∀ {k}, k < M → Q.CoversRowsAt k)
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (E m).Shaped) (read : DescriptorRead concreteParams.m)
+    (hread : ∀ j < groups M, read.Agrees Q c M (dyadicSlack (groups M) j)) :
+    let keep := digitStreamKeep Q p read ζBits ηBits c margin
+      ⟨modulus, roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ x.val
+    let pos := (descriptorCandidateRow Q p τ M hcover σ x keep).pos
+      (compatibleCapacity concreteParams.K (groups M)) (groups M)
+    let s := digitStreamInputs Q p read ζBits ηBits c margin τ M σ x
+    let state := taskClampedState p (F.hierarchyBase concreteParams a) E M (c + 4 + margin) τ σ x
+    PosList {z | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ z} state.defaultValue
+        state.row (compatibleCapacity concreteParams.K 1 0) pos ∧ 0 ≤ state.defaultValue ∧
+      (∀ z ν, |streamVal (fun t => (s.entry z ν t).val)| ≤ 1) ∧
+      |streamVal (fun t => (s.oldDefault t).val)| ≤ 1 := by
+  intro keep pos s state
+  let U : ℝ := 2 ^ (c + 4 + margin + 3)
+  have hU : (0 : ℝ) < U := by positivity
+  obtain ⟨hrow, hdefault⟩ := digitStreamInputs_value Q hP hbase p τ σ x hcover hc hline hb hζ hη
+    hE read hread
+  have htests := descriptorCandidateRow_digitStreamKeep_tests Q hP hbase p τ modulus roof port
+    σ x hcover hc hline hb hζ hη hE read hread
+  have listed := descriptorCandidateRow_final_posList Q p τ hcover σ x keep _ htests
+  have hR (j : ℕ) : 0 ≤ clampRange (c + 4 + margin) M j := by unfold clampRange; positivity
+  have dz : 0 ≤ state.defaultValue :=
+    clampedIterate_default_nonneg le_rfl fun j _ => hR j
+  have norm_of_value (d : ℕ → Dig) (value : ℝ)
+      (eq : U * streamVal (fun j => (d j).val) = value) (hv : |value| ≤ U) :
+      |streamVal (fun j => (d j).val)| ≤ 1 := by
+    rw [← eq, abs_mul, abs_of_pos hU] at hv
+    exact le_of_mul_le_mul_left (by simpa only [mul_one] using hv) hU
+  have finalGroup : groups M - 1 + 1 = groups M := by
+    change Nat.log 2 M + 1 - 1 + 1 = Nat.log 2 M + 1
+    omega
+  have coordinateBound (z : ZMod P) (ν : Fin 2) : |state.row z ν| ≤ U := by
+    dsimp only [state, taskClampedState, clampedState]
+    rw [← finalGroup]
+    exact (abs_clampedIterate_le ⟨0, 0⟩ _ (hR _) z ν).trans_eq (clampRange_last _ M)
+  have defaultBound : state.defaultValue ≤ U := by
+    dsimp only [state, taskClampedState, clampedState]
+    rw [← finalGroup]
+    exact (clampedIterate_default_le ⟨0, 0⟩ _).trans_eq (clampRange_last _ M)
+  exact ⟨listed, dz, fun z ν => norm_of_value _ _ (hrow z ν) (coordinateBound z ν),
+    norm_of_value _ _ hdefault ((abs_of_nonneg dz).trans_le defaultBound)⟩
+
+open Classical in
 /-- **The exposure test reads approximations of the clamped row.** At the stream precision,
 the prefixes of the generated first signal and of the final rank, padded with the default, are
 within `θ / 10000` of the first signal and padded rank of the final clamped row. The rank reads
@@ -178,32 +237,10 @@ theorem digitStreamInputs_approx
   refine ⟨fun y => ?_, ?_⟩
   · rw [← hrow y 0]
     exact near _
-  · have htests := descriptorCandidateRow_digitStreamKeep_tests Q hP hbase p τ modulus roof port
-      σ x hcover hc hline hb hζ hη hE read hread
-    have listed := descriptorCandidateRow_final_posList Q p τ hcover σ x keep _ htests
-    have hR (j : ℕ) : 0 ≤ clampRange (c + 4 + margin) M j := by unfold clampRange; positivity
-    have dz : 0 ≤ state.defaultValue :=
-      clampedIterate_default_nonneg le_rfl fun j _ => hR j
-    have norm_of_value (d : ℕ → Dig) (value : ℝ)
-        (eq : U * streamVal (fun j => (d j).val) = value) (hv : |value| ≤ U) :
-        |streamVal (fun j => (d j).val)| ≤ 1 := by
-      rw [← eq, abs_mul, abs_of_pos hU] at hv
-      exact le_of_mul_le_mul_left (by simpa only [mul_one] using hv) hU
-    have finalGroup : groups M - 1 + 1 = groups M := by
-      change Nat.log 2 M + 1 - 1 + 1 = Nat.log 2 M + 1
-      omega
-    have coordinateBound (z : ZMod P) (ν : Fin 2) : |state.row z ν| ≤ U := by
-      dsimp only [state, taskClampedState, clampedState]
-      rw [← finalGroup]
-      exact (abs_clampedIterate_le ⟨0, 0⟩ _ (hR _) z ν).trans_eq (clampRange_last _ M)
-    have defaultBound : state.defaultValue ≤ U := by
-      dsimp only [state, taskClampedState, clampedState]
-      rw [← finalGroup]
-      exact (clampedIterate_default_le ⟨0, 0⟩ _).trans_eq (clampRange_last _ M)
+  · obtain ⟨listed, dz, hnorm, hzNorm⟩ := digitStreamInputs_posList Q hP hbase p τ modulus roof
+      port σ x hcover hc hline hb hζ hη hE read hread
     have rankValue := (s.finalRankDigits_spec (K := concreteParams.K) listed
-      (NormalizedRow.rank_pos concreteParams) hU dz
-      (fun z ν => norm_of_value _ _ (hrow z ν) (coordinateBound z ν)) hrow
-      (norm_of_value _ _ hdefault ((abs_of_nonneg dz).trans_le defaultBound)) hdefault).2
+      (NormalizedRow.rank_pos concreteParams) hU dz hnorm hrow hzNorm hdefault).2
     rw [← rankValue]
     exact near _
 

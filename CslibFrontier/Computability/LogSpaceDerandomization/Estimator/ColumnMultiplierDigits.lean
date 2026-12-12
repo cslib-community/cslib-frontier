@@ -75,6 +75,14 @@ noncomputable def RowCallData.columnMultiplierDigits {m : ℕ} (r : RowCallData 
   let expr := columnMultiplierExpr (r.task.multiplierCount rounds)
   NumCtx.dig (fun i => read (r.terminalDetectorCall i)) ⟨.main expr, t, 0⟩
 
+/-- The multiplier reads only the terminal detector calls of the row. -/
+theorem RowCallData.columnMultiplierDigits_congr {m : ℕ} (r : RowCallData m) (rounds : ℕ)
+    {read read' : VecCallData → ℕ → Dig}
+    (h : ∀ i, read (r.terminalDetectorCall i) = read' (r.terminalDetectorCall i)) :
+    r.columnMultiplierDigits rounds read = r.columnMultiplierDigits rounds read' := by
+  funext t
+  simp only [columnMultiplierDigits, h]
+
 /-- The terminal detector streams yield the task multiplier. Detector values are requested
 only for the chosen active prefix, at the preceding budget. -/
 theorem RowCallData.columnMultiplierDigits_value {P : ℕ} [Fact P.Prime]

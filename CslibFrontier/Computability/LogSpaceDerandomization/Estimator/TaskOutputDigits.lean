@@ -116,8 +116,8 @@ theorem RowTaskData.outputExpr_spec {P : ℕ} [Fact P.Prime] (τ : RowTask P con
     | exact hbin (some _)
     | exact hcorr
 
-/-- The selected task's digit stream on the clamped row and its retained positions.
-Column gates and the table-budget guard are applied by the caller. -/
+/-- The selected task's digit stream on the clamped row and its retained positions, a
+normalised stream. Column gates and the table-budget guard are applied by the caller. -/
 theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionInputDigits ι)
     {P : ℕ} [Fact P.Prime] (τ : RowTask P concreteParams) (p : EstimatorParams)
     (b c ζBits : ℕ) {mask : Finset ι} {z : ℝ} {w : ι → Fin 2 → ℝ}
@@ -134,8 +134,9 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     (hcQ : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c)
     (y : ι) :
     let expr := (RowTaskData.ofTask τ).outputExpr (b + 3) c ζBits concreteParams.k
-    (2 : ℝ) ^ c * streamVal (fun t => (x.rowOutputDigits expr pos K count (some y) t).val) =
-      taskFn p τ (w y 0) (w y 1) (firstRank mask K z w) := by
+    |streamVal (fun t => (x.rowOutputDigits expr pos K count (some y) t).val)| ≤ 1 ∧
+      (2 : ℝ) ^ c * streamVal (fun t => (x.rowOutputDigits expr pos K count (some y) t).val) =
+        taskFn p τ (w y 0) (w y 1) (firstRank mask K z w) := by
   intro expr
   obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0 hnorm hw hzNorm hz
   let a i := streamVal fun t => (x.rowOutputOperand pos K count (some y) i t).val
@@ -145,10 +146,10 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     · exact hnorm y 1
     · exact hrNorm
   obtain ⟨hvalid, hval⟩ := RowTaskData.outputExpr_spec τ p (b + 3) c ζBits hζ ha hs hrounds hc hcQ
-  change (2 : ℝ) ^ c * streamVal (fun t =>
-    (NumCtx.dig (x.rowOutputOperand pos K count (some y)) ⟨.main expr, t, 0⟩).val) = _
-  rw [NumExpr.streamVal_dig _ hvalid, hval]
-  rw [show (2 : ℝ) ^ (b + 3) * a .first = _ from hw y 0,
+  unfold RetentionInputDigits.rowOutputDigits
+  rw [NumExpr.streamVal_dig _ hvalid]
+  refine ⟨NumExpr.abs_eval_le_one hvalid, ?_⟩
+  rw [hval, show (2 : ℝ) ^ (b + 3) * a .first = _ from hw y 0,
     show (2 : ℝ) ^ (b + 3) * a .second = _ from hw y 1,
     show (2 : ℝ) ^ (b + 3) * a .rank = _ from hr]
 
