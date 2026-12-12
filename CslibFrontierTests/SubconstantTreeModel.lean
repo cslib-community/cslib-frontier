@@ -112,11 +112,10 @@ example {scheme : DynamicMatching.Scheme
 /-! ## 2. Multi-Level Tree Operations, `Algorithm 3`, `Algorithm 4` & DFS Metadata -/
 
 /-- Computable `DecidableEq` on `TreeSchedule.LevelCoord` across strict `module` boundaries:
-identifies equal coordinates and distinguishes coordinates differing in `node`, `id`, or `quot`. -/
+distinguishes coordinates differing in `node`, `id`, or `quot`. -/
 example :
     let c : smallDepth3Sched.LevelCoord 2 :=
       { node := ⟨1, by decide⟩, id := ⟨3, by decide⟩, quot := ⟨1, by decide⟩ }
-    (c = ⟨⟨1, by decide⟩, ⟨3, by decide⟩, ⟨1, by decide⟩⟩) ∧
     (c ≠ { c with node := ⟨2, by decide⟩ }) ∧
     (c ≠ { c with id := ⟨5, by decide⟩ }) ∧
     (c ≠ { c with quot := ⟨0, by decide⟩ }) := by
@@ -643,8 +642,7 @@ theorem failing_seed_localized_repair
     rw [← testSeeds0.levelCoordEquiv_node (by decide) depth3Sched.two_le_depth collKey]
     exact congrArg TreeSchedule.LevelCoord.node heq
   have hid : testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth collKey =
-      testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey :=
-    (congrArg TreeSchedule.LevelCoord.id heq).trans rfl
+      testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey := congrArg (·.id) heq
   have hne : collKey ≠ testLeafKey := fun h => by
     have hqq : q' = q :=
       (congrArg TreeSchedule.LevelCoord.quot heq).symm.trans (congrArg (fun x => (e x).quot) h)

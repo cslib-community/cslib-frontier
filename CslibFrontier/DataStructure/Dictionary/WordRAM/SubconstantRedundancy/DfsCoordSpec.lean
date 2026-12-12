@@ -954,9 +954,8 @@ theorem coordOneToPrimZeroProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment
           (FeistelPerm.idCompressorRound (P.idBits 1) (P.idCompRightUniv 1)
             (extractIdSeed P 1 streamBase (lvl1BaseOff + c₁.node.val * lvl1Stride) n_clmul w
               s₀.mem) c₁.quot).val := by
-        rw [← h1_id_seed, h1_eq]
-        dsimp only [FeistelPerm.feistelPair]
-        rw [FeistelPerm.val_feistelHead, hfst0]
+        simp only [h1_eq, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead, hfst0,
+          hlvl1_seed pu1, idSeedOfNodeSeed_extractNodeSeed P]
       rw [hprimL, ← clientResult_width (w := w), hresI]
       dsimp only
       rw [FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair,
