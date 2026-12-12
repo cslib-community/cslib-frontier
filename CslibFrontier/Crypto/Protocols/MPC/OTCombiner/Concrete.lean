@@ -205,9 +205,7 @@ theorem advantage_rcOfSCReal_extractChoice_eq_one (n : ℕ) :
       (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
         (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
         (rcOfSCInput fun _ => true) rcOfSCChoiceDistinguisher n) = 1 :=
-  advantage_jointRealGame_eq_one_of_extract (rcOfSCProtocol 1 (ZMod 2))
-    (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
-    (rcOfSCInput fun _ => false) (rcOfSCInput fun _ => true) rcOfSCExtractChoice
+  advantage_jointRealGame_eq_one_of_extract _ _ _ _ _ rcOfSCExtractChoice
     rcOfSCChoiceDistinguisher
     (fun r hr => by simp [rcOfSCChoiceDistinguisher, hr])
     (fun r hr => by simp [rcOfSCChoiceDistinguisher, hr])
@@ -313,10 +311,7 @@ theorem advantage_scOfRCReal_extractUnchosen_eq_one (n : ℕ) :
       (jointRealGame (scOfRCProtocol 1 (ZMod 2))
         (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
         (scOfRCInput fun _ bit => if bit then 1 else 0) scOfRCUnchosenDistinguisher n) = 1 :=
-  advantage_jointRealGame_eq_one_of_extract (scOfRCProtocol 1 (ZMod 2))
-    (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
-    (scOfRCInput fun _ _ => 0) (scOfRCInput fun _ bit => if bit then 1 else 0)
-    scOfRCExtractUnchosen
+  advantage_jointRealGame_eq_one_of_extract _ _ _ _ _ scOfRCExtractUnchosen
     scOfRCUnchosenDistinguisher
     (fun r hr => by simp [scOfRCUnchosenDistinguisher, hr])
     (fun r hr => by simp [scOfRCUnchosenDistinguisher, hr])

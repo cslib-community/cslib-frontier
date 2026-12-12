@@ -500,12 +500,16 @@ example :
       rw [advantage_scOfRCReal_extractUnchosen_eq_one]
       norm_num)
 
-/-- External `module` usability checks (without `import all`) for exposed OT combiner views,
-extractors, `unleakOTSim`, `receiverUnchosenAt`, and `evalWith_unleakOTProtocol`. -/
+/-- External `module` usability checks (without `import all`) for `evalWith_unleakOTProtocol`,
+`unleakOTSim`, `receiverUnchosenAt`, and all three `OTCombiner.Concrete` counterexample
+extractors and distinguishers. -/
 example :
     (∃ res ∈ ((unleakOTProtocol Unit () 1 (ZMod 7)).evalWith
         (otBehaviorWorld 1 (ZMod 7) (fun _ => .ideal))
         (Fin.cases (fun _ bit => if bit then (5 : ZMod 7) else 2) (fun _ _ => true))).support,
+      (res.1 0).received.1 0 rfl = none ∧
+      (res.1 1).input 0 = true ∧
+      (res.1 1).received.1 1 rfl = (fun _ => (5 : ZMod 7), none) ∧
       res.2 1 0 = 5) ∧
     (let x : (i : Fin 2) → (batchOTSpec 1 (ZMod 7)).Query () i :=
       fun
@@ -517,41 +521,131 @@ example :
       | ⟨1, _⟩ => fun _ => 5
     ∃ v ∈ (ProbComp.eval (unleakOTSim Unit () 1 (ZMod 7) {1}
         (Finset.restrict {1} x) (Finset.restrict {1} y))).support,
-      (v ⟨1, by decide⟩).coins = ()) ∧
+      (v ⟨1, by decide⟩).input 0 = true ∧
+      (v ⟨1, by decide⟩).received.1 1 rfl = (fun _ => (5 : ZMod 7), none)) ∧
     receiverUnchosenAt (fun _ => false)
       (fun _ => 0, some fun _ b => if b then 1 else 0)
       (fun _ => 0, some fun _ _ => 0)
       (fun _ => 0, none)
       (fun _ _ _ => 1) = some 0 ∧
-    (let v : (i : Fin 2) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+    (let vSB : (i : ({1} : Finset (Fin 2))) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
           (singleOTSchedule Unit () 1 (ZMod 2)))
         (Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
-          (singleOTSchedule Unit () 1 (ZMod 2))) i :=
-      fun
-      | ⟨0, _⟩ =>
-        { input := fun _ _ => 0
-          coins := ((), fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm)
-              (fun _ _ => (0 : ZMod 2)), ())
-          received := (fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer false)
-              hs.symm) none,
-            fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer true)
-              hs.symm) none, ()) }
-      | ⟨1, _⟩ =>
-        { input := fun _ => false
-          coins := ((), fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (), ())
-          received :=
-            (fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer false) hs.symm)
-              (fun _ => 0, some fun _ _ => 1),
-            fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer true) hs.symm)
-              (fun _ => 0, some fun _ _ => 0), ()) }
-    senderBatchExtractUnchosen (Finset.restrict {1} v) = some 1) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val :=
+      fun ⟨i, hi⟩ =>
+        match i with
+        | ⟨0, _⟩ => False.elim (Nat.zero_ne_one (congrArg Fin.val (Finset.mem_singleton.mp hi)))
+        | ⟨1, _⟩ =>
+          { input := fun _ => false
+            coins := ((), fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (), ())
+            received :=
+              (Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 1),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 1
+                 (fun _ => 0, some fun _ _ => 0), ()) }
+    senderBatchExtractUnchosen vSB = some 1 ∧
+    ProbComp.eval
+      (senderBatchUnchosenDistinguisher (vSB, Fin.cases () (fun _ _ => (0 : ZMod 2)))) =
+        PMF.pure true) ∧
+    (let zeroSenderCoins : ReceiverOTSenderCoins 1 (ZMod 2) :=
+      ⟨fun _ _ => 0, fun _ _ => 0, fun _ _ => 0⟩
+    let scSubCoins0 : Schedule.SubCoins (fun _ => senderOTCoins 1 (ZMod 2))
+        (receiverOTSchedule Bool false true 1 (ZMod 2)) 0 :=
+      (fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (fun _ _ => 0),
+       fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (fun _ _ => 0),
+       fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (fun _ _ => 0), ())
+    let vRC : (i : ({0} : Finset (Fin 2))) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ =>
+          Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2))
+            (receiverOTCoins 1 (ZMod 2)) (receiverOTSchedule Bool false true 1 (ZMod 2)))
+          (fun _ => Unit) (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose
+          (fun _ => Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+            (receiverOTSchedule Bool false true 1 (ZMod 2)))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val :=
+      fun ⟨i, hi⟩ =>
+        match i with
+        | ⟨1, _⟩ => False.elim (Nat.one_ne_zero (congrArg Fin.val (Finset.mem_singleton.mp hi)))
+        | ⟨0, _⟩ =>
+          { input := fun _ _ => 0
+            coins := ((), fun _ hs =>
+              cast (congrArg (fun s => Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2))
+                (receiverOTCoins 1 (ZMod 2)) (receiverOTSchedule Bool false true 1 (ZMod 2)) s)
+                hs.symm) (zeroSenderCoins, scSubCoins0), ())
+            received :=
+              (Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 0
+                 (some fun _ => false),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 0
+                 none,
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 0
+                 none,
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 0
+                 none,
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 0
+                 (some fun _ => true),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 0
+                 none,
+               fun h => False.elim (Nat.zero_ne_one (congrArg Fin.val h)), ()) }
+    rcOfSCExtractChoice vRC = some true ∧
+    ProbComp.eval
+      (rcOfSCChoiceDistinguisher (vRC, Fin.cases () (fun _ _ => (0 : ZMod 2)))) =
+        PMF.pure true) ∧
+    (let vSC : (i : ({1} : Finset (Fin 2))) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ =>
+          Schedule.ComposedCoins (fun _ => receiverOTCoins 1 (ZMod 2))
+            (senderOTCoins 1 (ZMod 2)) (senderOTSchedule Bool false true 1 (ZMod 2)))
+          (fun _ => Unit) (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose
+          (fun _ => Schedule.compose (fun _ => receiverOTSchedule Bool false true 1 (ZMod 2))
+            (senderOTSchedule Bool false true 1 (ZMod 2)))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val :=
+      fun ⟨i, hi⟩ =>
+        match i with
+        | ⟨0, _⟩ => False.elim (Nat.zero_ne_one (congrArg Fin.val (Finset.mem_singleton.mp hi)))
+        | ⟨1, _⟩ =>
+          { input := fun _ => false
+            coins :=
+              ((), fun _ hs =>
+                cast (congrArg
+                  (fun s => Schedule.ComposedCoins (fun _ => receiverOTCoins 1 (ZMod 2))
+                    (senderOTCoins 1 (ZMod 2)) (senderOTSchedule Bool false true 1 (ZMod 2)) s)
+                  hs.symm)
+                  ((), fun _ hs' => cast (congrArg (receiverOTCoins 1 (ZMod 2)) hs'.symm)
+                    (fun _ => false),
+                   fun _ hs' => cast (congrArg (receiverOTCoins 1 (ZMod 2)) hs'.symm)
+                     (fun _ => false), ()), ())
+            received :=
+              (Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ b => if b then 1 else 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 1
+                 (fun _ => 0, none),
+               fun _ _ _ _ => (0 : ZMod 2),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 1
+                 (fun _ => 0, none),
+               fun _ _ _ _ => (0 : ZMod 2), ()) }
+    scOfRCExtractUnchosen vSC = some 1 ∧
+    ProbComp.eval
+      (scOfRCUnchosenDistinguisher (vSC, Fin.cases () (fun _ _ => (0 : ZMod 2)))) =
+        PMF.pure true) := by
+  refine ⟨?_, ?_, ?_, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩⟩
   · rw [evalWith_unleakOTProtocol, PMF.support_pure]
-    exact ⟨_, rfl, rfl⟩
-  · simp [unleakOTSim]
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  · simp [unleakOTSim, Round.receivedOracleRefl]
+    rfl
   · rfl
-  · rfl
+  · simp [senderBatchUnchosenDistinguisher, senderBatchExtractUnchosen]
+    rfl
+  · simp [rcOfSCChoiceDistinguisher, rcOfSCExtractChoice]
+    rfl
+  · simp [scOfRCUnchosenDistinguisher, scOfRCExtractUnchosen]
+    rfl
 
 /-! ### 2. `daBit`/`edaBit`: distinct-input `B2A` privacy, `< 1` regime, and wrap boundary -/
 
