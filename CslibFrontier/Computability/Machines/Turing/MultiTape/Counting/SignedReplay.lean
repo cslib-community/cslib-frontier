@@ -19,15 +19,31 @@ A step may halt with sign, continue without consuming a bit, or request one bit.
 deterministic replay consumes a bit precisely when requested and checks that every bit
 remaining at a halt is zero. When the guess word has at least as many bits as there are
 steps on the clock, the sum over all such words equals the signed path count, including
-early halts and timeouts.
+early halts and timeouts. A halt contributes its sign even at clock zero, with only
+the all-zero remaining word contributing in replay. A running state at clock zero
+contributes zero.
 
 Unlike `SignedProgram.Program.pathCount_eq_sum`, which uses a bit at every tick, replay
 advances the bit cursor only on requests. The state space need not be finite.
 
+## Main definitions
+
+* `Turing.SignedReplay.Move` distinguishes a halt, a deterministic step and a bit request.
+* `Turing.SignedReplay.count` adds signed contributions with branch multiplicity.
+* `Turing.SignedReplay.padded` checks the unused suffix at a halt.
+* `Turing.SignedReplay.replay` runs the machine on a fixed guess word.
+
+## Main results
+
+* `Turing.SignedReplay.sum_padded` recovers one terminal sign.
+* `Turing.SignedReplay.sum_replay` recovers the path count by summing over words.
+* `Turing.SignedReplay.abs_count_le` bounds the magnitude by two to the clock length.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 12,
-  the coefficient of a computation][OpenAI2026HamiltonianPermanent]
+  the coefficient of a computation][OpenAI2026HamiltonianPermanent]. Here a terminal
+  state requires no additional clock tick.
 -/
 
 public section
