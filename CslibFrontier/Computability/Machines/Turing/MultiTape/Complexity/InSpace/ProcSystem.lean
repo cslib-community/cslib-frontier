@@ -220,6 +220,129 @@ theorem body_forward_proc (a : α) (l : List P.Frame) (waiting : List T.Frame)
   rw [untag_map (Z' := fun j => (T.proc j).Z) tag save, again]
   cases (P.proc k).again (P.par ((q, l), a)) (z.bind (untag k)) reply <;> rfl
 
+/-- A call wrapper preserves host steps on a specified request set.
+The projection retains ordinary requests with their local states erased. -/
+structure Forwarding where
+  /-- Embed a host request. -/
+  request : Req → Req'
+  /-- Embed a host frame, including its suspended local state. -/
+  frame : P.Frame → T.Frame
+  /-- A translated frame carries the translated request. -/
+  frame_request : ∀ f, (frame f).1 = request f.1
+  /-- Project the requests visible to the host. -/
+  waiting : List T.Frame → List P.Frame
+  /-- The projection depends only on the waiting requests. -/
+  waiting_erase : ∀ l, waiting (l.map fun f => (f.1, none)) = waiting l
+  /-- A translated suspension pushes one ordinary request. -/
+  push : ∀ f l, waiting (frame f :: l) = (f.1, none) :: waiting l
+  /-- The wrapper forwards these requests. -/
+  admits : Req → Prop
+  /-- Host steps preserve the reply and shared state. -/
+  step : ∀ a l (c : P.Frame × Option β) s,
+    let (active, reply) := c
+    admits active.1 →
+    T.body ((((frame active, reply), l), s), a) =
+      (P.body (((c, waiting l), s), a)).map (Sum.map (Prod.map frame frame) id) id
+  /-- Uniform overhead for the translated frame and delimiter. -/
+  factor : ℕ
+  /-- Account for the translated frame and delimiter together. -/
+  charge : ∀ f, (T.encFrame (frame f)).length + 1 ≤ factor * ((P.encFrame f).length + 1)
+
+namespace Forwarding
+
+variable {P T} {Par'' Req'' : Type} {encPar'' : Par'' ↪ List Bool} {encReq'' : Req'' ↪ List Bool}
+  {U : ProcSystem encA encPar'' encReq'' encB encS}
+
+/-- Compose wrappers by replaying the outer projection before the inner one.
+An ordinary request must be admitted by both wrappers at its respective tags. -/
+@[expose] def comp (outer : Forwarding T U) (inner : Forwarding P T) : Forwarding P U where
+  request := outer.request ∘ inner.request
+  frame := outer.frame ∘ inner.frame
+  frame_request f := (outer.frame_request (inner.frame f)).trans
+    (congrArg outer.request (inner.frame_request f))
+  waiting := inner.waiting ∘ outer.waiting
+  waiting_erase l := congrArg inner.waiting (outer.waiting_erase l)
+  push f l := by
+    change inner.waiting (outer.waiting (outer.frame (inner.frame f) :: l)) = _
+    rw [outer.push]
+    let base := outer.waiting l
+    calc
+      _ = inner.waiting ((((inner.frame f).1, none) :: base).map fun g => (g.1, none)) :=
+        (inner.waiting_erase _).symm
+      _ = inner.waiting (inner.frame f :: base) := inner.waiting_erase (inner.frame f :: base)
+      _ = _ := inner.push f base
+  admits q := inner.admits q ∧ outer.admits (inner.request q)
+  step a l c s allowed := by
+    have tag : outer.admits (inner.frame c.1).1 := by
+      rw [inner.frame_request]
+      exact allowed.2
+    change U.body ((((outer.frame (inner.frame c.1), c.2), l), s), a) = _
+    rw [outer.step a l (inner.frame c.1, c.2) s tag,
+      inner.step a (outer.waiting l) c s allowed.1]
+    simp only [Function.comp_apply]
+    obtain ⟨step, state⟩ := P.body (((c, inner.waiting (outer.waiting l)), s), a)
+    cases step <;> rfl
+  factor := outer.factor * inner.factor
+  charge f :=
+    (outer.charge (inner.frame f)).trans
+      ((Nat.mul_le_mul_left _ (inner.charge f)).trans (Nat.mul_assoc ..).ge)
+
+/-- Realize a forwarded call tree. A non-forwarded return has a certified
+replacement on the final stack, with the same reply and live state. -/
+theorem calls_of_return (lift : Forwarding P T) (a : α)
+    (erased : ∀ l c s, P.body (((c, l.map fun f => (f.1, none)), s), a) =
+      P.body (((c, l), s), a))
+    (admitCall : ∀ {l : List P.Frame} {c : P.Frame × Option β} {s : σ}
+      {saved child : P.Frame} {s' : σ},
+      let (active, _) := c
+      P.body (((c, l), s), a) = (.inl (saved, child), s') → lift.admits active.1)
+    {W W' n H : ℕ} (width : lift.factor * (W + 1) ≤ W')
+    {AnswerOk : β → Prop}
+    (replace : ∀ {l : List P.Frame} {l' : List T.Frame} {c : P.Frame × Option β}
+      {s : σ} {v : β} {s' : σ}, lift.waiting l' = l.map (fun f => (f.1, none)) →
+      let (active, reply) := c
+      ¬lift.admits active.1 → P.body (((c, l), s), a) = (.inr v, s') →
+      (P.encFrame active).length ≤ W → (encS s).length ≤ W → AnswerOk v →
+      Calls T.body T.encFrame encS a W' l' ((lift.frame active, reply), s)
+        H (v, s') AnswerOk)
+    {l : List P.Frame} {l' : List T.Frame}
+    (projection : lift.waiting l' = l.map (fun f => (f.1, none)))
+    {c : (P.Frame × Option β) × σ} {out : β × σ}
+    (h : Calls P.body P.encFrame encS a W l c n out AnswerOk) :
+    let ((active, reply), state) := c
+    Calls T.body T.encFrame encS a W' l' ((lift.frame active, reply), state)
+      (lift.factor * n + H) out AnswerOk := by
+  have positive : 0 < lift.factor := by
+    have := lift.charge c.1.1
+    by_contra! h
+    simp [Nat.eq_zero_of_le_zero h] at this
+  have widthState : W ≤ W' :=
+    (Nat.le_succ W).trans ((Nat.le_mul_of_pos_left _ positive).trans width)
+  let Related (l : List P.Frame) (l' : List T.Frame) :=
+    lift.waiting l' = l.map fun f => (f.1, none)
+  have push {l l'} (rel : Related l l') (f : P.Frame) :
+      Related (f :: l) (lift.frame f :: l') :=
+    (lift.push f l').trans (congrArg ((f.1, none) :: ·) rel)
+  have step {l l' c s} (rel : Related l l') (allowed : lift.admits c.1.1) :
+      T.body ((((lift.frame c.1, c.2.map id), l'), s), a) =
+      (P.body (((c, l), s), a)).map (Sum.map (Prod.map lift.frame lift.frame) id) id := by
+    rw [show c.2.map id = c.2 by cases c.2 <;> rfl, lift.step a l' c s allowed, rel, erased]
+  have result := h.map_of_return (body' := T.body) (encF' := T.encFrame) (encS' := encS)
+    lift.frame id id Related (fun rel _ => push rel _) (H := H) (AnswerOk' := AnswerOk)
+    (fun {_ _ ctrl s _ _} rel done hf hs ok => by
+      by_cases admitted : lift.admits ctrl.1.1
+      · have frameWidth := (lift.charge ctrl.1).trans
+          ((Nat.mul_le_mul_left lift.factor (Nat.succ_le_succ hf)).trans width)
+        exact .ret (by simp only [id_eq]; rw [step rel admitted, done]; rfl)
+          ((Nat.le_succ _).trans frameWidth) (hs.trans widthState) ok
+      · rw [show ctrl.2.map id = ctrl.2 by cases ctrl.2 <;> rfl]
+        exact replace rel admitted done hf hs ok)
+    (fun rel ask => by simp only [id_eq]; rw [step rel (admitCall ask), ask]; rfl)
+    lift.charge width (fun _ fit => fit.trans widthState) projection
+  simpa only [Prod.map, id_eq, Option.map_id] using result
+
+end Forwarding
+
 end Forward
 
 variable {P} {W n : ℕ} {a : α} {l : List P.Frame}
