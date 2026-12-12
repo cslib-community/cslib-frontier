@@ -459,37 +459,6 @@ register_result "gal-razborov-monotone-span-program-rank-bounds" where
     the super-polynomial monotone formula lower bound, and Razborov's 4N upper bound on the \
     two-sided witness-matrix rank ratio via an ℕ-valued submodular complexity measure ceiling."
 
-register_result "all-field-equality-lifting-monotone-span-program-gen" where
-  title := "All-field equality-gadget rank lifting and 2^((1/2) n^(1/4)) monotone span program \
-    lower bound for GEN_n"
-  topic := "circuit complexity"
-  sources := [
-    { paper := Gal2001, theorem := unverified, locator := unverified },
-    { paper := Bennett1989, theorem := unverified, locator := unverified },
-    { paper := Cook1974, theorem := unverified, locator := unverified },
-    { paper := Nordstrom2015Survey, theorem := "Theorem 4.8",
-      locator := "manuscript version of 25 March 2015, Theorem 4.8 (pyramids)" }
-  ]
-  theorems := [
-    Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_ge,
-    Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_le,
-    Cslib.Circuits.MonotoneSpanProgram.two_pow_half_rpow_quarter_le_size_gen,
-    Cslib.Circuits.MonotoneSpanProgram.exists_exp_monotoneSpanProgram_lowerBound_gen
-  ]
-  corollaries := [
-    Cslib.Circuits.MonotoneSpanProgram.three_mul_four_pow_le_four_mul_size_of_separates_gen,
-    Cslib.Circuits.MonotoneSpanProgram.two_pow_two_mul_sub_three_le_size_gen,
-    Cslib.Circuits.MonotoneSpanProgram.two_pow_half_rpow_quarter_le_size_gen_equiv
-  ]
-  review := .recorded
-  scope := "Unconditional, over every field K (including finite fields and characteristic 2). \
-    Establishes orthogonal-idempotent rank lower and upper bounds for equality-lifted matrices \
-    whenever (t : K) ≠ 0, pairs Boolean Möbius inversion with a Bennett reversible-pebbling \
-    Nullstellensatz dual on the height-h pyramid (using Cook's pyramid lower bound, Nordström \
-    Theorem 4.8) and Gál's Hadamard-rank criterion to prove \
-    2^((1/2) * n^(1/4)) ≤ P.size for every monotone span program separating GenReachable n at \
-    every n ≥ 6561."
-
 register_result "alman-chattopadhyay-williams-and-sparsity-lower-bound" where
   title := "Alman–Chattopadhyay–Williams: basis-independent AND_m sparsity–degree–error lower bound"
   topic := "circuit complexity"
@@ -532,3 +501,34 @@ register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" w
     compBool n admits an R-probabilistic polynomial (of arbitrary degree) simultaneously achieving \
     sparsity ≤ f c * 2^(d * n / c) and worst-case error ≤ f c / 2^(e * n / c). Also records the \
     finite DISJ_n sparsity–error tradeoff for 1 ≤ r ≤ k ≤ n."
+
+register_result "all-field-equality-lifting-monotone-span-program-gen" where
+  title := "All-field equality-gadget rank lifting and 2^((1/2) n^(1/4)) monotone span program \
+    lower bound for GEN_n"
+  topic := "circuit complexity"
+  sources := [
+    { paper := Gal2001, theorem := unverified, locator := unverified },
+    { paper := Bennett1989, theorem := unverified, locator := unverified },
+    { paper := Cook1974, theorem := unverified, locator := unverified },
+    { paper := Nordstrom2015Survey, theorem := "Theorem 4.8",
+      locator := "manuscript version of 25 March 2015, Theorem 4.8 (pyramids)" }
+  ]
+  theorems := [
+    Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_ge,
+    Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_le,
+    Cslib.Circuits.MonotoneSpanProgram.two_pow_half_rpow_quarter_le_size_gen,
+    Cslib.Circuits.MonotoneSpanProgram.exists_exp_monotoneSpanProgram_lowerBound_gen
+  ]
+  corollaries := [
+    Cslib.Circuits.MonotoneSpanProgram.three_mul_four_pow_le_four_mul_size_of_separates_gen,
+    Cslib.Circuits.MonotoneSpanProgram.two_pow_two_mul_sub_three_le_size_gen,
+    Cslib.Circuits.MonotoneSpanProgram.two_pow_half_rpow_quarter_le_size_gen_equiv
+  ]
+  review := .recorded
+  scope := "Unconditional, over every field K (including finite fields and characteristic 2). \
+    Establishes orthogonal-idempotent rank lower and upper bounds for equality-lifted matrices \
+    whenever (t : K) ≠ 0, pairs Boolean Möbius inversion with a Bennett reversible-pebbling \
+    Nullstellensatz dual on the height-h pyramid (using Cook's pyramid lower bound, Nordström \
+    Theorem 4.8) and Gál's Hadamard-rank criterion to prove \
+    2^((1/2) * n^(1/4)) ≤ P.size for every monotone span program separating GenReachable n at \
+    every n ≥ 6561."
