@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UnbalancedFuzzyPSI.Schedule
 
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -22,25 +24,28 @@ computational PIR (`CslibFrontier.Crypto.Protocols.UnbalancedFuzzyPSI.Schedule`,
 `CslibFrontier.Crypto.Protocols.StructureAwarePSI.SpatialHashing`), motivated by Meng, Wang, Zhou,
 and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
 
-1. **Unified protocol execution (`unbalancedFPSI`)**: a single `ProbComp (Transcript n)`
-   distribution bundling the prefix-free framed batch server query `Transcript.queryWord`, total
-   bit communication `Transcript.comm`, and decoded client output `Transcript.output` across
-   `R * P` padded cPIR slots (`eval_map_output_unbalancedFPSI`,
+1. **Unified protocol execution (`unbalancedFPSI`)**: a single `ProbComp (Transcript (pp.R * P) n)`
+   distribution bundling the prefix-free framed batch server query `Transcript.queryWord`, sum of
+   unframed per-slot bit lengths `Transcript.comm`, retrieved slot bits `Transcript.retrieved`, and
+   decoded client output `Transcript.output` across `R * P` padded cPIR slots
+   (`eval_map_retrieved_unbalancedFPSI`, `eval_map_output_unbalancedFPSI`,
    `eval_map_queryWord_unbalancedFPSI`).
 2. **Exact correctness and communication bounds**:
-   - `unbalancedFPSI_correct` / `unbalancedFPSI_correct_of_le`: with perfectly correct per-partition
-     cPIR, faithful keys, and no overloaded partition (`≤ R` real keys per partition;
-     `R = n * 2 ^ d` always suffices), the client outputs `fuzzyMatch δ X Y` with probability one
-     (zero false negatives and zero false positives).
-   - `unbalancedFPSI_comm_bound`: worst-case communication is at most `R * ∑ c, B c κ` bits.
+   - `unbalancedFPSI_retrieved`, `unbalancedFPSI_correct`, `unbalancedFPSI_correct_of_le`: with
+     perfectly correct per-partition cPIR, faithful keys, and no overloaded partition (`≤ R` real
+     keys per partition; `R = n * 2 ^ d` always suffices), the retrieved slot bits equal the exact
+     ball-membership bits and the client outputs `fuzzyMatch δ X Y` with probability one (zero false
+     negatives and zero false positives).
+   - `unbalancedFPSI_comm_bound`: worst-case unframed per-slot communication is at most
+     `R * ∑ c, B c κ` bits.
 3. **Computational client privacy and retrieval-level sender privacy**:
    - `unbalancedFPSI_client_advantage_le_sum`: concrete `R * P`-slot hybrid advantage bound for any
      pair of client sets `Y₀, Y₁` (even of different sizes).
    - `unbalancedFPSI_client_private`: uniform strict-PPT `ComputationallyIndistinguishable` server
      views from per-partition `SingleServerCPIR.IsCompPrivate` and PPT query sampling.
    - `unbalancedFPSI_retrieval_sender_private`: storing exact ball-membership bits ensures identical
-     retrieved slot-bit distributions whenever two server sets induce the same ideal output on `Y`
-     and agree on the public dummy keys.
+     joint `(queryWord, retrieved, output)` distributions of `unbalancedFPSI` whenever two server
+     sets induce the same ideal output on `Y` and agree on the public dummy keys.
 4. **Universal raw-center leakage trap**:
    - `unbalancedFPSI_rawCenter_leakage`: for every dimension `d > 0` and radius `δ > 0`, storing raw
      server centers in spatial-hash cells leaks a non-matching center at distance `2 * δ > δ` via
@@ -55,40 +60,44 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
   locally inspected for internal theorem or section locators.
 * **Fixed protocol dimensions**: `d`, `P`, `R`, `n`, `N`, and the key space `K` are fixed outside
   the security parameter `κ`, inherited from `SingleServerCPIR` and `PartitionedCPIR` (#12909).
-* **Global ball-membership payload vs. cover-cell schedule**: `UFPSIParams.ballBitDB` evaluates the
-  global union bit `ballBit pp.δ X (pp.point k)` (independent of `pp.cell k`), so on faithful keys
-  all `2 ^ d` cover-cell queries for `Y b` address `Y b` and retrieve the same bit; accordingly
-  `clientOutput_retrieved` needs only one cover selector and does not assume `IsSeparated`. By
-  contrast, the `2 ^ d`-cell cover schedule matches the cell-local spatial-hash layout where the
-  insecure `rawCenterDB` stores cell-local centers `rawCenterAt pp.δ X (pp.cell k)`.
+* **Global ball-membership payload vs. cover-cell schedule (#14000)**: `UFPSIParams.ballBitDB`
+  evaluates the global union bit `ballBit pp.δ X (pp.point k)` (independent of `pp.cell k`), so on
+  faithful keys all `2 ^ d` cover-cell queries for `Y b` address `Y b` and retrieve the same bit;
+  accordingly `clientOutput_retrieved` needs only one cover selector and does not assume
+  `IsSeparated`. Refining the database to cell-local payloads while preserving cover-schedule
+  correctness remains tracked under `#14000`. By contrast, the `2 ^ d`-cell cover schedule matches
+  the cell-local spatial-hash layout where the insecure `rawCenterDB` stores cell-local centers
+  `rawCenterAt pp.δ X (pp.cell k)`.
 * **Honest-but-curious server (client privacy)**: `unbalancedFPSI_client_private` bounds passive
   server distinguishability of the framed batch query word `Transcript.queryWord` across all
   `R * P` slots.
-* **Retrieval-level sender privacy**: `unbalancedFPSI_retrieval_sender_private` proves exact
-  equality of the client's retrieved slot-bit distributions (`batchRun`), not full raw cPIR server
-  answers: ordinary single-server cPIR does not hide unqueried database entries at the answer level
-  (full transcript-level sender privacy requires symmetric PIR or OPRF-masked payloads). The
-  `hdummy` premise requires agreement on the public dummy keys (satisfied automatically when dummy
-  keys lie outside all server `δ`-balls).
+* **Retrieval-level sender privacy (#14000)**: `unbalancedFPSI_retrieval_sender_private` proves
+  exact equality of the joint `(t.queryWord, t.retrieved, t.output)` distribution of
+  `unbalancedFPSI`, not full raw cPIR server answers: ordinary single-server cPIR does not hide
+  unqueried database entries at the answer level (full transcript-level sender privacy via
+  symmetric PIR or OPRF-masked payloads remains tracked under `#14000`). The `hdummy` premise
+  requires agreement on the public dummy keys (satisfied automatically when dummy keys lie outside
+  all server `δ`-balls).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.Transcript`, `.clientOutput`, `.transcriptOf`,
-  `.unbalancedFPSI`: unified protocol execution and transcript type.
+* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.Transcript`, `.clientOutput`, `.unbalancedFPSI`:
+  unified protocol execution and transcript type.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.rawCenterAt`, `.rawCenterDB`: naive raw-center cell
   payload and partitioned database for the leakage counterexample.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_correct`,
-  `.unbalancedFPSI_correct_of_le`: exact zero-error fuzzy-PSI correctness.
-* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_comm_bound`: worst-case bit
-  communication bound `≤ R * ∑ c, B c κ`.
+* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_retrieved`,
+  `.unbalancedFPSI_correct`, `.unbalancedFPSI_correct_of_le`: exact slot-bit retrieval and
+  zero-error fuzzy-PSI correctness.
+* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_comm_bound`: worst-case unframed
+  per-slot bit communication bound `≤ R * ∑ c, B c κ`.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_client_advantage_le_sum`,
   `.unbalancedFPSI_client_private`: concrete `R * P`-slot hybrid bound and uniform strict-PPT
   client privacy.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_retrieval_sender_private`:
-  retrieval-level sender privacy of exact ball-membership bits.
+  joint retrieval-level sender privacy of exact ball-membership bits on `unbalancedFPSI`.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_rawCenter_leakage`,
   `.rawCenterPIR_retrieved_ne`: universal raw-center sender-leakage counterexample.
 
@@ -117,13 +126,16 @@ open scoped BigOperators NNReal
 
 /-! ### 1. Unified Execution Distribution -/
 
-/-- One execution transcript: the framed server-visible query word, total bits exchanged, and the
-client's decoded output set. -/
-structure Transcript (n : ℕ) where
-  /-- Prefix-free framed tuple of all `R * P` slot queries (the server's entire view). -/
+/-- One execution transcript: the framed server-visible query word, sum of unframed per-slot
+query+answer bit lengths, retrieved slot bits, and the client's decoded output set. -/
+structure Transcript (slots n : ℕ) where
+  /-- Prefix-free framed tuple of all `slots` slot queries (the server's entire view). -/
   queryWord : List Bool
-  /-- Total query plus answer bit length over all `R * P` slots. -/
+  /-- Sum of unframed per-slot query plus answer bit lengths over all `slots` slots (matching
+  `hasCommBound_partitionedCPIR`, distinct from the prefix-free `encFinFn`-framed `queryWord`). -/
   comm : ℕ
+  /-- Retrieved per-slot bits reconstructed by the client across all `slots` cPIR slots. -/
+  retrieved : Fin slots → Bool
   /-- Client output: indices of client points declared to be fuzzy matches. -/
   output : Finset (Fin n)
 
@@ -138,34 +150,29 @@ whose key addresses `Y b` returned `true`. -/
   Finset.univ.filter fun b =>
     ∃ j, ((slotKey pp Y j).any fun k => decide (pp.point k = Y b) && res j) = true
 
-/-- Transcript produced from per-slot sampled `(state, query)` pairs `r`. -/
-@[expose] def transcriptOf (pp : UFPSIParams d P K) (S : PartitionedCPIR P (colorFiber pp.color))
-    {N n : ℕ} (X : Fin N → Fin d → ℤ) (Y : Fin n → Fin d → ℤ) (κ : ℕ)
-    (r : (j : Fin (pp.R * P)) → List Bool × List Bool) : Transcript n :=
-  let qs := fun j => (r j).2
-  let ans := batchAnswer (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R) qs
-  { queryWord := encFinFn (pp.R * P) encBits qs
-    comm := ∑ j, ((qs j).length + (ans j).length)
-    output := clientOutput pp Y (batchReconstruct (repeatCPIR S pp.R) κ (scheduleIdx pp Y)
-      (fun j => (r j).1) ans) }
-
 /-- **Unbalanced `L_∞` fuzzy PSI (`unbalancedFPSI`)**: one batch of `R * P` independent cPIR slot
 queries on the spatial-hash partitioned ball-membership database, querying every partition in every
-round (real or dummy key). Correctness, communication, and client privacy all refer to this single
-execution distribution. -/
+round (real or dummy key). Correctness, communication, client privacy, and retrieval-level sender
+privacy all refer to this single execution distribution. -/
 @[expose] def unbalancedFPSI (pp : UFPSIParams d P K)
     (S : PartitionedCPIR P (colorFiber pp.color)) {N n : ℕ} (X : Fin N → Fin d → ℤ)
-    (Y : Fin n → Fin d → ℤ) (κ : ℕ) : ProbComp (Transcript n) :=
-  transcriptOf pp S X Y κ <$>
-    OracleComp.pi fun j => ((repeatCPIR S pp.R).proto j).query κ (scheduleIdx pp Y j)
+    (Y : Fin n → Fin d → ℤ) (κ : ℕ) : ProbComp (Transcript (pp.R * P) n) := do
+  let r ← OracleComp.pi fun j => ((repeatCPIR S pp.R).proto j).query κ (scheduleIdx pp Y j)
+  let qs := fun j => (r j).2
+  let ans := batchAnswer (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R) qs
+  let res := batchReconstruct (repeatCPIR S pp.R) κ (scheduleIdx pp Y) (fun j => (r j).1) ans
+  return { queryWord := encFinFn (pp.R * P) encBits qs
+           comm := ∑ j, ((qs j).length + (ans j).length)
+           retrieved := res
+           output := clientOutput pp Y res }
 
-/-- The client output marginal of `unbalancedFPSI` is the decoded output of `batchRun`. -/
-theorem eval_map_output_unbalancedFPSI (pp : UFPSIParams d P K)
+/-- The retrieved-bits marginal of `unbalancedFPSI` is `batchRun` on the partitioned database. -/
+theorem eval_map_retrieved_unbalancedFPSI (pp : UFPSIParams d P K)
     (S : PartitionedCPIR P (colorFiber pp.color)) {N n : ℕ} (X : Fin N → Fin d → ℤ)
     (Y : Fin n → Fin d → ℤ) (κ : ℕ) :
-    (ProbComp.eval (unbalancedFPSI pp S X Y κ)).map Transcript.output =
-      (ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R)
-        (scheduleIdx pp Y))).map (clientOutput pp Y) := by
+    (ProbComp.eval (unbalancedFPSI pp S X Y κ)).map Transcript.retrieved =
+      ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R)
+        (scheduleIdx pp Y)) := by
   have hrun : ∀ j,
       ((repeatCPIR S pp.R).proto j).run κ (repeatDB (spatialPartitionDB pp X) pp.R j)
           (scheduleIdx pp Y j) =
@@ -176,8 +183,18 @@ theorem eval_map_output_unbalancedFPSI (pp : UFPSIParams d P K)
           ((repeatCPIR S pp.R).proto j).query κ (scheduleIdx pp Y j) := fun j => by
     rw [SingleServerCPIR.run_eq, bind_pure_comp]
   rw [eval_batchRun]
-  simp only [unbalancedFPSI, hrun, ProbComp.eval_pi_map, ProbComp.eval_map, PMF.map_comp]
+  simp only [unbalancedFPSI, hrun, ProbComp.eval_pi_map, pmf_norm, ← PMF.bind_pure_comp]
   rfl
+
+/-- The client output marginal of `unbalancedFPSI` is the decoded output of `batchRun`. -/
+theorem eval_map_output_unbalancedFPSI (pp : UFPSIParams d P K)
+    (S : PartitionedCPIR P (colorFiber pp.color)) {N n : ℕ} (X : Fin N → Fin d → ℤ)
+    (Y : Fin n → Fin d → ℤ) (κ : ℕ) :
+    (ProbComp.eval (unbalancedFPSI pp S X Y κ)).map Transcript.output =
+      (ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R)
+        (scheduleIdx pp Y))).map (clientOutput pp Y) := by
+  rw [← eval_map_retrieved_unbalancedFPSI, PMF.map_comp]
+  simp only [unbalancedFPSI, pmf_norm]
 
 /-- The server-view marginal of `unbalancedFPSI` is the framed batch query word. -/
 theorem eval_map_queryWord_unbalancedFPSI (pp : UFPSIParams d P K)
@@ -189,20 +206,19 @@ theorem eval_map_queryWord_unbalancedFPSI (pp : UFPSIParams d P K)
       Prod.snd <$> ((repeatCPIR S pp.R).proto j).query κ (scheduleIdx pp Y j) := fun j =>
     SingleServerCPIR.serverQuery_eq _ _ _
   rw [batchServerQueryWord_eq, ProbComp.eval_map, eval_batchServerQuery]
-  simp only [unbalancedFPSI, hsq, ProbComp.eval_pi_map, ProbComp.eval_map, PMF.map_comp]
-  rfl
+  simp only [unbalancedFPSI, hsq, ProbComp.eval_pi_map, pmf_norm, ← PMF.bind_pure_comp]
 
 /-! ### 2. Exact Correctness and Communication Bounds -/
 
-/-- With perfectly correct per-partition cPIR, the retrieved slot bits are exactly the
-ball-membership bits of the scheduled keys. -/
+/-- With perfectly correct per-partition cPIR, the retrieved slot bits of `unbalancedFPSI` are
+exactly the ball-membership bits of the scheduled keys. -/
 theorem unbalancedFPSI_retrieved (pp : UFPSIParams d P K)
     (S : PartitionedCPIR P (colorFiber pp.color)) (hS : ∀ c, (S.proto c).IsCorrect) {N n : ℕ}
     (X : Fin N → Fin d → ℤ) (Y : Fin n → Fin d → ℤ) (κ : ℕ) :
-    ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R)
-        (scheduleIdx pp Y)) =
-      PMF.pure fun j => pp.ballBitDB X (scheduleIdx pp Y j).val :=
-  isCorrect_partitionedCPIR (repeatCPIR S pp.R) (fun j => hS (slotColor j)) κ _ _
+    (ProbComp.eval (unbalancedFPSI pp S X Y κ)).map Transcript.retrieved =
+      PMF.pure fun j => pp.ballBitDB X (scheduleIdx pp Y j).val := by
+  rw [eval_map_retrieved_unbalancedFPSI]
+  exact isCorrect_partitionedCPIR (repeatCPIR S pp.R) (fun j => hS (slotColor j)) κ _ _
 
 /-- Exact decoding of the retrieved global ball bits: zero false negatives (on faithful keys any
 scheduled cover slot for `Y b` addresses `Y b` when no partition is overloaded, without requiring
@@ -238,8 +254,8 @@ theorem unbalancedFPSI_correct (pp : UFPSIParams d P K)
     (hload : ∀ c, (keysOfColor pp Y c).length ≤ pp.R) (κ : ℕ) :
     (ProbComp.eval (unbalancedFPSI pp S X Y κ)).map Transcript.output =
       PMF.pure (fuzzyMatch pp.δ X Y) := by
-  rw [eval_map_output_unbalancedFPSI, unbalancedFPSI_retrieved pp S hS, PMF.pure_map,
-    clientOutput_retrieved pp X hfaith hload]
+  rw [eval_map_output_unbalancedFPSI, ← eval_map_retrieved_unbalancedFPSI,
+    unbalancedFPSI_retrieved pp S hS, PMF.pure_map, clientOutput_retrieved pp X hfaith hload]
 
 /-- Exact correctness with the always-sufficient round count `n * 2 ^ d ≤ R`. -/
 theorem unbalancedFPSI_correct_of_le (pp : UFPSIParams d P K)
@@ -251,17 +267,18 @@ theorem unbalancedFPSI_correct_of_le (pp : UFPSIParams d P K)
   unbalancedFPSI_correct pp S hS X hfaith (fun c => (length_keysOfColor_le pp Y c).trans hR) κ
 
 /-- **Communication bound (`unbalancedFPSI_comm_bound`)**: if partition `c` uses a cPIR with
-worst-case communication `B c`, every execution exchanges at most `R * ∑ c, B c κ` bits. -/
+worst-case unframed per-slot communication `B c`, every execution's unframed per-slot bit sum
+`t.comm` is at most `R * ∑ c, B c κ` bits (distinct from the `encFinFn`-framed `queryWord`). -/
 theorem unbalancedFPSI_comm_bound (pp : UFPSIParams d P K)
     (S : PartitionedCPIR P (colorFiber pp.color)) {B : Fin P → ℕ → ℕ}
     (hB : ∀ c, (S.proto c).HasCommBound (B c)) {N n : ℕ} (X : Fin N → Fin d → ℤ)
-    (Y : Fin n → Fin d → ℤ) (κ : ℕ) {t : Transcript n}
+    (Y : Fin n → Fin d → ℤ) (κ : ℕ) {t : Transcript (pp.R * P) n}
     (ht : t ∈ (ProbComp.eval (unbalancedFPSI pp S X Y κ)).support) :
     t.comm ≤ pp.R * ∑ c : Fin P, B c κ := by
   supp_cases ht [unbalancedFPSI] with ⟨r, hr, rfl⟩
   rw [ProbComp.mem_support_pi_iff] at hr
   rw [← sum_slotColor]
-  dsimp only [transcriptOf, batchAnswer, repeatCPIR]
+  dsimp only [batchAnswer, repeatCPIR]
   exact Finset.sum_le_sum fun j _ =>
     hB (slotColor j) κ (repeatDB (spatialPartitionDB pp X) pp.R j) (scheduleIdx pp Y j)
       (r j).1 (r j).2 (hr j)
@@ -317,29 +334,56 @@ theorem unbalancedFPSI_client_private (pp : UFPSIParams d P K)
   exact isCompPrivate_partitionedCPIR (repeatCPIR S pp.R) (fun j => hpriv (slotColor j))
     (scheduleIdx pp Y₀) (scheduleIdx pp Y₁) (fun j => hppt _ _) (fun j => hppt _ _)
 
-/-- **Retrieval-level sender privacy of exact ball bits**: if two server sets induce the same
-ideal output on `Y` and agree on the (public, input-independent) dummy keys, the client's
-retrieved slot bits have identical distributions; nothing about non-matching centers is retrieved
-(full transcript-level sender privacy requires symmetric PIR or OPRF-masked payloads). -/
+/-- **Joint retrieval-level sender privacy of exact ball bits**: if two server sets induce the same
+ideal output on `Y` and agree on the (public, input-independent) dummy keys, then the joint
+`(queryWord, retrieved, output)` distribution of `unbalancedFPSI` is identical on `X` and `X'`;
+nothing about non-matching centers is retrieved (full transcript-level sender privacy requires
+symmetric PIR or OPRF-masked payloads). -/
 theorem unbalancedFPSI_retrieval_sender_private (pp : UFPSIParams d P K)
     (S : PartitionedCPIR P (colorFiber pp.color)) (hS : ∀ c, (S.proto c).IsCorrect)
     {N N' n : ℕ} {X : Fin N → Fin d → ℤ} {X' : Fin N' → Fin d → ℤ} {Y : Fin n → Fin d → ℤ}
     (hfaith : pp.IsFaithfulOn Y) (hmatch : fuzzyMatch pp.δ X Y = fuzzyMatch pp.δ X' Y)
     (hdummy : ∀ c, pp.ballBitDB X (pp.dummy c).val = pp.ballBitDB X' (pp.dummy c).val) (κ : ℕ) :
-    ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X) pp.R)
-        (scheduleIdx pp Y)) =
-      ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp X') pp.R)
-        (scheduleIdx pp Y)) := by
-  rw [unbalancedFPSI_retrieved pp S hS, unbalancedFPSI_retrieved pp S hS]
-  congr 1
-  funext j
-  rcases scheduleIdx_cases pp Y j with h | h
-  · rw [h]
-    exact hdummy _
-  · obtain ⟨b, s, hk⟩ := (mem_clientKeys_iff pp Y _).mp h
-    rw [← hk]
-    simp only [UFPSIParams.ballBitDB, pp.point_queryKey hfaith, ballBit_eq_decide_mem_fuzzyMatch,
-      hmatch]
+    (ProbComp.eval (unbalancedFPSI pp S X Y κ)).map
+        (fun t => (t.queryWord, t.retrieved, t.output)) =
+      (ProbComp.eval (unbalancedFPSI pp S X' Y κ)).map
+        (fun t => (t.queryWord, t.retrieved, t.output)) := by
+  have hdb : (fun j => pp.ballBitDB X (scheduleIdx pp Y j).val) =
+      fun j => pp.ballBitDB X' (scheduleIdx pp Y j).val := funext fun j => by
+    rcases scheduleIdx_cases pp Y j with h | h
+    · rw [h]
+      exact hdummy _
+    · obtain ⟨b, s, hk⟩ := (mem_clientKeys_iff pp Y _).mp h
+      rw [← hk]
+      simp only [UFPSIParams.ballBitDB, pp.point_queryKey hfaith, ballBit_eq_decide_mem_fuzzyMatch,
+        hmatch]
+  have hjoint {M : ℕ} (Z : Fin M → Fin d → ℤ) :
+      (ProbComp.eval (unbalancedFPSI pp S Z Y κ)).map
+          (fun t => (t.queryWord, t.retrieved, t.output)) =
+        (ProbComp.eval (OracleComp.pi fun j =>
+          ((repeatCPIR S pp.R).proto j).query κ (scheduleIdx pp Y j))).map fun r =>
+            (encFinFn (pp.R * P) encBits (fun j => (r j).2),
+              fun j => pp.ballBitDB Z (scheduleIdx pp Y j).val,
+              clientOutput pp Y (fun j => pp.ballBitDB Z (scheduleIdx pp Y j).val)) := by
+    simp only [unbalancedFPSI, pmf_norm, ← PMF.bind_pure_comp]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => congrArg PMF.pure ?_
+    rw [ProbComp.mem_support_pi_iff] at hr
+    have hres : batchReconstruct (repeatCPIR S pp.R) κ (scheduleIdx pp Y) (fun j => (r j).1)
+        (batchAnswer (repeatCPIR S pp.R) κ (repeatDB (spatialPartitionDB pp Z) pp.R)
+          (fun j => (r j).2)) =
+        fun j => pp.ballBitDB Z (scheduleIdx pp Y j).val := funext fun j => by
+      have hrun := hS (slotColor j) κ (repeatDB (spatialPartitionDB pp Z) pp.R j)
+        (scheduleIdx pp Y j)
+      have hmem : ((repeatCPIR S pp.R).proto j).reconstruct κ (scheduleIdx pp Y j) (r j).1
+          (((repeatCPIR S pp.R).proto j).answer κ (repeatDB (spatialPartitionDB pp Z) pp.R j)
+            (r j).2) ∈ (ProbComp.eval (((repeatCPIR S pp.R).proto j).run κ
+              (repeatDB (spatialPartitionDB pp Z) pp.R j) (scheduleIdx pp Y j))).support := by
+        rw [SingleServerCPIR.run_eq, ProbComp.eval_bind, PMF.mem_support_bind_iff]
+        exact ⟨r j, hr j, by simp⟩
+      rw [repeatCPIR, hrun, PMF.mem_support_pure_iff] at hmem
+      exact hmem
+    simp only [hres]
+  rw [hjoint X, hjoint X', hdb]
 
 end Execution
 
@@ -451,17 +495,16 @@ theorem rawCenterPIR_retrieved_ne {P : ℕ} {K : Type} [DecidableEq K] (pp : UFP
         (scheduleIdx pp Y)) ≠
       ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (rawCenterDB pp X') pp.R)
         (scheduleIdx pp Y)) := by
-  rw [isCorrect_partitionedCPIR _ (fun j => hS (slotColor j)),
-    isCorrect_partitionedCPIR _ (fun j => hS (slotColor j))]
-  intro h
-  have hfun := Set.singleton_eq_singleton_iff.mp
-    (by simpa only [PMF.support_pure] using congrArg PMF.support h)
   obtain ⟨j, hj⟩ := exists_slotKey_of_mem pp (hload _)
     ((mem_clientKeys_iff pp Y _).mpr ⟨b, s, rfl⟩)
-  have hval := congrFun hfun j
-  simp only [repeatDB, rawCenterDB, partitionDB, scheduleIdx_val_of_slotKey pp hj,
-    (hfaith b s).1] at hval
-  exact hne hval
+  have hmap {M : ℕ} (Z : Fin M → Fin d → ℤ) :
+      (ProbComp.eval (batchRun (repeatCPIR S pp.R) κ (repeatDB (rawCenterDB pp Z) pp.R)
+        (scheduleIdx pp Y))).map (fun v => v j) =
+      PMF.pure (rawCenterAt pp.δ Z (coverCell pp.δ (Y b) s)) := by
+    rw [isCorrect_partitionedCPIR _ (fun i => hS (slotColor i)), PMF.pure_map]
+    simp only [repeatDB, rawCenterDB, partitionDB, scheduleIdx_val_of_slotKey pp hj,
+      (hfaith b s).1]
+  exact PMF.ne_of_map_eq_pure (hmap X) (hmap X') hne
 
 end RawCenter
 
@@ -493,6 +536,12 @@ private theorem isCompPrivate_downloadCPIR (ι : Type) [Fintype ι] :
     simp [downloadCPIR]
   rw [heq i₀, heq i₁]
   exact ComputationallyIndistinguishable.refl _
+
+private theorem isPPTOn_serverQuery_downloadCPIR (ι : Type) [Fintype ι] (i : ι) :
+    IsPPTOn encUnary encBits (fun κ => (downloadCPIR ι).serverQuery κ i) :=
+  (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn.congr fun κ => by
+    rw [SingleServerCPIR.serverQuery_eq]
+    simp [downloadCPIR]
 
 private structure WKey where
   c0 : Fin 2
@@ -539,9 +588,9 @@ private noncomputable def wS : PartitionedCPIR 4 (colorFiber wParams.color) :=
 /- Concrete non-vacuity witness (`d = 2, δ = 1, P = 4, R = 1`) on `2δ`-separated
 `X = {(0,0), (4,4), (0,8), (8,0)}` vs `X' = {(0,0), (0,8), (8,0)}`: jointly witnesses exact match
 `{0}` for `(1,1)`, exact non-match `∅` for `(2,2)`, `t.comm ≤ 64` (across all 64 keys partitioned
-into `P = 4` buckets), retrieval-level sender privacy of exact ball bits on `X` vs `X'`, and
-raw-center leakage of the non-matching center `(4,4)` at distance `2 > 1` on `X` vs `none` on `X'`.
--/
+into `P = 4` buckets), `unbalancedFPSI_client_private` on `yIn` vs `yOut`, joint retrieval-level
+sender privacy on `unbalancedFPSI` (`X` vs `X'`), and raw-center leakage of the non-matching center
+`(4,4)` at distance `2 > 1` on `X` vs `none` on `X'`. -/
 private example :
     let X : Fin 4 → Fin 2 → ℤ := ![![0, 0], ![4, 4], ![0, 8], ![8, 0]]
     let X' : Fin 3 → Fin 2 → ℤ := ![![0, 0], ![0, 8], ![8, 0]]
@@ -554,10 +603,13 @@ private example :
       (∀ κ, (ProbComp.eval (unbalancedFPSI wParams wS X yOut κ)).map Transcript.output =
         PMF.pure ∅) ∧
       (∀ κ t, t ∈ (ProbComp.eval (unbalancedFPSI wParams wS X yIn κ)).support → t.comm ≤ 64) ∧
-      (∀ κ, ProbComp.eval (batchRun (repeatCPIR wS wParams.R) κ
-          (repeatDB (spatialPartitionDB wParams X) wParams.R) (scheduleIdx wParams yOut)) =
-        ProbComp.eval (batchRun (repeatCPIR wS wParams.R) κ
-          (repeatDB (spatialPartitionDB wParams X') wParams.R) (scheduleIdx wParams yOut))) ∧
+      ComputationallyIndistinguishable
+        (fun κ => (ProbComp.eval (unbalancedFPSI wParams wS X yIn κ)).map Transcript.queryWord)
+        (fun κ => (ProbComp.eval (unbalancedFPSI wParams wS X yOut κ)).map Transcript.queryWord) ∧
+      (∀ κ, (ProbComp.eval (unbalancedFPSI wParams wS X yOut κ)).map
+          (fun t => (t.queryWord, t.retrieved, t.output)) =
+        (ProbComp.eval (unbalancedFPSI wParams wS X' yOut κ)).map
+          (fun t => (t.queryWord, t.retrieved, t.output))) ∧
       rawCenterAt 1 X (coverCell 1 (yOut 0) fun _ => true) = some (X 1) ∧
       rawCenterAt 1 X' (coverCell 1 (yOut 0) fun _ => true) = none ∧
       distLinf (yOut 0) (X 1) = 2 ∧ 1 < distLinf (yOut 0) (X 1) := by
@@ -591,6 +643,8 @@ private example :
     fun κ => (unbalancedFPSI_correct wParams wS hScorr X hfaithOut hloadOut κ).trans
       (congrArg PMF.pure hmatchOut),
     fun κ t ht => ?_,
+    unbalancedFPSI_client_private wParams wS (fun _ => isCompPrivate_downloadCPIR _)
+      (fun _ i => isPPTOn_serverQuery_downloadCPIR _ i) X yIn yOut,
     fun κ => unbalancedFPSI_retrieval_sender_private wParams wS hScorr hfaithOut hmatchEq
       hdummyEq κ,
     by decide, by decide, by decide, by decide⟩
