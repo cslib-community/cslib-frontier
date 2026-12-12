@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Logics.Propositional.CNF.Encoding
 import CslibFrontier.Tactic.PolyTime
 
@@ -113,11 +114,6 @@ section PrimRules
 
 variable {α : Type} {e : α ↪ List Bool}
 
-private theorem poly_testBit' {f g : α → ℕ}
-    (hf : ComputableInPolyTime f e encNat) (hg : ComputableInPolyTime g e encNat) :
-    ComputableInPolyTime (fun x => (f x).testBit (g x)) e encBool :=
-  bne (binary_and' (const 1) (binary_shiftRight' hf hg)) (const 0)
-
 private theorem poly_bitsGetD_binary {fL : α → List Bool} {fidx : α → ℕ} (d : Bool)
     (hL : ComputableInPolyTime fL e encBits) (hidx : ComputableInPolyTime fidx e encNat) :
     ComputableInPolyTime (fun x => (fL x).getD (fidx x) d) e encBool :=
@@ -128,11 +124,6 @@ private theorem poly_bitsGetElem?_getD {fL : α → List Bool} {fidx : α → �
     ComputableInPolyTime (fun x => (fL x)[fidx x]?.getD d) e encBool :=
   (listGetD_binary (encA := encBool) (encL := encBits) d hL hidx).of_enc_eq fun _ =>
     congrArg encBool (List.getD_eq_getElem?_getD ..).symm
-
-private theorem poly_decide_eq_nat {f g : α → ℕ}
-    (hf : ComputableInPolyTime f e encNat) (hg : ComputableInPolyTime g e encNat) :
-    ComputableInPolyTime (fun x => decide (f x = g x)) e encBool :=
-  decide_eq' hf hg
 
 private theorem poly_beq_nat {f g : α → ℕ}
     (hf : ComputableInPolyTime f e encNat) (hg : ComputableInPolyTime g e encNat) :
@@ -213,8 +204,8 @@ attribute [local irreducible] unitCl binCl triCl
 -- `binary_lt'` / `poly_ite_lt` above `binary_le'` / `poly_ite_le` so `<` never unfolds to
 -- `Nat.succ`.
 attribute [local fun_prop] binary_le' bool_and' bool_or' cons' decide_and decide_or
-  poly_testBit' poly_bitsGetD_binary poly_bitsGetElem?_getD
-  poly_decide_eq_nat poly_beq_nat poly_decide_eq_false
+  binary_testBit_binary poly_bitsGetD_binary poly_bitsGetElem?_getD
+  poly_beq_nat poly_decide_eq_false
   poly_ite_eq poly_ite_and poly_ite_le
   poly_triCl poly_binCl poly_unitCl
 attribute [local fun_prop high] binary_lt' binary_div' binary_add' binary_sub'

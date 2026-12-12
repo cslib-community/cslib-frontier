@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
-import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -108,10 +108,6 @@ private def haltValidTrans {k : ℕ} {State : Type*} (ntm : MultiTapeNTM k Bool 
 private theorem one_le_of_equivFin {k : ℕ} {State : Type*} {ntm : MultiTapeNTM k Bool State}
     {N : ℕ} (e : ValidTrans ntm ≃ Fin N) : 1 ≤ N :=
   (e (haltValidTrans ntm)).pos
-
-private theorem getD_ofFn_lt {n : ℕ} (f : Fin n → Bool) {i : ℕ} (hi : i < n) :
-    (List.ofFn f).getD i false = f ⟨i, hi⟩ := by
-  rw [List.getD_ofFn_eq_dite, dite_eq_left hi]
 
 private theorem ofBits_eq_of_testBit {k v : ℕ} {f : Fin k → Bool} (hv : v < 2 ^ k)
     (h : ∀ b : Fin k, f b = v.testBit b) : Nat.ofBits f = v :=
@@ -376,7 +372,7 @@ private theorem ofNTM_stepStateOk_getD {k : ℕ} {State : Type*} [DecidableEq St
     (ofNTM ntm c₁ c₂ N e).stepStateOk.getD (a * N + b) false =
       decide ((e.symm ⟨b, hb⟩).curState = (e.symm ⟨a, ha⟩).action.state) := by
   have hlt : a * N + b < N * N := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hb, mod_mul_add hb]
 
 private theorem ofNTM_outStepOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
@@ -385,7 +381,7 @@ private theorem ofNTM_outStepOk_getD {k : ℕ} {State : Type*} [DecidableEq Stat
     (ofNTM ntm c₁ c₂ N e).outStepOk.getD ((v * N + a) * 3 + v') false =
       decide ((⟨v', hv'⟩ : Fin 3) = outViewStep ⟨v, hv⟩ (e.symm ⟨a, ha⟩).action.output) := by
   have hlt : (v * N + a) * 3 + v' < 3 * N * 3 := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hv', mod_mul_add hv', Nat.mul_add_div_of_lt _ ha,
     mod_mul_add ha]
 
@@ -395,7 +391,7 @@ private theorem ofNTM_inDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ofNTM ntm c₁ c₂ N e).inDirOk.getD (a * 3 + d) false =
       decide (signCode (e.symm ⟨a, ha⟩).action.inputTape = d) := by
   have hlt : a * 3 + d < N * 3 := by omega
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hd, mod_mul_add hd]
 
 private theorem ofNTM_wkDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
@@ -404,7 +400,7 @@ private theorem ofNTM_wkDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ofNTM ntm c₁ c₂ N e).wkDirOk.getD ((j * N + a) * 3 + d) false =
       decide (signCode ((e.symm ⟨a, ha⟩).action.workTapes ⟨j, hj⟩).2 = d) := by
   have hlt : (j * N + a) * 3 + d < k * N * 3 := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hd, mod_mul_add hd, Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkRead0_getD {k : ℕ} {State : Type*} [DecidableEq State]
@@ -413,7 +409,7 @@ private theorem ofNTM_wkRead0_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ofNTM ntm c₁ c₂ N e).wkRead0.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).1 := by
   have hlt : j * N + a < k * N := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkRead1_getD {k : ℕ} {State : Type*} [DecidableEq State]
@@ -422,7 +418,7 @@ private theorem ofNTM_wkRead1_getD {k : ℕ} {State : Type*} [DecidableEq State]
     (ofNTM ntm c₁ c₂ N e).wkRead1.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).2 := by
   have hlt : j * N + a < k * N := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkWrite0_getD {k : ℕ} {State : Type*} [DecidableEq State]
@@ -431,7 +427,7 @@ private theorem ofNTM_wkWrite0_getD {k : ℕ} {State : Type*} [DecidableEq State
     (ofNTM ntm c₁ c₂ N e).wkWrite0.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).1 := by
   have hlt : j * N + a < k * N := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkWrite1_getD {k : ℕ} {State : Type*} [DecidableEq State]
@@ -440,7 +436,7 @@ private theorem ofNTM_wkWrite1_getD {k : ℕ} {State : Type*} [DecidableEq State
     (ofNTM ntm c₁ c₂ N e).wkWrite1.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).2 := by
   have hlt : j * N + a < k * N := by nlinarith
-  rw [ofNTM, getD_ofFn_lt _ hlt]
+  rw [ofNTM, List.getD_ofFn_of_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 /-! ### Part 2: Gadget evaluation lemmas -/
@@ -1748,7 +1744,7 @@ private theorem blk0Cl_complete
     have hinit : (w.trans ⟨t, ht⟩).curState = some ntm.q₀ :=
       (show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨0, Nat.two_pow_pos m⟩ from Fin.ext hcond2.1) ▸ hv.init_state
     exact hunit_tr (r - 5 * N) (by omega) (fun tr => tr.curState = some ntm.q₀) hinit _
-      (show tbl.initOk.getD (r - 5 * N) false = _ from getD_ofFn_lt _ (by omega : r - 5 * N < N))
+      (List.getD_ofFn_of_lt _ (by omega : r - 5 * N < N) false)
       hcond2.2
   · rw [unitCl_eval_iff]
     simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hcond3
@@ -1757,7 +1753,7 @@ private theorem blk0Cl_complete
       (show (⟨t, ht⟩ : Fin (2 ^ m)) = ⟨2 ^ m - 1, Nat.sub_lt h2m_pos Nat.one_pos⟩
         from Fin.ext (by dsimp only; omega)) ▸ hv.accept_state
     exact hunit_tr (r - 6 * N) (by omega) (fun tr => tr.curState = none) hacc _
-      (show tbl.acceptOk.getD (r - 6 * N) false = _ from getD_ofFn_lt _ (by omega : r - 6 * N < N))
+      (List.getD_ofFn_of_lt _ (by omega : r - 6 * N < N) false)
       hcond3.2
   · rw [binCl_eval_iff]
     dsimp only
@@ -1845,10 +1841,10 @@ private theorem blk1Cl_complete
     exact eval_binCl_tr_lookup e ha (fun tr => decide (signCode tr.action.inputTape = r % 3))
       (htr_val _ ha) ((h4_val _ (by omega)).trans (ite_eq_left (Nat.mod_lt _ (by omega))))
       (ofNTM_inDirOk_getD ntm c₁ c₂ N e ha (Nat.mod_lt _ (by omega)))
-  · exact eval_binCl_tr_lookup e (by omega : r - 3 * N < N) (fun tr => (optBoolBits tr.inSym).1)
-      (htr_val _ (by omega)) ((h4_val 3 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
-  · exact eval_binCl_tr_lookup e (by omega : r - 4 * N < N) (fun tr => (optBoolBits tr.inSym).2)
-      (htr_val _ (by omega)) ((h4_val 4 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
+  · exact eval_binCl_tr_lookup e (by omega) (fun tr => (optBoolBits tr.inSym).1)
+      (htr_val _ (by omega)) ((h4_val 3 (by omega)).trans (by simp)) (List.getD_ofFn_of_lt _ _ _)
+  · exact eval_binCl_tr_lookup e (by omega) (fun tr => (optBoolBits tr.inSym).2)
+      (htr_val _ (by omega)) ((h4_val 4 (by omega)).trans (by simp)) (List.getD_ofFn_of_lt _ _ _)
   · have h4d (s : ℕ) (hs : s < 3) : σ (tbl.varIdx n t 4 0 0 s) = (d == s) :=
       (h4_val s (by omega)).trans ((ite_eq_left hs).trans (by by_cases hds : d = s <;> simp [hds]))
     have hinZ : σ (tbl.varIdx n t 5 0 0 (tbl.m n + 1)) = decide (v = 0) :=
@@ -2298,9 +2294,6 @@ end Completeness
 
 /-! ### Part 7: Soundness (`Satisfiable` → `BitonicTraceWitness` + `InputSortValid`) -/
 
-private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < c) (hb : b < d) : a * d + b < c * d := by
-  nlinarith
-
 private theorem eq_of_binCl_tr_eval {σ : ℕ → Bool} {v₁ v₂ : ℕ} {b : Bool} {N : ℕ} {a : Fin N}
     (hcl : (binCl (v₁, false) (v₂, b)).eval σ = true)
     (htr : σ v₁ = decide (a.val = a.val)) : σ v₂ = b := by
@@ -2359,10 +2352,11 @@ private theorem eval_sort_work_of_blk5a (tbl : LinTable) (n : ℕ) (σ : ℕ →
     {j stage h i sub csel : ℕ} (hj : j < tbl.k) (hst : stage < tbl.m n)
     (hh : h < tbl.m n) (hi : i < 2 ^ tbl.m n) (hsub : sub < 2 * tbl.m n + 5) (hcs : csel < 24) :
     (tbl.sortCl n j (tbl.m n) stage h i sub csel).eval σ = true := by
-  have hev := h5a (((((j * tbl.m n + stage) * tbl.m n + h) * 2 ^ tbl.m n + i) *
-      (2 * tbl.m n + 5) + sub) * 24 + csel)
-    (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul
-      (mul_add_lt_mul hj hst) hh) hi) hsub) hcs)
+  have h1 := Nat.mul_comm (tbl.m n) j ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hst
+  have h2 := Nat.mul_comm (tbl.m n) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hh
+  have h3 := Nat.mul_comm (2 ^ tbl.m n) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h2 hi
+  have h4 := Nat.mul_comm (2 * tbl.m n + 5) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h3 hsub
+  have hev := h5a _ (Nat.mul_comm 24 _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h4 hcs)
   dsimp only [blk5aCl] at hev
   simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
     mod_mul_add hsub, Nat.mul_add_div_of_lt _ hi, mod_mul_add hi, Nat.mul_add_div_of_lt _ hh,
@@ -2373,9 +2367,10 @@ private theorem eval_sort_in_of_blk5b (tbl : LinTable) (n : ℕ) (σ : ℕ → B
     {stage h i sub csel : ℕ} (hst : stage < tbl.m n + 1) (hh : h < tbl.m n + 1)
     (hi : i < 2 ^ (tbl.m n + 1)) (hsub : sub < 2 * (tbl.m n + 1) + 5) (hcs : csel < 24) :
     (tbl.sortCl n tbl.k (tbl.m n + 1) stage h i sub csel).eval σ = true := by
-  have hev := h5b ((((stage * (tbl.m n + 1) + h) * 2 ^ (tbl.m n + 1) + i) *
-      (2 * (tbl.m n + 1) + 5) + sub) * 24 + csel)
-    (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hst hh) hi) hsub) hcs)
+  have h1 := Nat.mul_comm (tbl.m n + 1) stage ▸ Nat.mul_add_lt_mul_of_lt_of_lt hst hh
+  have h2 := Nat.mul_comm (2 ^ (tbl.m n + 1)) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hi
+  have h3 := Nat.mul_comm (2 * (tbl.m n + 1) + 5) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h2 hsub
+  have hev := h5b _ (Nat.mul_comm 24 _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h3 hcs)
   dsimp only [blk5bCl] at hev
   simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
     mod_mul_add hsub, Nat.mul_add_div_of_lt _ hi, mod_mul_add hi, Nat.mul_add_div_of_lt _ hh,
@@ -2386,8 +2381,9 @@ private theorem eval_adj_work_of_blk6a (tbl : LinTable) (n : ℕ) (σ : ℕ → 
     {j u sub csel : ℕ} (hj : j < tbl.k) (hu : u < 2 ^ tbl.m n)
     (hsub : sub < tbl.m n + 1) (hcs : csel < 16) :
     (tbl.adjCl n j (tbl.m n) u sub csel).eval σ = true := by
-  have hev := h6a (((j * 2 ^ tbl.m n + u) * (tbl.m n + 1) + sub) * 16 + csel)
-    (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hj hu) hsub) hcs)
+  have h1 := Nat.mul_comm (2 ^ tbl.m n) j ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hu
+  have h2 := Nat.mul_comm (tbl.m n + 1) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hsub
+  have hev := h6a _ (Nat.mul_comm 16 _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h2 hcs)
   dsimp only [blk6aCl] at hev
   simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
     mod_mul_add hsub, Nat.mul_add_div_of_lt _ hu, mod_mul_add hu, hj, ↓reduceIte] using hev
@@ -2396,8 +2392,8 @@ private theorem eval_adj_in_of_blk6b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bo
     (h6b : ∀ idx < tbl.blk6bSize n, (tbl.blk6bCl n idx).eval σ = true)
     {u sub csel : ℕ} (hu : u < 2 ^ (tbl.m n + 1)) (hsub : sub < tbl.m n + 2) (hcs : csel < 16) :
     (tbl.adjCl n tbl.k (tbl.m n + 1) u sub csel).eval σ = true := by
-  have hev := h6b ((u * (tbl.m n + 1 + 1) + sub) * 16 + csel)
-    (mul_add_lt_mul (mul_add_lt_mul hu hsub) hcs)
+  have h1 := Nat.mul_comm (tbl.m n + 1 + 1) u ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hsub
+  have hev := h6b _ (Nat.mul_comm 16 _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hcs)
   dsimp only [blk6bCl] at hev
   simpa only [Nat.mul_add_div_of_lt _ hcs, mod_mul_add hcs, Nat.mul_add_div_of_lt _ hsub,
     mod_mul_add hsub, hu, ↓reduceIte] using hev
@@ -2569,7 +2565,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
   have hper : tbl.blk0PerStep = N * (N + 16) + 6 := rfl
   have hstep_cl (t : Fin (2 ^ m)) (r : ℕ) (hr : r < tbl.blk0PerStep) :
       (tbl.blk0Cl n (t.val * tbl.blk0PerStep + r)).eval σ = true :=
-    hblk0 _ (mul_add_lt_mul t.isLt hr)
+    hblk0 _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt t.isLt hr)
   have htr_ex (t : Fin (2 ^ m)) : ∃ a : Fin N,
       ∀ i < N, σ (tbl.varIdx n t.val 0 0 0 i) = decide (i = a.val) :=
     ((tbl.oneHotCl_eval_iff n t.val 0 1 N (one_le_of_equivFin e) σ).1 fun idx hidx csel hcsel => by
@@ -2612,7 +2608,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
     extract_branch hcl
     rw [Nat.add_sub_cancel_left] at hcl
     exact of_decide_eq_true ((show tbl.initOk.getD (trIdx ⟨0, h2m_pos⟩).val false =
-        decide ((e.symm ⟨_, ha⟩).curState = some ntm.q₀) from getD_ofFn_lt _ ha) ▸
+        decide ((e.symm ⟨_, ha⟩).curState = some ntm.q₀) from List.getD_ofFn_of_lt _ ha false) ▸
       hok_true hcl rfl fun hev =>
         Bool.noConfusion ((htr_t ⟨0, h2m_pos⟩).symm.trans ((unitCl_eval_iff ..).1 hev)))
   · have ha := (trIdx tL).isLt
@@ -2623,7 +2619,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
     extract_branch hcl
     rw [Nat.add_sub_cancel_left] at hcl
     exact of_decide_eq_true ((show tbl.acceptOk.getD (trIdx tL).val false =
-        decide ((e.symm ⟨_, ha⟩).curState = none) from getD_ofFn_lt _ ha) ▸
+        decide ((e.symm ⟨_, ha⟩).curState = none) from List.getD_ofFn_of_lt _ ha false) ▸
       hok_true hcl (beq_iff_eq.2 (by dsimp only [tL]; omega)) fun hev =>
         Bool.noConfusion ((htr_t tL).symm.trans ((unitCl_eval_iff ..).1 hev)))
   · intro t ht
@@ -2693,7 +2689,7 @@ private theorem blk1_sound (σ : ℕ → Bool)
   have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
   have hstep_cl (t : Fin (2 ^ m)) (r : ℕ) (hr : r < tbl.blk1PerStep n) :
       (tbl.blk1Cl n (t.val * tbl.blk1PerStep n + r)).eval σ = true :=
-    hblk1 _ (mul_add_lt_mul t.isLt hr)
+    hblk1 _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt t.isLt hr)
   have hdir (t : Fin (2 ^ m)) (d : ℕ) (hd : d < 3) :
       σ (tbl.varIdx n t.val 4 0 0 d) =
         decide (signCode (e.symm (trIdx t)).action.inputTape = d) := by
@@ -2718,10 +2714,10 @@ private theorem blk1_sound (σ : ℕ → Bool)
     rw [Nat.add_sub_cancel_left] at h0 h1
     exact ⟨(eq_of_binCl_tr_eval h0 (htr t _ ha)).trans
         (by simpa only [tbl, ofNTM, Fin.eta] using
-          getD_ofFn_lt (fun a => (optBoolBits (e.symm a).inSym).1) ha),
+          List.getD_ofFn_of_lt (fun a => (optBoolBits (e.symm a).inSym).1) ha false),
       (eq_of_binCl_tr_eval h1 (htr t _ ha)).trans
         (by simpa only [tbl, ofNTM, Fin.eta] using
-          getD_ofFn_lt (fun a => (optBoolBits (e.symm a).inSym).2) ha)⟩
+          List.getD_ofFn_of_lt (fun a => (optBoolBits (e.symm a).inSym).2) ha false)⟩
   let inPosNat (t : ℕ) : ℕ := Nat.ofBits fun b : Fin (m + 1) => σ (tbl.varIdx n t 3 0 0 b)
   have hbit_spec (t : Fin (2 ^ m)) (b : ℕ) (hb : b < m + 1) :=
     (blk1BitCl_eval_iff tbl n t.val b hb σ).1 fun c hc => by
@@ -2814,7 +2810,8 @@ private theorem blk2_sound (σ : ℕ → Bool)
       Nat.ofBits_lt_two_pow _⟩
   have hstep_cl : ∀ (j : Fin k) (t : Fin (2 ^ m)) (r : ℕ) (_ : r < tbl.blk2PerStep n),
       (tbl.blk2Cl n ((j.val * 2 ^ m + t.val) * tbl.blk2PerStep n + r)).eval σ = true :=
-    fun j t r hr => hblk2 _ (mul_add_lt_mul (mul_add_lt_mul j.isLt t.isLt) hr)
+    fun j t r hr => hblk2 _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt j.isLt t.isLt) hr)
   have hjt_cond : ∀ (j : Fin k) (t : Fin (2 ^ m)),
       (decide (j.val < k) && decide (t.val < 2 ^ m)) = true := fun j t => by simp [j.isLt, t.isLt]
   have hwkDir : ∀ (j : Fin k) (t : Fin (2 ^ m)) (d : ℕ), d < 3 →
@@ -2923,7 +2920,8 @@ private theorem blk3_sound (σ : ℕ → Bool)
   intro j t
   have hstep_cl : ∀ (r : ℕ) (_ : r < tbl.blk3PerStep n),
       (tbl.blk3Cl n ((j.val * 2 ^ tbl.m n + t.val) * tbl.blk3PerStep n + r)).eval σ = true :=
-    fun r hr => hblk3 _ (mul_add_lt_mul (mul_add_lt_mul j.isLt t.isLt) hr)
+    fun r hr => hblk3 _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt j.isLt t.isLt) hr)
   have htlt : t.val < 2 ^ tbl.m n := t.isLt
   have hjt_cond : (decide (j.val < k) && decide (t.val < 2 ^ tbl.m n)) = true := by
     simp [j.isLt, htlt]
@@ -3057,7 +3055,7 @@ private theorem blk4_sound (σ : ℕ → Bool)
   have hpow2 : 2 ^ (m + 2) = 2 ^ (m + 1) * 2 := pow_succ 2 (m + 1)
   have hstep_cl (p : Fin (2 ^ m)) (r : ℕ) (hr : r < tbl.blk4PerStep n) :
       (tbl.blk4Cl n (p.val * tbl.blk4PerStep n + r)).eval σ = true :=
-    hblk4 _ (mul_add_lt_mul p.isLt hr)
+    hblk4 _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt p.isLt hr)
   have hbc (p : Fin (2 ^ m)) (b c : ℕ) (hb : b < m + 2) (hc : c < 5) :
       (tbl.blk4BitCl n p.val b c).eval σ = true := by
     have h := hstep_cl p (b * 5 + c) (by omega)
