@@ -7,8 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
+public import Mathlib.Order.Antisymmetrization
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -57,53 +57,37 @@ theorem le_of_head_matrix (s t : PartyTensor K (Fin (n + 1)))
 
 private def mergeParties : Fin (n + 2) → Fin (n + 1) := Fin.cases 0 id
 
-private def groupIndexEquiv (T : PartyTensor K (Fin (n + 2))) (q : Fin (n + 1)) :
-    (push mergeParties T).Index q ≃ (groupFirstTwo T).Index q := by
-  cases q using Fin.cases with
-  | zero =>
-    let pack (x : T.Index 0 × T.Index (Fin.succ 0)) (j : {j : Fin (n + 2) // mergeParties j = 0}) :
-        T.Index j.val :=
-      Fin.cases (motive := fun j => mergeParties j = 0 → T.Index j) (fun _ => x.1)
-        (fun k h => (show k = 0 from h).symm ▸ x.2) j.val j.property
-    refine ⟨fun x => (x ⟨0, rfl⟩, x ⟨Fin.succ 0, rfl⟩), pack, ?_, ?_⟩
-    · intro x
-      funext ⟨j, hj⟩
-      cases j using Fin.cases with
-      | zero => rfl
-      | succ k =>
-        change k = 0 at hj
-        subst k
-        rfl
-    · intro x; rfl
-  | succ k =>
-    let pack (x : T.Index k.succ.succ)
-        (j : {j : Fin (n + 2) // mergeParties j = k.succ}) : T.Index j.val :=
-      Fin.cases (motive := fun j => mergeParties j = k.succ → T.Index j)
-        (fun h => (Fin.succ_ne_zero k h.symm).elim)
-        (fun l h => (show l = k.succ from h).symm ▸ x) j.val j.property
-    refine ⟨fun x => x ⟨k.succ.succ, rfl⟩, pack, ?_, ?_⟩
-    · intro x
-      funext ⟨j, hj⟩
-      cases j using Fin.cases with
-      | zero => exact (Fin.succ_ne_zero k hj.symm).elim
-      | succ l =>
-        change l = k.succ at hj
-        subst l
-        rfl
-    · intro x; rfl
-
 /-- Pairing the first two coordinates gives the same restriction class as pushing the two parties
 onto their common label. -/
 theorem groupFirstTwo_equiv_push (T : PartyTensor K (Fin (n + 2))) :
     AntisymmRel (· ≤ ·) (push (Fin.cases 0 id) T) (groupFirstTwo T) := by
-  apply antisymmRel_of_equiv (groupIndexEquiv T)
-  intro x
-  apply congrArg T.entry
-  funext j
-  cases j using Fin.cases with
-  | zero => rfl
-  | succ j =>
-    cases j using Fin.cases <;> rfl
+  let unpack : ∀ q, (push mergeParties T).Index q → (groupFirstTwo T).Index q :=
+    Fin.cases (fun x => (x ⟨0, rfl⟩, x ⟨Fin.succ 0, rfl⟩))
+      (fun k x => x ⟨k.succ.succ, rfl⟩)
+  let pack : ∀ q, (groupFirstTwo T).Index q → (push mergeParties T).Index q :=
+    Fin.cases
+      (fun (x : T.Index 0 × T.Index (Fin.succ 0)) j =>
+        Fin.cases (motive := fun l => mergeParties l = 0 → T.Index l) (fun _ => x.1)
+          (fun k h => (show k = 0 from h).symm ▸ x.2) j.val j.property)
+      (fun k (x : T.Index k.succ.succ) j =>
+        Fin.cases (motive := fun l => mergeParties l = k.succ → T.Index l)
+          (fun h => (Fin.succ_ne_zero k h.symm).elim)
+          (fun l h => (show l = k.succ from h).symm ▸ x) j.val j.property)
+  constructor
+  · apply le_of_entry_eq unpack
+    intro x
+    apply congrArg T.entry
+    funext j
+    cases j using Fin.cases with
+    | zero => rfl
+    | succ j => cases j using Fin.cases <;> rfl
+  · apply le_of_entry_eq pack
+    intro x
+    apply congrArg T.entry
+    funext j
+    cases j using Fin.cases with
+    | zero => rfl
+    | succ j => cases j using Fin.cases <;> rfl
 
 /-- Local coefficient matrices on the first leg yield a cover when their evaluated rows sum
 to the desired tensor. Each summand can also relabel the remaining coordinates. -/
