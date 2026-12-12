@@ -11,12 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Median
 public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Post-layout Steiner hypergraph compiler for bounded-fan-in circuits
@@ -69,8 +65,8 @@ at most once:
   `|HyperNode c| ≤ c.multiarySize + 1`.
 * `Cslib.Circuits.Frontier.Hypergraph.two_le_card_hyperEdge_gate`,
   `Cslib.Circuits.Frontier.Hypergraph.sum_card_hyperEdge_le_sum_arity`,
-  `Cslib.Circuits.Frontier.Hypergraph.sum_card_hyperEdge_le`: structural hypergraph invariants under
-  `c.FanInAtMost r`.
+  `Cslib.Circuits.Frontier.Hypergraph.sum_card_hyperEdge_le`: structural hypergraph invariants
+  (arity-sum pin bound and uniform bound under `c.FanInAtMost r`).
 * `Cslib.Circuits.Frontier.Hypergraph.width_hyperNetwork`,
   `Cslib.Circuits.Frontier.Hypergraph.maxDegreeLE_hyperNetwork`,
   `Cslib.Circuits.Frontier.Hypergraph.ncard_readAt_hyperNetwork_le`,
@@ -449,8 +445,9 @@ theorem card_signals_at_node_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAt
   · exact card_signals_at_gate_le hfan g
   · exact (card_signals_at_output_le c).trans (Nat.le_add_left 1 r)
 
-/-- Original incidence bound. A live gate supplies one producer pin and at most its own
-arity in consumer pins. Repeated argument signals cost just one incidence. -/
+/-- Total pin count (sum of hyperedge sizes) across all live signals is at most
+`∑ g : LiveGate c, (arity g + 1) + 1`: each live gate supplies one producer pin and at most its
+own arity in distinct argument signals, and the output vertex supplies at most one pin. -/
 theorem sum_card_hyperEdge_le_sum_arity (c : Circuit σ n 1) :
     ∑ w : LiveSignal c, (hyperEdge c w).card ≤
       (∑ g : LiveGate c, (σ.Arity (c.program.lines g.val).op + 1)) + 1 := by
