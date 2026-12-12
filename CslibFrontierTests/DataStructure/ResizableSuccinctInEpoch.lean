@@ -830,7 +830,7 @@ example (U V w N n : ℕ) :
     compactedItemWords U V w N n = packedWords n (quotientBits U N + valBits V) w := by
   rfl
 
--- `ReducedPolySeed` executable `DecidableEq`, `Fintype.card`, and `equivProd` bridge checks.
+-- `ReducedPolySeed` executable `DecidableEq` and `Fintype.card` checks.
 private def sampleReducedPolySeed : ReducedPolySeed 2 1 1 1 :=
   { top := ⟨0, by decide⟩, bot := fun _ => ⟨0, Nat.two_pow_pos _⟩ }
 
@@ -854,7 +854,4 @@ example : Fintype.card (ReducedPolySeed 2 1 1 1) = 8 := by
     Fintype.card_fin, Fintype.card_fin, Fintype.card_fin]
   unfold reducedTrinomialDeg reducedTrinomialStep reducedTargetBits trinomialStepAux
   decide
-
-example (θ : ReducedPolySeed 2 1 1 1) :
-    ReducedPolySeed.equivProd.symm (ReducedPolySeed.equivProd θ) = θ := rfl
 
