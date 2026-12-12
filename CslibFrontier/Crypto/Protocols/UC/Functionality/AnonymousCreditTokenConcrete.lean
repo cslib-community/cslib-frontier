@@ -631,6 +631,21 @@ theorem factMonitor_indistinguishableWithin {n : ℕ} (maxCredit ctxBound : ℕ 
   dsimp only
   rw [eval_exec_factMonitor_eq_fact maxCredit ctxBound A C Z κ z, Game.advantage_self]
 
+private theorem execMachine_fact_preserves {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
+    {AdvQ AdvR α : Type}
+    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin (n + 1))) (Q : ACTState n → Prop)
+    (hIn : ∀ j x s, Q s → Q (factOnInput maxCredit ctxBound j x s).2)
+    (hBack : ∀ q s, Q s → Q (factOnBackdoor maxCredit q s).2)
+    (prog : ProbOracleComp (actExecSpec n AdvQ AdvR) α)
+    {st₀ : (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).State} (hs : Q st₀.2)
+    {a : α} {stFin : (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).State}
+    (hx : (a, stFin) ∈ (closeEval
+      ((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).runFrom prog st₀)).support) :
+    Q stFin.2 :=
+  execMachine_pureIdeal_preserves (fact n maxCredit ctxBound) (factOnInput maxCredit ctxBound)
+    (factOnBackdoor maxCredit) (fun _ _ _ => rfl) (fun _ _ => rfl) A κ C Q hIn hBack prog hs hx
+
 /-- Lifting `ACTState.Inv` and `secParam = κ` through arbitrary `execMachine` executions against
 `fact`. -/
 theorem execMachine_fact_inv {n : ℕ} (maxCredit ctxBound : ℕ → ℕ) {AdvQ AdvR α : Type}
@@ -643,9 +658,8 @@ theorem execMachine_fact_inv {n : ℕ} (maxCredit ctxBound : ℕ → ℕ) {AdvQ 
     (hx : (a, stFin) ∈ (closeEval
       ((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).runFrom prog st₀)).support) :
     stFin.2.Inv maxCredit ∧ stFin.2.secParam = κ := by
-  refine execMachine_pureIdeal_preserves (fact n maxCredit ctxBound)
-    (factOnInput maxCredit ctxBound) (factOnBackdoor maxCredit)
-    (fun _ _ _ => rfl) (fun _ _ => rfl) A κ C (fun s => s.Inv maxCredit ∧ s.secParam = κ)
+  refine execMachine_fact_preserves maxCredit ctxBound A κ C
+    (fun s => s.Inv maxCredit ∧ s.secParam = κ)
     (fun j y s ⟨hInv, hsec⟩ =>
       ⟨hInv.onInput j y, by
         by_cases hj : j = 0
@@ -661,13 +675,40 @@ private theorem actStateSafe_of_inv {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACT
   simp only [actStateSafe, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
   exact ⟨⟨⟨h.conserves, h.spent_le_granted⟩, fun note hn => h.bounded note hn⟩, h.nodupIds⟩
 
+private theorem deliverSpend_decided_sid_spec {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
+    (h : s.Inv maxCredit) {sid : ℕ} {rf? : Option ℕ} {nd : ℕ} {ct : List Bool} {db : ℕ}
+    {c : Fin (n + 1)}
+    (hreq : s.spendReqs[sid]? = some { phase := .decided rf? nd ct db, client := c }) :
+    let s' := (factOnBackdoor maxCredit (.deliverSpend sid) s).2
+    s'.spendReqs[sid]? = some { phase := .finalized none, client := c } ∨
+      ∃ res, rf?.isSome = true ∧
+        s'.spendReqs[sid]? = some { phase := .finalized (some res), client := c } ∧
+        nd ∉ s'.notes.map ACTNote.id := by
+  have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
+  simp only [factOnBackdoor, hreq, ACTState.settleSpend]
+  cases rf? with
+  | none => exact Or.inl (List.getElem?_set_self hlt)
+  | some r =>
+    rcases Option.eq_none_or_eq_some
+        (findACTNoteIdx s.notes nd (actOwnerOf s.corrupt c) ct) with
+      hfn | ⟨⟨old, idx⟩, hfn⟩
+    · simp [hfn, List.getElem?_set_self hlt]
+    · by_cases hcan : old.canSpend (maxCredit s.secParam) db = true <;>
+        by_cases hr : r < maxCredit s.secParam
+      · exact Or.inr ⟨⟨2 * sid + 1, r⟩, rfl, by simp [hfn, hcan, hr, List.getElem?_set_self hlt],
+          by simpa [factOnBackdoor, hreq, ACTState.settleSpend, hfn, hcan, hr] using
+            (h.deliverSpend_consumes_note hreq hfn hcan hr).1⟩
+      · simp [hfn, hr, List.getElem?_set_self hlt]
+      · simp [hfn, hcan, List.getElem?_set_self hlt]
+      · simp [hfn, hcan, hr, List.getElem?_set_self hlt]
+
 private theorem deliverSpendConsumed_of_inv {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
     (h : s.Inv maxCredit) (q : ACTBackQ) :
     deliverSpendConsumed q s (factOnBackdoor maxCredit q s).2 = true := by
   cases q with
   | poll | deliverIssue _ => rfl
   | deliverSpend sid =>
-    dsimp only [deliverSpendConsumed, factOnBackdoor]
+    dsimp only [deliverSpendConsumed]
     cases hreq : s.spendReqs[sid]? with
     | none => simp
     | some e =>
@@ -675,24 +716,9 @@ private theorem deliverSpendConsumed_of_inv {n : ℕ} {maxCredit : ℕ → ℕ} 
       cases ph with
       | pending _ _ _ | finalized _ => simp
       | decided refund? noteId ctx debit =>
-        cases refund? with
-        | none => simp
-        | some r =>
-          have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
-          dsimp only [ACTState.settleSpend]
-          rcases Option.eq_none_or_eq_some
-              (findACTNoteIdx s.notes noteId (actOwnerOf s.corrupt client) ctx) with
-            hfn | ⟨⟨old, idx⟩, hfn⟩
-          · simp [hfn, List.getElem?_set_self hlt]
-          · by_cases hcan : old.canSpend (maxCredit s.secParam) debit = true <;>
-              by_cases hr : r < maxCredit s.secParam
-            · have hcons := h.deliverSpend_consumes_note hreq hfn hcan hr
-              simp only [factOnBackdoor, hreq, ACTState.settleSpend, hfn, hcan, hr, decide_true,
-                Bool.and_self, ↓reduceIte, List.getElem?_set_self hlt, decide_eq_true_eq] at hcons ⊢
-              exact hcons.1
-            · simp [hfn, hr, List.getElem?_set_self hlt]
-            · simp [hfn, hcan, List.getElem?_set_self hlt]
-            · simp [hfn, hcan, hr, List.getElem?_set_self hlt]
+        rcases deliverSpend_decided_sid_spec h hreq with hs' | ⟨_, _, hs', hnot⟩
+        · cases refund? <;> simp [hs']
+        · cases refund? <;> simp [hs', hnot]
 
 /-- Concrete monitoring game running an arbitrary environment program against `factMonitor` and
 returning whether any invariant violation occurred. -/
@@ -848,6 +874,22 @@ private def DoubleSpendTrack {n : ℕ} (maxCredit : ℕ → ℕ) (noteId sid₁ 
       ∃ e res?, s.spendReqs[k]? = some e ∧ e.phase = .finalized res?) ∧
     DoubleSpendSidOk noteId c s s.spendReqs[sid₁]?
 
+private theorem factOnBackdoor_not_mem_notes_id_of {n : ℕ} (maxCredit : ℕ → ℕ)
+    (q : ACTBackQ) (s : ACTState n) {id : ℕ}
+    (hOld : id ∉ s.notes.map ACTNote.id)
+    (hIss : ∀ r e ctx amt, id = 2 * r → s.issueReqs[r]? = some e →
+      e.phase ≠ .decided true ctx amt)
+    (hChg : ∀ k e rf nd ct db, id = 2 * k + 1 → s.spendReqs[k]? = some e →
+      e.phase = .decided rf nd ct db →
+      findACTNoteIdx s.notes nd (actOwnerOf s.corrupt e.client) ct = none) :
+    id ∉ (factOnBackdoor maxCredit q s).2.notes.map ACTNote.id := by
+  intro hMem
+  rcases factOnBackdoor_mem_notes_id_of maxCredit q s hMem with
+    hO | ⟨r, e, ctx, amt, _, hid, hri, hph⟩ | ⟨k, e, rf, nd, ct, db, _, _, hid, hrs, hph, hfn⟩
+  · exact hOld hO
+  · exact hIss r e ctx amt hid hri hph
+  · cases (hChg k e rf nd ct db hid hrs hph).symm.trans hfn
+
 private theorem doubleSpend_ids_step {n noteId : ℕ} {s s' : ACTState n}
     (hC : ACTCoreStepInv s s')
     (hIssFin : ∀ r, noteId = 2 * r →
@@ -865,40 +907,26 @@ private theorem doubleSpendTrack_onInput {n : ℕ} {maxCredit ctxBound : ℕ →
     (hs : DoubleSpendTrack maxCredit noteId sid₁ c s) :
     DoubleSpendTrack maxCredit noteId sid₁ c (factOnInput maxCredit ctxBound j x s).2 := by
   rcases hs with ⟨hInv, hIssFin, hChgFin, hSid⟩
-  by_cases hj : j = 0
-  · subst hj
-    have hS := factOnInput_step_inv_zero maxCredit ctxBound x s
-    have ⟨hIss', hChg'⟩ := doubleSpend_ids_step hS.core hIssFin hChgFin
-    refine ⟨hInv.onInput 0 x, hIss', hChg', ?_⟩
-    cases hreq : s.spendReqs[sid₁]? with
-    | none => simp [hreq, DoubleSpendSidOk] at hSid
-    | some e =>
-      rcases e with ⟨ph, c'⟩
-      simp only [hreq, DoubleSpendSidOk] at hSid
+  rcases hreq : s.spendReqs[sid₁]? with _ | ⟨ph, c'⟩
+  · simp [hreq, DoubleSpendSidOk] at hSid
+  · simp only [hreq, DoubleSpendSidOk] at hSid
+    by_cases hj : j = 0
+    · subst hj
+      have hS := factOnInput_step_inv_zero maxCredit ctxBound x s
+      refine ⟨hInv.onInput 0 x, (doubleSpend_ids_step hS.core hIssFin hChgFin).1,
+        (doubleSpend_ids_step hS.core hIssFin hChgFin).2, ?_⟩
       cases ph with
       | pending nd ct db =>
-        obtain ⟨rfl, hc'⟩ := hSid
-        subst c'
-        rcases hS.spendPending sid₁ nd ct db c hreq with h | ⟨rf?, h⟩
-        · simp [DoubleSpendSidOk, h]
-        · simp [DoubleSpendSidOk, h]
+        rcases hSid with ⟨rfl, rfl⟩
+        rcases hS.spendPending sid₁ nd ct db c' hreq with h | ⟨rf?, h⟩ <;>
+          simp [DoubleSpendSidOk, h]
       | decided _ _ _ _ | finalized _ =>
-        have hnp := hS.spendNonPending sid₁
-          (fun _ _ _ _ h => by cases Option.some.inj (hreq.symm.trans h))
-        rw [hnp, hreq, DoubleSpendSidOk.eq_def] at *
-        simpa [hreq, hS.notes_eq, DoubleSpendSidOk] using hSid
-  · have hS := factOnInput_step_inv_pos maxCredit ctxBound hj x s
-    have hlt : sid₁ < s.spendReqs.length := by
-      cases hreq : s.spendReqs[sid₁]? with
-      | none => simp [hreq, DoubleSpendSidOk] at hSid
-      | some _ => exact (List.getElem?_eq_some_iff.1 hreq).1
-    have ⟨hIss', hChg'⟩ := doubleSpend_ids_step hS.core hIssFin hChgFin
-    refine ⟨hInv.onInput j x, hIss', hChg', ?_⟩
-    rw [hS.spendReqs_eq_of_lt sid₁ hlt]
-    cases hreq : s.spendReqs[sid₁]? with
-    | none => simp [hreq, DoubleSpendSidOk] at hSid
-    | some e =>
-      rcases e with ⟨ph, c'⟩
+        rw [hS.spendNonPending sid₁ (fun _ _ _ _ h => by cases hreq.symm.trans h), hreq]
+        simpa [hS.notes_eq, DoubleSpendSidOk] using hSid
+    · have hS := factOnInput_step_inv_pos maxCredit ctxBound hj x s
+      refine ⟨hInv.onInput j x, (doubleSpend_ids_step hS.core hIssFin hChgFin).1,
+        (doubleSpend_ids_step hS.core hIssFin hChgFin).2, ?_⟩
+      rw [hS.spendReqs_eq_of_lt sid₁ (List.getElem?_eq_some_iff.1 hreq).1]
       cases ph <;> simpa [hreq, hS.notes_eq, DoubleSpendSidOk] using hSid
 
 private theorem doubleSpendTrack_onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ}
@@ -907,63 +935,34 @@ private theorem doubleSpendTrack_onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ}
     DoubleSpendTrack maxCredit noteId sid₁ c (factOnBackdoor maxCredit q s).2 := by
   rcases hs with ⟨hInv, hIssFin, hChgFin, hSid⟩
   have hS := factOnBackdoor_step_inv maxCredit q s
-  have ⟨hIss', hChg'⟩ := doubleSpend_ids_step hS.core hIssFin hChgFin
-  refine ⟨hInv.onBackdoor q, hIss', hChg', ?_⟩
-  have hDead : noteId ∉ s.notes.map ACTNote.id →
-      noteId ∉ (factOnBackdoor maxCredit q s).2.notes.map ACTNote.id := by
-    intro hNot hMem
-    rcases factOnBackdoor_mem_notes_id_of maxCredit q s hMem with
-      hOld | ⟨reqId, _, _, _, _, rfl, hri, hph⟩ | ⟨sid', _, _, _, _, _, _, _, rfl, hrs, hph, _⟩
-    · exact hNot hOld
-    · exact (hIssFin reqId rfl).elim fun e ⟨_, he, hfin⟩ => by
-        cases hph.symm.trans ((congrArg ACTIssueEntry.phase
-          (Option.some.inj (hri.symm.trans he))).trans hfin)
-    · exact (hChgFin sid' rfl).elim fun e ⟨_, he, hfin⟩ => by
-        cases hph.symm.trans ((congrArg ACTSpendEntry.phase
-          (Option.some.inj (hrs.symm.trans he))).trans hfin)
-  by_cases hq : q = .deliverSpend sid₁
-  · subst q
-    cases hreq : s.spendReqs[sid₁]? with
-    | none => simp [hreq, DoubleSpendSidOk] at hSid
-    | some e =>
-      rcases e with ⟨ph, c'⟩
-      simp only [hreq, DoubleSpendSidOk] at hSid
-      cases ph with
-      | pending _ _ _ => simp [factOnBackdoor, hreq, DoubleSpendSidOk, hSid]
-      | finalized rf? =>
-        cases rf? <;> simpa [factOnBackdoor, hreq, DoubleSpendSidOk] using hSid
-      | decided rf nd ct db =>
+  refine ⟨hInv.onBackdoor q, (doubleSpend_ids_step hS.core hIssFin hChgFin).1,
+    (doubleSpend_ids_step hS.core hIssFin hChgFin).2, ?_⟩
+  rcases hreq : s.spendReqs[sid₁]? with _ | ⟨ph, c'⟩
+  · simp [hreq, DoubleSpendSidOk] at hSid
+  · simp only [hreq, DoubleSpendSidOk] at hSid
+    cases ph with
+    | pending _ _ _ =>
+      by_cases hq : q = .deliverSpend sid₁
+      · simp [hq, factOnBackdoor, hreq, DoubleSpendSidOk, hSid]
+      · simpa [hS.spendReqs_eq_of_ne sid₁ hq, hreq, DoubleSpendSidOk] using hSid
+    | finalized rf? =>
+      simp only [hS.core.spendFinalized hreq rfl, DoubleSpendSidOk]
+      cases rf? with
+      | none => exact hSid
+      | some _ => exact ⟨hSid.1, factOnBackdoor_not_mem_notes_id_of maxCredit q s hSid.2
+          (fun r _ _ _ hr hri hph => (hIssFin r hr).elim fun _ ⟨_, he, hf⟩ => by
+            cases hph.symm.trans ((Option.some.inj (hri.symm.trans he)) ▸ hf))
+          (fun k _ _ _ _ _ hk hrs hph => (hChgFin k hk).elim fun _ ⟨_, he, hf⟩ => by
+            cases hph.symm.trans ((Option.some.inj (hrs.symm.trans he)) ▸ hf))⟩
+    | decided rf nd ct db =>
+      by_cases hq : q = .deliverSpend sid₁
+      · subst q
         obtain ⟨rfl, hc'⟩ := hSid
         subst c'
-        have hlt : sid₁ < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
-        cases rf with
-        | none => simp [factOnBackdoor, hreq, ACTState.settleSpend, DoubleSpendSidOk,
-            List.getElem?_set_self hlt]
-        | some r =>
-          simp only [factOnBackdoor, hreq, ACTState.settleSpend]
-          cases hfind : findACTNoteIdx s.notes nd (actOwnerOf s.corrupt c) ct with
-          | none => simp [DoubleSpendSidOk, List.getElem?_set_self hlt]
-          | some p =>
-            by_cases hcond :
-                p.1.canSpend (maxCredit s.secParam) db = true ∧ r < maxCredit s.secParam
-            · have hcons := hInv.deliverSpend_consumes_note hreq hfind hcond.1 hcond.2
-              simp only [hcond.1, hcond.2, decide_true, Bool.and_self, ↓reduceIte,
-                List.getElem?_set_self hlt, DoubleSpendSidOk, true_and]
-              simpa [factOnBackdoor, hreq, ACTState.settleSpend, hfind, hcond.1, hcond.2] using
-                hcons.1
-            · simp [Bool.and_eq_true, hcond, DoubleSpendSidOk, List.getElem?_set_self hlt]
-  · rw [hS.spendReqs_eq_of_ne sid₁ hq]
-    cases hreq : s.spendReqs[sid₁]? with
-    | none => simp [hreq, DoubleSpendSidOk] at hSid
-    | some e =>
-      rcases e with ⟨ph, c'⟩
-      simp only [hreq, DoubleSpendSidOk] at hSid ⊢
-      cases ph with
-      | pending _ _ _ | decided _ _ _ _ => exact hSid
-      | finalized rf? =>
-        cases rf? with
-        | none => exact hSid
-        | some _ => exact ⟨hSid.1, hDead hSid.2⟩
+        rcases deliverSpend_decided_sid_spec hInv hreq with hs' | ⟨_, _, hs', hnot⟩
+        · simp [DoubleSpendSidOk, hs']
+        · simp [DoubleSpendSidOk, hs', hnot]
+      · simpa [hS.spendReqs_eq_of_ne sid₁ hq, hreq, DoubleSpendSidOk] using hSid
 
 private theorem spendReq_false_of_cont {n : ℕ} (maxCredit ctxBound : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
@@ -1038,17 +1037,12 @@ theorem fact_doubleSpend_support_false {n : ℕ} (maxCredit ctxBound : ℕ → �
   dsimp only at hcont₁
   rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hcont₁
   rcases hcont₁ with ⟨⟨_, st₃⟩, hset₁, hpoll₁⟩
-  dsimp only at hpoll₁
   have hTrack₃ : DoubleSpendTrack maxCredit params.noteId st₁.2.spendReqs.length c st₃.2 := by
-    refine execMachine_pureIdeal_preserves (fact n maxCredit ctxBound)
-      (factOnInput maxCredit ctxBound) (factOnBackdoor maxCredit) (fun _ _ _ => rfl)
-      (fun _ _ => rfl) A κ C (DoubleSpendTrack maxCredit params.noteId st₁.2.spendReqs.length c)
-      (doubleSpendTrack_onInput · · ·) (doubleSpendTrack_onBackdoor · ·)
-      (adv.settle₁ κ z st₁.2.spendReqs.length) ?_ hset₁
+    refine execMachine_fact_preserves maxCredit ctxBound A κ C _
+      (doubleSpendTrack_onInput · · ·) (doubleSpendTrack_onBackdoor · ·) _ ?_ hset₁
     rw [hst₂]
-    exact ⟨by simpa [factOnInput, hc0, hctx, hnote, hcan] using
-        (hInv₁.1.onInput (ctxBound := ctxBound) c
-          (.spendReq params.noteId params.ctx₁ params.debit₁)),
+    exact ⟨by simpa [factOnInput, hc0, hctx, hnote, hcan] using (hInv₁.1.onInput
+        (ctxBound := ctxBound) c (.spendReq params.noteId params.ctx₁ params.debit₁)),
       fun r hr => hInv₁.1.issuedFinalized r (hr ▸ noteOf_eq_some_mem_ids hnote),
       fun k hk => (hInv₁.1.changeFinalized k (hk ▸ noteOf_eq_some_mem_ids hnote)).elim fun e
         ⟨r?, he, hph⟩ => ⟨e, r?, by rw [List.getElem?_append_left
@@ -1056,32 +1050,20 @@ theorem fact_doubleSpend_support_false {n : ℕ} (maxCredit ctxBound : ℕ → �
   rw [Machine.runFrom_bind, runFrom_queryParty_pure_ideal (fact n maxCredit ctxBound)
     (factOnInput maxCredit ctxBound) (fun _ _ _ => rfl) A κ C hc
     (.pollSpend st₁.2.spendReqs.length) st₃] at hpoll₁
-  uc_norm at hpoll₁
-  simp only [factOnInput, hc0, ↓reduceIte] at hpoll₁
-  rcases hTrack₃ with ⟨_, _, _, hSid⟩
-  cases hreq : st₃.2.spendReqs[st₁.2.spendReqs.length]? with
-  | none => simp [hreq, DoubleSpendSidOk] at hSid
-  | some e =>
-    rcases e with ⟨ph, c'⟩
+  uc_norm [factOnInput, hc0] at hpoll₁
+  obtain ⟨_, _, _, hSid⟩ := hTrack₃
+  rcases hreq : st₃.2.spendReqs[st₁.2.spendReqs.length]? with _ | ⟨_ | _ | (_ | res), c'⟩ <;>
     simp only [hreq, DoubleSpendSidOk] at hSid
-    cases ph with
-    | pending _ _ _ | decided _ _ _ _ =>
-      simp only [hreq] at hpoll₁
-      exact false_of_runFrom_pure_mem_support _ A κ C _ hpoll₁
-    | finalized rf? =>
-      cases rf? with
-      | none =>
-        simp only [hreq, hSid, beq_self_eq_true, ↓reduceIte] at hpoll₁
-        exact false_of_runFrom_pure_mem_support _ A κ C _ hpoll₁
-      | some res =>
-        obtain ⟨hc', hDead⟩ := hSid
-        subst c'
-        simp only [hreq, beq_self_eq_true, ↓reduceIte] at hpoll₁
-        exact spendReq_false_of_cont maxCredit ctxBound A κ C c params.noteId params.ctx₂
-          params.debit₂ _ _ stFin hpoll₁
-          (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
-          fun _ _ _ _ hnote₂ _ _ _ _ => by
-            cases (not_mem_ids_noteOf_eq_none hDead).symm.trans hnote₂
+  case some.finalized.some =>
+    obtain ⟨hc', hDead⟩ := hSid
+    subst c'
+    simp only [hreq, beq_self_eq_true, ↓reduceIte] at hpoll₁
+    exact spendReq_false_of_cont maxCredit ctxBound A κ C c params.noteId params.ctx₂
+      params.debit₂ _ _ stFin hpoll₁ (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
+      fun _ _ _ _ hnote₂ _ _ _ _ => by cases (not_mem_ids_noteOf_eq_none hDead).symm.trans hnote₂
+  all_goals
+    simp only [hreq, hSid, beq_self_eq_true, ↓reduceIte] at hpoll₁
+    exact false_of_runFrom_pure_mem_support _ A κ C _ hpoll₁
 
 /-- Unconditional zero sequential post-finalization double-spend error for `fact` in
 `Game.SuccWithin` over arbitrary adversaries `A`, corruption sets `C`, clients `c`, auxiliary
@@ -1201,13 +1183,10 @@ private theorem noAcceptedIssue_onBackdoor {n : ℕ} (maxCredit : ℕ → ℕ)
     NoAcceptedIssue (factOnBackdoor maxCredit q s).2 := by
   rcases hs with ⟨hNotes, hReqs⟩
   refine ⟨List.eq_nil_iff_forall_not_mem.2 fun nt hnt => ?_, fun e he ctx amt hdec => ?_⟩
-  · have hMem : nt.id ∈ (factOnBackdoor maxCredit q s).2.notes.map ACTNote.id :=
-      List.mem_map.2 ⟨nt, hnt, rfl⟩
-    rcases factOnBackdoor_mem_notes_id_of maxCredit q s hMem with
-      hOld | ⟨_, e, ctx, amt, rfl, _, hri, hph⟩ | ⟨_, _, _, _, _, _, _, rfl, _, _, _, hfn⟩
-    · simp [hNotes] at hOld
-    · exact hReqs e (List.mem_of_getElem? hri) ctx amt hph
-    · simp [findACTNoteIdx, hNotes] at hfn
+  · exact factOnBackdoor_not_mem_notes_id_of maxCredit q s (by simp [hNotes])
+      (fun _ e ctx amt _ hri hph => hReqs e (List.mem_of_getElem? hri) ctx amt hph)
+      (fun _ _ _ _ _ _ _ _ _ => by simp [findACTNoteIdx, hNotes])
+      (List.mem_map.2 ⟨nt, hnt, rfl⟩)
   · cases q with
     | poll => exact hReqs e he ctx amt hdec
     | deliverIssue reqId =>

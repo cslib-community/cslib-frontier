@@ -962,10 +962,7 @@ private theorem succProbability_actDoubleSpendAttack_factNoConsume_eq_one (n : �
       (by simp only [factOnInput, hc0, ↓reduceIte, hs6_spends, List.getElem?_cons_zero,
         beq_self_eq_true])
       (by simp [factOnInput, hc0, hs6_spends])]
-  swap
-  focus rfl
-  swap
-  focus rfl
+  all_goals try rfl
   rw [runFrom_corruptRouter_spendCycle F (factOnInput maxCredit ctxBound)
       (factNoConsumeOnBackdoor maxCredit) (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 1
       s6 s7 s8 s9 (res := { noteId := 3, refund := 0 })
@@ -973,10 +970,7 @@ private theorem succProbability_actDoubleSpendAttack_factNoConsume_eq_one (n : �
         hs6_spends, attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
       (by simp only [factOnInput, hc0, ↓reduceIte, hs9, beq_self_eq_true])
       (by simp [factOnInput, hc0, hs9])]
-  swap
-  focus rfl
-  swap
-  focus rfl
+  all_goals try rfl
   uc_norm
 
 -- Positive monitor-latch witness plus double-spend soundness on `fact` vs
@@ -1015,11 +1009,15 @@ example :
         {2} 1 []) WithinStage (fun _ _ => 1 / 2) := by
   refine ⟨rfl, rfl, rfl, ?_⟩
   intro WithinQ WithinStage
-  obtain ⟨hqbPrep, hqbS₁, hqbS₂, hqbProg⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 0
-  have hS₁ : ∀ sid, ((actDoubleSpendAttack 2 1).settle₁ 2 [] sid).IsQueryBounded 3 := fun sid =>
-    (actDoubleSpendAttack_isQueryBounded 2 1 2 [] sid 0).2.1.mono (by omega)
-  have hS₂ : ∀ sid, ((actDoubleSpendAttack 2 1).settle₂ 2 [] sid).IsQueryBounded 3 := fun sid =>
-    (actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 sid).2.2.1.mono (by omega)
+  obtain ⟨hqbPrep, _, _, hqbProg⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 0
+  have hS₁ : ∀ sid, ((actDoubleSpendAttack 2 1).settle₁ 2 [] sid).IsQueryBounded 3 := by
+    intro sid
+    obtain ⟨_, h, _, _⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] sid 0
+    exact h.mono (by omega)
+  have hS₂ : ∀ sid, ((actDoubleSpendAttack 2 1).settle₂ 2 [] sid).IsQueryBounded 3 := by
+    intro sid
+    obtain ⟨_, _, h, _⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 sid
+    exact h.mono (by omega)
   have hsucc : Game.succProbability (actDoubleSpendGame
       (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actDoubleSpendAttack 2 1) 2) = 1 :=
@@ -1149,10 +1147,7 @@ private theorem succProbability_actUnauthSpendAttack_factNoIssuerAuth_eq_one (n 
       findACTNoteIdx, attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
     (by simp only [factNoIssuerAuthOnInput, factOnInput, hc0, ↓reduceIte, hs6, beq_self_eq_true])
     (by simp [factNoIssuerAuthOnInput, factOnInput, hc0, hs6])]
-  swap
-  focus rfl
-  swap
-  focus rfl
+  all_goals try rfl
   uc_norm
 
 -- `ACTProgNoIssueAccept` separation, `fact_unauthSpend_succWithin` soundness, and sharp
@@ -1190,12 +1185,14 @@ example :
   have hbad : ¬ ACTProgNoIssueAccept badIssuePrep := by
     intro h
     exact (OracleComp.QueriesSatisfy.liftBind_iff.mp h).1 rfl
-  obtain ⟨hno, hnoSettle⟩ := actUnauthSpendAttack_noIssueAccept 2 1 2 2 [] 0
+  obtain ⟨hno, _⟩ := actUnauthSpendAttack_noIssueAccept 2 1 2 2 [] 0
   refine ⟨hbad, hno, fun sid => (actUnauthSpendAttack_noIssueAccept 2 1 2 2 [] sid).2, ?_⟩
   intro WithinQ WithinStage
   obtain ⟨hqbPrep0, _, hqbProg⟩ := actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] 0
-  have hqbSettle : ∀ sid, ((actUnauthSpendAttack 2 1 2).settle 2 [] sid).IsQueryBounded 3 :=
-    fun sid => (actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] sid).2.1.mono (by omega)
+  have hqbSettle : ∀ sid, ((actUnauthSpendAttack 2 1 2).settle 2 [] sid).IsQueryBounded 3 := by
+    intro sid
+    obtain ⟨_, h, _⟩ := actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] sid
+    exact h.mono (by omega)
   have hsucc : Game.succProbability (actUnauthSpendGame
       (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actUnauthSpendAttack 2 1 2) 2) = 1 :=
