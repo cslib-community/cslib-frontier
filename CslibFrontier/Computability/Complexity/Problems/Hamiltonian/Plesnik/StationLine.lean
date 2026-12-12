@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikStationLine.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.Station
 
@@ -25,7 +25,7 @@ variable {A V W : Type} {n k : ℕ}
 
 /-- A row of n copies of one station followed by a given terminal station.
     The terminal station may itself be another row. -/
-def Line (V W : Type) : Nat → Type
+@[expose] def Line (V W : Type) : Nat → Type
   | 0 => W
   | n + 1 => Sum V (Line V W n)
 
@@ -38,17 +38,18 @@ instance lineDecidable (V W : Type) [DecidableEq V] [DecidableEq W] (n : Nat) :
     inferInstanceAs (DecidableEq (Sum V (Line V W n)))
 
 /-- Concatenate `n` copies of the same station followed by a final station. -/
+@[expose]
 def line [DecidableEq V] (a : Station V) (b : Station W) : (n : Nat) → Station (Line V W n)
   | 0 => b
   | n + 1 => a.append (line a b n)
 
 /-- Include a vertex of the indexed repeated station in the line. -/
-def atCell {V W : Type} : (n : Nat) → Fin n → V → Line V W n
+@[expose] def atCell {V W : Type} : (n : Nat) → Fin n → V → Line V W n
   | 0, i => Fin.elim0 i
   | n + 1, i => Fin.cases Sum.inl (fun j v => Sum.inr (atCell n j v)) i
 
 /-- Include a vertex of the final station in the line. -/
-def atTail {V W : Type} : (n : Nat) → W → Line V W n
+@[expose] def atTail {V W : Type} : (n : Nat) → W → Line V W n
   | 0, w => w
   | n + 1, w => .inr (atTail n w)
 

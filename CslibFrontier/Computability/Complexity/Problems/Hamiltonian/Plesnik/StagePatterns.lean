@@ -19,12 +19,12 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikStagePatterns.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
 /-- A two-vertex relay with both entry slots and only the `false` exit slot enabled. -/
-def doubleStation : Station (Fin 2) where
+@[expose] def doubleStation : Station (Fin 2) where
   entry := 0
   exit := 1
   dest := fun _ _ => 1
@@ -41,14 +41,14 @@ theorem double_iff (p : Fin 2 → Bool) : doubleStation.Uses p ↔ p 1 = false :
 namespace ThreeOr
 
 /-- The 24-vertex three-literal clause gadget with entry `0` and exit `17`. -/
-def clauseStation : Station (Fin 24) where
+@[expose] def clauseStation : Station (Fin 24) where
   entry := 0
   exit := 17
   dest := fun i b => ((next i)[if b then 1 else 0]?).getD i
   enabled := fun i b => if i = 17 then !b else ((next i)[if b then 1 else 0]?).isSome
 
 /-- The vertex with the literal choice slot for a clause position. -/
-def site : Fin 3 → Fin 24 | 0 => 0 | 1 => 8 | _ => 16
+@[expose] def site : Fin 3 → Fin 24 | 0 => 0 | 1 => 8 | _ => 16
 /-- The internal successor of a literal site’s `true` slot. -/
 private def innerEntry : Fin 3 → Fin 24 | 0 => 2 | 1 => 10 | _ => 18
 

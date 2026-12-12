@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikCouplings.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.SlotGraph
 
@@ -27,7 +27,7 @@ variable {V : Type} {n : ℕ}
 abbrev Coupling (V : Type) := Tag V × Tag V
 
 /-- The vertex type obtained by adjoining eight fresh vertices at each of `n` steps. -/
-def expanded : Nat → Type → Type
+@[expose] def expanded : Nat → Type → Type
   | 0, V => V
   | n + 1, V => expanded n (Sum V (Fin 8))
 
@@ -37,25 +37,24 @@ instance expandedDecidable (n : Nat) (V : Type) [DecidableEq V] : DecidableEq (e
   | n + 1 => expandedDecidable n (Sum V (Fin 8))
 
 /-- The inclusion of an original vertex after `n` XOR expansions. -/
-def oldVertex {V : Type} : (n : Nat) → V → expanded n V
+@[expose] def oldVertex {V : Type} : (n : Nat) → V → expanded n V
   | 0, v => v
   | n + 1, v => oldVertex n (.inl v)
 
-/-- Lift a host slot tag through one XOR expansion, preserving its slot index. -/
-def liftTag (v : Tag V) : Tag (Sum V (Fin 8)) := (.inl v.1, v.2)
 /-- Lift both slot tags of a coupling through one XOR expansion. -/
-def liftPair (p : Coupling V) : Coupling (Sum V (Fin 8)) := (liftTag p.1, liftTag p.2)
+@[expose] def liftPair : Coupling V → Coupling (Sum V (Fin 8))
+  | ((u, a), (v, b)) => ((.inl u, a), (.inl v, b))
 
 /-- Attach named XOR couplings in the specified order. Repetitions of the
     same named slot in different couplings are allowed. The corresponding
     entry slot remains available at its original outside vertex. -/
-def wireAll {V : Type} [DecidableEq V] (g : SlotGraph V) :
+@[expose] def wireAll {V : Type} [DecidableEq V] (g : SlotGraph V) :
     (n : Nat) → (Fin n → Coupling V) → SlotGraph (expanded n V)
   | 0, _ => g
   | n + 1, c => wireAll (g.xor (c 0).1 (c 0).2) n (fun i => liftPair (c i.succ))
 
 /-- Exactly one of the coupling's two tags is selected. -/
-def agrees {V} (p : V → Bool) (c : Coupling V) : Prop := selected p c.1 ↔ ¬selected p c.2
+@[expose] def agrees {V} (p : V → Bool) (c : Coupling V) : Prop := selected p c.1 ↔ ¬selected p c.2
 
 theorem wireAll_fixed_iff {V : Type} [DecidableEq V] (g : SlotGraph V)
     (n : Nat) (couple : Fin n → Coupling V) (different : ∀ i, (couple i).1 ≠ (couple i).2)

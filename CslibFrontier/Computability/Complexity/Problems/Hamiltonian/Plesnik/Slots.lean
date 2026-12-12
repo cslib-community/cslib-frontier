@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikSlots.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -38,12 +38,12 @@ abbrev Tag (V : Type) := V × Bool
 namespace SlotGraph
 
 /-- Every selected slot is enabled and their arcs form a Hamiltonian cycle. -/
-def Uses (g : SlotGraph V) (pick : V → Bool) : Prop :=
+@[expose] def Uses (g : SlotGraph V) (pick : V → Bool) : Prop :=
   (∀ u, g.enabled u (pick u) = true) ∧ Tour.HamiltonianCycle (fun u v => g.dest u (pick u) = v)
     g.root
 
 /-- Directed adjacency induced by the enabled outgoing slots. -/
-def adj (g : SlotGraph V) (u v : V) : Prop := ∃ b, g.enabled u b = true ∧ g.dest u b = v
+@[expose] def adj (g : SlotGraph V) (u v : V) : Prop := ∃ b, g.enabled u b = true ∧ g.dest u b = v
 
 private theorem map_steps {D E : V → V → Prop} {root u : V} {xs : List V}
     (h : Tour.TourSteps D root u xs)
@@ -90,24 +90,25 @@ theorem has_choice_iff (g : SlotGraph V) : Tour.HamiltonianCycle g.adj g.root �
 
 /-- Map an old slot to the input track it now serves, or to its unchanged
     ordinary destination. The two named slots may share either endpoint. -/
+@[expose]
 def encode [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (u : V) (s : Bool) : Sum V Bool :=
   if (u, s) = a then .inr true else if (u, s) = b then .inr false else .inl (g.dest u s)
 
 /-- Select one of the two slots served by the XOR. -/
-def port (a b : Tag V) (s : Bool) := if s then a else b
+@[expose] def port (a b : Tag V) (s : Bool) := if s then a else b
 
 /-- The target of an internal XOR arc. -/
-def innerDest {V} (dst : Bool → V) (i : Fin 8) (s : Bool) : Sum V (Fin 8) := match i with
+@[expose] def innerDest {V} (dst : Bool → V) (i : Fin 8) (s : Bool) : Sum V (Fin 8) := match i with
   | 0 => .inr 4 | 1 => if s then .inr 2 else .inr 0 | 2 => .inr 6
   | 3 => if s then .inl (dst true) else .inr 2
   | 4 => if s then .inl (dst false) else .inr 5
   | 5 => .inr 1 | 6 => if s then .inr 7 else .inr 5 | 7 => .inr 3
 
 /-- The slots present at an internal XOR vertex. -/
-def innerEnabled (i : Fin 8) (s : Bool) := !s || (i == 1 || i == 3 || i == 4 || i == 6)
+@[expose] def innerEnabled (i : Fin 8) (s : Bool) := !s || (i == 1 || i == 3 || i == 4 || i == 6)
 
 /-- Replace two tagged slots by the two sides of an eight-vertex XOR gadget. -/
-def xor [DecidableEq V] (g : SlotGraph V) (a b : Tag V) : SlotGraph (Sum V (Fin 8)) where
+@[expose] def xor [DecidableEq V] (g : SlotGraph V) (a b : Tag V) : SlotGraph (Sum V (Fin 8)) where
   root := .inl g.root
   dest
     | .inl u, s => match g.encode a b u s with
@@ -118,7 +119,7 @@ def xor [DecidableEq V] (g : SlotGraph V) (a b : Tag V) : SlotGraph (Sum V (Fin 
     | .inr i, s => innerEnabled i s
 
 /-- The selection chooses the slot identified by the tag. -/
-def selected (pick : V → Bool) (tag : Tag V) : Prop := pick tag.1 = tag.2
+@[expose] def selected (pick : V → Bool) (tag : Tag V) : Prop := pick tag.1 = tag.2
 
 private def freeze (g : SlotGraph (Sum V I)) (p : V → Bool) : SlotGraph (Sum V I) :=
   {g with enabled := fun v s => g.enabled v s && match v with | .inl u => s == p u | .inr _ => true}
@@ -153,15 +154,18 @@ private theorem encode_admissible [DecidableEq V] (g : SlotGraph V) (a b : Tag V
   intro u s e
   dsimp only [encode] at e
   split at e <;> rename_i h
-  · cases e; exact congrArg Prod.fst h
+  · cases e
+    exact congrArg Prod.fst h
   · split at e <;> rename_i h
-    · cases e; exact congrArg Prod.fst h
+    · cases e
+      exact congrArg Prod.fst h
     · contradiction
 
 private theorem encode_bit [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (ne : a ≠ b)
     (p : V → Bool) (s : Bool) :
     g.encode a b (port a b s).1 (p (port a b s).1) = .inr s ↔ selected p (port a b s) := by
-  obtain ⟨ua, ba⟩ := a; obtain ⟨ub, bb⟩ := b
+  obtain ⟨ua, ba⟩ := a
+  obtain ⟨ub, bb⟩ := b
   cases s <;>
     simp only [ne_eq, Prod.ext_iff, not_and, encode, port, Bool.false_eq_true, ↓reduceIte,
       true_and, ite_eq_left_iff, selected] at ne ⊢
@@ -179,9 +183,11 @@ private theorem encode_target [DecidableEq V] (g : SlotGraph V) (a b : Tag V)
       (fun s => g.dest (port a b s).1 (port a b s).2) u = g.dest u (p u) := by
   dsimp only [ExclusiveOr.target, encode]
   split <;> rename_i h
-  · cases h; rfl
+  · cases h
+    rfl
   · split <;> rename_i hh
-    · cases hh; rfl
+    · cases hh
+      rfl
     · rfl
 
 private theorem frozen_edges [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (p : V → Bool)
@@ -242,8 +248,10 @@ theorem xor_fixed_iff [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (ne : a �
       exact ⟨fun t => ⟨enabled, t⟩, And.right⟩
     · exact iff_congr (bit true) (not_congr (bit false))
   · constructor
-    · rintro ⟨q, h, _⟩; exact (enabled (fun u => h (.inl u))).elim
-    · rintro ⟨⟨h, _⟩, _⟩; contradiction
+    · rintro ⟨q, h, _⟩
+      exact (enabled (fun u => h (.inl u))).elim
+    · rintro ⟨⟨h, _⟩, _⟩
+      contradiction
 
 end SlotGraph
 end Cslib.Complexity.Plesnik

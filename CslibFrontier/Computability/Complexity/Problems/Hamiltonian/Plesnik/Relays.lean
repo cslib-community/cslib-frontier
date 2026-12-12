@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikRelays.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.SlotGraph
 
@@ -36,7 +36,7 @@ structure RelaySites (V I : Type) where
 abbrev RelayVertex (V I : Type) := Sum V (I × Bool)
 
 /-- Route the slots of each marked source through a new relay pair to its `false` destination. -/
-def addRelays (g : SlotGraph V) (s : RelaySites V I) : SlotGraph (RelayVertex V I) where
+@[expose] def addRelays (g : SlotGraph V) (s : RelaySites V I) : SlotGraph (RelayVertex V I) where
   root := .inl g.root
   dest
     | .inl u, b => match s.site u with
@@ -71,12 +71,15 @@ private theorem segment_rule (s : RelaySites V I) (succ : V → V) (u : V) (p : 
     | nil => simp [segment, dyn, site, cells, Follow]
     | cons h tail =>
       cases tail with
-      | nil => obtain ⟨i', b⟩ := h; cases b <;> simp [segment, dyn, site, cells, Follow]
+      | nil =>
+        obtain ⟨i', b⟩ := h
+        cases b <;> simp [segment, dyn, site, cells, Follow]
       | cons k rest =>
         by_cases hsame : h = (i, false)
         · subst h
           by_cases ksame : k = (i, true)
-          · subst k; cases rest <;> simp [segment, dyn, site, cells, Follow, home]
+          · subst k
+            cases rest <;> simp [segment, dyn, site, cells, Follow, home]
           · simp [segment, dyn, site, cells, Follow, ksame, Ne.symm ksame]
         · simp [segment, dyn, site, cells, Follow, hsame, Ne.symm hsame]
 
@@ -95,11 +98,13 @@ private theorem cells_mem (s : RelaySites V I) (u : V) (z : I × Bool) :
   rcases z with ⟨i, b⟩
   cases h : s.site u with
   | none =>
-    have ne : s.home i ≠ u := fun eq => by have := (s.identifies u i).mpr eq; simp_all
+    have ne : s.home i ≠ u := by
+      intro eq
+      simpa [h] using (s.identifies u i).mpr eq
     simp [cells, h, ne]
   | some j =>
     have unique : s.home i = u ↔ i = j := by
-      rw [← s.identifies, h]; simp [eq_comm]
+      simp [← s.identifies, h, eq_comm]
     cases b <;> simp [cells, h, unique]
 
 private def filled (s : RelaySites V I) (vs : List V) : List (Block V (I × Bool)) :=
@@ -160,7 +165,6 @@ theorem relays_fixed_iff (g : SlotGraph V) (s : RelaySites V I)
     rcases v with u|⟨i, b⟩
     · rfl
     · cases b <;> first | rfl | exact congrArg Sum.inl (uniform i _).symm
-  change ((_ ∧ Tour.HamiltonianCycle _ _) ↔ _)
   change ((∀ u, (addRelays g s).enabled u (pick u) = true) ∧
     Tour.HamiltonianCycle (fun u v => (addRelays g s).dest u (pick u) = v) (.inl g.root)) ↔ _
   rw [show (fun u v => (addRelays g s).dest u (pick u) = v) =
@@ -168,7 +172,8 @@ theorem relays_fixed_iff (g : SlotGraph V) (s : RelaySites V I)
   apply and_congr_left
   intro _
   constructor
-  · intro all u; exact all (.inl u)
+  · intro all u
+    exact all (.inl u)
   · rintro all (u|⟨i, b⟩)
     · exact all u
     · cases b <;> rfl

@@ -18,7 +18,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikSize.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -39,18 +39,15 @@ private theorem slab_length (mirror : Bool) (join : A → Coupling V)
         cases p <;> simp [ColumnPiece.before] at * <;> omega
     _ = _ := congrArg List.length (columnPieces_before ks xs)
 
-/-- The number of routed occurrences, with three literal positions per clause. -/
-def width (F : Formula n) := 3 * F.length
-
-private theorem occurrence_count (F : Formula n) : (occurrences F).length = width F := by
-  simp [occurrences, width, List.length_flatMap, List.map_const', Nat.mul_comm]
+private theorem occurrence_count (F : Formula n) : (occurrences F).length = (3 * F.length) := by
+  simp [occurrences, List.length_flatMap, List.map_const', Nat.mul_comm]
 
 theorem program_length (F : Formula n) :
-    (routedProgram F).length ≤ columns F * width F + width F + n + 1 := by
+    (routedProgram F).length ≤ columns F * (3 * F.length) + (3 * F.length) + n + 1 := by
   let ops := fun j : Fin (columns F) =>
     slabOps (j.val % 2 == 0) (spanLink F j) ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)
-  have bound (j) : (ops j).length ≤ width F := by
-    have eq : (orderAt F j.val).length = width F := (route_perm _ _).length_eq.trans
+  have bound (j) : (ops j).length ≤ (3 * F.length) := by
+    have eq : (orderAt F j.val).length = (3 * F.length) := (route_perm _ _).length_eq.trans
       (occurrence_count F)
     rw [←eq];exact slab_length _ _ _ _
   have union := List.length_flatMap_le (l := List.finRange (columns F))
@@ -64,7 +61,7 @@ theorem program_length (F : Formula n) :
 
 /-- A polynomial in the two explicit input parameters, the number of variable
     names and the number of three-literal clauses. -/
-def vertexBound (n m : Nat) :=
+@[expose] def vertexBound (n m : Nat) :=
   let lanes := 3 * m
   let relays := (2 * lanes + 1) * lanes
   24 * m + 2 * relays + 4 * n + 4 + 56 * (relays + lanes + n + 1)
@@ -92,7 +89,7 @@ theorem numbered_vertex_bound (F : Formula n) : (numbering F).size ≤ vertexBou
 
 /-- The emitted directed arc list retains the slot, and hence parallel arcs,
     as well as both numeric endpoints. No undecidable graph search is used. -/
-def arcs (g : SlotGraph (Fin k)) : List ((Fin k × Bool) × Fin k) :=
+@[expose] def arcs (g : SlotGraph (Fin k)) : List ((Fin k × Bool) × Fin k) :=
   (List.finRange k).flatMap fun u =>
     ([false, true].filter (fun b => g.enabled u b)).map (fun b => ((u, b), g.dest u b))
 

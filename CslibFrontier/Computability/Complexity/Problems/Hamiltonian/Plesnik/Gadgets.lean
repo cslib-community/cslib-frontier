@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikGadgets.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -29,17 +29,17 @@ namespace ExclusiveOr
 /-- Figure 4. Top vertices are 0,1,2,3 from left to right. Bottom vertices
     are 4,5,6,7 in the same order. External inputs enter 0 or 7, and external
     outputs leave 3 or 4. -/
-def next : Fin 8 → List (Fin 8)
+@[expose] def next : Fin 8 → List (Fin 8)
   | 0 => [4] | 1 => [0, 2] | 2 => [6] | 3 => [2]
   | 4 => [5] | 5 => [1] | 6 => [5, 7] | 7 => [3]
 
 /-- Test whether an XOR vertex is one of the two exit vertices. -/
-def terminal (v : Fin 8) := v == 3 || v == 4
+@[expose] def terminal (v : Fin 8) := v == 3 || v == 4
 
 /-- The spanning path from the top input to the top output of the XOR gadget. -/
-def top : List (Fin 8) := [0, 4, 5, 1, 2, 6, 7, 3]
+@[expose] def top : List (Fin 8) := [0, 4, 5, 1, 2, 6, 7, 3]
 /-- The spanning path from the bottom input to the bottom output of the XOR gadget. -/
-def bottom : List (Fin 8) := [7, 3, 2, 6, 5, 1, 0, 4]
+@[expose] def bottom : List (Fin 8) := [7, 3, 2, 6, 5, 1, 0, 4]
 
 end ExclusiveOr
 
@@ -50,7 +50,7 @@ namespace ThreeOr
     bottom and top in the right column, 4 and 5 in the middle column,
     and 6 and 7 in the left column. The right bypass is the direct arc
     from offset 0 to 1. The left column closes around all three levels. -/
-def next : Fin 24 → List (Fin 24)
+@[expose] def next : Fin 24 → List (Fin 24)
   | 0 => [1, 2] | 1 => [8] | 2 => [4] | 3 => [1, 2]
   | 4 => [6, 5] | 5 => [3] | 6 => [23] | 7 => [5, 6]
   | 8 => [9, 10] | 9 => [16] | 10 => [12] | 11 => [9, 10]
@@ -59,14 +59,14 @@ def next : Fin 24 → List (Fin 24)
   | 20 => [22, 21] | 21 => [19] | 22 => [15] | _ => [21, 22]
 
 /-- Test whether a clause vertex is its designated exit. -/
-def terminal (v : Fin 24) := v == 17
+@[expose] def terminal (v : Fin 24) := v == 17
 
 /-- A path from the clause entry to its exit that uses every vertex exactly once. -/
-def Spanning (p : List (Fin 24)) : Prop :=
+@[expose] def Spanning (p : List (Fin 24)) : Prop :=
   Trace next terminal [] 0 p ∧ p.Perm (List.finRange 24)
 
 /-- The enumerated spanning paths from the clause gadget's entry to its exit. -/
-def spanningPaths :=
+@[expose] def spanningPaths :=
   (traces next terminal 24 [] 0).filter (fun p => decide (p.Perm (List.finRange 24)))
 
 theorem checked_paths (p : List (Fin 24)) : p ∈ spanningPaths ↔ Spanning p := by
@@ -79,9 +79,9 @@ theorem checked_paths (p : List (Fin 24)) : p ∈ spanningPaths ↔ Spanning p :
 /-- The three path indicators in clause-position order. -/
 abbrev State := Bool × Bool × Bool
 /-- The three indicators for arcs entering the literal detours. -/
-def entry (p : List (Fin 24)) : State := (usesArc 0 2 p, usesArc 8 10 p, usesArc 16 18 p)
+@[expose] def entry (p : List (Fin 24)) : State := (usesArc 0 2 p, usesArc 8 10 p, usesArc 16 18 p)
 /-- Read the indicator for one of the three clause positions. -/
-def bit (state : State) : Fin 3 → Bool :=
+@[expose] def bit (state : State) : Fin 3 → Bool :=
   let (low, middle, high) := state
   fun
   | 0 => low

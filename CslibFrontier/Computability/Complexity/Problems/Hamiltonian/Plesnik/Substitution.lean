@@ -18,7 +18,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikSubstitution.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.ExclusiveOr
 
@@ -26,7 +26,7 @@ variable {A V I : Type} {m r : ℕ}
 
 /-- The two named arcs are deleted from the outside multigraph. Any other arc
     (including parallel arcs with those endpoints) is represented by ordinary. -/
-def insert {V : Type} (ordinary : V → V → Prop) (src dst : Bool → V) :
+@[expose] def insert {V : Type} (ordinary : V → V → Prop) (src dst : Bool → V) :
     Sum V (Fin 8) → Sum V (Fin 8) → Prop
   | .inl u, .inl v => ordinary u v
   | .inl u, .inr i => (u = src true ∧ i = 0) ∨ (u = src false ∧ i = 7)
@@ -71,7 +71,7 @@ private theorem containing_one {V : Type} {D : V → V → Prop} {src dst : Bool
       exact h.elim (fun e => ((by decide : (1 : Fin 8) ∉ [7, 3]) (e ▸ inside)).elim) Or.inr
 
 /-- The list of internal XOR vertices traversed on the chosen side. -/
-def body (side : Bool) := if side then top else bottom
+@[expose] def body (side : Bool) := if side then top else bottom
 
 theorem body_all (side : Bool) : ∀ i : Fin 8, i ∈ body side := by cases side <;> decide
 theorem body_nodup (side : Bool) : (body side).Nodup := by cases side <;> decide
@@ -89,9 +89,9 @@ private theorem links_mem {V I} {legal : V → List I → V → Prop} {root : V}
 /-- An ordinary host tour written with one distinguished step. Every other
     step must be an ordinary arc, even when its endpoints agree with one of
     the two distinguished (possibly parallel) arcs. -/
-def vacant {V I : Type} (xs : List V) : List (Block V I) := xs.map (fun u => (u,[]))
+@[expose] def vacant {V I : Type} (xs : List V) : List (Block V I) := xs.map (fun u => (u,[]))
 /-- A list of host blocks with a payload only at the indicated step. -/
-def withStep {V I : Type} (pre : List V) (u : V) (payload : List I) (post : List V) :=
+@[expose] def withStep {V I : Type} (pre : List V) (u : V) (payload : List I) (post : List V) :=
   vacant pre ++ (u, payload) :: vacant post
 
 theorem only_block {V : Type} {D : V → V → Prop} {src dst : Bool → V}

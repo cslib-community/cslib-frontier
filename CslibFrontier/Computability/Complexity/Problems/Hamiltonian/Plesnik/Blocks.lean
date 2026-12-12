@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Tour
-import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Decomposing a tour into internal gadget visits
@@ -18,7 +18,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikBlocks.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -26,7 +26,7 @@ variable {A V I : Type}
 
 /-- List form of Tour.TourSteps, also used for the open internal segment
     between two consecutive host vertices. The final step is always taken. -/
-def Follow {V : Type} (D : V → V → Prop) (last : V) (u : V) : List V → Prop
+@[expose] def Follow {V : Type} (D : V → V → Prop) (last : V) (u : V) : List V → Prop
   | [] => D u last
   | a :: xs => D u a ∧ Follow D last a xs
 
@@ -71,12 +71,12 @@ private theorem expand_split {V I} (u : V) (p : List I) (xs : List (Sum V I)) :
     | inr i => simp [splitBlocks, ih, List.append_assoc]
 
 /-- Every block reaches the next host vertex, with the final block returning to the root. -/
-def links {V I} (legal : V → List I → V → Prop) (root : V) : List (Block V I) → Prop
+@[expose] def links {V I} (legal : V → List I → V → Prop) (root : V) : List (Block V I) → Prop
   | [] => True
   | (u, p) :: xs => legal u p ((xs.head?.map Prod.fst).getD root) ∧ links legal root xs
 
 /-- A path from `u` to `v` through exactly the listed internal vertices in order. -/
-def segment {V I} (D : Sum V I → Sum V I → Prop) (u : V) (p : List I) (v : V) :=
+@[expose] def segment {V I} (D : Sum V I → Sum V I → Prop) (u : V) (p : List I) (v : V) :=
   Follow D (.inl v) (.inl u) (p.map Sum.inr)
 
 private theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : V)
@@ -92,9 +92,9 @@ private theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : 
     rfl
 
 /-- The list of host vertices in block order. -/
-def hostVertices {V I} (bs : List (Block V I)) := bs.map Prod.fst
+@[expose] def hostVertices {V I} (bs : List (Block V I)) := bs.map Prod.fst
 /-- The concatenation of the internal vertex lists in block order. -/
-def internalVertices {V I} (bs : List (Block V I)) := bs.flatMap Prod.snd
+@[expose] def internalVertices {V I} (bs : List (Block V I)) := bs.flatMap Prod.snd
 
 private theorem separate {V I} (bs : List (Block V I)) :
     (expandBlocks bs).Perm

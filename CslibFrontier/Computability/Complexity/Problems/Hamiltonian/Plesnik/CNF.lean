@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
-import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
 import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 import CslibFrontier.Logics.Propositional.CNF.Compact
 
@@ -86,6 +86,13 @@ def reduce (φ : CNF ℕ) : Graph :=
   if h : ∀ c ∈ pad, c.length = 3 then
     Layout.directedGraph (indexedFormula pad h)
   else Layout.directedGraph reject
+
+/-- The CNF reduction always emits a routed fixed-width graph, including on rejection. -/
+theorem reduce_eq_directedGraph (φ : CNF ℕ) : ∃ (n : Nat) (F : Formula n),
+    reduce φ = Layout.directedGraph F := by
+  unfold reduce
+  dsimp only
+  split_ifs <;> exact ⟨_, _, rfl⟩
 
 /-- The directed routing preserves the answer of the native width-three SAT language. -/
 theorem reduce_mem_iff (φ : CNF ℕ) : reduce φ ∈ DirHamCycle ↔ φ ∈ ThreeSAT := by

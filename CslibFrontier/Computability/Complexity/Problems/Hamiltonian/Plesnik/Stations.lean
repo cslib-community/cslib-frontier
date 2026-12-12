@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Slots
-import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Joining stations along a common tour
@@ -18,7 +18,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikStations.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -39,14 +39,15 @@ structure Station (V : Type) where
 namespace Station
 
 /-- The internal arc from a non-exit vertex to the destination of its selected slot. -/
+@[expose]
 def step (g : Station V) (p : V → Bool) (u v : V) : Prop := u ≠ g.exit ∧ g.dest u (p u) = v
 
 /-- Enabled slot choices whose internal arcs form a spanning path from entry to exit. -/
-def Uses (g : Station V) (p : V → Bool) : Prop :=
+@[expose] def Uses (g : Station V) (p : V → Bool) : Prop :=
   (∀ u, g.enabled u (p u) = true) ∧ Tour.SpanningRoute (g.step p) g.entry g.exit
 
 /-- Close a station into a slot graph by redirecting its exit slots to its entry. -/
-def close [DecidableEq V] (g : Station V) : SlotGraph V where
+@[expose] def close [DecidableEq V] (g : Station V) : SlotGraph V where
   root := g.entry
   dest := fun u s => if u = g.exit then g.entry else g.dest u s
   enabled := g.enabled
@@ -84,7 +85,7 @@ theorem close_iff [DecidableEq V] (g : Station V) (p : V → Bool) : g.close.Use
     exact ⟨vs, finish r, nd, cov⟩
 
 /-- Connect two stations by redirecting the first exit slots to the second entry. -/
-def append [DecidableEq V] (g : Station V) (h : Station W) : Station (Sum V W) where
+@[expose] def append [DecidableEq V] (g : Station V) (h : Station W) : Station (Sum V W) where
   entry := .inl g.entry
   exit := .inr h.exit
   dest

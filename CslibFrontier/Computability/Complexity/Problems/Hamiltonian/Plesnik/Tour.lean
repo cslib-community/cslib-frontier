@@ -16,7 +16,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/GraphNormalization.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.Tour
 
@@ -28,7 +28,7 @@ inductive Route {V : Type} (D : V → V → Prop) (stop : V) : V → List V → 
   | move {u v : V} {xs : List V} : D u v → Route D stop v xs → Route D stop u (v :: xs)
 
 /-- A directed path from `s` to `t` that visits every vertex exactly once. -/
-def SpanningRoute {V : Type} (D : V → V → Prop) (s t : V) : Prop :=
+@[expose] def SpanningRoute {V : Type} (D : V → V → Prop) (s t : V) : Prop :=
   ∃ xs, Route D t s xs ∧ (s :: xs).Nodup ∧ ∀ v, v ∈ s :: xs
 
 /-- One tour starting at a distinguished root, traversing the listed other
@@ -38,7 +38,7 @@ inductive TourSteps {V : Type} (D : V → V → Prop) (r : V) : V → List V →
   | hop {v w : V} {xs : List V} : D v w → TourSteps D r w xs → TourSteps D r v (w :: xs)
 
 /-- A directed cycle based at `root` that visits every vertex exactly once before returning. -/
-def HamiltonianCycle {V : Type} (D : V → V → Prop) (root : V) : Prop :=
+@[expose] def HamiltonianCycle {V : Type} (D : V → V → Prop) (root : V) : Prop :=
   ∃ xs, TourSteps D root root xs ∧ (root :: xs).Nodup ∧ ∀ v, v ∈ root :: xs
 
 end Cslib.Complexity.Plesnik.Tour

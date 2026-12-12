@@ -19,7 +19,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikBase.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.Base
 
@@ -29,10 +29,10 @@ open Station SlotGraph
 /-- The vertices of the two double stations for a variable's two signs. -/
 abbrev Pair := Sum (Fin 2) (Fin 2)
 /-- A variable station formed by joining its positive and negative branches in that order. -/
-def varPair : Station Pair := doubleStation.append doubleStation
+@[expose] def varPair : Station Pair := doubleStation.append doubleStation
 
 /-- The entry vertex of the branch for the requested sign. -/
-def pairSite (s : Bool) : Pair := if s then .inl 0 else .inr 0
+@[expose] def pairSite (s : Bool) : Pair := if s then .inl 0 else .inr 0
 private def pairPick (f : Bool → Bool) : Pair → Bool :=
   Sum.elim (fun i => (i == 0) && f true) (fun i => (i == 0) && f false)
 
@@ -52,7 +52,7 @@ abbrev Vertex (m r n : Nat) := Line (Fin 24) (Middle r n) m
 
 /-- The two terminal double stations are a fresh unused variable. This leaves
     a nonempty cyclic skeleton even when the formula has no clauses or variables. -/
-def base (m r n : Nat) : SlotGraph (Vertex m r n) :=
+@[expose] def base (m r n : Nat) : SlotGraph (Vertex m r n) :=
   (line ThreeOr.clauseStation (line doubleStation (line varPair varPair n) r) m).close
 
 /-- Labels for the selectable branches of the clause, relay, variable and spare stations. -/
@@ -64,14 +64,14 @@ inductive Branch (m r n : Nat)
 deriving DecidableEq, Repr
 
 /-- The source vertex of each named branch in the base graph. -/
-def vertex : Branch m r n → Vertex m r n
+@[expose] def vertex : Branch m r n → Vertex m r n
   | .literal j i => atCell m j (ThreeOr.site i)
   | .relay i => atTail m (atCell r i 0)
   | .variable x s => atTail m (atTail r (atCell n x (pairSite s)))
   | .spare s => atTail m (atTail r (atTail n (pairSite s)))
 
 /-- Every clause has at least one selected literal branch. -/
-def ClausesHold (bits : Branch m r n → Bool) : Prop :=
+@[expose] def ClausesHold (bits : Branch m r n → Bool) : Prop :=
   ∀ j,∃ i, bits (.literal j i) = true
 
 private theorem clause_pick (f : Fin 3 → Bool) (nonzero : ∃ i, f i = true) :

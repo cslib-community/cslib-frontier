@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikPaths.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -33,7 +33,7 @@ inductive Trace {V : Type} (next : V → List V) (terminal : V → Bool) :
       Trace next terminal (v :: seen) w tail → Trace next terminal seen v (v :: tail)
 
 /-- Enumerate traces of bounded length from the start vertex, avoiding vertices already seen. -/
-def traces {V : Type} [DecidableEq V] (next : V → List V) (terminal : V → Bool) :
+@[expose] def traces {V : Type} [DecidableEq V] (next : V → List V) (terminal : V → Bool) :
     Nat → List V → V → List (List V)
   | 0, _, _ => []
   | n + 1, seen, v =>
@@ -73,7 +73,7 @@ theorem mem_traces {V : Type} [DecidableEq V] {next : V → List V} {terminal : 
             ⟨_, (ih _ _ _).mpr ⟨tail, by simp at len;omega⟩, rfl⟩⟩)
 
 /-- Test whether the ordered pair `a`, `b` occurs consecutively in the vertex list. -/
-def usesArc {V : Type} [DecidableEq V] (a b : V) : List V → Bool
+@[expose] def usesArc {V : Type} [DecidableEq V] (a b : V) : List V → Bool
   | x :: y :: tail => (x == a && y == b) || usesArc a b (y :: tail)
   | _ => false
 

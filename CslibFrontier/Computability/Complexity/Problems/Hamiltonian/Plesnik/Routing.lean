@@ -412,7 +412,7 @@ inductive ColumnPiece (A : Type*) where
   | .crossing lower upper => [lower, upper]
 
 /-- Partition a column into straight lanes and the indicated pairs of crossing lanes. -/
-def columnPieces : List Nat → List A → List (ColumnPiece A)
+@[expose] def columnPieces : List Nat → List A → List (ColumnPiece A)
   | 0 :: ks, a :: b :: tail =>
     .crossing a b :: columnPieces (ks.map (· - 2)) tail
   | (k + 1) :: ks, a :: tail =>

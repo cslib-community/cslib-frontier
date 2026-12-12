@@ -20,7 +20,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikNumbering.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -41,10 +41,10 @@ structure Numbering (V : Type) where
 namespace Numbering
 
 /-- Use the existing ordinal labels of `Fin n`. -/
-def fin (n : Nat) : Numbering (Fin n) := ⟨n, id, id, fun _ => rfl, fun _ => rfl⟩
+@[expose] def fin (n : Nat) : Numbering (Fin n) := ⟨n, id, id, fun _ => rfl, fun _ => rfl⟩
 
 /-- Number the left summand first, then the right summand. -/
-def sum (a : Numbering V) (b : Numbering W) : Numbering (Sum V W) where
+@[expose] def sum (a : Numbering V) (b : Numbering W) : Numbering (Sum V W) where
   size := a.size + b.size
   encode := Sum.elim (fun v => (a.encode v).castAdd b.size)
     (fun w => Fin.natAdd a.size (b.encode w))
@@ -53,7 +53,7 @@ def sum (a : Numbering V) (b : Numbering W) : Numbering (Sum V W) where
   right := Fin.addCases (fun i => by simp [a.right]) (fun j => by simp [b.right])
 
 /-- Number the two ends of each of the four relay pairs consecutively. -/
-def fourPairs : Numbering (Fin 4 × Bool) where
+@[expose] def fourPairs : Numbering (Fin 4 × Bool) where
   size := 8
   encode z := ⟨2 * z.1.val + (if z.2 then 1 else 0), by split <;> omega⟩
   decode i := (⟨i.val/2, by omega⟩, i.val % 2 == 1)
@@ -65,7 +65,7 @@ def fourPairs : Numbering (Fin 4 × Bool) where
   right := by decide
 
 /-- Number the repeated stations in order, followed by the final station. -/
-def line (a : Numbering V) (b : Numbering W) : (k : Nat) → Numbering (Station.Line V W k)
+@[expose] def line (a : Numbering V) (b : Numbering W) : (k : Nat) → Numbering (Station.Line V W k)
   | 0 => b
   | k + 1 => a.sum (line a b k)
 
@@ -76,7 +76,7 @@ theorem line_size (a : Numbering V) (b : Numbering W) (k : Nat) :
   | succ k ih => change a.size + (line a b k).size = (_ + 1) * _ + _; rw [ih, Nat.succ_mul];omega
 
 /-- Number vertices of the base graph in station order. -/
-def baseNumbering (m r n : Nat) : Numbering (Base.Vertex m r n) :=
+@[expose] def baseNumbering (m r n : Nat) : Numbering (Base.Vertex m r n) :=
   let pair := (fin 2).sum (fin 2)
   line (fin 24) (line (fin 2) (line pair pair n) r) m
 
@@ -108,7 +108,7 @@ private theorem encode_line_tail (a : Numbering V) (b : Numbering W) (count : �
     omega
 
 /-- The numeric slot source of a clause position, relay, or signed variable. -/
-def branchNumber : Base.Branch m r n → ℕ
+@[expose] def branchNumber : Base.Branch m r n → ℕ
   | .literal c i => 24 * c.val + (ThreeOr.site i).val
   | .relay j => 24 * m + 2 * j.val
   | .variable x positive => 24 * m + 2 * r + 4 * x.val + if positive then 0 else 2
@@ -133,7 +133,7 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
         fin, Nat.mul_comm, Nat.add_assoc]
 
 /-- Extend a numbering by eight consecutive labels for each expansion. -/
-def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (expanded n V)
+@[expose] def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (expanded n V)
   | 0 => a
   | n + 1 => expandedNumbering (a.sum (fin 8)) n
 
@@ -147,7 +147,7 @@ theorem expanded_size {V : Type} (a : Numbering V) (n : Nat) :
     rw [ih];change a.size + 8 + 8 * k = _;omega
 
 /-- Extend the existing numbering to the new vertices of one gadget patch. -/
-def installNumbering [DecidableEq V] (g : SlotGraph V) (a : Numbering V) :
+@[expose] def installNumbering [DecidableEq V] (g : SlotGraph V) (a : Numbering V) :
     (op : Patch V) → Numbering (install g op).Vertex
   | .single _ => a.sum (fin 8)
   | .crossing _ _ => expandedNumbering ((a.sum (fin 8)).sum fourPairs) 5
@@ -166,7 +166,7 @@ private theorem installNumbering_old_val [DecidableEq V] (g : SlotGraph V) (a : 
   · exact expandedNumbering_old_val ((a.sum (fin 8)).sum fourPairs) 5 (.inl (.inl v))
 
 /-- The number of fresh vertices introduced by a patch. -/
-def added : Patch V → Nat
+@[expose] def added : Patch V → Nat
   | .single _ => 8
   | .crossing _ _ => 56
 
@@ -177,7 +177,7 @@ theorem install_size [DecidableEq V] (g : SlotGraph V) (a : Numbering V) (op : P
   | crossing _ _ => rw [installNumbering, expanded_size];rfl
 
 /-- Extend a numbering through a patch program in installation order. -/
-def program {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) (a : Numbering W) :
+@[expose] def program {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) (a : Numbering W) :
     (ops : List (Patch V)) → Numbering (patchProgram g loc ops).Vertex
   | [] => a
   | op :: ops =>
@@ -213,7 +213,7 @@ theorem program_old_val {W : Type} [DecidableEq W] (g : SlotGraph W)
       (installNumbering_old_val g a (op.map loc) v)
 
 /-- Replace the vertices of a slot graph with their assigned ordinal labels. -/
-def renumber (num : Numbering V) (g : SlotGraph V) : SlotGraph (Fin num.size) where
+@[expose] def renumber (num : Numbering V) (g : SlotGraph V) : SlotGraph (Fin num.size) where
   root := num.encode g.root
   dest i b := num.encode (g.dest (num.decode i) b)
   enabled i b := g.enabled (num.decode i) b
@@ -295,7 +295,7 @@ end Numbering
 namespace Layout
 
 /-- The ordinal numbering obtained by extending the base numbering through the routed patches. -/
-def numbering (F : Formula n) : Numbering (routedGraph F).Vertex :=
+@[expose] def numbering (F : Formula n) : Numbering (routedGraph F).Vertex :=
   Numbering.program (Base.base F.length (relayNames F).length n) Base.vertex
     (Numbering.baseNumbering F.length (relayNames F).length n) (routedProgram F)
 
@@ -306,7 +306,7 @@ theorem numbered_branch (F : Formula n) (v : Name F) :
   (Numbering.program_old_val _ _ _ _ _).trans (Numbering.encode_baseVertex v)
 
 /-- The routed slot graph expressed with its assigned ordinal labels. -/
-def numberedGraph (F : Formula n) := (numbering F).renumber (routedGraph F).graph
+@[expose] def numberedGraph (F : Formula n) := (numbering F).renumber (routedGraph F).graph
 
 theorem numbered_hamiltonian (F : Formula n) :
     Tour.HamiltonianCycle (numberedGraph F).adj (numberedGraph F).root ↔ ∃ v, satisfies v F :=

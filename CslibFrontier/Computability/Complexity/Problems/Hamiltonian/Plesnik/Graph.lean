@@ -7,9 +7,8 @@ Authors: Luka Uljaj, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Formula
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
-import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Size
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Size
 import Mathlib.Tactic.Ring
 
 /-!
@@ -118,6 +117,16 @@ private theorem listed_mem_iff (g : SlotGraph (Fin k)) :
 /-- The directed graph of the routed construction, with ordinal vertex labels. -/
 def directedGraph (F : Formula n) : Graph := listed (numberedGraph F)
 
+/-- The routed graph lists all of its ordinal labels in order. -/
+theorem directedGraph_vertices (F : Formula n) :
+    (directedGraph F).vertices = (List.finRange (numbering F).size).map Fin.val := by
+  simp only [directedGraph, listed]
+
+/-- The routed graph lists the enabled numbered slots in order, retaining parallel arcs. -/
+theorem directedGraph_edges (F : Formula n) :
+    (directedGraph F).edges = (arcs (numberedGraph F)).map fun ((u, _), v) => (u.val, v.val) := by
+  simp only [directedGraph, listed]
+
 /-- The routed graph has a directed Hamiltonian cycle exactly for satisfiable formulas. -/
 theorem directedGraph_mem_iff (F : Formula n) :
     directedGraph F ∈ DirHamCycle ↔ ∃ v, satisfies v F :=
@@ -132,7 +141,7 @@ theorem directedGraph_vertices_le (F : Formula n) :
       simpa [directedGraph, listed] using numbered_vertex_bound F
     _ = _ := by unfold vertexBound; ring
 
-/-- The directed graph has at most two arcs per vertex. -/
+/-- The edge list has length at most twice the vertex list length. -/
 theorem directedGraph_edges_le (F : Formula n) :
     (directedGraph F).edges.length ≤ 2 * (directedGraph F).vertices.length := by
   simpa [directedGraph, listed] using arc_bound (numberedGraph F)

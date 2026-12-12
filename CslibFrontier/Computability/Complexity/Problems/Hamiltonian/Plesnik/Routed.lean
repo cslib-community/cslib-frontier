@@ -18,7 +18,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikRouted.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.Layout
 
@@ -26,15 +26,15 @@ variable {A V : Type} {m n r k : ℕ}
 open SlotGraph Base
 
 /-- The ordered, disjoint lane pairs crossing in each relay column. -/
-def scheduleLayers (F : Formula n) : List (List Nat) :=
+@[expose] def scheduleLayers (F : Formula n) : List (List Nat) :=
   layers (occurrences F) (grouped F)
 
 /-- Bottom-to-top order of the occurrence wires after the first k columns. -/
-def orderAt (F : Formula n) (k : Nat) : List (Occurrence F) :=
+@[expose] def orderAt (F : Formula n) (k : Nat) : List (Occurrence F) :=
   route ((scheduleLayers F).take k).flatten (occurrences F)
 
 /-- The number of relay columns in the parallel layout. -/
-def columns (F : Formula n) : Nat := (scheduleLayers F).length
+@[expose] def columns (F : Formula n) : Nat := (scheduleLayers F).length
 
 theorem columns_eq (F : Formula n) : columns F = 2 * (3 * F.length) + 1 := by
   simp [columns, scheduleLayers, length_layers, occurrences, List.length_flatMap,
@@ -54,11 +54,11 @@ private theorem order_len (F : Formula n) (k : Nat) : (orderAt F k).length = 3 *
 /-- The odd number of relay columns ends with a downward traversal. Stations are listed in
     the host cycle's actual order: first column top-to-bottom, next
     bottom-to-top, continuing in alternation. -/
-def serpent (F : Formula n) (j : Fin (columns F)) :=
+@[expose] def serpent (F : Formula n) (j : Fin (columns F)) :=
   if j.val % 2 = 0 then (orderAt F (j.val + 1)).reverse else orderAt F (j.val + 1)
 
 /-- Relay coordinates in column order and in the traversal order within each column. -/
-def relayNames (F : Formula n) : List (Fin (columns F) × Occurrence F) :=
+@[expose] def relayNames (F : Formula n) : List (Fin (columns F) × Occurrence F) :=
   (List.finRange (columns F)).flatMap (fun j => (serpent F j).map (j,·))
 
 theorem relay_count (F : Formula n) : (relayNames F).length = columns F * (3 * F.length) := by
@@ -79,6 +79,7 @@ theorem mem_relayNames (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) 
     ⟨j, List.mem_finRange j, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
 
 /-- The index of an occurrence’s relay in the specified column. -/
+@[expose]
 def relayId (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Fin (relayNames F).length :=
   ⟨(relayNames F).idxOf (j, o), List.idxOf_lt_length_of_mem (mem_relayNames F j o)⟩
 
@@ -89,27 +90,28 @@ theorem relay_lookup (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) :
   exact List.getElem?_idxOf (mem_relayNames F j o)
 
 /-- The previous branch for an occurrence, starting at its literal site before column zero. -/
-def prior (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Name F :=
+@[expose] def prior (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Name F :=
   if h:j.val = 0 then .literal o.1 o.2 else .relay (relayId F ⟨j.val-1, by omega⟩ o)
 
 /-- The index of the final routing column before the variable connections. -/
-def lastCol (F : Formula n) : Fin (columns F) := ⟨columns F-1, by rw [columns_eq]; omega⟩
+@[expose] def lastCol (F : Formula n) : Fin (columns F) := ⟨columns F-1, by rw [columns_eq]; omega⟩
 
 /-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
+@[expose]
 def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling (Name F) :=
   ((prior F j o, false), (.relay (relayId F j o), true))
 
 /-- The XOR coupling joining an occurrence’s last relay to its signed variable branch. -/
-def fanLink (F : Formula n) (o : Occurrence F) : Coupling (Name F) :=
+@[expose] def fanLink (F : Formula n) (o : Occurrence F) : Coupling (Name F) :=
   ((.relay (relayId F (lastCol F) o), false), (.variable (target F o).1 (target F o).2, true))
 
 /-- Convert one column piece into a single XOR or a crossing of two XORs. -/
-def pieceOp (flipUpper : Bool) (join : A → Coupling V) : ColumnPiece A → Patch V
+@[expose] def pieceOp (flipUpper : Bool) (join : A → Coupling V) : ColumnPiece A → Patch V
   | .straight a => .single (join a)
   | .crossing a b => .crossing (join a) (if flipUpper then (join b).swap else join b)
 
 /-- Install a patch for each straight or crossing piece of the column. -/
-def slabOps (flipUpper : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
+@[expose] def slabOps (flipUpper : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
     List (Patch V) :=
   (columnPieces ks xs).map (pieceOp flipUpper join)
 
@@ -145,7 +147,7 @@ private theorem slab_valid (flip : Bool) (join : A → Coupling V)
     each newly inserted connector touches the shared variable slot immediately
     after its source, so the exposed fan ports end up in forward vertical order.
     Finish with the variable complement lines and the fresh pair's line. -/
-def routedProgram (F : Formula n) : List (Patch (Name F)) :=
+@[expose] def routedProgram (F : Formula n) : List (Patch (Name F)) :=
   ((List.finRange (columns F)).flatMap fun j =>
     slabOps (j.val % 2 == 0) (spanLink F j)
       ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)) ++
@@ -216,6 +218,7 @@ private theorem routed_modes (F : Formula n) :
       exact (relay _ o).trans (links o)
 
 /-- The routed slot graph and the inclusion of its original station vertices. -/
+@[expose]
 def routedGraph (F : Formula n) := patchProgram (base F.length (relayNames F).length n) vertex
   (routedProgram F)
 

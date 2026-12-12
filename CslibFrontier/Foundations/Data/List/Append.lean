@@ -35,13 +35,6 @@ public import Mathlib.Data.List.DropRight
 
 public section
 
-/-- Tagging the sides of an append by the two sum injections separates their entries. -/
-theorem List.nodup_map_inl_append_map_inr {α β : Type*} (xs : List α) (ys : List β) :
-    (xs.map Sum.inl ++ ys.map Sum.inr).Nodup ↔ xs.Nodup ∧ ys.Nodup := by
-  unfold List.Nodup
-  rw [List.pairwise_append, List.pairwise_map, List.pairwise_map]
-  simp
-
 /-- Dropping from the right of an appended list drops from the suffix first. -/
 theorem List.rdropWhile_append {α : Type*} (p : α → Bool) (l₁ l₂ : List α) :
     (l₁ ++ l₂).rdropWhile p =

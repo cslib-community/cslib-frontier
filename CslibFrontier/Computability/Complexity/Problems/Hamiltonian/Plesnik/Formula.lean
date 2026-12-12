@@ -16,7 +16,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikFormula.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -31,7 +31,7 @@ abbrev Clause (n : Nat) := Fin 3 → Literal n
 abbrev Formula (n : Nat) := List (Clause n)
 
 /-- Every clause has a literal whose sign agrees with the variable assignment. -/
-def satisfies {n} (v : Fin n → Bool) (F : Formula n) : Prop :=
+@[expose] def satisfies {n} (v : Fin n → Bool) (F : Formula n) : Prop :=
   ∀ C ∈ F, ∃ i, v (C i).1 = (C i).2
 
 end Cslib.Complexity.Plesnik

@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikPatchProgram.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik.SlotGraph
 
@@ -31,7 +31,7 @@ inductive Patch (V : Type)
   | crossing (vertical across : Coupling V)
 
 /-- Relabel the vertices of the patch's tagged slots, preserving their slot indices. -/
-def Patch.map (f : V → W) : Patch V → Patch W :=
+@[expose] def Patch.map (f : V → W) : Patch V → Patch W :=
   let tag := fun (t : Tag V) => (f t.1, t.2)
   let pair := fun (c : Coupling V) => (tag c.1, tag c.2)
   fun op => match op with
@@ -39,11 +39,11 @@ def Patch.map (f : V → W) : Patch V → Patch W :=
   | .crossing a b => .crossing (pair a) (pair b)
 
 /-- The primary coupling of the patch names two distinct slot tags. -/
-def Patch.Valid : Patch V → Prop
+@[expose] def Patch.Valid : Patch V → Prop
   | .single a | .crossing a _ => a.1 ≠ a.2
 
 /-- The slot selection satisfies every coupling specified by the patch. -/
-def Patch.Satisfied (p : V → Bool) : Patch V → Prop
+@[expose] def Patch.Satisfied (p : V → Bool) : Patch V → Prop
   | .single a => agrees p a
   | .crossing a b => agrees p a ∧ agrees p b
 
@@ -66,7 +66,7 @@ theorem old_injective {V : Type} (n : Nat) {u v : V} (h : oldVertex n u = oldVer
   | n + 1 => exact Sum.inl.inj (old_injective n h)
 
 /-- Install one patch, retaining an inclusion of the original vertices. -/
-def install [DecidableEq V] (g : SlotGraph V) : Patch V → Expansion V
+@[expose] def install [DecidableEq V] (g : SlotGraph V) : Patch V → Expansion V
   | .single a => ⟨_, g.xor a.1 a.2, Sum.inl, Sum.inl.inj, inferInstance⟩
   | .crossing a b => ⟨_, crossed g a b, crossedOld,
     fun eq => Sum.inl.inj (Sum.inl.inj (old_injective 5 eq)), inferInstance⟩
@@ -99,6 +99,7 @@ private theorem map_sat (f : V → W) (p : W → Bool) (op : Patch V) :
     (op.map f).Satisfied p ↔ op.Satisfied (p ∘ f) := by cases op <;> rfl
 
 /-- Install patches in order, resolving their tags through the current inclusion of the host. -/
+@[expose]
 def patchProgram {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) : List (Patch V) →
   Expansion W
   | [] => ⟨_, g, id, fun e => e, inferInstance⟩

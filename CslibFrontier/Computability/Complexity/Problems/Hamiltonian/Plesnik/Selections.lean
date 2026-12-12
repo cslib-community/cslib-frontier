@@ -17,7 +17,7 @@ Adapted from Luka Uljaj's rolling-die-np, commit
 e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikSelections.lean.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Plesnik
 
@@ -43,7 +43,7 @@ private theorem follow_mono {V} {D E : V → V → Prop} {r u : V} {xs : List V}
   | cons a xs ih => exact ⟨imp u a h.1, ih h.2⟩
 
 /-- A list following `D` and returning to `root` if nonempty. -/
-def round {V} (D : V → V → Prop) (root : V) : List V → Prop
+@[expose] def round {V} (D : V → V → Prop) (root : V) : List V → Prop
   | [] => True
   | v :: vs => Follow D root v vs
 
@@ -72,7 +72,7 @@ namespace ExclusiveOr
 /-- The outside vertex has already chosen its outgoing arc. Ordinary arcs
     retain their target, and the two marked arcs are distinguished by their
     names even when their endpoints coincide. -/
-def fixed {V} (pick : V → Sum V Bool) (src dst : Bool → V) :
+@[expose] def fixed {V} (pick : V → Sum V Bool) (src dst : Bool → V) :
     Sum V (Fin 8) → Sum V (Fin 8) → Prop
   | .inl u, .inl v => pick u = .inl v
   | .inl u, .inr i => (u = src true ∧ pick u = .inr true ∧ i = 0) ∨
@@ -81,11 +81,11 @@ def fixed {V} (pick : V → Sum V Bool) (src dst : Bool → V) :
   | .inr i, .inr j => j ∈ next i
 
 /-- A selection uses a marked side only at that side’s designated source. -/
-def admissible {V} (pick : V → Sum V Bool) (src : Bool → V) :=
+@[expose] def admissible {V} (pick : V → Sum V Bool) (src : Bool → V) :=
   ∀ u s, pick u = .inr s → u = src s
 
 /-- Resolve an ordinary successor directly or a marked side through its designated destination. -/
-def target {V} (pick : V → Sum V Bool) (dst : Bool → V) (u : V) := (pick u).elim id dst
+@[expose] def target {V} (pick : V → Sum V Bool) (dst : Bool → V) (u : V) := (pick u).elim id dst
 
 private theorem forget_fixed {V} (pick : V → Sum V Bool) (src dst : Bool →
   V) (a b : Sum V (Fin 8)) :
@@ -121,10 +121,12 @@ private theorem fixed_shape {V} (pick : V → Sum V Bool) (src dst : Bool → V)
       ∀ v, segment (fixed pick src dst) b.1 b.2 v ↔ target pick dst b.1 = v ∧ allowed b.1 b.2 := by
     have cases' : b.2 = [] ∨ b = (u, body s) := by
       rcases List.mem_append.mp hb with left|right
-      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp left; exact Or.inl rfl
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp left
+        exact Or.inl rfl
       · rcases List.mem_cons.mp right with rfl|right
         · exact Or.inr rfl
-        · obtain ⟨_, _, rfl⟩ := List.mem_map.mp right; exact Or.inl rfl
+        · obtain ⟨_, _, rfl⟩ := List.mem_map.mp right
+          exact Or.inl rfl
     intro v
     rcases cases' with empty|rfl
     · simp only [empty, allowed, ite_true]
@@ -135,19 +137,8 @@ private theorem fixed_shape {V} (pick : V → Sum V Bool) (src dst : Bool → V)
     step_hosts]
   apply and_congr_right
   intro _
-  simp only [withStep, vacant, List.mem_append, List.mem_map, List.mem_cons, Prod.forall,
-    Prod.mk.injEq, List.nil_eq, and_left_comm, exists_eq_left, allowed, outside]
-  constructor
-  · intro all
-    refine ⟨by simpa [nonempty] using all u (body s) (Or.inr (Or.inl ⟨rfl, rfl⟩)),?_⟩
-    intro a atSite
-    rcases atSite with l|r
-    · simpa using all a [] (Or.inl ⟨l, rfl⟩)
-    · simpa using all a [] (Or.inr (Or.inr ⟨r, rfl⟩))
-  · rintro ⟨picked, out⟩ a p (⟨l, rfl⟩|⟨rfl, rfl⟩|⟨r, rfl⟩)
-    · exact out a (Or.inl l)
-    · simpa [nonempty] using picked
-    · exact out a (Or.inr r)
+  simp only [withStep, vacant, List.forall_mem_append, List.forall_mem_cons,
+    List.forall_mem_map, allowed, outside, ite_true, ite_eq_right nonempty, and_left_comm]
 
 /-- Every outgoing choice at every old vertex is fixed independently.
     A successful expansion is possible exactly when the chosen host arcs form
