@@ -36,7 +36,9 @@ unmasked core: 512 and 2,080).
 Randomness, per cycle (8 bits on `rnd_i`, each bit to one consumer):
 - load frame (288 cycles per AES call): the byte re-shares a Key byte into the key window (32
   cycles, 256 bits), and during the increment `rnd_i[0]` is the DOM AND's fresh bit and `rnd_i[1]`
-  re-shares the sum bit (128 bits each);
+  re-shares the sum bit (128 bits each), while `rnd_i[7:2]` shift into a 128-bit buffer whose
+  bytes re-share V as it is copied into the state in the second half of the load frame (16
+  bytes, so the state and V never hold the same sharing);
 - output frame (32 cycles): the byte re-shares a Key byte in Key itself (256 bits), so the key
   window and Key never hold the same sharing of a byte;
 - every other cycle: all 8 bits shift into a 28-bit fill register. The S-box's PRD input is a
@@ -47,8 +49,9 @@ Randomness, per cycle (8 bits on `rnd_i`, each bit to one consumer):
   each evaluation's 28 PRD bits are fresh and are not used by anything else.
 
 Per AES call, 276 evaluations use 7,728 PRD bits (of 12,416 drawn into the fill), and the two Key
-refreshes and the increment use 768 bits. Committing a new Key moves each byte out of the register
-`t` that holds it and clears it there, so no register keeps a copy of a Key share.
+refreshes, the V copy and the increment use 896 bits (of 1,536 drawn into the V buffer, only the
+last 128 are used). Committing a new Key moves each byte out of the register `t` that holds it
+and clears it there, so no register keeps a copy of a Key share.
 
 Mask generator: every instantiate and reseed command first rekeys Kreyvium. The core requests 32
 bytes on `ent_a_i` / `ent_b_i` (`ent_req_o` / `ent_ack_i`, one byte per handshake), each as two
