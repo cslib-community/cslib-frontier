@@ -602,8 +602,7 @@ private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     let prog := splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨_, _, hlM, hlK, hlV, _, hrM, hrK, hrV, hm3, hk3, hv3⟩ :=
-    splitFullRoot_setup hv hrt hT halloc
+  have hrt_lt := root_lt_alloc_of_valid hv hrt hT
   set sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes sl.root)
   dsimp only
   rw [splitFullRootLayoutOpProg_eq, splitNodeLayoutOpProg, splitFullNodeScalarProg_eq_pure,
@@ -612,7 +611,7 @@ private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     (newA := sl.alloc + 2) (idx1 := sl.alloc) (idx2 := sl.alloc + 1) (idx3 := sl.root)
     (nd1 := sp.left) (nd2 := sp.right)
     (nd3 := ⟨2, sp.sep, sl.alloc + ((sl.alloc + 1) <<< r.wValLane)⟩)
-    (by omega) (by omega) (by omega) (by omega) hlM hlK hlV hrM hrK hrV hm3 hk3 hv3
+    (by omega) (by omega) (by omega)
   refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh4, trivial⟩, ?_⟩
   rw [clientState_bind, StateTransitionSpec.clientState_pure]
   exact hwf4
