@@ -52,7 +52,7 @@ such as a computable dialogue over `natOracleSpec` (`Cslib.ClockedComp.dialogue`
 is transitive through codes (`Nat.RecursiveIn.Code.exists_clockedComp_trans`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -87,7 +87,7 @@ def subst (P : ClockedComp spec α) (h : (q : ι) → ClockedComp spec' (spec q)
 
 /-- The handler `h` implements the partial handler `o'` for `spec` against the partial handler
 `o` for `spec'`: each `h q` is stable against `o` and computes `o' q`. -/
-def Implements (h : (q : ι) → ClockedComp spec' (spec q)) (o : (q : κ) → Part (spec' q))
+@[expose] def Implements (h : (q : ι) → ClockedComp spec' (spec q)) (o : (q : κ) → Part (spec' q))
     (o' : (q : ι) → Part (spec q)) : Prop :=
   ∀ q, Stable o (h q) ∧ eval o (h q) = o' q
 

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.BitString
-public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.DDGTree.Rejection
+import CslibFrontier.Languages.Probabilistic.UniformNat
 
 /-!
 # Capped block-rejection programs in `ProbComp`

@@ -42,7 +42,7 @@ Adapted from the cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203c
 The deviation estimate is the Hoeffding bound from [Hoeffding1963].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -55,29 +55,29 @@ universe u
 variable {Query : Type u} {spec : OracleSpec.{u, 0} Query}
 
 /-- Update the next index, best index, and best success count, preferring later indices on ties. -/
-def selectUpdate : ℕ × ℕ × ℕ → ℕ → ℕ × ℕ × ℕ
+@[expose] def selectUpdate : ℕ × ℕ × ℕ → ℕ → ℕ × ℕ × ℕ
   | (next, best, count), successes =>
     (next + 1, if count ≤ successes then (next, successes) else (best, count))
 
 /-- Estimate one candidate and update the running empirical maximum. -/
-def selectStep (trials : ℕ) (test : ℕ → OracleComp spec Bool)
+@[expose] def selectStep (trials : ℕ) (test : ℕ → OracleComp spec Bool)
     (state : ℕ × ℕ × ℕ) : OracleComp spec (ℕ × ℕ × ℕ) :=
   selectUpdate state <$> countTrue trials (test state.1)
 
 /-- Return an index with the largest observed success count.
 When there are no candidates, return zero. -/
-def selectBest (count trials : ℕ) (test : ℕ → OracleComp spec Bool) :
+@[expose] def selectBest (count trials : ℕ) (test : ℕ → OracleComp spec Bool) :
     OracleComp spec ℕ :=
   (fun (_, best, _) => best) <$> iterate count (selectStep trials test) (0, 0, 0)
 
 /-- Select an empirically best value from a list, returning the fallback for an empty list. -/
-def selectFrom {α : Type} (values : List α) (trials : ℕ)
+@[expose] def selectFrom {α : Type} (values : List α) (trials : ℕ)
     (test : α → OracleComp spec Bool) (fallback : α) : OracleComp spec α := do
   let chosen ← selectBest values.length trials (fun i => test (values[i]?.getD fallback))
   return values[chosen]?.getD fallback
 
 /-- Draw a candidate pool and select the candidate with the highest empirical score. -/
-def sampleBest {α : Type} (count trials : ℕ) (source : OracleComp spec α)
+@[expose] def sampleBest {α : Type} (count trials : ℕ) (source : OracleComp spec α)
     (test : α → OracleComp spec Bool) (fallback : α) : OracleComp spec α := do
   let values ← replicate count source
   selectFrom values trials test fallback
