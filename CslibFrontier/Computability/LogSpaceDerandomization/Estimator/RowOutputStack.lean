@@ -3006,10 +3006,165 @@ local notation "operandTag" => operandKind P layout p rounds l N rate arithmetic
 
 /-- Project the request history, expanding each suspended numeric child scope
 and replaying ordinary requests with empty local states. -/
-def ordinaryWaiting (waiting : List (sys).Frame) : List P.Frame :=
+def ordinaryWaiting {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+    (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame) :
+    List P.Frame :=
   waitingFrames P layout waiting
 
 local notation "older" => ordinaryWaiting P layout p rounds l N rate arithmetic hArithmetic
+
+section OrdinaryCalls
+
+variable (copyEnabled : Bool) (motion : Option (CopyMotion es eb))
+
+local notation "target" =>
+  dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+
+private def hostTag : P.κ ↪ (target).κ :=
+  ⟨Sum.inl, Sum.inl_injective⟩
+
+/-- Embed a native controller frame in the value-operand dispatcher. -/
+def hostFrame : P.Frame → (target).Frame :=
+  P.forwardFrame (target) Sum.inl (hostTag P layout p rounds l N rate arithmetic hArithmetic
+    copyEnabled motion) (fun _ z => z)
+
+local notation "liftHost" =>
+  hostFrame P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+
+local notation "hostCharge" => (2 * Nat.card (ProcSystem.κ target) + 3)
+
+private theorem hostFrame_charge (f : P.Frame) :
+    ((target).encFrame (liftHost f)).length + 1 ≤ hostCharge * ((P.encFrame f).length + 1) :=
+  P.forwardFrame_charge (target) Sum.inl
+    (hostTag P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion)
+    (fun _ z => z) 1 (fun _ => le_rfl) (fun _ _ => le_rfl) f
+
+private theorem host_push (f : P.Frame) (waiting : List (target).Frame) :
+    waitingFrames P layout (liftHost f :: waiting) = (f.1, none) :: waitingFrames P layout waiting :=
+  rfl
+
+private theorem host_proc_body (a : α) (source : List P.Frame)
+    (waiting : List (target).Frame)
+    (hpar : ∀ q, P.par ((q, waitingFrames P layout waiting), a) = P.par ((q, source), a))
+    (q : Q) (k : P.κ) (selected : P.kind q = some k)
+    (z : Option (Σ k, (P.proc k).Z)) (reply : Option B) (s : S) :
+    (target).body ((((liftHost (q, z), reply), waiting), s), a) =
+      (P.body (((((q, z), reply), source), s), a)).map
+        (Sum.map (Prod.map liftHost liftHost) id) id := by
+  apply P.body_forward_proc (target) Sum.inl
+    (hostTag P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion)
+    (fun _ z => z) a source waiting q k selected
+  · change kind P layout (.inl q) = some (Sum.inl k)
+    simp [kind, selected]
+  · intro saved returned
+    have args : (target).par ((.inl q, waiting), a) = (P.par ((q, source), a), none) := by
+      change (P.par ((q, waitingFrames P layout waiting), a),
+        if isCopyRead (.inl q : Call Q) then
+          copyRootDecision p rounds l N rate arithmetic (P.par ((q, waitingFrames P layout waiting), a))
+        else if operandDispatch P (.inl q) then
+          dispatch p rounds l N rate copyEnabled arithmetic (P.par ((q, waitingFrames P layout waiting), a))
+        else none) = _
+      simp [isCopyRead, operandDispatch, selected, hpar]
+    rw [args]
+    change (controller P layout (.inl k)).again (P.par ((q, source), a), none)
+      (saved.map id) returned = _
+    cases saved <;> rfl
+
+/-- Forward a native run on the value-operand stack. An intercepted source leaf
+has a separate certificate with the same reply and live state. Its extra stack
+budget is paid once along a call path. The other steps charge their translated
+frames, including the request and procedure tags. -/
+theorem system_host_calls (a : α) (q : Q) (waiting : List (target).Frame)
+    {source : List P.Frame} (hwaiting : older waiting =
+      source.map fun f => (f.1, none))
+    (hpar : ∀ q frames, P.par ((q, frames.map fun f => (f.1, none)), a) = P.par ((q, frames), a))
+    (hleaf : ∀ q frames s, P.leaf (((q, frames.map fun f => (f.1, none)), s), a) =
+      P.leaf (((q, frames), s), a))
+    {s : S} {out : B × S} {W W' n H : ℕ} (hsize : hostCharge * (W + 1) ≤ W')
+    {AnswerOk : B → Prop}
+    (intercepted : ∀ q frames (waiting : List (target).Frame),
+      older waiting = frames.map (fun f => (f.1, none)) →
+      P.kind q = none → layout.intercept q = true →
+      ∀ z reply s, (P.encFrame (q, z)).length ≤ W → (es s).length ≤ W →
+        AnswerOk (P.leaf (((q, frames), s), a)).1 →
+        Calls (target).body (target).encFrame es a W' waiting
+          (((liftHost (q, z), reply), s)) H (P.leaf (((q, frames), s), a)) AnswerOk)
+    (run : Calls P.body P.encFrame es a W source (((q, none), none), s) n out AnswerOk) :
+    Calls (target).body (target).encFrame es a W' waiting
+      (((.inl q, none), none), s) (hostCharge * n + H) out AnswerOk := by
+  have stateFits : W ≤ W' := by
+    have h := Nat.le_mul_of_pos_left (W + 1) (show 0 < hostCharge by omega)
+    omega
+  have costs := hostFrame_charge P layout p rounds l N rate arithmetic hArithmetic
+    copyEnabled motion
+  have frameFits (f : P.Frame) (hf : (P.encFrame f).length ≤ W) :
+      ((target).encFrame (liftHost f)).length ≤ W' :=
+    (Nat.le_succ _).trans ((costs f).trans
+      ((Nat.mul_le_mul_left _ (Nat.succ_le_succ hf)).trans hsize))
+  let Related (frames : List P.Frame) (waiting : List (target).Frame) :=
+    waitingFrames P layout waiting  = frames.map fun f => (f.1, none)
+  have push {frames waiting} (rel : Related frames waiting) (f : P.Frame) :
+      Related (f :: frames) (liftHost f :: waiting) := by
+    unfold Related at rel ⊢
+    exact (host_push P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+      f waiting).trans (congrArg ((f.1, none) :: ·) rel)
+  have procBody {frames waiting} (rel : Related frames waiting) {q k} (hk : P.kind q = some k) z r s :=
+    host_proc_body P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+      a frames waiting (fun q => (congrArg (fun w => P.par ((q, w), a)) rel).trans (hpar q frames))
+      q k hk z r s
+  have onCall {frames waiting c s saved child s'} (rel : Related frames waiting)
+      (step : P.body (((c, frames), s), a) = (.inl (saved, child), s')) :
+      (target).body ((((liftHost c.1, c.2.map id), waiting), s), a) =
+        (.inl (liftHost saved, liftHost child), s') := by
+    obtain ⟨⟨q, z⟩, r⟩ := c
+    cases hk : P.kind q with
+    | none => rw [P.body_leaf_of_kind hk] at step; cases step
+    | some k =>
+      change (target).body ((((liftHost (q, z), r.map id), waiting), s), a) = _
+      rw [show r.map id = r by cases r <;> rfl, procBody rel hk z r s, step]
+      rfl
+  have onReturn {frames waiting c s v s'} (rel : Related frames waiting)
+      (step : P.body (((c, frames), s), a) = (.inr v, s'))
+      (frameRoom : (P.encFrame c.1).length ≤ W) (stateRoom : (es s).length ≤ W)
+      (answerOk : AnswerOk v) :
+      Calls (target).body (target).encFrame es a W' waiting
+        ((liftHost c.1, c.2.map id), s) H (v, s') AnswerOk := by
+    obtain ⟨⟨q, z⟩, r⟩ := c
+    change Calls (target).body (target).encFrame es a W' waiting
+      ((liftHost (q, z), r.map id), s) H (v, s') AnswerOk
+    rw [show r.map id = r by cases r <;> rfl]
+    cases hk : P.kind q with
+    | some k =>
+      exact .ret (by rw [procBody rel hk z r s, step]; rfl)
+        (frameFits _ frameRoom) (stateRoom.trans stateFits) answerOk
+    | none =>
+      have exactLeaf : P.leaf (((q, frames), s), a) = (v, s') := by
+        rw [P.body_leaf_of_kind hk] at step
+        have keepState := congrArg
+          (Prod.snd : ((P.Frame × P.Frame) ⊕ B) × S → S) step
+        exact Prod.ext (Sum.inr.inj (congrArg Prod.fst step)) keepState
+      cases gate : layout.intercept q with
+      | true =>
+        have ok : AnswerOk (P.leaf (((q, frames), s), a)).1 := by rw [exactLeaf]; exact answerOk
+        simpa only [exactLeaf] using
+          intercepted q frames waiting rel hk gate z r s frameRoom stateRoom ok
+      | false =>
+        have selected : (target).kind (.inl q) = none := by
+          change kind P layout (.inl q) = none
+          simp [kind, hk, gate]
+        refine .ret ?_ (frameFits _ frameRoom) (stateRoom.trans stateFits) answerOk
+        change (target).body
+          (((((.inl q, (liftHost (q, z)).2), r), waiting), s), a) = _
+        rw [(target).body_leaf_of_kind selected]
+        change (P.leaf (((q, waitingFrames P layout waiting), s), a)).map Sum.inr id = _
+        rw [rel, hleaf, exactLeaf]
+        rfl
+  have lifted := Calls.map_of_return liftHost id id Related (fun rel _ => push rel _)
+    onReturn onCall costs hsize (fun _ room => room.trans stateFits) run hwaiting
+  simpa only [Prod.map, Option.map_none, hostFrame, ProcSystem.forwardFrame, id_eq] using lifted
+
+end OrdinaryCalls
 
 /-- Recover the original operand and its ordinary history from a copy action. -/
 def copyOwner (waiting : List (sys).Frame) : Option (Q × List P.Frame) :=

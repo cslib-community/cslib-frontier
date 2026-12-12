@@ -659,42 +659,21 @@ private def ordinaryKind : P.κ ↪ (detectorStack).κ :=
   ⟨fun tag => by change kindType; exact .inl tag, fun _ _ h => Sum.inl.inj h⟩
 
 private def ordinaryFrame (frame : P.Frame) : (detectorStack).Frame :=
-  (.inl frame.1, frame.2.map fun ⟨tag, z⟩ =>
-    ⟨ordinaryKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace tag, z⟩)
+  P.forwardFrame (detectorStack) Sum.inl
+    (ordinaryKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace) (fun _ z => z) frame
 
 local notation "liftOrdinary" =>
   ordinaryFrame (m := m) (walk := walk) (scale := scale) (rounds := rounds)
     ec e P idle owner ownerSpace roof roofSpace
 
 private theorem ordinaryFrame_charge (f : P.Frame) :
-    let extra := 2 * Nat.card (detectorStack).κ + 4
     ((detectorStack).encFrame (liftOrdinary f)).length + 1 ≤
-      (extra + 1) * ((P.encFrame f).length + 1) := by
-  intro extra
-  let _ := P.finite
-  let _ := (detectorStack).finite
-  have size : ((detectorStack).encFrame (liftOrdinary f)).length ≤
-      (P.encFrame f).length + extra := by
-    rcases f with ⟨q, _ | ⟨tag, z⟩⟩
-    · simp only [ordinaryFrame, Option.map_none, ProcSystem.encFrame, length_encPair,
-        encOption_none, List.length_nil, encRequest, encSum_inl, List.length_cons, extra]
-      omega
-    · let lifted := ordinaryKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
-        ec e P idle owner ownerSpace roof roofSpace tag
-      have tagSize := (length_encFinite_lt lifted).le
-      have liftSize := (detectorStack).length_encFrame_some (.inl q) lifted z
-      have sourceSize := P.length_encFrame_some q tag z
-      calc
-        _ = 2 * (cmd (.inl q)).length + 2 * (encFinite (detectorStack).κ lifted).length +
-            ((P.proc tag).enc z).length + 3 := liftSize
-        _ ≤ _ := by
-          simp only [sourceSize, encRequest, encSum_inl, List.length_cons, extra]
-          omega
-  have scale : extra ≤ extra * ((P.encFrame f).length + 1) :=
-    Nat.le_mul_of_pos_right extra (Nat.succ_pos _)
-  rw [Nat.add_mul, Nat.one_mul]
-  omega
+      (2 * Nat.card (detectorStack).κ + 3) * ((P.encFrame f).length + 1) :=
+  P.forwardFrame_charge (detectorStack) Sum.inl
+    (ordinaryKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace) (fun _ z => z) 1
+    (fun _ => le_rfl) (fun _ _ => le_rfl) f
 
 private theorem ordinary_body_map (a : α)
     (hpar : ∀ q waiting, P.par ((q, waiting.map fun f => (f.1, none)), a) =
@@ -709,46 +688,30 @@ private theorem ordinary_body_map (a : α)
   rcases control with ⟨⟨q, stored⟩, returned⟩
   let tag := ordinaryKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
     ec e P idle owner ownerSpace roof roofSpace
-  let includeSaved : (Σ k, (P.proc k).Z) → Σ j, ((detectorStack).proc j).Z :=
-    fun ⟨k, z⟩ => ⟨tag k, z⟩
   have selected : (detectorStack).kind (.inl q) = (P.kind q).map tag := rfl
-  change (detectorStack).body (((((.inl q, stored.map includeSaved), returned.map id), waiting), s),
-    a) = _
+  change (detectorStack).body ((((liftOrdinary (q, stored), returned.map id), waiting), s), a) = _
   rw [show returned.map id = returned by cases returned <;> rfl]
   cases hk : P.kind q with
   | none =>
     rw [hk, Option.map_none] at selected
+    change (detectorStack).body (((((.inl q, _), returned), waiting), s), a) = _
     rw [(detectorStack).body_leaf_of_kind selected, P.body_leaf_of_kind hk]
     change (P.leaf (((q, ordinaryFrames waiting), s), a)).map Sum.inr id = _
     rw [hwaiting, hleaf]
     rfl
   | some controlTag =>
     rw [hk, Option.map_some] at selected
-    rw [(detectorStack).body_proc_of_kind selected, P.body_proc_of_kind hk]
-    let outer := (detectorStack).par ((.inl q, waiting), a)
-    have hparams : outer.1 = P.par ((q, l), a) := by
+    apply P.body_forward_proc (detectorStack) Sum.inl tag (fun _ z => z)
+      a l waiting q controlTag hk selected
+    intro saved reply
+    have parentArgs : ((detectorStack).par ((.inl q, waiting), a)).1 = P.par ((q, l), a) := by
       change P.par ((q, ordinaryFrames waiting), a) = _
       rw [hwaiting, hpar]
-    let saved := stored.bind (untag controlTag)
-    have hstored : (stored.map includeSaved).bind
-        (untag (Z := fun t => ((detectorStack).proc t).Z) (tag controlTag)) = saved := by
-      have h := untag_map (Z' := fun t => ((detectorStack).proc t).Z)
-        tag (fun _ z => z) controlTag stored
-      rw [Option.map_id_fun'] at h
-      exact h
-    let next := (P.proc controlTag).again (P.par ((q, l), a)) saved returned
-    have step : ((detectorStack).proc (tag controlTag)).again outer saved returned =
-        next.map (Prod.map id Sum.inl) id := by
-      change (controller (m := m) ec e P walk scale rounds (.inl controlTag)).again
-        outer saved returned = _
-      unfold next
-      simp only [RawProc.again_eq, controller, RawProc.mapAsk, RawProc.comap, hparams]
-      rfl
-    rw [hstored]
-    erw [step]
-    unfold next saved
-    cases (P.proc controlTag).again (P.par ((q, l), a))
-      (stored.bind (untag controlTag)) returned <;> rfl
+    change (controller (m := m) ec e P walk scale rounds (.inl controlTag)).again
+      ((detectorStack).par ((.inl q, waiting), a)) (saved.map id) reply = _
+    cases saved <;>
+      simp only [RawProc.again_eq, controller, RawProc.mapAsk, RawProc.comap, parentArgs,
+        Option.map_none, Option.map_some, id_eq, Option.elim_none, Option.elim_some] <;> rfl
 
 /-- Execute ordinary ranked calls on the detector stack. Every transition
 preserves the reply and shared state, and only the enclosing frame tags
@@ -761,11 +724,11 @@ theorem system_ordinary_calls (a : α)
     (q : baseQ) (waiting : List (detectorStack).Frame)
     {l : List P.Frame} (hwaiting : ordinaryFrames waiting = l.map fun f => (f.1, none))
     {s : ℕ × ℕ × C} {out : RoutedReply kindReply k × ℕ × ℕ × C}
-    {W W' n : ℕ} (hsize : (2 * Nat.card (detectorStack).κ + 5) * (W + 1) ≤ W')
+    {W W' n : ℕ} (hsize : (2 * Nat.card (detectorStack).κ + 3) * (W + 1) ≤ W')
     {AnswerOk : RoutedReply kindReply k → Prop}
     (run : Calls P.body P.encFrame live a W l (((q, none), none), s) n out AnswerOk) :
     Calls (detectorStack).body (detectorStack).encFrame live a W' waiting
-      (((.inl q, none), none), s) ((2 * Nat.card (detectorStack).κ + 5) * n) out AnswerOk := by
+      (((.inl q, none), none), s) ((2 * Nat.card (detectorStack).κ + 3) * n) out AnswerOk := by
   have stateFits (liveState : ℕ × ℕ × C) (h : (live liveState).length ≤ W) :
       (live liveState).length ≤ W' :=
     h.trans ((Nat.le_add_right W 1).trans ((Nat.le_mul_of_pos_left _ (by omega)).trans hsize))
@@ -776,7 +739,7 @@ theorem system_ordinary_calls (a : α)
       rw [h, List.map_cons])
     (fun {_ _} h => ordinary_body_map ec e P idle owner ownerSpace roof roofSpace a hpar hleaf h)
     (ordinaryFrame_charge ec e P idle owner ownerSpace roof roofSpace) hsize stateFits (fun _ h => h) hwaiting
-  simpa [Prod.map, ordinaryFrame] using lift
+  simpa [Prod.map, ordinaryFrame, ProcSystem.forwardFrame] using lift
 
 /-- The arithmetic controller's tag on the detector stack. -/
 def vectorKind (op : VectorPrefixProcKind) :
@@ -1019,7 +982,7 @@ theorem system_rank_calls (a : α)
       let projected := ordinaryWaiting (m := m) (walk := walk) (scale := scale)
         (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace waiting
       let q := .inr (.inl rank)
-      let D := 2 * Nat.card S.κ + 5
+      let D := 2 * Nat.card S.κ + 3
       D * (W + 1) ≤ W' →
       ∀ {AnswerOk : RoutedReply scoreTerminalReply k → Prop},
         Calls (ranked).body (ranked).encFrame (encMotionState ec) a W projected
