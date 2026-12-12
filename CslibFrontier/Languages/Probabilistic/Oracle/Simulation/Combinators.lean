@@ -264,7 +264,8 @@ theorem runWith_simulation_of_queries
               runWith oracle' (OracleComp.query q) s')).bind
             fun r => runWith oracle' (cont r.1) r.2 := by
       rw [PMF.bind_bind]
-      congr 1; funext s'
+      congr 1
+      funext s'
       rw [runWith_bind]
     rw [h_rhs]
     rcases q with k | q

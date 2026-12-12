@@ -10,12 +10,14 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete Security and Guessing Bounds for `foprf`
@@ -29,25 +31,27 @@ in the static-corruption, call-bounded, pull-port UC execution model of
 1. **Unconditional `0`-error concrete ticket conservation (`foprf_ticketConservation_succWithin`):**
    lifting `foprf_ticket_conservation` along arbitrary `execMachine` executions
    (`execMachine_foprf_ticket_conservation`), no environment/adversary pair `(Z, A)` under any
-   static corruption set `C : Finset (Fin 2)` can cause `s.used > s.allowed` in
-   `oprfTicketViolationGame`, yielding `Game.SuccWithin` error `0` over arbitrary
-   `{Resource : Type*}` and `Within`.
+   static corruption set `C : Finset (Fin 2)` can violate `s.used ≤ s.allowed` (checked at final
+   `allowed < used` in `oprfTicketViolationGame`, matching all-prefix conservation on `foprf`),
+   yielding `Game.SuccWithin` error `0` over arbitrary `{Resource : Type*}` and `Within`.
 2. **Unconditional `0`-error concrete client-input privacy
    (`foprf_clientPrivacy_indistinguishableWithin`):**
-   whenever client `1` is honest (`1 ∉ C`), even if server `0` is corrupted (`0 ∈ C`) and the
-   adversary issues `deliver`, `offlineEval`, `serverEval`, `allow`, `params`, or `status`
-   queries arbitrarily, rewriting every honest-client `.eval x` submission via `mapClientEvalEnv f`
-   preserves the execution distribution exactly (`eval_exec_foprf_mapClientEvalEnv_eq`) for every
-   adversary `A` and every environment `Z` satisfying `OPRFAvoidsPoll (Z κ z)` (never calling
-   client `1`'s local output port `queryParty 1 .poll`), yielding `Game.IndistinguishableWithin`
-   error `0` over arbitrary `{Resource : Type*}` and `Within`.
+   for any corruption set `C : Finset (Fin 2)`, adversary `A` (even if server `0 ∈ C` issues
+   `deliver`, `offlineEval`, `serverEval`, `allow`, `params`, or `status` queries arbitrarily), and
+   environment `Z`, rewriting every client-`1` `.eval x` submission via `mapClientEvalEnv f`
+   preserves the execution distribution exactly (`eval_exec_foprf_mapClientEvalEnv_eq`), provided
+   `Z κ z` satisfies `OPRFAvoidsPoll` (matching `.inl (i, .poll) => i ≠ 1` directly so client `1`'s
+   local `.poll` port is not called when `1 ∉ C`; otherwise a polled output can be tested against
+   `.offlineEval` when `0 ∈ C` or against colliding inputs when `f` is non-injective—when
+   `1 ∈ C`, `.inl (1, _)` inputs are ignored without poll restrictions), yielding
+   `Game.IndistinguishableWithin` error `0` over arbitrary `{Resource : Type*}` and `Within`.
 3. **Unconditional `(2 ^ outBits κ)⁻¹` unqueried-output guessing bound
    (`foprf_freshGuess_succWithin`):**
    no environment/adversary pair `(Z, A)` outputting a candidate `(x, y)` with `(none, x)` absent
    from `s.table` predicts `evalTable outBits (none, x)` in `oprfFreshGuessGame` with probability
-   exceeding `((2 : ℝ≥0) ^ outBits κ)⁻¹`, unconditionally over arbitrary `{Resource : Type*}`
-   and `Within`, and the `0`-query predictor `oprfZeroGuessEnv` attains `((2 : ℝ≥0) ^ outBits κ)⁻¹`
-   exactly (`succProbability_oprfZeroGuessEnv_foprf`).
+   exceeding `((2 : ℝ≥0) ^ outBits κ)⁻¹` (`< 1` whenever `1 ≤ outBits κ`), unconditionally over
+   arbitrary `{Resource : Type*}` and `Within`, and the `0`-query predictor `oprfZeroGuessEnv`
+   attains `((2 : ℝ≥0) ^ outBits κ)⁻¹` exactly (`succProbability_oprfZeroGuessEnv_foprf`).
 
 ## Scope and model conventions
 
@@ -66,9 +70,7 @@ leaving local computation unbounded, and `foprf` results do not depend on `Polyn
   `Cslib.Crypto.Protocols.UC.OPRF.mapClientEvalEnv`,
   `Cslib.Crypto.Protocols.UC.OPRF.OPRFAvoidsPoll`: honest-client `.eval` rewrite and port
   predicate excluding `queryParty 1 .poll`.
-* `Cslib.Crypto.Protocols.UC.OPRF.oprfFreshGuessGame`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprfZeroGuessEnv`: adaptive unqueried-input guessing game and
-  `0`-query tightness witness.
+* `Cslib.Crypto.Protocols.UC.OPRF.oprfFreshGuessGame`: adaptive unqueried-input guessing game.
 
 ## Main results
 
@@ -77,12 +79,15 @@ leaving local computation unbounded, and `foprf` results do not depend on `Polyn
   and unconditional `0`-error concrete ticket conservation for `foprf gen outBits`.
 * `Cslib.Crypto.Protocols.UC.OPRF.eval_exec_foprf_mapClientEvalEnv_eq`,
   `Cslib.Crypto.Protocols.UC.OPRF.foprf_clientPrivacy_indistinguishableWithin`: execution invariance
-  and unconditional `0`-error concrete client-input privacy for `foprf gen outBits` (`1 ∉ C`,
-  `OPRFAvoidsPoll`).
-* `Cslib.Crypto.Protocols.UC.OPRF.foprf_freshGuess_succWithin`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprfZeroGuessEnv_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfZeroGuessEnv_foprf`: unconditional
-  `(2 ^ outBits κ)⁻¹` unqueried-output guessing bound and `0`-query exact tightness witness.
+  and unconditional `0`-error concrete client-input privacy for `foprf gen outBits` (requiring
+  `OPRFAvoidsPoll` when `1 ∉ C`).
+* `Cslib.Crypto.Protocols.UC.OPRF.foprf_freshGuess_succWithin`: unconditional
+  `(2 ^ outBits κ)⁻¹` unqueried-output guessing bound.
+
+Tightness witness: `Cslib.Crypto.Protocols.UC.OPRF.oprfZeroGuessEnv`,
+`Cslib.Crypto.Protocols.UC.OPRF.oprfZeroGuessEnv_isQueryBounded`, and
+`Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfZeroGuessEnv_foprf` witness exact
+`((2 : ℝ≥0) ^ outBits κ)⁻¹` success probability in `0` queries.
 
 ## References
 
@@ -229,17 +234,15 @@ theorem foprf_ticketConservation_succWithin {Param AdvQ AdvR : Type} {Resource :
   fun κ z =>
     OracleComp.interpret
       (OracleComp.sumHandler
-        (fun k => OracleComp.query
-          (spec := probOracleSpec (execSpec 2 OPRFInput (OPRFOutput Param) AdvQ AdvR))
-          (Sum.inl k))
+        (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
         fun
           | .inl (1, inp) => ProbOracleComp.query (Sum.inl (1, mapClientEvalInput f inp))
           | q => ProbOracleComp.query q)
       (Z κ z)
 
-/-- Program predicate asserting the environment never calls honest client `1`'s local `.poll` port
-(while allowing arbitrary `.eval`, `deliver`, `offlineEval`, `serverEval`, `allow`, `params`, and
-`status` queries). -/
+/-- Program predicate asserting the environment never calls client `1`'s local `.poll` port
+(matching `.inl (i, .poll) => i ≠ 1` while allowing arbitrary `.eval`, `deliver`, `offlineEval`,
+`serverEval`, `allow`, `params`, and `status` queries). -/
 @[expose] def OPRFAvoidsPoll {Param AdvQ AdvR α : Type}
     (prog : ProbOracleComp (execSpec 2 OPRFInput (OPRFOutput Param) AdvQ AdvR) α) : Prop :=
   ProbOracleComp.QueriesSatisfy
@@ -263,7 +266,8 @@ private theorem mapClientEvalEnv_avoidsPoll {Param AdvQ AdvR : Type} (f : List B
     rcases q with k | ⟨⟨i, inp⟩ | a⟩
     · exact OracleComp.QueriesSatisfy.query (by simp)
     · fin_cases i
-      · cases inp <;> exact OracleComp.QueriesSatisfy.query (by simp)
+      · cases inp
+        all_goals exact OracleComp.QueriesSatisfy.query (by simp)
       · cases inp with
         | poll => exact OracleComp.QueriesSatisfy.query (by simpa using hq.1)
         | _ => exact OracleComp.QueriesSatisfy.query (by simp [mapClientEvalInput])
@@ -494,19 +498,23 @@ private theorem foprfOnInput_map_toFunState {Param : Type} (outBits : ℕ → �
     (foprfOnInput outBits i x s).eval.map (fun (r, s') => (r, toFunState s')) =
       funStepIn outBits i x (toFunState s) := by
   by_cases hi0 : i = 0
-  · subst hi0; cases x with
+  · subst hi0
+    cases x with
     | serverEval inp =>
       exact evalTable_bind_map_toFunState (α := Option (OPRFOutput Param)) outBits (none, inp) s
         (fun y _ => some (.value y)) (fun _ s' => s') (fun _ _ => rfl) (fun _ _ => rfl)
     | _ => simp [foprfOnInput, funStepIn, toFunState, pmf_norm]
   · have hi1 : i = 1 := by omega
-    subst hi1; rcases hi rfl with ⟨hnp, hcc⟩
+    subst hi1
+    rcases hi rfl with ⟨hnp, hcc⟩
     cases x with
     | poll => exact absurd rfl hnp
     | eval inp =>
       dsimp only [foprfOnInput, funStepIn, toFunState]
       simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, hcc, Bool.false_eq_true]
-      cases hp : s.pending <;> simp [hp, pmf_norm]
+      cases hp : s.pending
+      · simp [pmf_norm]
+      · simp [hp, pmf_norm]
     | _ => simp [foprfOnInput, funStepIn, toFunState, pmf_norm]
 
 private theorem foprfOnBackdoor_map_toFunState {Param : Type} (outBits : ℕ → ℕ)
@@ -549,14 +557,18 @@ private theorem execMachine_foprf_step_fun {Param AdvQ AdvR : Type}
     (Machine.closeEval (((execMachine (foprf gen outBits).toProtocol A κ C).handle q).run st)).map
         (fun (a, st') => (a, (st'.1, toFunState st'.2))) =
       execHandler A κ C (funStepIn outBits) (funStepBack outBits) q (st.1, toFunState st.2) := by
-  rcases q with ⟨i, x⟩ | qA <;> rcases st with ⟨sA', sF'⟩
+  rcases q with ⟨i, x⟩ | qA
+  all_goals rcases st with ⟨sA', sF'⟩
   · refine (congrArg (PMF.map _)
       (closeEval_execMachine_ideal_inl (foprf gen outBits) A κ C i x (sA', sF'))).trans ?_
     by_cases hi : i ∈ C
     · simp only [hi, ↓reduceIte, execHandler, PMF.map, PMF.pure_bind, Function.comp]
     · simp only [hi, ↓reduceIte, execHandler, IdealFunctionality.toProtocol, foprf, StateT.run]
       have hi' : i = 1 → x ≠ .poll ∧ sF'.clientCorrupt = false := by
-        rintro rfl; exact ⟨fun hp => by subst hp; exact hq rfl, hcc⟩
+        rintro rfl
+        refine ⟨fun hp => ?_, hcc⟩
+        subst hp
+        exact hq rfl
       have hstep := congrArg (PMF.map fun p => (p.1, (sA', p.2)))
         (foprfOnInput_map_toFunState outBits i x sF' hi')
       simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] at hstep ⊢
@@ -578,7 +590,7 @@ private theorem execMachine_foprf_step_fun {Param AdvQ AdvR : Type}
             ← foprfOnBackdoor_map_toFunState outBits bq s'])
       (((A κ C).handle qA).run sA') sF'
     simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] using
-      congrArg (PMF.map fun x => (x.1.1, (x.1.2, x.2))) hinner
+      congrArg (PMF.map fun ((r, sA''), s'') => (r, (sA'', s''))) hinner
 
 private theorem eval_exec_foprf_eq_fun {Param AdvQ AdvR : Type}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -604,8 +616,14 @@ private theorem eval_exec_foprf_eq_fun {Param AdvQ AdvR : Type}
       PMF.pure (sF₀ p' sA') := by
     dsimp only [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
       IdealFunctionality.toProtocol, foprf]
-    simp only [bind_assoc, pure_bind, pmf_norm]; rfl
-  rw [hinit]; simp only [PMF.bind_bind]; congr 1; funext p; congr 1; funext sA
+    simp only [bind_assoc, pure_bind, pmf_norm]
+    rfl
+  rw [hinit]
+  simp only [PMF.bind_bind]
+  congr 1
+  funext p
+  congr 1
+  funext sA
   rw [PMF.pure_bind, Machine.closeEval_runFrom]
   simpa only [pmf_norm, PMF.map, toFunState, RandomOracle.ofList_nil, sF₀] using
     ProbOracleComp.runWith_map_fst_simulation_of_queries
@@ -635,22 +653,27 @@ private theorem blindStep_sim_funStep {Param : Type} (outBits : ℕ → ℕ) :
     (∀ q (b : OPRFBlindState Param),
       (blindStepBack outBits q b).bind (fun (r, b') => (relateBlindToFun outBits b').map (r, ·)) =
         (relateBlindToFun outBits b).bind (funStepBack outBits q)) := by
+  have hcomm (b : OPRFBlindState Param) (k : OPRFTableKey) :=
+    (RandomOracle.answerList_bind_answer (fun _ => (dyadicSample outBits b.core.secParam).eval)
+      b.deferred k b.core.table).symm
   refine ⟨fun i x b => ?_, fun q b => ?_⟩
   · by_cases hi : i = 0
-    · subst hi; cases x with
+    · subst hi
+      cases x with
       | serverEval inp =>
         simpa [blindStepIn, funStepIn, relateBlindToFun, pmf_norm, PMF.map] using
           congrArg (PMF.map fun (y, tab') => (some (OPRFOutput.value y : OPRFOutput Param),
-            ({ b.core with table := tab' } : OPRFFunState Param)))
-            (RandomOracle.answerList_bind_answer
-              (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred (none, inp)
-              b.core.table).symm
+            ({ b.core with table := tab' } : OPRFFunState Param))) (hcomm b (none, inp))
       | _ => simp [blindStepIn, funStepIn, relateBlindToFun, pmf_norm, PMF.map]
     · have hi1 : i = 1 := by omega
-      subst hi1; cases x with
+      subst hi1
+      cases x with
       | eval inp =>
-        cases hp : b.core.pending <;> simp [blindStepIn, funStepIn, relateBlindToFun,
-          show (1 : Fin 2) ≠ 0 by decide, hp, pmf_norm, PMF.map]
+        cases hp : b.core.pending
+        · simp [blindStepIn, funStepIn, relateBlindToFun, show (1 : Fin 2) ≠ 0 by decide, hp,
+            pmf_norm, PMF.map]
+        · simp [blindStepIn, funStepIn, relateBlindToFun, show (1 : Fin 2) ≠ 0 by decide, hp,
+            pmf_norm, PMF.map]
       | _ => simp [blindStepIn, funStepIn, relateBlindToFun,
           show (1 : Fin 2) ≠ 0 by decide, pmf_norm, PMF.map]
   · cases q with
@@ -666,27 +689,19 @@ private theorem blindStep_sim_funStep {Param : Type} (outBits : ℕ → ℕ) :
         · simpa [funStepBack, hp, hsc, stR, RandomOracle.answerList_cons, pmf_norm, PMF.map] using
             congrArg (PMF.map fun p =>
               (stR, ({ b.core with pending := none, table := p.2 } : OPRFFunState Param)))
-              (RandomOracle.answerList_bind_answer
-                (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred
-                (some (tag.getD []), inp) b.core.table).symm
+              (hcomm b (some (tag.getD []), inp))
         · simpa [funStepBack, hp, hsc, hlt, stR, RandomOracle.answerList_cons,
               pmf_norm, PMF.map] using
             congrArg (PMF.map fun p =>
               (stR, ({ b.core with pending := none, used := b.core.used + 1, table := p.2 } :
-                OPRFFunState Param)))
-              (RandomOracle.answerList_bind_answer
-                (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred (none, inp)
-                b.core.table).symm
+                OPRFFunState Param))) (hcomm b (none, inp))
         · simp [funStepBack, hp, hsc, hlt, pmf_norm, PMF.map]
     | offlineEval tag inp =>
       dsimp only [blindStepBack, funStepBack, relateBlindToFun]
       split_ifs with hsc
       · simpa [funStepBack, hsc, pmf_norm, PMF.map] using congrArg (PMF.map fun p =>
           ((OPRFBackR.evalResult (some p.1) : OPRFBackR Param),
-            ({ b.core with table := p.2 } : OPRFFunState Param)))
-          (RandomOracle.answerList_bind_answer
-            (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred (some tag, inp)
-            b.core.table).symm
+            ({ b.core with table := p.2 } : OPRFFunState Param))) (hcomm b (some tag, inp))
       · simp [funStepBack, hsc, pmf_norm, PMF.map]
 
 private def dropGhost {Param : Type} (b : OPRFBlindState Param) : OPRFGhostlessState Param :=
@@ -703,21 +718,35 @@ private theorem blindStep_dropGhost {Param : Type} (outBits : ℕ → ℕ) :
         ghostlessStepBack outBits q (dropGhost b)) := by
   refine ⟨fun i x b => ?_, fun q b => ?_⟩
   · by_cases hi : i = 0
-    · subst hi; cases x <;> simp [blindStepIn, funStepIn, ghostlessStepIn, dropGhost, pmf_norm]
+    · subst hi
+      cases x
+      all_goals simp [blindStepIn, funStepIn, ghostlessStepIn, dropGhost, pmf_norm]
     · have hi1 : i = 1 := by omega
-      subst hi1; cases x with
-      | eval _ => cases hp : b.core.pending <;> simp [blindStepIn, funStepIn, ghostlessStepIn,
-          dropGhost, show (1 : Fin 2) ≠ 0 by decide, hp]
+      subst hi1
+      cases x with
+      | eval _ =>
+        cases hp : b.core.pending
+        · simp [blindStepIn, funStepIn, ghostlessStepIn, dropGhost,
+            show (1 : Fin 2) ≠ 0 by decide, hp]
+        · simp [blindStepIn, funStepIn, ghostlessStepIn, dropGhost,
+            show (1 : Fin 2) ≠ 0 by decide, hp]
       | _ => simp [blindStepIn, funStepIn, ghostlessStepIn, dropGhost,
           show (1 : Fin 2) ≠ 0 by decide]
   · cases q with
     | status => simp [blindStepBack, ghostlessStepBack, dropGhost]
     | deliver _ =>
-      cases hp : b.core.pending <;>
-        simp [blindStepBack, ghostlessStepBack, dropGhost, hp, Option.isSome]
-      split_ifs <;> simp [hp]
+      cases hp : b.core.pending
+      · simp [blindStepBack, ghostlessStepBack, dropGhost, hp, Option.isSome]
+      · simp only [blindStepBack, ghostlessStepBack, dropGhost, hp, Option.isSome_some]
+        split_ifs
+        · simp
+        · simp
+        · simp [hp, pmf_norm]
     | offlineEval _ _ =>
-      dsimp only [blindStepBack, ghostlessStepBack, dropGhost]; split_ifs <;> simp [pmf_norm]
+      dsimp only [blindStepBack, ghostlessStepBack, dropGhost]
+      split_ifs
+      · simp [pmf_norm]
+      · simp [pmf_norm]
 
 private theorem execHandler_prob_simulation {Param AdvQ AdvR S₁ S₂ : Type}
     (A : ExecAdversary 2 OPRFInput (OPRFOutput Param) OPRFBackQ (OPRFBackR Param) AdvQ AdvR)
@@ -739,12 +768,10 @@ private theorem execHandler_prob_simulation {Param AdvQ AdvR S₁ S₂ : Type}
       (relate s₁).bind fun s₂ =>
         (ProbOracleComp.runWith (execHandler A κ C stepIn₂ stepBack₂) prog (sA, s₂)).map
           Prod.fst := by
-  have hrun := ProbOracleComp.runWith_map_fst_simulation_of_invariant
-    (execHandler A κ C stepIn₁ stepBack₁)
-    (execHandler A κ C stepIn₂ stepBack₂)
+  have hrun := ProbOracleComp.runWith_map_fst_simulation
+    (execHandler A κ C stepIn₁ stepBack₁) (execHandler A κ C stepIn₂ stepBack₂)
     (fun st => (relate st.2).map (st.1, ·))
-    (fun _ => True) (fun _ _ _ _ _ _ => True.intro)
-    (fun q ⟨sA', s'⟩ _ => by
+    (fun q ⟨sA', s'⟩ => by
       rcases q with ⟨i, x⟩ | qA
       · by_cases hi : i ∈ C
         · simp [execHandler, hi, PMF.map, PMF.pure_bind]
@@ -783,7 +810,7 @@ private theorem execHandler_prob_simulation {Param AdvQ AdvR S₁ S₂ : Type}
           (((A κ C).handle qA).run sA') s'
         have houter := congrArg (PMF.map fun ((r, sA''), t') => (r, (sA'', t'))) hinner
         simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using houter)
-    prog (sA, s₁) True.intro
+    prog (sA, s₁)
   simpa only [PMF.map_bind, PMF.bind_map, Function.comp_def] using hrun
 
 private theorem eval_exec_foprf_eq_ghostless {Param AdvQ AdvR : Type}
@@ -803,7 +830,10 @@ private theorem eval_exec_foprf_eq_ghostless {Param AdvQ AdvR : Type}
               allowed := 0, used := 0, hasPending := false, table := fun _ => none })).map
                 Prod.fst := by
   rw [eval_exec_foprf_eq_fun gen outBits A C h1 Z κ z hZ]
-  congr 1; funext p; congr 1; funext sA
+  congr 1
+  funext p
+  congr 1
+  funext sA
   let c₀ : OPRFFunState Param := {
     secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
     allowed := 0, used := 0, pending := none, table := fun _ => none }
@@ -821,60 +851,76 @@ private theorem eval_exec_foprf_eq_ghostless {Param AdvQ AdvR : Type}
   simp only [PMF.pure_bind, b₀, dropGhost] at hbg
   exact hbf.symm.trans hbg
 
-/-- **Exact UC execution invariance under honest-client input rewriting:** when client `1` is
-honest (`1 ∉ C`), even if server `0` is corrupted (`0 ∈ C`), every adversary `A` and every
-environment `Z` avoiding `queryParty 1 .poll` produces the exact same execution distribution under
-`mapClientEvalEnv f Z` and `Z`. -/
+private theorem runWith_mapClientEvalEnv_eq {Param AdvQ AdvR S : Type}
+    (o : (q : Fin 2 × OPRFInput ⊕ AdvQ) →
+      StateT S PMF (execSpec 2 OPRFInput (OPRFOutput Param) AdvQ AdvR q))
+    (f : List Bool → List Bool)
+    (ho : ∀ inp st, o (.inl (1, mapClientEvalInput f inp)) st = o (.inl (1, inp)) st)
+    (Z : Environment 2 OPRFInput (OPRFOutput Param) AdvQ AdvR) (κ : ℕ) (z : List Bool) (st : S) :
+    ProbOracleComp.runWith o (mapClientEvalEnv f Z κ z) st =
+      ProbOracleComp.runWith o (Z κ z) st := by
+  dsimp only [mapClientEvalEnv]
+  rw [ProbOracleComp.runWith_interpret_sumHandler]
+  refine congrArg (fun o' => ProbOracleComp.runWith o' (Z κ z) st)
+    (funext fun q => funext fun s => ?_)
+  rcases q with ⟨i, inp⟩ | qA
+  · fin_cases i
+    · exact ProbOracleComp.runWith_query o (.inl (0, inp)) s
+    · change ProbOracleComp.runWith o
+        (ProbOracleComp.query (.inl (1, mapClientEvalInput f inp))) s = o (.inl (1, inp)) s
+      rw [ProbOracleComp.runWith_query]
+      exact ho inp s
+  · exact ProbOracleComp.runWith_query o (.inr qA) s
+
+/-- **Exact UC execution invariance under client-`1` input rewriting:** for any corruption set `C`,
+even if server `0 ∈ C`, every adversary `A` and environment `Z` produces the exact same execution
+distribution under `mapClientEvalEnv f Z` and `Z` (when `1 ∉ C`, requires `OPRFAvoidsPoll (Z κ z)`;
+when `1 ∈ C`, holds unconditionally because `.inl (1, _)` inputs are dropped). -/
 theorem eval_exec_foprf_mapClientEvalEnv_eq {Param AdvQ AdvR : Type}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (A : ExecAdversary 2 OPRFInput (OPRFOutput Param) OPRFBackQ (OPRFBackR Param) AdvQ AdvR)
-    (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C) (f : List Bool → List Bool)
+    (C : Finset (Fin 2)) (f : List Bool → List Bool)
     (Z : Environment 2 OPRFInput (OPRFOutput Param) AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    (hZ : OPRFAvoidsPoll (Z κ z)) :
+    (hZ : (1 : Fin 2) ∉ C → OPRFAvoidsPoll (Z κ z)) :
     (exec (foprf gen outBits).toProtocol A C (mapClientEvalEnv f Z) κ z).eval =
       (exec (foprf gen outBits).toProtocol A C Z κ z).eval := by
-  rw [eval_exec_foprf_eq_ghostless gen outBits A C h1 (mapClientEvalEnv f Z) κ z
-      (mapClientEvalEnv_avoidsPoll f Z κ z hZ),
-    eval_exec_foprf_eq_ghostless gen outBits A C h1 Z κ z hZ]
-  congr 1; funext p; congr 1; funext sA; congr 1
-  dsimp only [mapClientEvalEnv]
-  have hs : (fun k => OracleComp.query
-      (spec := probOracleSpec (execSpec 2 OPRFInput (OPRFOutput Param) AdvQ AdvR)) (.inl k)) =
-      fun k => ProbOracleComp.sample (ProbComp.unifFin k) :=
-    funext fun k => (ProbOracleComp.sample_unifFin k).symm
-  rw [hs, ProbOracleComp.runWith_interpret_sumHandler]
-  let H := execHandler A κ C (ghostlessStepIn outBits) (ghostlessStepBack outBits)
-  refine congrArg (fun o => ProbOracleComp.runWith o (Z κ z) _)
-    (funext fun q => funext fun st => ?_)
-  rcases q with ⟨i, inp⟩ | qA
-  · by_cases hi0 : i = 0
-    · subst hi0; exact ProbOracleComp.runWith_query H (.inl ((0 : Fin 2), inp)) st
-    · have hi1 : i = 1 := by omega
-      subst hi1
-      change ProbOracleComp.runWith H
-        (ProbOracleComp.query (Sum.inl ((1 : Fin 2), mapClientEvalInput f inp))) st =
-        H (.inl (1, inp)) st
-      rw [ProbOracleComp.runWith_query]
-      cases inp <;> simp [H, mapClientEvalInput, execHandler, h1, ghostlessStepIn]
-  · exact ProbOracleComp.runWith_query H (.inr qA) st
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · rw [exec, exec, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
+    refine congrArg (PMF.bind _) (funext fun st₀ => ?_)
+    rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom]
+    refine congrArg (PMF.map Prod.fst)
+      (runWith_mapClientEvalEnv_eq _ f (fun inp ⟨sA, sF⟩ => ?_) Z κ z st₀)
+    exact (closeEval_execMachine_ideal_inl_of_mem (foprf gen outBits) A κ h1
+        (mapClientEvalInput f inp) (sA, sF)).trans
+      (closeEval_execMachine_ideal_inl_of_mem (foprf gen outBits) A κ h1 inp (sA, sF)).symm
+  · rw [eval_exec_foprf_eq_ghostless gen outBits A C h1 (mapClientEvalEnv f Z) κ z
+        (mapClientEvalEnv_avoidsPoll f Z κ z (hZ h1)),
+      eval_exec_foprf_eq_ghostless gen outBits A C h1 Z κ z (hZ h1)]
+    congr 1
+    funext p
+    congr 1
+    funext sA
+    congr 1
+    exact runWith_mapClientEvalEnv_eq _ f
+      (fun inp st => by cases inp <;> simp [mapClientEvalInput, execHandler, h1, ghostlessStepIn])
+      Z κ z _
 
-/-- **Unconditional `0`-error concrete client-input privacy:** when `1 ∉ C`, for every adversary
-`A`, every input rewrite `f`, and arbitrary `{Resource : Type*}` / `Within` ensuring
-`OPRFAvoidsPoll (Z κ z)`, `mapClientEvalEnv f Z` and `Z` are `Game.IndistinguishableWithin` with
-error `0`. -/
+/-- **Unconditional `0`-error concrete client-input privacy:** for any corruption set `C`,
+adversary `A`, input rewrite `f`, and `{Resource : Type*}` / `Within` ensuring `OPRFAvoidsPoll`
+when `1 ∉ C`, `mapClientEvalEnv f Z` and `Z` are `Game.IndistinguishableWithin` with error `0`. -/
 theorem foprf_clientPrivacy_indistinguishableWithin {Param AdvQ AdvR : Type} {Resource : Type*}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (A : ExecAdversary 2 OPRFInput (OPRFOutput Param) OPRFBackQ (OPRFBackR Param) AdvQ AdvR)
-    (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C) (f : List Bool → List Bool) (z : List Bool)
+    (C : Finset (Fin 2)) (f : List Bool → List Bool) (z : List Bool)
     (Within : ℕ → Resource → Environment 2 OPRFInput (OPRFOutput Param) AdvQ AdvR → Prop)
-    (hNoPoll : ∀ κ r Z, Within κ r Z → OPRFAvoidsPoll (Z κ z)) :
+    (hNoPoll : (1 : Fin 2) ∉ C → ∀ κ r Z, Within κ r Z → OPRFAvoidsPoll (Z κ z)) :
     Game.IndistinguishableWithin
       (fun Z κ' => (exec (foprf gen outBits).toProtocol A C (mapClientEvalEnv f Z) κ' z).eval)
       (fun Z κ' => (exec (foprf gen outBits).toProtocol A C Z κ' z).eval)
       Within (fun _ _ => 0) :=
   fun κ r Z hW => by
     dsimp only
-    rw [eval_exec_foprf_mapClientEvalEnv_eq gen outBits A C h1 f Z κ z (hNoPoll κ r Z hW),
+    rw [eval_exec_foprf_mapClientEvalEnv_eq gen outBits A C f Z κ z (fun h1 => hNoPoll h1 κ r Z hW),
       Game.advantage_self]
 
 /-! ### 3. Unconditional `(2 ^ outBits κ)⁻¹` guessing bound and `0`-query witness -/
@@ -916,43 +962,38 @@ theorem foprf_freshGuess_succWithin {Param AdvQ AdvR : Type} {Resource : Type*}
   let stage1 : ProbComp ((List Bool × ℕ) × M.State) := Machine.closeProgram do
     let st₀ ← ProbOracleComp.sample M.init
     M.runFrom (adv κ z) st₀
-  let stage2 : ((List Bool × ℕ) × M.State) → Game := fun x =>
-    match x.2.2.table.lookup (none, x.1.1) with
+  let stage2 : ((List Bool × ℕ) × M.State) → Game := fun ((x, y), (_, sF)) =>
+    match sF.table.lookup (none, x) with
     | some _ => PMF.pure false
-    | none => ProbComp.eval ((evalTable outBits (none, x.1.1) x.2.2).bind
-        fun r => pure (decide (r.1 = x.1.2)))
+    | none => ProbComp.eval ((evalTable outBits (none, x) sF).bind
+        fun r => pure (decide (r.1 = y)))
   have hgame : oprfFreshGuessGame gen outBits A C z adv κ = stage1.eval.bind stage2 := by
     dsimp only [oprfFreshGuessGame, stage1]
     simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind,
       PMF.bind_bind]
     refine congrArg (PMF.bind _) (funext fun st₀ =>
-      congrArg (PMF.bind _) (funext fun ⟨⟨x, y⟩, st₁⟩ => ?_))
-    cases hlu : st₁.2.table.lookup (none, x) <;>
-      simp [stage2, hlu, ProbComp.eval_pure, Machine.closeProgram_sample,
-        Machine.closeProgram_pure, PFunctor.FreeM.bind_eq_bind]
-  rw [hgame, ← Game.advantage_pure_false, ← PMF.bind_const stage1.eval (PMF.pure false)]
-  refine Game.advantage_bind_le_of_support stage1.eval stage2 (fun _ => PMF.pure false)
-    fun ⟨⟨x, y⟩, st₁⟩ hx => ?_
-  rw [Game.advantage_pure_false]
+      congrArg (PMF.bind _) (funext fun ⟨⟨x, y⟩, ⟨_, sF⟩⟩ => ?_))
+    cases hlu : sF.table.lookup (none, x)
+    · simp [stage2, hlu, PFunctor.FreeM.bind_eq_bind]
+    · simp [stage2, hlu, ProbComp.eval_pure, Machine.closeProgram_pure]
+  rw [hgame]
+  refine Game.succProbability_bind_le_of_support stage1.eval stage2 fun ⟨⟨x, y⟩, ⟨sA, sF⟩⟩ hx => ?_
   simp only [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind,
     PMF.mem_support_bind_iff] at hx
   rcases hx with ⟨st₀, hst₀, hx'⟩
   have ⟨hsec₀, _⟩ := mem_support_execMachine_foprf_init gen outBits A κ C hst₀
-  have hsec₁ : st₁.2.secParam = κ :=
+  have hsec₁ : sF.secParam = κ :=
     execMachine_foprf_inv gen outBits A κ C (fun s' => s'.secParam = κ)
       (fun _ h => h) (fun _ h _ => h) (fun _ _ _ h => h) (fun _ _ h => h)
       (adv κ z) hsec₀ hx'
   dsimp only [stage2]
-  cases hmiss : st₁.2.table.lookup (none, x) with
+  cases hmiss : sF.table.lookup (none, x) with
   | some _ => simp [Game.succProbability]
   | none =>
     simp only [evalTable, evalRandomOracle, StateT.run, hsec₁, memoize_of_none _ _ _ hmiss,
-      bind_assoc, pure_bind, PFunctor.FreeM.bind_eq_bind, Game.succProbability, pmf_norm,
-      PMF.bind_apply]
-    have hsum : (∑' v, (dyadicSample outBits κ).eval v * PMF.pure (decide (v = y)) true) =
-        (dyadicSample outBits κ).eval y := by
-      rw [tsum_eq_single y] <;> simp +decide [PMF.pure_apply]
-    rw [hsum, ← ENNReal.coe_le_coe]
+      bind_assoc, pure_bind, PFunctor.FreeM.bind_eq_bind, Game.succProbability, pmf_norm]
+    rw [Probability.PMF.bind_pure_decide_eq_apply_true']
+    rw [← ENNReal.coe_le_coe]
     refine ENNReal.coe_toNNReal_le_self.trans ((eval_dyadicSample_le outBits κ y).trans_eq ?_)
     rw [ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
 
@@ -1005,10 +1046,8 @@ theorem succProbability_oprfZeroGuessEnv_foprf {Param AdvQ AdvR : Type}
   have happly : ProbComp.eval ((dyadicSample outBits κ).bind fun v => pure (decide (v = 0))) true =
       (dyadicSample outBits κ).eval 0 := by
     rw [PFunctor.FreeM.bind_eq_bind, ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply]
-    rw [tsum_eq_single 0]
-    · simp
-    · intro v hv; simp [hv]
+    simp only [ProbComp.eval_pure]
+    exact Probability.PMF.bind_pure_decide_eq_apply_true' _ 0
   have hle := eval_dyadicSample_apply outBits κ 0
   have hpos : 0 < 2 ^ outBits κ := Nat.two_pow_pos (outBits κ)
   simp only [hpos, ↓reduceIte] at hle
