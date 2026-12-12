@@ -44,6 +44,9 @@ gate, it uses that the top weights are fixed.
   restricted functions with `D` splitting gates.
 * `Cslib.Circuits.Boolean.WeightedThreshold.circuitLiveForm_mixed_eq`: on two live coordinates,
   gates with zero mixed difference give a live form with zero mixed difference.
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.card_image_eval_embedUpdate_vector_le` counts
+  simultaneous restrictions with one description of the shared bottom gates.
 -/
 
 public section
@@ -210,37 +213,57 @@ theorem isUpperLevelSet_eval_embedUpdate (c : Circuit signature n 1) (hd : c.dep
     rw [hgate]
     exact decide_eq_decide.mpr ⟨fun h => by linarith, fun h => by linarith⟩
 
-/-- **Counting restrictions by splitting gates**: over any set `s` of restrictions `w` with exactly
-`D` splitting gates, a weighted threshold circuit of depth at most two with `G` bottom gates
-realizes at most `C(G, D) (2 ^ |κ| - 1) ^ D (2 ^ |κ| + 1)` restricted functions. -/
-theorem card_image_eval_embedUpdate_le [DecidableEq κ] (c : Circuit signature n 1)
-    (hd : c.depth ≤ 2) (o : Fin 1) {emb : κ → Fin n} (hinj : Function.Injective emb)
-    (s : Finset (Fin n → Bool)) (D : ℕ)
-    (hs : ∀ w ∈ s, circuitUnforcedConstCount c o (univ.image emb) w = D) :
-    #(s.image fun w u => c.eval interpretation (embedUpdate emb w u) o) ≤
-      (#(outputBottomGates c o)).choose D * (2 ^ Fintype.card κ - 1) ^ D *
-        (2 ^ Fintype.card κ + 1) := by
+/-- Original simultaneous restriction bound. With `t` outputs, the splitting set and its
+nonconstant shifts are encoded once. Only the rank of the final cut is output-specific. -/
+theorem card_image_eval_embedUpdate_vector_le [DecidableEq κ] {t : ℕ}
+    (c : Circuit signature n t) (hd : c.depth ≤ 2) {emb : κ → Fin n}
+    (hinj : Function.Injective emb) (s : Finset (Fin n → Bool)) (D : ℕ)
+    (hs : ∀ w ∈ s, circuitBottomUnforcedConstCount c (univ.image emb) w = D) :
+    #(s.image fun w u => c.eval interpretation (embedUpdate emb w u)) ≤
+      (#(circuitBottomGates c)).choose D * (2 ^ Fintype.card κ - 1) ^ D *
+        (2 ^ Fintype.card κ + 1) ^ t := by
   classical
-  set B := outputBottomGates c o
-  let f : (Fin n → Bool) → (κ → Bool) → Bool := fun w u =>
-    c.eval interpretation (embedUpdate emb w u) o
+  set B := circuitBottomGates c
+  let f : (Fin n → Bool) → (κ → Bool) → Fin t → Bool := fun w u =>
+    c.eval interpretation (embedUpdate emb w u)
   let R : (Fin n → Bool) → Fin c.size → (κ → Bool) → Bool := fun w k u =>
     ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold (embedUpdate emb w u)
-  let S : (Fin n → Bool) → Finset (Fin c.size) := fun w => circuitSplitGates c o (univ.image emb) w
+  let S : (Fin n → Bool) → Finset (Fin c.size) := fun w =>
+    B.filter fun k => ¬ ForcedToConst
+      (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) (univ.image emb) w
   let gs : (Fin n → Bool) → Fin c.size → (κ → Bool) → Bool := fun w k =>
     if k ∈ S w then R w k else fun _ => false
-  let E : (Fin n → Bool) → (Finset (Fin c.size) × (Fin c.size → (κ → Bool) → Bool)) × ℕ :=
-    fun w => ((S w, gs w), #{u : κ → Bool | f w u = true})
-  have hlevel (w : Fin n → Bool) :
-      IsUpperLevelSet (circuitLiveForm c o emb (S w) (gs w)) (f w) := by
-    rw [circuitLiveForm_congr c o emb (S w) (g' := R w) fun k hk => by simp [gs, hk]]
-    exact isUpperLevelSet_eval_embedUpdate c hd o hinj w
+  let E : (Fin n → Bool) → (Finset (Fin c.size) × (Fin c.size → (κ → Bool) → Bool)) × (Fin t → ℕ) :=
+    fun w => ((S w, gs w), fun o => #{u : κ → Bool | f w u o = true})
+  have hlevel (w : Fin n → Bool) (o : Fin t) :
+      IsUpperLevelSet
+        (circuitLiveForm (outputCircuit c o) 0 emb (outputBottomGates c o ∩ S w) (gs w))
+        (fun u => f w u o) := by
+    rw [circuitLiveForm_congr (outputCircuit c o) 0 emb (outputBottomGates c o ∩ S w)
+      (g := gs w) (g' := R w) fun k hk => by
+        simp [gs, (mem_inter.mp hk).2]]
+    have hsel : outputBottomGates c o ∩ S w =
+        circuitSplitGates (outputCircuit c o) 0 (univ.image emb) w := by
+      unfold circuitSplitGates outputCircuit
+      dsimp only
+      cases h : c.outputs o with
+      | input _ => rw [outputBottomGates_of_input h, empty_inter]
+      | gate top =>
+        rw [outputBottomGates_of_gate h]
+        ext k
+        simp only [mem_inter, S, mem_filter, unforcedConstGates]
+        exact ⟨fun ⟨hk, _, hn⟩ => ⟨hk, hn⟩,
+          fun ⟨hk, hn⟩ => ⟨hk, gateSupport_subset_circuitBottomGates c h hk, hn⟩⟩
+    rw [hsel]
+    exact isUpperLevelSet_eval_embedUpdate (outputCircuit c o)
+      ((depth_outputCircuit_le c o).trans hd) 0 hinj w
   have hfac (w w' : Fin n → Bool) (h : E w = E w') : f w = f w' := by
     simp only [E, Prod.mk.injEq] at h
     obtain ⟨⟨hS, hg⟩, hcard⟩ := h
-    refine eq_of_isUpperLevelSet_of_card_eq (hlevel w) ?_ hcard
+    funext u o
+    refine congrFun (eq_of_isUpperLevelSet_of_card_eq (hlevel w o) ?_ (congrFun hcard o)) u
     rw [hS, hg]
-    exact hlevel w'
+    exact hlevel w' o
   -- `f` factors through `E` on `s`.
   have hle₁ : #(s.image f) ≤ #(s.image E) := by
     refine card_le_card_of_surjOn (fun e => f (Function.invFunOn E ↑s e)) fun y hy => ?_
@@ -253,19 +276,21 @@ theorem card_image_eval_embedUpdate_le [DecidableEq κ] (c : Circuit signature n
   let P : Finset (Finset (Fin c.size) × (Fin c.size → (κ → Bool) → Bool)) :=
     (powersetCard D B).biUnion fun I =>
       (Fintype.piFinset fun k => if k ∈ I then NC k else {fun _ => false}).image fun g => (I, g)
-  have hmem (w : Fin n → Bool) (hw : w ∈ s) : E w ∈ P ×ˢ range (2 ^ Fintype.card κ + 1) := by
+  let cuts := Fintype.piFinset fun _ : Fin t => range (2 ^ Fintype.card κ + 1)
+  have hmem (w : Fin n → Bool) (hw : w ∈ s) : E w ∈ P ×ˢ cuts := by
     refine mem_product.mpr ⟨mem_biUnion.mpr ⟨S w, mem_powersetCard.mpr
-      ⟨circuitSplitGates_subset c o _ w, by rw [card_circuitSplitGates, hs w hw]⟩, ?_⟩, ?_⟩
+      ⟨filter_subset _ _, hs w hw⟩, ?_⟩, ?_⟩
     · refine mem_image.mpr ⟨gs w, Fintype.mem_piFinset.mpr fun k => ?_, rfl⟩
       by_cases hk : k ∈ S w
       · simp only [gs, hk, ↓reduceIte, NC, mem_filter, mem_univ, true_and]
         refine ⟨⟨_, ltfEval_embedUpdate hinj _ _ w⟩, ?_⟩
         by_contra! hconst
-        exact not_forcedToConst_of_mem_circuitSplitGates hk
+        exact (mem_filter.mp hk).2
           ((forcedToConst_image_iff hinj _ w).mpr hconst)
       · simp [gs, hk]
-    · exact mem_range.mpr (Nat.lt_succ_of_le ((card_filter_le _ _).trans_eq (by simp)))
-  have hle₂ : #(s.image E) ≤ #(P ×ˢ range (2 ^ Fintype.card κ + 1)) :=
+    · refine Fintype.mem_piFinset.mpr fun o => ?_
+      exact mem_range.mpr (Nat.lt_succ_of_le ((card_filter_le _ _).trans_eq (by simp)))
+  have hle₂ : #(s.image E) ≤ #(P ×ˢ cuts) :=
     card_le_card (image_subset_iff.mpr hmem)
   have hP : #P ≤ B.card.choose D * (2 ^ Fintype.card κ - 1) ^ D := by
     refine card_biUnion_le.trans ?_
@@ -280,8 +305,33 @@ theorem card_image_eval_embedUpdate_le [DecidableEq κ] (c : Circuit signature n
           prod_le_pow_card _ _ _ fun k _ => card_isThresholdShift_nonconst_le _
       _ = (2 ^ Fintype.card κ - 1) ^ D := by rw [hI']
   calc #(s.image f) ≤ #(s.image E) := hle₁
-    _ ≤ #(P ×ˢ range (2 ^ Fintype.card κ + 1)) := hle₂
-    _ = #P * (2 ^ Fintype.card κ + 1) := by rw [card_product, card_range]
-    _ ≤ B.card.choose D * (2 ^ Fintype.card κ - 1) ^ D * (2 ^ Fintype.card κ + 1) := by gcongr
+    _ ≤ #(P ×ˢ cuts) := hle₂
+    _ = #P * (2 ^ Fintype.card κ + 1) ^ t := by
+      dsimp only [cuts]
+      rw [card_product, Fintype.card_piFinset_const, card_range]
+    _ ≤ B.card.choose D * (2 ^ Fintype.card κ - 1) ^ D * (2 ^ Fintype.card κ + 1) ^ t :=
+        Nat.mul_le_mul_right _ hP
+
+/-- **Counting restrictions by splitting gates**: over any set `s` of restrictions `w` with exactly
+`D` splitting gates, a weighted threshold circuit of depth at most two with `G` bottom gates
+realizes at most `C(G, D) (2 ^ |κ| - 1) ^ D (2 ^ |κ| + 1)` restricted functions. -/
+theorem card_image_eval_embedUpdate_le [DecidableEq κ] (c : Circuit signature n 1)
+    (hd : c.depth ≤ 2) (o : Fin 1) {emb : κ → Fin n} (hinj : Function.Injective emb)
+    (s : Finset (Fin n → Bool)) (D : ℕ)
+    (hs : ∀ w ∈ s, circuitUnforcedConstCount c o (univ.image emb) w = D) :
+    #(s.image fun w u => c.eval interpretation (embedUpdate emb w u) o) ≤
+      (#(outputBottomGates c o)).choose D * (2 ^ Fintype.card κ - 1) ^ D *
+        (2 ^ Fintype.card κ + 1) := by
+  have hcount (w) (hw : w ∈ s) : circuitBottomUnforcedConstCount c (univ.image emb) w = D := by
+    rw [← hs w hw, circuitBottomUnforcedConstCount, circuitBottomGates_eq_outputBottomGates c o]
+    unfold circuitUnforcedConstCount
+    cases h : c.outputs o with
+    | input _ => simp [outputBottomGates_of_input h]
+    | gate _ => simp only [outputBottomGates_of_gate h, unforcedConstGates]
+  have hv := card_image_eval_embedUpdate_vector_le c hd hinj s D hcount
+  rw [circuitBottomGates_eq_outputBottomGates c o, pow_one] at hv
+  let project := fun (v : (κ → Bool) → Fin 1 → Bool) u => v u o
+  have hp := (card_image_le (f := project)).trans hv
+  rwa [image_image] at hp
 
 end Cslib.Circuits.Boolean.WeightedThreshold

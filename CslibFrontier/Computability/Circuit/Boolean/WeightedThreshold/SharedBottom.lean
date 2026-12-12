@@ -174,7 +174,7 @@ theorem card_circuitBottomWeights_le {κ : Type*} [Fintype κ] (c : Circuit sign
 
 /-- The number of bottom gates whose linear threshold function is not forced to a constant outside
 `B` by `w`. -/
-noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
+@[expose] noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
     (B : Finset (Fin n)) (w : Fin n → Bool) : ℕ :=
   #{k ∈ circuitBottomGates c |
     ¬ ForcedToConst (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) B w}
@@ -195,10 +195,11 @@ theorem circuitBottomUnforcedAtMostOneCount_le_circuitBottomUnforcedConstCount
 /-! ### Collapse of every output over the shared bottom weights -/
 
 /-- The single-output circuit with the program of `c` and output `o`. -/
-private def outputCircuit (c : Circuit signature n t) (o : Fin t) : Circuit signature n 1 :=
+@[expose] def outputCircuit (c : Circuit signature n t) (o : Fin t) : Circuit signature n 1 :=
   ⟨c.program, fun _ => c.outputs o⟩
 
-private theorem depth_outputCircuit_le (c : Circuit signature n t) (o : Fin t) :
+/-- Selecting one output never increases the depth. -/
+theorem depth_outputCircuit_le (c : Circuit signature n t) (o : Fin t) :
     (outputCircuit c o).depth ≤ c.depth :=
   (Circuit.depth_le_iff _).mpr fun _ => c.outputDepths_le_depth o
 
