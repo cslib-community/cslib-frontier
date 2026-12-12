@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Logics.SecondOrder.Monadic
 import CslibFrontier.Computability.Complexity.Problems.UCONN
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.CycleSwap
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Tactic.FirstOrder.Simp
 import CslibFrontier.Tactic.LogSpace
 
@@ -244,15 +244,8 @@ private theorem computableInLogSpace_toUGraph {dec : EncodedStructure → Bool}
     (henc : ∀ a, encUGraph (toUGraph a) =
       if dec a then (List.replicate a.card true ++ [false]) ++ a.tables.headD []
       else encUGraph emptyTwoUGraph) :
-    ComputableInLogSpace toUGraph encStructure encUGraph := by
-  have hfields : ComputableInLogSpace (fun a : EncodedStructure => (a.card, a.tables))
-      encStructure encStructureFields :=
-    ComputableInLogSpace.of_eq fun _ => rfl
-  have _ : ComputableInLogSpace EncodedStructure.card encStructure encUnary :=
-    ComputableInLogSpace.fst' hfields
-  have _ : ComputableInLogSpace EncodedStructure.tables encStructure (encList encBits) :=
-    ComputableInLogSpace.snd' hfields
-  exact ComputableInLogSpace.congr
+    ComputableInLogSpace toUGraph encStructure encUGraph :=
+  ComputableInLogSpace.congr
     (by logspace : ComputableInLogSpace
       (fun a : EncodedStructure =>
         if dec a then (List.replicate a.card true ++ [false]) ++ a.tables.headD []

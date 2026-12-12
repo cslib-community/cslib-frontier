@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Foundations.Relation.Transport
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 import CslibFrontier.Tactic.FinIndex
 
@@ -484,15 +485,8 @@ private theorem stconToSTEncoded_mem_iff (I : STCONInstance) :
 
 private theorem computableInLogSpace_stconToSTEncoded :
     ComputableInLogSpace stconToSTEncoded encSTCON encStructure := by
-  refine ComputableInLogSpace.congr (encMid := encProd encUnary (encList encBits))
-    (f := fun I : STCONInstance =>
-      if I.n ≤ 1 then (yesSTEncoded.card, yesSTEncoded.tables)
-      else (I.n, [I.matrix, rawOneHot I.n I.t.val, rawOneHot I.n I.s.val]))
-    ?_ fun I => ?_
-  · unfold rawOneHot
-    fun_prop
-  · unfold stconToSTEncoded
-    split_ifs <;> rfl
+  unfold stconToSTEncoded rawOneHot
+  fun_prop
 
 end STCONToReach
 

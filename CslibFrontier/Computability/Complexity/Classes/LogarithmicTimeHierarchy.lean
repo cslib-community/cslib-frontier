@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 import CslibFrontier.Logics.FirstOrder.Ordered.String
 import CslibFrontier.Tactic.LogSpace
@@ -179,9 +180,8 @@ private theorem encodeString_mem_queryLanguage_iff (φ : (language (wordLanguage
   rw [← heq]
 
 private theorem computableInLogSpace_encodeString {α : Type} (enc : α ↪ List Bool) :
-    ComputableInLogSpace (fun a => encodeString (enc a)) enc encStructure :=
-  ComputableInLogSpace.congr (encMid := encProd encUnary (encList encBits))
-    (f := fun a => ((enc a).length, [enc a])) (by logspace) fun _ => rfl
+    ComputableInLogSpace (fun a => encodeString (enc a)) enc encStructure := by
+  logspace [encodeString]
 
 /-- A problem that agrees, on inputs encoded by words of length at least two, with the preimage
 of a problem in `L` under a logspace map is in `L`, provided the target has a member and a

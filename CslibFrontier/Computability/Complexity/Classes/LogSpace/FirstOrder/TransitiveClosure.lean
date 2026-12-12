@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosu
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.TruthTableClosure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Relation.Transport
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -68,20 +69,6 @@ private abbrev encEnv : (EncodedStructure × List ℕ) ↪ List Bool :=
   encProd encStructure (encList encUnary)
 
 @[local fun_prop]
-private theorem computableInLogSpace_card :
-    ComputableInLogSpace EncodedStructure.card encStructure encUnary :=
-  ComputableInLogSpace.fst'
-    (ComputableInLogSpace.of_eq (f := fun a : EncodedStructure => (a.card, a.tables))
-      (encMid := encStructureFields) fun _ => rfl)
-
-@[local fun_prop]
-private theorem computableInLogSpace_tables :
-    ComputableInLogSpace EncodedStructure.tables encStructure (encList encBits) :=
-  ComputableInLogSpace.snd'
-    (ComputableInLogSpace.of_eq (f := fun a : EncodedStructure => (a.card, a.tables))
-      (encMid := encStructureFields) fun _ => rfl)
-
-@[local fun_prop]
 private theorem computableInLogSpace_listGetD {γ β : Type} {encIn : γ ↪ List Bool}
     {encB : β ↪ List Bool} {l : γ → List β} {i : γ → ℕ} (d : β)
     (hl : ComputableInLogSpace l encIn (encList encB))
@@ -127,7 +114,7 @@ private theorem wellFormed_mem_L {L : Language} (v : Vocabulary L) :
   refine ⟨v.checkShape, ?_, fun a => (v.checkShape_eq_true_iff a).symm⟩
   have hlen : ComputableInLogSpace (fun a : EncodedStructure => a.tables.length)
       encStructure encUnary :=
-    ComputableInLogSpace.listLength.comp computableInLogSpace_tables
+    ComputableInLogSpace.listLength.comp (encStructure_tables_logSpace .id)
   unfold Vocabulary.checkShape
   refine ComputableInLogSpace.bool_and ?_ ?_
   · exact (show ComputableInLogSpace

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Dia
 import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -73,19 +74,12 @@ open Turing.MultiTapeTM Cslib.Complexity FirstOrder Language
 halts on all inputs (outputting `I(w)` for `|w| ≥ 2` and `[]` for `|w| < 2`). -/
 theorem StringQuery.computableInLogSpace_evalTotal {k : ℕ} (I : StringQuery k) :
     ComputableInLogSpace I.evalTotal encBits encBits := by
-  have henc : ComputableInLogSpace encodeString encBits encStructure :=
-    ComputableInLogSpace.congr (encMid := encProd encUnary (encList encBits))
-      (f := fun w : List Bool => (w.length, [w]))
-      (by fun_prop) fun _ => rfl
+  have henc : ComputableInLogSpace encodeString encBits encStructure := by
+    unfold encodeString
+    fun_prop
   have htab : ComputableInLogSpace (fun a : EncodedStructure => a.tables.headD [])
-      encStructure encBits :=
-    have htables : ComputableInLogSpace (fun a : EncodedStructure => a.tables)
-        encStructure (encList encBits) :=
-      ComputableInLogSpace.snd'
-        (ComputableInLogSpace.of_eq (f := fun a : EncodedStructure => (a.card, a.tables))
-          (encMid := encStructureFields) fun _ => rfl)
-    (by fun_prop : ComputableInLogSpace (fun l : List (List Bool) => l.headD [])
-      (encList encBits) encBits).comp htables
+      encStructure encBits := by
+    fun_prop
   have heq : I.evalTotal = fun w =>
       (I.toDomainInterpretation.encodedMap stringVocabulary stringVocabulary
         (encodeString w)).tables.headD [] := funext I.evalTotal_eq_headD

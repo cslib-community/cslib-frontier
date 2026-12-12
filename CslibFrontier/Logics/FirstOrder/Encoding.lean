@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Reduction
 public import CslibFrontier.Logics.FirstOrder.Tuple
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure

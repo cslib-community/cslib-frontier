@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 
 /-!
 # The positions of the bits of an encoded structure
