@@ -26,8 +26,8 @@ This module builds parameter-free `Memory.Prog` subroutines certified over `Basi
    operations while preserving `SmallMemRep` and leaving memory outside
    `[base, base + smallSpaceWhp U V w n_max)` untouched.
 2. **CSR fallback operations (`whpThreshold c ≤ n_max`)**: `csrStepOpGenProg`, executing
-   `csrStepOp c U n_max θ.1 csr op` (`csrQuery`, `csrInsert`, `csrDelete`) fault-free for **every**
-   seed `θ : SeedWhp c U n_max` while preserving `CsrMemRep` and `SeedWhpMemRep`.
+   `csrStepOp c U n_max θ.bkt csr op` (`csrQuery`, `csrInsert`, `csrDelete`) fault-free for
+   **every** seed `θ : SeedWhp c U n_max` while preserving `CsrMemRep` and `SeedWhpMemRep`.
 
 ## Main definitions
 
@@ -1292,7 +1292,7 @@ private theorem csrSplitAndBoundsProg_spec {c U V w n_max base u_val : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem) :
     let prog := csrSplitAndBoundsProg ((mkWhpParams c U V w n_max, base), u_val)
-    let h1 := bktHash c U n_max θ.1
+    let h1 := bktHash c U n_max θ.bkt
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
       (mkCsrRt c U V w n_max base,
@@ -1351,7 +1351,7 @@ private theorem csrPrefixGenProg_invariant {c U V w n_max base u_val : ℕ}
   have hw := henv.2.1
   have hsegb := csr_seg_base_bounds base c U V w n_max
   set M := numBucketsWhp n_max
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
   have hb_lt : b < M := feistelBucket_lt _ _ u_val
   have hread (i : ℕ) (hi : i ≤ M) := CostBoundedStep.readPackedGen (s := s) hw
     (Nat.lt_succ_of_le hi) hsegb.2.2 rfl
@@ -1403,9 +1403,9 @@ private theorem csrPrefixGenProg_spec {c U V w n_max base u_val : ℕ} {θ : See
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict) :
+    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict) :
     let prog := csrPrefixGenProg ((mkWhpParams c U V w n_max, base), u_val)
-    let h1 := bktHash c U n_max θ.1
+    let h1 := bktHash c U n_max θ.bkt
     let b := feistelBucket (bWhp n_max) h1 u_val
     let q_val := keyQuotient (bWhp n_max) u_val
     let lo := csr.fbStart b
@@ -1421,7 +1421,7 @@ private theorem csrPrefixGenProg_spec {c U V w n_max base u_val : ℕ} {θ : See
   obtain ⟨hsb_st, hsb_res, hsb_vp⟩ := csrSplitAndBoundsProg_spec (V := V) (u_val := u_val)
     henv hseed (s := s)
   set M := numBucketsWhp n_max
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
   have hb_lt : b < M := feistelBucket_lt _ _ u_val
   have hlo_hi : csr.fbStart b ≤ csr.fbStart (b + 1) := hv.2.1 b hb_lt
   have hhi_N : csr.fbStart (b + 1) ≤ csr.fbStart M :=
@@ -1675,12 +1675,12 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (op : Dynamic.Op U) (hvalid : Dynamic.valid V n_max dict op) :
     let enc := encodeOpWhp op
     let prog := csrStepOpGenProg (((mkWhpParams c U V w n_max, base), enc.1), enc.2)
     let s' := (Memory.spec 0).clientState s prog
-    let pureOut := csrStepOp c U n_max θ.1 csr op
+    let pureOut := csrStepOp c U n_max θ.bkt csr op
     SeedWhpMemRep base c U w n_max θ s'.mem ∧
     CsrMemRep base c U V w n_max pureOut.1 s'.mem ∧
     s'.frontier = s.frontier ∧
@@ -1693,7 +1693,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   have hseg := csr_seg_disjoint c U V w n_max
   have hsegb := csr_seg_base_bounds base c U V w n_max
   set M := numBucketsWhp n_max
-  set h1 := bktHash c U n_max θ.1
+  set h1 := bktHash c U n_max θ.bkt
   set crt := mkCsrRt c U V w n_max base
   have hmono := fbStart_mono_of_adj hv.2.1
   have hN_le : csr.fbStart M ≤ n_max := hv.2.2.1
