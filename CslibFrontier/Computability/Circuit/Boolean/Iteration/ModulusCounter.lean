@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ResidueAdd
 public import Mathlib.NumberTheory.Chebyshev
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Remainder
-import CslibFrontier.Computability.Circuit.Boolean.Word.ALU
 
 /-!
 # The modular-counter permutation: step circuit, remainders, and exponential lower bounds

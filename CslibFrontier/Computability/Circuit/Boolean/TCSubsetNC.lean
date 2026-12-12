@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
-import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
-import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
-import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
+public import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
+public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
@@ -43,10 +42,11 @@ namespace Unbounded
 
 open Finset
 
-private def majorityCount (total count : ℕ) : Bool := decide ((total + 1) / 2 ≤ count)
+/-- Majority count predicate on `total` wires with `count` true wires. -/
+@[expose] def majorityCount (total count : ℕ) : Bool := decide ((total + 1) / 2 ≤ count)
 
-/-- A strict integer gate realizing majority on the normalized multiplicities. -/
-private noncomputable def smallMajority {N : ℕ} (mult : Fin N → ℕ) : IntThreshold.Op :=
+/-- A strict integer threshold gate realizing majority on the normalized multiplicities `mult`. -/
+@[expose] noncomputable def smallMajority {N : ℕ} (mult : Fin N → ℕ) : IntThreshold.Op :=
   let h := SmallWeights.exists_small_threshold mult (((∑ i, mult i) + 1) / 2)
   ⟨N, h.choose, h.choose_spec.choose⟩
 
@@ -57,35 +57,23 @@ private theorem smallMajority_spec {N : ℕ} (mult : Fin N → ℕ) :
       (smallMajority mult).bias < ∑ i, (smallMajority mult).weight i * ((x i).toNat : ℤ) :=
   (SmallWeights.exists_small_threshold mult (((∑ i, mult i) + 1) / 2)).choose_spec.choose_spec
 
-/-- The factorial weight bound gives a quadratic word-width bound. -/
-private theorem width_smallMajority_le {N K : ℕ} (mult : Fin N → ℕ) (hK : N ≤ K) :
+/-- `smallMajority mult` computes majority with respect to the multiplicities `mult`. -/
+theorem interpretation_smallMajority {N : ℕ} (mult : Fin N → ℕ) (x : Fin N → Bool) :
+    IntThreshold.interpretation (smallMajority mult) x =
+      majorityCount (∑ i, mult i) (multWeight mult x) :=
+  decide_eq_decide.mpr ((smallMajority_spec mult).2.2 x).symm
+
+/-- The factorial weight bound gives a quadratic word-width bound for `smallMajority mult`. -/
+theorem width_smallMajority_le {N K : ℕ} (mult : Fin N → ℕ) (hK : N ≤ K) :
     (smallMajority mult).width ≤ (K + 2) ^ 2 := by
   obtain ⟨hw, hb, _⟩ := smallMajority_spec mult
   have hB : SmallWeights.weightBound N ≤ SmallWeights.weightBound K :=
     Nat.factorial_le (Nat.succ_le_succ hK)
   refine ((smallMajority mult).width_le (B := SmallWeights.weightBound K)
-    (fun i => (hw i).trans (by exact_mod_cast hB)) (hb.trans (by exact_mod_cast hB))).trans ?_
-  rw [Nat.size_le]
-  -- `(2 K + 2) ((K + 1)! + 1) < 2 ^ ((K + 2) ^ 2)`
-  have hfact : (K + 1).factorial ≤ (K + 1) ^ (K + 1) := Nat.factorial_le_pow _
-  have hpow : K + 1 < 2 ^ (K + 1) := Nat.lt_two_pow_self
-  have h1 : (K + 1) ^ (K + 1) ≤ 2 ^ ((K + 1) * (K + 1)) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left hpow.le _
-  have h2 : SmallWeights.weightBound K + 1 ≤ 2 ^ (1 + (K + 1) * (K + 1)) := by
-    have hpos : 0 < 2 ^ ((K + 1) * (K + 1)) := by positivity
-    rw [SmallWeights.weightBound, pow_add, pow_one]
-    omega
-  have h4 : 2 * K + 2 ≤ 2 ^ (K + 1) := by
-    have : K < 2 ^ K := Nat.lt_two_pow_self
-    rw [pow_succ]
-    omega
-  refine lt_of_le_of_lt (Nat.mul_le_mul_right _
-    (show 2 * N + 2 ≤ 2 * K + 2 by omega)) ?_
-  calc (2 * K + 2) * (SmallWeights.weightBound K + 1)
-      ≤ 2 ^ (K + 1) * 2 ^ (1 + (K + 1) * (K + 1)) := Nat.mul_le_mul h4 h2
-    _ = 2 ^ (K + 1 + (1 + (K + 1) * (K + 1))) := by rw [← pow_add]
-    _ < 2 ^ ((K + 2) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
+    (fun i => (hw i).trans (by exact_mod_cast hB)) (hb.trans (by exact_mod_cast hB))).trans
+    (Nat.size_le.mpr ?_)
+  exact lt_of_le_of_lt (Nat.mul_le_mul_right _ (by omega : 2 * N + 2 ≤ 2 * K + 2))
+    (SmallWeights.mul_weightBound_add_lt_two_pow K (by omega : 1 ≤ 2))
 
 /-- Simulate an ordinary gate with its balanced formula and a multiplicity gate with a
 small-weight threshold circuit. -/
@@ -105,7 +93,7 @@ private theorem computes_multDeMorgan (op : MultOp) :
     rw [Subsingleton.elim o 0]
     change (smallMajority mult).deMorganCircuit.eval Boolean.interpretation x 0 = _
     exact ((smallMajority mult).eval_deMorganCircuit x).trans
-      (decide_eq_decide.mpr ((smallMajority_spec mult).2.2 x).symm)
+      (interpretation_smallMajority mult x)
 
 private theorem bounds_multDeMorgan (op : MultOp) {K : ℕ} (h : op.arity ≤ K) :
     (multDeMorgan op).size ≤ 70 * (K + 1) * ((K + 2) ^ 2 + 2) ^ 2 ∧

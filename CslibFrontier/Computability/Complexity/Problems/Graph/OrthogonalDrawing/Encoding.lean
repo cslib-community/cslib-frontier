@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
 public import CslibFrontier.Computability.Geometry.Orthogonal.Encoding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-!
 # Binary encoding of supplied orthogonal drawings
@@ -29,7 +30,10 @@ namespace Cslib.Complexity.Graph
 
 open Turing.MultiTapeTM Orthogonal
 
-/-- Framed vertex positions and incidence routes, with binary signed coordinates. -/
-def encOrthogonalDrawing : OrthogonalDrawing ↪ List Bool := encProd encRoute (encList encRoute)
+/-- Framed vertex positions and incidence routes, with binary signed coordinates:
+`positions` framed as `encRoute`, followed by `routes` as `encList encRoute`. -/
+enc_structure encOrthogonalDrawing : OrthogonalDrawing where
+  positions : encRoute,
+  routes : (encList encRoute)
 
 end Cslib.Complexity.Graph

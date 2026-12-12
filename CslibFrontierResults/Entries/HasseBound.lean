@@ -20,7 +20,7 @@ register_result "hasse-bound-finite-fields" where
     { paper := ChahalSoomroTop2014, theorem := "Hasse inequality", locator := "Section 1, p. 1457" }
   ]
   theorems := [
-    WeierstrassCurve.hasse_bound,
+    Cslib.ForMathlib.WeierstrassCurve.hasse_bound,
     WeierstrassCurve.abs_natCard_point_sub_le
   ]
   review := .agentReviewed

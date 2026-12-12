@@ -97,7 +97,7 @@ open scoped ENNReal NNReal
 
 /-- Event game that outputs `true` iff `sampleNonresidueModPrime n p` returns a value failing
 `isNonresidueModPrime p`. -/
-noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
+@[expose] noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
   (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a
 
 /-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` fails `isNonresidueModPrime p` with
@@ -112,7 +112,7 @@ theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < 
 
 /-- Concrete single-bit decryption-error game for `textbookKeyGen gen`: run a plaintext-choosing
 program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ m`. -/
-noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -123,7 +123,7 @@ noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
 /-- Concrete multi-bit decryption-error game for `textbookKeyGen gen`: run a word-choosing program
 `chooseWord n pk` to select `bits`, encrypt via `encryptWord`, and accept iff
 `decryptWord sk ct ≠ bits`. -/
-noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseWord : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -202,7 +202,7 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
 
 /-- Decryption-error game for a fixed key pair `(⟨p * q, z⟩, ⟨p, q⟩)` and plaintext chooser
 `chooseMsg`. -/
-noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
+@[expose] noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let pk := encProd encNat encNat (d.p * d.q, z)

@@ -27,6 +27,8 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
 * `Cslib.Crypto.Game.le_succProbability_bind_of_support`,
   `Cslib.Crypto.Game.succProbability_bind_le_of_support`: pointwise lower and upper bounds on every
   supported second-stage game transfer to the bound game.
+* `Cslib.Crypto.Game.negligible_advantage_bind`: averaging over a fixed finite distribution
+  preserves negligible distinguishing advantage across supported branches.
 -/
 
 public section
@@ -105,5 +107,19 @@ theorem succProbability_bind_le_of_support {P : Type*} (setup : PMF P) (step : P
   have hle := advantage_bind_le_of_support setup step (fun _ => PMF.pure false) (ε := c)
     fun p hp => by simpa only [advantage_pure_false] using h p hp
   rwa [PMF.bind_const, advantage_pure_false] at hle
+
+/-- Averaging over a fixed finite first-stage distribution preserves negligible distinguishing
+advantage across every supported branch. -/
+theorem negligible_advantage_bind {α : Type*} [Finite α] (d : PMF α) (g₁ g₂ : α → ℕ → Game)
+    (h : ∀ a ∈ d.support, Negligible fun κ => advantage (g₁ a κ) (g₂ a κ)) :
+    Negligible fun κ => advantage (d.bind fun a => g₁ a κ) (d.bind fun a => g₂ a κ) := by
+  classical
+  cases nonempty_fintype α
+  refine negligible_of_le (Negligible.sum (Finset.univ.filter (· ∈ d.support)) fun a ha =>
+    h a (Finset.mem_filter.mp ha).2) fun κ => ?_
+  refine advantage_bind_le_of_support d _ _ fun a ha => ?_
+  rw [Finset.sum_apply]
+  exact Finset.single_le_sum (f := fun x => advantage (g₁ x κ) (g₂ x κ))
+    (fun _ _ => bot_le) (Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩)
 
 end Cslib.Crypto.Game

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRTranslation
 
 /-!
 # Algebraic functional PHP on PCR literal coordinates
@@ -24,11 +25,10 @@ public section
 namespace Cslib.Logic.PL.Algebraic
 
 /-- The algebraic functional pigeonhole constraints on the positive coordinates, followed by
-the complementarity and Boolean axioms on the twin-variable grid. -/
+the complementarity and Boolean axioms on the twin-variable grid (`PC.toPCRSystem`). -/
 @[expose] noncomputable def algFPHPWithTwins (m n : ℕ) (R : Type*) [CommRing R] :
     List (MvPolynomial (Literal (Fin m × Fin n)) R) :=
-  (algFPHPConstraints m n R).map (MvPolynomial.rename fun v => (v, true)) ++
-    PCR.axioms (Fin m × Fin n) R
+  PC.toPCRSystem (algFPHPConstraints m n R)
 
 /-- At complementary Boolean coordinates, the twin system vanishes exactly on the
 Boolean solutions of the original algebraic functional pigeonhole system. -/
@@ -36,14 +36,13 @@ theorem eval_algFPHPWithTwins_eq_zero_iff {m n : ℕ} {R : Type*} [CommRing R]
     (x : Fin m × Fin n → Bool) :
     (∀ p ∈ algFPHPWithTwins m n R, MvPolynomial.eval (Literal.toPolyAssignment R x) p = 0) ↔
       IsBoolSolution (algFPHP m n R) x := by
-  have hpos : (Literal.toPolyAssignment R x) ∘ (fun v => (v, true)) =
-      Cslib.BitString.bitPoint x := by
-    funext v
-    cases h : x v <;> simp [Cslib.BitString.bitPoint, h]
-  rw [isBoolSolution_algFPHP_iff_constraints]
-  simp only [algFPHPWithTwins, IsBoolSolution, List.mem_append, List.mem_map, or_imp, forall_and,
-    forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, MvPolynomial.eval_rename, hpos,
-    and_iff_left_iff_imp]
-  exact fun _ _ hp => PCR.eval_eq_zero_of_mem_axioms x hp
+  rw [algFPHPWithTwins, PC.eval_toPCRSystem_eq_zero_iff, isBoolSolution_algFPHP_iff_constraints]
+
+/-- Twin-variable `algFPHPWithTwins` has the exact same refutation degree as `algFPHP` over every
+commutative ring `R`. -/
+theorem refutableInDegree_algFPHPWithTwins_iff {m n d : ℕ} {R : Type*} [CommRing R] :
+    PC.RefutableInDegree (algFPHPWithTwins m n R) d ↔
+      PC.RefutableInDegree (algFPHP m n R) d := by
+  rw [algFPHPWithTwins, PC.refutableInDegree_toPCRSystem_iff, ← algFPHP_eq_append_boolAxioms]
 
 end Cslib.Logic.PL.Algebraic
