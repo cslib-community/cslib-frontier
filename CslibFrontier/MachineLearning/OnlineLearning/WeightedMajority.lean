@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -32,11 +31,10 @@ reject never outweighs the advice they follow), so the theorem covers every tie-
 rule `weightedMajority`, which breaks ties towards `true`, satisfies it
 (`weightedMajority_mistakes_le`).
 
-The proof is that of [AroraHazanKale2012]: in a round with a mistake, the experts that agreed with
-the prediction were wrong and carry at least half of the weight, so the learner's expected loss is
-at least `1 / 2` and the potential shrinks by the factor `1 - η / 2`. It is phrased through the
-potential inequality `sum_log_le_log_card_add`, with `-ln (1 - η) ≤ η + η ^ 2`
-(`Real.neg_sub_sq_le_log_one_sub`).
+The proof reduces directly to `mw_regret_le_sq`: in every round where weighted majority errs, the
+experts that agreed with the prediction were wrong and carry at least half of the weight, so the
+expected `expertLoss` under `prob (mwFactor η)` is at least `1 / 2`. Since `expertLoss` takes values
+in `{0, 1}`, its square equals itself, so multiplying `mw_regret_le_sq` by `2` gives the bound.
 
 ## Main definitions
 
@@ -74,6 +72,11 @@ variable (advice : ℕ → ι → Bool) (outcome : ℕ → Bool)
 /-- The loss of expert `i` in round `t`: `1` if its advice is wrong, `0` otherwise. -/
 noncomputable def expertLoss (t : ℕ) (i : ι) : ℝ := if advice t i ≠ outcome t then 1 else 0
 
+omit [Fintype ι] in
+@[simp] theorem expertLoss_apply (t : ℕ) (i : ι) :
+    expertLoss advice outcome t i = if advice t i ≠ outcome t then 1 else 0 := by
+  rw [expertLoss]
+
 /-- The weighted majority prediction in round `t`: the bit advised by the larger total weight,
 with ties broken towards `true`. -/
 noncomputable def weightedMajority (η : ℝ) (t : ℕ) : Bool :=
@@ -96,6 +99,35 @@ end
 
 variable {advice : ℕ → ι → Bool} {outcome : ℕ → Bool}
 
+/-- In any round where a weighted-majority prediction `pred t` errs, the experts agreeing with
+`pred t` were wrong and carry at least half the total weight, so the expected `expertLoss` is at
+least `1 / 2`. -/
+private theorem half_le_expected_expertLoss_of_mistake [Nonempty ι] {η : ℝ} (hη : 0 < η)
+    (hη' : η ≤ 1 / 2) {pred : ℕ → Bool} {t : ℕ}
+    (hpred :
+      ∑ i with advice t i ≠ pred t, weight (mwFactor η) (expertLoss advice outcome) t i ≤
+        ∑ i with advice t i = pred t, weight (mwFactor η) (expertLoss advice outcome) t i)
+    (hne : pred t ≠ outcome t) :
+    1 / 2 ≤ ∑ j, prob (mwFactor η) (expertLoss advice outcome) t j *
+      expertLoss advice outcome t j := by
+  set ℓ := expertLoss advice outcome
+  have hφ : ∀ s < t, ∀ j, 0 < mwFactor η (ℓ s j) := fun s _ j => by
+    simp only [ℓ, mwFactor_apply, expertLoss_apply]; split_ifs <;> linarith
+  have hΦ := potential_pos hφ
+  have hsplit := sum_filter_add_sum_filter_not univ (fun j => advice t j = pred t)
+    (weight (mwFactor η) ℓ t)
+  have hfilt : ∑ j, prob (mwFactor η) ℓ t j * ℓ t j =
+      (∑ j with advice t j = pred t, weight (mwFactor η) ℓ t j) / potential (mwFactor η) ℓ t := by
+    rw [sum_filter, sum_div]
+    refine sum_congr rfl fun j _ => ?_
+    have hb : (advice t j ≠ outcome t) ↔ advice t j = pred t := by
+      cases advice t j <;> cases hp : pred t <;> cases ho : outcome t <;>
+        simp [hp, ho] at hne ⊢
+    by_cases hadv : advice t j = pred t <;> simp [prob, ℓ, expertLoss_apply, hb, hadv, hne]
+  rw [hfilt, le_div_iff₀ hΦ, potential]
+  simp only [ne_eq] at hpred
+  linarith
+
 /-- **The weighted majority algorithm** [AroraHazanKale2012, Theorem 1.1]: let `0 < η ≤ 1 / 2`,
 and let `pred` be weighted majority predictions with arbitrary tie-breaking, that is, in each round
 `t < T` the weight of the experts advising against `pred t` is at most that of the experts advising
@@ -109,61 +141,28 @@ theorem wm_mistakes_le {η : ℝ} (hη : 0 < η) (hη' : η ≤ 1 / 2) (pred : �
     (#{t ∈ range T | pred t ≠ outcome t} : ℝ) ≤
       2 * (1 + η) * #{t ∈ range T | advice t i ≠ outcome t} + 2 * log (Fintype.card ι) / η := by
   have : Nonempty ι := ⟨i⟩
-  set ℓ := expertLoss advice outcome with hℓdef
-  have hℓ01 : ∀ s j, ℓ s j = 0 ∨ ℓ s j = 1 := fun s j => (ite_eq_or_eq _ _ _).symm
-  have hηℓ : ∀ s j, η * ℓ s j ≤ 1 / 2 := fun s j => by
-    rcases hℓ01 s j with h | h <;> rw [h] <;> linarith
-  have hφ : ∀ s < T, ∀ j, 0 < mwFactor η (ℓ s j) := fun s _ j => by
-    rw [mwFactor_apply]; linarith [hηℓ s j]
-  have hmaster := sum_log_le_log_card_add hφ i
-  -- the factors of expert `i`: `log (1 - η) ≥ -(η + η ^ 2)` per mistake
+  set ℓ := expertLoss advice outcome
+  have hηℓ : ∀ s < T, ∀ j, η * ℓ s j ≤ 1 / 2 := fun s _ j => by
+    simp only [ℓ, expertLoss_apply]; split_ifs <;> linarith
+  have hmw := mw_regret_le_sq hη hηℓ i
+  have hsq : ∑ t ∈ range T, ℓ t i ^ 2 = ∑ t ∈ range T, ℓ t i :=
+    sum_congr rfl fun t _ => by simp only [ℓ, expertLoss_apply]; split_ifs <;> norm_num
   have hcount_i : ∑ t ∈ range T, ℓ t i = #{t ∈ range T | advice t i ≠ outcome t} := by
-    simp only [hℓdef, expertLoss, sum_boole]
-  have hlow : -((η + η ^ 2) * ∑ t ∈ range T, ℓ t i) ≤
-      ∑ t ∈ range T, log (mwFactor η (ℓ t i)) := by
-    rw [mul_sum, ← sum_neg_distrib]
-    refine sum_le_sum fun t _ => ?_
-    rw [mwFactor_apply]
-    have h := neg_sub_sq_le_log_one_sub (hηℓ t i)
-    rcases hℓ01 t i with h0 | h0 <;> rw [h0] at h ⊢ <;> nlinarith
-  -- in a round with a mistake, the learner's expected loss is at least `1 / 2`
-  have hhalf : ∀ t < T, pred t ≠ outcome t →
-      1 / 2 ≤ ∑ j, prob (mwFactor η) ℓ t j * ℓ t j := by
-    intro t ht hne
-    have hφt : ∀ s < t, ∀ j, 0 < mwFactor η (ℓ s j) := fun s hs => hφ s (by omega)
-    have hΦ := potential_pos hφt
-    have hsplit := sum_filter_add_sum_filter_not univ (fun j => advice t j = pred t)
-      (weight (mwFactor η) ℓ t)
-    have hfilt : ∑ j, prob (mwFactor η) ℓ t j * ℓ t j =
-        (∑ j with advice t j = pred t, weight (mwFactor η) ℓ t j) / potential (mwFactor η) ℓ t := by
-      rw [sum_filter, sum_div]
-      refine sum_congr rfl fun j _ => ?_
-      have hb : (advice t j ≠ outcome t) ↔ advice t j = pred t := by
-        cases hp : pred t <;> cases ho : outcome t <;> simp [hp, ho] at hne ⊢
-      by_cases hadv : advice t j = pred t <;> simp [prob, hℓdef, expertLoss, hb, hadv, hne]
-    rw [hfilt, le_div_iff₀ hΦ, potential]
-    have := hpred t ht
-    simp only [ne_eq] at this
-    linarith
-  -- so the potential shrinks by `1 - η / 2` in every round with a mistake
-  have hup : ∑ t ∈ range T, log (∑ j, prob (mwFactor η) ℓ t j * mwFactor η (ℓ t j)) ≤
-      -(η / 2 * #{t ∈ range T | pred t ≠ outcome t}) := by
-    rw [← sum_boole, mul_sum, ← sum_neg_distrib]
+    simp only [ℓ, expertLoss_apply, sum_boole]
+  have hlow : (1 / 2 : ℝ) * #{t ∈ range T | pred t ≠ outcome t} ≤
+      ∑ t ∈ range T, ∑ j, prob (mwFactor η) ℓ t j * ℓ t j := by
+    rw [← sum_boole, mul_sum]
     refine sum_le_sum fun t ht => ?_
-    have ht' := mem_range.mp ht
-    have hφt : ∀ s < t, ∀ j, 0 < mwFactor η (ℓ s j) := fun s hs => hφ s (by omega)
-    have hpos := sum_prob_mul_pos (ℓ := ℓ) (t := t) fun s hs => hφ s (by omega)
-    rw [sum_prob_mul_mwFactor hφt] at hpos ⊢
-    have hlog := log_le_sub_one_of_pos hpos
-    have hnn : 0 ≤ ∑ j, prob (mwFactor η) ℓ t j * ℓ t j :=
-      sum_nonneg fun j _ => mul_nonneg (prob_nonneg hφt j)
-        (by rcases hℓ01 t j with h | h <;> simp only [h, le_refl, zero_le_one])
-    split_ifs with hm
-    · nlinarith [hhalf t ht' hm]
-    · nlinarith
-  rw [hcount_i] at hlow
-  rw [add_div' _ _ _ hη.ne', le_div_iff₀ hη]
-  nlinarith
+    split_ifs with hne
+    · simpa only [mul_one] using
+        half_le_expected_expertLoss_of_mistake hη hη' (hpred t (mem_range.mp ht)) hne
+    · rw [mul_zero]
+      have hφt : ∀ s < t, ∀ j, 0 < mwFactor η (ℓ s j) := fun s _ j => by
+        simp only [ℓ, mwFactor_apply, expertLoss_apply]; split_ifs <;> linarith
+      exact sum_nonneg fun j _ => mul_nonneg (prob_nonneg hφt j)
+        (by simp only [ℓ, expertLoss_apply]; split_ifs <;> norm_num)
+  rw [hsq, hcount_i] at hmw
+  linarith [show 2 * (log (Fintype.card ι) / η) = 2 * log (Fintype.card ι) / η by ring]
 
 /-- `weightedMajority` follows the advice of the larger total weight. -/
 theorem weightedMajority_spec (η : ℝ) (t : ℕ) :

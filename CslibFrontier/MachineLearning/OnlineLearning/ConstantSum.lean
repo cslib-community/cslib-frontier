@@ -14,7 +14,6 @@ import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Order.Lattice
@@ -212,6 +211,74 @@ private theorem bddAbove_range_ciInf_loss [Finite I] (M : I → J → ℝ) :
   exact (inf'_le (fun i => ∑ j, q.weights j * M i j) (mem_univ i₀)).trans
     (le_of_abs_le (abs_sum_weights_mul_le q (M i₀)))
 
+/-- Coupled horizon-`T` multiplicative-weights self-play state on a `[0, 1]` matrix `M₀`. -/
+private structure CoupledMWRun (I J : Type*) [Fintype I] [Fintype J] (M₀ : I → J → ℝ) (T : ℕ) where
+  ℓ₁ : ℕ → I → ℝ
+  ℓ₂ : ℕ → J → ℝ
+  p : ℕ → I → ℝ
+  q : ℕ → J → ℝ
+  p_eq : p = prob (mwFactor (min √(log (Fintype.card I) / T) (1 / 2))) ℓ₁
+  q_eq : q = prob (mwFactor (min √(log (Fintype.card J) / T) (1 / 2))) ℓ₂
+  ℓ₁_eq : ∀ t i, ℓ₁ t i = ∑ j, q t j * M₀ i j
+  ℓ₂_eq : ∀ t j, ℓ₂ t j = 1 - ∑ i, p t i * M₀ i j
+  ℓ₁_mem : ∀ t i, ℓ₁ t i ∈ Set.Icc (0 : ℝ) 1
+  ℓ₂_mem : ∀ t j, ℓ₂ t j ∈ Set.Icc (0 : ℝ) 1
+  p_nonneg : ∀ t i, 0 ≤ p t i
+  p_sum : ∀ t, ∑ i, p t i = 1
+  q_nonneg : ∀ t j, 0 ≤ q t j
+  q_sum : ∀ t, ∑ j, q t j = 1
+
+/-- Construct the coupled horizon-`T` multiplicative-weights self-play run on `[0, 1]` matrix
+`M₀`. -/
+private noncomputable def mkCoupledMWRun {M₀ : I → J → ℝ}
+    (hM₀ : ∀ i j, M₀ i j ∈ Set.Icc (0 : ℝ) 1) (T : ℕ) : CoupledMWRun I J M₀ T := by
+  set η₁ := min √(log (Fintype.card I) / T) (1 / 2)
+  set η₂ := min √(log (Fintype.card J) / T) (1 / 2)
+  have hη₁_le : η₁ ≤ 1 / 2 := min_le_right _ _
+  have hη₂_le : η₂ ≤ 1 / 2 := min_le_right _ _
+  have hη₁_nn : 0 ≤ η₁ := le_min (sqrt_nonneg _) (by norm_num)
+  have hη₂_nn : 0 ≤ η₂ := le_min (sqrt_nonneg _) (by norm_num)
+  let step : ∀ t : ℕ, (∀ s < t, (I → ℝ) × (J → ℝ)) → (I → ℝ) × (J → ℝ) := fun t prev =>
+    let ℓ₁_pre : ℕ → I → ℝ := fun s => if hs : s < t then (prev s hs).1 else 0
+    let ℓ₂_pre : ℕ → J → ℝ := fun s => if hs : s < t then (prev s hs).2 else 0
+    (fun i => ∑ j, prob (mwFactor η₂) ℓ₂_pre t j * M₀ i j,
+      fun j => 1 - ∑ i, prob (mwFactor η₁) ℓ₁_pre t i * M₀ i j)
+  let run : ℕ → (I → ℝ) × (J → ℝ) := WellFounded.fix Nat.lt_wfRel.wf step
+  let ℓ₁ : ℕ → I → ℝ := fun t => (run t).1
+  let ℓ₂ : ℕ → J → ℝ := fun t => (run t).2
+  let p : ℕ → I → ℝ := prob (mwFactor η₁) ℓ₁
+  let q : ℕ → J → ℝ := prob (mwFactor η₂) ℓ₂
+  have hrun_eq (t : ℕ) :
+      run t = (fun i => ∑ j, q t j * M₀ i j, fun j => 1 - ∑ i, p t i * M₀ i j) := by
+    have hfix : run t = step t (fun s _ => run s) := WellFounded.fix_eq Nat.lt_wfRel.wf step t
+    dsimp only [step] at hfix
+    rw [hfix, prob_congr (ℓ' := ℓ₁) fun s hs => by simp only [ℓ₁, hs, ↓reduceDIte],
+      prob_congr (ℓ' := ℓ₂) fun s hs => by simp only [ℓ₂, hs, ↓reduceDIte]]
+  have hℓ₁_eq (t : ℕ) (i : I) : ℓ₁ t i = ∑ j, q t j * M₀ i j :=
+    congrFun (congrArg Prod.fst (hrun_eq t)) i
+  have hℓ₂_eq (t : ℕ) (j : J) : ℓ₂ t j = 1 - ∑ i, p t i * M₀ i j :=
+    congrFun (congrArg Prod.snd (hrun_eq t)) j
+  have hinv (t : ℕ) :
+      (∀ i, ℓ₁ t i ∈ Set.Icc (0 : ℝ) 1) ∧ (∀ j, ℓ₂ t j ∈ Set.Icc (0 : ℝ) 1) := by
+    induction t using Nat.strong_induction_on with
+    | ind t ih =>
+      have hφ₁ : ∀ s < t, ∀ i, 0 < mwFactor η₁ (ℓ₁ s i) := fun s hs i => by
+        rw [mwFactor_apply]; nlinarith [((ih s hs).1 i).2]
+      have hφ₂ : ∀ s < t, ∀ j, 0 < mwFactor η₂ (ℓ₂ s j) := fun s hs j => by
+        rw [mwFactor_apply]; nlinarith [((ih s hs).2 j).2]
+      refine ⟨fun i =>
+          hℓ₁_eq t i ▸ sum_mul_mem_Icc (prob_nonneg hφ₂) (sum_prob hφ₂) fun j => hM₀ i j,
+        fun j => ?_⟩
+      have h := sum_mul_mem_Icc (prob_nonneg hφ₁) (sum_prob hφ₁) fun i => hM₀ i j
+      exact hℓ₂_eq t j ▸ ⟨sub_nonneg.mpr h.2, sub_le_self _ h.1⟩
+  have hφ₁ (t : ℕ) : ∀ s < t, ∀ i, 0 < mwFactor η₁ (ℓ₁ s i) := fun s _ i => by
+    rw [mwFactor_apply]; nlinarith [((hinv s).1 i).2]
+  have hφ₂ (t : ℕ) : ∀ s < t, ∀ j, 0 < mwFactor η₂ (ℓ₂ s j) := fun s _ j => by
+    rw [mwFactor_apply]; nlinarith [((hinv s).2 j).2]
+  exact ⟨ℓ₁, ℓ₂, p, q, rfl, rfl, hℓ₁_eq, hℓ₂_eq, fun t => (hinv t).1, fun t => (hinv t).2,
+    fun t => prob_nonneg (hφ₁ t), fun t => sum_prob (hφ₁ t),
+    fun t => prob_nonneg (hφ₂ t), fun t => sum_prob (hφ₂ t)⟩
+
 /-- Coupled horizon-`T` multiplicative-weights self-play on `[0, 1]` matrices: running
 `prob (mwFactor η₁)` against `prob (mwFactor η₂)` produces empirical mixed strategies whose
 expected losses are within `2 * (√(ln |I|) + √(ln |J|)) / √T` for every pair `(i, j)`. -/
@@ -224,90 +291,102 @@ private theorem coupledMW_gap_le {M₀ : I → J → ℝ} (hM₀ : ∀ i j, M₀
         ∑ i', p_bar i' * M₀ i' j ≤
           ∑ j', q_bar j' * M₀ i j' +
             2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))) / √(T : ℝ) := by
-  set η₁ := min √(log (Fintype.card I) / T) (1 / 2)
-  set η₂ := min √(log (Fintype.card J) / T) (1 / 2)
-  have hη₁_le : η₁ ≤ 1 / 2 := min_le_right _ _
-  have hη₂_le : η₂ ≤ 1 / 2 := min_le_right _ _
-  have hη₁_nn : 0 ≤ η₁ := le_min (sqrt_nonneg _) (by norm_num)
-  have hη₂_nn : 0 ≤ η₂ := le_min (sqrt_nonneg _) (by norm_num)
-  let step : ∀ t : ℕ, (∀ s < t, (I → ℝ) × (J → ℝ)) → (I → ℝ) × (J → ℝ) := fun t prev =>
-    let ℓ₁_pre : ℕ → I → ℝ := fun s => if hs : s < t then (prev s hs).1 else 0
-    let ℓ₂_pre : ℕ → J → ℝ := fun s => if hs : s < t then (prev s hs).2 else 0
-    let pt := prob (mwFactor η₁) ℓ₁_pre t
-    let qt := prob (mwFactor η₂) ℓ₂_pre t
-    (fun i => ∑ j, qt j * M₀ i j, fun j => 1 - ∑ i, pt i * M₀ i j)
-  let run : ℕ → (I → ℝ) × (J → ℝ) := WellFounded.fix Nat.lt_wfRel.wf step
-  let ℓ₁ : ℕ → I → ℝ := fun t => (run t).1
-  let ℓ₂ : ℕ → J → ℝ := fun t => (run t).2
-  let p : ℕ → I → ℝ := prob (mwFactor η₁) ℓ₁
-  let q : ℕ → J → ℝ := prob (mwFactor η₂) ℓ₂
-  have hrun_eq : ∀ t,
-      run t = (fun i => ∑ j, q t j * M₀ i j, fun j => 1 - ∑ i, p t i * M₀ i j) := fun t => by
-    have hfix : run t = step t (fun s _ => run s) := WellFounded.fix_eq Nat.lt_wfRel.wf step t
-    dsimp only [step] at hfix
-    rw [hfix, prob_congr (ℓ' := ℓ₁) fun s hs => by simp only [ℓ₁, hs, ↓reduceDIte],
-      prob_congr (ℓ' := ℓ₂) fun s hs => by simp only [ℓ₂, hs, ↓reduceDIte]]
-  have hℓ₁_eq : ∀ t i, ℓ₁ t i = ∑ j, q t j * M₀ i j :=
-    fun t => congrFun (congrArg Prod.fst (hrun_eq t))
-  have hℓ₂_eq : ∀ t j, ℓ₂ t j = 1 - ∑ i, p t i * M₀ i j :=
-    fun t => congrFun (congrArg Prod.snd (hrun_eq t))
-  have hinv : ∀ t,
-      (∀ i, ℓ₁ t i ∈ Set.Icc (0 : ℝ) 1) ∧ (∀ j, ℓ₂ t j ∈ Set.Icc (0 : ℝ) 1) ∧
-      (∀ i, 0 ≤ p t i) ∧ ∑ i, p t i = 1 ∧
-      (∀ j, 0 ≤ q t j) ∧ ∑ j, q t j = 1 := by
-    intro t
-    induction t using Nat.strong_induction_on with
-    | ind t ih =>
-      have hφ₁ : ∀ s < t, ∀ i, 0 < mwFactor η₁ (ℓ₁ s i) := fun s hs i => by
-        rw [mwFactor_apply]; nlinarith [((ih s hs).1 i).2]
-      have hφ₂ : ∀ s < t, ∀ j, 0 < mwFactor η₂ (ℓ₂ s j) := fun s hs j => by
-        rw [mwFactor_apply]; nlinarith [((ih s hs).2.1 j).2]
-      have hp0 : ∀ i, 0 ≤ p t i := prob_nonneg hφ₁
-      have hp1 : ∑ i, p t i = 1 := sum_prob hφ₁
-      have hq0 : ∀ j, 0 ≤ q t j := prob_nonneg hφ₂
-      have hq1 : ∑ j, q t j = 1 := sum_prob hφ₂
-      refine ⟨fun i => hℓ₁_eq t i ▸ sum_mul_mem_Icc hq0 hq1 fun j => hM₀ i j, fun j => ?_,
-        hp0, hp1, hq0, hq1⟩
-      have h := sum_mul_mem_Icc hp0 hp1 fun i => hM₀ i j
-      exact hℓ₂_eq t j ▸ ⟨sub_nonneg.mpr h.2, sub_le_self _ h.1⟩
+  let R := mkCoupledMWRun hM₀ T
   have hT_pos : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have hsT : 0 < √(T : ℝ) := sqrt_pos.mpr hT_pos
-  refine ⟨averageProb p T, averageProb q T,
-    averageProb_nonneg (fun t _ => (hinv t).2.2.1),
-    sum_averageProb hT (fun t _ => (hinv t).2.2.2.1),
-    averageProb_nonneg (fun t _ => (hinv t).2.2.2.2.1),
-    sum_averageProb hT (fun t _ => (hinv t).2.2.2.2.2), fun i j => ?_⟩
-  have hr₁ := mw_regret_le_sqrt_of_mem_Icc (T := T) (fun s _ => (hinv s).1) i
-  have hr₂ := mw_regret_le_sqrt_of_mem_Icc (T := T) (fun s _ => (hinv s).2.1) j
-  have hround_sum : ∀ t, (∑ i', p t i' * ℓ₁ t i') + (∑ j', q t j' * ℓ₂ t j') = 1 := fun t => by
-    simp only [hℓ₁_eq, hℓ₂_eq, mul_sub, mul_one, sum_sub_distrib]
-    linarith [sum_mul_sum_comm (p t) (q t) M₀, (hinv t).2.2.2.2.2]
-  have htot : (∑ t ∈ range T, ∑ i', p t i' * ℓ₁ t i') +
-      (∑ t ∈ range T, ∑ j', q t j' * ℓ₂ t j') = T := by
-    rw [← sum_add_distrib, sum_congr rfl fun t _ => hround_sum t]
-    simp only [sum_const, card_range, nsmul_eq_mul, mul_one]
-  have hcum₁ : ∑ t ∈ range T, ℓ₁ t i = (T : ℝ) * ∑ j', averageProb q T j' * M₀ i j' := by
-    simp only [hℓ₁_eq, sum_averageProb_mul, mul_div_cancel₀ _ hT_pos.ne']
-  have hcum₂ : ∑ t ∈ range T, ℓ₂ t j = (T : ℝ) - (T : ℝ) * ∑ i', averageProb p T i' * M₀ i' j := by
-    simp only [hℓ₂_eq, sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, mul_one,
+  refine ⟨averageProb R.p T, averageProb R.q T,
+    averageProb_nonneg (fun t _ => R.p_nonneg t), sum_averageProb hT (fun t _ => R.p_sum t),
+    averageProb_nonneg (fun t _ => R.q_nonneg t), sum_averageProb hT (fun t _ => R.q_sum t),
+    fun i j => ?_⟩
+  have hr₁ := R.p_eq ▸ mw_regret_le_sqrt_of_mem_Icc (T := T) (fun s _ => R.ℓ₁_mem s) i
+  have hr₂ := R.q_eq ▸ mw_regret_le_sqrt_of_mem_Icc (T := T) (fun s _ => R.ℓ₂_mem s) j
+  have htot : (∑ t ∈ range T, ∑ i', R.p t i' * R.ℓ₁ t i') +
+      (∑ t ∈ range T, ∑ j', R.q t j' * R.ℓ₂ t j') = T := by
+    have hstep (t : ℕ) : (∑ i', R.p t i' * R.ℓ₁ t i') + (∑ j', R.q t j' * R.ℓ₂ t j') = 1 := by
+      simp only [R.ℓ₁_eq, R.ℓ₂_eq, mul_sub, mul_one, sum_sub_distrib, R.q_sum]
+      linarith [sum_mul_sum_comm (R.p t) (R.q t) M₀]
+    rw [← sum_add_distrib, sum_congr rfl fun t _ => hstep t, sum_const, card_range,
+      nsmul_eq_mul, mul_one]
+  have hcum₁ : ∑ t ∈ range T, R.ℓ₁ t i = (T : ℝ) * ∑ j', averageProb R.q T j' * M₀ i j' := by
+    simp only [R.ℓ₁_eq, sum_averageProb_mul, mul_div_cancel₀ _ hT_pos.ne']
+  have hcum₂ : ∑ t ∈ range T, R.ℓ₂ t j =
+      (T : ℝ) - (T : ℝ) * ∑ i', averageProb R.p T i' * M₀ i' j := by
+    simp only [R.ℓ₂_eq, sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, mul_one,
       sum_averageProb_mul, mul_div_cancel₀ _ hT_pos.ne']
-  have hsum_reg : (T : ℝ) * ∑ i', averageProb p T i' * M₀ i' j ≤
-      (T : ℝ) * ∑ j', averageProb q T j' * M₀ i j' +
-        (2 * √(T * log (Fintype.card I)) + 2 * √(T * log (Fintype.card J))) := by
-    dsimp only [p, q, η₁, η₂] at htot; linarith
   have hrad : (2 * √(T * log (Fintype.card I)) + 2 * √(T * log (Fintype.card J))) / T =
       2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))) / √(T : ℝ) := by
+    have hsT : √(T : ℝ) ≠ 0 := (sqrt_pos.mpr hT_pos).ne'
     rw [sqrt_mul hT_pos.le, sqrt_mul hT_pos.le]
     calc (2 * (√(T : ℝ) * √(log (Fintype.card I))) +
-          2 * (√(T : ℝ) * √(log (Fintype.card J)))) / T
+            2 * (√(T : ℝ) * √(log (Fintype.card J)))) / T
         = √(T : ℝ) * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J)))) /
-            (√(T : ℝ) * √(T : ℝ)) := by
-            rw [mul_self_sqrt hT_pos.le]
-            ring
-      _ = 2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))) / √(T : ℝ) :=
-            mul_div_mul_left _ _ hsT.ne'
-  have hdiv := div_le_div_of_nonneg_right hsum_reg hT_pos.le
+            (√(T : ℝ) * √(T : ℝ)) := by rw [mul_self_sqrt hT_pos.le]; ring
+      _ = _ := mul_div_mul_left _ _ hsT
+  have hdiv := div_le_div_of_nonneg_right (by linarith :
+    (T : ℝ) * ∑ i', averageProb R.p T i' * M₀ i' j ≤
+      (T : ℝ) * ∑ j', averageProb R.q T j' * M₀ i j' +
+        (2 * √(T * log (Fintype.card I)) + 2 * √(T * log (Fintype.card J)))) hT_pos.le
   rwa [add_div, mul_div_cancel_left₀ _ hT_pos.ne', mul_div_cancel_left₀ _ hT_pos.ne', hrad] at hdiv
+
+/-- Weak minimax inequality `max_q min_i ⟨q, M i⟩ ≤ min_p max_j ⟨p, M · j⟩`. -/
+private theorem ciSup_ciInf_le_ciInf_ciSup (M : I → J → ℝ) :
+    (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) ≤
+      ⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j := by
+  have : Nonempty (StdSimplex ℝ I) := ‹Nonempty I›.map StdSimplex.single
+  have : Nonempty (StdSimplex ℝ J) := ‹Nonempty J›.map StdSimplex.single
+  refine ciSup_le fun q => le_ciInf fun p => ?_
+  rw [← inf'_univ_eq_ciInf, ← sup'_univ_eq_ciSup]
+  calc (univ.inf' univ_nonempty fun i => ∑ j, q.weights j * M i j)
+      = ∑ i, p.weights i * (univ.inf' univ_nonempty fun i' => ∑ j, q.weights j * M i' j) := by
+        rw [← sum_mul, p.total_of_fintype, one_mul]
+    _ ≤ ∑ i, p.weights i * ∑ j, q.weights j * M i j :=
+        sum_le_sum fun i _ => mul_le_mul_of_nonneg_left
+          (inf'_le (fun i' => ∑ j, q.weights j * M i' j) (mem_univ i)) (p.weights_nonneg i)
+    _ = ∑ j, q.weights j * ∑ i, p.weights i * M i j := (sum_mul_sum_comm _ _ _).symm
+    _ ≤ ∑ j, q.weights j * (univ.sup' univ_nonempty fun j' => ∑ i, p.weights i * M i j') :=
+        sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
+          (le_sup' (fun j' => ∑ i, p.weights i * M i j') (mem_univ j)) (q.weights_nonneg j)
+    _ = univ.sup' univ_nonempty fun j' => ∑ i, p.weights i * M i j' := by
+        rw [← sum_mul, q.total_of_fintype, one_mul]
+
+/-- Quantitative `O(1 / √T)` minimax duality gap from coupled multiplicative-weights play on the
+affine rescaling of `M` into `[0, 1]`. -/
+private theorem ciInf_ciSup_le_add_of_coupledMW (M : I → J → ℝ) {T : ℕ} (hT : 0 < T) :
+    let B := (∑ i : I, ∑ j : J, |M i j|) + 1
+    let C := 2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))))
+    (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) ≤
+      (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) + C / √(T : ℝ) := by
+  intro B C
+  have hB : 0 < B := by
+    have : 0 ≤ ∑ i : I, ∑ j : J, |M i j| :=
+      sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _
+    linarith
+  let M₀ : I → J → ℝ := fun i j => (M i j + B) / (2 * B)
+  have hM₀ : ∀ i j, M₀ i j ∈ Set.Icc (0 : ℝ) 1 := fun i j => by
+    have habs : |M i j| ≤ ∑ i' : I, ∑ j' : J, |M i' j'| :=
+      (single_le_sum (f := fun j' : J => |M i j'|) (fun _ _ => abs_nonneg _) (mem_univ j)).trans
+        (single_le_sum (f := fun i' : I => ∑ j' : J, |M i' j'|)
+          (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ i))
+    have h2B : 0 < 2 * B := mul_pos zero_lt_two hB
+    exact ⟨div_nonneg (by linarith [neg_le_of_abs_le habs]) h2B.le,
+      (div_le_one h2B).mpr (by linarith [le_of_abs_le habs])⟩
+  obtain ⟨p_bar, q_bar, hp0, hp1, hq0, hq1, hle₀⟩ := coupledMW_gap_le hM₀ hT
+  have hpair (i : I) (j : J) :
+      ∑ i', p_bar i' * M i' j ≤ ∑ j', q_bar j' * M i j' + C / √(T : ℝ) := by
+    have hM_eq (i' : I) (j' : J) : M i' j' = 2 * B * M₀ i' j' - B := by
+      simp only [M₀, mul_div_cancel₀ _ (mul_pos zero_lt_two hB).ne', add_sub_cancel_right]
+    simp only [hM_eq, mul_sub, mul_left_comm _ (2 * B), sum_sub_distrib, ← mul_sum, ← sum_mul,
+      hp1, hq1, one_mul]
+    have hmul := mul_le_mul_of_nonneg_left (hle₀ i j) (mul_nonneg zero_le_two hB.le)
+    rw [mul_add (2 * B), ← mul_div_assoc] at hmul
+    linarith
+  let sp := StdSimplex.ofFintype p_bar hp0 hp1
+  let sq := StdSimplex.ofFintype q_bar hq0 hq1
+  have hsup_inf : (⨆ j : J, ∑ i, sp.weights i * M i j) ≤
+      (⨅ i : I, ∑ j, sq.weights j * M i j) + C / √(T : ℝ) := by
+    rw [← sup'_univ_eq_ciSup, ← inf'_univ_eq_ciInf]
+    exact Finset.sup'_le _ _ fun j _ => sub_le_iff_le_add.mp
+      (Finset.le_inf' univ_nonempty _ fun i _ => sub_le_iff_le_add.mpr (hpair i j))
+  linarith [ciInf_le (bddBelow_range_ciSup_loss M) sp, le_ciSup (bddAbove_range_ciInf_loss M) sq]
 
 /-- **Online-learning proof of von Neumann's minimax identity**
 [BlumMansour2007AGT, §4.4.2, pp. 89–90]:
@@ -317,76 +396,21 @@ proved via coupled `mwFactor` self-play and `T → ∞` without LP duality or Si
 theorem ciSup_ciInf_eq_ciInf_ciSup (M : I → J → ℝ) :
     (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) =
       ⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j := by
-  have : Nonempty (StdSimplex ℝ I) := ‹Nonempty I›.map StdSimplex.single
-  have : Nonempty (StdSimplex ℝ J) := ‹Nonempty J›.map StdSimplex.single
-  apply le_antisymm
-  · refine ciSup_le fun q => le_ciInf fun p => ?_
-    rw [← inf'_univ_eq_ciInf, ← sup'_univ_eq_ciSup]
-    calc (univ.inf' univ_nonempty fun i => ∑ j, q.weights j * M i j)
-        = ∑ i, p.weights i * (univ.inf' univ_nonempty fun i' => ∑ j, q.weights j * M i' j) := by
-          rw [← sum_mul, p.total_of_fintype, one_mul]
-      _ ≤ ∑ i, p.weights i * ∑ j, q.weights j * M i j :=
-          sum_le_sum fun i _ => mul_le_mul_of_nonneg_left
-            (inf'_le (fun i' => ∑ j, q.weights j * M i' j) (mem_univ i)) (p.weights_nonneg i)
-      _ = ∑ j, q.weights j * ∑ i, p.weights i * M i j := (sum_mul_sum_comm _ _ _).symm
-      _ ≤ ∑ j, q.weights j * (univ.sup' univ_nonempty fun j' => ∑ i, p.weights i * M i j') :=
-          sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
-            (le_sup' (fun j' => ∑ i, p.weights i * M i j') (mem_univ j)) (q.weights_nonneg j)
-      _ = univ.sup' univ_nonempty fun j' => ∑ i, p.weights i * M i j' := by
-          rw [← sum_mul, q.total_of_fintype, one_mul]
-  · set Bmax := ∑ i : I, ∑ j : J, |M i j|
-    have hBmax_nn : 0 ≤ Bmax := sum_nonneg fun i _ => sum_nonneg fun j _ => abs_nonneg _
-    set B := Bmax + 1
-    have hB : 0 < B := by linarith
-    let M₀ : I → J → ℝ := fun i j => (M i j + B) / (2 * B)
-    have hM₀ : ∀ i j, M₀ i j ∈ Set.Icc (0 : ℝ) 1 := fun i j => by
-      have habs : |M i j| ≤ Bmax := by
-        calc |M i j| ≤ ∑ j' : J, |M i j'| :=
-              single_le_sum (f := fun j' : J => |M i j'|) (fun _ _ => abs_nonneg _) (mem_univ j)
-          _ ≤ Bmax :=
-              single_le_sum (f := fun i' : I => ∑ j' : J, |M i' j'|)
-                (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ i)
-      have h2B : 0 < 2 * B := mul_pos zero_lt_two hB
-      exact ⟨div_nonneg (by linarith [neg_le_of_abs_le habs]) h2B.le,
-        (div_le_one h2B).mpr (by linarith [le_of_abs_le habs])⟩
-    set C := 2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))))
-    have hgap : ∀ T : ℕ, 0 < T →
-        (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) ≤
-          (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) + C / √(T : ℝ) := by
-      intro T hT
-      obtain ⟨p_bar, q_bar, hp0, hp1, hq0, hq1, hle₀⟩ := coupledMW_gap_le hM₀ hT
-      let sp := StdSimplex.ofFintype p_bar hp0 hp1
-      let sq := StdSimplex.ofFintype q_bar hq0 hq1
-      have hpair : ∀ (i : I) (j : J),
-          ∑ i', p_bar i' * M i' j ≤ ∑ j', q_bar j' * M i j' + C / √(T : ℝ) := fun i j => by
-        have hM_eq (i' : I) (j' : J) : M i' j' = 2 * B * M₀ i' j' - B := by
-          simp only [M₀, mul_div_cancel₀ _ (mul_pos zero_lt_two hB).ne', add_sub_cancel_right]
-        simp only [hM_eq, mul_sub, mul_left_comm _ (2 * B), sum_sub_distrib, ← mul_sum,
-          ← sum_mul, hp1, hq1, one_mul]
-        have hmul := mul_le_mul_of_nonneg_left (hle₀ i j) (mul_nonneg zero_le_two hB.le)
-        rw [mul_add (2 * B), ← mul_div_assoc] at hmul
-        linarith
-      have hsup_inf : (⨆ j : J, ∑ i, sp.weights i * M i j) ≤
-          (⨅ i : I, ∑ j, sq.weights j * M i j) + C / √(T : ℝ) := by
-        rw [← sup'_univ_eq_ciSup, ← inf'_univ_eq_ciInf]
-        exact Finset.sup'_le _ _ fun j _ => sub_le_iff_le_add.mp
-          (Finset.le_inf' univ_nonempty _ fun i _ => sub_le_iff_le_add.mpr (hpair i j))
-      linarith [ciInf_le (bddBelow_range_ciSup_loss M) sp,
-        le_ciSup (bddAbove_range_ciInf_loss M) sq]
-    by_contra! hlt
-    set δ := (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) -
-      ⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j
-    have hδ : 0 < δ := sub_pos.mpr hlt
-    obtain ⟨T, hT_gt⟩ := exists_nat_gt ((C / δ) ^ 2 + 1)
-    have hT_pos : 0 < T :=
-      Nat.cast_pos.mp ((add_pos_of_nonneg_of_pos (sq_nonneg _) zero_lt_one).trans hT_gt)
-    have hsT : C / δ < √(T : ℝ) := by
-      have h1 : (C / δ) ^ 2 < T := by linarith
-      calc C / δ ≤ √((C / δ) ^ 2) := le_sqrt_of_sq_le le_rfl
-        _ < √(T : ℝ) := sqrt_lt_sqrt (sq_nonneg _) h1
-    have hC_lt : C / √(T : ℝ) < δ := (div_lt_iff₀ (sqrt_pos.mpr (Nat.cast_pos.mpr hT_pos))).mpr
-      (by linarith [(div_lt_iff₀ hδ).mp hsT])
-    linarith [hgap T hT_pos]
+  refine le_antisymm (ciSup_ciInf_le_ciInf_ciSup M) ?_
+  by_contra! hlt
+  set δ := (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) -
+    ⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j
+  have hδ : 0 < δ := sub_pos.mpr hlt
+  set B := (∑ i : I, ∑ j : J, |M i j|) + 1
+  set C := 2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))))
+  obtain ⟨T, hT_gt⟩ := exists_nat_gt ((C / δ) ^ 2 + 1)
+  have hT_pos : 0 < T :=
+    Nat.cast_pos.mp ((add_pos_of_nonneg_of_pos (sq_nonneg _) zero_lt_one).trans hT_gt)
+  have hsT : C / δ < √(T : ℝ) :=
+    (le_sqrt_of_sq_le le_rfl).trans_lt (sqrt_lt_sqrt (sq_nonneg _) (by linarith))
+  have hC_lt : C / √(T : ℝ) < δ := (div_lt_iff₀ (sqrt_pos.mpr (Nat.cast_pos.mpr hT_pos))).mpr
+    (by linarith [(div_lt_iff₀ hδ).mp hsT])
+  linarith [ciInf_ciSup_le_add_of_coupledMW M hT_pos]
 
 /-- **Attained minimax value via coupled no-regret learning**
 [BlumMansour2007AGT, §4.4.2, pp. 89–90]: combining `ciSup_ciInf_eq_ciInf_ciSup` with compactness of

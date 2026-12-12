@@ -15,6 +15,7 @@ import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.Analysis.SpecialFunctions.Exponential
 
 /-!
 # Polynomial bounds on the real exponential
@@ -37,6 +38,7 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 ## Main results
 
 * `Real.exp_neg_le_one_sub_add_sq_div_two`: `exp (-x) ≤ 1 - x + x² / 2` for `0 ≤ x`.
+* `Real.exp_le_one_add_add_exp_one_sub_two_mul_sq`: `exp x ≤ 1 + x + (e - 2) x²` for `x ∈ [0, 1]`.
 * `Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`: `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for
   every real `x`.
 * `Real.exp_neg_two_le_one_third`: `exp (-2) ≤ 1 / 3`.
@@ -62,6 +64,34 @@ theorem exp_neg_le_one_sub_add_sq_div_two {x : ℝ} (hx : 0 ≤ x) :
   rw [exp_neg, inv_le_iff_one_le_mul₀ (exp_pos x)]
   nlinarith [sq_nonneg x, exp_pos x,
     mul_le_mul_of_nonneg_left hq (show (0 : ℝ) ≤ 1 - x + x ^ 2 / 2 by nlinarith)]
+
+/-- Sharp scalar estimate `exp x ≤ 1 + x + (e - 2) x²` for `x ∈ [0, 1]`, obtained directly by
+bounding `x ^ (n + 2) ≤ x ^ 2` termwise in the exponential power series. -/
+theorem exp_le_one_add_add_exp_one_sub_two_mul_sq {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    exp x ≤ 1 + x + (exp 1 - 2) * x ^ 2 := by
+  have hsum_x : HasSum (fun n : ℕ => x ^ n / n.factorial) (exp x) := by
+    simpa only [Real.exp_eq_exp_ℝ, smul_eq_mul, inv_mul_eq_div] using
+      NormedSpace.exp_series_hasSum_exp' (𝕂 := ℝ) x
+  have hsum_1 : HasSum (fun n : ℕ => (1 : ℝ) ^ n / n.factorial) (exp 1) := by
+    simpa only [Real.exp_eq_exp_ℝ, smul_eq_mul, inv_mul_eq_div] using
+      NormedSpace.exp_series_hasSum_exp' (𝕂 := ℝ) (1 : ℝ)
+  have htail_x := (hasSum_nat_add_iff' 2).mpr hsum_x
+  have htail_1 := (hasSum_nat_add_iff' 2).mpr hsum_1
+  have hinit_x : (∑ i ∈ Finset.range 2, x ^ i / (i.factorial : ℝ)) = 1 + x := by
+    simp [Finset.sum_range_succ, Nat.factorial]
+  have hinit_1 : (∑ i ∈ Finset.range 2, (1 : ℝ) ^ i / (i.factorial : ℝ)) = 2 := by
+    norm_num [Finset.sum_range_succ, Nat.factorial]
+  rw [hinit_x] at htail_x
+  rw [hinit_1] at htail_1
+  have hle : (∑' n : ℕ, x ^ (n + 2) / (n + 2).factorial) ≤
+      x ^ 2 * ∑' n : ℕ, (1 : ℝ) ^ (n + 2) / (n + 2).factorial := by
+    rw [← tsum_mul_left]
+    refine Summable.tsum_le_tsum (fun n => ?_) htail_x.summable (htail_1.summable.mul_left (x ^ 2))
+    rw [one_pow, pow_add x n 2, mul_comm (x ^ n) (x ^ 2), mul_div_assoc]
+    exact mul_le_mul_of_nonneg_left
+      (div_le_div_of_nonneg_right (pow_le_one₀ hx0 hx1) (Nat.cast_nonneg _)) (sq_nonneg x)
+  rw [htail_x.tsum_eq, htail_1.tsum_eq] at hle
+  linarith
 
 /-- `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for every real `x`; equivalently
 `log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`. Proved by showing

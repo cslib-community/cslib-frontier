@@ -11,10 +11,13 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Algebra.Module.Defs
+public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Algebra.BigOperators.Module
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Abel
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 
 /-!
 # Truncation, telescoping and summation by parts for finite sums
@@ -23,7 +26,10 @@ A finite-vector sum agrees with a shorter range sum when all omitted summands va
 `Finset.sum_range_mul_blocks` splits a range into consecutive blocks, and
 `Finset.sum_range_mul_div` sums a function that is constant on each block.
 `Finset.two_mul_sum_range_natCast_succ` computes the sum of the first positive integers
-without division.
+without division. `Finset.sum_div_sqrt_cumsum_le` and `Finset.fixed_step_sq_sum_le`
+bound telescoping sums of inverse square roots of cumulative sums and fixed-step square sums.
+`Fin.sum_filter_lt_eq_sum_fin`, `Fin.sum_ite_lt_eq_sum_fin`, and `Fin.card_filter_lt` reindex
+prefix subsets `{s : Fin n | s.val < m}` onto `Fin m`.
 `sum_univ_adjacent_differences` telescopes differences along a sequence of indexed pairs.
 `sum_univ_smul_by_parts_prefix` and `sum_univ_smul_by_parts_tail` express summation by parts
 using cumulative sums from the left or from the right.
@@ -61,7 +67,84 @@ theorem Finset.two_mul_sum_range_natCast_succ {R : Type*} [Semiring R] (n : ℕ)
   push_cast at hcast
   exact hcast
 
+/-- Telescoping square-root bound for cumulative sums: for any nonnegative sequence `a : ℕ → ℝ`
+and `ε ≥ 0`,
+`∑ t ∈ range T, a t / √(ε + ∑ s ∈ range (t + 1), a s) ≤ 2 * (√(ε + ∑ t ∈ range T, a t) - √ε)`.
+Works even at `ε = 0` when an initial prefix of `a` vanishes (using `0 / 0 = 0`). -/
+theorem Finset.sum_div_sqrt_cumsum_le {a : ℕ → ℝ} (ha : ∀ t, 0 ≤ a t) {ε : ℝ} (hε : 0 ≤ ε)
+    (T : ℕ) :
+    ∑ t ∈ range T, a t / Real.sqrt (ε + ∑ s ∈ range (t + 1), a s) ≤
+      2 * (Real.sqrt (ε + ∑ t ∈ range T, a t) - Real.sqrt ε) := by
+  let S (t : ℕ) := ε + ∑ s ∈ range t, a s
+  calc
+    _ ≤ ∑ t ∈ range T, 2 * (Real.sqrt (S (t + 1)) - Real.sqrt (S t)) := by
+      refine sum_le_sum fun t _ => ?_
+      have hS₀ : 0 ≤ S t := add_nonneg hε (sum_nonneg fun s _ => ha s)
+      have hS₁ : S (t + 1) = S t + a t := by simp only [S, sum_range_succ, add_assoc]
+      have hSn : 0 ≤ S (t + 1) := hS₁.symm ▸ add_nonneg hS₀ (ha t)
+      change a t / Real.sqrt (S (t + 1)) ≤ _
+      rcases hSn.eq_or_lt with h0 | hpos
+      · obtain ⟨ha0, hS0⟩ : a t = 0 ∧ S t = 0 := ⟨by linarith [ha t], by linarith [ha t]⟩
+        simp [ha0, hS0, ← h0]
+      · rw [div_le_iff₀ (Real.sqrt_pos.mpr hpos)]
+        nlinarith [Real.sq_sqrt hpos.le, Real.sq_sqrt hS₀,
+          sq_nonneg (Real.sqrt (S (t + 1)) - Real.sqrt (S t))]
+    _ = _ := by
+      rw [← mul_sum, sum_range_sub (fun t => Real.sqrt (S t)) T]
+      simp [S]
+
+/-- Fixed-step `O(G * B * √T)` balance for a finite sum of squares: with `c = B / (G * √T)`,
+`0 ≤ d ≤ B`, and `0 ≤ g t ≤ G` for `t < T` (`T > 0`),
+`d ^ 2 / (2 * c) + c / 2 * ∑ t < T, (g t) ^ 2 ≤ G * B * √T`. -/
+theorem Finset.fixed_step_sq_sum_le {B G d : ℝ} {g : ℕ → ℝ} {T : ℕ}
+    (hB : 0 < B) (hG : 0 < G) (hT : 0 < T) (hd0 : 0 ≤ d) (hd : d ≤ B)
+    (hg0 : ∀ t < T, 0 ≤ g t) (hg : ∀ t < T, g t ≤ G) :
+    let c := B / (G * Real.sqrt (T : ℝ))
+    d ^ 2 / (2 * c) + c / 2 * ∑ t ∈ range T, (g t) ^ 2 ≤ G * B * Real.sqrt (T : ℝ) := by
+  intro c
+  have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
+  have hsT : 0 < Real.sqrt (T : ℝ) := Real.sqrt_pos.mpr hTr
+  have hGs : 0 < G * Real.sqrt (T : ℝ) := mul_pos hG hsT
+  have hc : 0 < c := div_pos hB hGs
+  have hc_mul : c * (G * Real.sqrt (T : ℝ)) = B := div_mul_cancel₀ B hGs.ne'
+  have h1 : d ^ 2 / (2 * c) ≤ G * B * Real.sqrt (T : ℝ) / 2 := by
+    calc d ^ 2 / (2 * c) ≤ B ^ 2 / (2 * c) :=
+          div_le_div_of_nonneg_right (pow_le_pow_left₀ hd0 hd 2) (by positivity)
+      _ = G * B * Real.sqrt (T : ℝ) / 2 := by
+          rw [div_eq_iff (by positivity)]
+          linear_combination B * hc_mul.symm
+  have hsum : ∑ t ∈ range T, (g t) ^ 2 ≤ (T : ℝ) * G ^ 2 :=
+    (sum_le_sum fun t ht =>
+      pow_le_pow_left₀ (hg0 t (mem_range.mp ht)) (hg t (mem_range.mp ht)) 2).trans_eq (by simp)
+  have h2 : c / 2 * ((T : ℝ) * G ^ 2) = G * B * Real.sqrt (T : ℝ) / 2 := by
+    have hTsq : (T : ℝ) = Real.sqrt (T : ℝ) * Real.sqrt (T : ℝ) := (Real.mul_self_sqrt hTr.le).symm
+    linear_combination (G * Real.sqrt (T : ℝ) / 2) * hc_mul + (c / 2 * G ^ 2) * hTsq
+  linarith [mul_le_mul_of_nonneg_left hsum (div_nonneg hc.le zero_le_two)]
+
 namespace Fin
+
+/-- Reindex a sum over `{s : Fin n | s.val < m}` (`m ≤ n`) as a sum over `Fin m`. -/
+theorem sum_filter_lt_eq_sum_fin {M : Type*} [AddCommMonoid M] {m n : ℕ} (hm : m ≤ n)
+    (f : Fin n → M) :
+    ∑ s ∈ univ.filter (fun s : Fin n => (s : ℕ) < m), f s =
+      ∑ r : Fin m, f ⟨r.val, r.isLt.trans_le hm⟩ :=
+  (sum_bij (fun (r : Fin m) _ => ⟨r.val, r.isLt.trans_le hm⟩)
+    (fun r _ => mem_filter.mpr ⟨mem_univ _, r.isLt⟩)
+    (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
+    (fun s hs => ⟨⟨s.val, (mem_filter.mp hs).2⟩, mem_univ _, rfl⟩)
+    (fun _ _ => rfl)).symm
+
+/-- Reindex a sum over `s : Fin n` guarded by `s.val < m` (`m ≤ n`) as a sum over `Fin m`. -/
+theorem sum_ite_lt_eq_sum_fin {M : Type*} [AddCommMonoid M] {m n : ℕ} (hm : m ≤ n)
+    (f : Fin n → M) :
+    ∑ s : Fin n, (if (s : ℕ) < m then f s else 0) =
+      ∑ r : Fin m, f ⟨r.val, r.isLt.trans_le hm⟩ := by
+  rw [← sum_filter, sum_filter_lt_eq_sum_fin hm f]
+
+/-- The number of `s : Fin n` with `s.val < m` (`m ≤ n`) is `m`. -/
+theorem card_filter_lt {m n : ℕ} (hm : m ≤ n) :
+    (univ.filter fun s : Fin n => (s : ℕ) < m).card = m := by
+  simpa [sum_const] using sum_filter_lt_eq_sum_fin hm (fun _ : Fin n => (1 : ℕ))
 
 /-- A sum over `Fin n` of a function vanishing from `k` on is a sum over `range k`. -/
 theorem sum_eq_sum_range_of_eq_zero {M : Type*} [AddCommMonoid M] {n k : ℕ} (hk : k ≤ n)
