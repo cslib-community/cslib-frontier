@@ -38,7 +38,8 @@ van der Waerden and first proved by Egorychev [Egorychev1981] and Falikman [Fali
 This file formalizes Gurvits's proof via real-stable polynomials and polynomial capacity
 [Gurvits2008], following the exposition of Laurent and Schrijver [LaurentSchrijver2010]:
 
-1. A real multivariate polynomial `p` is *real-stable* (`MvPolynomial.IsRealStable`) if either
+1. A real multivariate polynomial `p` is *real-stable*
+   (`Cslib.ForMathlib.MvPolynomial.IsRealStable`) if either
    `p = 0` or `p(z) ≠ 0` whenever every coordinate `z_i` lies in the open upper half-plane
    `{z : ℂ | 0 < z.im}`.
 2. Its *capacity* (`MvPolynomial.capacity`) is
@@ -81,6 +82,7 @@ This file formalizes Gurvits's proof via real-stable polynomials and polynomial 
 public section
 
 open Finset Filter Topology
+open Cslib.ForMathlib.MvPolynomial (IsRealStable)
 
 namespace MvPolynomial
 
@@ -272,8 +274,8 @@ private theorem coeff_sum_C_mul_rayPoly {n : ℕ}
 
 /-- Setting `X 0 = 0` preserves real stability for polynomials with nonnegative coefficients. -/
 private theorem isRealStable_coeff_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
-    ((finSuccEquiv ℝ n p).coeff 0).IsRealStable := by
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) :
+    IsRealStable ((finSuccEquiv ℝ n p).coeff 0) := by
   set q := (finSuccEquiv ℝ n p).coeff 0
   by_cases hq0 : q = 0
   · exact Or.inl hq0
@@ -330,7 +332,7 @@ private theorem isRealStable_coeff_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)
 /-- The leading `X 0`-coefficient of a real-stable nonnegative-coefficient polynomial does not
 vanish on the open upper half-plane (when nonzero). -/
 private theorem leadingCoeff_finSuccEquiv_ne_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
     {w : Fin n → ℂ} (hw : ∀ j, 0 < (w j).im) :
     MvPolynomial.aeval w (finSuccEquiv ℝ n p).leadingCoeff ≠ 0 := by
   rcases hs with rfl | hs
@@ -409,8 +411,8 @@ private theorem leadingCoeff_finSuccEquiv_ne_zero {n : ℕ} {p : MvPolynomial (F
 /-- The partial derivative `pderiv 0 p` preserves real stability for polynomials with nonnegative
 coefficients. -/
 private theorem isRealStable_pderiv_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
-    (pderiv 0 p).IsRealStable := by
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) :
+    IsRealStable (pderiv 0 p) := by
   by_cases hpd : pderiv 0 p = 0
   · exact Or.inl hpd
   have hp0 : p ≠ 0 := by rintro rfl; exact hpd (map_zero _)
@@ -476,8 +478,8 @@ private theorem isRealStable_pderiv_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1
 /-- The operator `p ↦ (finSuccEquiv ℝ n p).coeff 1` (i.e. `(∂p / ∂X_0)|_{X_0 = 0}`) preserves real
 stability for polynomials with nonnegative coefficients. -/
 theorem isRealStable_coeff_one_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
-    ((finSuccEquiv ℝ n p).coeff 1).IsRealStable := by
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) :
+    IsRealStable ((finSuccEquiv ℝ n p).coeff 1) := by
   have heq : (finSuccEquiv ℝ n p).coeff 1 = (finSuccEquiv ℝ n (pderiv 0 p)).coeff 0 := by
     ext m
     rw [finSuccEquiv_coeff_coeff, finSuccEquiv_coeff_coeff, coeff_pderiv]
@@ -494,7 +496,7 @@ theorem isRealStable_coeff_one_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n 
 /-- For a nonzero real-stable polynomial `p` with nonnegative coefficients and strictly positive
 `x : Fin n → ℝ`, the univariate slice `t ↦ p(t, x)` splits over `ℝ` with all roots nonpositive. -/
 private theorem slice_splits_nonpos_roots {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
     {x : Fin n → ℝ} (hx : ∀ j, 0 < x j) :
     let g := Polynomial.map (MvPolynomial.eval x) (finSuccEquiv ℝ n p)
     g ≠ 0 ∧ g.Splits ∧ ∀ r ∈ g.roots, r ≤ 0 := by
@@ -656,7 +658,7 @@ private theorem univariate_gurvits {g : Polynomial ℝ} {m : ℕ} {c : ℝ}
 `n + 1` variables with nonnegative coefficients and `X 0`-degree at most `D ≥ 1`, differentiating in
 `X 0` and setting `X 0 = 0` multiplies the capacity by at least `((D - 1) / D) ^ (D - 1)`. -/
 theorem capacity_step_of_degree_le {n D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hD1 : 1 ≤ D)
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hD1 : 1 ≤ D)
     (hD : ∀ d, p.coeff d ≠ 0 → d 0 ≤ D) :
     (((D - 1 : ℕ) : ℝ) / (D : ℝ)) ^ (D - 1) * p.capacity ≤
       ((finSuccEquiv ℝ n p).coeff 1).capacity := by
@@ -704,7 +706,7 @@ theorem capacity_step_of_degree_le {n D : ℕ} {p : MvPolynomial (Fin (n + 1)) �
 `n + 1` variables with nonnegative coefficients, differentiating in `X 0` and setting `X 0 = 0`
 multiplies the capacity by at least `(n / (n + 1)) ^ n`. -/
 private theorem capacity_step {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hhom : p.IsHomogeneous (n + 1)) :
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hhom : p.IsHomogeneous (n + 1)) :
     ((n : ℝ) / ((n + 1 : ℕ) : ℝ)) ^ n * p.capacity ≤
       ((finSuccEquiv ℝ n p).coeff 1).capacity := by
   simpa only [Nat.add_sub_cancel] using
@@ -721,7 +723,7 @@ degree-`n` real-stable polynomial `p` in `n` variables with nonnegative coeffici
 `(n! / n ^ n) * p.capacity ≤ p.coeff (1, …, 1)`. -/
 theorem factorial_div_pow_mul_capacity_le_coeff :
     ∀ {n : ℕ} {p : MvPolynomial (Fin n) ℝ},
-      p.IsRealStable → (∀ m, 0 ≤ p.coeff m) → p.IsHomogeneous n →
+      IsRealStable p → (∀ m, 0 ≤ p.coeff m) → p.IsHomogeneous n →
       ((n.factorial : ℝ) / (n : ℝ) ^ n) * p.capacity ≤
         p.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1)
   | 0, p, _, hnn, _ => by
@@ -743,7 +745,7 @@ theorem factorial_div_pow_mul_capacity_le_coeff :
     simpa [h0eq] using hcap
   | n + 1, p, hs, hnn, hhom => by
     set q : MvPolynomial (Fin n) ℝ := (finSuccEquiv ℝ n p).coeff 1
-    have hq_rs : q.IsRealStable := isRealStable_coeff_one_finSuccEquiv hs hnn
+    have hq_rs : IsRealStable q := isRealStable_coeff_one_finSuccEquiv hs hnn
     have hq_nn : ∀ m, 0 ≤ q.coeff m := fun m => by
       rw [finSuccEquiv_coeff_coeff]; exact hnn _
     have hq_hom : q.IsHomogeneous n := by
@@ -916,7 +918,7 @@ theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     rfl
 
 private theorem rowLinearProd_isRealStable {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
-    (hA : A ∈ doublyStochastic ℝ (Fin n)) : (rowLinearProd A).IsRealStable := by
+    (hA : A ∈ doublyStochastic ℝ (Fin n)) : IsRealStable (rowLinearProd A) := by
   refine Or.inr fun z hz => ?_
   rw [rowLinearProd, map_prod]
   refine Finset.prod_ne_zero_iff.2 fun i _ => ?_

@@ -16,8 +16,8 @@ public import Mathlib.Data.List.Basic
 ## Main results
 
 * `List.foldl_take_invariant`: an index-dependent invariant holds after every prefix of a fold.
-* `List.foldl_keep_fst`: folding a step that keeps the first component of a pair preserves that
-  component and folds over the second.
+* `List.foldl_keep_fst`, `List.foldl_fixedContext`: folding a step that keeps the first component
+  of a pair preserves that component and lifts through an accumulator map.
 * `List.foldr_ite_eq_of_mem`: a chain of equality tests selects the branch of a contained tag,
   regardless of duplicates or fallback. Used by finite-control certificates.
 * `List.foldl_or_eq`, `List.foldl_min_add_eq`: folding a disjunction is `List.any`, and folding a
@@ -63,6 +63,21 @@ theorem List.foldl_keep_fst {ι π α : Type*} (step : π → α → ι → α)
   induction xs generalizing init with
   | nil => rfl
   | cons _ _ ih => exact ih _
+
+/-- A left fold whose step keeps a fixed context `c` on every element of `ws`, and acts on the
+accumulator through `φ` as `step'` does, is after `φ` the fold of `step'`. -/
+theorem List.foldl_fixedContext {γ α β ι : Type*} (step : γ × α → ι → γ × α) (φ : α → β)
+    (step' : β → ι → β) (c : γ) {ws : List ι}
+    (hstep : ∀ acc, ∀ w ∈ ws, (step (c, acc) w).1 = c ∧ φ (step (c, acc) w).2 = step' (φ acc) w)
+    (acc : α) :
+    φ (ws.foldl step (c, acc)).2 = ws.foldl step' (φ acc) := by
+  induction ws generalizing acc with
+  | nil => rfl
+  | cons w ws ih =>
+    have hw := hstep acc w List.mem_cons_self
+    rw [List.foldl_cons, List.foldl_cons,
+      show step (c, acc) w = (c, (step (c, acc) w).2) from Prod.ext hw.1 rfl,
+      ih (fun a x hx => hstep a x (List.mem_cons_of_mem w hx)), hw.2]
 
 /-- A chain of equality tests selects a contained tag, regardless of duplicates or fallback. -/
 theorem List.foldr_ite_eq_of_mem {Tag Value : Type*} [DecidableEq Tag]

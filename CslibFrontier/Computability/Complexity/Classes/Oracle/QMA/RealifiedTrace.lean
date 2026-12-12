@@ -95,8 +95,8 @@ oracle queries contribute none. -/
 @[expose] def realHadamardCount : UnitaryOracleCircuit → ℕ
   | [] => 0
   | .gate (true, _) :: gs => realHadamardCount gs + 2
-  | .gate (false, (true, _, _)) :: gs => realHadamardCount gs + 1
-  | .gate (false, (false, _, _)) :: gs => realHadamardCount gs
+  | .gate (false, ⟨true, _, _⟩) :: gs => realHadamardCount gs + 1
+  | .gate (false, ⟨false, _, _⟩) :: gs => realHadamardCount gs
   | .query _ :: gs => realHadamardCount gs
 
 private abbrev RealUInst := GateCode ⊕ UnitaryOracleQueryCode

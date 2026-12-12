@@ -604,6 +604,40 @@ example :
     (fun _ => 2) (fun _ => d23) (fun _ => d23BadTriple) (fun _ _ => 1)
     (n₀ := 0) (r₀ := ()) rfl (by rw [d23_order_eq]; exact half_lt_self (by positivity))
 
+/-- External-`module` transparency check: `chaumPedersenZeroProver` unfolds definitionally
+through ordinary public imports (no `import all`). -/
+example (k : ℕ → ℕ)
+    (c₀ : ∀ i : ℕ × schnorrGroups.Desc, Fin (k i.1) → ZMod (schnorrGroups.order i.2))
+    (i : ℕ × schnorrGroups.Desc) (yWord sWord cWord : List Bool) :
+    (schnorrGroups.chaumPedersenZeroProver k c₀).commit i yWord =
+      (let vWord := undelimit (dropDelimited yWord)
+       let wWord := dropDelimited (dropDelimited yWord)
+       let ts := (List.range (k i.1)).map fun j =>
+         let e := schnorrGroups.order i.2 - if h : j < k i.1 then (c₀ i ⟨j, h⟩).val else 0
+         encProd encBits encBits
+           (schnorrGroups.smul (i.2, e, vWord), schnorrGroups.smul (i.2, e, wWord))
+       pure (encList encBits ts, [])) ∧
+    (schnorrGroups.chaumPedersenZeroProver k c₀).respond i sWord cWord =
+      pure (encList encBits (List.replicate (k i.1) (encNat 0))) :=
+  ⟨rfl, rfl⟩
+
+/-- External `module` callers can also inspect `chaumPedersenZeroProver`'s encoded commitment and
+response directly via `chaumPedersenZeroProver_commit_eq` and `chaumPedersenZeroProver_respond_eq`:
+with `c₀ = 0`, the prover commits to the encoded group-identity pair `(0, 0)` on every coordinate
+and responds `0` regardless of state and challenge words. -/
+example (k : ℕ → ℕ) (i : ℕ × schnorrGroups.Desc)
+    (u v w : schnorrGroups.Carrier i.2) (sWord cWord : List Bool) :
+    (schnorrGroups.chaumPedersenZeroProver k (fun _ _ => 0)).commit i
+        (schnorrGroups.chaumPedersenEncoding.statement i (u, v, w)) =
+      pure ((schnorrGroups.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
+        (fun _ => (0, 0)), []) ∧
+    (schnorrGroups.chaumPedersenZeroProver k (fun _ _ => 0)).respond i sWord cWord =
+      pure
+        ((schnorrGroups.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
+  refine ⟨?_, schnorrGroups.chaumPedersenZeroProver_respond_eq k (fun _ _ => 0) i sWord cWord⟩
+  simpa only [neg_zero, zero_smul] using
+    schnorrGroups.chaumPedersenZeroProver_commit_eq k (fun _ _ => 0) i u v w
+
 private noncomputable def d23StmtMix (_ : ℕ) :
     PMF (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) :=
   (PMF.uniformOfFintype Bool).map fun b => if b then d23GoodTriple else d23BadTriple

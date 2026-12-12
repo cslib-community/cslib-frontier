@@ -148,23 +148,6 @@ private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemirin
     ringHom_ext (fun r => by simp [shift]) fun i => by simp [shift_X]
   exact RingHom.congr_fun h p
 
-private theorem map_truncateTotalDegree {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (D : ℕ) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (truncateTotalDegree D p) =
-      truncateTotalDegree D (MvPolynomial.map φ p) := by
-  ext m
-  simp only [coeff_map, coeff_truncateTotalDegree, apply_ite φ, map_zero]
-
-private theorem map_lastVariableEquiv {R S : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (N : ℕ) (p : MvPolynomial (Fin (N + 1)) R) :
-    (lastVariableEquiv R N p).map (MvPolynomial.map φ) =
-      lastVariableEquiv S N (MvPolynomial.map φ p) := by
-  have h : (Polynomial.mapRingHom (MvPolynomial.map φ)).comp (lastVariableEquiv R N).toRingHom =
-      (lastVariableEquiv S N).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp) fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp
-  exact RingHom.congr_fun h p
-
 private theorem map_iterate_derivative {A B : Type*} [CommSemiring A] [CommSemiring B]
     (φ : A →+* B) (j : ℕ) (p : Polynomial A) :
     (Polynomial.derivative^[j] p).map φ = Polynomial.derivative^[j] (p.map φ) := by
@@ -407,7 +390,8 @@ theorem exists_border_root_formula_of_generator_vanishing {K L : Type*} [Field K
       have hpos : 1 ≤ 2 ^ a * (a + 1) := Nat.mul_pos (Nat.two_pow_pos a) (Nat.succ_pos a)
       exact (nodeCount_ofSparse_X_or_C_le_two hXCL).trans (by omega)
   · rw [SPFormula.polynomial_substFormula]
-    simpa only [Fs, SPFormula.polynomial_ofSparse, G_L] using happrox.aeval_map_C G
+    simpa only [Fs, SPFormula.polynomial_ofSparse, G_L] using
+      happrox.aeval fun j => approximates_map_C (G j)
 
 /-! ### Characteristic-zero constant-depth border root extraction -/
 
@@ -538,7 +522,8 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
   change Approximates (rename (immVarEquiv ν δ) G.polynomial) (imm K ν δ)
   rw [← rename_polynomial_immFormula (K := K) ν, MvPolynomial.rename_eq_aeval,
     MvPolynomial.rename_eq_aeval]
-  simpa only [map_X, Function.comp_def] using hG.aeval_map_C (fun v => X (immVarEquiv ν δ v))
+  simpa only [map_X, Function.comp_def] using
+    hG.aeval fun v => approximates_map_C (X (immVarEquiv ν δ v))
 
 private theorem unfold_poly_le {n c Δ B : ℕ} (hn : 2 ≤ n) (hB : B ≤ n ^ c) {δ : ℕ}
     (hδ : δ ≤ Δ) : (B + n + 1) ^ (2 * δ + 1) ≤ n ^ ((c + 2) * (2 * Δ + 1)) := by

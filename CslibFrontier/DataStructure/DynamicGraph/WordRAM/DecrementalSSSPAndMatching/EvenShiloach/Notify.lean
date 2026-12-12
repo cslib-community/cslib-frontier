@@ -44,7 +44,7 @@ for Even–Shiloach decremental shortest paths [EvenShiloach1981].
 
 ## References
 
-* [S. Even and Y. Shiloach, *An On-Line Edge-Deletion Problem*][EvenShiloach1981]
+* [Y. Shiloach and S. Even, *An On-Line Edge-Deletion Problem*][EvenShiloach1981]
 * [M. L. Fredman and R. E. Tarjan, *Fibonacci heaps and their uses in improved network
   optimization algorithms*][FredmanTarjan1987]
 -/

@@ -18,23 +18,23 @@ open Cslib Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
 
 -- `S` on qubit `0` and `Λ(S)` on qubits `1, 0` are well formed on two qubits; a repeated qubit,
 -- two controls, or a qubit outside the register are not.
-example : PhaseGateCode.WellFormed 2 (true, false, 0, []) := by decide
-example : PhaseGateCode.WellFormed 2 (true, true, 0, [1]) := by decide
-example : ¬PhaseGateCode.WellFormed 2 (true, false, 0, [0]) := by decide
-example : ¬PhaseGateCode.WellFormed 3 (true, false, 0, [1, 2]) := by decide
-example : ¬PhaseGateCode.WellFormed 2 (true, false, 2, []) := by decide
+example : PhaseGateCode.WellFormed 2 (true, ⟨false, 0, []⟩) := by decide
+example : PhaseGateCode.WellFormed 2 (true, ⟨true, 0, [1]⟩) := by decide
+example : ¬PhaseGateCode.WellFormed 2 (true, ⟨false, 0, [0]⟩) := by decide
+example : ¬PhaseGateCode.WellFormed 3 (true, ⟨false, 0, [1, 2]⟩) := by decide
+example : ¬PhaseGateCode.WellFormed 2 (true, ⟨false, 2, []⟩) := by decide
 
 -- The translation keeps gate codes, writes `S` as `H, CNOT, H, CNOT` on the encoding qubit, and
 -- `Λ(S)⁻¹` as `Toffoli, H, Toffoli, H`.
-example : PhaseGateCode.toRealCodes 2 [(false, true, 0, []), (true, false, 1, [])] =
-    [(true, 0, []), (true, 2, []), (false, 2, [1]), (true, 2, []), (false, 2, [1])] := rfl
-example : PhaseGateCode.toRealCodes 2 [(true, true, 0, [1])] =
-    [(false, 2, [0, 1]), (true, 2, []), (false, 2, [0, 1]), (true, 2, [])] := rfl
+example : PhaseGateCode.toRealCodes 2 [(false, ⟨true, 0, []⟩), (true, ⟨false, 1, []⟩)] =
+    [⟨true, 0, []⟩, ⟨true, 2, []⟩, ⟨false, 2, [1]⟩, ⟨true, 2, []⟩, ⟨false, 2, [1]⟩] := rfl
+example : PhaseGateCode.toRealCodes 2 [(true, ⟨true, 0, [1]⟩)] =
+    [⟨false, 2, [0, 1]⟩, ⟨true, 2, []⟩, ⟨false, 2, [0, 1]⟩, ⟨true, 2, []⟩] := rfl
 
 /-! ### The phase gate and its real simulation -/
 
 /-- `S|1⟩ = i|1⟩`. -/
-theorem run_phase : Circuit.run (Circuit.ofPhaseCodes 1 [(true, false, 0, [])]) ![true] =
+theorem run_phase : Circuit.run (Circuit.ofPhaseCodes 1 [(true, ⟨false, 0, []⟩)]) ![true] =
     Complex.I • ket ![true] := by
   obtain ⟨k, e, he, -⟩ := PhaseGateCode.exists_toPlacedGate?_eq_ctrlPhase (m := 1) (inv := false)
     (t := 0) (cs := []) (by decide)
@@ -42,9 +42,9 @@ theorem run_phase : Circuit.run (Circuit.ofPhaseCodes 1 [(true, false, 0, [])]) 
 
 -- The real simulation stores the imaginary amplitude `i` of `|1⟩` on the encoding qubit: it maps
 -- `|1 0⟩` (real part one) to `|1 1⟩` (imaginary part one).
-example : Circuit.run (Circuit.ofCodes 2 (PhaseGateCode.toRealCodes 1 [(true, false, 0, [])]))
+example : Circuit.run (Circuit.ofCodes 2 (PhaseGateCode.toRealCodes 1 [(true, ⟨false, 0, []⟩)]))
     ![true, false] = ket ![true, true] := by
-  have h := (PhaseGateCode.realSimulates_toRealCodes (m := 1) (gs := [(true, false, 0, [])])
+  have h := (PhaseGateCode.realSimulates_toRealCodes (m := 1) (gs := [(true, ⟨false, 0, []⟩)])
     (by decide)).run_snoc_false ![true]
   have h₁ : (Fin.snoc ![true] false : Fin 2 → Bool) = ![true, false] := by
     funext i
@@ -66,7 +66,7 @@ example : Circuit.run (Circuit.ofCodes 2 (PhaseGateCode.toRealCodes 1 [(true, fa
 /-- The family that applies `S` to the first input bit, on one qubit more than the input. -/
 def phaseFirst : UniformPhaseCircuitFamily where
   width n := n + 1
-  gates _ := [(true, false, 0, [])]
+  gates _ := [(true, ⟨false, 0, []⟩)]
   computableInPolyTime_width := by fun_prop
   computableInPolyTime_gates := ComputableInPolyTime.const _
   le_width n := Nat.le_succ n
@@ -80,7 +80,7 @@ theorem acceptProb_phaseFirst (x : List Bool) :
     phaseFirst.acceptProb x = if x.headD false then 1 else 0 := by
   obtain ⟨k, e, he, -⟩ := PhaseGateCode.exists_toPlacedGate?_eq_ctrlPhase
     (m := x.length + 1) (inv := false) (t := 0) (cs := []) ⟨by simp, by simp, by simp⟩
-  change measureProb (Circuit.run (Circuit.ofPhaseCodes (x.length + 1) [(true, false, 0, [])])
+  change measureProb (Circuit.run (Circuit.ofPhaseCodes (x.length + 1) [(true, ⟨false, 0, []⟩)])
     (inputState _ x)) (accepting _) = _
   simp only [Circuit.ofPhaseCodes, List.filterMap_cons, he, List.filterMap_nil, Circuit.run,
     Circuit.eval_cons, Circuit.eval_nil, PlacedGate.eval_ctrlPhase_ket, measureProb_smul,

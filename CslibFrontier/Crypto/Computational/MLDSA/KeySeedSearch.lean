@@ -397,6 +397,7 @@ theorem changed_keySeed_le (C : QuantumSigningForger) (s : Level) (H : Xofs)
 
 /-- Measure the selected coherent address of the background device. Test whether the XOR
 response at that address would change if the 128-byte key expansion were installed. -/
+@[expose]
 noncomputable def keySeedQueryHit (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (a b n j : ℕ) : Game := do
   let rows ← PMF.uniformOfFintype (SigningMaskSeeds n)

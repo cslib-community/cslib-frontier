@@ -93,7 +93,7 @@ structure AuthTriple.HasZeroDelta (tr : AuthTriple q m) : Prop where
 
 /-- Sample a fresh uniform authenticated Beaver triple `(⟨a⟩, ⟨b⟩, ⟨c⟩)` with `δ = 0` under
 global MAC key `alpha : ZMod q`, using uniform additive value and MAC shares. -/
-noncomputable def sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
+@[expose] noncomputable def sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
     ProbComp (AuthTriple q m) := do
   let aVal ← ProbComp.uniform (Fin m → ZMod q)
   let bVal ← ProbComp.uniform (Fin m → ZMod q)
@@ -135,7 +135,7 @@ theorem map_toTripleShares_sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod
     (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod q) (fun _ => ZMod q)).symm
 
 /-- Sample independent fresh uniform valid Beaver triples for every multiplication gate in `p`. -/
-noncomputable def sampleProgramTriples (q m : ℕ) [NeZero q]
+@[expose] noncomputable def sampleProgramTriples (q m : ℕ) [NeZero q]
     {size : ℕ} (p : Program (arithSignature (ZMod q)) inCount size) (alpha : ZMod q) :
     ProbComp (ProgramMulGate p → AuthTriple q m) :=
   ProbComp.sampleEach (fun (_ : ProgramMulGate p) => sampleAuthTriple q m alpha)

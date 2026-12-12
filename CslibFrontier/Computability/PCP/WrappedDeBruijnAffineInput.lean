@@ -14,8 +14,6 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnConstraintTerms
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.CharP.Algebra
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -648,7 +646,7 @@ theorem exists_wrappedDeBruijnCompiledAffineInput_constraint (clockTail : List B
 
 /-- The two alphabet words `false` and `true` decode to `0` and `1` in the compiled field, so
 they name distinct symbols whenever that field is a field. -/
-private theorem injective_wrappedDeBruijnCNFAlphabet {modulusTail : List Bool}
+theorem injective_wrappedDeBruijnCNFAlphabet {modulusTail : List Bool}
     [Fact (Irreducible (polyOfBits (modulusTail ++ [true])))] :
     Function.Injective fun j : Fin 2 =>
       fieldOfBits (modulusBasis modulusTail) (([[false], [true]]).getD j []) := by

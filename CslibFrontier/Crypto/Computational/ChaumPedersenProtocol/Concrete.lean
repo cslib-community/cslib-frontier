@@ -45,7 +45,9 @@ Chaum–Pedersen Sigma protocol family `PrimeOrderGroupFamily.chaumPedersenProbF
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.chaumPedersenZeroProver`: explicit word-reading prover that
-  guesses a fixed challenge tuple `c₀` and responds `0` in `k`-fold parallel Chaum–Pedersen.
+  guesses a fixed challenge tuple `c₀` and responds `0` in `k`-fold parallel Chaum–Pedersen
+  (exposed, with defining equations `chaumPedersenZeroProver_commit_eq` and
+  `chaumPedersenZeroProver_respond_eq`).
 
 ## Main results
 
@@ -195,7 +197,7 @@ section BoundaryRefutations
 /-- Explicit word-reading prover that reads `(v, w)` from its input statement word, guesses a fixed
 challenge tuple `c₀ i` in `k i.1`-fold parallel Chaum–Pedersen, computes commitment words
 `(-c₀ i j • v, -c₀ i j • w)` via `F.smul`, and responds `0` on every coordinate. -/
-def chaumPedersenZeroProver (k : ℕ → ℕ)
+@[expose] def chaumPedersenZeroProver (k : ℕ → ℕ)
     (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2)) :
     MaliciousProver (ℕ × F.Desc) where
   commit i yWord :=
@@ -220,13 +222,15 @@ theorem isPPT_chaumPedersenZeroProver {k : ℕ → ℕ}
   commit := by realize_ppt [chaumPedersenZeroProver, chaumPedersenEncoding]
   respond := by realize_ppt [chaumPedersenZeroProver, chaumPedersenEncoding]
 
-private theorem chaumPedersenZeroProver_commit_eq (k : ℕ → ℕ)
+/-- On an encoded Chaum–Pedersen statement `(u, v, w)`, the commitment stage of
+`F.chaumPedersenZeroProver k c₀` deterministically returns the `k`-fold parallel commitment
+encoding of `fun j => (-c₀ i j • v, -c₀ i j • w)` together with an empty state word. -/
+theorem chaumPedersenZeroProver_commit_eq (k : ℕ → ℕ)
     (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
-    (i : ℕ × F.Desc) (y : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2) :
-    (F.chaumPedersenZeroProver k c₀).commit i (F.chaumPedersenEncoding.statement i y) =
+    (i : ℕ × F.Desc) (u v w : F.Carrier i.2) :
+    (F.chaumPedersenZeroProver k c₀).commit i (F.chaumPedersenEncoding.statement i (u, v, w)) =
       pure ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
-        (fun j => (-c₀ i j • y.2.1, -c₀ i j • y.2.2)), []) := by
-  obtain ⟨u, v, w⟩ := y
+        (fun j => (-c₀ i j • v, -c₀ i j • w)), []) := by
   have hvy : undelimit (dropDelimited (F.chaumPedersenEncoding.statement i (u, v, w))) =
       F.encode i.2 v := by
     simp [chaumPedersenEncoding, encodeEmbedding]
@@ -260,10 +264,13 @@ private theorem chaumPedersenZeroProver_commit_eq (k : ℕ → ℕ)
   dsimp only [chaumPedersenZeroProver]
   rw [hvy, hwy, hlist, hrhs]
 
-private theorem chaumPedersenZeroProver_respond_eq (k : ℕ → ℕ)
+/-- For every state word `sWord` and challenge word `cWord`, the response stage of
+`F.chaumPedersenZeroProver k c₀` deterministically returns the `k`-fold parallel response
+encoding of `0`. -/
+theorem chaumPedersenZeroProver_respond_eq (k : ℕ → ℕ)
     (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
-    (i : ℕ × F.Desc) (cWord : List Bool) :
-    (F.chaumPedersenZeroProver k c₀).respond i [] cWord =
+    (i : ℕ × F.Desc) (sWord cWord : List Bool) :
+    (F.chaumPedersenZeroProver k c₀).respond i sWord cWord =
       pure ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
   have hz0 : encNat 0 = F.chaumPedersenEncoding.response i 0 := by
     simp [chaumPedersenEncoding, encScalar, ZMod.val_zero]
@@ -292,11 +299,12 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
           (F.chaumPedersenZeroProver k c₀) i y
           (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2)))) := by
   classical
+  obtain ⟨u, v, w⟩ := y
   let encP := F.chaumPedersenEncoding.parallelRepetition fun j => k j.1
   let Ppar := fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1)
-  have hwin : AcceptsWord Ppar encP i y
+  have hwin : AcceptsWord Ppar encP i (u, v, w)
       ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i fun j =>
-        (-c₀ i j • y.2.1, -c₀ i j • y.2.2))
+        (-c₀ i j • v, -c₀ i j • w))
       (c₀ i) ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
     refine ⟨_, _, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => ?_⟩
     simp only [Accepts, chaumPedersenProbFamily, linearProbFamily, decide_eq_true_eq,
@@ -308,10 +316,10 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
     simp [PMF.uniformOfFintype_apply, Fintype.card_fin, ZMod.card, one_div, ENNReal.inv_pow]
   have hle :
       (1 / (F.order i.2 : ℝ≥0∞)) ^ (k i.1) ≤
-        (acceptanceGame Ppar encP (F.chaumPedersenZeroProver k c₀) i y
+        (acceptanceGame Ppar encP (F.chaumPedersenZeroProver k c₀) i (u, v, w)
           (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2)))) true := by
     rw [hcard, acceptanceGame,
-      show encP.statement i y = F.chaumPedersenEncoding.statement i y from rfl,
+      show encP.statement i (u, v, w) = F.chaumPedersenEncoding.statement i (u, v, w) from rfl,
       chaumPedersenZeroProver_commit_eq]
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
     rw [PMF.bind_apply]
