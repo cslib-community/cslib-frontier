@@ -152,7 +152,7 @@ private theorem IsEmbedding.exists_component_of_bend_sector (hD : D.IsEmbedding)
 
 private theorem segmentOut_ne_zero (hD : D.IsEmbedding) (i : D.SegmentIndex) (finish : Bool) :
     rayEndVector D.segmentStart D.segmentFinish (i, finish) ≠ 0 := by
-  have h := (hD.simple i.1).segment_ne i.2
+  have h := (hD.simple i.edge).segment_ne i.segment
   cases finish
   · exact sub_ne_zero.mpr h.symm
   · exact sub_ne_zero.mpr h
@@ -167,7 +167,7 @@ private theorem segmentSide_at_end (hD : D.IsEmbedding) (i : D.SegmentIndex)
   · let a := D.segmentStart i
     let z := D.segmentFinish i
     have he : w - a = (w - z) + (z - a) := by abel
-    have hza : z - a ≠ 0 := sub_ne_zero.mpr ((hD.simple i.1).segment_ne i.2).symm
+    have hza : z - a ≠ 0 := sub_ne_zero.mpr ((hD.simple i.edge).segment_ne i.segment).symm
     change ((w - a) / (z - a)).im = (if true then -1 else 1) * ((w - z) / (a - z)).im
     rw [he, add_div, div_self hza,
       Complex.add_im, Complex.one_im, add_zero, ← neg_sub a z, div_neg, Complex.neg_im]
@@ -200,7 +200,7 @@ private theorem segmentSideComponent_of_sector (hD : D.IsEmbedding) (k : D.Segme
     cases finish
     · exact hs
     · exact ⟨sub_pos.mpr hs.2, sub_lt_self _ hs.1⟩
-  have hcenter : circlePoint z ρ φ = (D.route i.1).eval i.2 t := by
+  have hcenter : circlePoint z ρ φ = (D.route i.edge).eval i.segment t := by
     have he := circlePoint_of_arg z s φ harg
     have hr : s * ‖u‖ = ρ := div_mul_cancel₀ _ hn.ne'
     rw [hr] at he

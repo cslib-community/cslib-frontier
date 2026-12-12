@@ -39,7 +39,7 @@ is at most `10 ^ (L / 20) g₀`. -/
 public theorem norm_le_db_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, dbLe (b.hi ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
     (hf : ∃ b ∈ T, b.Mem f) : ‖hzGain G.toSystem j f‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
-  le_db_of_bands (y := fun f => ‖hzGain G.toSystem j f‖) (fun _ => norm_nonneg _)
+  le_db_of_bands (y := fun f => ‖hzGain G.toSystem j f‖)
     (fun b hb _ hm => (GainBand.bounds_of_check (hT b hb) hm).2) hc hg hf
 
 /-- If every checked band of a section has `10 ^ (L / 10) ≤ lo² / g₀²`, the gain on the section
@@ -47,7 +47,7 @@ is at least `10 ^ (L / 20) g₀`. -/
 public theorem db_le_norm_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, dbGe (b.lo ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
     (hf : ∃ b ∈ T, b.Mem f) : (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ ‖hzGain G.toSystem j f‖ :=
-  db_le_of_bands (y := fun f => ‖hzGain G.toSystem j f‖) (fun _ => norm_nonneg _)
+  db_le_of_bands (y := fun f => ‖hzGain G.toSystem j f‖)
     (fun b hb _ hm => (GainBand.bounds_of_check (hT b hb) hm).1)
     (fun b hb => by
       have hck := hT b hb
@@ -67,7 +67,7 @@ private theorem sq_norm_hzGain_of_pointOk {B : FreqBand} {ω : ℚ} (h : G.point
 public theorem norm_le_db_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk B ω = true)
     (hg : 0 < g₀) (h : dbLe (G.sqGainAt 0 j ω / g₀ ^ 2) L = true) :
     ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
-  le_db_of_sq_le (norm_nonneg _) (sq_norm_hzGain_of_pointOk hω).le hg h
+  le_db_of_sq_le (sq_norm_hzGain_of_pointOk hω).le hg h
 
 /-- A lower decibel level at a witness point. -/
 public theorem db_le_norm_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk B ω = true)

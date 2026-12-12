@@ -59,24 +59,29 @@ private noncomputable def trueConstEnv : Environment (sendFamily true) {1} where
 
 /-- Positive `0`-error concrete `SemiHonestWithin` witness on `sendFamily true`. -/
 private theorem semiHonestWithin_send_true :
-    (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+    (sendFamily true).SemiHonestWithin (Resource := Unit) (fun _ _ => noOracleWorld)
+      (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true)
       (fun _ _ _ => True) (fun _ _ => 0) :=
   ProtocolFamily.SemiHonestWithin.of_perfect isPPT_sendSimulator _ idealJoint_sendSimulator
 
 /-- `SemiHonestWithin.mono` and `.of_within` specialize cleanly on `sendFamily true`. -/
 private theorem semiHonestWithin_send_true_mono_of_within :
-    (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+    (sendFamily true).SemiHonestWithin (Resource := Unit) (fun _ _ => noOracleWorld)
+      (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true)
       (fun _ _ Z => Z = trueConstEnv) (fun _ _ => 1 / 8) :=
   (semiHonestWithin_send_true.mono (fun _ _ => by norm_num)).of_within
     (fun _ r => r) (fun _ _ _ _ => trivial)
 
 /-- `SemiHonestWithin.of_close_sim` adds the simulator distance `δ n` cleanly. -/
 private theorem semiHonestWithin_send_true_close_sim :
-    (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+    (sendFamily true).SemiHonestWithin (Resource := Unit) (fun _ _ => noOracleWorld)
+      (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true)
       (fun _ _ _ => True) (fun n _ => 1 / 2 ^ (n + 1)) := by
   have hid :
-      Game.IndistinguishableWithin ((sendFamily true).realGame noSetup {1})
-        ((sendFamily true).idealGame noSetup {1} sendSimulator)
+      Game.IndistinguishableWithin ((sendFamily true).realGame (fun _ _ => noOracleWorld)
+          noSetup {1})
+        ((sendFamily true).idealGame (fun _ _ => sendFunctionality true)
+          noSetup {1} sendSimulator)
         (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
     intro _ _ Z _
     rw [ProtocolFamily.realGame_eq_idealGame idealJoint_sendSimulator, Game.advantage_self]
@@ -88,9 +93,11 @@ private theorem semiHonestWithin_send_true_close_sim :
 /-- Recover `(sendFamily true).SemiHonestSecure` via `semiHonestSecure_of_schedule` when
 admissibility holds eventually (`1 ≤ n` via `Filter.eventually_ge_atTop 1`). -/
 private theorem semiHonestSecure_send_true_of_schedule :
-    (sendFamily true).SemiHonestSecure noSetup {1} (sendEncoding true) := by
+    (sendFamily true).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true) := by
   have hconc :
-      (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+      (sendFamily true).SemiHonestWithin (Resource := Unit) (fun _ _ => noOracleWorld)
+        (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true)
         (fun n _ _ => 1 ≤ n) (fun _ _ => 0) :=
     ProtocolFamily.SemiHonestWithin.of_perfect isPPT_sendSimulator _ idealJoint_sendSimulator
   exact hconc.semiHonestSecure_of_schedule
@@ -101,7 +108,8 @@ private theorem semiHonestSecure_send_true_of_schedule :
 /-- Negative concrete `SemiHonestWithin` witness: `sendFamily false` fails at error `1 / 4` against
 `compareEnvironment` (real and ideal advantage equals `1 / 2`). -/
 private theorem not_semiHonestWithin_send_false :
-    ¬ (sendFamily false).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding false)
+    ¬ (sendFamily false).SemiHonestWithin (Resource := Unit) (fun _ _ => noOracleWorld)
+      (fun _ _ => sendFunctionality false) noSetup {1} (sendEncoding false)
       (fun _ _ Z => Z = compareEnvironment) (fun _ _ => 1 / 4) := by
   rintro ⟨S, -, hind⟩
   have h := hind 0 () compareEnvironment rfl
@@ -250,16 +258,23 @@ for `sg.ddhOTProbFamily` with `setup _ = PMF.pure d23`, evaluating `≤ 1 / 4` a
 and `≤ 7 / 8` at `n = 4` for `{1}` against environments ignoring DDH `candidateShared`. -/
 private theorem ddhOTProbFamily_d23_all_coalitions :
     let setup : ℕ → PMF sg.Desc := fun _ => PMF.pure d23
-    (sg.ddhOTProbFamily.SemiHonestWithin setup ∅ sg.ddhOTEncoding
+    (sg.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (sg.Carrier d)) setup ∅ sg.ddhOTEncoding
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    (sg.ddhOTProbFamily.SemiHonestWithin setup {0} sg.ddhOTEncoding
+    (sg.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (sg.Carrier d)) setup {0} sg.ddhOTEncoding
       (fun _ (_ : Unit) _ => True) (fun n _ => 2 / 2 ^ n)) ∧
-    (∃ S₀, Game.advantage (sg.ddhOTProbFamily.realGame setup {0} constSenderEnv 3)
-      (sg.ddhOTProbFamily.idealGame setup {0} S₀ constSenderEnv 3) ≤ 1 / 4) ∧
-    (sg.ddhOTProbFamily.SemiHonestWithin setup Finset.univ sg.ddhOTEncoding
+    (∃ S₀, Game.advantage
+      (sg.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {0} constSenderEnv 3)
+      (sg.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (sg.Carrier d)) setup {0} S₀
+        constSenderEnv 3) ≤ 1 / 4) ∧
+    (sg.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (sg.Carrier d)) setup Finset.univ sg.ddhOTEncoding
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    (∃ S₁, Game.advantage (sg.ddhOTProbFamily.realGame setup {1} constRecvEnv 4)
-      (sg.ddhOTProbFamily.idealGame setup {1} S₁ constRecvEnv 4) ≤ 7 / 8) := by
+    (∃ S₁, Game.advantage
+      (sg.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} constRecvEnv 4)
+      (sg.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (sg.Carrier d)) setup {1} S₁
+        constRecvEnv 4) ≤ 7 / 8) := by
   intro setup
   refine ⟨sg.ddhOTProbFamily_empty_semiHonestWithin setup (fun _ _ _ => True),
     sg.ddhOTProbFamily_sender_semiHonestWithin setup (fun _ _ _ => True),
@@ -413,11 +428,14 @@ private theorem iknp_headHash_discharged_concrete :
       (composeOuterRealGame (fun k => iknpProtocol (CorrelationRobust.atLevel headHash k 1))
         (fun k => batchOTWorld (κ k) (BitString 1)) (fun _ => {1}) x)
       (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) ∧
-    ((iknpFamily headHash m).SemiHonestWithin (fun _ => PMF.pure ()) {0} (iknpEncoding headHash m)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    ((iknpFamily headHash m).SemiHonestWithin (fun _ => PMF.pure ()) {1} (iknpEncoding headHash m)
-      (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0)) ∧
-    ((iknpFamily headHash m).SemiHonestSecure (fun _ => PMF.pure ()) {1}
+    ((iknpFamily headHash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+      (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0}
+      (iknpEncoding headHash m) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    ((iknpFamily headHash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+      (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
+      (iknpEncoding headHash m) (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0)) ∧
+    ((iknpFamily headHash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+      (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
       (iknpEncoding headHash m)) := by
   intro κ m x
   have hinstCR :
@@ -435,8 +453,9 @@ private theorem iknp_headHash_discharged_concrete :
         (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
     fun k _ D hk => (correlationRobust_headHash_one_eq_zero hk (D k)).le
   have hrecv :
-      (iknpFamily headHash m).SemiHonestWithin (fun _ => PMF.pure ()) {1} (iknpEncoding headHash m)
-        (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
+      (iknpFamily headHash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
+        (iknpEncoding headHash m) (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
     iknpFamily_receiver_semiHonestWithin_of_reduction headHash m headHash_polyTime (fun _ r => r)
       hfamCR fun _ _ _ hk => hk
   exact ⟨iknp_sender_indistinguishableWithin κ m (fun _ => Bool)
@@ -497,21 +516,23 @@ private def leakyEnc (k : ℕ) : (leakyCorrectFamily k).Encoding where
 distinct resource types (`Bool → ℕ × ℕ`) on the collapsed `k = 0` case of `leakyCorrectFamily`. -/
 example :
     Game.IndistinguishableWithin
-        ((leakyCorrectFamily 0).realGame noSetup ∅)
-        ((leakyCorrectFamily 0).idealGame noSetup ∅ (SimulatorFamily.empty (leakyCorrectFamily 0)))
+        ((leakyCorrectFamily 0).realGame (fun _ _ => noOracleWorld) noSetup ∅)
+        ((leakyCorrectFamily 0).idealGame (leakyCorrectFunc 0) noSetup ∅
+          (SimulatorFamily.empty (leakyCorrectFamily 0)))
         (fun _ b _ => b = true) (fun _ b => if b = true then 0 else 1) ∧
-      (leakyCorrectFamily 0).SemiHonestWithin noSetup ∅ (leakyEnc 0)
+      (leakyCorrectFamily 0).SemiHonestWithin (fun _ _ => noOracleWorld) (leakyCorrectFunc 0)
+        noSetup ∅ (leakyEnc 0)
         (fun _ b _ => b = true) (fun _ b => if b = true then 0 else 1) := by
   let S0 : SimulatorFamily (leakyCorrectFamily 0) {1} := leakyZeroSim 0
   have hzero : ∀ (Z : Environment (leakyCorrectFamily 0) {1}) (n : ℕ),
-      (leakyCorrectFamily 0).realGame noSetup {1} Z n =
-        (leakyCorrectFamily 0).idealGame noSetup {1} S0 Z n := by
+      (leakyCorrectFamily 0).realGame (fun _ _ => noOracleWorld) noSetup {1} Z n =
+        (leakyCorrectFamily 0).idealGame (leakyCorrectFunc 0) noSetup {1} S0 Z n := by
     intro Z n
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, PMF.monad_bind_eq_bind]
     refine congrArg (PMF.bind (noSetup n)) (funext fun d =>
       congrArg (PMF.bind (ProbComp.eval (Z.choose n d))) (funext fun c =>
         congrArg (fun p : PMF _ => p.bind fun r => ProbComp.eval (Z.guess n d c.state r)) ?_))
-    dsimp only [leakyCorrectFamily]
+    dsimp only [leakyCorrectFamily, leakyCorrectFunc]
     have hr : ∀ r₁ r₂ : ((i : ({1} : Finset (Fin 2))) →
         PartyView (m := 2) (spec := noOracleSpec) (fun _ => Fin 1) (fun _ => Unit)
           [.message 0 1 (Fin 1)] i.val) × ((i : Fin 2) → Fin 1), r₁ = r₂ := by
@@ -527,8 +548,8 @@ example :
       rwa [tsum_eq_single r (fun y hy => (hy (hr y r)).elim)] at hs
     rw [hts, hts]
   have hI : Game.IndistinguishableWithin
-      ((leakyCorrectFamily 0).realGame noSetup {1})
-      ((leakyCorrectFamily 0).idealGame noSetup {1} S0)
+      ((leakyCorrectFamily 0).realGame (fun _ _ => noOracleWorld) noSetup {1})
+      ((leakyCorrectFamily 0).idealGame (leakyCorrectFunc 0) noSetup {1} S0)
       (fun n (r : ℕ × ℕ) _ => r.1 = n ∧ r.1 < r.2)
       (fun _ r => if r.1 < r.2 then 0 else 1) := by
     intro n r Z _
@@ -550,25 +571,26 @@ example :
 `leakyCorrectFamily`), sharp `1` vs `1 / 2` `SemiHonestWithin` boundary on `wrongOutputFamily`,
 and `wrongOutputEnv.IsPPT`. -/
 example (k : ℕ) (S : SimulatorFamily wrongOutputFamily ∅) :
-    ((wrongOutputFamily.protocol 0 ()).realJoint (wrongOutputFamily.world 0 ()) ∅
+    ((wrongOutputFamily.protocol 0 ()).realJoint noOracleWorld ∅
         (fun _ => true) =
-      (((wrongOutputFamily.protocol 0 ()).realJoint (wrongOutputFamily.world 0 ()) ∅
+      (((wrongOutputFamily.protocol 0 ()).realJoint noOracleWorld ∅
           (fun _ => true)).map Prod.snd).map
         (fun out => (fun i => isEmptyElim i, out))) ∧
-      (ProbComp.eval (idealJoint (wrongOutputFamily.functionality 0 ()) ∅ (S 0 ())
+      (ProbComp.eval (idealJoint (wrongOutputFunc 0 ()) ∅ (S 0 ())
           (fun _ => true)) =
-        (ProbComp.eval (wrongOutputFamily.functionality 0 () (fun _ => true))).map
+        (ProbComp.eval (wrongOutputFunc 0 () (fun _ => true))).map
           (fun out => (fun i => isEmptyElim i, out))) ∧
-      CloseTo (wrongOutputFamily.realGame noSetup ∅ wrongOutputEnv 0)
-        (wrongOutputFamily.idealGame noSetup ∅ (SimulatorFamily.empty wrongOutputFamily)
-          wrongOutputEnv 0) 1 ∧
-      wrongOutputFamily.SemiHonestWithin noSetup ∅ wrongOutputEnc
-        (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ _ => 1) ∧
-      (leakyCorrectFamily k).SemiHonestWithin noSetup ∅ (leakyEnc k)
+      CloseTo (wrongOutputFamily.realGame (fun _ _ => noOracleWorld) noSetup ∅ wrongOutputEnv 0)
+        (wrongOutputFamily.idealGame wrongOutputFunc noSetup ∅
+          (SimulatorFamily.empty wrongOutputFamily) wrongOutputEnv 0) 1 ∧
+      wrongOutputFamily.SemiHonestWithin (fun _ _ => noOracleWorld) wrongOutputFunc noSetup ∅
+        wrongOutputEnc (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ _ => 1) ∧
+      (leakyCorrectFamily k).SemiHonestWithin (fun _ _ => noOracleWorld) (leakyCorrectFunc k)
+        noSetup ∅ (leakyEnc k)
         (fun _ (_ : Unit) Z => Z.IsPPT (leakyEnc k)) (fun _ _ => 0) ∧
       wrongOutputEnv.IsPPT wrongOutputEnc ∧
-      ¬ wrongOutputFamily.SemiHonestWithin noSetup ∅ wrongOutputEnc
-        (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ _ => 1 / 2) := by
+      ¬ wrongOutputFamily.SemiHonestWithin (fun _ _ => noOracleWorld) wrongOutputFunc noSetup ∅
+        wrongOutputEnc (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ _ => 1 / 2) := by
   have hOne : ∀ {α : Type} (μ ν : PMF α), CloseTo μ ν 1 := fun μ _ =>
     closeTo_iff_tsum_tsub_le.mpr ((tsum_le_tsum fun _ => tsub_le_self).trans_eq (PMF.tsum_coe _))
   have hPPT : wrongOutputEnv.IsPPT wrongOutputEnc := by
@@ -590,7 +612,8 @@ example (k : ℕ) (S : SimulatorFamily wrongOutputFamily ∅) :
   refine ⟨ProtocolFamily.realJoint_empty_eq_map_outputs _ _ _,
     ProtocolFamily.idealJoint_empty_eq_map_outputs _ _ _,
     ProtocolFamily.closeTo_emptyGame_of_output_closeTo (fun _ _ => hOne _ _) _,
-    ProtocolFamily.semiHonestWithin_empty_of_output_closeTo noSetup wrongOutputEnc
+    ProtocolFamily.semiHonestWithin_empty_of_output_closeTo (fun _ _ => noOracleWorld)
+      wrongOutputFunc noSetup wrongOutputEnc
       (fun _ (_ : Unit) Z => Z.IsPPT wrongOutputEnc) (fun _ => 1) (fun _ _ _ => hOne _ _),
     leakyCorrectFamily_empty_semiHonestWithin_zero k noSetup (leakyEnc k)
       (fun _ (_ : Unit) Z => Z.IsPPT (leakyEnc k)),
@@ -604,24 +627,33 @@ advantage `0`), while `k = 1` gives universal advantage `1 / 2` refuting `1 / 3`
 `leakyFixedEnv 1` (`IsPPT`) refutes `leakyZeroSim 1` at `1 / 2 < 1`. -/
 example (k : ℕ) (S : SimulatorFamily (leakyCorrectFamily 0) {1})
     (S₁ : SimulatorFamily (leakyCorrectFamily 1) {1}) :
-    (leakyCorrectFamily 0).realGame noSetup {1} (leakyCorrectEnv 0) 0 = PMF.pure true ∧
+    (leakyCorrectFamily 0).realGame (fun _ _ => noOracleWorld) noSetup {1}
+        (leakyCorrectEnv 0) 0 = PMF.pure true ∧
       Game.succProbability
-          ((leakyCorrectFamily 0).idealGame noSetup {1} S (leakyCorrectEnv 0) 0) = 1 ∧
+          ((leakyCorrectFamily 0).idealGame (leakyCorrectFunc 0) noSetup {1} S
+            (leakyCorrectEnv 0) 0) = 1 ∧
       Game.advantage
-          ((leakyCorrectFamily 0).realGame noSetup {1} (leakyCorrectEnv 0) 0)
-          ((leakyCorrectFamily 0).idealGame noSetup {1} S (leakyCorrectEnv 0) 0) = 0 ∧
+          ((leakyCorrectFamily 0).realGame (fun _ _ => noOracleWorld) noSetup {1}
+            (leakyCorrectEnv 0) 0)
+          ((leakyCorrectFamily 0).idealGame (leakyCorrectFunc 0) noSetup {1} S
+            (leakyCorrectEnv 0) 0) = 0 ∧
       Game.succProbability
-          ((leakyCorrectFamily 1).idealGame noSetup {1} S₁ (leakyCorrectEnv 1) 0) = 1 / 2 ∧
+          ((leakyCorrectFamily 1).idealGame (leakyCorrectFunc 1) noSetup {1} S₁
+            (leakyCorrectEnv 1) 0) = 1 / 2 ∧
       Game.advantage
-          ((leakyCorrectFamily 1).realGame noSetup {1} (leakyCorrectEnv 1) 0)
-          ((leakyCorrectFamily 1).idealGame noSetup {1} S₁ (leakyCorrectEnv 1) 0) = 1 / 2 ∧
-      ¬ Game.IndistinguishableWithin ((leakyCorrectFamily 1).realGame noSetup {1})
-          ((leakyCorrectFamily 1).idealGame noSetup {1} S₁)
+          ((leakyCorrectFamily 1).realGame (fun _ _ => noOracleWorld) noSetup {1}
+            (leakyCorrectEnv 1) 0)
+          ((leakyCorrectFamily 1).idealGame (leakyCorrectFunc 1) noSetup {1} S₁
+            (leakyCorrectEnv 1) 0) = 1 / 2 ∧
+      ¬ Game.IndistinguishableWithin
+          ((leakyCorrectFamily 1).realGame (fun _ _ => noOracleWorld) noSetup {1})
+          ((leakyCorrectFamily 1).idealGame (leakyCorrectFunc 1) noSetup {1} S₁)
           (fun _ (_ : Unit) (_ : Environment (leakyCorrectFamily 1) {1}) => True)
           (fun _ _ => 1 / 3) ∧
       (leakyFixedEnv k).IsPPT (leakyEnc k) ∧
-      ¬ Game.IndistinguishableWithin ((leakyCorrectFamily 1).realGame noSetup {1})
-          ((leakyCorrectFamily 1).idealGame noSetup {1} (leakyZeroSim 1))
+      ¬ Game.IndistinguishableWithin
+          ((leakyCorrectFamily 1).realGame (fun _ _ => noOracleWorld) noSetup {1})
+          ((leakyCorrectFamily 1).idealGame (leakyCorrectFunc 1) noSetup {1} (leakyZeroSim 1))
           (fun _ (_ : Unit) Z => Z.IsPPT (leakyEnc 1)) (fun _ _ => 1 / 2) := by
   have hPPT : ∀ j : ℕ, (leakyFixedEnv j).IsPPT (leakyEnc j) := fun j => by
     refine ⟨?_, ?_⟩

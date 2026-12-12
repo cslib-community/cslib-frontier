@@ -29,6 +29,8 @@ complement has a vertex cover of `k` vertices, so the circuits are those of
 
 ## Main results
 
+* `Cslib.Complexity.VertexCover.mem_largeCliqueWords_iff`: general membership equivalence off
+  triangular lengths.
 * `Cslib.Complexity.VertexCover.ofFn_mem_largeCliqueWords_iff`: membership of an edge word.
 * `Cslib.Complexity.VertexCover.localAC0Class_largeCliqueWords`: `(n − (Nat.log 2 n) ^ C)`-Clique is
   in `[1, (log₂ n) ^ (4 C), 1]–AC⁰_d[m ^ (1 + o(1))]` for every `d ≥ 48 C + 22`.
@@ -49,8 +51,14 @@ open Filter Finset Cslib.Circuits.Boolean Cslib.BitString.Graph
 complement graph, is in `k`-Vertex-Cover. By `ofFn_mem_largeCliqueWords_iff`, a word of edge bits
 of a graph on `n` vertices belongs to it exactly when the graph has a clique of at least `n − k n`
 vertices. -/
-def largeCliqueWords (k : ℕ → ℕ) : Language Bool :=
+@[expose] def largeCliqueWords (k : ℕ → ℕ) : Language Bool :=
   ({w | w.map (!·) ∈ edgeWords k} : Set (List Bool))
+
+/-- General membership characterization of `largeCliqueWords`, holding at arbitrary (including
+non-triangular) word lengths. -/
+@[simp] theorem mem_largeCliqueWords_iff (k : ℕ → ℕ) (w : List Bool) :
+    w ∈ largeCliqueWords k ↔ w.map (!·) ∈ edgeWords k :=
+  Iff.rfl
 
 private theorem exists_isClique_iff_exists_isVertexCover_compl {n : ℕ} (G : SimpleGraph (Fin n))
     (κ : ℕ) : (∃ T : Finset (Fin n), n - κ ≤ #T ∧ G.IsClique T) ↔

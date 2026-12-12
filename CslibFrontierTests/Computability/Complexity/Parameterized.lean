@@ -149,4 +149,16 @@ example (hsep : ¬ coNP encBits ⊆ NPPoly encBits) :
     fun h => hsep (coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param (by norm_num) h _),
     fun h => hsep (coNP_subset_NPPoly_of_expKernel_VertexCover_param (by norm_num) h _)⟩
 
+/-- Cross-module definitional unfolding checks for `indepSetEquiv`, `QuadraticPack.ceilRoot`,
+`packIndependentSet`, and `packVertexCover` without `import all`. -/
+example :
+    let x₁ : IndependentSetInstance := ⟨⟨[0], []⟩, 1⟩
+    indepSetEquiv (k3No, p3Yes) = true ∧
+    QuadraticPack.ceilRoot 2 4 = 2 ∧
+    (packIndependentSet [x₁, x₁, x₁, x₁]).graph.vertices = [0, 1, 2, 3] ∧
+    (packIndependentSet [x₁, x₁, x₁, x₁]).graph.edges =
+      [(0, 0), (0, 1), (1, 0), (1, 1), (2, 2), (2, 3), (3, 2), (3, 3)] ∧
+    (packVertexCover [x₁, x₁, x₁, x₁]).k = 2 :=
+  ⟨rfl, rfl, rfl, rfl, by decide⟩
+
 end CslibFrontierTests.Computability.Complexity.Parameterized.VertexCoverPacking

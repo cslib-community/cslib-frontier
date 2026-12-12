@@ -16,7 +16,8 @@ import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
 `initElemProg` on `U' = 4, n' = 2, idBits = 2, chooseUn = 6, X = 2`, certifying `ElemTabRep`,
-preserved `ChooseTabRep`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`.
+preserved `ChooseTabRep` (pre-state `s₀.mem` and post-state `y.mem`), `y.mem ≠ x.mem`, `y ≠ x`,
+and preserved sentinel `s₀.mem 80 = 42` / `y.mem 80 = 42`.
 -/
 
 set_option linter.privateModule false
@@ -65,7 +66,6 @@ private theorem testElemValid : testElemEnv.Valid 2 90 where
   two_mul_nLeaf_le_uLeaf := by decide
   chooseUn_eq := by decide
   chooseUn_lt_pow := by decide
-  uLeaf_add_nLeaf_lt_pow := by decide
   tables_choose_disjoint := by
     simp only [DisjointIntervals]
     decide
@@ -110,6 +110,8 @@ private theorem test_native_initElem :
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
       (src : Fin 18 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode env ∧ memoryState frontier x = s₀ ∧
+      ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff s₀.mem ∧
+      s₀.mem 80 = 42 ∧
       ExecWithin 64 c x y (C * (memoryCost (initElemProg env) s₀ + 1)) ∧
       ElemTabRep env y.mem ∧
       ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff y.mem ∧
@@ -145,7 +147,7 @@ private theorem test_native_initElem :
     (hch_ft.modifies.2 80 (by decide) not_mem_initWriteRegion_80).trans (by decide)
   have h80 : y.mem 80 = 42 := (congrFun hmy 80).trans
     ((hft.modifies.2 80 (hfr₀.symm ▸ (by decide : 80 < 90)) not_mem_writeRegion_80).trans h80_0)
-  exact ⟨s₀, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
+  exact ⟨s₀, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hch₀, h80_0, hex,
     hmy ▸ hel, hmy ▸ hch, h80, hmn, fun heq => hmn (congrArg Data.mem heq)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapElemTab

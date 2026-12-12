@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Fagin.Converse
 public import CslibFrontier.Logics.SecondOrder.Grounding
+import CslibFrontier.Logics.SecondOrder.CNF
 
 /-!
 # SAT completeness under order-free first-order interpretations

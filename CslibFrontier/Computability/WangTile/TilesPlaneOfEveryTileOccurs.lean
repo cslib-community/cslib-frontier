@@ -75,7 +75,8 @@ theorem computablePred_tilesPlane_of_computablePred_everyTileOccurs
   have hne : ComputablePred fun σ : List WangTile => σ ≠ [] :=
     (Primrec.eq.comp .id (.const [])).not.computablePred
   exact (ComputablePred.exists_mem_list (p := fun _ σ => σ ≠ [] ∧ EveryTileOccurs σ)
-    ((hne.and h).comp Computable.snd) Primrec.list_sublists.to_comp).of_eq fun τ => by
+    ((ForMathlib.ComputablePred.and hne h).comp Computable.snd)
+    Primrec.list_sublists.to_comp).of_eq fun τ => by
       simp only [List.mem_sublists, tilesPlane_iff_exists_sublist_everyTileOccurs]
 
 end Cslib.WangTile

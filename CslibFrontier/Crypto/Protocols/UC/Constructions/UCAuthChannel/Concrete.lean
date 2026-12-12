@@ -238,7 +238,7 @@ theorem authChannel_compose_indistinguishableWithin (D : AuthChanDomains)
         (ucDummyGame (compose (authChannelProtocol D) πSig))
         (ucGame (fauth D.msg).toProtocol (compSim (authChannelSim D) (hybridSim S_Sig)))
         Within (fun κ r => εSig κ (ucAbsorbBound (qZ κ r) 2)) := by
-  refine ⟨fun κ C => (hybridSim_isBounded_at (hSSig κ) C).comp
+  refine ⟨fun κ C => (hybridSim_isBounded_at (hSSig κ C)).comp
     (by simpa using authChannelSim_polyBounded D κ C), ?_⟩
   have h1 :=
     (compose_dummy_indistinguishableWithin (isBounded_authChannelProtocol D) hSig).of_within qZ hW

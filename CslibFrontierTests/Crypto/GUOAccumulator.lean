@@ -138,13 +138,26 @@ example : guoVerifyNonMem 15 3 (powMod 15 3 6) 5 (guoNonMemWitness 15 3 5 6)
   unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
   decide
 
-/-- It needs `0 < h`: for `(N, g, h, E) = (3, 2, 0, 1)` the proof fails. -/
-example : guoVerifyNonMem 3 2 (powMod 3 2 1) 0 (guoNonMemWitness 3 2 0 1)
-    (-(guoNonMemCoeff 0 1 : ℤ)) = false := by
+/-- `guoVerifyNonMem_witness` needs `0 < h`: even though `Nat.Coprime 0 1` holds for
+`(N, g, h, E) = (3, 2, 0, 1)`, Alice's executable formula
+`(guoNonMemWitness 3 2 0 1, -(guoNonMemCoeff 0 1 : ℤ))` fails via `ℕ` junk defaults at `h = 0`
+(`1 % 0 = 1`, truncating `0 - 1 = 0`, `BinaryGcd.modInv 0 0 = 0`, and `_ / 0 = 0`, returning
+`(b, γ) = (1, 0)`). -/
+example : guoNonMemCoeff 0 1 = 0 ∧ guoNonMemWitness 3 2 0 1 = 1 ∧
+    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 (guoNonMemWitness 3 2 0 1)
+      (-(guoNonMemCoeff 0 1 : ℤ)) = false := by
   unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
   decide
 
-/-- It holds for `h = 1`, so the hypothesis is `0 < h`, not `1 < h`. -/
+/-- By contrast, valid non-membership witnesses for `(N, g, h, E) = (3, 2, 0, 1)` (with
+`c = powMod 3 2 1 = 2`) pass `guoVerifyNonMem`: both `(b, γ) = (1, 1)` (`1 * 2 % 3 = 2 % 3`) and
+`(b, γ) = (1, -1)` (`1 = 2 * 2 % 3`). -/
+example : Nat.Coprime 0 1 ∧
+    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 1 1 = true ∧
+    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 1 (-1) = true := by
+  decide
+
+/-- `guoVerifyNonMem_witness` holds for `h = 1`, so its hypothesis is `0 < h`, not `1 < h`. -/
 example : guoVerifyNonMem 35 2 (powMod 35 2 15) 1 (guoNonMemWitness 35 2 1 15)
     (-(guoNonMemCoeff 1 15 : ℤ)) = true :=
   guoVerifyNonMem_witness (by decide) (by norm_num) (by decide)

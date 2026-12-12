@@ -13,6 +13,7 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NarrowTruth
 import CslibFrontier.Computability.LogSpaceDerandomization.FineOmission
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorPrecision
