@@ -28731,6 +28731,48 @@ private theorem forward_noop_value (rate : ℕ) {a : α} (q : Request K)
   rcases state with ⟨cursor, memory⟩
   simp only [ForwardTerminal.system, hexact, hnoop, ↓reduceIte, terminal]
 
+/-- A replayed ordinal probe reads the retention bit of its reconstructed group.
+The group semantics apply to every occurrence on that row, so no additional
+interpretation of the ordinal scan's stack is needed. An empty probe restores
+the state and returns false. -/
+theorem system_ordinalKeepProbe_value (rate : ℕ) {a : α} (r : Row m)
+    (keep : ℕ → ℕ → Bool) (state : ℕ × VertexMemory)
+    (ownerGroup : r.query.producingGroup < groups r.query.budget) :
+    let sys := system (P) l N rate readOperand hoperand
+    ∀ (A : sys.Meaning a),
+      A.Inv state →
+      (∀ g < groups r.query.budget,
+        ∀ i < descriptorCandidateCount m l K N (groups r.query.budget) g,
+        ∀ stack : List sys.Frame,
+          let child := sys.par ((keepProbe (some i), stack), a)
+          A.Occurs child →
+          child.context.row = some {r with query := ⟨r.query.budget, g, i⟩} →
+          A.value child state = (.inl (.inr (.inr (keep g i))), state)) →
+      ∀ (waiting : List sys.Frame) (address : TerminalFrame.OrdinalRequest) (index : Option ℕ),
+      let group := address.replay r.query
+      let owner := sys.par ((.inl (.inl (.row .enter)), waiting), a)
+      let saved : sys.Frame := (.inl (.inl (.ordinalGroup address)), none)
+      let child := sys.par ((keepProbe index, saved :: waiting), a)
+      owner.context.row = some r → address.lag ≤ r.query.producingGroup →
+      (index.elim True fun i =>
+        i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
+      A.Occurs child →
+      A.value child state =
+        (.inl (.inr (.inr (index.elim false (keep group.producingGroup)))), state) := by
+  intro sys A inv values waiting address index group owner saved child replay lag inside occurs
+  cases index with
+  | none =>
+    exact forward_noop_value F m l K N b ηBits rounds p widths hw hwidth init hinit
+      depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
+      rate (.kept (.inl none)) rfl rfl rfl A (saved :: waiting) state occurs inv
+  | some i =>
+    have valid : group.producingGroup < groups r.query.budget :=
+      (Nat.sub_le r.query.producingGroup address.lag).trans_lt ownerGroup
+    have row := system_ordinalGroup_replay F m l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      (hoperand := hoperand) rate a address i waiting saved rfl replay lag
+    exact values group.producingGroup valid i inside (saved :: waiting) occurs row
+
 /-- A numbered exact visit applies the inherited action at the endpoint surviving all
 pending maps. Failure leaves both registers intact, and success restores the source cursor. -/
 theorem system_exactVisit_value (rate descriptor : ℕ) {a : α}

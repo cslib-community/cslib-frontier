@@ -2237,15 +2237,13 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       (∀ address : Option OrdinalRequest, AnswerOk
         (scoreRowReply e m l K N row.query keep stream digits.position
           (.inl (.inr (.inl address))) state).1) →
-      (∀ addr : OrdinalRequest, addr.lag ≤ row.query.producingGroup →
-        (addr.replay row.query).validCandidate m l K N = true →
-        let group := addr.replay row.query
-        let projected := (.inl (.inl (.ordinalGroup addr)), none) :: rowFrames
-        ∀ i : Option ℕ, (i.elim True fun i =>
-          i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
-          let child := (base).par ((keepProbe i, projected), a)
-          X.Occurs child → X.value child state =
-              (.inl (.inr (.inr (i.elim false (keep group.producingGroup)))), state)) →
+      (∀ g < groups row.query.budget,
+        ∀ raw < descriptorCandidateCount m l K N (groups row.query.budget) g,
+        ∀ stack : List (base).Frame,
+          let child := (base).par ((keepProbe (some raw), stack), a)
+          X.Occurs child →
+          child.context.row = some {row with query := ⟨row.query.budget, g, raw⟩} →
+          X.value child state = (.inl (.inr (.inr (keep g raw))), state)) →
       ScoreRowCalls m l K N row.query place precision native node := by
   intro rowContext hcontext ord out count meaning
   obtain ⟨E, exposure⟩ :=
@@ -2271,7 +2269,7 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
     place precision W AnswerOk X rowFrames root limit exposureFuel entryFuel
     factor arithmeticFuel retentionBudget ordinalFuel need stream native numeric admit digitOk
     hcapLimit clock nonleaf inv stateSize idleSize hW workspace ordinalIdleSpace group
-    exposureSpace entrySpace ownerRow probeSpace operand ordinalOk probes
+    exposureSpace entrySpace ownerRow probeSpace operand ordinalOk keepValue
   have owner : ((base).par ((.inl (.inl (.row .enter)), rowFrames), a)).context.row =
       some row := by
     change ((out.par ((.inl (.inr (.inl none)), waiting), a)).2.2).context.row =
@@ -2356,9 +2354,13 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
           legalProbe a rowFrames row addr i owner group owned hi
         have fits := cost.trans (budgetScale.trans budgetFits)
         have hlegal := (legalEq child).2 ⟨validGroup, fits, agrees⟩
-        refine ⟨hlegal, ?_, probes addr owned valid i hi ⟨hlegal, _, _, rfl⟩⟩
-        rw [needEq]
-        exact cost
+        refine ⟨hlegal, ?_, ?_⟩
+        · rw [needEq]
+          exact cost
+        · exact ContributionStack.system_ordinalKeepProbe_value F m l K N b ηBits rounds p
+            widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+            (hoperand := hoperand) rate row keep state group X (invEq ▸ inv) keepValue
+            rowFrames addr i owner owned hi ⟨hlegal, _, _, rfl⟩
       change (ord.par ((.inr (.inl (some addr)), baseWaiting ord cap hcap waiting), a)).1.2 =
         some (addr.replay row.query)
       have query := OrdinalStack.sharedSystem_group_query (m := m) (walk := l) (K := K) (N := N)
