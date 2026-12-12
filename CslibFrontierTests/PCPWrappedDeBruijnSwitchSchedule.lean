@@ -16,6 +16,7 @@ sends the distinct words `00`, `01` and `10` along their images under a non-iden
 including after the layers wrap. On five layers that same switch setting and its wire carry two
 different colorings. On four layers the route still exists, and the wire collides with the
 starting layer. Width one on a single layer is the `(k, m) = (0, 0)` routing boundary.
+The gate-port client routes both inputs of each of two gates to the other gate's output ports.
 -/
 
 namespace CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule
@@ -165,5 +166,27 @@ example :
   refine ⟨dir, ?_, ?_⟩
   · simpa [π, Equiv.swap_apply_left] using hroute ![0]
   · simpa [π, Equiv.swap_apply_right] using hroute ![1]
+
+/-- Two gates exchange both wires. The edge into the other gate also checks that the port
+bits have the stated meaning at the end of the routing segment. -/
+private example :
+    ∃ dir : WrappedDeBruijnVertex 2 10 → ZMod 2,
+      ∀ p : (Fin 1 → ZMod 2) × ZMod 2,
+        wrappedDeBruijnSuccessor p.2
+          (wrappedDeBruijnRoute dir
+            (wrappedDeBruijnSuccessor p.2 (wrappedDeBruijnGateWord 1 p.1, 10)) 9) =
+          (wrappedDeBruijnGateWord 1 (fun i => p.1 i + 1), 10) := by
+  let swap : ((Fin 1 → ZMod 2) × ZMod 2) ↪ ((Fin 1 → ZMod 2) × ZMod 2) :=
+    ((Equiv.addRight (1 : Fin 1 → ZMod 2)).prodCongr (.refl _)).toEmbedding
+  obtain ⟨dir, hroute, _⟩ := exists_wrappedDeBruijnRoute_gatePorts
+    (Function.Embedding.refl _) swap
+  refine ⟨dir, fun p => ?_⟩
+  have hin : wrappedDeBruijnSuccessor p.2 (wrappedDeBruijnGateWord 1 p.1, (10 : Fin 11)) =
+      (wrappedDeBruijnGateInputWord 1 p, 0) :=
+    Prod.ext (wrappedDeBruijnWordStep_gateWord p) rfl
+  have hend : wrappedDeBruijnRoute dir (wrappedDeBruijnGateInputWord 1 p, 0) 9 =
+      (wrappedDeBruijnGateOutputWord 1 (swap p), 9) := hroute p
+  rw [hin, hend]
+  exact Prod.ext (wrappedDeBruijnWordStep_gateOutputWord (swap p)) rfl
 
 end CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule
