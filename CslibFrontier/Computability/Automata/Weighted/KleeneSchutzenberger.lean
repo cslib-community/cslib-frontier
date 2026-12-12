@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Weighted.PowerSeries
 public import Cslib.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Automata.Weighted.Transducer
 
 /-!
 # Kleene–Schützenberger equivalence for weighted formal power series
@@ -31,8 +32,6 @@ Schützenberger's characterization of recognizable series [Schutzenberger1961].
   under addition, Cauchy product, and proper star.
 * `Cslib.Automata.Weighted.RatExpr`, `RatExpr.eval`, `RatExpr.IsWellFormed`: syntactic weighted
   rational expressions with properness enforced at every star node.
-* `Cslib.Automata.Weighted.Rep.reindex`: transport a linear representation along a state
-  equivalence.
 * `Cslib.Automata.Weighted.Rep.IsNormalized`: Kuich's normalized finite linear representation
   (distinct single initial and final states, no incoming transitions to the initial state, no
   outgoing transitions from the final state).
@@ -49,15 +48,16 @@ Schützenberger's characterization of recognizable series [Schutzenberger1961].
   matrices vanish outside a finite set of letters realizes a rational series.
 * `Series.isRational_iff_isRecognizable`, `Series.isRecognizable_iff_exists_ratExpr`:
   **Kleene–Schützenberger equivalence** over any semiring `F` and finite alphabet `Ω`.
-* `Series.isRecognizable_proper_iff_normalized`: proper recognizable series are precisely those
-  realized by Kuich normalized representations.
-* `Series.isRegular_iff_isRecognizable_ofLanguage`: over `BoolSemiring`, recognizability coincides
-  with `Language.IsRegular`.
+* `Series.isRecognizable_proper_iff_normalized`: a series is both proper and recognizable if and
+  only if it is realized by a Kuich normalized representation.
+* `Series.isRegular_iff_isRecognizable_ofLanguage`: over `BoolSemiring` and any alphabet `Ω`,
+  recognizability coincides with `Language.IsRegular`.
 
-**Scope.** Over an infinite alphabet, `Series.IsRational.isRecognizable` still holds, whereas the
-converse requires finite alphabet support (as witnessed by the inline counterexample over `Ω = ℕ`).
-Algebraic formal power series and context-free/pushdown systems from later sections of [Kuich1997]
-are deliberately scoped separately.
+**Scope.** Over an infinite alphabet, `Series.IsRational.isRecognizable` and
+`Series.isRegular_iff_isRecognizable_ofLanguage` still hold, whereas the converse
+`Series.IsRecognizable → Series.IsRational` requires finite alphabet support (as witnessed by the
+inline counterexample over `Ω = ℕ`). Algebraic formal power series and context-free/pushdown
+systems from later sections of [Kuich1997] are deliberately scoped separately.
 
 ## References
 
@@ -72,33 +72,6 @@ namespace Cslib.Automata.Weighted
 
 open Finset Matrix
 open scoped Computability
-
-section Reindex
-
-variable {F : Type*} [Semiring F] {Ω : Type*}
-
-/-- Reindex the state space of a linear representation along an equivalence `e : Q₁ ≃ Q₂`. -/
-@[expose] def Rep.reindex {Q₁ Q₂ : Type*} (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) : Rep F Ω Q₂ where
-  lam q := r.lam (e.symm q)
-  mu a := Matrix.of fun p q => r.mu a (e.symm p) (e.symm q)
-  gam q := r.gam (e.symm q)
-
-theorem Rep.reindex_tail {Q₁ Q₂ : Type*} [Fintype Q₁] [Fintype Q₂] (e : Q₁ ≃ Q₂)
-    (r : Rep F Ω Q₁) (o : List Ω) (q : Q₂) :
-    (r.reindex e).tail o q = r.tail o (e.symm q) := by
-  induction o generalizing q with
-  | nil => rfl
-  | cons a o ih =>
-    rw [Rep.tail, Rep.tail, Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct]
-    exact Fintype.sum_equiv e.symm _ _ fun q' => by rw [ih q']; rfl
-
-theorem Rep.reindex_series {Q₁ Q₂ : Type*} [Fintype Q₁] [Fintype Q₂] (e : Q₁ ≃ Q₂)
-    (r : Rep F Ω Q₁) : (r.reindex e).series = r.series := by
-  funext o
-  rw [Rep.series, Rep.series, dotProduct, dotProduct]
-  exact Fintype.sum_equiv e.symm _ _ fun q => by rw [Rep.reindex_tail]; rfl
-
-end Reindex
 
 section Definitions
 
@@ -543,22 +516,22 @@ theorem Rep.IsNormalized.isProper {Q : Type*} [Fintype Q] [DecidableEq Q] {r : R
     simp [Pi.single_eq_of_ne h.init_ne_final]
   · simp [Pi.single_eq_of_ne hq]
 
-/-- Proper recognizable series are precisely those realized by Kuich normalized finite linear
-representations. -/
-theorem Series.isRecognizable_proper_iff_normalized {f : Series F Ω} (hf : Series.IsProper f) :
-    Series.IsRecognizable f ↔
+/-- A formal power series is both proper and recognizable if and only if it is realized by a Kuich
+normalized finite linear representation. -/
+theorem Series.isRecognizable_proper_iff_normalized {f : Series F Ω} :
+    (Series.IsProper f ∧ Series.IsRecognizable f) ↔
       ∃ (Q : Type) (_ : Fintype Q) (_ : DecidableEq Q) (r : Rep F Ω Q) (i e : Q),
         r.IsNormalized i e ∧ r.series = f := by
   constructor
-  · rw [Series.isRecognizable_iff_exists_rep]
-    rintro ⟨Q, _, r, rfl⟩
+  · rintro ⟨hf, hrec⟩
+    obtain ⟨Q, _, r, rfl⟩ := Series.isRecognizable_iff_exists_rep.1 hrec
     classical
     refine ⟨Option (Option Q), inferInstance, inferInstance, r.normalize, none, some none,
       r.normalize_isNormalized, ?_⟩
     funext w
     rw [r.normalize_series, Series.ne_eq_self hf]
-  · rintro ⟨Q, hQ, _, r, _, _, _, rfl⟩
-    exact Series.isRecognizable_iff_exists_rep.2 ⟨Q, hQ, r, rfl⟩
+  · rintro ⟨Q, hQ, _, r, _, _, hnorm, rfl⟩
+    exact ⟨hnorm.isProper, Series.isRecognizable_iff_exists_rep.2 ⟨Q, hQ, r, rfl⟩⟩
 
 end NormalizedAutomaton
 
@@ -628,19 +601,44 @@ theorem RatExpr.matches'_toRegularExpression [DecidableEq Ω] (e : RatExpr BoolS
     rw [toRegularExpression, eval, Series.supportLang_kstar, ← ih]
     rfl
 
-/-- Over a finite alphabet, a language is regular (in the sense of Mathlib/CSLib) if and only if
-its Boolean indicator series is recognizable by a finite `BoolSemiring`-linear representation. -/
-theorem Series.isRegular_iff_isRecognizable_ofLanguage [Finite Ω] {L : Language Ω} :
+/-- Over any alphabet, a language is regular (in the sense of Mathlib/CSLib) if and only if its
+Boolean indicator series is recognizable by a finite `BoolSemiring`-linear representation. -/
+theorem Series.isRegular_iff_isRecognizable_ofLanguage {L : Language Ω} :
     L.IsRegular ↔ Series.IsRecognizable (Series.ofLanguage L) := by
   classical
-  rw [Cslib.Language.IsRegular.iff_regex, Series.isRecognizable_iff_exists_ratExpr]
   constructor
-  · rintro ⟨r, rfl⟩
-    refine ⟨RatExpr.ofRegularExpression r, RatExpr.ofRegularExpression_isWellFormed r, ?_⟩
-    rw [← RatExpr.supportLang_ofRegularExpression r, Series.ofLanguage_supportLang]
-  · rintro ⟨e, _, he⟩
-    refine ⟨e.toRegularExpression, ?_⟩
-    rw [e.matches'_toRegularExpression, he, Series.supportLang_ofLanguage]
+  · intro hL
+    obtain ⟨Q, _, M, rfl⟩ := Cslib.Language.IsRegular.iff_dfa.1 hL
+    have := Fintype.ofFinite Q
+    refine Series.isRecognizable_iff_exists_rep.2 ⟨Q, inferInstance, Rep.ofDA M, ?_⟩
+    funext w
+    rw [Rep.ofDA_series]
+    by_cases hw : Acceptor.Accepts M w <;> simp [Series.ofLanguage, hw]
+  · intro hrec
+    obtain ⟨Q, _, r, hr⟩ := Series.isRecognizable_iff_exists_rep.1 hrec
+    let nfa : NA.FinAcc Q Ω :=
+      { Tr := fun q a q' => r.mu a q q' = 1
+        start := {q | r.lam q = 1}
+        accept := {q | r.gam q = 1} }
+    have htail : ∀ (w : List Ω) (q : Q),
+        r.tail w q = 1 ↔ ∃ q' ∈ nfa.accept, nfa.MTr q w q' := by
+      intro w
+      induction w with
+      | nil =>
+        intro q
+        simp [Rep.tail, nfa]
+      | cons a w ih =>
+        intro q
+        rw [Rep.tail, Matrix.mulVec, dotProduct, BoolSemiring.sum_eq_one_iff]
+        simp only [Finset.mem_univ, true_and, BoolSemiring.mul_eq_one_iff, ih, LTS.MTr.cons_iff]
+        exact ⟨fun ⟨q₁, htr, q', hacc, hmtr⟩ => ⟨q', hacc, q₁, htr, hmtr⟩,
+          fun ⟨q', hacc, q₁, htr, hmtr⟩ => ⟨q₁, htr, q', hacc, hmtr⟩⟩
+    refine Cslib.Language.IsRegular.iff_nfa.2 ⟨Q, inferInstance, nfa, ?_⟩
+    ext w
+    rw [Acceptor.mem_language, ← Series.supportLang_ofLanguage L, ← hr, Series.mem_supportLang,
+      Rep.series, dotProduct, BoolSemiring.sum_eq_one_iff]
+    simp only [Finset.mem_univ, true_and, BoolSemiring.mul_eq_one_iff, htail]
+    rfl
 
 end BooleanSpecialization
 
@@ -720,6 +718,11 @@ private example : ∃ f : Series ℕ ℕ, Series.IsRecognizable f ∧ ¬ Series.
   have h0 : r.series [m] = 0 := hs [m] ⟨m, List.mem_singleton_self m, hm⟩
   have h1 : r.series [m] = 1 := by simp [r, Rep.series, Rep.tail, dotProduct, Matrix.mulVec]
   omega
+
+/-- Over an infinite alphabet `Ω = ℕ`, `Series.isRegular_iff_isRecognizable_ofLanguage` still
+holds without any finiteness hypothesis on `Ω`. -/
+private example : Series.IsRecognizable (Series.ofLanguage (⊤ : Language ℕ)) :=
+  Series.isRegular_iff_isRecognizable_ofLanguage.1 Cslib.Language.IsRegular.top
 
 /-- Non-commutative semiring witness (`Matrix (Fin 2) (Fin 2) ℕ`) and ring witness (`ℤ`) exercising
 `Series.isRational_iff_isRecognizable` without commutativity or positivity assumptions. -/

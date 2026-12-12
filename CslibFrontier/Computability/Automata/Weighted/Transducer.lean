@@ -22,8 +22,8 @@ automata-theoretic treatment of digital images [CulikKari1997] (Handbook of Form
 Vol. 3, Ch. 10, pp. 599–616):
 
 1. **Deterministic automata as weighted automata (`Rep.ofDA`):** embeds any finite-state
-   `Cslib.Automata.DA.FinAcc` as a `{0, 1}`-valued linear representation over any commutative
-   ring `F`, connecting bi-level automata images to weighted automata.
+   `Cslib.Automata.DA.FinAcc` as a `{0, 1}`-valued linear representation over any semiring `F`,
+   connecting bi-level automata images to weighted automata.
 2. **Average-preserving series and representations (`Series.IsAveragePreserving`,
    `Rep.IsAveragePreserving`):** the division-free scaling condition
    `∑ a, f (w ++ [a]) = |Ω| * f w` and its eigenvector witness `∑ a, r.mu a *ᵥ r.gam = |Ω| • r.gam`
@@ -81,7 +81,7 @@ open Finset Matrix
 
 section OfDA
 
-variable {F Ω Q : Type*} [CommRing F]
+variable {F Ω Q : Type*} [Semiring F]
 
 /-- Embed a deterministic finite acceptor `M` as a `{0, 1}`-valued linear representation
 over `F`. -/
@@ -328,23 +328,10 @@ theorem RatLe.applySeries [Fintype Ω₁] [Fintype P] (T : Rep F (Ω₁ × Ω₂
     RatLe (Fintype.card P * n) (T.applySeries f) := by
   obtain ⟨Q, _, A, hQ, rfl⟩ := hf
   let e : P × Q ≃ Fin (Fintype.card (P × Q)) := Fintype.equivFin (P × Q)
-  let R : Rep F Ω₂ (Fin (Fintype.card (P × Q))) :=
-    { lam := (T.applyRep A).lam ∘ e.symm
-      mu := fun b => Matrix.of fun i j => (T.applyRep A).mu b (e.symm i) (e.symm j)
-      gam := (T.applyRep A).gam ∘ e.symm }
-  have htail : ∀ v i, R.tail v i = (T.applyRep A).tail v (e.symm i) := fun v => by
-    induction v with
-    | nil => intro i; rfl
-    | cons b v ih =>
-      intro i
-      rw [Rep.tail, Rep.tail]
-      simp only [R, Matrix.mulVec, dotProduct, Matrix.of_apply, ih]
-      exact Fintype.sum_equiv e.symm _ _ fun _ => rfl
-  refine ⟨Fin (Fintype.card (P × Q)), inferInstance, R,
-    by simpa [Fintype.card_prod] using Nat.mul_le_mul_left _ hQ, funext fun v => ?_⟩
-  rw [← T.applyRep_series A v, Rep.series, Rep.series]
-  simp only [R, dotProduct, Function.comp_apply, htail]
-  exact Fintype.sum_equiv e.symm _ _ fun _ => rfl
+  refine ⟨Fin (Fintype.card (P × Q)), inferInstance, (T.applyRep A).reindex e,
+    by simpa [Fintype.card_prod] using Nat.mul_le_mul_left _ hQ, ?_⟩
+  rw [Rep.reindex_series]
+  exact funext (T.applyRep_series A)
 
 /-- Composition of two length-preserving weighted finite transducers: `T₁` maps `Ω₁` to `Ω₂` and
 `T₂` maps `Ω₂` to `Ω₃`; `T₂.compTransducer T₁` maps `Ω₁` to `Ω₃`. -/

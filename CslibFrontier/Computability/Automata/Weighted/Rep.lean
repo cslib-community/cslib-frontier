@@ -27,13 +27,14 @@ commutative rings to arbitrary semirings.
 ## Main definitions
 
 * `Cslib.Automata.Weighted.Series`, `Series.mul`, `Series.one`, `Series.ne`, `Series.kstar`.
-* `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.add`, `Rep.smul`, `Rep.comap`,
-  `Rep.shift`, `Rep.mul`, `Rep.star`.
+* `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.reindex`, `Rep.add`, `Rep.smul`,
+  `Rep.comap`, `Rep.shift`, `Rep.mul`, `Rep.star`.
 
 ## Main results
 
 * `Series.kstar_eq`: the defining left recursion for `Series.kstar`.
 * `Rep.tail_append`: the weights along a concatenation of words.
+* `Rep.reindex_series`: invariance of the realized series under state-space reindexing.
 * `Rep.add_series`, `Rep.smul_series`, `Rep.comap_series`, `Rep.shift_series`, `Rep.mul_series`,
   `Rep.star_series`: closure of linear representations under sum, scalar multiplication, alphabet
   comap, left word shift, Cauchy product, and Kleene star over non-empty factors.
@@ -132,6 +133,26 @@ private theorem sum_weighted_tail_cons (r : Rep F Ω Q) (g : Series F Ω) (a : �
   refine Finset.sum_congr rfl fun k _ => ?_
   simp only [List.take_succ_cons, List.drop_succ_cons, tail, Matrix.mulVec, dotProduct,
     Finset.sum_mul, mul_assoc]
+
+/-- Reindex the state space of a linear representation along an equivalence `e : Q₁ ≃ Q₂`. -/
+@[expose] def reindex (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) : Rep F Ω Q₂ where
+  lam q := r.lam (e.symm q)
+  mu a := Matrix.of fun p q => r.mu a (e.symm p) (e.symm q)
+  gam q := r.gam (e.symm q)
+
+theorem reindex_tail (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) (o : List Ω) (q : Q₂) :
+    (r.reindex e).tail o q = r.tail o (e.symm q) := by
+  induction o generalizing q with
+  | nil => rfl
+  | cons a o ih =>
+    rw [tail, tail, Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct]
+    exact Fintype.sum_equiv e.symm _ _ fun q' => by rw [ih q']; rfl
+
+theorem reindex_series (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) :
+    (r.reindex e).series = r.series := by
+  funext o
+  rw [series, series, dotProduct, dotProduct]
+  exact Fintype.sum_equiv e.symm _ _ fun q => by rw [reindex_tail]; rfl
 
 /-- Sum of two linear representations. -/
 @[expose] def add (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) : Rep F Ω (Q₁ ⊕ Q₂) where
