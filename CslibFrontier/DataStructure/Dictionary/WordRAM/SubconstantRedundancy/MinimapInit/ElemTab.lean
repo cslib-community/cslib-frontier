@@ -171,7 +171,7 @@ private theorem orderEmbOfFin_eq_of_card_filter_lt {m k : ℕ} (S : Finset (Fin 
   have hj_val : S.orderEmbOfFin hS j = x := by
     change ((S.orderIsoOfFin hS) j).val = x
     simp [j]
-  have h1 := Finset.card_filter_lt_orderEmbOfFin S hS j
+  have h1 := Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin S hS j
   rw [hj_val, hcnt] at h1
   exact (Fin.ext h1.symm) ▸ hj_val
 

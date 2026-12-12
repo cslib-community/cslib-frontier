@@ -268,6 +268,8 @@ private theorem isAverageCaseHard_genEncodedSlice_of {L : Language Bool} {b : �
   have hbase : IsAverageCaseHard (encodedSlice L m N₀) (2 ^ (σ + 2)) :=
     isAverageCaseHard_encodedSlice_of hm1 (by rwa [hbl]) (by rwa [hbl]) (by rwa [hbl])
       (by rwa [hbl])
+  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos _)] at hbase
+  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos σ)]
   intro g hg
   by_contra hcon
   push Not at hcon

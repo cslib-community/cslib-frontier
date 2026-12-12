@@ -47,6 +47,16 @@ private theorem key_law (n : ℕ) : ProbComp.eval (fixture.keyGen n) =
     (BitString.uniformList 1).map (evaluateKey n) := by
   simp [fixture, ProbComp.eval_map, BitString.eval_sampleList]
 
+-- `LinkState` retains its former right-nested 6-tuple encoding bit-for-bit.
+example (active : Bool) (before : List (List Bool × List Bool))
+    (pred : List Bool × List Bool) (pk : List Bool)
+    (after : List (List Bool × List Bool)) (idx : ℕ) :
+    Scheme.encLinkState ⟨active, before, pred, pk, after, idx⟩ =
+      encProd encBool (encProd (encList (encProd encBits encBits))
+        (encProd (encProd encBits encBits)
+          (encProd encBits (encProd (encList (encProd encBits encBits)) encUnary))))
+        (active, before, pred, pk, after, idx) := rfl
+
 -- Before, predecessor, and after keys read distinct seed blocks.
 example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [true, false]
     [false, true, false] =
@@ -66,8 +76,7 @@ example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 1 [] [false, true, false]
 example : ([[false, false], [false, true], [true, false], [true, true]].map fun selector =>
     let choice := Scheme.chooseModLinkCoins evaluateKey 0 2 1 3 1 []
       (selector ++ [false, false] ++ [true, false, true])
-    let (_, before, _, _, _, _) := Scheme.linkStateDecoder.decode choice.2
-    before.length) = [2, 1, 0, 2] := by
+    (Scheme.linkStateDecoder.decode choice.2).before.length) = [2, 1, 0, 2] := by
   simp [Scheme.chooseModLinkCoins, Scheme.chooseLinkAtCoins, evaluateKey,
     BitString.binaryValue, BitString.listRows, BitString.listRow]
 

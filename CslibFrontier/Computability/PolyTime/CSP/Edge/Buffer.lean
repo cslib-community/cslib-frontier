@@ -36,9 +36,6 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 Both positions are framed; the name is the last field. -/
 abbrev encRecord := encOccurrenceRecord encNat
 
-/-- Positional constraint index, scope index and original variable name. -/
-abbrev Record := ℕ × ℕ × ℕ
-
 /-- A framed explicit-table CSP followed by its framed occurrence-bit buffer. -/
 abbrev encBuffer := encProd (encCSP encTable encNat) (encList encBool)
 
@@ -52,21 +49,19 @@ The default makes this total even for a short buffer. -/
   fun o => bits.getD (occurrenceIndex o) false
 
 /-- Read a positional record, defaulting to false outside the finite buffer. -/
-@[expose] def readRecord (F : CSP Table ℕ) (bits : List Bool) (o : Record) : Bool :=
+@[expose] def readRecord (F : CSP Table ℕ) (bits : List Bool) (o : OccurrenceRecord ℕ) : Bool :=
   bits.getD ((CSP.occurrences F).idxOf o) false
 
 /-- Test every constraint against the complete finite labeling buffer. -/
 @[expose] def valid (F : CSP Table ℕ) (bits : List Bool) : Bool :=
   F.zipIdx.all fun ⟨⟨table, scope⟩, constraint⟩ => table.sem
-    (scope.zipIdx.map fun (vertex, port) => readRecord F bits (constraint, port, vertex))
+    (scope.zipIdx.map fun (vertex, port) => readRecord F bits ⟨constraint, port, vertex⟩)
 
 /-- Test for unequal buffer bits at two actual occurrences of the requested variable. -/
 @[expose] def inconsistent (F : CSP Table ℕ) (bits : List Bool) (v : ℕ) : Bool :=
-  ((CSP.occurrences F).product (CSP.occurrences F)).any
-    fun ((leftConstraint, leftPort, leftVariable), (rightConstraint, rightPort, rightVariable)) =>
-      decide (leftVariable = v) && decide (rightVariable = v) &&
-        (readRecord F bits (leftConstraint, leftPort, leftVariable) !=
-          readRecord F bits (rightConstraint, rightPort, rightVariable))
+  ((CSP.occurrences F).product (CSP.occurrences F)).any fun (left, right) =>
+    decide (left.var = v) && decide (right.var = v) &&
+      (readRecord F bits left != readRecord F bits right)
 
 /-- Flip precisely the selected global positions, preserving the buffer width. -/
 @[expose] def flip (bits : List Bool) (indices : List ℕ) : List Bool :=
@@ -99,7 +94,7 @@ theorem poly_records : ComputableInPolyTime (CSP.occurrences (Rel := Table) (V :
 attribute [local fun_prop] poly_records
 
 theorem poly_readRecord :
-    ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × Record =>
+    ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × OccurrenceRecord ℕ =>
       readRecord p.1.1 p.1.2 p.2)
       (encProd encBuffer encRecord) encBool := by
   polytime [readRecord]
@@ -107,7 +102,7 @@ theorem poly_readRecord :
 attribute [local fun_prop] poly_readRecord
 
 theorem poly_readWith {α : Type} {e : α ↪ List Bool}
-    {F : α → CSP Table ℕ} {bits : α → List Bool} {o : α → Record}
+    {F : α → CSP Table ℕ} {bits : α → List Bool} {o : α → OccurrenceRecord ℕ}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
     (hb : ComputableInPolyTime bits e (encList encBool))
     (ho : ComputableInPolyTime o e encRecord) :
@@ -206,7 +201,7 @@ theorem valid_eq (F : CSP Table ℕ) (bits : List Bool) :
   change valid F bits = true ↔ ∀ i : Fin F.length,
     F[i].rel.sem (localTuple (labeling F bits) i) = true
   have htuple (i : Fin F.length) : (List.ofFn fun j : Fin F[i].scope.length =>
-      readRecord F bits (i.val, j.val, F[i].scope[j])) = localTuple (labeling F bits) i :=
+      readRecord F bits ⟨i.val, j.val, F[i].scope[j]⟩) = localTuple (labeling F bits) i :=
     congrArg List.ofFn (funext fun j => read_record bits ⟨i, j⟩)
   simp only [valid, List.all_eq_true, zipIdx_eq_ofFn, List.mem_ofFn, forall_exists_index,
     forall_apply_eq_imp_iff, List.map_ofFn, Function.comp_def, htuple]

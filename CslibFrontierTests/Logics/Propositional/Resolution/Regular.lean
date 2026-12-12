@@ -368,17 +368,17 @@ example : (xorPebbling (pyramid 20) (PyramidVertex.top 20)).RefutableInWidth 6 �
   have hlb := le_clauseSpace_xorPebbling_pyramid (h := 20) (by decide) h
   omega
 
-/-- Concrete instantiation of the `Ω(√N)` separation on `pyramid 12` (`N = 182` variables). -/
+/-- Concrete instantiation of the `Ω(√N)` separation on `pyramid 12` (`N = 182` variables),
+checking that a single refutation simultaneously achieves size `≤ 2371` and width `≤ 6`. -/
 example :
     let φ := xorPebbling (pyramid 12) (PyramidVertex.top 12)
     Fintype.card (PyramidVertex 12 × Bool) = 182 ∧
     (∀ c ∈ φ, c.width ≤ 6) ∧
-    φ.RefutableInWidth 6 ∧
-    φ.RefutableInSize 2371 ∧
+    (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 2371 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
     ∀ s, φ.RefutableInSpace s → 12 ≤ 4 * s + 4 ∧ 182 ≤ (4 * s + 6) ^ 2 := by
-  obtain ⟨hN, h1, h2, h3, h4⟩ := exists_resolution_width_size_space_separation 12 (by decide)
-  rw [hN] at h3 h4
-  exact ⟨hN, h1, h2, h3, h4⟩
+  obtain ⟨hN, h1, href, h4⟩ := exists_resolution_width_size_space_separation 12 (by decide)
+  rw [hN] at href h4
+  exact ⟨hN, h1, href, h4⟩
 
 end PyramidSeparationTests
 
@@ -503,17 +503,19 @@ example :
   simpa only [show (100 : ℕ) / 100 = 1 by decide] using exists_bipartite_vertex_expander 100
 
 /-- Concrete instantiation of `unconditional_resolution_time_space_tradeoff` at `k = 1`,
-`m = 131072`. -/
+`m = 131072`, checking the simultaneous linear-size and width-`6` refutation witness. -/
 example :
     ∃ f : Fin 131072 → Fin 20 → Fin 131072,
       let G := layeredExpanderDAG 1 131072 (by decide) f
       let t := layeredExpanderDAGSink 1 131072 (by decide)
       let φ := xorPebbling G t
-      φ.RefutableInWidth 6 ∧ φ.RefutableInSpace 54 ∧
+      let N := Fintype.card (LayeredVertex 1 131072 20 × Bool)
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
+        φ.RefutableInSpace 54 ∧
         ∀ L, φ.RefutableInSpaceAndTime 54 L → 3 ≤ L := by
-  obtain ⟨f, _, _, hwid, _, hsp, hlb⟩ :=
+  obtain ⟨f, _, _, href, hsp, hlb⟩ :=
     unconditional_resolution_time_space_tradeoff 1 131072 (by decide)
-  refine ⟨f, hwid, ?_, ?_⟩
+  refine ⟨f, href, ?_, ?_⟩
   · simpa only [show 10 * 1 + 2 * Nat.clog 2 131072 + 10 = 54 by decide] using hsp
   · intro L hst
     have := hlb 54 L hst (by decide)
@@ -527,10 +529,13 @@ example :
     ∃ f : Fin m → Fin 20 → Fin m,
       let G := layeredExpanderDAG 3 m (by decide) f
       let φ := xorPebbling G (layeredExpanderDAGSink 3 m (by decide))
-      (∀ c ∈ φ, c.width ≤ 6) ∧ φ.RefutableInSpace 86 ∧ (86 : ℕ) ≤ 576 ∧
+      let N := Fintype.card (LayeredVertex 3 m 20 × Bool)
+      (∀ c ∈ φ, c.width ≤ 6) ∧
+        (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
+        φ.RefutableInSpace 86 ∧ (86 : ℕ) ≤ 576 ∧
         ∀ L, φ.RefutableInSpaceAndTime 576 L → 63 ≤ L := by
-  obtain ⟨f, _, hw, _, _, hsp, hlb⟩ := exists_exponential_time_space_tradeoff 3 (by decide)
-  refine ⟨f, hw, hsp, by decide, ?_⟩
+  obtain ⟨f, _, hw, href, hsp, hlb⟩ := exists_exponential_time_space_tradeoff 3 (by decide)
+  refine ⟨f, hw, href, hsp, by decide, ?_⟩
   intro L hst
   have := hlb 576 L hst (by decide)
   omega

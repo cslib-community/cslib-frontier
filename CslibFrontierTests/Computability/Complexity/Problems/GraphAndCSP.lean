@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
 import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs
+import CslibFrontier.Computability.Complexity.Problems.SuccinctGraph
 import CslibFrontier.Computability.Complexity.Problems.ThreeDimensionalMatching
 import CslibFrontier.Computability.Complexity.Problems.ThreePartition
 import CslibFrontier.Computability.Complexity.Problems.USTCON.UniversalTraversal
@@ -16,10 +17,10 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
 import CslibFrontier.Init
 
 /-!
-# Graph, CSP, 3DM, 3-Partition, and USTCON Universal Traversal Concrete Witnesses
+# Graph, CSP, 3DM, 3-Partition, Succinct Graph, and USTCON Concrete Witnesses
 
-Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, 3DM, 3-Partition, and
-USTCON UTS.
+Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, 3DM, 3-Partition,
+Succinct Graph Connectivity / `st`-Connectivity, and USTCON UTS.
 -/
 
 set_option linter.privateModule false
@@ -347,3 +348,138 @@ example :
       ((USTCONInstance.emptyTwo.mem_USTCON_iff_exists_walkAt_of_componentUTS le_rfl hσ).mpr hwalk)
 
 end CslibFrontierTests.USTCON.UniversalTraversal
+
+namespace CslibFrontierTests.Computability.Complexity.Problems.SuccinctGraph
+
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+
+private def trueCirc2 : Circuit signature 2 1 :=
+  ⟨((Program.empty (σ := signature)).gate ⟨Op.not, ![.input 0]⟩).gate
+      ⟨Op.or, ![.input 0, .gate 0]⟩,
+    ![.gate 1]⟩
+
+private def falseCirc2 : Circuit signature 2 1 :=
+  ⟨((Program.empty (σ := signature)).gate ⟨Op.not, ![.input 0]⟩).gate
+      ⟨Op.and, ![.input 0, .gate 0]⟩,
+    ![.gate 1]⟩
+
+private def asymCirc2 : Circuit signature 2 1 :=
+  ⟨((Program.empty (σ := signature)).gate ⟨Op.not, ![.input 0]⟩).gate
+      ⟨Op.and, ![.gate 0, .input 1]⟩,
+    ![.gate 1]⟩
+
+private def completeGraph1 : SuccinctGraphInstance := ⟨1, ⟨2, trueCirc2⟩⟩
+private def emptyGraph1 : SuccinctGraphInstance := ⟨1, ⟨2, falseCirc2⟩⟩
+private def asymGraph1 : SuccinctGraphInstance := ⟨1, ⟨2, asymCirc2⟩⟩
+
+private def singletonGraph0 : SuccinctGraphInstance :=
+  ⟨0, ⟨0, ⟨(Program.empty (σ := signature)).gate ⟨Op.const false, Fin.elim0⟩, ![.gate 0]⟩⟩⟩
+
+private def illFormedGraph : SuccinctGraphInstance :=
+  ⟨1, ⟨1, ⟨Program.empty (σ := signature), ![.input 0]⟩⟩⟩
+
+private theorem bit1_cases (u : Fin 1 → Bool) : u = ![false] ∨ u = ![true] := by
+  cases h : u 0
+  · left
+    funext i
+    fin_cases i
+    exact h
+  · right
+    funext i
+    fin_cases i
+    exact h
+
+private theorem ofList1_eq (b : Bool) : BitString.ofList 1 [b] = ![b] := by
+  funext i
+  fin_cases i
+  rfl
+
+/-- `K₂` lies in `SuccinctConn`, `([false], [true])` lies in `SuccinctSTConn`, `toSimpleGraph`
+remains loopless despite `rawAdj [false] [false] = true`, and endpoint-length mismatch excludes a
+well-formed graph from `SuccinctSTConn`. -/
+example :
+    completeGraph1 ∈ SuccinctConn ∧
+    (⟨completeGraph1, [false], [true]⟩ : SuccinctSTGraphInstance) ∈ SuccinctSTConn ∧
+    completeGraph1.rawAdj [false] [false] = true ∧
+    ¬completeGraph1.toSimpleGraph.Adj ![false] ![false] ∧
+    (⟨completeGraph1, [], [true]⟩ : SuccinctSTGraphInstance) ∉ SuccinctSTConn := by
+  have hne : (![false] : Fin 1 → Bool) ≠ ![true] := fun h => by
+    have := congrFun h 0
+    cases this
+  have hadj01 : completeGraph1.toSimpleGraph.Adj ![false] ![true] := ⟨hne, by decide⟩
+  have hconn : completeGraph1.toSimpleGraph.Connected := by
+    refine ⟨fun u v => ?_⟩
+    rcases bit1_cases u with rfl | rfl <;> rcases bit1_cases v with rfl | rfl
+    · exact SimpleGraph.Reachable.refl _
+    · exact hadj01.reachable
+    · exact hadj01.reachable.symm
+    · exact SimpleGraph.Reachable.refl _
+  refine ⟨⟨rfl, hconn⟩, ⟨⟨rfl, rfl, rfl⟩, ?_⟩, by decide, fun h => h.1 rfl,
+    fun ⟨⟨_, hlen, _⟩, _⟩ => by cases hlen⟩
+  change completeGraph1.toSimpleGraph.Reachable (BitString.ofList 1 [false])
+    (BitString.ofList 1 [true])
+  rw [ofList1_eq, ofList1_eq]
+  exact hadj01.reachable
+
+/-- `E₂` is neither connected nor `(0, 1)`-reachable, while reflexive `src = dst` still lies in
+`SuccinctSTConn`. -/
+example :
+    emptyGraph1 ∉ SuccinctConn ∧
+    (⟨emptyGraph1, [false], [true]⟩ : SuccinctSTGraphInstance) ∉ SuccinctSTConn ∧
+    (⟨emptyGraph1, [false], [false]⟩ : SuccinctSTGraphInstance) ∈ SuccinctSTConn := by
+  have hnoAdj : ∀ u v : Fin 1 → Bool, ¬emptyGraph1.toSimpleGraph.Adj u v := by
+    intro u v ⟨_, h⟩
+    rcases bit1_cases u with rfl | rfl <;> rcases bit1_cases v with rfl | rfl <;>
+      exact absurd h (by decide)
+  have hnoReach : ¬emptyGraph1.toSimpleGraph.Reachable ![false] ![true] := by
+    have hwalk : ∀ {u v : Fin 1 → Bool}, emptyGraph1.toSimpleGraph.Walk u v → u = v := by
+      intro u v w
+      induction w with
+      | nil => rfl
+      | cons hadj _ _ => exact absurd hadj (hnoAdj _ _)
+    rintro ⟨w⟩
+    have := congrFun (hwalk w) 0
+    cases this
+  refine ⟨fun ⟨_, hc⟩ => hnoReach (hc.preconnected ![false] ![true]), fun ⟨_, hr⟩ => ?_,
+    ⟨⟨rfl, rfl, rfl⟩, SimpleGraph.Reachable.refl _⟩⟩
+  change emptyGraph1.toSimpleGraph.Reachable (BitString.ofList 1 [false])
+    (BitString.ofList 1 [true]) at hr
+  rw [ofList1_eq, ofList1_eq] at hr
+  exact hnoReach hr
+
+/-- Asymmetric raw circuit (`rawAdj [false] [true] = true`, `rawAdj [true] [false] = false`)
+symmetrizes to an undirected edge in both directions, yields a connected `SuccinctConn` instance,
+and independently right-pads short `u` with `false` rather than shifting `v` left. -/
+example :
+    asymGraph1.rawAdj [false] [true] = true ∧
+    asymGraph1.rawAdj [true] [false] = false ∧
+    asymGraph1.rawAdj [] [true] = true ∧
+    asymGraph1.rawAdj [] [] = false ∧
+    asymGraph1.toSimpleGraph.Adj ![true] ![false] ∧
+    asymGraph1 ∈ SuccinctConn := by
+  have hne : (![true] : Fin 1 → Bool) ≠ ![false] := fun h => by
+    have := congrFun h 0
+    cases this
+  have hadj10 : asymGraph1.toSimpleGraph.Adj ![true] ![false] := ⟨hne, by decide⟩
+  have hconn : asymGraph1.toSimpleGraph.Connected := by
+    refine ⟨fun u v => ?_⟩
+    rcases bit1_cases u with rfl | rfl <;> rcases bit1_cases v with rfl | rfl
+    · exact SimpleGraph.Reachable.refl _
+    · exact hadj10.reachable.symm
+    · exact hadj10.reachable
+    · exact SimpleGraph.Reachable.refl _
+  exact ⟨by decide, by decide, by decide, by decide, hadj10, ⟨rfl, hconn⟩⟩
+
+/-- Boundary witnesses: `numBits = 0` (`1`-vertex graph) is connected and `([], [])`-reachable,
+whereas ill-formed arity (`1 ≠ 2 * 1`) excludes an instance from both problems. -/
+example :
+    singletonGraph0 ∈ SuccinctConn ∧
+    (⟨singletonGraph0, [], []⟩ : SuccinctSTGraphInstance) ∈ SuccinctSTConn ∧
+    illFormedGraph ∉ SuccinctConn ∧
+    (⟨illFormedGraph, [false], [false]⟩ : SuccinctSTGraphInstance) ∉ SuccinctSTConn := by
+  refine ⟨⟨rfl, ⟨fun u v => ?_⟩⟩, ⟨⟨rfl, rfl, rfl⟩, SimpleGraph.Reachable.refl _⟩,
+    fun ⟨hwf, _⟩ => (by cases hwf), fun ⟨⟨hwf, _, _⟩, _⟩ => (by cases hwf)⟩
+  have huv : u = v := funext fun i : Fin 0 => i.elim0
+  rw [huv]
+
+end CslibFrontierTests.Computability.Complexity.Problems.SuccinctGraph

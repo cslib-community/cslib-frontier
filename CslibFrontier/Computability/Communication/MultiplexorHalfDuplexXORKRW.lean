@@ -53,8 +53,7 @@ Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
    * Constructing an explicit multi-tape polynomial-time language `muxIterLang ∈ P encBits`
      evaluating `k`-fold `sharedMuxCompose`, we prove Meir's completeness theorem:
      `WeakMuxKRWConjecture → ∃ L ∈ P encBits, L ∉ NC 1`.
-2. **Silent half-duplex and partially half-duplex communication games**
-   [HooverImpagliazzoMihajlinSmal2018, MihajlinSmal2021]:
+2. **Silent half-duplex communication games** [HooverImpagliazzoMihajlinSmal2018]:
    * Dual synchronous strategy trees `HDStrategy` with actions `recv | send Bool` and faithful
      silent half-duplex observations `sil | sent | got Bool` (no collision detection: simultaneous
      transmission yields `(.sent, .sent)`), defining `hdSilentComplexity`.
@@ -65,9 +64,6 @@ Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
      (detecting round-1 collisions via round-2 silence `.sil`), proving
      `hdSilentComplexity (KW_{parity (3^r)}) ≤ 2 * r` (strictly below classical
      `formulaDepth (parity 3) ≥ 4` at `r = 1`).
-   * Partially half-duplex complexity `phdComplexity` (requiring classical one-sender/one-receiver
-     execution `HDClassicalOn` on actions whenever the function index matches `idxA x = idxB y`)
-     and the exact uniformization lemma `phdComplexity_le_of_forall_ecomplexity_le`.
 3. **Unshared XOR-KRW composition and reduction to `P ⊄ NC¹`** [MihajlinSmal2021]:
    * Unshared blockwise XOR-composition `xorBlockCompose f g X Y = f (i ↦ X i + g (Y i))` for
      `f : BooleanFunction (d * m)` and vector function `g : BitString m → BitString m` (at `d = 1`,
@@ -90,9 +86,9 @@ Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
 
 The conjectures `WeakMuxKRWConjecture`, `WeakHDSilentKRWConjecture`, and `WeakXORKRWConjecture`
 remain open and are stated as hypotheses, not axioms. The unconditional `(3/2) n - O(log n)`
-lower bound of [MihajlinSmal2021] for `U_n ⊞ KW_g` via domain-graph pruning is not formalized here
-and remains an open follow-up tracked in #12074; this file establishes the partially half-duplex
-uniformization bridge, the `U_n ⊞ KW_g ≤ U_n ⋄ KW_G` reduction, and the conditional
+lower bound of [MihajlinSmal2021] for `U_n ⊞ KW_g` via partially half-duplex protocols and
+domain-graph pruning is not formalized here and remains an open follow-up tracked in #12074; this
+file establishes the `U_n ⊞ KW_g ≤ U_n ⋄ KW_G` reduction and the conditional
 `WeakXORKRWConjecture → P ⊄ NC¹` theorem (with the general nondeterministic non-equality cover
 bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
 
@@ -104,8 +100,8 @@ bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
   language, and weak multiplexor KRW hypothesis [Meir2020].
 * `Cslib.Communication.HDAction`, `Cslib.Communication.HDObs`, `Cslib.Communication.hdStep`,
   `Cslib.Communication.HDStrategy`, `Cslib.Communication.hdRun`,
-  `Cslib.Communication.hdSilentComplexity`, `Cslib.Communication.phdComplexity`: silent and
-  partially half-duplex communication models [HooverImpagliazzoMihajlinSmal2018, MihajlinSmal2021].
+  `Cslib.Communication.hdSilentComplexity`: silent half-duplex communication model
+  [HooverImpagliazzoMihajlinSmal2018].
 * `Cslib.Communication.xorBlockCompose`, `Cslib.Communication.xorComposeFn`,
   `Cslib.Communication.xorKWCompose`, `Cslib.Communication.iterXorKrwLang`,
   `Cslib.Communication.WeakXORKRWConjecture`, `Cslib.Communication.krwURFuncCompose`,
@@ -130,8 +126,6 @@ bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
   `Cslib.Communication.hdSilentComplexity_kwParity_three_pow_le`: half-duplex factor-3 sandwich,
   conditional separation, and exact `2 * r`-round ternary parity protocol
   [HooverImpagliazzoMihajlinSmal2018].
-* `Cslib.Communication.phdComplexity_le_of_forall_ecomplexity_le`: partially half-duplex
-  uniformization lemma [MihajlinSmal2021].
 * `Cslib.Communication.formulaDepth_comp_add`,
   `Cslib.Communication.formulaDepth_le_formulaDepth_xorComposeFn`,
   `Cslib.Communication.ecomplexity_xorKWCompose_eq_formulaDepth_xorComposeFn`,
@@ -1074,48 +1068,20 @@ theorem le_hdSilentComplexity_iff {X Y Z : Type*} {R : X → Y → Z → Prop} {
         HDSolves sA sB R A B → k ≤ r := by
   simp only [hdSilentComplexity, le_iInf_iff, Subtype.forall, forall_exists_index]
 
-/-- Predicate asserting that two strategies execute purely classically (strictly one sender and
-one listener in every round, checked on the players' actions) on input pair `(x, y)`. -/
-def HDClassicalOn {X Y Z : Type*} :
-    ∀ {r : ℕ}, HDStrategy X Z r → HDStrategy Y Z r → X → Y → Prop
-  | 0, .leaf _, .leaf _, _, _ => True
-  | _ + 1, .node actA nextA, .node actB nextB, x, y =>
-      let obs := hdStep (actA x) (actB y)
-      (actA x = .recv ↔ actB y ≠ .recv) ∧
-        HDClassicalOn (nextA obs.1) (nextB obs.2) x y
-
-@[simp] theorem hdClassicalOn_leaf {X Y Z : Type*}
-    (outA : X → Z) (outB : Y → Z) (x : X) (y : Y) :
-    HDClassicalOn (HDStrategy.leaf outA) (HDStrategy.leaf outB) x y ↔ True :=
-  Iff.rfl
-
-@[simp] theorem hdClassicalOn_node {X Y Z : Type*} {r : ℕ}
-    (actA : X → HDAction) (nextA : HDObs → HDStrategy X Z r)
-    (actB : Y → HDAction) (nextB : HDObs → HDStrategy Y Z r) (x : X) (y : Y) :
-    HDClassicalOn (HDStrategy.node actA nextA) (HDStrategy.node actB nextB) x y ↔
-      ((actA x = .recv ↔ actB y ≠ .recv) ∧
-        HDClassicalOn (nextA (hdStep (actA x) (actB y)).1)
-          (nextB (hdStep (actA x) (actB y)).2) x y) :=
-  Iff.rfl
-
 private theorem hdStep_swap (a b : HDAction) :
     hdStep b a = ((hdStep a b).2, (hdStep a b).1) := by
   cases a <;> cases b <;> rfl
 
 private theorem hdRun_swap {X Y Z : Type*} :
     ∀ {r : ℕ} (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r) (x : X) (y : Y),
-      hdRun sB sA y x = ((hdRun sA sB x y).2, (hdRun sA sB x y).1) ∧
-      (HDClassicalOn sB sA y x ↔ HDClassicalOn sA sB x y)
-  | 0, .leaf _, .leaf _, _, _ => ⟨rfl, Iff.rfl⟩
+      hdRun sB sA y x = ((hdRun sA sB x y).2, (hdRun sA sB x y).1)
+  | 0, .leaf _, .leaf _, _, _ => rfl
   | _ + 1, .node actA nextA, .node actB nextB, x, y => by
-      simp only [hdRun, HDClassicalOn, hdStep_swap (actA x) (actB y)]
-      have ih := hdRun_swap (nextA (hdStep (actA x) (actB y)).1)
+      simp only [hdRun, hdStep_swap (actA x) (actB y)]
+      exact hdRun_swap (nextA (hdStep (actA x) (actB y)).1)
         (nextB (hdStep (actA x) (actB y)).2) x y
-      refine ⟨ih.1, and_congr ?_ ih.2⟩
-      cases actA x <;> cases actB y <;> simp
 
-/-- Pad a classical strategy pair cleanly by having Alice send `false` and Bob listen, preserving
-`HDClassicalOn`. -/
+/-- Pad a classical strategy pair by having Alice send `false` and Bob listen. -/
 private def padClassicalAlice {X Z : Type*} (outA : X → Z) : (r : ℕ) → HDStrategy X Z r
   | 0 => .leaf outA
   | r + 1 => .node (fun _ => .send false) (fun _ => padClassicalAlice outA r)
@@ -1125,12 +1091,9 @@ private def padClassicalBob {Y Z : Type*} (outB : Y → Z) : (r : ℕ) → HDStr
   | r + 1 => .node (fun _ => .recv) (fun _ => padClassicalBob outB r)
 
 private theorem hdRun_padClassical {X Y Z : Type*} (outA : X → Z) (outB : Y → Z) (x : X) (y : Y) :
-    ∀ r : ℕ, hdRun (padClassicalAlice outA r) (padClassicalBob outB r) x y = (outA x, outB y) ∧
-      HDClassicalOn (padClassicalAlice outA r) (padClassicalBob outB r) x y
-  | 0 => ⟨rfl, trivial⟩
-  | r + 1 => by
-      obtain ⟨hrun, hcl⟩ := hdRun_padClassical outA outB x y r
-      exact ⟨hrun, ⟨by simp, hcl⟩⟩
+    ∀ r : ℕ, hdRun (padClassicalAlice outA r) (padClassicalBob outB r) x y = (outA x, outB y)
+  | 0 => rfl
+  | r + 1 => hdRun_padClassical outA outB x y r
 
 /-- Pointwise input-dependent conditional combinator on `HDStrategy`: player chooses between two
 same-depth strategies based on a local predicate `c : W → Bool`. -/
@@ -1142,30 +1105,23 @@ private def hdCond {W Z : Type*} (c : W → Bool) :
 
 private theorem hdRun_hdCond_left {X Y Z : Type*} (c : X → Bool) :
     ∀ {r : ℕ} (sA₀ sA₁ : HDStrategy X Z r) (sB : HDStrategy Y Z r) (x : X) (y : Y),
-      hdRun (hdCond c sA₀ sA₁) sB x y = cond (c x) (hdRun sA₁ sB x y) (hdRun sA₀ sB x y) ∧
-      (HDClassicalOn (hdCond c sA₀ sA₁) sB x y ↔
-        if c x then HDClassicalOn sA₁ sB x y else HDClassicalOn sA₀ sB x y)
+      hdRun (hdCond c sA₀ sA₁) sB x y = cond (c x) (hdRun sA₁ sB x y) (hdRun sA₀ sB x y)
   | 0, .leaf _, .leaf _, .leaf _, x, _ => by
-      cases hc : c x <;> simp [hdCond, hdRun, HDClassicalOn, hc]
+      cases hc : c x <;> simp [hdCond, hdRun, hc]
   | _ + 1, .node a₀ n₀, .node a₁ n₁, .node aB nB, x, y => by
       cases hc : c x
-      · simp only [hdCond, hdRun, HDClassicalOn, hc, Bool.cond_false, Bool.false_eq_true,
-          ↓reduceIte]
-        have ih := hdRun_hdCond_left c (n₀ (hdStep (a₀ x) (aB y)).1)
-          (n₁ (hdStep (a₀ x) (aB y)).1) (nB (hdStep (a₀ x) (aB y)).2) x y
-        simp only [hc, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] at ih
-        exact ⟨ih.1, by simp only [ih.2]⟩
-      · simp only [hdCond, hdRun, HDClassicalOn, hc, Bool.cond_true, ↓reduceIte]
-        have ih := hdRun_hdCond_left c (n₀ (hdStep (a₁ x) (aB y)).1)
-          (n₁ (hdStep (a₁ x) (aB y)).1) (nB (hdStep (a₁ x) (aB y)).2) x y
-        simp only [hc, Bool.cond_true, ↓reduceIte] at ih
-        exact ⟨ih.1, by simp only [ih.2]⟩
+      · simp only [hdCond, hdRun, hc, Bool.cond_false]
+        simpa only [hc, Bool.cond_false] using
+          hdRun_hdCond_left c (n₀ (hdStep (a₀ x) (aB y)).1)
+            (n₁ (hdStep (a₀ x) (aB y)).1) (nB (hdStep (a₀ x) (aB y)).2) x y
+      · simp only [hdCond, hdRun, hc, Bool.cond_true]
+        simpa only [hc, Bool.cond_true] using
+          hdRun_hdCond_left c (n₀ (hdStep (a₁ x) (aB y)).1)
+            (n₁ (hdStep (a₁ x) (aB y)).1) (nB (hdStep (a₁ x) (aB y)).2) x y
 
 private theorem hdRun_hdCond_right {X Y Z : Type*} (c : Y → Bool)
     {r : ℕ} (sA : HDStrategy X Z r) (sB₀ sB₁ : HDStrategy Y Z r) (x : X) (y : Y) :
-    hdRun sA (hdCond c sB₀ sB₁) x y = cond (c y) (hdRun sA sB₁ x y) (hdRun sA sB₀ x y) ∧
-    (HDClassicalOn sA (hdCond c sB₀ sB₁) x y ↔
-      if c y then HDClassicalOn sA sB₁ x y else HDClassicalOn sA sB₀ x y) := by
+    hdRun sA (hdCond c sB₀ sB₁) x y = cond (c y) (hdRun sA sB₁ x y) (hdRun sA sB₀ x y) := by
   have h1 := hdRun_swap (hdCond c sB₀ sB₁) sA y x
   have hL := hdRun_hdCond_left c sB₀ sB₁ sA y x
   have h0 := hdRun_swap sB₀ sA y x
@@ -1173,7 +1129,7 @@ private theorem hdRun_hdCond_right {X Y Z : Type*} (c : Y → Bool)
   cases hc : c y <;> simp_all
 
 /-- Faithful conversion of any classical `Protocol` of depth `≤ r` into a synchronous `r`-round
-half-duplex strategy pair executing purely classically on every input pair. -/
+half-duplex strategy pair. -/
 private def hdPairOfProtocol {X Y Z : Type*} :
     ∀ (r : ℕ) (p : Protocol X Y Z), p.depth ≤ r → HDStrategy X Z r × HDStrategy Y Z r
   | r, .output z, _ => (padClassicalAlice (fun _ => z) r, padClassicalBob (fun _ => z) r)
@@ -1196,27 +1152,26 @@ private def hdPairOfProtocol {X Y Z : Type*} :
 
 private theorem hdRun_send_recv_cond {X Y Z : Type*} {r : ℕ} (send : X → Bool)
     (sA₀ sA₁ : HDStrategy X Z r) (sB₀ sB₁ : HDStrategy Y Z r) (x : X) (y : Y) {z₀ z₁ : Z}
-    (ih0 : hdRun sA₀ sB₀ x y = (z₀, z₀) ∧ HDClassicalOn sA₀ sB₀ x y)
-    (ih1 : hdRun sA₁ sB₁ x y = (z₁, z₁) ∧ HDClassicalOn sA₁ sB₁ x y) :
+    (ih0 : hdRun sA₀ sB₀ x y = (z₀, z₀))
+    (ih1 : hdRun sA₁ sB₁ x y = (z₁, z₁)) :
     let sA : HDStrategy X Z (r + 1) :=
       .node (fun x => .send (send x)) (fun _ => hdCond send sA₀ sA₁)
     let sB : HDStrategy Y Z (r + 1) :=
       .node (fun _ => .recv) (fun obs => match obs with | .got true => sB₁ | _ => sB₀)
-    hdRun sA sB x y = (cond (send x) z₁ z₀, cond (send x) z₁ z₀) ∧ HDClassicalOn sA sB x y := by
+    hdRun sA sB x y = (cond (send x) z₁ z₀, cond (send x) z₁ z₀) := by
   cases hs : send x
-  · simp only [hdRun, HDClassicalOn, hs, Bool.cond_false, hdStep]
+  · simp only [hdRun, hs, Bool.cond_false, hdStep]
     have hc := hdRun_hdCond_left send sA₀ sA₁ sB₀ x y
-    simp only [hs, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] at hc
-    exact ⟨hc.1.trans ih0.1, ⟨by simp, hc.2.mpr ih0.2⟩⟩
-  · simp only [hdRun, HDClassicalOn, hs, Bool.cond_true, hdStep]
+    simp only [hs, Bool.cond_false] at hc
+    exact hc.trans ih0
+  · simp only [hdRun, hs, Bool.cond_true, hdStep]
     have hc := hdRun_hdCond_left send sA₀ sA₁ sB₁ x y
-    simp only [hs, Bool.cond_true, ↓reduceIte] at hc
-    exact ⟨hc.1.trans ih1.1, ⟨by simp, hc.2.mpr ih1.2⟩⟩
+    simp only [hs, Bool.cond_true] at hc
+    exact hc.trans ih1
 
 private theorem hdRun_hdPairOfProtocol {X Y Z : Type*} :
     ∀ (r : ℕ) (p : Protocol X Y Z) (h : p.depth ≤ r) (x : X) (y : Y),
-      hdRun (hdPairOfProtocol r p h).1 (hdPairOfProtocol r p h).2 x y = (p.run x y, p.run x y) ∧
-      HDClassicalOn (hdPairOfProtocol r p h).1 (hdPairOfProtocol r p h).2 x y
+      hdRun (hdPairOfProtocol r p h).1 (hdPairOfProtocol r p h).2 x y = (p.run x y, p.run x y)
   | 0, .output z, _, x, y => hdRun_padClassical (fun _ => z) (fun _ => z) x y 0
   | r + 1, .output z, _, x, y => hdRun_padClassical (fun _ => z) (fun _ => z) x y (r + 1)
   | 0, .alice _ _ _, h, _, _ => absurd h (by simp)
@@ -1237,18 +1192,16 @@ private theorem hdRun_hdPairOfProtocol {X Y Z : Type*} :
       have hsw1 := hdRun_swap (hdPairOfProtocol r p₁ h1).1 (hdPairOfProtocol r p₁ h1).2 x y
       have hbr := hdRun_send_recv_cond send (hdPairOfProtocol r p₀ h0).2
         (hdPairOfProtocol r p₁ h1).2 (hdPairOfProtocol r p₀ h0).1 (hdPairOfProtocol r p₁ h1).1 y x
-        ⟨hsw0.1.trans (by rw [ih0.1]), hsw0.2.mpr ih0.2⟩
-        ⟨hsw1.1.trans (by rw [ih1.1]), hsw1.2.mpr ih1.2⟩
+        (hsw0.trans (by rw [ih0])) (hsw1.trans (by rw [ih1]))
       have hsw := hdRun_swap (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).1
         (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).2 x y
-      refine ⟨?_, hsw.2.mp hbr.2⟩
       have hpair : (hdRun (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).1
           (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).2 x y).2 =
           cond (send y) (p₁.run x y) (p₀.run x y) ∧
           (hdRun (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).1
           (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).2 x y).1 =
           cond (send y) (p₁.run x y) (p₀.run x y) := by
-        simpa only [hdPairOfProtocol, Prod.mk.injEq] using hsw.1.symm.trans hbr.1
+        simpa only [hdPairOfProtocol, Prod.mk.injEq] using hsw.symm.trans hbr
       rw [Protocol.run_bob]
       cases hsy : send y
       · simp only [hsy, Bool.cond_false] at hpair ⊢
@@ -1264,8 +1217,7 @@ theorem hdSilentComplexity_le_ecomplexity {X Y Z : Type*} (R : X → Y → Z →
   refine Protocol.le_ecomplexity_iff.mpr fun p hp => ?_
   let s := hdPairOfProtocol p.depth p le_rfl
   refine hdSilentComplexity_le (sA := s.1) (sB := s.2) fun x hx y hy => ?_
-  have hrun := (hdRun_hdPairOfProtocol p.depth p le_rfl x y).1
-  rw [hrun]
+  rw [hdRun_hdPairOfProtocol p.depth p le_rfl x y]
   exact ⟨rfl, hp x hx y hy⟩
 
 private def hdIsSend : HDAction → Bool
@@ -1700,7 +1652,7 @@ private theorem parityThreePowHD_solves :
         rw [hmatch sA]
         exact (hdRun_hdCond_right
           (fun z => parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice z 1))
-          (sA (if b then 1 else 2)) (sB 2) (sB 1) x y).1.trans
+          (sA (if b then 1 else 2)) (sB 2) (sB 1) x y).trans
           (by
             simpa only [Bool.false_eq_true, ↓reduceIte] using
               hdiag fun b₁ b₂ => hdRun (sA (if b₁ then 1 else 2)) (sB (if b₂ then 1 else 2)) x y)
@@ -1717,7 +1669,7 @@ private theorem parityThreePowHD_solves :
         rw [hmatch sB]
         exact (hdRun_hdCond_left
           (fun z => parity (3 ^ r) (thirdSlice z 1) ^^ parity (3 ^ r) (thirdSlice y 1))
-          (sA 2) (sA 1) (sB (if b then 1 else 2)) x y).1.trans
+          (sA 2) (sA 1) (sB (if b then 1 else 2)) x y).trans
           (by
             simpa only [Bool.false_eq_true, ↓reduceIte] using
               hdiag fun b₁ b₂ => hdRun (sA (if b₂ then 1 else 2)) (sB (if b₁ then 1 else 2)) x y)
@@ -1751,107 +1703,6 @@ theorem hdSilentComplexity_kwParity_three_lt_formulaDepth :
       ≤ ((2 : ℕ) : ℕ∞) := hhd
     _ < ((4 : ℕ) : ℕ∞) := by decide
     _ ≤ (formulaDepth (parity 3) : ℕ∞) := Nat.cast_le.mpr hcl
-
-/-! #### Partially half-duplex uniformization & `NE_{2^n}` nondeterministic hardness (MS 2021) -/
-
-/-- A pair of synchronous `r`-round strategies solves `R` in the **partially half-duplex** model
-indexed by `(idxA, idxB)` [MihajlinSmal2021] when on every `(x, y) ∈ A × B` with `idxA x = idxB y`,
-execution is purely classical (`HDClassicalOn`) and both players agree on a valid answer. -/
-def PHDSolves {X Y Z ι : Type*} {r : ℕ} (idxA : X → ι) (idxB : Y → ι)
-    (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r)
-    (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : Prop :=
-  ∀ x ∈ A, ∀ y ∈ B, idxA x = idxB y →
-    HDClassicalOn sA sB x y ∧
-      (hdRun sA sB x y).1 = (hdRun sA sB x y).2 ∧ R x y (hdRun sA sB x y).1
-
-@[simp] theorem phdSolves_iff {X Y Z ι : Type*} {r : ℕ}
-    {idxA : X → ι} {idxB : Y → ι} {sA : HDStrategy X Z r} {sB : HDStrategy Y Z r}
-    {R : X → Y → Z → Prop} {A : Set X} {B : Set Y} :
-    PHDSolves idxA idxB sA sB R A B ↔
-      ∀ x ∈ A, ∀ y ∈ B, idxA x = idxB y →
-        HDClassicalOn sA sB x y ∧
-          (hdRun sA sB x y).1 = (hdRun sA sB x y).2 ∧ R x y (hdRun sA sB x y).1 :=
-  Iff.rfl
-
-/-- Minimum number of rounds of a partially half-duplex protocol solving `R` on `A × B` with
-index maps `(idxA, idxB)`, or `⊤` if none exists [MihajlinSmal2021]. -/
-noncomputable def phdComplexity {X Y Z ι : Type*} (idxA : X → ι) (idxB : Y → ι)
-    (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
-  ⨅ r : {r : ℕ // ∃ (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r),
-    PHDSolves idxA idxB sA sB R A B}, (r.val : ℕ∞)
-
-theorem phdComplexity_le {X Y Z ι : Type*} {idxA : X → ι} {idxB : Y → ι}
-    {R : X → Y → Z → Prop} {A : Set X} {B : Set Y} {r : ℕ}
-    {sA : HDStrategy X Z r} {sB : HDStrategy Y Z r}
-    (h : PHDSolves idxA idxB sA sB R A B) :
-    phdComplexity idxA idxB R A B ≤ r :=
-  iInf_le (fun t : {r : ℕ // ∃ (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r),
-    PHDSolves idxA idxB sA sB R A B} => (t.val : ℕ∞)) ⟨r, sA, sB, h⟩
-
-theorem le_phdComplexity_iff {X Y Z ι : Type*} {idxA : X → ι} {idxB : Y → ι}
-    {R : X → Y → Z → Prop} {A : Set X} {B : Set Y} {k : ℕ∞} :
-    k ≤ phdComplexity idxA idxB R A B ↔
-      ∀ (r : ℕ) (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r),
-        PHDSolves idxA idxB sA sB R A B → k ≤ r := by
-  simp only [phdComplexity, le_iInf_iff, Subtype.forall, forall_exists_index]
-
-/-- Local index-dispatch combinator on `HDStrategy`: player with input `w` runs the strategy
-selected by `idx w : ι`. -/
-private def hdDispatch {W Z ι : Type*} (idx : W → ι) :
-    ∀ {r : ℕ}, (ι → HDStrategy W Z r) → HDStrategy W Z r
-  | 0, F => .leaf fun w => match F (idx w) with | .leaf out => out w
-  | _ + 1, F =>
-      .node (fun w => match F (idx w) with | .node act _ => act w)
-        fun obs => hdDispatch idx fun i => match F i with | .node _ next => next obs
-
-private theorem hdRun_hdDispatch_eq {X Y Z ι : Type*} (idxA : X → ι) (idxB : Y → ι) :
-    ∀ {r : ℕ} (FA : ι → HDStrategy X Z r) (FB : ι → HDStrategy Y Z r)
-      (x : X) (y : Y), idxA x = idxB y →
-      hdRun (hdDispatch idxA FA) (hdDispatch idxB FB) x y =
-        hdRun (FA (idxA x)) (FB (idxA x)) x y ∧
-      (HDClassicalOn (hdDispatch idxA FA) (hdDispatch idxB FB) x y ↔
-        HDClassicalOn (FA (idxA x)) (FB (idxA x)) x y)
-  | 0, FA, FB, x, y, h => by
-      dsimp only [hdDispatch, hdRun, HDClassicalOn]
-      rw [← h]
-      cases FA (idxA x)
-      cases FB (idxA x)
-      exact ⟨rfl, Iff.rfl⟩
-  | _ + 1, FA, FB, x, y, h => by
-      simp only [hdDispatch, hdRun, HDClassicalOn]
-      rw [← h]
-      cases hA : FA (idxA x) with
-      | node actA nextA =>
-        cases hB : FB (idxA x) with
-        | node actB nextB =>
-          simp only [hdRun, HDClassicalOn]
-          have ih := hdRun_hdDispatch_eq idxA idxB
-            (fun i => match FA i with | .node _ n => n (hdStep (actA x) (actB y)).1)
-            (fun i => match FB i with | .node _ n => n (hdStep (actA x) (actB y)).2) x y h
-          simp only [hA, hB] at ih
-          exact ⟨ih.1, by simp only [ih.2]⟩
-
-/-- **Mihajlin–Smal partially half-duplex uniformization lemma** [MihajlinSmal2021]: if for every
-index `i : ι` there is a classical protocol of depth at most `d` solving `R` on slice `i`, then
-combining them via `hdDispatch` gives a single partially half-duplex protocol of depth at most `d`.
-In particular, any lower bound on `phdComplexity` yields an existential slice `i : ι` with high
-classical complexity. -/
-theorem phdComplexity_le_of_forall_ecomplexity_le {X Y Z ι : Type*}
-    (idxA : X → ι) (idxB : Y → ι) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) {d : ℕ}
-    (h : ∀ i : ι, Protocol.ecomplexity R (A ∩ idxA ⁻¹' {i}) (B ∩ idxB ⁻¹' {i}) ≤ d) :
-    phdComplexity idxA idxB R A B ≤ d := by
-  have hex : ∀ i : ι, ∃ p : Protocol X Y Z,
-      p.Solves R (A ∩ idxA ⁻¹' {i}) (B ∩ idxB ⁻¹' {i}) ∧ p.depth ≤ d :=
-    fun i => Protocol.ecomplexity_le_iff.mp (h i)
-  choose P hP hPd using hex
-  let FA (i : ι) := (hdPairOfProtocol d (P i) (hPd i)).1
-  let FB (i : ι) := (hdPairOfProtocol d (P i) (hPd i)).2
-  refine phdComplexity_le (sA := hdDispatch idxA FA) (sB := hdDispatch idxB FB)
-    fun x hx y hy hidx => ?_
-  obtain ⟨hrun, hcl⟩ := hdRun_hdDispatch_eq idxA idxB FA FB x y hidx
-  obtain ⟨hrunP, hclP⟩ := hdRun_hdPairOfProtocol d (P (idxA x)) (hPd (idxA x)) x y
-  rw [hrun, hcl, hrunP]
-  exact ⟨hclP, rfl, hP (idxA x) x ⟨hx, rfl⟩ y ⟨hy, hidx.symm⟩⟩
 
 end HalfDuplex
 

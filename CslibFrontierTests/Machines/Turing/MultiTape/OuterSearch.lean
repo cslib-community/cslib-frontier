@@ -152,20 +152,25 @@ example (c : ScheduleSearch.CallerState) : ScheduleSearch.encCaller c =
 
 private abbrev code : Fin 1 ≃ Fin 1 := Equiv.refl _
 
-example : RootDecision.classify 0 code (1, [true, false, false, false, true, false]) =
+-- `RootDecision.encArgs` preserves the exact encoded words of `Encoding.NativeDecode.encArgs`.
+example (a : RootDecision.Args) :
+    RootDecision.encArgs a = Encoding.NativeDecode.encArgs (a.blockWidth, a.word) :=
+  rfl
+
+example : RootDecision.classify 0 code ⟨1, [true, false, false, false, true, false]⟩ =
     some true := by decide
-example : RootDecision.classify 0 code (1, [true, false, false, false, false, false]) =
+example : RootDecision.classify 0 code ⟨1, [true, false, false, false, false, false]⟩ =
     some false := by decide
-example : RootDecision.classify 0 code (1, [true, false, false, false, true, true]) =
+example : RootDecision.classify 0 code ⟨1, [true, false, false, false, true, true]⟩ =
     some false := by decide
-example : RootDecision.classify 0 code (1, [true, true, false, false, true, false]) =
+example : RootDecision.classify 0 code ⟨1, [true, true, false, false, true, false]⟩ =
     none := by decide
-example : RootDecision.classify 0 code (1, [false, false, false, false, true, false]) =
+example : RootDecision.classify 0 code ⟨1, [false, false, false, false, true, false]⟩ =
     none := by decide
-example : RootDecision.classify 0 code (1, [true, true, true, false, true, false]) =
+example : RootDecision.classify 0 code ⟨1, [true, true, true, false, true, false]⟩ =
     some true := by decide
-example : RootDecision.classify 0 code (1, []) = none := by decide
-example : RootDecision.classify 0 code (0, [true]) = none := by decide
+example : RootDecision.classify 0 code ⟨1, []⟩ = none := by decide
+example : RootDecision.classify 0 code ⟨0, [true]⟩ = none := by decide
 
 example : ScheduleCounter.valid 0 (8, 2) = true := by decide
 example : ScheduleCounter.valid 0 (9, 2) = false := by decide
@@ -174,7 +179,7 @@ example : ScheduleCounter.valid 0 (0, 0) = true := by decide
 example : ScheduleCounter.valid 0 (1, 0) = false := by decide
 
 private def returned (first second : ℕ) : InitializedEvaluator.State 0 (Fin 1) :=
-  .inr (.inl ((1, 1, 0, 1, 3, 8, 64), (17, 1, 2), [first, second, 17, 17], [], none))
+  .inr (.inl ⟨⟨1, 1, 0, 1, 3, 8, 64⟩, ⟨17, 1, 2⟩, ⟨[first, second, 17, 17], [], none⟩⟩)
 
 example : InitializedEvaluator.outcome code (⟨1, 1, 1⟩, returned 18 17) = some false := by
   decide

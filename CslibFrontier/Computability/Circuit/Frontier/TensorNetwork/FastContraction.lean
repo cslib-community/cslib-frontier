@@ -224,13 +224,12 @@ residue. -/
 /-- The accumulator after absorbing the values `vals` of the children in order. -/
 @[expose] def runLoop (vals : State → List ℕ) : Acc (List ℕ) :=
   runAcc (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl) (one x.fl)
-    (zero x.fl) vals (children x) (one x.fl, zero x.fl, [])
+    (zero x.fl) vals (children x) ⟨one x.fl, zero x.fl, []⟩
 
 /-- **The value of an active call** from its final accumulator: native recovery from the table of
 the stored values. -/
 @[expose] def finishValue (acc : Acc (List ℕ)) : List ℕ :=
-  let (_, _, stored) := acc
-  recover x.prec (shift x) x.fl (slots x) (levels x) (step x) (points x) (table x stored)
+  recover x.prec (shift x) x.fl (slots x) (levels x) (step x) (points x) (table x acc.stored)
 
 /-- **The value of a leaf**: direct summation in `A_p`. -/
 @[expose] def leafValue : List ℕ :=
@@ -254,7 +253,7 @@ abbrev Frame : Type := Option State × Acc (List ℕ)
 @[expose] def scheme : Scheme (Call T) Frame (ℕ × List ℕ) where
   isLeaf x := !active x
   leaf x := (x.depth, leafValue ev x)
-  start x := (some (cursorStart (weights x)), (one x.fl, zero x.fl, []))
+  start x := (some (cursorStart (weights x)), ⟨one x.fl, zero x.fl, []⟩)
   next x a := a.1.map (child x mk)
   absorb x a y := match a.1 with
     | none => a
@@ -352,7 +351,7 @@ end Walk
 values `vals` of the earlier children absorbed. -/
 @[expose] def frameAt (vals : State → List ℕ) (c : ℕ) : Frame :=
   ((children x)[c]?, runAcc (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl)
-    (one x.fl) (zero x.fl) vals ((children x).take c) (one x.fl, zero x.fl, []))
+    (one x.fl) (zero x.fl) vals ((children x).take c) ⟨one x.fl, zero x.fl, []⟩)
 
 /-- **The loop of an active call walks its children**: from `start`, the `c`-th frame asks for the
 child at the `c`-th cursor state, absorbing it gives the next frame, and the last frame stops. -/
@@ -462,7 +461,7 @@ the hypothesis of the one-call correctness of Lemma D.5 at that node. -/
 theorem val_table_runLoop (h : active x = true) (vals : State → List ℕ) {j : ℕ}
     (hj : j < (nodes x).length) {i : ℕ} (hi : i < numPoints x) :
     val (nodePrec x j) x.fl
-        (((table x (let (_, _, stored) := runLoop x vals; stored)).getD ((nodes x)[j]) []).getD
+        (((table x (runLoop x vals).stored).getD ((nodes x)[j]) []).getD
           i []) =
       ((Cslib.BudgetTuples.budgetTuples (weights x j) (nodePrec x j)).map fun β =>
         ((List.range 64).map fun g => val (nodePrec x j) x.fl (vals ⟨j, i, β, g⟩)).prod).sum := by

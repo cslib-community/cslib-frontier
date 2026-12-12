@@ -43,7 +43,9 @@ of `Cslib.Code.OddCircuit`, a linear code of distance `d` with `2 ^ (n - m - 1)`
 soon as
 `(V / τ) ((sinh 1 - 1) τ ^ 3 𝔼_y |μ̂ y| ^ 3 + (e ^ τ / 2) Pr_y[μ̂ y > 1 / τ]) < 1`
 (`Cslib.Code.exists_le_minDist_parityCheckCode_of_moment_tail`). This is the reduction of
-[Saglam2027, Section 3.3] to the Fourier estimates of its Lemma 3.1, which are not proved here.
+[Saglam2027, Section 3.3] to the Fourier estimates of its Lemma 3.1, which are not proved here
+(see `CslibFrontier.Foundations.Data.Code.PuncturedBallFourier` for the reduction to the
+Kirshner–Samorodnitsky hypotheses; unconditional completion is tracked in `#4666`).
 
 ## Main definitions
 

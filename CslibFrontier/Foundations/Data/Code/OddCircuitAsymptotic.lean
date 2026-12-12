@@ -38,12 +38,13 @@ The proof follows Section 3.3 with `ζ = 1 / 2`. Let `w = d - 1`, `V = |B|` for 
 `exp (τ - R + 2 n u log (e / u)) / (2 τ) ≤ 1 / (2 τ)` with `u = log₂ n / w`, because
 `u log (e / u) ≤ 2 √u` is small when `w ≥ K log₂ n`. The `m + 1` parity checks leave at least
 `2 ^ (n - m - 1) = τ 2 ^ n / (2 V) ≥ (R / 8) 2 ^ n / V` codewords. Saglam's sharper leading
-constant `(1 - ζ) / 4`, with `ζ → 0`, is not formalized.
+constant `(1 - ζ) / 4`, with `ζ → 0`, is not formalized (tracked in `#4666`).
 
 `Cslib.Code.exists_parityCheckCode_of_ks` completes the conditional chain: it derives the same
 conclusion from the Kirshner–Samorodnitsky bounds `Cslib.Code.KSThirdMomentBound` and
 `Cslib.Code.KSTailBound`, which are imported results stated as hypotheses
-(`Cslib.Code.exists_puncturedBallFourierBounds_of_ks`).
+(`Cslib.Code.exists_puncturedBallFourierBounds_of_ks`; unconditional formalization is tracked in
+`#4666`).
 
 ## Main results
 
@@ -111,7 +112,9 @@ private theorem tail_term_le {n w V τ δ K : ℝ} (hV : 0 < V) (hn : 0 < n) (h�
     linarith
   have hsq : √u ≤ δ / 8 := by real_log [huK]
   have hlu := mul_log_exp_one_div_le hu0
-  rw [two_rpow_tail_eq, ← hu]
+  have hn1 : 1 < n := (log_pos_iff hn.le).1 <| by
+    rwa [logb, div_pos_iff_of_pos_right (log_pos one_lt_two)] at hlg
+  rw [two_rpow_tail_eq hn1 hw0, ← hu]
   real_log [hR, hτ, hlu, hsq]
 
 /-- Some power of two puts `τ = V / 2 ^ m` in `[R / 4, R / 2)` when `0 < R ≤ V`. -/

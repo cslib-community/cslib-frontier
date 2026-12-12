@@ -384,19 +384,20 @@ class QuickCheckTests(unittest.TestCase):
 
     def test_projection_baseline_change_runs_its_ratchet_instead_of_falling_back(self):
         baseline = "scripts/projection_chains_baseline.json"
-        self.write(baseline, '{"Demo/Base.lean": 3}\n')
+        self.write(baseline, '{"Demo/Base.lean": ["Base.f:.1.2"]}\n')
         self.commit()
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         base = self.git("rev-parse", "HEAD")
         ratchet = ("projection chain ratchet",
-                   [sys.executable, "-B", "scripts/check_projection_chains.py", "--base", base])
+                   [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", base])
         # A migration lowers the entry together with the Lean change that removes the chains.
         self.write(baseline, "{}\n")
         plan = self.plan()
-        self.assertEqual((plan.targets, plan.checks), ([], [ratchet]))
+        self.assertEqual((plan.targets, plan.checks, plan.post_build_checks), ([], [], [ratchet]))
         self.write("Demo/Base.lean", "def value : Nat := 2\n")
         plan = self.plan()
-        self.assertEqual(plan.checks, [ratchet])
+        self.assertEqual(plan.checks, [])
+        self.assertEqual(plan.post_build_checks, [ratchet])
         self.assertIn("DemoTests.Client", plan.targets)
         (self.root / baseline).unlink()
         with self.assertRaisesRegex(quick.FullCheck, "deleted"):
@@ -771,14 +772,15 @@ class QuickCheckTests(unittest.TestCase):
         encoding = ("encoding readability ratchet",
                     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", base])
         projection = ("projection chain ratchet",
-                      [sys.executable, "-B", "scripts/check_projection_chains.py", "--base", base])
+                      [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", base])
         source_lints = ("changed-file source lints (doc-name lint skipped)",
                         [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                          "--source-only"])
         dead_code = ("dead code (changed files)",
                      [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", base])
-        labels = ["source hygiene (changed files)", source_lints[0],
-                  "encoding readability ratchet", "projection chain ratchet"]
+        pre_labels = ["source hygiene (changed files)", source_lints[0],
+                      "encoding readability ratchet"]
+        post_labels = [dead_code[0], projection[0]]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
             self.write("DemoTests/Client.lean", "import Demo.Middle\nexample : Nat := middle + 0\n")
@@ -792,15 +794,16 @@ class QuickCheckTests(unittest.TestCase):
             self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)",
                  [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints,
-                encoding, projection])
-            self.assertEqual(plan.post_build_checks, [dead_code])
+                encoding])
+            self.assertEqual(plan.post_build_checks, [dead_code, projection])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",
                              "scripts/projection_chains_baseline.json"):
                 with self.subTest(baseline=baseline):
                     self.write(baseline, "{}\n")
-                    self.assertEqual(sorted(label for label, _ in self.plan().checks),
-                                     sorted(labels))
+                    p = self.plan()
+                    self.assertEqual(sorted(label for label, _ in p.checks), sorted(pre_labels))
+                    self.assertEqual(sorted(label for label, _ in p.post_build_checks), sorted(post_labels))
         # The aggregates sit outside both roots, as `CslibFrontier.lean` does.
         self.assertEqual(quick.HYGIENE_ROOTS,
                          ("CslibFrontier/", "CslibFrontierTests/"))

@@ -361,7 +361,14 @@ theorem swapTailSlots_distinct_payloads :
     ∃ m : ℕ → ℕ, Memory.WellFormed 12 ⟨m, 600⟩ ∧
       arenaPairAt testPgL m 0 = (42, 7) ∧
       arenaPairAt testPgL m 1 = (19, 13) ∧
+      (extractPagePair testPgL m).tailRes false 0 = 0 ∧
+      (extractPagePair testPgL m).tailRes true 1 = 1 ∧
+      (extractPagePair testPgL m).tailOwnerSide 0 = false ∧
+      (extractPagePair testPgL m).tailOwnerSide 1 = true ∧
+      (extractPagePair testPgL m).tailOwnerRing 0 = 0 ∧
+      (extractPagePair testPgL m).tailOwnerRing 1 = 1 ∧
       let s₁ := (Memory.spec 12).clientState ⟨m, 600⟩ (pageSwapTailSlotsProg (testPgL, (0, 1)))
+      extractPagePair testPgL s₁.mem = ((extractPagePair testPgL m).swapTailSlots 0 1).1 ∧
       arenaPairAt testPgL s₁.mem 0 = (19, 13) ∧
       arenaPairAt testPgL s₁.mem 1 = (42, 7) ∧
       (extractPagePair testPgL s₁.mem).tailRes false 0 = 1 ∧
@@ -370,9 +377,10 @@ theorem swapTailSlots_distinct_payloads :
       (extractPagePair testPgL s₁.mem).tailOwnerSide 1 = false ∧
       (extractPagePair testPgL s₁.mem).tailOwnerRing 0 = 1 ∧
       (extractPagePair testPgL s₁.mem).tailOwnerRing 1 = 0 := by
-  refine ⟨twoTailMem, wellFormed_twoTailMem, twoTailMem_pairs.1, twoTailMem_pairs.2, ?_⟩
-  intro s₁
   have hst := extractPagePair_twoTailMem
+  refine ⟨twoTailMem, wellFormed_twoTailMem, twoTailMem_pairs.1, twoTailMem_pairs.2,
+    by simp [hst], by simp [hst], by simp [hst], by simp [hst], by simp [hst], by simp [hst], ?_⟩
+  intro s₁
   have hps : (extractPagePair testPgL twoTailMem).pageSize = testPgL.pgB := by
     rw [hst]
     rfl
@@ -399,8 +407,9 @@ theorem swapTailSlots_distinct_payloads :
   have hex : extractPagePair testPgL s₁.mem =
       ((extractPagePair testPgL twoTailMem).swapTailSlots 0 1).1 :=
     congrArg PageUnpermState.st hu1
+  refine ⟨hex, hs0, hs1, ?_⟩
   rw [hex, congrArg Prod.fst (PagePairState.swapTailSlots_of_ne _ (by decide : (0 : ℕ) ≠ 1)), hst]
-  exact ⟨hs0, hs1, by decide, by decide, by simp [Function.update], by simp [Function.update],
+  exact ⟨by decide, by decide, by simp [Function.update], by simp [Function.update],
     by simp [Function.update], by simp [Function.update]⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaOps

@@ -6,9 +6,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 module
 -- upstream: local-only (tests)
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Encrypted
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Pointwise
@@ -17,12 +15,7 @@ import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Finset.Card
-import Mathlib.InformationTheory.Coding.PrefixFree
-import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -39,9 +32,13 @@ The outer key is the table of a uniform function on ten-bit inputs. The inner ke
 random labels to classes, with an injective fallback for duplicate tables. Relabeling gives
 a comparison for arbitrary adaptive prefix-free tests, with the label-sampling error included.
 
-At 10,240-bit keys, the three-query composite test has advantage at least 1022/1024 while
-both component advantages plus the birthday term total at most 830/1024. The proof also
-checks the length, efficiency, query, and extendability conditions of the concrete bound.
+At 10,240-bit keys, the three-query composite test has advantage at least 2044/2048.
+The two component advantages plus the quadratic birthday term `Q²/(2·|Y|)` in
+[BonehShoup2023], v0.6, (6.18), printed p. 232, total at most 1663/2048.
+The proof also checks the length, efficiency, query, and extendability conditions of the
+concrete bound. For any baseline satisfying the asymptotic theorem's premises, replacing the
+two evaluators and the block-width, block-cap, digest-width, and reply-width schedule values
+only at the 10,240-bit key length preserves asymptotic security and yields the same separation.
 -/
 
 set_option linter.privateModule false
@@ -171,7 +168,7 @@ private def modeHit (log : List (List Bool)) (mode : Bool) : Prop :=
 -- If a random mode is still hidden after the reference run, the entire adaptive trace
 -- observes its equal-word-class pair with probability at most one half.
 open Classical in
-private theorem reference_trace_hit_le_half {α : Type} {program : WordOracleComp Unit α} {w : ℕ}
+private theorem reference_trace_hit_le_half {α : Type} {program : FunctionOracleComp Unit α} {w : ℕ}
     (h : IsPrefixFreeOn extendedValid w program) (oracle : List Bool → List Bool)
     (hbad : ∀ m, extendedValid m = false → oracle m = [])
     (hlen : ∀ m, extendedValid m = true → (oracle m).length = w) :
@@ -198,7 +195,7 @@ open Classical in
 private theorem trace_eq_of_injective_relabeling {I Y α : Type} [Fintype I] [Fintype Y]
     [Nonempty (I ↪ Y)]
     (referenceIndex classIndex : List Bool → I) (label : Y → List Bool)
-    (program : WordOracleComp Unit α) (result : α × List (List Bool))
+    (program : FunctionOracleComp Unit α) (result : α × List (List Bool))
     (href : Set.InjOn referenceIndex (validQueries result.2))
     (hclass : Set.InjOn classIndex (validQueries result.2)) :
     ((PMF.uniformOfFintype (I ↪ Y)).bind fun table =>
@@ -230,7 +227,7 @@ private theorem trace_eq_of_injective_relabeling {I Y α : Type} [Fintype I] [Fi
 
 private noncomputable def labeledTrace {I Y α : Type} [Fintype I] [Fintype Y]
     [DecidableEq I] [DecidableEq Y] [Nonempty (I ↪ Y)]
-    (index : List Bool → I) (label : Y → List Bool) (program : WordOracleComp Unit α) :
+    (index : List Bool → I) (label : Y → List Bool) (program : FunctionOracleComp Unit α) :
     PMF (α × List (List Bool)) :=
   (PMF.uniformOfFintype (I ↪ Y)).bind fun table =>
     wordQueryRunDist (labeledOracle index label table) program
@@ -238,12 +235,18 @@ private noncomputable def labeledTrace {I Y α : Type} [Fintype I] [Fintype Y]
 private noncomputable def withMode {α : Type} (trace : Bool → PMF α) : PMF (Bool × α) :=
   (PMF.uniformOfFintype Bool).bind fun b => (trace b).map (b, ·)
 
+private theorem withMode_map_snd {α : Type} (trace : Bool → PMF α) :
+    (withMode trace).map Prod.snd = (PMF.uniformOfFintype Bool).bind trace := by
+  simp only [withMode, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  change (PMF.uniformOfFintype Bool).bind (fun b => (trace b).map id) = _
+  simp only [PMF.map_id]
+
 -- Choosing a hidden mode and assigning uniformly permuted labels to its classes
 -- changes the joint mode-and-trace law by at most one half.
 open Classical in
 private theorem adaptive_trace_closeTo {I Y α : Type} [Fintype I] [Fintype Y]
     [DecidableEq I] [DecidableEq Y] [Nonempty (I ↪ Y)] {w : ℕ}
-    {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
+    {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
     (referenceIndex : List Bool → I) (classIndex : Bool → List Bool → I)
     (label : Y → List Bool) (hlen : ∀ i, (label i).length = w)
     (href : Set.InjOn referenceIndex {m | extendedValid m = true})
@@ -315,7 +318,7 @@ private theorem word_wordIndex {input : List Bool} (h : input.length ≤ 3) :
 -- half for every adaptive prefix-free test of these finite oracles.
 private theorem binary_class_trace_closeTo
     {Y α : Type} [Fintype Y] [DecidableEq Y] [Nonempty (Fin 15 ↪ Y)]
-    {w : ℕ} {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
+    {w : ℕ} {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
     (label : Y → List Bool)
     (hlen : ∀ i, (label i).length = w) :
     CloseTo (withMode fun _ => labeledTrace wordIndex label program)
@@ -334,7 +337,7 @@ private theorem binary_class_trace_closeTo
       ← word_wordIndex (classWord_length_le b (validQueries_domain log y hy).2), hxy]
 
 private noncomputable def randomFunctionTrace {Y α : Type} [Fintype Y] [Nonempty Y]
-    (label : Y → List Bool) (program : WordOracleComp Unit α) : PMF (α × List (List Bool)) :=
+    (label : Y → List Bool) (program : FunctionOracleComp Unit α) : PMF (α × List (List Bool)) :=
   (PMF.uniformOfFintype (Fin 15 → Y)).bind fun table =>
     wordQueryRunDist (labeledOracle wordIndex label table) program
 
@@ -343,7 +346,7 @@ private noncomputable def randomFunctionTrace {Y α : Type} [Fintype Y] [Nonempt
 open Classical in
 private theorem class_trace_closeTo_randomFunction {Y α : Type} [Fintype Y] [DecidableEq Y]
     [Nonempty Y] [Nonempty (Fin 15 ↪ Y)]
-    {w : ℕ} {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
+    {w : ℕ} {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
     (label : Y → List Bool) (hlen : ∀ i, (label i).length = w) :
     CloseTo
       ((withMode fun b => labeledTrace (wordIndex ∘ classWord b) label program).map Prod.snd)
@@ -352,12 +355,7 @@ private theorem class_trace_closeTo_randomFunction {Y α : Type} [Fintype Y] [De
   have hcard : Fintype.card (Fin 15) ≤ Fintype.card Y :=
     Fintype.card_le_of_embedding (Classical.choice (inferInstance : Nonempty (Fin 15 ↪ Y)))
   have hjoint := (binary_class_trace_closeTo h label hlen).symm.map Prod.snd
-  have hmarginal (μ : PMF (α × List (List Bool))) :
-      ((withMode fun _ => μ).map Prod.snd) = μ := by
-    simp only [withMode, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    change (PMF.uniformOfFintype Bool).bind (fun _ => μ.map id) = μ
-    rw [PMF.map_id, PMF.bind_const]
-  rw [hmarginal] at hjoint
+  simp only [withMode_map_snd, PMF.bind_const] at hjoint ⊢
   refine hjoint.trans ?_
   have hdist := closeTo_of_dist_le_ofReal (dist_uniform_embedding_to_fun hcard)
   simpa only [labeledTrace, randomFunctionTrace, PMF.bind_map, Function.comp_def, Fintype.card_fin]
@@ -464,9 +462,8 @@ private theorem repairedHash_extendable (width : ℕ) (fallback : Fin 15 ↪ Bit
   exact congrArg (fun input => List.ofFn (table (wordIndex input))) hext
 
 private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
-    [Nonempty (Fin 15 ↪ BitString width)]
     (fallback : Fin 15 ↪ BitString width) (hn : 1 + 15 * width ≤ n)
-    {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid width program) :
+    {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid width program) :
     CloseTo
       ((BitString.uniformList n).bind fun key =>
         wordQueryRunDist
@@ -474,6 +471,7 @@ private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
       (randomFunctionTrace (List.ofFn (n := width)) program)
       (1 / 2 + 3 * ENNReal.ofReal (((15 * (15 - 1) : ℕ) : ℝ) /
         (2 * Fintype.card (BitString width)))) := by
+  let : Nonempty (Fin 15 ↪ BitString width) := ⟨fallback⟩
   let run (mode : Bool) (table : Fin 15 → BitString width) :=
     wordQueryRunDist (labeledOracle (wordIndex ∘ classWord mode) List.ofFn table) program
   let finish (data : Bool × (Fin 15 → BitString width)) :=
@@ -500,11 +498,7 @@ private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
       (PMF.uniformOfFintype Bool).bind fun b =>
         (PMF.uniformOfFintype (Fin 15 ↪ BitString width)).bind
           (fun table => run b table) := by
-    simp only [withMode, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    change (PMF.uniformOfFintype Bool).bind (fun b =>
-      (labeledTrace (wordIndex ∘ classWord b) (List.ofFn (n := width)) program).map id) = _
-    rw [show (fun b => (labeledTrace (wordIndex ∘ classWord b) (List.ofFn (n := width))
-      program).map id) = _ from funext fun _ => PMF.map_id _]
+    rw [withMode_map_snd]
     rfl
   have hfixed (b : Bool) := (repaired_table_closeTo_uniform_embedding fallback).bind_left (run b)
   have hmix := CloseTo.bind_right (PMF.uniformOfFintype Bool) (fun b _ => hfixed b)
@@ -634,10 +628,11 @@ private theorem compositeCollisionTest_advantage_ge (width n : ℕ)
   simpa only [ENNReal.toReal_add hterm hterm, ENNReal.toReal_div, ENNReal.toReal_one,
     ENNReal.toReal_pow, ENNReal.toReal_ofNat, ← add_div, one_add_one_eq_two] using h
 
+private def outerWord (width : ℕ) (key query : List Bool) : List Bool :=
+  List.ofFn (outerKeyTable width key (BitString.ofList width query))
+
 private theorem outerKeyTable_prfGame_eq (width : ℕ) (A : OracleDistinguisher) :
-    ProbComp.eval (prfRealGame (fun _ => width)
-      (fun key query => List.ofFn (outerKeyTable width key (BitString.ofList width query)))
-      A (2 ^ width * width)) =
+    ProbComp.eval (prfRealGame (fun _ => width) (outerWord width) A (2 ^ width * width)) =
     ProbComp.eval (prfIdealGame (fun _ => width) (fun _ => width) A (2 ^ width * width)) := by
   simp only [prfRealGame, prfIdealGame, ProbComp.eval_bind, BitString.eval_sampleList,
     ProbComp.eval_uniform]
@@ -648,7 +643,6 @@ private theorem outerKeyTable_prfGame_eq (width : ℕ) (A : OracleDistinguisher)
   rw [← PMF.bind_map, outerKeyTable_uniform]
 
 private theorem repairedHash_realGame_closeTo {n width : ℕ}
-    [Nonempty (Fin 15 ↪ BitString width)]
     (fallback : Fin 15 ↪ BitString width) (hn : 1 + 15 * width ≤ n)
     {A : OracleDistinguisher} (h : IsPrefixFreeOn extendedValid width (A n [])) :
     CloseTo
@@ -703,37 +697,37 @@ private theorem randomFunctionTrace_output_eq_idealGameOn (n width : ℕ) (A : O
   rcases req with k | ⟨⟨⟩, input⟩
   · rfl
   · by_cases h : extendedValid input = true <;>
-      simp [OracleComp.sumHandler, OracleCodec.wordOracle, extendedWordCodec, labeledOracle, h]
+      simp [OracleComp.sumHandler, OracleCodec.functionOracle, extendedWordCodec, labeledOracle, h]
 
 private def fallbackTen : Fin 15 ↪ BitString 10 :=
   (Fin.castLEEmb (by decide : 15 ≤ 2 ^ 10)).trans (BitString.equivFin 10).symm.toEmbedding
 
-private abbrev outerTen (key query : List Bool) : List Bool :=
-  List.ofFn (outerKeyTable 10 key (BitString.ofList 10 query))
+-- Compare the two reduction advantages plus the birthday term with the composite advantage.
+private def EncryptedPointwiseComparison (level : ℕ)
+    (digest outLen : ℕ → ℕ) (valid extended : ℕ → List Bool → Bool)
+    (hash outer : List Bool → List Bool → List Bool)
+    (outerTest innerTest test : OracleDistinguisher) : Prop :=
+    (Game.advantage
+      (ProbComp.eval (prfRealGame digest outer outerTest level))
+      (ProbComp.eval (prfIdealGame digest outLen outerTest level)) : ℝ) +
+      (Game.advantage
+        (ProbComp.eval (prfRealGameOn extended hash innerTest level))
+        (ProbComp.eval (prfIdealGameOn extended digest innerTest level)) : ℝ) +
+      (3 : ℝ) ^ 2 / 2 / 2 ^ digest level <
+    (Game.advantage
+      (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => hash) outer test level))
+      ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid test (level, []))).map
+        Prod.fst) : ℝ)
 
 -- The outer advantage is zero. Even allowing the inner reduction unlimited
 -- adaptive prefix-free queries, its advantage plus the birthday term is too small.
 private theorem no_pointwise_bound_with_prefixFree_witnesses
     (outer inner : OracleDistinguisher)
     (hinner : IsPrefixFreeOn extendedValid 10 (inner (2 ^ 10 * 10) [])) :
-    (Game.advantage
-      (ProbComp.eval (prfRealGame (fun _ => 10)
-        (fun key query => List.ofFn (outerKeyTable 10 key (BitString.ofList 10 query)))
-        outer (2 ^ 10 * 10)))
-      (ProbComp.eval (prfIdealGame (fun _ => 10) (fun _ => 10) outer (2 ^ 10 * 10))) : ℝ) +
-      (Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ => extendedValid) (repairedHash 10 fallbackTen)
-          inner (2 ^ 10 * 10)))
-        (ProbComp.eval (prfIdealGameOn (fun _ => extendedValid) (fun _ => 10)
-          inner (2 ^ 10 * 10))) : ℝ) + (3 : ℝ) / 2 ^ 10 <
-    (Game.advantage
-      (ProbComp.eval (PRF.hashThenPRFWordRealGame id
-        (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2))
-        (fun _ => repairedHash 10 fallbackTen) outerTen (compositeCollisionTest 10) (2 ^ 10 * 10)))
-      ((ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 10)
-        (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2))
-        (compositeCollisionTest 10) (2 ^ 10 * 10, []))).map Prod.fst) : ℝ) := by
-  let : Nonempty (Fin 15 ↪ BitString 10) := ⟨fallbackTen⟩
+    EncryptedPointwiseComparison (2 ^ 10 * 10) (fun _ => 10) (fun _ => 10)
+      (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2)) (fun _ => extendedValid)
+      (repairedHash 10 fallbackTen) (outerWord 10) outer inner (compositeCollisionTest 10) := by
+  unfold EncryptedPointwiseComparison
   have hkey : 1 + 15 * 10 ≤ 2 ^ 10 * 10 := by decide
   have hi := repairedHash_realGame_closeTo (A := inner) fallbackTen hkey hinner
   rw [randomFunctionTrace_output_eq_idealGameOn] at hi
@@ -752,15 +746,15 @@ private theorem no_pointwise_bound_with_prefixFree_witnesses
       (ENNReal.mul_ne_top (by norm_num) ENNReal.ofReal_ne_top)]
     norm_num [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_ofReal, BitString.card]
   rw [hnum] at hupper
-  have hlower := compositeCollisionTest_advantage_ge 10 (2 ^ 10 * 10) fallbackTen outerTen
+  have hlower := compositeCollisionTest_advantage_ge 10 (2 ^ 10 * 10) fallbackTen (outerWord 10)
   have ho := outerKeyTable_prfGame_eq 10 outer
   have zeroGain {real ideal : Game} (heq : real = ideal) :
       (Game.advantage real ideal : ℝ) = 0 := by
     subst real
     simp only [Game.advantage_self, NNReal.coe_zero]
-  have hnums : (0 : ℝ) + (1 / 2 + 315 / 2 ^ 10) + 3 / 2 ^ 10 < 1 - 2 / 2 ^ 10 := by
+  have hnums : (0 : ℝ) + (1 / 2 + 315 / 2 ^ 10) + 3 ^ 2 / 2 / 2 ^ 10 < 1 - 2 / 2 ^ 10 := by
     norm_num
-  have hsum := add_le_add_left (add_le_add (zeroGain ho).le hupper) ((3 : ℝ) / 2 ^ 10)
+  have hsum := add_le_add_left (add_le_add (zeroGain ho).le hupper) ((3 : ℝ) ^ 2 / 2 / 2 ^ 10)
   have hlt := lt_of_le_of_lt hsum (lt_of_lt_of_le hnums hlower)
   exact hlt
 
@@ -800,6 +794,22 @@ private theorem computableInPolyTime_wordSnapshot (cap : ℕ) :
     ComputableInPolyTime (wordSnapshot cap) encBits (encPi (encOption encBool)) :=
   ComputableInPolyTime.pi fun i => by realize_ppt [wordSnapshot]
 
+-- A word evaluator that uses only two fixed prefixes has a finite lookup table.
+private theorem computableInPolyTime_of_take (f : List Bool → List Bool → List Bool)
+    (keyCap queryCap : ℕ)
+    (h : ∀ key query, f (key.take keyCap) (query.take queryCap) = f key query) :
+    ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 p.2)
+      (encProd encBits encBits) encBits := by
+  let evaluate (p : (Fin keyCap → Option Bool) × (Fin queryCap → Option Bool)) :=
+    f (wordSnapshotRead p.1) (wordSnapshotRead p.2)
+  have hkey := (computableInPolyTime_wordSnapshot keyCap).comp (.fst encBits encBits)
+  have hquery := (computableInPolyTime_wordSnapshot queryCap).comp (.snd encBits encBits)
+  have heq : evaluate ∘ (fun p : List Bool × List Bool =>
+      (wordSnapshot keyCap p.1, wordSnapshot queryCap p.2)) = fun p => f p.1 p.2 := by
+    funext p
+    simpa only [Function.comp_def, evaluate, wordSnapshotRead_eq_take] using h p.1 p.2
+  exact heq ▸ (ComputableInPolyTime.of_finite (encOut := encBits) evaluate).comp (hkey.prod hquery)
+
 private theorem wordIndex_classWord_take (mode : Bool) (input : List Bool) :
     wordIndex (classWord mode (input.take 4)) = wordIndex (classWord mode input) := by
   rcases input with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩
@@ -809,21 +819,11 @@ private theorem computableInPolyTime_repairedHash (width : ℕ)
     (fallback : Fin 15 ↪ BitString width) :
     ComputableInPolyTime (fun p : List Bool × List Bool => repairedHash width fallback p.1 p.2)
       (encProd encBits encBits) encBits := by
-  let cap := 1 + 15 * width
-  have hkey := (computableInPolyTime_wordSnapshot cap).comp (.fst encBits encBits)
-  have hquery := (computableInPolyTime_wordSnapshot 4).comp (.snd encBits encBits)
-  let evaluate (p : (Fin cap → Option Bool) × (Fin 4 → Option Bool)) :=
-    repairedHash width fallback (wordSnapshotRead p.1) (wordSnapshotRead p.2)
-  have hp := (ComputableInPolyTime.of_finite (encOut := encBits) evaluate).comp (hkey.prod hquery)
-  have heq : evaluate ∘ (fun p : List Bool × List Bool =>
-      (wordSnapshot cap p.1, wordSnapshot 4 p.2)) = fun p =>
-        repairedHash width fallback p.1 p.2 := by
-    funext p
-    simp only [Function.comp_def, evaluate, wordSnapshotRead_eq_take, repairedHash]
-    have hdata : innerKeyData width (p.1.take cap) = innerKeyData width p.1 := by
-      simp only [innerKeyData, cap, List.take_take, min_self]
-    rw [hdata, wordIndex_classWord_take]
-  exact heq ▸ hp
+  refine computableInPolyTime_of_take (repairedHash width fallback) (1 + 15 * width) 4 ?_
+  intro key query
+  have hdata : innerKeyData width (key.take (1 + 15 * width)) = innerKeyData width key := by
+    simp only [innerKeyData, List.take_take, min_self]
+  simp only [repairedHash, hdata, wordIndex_classWord_take]
 
 -- The fixed-width evaluators and the three-query test meet the concrete
 -- bound's side conditions at this parameter.
@@ -834,7 +834,7 @@ private theorem pointwise_counterexample_premises :
     let digest : ℕ → ℕ := fun _ => 10
     let valid := PRF.boundedBlockWordValid width cap
     let PF := repairedHash 10 fallbackTen
-    let F := outerTen
+    let F := outerWord 10
     let A := compositeCollisionTest 10
     ComputableInPolyTime width encUnary encUnary ∧
     ComputableInPolyTime cap encUnary encUnary ∧
@@ -850,3 +850,384 @@ private theorem pointwise_counterexample_premises :
     fun _ _ _ _ => List.length_ofFn, fun _ _ _ _ => List.length_ofFn.le,
     repairedHash_extendable 10 fallbackTen, compositeCollisionTest_isOraclePPT 10,
     compositeCollisionTest_queryBound 10 _⟩
+
+/-! ## Changing a single security parameter -/
+
+private theorem outerKeyTable_take (width : ℕ) (key : List Bool) (query : BitString width) :
+    outerKeyTable width (key.take (2 ^ width * width)) query = outerKeyTable width key query := by
+  funext i
+  let row := (BitString.equivFin width query).val
+  have hrow : row < 2 ^ width := (BitString.equivFin width query).isLt
+  have hi : row * width + i.val < 2 ^ width * width := by
+    nlinarith [i.isLt, hrow]
+  simp only [outerKeyTable, BitString.ofList, BitString.getD_listRow i.isLt,
+    List.getD_eq_getElem?_getD]
+  exact congrArg (fun value => value.getD false) (List.getElem?_take_of_lt hi)
+
+private theorem computableInPolyTime_sampledOuter :
+    ComputableInPolyTime (fun p : List Bool × List Bool => outerWord 10 p.1 p.2)
+      (encProd encBits encBits) encBits := by
+  refine computableInPolyTime_of_take (outerWord 10) (2 ^ 10 * 10) 10 ?_
+  intro key query
+  simp only [outerWord, BitString.ofList_take, outerKeyTable_take]
+
+open Filter
+
+private def replaceAt {α : Type} (level : ℕ) (value : α) (schedule : ℕ → α) (n : ℕ) : α :=
+  if n = level then value else schedule n
+
+private def replaceFamilyAt (level : ℕ) (replacement family : List Bool → List Bool → List Bool)
+    (key query : List Bool) : List Bool :=
+  replaceAt level (replacement key query) (fun _ => family key query) key.length
+
+private theorem replaceFamilyAt_of_length_eq {level : ℕ}
+    (replacement family : List Bool → List Bool → List Bool) {key : List Bool}
+    (hk : key.length = level) : replaceFamilyAt level replacement family key = replacement key := by
+  funext q
+  simp only [replaceFamilyAt, replaceAt, ite_eq_left hk]
+
+private theorem replaceFamilyAt_of_length_ne {level : ℕ}
+    (replacement family : List Bool → List Bool → List Bool) {key : List Bool}
+    (hk : key.length ≠ level) : replaceFamilyAt level replacement family key = family key := by
+  funext q
+  simp only [replaceFamilyAt, replaceAt, ite_eq_right hk]
+
+private theorem computableInPolyTime_replaceFamilyAt {level : ℕ}
+    {replacement family : List Bool → List Bool → List Bool}
+    (hnew : ComputableInPolyTime (fun p : List Bool × List Bool => replacement p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hold : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits) :
+    ComputableInPolyTime (fun p : List Bool × List Bool =>
+      replaceFamilyAt level replacement family p.1 p.2) (encProd encBits encBits) encBits := by
+  realize_ppt [replaceFamilyAt, replaceAt]
+
+private theorem eval_prfRealGameOn_congr_atKeyLength
+    {n : ℕ} {valid valid' : ℕ → List Bool → Bool}
+    {family family' : List Bool → List Bool → List Bool} (A : OracleDistinguisher)
+    (hValid : valid n = valid' n) (hFamily : ∀ key, key.length = n → family key = family' key) :
+    ProbComp.eval (prfRealGameOn valid family A n) =
+      ProbComp.eval (prfRealGameOn valid' family' A n) := by
+  simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
+  simp only [prfOracleOn, hValid, hFamily key (BitString.length_of_mem_support_uniformList hkey)]
+
+private theorem pseudorandomFunctionOver_replaceAt
+    {inLen outLen : ℕ → ℕ} {family replacement : List Bool → List Bool → List Bool}
+    (h : PseudorandomFunctionOver inLen outLen family)
+    (level newIn newOut : ℕ)
+    (hnew : ComputableInPolyTime (fun p : List Bool × List Bool => replacement p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hwidth : ∀ key query, key.length = level → query.length = newIn →
+      (replacement key query).length = newOut) :
+    PseudorandomFunctionOver (replaceAt level newIn inLen) (replaceAt level newOut outLen)
+      (replaceFamilyAt level replacement family) := by
+  refine ⟨computableInPolyTime_replaceFamilyAt hnew h.polyTime, ?_, ?_⟩
+  · intro key query hq
+    by_cases hk : key.length = level
+    · simp only [replaceAt, ite_eq_left hk] at hq
+      simpa only [replaceFamilyAt_of_length_eq replacement family hk, replaceAt, ite_eq_left hk]
+        using hwidth key query hk hq
+    · simp only [replaceAt, ite_eq_right hk] at hq
+      simpa only [replaceFamilyAt_of_length_ne replacement family hk, replaceAt, ite_eq_right hk]
+        using h.length_eq key query hq
+  · intro A ha
+    apply negligible_of_eventually_le (h.secure A ha)
+    filter_upwards [eventually_gt_atTop level] with n hn
+    have hn' := ne_of_gt hn
+    have hin : replaceAt level newIn inLen n = inLen n := by
+      simp only [replaceAt, ite_eq_right hn']
+    have hout : replaceAt level newOut outLen n = outLen n := by
+      simp only [replaceAt, ite_eq_right hn']
+    have hreal := eval_prfRealGameOn_congr_atKeyLength (n := n) A
+      (valid := fun m q => q.length == replaceAt level newIn inLen m)
+      (family := replaceFamilyAt level replacement family)
+      (valid' := fun m q => q.length == inLen m) (family' := family)
+      (congrArg (fun i (q : List Bool) => q.length == i) hin)
+      (fun _ hk => replaceFamilyAt_of_length_ne replacement family (hk.trans_ne hn'))
+    have hideal := congrArg₂
+      (fun i o => ProbComp.eval (prfIdealGame (fun _ => i) (fun _ => o) A n)) hin hout
+    rw [eval_prfRealGameOn_length_eq, eval_prfRealGameOn_length_eq] at hreal
+    exact (congrArg₂ Game.advantage hreal hideal).le
+
+private def maskLevel (level : ℕ) (A : OracleDistinguisher) : OracleDistinguisher :=
+  fun n aux => if n = level then pure false else A n aux
+
+private theorem isPrefixFreeOraclePPT_maskLevel {level : ℕ}
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {newValid : List Bool → Bool} {newOut : ℕ} {A : OracleDistinguisher}
+    (hA : IsPrefixFreeOraclePPT (replaceAt level newValid valid)
+      (replaceAt level newOut outLen) A) :
+    IsPrefixFreeOraclePPT valid outLen (maskLevel level A) := by
+  refine ⟨?_, ?_⟩
+  · have hppt := hA.1
+    realize_ppt [maskLevel]
+  · intro n
+    by_cases hn : n = level
+    · intro oracle _ _ result hresult
+      simp only [maskLevel, ite_eq_left hn, wordQueryRunDist_pure,
+        PMF.mem_support_pure_iff] at hresult
+      subst result
+      intro query hquery
+      exact (List.not_mem_nil hquery).elim
+    · simpa only [replaceAt, maskLevel, ite_eq_right hn] using hA.2 n
+
+private theorem prefixFreePseudorandomFunctionOn_replaceAt
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {family replacement : List Bool → List Bool → List Bool}
+    (h : PrefixFreePseudorandomFunctionOn valid outLen family)
+    (level : ℕ) (newValid : List Bool → Bool) (newOut : ℕ)
+    (hnew : ComputableInPolyTime (fun p : List Bool × List Bool => replacement p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hwidth : ∀ key query, key.length = level → newValid query = true →
+      (replacement key query).length = newOut) :
+    PrefixFreePseudorandomFunctionOn (replaceAt level newValid valid)
+      (replaceAt level newOut outLen) (replaceFamilyAt level replacement family) := by
+  refine ⟨computableInPolyTime_replaceFamilyAt hnew h.polyTime, ?_, ?_⟩
+  · intro key query hq
+    by_cases hk : key.length = level
+    · simp only [replaceAt, ite_eq_left hk] at hq
+      simpa only [replaceFamilyAt_of_length_eq replacement family hk, replaceAt, ite_eq_left hk]
+        using hwidth key query hk hq
+    · simp only [replaceAt, ite_eq_right hk] at hq
+      simpa only [replaceFamilyAt_of_length_ne replacement family hk, replaceAt, ite_eq_right hk]
+        using h.length_eq key query hq
+  · intro A ha
+    apply negligible_of_eventually_le
+      (h.secure (maskLevel level A) (isPrefixFreeOraclePPT_maskLevel ha))
+    filter_upwards [eventually_gt_atTop level] with n hn
+    have hn' := ne_of_gt hn
+    have hreal := eval_prfRealGameOn_congr_atKeyLength (n := n) A
+      (valid := replaceAt level newValid valid) (family := replaceFamilyAt level replacement family)
+      (valid' := valid) (family' := family) (by simp only [replaceAt, ite_eq_right hn'])
+      (fun _ hk => replaceFamilyAt_of_length_ne replacement family (hk.trans_ne hn'))
+    rw [hreal]
+    simp only [prfRealGameOn, prfIdealGameOn, replaceAt, maskLevel, ite_eq_right hn', le_refl]
+
+private abbrev badLevel : ℕ := 2 ^ 10 * 10
+
+private theorem eval_prfRealGameOn_replaceFamilyAt_eq (level : ℕ)
+    (newValid : List Bool → Bool) (valid : ℕ → List Bool → Bool)
+    (replacement family : List Bool → List Bool → List Bool) (A : OracleDistinguisher) :
+    ProbComp.eval (prfRealGameOn (replaceAt level newValid valid)
+      (replaceFamilyAt level replacement family) A level) =
+      ProbComp.eval (prfRealGameOn (fun _ => newValid) replacement A level) := by
+  exact eval_prfRealGameOn_congr_atKeyLength A (by simp only [replaceAt, ite_true])
+    (fun _ hk => replaceFamilyAt_of_length_eq replacement family hk)
+
+private theorem eval_prfRealGame_replaceFamilyAt_eq (level newIn : ℕ) (inLen : ℕ → ℕ)
+    (replacement family : List Bool → List Bool → List Bool) (A : OracleDistinguisher) :
+    ProbComp.eval (prfRealGame (replaceAt level newIn inLen)
+      (replaceFamilyAt level replacement family) A level) =
+      ProbComp.eval (prfRealGame (fun _ => newIn) replacement A level) := by
+  rw [← eval_prfRealGameOn_length_eq, ← eval_prfRealGameOn_length_eq (fun _ => newIn)]
+  have hin : replaceAt level newIn inLen level = newIn := by simp only [replaceAt, ite_true]
+  exact eval_prfRealGameOn_congr_atKeyLength A
+    (congrArg (fun i (q : List Bool) => q.length == i) hin)
+    (fun _ hk => replaceFamilyAt_of_length_eq replacement family hk)
+
+private theorem eval_prfIdealGame_replaceAt_eq (level newIn newOut : ℕ) (inLen outLen : ℕ → ℕ)
+    (A : OracleDistinguisher) :
+    ProbComp.eval (prfIdealGame (replaceAt level newIn inLen) (replaceAt level newOut outLen)
+      A level) =
+      ProbComp.eval (prfIdealGame (fun _ => newIn) (fun _ => newOut) A level) := by
+  have hin : replaceAt level newIn inLen level = newIn := by simp only [replaceAt, ite_true]
+  have hout : replaceAt level newOut outLen level = newOut := by simp only [replaceAt, ite_true]
+  exact congrArg₂ (fun i o => ProbComp.eval (prfIdealGame (fun _ => i) (fun _ => o) A level))
+    hin hout
+
+private theorem eval_hashThenPRFWordRealGame_replaceAt_eq (level : ℕ)
+    (newValid valid : ℕ → List Bool → Bool)
+    (replacementHash hash replacementOuter outer : List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) :
+    ProbComp.eval (PRF.hashThenPRFWordRealGame id (replaceAt level (newValid level) valid)
+      (fun _ => replaceFamilyAt level replacementHash hash)
+      (replaceFamilyAt level replacementOuter outer) A level) =
+      ProbComp.eval (PRF.hashThenPRFWordRealGame id newValid
+        (fun _ => replacementHash) replacementOuter A level) := by
+  simp only [PRF.hashThenPRFWordRealGame, id_eq, ProbComp.eval_bind, BitString.eval_sampleList]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun hashKey hhashKey => ?_
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun outerKey houterKey => ?_
+  simp only [PRF.hashThenPRF, replaceFamilyAt, replaceAt,
+    BitString.length_of_mem_support_uniformList hhashKey,
+    BitString.length_of_mem_support_uniformList houterKey, ite_true]
+
+private theorem boundedBlockWordValid_replaceAt (level : ℕ) (width cap : ℕ → ℕ) :
+    PRF.boundedBlockWordValid (replaceAt level 1 width) (replaceAt level 2 cap) =
+      replaceAt level (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2) level)
+        (PRF.boundedBlockWordValid width cap) := by
+  funext n w
+  by_cases hn : n = level
+  · simp only [PRF.boundedBlockWordValid, replaceAt, ite_eq_left hn]
+  · simp only [PRF.boundedBlockWordValid, replaceAt, ite_eq_right hn]
+
+private theorem nonemptyBlockWordValid_replaceAt (level : ℕ) (width cap : ℕ → ℕ) :
+    PRF.nonemptyBlockWordValid (replaceAt level 1 width) (fun n => replaceAt level 2 cap n + 1) =
+      replaceAt level extendedValid (PRF.nonemptyBlockWordValid width (fun n => cap n + 1)) := by
+  funext n w
+  by_cases hn : n = level
+  · simp only [extendedValid, PRF.nonemptyBlockWordValid, PRF.boundedBlockWordValid,
+      replaceAt, ite_eq_left hn]
+  · simp only [PRF.nonemptyBlockWordValid, PRF.boundedBlockWordValid,
+      replaceAt, ite_eq_right hn]
+
+private theorem computableInPolyTime_replaceAt_unary (level value : ℕ) {width : ℕ → ℕ}
+    (h : ComputableInPolyTime width encUnary encUnary) :
+    ComputableInPolyTime (replaceAt level value width) encUnary encUnary := by
+  realize_ppt [replaceAt]
+
+private theorem extendable_replaceAt {width cap : ℕ → ℕ}
+    {hash : List Bool → List Bool → List Bool}
+    (h : PRF.IsBlockExtendableOn width (PRF.boundedBlockWordValid width cap) hash) :
+    PRF.IsBlockExtendableOn (replaceAt badLevel 1 width)
+      (PRF.boundedBlockWordValid (replaceAt badLevel 1 width) (replaceAt badLevel 2 cap))
+      (replaceFamilyAt badLevel (repairedHash 10 fallbackTen) hash) := by
+  intro key left right block hl hr hb heq
+  rw [boundedBlockWordValid_replaceAt] at hl hr
+  by_cases hk : key.length = badLevel
+  · simp only [replaceAt, replaceFamilyAt, ite_eq_left hk] at hl hr hb heq ⊢
+    exact repairedHash_extendable 10 fallbackTen (key := key) hl hr hb heq
+  · simp only [replaceAt, replaceFamilyAt, ite_eq_right hk] at hl hr hb heq ⊢
+    exact h (key := key) hl hr hb heq
+
+open scoped NNReal in
+private theorem patchedEncryptedPrfPremises {width cap digest outLen : ℕ → ℕ}
+    {hash outer : List Bool → List Bool → List Bool}
+    (hPF : PrefixFreePseudorandomFunctionOn
+      (PRF.nonemptyBlockWordValid width (fun n => cap n + 1)) digest hash)
+    (hOuter : PseudorandomFunctionOver digest outLen outer)
+    (hWidth : ComputableInPolyTime width encUnary encUnary)
+    (hCap : ComputableInPolyTime cap encUnary encUnary)
+    (hExtend : PRF.IsBlockExtendableOn width (PRF.boundedBlockWordValid width cap) hash)
+    (hEmpty : ∀ key, (hash key []).length = digest key.length)
+    (hDigestSpace : Negligible (fun n => ((2 : ℝ≥0) ^ digest n)⁻¹)) :
+    let width' := replaceAt badLevel 1 width
+    let cap' := replaceAt badLevel 2 cap
+    let digest' := replaceAt badLevel 10 digest
+    let outLen' := replaceAt badLevel 10 outLen
+    let hash' := replaceFamilyAt badLevel (repairedHash 10 fallbackTen) hash
+    let outer' := replaceFamilyAt badLevel (outerWord 10) outer
+    PrefixFreePseudorandomFunctionOn
+      (PRF.nonemptyBlockWordValid width' (fun n => cap' n + 1)) digest' hash' ∧
+    PseudorandomFunctionOver digest' outLen' outer' ∧
+    ComputableInPolyTime width' encUnary encUnary ∧
+    ComputableInPolyTime cap' encUnary encUnary ∧
+    PRF.IsBlockExtendableOn width' (PRF.boundedBlockWordValid width' cap') hash' ∧
+    (∀ key, (hash' key []).length = digest' key.length) ∧
+    Negligible (fun n => ((2 : ℝ≥0) ^ digest' n)⁻¹) := by
+  intro width' cap' digest' outLen' hash' outer'
+  refine ⟨?_, ?_, computableInPolyTime_replaceAt_unary _ _ hWidth,
+    computableInPolyTime_replaceAt_unary _ _ hCap, extendable_replaceAt hExtend, ?_, ?_⟩
+  · have hdom : PRF.nonemptyBlockWordValid width' (fun n => cap' n + 1) =
+        replaceAt badLevel extendedValid (PRF.nonemptyBlockWordValid width (fun n => cap n + 1)) :=
+      nonemptyBlockWordValid_replaceAt badLevel width cap
+    rw [hdom]
+    exact prefixFreePseudorandomFunctionOn_replaceAt hPF badLevel extendedValid 10
+      (computableInPolyTime_repairedHash 10 fallbackTen) (fun _ _ _ _ => List.length_ofFn)
+  · exact pseudorandomFunctionOver_replaceAt hOuter badLevel 10 10
+      computableInPolyTime_sampledOuter (fun _ _ _ _ => List.length_ofFn)
+  · intro key
+    by_cases hk : key.length = badLevel
+    · simp only [hash', digest', replaceFamilyAt, replaceAt, ite_eq_left hk, repairedHash,
+        List.length_ofFn]
+    · simpa only [hash', digest', replaceFamilyAt, replaceAt, ite_eq_right hk] using hEmpty key
+  · apply negligible_of_eventually_le hDigestSpace
+    filter_upwards [eventually_gt_atTop badLevel] with n hn
+    simp only [digest', replaceAt, ite_eq_right (ne_of_gt hn), le_refl]
+
+private theorem encryptedPointwiseComparison_replaceAt_iff (level : ℕ)
+    (width cap digest outLen : ℕ → ℕ)
+    (hash outer : List Bool → List Bool → List Bool)
+    (outerTest innerTest test : OracleDistinguisher) :
+    EncryptedPointwiseComparison level (replaceAt level 10 digest) (replaceAt level 10 outLen)
+        (PRF.boundedBlockWordValid (replaceAt level 1 width) (replaceAt level 2 cap))
+        (PRF.nonemptyBlockWordValid (replaceAt level 1 width)
+          (fun n => replaceAt level 2 cap n + 1))
+        (replaceFamilyAt level (repairedHash 10 fallbackTen) hash)
+        (replaceFamilyAt level (outerWord 10) outer) outerTest innerTest test ↔
+      EncryptedPointwiseComparison level (fun _ => 10) (fun _ => 10)
+        (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2)) (fun _ => extendedValid)
+        (repairedHash 10 fallbackTen) (outerWord 10) outerTest innerTest test := by
+  unfold EncryptedPointwiseComparison
+  rw [boundedBlockWordValid_replaceAt, nonemptyBlockWordValid_replaceAt,
+    eval_prfRealGame_replaceFamilyAt_eq level 10 digest (outerWord 10) outer outerTest,
+    eval_prfIdealGame_replaceAt_eq level 10 10 digest outLen outerTest,
+    eval_prfRealGameOn_replaceFamilyAt_eq level extendedValid _
+      (repairedHash 10 fallbackTen) hash innerTest,
+    eval_hashThenPRFWordRealGame_replaceAt_eq level
+      (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2)) _ (repairedHash 10 fallbackTen)
+      hash (outerWord 10) outer test]
+  simp only [prfIdealGameOn, PRF.hashThenPRFWordIdealRun, replaceAt, ite_true]
+
+private theorem isPrefixFreeOn_replaceAt_iff (level : ℕ)
+    (width cap digest : ℕ → ℕ) (innerTest : OracleDistinguisher) :
+    IsPrefixFreeOn
+        (PRF.nonemptyBlockWordValid (replaceAt level 1 width)
+          (fun n => replaceAt level 2 cap n + 1) level)
+        (replaceAt level 10 digest level) (innerTest level []) ↔
+      IsPrefixFreeOn extendedValid 10 (innerTest level []) := by
+  rw [nonemptyBlockWordValid_replaceAt]
+  simp only [replaceAt, ite_true]
+
+-- Specialize the abstract transport after proving the equality of games.
+private theorem patchedEncryptedPrf_separation
+    (width cap digest outLen : ℕ → ℕ)
+    (hash outer : List Bool → List Bool → List Bool)
+    (outerTest innerTest : OracleDistinguisher)
+    (hinner : IsPrefixFreeOn
+        (PRF.nonemptyBlockWordValid (replaceAt badLevel 1 width)
+          (fun n => replaceAt badLevel 2 cap n + 1) badLevel)
+        (replaceAt badLevel 10 digest badLevel) (innerTest badLevel [])) :
+    EncryptedPointwiseComparison badLevel
+      (replaceAt badLevel 10 digest) (replaceAt badLevel 10 outLen)
+      (PRF.boundedBlockWordValid (replaceAt badLevel 1 width)
+        (replaceAt badLevel 2 cap))
+      (PRF.nonemptyBlockWordValid (replaceAt badLevel 1 width)
+        (fun n => replaceAt badLevel 2 cap n + 1))
+      (replaceFamilyAt badLevel (repairedHash 10 fallbackTen) hash)
+      (replaceFamilyAt badLevel (outerWord 10) outer)
+      outerTest innerTest (compositeCollisionTest 10) :=
+  (encryptedPointwiseComparison_replaceAt_iff badLevel width cap digest outLen
+    hash outer outerTest innerTest (compositeCollisionTest 10)).mpr
+    (no_pointwise_bound_with_prefixFree_witnesses outerTest innerTest
+      ((isPrefixFreeOn_replaceAt_iff badLevel width cap digest innerTest).mp hinner))
+
+-- Any admissible baseline yields an asymptotically secure composition whose
+-- three-query test violates the coefficient-one comparison at one parameter.
+open scoped NNReal in
+private theorem encryptedPrf_indistinguishable_with_pointwise_separation
+    {width cap digest outLen : ℕ → ℕ} {hash outer : List Bool → List Bool → List Bool}
+    (hPF : PrefixFreePseudorandomFunctionOn
+      (PRF.nonemptyBlockWordValid width (fun n => cap n + 1)) digest hash)
+    (hOuter : PseudorandomFunctionOver digest outLen outer)
+    (hWidth : ComputableInPolyTime width encUnary encUnary)
+    (hCap : ComputableInPolyTime cap encUnary encUnary)
+    (hExtend : PRF.IsBlockExtendableOn width (PRF.boundedBlockWordValid width cap) hash)
+    (hEmpty : ∀ key, (hash key []).length = digest key.length)
+    (hDigestSpace : Negligible (fun n => ((2 : ℝ≥0) ^ digest n)⁻¹)) :
+    let width' := replaceAt badLevel 1 width
+    let cap' := replaceAt badLevel 2 cap
+    let digest' := replaceAt badLevel 10 digest
+    let outLen' := replaceAt badLevel 10 outLen
+    let valid' := PRF.boundedBlockWordValid width' cap'
+    let extended' := PRF.nonemptyBlockWordValid width' (fun n => cap' n + 1)
+    let hash' := replaceFamilyAt badLevel (repairedHash 10 fallbackTen) hash
+    let outer' := replaceFamilyAt badLevel (outerWord 10) outer
+    let test := compositeCollisionTest 10
+    Game.Indistinguishable
+        (fun A n => ProbComp.eval
+          (PRF.hashThenPRFWordRealGame id valid' (fun _ => hash') outer' A n))
+        (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen' valid' A (n, []))).map
+          Prod.fst) (IsOraclePPT encBool) ∧
+      IsOraclePPT encBool test ∧ (test badLevel []).IsQueryBounded 3 ∧
+      ∀ outerTest innerTest, IsPrefixFreeOraclePPT extended' digest' innerTest →
+        EncryptedPointwiseComparison badLevel digest' outLen' valid' extended' hash' outer'
+          outerTest innerTest test := by
+  intro width' cap' digest' outLen' valid' extended' hash' outer' test
+  obtain ⟨hPF', hOuter', hWidth', hCap', hExtend', hEmpty', hDigestSpace'⟩ :=
+    patchedEncryptedPrfPremises hPF hOuter hWidth hCap hExtend hEmpty hDigestSpace
+  exact ⟨hPF'.encrypted_indistinguishable hEmpty' hOuter' hWidth' hCap' hExtend' hDigestSpace',
+    compositeCollisionTest_isOraclePPT 10, compositeCollisionTest_queryBound 10 badLevel,
+    fun outerTest innerTest hi =>
+      patchedEncryptedPrf_separation width cap digest outLen hash outer outerTest innerTest
+        (hi.2 badLevel)⟩

@@ -373,6 +373,16 @@ theorem PoolInv.card_le {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ
   rcases hp with ⟨L, _, _, _, _, hcard, _⟩
   omega
 
+theorem PoolInv.bp_le {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
+    (hp : PoolInv cap act hd bp next) : bp ≤ cap := by
+  rcases hp with ⟨_, _, _, _, hbp, _⟩
+  exact hbp
+
+theorem PoolInv.mem_lt {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
+    (hp : PoolInv cap act hd bp next) {x : ℕ} (hx : x ∈ act) : x < cap := by
+  rcases hp with ⟨_, _, _, hact, hbp, _⟩
+  exact lt_of_lt_of_le (hact x hx) hbp
+
 theorem PoolInv.hasQuota_iff {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) : (hd ≠ 0 ∨ bp < cap) ↔ #act < cap := by
   rcases hp with ⟨L, _, _, _, hbp, hcard, hch⟩

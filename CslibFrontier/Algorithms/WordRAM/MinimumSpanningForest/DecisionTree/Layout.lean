@@ -1003,7 +1003,7 @@ theorem exists_skelCode_of_complete_correct {e n d : ℕ} (he : 2 ≤ e)
         rw [heq] at hsub
         obtain ⟨hij, _, _⟩ := MSFTree.isComplete_node.mp hsub
         have hdec : (skelCode / numPairs ^ (node - 1)) % numPairs = f (node - 1) :=
-          BitString.packRadix_field hnp_pos f hf_lt (by omega)
+          BitString.packRadix_field f hf_lt (by omega)
         have hf_eq : f (node - 1) = pairIdx i.val j.val := by
           have hkb : node - 1 < 2 ^ d - 1 := by omega
           dsimp only [f]

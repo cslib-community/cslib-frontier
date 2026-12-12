@@ -144,7 +144,7 @@ theorem length_referenceOrder {I : FixedRotationInput} (hI : Valid I) :
 
 /-- Spanning frozen subgraph on every subdivision vertex, retaining precisely flagged segments. -/
 @[expose] def frozenGraph (I : FixedRotationInput) : Graph :=
-  ⟨List.range (subdivisionSize I), ((subdivide I).filter fun e => e.2).map fun e => e.1⟩
+  ⟨List.range (subdivisionSize I), ((subdivide I).filter Segment.frozen).map Segment.endpoints⟩
 
 /-- Every frozen segment joins an original center to its own occurrence-indexed fresh leaf.
 The original endpoint reader fixes the center uniquely from that leaf. Middle edges are absent. -/
@@ -159,9 +159,9 @@ theorem frozen_edge_shape {I : FixedRotationInput} (hI : Valid I) {e : ℕ × �
   obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
   obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
   obtain ⟨hu, hw⟩ := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
-  change s ∈ [((entry.1.1, I.graph.vertices.length + 2 * entry.2), _),
-    ((I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false),
-    ((I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _)] at hs
+  change s ∈ [⟨(entry.1.1, I.graph.vertices.length + 2 * entry.2), _⟩,
+    ⟨(I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false⟩,
+    ⟨(I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _⟩] at hs
   rcases List.mem_cons.mp hs with rfl | hs
   · refine ⟨entry.1.1, I.graph.vertices.length + 2 * entry.2, hu, Nat.le_add_right _ _, by
       unfold subdivisionSize
@@ -209,8 +209,8 @@ theorem length_encFrame_le {I : FixedRotationInput} (hI : Valid I) {K : ℕ} (hK
     · obtain ⟨ha, hb⟩ := boundedEndpoints_frame hI s hs
       have ha' := hbit ha
       have hb' := hbit hb
-      dsimp only [Segment.source, Segment.target, Segment.endpoints] at ha' hb'
-      enc_len [encSegment, List.length_singleton]
+      dsimp only [Segment.source, Segment.target] at ha' hb'
+      enc_len [encSegment_apply, encSegmentFields, List.length_singleton]
     · have hseglen : (frame I).segments.length ≤ 3 * K := by
         simpa only [frame, length_subdivide] using Nat.mul_le_mul_left 3 hm
       nlinarith

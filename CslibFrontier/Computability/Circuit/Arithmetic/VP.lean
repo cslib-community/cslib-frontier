@@ -220,7 +220,7 @@ theorem IsProjection.trans {P : MvPolynomial υ K} {Q : MvPolynomial σ K} {R : 
 /-- Projections do not raise the total degree. -/
 theorem totalDegree_projection_le (ρ : τ → σ ⊕ K) (P : MvPolynomial τ K) :
     (projection ρ P).totalDegree ≤ P.totalDegree :=
-  totalDegree_aeval_le
+  Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
     (fun i => by rcases ρ i with k | a <;> dsimp only [Sum.elim] <;> total_degree) P
 
 end Projection

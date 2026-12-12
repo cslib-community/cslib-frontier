@@ -115,11 +115,13 @@ private example :
   have hmain := explicitMixingTower_logSeed_fools_mixingPermROBP (c_b := 1) (n := 16) (R := 2)
     (by decide) hRL hRle
   have hsec := secure_explicitMixingTower (c_b := 1) (n := 16) (R := 2) (w := 2)
-    (by decide) (by decide) hRL hRle
+    (by decide) (by decide) hRL
   have htest : IsBlockMixingPermTest 2 (2 * (1 * L)) (1 / 8)
       (fun x => PMF.pure ((parityMixingROBP (2 ^ 2 * (2 * (1 * L)))).eval x)) :=
-    ⟨parityMixingROBP _, parityMixingROBP_isPermutation _,
-      parityMixingROBP_isBlockMixing (by omega), rfl⟩
+    ⟨parityMixingROBP _,
+      { isPermutation := parityMixingROBP_isPermutation _
+        isBlockMixing := parityMixingROBP_isBlockMixing (by omega)
+        adversary_eq := rfl }⟩
   exact ⟨hL, hmain.1, htest, hsec⟩
 
 /-! ### 2. Width-free `S_3` permutation expander-mixing composition witness -/
@@ -167,12 +169,14 @@ private example :
     have hinj := (hperm ⟨0, by decide⟩ false).1
     have heq : (0 : Fin 4) = 2 := hinj (by decide)
     exact absurd heq (by decide)
-  · have h := shiftRegisterROBP_transpose_energy_eq (k := 2) (by decide) z
-    refine ⟨h.1, h.2.1, ?_⟩
-    simpa [show ((2 : ℝ) ^ 2) / 2 = 2 by norm_num] using h.2.2
-  · have h := shiftRegisterROBP_transpose_energy_eq (k := 3) (by decide) z
-    refine ⟨h.1, h.2.1, ?_⟩
-    simpa [show ((2 : ℝ) ^ 3) / 2 = 4 by norm_num] using h.2.2
+  · refine ⟨sum_parityUnitVec (k := 2) (by decide), sum_sq_parityUnitVec 2, ?_⟩
+    have h := shiftRegisterROBP_transpose_energy_eq (k := 2) (by decide) z
+    have h2 : ((2 : ℝ) ^ 2) / 2 = 2 := by norm_num
+    exact h.trans h2
+  · refine ⟨sum_parityUnitVec (k := 3) (by decide), sum_sq_parityUnitVec 3, ?_⟩
+    have h := shiftRegisterROBP_transpose_energy_eq (k := 3) (by decide) z
+    have h4 : ((2 : ℝ) ^ 3) / 2 = 4 := by norm_num
+    exact h.trans h4
 
 /-! ### 4. Concrete dyadic spine and signed-weight WPRG witnesses -/
 

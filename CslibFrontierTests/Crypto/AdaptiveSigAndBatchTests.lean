@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullAdaptive
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
+import CslibFrontier.Crypto.Computational.GPVSignature
 import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
@@ -28,7 +29,8 @@ import Mathlib.Tactic.Ring
 # Adaptive signature, batch verification, advanced signature, and DKG boundary tests
 
 Consolidated concrete non-vacuity and boundary witnesses for adaptive Full Boneh–Boyen,
-batch verification, DVS/undeniable/CL broken-oracle refutations, and threshold DKG refutations.
+idealized GPV salted signatures, batch verification, DVS/undeniable/CL broken-oracle refutations,
+and threshold DKG refutations.
 -/
 
 set_option linter.privateModule false
@@ -1308,3 +1310,160 @@ end DkgDirectRefutations
 end CslibFrontierTests.Crypto.ConcreteDkgBlindSig
 
 end ConcreteDkgBlindSigSection
+
+/-! ## GPVSignature -/
+
+section GPVSignatureSection
+
+namespace CslibFrontierTests.Crypto.GPVSignature
+
+open Cslib Cslib.Crypto Cslib.Crypto.GPVSignature
+open Cslib.Crypto.DualRegev Cslib.Crypto.Protocols Cslib.Probability
+
+private def concreteIntOf (v : Fin 6 → Fin 4) : Fin 6 → ℤ :=
+  fun i => (v i : ℤ)
+
+private theorem concreteIntOf_bounded (v : Fin 6 → Fin 4) (i : Fin 6) :
+    (concreteIntOf v i).natAbs ≤ 3 := by
+  simp only [concreteIntOf]
+  omega
+
+private def fixedGoodA : Matrix (Fin 6) (Fin 1) (ZMod (2 ^ 3)) :=
+  Matrix.of ![![1], ![2], ![0], ![0], ![0], ![0]]
+
+private theorem fixedGoodA_surjective (u : Fin 1 → ZMod (2 ^ 3)) :
+    Nonempty {v : Fin 6 → Fin 4 // gpvSyndromeOf fixedGoodA (concreteIntOf v) = u} := by
+  have hpair : ∀ c : ZMod (2 ^ 3),
+      ∃ p : Fin 4 × Fin 4, (p.1.val : ZMod (2 ^ 3)) * 1 + (p.2.val : ZMod (2 ^ 3)) * 2 = c := by
+    decide
+  obtain ⟨⟨a, b⟩, hab⟩ := hpair (u 0)
+  refine ⟨⟨![a, b, 0, 0, 0, 0], ?_⟩⟩
+  rw [funext_iff, Fin.forall_fin_one]
+  simpa [gpvSyndromeOf, DualRegev.castVector, fixedGoodA, concreteIntOf, Matrix.vecMul,
+    dotProduct, Fin.sum_univ_six] using hab
+
+open Classical in
+private noncomputable def concreteSignTrapdoor : DualRegev.GPVTrapdoor 1 6 3 Unit where
+  trapGen := pure (fixedGoodA, ())
+  samplePre := fun _ u =>
+    have : Nonempty {v : Fin 6 → Fin 4 // gpvSyndromeOf fixedGoodA (concreteIntOf v) = u} :=
+      fixedGoodA_surjective u
+    (fun v : {v : Fin 6 → Fin 4 // gpvSyndromeOf fixedGoodA (concreteIntOf v) = u} =>
+        concreteIntOf v.val) <$>
+      ProbComp.uniform {v : Fin 6 → Fin 4 // gpvSyndromeOf fixedGoodA (concreteIntOf v) = u}
+
+private theorem concreteSignTrapdoor_short : concreteSignTrapdoor.SamplesShortPreimages 3 := by
+  intro keys hkeys u e he
+  simp only [concreteSignTrapdoor, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys
+  rw [hkeys]
+  have : Nonempty {v : Fin 6 → Fin 4 // gpvSyndromeOf fixedGoodA (concreteIntOf v) = u} :=
+    fixedGoodA_surjective u
+  simp only [concreteSignTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform,
+    PMF.mem_support_map_iff] at he
+  obtain ⟨v, _, rfl⟩ := he
+  exact ⟨v.property, fun i => concreteIntOf_bounded v.val i⟩
+
+private theorem fixedGoodA_samplePre_mem (v0 : Fin 6 → Fin 4) {u : Fin 1 → ZMod (2 ^ 3)}
+    (hv0 : gpvSyndromeOf fixedGoodA (concreteIntOf v0) = u) :
+    concreteIntOf v0 ∈ (ProbComp.eval (concreteSignTrapdoor.samplePre () u)).support := by
+  have : Nonempty {v : Fin 6 → Fin 4 // gpvSyndromeOf fixedGoodA (concreteIntOf v) = u} :=
+    fixedGoodA_surjective u
+  simp only [concreteSignTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform,
+    PMF.mem_support_map_iff]
+  exact ⟨⟨v0, hv0⟩, PMF.mem_support_uniformOfFintype _, rfl⟩
+
+open Classical in
+private noncomputable def concreteSignTable (u0 : Fin 1 → ZMod (2 ^ 3)) (e0 : Fin 6 → ℤ) :
+    (Fin 1 → ZMod (2 ^ 3)) → GPVBoundedVec 6 3 := fun u =>
+  if u = u0 then gpvClampVec 3 e0
+  else gpvClampVec 3 (concreteIntOf (Classical.choice (fixedGoodA_surjective u)).val)
+
+private theorem concreteSignTable_mem (u0 : Fin 1 → ZMod (2 ^ 3)) (v0 : Fin 6 → Fin 4)
+    (e0 : Fin 6 → ℤ) (he0 : concreteIntOf v0 = e0)
+    (hv0 : gpvSyndromeOf fixedGoodA (concreteIntOf v0) = u0) :
+    concreteSignTable u0 e0 ∈
+      (PMF.pi fun u =>
+        (ProbComp.eval (concreteSignTrapdoor.samplePre () u)).map (gpvClampVec 3)).support := by
+  refine (PMF.mem_support_pi_iff _ (concreteSignTable u0 e0)).mpr fun u => ?_
+  dsimp only [concreteSignTable]
+  split_ifs with hu
+  · subst hu
+    rw [← he0]
+    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨_, fixedGoodA_samplePre_mem v0 hv0, rfl⟩
+  · refine (PMF.mem_support_map_iff _ _ _).mpr ?_
+    let w := Classical.choice (fixedGoodA_surjective u)
+    exact ⟨concreteIntOf w.val, fixedGoodA_samplePre_mem w.val w.property, rfl⟩
+
+/-- Concrete signing, verification, and zero-error completeness witness for `gpvSigSchemeIdeal`
+in the non-trivial regime `2 * bound < 2 ^ w` (`n = 1`, `m = 6`, `w = 3`, `bound = 3`). -/
+private theorem witness_gpvSigSchemeIdeal_sign_verify :
+    let r0 : GPVSalt 4 := fun _ => false
+    let e0 : Fin 6 → ℤ := ![1, 2, 0, 0, 0, 0]
+    let u0 : Fin 1 → ZMod (2 ^ 3) := fun _ => (5 : ZMod (2 ^ 3))
+    let cache0 : List ((Fin 2 × GPVSalt 4) × (Fin 1 → ZMod (2 ^ 3))) := [((0, r0), u0)]
+    2 * 3 < 2 ^ 3 ∧
+      (gpvSigSchemeIdeal concreteSignTrapdoor (Fin 2) 4 3).Correct ∧
+      (∃ coins ∈ ((gpvSigSchemeIdeal concreteSignTrapdoor (Fin 2) 4 3).signCoins () 0).support,
+        ((r0, e0), cache0) ∈
+          ((OracleComp.interpret (ROMSignature.oracle (Fin 1 → ZMod (2 ^ 3)))
+            ((gpvSigSchemeIdeal concreteSignTrapdoor (Fin 2) 4 3).sign () 0 coins)).run
+            []).support ∧
+        (OracleComp.interpret (ROMSignature.oracle (Fin 1 → ZMod (2 ^ 3)))
+          ((gpvSigSchemeIdeal concreteSignTrapdoor (Fin 2) 4 3).verify fixedGoodA 0
+            (r0, e0))).run cache0 = PMF.pure (true, cache0) ∧
+        (OracleComp.interpret (ROMSignature.oracle (Fin 1 → ZMod (2 ^ 3)))
+          ((gpvSigSchemeIdeal concreteSignTrapdoor (Fin 2) 4 3).verify fixedGoodA 0
+            (r0, 0))).run cache0 = PMF.pure (false, cache0)) := by
+  intro r0 e0 u0 cache0
+  let v0 : Fin 6 → Fin 4 := ![1, 2, 0, 0, 0, 0]
+  have he0 : concreteIntOf v0 = e0 := by decide
+  have hv0 : gpvSyndromeOf fixedGoodA (concreteIntOf v0) = u0 := by
+    rw [funext_iff, Fin.forall_fin_one]
+    decide
+  let table0 := concreteSignTable u0 e0
+  have hcoins : (r0, table0) ∈
+      ((gpvSigSchemeIdeal concreteSignTrapdoor (Fin 2) 4 3).signCoins () 0).support := by
+    change (r0, table0) ∈
+      ((PMF.uniformOfFintype (GPVSalt 4)).bind fun r =>
+        (PMF.pi fun u => (ProbComp.eval (concreteSignTrapdoor.samplePre () u)).map
+          (gpvClampVec 3)).map (r, ·)).support
+    rw [PMF.mem_support_bind_iff]
+    exact ⟨r0, PMF.mem_support_uniformOfFintype r0, (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨table0, concreteSignTable_mem u0 v0 e0 he0 hv0, rfl⟩⟩
+  have hlu : cache0.lookup (0, r0) = some u0 := by simp [cache0]
+  have hsome : ROMSignature.oracle (Fin 1 → ZMod (2 ^ 3)) (0, r0) cache0 =
+      PMF.pure (u0, cache0) := ROMSignature.run_oracle_of_lookup_eq_some hlu
+  refine ⟨by decide, gpvSigSchemeIdeal_correct concreteSignTrapdoor concreteSignTrapdoor_short,
+    ⟨(r0, table0), hcoins, ?_, ?_, ?_⟩⟩
+  · simp only [gpvSigSchemeIdeal, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+      OracleComp.run_interpret_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [PMF.mem_support_bind_iff]
+    refine ⟨(u0, cache0), ?_, ?_⟩
+    · have hmem : (u0, cache0) ∈
+          ((ROMSignature.oracle (Fin 1 → ZMod (2 ^ 3)) (0, r0)).run []).support := by
+        rw [ROMSignature.run_oracle_of_lookup_eq_none (q := (0, r0)) (cache := []) rfl,
+          PMF.mem_support_bind_iff]
+        exact ⟨u0, PMF.mem_support_uniformOfFintype u0, (PMF.mem_support_pure_iff _ _).mpr rfl⟩
+      exact hmem
+    · have hclamp : (table0 u0).val = e0 := by
+        simp only [table0, concreteSignTable, ite_true]
+        exact gpvClampVec_val_eq_self fun i => he0 ▸ concreteIntOf_bounded v0 i
+      rw [PMF.mem_support_pure_iff]
+      simp [hclamp]
+  · simp only [gpvSigSchemeIdeal, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+      OracleComp.run_interpret_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [hsome, PMF.pure_bind]
+    have hbnd : ∀ i, (e0 i).natAbs ≤ 3 := fun i => he0 ▸ concreteIntOf_bounded v0 i
+    simp [he0 ▸ hv0, hbnd]
+  · simp only [gpvSigSchemeIdeal, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+      OracleComp.run_interpret_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [hsome, PMF.pure_bind]
+    have hne : gpvSyndromeOf fixedGoodA (0 : Fin 6 → ℤ) ≠ u0 := fun h => by
+      have h0 := congr_fun h 0
+      revert h0
+      decide
+    simp [hne]
+
+end CslibFrontierTests.Crypto.GPVSignature
+
+end GPVSignatureSection

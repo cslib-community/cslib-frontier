@@ -482,7 +482,7 @@ theorem length_activeLinkState_le (depth width pkBound : ℕ)
     Nat.add_mul .. ▸ Nat.mul_le_mul_right _ (by omega)
   dsimp only [keyPairLen] at hbefore_len hafter_len hsum_lists
   obtain ⟨hpred1, hpred2⟩ := hpred
-  enc_len [activeLinkState, encLinkState, linkStateLengthBound]
+  enc_len [activeLinkState, encLinkState_apply, encLinkStateFields, linkStateLengthBound]
 
 end Cslib.Crypto.Homomorphic.Scheme
 

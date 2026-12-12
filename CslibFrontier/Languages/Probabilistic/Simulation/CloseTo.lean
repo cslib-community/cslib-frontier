@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Simulation
 
 /-!
 # Approximate stateful oracle simulation
@@ -27,6 +26,8 @@ the two disagree on an event of small probability; calls of other kinds cost not
 
 ## Main results
 
+* `Cslib.OracleComp.closeTo_run_interpret_simulation_of_invariant`: invariant-guarded
+  version of approximate local stateful simulation for cost-bounded programs.
 * `Cslib.OracleComp.closeTo_run_interpret_simulation`: an approximate local simulation lifts to
   every cost-bounded program, retaining the result and the final state.
 * `Cslib.OracleComp.closeTo_run_interpret_simulation_readOnly`: its marginal on the result when
@@ -42,17 +43,22 @@ open scoped ENNReal
 
 variable {ι State State' α : Type} {spec : OracleSpec ι}
 
-/-- **Approximate stateful simulation.** If each call `q` of `oracle` commutes with the change of
-state `relate` up to statistical distance `cost q * ε`, then running any program `prog` with
-`IsCostBounded cost prog d` commutes with `relate` up to statistical distance `d * ε`. -/
-theorem closeTo_run_interpret_simulation (cost : ι → ℕ)
+/-- **Invariant-guarded approximate stateful simulation.** Suppose `invariant : State → Prop`
+is preserved on every supported transition of `oracle`, and on every invariant state `s`, each call
+`q` of `oracle` commutes with the change of state `relate` up to statistical distance
+`cost q * ε`. Then running any program `prog` with `IsCostBounded cost prog d` from any state `s`
+satisfying `invariant s` commutes with `relate` up to statistical distance `d * ε`. -/
+theorem closeTo_run_interpret_simulation_of_invariant (cost : ι → ℕ)
     (oracle : (q : ι) → StateT State PMF (spec q))
-    (oracle' : (q : ι) → StateT State' PMF (spec q)) (relate : State → PMF State') (ε : ℝ≥0∞)
-    (step : ∀ q s, CloseTo
+    (oracle' : (q : ι) → StateT State' PMF (spec q)) (relate : State → PMF State')
+    (invariant : State → Prop) (ε : ℝ≥0∞)
+    (preserve : ∀ q s, invariant s → ∀ a s', (a, s') ∈ (oracle q s).support → invariant s')
+    (step : ∀ q s, invariant s → CloseTo
       ((oracle q s).bind fun x => (relate x.2).map (x.1, ·))
       ((relate s).bind (oracle' q))
       (cost q * ε))
-    (prog : OracleComp spec α) {d : ℕ} (hd : IsCostBounded cost prog d) (s : State) :
+    (prog : OracleComp spec α) {d : ℕ} (hd : IsCostBounded cost prog d) (s : State)
+    (hs : invariant s) :
     CloseTo
       (((interpret oracle prog).run s).bind fun x => (relate x.2).map (x.1, ·))
       ((relate s).bind fun t => (interpret oracle' prog).run t)
@@ -70,17 +76,35 @@ theorem closeTo_run_interpret_simulation (cost : ι → ℕ)
         ((oracle q s).bind fun x =>
           (relate x.2).bind fun t => (interpret oracle' (cont x.1)).run t)
         ((n : ℝ≥0∞) * ε) :=
-      CloseTo.bind_right _ fun x _ => ih x.1 x.2
+      CloseTo.bind_right _ fun x hx => ih x.1 x.2 (preserve q s hs x.1 x.2 hx)
     have h₂ : CloseTo
         (((oracle q s).bind fun x => (relate x.2).map (x.1, ·)).bind fun y =>
           (interpret oracle' (cont y.1)).run y.2)
         (((relate s).bind (oracle' q)).bind fun y =>
           (interpret oracle' (cont y.1)).run y.2)
         (cost q * ε) :=
-      (step q s).bind_left _
+      (step q s hs).bind_left _
     simp only [pmf_norm] at h₂
     refine (h₁.trans h₂).mono (le_of_eq ?_)
     rw [← add_mul, Nat.cast_add]
+
+/-- **Approximate stateful simulation.** If each call `q` of `oracle` commutes with the change of
+state `relate` up to statistical distance `cost q * ε`, then running any program `prog` with
+`IsCostBounded cost prog d` commutes with `relate` up to statistical distance `d * ε`. -/
+theorem closeTo_run_interpret_simulation (cost : ι → ℕ)
+    (oracle : (q : ι) → StateT State PMF (spec q))
+    (oracle' : (q : ι) → StateT State' PMF (spec q)) (relate : State → PMF State') (ε : ℝ≥0∞)
+    (step : ∀ q s, CloseTo
+      ((oracle q s).bind fun x => (relate x.2).map (x.1, ·))
+      ((relate s).bind (oracle' q))
+      (cost q * ε))
+    (prog : OracleComp spec α) {d : ℕ} (hd : IsCostBounded cost prog d) (s : State) :
+    CloseTo
+      (((interpret oracle prog).run s).bind fun x => (relate x.2).map (x.1, ·))
+      ((relate s).bind fun t => (interpret oracle' prog).run t)
+      (d * ε) :=
+  closeTo_run_interpret_simulation_of_invariant cost oracle oracle' relate (fun _ => True) ε
+    (fun _ _ _ _ _ _ => trivial) (fun q s _ => step q s) prog hd s trivial
 
 /-- **Approximate simulation by a read-only oracle.** If each call `q` of `oracle` commutes up to
 statistical distance `cost q * ε` with answering it by `oracle' t q` from a state `t ← relate s`

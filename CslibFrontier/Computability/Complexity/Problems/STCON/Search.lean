@@ -146,11 +146,11 @@ def Bounded (n s t cur steps v : ℕ) : Prop :=
 
 /-- **The invariant of every branch.** -/
 def Inv (cfg : Config) : Prop :=
-  ∃ c n s t cur steps v, cfg.2 = [c, n, s, t, cur, steps, v] ∧ c ≤ 1 ∧
-    Bounded I n s t cur steps v ∧ Phase I cfg.1 n s t cur steps v
+  ∃ c n s t cur steps v, cfg.regs = [c, n, s, t, cur, steps, v] ∧ c ≤ 1 ∧
+    Bounded I n s t cur steps v ∧ Phase I cfg.label n s t cur steps v
 
 private theorem inv_mk {l c n s t cur steps v : ℕ} :
-    Inv I (l, [c, n, s, t, cur, steps, v]) ↔
+    Inv I ⟨l, [c, n, s, t, cur, steps, v]⟩ ↔
       c ≤ 1 ∧ Bounded I n s t cur steps v ∧ Phase I l n s t cur steps v := by
   refine ⟨?_, fun h => ⟨c, n, s, t, cur, steps, v, rfl, h⟩⟩
   rintro ⟨_, _, _, _, _, _, _, ⟨⟩, hc⟩
@@ -163,15 +163,15 @@ def budget : ℕ := 2 * I.n + 2 * I.s + 2 * I.t + 4 + (3 * I.n + 12) * (I.n + 1)
 def progress (cfg : Config) : ℕ :=
   let base := 2 * I.n + 2 * I.s + 2 * I.t + 4
   let W := 3 * I.n + 12
-  let steps := cfg.2.getD 5 0
-  let v := cfg.2.getD 6 0
-  match cfg.1 with
-  | 0 => 2 * cfg.2.getD 1 0
-  | 1 => 2 * cfg.2.getD 1 0 + 1
-  | 2 => 2 * I.n + 1 + 2 * cfg.2.getD 2 0
-  | 3 => 2 * I.n + 2 + 2 * cfg.2.getD 2 0
-  | 4 => 2 * I.n + 2 * I.s + 2 + 2 * cfg.2.getD 3 0
-  | 5 => 2 * I.n + 2 * I.s + 3 + 2 * cfg.2.getD 3 0
+  let steps := cfg.regs.getD 5 0
+  let v := cfg.regs.getD 6 0
+  match cfg.label with
+  | 0 => 2 * cfg.regs.getD 1 0
+  | 1 => 2 * cfg.regs.getD 1 0 + 1
+  | 2 => 2 * I.n + 1 + 2 * cfg.regs.getD 2 0
+  | 3 => 2 * I.n + 2 + 2 * cfg.regs.getD 2 0
+  | 4 => 2 * I.n + 2 * I.s + 2 + 2 * cfg.regs.getD 3 0
+  | 5 => 2 * I.n + 2 * I.s + 3 + 2 * cfg.regs.getD 3 0
   | 6 => 2 * I.n + 2 * I.s + 2 * I.t + 3
   | 7 => base + W * steps
   | 8 => base + W * steps + 1
@@ -223,9 +223,9 @@ private theorem loop_width_bounds {steps : ℕ} (hsteps : steps ≤ I.n) :
 decreases the rank. -/
 private theorem inv_step_header {l c n s t cur steps v : ℕ} (hl : l < 7)
     (hB : Bounded I n s t cur steps v) (hP : Phase I l n s t cur steps v) (b : Bool) :
-    Inv I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) ∧
-      rank I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) <
-        rank I (l, [c, n, s, t, cur, steps, v]) := by
+    Inv I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) ∧
+      rank I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) <
+        rank I ⟨l, [c, n, s, t, cur, steps, v]⟩ := by
   obtain ⟨hn, hs, ht, hcur, hsteps, hv⟩ := hB
   have hsI := I.s.isLt
   have htI := I.t.isLt
@@ -258,9 +258,9 @@ private theorem inv_step_header {l c n s t cur steps v : ℕ} (hl : l < 7)
 rank. -/
 private theorem inv_step_check {l c n s t cur steps v : ℕ} (hl7 : 7 ≤ l) (hl11 : l < 11)
     (hB : Bounded I n s t cur steps v) (hP : Phase I l n s t cur steps v) (b : Bool) :
-    Inv I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) ∧
-      rank I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) <
-        rank I (l, [c, n, s, t, cur, steps, v]) := by
+    Inv I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) ∧
+      rank I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) <
+        rank I ⟨l, [c, n, s, t, cur, steps, v]⟩ := by
   obtain ⟨hn, hs, ht, hcur, hsteps, hv⟩ := hB
   have htI := I.t.isLt
   have hb : b.toNat ≤ 1 := Bool.toNat_le b
@@ -292,9 +292,9 @@ private theorem inv_step_check {l c n s t cur steps v : ℕ} (hl7 : 7 ≤ l) (hl
 rank. -/
 private theorem inv_step_guess {l c n s t cur steps v : ℕ} (hl11 : 11 ≤ l) (hl14 : l < 14)
     (hB : Bounded I n s t cur steps v) (hP : Phase I l n s t cur steps v) (b : Bool) :
-    Inv I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) ∧
-      rank I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) <
-        rank I (l, [c, n, s, t, cur, steps, v]) := by
+    Inv I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) ∧
+      rank I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) <
+        rank I ⟨l, [c, n, s, t, cur, steps, v]⟩ := by
   obtain ⟨hn, hs, ht, hcur, hsteps, hv⟩ := hB
   have hb : b.toNat ≤ 1 := Bool.toNat_le b
   obtain ⟨hW2, hW3⟩ := loop_width_bounds I hsteps
@@ -316,9 +316,9 @@ private theorem inv_step_guess {l c n s t cur steps v : ℕ} (hl11 : 11 ≤ l) (
 rank. -/
 private theorem inv_step_edge {l c n s t cur steps v : ℕ} (hl14 : 14 ≤ l) (hl16 : l ≤ 16)
     (hB : Bounded I n s t cur steps v) (hP : Phase I l n s t cur steps v) (b : Bool) :
-    Inv I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) ∧
-      rank I (withChoice (searchProgram.step I.encode (l, [c, n, s, t, cur, steps, v])) b) <
-        rank I (l, [c, n, s, t, cur, steps, v]) := by
+    Inv I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) ∧
+      rank I (withChoice (searchProgram.step I.encode ⟨l, [c, n, s, t, cur, steps, v]⟩) b) <
+        rank I ⟨l, [c, n, s, t, cur, steps, v]⟩ := by
   obtain ⟨hn, hs, ht, hcur, hsteps, hv⟩ := hB
   have hb : b.toNat ≤ 1 := Bool.toNat_le b
   have hW1 : (3 * I.n + 12) * (steps + 1) = (3 * I.n + 12) * steps + (3 * I.n + 12) := by ring
@@ -375,7 +375,7 @@ theorem haltsWithin :
 
 /-- **The registers of every branch are at most the length of the input.** -/
 private theorem le_length_of_mem_run (choices : List Bool) {r : ℕ}
-    (hr : r ∈ (searchProgram.toNondeterministicQueryMachine.run I.encode choices).2) :
+    (hr : r ∈ (searchProgram.toNondeterministicQueryMachine.run I.encode choices).regs) :
     r ≤ I.encode.length := by
   obtain ⟨c, n, s, t, cur, steps, v, h, hc, ⟨hn, hs, ht, hcur, hsteps, hv⟩, -⟩ := inv_run I choices
   have hlen := I.length_encode
@@ -390,7 +390,7 @@ theorem mem_of_accepts (h : searchProgram.toNondeterministicQueryMachine.Accepts
   obtain ⟨choices, hhalt, hacc⟩ := h
   have hi := instr_of_accepts hhalt hacc
   obtain ⟨c, n, s, t, cur, steps, v, -, -, -, hP⟩ := inv_run I choices
-  generalize (searchProgram.toNondeterministicQueryMachine.run I.encode choices).1 = l at hi hP
+  generalize (searchProgram.toNondeterministicQueryMachine.run I.encode choices).label = l at hi hP
   have hl := label_le_of_phase I hP
   interval_cases l <;> first | exact hP | simp [instr, searchProgram] at hi
 
@@ -403,7 +403,7 @@ local macro (name := searchHead) "search_head" b:term : tactic => `(tactic| (
 
 /-- The header is read, and the walk starts at the source. -/
 private theorem branches_header : Branches (P := searchProgram) (w := I.encode) searchProgram.init
-    (7, [0, I.n, I.s, I.t, I.s, 0, 0]) := by
+    ⟨7, [0, I.n, I.s, I.t, I.s, 0, 0]⟩ := by
   refine (Branches.count (fun j => [0, j, 0, 0, 0, 0, 0])
     (fun _ hj => by search_head false; rw [I.getElem?_encode_n hj]; exact Branches.refl _)
     (fun _ _ => by search_head false; exact Branches.refl _)).trans ?_
@@ -419,8 +419,8 @@ private theorem branches_header : Branches (P := searchProgram) (w := I.encode) 
 /-- The guess of the vertex `target`: the choices are `true` until the counter reaches it. -/
 private theorem branches_guess (cur steps target : ℕ) (ht : target < I.n) :
     ∀ j ≤ target, Branches (P := searchProgram) (w := I.encode)
-      (11, [(decide (j < target)).toNat, I.n, I.s, I.t, cur, steps, j])
-      (14, [0, I.n, I.s, I.t, cur, steps, target]) := fun _ hj =>
+      ⟨11, [(decide (j < target)).toNat, I.n, I.s, I.t, cur, steps, j]⟩
+      ⟨14, [0, I.n, I.s, I.t, cur, steps, target]⟩ := fun _ hj =>
   Nat.decreasingInduction
     (fun j hj ih => .trans (by
       search_head false
@@ -437,7 +437,7 @@ private theorem branches_guess (cur steps target : ℕ) (ht : target < I.n) :
 /-- Accepting in two steps from label `7` when the current vertex is the target. -/
 private theorem branches_at_target (steps c v : ℕ) :
     Branches (P := searchProgram) (w := I.encode)
-      (7, [c, I.n, I.s, I.t, I.t, steps, v]) (17, [0, I.n, I.s, I.t, I.t, steps, v]) := by
+      ⟨7, [c, I.n, I.s, I.t, I.t, steps, v]⟩ ⟨17, [0, I.n, I.s, I.t, I.t, steps, v]⟩ := by
   search_head false
   simp only [lt_irrefl, ↓reduceIte]
   search_head false
@@ -448,10 +448,10 @@ private theorem branches_at_target (steps c v : ℕ) :
 private theorem branches_step {cur steps c v next : ℕ} (hc : cur < I.n) (hnext : next < I.n)
     (hct : cur ≠ I.t) (hlt : steps < I.n) (hadj : I.Adj ⟨cur, hc⟩ ⟨next, hnext⟩) :
     Branches (P := searchProgram) (w := I.encode)
-      (7, [c, I.n, I.s, I.t, cur, steps, v])
-      (7, [0, I.n, I.s, I.t, next, steps + 1, next]) := by
+      ⟨7, [c, I.n, I.s, I.t, cur, steps, v]⟩
+      ⟨7, [0, I.n, I.s, I.t, next, steps + 1, next]⟩ := by
   have hto9 : Branches (P := searchProgram) (w := I.encode)
-      (7, [c, I.n, I.s, I.t, cur, steps, v]) (9, [0, I.n, I.s, I.t, cur, steps, v]) := by
+      ⟨7, [c, I.n, I.s, I.t, cur, steps, v]⟩ ⟨9, [0, I.n, I.s, I.t, cur, steps, v]⟩ := by
     search_head false
     by_cases h : cur < I.t <;> simp only [h, ↓reduceIte]
     · exact Branches.refl _
@@ -475,7 +475,7 @@ private theorem branches_step {cur steps c v next : ℕ} (hc : cur < I.n) (hnext
 private theorem branches_walk : ∀ (m cur steps c v : ℕ) (hc : cur < I.n),
     Relation.RelatesInSteps I.Adj ⟨cur, hc⟩ I.t m → steps + m < I.n →
       ∃ regs, Branches (P := searchProgram) (w := I.encode)
-        (7, [c, I.n, I.s, I.t, cur, steps, v]) (17, regs)
+        ⟨7, [c, I.n, I.s, I.t, cur, steps, v]⟩ ⟨17, regs⟩
   | 0, cur, steps, c, v, hc, hpath, _ => by
     obtain rfl : cur = I.t := congrArg Fin.val (Relation.RelatesInSteps.zero hpath)
     exact ⟨_, branches_at_target I steps c v⟩

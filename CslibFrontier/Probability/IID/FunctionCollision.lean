@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Probability.IID.Birthday
@@ -54,6 +55,10 @@ term bounds the probability that two samples are the same point, by the union bo
 * `Cslib.Probability.PMF.one_eighth_le_iid_uniformOfFintype_exists_collision`: for a range bound
   of size `N ≥ 16` and `|M| ≥ N²`, the collision probability is at least `1/8` after
   `⌊√N⌋` draws.
+
+* `Cslib.Probability.PMF.choose_div_four_le_iid_uniformOfFintype_exists_collision`:
+  for at most `|D|` sample pairs and `|M| ≥ 4 |D|`, the probability is at least
+  `C(s, 2) / (4 |D|)`.
 
 ## References
 
@@ -161,5 +166,34 @@ theorem one_eighth_le_iid_uniformOfFintype_exists_collision (f : M → β)
     rw [Nat.cast_choose_two, ← div_eq_mul_inv, div_le_iff₀ hMpos]
     cast_nlinarith [Nat.sqrt_le N, mul_nonneg (by cast_linarith : (0 : ℝ) ≤ N - 16) hNpos.le]
   linarith
+
+/-- If the number of sample pairs is at most the range bound size and the domain has at
+least four times that size, independent uniform samples contain two distinct points
+with the same value with probability at least `s.choose 2 / (4 * D.card)`. -/
+theorem choose_div_four_le_iid_uniformOfFintype_exists_collision (f : M → β)
+    (D : Finset β) (hf : ∀ m, f m ∈ D) {s : ℕ}
+    (hDomain : 4 * D.card ≤ Fintype.card M) (hPairs : s.choose 2 ≤ D.card) :
+    (s.choose 2 : ℝ) / (4 * D.card) ≤
+      ((iid (uniformOfFintype M) s).toOuterMeasure
+        {x | ∃ i j, f (x i) = f (x j) ∧ x i ≠ x j}).toReal := by
+  have hD := Finset.card_pos.mpr ⟨_, hf (Classical.choice inferInstance)⟩
+  refine le_trans ?_ (one_sub_exp_neg_sub_choose_le_iid_uniformOfFintype_exists_collision f D hf s)
+  let x := (s.choose 2 : ℝ) / D.card
+  have hD' : (0 : ℝ) < D.card := by exact_mod_cast hD
+  have hDomain' : (4 : ℝ) * D.card ≤ Fintype.card M := by exact_mod_cast hDomain
+  have hX0 : 0 ≤ x := div_nonneg (Nat.cast_nonneg _) hD'.le
+  have hX1 : x ≤ 1 := (div_le_one hD').mpr (by exact_mod_cast hPairs)
+  have hRepetitions : (s.choose 2 : ℝ) * (Fintype.card M : ℝ)⁻¹ ≤ x / 4 := by
+    calc
+      _ ≤ (s.choose 2 : ℝ) * (4 * (D.card : ℝ))⁻¹ :=
+        mul_le_mul_of_nonneg_left (inv_anti₀ (by positivity) hDomain') (Nat.cast_nonneg _)
+      _ = x / 4 := by dsimp [x]; ring
+  have hExponent : (s : ℝ) * (s - 1) / (2 * D.card) = x := by
+    dsimp only [x]
+    rw [Nat.cast_choose_two]
+    ring
+  have hResult : (s.choose 2 : ℝ) / (4 * D.card) = x / 4 := by dsimp [x]; ring
+  rw [hExponent, hResult]
+  linarith [Real.exp_neg_le_one_sub_div_two hX0 hX1]
 
 end Cslib.Probability.PMF

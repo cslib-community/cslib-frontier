@@ -445,7 +445,7 @@ theorem balancedSchedule_iff_exec {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
 /-- **Lemma 4.5 schedule existence on executable scope lists**: under Lemma 4.7's size hypotheses,
 there exist executable schedule lists `(schedVar, schedScope)` satisfying `BalancedSchedule`. -/
 theorem exists_balancedSchedule_of_scopes {n_free Q r b w : ℕ} (scopes : List (List ℕ))
-    (hn : 1 ≤ n_free) (hr : 1 ≤ r) (hQ : 1 ≤ Q) (hbw : 0 < b + w)
+    (hn : 1 ≤ n_free) (hr : 1 ≤ r) (hQ : 1 ≤ Q)
     (hb : ∀ v : Fin n_free, #{f : Fin scopes.length | v ∈ listScopeFamily n_free scopes f} ≤ b)
     (hw : ∀ f : Fin scopes.length, #(listScopeFamily n_free scopes f) ≤ w)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤
@@ -464,7 +464,7 @@ theorem exists_balancedSchedule_of_scopes {n_free Q r b w : ℕ} (scopes : List 
   have hgrp_c : 2 * Fintype.card (Fin Q) * Fintype.card (Fin r) ^ 2 ≤ Fintype.card (Fin n_free) :=
     by simpa only [Fintype.card_fin] using hgroupSize
   obtain ⟨a, d, hempty, hocc_inc, hocc_grp⟩ :=
-    exists_balanced_schedules_of_scopes scope hb hw hbw hinc_c hgrp_c ⟨0, hr⟩
+    exists_balanced_schedules_of_scopes scope hb hw hinc_c hgrp_c ⟨0, hr⟩
   let schedVar := List.ofFn fun v : Fin n_free => List.ofFn fun t : Fin Q => (a v t).val
   let schedScope := List.ofFn fun f : Fin scopes.length => List.ofFn fun t : Fin Q => (d f t).val
   have ha_eq : varAssignOfList hr n_free Q schedVar = a := by

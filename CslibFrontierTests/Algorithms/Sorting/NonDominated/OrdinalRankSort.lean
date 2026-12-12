@@ -70,6 +70,10 @@ example :
         (Finset.univ.filter fun j => ordRankMatrix P 0 0 < ordRankMatrix P 0 j).card ∧
       rankOrdTotalUpdates Nat.two_pos P = ∑ j : Fin 4, paretoRank S j ∧
       rankOrdTotalUpdates Nat.two_pos P = 3 ∧
+      rankOrdTotalUpdates Nat.two_pos P ≤ rankOrdTotalIters Nat.two_pos P ∧
+      rankOrdSuccessors Nat.two_pos P 0 = [2, 3] ∧
+      rankOrdInnerIters Nat.two_pos P 0 = 2 ∧
+      rankOrdTotalIters Nat.two_pos P = 5 ∧
       rankOrdTotalIters Nat.two_pos P ≤ 6 := by
   intro S P rank0
   have hS : Function.Injective S := by decide
@@ -87,7 +91,10 @@ example :
     le_ordRankMatrix_argmaxOrdRank Nat.two_pos P 0 0,
     argmaxOrdRank_minimizes_successors Nat.two_pos P 0 0,
     rankOrdTotalUpdates_eq_sum_paretoRank Nat.two_pos S hS P hP,
-    by decide, rankOrdTotalIters_le Nat.two_pos P⟩
+    by decide,
+    rankOrdTotalUpdates_le_rankOrdTotalIters Nat.two_pos P,
+    by decide, by decide, by decide,
+    rankOrdTotalIters_le Nat.two_pos P⟩
 
 /-- Duplicate-safe sorting (`rankOrdinalDupSafe_eq_paretoRank`) assigns equal rank `0` to two
 identical points `(1, 1)` and rank `1` to `(2, 2)`, whereas duplicate-unsafe `rankOrdinal` wrongly

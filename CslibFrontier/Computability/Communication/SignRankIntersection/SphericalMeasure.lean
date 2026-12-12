@@ -13,9 +13,7 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.MeasureTheory.Constructions.HaarToSphere
 import Mathlib.MeasureTheory.Function.JacobianOneDim
@@ -263,6 +261,91 @@ theorem stdGaussian_eq_withDensity (d : ℕ) :
     (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurableEmbedding f s
   exact h1
 
+private theorem one_sub_sq_nonneg {s : ℝ} (h1 : -1 ≤ s) (h2 : s ≤ 1) : 0 ≤ 1 - s ^ 2 := by
+  nlinarith
+
+private theorem one_sub_sq_pos {s : ℝ} (h1 : -1 < s) (h2 : s < 1) : 0 < 1 - s ^ 2 := by
+  nlinarith
+
+private theorem rpow_neg_three_halves {x : ℝ} (hx : 0 < x) :
+    x ^ (-(3 / 2 : ℝ)) = (x * √x)⁻¹ := by
+  rw [Real.rpow_neg hx.le, show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num,
+    Real.rpow_add hx, Real.rpow_one, Real.sqrt_eq_rpow]
+
+private theorem exp_neg_sq_div_two_mul (a b : ℝ) :
+    Real.exp (-a ^ 2 / 2) * Real.exp (-b ^ 2 / 2) = Real.exp (-(a ^ 2 + b ^ 2) / 2) := by
+  rw [← Real.exp_add]; congr 1; ring
+
+private theorem stdGaussian_polar {d : ℕ} (hd : 1 ≤ d)
+    {F : EuclideanSpace ℝ (Fin d) × ℝ → ℝ} (hF : Measurable F) (hFbd : ∃ C, ∀ p, |F p| ≤ C) :
+    let E := EuclideanSpace ℝ (Fin d)
+    let ρ : ℝ → ℝ := fun r => (√(2 * π))⁻¹ ^ d * Real.exp (-r ^ 2 / 2)
+    let μS : Measure (Metric.sphere (0 : E) 1) := (volume : Measure E).toSphere
+    let μR : Measure (Set.Ioi (0 : ℝ)) := Measure.volumeIoiPow (d - 1)
+    Integrable (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) =>
+        ρ p.2.val * F (p.1.val, p.2.val)) (μS.prod μR) ∧
+      ∫ x, F (normalizeVec x, ‖x‖) ∂stdGaussian E =
+        ∫ p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ),
+          ρ p.2.val * F (p.1.val, p.2.val) ∂(μS.prod μR) := by
+  intro E ρ μS μR
+  have : Nontrivial E :=
+    ⟨⟨EuclideanSpace.single ⟨0, hd⟩ 1, 0, fun h0 => by
+      simpa using congr_fun (congr_arg WithLp.ofLp h0) ⟨0, hd⟩⟩⟩
+  have hρ_nn (r : ℝ) : 0 ≤ ρ r :=
+    mul_nonneg (pow_nonneg (inv_nonneg.2 (Real.sqrt_nonneg _)) _) (Real.exp_nonneg _)
+  have hρ_meas : Measurable ρ :=
+    measurable_const.mul (Real.continuous_exp.measurable.comp
+      (((measurable_id.pow_const 2).neg).div_const 2))
+  have hmp := (show Module.finrank ℝ E - 1 = d - 1 by simp [E]) ▸
+    (volume : Measure E).measurePreserving_homeomorphUnitSphereProd
+  have hemb := MeasurableEmbedding.subtypeVal (measurableSet_singleton (0 : E)).compl
+  have hint : Integrable (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) =>
+      ρ p.2.val * F (p.1.val, p.2.val)) (μS.prod μR) := by
+    obtain ⟨C, hC⟩ := hFbd
+    have h1 : Integrable (fun x : E => ρ ‖x‖) volume := by
+      rw [← (PiLp.volume_preserving_toLp (Fin d)).integrable_comp_emb
+        (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurableEmbedding]
+      refine (Integrable.fintype_prod fun _ => integrable_gaussianPDFReal 0 1).congr
+        (Filter.Eventually.of_forall fun x => ?_)
+      simp only [Function.comp_apply, ρ, gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
+      rw [prod_mul_distrib, prod_const, card_univ, Fintype.card_fin, ← Real.exp_sum,
+        EuclideanSpace.norm_sq_eq]
+      congr 2
+      simp only [Real.norm_eq_abs, sq_abs, ← sum_div, ← sum_neg_distrib]
+    have h2 : Integrable (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) => ρ p.2.val)
+        (μS.prod μR) := by
+      rw [← hmp.integrable_comp_emb (Homeomorph.measurableEmbedding _),
+        show (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) => ρ p.2.val) ∘
+            ⇑(homeomorphUnitSphereProd E) = (fun x : E => ρ ‖x‖) ∘ Subtype.val by
+          ext x
+          simp [homeomorphUnitSphereProd],
+        ← hemb.integrable_map_iff, hemb.map_comap]
+      exact h1.integrableOn
+    have hm_prod : Measurable (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) =>
+        ρ p.2.val * F (p.1.val, p.2.val)) :=
+      (hρ_meas.comp (measurable_subtypeVal.comp measurable_snd)).mul
+        (hF.comp ((measurable_subtypeVal.comp measurable_fst).prodMk
+          (measurable_subtypeVal.comp measurable_snd)))
+    refine (h2.const_mul C).mono' hm_prod.aestronglyMeasurable
+      (Filter.Eventually.of_forall fun p => ?_)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hρ_nn _), mul_comm C]
+    exact mul_le_mul_of_nonneg_left (hC (p.1.val, p.2.val)) (hρ_nn _)
+  refine ⟨hint, ?_⟩
+  rw [stdGaussian_eq_withDensity d,
+    integral_withDensity_eq_integral_toReal_smul
+      (show Measurable (fun x : E => ENNReal.ofReal (ρ ‖x‖)) from
+        ENNReal.continuous_ofReal.measurable.comp (hρ_meas.comp continuous_norm.measurable))
+      (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
+  simp_rw [ENNReal.toReal_ofReal (hρ_nn _), smul_eq_mul]
+  rw [← setIntegral_univ, ← setIntegral_congr_set (MeasureTheory.ae_eq_univ.2
+    (compl_compl ({0} : Set E) ▸ (measure_singleton (0 : E) : (volume : Measure E) {0} = 0)))]
+  have hmc := hemb.map_comap (volume : Measure E)
+  rw [Subtype.range_coe] at hmc
+  rw [← hmc, hemb.integral_map, ← hmp.integral_comp (Homeomorph.measurableEmbedding _)
+    (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) => ρ p.2.val * F (p.1.val, p.2.val))]
+  refine integral_congr_ae (Filter.Eventually.of_forall fun x => ?_)
+  simp [homeomorphUnitSphereProd, normalizeVec]
+
 /-- Independence of direction `normalizeVec x` and radius `‖x‖` under `stdGaussian`. -/
 theorem integral_stdGaussian_normalize_norm {d : ℕ} (hd : 1 ≤ d)
     {Ψ : EuclideanSpace ℝ (Fin d) × ℝ → ℝ} (hΨ : Measurable Ψ)
@@ -270,97 +353,24 @@ theorem integral_stdGaussian_normalize_norm {d : ℕ} (hd : 1 ≤ d)
     ∫ x, Ψ (normalizeVec x, ‖x‖) ∂stdGaussian (EuclideanSpace ℝ (Fin d)) =
       ∫ u, ∫ z, Ψ (u, ‖z‖) ∂stdGaussian (EuclideanSpace ℝ (Fin d)) ∂sphereMeasure d := by
   obtain ⟨B, hB⟩ := hbd
-  have hB0 : 0 ≤ B := (abs_nonneg _).trans (hB (0, 0))
   let E := EuclideanSpace ℝ (Fin d)
-  have : Nontrivial E := by
-    refine ⟨⟨EuclideanSpace.single ⟨0, hd⟩ 1, 0, ?_⟩⟩
-    intro h0
-    have := congr_fun (congr_arg WithLp.ofLp h0) ⟨0, hd⟩
-    simp at this
   let ρ : ℝ → ℝ := fun r => (√(2 * π))⁻¹ ^ d * Real.exp (-r ^ 2 / 2)
-  have hρ_nn (r : ℝ) : 0 ≤ ρ r := by unfold ρ; positivity
   let μS : Measure (Metric.sphere (0 : E) 1) := (volume : Measure E).toSphere
   let μR : Measure (Set.Ioi (0 : ℝ)) := Measure.volumeIoiPow (d - 1)
-  have hdim : Module.finrank ℝ E - 1 = d - 1 := by simp [E]
-  -- Express any `stdGaussian E` integral of `F (normalizeVec x, ‖x‖)` as a product integral.
-  have hpolar (F : E × ℝ → ℝ) (hF : Measurable F) (hFbd : ∃ C, ∀ p, |F p| ≤ C) :
-      ∫ x, F (normalizeVec x, ‖x‖) ∂stdGaussian E =
-        ∫ p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ),
-          ρ p.2.val * F (p.1.val, p.2.val) ∂(μS.prod μR) := by
-    rw [stdGaussian_eq_withDensity d,
-      integral_withDensity_eq_integral_toReal_smul (by fun_prop)
-        (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
-    have hsmul (x : E) :
-        (ENNReal.ofReal ((√(2 * π))⁻¹ ^ d * Real.exp (-‖x‖ ^ 2 / 2))).toReal •
-            F (normalizeVec x, ‖x‖) =
-          ρ ‖x‖ * F (normalizeVec x, ‖x‖) := by
-      rw [ENNReal.toReal_ofReal (hρ_nn _), smul_eq_mul]
-    simp_rw [hsmul]
-    have hcompl : ({0}ᶜ : Set E) =ᵐ[volume] Set.univ := by
-      rw [MeasureTheory.ae_eq_univ, compl_compl]
-      exact measure_singleton 0
-    rw [← setIntegral_univ, ← setIntegral_congr_set hcompl]
-    have hcomap : ∫ x in ({0}ᶜ : Set E), ρ ‖x‖ * F (normalizeVec x, ‖x‖) ∂volume =
-        ∫ x : ({0}ᶜ : Set E),
-          ρ ‖x.val‖ * F (normalizeVec x.val, ‖x.val‖) ∂(volume.comap Subtype.val) := by
-      have hemb := MeasurableEmbedding.subtypeVal (measurableSet_singleton (0 : E)).compl
-      have hmc := hemb.map_comap (volume : Measure E)
-      rw [Subtype.range_coe] at hmc
-      rw [← hmc, hemb.integral_map]
-    rw [hcomap]
-    have hmp := (volume : Measure E).measurePreserving_homeomorphUnitSphereProd
-    rw [hdim] at hmp
-    have hpull := hmp.integral_comp (Homeomorph.measurableEmbedding _)
-      (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) => ρ p.2.val * F (p.1.val, p.2.val))
-    rw [← hpull]
-    refine integral_congr_ae (Filter.Eventually.of_forall fun x => ?_)
-    have h1 : (homeomorphUnitSphereProd E x).1.val = normalizeVec x.val := by
-      simp [homeomorphUnitSphereProd, normalizeVec]
-    have h2 : (homeomorphUnitSphereProd E x).2.val = ‖x.val‖ := by
-      simp [homeomorphUnitSphereProd]
-    dsimp only
-    rw [h1, h2]
-  -- Integrability on `μS.prod μR` of `ρ p.2.1 * F (p.1.1, p.2.1)` for bounded measurable `F`.
-  have hint_polar (F : E × ℝ → ℝ) (hF : Measurable F) (hFbd : ∃ C, ∀ p, |F p| ≤ C) :
-      Integrable (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) =>
-        ρ p.2.val * F (p.1.val, p.2.val)) (μS.prod μR) := by
-    obtain ⟨C, hC⟩ := hFbd
-    have hC0 : 0 ≤ C := (abs_nonneg _).trans (hC (0, 0))
-    have h1 : Integrable (fun x : E => ρ ‖x‖) volume := by
-      have hpi : Integrable (fun x : Fin d → ℝ => ∏ i : Fin d, gaussianPDFReal 0 1 (x i)) volume :=
-        Integrable.fintype_prod fun _ => integrable_gaussianPDFReal 0 1
-      have hmp_toLp := PiLp.volume_preserving_toLp (Fin d)
-      rw [← hmp_toLp.integrable_comp_emb (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurableEmbedding]
-      refine hpi.congr (Filter.Eventually.of_forall fun x => ?_)
-      simp only [Function.comp_apply, ρ, gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
-      rw [prod_mul_distrib, prod_const, card_univ, Fintype.card_fin, ← Real.exp_sum,
-        EuclideanSpace.norm_sq_eq]
-      congr 2
-      simp only [Real.norm_eq_abs, sq_abs, ← sum_div, ← sum_neg_distrib]
-    have hmp := (volume : Measure E).measurePreserving_homeomorphUnitSphereProd
-    rw [hdim] at hmp
-    have h2 : Integrable (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) => ρ p.2.val)
-        (μS.prod μR) := by
-      rw [← hmp.integrable_comp_emb (Homeomorph.measurableEmbedding _)]
-      have hemb := MeasurableEmbedding.subtypeVal (measurableSet_singleton (0 : E)).compl
-      have hcomp : (fun p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) => ρ p.2.val) ∘
-          ⇑(homeomorphUnitSphereProd E) =
-            (fun x : E => ρ ‖x‖) ∘ (Subtype.val : ({0}ᶜ : Set E) → E) := by
-        ext x; simp [homeomorphUnitSphereProd]
-      rw [hcomp, ← hemb.integrable_map_iff, hemb.map_comap]
-      exact h1.integrableOn
-    refine (h2.const_mul C).mono' (by fun_prop) (Filter.Eventually.of_forall fun p => ?_)
-    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hρ_nn _)]
-    have := hC (p.1.val, p.2.val)
-    nlinarith [hρ_nn p.2.val]
-  -- Normalization constants `S0 = μS.real univ` and `R0 = ∫ r, ρ r ∂μR`, with `S0 * R0 = 1`.
+  have hpolar (F : E × ℝ → ℝ) (hF : Measurable F) (hFbd : ∃ C, ∀ p, |F p| ≤ C) :=
+    stdGaussian_polar hd hF hFbd
   have hprod_one : (∫ _ : Metric.sphere (0 : E) 1, (1 : ℝ) ∂μS) *
       (∫ r : Set.Ioi (0 : ℝ), ρ r.val ∂μR) = 1 := by
-    have h1 := hpolar (fun _ => 1) measurable_const ⟨1, fun _ => by norm_num⟩
-    rw [integral_prod _ (hint_polar (fun _ => 1) measurable_const ⟨1, fun _ => by norm_num⟩)] at h1
-    simp only [integral_const, probReal_univ, mul_one, smul_eq_mul] at h1 ⊢
+    have ⟨hi, he⟩ := hpolar (fun _ => 1) measurable_const ⟨1, fun _ => by norm_num⟩
+    rw [integral_prod _ hi] at he
+    simp only [integral_const, probReal_univ, mul_one, smul_eq_mul] at he ⊢
     linarith
   have hS0_pos : 0 < ∫ _ : Metric.sphere (0 : E) 1, (1 : ℝ) ∂μS := by
+    have : Nontrivial E := by
+      refine ⟨⟨EuclideanSpace.single ⟨0, hd⟩ 1, 0, ?_⟩⟩
+      intro h0
+      have := congr_fun (congr_arg WithLp.ofLp h0) ⟨0, hd⟩
+      simp at this
     simp only [integral_const, smul_eq_mul, mul_one]
     have hne : μS ≠ 0 := Measure.toSphere_ne_zero (μ := (volume : Measure E))
     have htop : μS univ ≠ ⊤ := measure_ne_top μS univ
@@ -369,33 +379,35 @@ theorem integral_stdGaussian_normalize_norm {d : ℕ} (hd : 1 ≤ d)
   have hR0_eq : ∫ r : Set.Ioi (0 : ℝ), ρ r.val ∂μR =
       (∫ _ : Metric.sphere (0 : E) 1, (1 : ℝ) ∂μS)⁻¹ :=
     eq_inv_of_mul_eq_one_right hprod_one
-  -- Express `∫ z, g ‖z‖ ∂stdGaussian E` in terms of `μR`.
   have hrad (g : ℝ → ℝ) (hg : Measurable g) (hgbd : ∃ C, ∀ r, |g r| ≤ C) :
       ∫ z, g ‖z‖ ∂stdGaussian E =
         (∫ _ : Metric.sphere (0 : E) 1, (1 : ℝ) ∂μS) *
           ∫ r : Set.Ioi (0 : ℝ), ρ r.val * g r.val ∂μR := by
-    have h := hpolar (fun p => g p.2) (hg.comp measurable_snd)
+    have ⟨hi, he⟩ := hpolar (fun p => g p.2) (hg.comp measurable_snd)
       (let ⟨C, hC⟩ := hgbd; ⟨C, fun p => hC p.2⟩)
-    rw [h, integral_prod _ (hint_polar (fun p => g p.2) (hg.comp measurable_snd)
-      (let ⟨C, hC⟩ := hgbd; ⟨C, fun p => hC p.2⟩))]
-    simp [integral_const, smul_eq_mul]
-  -- Express `∫ u, f u ∂sphereMeasure d` in terms of `μS`.
+    dsimp only at hi he
+    rw [he, integral_prod _ hi]
+    simp only [integral_const, smul_eq_mul, mul_one]
+    rfl
   have hsph (f : E → ℝ) (hf : Measurable f) (hfbd : ∃ C, ∀ u, |f u| ≤ C) :
       ∫ u, f u ∂sphereMeasure d =
         (∫ _ : Metric.sphere (0 : E) 1, (1 : ℝ) ∂μS)⁻¹ *
           ∫ u : Metric.sphere (0 : E) 1, f u.val ∂μS := by
     unfold sphereMeasure
     rw [integral_map (measurable_normalizeVec d).aemeasurable hf.aestronglyMeasurable]
-    have h := hpolar (fun p => f p.1) (hf.comp measurable_fst)
+    have ⟨hi, he⟩ := hpolar (fun p => f p.1) (hf.comp measurable_fst)
       (let ⟨C, hC⟩ := hfbd; ⟨C, fun p => hC p.1⟩)
-    rw [h, integral_prod _ (hint_polar (fun p => f p.1) (hf.comp measurable_fst)
-      (let ⟨C, hC⟩ := hfbd; ⟨C, fun p => hC p.1⟩))]
+    dsimp only at hi he
+    rw [he, integral_prod _ hi]
     simp_rw [integral_mul_const]
     rw [hR0_eq, integral_const_mul]
-  -- Now evaluate LHS and RHS via `hpolar`, `hrad`, `hsph`.
-  rw [hpolar Ψ hΨ ⟨B, hB⟩, integral_prod _ (hint_polar Ψ hΨ ⟨B, hB⟩)]
-  have hinner_meas : Measurable (fun u : E => ∫ z, Ψ (u, ‖z‖) ∂stdGaussian E) :=
-    Measurable.stronglyMeasurable (by fun_prop) |>.integral_prod_right |>.measurable
+  have ⟨hiΨ, heΨ⟩ := hpolar Ψ hΨ ⟨B, hB⟩
+  dsimp only at hiΨ heΨ
+  rw [heΨ, integral_prod _ hiΨ]
+  have hinner_meas : Measurable (fun u : E => ∫ z, Ψ (u, ‖z‖) ∂stdGaussian E) := by
+    have hm : Measurable (Function.uncurry fun u z : E => Ψ (u, ‖z‖)) :=
+      hΨ.comp (measurable_fst.prodMk (continuous_norm.measurable.comp measurable_snd))
+    exact hm.stronglyMeasurable.integral_prod_right.measurable
   have hinner_bd : ∃ C, ∀ u : E, |∫ z, Ψ (u, ‖z‖) ∂stdGaussian E| ≤ C :=
     ⟨B, fun u => (abs_integral_le_integral_abs).trans <|
       (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
@@ -409,6 +421,7 @@ theorem integral_stdGaussian_normalize_norm {d : ℕ} (hd : 1 ≤ d)
     hrad (fun r => Ψ (u.val, r)) (hΨ.comp (measurable_const.prodMk measurable_id))
       ⟨B, fun r => hB (u.val, r)⟩
   simp_rw [hsub, integral_const_mul, ← mul_assoc, inv_mul_cancel₀ hS0_pos.ne', one_mul]
+  rfl
 
 /-! ### Gegenbauer normalizing constant and radial density in odd dimension `2 K + 3` -/
 
@@ -467,10 +480,43 @@ theorem measurable_ringStep {d : ℕ} :
     Measurable
       (fun ⟨s, x, h⟩ => ringStep s x h :
         ℝ × EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)) := by
-  change Measurable (fun p : ℝ × EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) =>
-    ringStep p.1 p.2.1 p.2.2)
-  unfold ringStep normalizeVec
-  fun_prop
+  let E := EuclideanSpace ℝ (Fin d)
+  have hs : Measurable (fun p : ℝ × E × E => p.1) := measurable_fst
+  have hx : Measurable (fun p : ℝ × E × E => p.2.1) := measurable_fst.comp measurable_snd
+  have hh : Measurable (fun p : ℝ × E × E => p.2.2) := measurable_snd.comp measurable_snd
+  have hinner : Measurable (fun p : ℝ × E × E => ⟪p.2.2, p.2.1⟫) :=
+    continuous_inner.measurable.comp (hh.prodMk hx)
+  have hw : Measurable (fun p : ℝ × E × E => p.2.2 - ⟪p.2.2, p.2.1⟫ • p.2.1) :=
+    hh.sub (hinner.smul hx)
+  exact (hs.smul hx).add
+    ((Real.continuous_sqrt.measurable.comp (measurable_const.sub (hs.pow_const 2))).smul
+      ((measurable_normalizeVec d).comp hw))
+
+private theorem abs_ringAvg_le {d : ℕ} {s : ℝ} {f : EuclideanSpace ℝ (Fin d) → ℝ} {C : ℝ}
+    (hC : ∀ x, |f x| ≤ C) (x : EuclideanSpace ℝ (Fin d)) : |ringAvg s f x| ≤ C :=
+  abs_integral_le_integral_abs.trans <|
+    (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
+      (integrable_const C) (Filter.Eventually.of_forall fun _ => hC _)).trans
+      (by rw [integral_const, probReal_univ, one_smul])
+
+private theorem integrable_ringStep_mul {d : ℕ} (s : ℝ)
+    {f g : EuclideanSpace ℝ (Fin d) → ℝ} (hf : Measurable f) (hg : Measurable g)
+    {Cf Cg : ℝ} (hCf0 : 0 ≤ Cf) (hCf : ∀ x, |f x| ≤ Cf) (hCg : ∀ x, |g x| ≤ Cg) :
+    Integrable (fun p : EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) =>
+        f p.1 * g (ringStep s p.1 p.2))
+      ((sphereMeasure d).prod (stdGaussian (EuclideanSpace ℝ (Fin d)))) ∧
+    Integrable (fun p : EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) =>
+        f (ringStep s p.1 p.2) * g p.1)
+      ((sphereMeasure d).prod (stdGaussian (EuclideanSpace ℝ (Fin d)))) := by
+  have hstep : Measurable (fun p : EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) =>
+      ringStep s p.1 p.2) :=
+    measurable_ringStep.comp (measurable_const.prodMk measurable_id)
+  exact ⟨Integrable.of_bound ((hf.comp measurable_fst).mul (hg.comp hstep)).aestronglyMeasurable
+      (Cf * Cg) (Filter.Eventually.of_forall fun p => by
+        rw [Real.norm_eq_abs, abs_mul]; exact mul_le_mul (hCf _) (hCg _) (abs_nonneg _) hCf0),
+    Integrable.of_bound ((hf.comp hstep).mul (hg.comp measurable_fst)).aestronglyMeasurable
+      (Cf * Cg) (Filter.Eventually.of_forall fun p => by
+        rw [Real.norm_eq_abs, abs_mul]; exact mul_le_mul (hCf _) (hCg _) (abs_nonneg _) hCf0)⟩
 
 theorem ringStep_linearIsometryEquiv {d : ℕ}
     (U : EuclideanSpace ℝ (Fin d) ≃ₗᵢ[ℝ] EuclideanSpace ℝ (Fin d))
@@ -559,7 +605,11 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
   -- Coordinate split `emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d)`.
   let emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d) :=
     fun p => WithLp.toLp 2 (Fin.cons p.1 (WithLp.ofLp p.2))
-  have hemb_meas : Measurable emb := by unfold emb; fun_prop
+  have hemb_meas : Measurable emb := by
+    refine (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurable.comp (measurable_pi_iff.mpr fun i => ?_)
+    refine Fin.cases measurable_fst (fun j => ?_) i
+    exact (measurable_pi_apply j).comp
+      ((MeasurableEquiv.toLp 2 (Fin m → ℝ)).symm.measurable.comp measurable_snd)
   have hemb_norm_sq : ∀ (t : ℝ) (v : EuclideanSpace ℝ (Fin m)),
       ‖emb (t, v)‖ ^ 2 = t ^ 2 + ‖v‖ ^ 2 := by
     intro t v
@@ -634,8 +684,8 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
     have hm : Measurable (fun p : ℝ × EuclideanSpace ℝ (Fin m) =>
         Φ (emb (p.1, √(1 - p.1 ^ 2) • p.2))) :=
       hΦ.comp (hemb_meas.comp (measurable_fst.prodMk
-        ((by fun_prop : Measurable fun p : ℝ × EuclideanSpace ℝ (Fin m) =>
-          √(1 - p.1 ^ 2)).smul measurable_snd)))
+        ((Real.continuous_sqrt.measurable.comp
+          (measurable_const.sub (measurable_fst.pow_const 2))).smul measurable_snd)))
     exact hm.stronglyMeasurable.integral_prod_right.measurable
   have hg_bd : ∀ s, |g s| ≤ B := fun s =>
     abs_integral_le_integral_abs.trans <|
@@ -662,12 +712,11 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
     -- Apply independence of `normalizeVec z` and `‖z‖` under `stdGaussian` on `Fin m`!
     let Ψ : EuclideanSpace ℝ (Fin m) × ℝ → ℝ := fun q =>
       Φ (emb (t / √(t ^ 2 + q.2 ^ 2), (q.2 / √(t ^ 2 + q.2 ^ 2)) • q.1))
-    have hΨ_meas : Measurable Ψ :=
-      hΦ.comp (hemb_meas.comp
-        ((by fun_prop : Measurable fun q : EuclideanSpace ℝ (Fin m) × ℝ =>
-            t / √(t ^ 2 + q.2 ^ 2)).prodMk
-          ((by fun_prop : Measurable fun q : EuclideanSpace ℝ (Fin m) × ℝ =>
-            q.2 / √(t ^ 2 + q.2 ^ 2)).smul measurable_fst)))
+    have hΨ_meas : Measurable Ψ := by
+      have hden_m : Measurable (fun q : EuclideanSpace ℝ (Fin m) × ℝ => √(t ^ 2 + q.2 ^ 2)) :=
+        Real.continuous_sqrt.measurable.comp (measurable_const.add (measurable_snd.pow_const 2))
+      exact hΦ.comp (hemb_meas.comp
+        ((measurable_const.div hden_m).prodMk ((measurable_snd.div hden_m).smul measurable_fst)))
     have hΨ_bd : ∃ C, ∀ q, |Ψ q| ≤ C := ⟨B, fun q => hB _⟩
     have hcongr : ∀ᵐ z ∂stdGaussian (EuclideanSpace ℝ (Fin m)),
         Φ (normalizeVec (emb (t, z))) = Ψ (normalizeVec z, ‖z‖) := by
@@ -714,83 +763,25 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
           ∫ r in Set.Ioi (0 : ℝ), r ^ (2 * K + 1) * Real.exp (-r ^ 2 / 2) * F r := by
     let E' := EuclideanSpace ℝ (Fin m)
     let ρ' : ℝ → ℝ := fun r => (√(2 * π))⁻¹ ^ m * Real.exp (-r ^ 2 / 2)
-    have hρ'_nn (r : ℝ) : 0 ≤ ρ' r := by unfold ρ'; positivity
-    have : Nontrivial E' := by
-      refine ⟨⟨EuclideanSpace.single ⟨0, by omega⟩ 1, 0, ?_⟩⟩
-      intro h0
-      have := congr_fun (congr_arg WithLp.ofLp h0) ⟨0, by omega⟩
-      simp at this
-    have hdim' : Module.finrank ℝ E' - 1 = 2 * K + 1 := by simp [E', m]
     have hraw (G : ℝ → ℝ) (hG : Measurable G) (hGbd : ∃ C, ∀ r, |G r| ≤ C) :
         ∫ z : E', G ‖z‖ ∂stdGaussian E' =
           ((volume : Measure E').toSphere.real univ * (√(2 * π))⁻¹ ^ m) *
             ∫ r in Set.Ioi (0 : ℝ), r ^ (2 * K + 1) * Real.exp (-r ^ 2 / 2) * G r := by
-      rw [stdGaussian_eq_withDensity m,
-        integral_withDensity_eq_integral_toReal_smul (by fun_prop)
-          (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
-      have hsmul (z : E') :
-          (ENNReal.ofReal ((√(2 * π))⁻¹ ^ m * Real.exp (-‖z‖ ^ 2 / 2))).toReal • G ‖z‖ =
-            ρ' ‖z‖ * G ‖z‖ := by
-        rw [ENNReal.toReal_ofReal (hρ'_nn _), smul_eq_mul]
-      simp_rw [hsmul]
-      have hcompl : ({0}ᶜ : Set E') =ᵐ[volume] Set.univ := by
-        rw [MeasureTheory.ae_eq_univ, compl_compl]; exact measure_singleton 0
-      rw [← setIntegral_univ, ← setIntegral_congr_set hcompl]
-      have hcomap : ∫ z in ({0}ᶜ : Set E'), ρ' ‖z‖ * G ‖z‖ ∂volume =
-          ∫ z : ({0}ᶜ : Set E'), ρ' ‖z.val‖ * G ‖z.val‖ ∂(volume.comap Subtype.val) := by
-        have hemb := MeasurableEmbedding.subtypeVal (measurableSet_singleton (0 : E')).compl
-        have hmc := hemb.map_comap (volume : Measure E')
-        rw [Subtype.range_coe] at hmc
-        rw [← hmc, hemb.integral_map]
-      rw [hcomap]
-      have hmp := (volume : Measure E').measurePreserving_homeomorphUnitSphereProd
-      rw [hdim'] at hmp
-      have hpull := hmp.integral_comp (Homeomorph.measurableEmbedding _)
-        (fun p : Metric.sphere (0 : E') 1 × Set.Ioi (0 : ℝ) => ρ' p.2.val * G p.2.val)
-      have hcongr_pull :
-          ∫ z : ({0}ᶜ : Set E'), ρ' ‖z.val‖ * G ‖z.val‖ ∂(volume.comap Subtype.val) =
-            ∫ z : ({0}ᶜ : Set E'),
-              ρ' (homeomorphUnitSphereProd E' z).2.val * G (homeomorphUnitSphereProd E' z).2.val
-              ∂(volume.comap Subtype.val) :=
-        integral_congr_ae (Filter.Eventually.of_forall fun z => by simp [homeomorphUnitSphereProd])
-      rw [hcongr_pull, hpull]
-      have h1 : Integrable (fun z : E' => ρ' ‖z‖) volume := by
-        have hpi :
-            Integrable (fun x : Fin m → ℝ => ∏ i : Fin m, gaussianPDFReal 0 1 (x i)) volume :=
-          Integrable.fintype_prod fun _ => integrable_gaussianPDFReal 0 1
-        have hmp_toLp := PiLp.volume_preserving_toLp (Fin m)
-        rw [← hmp_toLp.integrable_comp_emb (MeasurableEquiv.toLp 2 (Fin m → ℝ)).measurableEmbedding]
-        refine hpi.congr (Filter.Eventually.of_forall fun x => ?_)
-        simp only [Function.comp_apply, ρ', gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
-        rw [prod_mul_distrib, prod_const, card_univ, Fintype.card_fin, ← Real.exp_sum,
-          EuclideanSpace.norm_sq_eq]
-        congr 2
-        simp only [Real.norm_eq_abs, sq_abs, ← sum_div, ← sum_neg_distrib]
-      obtain ⟨C, hC⟩ := hGbd
-      have hC0 : 0 ≤ C := (abs_nonneg _).trans (hC 0)
-      have hint_prod : Integrable (fun p : Metric.sphere (0 : E') 1 × Set.Ioi (0 : ℝ) =>
-          ρ' p.2.val * G p.2.val)
-          ((volume : Measure E').toSphere.prod (Measure.volumeIoiPow (2 * K + 1))) := by
-        have h2 : Integrable (fun p : Metric.sphere (0 : E') 1 × Set.Ioi (0 : ℝ) => ρ' p.2.val)
-            ((volume : Measure E').toSphere.prod (Measure.volumeIoiPow (2 * K + 1))) := by
-          rw [← hmp.integrable_comp_emb (Homeomorph.measurableEmbedding _)]
-          have hemb := MeasurableEmbedding.subtypeVal (measurableSet_singleton (0 : E')).compl
-          have hcomp : (fun p : Metric.sphere (0 : E') 1 × Set.Ioi (0 : ℝ) => ρ' p.2.val) ∘
-              ⇑(homeomorphUnitSphereProd E') =
-                (fun z : E' => ρ' ‖z‖) ∘ (Subtype.val : ({0}ᶜ : Set E') → E') := by
-            ext x; simp [homeomorphUnitSphereProd]
-          rw [hcomp, ← hemb.integrable_map_iff, hemb.map_comap]
-          exact h1.integrableOn
-        refine (h2.const_mul C).mono' (by fun_prop) (Filter.Eventually.of_forall fun p => ?_)
-        rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hρ'_nn _)]
-        nlinarith [hC p.2.val, hρ'_nn p.2.val]
-      rw [integral_prod _ hint_prod]
+      have ⟨hint_prod, hpol⟩ := stdGaussian_polar (d := m) (by omega)
+        (F := fun p => G p.2) (hG.comp measurable_snd)
+        (let ⟨C, hC⟩ := hGbd; ⟨C, fun p => hC p.2⟩)
+      have hdim_m : m - 1 = 2 * K + 1 := rfl
+      rw [hdim_m] at hint_prod hpol
+      rw [hpol, integral_prod _ hint_prod]
       dsimp only
       rw [integral_const, smul_eq_mul]
       have hioi : ∫ r : Set.Ioi (0 : ℝ), ρ' r.val * G r.val ∂Measure.volumeIoiPow (2 * K + 1) =
           (√(2 * π))⁻¹ ^ m *
             ∫ r in Set.Ioi (0 : ℝ), r ^ (2 * K + 1) * Real.exp (-r ^ 2 / 2) * G r := by
-        rw [Measure.volumeIoiPow, integral_withDensity_eq_integral_toReal_smul (by fun_prop)
+        have hm_ioi :
+            Measurable (fun r : Set.Ioi (0 : ℝ) => ENNReal.ofReal (r.val ^ (2 * K + 1))) :=
+          ENNReal.continuous_ofReal.measurable.comp (measurable_subtypeVal.pow_const _)
+        rw [Measure.volumeIoiPow, integral_withDensity_eq_integral_toReal_smul hm_ioi
           (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
         have hemb := MeasurableEmbedding.subtypeVal (measurableSet_Ioi (a := (0 : ℝ)))
         have hrew (r : Set.Ioi (0 : ℝ)) :
@@ -825,7 +816,9 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
             ∂stdGaussian (EuclideanSpace ℝ (Fin m)) =
           cr * ∫ r in Set.Ioi (0 : ℝ),
             r ^ (2 * K + 1) * Real.exp (-r ^ 2 / 2) * h (t / √(t ^ 2 + r ^ 2)) :=
-      hradial_law (fun r => h (t / √(t ^ 2 + r ^ 2))) (hh.comp (by fun_prop))
+      hradial_law (fun r => h (t / √(t ^ 2 + r ^ 2)))
+        (hh.comp (measurable_const.div (Real.continuous_sqrt.measurable.comp
+          (measurable_const.add (measurable_id.pow_const 2)))))
         ⟨C, fun r => hC _⟩
     simp_rw [hinner, integral_const_mul]
     rw [integral_gaussianReal_eq_integral_smul (one_ne_zero)]
@@ -842,9 +835,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
       rw [mul_assoc, ← integral_const_mul]
       congr 1
       refine setIntegral_congr_fun measurableSet_Ioi fun r _ => ?_
-      have hexp : Real.exp (-t ^ 2 / 2) * Real.exp (-r ^ 2 / 2) =
-          Real.exp (-(t ^ 2 + r ^ 2) / 2) := by real_log
-      linear_combination (r ^ (2 * K + 1) * h (t / √(t ^ 2 + r ^ 2))) * hexp
+      rw [← exp_neg_sq_div_two_mul t r]; ring
     rw [hpull_pi]
     have hint_r_exp : IntegrableOn (fun r : ℝ => r ^ (2 * K + 1) * Real.exp (-r ^ 2 / 2))
         (Set.Ioi 0) volume := by
@@ -864,19 +855,26 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
           (C * Real.exp (-p.1 ^ 2 / 2)) * (p.2 ^ (2 * K + 1) * Real.exp (-p.2 ^ 2 / 2)))
           (volume.prod (volume.restrict (Set.Ioi 0))) :=
         (hint_t_exp.const_mul C).mul_prod hint_r_exp
-      refine hdom.mono' (by fun_prop) ?_
+      have hm_tr : Measurable (fun p : ℝ × ℝ =>
+          p.2 ^ (2 * K + 1) * Real.exp (-(p.1 ^ 2 + p.2 ^ 2) / 2) *
+            h (p.1 / √(p.1 ^ 2 + p.2 ^ 2))) :=
+        (((measurable_snd.pow_const _).mul (Real.continuous_exp.measurable.comp
+          ((((measurable_fst.pow_const 2).add (measurable_snd.pow_const 2)).neg).div_const 2))).mul
+          (hh.comp (measurable_fst.div (Real.continuous_sqrt.measurable.comp
+            ((measurable_fst.pow_const 2).add (measurable_snd.pow_const 2))))))
+      refine hdom.mono' hm_tr.aestronglyMeasurable ?_
       filter_upwards [Measure.quasiMeasurePreserving_snd.ae (ae_restrict_mem measurableSet_Ioi)]
         with p hp
       have hr0 : 0 < p.2 := hp
       rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos (pow_pos hr0 _),
-        abs_of_pos (Real.exp_pos _)]
-      have hexp : Real.exp (-(p.1 ^ 2 + p.2 ^ 2) / 2) =
-          Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2) := by real_log
-      rw [hexp]
-      have hCp := hC (p.1 / √(p.1 ^ 2 + p.2 ^ 2))
+        abs_of_pos (Real.exp_pos _), ← exp_neg_sq_div_two_mul p.1 p.2]
       have hnn : 0 ≤ p.2 ^ (2 * K + 1) * (Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2)) := by
         positivity
-      nlinarith
+      calc p.2 ^ (2 * K + 1) * (Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2)) *
+            |h (p.1 / √(p.1 ^ 2 + p.2 ^ 2))|
+          ≤ p.2 ^ (2 * K + 1) * (Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2)) * C :=
+            mul_le_mul_of_nonneg_left (hC _) hnn
+        _ = C * Real.exp (-p.1 ^ 2 / 2) * (p.2 ^ (2 * K + 1) * Real.exp (-p.2 ^ 2 / 2)) := by ring
     rw [integral_integral_swap hint_tr]
     have hsubst_t (r : ℝ) (hr : 0 < r) :
         ∫ t : ℝ, r ^ (2 * K + 1) * Real.exp (-(t ^ 2 + r ^ 2) / 2) *
@@ -886,8 +884,8 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
             Real.exp (-r ^ 2 / (2 * (1 - s ^ 2))) * h s := by
       let φ : ℝ → ℝ := fun s => r * s / √(1 - s ^ 2)
       let φ' : ℝ → ℝ := fun s => r * (1 - s ^ 2) ^ (-(3 / 2 : ℝ))
-      have h1ms_pos {s : ℝ} (hs : s ∈ Set.Ioo (-1 : ℝ) 1) : 0 < 1 - s ^ 2 := by
-        nlinarith [hs.1, hs.2]
+      have h1ms_pos {s : ℝ} (hs : s ∈ Set.Ioo (-1 : ℝ) 1) : 0 < 1 - s ^ 2 :=
+        one_sub_sq_pos hs.1 hs.2
       have hderiv : ∀ s ∈ Set.Ioo (-1 : ℝ) 1, HasDerivWithinAt φ (φ' s) (Set.Ioo (-1 : ℝ) 1) s := by
         intro s hs
         have hpos := h1ms_pos hs
@@ -901,9 +899,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
         have hdiv := hd1.div hd3 (Real.sqrt_pos.mpr hpos).ne'
         refine hdiv.hasDerivWithinAt.congr_deriv ?_
         have hsq : √(1 - s ^ 2) ^ 2 = 1 - s ^ 2 := Real.sq_sqrt hpos.le
-        have h32 : (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) = ((1 - s ^ 2) * √(1 - s ^ 2))⁻¹ := by real_log
-        simp only [φ']
-        rw [h32]
+        simp only [φ', rpow_neg_three_halves hpos]
         have hsq_ne : √(1 - s ^ 2) ≠ 0 := (Real.sqrt_pos.mpr hpos).ne'
         field_simp [hpos.ne', hsq_ne]
         nlinarith [hsq]
@@ -996,8 +992,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
           rw [mul_pow, Real.sq_sqrt hpos.le]; field_simp [hpos.ne']
         have h2 : (√(1 - s ^ 2)) ^ (2 * K + 2) = (1 - s ^ 2) ^ (K + 1) := by
           rw [show 2 * K + 2 = 2 * (K + 1) by ring, pow_mul, Real.sq_sqrt hpos.le]
-        have h3 : (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) = ((1 - s ^ 2) * √(1 - s ^ 2))⁻¹ := by real_log
-        rw [mul_pow, h2, h3, neg_div, h1, ← neg_div, pow_succ]
+        rw [mul_pow, h2, rpow_neg_three_halves hpos, neg_div, h1, ← neg_div, pow_succ]
         field_simp [hpos.ne', hsqp.ne']
       rw [heq] at hsc
       have := congr_arg (fun z => √(1 - s ^ 2) * z) hsc
@@ -1007,18 +1002,30 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
         p.1 ^ (2 * K + 2) * (1 - p.2 ^ 2) ^ (-(3 / 2 : ℝ)) *
           Real.exp (-p.1 ^ 2 / (2 * (1 - p.2 ^ 2))) * h p.2)
         ((volume.restrict (Set.Ioi 0)).prod (volume.restrict (Set.Ioo (-1) 1))) := by
+      have hm_ker : Measurable (fun p : ℝ × ℝ =>
+          p.1 ^ (2 * K + 2) * (1 - p.2 ^ 2) ^ (-(3 / 2 : ℝ)) *
+            Real.exp (-p.1 ^ 2 / (2 * (1 - p.2 ^ 2)))) :=
+        ((measurable_fst.pow_const _).mul
+          ((measurable_const.sub (measurable_snd.pow_const 2)).pow_const _)).mul
+          (Real.continuous_exp.measurable.comp
+            (((measurable_fst.pow_const 2).neg).div
+              (measurable_const.mul (measurable_const.sub (measurable_snd.pow_const 2)))))
       have htonelli : ∫⁻ p : ℝ × ℝ,
           ENNReal.ofReal (p.1 ^ (2 * K + 2) * (1 - p.2 ^ 2) ^ (-(3 / 2 : ℝ)) *
             Real.exp (-p.1 ^ 2 / (2 * (1 - p.2 ^ 2))))
           ∂((volume.restrict (Set.Ioi 0)).prod (volume.restrict (Set.Ioo (-1) 1))) < ⊤ := by
-        rw [lintegral_prod_symm _ (by fun_prop)]
+        have hm_ofReal : Measurable (fun p : ℝ × ℝ =>
+            ENNReal.ofReal (p.1 ^ (2 * K + 2) * (1 - p.2 ^ 2) ^ (-(3 / 2 : ℝ)) *
+              Real.exp (-p.1 ^ 2 / (2 * (1 - p.2 ^ 2))))) :=
+          ENNReal.continuous_ofReal.measurable.comp hm_ker
+        rw [lintegral_prod_symm _ hm_ofReal.aemeasurable]
         have hscale_r (s : ℝ) (hs : s ∈ Set.Ioo (-1 : ℝ) 1) :
             ∫⁻ r in Set.Ioi (0 : ℝ),
               ENNReal.ofReal (r ^ (2 * K + 2) * (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) *
                 Real.exp (-r ^ 2 / (2 * (1 - s ^ 2)))) =
             ENNReal.ofReal ((1 - s ^ 2) ^ K *
               ∫ ρ in Set.Ioi (0 : ℝ), ρ ^ (2 * K + 2) * Real.exp (-ρ ^ 2 / 2)) := by
-          have hpos : 0 < 1 - s ^ 2 := by nlinarith [hs.1, hs.2]
+          have hpos : 0 < 1 - s ^ 2 := one_sub_sq_pos hs.1 hs.2
           have hint_s : IntegrableOn (fun r : ℝ => r ^ (2 * K + 2) * (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) *
               Real.exp (-r ^ 2 / (2 * (1 - s ^ 2)))) (Set.Ioi 0) volume := by
             have h1 := integrableOn_rpow_mul_exp_neg_mul_sq (b := (2 * (1 - s ^ 2))⁻¹)
@@ -1045,11 +1052,11 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
                   (∫ ρ in Set.Ioi (0 : ℝ), ρ ^ (2 * K + 2) * Real.exp (-ρ ^ 2 / 2)) := by
               refine setLIntegral_mono' measurableSet_Ioo fun s hs => ENNReal.ofReal_le_ofReal ?_
               have h1ms : (1 - s ^ 2) ^ K ≤ 1 :=
-                pow_le_one₀ (by nlinarith [hs.1, hs.2]) (by nlinarith)
+                pow_le_one₀ (one_sub_sq_nonneg hs.1.le hs.2.le) (by nlinarith)
               have hnn : 0 ≤ ∫ ρ in Set.Ioi (0 : ℝ), ρ ^ (2 * K + 2) * Real.exp (-ρ ^ 2 / 2) :=
                 setIntegral_nonneg measurableSet_Ioi fun ρ hρ => by
                   have : (0 : ℝ) < ρ := hρ; positivity
-              nlinarith
+              exact mul_le_of_le_one_left hnn h1ms
           _ < ⊤ := by
               rw [setLIntegral_const, Real.volume_Ioo]
               exact ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top
@@ -1058,25 +1065,25 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
             Real.exp (-p.1 ^ 2 / (2 * (1 - p.2 ^ 2)))))
           ((volume.restrict (Set.Ioi 0)).prod (volume.restrict (Set.Ioo (-1) 1))) := by
         refine Integrable.const_mul ?_ C
-        refine ⟨by fun_prop, ?_⟩
+        refine ⟨hm_ker.aestronglyMeasurable, ?_⟩
         rw [hasFiniteIntegral_iff_ofReal]
         · exact htonelli
         · filter_upwards
             [Measure.quasiMeasurePreserving_fst.ae (ae_restrict_mem measurableSet_Ioi),
              Measure.quasiMeasurePreserving_snd.ae (ae_restrict_mem measurableSet_Ioo)]
             with p hp1 hp2
-          have hpos : 0 < 1 - p.2 ^ 2 := by nlinarith [hp2.1, hp2.2]
+          have hpos : 0 < 1 - p.2 ^ 2 := one_sub_sq_pos hp2.1 hp2.2
           have : 0 < p.1 := hp1
           positivity
-      refine hdom_int.mono' (by fun_prop) ?_
+      refine hdom_int.mono' (hm_ker.mul (hh.comp measurable_snd)).aestronglyMeasurable ?_
       filter_upwards [Measure.quasiMeasurePreserving_fst.ae (ae_restrict_mem measurableSet_Ioi),
         Measure.quasiMeasurePreserving_snd.ae (ae_restrict_mem measurableSet_Ioo)] with p hp1 hp2
-      have hpos : 0 < 1 - p.2 ^ 2 := by nlinarith [hp2.1, hp2.2]
+      have hpos : 0 < 1 - p.2 ^ 2 := one_sub_sq_pos hp2.1 hp2.2
       have hr0 : 0 < p.1 := hp1
       have hfac : 0 ≤ p.1 ^ (2 * K + 2) * (1 - p.2 ^ 2) ^ (-(3 / 2 : ℝ)) *
           Real.exp (-p.1 ^ 2 / (2 * (1 - p.2 ^ 2))) := by positivity
-      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hfac]
-      nlinarith [hC p.2]
+      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hfac, mul_comm C]
+      exact mul_le_mul_of_nonneg_left (hC p.2) hfac
     rw [integral_integral_swap hint_rs]
     have hscale_s (s : ℝ) (hs : s ∈ Set.Ioo (-1 : ℝ) 1) :
         ∫ r in Set.Ioi (0 : ℝ), r ^ (2 * K + 2) * (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) *
@@ -1157,18 +1164,15 @@ theorem integral_sphereMeasure_prod_disintegrate (K : ℕ)
             ((measurable_fst.comp measurable_fst).prodMk measurable_snd))))
       have hm2 : Measurable (fun p : E × ℝ => ringAvg p.2 (fun y => Ψ (p.1, y)) p.1) :=
         hm1.stronglyMeasurable.integral_prod_right.measurable
-      exact hm2.mul (by fun_prop)
+      exact hm2.mul ((measurable_const.sub (measurable_snd.pow_const 2)).pow_const K)
     refine (integrable_const B).mono' hmeas.aestronglyMeasurable ?_
     filter_upwards [Measure.quasiMeasurePreserving_snd.ae (ae_restrict_mem measurableSet_Ioc)]
       with p hp
     have h1ms : |(1 - p.2 ^ 2) ^ K| ≤ 1 := by
-      rw [abs_pow, abs_of_nonneg (by nlinarith [hp.1, hp.2])]
-      exact pow_le_one₀ (by nlinarith [hp.1, hp.2]) (by nlinarith)
-    have hr : |ringAvg p.2 (fun y => Ψ (p.1, y)) p.1| ≤ B :=
-      abs_integral_le_integral_abs.trans <|
-        (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-          (integrable_const B) (Filter.Eventually.of_forall fun h => hB _)).trans
-          (by rw [integral_const, probReal_univ, one_smul])
+      have h0 : 0 ≤ 1 - p.2 ^ 2 := one_sub_sq_nonneg hp.1.le hp.2
+      rw [abs_pow, abs_of_nonneg h0]
+      exact pow_le_one₀ h0 (by nlinarith [sq_nonneg p.2])
+    have hr : |ringAvg p.2 (fun y => Ψ (p.1, y)) p.1| ≤ B := abs_ringAvg_le (fun _ => hB _) _
     rw [Real.norm_eq_abs, abs_mul]
     nlinarith [abs_nonneg (ringAvg p.2 (fun y => Ψ (p.1, y)) p.1), abs_nonneg ((1 - p.2 ^ 2) ^ K)]
   rw [integral_integral_swap hint_xs]
@@ -1237,11 +1241,7 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
           exact (ha.measurable.mul hm).aestronglyMeasurable)
         (fun t => Filter.Eventually.of_forall fun x => by
           rw [Real.norm_eq_abs, abs_mul]
-          have hrb : |ringAvg t.val b x| ≤ Cb := abs_integral_le_integral_abs.trans <|
-            (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-              (integrable_const Cb) (Filter.Eventually.of_forall fun h => hCb _)).trans
-              (by rw [integral_const, probReal_univ, one_smul])
-          exact mul_le_mul (hCa x) hrb (abs_nonneg _) hCa0)
+          exact mul_le_mul (hCa x) (abs_ringAvg_le hCb x) (abs_nonneg _) hCa0)
         (integrable_const (Ca * Cb))
         (Filter.Eventually.of_forall fun x => continuous_const.mul (hring_cont x))
     have hcont_diff : ContinuousOn (fun t : ℝ => M₁ t - M₂ t) (Icc (-1) 1) :=
@@ -1268,31 +1268,19 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
         rw [heq]; exact hmeas_M g f hg hf
       exact (h1.sub h2).ite measurableSet_Icc measurable_const
     have hψ_bd : ∃ C, ∀ t, |ψ t| ≤ C := by
+      have hM_bd {a b : E → ℝ} {Ca Cb : ℝ} (hCa0 : 0 ≤ Ca)
+          (hCa : ∀ x, |a x| ≤ Ca) (hCb : ∀ x, |b x| ≤ Cb) (t : ℝ) :
+          |∫ x, a x * ringAvg t b x ∂μ| ≤ Ca * Cb :=
+        abs_integral_le_integral_abs.trans <|
+          (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
+            (integrable_const (Ca * Cb)) (Filter.Eventually.of_forall fun x => by
+              dsimp only; rw [abs_mul]
+              exact mul_le_mul (hCa x) (abs_ringAvg_le hCb x) (abs_nonneg _) hCa0)).trans
+            (by rw [integral_const, probReal_univ, one_smul])
       refine ⟨2 * (Cf * Cg), fun t => ?_⟩
       unfold ψ
       split_ifs
-      · have h1 : |M₁ t| ≤ Cf * Cg := abs_integral_le_integral_abs.trans <|
-          (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-            (integrable_const (Cf * Cg)) (Filter.Eventually.of_forall fun x => by
-              dsimp only; rw [abs_mul]
-              have hrg : |ringAvg t g x| ≤ Cg := abs_integral_le_integral_abs.trans <|
-                (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-                  (integrable_const Cg) (Filter.Eventually.of_forall fun _ => hCg _)).trans
-                  (by rw [integral_const, probReal_univ, one_smul])
-              exact mul_le_mul (hCf x) hrg (abs_nonneg _) hCf0)).trans
-            (by rw [integral_const, probReal_univ, one_smul])
-        have h2 : |M₂ t| ≤ Cf * Cg := abs_integral_le_integral_abs.trans <|
-          (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-            (integrable_const (Cf * Cg)) (Filter.Eventually.of_forall fun x => by
-              dsimp only; rw [abs_mul]
-              have hrf : |ringAvg t f x| ≤ Cf := abs_integral_le_integral_abs.trans <|
-                (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-                  (integrable_const Cf) (Filter.Eventually.of_forall fun _ => hCf _)).trans
-                  (by rw [integral_const, probReal_univ, one_smul])
-              have := mul_le_mul (hCg x) hrf (abs_nonneg _) hCg0
-              linarith)).trans
-            (by rw [integral_const, probReal_univ, one_smul])
-        linarith [abs_sub (M₁ t) (M₂ t)]
+      · linarith [abs_sub (M₁ t) (M₂ t), hM_bd hCf0 hCf hCg t, hM_bd hCg0 hCg hCf t]
       · rw [abs_zero]; positivity
     obtain ⟨Cψ, hCψ⟩ := hψ_bd
     have hFub :
@@ -1351,28 +1339,21 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
         intervalIntegral.integral_congr fun t ht => by
           rw [Set.uIcc_of_le (by norm_num)] at ht; rw [hI2 t ht]
       rw [heq1, heq2] at hcancel
-      have hci1 : IntervalIntegrable
-          (fun t => (M₁ t - M₂ t) * M₁ t * (1 - t ^ 2) ^ K) volume (-1) 1 := by
-        have hc : ContinuousOn (fun t : ℝ => (M₁ t - M₂ t) * M₁ t * (1 - t ^ 2) ^ K)
-            (Icc (-1) 1) :=
-          (hcont_diff.mul (hcont_M f g hf hg ⟨Cf, hCf⟩ ⟨Cg, hCg⟩)).mul
-            (by fun_prop : Continuous fun t : ℝ => (1 - t ^ 2) ^ K).continuousOn
-        exact hc.intervalIntegrable_of_Icc (by norm_num)
-      have hci2 : IntervalIntegrable
-          (fun t => (M₁ t - M₂ t) * M₂ t * (1 - t ^ 2) ^ K) volume (-1) 1 := by
-        have hc : ContinuousOn (fun t : ℝ => (M₁ t - M₂ t) * M₂ t * (1 - t ^ 2) ^ K)
-            (Icc (-1) 1) :=
-          (hcont_diff.mul (hcont_M g f hg hf ⟨Cg, hCg⟩ ⟨Cf, hCf⟩)).mul
-            (by fun_prop : Continuous fun t : ℝ => (1 - t ^ 2) ^ K).continuousOn
-        exact hc.intervalIntegrable_of_Icc (by norm_num)
-      have hsub := intervalIntegral.integral_sub hci1 hci2
+      have hpow_cont : Continuous fun t : ℝ => (1 - t ^ 2) ^ K :=
+        (continuous_const.sub (continuous_pow 2)).pow K
+      have hci {M : ℝ → ℝ} (hM : ContinuousOn M (Icc (-1) 1)) :
+          IntervalIntegrable (fun t => (M₁ t - M₂ t) * M t * (1 - t ^ 2) ^ K) volume (-1) 1 :=
+        ((hcont_diff.mul hM).mul hpow_cont.continuousOn).intervalIntegrable_of_Icc (by norm_num)
+      have hsub := intervalIntegral.integral_sub
+        (hci (hcont_M f g hf hg ⟨Cf, hCf⟩ ⟨Cg, hCg⟩))
+        (hci (hcont_M g f hg hf ⟨Cg, hCg⟩ ⟨Cf, hCf⟩))
       rw [hcancel, sub_self] at hsub
       rw [← hsub]
       refine intervalIntegral.integral_congr fun t _ => by ring
     -- Since `(M₁ - M₂)² (1 - t²)^K ≥ 0` is continuous on `[-1, 1]` and integrates to `0`,
     -- `M₁ = M₂` on `(-1, 1)`, hence on `[-1, 1]` by continuity.
     have hcont_sq : ContinuousOn (fun t : ℝ => (M₁ t - M₂ t) ^ 2 * (1 - t ^ 2) ^ K) (Icc (-1) 1) :=
-      (hcont_diff.pow 2).mul (by fun_prop : Continuous fun t : ℝ => (1 - t ^ 2) ^ K).continuousOn
+      (hcont_diff.pow 2).mul ((continuous_const.sub (continuous_pow 2)).pow K).continuousOn
     have hvanish_open : ∀ t ∈ Set.Ioo (-1 : ℝ) 1, M₁ t = M₂ t := by
       intro t ht
       let G : ℝ → ℝ := fun u => (M₁ u - M₂ u) ^ 2 * (1 - u ^ 2) ^ K
@@ -1462,9 +1443,12 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
     measurable_fst.prodMk (measurable_ringStep.comp (measurable_const.prodMk measurable_id))
   have hmp2 : Measurable (fun p : E × E => (ringStep s p.1 p.2, p.1)) :=
     (measurable_ringStep.comp (measurable_const.prodMk measurable_id)).prodMk measurable_fst
+  have hchar_cont : Continuous (fun x : E × E => Complex.exp ((L x : ℝ) * Complex.I)) :=
+    Complex.continuous_exp.comp
+      ((Complex.continuous_ofReal.comp L.continuous).mul continuous_const)
   rw [charFunDual_apply, charFunDual_apply,
-    integral_map hmp1.aemeasurable (by fun_prop),
-    integral_map hmp2.aemeasurable (by fun_prop)]
+    integral_map hmp1.aemeasurable hchar_cont.aestronglyMeasurable,
+    integral_map hmp2.aemeasurable hchar_cont.aestronglyMeasurable]
   have hexp_split (x y : E) :
       Complex.exp ((L (x, y) : ℝ) * Complex.I) =
         ((Real.cos ⟪t₁, x⟫ * Real.cos ⟪t₂, y⟫ - Real.sin ⟪t₁, x⟫ * Real.sin ⟪t₂, y⟫ : ℝ) : ℂ) +
@@ -1483,21 +1467,8 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
         ∫ p : E × E, f (ringStep s p.1 p.2) * g p.1 ∂(μ.prod γ) := by
     obtain ⟨Cf, hCf⟩ := hfb
     obtain ⟨Cg, hCg⟩ := hgb
-    have hCf0 : 0 ≤ Cf := (abs_nonneg _).trans (hCf 0)
-    have hint1 : Integrable (fun p : E × E => f p.1 * g (ringStep s p.1 p.2)) (μ.prod γ) :=
-      Integrable.of_bound
-        ((hf.measurable.comp measurable_fst).mul
-          (hg.measurable.comp (measurable_ringStep.comp
-            (measurable_const.prodMk measurable_id)))).aestronglyMeasurable
-        (Cf * Cg) (Filter.Eventually.of_forall fun p => by
-          rw [Real.norm_eq_abs, abs_mul]; exact mul_le_mul (hCf _) (hCg _) (abs_nonneg _) hCf0)
-    have hint2 : Integrable (fun p : E × E => f (ringStep s p.1 p.2) * g p.1) (μ.prod γ) :=
-      Integrable.of_bound
-        ((hf.measurable.comp (measurable_ringStep.comp
-          (measurable_const.prodMk measurable_id))).mul
-          (hg.measurable.comp measurable_fst)).aestronglyMeasurable
-        (Cf * Cg) (Filter.Eventually.of_forall fun p => by
-          rw [Real.norm_eq_abs, abs_mul]; exact mul_le_mul (hCf _) (hCg _) (abs_nonneg _) hCf0)
+    have ⟨hint1, hint2⟩ := integrable_ringStep_mul s hf.measurable hg.measurable
+      ((abs_nonneg _).trans (hCf 0)) hCf hCg
     rw [integral_prod _ hint1, integral_prod _ hint2]
     simp_rw [integral_const_mul, integral_mul_const]
     exact hsymm_cont f g hf hg ⟨Cf, hCf⟩ ⟨Cg, hCg⟩
@@ -1511,33 +1482,14 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
   have hss := hpair_eq _ _ (hs_cont t₁) (hs_cont t₂) (hsb t₁) (hsb t₂)
   have hcs := hpair_eq _ _ (hc t₁) (hs_cont t₂) (hcb t₁) (hsb t₂)
   have hsc := hpair_eq _ _ (hs_cont t₁) (hc t₂) (hsb t₁) (hcb t₂)
-  have hint_prod (F : E × E → ℝ) (hFm : Measurable F) (hFb : ∃ C, ∀ p, |F p| ≤ C) :
-      Integrable F (μ.prod γ) :=
-    let ⟨C, hC⟩ := hFb
-    Integrable.of_bound hFm.aestronglyMeasurable C
-      (Filter.Eventually.of_forall fun p => by simpa [Real.norm_eq_abs] using hC p)
-  have hint_pair (f g : E → ℝ) (hf : Continuous f) (hg : Continuous g)
-      (hfb : ∀ x, |f x| ≤ 1) (hgb : ∀ x, |g x| ≤ 1) :
-      Integrable (fun p : E × E => f p.1 * g (ringStep s p.1 p.2)) (μ.prod γ) ∧
-      Integrable (fun p : E × E => f (ringStep s p.1 p.2) * g p.1) (μ.prod γ) := by
-    have hstep_m : Measurable (fun p : E × E => ringStep s p.1 p.2) :=
-      measurable_ringStep.comp (measurable_const.prodMk measurable_id)
-    exact ⟨hint_prod _ ((hf.measurable.comp measurable_fst).mul (hg.measurable.comp hstep_m))
-        ⟨1, fun p => by
-          rw [abs_mul]; exact (mul_le_mul (hfb _) (hgb _) (abs_nonneg _) zero_le_one).trans_eq
-            (mul_one 1)⟩,
-      hint_prod _ ((hf.measurable.comp hstep_m).mul (hg.measurable.comp measurable_fst))
-        ⟨1, fun p => by
-          rw [abs_mul]; exact (mul_le_mul (hfb _) (hgb _) (abs_nonneg _) zero_le_one).trans_eq
-            (mul_one 1)⟩⟩
-  have h1cc := hint_pair _ _ (hc t₁) (hc t₂) (fun _ => Real.abs_cos_le_one _)
-    (fun _ => Real.abs_cos_le_one _)
-  have h1ss := hint_pair _ _ (hs_cont t₁) (hs_cont t₂) (fun _ => Real.abs_sin_le_one _)
-    (fun _ => Real.abs_sin_le_one _)
-  have h1cs := hint_pair _ _ (hc t₁) (hs_cont t₂) (fun _ => Real.abs_cos_le_one _)
-    (fun _ => Real.abs_sin_le_one _)
-  have h1sc := hint_pair _ _ (hs_cont t₁) (hc t₂) (fun _ => Real.abs_sin_le_one _)
-    (fun _ => Real.abs_cos_le_one _)
+  have h1cc := integrable_ringStep_mul s (hc t₁).measurable (hc t₂).measurable zero_le_one
+    (fun _ => Real.abs_cos_le_one _) (fun _ => Real.abs_cos_le_one _)
+  have h1ss := integrable_ringStep_mul s (hs_cont t₁).measurable (hs_cont t₂).measurable zero_le_one
+    (fun _ => Real.abs_sin_le_one _) (fun _ => Real.abs_sin_le_one _)
+  have h1cs := integrable_ringStep_mul s (hc t₁).measurable (hs_cont t₂).measurable zero_le_one
+    (fun _ => Real.abs_cos_le_one _) (fun _ => Real.abs_sin_le_one _)
+  have h1sc := integrable_ringStep_mul s (hs_cont t₁).measurable (hc t₂).measurable zero_le_one
+    (fun _ => Real.abs_sin_le_one _) (fun _ => Real.abs_cos_le_one _)
   simp_rw [hexp_split]
   change ∫ p : E × E,
       ((Real.cos ⟪t₁, p.1⟫ * Real.cos ⟪t₂, ringStep s p.1 p.2⟫ -
@@ -1616,20 +1568,7 @@ theorem integral_sphereMeasure_ringAvg_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc 
   rw [integral_map hmp1.aemeasurable hfg_m.aestronglyMeasurable,
     integral_map hmp2.aemeasurable hfg_m.aestronglyMeasurable] at heq
   dsimp only at heq
-  have hint1 : Integrable (fun p : E × E => f p.1 * g (ringStep s p.1 p.2))
-      ((sphereMeasure (2 * K + 3)).prod (stdGaussian (EuclideanSpace ℝ (Fin (2 * K + 3))))) :=
-    Integrable.of_bound
-      ((hf.comp measurable_fst).mul (hg.comp (measurable_ringStep.comp
-        (measurable_const.prodMk measurable_id)))).aestronglyMeasurable
-      (Cf * Cg) (Filter.Eventually.of_forall fun p => by
-        rw [Real.norm_eq_abs, abs_mul]; exact mul_le_mul (hCf _) (hCg _) (abs_nonneg _) hCf0)
-  have hint2 : Integrable (fun p : E × E => f (ringStep s p.1 p.2) * g p.1)
-      ((sphereMeasure (2 * K + 3)).prod (stdGaussian (EuclideanSpace ℝ (Fin (2 * K + 3))))) :=
-    Integrable.of_bound
-      ((hf.comp (measurable_ringStep.comp (measurable_const.prodMk measurable_id))).mul
-        (hg.comp measurable_fst)).aestronglyMeasurable
-      (Cf * Cg) (Filter.Eventually.of_forall fun p => by
-        rw [Real.norm_eq_abs, abs_mul]; exact mul_le_mul (hCf _) (hCg _) (abs_nonneg _) hCf0)
+  have ⟨hint1, hint2⟩ := integrable_ringStep_mul s hf hg hCf0 hCf hCg
   rw [integral_prod _ hint1, integral_prod _ hint2] at heq
   simpa only [ringAvg, integral_const_mul, integral_mul_const] using heq
 

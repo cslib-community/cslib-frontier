@@ -41,7 +41,7 @@ open scoped Cslib.Complexity.CSP.EdgeForest
 /-- Actual local rows, in original constraint and argument order, read from the existing buffer. -/
 @[expose] def rows (input : EdgeForest.Input) : List (List Bool) :=
   input.body.zipIdx.map fun (c, i) => c.scope.zipIdx.map fun (v, j) =>
-    EdgeAugmenting.readRecord input.body input.labels (i, j, v)
+    EdgeAugmenting.readRecord input.body input.labels ⟨i, j, v⟩
 
 /-- A fresh binary base, obtained by one scan of actual original names. -/
 @[expose] def freshBase (F : CSP Table ℕ) : ℕ := F.vars.foldl max 0 + 1

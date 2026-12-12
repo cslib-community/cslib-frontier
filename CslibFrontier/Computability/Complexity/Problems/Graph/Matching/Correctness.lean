@@ -25,13 +25,14 @@ public section
 namespace Cslib.Complexity.Graph
 
 open Cslib.Logic.PL CSP
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 
 variable {G : Graph}
 
 /-- Minimum defect is maximum cardinality among all actual graph matchings. -/
 theorem isMaximumMatching_positionsOfLabeling {f : OccurrenceLabeling G.matchingInstance Bool}
     (hf : IsOptimalLabeling Table.sem f) :
-    (G.matchingOfPositions (G.positionsOfLabeling f)).IsMaximumMatching := by
+    IsMaximumMatching (G.matchingOfPositions (G.positionsOfLabeling f)) := by
   refine SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mpr
     ⟨isMatching_positionsOfLabeling hf.1, fun M hM => ?_⟩
   have hg := comparisonLabeling_valid G (positions M)
@@ -52,7 +53,7 @@ theorem matchingPositions_toFinset (G : Graph) (bits : List Bool) :
 
 /-- The total algorithm returns a Mathlib maximum matching on every raw input. -/
 theorem maximumMatchingSubgraph_isMaximumMatching (G : Graph) :
-    G.maximumMatchingSubgraph.IsMaximumMatching := by
+    IsMaximumMatching G.maximumMatchingSubgraph := by
   obtain ⟨bits, hb, hf⟩ := matching_optimizer_spec G
   unfold maximumMatchingSubgraph maximumMatchingPositions
   rw [hb, Option.getD_some, matchingPositions_toFinset]

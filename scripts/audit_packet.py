@@ -4627,9 +4627,9 @@ def build_packet(
 
     involved_files = list(dict.fromkeys([f for f in [mod_file, *(d["file"] for d in opened)] if f]))
     proj_chain_hits = [
-        {"file": f, "count": ctx.projection_chains[f]}
+        {"file": f, "count": len(ctx.projection_chains[f]) if isinstance(ctx.projection_chains[f], list) else ctx.projection_chains[f]}
         for f in involved_files
-        if f in ctx.projection_chains
+        if f in ctx.projection_chains and ctx.projection_chains[f]
     ]
 
     tests = ctx.test_witnesses_for(primary_mod, [b["name"] for b in theorem_blocks])

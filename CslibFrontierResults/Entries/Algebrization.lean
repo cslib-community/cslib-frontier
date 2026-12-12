@@ -42,8 +42,12 @@ register_result "aaronson-wigderson-multiquadratic-adversary" where
     Some set B of at most t points of the cube is such that every Boolean function agreeing with \
     f on B has, for each index, an extension of degree at most two in each variable that agrees \
     with the given polynomial on its query points."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Lemmas 4.3 and 4.5, \
+    pp. 18–20). Checked exists_card_le_indicator_mem_restrictDegree_two and \
+    exists_card_le_forall_exists_mem_restrictDegree_two; ACM TOCT 2009 journal version not read."
 
 register_result "aaronson-wigderson-algebraic-query-or" where
   title := "Aaronson–Wigderson: over every field, deciding OR through an extension of degree at \
@@ -61,8 +65,13 @@ register_result "aaronson-wigderson-algebraic-query-or" where
     against every Boolean function f and every such polynomial extending f, with at most t \
     requests on each. The programs are arbitrary functions of the replies; no running time is \
     claimed. Not claimed: the randomized lower bounds of Section 4."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Definition 4.1 p. 17 and \
+    Theorem 4.4 p. 19). Checked algebraicQueryComplexity_two_or, algebraicQueryComplexity \
+    (nonempty via exists_computesFromExtensions), and ComputesFromExtensions; ACM TOCT 2009 \
+    journal version not read."
 
 register_result "aaronson-wigderson-algebrization-p-eq-np" where
   title := "Aaronson–Wigderson: some oracle and an extension of it of degree at most two in each \
@@ -100,8 +109,13 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
     time bound n^(log n); here only polynomial clocks are diagonalized against. The remark after \
     the proof separating RP from P with the extension is the entry \
     aaronson-wigderson-algebrization-rp; the one about ZPP is not claimed."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Definitions 2.2–2.3 \
+    pp. 8–9 and Theorem 5.3 pp. 23–24). Checked all four separation theorems and opened \
+    ExtensionOracle, FieldNaming, ExtensionOracle.language, ExtensionOracle.valueOracle, \
+    NPWithOracle, PWithOracle, and PWithFunctionOracle; ACM TOCT 2009 journal version not read."
 
 register_result "aaronson-wigderson-algebrization-rp" where
   title := "Aaronson–Wigderson: some oracle and an extension of it of degree at most two in each \
@@ -124,8 +138,13 @@ register_result "aaronson-wigderson-algebrization-rp" where
     has no word or at least half of all words. Polynomial clocks are diagonalized against in \
     place of time n^(log n). Not claimed: the further remark that ZPP can replace RP, for which \
     the source omits the details."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Definitions 2.2–2.3 \
+    pp. 8–9 and remark after Theorem 5.3 on p. 24). Checked \
+    exists_not_RPWithOracle_subset_PWithOracle_extension and opened RPWithOracle, PWithOracle, \
+    ExtensionOracle, and FieldNaming; ACM TOCT 2009 journal version not read."
 
 register_result "aaronson-wigderson-algebrization-p-neq-np" where
   title := "Aaronson–Wigderson: some oracle and a multilinear extension of it are such that NP \
@@ -194,10 +213,13 @@ register_result "aaronson-wigderson-algebrization-nexp-in-ppoly" where
     convention); whole-value E.valueOracle ν lifting is not separately stated for NEXP. Not \
     formalized: the sharper linear-size NTIME^{Ã}(2^n) ⊂ SIZE^A(n) bound of Theorem 5.6 (p. 26) \
     itself."
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    Section 5.3, pp. 26–27 of the authors' copy of May 2008, not the published ACM TOCT 2009 \
-    version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Section 5.3, pp. 26–27, \
+    consequence of Theorem 5.6 on p. 27). Checked both NEXP-in-P/poly theorems and opened \
+    NEXPWithOracle, PPolyOracle, ExtensionOracle, and FieldNaming; ACM TOCT 2009 journal \
+    version not read."
 
 register_result "aaronson-wigderson-algebrization-pspace" where
   title := "Aaronson–Wigderson: some oracle and a multilinear extension of it are such that \
@@ -224,8 +246,13 @@ register_result "aaronson-wigderson-algebrization-pspace" where
     of one coefficient, and fields and requests are encoded as in the entry for Theorem 5.3. \
     Not claimed: machines that receive whole values, queries that name a field by its order \
     alone, and the class restricted to fields of order 2^(O(m))."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Definitions 2.1–2.3 \
+    pp. 8–9 and Theorem 5.2 p. 23). Checked both PSPACE collapse theorems and opened \
+    PSPACEWithOracle, PWithOracle, ExtensionOracle, and FieldNaming; ACM TOCT 2009 journal \
+    version not read."
 
 register_result "aaronson-wigderson-transfer-principle" where
   title := "Aaronson–Wigderson: queries to the multilinear extension of a Boolean function over a \
@@ -250,8 +277,13 @@ register_result "aaronson-wigderson-transfer-principle" where
     O(T n log |F|) bits. Its protocol has one player at a time send the point with its partial \
     value; here both players send their partial values for every request and no points are sent. \
     Not claimed: the source's remarks on quantum and Merlin-Arthur algorithms, and Theorem 4.12."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Theorem 4.11 and \
+    randomized remark on p. 22). Checked exists_protocol_of_computesFromExtensions_one, \
+    exists_publicCoin_map_run_eq_interpret_multilinearExtension, and ComputesFromExtensions; \
+    ACM TOCT 2009 journal version not read."
 
 register_result "aaronson-wigderson-algebrization-bpp" where
   title := "Aaronson–Wigderson: some oracle has NP with the oracle not contained in BPP with its \
@@ -281,5 +313,10 @@ register_result "aaronson-wigderson-algebrization-bpp" where
     lower bound for disjointness, diagonalization); the simulation over fields that vary from \
     request to request and the stages of the diagonalization are supplied by the formalization. \
     Polynomial clocks are diagonalized against. Not claimed: Theorem 5.11(ii)-(vi)."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the authors' copy of May 2008 \
+    (https://www.scottaaronson.com/papers/alg.pdf, SHA-256 2684e399, Definitions 2.2–2.3 \
+    pp. 8–9 and Theorem 5.11(i) pp. 27–28). Checked both separation theorems and opened \
+    BPPWithOracle, NPWithOracle, ExtensionOracle, and FieldNaming; ACM TOCT 2009 journal \
+    version not read."

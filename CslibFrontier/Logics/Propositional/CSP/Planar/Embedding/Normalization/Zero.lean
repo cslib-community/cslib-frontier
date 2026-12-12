@@ -33,12 +33,12 @@ private theorem zeroLabel_kernel (n a : ℕ) (i : Fin (n + 2))
     Sum.map (zeroPort i) id x = Sum.map (zeroPort i) id y ↔
       Function.update id (Sum.inl (finRotate (n + 2) i)) (Sum.inl i) x =
         Function.update id (Sum.inl (finRotate (n + 2) i)) (Sum.inl i) y := by
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   cases x with
   | inl x =>
     cases y with
     | inl y => simpa only [Sum.map_inl, Sum.inl.injEq,
-        Function.update_id_apply_eq_iff] using zeroPort_kernel i x y
+        Cslib.ForMathlib.Function.update_id_apply_eq_iff] using zeroPort_kernel i x y
     | inr y => simp
   | inr x => cases y <;> simp
 

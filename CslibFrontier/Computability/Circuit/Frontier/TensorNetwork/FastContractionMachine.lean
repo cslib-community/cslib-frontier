@@ -108,8 +108,7 @@ abbrev encCall (encT : T ↪ List Bool) : Call T ↪ List Bool :=
 
 /-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
 abbrev encFrame : Frame ↪ List Bool :=
-  encProd (encSilentOption ChildCursor.encState)
-    (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))
+  encProd (encSilentOption ChildCursor.encState) (ChildCursor.encAcc (encList encNat))
 
 /-- The encoding of a tagged value: the depth in unary and the coefficient list in binary. -/
 abbrev encValue : ℕ × List ℕ ↪ List Bool := encProd encUnary (encList encNat)

@@ -121,10 +121,6 @@ private theorem RegDAGState.RegularIn.mono {φ : CNF E} {S : RegDAGState φ}
 private def RegDAGState.WidthLe {φ : CNF E} (S : RegDAGState φ) (w : ℕ) : Prop :=
   ∀ i : Fin S.size, (dagClause S.step i).width ≤ w
 
-private theorem RegDAGState.WidthLe.mono {φ : CNF E} {S : RegDAGState φ}
-    {w₁ w₂ : ℕ} (h : S.WidthLe w₁) (hw : w₁ ≤ w₂) : S.WidthLe w₂ :=
-  fun i => (h i).trans hw
-
 private def RegDAGState.empty (φ : CNF E) : RegDAGState φ where
   size := 0
   step i := Fin.elim0 i
@@ -1248,11 +1244,13 @@ private theorem exists_regDAGState_of_niceTree (ends : E → Sym2 V) (χ : V →
       hsz₀ hreg₀ hw₀ htab₀
 
 omit [Fintype E] in
-/-- Convert a `RegDAGState` with a node deriving `[]` into a regular `CNF.ResolutionDAG`. -/
-private theorem regularRefutableInSize_of_state {φ : CNF E} {S : RegDAGState φ}
-    {A : Finset E} (hreg : S.RegularIn A) {root : Fin S.size}
+/-- Convert a `RegDAGState` with width bound `w` and a node deriving `[]` into a single regular
+`CNF.ResolutionDAG` preserving exact size and per-node clause width. -/
+private theorem resolutionDAG_of_state {φ : CNF E} {S : RegDAGState φ}
+    {A : Finset E} {w : ℕ} (hreg : S.RegularIn A) (hw : S.WidthLe w) {root : Fin S.size}
     (hroot : dagClause S.step root = []) :
-    φ.RegularRefutableInSize S.size := by
+    ∃ P : CNF.ResolutionDAG φ,
+      P.IsRegular ∧ P.size = S.size ∧ ∀ i : Fin P.size, (P.clause i).width ≤ w := by
   let P : CNF.ResolutionDAG φ :=
     { size := S.size
       step := S.step
@@ -1265,54 +1263,19 @@ private theorem regularRefutableInSize_of_state {φ : CNF E} {S : RegDAGState φ
     | mem hm => exact .mem hm
     | resolve_left hm _ ih => exact .resolve_left hm ih
     | resolve_right hm _ ih => exact .resolve_right hm ih
-  exact ⟨P, fun vs hp => (hreg root vs (hpath root vs hp)).1, le_rfl⟩
-
-omit [Fintype E] in
-/-- Convert a `RegDAGState` with width bound `w` and node deriving `[]` into `RefutableInWidth`. -/
-private theorem refutableInWidth_of_state {φ : CNF E} {S : RegDAGState φ} {w : ℕ}
-    (hw : S.WidthLe w) {root : Fin S.size} (hroot : dagClause S.step root = []) :
-    φ.RefutableInWidth w := by
-  -- Build prefix list directly by induction on `k ≤ S.size`.
-  have hpref : ∀ (k : ℕ) (hk : k ≤ S.size),
-      ∃ ls : List (Clause E), φ.IsProof ls ∧
-        (∀ c ∈ ls, c.width ≤ w) ∧
-        ∀ j : Fin S.size, j.val < k → dagClause S.step j ∈ ls := by
-    intro k
-    induction k with
-    | zero => intro _; exact ⟨[], .nil, by simp, fun _ hj => by omega⟩
-    | succ k ih =>
-      intro hk
-      obtain ⟨ls, hpf, hlsW, hmem⟩ := ih (Nat.le_of_lt hk)
-      let ik : Fin S.size := ⟨k, hk⟩
-      have hvalid := S.valid ik
-      have hpf' : φ.IsProof (dagClause S.step ik :: ls) := by
-        cases hstep : S.step ik with
-        | mem c =>
-          simp only [DAGStepValid, hstep] at hvalid
-          rw [dagClause_mem _ hstep]
-          exact hpf.mem hvalid
-        | resolve v l r =>
-          simp only [DAGStepValid, hstep] at hvalid
-          rw [dagClause_resolve _ hstep]
-          exact hpf.resolvent v (hmem ⟨l.val, Nat.lt_trans l.isLt hk⟩ l.isLt)
-            (hmem ⟨r.val, Nat.lt_trans r.isLt hk⟩ r.isLt) hvalid.1 hvalid.2
-      refine ⟨dagClause S.step ik :: ls, hpf', List.forall_mem_cons.2 ⟨hw ik, hlsW⟩, fun j hj => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
-      · exact List.mem_cons_of_mem _ (hmem j hlt)
-      · exact (Fin.ext heq : j = ik) ▸ List.mem_cons_self
-  obtain ⟨ls, hpf, hlsW, hmem⟩ := hpref S.size le_rfl
-  exact ⟨ls, hpf, hroot ▸ hmem root root.isLt, hlsW⟩
+  exact ⟨P, fun vs hp => (hreg root vs (hpath root vs hp)).1, rfl, hw⟩
 
 /-- **Regular Resolution upper bound from any `NiceTreeDecomposition`** (sharper edge-boundary
-parameterization): every odd-charge Tseitin formula admits a regular Resolution refutation of
-size at most `2 * |V| * 2 ^ maxForgetBoundary ends N.tree` and width at most
-`maxForgetBoundary ends N.tree`. -/
+parameterization): every odd-charge Tseitin formula admits a single regular Resolution refutation
+`P` of size at most `2 * |V| * 2 ^ maxForgetBoundary ends N.tree` in which every derived clause has
+width at most `maxForgetBoundary ends N.tree`. -/
 theorem regularRefutableInSize_and_width_of_niceTreeDecomposition {ends : E → Sym2 V}
     {χ : V → Bool} (hodd : parityOn Finset.univ χ = true)
     (N : (toSimpleGraph ends).NiceTreeDecomposition) :
-    (CNF.tseitinFormula ends χ).RegularRefutableInSize
-      (2 * Fintype.card V * 2 ^ maxForgetBoundary ends N.tree) ∧
-    (CNF.tseitinFormula ends χ).RefutableInWidth (maxForgetBoundary ends N.tree) := by
+    ∃ P : (CNF.tseitinFormula ends χ).ResolutionDAG,
+      P.IsRegular ∧
+      P.size ≤ 2 * Fintype.card V * 2 ^ maxForgetBoundary ends N.tree ∧
+      ∀ i : Fin P.size, (P.clause i).width ≤ maxForgetBoundary ends N.tree := by
   obtain ⟨S, hsz, hreg, hw, htab⟩ :=
     exists_regDAGState_of_niceTree ends χ (maxForgetBoundary ends N.tree) N.tree
       (subtreeValid_of_niceTreeDecomposition N) le_rfl
@@ -1336,8 +1299,8 @@ theorem regularRefutableInSize_and_width_of_niceTreeDecomposition {ends : E → 
     exact Finset.notMem_empty l.1 hm.1
   have hsz_le : S.size ≤ 2 * Fintype.card V * 2 ^ maxForgetBoundary ends N.tree := by
     simpa [hUuniv] using hsz
-  exact ⟨(regularRefutableInSize_of_state hreg hnil).mono hsz_le,
-    refutableInWidth_of_state hw hnil⟩
+  obtain ⟨P, hPreg, hPsize, hPw⟩ := resolutionDAG_of_state hreg hw hnil
+  exact ⟨P, hPreg, hPsize.le.trans hsz_le, hPw⟩
 
 /-- **Regular Resolution upper bound from any `NiceTreeDecomposition`** in terms of `N.width` and
 maximum non-loop vertex degree `Δ`. -/
@@ -1349,8 +1312,8 @@ theorem regularRefutableInSize_of_niceTreeDecomposition {ends : E → Sym2 V} {�
       (2 * Fintype.card V * 2 ^ ((N.width + 1) * Δ)) := by
   have hB : maxForgetBoundary ends N.tree ≤ (N.width + 1) * Δ :=
     maxForgetBoundary_le hΔ (subtreeValid_of_niceTreeDecomposition N)
-  refine (regularRefutableInSize_and_width_of_niceTreeDecomposition hodd N).1.mono ?_
-  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos hB)
+  obtain ⟨P, hreg, hsz, -⟩ := regularRefutableInSize_and_width_of_niceTreeDecomposition hodd N
+  exact ⟨P, hreg, hsz.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos hB))⟩
 
 /-- **Treewidth-parameterized regular Resolution upper bound** after
 [ItsyksonSmirnov2026] and [AlekhnovichRazborov2008] for every odd-charge Tseitin formula
@@ -1379,7 +1342,8 @@ theorem refutableInWidth_of_treewidth {ends : E → Sym2 V} {χ : V → Bool}
   obtain ⟨N, hNw, -⟩ := D.exists_niceTreeDecomposition
   have hB : maxForgetBoundary ends N.tree ≤ (N.width + 1) * Δ :=
     maxForgetBoundary_le hΔ (subtreeValid_of_niceTreeDecomposition N)
-  exact (regularRefutableInSize_and_width_of_niceTreeDecomposition hodd N).2.mono
+  obtain ⟨P, -, -, hw⟩ := regularRefutableInSize_and_width_of_niceTreeDecomposition hodd N
+  exact (P.refutableInWidth hw).mono
     (hB.trans (Nat.mul_le_mul_right Δ (by omega)))
 
 end NiceTreeDP

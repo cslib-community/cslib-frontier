@@ -23,10 +23,11 @@ import Mathlib.Data.List.GetD
 /-!
 # Witness-Preserving Strong Error Reduction for `QMA` (Marriott–Watrous)
 
-This module formalizes **Marriott–Watrous witness-preserving strong error reduction for `QMA`**
-([MarriottWatrous2005], Theorem 3.3; [Watrous2008], Section V.3), closing the gap documented in
-`CslibFrontier/Computability/Complexity/Classes/QMA/Amplification.lean` and
-`CslibFrontier/Computability/Complexity/Classes/QMA/Counting.lean`.
+This module formalizes **Marriott–Watrous witness-preserving strong error reduction for `QMA`** at
+the `(2 / 3, 1 / 3)` gap ([MarriottWatrous2005], Theorem 3.3; [Watrous2008], Section V.3),
+strengthening the weak parallel repetition of
+`CslibFrontier.Computability.Complexity.Classes.QMA.Amplification` so the witness length is
+preserved.
 
 Unlike Kitaev's weak parallel repetition (`UniformVerifierFamily.amplify`), which multiplies the
 witness length by `2 r(n)`, `UniformVerifierFamily.strongAmplify` keeps the **exact same witness
@@ -57,7 +58,8 @@ and soundness errors down to `(8 / 9) ^ r(n)` (and hence `2^{-q(n)}` for `r = 6 
 
 This module proves witness-length-preserving exponential error reduction at the standard `QMA` gap
 `(2 / 3, 1 / 3)` (`Cslib.Complexity.exists_strongAmplify_of_isQMAVerifier`). Strong error reduction
-from an arbitrary inverse-polynomial gap `c(n) - s(n) ≥ 1 / poly(n)` is not formalized here.
+from an arbitrary inverse-polynomial gap `c(n) - s(n) ≥ 1 / poly(n)` is not formalized here
+(#2876).
 
 ## Main definitions
 
@@ -66,8 +68,6 @@ from an arbitrary inverse-polynomial gap `c(n) - s(n) ≥ 1 / poly(n)` is not fo
 
 ## Main results
 
-* `Cslib.Quantum.UniformVerifierFamily.witnessLength_strongAmplify`: the witness length is
-  strictly preserved.
 * `Cslib.Quantum.UniformVerifierFamily.acceptProb_strongAmplify_le`,
   `Cslib.Quantum.UniformVerifierFamily.exists_one_sub_le_acceptProb_strongAmplify`: witness-
   preserving `(8 / 9) ^ r(n)` soundness and completeness amplification.

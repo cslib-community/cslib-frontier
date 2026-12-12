@@ -26,18 +26,18 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.NativeLifting
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (WalkCode Record)
+open EdgeAugmenting (WalkCode)
 
 /-- Scope of one original positional record, with a bounded list default. -/
-@[expose] def scope (F : CSP Table ℕ) (o : Record) : List ℕ :=
-  (F.getD o.1 ⟨⟨0, []⟩, []⟩).scope
+@[expose] def scope (F : CSP Table ℕ) (o : OccurrenceRecord ℕ) : List ℕ :=
+  (F.getD o.constraint ⟨⟨0, []⟩, []⟩).scope
 
 /-- Record of a surviving original port in the actual contracted body. Its constraint position
 and original binary name are retained; its argument position is its outside-list rank. -/
-@[expose] def oldRecord (F : CSP Table ℕ) (vs : List ℕ) (o : Record) : Record :=
-  let (constraint, argument, variableName) := o
+@[expose] def oldRecord (F : CSP Table ℕ) (vs : List ℕ) (o : OccurrenceRecord ℕ) :
+    OccurrenceRecord ℕ :=
   let os := Table.outsidePositions (scope F o).length (Blossom.positions vs (scope F o))
-  (constraint, os.idxOf argument, variableName)
+  ⟨o.constraint, os.idxOf o.pos, o.var⟩
 
 /-- Invert surviving ports by the original finite incidence scan, preserving source tie order.
 The fallback is an actual cycle port on certified inputs; malformed raw positions remain total. -/
@@ -46,8 +46,7 @@ The fallback is an actual cycle port on certified inputs; malformed raw position
   let target := EdgeAugmenting.recordAt (Contraction.contract input vs) index
   let records := CSP.occurrences input.body
   ((records.find? fun o =>
-    let (_constraint, _argument, variableName) := o
-    !vs.contains variableName && oldRecord input.body vs o == target).map
+    !vs.contains o.var && oldRecord input.body vs o == target).map
     fun o => records.idxOf o).getD fallback
 
 /-- Restore the actual outside prefix, retaining its original start and step order. -/
@@ -64,11 +63,11 @@ port must be unused; pair feasibility is tested on the prefix's current finite b
   let current := NativeWalk.flip input.labels used
   let records := CSP.occurrences input.body
   records.flatMap fun o =>
-    let (constraint, _argument, variableName) := o
     ((NativeWalk.edges w).filter fun e =>
       let index := records.idxOf o
-      variableName == EdgeAugmenting.finish ⟨input.body, [], [], 0⟩ front &&
-        constraint == (EdgeAugmenting.recordAt input.body e).1 && !used.contains index &&
+      o.var == EdgeAugmenting.finish ⟨input.body, [], [], 0⟩ front &&
+        o.constraint == (EdgeAugmenting.recordAt input.body e).constraint &&
+        !used.contains index &&
         EdgeAugmenting.valid input.body
           (NativeWalk.flip (NativeWalk.flip current [index]) [e])).map
       fun e => (records.idxOf o, e)
@@ -98,7 +97,8 @@ enc_structure encExitCode : ExitCode where
 Repeated original constraints are retained as separate copied steps. -/
 @[expose] def armCandidates (F : CSP Table ℕ) (w : WalkCode) (outside : ℕ) : List WalkCode :=
   w.steps.zipIdx.flatMap fun ((a, b), j) =>
-    if (EdgeAugmenting.recordAt F a).1 = (EdgeAugmenting.recordAt F outside).1 then
+    if (EdgeAugmenting.recordAt F a).constraint =
+        (EdgeAugmenting.recordAt F outside).constraint then
       [NativeWalk.inputArm w j a outside, NativeWalk.outputArm F w j b outside]
     else []
 
@@ -122,16 +122,12 @@ connector and execute the actual original exit/arm construction. -/
     let vs := NativeWalk.internal input.body w
     let connectors := Contraction.connectors input.body vs
     if (NativeWalk.edges p).all fun i =>
-        let (_constraint, _argument, variableName) :=
-          EdgeAugmenting.recordAt (Contraction.contract input vs) i
-        !connectors.contains variableName then
+        !connectors.contains (EdgeAugmenting.recordAt (Contraction.contract input vs) i).var then
       some (NativeWalk.flip input.labels
         (NativeWalk.edges (restoreWalk input vs fallback p)))
     else
       let n := p.steps.findIdx fun (_input, output) =>
-        let (_constraint, _argument, variableName) :=
-          EdgeAugmenting.recordAt (Contraction.contract input vs) output
-        connectors.contains variableName
+        connectors.contains (EdgeAugmenting.recordAt (Contraction.contract input vs) output).var
       liftPrefix input w (restoreWalk input vs fallback (NativeWalk.take p n))
 
 /-- Actual native comparison augmentation followed by whole-instance lifting. Every width

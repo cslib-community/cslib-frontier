@@ -172,13 +172,17 @@ This is an original corollary of `sum_choose_le_exp_mul_pow`, motivated by Appen
 [OpenAI2026ETH], rather than a verbatim result from that source. Zero input and zero radius are
 included. The parameters are supplied; no parameter-selection or complexity bound is asserted. -/
 theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ Γ)
-    (hM : Γ ≤ M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
+    (hM : 0 < M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
     (N : ℕ) :
     (∑ j ∈ range (Γ * N / M + 1), ((C * N).choose j : ℝ)) ≤ (2 : ℝ) ^ ((N : ℝ) / B) := by
   have hC0 : (0 : ℝ) < C := by exact_mod_cast (show 0 < C by omega)
   have hΓ0 : (0 : ℝ) < Γ := by exact_mod_cast (show 0 < Γ by omega)
-  have hM0 : (0 : ℝ) < M := by exact_mod_cast (show 0 < M by omega)
+  have hM0 : (0 : ℝ) < M := by exact_mod_cast hM
   have hB0 : (0 : ℝ) < B := by exact_mod_cast (show 0 < B by omega)
+  have hclog : 1 ≤ Nat.clog 2 (4 * C * M) := Nat.clog_pos (by decide : 1 < 2) (by nlinarith)
+  have hΓM : Γ ≤ M :=
+    ((Nat.le_mul_of_pos_left Γ (by omega)).trans
+      (Nat.le_mul_of_pos_right _ hclog)).trans hbudget
   let T : ℝ := C * M / Γ
   let a : ℝ := Γ * N / M
   let h := Nat.clog 2 (4 * C * M)
@@ -227,7 +231,7 @@ theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ 
 /-- The natural-number rounding of `sum_choose_le_two_rpow_div`, suitable for a discrete
 leaf-count or round budget. The division in the conclusion is natural-number division. -/
 theorem sum_choose_le_two_pow_div_add_one {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ Γ)
-    (hM : Γ ≤ M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
+    (hM : 0 < M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
     (N : ℕ) :
     ∑ j ∈ range (Γ * N / M + 1), (C * N).choose j ≤ 2 ^ (N / B + 1) := by
   have hB0 : (0 : ℝ) < B := by exact_mod_cast (show 0 < B by omega)

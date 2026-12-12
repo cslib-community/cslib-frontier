@@ -33,8 +33,9 @@ construction in `CslibFrontier.Foundations.Data.Code.OddCircuitAsymptotic`.
 
 Saglam derives Lemma 3.1 from two results of Kirshner and Samorodnitsky [KirshnerSamorodnitsky2021,
 Corollary 1.4 and Theorem 1.5] about polynomials `f` of degree at most `w` on the cube, in the
-specializations quoted in [Saglam2027, Appendix A]. Those results are **not proved here**; they are
-stated as the hypotheses `Cslib.Code.KSThirdMomentBound` and `Cslib.Code.KSTailBound`, in nats:
+specializations quoted in [Saglam2027, Appendix A]. Those results are **not proved here** (tracked
+in `#4666`); they are stated as the hypotheses `Cslib.Code.KSThirdMomentBound` and
+`Cslib.Code.KSTailBound`, in nats:
 
 * third moment: `𝔼|f| ^ 3 ≤ (𝔼 f ^ 2) ^ (3 / 2) exp (n (h(ρ) / 2 - γ(ρ)))` with `ρ = w / n` and
   `γ = Cslib.Code.ksGamma`;
@@ -309,7 +310,8 @@ end Exponents
 section KirshnerSamorodnitsky
 
 /-- **The Kirshner–Samorodnitsky third-moment bound** [KirshnerSamorodnitsky2021, Corollary 1.4],
-in the specialization quoted in [Saglam2027, Appendix A], **imported as a hypothesis**: for
+in the specialization quoted in [Saglam2027, Appendix A], **imported as a hypothesis** (formalizing
+this bound unconditionally is tracked in `#4666`): for
 `0 < w`, `2 w < n` and `ρ = w / n`, every `f(y) = ∑_x a x (-1) ^ (y ⬝ᵥ x)` with `a x = 0` for
 `|x| > w` (a polynomial of degree at most `w` in the signs `(-1) ^ y_i`) satisfies
 `𝔼|f| ^ 3 ≤ (𝔼 f ^ 2) ^ (3 / 2) exp (n (h(ρ) / 2 - γ(ρ)))`. -/
@@ -320,7 +322,8 @@ def KSThirdMomentBound (n w : ℕ) : Prop :=
       ((∑ y, f y ^ 2) / 2 ^ n) ^ (3 / 2 : ℝ) * exp (n * (binEntropy (w / n) / 2 - ksGamma (w / n)))
 
 /-- **The Kirshner–Samorodnitsky tail bound** [KirshnerSamorodnitsky2021, Theorem 1.5], in the
-specialization quoted in [Saglam2027, Appendix A], **imported as a hypothesis**: for `0 < w`,
+specialization quoted in [Saglam2027, Appendix A], **imported as a hypothesis** (formalizing this
+bound unconditionally is tracked in `#4666`): for `0 < w`,
 `2 w < n`, `ρ = w / n` and every `f` of degree at most `w` as in `KSThirdMomentBound`, every
 integer `k` with `k / n ≤ 1 / 2 - √(ρ (1 - ρ))` satisfies
 `Pr[|f| > √(𝔼 f ^ 2) exp (n (T(ρ, k / n) - h(ρ) / 2))] ≤ exp (n (h(k / n) - log 2))`.
@@ -410,13 +413,16 @@ theorem moment_le_of_ksThirdMomentBound (hKS : KSThirdMomentBound n w) (hw0 : 0 
           (exp_pos _).le (mul_nonneg (inv_nonneg.2 hV.le) (mul_nonneg zero_le_two hnpos.le))
     _ = 2 / (#B * n ^ 3) := by field_simp
 
-/-- The tail bound of Lemma 3.1 in nats: with `u = log₂ n / w`,
+/-- The tail bound of Lemma 3.1 in nats: for `1 < n` and `0 < w`, with `u = log₂ n / w`,
 `2 ^ (-n + 2 n u log₂ (e w / log₂ n)) = exp (n (2 u log (e / u) - log 2))`. -/
-theorem two_rpow_tail_eq (n w : ℝ) :
+theorem two_rpow_tail_eq {n w : ℝ} (hn : 1 < n) (hw : 0 < w) :
     (2 : ℝ) ^ (-n + 2 * n * (logb 2 n / w) * logb 2 (exp 1 * w / logb 2 n)) =
       exp (n * (2 * (logb 2 n / w) * log (exp 1 / (logb 2 n / w)) - log 2)) := by
   have hl : log 2 ≠ 0 := (log_pos one_lt_two).ne'
-  rw [← div_div_eq_mul_div, rpow_def_of_pos two_pos]
+  have hlg : 0 < logb 2 n := logb_pos one_lt_two hn
+  have harg : exp 1 * w / logb 2 n = exp 1 / (logb 2 n / w) := by
+    field_simp [hlg.ne', hw.ne']
+  rw [harg, rpow_def_of_pos two_pos]
   congr 1
   generalize logb 2 n / w = u
   rw [logb]
@@ -463,7 +469,9 @@ private theorem exp_binEntropy_le_rpow {n w y : ℝ} (hw : 0 < w) (hlg : 0 < log
         mul_le_mul_of_nonneg_left (log_le_log (div_pos (exp_pos 1) hy0)
           (div_le_div_of_nonneg_left (exp_pos 1).le hu0 hy1)) hy0.le
       _ ≤ 2 * u * log (exp 1 / u) := mul_le_mul_of_nonneg_right hy2 hlog0
-  rw [two_rpow_tail_eq, ← hu]
+  have hn1 : 1 < n := (log_pos_iff hn).1 <| by
+    rwa [logb, div_pos_iff_of_pos_right (log_pos one_lt_two)] at hlg
+  rw [two_rpow_tail_eq hn1 hw, ← hu]
   exact exp_le_exp.2 (mul_le_mul_of_nonneg_left (sub_le_sub_right hent (log 2)) hn)
 
 /-- **The tail estimate of Lemma 3.1** [Saglam2027, Appendix A] from the Kirshner–Samorodnitsky

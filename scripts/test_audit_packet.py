@@ -117,7 +117,7 @@ theorem check_widget_secure : True := by
             encoding="utf-8",
         )
         (self.root / "scripts/projection_chains_baseline.json").write_text(
-            json.dumps({"CslibFrontier/Crypto/Widget.lean": 2}),
+            json.dumps({"CslibFrontier/Crypto/Widget.lean": ["Widget.a:.1.2", "Widget.b:.2.1"]}),
             encoding="utf-8",
         )
         (self.root / "scripts/hardness_assumptions_baseline.json").write_text(

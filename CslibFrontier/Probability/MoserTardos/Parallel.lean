@@ -579,82 +579,6 @@ private theorem mem_parallelEvent_of_psel_ne_nil [DecidableEq V] [DecidableEq ι
   obtain ⟨hshape, hprop, hchk, -, hcard⟩ := parallel_witness_depth vbl A hA hrule T k hsplit
   exact ⟨i, witness vbl i (suff ++ parallelRun psel T k), hshape, hprop, hcard, hchk⟩
 
-private theorem table_parallelEvent_le [Fintype V] [DecidableEq V] [DecidableEq ι] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
-    (k : ℕ) :
-    table μ (parallelEvent vbl A k) ≤
-      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
-  classical
-  have h1e0 : 0 ≤ 1 - ε := sub_nonneg.2 hε.2
-  have hy0 : ∀ i, 0 ≤ x i * ∏ j ∈ Γ i, (1 - x j) := fun i =>
-    mul_nonneg (hx i).1 (Finset.prod_nonneg fun j _ => sub_nonneg.2 (hx j).2.le)
-  have hterm : ∀ S : Finset (ι × ℕ),
-      0 ≤ (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j)) := fun S =>
-    mul_nonneg (pow_nonneg h1e0 _) (Finset.prod_nonneg fun _ _ => hy0 _)
-  have hsub : parallelEvent vbl A k ⊆
-      ⋃ i : ι, ⋃ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
-        {T | Check vbl A S T} := by
-    intro T ⟨i, S, hS, hprop, hcard, hchk⟩
-    exact Set.mem_iUnion.2 ⟨i, Set.mem_biUnion (mem_filter.2 ⟨hS, hprop, hcard⟩) hchk⟩
-  calc table μ (parallelEvent vbl A k)
-      ≤ ∑ i : ι, ∑ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
-          table μ {T | Check vbl A S T} :=
-        (measure_mono hsub).trans <| (measure_iUnion_fintype_le _ _).trans <|
-          Finset.sum_le_sum fun i _ => measure_biUnion_finset_le _ _
-    _ ≤ ∑ i : ι, ∑ S ∈ shapes vbl i k,
-          ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := by
-        refine Finset.sum_le_sum fun i _ => (Finset.sum_le_sum fun S hS => ?_).trans
-          (Finset.sum_le_sum_of_subset (filter_subset _ _))
-        obtain ⟨-, hprop, hcard⟩ := mem_filter.1 hS
-        rw [measure_check_eq_prod μ vbl A hAm hA hprop,
-          ← Finset.prod_congr rfl fun p _ => ofReal_measureReal,
-          ← ENNReal.ofReal_prod_of_nonneg fun _ _ => measureReal_nonneg]
-        refine ENNReal.ofReal_le_ofReal ((Finset.prod_le_prod₀ (fun _ _ => measureReal_nonneg)
-          fun p _ => hP p.1).trans ?_)
-        rw [Finset.prod_mul_distrib, Finset.prod_const]
-        exact mul_le_mul_of_nonneg_right (pow_le_pow_of_le_one h1e0 (by linarith [hε.1]) hcard)
-          (Finset.prod_nonneg fun p _ => hy0 p.1)
-    _ ≤ ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
-        have hinner : ∀ i : ι, ∑ S ∈ shapes vbl i k,
-            ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) =
-            ENNReal.ofReal (∑ S ∈ shapes vbl i k,
-              (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := fun i =>
-          (ENNReal.ofReal_sum_of_nonneg fun S _ => hterm S).symm
-        simp_rw [hinner]
-        rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => hterm _]
-        refine ENNReal.ofReal_le_ofReal ?_
-        simp_rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ =>
-          sum_prod_shapes_le vbl Γ hΓ hx hy0 (fun _ => le_rfl) i k) (pow_nonneg h1e0 _)
-
-/-- **Parallel Moser–Tardos tail bound** ([MoserTardos2010, Section 4]): under
-`Pr[A i] ≤ (1 - ε) * x i * ∏ j ∈ Γ i, (1 - x j)` with `ε ∈ (0, 1]`, for every admissible
-parallel selection rule `psel`, the probability that the algorithm performs at least `k + 1`
-parallel rounds is at most `(1 - ε) ^ (k + 1) * ∑ i, x i / (1 - x i)`. -/
-theorem table_succ_le_parallelRounds_le [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) (k : ℕ) :
-    table μ {T | (k : ℝ≥0∞) + 1 ≤ parallelRounds psel T} ≤
-      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
-  classical
-  refine (measure_mono fun T hT => ?_).trans
-    (table_parallelEvent_le μ vbl A hAm hA Γ hΓ hx hε hP k)
-  exact mem_parallelEvent_of_psel_ne_nil vbl A hA hrule
-    ((succ_le_parallelRounds_iff psel T k).1 hT)
-
 private theorem tsum_min_one_split_bound {ε M : ℝ} (hr0 : 0 ≤ 1 - ε)
     (hr1 : 1 - ε < 1) (N : ℕ) (hrN : (1 - ε) ^ (N + 1) * M ≤ 1) :
     (∑' k : ℕ, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M))) ≤
@@ -760,14 +684,81 @@ private theorem lintegral_parallelEventSum_eq [DecidableEq V] [DecidableEq ι]
   refine tsum_congr fun k => ?_
   rw [lintegral_indicator (measurableSet_parallelEvent vbl A hAm k), setLIntegral_one]
 
-private theorem lintegral_parallelEventSum_le [Fintype V] [DecidableEq V] [DecidableEq ι]
-    [Fintype ι] (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j))) :
+section SlackBounds
+
+variable [Fintype V] [DecidableEq V] [Fintype ι]
+  (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
+  (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+  (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
+  {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
+  {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
+  (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
+
+include hAm hA hΓ hx hε hP
+
+private theorem table_parallelEvent_le [DecidableEq ι] (k : ℕ) :
+    table μ (parallelEvent vbl A k) ≤
+      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
+  classical
+  have h1e0 : 0 ≤ 1 - ε := sub_nonneg.2 hε.2
+  have hy0 : ∀ i, 0 ≤ x i * ∏ j ∈ Γ i, (1 - x j) := fun i =>
+    mul_nonneg (hx i).1 (Finset.prod_nonneg fun j _ => sub_nonneg.2 (hx j).2.le)
+  have hterm : ∀ S : Finset (ι × ℕ),
+      0 ≤ (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j)) := fun S =>
+    mul_nonneg (pow_nonneg h1e0 _) (Finset.prod_nonneg fun _ _ => hy0 _)
+  have hsub : parallelEvent vbl A k ⊆
+      ⋃ i : ι, ⋃ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
+        {T | Check vbl A S T} := by
+    intro T ⟨i, S, hS, hprop, hcard, hchk⟩
+    exact Set.mem_iUnion.2 ⟨i, Set.mem_biUnion (mem_filter.2 ⟨hS, hprop, hcard⟩) hchk⟩
+  calc table μ (parallelEvent vbl A k)
+      ≤ ∑ i : ι, ∑ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
+          table μ {T | Check vbl A S T} :=
+        (measure_mono hsub).trans <| (measure_iUnion_fintype_le _ _).trans <|
+          Finset.sum_le_sum fun i _ => measure_biUnion_finset_le _ _
+    _ ≤ ∑ i : ι, ∑ S ∈ shapes vbl i k,
+          ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := by
+        refine Finset.sum_le_sum fun i _ => (Finset.sum_le_sum fun S hS => ?_).trans
+          (Finset.sum_le_sum_of_subset (filter_subset _ _))
+        obtain ⟨-, hprop, hcard⟩ := mem_filter.1 hS
+        rw [measure_check_eq_prod μ vbl A hAm hA hprop,
+          ← Finset.prod_congr rfl fun p _ => ofReal_measureReal,
+          ← ENNReal.ofReal_prod_of_nonneg fun _ _ => measureReal_nonneg]
+        refine ENNReal.ofReal_le_ofReal ((Finset.prod_le_prod₀ (fun _ _ => measureReal_nonneg)
+          fun p _ => hP p.1).trans ?_)
+        rw [Finset.prod_mul_distrib, Finset.prod_const]
+        exact mul_le_mul_of_nonneg_right (pow_le_pow_of_le_one h1e0 (by linarith [hε.1]) hcard)
+          (Finset.prod_nonneg fun p _ => hy0 p.1)
+    _ ≤ ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
+        have hinner : ∀ i : ι, ∑ S ∈ shapes vbl i k,
+            ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) =
+            ENNReal.ofReal (∑ S ∈ shapes vbl i k,
+              (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := fun i =>
+          (ENNReal.ofReal_sum_of_nonneg fun S _ => hterm S).symm
+        simp_rw [hinner]
+        rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => hterm _]
+        refine ENNReal.ofReal_le_ofReal ?_
+        simp_rw [← Finset.mul_sum]
+        exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ =>
+          sum_prod_shapes_le vbl Γ hΓ hx hy0 (fun _ => le_rfl) i k) (pow_nonneg h1e0 _)
+
+/-- **Parallel Moser–Tardos tail bound** ([MoserTardos2010, Section 4]): under
+`Pr[A i] ≤ (1 - ε) * x i * ∏ j ∈ Γ i, (1 - x j)` with `ε ∈ (0, 1]`, for every admissible
+parallel selection rule `psel`, the probability that the algorithm performs at least `k + 1`
+parallel rounds is at most `(1 - ε) ^ (k + 1) * ∑ i, x i / (1 - x i)`. -/
+theorem table_succ_le_parallelRounds_le
+    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
+    (hrule : IsValidParallelRule vbl A psel) (k : ℕ) :
+    table μ {T | (k : ℝ≥0∞) + 1 ≤ parallelRounds psel T} ≤
+      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
+  classical
+  refine (measure_mono fun T hT => ?_).trans
+    (table_parallelEvent_le μ vbl A hAm hA Γ hΓ hx hε hP k)
+  exact mem_parallelEvent_of_psel_ne_nil vbl A hA hrule
+    ((succ_le_parallelRounds_iff psel T k).1 hT)
+
+private theorem lintegral_parallelEventSum_le [DecidableEq ι] :
     ∫⁻ T, parallelEventSum vbl A T ∂table μ ≤
       ENNReal.ofReal ((max 0 (Real.log (∑ i : ι, x i / (1 - x i))) + 1) / ε) := by
   rw [lintegral_parallelEventSum_eq μ vbl A hAm]
@@ -784,14 +775,7 @@ expected parallel rounds.
 The rule is not assumed measurable, so `∫⁻` is the lower Lebesgue integral. As in the sequential
 theorem, `exists_measurable_ge_parallelRounds` dominates `parallelRounds psel` for every valid
 parallel rule by a single measurable function of the table with the same expected bound. -/
-theorem lintegral_parallelRounds_le [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
+theorem lintegral_parallelRounds_le
     {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
     (hrule : IsValidParallelRule vbl A psel) :
     ∫⁻ T, parallelRounds psel T ∂table μ ≤
@@ -805,14 +789,7 @@ hypothesis there is a measurable function `g` of the table, with
 `∫⁻ g ≤ (max 0 (Real.log (∑ i, x i / (1 - x i))) + 1) / ε`, that bounds `parallelRounds psel`
 for every valid parallel selection rule `psel`. So the bound holds for the upper (outer)
 expectation of the number of rounds as well, whether or not the rule is measurable. -/
-theorem exists_measurable_ge_parallelRounds [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j))) :
+theorem exists_measurable_ge_parallelRounds :
     ∃ g : (∀ p : V × ℕ, α p.1) → ℝ≥0∞, Measurable g ∧
       ∫⁻ T, g T ∂table μ ≤
         ENNReal.ofReal ((max 0 (Real.log (∑ i : ι, x i / (1 - x i))) + 1) / ε) ∧
@@ -822,6 +799,8 @@ theorem exists_measurable_ge_parallelRounds [Fintype V] [DecidableEq V] [Fintype
   exact ⟨parallelEventSum vbl A, measurable_parallelEventSum vbl A hAm,
     lintegral_parallelEventSum_le μ vbl A hAm hA Γ hΓ hx hε hP,
     fun _ hrule T => parallelRounds_le_parallelEventSum vbl A hA hrule T⟩
+
+end SlackBounds
 
 /-- **Termination of the parallel algorithm, generic form.** If every event's largest count in a
 valid log has finite expectation, then almost surely every admissible parallel rule reaches an
@@ -841,6 +820,20 @@ theorem ae_exists_parallelRun_eq_nil_of_bound [DecidableEq V] [Finite ι]
   exact Nat.not_succ_le_self N ((le_length_parallelRun_of_forall hne (N + 1)).trans
     (hN _ (isLog_parallelRun vbl A hA hrule T (N + 1))))
 
+section ThresholdBounds
+
+variable [Fintype V] [DecidableEq V]
+  (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
+  (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+  (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
+  {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
+  (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
+  {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
+  (hrule : IsValidParallelRule vbl A psel)
+
+include hAm hA hΓ hx hP hrule
+
 /-- Under the local-lemma hypothesis `Pr[A i] ≤ x i * ∏ j ∈ Γ i, (1 - x j)` of Theorem 1.2,
 without the slack `1 - ε` that Theorem 1.3 needs for its round bound, almost surely every
 admissible parallel rule reaches an empty batch after finitely many rounds. This is a consequence
@@ -848,15 +841,7 @@ of the valid-log bound `lintegral_iSup_count_le` through `ae_exists_parallelRun_
 Moser and Tardos make the same observation when they introduce Algorithm 1.2
 [MoserTardos2010, Section 1]: the parallel algorithm "can be considered a special case of the
 sequential algorithm, so the statement of Theorem 1.2 applies to the parallel version too". -/
-theorem ae_exists_parallelRun_eq_nil [Fintype V] [DecidableEq V] [Finite ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem ae_exists_parallelRun_eq_nil [Finite ι] :
     ∀ᵐ T ∂table μ, ∃ n : ℕ, psel T (parallelRun psel T n) = [] :=
   ae_exists_parallelRun_eq_nil_of_bound μ vbl A hAm hA
     (fun i => ne_top_of_le_ne_top ENNReal.ofReal_ne_top
@@ -865,30 +850,14 @@ theorem ae_exists_parallelRun_eq_nil [Fintype V] [DecidableEq V] [Finite ι]
 
 /-- Under the local-lemma hypothesis of Theorem 1.2 (no slack), `parallelRounds psel T < ⊤` almost
 surely for every admissible parallel rule `psel`. -/
-theorem ae_parallelRounds_ne_top [Fintype V] [DecidableEq V] [Finite ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem ae_parallelRounds_ne_top [Finite ι] :
     ∀ᵐ T ∂table μ, parallelRounds psel T ≠ ⊤ :=
   (ae_exists_parallelRun_eq_nil μ vbl A hAm hA Γ hΓ hx hP hrule).mono fun _ ⟨n, hn⟩ =>
     ne_top_of_le_ne_top (ENNReal.natCast_ne_top n) (parallelRounds_le_of_eq_nil hn)
 
 /-- Under the local-lemma hypothesis of Theorem 1.2 (no slack), almost surely every admissible
 parallel rule reaches an assignment avoiding all bad events in finitely many parallel rounds. -/
-theorem ae_exists_forall_notMem_parallelRun [Fintype V] [DecidableEq V] [Finite ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem ae_exists_forall_notMem_parallelRun [Finite ι] :
     ∀ᵐ T ∂table μ, ∃ n : ℕ, ∀ i, current vbl T (parallelRun psel T n) ∉ A i :=
   (ae_exists_parallelRun_eq_nil μ vbl A hAm hA Γ hΓ hx hP hrule).mono
     fun T ⟨n, hn⟩ => ⟨n, (hrule.eq_nil_iff T _).1 hn⟩
@@ -904,15 +873,7 @@ Algorithm 1.2 that Theorem 1.2 applies to the parallel version [MoserTardos2010,
 As for `lintegral_parallelRounds_le`, the rule is not assumed measurable and `∫⁻` is the lower
 Lebesgue integral. The theorem bounds that lower integral through the majorant; it does not
 identify it with the integral of the majorant. -/
-theorem lintegral_iSup_length_parallelRun_le [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem lintegral_iSup_length_parallelRun_le [Fintype ι] :
     ∫⁻ T, ⨆ n, ((parallelRun psel T n).length : ℝ≥0∞) ∂table μ ≤
       ∑ i, ENNReal.ofReal (x i / (1 - x i)) := by
   classical
@@ -921,12 +882,9 @@ theorem lintegral_iSup_length_parallelRun_le [Fintype V] [DecidableEq V] [Fintyp
     (lintegral_sum_iSup_count_le_of_bound μ vbl A hAm
       fun i => lintegral_iSup_count_le μ vbl A hAm hA Γ hΓ hx hP i)
 
+end ThresholdBounds
+
 end Expectation
-
-section SymmetricAndPMF
-
-variable {V ι : Type*} [DecidableEq V] [DecidableEq ι] [Fintype ι]
-  {α : V → Type*} [∀ v, MeasurableSpace (α v)]
 
 private theorem ofReal_max_log_mono {a b ε : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (hε : 0 < ε) :
     ENNReal.ofReal ((max 0 (Real.log a) + 1) / ε) ≤
@@ -937,13 +895,20 @@ private theorem ofReal_max_log_mono {a b ε : ℝ} (ha : 0 ≤ a) (hab : a ≤ b
   · simp
   · exact max_le_max_left 0 (Real.log_le_log hapos hab)
 
+section Symmetric
+
+variable {V ι : Type*} [Fintype V] [DecidableEq V] [DecidableEq ι] [Fintype ι]
+  {α : V → Type*} [∀ v, MeasurableSpace (α v)]
+  (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
+  (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+
+include hAm hA
+
 /-- Symmetric parallel Moser–Tardos theorem (`1 ≤ d`): under `e * q * (d + 1) ≤ 1 - ε` with
 `ε ∈ (0, 1]`, any admissible parallel selection rule terminates in at most
 `(max 0 (Real.log (card ι / d)) + 1) / ε` expected parallel rounds. -/
-theorem lintegral_parallelRounds_le_symmetric_of_pos [Fintype V]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_symmetric_of_pos
     {d : ℕ} (hdpos : 1 ≤ d)
     (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q ε : ℝ} (hq : ∀ i, (Measure.pi μ).real (A i) ≤ q) (hε : ε ∈ Set.Ioc 0 1)
@@ -962,10 +927,7 @@ theorem lintegral_parallelRounds_le_symmetric_of_pos [Fintype V]
 /-- Symmetric parallel Moser–Tardos theorem (all `d : ℕ`): under `e * q * (d + 1) ≤ 1 - ε`
 with `ε ∈ (0, 1]`, any admissible parallel selection rule terminates in at most
 `(max 0 (Real.log (card ι)) + 1) / ε` expected parallel rounds. -/
-theorem lintegral_parallelRounds_le_symmetric [Fintype V]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_symmetric
     {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q ε : ℝ} (hq : ∀ i, (Measure.pi μ).real (A i) ≤ q) (hε : ε ∈ Set.Ioc 0 1)
     (hlll : Real.exp 1 * q * (d + 1) ≤ 1 - ε)
@@ -982,10 +944,7 @@ theorem lintegral_parallelRounds_le_symmetric [Fintype V]
 
 /-- Almost sure termination and avoidance under the symmetric local-lemma hypothesis
 `e * q * (d + 1) ≤ 1`, with no slack, for every `d : ℕ`. -/
-theorem ae_exists_forall_notMem_parallelRun_symmetric [Fintype V]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem ae_exists_forall_notMem_parallelRun_symmetric
     {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q : ℝ} (hq : ∀ i, (Measure.pi μ).real (A i) ≤ q)
     (hlll : Real.exp 1 * q * (d + 1) ≤ 1)
@@ -998,13 +957,21 @@ theorem ae_exists_forall_notMem_parallelRun_symmetric [Fintype V]
   (ae_exists_parallelRun_eq_nil_of_bound μ vbl A hAm hA (fun i => by convert hc i) hrule).mono
     fun T ⟨n, hn⟩ => ⟨n, (hrule.eq_nil_iff T _).1 hn⟩
 
-omit [DecidableEq ι] in
+end Symmetric
+
+section PMF
+
+variable {V ι : Type*} [Fintype V] [DecidableEq V]
+  {α : V → Type*} [∀ v, MeasurableSpace (α v)] [∀ v, Finite (α v)]
+  [∀ v, MeasurableSingletonClass (α v)]
+  (p : ∀ v, PMF (α v)) (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+
+include hAm hA
+
 /-- `PMF.pi` bridge for parallel Moser–Tardos expected rounds under the general asymmetric slack
 LLL hypothesis. -/
-theorem lintegral_parallelRounds_le_pmfPi [Fintype V] [∀ v, Finite (α v)]
-    [∀ v, MeasurableSingletonClass (α v)] (p : ∀ v, PMF (α v)) (vbl : ι → Finset V)
-    (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
-    (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_pmfPi [Fintype ι]
     (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
     {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1) {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
     (hAx : ∀ i, ((Cslib.Probability.PMF.pi p).toOuterMeasure (A i)).toReal ≤
@@ -1016,14 +983,9 @@ theorem lintegral_parallelRounds_le_pmfPi [Fintype V] [∀ v, Finite (α v)]
   lintegral_parallelRounds_le (fun v => (p v).toMeasure) vbl A hAm hA Γ hΓ hx hε
     (fun i => toReal_toOuterMeasure_pi_eq_measureReal p (hAm i) ▸ hAx i) hrule
 
-omit [DecidableEq ι] [Fintype ι] in
 /-- `PMF.pi` bridge for almost-sure parallel Moser–Tardos termination and avoidance under the
 general asymmetric local-lemma hypothesis, with no slack. -/
-theorem ae_exists_forall_notMem_parallelRun_pmfPi [Fintype V] [Finite ι]
-    [∀ v, Finite (α v)] [∀ v, MeasurableSingletonClass (α v)]
-    (p : ∀ v, PMF (α v)) (vbl : ι → Finset V)
-    (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
-    (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem ae_exists_forall_notMem_parallelRun_pmfPi [Finite ι]
     (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
     {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
     (hAx : ∀ i, ((Cslib.Probability.PMF.pi p).toOuterMeasure (A i)).toReal ≤
@@ -1036,10 +998,7 @@ theorem ae_exists_forall_notMem_parallelRun_pmfPi [Fintype V] [Finite ι]
     (fun i => toReal_toOuterMeasure_pi_eq_measureReal p (hAm i) ▸ hAx i) hrule
 
 /-- `PMF.pi` bridge for symmetric parallel Moser–Tardos expected rounds (all `d : ℕ`). -/
-theorem lintegral_parallelRounds_le_pmfPi_symmetric [Fintype V] [∀ v, Finite (α v)]
-    [∀ v, MeasurableSingletonClass (α v)] (p : ∀ v, PMF (α v))
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
-    (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_pmfPi_symmetric [DecidableEq ι] [Fintype ι]
     {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q ε : ℝ} (hq : ∀ i, ((Cslib.Probability.PMF.pi p).toOuterMeasure (A i)).toReal ≤ q)
     (hε : ε ∈ Set.Ioc 0 1) (hlll : Real.exp 1 * q * (d + 1) ≤ 1 - ε)
@@ -1050,6 +1009,6 @@ theorem lintegral_parallelRounds_le_pmfPi_symmetric [Fintype V] [∀ v, Finite (
   lintegral_parallelRounds_le_symmetric (fun v => (p v).toMeasure) vbl A hAm hA hd
     (fun i => toReal_toOuterMeasure_pi_eq_measureReal p (hAm i) ▸ hq i) hε hlll hrule
 
-end SymmetricAndPMF
+end PMF
 
 end Cslib.Probability.MoserTardos

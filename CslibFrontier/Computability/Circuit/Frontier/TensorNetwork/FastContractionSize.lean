@@ -170,7 +170,7 @@ theorem reducedAt_value (ev : T → List Bool → List ℕ)
     exact DescribedNetwork.reduced_sumValue (ops := SumOps.galois) (eval := VertexDesc.entry ev)
       (x.prec, x.fl) x.net
   · rw [value_of_active ev mk ha, finishValue, NativeRecovery.recover]
-    set W := table x (runLoop x fun c => value ev mk (child x mk c)).2.2
+    set W := table x (runLoop x fun c => value ev mk (child x mk c)).stored
     have hfold : ∀ (l : List ℕ) (S : List ℕ), ReducedAt (x.prec + shift x) x.fl S →
         ReducedAt (x.prec + shift x) x.fl (l.foldl (fun S k => if k = 2 ^ slots x then S else
           GaloisRingArith.add (x.prec + shift x) x.fl S
@@ -213,19 +213,17 @@ variable {ws : ℕ → List ℕ} {ps : ℕ → ℕ} {N : ℕ} {fl : List ℕ}
 
 /-- An accumulator whose product, sum and stored values are reduced at precision `N`. -/
 @[expose] def AccReduced (N : ℕ) (fl : List ℕ) (acc : ChildCursor.Acc (List ℕ)) : Prop :=
-  let (prodAcc, sumAcc, stored) := acc
-  ReducedAt N fl prodAcc ∧ ReducedAt N fl sumAcc ∧ ∀ y ∈ stored, ReducedAt N fl y
+  ReducedAt N fl acc.prod ∧ ReducedAt N fl acc.sum ∧ ∀ y ∈ acc.stored, ReducedAt N fl y
 
 /-- **The accumulator stays reduced** along the children, and its stored values only grow. -/
 theorem accReduced_runAcc (vals : ChildCursor.State → List ℕ) (l : List ChildCursor.State)
     {acc : ChildCursor.Acc (List ℕ)} (h : AccReduced N fl acc) :
     AccReduced N fl (ChildCursor.runAcc ws ps 64 (GaloisRingArith.mul N fl)
         (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) vals l acc) ∧
-      (match acc with | (_, _, stored) => stored.length) ≤
-        (match ChildCursor.runAcc ws ps 64 (GaloisRingArith.mul N fl)
-            (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl)
-            vals l acc with
-          | (_, _, stored) => stored.length) := by
+      acc.stored.length ≤
+        (ChildCursor.runAcc ws ps 64 (GaloisRingArith.mul N fl)
+          (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl)
+          vals l acc).stored.length := by
   induction l generalizing acc with
   | nil => exact ⟨h, le_rfl⟩
   | cons s l ih =>
@@ -234,12 +232,11 @@ theorem accReduced_runAcc (vals : ChildCursor.State → List ℕ) (l : List Chil
     obtain ⟨h1, h2, h3⟩ := h
     have hstep : AccReduced N fl (ChildCursor.absorbAt ws ps 64 (GaloisRingArith.mul N fl)
         (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s
-          (prodAcc, sumAcc, stored) (vals s)) ∧
+          ⟨prodAcc, sumAcc, stored⟩ (vals s)) ∧
         stored.length ≤
-          (match ChildCursor.absorbAt ws ps 64 (GaloisRingArith.mul N fl)
-              (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s
-              (prodAcc, sumAcc, stored) (vals s) with
-            | (_, _, st) => st.length) := by
+          (ChildCursor.absorbAt ws ps 64 (GaloisRingArith.mul N fl)
+            (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s
+            ⟨prodAcc, sumAcc, stored⟩ (vals s)).stored.length := by
       unfold ChildCursor.absorbAt
       split_ifs
       · exact ⟨⟨reducedAt_mul _ _ _ _, h2, h3⟩, le_rfl⟩
@@ -260,7 +257,7 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
       let ⟨j, i, β, g⟩ := s
       j ≤ B ∧ i ≤ B ∧ β.length ≤ B ∧ (∀ b ∈ β, b ≤ B) ∧ g ≤ B)
     (hacc : AccReduced N fl acc)
-    (hst' : let (_, _, stored) := acc; stored.length ≤ B)
+    (hst' : acc.stored.length ≤ B)
     (hN : N + 1 ≤ B) (he : fl.length ≤ B) :
     (encFrame (o, acc)).length ≤ 64 * (B + 1) ^ 3 := by
   rcases acc with ⟨prodAcc, sumAcc, stored⟩
@@ -280,7 +277,7 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
     hred y (hstored_red y hy)).trans (Nat.mul_le_mul_right _ hst')
   have h1 := hred _ hprod
   have h2 := hred _ hsum
-  simp only [encFrame, length_encProd]
+  simp only [encFrame, ChildCursor.encAcc_apply, ChildCursor.encAccFields, length_encProd]
   linarith
 
 end Frames
@@ -365,7 +362,7 @@ theorem length_encFrame_frameAt_le (ha : active x = true) (hM : x.edges ≤ x.sc
   have hqlen : qs.length = (nodes x).length * numPoints x := by
     have := congrArg List.length hqs
     simpa [List.length_flatMap, List.sum_replicate] using this
-  have hinit : AccReduced (wide x) x.fl (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []) :=
+  have hinit : AccReduced (wide x) x.fl ⟨GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []⟩ :=
     ⟨reducedAt_one _ _, reducedAt_zero _ _, by simp⟩
   have hpre := accReduced_runAcc (ws := weights x) (ps := nodePrec x) vals
     ((children x).take c) hinit
@@ -374,15 +371,15 @@ theorem length_encFrame_frameAt_le (ha : active x = true) (hM : x.edges ≤ x.sc
   have hfull : ChildCursor.runAcc (weights x) (nodePrec x) 64
       (GaloisRingArith.mul (wide x) x.fl) (GaloisRingArith.add (wide x) x.fl)
       (GaloisRingArith.one x.fl) (GaloisRingArith.zero x.fl) vals (children x)
-      (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []) =
-      (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, qs) := by
+      ⟨GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []⟩ =
+      ⟨GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, qs⟩ := by
     rw [children]; exact hrun
   rw [← ChildCursor.runAcc_append, List.take_append_drop, hfull] at hsuf
-  have hstored : (match ChildCursor.runAcc (weights x) (nodePrec x) 64
+  have hstored : (ChildCursor.runAcc (weights x) (nodePrec x) 64
         (GaloisRingArith.mul (wide x) x.fl) (GaloisRingArith.add (wide x) x.fl)
         (GaloisRingArith.one x.fl) (GaloisRingArith.zero x.fl) vals ((children x).take c)
-        (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []) with
-      | (_, _, stored) => stored.length) ≤ frameBound x := by
+        ⟨GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []⟩).stored.length ≤
+      frameBound x := by
     refine hsuf.2.trans ?_
     dsimp only; rw [hqlen]
     have : (nodes x).length * numPoints x ≤ 2 * m * (2 * m ^ 2 + 1) := Nat.mul_le_mul hT hn

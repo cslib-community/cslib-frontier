@@ -22,7 +22,7 @@ public section
 namespace Cslib.Complexity.CSP.EdgeForest
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (Record encRecord labeling)
+open EdgeAugmenting (encRecord labeling)
 
 /-- Existing typed expansions represented using the shared positional record API. -/
 @[expose] def workExpansion {F : CSP Table ℕ} (e : Forest.Expansion F) : WorkExpansion :=
@@ -45,7 +45,7 @@ private theorem children_workLog {F : CSP Table ℕ} (es : Forest.Log F) :
   induction es with
   | nil => rfl
   | cons e es ih =>
-    change (e.outputs.map Occurrence.record).map (·.2.2) ++ children (workLog es) = _
+    change (e.outputs.map Occurrence.record).map OccurrenceRecord.var ++ children (workLog es) = _
     rw [ih, Forest.Log.children, List.map_map]
     rfl
 
@@ -82,7 +82,8 @@ private theorem root_workLog {F : CSP Table ℕ} (es : Forest.Log F) (v : ℕ) :
     simp only [root, workLog, List.map_cons, List.foldl_cons, workExpansion,
       List.find?_map, Function.comp_def, Forest.Log.ancestry]
     cases h : e.outputs.find? (fun o => o.var == v) <;>
-      simp [Occurrence.record, h, ih, Walk.snoc]
+      simp only [Occurrence.record, h, Option.map_none, Option.map_some, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ite_false, ite_true, ih, Walk.snoc]
 
 /-- Finite roots agree in their full deterministic order, without semantic assumptions. -/
 theorem roots_eq (input : Input) :
@@ -114,8 +115,8 @@ theorem partners_eq (input : Input) (a : Occurrence input.body)
   · rw [DAG.pairFlip_eq _ fun h => hv (congrArg Occurrence.var h)]
     simp [hv, Fin.val_inj]
 
-private theorem scan_stopped (rs : List ℕ) (es : WorkLog) (a : Record)
-    (os bs : List Record) (b : Record) :
+private theorem scan_stopped (rs : List ℕ) (es : WorkLog) (a : OccurrenceRecord ℕ)
+    (os bs : List (OccurrenceRecord ℕ)) (b : OccurrenceRecord ℕ) :
     bs.foldl (scanStep rs es a) ⟨os, some b⟩ = ⟨os, some b⟩ :=
   List.foldl_fixed' (fun _ => rfl) bs
 
@@ -131,8 +132,8 @@ theorem scan_eq {F : CSP Table ℕ} (rs : List ℕ) (es : Forest.Log F) (a : Occ
   | cons b bs ih =>
     have hc : (⟨a.record, os.map Occurrence.record⟩ : WorkExpansion) :: workLog es =
         workLog ((⟨a, os⟩ : Forest.Expansion F) :: es) := rfl
-    have hvar : b.record.2.2 = b.var := rfl
-    have hcon : a.record.1 = a.1.val := rfl
+    have hvar : b.record.var = b.var := rfl
+    have hcon : a.record.constraint = a.1.val := rfl
     dsimp only [scan] at ih ⊢
     simp only [List.map_cons, List.foldl_cons, scanStep, hc, hvar, hcon, visited_workLog,
       sameParent_workLog, Option.isSome_none, Bool.false_eq_true, ite_false, Forest.scan]
@@ -151,18 +152,19 @@ private theorem finishLog_workLog {F : CSP Table ℕ} (es : Forest.Log F) :
     (workLog es).map (finishExpansion F) = es.map codeExpansion := by
   simp [workLog, List.map_map, Function.comp_def, finishExpansion_workExpansion]
 
-private theorem step_stopped (input : Input) (es : WorkLog) (rem : List Record)
+private theorem step_stopped (input : Input) (es : WorkLog) (rem : List (OccurrenceRecord ℕ))
     (event : Option Event) (n : ℕ) :
     (step input)^[n] ⟨es, rem, some event⟩ = ⟨es, rem, some event⟩ :=
   Function.iterate_fixed (by simp [step]) n
 
 private theorem finish_exhausted (input : Input) (es : Forest.Log input.body)
-    (rem : List Record) :
+    (rem : List (OccurrenceRecord ℕ)) :
     finish input ⟨workLog es, rem, some none⟩ = some (code (.exhausted es)) := by
   simp [finish, finishLog_workLog, code]
 
 private theorem finish_meeting (input : Input) (es : Forest.Log input.body)
-    (rem : List Record) (a b : Occurrence input.body) (os : List (Occurrence input.body)) :
+    (rem : List (OccurrenceRecord ℕ)) (a b : Occurrence input.body)
+    (os : List (Occurrence input.body)) :
     finish input ⟨workLog es, rem, some (some ⟨a.record, os.map Occurrence.record, b.record⟩)⟩ =
       let m : Forest.Meeting input.body :=
         ⟨Forest.roots (labeling input.body input.labels), es, ⟨a, os⟩, b⟩
@@ -204,7 +206,7 @@ private theorem iterate_agrees (input : Input)
   | succ n ih =>
     let rs := Forest.roots (labeling input.body input.labels)
     have hfind : (rem.map Occurrence.record).find?
-        (fun a => visited (Forest.roots (labeling input.body input.labels)) (workLog es) a.2.2) =
+        (fun a => visited (Forest.roots (labeling input.body input.labels)) (workLog es) a.var) =
           (rem.find? (fun a => decide (es.Visited rs a.var))).map Occurrence.record := by
       simp [List.find?_map, visited_workLog, rs, Occurrence.record]; rfl
     rw [Function.iterate_succ_apply]

@@ -151,7 +151,7 @@ noncomputable def wordScheme (S : SignatureScheme) (H : KeyedHashFamily) :
 `H.keyLen n`-bit hash key `k`, querying the external `S`-signing oracle on
 `otsMsg H n k (H.eval n k msg)` (truncated to `sigBound n`), and returning `(k, ots)`. -/
 noncomputable def manyTimeHandler (H : KeyedHashFamily) (sigBound : ℕ → ℕ) (n : ℕ)
-    (request : Unit × List Bool) (_ : Unit) : WordOracleComp Unit (List Bool × Unit) := do
+    (request : Unit × List Bool) (_ : Unit) : FunctionOracleComp Unit (List Bool × Unit) := do
   let k ← ProbOracleComp.sample (BitString.sampleList (H.keyLen n))
   let ots ← List.take (sigBound n) <$>
     ProbOracleComp.query ((), otsMsg H n k (H.eval n k request.2))

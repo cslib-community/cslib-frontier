@@ -8,30 +8,38 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.Normed.Group.Seminorm
-import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Cslib.Tactic.Membership
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.RingTheory.WittVector.IsPoly
+public import Mathlib.Data.Matrix.Basic
+import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
-# Length functions on groups, and averages over pairs of invertible matrices
+# Length functions, matrix blow-ups, and growth over `F₂`
 
-`Flag.Len G`: a length function on a group (`val 1 = 0`, symmetric, subadditive). Over `F₂`,
-`Flag.DM f M` sums `f (p M q)²` over all pairs of invertible matrices `p, q`, and `Flag.dg S`
-is the diagonal matrix of a set `S` of indices; `DM` depends on `dg S` only through `|S|`.
-
-From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Flag.Len`.
+Length functions on groups (`Flag.Len`), averages `Flag.DM` over pairs of invertible matrices over
+`F₂`, matrix blow-ups `N ↦ N ⊗ 1` (`Flag.blow`), the growth function `Flag.grow` and contracting
+lengths along homomorphisms (`Flag.Good`), and window-size asymptotics (`Flag.exists_log_large`).
 
 ## Main definitions
 
-* `Flag.Len` (group seminorms), `Flag.GLM`, `Flag.DM`, `Flag.dg`, `Flag.permU`.
+* `Flag.Len`, `Flag.GLM`, `Flag.DM`, `Flag.dg`, `Flag.permU`: group seminorms and matrix averages.
+* `Flag.incl`, `Flag.inc`, `Flag.blow`, `Flag.blowC`, `Flag.blowU`: blow-ups of matrices over `F₂`.
+* `Flag.grow`, `Flag.Good`: growth function and contracting lengths along homomorphisms.
 
 ## Main results
 
-* `Flag.Len.conj`; `Flag.sqrt_sum_le` (Minkowski for square sums).
-* `Flag.DM_dg_congr`, `Flag.DM_dg_le`: averages over diagonal matrices.
+* `Flag.Len.conj`, `Flag.sqrt_sum_le`, `Flag.DM_dg_congr`, `Flag.DM_dg_le`.
+* `Flag.blow_mul`, `Flag.blow_dg`, `Flag.blowU_mul`, `Flag.DM_blow`, `Flag.DM_digit`.
+* `Flag.grow_mono`, `Flag.good_of_contr`, `Flag.Good.dg_zero`, `Flag.exists_log_large`.
+
+## References
+
+* [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
+  modules `Nc.Flag.Len`, `Nc.Flag.Blow`, `Nc.Flag.Rank`, and `Nc.Flag.Num`
 -/
+
+/-! ## Length functions and matrix averages -/
 
 public section
 
@@ -146,3 +154,240 @@ theorem DM_dg_le (f : Matrix ι ι F2 → ℝ) (hf : ∀ M, 0 ≤ f M)
   exact hadd _ _
 
 end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end
+
+/-! ## Matrix blow-ups over `F₂` -/
+
+public section
+
+open Finset Matrix
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flag
+
+section Incl
+
+variable {α β γ : Type*} [DecidableEq β]
+
+/-- The inclusion matrix of an embedding `e : α ↪ β`: the columns `e x` of the identity. -/
+@[expose] def incl (e : α ↪ β) : Matrix β α F2 := (1 : Matrix β β F2).submatrix id e
+
+theorem incl_apply (e : α ↪ β) (i : β) (x : α) : incl e i x = if i = e x then 1 else 0 :=
+  Matrix.one_apply
+
+theorem incl_t_mul_incl [Fintype β] (e : α ↪ β) (e' : γ ↪ β) :
+    (incl e)ᵀ * incl e' = (1 : Matrix β β F2).submatrix e e' := by
+  rw [incl, incl, Matrix.transpose_submatrix, Matrix.transpose_one,
+    ← Matrix.submatrix_mul _ _ _ id _ Function.bijective_id]
+  simp
+
+theorem incl_t_mul [Fintype β] [DecidableEq α] (e : α ↪ β) : (incl e)ᵀ * incl e = 1 := by
+  rw [incl_t_mul_incl, Matrix.submatrix_one_embedding]
+
+/-- Embeddings with disjoint ranges have orthogonal inclusion matrices. -/
+theorem incl_t_mul_eq_zero [Fintype β] (e : α ↪ β) (e' : γ ↪ β) (h : ∀ x y, e x ≠ e' y) :
+    (incl e)ᵀ * incl e' = 0 := by
+  ext x y
+  simp [incl_t_mul_incl, h x y]
+
+end Incl
+
+variable {μ κ ι : Type*} [Fintype μ] [DecidableEq μ] [Fintype κ] [DecidableEq κ]
+  [Fintype ι] [DecidableEq ι]
+
+/-- The inclusion matrix of the embedding `μ × κ ↪ ι` of a blow-up. -/
+abbrev inc (e : μ × κ ↪ ι) : Matrix ι (μ × κ) F2 := incl e
+
+omit [Fintype μ] [Fintype κ] in
+theorem inc_t_mul (e : μ × κ ↪ ι) : (inc e)ᵀ * inc e = 1 := incl_t_mul e
+
+omit [Fintype ι] in
+theorem inc_mul_diag (e : μ × κ ↪ ι) (T : Finset (μ × κ)) :
+    inc e * dg T * (inc e)ᵀ = dg (T.map e) := by
+  ext i j
+  simp only [Matrix.mul_apply, inc, incl_apply, dg, Matrix.transpose_apply, Matrix.diagonal_apply,
+    Finset.mem_map, mul_ite, mul_one, mul_zero]
+  by_cases hi : ∃ x, e x = i
+  · obtain ⟨x, rfl⟩ := hi
+    by_cases hj : ∃ y, e y = j
+    · obtain ⟨y, rfl⟩ := hj
+      by_cases hxy : x = y <;> simp [e.injective.eq_iff, hxy]
+    · simp [not_exists.mp hj, fun y => Ne.symm (not_exists.mp hj y)]
+  · simp [not_exists.mp hi, fun y => Ne.symm (not_exists.mp hi y)]
+
+/-- The blow-up of a matrix along an embedding. -/
+def blow (e : μ × κ ↪ ι) (N : Matrix μ μ F2) : Matrix ι ι F2 :=
+  inc e * (Matrix.of fun (i j : μ × κ) => N i.1 j.1 * (1 : Matrix κ κ F2) i.2 j.2) * (inc e)ᵀ
+
+omit [DecidableEq μ] [Fintype ι] in
+theorem blow_add (e : μ × κ ↪ ι) (M N : Matrix μ μ F2) :
+    blow e (M + N) = blow e M + blow e N := by
+  have h (P) : blow e P = inc e * Matrix.kroneckerMap (· * ·) P 1 * (inc e)ᵀ := rfl
+  rw [h, h, h, Matrix.add_kronecker, Matrix.mul_add, Matrix.add_mul]
+
+omit [DecidableEq μ] in
+theorem blow_mul (e : μ × κ ↪ ι) (M N : Matrix μ μ F2) :
+    blow e (M * N) = blow e M * blow e N := by
+  classical
+  have h (P) : blow e P = inc e * Matrix.kroneckerMap (· * ·) P 1 * (inc e)ᵀ := rfl
+  simp only [h, Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc (inc e)ᵀ (inc e), inc_t_mul, Matrix.one_mul,
+    ← Matrix.mul_assoc (Matrix.kroneckerMap _ M 1), ← Matrix.mul_kronecker_mul, Matrix.mul_one]
+
+omit [Fintype ι] in
+theorem blow_dg (e : μ × κ ↪ ι) (T : Finset μ) :
+    blow e (dg T) = dg ((T ×ˢ (univ : Finset κ)).map e) := by
+  unfold blow
+  rw [← inc_mul_diag]
+  congr 2
+  ext ⟨a, c⟩ ⟨b, d⟩
+  simp only [dg, Matrix.diagonal_apply, Matrix.one_apply,
+    Finset.mem_product, Finset.mem_univ, and_true, Prod.mk.injEq]
+  by_cases h1 : a = b <;> by_cases h2 : c = d <;> simp [h1, h2]
+
+/-- The complement of the blow-up of one. -/
+def blowC (e : μ × κ ↪ ι) : Matrix ι ι F2 := 1 - blow e 1
+
+theorem blow_mul_blowC (e : μ × κ ↪ ι) (M : Matrix μ μ F2) : blow e M * blowC e = 0 := by
+  rw [blowC, Matrix.mul_sub, ← blow_mul, Matrix.mul_one, Matrix.mul_one, sub_self]
+
+theorem blowC_mul_blow (e : μ × κ ↪ ι) (M : Matrix μ μ F2) : blowC e * blow e M = 0 := by
+  rw [blowC, Matrix.sub_mul, ← blow_mul, Matrix.one_mul, Matrix.one_mul, sub_self]
+
+theorem blowC_sq (e : μ × κ ↪ ι) : blowC e * blowC e = blowC e := by
+  conv_lhs => rw [blowC, Matrix.sub_mul, ← blowC, blow_mul_blowC, Matrix.one_mul, sub_zero]
+
+theorem blow_unit_aux (e : μ × κ ↪ ι) {M N : Matrix μ μ F2} (h : M * N = 1) :
+    (blow e M + blowC e) * (blow e N + blowC e) = 1 := by
+  rw [Matrix.add_mul, Matrix.mul_add, Matrix.mul_add, ← blow_mul, h, blow_mul_blowC,
+    blowC_mul_blow, blowC_sq, add_zero, zero_add, blowC]
+  abel
+
+/-- Blow-ups of invertible matrices, extended by the identity. -/
+def blowU (e : μ × κ ↪ ι) (p : GLM μ) : GLM ι where
+  val := blow e p + blowC e
+  inv := blow e (p⁻¹ : GLM μ) + blowC e
+  val_inv := blow_unit_aux e (by rw [← Units.val_mul, mul_inv_cancel, Units.val_one])
+  inv_val := blow_unit_aux e (by rw [← Units.val_mul, inv_mul_cancel, Units.val_one])
+
+theorem blowU_mul (e : μ × κ ↪ ι) (p q : GLM μ) (M : Matrix μ μ F2) :
+    (blowU e p : Matrix ι ι F2) * blow e M * (blowU e q : Matrix ι ι F2) =
+      blow e ((p : Matrix μ μ F2) * M * (q : Matrix μ μ F2)) := by
+  change (blow e p + blowC e) * blow e M * (blow e q + blowC e) = _
+  rw [Matrix.add_mul, blowC_mul_blow, add_zero, Matrix.mul_add, ← blow_mul, blow_mul_blowC,
+    add_zero, ← blow_mul]
+
+/-- The contraction hypothesis of the contracting case for a function on a group: along every
+additive map
+from μ×μ matrices, full rank is only `s²` times as far as rank one. -/
+@[expose] def Contr {G : Type*} [Group G] (l : Len G) (μ : ℕ) (s : ℝ) : Prop :=
+  ∀ τ : Matrix (Fin μ) (Fin μ) F2 → G, (∀ M N, τ (M + N) = τ M * τ N) →
+    ∀ i, DM (fun M => l (τ M)) (dg univ) ≤ s ^ 2 * DM (fun M => l (τ M)) (dg {i})
+
+theorem DM_blow (e : μ × κ ↪ ι) (f : Matrix ι ι F2 → ℝ) (M : Matrix μ μ F2) :
+    ∑ p : GLM ι, ∑ q : GLM ι,
+      DM (fun N => f ((p : Matrix ι ι F2) * blow e N * (q : Matrix ι ι F2))) M =
+      (Fintype.card (GLM μ) : ℝ) ^ 2 * DM f (blow e M) := by
+  have h (a b : GLM μ) : ∑ p : GLM ι, ∑ q : GLM ι,
+      f ((p : Matrix ι ι F2) * blow e ((a : Matrix μ μ F2) * M * (b : Matrix μ μ F2)) *
+        (q : Matrix ι ι F2)) ^ 2 = DM f (blow e M) := by
+    rw [← blowU_mul, ← DM_mul f (blowU e a) (blowU e b) (blow e M)]; rfl
+  simp only [DM] at h ⊢
+  calc _ = ∑ a : GLM μ, ∑ p : GLM ι, ∑ q : GLM ι, ∑ b : GLM μ, _ :=
+        (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+    _ = ∑ a : GLM μ, ∑ b : GLM μ, ∑ p : GLM ι, ∑ q : GLM ι, _ :=
+        sum_congr rfl fun _ _ => (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+    _ = _ := by simp only [h, sum_const, card_univ, nsmul_eq_mul]; ring
+
+variable {G : Type*} [Group G]
+
+omit [DecidableEq κ] in
+theorem DM_digit (l : Len G) {m : ℕ} {s : ℝ} (hC : Contr l m s)
+    (τ : Matrix ι ι F2 → G) (hτ : ∀ M N, τ (M + N) = τ M * τ N) (e : Fin m × κ ↪ ι) (i : Fin m) :
+    DM (fun M => l (τ M)) (dg ((univ : Finset (Fin m × κ)).map e)) ≤
+      s ^ 2 * DM (fun M => l (τ M)) (dg ((({i} : Finset (Fin m)) ×ˢ univ).map e)) := by
+  classical
+  have : 0 < Fintype.card (GLM (Fin m)) := Fintype.card_pos
+  refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < (Fintype.card (GLM (Fin m)) : ℝ) ^ 2)
+  rw [mul_left_comm, ← univ_product_univ, ← blow_dg, ← blow_dg, ← DM_blow, ← DM_blow]
+  simp_rw [mul_sum]
+  exact sum_le_sum fun p _ => sum_le_sum fun q _ =>
+    hC (fun N => τ ((p : Matrix ι ι F2) * blow e N * (q : Matrix ι ι F2)))
+      (fun M N => by rw [blow_add, Matrix.mul_add, Matrix.add_mul, hτ]) i
+
+end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end
+
+/-! ## Growth functions and contracting lengths -/
+
+public section
+
+open Finset Matrix
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flag
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι] {G : Type*} [Group G]
+
+/-- The growth allowed by the contraction. -/
+@[expose] noncomputable def grow (m : ℕ) (s : ℝ) (r : ℕ) : ℝ :=
+  m * (Nat.log m r + 1) * s ^ Nat.log m r
+
+theorem grow_nonneg (m : ℕ) {s : ℝ} (hs : 1 ≤ s) (r : ℕ) : 0 ≤ grow m s r := by
+  unfold grow
+  positivity
+
+theorem grow_mono (m : ℕ) {s : ℝ} (hs : 1 ≤ s) {r r' : ℕ} (h : r ≤ r') :
+    grow m s r ≤ grow m s r' := by
+  unfold grow
+  have hl : Nat.log m r ≤ Nat.log m r' := Nat.log_mono_right h
+  have : 0 ≤ s ^ Nat.log m r := by positivity
+  gcongr
+
+/-- Facts about `f = l ∘ τ`. -/
+structure Good (f : Matrix ι ι F2 → ℝ) (m : ℕ) (s : ℝ) : Prop where
+  nonneg : ∀ M, 0 ≤ f M
+  zero : f 0 = 0
+  add : ∀ M N, f (M + N) ≤ f M + f N
+  digit : ∀ (q : ℕ) (e : Fin m × Fin q ↪ ι) (i : Fin m),
+    DM f (dg ((univ : Finset (Fin m × Fin q)).map e)) ≤
+      s ^ 2 * DM f (dg ((({i} : Finset (Fin m)) ×ˢ univ).map e))
+
+theorem good_of_contr (l : Len G) {m : ℕ} {s : ℝ} (hC : Contr l m s)
+    (τ : Matrix ι ι F2 → G) (hτ : ∀ M N, τ (M + N) = τ M * τ N) :
+    Good (fun M => l (τ M)) m s where
+  nonneg _ := apply_nonneg l _
+  zero := by
+    have : τ 0 = 1 := by simpa using hτ 0 0
+    simp only [this, map_one_eq_zero l]
+  add M N := hτ M N ▸ map_mul_le_add l _ _
+  digit _ e i := DM_digit l hC τ hτ e i
+
+variable {f : Matrix ι ι F2 → ℝ} {m : ℕ} {s : ℝ}
+
+theorem Good.dg_zero (h : Good f m s) : DM f (dg (∅ : Finset ι)) = 0 := by
+  simp [DM, dg_empty, h.zero]
+
+end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end
+
+/-! ## Window-size asymptotics -/
+
+public section
+
+open Finset Filter Topology
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flag
+
+theorem exists_log_large {ρ ε : ℝ} (h0 : 0 < ρ) (h1 : ρ < 1) (hε : 0 < ε) :
+    ∃ L0 : ℕ, ∀ L ≥ L0, ((L : ℝ) + 1) ^ 4 * ρ ^ L ≤ ε := by
+  have h := tendsto_pow_const_mul_const_pow_of_abs_lt_one 4 (r := ρ) ((abs_of_pos h0).trans_lt h1)
+  obtain ⟨N, hN⟩ := eventually_atTop.1 (h.eventually (gt_mem_nhds (mul_pos hε h0)))
+  refine ⟨N, fun L hL => le_of_lt (lt_of_mul_lt_mul_right ?_ h0.le)⟩
+  calc ((L : ℝ) + 1) ^ 4 * ρ ^ L * ρ = ((L : ℝ) + 1) ^ 4 * ρ ^ (L + 1) := by rw [pow_succ]; ring
+    _ < ε * ρ := by simpa using hN (L + 1) (Nat.le_add_right_of_le hL)
+
+end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end

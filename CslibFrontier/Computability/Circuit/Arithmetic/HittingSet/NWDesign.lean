@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
-public import Mathlib.Data.Nat.Log
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.NumberTheory.Bertrand
 
 /-!

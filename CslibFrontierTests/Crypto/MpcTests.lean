@@ -13,11 +13,14 @@ import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
 import CslibFrontier.Init
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontierTests.Crypto.MaliciousMPC
 import Mathlib.Algebra.Field.ZMod
@@ -27,7 +30,8 @@ import Mathlib.Data.ZMod.Basic
 # MPC protocol, OT combiner, daBit, Beaver squaring, and malicious security tests
 
 Consolidated concrete checks and non-vacuity refutations for BGW, Beaver triples, broadcast,
-OT combiners, daBit/edaBit, Beaver squaring, malicious MPC, Yao composition, and OT triples.
+OT combiners, daBit/edaBit, Beaver squaring, malicious MPC, malicious GMW hybrid compiler, Yao
+composition, and OT triples.
 -/
 
 set_option linter.privateModule false
@@ -409,6 +413,17 @@ example :
   unfold pairwiseWeightedSteps
   rw [outputAt_allToAllStepsWith]
   decide
+
+/-- Summing `receivedScheduleOfInbox` recovers the full inbox vector, and `msgSchedule` has zero
+additive oracle cost. -/
+example :
+    sumReceivedMsgs (spec := noOracleSpec) (allPairs 3) 0
+        (receivedScheduleOfInbox (spec := noOracleSpec) 0 (fun s => 2 * sampleState s)
+          (allPairs 3)) 1 = (3 : ZMod 7) ∧
+      Schedule.oracleCost (m := 3) (spec := noOracleSpec) (fun op => Empty.elim op)
+          (msgSchedule (ZMod 7) (allPairs 3)) = 0 := by
+  rw [sumReceivedMsgs_receivedScheduleOfInbox, oracleCost_msgSchedule]
+  refine ⟨by decide, rfl⟩
 
 end CslibFrontierTests.Crypto.Broadcast
 
@@ -1348,3 +1363,250 @@ private theorem zmod5_productRelation_honest_not_sound :
 end CslibFrontierTests.Crypto.ConcreteMpcOtTriple
 
 end ConcreteMpcOtTripleSection
+
+/-! ## Malicious GMW Hybrid Compiler -/
+
+section MaliciousGMWSection
+
+namespace CslibFrontierTests.Crypto.MaliciousGMW
+
+open Cslib.Crypto
+open Cslib.Crypto.Protocols.MPC
+open Cslib.Crypto.Protocols.MPC.Malicious
+open Cslib.Crypto.Protocols.MPC.MaliciousGMW
+
+/-- Cheating adversary against `twoPartyMulProtocol` at `C = {0}` that submits the constant
+all-`true` OT sender table while claiming dummy witness `(false, false)` to `F_ZK^Ω`. -/
+private noncomputable def cheatingZKAdversary :
+    ActiveAdversary twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
+  State1 := Unit
+  State2 := Unit
+  phase1Commit _ := PMF.pure (fun _ => some (false, false), ())
+  onAbort1 _ := PMF.pure ()
+  phase2CoinToss _ _ := PMF.pure (fun _ => true, ())
+  onAbort2 _ := PMF.pure ()
+  phase3 :=
+    .oracle
+      (fun _ => PMF.pure (fun _ => true,
+        fun s _ =>
+          if hs0 : s = 0 then
+            hs0.symm ▸ some (fun _ => true, ((false, false), false))
+          else none,
+        ()))
+      (fun _ => PMF.pure ())
+      (fun _ _ => PMF.pure ())
+      (.done fun _ => PMF.pure (fun _ => true, ()))
+
+/-- Phase-1 refusal adversary (`comC 0 = none`) against `twoPartyMulProtocol` at `C = {0}`. -/
+private noncomputable def phase1AbortAdversary :
+    ActiveAdversary twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
+  State1 := Unit
+  State2 := Unit
+  phase1Commit _ := PMF.pure (fun _ => none, ())
+  onAbort1 _ := PMF.pure ()
+  phase2CoinToss _ _ := PMF.pure (fun _ => false, ())
+  onAbort2 _ := PMF.pure ()
+  phase3 :=
+    .oracle (fun _ => PMF.pure (fun _ => false, fun _ _ => none, ()))
+      (fun _ => PMF.pure ()) (fun _ _ => PMF.pure ())
+      (.done fun _ => PMF.pure (fun _ => false, ()))
+
+/-- Phase-2 coin-toss abort adversary (`ok2 0 = false`) against `twoPartyMulProtocol`
+at `C = {0}`. -/
+private noncomputable def phase2AbortAdversary :
+    ActiveAdversary twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
+  State1 := Unit
+  State2 := Unit
+  phase1Commit xC := PMF.pure (fun i => some (xC i), ())
+  onAbort1 _ := PMF.pure ()
+  phase2CoinToss _ _ := PMF.pure (fun _ => false, ())
+  onAbort2 _ := PMF.pure ()
+  phase3 :=
+    .oracle (fun _ => PMF.pure (fun _ => false, fun _ _ => none, ()))
+      (fun _ => PMF.pure ()) (fun _ _ => PMF.pure ())
+      (.done fun _ => PMF.pure (fun _ => false, ()))
+
+/-- Witness 1: positive `(true, true)` honest delivery (`honestOut 1 = some true`) for
+`twoPartyAndProtocol`. -/
+private theorem witness_maliciousGMW_honest_delivery :
+    ∀ o ∈ (realHybridExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+        (honestAdversary twoPartyAndProtocol ({0} : Finset (Fin 2))) (fun _ => true)).support,
+      o.honestOut 1 (by decide) = some true := by
+  intro o ho
+  rw [realHybridExec_honestAdversary, PMF.mem_support_map_iff] at ho
+  rcases ho with ⟨⟨_, outs⟩, hsup, rfl⟩
+  have hmem :
+      outs ∈ ((twoPartyAndProtocol.evalWith ot14World (fun _ => true)).map Prod.snd).support := by
+    rw [PMF.mem_support_map_iff]
+    exact ⟨_, hsup, rfl⟩
+  have hp := perfectSemiHonestPrivate_twoPartyAnd ∅ (fun _ => true)
+  have hproj := congrArg (PMF.map Prod.snd) hp
+  simp only [Protocol.realJoint, eval_idealJoint, twoPartyAndFunctionality,
+    Functionality.ofDeterministic, Cslib.ProbComp.eval_pure, PMF.pure_bind,
+    PMF.map_comp, Function.comp_def] at hproj
+  change outs ∈ (PMF.map (fun x => (Prod.map (∅ : Finset (Fin 2)).restrict id x).2)
+    (twoPartyAndProtocol.evalWith ot14World (fun _ => true))).support at hmem
+  rw [← hproj, PMF.mem_support_map_iff] at hmem
+  rcases hmem with ⟨_, _, rfl⟩
+  simp
+
+/-- Witness 2a: cheating `F_ZK^Ω` witness (`cheatingZKAdversary`) triggers unanimous `o.Aborted`. -/
+private theorem witness_maliciousGMW_cheating_zk_abort :
+    ∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+        cheatingZKAdversary (fun _ => (false, false))).support, o.Aborted := by
+  intro o ho
+  rw [realHybridExec_eq] at ho
+  simp only [cheatingZKAdversary, Option.isSome_some, implies_true, ↓reduceDIte,
+    allCorruptTrue_eq_true_iff, ↓reduceIte, pmf_norm] at ho
+  rw [PMF.mem_support_bind_iff] at ho
+  rcases ho with ⟨comR, _, ho⟩
+  dsimp only [twoPartyMulProtocol] at ho
+  rw [execSteps_oracle, PMF.pure_bind] at ho
+  dsimp only at ho
+  split_ifs at ho with hhall
+  · exfalso
+    have h00 : (Function.Embedding.refl (Fin 2)) 0 ∈ ({0} : Finset (Fin 2)) := by decide
+    have h0 := hhall.2 0
+    rw [resolveGuard_isSome_eq_guardChecksOk, guardChecksOk_eq_true_iff] at h0
+    rcases h0 h00 with ⟨v, e, hcand, hv⟩
+    simp only [↓reduceDIte, Option.some.injEq] at hcand
+    rcases hcand with ⟨rfl, rfl⟩
+    simp only [patchInput_mem _ _ _ h00, Option.get_some] at hv
+    erw [verifyHybrid_apply] at hv
+    have hne : ∀ b : Bool, (fun _ : Fin 4 => true) ≠ twoPartyMulQuery 0 ((false, false), b) := by
+      intro b heq
+      cases b
+      · exact absurd (congrFun heq 0) (by decide)
+      · exact absurd (congrFun heq 3) (by decide)
+    exact absurd (fZKProveVerify_sound hv) (hne _)
+  · rw [PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨a, _, rfl⟩
+    exact fun _ _ => rfl
+
+/-- Witness 2b: both Phase-1 refusal (`phase1AbortAdversary`) and Phase-2 coin-toss abort
+(`phase2AbortAdversary`) trigger `o.Aborted`. -/
+private theorem witness_maliciousGMW_phase12_abort :
+    (∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+        phase1AbortAdversary (fun _ => (false, false))).support, o.Aborted) ∧
+    (∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+        phase2AbortAdversary (fun _ => (false, false))).support, o.Aborted) := by
+  have : Nonempty ({0} : Finset (Fin 2)) := ⟨⟨0, by decide⟩⟩
+  refine ⟨fun o ho => ?_, fun o ho => ?_⟩
+  · rw [realHybridExec_eq] at ho
+    simp only [phase1AbortAdversary, PMF.pure_bind, Option.isSome_none, Bool.false_eq_true,
+      forall_const, ↓reduceDIte] at ho
+    rw [PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨_, _, rfl⟩
+    exact fun _ _ => rfl
+  · rw [realHybridExec_eq] at ho
+    simp only [phase2AbortAdversary, PMF.pure_bind, Option.isSome_some, implies_true,
+      ↓reduceDIte] at ho
+    rw [PMF.mem_support_bind_iff] at ho
+    rcases ho with ⟨_, _, ho⟩
+    simp only [allCorruptTrue_eq_true_iff, Bool.false_eq_true, forall_const, ↓reduceIte] at ho
+    rw [PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨_, _, rfl⟩
+    exact fun _ _ => rfl
+
+end CslibFrontierTests.Crypto.MaliciousGMW
+
+end MaliciousGMWSection
+
+/-! ## LowerScheduleCostAndJointLift -/
+
+section LowerScheduleCostAndJointLiftSection
+
+namespace CslibFrontierTests.Crypto.LowerScheduleCostAndJointLift
+
+open Cslib Cslib.Probability Cslib.ProbComp Cslib.Crypto Cslib.Crypto.Protocols.MPC
+open scoped ENNReal NNReal
+
+private inductive ToyOp : Type
+  | coin : ToyOp
+
+private def toySpec : MultiOracleSpec where
+  Op := ToyOp
+  arity := fun _ => 1
+  Query := fun _ _ => Unit
+  Answer := fun _ _ => Bool
+
+private noncomputable def toyProto :
+    Protocol 1 toySpec [.oracle .coin (Function.Embedding.refl (Fin 1))]
+      (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) where
+  sampleCoins := fun _ => ProbComp.uniform Bool
+  steps := Steps.oracle (m := 1) (spec := toySpec) (op := .coin)
+    (parties := Function.Embedding.refl (Fin 1)) (sc := [])
+    (fun _ _ => ()) (Steps.done fun i ((x_i, c_i), recv) => xor (xor x_i c_i) (recv i rfl))
+
+private def toyEmbed : Fin 1 ↪ Fin 2 := ⟨fun _ => 1, fun a b _ => Subsingleton.elim a b⟩
+
+example :
+    let cost : ℕ → ℕ := fun k => k + 1
+    OracleComp.IsCostBounded cost
+        (ProbComp.uniform (ZMod 7)ˣ >>= fun r => ProbComp.sampleAdditiveShares 3 (r : ZMod 7))
+        55 ∧
+      OracleComp.IsCostBounded (fun _ => 1)
+        (Composition.sampleSlotCoins toyEmbed (fun _ => ProbComp.uniform Bool) 1) 1 ∧
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 1) fun _ => 2)
+        (toyProto.run fun _ => true) 3 ∧
+      Schedule.oracleRounds (m := 2)
+        ([.oracle (spec := toySpec) ToyOp.coin toyEmbed] ++ [.message 0 1 Bool]) = 1 := by
+  intro cost
+  have hcard : Fintype.card (ZMod 7)ˣ = 6 := by
+    rw [ZMod.card_units_eq_totient]
+    decide
+  have hUnif : OracleComp.IsCostBounded (fun _ => 1) (ProbComp.uniform Bool) 1 :=
+    (ProbComp.isCostBounded_uniform_iff (fun _ => 1) Bool 1).mpr le_rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact (ProbComp.isCostBounded_uniform_bind_iff cost (ZMod 7)ˣ
+      (fun r => ProbComp.sampleAdditiveShares 3 (r : ZMod 7)) 55).mpr
+      ⟨by simp [cost, hcard], fun r =>
+        (ProbComp.isCostBounded_sampleAdditiveShares_iff cost 3 (r : ZMod 7) _).mpr
+          (by simp [cost, hcard, ZMod.card])⟩
+  · exact Composition.isCostBounded_sampleSlotCoins toyEmbed
+      (fun _ => ProbComp.uniform Bool) (fun _ => 1) (fun _ => hUnif) 1
+  · exact toyProto.isCostBounded_run (fun _ => 1) (fun _ => hUnif) (fun _ => true) (fun _ => 2)
+  · rw [Schedule.oracleRounds_eq_oracleCost, Schedule.oracleCost_append]
+    decide
+
+example :
+    let sc : Schedule 1 toySpec := [.message 0 0 Bool, .oracle .coin (Function.Embedding.refl _)]
+    let recv : (i : Composition.subCoalition toyEmbed {1}) → sc.Received i.val :=
+      fun _ => (fun _ => true, (fun _ _ => false, ()))
+    Composition.pullScheduleReceived toyEmbed sc rfl
+        (Composition.pushScheduleReceivedRestrict toyEmbed {1} sc recv ⟨1, by decide⟩) =
+      recv ⟨0, Composition.mem_subCoalition.mpr (by decide)⟩ := by
+  intro sc recv
+  exact Composition.pullScheduleReceived_pushScheduleReceivedRestrict toyEmbed {1} sc recv
+    (by decide)
+
+example :
+    let sc : ∀ _ : ℕ, Schedule 1 noOracleSpec := fun _ => []
+    let f : ∀ _ : ℕ, Functionality 1 (fun _ => Bool) (fun _ => Bool) :=
+      fun _ x => pure x
+    let proto : ∀ n : ℕ, Protocol 1 noOracleSpec (sc n) (fun _ => Bool) (fun _ => Unit)
+        (fun _ => Bool) := fun _ =>
+      { sampleCoins := fun _ => pure ()
+        steps := Steps.done fun _ (x, _) => x }
+    let S : ∀ n : ℕ, CoalitionSimulator (sc n) (fun _ => Bool) (fun _ => Unit) (fun _ => Bool)
+        ({0} : Finset (Fin 1)) := fun _ _ _ => pure (fun _ => ⟨true, (), ()⟩)
+    let x : ∀ _ : ℕ, Fin 1 → Bool := fun _ _ => true
+    Game.IndistinguishableWithin
+      (fun (D : ∀ n, JointDistinguisher (sc n) (fun _ => Bool) (fun _ => Unit)
+          (fun _ => Bool) {0}) n => jointIdealGame (f n) {0} (S n) (x n) (D n) n)
+      (fun (D : ∀ n, JointDistinguisher (sc n) (fun _ => Bool) (fun _ => Unit)
+          (fun _ => Bool) {0}) n => jointRealGame (proto n) noOracleWorld {0} (x n) (D n) n)
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
+  intro sc f proto S x
+  refine indistinguishableWithin_of_forall_idealJoint_eq (fun _ => ?_) _
+  rw [eval_idealJoint]
+  dsimp only [Protocol.realJoint]
+  rw [Protocol.evalWith_eq]
+  simp only [sc, f, proto, S, x, Steps.evalWith, Steps.run, Steps.outputAt,
+    OracleComp.evalWith_pure, ProbComp.eval_pure, ProbComp.eval_pi_pure, Protocol.outputOfView,
+    pmf_norm]
+  rfl
+
+end CslibFrontierTests.Crypto.LowerScheduleCostAndJointLift
+
+end LowerScheduleCostAndJointLiftSection

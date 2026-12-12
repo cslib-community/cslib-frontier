@@ -83,11 +83,6 @@ widths, origins, positions and windows are runtime data charged by their actual 
 theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encBool
     (fun a => (encArgs a).length) := by
   classical
-  have := width_inSpace (k := k) (Q := Q)
-  have := inputPos_inSpace (k := k) (Q := Q)
-  have : ComputableInSpace (Config.heads (k := k) (Q := Q)) encConfig (encPi encNat)
-      (fun s => (encConfig s).length) :=
-    (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst'
   have hwork : ComputableInSpace
       (fun a : Args k Q => fun h : Fin k =>
         workMatches a.config.width (a.config.heads h) (a.expected (some h)))

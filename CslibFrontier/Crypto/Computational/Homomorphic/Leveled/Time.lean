@@ -31,6 +31,7 @@ adversary tapes and saved states are retained outside these traversals and charg
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Turing.MultiTapeTM
+open scoped Scheme
 
 /-- Native bit-encryption evaluator input containing the security parameter, public key,
 plaintext bit, and raw encryption seed. -/
@@ -118,8 +119,7 @@ public theorem linkChoice_time_bound
         Scheme.activeLinkState (front p) (mid p) (pk p.1) (back p) (cut p.1))
     else Scheme.rejectLinkChoice
   have hsave : ComputableInPolyTime save encA (Encryption.encChoiceOut encBool) := by
-    polytime [save, front, mid, back, Scheme.activeLinkState, Scheme.rejectLinkChoice,
-      Scheme.encLinkState, encA, encK]
+    polytime [save, front, mid, back, Scheme.activeLinkState, Scheme.rejectLinkChoice, encA, encK]
   obtain ⟨d, _, hsave⟩ := hsave.exists_degree
   refine ⟨P, hP, d, ?_⟩
   intro evalK T S hk

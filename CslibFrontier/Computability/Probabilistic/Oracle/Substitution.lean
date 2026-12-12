@@ -77,9 +77,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
     [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -149,9 +149,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open
     [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -184,8 +184,8 @@ theorem IsOraclePPTOn.interpret_preprocess_open'
     [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → WordOracleComp External (List Bool)}
+    {program : α → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → FunctionOracleComp External (List Bool)}
     {prepare : Caller → α} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)

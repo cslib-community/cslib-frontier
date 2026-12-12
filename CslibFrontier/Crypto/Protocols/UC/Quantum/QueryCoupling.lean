@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.Computability.Circuit.Quantum.QueryEnergy
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Coupled oracle handlers and the gates of whole runs
@@ -363,18 +366,14 @@ section Mixture
 private theorem abs_toReal_sub_le {a b : ℝ≥0∞} {δ : ℝ} (hδ : 0 ≤ δ) (ha : a ≠ ⊤) (hb : b ≠ ⊤)
     (hab : a ≤ b + ENNReal.ofReal δ) (hba : b ≤ a + ENNReal.ofReal δ) :
     |a.toReal - b.toReal| ≤ δ := by
-  have h1 := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hb, ENNReal.ofReal_ne_top⟩) hab
-  have h2 := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨ha, ENNReal.ofReal_ne_top⟩) hba
-  rw [ENNReal.toReal_add hb ENNReal.ofReal_ne_top, ENNReal.toReal_ofReal hδ] at h1
-  rw [ENNReal.toReal_add ha ENNReal.ofReal_ne_top, ENNReal.toReal_ofReal hδ] at h2
+  ennreal_to_real at hab hba
   exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
 
 /-- A value whose real part is within `δ` of another's is at most the other plus `δ`. -/
 private theorem le_add_ofReal_of_abs_toReal_sub_le {a b : ℝ≥0∞} {δ : ℝ} (hδ : 0 ≤ δ)
     (ha : a ≠ ⊤) (hb : b ≠ ⊤) (h : |a.toReal - b.toReal| ≤ δ) : a ≤ b + ENNReal.ofReal δ := by
-  rw [← ENNReal.ofReal_toReal ha, ← ENNReal.ofReal_toReal hb,
-    ← ENNReal.ofReal_add ENNReal.toReal_nonneg hδ]
-  exact ENNReal.ofReal_le_ofReal (by linarith [(abs_sub_le_iff.mp h).1])
+  ennreal_to_real
+  linarith [(abs_sub_le_iff.mp h).1]
 
 open Cslib.Probability.PMF (toOuterMeasure_ne_top)
 
@@ -382,10 +381,9 @@ open Cslib.Probability.PMF (toOuterMeasure_ne_top)
 private theorem toReal_toOuterMeasure_uniform_bind [Nonempty N] (G : N → PMF α) (S : Set α) :
     (((PMF.uniformOfFintype N).bind G).toOuterMeasure S).toReal =
       (∑ n, ((G n).toOuterMeasure S).toReal) / Fintype.card N := by
-  rw [PMF.toOuterMeasure_bind_apply, tsum_fintype, ENNReal.toReal_sum fun n _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ n) (toOuterMeasure_ne_top _ _)]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_mul, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, ← Finset.mul_sum]
+  rw [Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
+  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    ← Finset.mul_sum]
   rw [div_eq_inv_mul]
 
 variable {WZ : Type} [Wires WZ] [Wires O]
@@ -417,15 +415,11 @@ theorem QMachine.abs_sub_run_withInit_le [Nonempty N]
   have hrun : ∀ (init : ProbComp M.State) (s : Ξ → N → M.State),
       init.eval = (μ.bind fun x => (PMF.uniformOfFintype N).map (s x)) →
       (({ M with init := init } : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E).run
-        Z ρ).toOuterMeasure S =
-        ∑' x, μ x * ((PMF.uniformOfFintype N).bind (fun n => F (s x n))).toOuterMeasure S := by
+        Z ρ) = μ.bind (fun x => (PMF.uniformOfFintype N).bind (fun n => F (s x n))) := by
     intro init s hinit
     rw [run_eq_bind]
-    change (init.eval.bind F).toOuterMeasure S = _
-    rw [hinit, PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
-    refine tsum_congr fun x => ?_
-    rw [PMF.bind_map]
-    rfl
+    change init.eval.bind F = _
+    simp only [hinit, pmf_norm]
   -- For each `x`, the mean gap over the nonce.
   have hx : ∀ x, |(((PMF.uniformOfFintype N).bind (fun n => F (sA x n))).toOuterMeasure S).toReal -
       (((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S).toReal| ≤ δ := by
@@ -436,20 +430,15 @@ theorem QMachine.abs_sub_run_withInit_le [Nonempty N]
   have hle : ∀ (sA sB : Ξ → N → M.State),
       (∀ x, |(((PMF.uniformOfFintype N).bind (fun n => F (sA x n))).toOuterMeasure S).toReal -
         (((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S).toReal| ≤ δ) →
-      ∑' x, μ x * ((PMF.uniformOfFintype N).bind (fun n => F (sA x n))).toOuterMeasure S ≤
-        (∑' x, μ x * ((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S) +
+      (μ.bind (fun x => (PMF.uniformOfFintype N).bind (fun n => F (sA x n)))).toOuterMeasure S ≤
+        (μ.bind (fun x => (PMF.uniformOfFintype N).bind (fun n => F (sB x n)))).toOuterMeasure S +
           ENNReal.ofReal δ := by
-    intro sA sB h
-    calc ∑' x, μ x * ((PMF.uniformOfFintype N).bind (fun n => F (sA x n))).toOuterMeasure S
-        ≤ ∑' x, μ x * (((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S +
-            ENNReal.ofReal δ) :=
-          tsum_le_tsum fun x => mul_le_mul' le_rfl
-            (le_add_ofReal_of_abs_toReal_sub_le hδ0 (toOuterMeasure_ne_top _ _)
-              (toOuterMeasure_ne_top _ _) (h x))
-      _ = (∑' x, μ x * ((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S) +
-            ENNReal.ofReal δ := by
-          simp only [mul_add]
-          rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+    intro a b h
+    simpa using Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le μ
+      (fun x => (PMF.uniformOfFintype N).bind (fun n => F (a x n)))
+      (fun x => (PMF.uniformOfFintype N).bind (fun n => F (b x n))) S S ∅ (ENNReal.ofReal δ)
+      (fun x _ _ => le_add_ofReal_of_abs_toReal_sub_le hδ0 (toOuterMeasure_ne_top _ _)
+        (toOuterMeasure_ne_top _ _) (h x))
   refine abs_toReal_sub_le hδ0 (toOuterMeasure_ne_top _ _) (toOuterMeasure_ne_top _ _)
     ?_ ?_
   · rw [hrun initA sA hA, hrun initB sB hB]

@@ -36,9 +36,11 @@ correction match `dRM.Decode.Hadamard`, lines 4–15 (p. 36); and `drmFindPeak`/
 the strict scan and sign step in `dRM.Decode.FindPeaks`, lines 4–12 (p. 37).
 
 This module exposes the typed bit-word and source-byte-layout mathematics of that codec.  Packing
-whole messages into byte arrays and the shortened Reed–Solomon outer code are separate layers.  In
-particular, it does not yet compose the actual outer decoder or establish the Model-2 calculation
-in §6.1.4, Equation (9), or the numerical failure probabilities in Table 16.
+whole messages into byte arrays / executable word realization (tracked in `#5785`) and the
+shortened Reed–Solomon outer code (tracked in `#5551`) are separate layers.  In particular, it
+does not yet compose the actual outer decoder or establish the Model-2 calculation in §6.1.4,
+Equation (9), or the numerical failure probabilities in Table 16 (tracked under `#4987`, `#5551`,
+and `#5785`).
 
 ## Main definitions
 

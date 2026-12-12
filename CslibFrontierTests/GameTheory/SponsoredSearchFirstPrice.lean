@@ -47,6 +47,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.GameTheory.SponsoredSearchFirstPrice
 
 open MeasureTheory Set
+open Cslib.GameTheory
 open Cslib.GameTheory.SponsoredSearch
 open Cslib.GameTheory.SingleParameter
 
@@ -103,12 +104,13 @@ example :
   have hrank_all (j : Fin 3) : bidRank (![8, 8, 8] : Fin 3 → ℝ) j = j.val := by
     open Classical in
     have hfilt : (Finset.univ.filter fun y : Fin 3 =>
-        (![8, 8, 8] : Fin 3 → ℝ) j < (![8, 8, 8] : Fin 3 → ℝ) y ∨
-          ((![8, 8, 8] : Fin 3 → ℝ) y = (![8, 8, 8] : Fin 3 → ℝ) j ∧ y < j)) = Finset.Iio j := by
+        PriorityOrder.Beats (![8, 8, 8] : Fin 3 → ℝ) y j) = Finset.Iio j := by
       ext y
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio]
+      simp only [PriorityOrder.Beats]
       fin_cases j <;> fin_cases y <;> norm_num
-    simp only [bidRank, hfilt, Fin.card_Iio]
+    unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+    rw [hfilt, Fin.card_Iio]
   have hσ0 : alloc ![8, 8, 8] 0 = 0 := (gfpAssign_eq_iff (by decide) ![8, 8, 8] 0 0).2 (hrank_all 0)
   have hσ1 : alloc ![8, 8, 8] 1 = 1 := (gfpAssign_eq_iff (by decide) ![8, 8, 8] 1 1).2 (hrank_all 1)
   have hnot2 : (2 : Fin 3) ∉ Set.range (alloc ![8, 8, 8]) := by
@@ -136,13 +138,13 @@ example :
     by_cases hlt : z < 8
     · have hrank : bidRank b' 0 = 2 := by
         open Classical in
-        have hfilt : (Finset.univ.filter fun y : Fin 3 =>
-            b' 0 < b' y ∨ (b' y = b' 0 ∧ y < 0)) = {1, 2} := by
-          ext y; fin_cases y
-          · simp [b']
-          · simp [b', hlt]
-          · simp [b', hlt]
-        simp only [bidRank, hfilt]; decide
+        have hfilt : (Finset.univ.filter fun y : Fin 3 => PriorityOrder.Beats b' y 0) = {1, 2} := by
+          ext y
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+            Finset.mem_singleton]
+          fin_cases y <;> simp [PriorityOrder.Beats, b', hlt]
+        unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+        rw [hfilt]; decide
       have hnot : (0 : Fin 3) ∉ Set.range (alloc b') := by
         rintro ⟨r, hr⟩
         have := (gfpAssign_eq_iff (by decide) b' r 0).1 hr
@@ -165,13 +167,13 @@ example :
     by_cases hlt : z < 8
     · have hrank : bidRank b' 1 = 2 := by
         open Classical in
-        have hfilt : (Finset.univ.filter fun y : Fin 3 =>
-            b' 1 < b' y ∨ (b' y = b' 1 ∧ y < 1)) = {0, 2} := by
-          ext y; fin_cases y
-          · simp [b', hlt]
-          · simp [b']
-          · simp [b', hlt]
-        simp only [bidRank, hfilt]; decide
+        have hfilt : (Finset.univ.filter fun y : Fin 3 => PriorityOrder.Beats b' y 1) = {0, 2} := by
+          ext y
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+            Finset.mem_singleton]
+          fin_cases y <;> simp [PriorityOrder.Beats, b', hlt]
+        unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+        rw [hfilt]; decide
       have hnot : (1 : Fin 3) ∉ Set.range (alloc b') := by
         rintro ⟨r, hr⟩
         have := (gfpAssign_eq_iff (by decide) b' r 1).1 hr
@@ -194,25 +196,26 @@ example :
     by_cases hlt : z ≤ 8
     · have hrank : bidRank b' 2 = 2 := by
         open Classical in
-        have hfilt : (Finset.univ.filter fun y : Fin 3 =>
-            b' 2 < b' y ∨ (b' y = b' 2 ∧ y < 2)) = {0, 1} := by
+        have hfilt : (Finset.univ.filter fun y : Fin 3 => PriorityOrder.Beats b' y 2) = {0, 1} := by
           ext y
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
             Finset.mem_singleton]
+          simp only [PriorityOrder.Beats]
           match y with
           | 0 =>
             simp only [b', Function.update_self,
               Function.update_of_ne (by decide : (0 : Fin 3) ≠ 2), Matrix.cons_val_zero,
               show (0 : Fin 3) < 2 by decide, and_true, true_or, iff_true]
-            exact hlt.lt_or_eq.imp id Eq.symm
+            exact hlt.lt_or_eq
           | 1 =>
             simp only [b', Function.update_self,
               Function.update_of_ne (by decide : (1 : Fin 3) ≠ 2), Matrix.cons_val_one,
               Matrix.cons_val_zero, show (1 : Fin 3) < 2 by decide, and_true, or_true, iff_true]
-            exact hlt.lt_or_eq.imp id Eq.symm
+            exact hlt.lt_or_eq
           | 2 =>
             simp only [lt_self_iff_false, and_false, or_self, Fin.reduceEq]
-        simp only [bidRank, hfilt]; decide
+        unfold bidRank PriorityOrder.rank PriorityOrder.rankIn
+        rw [hfilt]; decide
       have hnot : (2 : Fin 3) ∉ Set.range (alloc b') := by
         rintro ⟨r, hr⟩
         have := (gfpAssign_eq_iff (by decide) b' r 2).1 hr

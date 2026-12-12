@@ -31,7 +31,7 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.NativeWalk
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (WalkCode encWalkCode Record encRecord)
+open EdgeAugmenting (WalkCode encWalkCode encRecord)
 
 /-- Both binary global positions of each step, in traversal order. -/
 @[expose] def edges (w : WalkCode) : List ℕ := w.steps.flatMap fun (a, b) => [a, b]
@@ -57,9 +57,7 @@ open EdgeAugmenting (WalkCode encWalkCode Record encRecord)
 
 /-- Original binary variable names selected by a cycle, with duplicates erased. -/
 @[expose] def internal (F : CSP Table ℕ) (w : WalkCode) : List ℕ :=
-  ((edges w).map fun i =>
-    let (_constraint, _argument, variableName) := EdgeAugmenting.recordAt F i
-    variableName).dedup
+  ((edges w).map fun i => (EdgeAugmenting.recordAt F i).var).dedup
 
 /-- Native prefix arm at one actual step. -/
 @[expose] def inputArm (w : WalkCode) (step : ℕ) (input output : ℕ) : WalkCode :=
@@ -75,7 +73,7 @@ theorem computableInPolyTime_port : ComputableInPolyTime
     (fun p : CSP Table ℕ × ℕ => EdgeAugmenting.recordAt p.1 p.2)
     (encProd (encCSP encTable encNat) encNat) encRecord := by
   unfold EdgeAugmenting.recordAt
-  exact (ComputableInPolyTime.listGetD_binary (0, 0, 0)
+  exact (ComputableInPolyTime.listGetD_binary (OccurrenceRecord.mk 0 0 0)
     (EdgeAugmenting.poly_records.comp (ComputableInPolyTime.fst _ _))
     (ComputableInPolyTime.snd _ _))
 

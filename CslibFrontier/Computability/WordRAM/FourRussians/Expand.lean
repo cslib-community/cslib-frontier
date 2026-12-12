@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.WordRAM.Trace
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -774,118 +773,49 @@ private theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
 
-private structure LoopSpec {α : Type} (holds : α → Prop)
-    (stateInv : (α → Prop) → (α → Prop) → α → Prop) (iter : (α → PMF α) → ℕ → α → PMF α)
-    (exit : (α → PMF α) → α → PMF α) : Prop where
-  stateInv_iff : ∀ {I Q x}, stateInv I Q x ↔ (holds x ∧ I x) ∨ (¬holds x ∧ Q x)
-  iter_zero : ∀ μ x, iter μ 0 x = PMF.pure x
-  iter_succ_holds : ∀ {μ k x}, holds x → iter μ (k + 1) x = (μ x).bind (iter μ k)
-  iter_succ_not_holds : ∀ {μ k x}, ¬holds x → iter μ (k + 1) x = iter μ k x
-  exit_apply : ∀ {I Q μ p x y}, 0 < p → p ≠ ⊤ →
-    (∀ z, I z → holds z → ∀ w ∈ (μ z).support, stateInv I Q w) →
-    (∀ z, I z → holds z → p ≤ (μ z).toOuterMeasure {w | ¬holds w}) →
-    stateInv I Q x → exit μ x y = ⨆ k, ({w | ¬holds w}).indicator (iter μ k x) y
-  mem_support_exit : ∀ {I Q μ p x y}, 0 < p → p ≠ ⊤ →
-    (∀ z, I z → holds z → ∀ w ∈ (μ z).support, stateInv I Q w) →
-    (∀ z, I z → holds z → p ≤ (μ z).toOuterMeasure {w | ¬holds w}) →
-    stateInv I Q x → y ∈ (exit μ x).support → ∃ k, y ∈ (iter μ k x).support
-
-private theorem loopSpec_data {r : ℕ} (cond : Cond r) :
-    LoopSpec cond.Holds (LoopStateInv cond) (loopIterPMF cond) (loopExitPMF cond) where
-  stateInv_iff := Iff.rfl
-  iter_zero _ _ := loopIterPMF_zero cond _ _
-  iter_succ_holds hc := by simp [loopIterPMF_succ, loopStepPMF_of_holds hc]
-  iter_succ_not_holds hc := by simp [loopIterPMF_succ, loopStepPMF_of_not_holds hc]
-  exit_apply hp hpt hi hpx hx := loopExitPMF_apply_of_hasSum
-    (hasSum_loopExitDensity hp hpt hi hpx hx) _
-  mem_support_exit hp hpt hi hpx hx hy := (mem_support_loopExitPMF hp hpt hi hpx hx hy).2
-
-private theorem loopSpec_rdata {r : ℕ} (cond : Cond r) :
-    LoopSpec (fun z => cond.Holds z.toData) (RLoopStateInv cond) (loopIterRPMF cond)
-      (loopExitRPMF cond) where
-  stateInv_iff := Iff.rfl
-  iter_zero _ _ := loopIterRPMF_zero cond _ _
-  iter_succ_holds hc := by simp [loopIterRPMF_succ, loopStepRPMF_of_holds hc]
-  iter_succ_not_holds hc := by simp [loopIterRPMF_succ, loopStepRPMF_of_not_holds hc]
-  exit_apply hp hpt hi hpx hx := loopExitRPMF_apply_of_hasSum
-    (hasSum_loopExitRDensity hp hpt hi hpx hx) _
-  mem_support_exit hp hpt hi hpx hx hy := (mem_support_loopExitRPMF hp hpt hi hpx hx hy).2
-
-private theorem loopIter_map_gen {α β : Type} {hA sA itA exA hB sB itB exB}
-    (L : LoopSpec (α := α) hA sA itA exA) (L' : LoopSpec (α := β) hB sB itB exB) (emb : α → β)
-    (hcond : ∀ z, hB (emb z) ↔ hA z) (μ : α → PMF α) (μ' : β → PMF β)
-    (hμ : ∀ z, μ' (emb z) = (μ z).map emb) (k : ℕ) (z : α) :
-    itB μ' k (emb z) = (itA μ k z).map emb := by
-  induction k generalizing z with
-  | zero => simp [L.iter_zero, L'.iter_zero, PMF.pure_map]
-  | succ k ih =>
-    by_cases hc : hA z
-    · simp only [L'.iter_succ_holds ((hcond z).mpr hc), L.iter_succ_holds hc, hμ z, PMF.map_bind,
-        PMF.bind_map]
-      exact PMF.bind_congr_on_support _ _ _ fun y _ => ih y
-    · simp only [L'.iter_succ_not_holds (mt (hcond z).mp hc), L.iter_succ_not_holds hc, ih z]
-
-private theorem loopIter_support_gen {α : Type} {hA sA itA exA}
-    (L : LoopSpec (α := α) hA sA itA exA) (Inv : α → Prop) {I Q : α → Prop} {μ : α → PMF α}
-    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ z).support, sA I Q y)
-    (hinv_I : ∀ z, I z → hA z → Inv z → ∀ y ∈ (μ z).support, Inv y) :
-    ∀ k z, sA I Q z → Inv z → ∀ w ∈ (itA μ k z).support, Inv w
-  | 0, _, _, hIz, _, hw => (PMF.mem_support_pure_iff _ _).1 (L.iter_zero _ _ ▸ hw) ▸ hIz
-  | k + 1, z, hst, hIz, w, hw => by
-    by_cases hc : hA z
-    · rw [L.iter_succ_holds hc, PMF.mem_support_bind_iff] at hw
-      rcases hw with ⟨u, hu, hwu⟩
-      rcases L.stateInv_iff.mp hst with ⟨_, hI⟩ | ⟨hc0, _⟩
-      · exact loopIter_support_gen L Inv hinv hinv_I k u (hinv z hI hc u hu)
-          (hinv_I z hI hc hIz u hu) w hwu
-      · exact absurd hc hc0
-    · rw [L.iter_succ_not_holds hc] at hw
-      exact loopIter_support_gen L Inv hinv hinv_I k z hst hIz w hw
-
-private theorem loopExit_geom_lift {α β : Type} {hA sA itA exA hB' sB itB exB}
-    (L : LoopSpec (α := α) hA sA itA exA) (L' : LoopSpec (α := β) hB' sB itB exB) (emb : α → β)
+private theorem loopExit_geom_lift {α β : Type} (hA : α → Prop) (hB' : β → Prop) (emb : α → β)
     (emb_inj : Function.Injective emb) (Inv : α → Prop) {I Q : α → Prop} {μ_body : α → PMF α}
     {T_body : α → ℝ≥0∞} {B_body p_exit : ℝ≥0∞} {K : ℕ} {x : α} {G_body : β → PMF β → ℝ≥0∞ → Prop}
-    (hcond : ∀ z, hB' (emb z) ↔ hA z) (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hcond : ∀ z, hB' (emb z) ↔ hA z) (hp_pos : 0 < p_exit)
     (ih_body : ∀ z, I z → hA z → Inv z →
       G_body (emb z) ((μ_body z).map emb) ((K : ℝ≥0∞) * T_body z) ∧ ∀ y ∈ (μ_body z).support, Inv y)
     (hB : ∀ z, I z → hA z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ_body z).support, sA I Q y)
+    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ_body z).support, PMF.LoopStateInv hA I Q y)
     (hp_exit : ∀ z, I z → hA z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬hA y})
-    (hx : sA I Q x) (hinv_x : Inv x) :
+    (hx : PMF.LoopStateInv hA I Q x) (hinv_x : Inv x) :
     let I' : β → Prop := fun z' => ∃ z, z' = emb z ∧ I z ∧ Inv z
     let Q' : β → Prop := fun z' => ∃ z, z' = emb z ∧ Q z ∧ Inv z
     let μ' : β → PMF β := Function.extend emb (fun z => (μ_body z).map emb) PMF.pure
     let T' : β → ℝ≥0∞ := Function.extend emb (fun z => (K : ℝ≥0∞) * T_body z) (fun _ => 0)
     (∀ z', I' z' → hB' z' → G_body z' (μ' z') (T' z')) ∧
     (∀ z', I' z' → hB' z' → T' z' ≤ K * B_body) ∧
-    (∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, sB I' Q' y') ∧
+    (∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, PMF.LoopStateInv hB' I' Q' y') ∧
     (∀ z', I' z' → hB' z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬hB' y'}) ∧
-    sB I' Q' (emb x) ∧ exB μ' (emb x) = (exA μ_body x).map emb ∧
-    ∀ y ∈ (exA μ_body x).support, Inv y := by
+    PMF.LoopStateInv hB' I' Q' (emb x) ∧
+    PMF.loopExit hB' μ' (emb x) = (PMF.loopExit hA μ_body x).map emb ∧
+    ∀ y ∈ (PMF.loopExit hA μ_body x).support, Inv y := by
   classical
   intro I' Q' μ' T'
   have hμ : ∀ z, μ' (emb z) = (μ_body z).map emb := fun z => emb_inj.extend_apply _ _ z
   have hinv_I : ∀ z, I z → hA z → Inv z → ∀ y ∈ (μ_body z).support, Inv y :=
     fun z hI hc hIz => (ih_body z hI hc hIz).2
-  have hinv' : ∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, sB I' Q' y' := by
+  have hinv' : ∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, PMF.LoopStateInv hB' I' Q' y' := by
     rintro z' ⟨z, rfl, hI, hIz⟩ hc y' hy'
     rw [hμ z, PMF.mem_support_map_iff] at hy'
     rcases hy' with ⟨y, hy, rfl⟩
     have hyI := hinv_I z hI ((hcond z).mp hc) hIz y hy
-    rcases L.stateInv_iff.mp (hinv z hI ((hcond z).mp hc) y hy) with ⟨hyc, hyI'⟩ | ⟨hyc, hyQ⟩
-    · exact L'.stateInv_iff.mpr (Or.inl ⟨(hcond y).mpr hyc, y, rfl, hyI', hyI⟩)
-    · exact L'.stateInv_iff.mpr (Or.inr ⟨mt (hcond y).mp hyc, y, rfl, hyQ, hyI⟩)
+    rcases hinv z hI ((hcond z).mp hc) y hy with ⟨hyc, hyI'⟩ | ⟨hyc, hyQ⟩
+    · exact Or.inl ⟨(hcond y).mpr hyc, y, rfl, hyI', hyI⟩
+    · exact Or.inr ⟨mt (hcond y).mp hyc, y, rfl, hyQ, hyI⟩
   have hpx' : ∀ z', I' z' → hB' z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬hB' y'} := by
     rintro z' ⟨z, rfl, hI, _⟩ hc
     rw [hμ z, PMF.toOuterMeasure_map_apply]
     simpa only [Set.preimage_ofPred_eq, hcond] using hp_exit z hI ((hcond z).mp hc)
-  have hst' : sB I' Q' (emb x) := by
-    rcases L.stateInv_iff.mp hx with ⟨hc, hI⟩ | ⟨hc, hQ⟩
-    · exact L'.stateInv_iff.mpr (Or.inl ⟨(hcond x).mpr hc, x, rfl, hI, hinv_x⟩)
-    · exact L'.stateInv_iff.mpr (Or.inr ⟨mt (hcond x).mp hc, x, rfl, hQ, hinv_x⟩)
+  have hst' : PMF.LoopStateInv hB' I' Q' (emb x) :=
+    hx.imp (fun ⟨hc, hI⟩ => ⟨(hcond x).mpr hc, x, rfl, hI, hinv_x⟩)
+      (fun ⟨hc, hQ⟩ => ⟨mt (hcond x).mp hc, x, rfl, hQ, hinv_x⟩)
   refine ⟨fun z' ⟨z, hzeq, hI, hIz⟩ hc => ?_, fun z' ⟨z, hzeq, hI, _⟩ hc => ?_, hinv', hpx',
-      hst', ?_, fun y hy => ?_⟩
+    hst', PMF.loopExit_map (cond := hA) (cond' := hB') hcond (fun z _ => hμ z) x, fun y hy => ?_⟩
   · subst hzeq
     dsimp only [T']
     rw [emb_inj.extend_apply _ _ z, hμ]
@@ -894,25 +824,8 @@ private theorem loopExit_geom_lift {α β : Type} {hA sA itA exA hB' sB itB exB}
     dsimp only [T']
     rw [emb_inj.extend_apply _ _ z]
     exact mul_le_mul_of_nonneg_left (hB z hI ((hcond z).mp hc)) (by positivity)
-  · ext y'
-    rw [L'.exit_apply hp_pos hp_top hinv' hpx' hst']
-    by_cases hy' : ∃ y, emb y = y'
-    · obtain ⟨y, rfl⟩ := hy'
-      rw [PMF.map_apply_of_injective _ emb_inj, L.exit_apply hp_pos hp_top hinv hp_exit hx]
-      refine iSup_congr fun k => ?_
-      rw [loopIter_map_gen L L' emb hcond μ_body μ' hμ k x, Set.indicator_apply,
-        Set.indicator_apply]
-      simp only [Set.mem_ofPred_eq, hcond y, PMF.map_apply_of_injective _ emb_inj]
-    · have hz : ∀ p : PMF α, (p.map emb) y' = 0 := fun p =>
-        (PMF.apply_eq_zero_iff _ _).mpr fun h => by
-          rcases (PMF.mem_support_map_iff _ _ _).1 h with ⟨y, _, rfl⟩
-          exact hy' ⟨y, rfl⟩
-      rw [hz, ← nonpos_iff_eq_zero, iSup_le_iff]
-      intro k
-      rw [loopIter_map_gen L L' emb hcond μ_body μ' hμ k x, Set.indicator_apply]
-      split_ifs <;> simp [hz]
-  · obtain ⟨k, hk⟩ := L.mem_support_exit hp_pos hp_top hinv hp_exit hx hy
-    exact loopIter_support_gen L Inv hinv hinv_I k x hx hinv_x y hk
+  · obtain ⟨_, k, hk⟩ := PMF.mem_support_loopExit hp_pos hinv hp_exit hx hy
+    exact PMF.loopIter_support_of_preserves hinv hinv_I k hx hinv_x y hk
 
 private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {cond : Cond r}
     {body' : Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
@@ -924,16 +837,17 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
       ExecCodeDist w body' (emb z) ((μ_body z).map emb) ((K : ℝ≥0∞) * T_body z) ∧
         ∀ y ∈ (μ_body z).support, Inv y)
     (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z →
+      ∀ y ∈ (μ_body z).support, PMF.LoopStateInv cond.Holds I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
-    (hx : LoopStateInv cond I Q x) (hinv_x : Inv x) :
+    (hx : PMF.LoopStateInv cond.Holds I Q x) (hinv_x : Inv x) :
     ExecCodeDist w (.loop (cond.rename liftReg) body') (emb x)
-      ((loopExitPMF cond μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
-      ∀ y ∈ (loopExitPMF cond μ_body x).support, Inv y := by
-  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift (loopSpec_data cond)
-    (loopSpec_data (cond.rename liftReg)) emb emb_inj Inv (G_body := ExecCodeDist w body')
-    (hcond cond) hp_pos hp_top ih_body hB hinv hp_exit hx hinv_x
+      ((PMF.loopExit cond.Holds μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
+      ∀ y ∈ (PMF.loopExit cond.Holds μ_body x).support, Inv y := by
+  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift cond.Holds
+    (cond.rename liftReg).Holds emb emb_inj Inv (G_body := ExecCodeDist w body')
+    (hcond cond) hp_pos ih_body hB hinv hp_exit hx hinv_x
   exact ⟨(ExecCodeDist.loop_geometric _ _ hp_pos hp_top hbody' hB' hinv' hpx' hx').congr_dist
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
@@ -1093,18 +1007,21 @@ private theorem expandRCode_loop_geometric {B' : Basis} {r r' w L_peak L_peak' K
     (ih_body : ∀ z, I z → cond.Holds z.toData → Inv z → ExecRCodeDist w body' (embR z)
       ((μ_body z).map embR) ((K : ℝ≥0∞) * T_body z) L_peak' ∧ ∀ y ∈ (μ_body z).support, Inv y)
     (hB : ∀ z, I z → cond.Holds z.toData → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z.toData →
       p_exit ≤ (μ_body z).toOuterMeasure {y : RData r | ¬cond.Holds y.toData})
     (hQ_fr : ∀ z, ¬cond.Holds z.toData → Q z → z.frontier ≤ L_peak)
-    (hx : RLoopStateInv cond I Q x) (hinv_x : Inv x) : ExecRCodeDist w
-      (.loop (cond.rename liftReg) body') (embR x) ((loopExitRPMF cond μ_body x).map embR)
+    (hx : PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q x) (hinv_x : Inv x) : ExecRCodeDist w
+      (.loop (cond.rename liftReg) body') (embR x)
+      ((PMF.loopExit (fun u => cond.Holds u.toData) μ_body x).map embR)
       ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) L_peak' ∧
-      ∀ y ∈ (loopExitRPMF cond μ_body x).support, Inv y := by
-  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift (loopSpec_rdata cond)
-    (loopSpec_rdata (cond.rename liftReg)) embR embR_inj Inv
+      ∀ y ∈ (PMF.loopExit (fun u => cond.Holds u.toData) μ_body x).support, Inv y := by
+  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift
+    (fun z : RData r => cond.Holds z.toData)
+    (fun z : RData r' => (cond.rename liftReg).Holds z.toData) embR embR_inj Inv
     (G_body := fun z' μ' T' => ExecRCodeDist w body' z' μ' T' L_peak')
-    (hcond cond) hp_pos hp_top ih_body hB hinv hp_exit hx hinv_x
+    (hcond cond) hp_pos ih_body hB hinv hp_exit hx hinv_x
   have hQ_fr' : ∀ z', ¬(cond.rename liftReg).Holds z'.toData → (∃ z, z' = embR z ∧ Q z ∧ Inv z) →
       z'.frontier ≤ L_peak' := fun z' hc ⟨z, hzeq, hQ, _⟩ => by
     subst hzeq

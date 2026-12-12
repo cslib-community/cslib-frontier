@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
-public import CslibFrontier.Crypto.Game
-public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 
 /-!
 # Pure-state semantics of closed quantum runs
@@ -40,11 +39,8 @@ programs of the same shape that differ in some unitaries, for example oracle gat
 **Mixed initial states.** The output law is affine in the initial density matrix
 (`map_fst_runWith_closedHandler_mixture`, `QMachine.run_mixture`). Every device state is a finite
 mixture of pure states, by the spectral decomposition of its density matrix
-(`exists_density_eq_sum_pureDeviceState`), so a bound on runs from every pure state is a bound on
-runs from every state (`map_fst_runWith_closedHandler_of_pure`,
-`advantage_runWith_closedHandler_le_of_pure`, `QMachine.advantage_run_le_of_pure`). The reduction
-uses the spectral decomposition, not a purification: it needs no reference register beyond `Ref`,
-and the runs from the pure states are runs of the same programs on the same device.
+(`exists_density_eq_sum_pureDeviceState`). The resulting mixture reproduces the output law of
+each program on the same device and reference register (`QMachine.run_eq_bind_pure`).
 
 ## Main definitions
 
@@ -62,10 +58,8 @@ and the runs from the pure states are runs of the same programs on the same devi
 * `map_fst_runWith_closedHandler_mixture`, `QMachine.run_mixture`: closed runs are affine in the
   initial density matrix.
 * `exists_density_eq_sum_pureDeviceState`: every device state is a finite mixture of pure states.
-* `map_fst_runWith_closedHandler_eq_bind_pure`, `map_fst_runWith_closedHandler_of_pure`,
+* `map_fst_runWith_closedHandler_eq_bind_pure`,
   `QMachine.run_eq_bind_pure`: closed runs from any state are mixtures of runs from pure states.
-* `advantage_runWith_closedHandler_le_of_pure`, `QMachine.advantage_run_le_of_pure`: a
-  distinguishing bound from every pure state holds from every state.
 -/
 
 
@@ -75,21 +69,6 @@ namespace Cslib.Crypto.Protocols.UC.Quantum
 
 open Cslib.Quantum Matrix
 open scoped ENNReal NNReal Kronecker ComplexOrder
-
-/-- A call followed by a continuation is a node of the program tree. Rewriting with this puts a
-program written in `do` notation in the form that the equations of `History` apply to. -/
-theorem _root_.Cslib.ProbOracleComp.query_bind_eq_liftBind {Query : Type} {spec : Query → Type}
-    {β : Type} (q : Query) (cont : spec q → ProbOracleComp spec β) :
-    ProbOracleComp.query q >>= cont =
-      (PFunctor.FreeM.liftBind (Sum.inr q) cont : ProbOracleComp spec β) :=
-  rfl
-
-/-- A call alone is a node of the program tree whose continuation returns the reply. -/
-theorem _root_.Cslib.ProbOracleComp.query_eq_liftBind {Query : Type} {spec : Query → Type}
-    (q : Query) :
-    ProbOracleComp.query (spec := spec) q =
-      (PFunctor.FreeM.liftBind (Sum.inr q) PFunctor.FreeM.pure : ProbOracleComp spec (spec q)) :=
-  rfl
 
 /-- The ports of a closed register with wires `V`: its device, and no other port. `closedHandler V`
 answers them. -/
@@ -161,8 +140,7 @@ namespace History
 
 These are stated on the nodes `PFunctor.FreeM.pure` and `PFunctor.FreeM.liftBind` of the program
 tree, which `simp` rewrites to `pure` and `PFunctor.FreeM.lift _ >>= _`. They are therefore not
-`simp` lemmas: use them by name, after rewriting a `do` program with
-`ProbOracleComp.query_bind_eq_liftBind` and `ProbOracleComp.query_eq_liftBind`. -/
+`simp` lemmas: use them by name on the corresponding program nodes. -/
 
 section Steps
 
@@ -301,55 +279,27 @@ end History
 /-! ### Matrix lemmas -/
 
 /-- Conjugating by a product on the first factor conjugates by each factor in turn. -/
-theorem densityConj_mul_kronecker_one {ι κ : Type} [Fintype ι] [Fintype κ] [DecidableEq κ]
+private theorem densityConj_mul_kronecker_one {ι κ : Type} [Fintype ι] [Fintype κ] [DecidableEq κ]
     (A B : Matrix ι ι ℂ) (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
     densityConj ((A * B) ⊗ₖ (1 : Matrix κ κ ℂ)) ρ =
       densityConj (A ⊗ₖ (1 : Matrix κ κ ℂ)) (densityConj (B ⊗ₖ (1 : Matrix κ κ ℂ)) ρ) := by
   rw [← densityConj_mul, ← mul_kronecker_mul, Matrix.mul_one]
 
 /-- Conjugating a positive matrix keeps its trace real and nonnegative. -/
-theorem re_trace_densityConj_nonneg {ι ι' : Type} [Fintype ι] [Fintype ι'] (A : Matrix ι' ι ℂ)
+private theorem re_trace_densityConj_nonneg {ι ι' : Type} [Fintype ι] [Fintype ι']
+    (A : Matrix ι' ι ℂ)
     {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) : 0 ≤ (densityConj A ρ).trace.re := by
   rw [densityConj_apply]
   exact (Complex.nonneg_iff.mp (hρ.mul_mul_conjTranspose_same A).trace_nonneg).1
 
-/-- A classical readout branch is the conjugation by its outcome projector. -/
-theorem classicalDensityBranch_eq_densityConj {ι A : Type} [Fintype ι] [DecidableEq ι]
-    [DecidableEq A] (f : ι → A) (y : A) (ρ : Matrix ι ι ℂ) :
-    classicalDensityBranch f y ρ = densityConj (outcomeProjection f y) ρ := by
-  ext i j
-  rw [classicalDensityBranch_apply, densityConj_apply, outcomeProjection_conjTranspose,
-    outcomeProjection_eq_diagonal]
-  by_cases hi : f i = y <;> by_cases hj : f j = y <;> simp [diagonal_mul, mul_diagonal, hi, hj]
-
 /-- A unitary on the first factor preserves the trace. -/
-theorem trace_densityConj_unitary_kronecker_one {ι κ : Type} [Fintype ι] [DecidableEq ι]
+private theorem trace_densityConj_unitary_kronecker_one {ι κ : Type} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (U : unitaryGroup ι ℂ) (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
     (densityConj ((U : Matrix ι ι ℂ) ⊗ₖ (1 : Matrix κ κ ℂ)) ρ).trace = ρ.trace := by
   have hU : (U : Matrix ι ι ℂ)ᴴ * U = 1 := by
     simpa only [star_eq_conjTranspose] using UnitaryGroup.star_mul_self U
   rw [densityConj_apply, trace_mul_cycle, conjTranspose_kronecker, conjTranspose_one,
     ← mul_kronecker_mul, hU, Matrix.one_mul, one_kronecker_one, Matrix.one_mul]
-
-/-- A matrix on the first factor acts on a product vector through its first factor. -/
-theorem kronecker_one_toEuclideanLin_prodState {ι κ : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype κ] [DecidableEq κ] (K : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι)
-    (φ : EuclideanSpace ℂ κ) :
-    (K ⊗ₖ (1 : Matrix κ κ ℂ)).toEuclideanLin (prodState ψ φ) =
-      prodState (K.toEuclideanLin ψ) φ := by
-  ext p
-  simp only [Matrix.toEuclideanLin, Matrix.toLpLin_apply, prodState_apply]
-  rw [show (prodState ψ φ).ofLp = (fun q => ψ.ofLp q.1 * φ.ofLp q.2) from
-    funext (prodState_apply ψ φ)]
-  simpa only [Matrix.one_mulVec] using
-    congrFun (kronecker_mulVec_mul K (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
-
-/-- The norm of a matrix on the first factor applied to a product vector. -/
-theorem norm_kronecker_one_toEuclideanLin_prodState {ι κ : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype κ] [DecidableEq κ] (K : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι)
-    (φ : EuclideanSpace ℂ κ) :
-    ‖(K ⊗ₖ (1 : Matrix κ κ ℂ)).toEuclideanLin (prodState ψ φ)‖ = ‖K.toEuclideanLin ψ‖ * ‖φ‖ := by
-  rw [kronecker_one_toEuclideanLin_prodState, norm_prodState]
 
 /-! ### Pure device states -/
 
@@ -388,15 +338,7 @@ theorem exists_density_eq_sum_pureDeviceState {N : ℕ} {Ref : Type} [Fintype Re
     fun i => hA.eigenvectorBasis i, fun i => hA.eigenvectorBasis.orthonormal.1 i, ?_⟩
   · rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => hnn i, hsum, ENNReal.ofReal_one]
   · simp only [PMF.ofFintype_apply, ENNReal.toReal_ofReal (hnn _), pureDeviceState_density]
-    conv_lhs => rw [hA.spectral_theorem]
-    ext a b
-    simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.star_apply,
-      IsHermitian.eigenvectorUnitary_apply, Matrix.diagonal_apply, Function.comp_apply,
-      Matrix.sum_apply, Matrix.smul_apply, pureState_apply, mul_ite, mul_zero,
-      Finset.sum_ite_eq', Finset.mem_univ, ite_true, Complex.real_smul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [RCLike.ofReal_eq_complex_ofReal, RCLike.star_def]
-    ring
+    simpa only [Complex.coe_smul] using hermitian_eq_sum_pureState hA
 
 /-! ### The path form of a closed run -/
 
@@ -538,24 +480,15 @@ private theorem map_fst_runWith_eq_mass (Y : ProbOracleComp (ClosedPorts V) α) 
           (fun y t => (ProbOracleComp.runWith (closedHandler V) (cont y) t).map Prod.fst),
         PMF.bindOnSupport_apply, tsum_fintype, mass_measure]
       refine Finset.sum_congr rfl fun x _ => ?_
-      have hp := map_measureDensity_basis_apply
-        ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) s.density
-        s.isDensityMatrix x
       split_ifs with h0
       · rw [h0, zero_mul, classicalDensityBranch_eq_zero_of_not_mem_support _ _ s.isDensityMatrix x
           (by rw [PMF.mem_support_iff, not_not]; exact h0), mass_zero]
       · dsimp only
         rw [ih x _ b]
         dsimp only
-        rw [hp]
-        set t := (classicalDensityBranch
-          ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) x
-            s.density).trace.re
-        have ht : 0 < t := by
-          rw [hp] at h0
-          exact lt_of_not_ge fun hle => h0 (ENNReal.ofReal_eq_zero.mpr hle)
-        rw [normalizeDensity_apply, mass_smul _ (inv_nonneg.mpr ht.le), ← mul_assoc,
-          ← ENNReal.ofReal_mul ht.le, mul_inv_cancel₀ ht.ne', ENNReal.ofReal_one, one_mul]
+        conv_rhs =>
+          rw [← measureDensity_smul_normalize_classicalDensityBranch _ _ s.isDensityMatrix x]
+        rw [mass_smul _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
 
 /-- **The path form of a closed run**: from a device state with density matrix `ρ`, the output is
 `b` with probability `∑ h, [output h = b] · weight h · tr ((K_h ⊗ 1) ρ (K_h ⊗ 1)ᴴ)`, the sum over
@@ -600,52 +533,19 @@ theorem History.sum_weight_mul_trace (Y : ProbOracleComp (ClosedPorts V) α) :
     rcases q with n | ⟨k, w, U | _⟩ | ⟨⟨⟩, _⟩
     · rw [History.sum_sample]
       have hn : ((n : ℂ) + 1) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero n
-      have hi : ∀ i, ∑ h : History (cont i),
-          (History.weight (PFunctor.FreeM.liftBind (Sum.inl n) cont :
-            ProbOracleComp (ClosedPorts V) α) ⟨i, h⟩ : ℂ) *
-            (densityConj (History.kraus (PFunctor.FreeM.liftBind (Sum.inl n) cont :
-              ProbOracleComp (ClosedPorts V) α) ⟨i, h⟩ ⊗ₖ (1 : Matrix Ref Ref ℂ)) ρ).trace =
-          ((n : ℂ) + 1)⁻¹ * ρ.trace := by
-        intro i
-        rw [← ih i ρ, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun h _ => ?_
-        rw [History.weight_sample, History.kraus_sample, Complex.ofReal_mul, mul_assoc]
-        push_cast
-        rfl
-      rw [Finset.sum_congr rfl fun i _ => hi i, Finset.sum_const, Finset.card_univ,
-        Fintype.card_fin, nsmul_eq_mul, ← mul_assoc]
+      simp_rw [History.weight_sample, History.kraus_sample, Complex.ofReal_mul, mul_assoc,
+        ← Finset.mul_sum, ih]
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       push_cast
-      rw [mul_inv_cancel₀ hn, one_mul]
+      rw [← mul_assoc, inv_mul_cancel₀ hn, one_mul]
     · rw [History.sum_unitary]
-      have hh : ∀ h : History (cont ()),
-          (History.weight (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩)) cont :
-            ProbOracleComp (ClosedPorts V) α) h : ℂ) *
-            (densityConj (History.kraus (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-              ⟨k, w, .unitary U⟩)) cont : ProbOracleComp (ClosedPorts V) α) h ⊗ₖ
-                (1 : Matrix Ref Ref ℂ)) ρ).trace =
-          (History.weight (cont ()) h : ℂ) *
-            (densityConj (History.kraus (cont ()) h ⊗ₖ (1 : Matrix Ref Ref ℂ))
-              (densityConj ((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
-                Matrix _ _ ℂ) ⊗ₖ (1 : Matrix Ref Ref ℂ)) ρ)).trace := by
-        intro h
-        rw [History.weight_unitary, History.kraus_unitary, densityConj_mul_kronecker_one]
-      rw [Finset.sum_congr rfl fun h _ => hh h, ih (), trace_densityConj_unitary_kronecker_one]
+      simp_rw [History.weight_unitary, History.kraus_unitary, densityConj_mul_kronecker_one]
+      rw [ih (), trace_densityConj_unitary_kronecker_one]
     · rw [History.sum_measure]
-      have hx : ∀ x : Fin k → Bool, ∑ h : History (cont x),
-          (History.weight (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) cont :
-            ProbOracleComp (ClosedPorts V) α) ⟨x, h⟩ : ℂ) *
-            (densityConj (History.kraus (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-              ⟨k, w, .measure⟩)) cont : ProbOracleComp (ClosedPorts V) α) ⟨x, h⟩ ⊗ₖ
-                (1 : Matrix Ref Ref ℂ)) ρ).trace =
-          (classicalDensityBranch
-            ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) x
-              ρ).trace := by
-        intro x
-        rw [← ih x]
-        refine Finset.sum_congr rfl fun h _ => ?_
-        rw [History.weight_measure, History.kraus_measure, densityConj_mul_kronecker_one,
-          classicalDensityBranch_eq_densityConj, outcomeProjection_comp_fst]
-      rw [Finset.sum_congr rfl fun x _ => hx x, sum_trace_classicalDensityBranch]
+      simp_rw [History.weight_measure, History.kraus_measure, densityConj_mul_kronecker_one, ih]
+      simpa only [classicalDensityBranch_eq_densityConj, outcomeProjection_comp_fst] using
+        sum_trace_classicalDensityBranch
+          ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) ρ
 
 /-- **The norm identity**: weighted by their samples, the squared norms of the images of a vector
 under the Kraus operators of the histories add up to its squared norm. -/
@@ -703,35 +603,6 @@ theorem map_fst_runWith_closedHandler_eq_bind_pure (s : DeviceState (Wires.card 
   obtain ⟨p, φ, hφ, hs⟩ := exists_density_eq_sum_pureDeviceState s
   exact ⟨p, φ, hφ, fun Y => map_fst_runWith_closedHandler_mixture Y p _ s hs⟩
 
-/-- **Bounds from pure states**: a property of output laws that holds from every pure state, and
-is closed under finite mixtures, holds from every state. -/
-theorem map_fst_runWith_closedHandler_of_pure (Y : ProbOracleComp (ClosedPorts V) α)
-    {P : PMF α → Prop}
-    (hpure : ∀ (ψ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (hψ : ‖ψ‖ = 1),
-      P ((ProbOracleComp.runWith (closedHandler V) Y (pureDeviceState ψ hψ)).map Prod.fst))
-    (hmix : ∀ (p : PMF ((Fin (Wires.card V) → Bool) × Ref))
-      (L : (Fin (Wires.card V) → Bool) × Ref → PMF α), (∀ i, P (L i)) → P (p.bind L))
-    (s : DeviceState (Wires.card V) Ref Unit) :
-    P ((ProbOracleComp.runWith (closedHandler V) Y s).map Prod.fst) := by
-  obtain ⟨p, φ, hφ, h⟩ := map_fst_runWith_closedHandler_eq_bind_pure s
-  rw [h Y]
-  exact hmix p _ fun i => hpure (φ i) (hφ i)
-
-/-- **Distinguishing bounds from pure states**: if two closed programs are `ε`-close from every
-pure state, they are `ε`-close from every state. -/
-theorem advantage_runWith_closedHandler_le_of_pure (Y₁ Y₂ : ProbOracleComp (ClosedPorts V) Bool)
-    {ε : ℝ≥0}
-    (h : ∀ (ψ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (hψ : ‖ψ‖ = 1),
-      Game.advantage
-        ((ProbOracleComp.runWith (closedHandler V) Y₁ (pureDeviceState ψ hψ)).map Prod.fst)
-        ((ProbOracleComp.runWith (closedHandler V) Y₂ (pureDeviceState ψ hψ)).map Prod.fst) ≤ ε)
-    (s : DeviceState (Wires.card V) Ref Unit) :
-    Game.advantage ((ProbOracleComp.runWith (closedHandler V) Y₁ s).map Prod.fst)
-      ((ProbOracleComp.runWith (closedHandler V) Y₂ s).map Prod.fst) ≤ ε := by
-  obtain ⟨p, φ, hφ, hY⟩ := map_fst_runWith_closedHandler_eq_bind_pure s
-  rw [hY Y₁, hY Y₂]
-  exact Game.advantage_bind_le_nnreal p _ _ fun i => h (φ i) (hφ i)
-
 end Run
 
 /-! ### Machines -/
@@ -767,22 +638,6 @@ theorem run_eq_bind_pure (ρ : DeviceState (Wires.card WZ) Ref Unit) :
         M.run Z ρ = p.bind fun i => M.run Z (pureDeviceState (φ i) (hφ i)) := by
   obtain ⟨p, φ, hφ, hρ⟩ := exists_density_eq_sum_pureDeviceState ρ
   exact ⟨p, φ, hφ, fun M Z => run_mixture M Z p _ ρ hρ⟩
-
-/-- **Distinguishing runs from pure states**: if two runs on the same program wires are `ε`-close
-from every pure state of those wires, they are `ε`-close from every state. -/
-theorem advantage_run_le_of_pure {O₁ O₂ : Type} [Wires O₁] [Wires O₂] {ιE₁ ιE₂ : Type}
-    {LE₁ : ιE₁ → Type} {E₁ : ιE₁ → Type} {LE₂ : ιE₂ → Type} {E₂ : ιE₂ → Type}
-    (M₁ : QMachine O₁ (fun _ : Empty => Empty) OracleSpec.empty LE₁ E₁)
-    (M₂ : QMachine O₂ (fun _ : Empty => Empty) OracleSpec.empty LE₂ E₂)
-    (Z₁ : ProbOracleComp (QPorts WZ LE₁ E₁) Bool) (Z₂ : ProbOracleComp (QPorts WZ LE₂ E₂) Bool)
-    {ε : ℝ≥0}
-    (h : ∀ (ψ : EuclideanSpace ℂ ((Fin (Wires.card WZ) → Bool) × Ref)) (hψ : ‖ψ‖ = 1),
-      Game.advantage (M₁.run Z₁ (pureDeviceState ψ hψ)) (M₂.run Z₂ (pureDeviceState ψ hψ)) ≤ ε)
-    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    Game.advantage (M₁.run Z₁ ρ) (M₂.run Z₂ ρ) ≤ ε := by
-  obtain ⟨p, φ, hφ, hρ⟩ := run_eq_bind_pure ρ
-  rw [hρ M₁ Z₁, hρ M₂ Z₂]
-  exact Game.advantage_bind_le_nnreal p _ _ fun i => h (φ i) (hφ i)
 
 end QMachine
 

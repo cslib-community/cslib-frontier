@@ -2109,7 +2109,7 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
     refine binom_expect_le_neg_half hp0 hp1 hα (filter_subset _ _)
       (by
         rw [← hexp_t]
-        exact Cslib.sum_filter_le_sub_choose_mul_pow_le n hp0 hp1 ht_nonneg)
+        exact Cslib.sum_filter_le_sub_choose_mul_pow_le n hn hp0 hp1 ht_nonneg)
       (fun k _ => (hh_bd _).2) fun k hk hkb => ?_
     have hnot : ¬ t ≤ (k : ℝ) - (n : ℝ) * p := fun hc => hkb (mem_filter.mpr ⟨hk, hc⟩)
     have hnp : (n : ℝ) * p = (n : ℝ) / 2 - (n : ℝ) * w₀ / 2 := by
@@ -2135,7 +2135,7 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
       refine binom_expect_le_neg_half hp0 hp1 hα (filter_subset _ _)
         (by
           rw [← hexp_t]
-          exact Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hp0 hp1 ht_nonneg)
+          exact Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hn hp0 hp1 ht_nonneg)
         (fun k _ => by linarith [(hh_bd (prefixBitString n k)).1]) fun k hk hkb => ?_
       have hnot : ¬ t ≤ (n : ℝ) * p - (k : ℝ) := fun hc => hkb (mem_filter.mpr ⟨hk, hc⟩)
       have hnp : (n : ℝ) * p = (n : ℝ) / 2 + (n : ℝ) * w₀ / 2 := by

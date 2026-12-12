@@ -16,7 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 # Word-Level Execution of $\text{OT}_1^4$-Hybrid Protocols
 
 This module runs an `ot14Spec`-hybrid protocol as a word-level oracle program in
-`Cslib.Probability.WordOracleComp Unit (List Bool)`: each typed `ot14Spec` query becomes a 6-bit
+`Cslib.Probability.FunctionOracleComp Unit (List Bool)`: each typed `ot14Spec` query becomes a 6-bit
 word query to `ot14WordHandler`, whose 1-bit reply prefix is decoded back to the typed answer.
 The bridge lemma `Protocol.eval_runEncoded_eq_evalWith_map` identifies the word-level run with the
 typed execution `Protocol.evalWith ot14World`. It also defines the word-encoded randomized
@@ -29,11 +29,11 @@ compiles.
   `Cslib.Crypto.Protocols.MPC.wordRandomizedFunctionality`: word-encoded `m`-party randomized
   functionality family induced by `F : α × List Bool → List Bool`.
 * `Cslib.Crypto.Protocols.MPC.encodeOT14Query`, `Cslib.Crypto.Protocols.MPC.ot14WordHandler`,
-  `Cslib.Crypto.Protocols.MPC.decodeOT14Reply`: 6-bit query encoding and stateful word-oracle
+  `Cslib.Crypto.Protocols.MPC.decodeOT14Reply`: 6-bit query encoding and stateful function-oracle
   handler for `ot14World` (Section 7.3.2, Eq. 7.20, p. 640).
 * `Cslib.Crypto.Protocols.MPC.Steps.runEncoded`, `Cslib.Crypto.Protocols.MPC.Protocol.runEncoded`,
   `Cslib.Crypto.Protocols.MPC.encodeViewsAndOutputs`: generic word-level protocol runner in
-  `WordOracleComp Unit (List Bool)`.
+  `FunctionOracleComp Unit (List Bool)`.
 
 ## Main results
 
@@ -83,7 +83,7 @@ bits `(fin4ToBoolPair (q 1)).1, (fin4ToBoolPair (q 1)).2`. -/
 @[expose] def encodeOT14Query (q : (s : Fin 2) → ot14Spec.Query () s) : List Bool :=
   [q 0 0, q 0 1, q 0 2, q 0 3, (fin4ToBoolPair (q 1)).1, (fin4ToBoolPair (q 1)).2]
 
-/-- Stateful word-oracle handler realizing `ot14World` on 6-bit requests produced by
+/-- Stateful function-oracle handler realizing `ot14World` on 6-bit requests produced by
 `encodeOT14Query`: returns the selected sender bit `[req.getD idx false]` while leaving the `Unit`
 state unchanged. -/
 @[expose] noncomputable def ot14WordHandler : Unit × List Bool → StateT Unit PMF (List Bool) :=
@@ -110,7 +110,7 @@ private theorem ot14WordHandler_encodeOT14Query (q : (s : Fin 2) → ot14Spec.Qu
   rcases q 1 with ⟨val, isLt⟩
   interval_cases val <;> rfl
 
-/-- Decode a 1-bit word-oracle reply `rep : List Bool` into an `ot14Spec` answer tuple:
+/-- Decode a 1-bit function-oracle reply `rep : List Bool` into an `ot14Spec` answer tuple:
 returns `()` to slot `0` and `rep.headD false` to slot `1`. -/
 @[expose] def decodeOT14Reply (rep : List Bool) : (s : Fin 2) → ot14Spec.Answer () s :=
   Fin.cases () (fun _ => rep.headD false)
@@ -118,11 +118,11 @@ returns `()` to slot `0` and `rep.headD false` to slot `1`. -/
 @[simp] private theorem ot14Answer_eq (q : (s : Fin 2) → ot14Spec.Query () s) :
     ot14Answer q = Fin.cases () (fun _ => q 0 (q 1)) := rfl
 
-/-- Execute `steps : Steps State Out sc` over `ot14Spec` in `WordOracleComp Unit`, translating each
-`.oracle` round into a 1-bit `ProbOracleComp.query` call with payload `encodeOT14Query`. -/
+/-- Execute `steps : Steps State Out sc` over `ot14Spec` in `FunctionOracleComp Unit`, translating
+each `.oracle` round into a 1-bit `ProbOracleComp.query` call with payload `encodeOT14Query`. -/
 @[expose] def Steps.runEncoded {m : ℕ} {State Out : Fin m → Type} {sc : Schedule m ot14Spec}
     (steps : Steps State Out sc) (st : (i : Fin m) → State i) :
-    WordOracleComp Unit ((i : Fin m) → sc.Received i) :=
+    FunctionOracleComp Unit ((i : Fin m) → sc.Received i) :=
   match steps with
   | .done _ => pure (fun _ => ())
   | .message (sender := sender) send next => do
@@ -150,14 +150,14 @@ party outputs. -/
     ((List.finRange m).map (fun i => encView i (vo.1 i)),
      (List.finRange m).map (fun i => encOut i (vo.2 i)))
 
-/-- Generic word-level execution of `proto.run x` in `WordOracleComp Unit (List Bool)`, translating
-each `ot14Spec` query to a word-oracle call and encoding the resulting `(views, outputs)` pair
-via `(encView, encOut)`. -/
+/-- Generic word-level execution of `proto.run x` in `FunctionOracleComp Unit (List Bool)`,
+translating each `ot14Spec` query to a function-oracle call and encoding the resulting
+`(views, outputs)` pair via `(encView, encOut)`. -/
 @[expose] def Protocol.runEncoded {m : ℕ} {sc : Schedule m ot14Spec} {In Coins Out : Fin m → Type}
     (encView : (i : Fin m) → PartyView In Coins sc i → List Bool)
     (encOut : (i : Fin m) → Out i → List Bool)
     (proto : Protocol m ot14Spec sc In Coins Out) (x : (i : Fin m) → In i) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let r ← ProbOracleComp.sample (OracleComp.pi proto.sampleCoins)
   let recv ← proto.steps.runEncoded (fun i => (x i, r i))
   let views : (i : Fin m) → PartyView In Coins sc i := fun i => ⟨x i, r i, recv i⟩
