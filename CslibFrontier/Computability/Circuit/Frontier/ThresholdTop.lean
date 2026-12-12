@@ -9,18 +9,18 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
-public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Sweep
-public import CslibFrontier.Computability.Communication.QuadFormSignRank
+public import CslibFrontier.Computability.Communication.SignRank
+public import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.DecisionTree.Separable
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Frontier lower bounds for circuits with unbounded-weight threshold tops
@@ -60,20 +60,30 @@ linear threshold units reading all inputs and internal gates):
    by the frontier width and by `|readIn W|` eliminates disconnected-component blowup via the
    convex combination `min (A (s + 1 - n_W)) n_W ≤ (A / (1 + A)) (s + 1)`, yielding agreement at
    most `1/2 + b_n + exp (-γ n)` whenever `s ≤ (1 + 2π / (3 arccos (5/6)) - ε) n`.
-4. **Single-cut sign-rank bound and Forster corollary** (`signRank_thresholdTop_le`,
-   `eventually_lt_innerSize_thresholdTop_hardForm`). Across any single vertex cut `P` of the
-   live network, integer order-ranks shifted by `1/2` factor a sign-representation of a single
-   threshold unit (`t = 1`) through `2 |U|^{|edgeCut P|}` dimensions
-   (`Communication.signRank_le_card_of_mul`), without topological perturbation. Paired with
-   Forster's bilinear theorem (`Forster.lean`) and Lindsey's lemma on the nonconstructively chosen
-   bilinear form `hardForm n`, every `THR ∘ B₂` circuit (including direct input skip-wires)
-   computing `hardForm n` needs more than `(1 + π / (6 arccos (5/6)) - ε) n ≈ 1.893993 n` inner
-   gates.
+4. **Single-cut sign-rank bound** (`signRank_thresholdTop_le`). Across any single vertex cut `P`
+   of the live network, integer order-ranks shifted by `1/2` factor a sign-representation of a
+   single threshold unit (`t = 1`) through `2 |U|^{|edgeCut P|}` dimensions
+   (`Communication.signRank_le_card_of_mul`), without topological perturbation.
+5. **Single-cut bounds for adaptive threshold decision trees**
+   (`card_le_card_pow_edgeCut_mul_leafCount_sq`, `two_pow_cutRank_le_of_thresholdTree_quadForm`,
+   `eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound`,
+   `eventually_lt_innerSize_thresholdTree_hardForm`). On each fixed cut transcript `τ`, every
+   additive real wire-threshold query splits into left and right potentials across
+   `(readIn P, (readIn P)ᶜ)`, turning an arbitrary adaptive wire-threshold decision tree `t` into a
+   `SeparableComparison` tree of the same leaf count. Combining the fiber rectangle decomposition
+   with `DecisionTree.card_mul_le_mul_leafCount_sq` gives `|U|^n ≤ |U|^{|edgeCut P|} R L^2` against
+   any monochromatic-rectangle cap `R`, and `2^{cutRank(M + Mᵀ, readIn P)} ≤ 2^{|edgeCut P|} L^2`
+   for any quadratic form `BitString.quadForm M` over `𝔽₂`. Paired with `layoutBound_pairBound` on
+   the nonconstructively chosen bilinear form `hardForm n`, every fan-in-two program topped with an
+   adaptive threshold decision tree of `L_n = 2^{o(n)}` leaves needs more than
+   `(777773 / 277773 - ε) n ≈ 2.800031 n` inner gates (strictly strengthening the `1.893993 n`
+   single-threshold-top bound `eventually_lt_innerSize_thresholdTop_hardForm`, which now follows
+   as a special case with `L_n = 2`).
 
-The frontier lower-bound extensions to arbitrary-real-weight threshold tops developed here —
-combining order-rank compression on realized state rectangles with componentwise edge peeling, and
-combining cut-wise shifted order-rank factorizations with Forster's theorem on graphs — are
-original to this library.
+The frontier lower-bound extensions to arbitrary-real-weight threshold tops and adaptive threshold
+decision trees developed here — combining order-rank compression on realized state rectangles with
+componentwise edge peeling, cut-wise shifted order-rank factorizations, and cut-wise separable
+decision-tree rectangle bounds — are original to this library.
 
 ## Main definitions
 
@@ -93,9 +103,16 @@ original to this library.
   `Cslib.Circuits.Frontier.eventually_agreement_thresholdTop_le_switched`: average-case `4.575972 n`
   lower bound for `ThresholdTop` circuits.
 * `Cslib.Circuits.Frontier.signRank_le_two_of_isHalfspaceComb_one`,
-  `Cslib.Circuits.Frontier.signRank_thresholdTop_le`,
-  `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTop_hardForm`: single-cut sign-rank
-  bounds and `hardForm` lower bound via Forster's theorem.
+  `Cslib.Circuits.Frontier.signRank_thresholdTop_le`: single-cut sign-rank bounds for
+  `1`-halfspace combinations and single-perceptron threshold tops.
+* `Cslib.Circuits.Frontier.card_le_card_pow_edgeCut_mul_leafCount_sq`,
+  `Cslib.Circuits.Frontier.two_pow_cutRank_le_of_thresholdTree_quadForm`: single-cut leaf-count and
+  quadratic-form cut-rank bounds for adaptive wire-threshold decision trees.
+* `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound`,
+  `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTree_hardForm`,
+  `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTop_hardForm`: asymptotic inner-gate
+  lower bounds on quadratic forms and `hardForm` for adaptive threshold trees (`2.800031 n`) and
+  single-perceptron tops.
 
 ## References
 
@@ -114,7 +131,7 @@ namespace Cslib.Circuits.Frontier
 open Set Filter Asymptotics Real
 open scoped Finset Matrix
 
-universe u v
+universe u v w
 
 /-! ### Two-party halfspace combinations and order-rank compression -/
 
@@ -656,37 +673,68 @@ private theorem cycleRankOn_component_add_ncard_readIn_le {σ : Signature.{v}} {
     ((liveNetwork p (fun _ => False) U).ncard_component_le_ncard_touching_add_one v)).trans_eq
     (by simp [innerSize_liveCircuit_false])
 
+/-- On the unconstrained live network, the fiber of inputs realizing a cut assignment `τ` on
+`edgeCut P` is the combinatorial rectangle of its left and right projections across `readIn P`. -/
+private theorem cutFiber_eq_rectangle {σ : Signature.{v}} {U : Type u} {n g : ℕ}
+    (p : Program σ n g) (I : Interpretation σ U)
+    (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
+    (τ : (liveNetwork p (fun _ => False) U).edgeCut P → U) :
+    {z : Fin n → U | (fun e => p.trace I z e.val.signal.val) = τ} =
+      rectangle ((liveNetwork p (fun _ => False) U).readIn P)
+        {a | ∃ x : Fin n → U,
+          ((liveNetwork p (fun _ => False) U).readIn P).domRestrict x = a ∧
+          (fun e => p.trace I x e.val.signal.val) = τ}
+        {b | ∃ y : Fin n → U,
+          ((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict y = b ∧
+          (fun e => p.trace I y e.val.signal.val) = τ} := by
+  set X := (liveNetwork p (fun _ => False) U).readIn P
+  set Ecut := (liveNetwork p (fun _ => False) U).edgeCut P
+  ext z
+  constructor
+  · intro hz
+    exact ⟨⟨z, rfl, hz⟩, ⟨z, rfl, hz⟩⟩
+  · rintro ⟨⟨x, hxa, hxτ⟩, ⟨y, hyb, hyτ⟩⟩
+    have hcut_xy : EqOn (fun e => p.trace I x e.signal.val)
+        (fun e => p.trace I y e.signal.val) Ecut :=
+      fun e he => (congrFun hxτ ⟨e, he⟩).trans (congrFun hyτ ⟨e, he⟩).symm
+    have hzx : EqOn z x X := domRestrict_eq_domRestrict_iff.mp hxa.symm
+    have hzy : EqOn z y Xᶜ := domRestrict_eq_domRestrict_iff.mp hyb.symm
+    have hsp := (unitLedger p I).trace_of_splice (x := x) (y := y) rfl rfl hcut_xy hzx hzy
+    ext e
+    by_cases hw : e.val.signal.val ∈ wiresIn P
+    · exact ((hsp e.val.signal.val).1 hw).trans (congrFun hxτ e)
+    · exact ((hsp e.val.signal.val).2 hw).trans (congrFun hyτ e)
+
 open Classical in
-/-- On any subset of inputs `R ⊆ univ` all sharing the same edge-cut transcript on `edgeCut P`,
-`T.eval p I` restricts to a `t`-halfspace combination across `(readIn P, (readIn P)ᶜ)`. -/
-private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
-    {n g t : ℕ} (T : ThresholdTop U n g t) (p : Program σ n g) (I : Interpretation σ U)
+/-- Split all scores at once. Representatives of the two projections are chosen separately. -/
+private theorem exists_scores_on_cut {σ : Signature.{v}} {U : Type u} {Q : Type w}
+    {n g : ℕ} (weight : Q → Wire n g → U → ℝ) (bias : Q → ℝ)
+    (p : Program σ n g) (I : Interpretation σ U)
     (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
     (τ : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U) :
-    ∃ f : ((liveNetwork p (fun _ => False) U).readIn P → U) →
-        (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U) → Bool,
-      IsHalfspaceComb t f ∧
+    ∃ (φ : Q → ((liveNetwork p (fun _ => False) U).readIn P → U) → ℝ)
+      (ψ : Q → (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U) → ℝ),
       ∀ z : Fin n → U,
         (fun e => if e ∈ (liveNetwork p (fun _ => False) U).edgeCut P then
           some (p.trace I z e.signal.val) else none) = τ →
-          T.eval p I z = f (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z)
-            (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z) := by
+          ∀ q, bias q + ∑ w : Wire n g, weight q w (p.trace I z w) =
+            φ q (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z) +
+            ψ q (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z) := by
   set X := (liveNetwork p (fun _ => False) U).readIn P
   set Ecut := (liveNetwork p (fun _ => False) U).edgeCut P
   let matchesCut (x : Fin n → U) : Prop :=
     (fun e => if e ∈ Ecut then some (p.trace I x e.signal.val) else none) = τ
-  let φ : Fin t → (X → U) → ℝ := fun r a =>
+  let φ : Q → (X → U) → ℝ := fun r a =>
     if ha : ∃ x : Fin n → U, matchesCut x ∧ X.domRestrict x = a then
-      T.bias r + ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P),
-        T.weight r w (p.trace I (Classical.choose ha) w)
+      bias r + ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P),
+        weight r w (p.trace I (Classical.choose ha) w)
     else 0
-  let ψ : Fin t → (↥Xᶜ → U) → ℝ := fun r b =>
+  let ψ : Q → (↥Xᶜ → U) → ℝ := fun r b =>
     if hb : ∃ y : Fin n → U, matchesCut y ∧ Xᶜ.domRestrict y = b then
       ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P),
-        T.weight r w (p.trace I (Classical.choose hb) w)
+        weight r w (p.trace I (Classical.choose hb) w)
     else 0
-  refine ⟨fun a b => T.combine fun r => decide (φ r a + ψ r b < 0),
-    ⟨T.combine, φ, ψ, fun _ _ => rfl⟩, fun z hz => ?_⟩
+  refine ⟨φ, ψ, fun z hz r => ?_⟩
   have ha : ∃ x : Fin n → U, matchesCut x ∧ X.domRestrict x = X.domRestrict z := ⟨z, hz, rfl⟩
   have hb : ∃ y : Fin n → U, matchesCut y ∧ Xᶜ.domRestrict y = Xᶜ.domRestrict z := ⟨z, hz, rfl⟩
   obtain ⟨hax_cut, hax_dom⟩ := Classical.choose_spec ha
@@ -703,22 +751,63 @@ private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
   have hzx : EqOn z x₀ X := domRestrict_eq_domRestrict_iff.mp hax_dom.symm
   have hzy : EqOn z y₀ Xᶜ := domRestrict_eq_domRestrict_iff.mp hby_dom.symm
   have hsplit := (unitLedger p I).trace_of_splice (x := x₀) (y := y₀) rfl rfl hcut_xy hzx hzy
-  dsimp only [ThresholdTop.eval]
-  congr 1 with r
-  have hsum_eq : T.bias r + ∑ w : Wire n g, T.weight r w (p.trace I z w) =
-      φ r (X.domRestrict z) + ψ r (Xᶜ.domRestrict z) := by
-    simp only [φ, ψ, ha, hb, ↓reduceDIte]
-    have hpart := (Finset.sum_filter_add_sum_filter_not (s := (Finset.univ : Finset (Wire n g)))
-      (p := (· ∈ wiresIn P)) (f := fun w => T.weight r w (p.trace I z w))).symm
-    rw [hpart]
-    have h1 : ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), T.weight r w (p.trace I z w) =
-        ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), T.weight r w (p.trace I x₀ w) :=
-      Finset.sum_congr rfl fun w hw => by rw [(hsplit w).1 (Finset.mem_filter.mp hw).2]
-    have h2 : ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), T.weight r w (p.trace I z w) =
-        ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), T.weight r w (p.trace I y₀ w) :=
-      Finset.sum_congr rfl fun w hw => by rw [(hsplit w).2 (Finset.mem_filter.mp hw).2]
-    rw [h1, h2, add_assoc]
-  rw [hsum_eq]
+  simp only [φ, ψ, ha, hb, ↓reduceDIte]
+  have hpart := (Finset.sum_filter_add_sum_filter_not (s := (Finset.univ : Finset (Wire n g)))
+    (p := (· ∈ wiresIn P)) (f := fun w => weight r w (p.trace I z w))).symm
+  rw [hpart]
+  have h1 : ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), weight r w (p.trace I z w) =
+      ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), weight r w (p.trace I x₀ w) :=
+    Finset.sum_congr rfl fun w hw => by rw [(hsplit w).1 (Finset.mem_filter.mp hw).2]
+  have h2 : ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), weight r w (p.trace I z w) =
+      ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), weight r w (p.trace I y₀ w) :=
+    Finset.sum_congr rfl fun w hw => by rw [(hsplit w).2 (Finset.mem_filter.mp hw).2]
+  rw [h1, h2, add_assoc]
+
+open Classical in
+/-- On a fixed cut transcript, an adaptive wire-threshold decision tree becomes a separable
+comparison tree on the two input projections with identical leaf count and outputs. -/
+private theorem exists_separableTree_on_cut {σ : Signature.{v}} {U : Type u} {Q : Type w}
+    {β : Type*} {n g : ℕ} (t : DecisionTree Q β) (weight : Q → Wire n g → U → ℝ) (bias : Q → ℝ)
+    (p : Program σ n g) (I : Interpretation σ U)
+    (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
+    (τ : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U) :
+    ∃ s : DecisionTree (SeparableComparison
+        ((liveNetwork p (fun _ => False) U).readIn P → U)
+        (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U)) β,
+      s.leafCount = t.leafCount ∧
+      ∀ z : Fin n → U,
+        (fun e => if e ∈ (liveNetwork p (fun _ => False) U).edgeCut P then
+          some (p.trace I z e.signal.val) else none) = τ →
+          s.eval (fun q => q.eval (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z)
+            (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z)) =
+          t.eval (fun q =>
+            decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))) := by
+  obtain ⟨φ, ψ, h⟩ := exists_scores_on_cut weight bias p I P τ
+  let X := (liveNetwork p (fun _ => False) U).readIn P
+  let query : Q → SeparableComparison (X → U) (↥Xᶜ → U) := fun q => ⟨φ q, ψ q, 0⟩
+  refine ⟨t.mapQueries query, DecisionTree.leafCount_mapQueries _ _, fun z hz => ?_⟩
+  simp only [DecisionTree.eval_mapQueries, Function.comp_def, SeparableComparison.eval,
+    query, h z hz]
+
+open Classical in
+/-- On any subset of inputs `R ⊆ univ` all sharing the same edge-cut transcript on `edgeCut P`,
+`T.eval p I` restricts to a `t`-halfspace combination across `(readIn P, (readIn P)ᶜ)`. -/
+private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
+    {n g t : ℕ} (T : ThresholdTop U n g t) (p : Program σ n g) (I : Interpretation σ U)
+    (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
+    (τ : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U) :
+    ∃ f : ((liveNetwork p (fun _ => False) U).readIn P → U) →
+        (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U) → Bool,
+      IsHalfspaceComb t f ∧
+      ∀ z : Fin n → U,
+        (fun e => if e ∈ (liveNetwork p (fun _ => False) U).edgeCut P then
+          some (p.trace I z e.signal.val) else none) = τ →
+          T.eval p I z = f (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z)
+            (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z) := by
+  obtain ⟨φ, ψ, h⟩ := exists_scores_on_cut T.weight T.bias p I P τ
+  refine ⟨fun a b => T.combine fun r => decide (φ r a + ψ r b < 0),
+    ⟨T.combine, φ, ψ, fun _ _ => rfl⟩, fun z hz => ?_⟩
+  simp only [ThresholdTop.eval, h z hz]
 
 /-- The *realized edge count* of a read-once branching program: the sum across steps of the
 number of edges traversed by chosen accepting paths of accepted inputs. -/
@@ -1219,22 +1308,10 @@ theorem signRank_thresholdTop_le {σ : Signature.{v}} {U : Type u} [Fintype U]
   -- Rectangle characterization: `(a ∈ Aset τ ∧ b ∈ Bset τ) ↔ cutVal (glue (a, b)) = τ`.
   have hrect_iff (τ : Ecut → U) (a : X → U) (b : ↥Xᶜ → U) :
       (a ∈ Aset τ ∧ b ∈ Bset τ) ↔ cutVal (glue (a, b)) = τ := by
-    constructor
-    · rintro ⟨⟨x, hxa, hxτ⟩, ⟨y, hyb, hyτ⟩⟩
-      have hcut_xy : EqOn (fun e => p.trace I x e.signal.val)
-          (fun e => p.trace I y e.signal.val) Ecut :=
-        fun e he => (congrFun hxτ ⟨e, he⟩).trans (congrFun hyτ ⟨e, he⟩).symm
-      have hzx : EqOn (glue (a, b)) x X :=
-        domRestrict_eq_domRestrict_iff.mp ((hglue_X a b).trans hxa.symm)
-      have hzy : EqOn (glue (a, b)) y Xᶜ :=
-        domRestrict_eq_domRestrict_iff.mp ((hglue_Xc a b).trans hyb.symm)
-      have hsp := (unitLedger p I).trace_of_splice (x := x) (y := y) rfl rfl hcut_xy hzx hzy
-      ext e
-      by_cases hw : e.val.signal.val ∈ wiresIn P
-      · exact ((hsp e.val.signal.val).1 hw).trans (congrFun hxτ e)
-      · exact ((hsp e.val.signal.val).2 hw).trans (congrFun hyτ e)
-    · intro hτ
-      exact ⟨⟨glue (a, b), hglue_X a b, hτ⟩, ⟨glue (a, b), hglue_Xc a b, hτ⟩⟩
+    have h := (Set.ext_iff.mp (cutFiber_eq_rectangle p I P τ) (glue (a, b))).symm
+    change (X.domRestrict (glue (a, b)) ∈ Aset τ ∧ Xᶜ.domRestrict (glue (a, b)) ∈ Bset τ) ↔
+      cutVal (glue (a, b)) = τ at h
+    rwa [hglue_X, hglue_Xc] at h
   -- For each `τ : Ecut → U`, pick a rank-2 sign-representation on the slice of `τ`.
   let τOpt (τ : Ecut → U) : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U :=
     fun e => if he : e ∈ Ecut then some (τ ⟨e, he⟩) else none
@@ -1290,37 +1367,270 @@ private theorem readIn_compl_liveNetwork {σ : Signature.{v}} {U : Type u} {n g 
   · intro hi
     refine ⟨.signal ⟨.input i, hreach⟩, fun hP => hi ⟨_, hP, hsite⟩, hsite⟩
 
-open Classical in
-private theorem cutRank_hardMatrix_le_of_thresholdTop_eval {σ : Signature.{v}} {n g : ℕ}
-    {T : ThresholdTop Bool n g 1} {p : Program σ n g} {I : Interpretation σ Bool}
-    (hTeval : ∀ x, T.eval p I x = hardForm n x)
+/-- **Single-cut leaf-count bound for adaptive threshold trees.** Across any vertex cut `P` of
+`liveNetwork p (fun _ => False) U`, if every monochromatic rectangle across
+`(readIn P, (readIn P)ᶜ)` for an adaptive real-weighted wire-threshold decision tree `t` has
+cardinality at most `R`, then `|U|^n ≤ |U|^{|edgeCut P|} · R · t.leafCount^2`. -/
+theorem card_le_card_pow_edgeCut_mul_leafCount_sq {σ : Signature.{v}} {U : Type u} [Finite U]
+    {Q : Type w} {β : Type*} {n g : ℕ} (t : DecisionTree Q β)
+    (weight : Q → Wire n g → U → ℝ) (bias : Q → ℝ)
+    (p : Program σ n g) (I : Interpretation σ U)
+    (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False)))) {R : ℕ}
+    (hR : ∀ (A : Set ((liveNetwork p (fun _ => False) U).readIn P → U))
+      (B : Set (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U)) (b : β),
+      (∀ z ∈ rectangle ((liveNetwork p (fun _ => False) U).readIn P) A B,
+        t.eval (fun q => decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))) = b) →
+        (rectangle ((liveNetwork p (fun _ => False) U).readIn P) A B).ncard ≤ R) :
+    Nat.card U ^ n ≤
+      Nat.card U ^ ((liveNetwork p (fun _ => False) U).edgeCut P).ncard * R * t.leafCount ^ 2 := by
+  classical
+  cases nonempty_fintype U
+  set Nnet := liveNetwork p (fun _ => False) U
+  set X := Nnet.readIn P
+  set Ecut := Nnet.edgeCut P
+  cases nonempty_fintype Ecut
+  let cutVal (z : Fin n → U) : Ecut → U := fun e => p.trace I z e.val.signal.val
+  let τOpt (τ : Ecut → U) : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U :=
+    fun e => if he : e ∈ Ecut then some (τ ⟨e, he⟩) else none
+  have hfiber (τ : Ecut → U) :
+      (Finset.univ.filter fun z : Fin n → U => cutVal z = τ).card ≤ R * t.leafCount ^ 2 := by
+    set A : Set (X → U) := {a | ∃ x : Fin n → U, X.domRestrict x = a ∧ cutVal x = τ}
+    set B : Set (↥Xᶜ → U) := {b | ∃ y : Fin n → U, Xᶜ.domRestrict y = b ∧ cutVal y = τ}
+    have hrect : {z : Fin n → U | cutVal z = τ} = rectangle X A B :=
+      cutFiber_eq_rectangle p I P τ
+    have hcard : (Finset.univ.filter fun z : Fin n → U => cutVal z = τ).card =
+        A.toFinset.card * B.toFinset.card := by
+      rw [← ncard_eq_toFinset_card' A, ← ncard_eq_toFinset_card' B, ← ncard_rectangle, ← hrect,
+        ncard_eq_toFinset_card']
+      congr 1
+      ext z
+      simp
+    rw [hcard]
+    rcases A.toFinset.eq_empty_or_nonempty with hA | hA
+    · simp [hA]
+    rcases B.toFinset.eq_empty_or_nonempty with hB | hB
+    · simp [hB]
+    obtain ⟨s, hleaf, hs⟩ := exists_separableTree_on_cut t weight bias p I P (τOpt τ)
+    have hbound := s.card_mul_le_mul_leafCount_sq A.toFinset B.toFinset hA hB (R := R)
+      fun A' hA' B' hB' b hb => by
+        have hmono : ∀ z ∈ rectangle X (A' : Set (X → U)) (B' : Set (↥Xᶜ → U)),
+            t.eval (fun q => decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))) =
+              b := by
+          intro z hz
+          have hzτ : cutVal z = τ :=
+            (Set.ext_iff.mp hrect z).mpr ⟨mem_toFinset.mp (hA' hz.1), mem_toFinset.mp (hB' hz.2)⟩
+          have hopt : (fun e => if e ∈ Ecut then some (p.trace I z e.signal.val) else none) =
+              τOpt τ := funext fun e => by
+            by_cases he : e ∈ Ecut
+            · simp only [τOpt, he, ↓reduceDIte, ↓reduceIte, ← hzτ, cutVal]
+            · simp only [τOpt, he, ↓reduceDIte, ↓reduceIte]
+          exact (hs z hopt).symm.trans (hb _ hz.1 _ hz.2)
+        have hR' := hR (A' : Set (X → U)) (B' : Set (↥Xᶜ → U)) b hmono
+        rwa [ncard_rectangle, ncard_coe_finset, ncard_coe_finset] at hR'
+    rwa [hleaf] at hbound
+  have hsum : Fintype.card (Fin n → U) =
+      ∑ τ : Ecut → U, (Finset.univ.filter fun z : Fin n → U => cutVal z = τ).card := by
+    rw [← Finset.card_univ, Finset.card_eq_sum_card_fiberwise (f := cutVal) (t := Finset.univ)
+      (fun _ _ => Finset.mem_univ _)]
+  calc Nat.card U ^ n
+      = Fintype.card (Fin n → U) := by
+          rw [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_fin]
+    _ = ∑ τ : Ecut → U, (Finset.univ.filter fun z : Fin n → U => cutVal z = τ).card := hsum
+    _ ≤ ∑ _τ : Ecut → U, R * t.leafCount ^ 2 := Finset.sum_le_sum fun τ _ => hfiber τ
+    _ = Nat.card U ^ Ecut.ncard * R * t.leafCount ^ 2 := by
+          rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_fun,
+            ← Nat.card_eq_fintype_card (α := Ecut), Nat.card_coe_set_eq,
+            ← Nat.card_eq_fintype_card (α := U), mul_assoc]
+
+/-- **Single-cut cut-rank bound for adaptive threshold trees on quadratic forms.** If an adaptive
+real-weighted wire-threshold decision tree `t` over a program `p` computes `BitString.quadForm M`,
+then across every vertex cut `P` of `liveNetwork p (fun _ => False) Bool`,
+`2 ^ (M + Mᵀ).cutRank (readIn P) ≤ 2 ^ |edgeCut P| * t.leafCount ^ 2`. -/
+theorem two_pow_cutRank_le_of_thresholdTree_quadForm {σ : Signature.{v}} {Q : Type w}
+    {n g : ℕ} (M : Matrix (Fin n) (Fin n) (ZMod 2))
+    (t : DecisionTree Q Bool) (weight : Q → Wire n g → Bool → ℝ) (bias : Q → ℝ)
+    (p : Program σ n g) (I : Interpretation σ Bool)
+    (ht : ∀ z : Fin n → Bool,
+      t.eval (fun q => decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))) =
+        BitString.quadForm M z)
     (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False)))) :
-    (hardMatrix n + (hardMatrix n)ᵀ).cutRank ((liveNetwork p (fun _ => False) Bool).readIn P) ≤
-      2 * ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard + 2 := by
-  have hsr_up := signRank_thresholdTop_le T p I P
-  rw [Fintype.card_bool] at hsr_up
-  have heval_eq :
-      (fun (a : (liveNetwork p (fun _ => False) Bool).readIn P → Bool)
-          (b : ↥((liveNetwork p (fun _ => False) Bool).readIn P)ᶜ → Bool) =>
-        T.eval p I
-          ((Equiv.piEquivPiSubtypeProd
-            (· ∈ (liveNetwork p (fun _ => False) Bool).readIn P) fun _ => Bool).symm (a, b))) =
-      (fun (a : (liveNetwork p (fun _ => False) Bool).readIn P → Bool)
-          (b : ↥((liveNetwork p (fun _ => False) Bool).readIn P)ᶜ → Bool) =>
-        BitString.quadForm (hardMatrix n)
-          ((Equiv.piEquivPiSubtypeProd
-            (· ∈ (liveNetwork p (fun _ => False) Bool).readIn P) fun _ => Bool).symm (a, b))) :=
-    funext fun _ => funext fun _ => hTeval _
-  have hsr_lo := Communication.two_pow_cutRank_le_signRank_quadForm_sq (hardMatrix n)
-    ((liveNetwork p (fun _ => False) Bool).readIn P)
-  rw [← heval_eq] at hsr_lo
-  have hsq_up : (2 * 2 ^ ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard) ^ 2 =
-      2 ^ (2 * ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard + 2) := by
-    rw [mul_pow, ← pow_mul, show (2 : ℕ) ^ 2 = 2 ^ 2 from rfl, ← pow_add, add_comm, mul_comm _ 2]
-  have hpow := hsr_lo.trans ((Nat.pow_le_pow_left hsr_up 2).trans_eq hsq_up)
-  by_contra! hgt
-  have := Nat.pow_lt_pow_right one_lt_two hgt
-  omega
+    2 ^ (M + Mᵀ).cutRank ((liveNetwork p (fun _ => False) Bool).readIn P) ≤
+      2 ^ ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard * t.leafCount ^ 2 := by
+  set X := (liveNetwork p (fun _ => False) Bool).readIn P
+  set ρ := (M + Mᵀ).cutRank X
+  have hρ : ρ ≤ n := ((M + Mᵀ).cutRank_le_ncard X).trans
+    ((ncard_le_card X).trans_eq (by rw [Nat.card_eq_fintype_card, Fintype.card_fin]))
+  have hmain := card_le_card_pow_edgeCut_mul_leafCount_sq t weight bias p I P
+    (R := 2 ^ (n - ρ)) fun A B b hb => by
+      set Rset := rectangle X A B
+      rcases Nat.eq_zero_or_pos Rset.ncard with h0 | hpos
+      · exact h0 ▸ Nat.zero_le _
+      have hL := sq_signedCount_quadForm_rectangle_mul_le M X A B
+      have hsc : signedCount {x | BitString.quadForm M x} Rset ^ 2 = (Rset.ncard : ℝ) ^ 2 := by
+        rw [signedCount]
+        cases b
+        · have h1 : Rset ∩ {x | BitString.quadForm M x} = ∅ := eq_empty_iff_forall_notMem.mpr
+            fun z hz => by simp [← ht z, hb z hz.1] at hz
+          rw [h1, sdiff_eq_left.mpr (disjoint_iff_inter_eq_empty.mpr h1), ncard_empty,
+            Nat.cast_zero, zero_sub, neg_sq]
+        · have hsub : Rset ⊆ {x | BitString.quadForm M x} := fun z hz => by
+            simpa [← ht z] using hb z hz
+          rw [inter_eq_left.mpr hsub, Set.sdiff_eq_empty.mpr hsub, ncard_empty, Nat.cast_zero,
+            sub_zero]
+      rw [hsc, sq, mul_assoc, Fintype.card_fin] at hL
+      have hmul : (Rset.ncard : ℝ) * 2 ^ ρ ≤ 2 ^ n :=
+        le_of_mul_le_mul_left hL (Nat.cast_pos.mpr hpos)
+      have hmul_nat : Rset.ncard * 2 ^ ρ ≤ 2 ^ (n - ρ) * 2 ^ ρ := by
+        rw [← pow_add, Nat.sub_add_cancel hρ]
+        exact_mod_cast hmul
+      exact Nat.le_of_mul_le_mul_right hmul_nat (by positivity)
+  rw [Nat.card_eq_fintype_card, Fintype.card_bool] at hmain
+  have hsplit : 2 ^ ρ * 2 ^ (n - ρ) ≤
+      (2 ^ ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard * t.leafCount ^ 2) *
+        2 ^ (n - ρ) := by
+    calc 2 ^ ρ * 2 ^ (n - ρ) = 2 ^ n := by rw [← pow_add, Nat.add_sub_cancel' hρ]
+      _ ≤ 2 ^ ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard * 2 ^ (n - ρ) *
+            t.leafCount ^ 2 := hmain
+      _ = (2 ^ ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard * t.leafCount ^ 2) *
+            2 ^ (n - ρ) := by ring
+  exact Nat.le_of_mul_le_mul_right hsplit (by positivity)
+
+/-- **Single-cut quadratic-form lower bound for adaptive threshold trees under `LayoutBound 3 A`.**
+If `M n` is a family of quadratic forms over `𝔽₂` whose bisection cut-rank deficiency `e n` is
+`o(n)` and `L : ℕ → ℕ` satisfies `log (L n) = o(n)`, then for every `ε > 0` and all sufficiently
+large `n`, every fan-in-two program `p` topped with an adaptive real-weighted wire-threshold
+decision tree `t` of at most `L n` leaves computing `BitString.quadForm (M n)` needs more than
+`(1 + 1 / (2 * A) - ε) * n` inner gates. -/
+theorem eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound {A : ℝ} (hA : 0 < A)
+    (hlayout : LayoutBound 3 A) {ε : ℝ} (hε : 0 < ε)
+    (M : ∀ n, Matrix (Fin n) (Fin n) (ZMod 2)) (e : ℕ → ℝ)
+    (he : e =o[atTop] fun n => (n : ℝ))
+    (hM : ∀ᶠ n in atTop, ∀ U : Set (Fin n), U.ncard = n / 2 →
+      ((n / 2 : ℕ) : ℝ) ≤ (M n + (M n)ᵀ).cutRank U + e n)
+    (L : ℕ → ℕ) (hL : (fun n => Real.log (L n)) =o[atTop] fun n => (n : ℝ)) :
+    ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (g : ℕ)
+      (p : Program σ n g) {Q : Type w} (t : DecisionTree Q Bool)
+      (weight : Q → Wire n g → Bool → ℝ) (bias : Q → ℝ),
+      p.FanInAtMost 2 → t.leafCount ≤ L n →
+      (∀ z, t.eval (fun q => decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))) =
+        BitString.quadForm (M n) z) →
+        (1 + 1 / (2 * A) - ε) * n < p.innerGates.card := by
+  set B : ℝ := 8 * (1 + 1 / (2 * A)) + 2
+  set η : ℝ := A * ε / 2 / B
+  have hη : 0 < η := by positivity
+  have hηB : 2 * η * B = A * ε := by
+    rw [mul_assoc, div_mul_cancel₀ _ (by positivity : B ≠ 0), mul_div_cancel₀ _ two_ne_zero]
+  obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
+  set d : ℕ → ℝ := fun n => |e n| + 2 * |Real.logb 2 (L n)|
+  have hd_o : d =o[atTop] fun n => (n : ℝ) := he.norm_left.add
+    (((by simpa only [Real.logb, div_eq_inv_mul] using hL.const_mul_left (Real.log 2)⁻¹ :
+      (fun n => Real.logb 2 (L n)) =o[atTop] _).norm_left).const_mul_left 2)
+  have herr_o : (fun n => (2 + 2 * (A + η)) * d n + (2 * |C| + 2 * (A + η) + 1)) =o[atTop]
+      fun n => (n : ℝ) :=
+    (hd_o.const_mul_left _).add (isLittleO_const_id_atTop _).natCast_atTop
+  filter_upwards [hM, herr_o.bound (show (0 : ℝ) < A * ε / 2 by positivity),
+    hd_o.bound (by norm_num : (0 : ℝ) < 1 / 8), eventually_ge_atTop 8]
+    with n hMn herrn hd8 hn8 σ I g p Q t weight bias hfan htL ht
+  rw [Real.norm_natCast] at herrn hd8
+  have hdn : 4 * d n + 4 ≤ n := by cast_linarith only [(le_norm_self _).trans hd8, hn8]
+  by_contra! hsize
+  set lc := liveCircuit p (fun _ => False)
+  set Nnet := liveNetwork p (fun _ => False) Bool
+  obtain ⟨lay, hlay⟩ := hC _ _ (Compiler.graph lc) Compiler.loopless
+    (Compiler.maxDegreeLE le_rfl (fanInAtMost_liveCircuit hfan))
+  have hd_ge : e n + 2 * Real.logb 2 (L n) ≤ d n :=
+    add_le_add (le_abs_self _) (mul_le_mul_of_nonneg_left (le_abs_self _) zero_le_two)
+  have hcut (P : Set (Compiler.Vertex lc)) :
+      (((M n + (M n)ᵀ).cutRank (Nnet.readIn P) : ℕ) : ℝ) ≤
+        (Nnet.edgeCut P).ncard + 2 * Real.logb 2 (L n) := by
+    have hpow : (2 : ℝ) ^ ((M n + (M n)ᵀ).cutRank (Nnet.readIn P)) ≤
+        (2 : ℝ) ^ (Nnet.edgeCut P).ncard * (L n : ℝ) ^ 2 := by
+      exact_mod_cast
+        (two_pow_cutRank_le_of_thresholdTree_quadForm (M n) t weight bias p I ht P).trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left htL 2))
+    have hLpos : (0 : ℝ) < L n := Nat.cast_pos.mpr (lt_of_lt_of_le t.leafCount_pos htL)
+    real_log [Real.logb, hpow, hLpos]
+  have hclosed_small (Pset : Set (Compiler.Vertex lc)) (hP : Nnet.edgeCut Pset = ∅)
+      (hP_half : (Nnet.readIn Pset).ncard ≤ n / 2) : ((Nnet.readIn Pset).ncard : ℝ) ≤ d n := by
+    have hcr := hcut Pset
+    rw [hP, ncard_empty, Nat.cast_zero, zero_add] at hcr
+    linarith [ncard_le_cutRank_add_of_bisection hMn hP_half]
+  obtain ⟨s, hsV, hXs⟩ := Nnet.exists_ncard_readIn_initial_eq (k := n / 2) lay
+    (Compiler.ncard_readAt_le (I.withConstants ((unitLedger p I).readout ())) (fun _ => univ))
+    (by rw [read_liveNetwork, ncard_univ, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin]
+        exact Nat.div_le_self n 2)
+  have hs_lt : s < Nat.card (Compiler.Vertex lc) := hsV.lt_of_ne fun h => by
+    rw [h, lay.initial_of_card_le le_rfl, show Nnet.readIn univ = univ from read_liveNetwork,
+      ncard_univ, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin] at hXs
+    omega
+  set W := Nnet.component (lay.symm ⟨s, hs_lt⟩)
+  have hW_cut : Nnet.edgeCut W = ∅ := Nnet.edgeCut_component _
+  have hfront_W : Nnet.frontier lay s ⊆ Nnet.touching W := (hlay s hs_lt s le_rfl (by omega)).1
+  have hfront_le : ((Nnet.frontier lay s).ncard : ℝ) ≤
+      (A + η) * (Compiler.graph lc).cycleRankOn W + η * Nat.card (Compiler.Vertex lc) + C :=
+    (hlay s hs_lt s le_rfl (by omega)).2
+  have hW_large : (n : ℝ) - d n ≤ (Nnet.readIn W).ncard := by
+    by_cases hhalf : (Nnet.readIn W).ncard ≤ n / 2
+    · exfalso
+      set Bset := lay.initial s \ W
+      have hB_le := hclosed_small Bset (Multigraph.edgeCut_sdiff_eq_empty hW_cut hfront_W)
+        ((ncard_le_ncard (show Nnet.readIn Bset ⊆ Nnet.readIn (lay.initial s) from
+          fun _ ⟨v, hv, hi⟩ => ⟨v, hv.1, hi⟩) (toFinite _)).trans_eq hXs)
+      have hB_ge : n / 2 ≤ (Nnet.readIn Bset).ncard + (Nnet.readIn W).ncard :=
+        hXs ▸ (ncard_le_ncard (show Nnet.readIn (lay.initial s) ⊆ Nnet.readIn Bset ∪ Nnet.readIn W
+          from fun _ ⟨v, hv, hi⟩ => (em (v ∈ W)).elim (fun hvW => Or.inr ⟨v, hvW, hi⟩)
+            fun hvW => Or.inl ⟨v, ⟨hv, hvW⟩, hi⟩) (toFinite _)).trans (ncard_union_le _ _)
+      cast_linarith only [hclosed_small W hW_cut hhalf, hB_le, hB_ge, hdn,
+        (by omega : n ≤ 2 * (n / 2) + 1)]
+    · have hWc_cut : Nnet.edgeCut Wᶜ = ∅ := (Compiler.graph lc).edgeCut_eq_empty_iff.mpr fun e =>
+        not_iff_not.mpr ((Compiler.graph lc).edgeCut_eq_empty_iff.mp hW_cut e)
+      have hsum_n : (Nnet.readIn W).ncard + (Nnet.readIn Wᶜ).ncard = n := by
+        rw [readIn_compl_liveNetwork p W, ncard_add_ncard_compl, Nat.card_eq_fintype_card,
+          Fintype.card_fin]
+      cast_linarith only [hsum_n, hclosed_small Wᶜ hWc_cut (by omega)]
+  have hρW : ((Compiler.graph lc).cycleRankOn W : ℝ) ≤ p.innerGates.card - n + d n + 1 := by
+    cast_linarith only [cycleRankOn_component_add_ncard_readIn_le I hfan (lay.symm ⟨s, hs_lt⟩),
+      hW_large]
+  have hAse : 2 * A * p.innerGates.card ≤ (2 * A + 1 - 2 * A * ε) * n := by
+    have := mul_le_mul_of_nonneg_left hsize (by positivity : (0 : ℝ) ≤ 2 * A)
+    rwa [show 2 * A * ((1 + 1 / (2 * A) - ε) * n) = (2 * A + 1 - 2 * A * ε) * n by
+      field_simp] at this
+  have hcut_s : (((M n + (M n)ᵀ).cutRank (Nnet.readIn (lay.initial s)) : ℕ) : ℝ) ≤
+      (Nnet.frontier lay s).ncard + 2 * Real.logb 2 (L n) := hcut (lay.initial s)
+  have hn_pos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  linarith [hMn _ hXs, hcut_s, (by exact_mod_cast (by omega : n ≤ 2 * (n / 2) + 1) :
+      (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1),
+    mul_le_mul_of_nonneg_left hρW (by positivity : (0 : ℝ) ≤ 2 * (A + η)),
+    mul_le_mul_of_nonneg_left hfront_le (by positivity : (0 : ℝ) ≤ 2),
+    mul_le_mul_of_nonneg_left (by exact_mod_cast card_vertex_liveCircuit_le hfan :
+      (Nat.card (Compiler.Vertex lc) : ℝ) ≤ 7 * p.innerGates.card + 3 * n)
+      (by positivity : (0 : ℝ) ≤ 2 * η),
+    mul_le_mul_of_nonneg_left (by linarith [mul_nonneg hε.le hn_pos.le] :
+      (p.innerGates.card : ℝ) ≤ (1 + 1 / (2 * A)) * n) (by positivity : (0 : ℝ) ≤ 2 * η),
+    congrArg (· * (n : ℝ)) hηB, mul_pos (mul_pos hA hε) hn_pos, le_abs_self C,
+    (le_norm_self _).trans herrn]
+
+/-- **Matched-pair `hardForm` lower bound for adaptive threshold trees (`777773 / 277773 n`).**
+For every `ε > 0` and every subexponential leaf-count bound `L : ℕ → ℕ` with `log (L n) = o(n)`,
+for all sufficiently large `n`, every fan-in-two program `p` topped with an adaptive real-weighted
+wire-threshold decision tree of at most `L n` leaves computing the nonconstructively chosen
+bilinear form `hardForm n` needs more than `(777773 / 277773 - ε) * n` (`≈ 2.800031 n`) inner
+gates. Original to this library (via `layoutBound_pairBound`). -/
+theorem eventually_lt_innerSize_thresholdTree_hardForm {ε : ℝ} (hε : 0 < ε) (L : ℕ → ℕ)
+    (hL : (fun n => Real.log (L n)) =o[atTop] fun n => (n : ℝ)) :
+    ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (g : ℕ)
+      (p : Program σ n g) {Q : Type w} (t : DecisionTree Q Bool)
+      (weight : Q → Wire n g → Bool → ℝ) (bias : Q → ℝ),
+      p.FanInAtMost 2 → t.leafCount ≤ L n →
+      (∀ z, t.eval (fun q => decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))) =
+        hardForm n z) →
+        (777773 / 277773 - ε) * n < p.innerGates.card := by
+  have h := eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound.{v, w}
+    (mul_pos two_pos Gaussian.PairBound.pairBoundCoefficient_pos) layoutBound_pairBound hε
+    hardMatrix (fun n => ((2 * (2 * Nat.sqrt (n / 2) + 1) + 1 : ℕ) : ℝ)) isLittleO_hardDeficiency
+    (Eventually.of_forall fun n _ hU => by exact_mod_cast half_le_cutRank_hardMatrix n hU) L hL
+  rwa [show 1 + 1 / (2 * (2 * Gaussian.PairBound.pairBoundCoefficient)) = 777773 / 277773 by
+    norm_num [Gaussian.PairBound.pairBoundCoefficient]] at h
 
 /-- **Single-cut `hardForm` lower bound for `ThresholdTop` (`t = 1`) under `LayoutBound 3 A`.**
 Every fan-in-two program `p` topped with a single arbitrary-real-weight linear threshold unit `T`
@@ -1333,131 +1643,33 @@ theorem eventually_lt_innerSize_thresholdTop_hardForm_of_layoutBound {A : ℝ} (
       (p : Program σ n g) (T : ThresholdTop Bool n g 1),
       p.FanInAtMost 2 → (∀ x, T.eval p I x = hardForm n x) →
         (1 + 1 / (4 * A) - ε) * n < p.innerGates.card := by
-  -- `η` keeps the layout's linear error `η (se - n + |V|) ≤ η B n = A ε n / 4` (one eighth of
-  -- the saving `2 A ε n`), so the doubled bound's `2 η B n` uses one quarter of that saving.
-  set B : ℝ := 8 * (1 + 1 / (4 * A)) + 2
-  set η : ℝ := A * ε / 4 / B
-  have hη : 0 < η := by positivity
-  have hηB : η * B = A * ε / 4 := div_mul_cancel₀ _ (by positivity)
-  obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
-  set defic : ℕ → ℕ := fun n => 2 * (2 * Nat.sqrt (n / 2) + 1) + 1
-  have hdefic_o : (fun n : ℕ => ((defic n : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) :=
-    isLittleO_hardDeficiency
-  have herr_o : (fun n : ℕ => (1 + 2 * (A + η)) * (defic n : ℝ) +
-      (2 * |C| + 6 * (A + η) + 4)) =o[atTop] fun n => (n : ℝ) :=
-    (hdefic_o.const_mul_left _).add (isLittleO_const_id_atTop _).natCast_atTop
-  have hsmall_defic : ∀ᶠ n : ℕ in atTop, 4 * (defic n + 2) + 4 ≤ n := by
-    filter_upwards [hdefic_o.bound (by norm_num : (0 : ℝ) < 1 / 8), eventually_ge_atTop 24]
-      with n hn hn24
-    rw [Real.norm_natCast, Real.norm_natCast] at hn
-    exact_mod_cast (by cast_linarith only [hn, hn24] : (4 * (defic n + 2) + 4 : ℝ) ≤ n)
-  filter_upwards [herr_o.bound (show (0 : ℝ) < A * ε by positivity), hsmall_defic] with n herrn hdn
-  rw [Real.norm_natCast] at herrn
-  replace herrn := (le_norm_self _).trans herrn
-  intro σ I g p T hfan hTeval
-  by_contra! hsize
-  set lc := liveCircuit p (fun _ => False)
-  set Nnet := liveNetwork p (fun _ => False) Bool
-  set V := Nat.card (Compiler.Vertex lc)
-  set se := p.innerGates.card
-  have hfan_lc : lc.FanInAtMost 2 := fanInAtMost_liveCircuit hfan
-  obtain ⟨lay, hlay⟩ := hC _ _ (Compiler.graph lc) Compiler.loopless
-    (Compiler.maxDegreeLE le_rfl hfan_lc)
-  -- For any vertex set `Qset` with `edgeCut Qset = ∅`, either `|readIn Qset| ≤ defic n + 2` or
-  -- `|readIn Qset| ≥ n - (defic n + 2)`.
-  have hclosed_dichotomy (Qset : Set (Compiler.Vertex lc)) (hQ : Nnet.edgeCut Qset = ∅) :
-      (Nnet.readIn Qset).ncard ≤ defic n + 2 ∨
-        n - (defic n + 2) ≤ (Nnet.readIn Qset).ncard := by
-    have hcut_le (Pset : Set (Compiler.Vertex lc)) (hP : Nnet.edgeCut Pset = ∅)
-        (hP_half : (Nnet.readIn Pset).ncard ≤ n / 2) :
-        (Nnet.readIn Pset).ncard ≤ defic n + 2 := by
-      have hcr_le := cutRank_hardMatrix_le_of_thresholdTop_eval hTeval Pset
-      rw [hP, ncard_empty, mul_zero, zero_add] at hcr_le
-      have hbis := ncard_le_cutRank_add_of_bisection (e := (defic n : ℝ))
-        (fun U hU => by exact_mod_cast half_le_cutRank_hardMatrix n hU) hP_half
-      have hXP_r : (((Nnet.readIn Pset).ncard : ℕ) : ℝ) ≤ (defic n + 2 : ℕ) := by
-        cast_linarith only [hbis, hcr_le]
-      exact_mod_cast hXP_r
-    by_cases hhalf : (Nnet.readIn Qset).ncard ≤ n / 2
-    · exact Or.inl (hcut_le Qset hQ hhalf)
-    · refine Or.inr ?_
-      have hQc_cut : Nnet.edgeCut Qsetᶜ = ∅ :=
-        (Compiler.graph lc).edgeCut_eq_empty_iff.mpr fun e =>
-          not_iff_not.mpr ((Compiler.graph lc).edgeCut_eq_empty_iff.mp hQ e)
-      have hQc_eq : Nnet.readIn Qsetᶜ = (Nnet.readIn Qset)ᶜ := readIn_compl_liveNetwork p Qset
-      have hsum_n : (Nnet.readIn Qset).ncard + (Nnet.readIn Qsetᶜ).ncard = n := by
-        rw [hQc_eq, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
-      have hQc_le := hcut_le Qsetᶜ hQc_cut (by omega)
-      omega
-  -- Pick the layer `s` where `readIn (lay.initial s)` has size `⌊n / 2⌋`.
-  have hread_all : n / 2 ≤ Nnet.read.ncard := by
-    rw [read_liveNetwork, ncard_univ, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin]
-    exact Nat.div_le_self n 2
-  obtain ⟨s, hsV, hXs⟩ := Nnet.exists_ncard_readIn_initial_eq lay
-    (Compiler.ncard_readAt_le (I.withConstants ((unitLedger p I).readout ())) (fun _ => univ))
-    hread_all
-  have hs_lt : s < V := by
-    rcases eq_or_lt_of_le hsV with rfl | hlt
-    · rw [lay.initial_of_card_le le_rfl] at hXs
-      have hread_n : (Nnet.readIn univ).ncard = n := by
-        have hread : Nnet.readIn univ = univ := read_liveNetwork (U := Bool)
-        rw [hread, ncard_univ, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin]
-      omega
-    · exact hlt
-  -- At step `s < V`, let `W` be the component of `lay.symm ⟨s, hs_lt⟩`.
-  set W := Nnet.component (lay.symm ⟨s, hs_lt⟩)
-  have hW_cut : Nnet.edgeCut W = ∅ := Nnet.edgeCut_component _
-  have hfront_W : Nnet.frontier lay s ⊆ Nnet.touching W := (hlay s hs_lt s le_rfl (by omega)).1
-  have hfront_le : ((Nnet.frontier lay s).ncard : ℝ) ≤
-      (A + η) * (Compiler.graph lc).cycleRankOn W + η * V + C :=
-    (hlay s hs_lt s le_rfl (by omega)).2
-  -- Show `n - (defic n + 2) ≤ (Nnet.readIn W).ncard`: otherwise `lay.initial s \ W` is closed of
-  -- forbidden intermediate size!
-  have hW_large : n - (defic n + 2) ≤ (Nnet.readIn W).ncard := by
-    rcases hclosed_dichotomy W hW_cut with hW_small | hW_big
-    · exfalso
-      set Bset := lay.initial s \ W
-      have hB_cut : Nnet.edgeCut Bset = ∅ := Multigraph.edgeCut_sdiff_eq_empty hW_cut hfront_W
-      have hB_sub : Nnet.readIn Bset ⊆ Nnet.readIn (lay.initial s) :=
-        fun _ ⟨v, hv, hi⟩ => ⟨v, hv.1, hi⟩
-      have hinit_sub : Nnet.readIn (lay.initial s) ⊆ Nnet.readIn Bset ∪ Nnet.readIn W := by
-        rintro i ⟨v, hv, hi⟩
-        by_cases hvW : v ∈ W
-        · exact Or.inr ⟨v, hvW, hi⟩
-        · exact Or.inl ⟨v, ⟨hv, hvW⟩, hi⟩
-      have hB_le : (Nnet.readIn Bset).ncard ≤ n / 2 :=
-        (ncard_le_ncard hB_sub (toFinite _)).trans_eq hXs
-      have hB_ge : n / 2 ≤ (Nnet.readIn Bset).ncard + (Nnet.readIn W).ncard :=
-        hXs ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)
-      rcases hclosed_dichotomy Bset hB_cut with hB_s | hB_l <;> omega
-    · exact hW_big
-  -- Combine `hW_large`, `cycleRankOn_add_ncard_readIn_le`, and
-  -- `cutRank_hardMatrix_le_of_thresholdTop_eval` at layer `s`.
-  have hcr_le : (hardMatrix n + (hardMatrix n)ᵀ).cutRank (Nnet.readIn (lay.initial s)) ≤
-      2 * (Nnet.frontier lay s).ncard + 2 :=
-    cutRank_hardMatrix_le_of_thresholdTop_eval hTeval (lay.initial s)
-  have hbis_s : n / 2 ≤ (hardMatrix n + (hardMatrix n)ᵀ).cutRank (Nnet.readIn (lay.initial s)) +
-      defic n := half_le_cutRank_hardMatrix n hXs
-  have hhalf_le : n / 2 ≤ 2 * (Nnet.frontier lay s).ncard + 2 + defic n := by omega
-  have hρW : ((Compiler.graph lc).cycleRankOn W : ℝ) ≤ se - n + (defic n : ℝ) + 3 := by
-    have h : (Compiler.graph lc).cycleRankOn W + (Nnet.readIn W).ncard ≤ se + 1 :=
-      cycleRankOn_component_add_ncard_readIn_le I hfan _
-    have h_nat : (Compiler.graph lc).cycleRankOn W + n ≤ se + 1 + (defic n + 2) := by omega
-    cast_linarith only [h_nat]
-  have hV : (V : ℝ) ≤ 7 * se + 3 * n := by exact_mod_cast card_vertex_liveCircuit_le hfan
-  have hAse : 2 * A * se ≤ (2 * A + 1 / 2 - 2 * A * ε) * n := by
-    have := mul_le_mul_of_nonneg_left hsize (by positivity : (0 : ℝ) ≤ 2 * A)
-    rwa [show 2 * A * ((1 + 1 / (4 * A) - ε) * n) = (2 * A + 1 / 2 - 2 * A * ε) * n by
-      field_simp; ring] at this
-  have hn := Nat.cast_nonneg (α := ℝ) n
-  -- `⌊n / 2⌋ ≤ 2 |frontier s| + 2 + defic n` contradicts the layout bound at layer `s`.
-  linarith [(by exact_mod_cast hhalf_le :
-      ((n / 2 : ℕ) : ℝ) ≤ 2 * ((Nnet.frontier lay s).ncard : ℝ) + 2 + defic n),
-    (by exact_mod_cast (by omega : n ≤ 2 * (n / 2) + 1) : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1),
-    mul_le_mul_of_nonneg_left hρW (by positivity : (0 : ℝ) ≤ A + η),
-    mul_le_mul_of_nonneg_left hV hη.le, mul_le_mul_of_nonneg_left
-      (by linarith [mul_nonneg hε.le hn] : (se : ℝ) ≤ (1 + 1 / (4 * A)) * n) hη.le,
-    congrArg (· * (n : ℝ)) hηB, mul_nonneg (mul_nonneg hA.le hε.le) hn, le_abs_self C]
+  have h := eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound.{v, 0} hA hlayout hε
+    hardMatrix (fun n => ((2 * (2 * Nat.sqrt (n / 2) + 1) + 1 : ℕ) : ℝ)) isLittleO_hardDeficiency
+    (Eventually.of_forall fun n _ hU => by exact_mod_cast half_le_cutRank_hardMatrix n hU)
+    (fun _ => 2) ((isLittleO_const_id_atTop (Real.log ((2 : ℕ) : ℝ))).natCast_atTop)
+  filter_upwards [h] with n hn σ I g p T hfan hTeval
+  let t : DecisionTree PUnit.{1} Bool :=
+    .node PUnit.unit (.leaf (T.combine fun _ => true)) (.leaf (T.combine fun _ => false))
+  have hlt := hn σ I g p t (fun _ => T.weight 0) (fun _ => T.bias 0) hfan le_rfl fun z => by
+    change _ = hardForm n z
+    rw [← hTeval z, ThresholdTop.eval]
+    dsimp only [t, DecisionTree.eval]
+    by_cases h0 : 0 ≤ T.bias 0 + ∑ w : Wire n g, T.weight 0 w (p.trace I z w)
+    · simp only [h0, decide_true, Bool.cond_true]
+      congr 1 with r
+      rw [Fin.eq_zero r]
+      simp [not_lt.mpr h0]
+    · simp only [h0, decide_false, Bool.cond_false]
+      congr 1 with r
+      rw [Fin.eq_zero r]
+      simp [lt_of_not_ge h0]
+  have hcoef : (1 + 1 / (4 * A) - ε) * n ≤ (1 + 1 / (2 * A) - ε) * n :=
+    mul_le_mul_of_nonneg_right (by
+      have : 1 / (4 * A) ≤ 1 / (2 * A) := by
+        rw [one_div_le_one_div (by positivity) (by positivity)]
+        linarith
+      linarith) (Nat.cast_nonneg n)
+  exact lt_of_le_of_lt hcoef hlt
 
 /-- **Median-switched `hardForm` lower bound for `ThresholdTop` (`1.893993 n`).** Every fan-in-two
 program `p` topped with a single arbitrary-real-weight linear threshold unit `T` (including direct

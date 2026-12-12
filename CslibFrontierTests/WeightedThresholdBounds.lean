@@ -501,6 +501,67 @@ example {g : ℕ} (p : Program signature 2000000 g)
 example : (4 / 7 : ℝ) < 2 / 3 ∧ (3 / 5 : ℝ) < 2 / 3 := by
   norm_num
 
+-- Grouping 2,000,000 inputs into 1,000,000 pairs so that every gate meets at most three blocks
+-- with block incidence at most four forces at least 1,141,212 input-reading gates (beating the
+-- 8 / 15 * 2,000,000 < 1,066,667 asymptotic ceiling of the ungrouped support-four bound).
+example {g : ℕ} (p : Program signature 2000000 g)
+    (readout : (Fin g → Bool) → Bool) {f : Cslib.BooleanFunction 2000000}
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} 32000016)
+    (hblocks : ∀ j, ((inputSupport p j).image fun x : Fin 2000000 =>
+      (⟨x.val / 2, by omega⟩ : Fin 1000000)).card ≤ 3)
+    (hdeg : ∀ i : Fin 1000000, (Finset.univ.filter fun j : Fin g =>
+      i ∈ (inputSupport p j).image fun x : Fin 2000000 =>
+        (⟨x.val / 2, by omega⟩ : Fin 1000000)).card ≤ 4) :
+    1141212 ≤ (inputGates p).card := by
+  let label : Fin 2000000 → Fin 1000000 := fun x => ⟨x.val / 2, by omega⟩
+  have h := le_inputGates_of_blocks p readout hreadout hf (k := 25) (by norm_num) ∅ label
+  simp only [Finset.card_empty, Nat.cast_zero, zero_add, Finset.sdiff_empty,
+    Finset.compl_empty] at h
+  have hfiber (i : Fin 1000000) : (Finset.univ.filter fun x => label x = i).card = 2 := by
+    have heq : (Finset.univ.filter fun x => label x = i) =
+        {⟨2 * i.val, by omega⟩, ⟨2 * i.val + 1, by omega⟩} := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+        Finset.mem_singleton, Fin.ext_iff, label]
+      omega
+    rw [heq, Finset.card_pair]
+    simp [Fin.ext_iff]
+  have hsupp : (∑ j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ ((inputSupport p j).image label).card)) ≤
+      (7 / 8 : ℝ) * (inputGates p).card := by
+    calc
+      _ ≤ ∑ _j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ 3) :=
+        Finset.sum_le_sum fun j _ => sub_le_sub_left
+          (pow_le_pow_of_le_one (by norm_num) (by norm_num) (hblocks j)) 1
+      _ = _ := by simp only [Finset.sum_const, nsmul_eq_mul]; ring
+  let V : ℝ := ∑ i : Fin 1000000,
+    (max ((Finset.univ.filter fun x => label x = i).card : ℝ)
+      (((Finset.univ.filter fun j : Fin g => i ∈ (inputSupport p j).image label).card : ℝ) -
+        (Finset.univ.filter fun x => label x = i).card)) ^ 2
+  have hsum : V ≤ 4000000 := by
+    calc
+      V ≤ ∑ _i : Fin 1000000, (2 : ℝ) ^ 2 := Finset.sum_le_sum fun i _ => by
+        simp only [hfiber i, Nat.cast_ofNat]
+        let di : ℕ := (Finset.univ.filter fun j : Fin g => i ∈ (inputSupport p j).image label).card
+        have hdi : (di : ℝ) ≤ 4 := by exact_mod_cast hdeg i
+        have hlo : 0 ≤ max (2 : ℝ) ((di : ℝ) - 2) := le_trans (by norm_num) (le_max_left _ _)
+        have hhi : max (2 : ℝ) ((di : ℝ) - 2) ≤ 2 := max_le le_rfl (by linarith)
+        change (max (2 : ℝ) ((di : ℝ) - 2)) ^ 2 ≤ _
+        nlinarith
+      _ = _ := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        norm_num
+  have hroot : Real.sqrt (V / 2) ≤ 1415 := by
+    refine (Real.sqrt_le_sqrt (by linarith : V / 2 ≤ 2000000)).trans ?_
+    rw [Real.sqrt_le_left (by norm_num)]
+    norm_num
+  change (2000000 : ℝ) ≤ 2 * ((∑ j ∈ inputGates p,
+    (1 - (1 / 2 : ℝ) ^ ((inputSupport p j).image label).card)) + (25 : ℕ) + Real.sqrt (V / 2)) at h
+  by_contra! hsmall
+  have hq : ((inputGates p).card : ℝ) ≤ 1141211 := by exact_mod_cast Nat.le_sub_one_of_lt hsmall
+  simp only [Nat.cast_ofNat] at h
+  linarith
+
 end SupportBoundAsymptotics
 
 end CslibFrontierTests.WeightedThresholdBounds
