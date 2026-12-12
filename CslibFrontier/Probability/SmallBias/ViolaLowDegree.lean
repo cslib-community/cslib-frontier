@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.SmallBias.Powering
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
+import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
@@ -107,13 +108,6 @@ theorem xorDist_zero (X : Fin 0 → PMF (ι → Bool)) : xorDist X = PMF.pure 0 
 theorem xorDist_succ {d : ℕ} (X : Fin (d + 1) → PMF (ι → Bool)) :
     xorDist X = (X 0).bind fun x => (xorDist fun i => X i.succ).map (x + ·) := by rfl
 
-private theorem uniformOfFintype_fin_succ {Seed : Type*} [Fintype Seed] [Nonempty Seed]
-    (d : ℕ) :
-    PMF.uniformOfFintype (Fin (d + 1) → Seed) =
-      (PMF.uniformOfFintype Seed).bind fun s₀ =>
-        (PMF.uniformOfFintype (Fin d → Seed)).map (Fin.cons s₀) := by
-  relabel_uniform (Fin.consEquiv fun _ : Fin (d + 1) => Seed)
-
 /-- Pushing the uniform seed product `Fin d → Seed` through a sum of generators `∑ j, g j (s j)`
 yields the XOR-convolution `xorDist` of the individual pushforward distributions. -/
 theorem map_sum_uniformOfFintype_eq_xorDist {Seed : Type*} [Fintype Seed] [Nonempty Seed] :
@@ -127,7 +121,7 @@ theorem map_sum_uniformOfFintype_eq_xorDist {Seed : Type*} [Fintype Seed] [Nonem
     split_ifs with hx <;> simp [hx]
   | d + 1, g => by
     have ih := map_sum_uniformOfFintype_eq_xorDist (d := d) (fun i => g i.succ)
-    rw [uniformOfFintype_fin_succ d, PMF.map_bind, xorDist_succ, PMF.bind_map]
+    rw [Cslib.Probability.PMF.uniformOfFintype_fin_succ d, PMF.map_bind, xorDist_succ, PMF.bind_map]
     refine congrArg ((PMF.uniformOfFintype Seed).bind ·) ?_
     ext s₀ w
     dsimp only [Function.comp_apply]
