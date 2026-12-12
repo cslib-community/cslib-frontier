@@ -373,7 +373,7 @@ private theorem bind_runSharedMulSteps_singleCoordSteps {m k : ℕ} [NeZero m] {
       (Fin m → (Fin m → BitString k) × BitString k) →
       (Fin m → List Bool) → (Fin m → List Bool) →
       ((i : Fin m) → (otMulCompose (GMWCircuit.outCoordsSchedule m L)).Received i → List Bool) →
-      WordOracleComp Unit β) :
+      FunctionOracleComp Unit β) :
     (runSharedMulSteps (GMWCircuit.singleCoordSteps m k coord) (fun i => (a_table i, y_acc i)) >>=
       fun res => cont res.2.2
         (fun i =>
@@ -488,7 +488,7 @@ private theorem runSharedMulSteps_outCoordsSteps_add {m k : ℕ} [NeZero m]
     let mul := realSharedMulPure m
       (fun s => (a_table s coord.1 coord.2, GMWCircuit.constShare true s)) tr
     have hih := congrArg
-      (Functor.map (f := WordOracleComp Unit)
+      (Functor.map (f := FunctionOracleComp Unit)
         (fun q_tail :
             (Fin m → BitString k) × (Fin m → List Bool) ×
               (Fin m → List Bool) × (Fin m → List Bool) =>
@@ -497,7 +497,7 @@ private theorem runSharedMulSteps_outCoordsSteps_add {m k : ℕ} [NeZero m]
       (ih (fun i => y_acc i + if i = coord.1 then Pi.single coord.2 (∑ s : Fin m, mul.1 s) else 0))
     simp only [Functor.map_map] at hih
     rw [hih, foldlM_realOutStep_eq_map _ (finishOutStep m coord.1 mul), Functor.map_map]
-    refine congrArg (Functor.map (f := WordOracleComp Unit) · _) (funext fun acc_tail => ?_)
+    refine congrArg (Functor.map (f := FunctionOracleComp Unit) · _) (funext fun acc_tail => ?_)
     dsimp only [Function.comp_def, appendStep3Acc, finishOutStep]
     refine Prod.ext ?_ rfl
     rw [listToBitString_cons, ← add_assoc]
@@ -593,7 +593,7 @@ private theorem runSharedMulSteps_outputSteps {m n k : ℕ} [NeZero m]
   rw [hitems, GMWCircuit.outputSteps, runSharedMulSteps_mapState,
     foldlM_realOutStep_eq_map _ ⟨c₂, a₂, fun _ => [], fun _ => []⟩]
   have hadd := congrArg
-    (Functor.map (f := WordOracleComp Unit)
+    (Functor.map (f := FunctionOracleComp Unit)
       (fun q :
           (Fin m → BitString k) × (Fin m → List Bool) ×
             (Fin m → List Bool) × (Fin m → List Bool) =>
@@ -1043,7 +1043,7 @@ private theorem runSharedMulSteps_gmwCircuitSteps {m coins n k : ℕ} [NeZero m]
     (fun i => encOTSubCoins _ i (res₂.1 i))
     (fun i => encOTOracleAnswers _ i (res₂.2.1 i)),
     Functor.map_map]
-  refine congrArg (Functor.map (f := WordOracleComp Unit) · _) (funext fun res₃ => ?_)
+  refine congrArg (Functor.map (f := FunctionOracleComp Unit) · _) (funext fun res₃ => ?_)
   dsimp only [Function.comp_def, encodeViewsAndOutputs, packRealOutput, packPartyViewWord]
   refine congrArg (encProd (encList encBits) (encList encBits))
     (Prod.ext (List.map_congr_left fun i _ => ?_) rfl)

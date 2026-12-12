@@ -117,7 +117,7 @@ theorem zmodPiChar_apply (α x : ι → ZMod r) :
 theorem zmodPiChar_eq_prod (α x : ι → ZMod r) :
     zmodPiChar α x = ∏ i, ZMod.stdAddChar (α i * x i) := by
   rw [zmodPiChar_apply]
-  exact AddChar.map_sum_eq_prod ZMod.stdAddChar univ _
+  exact Cslib.ForMathlib.AddChar.map_sum_eq_prod ZMod.stdAddChar univ _
 
 theorem zmodPiChar_add_left (α β x : ι → ZMod r) :
     zmodPiChar (α + β) x = zmodPiChar α x * zmodPiChar β x := by

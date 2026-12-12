@@ -35,7 +35,7 @@ query handler `challenger` for Experiments 0 and 1 ([BonehShoup2023], §21.9, pp
 * **(f)** `PartnerFunction` receives security parameter `n`.
 * **(g)** Log-then-classify order: `.deliver` logs before `idl.partner` runs.
 * **(h)** Explicit `error` outcome (`none : Option (List Bool)`, distinct from every key).
-* **(i)** Word-oracle adversaries (`IsOraclePPT`) and `ℝ≥0` advantage (`Game.advantage`).
+* **(i)** Function-oracle adversaries (`IsOraclePPT`) and `ℝ≥0` advantage (`Game.advantage`).
 * **(j)** No correctness clause (`abortProtocol` is statically secure).
 * **(k)** Fresh finishing replies match Experiment 0 (checked for one query in
   `eval_challenger_deliver_fresh_reply`; whole-game fresh test unproved).

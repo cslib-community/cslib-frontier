@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
--- Accesses private `ZMod 2`, Walsh, ANF, and polar-form helpers from `Basic`.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -88,11 +88,11 @@ private theorem quadPolarForm_affine {n m : ℕ} {f : (Fin m → ZMod 2) → ZMo
       (f (L u + L v) + f (L u) + f (L v) + f 0) = 0 := by
     have h2 : f (L u + L v + s) + f (L u + s) + f (L v + s) + f s +
         (f (L u + L v) + f (L u) + f (L v) + f 0) + (f s + f s) + (f 0 + f 0) = 0 := by
-      rw [h1, hlin, zmod2_add_self]
-    rwa [zmod2_add_self, zmod2_add_self, add_zero, add_zero] at h2
-  exact zmod2_eq_of_add_eq_zero hzero
+      rw [h1, hlin, CharTwo.add_self_eq_zero]
+    rwa [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero, add_zero] at h2
+  exact CharTwo.add_eq_zero.mp hzero
 
-private theorem mem_polarRadical_of_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
+theorem mem_polarRadical_of_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
     (hf : boolAlgDeg f ≤ 2) (hg : boolAlgDeg g ≤ 2)
     (L : (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2)
     (hfg : ∀ x, f x = g (L x + b)) (u : Fin n → ZMod 2) :
@@ -133,7 +133,7 @@ private theorem finrank_polarRadical_eq_of_affine {n : ℕ} {f g : (Fin n → ZM
         simp }
   exact e.finrank_eq
 
-private theorem radical_val_eq_of_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
+theorem radical_val_eq_of_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
     (hf : boolAlgDeg f ≤ 2) (hg : boolAlgDeg g ≤ 2)
     (L : (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2)
     (hfg : ∀ x, f x = g (L x + b)) {u : Fin n → ZMod 2} (hu : u ∈ polarRadical f hf) :
@@ -143,12 +143,13 @@ private theorem radical_val_eq_of_affine {n : ℕ} {f g : (Fin n → ZMod 2) →
   have h0 : quadPolarForm g (L u) b = 0 := hLu b
   unfold quadPolarForm at h0
   rw [hfg u, hfg 0, map_zero, zero_add]
-  apply zmod2_eq_of_add_eq_zero
+  apply CharTwo.add_eq_zero.mp
   calc g (L u + b) + g b + (g (L u) + g 0)
       = g (L u + b) + g (L u) + g b + g 0 := by ring
     _ = 0 := h0
 
-private def dualLinearMap {n : ℕ} (L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) :
+/-- Transpose of an `𝔽₂`-linear endomorphism with respect to the standard dot product. -/
+def dualLinearMap {n : ℕ} (L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) :
     (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) where
   toFun β i := dotProduct (L (Pi.single i 1)) β
   map_add' β₁ β₂ := by
@@ -158,7 +159,7 @@ private def dualLinearMap {n : ℕ} (L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin 
     ext i
     simp [dotProduct_smul]
 
-private theorem dotProduct_dualLinearMap {n : ℕ}
+theorem dotProduct_dualLinearMap {n : ℕ}
     (L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (x β : Fin n → ZMod 2) :
     dotProduct x (dualLinearMap L β) = dotProduct (L x) β := by
   have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
@@ -167,7 +168,8 @@ private theorem dotProduct_dualLinearMap {n : ℕ}
   conv_rhs => rw [hx, map_sum, sum_dotProduct]
   simp [dotProduct, dualLinearMap, Finset.mul_sum, mul_assoc]
 
-private def dualLinearEquiv {n : ℕ} (L : (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2)) :
+/-- Transpose linear equivalence `dualLinearMap L` of an invertible `𝔽₂`-linear map `L`. -/
+@[expose] def dualLinearEquiv {n : ℕ} (L : (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2)) :
     (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2) where
   toFun := dualLinearMap L.toLinearMap
   invFun := dualLinearMap L.symm.toLinearMap
@@ -196,7 +198,7 @@ private def dualLinearEquiv {n : ℕ} (L : (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fi
       dotProduct_dualLinearMap L.symm.toLinearMap]
     simp [L.symm_apply_apply, hr]
 
-private theorem boolWalshSum_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
+theorem boolWalshSum_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
     (L : (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2)
     (hfg : ∀ x, f x = g (L x + b)) (β : Fin n → ZMod 2) :
     boolWalshSum f (dualLinearEquiv L β) = zmod2Sign (dotProduct b β) * boolWalshSum g β := by
@@ -212,7 +214,7 @@ private theorem boolWalshSum_affine {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod
   rw [add_dotProduct]
   calc g (L x + b) + dotProduct (L x) β
       = g (L x + b) + dotProduct (L x) β + (dotProduct b β + dotProduct b β) := by
-          rw [zmod2_add_self, add_zero]
+          rw [CharTwo.add_self_eq_zero, add_zero]
     _ = dotProduct b β + (g (L x + b) + (dotProduct (L x) β + dotProduct b β)) := by ring
 
 /-! ### Degree, polar radical, Walsh spectrum, and weight of `dicksonNormalForm` -/
@@ -221,7 +223,7 @@ section CanonicalDickson
 
 variable {n h : ℕ} {ε : Bool} {c : ZMod 2}
 
-private theorem boolAlgDeg_dicksonNormalForm_le (n h : ℕ) (ε : Bool) (c : ZMod 2) :
+theorem boolAlgDeg_dicksonNormalForm_le (n h : ℕ) (ε : Bool) (c : ZMod 2) :
     boolAlgDeg (dicksonNormalForm n h ε c) ≤ 2 := by
   -- The hyperbolic pair sum has degree at most `2` by induction on `m`.
   have hsum : ∀ m : ℕ,
@@ -353,7 +355,7 @@ private theorem quadPolarForm_dicksonNormalForm (u v : Fin n → ZMod 2) :
       (c + c + c + c) := by ring
     _ = _ := by rw [hsum4, hterm, hc4, add_zero, add_zero]
 
-private theorem mem_polarRadical_dicksonNormalForm (hh : 2 * h ≤ n) (u : Fin n → ZMod 2) :
+theorem mem_polarRadical_dicksonNormalForm (hh : 2 * h ≤ n) (u : Fin n → ZMod 2) :
     u ∈ polarRadical (dicksonNormalForm n h ε c) (boolAlgDeg_dicksonNormalForm_le n h ε c) ↔
       ∀ j : Fin n, j.val < 2 * h → u j = 0 := by
   constructor
@@ -419,7 +421,7 @@ private theorem mem_polarRadical_dicksonNormalForm (hh : 2 * h ≤ n) (u : Fin n
       (Nat.mul_lt_mul_of_pos_left hi_lt (by decide)), hu ⟨2 * i + 1, hi1⟩ h2i1]
     simp
 
-private theorem finrank_polarRadical_dicksonNormalForm (hh : 2 * h ≤ n) :
+theorem finrank_polarRadical_dicksonNormalForm (hh : 2 * h ≤ n) :
     2 * h + Module.finrank (ZMod 2)
         (polarRadical (dicksonNormalForm n h ε c) (boolAlgDeg_dicksonNormalForm_le n h ε c)) =
       n := by
@@ -508,7 +510,7 @@ private theorem radical_const_dicksonNormalForm (hv : ValidDicksonTriple n h ε 
       simp only [zero_add, ↓reduceIte, h2h, ↓reduceDIte, u, Pi.single_eq_same, Pi.zero_apply] at heq
       have h10 : (1 : ZMod 2) = 0 := by
         have := congrArg (· + c) heq
-        simp only [zmod2_add_cancel_right, zmod2_add_self] at this
+        simp only [CharTwo.add_cancel_right, CharTwo.add_self_eq_zero] at this
         exact this
       exact one_ne_zero h10
 
@@ -560,7 +562,7 @@ private theorem sum_zmod2Sign_bit (t : ZMod 2) :
     (∑ r : ZMod 2, zmod2Sign (r * t)) = if t = 0 then 2 else 0 := by
   fin_cases t <;> rfl
 
-private theorem dickson_linear_term_eq_sum (hv : ValidDicksonTriple n h ε c) (hh : 2 * h ≤ n)
+theorem dickson_linear_term_eq_sum (hv : ValidDicksonTriple n h ε c) (hh : 2 * h ≤ n)
     (x : Fin n → ZMod 2) :
     (if ε then if hε : 2 * h < n then x ⟨2 * h, hε⟩ else 0 else 0) =
       ∑ k : Fin (n - 2 * h),
@@ -577,7 +579,7 @@ private theorem dickson_linear_term_eq_sum (hv : ValidDicksonTriple n h ε c) (h
     · intro hnot
       exact absurd (mem_univ _) hnot
 
-private theorem boolWalshSum_dicksonNormalForm (hv : ValidDicksonTriple n h ε c)
+theorem boolWalshSum_dicksonNormalForm (hv : ValidDicksonTriple n h ε c)
     (α : Fin n → ZMod 2) :
     boolWalshSum (dicksonNormalForm n h ε c) α =
       if ∀ k : Fin (n - 2 * h),
@@ -656,7 +658,7 @@ private theorem boolWalshSum_dicksonNormalForm (hv : ValidDicksonTriple n h ε c
         else 0) = (2 : ℤ) ^ (n - 2 * h) := by
       have hterm : ∀ k : Fin (n - 2 * h),
           (if α ⟨2 * h + k.val, by omega⟩ + (if ε = true ∧ k.val = 0 then 1 else 0) = 0 then
-            (2 : ℤ) else 0) = 2 := fun k => by rw [hall k, zmod2_add_self, ite_eq_left rfl]
+            (2 : ℤ) else 0) = 2 := fun k => by simp [hall k, CharTwo.add_self_eq_zero]
       simp_rw [hterm]
       rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
     have hexp : h + (n - 2 * h) = n - h := by omega
@@ -673,10 +675,10 @@ private theorem boolWalshSum_dicksonNormalForm (hv : ValidDicksonTriple n h ε c
       refine Finset.prod_eq_zero (mem_univ k) ?_
       rw [ite_eq_right]
       intro hadd
-      exact hk (zmod2_eq_of_add_eq_zero hadd)
+      exact hk (CharTwo.add_eq_zero.mp hadd)
     rw [hzero, mul_zero]
 
-private theorem dicksonNormalForm_weight (hv : ValidDicksonTriple n h ε c) (hn : 1 ≤ n) :
+theorem dicksonNormalForm_weight (hv : ValidDicksonTriple n h ε c) (hn : 1 ≤ n) :
     boolHammingWeight (dicksonNormalForm n h ε c) =
       if ε then 2 ^ (n - 1)
       else if c = 0 then 2 ^ (n - 1) - 2 ^ (n - 1 - h)
@@ -687,7 +689,7 @@ private theorem dicksonNormalForm_weight (hv : ValidDicksonTriple n h ε c) (hn 
         zmod2Sign c * (2 : ℤ) ^ (n - h) := by
       simpa [zmod2Sign_zero] using boolWalshSum_dicksonNormalForm hv 0
     have hsub_eq : n - 1 - h = (n - h) - 1 := by omega
-    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    rcases ZMod.eq_zero_or_one c with rfl | rfl
     · simp only [zmod2Sign_zero, one_mul] at hval
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hsub_eq]
@@ -700,7 +702,7 @@ private theorem dicksonNormalForm_weight (hv : ValidDicksonTriple n h ε c) (hn 
   · have h2h : 2 * h < n := hv.two_mul_lt
     have hval := boolWalshSum_dicksonNormalForm hv 0
     have hw := boolWalshSum_zero_eq (dicksonNormalForm n h true c)
-    have h2n := two_pow_int_eq_two_mul_pred hn
+    have h2n : (2 : ℤ) ^ n = 2 * (2 : ℤ) ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
     have hnot : ¬ ∀ k : Fin (n - 2 * h),
         (0 : Fin n → ZMod 2) ⟨2 * h + k.val, by omega⟩ =
           if true = true ∧ k.val = 0 then 1 else 0 := fun hall => by
@@ -733,18 +735,18 @@ theorem dickson_invariants_and_weight {f : (Fin n → ZMod 2) → ZMod 2} (hf : 
       have hval := radical_val_eq_of_affine hf hg L b hfg hu
       have hLu : L u ∈ polarRadical (dicksonNormalForm n h ε c) hg :=
         (mem_polarRadical_of_affine hf hg L b hfg u).mp hu
-      rw [hall (L u) hLu, zmod2_add_self] at hval
-      exact zmod2_eq_of_add_eq_zero hval
+      rw [hall (L u) hLu, CharTwo.add_self_eq_zero] at hval
+      exact CharTwo.add_eq_zero.mp hval
     · intro hall v hv'
       let u := L.symm v
       have hu : u ∈ polarRadical f hf := by
         rw [mem_polarRadical_of_affine hf hg L b hfg]
         simpa [u] using hv'
       have hval := radical_val_eq_of_affine hf hg L b hfg hu
-      rw [hall u hu, zmod2_add_self] at hval
+      rw [hall u hu, CharTwo.add_self_eq_zero] at hval
       have hv_eq : L u = v := L.apply_symm_apply v
       rw [hv_eq] at hval
-      exact zmod2_eq_of_add_eq_zero hval.symm
+      exact CharTwo.add_eq_zero.mp hval.symm
   · intro hn
     rw [boolHammingWeight_eq_of_isAffineEquiv heq]
     exact dicksonNormalForm_weight hv hn

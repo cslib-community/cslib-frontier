@@ -26,7 +26,7 @@ namespace CslibFrontierTests.OracleCodec
 
 open Cslib
 
-/-! ### Typed views of word oracles -/
+/-! ### Typed views of function oracles -/
 
 private def wordAdversary :
     ProbOracleComp (fun _ : Unit × List Bool => List Bool) (List Bool × List Bool) := do
@@ -43,7 +43,7 @@ example (calls : ℕ) :
       PMF.pure (([], [true, false]), calls + 1) := by
   rw [OracleCodec.runWith_adapt]
   simp only [wordAdversary, runWith_norm, pmf_norm]
-  simp only [OracleCodec.wordOracle, OracleCodec.bitString]
+  simp only [OracleCodec.functionOracle, OracleCodec.bitString]
   simp only [List.length_cons, List.length_nil, Nat.reduceAdd, OfNat.one_ne_ofNat, ↓reduceIte]
   change (PMF.pure ([], calls)).bind (fun x =>
     (PMF.map (Prod.map List.ofFn id) (echo (BitString.ofList 2 [true, false]) x.2)).bind
@@ -54,7 +54,7 @@ example : (OracleCodec.bitString 2).adapt wordAdversary = (do
     let reply ← ProbOracleComp.query (spec := fun _ : BitString 2 => BitString 2)
       (BitString.ofList 2 [true, false])
     return ([], List.ofFn reply)) := by
-  simp [wordAdversary, OracleCodec.wordOracle, OracleCodec.bitString]
+  simp [wordAdversary, OracleCodec.functionOracle, OracleCodec.bitString]
 
 example : ((OracleCodec.bitString 2).adapt wordAdversary).IsQueryBounded 2 :=
   (OracleCodec.bitString 2).isQueryBounded_adapt <| by
@@ -91,7 +91,7 @@ example :
       let r ← ProbOracleComp.query (spec := fun _ : BitString 2 => BitString 2)
         (BitString.ofList 2 [true, false])
       return ([], List.ofFn r)) := by
-    simp [sampledWordAdversary, wordAdversary, OracleCodec.wordOracle, OracleCodec.bitString]
+    simp [sampledWordAdversary, wordAdversary, OracleCodec.functionOracle, OracleCodec.bitString]
   rw [heq] at h
   obtain ⟨_, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
   obtain ⟨hle, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hcont ⟨0, by decide⟩)

@@ -82,3 +82,17 @@ theorem Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self {m n : Type*} [Fintype
   apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
   rw [Matrix.norm_toLp_mulVec_sq_eq, hK, one_mulVec,
     EuclideanSpace.star_dotProduct_self_eq_norm_sq, ← Complex.ofReal_pow, Complex.ofReal_re]
+
+/-- `‖V + z₀ I‖² - ‖V - z₀ I‖² = 4 z₀ Re (Iᴴ V)` for a real `z₀`: the polarization identity behind
+the power absorbed at ports with reference impedance `z₀`. -/
+theorem EuclideanSpace.norm_add_smul_sq_sub_norm_sub_smul_sq (z0 : ℝ) (V I : ι → ℂ) :
+    ‖WithLp.toLp 2 (V + (z0 : ℂ) • I)‖ ^ 2 - ‖WithLp.toLp 2 (V - (z0 : ℂ) • I)‖ ^ 2 =
+      4 * z0 * (star I ⬝ᵥ V).re := by
+  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, ← Finset.sum_sub_distrib,
+    dotProduct, Complex.re_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, Pi.star_apply, smul_eq_mul,
+    Complex.sq_norm, Complex.normSq_apply, Complex.add_re, Complex.add_im, Complex.sub_re,
+    Complex.sub_im, Complex.mul_re, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
+    Complex.star_def, Complex.conj_re, Complex.conj_im]
+  ring

@@ -86,7 +86,7 @@ open scoped BigOperators ENNReal NNReal
 
 /-- Word-level adaptive chosen-ID adversary with access to a shared random oracle (channel
 `true`) and basis signing oracle (channel `false`). -/
-abbrev LHSAdversary := ℕ → List Bool → WordOracleComp Bool LHSWordForgery
+abbrev LHSAdversary := ℕ → List Bool → FunctionOracleComp Bool LHSWordForgery
 
 /-- Real-game hash table entry recording whether `(fid, idx)` came from a direct `Hash` query
 (`fromHash = true`) or a `Sign` query (`fromHash = false`). -/

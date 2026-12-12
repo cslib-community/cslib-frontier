@@ -743,11 +743,13 @@ register_result "goldreich-pcp-effective-length" where
   ]
   theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
   review := .recorded
-  reviewNote := "Replaced decision-tree stand-in with adaptive WordOracleComp proof-oracle bound; \
+  reviewNote :=
+      "Replaced decision-tree stand-in with adaptive FunctionOracleComp proof-oracle bound; \
     awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
     (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
   scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
-    locations for an adaptive verifier V : α → WordOracleComp Unit Bool against bit-valued proof \
+    locations for an adaptive verifier V : α → FunctionOracleComp Unit Bool against bit-valued \
+    proof \
     oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
     r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
     logged-transcript containment (every supported run against every π queries only S) and \
@@ -2759,7 +2761,7 @@ register_result "sharp-p-lowness" where
     Cslib.Complexity.SharpPWithOracle_eq_SharpP_iff
   ]
   scope := "Equality of #P^A and #P on binary words iff A is in UP ∩ coUP. Uses strict \
-    polynomial-time adaptive word-oracle verifiers, with resource bounds for \
+    polynomial-time adaptive function-oracle verifiers, with resource bounds for \
     arbitrary replies; does not assert an oracle-machine counting characterization."
 
 register_result "goldreich-sharp-three-sat-to-integer-permanent" where
@@ -5802,7 +5804,7 @@ register_result "sturm-real-root-counting" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Polynomial.sturmSeq_map,
+    Cslib.ForMathlib.Polynomial.sturmSeq_map,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc_of_squarefree,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioo,
@@ -6671,7 +6673,8 @@ register_result "prp-iff-prf" where
   scope := "Every uniform block cipher (BlockCipher: polynomial-time key and block lengths, and \
     deterministic polynomial-time encryption and decryption, mutually inverse on blockLen n-bit \
     blocks under keyLen n-bit keys), with any key length, against uniform oracle-PPT \
-    distinguishers (IsOraclePPT) in the adaptive word-oracle forms of Attack Games 4.1 and 4.2, \
+    distinguishers (IsOraclePPT) in the adaptive function-oracle forms of Attack Games 4.1 and \
+    4.2, \
     where a query of the wrong length is answered with the empty word in both games. The \
     source's super-poly N is the hypothesis that (2 ^ blockLen n)⁻¹ is negligible. The PRF side \
     is stated as indistinguishability of E.prpRealGame, which is the real experiment of E viewed \
