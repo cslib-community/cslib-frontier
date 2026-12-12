@@ -39,9 +39,8 @@ to subsequent `RootPool` layers.
 
 ## Main results
 
-* `PoolRawTailRep.congr`, `PoolRawTailRep.of_writePoolSlot_lt_lowBound`,
-  `RootPoolRep.toPoolRawTailRep`, `RootPoolRep.of_rawTail`: bitstream congruence, low-slot
-  preservation, and `RootPoolRep` ↔ `PoolRawTailRep` bridges.
+* `PoolRawTailRep.tUsed_lt`, `PoolRawTailRep.congr`, `RootPoolRep.toPoolRawTailRep`: derived
+  tail-capacity slack, tail-region congruence, and `RootPoolRep` projection.
 * `poolRawTailInsert_framedTriple`, `realizes_poolRawTailInsertGen`: `Memory.FramedTriple` and
   `Realizes .exact` certificates for `poolRawTailInsertGenProg`.
 * `poolRawTailRemove_framedTriple`, `realizes_poolRawTailRemoveGen`: `Memory.FramedTriple` and
@@ -72,8 +71,6 @@ structure PoolRawTailRep (V : ℕ) (e : RootPoolEnv) (lowBound : ℕ)
     (active : ℕ → ℕ → Prop) (tVals : ℕ → ℕ → ℕ) (mem : ℕ → ℕ) : Prop where
   /-- Protected lower slab slots plus allocated tail slots fit in `e.poolCap`. -/
   low_le : lowBound + readDirField e mem dirTUsedIdx ≤ e.poolCap
-  /-- Tail directory retains at least one spare slot beyond `T_used`. -/
-  tUsed_lt : readDirField e mem dirTUsedIdx + 1 < tailDirCap e
   /-- Active tail pairs have valid root, ordinal, and value bounds. -/
   active_bounds : ∀ u ord, active u ord → u < e.numRoots ∧ ord < 2 * e.slabSize ∧ tVals u ord < V
   /-- Forward bijection from active `(u, ord)` pairs to physical tail slots `[0, T_used)`. -/
@@ -92,6 +89,27 @@ structure PoolRawTailRep (V : ℕ) (e : RootPoolEnv) (lowBound : ℕ)
     readDirField e mem
       (dirRootTailPosIdx e (readDirField e mem (dirTailOwnerRootIdx e t))
         (readDirField e mem (dirTailOwnerOrdIdx e t))) = t
+
+/-- Tail slots inject into `(root, ord)` pairs, so `T_used + 1 < tailDirCap e` unconditionally. -/
+theorem PoolRawTailRep.tUsed_lt {V lowBound : ℕ} {e : RootPoolEnv}
+    {active : ℕ → ℕ → Prop} {tVals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
+    (hraw : PoolRawTailRep V e lowBound active tVals mem) :
+    readDirField e mem dirTUsedIdx + 1 < tailDirCap e := by
+  let f : Fin (readDirField e mem dirTUsedIdx) → Fin e.numRoots × Fin (2 * e.slabSize) :=
+    fun t =>
+      let hab := hraw.active_bounds _ _ (hraw.tail_bwd t.val t.isLt).1
+      (⟨_, hab.1⟩, ⟨_, hab.2.1⟩)
+  have hle : readDirField e mem dirTUsedIdx ≤ e.numRoots * (2 * e.slabSize) := by
+    simpa only [Fintype.card_fin, Fintype.card_prod] using
+      Fintype.card_le_of_injective f fun t₁ t₂ heq => Fin.ext <|
+        (hraw.tail_bwd t₁.val t₁.isLt).2.symm.trans (by
+          have hr := congrArg (fun p => p.1.val) heq
+          have ho := congrArg (fun p => p.2.val) heq
+          dsimp only [f] at hr ho
+          rw [hr, ho, (hraw.tail_bwd t₂.val t₂.isLt).2])
+  rw [Nat.mul_left_comm, ← Nat.mul_assoc] at hle
+  dsimp only [tailDirCap]
+  omega
 
 private structure TailDirIdxsLt (e : RootPoolEnv) (u₁ ord t : ℕ) : Prop where
   tu : dirTUsedIdx < poolDirFields e
@@ -130,17 +148,7 @@ private theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : �
     (ho₁ : o₁ < 2 * e.slabSize) (ho₂ : o₂ < 2 * e.slabSize)
     (heq : dirRootTailPosIdx e u₁ o₁ = dirRootTailPosIdx e u₂ o₂) : u₁ = u₂ ∧ o₁ = o₂ := by
   dsimp only [dirRootTailPosIdx] at heq
-  have hmul : u₁ * (2 * e.slabSize) + o₁ = u₂ * (2 * e.slabSize) + o₂ := by omega
-  rcases Nat.lt_trichotomy u₁ u₂ with hlt | rfl | hgt
-  · have hm : (u₁ + 1) * (2 * e.slabSize) ≤ u₂ * (2 * e.slabSize) :=
-      Nat.mul_le_mul_right _ hlt
-    rw [Nat.succ_mul] at hm
-    omega
-  · exact ⟨rfl, by omega⟩
-  · have hm : (u₂ + 1) * (2 * e.slabSize) ≤ u₁ * (2 * e.slabSize) :=
-      Nat.mul_le_mul_right _ hgt
-    rw [Nat.succ_mul] at hm
-    omega
+  rcases Nat.lt_trichotomy u₁ u₂ with _ | rfl | _ <;> stride_omega
 
 private theorem rootPool_dirFields_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
     (hv : RootPoolEnvValid w totalBits V e) : poolDirFields e < 2 ^ w := by
@@ -230,80 +238,32 @@ private theorem clientResult_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s 
   rw [← clientResult_width w]
   exact (readPoolSlot_framedTriple hv hfr hp).post.1
 
-/-- Bitstream-slice congruence for `PoolRawTailRep`. -/
+/-- Tail-region congruence for `PoolRawTailRep`: agreement on `dirTUsedIdx`, tail directory
+fields `≥ dirRootTailPosOff e`, and pool slots `≥ lowBound` suffices. -/
 theorem PoolRawTailRep.congr {V : ℕ} {e : RootPoolEnv} {lowBound : ℕ}
     {active : ℕ → ℕ → Prop} {tVals : ℕ → ℕ → ℕ} {mem mem' : ℕ → ℕ}
     (hraw : PoolRawTailRep V e lowBound active tVals mem)
-    (hdir : ∀ idx < poolDirFields e, readDirField e mem' idx = readDirField e mem idx)
+    (hd1 : readDirField e mem' dirTUsedIdx = readDirField e mem dirTUsedIdx)
+    (hdir : ∀ idx, dirRootTailPosOff e ≤ idx → idx < poolDirFields e →
+      readDirField e mem' idx = readDirField e mem idx)
     (hval : ∀ p, lowBound ≤ p → p < e.poolCap → readPoolSlot e mem' p = readPoolSlot e mem p) :
     PoolRawTailRep V e lowBound active tVals mem' := by
-  have htu_pos : dirTUsedIdx < poolDirFields e := by
-    dsimp only [dirTUsedIdx, poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff,
-      dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, tailDirCap]
-    omega
-  have hd1 := hdir dirTUsedIdx htu_pos
-  refine ⟨?_, ?_, hraw.active_bounds, fun u ord hao => ?_, fun t ht => ?_⟩
-  · rw [hd1]
-    exact hraw.low_le
-  · rw [hd1]
-    exact hraw.tUsed_lt
+  refine ⟨hd1.symm ▸ hraw.low_le, hraw.active_bounds, fun u ord hao => ?_, fun t ht => ?_⟩
   · obtain ⟨hu, hord, _⟩ := hraw.active_bounds u ord hao
     obtain ⟨ht_lt, htor, htoo, hpv⟩ := hraw.tail_fwd u ord hao
-    have hidx := rootPool_tailDirIdx_lt hu hord (ht_lt.trans (Nat.lt_of_succ_lt hraw.tUsed_lt))
+    obtain ⟨_, hrt, htr, hto, _, hle_rt, hrt_lt, hle_tr, htr_lt, hle_to⟩ :=
+      rootPool_tailDirIdx_lt hu hord (ht_lt.trans (Nat.lt_of_succ_lt hraw.tUsed_lt))
     have := hraw.low_le
-    rw [hdir _ hidx.rtail, hd1, hdir _ hidx.tor, hdir _ hidx.too,
+    rw [hdir _ hle_rt hrt, hd1, hdir _ (by omega) htr, hdir _ (by omega) hto,
       hval _ (by omega) (by omega)]
     exact ⟨ht_lt, htor, htoo, hpv⟩
   · rw [hd1] at ht
     obtain ⟨hao, htp⟩ := hraw.tail_bwd t ht
     obtain ⟨hu, hord, _⟩ := hraw.active_bounds _ _ hao
-    have hidx := rootPool_tailDirIdx_lt hu hord (ht.trans (Nat.lt_of_succ_lt hraw.tUsed_lt))
-    rw [hdir _ hidx.tor, hdir _ hidx.too, hdir _ hidx.rtail]
+    obtain ⟨_, hrt, htr, hto, _, hle_rt, hrt_lt, hle_tr, htr_lt, hle_to⟩ :=
+      rootPool_tailDirIdx_lt hu hord (ht.trans (Nat.lt_of_succ_lt hraw.tUsed_lt))
+    rw [hdir _ (by omega) htr, hdir _ (by omega) hto, hdir _ hle_rt hrt]
     exact ⟨hao, htp⟩
-
-/-- Writing a physical pool slot strictly below `lowBound` preserves `PoolRawTailRep`. -/
-theorem PoolRawTailRep.of_writePoolSlot_lt_lowBound {V lowBound p : ℕ} {e : RootPoolEnv}
-    {active : ℕ → ℕ → Prop} {tVals : ℕ → ℕ → ℕ} {mem mem' : ℕ → ℕ}
-    (hraw : PoolRawTailRep V e lowBound active tVals mem) (hp_lt : p < lowBound)
-    (hdir : ∀ idx < poolDirFields e, readDirField e mem' idx = readDirField e mem idx)
-    (hother : ∀ p', p' ≠ p → readPoolSlot e mem' p' = readPoolSlot e mem p') :
-    PoolRawTailRep V e lowBound active tVals mem' :=
-  hraw.congr hdir fun _ hlow _ => hother _ (by omega)
-
-private theorem rootPoolRep_tUsed_add_one_lt_tailDirCap {V : ℕ} {e : RootPoolEnv}
-    {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
-    (hrep : RootPoolRep V e counts vals mem) :
-    readDirField e mem dirTUsedIdx + 1 < tailDirCap e := by
-  let enc := fun t => readDirField e mem (dirTailOwnerRootIdx e t) * (2 * e.slabSize) +
-    readDirField e mem (dirTailOwnerOrdIdx e t)
-  have hcard : (range (readDirField e mem dirTUsedIdx)).card ≤
-      (range (e.numRoots * (2 * e.slabSize))).card := by
-    refine card_le_card_of_injOn enc (fun t ht => ?_) fun t₁ ht₁ t₂ ht₂ heq => ?_
-    · obtain ⟨hu, hord, _⟩ := hrep.tail_bwd t (mem_range.mp ht)
-      obtain ⟨_, _, h2K, _⟩ := hrep.root_bounds _ hu
-      have := hord.trans h2K
-      exact mem_range.mpr (by stride_omega)
-    · obtain ⟨hu1, hord1, htp1⟩ := hrep.tail_bwd t₁ (mem_range.mp ht₁)
-      obtain ⟨hu2, hord2, htp2⟩ := hrep.tail_bwd t₂ (mem_range.mp ht₂)
-      obtain ⟨_, _, h2K1, _⟩ := hrep.root_bounds _ hu1
-      obtain ⟨_, _, h2K2, _⟩ := hrep.root_bounds _ hu2
-      have hr : readDirField e mem (dirTailOwnerRootIdx e t₁) =
-          readDirField e mem (dirTailOwnerRootIdx e t₂) := by
-        by_contra hne
-        rcases lt_or_gt_of_ne hne with h | h <;>
-          have hm := Nat.mul_le_mul_right (2 * e.slabSize) h <;>
-          rw [Nat.succ_mul] at hm <;>
-          dsimp only [enc] at heq <;>
-          omega
-      have ho : readDirField e mem (dirTailOwnerOrdIdx e t₁) =
-          readDirField e mem (dirTailOwnerOrdIdx e t₂) := by
-        dsimp only [enc] at heq
-        rw [hr] at heq
-        omega
-      exact htp1.symm.trans (by rw [hr, ho, htp2])
-  rw [card_range, card_range, Nat.mul_left_comm, ← Nat.mul_assoc] at hcard
-  dsimp only [tailDirCap]
-  omega
 
 private theorem framed_readDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx : ℕ}
     {s : Memory.State} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
@@ -371,9 +331,8 @@ theorem RootPoolRep.toPoolRawTailRep {V extraSlack : ℕ} {e : RootPoolEnv}
       (fun u ord => u < e.numRoots ∧ ord < counts u - qOf u * e.slabSize)
       (fun u ord => vals u (qOf u * e.slabSize + ord)) mem := by
   intro qOf
-  have ht1 := rootPoolRep_tUsed_add_one_lt_tailDirCap hrep
   have hst := hrep.st_eq
-  refine ⟨by omega, ht1, ?_, ?_, ?_⟩
+  refine ⟨by omega, ?_, ?_, ?_⟩
   · intro u ord ⟨hu, hord⟩
     dsimp only [qOf] at hord ⊢
     obtain ⟨_, hqK, h2K, hval_bd⟩ := hrep.root_bounds u hu
@@ -630,7 +589,7 @@ theorem poolRawTailInsert_framedTriple {w totalBits V lowBound : ℕ} {e : RootP
     (htd_ptr : tailDirCap e ≤ 2 ^ e.ptrBits)
     (hraw : PoolRawTailRep V e (lowBound + 1) active tVals s.mem)
     (hu : u₁ < e.numRoots) (hord : ord < 2 * e.slabSize) (hval : val < V)
-    (hnot : ¬active u₁ ord) (ht_cap2 : readDirField e s.mem dirTUsedIdx + 2 < tailDirCap e) :
+    (hnot : ¬active u₁ ord) :
     Memory.FramedTriple w s (poolRawTailInsertGenProg (e, (u₁, (ord, val)))) 22
       (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun _ t =>
       t.frontier = s.frontier ∧
@@ -659,7 +618,7 @@ theorem poolRawTailInsert_framedTriple {w totalBits V lowBound : ℕ} {e : RootP
     (tSlot := readDirField e s.mem dirTUsedIdx) (newTUsed := readDirField e s.mem dirTUsedIdx + 1)
     (by omega) (by omega) (by omega)).mono le_rfl fun _ t
     ⟨hfr_t, hp_new, hp_oth, htp_new, htr_new, hto_new, htu_t, hd_oth, hdis⟩ => ?_
-  refine ⟨hfr_t, ⟨by omega, by omega, ?_, ?_, ?_⟩, htu_t, ?_, ?_, hdis⟩
+  refine ⟨hfr_t, ⟨by omega, ?_, ?_, ?_⟩, htu_t, ?_, ?_, hdis⟩
   · rintro u o (hao | ⟨rfl, rfl⟩)
     · obtain ⟨hu', hord', hv'⟩ := hraw.active_bounds u o hao
       have hne : ¬(u = u₁ ∧ o = ord) := fun ⟨h1, h2⟩ => hnot (h1 ▸ h2 ▸ hao)
@@ -794,7 +753,7 @@ private theorem rawTailSwapTop_framedTriple {w totalBits V lowBound : ℕ} {e : 
       readDirField e t.mem dirTUsedIdx + 1 = readDirField e s.mem dirTUsedIdx ∧
       (∀ fidx < dirRootTailPosOff e, fidx ≠ dirTUsedIdx →
         readDirField e t.mem fidx = readDirField e s.mem fidx) ∧
-      (∀ p < lowBound, readPoolSlot e t.mem p = readPoolSlot e s.mem p) ∧
+      (∀ p < lowBound + 1, readPoolSlot e t.mem p = readPoolSlot e s.mem p) ∧
       (∀ off width,
         (off + width ≤ e.dirBitOff ∨
           (e.dirBitOff + poolDirBits e ≤ off ∧ off + width ≤ e.valPoolBitOff) ∨
@@ -821,7 +780,7 @@ private theorem rawTailSwapTop_framedTriple {w totalBits V lowBound : ℕ} {e : 
     (hpv_top ▸ hval_top) (by omega) (by omega) (by omega)).mono le_rfl
     fun _ t ⟨hfr_t, hp_new, hp_oth, htp_new, htr_new, hto_new, htu_t', hd_oth, hdis⟩ =>
       FramedTriple.pure ?_).bind.frame_mono (Set.union_empty _).subset
-  refine ⟨rfl, hfr_t, ⟨by omega, by omega,
+  refine ⟨rfl, hfr_t, ⟨by omega,
     fun _ _ ⟨hao, _⟩ => hraw.active_bounds _ _ hao, ?_, ?_⟩, by omega,
     fun fidx hf hne => hd_oth fidx (by omega) (by omega)
       (show fidx ≠ dirTailOwnerRootOff e + tRem by omega)
@@ -952,7 +911,7 @@ theorem poolRawTailRemove_framedTriple {w totalBits V lowBound : ℕ} {e : RootP
       readDirField e t.mem dirTUsedIdx + 1 = readDirField e s.mem dirTUsedIdx ∧
       (∀ fidx < dirRootTailPosOff e, fidx ≠ dirTUsedIdx →
         readDirField e t.mem fidx = readDirField e s.mem fidx) ∧
-      (∀ p < lowBound, readPoolSlot e t.mem p = readPoolSlot e s.mem p) ∧
+      (∀ p < lowBound + 1, readPoolSlot e t.mem p = readPoolSlot e s.mem p) ∧
       (∀ off width,
         (off + width ≤ e.dirBitOff ∨
           (e.dirBitOff + poolDirBits e ≤ off ∧ off + width ≤ e.valPoolBitOff) ∨
@@ -981,7 +940,7 @@ theorem poolRawTailRemove_framedTriple {w totalBits V lowBound : ℕ} {e : RootP
     refine ((((writeDirField_framedTriple hv hwf hfr hidx.tu htu_ptr).mono le_rfl
       fun _ t ⟨hfr_t, htu_t, hd_oth, hp_oth, hdis⟩ => FramedTriple.pure ?_).bind_same
         (c₂ := 0)).mono (by omega : 4 + 0 ≤ 26) fun _ _ h => h)
-    refine ⟨rfl, hfr_t, ⟨by omega, by omega,
+    refine ⟨rfl, hfr_t, ⟨by omega,
       fun _ _ ⟨hao, _⟩ => hraw.active_bounds _ _ hao, ?_, ?_⟩, by omega,
       fun fidx hf hne => hd_oth fidx hne, fun p hp => hp_oth p (by omega), fun off width hd => ?_⟩
     · rintro u o ⟨hao, hne⟩
@@ -1081,12 +1040,11 @@ private example :
   have hd1 : readDirField sampleTailEnv s0.mem dirTUsedIdx = 0 := by decide
   have hraw0 : PoolRawTailRep 16 sampleTailEnv 1 (fun _ _ => False) (fun _ _ => 0) s0.mem :=
     { low_le := by decide
-      tUsed_lt := by decide
       active_bounds := fun _ _ h => False.elim h
       tail_fwd := fun _ _ h => False.elim h
       tail_bwd := fun t ht => by omega }
   have hft_ins := poolRawTailInsert_framedTriple (u₁ := 0) (ord := 0) (val := 9)
-    hv0 hwf0 hfr0 htd0 hraw0 (by decide) (by decide) (by decide) (fun h => h) (by decide)
+    hv0 hwf0 hfr0 htd0 hraw0 (by decide) (by decide) (by decide) (fun h => h)
   obtain ⟨hfr1, hraw1, htu1, _, _, hdis1⟩ := hft_ins.post
   have hwf1 : Memory.WellFormed 64
       ((Memory.spec 64).clientState s0 (poolRawTailInsertGenProg (sampleTailEnv, (0, (0, 9))))) :=
