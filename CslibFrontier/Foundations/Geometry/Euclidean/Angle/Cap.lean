@@ -13,7 +13,6 @@ public import Mathlib.Data.Finset.Prod
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 
 /-!
@@ -76,9 +75,11 @@ theorem two_mul_sq_sub_one_le_inner {x y z : V} (hx : ‖x‖ = 1) (hy : ‖y‖
     2 * κ ^ 2 - 1 ≤ ⟪y, z⟫ := by
   have hκ1 : κ ≤ 1 := hyx.trans ((real_inner_le_norm y x).trans_eq (by rw [hy, hx, one_mul]))
   have hyx' : angle y x ≤ arccos κ :=
-    angle_eq_arccos_inner_of_norm_eq_one hy hx ▸ arccos_le_arccos hyx
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hy hx ▸
+      arccos_le_arccos hyx
   have hxz' : angle x z ≤ arccos κ := by
-    rw [angle_comm, angle_eq_arccos_inner_of_norm_eq_one hz hx]
+    rw [angle_comm,
+      Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz hx]
     exact arccos_le_arccos hzx
   have hπ : 2 * arccos κ ≤ π := by linarith [arccos_le_pi_div_two.2 hκ]
   rw [inner_eq_cos_angle_of_norm_eq_one hy hz]
@@ -179,8 +180,9 @@ theorem sum_offDiag_angle_le {x : V} (hx : ‖x‖ = 1) {s : Finset ι} (hs : 2 
     fun p hp => by
       obtain ⟨h1, h2, -⟩ := mem_offDiag.1 hp
       exact ⟨hy _ h1, hy _ h2, hyx _ h1, hyx _ h2⟩
-  rw [sum_congr rfl fun p hp => angle_eq_arccos_inner_of_norm_eq_one (hoff p hp).1
-    (hoff p hp).2.1]
+  rw [sum_congr rfl fun p hp =>
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hoff p hp).1
+      (hoff p hp).2.1]
   have hs1 : (0 : ℝ) < #s - 1 := by cast_linarith [hs]
   have hcard : (#s.offDiag : ℝ) = #s * (#s - 1) := by
     rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]

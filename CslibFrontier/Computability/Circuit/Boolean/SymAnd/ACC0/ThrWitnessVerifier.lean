@@ -18,9 +18,9 @@ public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CNFCheck
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.Check
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.CookLevin.IndexBound
@@ -67,8 +67,11 @@ Instead, we avoid composing `ACC⁰ ∘ THR` altogether:
    quasi-polynomial-size depth-`d` real-weight `ACC⁰[m] ∘ THR` circuits for `circuitEvalLanguage`,
    produces a language `H ∈ NTIME encBits (2 ^ ·)` and a quasilinear succinct 3-CNF reduction `R`
    whose formulas at arbitrarily large `x ∈ H` have no satisfying De Morgan witness circuit of size
-   `c * 2 ^ Nat.nthRoot r |x|`. This is a step toward [MurrayWilliams2018], Theorem 1.3 (open under
-   #889, #13025).
+   `c * 2 ^ Nat.nthRoot r |x|`. Together with `exists_accThrSAT_decider` in
+   `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT`, this yields the unconditional
+   lower bounds `not_forall_NQuasiP_quasiPoly_ACC0Thr` ([MurrayWilliams2018], Theorem 1.3) and
+   `not_forall_NQuasiP_mem_ACC0Thr` in
+   `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`.
 
 ## Main definitions
 
@@ -599,7 +602,8 @@ private theorem computableInPolyTime_decodeAccThrWitness {α : Type} {enc : α �
       fun c => by simp [Unbounded.encExtCircuit, Circuit.encCircuit_apply, AccThrCircuit.code]
   have hdepth : ComputableInPolyTime (fun c : Σ k, AccThrCircuit k 1 => c.2.topDepth)
       (encAccThrCircuit 1) encUnary :=
-    computableInPolyTime_extCircuit_depth.comp htopCirc
+    (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).comp htopCirc
   have helim : ComputableInPolyTime
       (fun a : α => (rawOpt a).elim none fun c =>
         if decide (c.2.topDepth ≤ d) then some c else none)
@@ -1205,8 +1209,12 @@ private theorem exists_cert_split (uW cG : List Bool) {k : ℕ}
     exact undelimit_delimit_append uW _
   · rw [hhalf, List.drop_left]
 
-/-- **Parametric hard-formula transfer for `ACC⁰[m] ∘ THR`**: a step toward [MurrayWilliams2018],
-Theorem 1.3 (open under #889, #13025). If satisfiability of `ACC⁰[m] ∘ THR` circuits of top depth
+/-- **Parametric hard-formula transfer for `ACC⁰[m] ∘ THR`**: the hard-formula step for
+[MurrayWilliams2018], Theorem 1.3 (composed with `exists_accThrSAT_decider` from
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT` to prove
+`not_forall_NQuasiP_quasiPoly_ACC0Thr` and `not_forall_NQuasiP_mem_ACC0Thr` in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`). If satisfiability of
+`ACC⁰[m] ∘ THR` circuits of top depth
 at most `d + 3` has a faster-than-brute-force algorithm (`HasFastAccThrSAT m (d + 3)`), and
 `circuitEvalLanguage` has real-weight `ACC⁰[m] ∘ THR` circuits of top depth at most `d` and
 quasi-polynomial size `s`, then there exist `r > 0`, a language `H` in `NTIME encBits (2 ^ ·)`,

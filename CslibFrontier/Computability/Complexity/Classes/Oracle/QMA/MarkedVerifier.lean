@@ -71,7 +71,7 @@ open Finset Matrix Turing.MultiTapeTM
 /-! ### Circuit building blocks for the 1-query marked-state verifier -/
 
 private def finishCheckCodes (n : ℕ) : List GateCode :=
-  (false, 3 * n + 2, [3 * n, 3 * n + 1]) :: GateCode.swapWireCodes 0 (3 * n + 2)
+  ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ :: GateCode.swapWireCodes 0 (3 * n + 2)
 
 private def witnessWireList (n : ℕ) : List ℕ :=
   (List.range n).map (· + n)
@@ -193,10 +193,10 @@ private theorem readBit_finishCheckCodes_zero (n : ℕ) (z : Fin (3 * n + 3) →
     (GateCode.classicalRun (finishCheckCodes n) z) ⟨0, by omega⟩ =
       (readBit z (3 * n) && readBit z (3 * n + 1)) := by
   rw [finishCheckCodes, GateCode.classicalRun_cons]
-  set y := GateCode.classicalStep (false, 3 * n + 2, [3 * n, 3 * n + 1]) z
+  set y := GateCode.classicalStep ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ z
   have hy : readBit y (3 * n + 2) = (readBit z (3 * n) && readBit z (3 * n + 1)) := by
     rw [GateCode.readBit_classicalStep]
-    simp only [GateCode.target_mk, GateCode.controls_mk, show 3 * n + 2 < 3 * n + 3 by omega,
+    simp only [show 3 * n + 2 < 3 * n + 3 by omega,
       and_true, decide_true, Bool.true_and, List.all_cons, List.all_nil, Bool.and_true, hz2,
       Bool.false_xor]
   have hswap := GateCode.readBit_classicalRun_swapWireCodes (by omega : 0 ≠ 3 * n + 2)
