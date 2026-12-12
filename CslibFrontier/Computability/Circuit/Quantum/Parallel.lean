@@ -38,8 +38,10 @@ of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
 
 * `Cslib.Quantum.sum_agreeOff`: summing over the basis strings that agree with `x` off `e`.
 * `Cslib.Quantum.Circuit.matrix_mapWires`: the entries of a circuit on part of a register.
+* `Cslib.Quantum.Circuit.matrix_append_mapWires_of_disjoint`: circuits on disjoint parts act
+  independently.
 * `Cslib.Quantum.Circuit.matrix_flatMap_mapWires_indexed`,
-  `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: circuits on disjoint parts act independently.
+  `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: copies on disjoint parts act independently.
 * `Cslib.Quantum.PlacedGate.matrix_comm_of_disjoint`,
   `Cslib.Quantum.Circuit.matrix_comm_of_disjoint`: placed gates and circuits on disjoint wires
   commute.
@@ -190,6 +192,18 @@ def Circuit.mapWires (e : Fin m ↪ Fin N) (C : Circuit m) : Circuit N :=
 @[simp] theorem Circuit.mapWires_cons (e : Fin m ↪ Fin N) (g : PlacedGate m) (C : Circuit m) :
     Circuit.mapWires e (g :: C) = g.mapWires e :: Circuit.mapWires e C := rfl
 
+@[simp] theorem Circuit.mapWires_append (e : Fin m ↪ Fin N) (C₁ C₂ : Circuit m) :
+    Circuit.mapWires e (C₁ ++ C₂) = Circuit.mapWires e C₁ ++ Circuit.mapWires e C₂ :=
+  List.map_append
+
+theorem Circuit.mapWires_mapWires {k : ℕ} (e₁ : Fin k ↪ Fin m) (e₂ : Fin m ↪ Fin N)
+    (C : Circuit k) :
+    Circuit.mapWires e₂ (Circuit.mapWires e₁ C) = Circuit.mapWires (e₁.trans e₂) C := by
+  simp only [Circuit.mapWires, List.map_map]
+  exact List.map_congr_left fun g _ => by
+    simp only [Function.comp_apply, PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
+    exact Function.Embedding.ext fun _ => rfl
+
 /-- **The entries of a circuit on part of a register** are those of the circuit on the qubits `e`,
 when the basis strings agree off `e`. -/
 theorem Circuit.matrix_mapWires (e : Fin m ↪ Fin N) (C : Circuit m) (y x : Fin N → Bool) :
@@ -273,6 +287,44 @@ theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin
       else 0 :=
   by convert Circuit.matrix_flatMap_mapWires_indexed L (fun e => e) (fun _ => C) hL y x
 
+/-- **Circuits on disjoint parts of a register act independently**: an entry of
+`Circuit.mapWires e₁ C₁ ++ Circuit.mapWires e₂ C₂` is the product of the entries of `C₁` on `e₁`
+and `C₂` on `e₂`, when the basis strings agree off both parts. -/
+theorem Circuit.matrix_append_mapWires_of_disjoint {m₁ m₂ : ℕ}
+    (e₁ : Fin m₁ ↪ Fin N) (e₂ : Fin m₂ ↪ Fin N) (hdisj : ∀ i₁ i₂, e₁ i₁ ≠ e₂ i₂)
+    (C₁ : Circuit m₁) (C₂ : Circuit m₂) (y x : Fin N → Bool) :
+    (Circuit.matrix (Circuit.mapWires e₁ C₁ ++ Circuit.mapWires e₂ C₂) : Matrix _ _ ℂ) y x =
+      if ∀ j, (∀ i₁, e₁ i₁ ≠ j) → (∀ i₂, e₂ i₂ ≠ j) → y j = x j then
+        (Circuit.matrix C₁ : Matrix _ _ ℂ) (y ∘ e₁) (x ∘ e₁) *
+          (Circuit.matrix C₂ : Matrix _ _ ℂ) (y ∘ e₂) (x ∘ e₂)
+      else 0 := by
+  rw [matrix_append, Submonoid.coe_mul, Matrix.mul_apply]
+  let z₀ : Fin N → Bool := glue e₂ (x ∘ e₂) y
+  rw [sum_eq_single_of_mem z₀ (mem_univ z₀)]
+  · rw [matrix_mapWires, ite_eq_left (agreeOff_glue e₂ _ y).symm, glue_comp, matrix_mapWires,
+      show z₀ ∘ e₁ = y ∘ e₁ from funext fun i => glue_of_not e₂ _ y fun i₂ => (hdisj i i₂).symm,
+      mul_ite, mul_zero]
+    refine if_congr ⟨fun h j h₁ h₂ => (glue_of_not e₂ _ y h₂).symm.trans (h j h₁),
+      fun h j h₁ => by
+        dsimp only [z₀]
+        by_cases hj : ∃ i₂, e₂ i₂ = j
+        · obtain ⟨i₂, rfl⟩ := hj
+          exact glue_apply_emb e₂ _ y i₂
+        · rw [glue_of_not e₂ _ y (forall_not_of_not_exists hj)]
+          exact h j h₁ (forall_not_of_not_exists hj)⟩ (mul_comm _ _) rfl
+  · intro z _ hz
+    rw [matrix_mapWires, matrix_mapWires]
+    split_ifs with h₂ h₁
+    · refine absurd (funext fun j => ?_) hz
+      dsimp only [z₀]
+      by_cases hj : ∃ i₂, e₂ i₂ = j
+      · obtain ⟨i₂, rfl⟩ := hj
+        rw [glue_apply_emb]
+        exact h₁ (e₂ i₂) fun i₁ => hdisj i₁ i₂
+      · rw [glue_of_not e₂ _ y (forall_not_of_not_exists hj)]
+        exact (h₂ j (forall_not_of_not_exists hj)).symm
+    all_goals simp
+
 /-! ### Disjoint-wire commutation -/
 
 /-- Product entry formula for two placed gates acting on disjoint wire sets. -/
@@ -352,6 +404,17 @@ theorem Circuit.matrix_comm_of_disjoint {C₁ C₂ : Circuit N}
       mul_assoc,
       Circuit.matrix_comm_gate_of_disjoint fun g₁ hg₁ => hdisj g₁ hg₁ g₂ List.mem_cons_self,
       ← mul_assoc]
+
+/-- Two circuits mapped onto disjoint embeddings have commuting unitary matrices. -/
+theorem Circuit.matrix_comm_mapWires_of_disjoint {m₁ m₂ : ℕ}
+    (e₁ : Fin m₁ ↪ Fin N) (e₂ : Fin m₂ ↪ Fin N) (hdisj : ∀ i₁ i₂, e₁ i₁ ≠ e₂ i₂)
+    (C₁ : Circuit m₁) (C₂ : Circuit m₂) :
+    Circuit.matrix (Circuit.mapWires e₁ C₁) * Circuit.matrix (Circuit.mapWires e₂ C₂) =
+      Circuit.matrix (Circuit.mapWires e₂ C₂) * Circuit.matrix (Circuit.mapWires e₁ C₁) :=
+  Circuit.matrix_comm_of_disjoint fun _ hg₁ _ hg₂ _ _ h => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg₁
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg₂
+    exact hdisj _ _ h
 
 /-! ### Relabelled and shifted gate codes -/
 

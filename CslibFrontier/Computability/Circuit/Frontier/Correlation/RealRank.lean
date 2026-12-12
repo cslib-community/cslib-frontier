@@ -20,11 +20,11 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Real-rank communication bounds and unconditional `2.8006 n` `U₂` correlation
+# Real-rank communication bounds and unconditional `2.80108 n` `U₂` correlation
 
 Applies the real-rank Lindsey lemma (`Foundations.LinearAlgebra.Matrix.RealRankLindsey`) to
 `Cslib.Communication.signMatrix` and `Cslib.Communication.communicationMatrix` across coordinate
-cuts `X ⊆ ι` (`cutFun T X`) and derives unconditional `2.8006 n` quadratic-form correlation bounds
+cuts `X ⊆ ι` (`cutFun T X`) and derives unconditional `2.80108 n` quadratic-form correlation bounds
 for `U₂` circuits:
 
 * **Real-rank correlation bound** (`sq_correlation_quadForm_mul_le_rank_signMatrix`,
@@ -35,17 +35,17 @@ for `U₂` circuits:
 * **`AND → XOR` separation** (`rank_signMatrix_andXorSet`, `rank_communicationMatrix_andXorSet`,
   `nonnegRank_communicationMatrix_andXorSet`). Across `{0, 1} | {2, 3}`, the `4`-bit `AND → XOR`
   relation has `(signMatrix).rank = 2 < (communicationMatrix).rank = 3 < nonnegRank = 4`.
-* **Unconditional `2.8006 n` `U₂` quadratic-form correlation bounds**
+* **Unconditional `2.80108 n` `U₂` quadratic-form correlation bounds**
   (`eventually_abs_correlation_quadForm_le_u2_gaussian`,
   `eventually_abs_correlation_hardForm_le_u2`,
   `exists_eventually_abs_correlation_hardForm_le_of_lt_u2`,
-  `exists_eventually_abs_correlation_hardForm_le_u2_28006`). Bounds correlation with any
+  `exists_eventually_abs_correlation_hardForm_le_u2_280108`). Bounds correlation with any
   high-cut-rank quadratic form — and in particular with `hardForm n` (whose submatrix-robust block
   is **chosen nonconstructively by `Classical.choose`**) — by `2^{-Ω(n)}` for every `U₂` circuit up
-  to `2.8006 n` inner gates (`c* ≥ 28007 / 10000 > 28006 / 10000`).
+  to `2.80108 n` inner gates (`c* > 280108 / 100000`).
 
 The real-rank quadratic-form correlation bound (`sq_correlation_quadForm_mul_le_rank_signMatrix`)
-and the unconditional `2.8006 n` `U₂` correlation bounds are original to this library.
+and the unconditional `2.80108 n` `U₂` correlation bounds are original to this library.
 
 ## Main definitions
 
@@ -66,8 +66,8 @@ and the unconditional `2.8006 n` `U₂` correlation bounds are original to this 
 * `Cslib.Circuits.Frontier.eventually_abs_correlation_quadForm_le_u2_gaussian`,
   `Cslib.Circuits.Frontier.eventually_abs_correlation_hardForm_le_u2`,
   `Cslib.Circuits.Frontier.exists_eventually_abs_correlation_hardForm_le_of_lt_u2`,
-  `Cslib.Circuits.Frontier.exists_eventually_abs_correlation_hardForm_le_u2_28006`: unconditional
-  `U₂` quadratic-form correlation bounds up to `2.8006 n` inner gates.
+  `Cslib.Circuits.Frontier.exists_eventually_abs_correlation_hardForm_le_u2_280108`: unconditional
+  `U₂` quadratic-form correlation bounds up to `2.80108 n` inner gates.
 
 ## References
 
@@ -311,7 +311,7 @@ theorem nonnegRank_communicationMatrix_andXorSet :
   · rw [heq]; exact Matrix.nonnegRank_submatrix_le _ _ _
   · rw [hinv]; exact Matrix.nonnegRank_submatrix_le _ _ _
 
-/-! ### Unconditional `2.8006 n` `U₂` quadratic-form correlation bounds -/
+/-! ### Unconditional `2.80108 n` `U₂` quadratic-form correlation bounds -/
 
 section U2Correlation
 
@@ -320,17 +320,17 @@ open Filter Asymptotics
 universe v
 
 /-- **Unconditional `U₂` quadratic-form correlation bound.** With `p = gaussianCoefficient` and
-`B_pair = 271212 / 1000000`, set `δ := 2 p - B_pair`, `A := (7/8) B_pair + (1/8)(2p)`,
-`L_{U₂} := 1 + (1 - δ) / A`, and `c*_{U₂} := 1 + (1/2 - δ) / A` (`≥ 2.8007`). For every
+`B_pair = 271031 / 1000000`, set `δ := 2 p - B_pair`, `A := (7/8) B_pair + (1/8)(2p)`,
+`L_{U₂} := 1 + (1 - δ) / A`, and `c*_{U₂} := 1 + (1/2 - δ) / A` (`> 2.80108`). For every
 `c ≥ 1 / 2`, every `γ < (c*_{U₂} - c) / (2 L_{U₂})`, and every family `Q_n` whose polar matrix has
 bisection cut rank `⌊n/2⌋ - o(n)`, eventually every `U₂` circuit with at most `c n` inner gates has
 correlation at most `2^{-γ n}` with `BitString.quadForm (Q n)`. -/
 theorem eventually_abs_correlation_quadForm_le_u2_gaussian {c γ : ℝ} (hc : 1 / 2 ≤ c)
     (hγ : γ <
-      (1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-          ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)) - c) /
-        (2 * (1 + (1 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-          ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)))))
+      (1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+          ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)) - c) /
+        (2 * (1 + (1 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+          ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)))))
     (Q : ∀ n, Matrix (Fin n) (Fin n) (ZMod 2)) (e : ℕ → ℝ)
     (he : e =o[atTop] fun n => (n : ℝ))
     (hQ : ∀ᶠ n in atTop, ∀ U : Set (Fin n), U.ncard = n / 2 →
@@ -340,7 +340,7 @@ theorem eventually_abs_correlation_quadForm_le_u2_gaussian {c γ : ℝ} (hc : 1 
         |correlation {x | BitString.quadForm (Q n) x} {x | C.eval I x 0 ∈ Acc}| ≤
           (2 : ℝ) ^ (-γ * n) :=
   eventually_abs_correlation_quadForm_le_u2 Gaussian.gaussianCoefficient_pos (by norm_num)
-    Gaussian.le_two_mul_gaussianCoefficient Gaussian.u2CubicPairBound_gaussian
+    (by linarith [Gaussian.le_two_mul_gaussianCoefficient]) Gaussian.u2CubicPairBound_gaussian
     (by linarith [Gaussian.two_mul_gaussianCoefficient_le])
     (by linarith [Gaussian.two_mul_gaussianCoefficient_le]) hc hγ Q e he hQ
 
@@ -348,35 +348,35 @@ theorem eventually_abs_correlation_quadForm_le_u2_gaussian {c γ : ℝ} (hc : 1 
 chosen nonconstructively by `Classical.choose`). -/
 theorem eventually_abs_correlation_hardForm_le_u2 {c γ : ℝ} (hc : 1 / 2 ≤ c)
     (hγ : γ <
-      (1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-          ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)) - c) /
-        (2 * (1 + (1 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-          ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))))) :
+      (1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+          ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)) - c) /
+        (2 * (1 + (1 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+          ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))))) :
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
       (C : Circuit σ n 1), I.IsU2 → (C.innerSize : ℝ) ≤ c * n →
         |correlation {x | hardForm n x} {x | C.eval I x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) :=
   eventually_abs_correlation_quadForm_le_u2_gaussian hc hγ hardMatrix _ isLittleO_hardDeficiency
     (Eventually.of_forall half_le_cutRank_hardMatrix_add)
 
-/-- **Every gate-count coefficient strictly below `c*_{U₂}` (`≥ 2.8007`).** Note that `hardForm` is
+/-- **Every gate-count coefficient strictly below `c*_{U₂}` (`> 2.80108`).** Note that `hardForm` is
 chosen nonconstructively via `Classical.choose`. -/
 theorem exists_eventually_abs_correlation_hardForm_le_of_lt_u2 {c : ℝ}
     (hc : c <
-      1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-        ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))) :
+      1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+        ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))) :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (C : Circuit σ n 1), I.IsU2 → (C.innerSize : ℝ) ≤ c * n →
         |correlation {x | hardForm n x} {x | C.eval I x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) := by
   set c' := max c (1 / 2)
-  set c_star := 1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-    ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))
-  set L_u2 := 1 + (1 - (2 * Gaussian.gaussianCoefficient - 271212 / 1000000)) /
-    ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))
+  set c_star := 1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+    ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))
+  set L_u2 := 1 + (1 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+    ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))
   have hL : 0 < L_u2 := by
-    have := Gaussian.u2CircuitCoefficient_ge_46362
+    have := Gaussian.u2CircuitCoefficient_ge_46377
     dsimp only [L_u2]; linarith
   have hc' : c' < c_star := max_lt hc (by
-    have := Gaussian.u2CorrelationThreshold_ge_28007
+    have := Gaussian.u2CorrelationThreshold_gt_280108
     dsimp only [c_star]; linarith)
   set r := (c_star - c') / (2 * L_u2)
   have hr : 0 < r := div_pos (by linarith) (by positivity)
@@ -386,40 +386,40 @@ theorem exists_eventually_abs_correlation_hardForm_le_of_lt_u2 {c : ℝ}
   exact hn σ I Acc C hU2
     (hsize.trans (mul_le_mul_of_nonneg_right (le_max_left c _) (Nat.cast_nonneg n)))
 
-/-- **Unconditional `2.8006 n` `U₂` quadratic-form correlation bound (`28006 / 10000`).** Some fixed
-`γ > 0` bounds, for all large `n`, the correlation of every `U₂` circuit with at most `2.8006 n`
-inner gates with `hardForm n` (chosen nonconstructively by `Classical.choose`) by `2^{-γ n}`. -/
-theorem exists_eventually_abs_correlation_hardForm_le_u2_28006 :
+/-- **Unconditional `2.80108 n` `U₂` quadratic-form correlation bound (`280108 / 100000`).**
+Some fixed `γ > 0` bounds, for all large `n`, the correlation of every `U₂` circuit with at most
+`2.80108 n` inner gates with `hardForm n` (chosen nonconstructively by `Classical.choose`) by
+`2^{-γ n}`. -/
+theorem exists_eventually_abs_correlation_hardForm_le_u2_280108 :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (C : Circuit σ n 1), I.IsU2 →
-        (C.innerSize : ℝ) ≤ 28006 / 10000 * n →
+        (C.innerSize : ℝ) ≤ 280108 / 100000 * n →
           |correlation {x | hardForm n x} {x | C.eval I x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) :=
-  exists_eventually_abs_correlation_hardForm_le_of_lt_u2
-    (by linarith [Gaussian.u2CorrelationThreshold_ge_28007])
+  exists_eventually_abs_correlation_hardForm_le_of_lt_u2 Gaussian.u2CorrelationThreshold_gt_280108
 
-/-- **Unconditional `2.8006 n` De Morgan correlation bound** with `hardForm n` (nonconstructive via
+/-- **Unconditional `2.80108 n` De Morgan correlation bound** with `hardForm n` (nonconstructive via
 `Classical.choose`). -/
-theorem exists_eventually_abs_correlation_hardForm_le_deMorgan_28006 :
+theorem exists_eventually_abs_correlation_hardForm_le_deMorgan_280108 :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (Acc : Set Bool)
       (C : Circuit Boolean.DeMorgan.signature n 1),
-        (C.innerSize : ℝ) ≤ 28006 / 10000 * n →
+        (C.innerSize : ℝ) ≤ 280108 / 100000 * n →
           |correlation {x | hardForm n x}
             {x | C.eval Boolean.DeMorgan.interpretation x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) := by
-  obtain ⟨γ, hγ, hev⟩ := exists_eventually_abs_correlation_hardForm_le_u2_28006.{0}
+  obtain ⟨γ, hγ, hev⟩ := exists_eventually_abs_correlation_hardForm_le_u2_280108.{0}
   refine ⟨γ, hγ, ?_⟩
   filter_upwards [hev] with n hn Acc C hsize
   exact hn Boolean.DeMorgan.signature Boolean.DeMorgan.interpretation Acc C
     Boolean.DeMorgan.isU2 hsize
 
-/-- **Unconditional `2.8006 n` Boolean correlation bound** with `hardForm n` (nonconstructive via
+/-- **Unconditional `2.80108 n` Boolean correlation bound** with `hardForm n` (nonconstructive via
 `Classical.choose`). -/
-theorem exists_eventually_abs_correlation_hardForm_le_boolean_28006 :
+theorem exists_eventually_abs_correlation_hardForm_le_boolean_280108 :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (Acc : Set Bool)
       (C : Circuit Boolean.signature n 1),
-        (C.innerSize : ℝ) ≤ 28006 / 10000 * n →
+        (C.innerSize : ℝ) ≤ 280108 / 100000 * n →
           |correlation {x | hardForm n x}
             {x | C.eval Boolean.interpretation x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) := by
-  obtain ⟨γ, hγ, hev⟩ := exists_eventually_abs_correlation_hardForm_le_u2_28006.{0}
+  obtain ⟨γ, hγ, hev⟩ := exists_eventually_abs_correlation_hardForm_le_u2_280108.{0}
   refine ⟨γ, hγ, ?_⟩
   filter_upwards [hev] with n hn Acc C hsize
   exact hn Boolean.signature Boolean.interpretation Acc C Boolean.isU2 hsize
