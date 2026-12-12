@@ -97,9 +97,9 @@ example : (modulus 1).length ≤ 32 * (1 + 1) ^ 2 := length_modulus_le 1
 
 -- The clock arithmetic: with `m = 100` edges, precision `p = 50 ≤ 1 ⬝ m` and `D = 1`, a derivation
 -- within the call count of `C' = ⌊50 / 100⌋ + 1 = 1` fits in the clock.
-example (N : ℕ) (hN : N ≤ 2 ^ ((245760 * (50 / 100 + 1) + 37) * 100 / Nat.sqrt (Nat.log 2 100))) :
+example (N : ℕ) (hN : N ≤ 2 ^ ((70218 * (50 / 100 + 1) + 37) * 100 / Nat.sqrt (Nat.log 2 100))) :
     2 * N - 1 ≤ 2 ^ (fuelConst * (100 + 50) / Nat.sqrt (Nat.log 2 (100 + 50))) :=
-  two_mul_sub_one_le_fuel (D := 1) (by norm_num) (by norm_num) hN
+  two_mul_sub_one_le_fuel (D := 1) (by norm_num) (by norm_num) (by decide) hN
 
 -- A child of a parent with `M` edges under (D.6) has at most `M / 16` edges.
 example {r a i Δ : ℕ} {D : DescribedNetwork (VertexDesc (List ℕ))} (hD : D.IsRowsFirstBipartite r)
