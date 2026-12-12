@@ -10115,6 +10115,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.LMN
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Moore
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Loop
 public import CslibFrontier.MachineLearning.Replicable.Amplification
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedMarginal
 public import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Coloring
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Positive
