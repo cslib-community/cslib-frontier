@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Computability.Communication.OneOut
 public import CslibFrontier.Computability.Communication.Rectangle
 public import Mathlib.Data.Nat.Log
+public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Computability.Communication.OneOutLowerBound
 import CslibFrontier.Foundations.Data.Fintype.EmbeddingExtend
-import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.GCongr
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Computability.Communication.Protocol.Depth
@@ -39,6 +40,9 @@ The formula-depth half of Corollary 1.4 is `Cslib.Circuits.Boolean.partialFormul
 * `Cslib.Communication.OneOut.leafIndices`: the coordinates named at the leaves of a protocol.
 
 ## Main results
+
+* `exists_index_restriction` bounds the error of a coordinate restriction by the missing
+  output mass on the extended inputs. `ecomplexity_le_of_indices` uses only attainable indices.
 
 * `Cslib.Communication.OneOut.exists_solves_leafIndices`: the protocol restricted to the
   coordinates named at its leaves.
@@ -77,20 +81,23 @@ theorem card_leafIndices_pos (p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k
 variable {R : X → Y → Z → Prop}
 
 open scoped Classical in
-/-- **Restriction to the coordinates named at the leaves** (proof of
-[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, printed p. 12; PDF p. 13). If `p` solves the
-one-out-of-`k` problem and both players have at least `k` inputs, then the one-out-of-`r`
-problem, for the number `r` of coordinates named at the leaves of `p`, has a protocol of at most
-the same depth: the players place their `r` inputs at those coordinates, fill the others with
-distinct inputs by a fixed rule, and run `p`. -/
-theorem exists_solves_leafIndices [Fintype X] [Fintype Y]
+/-- Original restriction to a nonempty menu of coordinates. The omitted coordinates are
+filled locally by distinct inputs. Under any joint law on the shorter inputs, the failure
+probability is bounded by the mass of outputs outside the menu on these extensions. -/
+theorem exists_index_restriction [Fintype X] [Fintype Y]
     (hX : k ≤ Fintype.card X) (hY : k ≤ Fintype.card Y)
     {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
-    (hp : p.Solves (Relation R) Set.univ Set.univ) :
-    ∃ q : Protocol (Fin (leafIndices p).card ↪ X) (Fin (leafIndices p).card ↪ Y)
-      (Answer (leafIndices p).card Z),
-      q.Solves (Relation R) Set.univ Set.univ ∧ q.depth ≤ p.depth := by
-  set I := leafIndices p
+    (hp : p.Solves (Relation R) Set.univ Set.univ)
+    (I : Finset (Fin k)) (hI : 0 < I.card) :
+    ∃ (q : Protocol (Fin I.card ↪ X) (Fin I.card ↪ Y) (Answer I.card Z))
+      (f : (Fin I.card ↪ X) → Fin k ↪ X) (g : (Fin I.card ↪ Y) → Fin k ↪ Y),
+      q.depth = p.depth ∧
+      (∀ x j, f x (I.orderIsoOfFin rfl j) = x j) ∧
+      (∀ y j, g y (I.orderIsoOfFin rfl j) = y j) ∧
+      (∀ x y, (p.run (f x) (g y)).index ∈ I → Relation R x y (q.run x y)) ∧
+      ∀ μ : PMF ((Fin I.card ↪ X) × (Fin I.card ↪ Y)),
+        μ.toOuterMeasure {u | ¬ Relation R u.1 u.2 (q.run u.1 u.2)} ≤
+          μ.toOuterMeasure {u | (p.run (f u.1) (g u.2)).index ∉ I} := by
   set σ := I.orderIsoOfFin rfl
   let e : Fin I.card ↪ Fin k := (σ.toEquiv.toEmbedding).trans (Function.Embedding.subtype _)
   have he (j : Fin I.card) : e j = (σ j : Fin k) := rfl
@@ -104,15 +111,53 @@ theorem exists_solves_leafIndices [Fintype X] [Fintype Y]
   have hextY (y : Fin I.card ↪ Y) (j) : extY y (e j) = y j :=
     (Function.Embedding.exists_extend_of_card_le e y (hcard.trans_le hY)).choose_spec j
   let back (i : Fin k) : Fin I.card :=
-    if h : i ∈ I then σ.symm ⟨i, h⟩ else ⟨0, card_leafIndices_pos p⟩
+    if h : i ∈ I then σ.symm ⟨i, h⟩ else ⟨0, hI⟩
   have hback {i : Fin k} (h : i ∈ I) : e (back i) = i := by
     simp only [back, h, dite_true, he, OrderIso.apply_symm_apply]
-  refine ⟨(p.comap extX extY).map fun a => ⟨back a.index, a.value⟩, fun x _ y _ => ?_, by simp⟩
-  have hr := hp (extX x) trivial (extY y) trivial
-  have hmem := index_run_mem_leafIndices p (extX x) (extY y)
-  simp only [Relation, run_map, run_comap] at hr ⊢
-  rw [← hextX x, ← hextY y, hback hmem]
-  exact hr
+  let q := (p.comap extX extY).map fun a => (⟨back a.index, a.value⟩ : Answer I.card Z)
+  have hgood (x : Fin I.card ↪ X) (y : Fin I.card ↪ Y)
+      (hmem : (p.run (extX x) (extY y)).index ∈ I) : Relation R x y (q.run x y) := by
+    have hr := hp (extX x) trivial (extY y) trivial
+    simp only [q, Relation, run_map, run_comap] at hr ⊢
+    rw [← hextX x, ← hextY y, hback hmem]
+    exact hr
+  exact ⟨q, extX, extY, by simp [q], hextX, hextY, hgood,
+    fun μ => μ.toOuterMeasure.mono fun u hu hmem => hu (hgood u.1 u.2 hmem)⟩
+
+open scoped Classical in
+/-- **Restriction to the coordinates named at the leaves** (proof of
+[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, printed p. 12; PDF p. 13). If `p` solves the
+one-out-of-`k` problem and both players have at least `k` inputs, then the one-out-of-`r`
+problem, for the number `r` of coordinates named at the leaves of `p`, has a protocol of at most
+the same depth: the players place their `r` inputs at those coordinates, fill the others with
+distinct inputs by a fixed rule, and run `p`. -/
+theorem exists_solves_leafIndices [Fintype X] [Fintype Y]
+    (hX : k ≤ Fintype.card X) (hY : k ≤ Fintype.card Y)
+    {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
+    (hp : p.Solves (Relation R) Set.univ Set.univ) :
+    ∃ q : Protocol (Fin (leafIndices p).card ↪ X) (Fin (leafIndices p).card ↪ Y)
+      (Answer (leafIndices p).card Z),
+      q.Solves (Relation R) Set.univ Set.univ ∧ q.depth ≤ p.depth := by
+  obtain ⟨q, f, g, hd, -, -, hgood, -⟩ :=
+    exists_index_restriction hX hY hp _ (card_leafIndices_pos p)
+  exact ⟨q, fun x _ y _ => hgood x y (index_run_mem_leafIndices p (f x) (g y)), hd.le⟩
+
+/-- Original support-sensitive simulation. A menu containing every attainable output index
+costs only the logarithm of its size, even if other indices occur on unreachable leaves. -/
+theorem ecomplexity_le_of_indices [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] [Nonempty Y]
+    (htotal : ∀ x y, ∃ z, R x y z) {n : ℕ} (hX : Fintype.card X ≤ 2 ^ n)
+    (hY : Fintype.card Y ≤ 2 ^ n) (hkX : k ≤ Fintype.card X) (hkY : k ≤ Fintype.card Y)
+    {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
+    (hp : p.Solves (Relation R) Set.univ Set.univ)
+    (I : Finset (Fin k)) (hI : 0 < I.card) (hmem : ∀ x y, (p.run x y).index ∈ I) :
+    ecomplexity R Set.univ Set.univ ≤
+      max (p.depth : ℕ∞) (Nat.clog 2 (Fintype.card Z) : ℕ) +
+        (18 * Nat.clog 2 I.card + 3 * Nat.clog 2 (n + 1) + 3 : ℕ) := by
+  obtain ⟨q, f, g, hd, -, -, hgood, -⟩ := exists_index_restriction hkX hkY hp I hI
+  have hq : q.Solves (Relation R) Set.univ Set.univ :=
+    fun x _ y _ => hgood x y (hmem (f x) (g y))
+  refine (ecomplexity_le_oneOut (k := I.card) htotal hX hY).trans ?_
+  exact add_le_add (max_le_max ((ecomplexity_le_depth hq).trans_eq (by rw [hd])) le_rfl) le_rfl
 
 /-- `⌈log₂ |leafIndices p|⌉` is at most the depth of `p`. -/
 private theorem clog_card_leafIndices_le (p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)) :
@@ -134,16 +179,11 @@ theorem ecomplexity_le_mul_oneOut [Fintype X] [Fintype Y] [Fintype Z] [Nonempty 
   by_cases h : ∃ p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z),
       p.Solves (Relation R) Set.univ Set.univ
   · obtain ⟨p, hp, hpd⟩ := exists_solves_depth_eq_ecomplexity h
-    obtain ⟨q, hq, hqd⟩ := exists_solves_leafIndices hkX hkY hp
-    have h12 := ecomplexity_le_oneOut (k := (leafIndices p).card) htotal hX hY
-    have hq' : ecomplexity (Relation (k := (leafIndices p).card) R) Set.univ Set.univ ≤
-        (p.depth : ℕ∞) :=
-      (ecomplexity_le_depth hq).trans (by exact_mod_cast hqd)
     have hlog := clog_card_leafIndices_le p
     rw [← hpd]
-    refine h12.trans ?_
-    calc max (ecomplexity (Relation (k := (leafIndices p).card) R) Set.univ Set.univ)
-          ((Nat.clog 2 (Fintype.card Z) : ℕ) : ℕ∞) +
+    refine (ecomplexity_le_of_indices htotal hX hY hkX hkY hp _ (card_leafIndices_pos p)
+      (index_run_mem_leafIndices p)).trans ?_
+    calc max (p.depth : ℕ∞) ((Nat.clog 2 (Fintype.card Z) : ℕ) : ℕ∞) +
           ((18 * Nat.clog 2 (leafIndices p).card + 3 * Nat.clog 2 (n + 1) + 3 : ℕ) : ℕ∞)
         ≤ max (p.depth : ℕ∞) ((Nat.clog 2 (Fintype.card Z) : ℕ) : ℕ∞) +
           ((18 * p.depth + 3 * Nat.clog 2 (n + 1) + 3 : ℕ) : ℕ∞) := by
