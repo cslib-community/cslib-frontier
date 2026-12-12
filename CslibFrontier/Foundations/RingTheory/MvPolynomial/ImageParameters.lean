@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
-import Mathlib.RingTheory.Adjoin.Basic
 
 /-!
 # Independent parameters for a polynomial image
