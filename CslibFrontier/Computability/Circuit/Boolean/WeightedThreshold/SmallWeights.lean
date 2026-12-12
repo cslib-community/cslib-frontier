@@ -237,6 +237,30 @@ private theorem snoc_dotProduct_snoc {R : Type*} [CommSemiring R] {N : ℕ} (x y
 /-- The weight bound `(N + 1)!` of `N`-input threshold functions. -/
 @[expose] def weightBound (N : ℕ) : ℕ := (N + 1).factorial
 
+/-- For any shift `c ≤ 2`, `(2 * K + 2) * (weightBound K + c) < 2 ^ (K + 2) ^ 2`.
+Used to bound the bit-width of small-weight integer threshold realizations by `(K + 2) ^ 2`. -/
+theorem mul_weightBound_add_lt_two_pow (K : ℕ) {c : ℕ} (hc : c ≤ 2) :
+    (2 * K + 2) * (weightBound K + c) < 2 ^ (K + 2) ^ 2 := by
+  rcases K with _ | k'
+  · have : weightBound 0 = 1 := rfl
+    omega
+  · have hfac : (k' + 1 + 1).factorial ≤ 2 ^ ((k' + 2) * (k' + 2)) :=
+      (Nat.factorial_le_pow _).trans
+        (by rw [pow_mul]; exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le _)
+    have hpow2 : 2 ≤ 2 ^ ((k' + 2) * (k' + 2)) :=
+      (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have h2 : weightBound (k' + 1) + c ≤ 2 ^ (1 + (k' + 2) * (k' + 2)) := by
+      rw [weightBound, pow_add, pow_one]
+      omega
+    have h4 : 2 * (k' + 1) + 2 ≤ 2 ^ (k' + 2) := by
+      have : k' + 1 < 2 ^ (k' + 1) := Nat.lt_two_pow_self
+      rw [pow_succ]
+      omega
+    calc (2 * (k' + 1) + 2) * (weightBound (k' + 1) + c)
+        ≤ 2 ^ (k' + 2) * 2 ^ (1 + (k' + 2) * (k' + 2)) := Nat.mul_le_mul h4 h2
+      _ = 2 ^ (k' + 2 + (1 + (k' + 2) * (k' + 2))) := (pow_add ..).symm
+      _ < 2 ^ ((k' + 3) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
+
 /-- The signed augmented Boolean row `±(x, -1)` oriented by a predicate `P`. -/
 private def signedRow {N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P]
     (x : Fin N → Bool) : Fin (N + 1) → ℤ :=
