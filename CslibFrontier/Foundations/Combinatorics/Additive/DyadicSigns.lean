@@ -8,30 +8,30 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
-public import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Abel
-import Mathlib.Algebra.Group.Equiv.Basic
 
 /-!
-# Four signs in a dyadic cyclic group
+# A four-function bound on a dyadic cyclic group
 
-For a power of two `D`, each player assigns a sign to each residue modulo `2 * D`.
-Antipodal residues must receive opposite signs. The players score the product of their
-signs on a uniform quadruple summing to zero. In the four-player modular parity game,
-a sign records the answer bit on the first half of the group and its negation on the
-second half. The expected score is the probability of winning minus that of losing.
+For a power of two `D`, each of four players assigns an integer between `-1` and `1`
+to each residue modulo `2 * D`. Only the first player must give opposite values to
+antipodal residues. They score the product on a uniform quadruple summing to zero.
+
+In the four-player modular parity game, every player uses signs, recording the answer
+bit on the first half of the group and its negation on the second half. The expected
+score then equals the probability of winning minus that of losing.
 
 ## Main result
 
-* `four_sign_bound` bounds the total score by `((2 * D) ^ 3 + 16 * D) / 3`.
-  The proof splits each sign sequence into its even and odd subsequences and bounds
-  the sum of squared autocorrelations by induction. The crucial saving comes from
-  the two contributions at an odd shift differing by four modulo eight.
+* `four_sign_bound` is an original upper bound of `((2 * D) ^ 3 + 16 * D) / 3` on
+  the absolute total score. Optimizing one argument at a time reduces to antipodal
+  signs. The proof splits each sign sequence into its even and odd subsequences and
+  bounds the sum of squared autocorrelations by induction. The two contributions
+  at an odd shift differ by four modulo eight.
 -/
 
 open Finset
@@ -77,18 +77,6 @@ private theorem combine_energy (g h : G → ℤ) (a : G)
     corr_sq_sum] at h₁ h₂ ⊢
   linarith only [h₁, h₂]
 
-private theorem cyclic_sum {m : ℕ} [NeZero m] (f : ZMod m → ℤ) :
-    ∑ i, f i = ∑ j ∈ range m, f j := by
-  symm
-  rw [← Fin.sum_univ_eq_sum_range (fun j => f j)]
-  refine Fintype.sum_equiv (ZMod.finEquiv m) _ _ fun i => ?_
-  have h : (ZMod.finEquiv m i).val = i.val := by
-    cases m with
-    | zero => exact (NeZero.ne 0 rfl).elim
-    | succ m => rfl
-  rw [← h, ZMod.natCast_zmod_val]
-  rfl
-
 variable {n : ℕ} [NeZero n]
 
 private def anti (f : ZMod (2 * n) → ℤ) :=
@@ -98,7 +86,7 @@ private theorem half_corr {g h : ZMod (2 * n) → ℤ} (hg : anti g) (hh : anti 
     (s : ZMod (2 * n)) :
     corr g h s = 2 * ∑ x ∈ range n, g x * h (x + s) := by
   unfold corr
-  rw [cyclic_sum]
+  rw [← ZMod.sum_range_natCast]
   conv_lhs => arg 1; arg 1; rw [two_mul]
   rw [sum_range_add, two_mul (∑ x ∈ range n, g x * h (x + s))]
   congr 1
@@ -171,7 +159,7 @@ private theorem split_sum (f : ZMod (2 * n) → ℤ) :
     | succ m ih =>
       rw [Nat.mul_succ, sum_range_succ, sum_range_succ, ih, sum_range_succ, dbl_nat,
         Nat.cast_succ, add_assoc]
-  rw [cyclic_sum, cyclic_sum (m := n)]
+  rw [← ZMod.sum_range_natCast, ← ZMod.sum_range_natCast (n := n)]
   exact h n
 
 omit [NeZero n] in
@@ -223,7 +211,7 @@ private theorem dyadic_energy (d : ℕ) : energyClaim (2 ^ d) := by
   | zero =>
     change energyClaim 1
     intro f hf
-    rw [cyclic_sum]
+    rw [← ZMod.sum_range_natCast]
     have hu (s) : corr f f s ^ 2 = 4 := by
       rw [half_corr hf hf]
       simp only [range_one, sum_singleton, Nat.cast_zero, zero_add]
@@ -272,22 +260,92 @@ private theorem four_sum_eq (f g h k : G → ℤ) :
   simp only [Equiv.trans_apply, Equiv.coe_addLeft, Equiv.neg_apply, neg_neg,
     show -(x + -(x + y)) = y by abel, add_comm z (x + y), mul_assoc]
 
-/-- The signed sum over four residues adding to zero modulo twice a power
-of two is bounded uniformly over independent choices of antipodal signs.
-Dividing by the number of triples bounds the corresponding classical bias. -/
-public theorem four_sign_bound (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → ℤ)
-    (hf : ∀ x, (f x = 1 ∨ f x = -1) ∧ f (x + ↑(2 ^ d : ℕ)) = -f x)
-    (hg : ∀ x, (g x = 1 ∨ g x = -1) ∧ g (x + ↑(2 ^ d : ℕ)) = -g x)
-    (hh : ∀ x, (h x = 1 ∨ h x = -1) ∧ h (x + ↑(2 ^ d : ℕ)) = -h x)
-    (hk : ∀ x, (k x = 1 ∨ k x = -1) ∧ k (x + ↑(2 ^ d : ℕ)) = -k x) :
-    3 * (∑ x, ∑ y, ∑ z, f x * g y * h z * k (-(x + y + z))) ≤
-      (2 * (2 : ℤ) ^ d) ^ 3 + 16 * 2 ^ d := by
+private def four (f g h k : G → ℤ) :=
+  ∑ x, ∑ y, ∑ z, f x * g y * h z * k (-(x + y + z))
+
+private theorem rotate_four (f g h k : G → ℤ) : four f g h k = four g h k f := by
+  unfold four
+  rw [sum_comm]
+  refine sum_congr rfl fun y _ => ?_
+  rw [sum_comm]
+  refine sum_congr rfl fun z _ => ?_
+  refine Fintype.sum_equiv ((Equiv.addRight (y + z)).trans (Equiv.neg G)) _ _ fun x => ?_
+  simp only [Equiv.trans_apply, Equiv.coe_addRight, Equiv.neg_apply, add_assoc,
+    show -(y + (z + -(x + (y + z)))) = x by abel]
+  ring
+
+-- Optimize one argument against an antipodal coefficient. On a tie, give
+-- opposite answers to the two points of the same half-period class.
+private theorem best_response (f c : ZMod (2 * n) → ℤ) (hf : ∀ x, |f x| ≤ 1)
+    (hc : ∀ x, c (x + ↑n) = -c x) :
+    ∃ u, anti u ∧ (∑ x, f x * c x) ≤ ∑ x, u x * c x := by
+  let u := fun x => if 0 < c x then (1 : ℤ) else if c x < 0 then -1 else
+    if x.val < n then 1 else -1
+  refine ⟨u, fun x => ⟨?_, ?_⟩, sum_le_sum fun x _ => ?_⟩
+  · unfold u
+    split_ifs <;> simp
+  · have h : (x + ↑n).val < n ↔ n ≤ x.val := by
+      have hn := NeZero.pos n
+      have hx := x.val_lt
+      have he : (n : ZMod (2 * n)).val = n := ZMod.val_natCast_of_lt (by omega)
+      by_cases h : x.val < n
+      · rw [ZMod.val_add_of_lt (by omega : x.val + (n : ZMod (2 * n)).val < 2 * n)]
+        omega
+      · have := ZMod.val_add_val_of_le (a := x) (b := (n : ZMod (2 * n))) (by omega)
+        omega
+    simp only [u, hc, h]
+    split_ifs <;> omega
+  · have he := abs_le.mp (hf x)
+    unfold u
+    split_ifs <;> nlinarith
+
+private theorem improve_four (f g h k : ZMod (2 * n) → ℤ) (hf : ∀ x, |f x| ≤ 1)
+    (hk : ∀ x, k (x + ↑n) = -k x) :
+    ∃ u, anti u ∧ four f g h k ≤ four g h k u := by
+  let c := fun x => ∑ y, ∑ z, g y * h z * k (-(x + y + z))
+  have hc (x) : c (x + ↑n) = -c x := by
+    have he : -(n : ZMod (2 * n)) = ↑n := by
+      apply neg_eq_of_add_eq_zero_left
+      rw [← Nat.cast_add, ← two_mul, ZMod.natCast_self]
+    have ht (y z : ZMod (2 * n)) : -(x + ↑n + y + z) = -(x + y + z) + ↑n := by
+      rw [add_right_comm x, add_right_comm (x + y), neg_add, he]
+    simp only [c, ht, hk, mul_neg, sum_neg_distrib]
+  obtain ⟨u, hu, hle⟩ := best_response f c hf hc
+  refine ⟨u, hu, ?_⟩
+  rw [← rotate_four u]
+  simpa only [four, c, mul_sum, mul_assoc] using hle
+
+private theorem bounded_four (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → ℤ)
+    (hf : ∀ x, |f x| ≤ 1) (ha : ∀ x, f (x + ↑(2 ^ d : ℕ)) = -f x)
+    (hg : ∀ x, |g x| ≤ 1) (hh : ∀ x, |h x| ≤ 1) (hk : ∀ x, |k x| ≤ 1) :
+    3 * four f g h k ≤ (2 * (2 : ℤ) ^ d) ^ 3 + 16 * 2 ^ d := by
+  obtain ⟨b, hb, h₁⟩ := improve_four g h k f hg ha
+  obtain ⟨c, hc, h₂⟩ := improve_four h k f b hh fun x => (hb x).2
+  obtain ⟨e, he, h₃⟩ := improve_four k f b c hk fun x => (hc x).2
+  obtain ⟨a, ha', h₄⟩ := improve_four f b c e hf fun x => (he x).2
+  rw [rotate_four]
+  refine le_trans (mul_le_mul_of_nonneg_left (h₁.trans (h₂.trans (h₃.trans h₄))) (by decide)) ?_
+  unfold four
   rw [four_sum_eq]
   apply sum_product_bound
-  · exact pair_bound f g (sign_energy_bound d f hf) (sign_energy_bound d g hg)
-  · refine le_trans (le_of_eq ?_) (pair_bound h k (sign_energy_bound d h hh)
-      (sign_energy_bound d k hk))
+  · exact pair_bound b c (sign_energy_bound d b hb) (sign_energy_bound d c hc)
+  · refine le_trans (le_of_eq ?_) (pair_bound e a (sign_energy_bound d e he)
+      (sign_energy_bound d a ha'))
     congr 1
     exact Fintype.sum_equiv (Equiv.neg _) _ _ fun _ => rfl
+
+/-- The absolute signed sum on zero-sum quadruples for four bounded integer
+functions, of which only the first must negate on antipodal points. -/
+public theorem four_sign_bound (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → ℤ)
+    (hf : ∀ x, |f x| ≤ 1) (ha : ∀ x, f (x + ↑(2 ^ d : ℕ)) = -f x)
+    (hg : ∀ x, |g x| ≤ 1) (hh : ∀ x, |h x| ≤ 1) (hk : ∀ x, |k x| ≤ 1) :
+    3 * |∑ x, ∑ y, ∑ z, f x * g y * h z * k (-(x + y + z))| ≤
+      (2 * (2 : ℤ) ^ d) ^ 3 + 16 * 2 ^ d := by
+  have hp := bounded_four d f g h k hf ha hg hh hk
+  have hn := bounded_four d (fun x => -f x) g h k
+    (fun x => by simpa using hf x) (fun x => by rw [ha]) hg hh hk
+  simp only [four, neg_mul, sum_neg_distrib] at hn hp
+  rw [abs_eq_max_neg]
+  omega
 
 end Cslib
