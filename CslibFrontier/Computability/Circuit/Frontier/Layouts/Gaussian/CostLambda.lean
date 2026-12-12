@@ -643,10 +643,7 @@ theorem u2CubicPairBound_gaussian :
   set c : ℝ := ε * h
   have hcpos : 0 < c := mul_pos hε hhpos
   have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have hE : (Fintype.card E : ℝ) = 3 / 2 * h := card_edges_eq hloop h3
   let grid (i : ℕ) : ℝ := -T + i * δ
-  let winEv (i : ℕ) : E → Set (V → ℝ) :=
-    edgeScoreEvent G q R fun x => grid i ≤ x ∧ x < grid i + δ
   let badCost (i : ℕ) : Set (V → ℝ) :=
     deviation (unmatchedStraddleEvent G M q R (grid i)) c ∪
       deviation (pairAnyEvent G M q R (grid i)) c ∪
@@ -666,15 +663,14 @@ theorem u2CubicPairBound_gaussian :
     refine ((measureReal_union_le _ _).trans (add_le_add ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add h1 h2)) h3')) h4)).trans_eq ?_
     ring
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
-    (T := T) (ε := ε) (K := K) (D := D) (C := 11 / 2) (costDev := badCost)
-    (edgeDev := fun s => deviation (edgeScoreEvent G q R (· ∈ s)) c)
-    (by norm_num) (by positivity) hε (by
-      convert hlarge using 1
-      ring) hCost_le
-    (fun hs => measureReal_deviation_edgeScoreEvent_le hloop h3 q R hs hcpos)
   have unit (e : E) : ‖edgeVector G q R e‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith only [hρ_lo]) hρ_ker e
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_vecScore_grid_sample hloop hdeg unit (R := R + 1)
+    (fun hz => edgeVector_apply_eq_zero (Or.inl rfl) fun h =>
+      hz (SimpleGraph.closedBall_mono (Nat.le_succ _) h)) hT hε (K := K)
+    (C := 11 / 2) (costDev := badCost) (by norm_num) (by
+      convert hlarge using 1
+      ring) hCost_le
   set lam := Real.logb 2 3 - 1
   obtain ⟨hlog_lo, hlog_hi⟩ := logb_two_three_bounds
   have hlam0 : 0 ≤ lam := by linarith only [hlog_lo]
@@ -695,11 +691,6 @@ theorem u2CubicPairBound_gaussian :
         (by positivity)
     have h1 : 18 / T ^ 2 + 12 * ε ≤ ξ := by dsimp only [ε]; linarith only [htail_val, hξ]
     dsimp only [B_tot]; nlinarith only [hbase, h1, hhpos]
-  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
-      (hdev : ω ∉ deviation (edgeScoreEvent G q R p) c) :
-      12 * ({e | p (edgeScore G q R ω e)}.ncard : ℝ) ≤ B_tot :=
-    (twelve_mul_ncard_edgeScore_tail_le hloop h3 unit hT hp hdev).trans (by
-      dsimp only [c, h] at hB_tail ⊢; linarith only [hB_tail])
   have hcount_id : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) +
       2 * ((M \ M_clean).ncard : ℝ) = h - 2 * (M_clean.ncard : ℝ) := by
     have hmv := G.ncard_matchedVertices_eq_two_mul hloop hM
@@ -739,11 +730,9 @@ theorem u2CubicPairBound_gaussian :
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
     have hBc := hdev_lt hnm.1.2 fun e => by
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
-    have hW := ncard_lt_of_notMem_deviation (A := winEv i) hnm.2
-    have hWmean : ∑ e, P_meas.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
-      refine (Finset.sum_le_sum fun e _ =>
-        measureReal_window_le (unit e) (grid i) hδpos.le).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hE]
+    have hW : ({e | grid i ≤ edgeScore G q R ω e ∧
+        edgeScore G q R ω e < grid i + δ}.ncard : ℝ) <
+        3 / 2 * h * (δ / √(2 * π)) + c := hnm.2
     set t0 := grid i
     have hmean_unm : ∑ v : V, P_meas.real (unmatchedStraddleEvent G M q R t0 v) ≤
         ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) * straddleBound ρ₀ := by
@@ -816,13 +805,15 @@ theorem u2CubicPairBound_gaussian :
         dsimp only [δ]; ring
       nlinarith only [this, hwin_val, hhpos]
     have hc_eps : 16 * c = (ξ / 4) * h := by dsimp only [c, ε]; ring
-    dsimp only [B_tot, t0, winEv, edgeScoreEvent, mem_ofPred_eq] at hexp_le hW hWmean hlam_bc ⊢
-    nlinarith only [hU, hA, hBd, hlam_bc, hW, hWmean, hwin_h, hexp_le, hc_eps, hξ, hhpos]
+    dsimp only [B_tot, t0] at hexp_le hlam_bc ⊢
+    nlinarith only [hU, hA, hBd, hlam_bc, hW, hwin_h, hexp_le, hc_eps, hξ, hhpos]
+  have htail_eq : 12 * (3 / 2 * h * (1 / T ^ 2) + ε * h) = h * (18 / T ^ 2 + 12 * ε) := by ring
+  have hlo' : ({e | edgeScore G q R ω e < -T}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hlo
+  have hhi' : ({e | T ≤ edgeScore G q R ω e}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hhi
   obtain ⟨σ, hσ⟩ := G.exists_u2_pairNode_layout hloop h3 hM hclean hlam0 hlam1
     (edgeScore G q R ω) hδpos K (a := -T) (B := B_tot)
-    (tail (· < -T) (fun x hx => by
-      rw [abs_of_neg (by linarith only [hx, hT])]; linarith only [hx]) hlo)
-    (by rw [htop_eq]; exact tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhi) hgrid_mid
+    (by linarith only [hlo', hB_tail, htail_eq])
+    (by rw [htop_eq]; linarith only [hhi', hB_tail, htail_eq]) hgrid_mid
   refine ⟨σ, fun s => ?_⟩
   have hs := hσ s
   rwa [show 1 - lam = 2 - Real.logb 2 3 by dsimp only [lam]; ring] at hs

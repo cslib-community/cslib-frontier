@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.ScanOps
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.PhaseInv
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -18,9 +20,10 @@ import CslibFrontier.Tactic.ValidProg
 
 Implements and verifies bounded-heap DJP tree growth (`ftRunTree`) for a single phase of
 `[FredmanTarjan1987]` (§3) / `[PettieRamachandran2002]` (§3.4 `DenseCase`) toward `#8624`,
-integrating CSR vertex scans (`DenseCase/ScanOps`), thresholded min-edge extraction, sparse
-`O(touchedLen + 1)` Fibonacci heap reset via `FibonacciHeap.Native.Reset.resetProg`, supervertex
-assignment, and amortized vertex potential accounting.
+integrating CSR vertex scans (`DenseCase/ScanOps`), tree/cut invariants (`DenseCase/TreeInv`),
+thresholded min-edge extraction, sparse `O(touchedLen + 1)` Fibonacci heap reset via
+`FibonacciHeap.Native.Reset.resetProg`, supervertex assignment, and amortized vertex potential
+accounting.
 
 ## Main definitions
 
@@ -163,11 +166,12 @@ private theorem realizes_ftExtractAndAdvance : Realizes .exact
           (ftRecordSel ⟨d.ctx, p.1, d.selLen⟩)
         have h0 : optionWordsWith (WordEncoding.encode (α := ℕ × ℕ)) (some p) 0 = 1 := rfl
         have h1 : optionWordsWith (WordEncoding.encode (α := ℕ × ℕ)) (some p) 1 = p.1 := by
-          simp [optionWordsWith, WordEncoding.encode]; rfl
+          simp only [optionWordsWith, WordEncoding.encode]
+          rfl
         simp only [hopt, h0, h1] at *
         first
         | exact hp_rec.1
-        | (apply haux.of_le; have hplt : p.1 < d.ctx.n := hp_rec.1.2.2.2.1; omega))
+        | (have hplt : p.1 < d.ctx.n := hp_rec.1.2.2.2.1; fits [haux]))
 
 private def ftGrowStep (d : FTGrowEnv × FTGrowState) : Memory.Prog FTGrowState := do
   let tl ← ftScanVertex ⟨d.1.ctx, d.1.treeId, d.2.x, d.2.touchedLen⟩
@@ -277,8 +281,7 @@ private theorem realizes_ftRunTree_work : Realizes .exact
     | (intro _; exact hbw)
     | exact hres
     | exact hfin
-    | exact h16.of_le (by decide)
-    | fits
+    | fits [h16]
 
 /-- Uniform exact-basis realization of `ftRunTree` with zero extra local work. -/
 theorem realizes_ftRunTree : Realizes .exact
@@ -295,228 +298,31 @@ theorem realizes_ftRunTree : Realizes .exact
     prog_cost [ftRunTree, clientState_write]
   omega
 
-/-! ## Shared Frame Helpers and Post-Scan Invariant -/
-
-private theorem FTStatic.aux_not_fp {w n K mRef selLen0 a : ℕ} {ctx : FTCtx}
-    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (h1 : ctx.auxBase ≤ a) : a ∉ footprint n ctx.fhBase := by
-  simp only [footprint, Finset.mem_Ico]; have := hs.fhLtAux; omega
-
-private theorem FTStatic.sel_not_fp {w n K mRef selLen0 a : ℕ} {ctx : FTCtx}
-    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (h1 : ctx.selBufBase + selLen0 ≤ a) (h2 : a < ctx.selBufBase + selLen0 + n) :
-    a ∉ footprint n ctx.fhBase := by
-  simp only [footprint, Finset.mem_Ico]; rcases hs.selDisjFh with hd | hd <;> omega
-
-private theorem FTStatic.aux_ne_sel {w n K mRef selLen0 a b : ℕ} {ctx : FTCtx}
-    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (ha1 : ctx.auxBase ≤ a) (ha2 : a < ctx.auxBase + 5 * n)
-    (hb1 : ctx.selBufBase + selLen0 ≤ b) (hb2 : b < ctx.selBufBase + selLen0 + n) : a ≠ b := by
-  rcases hs.selDisjAux with hd | hd <;> omega
-
-private theorem FTStatic.of_growMod {w n K mRef selLen0 sel0Len : ℕ} {ctx : FTCtx}
-    {es : List (IndexedEdge n)} {s s' : Memory.State}
-    (hs : FTStatic w n K mRef selLen0 ctx es s) (hfr : s.frontier ≤ s'.frontier)
-    (hmod : ∀ a, ¬growMod ctx n selLen0 sel0Len a → s'.mem a = s.mem a) :
-    FTStatic w n K mRef selLen0 ctx es s' :=
-  hs.of_workMod hfr fun a hfp haux hsel => hmod a fun hg => by
-    rcases hg with h | h | h | h
-    · exact hfp h
-    · rcases haux with h' | h' <;> omega
-    · rcases haux with h' | h' <;> omega
-    · rcases hsel with h' | h' <;> omega
-
-private theorem FTStatic.off_not_growMod {w n K mRef selLen0 sel0Len a : ℕ} {ctx : FTCtx}
-    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (h1 : ctx.offBase ≤ a) (h2 : a < ctx.offBase + n + 1) :
-    ¬growMod ctx n selLen0 sel0Len a := by
-  simp only [growMod, footprint, Finset.mem_Ico, not_or, not_and]
-  have := hs.offLtFh; have := hs.fhLtAux; rcases hs.selDisjOff with hd | hd <;> omega
-
-private theorem framed_preserved_ne {w n K base a₀ : ℕ} {hn : Fits w n} {hK : Fits w K}
-    {s s' : Memory.State} (hinv : (framed hn hK base).inv s) (hwf : Memory.WellFormed w s)
-    (ha₀ : a₀ ∉ footprint n base) (hfr : s'.frontier = s.frontier)
-    (hmem : ∀ a, a ≠ a₀ → s'.mem a = s.mem a) :
-    (framed hn hK base).inv s' ∧
-    (framed hn hK base).abs s' = (framed hn hK base).abs s ∧
-    potential n ((layout n base).abs s') = potential n ((layout n base).abs s) :=
-  framed_preserved hinv (fun _ ha => hmem _ (ne_of_mem_of_not_mem ha ha₀))
-    hfr.ge (hfr ▸ hwf.frontier_fits)
-
-/-- Tree-growth invariant right after scanning the current tree's newest vertex: every vertex in
-`trSet` is covered by `FTCutInv`, ready either to stop or to extract the minimum cut edge. -/
-private structure FTPostScan {w n K : ℕ} (hn : Fits w n) (hK : Fits w K)
-    (ctx : FTCtx) (es : List (IndexedEdge n)) (t : Fin n)
-    (nComp selLen0 selLen tl : ℕ) (selIdxs0 selTree : List (Fin es.length))
-    (s₀ s : Memory.State) : Prop where
-  hfr : s.frontier = s₀.frontier
-  hwf : Memory.WellFormed w s
-  hmod : ∀ a, ¬growMod ctx n selLen0 selIdxs0.length a → s.mem a = s₀.mem a
-  ht_tr : t ∈ trSet ctx.auxBase n t s.mem
-  hbound : ∀ v : Fin n, s.mem (ctx.auxBase + v.val) < t.val ∨
-    s.mem (ctx.auxBase + v.val) = t.val ∨ s.mem (ctx.auxBase + v.val) = n
-  htr_new : ∀ v ∈ trSet ctx.auxBase n t s.mem, s₀.mem (ctx.auxBase + v.val) = n
-  htr_rel : ∀ v : Fin n, s.mem (ctx.auxBase + v.val) = s₀.mem (ctx.auxBase + v.val) ∨
-    (s₀.mem (ctx.auxBase + v.val) = n ∧ s.mem (ctx.auxBase + v.val) = t.val)
-  hcut : FTCutInv hn hK ctx es t (trSet ctx.auxBase n t s.mem) tl s
-  hsel_len : selLen = selLen0 + (selIdxs0 ++ selTree).length
-  hsel_card : (selIdxs0 ++ selTree).length + nComp + 1 =
-    (visitedSet ctx.auxBase n t.val s₀.mem).card + (trSet ctx.auxBase n t s.mem).card
-  hsel_nd : (selIdxs0 ++ selTree).Nodup
-  hphase_verts : ∀ idx ∈ selIdxs0,
-    es[idx.val].u ∈ visitedSet ctx.auxBase n t.val s₀.mem ∧
-    es[idx.val].v ∈ visitedSet ctx.auxBase n t.val s₀.mem
-  hsel_tree_verts : ∀ idx ∈ selTree,
-    es[idx.val].u ∈ trSet ctx.auxBase n t s.mem ∧ es[idx.val].v ∈ trSet ctx.auxBase n t s.mem
-  htr_conn : ∀ x' ∈ trSet ctx.auxBase n t s.mem, ∀ y' ∈ trSet ctx.auxBase n t s.mem,
-    (edgePartition (((selIdxs0 ++ selTree).map fun i => es[i.val]).map
-      IndexedEdge.toWeighted)).rel x' y' = true
-  hacyclic : IsAcyclic (((selIdxs0 ++ selTree).map fun i => es[i.val]).map
-    IndexedEdge.toWeighted)
-  hext : ∃ F_ext : List (WeightedEdge n ℕ),
-    IsMinSpanningForest (es.map IndexedEdge.toWeighted)
-      ((((selIdxs0 ++ selTree).map fun i => es[i.val]).map IndexedEdge.toWeighted) ++ F_ext)
-  hsel_buf : ∀ j (hj : j < selTree.length),
-    s.mem (ctx.selBufBase + selLen0 + selIdxs0.length + j) = es[selTree[j].val].id
-
-private theorem FTPostScan.hsel_verts {w n K nComp selLen0 selLen tl : ℕ}
-    {hn : Fits w n} {hK : Fits w K} {ctx : FTCtx} {es : List (IndexedEdge n)} {t : Fin n}
-    {selIdxs0 selTree : List (Fin es.length)} {s₀ s : Memory.State}
-    (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s) :
-    ∀ idx ∈ selIdxs0 ++ selTree,
-      es[idx.val].u ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s.mem ∧
-      es[idx.val].v ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s.mem :=
-  fun idx hidx => (List.mem_append.mp hidx).elim
-    (fun h => (hp.hphase_verts idx h).imp (Finset.mem_union_left _) (Finset.mem_union_left _))
-    fun h => (hp.hsel_tree_verts idx h).imp (Finset.mem_union_right _) (Finset.mem_union_right _)
-
-private theorem FTPostScan.toGrowInv_extract {w n K mRef nComp selLen0 selLen tl : ℕ}
-    {hn : Fits w n} {hK : Fits w K} {ctx : FTCtx} {es : List (IndexedEdge n)} {t yf : Fin n}
-    {eIdx : Fin es.length} {selIdxs0 selTree : List (Fin es.length)}
-    {s₀ s s' : Memory.State} {st' : FTGrowState}
-    (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s)
-    (hsel_lo : selLen0 + selIdxs0.length ≤ selLen) (hsel_hi : selLen < selLen0 + n)
-    (hfr' : s'.frontier = s.frontier) (hwf' : Memory.WellFormed w s')
-    (hs'_mod : ∀ a, a ∉ footprint n ctx.fhBase → a ≠ ctx.selBufBase + selLen →
-      a ≠ ctx.auxBase + yf.val → s'.mem a = s.mem a)
-    (hinv' : (framed hn hK ctx.fhBase).inv s')
-    (habs' : (framed hn hK ctx.fhBase).abs s' =
-      Function.update ((framed hn hK ctx.fhBase).abs s) yf none)
-    (hsel_buf_new : s'.mem (ctx.selBufBase + selLen) = es[eIdx.val].id)
-    (hcutStep : (selIdxs0 ++ (selTree ++ [eIdx])).Nodup ∧
-      IsAcyclic (((selIdxs0 ++ (selTree ++ [eIdx])).map fun i => es[i.val]).map
-        IndexedEdge.toWeighted) ∧
-      ∃ F_ext : List (WeightedEdge n ℕ),
-        IsMinSpanningForest (es.map IndexedEdge.toWeighted)
-          ((((selIdxs0 ++ (selTree ++ [eIdx])).map fun i => es[i.val]).map
-            IndexedEdge.toWeighted) ++ F_ext))
-    (heIdx_end : (es[eIdx.val].u ∈ trSet ctx.auxBase n t s.mem ∧ es[eIdx.val].v = yf) ∨
-      (es[eIdx.val].v ∈ trSet ctx.auxBase n t s.mem ∧ es[eIdx.val].u = yf))
-    (hy_not_tr : yf ∉ trSet ctx.auxBase n t s.mem)
-    (hcase : (st' = ⟨0, 0, tl, selLen + 1, s.mem (ctx.auxBase + yf.val)⟩ ∧
-        s.mem (ctx.auxBase + yf.val) < t.val ∧
-        s'.mem (ctx.auxBase + yf.val) = s.mem (ctx.auxBase + yf.val)) ∨
-      (st' = ⟨1, yf.val, tl, selLen + 1, ctx.n⟩ ∧
-        s.mem (ctx.auxBase + yf.val) = n ∧ s'.mem (ctx.auxBase + yf.val) = t.val)) :
-    FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s₀
-      (selTree ++ [eIdx]) (trSet ctx.auxBase n t s.mem) st' s' := by
-  obtain ⟨hnd', hacyclic', hext'⟩ := hcutStep
-  have hmod_all : ∀ a, ¬growMod ctx n selLen0 selIdxs0.length a → s'.mem a = s₀.mem a :=
-    fun a ha => (hs'_mod a (fun h => ha (.inl h))
-      (fun h => ha (.inr (.inr (.inr (by rw [h]; exact ⟨by omega, by omega⟩)))))
-      (fun h => ha (.inr (.inl (by rw [h]; have := yf.isLt; omega))))).trans (hp.hmod a ha)
-  have haux_ne : ∀ a, ctx.auxBase ≤ a → a < ctx.auxBase + 5 * n → a ≠ ctx.auxBase + yf.val →
-      s'.mem a = s.mem a := fun a h1 h2 =>
-    hs'_mod a (hs.aux_not_fp h1) (hs.aux_ne_sel h1 h2 (by omega) (by omega))
-  have htch' : ∀ i < tl, s'.mem (ctx.auxBase + 4 * n + i) = s.mem (ctx.auxBase + 4 * n + i) :=
-    fun i hi => haux_ne _ (by omega) (by have := hp.hcut.htl_le; omega) (by omega)
-  have htr_ne : ∀ v : Fin n, v ≠ yf → s'.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
-    fun v hv => haux_ne _ (by omega) (by omega) fun h => hv (Fin.ext (by omega))
-  have htouched_cov' : ∀ v : Fin n, ((framed hn hK ctx.fhBase).abs s' v).isSome →
-      ∃ i < tl, s'.mem (ctx.auxBase + 4 * n + i) = v.val := fun v hv => by
-    rw [habs'] at hv
-    by_cases hvy : v = yf
-    · simp [hvy] at hv
-    · obtain ⟨i, hi, heq⟩ := hp.hcut.htouched_cov v (by rwa [Function.update_of_ne hvy] at hv)
-      exact ⟨i, hi, (htch' i hi).trans heq⟩
-  have hsel_len' : selLen + 1 = selLen0 + (selIdxs0 ++ (selTree ++ [eIdx])).length := by
-    simp only [hp.hsel_len, List.length_append, List.length_singleton]; omega
-  have hsel_buf' := ftExtract_sel_buf_eq hp.hsel_len hp.hsel_buf hsel_buf_new fun j hj =>
-    hs'_mod _ (hs.sel_not_fp (by omega) (by rw [hp.hsel_len, List.length_append] at hsel_hi; omega))
-      (by rw [hp.hsel_len, List.length_append]; omega)
-      (hs.aux_ne_sel (by omega) (by omega) (by omega)
-        (by rw [hp.hsel_len, List.length_append] at hsel_hi; omega)).symm
-  have hsel_verts' (hsub : trSet ctx.auxBase n t s.mem ⊆ trSet ctx.auxBase n t s'.mem)
-      (hy_in : yf ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s'.mem)
-      idx (hidx : idx ∈ selIdxs0 ++ (selTree ++ [eIdx])) :
-      es[idx.val].u ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s'.mem ∧
-      es[idx.val].v ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s'.mem := by
-    rw [← List.append_assoc, List.mem_append, List.mem_singleton] at hidx
-    rcases hidx with h0 | rfl
-    · exact (hp.hsel_verts idx h0).imp (Finset.union_subset_union_right hsub ·)
-        (Finset.union_subset_union_right hsub ·)
-    · exact heIdx_end.elim (fun ⟨hu, hev⟩ => ⟨Finset.mem_union_right _ (hsub hu), hev ▸ hy_in⟩)
-        fun ⟨hv, heu⟩ => ⟨heu ▸ hy_in, Finset.mem_union_right _ (hsub hv)⟩
-  rcases hcase with ⟨rfl, htrY, hy_eq⟩ | ⟨rfl, hy_is_n, htr_y⟩
-  · have htr_eq : ∀ v : Fin n, s'.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
-      fun v => if h : v = yf then h ▸ hy_eq else htr_ne v h
-    have htr_set : trSet ctx.auxBase n t s'.mem = trSet ctx.auxBase n t s.mem := by
-      ext v; simp only [mem_trSet, htr_eq v]
-    have hy_eq_s0 : s₀.mem (ctx.auxBase + yf.val) = s.mem (ctx.auxBase + yf.val) := by
-      rcases hp.htr_rel yf with h | ⟨_, h⟩ <;> [exact h.symm; omega]
-    refine ⟨hfr'.trans hp.hfr, hwf', .inl rfl, hmod_all, htr_set ▸ hp.ht_tr,
-      fun v => htr_eq v ▸ hp.hbound v, fun v hv => hp.htr_new v (htr_set ▸ hv),
-      fun v => htr_eq v ▸ hp.htr_rel v, hinv', hp.hcut.htl_le,
-      fun i hi => (htch' i hi).symm ▸ hp.hcut.htouched_lt i hi, htouched_cov', hsel_len', ?_,
-      hnd', hp.hphase_verts, hsel_verts' (htr_set ▸ Finset.Subset.rfl)
-        (Finset.mem_union_left _ (mem_visitedSet.mpr (hy_eq_s0 ▸ htrY))),
-      hacyclic', hext', hsel_buf', ?_⟩
-    · rw [htr_set, ite_eq_left (⟨rfl, htrY⟩ : (0 : ℕ) = 0 ∧ _)]
-      have := hp.hsel_card; simp only [List.length_append, List.length_singleton] at this ⊢; omega
-    · dsimp only; rw [ite_eq_right (by decide)]
-      refine ⟨htr_set.symm, .inr ⟨htrY, List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _),
-        eIdx, by simp, fun idx hidx => ?_, fun x' hx' y' hy' => ?_, yf, ?_⟩⟩
-      · simp only [List.dropLast_concat] at hidx; exact htr_set ▸ hp.hsel_tree_verts idx hidx
-      · simp only [List.dropLast_concat]; exact hp.htr_conn x' (htr_set ▸ hx') y' (htr_set ▸ hy')
-      · exact heIdx_end.elim (fun ⟨hu, hev⟩ => ⟨_, htr_set ▸ hu, hy_eq_s0, .inl ⟨rfl, hev⟩⟩)
-          fun ⟨hv, heu⟩ => ⟨_, htr_set ▸ hv, hy_eq_s0, .inr ⟨rfl, heu⟩⟩
-  · have hy_s0_n : s₀.mem (ctx.auxBase + yf.val) = n :=
-      (hp.htr_rel yf).elim (·.symm.trans hy_is_n) (·.1)
-    have htr_set : trSet ctx.auxBase n t s'.mem = insert yf (trSet ctx.auxBase n t s.mem) := by
-      ext v; simp only [mem_trSet, Finset.mem_insert]
-      by_cases hvy : v = yf <;> simp [hvy, htr_y, htr_ne]
-    have hcut' := ftExtract_grow_cutInv hinv' habs' hp.hcut htr_ne htr_set htch'
-      fun v _ => haux_ne _ (by omega) (by omega) (by omega)
-    refine ⟨hfr'.trans hp.hfr, hwf', .inr rfl, hmod_all,
-      htr_set ▸ Finset.mem_insert_of_mem hp.ht_tr,
-      fun v => if h : v = yf then .inr (.inl (h ▸ htr_y)) else htr_ne v h ▸ hp.hbound v,
-      fun v hv => by
-        rw [htr_set, Finset.mem_insert] at hv; exact hv.elim (· ▸ hy_s0_n) (hp.htr_new v),
-      fun v => if h : v = yf then .inr ⟨h ▸ hy_s0_n, h ▸ htr_y⟩ else htr_ne v h ▸ hp.htr_rel v,
-      hinv', hp.hcut.htl_le,
-      fun i hi => (htch' i hi).symm ▸ hp.hcut.htouched_lt i hi, htouched_cov',
-      hsel_len', ?_, hnd', hp.hphase_verts, hsel_verts' (htr_set ▸ Finset.subset_insert _ _)
-        (Finset.mem_union_right _ (htr_set ▸ Finset.mem_insert_self _ _)),
-      hacyclic', hext', hsel_buf', ?_⟩
-    · rw [htr_set, Finset.card_insert_of_notMem hy_not_tr,
-        ite_eq_right (fun h => Nat.one_ne_zero h.1)]
-      have := hp.hsel_card; simp only [List.length_append, List.length_singleton] at this ⊢; omega
-    · dsimp only; rw [ite_eq_left rfl]
-      refine ⟨hcut', yf, rfl, htr_set ▸ Finset.mem_insert_self _ _, hy_not_tr, htr_set,
-        fun idx hidx => ?_, fun x' hx' y' hy' => ?_⟩
-      · rw [List.mem_append, List.mem_singleton] at hidx; rw [htr_set]
-        rcases hidx with htr | rfl
-        · exact (hp.hsel_tree_verts idx htr).imp Finset.mem_insert_of_mem Finset.mem_insert_of_mem
-        · rcases heIdx_end with ⟨hu, hev⟩ | ⟨hv, heu⟩
-          · exact ⟨Finset.mem_insert_of_mem hu, hev ▸ Finset.mem_insert_self _ _⟩
-          · exact ⟨heu ▸ Finset.mem_insert_self _ _, Finset.mem_insert_of_mem hv⟩
-      · rw [htr_set] at hx' hy'
-        rw [← List.append_assoc, List.map_append, List.map_append, List.map_singleton,
-          List.map_singleton]
-        exact ftExtract_grow_conn _ _ _ yf hp.htr_conn heIdx_end x' hx' y' hy'
-
 /-! ## Inner Specifications (`ftExtractAndAdvance`, `ftGrowStep`, `ftFinishTree`) -/
+
+private theorem ftRecordSel_spec {w n K mRef selLen0 selLen : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {yf : Fin n} {eIdx : Fin es.length} {s₁ : Memory.State}
+    (hs : FTStatic w n K mRef selLen0 ctx es s₁) (hwf₁ : Memory.WellFormed w s₁)
+    (hsel_hi : selLen < selLen0 + n)
+    (hbest : s₁.mem (ctx.auxBase + ctx.n + yf.val) = eIdx.val)
+    (horig : s₁.mem (ctx.edgeBase + 4 * eIdx.val + 3) = es[eIdx.val].id) :
+    ftRecordSelSafe w ⟨ctx, yf.val, selLen⟩ s₁ ∧
+    FramedTriple w s₁ (ftRecordSel ⟨ctx, yf.val, selLen⟩) 3 Set.univ fun r t =>
+      r = () ∧
+      t = ⟨Function.update s₁.mem (ctx.selBufBase + selLen) es[eIdx.val].id, s₁.frontier⟩ := by
+  have hcn := hs.cn
+  have hcm := hs.cm
+  have hfit_id : Fits w es[eIdx.val].id := horig ▸ hwf₁.mem_fits _
+  have := hs.auxFr
+  have := hs.edgeFr
+  have := hs.selFr
+  have := yf.isLt
+  have := eIdx.isLt
+  dsimp only [ftRecordSelSafe]
+  refine ⟨⟨hs.fit16, by fits [hs.fitAux], hcm ▸ hs.fitEdge, hcn ▸ yf.isLt, by omega,
+      hcm ▸ hs.edgeFr, by omega, by rw [hbest, hcm]; exact eIdx.isLt⟩, ?_⟩
+  unfold ftRecordSel
+  framed_triple [hbest, horig]
 
 private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : ℕ}
     {hn : Fits w n} {hK : Fits w K} {ctx : FTCtx} {es : List (IndexedEdge n)} {t : Fin n}
@@ -538,91 +344,67 @@ private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : �
         s'.mem (ctx.auxBase + v.val) = t.val) ∧
       res.touchedLen = tl ∧ (res.go = 1 → s.mem (ctx.auxBase + res.x) = n) := by
   rcases ctx with ⟨cn, cm, eb, ob, ab, fb, xb, sb, th⟩
-  have hcn : cn = n := hs.cn; subst cn
-  have hcm : cm = es.length := hs.cm; subst cm
+  have hcn : cn = n := hs.cn
+  have hcm : cm = es.length := hs.cm
+  subst cn
+  subst cm
   set ctx : FTCtx := ⟨n, es.length, eb, ob, ab, fb, xb, sb, th⟩
-  have hcn' : ctx.n = n := rfl; have hcm' : ctx.m = es.length := rfl
-  have hlen_lt : selIdxs0.length + selTree.length < n := by
-    have hac := hp.hacyclic.length_le_pred (Nat.zero_lt_of_lt t.isLt)
-    simp only [List.length_map, List.length_append] at hac; omega
-  have hsel_lo2 : selLen0 + selIdxs0.length ≤ selLen := by
-    rw [hp.hsel_len, List.length_append]; omega
-  have hsel_hi : selLen < selLen0 + n := by rw [hp.hsel_len, List.length_append]; omega
+  obtain ⟨hsel_lo2, hsel_hi⟩ := hp.selLen_bounds
   have hex := extractRawProg_spec hp.hwf hn hK hp.hcut.hinv
   dsimp only at hex
   generalize h_opt : (Memory.spec 0).clientResult s (extractRawProg ctx.n ctx.fhBase) = opt at hex
   generalize h_s1 : (Memory.spec 0).clientState s (extractRawProg ctx.n ctx.fhBase) = s₁ at hex
   rcases hex with ⟨hv_ex, hinv₁, hfr₁, hwf₁, hmod₁, hcard_ex, hnone_ex, hsome_ex, hcost_ex⟩
   rcases opt with _ | ⟨y, ky⟩
-  · exfalso
-    have : (IndexedMinPQ.dom ((framed hn hK ctx.fhBase).abs s)).card = 0 := by
-      rw [(hnone_ex rfl).1]; simp [IndexedMinPQ.dom, IndexedMinPQ.empty]
+  · rw [(hnone_ex rfl).1] at hcard_ex
+    simp [IndexedMinPQ.dom, IndexedMinPQ.empty] at hcard_ex
     omega
   obtain ⟨hy, hk_s, hmin_ex, habs₁⟩ := hsome_ex y ky rfl
   obtain ⟨yf, rfl⟩ : ∃ yf : Fin n, y = yf.val := ⟨⟨y, hy⟩, rfl⟩
   obtain ⟨hy_not_t, eIdx, heIdx_best, heIdx_wt, heIdx_end⟩ := hp.hcut.hheap_cut yf ky hk_s
   have hy_not_tr : yf ∉ trSet ctx.auxBase n t s.mem := fun hmem => hy_not_t (mem_trSet.mp hmem)
-  have hs1_aux : ∀ a, ctx.auxBase ≤ a → s₁.mem a = s.mem a :=
-    fun a h1 => hmod₁ a (hs.aux_not_fp h1)
+  have hs₁ : FTStatic w n K mRef selLen0 ctx es s₁ := hs.of_scanMod hfr₁.ge fun a ha =>
+    hmod₁ a fun hfp => ha (.inl hfp)
   have hs1_best : s₁.mem (ctx.auxBase + ctx.n + yf.val) = eIdx.val :=
-    (hs1_aux _ (by omega)).trans heIdx_best
+    (hmod₁ _ (hs.aux_not_fp (by omega))).trans heIdx_best
   have horig_eq : s₁.mem (ctx.edgeBase + 4 * eIdx.val + 3) = es[eIdx.val].id :=
-    (hmod₁ _ (by
-      simp only [footprint, Finset.mem_Ico]; have := hs.edgeLtFh; have := eIdx.isLt; omega)).trans
-      (hs.hin eIdx.val eIdx.isLt).2.2.2
+    (hs₁.hin eIdx.val eIdx.isLt).2.2.2
+  obtain ⟨hsafe_rec, hrec⟩ := ftRecordSel_spec hs₁ hwf₁ hsel_hi hs1_best horig_eq
   have hsafe : ftExtractAndAdvanceSafe w ⟨ctx, t.val, tl, selLen⟩ s := by
-    unfold ftExtractAndAdvanceSafe; dsimp only
-    refine ⟨hs.fit16, hs.fitAux.of_le (by omega), hs.fitSel.of_le (by omega), hs.hn, t.isLt,
-      ⟨hs.fitFh, hp.hcut.hinv.1, K, hK, hp.hcut.hinv.2⟩, fun y0 k0 hk0 => ?_⟩
-    rw [h_opt, Option.some.injEq, Prod.mk.injEq] at hk0; rw [h_s1, ← hk0.1]
-    unfold ftRecordSelSafe; dsimp only
-    exact ⟨⟨hs.fit16, hs.fitAux.of_le (by omega), hs.fitEdge, yf.isLt,
-        by rw [hfr₁]; have := hs.auxFr; omega, by rw [hfr₁]; exact hs.edgeFr,
-        by rw [hfr₁]; have := hs.selFr; omega, by rw [hs1_best]; exact eIdx.isLt⟩,
-      by rw [hfr₁]; have := hs.auxFr; omega⟩
+    dsimp only [ftExtractAndAdvanceSafe]
+    refine ⟨hs.fit16, by fits [hs.fitAux, hs.cn], by fits [hs.fitSel],
+      hs.hn, t.isLt, ⟨hs.fitFh, hp.hcut.hinv.1, K, hK, hp.hcut.hinv.2⟩, fun y0 k0 hk0 => ?_⟩
+    rw [h_opt, Option.some.injEq, Prod.mk.injEq] at hk0
+    rw [h_s1, ← hk0.1]
+    exact ⟨hsafe_rec, by rw [hfr₁]; have := hs.auxFr; omega⟩
   have hcutStep := ftExtract_cutStep hp.ht_tr hy_not_tr hp.htr_new heIdx_wt heIdx_end hmin_ex
     hp.hcut hp.hsel_nd hp.hphase_verts hp.hsel_tree_verts hp.htr_conn hp.hacyclic hp.hext
-  have hpot_s1 : memoryCost (extractRawProg ctx.n ctx.fhBase) s +
-      potential n ((layout n ctx.fhBase).abs s₁) ≤
-      potential n ((layout n ctx.fhBase).abs s) + 92 * ((2 * mRef) / n) + 92 := by
-    have hlog_le : Nat.log 2 (s.mem (ctx.fhBase + 9 * n + 4)) ≤ (2 * mRef) / n :=
-      (Nat.log_mono_right (hsz_le.trans hs.threshLe)).trans_eq (Nat.log_pow (by decide : 1 < 2) _)
-    rw [hcn']; omega
+  have hlog_le : Nat.log 2 (s.mem (ctx.fhBase + 9 * n + 4)) ≤ (2 * mRef) / n :=
+    (Nat.log_mono_right (hsz_le.trans hs.threshLe)).trans_eq (Nat.log_pow (by decide : 1 < 2) _)
   let s₂ : Memory.State :=
     ⟨Function.update s₁.mem (ctx.selBufBase + selLen) es[eIdx.val].id, s₁.frontier⟩
-  have hfit_id : Fits w es[eIdx.val].id := horig_eq ▸ hwf₁.mem_fits _
-  have hrec : FramedTriple w s₁ (ftRecordSel ⟨ctx, yf.val, selLen⟩) 3 Set.univ
-      fun r t => r = () ∧ t = s₂ := by
-    have := hs.auxFr; have := hs.edgeFr; have := hs.selFr; have := eIdx.isLt
-    unfold ftRecordSel; framed_triple [hs1_best, horig_eq]
   have hs2_mod : ∀ a, a ∉ footprint n ctx.fhBase → a ≠ ctx.selBufBase + selLen →
-      s₂.mem a = s.mem a := fun a hfp hne => (Function.update_of_ne hne _ _).trans (hmod₁ a hfp)
+      s₂.mem a = s.mem a := fun a hfp hne => by dsimp only [s₂]; update_simp; exact hmod₁ a hfp
   have haux_s2 : ∀ a, ctx.auxBase ≤ a → a < ctx.auxBase + 5 * n → s₂.mem a = s.mem a :=
     fun a h1 h2 => hs2_mod a (hs.aux_not_fp h1) (hs.aux_ne_sel h1 h2 (by omega) (by omega))
-  have hrun : ∀ {c : ℕ} {Q : FTGrowState → Memory.State → Prop},
-      FramedTriple w s₂ (if s.mem (ctx.auxBase + yf.val) < t.val then
-          pure ⟨0, 0, tl, selLen + 1, s.mem (ctx.auxBase + yf.val)⟩
-        else Memory.write (ctx.auxBase + yf.val) t.val >>= fun _ =>
-          pure ⟨1, yf.val, tl, selLen + 1, ctx.n⟩) c Set.univ Q →
-      FramedTriple w s (ftExtractAndAdvance ⟨ctx, t.val, tl, selLen⟩)
-        (memoryCost (extractRawProg ctx.n ctx.fhBase) s + (3 + (c + 1))) Set.univ Q := fun h => by
-    unfold ftExtractAndAdvance
-    refine FramedTriple.call_eq
-      (FramedTriple.univ_of_realization hv_ex le_rfl h_opt h_s1) subset_rfl
-      (FramedTriple.call_eq hrec subset_rfl (.read_bind
-        (by dsimp only [s₂]; rw [hfr₁]; have := hs.auxFr; omega)
-        (by dsimp only; rw [haux_s2 _ (by omega) (by omega)]; exact h)))
-  have hwf₂ : Memory.WellFormed w s₂ := wellFormed_update hwf₁ hfit_id
-  obtain ⟨hinv₂, habs₂, hpot₂⟩ := framed_preserved_ne (s' := s₂) hinv₁ hwf₁
-    (hs.sel_not_fp (by omega) (by omega)) rfl fun _ h => Function.update_of_ne h _ _
+  have hmem_yf : Function.update s₁.mem (ctx.selBufBase + selLen) es[eIdx.val].id
+      (ctx.auxBase + yf.val) = s.mem (ctx.auxBase + yf.val) := haux_s2 _ (by omega) (by omega)
+  have hft_ex := FramedTriple.univ_of_realization hv_ex le_rfl h_opt h_s1
+  have haux_fr := hs.auxFr
+  have hwf₂ : Memory.WellFormed w s₂ := wellFormed_update hwf₁ (horig_eq ▸ hwf₁.mem_fits _)
+  obtain ⟨hinv₂, habs₂, hpot₂⟩ := framed_preserved_update (a₀ := ctx.selBufBase + selLen)
+    (v := es[eIdx.val].id) hinv₁ hwf₁ (hs.sel_not_fp (by omega) (by omega))
   by_cases htrY : s.mem (ctx.auxBase + yf.val) < t.val
-  · obtain ⟨hv_all, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp (hrun (c := 0)
-      (Q := fun r t => r = ⟨0, 0, tl, selLen + 1, s.mem (ctx.auxBase + yf.val)⟩ ∧ t = s₂)
-      (by rw [ite_eq_left htrY]; exact .pure (c := 0) ⟨rfl, rfl⟩))
-    have hgrow_inv := hp.toGrowInv_extract (s' := s₂) hs hsel_lo2 hsel_hi hfr₁ hwf₂
-      (fun a hfp hne _ => hs2_mod a hfp hne) hinv₂ (habs₂.trans habs₁) (Function.update_self ..)
-      hcutStep heIdx_end hy_not_tr (.inl ⟨rfl, htrY, haux_s2 _ (by omega) (by omega)⟩)
-    exact ⟨hsafe, hv_all, by rw [hst]; omega, selTree ++ [eIdx], trSet ctx.auxBase n t s.mem,
+  · obtain ⟨hv_all, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s)
+        (p := ftExtractAndAdvance ⟨ctx, t.val, tl, selLen⟩) (S := Set.univ)
+        (c := memoryCost (extractRawProg n ctx.fhBase) s + 4)
+        (Q := fun r t => r = ⟨0, 0, tl, selLen + 1, s.mem (ctx.auxBase + yf.val)⟩ ∧ t = s₂)).mp
+      (by unfold ftExtractAndAdvance; framed_triple [hmem_yf, hfr₁, htrY])
+    have hgrow_inv := hp.toGrowInv_merge (s' := s₂) hs hfr₁ hwf₂
+      (fun a hfp hne _ => hs2_mod a hfp hne) hinv₂ (habs₂.trans habs₁)
+      (by dsimp only [s₂]; update_simp)
+      hcutStep heIdx_end htrY (haux_s2 _ (by omega) (by omega))
+    exact ⟨hsafe, hv_all, by rw [hst, hpot₂]; omega, selTree ++ [eIdx], trSet ctx.auxBase n t s.mem,
       by rw [hres, hst]; exact hgrow_inv,
       fun v hv => by rw [hst, haux_s2 _ (by omega) (by omega)]; exact hv,
       by rw [hres]; exact ⟨rfl, fun h => absurd h Nat.zero_ne_one⟩⟩
@@ -630,29 +412,29 @@ private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : �
       ((hp.hbound yf).resolve_left htrY).resolve_left fun h => hy_not_tr (mem_trSet.mpr h)
     let s₃ : Memory.State := ⟨Function.update s₂.mem (ctx.auxBase + yf.val) t.val, s₂.frontier⟩
     have hfit_t : Fits w t.val := hn.of_le t.isLt.le
-    obtain ⟨hv_all, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp (hrun (c := 1)
-      (Q := fun r t => r = ⟨1, yf.val, tl, selLen + 1, ctx.n⟩ ∧ t = s₃)
-      (by rw [ite_eq_right htrY]
-          exact .write_bind_of_mem (by dsimp only [s₂]; rw [hfr₁]; have := hs.auxFr; omega)
-            hfit_t trivial (.pure (c := 0) ⟨rfl, rfl⟩)))
-    obtain ⟨hinv₃, habs₃, hpot₃⟩ := framed_preserved_ne (s' := s₃) hinv₂ hwf₂
-      (hs.aux_not_fp (by omega)) rfl fun _ h => Function.update_of_ne h _ _
-    have hgrow_inv := hp.toGrowInv_extract (s' := s₃) hs hsel_lo2 hsel_hi hfr₁
+    obtain ⟨hv_all, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s)
+        (p := ftExtractAndAdvance ⟨ctx, t.val, tl, selLen⟩) (S := Set.univ)
+        (c := memoryCost (extractRawProg n ctx.fhBase) s + 5)
+        (Q := fun r t => r = ⟨1, yf.val, tl, selLen + 1, ctx.n⟩ ∧ t = s₃)).mp
+      (by unfold ftExtractAndAdvance; framed_triple [hmem_yf, hfr₁, htrY])
+    obtain ⟨hinv₃, habs₃, hpot₃⟩ := framed_preserved_update (a₀ := ctx.auxBase + yf.val)
+      (v := t.val) hinv₂ hwf₂ (hs.aux_not_fp (by omega))
+    have hgrow_inv := hp.toGrowInv_advance (s' := s₃) hs hfr₁
       (wellFormed_update hwf₂ hfit_t)
-      (fun a hfp hne1 hne2 => (Function.update_of_ne hne2 _ _).trans (hs2_mod a hfp hne1))
+      (fun a hfp hne1 hne2 => by dsimp only [s₃]; update_simp; exact hmod₁ a hfp)
       hinv₃ (habs₃.trans (habs₂.trans habs₁))
-      ((Function.update_of_ne
-        (hs.aux_ne_sel (by omega) (by omega) (by omega) (by omega)).symm _ _).trans
-        (Function.update_self ..))
-      hcutStep heIdx_end hy_not_tr (.inr ⟨rfl, hy_is_n, Function.update_self ..⟩)
-    refine ⟨hsafe, hv_all, by rw [hst]; omega, selTree ++ [eIdx], trSet ctx.auxBase n t s.mem,
-      by rw [hres, hst]; exact hgrow_inv, fun v hv => ?_,
+      (by
+        have := hs.aux_ne_sel (a := ctx.auxBase + yf.val) (b := ctx.selBufBase + selLen)
+          (by omega) (by omega) (by omega) (by omega)
+        dsimp only [s₃, s₂]; update_simp)
+      hcutStep heIdx_end hy_is_n (by dsimp only [s₃]; update_simp)
+    exact ⟨hsafe, hv_all, by rw [hst, hpot₃, hpot₂]; omega, selTree ++ [eIdx],
+      trSet ctx.auxBase n t s.mem,
+      by rw [hres, hst]; exact hgrow_inv, fun v hv => hst.symm ▸ (eq_or_ne v yf).elim
+        (fun h => by subst h; dsimp only [s₃]; update_simp) fun h => by
+          have : ctx.auxBase + v.val ≠ ctx.auxBase + yf.val := fun h' => h (Fin.ext (by omega))
+          dsimp only [s₃]; update_simp; exact (haux_s2 _ (by omega) (by omega)).trans hv,
       by rw [hres]; exact ⟨rfl, fun _ => hy_is_n⟩⟩
-    rw [hst]
-    by_cases hvy : v = yf
-    · exact hvy ▸ Function.update_self ..
-    · exact (Function.update_of_ne (fun h => hvy (Fin.ext (by omega))) _ _).trans
-        ((haux_s2 _ (by omega) (by omega)).trans hv)
 
 private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
     {hn : Fits w n} {hK : Fits w K} {ctx : FTCtx} {es : List (IndexedEdge n)} {t : Fin n}
@@ -670,44 +452,26 @@ private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
     memoryCost prog s + growPot ctx n mRef t st' s' ≤ growPot ctx n mRef t st s ∧
     growRank ctx n t st' s' < growRank ctx n t st s := by
   rcases ctx with ⟨cn, cm, eb, ob, ab, fb, xb, sb, th⟩
-  have hcn : cn = n := hs.cn; subst cn
+  have hcn : cn = n := hs.cn
+  subst cn
   set ctx : FTCtx := ⟨n, cm, eb, ob, ab, fb, xb, sb, th⟩
-  have hcn' : ctx.n = n := rfl
-  have hgo := hgrow.hgo; rw [ite_eq_left hgo1] at hgo
-  rcases hgo with ⟨hcut, xFin, hx_eq, hx_mem, _, htr_eq_ins, hsel_tree_verts, htr_conn⟩
+  have hctx_n : ctx.n = n := rfl
+  have hgo := hgrow.hgo
+  rw [ite_eq_left hgo1] at hgo
+  rcases hgo with ⟨hcut, xFin, hx_eq, hx_mem, _, htr_eq_ins, _, _⟩
   have hx_tr : s.mem (ctx.auxBase + xFin.val) = t.val := mem_trSet.mp hx_mem
   have hsv := ftScanVertex_spec hs hgrow.hwf hgrow.ht_tr hx_mem hcut
-  dsimp only at hsv; rw [← hx_eq] at hsv
+  dsimp only at hsv
+  rw [← hx_eq] at hsv
   generalize h_tl : (Memory.spec 0).clientResult s
     (ftScanVertex ⟨ctx, t.val, st.x, st.touchedLen⟩) = tl at hsv
   generalize h_s1 : (Memory.spec 0).clientState s
     (ftScanVertex ⟨ctx, t.val, st.x, st.touchedLen⟩) = s₁ at hsv
   rcases hsv with ⟨hsafe_sv, hv_sv, hfr₁, hwf₁, hmod₁, hcut₁, hc_sv⟩
-  have hmod₁_g : ∀ a, ¬growMod ctx n selLen0 selIdxs0.length a → s₁.mem a = s.mem a :=
-    fun a ha => hmod₁ a fun hm => ha (scanMod_imp_growMod hm)
-  have htr_s1 : ∀ v : Fin n, s₁.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) := fun v =>
-    hmod₁ _ (by simp only [scanMod, footprint, Finset.mem_Ico]; have := hs.fhLtAux; omega)
-  have htrSet_s1 : trSet ctx.auxBase n t s₁.mem = trSet ctx.auxBase n t s.mem := by
-    ext z; simp only [mem_trSet, htr_s1 z]
-  have hcut₁_s1 : FTCutInv hn hK ctx es t (trSet ctx.auxBase n t s₁.mem) tl s₁ := by
-    rwa [htrSet_s1, htr_eq_ins]
-  have hs₁ : FTStatic w n K mRef selLen0 ctx es s₁ := hs.of_growMod hfr₁.ge hmod₁_g
-  have hsel_card := hgrow.hsel_card
-  rw [ite_eq_right (by intro ⟨h0, _⟩; omega)] at hsel_card
-  have hpost : FTPostScan hn hK ctx es t nComp selLen0 st.selLen tl selIdxs0 selTree s₀ s₁ :=
-    ⟨hfr₁.trans hgrow.hfr, hwf₁, fun a ha => (hmod₁_g a ha).trans (hgrow.hmod a ha),
-      htrSet_s1 ▸ hgrow.ht_tr, fun v => htr_s1 v ▸ hgrow.hbound v,
-      fun v hv => hgrow.htr_new v (htrSet_s1 ▸ hv), fun v => htr_s1 v ▸ hgrow.htr_rel v,
-      hcut₁_s1, hgrow.hsel_len, htrSet_s1 ▸ hsel_card, hgrow.hsel_nd, hgrow.hphase_verts,
-      fun idx hidx => htrSet_s1 ▸ hsel_tree_verts idx hidx,
-      fun x' hx' y' hy' => htr_conn x' (htrSet_s1 ▸ hx') y' (htrSet_s1 ▸ hy'),
-      hgrow.hacyclic, hgrow.hext, fun j hj => by
-        have hac := hgrow.hacyclic.length_le_pred (Nat.zero_lt_of_lt t.isLt)
-        simp only [List.length_map, List.length_append] at hac
-        rw [hmod₁ _ (by
-          simp only [scanMod, footprint, Finset.mem_Ico]
-          rcases hs.selDisjFh with _ | _ <;> rcases hs.selDisjAux with _ | _ <;> omega)]
-        exact hgrow.hsel_buf j hj⟩
+  have htr_s1 : ∀ v : Fin n, s₁.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
+    fun v => hmod₁ _ (hs.not_scanMod_aux_tr v)
+  have hs₁ : FTStatic w n K mRef selLen0 ctx es s₁ := hs.of_scanMod hfr₁.ge hmod₁
+  have hpost := hgrow.toPostScan hs hgo1 htr_eq_ins hfr₁ hwf₁ hmod₁ hcut₁
   let sz := s₁.mem (ctx.fhBase + 9 * ctx.n + 4)
   let progBr : Memory.Prog FTGrowState :=
     if sz = 0 then pure ⟨0, 0, tl, st.selLen, ctx.n⟩
@@ -733,35 +497,14 @@ private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
         FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s₀ selTree' scanned' st' s₂ := by
     by_cases hstop : sz = 0 ∨ ctx.thresh < sz
     · have hdom_sz : (IndexedMinPQ.dom ((framed hn hK ctx.fhBase).abs s₁)).card = sz :=
-        (extractRawProg_spec hwf₁ hn hK hcut₁_s1.hinv).2.2.2.2.2.1
-      refine ⟨⟨0, 0, tl, st.selLen, ctx.n⟩, s₁, 0,
+        (extractRawProg_spec hwf₁ hn hK hpost.hcut.hinv).2.2.2.2.2.1
+      exact ⟨⟨0, 0, tl, st.selLen, ctx.n⟩, s₁, 0,
         .ite (fun _ => .pure ⟨rfl, rfl⟩) fun h0 => .ite (fun _ => .pure ⟨rfl, rfl⟩)
           fun hhi => (hstop.elim h0 hhi).elim,
         fun h0 hhi => (hstop.elim h0 hhi).elim, by omega, rfl, fun _ h => h,
         fun h => absurd h Nat.zero_ne_one, selTree, trSet ctx.auxBase n t s₁.mem,
-        hpost.hfr, hpost.hwf, .inl rfl, hpost.hmod, hpost.ht_tr, hpost.hbound, hpost.htr_new,
-        hpost.htr_rel, hpost.hcut.hinv, hpost.hcut.htl_le, hpost.hcut.htouched_lt,
-        hpost.hcut.htouched_cov, hpost.hsel_len, ?_,
-        hpost.hsel_nd, hpost.hphase_verts, hpost.hsel_verts, hpost.hacyclic, hpost.hext,
-        hpost.hsel_buf, ?_⟩
-      · rw [ite_eq_right (by intro ⟨_, hlt⟩; dsimp only at hlt; have := t.isLt; omega)]
-        exact hpost.hsel_card
-      · dsimp only; rw [ite_eq_right (by decide)]
-        refine ⟨rfl, .inl ⟨rfl, hpost.hsel_tree_verts, hpost.htr_conn, ?_⟩⟩
-        rcases hstop with h0 | hhi
-        · have hempty := Finset.card_eq_zero.mp (hdom_sz.trans h0)
-          refine .inl fun e he =>
-            ⟨fun hu => by_contra fun hnv => ?_, fun hv => by_contra fun hnu => ?_⟩
-          · obtain ⟨kz, hkz, _⟩ := (hcut₁_s1.hscanned_cov e.u hu e he).1 ⟨rfl, hnv⟩
-            exact Finset.notMem_empty e.v (hempty ▸ IndexedMinPQ.mem_dom_iff.mpr ⟨kz, hkz⟩)
-          · obtain ⟨kz, hkz, _⟩ := (hcut₁_s1.hscanned_cov e.v hv e he).2 ⟨rfl, hnu⟩
-            exact Finset.notMem_empty e.u (hempty ▸ IndexedMinPQ.mem_dom_iff.mpr ⟨kz, hkz⟩)
-        · refine .inr ⟨_, hdom_sz ▸ hhi, fun z hz => ?_⟩
-          obtain ⟨kz, hkz⟩ := IndexedMinPQ.mem_dom_iff.mp hz
-          obtain ⟨hne, eIdx, _, _, hend⟩ := hcut₁_s1.hheap_cut z kz hkz
-          exact ⟨fun hm => hne (mem_trSet.mp hm), es[eIdx.val],
-            List.getElem_mem eIdx.isLt, hend⟩
-    · have hsz_n : s₁.mem (ctx.fhBase + 9 * n + 4) = sz := by dsimp only [sz, ctx]
+        hpost.toGrowInv_stop rfl hdom_sz hstop⟩
+    · have hsz_eq : sz = s₁.mem (ctx.fhBase + 9 * n + 4) := by simp [sz, hctx_n]
       obtain ⟨hsafe_ea, hv_ea, hc_ea, selTree', scanned', hgrow', htr', htl', hgo'⟩ :=
         ftExtractAndAdvance_spec hs₁ hpost (by omega) (by omega)
       exact ⟨_, _, _, .ite (fun h0 => (hstop (.inl h0)).elim) fun _ =>
@@ -776,8 +519,11 @@ private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
   have hkeep_t : ∀ v : Fin n, s.mem (ctx.auxBase + v.val) = t.val →
       s₂.mem (ctx.auxBase + v.val) = t.val ∧ ¬(st'.go = 1 ∧ v.val = st'.x) := fun v hv => by
     rw [← htr_s1 v] at hv
-    exact ⟨htr_ea v hv, fun ⟨hgo', hvx⟩ => by
-      have := hst'_n hgo'; rw [← hvx] at this; have := t.isLt; omega⟩
+    refine ⟨htr_ea v hv, fun ⟨hgo', hvx⟩ => ?_⟩
+    have := hst'_n hgo'
+    rw [← hvx] at this
+    have := t.isLt
+    omega
   have hoff_eq : ∀ a, ctx.offBase ≤ a → a < ctx.offBase + n + 1 → s₂.mem a = s.mem a :=
     fun a h1 h2 => (hgrow_ea.hmod a (hs.off_not_growMod h1 h2)).trans
       (hgrow.hmod a (hs.off_not_growMod h1 h2)).symm
@@ -786,22 +532,18 @@ private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
     have hsum := grow_vertexSum_step_le (mRef := mRef)
       (fun v => ⟨hoff_eq _ (by omega) (by omega), hoff_eq _ (by omega) (by omega)⟩)
       ⟨hx_tr, hgo1, hx_eq.symm⟩ (hkeep_t xFin hx_tr) fun v _ => hkeep_t v
-    rw [vertexPot_eq ctx n mRef xFin s.mem] at hsum; rw [hx_eq] at hc_sv hcost
-    simp only [growPot_eq]; omega
-  have hrank_lt : growRank ctx n t st' s₂ < growRank ctx n t st s := by
-    have hc_le : ∀ m, (trSet ctx.auxBase n t m).card ≤ n := fun _ =>
-      (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
-    simp only [growRank_eq, ite_eq_right (by omega : ¬st.go = 0)]
-    rcases hgrow_ea.hgo_bin with h0' | h1'
-    · rw [ite_eq_left h0']; have := hc_le s.mem; omega
-    · have hgo' := hgrow_ea.hgo; rw [ite_eq_left h1'] at hgo'
-      obtain ⟨_, x', hx'_eq, hx'_tr2, _⟩ := hgo'
-      have hsub : trSet ctx.auxBase n t s.mem ⊂ trSet ctx.auxBase n t s₂.mem :=
-        ⟨fun v hv => mem_trSet.mpr (hkeep_t v (mem_trSet.mp hv)).1, fun hsup => by
-          have := mem_trSet.mp (hsup hx'_tr2); have := hst'_n h1'; rw [hx'_eq, htr_s1 x'] at this
-          have := t.isLt; omega⟩
-      rw [ite_eq_right (by omega : ¬st'.go = 0)]
-      have := Finset.card_lt_card hsub; have := hc_le s₂.mem; omega
+    rw [vertexPot_eq ctx n mRef xFin s.mem] at hsum
+    rw [hx_eq] at hc_sv hcost
+    simp only [growPot_eq]
+    omega
+  have hrank_lt : growRank ctx n t st' s₂ < growRank ctx n t st s :=
+    hgrow_ea.growRank_lt hgo1 (fun v hv => (hkeep_t v hv).1) fun h1' => by
+      have hx_lt : st'.x < n := by
+        have hgo' := hgrow_ea.hgo
+        rw [ite_eq_left h1'] at hgo'
+        obtain ⟨_, x', hx'_eq, _⟩ := hgo'
+        exact hx'_eq ▸ x'.isLt
+      exact (htr_s1 ⟨st'.x, hx_lt⟩).symm.trans (hst'_n h1')
   exact ⟨hsafe, hv_all, ⟨selTree', scanned', by rw [hst, hres]; exact hgrow_ea⟩,
     by rw [hst, hres]; exact hc_pot, by rw [hst, hres]; exact hrank_lt⟩
 
@@ -826,7 +568,8 @@ private theorem ftFinishTree_spec {w : ℕ} {ctx : FTCtx} {t nComp selLen jn : �
   have hft : FramedTriple w s (ftFinishTree ⟨ctx, t, nComp, selLen, jn⟩) 2 Set.univ fun r s' =>
       r = (if jn < t then nComp else nComp + 1, selLen) ∧
         s' = ⟨Function.update s.mem (ctx.auxBase + 2 * ctx.n + t) v, s.frontier⟩ := by
-    unfold ftFinishTree; dsimp only
+    unfold ftFinishTree
+    dsimp only
     by_cases hjn : jn < t
     · framed_triple [ite_eq_left hjn]
       · exact hwf.mem_fits _
@@ -835,288 +578,9 @@ private theorem ftFinishTree_spec {w : ℕ} {ctx : FTCtx} {t nComp selLen jn : �
       simp [v, hjn]
   obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
   exact ⟨⟨h16, hfit_aux, hfit_nc, ht, haux_fr⟩, hv, by rw [hst], wellFormed_clientState hwf hv,
-    fun a ha => by rw [hst]; exact Function.update_of_ne ha _ _, hres,
-    by rw [hst]; exact Function.update_self .., hc⟩
+    fun a ha => by rw [hst]; update_simp, hres, by rw [hst]; update_simp, hc⟩
 
-private theorem edgePartition_append_undir {n : ℕ} (L : List (WeightedEdge n ℕ))
-    (e : WeightedEdge n ℕ) {u v : Fin n} (hend : (e.u = u ∧ e.v = v) ∨ (e.v = u ∧ e.u = v))
-    (a b : Fin n) :
-    (edgePartition (L ++ [e])).rel a b = true ↔
-      (edgePartition L).rel a b = true ∨
-      ((edgePartition L).rel a u = true ∧ (edgePartition L).rel v b = true) ∨
-      ((edgePartition L).rel a v = true ∧ (edgePartition L).rel u b = true) := by
-  rw [edgePartition_append_single_rel]
-  rcases hend with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto
-
-private theorem edgePartition_append_disjoint_false {n : ℕ} (F G : List (WeightedEdge n ℕ))
-    (V A : Finset (Fin n)) (hdisj : Disjoint V A)
-    (hF : ∀ e ∈ F, e.u ∈ V ∧ e.v ∈ V) (hG : ∀ e ∈ G, e.u ∈ A ∧ e.v ∈ A)
-    {u v : Fin n} (hu : u ∈ V) (hv : v ∈ A) :
-    (edgePartition (F ++ G)).rel u v = false ∧ (edgePartition (F ++ G)).rel v u = false := by
-  have h : (edgePartition (F ++ G)).rel u v = false := Bool.eq_false_iff.mpr fun hr =>
-    Finset.disjoint_right.mp hdisj hv (eqvGen_append_disjoint_left F G V A hdisj hF hG hu hr).1
-  exact ⟨h, Bool.eq_false_iff.mpr fun hr => Bool.eq_false_iff.mp h ((edgePartition _).symm hr)⟩
-
-private structure FTRunTreeBridge {n : ℕ} (ctx : FTCtx) (t : Fin n) (nComp : ℕ)
-    (res : FTGrowState) (res_fin : ℕ × ℕ) (s s₂ s₄ : Memory.State) : Prop where
-  hres_fin_eq : res_fin = (if res.jn < t.val then nComp else nComp + 1, res.selLen)
-  hsup_fin_eq : s₄.mem (ctx.auxBase + 2 * n + t.val) =
-    if res.jn < t.val then s.mem (ctx.auxBase + 2 * n + res.jn) else nComp
-  htr_s4 : ∀ v : Fin n, s₄.mem (ctx.auxBase + v.val) = s₂.mem (ctx.auxBase + v.val)
-  hsup_old_s4 : ∀ k < n, k ≠ t.val →
-    s₄.mem (ctx.auxBase + 2 * n + k) = s.mem (ctx.auxBase + 2 * n + k)
-  hV_sub_s2 : ∀ v ∈ visitedSet ctx.auxBase n t.val s.mem,
-    s₂.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val)
-  hV'_eq : visitedSet ctx.auxBase n (t.val + 1) s₄.mem =
-    visitedSet ctx.auxBase n t.val s.mem ∪ trSet ctx.auxBase n t s₂.mem
-  hdisj_VA : Disjoint (visitedSet ctx.auxBase n t.val s.mem) (trSet ctx.auxBase n t s₂.mem)
-
-private theorem ftRunTree_sup_t_le {n : ℕ} {ctx : FTCtx} {t : Fin n} {nComp : ℕ}
-    {res : FTGrowState} {res_fin : ℕ × ℕ} {s s₂ s₄ : Memory.State}
-    (hb : FTRunTreeBridge ctx t nComp res res_fin s s₂ s₄)
-    {v : Fin n} (hv : v ∈ visitedSet ctx.auxBase n t.val s.mem) :
-    s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + v.val)) =
-      s.mem (ctx.auxBase + 2 * n + s.mem (ctx.auxBase + v.val)) := by
-  have hv_lt : s.mem (ctx.auxBase + v.val) < t.val := mem_visitedSet.mp hv
-  rw [hb.htr_s4 v, hb.hV_sub_s2 v hv]
-  exact hb.hsup_old_s4 _ (hv_lt.trans t.isLt) hv_lt.ne
-
-private theorem ftRunTree_sup_A_eq {n : ℕ} {ctx : FTCtx} {t : Fin n} {nComp : ℕ}
-    {res : FTGrowState} {res_fin : ℕ × ℕ} {s s₂ s₄ : Memory.State}
-    (hb : FTRunTreeBridge ctx t nComp res res_fin s s₂ s₄)
-    {u : Fin n} (huA : u ∈ trSet ctx.auxBase n t s₂.mem) :
-    s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + u.val)) =
-      (if res.jn < t.val then s.mem (ctx.auxBase + 2 * n + res.jn) else nComp) := by
-  rw [hb.htr_s4 u, mem_trSet.mp huA, hb.hsup_fin_eq]
-
-private theorem ftRunTree_phase_rel {w n K : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
-    {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 selTree_bw : List (Fin es.length)}
-    {scanned_bw : Finset (Fin n)} {res : FTGrowState} {res_fin : ℕ × ℕ}
-    {s s₂ s₄ : Memory.State} {hn : Fits w n} {hK : Fits w K}
-    (hphase : FTPhaseInv ctx es t.val nComp selLen0 (selLen0 + selIdxs0.length) selIdxs0 s.mem)
-    (hgrow₂ : FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s selTree_bw scanned_bw res s₂)
-    (hstop_bw : res.go ≠ 1) (hb : FTRunTreeBridge ctx t nComp res res_fin s s₂ s₄) :
-    ∀ x ∈ visitedSet ctx.auxBase n (t.val + 1) s₄.mem,
-    ∀ y ∈ visitedSet ctx.auxBase n (t.val + 1) s₄.mem,
-      s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + x.val)) =
-          s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + y.val)) ↔
-      (edgePartition (((selIdxs0 ++ selTree_bw).map fun i => es[i.val]).map
-        IndexedEdge.toWeighted)).rel x y = true := by
-  let A := trSet ctx.auxBase n t s₂.mem
-  let V := visitedSet ctx.auxBase n t.val s.mem
-  let F := (selIdxs0.map fun i => es[i.val]).map IndexedEdge.toWeighted
-  have hF_V : ∀ e ∈ F, e.u ∈ V ∧ e.v ∈ V := fun e he =>
-    let ⟨_, h1, h2⟩ := List.mem_map.mp he; let ⟨idx, hidx, h3⟩ := List.mem_map.mp h1
-    h2 ▸ h3 ▸ hphase.hsel_verts idx hidx
-  have hsym : ∀ {a b : Fin n} {L : List (WeightedEdge n ℕ)},
-      (s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + a.val)) =
-          s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + b.val)) ↔
-        (edgePartition L).rel a b = true) →
-      (s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + b.val)) =
-          s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + a.val)) ↔
-        (edgePartition L).rel b a = true) :=
-    fun h => ⟨fun he => (edgePartition _).symm (h.mp he.symm),
-      fun hr => (h.mpr ((edgePartition _).symm hr)).symm⟩
-  have hgo := hgrow₂.hgo; rw [ite_eq_right hstop_bw] at hgo
-  rcases hgo with ⟨_, ⟨hjn_eq, htree_A, hA_conn, _⟩ |
-    ⟨hjn, hne, eIdx, hlast, htree₀_A, hA_conn₀, y0, u0, hu0A, hy0_jn, heIdx⟩⟩
-  · let G := (selTree_bw.map fun i => es[i.val]).map IndexedEdge.toWeighted
-    have hFG_eq : (((selIdxs0 ++ selTree_bw).map fun i => es[i.val]).map
-        IndexedEdge.toWeighted) = F ++ G := by simp only [F, G, List.map_append]
-    have hG_A : ∀ e ∈ G, e.u ∈ A ∧ e.v ∈ A := fun e he =>
-      let ⟨_, h1, h2⟩ := List.mem_map.mp he; let ⟨idx, hidx, h3⟩ := List.mem_map.mp h1
-      h2 ▸ h3 ▸ htree_A idx hidx
-    have hVA : ∀ a ∈ V, ∀ b ∈ A,
-        s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + a.val)) =
-          s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + b.val)) ↔
-        (edgePartition (F ++ G)).rel a b = true := fun a haV b hbA => by
-      have hb_sup : s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + b.val)) = nComp :=
-        (ftRunTree_sup_A_eq hb hbA).trans (ite_eq_right (by omega))
-      have ha_sup_lt : s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + a.val)) < nComp :=
-        ftRunTree_sup_t_le hb haV ▸ hphase.hsup_range a haV
-      have hfalse := (edgePartition_append_disjoint_false F G V A hb.hdisj_VA hF_V hG_A haV hbA).1
-      rw [hfalse]; exact ⟨fun heq => by omega, fun h => absurd h (by decide)⟩
-    intro x hx y hy; rw [hb.hV'_eq, Finset.mem_union] at hx hy
-    rcases hx with hxV | hxA <;> rcases hy with hyV | hyA
-    · rw [ftRunTree_sup_t_le hb hxV, ftRunTree_sup_t_le hb hyV, hphase.hcomp_rel x hxV y hyV,
-        hFG_eq]
-      exact ⟨edgePartition_mono_subperm (List.sublist_append_left F G).subperm,
-        fun h => (eqvGen_append_disjoint_left F G V A hb.hdisj_VA hF_V hG_A hxV h).2⟩
-    · rw [hFG_eq]; exact hVA x hxV y hyA
-    · rw [hFG_eq]; exact hsym (hVA y hyV x hxA)
-    · rw [hb.htr_s4 x, hb.htr_s4 y, mem_trSet.mp hxA, mem_trSet.mp hyA]
-      exact ⟨fun _ => hA_conn x hxA y hyA, fun _ => rfl⟩
-  · obtain ⟨selTree₀, rfl⟩ : ∃ selTree₀, selTree_bw = selTree₀ ++ [eIdx] :=
-      ⟨selTree_bw.dropLast, by
-        have hg := (List.getLast_eq_iff_getLast?_eq_some hne).mpr hlast
-        simpa only [hg] using (List.dropLast_append_getLast hne).symm⟩
-    simp only [List.dropLast_concat] at htree₀_A hA_conn₀
-    let G₀ := (selTree₀.map fun i => es[i.val]).map IndexedEdge.toWeighted
-    have hG₀_A : ∀ e ∈ G₀, e.u ∈ A ∧ e.v ∈ A := fun e he =>
-      let ⟨_, h1, h2⟩ := List.mem_map.mp he; let ⟨idx, hidx, h3⟩ := List.mem_map.mp h1
-      h2 ▸ h3 ▸ htree₀_A idx hidx
-    have hW_eq : (((selIdxs0 ++ (selTree₀ ++ [eIdx])).map fun i => es[i.val]).map
-        IndexedEdge.toWeighted) = (F ++ G₀) ++ [es[eIdx.val].toWeighted] := by
-      rw [← List.append_assoc]; simp only [F, G₀, List.map_append, List.map_singleton]
-    have hy0_V : y0 ∈ V := mem_visitedSet.mpr (hy0_jn ▸ hjn)
-    have hdisj_fg : ∀ {v a : Fin n}, v ∈ V → a ∈ A →
-        (edgePartition (F ++ G₀)).rel v a = false ∧ (edgePartition (F ++ G₀)).rel a v = false :=
-      fun hv ha => edgePartition_append_disjoint_false F G₀ V A hb.hdisj_VA hF_V hG₀_A hv ha
-    have hrel_V : ∀ a ∈ V, ∀ b ∈ V,
-        (edgePartition ((F ++ G₀) ++ [es[eIdx.val].toWeighted])).rel a b = true ↔
-        (edgePartition F).rel a b = true := fun a ha b hbV => by
-      rw [edgePartition_append_undir _ _ heIdx, (hdisj_fg ha hu0A).1, (hdisj_fg hbV hu0A).2]
-      simp only [Bool.false_eq_true, false_and, and_false, or_false]
-      exact ⟨fun h => (eqvGen_append_disjoint_left F G₀ V A hb.hdisj_VA hF_V hG₀_A ha h).2,
-        edgePartition_mono_subperm (List.sublist_append_left F G₀).subperm⟩
-    have hrel_AV : ∀ x ∈ A, ∀ b ∈ V,
-        (edgePartition ((F ++ G₀) ++ [es[eIdx.val].toWeighted])).rel x b = true ↔
-        (edgePartition F).rel y0 b = true := fun x hxA b hbV => by
-      have hxu : (edgePartition (F ++ G₀)).rel x u0 = true := by
-        simpa only [F, G₀, List.map_append] using hA_conn₀ x hxA u0 hu0A
-      rw [edgePartition_append_undir _ _ heIdx, (hdisj_fg hbV hxA).2, (hdisj_fg hy0_V hxA).2, hxu]
-      simp only [Bool.false_eq_true, false_or, true_and, false_and, or_false]
-      exact ⟨fun h => (eqvGen_append_disjoint_left F G₀ V A hb.hdisj_VA hF_V hG₀_A hy0_V h).2,
-        edgePartition_mono_subperm (List.sublist_append_left F G₀).subperm⟩
-    have hsup_A_y0 : ∀ x ∈ A,
-        s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + x.val)) =
-        s.mem (ctx.auxBase + 2 * n + s.mem (ctx.auxBase + y0.val)) := fun x hxA => by
-      rw [ftRunTree_sup_A_eq hb hxA, ite_eq_left hjn, hy0_jn]
-    intro x hx y hy; rw [hb.hV'_eq, Finset.mem_union] at hx hy
-    rcases hx with hxV | hxA <;> rcases hy with hyV | hyA
-    · rw [ftRunTree_sup_t_le hb hxV, ftRunTree_sup_t_le hb hyV, hphase.hcomp_rel x hxV y hyV, hW_eq]
-      exact (hrel_V x hxV y hyV).symm
-    · exact hsym (by
-        rw [hsup_A_y0 y hyA, ftRunTree_sup_t_le hb hxV, hphase.hcomp_rel y0 hy0_V x hxV, hW_eq]
-        exact (hrel_AV y hyA x hxV).symm)
-    · rw [hsup_A_y0 x hxA, ftRunTree_sup_t_le hb hyV, hphase.hcomp_rel y0 hy0_V y hyV, hW_eq]
-      exact (hrel_AV x hxA y hyV).symm
-    · rw [hb.htr_s4 x, hb.htr_s4 y, mem_trSet.mp hxA, mem_trSet.mp hyA, hW_eq]
-      exact ⟨fun _ => edgePartition_mono_subperm (List.sublist_append_left (F ++ G₀) _).subperm
-        (by simpa only [F, G₀, List.map_append] using hA_conn₀ x hxA y hyA), fun _ => rfl⟩
-
-private theorem ftRunTree_phase_deg {w n K : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
-    {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 selTree_bw : List (Fin es.length)}
-    {scanned_bw : Finset (Fin n)} {res : FTGrowState} {res_fin : ℕ × ℕ}
-    {s s₂ s₄ : Memory.State} {hn : Fits w n} {hK : Fits w K}
-    (hphase : FTPhaseInv ctx es t.val nComp selLen0 (selLen0 + selIdxs0.length) selIdxs0 s.mem)
-    (hgrow₂ : FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s selTree_bw scanned_bw res s₂)
-    (hstop_bw : res.go ≠ 1) (hb : FTRunTreeBridge ctx t nComp res res_fin s s₂ s₄) :
-    ∀ c : Fin res_fin.1,
-      (∃ v ∈ visitedSet ctx.auxBase n (t.val + 1) s₄.mem,
-        s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + v.val)) = c.val) ∧
-      ((∀ e ∈ es,
-          (e.u ∈ visitedSet ctx.auxBase n (t.val + 1) s₄.mem ∧
-            s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + e.u.val)) = c.val) ↔
-          (e.v ∈ visitedSet ctx.auxBase n (t.val + 1) s₄.mem ∧
-            s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + e.v.val)) = c.val)) ∨
-        ∃ A Z : Finset (Fin n),
-          A ⊆ visitedSet ctx.auxBase n (t.val + 1) s₄.mem ∧
-          (∀ u ∈ A, s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + u.val)) = c.val) ∧
-          ctx.thresh + 1 ≤ Z.card ∧
-          ∀ z ∈ Z, z ∉ A ∧
-            ∃ e ∈ es, (e.u ∈ A ∧ e.v = z) ∨ (e.v ∈ A ∧ e.u = z)) := by
-  let A := trSet ctx.auxBase n t s₂.mem
-  let V := visitedSet ctx.auxBase n t.val s.mem
-  let V' := visitedSet ctx.auxBase n (t.val + 1) s₄.mem
-  have hgo := hgrow₂.hgo; rw [ite_eq_right hstop_bw] at hgo
-  intro c
-  by_cases hc_old : c.val < nComp
-  · obtain ⟨⟨v0, hv0V, hv0_eq⟩, hc0_deg⟩ := hphase.hcomp_deg ⟨c.val, hc_old⟩
-    refine ⟨⟨v0, hb.hV'_eq ▸ Finset.mem_union_left _ hv0V,
-      (ftRunTree_sup_t_le hb hv0V).trans hv0_eq⟩, ?_⟩
-    rcases hc0_deg with hcl_old | ⟨Ac, Zc, hAcV, hAc_eq, hZc_card, hZc_nbr⟩
-    · refine .inl fun e he => ?_
-      have hnot_A : ∀ u ∈ A,
-          s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + u.val)) ≠ c.val := by
-        intro u huA heq_c
-        rw [ftRunTree_sup_A_eq hb huA] at heq_c
-        rcases hgo with ⟨_, ⟨hjn_eq, _⟩ | ⟨hjn, _, eIdx, _, _, _, y0, u0, hu0A, hy0_jn, heIdx⟩⟩
-        · rw [ite_eq_right (by rw [hjn_eq]; exact Nat.not_lt.mpr t.isLt.le)] at heq_c; omega
-        · rw [ite_eq_left hjn] at heq_c
-          have hy0 : y0 ∈ V ∧ s.mem (ctx.auxBase + 2 * n + s.mem (ctx.auxBase + y0.val)) = c.val :=
-            ⟨mem_visitedSet.mpr (hy0_jn ▸ hjn), hy0_jn.symm ▸ heq_c⟩
-          have hcl := hcl_old es[eIdx.val] (List.getElem_mem eIdx.isLt)
-          rcases heIdx with ⟨hu_e, hv_e⟩ | ⟨hv_e, hu_e⟩
-          · exact Finset.disjoint_left.mp hb.hdisj_VA (hu_e ▸ (hcl.mpr (hv_e ▸ hy0)).1) hu0A
-          · exact Finset.disjoint_left.mp hb.hdisj_VA (hv_e ▸ (hcl.mp (hu_e ▸ hy0)).1) hu0A
-      have hv_old : ∀ u : Fin n, (u ∈ V' ∧
-          s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + u.val)) = c.val) ↔
-          (u ∈ V ∧ s.mem (ctx.auxBase + 2 * n + s.mem (ctx.auxBase + u.val)) = c.val) := fun u => by
-        dsimp only [V', V, A]; rw [hb.hV'_eq, Finset.mem_union]
-        exact ⟨fun ⟨hu, h⟩ => hu.elim (fun huV => ⟨huV, (ftRunTree_sup_t_le hb huV).symm.trans h⟩)
-            (fun huA => absurd h (hnot_A _ huA)),
-          fun ⟨huV, h⟩ => ⟨.inl huV, (ftRunTree_sup_t_le hb huV).trans h⟩⟩
-      exact (hv_old e.u).trans ((hcl_old e he).trans (hv_old e.v).symm)
-    · exact .inr ⟨Ac, Zc, hAcV.trans (hb.hV'_eq ▸ Finset.subset_union_left),
-        fun u hu => (ftRunTree_sup_t_le hb (hAcV hu)).trans (hAc_eq u hu), hZc_card, hZc_nbr⟩
-  · rcases hgo with ⟨_, ⟨hjn_eq, _, _, hclosed_or_Z⟩ | ⟨hjn_lt, _⟩⟩
-    · have hjn_nlt : ¬res.jn < t.val := by rw [hjn_eq]; exact Nat.not_lt.mpr t.isLt.le
-      have hc_eq : c.val = nComp := by
-        have hlt : c.val < nComp + 1 :=
-          lt_of_lt_of_eq c.isLt (by rw [hb.hres_fin_eq]; dsimp only; exact ite_eq_right hjn_nlt)
-        omega
-      have hsupA : ∀ u ∈ A, s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + u.val)) = c.val :=
-        fun u hu => (ftRunTree_sup_A_eq hb hu).trans (by rw [ite_eq_right hjn_nlt, hc_eq])
-      refine ⟨⟨t, hb.hV'_eq ▸ Finset.mem_union_right _ hgrow₂.ht_tr, hsupA t hgrow₂.ht_tr⟩, ?_⟩
-      rcases hclosed_or_Z with hcl_A | ⟨Z, hZc, hZnbr⟩
-      · refine .inl fun e he => ?_
-        have hv_new : ∀ u : Fin n, (u ∈ V' ∧
-            s₄.mem (ctx.auxBase + 2 * n + s₄.mem (ctx.auxBase + u.val)) = c.val) ↔ u ∈ A :=
-          fun u => by
-          dsimp only [V', V, A]; rw [hb.hV'_eq, Finset.mem_union]
-          exact ⟨fun ⟨hu, h⟩ => hu.elim (fun huV => by
-              have := hphase.hsup_range _ huV; rw [ftRunTree_sup_t_le hb huV] at h; omega) id,
-            fun huA => ⟨.inr huA, hsupA u huA⟩⟩
-        exact (hv_new e.u).trans ((hcl_A e he).trans (hv_new e.v).symm)
-      · exact .inr ⟨A, Z, hb.hV'_eq ▸ Finset.subset_union_right, hsupA, hZc, hZnbr⟩
-    · have hlt : c.val < nComp :=
-        lt_of_lt_of_eq c.isLt (by rw [hb.hres_fin_eq]; dsimp only; exact ite_eq_left hjn_lt)
-      omega
-
-private theorem ftRunTree_phase_next {w n K : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
-    {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 selTree_bw : List (Fin es.length)}
-    {scanned_bw : Finset (Fin n)} {res : FTGrowState} {res_fin : ℕ × ℕ}
-    {s s₂ s₄ : Memory.State} {hn : Fits w n} {hK : Fits w K}
-    (hphase : FTPhaseInv ctx es t.val nComp selLen0 (selLen0 + selIdxs0.length) selIdxs0 s.mem)
-    (hgrow₂ : FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s selTree_bw scanned_bw res s₂)
-    (hstop_bw : res.go ≠ 1) (hb : FTRunTreeBridge ctx t nComp res res_fin s s₂ s₄)
-    (hsel_buf_s4 : ∀ j (hj : j < (selIdxs0 ++ selTree_bw).length),
-      s₄.mem (ctx.selBufBase + selLen0 + j) = es[(selIdxs0 ++ selTree_bw)[j].val].id) :
-    FTPhaseInv ctx es (t.val + 1) res_fin.1 selLen0 res_fin.2 (selIdxs0 ++ selTree_bw) s₄.mem := by
-  have hgo0 : res.go = 0 := hgrow₂.hgo_bin.resolve_right hstop_bw
-  have hcard_V' : (visitedSet ctx.auxBase n (t.val + 1) s₄.mem).card =
-      (visitedSet ctx.auxBase n t.val s.mem).card + (trSet ctx.auxBase n t s₂.mem).card := by
-    rw [hb.hV'_eq, Finset.card_union_of_disjoint hb.hdisj_VA]
-  refine ⟨fun v => by
-      rw [hb.htr_s4 v]
-      rcases hgrow₂.hbound v with _ | _ | h <;> [left; left; right] <;> omega,
-    fun v hv => ?_, by rw [hb.hres_fin_eq]; have := hphase.hncomp_le; split_ifs <;> omega,
-    by rw [hb.hres_fin_eq]; exact hgrow₂.hsel_len, ?_, hgrow₂.hsel_nd,
-    fun idx hidx => hb.hV'_eq ▸ hgrow₂.hsel_verts idx hidx,
-    hgrow₂.hacyclic, hgrow₂.hext, hsel_buf_s4, fun v hv => ?_,
-    ftRunTree_phase_rel hphase hgrow₂ hstop_bw hb,
-    ftRunTree_phase_deg hphase hgrow₂ hstop_bw hb⟩
-  · by_cases hvt : v.val < t.val
-    · have hvV := mem_visitedSet.mpr (hphase.hprev_vis v hvt)
-      rw [hb.htr_s4 v, hb.hV_sub_s2 v hvV]
-      exact (hphase.hprev_vis v hvt).trans (Nat.lt_succ_self _)
-    · have hveq : v = t := Fin.ext (by omega)
-      rw [hb.htr_s4 v, hveq, mem_trSet.mp hgrow₂.ht_tr]
-      exact Nat.lt_succ_self _
-  · rw [hb.hres_fin_eq, hcard_V']; have := hgrow₂.hsel_card; split_ifs at * <;> omega
-  · rw [hb.hV'_eq, Finset.mem_union] at hv
-    rcases hv with hvV | hvA
-    · rw [ftRunTree_sup_t_le hb hvV, hb.hres_fin_eq]
-      have := hphase.hsup_range v hvV; split_ifs <;> omega
-    · rw [ftRunTree_sup_A_eq hb hvA, hb.hres_fin_eq]
-      by_cases hjn : res.jn < t.val
-      · rw [ite_eq_left hjn, ite_eq_left hjn]
-        have hgo := hgrow₂.hgo; rw [ite_eq_right hstop_bw] at hgo
-        rcases hgo with ⟨_, ⟨hjn_n, _⟩ | ⟨_, _, _, _, _, _, y0, _, _, hy0_jn, _⟩⟩
-        · omega
-        · exact hy0_jn ▸ hphase.hsup_range y0 (mem_visitedSet.mpr (hy0_jn ▸ hjn))
-      · rw [ite_eq_right hjn, ite_eq_right hjn]; omega
+/-! ## Tree-Runner Initialization, Loop, Cost Accounting, and Main Specification -/
 
 private theorem ftRunTree_init {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
     {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 : List (Fin es.length)} {s : Memory.State}
@@ -1131,50 +595,89 @@ private theorem ftRunTree_init {w n K mRef : ℕ} {ctx : FTCtx} {es : List (Inde
     FTGrowInv hs.hn hs.hK ctx es t nComp selLen0 selIdxs0 s [] ∅
       ⟨1, t.val, 0, selLen0 + selIdxs0.length, ctx.n⟩ s₁ := by
   let s₁ : Memory.State := ⟨Function.update s.mem (ctx.auxBase + t.val) t.val, s.frontier⟩
-  obtain ⟨hinv₁, habs₁, hpot₁⟩ := framed_preserved_ne (s' := s₁) hfh_inv hwf
-    (hs.aux_not_fp (by omega)) rfl fun _ h => Function.update_of_ne h _ _
+  obtain ⟨hinv₁, habs₁, hpot₁⟩ := framed_preserved_update (v := t.val) hfh_inv hwf
+    (hs.aux_not_fp (Nat.le_add_right ctx.auxBase t.val))
   have htr_s1 : ∀ v : Fin n, v ≠ t → s₁.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
-    fun v hv => Function.update_of_ne (fun h => hv (Fin.ext (by omega))) _ _
-  have htr_t_s1 : s₁.mem (ctx.auxBase + t.val) = t.val := Function.update_self ..
+    fun v hv => by
+      have : ctx.auxBase + v.val ≠ ctx.auxBase + t.val := fun h => hv (Fin.ext (by omega))
+      dsimp only [s₁]
+      update_simp
+  have htr_t_s1 : s₁.mem (ctx.auxBase + t.val) = t.val := by
+    dsimp only [s₁]
+    update_simp
   have htrSet_s1 : trSet ctx.auxBase n t s₁.mem = {t} := by
-    ext v; simp only [mem_trSet, Finset.mem_singleton]
+    ext v
+    simp only [mem_trSet, Finset.mem_singleton]
     by_cases hvt : v = t
     · simp [hvt, htr_t_s1]
     · rw [htr_s1 v hvt]
       rcases hphase.hbound v with _ | _ <;> exact ⟨by omega, fun h => absurd h hvt⟩
   have hcut0 : FTCutInv hs.hn hs.hK ctx es t ∅ 0 s₁ :=
-    ⟨hinv₁, Nat.zero_le _, fun _ hi => by omega, by rw [touchedList_eq]; simp,
+    ⟨hinv₁, Nat.zero_le _, fun _ hi => by omega,
+      by
+        rw [touchedList_eq]
+        simp,
       fun _ hi => by omega, fun _ hi _ => by omega,
-      fun v hv => by rw [habs₁, hfh_empty] at hv; simp [IndexedMinPQ.empty] at hv,
-      fun v kv hkv => by rw [habs₁, hfh_empty] at hkv; simp [IndexedMinPQ.empty] at hkv,
+      fun v hv => by
+        rw [habs₁, hfh_empty] at hv
+        simp [IndexedMinPQ.empty] at hv,
+      fun v kv hkv => by
+        rw [habs₁, hfh_empty] at hkv
+        simp [IndexedMinPQ.empty] at hkv,
       fun u hu => absurd hu (Finset.notMem_empty u)⟩
   refine ⟨hpot₁, htrSet_s1, rfl, wellFormed_update hwf (hs.hn.of_le t.isLt.le), .inr rfl,
-    fun a ha => Function.update_of_ne
-      (fun h => ha (.inr (.inl ⟨by omega, by have := t.isLt; omega⟩))) _ _,
+    fun a ha => by
+      have : a ≠ ctx.auxBase + t.val :=
+        fun h => ha (.inr (.inl ⟨by omega, by have := t.isLt; omega⟩))
+      dsimp only [s₁]
+      update_simp,
     htrSet_s1 ▸ Finset.mem_singleton_self _, fun v => ?_,
-    fun v hv => by rw [htrSet_s1, Finset.mem_singleton] at hv; exact hv ▸ ht_tr_n, fun v => ?_,
-    hinv₁, Nat.zero_le _, fun _ hi => by dsimp only at hi; omega,
-    fun v hv => by rw [habs₁, hfh_empty] at hv; simp [IndexedMinPQ.empty] at hv, by simp, ?_,
-    by rw [List.append_nil]; exact hphase.hsel_nd, hphase.hsel_verts, fun idx hidx => by
+    fun v hv => by
+      rw [htrSet_s1, Finset.mem_singleton] at hv
+      exact hv ▸ ht_tr_n,
+    fun v => ?_,
+    hinv₁, Nat.zero_le _,
+    fun _ hi => by
+      dsimp only at hi
+      omega,
+    fun v hv => by
+      rw [habs₁, hfh_empty] at hv
+      simp [IndexedMinPQ.empty] at hv,
+    by simp, ?_,
+    by
+      rw [List.append_nil]
+      exact hphase.hsel_nd,
+    hphase.hsel_verts, fun idx hidx => by
       rw [List.append_nil] at hidx
       exact (hphase.hsel_verts idx hidx).imp (Finset.mem_union_left _) (Finset.mem_union_left _),
-    by rw [List.append_nil]; exact hphase.hacyclic, by rw [List.append_nil]; exact hphase.hext,
+    by
+      rw [List.append_nil]
+      exact hphase.hacyclic,
+    by
+      rw [List.append_nil]
+      exact hphase.hext,
     fun _ hj => absurd hj (Nat.not_lt_zero _), ?_⟩
   · by_cases hvt : v = t
-    · subst hvt; exact .inr (.inl htr_t_s1)
-    · rw [htr_s1 v hvt]; exact (hphase.hbound v).imp id .inr
+    · subst hvt
+      exact .inr (.inl htr_t_s1)
+    · rw [htr_s1 v hvt]
+      exact (hphase.hbound v).imp id .inr
   · by_cases hvt : v = t
-    · subst hvt; exact .inr ⟨ht_tr_n, htr_t_s1⟩
+    · subst hvt
+      exact .inr ⟨ht_tr_n, htr_t_s1⟩
     · exact .inl (htr_s1 v hvt)
   · have := hphase.hsel_card
     dsimp only [s₁] at htrSet_s1
     simp only [List.append_nil, htrSet_s1, Finset.card_singleton]
-    rw [ite_eq_right (fun h => Nat.one_ne_zero h.1)]; omega
-  · dsimp only; rw [ite_eq_left rfl]
+    rw [ite_eq_right (fun h => Nat.one_ne_zero h.1)]
+    omega
+  · dsimp only
+    rw [ite_eq_left rfl]
     refine ⟨hcut0, t, rfl, htrSet_s1 ▸ Finset.mem_singleton_self _, Finset.notMem_empty _,
       by rw [htrSet_s1]; simp, fun _ h => by simp at h, fun x' hx' y' hy' => ?_⟩
     rw [htrSet_s1, Finset.mem_singleton] at hx' hy'
-    rw [hx', hy']; exact (edgePartition _).refl t
+    rw [hx', hy']
+    exact (edgePartition _).refl t
 
 private theorem ftRunTree_grow_bw {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
     {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 : List (Fin es.length)} {s : Memory.State}
@@ -1224,114 +727,13 @@ private theorem ftRunTree_grow_bw {w n K mRef : ℕ} {ctx : FTCtx} {es : List (I
           fun a _ ha => (hgrow'.hmod a ha).trans (hgrow_c.hmod a ha).symm⟩,
         ⟨sel', sc', hgrow'⟩, hrank_g⟩)
     ctx.n st0 s₁ ⟨[], ∅, hgrow0⟩
-    (by dsimp only [st0, s₁]
-        simp only [growRank_eq, ite_eq_right (by decide : ¬(1 : ℕ) = 0),
-          htrSet_s1, Finset.card_singleton, hs.cn]; omega)
+    (by
+      dsimp only [st0, s₁]
+      simp only [growRank_eq, ite_eq_right (by decide : ¬(1 : ℕ) = 0),
+        htrSet_s1, Finset.card_singleton, hs.cn]
+      omega)
   rcases hbw_spec with ⟨hsafe_bw, hv_bw, hstop_bw, hgrow₂, _, hc_bw⟩
   exact ⟨hsafe_bw, hv_bw, hstop_bw, hgrow₂, by simpa only [Nat.zero_mul, Nat.add_zero] using hc_bw⟩
-
-private theorem ftRunTree_mem_bridge {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
-    {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 selTree_bw : List (Fin es.length)}
-    {scanned_bw : Finset (Fin n)} {res : FTGrowState} {res_fin : ℕ × ℕ}
-    {s s₂ s₃ s₄ : Memory.State}
-    (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (hgrow₂ : FTGrowInv hs.hn hs.hK ctx es t nComp selLen0 selIdxs0 s selTree_bw scanned_bw res s₂)
-    (hwf₃ : Memory.WellFormed w s₃)
-    (hmod_rst : ∀ a, a ∉ footprint n ctx.fhBase → s₃.mem a = s₂.mem a)
-    (hinv₃ : (framed hs.hn hs.hK ctx.fhBase).inv s₃)
-    (hemp₃ : (framed hs.hn hs.hK ctx.fhBase).abs s₃ = IndexedMinPQ.empty n)
-    (hpot₃ : potential n ((layout n ctx.fhBase).abs s₃) = 0)
-    (hfr₄ : s₄.frontier = s₃.frontier)
-    (hmod_fin : ∀ a, a ≠ ctx.auxBase + 2 * n + t.val → s₄.mem a = s₃.mem a)
-    (hres_fin_eq : res_fin = (if res.jn < t.val then nComp else nComp + 1, res.selLen))
-    (hsup_fin_eq : s₄.mem (ctx.auxBase + 2 * n + t.val) =
-      if res.jn < t.val then s₃.mem (ctx.auxBase + 2 * n + res.jn) else nComp) :
-    (∀ a, a ∉ footprint n ctx.fhBase →
-      (a < ctx.auxBase ∨ ctx.auxBase + 2 * n ≤ a) →
-      (a < ctx.auxBase + 2 * n + t.val ∨ ctx.auxBase + 2 * n + t.val + 1 ≤ a) →
-      (a < ctx.auxBase + 4 * n ∨ ctx.auxBase + 5 * n ≤ a) →
-      (a < ctx.selBufBase + selLen0 ∨ ctx.selBufBase + selLen0 + n ≤ a) →
-      s₄.mem a = s.mem a) ∧
-    (framed hs.hn hs.hK ctx.fhBase).inv s₄ ∧
-    (framed hs.hn hs.hK ctx.fhBase).abs s₄ = IndexedMinPQ.empty n ∧
-    potential n ((layout n ctx.fhBase).abs s₄) = 0 ∧
-    FTRunTreeBridge ctx t nComp res res_fin s s₂ s₄ := by
-  have hmod_s4 : ∀ a, a ∉ footprint n ctx.fhBase → (a < ctx.auxBase ∨ ctx.auxBase + 2 * n ≤ a) →
-      (a < ctx.auxBase + 2 * n + t.val ∨ ctx.auxBase + 2 * n + t.val + 1 ≤ a) →
-      (a < ctx.auxBase + 4 * n ∨ ctx.auxBase + 5 * n ≤ a) →
-      (a < ctx.selBufBase + selLen0 ∨ ctx.selBufBase + selLen0 + n ≤ a) →
-      s₄.mem a = s.mem a := fun a hfp h1 h2 h3 h4 => by
-    rw [hmod_fin a (by rcases h2 with h2 | h2 <;> omega), hmod_rst a hfp, hgrow₂.hmod a (by
-      simp only [growMod, not_or]; refine ⟨hfp, fun _ => ?_, fun _ => ?_, fun _ => ?_⟩ <;>
-        [rcases h1 with _ | _; rcases h3 with _ | _; rcases h4 with _ | _] <;> omega)]
-  have htr_s4 : ∀ v : Fin n, s₄.mem (ctx.auxBase + v.val) = s₂.mem (ctx.auxBase + v.val) :=
-    fun v => by
-      rw [hmod_fin _ (by have := v.isLt; omega), hmod_rst _ (hs.aux_not_fp (by omega))]
-  have hsup_s3_s : ∀ k < n, s₃.mem (ctx.auxBase + 2 * n + k) = s.mem (ctx.auxBase + 2 * n + k) :=
-    fun k hk => by
-      rw [hmod_rst _ (hs.aux_not_fp (by omega)), hgrow₂.hmod _ (by
-        simp only [growMod, not_or]
-        exact ⟨hs.aux_not_fp (by omega), fun _ => by omega, fun _ => by omega,
-          fun _ => hs.aux_ne_sel (a := ctx.auxBase + 2 * n + k)
-            (by omega) (by omega) (by omega) (by omega) rfl⟩)]
-  obtain ⟨hinv₄, habs₄, hpot₄⟩ := framed_preserved_ne hinv₃ hwf₃
-    (hs.aux_not_fp (by omega)) hfr₄ hmod_fin
-  have hV_sub_s2 : ∀ v ∈ visitedSet ctx.auxBase n t.val s.mem,
-      s₂.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) := fun v hv => by
-    have hv_lt := mem_visitedSet.mp hv
-    rcases hgrow₂.htr_rel v with h | ⟨h, _⟩ <;> [exact h; omega]
-  have hV'_eq : visitedSet ctx.auxBase n (t.val + 1) s₄.mem =
-      visitedSet ctx.auxBase n t.val s.mem ∪ trSet ctx.auxBase n t s₂.mem := by
-    ext v; simp only [mem_visitedSet, mem_trSet, Finset.mem_union, htr_s4 v]
-    rcases hgrow₂.htr_rel v with h | ⟨h1, h2⟩ <;> omega
-  have hdisj_VA : Disjoint (visitedSet ctx.auxBase n t.val s.mem) (trSet ctx.auxBase n t s₂.mem) :=
-    Finset.disjoint_left.mpr fun v hvV hvA => by
-      have := hV_sub_s2 v hvV; rw [mem_visitedSet] at hvV; rw [mem_trSet] at hvA; omega
-  refine ⟨hmod_s4, hinv₄, habs₄.trans hemp₃, hpot₄.trans hpot₃,
-    ⟨hres_fin_eq, ?_, htr_s4, fun k hk hne => hmod_s4 _ (hs.aux_not_fp (by omega))
-        (.inr (by omega)) (by omega) (.inl (by omega))
-        (by rcases hs.selDisjAux with hd | hd <;> [right; left] <;> omega),
-      hV_sub_s2, hV'_eq, hdisj_VA⟩⟩
-  rw [hsup_fin_eq]
-  by_cases hjn : res.jn < t.val
-  · rw [ite_eq_left hjn, ite_eq_left hjn, hsup_s3_s res.jn (hjn.trans t.isLt)]
-  · rw [ite_eq_right hjn, ite_eq_right hjn]
-
-private theorem ftRunTree_sel_buf_s4 {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
-    {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 selTree_bw : List (Fin es.length)}
-    {scanned_bw : Finset (Fin n)} {res : FTGrowState} {s s₂ s₃ s₄ : Memory.State}
-    (hs : FTStatic w n K mRef selLen0 ctx es s)
-    (hphase : FTPhaseInv ctx es t.val nComp selLen0 (selLen0 + selIdxs0.length) selIdxs0 s.mem)
-    (hgrow₂ : FTGrowInv hs.hn hs.hK ctx es t nComp selLen0 selIdxs0 s selTree_bw scanned_bw res s₂)
-    (hmod_rst : ∀ a, a ∉ footprint n ctx.fhBase → s₃.mem a = s₂.mem a)
-    (hmod_fin : ∀ a, a ≠ ctx.auxBase + 2 * n + t.val → s₄.mem a = s₃.mem a) :
-    ∀ j (hj : j < (selIdxs0 ++ selTree_bw).length),
-      s₄.mem (ctx.selBufBase + selLen0 + j) = es[(selIdxs0 ++ selTree_bw)[j].val].id := by
-  intro j hj
-  have hj_n : j < n := by
-    have hac := hgrow₂.hacyclic.length_le_pred (Nat.zero_lt_of_lt t.isLt)
-    simp only [List.length_map] at hac; omega
-  have hs4_s2 : s₄.mem (ctx.selBufBase + selLen0 + j) = s₂.mem (ctx.selBufBase + selLen0 + j) :=
-    (hmod_fin _ (hs.aux_ne_sel (by omega) (by omega) (by omega) (by omega)).symm).trans
-      (hmod_rst _ (hs.sel_not_fp (by omega) (by omega)))
-  rw [hs4_s2]
-  by_cases hj0 : j < selIdxs0.length
-  · rw [congrArg (fun idx : Fin es.length => es[idx.val].id) (List.getElem_append_left hj0),
-      hgrow₂.hmod _ (by
-        simp only [growMod, not_or]
-        exact ⟨hs.sel_not_fp (by omega) (by omega),
-          fun _ => hs.aux_ne_sel (a := ctx.selBufBase + selLen0 + j)
-            (by omega) (by omega) (by omega) (by omega) rfl,
-          fun _ => hs.aux_ne_sel (a := ctx.selBufBase + selLen0 + j)
-            (by omega) (by omega) (by omega) (by omega) rfl,
-          fun _ => by omega⟩)]
-    exact hphase.hsel_buf j hj0
-  · rw [congrArg (fun idx : Fin es.length => es[idx.val].id)
-      (List.getElem_append_right (Nat.not_lt.mp hj0))]
-    have hj_t : j - selIdxs0.length < selTree_bw.length := by
-      simp only [List.length_append] at hj; omega
-    simpa only [show ctx.selBufBase + selLen0 + selIdxs0.length + (j - selIdxs0.length) =
-      ctx.selBufBase + selLen0 + j by omega] using hgrow₂.hsel_buf (j - selIdxs0.length) hj_t
 
 private theorem ftRunTree_cost_le {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)}
     {t : Fin n} {nComp selLen0 : ℕ} {selIdxs0 selTree_bw : List (Fin es.length)}
@@ -1380,14 +782,29 @@ private theorem ftRunTree_cost_le {w n K mRef : ℕ} {ctx : FTCtx} {es : List (I
     rw [vertexPot_eq, vertexPot_eq,
       hm (ctx.offBase + v.val + 1) (by omega) (by have := v.isLt; omega),
       hm (ctx.offBase + v.val) (by omega) (by have := v.isLt; omega)]
-  have hoff_s1 := hoff_eq s₁.mem fun a h1 h2 =>
-    Function.update_of_ne (by have := hs.offLtFh; have := hs.fhLtAux; omega) _ _
+  have hoff_s1 := hoff_eq s₁.mem fun a h1 h2 => by
+    have := hs.offLtFh
+    have := hs.fhLtAux
+    dsimp only [s₁]
+    update_simp
   have hoff_s2 := hoff_eq s₂.mem fun a h1 h2 => hgrow₂.hmod a (hs.off_not_growMod h1 h2)
   have hoff_s4 := hoff_eq s₄.mem fun a h1 h2 => hmod_s4 a
-    (by simp only [footprint, Finset.mem_Ico]; have := hs.offLtFh; omega)
-    (.inl (by have := hs.offLtFh; have := hs.fhLtAux; omega))
-    (.inl (by have := hs.offLtFh; have := hs.fhLtAux; omega))
-    (.inl (by have := hs.offLtFh; have := hs.fhLtAux; omega))
+    (by
+      simp only [footprint, Finset.mem_Ico]
+      have := hs.offLtFh
+      omega)
+    (.inl (by
+      have := hs.offLtFh
+      have := hs.fhLtAux
+      omega))
+    (.inl (by
+      have := hs.offLtFh
+      have := hs.fhLtAux
+      omega))
+    (.inl (by
+      have := hs.offLtFh
+      have := hs.fhLtAux
+      omega))
     (by rcases hs.selDisjOff with hd | hd <;> [right; left] <;> omega)
   have hsum_bw_id :
       (∑ v : Fin n,
@@ -1460,9 +877,10 @@ theorem ftRunTree_spec {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge 
         if s.mem (ctx.auxBase + v.val) < t.val then 0
         else vertexPot ctx n mRef v s.mem) := by
   rcases ctx with ⟨cn, cm, eb, ob, ab, fb, xb, sb, th⟩
-  have hcn : cn = n := hs.cn; subst cn
+  have hcn : cn = n := hs.cn
+  subst cn
   set ctx : FTCtx := ⟨n, cm, eb, ob, ab, fb, xb, sb, th⟩
-  have hcn' : ctx.n = n := rfl
+  have hctx_n : ctx.n = n := rfl
   let selLenCur := selLen0 + selIdxs0.length
   let s₁ : Memory.State := ⟨Function.update s.mem (ctx.auxBase + t.val) t.val, s.frontier⟩
   let st0 : FTGrowState := ⟨1, t.val, 0, selLenCur, ctx.n⟩
@@ -1504,7 +922,8 @@ theorem ftRunTree_spec {w n K mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge 
       (memoryCost (boundedWhile (fun (_ : FTGrowEnv) (st : FTGrowState) => st.go = 1)
         ftGrowStep ⟨ctx, t.val⟩ ctx.n st0) s₁ + (2 * res.touchedLen + 4 + 2) + 1) Set.univ
       fun r t => r = res_fin ∧ t = s₄ := by
-    unfold ftRunTree; dsimp only
+    unfold ftRunTree
+    dsimp only
     exact .write_bind_of_mem (by have := hs.auxFr; have := t.isLt; omega) (hs.hn.of_le t.isLt.le)
       trivial (FramedTriple.call_eq (FramedTriple.univ_of_realization hv_bw le_rfl h_res h_s2)
         subset_rfl (FramedTriple.call_eq (FramedTriple.univ_of_realization hv_rst hc_rst rfl h_s3)
