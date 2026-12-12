@@ -384,7 +384,7 @@ the background-device fresh-digest game costs at most the signing budget divided
 theorem dist_maskSeedGame_privateMaskSeedGame (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) :
-    dist (C.maskSeedGame s base ha hb hn hsize false SignedMatrixTrial.newDigestWin)
+    dist (C.maskSeedGame s base ha hb hsize false SignedMatrixTrial.newDigestWin)
       (C.privateMaskSeedGame s base a b) ≤ (n : ℝ) / 2 ^ 256 := by
   let _ : Nonempty (Fin n ↪ FixedBytes 32) := hedgeEmbedding_nonempty hsize
   let seeds := PMF.uniformOfFintype (FixedBytes 32)
@@ -398,7 +398,7 @@ theorem dist_maskSeedGame_privateMaskSeedGame (C : QuantumSigningForger) (s : Le
     (base.uniformPrefixes a b).bind fun H =>
       scoreTranscript H s SignedMatrixTrial.newDigestWin (H.keyGen s seed) fun k =>
         C.rowTranscript H s k (List.ofFn fun i μ => rows (i, μ))
-  have actual : C.maskSeedGame s base ha hb hn hsize false SignedMatrixTrial.newDigestWin =
+  have actual : C.maskSeedGame s base ha hb hsize false SignedMatrixTrial.newDigestWin =
       seeds.bind fun seed => tables.bind (L seed) := by
     simp only [maskSeedGame, withMaskSeedOracles, PMF.monad_bind_eq_bind, Bool.false_eq_true,
       ↓reduceIte, seeds, tables, L]
@@ -420,7 +420,7 @@ theorem dist_matrixTrial_sharedMaskSeedGame (C : QuantumSigningForger) (s : Leve
     (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 894 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) (score : SignedMatrixTrial s → Bool) :
     dist (((base.uniformPrefixes a b).bind (C.matrixTrial s)).map (·.any score))
-      (C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb) hn hsize true score) ≤
+      (C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb) hsize true score) ≤
       ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 := by
   rw [C.shared_maskSeedGame_eq_distinctHedgeGame]
   exact C.dist_matrixTrial_distinctHedges s base ((by decide : 272 ≤ 1024).trans ha) hb hn hsize _
@@ -435,7 +435,7 @@ theorem randomPrefixGame_forgery_le_privateMaskSeedGame (C : QuantumSigningForge
     let R := base.uniformPrefixes a b
     let trial := R.bind (C.matrixTrial s)
     let view (shared : Bool) := C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb)
-      hn hsize shared SignedMatrixTrial.newDigestWin
+      hsize shared SignedMatrixTrial.newDigestWin
     (Game.succProbability (C.randomPrefixGame s base a b) : ℝ) ≤
       Game.succProbability (C.privateMaskSeedGame s base a b) + dist (view true) (view false) +
       ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 + n / 2 ^ 256 +

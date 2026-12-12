@@ -228,7 +228,7 @@ example :
               decide (wn.1 = List.replicate wn.2 false) :=
             Primrec.eq.decide.comp Primrec.fst (hrep.comp Primrec.snd)
           exact ((Primrec.and.comp h1 h2).of_eq fun _ => rfl).to_comp.computablePred
-        refine (ComputablePred.rePred_exists hpred).of_eq fun w => ?_
+        refine (Cslib.ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun w => ?_
         simp
       tsum_lt_top := by
         let emb : {w : List Bool // ∃ n : ℕ, 1 ≤ n ∧ w = List.replicate n false} ↪ ℕ :=

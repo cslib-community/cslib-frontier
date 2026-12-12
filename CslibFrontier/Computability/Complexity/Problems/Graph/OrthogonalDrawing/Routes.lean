@@ -41,21 +41,21 @@ def sourceFinish (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) : Point :=
 
 /-- Normalize the supplied incidence route to begin at its second listed endpoint. -/
 def sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) : Route :=
-  if (d.2.getD i []).head? = some (sourceStart G d i) then d.2.getD i []
-  else (d.2.getD i []).reverse
+  if (d.routes.getD i []).head? = some (sourceStart G d i) then d.routes.getD i []
+  else (d.routes.getD i []).reverse
 
 /-- Declared vertices with equal positions are equal in a valid drawing. -/
 theorem drawingPosition_injOn {G : Graph} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing G d) {v w : ℕ} (hv : v ∈ G.vertices) (hw : w ∈ G.vertices)
     (he : Graph.drawingPosition G d v = Graph.drawingPosition G d w) : v = w := by
-  have hi : G.vertices.idxOf v < d.1.length := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hv
-  have hj : G.vertices.idxOf w < d.1.length := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hw
+  have hi := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hv
+  have hj := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hw
   simp only [Graph.drawingPosition, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at he
   exact (List.idxOf_inj hv).mp (hd.positionsNodup.getElem_inj_iff.mp he)
 
 /-- Normalization preserves the complete continuous support of each supplied route. -/
 theorem support_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) :
-    support (sourceRoute G d i) = support (d.2.getD i []) := by
+    support (sourceRoute G d i) = support (d.routes.getD i []) := by
   unfold sourceRoute
   split
   · rfl
@@ -63,14 +63,14 @@ theorem support_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) 
 
 /-- Normalization preserves the number of route points. -/
 theorem length_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) :
-    (sourceRoute G d i).length = (d.2.getD i []).length := by
+    (sourceRoute G d i).length = (d.routes.getD i []).length := by
   unfold sourceRoute
   split <;> simp
 
 /-- Normalization preserves the number of segments. -/
 theorem consecutivePairs_length_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing)
     (i : ℕ) :
-    (sourceRoute G d i).consecutivePairs.length = (d.2.getD i []).consecutivePairs.length := by
+    (sourceRoute G d i).consecutivePairs.length = (d.routes.getD i []).consecutivePairs.length := by
   unfold sourceRoute
   split
   · rfl
@@ -78,7 +78,7 @@ theorem consecutivePairs_length_sourceRoute (G : Graph) (d : Graph.OrthogonalDra
 
 /-- Normalization preserves the total Manhattan wire cost. -/
 theorem wireLength_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) :
-    wireLength (sourceRoute G d i) = wireLength (d.2.getD i []) := by
+    wireLength (sourceRoute G d i) = wireLength (d.routes.getD i []) := by
   unfold sourceRoute
   split
   · rfl
@@ -163,10 +163,10 @@ theorem sourceDirection_ne {G : Graph} {d : Graph.OrthogonalDrawing}
       sourceDirection G d j = direction (sourceStart G d i) c by
     rw [this.1, this.2]
     refine direction_ne_of_grid_contacts h₁ h₂ fun p hp hq => ?_
-    have hp' : p ∈ support (d.2.getD i []) := by
+    have hp' : p ∈ support (d.routes.getD i []) := by
       rw [← support_sourceRoute, hr, support_cons_cons]
       exact Or.inl hp
-    have hq' : p ∈ support (d.2.getD j []) := by
+    have hq' : p ∈ support (d.routes.getD j []) := by
       rw [← support_sourceRoute, hs, ← he, support_cons_cons]
       exact Or.inl hq
     obtain ⟨v, _, _, _, hv⟩ := hd.contacts i hi j hj hij p hp' hq'

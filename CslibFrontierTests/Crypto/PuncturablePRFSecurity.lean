@@ -30,11 +30,16 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
 2. **Encoding separation & out-of-domain stage-1 guard:** concrete `encPuncturedKeyWord` /
    `encPuncturedChallenge` separation checks, and `badLenAdversary` choosing `x*` of length
    `≠ inLen n` yielding `0` advantage in `pprfSelectiveRealGame` vs. `pprfSelectiveIdealGame`.
-3. **Negative non-vacuity (`zeroDoubler`):** the constant-zero doubler
+3. **Negative non-vacuity (`zeroDoubler`, `zeroStretcher`):** the constant-zero doubler
    `seed ↦ replicate (2 * seed.length) false` achieves advantage `≥ 1 / 2` for all `n ≥ 1`
-   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id`,
-   `ComputationallyIndistinguishable`, and `PseudorandomGenerator zeroDoubler (2 * ·)`, and
-   witnessing nonzero `pprfHopDistinguisher` advantage.
+   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id` and
+   `ComputationallyIndistinguishable`, and witnessing nonzero `pprfHopDistinguisher` advantage.
+   The strict-stretch constant-zero generator `zeroStretcher`
+   (`seed ↦ replicate (2 * seed.length + 1) false`) satisfies all structural fields of
+   `PseudorandomGenerator` (`polyTime`, `length_eq`, and `stretch` including `0 < 2 * 0 + 1`)
+   and truncates to `zeroDoubler`, genuinely refuting
+   `PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1)` via
+   `PseudorandomGenerator.ggmSelectivePuncturedSecure`.
 4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
    Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
    would accept.
@@ -131,7 +136,7 @@ private theorem advantage_badLenAdversary_eq_zero (generator : List Bool → Lis
     simp [pprfSelectiveIdealGame, badLenAdversary]
   simp [hreal, hideal, Game.advantage]
 
-/-! ### 3. Negative non-vacuity check: constant zero doubler -/
+/-! ### 3. Negative non-vacuity check: constant-zero doubler and stretcher -/
 
 private def zeroDoubler (seed : List Bool) : List Bool :=
   List.replicate (2 * seed.length) false
@@ -273,16 +278,41 @@ private theorem not_selectivePuncturedSecure_zeroDoubler :
       ((Filter.eventually_ge_atTop 1).mono fun _ hn => advantage_pprfSelective_zeroDoubler_ge hn)
   exact hhalf hneg
 
-private theorem not_pseudorandomGenerator_zeroDoubler :
+/-- `zeroDoubler` is not computationally indistinguishable from uniform `2 * n`-bit words,
+exercising `GGM.selectivePuncturedSecure_of_indistinguishable` against `zeroTargetAdversary`. -/
+private theorem not_indistinguishable_zeroDoubler :
     ¬ ComputationallyIndistinguishable (generatorEnsemble zeroDoubler)
-        (fun n => BitString.uniformList (2 * n)) ∧
-      ¬ PseudorandomGenerator zeroDoubler (fun n => 2 * n) := by
-  refine ⟨fun hind => ?_, fun hprg => ?_⟩
-  · exact not_selectivePuncturedSecure_zeroDoubler
-      (GGM.selectivePuncturedSecure_of_indistinguishable
-        computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
-  · exact not_selectivePuncturedSecure_zeroDoubler
-      (hprg.ggmSelectivePuncturedSecure (fun _ => le_rfl) ComputableInPolyTime.id')
+        (fun n => BitString.uniformList (2 * n)) := fun hind =>
+  not_selectivePuncturedSecure_zeroDoubler
+    (GGM.selectivePuncturedSecure_of_indistinguishable
+      computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
+
+/-- Constant-zero generator with strict expansion `2 * n + 1` at every seed length (including
+`n = 0`), matching `PseudorandomGenerator.exists_pseudorandomFunction`'s `2 * n + 1` convention. -/
+private def zeroStretcher (seed : List Bool) : List Bool :=
+  List.replicate (2 * seed.length + 1) false
+
+/-- `zeroStretcher` satisfies all structural fields of `PseudorandomGenerator` (`polyTime`,
+`length_eq`, and strict `stretch` at every `n`, including `0 < 2 * 0 + 1`), yet refutes
+`PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1)` via `ggmSelectivePuncturedSecure`
+because truncating to `2 * n` bits recovers `zeroDoubler`. -/
+private theorem not_pseudorandomGenerator_zeroStretcher :
+    ComputableInPolyTime zeroStretcher encBits encBits ∧
+      (∀ word, (zeroStretcher word).length = 2 * word.length + 1) ∧
+      (∀ n, n < 2 * n + 1) ∧
+      ¬ PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1) := by
+  refine ⟨?_, fun _ => List.length_replicate, fun _ => by omega, fun hprg => ?_⟩
+  · change ComputableInPolyTime
+      (fun seed : List Bool => List.replicate (2 * seed.length + 1) false) encBits encBits
+    fun_prop
+  · have htrunc : (fun seed => (zeroStretcher seed).take (2 * seed.length)) = zeroDoubler := by
+      funext seed
+      simp [zeroStretcher, zeroDoubler]
+    have hsec : GGM.SelectivePuncturedSecure zeroStretcher id :=
+      hprg.ggmSelectivePuncturedSecure (fun _ => by omega) ComputableInPolyTime.id'
+    exact not_selectivePuncturedSecure_zeroDoubler fun encσ adversary hA => by
+      simpa only [← htrunc, GGM.pprfSelectiveRealGame_truncate,
+        GGM.pprfSelectiveIdealGame_truncate] using hsec encσ adversary hA
 
 private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n) :
     ¬ (Game.advantage
