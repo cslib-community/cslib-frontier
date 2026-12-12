@@ -1970,24 +1970,22 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
     rw [hu_last] at hlast
     exact (by decide : ¬ ((2 : Fin 3).val < 2)) hlast
   let emb : ShiftHom (Subshift.fullShift (Fin 2)) fullTwoShiftWithFixedPoint :=
-    { toFun := fun x => ⟨fun i => (x.val i).castSucc, by
-        rw [fullTwoShiftWithFixedPoint, mem_markovShift]
-        intro i
-        exact Or.inl ⟨(x.val i).isLt, (x.val (i + 1)).isLt⟩⟩
-      isSlidingBlockCode' := ⟨0, 0, fun x y i j hblk => by
-        have h := (block_eq_iff x.val y.val (i - 0) (j - 0) 1).mp hblk 0 (by omega)
-        simp only [sub_zero, Nat.cast_zero, add_zero] at h
-        exact congrArg Fin.castSucc h⟩ }
+    ShiftHom.ofOneBlock Fin.castSucc fun x _ => by
+      rw [fullTwoShiftWithFixedPoint, mem_markovShift]
+      intro i
+      exact Or.inl ⟨(x i).isLt, (x (i + 1)).isLt⟩
   have hemb_inj : Function.Injective emb := by
     intro x₁ x₂ h
     apply Subtype.ext
     funext i
     have hi := congrFun (congrArg Subtype.val h) i
+    simp only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] at hi
     exact Fin.castSucc_inj.mp hi
   have hemb_nsurj : ¬ Function.Surjective emb := by
     intro hsurj
     rcases hsurj ⟨fun _ => 2, hfixed⟩ with ⟨x, hx⟩
-    have h0 : (x.val 0).castSucc = (2 : Fin 3) := congrFun (congrArg Subtype.val hx) 0
+    have h0 := congrFun (congrArg Subtype.val hx) 0
+    simp only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] at h0
     have hlt : ((x.val 0).castSucc).val < 2 := (x.val 0).isLt
     rw [h0] at hlt
     exact (by decide : ¬ ((2 : Fin 3).val < 2)) hlt
@@ -2014,8 +2012,9 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
       · have hall : ∀ i : ℤ, (y i).val < 2 :=
           hinv (P := fun a => a.val < 2)
             (fun a b h => by rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega) y hy h0
-        exact Or.inl ⟨⟨fun i => ⟨(y i).val, hall i⟩, Subshift.mem_fullShift _⟩,
-          funext fun _ => Fin.ext rfl⟩
+        exact Or.inl ⟨⟨fun i => ⟨(y i).val, hall i⟩, Subshift.mem_fullShift _⟩, by
+          rw [ShiftHom.ofOneBlock_apply]
+          exact funext fun _ => Fin.ext rfl⟩
       · have h02 : (y 0).val = 2 := by have := (y 0).isLt; omega
         have hall : ∀ i : ℤ, (y i).val = 2 :=
           hinv (P := fun a => a.val = 2)

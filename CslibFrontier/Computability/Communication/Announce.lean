@@ -43,6 +43,6 @@ theorem exists_run_eq_left (f : X → Z) :
 theorem exists_run_eq_right (f : Y → Z) :
     ∃ q : Protocol X Y Z, q.depth ≤ Nat.clog 2 (Fintype.card Z) ∧ ∀ x y, q.run x y = f y := by
   obtain ⟨q, hq, hrun⟩ := exists_run_eq_left (Y := X) f
-  exact ⟨q.swapPlayers, by simpa using hq, fun x y => by simp [hrun]⟩
+  exact ⟨q.swap, by simpa using hq, fun x y => by simp [hrun]⟩
 
 end Cslib.Communication.Protocol

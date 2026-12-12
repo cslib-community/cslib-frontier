@@ -85,8 +85,7 @@ private def bijectiveDraftHonestAdv :
     return 1
 
 example : ROMDraftExtractedCallBounded bijectiveDraftHonestAdv 2 0 := by
-  intro _
-  refine ⟨?_, ?_⟩
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
   · rw [← Nat.zero_add 2]
     refine (ProbOracleComp.isCostBounded_query romDraftRequestCost
       (.inl (.agreeIssue 1 10))).bind fun _ => ?_
@@ -260,8 +259,7 @@ private def bijectiveDraftForger :
   return 1
 
 example : ROMDraftExtractedCallBounded bijectiveDraftForger 1 1 := by
-  intro _
-  refine ⟨?_, ?_⟩
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
   · rw [← Nat.zero_add 1]
     refine (ProbOracleComp.isCostBounded_query romDraftRequestCost
       (.inr ((1, 1, 10), 0))).bind fun y => ?_
@@ -465,8 +463,7 @@ private def bijectiveDraftSaltedForger (Salt : Type) [Inhabited Salt] :
 
 private theorem bijectiveDraftSaltedForger_callBounded (Salt : Type) [Inhabited Salt] :
     ROMDraftExtractedCallBounded (bijectiveDraftSaltedForger Salt) 1 1 := by
-  intro _
-  refine ⟨?_, ?_⟩
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
   · rw [← Nat.zero_add 1]
     refine (ProbOracleComp.isCostBounded_query romDraftRequestCost
       (.inr (((1, 1, 10), 0), default))).bind fun y => ?_
@@ -655,8 +652,7 @@ example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
           (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
             detPolicy257 256 idealUOV257Client))).succProbability := by
   have hcb : ROMDraftExtractedCallBounded idealUOV257Client 1 0 := by
-    intro _
-    refine ⟨?_, ?_⟩
+    refine ⟨fun _ => ?_, fun _ => ?_⟩
     · change OracleComp.IsCostBounded _ _ (0 + 1)
       exact (ProbOracleComp.isCostBounded_query romDraftRequestCost
         (.inl (.agreeIssue 0 255))).bind fun _ => OracleComp.IsCostBounded.pure (0 : ZMod 257) 1

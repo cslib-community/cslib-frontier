@@ -132,11 +132,6 @@ theorem litsHold_fieldLits {σ : ℕ → Bool} {t off : ℕ} {bs : List Bool} :
   · rintro h _ ⟨i, hi, rfl⟩
     exact h i hi
 
-/-- A digit of `lowBits` inside its width is the digit of the number. -/
-theorem getD_lowBits {w v i : ℕ} (hi : i < w) :
-    (BitString.lowBits w v).getD i false = v.testBit i := by
-  simp [BitString.lowBits, List.getD_eq_getElem?_getD, hi]
-
 /-- The list of two bits has length two. -/
 @[simp] theorem length_two (f : ℕ → Bool) : (two f).length = 2 := rfl
 

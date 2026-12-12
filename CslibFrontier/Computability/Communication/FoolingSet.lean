@@ -39,7 +39,7 @@ is not constantly `z` forces `n + 1` bits (`IsFoolingSet.succ_le_ecomplexity`).
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -50,7 +50,7 @@ variable {X Y Z : Type*}
 /-- A *fooling set* for `f` with value `z`: a finite set `S` of pairs of inputs on which `f` is
 `z`, such that two pairs `(x₁, y₁)` and `(x₂, y₂)` of `S` with `f x₁ y₂ = z` and `f x₂ y₁ = z` are
 equal. -/
-def IsFoolingSet (f : X → Y → Z) (z : Z) (S : Finset (X × Y)) : Prop :=
+@[expose] def IsFoolingSet (f : X → Y → Z) (z : Z) (S : Finset (X × Y)) : Prop :=
   (∀ q ∈ S, f q.1 q.2 = z) ∧ ∀ q ∈ S, ∀ q' ∈ S, f q.1 q'.2 = z → f q'.1 q.2 = z → q = q'
 
 namespace IsFoolingSet
@@ -80,7 +80,6 @@ theorem card_le_cover {κ : Type*} [Fintype κ] (hS : IsFoolingSet f z S)
 /-- A fooling set injects into the pieces labelled `z` of every arbitrary monochromatic tiling. -/
 theorem card_le_partition [DecidableEq Z] (hS : IsFoolingSet f z S)
     {p : RectanglePartition X Y Z} (hp : p.run = f) : #S ≤ #{i | p.output i = z} := by
-  classical
   have h := hS.card_le_cover
     (fun i : {i : Fin p.size // p.output i = z} => p.alice i.val)
     (fun i => p.bob i.val)
