@@ -1757,7 +1757,7 @@ theorem TISP_subset_SigmaKTIME_linear_of_sublinear_space (k : ℕ) {ε : ℝ} (h
     refine ⟨2 * (2 * q * k + 2 * q + 2), ?_⟩
     refine TISP_subset_SigmaKTIME_linear_of_rpow (C := 1) (k := k) (r := r) (q := q)
       hrq (fun n => by simp) (fun n => ?_)
-    simpa only [one_mul] using floor_rpow_pow_le_succ_pow (by linarith) hexp_le n
+    simpa only [one_mul] using floor_rpow_pow_le_succ_pow hexp_le n
 
 /-- **Nepomnjascii's theorem into native alternating linear time (`ATIME`):**
 for every `k : ℕ` and real `ε > 0`,
