@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.GroupTheory.Perm.Basic
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finite
 
 /-!

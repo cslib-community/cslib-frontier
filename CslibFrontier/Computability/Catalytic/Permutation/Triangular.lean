@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Computability.Catalytic.Permutation.Orbit
-import Mathlib.Data.Fintype.Option
 
 /-!
 # Triangular submatrices force width with two address blocks

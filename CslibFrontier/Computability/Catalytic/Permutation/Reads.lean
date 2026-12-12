@@ -11,17 +11,18 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import Mathlib.Data.Nat.Log
 public import Mathlib.GroupTheory.Perm.Basic
-import CslibFrontier.Computability.BranchingProgram.GroupAndDuality
 import CslibFrontier.Computability.Catalytic.Permutation.Triangular
-import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Data reads for catalytic indexing with three address blocks
 
-`index_threeBlocks_dataLength` bounds the total length of four permutation programs
-reading the database, separated by arbitrary permutations of the state depending on
-the address alone. The input may be read repeatedly in arbitrary order within each
-program. A false answer fixes all states and a true answer moves all states.
+## Main results
+
+* `index_threeBlocks_dataLength` bounds the total length of four permutation programs
+  reading the database, separated by arbitrary permutations of the state depending on
+  the address alone. The input may be read repeatedly in arbitrary order within each
+  program. A false answer fixes all states and a true answer moves all states.
 
 The original argument counts pairs of blocks omitting a bit. On data supported in
 one such intersection there are only two data blocks. Exchanging the two parties in
@@ -74,24 +75,14 @@ private def omitted [DecidableEq Y] (P : MonoidProgram Y Bool (Perm S)) : Finset
 
 private theorem eval_blank [DecidableEq Y] (P : MonoidProgram Y Bool (Perm S)) {x : Y → Bool}
     {J : Finset Y} (hj : J ⊆ omitted P) (hx : ∀ i ∉ J, x i = false) :
-    P.eval x = P.eval (fun _ ↦ false) := by
-  refine GroupAndDuality.eval_congr_of_readCount_zero fun i hi ↦ hx i fun h ↦ hi ?_
-  rw [GroupAndDuality.readCount, List.count_eq_zero]
-  exact fun hmem ↦ mem_compl.mp (hj h) (List.mem_toFinset.mpr hmem)
+    P.eval x = P.eval (fun _ ↦ false) :=
+  MonoidProgram.eval_congr fun I hI ↦ hx I.var fun h ↦
+    mem_compl.mp (hj h) (List.mem_toFinset.mpr (List.mem_map_of_mem hI))
 
 private theorem count_omitted [DecidableEq Y] (a c e g : Finset Y) :
     #a + #c + #e + #g ≤ Fintype.card Y + #(a ∩ c) + #(a ∩ e) + #(a ∩ g) +
       #(c ∩ e) + #(c ∩ g) + #(e ∩ g) := by
-  have ha := card_union_add_card_inter a c
-  have hb := card_union_add_card_inter (a ∪ c) e
-  have hc := card_union_add_card_inter (a ∪ c ∪ e) g
-  rw [union_inter_distrib_right] at hb
-  rw [union_inter_distrib_right, union_inter_distrib_right] at hc
-  have := card_le_univ (a ∪ c ∪ e ∪ g)
-  have he := card_union_le (a ∩ e) (c ∩ e)
-  have hg := card_union_le (a ∩ g) (c ∩ g)
-  have hg' := card_union_le (a ∩ g ∪ c ∩ g) (e ∩ g)
-  omega
+  finset_card
 
 private theorem length_add_omitted [DecidableEq Y] (P : MonoidProgram Y Bool (Perm S)) :
     Fintype.card Y ≤ P.toList.length + #(omitted P) := by

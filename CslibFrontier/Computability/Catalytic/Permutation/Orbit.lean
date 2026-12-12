@@ -14,25 +14,24 @@ public import Mathlib.GroupTheory.Perm.Basic
 public import Mathlib.SetTheory.Cardinal.Finite
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.Order.Ring.Unbundled.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Set.Card
 import Mathlib.GroupTheory.GroupAction.Blocks
-import Mathlib.GroupTheory.Subgroup.Centralizer
 
 /-!
 # Triangular commutation of permutations
 
 Suppose `P i` commutes with `Q j` for `i < j`, but the two compositions at a common
-index disagree everywhere. The original bound `pow_le_card_sq_of_triangular` limits
-the number of pairs on a finite nonempty state set of size `W` to `2 log₂ W`.
-The family `exists_triangular_perms` attains this for `W = 4^r`.
+index disagree everywhere. Adjoin the left permutations in order: the orbits of the
+generated group grow and those of its centralizer shrink. At each state where the two
+orders disagree, one of the partitions changes. Multiplying orbit sizes over all states
+accounts for uneven mergers and splits without rounding.
 
-Adjoin the left permutations in order. The orbits of the generated group grow and
-those of its centralizer shrink. At each state where the two orders disagree,
-one of the partitions changes. Multiplying orbit sizes over all states accounts for
-uneven mergers and splits without rounding. The weighted version
-`pow_sum_disagreements_le` bounds the total number of such disagreements.
+## Main results
+
+* `pow_sum_disagreements_le` is an original bound on the total number of diagonal
+  disagreements under triangular commutation, allowing partial agreement.
+* `pow_le_card_sq_of_triangular` limits the number of pairs on a finite nonempty state
+  set of size `W` to `2 log₂ W`.
+* `exists_triangular_perms` attains the group bound for every `W = 4^r`.
 -/
 
 noncomputable section
