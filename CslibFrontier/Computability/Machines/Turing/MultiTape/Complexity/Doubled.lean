@@ -29,7 +29,7 @@ space of doubling.
   doubling a concatenation, iterated doubling, or a replicated word.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
