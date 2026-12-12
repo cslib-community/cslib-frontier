@@ -353,11 +353,6 @@ private theorem le_two_pow_sub_two {n : ℕ} (hn : 5 ≤ n) : n ≤ 2 ^ (n - 2) 
     rw [show k + 1 + 5 - 2 = k + 3 + 1 by omega, Nat.pow_succ]
     omega
 
-private theorem getD_lowBits {w v k : ℕ} (hk : k < w) :
-    (BitString.lowBits w v).getD k false = v.testBit k := by
-  simp only [BitString.lowBits, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range hk, Option.map_some, Option.getD_some]
-
 private def spliceOne (n x t : ℕ) (b : Bool) : List Bool :=
   insertBitAt (BitString.lowBits (n - 1) t) x b
 
@@ -381,10 +376,10 @@ private theorem ofList_spliceOne_eq {n : ℕ} (x t : Fin n) (b : Bool) :
   simp only [BitString.ofList, spliceOne]
   split_ifs with h1 h2
   · rw [h1, getD_insertBitAt_eq hx]
-  · rw [getD_insertBitAt_of_lt h2 hx, getD_lowBits (by omega)]
+  · rw [getD_insertBitAt_of_lt h2 hx, BitString.getD_lowBits (by omega)]
   · have hlt : x.val < j.val :=
       Nat.lt_of_le_of_ne (Nat.not_lt.mp h2) (Fin.val_ne_of_ne h1).symm
-    rw [getD_insertBitAt_of_gt hx hlt, getD_lowBits (by omega)]
+    rw [getD_insertBitAt_of_gt hx hlt, BitString.getD_lowBits (by omega)]
 
 private theorem ofList_spliceOne_injective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) :
     Function.Injective fun p : Fin n × Bool =>
@@ -466,15 +461,16 @@ private theorem ofList_spliceTwo_eq {n : ℕ} {x y : Fin n} (hxy : x < y) (t : F
   · rw [h1, getD_insertBitAt_of_lt hxy hy, getD_insertBitAt_eq hx]
   · rw [h2, getD_insertBitAt_eq hy]
   · rw [getD_insertBitAt_of_lt (lt_trans h3 hxy) hy, getD_insertBitAt_of_lt h3 hx,
-      getD_lowBits (by have : x.val < y.val := hxy; omega)]
+      BitString.getD_lowBits (by have : x.val < y.val := hxy; omega)]
   · have hxlt : x.val < j.val :=
       Nat.lt_of_le_of_ne (Nat.not_lt.mp h3) (Fin.val_ne_of_ne h1).symm
-    rw [getD_insertBitAt_of_lt h4 hy, getD_insertBitAt_of_gt hx hxlt, getD_lowBits (by omega)]
+    rw [getD_insertBitAt_of_lt h4 hy, getD_insertBitAt_of_gt hx hxlt,
+      BitString.getD_lowBits (by omega)]
   · have hylt : y.val < j.val :=
       Nat.lt_of_le_of_ne (Nat.not_lt.mp h4) (Fin.val_ne_of_ne h2).symm
     have hxlt : x.val < j.val - 1 := by have : x.val < y.val := hxy; omega
     rw [getD_insertBitAt_of_gt hy hylt, getD_insertBitAt_of_gt hx hxlt, Nat.sub_sub,
-      getD_lowBits (by omega)]
+      BitString.getD_lowBits (by omega)]
 
 /-! ### Uniform finite-probability helpers -/
 
@@ -882,9 +878,7 @@ theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFuncti
       have : x.val < y.val := hxy
       omega
     rw [decide_eq_false (fun ⟨x, y, hxy, _⟩ => hfalse x y hxy)]
-    interval_cases n
-    · simp [critQueries, checkCritAnswers]
-    · simp [critQueries, checkCritAnswers]
+    interval_cases n <;> simp [critQueries, checkCritAnswers]
   · rw [checkCritAnswers_map_critQueries hn]
     congr 1
     rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
