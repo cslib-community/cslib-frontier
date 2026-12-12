@@ -15,17 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
@@ -53,7 +44,8 @@ padding.
 each step copies the whole configuration of `O(s + log n)` bits, so a block of `√T` steps costs
 `√T · s` rather than `√T + s`. For a machine that reads its own instance,
 `Cslib.Complexity.TISP_subset_SigmaTwoTIME_windowed` replaces the block check by the windowed
-simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` for `n ≤ s ≤ t`.
+simulation and gets `√(t · (min s t + min (log n) (log t))) · log t`, which matches the textbook
+`√(t s)` up to a logarithmic factor when `log n ≤ s ≤ t`.
 
 ## Main results
 
@@ -125,6 +117,23 @@ lemma length_encList_output_stepOut_le {y : List Bool} {b : Bool} {T s : ℕ}
         (inv_iterate (desc eS eBit M) (y.map eBit) j).2.2 o ho
   have := Nat.mul_le_mul_right (2 * descLen (desc eS eBit M) + 1) hlen
   omega
+
+/-- Combined encoded configuration-output, tape-count, input-position, and output-length bounds
+along any honest run of a `MultiTapeTM` deciding a Boolean predicate in space `s`. -/
+theorem honest_cfg_bounds {y : List Bool} {b : Bool} {T s : ℕ}
+    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
+    let d := desc eS eBit M
+    let c := (stepOut d (y.map eBit))^[j] (init d, [])
+    (encProd eCfg (encList encUnary) c).length ≤
+        (26 * descLen d + 84) * (s + (encNat y.length).length + 2) ∧
+      c.1.workTapes.length ≤ descLen d ∧
+      c.1.inputPos ≤ y.length + 1 ∧
+      c.2.length ≤ 1 := by
+  obtain ⟨hcfg, hout_len, hpos⟩ := honest_bounds eS M hM j
+  have hlist := length_encList_output_stepOut_le eS M hM j
+  refine ⟨?_, (inv_iterate (desc eS eBit M) (y.map eBit) j).1.tapes, hpos, hout_len⟩
+  simp only [length_encProd]
+  nlinarith
 
 /-- The constant of the cost of honest steps, for a description of length `D`. -/
 private def honestK (D : ℕ) : ℕ :=
@@ -410,7 +419,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       rw [hsim, ((hM a).runFrom_of_le hJ).2, ha]
       rfl
     · -- a checked block
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       rw [hiter]
       dsimp only
       rw [hob]
@@ -427,7 +437,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         Nat.mul_le_mul_left _ (by omega)
       enc_len at hblk ⊢
     · -- the final test
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       refine le_trans ?_ hKW
       change (encProd eP (encProd eCfg (encList encUnary)) (P a, _)).length ≤ K * W
       rw [hiter]

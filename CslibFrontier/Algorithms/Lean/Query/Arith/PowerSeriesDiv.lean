@@ -15,7 +15,6 @@ public import Mathlib.RingTheory.PowerSeries.Inverse
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Cost
-import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -62,7 +61,7 @@ namespace Cslib.Query
 
 /-- Specification that a family of arithmetic-query programs `mulPow2 k` computes the low `2 ^ k`
 coefficients of the Cauchy product of two inputs under `Cslib.Query.ArithQuery.honest`. -/
-def IsTruncMulProg {α : Type} [CommRing α]
+@[expose] def IsTruncMulProg {α : Type} [CommRing α]
     (mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)) : Prop :=
   ∀ (k : ℕ) (a b : Fin (2 ^ k) → α) (i : Fin (2 ^ k)),
@@ -359,7 +358,7 @@ theorem countQueries_divSeriesProg_le {α : Type} [Zero α] [One α]
   omega
 
 /-- Dyadic truncated multiplication via zero-padded `Cslib.Query.fftMul`. -/
-def fftTruncMul {α : Type} [Zero α] [One α] (ω nInv : ℕ → α) (k : ℕ)
+@[expose] def fftTruncMul {α : Type} [Zero α] [One α] (ω nInv : ℕ → α) (k : ℕ)
     (a b : Fin (2 ^ k) → α) :
     Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α) := do
   let aPad : Fin (2 ^ (k + 1)) → α := fun i ↦ if h : i.val < 2 ^ k then a ⟨i.val, h⟩ else 0
@@ -369,7 +368,7 @@ def fftTruncMul {α : Type} [Zero α] [One α] (ω nInv : ℕ → α) (k : ℕ)
     prod ⟨i.val, lt_trans i.isLt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k))⟩
 
 /-- Dyadic truncated multiplication via `Cslib.Query.Karatsuba.mulFit`. -/
-def karatsubaTruncMul {α : Type} [Zero α] (k : ℕ) (a b : Fin (2 ^ k) → α) :
+@[expose] def karatsubaTruncMul {α : Type} [Zero α] (k : ℕ) (a b : Fin (2 ^ k) → α) :
     Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α) := do
   let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ k) (List.ofFn a) (List.ofFn b)
   return fun i : Fin (2 ^ k) ↦ prod.getD i.val 0

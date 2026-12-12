@@ -1281,17 +1281,22 @@ decides `dirStConnectivity m`; returns `false` on all other input lengths. -/
     else
       fun _ => false
 
-/-- On square input length `m * m` (`0 < m`), the slice of `dirStConnBitsLang` is
-`dirStConnectivity m`. -/
-theorem slice_dirStConnBitsLang_sq {m : ℕ} (hm : 0 < m) :
+/-- On every square input length `m * m`, including zero, the slice is `dirStConnectivity m`. -/
+theorem slice_dirStConnBitsLang_sq {m : ℕ} :
     dirStConnBitsLang.slice (m * m) = dirStConnectivity m := by
-  rw [dirStConnBitsLang, Language.slice_ofSlices]
-  have hs : Nat.sqrt (m * m) = m := Nat.sqrt_eq m
-  have hcond : 0 < Nat.sqrt (m * m) ∧ Nat.sqrt (m * m) * Nat.sqrt (m * m) = m * m := by
-    rw [hs]; exact ⟨hm, rfl⟩
-  simp only [hcond]
-  funext x
-  exact dirStConnectivity_congr hs.symm x
+  by_cases hm : 0 < m
+  · rw [dirStConnBitsLang, Language.slice_ofSlices]
+    have hs : Nat.sqrt (m * m) = m := Nat.sqrt_eq m
+    have hcond : 0 < Nat.sqrt (m * m) ∧ Nat.sqrt (m * m) * Nat.sqrt (m * m) = m * m := by
+      rw [hs]; exact ⟨hm, rfl⟩
+    simp only [hcond]
+    funext x
+    exact dirStConnectivity_congr hs.symm x
+  · have hm0 : m = 0 := by omega
+    subst m
+    rw [dirStConnBitsLang, Language.slice_ofSlices]
+    funext x
+    simp [dirStConnectivity_zero]
 
 /-- **`dirStConnBitsLang ∈ MonotoneNL`**: directed `s-t` connectivity has polynomial-size (`O(n)`)
 directed monotone switching networks. -/
@@ -2895,11 +2900,15 @@ total vertex count (with `s = 0` and `t = N - 1`), `dirDistStConnectivity N k` i
 `none` rectifier edges, and the explicit recursive dual witness gives
 `m ^ (r + 1) ≤ N'.size ^ 2 * 2 ^ (3 * (r + 2) ^ 2 + 4)` for `nDual r = 2 ^ (r + 2) - 2` layers
 of size `m` (`hN : 2 + nDual r * m ≤ N`) and `k ≥ nDual r + 1`. -/
-theorem pow_le_size_undir_dirDistStConnectivity {r m N k : ℕ} (hm : 1 ≤ m)
+theorem pow_le_size_undir_dirDistStConnectivity {r m N k : ℕ}
     (hN : 2 + (2 ^ (r + 2) - 2) * m ≤ N) (hk : 2 ^ (r + 2) - 1 ≤ k)
     {N' : MonotoneSwitchingNetwork (N * N)}
     (hN' : N'.UndirComputes (dirDistStConnectivity N k)) :
     m ^ (r + 1) ≤ N'.size ^ 2 * 2 ^ (3 * (r + 2) ^ 2 + 4) := by
+  by_cases hzero : m = 0
+  · rw [hzero, zero_pow (Nat.succ_ne_zero r)]
+    exact Nat.zero_le _
+  have hm : 1 ≤ m := by omega
   have hN'd : 2 + nDual r * m ≤ N := hN
   have hkd : nDual r + 1 ≤ k := by
     have := two_le_nDual r
@@ -2936,12 +2945,11 @@ private theorem exists_pow_le_quart_size_of_lt_seven {N k : ℕ} (hN45 : 2 ^ 45 
   have hNpos : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos 45) hN45
   have hmin_pos : 1 ≤ min k N := le_min (by omega) hNpos
   let m := (N - 2) / 2
-  have hm1 : 1 ≤ m := Nat.div_pos (by omega) (by decide)
   have hN2 : 2 + (2 ^ (0 + 2) - 2) * m ≤ N := by
     have := Nat.mul_div_le (N - 2) 2
     omega
   have hk3 : 2 ^ (0 + 2) - 1 ≤ k := by omega
-  have hlb := pow_le_size_undir_dirDistStConnectivity hm1 hN2 hk3 hN'
+  have hlb := pow_le_size_undir_dirDistStConnectivity hN2 hk3 hN'
   have hN_le_m : N ≤ 4 * m := by
     have := Nat.lt_div_mul_add (by decide : 0 < 2) (a := N - 2)
     dsimp only [m] at *
@@ -3039,7 +3047,7 @@ private theorem exists_pow_le_quart_size_of_ge_seven {N k : ℕ} (hN45 : 2 ^ 45 
       (Nat.pow_le_pow_right (by decide) (min_le_left _ _)).trans
         (Nat.pow_log_le_self 2 (by omega))
     omega
-  have hlb := pow_le_size_undir_dirDistStConnectivity hm1 hN2 hk_bound hN'
+  have hlb := pow_le_size_undir_dirDistStConnectivity hN2 hk_bound hN'
   rw [hrd] at hlb
   have hN_le_m : N ≤ 2 ^ (d + 1) * m := le_pow_succ_mul_div_sub_two hd8 hm1
   have hN_pow : N ^ (r + 1) ≤ N'.size ^ 2 * 2 ^ ((d + 1) * (r + 1) + 3 * d ^ 2 + 4) :=
@@ -3175,7 +3183,7 @@ theorem dirStConnBitsLang_notMem_MonotoneL : dirStConnBitsLang ∉ MonotoneL := 
   obtain ⟨N', hN'c, hN's⟩ := hN (N * N)
   have hcomp : N'.UndirComputes (dirStConnectivity N) := fun x => by
     have h1 := hN'c x
-    rwa [slice_dirStConnBitsLang_sq hN1] at h1
+    rwa [slice_dirStConnBitsLang_sq] at h1
   have hlb := hN₀ N hN_ge0 N' hcomp
   have hub_nat : N'.size ≤ A * 2 ^ B * N ^ (2 * B) := by
     have h1 : s (N * N) ≤ A * (N * N + 1) ^ B := hAB (N * N)

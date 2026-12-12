@@ -194,7 +194,7 @@ private theorem mem_drop {k : ℕ} {b : GainBand} (h : b ∈ cascadeBands.drop k
 private theorem le_db {T : List GainBand} (hT : ∀ b ∈ T, b ∈ cascadeBands) {L : ℚ}
     (hc : T.all (fun b => dbLe (b.hi ^ 2 / g₀ ^ 2) L) = true) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) :
     cascadeGain f ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
-  le_db_of_bands (fun _ => norm_nonneg _)
+  le_db_of_bands
     (fun b hb f hm => (cascade_gain_bands b (hT b hb) f hm).2) (List.all_eq_true.1 hc)
     (by norm_num [g₀]) hf
 
@@ -202,7 +202,7 @@ private theorem le_db {T : List GainBand} (hT : ∀ b ∈ T, b ∈ cascadeBands)
 private theorem db_le {T : List GainBand} (hT : ∀ b ∈ T, b ∈ cascadeBands) {L : ℚ}
     (hc : T.all (fun b => dbGe (b.lo ^ 2 / g₀ ^ 2) L) = true) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) :
     (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ cascadeGain f :=
-  db_le_of_bands (fun _ => norm_nonneg _)
+  db_le_of_bands
     (fun b hb f hm => (cascade_gain_bands b (hT b hb) f hm).1)
     (fun b hb => of_decide_eq_true (List.all_eq_true.1 cascade_levels.2.2.2.2.2.2 b (hT b hb)))
     (List.all_eq_true.1 hc) (by norm_num [g₀]) hf

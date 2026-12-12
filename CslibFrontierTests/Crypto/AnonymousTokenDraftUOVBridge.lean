@@ -21,8 +21,12 @@ Exercises `Cslib.Crypto.AnonymousToken.DraftUOVBridge` through an ordinary `modu
   - `bijectiveDraftForger` forges a spend without prior issuance, witnessing
     `Game.succProbability = 1` on both `romDraftExtractedConservationExperiment` and
     `UOV.HashAndSign.romExtractedConservationExperiment` via `romDraftBridgeAdversary`;
-* `(V4)` and policy boundary regressions: `bound = 0` drives `Game.succProbability` to `0` even
-  for `bijectiveDraftForger`, and `detPolicy257` separates `hint = 255` from `256`.
+* `(V4)`, policy range, and salt-size boundary regressions: `bound = 0` drives
+  `Game.succProbability` to `0` for `bijectiveDraftForger` and `bijectiveDraftSaltedForger`, while
+  `saltedScheme` bounds scale inversely in salt cardinality (`Fin 2` vs `Fin 256`);
+* `UOV.idealUOVSystem (ZMod 257) 1 1` + `(Fin 4 → ZMod 257)` ACTMQ client and `detPolicy257`
+  (`hint = 255` vs `256`) exercised directly through `romDraftExtractedHandler` and
+  `romDraftExtractedConservation_detScheme_succProbability_le`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -46,12 +50,6 @@ private noncomputable def bijectiveSys : TrapdoorPreimageSystem Unit Unit (ZMod 
   eval _ x := x
   invert _ y := pure (some y)
   samplePreimage _ := ProbComp.uniform (ZMod 5)
-
-private theorem bijectiveSys_invertCorrect : bijectiveSys.InvertCorrect := by
-  intro _ _ y xOpt hx
-  simp only [bijectiveSys, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-  subst hx
-  exact ⟨y, rfl, rfl⟩
 
 private def testCom (nf ctx t _r : ℕ) : ℕ × ℕ × ℕ := (nf, ctx, t)
 
@@ -442,20 +440,232 @@ example :
   romDraftExtracted_bound_zero_eq_zero testCom (detScheme bijectiveSys) draftPolicy16
     bijectiveDraftForger
 
+private def testComScheme : Crypto.Commitment.Scheme Unit (ℕ × ℕ × ℕ) (ℕ × ℕ × ℕ) ℕ where
+  keyGen := pure ()
+  commit _ m := pure (testCom m.1 m.2.1 m.2.2 0, 0)
+  verify _ m c o := decide (testCom m.1 m.2.1 m.2.2 o = c)
+
+private def bijectiveDraftSaltedForger (Salt : Type) [Inhabited Salt] :
+    ROMDraftExtractedAdversary ℕ ℕ ℕ (ℕ × ℕ × ℕ) Unit (Salt × Option (ZMod 5))
+      (((ℕ × ℕ × ℕ) × ℕ) × Salt) (ZMod 5) ℕ := fun _ => do
+  let y ← ProbOracleComp.query
+    (spec := (fun q : DraftQuery ℕ ℕ ℕ (ℕ × ℕ × ℕ) (Salt × Option (ZMod 5)) ℕ =>
+      draftReply (Salt × Option (ZMod 5)) q) ⊕ₒ
+      (fun _ : ((ℕ × ℕ × ℕ) × ℕ) × Salt => ZMod 5))
+    (.inr (((1, 1, 10), 0), default))
+  let _ ← ProbOracleComp.query
+    (spec := (fun q : DraftQuery ℕ ℕ ℕ (ℕ × ℕ × ℕ) (Salt × Option (ZMod 5)) ℕ =>
+      draftReply (Salt × Option (ZMod 5)) q) ⊕ₒ
+      (fun _ : ((ℕ × ℕ × ℕ) × ℕ) × Salt => ZMod 5))
+    (.inl (.spend
+      { ctx := 1, nullifier := 1, debit := 5, changeCommitment := (2, 1, 5),
+        oldCredit := 10, oldOpening := 0, oldRefund := 0, signature := (default, some y),
+        newNullifier := 2, newCredit := 5, newOpening := 0 }))
+  return 1
+
+private theorem bijectiveDraftSaltedForger_callBounded (Salt : Type) [Inhabited Salt] :
+    ROMDraftExtractedCallBounded (bijectiveDraftSaltedForger Salt) 1 1 := by
+  intro _
+  refine ⟨?_, ?_⟩
+  · rw [← Nat.zero_add 1]
+    refine (ProbOracleComp.isCostBounded_query romDraftRequestCost
+      (.inr (((1, 1, 10), 0), default))).bind fun y => ?_
+    rw [← Nat.add_zero 1]
+    exact (ProbOracleComp.isCostBounded_query romDraftRequestCost
+      (.inl (.spend
+        { ctx := 1, nullifier := 1, debit := 5, changeCommitment := (2, 1, 5),
+          oldCredit := 10, oldOpening := 0, oldRefund := 0, signature := (default, some y),
+          newNullifier := 2, newCredit := 5, newOpening := 0 }))).bind fun _ =>
+      OracleComp.IsCostBounded.pure 1 0
+  · rw [← Nat.add_zero 1]
+    refine (ProbOracleComp.isCostBounded_query romDraftDirectHashCost
+      (.inr (((1, 1, 10), 0), default))).bind fun y => ?_
+    rw [← Nat.zero_add 0]
+    exact (ProbOracleComp.isCostBounded_query romDraftDirectHashCost
+      (.inl (.spend
+        { ctx := 1, nullifier := 1, debit := 5, changeCommitment := (2, 1, 5),
+          oldCredit := 10, oldOpening := 0, oldRefund := 0, signature := (default, some y),
+          newNullifier := 2, newCredit := 5, newOpening := 0 }))).bind fun _ =>
+      OracleComp.IsCostBounded.pure 1 0
+
+/-- Salt-size and `(V4)` boundary regressions for `saltedScheme`: `bound = 0` drives
+`succProbability` to `0` even for `Fin 2`, and
+`romDraftExtractedConservation_saltedScheme_succProbability_le` binds both `Fin 2` (`1 / 2`) and
+`Fin 256` (`1 / 256`) salt spaces. -/
+example :
+    Game.succProbability
+      (romDraftExtractedConservationExperiment testCom (saltedScheme bijectiveSys (Fin 2))
+        draftPolicy16 0 (bijectiveDraftSaltedForger (Fin 2))) = 0 ∧
+    (let boundTerm (Salt : Type) [Fintype Salt] : ℝ≥0 :=
+      ((1 * (1 + 1 + 1) + Nat.choose 1 2 : ℕ) : ℝ≥0) * (Fintype.card Salt : ℝ≥0)⁻¹;
+    boundTerm (Fin 256) < boundTerm (Fin 2) ∧
+      ∀ (Salt : Type) [DecidableEq Salt] [Fintype Salt] [Inhabited Salt],
+        Game.succProbability
+            (romDraftExtractedConservationExperiment testCom (saltedScheme bijectiveSys Salt)
+              draftPolicy16 16 (bijectiveDraftSaltedForger Salt)) ≤
+          (1 + 1 + 1 + 1 : ℝ≥0) *
+            (Signature.targetExperiment bijectiveSys.toRawScheme
+              (fun _ => ProbComp.uniform (ZMod 5))
+              (saltedInverter bijectiveSys Salt (1 + 1 + 1)
+                (romTargetForger testCom (saltedScheme bijectiveSys Salt)
+                  (romDraftBridgeAdversary testCom (saltedScheme bijectiveSys Salt)
+                    draftPolicy16 16 (bijectiveDraftSaltedForger Salt))))).succProbability +
+          (psExperimentReal bijectiveSys
+              (saltedPSDistinguisher bijectiveSys Salt
+                (romTargetForger testCom (saltedScheme bijectiveSys Salt)
+                  (romDraftBridgeAdversary testCom (saltedScheme bijectiveSys Salt)
+                    draftPolicy16 16 (bijectiveDraftSaltedForger Salt))))).advantage
+            (psExperimentSim bijectiveSys
+              (saltedPSDistinguisher bijectiveSys Salt
+                (romTargetForger testCom (saltedScheme bijectiveSys Salt)
+                  (romDraftBridgeAdversary testCom (saltedScheme bijectiveSys Salt)
+                    draftPolicy16 16 (bijectiveDraftSaltedForger Salt))))) +
+          boundTerm Salt +
+          (testComScheme.bindingExperiment
+            (saltedCommitmentBindingReduction testCom bijectiveSys
+              (romDraftBridgeAdversary testCom (saltedScheme bijectiveSys Salt)
+                draftPolicy16 16 (bijectiveDraftSaltedForger Salt)))).succProbability) := by
+  refine ⟨romDraftExtracted_bound_zero_eq_zero testCom (saltedScheme bijectiveSys (Fin 2))
+      draftPolicy16 (bijectiveDraftSaltedForger (Fin 2)), ?_, ?_⟩
+  · simp only [Nat.choose, Fintype.card_fin]
+    norm_num
+  · intro Salt _ _ _
+    dsimp only
+    simpa only [Nat.cast_one] using
+      romDraftExtractedConservation_saltedScheme_succProbability_le testCom testComScheme
+        (fun _ _ _ _ _ _ => rfl) bijectiveSys draftPolicy16 16
+        (bijectiveDraftSaltedForger Salt) (bijectiveDraftSaltedForger_callBounded Salt)
+
 /-! ### 3. `UOV.idealUOVSystem (ZMod 257) 1 1` + `Fin 4 → ZMod 257` ACTMQ clients -/
 
+private instance : Fact (Nat.Prime 257) := ⟨by decide +kernel⟩
+
 private def detPolicy257 :
-    IssuerPolicy ℕ (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × ZMod 257) ℕ where
+    IssuerPolicy ℕ (ZMod 257) (ZMod 257) (Fin 4 → ZMod 257) ℕ where
   init := pure 0
   agreeIssue _ hint := fun st =>
     if 1 ≤ hint ∧ hint < 256 then pure (some hint, st + 1) else pure (none, st)
   chooseRefund _ _ debit _ := fun st =>
     if st < 256 ∧ debit < 256 then pure (some st, st + 1) else pure (none, st)
 
--- `detPolicy257` agrees on `hint = 255` and rejects `hint = 256` at the `2^(8*1)` boundary.
-example :
-    detPolicy257.agreeIssue 0 255 0 = pure (some 255, 1) ∧
-    detPolicy257.agreeIssue 0 256 0 = pure (none, 0) :=
-  ⟨rfl, rfl⟩
+private def com257 (nf ctx : ZMod 257) (t r : ℕ) : Fin 4 → ZMod 257 :=
+  ![nf, ctx, (t : ZMod 257), (r : ZMod 257)]
+
+private def com257Scheme :
+    Crypto.Commitment.Scheme Unit (ZMod 257 × ZMod 257 × ℕ) (Fin 4 → ZMod 257) ℕ where
+  keyGen := pure ()
+  commit _ m := pure (com257 m.1 m.2.1 m.2.2 0, 0)
+  verify _ m c o := decide (com257 m.1 m.2.1 m.2.2 o = c)
+
+/-- `detPolicy257` inside `romDraftExtractedHandler` (paired with `UOV.idealUOVSystem (ZMod 257)
+1 1`) accepts `hint = 255` (appending one pending ticket and advancing policy state to `1`) and
+rejects `hint = 256` (`none`, leaving pending empty and policy state unchanged). -/
+example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
+    ProbComp (Option (Fin (1 + 1) → ZMod 257)))
+    (keys : MultivariateQuadraticMap (ZMod 257) (Fin (1 + 1)) (Fin 1) ×
+      (IdealKeyMaterial (ZMod 257) 1 1 ×
+        ((Fin 1 → ZMod 257) → Option (Fin (1 + 1) → ZMod 257)))) :
+    (∀ reply cache' ist',
+      (reply, cache', ist') ∈
+        (romDraftExtractedHandler com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+          detPolicy257 256 keys (.inl (.agreeIssue 0 255)) ([], ⟨0, [], [], []⟩)).support →
+        reply = some { ticket := 0, amount := 255 } ∧
+          ist'.pending.length = 1 ∧ ist'.policyState = 1) ∧
+    (∀ reply cache' ist',
+      (reply, cache', ist') ∈
+        (romDraftExtractedHandler com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+          detPolicy257 256 keys (.inl (.agreeIssue 0 256)) ([], ⟨0, [], [], []⟩)).support →
+        reply = none ∧ ist'.pending = [] ∧ ist'.policyState = 0) := by
+  refine ⟨fun reply cache' ist' h => ?_, fun reply cache' ist' h => ?_⟩
+  · dsimp only [romDraftExtractedHandler, romDraftStep, agreeIssueTransition, detPolicy257,
+      StateT.run, Bind.bind, StateT.bind, StateT.lift] at h
+    simp only [Nat.reduceLeDiff, Nat.reduceLT, and_self, ↓reduceIte] at h
+    erw [ProbComp.eval_pure, PMF.pure_bind] at h
+    simp only [Pure.pure, StateT.pure, PMF.map, PMF.pure_bind, Function.comp_def] at h
+    erw [PMF.mem_support_pure_iff] at h
+    rcases Prod.mk.inj h with ⟨rfl, hst⟩
+    rcases Prod.mk.inj hst with ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
+  · dsimp only [romDraftExtractedHandler, romDraftStep, agreeIssueTransition, detPolicy257,
+      StateT.run, Bind.bind, StateT.bind, StateT.lift] at h
+    simp only [Nat.reduceLeDiff, Nat.lt_irrefl, and_false, ↓reduceIte] at h
+    erw [ProbComp.eval_pure, PMF.pure_bind] at h
+    simp only [Pure.pure, StateT.pure, PMF.map, PMF.pure_bind, Function.comp_def] at h
+    erw [PMF.mem_support_pure_iff] at h
+    rcases Prod.mk.inj h with ⟨rfl, hst⟩
+    rcases Prod.mk.inj hst with ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
+
+private def idealUOV257Client :
+    ROMDraftExtractedAdversary (ZMod 257) (ZMod 257) ℕ (Fin 4 → ZMod 257)
+      (MultivariateQuadraticMap (ZMod 257) (Fin (1 + 1)) (Fin 1))
+      (Option (Fin (1 + 1) → ZMod 257)) ((Fin 4 → ZMod 257) × ℕ) (Fin 1 → ZMod 257) ℕ :=
+  fun _ => do
+    let _ ← ProbOracleComp.query
+      (spec := (fun q : DraftQuery (ZMod 257) (ZMod 257) ℕ (Fin 4 → ZMod 257)
+          (Option (Fin (1 + 1) → ZMod 257)) ℕ =>
+        draftReply (Option (Fin (1 + 1) → ZMod 257)) q) ⊕ₒ
+        (fun _ : (Fin 4 → ZMod 257) × ℕ => Fin 1 → ZMod 257))
+      (.inl (.agreeIssue 0 255))
+    return 0
+
+/-- End-to-end draft-issuer conservation theorem instantiated directly on `UOV.idealUOVSystem
+(ZMod 257) 1 1`, `(Fin 4 → ZMod 257)` commitments, `detPolicy257`, and `idealUOV257Client`. -/
+example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
+    ProbComp (Option (Fin (1 + 1) → ZMod 257))) :
+    Game.succProbability
+        (romDraftExtractedConservationExperiment com257
+          (detScheme (idealUOVSystem (ZMod 257) 1 1 derive)) detPolicy257 256
+          idealUOV257Client) ≤
+      (0 + 1 + 1 + 1 : ℝ≥0) *
+        ((Signature.targetExperiment (idealUOVSystem (ZMod 257) 1 1 derive).toRawScheme
+            (fun _ => ProbComp.uniform (Fin 1 → ZMod 257))
+            (detInverter (idealUOVSystem (ZMod 257) 1 1 derive) (0 + 1 + 1)
+              (romTargetForger com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+                (romDraftBridgeAdversary com257
+                  (detScheme (idealUOVSystem (ZMod 257) 1 1 derive)) detPolicy257 256
+                  idealUOV257Client)))).succProbability +
+          (psExperimentReal (idealUOVSystem (ZMod 257) 1 1 derive)
+              (detPSOneDistinguisher (idealUOVSystem (ZMod 257) 1 1 derive) (0 + 1 + 1)
+                (romTargetForger com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+                  (romDraftBridgeAdversary com257
+                    (detScheme (idealUOVSystem (ZMod 257) 1 1 derive)) detPolicy257 256
+                    idealUOV257Client)))).advantage
+            (psExperimentSim (idealUOVSystem (ZMod 257) 1 1 derive)
+              (detPSOneDistinguisher (idealUOVSystem (ZMod 257) 1 1 derive) (0 + 1 + 1)
+                (romTargetForger com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+                  (romDraftBridgeAdversary com257
+                    (detScheme (idealUOVSystem (ZMod 257) 1 1 derive)) detPolicy257 256
+                    idealUOV257Client))))) +
+      (psExperimentReal (idealUOVSystem (ZMod 257) 1 1 derive)
+          (detPSDistinguisher (idealUOVSystem (ZMod 257) 1 1 derive)
+            (romTargetForger com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+              (romDraftBridgeAdversary com257
+                (detScheme (idealUOVSystem (ZMod 257) 1 1 derive)) detPolicy257 256
+                idealUOV257Client)))).advantage
+        (psExperimentSim (idealUOVSystem (ZMod 257) 1 1 derive)
+          (detPSDistinguisher (idealUOVSystem (ZMod 257) 1 1 derive)
+            (romTargetForger com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+              (romDraftBridgeAdversary com257
+                (detScheme (idealUOVSystem (ZMod 257) 1 1 derive)) detPolicy257 256
+                idealUOV257Client)))) +
+      ((1 + (0 + 1 + 1)).choose 2 : ℝ≥0) * (Fintype.card (Fin 1 → ZMod 257) : ℝ≥0)⁻¹ +
+      (com257Scheme.bindingExperiment
+        (detCommitmentBindingReduction com257 (idealUOVSystem (ZMod 257) 1 1 derive)
+          (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+            detPolicy257 256 idealUOV257Client))).succProbability := by
+  have hcb : ROMDraftExtractedCallBounded idealUOV257Client 1 0 := by
+    intro _
+    refine ⟨?_, ?_⟩
+    · change OracleComp.IsCostBounded _ _ (0 + 1)
+      exact (ProbOracleComp.isCostBounded_query romDraftRequestCost
+        (.inl (.agreeIssue 0 255))).bind fun _ => OracleComp.IsCostBounded.pure (0 : ZMod 257) 1
+    · change OracleComp.IsCostBounded _ _ (0 + 0)
+      exact (ProbOracleComp.isCostBounded_query romDraftDirectHashCost
+        (.inl (.agreeIssue 0 255))).bind fun _ => OracleComp.IsCostBounded.pure (0 : ZMod 257) 0
+  simpa only [Nat.cast_zero, Nat.cast_one] using
+    romDraftExtractedConservation_detScheme_succProbability_le com257 com257Scheme
+      (fun _ _ _ _ _ _ => rfl) (idealUOVSystem (ZMod 257) 1 1 derive) detPolicy257 256
+      idealUOV257Client hcb
 
 end CslibFrontierTests.Crypto.AnonymousTokenDraftUOVBridge

@@ -13,7 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
@@ -294,14 +293,12 @@ theorem exactWithBad_preserve_isPartialBijection (q : Query Key Block)
   · simpa [Function.update_of_ne h] using hst k
 
 omit [Fintype Key] in
-/-- Dropping the bad flag after a step of `exactWithBad` recovers the law of `answer`, provided
-every key's cache in `st.1` is a partial bijection. -/
-theorem exactWithBad_map_fst (q : Query Key Block) (st : (Key → Cache Block) × Bool)
-    (hcache : ∀ k, IsPartialBijection (st.1 k)) :
+/-- Dropping the bad flag after a step of `exactWithBad` recovers the law of `answer`. -/
+theorem exactWithBad_map_fst (q : Query Key Block) (st : (Key → Cache Block) × Bool) :
     (exactWithBad q st).map (fun (a, st') => (a, st'.1)) = answer q st.1 := by
   simpa only [exactWithBad, answer, PMF.map_comp, Function.comp_def] using
     congrArg (PMF.map fun x => (x.1, Function.update st.1 q.1 x.2))
-      (RandomPermutation.exactWithBad_map_fst q.2 (st.1 q.1, st.2) (hcache q.1))
+      (RandomPermutation.exactWithBad_map_fst q.2 (st.1 q.1, st.2))
 
 omit [Fintype Key] in
 /-- Dropping the bad flag after a step of `forgetfulWithBad` recovers the law of
@@ -314,17 +311,14 @@ theorem forgetfulWithBad_map_fst (q : Query Key Block) (st : (Key → Cache Bloc
 
 omit [Fintype Key] in
 /-- Dropping the final bad flag after running `program` under `exactWithBad` recovers the run
-under `answer`, provided every key's initial cache is a partial bijection. -/
+under `answer`. -/
 theorem run_interpret_exactWithBad_map_fst {β : Type}
-    (program : OracleComp (Spec Key Block) β) (cache : Key → Cache Block) (bad : Bool)
-    (hcache : ∀ k, IsPartialBijection (cache k)) :
+    (program : OracleComp (Spec Key Block) β) (cache : Key → Cache Block) (bad : Bool) :
     ((OracleComp.interpret exactWithBad program).run (cache, bad)).map
       (fun (a, st') => (a, st'.1)) =
     (OracleComp.interpret answer program).run cache :=
-  OracleComp.run_interpret_map_state_of_invariant exactWithBad answer Prod.fst
-    (fun s => ∀ k, IsPartialBijection (s.1 k))
-    exactWithBad_preserve_isPartialBijection exactWithBad_map_fst
-    program (cache, bad) hcache
+  OracleComp.run_interpret_map_state exactWithBad answer Prod.fst
+    exactWithBad_map_fst program (cache, bad)
 
 omit [Fintype Key] in
 /-- Dropping the final bad flag after running `program` under `forgetfulWithBad` recovers the run
@@ -356,8 +350,7 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
         next a) c).toReal| ≤
       (Q.choose 2 : ℝ) * (Fintype.card Block : ℝ)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program (fun _ => []) false
-        (fun _ => isPartialBijection_nil),
+    ← run_interpret_exactWithBad_map_fst program (fun _ => []) false,
     ← run_interpret_forgetfulWithBad_map_fst program (fun _ => []) false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.abs_sub_le

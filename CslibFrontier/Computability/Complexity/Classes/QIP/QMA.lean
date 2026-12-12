@@ -130,11 +130,21 @@ private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamil
         PhaseGateCode.relabel
           (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) (false, p.2))
       (encProd encUnary encGateCode) encPhaseGateCode := by
-    have _ := ComputableInPolyTime.mapWith hwire
-      (ComputableInPolyTime.fst encUnary encGateCode)
-      (by polytime : ComputableInPolyTime (fun p : ℕ × GateCode => GateCode.controls p.2)
-        (encProd encUnary encGateCode) (encList encUnary))
-    polytime [PhaseGateCode.relabel]
+    have hpt : ComputableInPolyTime (fun p : ℕ × GateCode => (p.1, p.2.target))
+        (encProd encUnary encGateCode) (encProd encUnary encUnary) := by fun_prop
+    have _ : ComputableInPolyTime
+        (fun p : ℕ × GateCode =>
+          verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1) p.2.target)
+        (encProd encUnary encGateCode) encUnary :=
+      hwire.comp hpt
+    have _ : ComputableInPolyTime
+        (fun p : ℕ × GateCode =>
+          p.2.controls.map (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)))
+        (encProd encUnary encGateCode) (encList encUnary) :=
+      ComputableInPolyTime.mapWith hwire
+        (ComputableInPolyTime.fst encUnary encGateCode) (by fun_prop)
+    dsimp only [PhaseGateCode.relabel, GateCode.relabel]
+    exact (ComputableInPolyTime.const false).prod (by fun_prop)
   have _ : ComputableInPolyTime
       (fun n => (V.gates n).map fun g =>
         PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g))

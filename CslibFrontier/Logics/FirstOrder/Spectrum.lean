@@ -100,7 +100,7 @@ open FirstOrder FirstOrder.Language FirstOrder.Language.Structure CategoryTheory
 namespace Cslib.Logic
 
 /-- The finite relational vocabulary of the empty language (`0` relation symbols). -/
-def Vocabulary.empty : Vocabulary FirstOrder.Language.empty where
+@[expose] def Vocabulary.empty : Vocabulary FirstOrder.Language.empty where
   count := 0
   symbol := _root_.Equiv.equivOfIsEmpty _ _
 
@@ -119,7 +119,7 @@ namespace FO
 
 /-- The **spectrum** of a first-order sentence `φ`: the set of positive finite cardinalities
 `n > 0` for which `Fin n` admits an `L`-structure satisfying `φ` [Asser1955]. -/
-def spectrum {L : Language.{u, v}} (φ : L.Sentence) : Set ℕ :=
+@[expose] def spectrum {L : Language.{u, v}} (φ : L.Sentence) : Set ℕ :=
   {n | 0 < n ∧ ∃ _ : L.Structure (Fin n), Fin n ⊨ φ}
 
 @[simp]
@@ -129,20 +129,20 @@ theorem mem_spectrum {L : Language.{u, v}} {φ : L.Sentence} {n : ℕ} :
 
 /-- `S` is a **first-order (relational) spectrum** if it is the spectrum of some sentence over a
 finite relational language `L : Language.{0, 0}` (`[L.IsRelational]`, `Nonempty (Vocabulary L)`). -/
-def IsFOSpectrum (S : Set ℕ) : Prop :=
+@[expose] def IsFOSpectrum (S : Set ℕ) : Prop :=
   ∃ (L : Language.{0, 0}) (_ : L.IsRelational),
     Nonempty (Vocabulary L) ∧ ∃ φ : L.Sentence, spectrum φ = S
 
 /-- `S` is a **first-order spectrum of arity at most `d`** if it is the spectrum of some sentence
 over a finite relational language all of whose relation symbols have arity `≤ d` (with unbounded
 quantifier rank). -/
-def IsBoundedAritySpectrum (d : ℕ) (S : Set ℕ) : Prop :=
+@[expose] def IsBoundedAritySpectrum (d : ℕ) (S : Set ℕ) : Prop :=
   ∃ (L : Language.{0, 0}) (_ : L.IsRelational),
     Nonempty (Vocabulary L) ∧ (∀ n, d < n → IsEmpty (L.Relations n)) ∧
       ∃ φ : L.Sentence, spectrum φ = S
 
 /-- `S` is a **first-order spectrum of arity at most `d` and quantifier rank at most `q`**. -/
-def IsBoundedSpectrum (d q : ℕ) (S : Set ℕ) : Prop :=
+@[expose] def IsBoundedSpectrum (d q : ℕ) (S : Set ℕ) : Prop :=
   ∃ (L : Language.{0, 0}) (_ : L.IsRelational),
     Nonempty (Vocabulary L) ∧ (∀ n, d < n → IsEmpty (L.Relations n)) ∧
       ∃ φ : L.Sentence, quantifierRank φ ≤ q ∧ spectrum φ = S
@@ -197,6 +197,13 @@ theorem IsBoundedSpectrum.mono {d d' q q' : ℕ} (hdd : d ≤ d') (hqq : q ≤ q
     (h : IsBoundedSpectrum d q S) : IsBoundedSpectrum d' q' S :=
   let ⟨L, hrel, hv, har, φ, hqr, hφ⟩ := h
   ⟨L, hrel, hv, fun n hn => har n (by omega), φ, hqr.trans hqq, hφ⟩
+
+/-- A set is a bounded-arity spectrum of arity at most `d` if and only if it has some bounded
+quantifier-rank witness of arity at most `d`. -/
+theorem isBoundedAritySpectrum_iff_exists_isBoundedSpectrum {d : ℕ} {S : Set ℕ} :
+    IsBoundedAritySpectrum d S ↔ ∃ q, IsBoundedSpectrum d q S :=
+  ⟨fun ⟨L, hrel, hv, har, φ, hφ⟩ => ⟨quantifierRank φ, L, hrel, hv, har, φ, le_rfl, hφ⟩,
+   fun ⟨_, h⟩ => h.isBoundedAritySpectrum⟩
 
 theorem IsFOSpectrum.exists_isBoundedSpectrum {S : Set ℕ} (h : IsFOSpectrum S) :
     ∃ d q, IsBoundedSpectrum d q S := by
@@ -565,14 +572,10 @@ theorem isBoundedAritySpectrum_zero_of_finite {S : Set ℕ} (hfin : S.Finite)
       simpa only [Finset.coe_empty] using empty_isBoundedSpectrum.isBoundedAritySpectrum
     | @insert m T _ ih =>
       intro hpos'
-      obtain ⟨L₁, hrel₁, hv₁, har₁, φ₁, hφ₁⟩ :=
-        singleton_isBoundedAritySpectrum_zero (hpos' m (Finset.mem_insert_self m T))
-      obtain ⟨L₂, hrel₂, hv₂, har₂, φ₂, hφ₂⟩ :=
-        ih fun n hn => hpos' n (Finset.mem_insert_of_mem hn)
-      have hb₁ : IsBoundedSpectrum 0 (quantifierRank φ₁) {m} :=
-        ⟨L₁, hrel₁, hv₁, har₁, φ₁, le_rfl, hφ₁⟩
-      have hb₂ : IsBoundedSpectrum 0 (quantifierRank φ₂) (T : Set ℕ) :=
-        ⟨L₂, hrel₂, hv₂, har₂, φ₂, le_rfl, hφ₂⟩
+      obtain ⟨_, hb₁⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1
+        (singleton_isBoundedAritySpectrum_zero (hpos' m (Finset.mem_insert_self m T)))
+      obtain ⟨_, hb₂⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1
+        (ih fun n hn => hpos' n (Finset.mem_insert_of_mem hn))
       simpa only [Finset.coe_insert, Set.insert_eq, max_self] using
         (hb₁.union hb₂).isBoundedAritySpectrum
   have heq : (hfin.toFinset : Set ℕ) = S := Set.Finite.coe_toFinset hfin
@@ -589,12 +592,9 @@ theorem isBoundedAritySpectrum_zero_of_cofinite {S : Set ℕ} (hpos : ∀ n ∈ 
       simpa only [Finset.coe_empty, Set.sdiff_empty] using
         pos_isBoundedSpectrum.isBoundedAritySpectrum
     | @insert m T _ ih =>
-      obtain ⟨L₁, hrel₁, hv₁, har₁, φ₁, hφ₁⟩ := compl_singleton_isBoundedAritySpectrum_zero m
-      obtain ⟨L₂, hrel₂, hv₂, har₂, φ₂, hφ₂⟩ := ih
-      have hb₁ : IsBoundedSpectrum 0 (quantifierRank φ₁) ({n | 0 < n} \ {m}) :=
-        ⟨L₁, hrel₁, hv₁, har₁, φ₁, le_rfl, hφ₁⟩
-      have hb₂ : IsBoundedSpectrum 0 (quantifierRank φ₂) ({n | 0 < n} \ (T : Set ℕ)) :=
-        ⟨L₂, hrel₂, hv₂, har₂, φ₂, le_rfl, hφ₂⟩
+      obtain ⟨_, hb₁⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1
+        (compl_singleton_isBoundedAritySpectrum_zero m)
+      obtain ⟨_, hb₂⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1 ih
       have heq : ({n | 0 < n} \ {m}) ∩ ({n | 0 < n} \ (T : Set ℕ)) =
           {n | 0 < n} \ ((insert m T : Finset ℕ) : Set ℕ) := by
         ext n

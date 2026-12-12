@@ -53,10 +53,11 @@ register_result "crt-doubling-sign-recovery" where
   title := "Fair-coin word-RAM path counts and CRT dyadic doubling sign recovery"
   topic := "randomized complexity"
   sources := [
-    { paper := AllenderBuhrmanKouckyVanMelkebeekRonneburger2006,
-      theorem := unverified, locator := unverified },
     { paper := Gill1977, theorem := unverified, locator := unverified },
-    { paper := vanMelkebeekWatson2012, theorem := unverified, locator := unverified }
+    { paper := vanMelkebeekWatson2012,
+      theorem := "Section 2.1 (unbiased fair-coin randomized operation model for corollary \
+        half_lt_randAcceptProb_iff_fairPathCount only; does not cover CRT sign recovery)",
+      locator := "Theory of Computing 8(1):1–51 (v008a001.pdf, SHA-256 2dc98628), §2.1 p. 7" }
   ]
   theorems := [
     Cslib.Complexity.crt_doubling_sign_recovery_iff,
@@ -72,7 +73,11 @@ register_result "crt-doubling-sign-recovery" where
     Y and B = crtPrecBits Y dyadic precision bits, together with the exact fair-coin \
     word-RAM path-count identity 2 ^ T * randAcceptProb = sum fairPathCount for FairPrTISP_RAM \
     programs whose Instr.rand draws fair coins (regs src = 1). Covers the number-theoretic and \
-    fair-coin path-count engine rather than a full TC0/logspace division circuit construction."
+    fair-coin path-count engine rather than a full TC0/logspace division circuit construction. \
+    Kept at .recorded: vanMelkebeekWatson2012 (v008a001.pdf) only mentions unbiased coin flips \
+    (§2.1 p. 7) and contains no CRT/primorial sign-recovery proofs, Gill1977 is paywalled, and \
+    the previously listed AllenderBuhrmanKouckyVanMelkebeekRonneburger2006 (\"Power from Random \
+    Strings\", SICOMP 35(6), Kolmogorov complexity) was removed as a misattribution."
 
 register_result "vmw-bqtisp-subset-prtisp-ram" where
   title := "Time-space efficient unbounded-error randomized simulation of quantum word RAMs"

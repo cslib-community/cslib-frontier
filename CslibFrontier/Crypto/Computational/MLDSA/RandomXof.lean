@@ -32,18 +32,19 @@ namespace Xofs
 /-- Encode a raw word of at most `a` bits in the coherent address register. The first bit
 selects SHAKE256 when set and SHAKE128 otherwise. Leading zero padding and a one-bit delimiter
 preserve the input length, including empty inputs and inputs starting with zero. -/
-def queryAddress (a : ℕ) (strength : Bool) (x : List Bool) (_ : x.length ≤ a) :
+@[expose] def queryAddress (a : ℕ) (strength : Bool) (x : List Bool) (_ : x.length ≤ a) :
     BitString (a + 2) :=
   Fin.cons strength (BitString.ofList (a + 1) (List.replicate (a - x.length) false ++ true :: x))
 
-private def unpad : List Bool → Option (List Bool)
+/-- Strip leading padding zero bits up to the first `true` delimiter bit. -/
+@[expose] def unpad : List Bool → Option (List Bool)
   | [] => none
   | true :: x => some x
   | false :: x => unpad x
 
 /-- Decode a measured SHAKE256 address. A missing address, SHAKE128 tag or missing delimiter
 has no SHAKE256 input. -/
-def shake256QueryInput {a : ℕ} (addr : Option (BitString (a + 2))) : Option (List Bool) :=
+@[expose] def shake256QueryInput {a : ℕ} (addr : Option (BitString (a + 2))) : Option (List Bool) :=
   addr.bind fun v => if v 0 then unpad (List.ofFn fun i : Fin (a + 1) => v i.succ) else none
 
 private theorem unpad_word (k : ℕ) (x : List Bool) :
@@ -77,7 +78,8 @@ theorem shake256QueryInput_queryAddress (a : ℕ) (strength : Bool) (x : List Bo
 
 /-- The XOR oracle's output bits in FIPS 202 least-significant-bit-first order.
 An address without a delimiter has the all-zero response. -/
-def queryTable (H : Xofs) (a bytes : ℕ) (address : BitString (a + 2)) : BitString (8 * bytes) :=
+@[expose] def queryTable (H : Xofs) (a bytes : ℕ)
+    (address : BitString (a + 2)) : BitString (8 * bytes) :=
   match unpad (List.ofFn (fun i : Fin (a + 1) => address i.succ)) with
   | none => 0
   | some x => BitString.ofList (8 * bytes)
@@ -142,7 +144,7 @@ theorem queryTable_queryAddress (H : Xofs) (a bytes : ℕ) (strength : Bool) (x 
 /-- Sample one finite prefix table for both raw XOFs before the execution. Each raw input of
 at most `a` bits receives `bytes` independent uniform bytes for each SHAKE variant. The
 background supplies longer inputs and bytes beyond these prefixes. -/
-noncomputable def uniformPrefixes (background : Xofs) (a bytes : ℕ) : PMF Xofs :=
+@[expose] noncomputable def uniformPrefixes (background : Xofs) (a bytes : ℕ) : PMF Xofs :=
   (PMF.uniformOfFintype (BitString (a + 2) → FixedBytes bytes)).map fun T =>
     let row (strength : Bool) (x : List Bool) :=
       if h : x.length ≤ a then some ((T (queryAddress a strength x h)).toList) else none
@@ -386,7 +388,7 @@ theorem Xofs.uniformPrefixes_prefixRegister (base : Xofs) (n k : ℕ) {a b : ℕ
 
 /-- Decode the raw input wires for a fixed-length SHAKE256 prefix lookup. A malformed
 address selects zero, and the native raw response ignores the selected word there. -/
-def Xofs.prefixLookup (n : ℕ) {a : ℕ} (x : BitString (a + 2)) : BitString n :=
+@[expose] def Xofs.prefixLookup (n : ℕ) {a : ℕ} (x : BitString (a + 2)) : BitString n :=
   match Xofs.unpad (List.ofFn fun i : Fin (a + 1) => x i.succ) with
   | none => 0
   | some word => BitString.ofList _ word
