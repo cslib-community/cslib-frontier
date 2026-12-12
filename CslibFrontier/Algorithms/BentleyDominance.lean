@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -91,7 +90,8 @@ structure DomPoint where
 
 instance : Inhabited DomPoint := ⟨⟨0, false, [], 0⟩⟩
 
-/-- Multi-tape encoding of `DomPoint`. -/
+/-- Encoding of `DomPoint` (binary `encNat` `subId`, signed binary `encIntBin` `coords`/`acc`).
+Encodes fields in order `(subId, isRed, coords, acc)` with `encBool` for `isRed`. -/
 enc_structure encDomPoint : DomPoint where
   subId : encNat,
   isRed : encBool,
@@ -107,7 +107,7 @@ structure DomPassParams where
   bSub : ℕ
   /-- Bit width for shifted coordinate keys in `radixSortLSB`. -/
   bCoord : ℕ
-  /-- Nonnegative offset shifting every coordinate into `[0, 2 ^ bCoord)`. -/
+  /-- Offset shifting every coordinate into `[0, 2 ^ bCoord)`. -/
   coordShift : ℤ
   deriving DecidableEq
 
@@ -235,6 +235,10 @@ private def runSplitStream.go (topW : List ℤ) (st : SplitState) :
 private def runSplitStream (topW : List ℤ) (items : List (Sum ℕ DomPoint)) : List DomPoint :=
   runSplitStream.go topW ⟨0, 0⟩ items
 
+/-- Stage 1 of `bentleyPass`: sort `pts` by `(subId, headCoord, isRed)` via `radixSortLSB`. -/
+private def bentleySorted (par : DomPassParams) (pts : List DomPoint) : List DomPoint :=
+  (radixSortLSB (1 + par.bCoord + par.bSub) (pts.map fun p => (domSortKey par p, p))).map Prod.snd
+
 /-- **One complete Bentley multidimensional dominance pass**:
 1. Sort `pts` by `(subId, headCoord, isRed)` via `radixSortLSB (1 + bCoord + bSub)` (blue before red
    on coordinate ties).
@@ -243,8 +247,7 @@ private def runSplitStream (topW : List ℤ) (items : List (Sum ℕ DomPoint)) :
    (`true :: BitString.lowBits bSub p.subId`) via `radixSortLSB (1 + bSub)`.
 4. Stream-emit the 4 median-split children via `runSplitStream`. -/
 def bentleyPass (par : DomPassParams) (pts : List DomPoint) : List DomPoint :=
-  let keyed := pts.map fun p => (domSortKey par p, p)
-  let sorted := (radixSortLSB (1 + par.bCoord + par.bSub) keyed).map Prod.snd
+  let sorted := bentleySorted par pts
   let rls := computeRunLengths sorted
   let hdrItems : List (List Bool × Sum ℕ DomPoint) :=
     rls.map fun q => (false :: BitString.lowBits par.bSub q.1, Sum.inl q.2)
@@ -438,13 +441,15 @@ lemma length_le_totalPot {M : ℕ} {pts : List DomPoint}
   rw [hpart, totalPot]
   exact List.sum_le_sum fun _ _ => length_le_groupPot _
 
-/-- Integer sort key `(headCoord + coordShift) * 2 + isRed` for ordering a `subId` group. -/
+/-- Raw integer sort key matching the low `1 + bCoord` bits of `domSortKey`. -/
 private def sortKeyVal (par : DomPassParams) (p : DomPoint) : ℕ :=
-  p.isRed.toNat + 2 * (p.coords.headD 0 + par.coordShift).toNat
+  let k := (p.coords.headD 0 + par.coordShift).toNat
+  p.isRed.toNat + 2 * evalBits par.bCoord (BitString.lowBits par.bCoord k)
 
-private lemma sortKeyVal_lt (par : DomPassParams) {p : DomPoint}
-    (hc : (p.coords.headD 0 + par.coordShift).toNat < 2 ^ par.bCoord) :
+private lemma sortKeyVal_lt (par : DomPassParams) (p : DomPoint) :
     sortKeyVal par p < 2 ^ (1 + par.bCoord) := by
+  have h1 := evalBits_lt par.bCoord
+    (BitString.lowBits par.bCoord (p.coords.headD 0 + par.coordShift).toNat)
   have h2 : p.isRed.toNat ≤ 1 := by cases p.isRed <;> decide
   dsimp only [sortKeyVal]
   rw [Nat.add_comm 1 par.bCoord, pow_succ']
@@ -465,7 +470,6 @@ private def splitGroup (topW : List ℤ) (G : List DomPoint) : List DomPoint :=
   splitGroupGo topW G.length 0 G
 
 private lemma evalBits_domSortKey (par : DomPassParams) (p : DomPoint)
-    (hc : (p.coords.headD 0 + par.coordShift).toNat < 2 ^ par.bCoord)
     (hs : p.subId < 2 ^ par.bSub) :
     evalBits (1 + par.bCoord + par.bSub) (domSortKey par p) =
       sortKeyVal par p + 2 ^ (1 + par.bCoord) * p.subId := by
@@ -475,8 +479,8 @@ private lemma evalBits_domSortKey (par : DomPassParams) (p : DomPoint)
   have h1 : 1 + par.bCoord + par.bSub = (par.bCoord + par.bSub) + 1 := by omega
   have h2 : 2 ^ (1 + par.bCoord) = 2 * 2 ^ par.bCoord := by
     rw [Nat.add_comm 1 par.bCoord, pow_succ']
-  rw [h1, evalBits_cons, evalBits_append par.bSub hlen1,
-    evalBits_lowBits par.bCoord _ hc, evalBits_lowBits par.bSub _ hs, h2, mul_add]
+  rw [h1, evalBits_cons, evalBits_append par.bSub hlen1, evalBits_lowBits par.bSub _ hs, h2,
+    mul_add]
   cases p.isRed <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> ring
 
 private lemma sortGroup_sorted (par : DomPassParams) (G : List DomPoint)
@@ -491,16 +495,22 @@ private lemma sortGroup_sorted (par : DomPassParams) (G : List DomPoint)
     rw [show S = sortGroup par G from rfl, sortGroup, List.pairwise_flatMap]
     refine ⟨fun u _ => List.Pairwise.imp_of_mem (R := fun _ _ => True)
       (fun {x y} hx hy _ => by
-        rw [List.mem_filter, decide_eq_true_eq] at hx hy; omega)
+        rw [List.mem_filter, decide_eq_true_eq] at hx hy
+        omega)
       (List.pairwise_iff_getElem.mpr fun _ _ _ _ _ => trivial),
       List.pairwise_lt_range.imp fun {u₁ u₂} hu x hx y hy => by
-        rw [List.mem_filter, decide_eq_true_eq] at hx hy; omega⟩
+        rw [List.mem_filter, decide_eq_true_eq] at hx hy
+        omega⟩
   have hle := List.pairwise_iff_getElem.mp hpw i j hi hj hij
-  have hperm := List.flatMap_filter_key_perm (sortKeyVal par) List.nodup_range
-    fun p hp => List.mem_range.mpr (sortKeyVal_lt par (hc p hp))
-  have hci := hc0 S[i] (hperm.subset (List.getElem_mem hi))
-  have hcj := hc0 S[j] (hperm.subset (List.getElem_mem hj))
+  have hperm := List.flatMap_filter_key_perm (xs := G) (sortKeyVal par) List.nodup_range
+    fun p _ => List.mem_range.mpr (sortKeyVal_lt par p)
+  have hmi := hperm.subset (List.getElem_mem hi)
+  have hmj := hperm.subset (List.getElem_mem hj)
+  have hci := hc0 S[i] hmi
+  have hcj := hc0 S[j] hmj
   dsimp only [sortKeyVal] at hle
+  rw [evalBits_lowBits par.bCoord _ (hc S[i] hmi),
+    evalBits_lowBits par.bCoord _ (hc S[j] hmj)] at hle
   rcases lt_trichotomy (S[i].coords.headD 0) (S[j].coords.headD 0) with hlt | heq | hgt
   · exact Or.inl hlt
   · right
@@ -805,9 +815,10 @@ private lemma domPairCount_splitGroup_eq (topW : List ℤ) (P : ℤ → ℤ → 
     (id : ℕ) (G : List DomPoint)
     (hid : ∀ p ∈ G, p.subId = id)
     (hunif : ∀ p ∈ G, ∀ q ∈ G, p.coords.length = q.coords.length)
-    (hsort : ∀ i j (hi : i < G.length) (hj : j < G.length), i < j →
-      G[i].coords.headD 0 < G[j].coords.headD 0 ∨
-        (G[i].coords.headD 0 = G[j].coords.headD 0 ∧ (G[i].isRed = false ∨ G[j].isRed = true))) :
+    (hsort : (∀ p ∈ G, p.coords ≠ []) →
+      ∀ i j (hi : i < G.length) (hj : j < G.length), i < j →
+        G[i].coords.headD 0 < G[j].coords.headD 0 ∨
+          (G[i].coords.headD 0 = G[j].coords.headD 0 ∧ (G[i].isRed = false ∨ G[j].isRed = true))) :
     domPairCount topW P (splitGroup topW G) = domPairCount topW P G := by
   cases hG : G with
   | nil => simp [splitGroup, splitGroupGo, domPairCount]
@@ -826,10 +837,11 @@ private lemma domPairCount_splitGroup_eq (topW : List ℤ) (P : ℤ → ℤ → 
       rw [hmap, domPairCount_map_shift_subId]
     | succ d' =>
       have hdim' : ∀ p ∈ G, p.coords.length = d' + 1 := fun p hp => (hdim p hp).trans hd
+      have hnonnil : ∀ p ∈ G, p.coords ≠ [] := fun p hp h => by
+        have := hdim' p hp
+        simp [h] at this
       by_cases hlen : G.length ≤ 1
-      · rw [splitGroup_of_length_le_one topW G hlen fun p hp hnil => by
-          have := hdim' p hp
-          simp [hnil] at this]
+      · rw [splitGroup_of_length_le_one topW G hlen hnonnil]
         unfold domPairCount
         rcases G with _ | ⟨p, _ | ⟨q, t⟩⟩
         · rfl
@@ -873,7 +885,8 @@ private lemma domPairCount_splitGroup_eq (topW : List ℤ) (P : ℤ → ℤ → 
             simp only [R, List.length_drop] at hj
             omega
           simpa only [L, R, List.getElem_take, List.getElem_drop] using
-            hsort i (mid + j) (by rw [hLlen] at hi; omega) hjG (by rw [hLlen] at hi; omega)
+            hsort hnonnil i (mid + j) (by rw [hLlen] at hi; omega) hjG
+              (by rw [hLlen] at hi; omega)
         have hC0_eq : domPairCount topW P (C 0) = pairSum L L :=
           domPairCount_map_shift_subId topW P 0 L
         have hC1_eq : domPairCount topW P (C 1) = pairSum R R :=
@@ -888,21 +901,15 @@ private lemma domPairCount_splitGroup_eq (topW : List ℤ) (P : ℤ → ℤ → 
             (hdim' b (List.mem_of_mem_take hbL)), ite_eq_left hle_hd]
           ring
         have hC3_eq : domPairCount topW P (C 3) = pairSum L R := by
-          have hC3' : C 3 =
-              (L.filter (·.isRed)).map
-                (fun p => ⟨4 * p.subId + 3, true, p.coords.tail, p.acc + 0⟩) ++
-              (R.filter (!·.isRed)).map
-                (fun p => ⟨4 * p.subId + 3, false, p.coords.tail, p.acc⟩) := by
-            simp only [C, splitChild, L, R, mid, add_zero]
-          rw [hC3']
-          refine domPairCount_cross_eq topW P L R 3 0 fun r hrL hrT b hbR hbF => ?_
-          have hlt_hd : r.coords.headD 0 < b.coords.headD 0 := by
-            rcases hLR_ord r hrL b hbR with hlt | ⟨_, hcol⟩
-            · exact hlt
-            · simp [hrT, hbF] at hcol
-          rw [domScore_eq_of_length_succ topW (hdim' r (List.mem_of_mem_take hrL))
-            (hdim' b (List.mem_of_mem_drop hbR)), ite_eq_right (not_le.mpr hlt_hd)]
-          ring
+          simpa only [C, splitChild, L, R, mid, add_zero] using
+            domPairCount_cross_eq topW P L R 3 0 fun r hrL hrT b hbR hbF => by
+              have hlt_hd : r.coords.headD 0 < b.coords.headD 0 := by
+                rcases hLR_ord r hrL b hbR with hlt | ⟨_, hcol⟩
+                · exact hlt
+                · simp [hrT, hbF] at hcol
+              rw [domScore_eq_of_length_succ topW (hdim' r (List.mem_of_mem_take hrL))
+                (hdim' b (List.mem_of_mem_drop hbR)), ite_eq_right (not_le.mpr hlt_hd)]
+              ring
         rw [hC0_eq, hC1_eq, hC2_eq, hC3_eq, hG_quad]
 
 private lemma computeRunLengths_groups (groups : List (ℕ × List DomPoint))
@@ -910,7 +917,6 @@ private lemma computeRunLengths_groups (groups : List (ℕ × List DomPoint))
     (hmem : ∀ g ∈ groups, ∀ p ∈ g.2, p.subId = g.1) :
     computeRunLengths (groups.flatMap Prod.snd) =
       (groups.filter fun g => !g.2.isEmpty).map fun g => (g.1, g.2.length) := by
-  -- Prove generalized lemma for `computeRunLengths.go st (xs.map some ++ [none])`!
   have hgo_same : ∀ (id cnt : ℕ) (xs : List DomPoint) (tail : List (Option DomPoint)),
       (∀ p ∈ xs, p.subId = id) →
       computeRunLengths.go ⟨true, id, cnt⟩ (xs.map some ++ tail) =
@@ -946,49 +952,38 @@ private lemma computeRunLengths_groups (groups : List (ℕ × List DomPoint))
         simp only [List.map_nil, List.nil_append, List.isEmpty_nil, Bool.not_true,
           Bool.false_eq_true, ↓reduceIte]
         exact ih st hndg.2 (fun x hx => hmemg x (List.mem_cons_of_mem _ hx))
-          (fun h => fun hm => hnot h (List.mem_cons_of_mem _ hm))
+          (fun h hm => hnot h (List.mem_cons_of_mem _ hm))
       | cons p ps =>
         have hp_id : p.subId = g.1 := hmemg g (List.mem_cons_self ..) p (hg ▸ List.mem_cons_self ..)
         have hps_id : ∀ q ∈ ps, q.subId = g.1 := fun q hq =>
           hmemg g (List.mem_cons_self ..) q (hg ▸ List.mem_cons_of_mem _ hq)
-        simp only [List.map_cons, List.cons_append, computeRunLengths.go, List.isEmpty_cons,
-          Bool.not_false, ↓reduceIte]
-        have hne_st : st.hasCur = true → p.subId ≠ st.curId := fun h heq =>
-          hnot h (heq ▸ hp_id ▸ List.mem_cons_self ..)
-        cases hhas : st.hasCur
-        · simp only [runLenEmit, runLenNext, hhas, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-            List.nil_append, hp_id, hg, List.length_cons]
-          rw [hgo_same g.1 1 ps _ hps_id, Nat.add_comm 1 ps.length]
-          have hih := ih ⟨true, g.1, ps.length + 1⟩ hndg.2
-            (fun x hx => hmemg x (List.mem_cons_of_mem _ hx)) (fun _ => hndg.1)
-          simpa only [↓reduceIte, List.singleton_append] using hih
-        · have hne : g.1 ≠ st.curId := hp_id ▸ hne_st hhas
-          simp only [runLenEmit, runLenNext, hhas, hp_id, Bool.true_and,
-            beq_eq_false_iff_ne.mpr hne, Bool.false_eq_true, ↓reduceIte, List.singleton_append,
-            hg, List.length_cons]
-          congr 1
-          rw [hgo_same g.1 1 ps _ hps_id, Nat.add_comm 1 ps.length]
-          have hih := ih ⟨true, g.1, ps.length + 1⟩ hndg.2
-            (fun x hx => hmemg x (List.mem_cons_of_mem _ hx)) (fun _ => hndg.1)
-          simpa only [↓reduceIte, List.singleton_append] using hih
+        have hreset : (st.hasCur && (g.1 == st.curId)) = false := by
+          cases hhas : st.hasCur
+          · rfl
+          · have hne : g.1 ≠ st.curId := fun heq => hnot hhas (heq ▸ List.mem_cons_self ..)
+            simp [beq_eq_false_iff_ne.mpr hne]
+        simp only [List.map_cons, List.cons_append, computeRunLengths.go, runLenEmit, runLenNext,
+          hp_id, hreset, Bool.false_eq_true, ↓reduceIte, List.isEmpty_cons, Bool.not_false, hg,
+          List.length_cons]
+        rw [hgo_same g.1 1 ps _ hps_id, Nat.add_comm 1 ps.length]
+        have hih := ih ⟨true, g.1, ps.length + 1⟩ hndg.2
+          (fun x hx => hmemg x (List.mem_cons_of_mem _ hx)) (fun _ => hndg.1)
+        simpa only [↓reduceIte, List.singleton_append] using
+          congrArg ((if st.hasCur then [(st.curId, st.curCnt)] else []) ++ ·) hih
   simpa only [computeRunLengths, Bool.false_eq_true, ↓reduceIte, List.nil_append] using
     hgo_groups groups ⟨false, 0, 0⟩ hnd hmem (fun h => by cases h)
 
 /-- Structural factorization of `bentleyPass`: every pass decomposes cleanly as a disjoint
 `flatMap` of `splitGroup ∘ sortGroup` over all `id < 2 ^ par.bSub`. -/
 private lemma bentleyPass_eq_flatMap_splitGroup (par : DomPassParams) (pts : List DomPoint)
-    (hsub : ∀ p ∈ pts, p.subId < 2 ^ par.bSub)
-    (hc : ∀ p ∈ pts, (p.coords.headD 0 + par.coordShift).toNat < 2 ^ par.bCoord) :
+    (hsub : ∀ p ∈ pts, p.subId < 2 ^ par.bSub) :
     bentleyPass par pts =
       (List.range (2 ^ par.bSub)).flatMap fun id =>
         splitGroup par.topWeights (sortGroup par (pts.filter fun p => p.subId == id)) := by
-  unfold bentleyPass
-  dsimp only
+  dsimp only [bentleyPass]
   let grp (id : ℕ) : List DomPoint := sortGroup par (pts.filter fun p => p.subId == id)
-  have hsorted :
-      ((radixSortLSB (1 + par.bCoord + par.bSub) (pts.map fun p => (domSortKey par p, p))).map
-        Prod.snd) = (List.range (2 ^ par.bSub)).flatMap grp := by
-    rw [radixSortLSB_eq, List.map_flatMap,
+  have hsorted : bentleySorted par pts = (List.range (2 ^ par.bSub)).flatMap grp := by
+    rw [bentleySorted, radixSortLSB_eq, List.map_flatMap,
       show 2 ^ (1 + par.bCoord + par.bSub) = 2 ^ par.bSub * 2 ^ (1 + par.bCoord) by
         rw [← pow_add, Nat.add_comm],
       ← List.flatMap_range_mul, List.flatMap_assoc]
@@ -998,102 +993,49 @@ private lemma bentleyPass_eq_flatMap_splitGroup (par : DomPassParams) (pts : Lis
     have hu_lt : u < 2 ^ (1 + par.bCoord) := List.mem_range.mp hu
     rw [List.filter_map, List.map_map, List.filter_filter]
     simpa only [Function.comp_def, List.map_id'] using List.filter_congr (l := pts) fun p hp => by
-      rw [evalBits_domSortKey par p (hc p hp) (hsub p hp)]
-      have hkey_lt := sortKeyVal_lt par (hc p hp)
+      rw [evalBits_domSortKey par p (hsub p hp)]
+      have hkey_lt := sortKeyVal_lt par p
       rw [Bool.eq_iff_iff, beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
       constructor
       · intro h
         have hid : p.subId = id := by
           by_contra hne
-          rcases Nat.lt_or_gt_of_ne hne with hlt | hgt <;> nlinarith
+          rcases Nat.lt_or_gt_of_ne hne with _ | _ <;> nlinarith
         exact ⟨by nlinarith, hid⟩
       · rintro ⟨rfl, rfl⟩
         ring
-  rw [hsorted]
   have hgrp_id (id : ℕ) : ∀ p ∈ grp id, p.subId = id := fun p hp =>
     beq_iff_eq.mp (List.mem_filter.mp ((List.flatMap_filter_key_perm (sortKeyVal par)
-      List.nodup_range fun q hq => List.mem_range.mpr (sortKeyVal_lt par (hc q
-        (List.mem_filter.mp hq).1))).subset hp)).2
+      List.nodup_range fun q _ => List.mem_range.mpr (sortKeyVal_lt par q)).subset hp)).2
   have hrls : computeRunLengths ((List.range (2 ^ par.bSub)).flatMap grp) =
       ((List.range (2 ^ par.bSub)).filter fun id => !(grp id).isEmpty).map
         fun id => (id, (grp id).length) := by
-    have hnd_g : (((List.range (2 ^ par.bSub)).map fun id => (id, grp id)).map Prod.fst).Nodup := by
-      rw [List.map_map]
-      simpa only [Function.comp_def, List.map_id'] using List.nodup_range (n := 2 ^ par.bSub)
     rw [← List.flatMap_map (f := fun id => (id, grp id)) (g := Prod.snd),
-      computeRunLengths_groups _ hnd_g (fun g hg p hp => by
-        obtain ⟨id, _, rfl⟩ := List.mem_map.mp hg
-        exact hgrp_id id p hp),
+      computeRunLengths_groups _ (by
+        rw [List.map_map]
+        simpa only [Function.comp_def, List.map_id'] using List.nodup_range (n := 2 ^ par.bSub))
+        (fun g hg p hp => by
+          obtain ⟨id, _, rfl⟩ := List.mem_map.mp hg
+          exact hgrp_id id p hp),
       List.filter_map, List.map_map]
     rfl
-  rw [hrls]
-  let hdrItems : List (List Bool × Sum ℕ DomPoint) :=
-    (((List.range (2 ^ par.bSub)).filter fun id => !(grp id).isEmpty).map
-      fun id => (id, (grp id).length)).map fun q =>
-        (false :: BitString.lowBits par.bSub q.1, Sum.inl q.2)
-  let ptItems : List (List Bool × Sum ℕ DomPoint) :=
-    ((List.range (2 ^ par.bSub)).flatMap grp).map fun p =>
-      (true :: BitString.lowBits par.bSub p.subId, Sum.inr p)
-  have hmerged : ((radixSortLSB (1 + par.bSub) (hdrItems ++ ptItems)).map Prod.snd) =
-      (List.range (2 ^ par.bSub)).flatMap fun id =>
-        if (grp id).isEmpty then [] else Sum.inl (grp id).length :: (grp id).map Sum.inr := by
-    rw [radixSortLSB_interleaved_even_odd (1 + par.bSub) hdrItems ptItems
-          (fun x => evalBits par.bSub x.1.tail) (fun x => Sum.elim (fun _ => 0) DomPoint.subId x.2)
-          (fun x hx => by
-            obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-            rw [Nat.add_comm 1 par.bSub, evalBits_cons]
-            simp)
-          (fun x hx => by
-            obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-            obtain ⟨id', hid', hpg⟩ := List.mem_flatMap.mp hp
-            rw [Nat.add_comm 1 par.bSub, evalBits_cons,
-              evalBits_lowBits par.bSub _ (hgrp_id id' p hpg ▸ List.mem_range.mp hid')]
-            rfl),
-        Nat.add_sub_cancel_left, List.map_flatMap]
-    refine List.flatMap_congr fun id hid => ?_
-    have hhdr : (hdrItems.filter fun x => evalBits par.bSub x.1.tail == id).map Prod.snd =
-        if (grp id).isEmpty then [] else [Sum.inl (grp id).length] := by
-      dsimp only [hdrItems]
-      rw [List.map_map, List.filter_map, List.map_map,
-        List.filter_congr (q := fun k => k == id) fun k hk => by
-          simp only [Function.comp_apply, List.tail_cons,
-            evalBits_lowBits par.bSub k (List.mem_range.mp (List.mem_filter.mp hk).1)],
-        List.filter_comm,
-        list_range_filter_unique (List.mem_range.mp hid) (· == id) (by simp)
-          fun _ _ hne => beq_eq_false_iff_ne.mpr hne]
-      cases hemp : (grp id).isEmpty <;> simp [hemp]
-    have hpt : (ptItems.filter fun x =>
-        Sum.elim (fun _ => 0) DomPoint.subId x.2 == id).map Prod.snd = (grp id).map Sum.inr := by
-      dsimp only [ptItems]
-      rw [List.filter_map, List.map_map, List.filter_flatMap,
-        List.flatMap_eq_if_mem_of_eq_nil List.nodup_range _ id fun k _ hne =>
-          List.filter_eq_nil_iff.mpr fun p hp => by simp [hgrp_id k p hp, hne],
-        ite_eq_left hid, List.filter_eq_self.mpr fun p hp => by simp [hgrp_id id p hp]]
-      rfl
-    rw [List.map_append, hhdr, hpt]
-    cases hemp : (grp id).isEmpty
-    · rfl
-    · rw [List.isEmpty_iff.mp hemp]
-      rfl
-  rw [hmerged]
-  have hsplit_go (len : ℕ) : ∀ (pos : ℕ) (xs : List DomPoint) (rest : List (Sum ℕ DomPoint)),
+  rw [hsorted, hrls]
+  have hsplit_go (len pos : ℕ) (xs : List DomPoint) (rest : List (Sum ℕ DomPoint)) :
       runSplitStream.go par.topWeights ⟨len, pos⟩ (xs.map Sum.inr ++ rest) =
         splitGroupGo par.topWeights len pos xs ++
           runSplitStream.go par.topWeights ⟨len, pos + xs.length⟩ rest := by
-    intro pos xs rest
     induction xs generalizing pos with
     | nil => simp [splitGroupGo]
     | cons p xs ih =>
       simp only [List.map_cons, List.cons_append, runSplitStream.go, splitNext, splitGroupGo,
         List.append_assoc, List.length_cons, ih (pos + 1), Nat.add_assoc, Nat.add_comm 1 xs.length]
-  have hsplit_all : ∀ (xs : List ℕ) (st : SplitState),
+  have hsplit_all (xs : List ℕ) : ∀ st : SplitState,
       runSplitStream.go par.topWeights st
         (xs.flatMap fun id =>
           if (grp id).isEmpty then [] else Sum.inl (grp id).length :: (grp id).map Sum.inr) =
       xs.flatMap fun id => splitGroup par.topWeights (grp id) := by
-    intro xs
     induction xs with
-    | nil => intro _; rfl
+    | nil => exact fun _ => rfl
     | cons id xs ih =>
       intro st
       simp only [List.flatMap_cons]
@@ -1103,7 +1045,41 @@ private lemma bentleyPass_eq_flatMap_splitGroup (par : DomPassParams) (pts : Lis
         rfl
       · simp only [↓reduceIte, List.nil_append, List.isEmpty_iff.mp hemp, splitGroup, splitGroupGo]
         exact ih st
-  exact hsplit_all (List.range (2 ^ par.bSub)) ⟨0, 0⟩
+  refine (congrArg (runSplitStream par.topWeights) ?_).trans
+    (hsplit_all (List.range (2 ^ par.bSub)) ⟨0, 0⟩)
+  rw [radixSortLSB_interleaved_even_odd (1 + par.bSub) _ _
+        (fun x => evalBits par.bSub x.1.tail) (fun x => Sum.elim (fun _ => 0) DomPoint.subId x.2)
+        (fun x hx => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+          rw [Nat.add_comm 1 par.bSub, evalBits_cons]
+          simp)
+        (fun x hx => by
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+          obtain ⟨id', hid', hpg⟩ := List.mem_flatMap.mp hp
+          rw [Nat.add_comm 1 par.bSub, evalBits_cons,
+            evalBits_lowBits par.bSub _ (hgrp_id id' p hpg ▸ List.mem_range.mp hid')]
+          rfl),
+      Nat.add_sub_cancel_left, List.map_flatMap]
+  refine List.flatMap_congr fun id hid => ?_
+  rw [List.map_append]
+  refine (congrArg₂ (· ++ ·) (x' := if (grp id).isEmpty then [] else [Sum.inl (grp id).length])
+    (y' := (grp id).map Sum.inr) ?_ ?_).trans ?_
+  · rw [List.map_map, List.filter_map, List.map_map,
+      List.filter_congr (q := fun k => k == id) fun k hk => by
+        simp only [Function.comp_apply, List.tail_cons,
+          evalBits_lowBits par.bSub k (List.mem_range.mp (List.mem_filter.mp hk).1)],
+      List.filter_comm,
+      list_range_filter_unique (List.mem_range.mp hid) (· == id) (by simp)
+        fun _ _ hne => beq_eq_false_iff_ne.mpr hne]
+    cases hemp : (grp id).isEmpty <;> simp [hemp]
+  · rw [List.filter_map, List.map_map, List.filter_flatMap,
+      List.flatMap_eq_if_mem_of_eq_nil List.nodup_range _ id fun k _ hne =>
+        List.filter_eq_nil_iff.mpr fun p hp => by simp [hgrp_id k p hp, hne],
+      ite_eq_left hid, List.filter_eq_self.mpr fun p hp => by simp [hgrp_id id p hp]]
+    rfl
+  · cases hemp : (grp id).isEmpty
+    · rfl
+    · simp [List.isEmpty_iff.mp hemp]
 
 private lemma filter_splitChild_subId {SG : List DomPoint} {C : Fin 4 → List DomPoint} {id : ℕ}
     (hperm : SG.Perm ((List.finRange 4).flatMap C))
@@ -1133,6 +1109,15 @@ private lemma groupPot_of_perm {Gc Cc : List DomPoint} {dc : ℕ} (hp : Gc.Perm 
   | cons q rest =>
     have hq : q ∈ Cc := hp.subset (hGc ▸ List.mem_cons_self ..)
     simp only [List.headD_cons, hd q hq]
+
+private lemma groupPot_perm {l₁ l₂ : List DomPoint} (hp : l₁.Perm l₂)
+    (hunif : ∀ p ∈ l₂, ∀ q ∈ l₂, p.coords.length = q.coords.length) :
+    groupPot l₁ = groupPot l₂ := by
+  cases hl₂ : l₂ with
+  | nil => rw [(hp.trans (hl₂ ▸ .refl _)).eq_nil]
+  | cons q _ =>
+    rw [groupPot_of_perm hp fun p h => hunif p h q (hl₂ ▸ List.mem_cons_self ..)]
+    simp [groupPot, hl₂]
 
 private lemma splitGroup_mem_source (topW : List ℤ) {G : List DomPoint} {p : DomPoint}
     (hp : p ∈ splitGroup topW G) :
@@ -1171,6 +1156,20 @@ private lemma splitGroup_mem_source (topW : List ℤ) {G : List DomPoint} {p : D
         exact ⟨q, List.mem_cons_of_mem _ hq, hres⟩
   exact hgo 0 G hp
 
+/-- Per-group invariant and potential obligations produced by one `splitGroup` step. -/
+private structure SplitGroupStep (par : DomPassParams) (R A D₀ t id : ℕ)
+    (G SG : List DomPoint) : Prop where
+  hlen : ∀ p ∈ SG, p.coords.length ≤ D₀
+  hcoord : ∀ p ∈ SG, ∀ a ∈ p.coords,
+    0 ≤ a + par.coordShift ∧ (a + par.coordShift).toNat < 2 ^ par.bCoord
+  hacc : ∀ p ∈ SG,
+    p.acc.natAbs + ((par.topWeights.take p.coords.length).map Int.natAbs).sum ≤ A
+  hchild : ∀ c < 4, let Gc := SG.filter fun p => p.subId == 4 * id + c
+    (∀ p ∈ Gc, ∀ q ∈ Gc, p.coords.length = q.coords.length) ∧
+    (∀ p ∈ Gc, p.coords.length = 0 ∨ Nat.clog 2 Gc.length + p.coords.length ≤ R - (t + 1))
+  hpot : ((List.range 4).map fun c => groupPot (SG.filter fun p => p.subId == 4 * id + c)).sum ≤
+    groupPot G
+
 /-- Per-group invariant and potential preservation across `splitGroup`. -/
 private lemma splitGroup_step_props (par : DomPassParams) (R A D₀ t id : ℕ) (ht : t < R)
     (G : List DomPoint) (hG_id : ∀ p ∈ G, p.subId = id)
@@ -1181,185 +1180,138 @@ private lemma splitGroup_step_props (par : DomPassParams) (R A D₀ t id : ℕ) 
       p.acc.natAbs + ((par.topWeights.take p.coords.length).map Int.natAbs).sum ≤ A)
     (hG_unif : ∀ p ∈ G, ∀ q ∈ G, p.coords.length = q.coords.length)
     (hG_bud : ∀ p ∈ G, p.coords.length = 0 ∨ Nat.clog 2 G.length + p.coords.length ≤ R - t) :
-    let SG := splitGroup par.topWeights G
-    (∀ p ∈ SG, p.coords.length ≤ D₀) ∧
-    (∀ p ∈ SG, ∀ a ∈ p.coords,
-      0 ≤ a + par.coordShift ∧ (a + par.coordShift).toNat < 2 ^ par.bCoord) ∧
-    (∀ p ∈ SG,
-      p.acc.natAbs + ((par.topWeights.take p.coords.length).map Int.natAbs).sum ≤ A) ∧
-    (∀ c < 4, let Gc := SG.filter fun p => p.subId == 4 * id + c
+    SplitGroupStep par R A D₀ t id G (splitGroup par.topWeights G) := by
+  set SG := splitGroup par.topWeights G
+  have hsrc_props (p : DomPoint) (hp : p ∈ SG) :
+      p.coords.length ≤ D₀ ∧
+      (∀ a ∈ p.coords, 0 ≤ a + par.coordShift ∧ (a + par.coordShift).toNat < 2 ^ par.bCoord) ∧
+      p.acc.natAbs + ((par.topWeights.take p.coords.length).map Int.natAbs).sum ≤ A := by
+    obtain ⟨q, hq, _, _, ⟨hcs, hacc⟩ | ⟨hcs, hpos, hacc⟩⟩ := splitGroup_mem_source par.topWeights hp
+    · exact ⟨hcs ▸ hG_len q hq, fun a ha => hG_coord q hq a (hcs ▸ ha), hcs ▸ hacc ▸ hG_acc q hq⟩
+    · have haccq := hG_acc q hq
+      rw [show q.coords.length = (q.coords.length - 1) + 1 by omega, sum_natAbs_take_succ] at haccq
+      have := Int.natAbs_add_le q.acc (par.topWeights.getD (q.coords.length - 1) 0)
+      have := hG_len q hq
+      rw [hcs, List.length_tail]
+      exact ⟨by omega, fun a ha => hG_coord q hq a (List.mem_of_mem_tail (hcs ▸ ha)),
+        by rcases hacc with h | h <;> rw [h] <;> omega⟩
+  suffices hcp : (∀ c < 4, let Gc := SG.filter fun p => p.subId == 4 * id + c
       (∀ p ∈ Gc, ∀ q ∈ Gc, p.coords.length = q.coords.length) ∧
       (∀ p ∈ Gc, p.coords.length = 0 ∨ Nat.clog 2 Gc.length + p.coords.length ≤ R - (t + 1))) ∧
-    groupPot (SG.filter fun p => p.subId == 4 * id) +
-      groupPot (SG.filter fun p => p.subId == 4 * id + 1) +
-      groupPot (SG.filter fun p => p.subId == 4 * id + 2) +
-      groupPot (SG.filter fun p => p.subId == 4 * id + 3) ≤ groupPot G := by
-  intro SG
-  refine ⟨fun p hp => ?_, fun p hp a ha => ?_, fun p hp => ?_, ?_⟩
-  · obtain ⟨q, hq, _, _, hsrc⟩ := splitGroup_mem_source par.topWeights hp
-    rcases hsrc with ⟨hcs, _⟩ | ⟨hcs, _, _⟩
-    · exact hcs ▸ hG_len q hq
-    · have := hG_len q hq
-      rw [hcs, List.length_tail]
-      omega
-  · obtain ⟨q, hq, _, _, hsrc⟩ := splitGroup_mem_source par.topWeights hp
-    rcases hsrc with ⟨hcs, _⟩ | ⟨hcs, _, _⟩
-    · exact hG_coord q hq a (hcs ▸ ha)
-    · exact hG_coord q hq a (List.mem_of_mem_tail (hcs ▸ ha))
-  · obtain ⟨q, hq, _, _, hsrc⟩ := splitGroup_mem_source par.topWeights hp
-    rcases hsrc with ⟨hcs, hacc⟩ | ⟨hcs, hpos, hacc⟩
-    · exact hcs ▸ hacc ▸ hG_acc q hq
-    · have haccq := hG_acc q hq
-      have hlen_eq : q.coords.length = (q.coords.length - 1) + 1 := by omega
-      rw [hlen_eq, sum_natAbs_take_succ] at haccq
-      have htri := Int.natAbs_add_le q.acc (par.topWeights.getD (q.coords.length - 1) 0)
-      rw [hcs, List.length_tail]
-      rcases hacc with h | h <;> rw [h] <;> omega
-  · cases hG_nil : G with
-    | nil =>
-      have hSG : SG = [] := by simp [SG, hG_nil, splitGroup, splitGroupGo]
-      simp [hSG, groupPot]
-    | cons p₀ restG =>
-      have hp₀_G : p₀ ∈ G := hG_nil ▸ List.mem_cons_self ..
-      have hdim_all (p : DomPoint) (hp : p ∈ G) : p.coords.length = p₀.coords.length :=
-        hG_unif p hp p₀ hp₀_G
-      cases hd0 : p₀.coords.length with
-      | zero =>
-        have hSG_eq : SG = G.map fun p => ⟨4 * p.subId, p.isRed, [], p.acc⟩ :=
-          splitGroup_of_coords_nil par.topWeights G fun p hp =>
-            List.eq_nil_of_length_eq_zero ((hdim_all p hp).trans hd0)
-        have hfilt0 : SG.filter (fun p => p.subId == 4 * id) = SG :=
-          List.filter_eq_self.mpr fun p hp => by
-            obtain ⟨q, hq, rfl⟩ := List.mem_map.mp (hSG_eq ▸ hp)
-            simp [hG_id q hq]
-        have hfilt_pos (c : ℕ) (hc1 : 1 ≤ c) : SG.filter (fun p => p.subId == 4 * id + c) = [] :=
-          List.filter_eq_nil_iff.mpr fun p hp => by
-            obtain ⟨q, hq, rfl⟩ := List.mem_map.mp (hSG_eq ▸ hp)
-            simp only [hG_id q hq, beq_iff_eq]
-            omega
-        refine ⟨fun c _ => ?_, ?_⟩
-        · rcases Nat.eq_zero_or_pos c with rfl | hc1
-          · rw [Nat.add_zero, hfilt0]
-            simp [hSG_eq]
-          · rw [hfilt_pos c hc1]
-            simp
-        · rw [hfilt0, hfilt_pos 1 (by omega), hfilt_pos 2 (by omega), hfilt_pos 3 (by omega)]
-          simp [groupPot, hSG_eq, hG_nil, hd0]
-      | succ d' =>
-        have hG_d (p : DomPoint) (hp : p ∈ G) : p.coords.length = d' + 1 :=
-          (hdim_all p hp).trans hd0
-        have hbud_nz : Nat.clog 2 G.length + (d' + 1) ≤ R - t :=
-          (hd0 ▸ hG_bud p₀ hp₀_G).resolve_left (Nat.succ_ne_zero d')
-        by_cases hlen1 : G.length ≤ 1
-        · have hSG : SG = [] := splitGroup_of_length_le_one par.topWeights G hlen1 fun p hp h => by
-            have := hG_d p hp
-            simp [h] at this
-          simp [hSG, groupPot]
-        · have hm2 : 2 ≤ G.length := by omega
-          let C := splitChild par.topWeights d' G
-          have hperm_SG : SG.Perm ((List.finRange 4).flatMap C) :=
-            perm_splitGroup_children par.topWeights d' G hm2 hG_d
-          have hP (c : Fin 4) := filter_splitChild_subId hperm_SG (splitChild_mem_subId hG_id) c
-          have hC_d (c : Fin 4) := splitChild_mem_length (topW := par.topWeights) hG_d c
-          set k := Nat.clog 2 G.length
-          have hk1 : 1 ≤ k := Nat.clog_pos (by decide : 1 < 2) (by omega : 1 < G.length)
-          have hC0_len : (C 0).length = G.length / 2 := by simp [C, splitChild, Nat.div_le_self]
-          have hC1_len : (C 1).length = G.length - G.length / 2 := by simp [C, splitChild]
-          have hC23_len : (C 2).length + (C 3).length = G.length := by
-            have hL := List.length_eq_length_filter_add (l := G.take (G.length / 2)) (·.isRed)
-            have hR := List.length_eq_length_filter_add (l := G.drop (G.length / 2)) (·.isRed)
-            have hLt : (G.take (G.length / 2)).length = G.length / 2 :=
-              List.length_take_of_le (Nat.div_le_self _ _)
-            simp only [C, splitChild, List.length_append, List.length_map,
-              List.length_drop] at hL hR ⊢
-            omega
-          have hclog (c : Fin 4) :
-              Nat.clog 2 (C c).length + (if c.val < 2 then 1 else 0) ≤ k := by
-            have hc4 : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 := by
-              rcases c with ⟨_ | _ | _ | _ | _, _⟩ <;> simp [Fin.ext_iff]
-              omega
-            rcases hc4 with rfl | rfl | rfl | rfl
-            · exact Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
-            · exact Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
-            · exact Nat.clog_mono_right 2 (by omega)
-            · exact Nat.clog_mono_right 2 (by omega)
-          refine ⟨fun c hc4 => ?_, ?_⟩
-          · let cf : Fin 4 := ⟨c, hc4⟩
-            have hcb : Nat.clog 2 (C cf).length + (if cf.val < 2 then d' + 1 else d') ≤
-                R - (t + 1) := by
-              have hcl := hclog cf
-              split_ifs at hcl ⊢ <;> omega
-            exact ⟨fun p hp q hq =>
-                (hC_d cf p ((hP cf).subset hp)).trans (hC_d cf q ((hP cf).subset hq)).symm,
-              fun p hp =>
-                Or.inr ((hP cf).length_eq ▸ hC_d cf p ((hP cf).subset hp) ▸ hcb)⟩
-          · have hC_pot (c : Fin 4) :
-                groupPot (SG.filter fun p => p.subId == 4 * id + c.val) ≤
-                  (C c).length * potFactor (if c.val < 2 then k - 1 else k)
-                    (if c.val < 2 then d' + 1 else d') := by
-              rw [groupPot_of_perm (hP c) (hC_d c)]
-              have hcl := hclog c
-              exact groupPot_mono_k (by split_ifs at hcl ⊢ <;> omega)
-            have h0 : groupPot (SG.filter fun p => p.subId == 4 * id) ≤
-                (C 0).length * potFactor (k - 1) (d' + 1) := by
-              simpa only [Fin.val_zero, Nat.add_zero, show (0 < 2) by decide, ↓reduceIte] using
-                hC_pot 0
-            have h1 : groupPot (SG.filter fun p => p.subId == 4 * id + 1) ≤
-                (C 1).length * potFactor (k - 1) (d' + 1) := by
-              simpa only [Fin.val_one, show (1 < 2) by decide, ↓reduceIte] using hC_pot 1
-            have h2 : groupPot (SG.filter fun p => p.subId == 4 * id + 2) ≤
-                (C 2).length * potFactor k d' := by
-              simpa only [Fin.val_two, show ¬ (2 < 2) by decide, ↓reduceIte] using hC_pot 2
-            have h3 : groupPot (SG.filter fun p => p.subId == 4 * id + 3) ≤
-                (C 3).length * potFactor k d' := by
-              simpa only [show (3 : Fin 4).val = 3 from rfl, show ¬ (3 < 2) by decide,
-                ↓reduceIte] using hC_pot 3
-            have hG_pot : groupPot (p₀ :: restG) = G.length * potFactor k (d' + 1) := by
-              simp [groupPot, hG_nil, hd0, k]
-            have hpas := potFactor_pascal (k - 1) d'
-            rw [Nat.sub_add_cancel hk1] at hpas
-            have h01 : (C 0).length + (C 1).length = G.length := by omega
-            nlinarith
+      ((List.range 4).map fun c => groupPot (SG.filter fun p => p.subId == 4 * id + c)).sum ≤
+        groupPot G from
+    ⟨fun p hp => (hsrc_props p hp).1, fun p hp => (hsrc_props p hp).2.1,
+      fun p hp => (hsrc_props p hp).2.2, hcp.1, hcp.2⟩
+  cases hG_nil : G with
+  | nil => simp [SG, hG_nil, splitGroup, splitGroupGo, groupPot, List.range_succ]
+  | cons p₀ restG =>
+    have hp₀_G : p₀ ∈ G := hG_nil ▸ List.mem_cons_self ..
+    have hdim_all (p : DomPoint) (hp : p ∈ G) : p.coords.length = p₀.coords.length :=
+      hG_unif p hp p₀ hp₀_G
+    cases hd0 : p₀.coords.length with
+    | zero =>
+      have hSG_eq : SG = G.map fun p => ⟨4 * p.subId, p.isRed, [], p.acc⟩ :=
+        splitGroup_of_coords_nil par.topWeights G fun p hp =>
+          List.eq_nil_of_length_eq_zero ((hdim_all p hp).trans hd0)
+      have hSG_id : ∀ p ∈ SG, p.subId = 4 * id := fun p hp => by
+        obtain ⟨q, hq, rfl⟩ := List.mem_map.mp (hSG_eq ▸ hp)
+        simp [hG_id q hq]
+      have hfilt (c : ℕ) :
+          SG.filter (fun p => p.subId == 4 * id + c) = if c = 0 then SG else [] := by
+        split_ifs with hc
+        · exact List.filter_eq_self.mpr fun p hp => by simp [hSG_id p hp, hc]
+        · exact List.filter_eq_nil_iff.mpr fun p hp => by simp [hSG_id p hp, hc]
+      refine ⟨fun c _ => ?_, ?_⟩
+      · rw [hfilt c]
+        split_ifs <;> simp [hSG_eq]
+      · rw [List.map_congr_left fun c _ => congrArg groupPot (hfilt c)]
+        simp [groupPot, hSG_eq, hG_nil, hd0, List.range_succ]
+    | succ d' =>
+      have hG_d (p : DomPoint) (hp : p ∈ G) : p.coords.length = d' + 1 := (hdim_all p hp).trans hd0
+      have hbud_nz : Nat.clog 2 G.length + (d' + 1) ≤ R - t :=
+        (hd0 ▸ hG_bud p₀ hp₀_G).resolve_left (Nat.succ_ne_zero d')
+      by_cases hlen1 : G.length ≤ 1
+      · have hSG : SG = [] := splitGroup_of_length_le_one par.topWeights G hlen1 fun p hp h =>
+          Nat.succ_ne_zero d' ((hG_d p hp).symm.trans (congrArg List.length h))
+        simp [hSG, groupPot, List.range_succ]
+      · set C := splitChild par.topWeights d' G
+        have hP (c : Fin 4) := filter_splitChild_subId
+          (perm_splitGroup_children par.topWeights d' G (by omega) hG_d)
+          (splitChild_mem_subId hG_id) c
+        have hC_d (c : Fin 4) := splitChild_mem_length (topW := par.topWeights) hG_d c
+        set k := Nat.clog 2 G.length
+        have hk1 : 1 ≤ k := Nat.clog_pos (by decide : 1 < 2) (by omega : 1 < G.length)
+        have hC0_len : (C 0).length = G.length / 2 := by simp [C, splitChild, Nat.div_le_self]
+        have hC1_len : (C 1).length = G.length - G.length / 2 := by simp [C, splitChild]
+        have hC23_len : (C 2).length + (C 3).length = G.length := by
+          have hL := List.length_eq_length_filter_add (l := G.take (G.length / 2)) (·.isRed)
+          have hR := List.length_eq_length_filter_add (l := G.drop (G.length / 2)) (·.isRed)
+          simp only [C, splitChild, List.length_append, List.length_map, List.length_take,
+            List.length_drop, Nat.min_eq_left (Nat.div_le_self _ _)] at hL hR ⊢
+          omega
+        have hclog (c : Fin 4) : Nat.clog 2 (C c).length + (if c.val < 2 then 1 else 0) ≤ k := by
+          match c with
+          | 0 | 1 => exact Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
+          | 2 | 3 => exact Nat.clog_mono_right 2 (by omega)
+        refine ⟨fun c hc4 => ?_, ?_⟩
+        · have hcl := hclog ⟨c, hc4⟩
+          dsimp only [C] at hcl
+          exact ⟨fun p hp q hq =>
+              (hC_d ⟨c, hc4⟩ p ((hP ⟨c, hc4⟩).subset hp)).trans
+                (hC_d ⟨c, hc4⟩ q ((hP ⟨c, hc4⟩).subset hq)).symm,
+            fun p hp => Or.inr (by
+              rw [(hP ⟨c, hc4⟩).length_eq, hC_d ⟨c, hc4⟩ p ((hP ⟨c, hc4⟩).subset hp)]
+              split_ifs at hcl ⊢ <;> omega)⟩
+        · let gp (c : ℕ) := groupPot (SG.filter fun p => p.subId == 4 * id + c)
+          have hC_pot (c : Fin 4) :
+              gp c.val ≤ (C c).length * potFactor (if c.val < 2 then k - 1 else k)
+                (if c.val < 2 then d' + 1 else d') := by
+            dsimp only [gp]
+            rw [groupPot_of_perm (hP c) (hC_d c)]
+            have hcl := hclog c
+            dsimp only [C] at hcl
+            exact groupPot_mono_k (by split_ifs at hcl ⊢ <;> omega)
+          have hpas := potFactor_pascal (k - 1) d'
+          rw [Nat.sub_add_cancel hk1] at hpas
+          have h01 : (C 0).length + (C 1).length = G.length := by omega
+          have h0 : gp 0 ≤ (C 0).length * potFactor (k - 1) (d' + 1) := hC_pot 0
+          have h1 : gp 1 ≤ (C 1).length * potFactor (k - 1) (d' + 1) := hC_pot 1
+          have h2 : gp 2 ≤ (C 2).length * potFactor k d' := hC_pot 2
+          have h3 : gp 3 ≤ (C 3).length * potFactor k d' := hC_pot 3
+          change ((List.range 4).map gp).sum ≤ groupPot (p₀ :: restG)
+          rw [show List.range 4 = [0, 1, 2, 3] from rfl,
+            show groupPot (p₀ :: restG) = G.length * potFactor k (d' + 1) by
+              simp [groupPot, hG_nil, hd0, k]]
+          simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+          nlinarith
 
 /-- Preservation of `domPairCount`, `BentleyInv`, and `totalPot` across one `bentleyPass`. -/
 private lemma bentleyPass_step_spec (par : DomPassParams) (P : ℤ → ℤ → Bool) (R A D₀ t : ℕ)
     (ht : t < R) (hbSub : 4 ^ t ≤ 2 ^ par.bSub)
-    (hshift : 0 ≤ par.coordShift ∧ par.coordShift.toNat < 2 ^ par.bCoord)
     (pts : List DomPoint) (hinv : BentleyInv par R A D₀ t pts) :
     domPairCount par.topWeights P (bentleyPass par pts) = domPairCount par.topWeights P pts ∧
       BentleyInv par R A D₀ (t + 1) (bentleyPass par pts) ∧
       totalPot (4 ^ (t + 1)) (bentleyPass par pts) ≤ totalPot (4 ^ t) pts := by
-  have hc_both (p : DomPoint) (hp : p ∈ pts) : 0 ≤ p.coords.headD 0 + par.coordShift ∧
-      (p.coords.headD 0 + par.coordShift).toNat < 2 ^ par.bCoord := by
-    cases hpc : p.coords with
-    | nil => simpa only [List.headD_nil, zero_add] using hshift
-    | cons a _ => exact hinv.hcoord p hp a (hpc ▸ List.mem_cons_self ..)
   let grp (id : ℕ) : List DomPoint := sortGroup par (pts.filter fun p => p.subId == id)
   have hpass_4t : bentleyPass par pts =
       (List.range (4 ^ t)).flatMap fun id => splitGroup par.topWeights (grp id) := by
-    rw [bentleyPass_eq_flatMap_splitGroup par pts (fun p hp => (hinv.hsub p hp).trans_le hbSub)
-      (fun p hp => (hc_both p hp).2),
+    rw [bentleyPass_eq_flatMap_splitGroup par pts (fun p hp => (hinv.hsub p hp).trans_le hbSub),
       show 2 ^ par.bSub = 4 ^ t + (2 ^ par.bSub - 4 ^ t) by omega, List.range_add,
-      List.flatMap_append]
-    have hrest : (((List.range (2 ^ par.bSub - 4 ^ t)).map (4 ^ t + ·)).flatMap
-        fun id => splitGroup par.topWeights (grp id)) = [] :=
-      List.flatMap_eq_nil_iff.mpr fun id hid => by
-        obtain ⟨k, _, rfl⟩ := List.mem_map.mp hid
-        have hf : (pts.filter fun p => p.subId == 4 ^ t + k) = [] :=
-          List.filter_eq_nil_iff.mpr fun p hp => by
-            have := hinv.hsub p hp
-            simp only [beq_iff_eq]
-            omega
-        have hge : grp (4 ^ t + k) = [] := by
-          unfold grp sortGroup
-          rw [hf]
-          exact List.flatMap_eq_nil_iff.mpr fun _ _ => rfl
-        rw [hge]
-        rfl
-    rw [hrest, List.append_nil]
+      List.flatMap_append,
+      (List.flatMap_eq_nil_iff (l := (List.range (2 ^ par.bSub - 4 ^ t)).map (4 ^ t + ·))).mpr
+        fun id hid => by
+          obtain ⟨k, _, rfl⟩ := List.mem_map.mp hid
+          have hf : (pts.filter fun p => p.subId == 4 ^ t + k) = [] :=
+            List.filter_eq_nil_iff.mpr fun p hp => by
+              have := hinv.hsub p hp
+              simp only [beq_iff_eq]
+              omega
+          rw [hf, show sortGroup par [] = [] from List.flatMap_eq_nil_iff.mpr fun _ _ => rfl]
+          rfl,
+      List.append_nil]
   have hgrp_perm (id : ℕ) : (grp id).Perm (pts.filter fun p => p.subId == id) :=
-    List.flatMap_filter_key_perm (sortKeyVal par) List.nodup_range fun p hp =>
-      List.mem_range.mpr (sortKeyVal_lt par (hc_both p (List.mem_filter.mp hp).1).2)
+    List.flatMap_filter_key_perm (sortKeyVal par) List.nodup_range fun p _ =>
+      List.mem_range.mpr (sortKeyVal_lt par p)
   have hgrp_id (id : ℕ) : ∀ p ∈ grp id, p.subId = id := fun p hp =>
     beq_iff_eq.mp (List.mem_filter.mp ((hgrp_perm id).subset hp)).2
   have hgrp_mem (id : ℕ) : ∀ p ∈ grp id, p ∈ pts := fun p hp =>
@@ -1385,7 +1337,7 @@ private lemma bentleyPass_step_spec (par : DomPassParams) (P : ℤ → ℤ → B
     rw [hpass_4t, List.filter_flatMap,
       List.flatMap_eq_if_mem_of_eq_nil List.nodup_range _ id fun k _ hne =>
         List.filter_eq_nil_iff.mpr fun p hp => by
-          have hb := hsg_mem_id k hp
+          have := hsg_mem_id k hp
           simp only [beq_iff_eq]
           omega,
       ite_eq_left (List.mem_range.mpr hid)]
@@ -1399,7 +1351,11 @@ private lemma bentleyPass_step_spec (par : DomPassParams) (P : ℤ → ℤ → B
       ∃ id < 4 ^ t, p ∈ splitGroup par.topWeights (grp id) := by
     obtain ⟨id, hid, hpsg⟩ := List.mem_flatMap.mp (hpass_4t ▸ hp)
     exact ⟨id, List.mem_range.mp hid, hpsg⟩
-  refine ⟨?_, ⟨fun p hp => ?_, fun p hp => ?_, fun p hp a ha => ?_, fun p hp => ?_,
+  refine ⟨?_, ⟨fun p hp => ?_,
+      fun p hp => match hmem_pass hp with | ⟨id, hid, hpsg⟩ => (hgroup_props id hid).hlen p hpsg,
+      fun p hp a ha =>
+        match hmem_pass hp with | ⟨id, hid, hpsg⟩ => (hgroup_props id hid).hcoord p hpsg a ha,
+      fun p hp => match hmem_pass hp with | ⟨id, hid, hpsg⟩ => (hgroup_props id hid).hacc p hpsg,
       fun p hp q hq heq => ?_, fun id' hid' p hp => ?_⟩, ?_⟩
   · rw [hpass_4t, domPairCount_perm par.topWeights P hpts_perm,
       domPairCount_flatMap_disjoint par.topWeights P (List.range (4 ^ t)) _
@@ -1412,66 +1368,48 @@ private lemma bentleyPass_step_spec (par : DomPassParams) (P : ℤ → ℤ → B
         (fun i j hi hj hne p hp q hq => by
           rw [hgrp_id _ p hp, hgrp_id _ q hq]
           simpa only [List.getElem_range] using hne)]
-    exact congrArg List.sum (List.map_congr_left fun id _ =>
+    refine congrArg List.sum (List.map_congr_left fun id _ =>
       domPairCount_splitGroup_eq par.topWeights P id (grp id) (hgrp_id id) (hgrp_unif id)
-        (sortGroup_sorted par _ (fun p hp => (hc_both p (List.mem_filter.mp hp).1).1)
-          (fun p hp => (hc_both p (List.mem_filter.mp hp).1).2)))
+        fun hnonnil => ?_)
+    have hhd (p : DomPoint) (hp : p ∈ pts.filter fun p => p.subId == id) :
+        0 ≤ p.coords.headD 0 + par.coordShift ∧
+          (p.coords.headD 0 + par.coordShift).toNat < 2 ^ par.bCoord := by
+      cases hpc : p.coords with
+      | nil => exact absurd hpc (hnonnil p ((hgrp_perm id).symm.subset hp))
+      | cons a _ => exact hinv.hcoord p (List.mem_filter.mp hp).1 a (hpc ▸ List.mem_cons_self ..)
+    exact sortGroup_sorted par _ (fun p hp => (hhd p hp).1) (fun p hp => (hhd p hp).2)
   · obtain ⟨id, hid, hpsg⟩ := hmem_pass hp
-    have hb := hsg_mem_id id hpsg
+    have := hsg_mem_id id hpsg
     rw [pow_succ]
     omega
   · obtain ⟨id, hid, hpsg⟩ := hmem_pass hp
-    exact (hgroup_props id hid).1 p hpsg
-  · obtain ⟨id, hid, hpsg⟩ := hmem_pass hp
-    exact (hgroup_props id hid).2.1 p hpsg a ha
-  · obtain ⟨id, hid, hpsg⟩ := hmem_pass hp
-    exact (hgroup_props id hid).2.2.1 p hpsg
-  · obtain ⟨id, hid, hpsg⟩ := hmem_pass hp
     have hpid := hsg_mem_id id hpsg
     have hfilt := hfilter_pass id hid (p.subId - 4 * id) (by omega)
-    have hpid_eq : p.subId = 4 * id + (p.subId - 4 * id) := by omega
-    exact ((hgroup_props id hid).2.2.2.1 (p.subId - 4 * id) (by omega)).1
-      p (hfilt ▸ List.mem_filter.mpr ⟨hp, beq_iff_eq.mpr hpid_eq⟩)
-      q (hfilt ▸ List.mem_filter.mpr ⟨hq, beq_iff_eq.mpr (heq.symm.trans hpid_eq)⟩)
-  · have hdiv_lt : id' / 4 < 4 ^ t := by
-      rw [pow_succ] at hid'
-      omega
+    exact ((hgroup_props id hid).hchild (p.subId - 4 * id) (by omega)).1
+      p (hfilt ▸ List.mem_filter.mpr ⟨hp, beq_iff_eq.mpr (by omega)⟩)
+      q (hfilt ▸ List.mem_filter.mpr ⟨hq, beq_iff_eq.mpr (by omega)⟩)
+  · have hdiv_lt : id' / 4 < 4 ^ t := Nat.div_lt_of_lt_mul (by rwa [mul_comm, ← pow_succ])
     have hdecomp : 4 * (id' / 4) + id' % 4 = id' := Nat.div_add_mod id' 4
     have hfilt := hdecomp ▸ hfilter_pass (id' / 4) hdiv_lt (id' % 4) (Nat.mod_lt _ (by decide))
-    have hres := ((hgroup_props (id' / 4) hdiv_lt).2.2.2.1 (id' % 4)
-      (Nat.mod_lt _ (by decide))).2 p (by rwa [hdecomp, ← hfilt])
-    rwa [hdecomp, ← hfilt] at hres
+    simpa only [hdecomp, ← hfilt] using
+      ((hgroup_props (id' / 4) hdiv_lt).hchild (id' % 4) (Nat.mod_lt _ (by decide))).2 p
+        (by rwa [hdecomp, ← hfilt])
   · unfold totalPot
     rw [pow_succ, ← List.flatMap_range_mul, List.map_flatMap, List.flatMap, List.sum_flatten,
       List.map_map]
     refine List.sum_le_sum fun id hid => ?_
     have hid_lt : id < 4 ^ t := List.mem_range.mp hid
-    have hrange4 : (List.range 4).map (id * 4 + ·) =
-        [4 * id + 0, 4 * id + 1, 4 * id + 2, 4 * id + 3] := by
-      change [id * 4 + 0, id * 4 + 1, id * 4 + 2, id * 4 + 3] = _
-      rw [Nat.mul_comm id 4]
     dsimp only [Function.comp_apply]
-    rw [hrange4]
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-    rw [hfilter_pass id hid_lt 0 (by decide), hfilter_pass id hid_lt 1 (by decide),
-      hfilter_pass id hid_lt 2 (by decide), hfilter_pass id hid_lt 3 (by decide), Nat.add_zero]
-    have hgrp_pot_eq : groupPot (grp id) = groupPot (pts.filter fun p => p.subId == id) := by
-      cases hg : pts.filter fun p => p.subId == id with
-      | nil => rw [((hgrp_perm id).trans (by rw [hg])).eq_nil]
-      | cons q rest =>
-        have hq : q ∈ pts.filter fun p => p.subId == id := hg ▸ List.mem_cons_self ..
-        rw [groupPot_of_perm (hgrp_perm id) fun p hp =>
-          hinv.hunif p (List.mem_filter.mp hp).1 q (List.mem_filter.mp hq).1
-            ((beq_iff_eq.mp (List.mem_filter.mp hp).2).trans
-              (beq_iff_eq.mp (List.mem_filter.mp hq).2).symm)]
-        simp [groupPot, hg]
-    have h4 := (hgroup_props id hid_lt).2.2.2.2
-    omega
+    rw [groupPot_perm (hgrp_perm id).symm (hgrp_unif id), List.map_map,
+      List.map_congr_left (g := fun c => groupPot ((splitGroup par.topWeights (grp id)).filter
+        fun p => p.subId == 4 * id + c)) fun c hc => by
+          dsimp only [Function.comp_apply]
+          rw [Nat.mul_comm id 4, hfilter_pass id hid_lt c (List.mem_range.mp hc)]]
+    exact (hgroup_props id hid_lt).hpot
 
 /-- Multi-round Bentley dominance invariant across all `t ≤ R` iterations. -/
 lemma bentleyPass_iterate_spec (par : DomPassParams) (P : ℤ → ℤ → Bool) (R A D₀ : ℕ)
     (hbSub : 4 ^ (R - 1) ≤ 2 ^ par.bSub)
-    (hshift : 0 ≤ par.coordShift ∧ par.coordShift.toNat < 2 ^ par.bCoord)
     (pts : List DomPoint) (hinv0 : BentleyInv par R A D₀ 0 pts) :
     ∀ t ≤ R,
       domPairCount par.topWeights P ((bentleyPass par)^[t] pts) =
@@ -1485,7 +1423,7 @@ lemma bentleyPass_iterate_spec (par : DomPassParams) (P : ℤ → ℤ → Bool) 
     obtain ⟨hc, hi, hp⟩ := ih (by omega)
     have h4t : 4 ^ t ≤ 2 ^ par.bSub :=
       (Nat.pow_le_pow_right (by omega) (by omega : t ≤ R - 1)).trans hbSub
-    obtain ⟨hc', hi', hp'⟩ := bentleyPass_step_spec par P R A D₀ t (by omega) h4t hshift _ hi
+    obtain ⟨hc', hi', hp'⟩ := bentleyPass_step_spec par P R A D₀ t (by omega) h4t _ hi
     rw [Function.iterate_succ_apply']
     exact ⟨hc'.trans hc, hi', hp'.trans hp⟩
 
@@ -1925,10 +1863,6 @@ private lemma subId_size_le_encDomPoint (p : DomPoint) :
     p.subId.size ≤ (encDomPoint p).length := by
   simpa only [length_encNat_eq_size] using encDomPoint_subId_length_le p
 
-private lemma listMax_take_le {α : Type*} (f : α → ℕ) (l : List α) (j : ℕ) :
-    listMax f (l.take j) ≤ listMax f l :=
-  listMax_le fun _ hx => le_listMax (List.mem_of_mem_take hx)
-
 private lemma listMax_subId_size_le (pts : List DomPoint) :
     (listMax (fun p => p.subId) pts).size ≤ listMax (fun p => (encDomPoint p).length) pts := by
   induction pts with
@@ -1949,16 +1883,22 @@ private lemma encList_domPoint_linearPolyBox {D : ℕ} (hD : 1 ≤ D) :
       have := le_listMax (f := fun r => (encDomPoint r).length) hp
       omega⟩ hD
 
-private theorem computableInO_computeRunLengths :
-    ∃ d, ComputableInO computeRunLengths (encList encDomPoint) (encList (encProd encNat encNat))
-      (fun pts => (pts.length + 1) *
-        (listMax (fun p => (encDomPoint p).length) pts + Nat.size (pts.length + 1) + 1) ^ d)
-      (fun pts => (pts.length + 1) *
-        (listMax (fun p => (encDomPoint p).length) pts + Nat.size (pts.length + 1) + 1) ^ d) := by
-  let s₀ : RunLenState := ⟨false, 0, 0⟩
+private theorem computableInO_computeRunLengths_box {ι : Type} {encIn : ι ↪ List Bool}
+    {N W : ι → ℕ} {dP : ℕ} {ptsFn : ι → List DomPoint}
+    (hpts : ComputableInO ptsFn encIn (encList encDomPoint)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dP))
+    (hNsz : (fun x => Nat.size ((ptsFn x).length + 1)) ≼ W)
+    (hpts_len : (fun x => (ptsFn x).length) ≼ N)
+    (hpts_mem : ∃ c, ∀ x, ∀ p ∈ ptsFn x, (encDomPoint p).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => computeRunLengths (ptsFn x)) encIn
+      (encList (encProd encNat encNat))
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
   let encO := encOption encDomPoint
-  let lMaxSt (xs : List (Option DomPoint)) : ℕ :=
-    listMax (fun o => (encO o).length) xs + Nat.size (xs.length + 1)
+  let lMaxSt (q : RunLenState × List (Option DomPoint)) : ℕ :=
+    (encRunLenState q.1).length + listMax (fun o => (encO o).length) q.2 +
+      Nat.size (q.2.length + 1)
   have hgo_emit (st : RunLenState) (ys : List (Option DomPoint)) :
       encList (encProd encNat encNat) (computeRunLengths.go st ys) =
         streamEmit (fun r : RunLenState × Option DomPoint => runLenNext r.1 r.2)
@@ -1966,104 +1906,90 @@ private theorem computableInO_computeRunLengths :
     induction ys generalizing st with
     | nil => rfl
     | cons x ys ih => simp only [computeRunLengths.go, encList_append, streamEmit, ih]
-  have hid_le {xs : List (Option DomPoint)} {v : ℕ}
-      (hv : v = 0 ∨ v = s₀.curId ∨ ∃ p, some p ∈ xs ∧ v = p.subId) :
-      v.size ≤ listMax (fun o => (encO o).length) xs := by
+  have hid_le {st : RunLenState} {xs : List (Option DomPoint)} {v : ℕ}
+      (hv : v = 0 ∨ v = st.curId ∨ ∃ p, some p ∈ xs ∧ v = p.subId) :
+      v.size ≤ (encRunLenState st).length + listMax (fun o => (encO o).length) xs := by
     rcases hv with rfl | rfl | ⟨p, hp, rfl⟩
     · simp
-    · simp [s₀]
+    · have := encRunLenState_curId_length_le st
+      rw [length_encNat_eq_size] at this
+      omega
     · have h1 := subId_size_le_encDomPoint p
       have h2 := le_listMax (f := fun o => (encO o).length) hp
       rw [show encO (some p) = _ from rfl, encOption_some, List.length_cons] at h2
       omega
-  have hstate_le (xs : List (Option DomPoint)) (j : ℕ) (_ : j ≤ xs.length) :
-      (encRunLenState (streamState s₀
-        (fun r : RunLenState × Option DomPoint => runLenNext r.1 r.2) xs j)).length ≤
-      6 * (lMaxSt xs + 1) := by
-    obtain ⟨_, _, hfId, hfCnt⟩ := computeRunLengths_go_bounds (xs.take j) s₀
-    set s := streamState s₀ (fun r : RunLenState × Option DomPoint => runLenNext r.1 r.2) xs j
-    have hs_eq : s = (xs.take j).foldl runLenNext s₀ := rfl
+  have hcnt_le (st : RunLenState) (n v : ℕ) (hv : v ≤ st.curCnt + n) :
+      v.size ≤ (encRunLenState st).length + Nat.size (n + 1) + 1 := by
+    have hq := encRunLenState_curCnt_length_le st
+    rw [length_encNat_eq_size] at hq
+    have h1 := (Nat.size_le_size hv).trans (Nat.size_add_le_max st.curCnt n)
+    have h2 := Nat.size_le_size (by omega : n ≤ n + 1)
+    omega
+  have hstate_le (q : RunLenState × List (Option DomPoint)) (j : ℕ) (_ : j ≤ q.2.length) :
+      (encRunLenState (streamState q.1
+        (fun r : RunLenState × Option DomPoint => runLenNext r.1 r.2) q.2 j)).length ≤
+      7 * (lMaxSt q + 1) := by
+    obtain ⟨_, _, hfId, hfCnt⟩ := computeRunLengths_go_bounds (q.2.take j) q.1
+    set s := streamState q.1 (fun r : RunLenState × Option DomPoint => runLenNext r.1 r.2) q.2 j
+    have hs_eq : s = (q.2.take j).foldl runLenNext q.1 := rfl
     rw [← hs_eq] at hfId hfCnt
-    have hid := (hid_le hfId).trans (listMax_take_le (fun o => (encO o).length) xs j)
-    have hcnt : s.curCnt.size ≤ Nat.size (xs.length + 1) :=
-      Nat.size_le_size (hfCnt.trans (by rw [List.length_take]; dsimp only [s₀]; omega))
+    have htk : listMax (fun o => (encO o).length) (q.2.take j) ≤
+        listMax (fun o => (encO o).length) q.2 :=
+      listMax_le fun _ hx => le_listMax (f := fun o => (encO o).length) (List.mem_of_mem_take hx)
+    have hid := (hid_le hfId).trans (Nat.add_le_add_left htk _)
+    have hcnt := hcnt_le q.1 q.2.length s.curCnt (hfCnt.trans (by rw [List.length_take]; omega))
     have hb := encBool_length_le_two s.hasCur
     have hs_len : (encRunLenState s).length ≤ 2 * s.curId.size + s.curCnt.size + 6 := by
       enc_len [encRunLenState_apply, encRunLenStateFields, length_encNat_eq_size]
     dsimp only [lMaxSt]
     omega
-  obtain ⟨df, hsf⟩ := ComputableInO.streamFold_const s₀
-    computableInPolyTime_runLenNext computableInPolyTime_runLenEmit (hgo_emit s₀)
-    (lMax := lMaxSt) (B := fun xs => (xs.length + 1) * (lMaxSt xs + 1)) 6 hstate_le
-    (fun xs j hj => by
+  obtain ⟨df, hsf⟩ := ComputableInO.streamFold Prod.fst Prod.snd (fun _ => rfl)
+    computableInPolyTime_runLenNext computableInPolyTime_runLenEmit (fun q => hgo_emit q.1 q.2)
+    (lMax := lMaxSt) (B := fun q => (q.2.length + 1) * (lMaxSt q + 1)) 7 hstate_le
+    (fun q j hj => by
       have := le_listMax (f := fun o => (encO o).length) (List.getElem_mem hj)
       dsimp only [encO, lMaxSt] at this ⊢
       omega)
-    ⟨8, fun xs => by
-      obtain ⟨hba, hbb, _, _⟩ := computeRunLengths_go_bounds xs s₀
-      have hitem : ∀ p ∈ computeRunLengths.go s₀ xs,
-          (encProd encNat encNat p).length ≤ 3 * (lMaxSt xs + 1) := fun p hp => by
+    ⟨12, fun q => by
+      obtain ⟨hba, hbb, _, _⟩ := computeRunLengths_go_bounds q.2 q.1
+      have hitem : ∀ p ∈ computeRunLengths.go q.1 q.2,
+          (encProd encNat encNat p).length ≤ 4 * (lMaxSt q + 1) := fun p hp => by
         obtain ⟨ha, hb⟩ := hbb p hp
         have h1 := hid_le ha
-        have h2 : p.2.size ≤ Nat.size (xs.length + 1) :=
-          Nat.size_le_size (by dsimp only [s₀] at hb; omega)
+        have h2 := hcnt_le q.1 q.2.length p.2 hb
         enc_len [length_encNat_eq_size, lMaxSt]
       exact (length_encList_le (encProd encNat encNat) _ hitem).trans (by nlinarith)⟩
-  obtain ⟨dm, hm⟩ := ComputableInO.streamMap (f := Option.some (α := DomPoint))
-    (optionSome encDomPoint)
-  have hprep := ComputableInO.snoc'.comp
-    (hm.prod (ComputableInO.constZero (encMid := encO) (none : Option DomPoint)))
-  let W (pts : List DomPoint) :=
-    listMax (fun p => (encDomPoint p).length) pts + Nat.size (pts.length + 1)
-  let D := max (max dm df) 1
-  have hD1 : 1 ≤ D := by omega
-  have hopt_mem (pts : List DomPoint) (o : Option DomPoint) (ho : o ∈ pts.map some ++ [none]) :
-      (encO o).length ≤ 1 * (W pts + 1) := by
+  obtain ⟨cP, hcP⟩ := hpts_mem
+  obtain ⟨dm, hmap⟩ := computableInO_streamMap_box hpts (optionSome encDomPoint) hpts_len ⟨cP, hcP⟩
+  have hxs_box := computableInO_append_box hmap
+    (computableInO_const_box (encIn := encIn) (encA := encList encO) (N := N) (W := W) 0 [none])
+  have hinit_box := computableInO_const_box (encIn := encIn) (encA := encRunLenState)
+    (N := N) (W := W) 0 (⟨false, 0, 0⟩ : RunLenState)
+  have hopt_mem (x : ι) (o : Option DomPoint) (ho : o ∈ (ptsFn x).map some ++ [none]) :
+      (encO o).length ≤ (cP + 2) * (W x + 1) := by
     rcases List.mem_append.mp ho with h1 | h1
     · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h1
-      have := le_listMax (f := fun r => (encDomPoint r).length) hp
-      enc_len [encO, W]
+      have := hcP x p hp
+      rw [show encO (some p) = _ from rfl, encOption_some, List.length_cons]
+      nlinarith
     · rw [List.mem_singleton.mp h1]
       simp [encO, encOption_none]
-  have hlen_dom := encList_domPoint_linearPolyBox hD1
-  have hlen_opt : (fun pts => (encList encO (pts.map some ++ [none])).length) ≼
-      fun pts => linearPolyBox 0 pts.length (W pts) D :=
-    BigOLe.encList_linearPolyBox encO ⟨2, fun _ => by simp⟩ ⟨1, hopt_mem⟩ hD1
-  have hlmax_W : (fun pts => lMaxSt (pts.map some ++ [none]) + 1) ≼ W :=
-    ⟨4, fun pts => by
-      have h1 : listMax (fun o => (encO o).length) (pts.map some ++ [none]) ≤ W pts + 1 :=
-        listMax_le fun o ho => by simpa only [Nat.one_mul] using hopt_mem pts o ho
-      have h2 := (Nat.size_le_size (by simp : (pts.map some ++ [none]).length + 1 ≤
-        2 * (pts.length + 1))).trans (Nat.size_mul_le 2 (pts.length + 1))
-      have htwo : (2 : ℕ).size = 2 := by decide
-      dsimp only [lMaxSt, W] at h1 ⊢
-      omega⟩
-  have hlen_n : (fun pts : List DomPoint => (pts.map some ++ [none]).length + 1) ≼ List.length :=
-    ⟨2, fun _ => by simp⟩
-  have hpair : (fun pts : List DomPoint =>
-      (encProd (encList encO) encO (pts.map some, none)).length) ≼
-      fun pts => linearPolyBox 0 pts.length (W pts) D :=
-    (BigOLe.of_le fun pts => by
-      rw [length_encProd]
-      have := (congrArg List.length (encList_append encO (pts.map some) [none])).symm
-      rw [List.length_append] at this
-      dsimp only
-      omega).trans ((BigOLe.const_mul 2 hlen_opt).add (BigOLe.const ((encO none).length + 1) _))
-  have hmul_dm : (fun pts : List DomPoint =>
-      (pts.length + 1) * (listMax (fun p => (encDomPoint p).length) pts + 1) ^ dm) ≼
-      fun pts => linearPolyBox 0 pts.length (W pts) D :=
-    BigOLe.mul_pow_linearPolyBox ⟨1, fun _ => by dsimp only; omega⟩
-      ⟨1, fun pts => by dsimp only [W]; omega⟩ (by dsimp only [D]; omega)
-  refine ⟨D, ((hsf.comp hprep).of_enc_eq fun _ => rfl).weaken
-    (by
-      simpa only [linearPolyBox, zero_add, Function.comp_apply] using
-        (((hlen_dom.add hmul_dm).add hlen_dom).add hpair).add
-          (hlen_opt.add (BigOLe.mul_pow_linearPolyBox hlen_n hlmax_W (by dsimp only [D]; omega))))
-    (by
-      simpa only [linearPolyBox, zero_add, Function.comp_apply] using
-        (((hlen_dom.add hmul_dm).add (BigOLe.const 0 _)).add hpair).add
-          ((hlen_opt.add (BigOLe.pow_linearPolyBox hlmax_W (by dsimp only [D]; omega))).add
-            (BigOLe.mul_linearPolyBox hlen_n hlmax_W hD1)))⟩
+  have hxs_len : (fun x => ((ptsFn x).map some ++ [none]).length) ≼ N := by
+    simpa only [List.length_append, List.length_map, List.length_singleton] using
+      hpts_len.add (BigOLe.const 1 N)
+  have hsz_xs : (fun x => Nat.size (((ptsFn x).map some ++ [none]).length + 1)) ≼ W := by
+    obtain ⟨cS, hcS⟩ := hNsz
+    refine ⟨cS + 2, fun x => ?_⟩
+    have h1 := (Nat.size_le_size (by simp : ((ptsFn x).map some ++ [none]).length + 1 ≤
+      2 * ((ptsFn x).length + 1))).trans (Nat.size_mul_le 2 ((ptsFn x).length + 1))
+    have h2 : (2 : ℕ).size = 2 := by decide
+    have h3 := hcS x
+    dsimp only at h3 ⊢
+    nlinarith
+  exact computableInO_streamFold_box hsf hinit_box hxs_box
+    (BigOLe.const (encRunLenState ⟨false, 0, 0⟩).length W) hxs_len ⟨cP + 2, hopt_mem⟩
+    (((BigOLe.const (encRunLenState ⟨false, 0, 0⟩).length W).add
+      (BigOLe.listMax_of_mem_le hopt_mem)).add hsz_xs)
 
 private lemma splitEmit_item_bound (tw : List ℤ) (st : SplitState) (x : Sum ℕ DomPoint) :
     (splitEmit tw st x).length ≤ 2 ∧
@@ -2132,27 +2058,24 @@ private lemma splitEmit_item_bound (tw : List ℤ) (st : SplitState) (x : Sum �
              have hw := hwj_sz rest.length
              exact hrec_bound _ _ _ _ (h4s 2 (by decide)) hrest_le (by omega))
 
-private theorem computableInO_runSplitStream :
-    ∃ d, ComputableInO (fun q : List ℤ × List (Sum ℕ DomPoint) => runSplitStream q.1 q.2)
-      (encProd (encList encIntBin) (encList (encSum encNat encDomPoint))) (encList encDomPoint)
-      (fun q => (q.2.length + 1) *
-        ((encList encIntBin q.1).length +
-          listMax (fun x => (encSum encNat encDomPoint x).length) q.2 +
-          Nat.size (q.2.length + 1) + 1) ^ d)
-      (fun q => (q.2.length + 1) *
-        ((encList encIntBin q.1).length +
-          listMax (fun x => (encSum encNat encDomPoint x).length) q.2 +
-          Nat.size (q.2.length + 1) + 1) ^ d) := by
+private theorem computableInO_runSplitStream_box {ι : Type} {encIn : ι ↪ List Bool}
+    {N W : ι → ℕ} {dT dM : ℕ}
+    {twFn : ι → List ℤ} {mFn : ι → List (Sum ℕ DomPoint)}
+    (htw : ComputableInO twFn encIn (encList encIntBin)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dT)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dT))
+    (hm : ComputableInO mFn encIn (encList (encSum encNat encDomPoint))
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dM)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dM))
+    (hNsz : (fun x => Nat.size ((mFn x).length + 1)) ≼ W)
+    (htw_len : (fun x => (encList encIntBin (twFn x)).length) ≼ W)
+    (hm_len : (fun x => (mFn x).length) ≼ N)
+    (hm_mem : ∃ c, ∀ x, ∀ a ∈ mFn x, (encSum encNat encDomPoint a).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => runSplitStream (twFn x) (mFn x)) encIn (encList encDomPoint)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
   let encS := encProd (encList encIntBin) encSplitState
   let encI := encSum encNat encDomPoint
-  let encIn := encProd (encList encIntBin) (encList encI)
-  have hprep : ComputableInO
-      (fun q : List ℤ × List (Sum ℕ DomPoint) => ((q.1, (⟨0, 0⟩ : SplitState)), q.2))
-      encIn (encStateStream encS encI) (fun q => (encIn q).length) (fun q => (encIn q).length) :=
-    (((ComputableInO.fst (encList encIntBin) (encList encI)).prod
-      (ComputableInO.constZero (encMid := encSplitState) (⟨0, 0⟩ : SplitState))).prod
-      (ComputableInO.snd (encList encIntBin) (encList encI))).weaken
-      ⟨4, fun _ => by dsimp only [encIn]; omega⟩ ⟨4, fun _ => by dsimp only [encIn]; omega⟩
   have hgo_emit : ∀ q : (List ℤ × SplitState) × List (Sum ℕ DomPoint),
       encList encDomPoint (runSplitStream.go q.1.1 q.1.2 q.2) =
         streamEmit (fun r : (List ℤ × SplitState) × Sum ℕ DomPoint => (r.1.1, splitNext r.1.2 r.2))
@@ -2193,7 +2116,9 @@ private theorem computableInO_runSplitStream :
       (fun r : (List ℤ × SplitState) × Sum ℕ DomPoint => (r.1.1, splitNext r.1.2 r.2)) q.2 j
     have hs_eq : s = (q.2.take j).foldl (fun p x => (p.1, splitNext p.2 x)) (q.1.1, q.1.2) := rfl
     rw [← hs_eq] at h1a h1b h1c
-    have htk_max := listMax_take_le (fun x => (encI x).length) q.2 j
+    have htk_max : listMax (fun x => (encI x).length) (q.2.take j) ≤
+        listMax (fun x => (encI x).length) q.2 :=
+      listMax_le fun _ hx => le_listMax (f := fun x => (encI x).length) (List.mem_of_mem_take hx)
     have hcl := encSplitState_curLen_length_le q.1.2
     have hpos := encSplitState_pos_length_le q.1.2
     simp only [length_encNat_eq_size] at hcl hpos
@@ -2233,40 +2158,16 @@ private theorem computableInO_runSplitStream :
           omega
       obtain ⟨hba, hbb⟩ := hgo_b q.2 q.1.2 fun y hy => le_listMax (f := fun z => (encI z).length) hy
       exact (length_encList_le encDomPoint _ hbb).trans (by nlinarith)⟩
-  let W (q : List ℤ × List (Sum ℕ DomPoint)) :=
-    (encList encIntBin q.1).length + listMax (fun x => (encI x).length) q.2 +
-      Nat.size (q.2.length + 1)
-  let D := max df 2
-  have hD1 : 1 ≤ D := by omega
-  have hlmax_W : (fun q => lMaxS ((q.1, ⟨0, 0⟩), q.2) + 1) ≼ W :=
-    ⟨120, fun q => by
+  obtain ⟨cM, hcM⟩ := hm_mem
+  have hinit_box := computableInO_prod_box htw
+    (computableInO_const_box (encIn := encIn) (encA := encSplitState) (N := N) (W := W) 0 ⟨0, 0⟩)
+  have hinit_len : (fun x => (encS (twFn x, ⟨0, 0⟩)).length) ≼ W :=
+    (BigOLe.of_le fun x => by
       have hst0 : (encSplitState ⟨0, 0⟩).length ≤ 6 := by decide
-      enc_len [lMaxS, encS, W]⟩
-  have hlen_list : (fun q : List ℤ × List (Sum ℕ DomPoint) => (encList encI q.2).length) ≼
-      fun q => linearPolyBox 0 q.2.length (W q) D :=
-    BigOLe.encList_linearPolyBox encI (BigOLe.refl _)
-      ⟨1, fun q x hx => by
-        have := le_listMax (f := fun y => (encI y).length) hx
-        dsimp only [W]
-        omega⟩ hD1
-  have hlen_tw : (fun q : List ℤ × List (Sum ℕ DomPoint) => (encList encIntBin q.1).length) ≼
-      fun q => linearPolyBox 0 q.2.length (W q) D :=
-    BigOLe.width_linearPolyBox ⟨1, fun q => by dsimp only [W]; omega⟩ hD1
-  have hlen_ss : (fun q => (encStreamInput encS encI ((q.1, ⟨0, 0⟩), q.2)).length) ≼
-      fun q => linearPolyBox 0 q.2.length (W q) D :=
-    (BigOLe.of_le fun q => by
-      have hst0 : (encSplitState ⟨0, 0⟩).length ≤ 6 := by decide
-      enc_len [encStreamInput, encS]).trans
-      (((BigOLe.const_mul 4 hlen_tw).add (BigOLe.const 15 _)).add hlen_list)
-  have hlen_in : (fun q => (encIn q).length) ≼ fun q => linearPolyBox 0 q.2.length (W q) D :=
-    (BigOLe.of_le fun q => by enc_len [encIn, encStreamInput, encS]).trans hlen_ss
-  exact ⟨D, ((hsf.comp hprep).of_enc_eq fun _ => rfl).weaken
-    (by simpa only [linearPolyBox, zero_add] using
-      hlen_in.add (hlen_ss.add (BigOLe.mul_pow_linearPolyBox
-        ⟨1, fun _ => by dsimp only; omega⟩ hlmax_W (le_max_left _ _))))
-    (by simpa only [linearPolyBox, zero_add] using
-      hlen_in.add ((BigOLe.pow_linearPolyBox hlmax_W (le_max_left _ _)).add
-        (BigOLe.mul_linearPolyBox ⟨1, fun _ => by dsimp only; omega⟩ hlmax_W hD1)))⟩
+      enc_len [encS]).trans ((htw_len.const_mul 2).add (BigOLe.const 7 W))
+  exact computableInO_streamFold_box hsf hinit_box hm hinit_len hm_len ⟨cM, hcM⟩
+    (((hinit_len.add (BigOLe.listMax_of_mem_le hcM)).add
+      (hNsz.add (BigOLe.const 1 W))).const_mul 10)
 
 private lemma bSub_le_encDomPassParams (par : DomPassParams) :
     par.bSub ≤ (encDomPassParams par).length := by
@@ -2298,84 +2199,23 @@ private theorem weaken_passScaleBox {β : Type} {encOut : β ↪ List Bool}
     have hM1 : 1 ≤ M := by dsimp only [M, passScale]; omega
     have hlen : (encProd encDomPassParams (encList encDomPoint) q).length ≤
         6 * ((q.2.length + 1) * M) := by
-      rw [length_encProd]
       have hl := length_encList_le encDomPoint q.2 fun p hp =>
         le_listMax (f := fun r => (encDomPoint r).length) hp
+      rw [length_encProd]
       dsimp only [M, passScale]
       nlinarith
     have hM_D : M ≤ M ^ D := Nat.le_self_pow (by dsimp only [D]; omega) M
     have hpow : (M + 1) ^ d ≤ 2 ^ D * M ^ D :=
-      calc (M + 1) ^ d ≤ (2 * M) ^ d := Nat.pow_le_pow_left (by omega) d
-        _ = 2 ^ d * M ^ d := Nat.mul_pow _ _ _
-        _ ≤ 2 ^ D * M ^ D := Nat.mul_le_mul
-            (Nat.pow_le_pow_right (by decide) (le_max_left d 1))
-            (Nat.pow_le_pow_right hM1 (le_max_left d 1))
-    dsimp only [linearPolyBox]
+      ((Nat.pow_le_pow_left (by omega : M + 1 ≤ 2 * M) d).trans_eq (Nat.mul_pow 2 M d)).trans
+        (Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) (le_max_left d 1))
+          (Nat.pow_le_pow_right hM1 (le_max_left d 1)))
     have h1 := hlen.trans (Nat.mul_le_mul_left 6 (Nat.mul_le_mul_left _ hM_D))
     have h2 : (q.2.length + 1) * (M + 1) ^ d ≤ 2 ^ D * ((q.2.length + 1) * M ^ D) :=
       (Nat.mul_le_mul_left _ hpow).trans_eq (by ring)
     have h12 := Nat.add_le_add h1 h2
-    have h3 : 6 * ((q.2.length + 1) * M ^ D) + 2 ^ D * ((q.2.length + 1) * M ^ D) ≤
-        (2 ^ D + 6) * ((q.2.length + 1) * M ^ D + 1) := by
-      rw [← Nat.add_mul, Nat.add_comm 6]
-      exact Nat.mul_le_mul_left _ (Nat.le_succ _)
-    exact h12.trans h3
+    rw [← Nat.add_mul, Nat.add_comm 6] at h12
+    exact h12.trans (Nat.mul_le_mul_left _ (Nat.le_succ _))
   exact hf.weaken hbound hbound
-
-private theorem computableInO_streamMapWith_passBox {σ α β : Type}
-    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {dS dL : ℕ} {sFn : DomPassParams × List DomPoint → σ}
-    {LFn : DomPassParams × List DomPoint → List α} {f : σ × α → β}
-    (hs : ComputableInO sFn (encProd encDomPassParams (encList encDomPoint)) encS
-      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
-        q.2.length (passScale q.1 q.2) dS)
-      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
-        q.2.length (passScale q.1 q.2) dS))
-    (hL : ComputableInO LFn (encProd encDomPassParams (encList encDomPoint)) (encList encA)
-      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
-        q.2.length (passScale q.1 q.2) dL)
-      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
-        q.2.length (passScale q.1 q.2) dL))
-    (hf : ComputableInPolyTime f (encProd encS encA) encB)
-    (hS_le : (fun q => (encS (sFn q)).length) ≼ fun q => passScale q.1 q.2)
-    (hL_len : (fun q => (LFn q).length) ≼ fun q => q.2.length)
-    (hL_mem : ∃ c, ∀ q, ∀ a ∈ LFn q, (encA a).length ≤ c * (passScale q.1 q.2 + 1)) :
-    ∃ d, ComputableInO (fun q => (LFn q).map fun a => f (sFn q, a))
-      (encProd encDomPassParams (encList encDomPoint)) (encList encB)
-      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
-        q.2.length (passScale q.1 q.2) d)
-      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
-        q.2.length (passScale q.1 q.2) d) := by
-  obtain ⟨dm, hm⟩ := computableInO_streamMapWith f hf
-  obtain ⟨c, hc⟩ := hL_mem
-  let E (q : DomPassParams × List DomPoint) :=
-    (encProd encDomPassParams (encList encDomPoint) q).length
-  let N (q : DomPassParams × List DomPoint) := q.2.length
-  let W (q : DomPassParams × List DomPoint) := passScale q.1 q.2
-  let D := max (max (max dS dL) dm) 1
-  have hD1 : 1 ≤ D := by omega
-  have hpair := computableInO_prod_box hs hL
-  have hW_arg : (fun q => (encS (sFn q)).length +
-      listMax (fun a => (encA a).length) (LFn q) + 1) ≼ W :=
-    (hS_le.add ⟨c, fun q => listMax_le (hc q)⟩).add (BigOLe.const 1 W)
-  have hpair_len : (fun q => (encProd encS (encList encA) (sFn q, LFn q)).length) ≼
-      fun q => linearPolyBox (E q) (N q) (W q) D :=
-    (BigOLe.of_le fun q => by rw [length_encProd]).trans
-      (((BigOLe.const_mul 2 (BigOLe.width_linearPolyBox hS_le hD1)).add
-        (BigOLe.const 1 _)).add (BigOLe.encList_linearPolyBox encA hL_len ⟨c, hc⟩ hD1))
-  have hstep : (fun q => linearPolyBox (E q) (N q) (W q) (max dS dL) +
-      ((encProd encS (encList encA) (sFn q, LFn q)).length +
-        ((LFn q).length + 1) * ((encS (sFn q)).length +
-          listMax (fun a => (encA a).length) (LFn q) + 1) ^ dm)) ≼
-      fun q => linearPolyBox (E q) (N q) (W q) D :=
-    (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by dsimp only [D]; omega)).add
-      (hpair_len.add (BigOLe.mul_pow_linearPolyBox (hL_len.add (BigOLe.const 1 N))
-        hW_arg (by dsimp only [D]; omega)))
-  exact ⟨D, (hm.comp hpair).weaken hstep hstep⟩
-
-/-- Stages 1–2 of `bentleyPass`: sort `pts` by `(subId, headCoord, isRed)` via `radixSortLSB`. -/
-private def bentleySorted (par : DomPassParams) (pts : List DomPoint) : List DomPoint :=
-  (radixSortLSB (1 + par.bCoord + par.bSub) (pts.map fun p => (domSortKey par p, p))).map Prod.snd
 
 private theorem computableInO_passParams_box :
     ComputableInO (fun q : DomPassParams × List DomPoint => q.1)
@@ -2404,7 +2244,7 @@ private theorem computableInO_bentleySorted_box :
       (fun q => linearPolyBox (E q) (N q) (W q) 0) :=
     (ComputableInO.snd encDomPassParams (encList encDomPoint)).weaken
       BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
-  obtain ⟨dk, hkeyed⟩ := computableInO_streamMapWith_passBox computableInO_passParams_box hpts_box
+  obtain ⟨dk, hkeyed⟩ := computableInO_streamMapWith_box computableInO_passParams_box hpts_box
     computableInPolyTime_domSortKeyItem
     ⟨1, fun q => by dsimp only [passScale]; omega⟩ (BigOLe.refl _)
     ⟨1, fun q p hp => by
@@ -2438,25 +2278,23 @@ private theorem computableInO_bentleySorted_box :
     ⟨8, fun q r hr => hkey_mem q r ((perm_radixSortLSB _ _).subset hr)⟩
   exact ⟨ds, hsnd.of_enc_eq fun _ => rfl⟩
 
-private theorem computableInO_comp_mulPowBox {ι α γ : Type}
-    {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
-    {E N W : ι → ℕ} {d₁ d₂ : ℕ} {g : ι → α} {h : α → γ} {lenA scaleA : α → ℕ}
-    (hg : ComputableInO g encIn encA
-      (fun q => linearPolyBox (E q) (N q) (W q) d₁)
-      (fun q => linearPolyBox (E q) (N q) (W q) d₁))
-    (hh : ComputableInO h encA encOut
-      (fun a => (lenA a + 1) * (scaleA a + 1) ^ d₂)
-      (fun a => (lenA a + 1) * (scaleA a + 1) ^ d₂))
-    (hlen : (fun q => lenA (g q) + 1) ≼ N)
-    (hscale : (fun q => scaleA (g q) + 1) ≼ W) :
-    ComputableInO (fun q => h (g q)) encIn encOut
-      (fun q => linearPolyBox (E q) (N q) (W q) (max d₁ d₂))
-      (fun q => linearPolyBox (E q) (N q) (W q) (max d₁ d₂)) :=
-  (hh.comp hg).weaken
-    ((BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left _ _)).add
-      (BigOLe.mul_pow_linearPolyBox hlen hscale (le_max_right _ _)))
-    ((BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left _ _)).add
-      (BigOLe.mul_pow_linearPolyBox hlen hscale (le_max_right _ _)))
+private theorem computableInO_passField_box {β : Type} {encB : β ↪ List Bool}
+    {f : DomPassParams → β}
+    (hf : ComputableInO f encDomPassParams encB (fun p => (encDomPassParams p).length)
+      (fun p => (encDomPassParams p).length)) :
+    ComputableInO (fun q : DomPassParams × List DomPoint => f q.1)
+      (encProd encDomPassParams (encList encDomPoint)) encB
+      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
+        q.2.length (passScale q.1 q.2) 0)
+      (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
+        q.2.length (passScale q.1 q.2) 0) :=
+  have hw : (fun q : DomPassParams × List DomPoint =>
+      (encProd encDomPassParams (encList encDomPoint) q).length +
+        (encDomPassParams q.1).length) ≼
+      fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
+        q.2.length (passScale q.1 q.2) 0 :=
+    ⟨2, fun _ => by enc_len [linearPolyBox]⟩
+  (hf.comp (ComputableInO.fst encDomPassParams (encList encDomPoint))).weaken hw hw
 
 /-- Native `MultiTapeTM` complexity of one complete `bentleyPass`. -/
 theorem computableInO_bentleyPass :
@@ -2464,79 +2302,59 @@ theorem computableInO_bentleyPass :
       (encProd encDomPassParams (encList encDomPoint)) (encList encDomPoint)
       (fun q => (q.2.length + 1) * (passScale q.1 q.2) ^ d)
       (fun q => (q.2.length + 1) * (passScale q.1 q.2) ^ d) := by
-  let encIn := encProd encDomPassParams (encList encDomPoint)
   let encSI := encSum encNat encDomPoint
-  let E (q : DomPassParams × List DomPoint) := (encIn q).length
-  let N (q : DomPassParams × List DomPoint) := q.2.length
   let W (q : DomPassParams × List DomPoint) := passScale q.1 q.2
-  have hparField_box {β : Type} {encB : β ↪ List Bool} {f : DomPassParams → β}
-      (hf : ComputableInO f encDomPassParams encB
-        (fun p => (encDomPassParams p).length) (fun p => (encDomPassParams p).length)) :
-      ComputableInO (fun q : DomPassParams × List DomPoint => f q.1) encIn encB
-        (fun q => linearPolyBox (E q) (N q) (W q) 0)
-        (fun q => linearPolyBox (E q) (N q) (W q) 0) :=
-    have hw : (fun q => (encIn q).length + (encDomPassParams q.1).length) ≼
-        fun q => linearPolyBox (E q) (N q) (W q) 0 :=
-      ⟨2, fun _ => by enc_len [linearPolyBox, E, encIn]⟩
-    (hf.comp (ComputableInO.fst encDomPassParams (encList encDomPoint))).weaken hw hw
-  have hbSub_box := hparField_box encDomPassParams_bSub_inO
-  have htw_box := hparField_box encDomPassParams_topWeights_inO
+  have hbSub_box := computableInO_passField_box encDomPassParams_bSub_inO
+  have htw_box := computableInO_passField_box encDomPassParams_topWeights_inO
   obtain ⟨ds, hsorted_box⟩ := computableInO_bentleySorted_box
   have hsorted_perm (q : DomPassParams × List DomPoint) : (bentleySorted q.1 q.2).Perm q.2 := by
     simpa only [bentleySorted, List.map_map, Function.comp_def, List.map_id'] using
       (perm_radixSortLSB (1 + q.1.bCoord + q.1.bSub)
         (q.2.map fun p => (domSortKey q.1 p, p))).map Prod.snd
-  have hsorted_max (q : DomPassParams × List DomPoint) :
-      listMax (fun p => (encDomPoint p).length) (bentleySorted q.1 q.2) ≤
-        listMax (fun p => (encDomPoint p).length) q.2 :=
-    listMax_le fun p hp =>
-      le_listMax (f := fun r => (encDomPoint r).length) ((hsorted_perm q).subset hp)
+  have hsorted_mem (q : DomPassParams × List DomPoint) (p : DomPoint)
+      (hp : p ∈ bentleySorted q.1 q.2) : (encDomPoint p).length ≤ 1 * (W q + 1) := by
+    have := le_listMax (f := fun r => (encDomPoint r).length) ((hsorted_perm q).subset hp)
+    dsimp only [W, passScale]
+    omega
   have hrls_b (q : DomPassParams × List DomPoint) :
       (computeRunLengths (bentleySorted q.1 q.2)).length ≤ q.2.length + 1 ∧
       ∀ r ∈ computeRunLengths (bentleySorted q.1 q.2),
         r.1 ≤ listMax (fun p => p.subId) (bentleySorted q.1 q.2) ∧ r.2 ≤ q.2.length + 1 := by
     simpa only [(hsorted_perm q).length_eq] using computeRunLengths_bounds (bentleySorted q.1 q.2)
-  obtain ⟨drl, hrl⟩ := computableInO_computeRunLengths
-  have hrls_box := computableInO_comp_mulPowBox hsorted_box hrl
+  obtain ⟨drl, hrls_box⟩ := computableInO_computeRunLengths_box hsorted_box
     ⟨1, fun q => by
-      dsimp only [N]
-      rw [(hsorted_perm q).length_eq]
-      omega⟩
-    ⟨1, fun q => by
-      have := hsorted_max q
       dsimp only [W, passScale]
       rw [(hsorted_perm q).length_eq]
       omega⟩
-  have hrls_mem : ∀ q : DomPassParams × List DomPoint,
-      ∀ r ∈ computeRunLengths (bentleySorted q.1 q.2),
-        (encProd encNat encNat r).length ≤ 4 * (W q + 1) := fun q r hr => by
+    (BigOLe.of_le fun q => (hsorted_perm q).length_eq.le) ⟨1, hsorted_mem⟩
+  have hrls_mem (q : DomPassParams × List DomPoint) (r : ℕ × ℕ)
+      (hr : r ∈ computeRunLengths (bentleySorted q.1 q.2)) :
+      (encProd encNat encNat r).length ≤ 4 * (W q + 1) := by
     have hr' := (hrls_b q).2 r hr
     have h1 := ((Nat.size_le_size hr'.1).trans
-      (listMax_subId_size_le (bentleySorted q.1 q.2))).trans (hsorted_max q)
+      (listMax_subId_size_le (bentleySorted q.1 q.2))).trans
+      (listMax_le fun p hp => le_listMax (f := fun s => (encDomPoint s).length)
+        ((hsorted_perm q).subset hp))
     have h2 := Nat.size_le_size hr'.2
     enc_len [length_encNat_eq_size, W, passScale]
+  have hpar_le (q : DomPassParams × List DomPoint) : (encDomPassParams q.1).length ≤ W q :=
+    (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
   have hbSub_W : (fun q : DomPassParams × List DomPoint => (encUnary q.1.bSub).length) ≼ W :=
-    ⟨1, fun q => by
-      have := bSub_le_encDomPassParams q.1
-      enc_len [W, passScale]⟩
-  obtain ⟨dhdr, hhdr_box⟩ := computableInO_streamMapWith_passBox hbSub_box hrls_box
+    BigOLe.of_le fun q => (encDomPassParams_bSub_length_le q.1).trans (hpar_le q)
+  obtain ⟨dhdr, hhdr_box⟩ := computableInO_streamMapWith_box hbSub_box hrls_box
     computableInPolyTime_hdrItem hbSub_W
-    ⟨1, fun q => by have := (hrls_b q).1; dsimp only [N]; omega⟩ ⟨4, hrls_mem⟩
-  obtain ⟨dpt, hpt_box⟩ := computableInO_streamMapWith_passBox hbSub_box hsorted_box
+    ⟨1, fun q => by simpa only [one_mul] using (hrls_b q).1⟩ ⟨4, hrls_mem⟩
+  obtain ⟨dpt, hpt_box⟩ := computableInO_streamMapWith_box hbSub_box hsorted_box
     computableInPolyTime_ptItem hbSub_W (BigOLe.of_le fun q => (hsorted_perm q).length_eq.le)
-    ⟨1, fun q p hp => by
-      have := (le_listMax (f := fun r => (encDomPoint r).length) hp).trans (hsorted_max q)
-      dsimp only [passScale]
-      omega⟩
+    ⟨1, hsorted_mem⟩
   let items (q : DomPassParams × List DomPoint) : List (List Bool × Sum ℕ DomPoint) :=
     ((computeRunLengths (bentleySorted q.1 q.2)).map fun r : ℕ × ℕ =>
         (false :: BitString.lowBits q.1.bSub r.1, Sum.inl r.2)) ++
       ((bentleySorted q.1 q.2).map fun p : DomPoint =>
         (true :: BitString.lowBits q.1.bSub p.subId, Sum.inr p))
-  have hitems_box := computableInO_append_box hhdr_box hpt_box
   obtain ⟨db2, _, hdb2⟩ := computableInPolyTime_oneAddBSub.exists_degree
   have hb2_box := computableInO_comp_polyBox computableInO_passParams_box hdb2.inO
-    ⟨1, fun q => by dsimp only [W, passScale]; omega⟩
+    ((BigOLe.of_le hpar_le).add (BigOLe.const 1 W))
   have hitem_mem : ∀ q x, x ∈ items q → (encProd encBits encSI x).length ≤ 10 * (W q + 1) := by
     intro q x hx
     have hb := bSub_le_encDomPassParams q.1
@@ -2545,46 +2363,44 @@ theorem computableInO_bentleyPass :
       have hr2 := Nat.size_le_size ((hrls_b q).2 r hr).2
       enc_len [encSI, length_lowBits, length_encNat_eq_size, W, passScale]
     · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h2
-      have hp_le := (le_listMax (f := fun r => (encDomPoint r).length) hp).trans (hsorted_max q)
+      have hp_le := hsorted_mem q p hp
+      dsimp only [W, passScale] at hp_le
       enc_len [encSI, length_lowBits, W, passScale]
   have hitems_len_le (q : DomPassParams × List DomPoint) :
       (items q).length ≤ 2 * (q.2.length + 1) := by
     have h := (hrls_b q).1
     simp only [items, List.length_append, List.length_map, (hsorted_perm q).length_eq]
     omega
-  obtain ⟨dr2, _, hrad2_box⟩ := computableInO_radixSortLSB_box hb2_box hitems_box (BigOLe.refl _)
-    ⟨2, fun q => by
-      have := bSub_le_encDomPassParams q.1
-      dsimp only [W, passScale]
-      omega⟩
+  obtain ⟨dr2, _, hrad2_box⟩ := computableInO_radixSortLSB_box hb2_box
+    (computableInO_append_box hhdr_box hpt_box) (BigOLe.refl _)
+    ((BigOLe.const 1 W).add
+      (BigOLe.of_le fun q => (bSub_le_encDomPassParams q.1).trans (hpar_le q)))
     ⟨2, hitems_len_le⟩ ⟨10, hitem_mem⟩
   obtain ⟨dm2, hmerged_box⟩ := computableInO_streamMap_box hrad2_box
     (ComputableInPolyTime.snd encBits encSI)
     (BigOLe.of_le (fun q => (perm_radixSortLSB _ _).length_eq.le) |>.trans ⟨2, hitems_len_le⟩)
     ⟨10, fun q x hx => hitem_mem q x ((perm_radixSortLSB _ _).subset hx)⟩
-  obtain ⟨dsp, hsp⟩ := computableInO_runSplitStream
-  let merged (q : DomPassParams × List DomPoint) : List (Sum ℕ DomPoint) :=
-    (radixSortLSB (1 + q.1.bSub) (items q)).map fun p => p.2
-  have hmlen (q : DomPassParams × List DomPoint) : (merged q).length ≤ 2 * (q.2.length + 1) := by
-    simpa only [merged, List.length_map, (perm_radixSortLSB _ _).length_eq] using hitems_len_le q
-  have hfinal_box := (computableInO_comp_mulPowBox (computableInO_prod_box htw_box hmerged_box) hsp
+  have hmlen (q : DomPassParams × List DomPoint) :
+      ((radixSortLSB (1 + q.1.bSub) (items q)).map fun p => p.2).length ≤ 2 * (q.2.length + 1) := by
+    simpa only [List.length_map, (perm_radixSortLSB _ _).length_eq] using hitems_len_le q
+  obtain ⟨dfin, hfinal_box⟩ := computableInO_runSplitStream_box htw_box hmerged_box
     ⟨3, fun q => by
-      have := hmlen q
-      dsimp only [N, merged, items] at this ⊢
-      omega⟩
-    ⟨20, fun q => by
-      have htw := encDomPassParams_topWeights_length_le q.1
-      have h1 := (Nat.size_le_size (by have := hmlen q; omega :
-        (merged q).length + 1 ≤ 4 * (q.2.length + 1))).trans (Nat.size_mul_le 4 (q.2.length + 1))
+      have hml := hmlen q
+      have h1 := (Nat.size_le_size (by omega :
+        ((radixSortLSB (1 + q.1.bSub) (items q)).map fun p => p.2).length + 1 ≤
+          4 * (q.2.length + 1))).trans (Nat.size_mul_le 4 (q.2.length + 1))
       have h4 : (4 : ℕ).size = 3 := by decide
-      have hmmax : listMax (fun x => (encSI x).length) (merged q) ≤ 10 * (W q + 1) :=
-        listMax_le fun x hx => by
-          obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-          have := hitem_mem q y ((perm_radixSortLSB _ _).subset hy)
-          enc_len at this
-      dsimp only [W, passScale, merged, items, encSI] at htw h1 hmmax ⊢
-      omega⟩).of_enc_eq fun _ => rfl
-  exact ⟨max (max (max 0 dm2) dsp) 1, weaken_passScaleBox hfinal_box⟩
+      dsimp only [Function.comp_apply, W, passScale, items] at h1 ⊢
+      omega⟩
+    (BigOLe.of_le fun q => (encDomPassParams_topWeights_length_le q.1).trans (hpar_le q))
+    ⟨2, hmlen⟩
+    ⟨10, fun q x hx => by
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+      have h1 := hitem_mem q y ((perm_radixSortLSB _ _).subset hy)
+      have h2 := length_encProd encBits encSI y
+      dsimp only [encSI, W] at h1 h2
+      omega⟩
+  exact ⟨max dfin 1, weaken_passScaleBox (hfinal_box.of_enc_eq fun _ => rfl)⟩
 
 private lemma leafTally_total_size_le {st : LeafTallyState} {len v : ℕ}
     (hv : v ≤ st.total + len * (st.seenRed + len)) :
@@ -2653,7 +2469,10 @@ theorem computableInO_countLeafSorted :
     set s := streamState q.1 (fun r => leafTallyStep r.1 r.2) q.2 j
     have hs_eq : s = (q.2.take j).foldl leafTallyStep q.1 := rfl
     rw [← hs_eq] at h1a h1b h1c
-    have htk_max := listMax_take_le (fun p => (encDomPoint p).length) q.2 j
+    have htk_max : listMax (fun p => (encDomPoint p).length) (q.2.take j) ≤
+        listMax (fun p => (encDomPoint p).length) q.2 :=
+      listMax_le fun _ hx => le_listMax (f := fun p => (encDomPoint p).length)
+        (List.mem_of_mem_take hx)
     have htk_len : (q.2.take j).length ≤ q.2.length := by
       rw [List.length_take]
       exact Nat.min_le_right _ _
@@ -2718,7 +2537,7 @@ private example :
     (∀ p ∈ (bentleyPass par)^[4] pts, p.coords = []) := by
   intro par pts P
   have hinv : BentleyInv par 4 20 2 0 pts := by refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
-  have h := bentleyPass_iterate_spec par P 4 20 2 (by decide) (by decide) pts hinv 4 le_rfl
+  have h := bentleyPass_iterate_spec par P 4 20 2 (by decide) pts hinv 4 le_rfl
   refine ⟨hinv, by rw [h.1]; decide, fun p hp => ?_⟩
   have hsub := h.2.1.hsub p hp
   have hbud := h.2.1.hbud p.subId hsub p (List.mem_filter.mpr ⟨hp, beq_self_eq_true _⟩)
@@ -2726,16 +2545,30 @@ private example :
   · exact List.eq_nil_of_length_eq_zero h0
   · exact List.eq_nil_of_length_eq_zero (by omega)
 
--- Boundary witness at `R = 1`, `bSub = 0` (`4 ^ (1 - 1) = 1 ≤ 2 ^ 0`): verifies exactness when
--- `bSub = 0` is tight and `coordShift = 0` is nonnegative.
+-- Boundary witness at `R = 1`, `bSub = 0` (`4 ^ (1 - 1) = 1 ≤ 2 ^ 0`) with negative `coordShift`:
+-- verifies exactness when `bSub = 0` is tight and `coordShift < 0` (no `hshift` restriction).
 private example :
-    let par : DomPassParams := { topWeights := [4], bSub := 0, bCoord := 3, coordShift := 0 }
+    let par : DomPassParams := { topWeights := [4], bSub := 0, bCoord := 2, coordShift := -2 }
     let pts : List DomPoint := [⟨0, true, [], 5⟩, ⟨0, false, [], 4⟩]
     let P (s t : ℤ) : Bool := decide (t ≤ s)
     domPairCount par.topWeights P ((bentleyPass par)^[1] pts) = 1 := by
   intro par pts P
-  have h := bentleyPass_iterate_spec par P 1 10 0 (by decide) (by decide) pts
+  have h := bentleyPass_iterate_spec par P 1 10 0 (by decide) pts
     (by refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide) 1 le_rfl
+  rw [h.1]
+  decide
+
+-- Non-leaf witness with negative `coordShift = -10` on positive coordinates `[10, 13]` and
+-- `bCoord = 2`: verifies `bentleyPass_iterate_spec` holds without any sign/range bound on
+-- `coordShift` itself.
+private example :
+    let par : DomPassParams := { topWeights := [3], bSub := 4, bCoord := 2, coordShift := -10 }
+    let pts : List DomPoint := [⟨0, true, [12], 0⟩, ⟨0, false, [10], 3⟩, ⟨0, false, [13], 3⟩]
+    let P (s t : ℤ) : Bool := decide (t ≤ s)
+    domPairCount par.topWeights P ((bentleyPass par)^[3] pts) = 1 := by
+  intro par pts P
+  have h := bentleyPass_iterate_spec par P 3 10 1 (by decide) pts
+    (by refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide) 3 le_rfl
   rw [h.1]
   decide
 
