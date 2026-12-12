@@ -24,9 +24,10 @@ import Mathlib.Tactic.Ring
 allowed **only by `2`** (and positive scalar multiplication is eliminated in favor of addition)
 yields a proof system `CP₂` (`Cslib.Logic.PL.CuttingPlanesDiv2`) that polynomially simulates full
 cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total binary bit-size (`O(B⁵)` lines and
-bit-size; in line count alone, simulating a line of support `≤ n` and weight `W` incurs
-`O(n log W + log(n W) log W)` overhead via `divStepBound`, so unrestricted doubly-exponential
-weights can blow up line count exponentially).
+bit-size; in line count alone, simulating a line of support `≤ n` and weight `≤ W` takes at most
+`divStepBound n W` lines (`2 * n * (Nat.log 2 (W + 1) + 2)` plus
+`(Nat.log 2 ((n + 1) * W + 1) + 1) * (3 * Nat.log 2 (W + 1) + 7) + 6`), so unrestricted
+doubly-exponential weights can blow up line count exponentially).
 
 ## Proof outline
 
