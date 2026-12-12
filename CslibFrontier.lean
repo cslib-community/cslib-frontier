@@ -878,6 +878,7 @@ public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Computability.Probabilistic.CenteredBinomial
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Count
 public import CslibFrontier.Crypto.Protocols.Signature.OneMore
+public import CslibFrontier.Crypto.Protocols.Ligero.IOP
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.TreeSurgery
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
@@ -12667,6 +12668,7 @@ public import CslibFrontier.Computability.USTCON.Reader.Invariant
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 public import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Positive
+public import CslibFrontier.Crypto.Protocols.Ligero.ColBound
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Composition
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Construction
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic

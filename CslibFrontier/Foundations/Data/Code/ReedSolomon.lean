@@ -48,6 +48,9 @@ Reed–Solomon codes meet the Singleton bound `Cslib.Code.finrank_add_le_card_ad
 
 * `Cslib.Code.mem_reedSolomon`: the codewords are the evaluations of polynomials of degree less
   than `k`.
+* `Cslib.Code.reedSolomon_mono`, `Cslib.Code.mul_mem_reedSolomon`,
+  `Cslib.Code.eq_of_eqOn_reedSolomon`: cutoff monotonicity, coordinatewise product degree closure,
+  and uniqueness from agreement on at least `k` distinct evaluation points.
 * `Cslib.Code.reedSolomonEncode_eval_eq_sum`, `Cslib.Code.range_reedSolomonEncode`,
   `Cslib.Code.reedSolomonEncode_mem`: Vandermonde expansion and range of `reedSolomonEncode`.
 * `Cslib.Code.reedSolomonErasureDecode_apply`,
@@ -115,6 +118,51 @@ theorem mul_eval_mem_reedSolomon {g : F[X]} {word : ι → F}
   have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
   have hdeg : (g * p).degree < k := by nat_degree
   simpa only [eval_mul] using eval_mem_reedSolomon α hdeg
+
+/-- Monotonicity of Reed–Solomon codes in the degree cutoff: `d₁ ≤ d₂` implies
+`reedSolomon α d₁ ≤ reedSolomon α d₂`. -/
+theorem reedSolomon_mono {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) :
+    reedSolomon α d₁ ≤ reedSolomon α d₂ := by
+  intro w hw
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hw
+  exact eval_mem_reedSolomon α (lt_of_lt_of_le hp (by exact_mod_cast h))
+
+/-- Coordinatewise product of codewords in `reedSolomon α k₁` and `reedSolomon α k₂` lies in
+`reedSolomon α (k₁ + k₂ - 1)`. -/
+theorem mul_mem_reedSolomon {k₁ k₂ : ℕ} {u v : ι → F}
+    (hu : u ∈ reedSolomon α k₁) (hv : v ∈ reedSolomon α k₂) :
+    (fun i => u i * v i) ∈ reedSolomon α (k₁ + k₂ - 1) := by
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hu
+  obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hv
+  by_cases hp0 : p = 0
+  · simpa only [hp0, eval_zero, zero_mul, Pi.zero_def] using
+      zero_mem (reedSolomon α (k₁ + k₂ - 1))
+  by_cases hq0 : q = 0
+  · simpa only [hq0, eval_zero, mul_zero, Pi.zero_def] using
+      zero_mem (reedSolomon α (k₁ + k₂ - 1))
+  have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
+  have hqn := (natDegree_lt_iff_degree_lt hq0).mpr hq
+  have hdeg : (p * q).degree < (k₁ + k₂ - 1 : ℕ) := by
+    rw [← natDegree_lt_iff_degree_lt (mul_ne_zero hp0 hq0)]
+    exact (natDegree_mul_le (p := p) (q := q)).trans_lt (by omega)
+  simpa only [eval_mul] using eval_mem_reedSolomon α hdeg
+
+/-- Two codewords of `reedSolomon α k` that agree on a set `S` of at least `k` distinct
+evaluation points are equal everywhere. -/
+theorem eq_of_eqOn_reedSolomon {S : Finset ι} (hα : Set.InjOn α S) (hS : k ≤ S.card)
+    {w₁ w₂ : ι → F} (hw₁ : w₁ ∈ reedSolomon α k) (hw₂ : w₂ ∈ reedSolomon α k)
+    (heq : ∀ i ∈ S, w₁ i = w₂ i) : w₁ = w₂ := by
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hw₁
+  obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hw₂
+  by_contra hne
+  have hpq : p - q ≠ 0 := fun h => hne (by rw [sub_eq_zero.mp h])
+  have hdeg : (p - q).natDegree < k :=
+    (natDegree_lt_iff_degree_lt hpq).mpr (lt_of_le_of_lt (degree_sub_le p q) (max_lt hp hq))
+  have hcard : S.card ≤ (p - q).natDegree :=
+    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hpq hα fun i hi => by
+      rw [eval_sub]
+      exact sub_eq_zero.mpr (heq i hi)
+  omega
 
 /-- The linear **Reed–Solomon evaluation encoder** mapping a coefficient vector `msg : Fin k → F`
 to the codeword `i ↦ (∑ j : Fin k, msg j * (α i) ^ (j : ℕ))` in `reedSolomon α k`, formed by
