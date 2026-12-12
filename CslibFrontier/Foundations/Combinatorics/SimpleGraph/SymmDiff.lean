@@ -19,14 +19,17 @@ are the edges of exactly one of the two graphs.
 
 ## Main results
 
-* `SimpleGraph.symmDiff_adj`: adjacency in the symmetric difference of two graphs.
-* `SimpleGraph.edgeSet_symmDiff`: the edge set of a symmetric difference is the symmetric
-  difference of the edge sets.
+* `Cslib.ForMathlib.SimpleGraph.symmDiff_adj`: adjacency in the symmetric difference of two
+  graphs.
+* `Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff`: the edge set of a symmetric difference is the
+  symmetric difference of the edge sets.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -44,4 +47,4 @@ theorem edgeSet_symmDiff (G H : SimpleGraph V) :
     (symmDiff G H).edgeSet = symmDiff G.edgeSet H.edgeSet := by
   rw [symmDiff_def, symmDiff_def, edgeSet_sup, edgeSet_sdiff, edgeSet_sdiff]
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

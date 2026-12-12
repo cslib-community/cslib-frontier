@@ -559,7 +559,7 @@ theorem aeProtocol_isPPT (E : SymmetricCipher) :
   have hTag : ComputableInPolyTime (fun x : ProtoCall => x.request.1)
       encProtoCall (encFinite (Unit ⊕ Unit)) := by realize_ppt
   let branch : (Unit ⊕ Unit) → ProtoCall →
-      WordOracleComp WordInterface.empty.Channel (List Bool × List Bool)
+      FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool)
     | .inl (), x => ProbOracleComp.sample (pure (aeProtoPartyStep E x))
     | .inr (), x => ProbOracleComp.sample (aeProtoNetStep E x)
   have hHandle := IsOraclePPTOn.finite_cases (branch := branch) hTag fun ch => by

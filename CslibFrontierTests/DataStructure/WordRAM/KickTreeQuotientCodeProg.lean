@@ -337,16 +337,15 @@ private theorem testTheta_eq : testThetaMem = testTheta := by
   have h0 : testMem (seedBase 0 testW testN 10 idx.val) = 0 := by
     have hob := testOffBot_bounds
     exact testMem_eq_zero_of_ne le_rfl (by omega) (by omega)
-  apply Prod.ext
+  apply BitPackedDoubleTabulation.Seed.ext
   · apply Fin.ext
     dsimp only [testState] at hrep
     rw [← hrep.1, h0]
     rfl
-  · apply Prod.ext
-    · funext i j ch
-      exact testThetaMem_top_zero idx i j ch
-    · funext j ch
-      exact testThetaMem_bot_eq idx j ch
+  · funext i j ch
+    exact testThetaMem_top_zero idx i j ch
+  · funext j ch
+    exact testThetaMem_bot_eq idx j ch
 
 private theorem test_seedRep : SeedPrefixRep 10 0 testU testW testN 32 testTheta testState.mem :=
   testTheta_eq ▸ test_seedRepMem
