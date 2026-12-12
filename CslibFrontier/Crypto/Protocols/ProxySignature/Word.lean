@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.DiscreteLog
-public import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
+public import CslibFrontier.Crypto.Protocols.ProxySignature
+import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
@@ -38,8 +39,8 @@ in `CslibFrontier/Crypto/Protocols/ProxySignature/Concrete.lean` (`#5293`) under
 * **Exact bridge to typed extractors:** at each group `d : F.Desc` and public key `pk : F.Carrier
   d`, `wordDelegationForkToDlog` and `wordSigForkToDlog` compute the canonical `ZMod (F.order d)`
   extraction output of `delegationForkToDlog` and `sigForkToDlog` using Fermat modular inversion
-  (`PrimeOrderGroupFamily.extractNat`, guarded on `c₁ % q == c₂ % q` so that prime `q = 2` also
-  yields `0` on equal challenges). Both word-level reductions have uniform strict-PPT certificates
+  (`PrimeOrderGroupFamily.extractNatOrZero`, returning `0` on congruent challenges so that prime
+  `q = 2` also yields `0`). Both word-level reductions have uniform strict-PPT certificates
   (`isPPTOn_wordDelegationForkToDlog`, `isPPTOn_wordSigForkToDlog`) proved solely from the
   adversary (and `delGen`) PPT certificates, yielding asymptotic negligibility under
   `PrimeOrderGroupFamily.DiscreteLog` (`negligible_wordDelegationForkGame`,
@@ -261,45 +262,17 @@ private theorem encWordSuppliedDelegation_encodeSuppliedDelegation (F : PrimeOrd
     encWordDelegation_apply, encGroupDelegation_apply, encodeSuppliedDelegation,
     encodeWordDelegation, encProd_apply, encBits_apply]
 
-private theorem extractNatZero_eq_val {q : ℕ} [Fact q.Prime] (c₁ z₁ c₂ z₂ : ℕ) :
-    (if (c₁ % q == c₂ % q) then 0 else PrimeOrderGroupFamily.extractNat q c₁ z₁ c₂ z₂) =
-      (((c₁ : ZMod q) - c₂)⁻¹ * ((z₁ : ZMod q) - z₂)).val := by
-  have hpos : 0 < q := (Fact.out : q.Prime).pos
-  by_cases hc : c₁ % q = c₂ % q
-  · have hzeq : (c₁ : ZMod q) = c₂ := (ZMod.natCast_eq_natCast_iff' c₁ c₂ q).mpr hc
-    simp [hc, hzeq]
-  · have hzne : (c₁ : ZMod q) ≠ c₂ := fun h => hc ((ZMod.natCast_eq_natCast_iff' c₁ c₂ q).mp h)
-    have hlt : PrimeOrderGroupFamily.extractNat q c₁ z₁ c₂ z₂ < q := by
-      simpa only [PrimeOrderGroupFamily.extractNat] using Nat.mod_lt _ hpos
-    simp only [beq_iff_eq, hc, ↓reduceIte]
-    rw [← PrimeOrderGroupFamily.extractNat_cast hzne, ZMod.val_cast_of_lt hlt]
-
 private theorem extractSubNat_eq_val {q : ℕ} [Fact q.Prime] (resp : ZMod q) (e₁ s₁ e₂ s₂ : ℕ) :
-    ((if (e₁ % q == e₂ % q) then 0 else PrimeOrderGroupFamily.extractNat q e₁ s₁ e₂ s₂) + q -
-        resp.val % q) % q =
+    (PrimeOrderGroupFamily.extractNatOrZero q e₁ s₁ e₂ s₂ + q - resp.val % q) % q =
       (((e₁ : ZMod q) - e₂)⁻¹ * ((s₁ : ZMod q) - s₂) - resp).val := by
   have hpos : 0 < q := (Fact.out : q.Prime).pos
   have hcast :
-      ((((if (e₁ % q == e₂ % q) then 0 else PrimeOrderGroupFamily.extractNat q e₁ s₁ e₂ s₂) +
-          q - resp.val % q) % q : ℕ) : ZMod q) =
+      (((PrimeOrderGroupFamily.extractNatOrZero q e₁ s₁ e₂ s₂ + q - resp.val % q) % q : ℕ) :
+          ZMod q) =
         ((e₁ : ZMod q) - e₂)⁻¹ * ((s₁ : ZMod q) - s₂) - resp := by
-    rw [ZMod.natCast_add_sub_mod_eq_sub, extractNatZero_eq_val, ZMod.natCast_zmod_val,
+    rw [ZMod.natCast_add_sub_mod_eq_sub, PrimeOrderGroupFamily.extractNatOrZero_cast,
       ZMod.natCast_zmod_val]
   exact (ZMod.val_cast_of_lt (Nat.mod_lt _ hpos)).symm.trans (congrArg ZMod.val hcast)
-
-private theorem computableInPolyTime_extractNatZero {F : PrimeOrderGroupFamily} {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {c₁ z₁ c₂ z₂ : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hc₁ : ComputableInPolyTime c₁ enc encNat) (hz₁ : ComputableInPolyTime z₁ enc encNat)
-    (hc₂ : ComputableInPolyTime c₂ enc encNat) (hz₂ : ComputableInPolyTime z₂ enc encNat) :
-    ComputableInPolyTime
-      (fun a =>
-        let q := F.order (d a)
-        if (c₁ a % q == c₂ a % q) then 0
-        else PrimeOrderGroupFamily.extractNat q (c₁ a) (z₁ a) (c₂ a) (z₂ a))
-      enc encNat := by
-  have _ := PrimeOrderGroupFamily.computableInPolyTime_extractNat hd hc₁ hz₁ hc₂ hz₂
-  polytime
 
 /-! ### Word-level supplied-delegation-fork game and certified reduction -/
 
@@ -329,14 +302,13 @@ challenges modulo `F.order d`. -/
 
 /-- Explicit word-level discrete-log extractor from a supplied-delegation-fork adversary: runs
 `A n input` and computes `(c₁ - c₂)⁻¹ * (del₁.respSigma - del₂.respSigma) mod F.order d` in binary
-via `PrimeOrderGroupFamily.extractNat` (returning `0` when `c₁ ≡ c₂ (mod q)`). -/
+via `PrimeOrderGroupFamily.extractNatOrZero`. -/
 def wordDelegationForkToDlog (F : PrimeOrderGroupFamily)
     (A : WordDelegationForkAdversary F) (n : ℕ) (input : F.Desc × List Bool) :
     ProbComp (List Bool) := do
   let tr ← A n input
-  let q := F.order input.1
-  return (if (tr.c₁ % q == tr.c₂ % q) then 0
-    else PrimeOrderGroupFamily.extractNat q tr.c₁ tr.del₁.respSigma tr.c₂ tr.del₂.respSigma).bits
+  return (PrimeOrderGroupFamily.extractNatOrZero (F.order input.1) tr.c₁ tr.del₁.respSigma
+    tr.c₂ tr.del₂.respSigma).bits
 
 /-- `wordDelegationForkToDlog` is uniform strict PPT whenever `A` is uniform strict PPT on
 `F.encDiscreteLogInput`. -/
@@ -345,12 +317,13 @@ theorem isPPTOn_wordDelegationForkToDlog (F : PrimeOrderGroupFamily)
     (hA : IsPPTOn F.encDiscreteLogInput encWordDelegationForkTranscript (fun x => A x.1 x.2)) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun x => wordDelegationForkToDlog F A x.1 x.2) := by
-  have hExt := ComputableInPolyTime.natBits.comp (computableInPolyTime_extractNatZero
-    (enc := encProd F.encDiscreteLogInput encWordDelegationForkTranscript)
-    (d := fun ((_, d, _), _) => d) (c₁ := fun (_, tr) => tr.c₁)
-    (z₁ := fun (_, tr) => tr.del₁.respSigma) (c₂ := fun (_, tr) => tr.c₂)
-    (z₂ := fun (_, tr) => tr.del₂.respSigma)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
+  have hExt := ComputableInPolyTime.natBits.comp
+    (PrimeOrderGroupFamily.computableInPolyTime_extractNatOrZero
+      (input := encProd F.encDiscreteLogInput encWordDelegationForkTranscript)
+      (d := fun ((_, d, _), _) => d) (c := fun (_, tr) => tr.c₁)
+      (z := fun (_, tr) => tr.del₁.respSigma) (c' := fun (_, tr) => tr.c₂)
+      (z' := fun (_, tr) => tr.del₂.respSigma)
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
   exact (hA.map_pair hExt).congr fun ⟨_, _, _⟩ => rfl
 
 private def readWordDelegationFor (F : PrimeOrderGroupFamily) (d : F.Desc) (pkO : F.Carrier d)
@@ -429,7 +402,8 @@ private theorem wordDelegationForkToDlog_encode (F : PrimeOrderGroupFamily)
   simp only [wordDelegationForkToDlog, delegationForkToDlog, map_bind, bind_map_left, map_pure]
   congr 1 with tr
   simp only [extractOriginalSk, SigmaProtocol.linearExtract, Function.Embedding.refl_apply,
-    readDelegationForkTranscript, readWordDelegationFor, smul_eq_mul, extractNatZero_eq_val]
+    readDelegationForkTranscript, readWordDelegationFor, smul_eq_mul,
+    PrimeOrderGroupFamily.extractNatOrZero_eq_val]
 
 /-- Exact zero-loss reduction from `wordDelegationForkGame` to `F.discreteLogGame`: at each group
 `d` drawn from `setup n`, this reduces through `wordDelegationForkToDlog_encode` and the typed
@@ -463,7 +437,8 @@ theorem succProbability_wordDelegationForkGame_le_discreteLogGame (F : PrimeOrde
 /-- **Asymptotic supplied-delegation-fork discrete-log soundness**: under
 `PrimeOrderGroupFamily.DiscreteLog`, every uniform strict-PPT adversary outputting a
 `WordDelegationForkTranscript` wins `wordDelegationForkGame` with negligible probability.
-(Supplied-fork soundness only; adaptive ROM rewinding remains open.) -/
+(Supplied-fork soundness only; adaptive ROM rewinding remains open: `#640`, `#4088`, `#5293`,
+`#5770`.) -/
 theorem negligible_wordDelegationForkGame {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDL : F.DiscreteLog setup) {A : WordDelegationForkAdversary F}
     (hA : IsPPTOn F.encDiscreteLogInput encWordDelegationForkTranscript (fun x => A x.1 x.2)) :
@@ -513,7 +488,7 @@ sharing `(warrant, commitK, sigR)` under distinct challenges modulo `F.order d`.
 /-- Explicit word-level discrete-log extractor from a supplied-proxy-signature-fork adversary and
 delegation generator: runs `sup ← delGen n d pkPWord` and `tr ← A n ⟨d, ...⟩`, and computes
 `((e₁ - e₂)⁻¹ * (sig₁.sigS - sig₂.sigS) - sup.del.respSigma) mod F.order d` in binary via
-`PrimeOrderGroupFamily.extractNat`. -/
+`PrimeOrderGroupFamily.extractNatOrZero`. -/
 def wordSigForkToDlog (F : PrimeOrderGroupFamily)
     (delGen : ∀ (_n : ℕ) (d : F.Desc), List Bool → ProbComp (GroupSuppliedDelegation F d))
     (A : WordProxySigForkAdversary F) (n : ℕ) (input : F.Desc × List Bool) :
@@ -522,16 +497,14 @@ def wordSigForkToDlog (F : PrimeOrderGroupFamily)
   let tr ← A n ⟨input.1, F.encode input.1 sup.pkO, input.2,
     encodeWordDelegation F input.1 sup.del⟩
   let q := F.order input.1
-  let x := if (tr.e₁ % q == tr.e₂ % q) then 0
-    else PrimeOrderGroupFamily.extractNat q tr.e₁ tr.sig₁.sigS tr.e₂ tr.sig₂.sigS
+  let x := PrimeOrderGroupFamily.extractNatOrZero q tr.e₁ tr.sig₁.sigS tr.e₂ tr.sig₂.sigS
   return ((x + q - sup.del.respSigma.val % q) % q).bits
 
 private theorem computableInPolyTime_wordSigExtract (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun (((_, d, _), wsup), tr) =>
         let q := F.order d
-        let y := if (tr.e₁ % q == tr.e₂ % q) then 0
-          else PrimeOrderGroupFamily.extractNat q tr.e₁ tr.sig₁.sigS tr.e₂ tr.sig₂.sigS
+        let y := PrimeOrderGroupFamily.extractNatOrZero q tr.e₁ tr.sig₁.sigS tr.e₂ tr.sig₂.sigS
         ((y + q - wsup.del.respSigma % q) % q).bits :
         ((ℕ × F.Desc × List Bool) × WordSuppliedDelegation) × WordProxySigForkTranscript →
           List Bool)
@@ -544,9 +517,9 @@ private theorem computableInPolyTime_wordSigExtract (F : PrimeOrderGroupFamily) 
       (encProd (encProd F.encDiscreteLogInput encWordSuppliedDelegation)
         encWordProxySigForkTranscript) F.encDesc := by polytime
   have hq := F.computableInPolyTime_order.comp hd
-  have hy := computableInPolyTime_extractNatZero hd
-    (c₁ := fun (_, tr) => tr.e₁) (z₁ := fun (_, tr) => tr.sig₁.sigS)
-    (c₂ := fun (_, tr) => tr.e₂) (z₂ := fun (_, tr) => tr.sig₂.sigS)
+  have hy := PrimeOrderGroupFamily.computableInPolyTime_extractNatOrZero hd
+    (c := fun (_, tr) => tr.e₁) (z := fun (_, tr) => tr.sig₁.sigS)
+    (c' := fun (_, tr) => tr.e₂) (z' := fun (_, tr) => tr.sig₂.sigS)
     (by polytime) (by polytime) (by polytime) (by polytime)
   have hresp : ComputableInPolyTime
       (fun ((_, wsup), _) => wsup.del.respSigma :
@@ -759,7 +732,7 @@ theorem succProbability_wordProxySigForkGame_le_discreteLogGame (F : PrimeOrderG
 `PrimeOrderGroupFamily.DiscreteLog`, for any uniform strict-PPT delegation generator `delGen`,
 every uniform strict-PPT adversary outputting a `WordProxySigForkTranscript` wins
 `wordProxySigForkGame` with negligible probability. (Supplied-fork soundness only; adaptive ROM
-rewinding remains open.) -/
+rewinding remains open: `#640`, `#4088`, `#5293`, `#5770`.) -/
 theorem negligible_wordProxySigForkGame {F : PrimeOrderGroupFamily}
     {Hw : ∀ d, List Bool → F.Carrier d → F.Carrier d → ZMod (F.order d)}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)

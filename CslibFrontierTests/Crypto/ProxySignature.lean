@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiffieHellman
-import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Crypto.Protocols.ProxySignature.Word
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
@@ -20,8 +19,8 @@ import Mathlib.Tactic.NormNum.Prime
 Exercises `Cslib.Crypto.Protocols.ProxySignature` over `ZMod 7`: honest delegation and proxy
 signing, `DecidableEq` on `Delegation` and `ProxySig`, two-fork extraction of `skO`, `skProxy`,
 and `skP` (`decide +kernel`), cross-proxy hijacking rejection (`pkE7 ≠ pkP7`), tampered warrant
-and wrong-key/delegation rejections, and the `g = 0` degeneracy boundary, plus `q = 2` extraction
-guard checks and PPT non-vacuity witnesses for `wordDelegationForkGame` and `wordProxySigForkGame`.
+and wrong-key/delegation rejections, and the `g = 0` degeneracy boundary, plus PPT non-vacuity
+witnesses for `wordDelegationForkGame` and `wordProxySigForkGame`.
 -/
 
 set_option linter.privateModule false
@@ -121,22 +120,6 @@ section WordForkTests
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
-
-/-- Boundary checks on modular extraction: at `q = 2` (prime), raw `extractNat 2 0 1 2 0 = 1`
-because `0 ^ (2 - 2) = 1`, whereas the `c₁ % q == c₂ % q` guard returns `0` matching `(0 : ZMod
-2)⁻¹ * (1 - 0) = 0`; at `q = 7`, `extractNat` and the subtraction formula recover `skO7 = 3` and
-`skP7 = 4`. -/
-example :
-    PrimeOrderGroupFamily.extractNat 2 0 1 2 0 = 1 ∧
-      (if (0 % 2 == 2 % 2) then 0 else PrimeOrderGroupFamily.extractNat 2 0 1 2 0) = 0 ∧
-      PrimeOrderGroupFamily.extractNat 7
-        (hw7 1 pkP7 del7.commitK).val del7.respSigma.val
-        (hw7 2 pkP7 del7Alt.commitK).val del7Alt.respSigma.val = skO7.val ∧
-      ((PrimeOrderGroupFamily.extractNat 7
-        (hm7 sig7.warrant sig7.commitK 3 sig7.sigR).val sig7.sigS.val
-        (hm7 sig7Alt.warrant sig7Alt.commitK 4 sig7Alt.sigR).val sig7Alt.sigS.val + 7 -
-        del7.respSigma.val % 7) % 7) = skP7.val := by
-  decide
 
 private def zeroGuessDelForkAdv (F : PrimeOrderGroupFamily) : WordDelegationForkAdversary F :=
   fun _ input =>

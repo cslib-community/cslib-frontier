@@ -32,9 +32,9 @@ On every group description `d : F.Desc` and group element `yA : F.Carrier d`, th
 fixed-group adversary `F.discreteLogAdversary (sdss1ExtractDLAdversaryWord F A) n d yA` agrees
 unconditionally as a `ProbComp (ZMod (F.order d))` program with `sdss1ExtractDLAdversary` on the
 typed view of `A` (`discreteLogAdversary_sdss1ExtractDLAdversaryWord_eq`), and analogously for
-`SDSS2` (`discreteLogAdversary_sdss2ExtractDLAdversaryWord_eq`). Checking the degenerate
-denominator congruence `c % q = c' % q` before invoking `PrimeOrderGroupFamily.extractNat` ensures
-exact agreement with `ZMod.inv_zero = 0` for every prime order `q` (including `q = 2`).
+`SDSS2` (`discreteLogAdversary_sdss2ExtractDLAdversaryWord_eq`). Using
+`PrimeOrderGroupFamily.extractNatOrZero` ensures exact agreement with `ZMod.inv_zero = 0` for
+every prime order `q` (including `q = 2`).
 
 ## Scope and honest caveats
 
@@ -111,27 +111,23 @@ enc_structure encForkTranscriptWord : ForkTranscriptWord where
 
 /-- Explicit uniform strict-PPT discrete-logarithm extractor induced by a word-level `SDSS1`
 two-fork adversary `A`: runs `A n input` and outputs `(s₁ - s₂)⁻¹ * (s₂ * r₂ - s₁ * r₁)` modulo
-`F.order input.1` via `PrimeOrderGroupFamily.extractNat` (returning `0` when
-`s₁ ≡ s₂ [MOD q]`). -/
+`F.order input.1` via `PrimeOrderGroupFamily.extractNatOrZero`. -/
 @[expose] def sdss1ExtractDLAdversaryWord (F : PrimeOrderGroupFamily)
     (A : ℕ → F.Desc × List Bool → ProbComp ForkTranscriptWord)
     (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
   let tr ← A n input
-  return encNat (if tr.s₁ % F.order input.1 = tr.s₂ % F.order input.1 then 0 else
-    PrimeOrderGroupFamily.extractNat (F.order input.1) tr.s₁ (tr.s₂ * tr.r₂) tr.s₂
-      (tr.s₁ * tr.r₁))
+  return encNat (PrimeOrderGroupFamily.extractNatOrZero (F.order input.1) tr.s₁ (tr.s₂ * tr.r₂)
+    tr.s₂ (tr.s₁ * tr.r₁))
 
 /-- Explicit uniform strict-PPT discrete-logarithm extractor induced by a word-level `SDSS2`
 two-fork adversary `A`: runs `A n input` and outputs `(s₁ * r₁ - s₂ * r₂)⁻¹ * (s₂ - s₁)` modulo
-`F.order input.1` via `PrimeOrderGroupFamily.extractNat` (returning `0` when
-`s₁ * r₁ ≡ s₂ * r₂ [MOD q]`). -/
+`F.order input.1` via `PrimeOrderGroupFamily.extractNatOrZero`. -/
 @[expose] def sdss2ExtractDLAdversaryWord (F : PrimeOrderGroupFamily)
     (A : ℕ → F.Desc × List Bool → ProbComp ForkTranscriptWord)
     (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
   let tr ← A n input
-  return encNat (if tr.s₁ * tr.r₁ % F.order input.1 = tr.s₂ * tr.r₂ % F.order input.1 then 0 else
-    PrimeOrderGroupFamily.extractNat (F.order input.1) (tr.s₁ * tr.r₁) tr.s₂ (tr.s₂ * tr.r₂)
-      tr.s₁)
+  return encNat (PrimeOrderGroupFamily.extractNatOrZero (F.order input.1) (tr.s₁ * tr.r₁) tr.s₂
+    (tr.s₂ * tr.r₂) tr.s₁)
 
 /-- `sdss1ExtractDLAdversaryWord F A` is uniform strict PPT whenever `A` is. -/
 theorem isPPTOn_sdss1ExtractDLAdversaryWord {F : PrimeOrderGroupFamily}
@@ -150,15 +146,6 @@ theorem isPPTOn_sdss2ExtractDLAdversaryWord {F : PrimeOrderGroupFamily}
   realize_ppt [sdss2ExtractDLAdversaryWord]
 
 /-! ### Link to the fixed-group typed extractors -/
-
-private theorem extractNat_ite_cast {q : ℕ} [Fact q.Prime] (c z c' z' : ℕ) :
-    ((if c % q = c' % q then 0 else PrimeOrderGroupFamily.extractNat q c z c' z' : ℕ) : ZMod q) =
-      ((c : ZMod q) - c')⁻¹ * ((z : ZMod q) - z') := by
-  by_cases h : c % q = c' % q
-  · have hmod : (c : ZMod q) = c' := (ZMod.natCast_eq_natCast_iff' c c' q).mpr h
-    simp only [h, ↓reduceIte, Nat.cast_zero, hmod, sub_self, inv_zero, zero_mul]
-  · have hne : (c : ZMod q) ≠ c' := fun hmod => h ((ZMod.natCast_eq_natCast_iff' c c' q).mp hmod)
-    simp only [h, ↓reduceIte, PrimeOrderGroupFamily.extractNat_cast hne]
 
 /-- The fixed-group `ForkTranscript` adversary view of a word-level two-fork adversary `A` at
 security parameter `n` and group description `d`. -/
@@ -179,8 +166,8 @@ private theorem discreteLogAdversary_sdss1ExtractDLAdversaryWord_eq
       sdss1ExtractDLAdversary (typedForkAdversary F A n d) yA := by
   simp only [PrimeOrderGroupFamily.discreteLogAdversary, sdss1ExtractDLAdversaryWord,
     sdss1ExtractDLAdversary, typedForkAdversary, map_bind, map_pure, bind_assoc, pure_bind,
-    ofBits_encNat, extractNat_ite_cast, extractSK1, ForkTranscriptWord.toForkTranscript,
-    Nat.cast_mul]
+    ofBits_encNat, PrimeOrderGroupFamily.extractNatOrZero_cast, extractSK1,
+    ForkTranscriptWord.toForkTranscript, Nat.cast_mul]
 
 /-- **The certified `SDSS2` word extractor runs `sdss2ExtractDLAdversary`.** For every prime-order
 group family `F`, word adversary `A`, parameter `n`, group description `d`, and challenge element
@@ -193,8 +180,8 @@ private theorem discreteLogAdversary_sdss2ExtractDLAdversaryWord_eq
       sdss2ExtractDLAdversary (typedForkAdversary F A n d) yA := by
   simp only [PrimeOrderGroupFamily.discreteLogAdversary, sdss2ExtractDLAdversaryWord,
     sdss2ExtractDLAdversary, typedForkAdversary, map_bind, map_pure, bind_assoc, pure_bind,
-    ofBits_encNat, extractNat_ite_cast, extractSK2, ForkTranscriptWord.toForkTranscript,
-    Nat.cast_mul]
+    ofBits_encNat, PrimeOrderGroupFamily.extractNatOrZero_cast, extractSK2,
+    ForkTranscriptWord.toForkTranscript, Nat.cast_mul]
 
 /-! ### Word-level two-fork games and asymptotic DLog security steps -/
 
