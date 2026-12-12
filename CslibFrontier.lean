@@ -2258,6 +2258,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Crypto.Game.Inversion
 public import CslibFrontier.Computability.Complexity.ImmermanVardi
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Approximator
+public import CslibFrontier.Foundations.Combinatorics.Design.BruckRyserChowla
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Exec
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
 public import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
