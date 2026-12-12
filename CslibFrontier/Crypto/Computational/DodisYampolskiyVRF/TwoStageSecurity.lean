@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStage
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Computational.UnitSampling
@@ -568,9 +569,7 @@ private lemma runState_dyVrfSimOracle_true {α : Type} (P : PairingGroupFamily) 
   | query_bind req cont ih =>
     rcases req with ⟨⟨⟩, reqBits⟩
     simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind]
-    dsimp only [StateT.run]
-    rw [dyVrfSimOracle_apply]
-    dsimp only
+    dsimp only [StateT.run, dyVrfSimOracle]
     split_ifs <;> (rw [pure_bind]; exact ih _)
 
 private lemma runGuard_adaptFunctionOracle_eq_runState_sim {α : Type} (P : PairingGroupFamily)
@@ -610,9 +609,7 @@ private lemma runGuard_adaptFunctionOracle_eq_runState_sim {α : Type} (P : Pair
     rcases req with ⟨⟨⟩, reqBits⟩
     rw [ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind,
       adaptFunctionOracle_query_bind]
-    dsimp only [StateT.run]
-    rw [dyVrfSimOracle_apply]
-    dsimp only
+    dsimp only [StateT.run, dyVrfSimOracle]
     by_cases hlt : ofBits reqBits < B
     · simp only [hlt, ↓reduceIte, ↓reduceDIte, VRF.runGuard_query_bind]
       by_cases heq : ofBits reqBits = xStar
@@ -673,10 +670,10 @@ private lemma sim_words_match_typed (P : PairingGroupFamily) {B : ℕ → ℕ}
   have ⟨hhead, htail⟩ := headD_and_tail_shiftedLinearPoly (q := q) hBq hx α
   refine ⟨?_, ?_, ?_⟩
   · rw [dyVrfSimPublicKey_ofFn P n Q d hx hBQ α Z, ← Polynomial.eval_ofCoeffList, hpoly]
-  · rw [dyVrfSimChallengeWord_ofFn P n Q d hx hBQ α Z, hhead, htail]
+  · rw [dyVrfSimChallengeWord_ofFn P n Q d hBQ α Z, hhead, htail]
   · intro xq hxq _
     refine ⟨_, _, rfl, ?_⟩
-    rw [dyVrfSimReply_ofFn P (B n) Q d hx hxq hBQ α, ← Polynomial.eval_ofCoeffList,
+    rw [dyVrfSimReply_ofFn P (B n) Q d hxq hBQ α, ← Polynomial.eval_ofCoeffList,
       ofCoeffList_shiftedLinearPoly_eq_dyPoly (q := q) hBq hx (some xq)
         (fun _ h => Option.some.inj h ▸ hxq)]
     simp only [Polynomial.eval_prod, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C]
@@ -714,7 +711,7 @@ private lemma runWithout_adaptFunctionOracle_eq_runState_sim (P : PairingGroupFa
 private theorem eval_dyWordSelectiveToQDBDHI_eq (P : PairingGroupFamily)
     (B xStar : ℕ → ℕ) (A : SelectiveWordVRFAdversary P)
     (n Q : ℕ) (d : P.G₀.Desc)
-    (hpos : 0 < B n) (hBq : B n ≤ P.G₀.order d) (hx : xStar n < B n) (hBQ : B n ≤ Q + 1)
+    (hBq : B n ≤ P.G₀.order d) (hx : xStar n < B n) (hBQ : B n ≤ Q + 1)
     (α : ZMod (P.G₀.order d)) (Z : P.GT.Carrier d) :
     ProbComp.eval (dyWordSelectiveToQDBDHI P B xStar A n d
       (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
@@ -726,6 +723,7 @@ private theorem eval_dyWordSelectiveToQDBDHI_eq (P : PairingGroupFamily)
       (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
       (α • P.G₁.generator d) Z) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  have hpos : 0 < B n := Nat.zero_lt_of_lt hx
   rw [eval_dySelectiveToQDBDHI_ofFn P d (dyDomain (P.G₀.order d) (B n)) _
     ((card_dyDomain hBq).le.trans hBQ) _ (P.G₀.sampleNonzeroExpUnit n d) n α Z]
   simp only [dyWordSelectiveToQDBDHI, dyWordSelectiveBody, hpos, hBq, hx, decide_true,
@@ -758,31 +756,31 @@ private lemma eval_dyWordAdaptiveSimWithR_eq (P : PairingGroupFamily)
       (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
       (α • P.G₁.generator d) Z) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let D := dyDomain (P.G₀.order d) (B n)
-  let powers₀ := List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d
-  rw [eval_dySelectiveToQDBDHI_ofFn P d D _ ((card_dyDomain hBq).le.trans hBQ) _
-    (P.G₀.sampleNonzeroExpUnit n d) n α Z]
+  rw [eval_dySelectiveToQDBDHI_ofFn P d (dyDomain (P.G₀.order d) (B n)) _
+    ((card_dyDomain hBq).le.trans hBQ) _ (P.G₀.sampleNonzeroExpUnit n d) n α Z]
   simp only [PrimeOrderGroupFamily.sampleNonzeroExpUnit, ProbComp.eval_map, PMF.bind_map,
     Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
   have hrne := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr
-  simp only [hrne, ↓reduceDIte, Units.val_mk0, dyWordAdaptiveSimWithR, ProbComp.eval_bind]
   obtain ⟨hpk, hy, horacle⟩ := sim_words_match_typed P (B := B) n Q d (r := r) hBq hx hBQ α Z
-  let c : SimCaller P := ⟨⟨n, d, powers₀, α • P.G₁.generator d, Z⟩, xGuess, r⟩
-  let kPhase2 (choice : WordChoice) : Game :=
-    ProbComp.eval (dyWordAdaptiveSimPhase2 P B A c (choice, false))
+  let c : SimCaller P :=
+    ⟨⟨n, d, List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d,
+      α • P.G₁.generator d, Z⟩, xGuess, r⟩
+  simp only [hrne, ↓reduceDIte, Units.val_mk0, dyWordAdaptiveSimWithR, ProbComp.eval_bind]
   rw [show (fun res => ProbComp.eval (dyWordAdaptiveSimPhase2 P B A c res)) =
-        fun p => if p.2 then PMF.pure false else kPhase2 p.1 from
-      funext fun ⟨_, b⟩ => by cases b <;> simp [dyWordAdaptiveSimPhase2, kPhase2],
+        fun p => if p.2 then PMF.pure false
+          else ProbComp.eval (dyWordAdaptiveSimPhase2 P B A c (p.1, false)) from
+      funext fun ⟨_, b⟩ => by cases b <;> simp [dyWordAdaptiveSimPhase2],
     hpk, runGuard_adaptFunctionOracle_eq_runState_sim P d hBq hx r _
-      (dySimTypedOracle P d hx r α) horacle _ kPhase2]
+      (dySimTypedOracle P d hx r α) horacle _
+      (fun x => ProbComp.eval (dyWordAdaptiveSimPhase2 P B A c (x, false)))]
   simp only [VRF.runWithout, VRF.adaptiveToSelective, typedAdaptiveAdversary, bind_assoc,
     VRF.runGuard_bind, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
   refine congrArg _ (funext fun opt => ?_)
   cases opt with
   | none => simp
   | some choice =>
-    simp only [Option.elim_some, kPhase2, dyWordAdaptiveSimPhase2, c, powers₀, Bool.false_or]
+    simp only [Option.elim_some, dyWordAdaptiveSimPhase2, c, Bool.false_or]
     by_cases hlt : choice.xStar < B n
     · simp only [hlt, ↓reduceDIte, decide_true, Bool.not_true, Bool.false_or, pure_bind,
         VRF.runGuard, OracleComp.interpret_pure, OptionT.run_pure]
@@ -826,25 +824,22 @@ private lemma bind_sampleDyadicIndex_eq_bind_uniform {q B : ℕ} (hpos : 0 < B) 
     tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, Fintype.card_coe, card_dyDomain hBq,
     ← Finset.mul_sum, mul_comm (B : ℝ≥0∞) (dyadicSize (B - 1) : ℝ≥0∞)⁻¹, mul_assoc]
   congr 1
-  have hdite : ∀ i : Fin (dyadicSize (B - 1)),
-      (if h : i.val < B then f ⟨(i.val : ZMod q), mem_dyDomain_of_lt h⟩
-        else PMF.pure false) true =
-      if h : i.val < B then f ⟨(i.val : ZMod q), mem_dyDomain_of_lt h⟩ true else 0 :=
-    fun _ => by split_ifs <;> simp
-  rw [Finset.sum_congr rfl fun i _ => hdite i, Finset.sum_dite, Finset.sum_const_zero, add_zero,
-    ← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hpos.ne')
-      (ENNReal.natCast_ne_top B), one_mul]
-  refine Finset.sum_bij (fun i _ => ⟨(i.val.val : ZMod q), mem_dyDomain_of_lt
-      (Finset.mem_filter.mp i.property).2⟩) (fun _ _ => Finset.mem_univ _)
-    (fun i₁ _ i₂ _ h => Subtype.ext (Fin.ext ((natCast_eq_iff_of_lt hBq
-      (Finset.mem_filter.mp i₁.property).2 (Finset.mem_filter.mp i₂.property).2).mp
-        (congrArg Subtype.val h))))
-    (fun ⟨_, hx⟩ _ => by
-      obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hx
-      have hjlt := Finset.mem_range.mp hj
-      exact ⟨⟨⟨j, lt_of_lt_of_le hjlt hBM⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hjlt⟩⟩,
-        Finset.mem_univ _, rfl⟩)
-    (fun _ _ => rfl)
+  let g : ZMod q → ℝ≥0∞ := fun x => if h : x ∈ dyDomain q B then f ⟨x, h⟩ true else 0
+  have himg : (Finset.univ.filter fun i : Fin (dyadicSize (B - 1)) => i.val < B).image Fin.val =
+      Finset.range B := by
+    ext j
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_range]
+    exact ⟨fun ⟨_, hi, hEq⟩ => hEq ▸ hi, fun hj => ⟨⟨j, lt_of_lt_of_le hj hBM⟩, hj, rfl⟩⟩
+  rw [Finset.sum_congr (g := fun i : Fin (dyadicSize (B - 1)) =>
+        if i.val < B then g (i.val : ZMod q) else 0) rfl fun i _ => by
+      by_cases h : i.val < B <;> simp [g, h, mem_dyDomain_of_lt],
+    Finset.sum_ite, Finset.sum_const_zero, add_zero, ← mul_assoc,
+    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hpos.ne') (ENNReal.natCast_ne_top B), one_mul,
+    show (∑ x : dyDomain q B, f x true) = ∑ x ∈ dyDomain q B, g x from by
+      simpa [g] using Finset.sum_coe_sort (dyDomain q B) g,
+    dyDomain, Finset.sum_image fun a ha b hb h =>
+      (natCast_eq_iff_of_lt hBq (Finset.mem_range.mp ha) (Finset.mem_range.mp hb)).mp h,
+    ← himg, Finset.sum_image fun _ _ _ _ h => Fin.ext h]
 
 /-- **Exact `PMF` law equality linking `dyWordAdaptiveToQDBDHI` to `dyAdaptiveToQDBDHI`.** -/
 private theorem eval_dyWordAdaptiveToQDBDHI_eq (P : PairingGroupFamily)
@@ -971,7 +966,7 @@ private lemma advantage_dyWordKeyGen_eq_uniform_units (P : PairingGroupFamily) (
           k (toZModUnit (δRaw : ZMod (P.G₀.order d))) (sRaw : ZMod (P.G₀.order d)))
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun r =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s => k r s) ≤
-      2 / 2 ^ n + 2 * (P.G₀.order d : ℝ≥0)⁻¹ := by
+      2 / 2 ^ n + (P.G₀.order d : ℝ≥0)⁻¹ := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
   have h1 := P.G₀.advantage_bind_sampleExp_pair_le n d fun δ s => k (toZModUnit δ) s
@@ -986,9 +981,7 @@ private lemma advantage_dyWordKeyGen_eq_uniform_units (P : PairingGroupFamily) (
       (PMF.uniformOfFintype (ZMod q)).bind fun s => k r s) from by
         congr 1; funext r; simp [toZModUnit, r.ne_zero],
     hsub, Nat.cast_one, one_div] at h2
-  have hle : (q : ℝ≥0)⁻¹ ≤ 2 * (q : ℝ≥0)⁻¹ := by
-    simpa only [one_mul] using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) zero_le
-  exact (Game.advantage_triangle _ _ _).trans (add_le_add h1 (h2.trans hle))
+  exact (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
 
 private noncomputable def evalChallengeWord (P : PairingGroupFamily) (d : P.G₀.Desc)
     (isRandom : Bool) (realWord : List Bool) : PMF (List Bool) :=
@@ -1049,7 +1042,7 @@ private lemma advantage_dyWordKeyGen_vs_typed_keyGen (P : PairingGroupFamily)
       ((ProbComp.eval (dyWordKeyGen P n d)).bind bodyW)
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun r =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s => bodyT r s) ≤
-      2 / 2 ^ n + ((B : ℝ≥0) + 2) * (P.G₀.order d : ℝ≥0)⁻¹ := by
+      2 / 2 ^ n + ((B : ℝ≥0) + 1) * (P.G₀.order d : ℝ≥0)⁻¹ := by
   let q := P.G₀.order d
   rw [eval_dyWordKeyGen_bind_eq]
   have h1 := advantage_dyWordKeyGen_eq_uniform_units P n d (fun r s =>
@@ -1088,7 +1081,7 @@ private lemma dyWordSelective_vs_typed_per_desc (P : PairingGroupFamily)
       ((dyVRFOn P d (dyDomain (P.G₀.order d) (B n))).selectiveGame isRandom
         ⟨(xStar n : ZMod (P.G₀.order d)), mem_dyDomain_of_lt hx⟩
         (typedSelectiveAdversary P d (B n) n A)) ≤
-      2 / 2 ^ n + ((B n : ℝ≥0) + 2) * (P.G₀.order d : ℝ≥0)⁻¹ := by
+      2 / 2 ^ n + ((B n : ℝ≥0) + 1) * (P.G₀.order d : ℝ≥0)⁻¹ := by
   let _ := P.fintypeGT d
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let xStarD : dyDomain (P.G₀.order d) (B n) :=
@@ -1179,7 +1172,7 @@ private lemma dyWordAdaptive_vs_typed_per_desc (P : PairingGroupFamily)
       (ProbComp.eval (dyWordAdaptiveExperiment P (B n) n isRandom A d))
       ((dyVRFOn P d (dyDomain (P.G₀.order d) (B n))).adaptiveGame isRandom
         (typedAdaptiveAdversary P d (B n) hpos n A)) ≤
-      2 / 2 ^ n + ((B n : ℝ≥0) + 2) * (P.G₀.order d : ℝ≥0)⁻¹ := by
+      2 / 2 ^ n + ((B n : ℝ≥0) + 1) * (P.G₀.order d : ℝ≥0)⁻¹ := by
   let _ := P.fintypeGT d
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   simp only [dyWordAdaptiveExperiment, VRF.adaptiveGame, VRF.adaptiveExperiment, dyVRFOn, dyVRF,
@@ -1235,12 +1228,11 @@ private lemma dyWordSelective_single_world_le (P : PairingGroupFamily) {B xStar 
     Game.advantage
       (dyWordSelectiveGame P B xStar isRandom setup A n)
       (qDbdhiWorld P degree setup isRandom (dyWordSelectiveToQDBDHI P B xStar A) n) ≤
-      3 / 2 ^ n + (2 * (B n : ℝ≥0) + 2) * invOrd := by
+      3 / 2 ^ n + (2 * (B n : ℝ≥0) + 1) * invOrd := by
   intro invOrd
-  have hpos : 0 < B n := lt_of_le_of_lt (Nat.zero_le _) hx
   rw [qDbdhiWorld_eq_bind, dyWordSelectiveGame, Game.withSetup]
-  refine advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _
-    (3 / 2 ^ n) (2 * (B n : ℝ≥0) + 2) fun d => ?_
+  refine P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n)
+    (3 / 2 ^ n) (2 * (B n : ℝ≥0) + 1) _ _ fun d _ => ?_
   by_cases hBq : B n ≤ P.G₀.order d
   · let _ := P.fintypeGT d
     let D := dyDomain (P.G₀.order d) (B n)
@@ -1260,14 +1252,14 @@ private lemma dyWordSelective_single_world_le (P : PairingGroupFamily) {B xStar 
         simp only [qDbdhiWorld, Bool.false_eq_true, ↓reduceIte, qDbdhiRealGame, qDbdhiRandomGame,
           PMF.monad_bind_eq_bind, PMF.pure_bind]
         congr 1; funext α; try (congr 1; funext β)
-        exact (eval_dyWordSelectiveToQDBDHI_eq P B xStar A n (degree n) d hpos hBq hx hdeg α
+        exact (eval_dyWordSelectiveToQDBDHI_eq P B xStar A n (degree n) d hBq hx hdeg α
           _).symm),
       card_dyDomain hBq, div_eq_mul_inv] at h2
     exact (Game.advantage_triangle _ _ _).trans
       ((add_le_add (dyWordSelective_vs_typed_per_desc P B xStar isRandom A n d hBq hx) h2).trans_eq
         (by ring))
   · exact advantage_le_of_not_le_order (P.G₀.prime_order d) hBq
-      (by exact_mod_cast (by omega : B n ≤ 2 * B n + 2)) _ _
+      (by exact_mod_cast (by omega : B n ≤ 2 * B n + 1)) _ _
 
 /-- Concrete single-parameter advantage bound reducing word-level selective VRF pseudorandomness on
 `{0, ..., B n - 1}` (with full evaluation oracle access) to the `q`-DBDHI distinguishing advantage
@@ -1282,7 +1274,7 @@ theorem dyWordSelective_advantage_le (P : PairingGroupFamily) {B xStar degree : 
       Game.advantage
         (P.qDbdhiRealGame degree setup (dyWordSelectiveToQDBDHI P B xStar A) n)
         (P.qDbdhiRandomGame degree setup (dyWordSelectiveToQDBDHI P B xStar A) n) +
-        6 / 2 ^ n + (4 * (B n : ℝ≥0) + 4) * invOrd := by
+        6 / 2 ^ n + (4 * (B n : ℝ≥0) + 2) * invOrd := by
   intro invOrd
   by_cases hx : xStar n < B n
   · have h1 := dyWordSelective_single_world_le P setup false A n hx hdeg
@@ -1357,7 +1349,7 @@ theorem dyWordAdaptive_advantage_le (P : PairingGroupFamily) {B degree : ℕ →
     Game.advantage
       (dyWordAdaptiveGame P B false setup A n)
       (dyWordAdaptiveGame P B true setup A n) ≤
-      4 / 2 ^ n + (2 * (B n : ℝ≥0) + 4) * invOrd +
+      4 / 2 ^ n + (2 * (B n : ℝ≥0) + 2) * invOrd +
         (B n : ℝ≥0) * (2 / 2 ^ n + 2 * (B n : ℝ≥0) * invOrd) +
         (dyadicSize (B n - 1) : ℝ≥0) *
           Game.advantage
@@ -1365,20 +1357,15 @@ theorem dyWordAdaptive_advantage_le (P : PairingGroupFamily) {B degree : ℕ →
             (P.qDbdhiRandomGame degree setup (dyWordAdaptiveToQDBDHI P B A) n) := by
   intro invOrd
   by_cases hB0 : B n = 0
-  · simp only [dyWordAdaptiveGame, Game.withSetup, dyWordAdaptiveExperiment, hB0,
-      Nat.not_lt_zero, decide_false, Bool.not_false, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_const, Game.advantage_self]
-    exact zero_le
+  · simp [dyWordAdaptiveGame, Game.withSetup, dyWordAdaptiveExperiment, hB0]
   have hpos : 0 < B n := Nat.pos_of_ne_zero hB0
   have hMne : (dyadicSize (B n - 1) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne'
-  let D d := dyDomain (P.G₀.order d) (B n)
-  let A' d := typedAdaptiveAdversary P d (B n) hpos n A
   let gT := dyAdaptiveTruncDesc P B A n hpos
   let gA := dyAdaptiveAvgDesc P B A n hpos
   let gQ := dyAdaptiveQDBDHIDesc P B degree A n hpos
   have hLink1 (b : Bool) : Game.advantage (dyWordAdaptiveGame P B b setup A n)
-      ((setup n).bind (gT b)) ≤ 2 / 2 ^ n + ((B n : ℝ≥0) + 2) * invOrd :=
-    advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _ _ _ fun d => by
+      ((setup n).bind (gT b)) ≤ 2 / 2 ^ n + ((B n : ℝ≥0) + 1) * invOrd :=
+    P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ => by
       by_cases hBq : B n ≤ P.G₀.order d
       · simpa only [gT, dyAdaptiveTruncDesc, hBq, ↓reduceIte] using
           dyWordAdaptive_vs_typed_per_desc P B b A n d hpos hBq
@@ -1389,20 +1376,22 @@ theorem dyWordAdaptive_advantage_le (P : PairingGroupFamily) {B degree : ℕ →
     advantage_bind_eq_mul_of_true_eq (setup n) fun b d => by
       by_cases hBq : B n ≤ P.G₀.order d
       · let _ := P.fintypeGT d
-        let _ : Nonempty (D d) := Finset.nonempty_coe_sort.mpr (dyDomain_nonempty hpos)
-        simpa only [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, D, A', hBq, ↓reduceIte,
+        let _ : Nonempty (dyDomain (P.G₀.order d) (B n)) :=
+          Finset.nonempty_coe_sort.mpr (dyDomain_nonempty hpos)
+        simpa only [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, hBq, ↓reduceIte,
           ENNReal.coe_natCast, Fintype.card_coe, card_dyDomain hBq] using
-          VRF.adaptiveGame_eq_card_mul_avg_selectiveGame (dyVRFOn P d (D d)) b (A' d)
+          VRF.adaptiveGame_eq_card_mul_avg_selectiveGame
+            (dyVRFOn P d (dyDomain (P.G₀.order d) (B n))) b _
       · simp [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, hBq]
   have hLink3 (b : Bool) : Game.advantage ((setup n).bind (gA b)) ((setup n).bind (gQ b)) ≤
       1 / 2 ^ n + (B n : ℝ≥0) * invOrd :=
-    advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _ _ _ fun d => by
+    P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ => by
       by_cases hBq : B n ≤ P.G₀.order d
       · let _ := P.fintypeGT d
-        simpa only [gA, gQ, dyAdaptiveAvgDesc, dyAdaptiveQDBDHIDesc, qDbdhiWorld, D, A', hBq,
+        simpa only [gA, gQ, dyAdaptiveAvgDesc, dyAdaptiveQDBDHIDesc, qDbdhiWorld, hBq,
           ↓reduceIte, card_dyDomain hBq, div_eq_mul_inv, add_comm] using
-          advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw P d (D d) (dyDomain_nonempty hpos)
-            ((card_dyDomain hBq).le.trans hdeg) b (A' d) (P.G₀.sampleNonzeroExpUnit n d)
+          advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw P d _ (dyDomain_nonempty hpos)
+            ((card_dyDomain hBq).le.trans hdeg) b _ (P.G₀.sampleNonzeroExpUnit n d)
             (P.G₀.closeTo_sampleNonzeroExpUnit n d) n
       · simp [gA, gQ, dyAdaptiveAvgDesc, dyAdaptiveQDBDHIDesc, hBq]
   have hq := advantage_bind_eq_mul_of_true_eq (setup n)

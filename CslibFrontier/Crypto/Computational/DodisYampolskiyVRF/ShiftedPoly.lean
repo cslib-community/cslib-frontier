@@ -31,6 +31,7 @@ using `Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinear`.
 
 - `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_le`
 - `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_le_of_lt`
+- `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_some_le_of_lt`
 - `Cslib.Crypto.DodisYampolskiyVRF.ofCoeffList_shiftedLinearPoly`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_aux`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_none`
@@ -83,36 +84,39 @@ theorem length_shiftedLinearPoly_le (q bound xGuess : ℕ) (skipSecond : Option 
   have hr := length_shiftedRoots_le q bound xGuess skipSecond
   omega
 
+private lemma length_shiftedLinearPoly_le_of_roots_lt {q bound xGuess : ℕ}
+    {skipSecond : Option ℕ} (hr : (shiftedRoots q bound xGuess skipSecond).length < bound) :
+    (shiftedLinearPoly q bound xGuess skipSecond).length ≤ bound := by
+  unfold shiftedLinearPoly
+  have h := length_foldl_polyMulLinear_le q (shiftedRoots q bound xGuess skipSecond) [1 % q]
+  simp only [List.length_singleton] at h
+  omega
+
 private lemma length_filter_range_lt_of_false {bound x : ℕ} (hx : x < bound) (p : ℕ → Bool)
     (hp : p x = false) :
     ((List.range bound).filter p).length < bound := by
-  have hnodup : ((List.range bound).filter p).Nodup := List.nodup_range.filter p
-  rw [← List.toFinset_card_of_nodup hnodup]
-  have hss : ((List.range bound).filter p).toFinset ⊂ Finset.range bound := by
-    refine Finset.ssubset_iff_subset_ne.mpr ⟨?_, ?_⟩
-    · intro j hj
-      rw [List.mem_toFinset, List.mem_filter, List.mem_range] at hj
-      exact Finset.mem_range.mpr hj.1
-    · intro heq
-      have hmem : x ∈ ((List.range bound).filter p).toFinset := by
-        rw [heq]; exact Finset.mem_range.mpr hx
-      rw [List.mem_toFinset, List.mem_filter] at hmem
-      simp [hp] at hmem
-  simpa only [Finset.card_range] using Finset.card_lt_card hss
+  simpa [List.length_range] using
+    List.length_filter_lt_length_iff_exists.mpr ⟨x, List.mem_range.mpr hx, by simp [hp]⟩
 
 /-- When `xGuess < bound`, `xGuess` is omitted from the linear factors so `shiftedLinearPoly` has
 length at most `bound`. -/
 theorem length_shiftedLinearPoly_le_of_lt (q : ℕ) {bound xGuess : ℕ} (hx : xGuess < bound)
     (skipSecond : Option ℕ) :
-    (shiftedLinearPoly q bound xGuess skipSecond).length ≤ bound := by
-  unfold shiftedLinearPoly
-  have h := length_foldl_polyMulLinear_le q (shiftedRoots q bound xGuess skipSecond) [1 % q]
-  simp only [List.length_singleton] at h
-  have hr : (shiftedRoots q bound xGuess skipSecond).length < bound := by
+    (shiftedLinearPoly q bound xGuess skipSecond).length ≤ bound :=
+  length_shiftedLinearPoly_le_of_roots_lt <| by
     unfold shiftedRoots
     rw [List.length_map]
     exact length_filter_range_lt_of_false hx _ (by simp)
-  omega
+
+/-- When `x < bound`, `x` is omitted from the linear factors so
+`shiftedLinearPoly q bound xGuess (some x)` has length at most `bound` regardless of `xGuess`. -/
+theorem length_shiftedLinearPoly_some_le_of_lt (q : ℕ) {bound x : ℕ} (xGuess : ℕ)
+    (hx : x < bound) :
+    (shiftedLinearPoly q bound xGuess (some x)).length ≤ bound :=
+  length_shiftedLinearPoly_le_of_roots_lt <| by
+    unfold shiftedRoots
+    rw [List.length_map]
+    exact length_filter_range_lt_of_false hx _ (by simp)
 
 private lemma list_prod_range_filter {M : Type*} [CommMonoid M] (bound : ℕ) (p : ℕ → Bool)
     (g : ℕ → M) :
