@@ -18,6 +18,7 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.Calculus.ParametricIntegral
 import Mathlib.Analysis.Analytic.IsolatedZeros
 import Mathlib.Analysis.Convex.Basic
+import Mathlib.NumberTheory.Harmonic.Bounds
 
 /-!
 # First-Order Euler–Maclaurin Continuation and Strip Bounds for `ζ(s)` and `ζ'(s)`
@@ -86,9 +87,6 @@ end ZetaOne
 /-! ### Fractional-Part Tail Integrals -/
 
 section FractionalIntegrals
-
-private lemma measurable_intFract : Measurable (fun u : ℝ => Int.fract u) :=
-  measurable_id.sub (measurable_from_top.comp Int.measurable_floor)
 
 private lemma aesm_ofReal_cpow {a : ℝ} (ha : 0 < a) (z : ℂ) {S : Set ℝ}
     (hS : MeasurableSet S) (hsub : S ⊆ Ioi a) :
@@ -206,7 +204,7 @@ private lemma integrableOn_fract_cpow (hN : 1 ≤ N) (hs : 0 < s.re) :
       (Ioi (N : ℝ)) volume := by
   have hN0 : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr (by omega)
   refine (integrableOn_Ioi_rpow_of_lt (a := -s.re - 1) (by linarith) hN0).mono' ?_ ?_
-  · exact (Complex.continuous_ofReal.measurable.comp measurable_intFract).aestronglyMeasurable.mul
+  · exact (Complex.continuous_ofReal.measurable.comp measurable_fract).aestronglyMeasurable.mul
       (aesm_ofReal_cpow hN0 (-s - 1) measurableSet_Ioi subset_rfl)
   · filter_upwards [ae_restrict_mem measurableSet_Ioi] with u hu
     exact norm_fract_cpow_le (lt_trans hN0 hu) s
@@ -219,7 +217,7 @@ private lemma integrableOn_fract_log_cpow (hN : 1 ≤ N) (hs : 0 < s.re) :
   refine (integrableOn_Ioi_log_mul_rpow hN1 hs).mono' ?_ ?_
   · have hm1 : AEStronglyMeasurable (fun u : ℝ => ((Int.fract u : ℝ) : ℂ))
         (volume.restrict (Ioi (N : ℝ))) :=
-      (Complex.continuous_ofReal.measurable.comp measurable_intFract).aestronglyMeasurable
+      (Complex.continuous_ofReal.measurable.comp measurable_fract).aestronglyMeasurable
     have hm2 : AEStronglyMeasurable (fun u : ℝ => (Real.log u : ℂ))
         (volume.restrict (Ioi (N : ℝ))) :=
       ContinuousOn.aestronglyMeasurable (fun u hu =>
@@ -267,7 +265,7 @@ private lemma intervalIntegrable_fract_cpow {a b : ℝ} (ha : 0 < a) (hab : a �
       (Ioc a b) volume :=
     continuousOn_const.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self
   refine hdom.mono' ?_ ?_
-  · exact (Complex.continuous_ofReal.measurable.comp measurable_intFract).aestronglyMeasurable.mul
+  · exact (Complex.continuous_ofReal.measurable.comp measurable_fract).aestronglyMeasurable.mul
       (aesm_ofReal_cpow ha (-s - 1) measurableSet_Ioc fun _ hu => hu.left)
   · filter_upwards [ae_restrict_mem measurableSet_Ioc] with u hu
     have hu0 : 0 < u := lt_trans ha hu.left
@@ -282,17 +280,6 @@ end FractionalIntegrals
 /-! ### Euler–Maclaurin Continuation for `ζ(s)` and `ζ'(s)` -/
 
 section EulerMaclaurinContinuation
-
-private lemma Icc_one_succ (k : ℕ) :
-    Finset.Icc 1 (k + 1) = insert (k + 1) (Finset.Icc 1 k) := by
-  ext m
-  simp only [Finset.mem_Icc, Finset.mem_insert]
-  omega
-
-private lemma complex_log_natCast {n : ℕ} (hn : 1 ≤ n) :
-    Complex.log (n : ℂ) = (Real.log n : ℂ) := by
-  have hn0 : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
-  simpa only [Complex.ofReal_natCast] using (Complex.ofReal_log (le_of_lt hn0)).symm
 
 private lemma hasDerivAt_eulerMaclaurin_antideriv {n : ℕ} {s : ℂ} (hs : s ≠ 1) {u : ℝ}
     (hu0 : 0 < u) :
@@ -382,10 +369,7 @@ private lemma eulerMaclaurin_partial_sum {N M : ℕ} (hN : 1 ≤ N) (hNM : N ≤
     simp only [sub_self, zero_div, add_zero, intervalIntegral.integral_same, mul_zero, sub_zero]
   | succ k hk ih =>
     have hk1 : 1 ≤ k := le_trans hN hk
-    have hnotmem : k + 1 ∉ Finset.Icc 1 k := fun h => by
-      have := (Finset.mem_Icc.mp h).right
-      omega
-    rw [Icc_one_succ, Finset.sum_insert hnotmem, ih, eulerMaclaurin_step hk1 hs]
+    rw [Finset.sum_Icc_succ_top (by omega), ih, eulerMaclaurin_step hk1 hs]
     have hint1 := intervalIntegrable_fract_cpow
       (Nat.cast_pos.mpr (by omega : 0 < N)) (by exact_mod_cast hk : (N : ℝ) ≤ (k : ℝ)) s
     have hint2 := intervalIntegrable_fract_cpow
@@ -585,7 +569,7 @@ public theorem deriv_riemannZeta_eq_eulerMaclaurin {N : ℕ} (hN : 1 ≤ N) {s :
     have hn_ne : (n : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
     refine ((hasDerivAt_id s).neg.const_cpow (Or.inl hn_ne)).congr_deriv ?_
     dsimp only [Pi.neg_apply, id_eq]
-    rw [complex_log_natCast hn1]
+    rw [← Complex.natCast_log]
     ring
   -- 2. Differentiate the pole term `N ^ (1 - z) / (z - 1)` and combine with the tail integral.
   have hdiv : HasDerivAt (fun z : ℂ => (N : ℂ) ^ (1 - z) / (z - 1))
@@ -594,7 +578,7 @@ public theorem deriv_riemannZeta_eq_eulerMaclaurin {N : ℕ} (hN : 1 ≤ N) {s :
       (Or.inl (Nat.cast_ne_zero.mpr (by omega)))).div
       ((hasDerivAt_id s).sub_const 1) (sub_ne_zero.mpr hs1)).congr_deriv ?_
     dsimp only [id_eq]
-    rw [complex_log_natCast hN]
+    rw [← Complex.natCast_log]
     field_simp [sub_ne_zero.mpr hs1]
   refine (((hsum.add hdiv).sub
     ((hasDerivAt_id s).mul (hasDerivAt_fract_integral hN hs))).congr_deriv ?_).deriv
@@ -606,31 +590,6 @@ end EulerMaclaurinContinuation
 /-! ### Explicit Strip Bounds for `ζ(s)` and `ζ'(s)` -/
 
 section StripBounds
-
-private lemma harmonic_sum_le_one_add_log {N : ℕ} (hN : 1 ≤ N) :
-    ∑ n ∈ Finset.Icc 1 N, (1 : ℝ) / (n : ℝ) ≤ 1 + Real.log (N : ℝ) := by
-  induction N, hN using Nat.le_induction with
-  | base =>
-    simp only [Finset.Icc_self, Finset.sum_singleton, Nat.cast_one, div_one, Real.log_one, add_zero,
-      le_refl]
-  | succ k hk ih =>
-    have hnotmem : k + 1 ∉ Finset.Icc 1 k := fun h => by
-      have := (Finset.mem_Icc.mp h).right
-      omega
-    rw [Icc_one_succ, Finset.sum_insert hnotmem]
-    have hk0 : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
-    have hk1 : (0 : ℝ) < (k : ℝ) + 1 := by linarith
-    have hlog_step : 1 / ((k : ℝ) + 1) ≤ Real.log ((k : ℝ) + 1) - Real.log (k : ℝ) := by
-      calc 1 / ((k : ℝ) + 1)
-          = 1 - (((k : ℝ) + 1) / (k : ℝ))⁻¹ := by
-            field_simp [ne_of_gt hk0, ne_of_gt hk1]
-            ring
-        _ ≤ Real.log (((k : ℝ) + 1) / (k : ℝ)) :=
-            Real.one_sub_inv_le_log_of_pos (div_pos hk1 hk0)
-        _ = Real.log ((k : ℝ) + 1) - Real.log (k : ℝ) :=
-            Real.log_div (ne_of_gt hk1) (ne_of_gt hk0)
-    rw [Nat.cast_add, Nat.cast_one]
-    linarith
 
 /-- For every `y ≥ 3`, `1 < Real.log y`. -/
 public theorem one_lt_log_of_three_le {y : ℝ} (hy : 3 ≤ y) : 1 < Real.log y := by
@@ -738,8 +697,11 @@ public theorem norm_riemannZeta_le_of_re_ge {s : ℂ} (ht : 3 ≤ |s.im|)
       have hmem := Finset.mem_Icc.mp hn
       rw [Complex.norm_natCast_cpow_of_pos (by omega) (-s), Complex.neg_re]
       exact rpow_neg_re_le_two_div hmem.left hmem.right hc.rpow_le_two
+    have hharm : ∑ n ∈ Finset.Icc 1 N, (1 : ℝ) / (n : ℝ) ≤ 1 + Real.log (N : ℝ) := by
+      simpa only [harmonic_eq_sum_Icc, Rat.cast_sum, Rat.cast_inv, Rat.cast_natCast, one_div]
+        using harmonic_le_one_add_log N
     linarith [norm_sum_le (Finset.Icc 1 N) (fun n : ℕ => (n : ℂ) ^ (-s)),
-      harmonic_sum_le_one_add_log hc.one_le, Real.log_le_log hc.pos hc.le_abs_im, hg.log_gt_one]
+      hharm, Real.log_le_log hc.pos hc.le_abs_im, hg.log_gt_one]
   -- 2. Bound the boundary pole term `N ^ (1 - s) / (s - 1)` by `log |s.im|`.
   have hmid_bd : ‖(N : ℂ) ^ (1 - s) / (s - 1)‖ ≤ 1 * Real.log |s.im| := by
     have hN1 := hc.one_le
@@ -852,8 +814,11 @@ public theorem norm_deriv_riemannZeta_le_of_re_ge {s : ℂ} (ht : 3 ≤ |s.im|)
       exact mul_le_mul (le_trans (Real.log_le_log hn0 (by exact_mod_cast hmem.right)) hlogN_le)
         (rpow_neg_re_le_two_div hmem.left hmem.right hc.rpow_le_two)
         (Real.rpow_nonneg (le_of_lt hn0) _) (le_of_lt hlogt0)
+    have hharm : ∑ n ∈ Finset.Icc 1 N, (1 : ℝ) / (n : ℝ) ≤ 1 + Real.log (N : ℝ) := by
+      simpa only [harmonic_eq_sum_Icc, Rat.cast_sum, Rat.cast_inv, Rat.cast_natCast, one_div]
+        using harmonic_le_one_add_log N
     nlinarith [norm_sum_le (Finset.Icc 1 N) (fun n : ℕ => (Real.log n : ℂ) * (n : ℂ) ^ (-s)),
-      harmonic_sum_le_one_add_log hc.one_le, hg.log_gt_one]
+      hharm, hg.log_gt_one]
   -- 2. Bound the two differentiated pole terms and the undifferentiated tail integral.
   have hb2 : ‖(N : ℂ) ^ (1 - s) * (Real.log N : ℂ) / (s - 1)‖ ≤ (Real.log |s.im|) ^ 2 := by
     rw [norm_div, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hlogN_nn]
