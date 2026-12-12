@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
@@ -214,48 +213,6 @@ theorem Clause.falsityPoly_toFormula [DecidableEq V] (c : Clause V) :
 theorem Clause.falsityPoly_toFormula_of_nodup [DecidableEq V] {c : Clause V} (hc : c.Nodup) :
     c.toFormula.falsityPoly R = c.toBoolPoly R := by
   rw [Clause.falsityPoly_toFormula, hc.dedup]
-
-private theorem mem_atoms_imps {Δ : List (Frege.Formula V)} {ψ : Frege.Formula V} {v : V} :
-    v ∈ (Frege.Formula.imps Δ ψ).atoms ↔ (∃ δ ∈ Δ, v ∈ δ.atoms) ∨ v ∈ ψ.atoms := by
-  induction Δ with
-  | nil => simp
-  | cons δ Δ ih =>
-    simp only [Frege.Formula.imps_cons, Frege.Formula.imp, Proposition.atoms, List.mem_append,
-      ih, List.mem_cons]
-    constructor
-    · rintro (h | ⟨δ', hδ', hv⟩ | h)
-      · exact Or.inl ⟨δ, Or.inl rfl, h⟩
-      · exact Or.inl ⟨δ', Or.inr hδ', hv⟩
-      · exact Or.inr h
-    · rintro (⟨δ', rfl | hδ', hv⟩ | h)
-      · exact Or.inl hv
-      · exact Or.inr (Or.inl ⟨δ', hδ', hv⟩)
-      · exact Or.inr (Or.inr h)
-
-private theorem mem_atoms_toFormula_iff [DecidableEq V] {c : Clause V} {v : V} :
-    v ∈ c.toFormula.atoms ↔ ∃ b : Bool, (v, b) ∈ c := by
-  rw [Clause.toFormula, mem_atoms_imps]
-  simp only [List.mem_map, Proposition.atoms, List.not_mem_nil, or_false, List.mem_dedup]
-  constructor
-  · rintro ⟨_, ⟨⟨u, b⟩, hmem, rfl⟩, hv⟩
-    cases b with
-    | false =>
-      have huv : v = u := by
-        simpa [Literal.negFormula, Frege.Formula.var, Proposition.atoms] using hv
-      exact ⟨false, huv ▸ hmem⟩
-    | true =>
-      have huv : v = u := by
-        simpa [Literal.negFormula, Frege.Formula.var, Proposition.neg, Proposition.atoms] using hv
-      exact ⟨true, huv ▸ hmem⟩
-  · rintro ⟨b, hmem⟩
-    refine ⟨Literal.negFormula (v, b), ⟨(v, b), hmem, rfl⟩, ?_⟩
-    cases b <;> simp [Literal.negFormula, Frege.Formula.var, Proposition.neg, Proposition.atoms]
-
-private theorem notMem_cnf_vars_of_forall_toFormula [DecidableEq V] {φ : CNF V} {v : V}
-    (h : ∀ γ ∈ φ.map Clause.toFormula, v ∉ γ.atoms) : v ∉ φ.vars := by
-  rw [CNF.mem_vars]
-  rintro ⟨c, hc, b, hmem⟩
-  exact h c.toFormula (List.mem_map.2 ⟨c, hc, rfl⟩) (mem_atoms_toFormula_iff.2 ⟨b, hmem⟩)
 
 end Translations
 
@@ -1232,9 +1189,6 @@ private def AxiomCompiled [DecidableEq V] (φ : CNF V) (F : List (MvPolynomial V
 /-- Shared compiler for binary schemas whose falsity polynomial is `b * (a * (1 - a))`
 (or `(1 - b) * (a * (1 - a))` when `negateVal = true`), covering `k`, `andElimL`, `andElimR`,
 `orIntroL`, and `orIntroR`. -/
-private theorem prop_size_pos (A : Proposition V) : 1 ≤ A.size := by
-  cases A <;> simp [Proposition.size]
-
 private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
@@ -1247,7 +1201,7 @@ private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPo
       (if negateVal then 1 - aeval ρ (B.truthPoly R) else aeval ρ (B.truthPoly R)) *
         (aeval ρ (A.truthPoly R) * (1 - aeval ρ (A.truthPoly R)))) :
     AxiomCompiled φ F boundDeg st ρ env ψ := by
-  have hApos := prop_size_pos A
+  have hApos := Frege.Formula.one_le_size A
   obtain ⟨st₁, e₁, env₁, rA, hn₁, he₁, hp₁, hd₁, hu₁, _, hlA, hsA, hbdA⟩ :=
     compileProp hboolF boundDeg st ρ env henv hunbound A
   obtain ⟨st₂, e₂, env₂, rB, hn₂, he₂, hp₂, hd₂, hu₂, hvB, _, _, hbdB⟩ :=
@@ -1510,7 +1464,7 @@ private theorem compileEF_hyp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
   obtain ⟨st', ext, wc, hnc, hlin_c, hsub_c, _⟩ := hclause st e₀ c hc
   have hρc : aeval ρ (c.toFormula.falsityPoly R) = c.toFormula.falsityPoly R := by
     have hcongr : ∀ u ∈ c.toFormula.atoms, ρ u = X u := fun u hu => by
-      obtain ⟨b, hb⟩ := mem_atoms_toFormula_iff.1 hu
+      obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hu
       exact hρφ u (CNF.mem_vars.2 ⟨c, hc, b, hb⟩)
     rw [Proposition.aeval_falsityPoly_congr hcongr, aeval_X_left_apply]
   refine ⟨st', e₀.trans ext, ρ, liftEnv ext env, Fin.cases wc (fun k => ext.lift (out k)),
@@ -1519,7 +1473,7 @@ private theorem compileEF_hyp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
       (fun k' => by
         simpa only [Fin.cases_succ, ext.eval_lift, List.get_eq_getElem, Fin.val_succ,
           List.getElem_cons_succ] using hinv k') k⟩
-  · have hpos := prop_size_pos c.toFormula
+  · have hpos := Frege.Formula.one_le_size c.toFormula
     simp only [Frege.proofSize_cons]
     omega
   · intro u hu
@@ -1582,7 +1536,7 @@ private theorem compileEF_mp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomia
       (fun k' => by
         simpa only [Fin.cases_succ, ext.eval_lift, List.get_eq_getElem, Fin.val_succ,
           List.getElem_cons_succ] using hinv k') k⟩
-  · have hpos := prop_size_pos χ
+  · have hpos := Frege.Formula.one_le_size χ
     simp only [Frege.proofSize_cons]
     omega
   · intro u hu
@@ -1638,7 +1592,9 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
     (hvL : ∀ χ ∈ L, v ∉ χ.atoms) (ih : EFCompiled φ F st₀ L) :
     EFCompiled φ F st₀ (Frege.Formula.iff (Frege.Formula.var v) ψ :: L) := by
   obtain ⟨st, e₀, ρ, env, out, hn, henv, hρφ, hdom, hub, hinv⟩ := ih
-  have hvφ : v ∉ φ.vars := notMem_cnf_vars_of_forall_toFormula hvΓ
+  have hvφ : v ∉ φ.vars := fun h =>
+    let ⟨γ, hγ, hvγ⟩ := CNF.exists_mem_atoms_map_toFormula.2 h
+    hvΓ γ hγ hvγ
   obtain ⟨st₁, e₁, env₁, rψ, hn₁, henv₁, _, hdom₁, hub₁, hv_val, hv_blin, hv_bsub, _⟩ :=
     compileProp hboolF false st ρ env henv hub ψ
   let tψ : MvPolynomial V R := aeval ρ (ψ.truthPoly R)
@@ -1724,12 +1680,12 @@ private theorem compileFrege_hyp [DecidableEq V] {φ : CNF V} {F : List (MvPolyn
   obtain ⟨st', ext, wc, hnc, hlin_c, hsub_c, hdeg_c⟩ := hclause st e₀ c hc
   have hρc : aeval ρ (c.toFormula.falsityPoly R) = c.toFormula.falsityPoly R := by
     have hcongr : ∀ u ∈ c.toFormula.atoms, ρ u = X u := fun u hu => by
-      obtain ⟨b, hb⟩ := mem_atoms_toFormula_iff.1 hu
+      obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hu
       simp [ρ, CNF.mem_vars.2 ⟨c, hc, b, hb⟩]
     rw [Proposition.aeval_falsityPoly_congr hcongr, aeval_X_left_apply]
   refine ⟨st', e₀.trans ext, liftEnv ext env, Fin.cases wc (fun k => ext.lift (out k)),
     ?_, envOK_lift ext henv, fun k => ?_⟩
-  · have hpos := prop_size_pos c.toFormula
+  · have hpos := Frege.Formula.one_le_size c.toFormula
     simp only [Frege.proofSize_cons]
     omega
   · refine Fin.cases ⟨hlin_c, hsub_c.trans hρc.symm, hdeg_c.trans (by omega)⟩ (fun k' => ?_) k
@@ -1802,7 +1758,7 @@ private theorem compileFrege_mp [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
     total_degree [hev, Frege.proofSize_cons, hbdχ rfl]
   refine ⟨st₄, e₀.trans ext, liftEnv eTail env₁, Fin.cases w₄ (fun k => ext.lift (out k)),
     ?_, envOK_lift eTail henv₁, fun k => ?_⟩
-  · have hpos := prop_size_pos χ
+  · have hpos := Frege.Formula.one_le_size χ
     simp only [Frege.proofSize_cons]
     omega
   · refine Fin.cases ⟨hlin_new, hsub_new, hdeg_new⟩ (fun k' => ?_) k

@@ -849,7 +849,6 @@ private theorem computableInLogSpace_headerInfo :
     (fun x => by
       change headerQM.halted (headerQM.runFrom _ headerQM.init (time x)) = true
       rw [(hrun x).run_eq]; rfl)
-    (fun x t ht => (hrun x).not_halted t ht)
     (fun x => by
       rw [QueryMachine.output_eq_finish_of_emit_nil _ _ (fun _ => rfl)]
       change encHeaderInfo (headerInfoOf x) =

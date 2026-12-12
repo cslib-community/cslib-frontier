@@ -9,6 +9,8 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.FiniteVariable
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.AndLowerBound
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.DisjCompLowerBounds
 import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
 import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.CountingInvariance
 import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.SupportTheorem
@@ -35,7 +37,12 @@ register_result "nisan-free-constants-formula-abp-lower-bound" where
   topic := "algebraic complexity"
   sources := [
     { paper := Nisan1991NonCommutative, theorem := unverified, locator := unverified },
-    { paper := Saptharishi2026Survey, theorem := unverified, locator := unverified }
+    { paper := Saptharishi2026Survey,
+      theorem := "Chapter chap:evalDim (The Partial Derivative Matrix), Theorem \
+        thm:nis-noncomm-abp and unnumbered theorem for Doub_d / Pal_d (homogeneous ABP rank \
+        lower bound only; does not cover det/perm weak equivalence or free-constants formula \
+        compilation)",
+      locator := "GitHub rev af95c539, chap_PDM.tex (SHA-256 ea707ee0), L35–L40 & L70–L81" }
   ]
   theorems := [
     Cslib.Circuits.Formula.exists_labelledBP_of_leafSize,
@@ -55,7 +62,10 @@ register_result "nisan-free-constants-formula-abp-lower-bound" where
     2^n ≤ F.leafSize + 1 for every formula weakly equivalent to noncommPermanent K n or \
     cayleyDeterminant K n, and n^m + 1 ≤ F.leafSize for palindrome K (Fin n) m and doubled K \
     (Fin n) m (n, m ≥ 1). Complements nisan-noncommutative-formula-abp and \
-    nisan-noncommutative-determinant-permanent (which count constant leaves as well)."
+    nisan-noncommutative-determinant-permanent (which count constant leaves as well). Kept at \
+    .recorded because Saptharishi2026Survey chap_PDM.tex only covers the homogeneous ABP rank \
+    bound for Doub_d / Pal_d, while Nisan1991NonCommutative (covering det/perm weak equivalence \
+    and formula compilation) is paywalled/uninspected."
 
 register_result "finite-variable-fo-dag-circuit-compilation" where
   title := "Variable-count-aware DAG compilation of FO^v and FO^v[arb] into constant-depth \
@@ -457,6 +467,49 @@ register_result "gal-razborov-monotone-span-program-rank-bounds" where
     the super-polynomial monotone formula lower bound, and Razborov's 4N upper bound on the \
     two-sided witness-matrix rank ratio via an ℕ-valued submodular complexity measure ceiling."
 
+register_result "alman-chattopadhyay-williams-and-sparsity-lower-bound" where
+  title := "Alman–Chattopadhyay–Williams: basis-independent AND_m sparsity–degree–error lower bound"
+  topic := "circuit complexity"
+  sources := [
+    { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorems 3 and 16",
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, pp. 3:4, 3:9" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_andBool
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_sparsity_degree_error_tradeoff,
+    Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_degree_error_lb
+  ]
+  review := .recorded
+  scope := "Over every commutative ring R and every distinct Boolean basis a ≠ b : R (encoding \
+    false ↦ a, true ↦ b), for every real d and every e > 0, there exists c ≥ 1 such that for all \
+    sufficiently large m, andBool m has no R-probabilistic polynomial simultaneously achieving \
+    sparsity ≤ 2^(d * m / c), degree ≤ m / c, and worst-case error ≤ 2^(-e * m / c). Also \
+    records the finite tradeoff and unbounded-sparsity degree lower bound for D < m."
+
+register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" where
+  title := "Alman–Chattopadhyay–Williams: degree-free DISJ_n and COMP_n sparsity–error lower bounds"
+  topic := "circuit complexity"
+  sources := [
+    { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorems 4 and 5",
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, p. 3:4" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_disjBool,
+    Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_compBool
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.disjBool_sparsity_error_tradeoff
+  ]
+  review := .recorded
+  scope := "Over every commutative ring R with Boolean basis {0, b} (0 representing false and \
+    any nonzero b ≠ 0 representing true), for every scaling function f : ℝ → ℝ, every real d, and \
+    every e > 0, there exists c ≥ 1 such that for all sufficiently large n, neither disjBool n nor \
+    compBool n admits an R-probabilistic polynomial (of arbitrary degree) simultaneously achieving \
+    sparsity ≤ f c * 2^(d * n / c) and worst-case error ≤ f c / 2^(e * n / c). Also records the \
+    finite DISJ_n sparsity–error tradeoff for 1 ≤ r ≤ k ≤ n."
+
 register_result "all-field-equality-lifting-monotone-span-program-gen" where
   title := "All-field equality-gadget rank lifting and 2^((1/2) n^(1/4)) monotone span program \
     lower bound for GEN_n"
@@ -465,8 +518,10 @@ register_result "all-field-equality-lifting-monotone-span-program-gen" where
     { paper := Gal2001, theorem := unverified, locator := unverified },
     { paper := Bennett1989, theorem := unverified, locator := unverified },
     { paper := Cook1974, theorem := unverified, locator := unverified },
-    { paper := Nordstrom2015Survey, theorem := "Theorem 4.8",
-      locator := "manuscript version of 25 March 2015, Theorem 4.8 (pyramids)" }
+    { paper := Nordstrom2015Survey,
+      theorem := "Section 4.3 Theorem 4.8 (Cook pyramid black-pebbling lower bound ingredient \
+        only; does not cover span programs or equality lifting)",
+      locator := "PebblingSurveyTMP.pdf (25 Mar 2015, SHA-256 9fe79725), §4.3 p. 17" }
   ]
   theorems := [
     Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_ge,
@@ -486,4 +541,7 @@ register_result "all-field-equality-lifting-monotone-span-program-gen" where
     Nullstellensatz dual on the height-h pyramid (using Cook's pyramid lower bound, Nordström \
     Theorem 4.8) and Gál's Hadamard-rank criterion to prove \
     2^((1/2) * n^(1/4)) ≤ P.size for every monotone span program separating GenReachable n at \
-    every n ≥ 6561."
+    every n ≥ 6561. Kept at .recorded because Nordstrom2015Survey only covers the pyramid \
+    pebbling ingredient (Theorem 4.8, p. 17), while the core all-field Nullstellensatz-to-MSP \
+    lifting framework (Robere–Pitassi–Rossman–Cook 2016, Pitassi–Robere 2018) and paywalled \
+    Gal2001 / Bennett1989 / Cook1974 were not inspected."

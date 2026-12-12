@@ -62,6 +62,7 @@ theorem Xofs.keyGen_withDigestRegister (H : Xofs) (s : Level)
   · exact fun _ hx => off _ _ (hx ▸ by cases s <;> decide)
 
 /-- Digest bits at a raw commitment-length input, in SHAKE's little-endian order. -/
+@[expose]
 def Xofs.readDigestRegister (H : Xofs) (s : Level) (x : BitString s.commitmentInputBits) :
     BitString (8 * digestBytes s) :=
   H.readPrefixRegister s.commitmentInputBits (digestBytes s) x
@@ -129,12 +130,14 @@ theorem Xofs.commitmentDigest_withDigestRegister (H : Xofs) (s : Level)
 
 /-- The digest address decoded from a coherent device input. Queries at other lengths,
 at malformed addresses and to SHAKE128 ignore the loaded digest. -/
+@[expose]
 def Xofs.digestLookup (s : Level) {a : ℕ} (x : BitString (a + 2)) :
     BitString s.commitmentInputBits :=
   Xofs.prefixLookup s.commitmentInputBits x
 
 /-- Compute the native SHAKE response using one loaded digest. The same raw query decoder
 handles both variants, shorter requests, suffixes and missing delimiters. -/
+@[expose]
 def Xofs.digestResponse (H : Xofs) (s : Level) (a b : ℕ) (x : BitString (a + 2))
     (v : BitString (8 * digestBytes s)) : BitString (8 * b) :=
   (H.withDigestRegister s fun _ => v).queryTable a b x

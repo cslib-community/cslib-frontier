@@ -1,0 +1,322 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
+import CslibFrontier.Probability.PMF.UniformImage
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+
+/-!
+# Secret sharing from nonextractable randomness
+
+The three-key construction of [Aggarwal2026STOC], Section 3, separates perfect two-party secret
+sharing from deterministic extraction. Keys at each index are central, left, or right. A source
+chooses either the central key or both side keys independently at every index, then samples
+uniformly from the resulting set. The source choice is arbitrary, rather than randomized.
+
+The algebraic construction below uses an arbitrary field and subtraction. In characteristic two
+the supported branch rules agree with equation (1). In Section 3.2, the fourth branch sends
+tagged copies of the central shares. Here the fourth branch sends the ordinary central shares.
+Both versions reconstruct on that branch, and every allowed source gives it zero mass.
+
+The existing `SecretSharing.Scheme` bundles a fixed random generator. Here the dealer must work
+with every distribution in an allowed source class, so the results quantify directly over the
+sharing maps and these source PMFs. No parallel scheme interface is introduced.
+
+## Main definitions
+
+* `Key`, `Share`, `keys`, `source`: key/share alphabets and the flat source class.
+* `first`, `second`, `reconstruct`: the algebraic sharing maps and joint reconstruction.
+* `PaddedKey`, `paddedSource`: padding to the power-of-two ambient key alphabet.
+
+## Main results
+
+* `perfect_privacy`: each single-share distribution is independent of the secret.
+* `no_bit_extractor`: every deterministic extractor has error at least `1/6` on some source.
+* `sharing_at_bit_size`: exact alphabet sizes, entropy, reconstruction, privacy and extraction
+  obstruction at each admissible field cardinality.
+
+## References
+
+* [D. Aggarwal, *Secret Sharing Despite Non-Extractable Randomness*][Aggarwal2026STOC],
+  Theorem 1.1 and Section 3, submission PDF pp. 2 and 6–7.
+-/
+
+public section
+
+open Cslib.Probability
+open scoped Cslib.Probability.PMF
+
+namespace Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
+
+/-- The central, left, and right branch of the construction. -/
+inductive Branch
+  | central | left | right
+  deriving DecidableEq
+
+instance : Fintype Branch :=
+  ⟨{.central, .left, .right}, fun b => by cases b <;> simp⟩
+
+/-- A key records its branch and field index. -/
+abbrev Key (V : Type*) := OddSources.Key Branch V
+
+/-- A share is either an ordinary field element or a tagged index. -/
+abbrev Share (V : Type*) := Sum V V
+
+variable {V : Type*}
+
+/-- The source contains the central key on `T` and both side keys outside `T`. -/
+abbrev keys [Fintype V] [DecidableEq V] (T : Finset V) : Finset (Key V) :=
+  OddSources.keys {Branch.central} T
+
+/-- There are between one and two source keys per index. -/
+theorem card_keys [Fintype V] [DecidableEq V] (T : Finset V) :
+    (keys T).card = 2 * Fintype.card V - T.card := by
+  have hc : Fintype.card Branch = 3 := by decide
+  have ht := Finset.card_le_univ T
+  rw [keys, OddSources.card_keys, Finset.card_singleton, hc]
+  omega
+
+theorem keys_nonempty [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) :
+    (keys T).Nonempty :=
+  OddSources.keys_nonempty {Branch.central} (by decide) (by decide) T
+
+/-- The allowed flat source indexed by `T`. -/
+noncomputable abbrev source [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) : PMF (Key V) :=
+  OddSources.source {Branch.central} (by decide) (by decide) T
+
+/-- First share of the three-key scheme. -/
+@[expose] def first [Field V] (m : V) : Key V → Share V :=
+  OddSources.taggedAffine .right 1 m
+
+/-- Second share of the three-key scheme. -/
+@[expose] def second [Field V] (α m : V) : Key V → Share V :=
+  OddSources.taggedAffine .left α m
+
+/-- Reconstruction; the two-tag branch never occurs under the sharing map. -/
+@[expose] def reconstruct [Field V] (α : V) : Share V → Share V → V
+  | .inl x, .inl y => (α * x - y) / (α - 1)
+  | .inl x, .inr i => x - i
+  | .inr i, .inl y => y - α * i
+  | .inr _, .inr _ => 0
+
+/-- Perfect correctness, including keys outside any particular allowed source. -/
+theorem reconstruct_shares [Field V] {α : V} (hα : α ≠ 1) (m : V) (k : Key V) :
+    reconstruct α (first m k) (second α m k) = m := by
+  rcases k with ⟨b, i⟩
+  cases b <;> simp only [first, second, OddSources.taggedAffine, reduceCtorEq,
+    ite_true, ite_false, one_mul, reconstruct]
+  · apply (div_eq_iff (sub_ne_zero.mpr hα)).mpr
+    ring
+  · ring
+  · ring
+
+/-- The number of source keys is at least the number of indices. -/
+theorem card_le_card_keys [Fintype V] [DecidableEq V] (T : Finset V) :
+    Fintype.card V ≤ (keys T).card := by
+  rw [card_keys]
+  have := Finset.card_le_univ T
+  omega
+
+/-- Every source has min-entropy at least the logarithm of the field size. -/
+theorem source_minEntropy [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) :
+    Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy (source T) := by
+  rw [source, OddSources.source, PMF.minEntropy_uniformOfFinset]
+  exact Real.logb_le_logb_of_le (by norm_num)
+    (by exact_mod_cast Fintype.card_pos (α := V))
+    (by exact_mod_cast card_le_card_keys T)
+
+/-- A field with at least three elements admits a valid nonzero slope different from one. -/
+theorem exists_slope [Field V] [Fintype V]
+    (hcard : 2 < Fintype.card V) : ∃ α : V, α ≠ 0 ∧ α ≠ 1 := by
+  classical
+  by_contra h
+  push Not at h
+  have hsub : (Finset.univ : Finset V) ⊆ {0, 1} := by
+    intro α _
+    by_cases hα : α = 0
+    · simp [hα]
+    · simp [h α hα]
+  have hle := Finset.card_le_card hsub
+  have hpair : ({0, 1} : Finset V).card = 2 := by simp
+  rw [Finset.card_univ, hpair] at hle
+  omega
+
+/-- A single share has exactly the same distribution for every message. -/
+theorem perfect_privacy [Field V] [Fintype V] [DecidableEq V]
+    (T : Finset V) {α : V} (hα : α ≠ 0) (m m' : V) :
+    (source T).map (first m) = (source T).map (first m') ∧
+      (source T).map (second α m) = (source T).map (second α m') :=
+  ⟨OddSources.taggedAffine_privacy {Branch.central} (by decide)
+      (tag := .right) (by decide) (by decide) T one_ne_zero m m',
+    OddSources.taggedAffine_privacy {Branch.central} (by decide)
+      (tag := .left) (by decide) (by decide) T hα m m'⟩
+
+/-- Every deterministic bit extractor has error at least `1 / 6` on an allowed flat source.
+This is the three-branch case of the common odd-branch obstruction. -/
+theorem no_bit_extractor [Fintype V] [DecidableEq V] [Nonempty V]
+    (ext : Key V → Bool) :
+    ∃ T : Finset V, (1 : ℝ) / 6 ≤
+      dist ((source T).map ext) (PMF.uniformOfFintype Bool) := by
+  classical
+  have hc : Fintype.card Branch = 3 := by decide
+  obtain ⟨T, hT⟩ := OddSources.no_bit_extractor
+    ({Branch.central} : Finset Branch) (by decide) (by decide) (by decide) ext
+  rw [hc] at hT
+  exact ⟨T, by norm_num at hT ⊢; exact hT⟩
+
+/-- The source-class separation: one fixed scheme is perfectly correct and perfectly private
+for every source, while each deterministic bit extractor fails on one of those sources.
+The finite-field formulation is Section 3 of [Aggarwal2026STOC], before the bit encoding
+in §3.2. -/
+theorem sharing_without_extraction [Field V] [Fintype V] [DecidableEq V]
+    (hcard : 2 < Fintype.card V) :
+    ∃ α : V, (∀ m k, reconstruct α (first m k) (second α m k) = m) ∧
+      (∀ T m m', (source T).map (first m) = (source T).map (first m') ∧
+        (source T).map (second α m) = (source T).map (second α m')) ∧
+      (∀ T : Finset V, Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy (source T)) ∧
+      (∀ ext : Key V → Bool, ∃ T, (1 : ℝ) / 6 ≤
+        dist ((source T).map ext) (PMF.uniformOfFintype Bool)) := by
+  obtain ⟨α, hα0, hα1⟩ := exists_slope hcard
+  exact ⟨α, reconstruct_shares hα1, fun T m m' => perfect_privacy T hα0 m m',
+    source_minEntropy, no_bit_extractor⟩
+
+/-- A fourth, unused branch gives the ambient key alphabet of Section 3.2. -/
+abbrev PaddedKey (V : Type*) := OddSources.Key (Option Branch) V
+
+/-- Include the three used branches in the four-branch ambient key alphabet. -/
+def pad (k : Key V) : PaddedKey V := ⟨some k.branch, k.index⟩
+
+/-- Padding the branch leaves the field index unchanged. -/
+theorem pad_index (k : Key V) : (pad k).index = k.index := by rw [pad]
+
+/-- Padding retains the original branch as a used branch of the larger alphabet. -/
+theorem pad_branch (k : Key V) : (pad k).branch = some k.branch := by rw [pad]
+
+/-- Distinct original keys remain distinct after padding. -/
+theorem pad_injective : Function.Injective (pad : Key V → PaddedKey V) := by
+  rintro ⟨b, i⟩ ⟨b', i'⟩ h
+  simpa [pad] using h
+
+/-- Allowed keys in the ambient four-branch alphabet; the fourth branch has zero mass. -/
+def paddedKeys [Fintype V] [DecidableEq V] (T : Finset V) : Finset (PaddedKey V) :=
+  (keys T).image pad
+
+/-- The allowed padded keys are precisely the images of their unpadded source keys. -/
+theorem paddedKeys_eq_image [Fintype V] [DecidableEq V] (T : Finset V) :
+    paddedKeys T = (keys T).image pad := by rw [paddedKeys]
+
+/-- A flat source on the four-branch key alphabet. -/
+noncomputable def paddedSource [Fintype V] [DecidableEq V] [Nonempty V]
+    (T : Finset V) : PMF (PaddedKey V) :=
+  PMF.uniformOfFinset (paddedKeys T) ((keys_nonempty T).image pad)
+
+/-- Every padded source has at least one allowed key. -/
+theorem paddedKeys_nonempty [Fintype V] [DecidableEq V] [Nonempty V]
+    (T : Finset V) : (paddedKeys T).Nonempty :=
+  (keys_nonempty T).image pad
+
+/-- Padding preserves the number of allowed keys. -/
+theorem card_paddedKeys [Fintype V] [DecidableEq V] (T : Finset V) :
+    (paddedKeys T).card = 2 * Fintype.card V - T.card := by
+  rw [paddedKeys, Finset.card_image_of_injective _ pad_injective, card_keys]
+
+/-- The padded source is uniform on precisely its allowed keys. -/
+theorem paddedSource_eq_uniform [Fintype V] [DecidableEq V] [Nonempty V]
+    (T : Finset V) :
+    paddedSource T = PMF.uniformOfFinset (paddedKeys T) (paddedKeys_nonempty T) := by
+  rw [paddedSource]
+
+/-- Padding is an injective re-encoding of the actual uniform source. -/
+theorem paddedSource_eq_map [Fintype V] [DecidableEq V] [Nonempty V]
+    (T : Finset V) : paddedSource T = (source T).map pad := by
+  classical
+  exact (PMF.map_uniformOfFinset_of_injOn (keys T) (keys_nonempty T) pad_injective.injOn).symm
+
+/-- Perfect reconstruction also holds on the unused fourth branch. -/
+@[expose] def paddedFirst [Field V] (m : V) (k : PaddedKey V) : Share V :=
+  first m ⟨k.branch.getD .central, k.index⟩
+
+/-- The unsupported fourth branch sends the untagged central share. -/
+@[expose] def paddedSecond [Field V] (α m : V) (k : PaddedKey V) : Share V :=
+  second α m ⟨k.branch.getD .central, k.index⟩
+
+/-- Correctness on the complete four-branch key alphabet. -/
+theorem reconstruct_paddedShares [Field V] {α : V} (hα : α ≠ 1)
+    (m : V) (k : PaddedKey V) :
+    reconstruct α (paddedFirst m k) (paddedSecond α m k) = m :=
+  reconstruct_shares hα m _
+
+/-- Both padded marginals are exactly message independent. -/
+theorem padded_perfect_privacy [Field V] [Fintype V] [DecidableEq V]
+    (T : Finset V) {α : V} (hα : α ≠ 0) (m m' : V) :
+    (paddedSource T).map (paddedFirst m) = (paddedSource T).map (paddedFirst m') ∧
+      (paddedSource T).map (paddedSecond α m) =
+        (paddedSource T).map (paddedSecond α m') := by
+  simpa only [paddedSource_eq_map, PMF.map_comp, Function.comp_def, pad,
+    paddedFirst, paddedSecond, Option.getD_some] using perfect_privacy T hα m m'
+
+/-- The padded flat source retains the min-entropy lower bound. -/
+theorem paddedSource_minEntropy [Fintype V] [DecidableEq V] [Nonempty V]
+    (T : Finset V) : Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy (paddedSource T) := by
+  change Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy
+    (PMF.uniformOfFinset ((keys T).image pad) ((keys_nonempty T).image pad))
+  rw [PMF.minEntropy_uniformOfFinset, Finset.card_image_of_injective _ pad_injective]
+  simpa only [source, OddSources.source, PMF.minEntropy_uniformOfFinset] using
+    source_minEntropy T
+
+/-- No extractor on the full ambient key alphabet can evade the lower bound. -/
+theorem padded_no_bit_extractor [Fintype V] [DecidableEq V] [Nonempty V]
+    (ext : PaddedKey V → Bool) :
+    ∃ T : Finset V, (1 : ℝ) / 6 ≤
+      dist ((paddedSource T).map ext) (PMF.uniformOfFintype Bool) := by
+  obtain ⟨T, hT⟩ := no_bit_extractor (ext ∘ pad)
+  exact ⟨T, by simpa only [paddedSource_eq_map, PMF.map_comp] using hT⟩
+
+/-- The ambient key and share alphabet sizes are exactly those of Theorem 1.1. -/
+theorem alphabet_cardinalities [Fintype V] {b : ℕ} (hV : Fintype.card V = 2 ^ b) :
+    Fintype.card (PaddedKey V) = 2 ^ (b + 2) ∧
+      Fintype.card (Share V) = 2 ^ (b + 1) := by
+  have hbranch : Fintype.card Branch = 3 := by decide
+  simp [PaddedKey, Share, OddSources.card_key, Fintype.card_option, Fintype.card_sum,
+    hbranch, hV, pow_add]
+  constructor <;> omega
+
+/-- Exact alphabet sizes and the source-class separation of [Aggarwal2026STOC], Theorem 1.1.
+The alphabets are finite-field alphabets of the indicated cardinalities, before choosing
+bijections to bit strings. The constant field-operation bound is proved in
+`CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.FieldOps`. -/
+theorem sharing_at_bit_size [Field V] [Fintype V] [DecidableEq V]
+    {b : ℕ} (hb : 2 ≤ b) (hV : Fintype.card V = 2 ^ b) :
+    Fintype.card (PaddedKey V) = 2 ^ (b + 2) ∧
+      Fintype.card (Share V) = 2 ^ (b + 1) ∧
+      ∃ α : V,
+        (∀ m k, reconstruct α (paddedFirst m k) (paddedSecond α m k) = m) ∧
+        (∀ T m m', (paddedSource T).map (paddedFirst m) =
+          (paddedSource T).map (paddedFirst m') ∧
+          (paddedSource T).map (paddedSecond α m) =
+            (paddedSource T).map (paddedSecond α m')) ∧
+        (∀ T : Finset V, (b : ℝ) ≤ PMF.minEntropy (paddedSource T)) ∧
+        (∀ ext : PaddedKey V → Bool, ∃ T, (1 : ℝ) / 6 ≤
+          dist ((paddedSource T).map ext) (PMF.uniformOfFintype Bool)) := by
+  have hcard : 2 < Fintype.card V := by
+    rw [hV]
+    have hpow : 2 ^ 2 ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) hb
+    omega
+  obtain ⟨α, hα0, hα1⟩ := exists_slope hcard
+  obtain ⟨hk, hs⟩ := alphabet_cardinalities hV
+  refine ⟨hk, hs, α, reconstruct_paddedShares hα1,
+    fun T m m' => padded_perfect_privacy T hα0 m m', ?_, padded_no_bit_extractor⟩
+  intro T
+  have hent := paddedSource_minEntropy T
+  rw [hV, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num), mul_one] at hent
+  exact hent
+
+end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness

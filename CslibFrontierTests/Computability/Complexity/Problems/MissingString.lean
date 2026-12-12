@@ -180,3 +180,11 @@ example :
   exact ⟨T, fun x => (hdep x).trans (by decide),
     hF (fun j x => if h : j.val < 4 then x ⟨j.val, h⟩ else !x ⟨j.val - 4, by omega⟩),
     hF (fun j x => if h : j.val < 4 then x ⟨j.val, h⟩ ^^ x 0 else true)⟩
+
+/-- Cross-module definitional unfolding checks for `greedyMissingTree` and `localMissingBitTree`:
+`rfl` must reduce both trees without needing `import all`. -/
+example :
+    (greedyMissingTree 2 2).depth ≤ 4 ∧
+    (localMissingBitTree 8 7 1 0).depth ≤ 20 ∧
+    localMissingString 2 2 1 (fun _ _ => false) 0 = false :=
+  ⟨by decide, by decide, rfl⟩

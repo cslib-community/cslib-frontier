@@ -68,6 +68,7 @@ open Probability Turing.MultiTapeTM
 Phase 1 makes no query, chooses `(msg₀ n pk, msg₁ n pk)` and saves the public key `pk` as its
 state. Phase 2 queries the decryption oracle once on `maul n pk ct` and outputs whether the reply
 is `target n pk`; it reads only a reply prefix one bit longer than `target n pk`. -/
+@[expose]
 def maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
     CCA2AdversaryOf Msg where

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -112,7 +111,7 @@ theorem realizesBounded_bindTailSlot :
     first | fits | omega
 
 /-- Push physical block `P` onto the unreserved-block stack in `blkReg` / `hdrReg`. -/
-def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, P) => do
     let ulen ← Memory.read (L.hdrBase + 1)
     wrBlkArrProg (L, (4 * P, 0))
@@ -167,7 +166,7 @@ theorem realizesBounded_unresPush :
 
 /-- Allocate a tail-block ID (popping `freeTbStack` or advancing `tbHighWater`) for `P`
 (`cost ≤ 12`). -/
-def allocTbForProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def allocTbForProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, P) => do
     let ft ← Memory.read (L.hdrBase + 3)
     if 0 < ft then
@@ -728,12 +727,35 @@ def rawPostAppendMetaProg : BlockPoolLayout × ℕ → Memory.Prog Unit
     else
       rawPostAppendRollProg (L, bFull)
 
+/-- Defining equation for `rawPostAppendMetaProg` in terms of public layout primitives. -/
+theorem rawPostAppendMetaProg_eq (L : BlockPoolLayout) (b : ℕ) :
+    rawPostAppendMetaProg (L, b) =
+      (do
+        let nSide ← Memory.read (L.hdrBase + 0)
+        let tbTop ← rdBlkArrProg (L, 4 * (nSide / L.K) + 2)
+        let r_b ← rdBktMetaProg (L, L.bktStride * b + 1)
+        let hd_b ← rdBktMetaProg (L, L.bktStride * b + 2)
+        let bFull := nSide / L.K
+        let rem := nSide % L.K
+        let t_new := tbTop * L.K + rem
+        let rk_new := (hd_b + r_b) % (6 * L.K)
+        bindTailSlotProg (L, (b, (rk_new, t_new)))
+        Memory.write (L.hdrBase + 0) (nSide + 1)
+        wrBktMetaProg (L, (L.bktStride * b + 1, r_b + 1))
+        if rem + 1 < L.K then
+          pure ()
+        else do
+          unresPushProg (L, bFull)
+          allocTbForProg (L, bFull + 1)
+          wrBlkArrProg (L, (4 * (bFull + 1), 0))) := by
+  simp only [rawPostAppendMetaProg, rawPostAppendReadProg, rawPostAppendRollProg,
+    bind_assoc, pure_bind]
+
 /-- Safety precondition for `rawPostAppendMetaProg` realization. -/
 @[expose] def RawPostAppendMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (L, b), s =>
     ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
-      bp.Balanced ∧ b < L.M ∧ bp.bktCount b < L.maxSlabs * L.K ∧
-      bp.nSide + 1 < L.maxBlks * L.K ∧ Fits w (bp.nSide + 1)
+      bp.Balanced ∧ b < L.M ∧ bp.nSide + 1 < L.maxBlks * L.K ∧ Fits w (bp.nSide + 1)
 
 private theorem rawPostAppend_s1_hdr1 {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ s₁ : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
@@ -1018,7 +1040,7 @@ private theorem realizesBounded_rawPostAppendRead :
   all_goals
     rcases d with ⟨L, b⟩
     dsimp only at *
-    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcap, hn_max, hn_fit⟩ := h
+    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩ := h
     have hp := rawPostAppend_realize_pre hval hrep hbal hb
     have := hval.bounds_for_omega
     have hK := hrep.K_eq
@@ -1067,7 +1089,7 @@ theorem realizesBounded_rawPostAppendMeta :
   all_goals
     rcases d with ⟨L, b⟩
     dsimp only at *
-    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcap, hn_max, hn_fit⟩ := h
+    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩ := h
     first
       | exact hval | exact hb
       | exact hval.K_pos.ne' | exact (Nat.mul_ne_zero (by decide) hval.K_pos.ne')

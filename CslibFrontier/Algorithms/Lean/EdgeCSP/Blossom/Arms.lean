@@ -200,8 +200,8 @@ theorem exists_valid_arm {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom Table
       (mem_armCandidates x _).mpr ⟨k, hl.trans hac.symm, Or.inr rfl⟩, ?_⟩
     have hc : (⟨w.steps[j].2, ts[j]'(by have := hd.1; omega),
         decide (pivot ≤ j + 1)⟩ : Arc F).copy =
-        (w.steps[j].1.1, ts[j]'(by have := hd.1; omega)) :=
-      congrArg (fun i : Fin F.length => (i, ts[j]'(by have := hd.1; omega))) hl.symm
+        ⟨w.steps[j].1.1, ts[j]'(by have := hd.1; omega)⟩ :=
+      congrArg (fun i : Fin F.length => Copy.mk i (ts[j]'(by have := hd.1; omega))) hl.symm
     rw [← outputArm_flip (pivot := pivot) hb.1 hd h.supported k x f]
     exact hcuts (blossomDAG (w.drop (j + 1)) (ts.drop (j + 1)) (pivot - (j + 1))).copies
       (hc ▸ blossomDAG_copy_not_drop hb.1 hd (pivot - (j + 1)) j hj)

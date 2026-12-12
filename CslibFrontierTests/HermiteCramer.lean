@@ -33,6 +33,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.HermiteCramer
 
 open Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteMatrix_apply)
 open Turing MultiTapeTM
 open Cslib.Circuits.Rational
 
@@ -222,6 +223,7 @@ Chinese-remainder form. -/
 namespace CslibFrontierTests.HermiteInterpolation
 
 open Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteBasis hermiteMatrix)
 
 /-! ### Concrete jets and matrix entries -/
 
