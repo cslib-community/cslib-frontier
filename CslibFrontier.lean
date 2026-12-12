@@ -10152,6 +10152,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Computability.Circuit.Boolean.Polarization.PolyTime
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTailTransposition
 public import CslibFrontier.Foundations.Data.BitString.Discriminator
+public import CslibFrontier.Algorithms.BentleyDominance
 public import CslibFrontier.Foundations.Quantum.Algebra.BinomialTail
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Embedding
 public import CslibFrontier.Crypto.Computational.RLWE.BFV
