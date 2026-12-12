@@ -7401,6 +7401,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDe
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FinsetGates
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
 public import CslibFrontier.GameTheory.Bimatrix.Existence
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency
 public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Program
 public import CslibFrontier.Crypto.Computational.Commitment
