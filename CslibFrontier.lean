@@ -14578,7 +14578,6 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.EntryAnalysis
-public import CslibFrontier.Crypto.Protocols.FAEST.BavcEquivocation
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BoxSign
