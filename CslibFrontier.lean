@@ -7327,6 +7327,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.SchattenInvolu
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Probability.DitherMixture
 public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
 public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
