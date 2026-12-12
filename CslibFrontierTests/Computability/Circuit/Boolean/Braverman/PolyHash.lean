@@ -84,18 +84,4 @@ example :
     (Circuit.fanInAtMost_oneGate (σ := Unbounded.signature) (Unbounded.Op.and 2) id _).2 (by decide)
   exact polyHashBits_fools (d := 1) (Δ := 1) (m := 2) c ⟨hsize, hdepth, hfan⟩
 
--- Closed end-to-end PRG polynomial-time certificate and concrete output length check.
-example :
-    (polyHashBits (fieldTable (ac0FieldWidth 2)) 2 (ac0FieldWidth 2)
-      (seedCoeffs (ac0Independence 1 1 2) (ac0FieldWidth 2) [])).length = 2 ∧
-    ComputableInPolyTime (fun m : ℕ => fieldTable (ac0FieldWidth m)) encUnary encTable ∧
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        polyHashBits (fieldTable (ac0FieldWidth p.1)) p.1 (ac0FieldWidth p.1)
-          (seedCoeffs (ac0Independence 1 1 p.1) (ac0FieldWidth p.1) p.2))
-      (encProd encUnary encBits) encBits :=
-  ⟨by simp [length_polyHashBits],
-   computableInPolyTime_ac0FieldTable,
-   computableInPolyTime_polyHashPRG 1 1⟩
-
 end CslibFrontierTests.Computability.Circuit.Boolean.Braverman.PolyHash

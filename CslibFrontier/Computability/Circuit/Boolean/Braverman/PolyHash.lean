@@ -21,6 +21,7 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF
@@ -194,52 +195,41 @@ theorem computableInPolyTime_polyHashBits' {α : Type} {encIn : α ↪ List Bool
   polytime [polyHashBits]
 
 private theorem pow_ac0FieldWidth_le (m : ℕ) : 2 ^ ac0FieldWidth m ≤ 2 * m + 4 := by
-  unfold ac0FieldWidth
-  by_cases h : Nat.clog 2 (m + 1) ≤ 2
-  · rw [max_eq_right h]; omega
-  · rw [max_eq_left (by omega)]
-    have hpos : 0 < Nat.clog 2 (m + 1) := by omega
-    have hlt : 2 ^ (Nat.clog 2 (m + 1) - 1) < m + 1 := by
-      by_contra hle
-      push Not at hle
-      have := (Nat.clog_le_iff_le_pow one_lt_two).2 hle
-      omega
-    calc 2 ^ Nat.clog 2 (m + 1)
-        = 2 * 2 ^ (Nat.clog 2 (m + 1) - 1) := by
-            rw [← pow_succ', Nat.sub_add_cancel hpos]
-      _ ≤ 2 * m := by omega
-      _ ≤ 2 * m + 4 := by omega
+  rcases le_total (Nat.clog 2 (m + 1)) 2 with h | h
+  · rw [ac0FieldWidth, max_eq_right h]
+    omega
+  · rw [ac0FieldWidth, max_eq_left h]
+    exact (Nat.two_pow_clog_two_le (m + 1)).trans (by omega)
 
 /-- Native polynomial-time computability of `fieldTable (ac0FieldWidth m)` from unary `m`. -/
 theorem computableInPolyTime_ac0FieldTable :
-    ComputableInPolyTime (fun m : ℕ => fieldTable (ac0FieldWidth m)) encUnary encTable := by
-  refine computableInPolyTime_fieldTable computableInPolyTime_ac0FieldWidth ?_
-  exact (((PolyBounded.const 2).mul PolyBounded.self).add (.const 4)).mono fun m => by
-    simp only [encUnary_apply, List.length_replicate]
-    exact pow_ac0FieldWidth_le m
+    ComputableInPolyTime (fun m : ℕ => fieldTable (ac0FieldWidth m)) encUnary encTable :=
+  computableInPolyTime_fieldTable computableInPolyTime_ac0FieldWidth
+    (by growth_poly [pow_ac0FieldWidth_le])
 
 /-- End-to-end native polynomial-time computability of the Braverman PRG from unary output
-length `m` and seed bits `s`, closing the `fieldTable` table parameter. -/
+length `p.1` and seed bits `p.2`, closing the `fieldTable` table parameter. -/
 theorem computableInPolyTime_polyHashPRG (d Δ : ℕ) :
     ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         polyHashBits (fieldTable (ac0FieldWidth p.1)) p.1 (ac0FieldWidth p.1)
           (seedCoeffs (ac0Independence d Δ p.1) (ac0FieldWidth p.1) p.2))
       (encProd encUnary encBits) encBits := by
-  have hfst : ComputableInPolyTime (Prod.fst : ℕ × List Bool → ℕ)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.fst encUnary encBits
-  have hsnd : ComputableInPolyTime (Prod.snd : ℕ × List Bool → List Bool)
-      (encProd encUnary encBits) encBits :=
-    ComputableInPolyTime.snd encUnary encBits
-  exact computableInPolyTime_polyHashBits'
-    (computableInPolyTime_ac0FieldTable.comp hfst)
-    hfst
-    (computableInPolyTime_ac0FieldWidth.comp hfst)
-    (computableInPolyTime_seedCoeffs'
-      ((computableInPolyTime_ac0Independence d Δ).comp hfst)
-      (computableInPolyTime_ac0FieldWidth.comp hfst)
-      hsnd)
+  have _ := computableInPolyTime_ac0FieldTable
+  have hw : ComputableInPolyTime (fun p : ℕ × List Bool => ac0FieldWidth p.1)
+      (encProd encUnary encBits) encUnary := by
+    have _ := computableInPolyTime_ac0FieldWidth
+    polytime
+  have _ := computableInPolyTime_ac0Independence d Δ
+  exact computableInPolyTime_polyHashBits' (by polytime) (by polytime) hw
+    (computableInPolyTime_seedCoeffs' (by polytime) hw (by polytime))
+
+/-- Upper bound on the PRG independence parameter `ac0Independence d Δ m`: at most
+`(64 * ac0ParamQ d m) ^ ((2 * Δ + 3) * (Δ + 7) + 1)`, polynomial in `log₂ m` for fixed
+`(d, Δ)`. -/
+theorem ac0Independence_le (d Δ m : ℕ) :
+    ac0Independence d Δ m ≤ (64 * ac0ParamQ d m) ^ ((2 * Δ + 3) * (Δ + 7) + 1) :=
+  independence_le (le_trans (by decide) (le_max_right _ _)) Δ
 
 private theorem ofList_polyHashBits_eq_polynomialHash {m k w : ℕ} (hw0 : w ≠ 0)
     (hm_lt_2w : m < 2 ^ w) (seed : BitString (k * w)) :
