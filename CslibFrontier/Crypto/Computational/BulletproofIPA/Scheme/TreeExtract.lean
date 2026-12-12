@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -27,17 +26,13 @@ Word-level realization of the recursive `4 ^ k`-leaf tree extractor `IPATree.ext
   `Cslib.Crypto.PrimeOrderGroupFamily.encIPATreeWord`: flat level-by-level word representation of
   a `4 ^ k`-leaf IPA transcript tree and its `enc_structure` encodings, together with
   `IPATree.toWord`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.ipaUnfoldRelWord`: word-level lifting of a folded
-  generator-basis relation (matching `DLRelation.ofFold`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.ipaExtractTreeWord`: uniform bottom-up pure-scalar extractor
-  combining `ipaExtractStepWord` and `ipaUnfoldRelWord` across all `k` levels.
+  combining `ipaExtractStepWord` and `foldDecompVecWord` across all `k` levels.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_ipaExtractTreeWord`: uniform
   `ComputableInPolyTime` certificate for `ipaExtractTreeWord` on arbitrary `IPATreeWord` inputs.
-* `Cslib.Crypto.PrimeOrderGroupFamily.ipaUnfoldRelWord_toWord`: faithfulness of `ipaUnfoldRelWord`
-  to `DLRelation.ofFold`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.ipaExtractTreeWord_witness_spec`: when `ipaExtractTreeWord`
   returns `.witness wWord` on an accepting `IPATree`, `wWord` encodes a valid opening of `P` under
   `gens`.
@@ -111,25 +106,17 @@ enc_structure encIPATreeWord : IPATreeWord where
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Lift a folded generator-basis relation from dimension `m` to dimension `2 * m` at challenge
-`x` (word-level counterpart of `DLRelation.ofFold`). -/
-def ipaUnfoldRelWord (d : F.Desc) (x : ℕ) (rel : IPABasisDecompWord) : IPABasisDecompWord :=
-  let q := F.order d
-  let xm := x % q
-  let xi := invModNat q x
-  { a := (rel.a.map fun v => (xi * v) % q) ++ (rel.a.map fun v => (xm * v) % q)
-    b := (rel.b.map fun v => (xm * v) % q) ++ (rel.b.map fun v => (xi * v) % q)
-    z := rel.z % q }
-
-/-- If `r` is a relation, lift it at challenge `x`; otherwise return `fallback`. -/
+/-- If `r` is a relation, lift it at challenge `x` via `foldDecompVecWord`; otherwise return
+`fallback`. -/
 private def ipaUnfoldOrElse (d : F.Desc) (x : ℕ) (r fallback : IPAExtractResultWord) :
     IPAExtractResultWord :=
   if r.relation?.isSome then
-    .relation (F.ipaUnfoldRelWord d x (r.relation?.getD ⟨[], [], 0⟩))
+    let rel := r.relation?.getD ⟨[], [], 0⟩
+    .relation (F.foldDecompVecWord d x rel.a rel.b rel.z)
   else fallback
 
 /-- Combine four child extraction results at an internal node `node`: lift the first child
-relation via `ipaUnfoldRelWord`, or combine four child witnesses via `ipaExtractStepWord`. -/
+relation via `foldDecompVecWord`, or combine four child witnesses via `ipaExtractStepWord`. -/
 private def ipaExtractNodeWord (d : F.Desc) (node : IPATreeNodeWord)
     (r0 r1 r2 r3 : IPAExtractResultWord) : IPAExtractResultWord :=
   let step := F.ipaExtractStepWord d
@@ -163,51 +150,23 @@ def ipaExtractTreeWord (d : F.Desc) (tree : IPATreeWord) : IPAExtractResultWord 
 
 /-! ### Polynomial-time certification -/
 
-private theorem ipaUnfoldRelWord_isBounded (d : F.Desc) {n : ℕ} (x : ℕ)
-    {rel : IPABasisDecompWord} (h : rel.IsBounded (F.order d) n) :
-    (F.ipaUnfoldRelWord d x rel).IsBounded (F.order d) (2 * n) := by
-  have hq : 0 < F.order d := (F.prime_order d).pos
-  refine ⟨?_, ?_, ?_, ?_, Nat.mod_lt _ hq⟩
-  · simp only [ipaUnfoldRelWord, List.length_append, List.length_map]
-    have := h.a_length
-    omega
-  · simp only [ipaUnfoldRelWord, List.length_append, List.length_map]
-    have := h.b_length
-    omega
-  · intro v hv
-    simp only [ipaUnfoldRelWord, List.mem_append, List.mem_map] at hv
-    rcases hv with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact Nat.mod_lt _ hq
-  · intro v hv
-    simp only [ipaUnfoldRelWord, List.mem_append, List.mem_map] at hv
-    rcases hv with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact Nat.mod_lt _ hq
-
 private theorem ipaExtractNodeWord_isBounded (d : F.Desc) {n : ℕ} (node : IPATreeNodeWord)
     {r0 r1 r2 r3 : IPAExtractResultWord}
     (h0 : r0.IsBounded (F.order d) n) (h1 : r1.IsBounded (F.order d) n)
     (h2 : r2.IsBounded (F.order d) n) (h3 : r3.IsBounded (F.order d) n) :
     (F.ipaExtractNodeWord d node r0 r1 r2 r3).IsBounded (F.order d) (2 * n) := by
   cases r0 with
-  | relation _ => exact F.ipaUnfoldRelWord_isBounded d _ h0
+  | relation _ => exact F.foldDecompVecWord_isBounded d _ ⟨h0.a_length, h0.b_length⟩
   | witness _ =>
     cases r1 with
-    | relation _ => exact F.ipaUnfoldRelWord_isBounded d _ h1
+    | relation _ => exact F.foldDecompVecWord_isBounded d _ ⟨h1.a_length, h1.b_length⟩
     | witness _ =>
       cases r2 with
-      | relation _ => exact F.ipaUnfoldRelWord_isBounded d _ h2
+      | relation _ => exact F.foldDecompVecWord_isBounded d _ ⟨h2.a_length, h2.b_length⟩
       | witness _ =>
         cases r3 with
-        | relation _ => exact F.ipaUnfoldRelWord_isBounded d _ h3
+        | relation _ => exact F.foldDecompVecWord_isBounded d _ ⟨h3.a_length, h3.b_length⟩
         | witness _ => exact F.ipaExtractStepWord_isBounded d _ _ _ _ ⟨h0.a_length, h0.b_length⟩
-
-@[local fun_prop]
-private theorem computableInPolyTime_ipaUnfoldRelWord {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {x : α → ℕ} {rel : α → IPABasisDecompWord}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hx : ComputableInPolyTime x enc encNat)
-    (hrel : ComputableInPolyTime rel enc encIPABasisDecompWord) :
-    ComputableInPolyTime (fun a => F.ipaUnfoldRelWord (d a) (x a) (rel a))
-      enc encIPABasisDecompWord :=
-  encIPABasisDecompWord_mk_polyTime (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 @[local fun_prop]
 private theorem computableInPolyTime_ipaUnfoldOrElse {α : Type} {enc : α ↪ List Bool}
@@ -224,7 +183,8 @@ private theorem computableInPolyTime_ipaUnfoldOrElse {α : Type} {enc : α ↪ L
     realize_ppt
   exact ComputableInPolyTime.ite (ComputableInPolyTime.optionIsSome hrel?)
     (computableInPolyTime_ipaExtractRelation.comp
-      (F.computableInPolyTime_ipaUnfoldRelWord hd hx hget)) hfb
+      (F.computableInPolyTime_foldDecompVecWord hd hx (by realize_ppt) (by realize_ppt)
+        (by realize_ppt))) hfb
 
 attribute [local fun_prop] PrimeOrderGroupFamily.computableInPolyTime_ipaExtractStepWord
 
@@ -335,44 +295,6 @@ theorem computableInPolyTime_ipaExtractTreeWord {α : Type} {enc : α ↪ List B
 
 /-! ### Algebraic faithfulness and soundness specifications -/
 
-/-- Word-level relation unfolding `ipaUnfoldRelWord` matches `DLRelation.ofFold`. -/
-theorem ipaUnfoldRelWord_toWord (d : F.Desc) {k : ℕ}
-    {gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (k + 1))}
-    {x : (ZMod (F.order d))ˣ} (rel : DLRelation (ipaFoldGenerators gens x)) :
-    F.ipaUnfoldRelWord d x.val.val rel.coeffs.toWord = (DLRelation.ofFold rel).coeffs.toWord := by
-  have hq : 0 < F.order d := (F.prime_order d).pos
-  have hx0 : ((x.val.val : ℕ) : ZMod (F.order d)) = x.val := ZMod.natCast_zmod_val x.val
-  have hxne : ((x.val.val : ℕ) : ZMod (F.order d)) ≠ 0 := hx0.symm ▸ x.ne_zero
-  have hxi : (invModNat (F.order d) x.val.val : ZMod (F.order d)) = (x⁻¹ : _).val := by
-    rw [invModNat_cast hxne, hx0, Units.val_inv_eq_inv_val]
-  have hxm : ((x.val.val % F.order d : ℕ) : ZMod (F.order d)) = x.val := by
-    rw [ZMod.natCast_mod, hx0]
-  have hscale (u : Fin (2 ^ k) → ZMod (F.order d)) (c : ℕ) (zc : ZMod (F.order d))
-      (hc : (c : ZMod (F.order d)) = zc) :
-      ((List.ofFn fun i => (u i).val).map fun v => (c * v) % F.order d) =
-        List.ofFn fun i => (zc * u i).val := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    have hi' : i < 2 ^ k := by simpa using hi
-    have hcast : (((c * (u ⟨i, hi'⟩).val) % F.order d : ℕ) : ZMod (F.order d)) =
-        zc * u ⟨i, hi'⟩ := by
-      rw [ZMod.natCast_mod, Nat.cast_mul, hc, ZMod.natCast_zmod_val]
-    have hv := congrArg ZMod.val hcast
-    rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ hq)] at hv
-    simpa only [List.getElem_map, List.getElem_ofFn] using hv
-  have hcomb (u v : Fin (2 ^ k) → ZMod (F.order d)) :
-      (List.ofFn fun i => (u i).val) ++ (List.ofFn fun i => (v i).val) =
-        List.ofFn fun j => (combineHalves u v j).val := by
-    rw [← List.take_append_drop (2 ^ k) (List.ofFn fun j => (combineHalves u v j).val),
-      PrimeOrderGroupFamily.take_ofFn_leftIdx, PrimeOrderGroupFamily.drop_ofFn_rightIdx]
-    simp [combineHalves_leftIdx, combineHalves_rightIdx]
-  refine IPABasisDecompWord.ext ?_ ?_ ?_
-  · simp only [ipaUnfoldRelWord, IPABasisDecomp.toWord, DLRelation.ofFold, ipaFoldDecomp]
-    rw [hscale rel.coeffs.a _ _ hxi, hscale rel.coeffs.a _ _ hxm, hcomb]
-  · simp only [ipaUnfoldRelWord, IPABasisDecomp.toWord, DLRelation.ofFold, ipaFoldDecomp]
-    rw [hscale rel.coeffs.b _ _ hxm, hscale rel.coeffs.b _ _ hxi, hcomb]
-  · simp only [ipaUnfoldRelWord, IPABasisDecomp.toWord, DLRelation.ofFold]
-    exact Nat.mod_eq_of_lt (ZMod.val_lt _)
-
 private theorem ipaExtractLevelWord_append (d : F.Desc)
     (acc₁ acc₂ : List IPAExtractResultWord) (n₁ n₂ : List IPATreeNodeWord)
     (h₁ : 4 * n₁.length = acc₁.length) (h₂ : 4 * n₂.length = acc₂.length) :
@@ -443,31 +365,35 @@ private theorem foldl_ipaExtractLevelWord_zip2 (d : F.Desc) :
       (hlen _ _ hm₁ htop.1) (hlen _ _ hm₂ htop.2) fun i hi => by
         simpa [Nat.sub_sub, Nat.add_comm] using hlv (i + 1) (Nat.succ_lt_succ hi)
 
+private structure IPATreeWordShape (k : ℕ) (w : IPATreeWord) : Prop where
+  levels_length : w.levels.length = k
+  leaves_length : w.leaves.length = 4 ^ k
+  level_length : ∀ i (hi : i < w.levels.length), w.levels[i].length = 4 ^ i
+
 private theorem toWord_shape (d : F.Desc) :
     ∀ {k : ℕ} (t : IPATree (ZMod (F.order d)) (F.Carrier d) k),
-      (t.toWord F d).levels.length = k ∧
-      (t.toWord F d).leaves.length = 4 ^ k ∧
-      ∀ i (hi : i < (t.toWord F d).levels.length), (t.toWord F d).levels[i].length = 4 ^ i
+      IPATreeWordShape k (t.toWord F d)
   | 0, .leaf _ _ => ⟨rfl, rfl, fun _ hi => by simp [IPATree.toWord] at hi⟩
   | k + 1, .node _ _ _ children => by
     have hs (j : Fin 4) := toWord_shape d (children j)
-    refine ⟨by simp [IPATree.toWord, (hs 0).1, (hs 1).1, (hs 2).1, (hs 3).1], ?_, ?_⟩
-    · simp only [IPATree.toWord, List.length_append, (hs 0).2.1, (hs 1).2.1, (hs 2).2.1,
-        (hs 3).2.1, Nat.pow_succ]
+    refine ⟨by simp [IPATree.toWord, (hs 0).levels_length, (hs 1).levels_length,
+      (hs 2).levels_length, (hs 3).levels_length], ?_, ?_⟩
+    · simp only [IPATree.toWord, List.length_append, (hs 0).leaves_length, (hs 1).leaves_length,
+        (hs 2).leaves_length, (hs 3).leaves_length, Nat.pow_succ]
       ring
     · intro i hi
       cases i with
       | zero => simp [IPATree.toWord]
       | succ j =>
         have hj : j < k := by
-          simp only [IPATree.toWord, List.length_cons, List.length_zipWith, (hs 0).1, (hs 1).1,
-            (hs 2).1, (hs 3).1, min_self] at hi
+          simp only [IPATree.toWord, List.length_cons, List.length_zipWith, (hs 0).levels_length,
+            (hs 1).levels_length, (hs 2).levels_length, (hs 3).levels_length, min_self] at hi
           omega
         simp only [IPATree.toWord, List.getElem_cons_succ, List.getElem_zipWith,
-          List.length_append, (hs 0).2.2 j ((hs 0).1.symm ▸ hj),
-          (hs 1).2.2 j ((hs 1).1.symm ▸ hj),
-          (hs 2).2.2 j ((hs 2).1.symm ▸ hj),
-          (hs 3).2.2 j ((hs 3).1.symm ▸ hj), Nat.pow_succ]
+          List.length_append, (hs 0).level_length j ((hs 0).levels_length.symm ▸ hj),
+          (hs 1).level_length j ((hs 1).levels_length.symm ▸ hj),
+          (hs 2).level_length j ((hs 2).levels_length.symm ▸ hj),
+          (hs 3).level_length j ((hs 3).levels_length.symm ▸ hj), Nat.pow_succ]
         ring
 
 private theorem ipaExtractTreeFold_node (d : F.Desc) {k : ℕ}
@@ -493,36 +419,38 @@ private theorem ipaExtractTreeFold_node (d : F.Desc) {k : ℕ}
   let lf (j : Fin 4) := ((children j).toWord F d).leaves.map fun w =>
     IPAExtractResultWord.witness ⟨[w.a.getD 0 0 % F.order d], [w.b.getD 0 0 % F.order d]⟩
   have hlv (j : Fin 4) (i : ℕ) (hi : i < k) :
-      ((lv j)[i]'(by simp [lv, (hs j).1, hi])).length = 1 * 4 ^ (k - 1 - i) := by
+      ((lv j)[i]'(by simp [lv, (hs j).levels_length, hi])).length = 1 * 4 ^ (k - 1 - i) := by
     simp only [lv, List.getElem_reverse, one_mul]
-    simpa [(hs j).1] using (hs j).2.2 (k - 1 - i) ((hs j).1.symm ▸ (by omega : k - 1 - i < k))
+    simpa [(hs j).levels_length] using
+      (hs j).level_length (k - 1 - i) ((hs j).levels_length.symm ▸ (by omega : k - 1 - i < k))
   have hpair (a b : Fin 4) := F.foldl_ipaExtractLevelWord_zip2 d (c := 1)
     (lv a) (lv b) (lf a) (lf b)
-    (by simp [lv, (hs a).1]) (by simp [lv, (hs b).1])
-    (by simp [lf, (hs a).2.1]) (by simp [lf, (hs b).2.1])
+    (by simp [lv, (hs a).levels_length]) (by simp [lv, (hs b).levels_length])
+    (by simp [lf, (hs a).leaves_length]) (by simp [lf, (hs b).leaves_length])
     fun i hi => ⟨hlv a i hi, hlv b i hi⟩
   have hlf2 (a b : Fin 4) : (lf a ++ lf b).length = 2 * 4 ^ k := by
-    simp only [List.length_append, lf, List.length_map, (hs a).2.1, (hs b).2.1]
+    simp only [List.length_append, lf, List.length_map, (hs a).leaves_length, (hs b).leaves_length]
     ring
   have h0123 := F.foldl_ipaExtractLevelWord_zip2 d (k := k) (c := 2)
     (List.zipWith (· ++ ·) (lv 0) (lv 1)) (List.zipWith (· ++ ·) (lv 2) (lv 3))
     (lf 0 ++ lf 1) (lf 2 ++ lf 3)
-    (by simp [lv, (hs 0).1, (hs 1).1]) (by simp [lv, (hs 2).1, (hs 3).1])
+    (by simp [lv, (hs 0).levels_length, (hs 1).levels_length])
+    (by simp [lv, (hs 2).levels_length, (hs 3).levels_length])
     (hlf2 0 1) (hlf2 2 3) fun i hi => by
       simp only [List.getElem_zipWith, List.length_append, hlv 0 i hi, hlv 1 i hi,
         hlv 2 i hi, hlv 3 i hi]
       omega
   have hrev (a b : Fin 4) : (List.zipWith (· ++ ·) ((children a).toWord F d).levels
       ((children b).toWord F d).levels).reverse = List.zipWith (· ++ ·) (lv a) (lv b) :=
-    List.reverse_zipWith (by rw [(hs a).1, (hs b).1])
+    List.reverse_zipWith (by rw [(hs a).levels_length, (hs b).levels_length])
   have hrevAll : (List.zipWith (· ++ ·)
       (List.zipWith (· ++ ·) ((children 0).toWord F d).levels ((children 1).toWord F d).levels)
       (List.zipWith (· ++ ·) ((children 2).toWord F d).levels ((children 3).toWord F d).levels)
       ).reverse =
       List.zipWith (· ++ ·) (List.zipWith (· ++ ·) (lv 0) (lv 1))
         (List.zipWith (· ++ ·) (lv 2) (lv 3)) := by
-    rw [List.reverse_zipWith (by simp only [List.length_zipWith, (hs 0).1, (hs 1).1, (hs 2).1,
-      (hs 3).1]), hrev 0 1, hrev 2 3]
+    rw [List.reverse_zipWith (by simp only [List.length_zipWith, (hs 0).levels_length,
+      (hs 1).levels_length, (hs 2).levels_length, (hs 3).levels_length]), hrev 0 1, hrev 2 3]
   simp only [IPATree.toWord, List.reverse_cons, List.map_append, List.foldl_append,
     List.foldl_cons, List.foldl_nil, hrevAll]
   change F.ipaExtractLevelWord d
@@ -579,8 +507,10 @@ private theorem ipaUnfoldOrElse_spec (d : F.Desc) {k : ℕ}
   | witness wWord => simpa [ipaUnfoldOrElse, IPAExtractResultWord.relation?] using hfb wWord rfl
   | relation relWord =>
     obtain ⟨rel, rfl⟩ := hr relWord rfl
-    simpa [ipaUnfoldOrElse, IPAExtractResultWord.relation?] using
-      ⟨DLRelation.ofFold rel, (F.ipaUnfoldRelWord_toWord d rel).symm⟩
+    simpa [ipaUnfoldOrElse, IPAExtractResultWord.relation?, IPABasisDecomp.toWord,
+      DLRelation.ofFold] using
+      ⟨DLRelation.ofFold rel,
+        (F.foldDecompVecWord_toWord d x rel.coeffs.a rel.coeffs.b rel.coeffs.z).symm⟩
 
 private theorem ipaExtractTreeWord_spec (d : F.Desc) :
     ∀ {k : ℕ} (t : IPATree (ZMod (F.order d)) (F.Carrier d) k)
@@ -613,11 +543,12 @@ private theorem ipaExtractTreeWord_spec (d : F.Desc) :
           ipaCommit (ipaFoldGenerators gens (x j)) tw = ipaFoldTarget P round (x j) := by
       have ihj := ih j
       rwa [hj] at ihj
-    simp only [ipaExtractNodeWord,
-      show (List.ofFn fun j : Fin 4 => (x j).val.val).getD 0 0 = (x 0).val.val by simp,
-      show (List.ofFn fun j : Fin 4 => (x j).val.val).getD 1 0 = (x 1).val.val by simp,
-      show (List.ofFn fun j : Fin 4 => (x j).val.val).getD 2 0 = (x 2).val.val by simp,
-      show (List.ofFn fun j : Fin 4 => (x j).val.val).getD 3 0 = (x 3).val.val by simp]
+    have hch (j : Fin 4) (n : ℕ) (hn : n = j.val) :
+        (List.ofFn fun i : Fin 4 => (x i).val.val).getD n 0 = (x j).val.val := by
+      subst hn
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, j.isLt, ↓reduceDIte,
+        Option.getD_some, Fin.eta]
+    simp only [ipaExtractNodeWord, hch 0 0 rfl, hch 1 1 rfl, hch 2 2 rfl, hch 3 3 rfl]
     refine F.ipaUnfoldOrElse_spec d (hrel 0) fun w0 h0 =>
       F.ipaUnfoldOrElse_spec d (hrel 1) fun w1 h1 =>
         F.ipaUnfoldOrElse_spec d (hrel 2) fun w2 h2 =>
@@ -673,26 +604,105 @@ private example (F : PrimeOrderGroupFamily) (d : F.Desc) (a b : ZMod (F.order d)
   ⟨by simp [ipaExtractTreeWord, IPATree.toWord, Nat.mod_eq_of_lt (ZMod.val_lt _)],
     F.computableInPolyTime_ipaExtractTreeWord (by realize_ppt) (by realize_ppt)⟩
 
-/-- Depth-`1` honest 4-leaf tree extraction recovers the original 2-element witness `w.toWord`. -/
-private example (F : PrimeOrderGroupFamily) (d : F.Desc) (round : IPARound (F.Carrier d))
+/-- Depth-`1` honest 4-leaf tree satisfies `IPATree.Accepts` and extracts `w.toWord`. -/
+private example (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ 1))
     (x : Fin 4 → (ZMod (F.order d))ˣ)
     (hx : Pairwise fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2)
     (w : IPAWitness (ZMod (F.order d)) (2 ^ 1)) :
-    F.ipaExtractTreeWord d ((IPATree.node round x hx fun j =>
-      .leaf ((ipaFoldWitness (k := 0) w (x j)).a 0)
-        ((ipaFoldWitness (k := 0) w (x j)).b 0)).toWord F d) =
-      .witness w.toWord := by
-  have hleaf (j : Fin 4) :
-      F.ipaExtractTreeWord d ((IPATree.leaf (G := F.Carrier d)
-        ((ipaFoldWitness (k := 0) w (x j)).a 0)
-        ((ipaFoldWitness (k := 0) w (x j)).b 0)).toWord F d) =
-        .witness (ipaFoldWitness (k := 0) w (x j)).toWord := by
-    simp [ipaExtractTreeWord, IPATree.toWord, IPAWitness.toWord,
-      Nat.mod_eq_of_lt (ZMod.val_lt _)]
-  rw [F.ipaExtractTreeWord_node d round x hx, hleaf 0, hleaf 1, hleaf 2, hleaf 3]
-  simpa [ipaExtractNodeWord, ipaUnfoldOrElse, IPAExtractResultWord.relation?,
-    IPAExtractResultWord.witness?] using
-    F.ipaExtractStepWord_of_foldWitness d x hx w (fun j => ipaFoldWitness (k := 0) w (x j))
-      (fun _ => rfl)
+    let t : IPATree (ZMod (F.order d)) (F.Carrier d) 1 :=
+      .node (ipaCrossTerms gens w) x hx fun j =>
+        .leaf ((ipaFoldWitness (k := 0) w (x j)).a 0)
+          ((ipaFoldWitness (k := 0) w (x j)).b 0)
+    t.Accepts gens (ipaCommit gens w) ∧
+      F.ipaExtractTreeWord d (t.toWord F d) = .witness w.toWord := by
+  refine ⟨fun j => ?_, ?_⟩
+  · have hweq : (⟨fun _ => (ipaFoldWitness (k := 0) w (x j)).a 0,
+        fun _ => (ipaFoldWitness (k := 0) w (x j)).b 0⟩ :
+        IPAWitness (ZMod (F.order d)) (2 ^ 0)) = ipaFoldWitness (k := 0) w (x j) := by
+      ext i <;>
+        · have hi : i = 0 := Fin.ext (Nat.lt_one_iff.mp i.isLt)
+          rw [hi]
+    simpa only [IPATree.Accepts, hweq] using ipaCommit_fold gens w (x j)
+  · have hleaf (j : Fin 4) :
+        F.ipaExtractTreeWord d ((IPATree.leaf (G := F.Carrier d)
+          ((ipaFoldWitness (k := 0) w (x j)).a 0)
+          ((ipaFoldWitness (k := 0) w (x j)).b 0)).toWord F d) =
+          .witness (ipaFoldWitness (k := 0) w (x j)).toWord := by
+      simp [ipaExtractTreeWord, IPATree.toWord, IPAWitness.toWord,
+        Nat.mod_eq_of_lt (ZMod.val_lt _)]
+    rw [F.ipaExtractTreeWord_node d (ipaCrossTerms gens w) x hx,
+      hleaf 0, hleaf 1, hleaf 2, hleaf 3]
+    simpa [ipaExtractNodeWord, ipaUnfoldOrElse, IPAExtractResultWord.relation?,
+      IPAExtractResultWord.witness?] using
+      F.ipaExtractStepWord_of_foldWitness d x hx w (fun j => ipaFoldWitness (k := 0) w (x j))
+        (fun _ => rfl)
+
+/-- Concrete `q = 11` distinct-square challenges (`1, 4, 9, 5`) together with a depth-`1`
+accepting tree on degenerate zero generators whose inconsistent leaves force a `.relation` output.
+-/
+private example (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (x : Fin 4 → (ZMod (F.order d))ˣ)
+    (hx : Pairwise fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2) :
+    let x11 : Fin 4 → (ZMod 11)ˣ :=
+      ![⟨1, 1, rfl, rfl⟩, ⟨2, 6, rfl, rfl⟩, ⟨3, 4, rfl, rfl⟩, ⟨4, 3, rfl, rfl⟩]
+    let gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ 1) := ⟨0, 0, 0⟩
+    let t : IPATree (ZMod (F.order d)) (F.Carrier d) 1 :=
+      .node ⟨0, 0⟩ x hx fun j => if j = 0 then .leaf 1 0 else .leaf 0 0
+    (Pairwise fun i j => (x11 i).val ^ 2 ≠ (x11 j).val ^ 2) ∧
+      t.Accepts gens 0 ∧
+      (F.ipaExtractTreeWord d (t.toWord F d)).relation?.isSome = true := by
+  let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  refine ⟨fun i j hij => by
+      fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide,
+    fun j => ?_, ?_⟩
+  · dsimp only
+    split_ifs <;>
+      simp only [IPATree.Accepts, ipaCommit, ipaFoldGenerators, ipaFoldTarget, leftHalf, rightHalf,
+        Pi.zero_apply, smul_zero, Finset.sum_const_zero, add_zero]
+  · cases hext : F.ipaExtractTreeWord d
+        ((IPATree.node ⟨0, 0⟩ x hx fun j =>
+          if j = 0 then .leaf 1 0 else .leaf 0 0).toWord F d) with
+    | relation _ => rfl
+    | witness wOut =>
+      exfalso
+      have hleaf (j : Fin 4) :
+          F.ipaExtractTreeWord d ((if j = 0 then IPATree.leaf (G := F.Carrier d) 1 0
+            else .leaf 0 0).toWord F d) =
+          .witness (⟨fun _ => if j = 0 then 1 else 0, fun _ => 0⟩ :
+            IPAWitness (ZMod (F.order d)) (2 ^ 0)).toWord := by
+        fin_cases j <;> simp [ipaExtractTreeWord, IPATree.toWord, IPAWitness.toWord,
+          Nat.mod_eq_of_lt (ZMod.val_lt _)]
+      rw [F.ipaExtractTreeWord_node d ⟨0, 0⟩ x hx, hleaf 0, hleaf 1, hleaf 2, hleaf 3] at hext
+      have hch (j : Fin 4) (n : ℕ) (hn : n = j.val) :
+          (List.ofFn fun i : Fin 4 => (x i).val.val).getD n 0 = (x j).val.val := by
+        subst hn
+        simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, j.isLt, ↓reduceDIte,
+          Option.getD_some, Fin.eta]
+      simp only [ipaExtractNodeWord, ipaUnfoldOrElse, IPAExtractResultWord.relation?,
+        IPAExtractResultWord.witness?, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+        Option.getD_some, hch 0 0 rfl, hch 1 1 rfl, hch 2 2 rfl, hch 3 3 rfl] at hext
+      obtain ⟨w, _, _, hfold⟩ := F.ipaExtractStepWord_witness_spec d ⟨0, 0, 0⟩ 0 ⟨0, 0⟩ x hx
+        (fun j => ⟨fun _ => if j = 0 then 1 else 0, fun _ => 0⟩)
+        (fun _ => by
+          simp only [ipaCommit, ipaFoldGenerators, ipaFoldTarget, leftHalf, rightHalf,
+            Pi.zero_apply, smul_zero, Finset.sum_const_zero, add_zero]) hext
+      have h0 := congrFun (congrArg IPAWitness.a (hfold 0)) 0
+      have h1 := congrFun (congrArg IPAWitness.a (hfold 1)) 0
+      have h2 := congrFun (congrArg IPAWitness.a (hfold 2)) 0
+      simp only [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx, Fin.val_zero, Nat.pow_zero,
+        add_zero, ↓reduceIte, show (1 : Fin 4) ≠ 0 by decide, show (2 : Fin 4) ≠ 0 by decide]
+        at h0 h1 h2
+      have hxi (j : Fin 4) : (x j).val * (x j)⁻¹.val = 1 := Units.mul_inv (x j)
+      have ha0 : w.a ⟨0, by omega⟩ = 0 := by
+        have hmul : ((x 1).val ^ 2 - (x 2).val ^ 2) * w.a ⟨0, by omega⟩ = 0 := by
+          linear_combination (x 2).val * h2 - (x 1).val * h1 -
+            w.a ⟨1, by omega⟩ * (hxi 1 - hxi 2)
+        exact (mul_eq_zero.mp hmul).resolve_left (sub_ne_zero.mpr (hx (by decide)))
+      have ha1 : w.a ⟨1, by omega⟩ = 0 := by
+        rw [ha0, mul_zero, zero_add] at h1
+        exact (mul_eq_zero.mp h1.symm).resolve_left (x 1)⁻¹.ne_zero
+      rw [ha0, ha1, mul_zero, mul_zero, add_zero] at h0
+      exact one_ne_zero h0
 
 end Cslib.Crypto.PrimeOrderGroupFamily

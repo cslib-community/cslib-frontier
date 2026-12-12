@@ -19,7 +19,7 @@ namespace CslibFrontierTests.QuantumSpace
 open Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
 
 private def inputGates (b : Bool) : List GateCode :=
-  if b then [(false, 0, [])] else []
+  if b then [⟨false, 0, []⟩] else []
 
 private def inputDescription (b : Bool) : UnitarySpaceCircuitDescription :=
   ⟨1, (inputGates b).map fun g => (false, g)⟩
@@ -50,9 +50,9 @@ private theorem inputFamily_acceptProb (b : Bool) :
       show List.ofFn (inputState 1 []) = [false] by decide,
       show acceptGap [] [false] = 0 by decide]
     norm_num
-  · change acceptProb 1 [(false, 0, [])] [] = 1
+  · change acceptProb 1 [⟨false, 0, []⟩] [] = 1
     rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-      show acceptGap [(false, 0, [])] [false] = 1 by decide]
+      show acceptGap [⟨false, 0, []⟩] [false] = 1 by decide]
     norm_num [hadamardCount]
 
 example : {b : Bool | b = true} ∈ BQL encBool := by

@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Christol
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FormalSeries
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Furstenberg
+public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Digits.Defs
-public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FractionBridge
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.Polynomial.RationalRoot
 
 /-!
@@ -102,7 +101,6 @@ private theorem charTwo_add_self (f : FormalSeries (ZMod 2)) : f + f = 0 := by
   fin_cases x <;> rfl
 
 private theorem charTwo_add_sq (f g : FormalSeries (ZMod 2)) : (f + g) ^ 2 = f ^ 2 + g ^ 2 := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   simpa only [ZMod.card, pow_one] using formalSeries_pow_card_pow_add f g 1
 
 private theorem charTwo_eq_add_zero {a b c : FormalSeries (ZMod 2)} (h : a = b + c) :
@@ -113,7 +111,6 @@ private theorem charTwo_eq_add_zero {a b c : FormalSeries (ZMod 2)} (h : a = b +
 
 private theorem cartierOp_section_sum_zmod2 (f : FormalSeries (ZMod 2)) :
     f = cartierOp 2 0 f ^ 2 + seriesX * cartierOp 2 1 f ^ 2 := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have h := (cartierOp_section_semilinear_and_iter (F := ZMod 2)).section_sum f
   rw [ZMod.card, Finset.sum_range_succ, Finset.sum_range_one, pow_zero, one_mul, pow_one] at h
   exact h
@@ -161,7 +158,6 @@ private theorem no_quad_poly_sol_odd_shift {k : ℕ} (hk : 1 ≤ k) {q : Polynom
     (hq0 : q.coeff 0 ≠ 0) (a c : Polynomial (ZMod 2)) (hc : c ≠ 0)
     (heq : Polynomial.X ^ (2 * k + 1) * a ^ 2 + Polynomial.X ^ (2 * k) * a * c + q * c ^ 2 = 0) :
     False := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hq_ne : q ≠ 0 := fun h => hq0 (by rw [h, Polynomial.coeff_zero])
   have hc2_ne : c ^ 2 ≠ 0 := pow_ne_zero 2 hc
   have ht3_ne : q * c ^ 2 ≠ 0 := mul_ne_zero hq_ne hc2_ne
@@ -303,7 +299,6 @@ structure ThueMorseSpec : Prop where
 /-- Thue–Morse recurrence, exact quadratic equation `(1 + X)^3 * T^2 + (1 + X)^2 * T + X = 0`,
 2-state `2`-automaticity, and irrationality over `(ZMod 2)[X]`. -/
 theorem tmSeries_algebraic_and_not_rational : ThueMorseSpec := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   -- Verify the binary-digit-sum parity recurrence.
   have htm0 : tmBit 0 = 0 := by
     dsimp only [tmBit]
@@ -486,7 +481,6 @@ structure RudinShapiroSpec : Prop where
 `(1 + X)^5 * R^2 + (1 + X)^4 * R + X^3 = 0`, 4-state `2`-automaticity, and irrationality over
 `(ZMod 2)[X]`. -/
 theorem rudinShapiroSeries_algebraic_and_not_rational : RudinShapiroSpec := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   -- Derive the base-2 / base-4 decimation recurrences.
   have hrs0 : rudinShapiroBit 0 = 0 := by
     dsimp only [rudinShapiroBit]
@@ -723,7 +717,6 @@ structure BaumSweetSpec : Prop where
 `2`-linearized relation `B^4 + X * B^2 + B = 0`, algebraicity, and explicit 3-state
 `2`-automaticity. -/
 theorem baumSweetSeries_cubic_and_automatic : BaumSweetSpec := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   -- Step 1: Decimation recurrences for `baumSweetBit`.
   have h2n1 : ∀ n : ℕ, baumSweetBit (2 * n + 1) = baumSweetBit n := fun n => by
     have hmod : (2 * n + 1) % 2 = 1 := by omega
@@ -834,7 +827,6 @@ over `FractionRing (Polynomial (ZMod 2))`). -/
 theorem baumSweetSeries_not_quadratic
     (P : Polynomial (Polynomial (ZMod 2))) (hP_ne : P ≠ 0) (hP_deg : P.natDegree ≤ 2) :
     evalSeriesPoly P baumSweetSeries ≠ 0 := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hcubic := baumSweetSeries_cubic_and_automatic.cubic_eq
   set A0 := Polynomial (ZMod 2)
   set K := FractionRing A0

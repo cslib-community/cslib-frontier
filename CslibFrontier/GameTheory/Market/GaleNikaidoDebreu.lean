@@ -39,6 +39,8 @@ in #8636). For a finite nonempty type of goods `G`, `priceSimplex G = {p : G →
 
 * `Cslib.GameTheory.Market.isCompact_priceSimplex`: compactness (hence closedness) of
   `priceSimplex G`, derived from `Convexity.StdSimplex ℝ G`.
+* `Cslib.GameTheory.Market.exists_pos_of_mem_priceSimplex`: every price vector in
+  `priceSimplex G` has a strictly positive coordinate.
 * `Cslib.GameTheory.Market.exists_excessDemand_le_zero_of_upperHemicontinuousOn`: set-valued Lean
   GND variant for an `UpperHemicontinuousOn` correspondence `Z` on `priceSimplex G` with nonempty,
   compact, convex values satisfying `expenditure p z ≤ 0`, proved via
@@ -83,6 +85,13 @@ theorem priceSimplex_eq_range_stdSimplex (G : Type*) [Fintype G] :
 Mathlib's `Convexity.StdSimplex.compactSpace`. -/
 theorem isCompact_priceSimplex (G : Type*) [Fintype G] : IsCompact (priceSimplex G) :=
   isCompact_nonneg_sum_eq_one
+
+/-- Every price vector on `priceSimplex G` has at least one strictly positive coordinate. -/
+theorem exists_pos_of_mem_priceSimplex {G : Type*} [Fintype G] {p : G → ℝ}
+    (hp : p ∈ priceSimplex G) : ∃ g : G, 0 < p g :=
+  Classical.byContradiction fun hall =>
+    one_ne_zero (hp.2.symm.trans (Finset.sum_eq_zero fun g _ =>
+      le_antisymm (not_lt.mp fun hpos => hall ⟨g, hpos⟩) (hp.1 g)))
 
 private lemma nonempty_priceSimplex {G : Type*} [Fintype G] [Nonempty G] :
     (priceSimplex G).Nonempty :=

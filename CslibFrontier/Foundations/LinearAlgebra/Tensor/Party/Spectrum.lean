@@ -38,6 +38,7 @@ vectors (`PartyTensor.le_unit_iff`), if there is a party.
 
 * `Cslib.PartyTensor.UpperFunctional`: upper functionals.
 * `Cslib.PartyTensor.SpectralPoint`: spectral points, multiplicative upper functionals.
+* `Cslib.PartyTensor.SpectralPoint.comapScalars`: pull-back along a coefficient homomorphism.
 * `Cslib.PartyTensor.SpectralPoint.pull`: the pull-back along a map of parties.
 * `Cslib.PartyTensor.SpectralPoint.support`: the support point.
 
@@ -206,6 +207,20 @@ theorem map_pow (t : PartyTensor K I) (k : ℕ) : F (t ^ k) = F t ^ k := by
 theorem le_prod {κ : Type} [Fintype κ] [DecidableEq κ] {s : PartyTensor K I}
     {b : κ → PartyTensor K I} (h : s ≤ prod b) : F s ≤ ∏ k, F (b k) :=
   F.map_prod b ▸ F.monotone h
+
+/-- Restrict a spectral point to tensors with coefficients from the source semiring.
+The cover inequality needs only preservation of finite sums and products. -/
+@[expose] def comapScalars {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) : SpectralPoint K I where
+  toFun t := G (mapEntries φ t)
+  nonneg _ := G.nonneg _
+  map_one := by rw [mapEntries_one, G.map_one]
+  map_mul s t := by rw [mapEntries_mul, G.map_mul]
+  le_sum _ _ h := G.le_sum _ _ (h.mapEntries φ)
+
+@[simp] theorem comapScalars_apply {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) (t : PartyTensor K I) :
+    G.comapScalars φ t = G (mapEntries φ t) := rfl
 
 /-- The pull-back of a spectral point along a map `π` of parties: a tensor over `J` has the
 value of its push-forward, in which the leg `j` is held by `π j`. -/

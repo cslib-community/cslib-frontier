@@ -16,15 +16,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.BranchingProgram.PaddedEpochColoring
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.List.Count
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Set.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -647,93 +638,84 @@ theorem BranchingProgram.IsSemanticReadK.toNBP {ι α : Type*} [DecidableEq ι] 
   toNBP_isSemanticReadK_of_accepting fun x _ i =>
     (BranchingProgram.isSemanticReadK_iff_count_queryTrace k P).mp h x i
 
-/-! ### Internal ranked-graph compiler exposing node indices and walk/trace semantics -/
+/-! ### Internal scheduled-graph compiler exposing node indices and walk/trace semantics -/
 
-private theorem Nodes.stepOf_ofFn {ι α : Type*} {n : ℕ}
-    (f : (k : ℕ) → k < n → BranchingProgram.Step ι α (Fin k)) :
-    ∀ (k : ℕ) (hk : k < n),
-      (BranchingProgram.Nodes.ofFn f).stepOf ⟨k, hk⟩ =
-        match f k hk with
-        | .sink b => .sink b
-        | .branch i next => .branch i fun a => (next a).castLE hk.le := by
-  induction n with
-  | zero => intro k hk; exact absurd hk (Nat.not_lt_zero k)
-  | succ n ih =>
-    intro k hk
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl
-    · have hcast : (⟨k, hk⟩ : Fin (n + 1)) = (⟨k, hlt⟩ : Fin n).castSucc := rfl
-      rw [hcast, BranchingProgram.Nodes.ofFn]
-      simp only [BranchingProgram.Nodes.stepOf, Fin.lastCases_castSucc]
-      have hih := ih (fun j hj => f j (Nat.lt_succ_of_lt hj)) k hlt
-      rw [hih]
-      cases f k hk with
-      | sink b => rfl
-      | branch i next => rfl
-    · have hlast : (⟨k, hk⟩ : Fin (k + 1)) = Fin.last k := rfl
-      rw [hlast, BranchingProgram.Nodes.ofFn]
-      simp only [BranchingProgram.Nodes.stepOf, Fin.lastCases_last]
-      cases f k hk with
-      | sink b => rfl
-      | branch i next => rfl
-
-private noncomputable def compileGraphEquiv {ι α Node : Type*} [Fintype Node]
-    (G : BranchingProgram.Graph ι α Node) : Node ≃ Fin (Fintype.card Node) := by
-  letI : LinearOrder Node :=
-    LinearOrder.lift' (fun v => toLex (G.rank v, Fintype.equivFin Node v)) fun _ _ h =>
-      (Fintype.equivFin Node).injective (congrArg (fun p => (ofLex p).snd) h)
-  exact (monoEquivOfFin Node rfl).symm.toEquiv
-
-private theorem compileGraphEquiv_lt {ι α Node : Type*} [Fintype Node]
-    (G : BranchingProgram.Graph ι α Node) {u v : Node} (h : G.rank u < G.rank v) :
-    compileGraphEquiv G u < compileGraphEquiv G v := by
-  let _ : LinearOrder Node :=
-    LinearOrder.lift' (fun w => toLex (G.rank w, Fintype.equivFin Node w)) fun _ _ h' =>
-      (Fintype.equivFin Node).injective (congrArg (fun p => (ofLex p).snd) h')
-  exact (monoEquivOfFin Node rfl).symm.strictMono (Prod.Lex.toLex_lt_toLex.mpr (Or.inl h))
-
-private theorem exists_compiled_graph {ι α Node : Type*} [Fintype Node]
-    (G : BranchingProgram.Graph ι α Node) :
+/-- Compile a finite ranked graph whose active states advance along a fixed schedule `sched`
+with arbitrary early sinks into a syntactically read-`k`, `T`-time, oblivious branching program
+preserving node count, start node, and transitions. -/
+private theorem exists_compiled_scheduled_graph {ι α Node : Type*} [Fintype Node] [DecidableEq ι]
+    (G : BranchingProgram.Graph ι α Node) {T k : ℕ} (sched : Fin T → ι)
+    (active : ℕ → Node → Prop)
+    (hsched : ∀ i, #{s : Fin T | sched s = i} ≤ k)
+    (hstart : active 0 G.start ∨ ∃ b, G.node G.start = .sink b)
+    (hstep : ∀ t v, active t v →
+      ∃ (ht : t < T) (next : α → Node),
+        G.node v = .branch (sched ⟨t, ht⟩) next ∧
+        ∀ a, active (t + 1) (next a) ∨ ∃ b, G.node (next a) = .sink b) :
     ∃ (P : BranchingProgram ι α) (idx : Node ≃ Fin P.size),
-      P.size = Fintype.card Node ∧
-      P.start = idx G.start ∧
-      (∀ v b, G.node v = .sink b → P.stepOf (idx v) = .sink b) ∧
-      (∀ v i next, G.node v = .branch i next →
-        P.stepOf (idx v) = .branch i fun a => idx (next a)) := by
-  let idx := compileGraphEquiv G
-  let stepAt : (k : ℕ) → k < Fintype.card Node → BranchingProgram.Step ι α (Fin k) := fun k hk =>
-    match h : G.node (idx.symm ⟨k, hk⟩) with
-    | .sink b => .sink b
-    | .branch i next => .branch i fun a =>
-      ⟨(idx (next a)).val, by
-        have hlt : idx (next a) < idx (idx.symm ⟨k, hk⟩) :=
-          compileGraphEquiv_lt G (G.rank_lt _ i next a h)
-        rwa [Equiv.apply_symm_apply] at hlt⟩
-  let P : BranchingProgram ι α := ⟨BranchingProgram.Nodes.ofFn stepAt, idx G.start⟩
-  refine ⟨P, idx, rfl, rfl, fun v b hv => ?_, fun v i next hv => ?_⟩
-  · have hst := Nodes.stepOf_ofFn stepAt (idx v).val (idx v).isLt
-    have hkv : idx.symm ⟨(idx v).val, (idx v).isLt⟩ = v := by simp
-    have hstep : stepAt (idx v).val (idx v).isLt = .sink b := by
-      dsimp only [stepAt]
-      split
-      · rename_i b' heq; rw [hkv, hv] at heq; cases heq; rfl
-      · rename_i i' next' heq; rw [hkv, hv] at heq; cases heq
-    simpa only [P, BranchingProgram.stepOf, Fin.eta, hstep] using hst
-  · have hst := Nodes.stepOf_ofFn stepAt (idx v).val (idx v).isLt
-    have hkv : idx.symm ⟨(idx v).val, (idx v).isLt⟩ = v := by simp
-    have hstep : ∃ hlt : ∀ a, (idx (next a)).val < (idx v).val,
-        stepAt (idx v).val (idx v).isLt = .branch i fun a => ⟨(idx (next a)).val, hlt a⟩ := by
-      dsimp only [stepAt]
-      split
-      · rename_i b' heq; rw [hkv, hv] at heq; cases heq
-      · rename_i i' next' heq
-        rw [hkv, hv] at heq
-        cases heq
-        exact ⟨fun a => compileGraphEquiv_lt G (G.rank_lt v i next a hv), rfl⟩
-    obtain ⟨hlt, hstep⟩ := hstep
-    rw [hstep] at hst
-    have hfun : (fun a => (⟨(idx (next a)).val, hlt a⟩ : Fin (idx v).val).castLE (idx v).isLt.le) =
-        fun a => idx (next a) := funext fun a => Fin.ext rfl
-    simpa only [P, BranchingProgram.stepOf, Fin.eta, hfun] using hst
+      P.size = Fintype.card Node ∧ P.start = idx G.start ∧
+      (∀ {v b}, G.node v = .sink b → P.stepOf (idx v) = .sink b) ∧
+      (∀ {v i next}, G.node v = .branch i next →
+        P.stepOf (idx v) = .branch i fun a => idx (next a)) ∧
+      P.IsReadK k ∧ P.RunsInTime T ∧ P.IsOblivious T := by
+  obtain ⟨P, idx, hs, hsink, hbranch⟩ := G.exists_branchingProgram_stepOf
+  let rem (t : ℕ) (c : ι) : Finset (Fin T) := univ.filter fun s => t ≤ s.val ∧ sched s = c
+  have hwalk (l : List (ι × α)) : ∀ (t : ℕ) (v : Node),
+      (active t v ∨ ∃ b, G.node v = .sink b) →
+      BranchingProgram.Nodes.HasSinkWalk P.nodes (idx v) l →
+      l.length ≤ T - t ∧ ∀ c, (l.map Prod.fst).count c ≤ #(rem t c) := by
+    induction l with
+    | nil => simp
+    | cons z l ih =>
+      rintro t v (ha | ⟨b, hb⟩) hl
+      · obtain ⟨ht, next, he, hgo⟩ := hstep t v ha
+        rw [BranchingProgram.Nodes.hasSinkWalk_iff_stepOf,
+          show P.nodes.stepOf (idx v) = _ from hbranch he] at hl
+        obtain ⟨a, l', hz, hw'⟩ := hl
+        cases hz
+        obtain ⟨hlen, hc⟩ := ih _ _ (hgo a) hw'
+        refine ⟨by rw [List.length_cons]; omega, fun c => ?_⟩
+        have hsub : rem (t + 1) c ⊆ rem t c := fun _ hs => by
+          simp only [rem, mem_filter, mem_univ, true_and] at hs ⊢
+          exact ⟨by omega, hs.2⟩
+        rw [List.map_cons, List.count_cons]
+        by_cases heq : sched ⟨t, ht⟩ = c
+        · have hlt := (Finset.card_le_card
+            (Finset.subset_erase (a := ⟨t, ht⟩).mpr ⟨hsub, by simp [rem]⟩)).trans_lt
+            (Finset.card_erase_lt_of_mem (by simp [rem, heq]))
+          simp only [beq_iff_eq.mpr heq, ↓reduceIte]
+          exact Nat.succ_le_of_lt ((hc c).trans_lt hlt)
+        · simp only [beq_false_of_ne heq, Bool.false_eq_true, ↓reduceIte, add_zero]
+          exact (hc c).trans (Finset.card_le_card hsub)
+      · rw [BranchingProgram.Nodes.hasSinkWalk_iff_stepOf,
+          show P.nodes.stepOf (idx v) = _ from hsink hb] at hl
+        cases hl
+  have hroot (l : List (ι × α)) (hl : P.HasSinkWalk l) := hwalk l 0 G.start hstart (hs ▸ hl)
+  have hiter (x : ι → α) (j : ℕ) : ∃ v, P.iterStep x j P.start = idx v ∧
+      (active j v ∨ ∃ b, G.node v = .sink b) := by
+    induction j with
+    | zero => exact ⟨G.start, hs, hstart⟩
+    | succ j ih =>
+      obtain ⟨v, hv, ha⟩ := ih
+      rw [BranchingProgram.iterStep_add, BranchingProgram.iterStep_succ,
+        BranchingProgram.iterStep_zero, hv, BranchingProgram.oneStep]
+      rcases ha with ha | ⟨b, hb⟩
+      · obtain ⟨_, go, hg, hgo⟩ := hstep j v ha
+        exact ⟨go (x _), by rw [hbranch hg], hgo _⟩
+      · exact ⟨v, by rw [hsink hb], .inr ⟨b, hb⟩⟩
+  refine ⟨P, idx, by simpa using (Fintype.card_congr idx).symm, hs, hsink, hbranch,
+    fun l hl c => ((hroot l hl).2 c).trans (by simpa [rem] using hsched c), ?_, sched, ?_⟩
+  · intro x
+    have hw : P.HasSinkWalk ((P.queryTrace x).map fun i => (i, x i)) :=
+      BranchingProgram.Nodes.hasSinkWalk_queryTrace x P.nodes P.start
+    simpa using (hroot _ hw).1
+  · intro x t ht i next he
+    obtain ⟨v, hv, ha | ⟨b, hb⟩⟩ := hiter x t
+    · obtain ⟨_, go, hg, _⟩ := hstep t v ha
+      rw [hv, hbranch hg] at he
+      exact (BranchingProgram.Step.branch.inj he).1.symm
+    · rw [hv, hsink hb] at he
+      cases he
 
 /-! ### Part 2: Permutation matrices — pure-`ℕ` read-`1` exponential LB vs. oblivious read-`2` UB -/
 
@@ -843,18 +825,17 @@ private def pmCell (n : ℕ) (i j : Fin n) : Fin (n * n) :=
     lt_of_lt_of_le (Nat.add_lt_add_left j.isLt (i.val * n))
       ((Nat.succ_mul i.val n).symm ▸ Nat.mul_le_mul_right n (Nat.succ_le_of_lt i.isLt))⟩
 
+private theorem pmCell_val_div {n : ℕ} (i j : Fin n) : (pmCell n i j).val / n = i.val := by
+  have hn : 0 < n := Nat.pos_of_ne_zero fun h => by subst h; exact i.elim0
+  simp [pmCell, Nat.mul_comm i.val n, Nat.mul_add_div hn, Nat.div_eq_of_lt j.isLt]
+
+private theorem pmCell_val_mod {n : ℕ} (i j : Fin n) : (pmCell n i j).val % n = j.val := by
+  simp [pmCell, Nat.mul_comm i.val n, Nat.mod_eq_of_lt j.isLt]
+
 private theorem pmCell_injective (n : ℕ) (i₁ j₁ i₂ j₂ : Fin n)
-    (h : pmCell n i₁ j₁ = pmCell n i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ := by
-  have hv : i₁.val * n + j₁.val = i₂.val * n + j₂.val := congrArg Fin.val h
-  have hdiv : i₁.val = i₂.val := by
-    have h1 : (i₁.val * n + j₁.val) / n = i₁.val := by
-      rw [Nat.mul_comm, Nat.mul_add_div (Nat.pos_of_ne_zero (by omega)),
-        Nat.div_eq_of_lt j₁.isLt, Nat.add_zero]
-    have h2 : (i₂.val * n + j₂.val) / n = i₂.val := by
-      rw [Nat.mul_comm, Nat.mul_add_div (Nat.pos_of_ne_zero (by omega)),
-        Nat.div_eq_of_lt j₂.isLt, Nat.add_zero]
-    rw [← h1, ← h2, hv]
-  exact ⟨Fin.ext hdiv, Fin.ext (by rw [hdiv] at hv; omega)⟩
+    (h : pmCell n i₁ j₁ = pmCell n i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ :=
+  ⟨Fin.ext (by rw [← pmCell_val_div i₁ j₁, h, pmCell_val_div]),
+   Fin.ext (by rw [← pmCell_val_mod i₁ j₁, h, pmCell_val_mod])⟩
 
 /-- Helper counting `true` entries in `List.finRange n` from index `k` onward. -/
 private theorem countP_drop_finRange_eq_one_iff (n : ℕ) (f : Fin n → Bool) :
@@ -928,30 +909,39 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
         else if !pass then
           .inr (true, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false)
         else .inl true
-    have hrank_lt : ∀ pass outer inner seen b,
-        rankOf (nextOf pass outer inner seen b) < rankOf (.inr (pass, outer, inner, seen)) := by
-      intro pass outer inner seen b
-      have hlt := hstep_lt pass outer inner
-      have hsq : n ^ 2 = n * n := sq n
+    have hnext : ∀ pass outer inner seen a,
+        (∃ b, nextOf pass outer inner seen a = .inl b) ∨
+        (∃ pass' outer' inner' seen',
+          nextOf pass outer inner seen a = .inr (pass', outer', inner', seen') ∧
+          stepNum pass' outer' inner' = stepNum pass outer inner + 1) := by
+      intro pass outer inner seen a
       dsimp only [nextOf]
       split_ifs with h1 hi h2 ho h3
-      · dsimp only [rankOf]
-        omega
-      · dsimp only [rankOf, stepNum] at hlt ⊢
-        cases pass <;> simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hlt ⊢ <;> omega
-      · dsimp only [rankOf]
-        omega
-      · dsimp only [rankOf, stepNum] at hlt ⊢
+      · exact .inl ⟨false, rfl⟩
+      · exact .inr ⟨pass, outer, ⟨inner.val + 1, hi⟩, seen || a, rfl, by
+          cases pass <;> simp only [stepNum, Bool.false_eq_true, ↓reduceIte, zero_add] <;> omega⟩
+      · exact .inl ⟨false, rfl⟩
+      · refine .inr ⟨pass, ⟨outer.val + 1, ho⟩, ⟨0, Nat.succ_pos m⟩, false, rfl, ?_⟩
         have hi_eq : inner.val = m := by omega
         have hmul : (outer.val + 1) * n = outer.val * n + n := Nat.succ_mul outer.val n
-        cases pass <;> simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hlt ⊢ <;> omega
-      · dsimp only [rankOf, stepNum] at hlt ⊢
-        cases pass
-        · simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hlt ⊢
-          have : outer.val * n + inner.val < n * n := (pmCell n outer inner).isLt
+        cases pass <;> simp only [stepNum, Bool.false_eq_true, ↓reduceIte, zero_add] <;> omega
+      · cases pass
+        · refine .inr ⟨true, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false, rfl, ?_⟩
+          have hmul : outer.val * n + n = n * n := by
+            rw [show outer.val = m by omega]
+            exact (Nat.succ_mul m n).symm
+          simp only [stepNum, Bool.false_eq_true, ↓reduceIte, zero_add, zero_mul, add_zero]
           omega
         · simp at h3
-      · dsimp only [rankOf]
+      · exact .inl ⟨true, rfl⟩
+    have hrank_lt : ∀ pass outer inner seen a,
+        rankOf (nextOf pass outer inner seen a) < rankOf (.inr (pass, outer, inner, seen)) := by
+      intro pass outer inner seen a
+      have hlt := hstep_lt pass outer inner
+      rcases hnext pass outer inner seen a with ⟨b, hb⟩ | ⟨p', o', i', s', hst, hinc⟩
+      · simp only [hb, rankOf]
+        omega
+      · simp only [hst, rankOf, hinc]
         omega
     let G : BranchingProgram.Graph (Fin (n * n)) Bool Node :=
       { start := .inr (false, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false)
@@ -967,101 +957,6 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
             rcases st with ⟨pass, outer, inner, seen⟩
             cases hv
             exact hrank_lt pass outer inner seen a }
-    obtain ⟨Q, idx, hQsz, hQstart, hQsink, hQbranch⟩ := exists_compiled_graph G
-    have hcard : Q.size = 4 * n ^ 2 + 2 := by
-      rw [hQsz]
-      simp only [Node, Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
-      ring
-    -- Every sink walk from a state with `stepNum = s` visits strictly larger `stepNum`s,
-    -- and each coordinate `c` appears at `t0 c` (pass 0) and `t1 c` (pass 1).
-    let t0 (c : Fin (n * n)) : ℕ := c.val
-    let t1 (c : Fin (n * n)) : ℕ := n * n + (c.val % n) * n + c.val / n
-    have hstep_match : ∀ pass outer inner,
-        stepNum pass outer inner =
-          if pass then t1 (coordOf pass outer inner) else t0 (coordOf pass outer inner) := by
-      intro pass outer inner
-      cases pass
-      · simp [stepNum, t0, coordOf, pmCell]
-      · simp only [stepNum, t1, coordOf, ↓reduceIte, pmCell]
-        have hdiv : (inner.val * n + outer.val) / n = inner.val := by
-          rw [Nat.mul_comm, Nat.mul_add_div (Nat.succ_pos m),
-            Nat.div_eq_of_lt outer.isLt, Nat.add_zero]
-        have hmod : (inner.val * n + outer.val) % n = outer.val := by
-          rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt outer.isLt]
-        rw [hdiv, hmod]
-    have hwalk_cnt : ∀ (r : ℕ) (v : Node), rankOf v = r →
-        ∀ (l : List (Fin (n * n) × Bool)),
-          BranchingProgram.Nodes.HasSinkWalk Q.nodes (idx v) l →
-          ∀ c : Fin (n * n),
-            (l.map Prod.fst).count c ≤
-              match v with
-              | .inl _ => 0
-              | .inr (pass, outer, inner, _) =>
-                (if stepNum pass outer inner ≤ t0 c then 1 else 0) +
-                (if stepNum pass outer inner ≤ t1 c then 1 else 0) := by
-      intro r
-      induction r using Nat.strong_induction_on with
-      | ind r ih =>
-        intro v hr l hl c
-        cases v with
-        | inl b =>
-          have hst := (BranchingProgram.Nodes.hasSinkWalk_iff_stepOf Q.nodes (idx (.inl b)) l).mp hl
-          rw [show Q.nodes.stepOf (idx (.inl b)) = .sink b from hQsink (.inl b) b rfl] at hst
-          subst hst
-          simp
-        | inr st =>
-          rcases st with ⟨pass, outer, inner, seen⟩
-          have hst := (BranchingProgram.Nodes.hasSinkWalk_iff_stepOf Q.nodes
-            (idx (.inr (pass, outer, inner, seen))) l).mp hl
-          rw [show Q.nodes.stepOf (idx (.inr (pass, outer, inner, seen))) =
-              .branch (coordOf pass outer inner) (fun a => idx (nextOf pass outer inner seen a))
-            from hQbranch (.inr (pass, outer, inner, seen)) (coordOf pass outer inner)
-              (nextOf pass outer inner seen) rfl] at hst
-          rcases hst with ⟨a, l', rfl, hl'⟩
-          have hih := ih _ (hr ▸ hrank_lt pass outer inner seen a) _ rfl l' hl' c
-          rw [List.map_cons, List.count_cons]
-          have hbound_nxt : (l'.map Prod.fst).count c ≤
-              (if stepNum pass outer inner + 1 ≤ t0 c then 1 else 0) +
-              (if stepNum pass outer inner + 1 ≤ t1 c then 1 else 0) := by
-            cases hnv : nextOf pass outer inner seen a with
-            | inl b =>
-              rw [hnv] at hih
-              dsimp only at hih
-              omega
-            | inr st' =>
-              rcases st' with ⟨p', o', i', s'⟩
-              rw [hnv] at hih
-              dsimp only at hih
-              have hrlt : rankOf (.inr (p', o', i', s')) <
-                  rankOf (.inr (pass, outer, inner, seen)) :=
-                hnv ▸ hrank_lt pass outer inner seen a
-              have hlt1 := hstep_lt pass outer inner
-              have hlt2 := hstep_lt p' o' i'
-              have hstep_gt : stepNum pass outer inner < stepNum p' o' i' := by
-                dsimp only [rankOf] at hrlt
-                omega
-              split_ifs at hih ⊢ <;> omega
-          by_cases hceq : coordOf pass outer inner = c
-          · subst hceq
-            have hm := hstep_match pass outer inner
-            simp only [beq_self_eq_true, ↓reduceIte]
-            cases pass <;> simp only [Bool.false_eq_true, ↓reduceIte] at hm <;>
-              split_ifs at hbound_nxt ⊢ <;> omega
-          · have hbeq : (coordOf pass outer inner == c) = false := beq_false_of_ne hceq
-            simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
-            split_ifs at hbound_nxt ⊢ <;> omega
-    have hread2 : Q.IsReadK 2 := by
-      intro l hl c
-      have hl' : BranchingProgram.Nodes.HasSinkWalk Q.nodes (idx G.start) l := hQstart ▸ hl
-      have h := hwalk_cnt _ G.start rfl l hl' c
-      dsimp only [G] at h
-      split_ifs at h <;> omega
-    have hsem2 : Q.IsSemanticReadK 2 := hread2.isSemanticReadK
-    have htime : Q.RunsInTime (2 * n ^ 2) := by
-      have hr := hsem2.runsInTime
-      simpa only [Fintype.card_fin, sq] using hr
-    -- Obliviousness: after `t` steps from `G.start`, either we are at a sink or at a state with
-    -- `stepNum = t`.
     let sched : Fin (2 * n ^ 2) → Fin (n * n) := fun s =>
       if h : s.val < n * n then ⟨s.val, h⟩
       else
@@ -1069,212 +964,158 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
         pmCell n ⟨r % n, Nat.mod_lt r (Nat.succ_pos m)⟩
           ⟨r / n, (Nat.div_lt_iff_lt_mul (Nat.succ_pos m)).mpr (by
             have h1 : s.val < 2 * n ^ 2 := s.isLt
-            have hsq : 2 * n ^ 2 = 2 * (n * n) := by rw [sq]
+            have hsq : n ^ 2 = n * n := sq n
             have hnm : n * m.succ = n * n := rfl
-            rw [hnm]
             dsimp only [r]
             omega)⟩
-    have hiter : ∀ (x : Fin (n * n) → Bool) (t : ℕ),
-        (∃ b, Q.iterStep x t Q.start = idx (.inl b)) ∨
-        (∃ pass outer inner seen,
-          Q.iterStep x t Q.start = idx (.inr (pass, outer, inner, seen)) ∧
-          stepNum pass outer inner = t) := by
-      intro x t
-      induction t with
-      | zero =>
-        right
-        exact ⟨false, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false, hQstart, by simp [stepNum]⟩
-      | succ t ih =>
-        rw [BranchingProgram.iterStep_add, BranchingProgram.iterStep_succ,
-          BranchingProgram.iterStep_zero]
-        rcases ih with ⟨b, hb⟩ | ⟨pass, outer, inner, seen, hst, hnum⟩
-        · left
-          refine ⟨b, ?_⟩
-          rw [hb, BranchingProgram.oneStep, hQsink (.inl b) b rfl]
-        · rw [hst, BranchingProgram.oneStep, hQbranch (.inr (pass, outer, inner, seen))
-            (coordOf pass outer inner) (nextOf pass outer inner seen) rfl]
-          dsimp only [nextOf]
-          split_ifs with h1 hi h2 ho h3
-          · exact Or.inl ⟨false, rfl⟩
-          · exact Or.inr ⟨pass, outer, ⟨inner.val + 1, hi⟩, seen || x (coordOf pass outer inner),
-              rfl, by dsimp only [stepNum] at hnum ⊢; cases pass <;> simp at hnum ⊢ <;> omega⟩
-          · exact Or.inl ⟨false, rfl⟩
-          · refine Or.inr ⟨pass, ⟨outer.val + 1, ho⟩, ⟨0, Nat.succ_pos m⟩, false, rfl, ?_⟩
-            have hi_eq : inner.val = m := by omega
-            have hmul : (outer.val + 1) * n = outer.val * n + n := Nat.succ_mul outer.val n
-            dsimp only [stepNum] at hnum ⊢
-            cases pass <;> simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hnum ⊢ <;> omega
-          · cases pass
-            · refine Or.inr ⟨true, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false, rfl, ?_⟩
-              have hi_eq : inner.val = m := by omega
-              have ho_eq : outer.val = m := by omega
-              have hmul : m * n + n = n * n := by
-                have := Nat.succ_mul m n; simpa [n] using this.symm
-              dsimp only [stepNum] at hnum ⊢
-              simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hnum
-              rw [ho_eq, hi_eq] at hnum
-              simp only [↓reduceIte, zero_mul, add_zero]
-              omega
-            · simp at h3
-          · exact Or.inl ⟨true, rfl⟩
-    have hobl : Q.IsOblivious (2 * n ^ 2) := by
-      refine ⟨sched, fun x t ht i next hbr => ?_⟩
-      rcases hiter x t with ⟨b, hb⟩ | ⟨pass, outer, inner, seen, hst, hnum⟩
-      · rw [hb, hQsink (.inl b) b rfl] at hbr; cases hbr
-      · rw [hst, hQbranch (.inr (pass, outer, inner, seen))
-          (coordOf pass outer inner) (nextOf pass outer inner seen) rfl] at hbr
-        cases hbr
-        dsimp only [sched, coordOf]
-        cases pass
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          have hlt : t < n * n := by
-            rw [← hnum]
-            dsimp only [stepNum]
-            simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-            exact (pmCell n outer inner).isLt
-          rw [dite_eq_left hlt]
-          apply Fin.ext
-          dsimp only [pmCell]
-          dsimp only [stepNum] at hnum
-          simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hnum
+    have hsched : ∀ c, #{s : Fin (2 * n ^ 2) | sched s = c} ≤ 2 := fun c => by
+      have hinj : Set.InjOn (fun s : Fin (2 * n ^ 2) => decide (s.val < n * n))
+          ↑({s : Fin (2 * n ^ 2) | sched s = c} : Finset (Fin (2 * n ^ 2))) := by
+        intro s₁ hs₁ s₂ hs₂ hdec
+        dsimp only at hdec
+        have heq : sched s₁ = sched s₂ :=
+          (Finset.mem_filter.mp hs₁).2.trans (Finset.mem_filter.mp hs₂).2.symm
+        by_cases h₁ : s₁.val < n * n
+        · have h₂ : s₂.val < n * n := of_decide_eq_true (hdec.symm.trans (decide_eq_true h₁))
+          simp only [sched, h₁, h₂, ↓reduceDIte, Fin.mk.injEq] at heq
+          exact Fin.ext heq
+        · have h₂ : ¬ s₂.val < n * n :=
+            fun h => h₁ (of_decide_eq_true (hdec.trans (decide_eq_true h)))
+          simp only [sched, h₁, h₂, ↓reduceDIte] at heq
+          obtain ⟨hmod, hdiv⟩ := pmCell_injective n _ _ _ _ heq
+          simp only [Fin.mk.injEq] at hmod hdiv
+          have hsub : s₁.val - n * n = s₂.val - n * n := by
+            rw [← Nat.div_add_mod (s₁.val - n * n) n, hdiv, hmod, Nat.div_add_mod]
+          exact Fin.ext (by omega)
+      exact (Finset.card_le_card_of_injOn _ (fun _ _ => Finset.mem_univ _) hinj).trans
+        (by rw [Finset.card_univ, Fintype.card_bool])
+    have hcoord : ∀ pass outer inner,
+        coordOf pass outer inner =
+          sched ⟨stepNum pass outer inner, hstep_lt pass outer inner⟩ := by
+      intro pass outer inner
+      cases pass
+      · have hlt : outer.val * n + inner.val < n * n := (pmCell n outer inner).isLt
+        simp only [sched, coordOf, stepNum, pmCell, Bool.false_eq_true, ↓reduceIte, zero_add,
+          hlt, ↓reduceDIte]
+      · have hge : ¬ stepNum true outer inner < n * n := by
+          dsimp only [stepNum]
+          simp only [↓reduceIte]
           omega
-        · simp only [↓reduceIte]
-          dsimp only [stepNum] at hnum
-          simp only [↓reduceIte] at hnum
-          have hge : ¬ t < n * n := by omega
-          rw [dite_eq_right hge]
-          have hr : t - n * n = outer.val * n + inner.val := by omega
-          have hdiv : (t - n * n) / n = outer.val := by
-            rw [hr, Nat.mul_comm, Nat.mul_add_div (Nat.succ_pos m),
-              Nat.div_eq_of_lt inner.isLt, Nat.add_zero]
-          have hmod : (t - n * n) % n = inner.val := by
-            rw [hr, Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt inner.isLt]
-          congr 1 <;> exact Fin.ext (by simp [hdiv, hmod])
+        have hr : stepNum true outer inner - n * n = (pmCell n outer inner).val := by
+          dsimp only [stepNum, pmCell]
+          simp only [↓reduceIte]
+          omega
+        simp only [sched, hge, ↓reduceDIte, coordOf, ↓reduceIte, hr, pmCell_val_mod, pmCell_val_div]
+    let active (t : ℕ) (v : Node) : Prop := ∃ pass outer inner seen,
+      v = .inr (pass, outer, inner, seen) ∧ stepNum pass outer inner = t
+    have hstart : active 0 G.start :=
+      ⟨false, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false, rfl, by
+        simp only [stepNum, Bool.false_eq_true, ↓reduceIte, zero_add, zero_mul]⟩
+    have hstep : ∀ t v, active t v →
+        ∃ (ht : t < 2 * n ^ 2) (next : Bool → Node),
+          G.node v = .branch (sched ⟨t, ht⟩) next ∧
+          ∀ a, active (t + 1) (next a) ∨ ∃ b, G.node (next a) = .sink b := by
+      rintro t v ⟨pass, outer, inner, seen, rfl, hnum⟩
+      refine ⟨hnum ▸ hstep_lt pass outer inner, nextOf pass outer inner seen, ?_, fun a => ?_⟩
+      · have hc := hcoord pass outer inner
+        subst hnum
+        exact congrArg (fun c => BranchingProgram.Step.branch c _) hc
+      · rcases hnext pass outer inner seen a with ⟨b, hb⟩ | ⟨p', o', i', s', hst, hinc⟩
+        · exact .inr ⟨b, by simp only [G, hb]⟩
+        · exact .inl ⟨p', o', i', s', hst, by omega⟩
+    obtain ⟨Q, idx, hQsz, hQstart, hQsink, hQbranch, hread2, htime, hobl⟩ :=
+      exists_compiled_scheduled_graph G sched active hsched (.inl hstart) hstep
+    have hsem2 : Q.IsSemanticReadK 2 := hread2.isSemanticReadK
+    have hcard : Q.size = 4 * n ^ 2 + 2 := by
+      rw [hQsz]
+      simp only [Node, Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
+      ring
     -- Evaluation correctness by strong induction on `rankOf`.
+    let line (x : Fin (n * n) → Bool) (p : Bool) (o j : Fin n) : Bool :=
+      if p then x (pmCell n j o) else x (pmCell n o j)
+    let restOuters (x : Fin (n * n) → Bool) (p : Bool) (o0 : ℕ) : Prop :=
+      ∀ o : Fin n, o0 ≤ o.val → (List.finRange n).countP (line x p o) = 1
+    have hrest_step : ∀ (x : Fin (n * n) → Bool) (p : Bool) (k : ℕ) (hk : k < n),
+        restOuters x p k ↔
+          (List.finRange n).countP (line x p ⟨k, hk⟩) = 1 ∧ restOuters x p (k + 1) :=
+      fun x p k hk => ⟨fun h => ⟨h ⟨k, hk⟩ le_rfl, fun o ho => h o (by omega)⟩,
+        fun ⟨h1, h2⟩ o ho => by
+          by_cases heq : o.val = k
+          · rwa [show o = ⟨k, hk⟩ from Fin.ext heq]
+          · exact h2 o (by omega)⟩
     have heval : ∀ (x : Fin (n * n) → Bool) (r : ℕ) (v : Node), rankOf v = r →
         (Q.nodes.eval x (idx v) = true ↔
           match v with
           | .inl b => b = true
           | .inr (pass, outer, inner, seen) =>
-            let tailCheck (p : Bool) (o : Fin n) (k : ℕ) (sn : Bool) : Prop :=
-              let line (j : Fin n) := if p then x (pmCell n j o) else x (pmCell n o j)
-              (if sn then ((List.finRange n).drop k).countP line = 0
-               else ((List.finRange n).drop k).countP line = 1)
-            let restOuters (p : Bool) (o0 : ℕ) : Prop :=
-              ∀ o : Fin n, o0 ≤ o.val →
-                ((List.finRange n).countP fun j =>
-                  if p then x (pmCell n j o) else x (pmCell n o j)) = 1
-            tailCheck pass outer inner.val seen ∧
-            restOuters pass (outer.val + 1) ∧
-            (pass = false → restOuters true 0)) := by
+            ((List.finRange n).drop inner.val).countP (line x pass outer) + seen.toNat = 1 ∧
+            restOuters x pass (outer.val + 1) ∧
+            (pass = false → restOuters x true 0)) := by
       intro x r
       induction r using Nat.strong_induction_on with
       | ind r ih =>
         intro v hr
         cases v with
         | inl b =>
-          rw [BranchingProgram.Nodes.eval_eq_of_stepOf_sink Q.nodes x (hQsink (.inl b) b rfl)]
+          rw [BranchingProgram.Nodes.eval_eq_of_stepOf_sink Q.nodes x (hQsink rfl)]
         | inr st =>
           rcases st with ⟨pass, outer, inner, seen⟩
-          rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch Q.nodes x
-            (hQbranch (.inr (pass, outer, inner, seen)) (coordOf pass outer inner)
-              (nextOf pass outer inner seen) rfl)]
-          have hih := ih _ (hr ▸ hrank_lt pass outer inner seen (x (coordOf pass outer inner)))
-            _ rfl
-          rw [hih]
+          rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch Q.nodes x (hQbranch rfl),
+            ih _ (hr ▸ hrank_lt pass outer inner seen _) _ rfl]
           set b := x (coordOf pass outer inner)
-          have hb_eq : b = (if pass then x (pmCell n inner outer) else x (pmCell n outer inner)) :=
-            by cases pass <;> rfl
-          have hstep_tail := countP_drop_finRange_eq_one_iff n
-            (fun j => if pass then x (pmCell n j outer) else x (pmCell n outer j))
-            inner.val inner.isLt.le seen
-          simp only [inner.isLt, ↓reduceDIte, ← hb_eq] at hstep_tail
+          have hb_eq : line x pass outer inner = b := by cases pass <;> rfl
+          have hdrop : ((List.finRange n).drop inner.val).countP (line x pass outer) =
+              ((List.finRange n).drop (inner.val + 1)).countP (line x pass outer) + b.toNat := by
+            rw [List.drop_eq_getElem_cons (by simp [inner.isLt]), List.countP_cons]
+            simp only [List.getElem_finRange, Fin.cast_mk, Fin.eta, hb_eq]
+            cases hb : b <;> rfl
+          have htail_end : ¬ inner.val + 1 < n → ¬ (seen && b) = true →
+              (((List.finRange n).drop inner.val).countP (line x pass outer) + seen.toNat = 1 ↔
+                (seen || b) = true) := by
+            intro hni hnsb
+            have hnil : (List.finRange n).drop (inner.val + 1) = [] :=
+              List.drop_eq_nil_of_le (by rw [List.length_finRange]; omega)
+            rw [hdrop, hnil, List.countP_nil]
+            cases seen <;> cases hb : b <;> rw [hb] at hnsb <;>
+              first | exact absurd rfl hnsb | decide
           dsimp only [nextOf]
-          by_cases hsb : (seen && b) = true
-          · rw [ite_eq_left hsb]
-            have hs : seen = true := (Bool.and_eq_true _ _).mp hsb |>.left
-            have hb : b = true := (Bool.and_eq_true _ _).mp hsb |>.right
-            rw [hs, hb] at hstep_tail
-            constructor
-            · intro h; cases h
-            · intro h
-              rw [hs] at h
-              exact False.elim (hstep_tail.mp h.left)
-          · rw [ite_eq_right hsb]
-            by_cases hi : inner.val + 1 < n
-            · rw [dite_eq_left hi]
-              dsimp only
-              refine and_congr_left fun _ => ?_
-              rw [hstep_tail]
-              cases hb_v : b <;> cases seen <;> rw [hb_v] at hsb <;>
-                first | exact absurd rfl hsb | simp
-            · rw [dite_eq_right hi]
-              have hdrop_nil : (List.finRange n).drop (inner.val + 1) = [] := by
-                rw [show inner.val + 1 = n by omega]
-                simp
-              have htail_iff :
-                  (if seen then
-                      ((List.finRange n).drop inner.val).countP
-                        (fun j => if pass then x (pmCell n j outer) else x (pmCell n outer j)) = 0
-                    else
-                      ((List.finRange n).drop inner.val).countP
-                        (fun j =>
-                          if pass then x (pmCell n j outer) else x (pmCell n outer j)) = 1) ↔
-                  (seen || b) = true := by
-                rw [hstep_tail, hdrop_nil, List.countP_nil]
-                cases hb_v : b <;> cases seen <;> rw [hb_v] at hsb <;>
-                  first | exact absurd rfl hsb | simp
-              cases hor : (seen || b)
-              · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff]
-                intro h
-                have h1 := htail_iff.mp h.left
-                rw [hor] at h1
-                cases h1
-              · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, htail_iff, hor, true_and]
-                by_cases ho : outer.val + 1 < n
-                · rw [dite_eq_left ho]
-                  dsimp only
-                  have hsplit : (∀ o : Fin n, outer.val + 1 ≤ o.val →
-                        ((List.finRange n).countP fun j =>
-                          if pass then x (pmCell n j o) else x (pmCell n o j)) = 1) ↔
-                      (((List.finRange n).countP fun j =>
-                          if pass then x (pmCell n j ⟨outer.val + 1, ho⟩)
-                          else x (pmCell n ⟨outer.val + 1, ho⟩ j)) = 1 ∧
-                        ∀ o : Fin n, outer.val + 2 ≤ o.val →
-                          ((List.finRange n).countP fun j =>
-                            if pass then x (pmCell n j o) else x (pmCell n o j)) = 1) :=
-                    ⟨fun h => ⟨h ⟨outer.val + 1, ho⟩ le_rfl, fun o hle => h o (by omega)⟩,
-                      fun ⟨h1, h2⟩ o hle => by
-                        by_cases heq : o.val = outer.val + 1
-                        · rwa [show o = ⟨outer.val + 1, ho⟩ from Fin.ext heq]
-                        · exact h2 o (by omega)⟩
-                  simpa only [List.drop_zero, Bool.false_eq_true, ↓reduceIte, hsplit] using
-                    and_assoc.symm
-                · rw [dite_eq_right ho]
-                  have hrest_empty : ∀ o : Fin n, outer.val + 1 ≤ o.val →
-                      ((List.finRange n).countP fun j =>
-                        if pass then x (pmCell n j o) else x (pmCell n o j)) = 1 :=
-                    fun o hle => absurd (lt_of_le_of_lt hle o.isLt) ho
-                  cases pass
-                  · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, true_implies,
-                      List.drop_zero]
-                    refine ⟨fun ⟨h0, h1, _⟩ => ⟨fun o hle => hrest_empty o hle, fun o _ => ?_⟩,
-                      fun ⟨_, hc⟩ => ⟨hc ⟨0, Nat.succ_pos m⟩ (Nat.zero_le _),
-                        fun o _ => hc o (Nat.zero_le _), fun hc' => by cases hc'⟩⟩
-                    by_cases ho0 : o.val = 0
-                    · rwa [show o = ⟨0, Nat.succ_pos m⟩ from Fin.ext ho0]
-                    · exact h1 o (by omega)
-                  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_iff]
-                    exact ⟨fun o hle => hrest_empty o hle, fun hc => by cases hc⟩
+          split_ifs with h1 hi h2 ho h3
+          · obtain ⟨hseen, hb⟩ := Bool.and_eq_true_iff.mp h1
+            simp only [Bool.false_eq_true, false_iff]
+            intro ⟨h, _⟩
+            rw [hdrop, hb, hseen] at h
+            simp only [Bool.toNat_true] at h
+            omega
+          · refine and_congr_left fun _ => ?_
+            rw [hdrop]
+            cases seen <;> cases hb : b <;> rw [hb] at h1 <;>
+              first
+              | exact absurd rfl h1
+              | simp only [Bool.or_false, Bool.false_or, Bool.toNat_false, Bool.toNat_true,
+                  add_zero]
+          · simp only [Bool.not_eq_true'] at h2
+            simp only [htail_end hi h1, h2, Bool.false_eq_true, false_and]
+          · simp only [Bool.not_eq_true', Bool.not_eq_false] at h2
+            simp only [htail_end hi h1, h2, true_and, List.drop_zero, Bool.toNat_false, add_zero,
+              hrest_step x pass (outer.val + 1) ho, and_assoc]
+          · simp only [Bool.not_eq_true', Bool.not_eq_false] at h2 h3
+            have hvac : restOuters x pass (outer.val + 1) :=
+              fun o hle => absurd (lt_of_le_of_lt hle o.isLt) ho
+            subst h3
+            simp only [htail_end hi h1, h2, hvac, true_and, true_implies, List.drop_zero,
+              Bool.toNat_false, add_zero, Bool.true_eq_false, false_implies, and_true,
+              hrest_step x true 0 (Nat.succ_pos m)]
+          · simp only [Bool.not_eq_true', Bool.not_eq_false] at h2 h3
+            have hvac : restOuters x pass (outer.val + 1) :=
+              fun o hle => absurd (lt_of_le_of_lt hle o.isLt) ho
+            subst h3
+            simp only [htail_end hi h1, h2, hvac, true_and, Bool.true_eq_false, false_implies]
     refine ⟨Q, hread2, hsem2, htime, hobl, hcard.le, fun x => ?_⟩
     rw [Bool.eq_iff_iff, BranchingProgram.eval, hQstart, heval x (rankOf G.start) G.start rfl]
-    simp only [G, Bool.false_eq_true, ↓reduceIte, List.drop_zero, true_implies, isPermMatrix,
-      Bool.and_eq_true, List.all_eq_true, List.mem_finRange, beq_iff_eq]
-    refine ⟨fun ⟨hr0, hr1, hc⟩ => ⟨fun i => ?_, fun j => hc j (Nat.zero_le _)⟩,
-      fun ⟨hr, hc⟩ => ⟨hr ⟨0, Nat.succ_pos m⟩, fun o _ => hr o, fun o _ => hc o⟩⟩
-    by_cases hi0 : i.val = 0
-    · rwa [show i = ⟨0, Nat.succ_pos m⟩ from Fin.ext hi0]
-    · exact hr1 i (by omega)
+    simp only [G, List.drop_zero, Bool.toNat_false, add_zero, true_implies]
+    rw [← and_assoc, ← hrest_step x false 0 (Nat.succ_pos m)]
+    simp only [restOuters, line, isPermMatrix, pmCell, Bool.false_eq_true, ↓reduceIte,
+      Nat.zero_le, true_implies, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, beq_iff_eq]
 
 private def permMat {n : ℕ} (π : Equiv.Perm (Fin n)) : Fin (n * n) → Bool :=
   fun c =>
@@ -1286,12 +1127,7 @@ private def permMat {n : ℕ} (π : Equiv.Perm (Fin n)) : Fin (n * n) → Bool :
 private theorem permMat_cell {n : ℕ} (π : Equiv.Perm (Fin n)) (i j : Fin n) :
     permMat π (pmCell n i j) = decide (π i = j) := by
   have hn : 0 < n := Nat.pos_of_ne_zero (fun h => by subst h; exact Fin.elim0 i)
-  simp only [permMat, hn, ↓reduceDIte, pmCell]
-  have hdiv : (i.val * n + j.val) / n = i.val := by
-    rw [Nat.mul_comm, Nat.mul_add_div hn, Nat.div_eq_of_lt j.isLt, Nat.add_zero]
-  have hmod : (i.val * n + j.val) % n = j.val := by
-    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
-  simp [Fin.ext_iff, hdiv, hmod]
+  simp [permMat, hn, Fin.ext_iff, pmCell_val_div, pmCell_val_mod]
 
 private theorem filter_finRange_eq_singleton {n : ℕ} (a : Fin n) :
     (List.finRange n).filter (fun x => decide (x = a)) = [a] := by
@@ -3503,9 +3339,9 @@ theorem exists_semanticReadTwo_bp_matchingIP (m : ℕ) :
   | succ m' =>
     have hm : 1 ≤ m' + 1 := Nat.succ_pos m'
     let : Fintype (MatchingNode (m' + 1)) := Fintype.ofEquiv _ (matchingNodeEquiv (m' + 1)).symm
-    obtain ⟨Q, idx, hQsz, hQstart, hQsink, hQbranch⟩ := exists_compiled_graph (matchingGraph hm)
+    obtain ⟨Q, idx, hQstart, hQs, hQb⟩ := (matchingGraph hm).exists_branchingProgram_stepOf
     have hcard : Q.size = 12 * (m' + 1) * (2 * (m' + 1) - 1) + 2 := by
-      rw [hQsz, Fintype.card_congr (matchingNodeEquiv (m' + 1))]
+      rw [← Fintype.card_fin Q.size, Fintype.card_congr (idx.symm.trans (matchingNodeEquiv _))]
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin,
         card_lt_pairs_fin]
       have hdiv : 2 * (m' + 1) * (2 * (m' + 1) - 1) / 2 = (m' + 1) * (2 * (m' + 1) - 1) := by
@@ -3554,7 +3390,8 @@ theorem exists_semanticReadTwo_bp_matchingIP (m : ℕ) :
     have hy_le1 : ∀ w i, (Q.queryTrace w).count (Sum.inr i) ≤ 1 := fun w i => by
       have hstart_inv : matchingInv w (matchingGraph hm).start :=
         ⟨fun a ha => by exact absurd ha (Nat.not_lt_zero _), by simp⟩
-      have h := matchingGraph_y_count hm Q idx hQsink hQbranch w i _ _ rfl hstart_inv
+      have h := matchingGraph_y_count hm Q idx (fun _ _ => hQs) (fun _ _ _ => hQb)
+        w i _ _ rfl hstart_inv
       have htr : Q.queryTrace w =
           BranchingProgram.Nodes.queryTrace w Q.nodes (idx (matchingGraph hm).start) := by
         rw [BranchingProgram.queryTrace, hQstart]
@@ -3567,7 +3404,7 @@ theorem exists_semanticReadTwo_bp_matchingIP (m : ℕ) :
       intro w coord
       cases coord with
       | inl e =>
-        have h := matchingGraph_edge_count hm Q idx hQsink hQbranch w e
+        have h := matchingGraph_edge_count hm Q idx (fun _ _ => hQs) (fun _ _ _ => hQb) w e
           (matchingRank (matchingGraph hm).start) (matchingGraph hm).start rfl
         have htr : Q.queryTrace w =
             BranchingProgram.Nodes.queryTrace w Q.nodes (idx (matchingGraph hm).start) := by
@@ -3602,7 +3439,7 @@ theorem exists_semanticReadTwo_bp_matchingIP (m : ℕ) :
       omega
     refine ⟨Q, hsem2, hy_le1, htime, hcard.le, fun w => ?_⟩
     rw [Bool.eq_iff_iff]
-    have h0 := matchingGraph_eval hm Q idx hQsink hQbranch w
+    have h0 := matchingGraph_eval hm Q idx (fun _ _ => hQs) (fun _ _ _ => hQb) w
       (matchingRank (matchingGraph hm).start) (matchingGraph hm).start rfl
     have hstart_ev : Q.eval w = Q.nodes.eval w (idx (matchingGraph hm).start) := by
       rw [BranchingProgram.eval, hQstart]
@@ -6157,9 +5994,9 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
     set m := m' + 1
     have hm : 1 ≤ m := Nat.succ_pos m'
     let : Fintype (HamNode m) := Fintype.ofEquiv _ (hamNodeEquiv m).symm
-    obtain ⟨B, idx, hBsz, hBstart, hBsink, hBbranch⟩ := exists_compiled_graph (hamGraph hm)
+    obtain ⟨B, idx, hBstart, hBsink, hBbranch⟩ := (hamGraph hm).exists_branchingProgram_stepOf
     have hB_card : B.size ≤ 32 * m ^ 4 + 2 := by
-      rw [hBsz, Fintype.card_congr (hamNodeEquiv m)]
+      rw [← Fintype.card_fin B.size, Fintype.card_congr (idx.symm.trans (hamNodeEquiv m))]
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin,
         Fintype.card_sigma, Fintype.card_option]
       have hsum : ∑ v : Fin (2 * m), (v.val + 1) = m * (2 * m + 1) := by
@@ -6203,15 +6040,13 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
         have hdrop_st : (List.range (2 * m - 1)).drop st.val =
             st.val :: (List.range (2 * m - 1)).drop (st.val + 1) := by
           rw [List.drop_eq_getElem_cons (by simp [st.isLt])]; simp
-        rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch B.nodes w
-          (hBbranch (.readY st cur acc prev) _ _ rfl),
-          BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w
-          (hBbranch (.readY st cur acc prev) _ _ rfl)]
+        rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch B.nodes w (hBbranch rfl),
+          BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w (hBbranch rfl)]
         set yc := w (Sum.inr curF)
         set acc' := if st.val % 2 == 1 && prev && yc then !acc else acc
         set prev' := if st.val % 2 == 0 then yc else prev
-        obtain ⟨hscan_ev, hscan_tr⟩ := hamScanRow_eval_trace hm B idx hBbranch w st cur
-          acc' prev'
+        obtain ⟨hscan_ev, hscan_tr⟩ := hamScanRow_eval_trace hm B idx (fun _ _ _ => hBbranch) w
+          st cur acc' prev'
         rw [hscan_ev]
         have hfold_none : ∀ l : List ℕ, l.foldl (hamStepState w) none = none := fun l => by
           induction l with
@@ -6234,8 +6069,7 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
                 (some (curF, acc, prev)) = some (last, accf, prevf) → Q last accf prevf) :=
           fun fin_eq htarg => by
             rw [fin_eq, htarg]
-            exact ⟨BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
-                (hBsink (.sink false) false rfl),
+            exact ⟨BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w (hBsink rfl),
               fun _ _ _ hfin => by cases hfin⟩
         cases hru : hamRowUnique w ⟨cur.val, by have := cur.isLt; omega⟩ with
         | none =>
@@ -6293,13 +6127,14 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
                 rw [hdrop_st, hdrop_nil, List.foldl_cons, List.foldl_nil]
                 simp [hamStepState, curF, hru, hst', hlast_eq, yc, acc', prev']
               have hrem0 : rem = 0 := by have := st.isLt; omega
-              obtain ⟨hsl_ev, hsl_tr⟩ := hamScanLast_eval_trace hm B idx hBsink hBbranch w
+              obtain ⟨hsl_ev, hsl_tr⟩ := hamScanLast_eval_trace hm B idx (fun _ _ => hBsink)
+                (fun _ _ _ => hBbranch) w
                 (if prev' && w (Sum.inr ⟨2 * m - 1, by omega⟩) then !acc' else acc')
               refine ⟨?_, fun last accf prevf hfin hzl => ?_⟩
               · rw [hfin_some]
                 simp only [hst', hlast_eq, ↓reduceDIte, ↓reduceIte]
-                rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch B.nodes w
-                  (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_ev, hnxt_eq]
+                rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch B.nodes w (hBbranch rfl),
+                  hsl_ev, hnxt_eq]
               · rw [hfin_some] at hfin
                 cases hfin
                 refine ⟨[curF, ⟨2 * m - 1, by omega⟩], by simp [hrem0], rfl, fun i => ?_,
@@ -6313,7 +6148,7 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
                 · have htr1 := hscan_tr hru_ne
                   simp only [hru, hst', hlast_eq, ↓reduceDIte, ↓reduceIte] at htr1
                   rw [htr1, BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w
-                    (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_tr hzl]
+                    (hBbranch rfl), hsl_tr hzl]
                   simp [nodeBlock, curF]
             · refine hnone_end ?_
                 (by simp only [hst', hlast_eq, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte])
