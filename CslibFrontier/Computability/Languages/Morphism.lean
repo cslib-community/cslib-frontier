@@ -13,6 +13,7 @@ public import Cslib.Computability.Automata.DA.Transducer
 
 import CslibFrontier.Computability.PostCorrespondence.Substitution
 import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FineWilf
+import CslibFrontier.Foundations.Data.List.Flatten
 
 /-!
 # Free-monoid morphisms and equality sets
@@ -68,12 +69,6 @@ and combinatorial properties of equality sets following Harju and Karhumäki
 public section
 
 open scoped Computability
-
-private theorem prefix_of_prefix_of_length_le {δ : Type*} {a b c : List δ}
-    (ha : a <+: c) (hb : b <+: c) (hlen : a.length ≤ b.length) : a <+: b := by
-  rw [List.prefix_iff_eq_take.mp ha, ← Nat.min_eq_left hlen, ← List.take_take,
-    ← List.prefix_iff_eq_take.mp hb]
-  exact List.take_prefix _ _
 
 namespace Language.Hom
 
@@ -673,30 +668,13 @@ theorem not_equalitySet_image_isPropagating :
 
 /-! #### Non-closure under intersection (Theorem 5.3) -/
 
-private theorem getElem_replicate_flatten {δ : Type*} (x : List δ) (hx : 0 < x.length) :
-    ∀ (k m : ℕ) (hm : m < (List.replicate k x).flatten.length),
-      (List.replicate k x).flatten[m] = x[m % x.length]'(Nat.mod_lt _ hx)
-  | 0, _, hm => by simp at hm
-  | k + 1, m, hm => by
-    have hcons : (List.replicate (k + 1) x).flatten = x ++ (List.replicate k x).flatten := by
-      rw [List.replicate_succ, List.flatten_cons]
-    have hget : (List.replicate (k + 1) x).flatten[m] =
-        (x ++ (List.replicate k x).flatten)[m]'(by rwa [← hcons]) := by
-      congr 1
-    rw [hget]
-    by_cases hmx : m < x.length
-    · rw [List.getElem_append_left hmx]
-      congr 1
-      exact (Nat.mod_eq_of_lt hmx).symm
-    · have hle : x.length ≤ m := Nat.le_of_not_lt hmx
-      rw [List.getElem_append_right hle]
-      have hm' : m - x.length < (List.replicate k x).flatten.length := by
-        rw [hcons, List.length_append] at hm
-        omega
-      rw [getElem_replicate_flatten x hx k (m - x.length) hm']
-      congr 1
-      have hadd : m = (m - x.length) + x.length := by omega
-      conv_rhs => rw [hadd, Nat.add_mod_right]
+private theorem getElem_replicate_flatten {δ : Type*} (x : List δ) (hx : 0 < x.length)
+    (k m : ℕ) (hm : m < (List.replicate k x).flatten.length) :
+    (List.replicate k x).flatten[m] = x[m % x.length]'(Nat.mod_lt _ hx) := by
+  apply Option.some.inj
+  have hlt : m < k * x.length := by simpa using hm
+  simp only [← List.getElem?_eq_getElem hm, List.getElem?_flatten_replicate, hlt, ↓reduceIte,
+    List.getElem?_eq_getElem (Nat.mod_lt _ hx)]
 
 private theorem isWordPeriod_replicate_flatten {δ : Type*} (x : List δ) (k : ℕ) :
     Cslib.Combinatorics.Words.IsWordPeriod (List.replicate k x).flatten x.length := by
@@ -765,7 +743,7 @@ private theorem commute_of_forall_replicate_prefix {δ : Type*} {x y : List δ}
     obtain ⟨m', hm'⟩ := Nat.exists_eq_add_of_le' hm1
     have hy1 : y <+: (List.replicate m y).flatten :=
       ⟨(List.replicate m' y).flatten, by simp [hm', List.replicate_succ]⟩
-    exact prefix_of_prefix_of_length_le hy1 hw_pref (by omega)
+    exact List.prefix_of_prefix_length_le hy1 hw_pref (by omega)
   rw [hpow x hx_pref (Nat.gcd_dvd_left _ _), hpow y hy_pref (Nat.gcd_dvd_right _ _),
     ← List.flatten_append, ← List.replicate_add, Nat.add_comm, List.replicate_add,
     List.flatten_append]
@@ -785,7 +763,7 @@ private theorem eq_of_commute_of_length_eq {δ : Type*} {u x y : List δ} (hu : 
     intro z hz
     have hpref2 : z <+: (List.replicate z.length u).flatten ++ z := by
       rw [← replicate_commute hz z.length]; exact List.prefix_append _ _
-    exact prefix_of_prefix_of_length_le hpref2 (List.prefix_append _ _)
+    exact List.prefix_of_prefix_length_le hpref2 (List.prefix_append _ _)
       (by simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
           exact Nat.le_mul_of_pos_right _ hupos)
   have hpx : x <+: (List.replicate x.length u).flatten := hpref x hx
@@ -855,7 +833,7 @@ private theorem not_equalCounts_equalitySet_ordered {β : Type*} (h' g' : Hom (F
       (f₁ [x]).length ≤ (f₂ [x]).length → f₁ [x] ++ f₂ [x] = f₂ [x] ++ f₁ [x] := by
     intro f₁ f₂ x y z hb hle
     refine commute_of_forall_replicate_prefix fun k =>
-      prefix_of_prefix_of_length_le
+      List.prefix_of_prefix_length_le
         ⟨(List.replicate k (f₁ [y])).flatten ++ (List.replicate k (f₁ [z])).flatten, by
           simpa only [Hom.map_append, Hom.map_replicate, List.append_assoc] using hb k⟩
         (List.prefix_append _ _) ?_
@@ -868,7 +846,7 @@ private theorem not_equalCounts_equalitySet_ordered {β : Type*} (h' g' : Hom (F
   have ⟨hha_gc, hga_gc⟩ : h' [a] ++ g' [c] = g' [c] ++ h' [a] ∧
       g' [a] ++ g' [c] = g' [c] ++ g' [a] := by
     refine commute_of_prefix_powers_diff ha_lt hcomm_a fun k =>
-      prefix_of_prefix_of_length_le
+      List.prefix_of_prefix_length_le
         ⟨(List.replicate k (h' [c])).flatten ++ (List.replicate k (h' [b])).flatten, by
           have hk := hbal a c b hac hab hbc.symm k
           simp only [Hom.map_append, Hom.map_replicate, List.append_assoc] at hk ⊢
