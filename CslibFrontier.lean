@@ -2217,6 +2217,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Random
 public import CslibFrontier.Computability.Machines.ReadMachine.Basic
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.InitialPredicates
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Irreducible
 public import CslibFrontier.Foundations.Geometry.Polygonal.CutTransport
 public import CslibFrontier.Crypto.Primitives.Hash.SpongeSecurity
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
@@ -14313,6 +14314,7 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Counting
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveKeySeed
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Dimension
 public import CslibFrontier.Foundations.Algebra.Homological.SnakeFiveNineLongExactSchanuelAndHilbertSyzygy
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDeleteOps
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyEdgeLabels
