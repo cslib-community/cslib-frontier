@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 public import Mathlib.Data.List.Cycle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
