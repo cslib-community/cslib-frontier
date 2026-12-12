@@ -988,7 +988,7 @@ theorem deepALIGame_honest_eq_pure_true {F : Type} [Field F] [Fintype F] [Decida
 /-- Candidate polynomial list for trace column `i : Fin w` at agreement threshold `a`: equals
 `agreePolyList sys.evalDom (k + 1) (T i) a` when column `i` is referenced by at least one mask
 entry, and `{0}` otherwise. -/
-noncomputable def traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
+@[expose] noncomputable def traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
     (T : Fin w → OracleTable sys.params.d F) (a : ℕ) (i : Fin w) : Finset F[X] :=
   if ∃ u : Fin M, sys.maskCol u = i then
@@ -996,7 +996,20 @@ noncomputable def traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq
   else
     {0}
 
-private lemma card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
+/-- Membership characterization for `traceColCandList`. -/
+theorem mem_traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
+    (T : Fin w → OracleTable sys.params.d F) (a : ℕ) (i : Fin w) (p : F[X]) :
+    p ∈ traceColCandList sys T a i ↔
+      if ∃ u : Fin M, sys.maskCol u = i then
+        p ∈ agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a
+      else p = 0 := by
+  unfold traceColCandList
+  split_ifs <;> simp
+
+/-- Cardinality bound for `traceColCandList`: at most `L` whenever every column's candidate list
+has cardinality at most `L ≥ 1`. -/
+lemma card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
     (T : Fin w → OracleTable sys.params.d F) {a L : ℕ} (hL1 : 1 ≤ L)
     (hcard : ∀ i : Fin w,
