@@ -25,14 +25,15 @@ Frege (`AC⁰`-Frege) lower bounds proved by bottom-up matching-tree `k`-evaluat
 
 1. **Unbounded-fan-in De Morgan formulas and `DMFrege` (`Cslib.Logic.PL.PHP`):**
    - `DMFormula V`: literals, unbounded `∨`, and unbounded `∧` (with `.or [] = ⊥`, `.and [] = ⊤`),
-     evaluation `eval`, De Morgan negation `neg`, syntax-tree size `subSize`, alternation depth
-     `depth`, normalized connectives `mkOr`/`mkAnd`/`mkImp`, normal form `IsNormal`, and clause
-     translation `ofClause`.
+     evaluation `eval`, De Morgan negation `neg`, syntax-tree size `subSize`, syntactic gate
+     depth `depth` (agreeing with alternation depth on normalized `IsNormal` formulas), normalized
+     connectives `mkOr`/`mkAnd`/`mkImp`, normal form `IsNormal`, and clause translation `ofClause`.
    - `DMFrege.IsProof`, `DMFrege.proofSize`, and soundness `DMFrege.IsProof.eval`.
 2. **Normalized translation from canonical Hilbert `Frege` (`Cslib.Logic.PL.Frege.Formula`):**
-   - `Formula.toDM` and `Formula.altDepth`, with semantic faithfulness `Formula.eval_toDM`,
-     normal-form preservation `Formula.isNormal_toDM`, and constant alternation depth (`≤ 1`) of
-     `Clause.toFormula` (`Formula.altDepth_toFormula_clause_le`).
+   - `Formula.toDM` and `Formula.altDepth` (gate depth of the `IsNormal` formula `toDM φ`), with
+     semantic faithfulness `Formula.eval_toDM`, normal-form preservation `Formula.isNormal_toDM`,
+     and constant alternation depth (`≤ 1`) of `Clause.toFormula`
+     (`Formula.altDepth_toFormula_clause_le`).
 3. **Parametric matching-tree `k`-evaluation soundness engine (`Cslib.Logic.PL.Frege`):**
    - `TreeSystem R T`: abstract partial-assignment and decision-tree interface supporting
      `k`-evaluations and validity (`TreeSystem.IsValid`).
@@ -50,8 +51,9 @@ Frege (`AC⁰`-Frege) lower bounds proved by bottom-up matching-tree `k`-evaluat
 * `Cslib.Logic.PL.PHP.DMFormula`: unbounded-fan-in De Morgan formulas (`lit`, `or`, `and`).
 * `Cslib.Logic.PL.PHP.DMFrege.IsProof`, `Cslib.Logic.PL.PHP.DMFrege.proofSize`: unbounded-fan-in
   De Morgan `AC⁰`-Frege proof system and symbol-size measure.
-* `Cslib.Logic.PL.Frege.Formula.toDM`, `Cslib.Logic.PL.Frege.Formula.altDepth`: normalized De
-  Morgan translation and alternation depth of canonical `Frege.Formula`s.
+* `Cslib.Logic.PL.Frege.Formula.toDM`, `Cslib.Logic.PL.Frege.Formula.altDepth`: normalized
+  `IsNormal` De Morgan translation and normalized gate/alternation depth of canonical
+  `Frege.Formula`s.
 * `Cslib.Logic.PL.Frege.TreeSystem`, `Cslib.Logic.PL.Frege.TreeKEval`,
   `Cslib.Logic.PL.Frege.stageBound`: parametric `k`-evaluation interface and stage budget.
 
@@ -140,23 +142,32 @@ end
 
 private instance [DecidableEq V] : DecidableEq (DMFormula V) := dmDecEq
 
+namespace Detail
+
 mutual
-  private def evalAux (σ : V → Bool) : DMFormula V → Bool
+  /-- Mutual evaluation helper for `DMFormula.eval`. -/
+  @[expose] def evalAux (σ : V → Bool) : DMFormula V → Bool
     | .lit v pos => if pos then σ v else !σ v
     | .or fs => evalAny σ fs
     | .and fs => evalAll σ fs
 
-  private def evalAny (σ : V → Bool) : List (DMFormula V) → Bool
+  /-- Mutual disjunction evaluation helper for `DMFormula.eval`. -/
+  @[expose] def evalAny (σ : V → Bool) : List (DMFormula V) → Bool
     | [] => false
     | f :: fs => evalAux σ f || evalAny σ fs
 
-  private def evalAll (σ : V → Bool) : List (DMFormula V) → Bool
+  /-- Mutual conjunction evaluation helper for `DMFormula.eval`. -/
+  @[expose] def evalAll (σ : V → Bool) : List (DMFormula V) → Bool
     | [] => true
     | f :: fs => evalAux σ f && evalAll σ fs
 end
 
+end Detail
+
+open Detail
+
 /-- Boolean evaluation of a De Morgan formula. -/
-def eval (σ : V → Bool) (f : DMFormula V) : Bool := evalAux σ f
+@[expose] def eval (σ : V → Bool) (f : DMFormula V) : Bool := evalAux σ f
 
 @[simp] theorem eval_lit (σ : V → Bool) (v : V) (pos : Bool) :
     (DMFormula.lit v pos).eval σ = if pos then σ v else !σ v := by
@@ -177,19 +188,25 @@ def eval (σ : V → Bool) (f : DMFormula V) : Bool := evalAux σ f
   | nil => rfl
   | cons f fs ih => simp only [evalAll, List.all_cons, ih]
 
+namespace Detail
+
 mutual
-  private def negAux : DMFormula V → DMFormula V
+  /-- Mutual negation helper for `DMFormula.neg`. -/
+  @[expose] def negAux : DMFormula V → DMFormula V
     | .lit v pos => .lit v (!pos)
     | .or fs => .and (negList fs)
     | .and fs => .or (negList fs)
 
-  private def negList : List (DMFormula V) → List (DMFormula V)
+  /-- Mutual list-negation helper for `DMFormula.neg`. -/
+  @[expose] def negList : List (DMFormula V) → List (DMFormula V)
     | [] => []
     | f :: fs => negAux f :: negList fs
 end
 
+end Detail
+
 /-- Negation pushed to the literals via De Morgan's laws. -/
-def neg (f : DMFormula V) : DMFormula V := negAux f
+@[expose] def neg (f : DMFormula V) : DMFormula V := negAux f
 
 private theorem negList_eq_map (fs : List (DMFormula V)) : negList fs = fs.map neg := by
   induction fs with
@@ -242,19 +259,25 @@ end
 @[simp] theorem eval_neg (σ : V → Bool) (f : DMFormula V) : f.neg.eval σ = !f.eval σ :=
   evalAux_negAux σ f
 
+namespace Detail
+
 mutual
-  private def subSizeAux : DMFormula V → ℕ
+  /-- Mutual syntax-tree size helper for `DMFormula.subSize`. -/
+  @[expose] def subSizeAux : DMFormula V → ℕ
     | .lit _ _ => 1
     | .or fs => 1 + subSizeList fs
     | .and fs => 1 + subSizeList fs
 
-  private def subSizeList : List (DMFormula V) → ℕ
+  /-- Mutual list syntax-tree size helper for `DMFormula.subSize`. -/
+  @[expose] def subSizeList : List (DMFormula V) → ℕ
     | [] => 0
     | f :: fs => subSizeAux f + subSizeList fs
 end
 
+end Detail
+
 /-- Syntax-tree size (number of nodes) of a De Morgan formula. -/
-def subSize (f : DMFormula V) : ℕ := subSizeAux f
+@[expose] def subSize (f : DMFormula V) : ℕ := subSizeAux f
 
 private theorem subSizeList_eq (fs : List (DMFormula V)) :
     subSizeList fs = (fs.map subSize).sum := by
@@ -291,24 +314,32 @@ end
 
 @[simp] theorem subSize_neg (f : DMFormula V) : f.neg.subSize = f.subSize := subSizeAux_negAux f
 
+namespace Detail
+
 mutual
-  private def depthAux : DMFormula V → ℕ
+  /-- Mutual syntactic gate-depth helper for `DMFormula.depth`. -/
+  @[expose] def depthAux : DMFormula V → ℕ
     | .lit _ _ => 0
     | .or [] => 0
     | .or (f :: fs) => 1 + listDepthAux (f :: fs)
     | .and [] => 0
     | .and (f :: fs) => 1 + listDepthAux (f :: fs)
 
-  private def listDepthAux : List (DMFormula V) → ℕ
+  /-- Mutual list syntactic gate-depth helper for `DMFormula.listDepth`. -/
+  @[expose] def listDepthAux : List (DMFormula V) → ℕ
     | [] => 0
     | f :: fs => max (depthAux f) (listDepthAux fs)
 end
 
-/-- Alternation depth of a De Morgan formula (literals and `⊥`/`⊤` have depth `0`). -/
-def depth (f : DMFormula V) : ℕ := depthAux f
+end Detail
 
-/-- Maximum alternation depth across a list of De Morgan formulas (`0` for the empty list). -/
-def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
+/-- Uncollapsed syntactic gate depth of a De Morgan formula (literals and `.or []`/`.and []`
+have depth `0`; every nonempty `.or`/`.and` node adds `1`, matching alternation depth on normalized
+`IsNormal` formulas). -/
+@[expose] def depth (f : DMFormula V) : ℕ := depthAux f
+
+/-- Maximum syntactic gate depth across a list of De Morgan formulas (`0` for the empty list). -/
+@[expose] def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
 
 @[simp] theorem depth_lit (v : V) (pos : Bool) : (DMFormula.lit v pos).depth = 0 := by
   unfold depth depthAux
@@ -320,6 +351,15 @@ def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
 
 @[simp] theorem depth_and_nil : (DMFormula.and ([] : List (DMFormula V))).depth = 0 := by
   unfold depth depthAux
+  rfl
+
+@[simp] theorem listDepth_nil : listDepth ([] : List (DMFormula V)) = 0 := by
+  unfold listDepth listDepthAux
+  rfl
+
+@[simp] theorem listDepth_cons (f : DMFormula V) (fs : List (DMFormula V)) :
+    listDepth (f :: fs) = max f.depth (listDepth fs) := by
+  conv_lhs => unfold listDepth listDepthAux
   rfl
 
 theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
@@ -1108,8 +1148,9 @@ alternating unbounded-fan-in De Morgan formula (`DMFormula`). -/
   | .or a b => DMFormula.mkOr [toDM a, toDM b]
   | .imp a b => DMFormula.mkImp (toDM a) (toDM b)
 
-/-- Alternation depth of a canonical `Frege.Formula`, measured as the De Morgan alternation depth
-of `toDM φ` (so chains of `∨`, `∧`, or right-nested clause implications stay depth `1`). -/
+/-- Alternation depth of a canonical `Frege.Formula`, measured as the syntactic gate depth of
+its normalized `IsNormal` De Morgan translation `toDM φ` (`(toDM φ).depth`, so chains of `∨`, `∧`,
+or right-nested clause implications flatten to depth `1` under `toDM`). -/
 @[expose] def altDepth (φ : Formula V) : ℕ :=
   (toDM φ).depth
 
