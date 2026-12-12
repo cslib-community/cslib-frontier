@@ -422,7 +422,7 @@ private noncomputable def cheatingSender :
 example : ((voleWorld F 3).eval
     ((circuitCheck (square F)).verifier.execute
       ((fun _ => 1), (fun _ => 0)) cheatingSender)).toOuterMeasure
-       {result | result.2.1 = some ()} ≤ 5 / 8 := by
+       {result | result.output = some ()} ≤ 5 / 8 := by
   have h := f4_sound (square F) ((fun _ => 1), (fun _ => 0)) square_false Bool cheatingSender
   have event (x : Option Unit) : (∃ x' : Unit, x = some x') ↔ x = some () := by
     constructor
@@ -436,7 +436,7 @@ example {α : Type} (P : SenderM (ProverStrategy SenderM (circuitCheckSpec (doub
     ((voleWorld F 3).eval
       ((circuitCheck (double F)).verifier.execute
         ((fun _ => theta), (fun _ => 1)) P)).toOuterMeasure
-       {result | result.2.1 = some ()} ≤ 5 / 8 := by
+       {result | result.output = some ()} ≤ 5 / 8 := by
   have h := f4_sound (double F) ((fun _ => theta), (fun _ => 1)) double_false α P
   have event (x : Option Unit) : (∃ x' : Unit, x = some x') ↔ x = some () := by
     constructor

@@ -46,6 +46,7 @@ Mathlib's `Matrix.blockDiagonal'` and `finSigmaFinEquiv`, avoiding duplicate blo
 
 ## Main results
 
+* `aeval_blockDiagonal'`: blockwise polynomial evaluation on `Matrix.blockDiagonal'`.
 * `aeval_companionMat_mulVec_single_zero`: cyclic basis action of
   `Polynomial.aeval (companionMat d f)` on the first standard basis vector for
   `p ∈ Polynomial.degreeLT F d`.
@@ -58,8 +59,8 @@ Mathlib's `Matrix.blockDiagonal'` and `finSigmaFinEquiv`, avoiding duplicate blo
   subalgebra analyses).
 * `isConj_iff_invariantFactors_eq`: matrix similarity classification (`IsConj`) via invariant
   factors.
-* `isConj_map_iff`: Noether–Deuring / Frobenius field-extension similarity descent across any
-  `Algebra F K` of fields.
+* `isConj_map_iff`: Noether–Deuring / Frobenius field-extension similarity descent across any field
+  homomorphism `φ : F →+* K` (in particular `algebraMap F K` for any field extension `K / F`).
 * `finrank_matrixCentralizer`: Frobenius's exact centralizer dimension formula for
   `Subalgebra.centralizer F {A}`.
 * `minpoly_eq_charpoly_iff`: three-way nonderogatory matrix characterization (for all `n : ℕ`).
@@ -83,16 +84,6 @@ open Cslib.Matrix.SmithNormalForm (smithDiagMatrix_min_apply exists_smithNormalF
   detDivisorIdeal detDivisorIdeal_eq_span_prod smithNormalForm_associated_unique)
 
 universe u v
-
-private theorem minpoly_eq_one_of_subsingleton {F : Type u} [Field F] {A : Type v}
-    [Ring A] [Algebra F A] [Subsingleton A] (x : A) :
-    minpoly F x = 1 := by
-  symm
-  refine minpoly.unique' F x Polynomial.monic_one
-    (by rw [map_one]; exact Subsingleton.elim _ _) fun q hq => Or.inl ?_
-  by_contra hq0
-  rw [Polynomial.degree_eq_natDegree hq0, Polynomial.degree_one] at hq
-  exact absurd (WithBot.coe_lt_coe.mp hq) (Nat.not_lt_zero _)
 
 private theorem diagonal_unit_scale {R : Type u} [CommRing R] {d : ℕ}
     {M P Q : Matrix (Fin d) (Fin d) R} {s : Fin (min d d) → R} {w : Fin d → R}
@@ -160,7 +151,8 @@ private def blockDiagonal'AlgHom {o : Type*} [Fintype o] [DecidableEq o]
     simp only [Algebra.algebraMap_eq_smul_one]
     exact (Matrix.blockDiagonal'_smul r 1).trans (congrArg (r • ·) Matrix.blockDiagonal'_one)
 
-private theorem aeval_blockDiagonal' {o : Type*} [Fintype o] [DecidableEq o]
+/-- Evaluating a polynomial at a sigma-indexed block-diagonal matrix acts blockwise. -/
+theorem aeval_blockDiagonal' {o : Type*} [Fintype o] [DecidableEq o]
     {m : o → Type*} [∀ i, Fintype (m i)] [∀ i, DecidableEq (m i)]
     {R : Type*} [CommSemiring R] (M : ∀ i, Matrix (m i) (m i) R) (p : Polynomial R) :
     Polynomial.aeval (Matrix.blockDiagonal' M) p =
@@ -286,7 +278,7 @@ theorem charpoly_and_minpoly_companionMat {F : Type u} [Field F] {d : ℕ}
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · have hf1 : f = 1 := Polynomial.eq_one_of_monic_natDegree_zero hf hdeg
     subst hf1
-    exact ⟨Matrix.charpoly_isEmpty, minpoly_eq_one_of_subsingleton _⟩
+    exact ⟨Matrix.charpoly_isEmpty, minpoly.subsingleton F _⟩
   · have hmin : minpoly F (companionMat d f) = f := by
       symm
       refine minpoly.unique' F (companionMat d f) hf (aeval_companionMat_self hd hf hdeg)
@@ -298,30 +290,13 @@ theorem charpoly_and_minpoly_companionMat {F : Type u} [Field F] {d : ℕ}
       have hq_eq : Polynomial.degreeLTEquiv F d ⟨q, hqmem⟩ = 0 :=
         funext fun i => (congrFun hv i).symm
       exact hq0 ((Polynomial.degreeLTEquiv_eq_zero_iff_eq_zero hqmem).mp hq_eq)
-    refine ⟨?_, hmin⟩
-    have hdvd : f ∣ (companionMat d f).charpoly := by
-      have h := Matrix.minpoly_dvd_charpoly (companionMat d f)
-      rwa [hmin] at h
-    have hcp_monic : (companionMat d f).charpoly.Monic := Matrix.charpoly_monic _
-    rcases hdvd with ⟨q, hq⟩
-    have hq0 : q ≠ 0 := fun h0 => hcp_monic.ne_zero (by rw [hq, h0, mul_zero])
-    have hqdeg : q.natDegree = 0 := by
-      have h1 := congrArg Polynomial.natDegree hq
-      rw [Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin, hf.natDegree_mul' hq0, hdeg] at h1
-      omega
-    have hqmonic : q.Monic := by
-      have hlc := congrArg Polynomial.leadingCoeff hq
-      rw [hcp_monic.leadingCoeff, Polynomial.leadingCoeff_mul, hf.leadingCoeff, one_mul] at hlc
-      exact hlc.symm
-    rw [hq, Polynomial.eq_one_of_monic_natDegree_zero hqmonic hqdeg, mul_one]
+    exact ⟨Polynomial.eq_of_monic_of_dvd_of_natDegree_le hf (Matrix.charpoly_monic _)
+      (by have h := Matrix.minpoly_dvd_charpoly (companionMat d f); rwa [hmin] at h)
+      (by rw [Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin, hdeg]), hmin⟩
 
 private theorem fin_sum_natDegree_eq_sum_map {F : Type u} [Semiring F] (fs : List (Polynomial F)) :
     ∑ k : Fin fs.length, (fs[k.val]'(k.isLt)).natDegree = (fs.map Polynomial.natDegree).sum := by
-  have hmap : fs.map Polynomial.natDegree =
-      List.ofFn fun k : Fin fs.length => (fs[k.val]'(k.isLt)).natDegree := by
-    refine List.ext_getElem (by simp only [List.length_map, List.length_ofFn]) fun i _ _ => ?_
-    simp only [List.getElem_map, List.getElem_ofFn]
-  rw [hmap, List.sum_ofFn]
+  rw [← List.sum_ofFn, List.ofFn_getElem_eq_map]
 
 /-- Block-diagonal direct sum of Frobenius companion matrices for a list `fs` of polynomials,
 assembled via `Matrix.blockDiagonal'` and `finSigmaFinEquiv`. -/
@@ -330,10 +305,7 @@ assembled via `Matrix.blockDiagonal'` and `finSigmaFinEquiv`. -/
     Matrix (Fin (fs.map Polynomial.natDegree).sum) (Fin (fs.map Polynomial.natDegree).sum) F :=
   let hsum : ∑ k : Fin fs.length, (fs[k.val]'(k.isLt)).natDegree =
       (fs.map Polynomial.natDegree).sum := by
-    rw [← List.sum_ofFn]
-    congr 1
-    refine List.ext_getElem (by simp only [List.length_ofFn, List.length_map]) fun i _ _ => ?_
-    simp only [List.getElem_ofFn, List.getElem_map]
+    rw [← List.sum_ofFn, List.ofFn_getElem_eq_map]
   (Matrix.blockDiagonal' fun k : Fin fs.length =>
     companionMat (fs[k.val]'(k.isLt)).natDegree (fs[k.val]'(k.isLt))).reindex
     (finSigmaFinEquiv.trans (finCongr hsum))
@@ -351,43 +323,21 @@ to `A`). -/
     IsConj A
       ((companionBlockDiag fs).submatrix (finCongr hsum.symm) (finCongr hsum.symm))
 
-private theorem poly_left_div_linear {S : Type*} [Ring S] (b : S) (f : Polynomial S) :
-    ∃ (u : Polynomial S) (r : S), f = (Polynomial.X - Polynomial.C b) * u + Polynomial.C r := by
-  induction f using Polynomial.induction_on' with
-  | add p q hp hq =>
-    obtain ⟨u₁, r₁, rfl⟩ := hp
-    obtain ⟨u₂, r₂, rfl⟩ := hq
-    exact ⟨u₁ + u₂, r₁ + r₂, by rw [mul_add, map_add]; abel⟩
-  | monomial n a =>
-    induction n generalizing a with
-    | zero => exact ⟨0, a, by simp only [Polynomial.monomial_zero_left, mul_zero, zero_add]⟩
-    | succ n ih =>
-      obtain ⟨u, r, hu⟩ := ih (b * a)
-      refine ⟨Polynomial.monomial n a + u, r, ?_⟩
-      calc Polynomial.monomial (n + 1) a
-          = Polynomial.X * Polynomial.monomial n a := (Polynomial.X_mul_monomial n a).symm
-        _ = (Polynomial.X - Polynomial.C b) * Polynomial.monomial n a +
-              Polynomial.monomial n (b * a) := by
-            rw [sub_mul, Polynomial.C_mul_monomial, sub_add_cancel]
-        _ = (Polynomial.X - Polynomial.C b) * (Polynomial.monomial n a + u) + Polynomial.C r := by
-            rw [hu, mul_add, add_assoc]
-
-private theorem poly_left_div_linear_unique {S : Type*} [Ring S] (b : S)
-    (w : Polynomial S) (r : S) (h : (Polynomial.X - Polynomial.C b) * w + Polynomial.C r = 0) :
-    w = 0 ∧ r = 0 := by
-  have hw : w = 0 := by
-    by_contra hw0
-    have hc := congrArg (fun p : Polynomial S => p.coeff (w.natDegree + 1)) h
-    simp only [Polynomial.coeff_add, sub_mul, Polynomial.coeff_sub, Polynomial.coeff_X_mul,
-      Polynomial.coeff_C_mul, Polynomial.coeff_C, Nat.add_one_ne_zero, ↓reduceIte,
-      Polynomial.coeff_zero, add_zero,
-      Polynomial.coeff_eq_zero_of_natDegree_lt (Nat.lt_succ_self w.natDegree),
-      mul_zero, sub_zero] at hc
-    exact Polynomial.leadingCoeff_ne_zero.mpr hw0 hc
-  rw [hw, mul_zero, zero_add] at h
-  exact ⟨hw, by
-    simpa only [Polynomial.coeff_C_zero, Polynomial.coeff_zero] using
-      (congrArg (fun p : Polynomial S => p.coeff 0) h)⟩
+private theorem unimodular_equiv_of_eq {R : Type u} [CommRing R] {n : ℕ}
+    {A B PA QA PB QB : Matrix (Fin n) (Fin n) R}
+    (hPA : IsUnit PA.det) (hQA : IsUnit QA.det) (hPB : IsUnit PB.det) (hQB : IsUnit QB.det)
+    (heq : PA * A * QA = PB * B * QB) :
+    ∃ (P Q : Matrix (Fin n) (Fin n) R), IsUnit P.det ∧ IsUnit Q.det ∧ P * A * Q = B := by
+  obtain ⟨uP, huP⟩ := (Matrix.isUnit_iff_isUnit_det PB).mpr hPB
+  obtain ⟨uQ, huQ⟩ := (Matrix.isUnit_iff_isUnit_det QB).mpr hQB
+  refine ⟨uP⁻¹.val * PA, QA * uQ⁻¹.val,
+    (Matrix.det_mul _ PA).symm ▸ ((Matrix.isUnit_iff_isUnit_det _).mp uP⁻¹.isUnit).mul hPA,
+    (Matrix.det_mul QA _).symm ▸ hQA.mul ((Matrix.isUnit_iff_isUnit_det _).mp uQ⁻¹.isUnit), ?_⟩
+  calc uP⁻¹.val * PA * A * (QA * uQ⁻¹.val)
+      = uP⁻¹.val * (PA * A * QA) * uQ⁻¹.val := by simp only [Matrix.mul_assoc]
+    _ = (uP⁻¹.val * uP.val) * B * (uQ.val * uQ⁻¹.val) := by
+        rw [heq, ← huP, ← huQ]; simp only [Matrix.mul_assoc]
+    _ = B := by rw [Units.inv_mul, Units.mul_inv, Matrix.one_mul, Matrix.mul_one]
 
 private theorem isConj_iff_charmatrix_equiv {F : Type u} [CommRing F] {n : ℕ}
     (A B : Matrix (Fin n) (Fin n) F) :
@@ -396,58 +346,58 @@ private theorem isConj_iff_charmatrix_equiv {F : Type u} [CommRing F] {n : ℕ}
         IsUnit P.det ∧ IsUnit Q.det ∧ P * Matrix.charmatrix A * Q = Matrix.charmatrix B := by
   constructor
   · rintro ⟨c, hc⟩
-    refine ⟨c.val.map Polynomial.C, c⁻¹.val.map Polynomial.C, ?_, ?_, ?_⟩
-    · rw [show (c.val.map Polynomial.C).det = Polynomial.C c.val.det from
-        (RingHom.map_det Polynomial.C c.val).symm]
-      exact ((Matrix.isUnit_iff_isUnit_det _).mp c.isUnit).map Polynomial.C
-    · rw [show (c⁻¹.val.map Polynomial.C).det = Polynomial.C c⁻¹.val.det from
-        (RingHom.map_det Polynomial.C c⁻¹.val).symm]
-      exact ((Matrix.isUnit_iff_isUnit_det _).mp c⁻¹.isUnit).map Polynomial.C
-    · rw [(Matrix.charmatrix_mul_map_C_of_mul_eq_mul hc.eq.symm).symm, Matrix.mul_assoc,
-        ← Matrix.map_mul, Units.mul_inv, Matrix.map_one Polynomial.C (map_zero _) (map_one _),
-        Matrix.mul_one]
+    have hunit : ∀ u : (Matrix (Fin n) (Fin n) F)ˣ, IsUnit (u.val.map Polynomial.C).det :=
+      fun u => (show (u.val.map Polynomial.C).det = Polynomial.C u.val.det from
+        (RingHom.map_det Polynomial.C u.val).symm) ▸
+        ((Matrix.isUnit_iff_isUnit_det _).mp u.isUnit).map Polynomial.C
+    refine ⟨c.val.map Polynomial.C, c⁻¹.val.map Polynomial.C, hunit c, hunit c⁻¹, ?_⟩
+    rw [(Matrix.charmatrix_mul_map_C_of_mul_eq_mul hc.eq.symm).symm, Matrix.mul_assoc,
+      ← Matrix.map_mul, Units.mul_inv, Matrix.map_one Polynomial.C (map_zero _) (map_one _),
+      Matrix.mul_one]
   · rintro ⟨P, Q, hP, hQ, hPAQ⟩
     obtain ⟨uP, huP⟩ := (Matrix.isUnit_iff_isUnit_det P).mpr hP
     obtain ⟨uQ, huQ⟩ := (Matrix.isUnit_iff_isUnit_det Q).mpr hQ
-    have h1 : P * Matrix.charmatrix A = Matrix.charmatrix B * uQ⁻¹.val := by
-      rw [← hPAQ, Matrix.mul_assoc, Matrix.mul_assoc, ← huQ, uQ.mul_inv, Matrix.mul_one]
     set p := matPolyEquiv P
     set p' := matPolyEquiv uP⁻¹.val
     set q' := matPolyEquiv uQ⁻¹.val
     have hm1 : p * (Polynomial.X - Polynomial.C A) = (Polynomial.X - Polynomial.C B) * q' := by
+      have h1 : P * Matrix.charmatrix A = Matrix.charmatrix B * uQ⁻¹.val := by
+        rw [← hPAQ, Matrix.mul_assoc, Matrix.mul_assoc, ← huQ, uQ.mul_inv, Matrix.mul_one]
       simpa only [map_mul, Matrix.matPolyEquiv_charmatrix] using congrArg matPolyEquiv h1
-    have hpp' : p * p' = 1 := by
-      rw [← map_mul, ← huP, uP.mul_inv, map_one]
-    obtain ⟨u, P₀, hp⟩ := poly_left_div_linear B p
-    obtain ⟨v, R₀, hp'⟩ := poly_left_div_linear A p'
+    have hpp' : p * p' = 1 := by rw [← map_mul, ← huP, uP.mul_inv, map_one]
+    have hdiv : ∀ (M : Matrix (Fin n) (Fin n) F) (f : Polynomial (Matrix (Fin n) (Fin n) F)),
+        ∃ (w : Polynomial (Matrix (Fin n) (Fin n) F)) (r : Matrix (Fin n) (Fin n) F),
+          f = (Polynomial.X - Polynomial.C M) * w + Polynomial.C r := fun M f =>
+      ⟨f /ₘ (Polynomial.X - Polynomial.C M), (f %ₘ (Polynomial.X - Polynomial.C M)).coeff 0, by
+        have hrem := Polynomial.sum_modByMonic_coeff (p := f) (Polynomial.monic_X_sub_C M)
+          (n := 1) (Polynomial.degree_X_sub_C_le M)
+        simp only [Fin.sum_univ_one, Fin.val_zero, Polynomial.monomial_zero_left] at hrem
+        rw [hrem, add_comm, Polynomial.modByMonic_add_div]⟩
+    have hrem_zero : ∀ (w : Polynomial (Matrix (Fin n) (Fin n) F)) (r : Matrix (Fin n) (Fin n) F),
+        (Polynomial.X - Polynomial.C B) * w + Polynomial.C r = 0 → r = 0 := fun w r h => by
+      nontriviality Matrix (Fin n) (Fin n) F
+      have hrem := (Polynomial.div_modByMonic_unique w (Polynomial.C r) (Polynomial.monic_X_sub_C B)
+        ⟨by rw [add_comm, h], by compute_degree!⟩).2
+      exact Polynomial.C_eq_zero.mp
+        (Polynomial.zero_modByMonic (Polynomial.X - Polynomial.C B) ▸ hrem.symm)
+    obtain ⟨u, P₀, hp⟩ := hdiv B p
+    obtain ⟨v, R₀, hp'⟩ := hdiv A p'
     have hcomm_CP₀ : Polynomial.C P₀ * (Polynomial.X - Polynomial.C A) =
         (Polynomial.X - Polynomial.C B) * Polynomial.C P₀ + Polynomial.C (B * P₀ - P₀ * A) := by
       rw [mul_sub, sub_mul, (Polynomial.commute_X (Polynomial.C P₀)).symm, ← map_mul, ← map_mul,
         map_sub]
       abel
     have hPA : P₀ * A = B * P₀ := by
-      have hsim : (Polynomial.X - Polynomial.C B) *
-          (u * (Polynomial.X - Polynomial.C A) + Polynomial.C P₀ - q') +
-          Polynomial.C (B * P₀ - P₀ * A) = 0 := by
-        calc (Polynomial.X - Polynomial.C B) *
-              (u * (Polynomial.X - Polynomial.C A) + Polynomial.C P₀ - q') +
-              Polynomial.C (B * P₀ - P₀ * A)
-            = p * (Polynomial.X - Polynomial.C A) - (Polynomial.X - Polynomial.C B) * q' := by
-              rw [hp, add_mul, hcomm_CP₀, mul_sub, mul_add, mul_assoc]; abel
-          _ = 0 := sub_eq_zero.mpr hm1
-      exact (sub_eq_zero.mp (poly_left_div_linear_unique B _ _ hsim).right).symm
+      refine (sub_eq_zero.mp (hrem_zero (u * (Polynomial.X - Polynomial.C A) + Polynomial.C P₀ - q')
+        (B * P₀ - P₀ * A) ?_)).symm
+      rw [← sub_eq_zero.mpr hm1, hp, add_mul, hcomm_CP₀, mul_sub, mul_add, mul_assoc]
+      abel
     have hP₀R₀ : P₀ * R₀ = 1 := by
-      have hinv : (Polynomial.X - Polynomial.C B) * (q' * v + u * Polynomial.C R₀) +
-          Polynomial.C (P₀ * R₀ - 1) = 0 := by
-        calc (Polynomial.X - Polynomial.C B) * (q' * v + u * Polynomial.C R₀) +
-              Polynomial.C (P₀ * R₀ - 1)
-            = (Polynomial.X - Polynomial.C B) * q' * v +
-                ((Polynomial.X - Polynomial.C B) * u + Polynomial.C P₀) * Polynomial.C R₀ - 1 := by
-              rw [mul_add, ← mul_assoc, ← mul_assoc, add_mul, map_sub, map_mul, map_one]; abel
-          _ = p * ((Polynomial.X - Polynomial.C A) * v + Polynomial.C R₀) - 1 := by
-              rw [← hm1, ← hp, mul_assoc, mul_add]
-          _ = 0 := by rw [← hp', hpp', sub_self]
-      exact sub_eq_zero.mp (poly_left_div_linear_unique B _ _ hinv).right
+      refine sub_eq_zero.mp (hrem_zero (q' * v + u * Polynomial.C R₀) (P₀ * R₀ - 1) ?_)
+      have hcancel : p * p' - 1 = 0 := by rw [hpp', sub_self]
+      rw [← hcancel, hp', mul_add, mul_add, ← mul_assoc (Polynomial.X - Polynomial.C B),
+        ← mul_assoc p, hm1, hp, add_mul, mul_assoc, mul_assoc, map_sub, map_mul, map_one]
+      abel
     obtain ⟨c, hc⟩ :=
       (Matrix.isUnit_iff_isUnit_det P₀).mpr (Matrix.isUnit_det_of_right_inverse hP₀R₀)
     exact ⟨c, hc.symm ▸ hPA⟩
@@ -489,22 +439,19 @@ private theorem charmatrix_companionMat_snf {F : Type u} [Field F] {d : ℕ} (hd
     let N : Matrix (Fin (d - 1)) (Fin (d - 1)) (Polynomial F) := M.submatrix f_emb g_emb
     have hf_val : ∀ r : Fin (d - 1), (f_emb r).val = r.val + 1 := fun _ => rfl
     have hg_val : ∀ c : Fin (d - 1), (g_emb c).val = c.val := fun _ => rfl
+    have hne_fg : ∀ (r c : Fin (d - 1)), c.val ≤ r.val → f_emb r ≠ g_emb c := fun r c hcr h => by
+      have : r.val + 1 = c.val := congrArg Fin.val h
+      omega
     have hN_tri : N.IsUpperTriangular := fun r c hcr => by
       have hcr' : c.val < r.val := hcr
-      have hne1 : f_emb r ≠ g_emb c := fun h => by
-        have := congrArg Fin.val h
-        rw [hf_val, hg_val] at this
-        omega
-      simp only [N, Matrix.submatrix_apply, M, Matrix.charmatrix_apply_ne _ _ _ hne1, companionMat,
-        Matrix.of_apply, hf_val, hg_val, show c.val + 1 ≠ r.val + 1 by omega,
-        show c.val ≠ d - 1 by omega, ↓reduceIte, add_zero, map_zero, neg_zero]
+      simp only [N, Matrix.submatrix_apply, M, Matrix.charmatrix_apply_ne _ _ _
+        (hne_fg r c (le_of_lt hcr')), companionMat, Matrix.of_apply, hf_val, hg_val,
+        show c.val + 1 ≠ r.val + 1 by omega, show c.val ≠ d - 1 by omega, ↓reduceIte, add_zero,
+        map_zero, neg_zero]
     have hN_diag : ∀ r : Fin (d - 1), N r r = -1 := fun r => by
-      have hne1 : f_emb r ≠ g_emb r := fun h => by
-        have := congrArg Fin.val h
-        rw [hf_val, hg_val] at this
-        omega
-      simp only [N, Matrix.submatrix_apply, M, Matrix.charmatrix_apply_ne _ _ _ hne1, companionMat,
-        Matrix.of_apply, hf_val, hg_val, ↓reduceIte, show r.val ≠ d - 1 by omega, add_zero, map_one]
+      simp only [N, Matrix.submatrix_apply, M, Matrix.charmatrix_apply_ne _ _ _
+        (hne_fg r r le_rfl), companionMat, Matrix.of_apply, hf_val, hg_val, ↓reduceIte,
+        show r.val ≠ d - 1 by omega, add_zero, map_one]
     have hN_unit : IsUnit N.det := by
       rw [Matrix.det_of_isUpperTriangular hN_tri]
       simp only [hN_diag, Finset.prod_const, Finset.card_fin]
@@ -567,9 +514,8 @@ private theorem charmatrix_companionBlockDiag_snf {F : Type u} [Field F]
       IsUnit P.det ∧ IsUnit Q.det ∧
       P * Matrix.charmatrix (companionBlockDiag fs) * Q =
         Matrix.diagonal fun i : Fin (fs.map Polynomial.natDegree).sum =>
-          if h : i.val < (fs.map Polynomial.natDegree).sum - fs.length then (1 : Polynomial F)
-          else fs[i.val - ((fs.map Polynomial.natDegree).sum - fs.length)]'(by
-            have := length_le_sum_natDegree fs hdeg; omega) := by
+          (List.replicate ((fs.map Polynomial.natDegree).sum - fs.length) 1 ++
+            fs)[i.val]?.getD 1 := by
   let s := fs.length
   let d : Fin s → ℕ := fun k => (fs[k.val]'(k.isLt)).natDegree
   let N := (fs.map Polynomial.natDegree).sum
@@ -581,10 +527,8 @@ private theorem charmatrix_companionBlockDiag_snf {F : Type u} [Field F]
       (hmonic _ (List.getElem_mem k.isLt)) rfl
   let P := Matrix.blockDiagonal' Pk
   let Q := Matrix.blockDiagonal' Qk
-  have hP : IsUnit P.det := by
-    rw [det_blockDiagonal']; exact IsUnit.prod_iff.mpr fun k _ => hPk k
-  have hQ : IsUnit Q.det := by
-    rw [det_blockDiagonal']; exact IsUnit.prod_iff.mpr fun k _ => hQk k
+  have hP : IsUnit P.det := det_blockDiagonal' Pk ▸ IsUnit.prod_iff.mpr fun k _ => hPk k
+  have hQ : IsUnit Q.det := det_blockDiagonal' Qk ▸ IsUnit.prod_iff.mpr fun k _ => hQk k
   have hblk : P * Matrix.charmatrix (Matrix.blockDiagonal' fun k : Fin s =>
       companionMat (d k) (fs[k.val]'(k.isLt))) * Q =
       Matrix.diagonal fun p : ι => if p.2.val = d p.1 - 1 then fs[p.1.val]'(p.1.isLt) else 1 := by
@@ -601,8 +545,8 @@ private theorem charmatrix_companionBlockDiag_snf {F : Type u} [Field F]
       right_inv := fun ⟨⟨k, i⟩, hi⟩ => Subtype.ext (Sigma.ext rfl (heq_of_eq (Fin.ext hi.symm))) }
   have hcard_notLast : Fintype.card (Fin (N - s)) = Fintype.card { p : ι // ¬ isLast p } := by
     have hsum := Fintype.card_subtype_compl isLast
-    rw [Fintype.card_congr e, Fintype.card_fin, ← Fintype.card_congr eLast,
-      Fintype.card_fin] at hsum
+    rw [Fintype.card_congr e, ← Fintype.card_congr eLast,
+      Fintype.card_fin, Fintype.card_fin] at hsum
     rw [Fintype.card_fin]
     omega
   let σ : Fin N ≃ ι :=
@@ -610,71 +554,65 @@ private theorem charmatrix_companionBlockDiag_snf {F : Type u} [Field F]
       (((Fintype.equivOfCardEq hcard_notLast).sumCongr eLast).trans
         (Equiv.sumComm _ _ |>.trans (Equiv.sumCompl isLast)))
   let π : Equiv.Perm (Fin N) := σ.trans e
-  refine ⟨P.submatrix σ e.symm, Q.submatrix e.symm σ, ?_, ?_, ?_⟩
-  · have heq : P.submatrix σ e.symm = (P.submatrix e.symm e.symm).submatrix π id := by
-      ext i j
-      simp only [Matrix.submatrix_apply, π, Equiv.trans_apply, Equiv.symm_apply_apply, id_eq]
-    rw [heq, Matrix.det_permute, Matrix.det_submatrix_equiv_self]
-    exact ((Equiv.Perm.sign π).map (Int.castRingHom (Polynomial F)).toMonoidHom).isUnit.mul hP
-  · have heq : Q.submatrix e.symm σ = (Q.submatrix e.symm e.symm).submatrix id π := by
-      ext i j
-      simp only [Matrix.submatrix_apply, π, Equiv.trans_apply, Equiv.symm_apply_apply, id_eq]
-    rw [heq, Matrix.det_permute', Matrix.det_submatrix_equiv_self]
-    exact ((Equiv.Perm.sign π).map (Int.castRingHom (Polynomial F)).toMonoidHom).isUnit.mul hQ
-  · rw [companionBlockDiag, Matrix.charmatrix_reindex, Matrix.reindex_apply]
-    change P.submatrix σ e.symm *
-      (Matrix.charmatrix (Matrix.blockDiagonal' fun k : Fin s =>
-        companionMat (d k) (fs[k.val]'(k.isLt)))).submatrix e.symm e.symm *
-      Q.submatrix e.symm σ = _
-    rw [← Matrix.submatrix_mul _ _ _ _ _ e.symm.bijective,
-      ← Matrix.submatrix_mul _ _ _ _ _ e.symm.bijective, hblk]
-    refine Matrix.ext fun i j => ?_
-    by_cases hij : i = j
-    · subst hij
-      simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_eq]
-      by_cases hi : i.val < N - s
-      · have hcast : finCongr (Nat.sub_add_cancel hsN).symm i = Fin.castAdd s ⟨i.val, hi⟩ :=
-          Fin.ext rfl
-        have hnot : ¬ isLast (σ i) := by
-          simp only [σ, Equiv.trans_apply, hcast, finSumFinEquiv_symm_apply_castAdd,
-            Equiv.sumCongr_apply, Sum.map_inl, Equiv.sumComm_apply, Sum.swap_inl,
-            Equiv.sumCompl_apply_inr]
-          exact ((Fintype.equivOfCardEq hcard_notLast) ⟨i.val, hi⟩).property
-        simp only [show ¬ (σ i).2.val = d (σ i).1 - 1 from hnot, ↓reduceIte,
-          show i.val < (fs.map Polynomial.natDegree).sum - fs.length from hi, ↓reduceDIte]
-      · have hnat : finCongr (Nat.sub_add_cancel hsN).symm i =
-            Fin.natAdd (N - s) ⟨i.val - (N - s), by omega⟩ :=
-          Fin.ext (Nat.add_sub_of_le (not_lt.mp hi)).symm
-        have hσ : σ i = (eLast ⟨i.val - (N - s), by omega⟩).val := by
-          simp only [σ, Equiv.trans_apply, hnat, finSumFinEquiv_symm_apply_natAdd,
-            Equiv.sumCongr_apply, Sum.map_inr, Equiv.sumComm_apply, Sum.swap_inr,
-            Equiv.sumCompl_apply_inl]
-        rw [hσ]
-        simp only [eLast, Equiv.coe_fn_mk, ↓reduceIte,
-          show ¬ i.val < (fs.map Polynomial.natDegree).sum - fs.length from hi, ↓reduceDIte]
-        rfl
-    · simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_ne _ (σ.injective.ne hij),
-        Matrix.diagonal_apply_ne _ hij]
+  have hdet_perm : ∀ M : Matrix ι ι (Polynomial F), IsUnit M.det →
+      IsUnit (M.submatrix σ e.symm).det := fun M hM => by
+    rw [show M.submatrix σ e.symm = (M.submatrix e.symm e.symm).submatrix π id from
+        Matrix.ext fun i j => by simp only [Matrix.submatrix_apply, π, Equiv.trans_apply,
+          Equiv.symm_apply_apply, id_eq],
+      Matrix.det_permute, Matrix.det_submatrix_equiv_self]
+    exact ((Equiv.Perm.sign π).map (Int.castRingHom (Polynomial F)).toMonoidHom).isUnit.mul hM
+  refine ⟨P.submatrix σ e.symm, Q.submatrix e.symm σ, hdet_perm P hP,
+    Matrix.det_transpose (Q.submatrix e.symm σ) ▸
+      hdet_perm Q.transpose (Matrix.det_transpose Q ▸ hQ), ?_⟩
+  rw [companionBlockDiag, Matrix.charmatrix_reindex, Matrix.reindex_apply,
+    ← Matrix.submatrix_mul _ _ _ _ _ e.symm.bijective,
+    ← Matrix.submatrix_mul _ _ _ _ _ e.symm.bijective, hblk]
+  refine Matrix.ext fun i j => ?_
+  by_cases hij : i = j
+  · subst hij
+    have hlen_pad : (List.replicate (N - s) (1 : Polynomial F) ++ fs).length = N := by
+      simp only [List.length_append, List.length_replicate, s]; omega
+    simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_eq]
+    rw [List.getElem?_eq_getElem (hlen_pad.symm ▸ i.isLt), Option.getD_some, List.getElem_append]
+    by_cases hi : i.val < N - s
+    · have hnot : ¬ isLast (σ i) := by
+        simp only [σ, Equiv.trans_apply,
+          show finCongr (Nat.sub_add_cancel hsN).symm i = Fin.castAdd s ⟨i.val, hi⟩ from
+            Fin.ext rfl,
+          finSumFinEquiv_symm_apply_castAdd, Equiv.sumCongr_apply, Sum.map_inl,
+          Equiv.sumComm_apply, Sum.swap_inl, Equiv.sumCompl_apply_inr]
+        exact ((Fintype.equivOfCardEq hcard_notLast) ⟨i.val, hi⟩).property
+      simp only [show ¬ (σ i).2.val = d (σ i).1 - 1 from hnot, List.length_replicate,
+        show i.val < (fs.map Polynomial.natDegree).sum - fs.length from hi,
+        ↓reduceIte, ↓reduceDIte, List.getElem_replicate]
+    · have hσ : σ i = (eLast ⟨i.val - (N - s), by omega⟩).val := by
+        simp only [σ, Equiv.trans_apply,
+          show finCongr (Nat.sub_add_cancel hsN).symm i =
+            Fin.natAdd (N - s) ⟨i.val - (N - s), by omega⟩ from
+            Fin.ext (Nat.add_sub_of_le (not_lt.mp hi)).symm,
+          finSumFinEquiv_symm_apply_natAdd, Equiv.sumCongr_apply, Sum.map_inr,
+          Equiv.sumComm_apply, Sum.swap_inr, Equiv.sumCompl_apply_inl]
+      rw [hσ]
+      simp only [eLast, Equiv.coe_fn_mk, List.length_replicate,
+        show ¬ i.val < (fs.map Polynomial.natDegree).sum - fs.length from hi,
+        ↓reduceIte, ↓reduceDIte]
+      rfl
+  · simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_ne _ (σ.injective.ne hij),
+      Matrix.diagonal_apply_ne _ hij]
 
 private theorem isRCFList_charmatrix_snf {F : Type u} [Field F] {n : ℕ}
     {A : Matrix (Fin n) (Fin n) F} {fs : List (Polynomial F)} (hrcf : IsRCFList A fs) :
+    let d : Fin (min n n) → Polynomial F :=
+      fun i => (List.replicate (n - fs.length) 1 ++ fs)[i.val]?.getD 1
     ∃ (P Q : Matrix (Fin n) (Fin n) (Polynomial F)),
       IsUnit P.det ∧ IsUnit Q.det ∧
-      P * Matrix.charmatrix A * Q = smithDiagMatrix n n (min n n) (fun i : Fin (min n n) =>
-        if h : i.val < n - fs.length then (1 : Polynomial F)
-        else fs[i.val - (n - fs.length)]'(by
-          rcases hrcf with ⟨_, hdeg, hsum, _, _⟩
-          have := length_le_sum_natDegree fs hdeg; have := i.isLt; omega)) ∧
-      ∀ i j : Fin (min n n), i ≤ j →
-        (if h : i.val < n - fs.length then (1 : Polynomial F)
-        else fs[i.val - (n - fs.length)]'(by
-          rcases hrcf with ⟨_, hdeg, hsum, _, _⟩
-          have := length_le_sum_natDegree fs hdeg; have := i.isLt; omega)) ∣
-        (if h : j.val < n - fs.length then (1 : Polynomial F)
-        else fs[j.val - (n - fs.length)]'(by
-          rcases hrcf with ⟨_, hdeg, hsum, _, _⟩
-          have := length_le_sum_natDegree fs hdeg; have := j.isLt; omega)) := by
+      P * Matrix.charmatrix A * Q = smithDiagMatrix n n (min n n) d ∧
+      (∀ i j : Fin (min n n), i ≤ j → d i ∣ d j) ∧
+      (∀ i : Fin (min n n), (d i).Monic) := by
   rcases hrcf with ⟨hmonic, hdeg, hsum, hchain, hsim⟩
+  have hlen : fs.length ≤ n := hsum ▸ length_le_sum_natDegree fs hdeg
+  have hpad_len : (List.replicate (n - fs.length) (1 : Polynomial F) ++ fs).length = n := by
+    simp only [List.length_append, List.length_replicate]; omega
   obtain ⟨P₀, Q₀, hP₀, hQ₀, hPAQ₀⟩ := (isConj_iff_charmatrix_equiv _ _).mp hsim
   obtain ⟨P₁, Q₁, hP₁, hQ₁, hSNF₁⟩ := charmatrix_companionBlockDiag_snf fs hmonic hdeg
   let e : Fin (fs.map Polynomial.natDegree).sum ≃ Fin n := finCongr hsum
@@ -682,7 +620,7 @@ private theorem isRCFList_charmatrix_snf {F : Type u} [Field F] {n : ℕ}
   let Q₁' := Q₁.submatrix e.symm e.symm
   refine ⟨P₁' * P₀, Q₀ * Q₁',
     by rw [Matrix.det_mul, Matrix.det_submatrix_equiv_self]; exact hP₁.mul hP₀,
-    by rw [Matrix.det_mul, Matrix.det_submatrix_equiv_self]; exact hQ₀.mul hQ₁, ?_, ?_⟩
+    by rw [Matrix.det_mul, Matrix.det_submatrix_equiv_self]; exact hQ₀.mul hQ₁, ?_, ?_, ?_⟩
   · have hcm_sub : Matrix.charmatrix
         ((companionBlockDiag fs).submatrix (finCongr hsum.symm) (finCongr hsum.symm)) =
         (Matrix.charmatrix (companionBlockDiag fs)).submatrix e.symm e.symm := by
@@ -699,58 +637,57 @@ private theorem isRCFList_charmatrix_snf {F : Type u} [Field F] {n : ℕ}
     by_cases hij : i = j
     · subst hij
       simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_eq, smithDiagMatrix_min_apply,
-        ↓reduceDIte]
-      have hval : (e.symm i).val = i.val := rfl
-      simp only [hval, hsum]
+        ↓reduceDIte, e, finCongr_symm, finCongr_apply, Fin.val_cast, hsum]
     · simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_ne _ (e.symm.injective.ne hij),
         smithDiagMatrix_min_apply, Fin.val_ne_of_ne hij, ↓reduceDIte]
   · intro i j hij
-    by_cases hi : i.val < n - fs.length
-    · simp only [hi, ↓reduceDIte, one_dvd]
-    · have hj : ¬ j.val < n - fs.length := by have : i.val ≤ j.val := hij; omega
-      simp only [hi, hj, ↓reduceDIte]
+    have hi : i.val < (List.replicate (n - fs.length) (1 : Polynomial F) ++ fs).length :=
+      hpad_len.symm ▸ Nat.lt_of_lt_of_le i.isLt (Nat.min_le_left n n)
+    have hj : j.val < (List.replicate (n - fs.length) (1 : Polynomial F) ++ fs).length :=
+      hpad_len.symm ▸ Nat.lt_of_lt_of_le j.isLt (Nat.min_le_left n n)
+    dsimp only
+    rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hj, Option.getD_some,
+      Option.getD_some, List.getElem_append, List.getElem_append]
+    split_ifs with h1 h2 h2
+    · rw [List.getElem_replicate, List.getElem_replicate]
+    · rw [List.getElem_replicate]; exact one_dvd _
+    · simp only [List.length_replicate] at h1 h2; have : i.val ≤ j.val := hij; omega
+    · simp only [List.length_replicate] at h1 h2 ⊢
       exact isChain_dvd_getElem hchain (by have : i.val ≤ j.val := hij; omega) _
+  · intro i
+    have hi : i.val < (List.replicate (n - fs.length) (1 : Polynomial F) ++ fs).length :=
+      hpad_len.symm ▸ Nat.lt_of_lt_of_le i.isLt (Nat.min_le_left n n)
+    dsimp only
+    rw [List.getElem?_eq_getElem hi, Option.getD_some]
+    rcases List.mem_append.mp (List.getElem_mem hi) with h1 | h2
+    · exact (List.eq_of_mem_replicate h1).symm ▸ Polynomial.monic_one
+    · exact hmonic _ h2
 
 private theorem rcfList_unique {F : Type u} [Field F] {n : ℕ} {A : Matrix (Fin n) (Fin n) F}
     {fs gs : List (Polynomial F)} (hfs : IsRCFList A fs) (hgs : IsRCFList A gs) : gs = fs := by
-  obtain ⟨Pa, Qa, hPa, hQa, hSNFa, hdvda⟩ := isRCFList_charmatrix_snf hgs
-  obtain ⟨Pb, Qb, hPb, hQb, hSNFb, hdvdb⟩ := isRCFList_charmatrix_snf hfs
+  classical
+  obtain ⟨Pa, Qa, hPa, hQa, hSNFa, hdvda, hmona⟩ := isRCFList_charmatrix_snf hgs
+  obtain ⟨Pb, Qb, hPb, hQb, hSNFb, hdvdb, hmonb⟩ := isRCFList_charmatrix_snf hfs
   have hassoc := smithNormalForm_associated_unique hPa hQa hSNFa hdvda hPb hQb hSNFb hdvdb
-  rcases hfs with ⟨hfs_monic, hfs_deg, hfs_sum, _, _⟩
-  rcases hgs with ⟨hgs_monic, hgs_deg, hgs_sum, _, _⟩
-  have hlen_le_g : gs.length ≤ n := by have := length_le_sum_natDegree gs hgs_deg; omega
-  have hlen_le_f : fs.length ≤ n := by have := length_le_sum_natDegree fs hfs_deg; omega
-  have hdiag_eq : ∀ i : Fin n,
-      (if h : i.val < n - gs.length then (1 : Polynomial F)
-       else gs[i.val - (n - gs.length)]'(by have := i.isLt; omega)) =
-      (if h : i.val < n - fs.length then (1 : Polynomial F)
-       else fs[i.val - (n - fs.length)]'(by have := i.isLt; omega)) := fun i =>
-    Polynomial.eq_of_monic_of_associated
-      (by split_ifs <;> first | exact Polynomial.monic_one | exact hgs_monic _ (List.getElem_mem _))
-      (by split_ifs <;> first | exact Polynomial.monic_one | exact hfs_monic _ (List.getElem_mem _))
-      (hassoc ⟨i.val, Nat.lt_min.mpr ⟨i.isLt, i.isLt⟩⟩)
-  have hnot_lt : ∀ (l₁ l₂ : List (Polynomial F)),
-      (∀ f ∈ l₂, 1 ≤ f.natDegree) → l₁.length ≤ n → l₂.length ≤ n →
-      (∀ i : Fin n,
-        (if h : i.val < n - l₁.length then (1 : Polynomial F)
-         else l₁[i.val - (n - l₁.length)]'(by have := i.isLt; omega)) =
-        (if h : i.val < n - l₂.length then (1 : Polynomial F)
-         else l₂[i.val - (n - l₂.length)]'(by have := i.isLt; omega))) →
-      ¬ l₁.length < l₂.length := fun l₁ l₂ hl₂_deg hl₁_le hl₂_le heq hlt => by
-    have h := heq ⟨n - l₂.length, by omega⟩
-    simp only [show n - l₂.length < n - l₁.length by omega, lt_irrefl, ↓reduceDIte] at h
-    have hdeg1 := hl₂_deg _
-      (List.getElem_mem (by omega : n - l₂.length - (n - l₂.length) < l₂.length))
-    rw [← h, Polynomial.natDegree_one] at hdeg1
-    omega
-  have hlen_eq : gs.length = fs.length := le_antisymm
-    (not_lt.mp (hnot_lt fs gs hgs_deg hlen_le_f hlen_le_g fun i => (hdiag_eq i).symm))
-    (not_lt.mp (hnot_lt gs fs hfs_deg hlen_le_g hlen_le_f hdiag_eq))
-  refine List.ext_getElem hlen_eq fun k hkg hkf => ?_
-  have h := hdiag_eq ⟨n - gs.length + k, by omega⟩
-  simp only [show ¬ n - gs.length + k < n - gs.length by omega,
-    show ¬ n - gs.length + k < n - fs.length by omega, ↓reduceDIte] at h
-  convert h using 2 <;> omega
+  have hpad_len : ∀ l : List (Polynomial F), IsRCFList A l →
+      (List.replicate (n - l.length) (1 : Polynomial F) ++ l).length = n :=
+    fun l ⟨_, hdeg, hsum, _, _⟩ => by
+      rw [List.length_append, List.length_replicate]
+      exact Nat.sub_add_cancel (hsum ▸ length_le_sum_natDegree l hdeg)
+  have hpad_eq : List.replicate (n - gs.length) (1 : Polynomial F) ++ gs =
+      List.replicate (n - fs.length) (1 : Polynomial F) ++ fs := by
+    refine List.ext_getElem ((hpad_len gs hgs).trans (hpad_len fs hfs).symm) fun i hgi hfi => ?_
+    have hi : i < min n n := Nat.lt_min.mpr ⟨(hpad_len gs hgs) ▸ hgi, (hpad_len gs hgs) ▸ hgi⟩
+    simpa only [List.getElem?_eq_getElem hgi, List.getElem?_eq_getElem hfi, Option.getD_some] using
+      Polynomial.eq_of_monic_of_associated (hmona ⟨i, hi⟩) (hmonb ⟨i, hi⟩) (hassoc ⟨i, hi⟩)
+  have hfilter : ∀ l : List (Polynomial F), (∀ f ∈ l, 1 ≤ f.natDegree) →
+      (List.replicate (n - l.length) (1 : Polynomial F) ++ l).filter
+        (fun p => decide (p ≠ 1)) = l := fun l hl => by
+    simp only [List.filter_append, List.filter_replicate, decide_eq_false (not_not.mpr rfl),
+      Bool.false_eq_true, ↓reduceIte, List.nil_append]
+    exact List.filter_eq_self.mpr fun p hp => decide_eq_true fun hp1 =>
+      Nat.not_lt.mpr (hl p hp) (hp1 ▸ (Polynomial.natDegree_one (R := F)).symm ▸ Nat.zero_lt_one)
+  rw [← hfilter gs hgs.2.1, ← hfilter fs hfs.2.1, hpad_eq]
 
 /-- Existence and uniqueness of Frobenius's rational canonical form over every field `F`
 [Frobenius1878; Frobenius1879] (including `n = 0` with unique `fs = []`). -/
@@ -772,50 +709,48 @@ theorem existsUnique_rcfList (F : Type u) [Field F] {n : ℕ} (A : Matrix (Fin n
   have hd'_assoc : ∀ i : Fin n, Associated (s' i) (d' i) := fun i => ⟨u i, mul_comm _ _⟩
   have hd'_dvd : ∀ i j : Fin n, i ≤ j → d' i ∣ d' j := fun i j hij =>
     (hd'_assoc i).symm.dvd.trans ((hdvd _ _ hij).trans (hd'_assoc j).dvd)
-  have hprod_d' : (∏ i : Fin n, d' i) = A.charpoly :=
-    Polynomial.eq_of_monic_of_associated
-      (Polynomial.monic_prod_of_monic _ _ fun i _ => hd'_monic i) (Matrix.charpoly_monic A)
-      ((Associated.prod Finset.univ d' s' fun i _ => (hd'_assoc i).symm).trans hprod_assoc)
   have hsum_d' : ∑ i : Fin n, (d' i).natDegree = n := by
     simpa only [Polynomial.natDegree_prod _ _ (fun i _ => (hd'_monic i).ne_zero),
       Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin] using
-      congrArg Polynomial.natDegree hprod_d'
+      congrArg Polynomial.natDegree <| Polynomial.eq_of_monic_of_associated
+        (Polynomial.monic_prod_of_monic _ _ fun i _ => hd'_monic i) (Matrix.charpoly_monic A)
+        ((Associated.prod Finset.univ d' s' fun i _ => (hd'_assoc i).symm).trans hprod_assoc)
   let l : List (Polynomial F) := List.ofFn d'
   let pref := l.takeWhile (fun p => decide (p = 1))
   let fs := l.dropWhile (fun p => decide (p = 1))
   have hl_split : pref ++ fs = l := List.takeWhile_append_dropWhile
-  have hpref_one : ∀ p ∈ pref, p = 1 := fun p hp =>
-    of_decide_eq_true (List.mem_takeWhile_imp (p := fun q : Polynomial F => decide (q = 1)) hp)
+  have hpref_rep : List.replicate (n - fs.length) (1 : Polynomial F) ++ fs = l := by
+    have hlen_split : pref.length + fs.length = n := by
+      simpa only [l, List.length_append, List.length_ofFn] using congrArg List.length hl_split
+    rwa [show List.replicate (n - fs.length) (1 : Polynomial F) = pref from
+      (List.eq_replicate_iff.mpr ⟨show pref.length = n - fs.length by omega, fun p hp =>
+        of_decide_eq_true (List.mem_takeWhile_imp
+          (p := fun q : Polynomial F => decide (q = 1)) hp)⟩).symm]
   have hfs_chain : fs.IsChain (· ∣ ·) :=
     (List.isChain_iff_getElem.mpr fun i _ => by
-      simp only [l, List.getElem_ofFn]
-      exact hd'_dvd _ _ (Nat.le_succ i)).suffix
+      simp only [l, List.getElem_ofFn]; exact hd'_dvd _ _ (Nat.le_succ i)).suffix
       (hl_split ▸ List.suffix_append pref fs)
   have hfs_monic : ∀ f ∈ fs, f.Monic := fun f hf =>
     let ⟨j, hj⟩ := List.mem_ofFn.mp (hl_split ▸ List.mem_append_right pref hf)
     hj ▸ hd'_monic j
   have hfs_deg : ∀ f ∈ fs, 1 ≤ f.natDegree := fun f hf => by
     by_contra h0
-    have hf1 : f = 1 := Polynomial.eq_one_of_monic_natDegree_zero (hfs_monic f hf) (by omega)
     obtain ⟨f₀, rest, hfs_eq⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hf)
     have hf₀_ne : f₀ ≠ 1 := by
       simpa only [Bool.not_eq_true', decide_eq_false_iff_not] using
         List.find?_some ((List.find?_not_eq_head?_dropWhile _ l).trans (congrArg List.head? hfs_eq))
-    rw [hfs_eq] at hf hfs_chain
-    rcases List.mem_cons.mp hf with rfl | hmem
-    · exact hf₀_ne hf1
-    · exact hf₀_ne (Polynomial.eq_one_of_monic_natDegree_zero
-        (hfs_monic f₀ (hfs_eq ▸ List.mem_cons_self ..))
-        (Polynomial.natDegree_eq_zero_of_isUnit (isUnit_of_dvd_one
-          (hf1 ▸ (List.pairwise_cons.mp hfs_chain.pairwise).1 f hmem))))
+    have hdvd1 : f₀ ∣ 1 :=
+      (Polynomial.eq_one_of_monic_natDegree_zero (hfs_monic f hf) (by omega)) ▸
+        (List.mem_cons.mp (hfs_eq ▸ hf)).elim (fun h : f = f₀ => h ▸ dvd_refl f)
+          ((List.pairwise_cons.mp (hfs_eq ▸ hfs_chain).pairwise).1 f)
+    exact hf₀_ne (Polynomial.eq_one_of_monic_natDegree_zero
+      (hfs_monic f₀ (hfs_eq ▸ List.mem_cons_self ..))
+      (Polynomial.natDegree_eq_zero_of_isUnit (isUnit_of_dvd_one hdvd1)))
   have hfs_sum : (fs.map Polynomial.natDegree).sum = n := by
-    have h := congrArg (fun xs => (xs.map Polynomial.natDegree).sum) hl_split
-    rwa [List.map_append, List.sum_append,
-      List.sum_eq_zero fun x hx =>
-        let ⟨p, hp, hpe⟩ := List.mem_map.mp hx
-        hpe ▸ hpref_one p hp ▸ Polynomial.natDegree_one,
-      zero_add, show l.map Polynomial.natDegree = List.ofFn (fun i => (d' i).natDegree) from
-        List.map_ofFn, List.sum_ofFn, hsum_d'] at h
+    simpa only [List.map_append, List.map_replicate, Polynomial.natDegree_one, List.sum_append,
+      List.sum_replicate, smul_zero, zero_add, l, List.map_ofFn, Function.comp_apply,
+      List.sum_ofFn, hsum_d'] using
+      congrArg (fun xs => (xs.map Polynomial.natDegree).sum) hpref_rep
   have hsim : IsConj A
       ((companionBlockDiag fs).submatrix (finCongr hfs_sum.symm) (finCongr hfs_sum.symm)) := by
     rw [isConj_iff_charmatrix_equiv]
@@ -825,35 +760,13 @@ theorem existsUnique_rcfList (F : Type u) [Field F] {n : ℕ} (A : Matrix (Fin n
     have h2' : (P₂.reindex e e) * Matrix.charmatrix ((companionBlockDiag fs).reindex e e) *
         (Q₂.reindex e e) = Matrix.diagonal d' := by
       rw [Matrix.charmatrix_reindex]
-      simp only [Matrix.reindex_apply, Matrix.submatrix_mul_equiv _ _ e.symm e.symm e.symm, h2]
-      refine Matrix.ext fun i j => ?_
-      by_cases hij : i = j
-      · subst hij
-        have hlen_split : pref.length + fs.length = n := by
-          simpa only [l, List.length_append, List.length_ofFn] using congrArg List.length hl_split
-        have hget : (pref ++ fs)[i.val]'(Nat.lt_of_lt_of_eq i.isLt
-            (List.length_append.trans hlen_split).symm) = d' i := by
-          simp only [hl_split, l, List.getElem_ofFn, Fin.eta]
-        simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_eq, e, finCongr_symm,
-          finCongr_apply, Fin.val_cast, hfs_sum, show n - fs.length = pref.length by omega]
-        rw [← hget, List.getElem_append]
-        split_ifs with h1
-        · exact (hpref_one _ (List.getElem_mem _)).symm
-        · rfl
-      · simp only [Matrix.submatrix_apply, Matrix.diagonal_apply_ne _ (e.symm.injective.ne hij),
-          Matrix.diagonal_apply_ne _ hij]
-    obtain ⟨uP, huP⟩ := (Matrix.isUnit_iff_isUnit_det _).mpr
-      ((Matrix.det_reindex_self e P₂).symm ▸ hP₂)
-    obtain ⟨uQ, huQ⟩ := (Matrix.isUnit_iff_isUnit_det _).mpr
-      ((Matrix.det_reindex_self e Q₂).symm ▸ hQ₂)
-    refine ⟨uP⁻¹.val * P₁, Q * uQ⁻¹.val,
-      (Matrix.det_mul _ P₁).symm ▸ ((Matrix.isUnit_iff_isUnit_det _).mp uP⁻¹.isUnit).mul hP₁,
-      (Matrix.det_mul Q _).symm ▸ hQ.mul ((Matrix.isUnit_iff_isUnit_det _).mp uQ⁻¹.isUnit), ?_⟩
-    rw [show uP⁻¹.val * P₁ * Matrix.charmatrix A * (Q * uQ⁻¹.val) =
-        uP⁻¹.val * (P₁ * Matrix.charmatrix A * Q) * uQ⁻¹.val by simp only [Matrix.mul_assoc],
-      h1, ← h2', ← huP, ← huQ, ← Matrix.mul_assoc uP⁻¹.val, ← Matrix.mul_assoc uP⁻¹.val,
-      uP.inv_mul, Matrix.one_mul, Matrix.mul_assoc, uQ.mul_inv, Matrix.mul_one]
-    rfl
+      simp only [Matrix.reindex_apply, Matrix.submatrix_mul_equiv _ _ e.symm e.symm e.symm, h2,
+        Matrix.submatrix_diagonal_equiv]
+      refine congrArg Matrix.diagonal (funext fun i => ?_)
+      simp only [Function.comp_apply, e, finCongr_symm, finCongr_apply, Fin.val_cast,
+        hfs_sum, hpref_rep, l, List.getElem?_ofFn, i.isLt, ↓reduceDIte, Option.getD_some, Fin.eta]
+    exact unimodular_equiv_of_eq hP₁ hQ ((Matrix.det_reindex_self e P₂).symm ▸ hP₂)
+      ((Matrix.det_reindex_self e Q₂).symm ▸ hQ₂) (h1.trans h2'.symm)
   exact ⟨fs, ⟨hfs_monic, hfs_deg, hfs_sum, hfs_chain, hsim⟩,
     fun gs hgs => rcfList_unique ⟨hfs_monic, hfs_deg, hfs_sum, hfs_chain, hsim⟩ hgs⟩
 
@@ -931,22 +844,15 @@ theorem invariantFactors_spec (F : Type u) [Field F] {n : ℕ} (A : Matrix (Fin 
           c.val * A * c⁻¹.val := by
         rw [hc.eq, Matrix.mul_assoc, Units.mul_inv, Matrix.mul_one]
       rw [hB, Matrix.charpoly_mul_comm, ← Matrix.mul_assoc, Units.inv_mul, Matrix.one_mul]
-    rw [hsim_cp, Matrix.charpoly, companionBlockDiag,
-      show ((Matrix.blockDiagonal' Cblk).reindex _ _).submatrix (finCongr hsum.symm)
-        (finCongr hsum.symm) = (Matrix.blockDiagonal' Cblk).reindex
-          ((finSigmaFinEquiv.trans (finCongr (fin_sum_natDegree_eq_sum_map fs))).trans
-            (finCongr hsum))
-          ((finSigmaFinEquiv.trans (finCongr (fin_sum_natDegree_eq_sum_map fs))).trans
-            (finCongr hsum)) from rfl,
-      Matrix.charmatrix_reindex, Matrix.det_reindex_self, charmatrix_blockDiagonal',
-      det_blockDiagonal']
+    rw [hsim_cp, show (companionBlockDiag fs).submatrix (finCongr hsum.symm) (finCongr hsum.symm) =
+        (companionBlockDiag fs).reindex (finCongr hsum) (finCongr hsum) from rfl,
+      Matrix.charpoly_reindex, companionBlockDiag, Matrix.charpoly_reindex, Matrix.charpoly,
+      charmatrix_blockDiagonal', det_blockDiagonal']
     have hprod : ∏ k : Fin fs.length, (Matrix.charmatrix (Cblk k)).det =
         ∏ k : Fin fs.length, fs[k.val]'(k.isLt) :=
       Finset.prod_congr rfl fun k _ =>
         (charpoly_and_minpoly_companionMat (hmonic _ (List.getElem_mem k.isLt)) rfl).left
-    rw [hprod, ← List.prod_ofFn]
-    congr 1
-    exact List.ext_getElem List.length_ofFn.symm fun i _ _ => by simp only [List.getElem_ofFn]
+    rw [hprod, ← List.prod_ofFn, List.ofFn_getElem]
   refine ⟨⟨hmonic, hdeg, hsum, hchain, hsim⟩, hcp, fun hn => ?_⟩
   have hne : fs ≠ [] := fun h0 => by rw [h0, List.map_nil, List.sum_nil] at hsum; omega
   rw [List.getLast?_eq_some_getLast hne]
@@ -1000,112 +906,56 @@ theorem isConj_iff_invariantFactors_eq (F : Type u) [Field F] {n : ℕ}
     rw [hmat _ _ hsumA hsumB heq] at hAsim
     exact hAsim.trans hBsim.symm
 
-private theorem isConj_map {F : Type u} {K : Type v} [CommRing F] [CommRing K]
-    (φ : F →+* K) {n : ℕ} {A B : Matrix (Fin n) (Fin n) F} (h : IsConj A B) :
-    IsConj (A.map φ) (B.map φ) := by
-  rcases h with ⟨c, hc⟩
-  exact ⟨Units.map (RingHom.mapMatrix φ).toMonoidHom c, by
-    change c.val.map φ * A.map φ = B.map φ * c.val.map φ
-    rw [← Matrix.map_mul, ← Matrix.map_mul, hc.eq]⟩
-
-private theorem companionBlockDiag_map {F : Type u} {K : Type v} [Field F] [Field K]
-    (φ : F →+* K) (fs : List (Polynomial F))
-    (hsum : ((fs.map (Polynomial.map φ)).map Polynomial.natDegree).sum =
-      (fs.map Polynomial.natDegree).sum) :
-    (companionBlockDiag (fs.map (Polynomial.map φ))).submatrix
-        (finCongr hsum.symm) (finCongr hsum.symm) =
-      (companionBlockDiag fs).map φ := by
-  let fs' := fs.map (Polynomial.map φ)
-  have hdeg_eq : ∀ k : Fin fs.length,
-      (fs'[k.val]'(by simp only [fs', List.length_map, k.isLt])).natDegree =
-        (fs[k.val]'(k.isLt)).natDegree := fun k => by
-    simp only [fs', List.getElem_map]
-    exact Polynomial.natDegree_map_eq_of_injective φ.injective _
-  let e₁ : ((k : Fin fs.length) × Fin (fs[k.val]'(k.isLt)).natDegree) ≃
-      Fin (fs.map Polynomial.natDegree).sum :=
-    finSigmaFinEquiv.trans (finCongr (fin_sum_natDegree_eq_sum_map fs))
-  let e₂ : ((k : Fin fs'.length) × Fin (fs'[k.val]'(k.isLt)).natDegree) ≃
-      Fin (fs.map Polynomial.natDegree).sum :=
-    (finSigmaFinEquiv.trans (finCongr (fin_sum_natDegree_eq_sum_map fs'))).trans (finCongr hsum)
-  let σ : ((k : Fin fs.length) × Fin (fs[k.val]'(k.isLt)).natDegree) ≃
-      ((k : Fin fs'.length) × Fin (fs'[k.val]'(k.isLt)).natDegree) :=
-    { toFun := fun ⟨k, i⟩ => ⟨⟨k.val, by simp only [fs', List.length_map, k.isLt]⟩,
-        Fin.cast (hdeg_eq k).symm i⟩
-      invFun := fun ⟨k, i⟩ => ⟨⟨k.val, by simpa only [fs', List.length_map] using k.isLt⟩,
-        Fin.cast (hdeg_eq ⟨k.val, by simpa only [fs', List.length_map] using k.isLt⟩) i⟩
-      left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
-      right_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl }
-  have he_compat : ∀ p, e₂ (σ p) = e₁ p := fun ⟨k, i⟩ => Fin.ext (by
-    simp only [e₁, e₂, σ, Equiv.trans_apply, Equiv.coe_fn_mk, finCongr_apply, Fin.val_cast,
-      finSigmaFinEquiv_apply]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => hdeg_eq ⟨j.val, lt_trans j.isLt k.isLt⟩)
-  ext a b
-  obtain ⟨⟨k₁, i⟩, rfl⟩ := e₁.surjective a
-  obtain ⟨⟨k₂, j⟩, rfl⟩ := e₁.surjective b
-  have h1 : e₂.symm (e₁ ⟨k₁, i⟩) = σ ⟨k₁, i⟩ :=
-    e₂.injective (by rw [e₂.apply_symm_apply, he_compat])
-  have h2 : e₂.symm (e₁ ⟨k₂, j⟩) = σ ⟨k₂, j⟩ :=
-    e₂.injective (by rw [e₂.apply_symm_apply, he_compat])
-  simp only [companionBlockDiag, Matrix.reindex_apply, Matrix.map_apply, Matrix.submatrix_apply]
-  change Matrix.blockDiagonal' _ (e₂.symm (e₁ ⟨k₁, i⟩)) (e₂.symm (e₁ ⟨k₂, j⟩)) =
-    φ (Matrix.blockDiagonal' _ (e₁.symm (e₁ ⟨k₁, i⟩)) (e₁.symm (e₁ ⟨k₂, j⟩)))
-  rw [h1, h2, e₁.symm_apply_apply, e₁.symm_apply_apply]
-  by_cases hk : k₁ = k₂
-  · subst hk
-    simp only [σ, Equiv.coe_fn_mk, Matrix.blockDiagonal'_apply_eq, companionMat, Matrix.of_apply,
-      Fin.val_cast, map_add, apply_ite φ, map_one, map_zero, map_neg, fs', List.getElem_map,
-      Polynomial.natDegree_map_eq_of_injective φ.injective, Polynomial.coeff_map]
-  · have hne : (σ ⟨k₁, i⟩).fst ≠ (σ ⟨k₂, j⟩).fst := fun h =>
-      hk (Fin.ext (congrArg (Fin.val (n := fs'.length)) h))
-    simp only [Matrix.blockDiagonal'_apply_ne _ _ _ hne, Matrix.blockDiagonal'_apply_ne _ _ _ hk,
-      map_zero]
-
 /-- Noether–Deuring / Frobenius field-extension similarity descent (`iff`) [Frobenius1878;
-Frobenius1879]: for every field extension `K / F` (finite or infinite, separable or inseparable),
-`A` and `B` are similar (`IsConj`) over `K` iff they are similar over `F`. -/
-theorem isConj_map_iff (F : Type u) (K : Type v) [Field F] [Field K] [Algebra F K]
+Frobenius1879]: for any field homomorphism `φ : F →+* K` (in particular `algebraMap F K` for any
+field extension `K / F`, finite or infinite, separable or inseparable), `A` and `B` are similar
+(`IsConj`) after mapping entries by `φ` iff they are similar over `F`. -/
+theorem isConj_map_iff {F : Type u} {K : Type v} [Field F] [Field K] (φ : F →+* K)
     {n : ℕ} (A B : Matrix (Fin n) (Fin n) F) :
-    IsConj (A.map (algebraMap F K)) (B.map (algebraMap F K)) ↔ IsConj A B := by
-  let φ : F →+* K := algebraMap F K
-  have hinv_map : ∀ M : Matrix (Fin n) (Fin n) F,
-      invariantFactors K (M.map φ) = (invariantFactors F M).map (Polynomial.map φ) := fun M => by
-    rcases (invariantFactors_spec F M).left with ⟨hmonic, hdeg, hsum, hchain, hsim⟩
-    set fs := invariantFactors F M
-    have hmonic' : ∀ g ∈ fs.map (Polynomial.map φ), g.Monic := fun g hg => by
-      obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hg; exact (hmonic f hf).map φ
-    have hdeg' : ∀ g ∈ fs.map (Polynomial.map φ), 1 ≤ g.natDegree := fun g hg => by
-      obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hg
-      rw [Polynomial.natDegree_map_eq_of_injective φ.injective]; exact hdeg f hf
-    have hsum' : ((fs.map (Polynomial.map φ)).map Polynomial.natDegree).sum = n := by
-      rw [List.map_map]
-      have hcongr : fs.map (Polynomial.natDegree ∘ Polynomial.map φ) =
-          fs.map Polynomial.natDegree :=
-        List.map_congr_left fun f _ => Polynomial.natDegree_map_eq_of_injective φ.injective f
-      rw [hcongr, hsum]
-    have hchain' : (fs.map (Polynomial.map φ)).IsChain (· ∣ ·) :=
-      List.isChain_iff_getElem.mpr fun i hi => by
-        simp only [List.length_map] at hi
-        simp only [List.getElem_map]
-        exact Polynomial.map_dvd φ ((List.isChain_iff_getElem.mp hchain) i hi)
-    have hsim' : IsConj (M.map φ)
-        ((companionBlockDiag (fs.map (Polynomial.map φ))).submatrix
-          (finCongr hsum'.symm) (finCongr hsum'.symm)) := by
-      have h1 := isConj_map φ hsim
-      have hcb := companionBlockDiag_map φ fs (hsum'.trans hsum.symm)
-      have hsub : ((companionBlockDiag fs).submatrix (finCongr hsum.symm)
-          (finCongr hsum.symm)).map φ =
-          (companionBlockDiag (fs.map (Polynomial.map φ))).submatrix
-            (finCongr hsum'.symm) (finCongr hsum'.symm) := Matrix.ext fun i j => by
-        have h := congrFun (congrFun hcb (finCongr hsum.symm i)) (finCongr hsum.symm j)
-        simp only [Matrix.map_apply, Matrix.submatrix_apply, finCongr_apply] at h ⊢
-        rw [← h]
-        rfl
-      rwa [hsub] at h1
-    exact (existsUnique_rcfList K (M.map φ)).unique
-      (invariantFactors_spec K (M.map φ)).left ⟨hmonic', hdeg', hsum', hchain', hsim'⟩
-  rw [isConj_iff_invariantFactors_eq K, isConj_iff_invariantFactors_eq F, hinv_map A, hinv_map B]
-  exact (List.map_injective_iff.mpr (Polynomial.map_injective φ φ.injective)).eq_iff
+    IsConj (A.map φ) (B.map φ) ↔ IsConj A B := by
+  refine ⟨fun hsim => ?_, fun h => (RingHom.mapMatrix φ).toMonoidHom.map_isConj h⟩
+  obtain ⟨P₀, Q₀, hP₀, hQ₀, hPQ₀⟩ := (isConj_iff_charmatrix_equiv _ _).mp hsim
+  obtain ⟨PA, QA, hPA, hQA, hSNFA, hdvdA, hmonA⟩ :=
+    isRCFList_charmatrix_snf (invariantFactors_spec F A).left
+  obtain ⟨PB, QB, hPB, hQB, hSNFB, hdvdB, hmonB⟩ :=
+    isRCFList_charmatrix_snf (invariantFactors_spec F B).left
+  let ψ : Polynomial F →+* Polynomial K := Polynomial.mapRingHom φ
+  have hmap_snf : ∀ {M P Q : Matrix (Fin n) (Fin n) (Polynomial F)}
+      {d : Fin (min n n) → Polynomial F}, P * M * Q = smithDiagMatrix n n (min n n) d →
+      P.map ψ * M.map ψ * Q.map ψ = smithDiagMatrix n n (min n n) (fun i => (d i).map φ) := by
+    intro M P Q d h
+    rw [← Matrix.map_mul, ← Matrix.map_mul, h]
+    ext i j
+    by_cases hij : i.val = j.val
+    · simp only [Matrix.map_apply, smithDiagMatrix_min_apply, hij, ↓reduceDIte, ψ,
+        Polynomial.coe_mapRingHom]
+    · simp only [Matrix.map_apply, smithDiagMatrix_min_apply, hij, ↓reduceDIte, map_zero]
+  have hdet_map : ∀ {M : Matrix (Fin n) (Fin n) (Polynomial F)},
+      IsUnit M.det → IsUnit (M.map ψ).det := fun {M} hM => by
+    rw [show (M.map ψ).det = ψ M.det from (RingHom.map_det ψ M).symm]
+    exact hM.map ψ
+  have hA_K := hmap_snf hSNFA
+  have hB_K := hmap_snf hSNFB
+  rw [show (Matrix.charmatrix A).map ψ = Matrix.charmatrix (A.map φ) from
+    (Matrix.charmatrix_map A φ).symm] at hA_K
+  rw [show (Matrix.charmatrix B).map ψ = Matrix.charmatrix (B.map φ) from
+    (Matrix.charmatrix_map B φ).symm, ← hPQ₀] at hB_K
+  have hassoc := smithNormalForm_associated_unique (hdet_map hPA) (hdet_map hQA) hA_K
+    (fun i j hij => Polynomial.map_dvd φ (hdvdA i j hij))
+    (by rw [Matrix.det_mul]; exact (hdet_map hPB).mul hP₀)
+    (by rw [Matrix.det_mul]; exact hQ₀.mul (hdet_map hQB))
+    (by simpa only [Matrix.mul_assoc] using hB_K)
+    (fun i j hij => Polynomial.map_dvd φ (hdvdB i j hij))
+  have hdiag_eq : (fun i : Fin (min n n) =>
+        (List.replicate (n - (invariantFactors F A).length) 1 ++ invariantFactors F A)[i.val]?.getD
+          1) =
+      (fun i : Fin (min n n) =>
+        (List.replicate (n - (invariantFactors F B).length) 1 ++ invariantFactors F B)[i.val]?.getD
+          1) :=
+    funext fun i => Polynomial.map_injective φ φ.injective <|
+      Polynomial.eq_of_monic_of_associated ((hmonA i).map φ) ((hmonB i).map φ) (hassoc i)
+  rw [hdiag_eq, ← hSNFB] at hSNFA
+  exact (isConj_iff_charmatrix_equiv A B).mpr (unimodular_equiv_of_eq hPA hQA hPB hQB hSNFA)
 
 private def intertwinerSubmodule {F : Type u} [Field F] {d₁ d₂ : ℕ}
     (C₁ : Matrix (Fin d₁) (Fin d₁) F) (C₂ : Matrix (Fin d₂) (Fin d₂) F) :
@@ -1254,20 +1104,18 @@ theorem finrank_matrixCentralizer (F : Type u) [Field F] {n : ℕ}
         φ.apply_symm_apply Y⟩⟩
   rw [(Subalgebra.equivMapOfInjective _ φ.toAlgHom φ.injective).toLinearEquiv.finrank_eq,
     hmap_cent]
-  have hCmul : ∀ (M : Matrix ι ι F) (i j : Fin fs.length) (r : Fin (d i)) (c : Fin (d j)),
+  have hCmul : ∀ (M : Matrix ι ι F) i j r c,
       (C * M) ⟨i, r⟩ ⟨j, c⟩ = ∑ y : Fin (d i), Cblk i r y * M ⟨i, y⟩ ⟨j, c⟩ := fun M i j r c => by
-    rw [Matrix.mul_apply, Fintype.sum_sigma, Finset.sum_eq_single_of_mem i (Finset.mem_univ _)]
-    · exact Finset.sum_congr rfl fun y _ => by simp only [C, Matrix.blockDiagonal'_apply_eq]
-    · intro x _ hxi
-      exact Finset.sum_eq_zero fun y _ => by
-        simp only [C, Matrix.blockDiagonal'_apply_ne _ _ _ hxi.symm, zero_mul]
-  have hmulC : ∀ (M : Matrix ι ι F) (i j : Fin fs.length) (r : Fin (d i)) (c : Fin (d j)),
+    rw [Matrix.mul_apply, Fintype.sum_sigma, Fintype.sum_eq_single i fun x hx =>
+      Finset.sum_eq_zero fun y _ => by
+        simp only [C, Matrix.blockDiagonal'_apply_ne _ _ _ hx.symm, zero_mul]]
+    simp only [C, Matrix.blockDiagonal'_apply_eq]
+  have hmulC : ∀ (M : Matrix ι ι F) i j r c,
       (M * C) ⟨i, r⟩ ⟨j, c⟩ = ∑ y : Fin (d j), M ⟨i, r⟩ ⟨j, y⟩ * Cblk j y c := fun M i j r c => by
-    rw [Matrix.mul_apply, Fintype.sum_sigma, Finset.sum_eq_single_of_mem j (Finset.mem_univ _)]
-    · exact Finset.sum_congr rfl fun y _ => by simp only [C, Matrix.blockDiagonal'_apply_eq]
-    · intro x _ hxj
-      exact Finset.sum_eq_zero fun y _ => by
-        simp only [C, Matrix.blockDiagonal'_apply_ne _ _ _ hxj, mul_zero]
+    rw [Matrix.mul_apply, Fintype.sum_sigma, Fintype.sum_eq_single j fun x hx =>
+      Finset.sum_eq_zero fun y _ => by
+        simp only [C, Matrix.blockDiagonal'_apply_ne _ _ _ hx, mul_zero]]
+    simp only [C, Matrix.blockDiagonal'_apply_eq]
   let Φ : Subalgebra.centralizer F ({C} : Set (Matrix ι ι F)) ≃ₗ[F]
       (i : Fin fs.length) → (j : Fin fs.length) → intertwinerSubmodule (Cblk i) (Cblk j) :=
     { toFun := fun Z i j => ⟨Matrix.of fun r c => Z.val ⟨i, r⟩ ⟨j, c⟩, Matrix.ext fun r c => by
@@ -1292,11 +1140,8 @@ theorem finrank_matrixCentralizer (F : Type u) [Field F] {n : ℕ}
         ∑ j : Fin fs.length, d (min i j) := fun i => by
     rw [Module.finrank_pi_fintype]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have hmin_eq : min (d i) (d j) = d (min i j) :=
-      (Monotone.map_min (f := d) fun a b hab => Polynomial.natDegree_le_of_dvd
-        (isChain_dvd_getElem hchain hab b.isLt)
-        (hmonic _ (List.getElem_mem b.isLt)).ne_zero).symm
-    rw [← hmin_eq]
+    rw [← (Monotone.map_min (f := d) fun a b hab => Polynomial.natDegree_le_of_dvd
+      (isChain_dvd_getElem hchain hab b.isLt) (hmonic _ (List.getElem_mem b.isLt)).ne_zero).symm]
     exact finrank_intertwiner_companionMat (hdeg _ (List.getElem_mem i.isLt))
       (hdeg _ (List.getElem_mem j.isLt)) (hmonic _ (List.getElem_mem i.isLt))
       (hmonic _ (List.getElem_mem j.isLt)) rfl rfl
@@ -1306,25 +1151,17 @@ theorem finrank_matrixCentralizer (F : Type u) [Field F] {n : ℕ}
   have hsplit : ∀ i j : Fin fs.length, d (min i j) =
       (if i < j then d i else 0) + (if j < i then d j else 0) + (if i = j then d i else 0) :=
     fun i j => by
-      rcases lt_trichotomy i j with hij | rfl | hji
-      · simp only [min_eq_left (le_of_lt hij), hij, lt_asymm hij, ne_of_lt hij, ↓reduceIte,
-          add_zero]
-      · simp only [min_self, lt_irrefl, ↓reduceIte, zero_add]
-      · simp only [min_eq_right (le_of_lt hji), hji, lt_asymm hji, ne_of_gt hji, ↓reduceIte,
-          zero_add, add_zero]
-  simp_rw [hsplit, Finset.sum_add_distrib]
+      rcases lt_trichotomy i j with h | rfl | h <;>
+        simp [min_eq_left_of_lt, min_eq_right_of_lt, lt_asymm, ne_of_lt, ne_of_gt, *]
   have hgt : ∑ i : Fin fs.length, ∑ j : Fin fs.length, (if i < j then d i else 0) =
       ∑ k : Fin fs.length, (fs.length - 1 - k.val) * d k :=
     Finset.sum_congr rfl fun i _ => by
-      rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul,
-        show Finset.univ.filter (fun j : Fin fs.length => i < j) = Finset.Ioi i from
-          Finset.ext fun j => by
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Ioi],
-        Fin.card_Ioi]
+      rw [← Finset.sum_filter, show Finset.univ.filter (fun j : Fin fs.length => i < j) =
+        Finset.Ioi i from by ext j; simp, Finset.sum_const, smul_eq_mul, Fin.card_Ioi]
+  simp_rw [hsplit, Finset.sum_add_distrib]
   rw [Finset.sum_comm (f := fun i j : Fin fs.length => if j < i then d j else 0), hgt,
     show ∑ i : Fin fs.length, ∑ j : Fin fs.length, (if i = j then d i else 0) =
-      ∑ k : Fin fs.length, d k from Finset.sum_congr rfl fun i _ => by
-        simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte],
+      ∑ k : Fin fs.length, d k from Finset.sum_congr rfl fun i _ => by simp,
     ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun k _ => by ring
 
@@ -1359,95 +1196,59 @@ theorem minpoly_eq_charpoly_iff (F : Type u) [Field F] {n : ℕ}
         A * B = B * A → B ∈ Algebra.adjoin F ({A} : Set (Matrix (Fin n) (Fin n) F))) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · have hmc : minpoly F A = A.charpoly :=
-      (minpoly_eq_one_of_subsingleton A).trans Matrix.charpoly_isEmpty.symm
+      (minpoly.subsingleton F A).trans Matrix.charpoly_isEmpty.symm
     exact ⟨iff_of_true hmc Module.finrank_zero_of_subsingleton,
       iff_of_true hmc fun B _ => Subsingleton.elim B 0 ▸ Subalgebra.zero_mem _⟩
+  let S := Algebra.adjoin F ({A} : Set (Matrix (Fin n) (Fin n) F))
+  let Z := Subalgebra.centralizer F ({A} : Set (Matrix (Fin n) (Fin n) F))
   have hspec := invariantFactors_spec F A
-  have hcent := finrank_matrixCentralizer F A
-  dsimp only at hcent
+  have hcent : Module.finrank F Z = _ := finrank_matrixCentralizer F A
   set fs := invariantFactors F A
   rcases hspec with ⟨⟨_, hdeg, hsum, _, _⟩, hprod, hlast⟩
   have hne : fs ≠ [] := fun h0 => by rw [h0, List.map_nil, List.sum_nil] at hsum; omega
-  have hmin_last : minpoly F A = fs.getLast hne := by
-    have h1 := hlast hn
-    rw [List.getLast?_eq_some_getLast hne] at h1
-    exact (Option.some.inj h1).symm
+  have h0_lt : 0 < fs.length := List.length_pos_of_ne_nil hne
+  have hmin_last : minpoly F A = fs.getLast hne :=
+    (Option.some.inj ((List.getLast?_eq_some_getLast hne).symm.trans (hlast hn))).symm
+  have hcp_deg : A.charpoly.natDegree = n := by
+    rw [Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin]
   have hsum_fin : ∑ k : Fin fs.length, (fs[k.val]'(k.isLt)).natDegree = n :=
     (fin_sum_natDegree_eq_sum_map fs).trans hsum
-  have hge_n : n ≤ Module.finrank F (Subalgebra.centralizer F ({A} : Set _)) := by
-    rw [hcent, ← hsum_fin]
-    exact Finset.sum_le_sum fun k _ => Nat.le_mul_of_pos_left _ (by omega)
+  have hge_n : n ≤ Module.finrank F Z :=
+    hcent ▸ hsum_fin ▸ Finset.sum_le_sum fun k _ => Nat.le_mul_of_pos_left _ (by omega)
   have hlen1_iff_min : minpoly F A = A.charpoly ↔ fs.length = 1 := by
-    constructor
-    · intro hmc
-      by_contra hlen
-      cases hfs : fs with
-      | nil => exact hne hfs
-      | cons f₀ rest =>
-        have hrest_ne : rest ≠ [] := fun hr => hlen (by rw [hfs, hr]; rfl)
-        have hlast_mem : fs.getLast hne ∈ rest := by
-          simp only [hfs, List.getLast_cons hrest_ne]; exact List.getLast_mem hrest_ne
-        have hle_rest : (fs.getLast hne).natDegree ≤ (rest.map Polynomial.natDegree).sum :=
-          List.single_le_sum (fun _ _ => Nat.zero_le _) _ (List.mem_map_of_mem hlast_mem)
-        have hf₀_pos := hdeg f₀ (hfs ▸ List.mem_cons_self ..)
-        have hmin_deg : (fs.getLast hne).natDegree = n := by
-          rw [← hmin_last, hmc, Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin]
-        rw [hfs, List.map_cons, List.sum_cons] at hsum
-        omega
-    · intro hlen1
-      obtain ⟨f, hf⟩ := List.length_eq_one_iff.mp hlen1
-      rw [← hprod, hmin_last]
-      simp only [hf, List.getLast_singleton, List.prod_cons, List.prod_nil, mul_one]
-  have hlen1_iff_cent :
-      Module.finrank F (Subalgebra.centralizer F ({A} : Set _)) = n ↔ fs.length = 1 := by
-    constructor
-    · intro hdim
-      by_contra hlen
-      have h0_lt : 0 < fs.length := List.length_pos_of_ne_nil hne
-      have hlt : n < Module.finrank F (Subalgebra.centralizer F ({A} : Set _)) := by
-        rw [hcent, ← hsum_fin]
-        refine Finset.sum_lt_sum (fun k _ => Nat.le_mul_of_pos_left _ (by omega))
-          ⟨⟨0, h0_lt⟩, Finset.mem_univ _, ?_⟩
-        have hf0 := hdeg _ (List.getElem_mem h0_lt)
-        have h3 : 3 ≤ 2 * (fs.length - 1 - 0) + 1 := by omega
-        dsimp only
-        nlinarith
+    refine ⟨fun hmc => ?_, fun hlen1 => ?_⟩
+    · have hdrop : (fs.dropLast.map Polynomial.natDegree).sum + n = n := by
+        simpa only [List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
+          ← hmin_last, hmc, hcp_deg] using
+          (congrArg (fun l => (l.map Polynomial.natDegree).sum)
+            (List.dropLast_append_getLast hne)).trans hsum
+      have := length_le_sum_natDegree fs.dropLast fun f hf => hdeg f (List.dropLast_subset fs hf)
+      rw [List.length_dropLast] at this
       omega
-    · intro hlen1
-      rw [hcent]
-      refine (Finset.sum_congr rfl fun k _ => ?_).trans hsum_fin
-      simp only [show fs.length - 1 - k.val = 0 by omega, mul_zero, zero_add, one_mul]
+    · obtain ⟨f, hf⟩ := List.length_eq_one_iff.mp hlen1
+      rw [← hprod, hmin_last]
+      simp [hf]
+  have hlen1_iff_cent : Module.finrank F Z = n ↔ fs.length = 1 := by
+    refine ⟨fun hdim => by_contra fun hlen => absurd hdim (ne_of_gt ?_), fun hlen1 => ?_⟩
+    · rw [hcent, ← hsum_fin]
+      exact Finset.sum_lt_sum (fun k _ => Nat.le_mul_of_pos_left _ (by omega))
+        ⟨⟨0, h0_lt⟩, Finset.mem_univ _, lt_mul_of_one_lt_left (hdeg _ (List.getElem_mem h0_lt))
+          (show 1 < 2 * (fs.length - 1 - 0) + 1 by omega)⟩
+    · exact hcent.trans ((Finset.sum_congr rfl fun k _ => by
+        simp only [show fs.length - 1 - k.val = 0 by omega, mul_zero, zero_add, one_mul]).trans
+        hsum_fin)
   have hfirst := hlen1_iff_min.trans hlen1_iff_cent.symm
-  refine ⟨hfirst, ?_⟩
-  have hle_alg : Algebra.adjoin F ({A} : Set (Matrix (Fin n) (Fin n) F)) ≤
-      Subalgebra.centralizer F ({A} : Set _) :=
-    Algebra.adjoin_le (Set.singleton_subset_iff.mpr fun _ h => h ▸ rfl)
-  constructor
-  · intro hmc B hAB
-    have hdim_adj :
-        Module.finrank F (Algebra.adjoin F ({A} : Set (Matrix (Fin n) (Fin n) F))).toSubmodule =
-        Module.finrank F (Subalgebra.centralizer F ({A} : Set _)).toSubmodule := by
-      change Module.finrank F (Algebra.adjoin F ({A} : Set _)) =
-        Module.finrank F (Subalgebra.centralizer F ({A} : Set _))
-      rw [finrank_adjoin_singleton_eq_natDegree_minpoly A, hmc,
-        Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin, hfirst.mp hmc]
-    have hsub_eq := Submodule.eq_of_le_of_finrank_eq hle_alg hdim_adj
-    have hBmem : B ∈ (Subalgebra.centralizer F ({A} : Set _)).toSubmodule := by
-      rw [Subalgebra.mem_toSubmodule, Subalgebra.mem_centralizer_iff]
-      rintro _ rfl
-      exact hAB
-    rwa [← hsub_eq] at hBmem
-  · intro hall
-    have hfin_le : Module.finrank F (Subalgebra.centralizer F ({A} : Set _)) ≤
-        Module.finrank F (Algebra.adjoin F ({A} : Set (Matrix (Fin n) (Fin n) F))) :=
-      Submodule.finrank_mono (s := (Subalgebra.centralizer F ({A} : Set _)).toSubmodule)
-        (t := (Algebra.adjoin F ({A} : Set _)).toSubmodule)
-        fun B hB => hall B ((Subalgebra.mem_centralizer_iff (R := F)).mp hB A rfl)
-    rw [finrank_adjoin_singleton_eq_natDegree_minpoly A] at hfin_le
-    have hmin_le : (minpoly F A).natDegree ≤ n := by
-      have h := Polynomial.natDegree_le_of_dvd (Matrix.minpoly_dvd_charpoly A)
-        (Matrix.charpoly_monic A).ne_zero
-      rwa [Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin] at h
-    exact hfirst.mpr (le_antisymm (le_trans hfin_le hmin_le) hge_n)
+  have hdim_S : Module.finrank F S.toSubmodule = (minpoly F A).natDegree :=
+    finrank_adjoin_singleton_eq_natDegree_minpoly A
+  refine ⟨hfirst, fun hmc B hAB => ?_, fun hall => hfirst.mpr (le_antisymm ?_ hge_n)⟩
+  · have hsub_eq : S.toSubmodule = Z.toSubmodule := Submodule.eq_of_le_of_finrank_eq
+      (Algebra.adjoin_le (Set.singleton_subset_iff.mpr fun _ h => h ▸ rfl))
+      ((hdim_S.trans (hmc ▸ hcp_deg)).trans (hfirst.mp hmc).symm)
+    exact (hsub_eq.symm ▸ ((Subalgebra.mem_centralizer_iff (R := F)).mpr fun _ h => h ▸ hAB :
+      B ∈ Z.toSubmodule) : B ∈ S.toSubmodule)
+  · exact (Submodule.finrank_mono (s := Z.toSubmodule) (t := S.toSubmodule) fun B hB =>
+      hall B ((Subalgebra.mem_centralizer_iff (R := F)).mp hB A rfl)).trans
+      (hdim_S ▸ (Polynomial.natDegree_le_of_dvd (Matrix.minpoly_dvd_charpoly A)
+        (Matrix.charpoly_monic A).ne_zero).trans_eq hcp_deg)
 
 end Cslib.Matrix.FrobeniusRCF
