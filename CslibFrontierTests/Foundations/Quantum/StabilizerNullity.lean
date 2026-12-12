@@ -148,9 +148,12 @@ example :
     (∃ ψ : Qubits 1, ‖ψ‖ = 1 ∧
       (magicLocalHamiltonian 1).energy (pureState ψ) ≤ 1 ∧
       stabilizerRenyi2 ψ ≤ 4) ∧
-    (‖psiK 1‖ = 1 ∧ stabilizerNullity (psiK 1) = 1 ∧ stabilizerRenyi2 (psiK 1) < 16) := by
+    (‖psiK 1‖ = 1 ∧ stabilizerNullity (psiK 1) = 1 ∧ stabilizerRenyi2 (psiK 1) < 16) ∧
+    (stabilizerSubspace (0 : Qubits 2) = ⊥ ∧
+      (magicLocalHamiltonian 0).energy (pureState (psiK 0)) < 1 / 10 ∧
+      stabilizerNullity (psiK 0) = 0 ∧ stabilizerRenyi2 (psiK 0) < 16) := by
   intro C
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · by_contra hle
     push Not at hle
     have hlb := toricTwisted_adaptive_tGate_lb (by omega) C hle
@@ -165,8 +168,10 @@ example :
         (magicLocalHamiltonian_frustrationFree 1) (ε := 1) (by norm_num) le_rfl
     refine ⟨ψ, hnorm, he, ?_⟩
     simpa only [div_self one_ne_zero, Real.logb_one, mul_zero, zero_add] using hm2
-  · obtain ⟨hn, _, hnull, _, hm2⟩ := psiK_nullity_vs_renyi2 (K := 1) le_rfl
+  · obtain ⟨hn, _, hnull, _, hm2⟩ := psiK_nullity_vs_renyi2 (K := 1)
     exact ⟨hn, hnull, hm2⟩
+  · obtain ⟨_, hE, hnull, _, hm2⟩ := psiK_nullity_vs_renyi2 (K := 0)
+    exact ⟨stabilizerSubspace_zero, hE, hnull, hm2⟩
 
 /-- Exercising `stabilizerNullity_clifford_le` on a non-unit state (`‖2 • |00⟩‖ = 2`) and
 `toricTwisted_adaptive_tGate_lb` at the first nontrivial lattice size `L = 3` (`(3 / 3)² = 1`,
