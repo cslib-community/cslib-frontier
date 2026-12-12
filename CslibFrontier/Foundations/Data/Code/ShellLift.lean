@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Algebra.Module.Defs
 import Mathlib.Combinatorics.Pigeonhole
+import Mathlib.Data.ZMod.Defs
 import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Hamming
@@ -40,8 +41,8 @@ variable {I T X W K D F : Type*}
 
 private theorem dist_blocks [Fintype I] [Fintype T] [DecidableEq X]
     (x y : I × T → X) :
-    hammingDist x y = ∑ i, hammingDist (fun t => x (i, t)) (fun t => y (i, t)) := by
-  exact hammingDist_concat id (curry x) (curry y)
+    hammingDist x y = ∑ i, hammingDist (fun t => x (i, t)) (fun t => y (i, t)) :=
+  hammingDist_concat id (curry x) (curry y)
 
 private theorem smaller {A B : Type*} [Fintype A] [Fintype B] [Nonempty B]
     (h : Fintype.card B ≤ Fintype.card A) : ∃ f : A → B, Surjective f := by
@@ -179,18 +180,26 @@ private theorem lift_blocks [Fintype T] {k : ℕ}
 /-- A finite length transfer for Hamming shells over the field `X`. A block has
 `(|K| + 1) |W|` positions. For any prescribed outer word at distance exactly `k` from
 the block sums, every one of `|F| ^ k` colors occurs at distance exactly `k` above that word.
-Here `W` is a vector space over `X` and `D` an auxiliary additive group. -/
-public theorem exists_shell_lift [Fintype D] [Fintype F] (k : ℕ)
-    (h : Fintype.card (K × D) ≤ Fintype.card W)
-    (hc : Fintype.card F ≤ Fintype.card (K × K × D))
+The vector space `W` over `X` supplies `⌊|W| / |K|⌋` complete groups of `|K|` labels. -/
+public theorem exists_shell_lift [Fintype F] (k : ℕ)
+    (hc : Fintype.card F ≤ Fintype.card K ^ 2 * (Fintype.card W / Fintype.card K))
     (hi : Fintype.card I ≤ Fintype.card F) :
     ∃ g : (I × (Option K × W) → X) → Fin k → F,
       ∀ (x : I × (Option K × W) → X) (z : I → X),
         hammingDist (fun i => ∑ t, x (i, t)) z = k →
         ∀ b, ∃ y, hammingDist x y = k ∧ (∀ i, ∑ t, y (i, t) = z i) ∧ g y = b := by
   obtain ⟨α⟩ := Embedding.nonempty_of_card_le hi
-  obtain ⟨f, hf⟩ := block_color (X := X) h
-  obtain ⟨r, hr⟩ := smaller hc
+  let l := Fintype.card W / Fintype.card K
+  have : NeZero l := ⟨fun h => by
+    have hle : Fintype.card F ≤ Fintype.card K ^ 2 * l := hc
+    simp [h] at hle⟩
+  have hw : Fintype.card (K × ZMod l) ≤ Fintype.card W := by
+    rw [Fintype.card_prod, ZMod.card]
+    exact Nat.mul_div_le _ _
+  have hcap : Fintype.card F ≤ Fintype.card (K × K × ZMod l) := by
+    simpa only [Fintype.card_prod, ZMod.card, sq, mul_assoc, l] using hc
+  obtain ⟨f, hf⟩ := block_color (X := X) hw
+  obtain ⟨r, hr⟩ := smaller hcap
   refine lift_blocks α (r ∘ f) fun x d hd b => ?_
   obtain ⟨c, rfl⟩ := hr b
   obtain ⟨y, hy, hs, he⟩ := hf x d hd c
@@ -206,16 +215,15 @@ private theorem small_fiber {A B : Type*} [Fintype B] [Nonempty B] [DecidableEq 
 /-- Expand an arbitrary exact-distance cover by blocks of length `(|K| + 1) |W|`.
 The fraction of words in the resulting cover is at most the original fraction divided
 by `|F| ^ k`. The seed and the resulting cover need not be linear. -/
-public theorem exists_expanded_shell_cover [Fintype X] [Fintype D] [Fintype F] (k : ℕ)
-    (h : Fintype.card (K × D) ≤ Fintype.card W)
-    (hc : Fintype.card F ≤ Fintype.card (K × K × D))
+public theorem exists_expanded_shell_cover [Fintype X] [Fintype F] (k : ℕ)
+    (hc : Fintype.card F ≤ Fintype.card K ^ 2 * (Fintype.card W / Fintype.card K))
     (hi : Fintype.card I ≤ Fintype.card F)
     (C : Finset (I → X)) (hC : ∀ x, ∃ z ∈ C, hammingDist x z = k) :
     ∃ S : Finset (I × (Option K × W) → X), (∀ x, ∃ y ∈ S, hammingDist x y = k) ∧
       S.card * (Fintype.card X ^ Fintype.card I * Fintype.card F ^ k) ≤
         Fintype.card X ^ Fintype.card (I × (Option K × W)) * C.card := by
   classical
-  obtain ⟨g, hg⟩ := exists_shell_lift (X := X) k h hc hi
+  obtain ⟨g, hg⟩ := exists_shell_lift (X := X) (K := K) (W := W) k hc hi
   let a := fun (x : I × (Option K × W) → X) i => ∑ t, x (i, t)
   let f := fun p : (I × (Option K × W) → X) × (I → X) => (a p.1 - p.2, g p.1)
   obtain ⟨⟨u, b⟩, hb⟩ := small_fiber (univ ×ˢ C) f
