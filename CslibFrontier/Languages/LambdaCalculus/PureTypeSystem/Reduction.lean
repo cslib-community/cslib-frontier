@@ -98,85 +98,74 @@ theorem Red.rename (h : Red t t') (ρ : Nat → Nat) : Red (t.rename ρ) (t'.ren
 theorem Red.subst (h : Red t t') (σ : Nat → Term S) : Red (t.subst σ) (t'.subst σ) :=
   h.lift (Term.subst σ) (fun _ _ h => h.subst σ)
 
+private theorem subst_congr_of {R : Term S → Term S → Prop}
+    (hrefl : ∀ t, R t t)
+    (happ : ∀ {f f' a a'}, R f f' → R a a' → R (.app f a) (.app f' a'))
+    (hlam : ∀ {A A' t t'}, R A A' → R t t' → R (.lam A t) (.lam A' t'))
+    (hpi : ∀ {A A' B B'}, R A A' → R B B' → R (.pi A B) (.pi A' B'))
+    (hshift : ∀ {t t'}, R t t' → R (t.rename Nat.succ) (t'.rename Nat.succ))
+    (t : Term S) {σ τ : Nat → Term S} (h : ∀ n, R (σ n) (τ n)) :
+    R (t.subst σ) (t.subst τ) := by
+  have hlift : ∀ {σ τ : Nat → Term S}, (∀ n, R (σ n) (τ n)) →
+      ∀ n, R (Term.liftSub σ n) (Term.liftSub τ n)
+    | _, _, _, 0 => hrefl _
+    | _, _, h, n + 1 => hshift (h n)
+  induction t generalizing σ τ with
+  | sort => exact hrefl _
+  | bvar n => exact h n
+  | app _ _ ihf iha => exact happ (ihf h) (iha h)
+  | lam _ _ ihA iht => exact hlam (ihA h) (iht (hlift h))
+  | pi _ _ ihA ihB => exact hpi (ihA h) (ihB (hlift h))
+
 /-- A term preserves pointwise multistep reduction of its substitution arguments. -/
 theorem Red.subst_congr (t : Term S) {σ τ : Nat → Term S}
-    (h : ∀ n, Red (σ n) (τ n)) : Red (t.subst σ) (t.subst τ) := by
-  induction t generalizing σ τ with
-  | sort => exact .refl
-  | bvar n => exact h n
-  | app _ _ ihf iha => exact Red.app (ihf h) (iha h)
-  | lam _ _ ihA iht =>
-    apply Red.lam (ihA h)
-    apply iht
-    intro n
-    cases n with
-    | zero => exact .refl
-    | succ n => exact (h n).rename Nat.succ
-  | pi _ _ ihA ihB =>
-    apply Red.pi (ihA h)
-    apply ihB
-    intro n
-    cases n with
-    | zero => exact .refl
-    | succ n => exact (h n).rename Nat.succ
+    (h : ∀ n, Red (σ n) (τ n)) : Red (t.subst σ) (t.subst τ) :=
+  subst_congr_of (fun _ => .refl) Red.app Red.lam Red.pi (fun h => h.rename Nat.succ) t h
+
+/-- Any term map preserving single beta steps preserves beta convertibility. -/
+theorem Conv.lift {T : Type*} (g : Term S → Term T)
+    (hg : ∀ {x y : Term S}, Beta x y → Beta (g x) (g y))
+    (h : Conv t t') : Conv (g t) (g t') :=
+  Relation.eqvGen_le (r' := fun x y => Conv (g x) (g y))
+    (fun _ _ h => .rel _ _ (hg h)) _ _ h
+
+private theorem Conv.lift₂ (g : Term S → Term S → Term S)
+    (h₁ : ∀ {x x' y : Term S}, Beta x x' → Beta (g x y) (g x' y))
+    (h₂ : ∀ {x y y' : Term S}, Beta y y' → Beta (g x y) (g x y'))
+    (hx : Conv a a') (hy : Conv t t') : Conv (g a t) (g a' t') :=
+  .trans _ (g a' t) _ (hx.lift (fun x => g x t) h₁) (hy.lift (g a') h₂)
 
 /-- Beta convertibility is a congruence for application. -/
-theorem Conv.app (hf : Conv f f') (ha : Conv a a') : Conv (.app f a) (.app f' a') := by
-  apply Relation.EqvGen.trans _ (.app f' a) _
-  · exact Relation.eqvGen_le (r' := fun x y => Conv (.app x a) (.app y a))
-      (fun _ _ h => .rel _ _ (.appLeft h)) _ _ hf
-  · exact Relation.eqvGen_le (r' := fun x y => Conv (.app f' x) (.app f' y))
-      (fun _ _ h => .rel _ _ (.appRight h)) _ _ ha
+theorem Conv.app (hf : Conv f f') (ha : Conv a a') : Conv (.app f a) (.app f' a') :=
+  Conv.lift₂ .app (fun h => .appLeft h) (fun h => .appRight h) hf ha
 
 /-- Beta convertibility is a congruence for annotated abstraction. -/
-theorem Conv.lam (hA : Conv A A') (ht : Conv t t') : Conv (.lam A t) (.lam A' t') := by
-  apply Relation.EqvGen.trans _ (.lam A' t) _
-  · exact Relation.eqvGen_le (r' := fun x y => Conv (.lam x t) (.lam y t))
-      (fun _ _ h => .rel _ _ (.lamDomain h)) _ _ hA
-  · exact Relation.eqvGen_le (r' := fun x y => Conv (.lam A' x) (.lam A' y))
-      (fun _ _ h => .rel _ _ (.lamBody h)) _ _ ht
+theorem Conv.lam (hA : Conv A A') (ht : Conv t t') : Conv (.lam A t) (.lam A' t') :=
+  Conv.lift₂ .lam (fun h => .lamDomain h) (fun h => .lamBody h) hA ht
 
 /-- Beta convertibility is a congruence for dependent products. -/
-theorem Conv.pi (hA : Conv A A') (hB : Conv B B') : Conv (.pi A B) (.pi A' B') := by
-  apply Relation.EqvGen.trans _ (.pi A' B) _
-  · exact Relation.eqvGen_le (r' := fun x y => Conv (.pi x B) (.pi y B))
-      (fun _ _ h => .rel _ _ (.piDomain h)) _ _ hA
-  · exact Relation.eqvGen_le (r' := fun x y => Conv (.pi A' x) (.pi A' y))
-      (fun _ _ h => .rel _ _ (.piBody h)) _ _ hB
+theorem Conv.pi (hA : Conv A A') (hB : Conv B B') : Conv (.pi A B) (.pi A' B') :=
+  Conv.lift₂ .pi (fun h => .piDomain h) (fun h => .piBody h) hA hB
 
 /-- Renaming preserves beta convertibility. -/
 theorem Conv.rename (h : Conv t t') (ρ : Nat → Nat) :
     Conv (t.rename ρ) (t'.rename ρ) :=
-  Relation.eqvGen_le (r' := fun (x y : Term S) => Conv (x.rename ρ) (y.rename ρ))
-    (fun _ _ h => .rel _ _ (h.rename ρ)) _ _ h
+  h.lift (Term.rename ρ) (fun h => h.rename ρ)
 
 /-- Substitution preserves beta convertibility. -/
 theorem Conv.subst (h : Conv t t') (σ : Nat → Term S) :
     Conv (t.subst σ) (t'.subst σ) :=
-  Relation.eqvGen_le (r' := fun (x y : Term S) => Conv (x.subst σ) (y.subst σ))
-    (fun _ _ h => .rel _ _ (h.subst σ)) _ _ h
+  h.lift (Term.subst σ) (fun h => h.subst σ)
 
 /-- A term preserves pointwise beta convertibility of its substitution arguments. -/
 theorem Conv.subst_congr (t : Term S) {σ τ : Nat → Term S}
-    (h : ∀ n, Conv (σ n) (τ n)) : Conv (t.subst σ) (t.subst τ) := by
-  induction t generalizing σ τ with
-  | sort => exact .refl _
-  | bvar n => exact h n
-  | app _ _ ihf iha => exact Conv.app (ihf h) (iha h)
-  | lam _ _ ihA iht =>
-    apply Conv.lam (ihA h)
-    apply iht
-    intro n
-    cases n with
-    | zero => exact .refl _
-    | succ n => exact (h n).rename Nat.succ
-  | pi _ _ ihA ihB =>
-    apply Conv.pi (ihA h)
-    apply ihB
-    intro n
-    cases n with
-    | zero => exact .refl _
-    | succ n => exact (h n).rename Nat.succ
+    (h : ∀ n, Conv (σ n) (τ n)) : Conv (t.subst σ) (t.subst τ) :=
+  subst_congr_of .refl Conv.app Conv.lam Conv.pi (fun h => h.rename Nat.succ) t h
+
+/-- Beta convertibility is a congruence for single-variable instantiation. -/
+theorem Conv.instantiate (ht : Conv t t') (ha : Conv a a') :
+    Conv (t.instantiate a) (t'.instantiate a') :=
+  .trans _ (t'.instantiate a) _ (ht.subst _) (Conv.subst_congr t' fun | 0 => ha | _ + 1 => .refl _)
 
 /-- An application step reduces one component or contracts a beta redex at the root. -/
 theorem Beta.app_inv {u : Term S} (h : Beta (.app f a) u) :

@@ -232,7 +232,7 @@ variable {F : Type*} [Field F] {k m : ℕ}
 
 /-- The submodule of `R`-valued functions on `BitString n` that agree on `E` with some element
 of `V`. -/
-@[expose] def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
+@[expose] def agreeSubmodule {R : Type*} [Semiring R] {n : ℕ} (E : Finset (BitString n))
     (V : Submodule R (BitString n → R)) :
     Submodule R (BitString n → R) where
   carrier := {f | ∃ g ∈ V, ∀ x ∈ E, g x = f x}

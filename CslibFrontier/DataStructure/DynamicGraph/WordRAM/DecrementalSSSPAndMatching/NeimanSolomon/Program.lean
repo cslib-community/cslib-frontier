@@ -50,7 +50,8 @@ invariants, and amortized potential for the deterministic Neiman–Solomon fully
 
 ## References
 
-* [C. Berge, *Two theorems in graph theory*][Berge1957]
+* [J. E. Hopcroft and R. M. Karp, *An `n^{5/2}` Algorithm for Maximum Matchings in Bipartite
+  Graphs*][HopcroftKarp1973]
 * [O. Neiman and S. Solomon, *Simple Deterministic Algorithms for Fully Dynamic Maximal
   Matching*][NeimanSolomon2016]
 -/
