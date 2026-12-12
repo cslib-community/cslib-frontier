@@ -68,9 +68,17 @@ def registerStep {V : Type*} (s : V) : RegOp V → V × RegResp V
   | .write v => (v, .writeAck)
 
 /-- Sequential specification of an atomic read/write register `x : Obj` initialized to `init`. -/
+@[expose]
 def registerSeqSpec {P Obj V : Type*} (x : Obj) (init : V) :
     SeqSpec P (fun _ : Obj => RegOp V) (fun _ : Obj => RegResp V) x :=
   SeqSpec.ofMachine x init registerStep
+
+@[simp]
+theorem mem_registerSeqSpec_allowed {P Obj V : Type*} (x : Obj) (init : V)
+    (H : History P (fun _ : Obj => RegOp V) (fun _ : Obj => RegResp V)) :
+    H ∈ (registerSeqSpec x init).allowed ↔ SeqSpec.evalMachine x registerStep init H :=
+  SeqSpec.mem_ofMachine_allowed (Op := fun _ => RegOp V) (Resp := fun _ => RegResp V)
+    x init registerStep H
 
 private theorem resp_ext_eq_nil_of_even_proc {P Obj : Type*} {Op Resp : Obj → Type*}
     [DecidableEq P] {H R : History P Op Resp} (hwf : History.WellFormed H)
@@ -84,7 +92,7 @@ private theorem resp_ext_eq_nil_of_even_proc {P Obj : Type*} {Op Resp : Obj → 
     | resp p x res =>
       have hnil_p := History.isRespList_eq_nil_of_isSequential_even
         (R := History.procSubhistory (.resp p x res :: rs) p) (hwf p) (hev p)
-        (fun a ha => hrespR a (List.mem_filter.mp ha).1)
+        (hrespR.filter _)
         (History.procSubhistory_append H (.resp p x res :: rs) p ▸ hwf' p)
       simp only [History.procSubhistory_cons, Event.proc_resp, ↓reduceIte] at hnil_p
       nomatch hnil_p
@@ -130,8 +138,7 @@ private theorem dekker_write_not_lt_stale_read
     simp only [List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3
     rcases h6 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
       simp_all [List.filter]
-  rw [History.objSubhistory_flatMap_toEvents, hfil, registerSeqSpec,
-    SeqSpec.mem_ofMachine_allowed] at hleg
+  rw [History.objSubhistory_flatMap_toEvents, hfil, mem_registerSeqSpec_allowed] at hleg
   simp only [List.flatMap_cons, List.flatMap_nil, OpCall.toEvents, List.cons_append,
     List.nil_append, SeqSpec.evalMachine, registerStep] at hleg
   rcases hleg with ⟨_, _, _, _, _, _, _, ⟨⟩, _⟩
@@ -154,8 +161,9 @@ theorem exists_sequentiallyConsistent_not_linearizable :
       [.inv true () .read, .resp true () (.readRet false),
        .inv false () (.write true), .resp false () .writeAck]
     refine ⟨H, History.IsExtension.refl hwfH, S, ⟨rfl, rfl, rfl, rfl, trivial⟩, ?_, ?_⟩
-    · intro x; cases x
-      unfold registerSeqSpec; rw [SeqSpec.mem_ofMachine_allowed]
+    · intro x
+      cases x
+      rw [mem_registerSeqSpec_allowed]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial⟩
     · intro b; cases b <;> rfl
   · rintro ⟨H', ⟨R, hrespR, rfl, hwf'⟩, S, hseqS, hlegS, heqS, hprecS⟩
@@ -175,9 +183,8 @@ theorem exists_sequentiallyConsistent_not_linearizable :
     match cs, hlen_cs with
     | [c₀, c₁], _ =>
       have hleg0 := hlegS ()
-      dsimp only [registerSeqSpec] at hleg0
       rw [History.objSubhistory_eq_self_of_forall_obj (fun _ _ => rfl),
-        SeqSpec.mem_ofMachine_allowed] at hleg0
+        mem_registerSeqSpec_allowed] at hleg0
       cases hp₀ : c₀.proc
       · cases hp₁ : c₁.proc
         · suffices H.complete.procSubhistory true = [] by nomatch this
@@ -230,7 +237,8 @@ theorem exists_obj_sequentiallyConsistent_not_global :
        .inv x x (.write true), .resp x x .writeAck]
     refine ⟨History.objSubhistory H x, History.IsExtension.refl (hwfH.objSubhistory x),
       Sx, ⟨rfl, rfl, rfl, rfl, trivial⟩, ?_, ?_⟩
-    · intro y; cases x <;> cases y <;> (unfold registerSeqSpec; rw [SeqSpec.mem_ofMachine_allowed])
+    · intro y
+      cases x <;> cases y <;> rw [mem_registerSeqSpec_allowed]
         <;> first | trivial | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial⟩
     · intro p; cases x <;> cases p <;> rfl
   · rintro ⟨H', ⟨R, hrespR, rfl, hwf'⟩, S, hseqS, hlegS, heqS⟩
@@ -250,20 +258,18 @@ theorem exists_obj_sequentiallyConsistent_not_global :
     obtain ⟨jF1, hjF1, hopF1⟩ := hop_ex false 1 (by decide)
     obtain ⟨jT0, hjT0, hopT0⟩ := hop_ex true 0 (by decide)
     obtain ⟨jT1, hjT1, hopT1⟩ := hop_ex true 1 (by decide)
-    have hcs_F : cs.filter (fun c => decide (c.proc = false)) =
-        [⟨false, false, .write true, .writeAck⟩, ⟨false, true, .read, .readRet false⟩] :=
-      flatMap_toEvents_injective
-        (by rw [← History.procSubhistory_flatMap_toEvents, ← heqS false]; rfl)
-    have hcs_T : cs.filter (fun c => decide (c.proc = true)) =
-        [⟨true, true, .write true, .writeAck⟩, ⟨true, false, .read, .readRet false⟩] :=
-      flatMap_toEvents_injective
-        (by rw [← History.procSubhistory_flatMap_toEvents, ← heqS true]; rfl)
+    have hcs_proc (b : Bool) : cs.filter (fun c => decide (c.proc = b)) =
+        [⟨b, b, .write true, .writeAck⟩, ⟨b, !b, .read, .readRet false⟩] :=
+      flatMap_toEvents_injective (by
+        rw [← History.procSubhistory_flatMap_toEvents, ← heqS b]
+        cases b <;> rfl)
     have hc_S (b : Bool) (i : ℕ) (hi : i < 2) :
         History.IsCompletedOp (cs.flatMap OpCall.toEvents) ⟨b, i⟩ := by
       rw [History.isCompletedOp_iff_lt_length, History.procSubhistory_flatMap_toEvents,
         History.length_flatMap_toEvents]
       have hb := hc_cnt b
-      dsimp only [countProcCalls] at hb ⊢; omega
+      dsimp only [countProcCalls] at hb ⊢
+      omega
     have hj_ord b {j0 j1} (hj0 : j0 < cs.length) (hj1 : j1 < cs.length)
         (hop0 : opIdAt cs j0 hj0 = ⟨b, 0⟩) (hop1 : opIdAt cs j1 hj1 = ⟨b, 1⟩) : j0 < j1 := by
       have hpr := History.prec_of_same_proc_lt (e₀ := ⟨b, 0⟩) (e₁ := ⟨b, 1⟩) rfl
@@ -275,10 +281,10 @@ theorem exists_obj_sequentiallyConsistent_not_global :
     have hval_at {j b idx} (hj : j < cs.length) (hop : opIdAt cs j hj = ⟨b, idx⟩) :
         (cs.filter fun c => decide (c.proc = b))[idx]? = some cs[j] := by
       simpa only [hop] using filter_proc_getElem?_opIdAt cs j hj
-    have hgetF0 := Option.some.inj (hcs_F ▸ hval_at hjF0 hopF0).symm
-    have hgetF1 := Option.some.inj (hcs_F ▸ hval_at hjF1 hopF1).symm
-    have hgetT0 := Option.some.inj (hcs_T ▸ hval_at hjT0 hopT0).symm
-    have hgetT1 := Option.some.inj (hcs_T ▸ hval_at hjT1 hopT1).symm
+    have hgetF0 := Option.some.inj (hcs_proc false ▸ hval_at hjF0 hopF0).symm
+    have hgetF1 := Option.some.inj (hcs_proc false ▸ hval_at hjF1 hopF1).symm
+    have hgetT0 := Option.some.inj (hcs_proc true ▸ hval_at hjT0 hopT0).symm
+    have hgetT1 := Option.some.inj (hcs_proc true ▸ hval_at hjT1 hopT1).symm
     have hne_FT {j0 j1 i0 i1} {h0 : j0 < cs.length} {h1 : j1 < cs.length}
         (e0 : opIdAt cs j0 h0 = ⟨false, i0⟩) (e1 : opIdAt cs j1 h1 = ⟨true, i1⟩) : j0 ≠ j1 := by
       rintro rfl

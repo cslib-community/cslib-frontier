@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
@@ -312,26 +313,13 @@ theorem computableInPolyTime_lengthPrependedCbcMacFamily
       (encProd encBits encBits) encBits := by
   realize_ppt [lengthPrependedCbcMacFamily, lengthPrependedCbcMacWord, prependLengthWord]
 
-private theorem val_equivFin_testBit :
-    ∀ {n m : ℕ}, m < 2 ^ n →
-      (BitString.equivFin n (fun i : Fin n => m.testBit i.val) : ℕ) = m
-  | 0, m, hm => by simp [Nat.lt_one_iff.mp hm]
-  | n + 1, m, hm => by
-    have hcons : (fun i : Fin (n + 1) => m.testBit i.val) =
-        Fin.cons (m.testBit 0) (fun j : Fin n => (m / 2).testBit j.val) := by
-      refine funext (Fin.cases (by simp) fun _ => ?_)
-      simp [Nat.testBit_succ]
-    have hdiv : m / 2 < 2 ^ n := Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hm)
-    rw [hcons, BitString.val_equivFin_cons, val_equivFin_testBit hdiv, Nat.testBit_zero]
-    rcases Nat.mod_two_eq_zero_or_one m with h | h <;> simp [h] <;> omega
-
 /-- The `n`-bit block `blockCountBlock h k` flattens to `BitString.lowBits n k.val`. -/
 theorem ofFn_blockCountBlock {n L : ℕ} (h : L < 2 ^ n) (k : Fin (L + 1)) :
     List.ofFn (blockCountBlock h k) = BitString.lowBits n k.val := by
   have hsymm : blockCountBlock h k = fun i : Fin n => k.val.testBit i.val := by
     apply (BitString.equivFin n).injective
     rw [blockCountBlock, Equiv.apply_symm_apply]
-    exact Fin.ext (val_equivFin_testBit (k.isLt.trans_le h)).symm
+    exact Fin.ext (BitString.val_equivFin_testBit (k.isLt.trans_le h)).symm
   rw [hsymm, BitString.lowBits_eq_ofFn]
 
 private theorem foldl_cbcStep_map_ofFn {n : ℕ} {f : List Bool → List Bool}

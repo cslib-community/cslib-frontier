@@ -149,14 +149,16 @@ theorem not_isAndType_or_not_isXorType_of_not_disjoint_criticalPath {n : ℕ}
     (∀ ρ : Fin n → Bool,
       ¬ IsXorType fun bx by_ =>
         C.eval fullInterpretation (Function.update (Function.update ρ x bx) y by_) 0) := by
-  obtain ⟨opG, hbot⟩ := C.exists_bottleneck_of_not_disjoint_criticalPath
-    fullInterpretation C.fanInAtMost_fullSignature hnoDead hxy hinter
+  obtain ⟨G, tx, -, -, -, -, -, -, hbot⟩ := C.exists_bottleneck_of_not_disjoint_criticalPath
+    C.fanInAtMost_fullSignature hnoDead hxy hinter
+  let opG : Bool → Bool → Bool := fun u v =>
+    fullInterpretation (C.program.lines G).op fun t => if t = tx then u else v
   have hstep (P : (Bool → Bool → Bool) → Prop)
       (hP : ∀ f₁ f₂ f₃ : Bool → Bool, P fun a b => f₁ (opG (f₂ a) (f₃ b))) (ρ : Fin n → Bool) :
       P fun bx by_ =>
         C.eval fullInterpretation (Function.update (Function.update ρ x bx) y by_) 0 := by
-    obtain ⟨f₁, f₂, f₃, hf⟩ := hbot ρ
-    exact (funext fun bx => funext fun by_ => hf bx by_) ▸ hP f₁ f₂ f₃
+    obtain ⟨f₁, f₂, f₃, hf⟩ := hbot fullInterpretation ρ
+    exact (funext fun bx => funext fun by_ => (hf bx by_).2) ▸ hP f₁ f₂ f₃
   by_cases hAff : SemiCircuit.IsAffineOp opG
   · exact Or.inl (hstep (fun h => ¬ IsAndType h) (not_isAndType_comp_of_isAffineOp hAff))
   · exact Or.inr (hstep (fun h => ¬ IsXorType h) (not_isXorType_comp_of_not_isAffineOp hAff))

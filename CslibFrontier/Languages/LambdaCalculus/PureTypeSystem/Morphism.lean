@@ -95,8 +95,7 @@ theorem Beta.mapSorts {t t' : Term S} (h : Beta t t') (f : S → T) :
 /-- Relabeling sorts preserves beta conversion. -/
 theorem Conv.mapSorts {t t' : Term S} (h : Conv t t') (f : S → T) :
     Conv (t.mapSorts f) (t'.mapSorts f) :=
-  Relation.eqvGen_le (r' := fun x y : Term S => Conv (x.mapSorts f) (y.mapSorts f))
-    (fun _ _ h => .rel _ _ (h.mapSorts f)) _ _ h
+  h.lift (Term.mapSorts f) (fun h => h.mapSorts f)
 
 namespace Specification
 
