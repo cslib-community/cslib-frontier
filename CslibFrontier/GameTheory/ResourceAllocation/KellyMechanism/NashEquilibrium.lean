@@ -385,19 +385,17 @@ private theorem gameOptimum_lt_capacity {G : KellyGame ι} (hcard : 2 ≤ Fintyp
     (i : ι) : dStar i < G.capacity := by
   classical
   refine lt_of_le_of_ne (G.isFeasibleAllocation_le_capacity hdStar i) fun heqC => ?_
-  obtain ⟨j, hj⟩ := Finset.card_pos.mp <| by
-    rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ]
-    omega
-  have hrest : ∑ k ∈ Finset.univ.erase i, dStar k = 0 := by
-    linarith [Finset.add_sum_erase Finset.univ dStar (Finset.mem_univ i)]
-  have hdj0 : dStar j = 0 := le_antisymm
-    ((Finset.single_le_sum (fun k _ => hdStar.1 k) hj).trans hrest.le) (hdStar.1 j)
+  have : Nontrivial ι := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
+  obtain ⟨j, hj⟩ := exists_ne i
+  have hdj0 : dStar j = 0 := by
+    have hrest : ∑ k ∈ Finset.univ.erase i, dStar k = 0 := by
+      linarith [Finset.add_sum_erase Finset.univ dStar (Finset.mem_univ i)]
+    exact le_antisymm ((Finset.single_le_sum (fun k _ => hdStar.1 k)
+      (Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩)).trans hrest.le) (hdStar.1 j)
   have hμ0 : μStar = 0 := by
-    simpa only [heqC, div_self hC.ne', sub_self, zero_mul, eq_comm] using
-      heqStar i (by linarith)
-  have hj_le := hleStar j
-  rw [hdj0, zero_div, sub_zero, one_mul, hμ0] at hj_le
-  linarith [(hU j).derivWithin_pos le_rfl]
+    simpa only [heqC, div_self hC.ne', sub_self, zero_mul, eq_comm] using heqStar i (by linarith)
+  linarith [(hU j).derivWithin_pos le_rfl,
+    show derivWithin (G.utility j) (Ici 0) 0 ≤ 0 by simpa [hdj0, hμ0] using hleStar j]
 
 private theorem isGameOptimum_allocation_of_isNashEquilibrium [Nonempty ι] {G : KellyGame ι}
     (hC : 0 < G.capacity) (hU : ∀ i, IsAdmissibleUtility (G.utility i))
@@ -472,8 +470,7 @@ theorem existsUnique_isNashEquilibrium {G : KellyGame ι} (hcard : 2 ≤ Fintype
     funext i
     have hi := congrFun hd_eq i
     rw [G.allocation_eq_div_price hC.ne', hprice_eq] at hi
-    calc w i = μStar * (w i / μStar) := (mul_div_cancel₀ (w i) hμStar_pos.ne').symm
-      _ = μStar * dStar i := by rw [hi]
+    exact (mul_div_cancel₀ (w i) hμStar_pos.ne').symm.trans (congrArg (μStar * ·) hi)
   exact ⟨⟨wStar, hneStar, hne_unique⟩, ⟨dStar, ⟨hdStar, hmaxStar⟩, hgameUnique⟩, hne_to_game⟩
 
 /-- **Variational inequality for Kelly Nash equilibria** ([Johari2007], §21.2, Corollary 21.3):
