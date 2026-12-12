@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.KRWUniversal
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.BigOperators
@@ -66,6 +67,9 @@ has probability at most `2 ^ (-(n - 1))`, the transcript Shannon entropy is at l
   bounds (`≤ 2 ^ (-n)` when `a i = b i`, and `≤ 2 ^ (-(n - 1))` for all leaves).
 * `Cslib.Communication.sub_one_le_entropy_diagLeafDist`: uniform diagonal transcript Shannon
   entropy is at least `n - 1`.
+* `Cslib.Communication.entropy_diagLeafDist_bind_of_sensitivity` and
+  `Cslib.Communication.entropy_diagLeafDist_bind_of_disjoint` (original extensions) give
+  `n - log₂(1 + q)` bits when each coordinate differs with probability at most `q`.
 * `Cslib.Communication.two_pow_sub_one_le_leafCount_of_kwUniversalCompose`,
   `Cslib.Communication.sub_one_le_depth_of_kwUniversalCompose`: unconditional leaf-count
   (`2 ^ (n - 1) ≤ p.leafCount`) and depth (`n - 1 ≤ p.depth`) lower bounds.
@@ -334,6 +338,86 @@ theorem sub_one_le_entropy_diagLeafDist {f : BooleanFunction m}
   rw [Real.logb_inv, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog
   rw [surprisal]
   linarith
+
+/-- Original mixture bound. A leaf pays the weaker factor of two only for those outer pairs
+differing on its output coordinate. Both conditional estimates use crossed inputs inside a
+coset. No correctness assumption is imposed on the diagonal. -/
+theorem entropy_diagLeafDist_bind_of_sensitivity {K : Type*} [Fintype K]
+    {f : BooleanFunction m}
+    {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
+      (Fin m × Fin n)}
+    (hp : p.Solves (KWUniversalCompose f n) {u | f u.1 = true} {v | f v.1 = false})
+    (μ : PMF K) {a b : K → BitString m} (ha : ∀ k, f (a k) = true)
+    (hb : ∀ k, f (b k) = false) {q : ℝ}
+    (hq : ∀ i, (∑ k, if a k i = b k i then 0 else (μ k).toReal) ≤ q) :
+    (n : ℝ) - Real.logb 2 (1 + q) ≤
+      entropy (μ.bind fun k => diagLeafDist p (a k) (b k)) := by
+  let ν := fun k => diagLeafDist p (a k) (b k)
+  rw [entropy_eq_sum_surprisal]
+  refine Probability.PMF.le_sum_toReal_mul_of_support (μ.bind ν) fun ℓ hℓ => ?_
+  let i := (p.leafOutput ℓ).1
+  have hn : 1 ≤ n := by
+    have := (p.leafOutput ℓ).2.isLt
+    omega
+  have hq0 : 0 ≤ q := le_trans (Finset.sum_nonneg fun _ _ => by
+    split
+    · exact le_rfl
+    · exact ENNReal.toReal_nonneg) (hq i)
+  have hmass : (μ.bind ν ℓ).toReal ≤ (1 + q) * ((2 : ℝ) ^ n)⁻¹ := by
+    rw [Probability.PMF.bind_apply_toReal]
+    calc
+      _ ≤ ∑ k, ((μ k).toReal + if a k i = b k i then 0 else (μ k).toReal) *
+          ((2 : ℝ) ^ n)⁻¹ := by
+        refine Finset.sum_le_sum fun k _ => ?_
+        by_cases he : a k i = b k i
+        · rw [if_pos he, add_zero]
+          exact mul_le_mul_of_nonneg_left
+            (diagLeafDist_le_inv_two_pow_of_eq hp (ha k) (hb k) ℓ he) ENNReal.toReal_nonneg
+        · rw [if_neg he, ← mul_two, mul_assoc]
+          refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+          refine (diagLeafDist_le_inv_two_pow_sub_one hp (ha k) (hb k) ℓ).trans_eq ?_
+          have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - 1) * 2 := by
+            rw [← pow_succ, Nat.sub_add_cancel hn]
+          rw [hpow]
+          field_simp
+      _ ≤ _ := by
+        rw [← Finset.sum_mul, Finset.sum_add_distrib, Probability.PMF.sum_toReal]
+        exact mul_le_mul_of_nonneg_right (add_le_add le_rfl (hq i)) (by positivity)
+  have hpos : 0 < (μ.bind ν ℓ).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hℓ) (PMF.apply_ne_top _ _)
+  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hpos hmass
+  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_inv, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num), mul_one] at hlog
+  change _ ≤ surprisal (μ.bind ν) ℓ
+  rw [surprisal]
+  linarith
+
+/-- For disjoint sensitive blocks and outer point masses at most `q`, the gain over `n - 1`
+is at least `1 - log₂(1 + q)`. For instance, a uniform draw from `d` disjoint blocks gives
+`q = 1/d`. The conclusion concerns marginal entropy, without revealing the outer draw. -/
+theorem entropy_diagLeafDist_bind_of_disjoint {K : Type*} [Fintype K]
+    {f : BooleanFunction m}
+    {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
+      (Fin m × Fin n)}
+    (hp : p.Solves (KWUniversalCompose f n) {u | f u.1 = true} {v | f v.1 = false})
+    (μ : PMF K) {a b : K → BitString m} (ha : ∀ k, f (a k) = true)
+    (hb : ∀ k, f (b k) = false) {q : ℝ} (hq : ∀ k, (μ k).toReal ≤ q)
+    (hdisj : ∀ i j k, a j i ≠ b j i → a k i ≠ b k i → j = k) :
+    (n : ℝ) - Real.logb 2 (1 + q) ≤
+      entropy (μ.bind fun k => diagLeafDist p (a k) (b k)) := by
+  refine entropy_diagLeafDist_bind_of_sensitivity hp μ ha hb fun i => ?_
+  by_cases h : ∃ k, a k i ≠ b k i
+  · obtain ⟨k, hk⟩ := h
+    rw [Finset.sum_eq_single k]
+    · rw [if_neg hk]
+      exact hq k
+    · intro j _ hj
+      exact if_pos (by_contra fun hne => hj (hdisj i j k hne hk))
+    · exact fun hnot => (hnot (Finset.mem_univ _)).elim
+  · push Not at h
+    obtain ⟨k, _⟩ := μ.support_nonempty
+    simpa only [h, ↓reduceIte, Finset.sum_const_zero] using
+      (ENNReal.toReal_nonneg.trans (hq k))
 
 /-- **Leaf-count lower bound:** every deterministic protocol solving `KWUniversalCompose f n` for
 a non-constant outer function `f` has at least `2 ^ (n - 1)` leaves. -/
