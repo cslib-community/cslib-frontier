@@ -2756,8 +2756,12 @@ private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {invS
   have h1mx1 : 0 < 1 - pairX1 u := by linarith only [hv2.hx1_lt]
   have h1mx2 : 0 < 1 - pairX2 u := by linarith only [hv2.hx2_lt]
   have hqpQm_prod_pos := hqpQm_lb_pos.trans_le hqpQm_le
-  have hcxm_nn := pairCxMax_nonneg (x := pairX1 u) (d := pairDetM u) hu2_nn hvy_nn hx2_abs
-  have hcem_nn := pairCxMax_nonneg (x := pairX2 u) (d := pairDetM u) hu1_nn hvx_nn hx1_abs
+  have hcxm_nn :=
+    pairCxMax_nonneg (x := pairX1 u) (d := pairDetM u) hu2_nn hvy_nn hx2_abs hx1_abs.ne
+      hv2.hdetM_pos.ne'
+  have hcem_nn :=
+    pairCxMax_nonneg (x := pairX2 u) (d := pairDetM u) hu1_nn hvx_nn hx1_abs hx2_abs.ne
+      hv2.hdetM_pos.ne'
   have hcxm_m : MemI (pairCxMax (pairU2 u) (pairVy u) (pairX1 u) (pairX2 u) (pairDetM u)) cxmB :=
     hcxmB ▸ (cuReal_mul_eq_pairCxMax ho2_nn hvy_nn hv1.hD_pos).symm ▸ memI_mul hv2.hcxU_m h_o2
   have hcem_m : MemI (pairCxMax (pairU1 u) (pairVx u) (pairX2 u) (pairX1 u) (pairDetM u)) cemB :=

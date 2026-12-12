@@ -14,9 +14,10 @@ import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 # Native Word-RAM Tests for `RelocCompile`
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
-`emitRelocGenProg` on a 4-slot partial function `[2, 1, 4, 0]` combining a 2-cycle `(0, 1)` and
-a DAG edge `3 → 2` (including `y.mem ≠ x.mem`, `y ≠ x`, and sentinel preservation), and tests
-`emitRelocPure` on a non-injective partial function `[2, 1, 1, 0]` with fan-out from slot `0`.
+`emitRelocGenProg` on fixed `relocEnv4` (`⟨64, 5, 4, 4, 0, 16⟩`) and 4-slot partial function
+`[2, 1, 4, 0]` combining a 2-cycle `(0, 1)` and a DAG edge `3 → 2` (including `x.mem = s₀.mem`,
+input linking to `relocTarget4`, `y.mem` linking to `Memory.spec`, `x.mem 50 = 42`, `y.mem 50 = 42`,
+`y.mem ≠ x.mem`, and `y ≠ x`), and tests `emitRelocPure` on `[2, 1, 1, 0]` with fan-out from `0`.
 -/
 
 public section
@@ -138,13 +139,19 @@ private theorem relocMem0_buf (dst : ℕ) (hdst : dst < 4) :
     exact readBitsAt_relocMemInit (by decide)
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) execution of `emitRelocGenProg` compiling a mixed
-2-cycle `(0, 1)` + DAG edge `3 → 2` on `n' = 4`, verifying exact output op decoding via
-`evalRelocOps`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 50 = 42`. -/
+2-cycle `(0, 1)` + DAG edge `3 → 2` on fixed `e := ⟨64, 5, 4, 4, 0, 16⟩` (`n' = 4`), verifying
+input encoding to `relocTarget4`, `x.mem = s₀.mem`, `y.mem` matching `Memory.spec`'s output on
+`emitRelocGenProg e`, output op decoding via `evalRelocOps`, sentinels `x.mem 50 = 42` and
+`y.mem 50 = 42`, `y.mem ≠ x.mem`, and `y ≠ x`. -/
 theorem test_native_relocCompile :
-    ∃ (e : RelocEmitEnv) (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
+    let e : RelocEmitEnv := ⟨64, 5, 4, 4, 0, 16⟩
+    ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
       (src : Fin 6 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode e ∧ memoryState frontier x = s₀ ∧
+      x.mem = s₀.mem ∧
+      (∀ dst < 4, readBitsAt e.streamBase (e.bufOff + dst * 4) 4 64 x.mem = relocTarget4 dst) ∧
       ExecWithin 64 c x y (C * (memoryCost (emitRelocGenProg e) s₀ + 1)) ∧
+      y.mem = ((Memory.spec 64).clientState s₀ (emitRelocGenProg e)).mem ∧
       (let out := emitRelocPure 4 relocTarget4
        let code (t : ℕ) := readBitsAt e.streamBase (e.outOff + t * 10) 10 64 y.mem
        out.1 ≤ 8 ∧
@@ -153,7 +160,7 @@ theorem test_native_relocCompile :
          (evalRelocOps 4 code out.1 0 (slots₀, reg₀)).1 1 = slots₀ 0 ∧
          (evalRelocOps 4 code out.1 0 (slots₀, reg₀)).1 2 = slots₀ 3 ∧
          (evalRelocOps 4 code out.1 0 (slots₀, reg₀)).1 3 = slots₀ 3)) ∧
-      y.mem 50 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
+      x.mem 50 = 42 ∧ y.mem 50 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := emitRelocGenProg_framedTriple (e := relocEnv4) (target := relocTarget4)
     relocValid4 relocState0_wf relocMem0_buf relocTarget4_dom
   obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_emitRelocGen
@@ -161,6 +168,12 @@ theorem test_native_relocCompile :
     (fun i => by fin_cases i <;> decide) relocState0_wf
     ⟨96, relocTarget4, rfl, relocValid4, relocState0_wf, relocMem0_buf, relocTarget4_dom⟩
     hft.validHistory
+  have hxmem : x.mem = (⟨relocMem0, 60⟩ : Memory.State).mem := congrArg Memory.State.mem hms
+  have hxbuf : ∀ dst < 4,
+      readBitsAt relocEnv4.streamBase (relocEnv4.bufOff + dst * 4) 4 64 x.mem =
+        relocTarget4 dst := by
+    intro dst hdst
+    simpa only [hxmem] using relocMem0_buf dst hdst
   have hmy : y.mem = ((Memory.spec 64).clientState ⟨relocMem0, 60⟩
       (emitRelocGenProg relocEnv4)).mem := congrArg Memory.State.mem hm
   have ⟨hres, _, hle, _, _, hcode, _⟩ := hft.post
@@ -173,14 +186,15 @@ theorem test_native_relocCompile :
       simpa only [Nat.zero_add, hmy] using hcode t (hres ▸ ht)
   have hmn : y.mem ≠ x.mem := fun heq =>
     relocMem_ne_relocMem0 (congrArg (fun p => p.1 0) (hcongr id 0)) (hres ▸ hle)
-      (heq.trans (congrArg Memory.State.mem hms))
-  exact ⟨relocEnv4, ⟨relocMem0, 60⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
+      (heq.trans hxmem)
+  exact ⟨⟨relocMem0, 60⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hxmem, hxbuf, hex, hmy,
     ⟨hres ▸ hle, fun slots₀ reg₀ => by
       rw [hcongr]
       exact ⟨emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 0 (by decide) (by decide),
         emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 1 (by decide) (by decide),
         emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 2 (by decide) (by decide),
         emitRelocPure_spec_zero relocTarget4_dom slots₀ reg₀ 3 (by decide) rfl⟩⟩,
+    (congrFun hxmem 50).trans relocMem0_50,
     (congrFun hmy 50).trans ((hft.modifies.2 50 (by decide) not_mem_reloc_slice_50).trans
       relocMem0_50),
     hmn, fun heq => hmn (congrArg Data.mem heq)⟩
