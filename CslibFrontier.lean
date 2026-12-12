@@ -2001,6 +2001,7 @@ public import CslibFrontier.Foundations.Combinatorics.SetFamily.CoverFree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Loop
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Counting
+public import CslibFrontier.Computability.Complexity.FineGrained.ContextRectangles
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRGConcrete
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
