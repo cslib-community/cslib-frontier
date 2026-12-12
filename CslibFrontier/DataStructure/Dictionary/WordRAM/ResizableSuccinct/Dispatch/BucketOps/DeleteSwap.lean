@@ -66,7 +66,7 @@ private theorem FixedCoupled.writeQuot_slotOf {metaBase itemBase U V w N b j q :
   have hvirt := physOfDense_denseOfPhys_slotOf hslot htd hb hj
   obtain ⟨hlm_f, hgm_f, htd_f, hdt_f⟩ :=
     writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N) (q := q)
-      hw hitem hd_lt s.mem
+      hw hitem s.mem
   obtain ⟨_, _, hq_fix, hv_fix, hl_fix, hg_fix⟩ :=
     writeQuotProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
       (h_space := epochHashSpace U (ghostW w) N) hwg hg_lt hq_lt s_fix
@@ -269,7 +269,7 @@ private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_c
   obtain ⟨_, hgm1, htd1, _⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
     (U := U) (V := V) (N := N)
     (q := quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)
-    henv.pos_w henv.meta_le_item hd_dst_lt s.mem
+    henv.pos_w henv.meta_le_item s.mem
   have hcpl2 := hcpl1.writeVal_slotOf henv.pos_w henv.meta_le_item (hgm1.symm ▸ hslot) hb
     (hgm1.symm ▸ hj_del)
     (valAt_lt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)
