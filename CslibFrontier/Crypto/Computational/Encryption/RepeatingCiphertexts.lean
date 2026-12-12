@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Tactic.Negligible
@@ -111,7 +111,7 @@ with `[]` without logging), and output `true` iff two logged ciphertexts are equ
 on an `n`-bit query `m`, sample a uniform `n`-bit string `r ← BitString.sampleList n`, query the
 left-or-right CPA oracle on `(m, r)`, truncate the reply to `bound` bits, and prepend `(c, r)` to
 `seen`; answer malformed queries (`request.2.length ≠ n`) with `[]` without modifying `seen`. -/
-private noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × List Bool) :
+@[expose] noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × List Bool) :
     StateT (List (List Bool × List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun seen =>
     if request.2.length == n then do
@@ -126,7 +126,7 @@ private noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × L
 Exercise 5.12, printed p. 211): run `A n []` against `repeatWrapperStep n (ctBound n)` starting from
 `[]`, and output `true` iff two recorded `(ciphertext, randomMsg)` pairs share the same truncated
 ciphertext while having distinct right-hand random messages. -/
-noncomputable def repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
+@[expose] noncomputable def repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
     (A : ℕ → List Bool → FunctionOracleComp Unit α) : OracleDistinguisher :=
   fun n _ => do
     let out ← (OracleComp.interpret
@@ -198,7 +198,7 @@ satisfies `c ∈ support(E.encrypt n k r)` when `ctBound n` bounds ciphertext le
 messages; decryption completeness therefore forces `p.1 = q.1 → p.2 = q.2`, so
 `repeatToCPAAdversary ctBound A` outputs `false` with probability `1`
 ([BonehShoup2023], Exercise 5.12, printed p. 211). -/
-private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : SymmetricCipher)
+theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : SymmetricCipher)
     (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) true n) = PMF.pure false := by
@@ -241,7 +241,7 @@ private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : Symmetri
       (hpq1 ▸ E.decrypt_encrypt n k hk q.2 hqLen q.1 hqEnc)
 
 /-- Pair each logged ciphertext in `cs` independently with a uniform `n`-bit string. -/
-private noncomputable def pairWithUniform (n : ℕ) :
+@[expose] noncomputable def pairWithUniform (n : ℕ) :
     List (List Bool) → PMF (List (List Bool × List Bool))
   | [] => PMF.pure []
   | c :: cs => do
@@ -311,7 +311,7 @@ private theorem half_le_map_hasDistinctCollision_pairWithUniform {n : ℕ} (hn :
 the CPA oracle encrypts only the left message `m` and ignores the freshly sampled `r`, so the
 wrapper's output distribution is the ciphertext log of `repeatCiphertextGame` paired independently
 with uniform `n`-bit strings via `pairWithUniform n`. -/
-private theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : SymmetricCipher)
+theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : SymmetricCipher)
     (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n) =
