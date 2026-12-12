@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
-import Mathlib.Data.Nat.Find
 
 /-!
 # Integer budgets for multidimensional tape packets
@@ -129,12 +128,11 @@ private theorem mixedCost_le {d T K w b e r : ℕ} (hw : 0 < w) (he : 0 < e) (hr
     have := (Nat.ceilDiv_le_iff (Nat.mul_pos hr hz)).2 hK
     omega
   have hR : 1 + (r * (e * w)) ⌈/⌉ (e * w) + (r * (r * w)) ⌈/⌉ (r * w) ≤ 3 * r := by
-    have h₁ : (r * (e * w)) ⌈/⌉ (e * w) ≤ r := (Nat.ceilDiv_le_iff hq).2 le_rfl
-    have h₂ : (r * (r * w)) ⌈/⌉ (r * w) ≤ r := (Nat.ceilDiv_le_iff hz).2 le_rfl
+    have := (Nat.ceilDiv_le_iff hq).2 (le_rfl : r * (e * w) ≤ r * (e * w))
+    have := (Nat.ceilDiv_le_iff hz).2 (le_rfl : r * (r * w) ≤ r * (r * w))
     omega
-  have hc : (e * w) ⌈/⌉ b ≤ r * w := by
-    rw [ceilDiv_le_iff_le_mul hb, ← Nat.mul_assoc]
-    exact Nat.mul_le_mul_right _ hcover
+  have hc : (e * w) ⌈/⌉ b ≤ r * w :=
+    (ceilDiv_le_iff_le_mul hb).2 ((Nat.mul_le_mul_right _ hcover).trans_eq (Nat.mul_assoc _ _ _))
   have hg : w + (e * w) ⌈/⌉ b + r * w ≤ 3 * (r * w) := by
     have := Nat.le_mul_of_pos_left w hr
     omega
@@ -150,20 +148,19 @@ private theorem mixedCost_le {d T K w b e r : ℕ} (hw : 0 < w) (he : 0 < e) (hr
 private theorem rounded_volume {d e r : ℕ} (hd : 0 < d) (he : 0 < e) (hr : 0 < r)
     (h : e ^ (d - 1) ≤ r ^ d) : (e ⌈/⌉ r) ^ d ≤ 2 ^ d * e := by
   by_cases her : e ≤ r
-  · have h₁ : e ⌈/⌉ r ≤ 1 := (ceilDiv_le_iff_le_mul hr).2 (by simpa using her)
-    refine (Nat.pow_le_pow_left h₁ d).trans ?_
-    rw [Nat.one_pow]
-    exact Nat.mul_pos (Nat.two_pow_pos d) he
+  · have h₁ : (e ⌈/⌉ r) ^ d ≤ 1 ^ d :=
+      Nat.pow_le_pow_left ((ceilDiv_le_iff_le_mul hr).2 (by simpa using her)) d
+    rw [Nat.one_pow] at h₁
+    exact h₁.trans (Nat.mul_pos (Nat.two_pow_pos d) he)
   have h₂ : e ⌈/⌉ r * r ≤ 2 * e := by
     have := Nat.ceilDiv_mul_lt (a := e) hr
     omega
   apply Nat.le_of_mul_le_mul_right _ (Nat.pow_pos (n := d) hr)
-  calc
-    _ = (e ⌈/⌉ r * r) ^ d := (Nat.mul_pow _ _ _).symm
-    _ ≤ (2 * e) ^ d := Nat.pow_le_pow_left h₂ d
-    _ = 2 ^ d * e * e ^ (d - 1) := by
-      rw [Nat.mul_pow, Nat.mul_assoc, ← Nat.pow_succ', show (d - 1).succ = d by omega]
-    _ ≤ _ := Nat.mul_le_mul_left _ h
+  rw [← Nat.mul_pow]
+  refine (Nat.pow_le_pow_left h₂ d).trans ?_
+  rw [Nat.mul_pow, show e ^ d = e * e ^ (d - 1) by
+    rw [← Nat.pow_succ', show (d - 1).succ = d by omega], ← Nat.mul_assoc]
+  exact Nat.mul_le_mul_left _ h
 
 -- With an integer target S, use e = ⌊T/S⌋ and r = ⌈S/(e w)⌉ as the epoch
 -- and round scales. Their product times w covers S with at most twofold slack.
@@ -181,16 +178,13 @@ private theorem schedule_of_scale {d T K w S : ℕ} (hd : 0 < d) (hw : 0 < w)
   have hL : S ≤ r * (e * w) := Nat.le_ceilDiv_mul hq
   have hr := Nat.pos_of_mul_pos_right (hS.trans_le hL)
   have hcover : e ≤ b * r := Nat.le_ceilDiv_mul hr
-  have hb := Nat.pos_of_mul_pos_right (he.trans_le hcover)
   have hpow : e ^ (d - 1) * (e * w) ^ d ≤ S ^ d := by
     apply Nat.le_of_mul_le_mul_right _ (Nat.pow_pos (n := 2 * d - 1) hS)
-    calc
-      _ = (e * S) ^ (2 * d - 1) * w ^ d := by
-        rw [Nat.mul_pow, Nat.mul_pow, show 2 * d - 1 = d - 1 + d by omega, Nat.pow_add e]
-        grind only
-      _ ≤ T ^ (2 * d - 1) * w ^ d := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hfloor _)
-      _ ≤ S ^ (3 * d - 1) := htape
-      _ = _ := by rw [← Nat.pow_add, show 3 * d - 1 = d + (2 * d - 1) by omega]
+    have h₁ : e ^ (d - 1) * (e * w) ^ d * S ^ (2 * d - 1) = (e * S) ^ (2 * d - 1) * w ^ d := by
+      rw [Nat.mul_pow, Nat.mul_pow, show 2 * d - 1 = d - 1 + d by omega, Nat.pow_add e]
+      grind only
+    rw [h₁, ← Nat.pow_add, show d + (2 * d - 1) = 3 * d - 1 by omega]
+    exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hfloor _)).trans htape
   have hqS : e * w ≤ S := (Nat.pow_le_pow_iff_left hd.ne').mp
     ((Nat.le_mul_of_pos_left _ (Nat.pow_pos he)).trans hpow)
   have hvol : e ^ (d - 1) ≤ r ^ d := by
@@ -198,28 +192,25 @@ private theorem schedule_of_scale {d T K w S : ℕ} (hd : 0 < d) (hw : 0 < w)
     rw [← Nat.mul_pow]
     exact hpow.trans (Nat.pow_le_pow_left hL _)
   have hT : T ≤ 2 * e * (r * (e * w)) := by
-    have h₂ : T < e * S + S := Nat.lt_div_mul_add hS
+    have := Nat.lt_div_mul_add (a := T) hS
     have := Nat.le_mul_of_pos_left S he
-    refine Nat.le_trans ?_ (Nat.mul_le_mul_left (2 * e) hL)
-    rw [Nat.mul_assoc]
-    omega
+    have := Nat.mul_le_mul_left (2 * e) hL
+    grind only
   have hK : K ≤ e * (r * (r * w)) := by
     apply Nat.le_of_mul_le_mul_right _ (Nat.mul_pos hq hS)
-    calc
-      _ = e * S * K * w := by ac_rfl
-      _ ≤ T * K * w := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hfloor)
-      _ ≤ S ^ 3 := hread
-      _ = S ^ 2 * S := Nat.pow_succ S 2
-      _ ≤ (r * (e * w)) ^ 2 * S := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hL _)
-      _ = _ := by grind only
+    have := Nat.mul_le_mul_right w (Nat.mul_le_mul_right K hfloor)
+    have := Nat.mul_le_mul_right S (Nat.pow_le_pow_left hL 2)
+    have : S ^ 3 = S ^ 2 * S := Nat.pow_succ S 2
+    grind only
   have h₂ : r * (e * w) < S + e * w := Nat.ceilDiv_mul_lt hq
+  have hb := Nat.pos_of_mul_pos_right (he.trans_le hcover)
   refine ⟨b, e * w, r * (e * w), r * w, r * (r * w), hb,
     ((Nat.ceilDiv_le_iff hr).2 (Nat.le_mul_of_pos_right e hr)).trans
       (Nat.le_mul_of_pos_right e hw), Nat.le_mul_of_pos_left _ hr, by omega, Nat.mul_pos hr hw,
     Nat.le_mul_of_pos_left _ hr, ?_⟩
-  refine (mixedCost_le hw he hr hb hcover (rounded_volume hd he hr hvol) hT hK).trans ?_
-  rw [Nat.mul_comm 2, Nat.mul_assoc]
-  exact Nat.mul_le_mul_left _ (by omega)
+  have := mixedCost_le hw he hr hb hcover (rounded_volume hd he hr hvol) hT hK
+  have := Nat.mul_le_mul_left (6 ^ d + 25) (show r * (e * w) ≤ 2 * S by omega)
+  grind only
 
 /-- Positive integral quotas attaining the multidimensional packet and adaptive-read
 bound. The disjunction expresses a bound by the maximum of two roots using only
@@ -236,18 +227,14 @@ theorem exists_mixed_budget {d T K w : ℕ} (hd : 0 < d) (hw : 0 < w) (hT : w �
   have hk : T * K * w ≤ T ^ 3 := by
     rw [Nat.pow_succ, Nat.pow_two]
     exact Nat.mul_le_mul (Nat.mul_le_mul_left _ hK) hT
-  have hex : ∃ S : ℕ, T ^ (2 * d - 1) * w ^ d ≤ S ^ (3 * d - 1) ∧ T * K * w ≤ S ^ 3 :=
-    ⟨T, ht, hk⟩
+  have hex : ∃ S : ℕ, T ^ (2 * d - 1) * w ^ d ≤ S ^ (3 * d - 1) ∧ T * K * w ≤ S ^ 3 := ⟨T, ht, hk⟩
   let S := Nat.find hex
-  have hst : S ≤ T := Nat.find_min' hex ⟨ht, hk⟩
   have htpos : 0 < T ^ (2 * d - 1) * w ^ d :=
     Nat.mul_pos (Nat.pow_pos (hw.trans_le hT)) (Nat.pow_pos hw)
   obtain ⟨htape, hread⟩ := Nat.find_spec hex
-  have hS : 0 < S := by
-    have hp : 0 < S ^ (3 * d - 1) := htpos.trans_le htape
-    exact (Nat.pow_pos_iff.mp hp).resolve_right (by omega)
+  have hS : 0 < S := (Nat.pow_pos_iff.mp (htpos.trans_le htape)).resolve_right (by omega)
   obtain ⟨b, q, L, z, M, hb, hbq, hqL, hLT, hz, hzM, hcost⟩ :=
-    schedule_of_scale hd hw hS hst htape hread
+    schedule_of_scale hd hw hS (Nat.find_min' hex ⟨ht, hk⟩) htape hread
   refine ⟨b, q, L, z, M, hb, hbq, hqL, hLT, hz, hzM, ?_⟩
   let m := max 1 (S - 1)
   have hnear : m ^ (3 * d - 1) ≤ T ^ (2 * d - 1) * w ^ d ∨ m ^ 3 ≤ T * K * w := by
@@ -255,21 +242,17 @@ theorem exists_mixed_budget {d T K w : ℕ} (hd : 0 < d) (hw : 0 < w) (hT : w �
     · left
       rw [hm, Nat.one_pow]
       exact htpos
-    have hlt : m < S := by omega
-    exact (not_and_or.mp (Nat.find_min hex hlt)).imp (fun h => (Nat.lt_of_not_ge h).le)
-      (fun h => (Nat.lt_of_not_ge h).le)
-  have h : mixedCost d T K w b q L z M ≤ 4 * (6 ^ d + 25) * m :=
-    hcost.trans <| calc
-      _ ≤ 2 * (6 ^ d + 25) * (2 * m) := Nat.mul_le_mul_left _ (by omega)
-      _ = _ := by grind only
-  rcases hnear with h₁ | h₂
-  · left
-    refine (Nat.pow_le_pow_left h _).trans ?_
-    rw [Nat.mul_pow, Nat.mul_assoc _ (T ^ _)]
-    exact Nat.mul_le_mul_left _ h₁
-  · right
-    refine (Nat.pow_le_pow_left h _).trans ?_
-    rw [Nat.mul_pow, Nat.mul_assoc _ T, Nat.mul_assoc _ (T * K)]
-    exact Nat.mul_le_mul_left _ h₂
+    exact (not_and_or.mp (Nat.find_min hex (by omega : m < S))).imp
+      (fun h => (Nat.lt_of_not_ge h).le) (fun h => (Nat.lt_of_not_ge h).le)
+  have h : mixedCost d T K w b q L z M ≤ 4 * (6 ^ d + 25) * m := by
+    have := Nat.mul_le_mul_left (2 * (6 ^ d + 25)) (show S ≤ 2 * m by omega)
+    grind only
+  exact hnear.imp
+    (fun h₁ => (Nat.pow_le_pow_left h _).trans <| by
+      rw [Nat.mul_pow, Nat.mul_assoc _ (T ^ _)]
+      exact Nat.mul_le_mul_left _ h₁)
+    (fun h₂ => (Nat.pow_le_pow_left h _).trans <| by
+      rw [Nat.mul_pow, Nat.mul_assoc _ T, Nat.mul_assoc _ (T * K)]
+      exact Nat.mul_le_mul_left _ h₂)
 
 end Cslib.TapePacket

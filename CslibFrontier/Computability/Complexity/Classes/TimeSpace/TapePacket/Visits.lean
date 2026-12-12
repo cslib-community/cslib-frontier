@@ -76,13 +76,12 @@ The first two inequalities give room for the crossing and switch counts separate
 With at most `1 + (d + 1) * r` epochs, the last inequality bounds the cube, epoch history
 and all waiting records, including the guess of `p * r` exits once per epoch. -/
 theorem exists_visit_schedule {d T J S w p v : ℕ} (hd : 0 < d)
-    (hv : 0 < v) (hp : 0 < p) (hwidth : p * v ≤ w) (hs : w ≤ S)
+    (hw : 0 < w) (hwidth : p * v ≤ w) (hs : w ≤ S)
     (ht : T ^ (2 * d) * w ^ (3 * d) ≤ p ^ (2 * d) * S ^ (3 * d + 2))
     (hj : J ^ 2 * w ^ 3 ≤ p ^ 2 * S ^ 3) :
     ∃ a r : ℕ, 0 < a ∧ 0 < r ∧ T ≤ a * p * r ^ 3 ∧ J ≤ p * r ^ 3 ∧
       a ^ d + r * (p * r) * v + (1 + (d + 1) * r) * (w + r * w + p * r * v) ≤
         (2 ^ d + 4 + 12 * (d + 2)) * S := by
-  have hw := Nat.lt_of_lt_of_le (Nat.mul_pos hp hv) hwidth
   obtain ⟨a, ha, ha₁, ha₂⟩ := rounded_power hd (Nat.le_refl 1) (Nat.le_trans hw hs)
   rw [Nat.mul_one] at ha₁ ha₂
   obtain ⟨r, hr, hr₁, hr₂⟩ := rounded_power (by decide : 0 < 2) hw hs

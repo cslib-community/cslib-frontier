@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Packing
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Writable
 public import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # One register call for a simultaneous writable round
@@ -30,16 +29,15 @@ public section
 
 namespace Cslib.TapePacket
 
-
 /-- Cartesian index set of packet bits, in tape, chunk, offset order. -/
-abbrev Slots (ι : Type) (d n b : ℕ) := ι × Fin n × (Fin d → Fin (3 * b))
+abbrev Slots (ι : Type*) (d n b : ℕ) := ι × Fin n × (Fin d → Fin (3 * b))
 
 /-- Cartesian index set of candidate controllers and trit arrays. -/
-abbrev Candidates (ι Q : Type) (d n : ℕ) := Q × (Fin n → ι → Fin d → Fin 3)
+abbrev Candidates (ι Q : Type*) (d n : ℕ) := Q × (Fin n → ι → Fin d → Fin 3)
 
 /-- Arithmetic and data layout for all calls of a single simulation.
 The two embeddings are selected independently of all initial tape contents. -/
-structure Kernel (ι Q F : Type) [Field F] (d L n b w m k : ℕ) where
+structure Kernel (ι Q F : Type*) [Field F] (d L n b w m k : ℕ) where
   /-- Machine with positions incorporated in its controller. -/
   machine : Machine ι d Q
   /-- Prime or other field layout of a digit. -/
@@ -57,7 +55,7 @@ structure Kernel (ι Q F : Type) [Field F] (d L n b w m k : ℕ) where
 
 namespace Kernel
 
-variable {ι Q F : Type} [Field F] {d L n b w m k : ℕ}
+variable {ι Q F : Type*} [Field F] {d L n b w m k : ℕ}
   (C : Kernel ι Q F d L n b w m k)
 
 /-- A history in the field representation of the destination register. -/
@@ -81,7 +79,7 @@ private noncomputable def table (cap : ℕ) (y : Candidates ι Q d n)
                       p z.1 z.2)
     else 0) (fun _ => 0) a
 
-private def readPacket {A : Type} (x : ι → (Fin d → ℤ) → A) (y : Candidates ι Q d n) :
+private def readPacket {A : Type*} (x : ι → (Fin d → ℤ) → A) (y : Candidates ι Q d n) :
     Slots ι d n b → A :=
   fun (i, t, u) => x i (address b (C.machine.pos y.1) y.2 i t u)
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacke
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Capacity
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -34,10 +33,10 @@ public section
 
 namespace Cslib.TapePacket
 
-variable {ι Q : Type} {d n b T w m v : ℕ}
+variable {ι Q : Type*} {d n b T w m v : ℕ}
 
 /-- One slot per tape, chunk and point in the surrounding box. -/
-theorem Slots.card (ι : Type) [Fintype ι] (d n b : ℕ) :
+theorem Slots.card (ι : Type*) [Fintype ι] (d n b : ℕ) :
     Fintype.card (Slots ι d n b) = Fintype.card ι * (n * (3 * b) ^ d) := by
   simp only [Slots, Fintype.card_prod, Fintype.card_fin, Fintype.card_fun]
 
@@ -52,12 +51,12 @@ theorem Slots.card_le [Fintype ι] (hslot : Fintype.card ι * (n * (3 * b) ^ d) 
 /-- Two bits per trit and two words per signed position suffice for the actual descriptor
 type, independently of the tape contents and the cardinality of the packet. -/
 theorem Candidates.card_le [Fintype ι] [DecidableEq ι] [Fintype Q]
-    (hw : 0 < w) (hT : T < 2 ^ w) (hs : Fintype.card Q ≤ 2 ^ w) :
+    (hT : T < 2 ^ w) (hs : Fintype.card Q ≤ 2 ^ w) :
     Fintype.card (Candidates ι (Controller ι d Q (Fin (2 * T + 1))) d n) ≤
       2 ^ ((1 + 2 * (d * Fintype.card ι)) * (w + n)) := by
   simp only [Candidates, Fintype.card_prod, Controller.card, Fintype.card_fun, Fintype.card_fin]
   rw [← Nat.pow_mul 3, ← Nat.pow_mul 3]
-  have hc := Nat.mul_le_mul hs (Nat.pow_le_pow_left (signed_coordinate_le hw hT)
+  have hc := Nat.mul_le_mul hs (Nat.pow_le_pow_left (signed_coordinate_le hT)
     (d * Fintype.card ι))
   have ht := Nat.pow_le_pow_left (show 3 ≤ 2 ^ 2 by decide) (d * Fintype.card ι * n)
   refine (Nat.mul_le_mul hc ht).trans ?_

@@ -15,8 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.TreeEval.LagrangeUnmasking
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.RingTheory.IntegralDomain
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

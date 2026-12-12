@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Budget
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Round
-import CslibFrontier.Foundations.Data.Nat.CeilDiv
 
 /-!
 # Recursive simulation with a limited stack of calls
@@ -32,10 +31,10 @@ namespace Cslib.TapePacket
 
 namespace Kernel
 
-variable {ι Q F : Type} [Field F] {d L n b w m k R e u : ℕ}
+variable {ι Q F : Type*} [Field F] {d L n b w m k R e u : ℕ}
   (C : Kernel ι Q F d L n b w m k)
 
-private abbrev Call (F : Type) (m : ℕ) := ℕ → F → Bank F m → Bank F m
+private abbrev Call (F : Type*) (m : ℕ) := ℕ → F → Bank F m → Bank F m
 
 private def direct (v : Fin m → F) : F → Bank F m → Bank F m :=
   fun c r => { r with dst := fun j => r.dst j + c * v j }
@@ -55,7 +54,7 @@ private theorem reserve_adds {v : Option ℕ} {cost : ℕ} {p : Call F m} {x : F
   exact hp _ fun _ _ q => Nat.le_sub_of_add_le (h q)
 
 -- Each field is a query procedure. In particular, no array of earlier answers is an input.
-private structure Queries (ι F : Type) (d m : ℕ) where
+private structure Queries (ι F : Type*) (d m : ℕ) where
   start : Call F m
   cell : ι → (Fin d → ℤ) → Fin m → Call F m
 

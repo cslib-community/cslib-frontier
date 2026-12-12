@@ -37,10 +37,10 @@ public section
 
 namespace Cslib.TapePacket
 
-variable {F I : Type} [Field F] {m w : ℕ}
+variable {F I : Type*} [Field F] {m w : ℕ}
 
 /-- Field-valued encoding of one binary digit, linear in its individual bit values. -/
-structure Layout (F : Type) [Field F] (w : ℕ) where
+structure Layout (F : Type*) [Field F] (w : ℕ) where
   /-- Distinct digit values have distinct field encodings. -/
   grid : (Fin w → Bool) ↪ F
   /-- Scalar for inserting one bit into its digit. -/

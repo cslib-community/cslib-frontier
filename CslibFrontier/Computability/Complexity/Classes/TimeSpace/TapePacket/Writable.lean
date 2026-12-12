@@ -34,7 +34,7 @@ namespace Cslib.TapePacket
 
 /-- A deterministic transition on writable binary tapes indexed by `ι`. The control `Q`
 includes the head positions. All heads read and write their departure sites simultaneously. -/
-structure Machine (ι : Type) (d : ℕ) (Q : Type) where
+structure Machine (ι : Type*) (d : ℕ) (Q : Type*) where
   /-- Position on each tape before a transition. -/
   pos : Q → ι → Fin d → ℤ
   /-- New control after seeing the vector of symbols. -/
@@ -45,14 +45,14 @@ structure Machine (ι : Type) (d : ℕ) (Q : Type) where
   unit : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1
 
 /-- The direct semantics includes the full contents of every tape. -/
-structure Snapshot (ι : Type) (d : ℕ) (Q : Type) where
+structure Snapshot (ι : Type*) (d : ℕ) (Q : Type*) where
   /-- Current control, including the head positions. -/
   state : Q
   /-- Current bit at every site on every tape. -/
   tape : ι → (Fin d → ℤ) → Bool
 
 /-- A bounded log of replies with the initial control. -/
-structure History (ι Q : Type) (L : ℕ) where
+structure History (ι Q : Type*) (L : ℕ) where
   /-- Control at the beginning of the epoch. -/
   initial : Q
   /-- Actual scanned symbols, in chronological order. -/
@@ -60,7 +60,7 @@ structure History (ι Q : Type) (L : ℕ) where
   /-- The capacity counts simultaneous steps. -/
   bound : replies.length ≤ L
 
-variable {ι Q : Type} {d L : ℕ}
+variable {ι Q : Type*} {d L : ℕ}
 
 namespace History
 
@@ -89,7 +89,7 @@ noncomputable instance [Fintype ι] [Fintype Q] : Fintype (History ι Q L) :=
 
 /-- The initial control, a length and `L` simultaneous replies suffice even when the
 capacity is zero. -/
-theorem card_le (ι Q : Type) [Fintype ι] [Fintype Q] (L : ℕ) :
+theorem card_le (ι Q : Type*) [Fintype ι] [Fintype Q] (L : ℕ) :
     Fintype.card (History ι Q L) ≤ Fintype.card Q * (L + 1) * 2 ^ (L * Fintype.card ι) := by
   classical
   simpa only [Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_bool,
@@ -112,7 +112,7 @@ variable (M : Machine ι d Q)
 @[expose] def control (h : History ι Q L) : Q :=
   h.replies.foldl M.next h.initial
 
-private structure Cursor (Q : Type) where
+private structure Cursor (Q : Type*) where
   state : Q
   bit : Bool
 

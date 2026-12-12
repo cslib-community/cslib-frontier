@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.TreeEval.LagrangeUnmasking
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Nested shifts for joint tape packets
@@ -32,7 +31,7 @@ namespace Cslib.TapePacket
 open Cslib.Code Cslib.TreeEval
 
 /-- Three registers viewed in the order needed by the current call. -/
-structure Bank (F : Type) (m : ℕ) where
+structure Bank (F : Type*) (m : ℕ) where
   /-- Destination of the scaled addition. -/
   dst : Fin m → F
   /-- Register borrowed for the history. -/
@@ -40,7 +39,7 @@ structure Bank (F : Type) (m : ℕ) where
   /-- Register borrowed for a packet. -/
   pkt : Fin m → F
 
-variable {F H Y : Type} {m k : ℕ}
+variable {F H Y : Type*} {m k : ℕ}
 
 /-- Enumerate a finite family of operations on a common bank with one coefficient. -/
 noncomputable def accumulate [Fintype Y] (step : Y → F → Bank F m → Bank F m)

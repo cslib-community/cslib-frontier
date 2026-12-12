@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
-public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
 import CslibFrontier.Tactic.NatDegree
 

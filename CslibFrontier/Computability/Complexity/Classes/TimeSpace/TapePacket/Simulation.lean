@@ -24,6 +24,12 @@ passed to the guarded evaluator. Local table lookup and field arithmetic have de
 semantics here. This original finite result leaves their uniform implementation and the
 visited-work-tape bound of a native `DSPACE` decider open.
 
+## Main definitions
+
+* `Program` packages the schedule parameters, field modulus and register kernel independently
+  of all initial inputs, with `Program.bankEncoding` flattening all three field registers into
+  `3 * digits * width` bits.
+
 ## Main result
 
 * `Heads.exists_simulation` chooses integral parameters and a prime field, and proves
@@ -35,11 +41,11 @@ public section
 namespace Cslib.TapePacket
 
 /-- Controller for the clock box, using a translated nonnegative coordinate per axis. -/
-abbrev BoxControl (ι Q : Type) (d T : ℕ) := Controller ι d Q (Fin (2 * T + 1))
+abbrev BoxControl (ι Q : Type*) (d T : ℕ) := Controller ι d Q (Fin (2 * T + 1))
 
 /-- The data of a guarded simulation. The program contains no tape input, computed
 histories or cell values. The machine is part of the register kernel. -/
-structure Program (ι Q : Type) (d T w : ℕ) where
+structure Program (ι Q : Type*) (d T w : ℕ) where
   /-- Cube side, also the number of steps per chunk. -/
   side : ℕ
   /-- Target number of steps per round, rounded up to whole chunks. -/
@@ -67,7 +73,7 @@ structure Program (ι Q : Type) (d T w : ℕ) where
            Kernel ι (BoxControl ι Q d T) (ZMod modulus) d length
              (quota ⌈/⌉ side) side w digits (digits * (2 ^ w - 1) + 1)
 
-variable {ι Q : Type} {d T w : ℕ}
+variable {ι Q : Type*} {d T w : ℕ}
 
 namespace Program
 
@@ -160,7 +166,7 @@ constant times `T ^ 3 * w ^ 2`. The last equality compares the control, signed h
 coordinates and every output tape coordinate with the original unbounded machine. -/
 theorem Heads.exists_simulation [Fintype ι] [DecidableEq ι] [Fintype Q]
     (M : Heads ι d Q) (hd : 0 < d) (hw : 0 < w) (hwT : w ≤ T) (hT : T < 2 ^ w)
-    (ha : Fintype.card ι ≤ 2 ^ w) (hs : Fintype.card Q ≤ 2 ^ w) (hdw : d ≤ 2 ^ w) :
+    (ha : Fintype.card ι ≤ 2 ^ w) (hs : Fintype.card Q ≤ 2 ^ w) :
     ∃ P : Program ι Q d T w, P.source = M.bounded T ∧ P.length ≤ 2 * T ∧
       P.width ≤ (11 + 4 * d) * w ∧
       Fintype.card (Slots ι d (P.quota ⌈/⌉ P.side) P.side) ≤ 2 ^ P.width ∧
@@ -172,7 +178,7 @@ theorem Heads.exists_simulation [Fintype ι] [DecidableEq ι] [Fintype Q]
   obtain ⟨b, q, L, z, N, hb, hbq, hql, hlt, _, _, hpow⟩ :=
     exists_mixed_budget hd hw hwT (Nat.zero_le T)
   obtain ⟨m, v, hm, hhist, hslot, hmod, hv, hbank⟩ :=
-    exists_capacity (z := z) (M := N) hw hT ha hs hdw hb hbq hql hlt
+    exists_capacity (z := z) (M := N) hT ha hs hb hbq hql hlt
   obtain ⟨p, hp, hgrid, hsize, ⟨α⟩⟩ := exists_prime_nodes m w
   let : Fact p.Prime := hp
   have hc : Fintype.card (History ι (BoxControl ι Q d T) L) ≤
@@ -190,7 +196,7 @@ theorem Heads.exists_simulation [Fintype ι] [DecidableEq ι] [Fintype Q]
   let P : Program ι Q d T w :=
     ⟨b, q, L, m, v, p, hp, hsize.trans hmod, hb, hbq, hql,
       ⟨M.bounded T, Layout.prime hgrid, α, Nat.lt_succ_self _, enc, slot, ⟨0, hm⟩, ⟨0, hw⟩⟩⟩
-  refine ⟨P, rfl, hlt, hv, Slots.card_le hslot hmod, Candidates.card_le hw hT hs,
+  refine ⟨P, rfl, hlt, hv, Slots.card_le hslot hmod, Candidates.card_le hT hs,
     ?_, P.execute_eq M rfl⟩
   unfold simulationFactor
   refine cost_pow_le hd ?_ hpow

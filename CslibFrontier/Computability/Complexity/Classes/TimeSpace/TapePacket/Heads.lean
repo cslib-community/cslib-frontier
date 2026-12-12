@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Writable
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -30,7 +29,7 @@ public section
 namespace Cslib.TapePacket
 
 /-- The state and head positions, with coordinates in `X`. -/
-structure Controller (ι : Type) (d : ℕ) (Q X : Type) where
+structure Controller (ι : Type*) (d : ℕ) (Q X : Type*) where
   /-- Internal state. -/
   control : Q
   /-- One coordinate vector for each tape. -/
@@ -38,7 +37,7 @@ structure Controller (ι : Type) (d : ℕ) (Q X : Type) where
 
 /-- A transition table for simultaneous binary tape operations. All outputs depend on
 the old state and the complete vector of scanned bits. -/
-structure Heads (ι : Type) (d : ℕ) (Q : Type) where
+structure Heads (ι : Type*) (d : ℕ) (Q : Type*) where
   /-- Next internal state. -/
   next : Q → (ι → Bool) → Q
   /-- Bits written at the departure sites. -/
@@ -46,18 +45,18 @@ structure Heads (ι : Type) (d : ℕ) (Q : Type) where
   /-- A trit of value `0`, `1` or `2` gives displacement `-1`, `0` or `1`. -/
   move : Q → (ι → Bool) → ι → Fin d → Fin 3
 
-variable {ι Q : Type} {d T : ℕ}
+variable {ι Q : Type*} {d T : ℕ}
 
 namespace Controller
 
-noncomputable instance {X : Type} [Fintype ι] [Fintype Q] [Fintype X] :
+noncomputable instance {X : Type*} [Fintype ι] [Fintype Q] [Fintype X] :
     Fintype (Controller ι d Q X) :=
   open Classical in
   Fintype.ofEquiv (Q × (ι → Fin d → X))
     ⟨fun p => ⟨p.1, p.2⟩, fun c => (c.control, c.head), fun _ => rfl, fun _ => rfl⟩
 
 /-- The exact controller count for a box of radius `T`. -/
-theorem card (ι : Type) (d : ℕ) (Q : Type) [Fintype ι] [Fintype Q] (T : ℕ) :
+theorem card (ι : Type*) (d : ℕ) (Q : Type*) [Fintype ι] [Fintype Q] (T : ℕ) :
     Fintype.card (Controller ι d Q (Fin (2 * T + 1))) =
       Fintype.card Q * (2 * T + 1) ^ (d * Fintype.card ι) := by
   classical
