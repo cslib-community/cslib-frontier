@@ -1135,6 +1135,131 @@ theorem system_digit_runsTo
     · simp [out, ok, Script.run_ret]
   exact result ▸ ran
 
+/-- Run a detector digit on the native stack. Its cursor check is executed
+locally. A rank execution is required only when the live check accepts and
+parameter replay selects a rank entry. -/
+theorem system_digit_calls
+    (a : α) (r : VectorPrefixRequest) (waiting : List (detectorStack).Frame)
+    (word cursor : ℕ) (memory : C) (W budget : ℕ)
+    (rankReply : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K) →
+      RoutedReply kindReply k) (AnswerOk : RoutedReply kindReply k → Prop) :
+    let S := (detectorStack)
+    let q : Request baseQ := .inr (.inr r)
+    let check : Request baseQ := .inr (.inr ⟨.check, none⟩)
+    let args := S.par ((q, waiting), a)
+    let tag := digitKind ec e P idle owner ownerSpace roof roofSpace
+    let proc := S.proc tag
+    let saved := fun z => (q, some ⟨tag, z⟩)
+    let (_, cap, parent, site, current) := args
+    let state := (word, cursor, memory)
+    let fits := (current.operandPlan walk).any fun plan =>
+      parent.row.any fun row =>
+        (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
+    let guard : RoutedReply kindReply k := .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
+    let entry := detectorRankEntry e K capacity walk scale rounds cap parent site current
+    let reply := if digitGuardAccepted guard then entry.elim (.inl zeroDig) rankReply
+      else .inl zeroDig
+    r.call = .digit → current.call ≠ .noop →
+    budget ≤ W → (live state).length ≤ W → (S.encFrame (q, none)).length ≤ W →
+    (S.encFrame (check, none)).length ≤ W →
+    (∀ z child, proc.Saves args z child → (S.encFrame (saved z)).length + 1 ≤ budget) →
+    AnswerOk guard → AnswerOk reply →
+    (∀ z rank, word = 0 → fits = true → entry = some rank →
+      proc.Saves args z (.inl (.inr (.inl rank))) →
+      ∃ remaining, (S.encFrame (saved z)).length + 1 + remaining ≤ budget ∧
+        Calls S.body S.encFrame live a W (saved z :: waiting)
+          (((.inl (.inr (.inl rank)), none), none), state) remaining (rankReply rank, state)
+          AnswerOk) →
+    Calls S.body S.encFrame live a W waiting (((q, none), none), state) budget
+      (reply, state) AnswerOk := by
+  intro S q check args tag proc saved
+  rcases split : args with ⟨base, cap, parent, site, current⟩
+  intro digit active room stateRoom entryRoom checkRoom frameRoom guardOk replyOk rankRun
+  let replay := (base, cap, parent, site, current)
+  have parReplay : (detectorStack).par ((.inr (.inr r), waiting), a) = replay := split
+  let state := (word, cursor, memory)
+  let fits := (current.operandPlan walk).any fun plan =>
+    parent.row.any fun row =>
+      (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
+  let guard : RoutedReply kindReply k := .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
+  let entry := detectorRankEntry e K capacity walk scale rounds cap parent site current
+  let reply := if digitGuardAccepted guard then entry.elim (.inl zeroDig) rankReply
+    else .inl zeroDig
+  let oracle : Request baseQ → (ℕ × ℕ × C) → RoutedReply kindReply k × ℕ × ℕ × C :=
+    fun child s => match child with
+      | .inl (.inr (.inl rank)) => (rankReply rank, s)
+      | _ => (guard, s)
+  let Inv (c : proc.Z × Option (RoutedReply kindReply k)) (s : ℕ × ℕ × C) :=
+    s = state ∧ (digitGuardAccepted guard = true ∨
+      c.1 = proc.start replay ∧ (c.2 = none ∨ c.2 = some guard))
+  have hk : S.kind q = some tag := by
+    change (prefixKind (.inr r)).map Sum.inr = _
+    simp only [prefixKind, digit, Option.map_some]
+    rfl
+  have raw := system_digit_runsTo (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+    ec e P idle owner ownerSpace roof roofSpace a r waiting state oracle
+  change proc.RunsTo args oracle (proc.start args, none) state _ at raw
+  have run : proc.RunsTo replay oracle (proc.start replay, none) state (reply, state) := by
+    rw [split, parReplay] at raw
+    change proc.RunsTo replay oracle (proc.start replay, none) state
+      (if digitGuardAccepted guard then entry.elim (.inl zeroDig, state)
+        (fun rank => oracle (.inl (.inr (.inl rank))) state) else (.inl zeroDig, state)) at raw
+    have result :
+        (if digitGuardAccepted guard then entry.elim (.inl zeroDig, state)
+          (fun rank => oracle (.inl (.inr (.inl rank))) state) else (.inl zeroDig, state)) =
+        (reply, state) := by
+      by_cases accept : digitGuardAccepted guard = true
+      · cases lookup : entry <;> simp [reply, accept, lookup, oracle]
+      · simp [reply, accept]
+    exact result ▸ raw
+  refine S.calls_raw_of_control (Inv := Inv) hk split run entryRoom
+    (fun z child saves => (Nat.le_succ _).trans ((frameRoom z child saves).trans room))
+    (fun _ s inv => inv.1 ▸ stateRoom) ?_ ⟨rfl, .inr ⟨rfl, .inl rfl⟩⟩ replyOk
+  intro c z child s view saves inv
+  obtain ⟨rfl, control⟩ := inv
+  let body := digitBody (m := m) (ep := ep) (K := K) (capacity := capacity)
+    (k := k) e walk scale rounds
+  have initial : proc.view (replay, proc.start replay, none) = .inl (proc.start replay, check) :=
+    Proc.askGuard_initial body check (.inl zeroDig) digitGuardAccepted passed_space replay
+  have guardCall (same : child = check) :
+      ∃ remaining, (S.encFrame (saved z)).length + 1 + remaining ≤ budget ∧
+        Calls S.body S.encFrame live a W (saved z :: waiting)
+          (((child, none), none), state) remaining (oracle child state) AnswerOk := by
+    subst child
+    refine ⟨0, by simpa only [Nat.add_zero] using frameRoom z check saves, ?_⟩
+    have test := system_check_child_body (m := m) (walk := walk) (scale := scale)
+      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace a (saved z)
+      waiting word cursor memory
+    simp only [saved, q, parReplay] at test
+    exact .ret (test active) checkRoom stateRoom guardOk
+  by_cases accept : digitGuardAccepted guard = true
+  · rcases digitController_saves (ep := ep) (K := K) (capacity := capacity)
+      (k := k) e walk scale rounds base cap parent site current saves with
+      ⟨same, _⟩ | ⟨rank, rfl, _, found⟩
+    · subst child
+      exact ⟨⟨rfl, .inl accept⟩, guardCall rfl⟩
+    · have admitted : word = 0 ∧ fits = true := by
+        by_contra closed
+        have fallback : guard = .inl zeroDig := by simp [guard, closed]
+        rw [fallback] at accept
+        exact Bool.false_ne_true accept
+      exact ⟨⟨rfl, .inl accept⟩, rankRun z rank admitted.1 admitted.2 found saves⟩
+  · obtain ⟨start, empty | returned⟩ := control.resolve_left accept
+    · have first : c = (proc.start replay, none) := Prod.ext start empty
+      rw [first, initial] at view
+      have pair := Sum.inl.inj view
+      have same : child = check := (congrArg Prod.snd pair).symm
+      have started : z = proc.start replay := (congrArg Prod.fst pair).symm
+      subst child
+      exact ⟨⟨rfl, .inr ⟨started, .inr rfl⟩⟩, guardCall rfl⟩
+    · have rejected : proc.view (replay, proc.start replay, some guard) =
+          .inr (.inl zeroDig) :=
+        Proc.askGuard_rejected body check (.inl zeroDig)
+          digitGuardAccepted passed_space replay guard (Bool.eq_false_iff.mpr accept)
+      change proc.view (replay, c) = .inl (z, child) at view
+      rw [show c = (proc.start replay, some guard) from Prod.ext start returned, rejected] at view
+      contradiction
+
 /-- The guarded digit saves either the tag-only check or the scoped rank request.
 In the rank branch the charge includes the actual suspended frame, the binary place
 and relative operand, and a term linear in the drop from the parent row clock. -/

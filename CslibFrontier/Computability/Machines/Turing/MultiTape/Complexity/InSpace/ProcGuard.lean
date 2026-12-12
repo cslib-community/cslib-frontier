@@ -165,6 +165,14 @@ theorem askGuard_initial
   unfold askGuard
   rfl
 
+/-- A rejected guard reply returns the fallback immediately from the initial frame. -/
+theorem askGuard_rejected
+    (haccept : ComputableInSpace accept encB encBool fun b => (encB b).length)
+    (p : Par) (reply : β) (rejected : accept reply = false) :
+    let proc := k.askGuard request fallback accept haccept
+    proc.view (p, proc.start p, some reply) = .inr fallback := by
+  simp [askGuard, askGuardView, rejected]
+
 /-- Only the accepted branch runs the body. -/
 theorem askGuard_script
     (haccept : ComputableInSpace accept encB encBool fun b => (encB b).length) (p : Par) :
