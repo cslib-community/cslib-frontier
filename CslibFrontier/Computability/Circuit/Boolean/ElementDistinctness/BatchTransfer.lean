@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.SignedVerifier
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchPrice
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -213,8 +214,8 @@ superlinear volume per copy. The bound permits internal wires between the copies
       (j : ℝ) * (ℓ : ℝ) ^ (1 + δ) < N.volume
 
 /-- Original sufficient condition for hard verifier batches. One scale at or beyond the end
-of each window suffices if its per-copy hardness has a factor of two in reserve and the
-signed table has a unit entry. There is no upper bound on the spacing of such scales. -/
+of each window suffices if its per-copy volume is at least twice the target bound and the
+signed table has a unit entry. There is no upper bound on the chosen scale. -/
 public theorem hasHardVerifierBatches_of_large_batch (R : Type) [CommRing R] {g : ℕ → ℕ}
     (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2) {δ ξ : ℝ}
     (hard : ∀ᶠ ℓ : ℕ in atTop, ∃ (k : ℕ) (a : Fin ℓ → Bool),
@@ -223,27 +224,26 @@ public theorem hasHardVerifierBatches_of_large_batch (R : Type) [CommRing R] {g 
         (N : OpenBitNetwork R (Fin k × Fin ℓ) V E), N.Trivalent →
         (∀ z, N.contraction z =
           ∏ i : Fin k, signedPathCount R (ver ℓ) (fun l => z (i, l))) →
-        2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) < N.volume) :
+        2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) ≤ N.volume) :
     HasHardVerifierBatches R ver δ ξ := by
-  filter_upwards [hard] with ℓ h
+  filter_upwards [hard, eventually_ge_atTop 1] with ℓ h hℓ
   obtain ⟨k, a, hk, ha, lower⟩ := h
   intro j hj hjmax V E _ _ _ N hN hc
   have hjk : j ≤ k := by exact_mod_cast hjmax.trans hk
   obtain ⟨W, F, _, _, _, M, hm, hv, hM⟩ :=
-    exists_batch_of_pin_one hj k N hN (signedPathCount R (ver ℓ)) a ha hc
-  have hlow := lower W F M hm hM
-  have fit : (k ⌈/⌉ j) * j ≤ 2 * k := by
-    rw [Nat.ceilDiv_eq_add_pred_div]
-    exact (Nat.div_mul_le_self _ _).trans (by omega)
+    N.exists_batch_of_pin_one hN hj k (signedPathCount R (ver ℓ)) a ha hc
+  have fit : (k ⌈/⌉ j) * j < 2 * k :=
+    (Nat.ceilDiv_mul_lt hj).trans_le (by lia)
   by_contra! hsmall
-  apply (not_le_of_gt hlow)
-  calc
-    (M.volume : ℝ) ≤ ((k ⌈/⌉ j : ℕ) : ℝ) * N.volume := by exact_mod_cast hv
+  have hstrict : 2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) < 2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) := calc
+    2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) ≤ M.volume := lower W F M hm hM
+    _ ≤ ((k ⌈/⌉ j : ℕ) : ℝ) * N.volume := by exact_mod_cast hv
     _ ≤ ((k ⌈/⌉ j : ℕ) : ℝ) * (j * (ℓ : ℝ) ^ (1 + δ)) :=
       mul_le_mul_of_nonneg_left hsmall (Nat.cast_nonneg _)
-    _ ≤ 2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) := by
-      rw [← mul_assoc]
-      exact mul_le_mul_of_nonneg_right (by exact_mod_cast fit) (by positivity)
+    _ = (((k ⌈/⌉ j) * j : ℕ) : ℝ) * (ℓ : ℝ) ^ (1 + δ) := by push_cast; ring
+    _ < 2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) :=
+      mul_lt_mul_of_pos_right (by exact_mod_cast fit) (Real.rpow_pos_of_pos (by positivity) _)
+  exact hstrict.false
 
 private theorem amortize {p g s x d B L price y : ℝ} (hg : 0 < g) (hs : 0 < s) (hd : 0 < d)
     (hB : 0 ≤ B) (hL : 0 ≤ L) (hprice : 0 ≤ price)
