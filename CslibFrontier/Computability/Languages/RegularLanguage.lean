@@ -32,6 +32,8 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
 ## Main results
 
 * `Cslib.Language.IsRegular.map`: the image of a regular language along a letter map is regular.
+* `Cslib.Language.map_eq_image_lift`: Mathlib's `Language.map` coincides with CSLib's
+  `Language.image` along the lifted letter-to-singleton homomorphism.
 * `Cslib.Language.IsRegular.image`: the image of a regular language over a finite alphabet along a
   language homomorphism is regular.
 * `Cslib.Language.IsRegular.setOf_forall_mem`, `Cslib.Language.IsRegular.setOf_exists_mem`,
@@ -50,6 +52,8 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
 
 ## References
 
+* [A. Mateescu and A. Salomaa, *Formal Languages: an Introduction and a
+  Synopsis*][MateescuSalomaa1997Intro]
 * [W. Thomas, *Languages, automata, and logic*][Thomas1997]
 -/
 
@@ -60,6 +64,19 @@ namespace Cslib.Language
 open Automata Acceptor
 
 variable {Symbol Symbol' : Type*}
+
+/-- Mathlib's `Language.map` along a letter map `f` coincides with CSLib's `Language.image` along
+the induced singleton-word homomorphism. -/
+theorem map_eq_image_lift (f : Symbol → Symbol') (l : Language Symbol) :
+    Language.map f l = l.image (Language.Hom.lift fun a => [f a]) := by
+  have hflat (u : List Symbol) : (Language.Hom.lift fun a => [f a]) u = u.map f := by
+    rw [Language.Hom.lift_eq_flatMap]
+    induction u with
+    | nil => rfl
+    | cons a u ih => simp [ih]
+  ext w
+  rw [Language.mem_image]
+  exact exists_congr fun u => and_congr_right fun _ => by rw [hflat]
 
 /-- The image of a regular language along a letter map is regular. -/
 theorem IsRegular.map (f : Symbol → Symbol') {l : Language Symbol} (h : l.IsRegular) :
