@@ -811,7 +811,8 @@ theorem system_ordinary_calls (a : α)
       change (frame.1, none) :: ordinaryFrames _ = _
       rw [h, List.map_cons])
     (fun {_ _} h => ordinary_body_map ec e P idle owner ownerSpace roof roofSpace a hpar hleaf h)
-    (ordinaryFrame_charge ec e P idle owner ownerSpace roof roofSpace) hsize stateFits (fun _ h => h) hwaiting
+    (ordinaryFrame_charge ec e P idle owner ownerSpace roof roofSpace) hsize stateFits
+        (fun _ h => h) hwaiting
   simpa [Prod.map, ordinaryFrame, ProcSystem.forwardFrame] using lift
 
 /-- The arithmetic controller's tag on the detector stack. -/

@@ -1246,7 +1246,8 @@ example :
   refine ForwardTerminal.contribution_runs _ false (fun _ => zeroDig) (fun _ => zeroDig)
     _ _ ?_ (by simp) (by simp) (by simp)
   intro _
-  simp [ForwardTerminal.ContributionInput.compare, ForwardTerminal.ContributionInput.summandCandidate]
+  simp [ForwardTerminal.ContributionInput.compare,
+      ForwardTerminal.ContributionInput.summandCandidate]
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
 -- A descriptor request cannot move to the preceding group. On rejection the operand
@@ -2344,7 +2345,8 @@ example (memory : VertexMemory) :
     let ((_, _, cursor, mem), _) := x
     (.inl (.inr (.inr true)), cursor + 1, mem)
   have readSpace : ComputableInSpace read (encPair er encUnit)
-      (encPair (encReply 3) ContributionStack.encState) fun x => (er x.1).length + Nat.log2 (encUnit x.2).length := by
+      (encPair (encReply 3) ContributionStack.encState)
+          fun x => (er x.1).length + Nat.log2 (encUnit x.2).length := by
     have regs := budget_registers
       (show CoversContext er encUnit (fun x => (er x.1).length + Nat.log2 (encUnit x.2).length)
         from .refl _)
@@ -3572,7 +3574,8 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
     (fun _ => (default : Context 3)) (budget_const default) forward params
     0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
     (fun _ : Unit => 3) (budget_const 3) mode 9 scope []
-  exact ⟨selected 9 false, selected 9 true, selected 0 true, congrArg (List.map Prod.fst) scopedRows⟩
+  exact ⟨selected 9 false, selected 9 true, selected 0 true,
+      congrArg (List.map Prod.fst) scopedRows⟩
 
 open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM Matrix.FourthRootHierarchyParams in
 -- A rejected copy answers zero even if a numeric callback would change the shared state.
@@ -4057,7 +4060,8 @@ example :
     let owner : Context 3 := ⟨11, 27, some (Row.ofCall row)⟩
     let eq := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e 1 1) 1)
     let eb := encRoutedReply (encTerminalReply (ScoreStack.encReply 1 1) 1) 2
-    let host : ProcSystem encUnit (encContext (m := 3)) eq eb (SourceTour.GuardedMotion.Stack.encMotionState encUnit) :=
+    let host : ProcSystem encUnit (encContext (m := 3)) eq eb
+        (SourceTour.GuardedMotion.Stack.encMotionState encUnit) :=
       { κ := Empty
         finite := inferInstance
         kind _ := none

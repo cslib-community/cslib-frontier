@@ -3471,7 +3471,8 @@ private theorem hostFrame_charge (f : P.Frame) :
     (fun _ z => z) 1 (fun _ => le_rfl) (fun _ _ => le_rfl) f
 
 private theorem host_push (f : P.Frame) (waiting : List (target).Frame) :
-    waitingFrames P layout (liftHost f :: waiting) = (f.1, none) :: waitingFrames P layout waiting :=
+    waitingFrames P layout (liftHost f :: waiting) =
+        (f.1, none) :: waitingFrames P layout waiting :=
   rfl
 
 private theorem host_proc_body (a : α) (source : List P.Frame)
@@ -3491,9 +3492,11 @@ private theorem host_proc_body (a : α) (source : List P.Frame)
     have args : (target).par ((.inl q, waiting), a) = (P.par ((q, source), a), none) := by
       change (P.par ((q, waitingFrames P layout waiting), a),
         if isCopyRead (.inl q : Call Q) then
-          copyRootDecision p rounds l N rate arithmetic (P.par ((q, waitingFrames P layout waiting), a))
+          copyRootDecision p rounds l N rate arithmetic
+              (P.par ((q, waitingFrames P layout waiting), a))
         else if operandDispatch P (.inl q) then
-          dispatch p rounds l N rate copyEnabled arithmetic (P.par ((q, waitingFrames P layout waiting), a))
+          dispatch p rounds l N rate copyEnabled arithmetic
+              (P.par ((q, waitingFrames P layout waiting), a))
         else none) = _
       simp [isCopyRead, operandDispatch, selected, hpar]
     rw [args]
@@ -5035,7 +5038,8 @@ noncomputable def withCopySchedules (cap : α → ℕ)
   let both := CopySchedule.withSchedule false rounds label labelSpace first idle₁
     decode decodeSpace encode encodeSpace nextCall nextCallSpace secondary secondarySpace
   let secondForward := CopySchedule.withSchedule_forwarding false rounds label labelSpace
-    first idle₁ decode decodeSpace encode encodeSpace nextCall nextCallSpace secondary secondarySpace
+    first idle₁ decode decodeSpace encode encodeSpace nextCall nextCallSpace
+        secondary secondarySpace
   let eu := CopySchedule.encRequest eq₁ false rounds
   let entry₁ : Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall → Bool :=
     Sum.elim isCopyEntry (fun _ => false)

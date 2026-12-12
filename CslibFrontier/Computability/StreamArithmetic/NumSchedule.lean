@@ -440,7 +440,8 @@ theorem budget_root (e : NumExpr ι) {α : Type} {enc : α ↪ List Bool} {S : �
     {cap place : α → ℕ} (hcap : ComputableInSpace cap enc encUnary S)
     (hplace : ComputableInSpace place enc encNat S) :
     ComputableInSpace (fun x => root e (cap x) (place x)) enc (encScheduleContext e) S :=
-  encScheduleContext_mk_budget e hcap (budget_const (some (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)))
+  encScheduleContext_mk_budget e hcap (budget_const
+      (some (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)))
     hplace (budget_const 0)
 
 /-- The root needs one maximum clock increase per remaining level. -/
