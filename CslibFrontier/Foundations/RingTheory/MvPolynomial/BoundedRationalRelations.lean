@@ -12,7 +12,6 @@ public import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Finsupp.Weight
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
