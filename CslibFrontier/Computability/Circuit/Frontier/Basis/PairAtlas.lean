@@ -13,10 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.CardCover
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
-import Mathlib.Tactic.Choose
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -70,6 +67,8 @@ original to this library.
 * `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.nonnegRank_le`,
   `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.rank_le`: nonnegative-rank and rank
   bounds on `Cslib.Communication.communicationMatrix` from unambiguous rectangle partitions.
+* `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.mixedCut`: multiplicative rectangle
+  budget across a matched cut with unmatched-wire alphabet `α` and local factors `M i` (original).
 * `Cslib.Circuits.Frontier.Basis.hasUnambiguousRectangles_copy_copy`,
   `Cslib.Circuits.Frontier.Basis.hasUnambiguousRectangles_xor_xor`: `2`-rectangle bounds.
 * `Cslib.Circuits.Frontier.Basis.hasUnambiguousRectangles_copy_andType`,
@@ -82,9 +81,6 @@ original to this library.
   `Cslib.Circuits.Frontier.Basis.rank_andXorMatrix_zmod2`,
   `Cslib.Circuits.Frontier.Basis.nonnegRank_andXorMatrix_real`: the `2 < 3 < 4` rank separation on
   `AND → XOR`.
-
-* `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.mixedCut` multiplies the
-  individual pair budgets and charges a bit per unmatched Boolean wire.
 
 ## References
 
@@ -199,35 +195,42 @@ theorem HasUnambiguousRectangles.rank_le (R : Type*) [CommRing R] [StrongRankCon
     ((Matrix.rank_le_card_height _).trans_eq (Fintype.card_fin k))
 
 open Finset in
-/-- Original mixed-cut bound. Local coordinates can be arbitrary projections of the two
-boundary assignments. A cut with `u` unmatched wires and `a, b, c` pairs admitting two, three
-and four rectangles thus needs at most `2 ^ u * (2 ^ a * 3 ^ b * 4 ^ c)` messages. -/
-theorem HasUnambiguousRectangles.mixedCut {ι : Type*} [Fintype ι] {u : ℕ}
-    {M : ι → Matrix m n Bool} {k : ι → ℕ} (h : ∀ i, HasUnambiguousRectangles (M i) (k i))
-    (a : m' → Fin u → Bool) (b : n' → Fin u → Bool)
-    (L : ι → m' → m) (R : ι → n' → n) :
+/-- **Mixed-cut rectangle product** (original). If every local transfer matrix `M i` admits an
+unambiguous `k i`-rectangle partition, then the joint cut requiring matching values `a x = b y`
+on a finite unmatched-wire alphabet `α` and `M i (L i x) (R i y) = true` on every local factor `i`
+admits an unambiguous `Fintype.card α * ∏ i, k i`-rectangle partition. Local projections `L i` and
+`R i` may reuse coordinates; in particular, `u` unmatched Boolean wires (`α = Fin u → Bool`) and
+matched pairs with budgets `2, 3, 4` yield a budget of `2 ^ u * ∏ i, k i`. -/
+theorem HasUnambiguousRectangles.mixedCut {ι α : Type*} [Fintype ι] [Fintype α] [DecidableEq α]
+    {m n : ι → Type*} {M : ∀ i, Matrix (m i) (n i) Bool} {k : ι → ℕ}
+    (h : ∀ i, HasUnambiguousRectangles (M i) (k i))
+    (a : m' → α) (b : n' → α) (L : ∀ i, m' → m i) (R : ∀ i, n' → n i) :
     HasUnambiguousRectangles (Matrix.of fun x y =>
-      decide (a x = b y ∧ ∀ i, M i (L i x) (R i y) = true)) (2 ^ u * ∏ i, k i) := by
+      decide (a x = b y ∧ ∀ i, M i (L i x) (R i y) = true))
+      (Fintype.card α * ∏ i, k i) := by
   classical
-  unfold HasUnambiguousRectangles at h
   choose row col cover using h
-  let e : Fin (2 ^ u * ∏ i, k i) ≃ ((Fin u → Bool) × (∀ i, Fin (k i))) :=
+  let e : Fin (Fintype.card α * ∏ i, k i) ≃ (α × (∀ i, Fin (k i))) :=
     (Fintype.equivFinOfCardEq (by
-      simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-        Fintype.card_pi])).symm
+      simp only [Fintype.card_prod, Fintype.card_pi, Fintype.card_fin])).symm
   refine ⟨fun r x => decide ((e r).1 = a x ∧ ∀ i, row i ((e r).2 i) (L i x) = true),
     fun r y => decide ((e r).1 = b y ∧ ∀ i, col i ((e r).2 i) (R i y) = true),
     fun x y => ?_⟩
   let T (i : ι) := univ.filter fun r : Fin (k i) => row i r (L i x) && col i r (R i y)
-  have ht (i) : (T i).card = if M i (L i x) (R i y) then 1 else 0 :=
-    cover i (L i x) (R i y)
-  let U := ({a x} : Finset (Fin u → Bool)).filter fun z => z = b y
+  let U : Finset α := if a x = b y then {a x} else ∅
   refine (Finset.card_equiv (t := U ×ˢ Fintype.piFinset T) e fun r => ?_).trans ?_
-  · simp only [U, T, mem_product, mem_filter, mem_singleton, Fintype.mem_piFinset, mem_univ,
-      true_and, Bool.and_eq_true, decide_eq_true_eq, forall_and]
-    constructor <;> rintro ⟨⟨ha, hb⟩, hc, hd⟩ <;> exact ⟨⟨ha, hc⟩, hb, hd⟩
+  · simp only [U, T, mem_product, mem_filter, Fintype.mem_piFinset, mem_univ, true_and,
+      Bool.and_eq_true, decide_eq_true_eq, forall_and]
+    split_ifs with hab
+    · simp only [mem_singleton]
+      exact ⟨fun ⟨⟨h1, h2⟩, _, h4⟩ => ⟨h1, h2, h4⟩,
+        fun ⟨h1, h2, h4⟩ => ⟨⟨h1, h2⟩, h1.trans hab, h4⟩⟩
+    · simp only [notMem_empty, false_and, iff_false]
+      rintro ⟨⟨h1, _⟩, h3, _⟩
+      exact hab (h1.symm.trans h3)
   · rw [card_product, Fintype.card_piFinset]
-    simp_rw [ht]
+    simp_rw [show ∀ i, (T i).card = if M i (L i x) (R i y) then 1 else 0 from
+      fun i => cover i (L i x) (R i y)]
     rw [Fintype.prod_boole]
     by_cases hab : a x = b y <;> simp [U, hab]
 
