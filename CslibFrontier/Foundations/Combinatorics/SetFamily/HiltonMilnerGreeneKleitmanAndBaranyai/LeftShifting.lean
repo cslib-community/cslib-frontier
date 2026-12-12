@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Image
@@ -547,20 +548,6 @@ lemma exists_shifted_pair {n k : ℕ} {ℰ₀ ℰ₁ : Finset (Finset (Fin n))}
       exact ⟨ℰ₀', ℰ₁', c0.trans (card_shiftFam 𝒢₀),
         c1.trans (card_shiftFam 𝒢₁), u0, u1, cr, s0, s1⟩
 
-/-- Cardinality of the half-open `Fin n` coordinate interval
-`{x : Fin n | a ≤ x.val ∧ x.val < b}`. -/
-lemma card_filter_fin_val_Ico {n a b : ℕ} (hbn : b ≤ n) :
-    (univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < b).card = b - a := by
-  rw [← Nat.card_Ico]
-  refine Finset.card_bij (fun x _ => x.val) ?_ ?_ ?_
-  · intro x hx
-    exact Finset.mem_Ico.mpr (Finset.mem_filter.mp hx).right
-  · intro x₁ _ x₂ _ h
-    exact Fin.ext h
-  · intro t ht
-    obtain ⟨hta, htb⟩ := Finset.mem_Ico.mp ht
-    exact ⟨⟨t, lt_of_lt_of_le htb hbn⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hta, htb⟩, rfl⟩
-
 /-- If `ℱ` is fully left-shifted and contains a `k`-set `A` supported on `{a, …, n - 1}`, then it
 contains the contiguous block `{a, …, a + k - 1}`. -/
 private lemma interval_mem_of_shifted {n a k : ℕ}
@@ -579,12 +566,12 @@ private lemma interval_mem_of_shifted {n a k : ℕ}
     have han : a ≤ n := le_trans (hmin x₀ hx₀) x₀.isLt.le
     have hsub : A ⊆ univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < n := fun x hx =>
       Finset.mem_filter.mpr ⟨Finset.mem_univ x, hmin x hx, x.isLt⟩
-    have hle := (Finset.card_le_card hsub).trans_eq (card_filter_fin_val_Ico le_rfl)
+    have hle := (Finset.card_le_card hsub).trans_eq (Fin.card_filter_val_Ico le_rfl)
     omega
   set I := univ.filter fun x : Fin n => a ≤ x.val ∧ x.val < a + k
   have hI_card : I.card = k := by
     simpa only [Nat.add_sub_cancel_left] using
-      card_filter_fin_val_Ico (n := n) (a := a) (b := a + k) hak
+      Fin.card_filter_val_Ico (n := n) (a := a) (b := a + k) hak
   suffices ∀ w : ℕ, ∀ B ∈ ℱ, B.card = k → (∀ x ∈ B, a ≤ x.val) → (∑ x ∈ B, x.val) ≤ w → I ∈ ℱ from
     this (∑ x ∈ A, x.val) A hA hAk hmin le_rfl
   intro w

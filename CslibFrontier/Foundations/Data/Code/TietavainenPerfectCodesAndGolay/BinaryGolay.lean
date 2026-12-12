@@ -19,6 +19,7 @@ public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.CharP.Pi
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
@@ -76,10 +77,6 @@ namespace Cslib.Code.TietavainenGolay
 open Finset
 
 /-! ### Extended Cyclic `[8, 4, 4]_2` Hamming Codes and Turyn's Construction -/
-
-private lemma zmod2_add_self {m : ℕ} (a : Fin m → ZMod 2) : a + a = 0 := by
-  funext i
-  exact CharTwo.add_self_eq_zero (a i)
 
 private lemma zmod2_dotProduct_eq_zero_iff {m : ℕ} (x y : Fin m → ZMod 2) :
     dotProduct x y = 0 ↔ 2 ∣ (univ.filter fun i : Fin m => x i ≠ 0 ∧ y i ≠ 0).card := by
@@ -790,12 +787,13 @@ private lemma extBinaryGolay24_wt4 : ∀ c ∈ extBinaryGolay24, 4 ∣ codeWordW
   have hmem12 : join3 a 0 a + join3 0 b b ∈ extBinaryGolay24 :=
     extBinaryGolay24.add_mem
       (join3_mem_extBinaryGolay24 (by simpa using ha)
-        (by simp [zmod2_add_self]) (by simp [zmod2_add_self]))
-      (join3_mem_extBinaryGolay24 (by simp [zmod2_add_self])
-        (by simpa using hb) (by simp [zmod2_add_self]))
+        (by simp [CharTwo.add_self_eq_zero]) (by simp [CharTwo.add_self_eq_zero]))
+      (join3_mem_extBinaryGolay24 (by simp [CharTwo.add_self_eq_zero])
+        (by simpa using hb) (by simp [CharTwo.add_self_eq_zero]))
   have hmem3 : join3 x x x ∈ extBinaryGolay24 :=
-    join3_mem_extBinaryGolay24 (by simp [zmod2_add_self]) (by simp [zmod2_add_self])
-      (by simpa [zmod2_add_self] using hx)
+    join3_mem_extBinaryGolay24 (by simp [CharTwo.add_self_eq_zero])
+      (by simp [CharTwo.add_self_eq_zero])
+      (by simpa [CharTwo.add_self_eq_zero] using hx)
   have ho123 : dotProduct (join3 a 0 a + join3 0 b b) (join3 x x x) = 0 :=
     (hdual _).mpr hmem3 _ hmem12
   rw [hsplit]
@@ -881,7 +879,7 @@ private lemma extBinaryGolay24_core : ExtBinaryGolayCore := by
     change slice1 (fun _ => 1) + slice2 (fun _ => 1) ∈ extCyclicHamming8 g1Bin ∧
       slice0 (fun _ => 1) + slice2 (fun _ => 1) ∈ extCyclicHamming8 g1Bin ∧
       slice0 (fun _ => 1) + slice1 (fun _ => 1) + slice2 (fun _ => 1) ∈ extCyclicHamming8 g2Bin
-    have h11 : (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) = 0 := zmod2_add_self _
+    have h11 : (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) = 0 := CharTwo.add_self_eq_zero _
     refine ⟨?_, ?_, ?_⟩
     · change (fun _ : Fin 8 => (1 : ZMod 2)) + (fun _ => 1) ∈ extCyclicHamming8 g1Bin
       rw [h11]
@@ -1045,7 +1043,7 @@ theorem extBinaryGolay24_properties [DecidablePred (· ∈ extBinaryGolay24)] :
   -- Complementing by the all-ones codeword pairs weight `w` with weight `24 - w`.
   let ones : Fin 24 → ZMod 2 := fun _ => 1
   have hones : ones ∈ extBinaryGolay24 := hcore.allOnes_mem
-  have hones_add : ones + ones = 0 := zmod2_add_self ones
+  have hones_add : ones + ones = 0 := CharTwo.add_self_eq_zero ones
   have hwt_add_ones : ∀ c : Fin 24 → ZMod 2, codeWordWeight (c + ones) = 24 - codeWordWeight c := by
     intro c
     have hsum : codeWordWeight (c + ones) + codeWordWeight c = 24 := by

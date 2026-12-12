@@ -18,6 +18,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.LloydRoots
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.CharP.Two
@@ -622,20 +623,6 @@ private lemma binary_roots_var_pair_sum {m e : ℕ} (he : 2 ≤ e) (hm : 2 * e +
     nlinarith [hv4]
   exact_mod_cast (hcast_L.trans hcast_R.symm)
 
-/-- Cardinality of the sub-interval `{k : Fin n | a ≤ k < b}` when `b ≤ n`. -/
-lemma card_fin_filter_Ico {n a b : ℕ} (hb : b ≤ n) :
-    (univ.filter fun k : Fin n => a ≤ k.val ∧ k.val < b).card = b - a := by
-  have hbij : (univ.filter fun k : Fin n => a ≤ k.val ∧ k.val < b).card = (Ico a b).card := by
-    refine Finset.card_bij (fun k _ => k.val) ?_ ?_ ?_
-    · intro k hk
-      exact Finset.mem_Ico.mpr (Finset.mem_filter.mp hk).right
-    · intro u _ v _ h
-      exact Fin.ext h
-    · intro t ht
-      rcases Finset.mem_Ico.mp ht with ⟨ht1, ht2⟩
-      exact ⟨⟨t, by omega⟩, Finset.mem_filter.mpr ⟨mem_univ _, ht1, ht2⟩, rfl⟩
-  rw [hbij, Nat.card_Ico]
-
 end DifferenceAndPairSums
 
 /-! ### Binary Krawtchouk Root-Gap Theorems and Length Lower Bound `6e + 5 ≤ n` -/
@@ -922,7 +909,7 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
     have hdiff_ge4 : ∀ i j : Fin e, i.val < j.val → 4 * (j.val - i.val) ≤ x j - x i := by
       intro i j hij
       have htel := sum_consec_diffs_eq hx_mono hij
-      have hcard := card_fin_filter_Ico (n := e - 1) (a := i.val) (b := j.val) (by omega)
+      have hcard := Fin.card_filter_val_Ico (n := e - 1) (a := i.val) (b := j.val) (by omega)
       have hsum4 : 4 * (j.val - i.val) ≤
           ∑ k ∈ (univ.filter fun k : Fin (e - 1) => i.val ≤ k.val ∧ k.val < j.val),
             (x ⟨k.val + 1, by omega⟩ - x ⟨k.val, by omega⟩) := by
@@ -961,7 +948,7 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
         simpa using Nat.pow_le_pow_left hg' 2
       · simp only [h1, ite_false]
         let seg : Finset (Fin (e - 1)) := univ.filter fun k => i.val ≤ k.val ∧ k.val < j.val
-        have hseg_card : seg.card = j.val - i.val := card_fin_filter_Ico (by omega)
+        have hseg_card : seg.card = j.val - i.val := Fin.card_filter_val_Ico (by omega)
         have hstep_lb : ∀ k ∈ seg,
             (if k ∈ B3 then 3 else 4) ≤ x ⟨k.val + 1, by omega⟩ - x ⟨k.val, by omega⟩ := by
           intro k _

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Binar
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.LloydRoots
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -160,7 +161,7 @@ private lemma binary_oddPart_pigeonhole {e k : ℕ} (he : 2 ≤ e) (hk : 1 ≤ k
               have hle2 : b j ≤ b i := hb_mono hj_le
               exact Finset.mem_filter.mpr ⟨mem_univ j, by omega⟩
             have hseg_card : seg.card = k + 1 := by
-              have h1 := card_fin_filter_Ico (n := e) (a := m - k) (b := m + 1) (by omega)
+              have h1 := Fin.card_filter_val_Ico (n := e) (a := m - k) (b := m + 1) (by omega)
               change seg.card = m + 1 - (m - k) at h1
               omega
             have hle_k := (Finset.card_le_card hseg_sub).trans (hb_count (b i))
