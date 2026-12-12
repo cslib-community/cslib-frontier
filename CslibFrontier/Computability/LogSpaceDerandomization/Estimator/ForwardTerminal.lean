@@ -25396,6 +25396,51 @@ noncomputable def systemWithNativeOperands (F : PairedTimeLayerFamily encA)
     (readOperands_inSpace N walk ζBits margin rate limit hlimit hlimitSize read
       (exactOrRecursive_inSpace F N scale _ (floorOrSupplied_inSpace b ηBits readValue hvalue)))
 
+/-- The native operand dispatcher is an instance of the shared arithmetic evaluator.
+Its reader preserves every state invariant preserved by the supplied recursive reader
+on legal groups. This lets clients use the shared evaluator's call meaning. -/
+theorem systemWithNativeOperands_eq_system (F : PairedTimeLayerFamily encA)
+    (l N rate walk ζBits margin scale b ηBits : ℕ) (limit : α → ℕ)
+    (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
+    (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
+    (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
+    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+      (encPair encDig encState) fun x =>
+        (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length) :
+    ∃ (reader : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+      (hreader : ComputableInSpace reader (encPair (encOperandRegisters m K) encA)
+        (encPair (encReply K) encState) fun x =>
+          (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length),
+      systemWithNativeOperands P F l N rate walk ζBits margin scale b ηBits
+        limit hlimit hlimitSize readValue hvalue = system P l N rate reader hreader ∧
+      ∀ (a : α) (Inv : ℕ × VertexMemory → Prop),
+        (∀ i s, i.forward.base.ValidGroup → Inv s → Inv (readValue ((i, s), a)).2) →
+        ∀ i s, i.forward.base.ValidGroup → Inv s → Inv (reader ((i, s), a)).2 := by
+  let value := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
+  let reader := readOperands N walk ζBits margin rate limit value
+  have space := readOperands_inSpace N walk ζBits margin rate limit hlimit hlimitSize value
+    (exactOrRecursive_inSpace F N scale _ (floorOrSupplied_inSpace b ηBits readValue hvalue))
+  refine ⟨reader, space, rfl, ?_⟩
+  intro a Inv stable i s valid live
+  have floorStable : Inv (floorOrSupplied b ηBits readValue ((i, s), a)).2 := by
+    dsimp only [floorOrSupplied]
+    split
+    · exact live
+    · exact stable i s valid live
+  have valueStable : Inv (value ((i, s), a)).2 := by
+    dsimp only [value, exactOrRecursive]
+    split
+    · exact live
+    · exact floorStable
+  change Inv (readOperands N walk ζBits margin rate limit value ((i, s), a)).2
+  cases h : operand i with
+  | none => simpa only [readOperands, h] using valueStable
+  | some bt =>
+    rcases bt with ⟨flag, place⟩
+    cases flag
+    · simpa only [readOperands, h] using live
+    · simpa only [readOperands, h] using valueStable
+
 private theorem parameters_of_owned_operand (l N rate : ℕ) {call : Call}
     (bit : Bool) (place : ℕ) (a : α) (parent : Frame P l N rate)
     (waiting : List (Frame P l N rate)) :
