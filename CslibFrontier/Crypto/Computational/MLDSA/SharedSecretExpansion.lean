@@ -32,7 +32,7 @@ namespace Cslib.Crypto.MLDSA.FIPS204
 open Cslib.Probability ExtendableOutput
 
 /-- The 32-byte public matrix seed `ρ` extracted from the first 32 bytes of `Xofs.expandKeySeed`. -/
-def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
+@[expose] def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
   fun i => ((H.expandKeySeed s seed).take 32)[i.val]!
 
 /-- The byte list of `matrixSeed` equals the first 32 bytes of `Xofs.expandKeySeed`. -/
@@ -44,7 +44,7 @@ theorem matrixSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
     getElem!_pos ((H.expandKeySeed s seed).take 32) i h2]
 
 /-- The 64-byte secret expansion seed `ρ'` extracted from bytes 32..95 of `Xofs.expandKeySeed`. -/
-def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
+@[expose] def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
   fun j => ((H.expandKeySeed s seed).drop 32)[j.val]!
 
 /-- The byte list of `expansionSeed` equals bytes 32..95 of `Xofs.expandKeySeed`. -/
@@ -125,14 +125,15 @@ structure SecretExpansionViews (s : Level) where
   pair : Option (MLDSA.PublicKey s.params)
 
 /-- Combine an expanded public matrix and parsed short secret vectors into an `MLDSA.PublicKey`. -/
-def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
+@[expose] def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly))) :
     Option (MLDSA.PublicKey s.params) := do
   let A ← matrix
   let (x, e) ← short
   return ⟨A, ModuleLWE.sample A x e⟩
 
-private theorem observe_generatedPair {s : Level} (matrix : Option (PublicMatrix s))
+/-- Observe the generated public key pair in the joint key generation game. -/
+theorem observe_generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)))
     (run : MLDSA.PublicKey s.params → Game) :
     ((generatedPair matrix short).map run).getD (PMF.pure false) =

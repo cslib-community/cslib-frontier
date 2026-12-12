@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
 public import CslibFrontier.Computability.Communication.Protocol
 import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Computability.Communication.Protocol.Depth
 
 /-!
 # Protocol depth bounds on the 1-partition number
@@ -115,10 +116,6 @@ private theorem partitionCoverNumberFun_congr_on {f g : X → Y → Bool} {A : S
     have hC' := isPartitionCoverFun_congr hfg hC
     exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
 
-private theorem depth_eq_zero_iff_exists_output {p : Protocol X Y Bool} :
-    p.depth = 0 ↔ ∃ b : Bool, p = Protocol.output b := by
-  cases p <;> simp
-
 private theorem partitionCoverNumberFun_swap_le {f : X → Y → Bool} {A : Set X} {B : Set Y} :
     partitionCoverNumberFun true (fun y x => f x y) B A ≤
       partitionCoverNumberFun true f A B := by
@@ -213,14 +210,18 @@ private theorem run_eq_false_of_depth_le_one_zeroRowCol {p : Protocol X Y Bool}
     exact hrow y₀ hy₀
   | alice send p₀ p₁ =>
     simp only [Protocol.depth_alice] at hp
-    obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-    obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
+    obtain ⟨b₀, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+      (show p₀.depth = 0 by omega)
+    obtain ⟨b₁, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+      (show p₁.depth = 0 by omega)
     intro x hx _ _
     simpa [Protocol.run_alice, Protocol.run_output] using hcol x hx
   | bob send p₀ p₁ =>
     simp only [Protocol.depth_bob] at hp
-    obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-    obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
+    obtain ⟨b₀, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+      (show p₀.depth = 0 by omega)
+    obtain ⟨b₁, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+      (show p₁.depth = 0 by omega)
     intro _ _ y hy
     simpa [Protocol.run_bob, Protocol.run_output] using hrow y hy
 
@@ -229,8 +230,10 @@ private theorem partitionCoverNumberFun_alice_depth_one {send : X → Bool}
     (hp : (Protocol.alice send p₀ p₁).depth ≤ 1) :
     partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run A B ≤ ((1 : ℕ) : ℕ∞) := by
   simp only [Protocol.depth_alice] at hp
-  obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-  obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
+  obtain ⟨b₀, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+    (show p₀.depth = 0 by omega)
+  obtain ⟨b₁, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp
+    (show p₁.depth = 0 by omega)
   exact partitionCoverNumberFun_alice_one
 
 private theorem partitionCoverNumberFun_alice_step_pow {d : ℕ} {send : X → Bool}

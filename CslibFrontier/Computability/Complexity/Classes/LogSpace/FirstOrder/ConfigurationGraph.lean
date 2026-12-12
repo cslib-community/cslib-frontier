@@ -119,23 +119,14 @@ noncomputable def nextFormula (lengthFormula : (language L).Formula (Fin 1))
     Formula.iInf fun i : Fin k => tapeFormula L (a.workTapes i)
       (X (.head i)) (X (.left i)) (X (.right i)) (Y (.head i)) (Y (.left i)) (Y (.right i))
 
-/-- Scanned input symbol `t.2.1` of a transition table entry `t`. -/
-abbrev instrInputSym (t : Instruction k State) : Option Bool := t.2.1
-
-/-- Scanned work-tape symbols `t.2.2.1` of a transition table entry `t`. -/
-abbrev instrWorkSyms (t : Instruction k State) : Fin k → Option Bool := t.2.2.1
-
-/-- Transition action `t.2.2.2` of a transition table entry `t`. -/
-abbrev instrAction (t : Instruction k State) : Action k Bool State := t.2.2.2
-
 /-- The registers `X` have the observations of the transition table entry `t`: its control
 state, the input symbol under the input head and the work-tape head symbols. -/
 noncomputable def matchFormula (inputFormula : Option Bool → (language L).Formula (Fin 1))
     (t : Instruction k State) (X : Register k → (language L).Term α) :
     (language L).Formula α :=
-  natEq L (stateCode (some t.1)) (X .control) ⊓
-    (inputFormula (instrInputSym t)).subst (fun _ => X .inputPos) ⊓
-    Formula.iInf fun i : Fin k => natEq L (symbolCode (instrWorkSyms t i)) (X (.head i))
+  natEq L (stateCode (some t.state)) (X .control) ⊓
+    (inputFormula t.input).subst (fun _ => X .inputPos) ⊓
+    Formula.iInf fun i : Fin k => natEq L (symbolCode (t.workTapes i)) (X (.head i))
 
 /-- **One step of the configuration graph on register tuples**: either `X` is halted and
 `Y = X`, or `X` has the observations of some transition table entry and `Y` is its successor. -/
@@ -146,7 +137,7 @@ noncomputable def stepFormula (inputFormula : Option Bool → (language L).Formu
       Formula.iInf fun i => (Y i).equal (X i)) ⊔
     Formula.iSup fun j : Fin (instructions ntm).length =>
       matchFormula L inputFormula ((instructions ntm).get j) X ⊓
-        nextFormula L lengthFormula (instrAction ((instructions ntm).get j)) X Y
+        nextFormula L lengthFormula ((instructions ntm).get j).action X Y
 
 /-- The registers `X` are the start registers of `ntm`. -/
 noncomputable def startFormula (ntm : MultiTapeNTM k Bool State)
@@ -258,11 +249,11 @@ theorem realize_matchFormula {inputFormula : Option Bool → (language L).Formul
     {w : List Bool} (hinput : ∀ s (a : Fin N), (inputFormula s).Realize ![a] ↔ inputAt w a.val = s)
     (t : Instruction k State) (X : Register k → (language L).Term α) (v : α → Fin N) :
     (matchFormula L inputFormula t X).Realize v ↔
-      ((X .control).realize v).val = stateCode (some t.1) ∧
-        inputAt w ((X .inputPos).realize v).val = instrInputSym t ∧
-        ∀ i, ((X (.head i)).realize v).val = symbolCode (instrWorkSyms t i) := by
-  have hsubst : Formula.Realize ((inputFormula t.2.1).subst fun _ => X .inputPos) v ↔
-      (inputFormula t.2.1).Realize ![(X .inputPos).realize v] :=
+      ((X .control).realize v).val = stateCode (some t.state) ∧
+        inputAt w ((X .inputPos).realize v).val = t.input ∧
+        ∀ i, ((X (.head i)).realize v).val = symbolCode (t.workTapes i) := by
+  have hsubst : Formula.Realize ((inputFormula t.input).subst fun _ => X .inputPos) v ↔
+      (inputFormula t.input).Realize ![(X .inputPos).realize v] :=
     (BoundedFormula.realize_subst (tf := fun _ => X .inputPos)).trans
       (iff_of_eq (congrArg (BoundedFormula.Realize _ · default)
         (funext fun i => by rw [Fin.fin_one_eq_zero i]; rfl)))
@@ -287,7 +278,7 @@ theorem realize_stepFormula {inputFormula : Option Bool → (language L).Formula
   · rintro ⟨j, ⟨hc, hs, hh⟩, hY⟩
     exact ⟨_, _, _, _, (mem_instructions ntm _).mp (List.get_mem _ j), hc, hs, hh, hY⟩
   · rintro ⟨q, s, heads, a, ha, hc, hs, hh, hY⟩
-    obtain ⟨j, hj⟩ := List.mem_iff_get.mp ((mem_instructions ntm (q, s, heads, a)).mpr ha)
+    obtain ⟨j, hj⟩ := List.mem_iff_get.mp ((mem_instructions ntm ⟨q, s, heads, a⟩).mpr ha)
     exact ⟨j, by rw [hj]; exact ⟨⟨hc, hs, hh⟩, hY⟩⟩
 
 /-- The start formula holds exactly of the start registers. -/

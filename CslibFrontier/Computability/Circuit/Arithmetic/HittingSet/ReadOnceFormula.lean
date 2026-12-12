@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
+public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.Formula
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Lagrange
@@ -28,15 +29,14 @@ base case of `0`-justified hardness of representation after [ShpilkaVolkovich201
 Rather than duplicating arithmetic formula syntax, a read-once arithmetic formula is defined
 directly as a `Formula (arithSignature F) n` satisfying `Formula.IsReadOnce` (i.e.,
 `Formula.DecomposesOver (fun _ => True) fun i => {i}`), reusing `Formula.DecomposesOver`,
-`Formula.gate₂`, `supportInterpretation`, and `Formula.arithPoly` from
-`CslibFrontier.Computability.Circuit.DecomposableFormula` and
+`Formula.gate₂`, `supportInterpretation`, `Formula.varSupport`, and `Formula.arithPoly` from
+`CslibFrontier.Computability.Circuit.DecomposableFormula`,
+`CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.Formula`, and
 `CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound`, and reusing
 `IsHittingSet` from `CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Formula.varSupport`: structural input support of a formula via
-  `supportInterpretation`.
 * `Cslib.Circuits.Formula.IsReadOnce`: read-once decomposability predicate on arithmetic formulas
   `Formula (arithSignature F) n`.
 * `Cslib.Circuits.Formula.svRank`: Horton–Strahler rank on `Formula (arithSignature F) n`
@@ -131,28 +131,10 @@ section ReadOnceDefs
 
 /-! ### 1. Read-once predicate, Horton–Strahler rank, syntactic derivative, and white-box PIT -/
 
-/-- Structural input support of a formula: the finset of input indices appearing at its leaves,
-computed via `supportInterpretation`. -/
-abbrev Formula.varSupport {σ : Signature} {n : ℕ} (Φ : Formula σ n) : Finset (Fin n) :=
-  Φ.eval (supportInterpretation σ n) fun i => {i}
-
 private theorem Formula.varSupport_gate {σ : Signature} {n : ℕ} (op : σ.Op)
     (args : Fin (σ.Arity op) → Formula σ n) :
     (Formula.gate op args).varSupport = Finset.univ.biUnion fun a => (args a).varSupport :=
   rfl
-
-/-- The structural input support of a binary gate is the union of its children's supports. -/
-theorem Formula.varSupport_gate₂ {σ : Signature} {n : ℕ} (op : σ.Op) (hop : σ.Arity op = 2)
-    (Φ₁ Φ₂ : Formula σ n) :
-    (Formula.gate₂ op hop Φ₁ Φ₂).varSupport = Φ₁.varSupport ∪ Φ₂.varSupport := by
-  have h : ∀ {k : ℕ} (hk : k = 2),
-      (Finset.univ.biUnion fun a : Fin k => ![Φ₁.varSupport, Φ₂.varSupport] (a.cast hk)) =
-        Φ₁.varSupport ∪ Φ₂.varSupport := by
-    intro k hk
-    subst hk
-    ext i
-    simp [Fin.exists_fin_two]
-  simpa only [Formula.varSupport, Formula.eval_gate₂, supportInterpretation] using h hop
 
 /-- A read-once arithmetic formula: an arithmetic formula whose addition and multiplication gates
 both have pairwise disjoint variable supports
