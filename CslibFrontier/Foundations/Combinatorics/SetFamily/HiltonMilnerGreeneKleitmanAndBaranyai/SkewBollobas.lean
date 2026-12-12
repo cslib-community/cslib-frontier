@@ -22,24 +22,9 @@ public import Mathlib.Order.Defs.LinearOrder
 
 import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.LeftShifting
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Finset.SDiff
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
-import Mathlib.LinearAlgebra.ExteriorAlgebra.OfAlternating
 import Mathlib.LinearAlgebra.ExteriorPower.Basis
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -140,28 +125,18 @@ nonzero determinant. -/
 private lemma exists_row_submatrix_det_ne_zero {K m : ℕ} (B : Matrix (Fin K) (Fin m) ℚ)
     (hcol : LinearIndependent ℚ fun j : Fin m => fun i : Fin K => B i j) :
     ∃ f₀ : Fin m → Fin K, (B.submatrix f₀ id).det ≠ 0 := by
-  have hcol' : LinearIndependent ℚ B.col := hcol
-  have hspan : Submodule.span ℚ (Set.range B.row) = ⊤ :=
-    Submodule.eq_top_of_finrank_eq <| by
-      rw [B.finrank_span_range_row, ← B.finrank_span_range_col,
-        finrank_span_eq_card hcol', Module.finrank_pi, Fintype.card_fin]
-  obtain ⟨s, hs_sub, hs_sp, hs_li⟩ := exists_linearIndependent ℚ (Set.range B.row)
-  rw [hspan] at hs_sp
-  let _ : Fintype s := ((Set.finite_range _).subset hs_sub).fintype
-  let b := Module.Basis.mk hs_li (by rw [Subtype.range_coe_subtype, Set.ofPred_mem_eq, hs_sp])
-  have hcard_s : Fintype.card s = m := by
-    simpa [Module.finrank_pi] using (Module.finrank_eq_card_basis b).symm
-  let e : Fin m ≃ s := (Fintype.equivFinOfCardEq hcard_s).symm
-  choose f₀ hf₀ using fun r : Fin m => hs_sub (e r).property
-  refine ⟨f₀, fun hdet0 => ?_⟩
-  have hli_rows : LinearIndependent ℚ (B.submatrix f₀ id).row := by
-    convert hs_li.comp e e.injective using 1
-    exact funext hf₀
-  obtain ⟨w, hw_ne, hw0⟩ := (Matrix.exists_mulVec_eq_zero_iff (M := (B.submatrix f₀ id)ᵀ)).mpr
-    (by rwa [Matrix.det_transpose])
-  exact hw_ne (funext (Fintype.linearIndependent_iff.mp hli_rows w (by
-    ext j
-    simpa [Matrix.mulVec, dotProduct, mul_comm] using congrFun hw0 j)))
+  have hrank : B.rank = m := by
+    rw [← B.finrank_span_range_col, finrank_span_eq_card (show LinearIndependent ℚ B.col from hcol),
+      Fintype.card_fin]
+  obtain ⟨r, c, _, hc, hdet⟩ := B.exists_submatrix_det_ne_zero
+  let e : Fin B.rank ≃ Fin m :=
+    Equiv.ofBijective c ((Fintype.bijective_iff_injective_and_card c).mpr ⟨hc, by simp [hrank]⟩)
+  refine ⟨r ∘ e.symm, ?_⟩
+  have hsub : B.submatrix (r ∘ e.symm) id = (B.submatrix r c).submatrix e.symm e.symm := by
+    ext i j
+    change B (r (e.symm i)) j = B (r (e.symm i)) (e (e.symm j))
+    rw [Equiv.apply_symm_apply]
+  rwa [hsub, Matrix.det_submatrix_equiv_self]
 
 /-- **Kronecker Generic Rational Projection:** given a finite family of full-column-rank
 `K × m` rational matrices `B p`, there exists an `m × K` rational matrix `π` such that
@@ -611,14 +586,8 @@ theorem sum_choose_le_of_skew_card_inter_gt {ι : Type u} {α : Type v} [Fintype
     (V p.fst).prod (coordSubspace ((univ \ p.snd.down.val).map (castD p.fst)))
   have hfinrank_prod (A₁ : Submodule ℚ (Fin N → ℚ)) (S : Finset (Fin m)) :
       Module.finrank ℚ ↥(A₁.prod (coordSubspace S)) = Module.finrank ℚ A₁ + S.card := by
-    let e : ↥(A₁.prod (coordSubspace S)) ≃ₗ[ℚ] ↥A₁ × ↥(coordSubspace S) :=
-      { toFun := fun x => (⟨x.val.fst, x.property.left⟩, ⟨x.val.snd, x.property.right⟩)
-        invFun := fun p => ⟨(p.fst.val, p.snd.val), p.fst.property, p.snd.property⟩
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl
-        map_add' := fun _ _ => rfl
-        map_smul' := fun _ _ => rfl }
-    rw [e.finrank_eq, Module.finrank_prod, finrank_coordSubspace]
+    rw [(Submodule.prodEquiv A₁ (coordSubspace S)).finrank_eq, Module.finrank_prod,
+      finrank_coordSubspace]
   have hUt_fr (p : J) : Module.finrank ℚ (Utilde p) = a' := by
     rw [hfinrank_prod, Finset.card_map, (Finset.mem_powersetCard.mp p.snd.down.property).right]
     have := hda_eq p.fst

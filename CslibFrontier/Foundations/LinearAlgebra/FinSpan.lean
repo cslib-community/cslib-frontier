@@ -24,7 +24,7 @@ concrete subspaces of `Fin m → K`:
 2. **Upper-triangular linear-independence criteria**
    (`Cslib.LinearAlgebra.linearIndependent_of_upperTriangular`,
    `Cslib.LinearAlgebra.linearIndependent_of_pivot`, `Cslib.LinearAlgebra.finrank_eq_of_pivot`):
-   a linearly ordered family admitting strictly upper-triangular dual linear functionals
+   a linearly ordered family admitting triangular dual linear functionals with nonzero diagonal
    (`φ i (v i) ≠ 0` and `φ i (v j) = 0` for `i < j`) over a ring without zero divisors is
    linearly independent; specializing to coordinate projections yields the pivot criterion for
    `b : Fin k → (Fin m → K)` and certifies `finrank K U = k`.
