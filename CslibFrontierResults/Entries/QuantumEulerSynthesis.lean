@@ -42,14 +42,20 @@ register_result "dawson-nielsen-su2-balanced-commutator" where
   topic := "quantum information"
   sources := [
     { paper := DawsonNielsen2006,
-      theorem := "Balanced commutators in SU(2)",
-      locator := "Section 4.1 (arXiv:quant-ph/0505030v2, submit-qic-v2.tex)" }
+      theorem := "Section 4.1, Balanced commutators in SU(2) (Eqs. 10–13)",
+      locator := "arXiv:quant-ph/0505030v2 (2005-08-23, SHA-256 4cd7033b), §4.1 pp. 8–9" }
   ]
   theorems := [
     Cslib.Quantum.Synthesis.su2_commutator_factor,
     Cslib.Quantum.Synthesis.norm_rotAxis_sub_one
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against DawsonNielsen2006 arXiv:quant-ph/0505030v2 \
+    (https://arxiv.org/pdf/quant-ph/0505030v2.pdf, 2005-08-23, 15 pp., SHA-256 4cd7033b, \
+    §4.1 pp. 8–9, Eqs. 10–13). Checked norm_rotAxis_sub_one, su2_commutator_factor, rotAxis, \
+    and Matrix.Norms.L2Operator scope; published QIC 6(1):81–95 (2006) pagination was not \
+    inspected."
   scope := "Under Mathlib's ℓ² operator norm (Matrix.Norms.L2Operator), norm_rotAxis_sub_one \
     proves ‖rotAxis n hn θ - 1‖ = 2 |sin(θ / 4)|, and su2_commutator_factor proves that every \
     U : Cslib.Quantum.Gate 1 with det U = 1 factors as U = V W V† W† with V, W ∈ SU(2) and \
@@ -68,7 +74,13 @@ register_result "exact-quantum-ket-bra-compilation" where
     Cslib.Quantum.FiniteField.compileExactQuantumCircuit,
     Cslib.Quantum.FiniteField.compileExactQuantumCircuit_normalized
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent faithfulness and non-vacuity audit of original library result by \
+    reviewer-t1-1c-shard3 on 2026-12-11 (not human review). Checked compileExactQuantumCircuit, \
+    compileExactQuantumCircuit_normalized, projProb, activeWires, multiQubitCount, \
+    compiledKetBraNetwork, Loopless, MaxDegreeLE, toMultigraph_compiledKetBraNetwork_eq, and \
+    checked non-vacuous test witnesses (p = 0, p = 1 with α = 1/2 over cliffordToF17, and \
+    r = 0) in CslibFrontierTests/Computability/Circuit/Quantum/FiniteField/KetBraCompilation.lean."
   scope := "Original library infrastructure compiling any exact or uniformly postselected quantum \
     circuit Q : Cslib.Quantum.Circuit (n + m) with gate arities ≤ r (1 ≤ r), entries in a \
     conjugate-closed subring R ⊆ ℂ, disjoint output/postselection wires \
@@ -76,7 +88,7 @@ register_result "exact-quantum-ket-bra-compilation" where
     loopless sparse doubled ket–bra Boolean tensor network N over K with at most \
     r * s₂ + (ℓ + p) active qubits, at most (3 * r + 2) * s₂ + 3 * (ℓ + p) vertices, at most \
     4 * r * s₂ + 2 * (ℓ + p) edges, MaxDegreeLE (2 * r), input/target/homomorphism-independent \
-    multigraph, and contraction π α * [y = f x] (and normalized indicator [y = f x] over any \
-    field K when π α ≠ 0). Non-vacuous witnesses for p = 0, p = 1 (α = 1/2 over cliffordToF17), \
-    and the r = 0 degree boundary are checked in \
+    multigraph (via toMultigraph_compiledKetBraNetwork_eq), and contraction π α * [y = f x] \
+    (and normalized indicator [y = f x] over any field K when π α ≠ 0). Non-vacuous witnesses \
+    for p = 0, p = 1 (α = 1/2 over cliffordToF17), and the r = 0 degree boundary are checked in \
     CslibFrontierTests/Computability/Circuit/Quantum/FiniteField/KetBraCompilation.lean."

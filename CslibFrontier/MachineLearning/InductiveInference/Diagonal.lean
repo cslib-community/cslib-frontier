@@ -304,9 +304,11 @@ private theorem computablePred_resp {f g : β → ℕ} (hf : Computable f) (hg :
 private theorem computablePred_removed {f g h : β → ℕ} (hf : Computable f) (hg : Computable g)
     (hh : Computable h) : ComputablePred fun q ↦ Removed (f q) (g q) (h q) :=
   have hdiv : Computable fun q ↦ h q / 2 := Primrec.nat_div.to_comp.comp hh (Computable.const 2)
-  ((ComputablePred.eq (Primrec.nat_mod.to_comp.comp hh (Computable.const 2))
-    (Computable.const 1)).and <| (ComputablePred.nat_lt (Computable.const 0) hdiv).and <|
-      (ComputablePred.nat_le hdiv hg).and (computablePred_resp hf hdiv)).of_eq fun _ ↦ Iff.rfl
+  (ForMathlib.ComputablePred.and
+    (ComputablePred.eq (Primrec.nat_mod.to_comp.comp hh (Computable.const 2)) (Computable.const 1))
+    (ForMathlib.ComputablePred.and (ComputablePred.nat_lt (Computable.const 0) hdiv)
+      (ForMathlib.ComputablePred.and (ComputablePred.nat_le hdiv hg)
+        (computablePred_resp hf hdiv)))).of_eq fun _ ↦ Iff.rfl
 
 /-- `diagonalFamily` is uniformly decidable. -/
 theorem uniformlyDecidable_diagonalFamily : UniformlyDecidable diagonalFamily := by
@@ -318,14 +320,18 @@ theorem uniformlyDecidable_diagonalFamily : UniformlyDecidable diagonalFamily :=
   have hx : Computable fun p : ℕ × (ℕ × ℕ) ↦ p.2.2 := Computable.snd.comp Computable.snd
   have hc : ComputablePred fun p : ℕ × (ℕ × ℕ) ↦
       0 < p.1.unpair.2 ∧ Resp p.1.unpair.1 (p.1.unpair.2 - 1) :=
-    (ComputablePred.nat_lt (Computable.const 0)
-      (Computable.snd.comp (Computable.unpair.comp Computable.fst))).and
+    ForMathlib.ComputablePred.and
+      (ComputablePred.nat_lt (Computable.const 0)
+        (Computable.snd.comp (Computable.unpair.comp Computable.fst)))
       (computablePred_resp he hk)
-  refine ((ComputablePred.eq (Computable.fst.comp Computable.snd) he).and <|
-    (hc.imp <| (ComputablePred.eq hx (Primrec.nat_add.to_comp.comp
-      (Primrec.nat_mul.to_comp.comp (Computable.const 2) hk) (Computable.const 2))).not.and
-      (computablePred_removed he hk hx).not).and
-    (hc.not.imp (computablePred_removed he hx hx).not)).of_eq fun p ↦ ?_
+  refine (ForMathlib.ComputablePred.and
+    (ComputablePred.eq (Computable.fst.comp Computable.snd) he) <|
+    ForMathlib.ComputablePred.and
+      (hc.imp <| ForMathlib.ComputablePred.and
+        (ComputablePred.eq hx (Primrec.nat_add.to_comp.comp
+          (Primrec.nat_mul.to_comp.comp (Computable.const 2) hk) (Computable.const 2))).not
+        (computablePred_removed he hk hx).not)
+      (hc.not.imp (computablePred_removed he hx hx).not)).of_eq fun p ↦ ?_
   unfold diagonalFamily
   split_ifs with h <;> simp [h, top, lower]
 

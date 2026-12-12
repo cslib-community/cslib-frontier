@@ -48,21 +48,15 @@ def filledEdgeComplex : AbstractSimplicialComplex (Fin 2) where
 
 /-- `filledEdgeComplex` is Whitehead-collapsible via the free-face pair `({1}, {0, 1})`. -/
 theorem filledEdgeComplex_whiteheadCollapsible : filledEdgeComplex.WhiteheadCollapsible := by
-  let V0 : AbstractSimplicialComplex (Fin 2) :=
-    ⟨{∅, {0}}, Finset.mem_insert_self ∅ {{0}}, fun {σ τ} hτ hστ => by
-      rcases Finset.mem_insert.1 hτ with rfl | hτ'
-      · rw [Finset.subset_empty.1 hστ]; exact Finset.mem_insert_self ∅ _
-      · rw [Finset.mem_singleton.1 hτ'] at hστ
-        rcases Finset.subset_singleton_iff.1 hστ with rfl | rfl
-        · exact Finset.mem_insert_self ∅ _
-        · exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩
-  refine WhiteheadCollapsible.collapse (Δ' := V0) (σ := {1}) (τ := {0, 1}) ?_ ?_
-    (WhiteheadCollapsible.vertex (0 : Fin 2))
-  · refine ⟨by decide, by decide, by decide, by decide, by decide, ?_⟩
-    have hall : ∀ η ∈ filledEdgeComplex.faces, ({1} : Finset (Fin 2)) ⊂ η → η = {0, 1} := by
-      decide
-    exact hall
-  · decide
+  refine WhiteheadCollapsible.collapse (Δ' := singleVertex (0 : Fin 2)) (σ := {1}) (τ := {0, 1})
+    ?_ (by decide) (WhiteheadCollapsible.vertex (0 : Fin 2))
+  exact
+    { mem_left := by decide
+      mem_right := by decide
+      nonempty := by decide
+      ssubset := by decide
+      card_sdiff := by decide
+      unique_coface := by decide }
 
 /-- Collapsibility of `filledEdgeComplex` forces `χ̃ = 0`, `β̃_k = 0` over `ZMod 2` and `ℚ`, and
 chain nilpotence `∂₀ * ∂₁ = 0`. -/
@@ -157,7 +151,9 @@ theorem wedgeCircleSphereComplex_witness :
     wedgeCircleSphereComplex_reducedBetti_two ℚ,
     not_whiteheadCollapsible_wedgeCircleSphereComplex,
     decisionTree_complexity_eq_card_of_reducedBetti_pos (ZMod 2)
-      (by rw [wedgeCircleSphereComplex_reducedBetti_one (ZMod 2)]; norm_num)⟩
+      (by
+        rw [wedgeCircleSphereComplex_reducedBetti_one (ZMod 2)]
+        norm_num)⟩
 
 /-- Per-input evasiveness on a concrete decision tree computing
 `wedgeCircleSphereComplex.outsideIndicator`. -/

@@ -68,8 +68,6 @@ from an arbitrary inverse-polynomial gap `c(n) - s(n) ≥ 1 / poly(n)` is not fo
 
 ## Main results
 
-* `Cslib.Quantum.UniformVerifierFamily.witnessLength_strongAmplify`: the witness length is
-  strictly preserved.
 * `Cslib.Quantum.UniformVerifierFamily.acceptProb_strongAmplify_le`,
   `Cslib.Quantum.UniformVerifierFamily.exists_one_sub_le_acceptProb_strongAmplify`: witness-
   preserving `(8 / 9) ^ r(n)` soundness and completeness amplification.
@@ -288,37 +286,37 @@ private def answerQubit (n m R : ℕ) : ℕ :=
 /-- Step 0: copy the `n` classical input bits `0, …, n - 1` into read-only copy ancillas
 `m, …, m + n - 1`. -/
 private def copyInCodes (n m : ℕ) : List GateCode :=
-  (List.range n).map fun i => (false, m + i, [i])
+  (List.range n).map fun i => ⟨false, m + i, [i]⟩
 
 /-- Forward pass of the uniform-in-`n` `Π₀` zero-test: computes into `scrStart n m + m` whether
 every qubit `j < n` matches `copy_j` (`m + j`) and every ancilla `n + p ≤ j < m` is `false`,
 restoring qubits `0, …, m - 1` immediately at each step `j` and never touching witness qubits
 `n, …, n + p - 1`. -/
 private def zeroTestFwd (n p m : ℕ) : List GateCode :=
-  (false, scrStart n m, []) ::
+  ⟨false, scrStart n m, []⟩ ::
     (List.range m).flatMap fun j =>
       if j < n then
-        [(false, j, [m + j]),
-         (false, j, []),
-         (false, scrStart n m + j + 1, [scrStart n m + j, j]),
-         (false, j, []),
-         (false, j, [m + j])]
+        [⟨false, j, [m + j]⟩,
+         ⟨false, j, []⟩,
+         ⟨false, scrStart n m + j + 1, [scrStart n m + j, j]⟩,
+         ⟨false, j, []⟩,
+         ⟨false, j, [m + j]⟩]
       else if j < n + p then
-        [(false, scrStart n m + j + 1, [scrStart n m + j])]
+        [⟨false, scrStart n m + j + 1, [scrStart n m + j]⟩]
       else
-        [(false, j, []),
-         (false, scrStart n m + j + 1, [scrStart n m + j, j]),
-         (false, j, [])]
+        [⟨false, j, []⟩,
+         ⟨false, scrStart n m + j + 1, [scrStart n m + j, j]⟩,
+         ⟨false, j, []⟩]
 
 /-- Even-step coherent `Π₀` measurement circuit: toggles record qubit `rec` iff the `0, …, m - 1`
 block lies in `Im(Π₀)`, leaving all other qubits (including the `m + 1` scratch qubits) restored. -/
 private def evenStepCodes (n p m rec : ℕ) : List GateCode :=
-  zeroTestFwd n p m ++ [(false, rec, [scrStart n m + m])] ++ (zeroTestFwd n p m).reverse
+  zeroTestFwd n p m ++ [⟨false, rec, [scrStart n m + m]⟩] ++ (zeroTestFwd n p m).reverse
 
 /-- Odd-step coherent `Π₁` measurement circuit: runs `gs`, toggles `rec` on acceptance qubit `0`,
 and uncomputes `gs.reverse`. -/
 private def oddStepCodes (gs : List GateCode) (rec : ℕ) : List GateCode :=
-  gs ++ [(false, rec, [0])] ++ gs.reverse
+  gs ++ [⟨false, rec, [0]⟩] ++ gs.reverse
 
 /-- All `2 R` alternating coherent measurements in `R` pairs
 `(oddStepCodes (2 j), evenStepCodes (2 j + 1))`. -/
@@ -330,7 +328,7 @@ private def altCodes (n p m R : ℕ) (gs : List GateCode) : List GateCode :=
 transforms `(a_0, …, a_{k-1})` into `(transitionBits a 0, …, transitionBits a (k - 1))`. -/
 private def parityCodes (recBase k : ℕ) : List GateCode :=
   ((List.range (k - 1)).reverse).flatMap fun t =>
-    [(false, recBase + t + 1, [recBase + t]), (false, recBase + t + 1, [])]
+    [⟨false, recBase + t + 1, [recBase + t]⟩, ⟨false, recBase + t + 1, []⟩]
 
 /-- Classical post-processing circuit (`parityCodes`, `Counter.codes`, and `swapCodes`) reading
 the `2 * R` record bits, testing whether strictly more than `R` transitions match, and swapping
@@ -390,19 +388,19 @@ private theorem classicalRun_update_of_avoid {W : ℕ} {gs : List GateCode} {q :
     rw [hstep, ih fun g' hg' => h g' (List.mem_cons_of_mem _ hg')]
 
 /-- Conjugated-CNOT lemma: for any classical circuit `gs` that neither reads nor writes `rec`,
-`gs ++ [(false, rec, [ans])] ++ gs.reverse` leaves every qubit except `rec` unchanged and flips
+`gs ++ [⟨false, rec, [ans]⟩] ++ gs.reverse` leaves every qubit except `rec` unchanged and flips
 `rec` iff `readBit (classicalRun gs X) ans = true`. -/
 private theorem classicalRun_conj_cnot {W : ℕ} {gs : List GateCode} {rec ans : ℕ}
     (hgs : IsClassical W gs) (hrec : rec < W)
     (havoid : ∀ g ∈ gs, g.target ≠ rec ∧ rec ∉ g.controls) (X : Fin W → Bool) :
-    classicalRun (gs ++ [(false, rec, [ans])] ++ gs.reverse) X =
+    classicalRun (gs ++ [⟨false, rec, [ans]⟩] ++ gs.reverse) X =
       Function.update X ⟨rec, hrec⟩ (X ⟨rec, hrec⟩ ^^ readBit (classicalRun gs X) ans) := by
   rw [classicalRun_append, classicalRun_append, classicalRun_cons, classicalRun_nil]
   set Y := classicalRun gs X
   have hYrec : Y ⟨rec, hrec⟩ = X ⟨rec, hrec⟩ := by
     have := readBit_classicalRun_of_forall_ne (fun g hg => (havoid g hg).1) X
     simpa [Y, readBit_of_lt _ hrec] using this
-  have hstep : classicalStep (false, rec, [ans]) Y =
+  have hstep : classicalStep ⟨false, rec, [ans]⟩ Y =
       Function.update Y ⟨rec, hrec⟩ (X ⟨rec, hrec⟩ ^^ readBit Y ans) := by
     simp [classicalStep, hrec, hYrec]
   rw [hstep, classicalRun_update_of_avoid
@@ -464,10 +462,10 @@ private theorem isClassical_evenStepCodes {n p m rec W : ℕ}
 private theorem readBit_classicalRun_zeroBitCheck {W k src dst : ℕ}
     (hk : k < W) (hdst : dst < W) (hk_ne_dst : k ≠ dst) (hsrc_ne_k : src ≠ k)
     (Y : Fin W → Bool) (q : ℕ) :
-    readBit (classicalRun [(false, k, []), (false, dst, [src, k]), (false, k, [])] Y) q =
+    readBit (classicalRun [⟨false, k, []⟩, ⟨false, dst, [src, k]⟩, ⟨false, k, []⟩] Y) q =
       if q = dst then readBit Y dst ^^ (readBit Y src && !readBit Y k) else readBit Y q := by
-  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, GateCode.target_mk,
-    GateCode.controls_mk, List.all_cons, List.all_nil, Bool.and_true]
+  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep,
+    List.all_cons, List.all_nil, Bool.and_true]
   by_cases hqd : q = dst
   · subst hqd
     simp only [↓reduceIte, hk_ne_dst.symm, false_and, decide_false, Bool.xor_false, hdst, and_self,
@@ -482,21 +480,21 @@ private theorem readBit_classicalRun_eqBitCheck {W k r src dst : ℕ}
     (hk : k < W) (hdst : dst < W) (hk_ne_dst : k ≠ dst) (hr_ne_k : r ≠ k)
     (hr_ne_dst : r ≠ dst) (hsrc_ne_k : src ≠ k) (Y : Fin W → Bool) (q : ℕ) :
     readBit (classicalRun
-      [(false, k, [r]), (false, k, []), (false, dst, [src, k]), (false, k, []),
-        (false, k, [r])] Y) q =
+      [⟨false, k, [r]⟩, ⟨false, k, []⟩, ⟨false, dst, [src, k]⟩, ⟨false, k, []⟩,
+        ⟨false, k, [r]⟩] Y) q =
       if q = dst then readBit Y dst ^^ (readBit Y src && !(readBit Y k ^^ readBit Y r))
       else readBit Y q := by
   have hsplit :
-      ([(false, k, [r]), (false, k, []), (false, dst, [src, k]), (false, k, []),
-          (false, k, [r])] : List GateCode) =
-        [(false, k, [r])] ++ [(false, k, []), (false, dst, [src, k]), (false, k, [])] ++
-          [(false, k, [r])] := rfl
+      ([⟨false, k, [r]⟩, ⟨false, k, []⟩, ⟨false, dst, [src, k]⟩, ⟨false, k, []⟩,
+          ⟨false, k, [r]⟩] : List GateCode) =
+        [⟨false, k, [r]⟩] ++ [⟨false, k, []⟩, ⟨false, dst, [src, k]⟩, ⟨false, k, []⟩] ++
+          [⟨false, k, [r]⟩] := rfl
   rw [hsplit, classicalRun_append, classicalRun_append, classicalRun_cons, classicalRun_nil,
     readBit_classicalStep]
-  simp only [GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil, Bool.and_true,
+  simp only [List.all_cons, List.all_nil, Bool.and_true,
     readBit_classicalRun_zeroBitCheck hk hdst hk_ne_dst hsrc_ne_k]
-  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, GateCode.target_mk,
-    GateCode.controls_mk, List.all_cons, List.all_nil, Bool.and_true, hr_ne_dst, hr_ne_k,
+  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep,
+    List.all_cons, List.all_nil, Bool.and_true, hr_ne_dst, hr_ne_k,
     hk_ne_dst.symm, hsrc_ne_k, hk, ↓reduceIte, false_and, decide_false,
     Bool.false_and, Bool.xor_false, and_self, decide_true, Bool.true_and]
   by_cases hqd : q = dst
@@ -519,14 +517,14 @@ private theorem readBit_classicalRun_zeroTestFwd {n p m W : ℕ}
         (j < n → readBit X j = readBit X (m + j)) ∧
         (n + p ≤ j → readBit X j = false)) := by
   let zGate (j : ℕ) : List GateCode :=
-    [(false, j, []), (false, scrStart n m + j + 1, [scrStart n m + j, j]), (false, j, [])]
+    [⟨false, j, []⟩, ⟨false, scrStart n m + j + 1, [scrStart n m + j, j]⟩, ⟨false, j, []⟩]
   let stepJ (j : ℕ) : List GateCode :=
-    if j < n then [(false, j, [m + j])] ++ zGate j ++ [(false, j, [m + j])]
-    else if j < n + p then [(false, scrStart n m + j + 1, [scrStart n m + j])]
+    if j < n then [⟨false, j, [m + j]⟩] ++ zGate j ++ [⟨false, j, [m + j]⟩]
+    else if j < n + p then [⟨false, scrStart n m + j + 1, [scrStart n m + j]⟩]
     else zGate j
   suffices hinv : ∀ k ≤ m,
       let Y := classicalRun ((List.range k).flatMap stepJ)
-        (classicalStep (false, scrStart n m, []) X)
+        (classicalStep ⟨false, scrStart n m, []⟩ X)
       (∀ q < scrStart n m, readBit Y q = readBit X q) ∧
       (∀ t, k < t → t ≤ m → readBit Y (scrStart n m + t) = false) ∧
       readBit Y (scrStart n m + k) =
@@ -545,7 +543,7 @@ private theorem readBit_classicalRun_zeroTestFwd {n p m W : ℕ}
         show readBit X (scrStart n m) = false by simpa using hscr 0 (Nat.zero_le m)]⟩
   | succ k ih =>
     obtain ⟨hkeep, hzero, hcur⟩ := ih (by omega)
-    set Y := classicalRun ((List.range k).flatMap stepJ) (classicalStep (false, scrStart n m, []) X)
+    set Y := classicalRun ((List.range k).flatMap stepJ) (classicalStep ⟨false, scrStart n m, []⟩ X)
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, classicalRun_append]
     have hk_lt_scr : k < scrStart n m := by
       unfold scrStart
@@ -586,8 +584,7 @@ private theorem readBit_classicalRun_zeroTestFwd {n p m W : ℕ}
     · by_cases h2 : k < n + p
       · refine hstep_of true (fun q => ?_) (by simp [h1, show ¬ (n + p ≤ k) by omega])
         simp only [stepJ, h1, h2, ↓reduceIte, classicalRun_cons, classicalRun_nil,
-          readBit_classicalStep, GateCode.target_mk, GateCode.controls_mk, List.all_cons,
-          List.all_nil, Bool.and_true]
+          readBit_classicalStep, List.all_cons, List.all_nil, Bool.and_true]
         by_cases hq : q = scrStart n m + k + 1
         · subst hq
           simp [hscrk1_lt]
@@ -758,7 +755,7 @@ private theorem eval_oddStepCodes_embedState {n p m R : ℕ} (hm0 : 0 < m)
     have := readBit_tailWithRecord_rec_ge (n := n) (m := m) (W := W) (x := x) a le_rfl
     simpa [Y, rec, readBit_of_lt _ hrec] using this
   have hgs_rev : ∀ g ∈ gs.reverse, WellFormed m g := fun g hg => hgs g (List.mem_reverse.mp hg)
-  have hcnot_cl : IsClassical W [(false, rec, [0])] := by
+  have hcnot_cl : IsClassical W [⟨false, rec, [0]⟩] := by
     intro g hg
     obtain rfl := List.mem_singleton.mp hg
     refine ⟨rfl, ?_⟩
@@ -773,14 +770,14 @@ private theorem eval_oddStepCodes_embedState {n p m R : ℕ} (hm0 : 0 < m)
     simp only [sub_apply, one_apply_eq_self, add_sub_cancel]
   have hcnot_action (v : Qubits m) (b : Bool)
       (hv : ∀ u : Fin m → Bool, v.ofLp u ≠ 0 → u ⟨0, hm0⟩ = b) :
-      Circuit.eval (Circuit.ofCodes W [(false, rec, [0])])
+      Circuit.eval (Circuit.ofCodes W [⟨false, rec, [0]⟩])
         (embedState (blockEmb 0 hm) Y v) =
       embedState (blockEmb 0 hm) (Function.update Y ⟨rec, hrec⟩ b) v := by
     refine eval_classical_embedState_of_forall hcnot_cl Y _ v fun u hvu => ?_
     rw [classicalRun_cons, classicalRun_nil]
     have hout_bit : readBit (glue (blockEmb 0 hm) u Y) 0 = b := by
       rw [readBit_glue_blockEmb_zero hm hm0 u Y, hv u hvu]
-    change classicalStep (false, rec, [0]) (glue (blockEmb 0 hm) u Y) =
+    change classicalStep ⟨false, rec, [0]⟩ (glue (blockEmb 0 hm) u Y) =
       glue (blockEmb 0 hm) u (Function.update Y ⟨rec, hrec⟩ b)
     apply funext_readBit
     intro c
@@ -998,26 +995,26 @@ private theorem classicalRun_copyInCodes {n p m W : ℕ} (hnp : n + p ≤ m) (hW
         (tailWithRecord n m W x Fin.elim0) := by
   intro hm hnpW
   have hnodup : ((copyInCodes n m).map fun g => g.target).Nodup := by
-    simp only [copyInCodes, List.map_map, Function.comp_def, GateCode.target_mk]
+    simp only [copyInCodes, List.map_map, Function.comp_def]
     exact List.nodup_range.map fun a b h => by omega
   have hdisj : ∀ g ∈ copyInCodes n m, ∀ g' ∈ copyInCodes n m, g.target ∉ g'.controls := by
     intro g hg g' hg'
     simp only [copyInCodes, List.mem_map, List.mem_range] at hg hg'
     obtain ⟨i, hi, rfl⟩ := hg
     obtain ⟨i', hi', rfl⟩ := hg'
-    simp only [GateCode.target_mk, GateCode.controls_mk, List.mem_singleton]
+    simp only [List.mem_singleton]
     omega
   have hlt : ∀ g ∈ copyInCodes n m, g.target < W := by
     intro g hg
     simp only [copyInCodes, List.mem_map, List.mem_range] at hg
     obtain ⟨i, hi, rfl⟩ := hg
-    simp only [GateCode.target_mk]
+    dsimp only
     omega
   have hnot_target (c : ℕ) (hc : c < m ∨ m + n ≤ c) : ∀ g ∈ copyInCodes n m, g.target ≠ c := by
     intro g hg
     simp only [copyInCodes, List.mem_map, List.mem_range] at hg
     obtain ⟨i, hi, rfl⟩ := hg
-    simp only [GateCode.target_mk]
+    dsimp only
     omega
   apply funext_readBit
   intro c
@@ -1042,15 +1039,14 @@ private theorem classicalRun_copyInCodes {n p m W : ℕ} (hnp : n + p ≤ m) (hW
   · rw [readBit_glue_of_forall_ne _ _ _ (blockEmb_zero_val_ne hm (not_lt.mp hc))]
     by_cases hcp : c < m + n
     · have hi : c - m < n := by omega
-      have hmem : ((false, m + (c - m), [c - m]) : GateCode) ∈ copyInCodes n m := by
+      have hmem : (⟨false, m + (c - m), [c - m]⟩ : GateCode) ∈ copyInCodes n m := by
         simp only [copyInCodes, List.mem_map, List.mem_range]
         exact ⟨c - m, hi, rfl⟩
       have hread := readBit_classicalRun_of_mem hlt hnodup hdisj
         (glue (blockEmb n hnpW) z (inputState W x)) hmem
       have hcm : m + (c - m) = c := by omega
       rw [hcm] at hread
-      simp only [GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil,
-        Bool.and_true] at hread
+      simp only [List.all_cons, List.all_nil, Bool.and_true] at hread
       rw [hread,
         readBit_glue_of_forall_ne _ _ _ (blockEmb_val_ne_of_not_mem hnpW (by omega)),
         readBit_glue_of_forall_ne _ _ _ (blockEmb_val_ne_of_not_mem hnpW (by omega)),
@@ -1100,7 +1096,7 @@ private theorem readBit_classicalRun_parityCodes {recBase k W : ℕ} (hW : recBa
     ∀ t : Fin k, readBit (classicalRun (parityCodes recBase k) X) (recBase + t.val) =
       transitionBits (fun i : Fin k => readBit X (recBase + i.val)) t := by
   let pairG (t : ℕ) : List GateCode :=
-    [(false, recBase + t + 1, [recBase + t]), (false, recBase + t + 1, [])]
+    [⟨false, recBase + t + 1, [recBase + t]⟩, ⟨false, recBase + t + 1, []⟩]
   suffices h : ∀ s ≤ k - 1,
       let Z := classicalRun (((List.range s).reverse).flatMap pairG) X
       (∀ q, (q < recBase + 1 ∨ recBase + s + 1 ≤ q) → readBit Z q = readBit X q) ∧
@@ -1127,14 +1123,12 @@ private theorem readBit_classicalRun_parityCodes {recBase k W : ℕ} (hW : recBa
     set X1 := classicalRun (pairG s) X
     have hX1_ne (q : ℕ) (hq : q ≠ recBase + s + 1) : readBit X1 q = readBit X q := by
       simp only [X1, pairG, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-        GateCode.target_mk, GateCode.controls_mk, hq, false_and, decide_false, Bool.false_and,
-        Bool.xor_false]
+        hq, false_and, decide_false, Bool.false_and, Bool.xor_false]
     have hX1_eq : readBit X1 (recBase + s + 1) =
         (readBit X (recBase + s + 1) == readBit X (recBase + s)) := by
       have hlt : recBase + s + 1 < W := by omega
       simp only [X1, pairG, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-        GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil, Bool.and_true,
-        hlt, and_self, decide_true, Bool.true_and]
+        List.all_cons, List.all_nil, Bool.and_true, hlt, and_self, decide_true, Bool.true_and]
       cases readBit X (recBase + s + 1) <;> cases readBit X (recBase + s) <;> rfl
     have hkeep_s (q : ℕ) (hq : q < recBase + 1 ∨ recBase + s + 1 ≤ q) :
         readBit (classicalRun (((List.range s).reverse).flatMap pairG) X1) q = readBit X1 q := by

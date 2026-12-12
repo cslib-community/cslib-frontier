@@ -239,18 +239,21 @@ private theorem card_filter_lt_abs_le {α : Type*} [Fintype α] [DecidableEq α]
   have hTS (f : α → Bool) : (T ∩ {x | f x = true}).ncard = #{x ∈ R | f x = true} := by
     rw [ncard_eq_toFinset_card']
     exact congrArg Finset.card (Finset.ext fun x => by simp [R])
-  calc (#{f : α → Bool | b * T.ncard < |((T ∩ {x | f x = true}).ncard : ℝ) - T.ncard / 2|} : ℝ)
-      ≤ #{f : α → Bool | b * #R ≤ |(#{x ∈ R | f x = true} : ℝ) - #R / 2|} :=
-        Nat.cast_le.mpr (Finset.card_le_card fun f hf => by
-          simpa only [mem_filter, Finset.mem_univ, true_and, ← hTS, ← hT] using
-            (mem_filter.mp hf).2.le)
-    _ ≤ 2 * 2 ^ Fintype.card α * exp (-(2 * (b * #R) ^ 2 / #R)) :=
-        BitString.card_filter_le_abs_card_filter_sub_half_le R (by positivity)
-    _ = 2 * 2 ^ Fintype.card α * exp (-(2 * b ^ 2 * T.ncard)) := by
-        rw [hT]
-        rcases eq_or_ne (#R : ℝ) 0 with h | h
-        · simp [h]
-        · congr 3
+  rcases R.eq_empty_or_nonempty with hR | hR
+  · simp only [hT, hTS, hR, Finset.card_empty, Nat.cast_zero, mul_zero, zero_div, sub_zero,
+      Finset.filter_empty, abs_zero, lt_self_iff_false, Finset.filter_false]
+    positivity
+  · calc (#{f : α → Bool | b * T.ncard < |((T ∩ {x | f x = true}).ncard : ℝ) - T.ncard / 2|} : ℝ)
+        ≤ #{f : α → Bool | b * #R ≤ |(#{x ∈ R | f x = true} : ℝ) - #R / 2|} :=
+          Nat.cast_le.mpr (Finset.card_le_card fun f hf => by
+            simpa only [mem_filter, Finset.mem_univ, true_and, ← hTS, ← hT] using
+              (mem_filter.mp hf).2.le)
+      _ ≤ 2 * 2 ^ Fintype.card α * exp (-(2 * (b * #R) ^ 2 / #R)) :=
+          BitString.card_filter_le_abs_card_filter_sub_half_le R hR (by positivity)
+      _ = 2 * 2 ^ Fintype.card α * exp (-(2 * b ^ 2 * T.ncard)) := by
+          rw [hT]
+          have h : (#R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hR.card_pos.ne'
+          congr 3
           field_simp
 
 variable [Fintype ι]

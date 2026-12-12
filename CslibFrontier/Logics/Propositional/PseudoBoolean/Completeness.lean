@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPla
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupRefutation
 public import Mathlib.Data.List.MinMax
-import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
 import Mathlib.Data.Set.Finite.List
 import Batteries.Data.List.Pairwise
 
@@ -544,8 +543,9 @@ private theorem exists_runTop_solx {F : List PBConstr} {Pres vs : List ℕ}
   | [], s, hs, _, _ => ⟨s, runTop_nil .., hs, rfl, fun _ h => ⟨h, by simp⟩⟩
   | σ :: σs, s, hs, hσs, hnd => by
     set ρ := solutionOf vs σ
-    have hproj : proj Pres (assignOf ρ) = proj Pres σ :=
-      List.map_congr_left fun x hx => assignOf_solutionOf (hP x hx)
+    have hproj : proj Pres (assignOf ρ) = proj Pres σ := by
+      rw [proj, proj]
+      exact List.map_congr_left fun x hx => assignOf_solutionOf (hP x hx)
     set s₁ : State := { (s.log F none ρ).addCore (exclusion Pres ρ) with
       logged := cube Pres [] ρ :: s.logged }
     have hsol : solves ρ (s.db.map (·.2)) = true := by
@@ -586,15 +586,20 @@ private theorem exists_sols_of_projections {F : List PBConstr} {Pres : List ℕ}
       ∃ σs : List (ℕ → Bool), σs.map (proj Pres) = ls ∧ ∀ σ ∈ σs, ∀ c ∈ F, c.Holds σ
   | [], _ => ⟨[], rfl, by simp⟩
   | l :: ls, h => by
-    obtain ⟨σ, hσ, rfl⟩ := h l (List.mem_cons_self ..)
+    have hl := h l (List.mem_cons_self ..)
+    rw [projections_def] at hl
+    obtain ⟨σ, hσ, rfl⟩ := hl
     obtain ⟨σs, hσs, hall⟩ := exists_sols_of_projections ls fun l hl =>
       h l (List.mem_cons_of_mem _ hl)
     exact ⟨σ :: σs, by rw [List.map_cons, hσs], List.forall_mem_cons.2 ⟨hσ, hall⟩⟩
 
 /-- The projections of the solutions of a formula to a preserved set are finitely many. -/
 theorem finite_projections (F : List PBConstr) (Pres : List ℕ) :
-    (projections F Pres).Finite :=
-  (List.finite_length_eq Bool Pres.length).subset fun _ ⟨_, _, h⟩ => h ▸ List.length_map _
+    (projections F Pres).Finite := by
+  rw [projections_def]
+  exact (List.finite_length_eq Bool Pres.length).subset fun _ ⟨_, _, h⟩ => by
+    subst h
+    simp [proj]
 
 /-- After `solx` logs the full assignments of solutions with distinct projections, which are all
 the projections of solutions, the state is refutable, with the conclusion
@@ -613,7 +618,10 @@ private theorem exists_refutable_solx {F : List PBConstr} {Pres vs : List ℕ}
     (fun σ hσ => allHold_initDb (hσs σ hσ)) hnd
   refine ⟨s', hrun, hs'.idOk, hs'.vars, fun ⟨τ, hτ⟩ => ?_, fun _ _ q hq => ?_⟩
   · obtain ⟨hτ₀, hτσs⟩ := hexcl τ hτ
-    obtain ⟨σ, hσ, he⟩ := List.mem_map.1 (hall _ ⟨τ, holds_of_allHold_initDb hτ₀, rfl⟩)
+    have hmem : proj Pres τ ∈ projections F Pres := by
+      rw [projections_def]
+      exact ⟨τ, holds_of_allHold_initDb hτ₀, rfl⟩
+    obtain ⟨σ, hσ, he⟩ := List.mem_map.1 (hall _ hmem)
     exact hτσs σ hσ he.symm
   · have hlen' : logCount s'.logged = σs.length := by
       simpa [s₀, State.init, logCount] using hlen
@@ -707,7 +715,8 @@ theorem exists_mem_assignments (σ : ℕ → Bool) :
     refine ⟨Function.update τ x (σ x), List.mem_flatMap.2 ⟨τ, hτ, ?_⟩, fun y hy => ?_⟩
     · cases σ x <;> simp
     · by_cases hyx : y = x
-      · subst hyx; simp
+      · subst hyx
+        simp
       · rw [Function.update_of_ne hyx]
         exact hag y ((List.mem_cons.1 hy).resolve_left hyx)
 
@@ -849,7 +858,9 @@ theorem checkRed_enumerate (F : List PBConstr) (Pres : List ℕ) :
   have hP : ∀ x ∈ Pres, x ∈ vs := fun x hx => List.mem_dedup.2 (List.mem_append_right _ hx)
   have hsub : ∀ σ ∈ σs, σ ∈ solutionsOn F vs := fun σ hσ => List.pwFilter_subset _ hσ
   have hF : ∀ c ∈ F, c.vars ⊆ vs := vars_subset_dedup (List.subset_append_left _ _)
-  have hall : ∀ l ∈ projections F Pres, l ∈ σs.map (proj Pres) := fun l ⟨τ, hτ, hl⟩ => by
+  have hall : ∀ l ∈ projections F Pres, l ∈ σs.map (proj Pres) := fun l hl => by
+    rw [projections_def] at hl
+    obtain ⟨τ, hτ, hl⟩ := hl
     obtain ⟨τ', hτ', hag⟩ := exists_mem_solutionsOn hF hτ
     have hl' : proj Pres τ' = l := hl ▸ proj_eq_iff.2 fun v hv => hag v (hP v hv)
     by_contra hne

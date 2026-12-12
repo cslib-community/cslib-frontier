@@ -209,11 +209,6 @@ theorem isSpiky_submatrix {m n m' n' K : Type*} [Mul K] [Zero K] {A : Matrix m n
   obtain ⟨S, rfl⟩ := hA
   exact ⟨S.submatrix f g, S.toMatrix_submatrix f g⟩
 
-/-- The **spiky rank** `Matrix.spikyRank A` over `K` is the least `k : ℕ` such that `A` is a sum
-of `k` spiky matrices. -/
-noncomputable def spikyRank {m n K : Type*} [AddCommMonoid K] [Mul K] (A : Matrix m n K) : ℕ :=
-  sInf {k : ℕ | ∃ S : Fin k → SpikyMatrix m n K, (∑ t, (S t).toMatrix) = A}
-
 private theorem exists_rowwise_spikyDecomp {m n K : Type*} [NonAssocSemiring K] [Fintype m]
     (A : Matrix m n K) :
     ∃ S : Fin (Fintype.card m) → SpikyMatrix m n K, (∑ t, (S t).toMatrix) = A := by
@@ -231,21 +226,31 @@ private theorem exists_rowwise_spikyDecomp {m n K : Type*} [NonAssocSemiring K] 
     simp only [hne, ite_false, one_ne_zero, zero_mul]
   · exact fun h => absurd (Finset.mem_univ _) h
 
-private theorem spikyRank_set_nonempty {m n K : Type*} [NonAssocSemiring K] [Finite m]
+private theorem exists_spikyDecomp {m n K : Type*} [NonAssocSemiring K] [Finite m]
     (A : Matrix m n K) :
-    {k : ℕ | ∃ S : Fin k → SpikyMatrix m n K, (∑ t, (S t).toMatrix) = A}.Nonempty := by
+    ∃ k : ℕ, ∃ S : Fin k → SpikyMatrix m n K, (∑ t, (S t).toMatrix) = A := by
   have := Fintype.ofFinite m
   exact ⟨Fintype.card m, exists_rowwise_spikyDecomp A⟩
 
-theorem spikyRank_le_of_sum_eq {m n K : Type*} [AddCommMonoid K] [Mul K] {A : Matrix m n K}
+open Classical in
+/-- The **spiky rank** `Matrix.spikyRank A` over `K` is the least `k : ℕ` such that `A` is a sum
+of `k` spiky matrices. The `[NonAssocSemiring K]` and `[Finite m]` hypotheses guarantee that every
+matrix admits a finite row-wise spiky decomposition (`exists_spikyDecomp_of_spikyRank_eq`). -/
+noncomputable def spikyRank {m n K : Type*} [NonAssocSemiring K] [Finite m]
+    (A : Matrix m n K) : ℕ :=
+  Nat.find (exists_spikyDecomp A)
+
+open Classical in
+theorem spikyRank_le_of_sum_eq {m n K : Type*} [NonAssocSemiring K] [Finite m] {A : Matrix m n K}
     {k : ℕ} (S : Fin k → SpikyMatrix m n K) (hS : (∑ t, (S t).toMatrix) = A) :
     A.spikyRank ≤ k :=
-  Nat.sInf_le ⟨S, hS⟩
+  Nat.find_min' (exists_spikyDecomp A) ⟨S, hS⟩
 
+open Classical in
 theorem exists_spikyDecomp_of_spikyRank_eq {m n K : Type*} [NonAssocSemiring K] [Finite m]
     (A : Matrix m n K) :
     ∃ S : Fin A.spikyRank → SpikyMatrix m n K, (∑ t, (S t).toMatrix) = A :=
-  Nat.sInf_mem (spikyRank_set_nonempty A)
+  Nat.find_spec (exists_spikyDecomp A)
 
 theorem exists_spikyDecomp_of_spikyRank_le {m n K : Type*} [NonAssocSemiring K] [Finite m]
     {A : Matrix m n K} {r : ℕ} (hr : A.spikyRank ≤ r) :
@@ -267,11 +272,11 @@ theorem exists_spikyDecomp_of_spikyRank_le {m n K : Type*} [NonAssocSemiring K] 
     simp only [S, Fin.coe_castLEEmb, Fin.val_castLE, u.isLt, dite_true, Fin.eta]
 
 @[simp]
-theorem spikyRank_zero {m n K : Type*} [NonAssocSemiring K] :
+theorem spikyRank_zero {m n K : Type*} [NonAssocSemiring K] [Finite m] :
     (0 : Matrix m n K).spikyRank = 0 :=
   Nat.eq_zero_of_le_zero <| spikyRank_le_of_sum_eq Fin.elim0 (by simp)
 
-theorem spikyRank_le_one_of_isSpiky {m n K : Type*} [AddCommMonoid K] [Mul K]
+theorem spikyRank_le_one_of_isSpiky {m n K : Type*} [NonAssocSemiring K] [Finite m]
     {A : Matrix m n K} (hA : IsSpiky A) : A.spikyRank ≤ 1 := by
   obtain ⟨S, rfl⟩ := hA
   exact spikyRank_le_of_sum_eq (fun _ => S) (by simp)
@@ -293,7 +298,7 @@ theorem spikyRank_one_le {m K : Type*} [Semiring K] [DecidableEq m] [Finite m] :
     (1 : Matrix m m K).spikyRank ≤ 1 :=
   spikyRank_le_one_of_isSpiky isSpiky_one
 
-theorem spikyRank_const_le {m n K : Type*} [AddCommMonoid K] [Mul K] (c d : K) :
+theorem spikyRank_const_le {m n K : Type*} [NonAssocSemiring K] [Finite m] (c d : K) :
     (Matrix.of fun (_ : m) (_ : n) => c * d).spikyRank ≤ 1 :=
   spikyRank_le_one_of_isSpiky (isSpiky_const c d)
 
@@ -339,7 +344,7 @@ theorem spikyRank_sub_le {m n K : Type*} [Ring K] [Finite m]
   rw [sub_eq_add_neg, ← spikyRank_neg B]
   exact spikyRank_add_le A (-B)
 
-private theorem spikyRank_transpose_le {m n K : Type*} [CommSemiring K] [Finite m]
+private theorem spikyRank_transpose_le {m n K : Type*} [CommSemiring K] [Finite m] [Finite n]
     (A : Matrix m n K) : Aᵀ.spikyRank ≤ A.spikyRank := by
   obtain ⟨S, hS⟩ := exists_spikyDecomp_of_spikyRank_eq A
   refine spikyRank_le_of_sum_eq (fun t => (S t).transpose) ?_
@@ -356,7 +361,7 @@ theorem spikyRank_le_card_cols {m n K : Type*} [CommSemiring K] [Finite m] [Fint
   rw [← spikyRank_transpose]
   exact spikyRank_le_card_rows Aᵀ
 
-theorem spikyRank_submatrix_le {m n m' n' K : Type*} [NonAssocSemiring K] [Finite m]
+theorem spikyRank_submatrix_le {m n m' n' K : Type*} [NonAssocSemiring K] [Finite m] [Finite m']
     (A : Matrix m n K) (f : m' → m) (g : n' → n) :
     (A.submatrix f g).spikyRank ≤ A.spikyRank := by
   obtain ⟨S, hS⟩ := exists_spikyDecomp_of_spikyRank_eq A

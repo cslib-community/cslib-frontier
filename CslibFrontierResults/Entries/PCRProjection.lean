@@ -72,7 +72,8 @@ register_result "pcr-tseitin-linear-degree" where
     2 * 9, forcing d ≥ 12), and n = 36001 are verified in \
     CslibFrontierTests/ProofComplexity/PCRProjection.lean."
   scope := "Over every field K with (2 : K) ≠ 0, any degree-d PCR refutation of the Tseitin \
-    formula on a connected multigraph satisfies minBalancedCut ends ≤ 2 * d (Ben-Sasson–Wigderson \
+    formula on a connected multigraph with at least two vertices satisfies \
+    minBalancedCut ends ≤ 2 * d (Ben-Sasson–Wigderson \
     expansion form, lifted from Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree via \
     exact-degree RefutableInDegree.of_pcr). Applying this to Multigraph.exists_expander yields, \
     for every n ≥ 2, an unsatisfiable CNF on m ≤ 120 * n variables with at most 2 ^ 120 * n \

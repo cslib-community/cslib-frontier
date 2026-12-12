@@ -410,7 +410,7 @@ Definition 4, pp. 8–9): every uniform classical strict-PPT `WordPreimageInvert
 
 /-- Word-level preimage simulatability (`PS`) distinguisher: queries the `Unit` oracle for an
 encoded `(y, xOpt)` pair and outputs a Boolean bit. -/
-abbrev WordPSDistinguisher := ℕ → List Bool → WordOracleComp Unit Bool
+abbrev WordPSDistinguisher := ℕ → List Bool → FunctionOracleComp Unit Bool
 
 /-- Typed view of a `WordPSDistinguisher` at parameter `n`, encoding oracle answers `(y, xOpt)` via
 `encProd encBits (encSilentOption encBits)`. -/
@@ -828,10 +828,6 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
         (encBitString (saltLen n) r, (tbl y).map Subtype.val))).2 = true
   rw [hdec_eq]
   exact wordCheck_clipPreimageWord_of_invertCorrect sys hcorr n hkeys y htbl
-
-private theorem parseSaltedSigWord_snd_eq_decode (sLen : ℕ) (w : List Bool) :
-    (parseSaltedSigWord sLen w).2 = (decodeSaltedSig sLen w).2 :=
-  rfl
 
 /-- Clipping an optional word preimage and projecting `Subtype.val` is the identity when its
 payload length is at most `bound`. -/

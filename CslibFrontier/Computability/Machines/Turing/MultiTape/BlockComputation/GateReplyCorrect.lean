@@ -28,7 +28,7 @@ open Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed Cslib.BitString
 private theorem resolve_eq_walk {k q : ℕ} (σ : ℕ)
     (path : List (Fin (k * 3 + 1))) :
     Descending.resolve (BlockComputation.child (scheduleOfNat k q σ)) q path =
-      ImplicitPath.walk k (σ, q, path.map Fin.val) := by
+      ImplicitPath.walk k ⟨σ, q, path.map Fin.val⟩ := by
   have hnext : Descending.next (BlockComputation.child (scheduleOfNat k q σ)) =
       BlockComputation.child (scheduleOfNat k q σ) :=
     funext fun | 0 => rfl | _ + 1 => funext fun _ => by simp [Descending.next]
@@ -42,7 +42,7 @@ theorem nodeAt_eq_gate {k q s : ℕ} {Q : Type}
     (encodedTree (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ) e).nodeAt path =
       .gate (codeGate (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ)
         (Encoding.encode e) (Encoding.decode e)
-        (ImplicitPath.walk k (σ, q, path.map Fin.val))) := by
+        (ImplicitPath.walk k ⟨σ, q, path.map Fin.val⟩)) := by
   rw [encodedTree, tree, Descending.nodeAt_tree]
   simp only [Descending.lookup, hdepth, ↓reduceIte, resolve_eq_walk, Descending.paddedGate]
   split_ifs with hz

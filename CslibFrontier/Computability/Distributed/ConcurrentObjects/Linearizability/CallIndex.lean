@@ -54,21 +54,6 @@ theorem mem_of_mem_complete [DecidableEq P] {M : History P Op Resp} {e : Event P
       · exact List.mem_cons_of_mem _ (ih hm)
     | resp _ _ _ => exact List.mem_cons.mpr ((List.mem_cons.mp hm).imp_right ih)
 
-/-- Prefix closure of `IsSequential` under `++`. -/
-theorem isSequential_append_left :
-    ∀ {L₁ L₂ : History P Op Resp}, IsSequential (L₁ ++ L₂) → IsSequential L₁
-  | [], _, _ | [.inv _ _ _], _, _ => trivial
-  | [.resp _ _ _], [], h | [.resp _ _ _], _ :: _, h
-  | .resp _ _ _ :: _ :: _, _, h | .inv _ _ _ :: .inv _ _ _ :: _, _, h => False.elim h
-  | .inv _ _ _ :: .resp _ _ _ :: _, _, h => ⟨h.1, h.2.1, isSequential_append_left h.2.2⟩
-
-/-- Completed `OpCall`s followed by a single pending invocation form a sequential history. -/
-theorem isSequential_flatMap_toEvents_append_inv (cs : List (OpCall P Op Resp)) (p : P) (x : Obj)
-    (op : Op x) : IsSequential (cs.flatMap OpCall.toEvents ++ [.inv p x op]) := by
-  induction cs with
-  | nil => trivial
-  | cons _ _ ih => exact ⟨rfl, rfl, ih⟩
-
 /-- `complete` drops a trailing pending invocation after a list of completed `OpCall`s. -/
 theorem complete_flatMap_append_inv [DecidableEq P] (cs : List (OpCall P Op Resp)) (q : P)
     (y : Obj) (op : Op y) :
@@ -98,6 +83,13 @@ theorem isCompletedOp_complete_iff [DecidableEq P] {M : History P Op Resp} (hwf 
   have hev := (complete_isSequential (hwf e.proc)).2
   rw [List.length_append] at hlen
   omega
+
+/-- If `complete M` is equivalent to `S` and `M` is well-formed, then `M` and `S` have the same
+completed operations. -/
+theorem isCompletedOp_iff_of_equivalent_complete [DecidableEq P] {M S : History P Op Resp}
+    (hwf : WellFormed M) (heq : Equivalent (complete M) S) (e : OpId P) :
+    IsCompletedOp M e ↔ IsCompletedOp S e :=
+  (isCompletedOp_complete_iff hwf e).symm.trans (heq.isCompletedOp_iff e)
 
 /-- Any sequential history equivalent to `complete H` (for well-formed `H`) has even length. -/
 theorem even_length_of_equivalent_complete [DecidableEq P] {H S : History P Op Resp}

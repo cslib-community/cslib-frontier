@@ -31,7 +31,9 @@ The symmetric box instance (`PMF.boxReject`) specializes this rejection argument
 `y` is uniform in the integer box `[-γ, γ]^ι` and the shift `v` has sup norm at most `β ≤ γ`.
 The accepted values are then uniform on `[-(γ - β), γ - β]^ι`, the acceptance probability is
 exactly `((2 (γ - β) + 1) / (2 γ + 1)) ^ |ι|`, and the abort probability is at most
-`2 |ι| β / (2 γ + 1)`. Unlike the discrete-Gaussian version, every statement is exact.
+`2 |ι| β / (2 γ + 1)`. When `γ < β`, the inner acceptance box is empty and `PMF.boxReject`
+unconditionally aborts (`PMF.boxReject_of_lt`). Unlike the discrete-Gaussian version, every
+statement is exact.
 
 ## Main definitions
 
@@ -218,12 +220,19 @@ section Box
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Rejection sampling in integer boxes: draw `y` uniformly from `[-γ, γ]^ι`, and keep `y + v`
-only when it lies in `[-(γ - β), γ - β]^ι`. -/
+only when `β ≤ γ` and it lies in `[-(γ - β), γ - β]^ι`. When `γ < β`, the inner acceptance box is
+empty and the sampler unconditionally aborts. -/
 noncomputable def boxReject (ι : Type*) [Fintype ι] [DecidableEq ι] (γ β : ℕ) (v : ι → ℤ) :
     PMF (Option (ι → ℤ)) :=
-  shiftReject (intBox ι γ) (intBox ι (γ - β)) (intBox_nonempty γ) v
+  shiftReject (intBox ι γ) (if β ≤ γ then intBox ι (γ - β) else ∅) (intBox_nonempty γ) v
 
 variable {γ β : ℕ} {v : ι → ℤ}
+
+/-- When `γ < β`, the inner acceptance box is empty and box rejection sampling unconditionally
+aborts. -/
+theorem boxReject_of_lt (h : γ < β) : boxReject ι γ β v = PMF.pure none := by
+  simp only [boxReject, shiftReject, Nat.not_le.mpr h, ↓reduceIte, Finset.notMem_empty]
+  exact PMF.map_const _ none
 
 /-- The ratio of the box sizes is the acceptance probability. -/
 private theorem card_div_card_intBox (γ β : ℕ) :
@@ -241,26 +250,36 @@ theorem boxReject_apply_some (hβ : β ≤ γ) (hv : v ∈ intBox ι β) (z : ι
     boxReject ι γ β v (some z) =
       ((2 * (γ - β) + 1 : ℕ) / (2 * γ + 1 : ℝ≥0∞)) ^ Fintype.card ι *
         uniformOfFinset (intBox ι (γ - β)) (intBox_nonempty _) z := by
-  rw [boxReject, shiftReject_apply_some_eq_mul (fun _ hz => sub_mem_intBox hβ hz hv),
-    card_div_card_intBox]
+  simp only [boxReject, hβ, ↓reduceIte]
+  rw [shiftReject_apply_some_eq_mul (fun _ hz => sub_mem_intBox hβ hz hv), card_div_card_intBox]
 
 /-- **Box rejection sampling, aborts.** If `‖v‖∞ ≤ β ≤ γ`, the sampler aborts with probability
 exactly `1 - ((2 (γ - β) + 1) / (2 γ + 1)) ^ |ι|`. -/
 theorem boxReject_apply_none (hβ : β ≤ γ) (hv : v ∈ intBox ι β) :
     boxReject ι γ β v none =
       1 - ((2 * (γ - β) + 1 : ℕ) / (2 * γ + 1 : ℝ≥0∞)) ^ Fintype.card ι := by
-  rw [boxReject, shiftReject_apply_none (fun _ hz => sub_mem_intBox hβ hz hv),
-    card_div_card_intBox]
+  simp only [boxReject, hβ, ↓reduceIte]
+  rw [shiftReject_apply_none (fun _ hz => sub_mem_intBox hβ hz hv), card_div_card_intBox]
 
 /-- The law of box rejection sampling is the same for all shifts of sup norm at most `β`. -/
 theorem boxReject_eq {v' : ι → ℤ} (hβ : β ≤ γ) (hv : v ∈ intBox ι β) (hv' : v' ∈ intBox ι β) :
-    boxReject ι γ β v = boxReject ι γ β v' :=
-  shiftReject_eq (fun _ hz => sub_mem_intBox hβ hz hv) (fun _ hz => sub_mem_intBox hβ hz hv')
+    boxReject ι γ β v = boxReject ι γ β v' := by
+  simp only [boxReject, hβ, ↓reduceIte]
+  exact shiftReject_eq (fun _ hz => sub_mem_intBox hβ hz hv) (fun _ hz => sub_mem_intBox hβ hz hv')
 
-/-- Accepted values lie in the inner box. -/
+/-- Any accepted value witnesses that the acceptance box is nonempty (`β ≤ γ`). -/
+theorem le_of_some_mem_support_boxReject {z : ι → ℤ}
+    (h : some z ∈ (boxReject ι γ β v).support) : β ≤ γ := by
+  have hmem := mem_of_some_mem_support_shiftReject h
+  by_contra hlt
+  simp only [hlt, ↓reduceIte, Finset.notMem_empty] at hmem
+
+/-- Accepted values lie in the inner box (and witness `β ≤ γ`, see
+`le_of_some_mem_support_boxReject`). -/
 theorem mem_intBox_of_some_mem_support_boxReject {z : ι → ℤ}
-    (h : some z ∈ (boxReject ι γ β v).support) : z ∈ intBox ι (γ - β) :=
-  mem_of_some_mem_support_shiftReject h
+    (h : some z ∈ (boxReject ι γ β v).support) : z ∈ intBox ι (γ - β) := by
+  have hmem := mem_of_some_mem_support_shiftReject h
+  simpa only [le_of_some_mem_support_boxReject h, ↓reduceIte] using hmem
 
 /-- **Abort bound.** If `‖v‖∞ ≤ β ≤ γ`, the sampler aborts with probability at most
 `2 |ι| β / (2 γ + 1)`, by Bernoulli's inequality. -/

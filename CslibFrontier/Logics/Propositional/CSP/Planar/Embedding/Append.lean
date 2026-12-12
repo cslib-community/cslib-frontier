@@ -78,13 +78,14 @@ private theorem appendOccurrence_bijective (F H : CSP Rel V) :
 /-- Original left constraint positions and labels are unchanged. -/
 theorem record_appendOccurrenceEquiv_inl (F H : CSP Rel V) (o : F.Occurrence) :
     (appendOccurrenceEquiv F H (Sum.inl o)).record = o.record := by
-  change (o.1.val, o.2.val, (F ++ H)[o.1.val].scope[o.2.val]) = o.record
+  change ⟨o.1.val, o.2.val, (F ++ H)[o.1.val].scope[o.2.val]⟩ = o.record
   simp only [List.getElem_append_left o.1.isLt, Occurrence.record, Occurrence.var]
 
 /-- Original right argument positions and labels are unchanged; constraint positions shift. -/
 theorem record_appendOccurrenceEquiv_inr (F H : CSP Rel V) (o : H.Occurrence) :
-    (appendOccurrenceEquiv F H (Sum.inr o)).record = (F.length + o.1.val, o.2.val, o.var) := by
-  change (F.length + o.1.val, o.2.val, (F ++ H)[F.length + o.1.val].scope[o.2.val]) = _
+    (appendOccurrenceEquiv F H (Sum.inr o)).record = ⟨F.length + o.1.val, o.2.val, o.var⟩ := by
+  change OccurrenceRecord.mk (F.length + o.1.val) o.2.val
+    (F ++ H)[F.length + o.1.val].scope[o.2.val] = _
   simp only [List.getElem_append_right (Nat.le_add_right F.length o.1.val),
     Nat.add_sub_cancel_left, Occurrence.var]
 
