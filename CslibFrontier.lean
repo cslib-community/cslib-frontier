@@ -3603,6 +3603,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.Keccak.Efficient
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Counting
 public import CslibFrontier.Computability.Complexity.FineGrained.Randomized
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Hardness
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SizeDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
 public import CslibFrontier.Probability.Distributional.Distinguishing
@@ -4224,6 +4225,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Tile
 public import CslibFrontier.Computability.Communication.KhrapchenkoTiling
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Basic
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.MultilinearRestriction
 public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality
 public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.StepMachineCompiler
