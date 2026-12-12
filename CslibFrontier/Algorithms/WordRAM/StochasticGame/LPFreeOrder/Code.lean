@@ -16,7 +16,7 @@ import Mathlib.Tactic.Ring
 /-!
 # LP-Free SSG Static Word-RAM Scratch Layout and Frame Invariants
 
-Defines the shared static Word-RAM memory map (`SSGParams`, input/scratch base-address `abbrev`s,
+Defines the shared static Word-RAM memory map (`SSGParams`, input/scratch base addresses,
 admissible word-width predicate `ssgAllowed`, and global safety envelope `ssgBaseSafe`), the
 memory-region invariants (`InputIntact`, `RandListIntact`, `RevCSRIntact`, `PermIntact`), and
 their `Memory.Modifies` frame-preservation lemmas shared across Phases 1, 2, 3, and 5 of the
@@ -25,7 +25,7 @@ LP-free permutation-order SSG solver.
 ## Main definitions
 
 * `SSGParams`, `ssgParamsWords`, `pInst`.
-* Address layout `abbrev`s: `vtypeAddr`, `offAddr`, `edgeAddr`, `avgLAddr`, `avgRAddr`, `inEnd`,
+* Address layout: `vtypeAddr`, `offAddr`, `edgeAddr`, `avgLAddr`, `avgRAddr`, `inEnd`,
   `randBase`, `revOffBase`, `revCurBase`, `revEdgeBase`, `permBase`, `rankBase`, `stratBase`,
   `degBase`, `queueBase`, `reachBase`, `escBase`, `matSignBase`, `matMagBase`, `nextSignBase`,
   `nextMagBase`, `metaBase`, `memEnd`, `ssgScratch`.
