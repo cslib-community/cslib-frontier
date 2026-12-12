@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateImplicitRoot
+public import Mathlib.Algebra.MvPolynomial.Expand
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
 public import Mathlib.FieldTheory.Perfect
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
@@ -16,6 +17,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Units
+import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
@@ -50,8 +52,10 @@ inside `namespace Cslib.RingTheory.PowerSeries`.
 * `Cslib.RingTheory.PowerSeries.exists_pow_mul_not_dvd_of_irreducible`,
   `Cslib.RingTheory.PowerSeries.exists_prod_irreducible_of_ne_zero`,
   `Cslib.RingTheory.PowerSeries.exists_pderiv_ne_zero_of_natCast_ne_zero`,
+  `Cslib.RingTheory.PowerSeries.exists_expand_of_forall_pderiv_eq_zero`,
   `Cslib.RingTheory.PowerSeries.exists_pderiv_ne_zero_of_irreducible_perfectField`: irreducible
-  decompositions and nonvanishing partial derivatives.
+  decompositions, `p`-th power expansion under vanishing derivatives, and nonvanishing partial
+  derivatives.
 * `Cslib.RingTheory.PowerSeries.exists_valid_preproc_finset`,
   `Cslib.RingTheory.PowerSeries.exists_valid_preproc_infinite`,
   `Cslib.RingTheory.PowerSeries.exists_valid_preproc_infinite_ext`: quantitative, infinite-field,
@@ -381,15 +385,16 @@ theorem exists_prod_irreducible_of_ne_zero {F : Type*} [Field F] {n : ℕ}
             · rw [Fin.append_right]
               exact ⟨(hspec₂ j₂).1, (hspec₂ j₂).2.1, dvd_mul_of_dvd_right (hspec₂ j₂).2.2 a⟩
 
-private theorem coeff_pderiv_sub_single_one {R : Type*} [CommRing R] {n : ℕ}
-    (h : MvPolynomial (Fin n) R) (s : Fin n →₀ ℕ) (i : Fin n) (hsi : 1 ≤ s i) :
+private theorem coeff_pderiv_sub_single_one {σ R : Type*} [CommRing R]
+    (h : MvPolynomial σ R) (s : σ →₀ ℕ) (i : σ) (hsi : 1 ≤ s i) :
     (pderiv i h).coeff (s - Finsupp.single i 1) = h.coeff s * (s i : R) := by
-  let m₀ : Fin n →₀ ℕ := s - Finsupp.single i 1
+  classical
+  let m₀ : σ →₀ ℕ := s - Finsupp.single i 1
   have hsplit : m₀ + Finsupp.single i 1 = s := by
     ext j
     rcases eq_or_ne j i with rfl | hji <;> simp [m₀, *, Nat.sub_add_cancel hsi]
   have h_nat : m₀ i + 1 = s i := by
-    simpa using congrArg (fun u : Fin n →₀ ℕ => u i) hsplit
+    simpa using congrArg (fun u : σ →₀ ℕ => u i) hsplit
   rw [show s - Finsupp.single i 1 = m₀ from rfl, coeff_pderiv, hsplit, ← h_nat, Nat.cast_add,
     Nat.cast_one]
 
@@ -417,16 +422,35 @@ theorem exists_pderiv_ne_zero_of_natCast_ne_zero {F : Type*} [Field F] {n : ℕ}
   rw [coeff_pderiv_sub_single_one h s i hsi1] at hc
   exact mul_ne_zero (mem_support_iff.mp hs) (hchar (s i) hsi1 hsi_le) hc
 
+/-- Over a commutative ring without zero divisors of characteristic `p`, if every partial derivative
+of `h` vanishes, then `h` lies in the image of `MvPolynomial.expand p`. -/
+theorem exists_expand_of_forall_pderiv_eq_zero {σ R : Type*} [CommRing R] [NoZeroDivisors R]
+    {p : ℕ} [CharP R p] {h : MvPolynomial σ R} (hall : ∀ i : σ, pderiv i h = 0) :
+    ∃ g : MvPolynomial σ R, MvPolynomial.expand p g = h := by
+  classical
+  have hp_dvd : ∀ s ∈ h.support, ∀ i : σ, p ∣ s i := fun s hs i => by
+    rcases Nat.eq_zero_or_pos (s i) with h0 | hpos
+    · exact h0 ▸ dvd_zero p
+    · have hc : (pderiv i h).coeff (s - Finsupp.single i 1) = 0 := by simp [hall i]
+      rw [coeff_pderiv_sub_single_one h s i hpos] at hc
+      exact (CharP.cast_eq_zero_iff R p (s i)).mp
+        ((mul_eq_zero.mp hc).resolve_left (mem_support_iff.mp hs))
+  refine ⟨∑ s ∈ h.support, monomial (s.mapRange (· / p) (Nat.zero_div p)) (h.coeff s), ?_⟩
+  rw [map_sum]
+  conv_rhs => rw [← h.support_sum_monomial_coeff]
+  refine sum_congr rfl fun s hs => ?_
+  rw [expand_monomial]
+  refine congrArg (fun u => monomial u (h.coeff s)) ?_
+  ext i
+  simp [Nat.mul_div_cancel' (hp_dvd s hs i)]
+
 /-- Over any perfect field `F`, every irreducible multivariate polynomial `h` has at least one
 nonzero partial derivative. -/
 theorem exists_pderiv_ne_zero_of_irreducible_perfectField {F : Type*} [Field F] [PerfectField F]
     {n : ℕ} {h : MvPolynomial (Fin n) F} (hh : Irreducible h) :
     ∃ i : Fin n, pderiv i h ≠ 0 := by
-  classical
-  have hh0 : h ≠ 0 := hh.ne_zero
   have hh1 : 1 ≤ h.totalDegree := by
-    have hnu := hh.not_isUnit
-    rw [isUnit_iff_totalDegree_eq_zero_of_ne_zero hh0] at hnu
+    have hnu := (isUnit_iff_totalDegree_eq_zero_of_ne_zero hh.ne_zero).not.mp hh.not_isUnit
     omega
   obtain ⟨p, _⟩ := CharP.exists F
   rcases CharP.char_is_prime_or_zero F p with hp | rfl
@@ -434,25 +458,13 @@ theorem exists_pderiv_ne_zero_of_irreducible_perfectField {F : Type*} [Field F] 
     have : ExpChar F p := ExpChar.prime hp
     have : PerfectRing F p := PerfectField.toPerfectRing p
     by_contra! hall
-    have hp_dvd : ∀ s ∈ h.support, ∀ i : Fin n, p ∣ s i := by
-      intro s hs i
-      rcases Nat.eq_zero_or_pos (s i) with h0 | hpos
-      · rw [h0]
-        exact dvd_zero p
-      · have hc : (pderiv i h).coeff (s - Finsupp.single i 1) = 0 := by simp [hall i]
-        rw [coeff_pderiv_sub_single_one h s i hpos] at hc
-        exact (CharP.cast_eq_zero_iff F p (s i)).mp
-          ((mul_eq_zero.mp hc).resolve_left (mem_support_iff.mp hs))
-    let g : MvPolynomial (Fin n) F :=
-      ∑ s ∈ h.support,
-        monomial (s.mapRange (· / p) (Nat.zero_div p)) ((frobeniusEquiv F p).symm (h.coeff s))
+    obtain ⟨g₁, hg₁⟩ := exists_expand_of_forall_pderiv_eq_zero hall
+    let g : MvPolynomial (Fin n) F := MvPolynomial.map (frobeniusEquiv F p).symm g₁
     have hgp : g ^ p = h := by
-      rw [← MvPolynomial.map_frobenius_expand p]
-      simp only [g, map_sum, expand_monomial, map_monomial, frobenius_apply_frobeniusEquiv_symm]
-      conv_rhs => rw [← h.support_sum_monomial_coeff]
-      refine sum_congr rfl fun s hs => congrArg (fun u => monomial u (h.coeff s)) ?_
-      ext i
-      simp [Nat.mul_div_cancel' (hp_dvd s hs i)]
+      rw [← MvPolynomial.map_frobenius_expand p, MvPolynomial.map_expand, MvPolynomial.map_map]
+      have hcomp : (frobenius F p).comp (↑(frobeniusEquiv F p).symm : F →+* F) = RingHom.id F :=
+        RingHom.ext fun c => frobenius_apply_frobeniusEquiv_symm F p c
+      rw [hcomp, MvPolynomial.map_id, hg₁]
     exact not_irreducible_pow hp.ne_one (hgp ▸ hh)
   · have : CharZero F := CharP.charP_to_charZero F
     exact exists_pderiv_ne_zero_of_natCast_ne_zero hh1 fun k _ _ =>
@@ -863,19 +875,6 @@ private theorem map_genericPreprocEquiv_eq_specZeroPoly {F L : Type*} [Field F] 
         simp [φ_ab, add_comm]
   exact RingHom.congr_fun hΛ f₀
 
-private theorem not_dvd_fractionRing_of_isPrimitive {R : Type*} [CommRing R] [IsDomain R]
-    [NormalizedGCDMonoid R] {P_G P_Q : Polynomial R} (hPG_prim : P_G.IsPrimitive)
-    (hPQ_ne : P_Q ≠ 0) (hndvd : ¬ P_G ∣ P_Q) :
-    ¬ (P_G.map (algebraMap R (FractionRing R)) ∣ P_Q.map (algebraMap R (FractionRing R))) := by
-  intro hdvdK
-  have hmap_ne : algebraMap R (FractionRing R) P_Q.content ≠ 0 := fun h0 =>
-    (Polynomial.content_eq_zero_iff.not.mpr hPQ_ne)
-      (IsFractionRing.injective R (FractionRing R) (h0.trans (map_zero _).symm))
-  rw [P_Q.eq_C_content_mul_primPart, Polynomial.map_mul, Polynomial.map_C] at hdvdK
-  exact hndvd (P_Q.eq_C_content_mul_primPart ▸ dvd_mul_of_dvd_right
-    ((hPG_prim.dvd_iff_fraction_map_dvd_fraction_map (FractionRing R)).mpr
-      ((Polynomial.isUnit_C.mpr hmap_ne.isUnit).dvd_mul_left.mp hdvdK)) _)
-
 private theorem valid_preproc_of_generic_eval_ne_zero {F L : Type*} [Field F] [Field L]
     [Algebra F L] {n : ℕ} {g q : MvPolynomial (Fin n) F}
     {P_G P_Q : Polynomial (MvPolynomial (Fin n ⊕ Fin n) F)}
@@ -969,131 +968,96 @@ theorem exists_valid_preproc_infinite_ext {F L : Type*} [Field F] [Field L] [Inf
     hg_irr.not_isUnit
   have hq0 : q ≠ 0 := fun h0 => hndvd (h0 ▸ dvd_zero g)
   have hgL_deg : g_L.totalDegree = m := by
-    simp only [g_L, m, MvPolynomial.totalDegree,
-      MvPolynomial.support_map_of_injective _ ι.injective]
-  have hgL_ne : g_L ≠ 0 := fun h0 =>
-    hg_irr.ne_zero (MvPolynomial.map_injective ι ι.injective (h0.trans (map_zero _).symm))
+    simp only [g_L, m, totalDegree, support_map_of_injective _ ι.injective]
+  have hgL_ne : g_L ≠ 0 := (map_injective ι ι.injective).ne_iff' (map_zero _) |>.mpr hg_irr.ne_zero
   obtain ⟨i₀, hi₀⟩ := hpderiv
-  let σ_big := Option (Fin n ⊕ Fin n)
   let R_AX := MvPolynomial (Fin n ⊕ Fin n) F
-  let K_AX := FractionRing R_AX
-  let _ : NormalizedGCDMonoid R_AX := Classical.arbitrary (NormalizedGCDMonoid R_AX)
-  let embVar : Fin n → σ_big := fun i => some (Sum.inr i)
-  let S_inr : Set σ_big := Set.range embVar
-  let eqS : Fin n ≃ S_inr :=
+  let embVar : Fin n → Option (Fin n ⊕ Fin n) := fun i => some (Sum.inr i)
+  let eqS : Fin n ≃ Set.range embVar :=
     Equiv.ofInjective embVar ((Option.some_injective _).comp Sum.inr_injective)
-  have hg_emb_irr : Irreducible (MvPolynomial.rename embVar g) := by
-    rw [show MvPolynomial.rename embVar g =
-      MvPolynomial.rename ((↑) : S_inr → σ_big) (MvPolynomial.rename eqS g) by
-        rw [MvPolynomial.rename_rename]; rfl]
-    exact ((MvPolynomial.prime_rename_iff S_inr).mpr
-      ((MulEquiv.prime_iff (MvPolynomial.renameEquiv F eqS).toMulEquiv).mpr
-        (UniqueFactorizationMonoid.irreducible_iff_prime.mp hg_irr))).irreducible
-  let retractHom : MvPolynomial σ_big F →ₐ[F] MvPolynomial (Fin n) F :=
+  have hg_emb_irr : Irreducible (rename embVar g) := by
+    rw [show rename embVar g =
+      rename ((↑) : Set.range embVar → Option (Fin n ⊕ Fin n)) (rename eqS g) by
+        rw [rename_rename]
+        rfl]
+    exact ((prime_rename_iff _).mpr ((MulEquiv.prime_iff (renameEquiv F eqS).toMulEquiv).mpr
+      (UniqueFactorizationMonoid.irreducible_iff_prime.mp hg_irr))).irreducible
+  let retractHom : MvPolynomial (Option (Fin n ⊕ Fin n)) F →ₐ[F] MvPolynomial (Fin n) F :=
     aeval fun v => Option.elim v 0 (Sum.elim 0 X)
-  have hretract (f₀ : MvPolynomial (Fin n) F) :
-      retractHom (MvPolynomial.rename embVar f₀) = f₀ := by
-    have hhom : retractHom.comp (MvPolynomial.rename embVar) = AlgHom.id F _ :=
-      algHom_ext fun i => by simp [retractHom, embVar]
-    exact AlgHom.congr_fun hhom f₀
-  let toPolyEquiv := genericPreprocEquiv F n
-  let P_G : Polynomial R_AX := toPolyEquiv (MvPolynomial.rename embVar g)
-  let P_Q : Polynomial R_AX := toPolyEquiv (MvPolynomial.rename embVar q)
-  have hPG_irr : Irreducible P_G := (MulEquiv.irreducible_iff toPolyEquiv.toMulEquiv).mpr hg_emb_irr
+  have hretract (f₀ : MvPolynomial (Fin n) F) : retractHom (rename embVar f₀) = f₀ :=
+    AlgHom.congr_fun (show retractHom.comp (rename embVar) = AlgHom.id F _ from
+      algHom_ext fun i => by simp [retractHom, embVar]) f₀
+  let P_G : Polynomial R_AX := genericPreprocEquiv F n (rename embVar g)
+  let P_Q : Polynomial R_AX := genericPreprocEquiv F n (rename embVar q)
+  have hPG_irr : Irreducible P_G :=
+    (MulEquiv.irreducible_iff (genericPreprocEquiv F n).toMulEquiv).mpr hg_emb_irr
   have hPQ_ne : P_Q ≠ 0 := fun h0 =>
-    hq0 (by rw [← hretract q, toPolyEquiv.injective (h0.trans (map_zero _).symm), map_zero])
-  have hndvd_PQ : ¬ (P_G ∣ P_Q) := fun ⟨u, hu⟩ => hndvd ⟨retractHom (toPolyEquiv.symm u), by
-    simpa [P_Q, P_G, hretract] using congrArg (fun x => retractHom (toPolyEquiv.symm x)) hu⟩
+    hq0 (by rw [← hretract q, (genericPreprocEquiv F n).injective (h0.trans (map_zero _).symm),
+      map_zero])
+  have hndvd_PQ : ¬ (P_G ∣ P_Q) := fun ⟨u, hu⟩ =>
+    hndvd ⟨retractHom ((genericPreprocEquiv F n).symm u), by
+      simpa [P_Q, P_G, hretract] using
+        congrArg (fun x => retractHom ((genericPreprocEquiv F n).symm x)) hu⟩
   have hPG_deg_le : P_G.natDegree ≤ m := by
-    change (genericPreprocEquiv F n (MvPolynomial.rename embVar g)).natDegree ≤ m
+    change (genericPreprocEquiv F n (rename embVar g)).natDegree ≤ m
     rw [genericPreprocEquiv_rename_inr, ← g.support_sum_monomial_coeff, map_sum]
     refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun s hs => ?_
-    rw [aeval_monomial, show algebraMap F (Polynomial R_AX) (g.coeff s) =
-      Polynomial.C (MvPolynomial.C (g.coeff s)) by
-        rw [IsScalarTower.algebraMap_apply F R_AX (Polynomial R_AX), Polynomial.algebraMap_eq]; rfl]
+    rw [aeval_monomial, IsScalarTower.algebraMap_apply F R_AX (Polynomial R_AX),
+      Polynomial.algebraMap_eq, algebraMap_eq]
     refine (?_ : _ ≤ s.degree).trans (le_totalDegree hs)
     rw [Finsupp.prod, Finsupp.degree_apply]
     nat_degree
-  have hPG_cm_ne : P_G.coeff m ≠ 0 := by
+  have hPG_cm_ne : P_G.coeff m ≠ 0 := fun hcm0 => by
     obtain ⟨a₀, ha₀⟩ := exists_eval_ne_zero_infinite
       (hgL_deg ▸ homogeneousComponent_totalDegree_ne_zero hgL_ne : homogeneousComponent m g_L ≠ 0)
-    intro hcm0
     have h1 := congrArg (fun P => P.coeff m) (map_genericPreprocEquiv_eq_specZeroPoly a₀ 0 g)
-    rw [Polynomial.coeff_map, show (genericPreprocEquiv F n
-      (MvPolynomial.rename embVar g)).coeff m = P_G.coeff m from rfl, hcm0, map_zero,
-      coeff_specZeroPoly, coeff_last_preprocPoly_of_totalDegree_le a₀ 0 hgL_deg.le,
+    rw [Polynomial.coeff_map, show (genericPreprocEquiv F n _).coeff m = P_G.coeff m from rfl,
+      hcm0, map_zero, coeff_specZeroPoly, coeff_last_preprocPoly_of_totalDegree_le a₀ 0 hgL_deg.le,
       constantCoeff_C] at h1
     exact ha₀ h1.symm
   have hPG_deg : P_G.natDegree = m :=
     le_antisymm hPG_deg_le (Polynomial.le_natDegree_of_ne_zero hPG_cm_ne)
-  have hPG_prim : P_G.IsPrimitive := Polynomial.isPrimitive_iff_isUnit_of_C_dvd.mpr fun r ⟨u, hu⟩ =>
-    (hPG_irr.isUnit_or_isUnit hu).elim Polynomial.isUnit_C.mp fun hu_unit => by
-      have hC_ne : (Polynomial.C r : Polynomial R_AX) ≠ 0 := fun h0 =>
-        hPG_irr.ne_zero (hu.trans (by rw [h0, zero_mul]))
-      have hdeg := congrArg Polynomial.natDegree hu
-      rw [hPG_deg, Polynomial.natDegree_mul hC_ne hu_unit.ne_zero, Polynomial.natDegree_C,
-        Polynomial.natDegree_eq_zero_of_isUnit hu_unit] at hdeg
-      omega
-  have hPG_K_irr : Irreducible (P_G.map (algebraMap R_AX K_AX)) :=
-    hPG_prim.irreducible_iff_irreducible_map_fraction_map.mp hPG_irr
   have hPG_der_ne : P_G.derivative ≠ 0 := by
-    have hpdL_ne : MvPolynomial.pderiv i₀ g_L ≠ 0 := by
-      rw [show g_L = MvPolynomial.map ι g from rfl, MvPolynomial.pderiv_map]
-      exact fun h0 => hi₀ (MvPolynomial.map_injective ι ι.injective (h0.trans (map_zero _).symm))
-    obtain ⟨b₀, hb₀⟩ := exists_eval_ne_zero_infinite hpdL_ne
-    let a₁ : Fin n → L := Pi.single i₀ 1
+    let a₁ : Fin n → F := Pi.single i₀ 1
+    let ψ : R_AX →+* MvPolynomial (Fin n) F := (aeval (Sum.elim (fun i => C (a₁ i)) X)).toRingHom
+    have hmap_PG : P_G.map ψ = lastVariableEquiv F n (preprocPoly a₁ 0 g) := by
+      rw [show P_G = genericPreprocEquiv F n (rename embVar g) from rfl,
+        genericPreprocEquiv_rename_inr]
+      exact RingHom.congr_fun (show (Polynomial.mapRingHom ψ).comp
+          (aeval (fun i => Polynomial.C (X (Sum.inr i) : R_AX) +
+            Polynomial.C (X (Sum.inl i) : R_AX) * Polynomial.X)).toRingHom =
+          (lastVariableEquiv F n).toRingHom.comp (preprocPoly a₁ 0).toRingHom from
+        ringHom_ext (fun c => by simp [ψ, lastVariableEquiv_C, algebraMap_eq])
+          fun i => by simp [ψ, R_AX, lastVariableEquiv_X_castSucc, lastVariableEquiv_X_last,
+            lastVariableEquiv_C]) g
     intro hder0
-    have hc0 := congrArg
-      (fun P => (P.map ((eval (Sum.elim a₁ b₀)).comp (MvPolynomial.map ι))).coeff 0) hder0
-    rw [Polynomial.map_zero, Polynomial.coeff_zero, ← Polynomial.derivative_map,
-      map_genericPreprocEquiv_eq_specZeroPoly a₁ b₀ g, Polynomial.coeff_derivative,
-      zero_add, Nat.cast_zero, zero_add, mul_one, coeff_specZeroPoly,
-      ← show (lastVariableEquiv L n (MvPolynomial.pderiv (Fin.last n)
-        (preprocPoly a₁ b₀ g_L))).coeff 0 =
-        (lastVariableEquiv L n (preprocPoly a₁ b₀ g_L)).coeff 1 by
-        rw [← polyHasseDerivLast_one, lastVariableEquiv_polyHasseDerivLast,
-          Polynomial.hasseDeriv_one, Polynomial.coeff_derivative]; simp,
-      pderiv_last_preprocPoly, show ∑ i : Fin n, C (a₁ i) * pderiv i g_L = pderiv i₀ g_L by
+    have h0 := congrArg (Polynomial.map ψ) hder0
+    rw [Polynomial.map_zero, ← Polynomial.derivative_map, hmap_PG, ← Polynomial.hasseDeriv_one,
+      ← lastVariableEquiv_polyHasseDerivLast, polyHasseDerivLast_one, pderiv_last_preprocPoly,
+      show ∑ i : Fin n, C (a₁ i) * pderiv i g = pderiv i₀ g by
         rw [sum_eq_single i₀ (fun k _ hki => by simp [a₁, Pi.single_eq_of_ne hki])
-          (fun h => absurd (mem_univ i₀) h)]; simp [a₁],
-      ← coeff_specZeroPoly, Polynomial.coeff_zero_eq_eval_zero, specZeroPoly_preprocPoly] at hc0
-    have hev : (Polynomial.aeval (0 : L)).comp
-        (aeval fun i => Polynomial.C (a₁ i) * Polynomial.X + Polynomial.C (b₀ i)) = aeval b₀ :=
-      algHom_ext fun i => by simp
-    exact hb₀ (by
-      simpa [Polynomial.aeval_def] using (AlgHom.congr_fun hev (pderiv i₀ g_L)).symm.trans hc0)
-  have hinjK := IsFractionRing.injective R_AX K_AX
-  have hR₁_ne : Polynomial.resultant P_G P_G.derivative ≠ 0 :=
+          (fun h => absurd (mem_univ i₀) h)]
+        simp [a₁]] at h0
+    exact hi₀ (preprocPoly_injective a₁ 0
+      (((lastVariableEquiv F n).injective (h0.trans (map_zero _).symm)).trans (map_zero _).symm))
+  have hres {Q : Polynomial R_AX} (h : ¬ P_G ∣ Q) : Polynomial.resultant P_G Q ≠ 0 :=
     resultant_ne_zero_of_isCoprime_map_fractionRing <|
-      (Irreducible.coprime_iff_not_dvd hPG_K_irr).mpr fun hdvd => by
-        have hle := Polynomial.natDegree_le_of_dvd hdvd fun h0 =>
-          hPG_der_ne (Polynomial.map_injective _ hinjK (by simpa using h0))
-        rw [Polynomial.natDegree_map_eq_of_injective hinjK,
-          Polynomial.natDegree_map_eq_of_injective hinjK] at hle
-        exact (Polynomial.natDegree_derivative_lt (hPG_deg.symm ▸ hm_ne)).not_ge hle
-  have hR₂_ne : Polynomial.resultant P_G P_Q ≠ 0 :=
-    resultant_ne_zero_of_isCoprime_map_fractionRing <|
-      (Irreducible.coprime_iff_not_dvd hPG_K_irr).mpr
-        (not_dvd_fractionRing_of_isPrimitive hPG_prim hPQ_ne hndvd_PQ)
+      Polynomial.isCoprime_map_fractionRing_of_isRelPrime (hPG_irr.isRelPrime_iff_not_dvd.mpr h)
+  have hR₁_ne : Polynomial.resultant P_G P_G.derivative ≠ 0 := hres fun hdvd =>
+    (Polynomial.natDegree_derivative_lt (hPG_deg.symm ▸ hm_ne)).not_ge
+      (Polynomial.natDegree_le_of_dvd hdvd hPG_der_ne)
   let Bad : R_AX := Polynomial.resultant P_G P_G.derivative * Polynomial.resultant P_G P_Q *
     P_G.leadingCoeff * P_G.derivative.leadingCoeff * P_Q.leadingCoeff
-  have hBadL_ne : MvPolynomial.map ι Bad ≠ 0 := fun h0 =>
-    mul_ne_zero (mul_ne_zero (mul_ne_zero (mul_ne_zero hR₁_ne hR₂_ne)
-      (Polynomial.leadingCoeff_ne_zero.mpr hPG_irr.ne_zero))
-      (Polynomial.leadingCoeff_ne_zero.mpr hPG_der_ne))
-      (Polynomial.leadingCoeff_ne_zero.mpr hPQ_ne)
-      (MvPolynomial.map_injective ι ι.injective (h0.trans (map_zero _).symm))
+  have hBadL_ne : MvPolynomial.map ι Bad ≠ 0 :=
+    ((map_injective ι ι.injective).ne_iff' (map_zero _)).mpr <| by
+      simp only [Bad, ne_eq, mul_eq_zero, Polynomial.leadingCoeff_eq_zero, not_or]
+      exact ⟨⟨⟨⟨hR₁_ne, hres hndvd_PQ⟩, hPG_irr.ne_zero⟩, hPG_der_ne⟩, hPQ_ne⟩
   obtain ⟨ab, hab_ne⟩ := exists_eval_ne_zero_infinite hBadL_ne
-  let a : Fin n → L := fun i => ab (Sum.inl i)
-  let b : Fin n → L := fun i => ab (Sum.inr i)
-  have hφ_Bad : ((eval (Sum.elim a b)).comp (MvPolynomial.map ι)) Bad ≠ 0 := by
-    have : Sum.elim a b = ab := funext fun x => by cases x <;> rfl
-    change eval (Sum.elim a b) (MvPolynomial.map ι Bad) ≠ 0
-    rwa [this]
-  simp only [Bad, map_mul, ne_eq, mul_eq_zero, not_or] at hφ_Bad
-  obtain ⟨⟨⟨⟨hR₁, hR₂⟩, hL₀⟩, hL₁⟩, hL₂⟩ := hφ_Bad
-  exact ⟨a, b, eval a (homogeneousComponent m g_L),
-    valid_preproc_of_generic_eval_ne_zero rfl rfl hPG_deg a b hR₁ hR₂ hL₀ hL₁ hL₂⟩
+  rw [← Sum.elim_comp_inl_inr ab] at hab_ne
+  simp only [Bad, map_mul, ne_eq, mul_eq_zero, not_or] at hab_ne
+  obtain ⟨⟨⟨⟨hR₁, hR₂⟩, hL₀⟩, hL₁⟩, hL₂⟩ := hab_ne
+  exact ⟨ab ∘ Sum.inl, ab ∘ Sum.inr, eval (ab ∘ Sum.inl) (homogeneousComponent m g_L),
+    valid_preproc_of_generic_eval_ne_zero rfl rfl hPG_deg _ _ hR₁ hR₂ hL₀ hL₁ hL₂⟩
 
 end ValidPreprocessing
 

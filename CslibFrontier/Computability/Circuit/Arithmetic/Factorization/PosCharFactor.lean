@@ -42,7 +42,7 @@ infinite) and any algebraically closed extension `L` of `F`:
      depth bound is claimed for binary `Formula`).
 2. For an arbitrary divisor `g ∣ f` (`f ≠ 0`, `deg(f) ≤ d`), there exists `ℓ ≤ Nat.log p d` such
    that `g ^ (p ^ ℓ)` is computed over `L` by an `SPCircuit` of product-depth
-   `≤ C_in.productDepth + 8`, depth `≤ C_in.depth + 26`, and wire size
+   `≤ C_in.productDepth + 7`, depth `≤ C_in.depth + 26`, and wire size
    `≤ charPCircuitCost d n * C_in.wireSize`.
 
 The proof combines Frobenius descent via `MvPolynomial.expand` (eliminating any perfection
@@ -54,10 +54,11 @@ characteristic (`exists_spFormula_implicit_root_charP` and
 
 ### Scope note
 
-`charPFormulaCost d = (d + 5) ^ 30` and `charPCircuitCost d n = (d + n + 6) ^ 40` are original
-unoptimized explicit polynomial bounds sufficient to establish polynomial-size constant-depth
-closure; internal theorem and page locators in [BhattacharjeeEtAl2025],
-[ChouKumarSolomon2019], and [Furstenberg1967] were not verified against the primary texts.
+This module provides positive-characteristic closure milestones for #14351; `charPFormulaCost d =
+(d + 5) ^ 30` and `charPCircuitCost d n = (d + n + 6) ^ 40` are original unoptimized explicit
+polynomial bounds sufficient to establish polynomial-size constant-depth closure. The references
+[BhattacharjeeEtAl2025], [ChouKumarSolomon2019], and [Furstenberg1967] are cited as background
+literature only; internal theorem and page locators were not verified against the primary texts.
 
 ## Main definitions
 
@@ -137,33 +138,8 @@ private theorem exists_charP_separable_irreducible_lift {F L : Type*} [Field F] 
     · simp only [not_exists, not_not] at hpd
       have _ : CharP L p := charP_of_injective_ringHom ι.injective p
       have _ : ExpChar L p := ExpChar.prime hp_prime
-      have hp_dvd : ∀ s ∈ g.support, ∀ i : Fin n, p ∣ s i := fun s hs i => by
-        rcases Nat.eq_zero_or_pos (s i) with h0 | hpos
-        · exact h0 ▸ dvd_zero p
-        · have hc : (MvPolynomial.pderiv i g).coeff (s - Finsupp.single i 1) = 0 := by simp [hpd i]
-          have hsub : s - Finsupp.single i 1 + Finsupp.single i 1 = s := by
-            ext j
-            rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
-            split_ifs with hji
-            · subst hji
-              omega
-            · omega
-          have hcast : ((DFunLike.coe (s - Finsupp.single i 1) i : ℕ) : F) + 1 = (s i : F) := by
-            rw [Finsupp.tsub_apply, Finsupp.single_eq_same, ← Nat.cast_one (R := F),
-              ← Nat.cast_add, Nat.sub_add_cancel hpos]
-          rw [coeff_pderiv, hsub, hcast] at hc
-          exact (CharP.cast_eq_zero_iff F p (s i)).mp
-            ((mul_eq_zero.mp hc).resolve_left (mem_support_iff.mp hs))
-      let g₁ : MvPolynomial (Fin n) F :=
-        ∑ s ∈ g.support, monomial (s.mapRange (· / p) (Nat.zero_div p)) (g.coeff s)
-      have hexp : MvPolynomial.expand p g₁ = g := by
-        rw [map_sum]
-        conv_rhs => rw [← g.support_sum_monomial_coeff]
-        refine sum_congr rfl fun s hs => ?_
-        rw [expand_monomial]
-        refine congrArg (fun u => monomial u (g.coeff s)) ?_
-        ext i
-        simp [Nat.mul_div_cancel' (hp_dvd s hs i)]
+      have _ : PerfectRing L p := IsAlgClosed.perfectRing L p
+      obtain ⟨g₁, hexp⟩ := exists_expand_of_forall_pderiv_eq_zero hpd
       have hg₁_irr : Irreducible g₁ :=
         MvPolynomial.of_irreducible_expand (Fin n) hp_prime.ne_zero (hexp.symm ▸ hg_irr)
       have hg_pos : 1 ≤ g.totalDegree := by
@@ -175,8 +151,7 @@ private theorem exists_charP_separable_irreducible_lift {F L : Type*} [Field F] 
           rw [← hexp, MvPolynomial.totalDegree_expand, mul_comm]
         have hp2 : 2 ≤ p := hp_prime.two_le
         nlinarith
-      let eL : L ≃+* L := RingEquiv.ofBijective (frobenius L p)
-        ⟨frobenius_inj L p, fun c => IsAlgClosed.exists_pow_nat_eq c hp_prime.pos⟩
+      let eL : L ≃+* L := frobeniusEquiv L p
       let ι₁ : F →+* L := eL.symm.toRingHom.comp ι
       have hι₁ : ι₁.comp (frobenius F p) = ι := RingHom.ext fun c => by
         change eL.symm (ι (frobenius F p c)) = ι c
@@ -215,8 +190,9 @@ private theorem truncTotal_charP_pow_recovery {L : Type*} [Field L] {p : ℕ}
     (hpow_deg : p ^ ℓ * m ≤ d) (hgL_deg : g_L.totalDegree = m)
     {a b : Fin n → L} {c_m : L} (hc_m : c_m ≠ 0)
     (hPg_mon : (lastVariableEquiv L n (C c_m⁻¹ * preprocPoly a b g_L)).Monic)
-    (hspec_deg : (specZeroPoly (C c_m⁻¹ * preprocPoly a b g_L)).natDegree = m)
     (hspec_sep : (specZeroPoly (C c_m⁻¹ * preprocPoly a b g_L)).Separable)
+    (hZ_card : #(@Multiset.toFinset L (Classical.decEq L)
+      ((specZeroPoly (C c_m⁻¹ * preprocPoly a b g_L)).map (algebraMap L L)).roots) = m)
     {α : Fin m → L}
     (heqZ : ∏ i : Fin m, mvHenselRoot (C c_m⁻¹ * preprocPoly a b g_L) (α i) =
       ∏ x ∈ @Multiset.toFinset L (Classical.decEq L)
@@ -245,12 +221,7 @@ private theorem truncTotal_charP_pow_recovery {L : Type*} [Field L] {p : ℕ}
     exact ((MvPowerSeries.truncTotal_coe_eq_self_iff
       (MvPolynomial.C (α i ^ (p ^ ℓ)) : MvPolynomial (Fin n) L)
       (Nat.succ_ne_zero d)).mpr (by rw [totalDegree_C]; exact Nat.succ_pos d)).symm
-  · have hZ_card : #(@Multiset.toFinset L (Classical.decEq L)
-        ((specZeroPoly P_g).map (algebraMap L L)).roots) = m := by
-      rw [Algebra.algebraMap_self, Polynomial.map_id,
-        Multiset.toFinset_card_of_nodup (Polynomial.nodup_roots hspec_sep),
-        ← (IsAlgClosed.splits (specZeroPoly P_g)).natDegree_eq_card_roots, hspec_deg]
-    have hcoeff0 := prod_mvHenselRoot_preprocPoly (L := L) a b c_m g_L hPg_mon hspec_sep
+  · have hcoeff0 := prod_mvHenselRoot_preprocPoly (L := L) a b c_m g_L hPg_mon hspec_sep
     dsimp only at hcoeff0
     rw [hZ_card, ← heqZ, Algebra.algebraMap_self, RingHom.id_apply, MvPolynomial.map_id] at hcoeff0
     have hpow_eq : MvPowerSeries.C (((-1 : L) ^ m) ^ (p ^ ℓ)) *
@@ -343,7 +314,7 @@ private theorem exists_charP_irreducible_root_setup {F L : Type*} [Field F] {p :
   have hdeg_fac : p ^ ℓ' * e * m ≤ d := by
     have htot := hf'_eq ▸ hd'
     rw [MvPolynomial.totalDegree_mul_of_isDomain (pow_ne_zero _ hg'_irr.ne_zero) hq'0,
-      MvPolynomial.totalDegree_pow_of_ne_zero hg'_irr.ne_zero] at htot
+      MvPolynomial.totalDegree_pow_of_noZeroDivisors] at htot
     linarith
   have hpow_m_le : p ^ ℓ' * m ≤ d :=
     (Nat.mul_le_mul_right m (Nat.le_mul_of_pos_right (p ^ ℓ') he1)).trans hdeg_fac
@@ -389,7 +360,7 @@ private theorem exists_charP_irreducible_root_setup {F L : Type*} [Field F] {p :
   obtain ⟨hadd_φ, hrec_g⟩ := truncTotal_charP_pow_recovery hpow_m_le
     (by simp only [g'_L, m, MvPolynomial.totalDegree,
       MvPolynomial.support_map_of_injective g' ι'.injective])
-    hc_m hPg_mon hspec_deg hspec_sep
+    hc_m hPg_mon hspec_sep hZ_card
     (by rw [← prod_coe_sort Z]; exact eqZ.prod_comp fun x : Z => mvHenselRoot P_g x.val)
   rw [← map_pow, hmg'] at hrec_g
   refine ⟨ℓ', m, a, b, c_m, P_g, α, hm_le, hpℓ'e_le,
@@ -648,13 +619,17 @@ private lemma implicitRoot_base_mul_le {d p ℓ e : ℕ}
     omega
   exact (Nat.mul_le_mul h1 h2).trans_eq (by ring)
 
-private theorem wireSize_substCircuit_uniform_le {L : Type*} {m n : ℕ}
-    (G : Fin m → SPCircuit L n) (C : SPCircuit L m) {B T : ℕ}
-    (hG : ∀ i, (G i).wireSize ≤ B) (hB : m * B + n ≤ T) :
-    (SPCircuit.substCircuit G C).wireSize ≤ C.wireSize + T := by
+private theorem wireSize_substCircuit_scaled_le {L : Type*} {m n R k c₀ c₁ B W : ℕ}
+    (hk : 2 ≤ k) (hR1 : 1 ≤ R) (hW : 1 ≤ W) (G : Fin m → SPCircuit L n) (C : SPCircuit L m)
+    (hC : C.wireSize ≤ c₀ * R ^ k * W) (hG : ∀ i, (G i).wireSize ≤ B)
+    (hB : m * B + n ≤ c₁ * R ^ 2) :
+    (SPCircuit.substCircuit G C).wireSize ≤ (c₀ + c₁) * R ^ k * W := by
   have hs : ∑ i : Fin m, (G i).wireSize ≤ m * B :=
     (sum_le_sum fun i _ => hG i).trans_eq (by rw [sum_const, card_fin, smul_eq_mul])
-  linarith [SPCircuit.wireSize_substCircuit_le G C]
+  have htail : c₁ * R ^ 2 ≤ c₁ * R ^ k * W :=
+    (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_right hR1 hk)).trans (Nat.le_mul_of_pos_right _ hW)
+  have hadd (X : ℕ) : c₀ * X + c₁ * X = (c₀ + c₁) * X := by ring
+  linarith [SPCircuit.wireSize_substCircuit_le G C, hadd (R ^ k * W)]
 
 private theorem wireSize_prodOn_scaled_le {L : Type*} {ι : Type*} {n R k c W : ℕ}
     (hR6 : 6 ≤ R) (hk : 2 ≤ k) (hW : 1 ≤ W) (s : Finset ι) (xs : ι → SPCircuit L n)
@@ -781,8 +756,10 @@ private theorem spCircuitCharPSizeSpec {L : Type*} [Field L] {n d : ℕ} (C_in :
   have hW1 : 1 ≤ C_in.wireSize := SPCircuit.wireSize_pos C_in
   have hR2 : R ^ 2 = d ^ 2 + n ^ 2 + 12 * d + 12 * n + 36 + 2 * d * n :=
     show (d + n + 6) ^ 2 = _ by ring
-  have hleR3 {a k : ℕ} (hk : 3 ≤ k) (ha : a ≤ 6 * R ^ 2) : a ≤ R ^ k * C_in.wireSize :=
-    ((ha.trans (pow_scale_le (k := 1) hR6 (by norm_num))).trans
+  have hleR3 {a k : ℕ} (hk : 3 ≤ k)
+      (ha : a ≤ 6 * (d ^ 2 + n ^ 2 + 12 * d + 12 * n + 36 + 2 * d * n)) :
+      a ≤ R ^ k * C_in.wireSize :=
+    (((hR2 ▸ ha).trans (pow_scale_le (k := 1) hR6 (by norm_num))).trans
       (Nat.pow_le_pow_right hR1 hk)).trans (Nat.le_mul_of_pos_right _ hW1)
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro p ℓ e _ _ _ hpe hpℓe hpℓ he a b α_i ψ Q C_sh hdeg hψ0 hQ0 hfac
@@ -794,25 +771,20 @@ private theorem spCircuitCharPSizeSpec {L : Type*} [Field L] {n d : ℕ} (C_in :
       exists_spCircuit_implicit_root_charP (F := L) (L := L) (Fact.out : p.Prime).pos hpe
         C_sh hdeg hψ0 hQ0 hfac
     refine ⟨C_ψ, hCψ_p, hCψ_pd, hCψ_d, ?_⟩
-    have hCPf_ws : C_Pf.wireSize ≤ 6 * R ^ 2 * C_in.wireSize := by
-      have h1 := wireSize_substCircuit_uniform_le (T := 5 * R ^ 2) (preprocInputCircuit a b) C_in
-        (wireSize_preprocInputCircuit_le a b) (by
-          rw [show n * (4 * n + 9) + (n + 1) = 4 * n ^ 2 + 10 * n + 1 by ring, hR2]
-          omega)
-      have h5 := Nat.le_mul_of_pos_right (5 * R ^ 2) hW1
-      have h1R : C_in.wireSize ≤ R ^ 2 * C_in.wireSize := by
-        simpa using Nat.mul_le_mul_right C_in.wireSize (Nat.one_le_pow 2 R hR1)
-      linarith
-    have hCsh_ws : C_sh.wireSize ≤ 11 * R ^ 2 * C_in.wireSize := by
-      have h1 := wireSize_substCircuit_uniform_le (B := 3 * n + 7) (T := 5 * R ^ 2) shIn C_Pf
+    have hCPf_ws : C_Pf.wireSize ≤ 6 * R ^ 2 * C_in.wireSize :=
+      wireSize_substCircuit_scaled_le (c₀ := 1) (c₁ := 5) le_rfl hR1 hW1
+        (preprocInputCircuit a b) C_in
+        (by simpa using Nat.mul_le_mul_right C_in.wireSize (Nat.one_le_pow 2 R hR1))
+        (wireSize_preprocInputCircuit_le a b)
+        (hR2 ▸ (show n * (4 * n + 9) + (n + 1) = 4 * n ^ 2 + 10 * n + 1 by ring).trans_le
+          (by omega))
+    have hCsh_ws : C_sh.wireSize ≤ 11 * R ^ 2 * C_in.wireSize :=
+      wireSize_substCircuit_scaled_le (B := 3 * n + 7) (c₀ := 6) (c₁ := 5) le_rfl hR1 hW1
+        shIn C_Pf hCPf_ws
         (fun k => (SPCircuit.wireSize_affineInput_le (id : Fin (n + 1) → Fin (n + 1))
           (fun _ => (1 : L)) (Fin.lastCases α_i fun _ => 0) k).trans (by omega))
-        (by
-          rw [show (n + 1) * (3 * n + 7) + (n + 1) = 3 * n ^ 2 + 11 * n + 8 by ring, hR2]
-          omega)
-      have h5 := Nat.le_mul_of_pos_right (5 * R ^ 2) hW1
-      change (SPCircuit.substCircuit shIn C_Pf).wireSize ≤ _
-      linarith
+        (hR2 ▸ (show (n + 1) * (3 * n + 7) + (n + 1) = 3 * n ^ 2 + 11 * n + 8 by ring).trans_le
+          (by omega))
     have hbase : (d + p ^ ℓ * e + 1) * (2 * e * (d + p ^ ℓ) + 1) + n + 3 ≤ 8 * R ^ 3 := by
       have hmul := implicitRoot_base_mul_le hpℓe hpℓ he
       have hR3 : 8 * R ^ 3 = 8 * d ^ 3 + 144 * d ^ 2 + 864 * d + 864 * n + 1728 +
@@ -848,19 +820,14 @@ private theorem spCircuitCharPSizeSpec {L : Type*} [Field L] {n d : ℕ} (C_in :
     change (SPCircuit.subsetLowPartNodes nodes univ d x).wireSize ≤ 7 * R ^ 34 * C_in.wireSize
     have hx' : x.wireSize ≤ 2 * R ^ 32 * C_in.wireSize := hx
     refine (SPCircuit.wireSize_subsetLowPartNodes_le nodes univ d x).trans ?_
-    have hn2 : 4 * (n + 1) ^ 2 ≤ R ^ 32 * C_in.wireSize := hleR3 (by omega) (by
-      rw [show 4 * (n + 1) ^ 2 = 4 * n ^ 2 + 8 * n + 4 by ring, hR2]
-      omega)
+    have hn2 : 4 * (n + 1) ^ 2 ≤ R ^ 32 * C_in.wireSize := hleR3 (by omega)
+      ((show 4 * (n + 1) ^ 2 = 4 * n ^ 2 + 8 * n + 4 by ring).trans_le (by omega))
     have hmul : (d ^ 2 + 1) * (x.wireSize + 4 * (n + 1) ^ 2) ≤ 3 * R ^ 34 * C_in.wireSize := by
-      have hdR : d ^ 2 + 1 ≤ R ^ 2 := by
-        rw [hR2]
-        omega
-      have h1 := Nat.mul_le_mul hdR (Nat.add_le_add hx' hn2)
+      have h1 := Nat.mul_le_mul (hR2 ▸ (by omega) : d ^ 2 + 1 ≤ R ^ 2) (Nat.add_le_add hx' hn2)
       have heq (A B W : ℕ) : A * (2 * B * W + B * W) = 3 * (A * B) * W := by ring
       rwa [heq, show R ^ 2 * R ^ 32 = R ^ 34 by rw [← pow_add]] at h1
-    have htail : (d ^ 2 + 1) + n + 1 ≤ R ^ 34 * C_in.wireSize := hleR3 (k := 34) (by omega) (by
-      rw [hR2]
-      omega)
+    have htail : (d ^ 2 + 1) + n + 1 ≤ R ^ 34 * C_in.wireSize :=
+      hleR3 (k := 34) (by omega) (by omega)
     linarith [Nat.zero_le (R ^ 34 * C_in.wireSize)]
   · intro c v x hx
     dsimp only [spCircuitCharPOps]
@@ -868,15 +835,12 @@ private theorem spCircuitCharPSizeSpec {L : Type*} [Field L] {n d : ℕ} (C_in :
       (SPCircuit.add ![c] ![x])).wireSize ≤ R ^ 36 * C_in.wireSize
     have hsc := wireSize_add_singleton_scaled_le (k := 34) (c := 7) (by omega) hW1 (by omega)
       c x hx
-    have hsub := wireSize_substCircuit_uniform_le (T := 6 * R ^ 2)
-      (SPCircuit.affineInput id (fun _ => (1 : L)) v) (SPCircuit.add ![c] ![x])
-      (SPCircuit.wireSize_affineInput_le _ _ _) (by
-        rw [show n * (3 * n + 4) + n = 3 * n ^ 2 + 5 * n by ring, hR2]
-        omega)
-    have haff : 6 * R ^ 2 ≤ R ^ 34 * C_in.wireSize := hleR3 (by omega) le_rfl
-    exact (show (SPCircuit.substCircuit (SPCircuit.affineInput id (fun _ => (1 : L)) v)
-      (SPCircuit.add ![c] ![x])).wireSize ≤ 9 * R ^ 34 * C_in.wireSize by linarith).trans
-      (Nat.mul_le_mul_right _ (pow_scale_le (k := 2) hR6 (by norm_num)))
+    have hsub : (SPCircuit.substCircuit (SPCircuit.affineInput id (fun _ => (1 : L)) v)
+        (SPCircuit.add ![c] ![x])).wireSize ≤ 14 * R ^ 34 * C_in.wireSize :=
+      wireSize_substCircuit_scaled_le (k := 34) (c₀ := 8) (c₁ := 6) (by omega) hR1 hW1 _ _ hsc
+        (SPCircuit.wireSize_affineInput_le _ _ _)
+        (hR2 ▸ (show n * (3 * n + 4) + n = 3 * n ^ 2 + 5 * n by ring).trans_le (by omega))
+    exact hsub.trans (Nat.mul_le_mul_right _ (pow_scale_le (k := 2) hR6 (by norm_num)))
 
 /-- **Positive-characteristic `SPFormula` factor closure over any prime-characteristic field `F`
 into an algebraically closed extension `L`** for an irreducible divisor `g ∣ f` of exact
@@ -960,7 +924,7 @@ theorem exists_spCircuit_pow_charP_of_dvd_log {F L : Type*} [Field F] {p : ℕ} 
     ∃ (ℓ : ℕ) (C_out : SPCircuit L n),
       ℓ ≤ Nat.log p d ∧
       C_out.polynomial = MvPolynomial.map (algebraMap F L) (g ^ (p ^ ℓ)) ∧
-      C_out.productDepth ≤ C_in.productDepth + 8 ∧
+      C_out.productDepth ≤ C_in.productDepth + 7 ∧
       C_out.depth ≤ C_in.depth + 26 ∧
       SPCircuit.wireSize C_out ≤ charPCircuitCost d n * SPCircuit.wireSize C_in := by
   classical
@@ -976,11 +940,8 @@ theorem exists_spCircuit_pow_charP_of_dvd_log {F L : Type*} [Field F] {p : ℕ} 
       (h0.trans (map_zero _).symm)) ▸ hdvd))
   have hfL_deg : f_L.totalDegree ≤ d := (totalDegree_map_le ι f).trans hd
   have hdvd_L : g_L ∣ f_L := map_dvd (MvPolynomial.map ι) hdvd
-  have hgL_deg : g_L.totalDegree ≤ d := by
-    obtain ⟨u, hu⟩ := hdvd_L
-    have htot := hu ▸ hfL_deg
-    rw [MvPolynomial.totalDegree_mul_of_isDomain hgL0 (right_ne_zero_of_mul (hu ▸ hfL0))] at htot
-    omega
+  have hgL_deg : g_L.totalDegree ≤ d :=
+    (MvPolynomial.totalDegree_le_of_dvd_of_isDomain hdvd_L hfL0).trans hfL_deg
   obtain ⟨c_g, k_irr, hs, _, hk_le, hgL_eq, hhs⟩ := exists_prod_irreducible_of_ne_zero hgL0
   let C_fL : SPCircuit L n := SPCircuit.mapScalars C_in ι
   have hCfL_poly : C_fL.polynomial = f_L :=
@@ -1032,9 +993,8 @@ theorem exists_spCircuit_pow_charP_of_dvd_log {F L : Type*} [Field F] {p : ℕ} 
     rw [hgL_eq, mul_pow, ← C_pow, prod_pow]
   · refine SPCircuit.productDepth_add_le _ _ fun idx => by
       fin_cases idx
-      exact (SPCircuit.productDepth_prodOn_le (Δ := C_in.productDepth + 6) fun j _ =>
-        (SPCircuit.productDepth_prodOn_le (Δ := C_in.productDepth + 5)
-          fun _ _ => hC_pd_fn j).trans (by omega)).trans (by omega)
+      exact SPCircuit.productDepth_prodOn_le (Δ := C_in.productDepth + 6) fun j _ =>
+        SPCircuit.productDepth_prodOn_le (Δ := C_in.productDepth + 5) fun _ _ => hC_pd_fn j
   · refine (SPCircuit.depth_add_le (D := C_in.depth + 25) _ _ fun idx => by
       fin_cases idx
       exact SPCircuit.depth_prodOn_le (D := C_in.depth + 24) fun j _ =>
