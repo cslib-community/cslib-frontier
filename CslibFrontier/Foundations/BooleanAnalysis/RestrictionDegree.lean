@@ -81,7 +81,7 @@ theorem fourierCoeff_eq_zero_of_update_eq {f : (ι → Bool) → ℝ} {i : ι}
   obtain ⟨x, hx⟩ := (exists_mem_fourierCoeff_ne_zero_iff f i).mp ⟨S, hi, h⟩
   exact hx (hf x _)
 
-/-- As a function of the fixed bits, a coefficient of order s has degree at most d − s. -/
+/-- As a function of the fixed bits, a coefficient on `S` has degree at most `d - #S`. -/
 theorem fourierCoeff_piecewise_mem_lowDegree {f : (ι → Bool) → ℝ} {d : ℕ}
     (hf : f ∈ lowDegree ℝ ι d) (L S : Finset ι) :
     (fun z => fourierCoeff (fun y => f (L.piecewise y z)) S) ∈ lowDegree ℝ ι (d - #S) := by
@@ -106,7 +106,7 @@ by freeing at most the remaining degree many fixed bits. -/
 theorem exists_face_fourierCoeff_ne_zero {f : (ι → Bool) → ℝ} {d : ℕ}
     (hf : f ∈ lowDegree ℝ ι d) {L S : Finset ι} {z : ι → Bool}
     (h : fourierCoeff (fun y => f (L.piecewise y z)) S ≠ 0) :
-    ∃ T : Finset ι, #T + #S ≤ d ∧ ∀ x : ι → Bool,
+    ∃ T : Finset ι, Disjoint T L ∧ #T + #S ≤ d ∧ ∀ x : ι → Bool,
       ∃ w, (∀ i, i ∉ T → w i = x i) ∧ fourierCoeff (fun y => f (L.piecewise y w)) S ≠ 0 := by
   have hs : #S ≤ d := by
     rw [fourierCoeff_piecewise] at h
@@ -121,9 +121,13 @@ theorem exists_face_fourierCoeff_ne_zero {f : (ι → Bool) → ℝ} {d : ℕ}
   let A : Finset (Finset ι) := {U | fourierCoeff g U ≠ 0}
   have hm (U) : U ∈ A ↔ fourierCoeff g U ≠ 0 := by simp [A]
   obtain ⟨T, ht, hmax⟩ := A.exists_max_image card ⟨V, (hm V).mpr (left_ne_zero_of_mul hv)⟩
+  have hdis : Disjoint T L := disjoint_left.mpr fun i hiT hiL => (hm T).mp ht <|
+    fourierCoeff_eq_zero_of_update_eq (fun x c => congrArg (fourierCoeff · S) <| funext fun y =>
+      congrArg f <| L.piecewise_congr (fun _ _ => rfl) fun j hj =>
+        Function.update_of_ne (ne_of_mem_of_not_mem hiL hj).symm c x) hiT
   have hd : #T ≤ d - #S := le_of_not_gt fun he => (hm T).mp ht
     (fourierCoeff_eq_zero_of_mem_lowDegree (fourierCoeff_piecewise_mem_lowDegree hf L S) he)
-  exact ⟨T, by omega, exists_ne_zero_on_face_of_fourierCoeff_maximal T g ((hm T).mp ht)
+  exact ⟨T, hdis, by omega, exists_ne_zero_on_face_of_fourierCoeff_maximal T g ((hm T).mp ht)
     fun U hU => by_contra fun hn => (card_lt_card hU).not_ge (hmax U ((hm U).mpr hn))⟩
 
 end Cslib.BitString

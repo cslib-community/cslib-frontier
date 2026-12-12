@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.MonotoneRelevance
+public import CslibFrontier.Computability.DecisionTree.Basic
+public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Sqrt
+import CslibFrontier.Computability.DecisionTree.MonotoneRelevance
 import CslibFrontier.Computability.QueryComplexity.Degree
 import CslibFrontier.Computability.QueryComplexity.NestedDegree
 import CslibFrontier.Foundations.BooleanAnalysis.ChainHit
@@ -33,14 +35,14 @@ probability of at least `r / (256 * 2 ^ (d - q i))`. Multiplication by the weigh
 the dependence on `q i`, so summing gives the bound.
 
 These original results answer the decision-tree question in [Wellens2022], §§3.6 and 5.
-Wegener’s middle-layer construction, formalized in
+Wegener's middle-layer construction, formalized in
 `CslibFrontier.Computability.DecisionTree.MonotoneAddress`, gives the matching order of growth.
 The constants here are chosen for simple finite estimates.
 
 ## Main results
 
-* `Cslib.DecisionTree.sqrt_sub_one_mul_card_relevant_le_of_monotone` gives the square-root saving.
-* `Cslib.DecisionTree.card_relevant_le_choose_of_monotone` compares directly with the construction.
+* `Cslib.DecisionTree.sqrt_mul_card_relevant_le_of_monotone`: gives the square-root saving.
+* `Cslib.DecisionTree.card_relevant_le_choose_of_monotone`: compares directly with the construction.
 
 ## References
 
@@ -91,8 +93,8 @@ private theorem exists_relevant_face (ht : t.Computes f) (hd : t.depth ≤ k + r
     · simp [piecewise, hj]
   have hc : fourierCoeff (fun y => bitVal ℝ (f (P.piecewise z (Hᶜ.piecewise y z)))) S ≠ 0 := by
     simpa only [he, piecewise_same] using hz
-  obtain ⟨T, hT, ha⟩ := exists_face_fourierCoeff_ne_zero hdeg hc
-  refine ⟨P, T \ P, z, hp, disjoint_left.mpr fun _ hj he => (mem_sdiff.mp he).2 hj,
+  obtain ⟨T, -, hT, ha⟩ := exists_face_fourierCoeff_ne_zero hdeg hc
+  refine ⟨P, T \ P, z, hp, disjoint_sdiff_self_right,
     (Nat.add_le_add_right
     (card_le_card sdiff_subset) _).trans hT, fun u hu => ?_⟩
   obtain ⟨w, hw, hw'⟩ := ha u
@@ -221,11 +223,9 @@ private theorem card_mul_le_of_depth_split (hf : Monotone f) (ht : t.Computes f)
 private theorem card_mul_le_of_monotone_fin (hf : Monotone f) {d : ℕ}
     (hd : complexity f ≤ d) (hd' : 9 ≤ d)
     {s : Finset (Fin n)} (hrel : ∀ i ∈ s, ∃ x, f (update x i (!x i)) ≠ f x) :
-    (d.sqrt - 1) * #s ≤ 5121 * 2 ^ d := by
+    d.sqrt * #s ≤ 7682 * 2 ^ d := by
   let r := d.sqrt - 1
-  have hs : 3 ≤ d.sqrt := le_of_not_gt fun h => by
-    have := Nat.sqrt_lt.mp h
-    omega
+  have hs : 3 ≤ d.sqrt := Nat.le_sqrt.mpr (by omega)
   have he : d.sqrt = r + 1 := (Nat.sub_add_cancel (by omega)).symm
   have h₁ := Nat.sqrt_le d
   have h₂ := Nat.lt_succ_sqrt d
@@ -236,8 +236,12 @@ private theorem card_mul_le_of_monotone_fin (hf : Monotone f) {d : ℕ}
   rw [← Nat.sub_add_cancel hr'] at htd
   have hk : r ^ 2 ≤ d - r := Nat.le_sub_of_add_le (by nlinarith)
   have hk' : d - r ≤ 4 * r ^ 2 := Nat.sub_le_iff_le_add.mpr (by nlinarith)
-  exact (card_mul_le_of_depth_split hf ht htd (by omega) hk hk' hrel).trans_eq
+  have hsplit := (card_mul_le_of_depth_split hf ht htd (by omega) hk hk' hrel).trans_eq
     (by rw [Nat.sub_add_cancel hr'])
+  have hmul : 2 * (d.sqrt * #s) ≤ 3 * (r * #s) := by
+    rw [← mul_assoc, ← mul_assoc]
+    exact Nat.mul_le_mul_right _ (by omega)
+  omega
 
 variable [Finite ι] {g : (ι → Bool) → Bool} {s : Finset ι}
 
@@ -245,16 +249,16 @@ private theorem card_relevant_small (hg : Monotone g) {d : ℕ} (hd : complexity
     (hsmall : d < 9) (hs : ∀ i ∈ s, ∃ x, g (update x i (!x i)) ≠ g x) : #s < 326 := by
   exact card_relevant_lt_of_monotone (k := 8) (b := 0) hg (by omega) hs
 
-/-- For every depth budget d, a monotone Boolean function uses at most a constant times
-2^d / √d relevant coordinates. In particular the limsup in [Wellens2022] §3.6 is zero. -/
-theorem sqrt_sub_one_mul_card_relevant_le_of_monotone (hg : Monotone g) {d : ℕ}
+/-- For every depth budget `d`, a monotone Boolean function uses at most a constant times
+`2 ^ d / √d` relevant coordinates. In particular the limsup in [Wellens2022] §3.6 is zero. -/
+theorem sqrt_mul_card_relevant_le_of_monotone (hg : Monotone g) {d : ℕ}
     (hd : complexity g ≤ d) (hs : ∀ i ∈ s, ∃ x, g (update x i (!x i)) ≠ g x) :
-    (d.sqrt - 1) * #s ≤ 5121 * 2 ^ d := by
+    d.sqrt * #s ≤ 7682 * 2 ^ d := by
   rcases lt_or_ge d 9 with h | h
   · have hl : d.sqrt < 3 := Nat.sqrt_lt.mpr h
     have ht := card_relevant_small hg hd h hs
     have hp : 0 < 2 ^ d := by positivity
-    exact (Nat.mul_le_mul_right #s (by omega : d.sqrt - 1 ≤ 1)).trans (by omega)
+    exact (Nat.mul_le_mul_right #s (by omega : d.sqrt ≤ 2)).trans (by omega)
   let := Fintype.ofFinite ι
   let e := Fintype.equivFin ι
   let F := fun y => g (y ∘ e)
@@ -272,49 +276,40 @@ theorem sqrt_sub_one_mul_card_relevant_le_of_monotone (hg : Monotone g) {d : ℕ
   change g (update (x ∘ e.symm) (e i) (!(x ∘ e.symm) (e i)) ∘ e) ≠ g (x ∘ e.symm ∘ e)
   simpa [update_comp_eq_of_injective _ e.injective, comp_assoc] using hx
 
-private theorem two_pow_le_sqrt_mul_choose (k : ℕ) (h : 9 ≤ k + 1) :
-    2 ^ (k + 1) ≤ 12 * ((k + 1).sqrt - 1) * k.choose (k / 2) := by
+private theorem two_pow_le_sqrt_mul_choose (k : ℕ) :
+    2 ^ (k + 1) ≤ 8 * (k + 1).sqrt * k.choose (k / 2) := by
+  rcases lt_or_ge k 3 with hk | hk
+  · have h1 : 2 ^ (k + 1) ≤ 8 := Nat.pow_le_pow_right (by decide) (by omega : k + 1 ≤ 3)
+    have h2 : 1 ≤ (k + 1).sqrt := Nat.le_sqrt.mpr (by omega)
+    have h3 : 1 ≤ k.choose (k / 2) := Nat.choose_pos (Nat.div_le_self k 2)
+    nlinarith
   let m := k / 2
-  let r := (k + 1).sqrt - 1
-  have hs : 3 ≤ (k + 1).sqrt := le_of_not_gt fun hl => by
-    have := Nat.sqrt_lt.mp hl
-    omega
-  have he : (k + 1).sqrt = r + 1 := (Nat.sub_add_cancel (by omega)).symm
+  let r := (k + 1).sqrt
+  have hr : 2 ≤ r := Nat.le_sqrt.mpr (by omega)
   have ht := Nat.lt_succ_sqrt (k + 1)
-  rw [he] at ht
-  have hr : 2 ≤ r := by omega
-  have hm : 4 * m + 1 ≤ (3 * r) ^ 2 := by
+  have hm : 4 * m + 1 ≤ (2 * r) ^ 2 := by
     have : 4 * m + 1 ≤ 2 * (k + 1) := by omega
     nlinarith
-  have hpow : 2 ^ (2 * m) ≤ 3 * r * m.centralBinom := by
+  have hpow : 2 ^ (2 * m) ≤ 2 * r * m.centralBinom := by
     apply (sq_le_sq₀ (Nat.zero_le _) (Nat.zero_le _)).mp
     rw [← pow_mul, show 2 * m * 2 = 4 * m by omega, pow_mul, mul_pow]
     exact (Nat.sixteen_pow_le_mul_centralBinom_sq m).trans (Nat.mul_le_mul_right _ hm)
   calc
     _ ≤ 2 ^ (2 * m + 2) := Nat.pow_le_pow_right (by decide) (by omega)
     _ = 4 * 2 ^ (2 * m) := by rw [pow_add, mul_comm, show (2 : ℕ) ^ 2 = 4 by decide]
-    _ ≤ 4 * (3 * r * k.choose m) := Nat.mul_le_mul_left _ (hpow.trans
+    _ ≤ 4 * (2 * r * k.choose m) := Nat.mul_le_mul_left _ (hpow.trans
       (Nat.mul_le_mul_left _ (Nat.choose_le_choose _ (by omega : 2 * m ≤ k))))
     _ = _ := by
-      change _ = 12 * r * k.choose m
+      change _ = 8 * r * k.choose m
       ring
 
 /-- Matching the middle-layer addressing construction up to an absolute constant,
 for all input dimensions and all positive depth bounds. -/
 theorem card_relevant_le_choose_of_monotone (hg : Monotone g) (hd : complexity g ≤ k + 1)
     (hs : ∀ i ∈ s, ∃ x, g (update x i (!x i)) ≠ g x) :
-    #s ≤ 61452 * k.choose (k / 2) := by
-  rcases lt_or_ge (k + 1) 9 with h | h
-  · have := card_relevant_small hg hd h hs
-    have := Nat.choose_pos (Nat.div_le_self k 2)
-    omega
-  have hp : 0 < (k + 1).sqrt - 1 := by
-    have : 3 ≤ (k + 1).sqrt := le_of_not_gt (fun he => by
-      have := Nat.sqrt_lt.mp he
-      omega)
-    omega
-  apply Nat.le_of_mul_le_mul_left _ hp
-  exact (sqrt_sub_one_mul_card_relevant_le_of_monotone hg hd hs).trans
-    ((Nat.mul_le_mul_left _ (two_pow_le_sqrt_mul_choose k h)).trans_eq (by ring))
+    #s ≤ 61456 * k.choose (k / 2) := by
+  refine Nat.le_of_mul_le_mul_left ?_ (Nat.sqrt_pos.mpr (Nat.succ_pos k))
+  exact (sqrt_mul_card_relevant_le_of_monotone hg hd hs).trans
+    ((Nat.mul_le_mul_left _ (two_pow_le_sqrt_mul_choose k)).trans_eq (by ring))
 
 end Cslib.DecisionTree

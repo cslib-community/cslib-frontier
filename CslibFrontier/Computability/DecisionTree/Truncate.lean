@@ -81,9 +81,8 @@ whose long paths and truncation break the bounds while its pruned tree meets the
 
 ## Main results
 
-* `Cslib.DecisionTree.card_allQueries_truncate_lt` counts distinct query labels above the cut.
-* `Cslib.DecisionTree.exists_prefix_restriction` fixes a path prefix to leave a shallower tree.
-
+* `Cslib.DecisionTree.card_allQueries_truncate_lt`: counts distinct query labels above the cut.
+* `Cslib.DecisionTree.exists_prefix_restriction`: fixes a path prefix to leave a shallower tree.
 * `Cslib.DecisionTree.eval_truncate`: the truncation agrees with the tree on short paths.
 * `Cslib.DecisionTree.dens_lt_length_path_le`: long paths are rare.
 * `Cslib.DecisionTree.dens_eval_truncate_ne_le`: the truncation at length `k` errs on at most a
@@ -144,8 +143,16 @@ variable [DecidableEq ι]
 /-- The labels in a nonempty prefix consist of the root label and both shorter prefixes. -/
 @[simp] theorem allQueries_truncate_succ_node (k : ℕ) (i : ι) (l r : DecisionTree ι β) :
     ((node i l r).truncate (k + 1)).allQueries =
-      insert i ((l.truncate k).allQueries ∪ (r.truncate k).allQueries) :=
-  by rw [truncate, allQueries]
+      insert i ((l.truncate k).allQueries ∪ (r.truncate k).allQueries) := by
+  rw [truncate, allQueries]
+
+/-- Truncating a grafted tree at the length of its prefix list queries exactly those coordinates. -/
+@[simp] theorem allQueries_truncate_graft_length (l : List ι)
+    (f : (ι → Bool) → DecisionTree ι β) (a : ι → Bool) :
+    ((graft l f a).truncate l.length).allQueries = l.toFinset := by
+  induction l generalizing a with
+  | nil => simp
+  | cons i l ih => simp [graft, ih]
 
 /-- At most `2 ^ k - 1` distinct variables label the first `k` levels. -/
 theorem card_allQueries_truncate_lt (t : DecisionTree ι β) (k : ℕ) :
@@ -155,7 +162,7 @@ theorem card_allQueries_truncate_lt (t : DecisionTree ι β) (k : ℕ) :
   rw [leafCount_eq_nodeCount_add_one] at h
   exact (card_allQueries_le_nodeCount _).trans_lt h
 
-/-- Fixing at most k queries along the path to x leaves a subtree of depth at most r. -/
+/-- Fixing at most `k` queries along the path to `x` leaves a subtree of depth at most `r`. -/
 theorem exists_prefix_restriction (t : DecisionTree ι β) {k r : ℕ}
     (hd : t.depth ≤ k + r) (x : ι → Bool) :
     ∃ P ⊆ (t.truncate k).allQueries, #P ≤ k ∧ ∃ u : DecisionTree ι β, u.depth ≤ r ∧

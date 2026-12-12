@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.CutCount
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Order.Interval.Finset.Fin
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -47,23 +49,15 @@ private theorem prod_card_pivotBox {N : ℕ} {P T : Finset ι} (hd : Disjoint P 
     (∏ i ∈ univ \ T, #(pivotBox P x j a i)) =
       N ^ #((univ \ T) \ P) *
         (a.val ^ (#{i ∈ P | x i = true} - 1) * (N - 1 - a.val) ^ #{i ∈ P | ¬x i = true}) := by
-  have hP := subset_sdiff.mpr ⟨subset_univ P, hd⟩
-  rw [← prod_sdiff hP, ← prod_filter_mul_prod_filter_not P (fun i => x i = true),
-    ← prod_erase_mul _ _ hj]
+  rw [← prod_sdiff (subset_sdiff.mpr ⟨subset_univ P, hd⟩),
+    ← prod_filter_mul_prod_filter_not P (fun i => x i = true), ← prod_erase_mul _ _ hj,
+    ← card_erase_of_mem hj]
   have hj' := mem_filter.mp hj
   simp only [pivotBox, hj'.1, hj'.2, ↓reduceIte, card_singleton, mul_one]
-  rw [← card_erase_of_mem hj]
-  refine congrArg₂ (· * ·) (prod_eq_pow_card ?_)
-    (congrArg₂ (· * ·) (prod_eq_pow_card ?_) (prod_eq_pow_card ?_))
-  · intro i hi
-    simp [(mem_sdiff.mp hi).2]
-  · intro i hi
-    obtain ⟨hne, hi⟩ := mem_erase.mp hi
-    obtain ⟨hi, hxi⟩ := mem_filter.mp hi
-    simp [hi, hxi, hne, Fin.card_Iio]
-  · intro i hi
-    obtain ⟨hi, hxi⟩ := mem_filter.mp hi
-    simp [hi, hxi, Fin.card_Ioi]
+  exact congrArg₂ (· * ·) (prod_eq_pow_card fun i hi => by simp [(mem_sdiff.mp hi).2])
+    (congrArg₂ (· * ·)
+      (prod_eq_pow_card fun i hi => by simp_all [Fin.card_Iio])
+      (prod_eq_pow_card fun i hi => by simp_all [Fin.card_Ioi]))
 
 omit [Fintype ι] in
 private theorem pivotBox_unique {N : ℕ} {P : Finset ι} {x : ι → Bool} {j k : ι} {a b : Fin N}
@@ -80,62 +74,50 @@ private theorem pivotBox_unique {N : ℕ} {P : Finset ι} {x : ι → Bool} {j k
   have hba : b < a := by simpa [pivotBox, hk, hxk, Ne.symm he, hkb] using hz k
   exact (lt_asymm hab hba).elim
 
-private theorem chain_box_bound {r p b t i : ℕ} (hr : 0 < r) (hp : 0 < p) (hb : b ≤ p)
-    (hs : p + b ≤ 4 * r ^ 2) (ht : t ≤ r) (hi : i < r) :
+private theorem chain_box_bound {r p b t a : ℕ} (hr : 0 < r) (hp : 0 < p) (hb : b ≤ p)
+    (hs : p + b ≤ 4 * r ^ 2) (ht : t ≤ r) (ha : 8 * r ^ 2 ≤ a) (ha' : a < 8 * r ^ 2 + r) :
     (16 * r ^ 2) ^ (p + b + t) ≤ 128 * r ^ 2 * 2 ^ (p + b + t) *
-      ((8 * r ^ 2 + i) ^ (p - 1) * (8 * r ^ 2 - i - 1) ^ b * (8 * r ^ 2 - r) ^ t) := by
-  -- Bernoulli's inequality with a loss of at most d per factor, clearing denominators.
-  have bound {x y d k : ℕ} (hx : 0 < x) (hd : x ≤ y + d) (hk : 2 * k * d ≤ x) :
-      x ^ k ≤ 2 * y ^ k := by
-    rcases le_total x y with hxy | hyx
-    · exact (Nat.pow_le_pow_left hxy k).trans (Nat.le_mul_of_pos_left _ (by decide))
-    have loss (m : ℕ) : x ^ m * x ≤ y ^ m * x + m * d * x ^ m := by
-      induction m with
-      | zero => simp
-      | succ m ih =>
-        rw [pow_succ, pow_succ]
-        have h₁ := Nat.mul_le_mul_right y ih
-        have h₂ := Nat.mul_le_mul_left (x ^ m * x) hd
-        have h₃ := Nat.mul_le_mul_left (m * d * x ^ m) hyx
-        grind
-    apply Nat.le_of_mul_le_mul_right _ hx
-    have h₁ := loss k
-    have h₂ := Nat.mul_le_mul_right (x ^ k) hk
-    grind
+      (a ^ (p - 1) * (16 * r ^ 2 - 1 - a) ^ b * (8 * r ^ 2 - r) ^ t) := by
   let q := 8 * r ^ 2
-  have hsq : r ^ 2 ≤ q := Nat.le_mul_of_pos_left _ (by decide : 0 < 8)
-  have hrq : r ≤ q := (Nat.le_pow (by decide : 0 < 2)).trans hsq
-  have hq : 0 < q := hr.trans_le hrq
-  -- Pair each short side with a long one so their linear deviations cancel.
-  have hpair : (q * q) ^ b ≤ 2 * ((q + i) * (q - i - 1)) ^ b := by
-    apply bound (d := 2 * q) (Nat.mul_pos hq hq)
-    · have he := congrArg (fun z => (q + i) * z)
-        (show q - i - 1 + (i + 1) = q by omega)
-      have hsmall : i * (i + 1) ≤ q :=
-        (Nat.mul_le_mul hi.le hi).trans ((sq r).symm.le.trans hsq)
-      grind
-    · have hbq : 4 * b ≤ 8 * r ^ 2 := by omega
-      rw [show 2 * b * (2 * q) = 4 * b * q by ring]
-      exact Nat.mul_le_mul_right _ hbq
-  have htail : q ^ t ≤ 2 * (q - r) ^ t := by
-    apply bound (d := r) hq (Nat.sub_add_cancel hrq).ge
-    rw [mul_assoc]
-    exact Nat.mul_le_mul (by decide : 2 ≤ 8) ((Nat.mul_le_mul_right _ ht).trans (sq r).symm.le)
-  rw [show 16 * r ^ 2 = 2 * q by omega, mul_pow]
-  calc
-    _ = 2 ^ (p + b + t) * (q ^ (p - b) * (q * q) ^ b * q ^ t) := by
-      rw [pow_add q, pow_add q, mul_pow q q, ← mul_assoc (q ^ (p - b)), pow_sub_mul_pow _ hb]
-    _ ≤ 2 ^ (p + b + t) * ((q + i) ^ (p - b) * (2 * ((q + i) * (q - i - 1)) ^ b) *
-        (2 * (q - r) ^ t)) :=
-      Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.mul_le_mul
-        (Nat.pow_le_pow_left (Nat.le_add_right q i) _) hpair) htail)
-    _ = 4 * (q + i) * 2 ^ (p + b + t) *
-        ((q + i) ^ (p - 1) * (q - i - 1) ^ b * (q - r) ^ t) := by
-      rw [mul_pow]
-      have e : (q + i) ^ (p - b) * (q + i) ^ b = (q + i) ^ (p - 1) * (q + i) := by
-        rw [pow_sub_mul_pow _ hb, Nat.pow_pred_mul hp]
-      grind
-    _ ≤ _ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+  have hr2 : r ≤ r ^ 2 := Nat.le_pow (by decide)
+  rw [show 16 * r ^ 2 = 2 * q by omega, show 128 * r ^ 2 = 16 * q by omega,
+    show 8 * r ^ 2 - r = q - r by rfl, mul_pow, mul_assoc, mul_left_comm (16 * q)]
+  refine Nat.mul_le_mul_left _ (Nat.cast_le (α := ℚ).mp ?_)
+  push_cast [Nat.cast_sub (show 1 ≤ 2 * q by omega),
+    Nat.cast_sub (show a ≤ 2 * q - 1 by omega), Nat.cast_sub (show r ≤ q by omega)]
+  have bern {x y : ℚ} {m : ℕ} (hx : 0 < x) (hy : 0 ≤ y) (h : 2 * m * (x - y) ≤ x) :
+      x ^ m ≤ 2 * y ^ m := by
+    have h1 : (1 / 2 : ℚ) ≤ 1 + m * (y / x - 1) := by
+      have : (y / x - 1) * x = y - x := by rw [sub_mul, div_mul_cancel₀ _ hx.ne', one_mul]
+      nlinarith
+    have h2 := h1.trans (one_add_mul_sub_le_pow (by linarith [div_nonneg hy hx.le]) m)
+    rw [div_pow, le_div_iff₀ (pow_pos hx m)] at h2
+    linarith
+  have hq : (0 : ℚ) < q := Nat.cast_pos.mpr (by omega)
+  have hqeq : (q : ℚ) = 8 * (r : ℚ) ^ 2 := by exact_mod_cast rfl
+  have haq : (q : ℚ) ≤ a := by exact_mod_cast ha
+  have ha1 : (a : ℚ) + 1 ≤ q + r := by exact_mod_cast ha'
+  have hqr : (r : ℚ) ≤ q := by exact_mod_cast (show r ≤ q by omega)
+  have h2q : (0 : ℚ) ≤ 2 * q - 1 - a := by linarith
+  have hqsub : (0 : ℚ) ≤ q - r := by linarith
+  have hpair : ((q : ℚ) ^ 2) ^ b ≤ 2 * ((a : ℚ) * (2 * q - 1 - a)) ^ b := by
+    refine bern (by positivity) (by positivity) ?_
+    have : 4 * (b : ℚ) ≤ q := by exact_mod_cast (show 4 * b ≤ q by omega)
+    have : ((a : ℚ) - q) * (a - q + 1) ≤ r ^ 2 := by nlinarith
+    nlinarith
+  have htail : (q : ℚ) ^ t ≤ 2 * ((q : ℚ) - r) ^ t := by
+    have : (t : ℚ) ≤ r := by exact_mod_cast ht
+    exact bern hq hqsub (by nlinarith)
+  have hmul := mul_le_mul (mul_le_mul (pow_le_pow_left₀ hq.le haq (p - b)) hpair
+    (by positivity) (by positivity)) htail (by positivity) (by positivity)
+  rw [← pow_mul, ← pow_add, ← pow_add, show p - b + 2 * b + t = p + b + t by omega, mul_pow] at hmul
+  have hrew : (a : ℚ) ^ (p - b) * (2 * ((a : ℚ) ^ b * (2 * q - 1 - a) ^ b)) * (2 * (q - r) ^ t) =
+      4 * a * ((a : ℚ) ^ (p - 1) * (2 * q - 1 - a) ^ b * (q - r) ^ t) := by
+    rw [show (a : ℚ) ^ (p - b) * (2 * ((a : ℚ) ^ b * (2 * q - 1 - a) ^ b)) * (2 * (q - r) ^ t) =
+      4 * ((a : ℚ) ^ (p - b) * a ^ b) * ((2 * q - 1 - a) ^ b * (q - r) ^ t) by ring,
+      ← pow_add, Nat.sub_add_cancel hb, ← mul_pow_sub_one hp.ne']
+    ring
+  exact (hmul.trans_eq hrew).trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity))
 
 /-- Count the hits where `j` is uniquely last at a given central label. -/
 private theorem card_le_pivotHits {r : ℕ} (hr : 0 < r) {P T : Finset ι}
@@ -152,22 +134,14 @@ private theorem card_le_pivotHits {r : ℕ} (hr : 0 < r) {P T : Finset ι}
   have hr2 : r ≤ r ^ 2 := Nat.le_pow (by decide)
   have hcut := le_card_filter_chainCut (a.val + 1) (8 * r ^ 2 - r)
     (by omega) (by omega) T (pivotBox P x j a)
-    (fun i hi => by simp [pivotBox, disjoint_right.mp hd hi]) W (by
-      intro z hz
-      apply hw
-      intro i hi
+    (fun i hi => by simp [pivotBox, disjoint_right.mp hd hi]) W fun z hz => hw _ fun i hi => by
       have h := hz i
-      cases hxi : x i
-      · simp [chainCut, pivotBox, hi, hxi] at h ⊢
-        omega
-      · simp only [pivotBox, hi, hxi, ↓reduceIte] at h
-        split at h <;> simp [chainCut] at h ⊢ <;> omega)
+      simp only [pivotBox, hi, ↓reduceIte] at h
+      split_ifs at h <;> simp_all [chainCut] <;> omega
   rw [prod_card_pivotBox hd hj] at hcut
   have hcard := card_filter_add_card_filter_not (s := P) (fun i => x i = true)
-  have hbox := chain_box_bound hr (card_pos.mpr ⟨j, hj⟩) hx (hcard.trans_le hp') ht
-    (show a.val - 8 * r ^ 2 < r by omega)
-  rw [hcard, Nat.add_sub_of_le ha, show 8 * r ^ 2 - (a.val - 8 * r ^ 2) - 1 =
-    16 * r ^ 2 - 1 - a.val by omega] at hbox
+  have hbox := chain_box_bound hr (card_pos.mpr ⟨j, hj⟩) hx (hcard.trans_le hp') ht ha ha'
+  rw [hcard] at hbox
   have hfree : #((univ \ T) \ P) + (#P + #T) = Fintype.card ι := by
     rw [← add_assoc, card_sdiff_add_card_eq_card (subset_sdiff.mpr ⟨subset_univ P, hd⟩),
       card_sdiff_add_card_eq_card (subset_univ T), card_univ]
@@ -203,54 +177,39 @@ theorem card_mul_le_chainHit {r : ℕ} (P T : Finset ι)
   rcases r.eq_zero_or_pos with rfl | hr
   · simp
   wlog hx : #{i ∈ P | ¬x i = true} ≤ #{i ∈ P | x i = true} generalizing x W
-  · refine (this (fun i => !x i) (fun y => W (fun i => !y i)) ?_ ?_).trans_eq
-      (congrArg (_ * ·) (card_chainHit_compl _ W))
-    · intro u hu
-      obtain ⟨y, hy, hyW⟩ := hw (fun i => !u i) (by
-        intro i hi
-        simp [hu i hi])
-      refine ⟨fun i => !y i, ?_, by simpa using hyW⟩
-      intro i hi
-      simp [hy i hi]
-    · simpa using (le_of_not_ge hx)
+  · refine (this (fun i => !x i) (fun y => W (fun i => !y i)) (fun u hu => ?_)
+      (by simpa using le_of_not_ge hx)).trans_eq (congrArg (_ * ·) (card_chainHit_compl _ W))
+    obtain ⟨y, hy, hyW⟩ := hw (fun i => !u i) fun i hi => by simp [hu i hi]
+    exact ⟨fun i => !y i, fun i hi => by simp [hy i hi], by simpa using hyW⟩
   -- Disjoint hits indexed by the last true bit and its label in the central interval.
   have hr2 : r ≤ r ^ 2 := Nat.le_pow (by decide)
   let N := 16 * r ^ 2
-  let L : Fin N := ⟨8 * r ^ 2, by omega⟩
-  let U : Fin N := ⟨8 * r ^ 2 + r, by omega⟩
-  let S := {i ∈ P | x i = true} ×ˢ Ico L U
+  let S := {i ∈ P | x i = true} ×ˢ Ico (⟨8 * r ^ 2, by omega⟩ : Fin N) ⟨8 * r ^ 2 + r, by omega⟩
   let E (p : ι × Fin N) : Finset (ι → Fin N) := {z : ι → Fin N |
     (∀ i, z i ∈ pivotBox P x p.1 p.2 i) ∧ W (chainCut z (p.2.val + 1))}
   have hdis : (S : Set (ι × Fin N)).PairwiseDisjoint E := by
     rintro ⟨j, a⟩ hj ⟨k, b⟩ hk hne
-    apply disjoint_left.mpr
-    intro z hz hz'
-    obtain ⟨he, ha⟩ := pivotBox_unique (mem_product.mp hj).1 (mem_product.mp hk).1
-      (mem_filter.mp hz).2.1 (mem_filter.mp hz').2.1
-    exact hne (Prod.ext he ha)
+    refine disjoint_left.mpr fun z hz hz' => hne <| Prod.ext_iff.mpr <|
+      pivotBox_unique (mem_product.mp hj).1 (mem_product.mp hk).1
+        (mem_filter.mp hz).2.1 (mem_filter.mp hz').2.1
   have hS : r ^ 2 * r ≤ 2 * #S := by
-    have hcard := card_filter_add_card_filter_not (s := P) (fun i => x i = true)
-    unfold S
-    rw [card_product, Fin.card_Ico, show U.val - L.val = r by simp [U, L], ← mul_assoc]
+    have := card_filter_add_card_filter_not (s := P) (fun i => x i = true)
+    simp only [S, card_product, Fin.card_Ico, Nat.add_sub_cancel_left, ← mul_assoc]
     exact Nat.mul_le_mul_right _ (by omega)
   have hsum : #S * Fintype.card (ι → Fin N) ≤
       128 * r ^ 2 * 2 ^ (#P + #T) * #(S.biUnion E) := by
     rw [card_biUnion hdis, mul_sum]
-    refine card_nsmul_le_sum _ _ _ fun ⟨j, a⟩ ha => ?_
-    obtain ⟨hj, ha⟩ := mem_product.mp ha
-    obtain ⟨hl, hu⟩ := mem_Ico.mp ha
-    exact card_le_pivotHits hr hp' ht hd x W hw hx hj (a := a) hl hu
+    refine card_nsmul_le_sum _ _ _ fun ⟨j, a⟩ ha => card_le_pivotHits hr hp' ht hd x W hw hx
+      (mem_product.mp ha).1 (mem_Ico.mp (mem_product.mp ha).2).1
+      (mem_Ico.mp (mem_product.mp ha).2).2
   have hsub : S.biUnion E ⊆ {z ∈ (univ : Finset (ι → Fin N)) |
-      ∃ a : Fin (N + 1), W (chainCut z a.val)} := by
-    intro z hz
-    obtain ⟨⟨j, a⟩, -, hz⟩ := mem_biUnion.mp hz
-    exact mem_filter.mpr ⟨mem_univ _, ⟨a.val + 1, by omega⟩, (mem_filter.mp hz).2.2⟩
-  apply Nat.le_of_mul_le_mul_left _ (show 0 < r ^ 2 by omega)
+      ∃ a : Fin (N + 1), W (chainCut z a.val)} :=
+    biUnion_subset.mpr fun ⟨_, a⟩ _ z hz =>
+      mem_filter.mpr ⟨mem_univ _, ⟨a.val + 1, by omega⟩, (mem_filter.mp hz).2.2⟩
+  refine Nat.le_of_mul_le_mul_left ?_ (show 0 < r ^ 2 by positivity)
   rw [← mul_assoc]
-  refine (Nat.mul_le_mul_right _ hS).trans ?_
-  rw [mul_assoc]
-  refine (Nat.mul_le_mul_left 2 (hsum.trans (Nat.mul_le_mul_left _ (card_le_card hsub)))).trans ?_
-  unfold N
-  exact le_of_eq (by ring)
+  exact (Nat.mul_le_mul_right _ hS).trans <| (mul_assoc 2 _ _).symm ▸
+    (Nat.mul_le_mul_left 2 (hsum.trans (Nat.mul_le_mul_left _ (card_le_card hsub)))).trans_eq
+      (by ring)
 
 end Cslib.BitString

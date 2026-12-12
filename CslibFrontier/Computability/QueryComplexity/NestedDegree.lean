@@ -87,15 +87,15 @@ private theorem weightAt_nonneg (F : α → BooleanFunction n) (i : Fin n) : 0 �
   unfold weightAt
   split <;> positivity
 
-/-- A restricted support comes from a larger support unless it survives every setting of
-the fixed bits. -/
-private theorem support_of_restriction {F : α → BooleanFunction n} {i : Fin n}
-    {T S : Finset (Fin n)} {z : BitString n}
-    (hS : S ∈ supportsAt (fun a x => F a (T.piecewise z x)) i) :
+/-- A restricted support comes from a larger support unless it survives both settings of
+the fixed bit. -/
+private theorem support_of_update {F : α → BooleanFunction n} {i j : Fin n} {S : Finset (Fin n)}
+    {b : Bool} (hS : S ∈ supportsAt (fun a x => F a (Function.update x j b)) i) :
     ∃ U ∈ supportsAt F i, S ⊆ U ∧
-      (S = U → ∀ y, S ∈ supportsAt (fun a x => F a (T.piecewise y x)) i) := by
+      (S = U → S ∈ supportsAt (fun a x => F a (Function.update x j (!b))) i) := by
   obtain ⟨hi, a, h⟩ := mem_supportsAt.mp hS
-  simp only [← piecewise_compl T, fourierCoeff_piecewise (fun x => bitVal ℝ (F a x))] at h
+  simp only [← piecewise_singleton (f := fun _ => b), ← piecewise_compl ({j} : Finset (Fin n)),
+    fourierCoeff_piecewise (fun x => bitVal ℝ (F a x))] at h
   obtain ⟨U, hU, hu⟩ := exists_ne_zero_of_sum_ne_zero h
   have hUS := (mem_filter.1 hU).2
   have hs : S ⊆ U := hUS ▸ inter_subset_left
@@ -103,9 +103,10 @@ private theorem support_of_restriction {F : α → BooleanFunction n} {i : Fin n
   · obtain ⟨V, hv, hV⟩ := hlt
     exact ⟨V, hv, hV.1, fun e => (hV.ne e).elim⟩
   refine ⟨U, mem_supportsAt.mpr ⟨hs hi, a, left_ne_zero_of_mul hu⟩, hs, ?_⟩
-  rintro rfl y
+  rintro rfl
   refine mem_supportsAt.mpr ⟨hi, a, ?_⟩
-  simp only [← piecewise_compl T, fourierCoeff_piecewise (fun x => bitVal ℝ (F a x))]
+  simp only [← piecewise_singleton (f := fun _ => !b), ← piecewise_compl ({j} : Finset (Fin n)),
+    fourierCoeff_piecewise (fun x => bitVal ℝ (F a x))]
   rw [sum_eq_single_of_mem S hU]
   · simpa [sdiff_eq_empty_iff_subset.mpr (inter_eq_left.mp hUS)] using hu
   intro V hV hne
@@ -115,22 +116,20 @@ private theorem support_of_restriction {F : α → BooleanFunction n} {i : Fin n
       Finset.ssubset_iff_subset_ne.mpr ⟨hsv, hne.symm⟩⟩
   rw [he, zero_mul]
 
-/-- A surviving coordinate doubles its weight if some other setting makes it irrelevant. -/
-private theorem weightAt_le_of_restriction (F : α → BooleanFunction n) (i : Fin n)
-    (T : Finset (Fin n)) (z : BitString n)
-    (hz : (supportsAt (fun a x => F a (T.piecewise z x)) i).Nonempty) :
-    weightAt F i ≤ weightAt (fun a x => F a (T.piecewise z x)) i ∧
-      ∀ y, ¬(supportsAt (fun a x => F a (T.piecewise y x)) i).Nonempty →
-        2 * weightAt F i ≤ weightAt (fun a x => F a (T.piecewise z x)) i := by
-  obtain ⟨S, hs, he⟩ := exists_mem_eq_sup _ hz card
-  obtain ⟨U, hu, hSU, hy⟩ := support_of_restriction hs
+/-- A surviving coordinate doubles its weight if the opposite bit value makes it irrelevant. -/
+private theorem weightAt_le_update (F : α → BooleanFunction n) (i j : Fin n) (b : Bool)
+    (hb : (supportsAt (fun a x => F a (Function.update x j b)) i).Nonempty) :
+    weightAt F i ≤ weightAt (fun a x => F a (Function.update x j b)) i ∧
+      (¬(supportsAt (fun a x => F a (Function.update x j (!b))) i).Nonempty →
+        2 * weightAt F i ≤ weightAt (fun a x => F a (Function.update x j b)) i) := by
+  obtain ⟨S, hs, he⟩ := exists_mem_eq_sup _ hb card
+  obtain ⟨U, hu, hSU, hy⟩ := support_of_update hs
   have hm := le_sup (f := card) hu
-  simp only [weightAt, ite_eq_left hz,
+  simp only [weightAt, ite_eq_left hb,
     ite_eq_left (show (supportsAt F i).Nonempty from ⟨U, hu⟩), he]
-  refine ⟨pow_le_pow_of_le_one (by norm_num) (by norm_num) ((card_le_card hSU).trans hm), ?_⟩
-  intro y hn
-  have hlt := card_lt_card (Finset.ssubset_iff_subset_ne.mpr
-    ⟨hSU, fun e => hn ⟨S, hy e y⟩⟩)
+  refine ⟨pow_le_pow_of_le_one (by norm_num) (by norm_num) ((card_le_card hSU).trans hm),
+    fun hn => ?_⟩
+  have hlt := card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨hSU, fun e => hn ⟨S, hy e⟩⟩)
   have h := pow_le_pow_of_le_one (by norm_num : (0 : ℝ) ≤ 2⁻¹) (by norm_num)
     (Nat.succ_le_of_lt (hlt.trans_le hm))
   rw [pow_succ] at h
@@ -139,24 +138,19 @@ private theorem weightAt_le_of_restriction (F : α → BooleanFunction n) (i : F
 private theorem weightAt_le_branches (F : α → BooleanFunction n) {i j : Fin n} (hij : i ≠ j) :
     2 * weightAt F i ≤ weightAt (fun a x => F a (Function.update x j false)) i +
       weightAt (fun a x => F a (Function.update x j true)) i := by
-  let G (b : Bool) : α → BooleanFunction n := fun a x => F a (Function.update x j b)
   by_cases hi : (supportsAt F i).Nonempty
   · obtain ⟨a, x, hx⟩ := (supportsAt_nonempty_iff F i).mp hi
-    have h (b : Bool) (hb : (supportsAt (G b) i).Nonempty) :
-        weightAt F i ≤ weightAt (G b) i ∧
-          (¬(supportsAt (G (!b)) i).Nonempty → 2 * weightAt F i ≤ weightAt (G b) i) := by
-      have hz := weightAt_le_of_restriction F i {j} (fun _ => b)
-        (by simpa only [piecewise_singleton] using hb)
-      simpa only [piecewise_singleton] using And.intro hz.1 (hz.2 fun _ => !b)
-    have hb : (supportsAt (G (x j)) i).Nonempty := by
-      refine (supportsAt_nonempty_iff _ _).mpr ⟨a, x, ?_⟩
-      simpa only [G, Function.update_comm hij, Function.update_eq_self] using hx
-    suffices 2 * weightAt F i ≤ weightAt (G (x j)) i + weightAt (G (!x j)) i by
-      cases hj : x j <;> simpa only [hj, G, Bool.not_true, Bool.not_false, add_comm] using this
-    by_cases hc : (supportsAt (G (!x j)) i).Nonempty
+    have hb : (supportsAt (fun a y => F a (Function.update y j (x j))) i).Nonempty :=
+      (supportsAt_nonempty_iff _ _).mpr ⟨a, x, by
+        simpa only [Function.update_comm hij, Function.update_eq_self] using hx⟩
+    suffices 2 * weightAt F i ≤ weightAt (fun a y => F a (Function.update y j (x j))) i +
+        weightAt (fun a y => F a (Function.update y j (!x j))) i by
+      cases hj : x j <;> simpa only [hj, Bool.not_true, Bool.not_false, add_comm] using this
+    by_cases hc : (supportsAt (fun a y => F a (Function.update y j (!x j))) i).Nonempty
     · rw [two_mul]
-      exact add_le_add (h _ hb).1 (h _ hc).1
-    exact (h _ hb).2 hc |>.trans (le_add_of_nonneg_right (weightAt_nonneg _ _))
+      exact add_le_add (weightAt_le_update F i j (x j) hb).1 (weightAt_le_update F i j (!x j) hc).1
+    exact ((weightAt_le_update F i j (x j) hb).2 hc).trans
+      (le_add_of_nonneg_right (weightAt_nonneg _ _))
   simp only [weightAt, ite_eq_right hi, mul_zero]
   exact add_nonneg (weightAt_nonneg _ _) (weightAt_nonneg _ _)
 
@@ -231,13 +225,9 @@ private theorem degree_fibre_le {F : α → BooleanFunction n} (hF : Monotone F)
     degree (fibre F x) ≤ d := by
   obtain ⟨f, hf, hT⟩ := exists_upper_cut hF hd x
   let G : αᵒᵈ → BooleanFunction n := fun a y => !F (OrderDual.ofDual a) y
-  have hG : Monotone G := by
-    intro a b hab y
+  have hG : Monotone G := fun a b hab y => by
     have hle : F (OrderDual.ofDual b) y ≤ F (OrderDual.ofDual a) y := hF hab y
-    unfold G
-    rw [Bool.le_iff_imp, Bool.not_eq_true', Bool.not_eq_true',
-      ← Bool.not_eq_true, ← Bool.not_eq_true]
-    exact mt (Bool.le_iff_imp.mp hle)
+    cases ha : F (OrderDual.ofDual a) y <;> cases hb : F (OrderDual.ofDual b) y <;> simp_all [G]
   obtain ⟨g, hg, hZ⟩ := exists_upper_cut hG (fun a => (degree_not _).trans_le (hd _)) x
   have hZ' (y : BitString n) : g y = true ↔ ∀ a, F a x = false → F a y = false := by
     simpa only [G, Bool.not_eq_true', OrderDual.forall, OrderDual.ofDual_toDual] using hZ y
@@ -273,19 +263,15 @@ private noncomputable def budget (d b : ℕ) : ℝ :=
 
 private theorem budget_degree_succ (d b c : ℕ) (hbc : c ≤ b) (hc : c ≤ 2 * d ^ 2) :
     budget d c ≤ budget (d + 1) b := by
-  have he : budget (d + 1) b - budget d c =
-      ((2 * (d : ℝ) ^ 2 - c) * (d - 1) + (b - (c : ℝ)) * (d + 1)) *
-        (2 : ℝ)⁻¹ ^ (d + 1) := by
+  rw [← sub_nonneg, show budget (d + 1) b - budget d c =
+      ((2 * (d : ℝ) ^ 2 - c) * (d - 1) + (b - (c : ℝ)) * (d + 1)) * (2 : ℝ)⁻¹ ^ (d + 1) by
     unfold budget
     rw [pow_succ]
     push_cast
-    ring
-  rw [← sub_nonneg, he]
+    ring]
   have hbc' : 0 ≤ (b : ℝ) - c := sub_nonneg.mpr (by exact_mod_cast hbc)
   cases d with
-  | zero =>
-    have : c = 0 := by simpa using hc
-    simp [this]
+  | zero => simp [show c = 0 by simpa using hc]
   | succ d =>
     have hc' : 0 ≤ 2 * ((d + 1 : ℕ) : ℝ) ^ 2 - c := sub_nonneg.mpr (by exact_mod_cast hc)
     have hd' : 0 ≤ ((d + 1 : ℕ) : ℝ) - 1 := by simp
@@ -333,7 +319,7 @@ private theorem sum_weightAt_le_budget (d b : ℕ) (F : α → BooleanFunction n
       push Not at hl
       obtain ⟨a, ha⟩ := hl
       obtain ⟨S, hcard, hs⟩ := exists_card_eq_totalDegree_fourierCoeff_ne_zero
-        (f := fun x => bitVal ℝ (F a x)) (ne_of_gt (lt_of_le_of_lt (Nat.zero_le _) ha))
+        (f := fun x => bitVal ℝ (F a x)) (show degree (F a) ≠ 0 by omega)
       have he : #S = d + 1 := hcard.trans (le_antisymm (hd a) ha)
       have hm (T) (ht : S ⊂ T) : fourierCoeff (fun x => bitVal ℝ (F a x)) T = 0 :=
         fourierCoeff_eq_zero_of_mem_lowDegree (degree_le_iff_mem_lowDegree.mp (hd a))
