@@ -8,20 +8,17 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
-public import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Abel
-import Mathlib.Algebra.Group.Equiv.Basic
 
 /-!
 # Scores of pairs from partial transversals
 
 A cyclic group of order twice a power of two has a unique involution.
-Sets avoiding antipodal pairs have a sharp bound on their score against
+Sets avoiding antipodal pairs have an upper bound on their score against
 an arbitrary antipodal sign. The proof uses a signed version of the
-Dyson transform.
+Dyson transform. This is an original inequality.
 
 ## Main result
 
@@ -293,7 +290,7 @@ private theorem half_multiple {n : ℕ} [NeZero n] (m : ℕ) (x : ZMod (2 * n))
       obtain ⟨k, hk⟩ := ih (x + x) h hz
       exact ⟨k * 2, by rw [mul_smul, two_smul, hk]⟩
 
-/-- A sharp bound on the signed sum of a pair of partial transversals.
+/-- An upper bound on the signed sum of a pair of partial transversals.
 A and B each contain at most one lift of each residue modulo the half-period.
 The score function changes sign under translation by that half-period. -/
 public theorem partial_transversal_score_bound (d : ℕ)
