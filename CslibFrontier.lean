@@ -871,6 +871,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
 public import CslibFrontier.DataStructure.Rope.Split
+public import CslibFrontier.Logics.Propositional.CSP.SignWire
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
@@ -1637,6 +1638,7 @@ public import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 public import CslibFrontier.Computability.Circuit.Decomposable.Peeling
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Machines
+public import CslibFrontier.Computability.Complexity.FineGrained.SignedWeightedCounting
 public import CslibFrontier.Crypto.Computational.Signature.Aggregate
 public import CslibFrontier.Computability.Catalytic.ExcursionRecursion
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.TemplateCost
