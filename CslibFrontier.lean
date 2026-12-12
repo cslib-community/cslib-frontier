@@ -9454,7 +9454,6 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP.HeldKarp
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.EnsureRoot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalTensor
-public import CslibFrontier.Crypto.Protocols.Ligero.BerlekampWelchDecode
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Communication
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.TablePrecomp
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Context
