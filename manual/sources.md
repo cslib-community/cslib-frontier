@@ -11580,16 +11580,12 @@ Cited as background for the separated lockstep-round, drift-free Byzantine trimm
 ## wellens2022
 
 Jake Wellens.
-"Relationships between the number of inputs and other complexity measures of Boolean functions."
-*Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2) on 2026-12-11, §3.3 on p. 8, Theorem 3.15 on p. 11, §3.6 on p. 13 and §5 on p. 17.
+“Relationships between the number of inputs and other complexity measures of Boolean functions.”
+*Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2), Theorem 3.15 on p. 11 and §5 on p. 17.
 [`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) bounds the number of relevant variables using one short pair of certificates per coordinate, and deduces the monotone sensitivity case.
 The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
 [`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
 Its formula for sensitivity and the resulting four-bit example are derived here.
-[`NestedDegree.lean`](../CslibFrontier/Computability/QueryComplexity/NestedDegree.lean) extends the local degree potential of Chiarelli, Hatami and Saks discussed in §3.3 to nested Boolean families.
-[`MonotoneBound.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneBound.lean) gives original upper bounds answering the zero-limsup question before (3.27) and the decision-tree case of the order-of-growth conjecture in §5.
-[`MonotoneAddress.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneAddress.lean) uses Wegener's construction as described in §5, with the lower middle layer for both parities of the address length.
-The exact bound for relevant coordinates first queried at the final level combines this construction with the projection argument in [`MonotoneRelevance.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneRelevance.lean).
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986
