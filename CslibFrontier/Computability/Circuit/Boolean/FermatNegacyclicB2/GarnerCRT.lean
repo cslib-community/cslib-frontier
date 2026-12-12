@@ -16,8 +16,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Multiplier-Free Garner CRT and Radix-`2 ^ b` Fermat Recombination
 
-This module constructs the reconstruction half of one recursive Schönhage–Strassen stage over
-`ZMod (2 ^ W + 1)` (`W = 2 ^ k * b`, `m = 2 * b`):
+This module establishes `B₂` `Synthesis` bounds and algebraic correctness for the reconstruction
+half of one recursive Schönhage–Strassen stage over `ZMod (2 ^ W + 1)` (`W = 2 ^ k * b`,
+`m = 2 * b`):
 
 1. **Multiplier-free Garner CRT (`garner_crt_signed_reconstruct`, `synthesis_b2_garnerStage`):**
    whenever `(2 ^ m + 1) % 2 ^ (k + 2) = 1`, the signed integer negacyclic convolution entry

@@ -28,20 +28,22 @@ Karatsuba's `O(w ^ (log₂ 3))` bound [SchonhageStrassen1971], [vonZurGathenGerh
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.fermatButterflyGateBudget`: explicit per-coordinate
-  butterfly gate budget `40 * (m + 1)`.
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates`: explicit recursive `B₂` gate
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.fermatButterflyGateBudget`: per-coordinate butterfly
+  gate budget `40 * (m + 1)`.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates`: recursive `B₂` gate-budget
   recurrence for multiplication in `ZMod (2 ^ (2 ^ N) + 1)`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatMul`: explicit recursive `B₂`
-  multiplier in `ZMod (2 ^ (2 ^ N) + 1)` with size `≤ ssFermatGates N + 16 * 2 ^ N + 20`.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatMul`: non-uniform existential
+  recursive `B₂` multiplier bound in `ZMod (2 ^ (2 ^ N) + 1)` (via `Synthesis`) with size
+  `≤ ssFermatGates N + 16 * 2 ^ N + 20`.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates_le_mul_log`: closed-form
   `O(2 ^ N * N * log₂ N)` bound on `ssFermatGates N`.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_mulBits_nlogn_loglogn`,
-  `Cslib.Circuits.Boolean.FermatNegacyclicB2.complexity_mulBits_b2_le_nlogn_loglogn`: explicit
-  `O(w log₂ w log₂ log₂ w)` `B₂` circuits for `2w`-bit unsigned multiplication `mulBits w`.
+  `Cslib.Circuits.Boolean.FermatNegacyclicB2.complexity_mulBits_b2_le_nlogn_loglogn`: non-uniform
+  existential `O(w log₂ w log₂ log₂ w)` `B₂` circuit-size upper bounds for `2w`-bit unsigned
+  multiplication `mulBits w`.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.b2_mulBits_strictly_beats_karatsuba_asymptotically`:
   unconditional asymptotic separation `complexity B2Interp (mulBits w) < ε * w ^ log₂ 3` for every
   `ε > 0` and sufficiently large `w`.
@@ -354,9 +356,10 @@ private theorem synthesis_b2_fermatMul (N : ℕ) :
     dsimp only [k, β, μ, R, b, m, W, d, p] at hRd_le h120 ⊢
     linarith [hRd_le, h120]
 
-/-- Explicit `B₂` self-similar recursive Schönhage–Strassen circuit multiplying arbitrary
-`(2 ^ N + 1)`-bit inputs in `ZMod (2 ^ (2 ^ N) + 1)` in at most `ssFermatGates N + 16 * 2 ^ N + 20`
-gates (canonicalizing both inputs in `≤ 16 * 2 ^ N + 18` gates before running `fermatMulSSB2`). -/
+/-- Non-uniform existential `B₂` self-similar recursive Schönhage–Strassen gate-size bound (via
+`Synthesis`) for multiplying arbitrary `(2 ^ N + 1)`-bit inputs in `ZMod (2 ^ (2 ^ N) + 1)` in at
+most `ssFermatGates N + 16 * 2 ^ N + 20` gates (canonicalizing both inputs via
+`synthesis_b2_fermatCanonRed` before applying `synthesis_b2_fermatMul`). -/
 theorem exists_b2Circuit_fermatMul (N : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) ((2 ^ N + 1) + (2 ^ N + 1)) (2 ^ N + 1),
       c.Computes B2Interp
@@ -631,9 +634,9 @@ private theorem ssFermatGates_mulBits_bound (w : ℕ) :
       _ = 600002 * (w + 1) * (Nat.clog 2 (w + 2) + 1) *
             (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1) := by ring
 
-/-- **Unconditional explicit `B₂` Schönhage–Strassen upper bound for `mulBits w`**
+/-- **Unconditional non-uniform `B₂` Schönhage–Strassen upper bound for `mulBits w`**
 [SchonhageStrassen1971], [vonZurGathenGerhard2013]:
-for every operand bit-width `w : ℕ`, there exists an explicit fan-in-2 circuit
+for every operand bit-width `w : ℕ`, proved via `Synthesis`, there exists a fan-in-2 circuit
 `c : Circuit (fullSignature 2 Bool) (w + w) (w + w)` computing `Cslib.Circuits.Boolean.mulBits w`
 in at most `600002 * (w + 1) * (Nat.clog 2 (w + 2) + 1) * (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1)`
 `B₂` gates, strictly improving `Karatsuba.complexity_mulBits_le_rpow` (`O(w ^ log₂ 3)`)

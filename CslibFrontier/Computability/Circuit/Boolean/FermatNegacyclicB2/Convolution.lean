@@ -17,8 +17,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Negacyclic Convolution over `ZMod (2 ^ m + 1)` and `ZMod (2 ^ (k + 2))`
 
-This module constructs the two negacyclic convolution legs combined by Garner CRT in each
-Schönhage–Strassen recursive stage:
+This module establishes `B₂` `Synthesis` bounds for the two negacyclic convolution legs
+combined by Garner CRT in each Schönhage–Strassen recursive stage:
 
 1. **Fermat-ring negacyclic FFT (`synthesis_b2_fermatNegacyclicMul`):** radix-2 Cooley–Tukey DFT
    and twisted negacyclic convolution in `ZMod (2 ^ m + 1)` using power-of-2 roots of unity and
