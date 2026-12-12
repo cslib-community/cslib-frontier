@@ -128,15 +128,23 @@ private theorem exp_I_mul_two_pi_int_bitVal (n : ℤ) (b : Bool) :
         ring,
       Complex.exp_int_mul_two_pi_mul_I]
 
+private theorem exp_I_add_two_pi_int_bitVal (r : ℝ) (n : ℤ) (b : Bool) :
+    Complex.exp (Complex.I * ((r + n * (2 * Real.pi) : ℝ) : ℂ) * bitVal ℂ b) =
+      Complex.exp (Complex.I * (r : ℂ) * bitVal ℂ b) := by
+  rw [show Complex.I * ((r + n * (2 * Real.pi) : ℝ) : ℂ) * bitVal ℂ b =
+      Complex.I * (r : ℂ) * bitVal ℂ b +
+        Complex.I * ((n * (2 * Real.pi) : ℝ) : ℂ) * bitVal ℂ b by
+      push_cast
+      ring,
+    Complex.exp_add, exp_I_mul_two_pi_int_bitVal, mul_one]
+
 private theorem exp_I_signed_pi_bitVal {σ : ℝ} (hσ : σ = 1 ∨ σ = -1) (b : Bool) :
     Complex.exp (Complex.I * ((σ * Real.pi : ℝ) : ℂ) * bitVal ℂ b) =
       Complex.exp (Complex.I * (Real.pi : ℂ) * bitVal ℂ b) := by
-  cases b
-  · simp [bitVal_false]
-  · rcases hσ with rfl | rfl
-    · simp
-    · simp only [bitVal_true, mul_one, neg_mul, one_mul, Complex.ofReal_neg, mul_neg,
-        Complex.exp_neg, mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I, inv_neg, inv_one]
+  rcases hσ with rfl | rfl
+  · simp
+  · rw [show (-1 : ℝ) * Real.pi = Real.pi + (-1 : ℤ) * (2 * Real.pi) by ring,
+      exp_I_add_two_pi_int_bitVal]
 
 end Helpers
 
@@ -432,12 +440,7 @@ private theorem exp_I_mul_signedAngle_mul_bitVal (β : ℝ) (b : Bool) :
   unfold signedAngle
   split_ifs
   · rfl
-  · rw [show Complex.I * ((β - 2 * Real.pi : ℝ) : ℂ) * bitVal ℂ b =
-        Complex.I * (β : ℂ) * bitVal ℂ b +
-          Complex.I * (((-1 : ℤ) * (2 * Real.pi) : ℝ) : ℂ) * bitVal ℂ b by
-          push_cast
-          ring,
-      Complex.exp_add, exp_I_mul_two_pi_int_bitVal, mul_one]
+  · rw [show β - 2 * Real.pi = β + (-1 : ℤ) * (2 * Real.pi) by ring, exp_I_add_two_pi_int_bitVal]
 
 /-- The mixed `k`-party phase-product tensor on `Fin k → BitString m`:
 `T_β^(k)(x) = ∏ t : Fin m, exp (i * β t * ∏ j : Fin k, bitVal (x j t))`. -/
@@ -621,15 +624,21 @@ private theorem two_term_cs {a b c d U V : ℝ}
   rw [ha, hb] at hid
   linarith [sq_nonneg (a * d - c * b), show 2 * U ^ 2 * (2 * V ^ 2) = (2 * U * V) ^ 2 by ring]
 
+private noncomputable def halfPhase (φ : ℝ) : ℂ :=
+  Complex.exp (Complex.I * ((φ / 2 : ℝ) : ℂ))
+
+private def bitSplit {m : ℕ} (w : ℂ) (f : BitString (m + 1) → ℂ) (x : BitString m) : ℂ :=
+  f (Fin.cons false x) + w * f (Fin.cons true x)
+
 /-- Unitary `2 × 2` Hadamard norm-squared identity on `BitString (m + 1)`. -/
 private theorem sum_cons_hadamard_norm_sq {m : ℕ} {w : ℂ} (hw : ‖w‖ = 1)
     (f : BitString (m + 1) → ℂ) :
-    (∑ x, ‖f (Fin.cons false x) + w * f (Fin.cons true x)‖ ^ 2) +
-        (∑ x, ‖f (Fin.cons false x) - w * f (Fin.cons true x)‖ ^ 2) =
-      2 * ∑ x, ‖f x‖ ^ 2 := by
+    (∑ x, ‖bitSplit w f x‖ ^ 2) + (∑ x, ‖bitSplit (-w) f x‖ ^ 2) = 2 * ∑ x, ‖f x‖ ^ 2 := by
   rw [← Finset.sum_add_distrib, Fin.sum_univ_cons_bool, mul_add, Finset.mul_sum,
     Finset.mul_sum, ← Finset.sum_add_distrib]
   refine sum_congr rfl fun x _ => ?_
+  dsimp only [bitSplit]
+  rw [neg_mul, ← sub_eq_add_neg]
   have h := parallelogram_law_with_norm (𝕜 := ℝ) (f (Fin.cons false x))
     (w * f (Fin.cons true x))
   rw [norm_mul, hw, one_mul] at h
@@ -640,22 +649,17 @@ private theorem norm_half_one_add_signed_exp_neg_I_half_le {φ s : ℝ}
     (hφ : |φ| ≤ Real.pi) (hs : s = 1 ∨ s = -1) :
     ‖(1 + (s : ℂ) * Complex.exp (Complex.I * ((-(φ / 2) : ℝ) : ℂ))) / 2‖ ≤
       Real.cos (|φ| / 4) := by
-  set wInv : ℂ := Complex.exp (Complex.I * ((-(φ / 2) : ℝ) : ℂ))
+  rw [mul_comm Complex.I]
+  set wInv : ℂ := Complex.exp (((-(φ / 2) : ℝ) : ℂ) * Complex.I)
   have hcos0_nn : 0 ≤ Real.cos (|φ| / 4) := by
     simpa [show (2 : ℝ) ^ 2 = 4 by norm_num] using
       cos_div_two_pow_nonneg (k := 2) le_rfl (abs_nonneg φ) hφ
-  have hcos_dbl : Real.cos (φ / 2) = 2 * Real.cos (|φ| / 4) ^ 2 - 1 := by
-    have habs : Real.cos (φ / 4) = Real.cos (|φ| / 4) := by
-      rw [← Real.cos_abs (φ / 4), abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 4)]
-    rw [← habs, show φ / 2 = 2 * (φ / 4) by ring, Real.cos_two_mul]
-  have hwInv_eq : wInv = Complex.exp (((-(φ / 2) : ℝ) : ℂ) * Complex.I) := by
-    dsimp only [wInv]
-    congr 1
-    ring
-  have hre : wInv.re = Real.cos (φ / 2) := by
-    rw [hwInv_eq, Complex.exp_ofReal_mul_I_re, Real.cos_neg]
-  have him : wInv.im = -Real.sin (φ / 2) := by
-    rw [hwInv_eq, Complex.exp_ofReal_mul_I_im, Real.sin_neg]
+  have hcos_eq : Real.cos (φ / 2) = Real.cos (|φ| / 2) := by
+    rw [← Real.cos_abs (φ / 2), abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have hhalf : (1 + Real.cos (|φ| / 2)) / 2 = Real.cos (|φ| / 4) ^ 2 := by
+    simpa [show (2 : ℝ) ^ 2 = 4 by norm_num] using half_one_add_cos_div_two_pow 1 |φ|
+  have hre : wInv.re = Real.cos (φ / 2) := (Complex.exp_ofReal_mul_I_re _).trans (Real.cos_neg _)
+  have him : wInv.im = -Real.sin (φ / 2) := (Complex.exp_ofReal_mul_I_im _).trans (Real.sin_neg _)
   have hcos_half_nn : 0 ≤ Real.cos (φ / 2) :=
     Real.cos_nonneg_of_mem_Icc ⟨by linarith [(abs_le.mp hφ).1], by linarith [(abs_le.mp hφ).2]⟩
   have hsq : ‖(1 + (s : ℂ) * wInv) / 2‖ ^ 2 = (1 + s * Real.cos (φ / 2)) / 2 := by
@@ -666,32 +670,26 @@ private theorem norm_half_one_add_signed_exp_neg_I_half_le {φ s : ℝ}
     rcases hs with rfl | rfl <;>
       linear_combination (1 / 4 : ℝ) * Real.sin_sq_add_cos_sq (φ / 2)
   refine le_of_sq_le_sq ?_ hcos0_nn
-  rw [hsq, hcos_dbl]
-  rcases hs with rfl | rfl <;> linarith
+  rw [hsq, ← hhalf]
+  rcases hs with rfl | rfl
+  · rw [one_mul, hcos_eq]
+  · linarith [hcos_half_nn, hcos_eq]
 
 /-- One-coordinate `2 × 2` Hadamard diagonalization of the `k = 2` phase-product bilinear form. -/
 private theorem sum_phaseProductTensor_two_succ {m : ℕ} (θ : Fin (m + 1) → ℝ)
     (u v : BitString (m + 1) → ℂ) :
-    let w : ℂ := Complex.exp (Complex.I * ((θ 0 / 2 : ℝ) : ℂ))
-    let wInv : ℂ := Complex.exp (Complex.I * ((-(θ 0 / 2) : ℝ) : ℂ))
-    let up : BitString m → ℂ := fun x => u (Fin.cons false x) + w * u (Fin.cons true x)
-    let um : BitString m → ℂ := fun x => u (Fin.cons false x) - w * u (Fin.cons true x)
-    let vp : BitString m → ℂ := fun y => v (Fin.cons false y) + w * v (Fin.cons true y)
-    let vm : BitString m → ℂ := fun y => v (Fin.cons false y) - w * v (Fin.cons true y)
     ∑ x : BitString (m + 1), ∑ y : BitString (m + 1),
         phaseProductTensor 2 (m + 1) θ (Fin.cons x (Fin.cons y Fin.elim0)) * u x * v y =
-      ((1 + wInv) / 2) * (∑ x, ∑ y,
-        phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) * up x * vp y) +
-      ((1 - wInv) / 2) * (∑ x, ∑ y,
-        phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) * um x * vm y) := by
-  intro w wInv up um vp vm
-  have hww : w * wInv = 1 := by
-    dsimp only [w, wInv]
-    rw [← Complex.exp_add, ← mul_add, ← Complex.ofReal_add, add_neg_cancel, Complex.ofReal_zero,
-      mul_zero, Complex.exp_zero]
-  have hww_sq : w * w = Complex.exp (Complex.I * (θ 0 : ℂ)) := by
-    dsimp only [w]
-    rw [← Complex.exp_add]
+      ((1 + halfPhase (-θ 0)) / 2) * (∑ x, ∑ y,
+        phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) *
+          bitSplit (halfPhase (θ 0)) u x * bitSplit (halfPhase (θ 0)) v y) +
+      ((1 - halfPhase (-θ 0)) / 2) * (∑ x, ∑ y,
+        phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) *
+          bitSplit (-halfPhase (θ 0)) u x * bitSplit (-halfPhase (θ 0)) v y) := by
+  have hww : halfPhase (θ 0) * halfPhase (-θ 0) = 1 := by
+    simp [halfPhase, ← Complex.exp_add, neg_div]
+  have hww_sq : halfPhase (θ 0) * halfPhase (θ 0) = Complex.exp (Complex.I * (θ 0 : ℂ)) := by
+    simp only [halfPhase, ← Complex.exp_add]
     congr 1
     push_cast
     ring
@@ -709,7 +707,7 @@ private theorem sum_phaseProductTensor_two_succ {m : ℕ} (θ : Fin (m + 1) → 
       · simp only [Fin.prod_univ_two, Fin.cons_zero, Fin.cons_one, Fin.cons_succ, Fin.tail]
   refine sum_cons_bool_pair_eq _ _ _ _ _ fun x y => ?_
   simp only [hfactor, Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, one_mul,
-    up, um, vp, vm]
+    bitSplit]
   rw [← hww_sq]
   linear_combination
     phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) *
@@ -729,57 +727,53 @@ private theorem norm_sum_phaseProductTensor_two_le (m : ℕ) (θ : Fin m → ℝ
       Finset.sum_singleton, norm_mul, Real.sqrt_sq (norm_nonneg _)]
     exact le_rfl
   | succ m ih =>
-    let φ : ℝ := θ 0
-    let θ' : Fin m → ℝ := Fin.tail θ
-    have hφ : |φ| ≤ Real.pi := hθ 0
-    have hθ' : ∀ t, |θ' t| ≤ Real.pi := fun t => hθ t.succ
-    let w : ℂ := Complex.exp (Complex.I * ((φ / 2 : ℝ) : ℂ))
-    let wInv : ℂ := Complex.exp (Complex.I * ((-(φ / 2) : ℝ) : ℂ))
-    have hw_norm : ‖w‖ = 1 := Complex.norm_exp_I_mul_ofReal (φ / 2)
-    let up : BitString m → ℂ := fun x => u (Fin.cons false x) + w * u (Fin.cons true x)
-    let um : BitString m → ℂ := fun x => u (Fin.cons false x) - w * u (Fin.cons true x)
-    let vp : BitString m → ℂ := fun y => v (Fin.cons false y) + w * v (Fin.cons true y)
-    let vm : BitString m → ℂ := fun y => v (Fin.cons false y) - w * v (Fin.cons true y)
+    let w : ℂ := halfPhase (θ 0)
+    have hw_norm : ‖w‖ = 1 := Complex.norm_exp_I_mul_ofReal _
+    have hθ' : ∀ t, |Fin.tail θ t| ≤ Real.pi := fun t => hθ t.succ
     let Sp : ℂ := ∑ x, ∑ y,
-      phaseProductTensor 2 m θ' (Fin.cons x (Fin.cons y Fin.elim0)) * up x * vp y
+      phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) *
+        bitSplit w u x * bitSplit w v y
     let Sm : ℂ := ∑ x, ∑ y,
-      phaseProductTensor 2 m θ' (Fin.cons x (Fin.cons y Fin.elim0)) * um x * vm y
-    have hcos0_nn : 0 ≤ Real.cos (|φ| / 4) := by
+      phaseProductTensor 2 m (Fin.tail θ) (Fin.cons x (Fin.cons y Fin.elim0)) *
+        bitSplit (-w) u x * bitSplit (-w) v y
+    have hcos0_nn : 0 ≤ Real.cos (|θ 0| / 4) := by
       simpa [show (2 : ℝ) ^ 2 = 4 by norm_num] using
-        cos_div_two_pow_nonneg (k := 2) le_rfl (abs_nonneg φ) hφ
-    have hnorm_p : ‖(1 + wInv) / 2‖ ≤ Real.cos (|φ| / 4) := by
-      simpa only [Complex.ofReal_one, one_mul] using
-        norm_half_one_add_signed_exp_neg_I_half_le hφ (Or.inl rfl)
-    have hnorm_m : ‖(1 - wInv) / 2‖ ≤ Real.cos (|φ| / 4) := by
-      simpa only [show ((-1 : ℝ) : ℂ) = -1 by norm_num, neg_mul, one_mul, ← sub_eq_add_neg] using
-        norm_half_one_add_signed_exp_neg_I_half_le hφ (Or.inr rfl)
-    set C : ℝ := ∏ t : Fin m, 2 * Real.cos (|θ' t| / 4)
+        cos_div_two_pow_nonneg (k := 2) le_rfl (abs_nonneg (θ 0)) (hθ 0)
+    have hnorm_p : ‖(1 + halfPhase (-θ 0)) / 2‖ ≤ Real.cos (|θ 0| / 4) := by
+      simpa only [halfPhase, neg_div, Complex.ofReal_one, one_mul] using
+        norm_half_one_add_signed_exp_neg_I_half_le (hθ 0) (Or.inl rfl)
+    have hnorm_m : ‖(1 - halfPhase (-θ 0)) / 2‖ ≤ Real.cos (|θ 0| / 4) := by
+      simpa only [halfPhase, neg_div, show ((-1 : ℝ) : ℂ) = -1 by norm_num, neg_mul, one_mul,
+        ← sub_eq_add_neg] using norm_half_one_add_signed_exp_neg_I_half_le (hθ 0) (Or.inr rfl)
+    set C : ℝ := ∏ t : Fin m, 2 * Real.cos (|Fin.tail θ t| / 4)
     have hC_nn : 0 ≤ C := prod_nonneg fun t _ => mul_nonneg (by norm_num) (by
       simpa [show (2 : ℝ) ^ 2 = 4 by norm_num] using
         cos_div_two_pow_nonneg (k := 2) le_rfl (abs_nonneg _) (hθ' t))
-    have hcs2 : Real.sqrt (∑ x, ‖up x‖ ^ 2) * Real.sqrt (∑ y, ‖vp y‖ ^ 2) +
-          Real.sqrt (∑ x, ‖um x‖ ^ 2) * Real.sqrt (∑ y, ‖vm y‖ ^ 2) ≤
-        2 * Real.sqrt (∑ x, ‖u x‖ ^ 2) * Real.sqrt (∑ y, ‖v y‖ ^ 2) := by
-      have hsq : ∀ {α : Type} [Fintype α] (f : α → ℂ),
-          Real.sqrt (∑ x, ‖f x‖ ^ 2) ^ 2 = ∑ x, ‖f x‖ ^ 2 :=
-        fun f => Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)
-      exact two_term_cs (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-        (by simpa only [hsq] using sum_cons_hadamard_norm_sq hw_norm u)
-        (by simpa only [hsq] using sum_cons_hadamard_norm_sq hw_norm v)
+    have hcs2 : Real.sqrt (∑ x, ‖bitSplit w u x‖ ^ 2) * Real.sqrt (∑ y, ‖bitSplit w v y‖ ^ 2) +
+          Real.sqrt (∑ x, ‖bitSplit (-w) u x‖ ^ 2) *
+            Real.sqrt (∑ y, ‖bitSplit (-w) v y‖ ^ 2) ≤
+        2 * Real.sqrt (∑ x, ‖u x‖ ^ 2) * Real.sqrt (∑ y, ‖v y‖ ^ 2) :=
+      two_term_cs (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
+        (by simpa [Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)] using
+          sum_cons_hadamard_norm_sq hw_norm u)
+        (by simpa [Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)] using
+          sum_cons_hadamard_norm_sq hw_norm v)
     rw [sum_phaseProductTensor_two_succ θ u v, Fin.prod_univ_succ]
-    calc ‖((1 + wInv) / 2) * Sp + ((1 - wInv) / 2) * Sm‖
-        ≤ ‖(1 + wInv) / 2‖ * ‖Sp‖ + ‖(1 - wInv) / 2‖ * ‖Sm‖ := by
+    calc ‖((1 + halfPhase (-θ 0)) / 2) * Sp + ((1 - halfPhase (-θ 0)) / 2) * Sm‖
+        ≤ ‖(1 + halfPhase (-θ 0)) / 2‖ * ‖Sp‖ + ‖(1 - halfPhase (-θ 0)) / 2‖ * ‖Sm‖ := by
             rw [← norm_mul, ← norm_mul]
             exact norm_add_le _ _
-      _ ≤ Real.cos (|φ| / 4) * C * (Real.sqrt (∑ x, ‖up x‖ ^ 2) * Real.sqrt (∑ y, ‖vp y‖ ^ 2) +
-            Real.sqrt (∑ x, ‖um x‖ ^ 2) * Real.sqrt (∑ y, ‖vm y‖ ^ 2)) := by
-          have hp := mul_le_mul hnorm_p (ih θ' hθ' up vp) (norm_nonneg _) hcos0_nn
-          have hm := mul_le_mul hnorm_m (ih θ' hθ' um vm) (norm_nonneg _) hcos0_nn
-          linarith
-      _ ≤ (2 * Real.cos (|φ| / 4) * C) *
+      _ ≤ Real.cos (|θ 0| / 4) * C *
+            (Real.sqrt (∑ x, ‖bitSplit w u x‖ ^ 2) * Real.sqrt (∑ y, ‖bitSplit w v y‖ ^ 2) +
+              Real.sqrt (∑ x, ‖bitSplit (-w) u x‖ ^ 2) *
+                Real.sqrt (∑ y, ‖bitSplit (-w) v y‖ ^ 2)) := by
+          linarith [mul_le_mul hnorm_p (ih (Fin.tail θ) hθ' (bitSplit w u) (bitSplit w v))
+            (norm_nonneg _) hcos0_nn,
+            mul_le_mul hnorm_m (ih (Fin.tail θ) hθ' (bitSplit (-w) u) (bitSplit (-w) v))
+              (norm_nonneg _) hcos0_nn]
+      _ ≤ (2 * Real.cos (|θ 0| / 4) * C) *
             Real.sqrt (∑ x, ‖u x‖ ^ 2) * Real.sqrt (∑ y, ‖v y‖ ^ 2) := by
-          have := mul_le_mul_of_nonneg_left hcs2 (mul_nonneg hcos0_nn hC_nn)
-          linarith
+          linarith [mul_le_mul_of_nonneg_left hcs2 (mul_nonneg hcos0_nn hC_nn)]
 
 private theorem norm_expect_phaseProductTensor_two_le (m : ℕ) (θ : Fin m → ℝ)
     (hθ : ∀ t, |θ t| ≤ Real.pi) (u v : BitString m → ℂ) :
@@ -848,18 +842,12 @@ private theorem sum_psdKernel_bounds (m : ℕ) (c : Fin m → ℝ)
     rw [hsplit]
     refine ⟨add_nonneg (mul_nonneg h1p hp_nn) (mul_nonneg h1m hm_nn), ?_⟩
     rw [Fin.prod_univ_succ]
-    have h1 := mul_le_mul_of_nonneg_left hp_le h1p
-    have h2 := (mul_le_mul_of_nonneg_right h1mle hm_nn).trans (mul_le_mul_of_nonneg_left hm_le h1p)
-    have hsum_eq : ((1 + c₀) / 2) * ((∏ t, (1 + c' t)) * ∑ x, wp x ^ 2) +
-        ((1 + c₀) / 2) * ((∏ t, (1 + c' t)) * ∑ x, wm x ^ 2) =
-        ((1 + c 0) * ∏ i : Fin m, (1 + c i.succ)) * ∑ x, w x ^ 2 := by
-      have : ((1 + c₀) / 2) * (∏ t, (1 + c' t)) * ((∑ x, wp x ^ 2) + ∑ x, wm x ^ 2) =
-          ((1 + c₀) * ∏ t, (1 + c' t)) * ∑ x, w x ^ 2 := by
-        rw [hpar]
-        ring
-      change _ = ((1 + c₀) * ∏ t, (1 + c' t)) * ∑ x, w x ^ 2
-      linarith
-    linarith
+    have hsum_le := add_le_add (mul_le_mul_of_nonneg_left hp_le h1p)
+      ((mul_le_mul_of_nonneg_right h1mle hm_nn).trans (mul_le_mul_of_nonneg_left hm_le h1p))
+    refine hsum_le.trans_eq ?_
+    rw [← mul_add, ← mul_add, hpar]
+    change ((1 + c 0) / 2) * ((∏ t : Fin m, (1 + c t.succ)) * (2 * ∑ x, w x ^ 2)) = _
+    ring
 
 private theorem expect_psdKernel_mul_le (m : ℕ) (c : Fin m → ℝ)
     (hc : ∀ t, 0 ≤ c t ∧ c t ≤ 1) (w : BitString m → ℝ) :
@@ -1019,6 +1007,30 @@ private theorem expect_norm_mul_star_rpow_le {α : Type*} [Fintype α]
     push_cast
     ring
 
+private theorem prod_expect_norm_mul_star_rpow_le {ι : Type*} [Fintype ι]
+    {α : ι → Type*} [∀ i, Fintype (α i)]
+    (p : ι → ℕ) (hp : ∀ i, 0 < p i) (a b : ∀ i, α i → ℂ) :
+    ∏ i : ι, (𝔼 u : α i, ‖a i u * star (b i u)‖ ^ p i) ^ (1 / (p i : ℝ)) ≤
+      (∏ i : ι, (𝔼 u : α i, ‖a i u‖ ^ (2 * p i)) ^ (1 / ((2 * p i : ℕ) : ℝ))) *
+        (∏ i : ι, (𝔼 u : α i, ‖b i u‖ ^ (2 * p i)) ^ (1 / ((2 * p i : ℕ) : ℝ))) := by
+  rw [← Finset.prod_mul_distrib]
+  exact Finset.prod_le_prod₀
+    (fun _ _ => Real.rpow_nonneg
+      (Finset.expect_nonneg fun _ _ => pow_nonneg (norm_nonneg _) _) _)
+    fun i _ => expect_norm_mul_star_rpow_le (p i) (hp i) (a i) (b i)
+
+private theorem abs_mul_sub_bitVal_eq (r : ℝ) (b b' : Bool) :
+    |r * (bitVal ℝ b - bitVal ℝ b')| = if b = b' then 0 else |r| := by
+  cases b <;> cases b' <;> simp
+
+private theorem prod_cos_abs_sub_bitVal_eq_psdKernel (k m : ℕ) (θ : Fin m → ℝ)
+    (z z' : BitString m) :
+    ∏ t : Fin m, Real.cos (|θ t * (bitVal ℝ (z t) - bitVal ℝ (z' t))| / (2 : ℝ) ^ k) =
+      psdKernel m (fun t => Real.cos (|θ t| / (2 : ℝ) ^ k)) z z' :=
+  prod_congr rfl fun t _ => by
+    rw [abs_mul_sub_bitVal_eq]
+    split_ifs <;> simp
+
 /-- Peeling the last coordinate of `phaseProductTensor (k + 1)` under conjugate pairing gives
 `phaseProductTensor k` with difference phases `θ t * (bitVal (z t) - bitVal (z' t))`. -/
 private theorem phaseProductTensor_snoc_mul_star {k m : ℕ} (θ : Fin m → ℝ)
@@ -1082,32 +1094,31 @@ private theorem norm_expect_phaseProductTensor_two (m : ℕ) (θ : Fin m → ℝ
   norm_num at h2 ⊢
   exact h2.trans_eq (by ring)
 
-/-- Relate the iterated `uSide` `L^{2q}` norm over `z` and `u` to `g i.castSucc`'s `L^{2q}` norm
-over `View` via `viewCastSuccEquiv`. -/
-private theorem expect_viewCastSucc_rpow_sq {k m : ℕ} (hk : 2 ≤ k)
-    (g : ∀ i : Fin (k + 1), View (fun _ : Fin (k + 1) => BitString m) i → ℂ) (i : Fin k) :
-    let hSide : View (fun _ : Fin k => BitString m) i → BitString m → ℂ :=
-      fun u z => g i.castSucc ((viewCastSuccEquiv i).symm (u, z))
-    let uSide : BitString m → ℝ := fun z =>
-      (𝔼 u, ‖hSide u z‖ ^ (2 * dyadicExp k i)) ^ (1 / ((2 * dyadicExp k i : ℕ) : ℝ))
-    (𝔼 z : BitString m, (uSide z ^ 2) ^ dyadicExp k i) ^ (1 / (dyadicExp k i : ℝ)) =
-      ((𝔼 v, ‖g i.castSucc v‖ ^ dyadicExp (k + 1) i.castSucc) ^
+private theorem expect_rpow_viewCastSucc_sq {k m : ℕ} (hk : 2 ≤ k) (i : Fin k)
+    (f : View (fun _ : Fin (k + 1) => BitString m) i.castSucc → ℂ) :
+    (𝔼 z : BitString m,
+        (((𝔼 u, ‖f ((viewCastSuccEquiv i).symm (u, z))‖ ^ (2 * dyadicExp k i)) ^
+          (1 / ((2 * dyadicExp k i : ℕ) : ℝ))) ^ 2) ^ dyadicExp k i) ^
+        (1 / (dyadicExp k i : ℝ)) =
+      ((𝔼 v, ‖f v‖ ^ dyadicExp (k + 1) i.castSucc) ^
         (1 / (dyadicExp (k + 1) i.castSucc : ℝ))) ^ 2 := by
-  intro hSide uSide
   set p : ℕ := dyadicExp k i
   have hp_nat : 0 < p := dyadicExp_pos i
-  have hpt : ∀ z, (uSide z ^ 2) ^ p = 𝔼 u, ‖hSide u z‖ ^ (2 * p) := fun z => by
-    dsimp only [uSide]
+  have hpt : ∀ z : BitString m,
+      (((𝔼 u, ‖f ((viewCastSuccEquiv i).symm (u, z))‖ ^ (2 * p)) ^
+        (1 / ((2 * p : ℕ) : ℝ))) ^ 2) ^ p =
+        𝔼 u, ‖f ((viewCastSuccEquiv i).symm (u, z))‖ ^ (2 * p) := fun z => by
     rw [← pow_mul, mul_comm 2 p, ← Real.rpow_natCast,
       ← Real.rpow_mul (Finset.expect_nonneg fun _ _ => pow_nonneg (norm_nonneg _) _),
       show p * 2 = 2 * p by ring, one_div_mul_cancel (by positivity : ((2 * p : ℕ) : ℝ) ≠ 0),
       Real.rpow_one]
   simp_rw [hpt]
-  have hexp_eq : (𝔼 z : BitString m, 𝔼 u, ‖hSide u z‖ ^ (2 * p)) =
-      𝔼 v : View (fun _ : Fin (k + 1) => BitString m) i.castSucc, ‖g i.castSucc v‖ ^ (2 * p) := by
+  have hexp_eq :
+      (𝔼 z : BitString m, 𝔼 u, ‖f ((viewCastSuccEquiv i).symm (u, z))‖ ^ (2 * p)) =
+        𝔼 v : View (fun _ : Fin (k + 1) => BitString m) i.castSucc, ‖f v‖ ^ (2 * p) := by
     rw [Finset.expect_comm,
       ← Fintype.expect_prod_type (fun q : View (fun _ : Fin k => BitString m) i × BitString m =>
-        ‖hSide q.1 q.2‖ ^ (2 * p))]
+        ‖f ((viewCastSuccEquiv i).symm q)‖ ^ (2 * p))]
     exact Fintype.expect_equiv (viewCastSuccEquiv i).symm _ _ fun _ => rfl
   rw [hexp_eq, dyadicExp_castSucc hk i, ← Real.rpow_natCast _ 2,
     ← Real.rpow_mul (Finset.expect_nonneg fun _ _ => pow_nonneg (norm_nonneg _) _)]
@@ -1115,74 +1126,34 @@ private theorem expect_viewCastSucc_rpow_sq {k m : ℕ} (hk : 2 ≤ k)
   push_cast
   ring
 
-/-- Fiber correlation bound via the `(k + 2)` inductive hypothesis and `psdKernel`. -/
-private theorem norm_expect_phaseProductTensor_snoc_inner {k m : ℕ} (hk : 2 ≤ k)
-    (θ : Fin m → ℝ) (hθ : ∀ t, |θ t| ≤ Real.pi)
-    (hSide : ∀ i : Fin k, View (fun _ : Fin k => BitString m) i → BitString m → ℂ)
-    (ih : ∀ (θ' : Fin m → ℝ), (∀ t, |θ' t| ≤ Real.pi) →
-      ∀ (g' : ∀ i : Fin k, View (fun _ : Fin k => BitString m) i → ℂ),
-        ‖𝔼 y : Fin k → BitString m,
-            phaseProductTensor k m θ' y * ∏ i : Fin k, g' i (view i y)‖ ≤
-          (∏ t : Fin m, Real.cos (|θ' t| / (2 : ℝ) ^ k)) *
-            ∏ i : Fin k, (𝔼 v, ‖g' i v‖ ^ dyadicExp k i) ^ (1 / (dyadicExp k i : ℝ)))
-    (z z' : BitString m) :
-    let c : Fin m → ℝ := fun t => Real.cos (|θ t| / (2 : ℝ) ^ k)
-    let uSide : Fin k → BitString m → ℝ := fun i w =>
-      (𝔼 u, ‖hSide i u w‖ ^ (2 * dyadicExp k i)) ^ (1 / ((2 * dyadicExp k i : ℕ) : ℝ))
-    let F : (Fin k → BitString m) → BitString m → ℂ := fun y w =>
-      phaseProductTensor (k + 1) m θ (Fin.snoc y w) * ∏ i : Fin k, hSide i (view i y) w
-    ‖𝔼 y : Fin k → BitString m, F y z * star (F y z')‖ ≤
-      psdKernel m c z z' * (∏ i : Fin k, uSide i z) * (∏ i : Fin k, uSide i z') := by
-  intro c uSide F
-  let θ' : Fin m → ℝ := fun t => θ t * (bitVal ℝ (z t) - bitVal ℝ (z' t))
-  have hθ'_abs : ∀ t, |θ' t| = if z t = z' t then 0 else |θ t| := fun t => by
-    dsimp only [θ']
-    cases z t <;> cases z' t <;> simp
-  have hθ'_le : ∀ t, |θ' t| ≤ Real.pi := fun t => by
-    rw [hθ'_abs t]
-    split_ifs
-    · exact Real.pi_pos.le
-    · exact hθ t
-  have hF_eq : ∀ y : Fin k → BitString m,
-      F y z * star (F y z') = phaseProductTensor k m θ' y *
-        ∏ i : Fin k, (hSide i (view i y) z * star (hSide i (view i y) z')) := fun y => by
-    dsimp only [F]
-    rw [star_mul', star_prod, ← phaseProductTensor_snoc_mul_star θ y z z',
-      Finset.prod_mul_distrib]
-    ring
-  simp_rw [hF_eq]
-  have hih := ih θ' hθ'_le (fun i u => hSide i u z * star (hSide i u z'))
-  rw [show ∏ t : Fin m, Real.cos (|θ' t| / (2 : ℝ) ^ k) = psdKernel m c z z' from
-    prod_congr rfl fun t _ => by
-      rw [hθ'_abs t]
-      split_ifs <;> simp [c]] at hih
-  have hpsd_nn : 0 ≤ psdKernel m c z z' := prod_nonneg fun t _ => by
-    split_ifs
-    · exact zero_le_one
-    · exact cos_div_two_pow_nonneg hk (abs_nonneg _) (hθ t)
-  rw [mul_assoc, ← Finset.prod_mul_distrib]
-  exact hih.trans (mul_le_mul_of_nonneg_left (Finset.prod_le_prod₀
-    (fun _ _ => Real.rpow_nonneg
-      (Finset.expect_nonneg fun _ _ => pow_nonneg (norm_nonneg _) _) _)
-    fun i _ => expect_norm_mul_star_rpow_le (dyadicExp k i) (dyadicExp_pos i)
-      (fun u => hSide i u z) (fun u => hSide i u z')) hpsd_nn)
+private theorem expect_viewLast_sq {k m : ℕ} (hk : 1 ≤ k)
+    (f : View (fun _ : Fin (k + 1) => BitString m) (Fin.last k) → ℂ) :
+    𝔼 y : Fin k → BitString m, ‖f (viewLastEquiv.symm y)‖ ^ 2 =
+      ((𝔼 v, ‖f v‖ ^ dyadicExp (k + 1) (Fin.last k)) ^
+        (1 / (dyadicExp (k + 1) (Fin.last k) : ℝ))) ^ 2 := by
+  have hlast : dyadicExp (k + 1) (Fin.last k) = 2 := by
+    unfold dyadicExp
+    simp [Fin.val_last, show k ≠ 0 by omega]
+  rw [Fintype.expect_equiv viewLastEquiv.symm _ (fun v => ‖f v‖ ^ 2) (fun _ => rfl),
+    hlast, Nat.cast_ofNat, ← Real.sqrt_eq_rpow,
+    Real.sq_sqrt (Finset.expect_nonneg fun _ _ => sq_nonneg _)]
 
 private theorem expect_phaseProductTensor_snoc_eq (k m : ℕ) (θ : Fin m → ℝ)
-    (g : ∀ i : Fin (k + 3), View (fun _ : Fin (k + 3) => BitString m) i → ℂ) :
-    𝔼 x : Fin (k + 3) → BitString m,
-        phaseProductTensor (k + 3) m θ x * ∏ i : Fin (k + 3), g i (view i x) =
-      𝔼 y : Fin (k + 2) → BitString m, g (Fin.last (k + 2)) (viewLastEquiv.symm y) *
-        𝔼 z : BitString m, phaseProductTensor (k + 3) m θ (Fin.snoc y z) *
-          ∏ i : Fin (k + 2), g i.castSucc ((viewCastSuccEquiv i).symm (view i y, z)) := by
+    (g : ∀ i : Fin (k + 1), View (fun _ : Fin (k + 1) => BitString m) i → ℂ) :
+    𝔼 x : Fin (k + 1) → BitString m,
+        phaseProductTensor (k + 1) m θ x * ∏ i : Fin (k + 1), g i (view i x) =
+      𝔼 y : Fin k → BitString m, g (Fin.last k) (viewLastEquiv.symm y) *
+        𝔼 z : BitString m, phaseProductTensor (k + 1) m θ (Fin.snoc y z) *
+          ∏ i : Fin k, g i.castSucc ((viewCastSuccEquiv i).symm (view i y, z)) := by
   rw [← Fintype.expect_fin_snoc]
   refine Finset.expect_congr rfl fun y _ => ?_
   rw [Finset.mul_expect]
   refine Finset.expect_congr rfl fun z _ => ?_
-  have hL : view (Fin.last (k + 2)) (Fin.snoc y z) = viewLastEquiv.symm y :=
+  have hL : view (Fin.last k) (Fin.snoc y z) = viewLastEquiv.symm y :=
     viewLastEquiv.injective <| by
       funext j
       simp [viewLastEquiv, view, Fin.snoc_castSucc]
-  have hS : ∀ i : Fin (k + 2),
+  have hS : ∀ i : Fin k,
       view i.castSucc (Fin.snoc y z) = (viewCastSuccEquiv i).symm (view i y, z) := fun i =>
     (viewCastSuccEquiv i).injective <| by
       ext ⟨r, hr⟩ <;> simp [viewCastSuccEquiv, view, Fin.snoc_castSucc, Fin.snoc_last]
@@ -1205,58 +1176,59 @@ private theorem norm_expect_phaseProductTensor_le :
   | 2, _, m, θ, hθ, g => norm_expect_phaseProductTensor_two m θ hθ g
   | k + 3, _, m, θ, hθ, g => by
     have hk2 : 2 ≤ k + 2 := by omega
-    have hlast_exp : dyadicExp (k + 3) (Fin.last (k + 2)) = 2 := by simp [dyadicExp]
-    let hLast : (Fin (k + 2) → BitString m) → ℂ := fun y =>
-      g (Fin.last (k + 2)) (viewLastEquiv.symm y)
-    let hSide : ∀ i : Fin (k + 2), View (fun _ : Fin (k + 2) => BitString m) i → BitString m → ℂ :=
-      fun i u z => g i.castSucc ((viewCastSuccEquiv i).symm (u, z))
-    let F : (Fin (k + 2) → BitString m) → BitString m → ℂ := fun y z =>
-      phaseProductTensor (k + 3) m θ (Fin.snoc y z) * ∏ i : Fin (k + 2), hSide i (view i y) z
-    have hcs := norm_expect_mul_sq_le hLast (fun y => 𝔼 z : BitString m, F y z)
-    rw [← expect_phaseProductTensor_snoc_eq k m θ g] at hcs
+    let hSide i u z := g i.castSucc ((viewCastSuccEquiv i).symm (u, z))
+    let F y z := phaseProductTensor (k + 3) m θ (Fin.snoc y z) * ∏ i, hSide i (view i y) z
+    have hcs := norm_expect_mul_sq_le (fun y => g (Fin.last (k + 2)) (viewLastEquiv.symm y))
+      (fun y => 𝔼 z : BitString m, F y z)
+    rw [← expect_phaseProductTensor_snoc_eq (k + 2) m θ g] at hcs
     let c : Fin m → ℝ := fun t => Real.cos (|θ t| / (2 : ℝ) ^ (k + 2))
     have hc : ∀ t, 0 ≤ c t ∧ c t ≤ 1 := fun t =>
       ⟨cos_div_two_pow_nonneg hk2 (abs_nonneg _) (hθ t), Real.cos_le_one _⟩
-    let uSide : Fin (k + 2) → BitString m → ℝ := fun i z =>
-      (𝔼 u, ‖hSide i u z‖ ^ (2 * dyadicExp (k + 2) i)) ^ (1 / ((2 * dyadicExp (k + 2) i : ℕ) : ℝ))
+    let uSide (i : Fin (k + 2)) (z : BitString m) : ℝ :=
+      (𝔼 u, ‖hSide i u z‖ ^ (2 * dyadicExp (k + 2) i)) ^
+        (1 / ((2 * dyadicExp (k + 2) i : ℕ) : ℝ))
     let w : BitString m → ℝ := fun z => ∏ i : Fin (k + 2), uSide i z
-    have hhalf : ∏ t : Fin m, ((1 + c t) / 2) =
-        (∏ t : Fin m, Real.cos (|θ t| / (2 : ℝ) ^ (k + 3))) ^ 2 := by
-      rw [← Finset.prod_pow]
-      exact prod_congr rfl fun t _ => half_one_add_cos_div_two_pow (k + 2) |θ t|
-    have hLast_lp : 𝔼 y : Fin (k + 2) → BitString m, ‖hLast y‖ ^ 2 =
-        ((𝔼 v, ‖g (Fin.last (k + 2)) v‖ ^ dyadicExp (k + 3) (Fin.last (k + 2))) ^
-          (1 / (dyadicExp (k + 3) (Fin.last (k + 2)) : ℝ))) ^ 2 := by
-      rw [Fintype.expect_equiv viewLastEquiv.symm _ (fun v => ‖g (Fin.last (k + 2)) v‖ ^ 2)
-        (fun _ => rfl), hlast_exp, Nat.cast_ofNat, ← Real.sqrt_eq_rpow,
-        Real.sq_sqrt (Finset.expect_nonneg fun _ _ => sq_nonneg _)]
-    refine le_of_sq_le_sq ?_ (mul_nonneg
-      (prod_nonneg fun t _ => cos_div_two_pow_nonneg (by omega) (abs_nonneg _) (hθ t))
-      (prod_nonneg fun _ _ =>
-        Real.rpow_nonneg (Finset.expect_nonneg fun _ _ => pow_nonneg (norm_nonneg _) _) _))
-    have hmid : 𝔼 y : Fin (k + 2) → BitString m, ‖𝔼 z : BitString m, F y z‖ ^ 2 ≤
-        (∏ t : Fin m, Real.cos (|θ t| / (2 : ℝ) ^ (k + 3))) ^ 2 *
-          (∏ i : Fin (k + 2), (𝔼 v, ‖g i.castSucc v‖ ^ dyadicExp (k + 3) i.castSucc) ^
-            (1 / (dyadicExp (k + 3) i.castSucc : ℝ))) ^ 2 :=
+    refine le_of_sq_le_sq ?_ (mul_nonneg (prod_nonneg fun t _ =>
+      cos_div_two_pow_nonneg (by omega) (abs_nonneg _) (hθ t)) (by positivity))
+    have hmid : 𝔼 y, ‖𝔼 z, F y z‖ ^ 2 ≤ (∏ t : Fin m, Real.cos (|θ t| / (2 : ℝ) ^ (k + 3))) ^ 2 *
+        (∏ i : Fin (k + 2), (𝔼 v, ‖g i.castSucc v‖ ^ dyadicExp (k + 3) i.castSucc) ^
+          (1 / (dyadicExp (k + 3) i.castSucc : ℝ))) ^ 2 :=
       calc 𝔼 y, ‖𝔼 z, F y z‖ ^ 2
           ≤ 𝔼 z, 𝔼 z', ‖𝔼 y, F y z * star (F y z')‖ := expect_norm_expect_sq_le F
-        _ ≤ 𝔼 z, 𝔼 z', psdKernel m c z z' * w z * w z' := Finset.expect_le_expect fun z _ =>
-            Finset.expect_le_expect fun z' _ => norm_expect_phaseProductTensor_snoc_inner
-              hk2 θ hθ hSide (norm_expect_phaseProductTensor_le hk2 m) z z'
+        _ ≤ 𝔼 z, 𝔼 z', psdKernel m c z z' * w z * w z' :=
+            Finset.expect_le_expect fun z _ => Finset.expect_le_expect fun z' _ => by
+              let θ' t := θ t * (bitVal ℝ (z t) - bitVal ℝ (z' t))
+              have hF (y : Fin (k + 2) → BitString m) : F y z * star (F y z') =
+                  phaseProductTensor (k + 2) m θ' y *
+                    ∏ i, (hSide i (view i y) z * star (hSide i (view i y) z')) := by
+                dsimp only [F]
+                rw [star_mul', star_prod, ← phaseProductTensor_snoc_mul_star, prod_mul_distrib]
+                ring
+              simp_rw [hF]
+              have hih := norm_expect_phaseProductTensor_le hk2 m θ' (fun t => by
+                rw [abs_mul_sub_bitVal_eq]
+                split_ifs <;> linarith [Real.pi_pos, hθ t])
+                (fun i u => hSide i u z * star (hSide i u z'))
+              rw [prod_cos_abs_sub_bitVal_eq_psdKernel] at hih
+              rw [mul_assoc]
+              exact hih.trans (mul_le_mul_of_nonneg_left
+                (prod_expect_norm_mul_star_rpow_le (dyadicExp (k + 2)) (fun i => dyadicExp_pos i)
+                  (fun i u => hSide i u z) (fun i u => hSide i u z'))
+                (prod_nonneg fun t _ => ite_nonneg zero_le_one (hc t).1))
         _ ≤ (∏ t, (1 + c t) / 2) * 𝔼 z, w z ^ 2 := expect_psdKernel_mul_le m c hc w
         _ = (∏ t, Real.cos (|θ t| / (2 : ℝ) ^ (k + 3))) ^ 2 * 𝔼 z, ∏ i, uSide i z ^ 2 := by
-            simp_rw [hhalf, w, Finset.prod_pow]
+            dsimp only [c, w]
+            simp_rw [half_one_add_cos_div_two_pow, Finset.prod_pow]
         _ ≤ (∏ t, Real.cos (|θ t| / (2 : ℝ) ^ (k + 3))) ^ 2 * ∏ i,
               (𝔼 z, (uSide i z ^ 2) ^ dyadicExp (k + 2) i) ^ (1 / (dyadicExp (k + 2) i : ℝ)) :=
             mul_le_mul_of_nonneg_left (expect_prod_le_dyadic_lp hk2 _ fun _ _ => sq_nonneg _)
               (sq_nonneg _)
         _ = _ := by
-            congr 1
-            rw [← Finset.prod_pow]
-            exact prod_congr rfl fun i _ => expect_viewCastSucc_rpow_sq hk2 g i
+            dsimp only [uSide, hSide]
+            simp_rw [expect_rpow_viewCastSucc_sq hk2, Finset.prod_pow]
     refine (hcs.trans (mul_le_mul_of_nonneg_left hmid
       (Finset.expect_nonneg fun _ _ => sq_nonneg _))).trans_eq ?_
-    rw [hLast_lp]
+    rw [expect_viewLast_sq (by omega) (g (Fin.last (k + 2)))]
     conv_rhs => rw [Fin.prod_univ_castSucc, mul_pow, mul_pow]
     ring
 
@@ -1322,16 +1294,11 @@ theorem complexDiscrepancyUnif_phaseProductTensor {k : ℕ} (hk : 2 ≤ k) (m : 
         dsimp only [g]
         rw [Finset.prod_comm, ← Finset.prod_mul_distrib]
         refine prod_congr rfl fun t _ => ?_
-        have hview : ∏ i : Fin k, Complex.exp (Complex.I *
-            ((-(θ t) * telescopingShare k i (fun j => view i x j t) : ℝ) : ℂ)) =
+        rw [show (∏ i : Fin k, Complex.exp (Complex.I *
+            ((-(θ t) * telescopingShare k i (fun j => view i x j t) : ℝ) : ℂ))) =
             ∏ i : Fin k, Complex.exp (Complex.I *
-              ((-(θ t) * telescopingShare k i (view i fun j => x j t) : ℝ) : ℂ)) := rfl
-        rw [hview, prod_exp_I_telescopingShare, ← mul_assoc, ← Complex.exp_add,
-          show Complex.I * (θ t : ℂ) * ∏ j, bitVal ℂ (x j t) +
-            Complex.I * ((-θ t : ℝ) : ℂ) * ∏ j, bitVal ℂ (x j t) = 0 by
-            push_cast
-            ring,
-          Complex.exp_zero, one_mul]
+              ((-(θ t) * telescopingShare k i (view i fun j => x j t) : ℝ) : ℂ)) from rfl,
+          prod_exp_I_telescopingShare, ← mul_assoc, ← Complex.exp_add, ← Complex.exp_add]
         congr 1
         push_cast
         ring
@@ -1366,26 +1333,17 @@ private theorem sin_comb_exp_eq_sin_add (u v : ℝ) {ε : ℝ} (hε : ε = 1 ∨
     (Real.sin v : ℂ) * Complex.exp (-Complex.I * (ε : ℂ) * (u : ℂ)) +
         (Real.sin u : ℂ) * Complex.exp (Complex.I * (ε : ℂ) * (v : ℂ)) =
       (Real.sin (u + v) : ℂ) := by
-  have hre : ∀ r : ℝ, Complex.exp (Complex.I * (r : ℂ)) =
-      (Real.cos r : ℂ) + Complex.I * (Real.sin r : ℂ) := fun r => by
-    rw [mul_comm, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin]
+  rw [show -Complex.I * (ε : ℂ) * (u : ℂ) = ((-(ε * u) : ℝ) : ℂ) * Complex.I by
+      push_cast
+      ring,
+    show Complex.I * (ε : ℂ) * (v : ℂ) = ((ε * v : ℝ) : ℂ) * Complex.I by
+      push_cast
+      ring,
+    Complex.exp_mul_I, Complex.exp_mul_I]
+  rcases hε with rfl | rfl <;>
+    apply Complex.ext <;>
+    simp [← Complex.ofReal_cos, ← Complex.ofReal_sin, Real.sin_add] <;>
     ring
-  rw [show -Complex.I * (ε : ℂ) * (u : ℂ) = Complex.I * ((-(ε * u) : ℝ) : ℂ) by
-      push_cast
-      ring,
-    show Complex.I * (ε : ℂ) * (v : ℂ) = Complex.I * ((ε * v : ℝ) : ℂ) by
-      push_cast
-      ring,
-    hre, hre, Real.cos_neg, Real.sin_neg]
-  apply Complex.ext
-  · rcases hε with rfl | rfl <;>
-      simp only [Complex.add_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-        Complex.I_re, Complex.I_im, one_mul, neg_mul, mul_zero, zero_mul, sub_zero, add_zero,
-        Real.cos_neg, Real.sin_neg, Real.sin_add] <;> ring
-  · rcases hε with rfl | rfl <;>
-      simp only [Complex.add_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
-        Complex.I_re, Complex.I_im, one_mul, neg_mul, mul_zero, zero_mul, add_zero, zero_add,
-        Real.cos_neg, Real.sin_neg] <;> ring
 
 /-- Single-coordinate exponential convex-combination identity for `phaseProductTensor`. -/
 private theorem phaseProduct_single_coord_decomp (k : ℕ) (hk : 2 ≤ k) {α σ : ℝ}
@@ -1401,29 +1359,21 @@ private theorem phaseProduct_single_coord_decomp (k : ℕ) (hk : 2 ≤ k) {α σ
   intro M a b
   have hM4 : (4 : ℝ) ≤ M := four_le_two_pow hk
   have hMpos : 0 < M := by linarith
-  have hsin_ne : Real.sin (2 * Real.pi / M) ≠ 0 := by
-    have hlt : 2 * Real.pi / M < Real.pi := by
+  have hsin_ne : Real.sin (2 * Real.pi / M) ≠ 0 :=
+    (Real.sin_pos_of_pos_of_lt_pi (div_pos (by linarith [Real.pi_pos]) hMpos) (by
       rw [mul_div_assoc]
       nlinarith [div_le_div_of_nonneg_left Real.pi_pos.le (by norm_num : (0 : ℝ) < 4) hM4,
-        Real.pi_pos]
-    exact (Real.sin_pos_of_pos_of_lt_pi (div_pos (by linarith [Real.pi_pos]) hMpos) hlt).ne'
+        Real.pi_pos])).ne'
   rw [prod_exp_I_telescopingShare, prod_exp_I_telescopingShare]
   have hexp_eq :
       Complex.exp (Complex.I * ((σ * (α - 2 * Real.pi) : ℝ) : ℂ) * ∏ j : Fin k, bitVal ℂ (y j)) =
         Complex.exp (Complex.I * ((σ * α : ℝ) : ℂ) * ∏ j : Fin k, bitVal ℂ (y j)) := by
-    rw [← bitVal_prod,
-      show Complex.I * ((σ * (α - 2 * Real.pi) : ℝ) : ℂ) * bitVal ℂ (∏ j, y j) =
-        Complex.I * ((σ * α : ℝ) : ℂ) * bitVal ℂ (∏ j, y j) +
-          Complex.I * ((((-σ) * (2 * Real.pi)) : ℝ) : ℂ) * bitVal ℂ (∏ j, y j) by
-        push_cast
-        ring,
-      Complex.exp_add]
-    have h2pi :
-        Complex.exp (Complex.I * ((((-σ) * (2 * Real.pi)) : ℝ) : ℂ) * bitVal ℂ (∏ j, y j)) = 1 := by
-      rcases hσ with rfl | rfl
-      · simpa using exp_I_mul_two_pi_int_bitVal (-1) (∏ j, y j)
-      · simpa using exp_I_mul_two_pi_int_bitVal 1 (∏ j, y j)
-    rw [h2pi, mul_one]
+    rw [← bitVal_prod]
+    rcases hσ with rfl | rfl
+    · rw [show (1 : ℝ) * (α - 2 * Real.pi) = 1 * α + (-1 : ℤ) * (2 * Real.pi) by ring,
+        exp_I_add_two_pi_int_bitVal]
+    · rw [show (-1 : ℝ) * (α - 2 * Real.pi) = (-1 : ℝ) * α + (1 : ℤ) * (2 * Real.pi) by ring,
+        exp_I_add_two_pi_int_bitVal]
   rw [hexp_eq]
   set T0 := Complex.exp (Complex.I * ((σ * α : ℝ) : ℂ) * ∏ j : Fin k, bitVal ℂ (y j))
   have hε : σ * paritySign k y = 1 ∨ σ * paritySign k y = -1 := by
@@ -1545,17 +1495,18 @@ private theorem le_complexCylinderNorm_phaseProductTensor {k : ℕ} (hk : 2 ≤ 
     unfold phaseProductTensor
     rw [Finset.prod_comm, ← Finset.prod_mul_distrib]
     refine prod_congr rfl fun t _ => ?_
-    let y : Fin k → Bool := fun j => x j t
-    change _ = Complex.exp (Complex.I * (Real.pi : ℂ) * ∏ j, bitVal ℂ (y j)) *
-      ∏ i, Complex.exp (Complex.I *
+    rw [show (∏ i : Fin k, Complex.exp (Complex.I *
         ((phaseSign (β t) * (foldedAngle (β t) - Real.pi) *
-          telescopingShare k i (view i y) : ℝ) : ℂ))
-    rw [prod_exp_I_telescopingShare, ← mul_assoc, ← bitVal_prod,
+          telescopingShare k i (fun j => view i x j t) : ℝ) : ℂ))) =
+        ∏ i : Fin k, Complex.exp (Complex.I *
+          ((phaseSign (β t) * (foldedAngle (β t) - Real.pi) *
+            telescopingShare k i (view i fun j => x j t) : ℝ) : ℂ)) from rfl,
+      prod_exp_I_telescopingShare, ← mul_assoc, ← bitVal_prod,
       ← exp_I_signed_pi_bitVal (phaseSign_mem (β t)), bitVal_prod, ← Complex.exp_add,
       ← Complex.exp_add, ← Complex.exp_add]
     congr 1
     rw [← phaseSign_mul_foldedAngle (β t)]
-    dsimp only [M, y]
+    dsimp only [M]
     push_cast
     ring
   have hdiscA : complexDiscrepancyUnif A = Real.cos (Real.pi / M) ^ m := by
@@ -1578,9 +1529,8 @@ private theorem le_complexCylinderNorm_phaseProductTensor {k : ℕ} (hk : 2 ≤ 
       rw [← mul_assoc, star_exp_I_mul_prod_bitVal, one_mul]
     simp_rw [hpt, expect_prod_exp_I_paritySign (by omega : 1 ≤ k)]
     exact congrArg _ (prod_congr rfl fun t _ => by
-      rcases phaseSign_mem (β t) with h | h <;> rw [h]
-      · rw [one_mul]
-      · rw [neg_mul, one_mul, neg_div, Real.cos_neg])
+      rcases phaseSign_mem (β t) with h | h <;> rw [h] <;>
+        simp only [one_mul, neg_mul, neg_div, Real.cos_neg])
   have hdual := norm_expect_conj_mul_le_complexCylinderNorm_mul
     (hk.trans_eq (Fintype.card_fin k).symm) (phaseProductTensor k m β) A
   rw [hinner, hdiscA, Complex.norm_real, Real.norm_of_nonneg (prod_nonneg fun t _ =>

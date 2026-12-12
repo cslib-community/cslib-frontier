@@ -171,56 +171,41 @@ private abbrev EvenSubset (k : ℕ) : Type := {S : Finset (Fin k) // Even S.card
 
 private theorem card_evenSubset {k : ℕ} (hk : 1 ≤ k) :
     Fintype.card (EvenSubset k) = 2 ^ (k - 1) := by
+  let e₀ : Fin k := ⟨0, hk⟩
+  let toggle (S : Finset (Fin k)) : Finset (Fin k) :=
+    if e₀ ∈ S then S.erase e₀ else insert e₀ S
+  have htoggle : ∀ S, toggle (toggle S) = S := fun S => by
+    by_cases h : e₀ ∈ S
+    · simp [toggle, h]
+    · simp [toggle, h]
+  have hparity : ∀ S : Finset (Fin k), Even S.card ↔ ¬ Even (toggle S).card := fun S => by
+    by_cases h : e₀ ∈ S
+    · have := card_pos.mpr ⟨e₀, h⟩
+      simp only [toggle, h, ↓reduceIte, card_erase_of_mem h, Nat.even_iff]
+      omega
+    · simp only [toggle, h, ↓reduceIte, card_insert_of_notMem h, Nat.even_iff]
+      omega
+  let e : EvenSubset k ≃ {S : Finset (Fin k) // ¬ Even S.card} :=
+    { toFun := fun S => ⟨toggle S.val, (hparity S.val).mp S.prop⟩
+      invFun := fun S => ⟨toggle S.val, by
+        have h := hparity (toggle S.val)
+        rw [htoggle] at h
+        exact h.mpr S.prop⟩
+      left_inv := fun S => Subtype.ext (htoggle S.val)
+      right_inv := fun S => Subtype.ext (htoggle S.val) }
+  have hsum : 2 * Fintype.card (EvenSubset k) = 2 ^ k := by
+    have h := Fintype.card_congr (Equiv.sumCompl (fun S : Finset (Fin k) => Even S.card))
+    have hsame : Fintype.card {S : Finset (Fin k) // Even S.card} = Fintype.card (EvenSubset k) :=
+      Fintype.card_congr (Equiv.refl _)
+    rw [Fintype.card_sum, hsame, ← Fintype.card_congr e, Fintype.card_finset,
+      Fintype.card_fin] at h
+    omega
   cases k with
   | zero => omega
   | succ k' =>
-    let e : EvenSubset (k' + 1) ≃ (Fin k' → Bool) :=
-      { toFun := fun S i => decide (i.castSucc ∈ S.val)
-        invFun := fun b =>
-          let T : Finset (Fin (k' + 1)) :=
-            (Finset.univ.filter fun i : Fin k' => b i = true).map Fin.castSuccEmb
-          if hT : Even T.card then ⟨T, hT⟩
-          else ⟨insert (Fin.last k') T, by
-            have hnot : Fin.last k' ∉ T := by
-              simp only [T, mem_map, Fin.castSuccEmb_apply, not_exists, not_and]
-              exact fun i _ => Fin.ne_of_lt i.isLt
-            rw [card_insert_of_notMem hnot]
-            exact (Nat.not_even_iff_odd.mp hT).add_one⟩
-        left_inv := fun ⟨S, hS⟩ => by
-          dsimp only
-          apply Subtype.ext
-          set T : Finset (Fin (k' + 1)) :=
-            (Finset.univ.filter fun i : Fin k' => decide (i.castSucc ∈ S) = true).map
-              Fin.castSuccEmb
-          have hT_eq : T = S.erase (Fin.last k') := by
-            ext x
-            simp only [T, mem_map, mem_filter, mem_univ, true_and, decide_eq_true_eq,
-              Fin.castSuccEmb_apply, mem_erase]
-            refine ⟨fun ⟨i, hi, hix⟩ => hix ▸ ⟨Fin.ne_of_lt i.isLt, hi⟩, fun ⟨hxne, hxS⟩ => ?_⟩
-            exact ⟨⟨x.val, lt_of_le_of_ne (Nat.lt_succ_iff.mp x.isLt) fun h => hxne (Fin.ext h)⟩,
-              by simpa using hxS, Fin.ext rfl⟩
-          split_ifs with hT
-          · change Even #T at hT
-            by_cases hlast : Fin.last k' ∈ S
-            · exfalso
-              rw [hT_eq, card_erase_of_mem hlast] at hT
-              have hpos : 1 ≤ S.card := Finset.card_pos.mpr ⟨_, hlast⟩
-              rcases hS with ⟨r, hr⟩
-              rcases hT with ⟨q, hq⟩
-              omega
-            · exact hT_eq.trans (erase_eq_of_notMem hlast)
-          · change ¬ Even #T at hT
-            by_cases hlast : Fin.last k' ∈ S
-            · exact (congrArg (insert (Fin.last k')) hT_eq).trans (insert_erase hlast)
-            · exfalso
-              exact hT ((hT_eq.trans (erase_eq_of_notMem hlast)).symm ▸ hS)
-        right_inv := fun b => funext fun i => by
-          dsimp only
-          split_ifs
-          · simp
-          · simp [mem_insert, Fin.castSucc_ne_last i] }
-    rw [Fintype.card_congr e, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    simp
+    rw [pow_succ'] at hsum
+    rw [Nat.add_sub_cancel]
+    omega
 
 private theorem re_exp_sum_eq_sum_evenSubset (k : ℕ) (Φ : Fin k → ℝ) :
     (Complex.exp (Complex.I * ∑ i : Fin k, (Φ i : ℂ))).re =
@@ -396,17 +381,16 @@ private theorem exp_I_sum_gipPhase (k m : ℕ) (r : BitString m) (x : Fin k → 
     congr 1
     push_cast
     ring)
-  unfold gip
-  rw [signVal_sum, Complex.ofReal_prod]
+  rw [← phaseProductTensor_pi_eq_signVal_gip]
+  unfold phaseProductTensor
   refine prod_congr rfl fun t _ => ?_
-  rw [← bitVal_prod]
-  cases (∏ j : Fin k, x j t)
-  · simp [bitVal_false, signVal_false]
-  · simp only [bitVal_true, mul_one, signVal_true, Complex.ofReal_neg, Complex.ofReal_one]
-    cases r t
-    · simp only [signVal_false, mul_one, mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I]
-    · simp only [signVal_true, mul_neg, mul_one, Complex.ofReal_neg, mul_neg, Complex.exp_neg,
-        mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I, inv_neg, inv_one]
+  cases r t
+  · simp [signVal_false]
+  · rw [← bitVal_prod]
+    cases (∏ j : Fin k, x j t)
+    · simp [bitVal_false]
+    · simp only [signVal_true, mul_neg, mul_one, bitVal_true, Complex.ofReal_neg, mul_neg,
+        Complex.exp_neg, mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I, inv_neg, inv_one]
 
 /-- Averaging `Re (exp (i * ∑ i, gipPhase ...))` over `r : BitString m` yields
 `signVal (gip x) * cos (π / 2 ^ k) ^ m`. -/
