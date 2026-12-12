@@ -294,6 +294,118 @@ example {V : Type*} [DecidableEq V] (U : Finset V) (sets : List (List V))
       (((CNF.setSplittingCNFEquiv U sets hsets).symm P).val x = true ↔ x.val ∈ P.val.1) := by
   simp [hv, hw]
 
+/-- External `module` checks for `Graph.indepSetCNFEquiv`: forward membership
+(`mem_indepSetCNFEquiv_val`) and inverse evaluation (`indepSetCNFEquiv_symm_apply_val`) on
+`path3`. -/
+example :
+    let σ : {σ : path3.vertices.toFinset → Bool //
+        path3.toIndepSetCNF.eval
+          (fun v => if hv : v ∈ path3.vertices.toFinset then σ ⟨v, hv⟩ else false) = true} :=
+      ⟨fun v => decide (v.val = 0 ∨ v.val = 2), by decide⟩
+    let S₁ : {S : Finset {v : ℕ // v ∈ path3.vertices} //
+        path3.induced.IsIndepSet (S : Set {v : ℕ // v ∈ path3.vertices})} :=
+      ⟨{⟨1, by decide⟩}, by
+        intro u hu v hv _
+        simp only [Finset.coe_singleton, Set.mem_singleton_iff] at hu hv
+        subst hu; subst hv
+        exact path3.induced.loopless.irrefl _⟩
+    (⟨0, by decide⟩ ∈ (path3.indepSetCNFEquiv σ).val ∧
+      ⟨1, by decide⟩ ∉ (path3.indepSetCNFEquiv σ).val ∧
+      ⟨2, by decide⟩ ∈ (path3.indepSetCNFEquiv σ).val) ∧
+    (((path3.indepSetCNFEquiv).symm S₁).val ⟨1, by decide⟩ = true ∧
+      ((path3.indepSetCNFEquiv).symm S₁).val ⟨0, by decide⟩ = false) := by
+  intro σ S₁
+  exact ⟨by simp [σ], by simp [S₁]⟩
+
+/-- External `module` checks for `Graph.coloringCNFEquiv`: forward colouring decoding
+(`coloringCNFEquiv_apply_eq_iff`) and inverse one-hot encoding (`coloringCNFEquiv_symm_apply_val`)
+on `edgeGraph` with `3` colours. -/
+example :
+    let σ : {σ : Finset.range (3 * edgeGraph.distinctVertices.length) → Bool //
+        (edgeGraph.toColoringCNF 3).eval
+          (fun k =>
+            if hk : k ∈ Finset.range (3 * edgeGraph.distinctVertices.length) then σ ⟨k, hk⟩
+            else false) = true} :=
+      ⟨fun k => decide (k.val = 1 ∨ k.val = 5), by decide⟩
+    let C : edgeGraph.induced.Coloring (Fin 3) :=
+      SimpleGraph.Coloring.mk (fun v => if v.val = 0 then 1 else 2) fun {u v} h => by
+        have huv := (Graph.induced_adj.trans Graph.toSimpleGraph_adj).mp h
+        rcases u with ⟨u, hu⟩
+        rcases v with ⟨v, hv⟩
+        simp only [edgeGraph, List.mem_cons, List.not_mem_nil, or_false] at hu hv
+        rcases hu with rfl | rfl <;> rcases hv with rfl | rfl
+        · exact False.elim (huv.1 rfl)
+        · simp
+        · simp
+        · exact False.elim (huv.1 rfl)
+    (edgeGraph.coloringCNFEquiv 3 σ ⟨0, by decide⟩ = 1 ∧
+      edgeGraph.coloringCNFEquiv 3 σ ⟨1, by decide⟩ = 2) ∧
+    (((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨1, by decide⟩ = true ∧
+      ((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨0, by decide⟩ = false ∧
+      ((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨5, by decide⟩ = true) := by
+  intro σ C
+  refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · rw [Graph.coloringCNFEquiv_apply_eq_iff]
+    change decide
+      (Graph.coloringVar 3 edgeGraph (0, 1) = 1 ∨ Graph.coloringVar 3 edgeGraph (0, 1) = 5) = true
+    decide
+  · rw [Graph.coloringCNFEquiv_apply_eq_iff]
+    change decide
+      (Graph.coloringVar 3 edgeGraph (1, 2) = 1 ∨ Graph.coloringVar 3 edgeGraph (1, 2) = 5) = true
+    decide
+  · rw [Graph.coloringCNFEquiv_symm_apply_val]
+    decide
+  · rw [Graph.coloringCNFEquiv_symm_apply_val]
+    decide
+  · rw [Graph.coloringCNFEquiv_symm_apply_val]
+    decide
+
+/-- External `module` checks for `Graph.perfectMatchingCNFEquiv`: edge-variable recovery
+(`perfectMatchingCNFEquiv_symm_apply_lt`) and forward adjacency characterization
+(`perfectMatchingCNFEquiv_apply_adj`) on `edgeGraph`. -/
+example :
+    let h01 : edgeGraph.induced.Adj ⟨0, by decide⟩ ⟨1, by decide⟩ :=
+      (Graph.induced_adj.trans Graph.toSimpleGraph_adj).mpr (by decide)
+    let hM : (⊤ : edgeGraph.induced.Subgraph).IsPerfectMatching := by
+      refine SimpleGraph.Subgraph.isPerfectMatching_iff.mpr fun u => ?_
+      rcases u with ⟨u, hu⟩
+      have hu' : u = 0 ∨ u = 1 := by
+        simpa [edgeGraph] using hu
+      rcases hu' with rfl | rfl
+      · refine ⟨⟨1, by decide⟩, h01, fun w hwAdj => Subtype.ext ?_⟩
+        rcases w with ⟨w, hw⟩
+        have hw' : w = 0 ∨ w = 1 := by
+          simpa [edgeGraph] using hw
+        rcases hw' with rfl | rfl
+        · exact False.elim ((edgeGraph.induced.loopless.irrefl ⟨0, hu⟩) hwAdj)
+        · rfl
+      · refine ⟨⟨0, by decide⟩, h01.symm, fun w hwAdj => Subtype.ext ?_⟩
+        rcases w with ⟨w, hw⟩
+        have hw' : w = 0 ∨ w = 1 := by
+          simpa [edgeGraph] using hw
+        rcases hw' with rfl | rfl
+        · rfl
+        · exact False.elim ((edgeGraph.induced.loopless.irrefl ⟨1, hu⟩) hwAdj)
+    let M : {M : edgeGraph.induced.Subgraph // M.IsPerfectMatching} := ⟨⊤, hM⟩
+    have h0 : 0 < edgeGraph.edgeList.length := by decide
+    (((edgeGraph.perfectMatchingCNFEquiv).symm M).val
+        ⟨0, Finset.mem_range.mpr (Nat.lt_of_lt_of_le h0 (Nat.le_add_right _ _))⟩ = true) ∧
+    (edgeGraph.perfectMatchingCNFEquiv ((edgeGraph.perfectMatchingCNFEquiv).symm M)).val.Adj
+        ⟨0, by decide⟩ ⟨1, by decide⟩ := by
+  intro h01 hM M h0
+  have h01M : Graph.AdjNat M.val
+      (edgeGraph.edgeList.getD 0 (0, 0)).1 (edgeGraph.edgeList.getD 0 (0, 0)).2 := by
+    have hed : edgeGraph.edgeList.getD 0 (0, 0) = (0, 1) := by decide
+    rw [hed]
+    exact ⟨by decide, by decide, by simpa [M] using h01⟩
+  refine ⟨?_, ?_⟩
+  · rw [Graph.perfectMatchingCNFEquiv_symm_apply_lt edgeGraph M h0]
+    exact h01M
+  · rw [Graph.perfectMatchingCNFEquiv_apply_adj]
+    refine ⟨h01, 0, h0, Or.inl (by decide), ?_⟩
+    rw [Graph.perfectMatchingCNFEquiv_symm_apply_lt edgeGraph M h0]
+    exact h01M
+
 end GraphCountingEquivChecks
 
 -- Strict `module`-boundary type checks of main completeness and runtime-transfer endpoints:

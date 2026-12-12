@@ -126,6 +126,22 @@ noncomputable def perfectMatchingPositionsEquiv (G : Graph) :
       rw [induced_adj, toSimpleGraph_adj]
       exact ⟨hne, Or.inl hG⟩
 
+/-- The edge positions selected by `perfectMatchingPositionsEquiv G M` are `positions M.val`. -/
+@[simp]
+theorem perfectMatchingPositionsEquiv_apply_val (G : Graph)
+    (M : {M : G.induced.Subgraph // M.IsPerfectMatching}) :
+    (perfectMatchingPositionsEquiv G M).val = positions M.val := by
+  rfl
+
+/-- The subgraph selected by `(perfectMatchingPositionsEquiv G).symm S` is `ofPositions G S.val`. -/
+@[simp]
+theorem perfectMatchingPositionsEquiv_symm_apply_val (G : Graph)
+    (S : {S : Finset ℕ // (∀ i ∈ S, i < G.edgeList.length) ∧
+      ∀ v ∈ G.vertices, ∃! i, i < G.edgeList.length ∧
+        incident (G.edgeList.getD i (0, 0)) v = true ∧ i ∈ S}) :
+    ((perfectMatchingPositionsEquiv G).symm S).val = ofPositions G S.val := by
+  rfl
+
 /-- **The exactly-one partition function of the perfect-matching instance is the number of
 perfect matchings** of `G.induced`. -/
 theorem partitionFunction_perfectMatchingInstance (G : Graph) :
