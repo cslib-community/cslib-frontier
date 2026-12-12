@@ -92,6 +92,8 @@ deterministic communication protocol of depth at most `8000 * Nat.sqrt r`
 * `Cslib.Communication.ecomplexityFun_le_of_submatrixMonoDensity_rec`,
   `Cslib.Communication.ecomplexityFun_le_of_submatrixMonoDensity`: submatrix-hereditary
   Nisan–Wigderson rank-halving compilers over any field `K` [NisanWigderson1995, Theorem 2].
+* `Cslib.Communication.ecomplexityFun_le_of_rank_area` (original extension) charges each
+  branch against the actual rank and area of the remaining submatrix.
 * `Cslib.Communication.exists_monochromatic_rectangle_of_rank`: every Boolean function of real
   rank `r` has a monochromatic rectangle of density at least `2 ^ (-(323 * Nat.sqrt r))`
   [SudakovTomon2025, Theorem 1.1].
@@ -759,6 +761,64 @@ theorem ecomplexityFun_le_of_submatrixMonoDensity (K : Type*) [Field K]
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hclog_half)
   dsimp only [d]
   omega
+
+/-- Original rank and area recurrence. Use a rank budget `d` capped at the number of bits
+needed to index the remaining cells. A nonconstant rectangle can use the direct rank protocol
+if affordable, or pay one bit by cutting rows or columns. Each child must decrease the capped
+budget, but the two children can use different reasons for the decrease.
+
+For example, take a 64 by 64 Boolean diagonal with nine ones. With `d r = 2 + ⌈log₂ r⌉`, the
+root budget is six. Group one active row with all 55 zero rows. This large branch has rank one
+and costs two, while the remaining eight rows have rank eight and cost five. At the other end
+of the recursion, a two by two identity costs only two by area. The split condition is a
+hypothesis on all restrictions, not a universal rank bound. -/
+theorem ecomplexityFun_le_of_rank_area (K : Type*) [Field K] {X Y : Type*}
+    [Fintype X] [Fintype Y] [DecidableEq X] [DecidableEq Y]
+    (f : X → Y → Bool) (d : ℕ → ℕ) :
+    let r := fun (S : Finset X) (T : Finset Y) =>
+      (communicationMatrix K fun (x : S) (y : T) => f x.val y.val).rank
+    let cost := fun (S : Finset X) (T : Finset Y) =>
+      min (d (r S T)) (Nat.clog 2 (#S * #T))
+    (∀ S T, (∃ b, ∀ x ∈ S, ∀ y ∈ T, f x y = b) ∨ r S T + 1 ≤ cost S T ∨
+      (∃ A ⊆ S, cost A T < cost S T ∧ cost (S \ A) T < cost S T) ∨
+      (∃ B ⊆ T, cost S B < cost S T ∧ cost S (T \ B) < cost S T)) →
+    Protocol.ecomplexityFun f ≤ (cost Finset.univ Finset.univ : ℕ∞) := by
+  intro r cost hstep
+  have build : ∀ b : ℕ, ∀ S T, cost S T = b → ∃ p : Protocol X Y Bool,
+      (∀ x ∈ S, ∀ y ∈ T, p.run x y = f x y) ∧ p.depth ≤ b := by
+    intro b
+    induction b using Nat.strongRecOn with
+    | ind b ih =>
+      intro S T heq
+      subst b
+      rcases hstep S T with ⟨c, hc⟩ | hsmall | ⟨A, _, hA, hAc⟩ | ⟨B, _, hB, hBc⟩
+      · exact ⟨.output c, fun x hx y hy => (hc x hx y hy).symm, Nat.zero_le _⟩
+      · refine exists_protocol_on_strip f S T (cost S T) fun _ _ => ?_
+        refine (ecomplexityFun_le_rank_add_one K
+          (fun (x : S) (y : T) => f x.val y.val)).trans ?_
+        change (r S T : ℕ∞) + 1 ≤ (cost S T : ℕ∞)
+        exact_mod_cast hsmall
+      · obtain ⟨p, hp, dp⟩ := ih _ hA A T rfl
+        obtain ⟨q, hq, dq⟩ := ih _ hAc (S \ A) T rfl
+        refine ⟨.alice (fun x => decide (x ∈ A)) q p, ?_, ?_⟩
+        · intro x hx y hy
+          by_cases h : x ∈ A
+          · simpa [h] using hp x h y hy
+          · simpa [h] using hq x (Finset.mem_sdiff.mpr ⟨hx, h⟩) y hy
+        · rw [Protocol.depth_alice]
+          omega
+      · obtain ⟨p, hp, dp⟩ := ih _ hB S B rfl
+        obtain ⟨q, hq, dq⟩ := ih _ hBc S (T \ B) rfl
+        refine ⟨.bob (fun y => decide (y ∈ B)) q p, ?_, ?_⟩
+        · intro x hx y hy
+          by_cases h : y ∈ B
+          · simpa [h] using hp x hx y h
+          · simpa [h] using hq x hx y (Finset.mem_sdiff.mpr ⟨hy, h⟩)
+        · rw [Protocol.depth_bob]
+          omega
+  obtain ⟨p, hp, dp⟩ := build _ Finset.univ Finset.univ rfl
+  exact Protocol.ecomplexityFun_le_iff.mpr
+    ⟨p, funext₂ fun x y => hp x (Finset.mem_univ x) y (Finset.mem_univ y), dp⟩
 
 end NisanWigderson
 
