@@ -4445,6 +4445,7 @@ Gayathri Garimella, Mike Rosulek, and Jaspal Singh.
 "Structure-Aware Private Set Intersection, with Applications to Fuzzy Matching."
 *Advances in Cryptology -- CRYPTO 2022*, LNCS 13507, 323–352, Springer, 2022 (bibliography key `GarimellaRosulekSingh2022`). https://doi.org/10.1007/978-3-031-15802-5_12 . Bibliographic metadata checked via Springer LNCS record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover).
+Also motivates the original slack-OKVS analysis in [OKVS.lean](../CslibFrontier/Crypto/Primitives/OKVS.lean) (`Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`, uniform decoding outside the encoded row space) and the VOLE-OPRF unmatched-output bounds in [VOLE/PSI/SlackOPRF.lean](../CslibFrontier/Crypto/Protocols/VOLE/PSI/SlackOPRF.lean), which are not statements of the paper's theorems.
 
 <a id="garsiawachs1977"></a>
 ## garsiawachs1977
@@ -6418,15 +6419,14 @@ Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundati
 
 Naomi Kirshner and Alex Samorodnitsky.
 "A Moment Ratio Bound for Polynomials and Some Extremal Properties of Krawtchouk Polynomials and Hamming Spheres."
-*IEEE Transactions on Information Theory* 67(6), 3509–3541, 2021. https://doi.org/10.1109/TIT.2021.3071597 ; arXiv:1909.11929v1.
-The statements of Theorem 1.3, Corollary 1.4 and Theorem 1.5 in arXiv v1 were read on 2026-11-12.
+*IEEE Transactions on Information Theory* 67(6), 3509–3541, 2021. https://doi.org/10.1109/TIT.2021.3071597 ; arXiv:1909.11929v1 (69 pp., SHA-256 `2aa990dcff563d831ec212bf02abeb63ff6e47f6183fae74bc3ecb5a0d2b185d`).
+The statements of Theorem 1.3 (§1.2.1 p. 10), Corollary 1.4 (§1.2.1 p. 10), Theorem 1.5 (§1.2.2 p. 11), and §2.1.1–2.1.4 (pp. 15–17) in arXiv v1 were checked directly.
 They hold for every `n`, with no `o(1)` terms, for polynomials of degree `s ≤ n / 2`.
-The independent review of [#4735](https://github.com/cslib-community/cslib-frontier/pull/4735) checked Saglam's specializations against the same version.
 Saglam's explicit `γ` is `H(ρ)/2 - ψ(3, ρ)`, by Proposition 2.6 at `p = 3` with `t = 1 - 2δ` (so `t² = ρ/(2 - 3ρ)`).
 His integral form is their `τ(x, y) = H(x) + I(y, x) - I(0, x)` for `y ≤ 1/2 - √(x(1 - x))` (§2.1.1–2.1.2).
 As printed, Theorem 1.5 fails at degree `0`: for `f ≡ 1` and `i = 0` the `≥` event has probability `1 > 2^{-n}`.
-The library's hypotheses therefore use a strict event and require `0 < w`.
-[Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) states Corollary 1.4 (third moment) and Theorem 1.5 (tail) as hypotheses (`KSThirdMomentBound`, `KSTailBound`), in the specialization quoted in [Saglam](#saglam27), Appendix A. They are not proved.
+[BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) proves the upper moment ratio bound of Theorem 1.3 / Corollary 1.4 (`expect_abs_rpow_le_of_lowDegree`), its `p = 3` specialization (`expect_abs_pow_three_le_of_lowDegree`), and the upper tail bound of Theorem 1.5 (`dens_ge_le_exp_binEntropy_sub_log_two` for `0 < w`, `f ≠ 0`, and `dens_gt_le_exp_binEntropy_sub_log_two` for the strict event) unconditionally via two-point concavity and `L^{p/2}`-Minkowski tensorization, and [Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) applies them to prove Saglam's Lemma 3.1 unconditionally.
+Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
 
 <a id="kislitsyn64"></a>
 ## kislitsyn64
@@ -9992,10 +9992,12 @@ Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/
 
 Mert Saglam.
 *Linear Codes Exceeding the Gilbert–Varshamov Bound*.
-STOC 2027 submission 1516. https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1516.pdf (PDF SHA-256 `ac6f2bba913aa15cfec8dda07a8e9e37b7186e145fef4719cb623dd04d15baa3`).
-The submission PDF was read on 2026-11-12: the abstract (main theorem), Section 1, Section 2 (odd circuits, the extension row and the bound on the expected number of odd circuits), Section 3.1, Lemma 3.1 (statement only), Section 3.3 (the three-range estimate on `sinh z - z` and the moment/tail split) and Appendix A. [Code/OddCircuit](../CslibFrontier/Foundations/Data/Code/OddCircuit.lean) and [Code/OddCircuitFourier](../CslibFrontier/Foundations/Data/Code/OddCircuitFourier.lean) formalize Section 2 and the reduction of Section 3.3 to the moment and tail estimates.
-[Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) derives Lemma 3.1, with explicit constants, from the Kirshner–Samorodnitsky bounds quoted in Appendix A ([kirshnersamorodnitsky21](#kirshnersamorodnitsky21)), which are hypotheses.
-[Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the main theorem from Lemma 3.1 with `ζ = 1 / 2`, so the leading constant `(1 - ζ) / 4` with `ζ → 0` is not formalized.
+STOC 2027 submission 1516 (7 pp.). https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1516.pdf (PDF SHA-256 `ac6f2bba913aa15cfec8dda07a8e9e37b7186e145fef4719cb623dd04d15baa3`).
+Inspected directly: abstract (p. 1), Sections 1–2 (pp. 1–3, odd circuits, extra parity-check row, circuit rank, expected-circuit bound), Section 3.1 (p. 3), Lemma 3.1 (p. 4), Section 3.3 and Remark 3.2 (pp. 4–5, three-range estimates on `sinh z - z` and `exp z - 1 - z - z²/2`, sharp constant `(1 - ζ) / 4`, linear independence of `K`), and Appendix A (pp. 6–7).
+[Code/OddCircuit](../CslibFrontier/Foundations/Data/Code/OddCircuit.lean) and [Code/OddCircuitFourier](../CslibFrontier/Foundations/Data/Code/OddCircuitFourier.lean) formalize Section 2, Section 3.3's Fourier reduction, and Remark 3.2's all-circuit Fourier reduction.
+[Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) proves Lemma 3.1 unconditionally from [BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) ([kirshnersamorodnitsky21](#kirshnersamorodnitsky21)).
+[Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the unconditional sharp-constant theorem (`exists_parityCheckCode_sharp`, for every `0 < ζ < 1`), the abstract existence theorem (`exists_parityCheckCode`), and Remark 3.2 (`exists_linearIndep_kernel_sharp`).
+Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
 These are submissions, not confirmed acceptances.
 
 <a id="sahai99"></a>
@@ -10898,6 +10900,16 @@ Proposition 6.2 on p. 6 converts a small cover into a witness for weak smallness
 In the [author manuscript](https://michel.talagrand.net/preprints/small.pdf), Proposition 6.7 on p. 7 relates weak smallness to the existence of a spread probability measure supported on the family.
 The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and derive Conjecture 7.3 with half the constant from Conjecture 7.8.
 
+<a id="talbot2003"></a>
+## talbot2003
+
+John Talbot.
+“The number of k-intersections of an intersecting family of r-sets.”
+Preprint, 2003 (bibliography key `Talbot2003`). https://arxiv.org/abs/math/0306119 . Checked Theorem 3 on p. 2 of [the preprint](https://arxiv.org/pdf/math/0306119) for Tuza’s upper bound on the number of singleton intersections in a uniform intersecting family.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) explains the reduction for a uniform cap on both certificate sizes.
+The Lean proof treats a total size budget directly using the two-families inequality.
+Checked the construction after Theorem 3 on p. 3 for the related four-point arrangement shared across complementary addresses.
+
 <a id="tamo2024"></a>
 ## tamo2024
 
@@ -11561,6 +11573,17 @@ Jennifer Lundelius Welch and Nancy Lynch.
 "A New Fault-Tolerant Algorithm for Clock Synchronization."
 *Information and Computation* 77(1), 1–36, 1988. https://doi.org/10.1016/0890-5401(88)90043-0 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
 Cited as background for the separated lockstep-round, drift-free Byzantine trimmed-midpoint steps in [`ClockSync/ByzantineSync.lean`](../CslibFrontier/Computability/Distributed/ClockSync/ByzantineSync.lean) (`lockstepByzantineClockStep`, `lockstepDriftFreeByzantineOffset_mem_Icc`, `lockstepDriftFreeByzantineOffset_abs_sub_le`, `lockstepDriftFreeByzantineOffsetIter_abs_sub_le`), which reuse `ApproxAgreement.multisetMidTrim` on zero-drift clocks and do not formalize the paper's local-timer-triggered asynchronous periodic resynchronization under nonzero bounded hardware clock drift (tracked in [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
+
+<a id="wellens2022"></a>
+## wellens2022
+
+Jake Wellens.
+“Relationships between the number of inputs and other complexity measures of Boolean functions.”
+*Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2), Theorem 3.15 on p. 11 and §5 on p. 17.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) bounds the number of relevant variables using one short pair of certificates per coordinate, and deduces the monotone sensitivity case.
+The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
+[`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
+Its formula for sensitivity and the resulting four-bit example are derived here.
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986
