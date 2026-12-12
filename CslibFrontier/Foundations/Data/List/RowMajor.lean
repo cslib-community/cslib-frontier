@@ -26,8 +26,6 @@ import Mathlib.Data.List.GetD
   all have length `M`.
 * `List.take_succ_finRange`: extend a prefix `(finRange n).take k` by one element `⟨k, hk⟩`.
 * `List.mul_add_lt_sq`: row-major index `a * n + b < n * n` for `a < n` and `b < n`.
-* `List.rowMajor_div_eq`, `List.rowMajor_mod_eq`: recover row `a` and column `b` from `a * m + b`
-  when `b < m`.
 * `List.fin_mul_add_inj`: row-major flat-index injectivity for `Fin M × Fin N`.
 -/
 
@@ -99,14 +97,6 @@ theorem take_succ_finRange {n k : ℕ} (hk : k < n) :
 theorem mul_add_lt_sq {n a b : ℕ} (ha : a < n) (hb : b < n) : a * n + b < n * n := by
   rw [Nat.mul_comm]
   exact Nat.mul_add_lt_mul_of_lt_of_lt ha hb
-
-/-- Recover the row coordinate from a row-major flat index `a * m + b` with `b < m`. -/
-theorem rowMajor_div_eq {a b m : ℕ} (hb : b < m) : (a * m + b) / m = a := by
-  rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb, Nat.add_zero]
-
-/-- Recover the column coordinate from a row-major flat index `a * m + b` with `b < m`. -/
-theorem rowMajor_mod_eq {a b m : ℕ} (hb : b < m) : (a * m + b) % m = b := by
-  rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
 
 /-- Two row-major indices agree exactly when their rows and columns do. -/
 theorem fin_mul_add_inj {M N : ℕ} {x₁ x₂ : Fin M} {y₁ y₂ : Fin N} :

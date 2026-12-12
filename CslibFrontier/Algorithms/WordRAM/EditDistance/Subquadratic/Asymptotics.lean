@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.Params
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -21,13 +22,11 @@ import Mathlib.Tactic.Ring
 Isolates the real-logarithm term bounds for `subquadraticEditDistSteps` above `Subquadratic.Params`,
 compiling in parallel with the Word-RAM program execution proofs:
 
-* `exp_one_le_four`: elementary real-exponential bound `Real.exp 1 ≤ 4`.
 * `blockGridTerm_le_div_log_sq`, `remainderTerm_le_div_log_sq`, `linearTerm_le_div_log_sq`:
   per-term `O(N² / (log N)²)` bounds assembled in `SubquadraticEditDistance`.
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.EditDistance.exp_one_le_four`
 * `Cslib.Algorithms.WordRAM.EditDistance.blockGridTerm_le_div_log_sq`
 * `Cslib.Algorithms.WordRAM.EditDistance.remainderTerm_le_div_log_sq`
 * `Cslib.Algorithms.WordRAM.EditDistance.linearTerm_le_div_log_sq`
@@ -58,29 +57,6 @@ private theorem half_le_log_two : (1 / 2 : ℝ) ≤ Real.log 2 := by
   rw [one_div, Real.log_inv] at h
   linarith
 
-private theorem log_two_le_one : Real.log 2 ≤ 1 := by
-  have hexp : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  simpa only [Real.log_exp] using Real.log_le_log (by positivity) hexp
-
-/-- Elementary bound `Real.exp 1 ≤ 4`. -/
-theorem exp_one_le_four : Real.exp 1 ≤ 4 := by
-  have h := Real.add_one_le_exp (-1 / 2 : ℝ)
-  have hsq : (Real.exp (1 / 2 : ℝ)) ^ 2 = Real.exp 1 := by
-    rw [← Real.exp_natCast_mul]
-    norm_num
-  have hpos : 0 < Real.exp (1 / 2 : ℝ) := Real.exp_pos _
-  have hinv : Real.exp (-1 / 2 : ℝ) = (Real.exp (1 / 2 : ℝ))⁻¹ := by
-    rw [← Real.exp_neg]
-    congr 1
-    ring
-  rw [hinv] at h
-  have hle2 : Real.exp (1 / 2 : ℝ) ≤ 2 := by
-    have h1 : (1 / 2 : ℝ) ≤ (Real.exp (1 / 2 : ℝ))⁻¹ := by linarith
-    have h2' := mul_le_mul_of_nonneg_right h1 hpos.le
-    rw [inv_mul_cancel₀ hpos.ne'] at h2'
-    linarith
-  nlinarith
-
 /-- Two-sided logarithmic comparison for `blockSize σ m n` when `max m n ≥ 4`. -/
 private theorem blockSize_log_bounds {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     let N := max m n
@@ -105,10 +81,8 @@ private theorem blockSize_log_bounds {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     have hle : N ≤ 2 ^ (lg + 1) := by omega
     exact_mod_cast hle
   refine ⟨?_, ?_⟩
-  · have hle1 : Real.log (N : ℝ) ≤ Real.log ((2 : ℝ) ^ (lg + 1)) :=
-      Real.log_le_log hN_pos hN_le_pow
-    rw [Real.log_pow] at hle1
-    have hlog2 := log_two_le_one
+  · have hle1 : Real.log (N : ℝ) ≤ ((lg + 1 : ℕ) : ℝ) :=
+      Real.log_le_of_le_two_pow hN_pos hN_le_pow
     cast_nlinarith [hlg_le]
   · have hpow_le : 2 ^ t ≤ m + n + 2 :=
       (Nat.pow_le_pow_right (by decide) (blockSize_le_log σ m n)).trans

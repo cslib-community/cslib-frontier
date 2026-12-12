@@ -223,44 +223,30 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} :
   rw [hcast, ← hsum]
   exact add_le_add (add_le_add hterm1 hterm2) hterm3
 
-/-- **Explicit `O(n² / log n)` step bound:** Immediate corollary of the `O(n² / (log n)²)` bound
-for every alphabet size `σ : ℕ`. -/
-private theorem subquadraticEditDistSteps_le_div_log {σ : ℕ} :
-    ∃ C : ℝ, 0 < C ∧ ∀ n ≥ 4,
-      (subquadraticEditDistSteps σ n n : ℝ) ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := by
-  obtain ⟨C, hC, hrect⟩ := subquadraticEditDistSteps_rect_le_div_log_sq (σ := σ)
-  refine ⟨C, hC, fun n hn => ?_⟩
-  have hbound : (subquadraticEditDistSteps σ n n : ℝ) ≤
-      C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := by
-    simpa only [max_self] using hrect n n (by simpa only [max_self] using hn)
-  have hn4 : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have hlog_ge_one : 1 ≤ Real.log (n : ℝ) := by
-    have hexp : Real.exp 1 ≤ (n : ℝ) := exp_one_le_four.trans hn4
-    simpa only [Real.log_exp] using Real.log_le_log (Real.exp_pos 1) hexp
-  have hlog_pos : 0 < Real.log (n : ℝ) := by linarith
-  calc (subquadraticEditDistSteps σ n n : ℝ)
-      ≤ C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := hbound
-    _ ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := by
-        gcongr
-        nlinarith
-
 /-- **Strict sub-quadratic asymptotics (`o(n²)`):** For every alphabet size `σ : ℕ`,
 `subquadraticEditDistSteps σ n n / n² → 0` as `n → ∞`. -/
 theorem tendsto_subquadraticEditDistSteps_div_sq_zero {σ : ℕ} :
     Filter.Tendsto (fun n : ℕ => (subquadraticEditDistSteps σ n n : ℝ) / (n : ℝ) ^ 2)
       Filter.atTop (nhds 0) := by
-  obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_le_div_log (σ := σ)
-  have hlog_top : Filter.Tendsto (fun n : ℕ => Real.log (n : ℝ)) Filter.atTop Filter.atTop :=
+  obtain ⟨C, _, hrect⟩ := subquadraticEditDistSteps_rect_le_div_log_sq (σ := σ)
+  have hlog : Filter.Tendsto (fun n : ℕ => Real.log (n : ℝ)) Filter.atTop Filter.atTop :=
     Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
-  have hupper : Filter.Tendsto (fun n : ℕ => C / Real.log (n : ℝ)) Filter.atTop (nhds 0) :=
-    tendsto_const_nhds.div_atTop hlog_top
+  have hupper : Filter.Tendsto (fun n : ℕ => C / (Real.log (n : ℝ)) ^ 2)
+      Filter.atTop (nhds 0) := by
+    have h1 : Filter.Tendsto (fun n : ℕ => C / Real.log (n : ℝ)) Filter.atTop (nhds 0) :=
+      tendsto_const_nhds.div_atTop hlog
+    have h2 : Filter.Tendsto (fun n : ℕ => (1 : ℝ) / Real.log (n : ℝ)) Filter.atTop (nhds 0) :=
+      tendsto_const_nhds.div_atTop hlog
+    simpa only [div_mul_div_comm, mul_one, mul_zero, sq] using h1.mul h2
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hupper
     (Filter.Eventually.of_forall fun n => by positivity) ?_
   filter_upwards [Filter.eventually_ge_atTop 4] with n hn
   have hn_sq_pos : 0 < (n : ℝ) ^ 2 := by positivity
   rw [div_le_iff₀ hn_sq_pos]
-  calc (subquadraticEditDistSteps σ n n : ℝ) ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := hbound n hn
-    _ = C / Real.log (n : ℝ) * (n : ℝ) ^ 2 := by ring
+  calc (subquadraticEditDistSteps σ n n : ℝ)
+      ≤ C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := by
+        simpa only [max_self] using hrect n n (by simpa only [max_self] using hn)
+    _ = C / (Real.log (n : ℝ)) ^ 2 * (n : ℝ) ^ 2 := by ring
 
 /-- **Eventually strictly beats `n²`:** For every alphabet size `σ : ℕ`, there exists `N₀`
 such that `subquadraticEditDistSteps σ n n < n²` for all `n ≥ N₀`. -/

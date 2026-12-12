@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Data.List.DropRight
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -779,8 +780,8 @@ private theorem subTable_getElem (I : WeightedInstance) (a b : Fin I.sigma) :
       rw [WeightedInstance.length_subTable]
       exact List.mul_add_lt_sq a.isLt b.isLt) = I.costs.sub a b := by
   simp only [WeightedInstance.subTable, List.getElem_ofFn]
-  exact congrArg₂ I.costs.sub (Fin.ext (List.rowMajor_div_eq b.isLt))
-    (Fin.ext (List.rowMajor_mod_eq b.isLt))
+  exact congrArg₂ I.costs.sub (Fin.ext (Nat.mul_add_div_fin a.val b))
+    (Fin.ext (Nat.mul_add_mod_of_lt b.isLt))
 
 private theorem del_le_maxOpCost (I : WeightedInstance) (a : Fin I.sigma) :
     I.costs.del a ≤ I.maxOpCost :=
