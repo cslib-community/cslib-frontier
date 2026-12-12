@@ -7682,6 +7682,15 @@ Karl Menger.
 *Fundamenta Mathematicae* 10, 96–115, 1927.
 Cited for attribution only: the paper was not consulted, and the formal statements follow [schrijver17](#schrijver17) and [diestel25](#diestel25).
 
+<a id="mengwangzhouliang2026"></a>
+## mengwangzhouliang2026
+
+Shengzhe Meng, Xiaodong Wang, Xv Zhou, and Bei Liang.
+"Unbalanced Fuzzy Private Set Intersection for L_∞ Distance: Achieving Sublinear Communication with Large Set Size."
+*35th USENIX Security Symposium (USENIX Security 26)*, USENIX Association, 2026 (bibliography key `MengWangZhouLiang2026`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
+Motivated the original spatial-hash partitioned database and padded batch PIR schedule formalization in [UnbalancedFuzzyPSI/Schedule.lean](../CslibFrontier/Crypto/Protocols/UnbalancedFuzzyPSI/Schedule.lean) (`UFPSIParams`, `spatialPartitionDB`, `clientKeys`, `keysOfColor`, `scheduleIdx`, `scheduleIdx_eq_dummy`, `exists_slotKey_of_mem`).
+
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
 
