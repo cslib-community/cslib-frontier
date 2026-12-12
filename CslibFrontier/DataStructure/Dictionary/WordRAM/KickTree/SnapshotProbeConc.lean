@@ -571,7 +571,7 @@ private theorem cubbyKickHash_overSeeds01_eq_botCubbyHash {c U k n_max : ℕ}
   let ell := Dynamic.logLogFactor n_max
   let τ : Fin 23 → SingleKickSeed c U n_max := fun j => ⟨(tops j).1, (tops j).2, bots j⟩
   let θ_cur := overSeeds01 c U n_max s0 s1 τ
-  have hcomp := cubbyKickHash_eq_composed (k := k) hth hkey wg.hs5 θ_cur (f := fc.1) (cl := fc.2)
+  have hcomp := cubbyKickHash_eq_composed (k := k) hth hkey θ_cur (f := fc.1) (cl := fc.2)
     (u := u) (by dsimp only [θ_cur]; rw [overSeeds01_zero]; exact (hcubby_fc u hu_fc).1)
     (by
       dsimp only [θ_cur]; rw [overSeeds01_zero, overSeeds01_one]
@@ -667,8 +667,8 @@ private theorem expect_botHashFromWg_le {c U k n_max : ℕ}
       exact hinj_u01 a b (Subtype.mk.inj hinp) (Fin.mk.inj hus))
     (botCapArg wg fc x22)
     (fun a ha b hb h => by
-      have ha' : a ∈ insert x Sx := by simpa using ha
-      have hb' : b ∈ insert x Sx := by simpa using hb
+      have ha' : a ∈ insert x Sx := Finset.mem_insert_of_mem ha
+      have hb' : b ∈ insert x Sx := Finset.mem_insert_of_mem hb
       rw [botCapArg_of_mem wg fc x22 (hsub_Sx ha'), botCapArg_of_mem wg fc x22 (hsub_Sx hb')] at h
       exact Fin.ext (Fin.mk.inj (Subtype.mk.inj h)))
     (botH2 wg tops)

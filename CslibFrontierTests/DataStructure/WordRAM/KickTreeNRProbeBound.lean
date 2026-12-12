@@ -132,7 +132,7 @@ theorem test_cubbyKickHash_eq_composed_smallU :
     rw [Nat.clog_pow 2 w Nat.one_lt_two]
   refine ⟨hU_lt, fun θ u f cl hfac hcLoc => ?_⟩
   have hcomp := cubbyKickHash_eq_composed (c := c) (U := U) (k := 2) (n_max := n_max)
-    hth hkey (bkt_hs5 hth) θ hfac hcLoc
+    hth hkey θ hfac hcLoc
   rw [hcomp]
   dsimp only [BallsToSlots.KickTree.Params.preferredSlot]
   rw [Equiv.apply_symm_apply]
@@ -197,6 +197,50 @@ theorem test_expect_cubbySnapshotProbeBound_bot_le :
   refine expect_cubbySnapshotProbeBound_bot_le (by decide) k' (S := {0})
     (by simpa using Nat.one_le_two_pow) (x := 1) (by decide) id (fun _ => 0)
     (fun a _ b _ h _ => h) id (Set.injOn_id _) h2 hh2 h₀ h₁ h₀ hh₀ hh₁ hh₂ hCap hhCap
+
+-- `expect_cubbySnapshotProbeBound_bot_le` requires `InjOn capArgOf S` without excluding
+-- collisions between `x ∉ S` and `y ∈ S` (here `capArgOf 1 = capArgOf 0 = 0`).
+example :
+    let ell := 10
+    let k' := 2
+    let capB := (BallsToSlots.KickTree.standardParams (6 * ell) k').capBits
+    let Bot := (Fin 2 → Fin (2 ^ (6 * ell))) ×
+      (Fin (2 ^ 30) → Fin (2 ^ 30)) × (Fin 2 → Fin (2 ^ capB))
+    have hlow : nrHalfLow (6 * ell) = 30 := by decide
+    have hhigh : nrHalfHigh (6 * ell) = 30 := by decide
+    let h2 : Bot → Fin 2 → Fin (2 ^ (6 * ell)) := fun b => b.1
+    let h₀ : Fin 7 → Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)) :=
+      fun _ b x => Fin.cast (congrArg (2 ^ ·) hhigh.symm)
+        (b.2.1 (Fin.cast (congrArg (2 ^ ·) hlow) x))
+    let h₁ : Fin 7 → Bot → Fin (2 ^ nrHalfHigh (6 * ell)) → Fin (2 ^ nrHalfLow (6 * ell)) :=
+      fun _ b x => Fin.cast (congrArg (2 ^ ·) hlow.symm)
+        (b.2.1 (Fin.cast (congrArg (2 ^ ·) hhigh) x))
+    let hCap : Bot → Fin 2 → Fin (2 ^ capB) := fun b => b.2.2
+    𝔼 θ : Fin 23 → Bot,
+      ((BallsToSlots.KickTree.standardParams (6 * ell) k').snapshotProbeBound
+        (botCubbyHash ell k' id (fun _ => 0) (fun _ => (0 : Fin 2)) h2 h₀ h₁ h₀ hCap θ)
+          {0} 1 : ℝ) ≤
+      164 * (max (Nat.iterLog (k' + 1) (2 ^ (6 * ell))) 1 : ℝ) := by
+  intro ell k' capB Bot hlow hhigh h2 h₀ h₁ hCap
+  have hh2 : IsKWiseIndependentHash 3 h2 := isKWise_fst (isKWiseIndependentHash_id 3)
+  have hhMid3 : IsKWiseIndependentHash 3 (fun b : Bot => b.2.1) :=
+    isKWise_snd (isKWise_fst (isKWiseIndependentHash_id 3))
+  have hhMid2 : IsKWiseIndependentHash 2 (fun b : Bot => b.2.1) := hhMid3.mono (by decide)
+  have hh₀ : ∀ r, IsKWiseIndependentHash 2 (h₀ r) := fun _ =>
+    (hhMid2.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) hhigh.symm))
+  have hh₁ : ∀ r, IsKWiseIndependentHash 3 (h₁ r) := fun _ =>
+    (hhMid3.comp (finCongr (congrArg (2 ^ ·) hhigh)).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) hlow.symm))
+  have hh₂ : ∀ r, IsKWiseIndependentHash 3 (h₀ r) := fun _ =>
+    (hhMid3.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) hhigh.symm))
+  have hhCap : IsKWiseIndependentHash 2 hCap :=
+    isKWise_snd (isKWise_snd (isKWiseIndependentHash_id 2))
+  refine expect_cubbySnapshotProbeBound_bot_le (by decide) k' (S := {0})
+    (by simpa using Nat.one_le_two_pow) (x := 1) (by decide) id (fun _ => 0)
+    (fun a _ b _ h _ => h) (fun _ => (0 : Fin 2)) (by simp)
+    h2 hh2 h₀ h₁ h₀ hh₀ hh₁ hh₂ hCap hhCap
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeNRProbeBound
 
