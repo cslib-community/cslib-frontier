@@ -258,8 +258,13 @@ private def flatToMat (r m : ℕ) :
     (Equiv.curry (Fin r) (Fin m) (ZMod 2))
 
 private theorem flatToMat_apply {r m : ℕ} (f : Fin (r * m) → Bool) (j : Fin r) (i : Fin m) :
-    flatToMat r m f j i = if f ⟨j.val * m + i.val, fin_row_col_lt j i⟩ then 1 else 0 := by
-  have heq : finProdFinEquiv (j, i) = ⟨j.val * m + i.val, fin_row_col_lt j i⟩ := by
+    flatToMat r m f j i =
+      if f ⟨j.val * m + i.val, by
+        simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt⟩
+      then 1 else 0 := by
+  have hlt : j.val * m + i.val < r * m := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
+  have heq : finProdFinEquiv (j, i) = ⟨j.val * m + i.val, hlt⟩ := by
     refine Fin.ext ?_
     change i.val + m * j.val = j.val * m + i.val
     ring
@@ -495,7 +500,8 @@ private theorem sampleG_copyDet_law (sys : F2PolySystem n m)
       let Gfn := flatToMask n₂ (bitsAt s2.mem (lptwyGBase d sys) (2 ^ n₂))
       have hs2_rand : LptwyRandMem d sys (Rmat, Gfn) s2.mem :=
         ⟨fun j i => by
-          have hlt := fin_row_col_lt j i
+          have hlt : j.val * m + i.val < (lptwyBlock n d + 3) * m := by
+            simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
           have hout : ¬(lptwyGBase d sys ≤ lptwyRBase sys + (j.val * m + i.val) ∧
               lptwyRBase sys + (j.val * m + i.val) < lptwyGBase d sys + 2 ^ n₂) := by
             dsimp only [n₂] at hlt ⊢

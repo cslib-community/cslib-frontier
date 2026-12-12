@@ -217,10 +217,6 @@ theorem zmod2_val_mul_eq_and (a b : ZMod 2) : (a * b).val = a.val &&& b.val := b
 theorem zmod2_val_le_one (a : ZMod 2) : a.val ≤ 1 := by
   rcases ZMod.eq_zero_or_one a with rfl | rfl <;> decide
 
-/-- Row-major linear index bound for a `r × m` matrix. -/
-theorem fin_row_col_lt {r m : ℕ} (j : Fin r) (i : Fin m) : j.val * m + i.val < r * m := by
-  simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
-
 /-- Index `⟨k, hk⟩` is not among indices strictly below `k`. -/
 theorem notMem_fin_filter_lt {m k : ℕ} (hk : k < m) :
     (⟨k, hk⟩ : Fin m) ∉ Finset.univ.filter fun i : Fin m => i.val < k := by

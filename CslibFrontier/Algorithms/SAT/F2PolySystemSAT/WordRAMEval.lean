@@ -308,7 +308,8 @@ theorem LptwyRandMem.of_agree {sys : F2PolySystem n m}
     (hagree : ∀ a, lptwyRBase sys ≤ a → a < lptwyTblBase d sys → mem' a = mem a) :
     LptwyRandMem d sys rg mem' where
   r_mem j i := by
-    have hlt := fin_row_col_lt j i
+    have hlt : j.val * m + i.val < (lptwyBlock n d + 3) * m := by
+      simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt i.isLt
     exact (hagree _ (by omega) (by wram_omega)).trans (h.r_mem j i)
   g_mem yIdx := by
     have hlt := yIdx.isLt
