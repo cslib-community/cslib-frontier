@@ -326,21 +326,19 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
           ∀ e ∈ walkEdges l, f.fE e.fst e.snd = 1)) := by
   classical
   -- Phase 1: Construct a maximal forward chain from each source-incident start vertex.
-  have huniq_prev : ∀ x : Fin n, f.fV x = 1 →
-      (f.fS x = 1 ∧ ∀ z, f.fE z x = 0) ∨ (f.fS x = 0 ∧ ∃! z, f.fE z x = 1) := fun x hv1 =>
+  have huniq_prev (x : Fin n) (hv1 : f.fV x = 1) :
+      (f.fS x = 1 ∧ ∀ z, f.fE z x = 0) ∨ (f.fS x = 0 ∧ ∃! z, f.fE z x = 1) :=
     eq_one_or_existsUnique_of_add_sum_eq_one ((f.hcons_in x).trans hv1)
   let starts := univ.filter fun x : Fin n => f.fS x = 1
-  have hbuild_start : ∀ s ∈ starts,
+  have hbuild_start (s : Fin n) (hs : s ∈ starts) :
       ∃ (l : List (Fin n)) (hl : l ≠ []), l.Pairwise lt ∧ l.head hl = s ∧
         (∀ y ∈ l, f.fV y = 1) ∧ f.fT (l.getLast hl) = 1 ∧
         (∀ e ∈ walkEdges l, f.fE e.fst e.snd = 1) ∧
-        (∀ y z : Fin n, y ∈ l → f.fE y z = 1 → z ∈ l) := fun s hs => by
-    have hS1 : f.fS s = 1 := (Finset.mem_filter.mp hs).right
-    have hv1 : f.fV s = 1 := by
-      have hcons := f.hcons_in s
-      have hvle := f.hv_le s
-      omega
-    exact build_fwd_chain htrans hirr f _ s rfl hv1
+        (∀ y z : Fin n, y ∈ l → f.fE y z = 1 → z ∈ l) := by
+    have hS1 := (Finset.mem_filter.mp hs).right
+    have hcons := f.hcons_in s
+    have hvle := f.hv_le s
+    exact build_fwd_chain htrans hirr f _ s rfl (by omega)
   choose chainL hL_ne hL_pw hL_head hL_v1 hL_T1 hL_edges hL_closed using hbuild_start
   let activeChains : Finset (Finset (Fin n)) :=
     starts.attach.image fun s => (chainL s.val s.property).toFinset
@@ -348,76 +346,60 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
     (univ.filter fun x : Fin n => f.fV x = 0).image fun x => {x}
   let 𝒞 := activeChains ∪ inactiveChains
   -- Phase 2: Show active chains from distinct starts are disjoint by unique predecessors.
-  have hchain_disj : ∀ s₁ (h₁ : s₁ ∈ starts) s₂ (h₂ : s₂ ∈ starts), s₁ ≠ s₂ →
-      Disjoint (chainL s₁ h₁).toFinset (chainL s₂ h₂).toFinset := by
-    intro s₁ h₁ s₂ h₂ hne
-    refine Finset.disjoint_left.mpr fun x hx₁ hx₂ => ?_
-    have hpred_in : ∀ (u : Fin n) s (hs : s ∈ starts), u ∈ chainL s hs →
-        u = s ∨ ∃ z ∈ chainL s hs, f.fE z u = 1 := fun u s hs hu => by
-      cases hEq : chainL s hs with
-      | nil => exact absurd hEq (hL_ne s hs)
-      | cons a t =>
-        have ha : a = s := by simpa [hEq] using hL_head s hs
-        rw [hEq] at hu
-        rcases List.mem_cons.mp hu with rfl | hut
-        · exact Or.inl ha
-        · right
-          have hpred : ∀ (hd : Fin n) (tl : List (Fin n)), u ∈ tl →
-              (∀ e ∈ walkEdges (hd :: tl), f.fE e.fst e.snd = 1) →
-              ∃ z ∈ hd :: tl, f.fE z u = 1 := fun hd tl hutl hed => by
-            induction tl generalizing hd with
-            | nil => cases hutl
-            | cons b tl' ihtl =>
-              rcases List.mem_cons.mp hutl with rfl | hutl'
-              · exact ⟨hd, List.mem_cons_self, hed (hd, u) (by simp [walkEdges])⟩
-              · obtain ⟨z, hz_mem, hz1⟩ :=
-                  ihtl b hutl' (fun e he => hed e (by simp [walkEdges, he]))
-                exact ⟨z, List.mem_cons_of_mem hd hz_mem, hz1⟩
-          obtain ⟨z, hz_mem, hz1⟩ := hpred a t hut (hEq ▸ hL_edges s hs)
-          exact ⟨z, hEq.symm ▸ hz_mem, hz1⟩
-    have hback : ∀ (m : ℕ) (u : Fin n),
-        (univ.filter fun z : Fin n => lt z u).card = m →
-        u ∈ chainL s₁ h₁ → u ∈ chainL s₂ h₂ → False := by
-      intro m
-      induction m using Nat.strong_induction_on with
-      | ind m ih =>
-        intro u hm hu₁ hu₂
-        have hv1 : f.fV u = 1 := hL_v1 s₁ h₁ u hu₁
-        have hno_in_of_start : ∀ {s : Fin n} (hs : s ∈ starts) {z : Fin n},
-            u = s → f.fE z u = 1 → False := by
-          intro s hs z hus hze
-          have hS1 : f.fS u = 1 := by
-            rw [hus]
-            exact (Finset.mem_filter.mp hs).right
-          rcases huniq_prev u hv1 with ⟨_, hno⟩ | ⟨hS0, _⟩
-          · rw [hno z] at hze
-            cases hze
-          · omega
-        rcases hpred_in u s₁ h₁ hu₁ with hus1 | ⟨z₁, hz₁_mem, hz₁_e⟩
-        · rcases hpred_in u s₂ h₂ hu₂ with hus2 | ⟨z₂, _, hz₂_e⟩
-          · exact hne (hus1.symm.trans hus2)
-          · exact hno_in_of_start h₁ hus1 hz₂_e
-        · rcases hpred_in u s₂ h₂ hu₂ with hus2 | ⟨z₂, hz₂_mem, hz₂_e⟩
-          · exact hno_in_of_start h₂ hus2 hz₁_e
-          · have hz_eq : z₁ = z₂ := by
-              rcases huniq_prev u hv1 with ⟨_, hno⟩ | ⟨_, z₀, _, huniq⟩
+  have hpred_in (u : Fin n) {L : List (Fin n)} (hL : L ≠ []) (hu : u ∈ L)
+      (hed : ∀ e ∈ walkEdges L, f.fE e.fst e.snd = 1) :
+      u = L.head hL ∨ ∃ z ∈ L, f.fE z u = 1 := by
+    induction L with
+    | nil => exact absurd rfl hL
+    | cons a t ih =>
+      rcases List.mem_cons.mp hu with rfl | hut
+      · exact Or.inl rfl
+      · cases t with
+        | nil => cases hut
+        | cons b t' =>
+          rcases ih (List.cons_ne_nil _ _) hut
+              (fun e he => hed e (List.mem_cons_of_mem _ he)) with rfl | ⟨z, hz, hze⟩
+          · exact Or.inr ⟨a, List.mem_cons_self, hed (a, u) List.mem_cons_self⟩
+          · exact Or.inr ⟨z, List.mem_cons_of_mem a hz, hze⟩
+  have hchain_disj (s₁) (h₁ : s₁ ∈ starts) (s₂) (h₂ : s₂ ∈ starts) (hne : s₁ ≠ s₂) :
+      Disjoint (chainL s₁ h₁).toFinset (chainL s₂ h₂).toFinset :=
+    Finset.disjoint_left.mpr fun x hx₁ hx₂ => by
+      have hback (m : ℕ) : ∀ (u : Fin n), (univ.filter fun z : Fin n => lt z u).card = m →
+          u ∈ chainL s₁ h₁ → u ∈ chainL s₂ h₂ → False := by
+        induction m using Nat.strong_induction_on with
+        | ind m ih =>
+          intro u hm hu₁ hu₂
+          have hv1 : f.fV u = 1 := hL_v1 s₁ h₁ u hu₁
+          have hno_in {s} (hs : s ∈ starts) {z} (hus : u = s) (hze : f.fE z u = 1) : False := by
+            have hS1 : f.fS u = 1 := hus ▸ (Finset.mem_filter.mp hs).right
+            rcases huniq_prev u hv1 with ⟨_, hno⟩ | ⟨hS0, _⟩
+            · rw [hno z] at hze
+              cases hze
+            · omega
+          rcases hpred_in u (hL_ne s₁ h₁) hu₁ (hL_edges s₁ h₁) with hus1 | ⟨z₁, hz₁_mem, hz₁_e⟩
+          · rcases hpred_in u (hL_ne s₂ h₂) hu₂ (hL_edges s₂ h₂) with hus2 | ⟨z₂, _, hz₂_e⟩
+            · exact hne ((hus1.trans (hL_head s₁ h₁)).symm.trans (hus2.trans (hL_head s₂ h₂)))
+            · exact hno_in h₁ (hus1.trans (hL_head s₁ h₁)) hz₂_e
+          · rcases hpred_in u (hL_ne s₂ h₂) hu₂ (hL_edges s₂ h₂) with hus2 | ⟨z₂, hz₂_mem, hz₂_e⟩
+            · exact hno_in h₂ (hus2.trans (hL_head s₂ h₂)) hz₁_e
+            · rcases huniq_prev u hv1 with ⟨_, hno⟩ | ⟨_, _, _, huniq⟩
               · rw [hno z₁] at hz₁_e
                 cases hz₁_e
-              · exact (huniq z₁ hz₁_e).trans (huniq z₂ hz₂_e).symm
-            subst hz_eq
-            have hlt_z : lt z₁ u := f.he_lt z₁ u (by omega)
-            exact ih _ (hm ▸ card_filter_rel_lt_of_trans (R := flip lt)
-              (fun a b c hab hbc => htrans c b a hbc hab) hirr hlt_z) z₁ rfl hz₁_mem hz₂_mem
-    exact hback _ x rfl (List.mem_toFinset.mp hx₁) (List.mem_toFinset.mp hx₂)
+              · obtain rfl : z₁ = z₂ := (huniq z₁ hz₁_e).trans (huniq z₂ hz₂_e).symm
+                exact ih _ (hm ▸ card_filter_rel_lt_of_trans (R := flip lt)
+                  (fun _ _ _ hab hbc => htrans _ _ _ hbc hab) hirr (f.he_lt z₁ u (by omega)))
+                  z₁ rfl hz₁_mem hz₂_mem
+      exact hback _ x rfl (List.mem_toFinset.mp hx₁) (List.mem_toFinset.mp hx₂)
   -- Phase 3: Verify chainhood, pairwise disjointness, coverage, and structure of `𝒞`.
   refine ⟨𝒞, ?_, ?_, ?_, ?_⟩
   · intro C hC
     rcases Finset.mem_union.mp hC with hact | hinact
     · obtain ⟨⟨s, hs⟩, _, rfl⟩ := Finset.mem_image.mp hact
-      have hs_in : s ∈ chainL s hs := by simpa only [hL_head s hs] using List.head_mem (hL_ne s hs)
-      refine ⟨⟨s, List.mem_toFinset.mpr hs_in⟩, fun a ha b hb hab => ?_⟩
-      have hcomp : ∀ (L : List (Fin n)), L.Pairwise lt → a ∈ L → b ∈ L →
-          lt a b ∨ lt b a := fun L hL haL hbL => by
+      refine ⟨⟨s, List.mem_toFinset.mpr
+          (by simpa only [hL_head s hs] using List.head_mem (hL_ne s hs))⟩,
+        fun a ha b hb hab => ?_⟩
+      have hcomp (L : List (Fin n)) (hL : L.Pairwise lt) (haL : a ∈ L) (hbL : b ∈ L) :
+          lt a b ∨ lt b a := by
         induction L with
         | nil => cases haL
         | cons x t ihL =>
@@ -429,10 +411,10 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
       exact hcomp _ (hL_pw s hs) (List.mem_toFinset.mp ha) (List.mem_toFinset.mp hb)
     · obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp hinact
       exact ⟨Finset.singleton_nonempty x, by simp [IsChain]⟩
-  · have hact_inact : ∀ s (hs : s ∈ starts) x, f.fV x = 0 →
-        Disjoint (chainL s hs).toFinset {x} := fun s hs x h0 =>
-      Finset.disjoint_right.mpr fun y hy hy1 => by
-        have h1 := hL_v1 s hs x (List.mem_toFinset.mp (Finset.mem_singleton.mp hy ▸ hy1))
+  · have hact_inact (s) (hs : s ∈ starts) (x) (h0 : f.fV x = 0) :
+        Disjoint (chainL s hs).toFinset {x} :=
+      Finset.disjoint_right.mpr fun _ hy hy1 => by
+        have := hL_v1 s hs x (List.mem_toFinset.mp (Finset.mem_singleton.mp hy ▸ hy1))
         omega
     intro C₁ h₁ C₂ h₂ hne
     rcases Finset.mem_union.mp h₁ with ha₁ | hi₁ <;> rcases Finset.mem_union.mp h₂ with ha₂ | hi₂
@@ -447,8 +429,8 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
     · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hi₁
       obtain ⟨⟨s₂, hs₂⟩, _, rfl⟩ := Finset.mem_image.mp ha₂
       exact (hact_inact s₂ hs₂ x (Finset.mem_filter.mp hx).right).symm
-    · obtain ⟨x₁, _, rfl⟩ := Finset.mem_image.mp hi₁
-      obtain ⟨x₂, _, rfl⟩ := Finset.mem_image.mp hi₂
+    · obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hi₁
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hi₂
       exact Finset.disjoint_singleton.mpr fun h => hne (h ▸ rfl)
   · ext x
     simp only [Finset.mem_biUnion, id_eq, Finset.mem_univ, iff_true]
@@ -456,7 +438,7 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
     · exact ⟨{x}, Finset.mem_union_right _ (Finset.mem_image.mpr
         ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv0⟩, rfl⟩), Finset.mem_singleton_self x⟩
     · have hv1 : f.fV x = 1 := by
-        have hvle := f.hv_le x
+        have := f.hv_le x
         omega
       obtain ⟨s, hs1, hpath⟩ := reach_chain_start htrans hirr f _ x rfl hv1
       have hs_mem : s ∈ starts := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hs1⟩
@@ -467,33 +449,25 @@ private lemma splitFlow_chain_decomposition (htrans : ∀ a b c, lt a b → lt b
         simpa only [hL_head s hs_mem] using List.head_mem (hL_ne s hs_mem)
       rcases hpath with rfl | ⟨l, hl_ne, hl_head, hl_last, hl_edges⟩
       · exact hs_in
-      · have hmem_all : ∀ (L : List (Fin n)) (hL : L ≠ []), L.head hL ∈ chainL s hs_mem →
-            (∀ e ∈ walkEdges L, f.fE e.fst e.snd = 1) → L.getLast hL ∈ chainL s hs_mem := by
-          intro L
+      · have hmem_all (L : List (Fin n)) (hL : L ≠ []) (ha : L.head hL ∈ chainL s hs_mem)
+            (hed : ∀ e ∈ walkEdges L, f.fE e.fst e.snd = 1) : L.getLast hL ∈ chainL s hs_mem := by
           induction L with
-          | nil =>
-            intro h
-            exact absurd rfl h
+          | nil => exact absurd rfl hL
           | cons a t ihL =>
-            intro _ ha hed
             cases t with
             | nil => exact ha
             | cons b t' =>
-              have hb : b ∈ chainL s hs_mem :=
-                hL_closed s hs_mem a b ha (hed (a, b) (by simp [walkEdges]))
-              exact ihL (List.cons_ne_nil _ _) hb (fun e he => hed e (by simp [walkEdges, he]))
-        rw [← hl_last]
-        exact hmem_all l hl_ne (hl_head.symm ▸ hs_in) hl_edges
+              exact ihL (List.cons_ne_nil _ _)
+                (hL_closed s hs_mem a b ha (hed (a, b) List.mem_cons_self))
+                (fun e he => hed e (List.mem_cons_of_mem _ he))
+        exact hl_last ▸ hmem_all l hl_ne (hl_head.symm ▸ hs_in) hl_edges
   · intro C hC
     rcases Finset.mem_union.mp hC with hact | hinact
     · obtain ⟨⟨s, hs⟩, _, rfl⟩ := Finset.mem_image.mp hact
-      right
-      have hnd : (chainL s hs).Nodup :=
-        List.Pairwise.imp (R := lt) (S := (· ≠ ·)) (fun hlt hab => hirr _ (hab ▸ hlt)) (hL_pw s hs)
-      have hS_head : f.fS ((chainL s hs).head (hL_ne s hs)) = 1 := by
-        rw [hL_head s hs]
-        exact (Finset.mem_filter.mp hs).right
-      exact ⟨chainL s hs, hL_ne s hs, hnd, rfl, hL_v1 s hs, hS_head, hL_T1 s hs, hL_edges s hs⟩
+      exact Or.inr ⟨chainL s hs, hL_ne s hs,
+        List.Pairwise.imp (R := lt) (S := (· ≠ ·)) (fun hlt hab => hirr _ (hab ▸ hlt)) (hL_pw s hs),
+        rfl, hL_v1 s hs, by simpa only [hL_head s hs] using (Finset.mem_filter.mp hs).right,
+        hL_T1 s hs, hL_edges s hs⟩
     · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hinact
       exact Or.inl ⟨x, rfl, (Finset.mem_filter.mp hx).right⟩
 
@@ -651,55 +625,47 @@ private lemma greene_kleitman_strong {k : ℕ}
   classical
   -- Phase 1: Choose a minimum-cost split flow and its shortest-path potential `d`.
   obtain ⟨f, hf_min⟩ := exists_min_cost_splitFlow (lt := lt) k
-  have hno_neg : ∀ (v : SplitV n) (l : List (SplitV n)),
-      IsResWalk k f (v :: l ++ [v]) → (v :: l).Nodup → 0 ≤ walkWt k f (v :: l ++ [v]) := by
-    intro v l hw hnd
+  have hno_neg (v : SplitV n) (l : List (SplitV n))
+      (hw : IsResWalk k f (v :: l ++ [v])) (hnd : (v :: l).Nodup) :
+      0 ≤ walkWt k f (v :: l ++ [v]) := by
     obtain ⟨f', hf'_cost⟩ := exists_flow_cost_add_of_simple_cycle hirr f hw hnd
-    have hle := hf_min f'
+    have := hf_min f'
     linarith
   obtain ⟨d, hdS_eq, hdT_eq, hd_le⟩ := exists_shortest_walk_potential hirr f hno_neg
   -- Phase 2: Clamp potentials to `[0, k]` and extract the `k` antichains `A`.
   let pIn (x : Fin n) : ℕ := (max 0 (d (vIn x))).toNat
   let pOut (x : Fin n) : ℕ := (min (k : ℤ) (d (vOut x))).toNat
-  have hdIn_le : ∀ x, d (vIn x) ≤ k := fun x => by
-    have h := hd_le vS (vIn x) k (by simp [resWt, vS, vIn])
+  have hdIn_le (x) : d (vIn x) ≤ k := by
+    have := hd_le vS (vIn x) k (by simp [resWt, vS, vIn])
     omega
-  have hdOut_ge : ∀ x, 0 ≤ d (vOut x) := fun x => by
-    have h := hd_le (vOut x) vT 0 (by simp [resWt, vOut, vT])
+  have hdOut_ge (x) : 0 ≤ d (vOut x) := by
+    have := hd_le (vOut x) vT 0 (by simp [resWt, vOut, vT])
     omega
-  have hpIn_le : ∀ x, pIn x ≤ k := fun x => by
-    dsimp only [pIn]
-    have h := hdIn_le x
-    omega
-  have hp_mono : ∀ x y : Fin n, lt x y → pIn y ≤ pOut x := fun x y hxy => by
+  have hp_mono {x y : Fin n} (hxy : lt x y) : pIn y ≤ pOut x := by
     have hne : x ≠ y := fun h => hirr x (h ▸ hxy)
-    have hle := hd_le (vOut x) (vIn y) 0 (by simp [resWt, vOut, vIn, hne, hxy])
-    have h1 := hdIn_le y
-    have h2 := hdOut_ge x
+    have h1 := hd_le (vOut x) (vIn y) 0 (by simp [resWt, vOut, vIn, hne, hxy])
+    have h2 := hdIn_le y
+    have h3 := hdOut_ge x
     dsimp only [pIn, pOut]
     omega
   let U : Finset (Fin n) := univ.filter fun x => pOut x < pIn x
   let A : Fin k → Finset (Fin n) := fun j => U.filter fun x => pIn x - 1 = j.val
-  have hA_anti : ∀ j : Fin k, ∀ x ∈ A j, ∀ y ∈ A j, ¬ lt x y := fun j x hx y hy hxy => by
-    have hx' := Finset.mem_filter.mp hx
-    have hy' := Finset.mem_filter.mp hy
-    have hxU : pOut x < pIn x := (Finset.mem_filter.mp hx'.left).right
-    have hyU : pOut y < pIn y := (Finset.mem_filter.mp hy'.left).right
-    have hmono := hp_mono x y hxy
+  have hA_anti (j : Fin k) (x) (hx : x ∈ A j) (y) (hy : y ∈ A j) (hxy : lt x y) : False := by
+    simp only [A, U, Finset.mem_filter, Finset.mem_univ, true_and] at hx hy
+    have hmono := hp_mono hxy
     omega
-  have hA_disj : Pairwise fun j₁ j₂ => Disjoint (A j₁) (A j₂) := fun j₁ j₂ hne =>
-    Finset.disjoint_left.mpr fun x hx₁ hx₂ => hne (Fin.ext
+  have hA_disj : Pairwise fun j₁ j₂ => Disjoint (A j₁) (A j₂) := fun _ _ hne =>
+    Finset.disjoint_left.mpr fun _ hx₁ hx₂ => hne (Fin.ext
       ((Finset.mem_filter.mp hx₁).right.symm.trans (Finset.mem_filter.mp hx₂).right))
   have hA_union : univ.biUnion A = U := by
     ext x
     simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, A, Finset.mem_filter]
-    constructor
-    · rintro ⟨_, hxU, _⟩
-      exact hxU
-    · intro hxU
-      have hltU : pOut x < pIn x := (Finset.mem_filter.mp hxU).right
-      have hleK := hpIn_le x
-      exact ⟨⟨pIn x - 1, by omega⟩, hxU, rfl⟩
+    refine ⟨fun ⟨_, hxU, _⟩ => hxU, fun hxU => ?_⟩
+    have hltU := (Finset.mem_filter.mp hxU).right
+    have hleK := hdIn_le x
+    refine ⟨⟨pIn x - 1, ?_⟩, hxU, rfl⟩
+    dsimp only [pIn] at hltU ⊢
+    omega
   -- Phase 3: Extract the chain partition `𝒞` of `f` and verify `min C.card k ≤ (U ∩ C).card`.
   obtain ⟨𝒞, h𝒞_ch, h𝒞_disj, h𝒞_cover, h𝒞_struct⟩ :=
     splitFlow_chain_decomposition htrans hirr f
@@ -710,14 +676,10 @@ private lemma greene_kleitman_strong {k : ℕ}
     · have hgap := hd_le (vIn x) (vOut x) (-1) (by simp [resWt, vIn, vOut, hv0])
       have h1 := hdIn_le x
       have h2 := hdOut_ge x
-      have hxU_lt : pOut x < pIn x := by
+      have hxU : x ∈ U := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
         dsimp only [pIn, pOut]
-        omega
-      have hxU : x ∈ U := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxU_lt⟩
-      have hcap_x : U ∩ {x} = {x} := by
-        ext y
-        simp [hxU]
-      rw [hcap_x, Finset.card_singleton]
+        omega⟩
+      rw [Finset.inter_singleton_of_mem hxU, Finset.card_singleton]
       exact min_le_left _ _
     · -- Active chain `l`: telescoping `(pIn x : ℤ) - (pOut x : ℤ)` along `l` equals `k`.
       have hpIn_head : pIn (l.head hne) = k := by
@@ -730,7 +692,7 @@ private lemma greene_kleitman_strong {k : ℕ}
         have h2 := hdOut_ge (l.getLast hne)
         dsimp only [pOut]
         omega
-      have hp_step : ∀ e ∈ walkEdges l, pIn e.snd = pOut e.fst := fun e he => by
+      have hp_step (e) (he : e ∈ walkEdges l) : pIn e.snd = pOut e.fst := by
         have he1 := hedges e he
         have hlt_e : lt e.fst e.snd := f.he_lt e.fst e.snd (by omega)
         have hne_e : e.fst ≠ e.snd := fun h => hirr e.fst (h ▸ hlt_e)
@@ -740,37 +702,25 @@ private lemma greene_kleitman_strong {k : ℕ}
         have h4 := hdOut_ge e.fst
         dsimp only [pIn, pOut]
         omega
-      have hp_diff_le : ∀ x ∈ l, (pIn x : ℤ) - (pOut x : ℤ) ≤ 1 := fun x hx => by
-        have h1 := hd_le (vOut x) (vIn x) 1 (by simp [resWt, vOut, vIn, hv1 x hx])
-        have h2 := hdIn_le x
-        have h3 := hdOut_ge x
-        dsimp only [pIn, pOut]
-        omega
       have hsum_eq_k : ∑ x ∈ l.toFinset, ((pIn x : ℤ) - (pOut x : ℤ)) = (k : ℤ) := by
-        rw [List.sum_toFinset _ hnd, list_telescope_diff pIn pOut l hne hp_step, hpIn_head,
+        simp [List.sum_toFinset _ hnd, list_telescope_diff pIn pOut l hne hp_step, hpIn_head,
           hpOut_last]
-        simp
       have hsum_le_card : ∑ x ∈ l.toFinset, ((pIn x : ℤ) - (pOut x : ℤ)) ≤
           ((U ∩ l.toFinset).card : ℤ) := by
-        have hcard_sum : ((U ∩ l.toFinset).card : ℤ) =
-            ∑ x ∈ l.toFinset, if x ∈ U then (1 : ℤ) else 0 := by
-          rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
-          congr 2
-          ext x
-          simp [and_comm]
-        rw [hcard_sum]
+        rw [show ((U ∩ l.toFinset).card : ℤ) = ∑ x ∈ l.toFinset, if x ∈ U then (1 : ℤ) else 0 by
+          rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one,
+            Finset.filter_mem_eq_inter, Finset.inter_comm]]
         refine Finset.sum_le_sum fun x hx => ?_
-        have hxl : x ∈ l := List.mem_toFinset.mp hx
-        have h1 := hp_diff_le x hxl
-        by_cases hxU : x ∈ U
-        · simp [hxU, h1]
-        · simp only [hxU, ↓reduceIte]
-          have hge : pIn x ≤ pOut x := by
-            by_contra hlt'
-            exact hxU (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩)
+        have h1 := hd_le (vOut x) (vIn x) 1
+          (by simp [resWt, vOut, vIn, hv1 x (List.mem_toFinset.mp hx)])
+        have h2 := hdIn_le x
+        have h3 := hdOut_ge x
+        split_ifs with hxU
+        · dsimp only [pIn, pOut]
           omega
-      have hk_le : k ≤ (U ∩ l.toFinset).card := by omega
-      exact (min_le_right _ _).trans hk_le
+        · have hge : pIn x ≤ pOut x := by simpa [U] using hxU
+          omega
+      exact (min_le_right _ _).trans (by omega : k ≤ (U ∩ l.toFinset).card)
   exact ⟨A, 𝒞, hA_anti, hA_disj, h𝒞_ch, h𝒞_disj, h𝒞_cover, hA_union.symm ▸ hU_ge⟩
 
 end ChainDecomposition

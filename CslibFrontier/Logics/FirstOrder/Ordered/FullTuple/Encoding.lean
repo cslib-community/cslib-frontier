@@ -47,7 +47,7 @@ to a fixed malformed target.
   explicit definitions and correctness proofs for their numeric symbols.
 -/
 
-@[expose] public section
+public section
 
 open FirstOrder Language Structure
 
@@ -58,7 +58,7 @@ section DomainInterpretation
 variable {L L' : Language} {k : ℕ} (I : FullTupleInterpretation L L' k)
 
 /-- A full-tuple interpretation is the ordered interpretation with domain formula `true`. -/
-def toDomainInterpretation : DomainInterpretation L L' k where
+@[expose] def toDomainInterpretation : DomainInterpretation L L' k where
   domain := ⊤
   rel := I.rel
 
@@ -94,7 +94,7 @@ variable {L L' : Language} [L.IsRelational] [L'.IsRelational] {k : ℕ}
 
 /-- Encode the interpreted input relations on the canonical rank universe. Invalid shapes or
 sizes below two produce one empty table too many, outside every target query language. -/
-noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
+@[expose] noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
   if h : v.WellFormed a ∧ 2 ≤ a.1 then
     letI : Fact (2 ≤ a.1) := ⟨h.2⟩
     letI := v.decode a
@@ -198,43 +198,21 @@ noncomputable def encodedModelEquiv (hk : 0 < k) (ha : v.WellFormed a)
     ⟨I.two_le_card_encodedMap v v' hk ha Fact.out⟩
   letI := I.inputStructure (n := a.1)
   letI : Fact (2 ≤ a.1 ^ k) := ⟨two_le_pow (n := a.1) hk⟩
-  let e := I.modelEquiv hk (n := a.1)
   let hcard := I.card_encodedMap v v' ha Fact.out
-  { toEquiv := e.toEquiv.trans (finCongr hcard.symm)
-    map_fun' := fun {r} f x => by
-      cases f with
-      | inl f => exact isEmptyElim f
-      | inr f =>
-        apply Fin.ext
-        cases f
-        · exact I.lexRank_constants_value hk .zero
-        · exact I.lexRank_constants_value hk .one
-        · change lexRank (I.constants.value (I.constants_valid hk (n := a.1)) .max).val =
-            (I.encodedMap v v' a).1 - 1
-          rw [hcard]
-          exact I.lexRank_constants_value hk .max
-    map_rel' := fun {r} R x => by
-      cases R with
-      | inl R =>
-        change (v'.table (I.encodedMap v v' a) ⟨r, R⟩).getD
-          (tupleIndex (fun j => finCongr hcard.symm (e (x j)))) false = true ↔ _
-        have hi : tupleIndex (fun j => finCongr hcard.symm (e (x j))) =
-            tupleIndex (fun j => e (x j)) := by
-          simp only [tupleIndex_apply, finCongr_apply, Fin.val_cast]
-          rw [hcard]
-        rw [hi, I.table_encodedMap v v' ha Fact.out]
-        change (I.rel R).Realize (fun p => lexEquiv.symm (lexEquiv (x p.1).val) p.2) ↔ _
-        simp only [Equiv.symm_apply_apply]
-        rfl
-      | inr R =>
-        cases R
-        · exact (realize_tupleLe (L := L) (fun p => (x p.1).val p.2)).symm
-        · exact (realize_tupleBit (L := L) (fun p => (x p.1).val p.2)).symm }
+  (finCongrEquiv hcard.symm fun {r} R x => by
+    change (v'.table (I.encodedMap v v' a) ⟨r, R⟩).getD
+      (tupleIndex (finCongr hcard.symm ∘ x)) false = true ↔ _
+    have hi : tupleIndex (finCongr hcard.symm ∘ x) = tupleIndex x := by
+      simp only [tupleIndex_apply, Function.comp_apply, finCongr_apply, Fin.val_cast]
+      rw [hcard]
+    rw [hi, I.table_encodedMap v v' ha Fact.out]
+    rfl).comp (I.modelEquiv hk (n := a.1))
 
 /-- Every element retains its exact natural-number rank in the decoded target. -/
 theorem encodedModelEquiv_apply_val (hk : 0 < k) (ha : v.WellFormed a)
     [Fact (2 ≤ a.1)] (x : letI := v.decode a; I.toInterpretation.Model (Fin a.1)) :
     ((I.encodedModelEquiv v v' hk ha) x).val = lexRank x.val := by
+  simp only [encodedModelEquiv, Language.Equiv.comp_apply, modelEquiv_apply]
   rfl
 
 end Cslib.Logic.FO.Ordered.FullTupleInterpretation
