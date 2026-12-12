@@ -1300,6 +1300,7 @@ public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 public import CslibFrontier.Logics.FirstOrder.Ordered.Division
 public import CslibFrontier.Computability.PCP.Approximation.BinPacking
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.NashEquilibrium
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivision
 public import CslibFrontier.GameTheory.Graphical.ExchangeEconomy
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.BoundedCrossings
@@ -6581,6 +6582,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import CslibFrontier.Languages.Electrical.FosterReactance
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
+public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.MinorityContraction
@@ -10273,6 +10275,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaConstruction
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.BlueCrossover
 public import CslibFrontier.Computability.Complexity.Classes.QMA.MA
+public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.FunctionalForm
 public import CslibFrontier.Foundations.Combinatorics.CrossDistance
 public import CslibFrontier.Computability.Complexity.Problems.ExactMatching
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ColorRefinement
@@ -11379,6 +11382,7 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.ConnectivityThreshold
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safety
 public import CslibFrontier.Foundations.Data.Finset.SymmDiff
+public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Efficiency
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
 public import CslibFrontier.Foundations.MeasureTheory.Function.L2Space

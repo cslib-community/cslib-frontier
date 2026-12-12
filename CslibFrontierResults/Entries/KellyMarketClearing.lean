@@ -33,13 +33,15 @@ register_result "johari-tsitsiklis-market-clearing-characterization" where
       locator := unverified }
   ]
   theorems := [
+    IsRegularMarketClearing.efficiencyRatio_le_three_fourths,
+    IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_iff
+  ]
+  corollaries := [
     IsMarketCompetitiveEquilibrium.isSocialOptimum,
     IsRegularMarketClearing.exists_isMarketCompetitiveEquilibrium,
     IsRegularMarketClearing.exists_priceScale,
     IsRegularMarketClearing.marketAllocation_eq_kellyAllocation,
-    IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium,
-    IsRegularMarketClearing.efficiencyRatio_le_three_fourths,
-    IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_iff
+    IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
   ]
   scope := "Single infinitely divisible resource of positive capacity C > 0 shared among at least \
     two users (2 ≤ Fintype.card ι) with admissible utilities IsAdmissibleUtility (concave, \
