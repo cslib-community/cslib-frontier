@@ -16,26 +16,18 @@ public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Computability.WordRAM.Turing
+public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Foundations.NumberTheory.PrimeCounting
-import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.LinearAlgebra.LinearIndependent.Defs
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
 
 /-!
 # Sparse-Exponent Commutative Raz–Shpilka PIT in `P` and Pre-Grouped Word-RAM Core
@@ -2319,8 +2311,7 @@ theorem sparseRazShpilkaDecide_eq_true_iff (inst : ModSparseROABP)
 
 /-- Explicit Chebyshev prime upper bound guaranteeing at least `crtNumPrimes inst` primes. -/
 @[expose] def crtPrimeBound (inst : IntSparseROABP) : ℕ :=
-  let K := crtNumPrimes inst
-  (K + 1) * (2 * Nat.log 2 (K + 1) + 4)
+  Nat.chebyshevPrimeBound (crtNumPrimes inst)
 
 private theorem int_emod_toNat_cast_zmod {p : ℕ} (hp : 0 < p) (z : ℤ) :
     (((z % (p : ℤ)).toNat : ℕ) : ZMod p) = (z : ZMod p) := by
@@ -4952,7 +4943,7 @@ private theorem intCoeffBitBudget_polyTime :
 @[local fun_prop]
 private theorem crtPrimeBound_polyTime :
     ComputableInPolyTime crtPrimeBound encIntSparseROABP encUnary := by
-  polytime [crtPrimeBound, crtNumPrimes]
+  polytime [crtPrimeBound, Nat.chebyshevPrimeBound, crtNumPrimes]
 
 private def decideSparseRatROABPPIT (inst : IntSparseROABP) : Bool :=
   decideIntWellFormed inst &&

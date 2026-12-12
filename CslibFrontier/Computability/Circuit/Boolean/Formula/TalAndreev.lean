@@ -811,52 +811,6 @@ theorem rpProb_totalDegree_eq_le_formulaSize {n d : ℕ} (f : BooleanFunction n)
 
 /-! ### Part 4: Block-uniform `1`-per-block spectral switching and parity embedding -/
 
-/-- Parity of the `m - 1` fixed bits of `z` in block `j` away from the free position `t j`. -/
-private def blockRestParity {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m)) (j : Fin b) :
-    Bool :=
-  parityOn (univ.erase (t j)) fun r : Fin m => z (finProdFinEquiv (j, r))
-
-/-- Parity-inverting block embedding of `x : BitString b` into `BitString (b * m)`: fixed bits
-come from `z`, while the free bit `(j, t j)` is set to `x j ^^ blockRestParity t z j` so that
-block `j` has parity `x j`. -/
-private def blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
-    (x : BitString b) : BitString (b * m) :=
-  (Fin.prodGraph t).piecewise
-    (fun u => x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1) z
-
-private theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
-    (x : BitString b) (j : Fin b) :
-    parity m (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) = x j := by
-  rw [parity, parityOn_eq_xor_erase (mem_univ (t j))]
-  have hat : blockEmbed t z x (finProdFinEquiv (j, t j)) = (x j ^^ blockRestParity t z j) := by
-    have hmem : finProdFinEquiv (j, t j) ∈ Fin.prodGraph t := by simp [Fin.mem_prodGraph_iff]
-    simp [blockEmbed, Finset.piecewise, hmem]
-  have hrest :
-      parityOn (univ.erase (t j)) (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) =
-        blockRestParity t z j := by
-    unfold blockRestParity
-    simp only [parityOn_eq_sum]
-    refine Finset.sum_congr rfl fun r hr => ?_
-    have hnot : finProdFinEquiv (j, r) ∉ Fin.prodGraph t := by
-      rw [Fin.mem_prodGraph_iff]
-      simpa using ne_of_mem_erase hr
-    simp [blockEmbed, Finset.piecewise, hnot]
-  rw [hat, hrest, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-
-private theorem andreev_append_blockEmbed {b m : ℕ} (h : BooleanFunction b)
-    (t : Fin b → Fin m) (z : BitString (b * m)) (x : BitString b) :
-    andreev b m
-        (Fin.append ((BitString.equivFin b).arrowCongr (Equiv.refl Bool) h) (blockEmbed t z x)) =
-      h x := by
-  unfold andreev
-  have hpar : (fun j => parity m fun r =>
-      (Fin.append ((BitString.equivFin b).arrowCongr (Equiv.refl Bool) h) (blockEmbed t z x))
-        (andreevBlockVar b m j r)) = x := by
-    funext j
-    simpa [andreevBlockVar, Fin.append] using parity_blockEmbed t z x j
-  rw [hpar]
-  simp [andreevTableIndex, Fin.append]
-
 /-- Restricting along `blockEmbed t z` cannot increase the Fourier/total degree. -/
 private theorem totalDegree_comp_blockEmbed_le {b m : ℕ} (g : BooleanFunction (b * m))
     (t : Fin b → Fin m) (z : BitString (b * m)) :

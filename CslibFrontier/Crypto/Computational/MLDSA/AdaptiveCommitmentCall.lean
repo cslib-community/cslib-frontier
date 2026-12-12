@@ -383,8 +383,9 @@ private theorem read_window_eq (C : QuantumSigningForger) (s : Level) (H : Xofs)
       C.prefixRun s G keys (C.program keys.publicKey) i C.initialDevice [] (pre ++ r :: rows)
         (go ys)) = _
   rw [← len]
-  exact C.prefixRun_eq s G keys A (maskList s 814) go (fun _ _ _ _ _ => rfl)
-    (C.all_reads_sign s H keys sk A key mat (C.nativeAfter s H A keys) D) _ _ _ _ _
+  exact C.prefixRun_eq s G keys A (maskList s 814) go (fun _ _ _ _ _ => rfl) rows
+    (fun q k d l =>
+      C.all_reads_sign s H keys sk A key mat (C.nativeAfter s H A keys) D q k d l rows) _ _ _ _
 
 private noncomputable def chosenCall (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (i : ℕ) (D : DigestMap s) (keep : Bool)

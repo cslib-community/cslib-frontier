@@ -14,17 +14,17 @@ public import CslibFrontier.Computability.Circuit.Simulation
 # The depth of a simulation
 
 Replacing every gate of a program by a circuit computing its operation (`Program.simulate`) makes
-each wire at most as deep under an arbitrary target gate-cost function `cost₂` as its depth in the
-original program when an operation `op` costs `(impl op).depthWith cost₂`
-(`Program.wireDepthsWith_simulateRenaming_le`). Specializing `cost₂ = 1` gives the unweighted
-wire-depth bound (`Program.wireDepths_simulateRenaming_le`) and circuit-depth bound
-(`Circuit.depth_simulate_le`), at most the original depth times the largest depth of a replacement.
+each wire at most as deep as its depth in the original program when an operation `op` costs the
+depth of its replacement circuit (`Program.wireDepths_simulateRenaming_le`). So a circuit over one
+basis is simulated by a circuit over another basis whose depth is bounded by the original depth
+with these costs (`Circuit.depth_simulate_le`), at most the original depth times the largest depth
+of a replacement.
 
 ## Main results
 
 * `Cslib.Circuits.Program.wireDepthsWith_simulateRenaming_le`: weighted depths of simulated wires.
 * `Cslib.Circuits.Program.wireDepths_simulateRenaming_le`: depths of simulated wires.
-* `Cslib.Circuits.Circuit.depthWith_simulate_le`: the weighted depth of a simulated circuit.
+* `Cslib.Circuits.Circuit.depthWith_simulate_le`: weighted depth of a simulated circuit.
 * `Cslib.Circuits.Circuit.depth_simulate_le`: the depth of a simulated circuit.
 * `Cslib.Circuits.Circuit.exists_simulation_depth_le`: simulation with bounds on size and depth.
 -/
@@ -37,8 +37,9 @@ universe v w u
 
 variable {σ : Signature.{v}} {τ : Signature.{w}} {U : Type u} {n g m : ℕ}
 
-/-- **The weighted depth of a simulation**: a wire of the simulating program is at most as deep
-under `cost₂` as the original wire when every operation `op` costs `(impl op).depthWith cost₂`. -/
+/-- **Weighted depth of a simulation**: under any target cost function `cost₂`, a wire of the
+simulating program has `cost₂`-depth at most its original depth when every operation `op` costs
+`(impl op).depthWith cost₂`. -/
 theorem Program.wireDepthsWith_simulateRenaming_le (cost₂ : τ.Op → ℕ) (p : Program σ n g)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) (w : Wire n g) :
     (p.simulateProgram impl).wireDepthsWith cost₂ (p.simulateRenaming impl w) ≤
@@ -79,10 +80,10 @@ theorem Program.wireDepths_simulateRenaming_le (p : Program σ n g)
     (p.simulateProgram impl).wireDepths (p.simulateRenaming impl w) ≤
       p.wireDepthsWith (fun op => (impl op).depth) w := by
   simpa only [Program.wireDepthsWith_one, Circuit.depthWith_one] using
-    Program.wireDepthsWith_simulateRenaming_le (1 : τ.Op → ℕ) p impl w
+    Program.wireDepthsWith_simulateRenaming_le 1 p impl w
 
-/-- The simulated circuit is at most as deep under `cost₂` as the original circuit when every
-operation `op` costs `(impl op).depthWith cost₂`. -/
+/-- The simulated circuit has `cost₂`-depth at most the original circuit's depth when every
+operation costs the `cost₂`-depth of its replacement. -/
 theorem Circuit.depthWith_simulate_le (cost₂ : τ.Op → ℕ) (c : Circuit σ n m)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) :
     (c.simulate impl).depthWith cost₂ ≤ c.depthWith fun op => (impl op).depthWith cost₂ :=
@@ -95,7 +96,7 @@ the depth of its replacement. -/
 theorem Circuit.depth_simulate_le (c : Circuit σ n m)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) :
     (c.simulate impl).depth ≤ c.depthWith fun op => (impl op).depth := by
-  simpa only [Circuit.depthWith_one] using Circuit.depthWith_simulate_le (1 : τ.Op → ℕ) c impl
+  simpa only [Circuit.depthWith_one] using Circuit.depthWith_simulate_le 1 c impl
 
 /-- **Simulation with bounds on size and depth**: if every operation of `I` is computed under `J`
 by a circuit with at most `size op` gates and depth at most `depth op`, then every circuit over

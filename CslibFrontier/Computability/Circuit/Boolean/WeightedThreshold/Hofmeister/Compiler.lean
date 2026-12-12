@@ -365,14 +365,15 @@ private theorem hofLayerPrecision_mono_step (K E r : ℕ) :
   · rcases Nat.eq_zero_or_pos E with rfl | hE
     · induction r <;> simp [hofLayerPrecision]
     · set t := hofLayerPrecision K E r
-      have hch : t ≤ hofChebyshevBound (hofPrimeFloor K + t) := by
-        unfold hofChebyshevBound
+      have hch : t ≤ Nat.chebyshevPrimeBound (hofPrimeFloor K + t) := by
+        unfold Nat.chebyshevPrimeBound
         have := Nat.le_mul_of_pos_right (hofPrimeFloor K + t + 1)
           (by omega : 1 ≤ 2 * Nat.log 2 (hofPrimeFloor K + t + 1) + 4)
         omega
-      have htE : t ≤ K * hofChebyshevBound (hofPrimeFloor K + t) * E :=
+      have htE : t ≤ K * Nat.chebyshevPrimeBound (hofPrimeFloor K + t) * E :=
         (hch.trans (Nat.le_mul_of_pos_left _ hK)).trans (Nat.le_mul_of_pos_right _ hE)
-      exact (by linarith : t ≤ 2 * (K * hofChebyshevBound (hofPrimeFloor K + t)) * E + 1).trans
+      exact (by linarith :
+        t ≤ 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + t)) * E + 1).trans
         (le_max_right _ _)
 
 private theorem hofLayerPrecision_mono {K E r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
@@ -739,15 +740,15 @@ private theorem hofPosW_natAbs_le {op : IntThreshold.Op} {K tCur p j : ℕ}
     (hop_K : op.arity ≤ K) (hp : p ∈ hofPrimePool op.arity tCur) :
     let posW : List ℤ := (List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
       ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)
-    (∀ α ∈ posW, α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur)) ∧
-    (posW.map Int.natAbs).sum ≤ K * hofChebyshevBound (hofPrimeFloor K + tCur) := by
+    (∀ α ∈ posW, α.natAbs ≤ Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur)) ∧
+    (posW.map Int.natAbs).sum ≤ K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) := by
   obtain ⟨hpr, _, hpU⟩ := mem_hofPrimePool_spec hp
-  have hp_le : p ≤ hofChebyshevBound (hofPrimeFloor K + tCur) :=
-    hpU.trans (hofChebyshevBound_mono (Nat.add_le_add_right (hofPrimeFloor_mono hop_K) tCur))
+  have hp_le : p ≤ Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) :=
+    hpU.trans (Nat.chebyshevPrimeBound_mono (Nat.add_le_add_right (hofPrimeFloor_mono hop_K) tCur))
   have hpZ_pos : (0 : ℤ) < (p : ℤ) := by exact_mod_cast hpr.pos
   have hmem : ∀ α ∈ ((List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
       ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)),
-      α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur) := fun α hα => by
+      α.natAbs ≤ Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) := fun α hα => by
     obtain ⟨c, _, rfl⟩ := List.mem_map.mp hα
     have := Int.emod_lt_of_pos (hofMixedCoeff op.arity c j) hpZ_pos
     have := Int.emod_nonneg (hofMixedCoeff op.arity c j) hpZ_pos.ne'
@@ -770,7 +771,7 @@ private theorem hofEmitGateBundle_wf_and_fanIn {n s K B ℓ tCur tPrev errMargin
     ∀ g ∈ hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws,
       g.2.length = Threshold.signature.Arity g.1 ∧ (∀ w ∈ g.2, w < n + accLen) ∧
       Threshold.thresholdCost g.1 = 1 ∧
-      g.2.length ≤ K * hofChebyshevBound (hofPrimeFloor K + tCur) *
+      g.2.length ≤ K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) *
         max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2) := by
   intro g hg
   unfold hofEmitGateBundle at hg
@@ -778,12 +779,12 @@ private theorem hofEmitGateBundle_wf_and_fanIn {n s K B ℓ tCur tPrev errMargin
   obtain ⟨p, hp, j, _, idx, _, q, _, hmem⟩ := hg
   have hpmem := (hofPosW_natAbs_le (j := j) hop_K hp).1
   have hgate {uL : List ℤ} {θ : ℤ} (hlu : uL.length = op.arity)
-      (hmu : ∀ α ∈ uL, α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur)) :=
+      (hmu : ∀ α ∈ uL, α.natAbs ≤ Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur)) :=
     hofEmitSignedGate_wf_and_fanIn (K := K) (B := B) (errMargin := errMargin) (θ := θ)
       (hws_len.trans hlu.symm) hws_lt hws_depth hexact hbundle hmu
   have hnegMem : ∀ α ∈ ((List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
       ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)).map (-·),
-      α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur) := fun α hα => by
+      α.natAbs ≤ Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) := fun α hα => by
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hα; simpa using hpmem r hr
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl
@@ -814,8 +815,8 @@ private theorem eval_hofEmitGateBundle {n s K B E ℓ tCur tPrev errMargin : ℕ
        b.snd + tPrev * (orig.getD u false).toNat ≤ rawSum ∧
        rawSum ≤ b.snd + tPrev * (orig.getD u false).toNat + E))
     (hW_cond : (ℓ = 1 ∧ tPrev = 1 ∧ errMargin = 0) ∨
-      (2 ≤ ℓ ∧ errMargin = K * hofChebyshevBound (hofPrimeFloor K + tCur) * E ∧
-        2 * (K * hofChebyshevBound (hofPrimeFloor K + tCur)) * E + 1 ≤ tPrev)) :
+      (2 ≤ ℓ ∧ errMargin = K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) * E ∧
+        2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur)) * E + 1 ≤ tPrev)) :
     let blk := hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws
     let off := tCur * hofShiftCount op.arity B * (op.arity + 1) ^ 2
     let x : BitString op.arity := fun a => orig.getD (ws.getD a.val 0) false
@@ -829,7 +830,7 @@ private theorem eval_hofEmitGateBundle {n s K B E ℓ tCur tPrev errMargin : ℕ
      rawSum ≤ off + tCur * (IntThreshold.interpretation op x).toNat + E) := by
   let P := hofPrimePool op.arity tCur
   let off := tCur * hofShiftCount op.arity B * (op.arity + 1) ^ 2
-  let pMax := hofChebyshevBound (hofPrimeFloor K + tCur)
+  let pMax := Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur)
   let x : BitString op.arity := fun a => orig.getD (ws.getD a.val 0) false
   let evalG (g : Threshold.Op × List ℕ) : Bool :=
     Threshold.interpretation g.1 (fun a => g.2[a.val]?.elim false (ev.getD · false))
@@ -1010,7 +1011,8 @@ private structure HofLayerInv (d : ℕ) {n : ℕ}
         hofSLe C m * (4 * hofLayerPrecision (hofK C) (hofE C) d *
           hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 *
           max 1 (2 * hofK C *
-            hofChebyshevBound (hofPrimeFloor (hofK C) + hofLayerPrecision (hofK C) (hofE C) d) *
+            Nat.chebyshevPrimeBound
+              (hofPrimeFloor (hofK C) + hofLayerPrecision (hofK C) (hofE C) d) *
             hofLayerPrecision (hofK C) (hofE C) d *
             hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2))
 
@@ -1143,8 +1145,10 @@ private theorem hofEmitLayer_step_W_cond {d n m : ℕ}
     let tPrev := if ℓ = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m)
     let errMargin := if ℓ = 1 then 0 else hofLayerWeightCap (hofK C) (hofE C) (d - ℓ) * hofE C
     (ℓ = 1 ∧ tPrev = 1 ∧ errMargin = 0) ∨
-      (2 ≤ ℓ ∧ errMargin = hofK C * hofChebyshevBound (hofPrimeFloor (hofK C) + tCur) * hofE C ∧
-        2 * (hofK C * hofChebyshevBound (hofPrimeFloor (hofK C) + tCur)) * hofE C + 1 ≤ tPrev) := by
+      (2 ≤ ℓ ∧
+        errMargin = hofK C * Nat.chebyshevPrimeBound (hofPrimeFloor (hofK C) + tCur) * hofE C ∧
+        2 * (hofK C * Nat.chebyshevPrimeBound (hofPrimeFloor (hofK C) + tCur)) *
+          hofE C + 1 ≤ tPrev) := by
   by_cases h1 : m + 1 = 1
   · exact Or.inl ⟨h1, by simp [h1], by simp [h1]⟩
   · refine Or.inr ⟨by omega, by simp only [h1, ↓reduceIte, hofLayerWeightCap], ?_⟩
@@ -1174,7 +1178,7 @@ private abbrev hofStepBundleBlocks (d : ℕ) {n : ℕ}
 
 private abbrev hofMaxGateFanIn (d : ℕ) {n : ℕ} (C : Circuit IntThreshold.signature n 1) : ℕ :=
   let tMax := hofLayerPrecision (hofK C) (hofE C) d
-  let pMax := hofChebyshevBound (hofPrimeFloor (hofK C) + tMax)
+  let pMax := Nat.chebyshevPrimeBound (hofPrimeFloor (hofK C) + tMax)
   max 1 (2 * hofK C * pMax * tMax * hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2)
 
 private theorem hofSt_accGates_succ (d : ℕ) {n : ℕ}
@@ -1266,7 +1270,7 @@ private theorem hofEmitLayer_step_bun_props {d n m : ℕ}
       split_ifs
       · exact (by omega : 1 ≤ hofE C + 1).trans (hofLayerPrecision_ge K (hofE C) d)
       · exact hofLayerPrecision_mono (Nat.sub_le d m)
-    have hp_le := hofChebyshevBound_mono (Nat.add_le_add_left htCur_le (hofPrimeFloor K))
+    have hp_le := Nat.chebyshevPrimeBound_mono (Nat.add_le_add_left htCur_le (hofPrimeFloor K))
     have hmax_le : max tPrev (2 * tPrev * Jmax * (K + 1) ^ 2) ≤ 2 * tMax * Jmax * (K + 1) ^ 2 := by
       have hJpos : 1 ≤ Jmax := by
         unfold Jmax hofShiftCount
@@ -1275,10 +1279,13 @@ private theorem hofEmitLayer_step_bun_props {d n m : ℕ}
       have h1 : 1 ≤ 2 * Jmax * (K + 1) ^ 2 :=
         Nat.mul_pos (Nat.mul_pos (by omega) hJpos) (Nat.pow_pos (Nat.succ_pos K))
       exact max_le (((Nat.le_mul_of_pos_right tPrev h1).trans_eq (by ring)).trans h2) h2
-    calc K * hofChebyshevBound (hofPrimeFloor K + tCur) * max tPrev (2 * tPrev * Jmax * (K + 1) ^ 2)
-        ≤ K * hofChebyshevBound (hofPrimeFloor K + tMax) * (2 * tMax * Jmax * (K + 1) ^ 2) := by
+    calc K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tCur) *
+          max tPrev (2 * tPrev * Jmax * (K + 1) ^ 2)
+        ≤ K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tMax) *
+            (2 * tMax * Jmax * (K + 1) ^ 2) := by
           gcongr
-      _ = 2 * K * hofChebyshevBound (hofPrimeFloor K + tMax) * tMax * Jmax * (K + 1) ^ 2 := by ring
+      _ = 2 * K * Nat.chebyshevPrimeBound (hofPrimeFloor K + tMax) *
+            tMax * Jmax * (K + 1) ^ 2 := by ring
       _ ≤ hofMaxGateFanIn d C := le_max_right _ _
   · simp only [hdep, ↓reduceIte] at hmem
     cases hmem
@@ -1547,18 +1554,39 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
         have := List.mem_range.mp hidx; rw [hlookup (2 * idx) (by omega)], horig_g]
     exact hprops.2
 
-private theorem countP_add_disjoint {α : Type*} (l : List α) (P Q R : α → Prop)
-    [DecidablePred P] [DecidablePred Q] [DecidablePred R]
-    (hdisj : ∀ a ∈ l, ¬(Q a ∧ R a)) (hiff : ∀ a ∈ l, P a ↔ Q a ∨ R a) :
-    l.countP (fun a => decide (P a)) =
-      l.countP (fun a => decide (Q a)) + l.countP (fun a => decide (R a)) :=
-  countP_add_eq l _ _ _ fun a ha => by
-    by_cases hq : Q a <;> by_cases hr : R a
-    · exact absurd ⟨hq, hr⟩ (hdisj a ha)
-    · rw [decide_eq_true hq, decide_eq_false hr, decide_eq_true ((hiff a ha).mpr (Or.inl hq))]; rfl
-    · rw [decide_eq_false hq, decide_eq_true hr, decide_eq_true ((hiff a ha).mpr (Or.inr hr))]; rfl
-    · rw [decide_eq_false hq, decide_eq_false hr,
-        decide_eq_false (fun hp => ((hiff a ha).mp hp).elim hq hr)]; rfl
+private theorem hofSCol_succ {n : ℕ} (C : Circuit IntThreshold.signature n 1) (m : ℕ) :
+    hofSCol C (m + 1) = hofSCol C m + ((List.range C.code.1.length).countP fun g =>
+      decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) :=
+  countP_add_eq _ _ _ _ fun g _ => by
+    generalize (hofDT C).getD (n + g) 0 = v
+    by_cases h1 : 1 ≤ v ∧ v + 1 ≤ m
+    · simp only [decide_eq_true h1, decide_eq_false (show ¬(1 ≤ v ∧ v + 1 = m + 1) by omega),
+        decide_eq_true (show 1 ≤ v ∧ v + 1 ≤ m + 1 by omega)]
+      rfl
+    · by_cases h2 : 1 ≤ v ∧ v + 1 = m + 1
+      · simp only [decide_eq_false h1, decide_eq_true h2,
+          decide_eq_true (show 1 ≤ v ∧ v + 1 ≤ m + 1 by omega)]
+        rfl
+      · simp only [decide_eq_false h1, decide_eq_false h2,
+          decide_eq_false (show ¬(1 ≤ v ∧ v + 1 ≤ m + 1) by omega)]
+        rfl
+
+private theorem hofSLe_succ {n : ℕ} (C : Circuit IntThreshold.signature n 1) (m : ℕ) :
+    hofSLe C (m + 1) = hofSLe C m + ((List.range C.code.1.length).countP fun g =>
+      decide ((hofDT C).getD (n + g) 0 = m + 1)) :=
+  countP_add_eq _ _ _ _ fun g _ => by
+    generalize (hofDT C).getD (n + g) 0 = v
+    by_cases h1 : 1 ≤ v ∧ v ≤ m
+    · simp only [decide_eq_true h1, decide_eq_false (show ¬(v = m + 1) by omega),
+        decide_eq_true (show 1 ≤ v ∧ v ≤ m + 1 by omega)]
+      rfl
+    · by_cases h2 : v = m + 1
+      · simp only [decide_eq_false h1, decide_eq_true h2,
+          decide_eq_true (show 1 ≤ v ∧ v ≤ m + 1 by omega)]
+        rfl
+      · simp only [decide_eq_false h1, decide_eq_false h2,
+          decide_eq_false (show ¬(1 ≤ v ∧ v ≤ m + 1) by omega)]
+        rfl
 
 private theorem sum_map_ite_eq_countP_mul (l : List ℕ) (p : ℕ → Bool) (c : ℕ) :
     (l.map fun g => if p g then c else 0).sum = l.countP p * c := by
@@ -1630,12 +1658,8 @@ private theorem hofEmitLayers_inv_step_sizeOk {d n m : ℕ}
     rw [List.length_flatten]
     exact hofStepCollapseBlocks_sum_le C List.length rfl fun _ _ _ _ => le_rfl
   have hbun_len := length_hofStepBundleBlocks_flatten_le (d := d) (m := m) C
-  have hsCol_add : hofSCol C (m + 1) = hofSCol C m + ((List.range C.code.1.length).countP fun g =>
-      decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) :=
-    countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
-  have hsLe_add : hofSLe C (m + 1) = hofSLe C m + ((List.range C.code.1.length).countP fun g =>
-      decide ((hofDT C).getD (n + g) 0 = m + 1)) :=
-    countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
+  have hsCol_add := hofSCol_succ C m
+  have hsLe_add := hofSLe_succ C m
   have hprevSz := hprev.sizeOk
   rw [hofSt_accGates_succ, List.length_append, List.length_append, hsCol_add, hsLe_add,
     Nat.add_mul, Nat.add_mul]
@@ -1682,12 +1706,8 @@ private theorem hofEmitLayers_inv_step_wireOk {d n m : ℕ}
             (hofStepBundleBlocks d C m).flatten.length * hofMaxGateFanIn d C).trans_le
         (by rw [← Nat.mul_assoc]
             exact Nat.mul_le_mul_right _ (length_hofStepBundleBlocks_flatten_le C))
-  have hsCol_add : hofSCol C (m + 1) = hofSCol C m + ((List.range C.code.1.length).countP fun g =>
-      decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) :=
-    countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
-  have hsLe_add : hofSLe C (m + 1) = hofSLe C m + ((List.range C.code.1.length).countP fun g =>
-      decide ((hofDT C).getD (n + g) 0 = m + 1)) :=
-    countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
+  have hsCol_add := hofSCol_succ C m
+  have hsLe_add := hofSLe_succ C m
   have hprevWr := hprev.wireOk
   rw [hofSt_accGates_succ, List.map_append, List.sum_append, List.map_append, List.sum_append,
     hsCol_add, hsLe_add, Nat.add_mul, Nat.add_mul]
@@ -2026,12 +2046,12 @@ theorem totalFanIn_compileIntThrDepth_le (d : ℕ) (c : Σ n, Circuit IntThresho
       set Jmax := hofShiftCount (hofK C) (hofB C)
       set tMax := hofLayerPrecision (hofK C) (hofE C) d
       set tCap := hofLayerPrecision (hofK C) (hofCollisionCap (hofK C) (hofB C)) d
-      set pCap := hofChebyshevBound (hofPrimeFloor (hofK C) + tCap)
+      set pCap := Nat.chebyshevPrimeBound (hofPrimeFloor (hofK C) + tCap)
       set gateCap := max 1 (2 * hofK C * pCap * tCap * Jmax * (hofK C + 1) ^ 2)
       have htCap : tMax ≤ tCap :=
         hofLayerPrecision_mono_E (K := hofK C) (hofRawMaxCollision_le_cap (hofB C) C.code.1) d
-      have hpCap : hofChebyshevBound (hofPrimeFloor (hofK C) + tMax) ≤ pCap :=
-        hofChebyshevBound_mono (Nat.add_le_add_left htCap _)
+      have hpCap : Nat.chebyshevPrimeBound (hofPrimeFloor (hofK C) + tMax) ≤ pCap :=
+        Nat.chebyshevPrimeBound_mono (Nat.add_le_add_left htCap _)
       have hgateCap : hofMaxGateFanIn d C ≤ gateCap := by
         dsimp only [hofMaxGateFanIn, gateCap]
         exact max_le_max le_rfl (by gcongr)
@@ -2273,8 +2293,8 @@ private theorem cpt_hofPrimeFloor : ComputableInPolyTime hofPrimeFloor encUnary 
 
 @[local fun_prop]
 private theorem cpt_hofChebyshevBound :
-    ComputableInPolyTime hofChebyshevBound encUnary encUnary := by
-  unfold hofChebyshevBound; polytime
+    ComputableInPolyTime Nat.chebyshevPrimeBound encUnary encUnary := by
+  unfold Nat.chebyshevPrimeBound; polytime
 
 @[local fun_prop]
 private theorem cpt_hofCollisionBound {α : Type} {enc : α ↪ List Bool} {k B : α → ℕ}

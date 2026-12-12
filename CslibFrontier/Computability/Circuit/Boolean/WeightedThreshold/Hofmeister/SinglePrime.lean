@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
+public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import CslibFrontier.Foundations.Data.List.FoldMax
-import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -105,21 +105,10 @@ open Finset
 @[expose] def hofCollisionCap (K B : ℕ) : ℕ :=
   (B + 3 * K + 7) * ((K + 1) * (K + 2)) * (B + 5 * K + 14)
 
-/-- Chebyshev upper bound guaranteeing at least `m` primes `≤ hofChebyshevBound m`. -/
-@[expose] def hofChebyshevBound (m : ℕ) : ℕ :=
-  (m + 1) * (2 * Nat.log 2 (m + 1) + 4)
-
-/-- `hofChebyshevBound` is monotone. -/
-theorem hofChebyshevBound_mono {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) :
-    hofChebyshevBound m₁ ≤ hofChebyshevBound m₂ := by
-  unfold hofChebyshevBound
-  have hlog := Nat.log_mono_right (b := 2) (Nat.add_le_add_right h 1)
-  gcongr
-
 /-- Executable deterministic prime pool of `t` distinct primes strictly above `hofPrimeFloor k`
-and at most `hofChebyshevBound (hofPrimeFloor k + t)`. -/
+and at most `Nat.chebyshevPrimeBound (hofPrimeFloor k + t)`. -/
 @[expose] def hofPrimePool (k t : ℕ) : List ℕ :=
-  ((List.range (hofChebyshevBound (hofPrimeFloor k + t) + 1)).filter fun p =>
+  ((List.range (Nat.chebyshevPrimeBound (hofPrimeFloor k + t) + 1)).filter fun p =>
     decide (hofPrimeFloor k < p) && decide p.Prime).take t
 
 /-- `hofPrimePool k t` has no duplicates. -/
@@ -130,7 +119,7 @@ private theorem nodup_hofPrimePool (k t : ℕ) : (hofPrimePool k t).Nodup :=
 theorem length_hofPrimePool (k t : ℕ) : (hofPrimePool k t).length = t := by
   unfold hofPrimePool
   set F := hofPrimeFloor k
-  set U := hofChebyshevBound (F + t)
+  set U := Nat.chebyshevPrimeBound (F + t)
   set L := (List.range (U + 1)).filter fun p => decide (F < p) && decide p.Prime
   rw [List.length_take]
   refine Nat.min_eq_left ?_
@@ -144,7 +133,7 @@ theorem length_hofPrimePool (k t : ℕ) : (hofPrimePool k t).length = t := by
   have hFU : F ≤ U := by
     have h2 : F + t + 1 ≤ (F + t + 1) * (2 * Nat.log 2 (F + t + 1) + 4) :=
       Nat.le_mul_of_pos_right _ (by omega)
-    dsimp only [U, hofChebyshevBound]
+    dsimp only [U, Nat.chebyshevPrimeBound]
     omega
   have hsub : Nat.primesLE F ⊆ Nat.primesLE U := fun p hp => by
     rw [Nat.mem_primesLE] at hp ⊢; exact ⟨hp.1.trans hFU, hp.2⟩
@@ -154,9 +143,9 @@ theorem length_hofPrimePool (k t : ℕ) : (hofPrimePool k t).length = t := by
   omega
 
 /-- Every `p ∈ hofPrimePool k t` is a prime in
-`(hofPrimeFloor k, hofChebyshevBound (hofPrimeFloor k + t)]`. -/
+`(hofPrimeFloor k, Nat.chebyshevPrimeBound (hofPrimeFloor k + t)]`. -/
 theorem mem_hofPrimePool_spec {k t p : ℕ} (hp : p ∈ hofPrimePool k t) :
-    p.Prime ∧ hofPrimeFloor k < p ∧ p ≤ hofChebyshevBound (hofPrimeFloor k + t) := by
+    p.Prime ∧ hofPrimeFloor k < p ∧ p ≤ Nat.chebyshevPrimeBound (hofPrimeFloor k + t) := by
   have hmem := List.mem_of_mem_take hp
   simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hmem
   exact ⟨hmem.2.2, hmem.2.1, by omega⟩
@@ -243,10 +232,6 @@ with bit-width bound `B` and precision `t`. -/
   ⟨gates, t * J * (k + 1) ^ 2, t⟩
 
 /-! ### 2. Single-prime symmetric-truncation arithmetic and bundle sandwich -/
-
-private theorem sum_map_range (m : ℕ) (f : ℕ → ℕ) :
-    ((List.range m).map f).sum = ∑ i ∈ Finset.range m, f i := by
-  simpa [List.toFinset_range] using (List.sum_toFinset f List.nodup_range).symm
 
 private theorem hofTrunc2_zero (z : ℤ) : hofTrunc2 z 0 = z := by
   unfold hofTrunc2
@@ -648,7 +633,8 @@ private theorem hofBlockGates_sum_eq (op : IntThreshold.Op) {p j v : ℕ}
     by_cases ha : q * p + lo ≤ R <;> by_cases hb : R ≤ q * p + hi <;> simp [ha, hb]
     omega
   unfold hofBlockGates
-  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map, sum_map_range,
+  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map,
+    ← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
     Finset.sum_congr rfl fun q _ => by
       simp only [Function.comp_apply, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
         add_zero]
@@ -744,16 +730,17 @@ private theorem hofAtomicBundle_rawSum_eq (op : IntThreshold.Op) (B t : ℕ)
     have hinner (j : ℕ) : (((List.range (op.arity + 1)).flatMap fun idx =>
           hofBlockGates op p j (idx + 1)).map fun g => (g.eval x).toNat).sum =
         (op.arity + 1) ^ 2 + ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x := by
-      rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map, sum_map_range]
-      dsimp only [Function.comp_apply]
-      rw [Finset.sum_congr rfl fun idx hidx =>
-        hofBlockGates_sum_eq op hp_gt (Nat.succ_pos _)
-          (Nat.succ_le_succ (Nat.lt_succ_iff.mp (Finset.mem_range.mp hidx))) x,
+      rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map]
+      simp only [Function.comp_def]
+      rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
+        Finset.sum_congr rfl fun idx hidx =>
+          hofBlockGates_sum_eq op hp_gt (Nat.succ_pos _)
+            (Nat.succ_le_succ (Nat.lt_succ_iff.mp (Finset.mem_range.mp hidx))) x,
         Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, ← sq]
-    rw [Function.comp_apply, List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map,
-      sum_map_range]
-    dsimp only [Function.comp_apply]
-    rw [Finset.sum_congr rfl fun j _ => hinner j]
+    rw [Function.comp_apply, List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map]
+    simp only [Function.comp_def]
+    rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
+      Finset.sum_congr rfl fun j _ => hinner j]
     simp [Finset.sum_add_distrib]
   · simp [Finset.sum_add_distrib, hP_card, mul_assoc]
 
@@ -956,12 +943,12 @@ degree in `(K, B)` rather than `Θ(2 ^ d)`. -/
   | 0 => E + 1
   | r + 1 =>
     let t := hofLayerPrecision K E r
-    let W := K * hofChebyshevBound (hofPrimeFloor K + t)
+    let W := K * Nat.chebyshevPrimeBound (hofPrimeFloor K + t)
     max (E + 1) (2 * W * E + 1)
 
 /-- Maximum per-gate bottom `ℓ₁`-weight cap at distance `r` from the top layer `d`. -/
 @[expose] def hofLayerWeightCap (K E r : ℕ) : ℕ :=
-  K * hofChebyshevBound (hofPrimeFloor K + hofLayerPrecision K E r)
+  K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)
 
 /-- `hofLayerPrecision K E r` is monotone in the collision bound `E`. -/
 theorem hofLayerPrecision_mono_E {K E₁ E₂ : ℕ} (hE : E₁ ≤ E₂) :
@@ -969,7 +956,7 @@ theorem hofLayerPrecision_mono_E {K E₁ E₂ : ℕ} (hE : E₁ ≤ E₂) :
   | 0 => by dsimp only [hofLayerPrecision]; omega
   | r + 1 => by
     dsimp only [hofLayerPrecision]
-    have hcheb := hofChebyshevBound_mono
+    have hcheb := Nat.chebyshevPrimeBound_mono
       (Nat.add_le_add_left (hofLayerPrecision_mono_E (K := K) hE r) (hofPrimeFloor K))
     exact max_le_max (by omega) (by gcongr)
 
@@ -985,14 +972,15 @@ the five circuit parameters `(d, n, s, K, B)`. -/
 @[expose] def hofDagWireBound (d n s K B : ℕ) : ℕ :=
   let J := hofShiftCount K B
   let tMax := hofLayerPrecision K (hofCollisionCap K B) d
-  let pMax := hofChebyshevBound (hofPrimeFloor K + tMax)
+  let pMax := Nat.chebyshevPrimeBound (hofPrimeFloor K + tMax)
   let gateFanIn := max 1 (2 * K * pMax * tMax * J * (K + 1) ^ 2)
   n + (2 * tMax * J * (K + 1) ^ 2) +
     s * (4 * tMax * J * (K + 1) ^ 2 * (1 + gateFanIn))
 
 private theorem hofChebyshevBound_step_le {K M C e t : ℕ} (hKM : K + 2 ≤ M)
     (ht : t ≤ C * M ^ e) (he : 2 ≤ e) :
-    hofChebyshevBound (hofPrimeFloor K + t) ≤ (C + 4) * (2 * C + 2 * e + 14) * M ^ (e + 1) := by
+    Nat.chebyshevPrimeBound (hofPrimeFloor K + t) ≤
+      (C + 4) * (2 * C + 2 * e + 14) * M ^ (e + 1) := by
   have hM_pos : 0 < M := by omega
   have hMpow_ge : M ^ 2 ≤ M ^ e := Nat.pow_le_pow_right hM_pos he
   have hF : hofPrimeFloor K ≤ 3 * M ^ 2 := by
@@ -1029,7 +1017,7 @@ private theorem hofChebyshevBound_step_le {K M C e t : ℕ} (hKM : K + 2 ≤ M)
       _ = (2 * (C + 4) + 6) + (2 * e) * M := by ring
       _ ≤ (2 * C + 14) * M + (2 * e) * M := by omega
       _ = (2 * C + 2 * e + 14) * M := by ring
-  dsimp only [hofChebyshevBound]
+  dsimp only [Nat.chebyshevPrimeBound]
   calc (hofPrimeFloor K + t + 1) * (2 * Nat.log 2 (hofPrimeFloor K + t + 1) + 4)
       ≤ ((C + 4) * M ^ e) * ((2 * C + 2 * e + 14) * M) := Nat.mul_le_mul hm_le hlog_le
     _ = (C + 4) * (2 * C + 2 * e + 14) * M ^ (e + 1) := by rw [pow_succ]; ring
@@ -1048,7 +1036,7 @@ private theorem hofLayerPrecision_le_linear_deg (r : ℕ) :
     obtain ⟨C, _, hC⟩ := ih
     refine ⟨2 * (C + 4) * (2 * C + 6 * r + 18) + 1, by omega, fun K E => ?_⟩
     set M := K + E + 2
-    have hcheb : hofChebyshevBound (hofPrimeFloor K + hofLayerPrecision K E r) ≤
+    have hcheb : Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r) ≤
         (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * r + 3) := by
       have h := hofChebyshevBound_step_le (K := K) (M := M) (C := C) (e := 3 * r + 2)
         (t := hofLayerPrecision K E r) (by omega) (hC K E) (by omega)
@@ -1057,18 +1045,18 @@ private theorem hofLayerPrecision_le_linear_deg (r : ℕ) :
     have h1pow : 1 ≤ M ^ (3 * (r + 1) + 2) := Nat.one_le_pow _ _ (by omega)
     have hMle : E + 1 ≤ M ^ (3 * (r + 1) + 2) :=
       (by omega : E + 1 ≤ M).trans (Nat.le_self_pow (by omega) M)
-    have hKE : 2 * (K * hofChebyshevBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E ≤
+    have hKE : 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E ≤
         2 * (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * (r + 1) + 2) := by
       have hK : K ≤ M := by omega
       have hE : E ≤ M := by omega
-      calc 2 * (K * hofChebyshevBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E
+      calc 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E
           ≤ 2 * (M * ((C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * r + 3))) * M := by gcongr
         _ = 2 * (C + 4) * (2 * C + 6 * r + 18) * (M ^ (3 * r + 3) * M ^ 2) := by ring
         _ = 2 * (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * (r + 1) + 2) := by
             rw [← pow_add, show 3 * r + 3 + 2 = 3 * (r + 1) + 2 by omega]
     dsimp only [hofLayerPrecision]
     refine max_le (hMle.trans (Nat.le_mul_of_pos_left _ (by omega))) ?_
-    calc 2 * (K * hofChebyshevBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E + 1
+    calc 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E + 1
         ≤ 2 * (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * (r + 1) + 2) + M ^ (3 * (r + 1) + 2) :=
           Nat.add_le_add hKE h1pow
       _ = (2 * (C + 4) * (2 * C + 6 * r + 18) + 1) * M ^ (3 * (r + 1) + 2) := by ring
@@ -1179,7 +1167,8 @@ theorem hofDagWireBound_le_linear_deg (d : ℕ) :
   have ht : hofLayerPrecision K (hofCollisionCap K B) d ≤ A * (n + s + K + B + 2) ^ (12 * d + 8) :=
     (hCt K _).trans <| (Nat.mul_le_mul_left Ct (Nat.pow_le_pow_left hcap _)).trans_eq <| by
       rw [mul_pow, ← pow_mul, ← mul_assoc, show 4 * (3 * d + 2) = 12 * d + 8 by omega]
-  have hp : hofChebyshevBound (hofPrimeFloor K + hofLayerPrecision K (hofCollisionCap K B) d) ≤
+  have hp :
+      Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K (hofCollisionCap K B) d) ≤
       P * (n + s + K + B + 2) ^ (12 * d + 12) :=
     (hofChebyshevBound_step_le (K := K) (M := K + hofCollisionCap K B + 2) (C := Ct)
       (e := 3 * d + 2) (t := hofLayerPrecision K (hofCollisionCap K B) d)
