@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Replication
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 
 /-!
 # Primitive gates, balanced OR trees, and Kogge–Stone prefix-OR gadgets
@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.NatLog
 This module provides the low-level De Morgan circuit building blocks shared across the stages of
 the windowed truncated Markov–Fischer inverter:
 
-* Single-gate primitives (`constGate`, `notGate`, `andGate`, `orGate`, `maxMin`) and the shared
+* Single-gate primitives (`constGate`, `notGate`, `andGate`, `maxMin`) and the shared
   constant-pair prepender (`constPair`).
 * A balanced nonempty `OR` tree (`orTree`) of size `m` and depth `≤ ⌈log₂(m + 1)⌉`.
 * A `0`-`NOT` Kogge–Stone parallel prefix-OR circuit (`prefixOrKS`) of binary cost
@@ -30,7 +30,7 @@ the windowed truncated Markov–Fischer inverter:
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.MarkovFischer.WindowedInverter.constGate`,
-  `notGate`, `andGate`, `orGate`, `maxMin`, `constPair`: primitive gate gadgets.
+  `notGate`, `andGate`, `maxMin`, `constPair`: primitive gate gadgets.
 * `Cslib.Circuits.Boolean.MarkovFischer.WindowedInverter.orTree`: balanced `(m + 1)`-input `OR`
   tree.
 * `Cslib.Circuits.Boolean.MarkovFischer.WindowedInverter.prefixOrKS`: Kogge–Stone prefix-OR
@@ -75,7 +75,7 @@ def andGate : Circuit signature 2 1 :=
   ⟨Program.empty.gate ⟨.and, ![.input 0, .input 1]⟩, fun _ => .gate 0⟩
 
 /-- Single `OR` gate circuit (`2` inputs, `1` output). -/
-def orGate : Circuit signature 2 1 :=
+private def orGate : Circuit signature 2 1 :=
   ⟨Program.empty.gate ⟨.or, ![.input 0, .input 1]⟩, fun _ => .gate 0⟩
 
 /-- Monotone descending `2`-wire comparator `(x 0 ∨ x 1, x 0 ∧ x 1)` with `0` `NOT` gates. -/
@@ -97,7 +97,7 @@ theorem eval_andGate (x : BitString 2) :
     andGate.eval interpretation x 0 = (x 0 && x 1) := by rfl
 
 @[simp]
-theorem eval_orGate (x : BitString 2) :
+private theorem eval_orGate (x : BitString 2) :
     orGate.eval interpretation x 0 = (x 0 || x 1) := by rfl
 
 @[simp]
@@ -126,7 +126,7 @@ theorem cost_andGate : andGate.program.cost cost = cost .and := by
   simp [andGate]
 
 @[simp]
-theorem cost_orGate : orGate.program.cost cost = cost .or := by
+private theorem cost_orGate : orGate.program.cost cost = cost .or := by
   simp [orGate]
 
 @[simp]
@@ -138,13 +138,13 @@ end PrimitiveCosts
 @[simp] theorem size_constGate (b : Bool) : (constGate b).size = 1 := by rfl
 @[simp] theorem size_notGate : notGate.size = 1 := by rfl
 @[simp] theorem size_andGate : andGate.size = 1 := by rfl
-@[simp] theorem size_orGate : orGate.size = 1 := by rfl
+@[simp] private theorem size_orGate : orGate.size = 1 := by rfl
 @[simp] theorem size_maxMin : maxMin.size = 2 := by rfl
 
 @[simp] theorem depth_constGate (b : Bool) : (constGate b).depth = 1 := by rfl
 @[simp] theorem depth_notGate : notGate.depth = 1 := by rfl
 @[simp] theorem depth_andGate : andGate.depth = 1 := by rfl
-@[simp] theorem depth_orGate : orGate.depth = 1 := by rfl
+@[simp] private theorem depth_orGate : orGate.depth = 1 := by rfl
 @[simp] theorem depth_maxMin : maxMin.depth = 1 := by rfl
 
 section CombinatorHelpers
@@ -166,20 +166,6 @@ theorem depth_wiring_replicate_wiring_le {r a b : ℕ}
     ((Circuit.wiring signature sOut).comp
       ((c.replicate r).comp (Circuit.wiring signature sIn))).depth ≤ c.depth := by
   circuit_bound
-
-/-- Push `Program.cost` through a `dite` between two circuits. -/
-private theorem cost_dite {p : Prop} [inst : Decidable p]
-    (c₁ : p → Circuit signature n m) (c₂ : ¬p → Circuit signature n m) (f : Op → ℕ) :
-    (if h : p then c₁ h else c₂ h).program.cost f =
-      if h : p then (c₁ h).program.cost f else (c₂ h).program.cost f := by
-  cases inst <;> rfl
-
-/-- Push `Program.cost` through an `ite` between two circuits. -/
-theorem cost_ite (p : Prop) [inst : Decidable p]
-    (c₁ c₂ : Circuit signature n m) (f : Op → ℕ) :
-    (if p then c₁ else c₂).program.cost f =
-      if p then c₁.program.cost f else c₂.program.cost f := by
-  cases inst <;> rfl
 
 end CombinatorHelpers
 
@@ -249,16 +235,6 @@ structure OrTreeSpec (m : ℕ) (c : Circuit signature (m + 1) 1) : Prop where
   eval_eq : ∀ x : BitString (m + 1),
     c.eval interpretation x 0 = decide (∃ i : Fin (m + 1), x i = true)
 
-private theorem clog_half_le {m : ℕ} (hm : 2 ≤ m) :
-    Nat.clog 2 ((m + 1) / 2) + 1 ≤ Nat.clog 2 m := by
-  have hk : 1 ≤ Nat.clog 2 m := by nat_log
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := by nat_log
-  have h2 : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hk]
-  have hhalf : (m + 1) / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by omega
-  have hc : Nat.clog 2 ((m + 1) / 2) ≤ Nat.clog 2 m - 1 := by nat_log
-  omega
-
 /-- Full specification of `orTree m`: exact size and binary cost `m`, zero `NOT` gates, depth
 `≤ Nat.clog 2 (m + 1)`, and existential `OR` semantics. -/
 theorem orTree_spec (m : ℕ) : OrTreeSpec m (orTree m) := by
@@ -316,7 +292,8 @@ theorem orTree_spec (m : ℕ) : OrTreeSpec m (orTree m) := by
           hdL.trans (Nat.clog_mono_right 2 (by omega))
         have hdR' : (orTree (right - 1)).depth ≤ Nat.clog 2 ((m + 2 + 1) / 2) :=
           hdR.trans (Nat.clog_mono_right 2 (by omega))
-        have hc := clog_half_le (m := m + 2) (by omega)
+        have hc : Nat.clog 2 ((m + 2 + 1) / 2) + 1 ≤ Nat.clog 2 (m + 2) :=
+          Nat.clog_two_lt_clog_two_of_le_half (by omega) le_rfl
         circuit_bound [depth_orGate, hlr_eq, hrr_eq]
       · -- Combine left and right disjunction witnesses
         intro x
@@ -370,17 +347,17 @@ private theorem ksStep_spec (m d : ℕ) : KsStepSpec m d (ksStep m d) := by
       eval_eq := ?_ }
   · refine (Circuit.size_pi _).trans ((Finset.sum_congr rfl fun i _ => ?_).trans
       (Circuit.cost_program_pi _ _).symm)
-    rw [cost_dite]
+    rw [apply_dite (fun c : Circuit signature m 1 => c.program.cost binaryCost)]
     split_ifs <;> simp [circuit_simps]
   · rw [ksStep, Circuit.cost_program_pi]
     calc (∑ i : Fin m, _)
         ≤ ∑ _i : Fin m, 1 := Finset.sum_le_sum fun i _ => by
-            rw [cost_dite]
+            rw [apply_dite (fun c : Circuit signature m 1 => c.program.cost binaryCost)]
             split_ifs <;> simp [circuit_simps]
       _ = m := by simp
   · rw [ksStep, Circuit.cost_program_pi]
     exact Finset.sum_eq_zero fun i _ => by
-      rw [cost_dite]
+      rw [apply_dite (fun c : Circuit signature m 1 => c.program.cost notCost)]
       split_ifs <;> simp [circuit_simps]
   · intro x i
     rw [ksStep, Circuit.eval_pi]

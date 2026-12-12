@@ -381,7 +381,7 @@ private theorem stage2Round_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :
     congr 1
     trans ∑ i : Fin (aLen w j), if i.val % 2 = 0 then f .and else 0
     · refine Finset.sum_congr rfl fun i _ => ?_
-      rw [cost_ite]
+      rw [apply_ite (fun c : Circuit signature (aLen w (j + 1) + 1) 1 => c.program.cost f)]
       split_ifs <;> simp [circuit_simps]
     · rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, card_even_lt, hupd_count]
   refine
