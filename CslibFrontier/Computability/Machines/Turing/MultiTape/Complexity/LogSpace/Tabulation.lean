@@ -79,10 +79,6 @@ theorem exists_computableInTimeAndSpace_natToUnary :
     (fun n => by
       change decide (countdown.runFrom (encNat n) n n = 0) = true
       simp [countdown_run])
-    (fun n i hi => by
-      change decide (countdown.runFrom (encNat n) n i = 0) = false
-      have hi' : i < n := hi
-      simp [countdown_run, Nat.ne_of_gt (Nat.sub_pos_of_lt hi')])
     (fun n => by
       change encUnary n = _
       rw [QueryMachine.outputFrom, QueryMachine.output]

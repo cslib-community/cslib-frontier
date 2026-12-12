@@ -236,7 +236,6 @@ theorem native_decoder (N : ℕ) :
   apply (machine N).computableInSpace (query_inSpace N) (next_inSpace N)
     (emit_inSpace N) (halted_inSpace N) (finish_inSpace N) (fun _ => N.size)
   · exact fun w => (halted_iff N w N.size).mpr le_rfl
-  · exact fun w t ht => Bool.eq_false_iff.mpr (mt (halted_iff N w t).mp (by omega))
   · intro w
     simp [output_eq, result_eq_decodeFinWord]
   · intro w

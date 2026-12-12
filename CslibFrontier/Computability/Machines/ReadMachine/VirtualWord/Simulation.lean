@@ -355,7 +355,6 @@ theorem computableInSpace (enc : σ ↪ List Bool)
     (encOut := encOut) (f := f) hq' hn' he' hh' hf'
     (fun p => 2 * (encData p.val.data).length + 2 + T p)
     (fun p => (first_halt M p.val p.property (T p) (hhalt p) (hpre p)).1)
-    (fun p => (first_halt M p.val p.property (T p) (hhalt p) (hpre p)).2)
     (fun p => (hout p).trans (output M p.val p.property (T p)).symm)
     (fun p => B p + (encData p.val.data).length + Nat.log2 (encInput p).length + 1)
     (fun p => by omega)

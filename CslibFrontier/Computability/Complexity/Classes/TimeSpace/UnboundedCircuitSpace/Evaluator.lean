@@ -1833,10 +1833,10 @@ theorem computableInSpace_eval_unboundedXorCircuit :
       40 * (BalancedParameters.blockWidth x.2.1.size +
         Nat.log2 (encUnboundedXorCircuitValue x).length + 1) + 40
     omega
-  choose T hhalt hpre hout hsize using topQM_runs_bounded
+  choose T hhalt _ hout hsize using topQM_runs_bounded
   obtain ⟨time, c, hcomp⟩ := QueryMachine.computableInSpaceFrom topQM
     topQM_query_inSpace topQM_next_inSpace (budget_const []) topQM_halted_inSpace
-    topQM_finish_inSpace T S hinit hhalt hpre hout
+    topQM_finish_inSpace T S hinit hhalt hout
     (fun x => by dsimp only [S]; omega) ⟨500000, hsize⟩
   refine ⟨time, 6 * c, hcomp.mono (fun _ => le_rfl) fun x => ?_⟩
   have hbw := blockWidth_le_sqrt_log2 x.2.1.size

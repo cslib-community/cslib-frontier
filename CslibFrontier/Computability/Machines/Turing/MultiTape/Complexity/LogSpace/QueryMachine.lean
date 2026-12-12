@@ -346,13 +346,13 @@ end Simulation
 open MultiTapeTM Simulation
 
 /-- Run a query machine on the original input from a state computed in space `O(S)`.
-From that state, the executor first halts at `time a` with output `encOut (f a)`. If its states have
-encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
+From that state, the executor halts by step `time a` with output `encOut (f a)`. If its states
+have encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
 input, and its query, transition, emission, halting test and final word are computable
 within space linear in the encoded state, then `f` is computable within space `O(S a)`. The input
 is not charged, so `S` may be much smaller than the length of the input. -/
-theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
+private theorem computableInSpaceFrom_of_firstHalt {α β : Type} {enc : α ↪ List Bool}
+    {encOut : β ↪ List Bool} {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next (encStateRead encS) encS
       fun p => (encStateRead encS p).length)
@@ -533,6 +533,46 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   refine Nat.mul_le_mul_left c ?_
   nlinarith only [h₁, hL, hInit]
 
+/-- Run a query machine on the original input from a state computed in space `O(S)`.
+From that state, the executor halts by step `time a` with output `encOut (f a)`. If its states
+have encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
+input, and its query, transition, emission, halting test and final word are computable
+within space linear in the encoded state, then `f` is computable within space `O(S a)`. The input
+is not charged, so `S` may be much smaller than the length of the input. -/
+theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
+    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpace M.next (encStateRead encS) encS
+      fun p => (encStateRead encS p).length)
+    (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
+      fun p => (encStateRead encS p).length)
+    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
+    (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
+    {start : α → σ} {f : α → β} (time S : α → ℕ)
+    (hinit : ComputableInSpace start enc encS S)
+    (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
+    (hf : ∀ a, encOut (f a) = M.outputFrom (enc a) (start a) (time a))
+    (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
+    (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.runFrom (enc a) (start a) t)).length ≤ c * S a) :
+    ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a := by
+  classical
+  let time' (a : α) : ℕ :=
+    Nat.find (⟨time a, hhalt a⟩ : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true)
+  have hhalt' (a : α) : M.halted (M.runFrom (enc a) (start a) (time' a)) = true :=
+    Nat.find_spec (⟨time a, hhalt a⟩ : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true)
+  have hpre' (a : α) : ∀ t < time' a, M.halted (M.runFrom (enc a) (start a) t) = false :=
+    fun _ ht => Bool.eq_false_iff.mpr
+      (Nat.find_min (⟨time a, hhalt a⟩ : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true) ht)
+  have hle (a : α) : time' a ≤ time a := Nat.find_le (hhalt a)
+  have hf' (a : α) : encOut (f a) = M.outputFrom (enc a) (start a) (time' a) := by
+    rw [hf a, outputFrom, outputFrom]
+    have hstable := ({ M with init := start a } : QueryMachine σ).output_add_of_halted
+      (enc a) (hhalt' a) (time a - time' a)
+    rwa [Nat.add_sub_of_le (hle a)] at hstable
+  obtain ⟨c, hc⟩ := hsize
+  exact M.computableInSpaceFrom_of_firstHalt hquery hnext hemit hhalted hfinish time' S hinit
+    hhalt' hpre' hf' hlog ⟨c, fun a t ht => hc a t (ht.trans (hle a))⟩
+
 /-- The fixed-start case of `computableInSpaceFrom` uses the machine's own initial state. -/
 theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
@@ -545,16 +585,15 @@ theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β �
     (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, M.halted (M.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, M.halted (M.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = M.output (enc a) (time a))
     (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.run (enc a) t)).length ≤ c * S a) :
     ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a :=
   M.computableInSpaceFrom hquery hnext hemit hhalted hfinish time S
-    (ComputableInSpace.budget_const M.init) hhalt hpre hf hlog hsize
+    (ComputableInSpace.budget_const M.init) hhalt hf hlog hsize
 
 /-- **Query machines run in logarithmic space.** Let a query machine halt on every encoded input
-`enc a`, first after `time a` steps, with output `encOut (f a)`. If its states along these runs
+`enc a` by step `time a`, with output `encOut (f a)`. If its states along these runs
 have encodings of logarithmic length in the length of the input, and its query, transition,
 emission, halting test and final word are computable within space linear in the encoded
 state, then `f` is computable in logarithmic space. -/
@@ -569,12 +608,11 @@ theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : �
     (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, M.halted (M.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, M.halted (M.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = M.output (enc a) (time a))
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a,
       (encS (M.run (enc a) t)).length ≤ c * (Nat.log2 (enc a).length + 1)) :
     ComputableInLogSpace f enc encOut :=
-  M.computableInSpace hquery hnext hemit hhalted hfinish time hhalt hpre hf _ (fun _ => le_rfl)
+  M.computableInSpace hquery hnext hemit hhalted hfinish time hhalt hf _ (fun _ => le_rfl)
     hsize
 
 end QueryMachine

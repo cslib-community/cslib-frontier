@@ -335,11 +335,6 @@ theorem weight_inSpace_of_locate {α : Type} {enc : α ↪ List Bool}
       executor.halted (state x (time x)) = true ∧
         executor.finish (state x (time x)) = encNat (SeedWeight.weight (loc x).inner (seed x)) :=
     executor_finish_enter (enc x) (loc x) (hseed x)
-  have hlive (x : α) (t : ℕ) (ht : t < time x) :
-      executor.halted (state x t) = false := by
-    dsimp only [state]
-    rw [executor_runFrom_enter (enc x) (loc x) (hseed x)]
-    exact (SeedDigits.run_withFinish codeBit (loc x).inner (seed x) finishWeight).1 t ht
   have hout (x : α) :
       encNat (SeedWeight.weight (loc x).inner (seed x)) =
         executor.outputFrom (enc x) (enter (loc x)) (time x) :=
@@ -349,7 +344,7 @@ theorem weight_inSpace_of_locate {α : Type} {enc : α ↪ List Bool}
   obtain ⟨hq, hn, he, hh, hf⟩ := executor_parts_inSpace
   obtain ⟨runtime, A, hrun⟩ := executor.computableInSpaceFrom
     (enc := enc) (encS := encRuntimeState) (encOut := encNat)
-    hq hn he hh hf time budget hentry (fun x => (hend x).1) hlive hout hlog
+    hq hn he hh hf time budget hentry (fun x => (hend x).1) hout hlog
     ⟨K, fun x t _ => hstate x t⟩
   obtain ⟨D, hD⟩ := hf.length_le
   refine ⟨runtime, max A (D * (K + 1)), hrun.mono (fun _ => le_rfl) ?_, ?_⟩

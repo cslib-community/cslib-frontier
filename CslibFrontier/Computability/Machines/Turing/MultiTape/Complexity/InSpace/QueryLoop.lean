@@ -123,7 +123,6 @@ theorem queryLoop {start : α → σ} {query : σ → ℕ} {next : σ × Option 
     (fun a => S a + Nat.log2 (enc a).length + 1)
     (hstart.mono_le fun a => by omega)
     (fun a => by rw [hrun a le_rfl]; exact hn a)
-    (fun a j hj => by rw [hrun a hj.le]; exact hlt a j hj)
     (fun a => by
       rw [QueryMachine.outputFrom_eq_finish_of_emit_nil _ _ (fun _ => rfl), hrun a le_rfl]; rfl)
     (fun a => by omega)

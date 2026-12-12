@@ -327,7 +327,7 @@ theorem access_inSpace : ∃ time c, ComputableInTimeAndSpace access encInput en
   refine machine.computableInSpace (encS := encState) (enc := encInput)
     query_inSpace next_inSpace emit_inSpace halted_inSpace
     finish_inSpace (fun p => 2 * (encData p.data).length + 2)
-    (fun p => (first_halt p).1) (fun p => (first_halt p).2)
+    (fun p => (first_halt p).1)
     (fun p => (output p.data p.original).symm)
     (fun p => (encData p.data).length + Nat.log2 (encInput p).length + 1) ?_
     ⟨16, fun p t ht => length_run_le p ht⟩
@@ -385,7 +385,7 @@ theorem access_inOriginalLogSpace : ∃ time c, ComputableInTimeAndSpace
     (encOut := encBool) (f := fun p : {p : Input // Admissible p} => access p.val)
     query_inSpace next_inSpace emit_inSpace halted_inSpace finish_inSpace
     (fun p => 2 * (encData p.val.data).length + 2)
-    (fun p => (first_halt p.val).1) (fun p => (first_halt p.val).2)
+    (fun p => (first_halt p.val).1)
     (fun p => (output p.val.data p.val.original).symm)
     (fun p => 17 * (Nat.log2 p.val.original.length + 1))
     (fun p => by
