@@ -346,26 +346,22 @@ lemma exists_flow_cost_add_of_simple_cycle {n : ℕ} {lt : Fin n → Fin n → P
     resWt_isSome_of_mem_walkEdges hw (List.mem_toFinset.mp he)
   let ind (a b : SplitV n) : ℤ := if (a, b) ∈ E then 1 else 0
   let net (a b : SplitV n) : ℤ := ind a b - ind b a
-  have hnet_zero_of_none : ∀ a b : SplitV n,
-      resWt k f a b = none → resWt k f b a = none → net a b = 0 := fun a b h1 h2 => by
-    have h0 : ∀ u w, resWt k f u w = none → ind u w = 0 := fun u w hnone => by
-      dsimp only [ind]
-      split_ifs with h
-      · have hok := hE_ok _ h
-        rw [hnone] at hok
-        cases hok
-      · rfl
-    dsimp only [net]
-    rw [h0 a b h1, h0 b a h2, sub_self]
-  have hnet_bal : ∀ u : SplitV n, ∑ w : SplitV n, net w u = 0 := fun u => by
-    have hcard_filt : ∀ p : SplitV n × SplitV n → Bool,
-        (E.filter fun e => p e = true).card = ((walkEdges (v :: l ++ [v])).filter p).length :=
-      fun p => by
-        have heq : E.filter (fun e => p e = true) =
-            ((walkEdges (v :: l ++ [v])).filter p).toFinset := by
-          ext e
-          simp [E]
-        rw [heq, List.toFinset_card_of_nodup (hnd.filter _)]
+  have hind0 {u w : SplitV n} (hnone : resWt k f u w = none) : ind u w = 0 :=
+    ite_eq_right fun h => by
+      have hok := hE_ok _ h
+      rw [hnone] at hok
+      cases hok
+  have hnet_zero {a b : SplitV n} (h1 : resWt k f a b = none) (h2 : resWt k f b a = none) :
+      net a b = 0 := by
+    simp only [net, hind0 h1, hind0 h2, sub_self]
+  have hnet_bal (u : SplitV n) : ∑ w : SplitV n, net w u = 0 := by
+    have hcard_filt (p : SplitV n × SplitV n → Bool) :
+        (E.filter fun e => p e = true).card = ((walkEdges (v :: l ++ [v])).filter p).length := by
+      have heq : E.filter (fun e => p e = true) =
+          ((walkEdges (v :: l ++ [v])).filter p).toFinset := by
+        ext e
+        simp [E]
+      rw [heq, List.toFinset_card_of_nodup (hnd.filter _)]
     have hL := hcard_filt (fun e => decide (e.snd = u))
     have hR := hcard_filt (fun e => decide (e.fst = u))
     simp only [decide_eq_true_eq] at hL hR
@@ -381,36 +377,34 @@ lemma exists_flow_cost_add_of_simple_cycle {n : ℕ} {lt : Fin n → Fin n → P
   let fTZ (x : Fin n) : ℤ := (f.fT x : ℤ) + net (vOut x) vT
   let fVZ (x : Fin n) : ℤ := (f.fV x : ℤ) + net (vIn x) (vOut x)
   let fEZ (x y : Fin n) : ℤ := (f.fE x y : ℤ) + net (vOut x) (vIn y)
-  have hfS_nn : ∀ x, 0 ≤ fSZ x := fun x =>
+  have hfS_nn (x) : 0 ≤ fSZ x :=
     int_add_ite_sub_ite_nonneg fun h => (resWt_vIn_vS_isSome (hE_ok _ h)).ge
-  have hfT_nn : ∀ x, 0 ≤ fTZ x := fun x =>
+  have hfT_nn (x) : 0 ≤ fTZ x :=
     int_add_ite_sub_ite_nonneg fun h => (resWt_vT_vOut_isSome (hE_ok _ h)).ge
-  have hfV_nn : ∀ x, 0 ≤ fVZ x := fun x =>
+  have hfV_nn (x) : 0 ≤ fVZ x :=
     int_add_ite_sub_ite_nonneg fun h => (resWt_vOut_vIn_self_isSome (hE_ok _ h)).ge
-  have hfV_le : ∀ x, fVZ x ≤ 1 := fun x => by
+  have hfV_le (x) : fVZ x ≤ 1 := by
     have hv := f.hv_le x
     dsimp only [fVZ, net, ind]
     by_cases h1 : (vIn x, vOut x) ∈ E
-    · have hv0 := resWt_vIn_vOut_self_isSome (hE_ok _ h1)
+    · have := resWt_vIn_vOut_self_isSome (hE_ok _ h1)
       split_ifs <;> omega
     · split_ifs <;> omega
-  have hfE_nn : ∀ x y, x ≠ y → 0 ≤ fEZ x y := fun x y hxy =>
+  have hfE_nn {x y} (hxy : x ≠ y) : 0 ≤ fEZ x y :=
     int_add_ite_sub_ite_nonneg fun h => (resWt_vIn_vOut_ne_isSome hxy (hE_ok _ h)).ge
-  have hfxx : ∀ x : Fin n, f.fE x x = 0 := fun x => by
-    by_contra hne
-    exact hirr x (f.he_lt x x (Nat.pos_of_ne_zero hne))
+  have hfxx (x : Fin n) : f.fE x x = 0 :=
+    by_contra fun hne => hirr x (f.he_lt x x (Nat.pos_of_ne_zero hne))
   let fE' (x y : Fin n) : ℕ := if x = y then 0 else (fEZ x y).toNat
-  have hcastE : ∀ a b : Fin n, (fE' a b : ℤ) = if a = b then 0 else fEZ a b := fun a b => by
+  have hcastE (a b : Fin n) : (fE' a b : ℤ) = if a = b then 0 else fEZ a b := by
     dsimp only [fE']
     split_ifs with hab
     · rfl
-    · exact Int.toNat_of_nonneg (hfE_nn a b hab)
-  have hcons_of_net : ∀ (x : Fin n) (aV bV : ℕ) (eV : Fin n → ℕ)
-      (sNet : ℤ) (eNet : Fin n → ℤ) (vNet : ℤ),
-      aV + ∑ z : Fin n, eV z = bV → eV x = 0 →
-      sNet + ∑ z ∈ univ.erase x, eNet z = vNet →
+    · exact Int.toNat_of_nonneg (hfE_nn hab)
+  have hcons_of_net (x : Fin n) (aV bV : ℕ) (eV : Fin n → ℕ) (sNet : ℤ) (eNet : Fin n → ℤ)
+      (vNet : ℤ) (horig : aV + ∑ z : Fin n, eV z = bV) (hx0 : eV x = 0)
+      (hbal : sNet + ∑ z ∈ univ.erase x, eNet z = vNet) :
       ((aV : ℤ) + sNet) + ∑ z : Fin n, (if z = x then (0 : ℤ) else (eV z : ℤ) + eNet z) =
-        (bV : ℤ) + vNet := fun x aV bV eV sNet eNet vNet horig hx0 hbal => by
+        (bV : ℤ) + vNet := by
     have hsum : (∑ z : Fin n, if z = x then (0 : ℤ) else (eV z : ℤ) + eNet z) =
         (∑ z : Fin n, (eV z : ℤ)) + ∑ z ∈ univ.erase x, eNet z := by
       rw [← Finset.add_sum_erase _ _ (mem_univ x), ite_eq_left rfl, zero_add,
@@ -419,35 +413,27 @@ lemma exists_flow_cost_add_of_simple_cycle {n : ℕ} {lt : Fin n → Fin n → P
         hx0, Nat.cast_zero, zero_add]
     have horigZ : (aV : ℤ) + ∑ z : Fin n, (eV z : ℤ) = (bV : ℤ) := by exact_mod_cast horig
     linarith
-  have hcons_side : ∀ (x : Fin n) (u sA sB : SplitV n) (fA fB : Fin n → SplitV n) (sgn : ℤ),
-      (∀ g : SplitV n → ℤ, (∑ w : SplitV n, g w) =
-        g sA + g sB + ((∑ z : Fin n, g (fA z)) + ∑ z : Fin n, g (fB z))) →
-      resWt k f sB u = none → resWt k f u sB = none →
-      (∀ z, resWt k f (fB z) u = none) → (∀ z, resWt k f u (fB z) = none) →
-      sgn * net sA u + ∑ z ∈ univ.erase x, sgn * net (fA z) u = -(sgn * net (fA x) u) :=
-    fun x u sA sB fA fB sgn hsum hsB1 hsB2 hfB1 hfB2 => by
-      have h0 := hnet_bal u
-      rw [hsum (fun w => net w u), hnet_zero_of_none sB u hsB1 hsB2,
-        Finset.sum_eq_zero fun z _ => hnet_zero_of_none (fB z) u (hfB1 z) (hfB2 z),
-        ← Finset.add_sum_erase _ _ (mem_univ x)] at h0
-      rw [← Finset.mul_sum]
-      have h0' : net sA u + ∑ z ∈ univ.erase x, net (fA z) u = -net (fA x) u := by linarith
-      calc sgn * net sA u + sgn * ∑ z ∈ univ.erase x, net (fA z) u
-          = sgn * (net sA u + ∑ z ∈ univ.erase x, net (fA z) u) := by ring
-        _ = -(sgn * net (fA x) u) := by
-          rw [h0']
-          ring
-  have hnet_swap : ∀ a b : SplitV n, -net a b = net b a := fun a b => by
+  have hcons_side (x : Fin n) (u sA sB : SplitV n) (fA fB : Fin n → SplitV n) (sgn : ℤ)
+      (hsum : ∀ g : SplitV n → ℤ, (∑ w : SplitV n, g w) =
+        g sA + g sB + ((∑ z : Fin n, g (fA z)) + ∑ z : Fin n, g (fB z)))
+      (hsB1 : resWt k f sB u = none) (hsB2 : resWt k f u sB = none)
+      (hfB1 : ∀ z, resWt k f (fB z) u = none) (hfB2 : ∀ z, resWt k f u (fB z) = none) :
+      sgn * net sA u + ∑ z ∈ univ.erase x, sgn * net (fA z) u = -(sgn * net (fA x) u) := by
+    have h0 := hnet_bal u
+    rw [hsum (fun w => net w u), hnet_zero hsB1 hsB2,
+      Finset.sum_eq_zero fun z _ => hnet_zero (hfB1 z) (hfB2 z),
+      ← Finset.add_sum_erase _ _ (mem_univ x)] at h0
+    rw [← Finset.mul_sum, ← mul_add, show net sA u + ∑ z ∈ univ.erase x, net (fA z) u =
+      -net (fA x) u by linarith, mul_neg]
+  have hnet_swap (a b : SplitV n) : -net a b = net b a := by
     dsimp only [net]
     ring
   -- Phase 3: Package `f'` and compute its cost delta.
   let f' : SplitFlow n lt :=
-    { fS := fun x => (fSZ x).toNat
-      fT := fun x => (fTZ x).toNat
-      fV := fun x => (fVZ x).toNat
-      fE := fE'
+    { fS := fun x => (fSZ x).toNat, fT := fun x => (fTZ x).toNat
+      fV := fun x => (fVZ x).toNat, fE := fE'
       hv_le := fun x => by
-        have hv := hfV_le x
+        have := hfV_le x
         omega
       he_lt := fun x y hpos => by
         dsimp only [fE'] at hpos
@@ -455,12 +441,10 @@ lemma exists_flow_cost_add_of_simple_cycle {n : ℕ} {lt : Fin n → Fin n → P
         · omega
         · by_cases hf0 : 0 < f.fE x y
           · exact f.he_lt x y hf0
-          · have hmem : (vOut x, vIn y) ∈ E := by
-              by_contra hnot
-              dsimp only [fEZ, net, ind] at hpos
-              simp only [show f.fE x y = 0 by omega, hnot, ↓reduceIte] at hpos
-              omega
-            exact resWt_vOut_vIn_ne_isSome hxy (hE_ok _ hmem)
+          · refine resWt_vOut_vIn_ne_isSome hxy (hE_ok (vOut x, vIn y) (by_contra fun hnot => ?_))
+            dsimp only [fEZ, net, ind] at hpos
+            simp only [show f.fE x y = 0 by omega, hnot, ↓reduceIte] at hpos
+            omega
       hcons_in := fun x => by
         have hbal := hcons_side x (vIn x) vS vT vOut vIn 1
           (fun g => by
@@ -485,82 +469,44 @@ lemma exists_flow_cost_add_of_simple_cycle {n : ℕ} {lt : Fin n → Fin n → P
       ∑ e : SplitV n × SplitV n, if e ∈ E then (resWt k f e.fst e.snd).getD 0 else 0 := by
     rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
   rw [walkWt_eq_sum_edges, ← List.sum_toFinset _ hnd, hwt_E, Fintype.sum_prod_type]
-  have hterm : ∀ u w : SplitV n,
+  have hterm (u w : SplitV n) :
       (if (u, w) ∈ E then (resWt k f u w).getD 0 else 0) =
         match u, w with
         | Sum.inl false, Sum.inr (x, false) => (k : ℤ) * ind vS (vIn x)
         | Sum.inr (x, false), Sum.inl false => -(k : ℤ) * ind (vIn x) vS
         | Sum.inr (x, false), Sum.inr (y, true) => if x = y then -ind (vIn x) (vOut x) else 0
         | Sum.inr (x, true), Sum.inr (y, false) => if x = y then ind (vOut x) (vIn x) else 0
-        | _, _ => 0 := fun u w => by
-    rcases u with b₁ | ⟨x, b₁⟩ <;> rcases w with b₂ | ⟨y, b₂⟩
-    · cases b₁ <;> cases b₂ <;> simp [resWt]
-    · cases b₁ <;> cases b₂
-      · dsimp only [ind, vS, vIn]
-        split_ifs <;> simp [resWt]
-      · simp [resWt]
-      · simp [resWt]
-      · simp only [resWt]
-        split_ifs <;> rfl
-    · cases b₁ <;> cases b₂ <;> simp [resWt]
-      dsimp only [ind, vIn, vS]
-      by_cases h1 : (Sum.inr (x, false), Sum.inl false) ∈ E
-      · have hfS1 : f.fS x = 1 := resWt_vIn_vS_isSome (hE_ok _ h1)
-        simp [h1, hfS1]
+        | _, _ => 0 := by
+    rcases u with (_ | _) | ⟨x, _ | _⟩ <;> rcases w with (_ | _) | ⟨y, _ | _⟩ <;>
+      simp only [resWt, ind, vS, vIn, vOut]
+    all_goals try (split_ifs <;> rfl)
+    · split_ifs <;> simp
+    · by_cases h1 : (Sum.inr (x, false), Sum.inl false) ∈ E
+      · simp [h1, resWt_vIn_vS_isSome (hE_ok _ h1)]
       · simp [h1]
-    · cases b₁ <;> cases b₂ <;> simp [resWt]
-      · dsimp only [ind, vIn, vOut]
-        by_cases hxy : x = y
-        · subst hxy
-          by_cases h1 : (Sum.inr (x, false), Sum.inr (x, true)) ∈ E
-          · have hv0 : f.fV x = 0 := resWt_vIn_vOut_self_isSome (hE_ok _ h1)
-            simp [h1, hv0]
-          · simp [h1]
-        · simp only [hxy, ↓reduceIte]
-          split_ifs <;> rfl
-      · dsimp only [ind, vIn, vOut]
-        by_cases hxy : x = y
-        · subst hxy
-          by_cases h1 : (Sum.inr (x, true), Sum.inr (x, false)) ∈ E
-          · have hv1 : f.fV x = 1 := resWt_vOut_vIn_self_isSome (hE_ok _ h1)
-            simp [h1, hv1]
-          · simp [h1]
-        · simp only [hxy, ↓reduceIte]
-          split_ifs <;> rfl
+    · by_cases hxy : x = y
+      · subst hxy
+        by_cases h1 : (Sum.inr (x, false), Sum.inr (x, true)) ∈ E
+        · simp [h1, resWt_vIn_vOut_self_isSome (hE_ok _ h1)]
+        · simp [h1]
+      · simp only [hxy, ↓reduceIte]
+        split_ifs <;> rfl
+    · by_cases hxy : x = y
+      · subst hxy
+        by_cases h1 : (Sum.inr (x, true), Sum.inr (x, false)) ∈ E
+        · simp [h1, resWt_vOut_vIn_self_isSome (hE_ok _ h1)]
+        · simp [h1]
+      · simp only [hxy, ↓reduceIte]
+        split_ifs <;> rfl
   simp_rw [hterm, Fintype.sum_sum_type, Fintype.sum_bool, Fintype.sum_prod_type_right,
     Fintype.sum_bool]
   simp only [Finset.sum_const_zero, add_zero, zero_add, Finset.sum_ite_eq, Finset.mem_univ,
     ↓reduceIte]
   dsimp only [SplitFlow.cost, f']
-  have hcastS : ∀ x : Fin n, ((fSZ x).toNat : ℤ) = fSZ x := fun x => Int.toNat_of_nonneg (hfS_nn x)
-  have hcastV : ∀ x : Fin n, ((fVZ x).toNat : ℤ) = fVZ x := fun x => Int.toNat_of_nonneg (hfV_nn x)
-  simp_rw [hcastS, hcastV, fSZ, fVZ, net, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-    ← Finset.mul_sum, Finset.sum_neg_distrib]
+  simp_rw [fun x => Int.toNat_of_nonneg (hfS_nn x), fun x => Int.toNat_of_nonneg (hfV_nn x),
+    fSZ, fVZ, net, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
+    Finset.sum_neg_distrib]
   ring
-
-/-- Splitting a list at two equal entries `w[i] = w[j]` (`i < j`). -/
-private lemma list_split_at_dup {α : Type*} (w : List α) {i j : Fin w.length}
-    (hlt : i.val < j.val) (heq : w[i.val] = w[j.val]) :
-    w = w.take i.val ++ w[i.val] :: ((w.drop (i.val + 1)).take (j.val - i.val - 1) ++
-      w[i.val] :: w.drop (j.val + 1)) := by
-  have hi := i.isLt
-  have hj := j.isLt
-  have hlt' : j.val - i.val - 1 < (w.drop (i.val + 1)).length := by
-    rw [List.length_drop]
-    omega
-  have hget : (w.drop (i.val + 1))[j.val - i.val - 1] = w[i.val] := by
-    rw [List.getElem_drop, heq]
-    congr 1
-    omega
-  have hdd : (w.drop (i.val + 1)).drop (j.val - i.val - 1 + 1) = w.drop (j.val + 1) := by
-    rw [List.drop_drop]
-    congr 1
-    omega
-  conv_lhs => rw [← List.take_append_drop i.val w, List.drop_eq_getElem_cons hi]
-  congr 2
-  conv_lhs =>
-    rw [← List.take_append_drop (j.val - i.val - 1) (w.drop (i.val + 1)),
-      List.drop_eq_getElem_cons hlt', hget, hdd]
 
 /-- Every walk in a residual graph with no negative simple cycles can be shortened to a simple
 (nodup) walk with the same endpoints and weight at most the original walk weight. -/
@@ -571,114 +517,43 @@ lemma exists_nodup_walk_le {n : ℕ} {lt : Fin n → Fin n → Prop} [DecidableR
     {w : List (SplitV n)} (hok : IsResWalk k f w) :
     ∃ w' : List (SplitV n), w'.Nodup ∧ IsResWalk k f w' ∧
       w'.head? = w.head? ∧ w'.getLast? = w.getLast? ∧ walkWt k f w' ≤ walkWt k f w := by
-  induction hlen : w.length using Nat.strong_induction_on generalizing w with
-  | ind m ih =>
-    by_cases hnd : w.Nodup
-    · exact ⟨w, hnd, hok, rfl, rfl, le_rfl⟩
-    · -- Phase 1: Pick a closest repeated pair `(i, j)` with `i < j` and `w[i] = w[j]`.
-      have hex : ∃ i j : Fin w.length, i.val < j.val ∧ w[i.val] = w[j.val] := by
-        by_contra hno
-        push Not at hno
-        apply hnd
-        rw [List.nodup_iff_injective_get]
-        intro i j hij
-        rcases lt_trichotomy i.val j.val with hlt | heq | hgt
-        · exact absurd hij (hno i j hlt)
-        · exact Fin.ext heq
-        · exact absurd hij.symm (hno j i hgt)
-      let S := (univ : Finset (Fin w.length × Fin w.length)).filter fun p =>
-        p.fst.val < p.snd.val ∧ w[p.fst.val] = w[p.snd.val]
-      obtain ⟨i₀, j₀, hlt₀, heq₀⟩ := hex
-      obtain ⟨⟨i, j⟩, hij_mem, hij_min⟩ :=
-        S.exists_min_image (fun p => p.snd.val - p.fst.val)
-          ⟨(i₀, j₀), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt₀, heq₀⟩⟩
-      obtain ⟨hlt, heq⟩ := (Finset.mem_filter.mp hij_mem).right
-      dsimp only at hlt heq
-      let v := w[i.val]
-      let pref := w.take i.val
-      let mid := (w.drop (i.val + 1)).take (j.val - i.val - 1)
-      let suff := w.drop (j.val + 1)
-      have hw_split : w = pref ++ v :: (mid ++ v :: suff) := list_split_at_dup w hlt heq
-      -- Phase 2: Minimality of `j - i` guarantees the extracted subcycle `v :: mid` is simple.
-      have hcycle_nd : (v :: mid).Nodup := by
-        rw [List.nodup_iff_injective_get]
-        intro a b hab
-        have hlm : mid.length = j.val - i.val - 1 := by
-          dsimp only [mid]
-          rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
-        have hidx_lt : ∀ t : Fin (v :: mid).length, i.val + t.val < w.length := fun t => by
-          have ht := t.isLt
-          have hj := j.isLt
-          simp only [List.length_cons, hlm] at ht
-          omega
-        have hvm_get : ∀ t : Fin (v :: mid).length,
-            (v :: mid)[t.val] = w[i.val + t.val]'(hidx_lt t) := fun ⟨t', ht'⟩ => by
-          cases t' with
-          | zero => simp [v]
-          | succ r =>
-            have hr : r < mid.length := by
-              simp only [List.length_cons] at ht'
-              omega
-            simp only [List.getElem_cons_succ, mid, List.getElem_take, List.getElem_drop]
-            congr 1
-            omega
-        change (v :: mid)[a.val] = (v :: mid)[b.val] at hab
-        rw [hvm_get a, hvm_get b] at hab
-        by_contra hne
-        have hcontra : ∀ (x y : Fin (v :: mid).length), x.val < y.val →
-            w[i.val + x.val]'(hidx_lt x) = w[i.val + y.val]'(hidx_lt y) → False := by
-          intro x y hxy heqxy
-          have hx_lt := x.isLt
-          have hy_lt := y.isLt
-          simp only [List.length_cons, hlm] at hx_lt hy_lt
-          let p' : Fin w.length × Fin w.length :=
-            (⟨i.val + x.val, hidx_lt x⟩, ⟨i.val + y.val, hidx_lt y⟩)
-          have hmin := hij_min p'
-            (Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.add_lt_add_left hxy i.val, heqxy⟩)
-          dsimp only [p'] at hmin
-          omega
-        rcases lt_or_gt_of_ne (fun h => hne (Fin.ext h)) with hlt_ab | hgt_ab
-        · exact hcontra a b hlt_ab hab
-        · exact hcontra b a hgt_ab hab.symm
-      -- Phase 3: Excise the nonnegative subcycle and recurse on the strictly shorter walk.
-      have hok_split : IsResWalk k f (pref ++ [v]) ∧ IsResWalk k f (v :: mid ++ [v]) ∧
-          IsResWalk k f (v :: suff) := by
-        rw [hw_split, isResWalk_append] at hok
-        have hok2 := hok.right
-        rw [← List.cons_append, isResWalk_append] at hok2
-        exact ⟨hok.left, hok2.left, hok2.right⟩
-      have hcyc_nn : 0 ≤ walkWt k f (v :: mid ++ [v]) :=
-        hno_neg v mid hok_split.right.left hcycle_nd
-      let w_short := pref ++ v :: suff
-      have hshort_ok : IsResWalk k f w_short :=
-        (isResWalk_append k f pref suff v).mpr ⟨hok_split.left, hok_split.right.right⟩
-      have hshort_wt : walkWt k f w_short ≤ walkWt k f w := by
-        have hw1 : walkWt k f w = walkWt k f (pref ++ [v]) +
-            walkWt k f (v :: mid ++ [v]) + walkWt k f (v :: suff) := by
-          conv_lhs => rw [hw_split]
-          rw [walkWt_append k f pref (mid ++ v :: suff) v, ← List.cons_append,
-            walkWt_append k f (v :: mid) suff v]
-          ring
-        rw [walkWt_append k f pref suff v]
-        linarith
-      have hshort_len : w_short.length < m := by
-        have h1 : w.length = pref.length + 1 + mid.length + 1 + suff.length := by
-          conv_lhs => rw [hw_split]
-          simp only [List.length_append, List.length_cons]
-          omega
-        simp only [w_short, List.length_append, List.length_cons]
-        omega
-      have hhead : w_short.head? = w.head? := by
-        rw [hw_split]
-        cases hpf : pref <;> simp [w_short, hpf]
-      have hlast : w_short.getLast? = w.getLast? := by
-        rw [hw_split]
-        dsimp only [w_short]
-        rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
-          List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), ← List.cons_append,
-          List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
-      obtain ⟨w', h1, h2, h3, h4, h5⟩ := ih w_short.length hshort_len hshort_ok rfl
-      exact ⟨w', h1, h2, h3.trans hhead, h4.trans hlast, h5.trans hshort_wt⟩
+  induction w with
+  | nil => exact absurd hok id
+  | cons a t ih =>
+    cases t with
+    | nil => exact ⟨[a], by simp, hok, rfl, rfl, le_rfl⟩
+    | cons b t' =>
+      obtain ⟨u, hu_nd, hu_ok, hu_h, hu_l, hu_wt⟩ := ih hok.right
+      cases u with
+      | nil => simp at hu_h
+      | cons b' u' =>
+        have hb' : b' = b := Option.some.inj hu_h
+        subst hb'
+        have hau_ok : IsResWalk k f (a :: b' :: u') := ⟨hok.left, hu_ok⟩
+        have hau_wt : walkWt k f (a :: b' :: u') ≤ walkWt k f (a :: b' :: t') := by
+          simp only [walkWt]
+          linarith
+        by_cases ha : a ∈ b' :: u'
+        · obtain ⟨mid, suff, hsplit⟩ := List.append_of_mem ha
+          have hsplit' : a :: b' :: u' = (a :: mid) ++ a :: suff := by
+            simpa using congrArg (a :: ·) hsplit
+          have hnd_u : (mid ++ a :: suff).Nodup := hsplit ▸ hu_nd
+          have hnd_cyc : (a :: mid).Nodup :=
+            List.nodup_cons.mpr ⟨fun h =>
+              (List.nodup_append.mp hnd_u).right.right a h a List.mem_cons_self rfl,
+              (List.nodup_append.mp hnd_u).left⟩
+          have hnd_suff : (a :: suff).Nodup := (List.nodup_append.mp hnd_u).right.left
+          have hok_split := (isResWalk_append k f (a :: mid) suff a).mp (hsplit' ▸ hau_ok)
+          have hcyc_nn : 0 ≤ walkWt k f (a :: mid ++ [a]) := hno_neg a mid hok_split.left hnd_cyc
+          have hwt_split : walkWt k f (a :: b' :: u') =
+              walkWt k f (a :: mid ++ [a]) + walkWt k f (a :: suff) := by
+            rw [hsplit', walkWt_append]
+          have hlast_eq : (a :: suff).getLast? = (b' :: u').getLast? := by
+            rw [hsplit, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
+          refine ⟨a :: suff, hnd_suff, hok_split.right, rfl, ?_, by linarith⟩
+          rw [List.getLast?_cons_cons, ← hu_l, hlast_eq]
+        · refine ⟨a :: b' :: u', List.nodup_cons.mpr ⟨ha, hu_nd⟩, hau_ok, rfl, ?_, hau_wt⟩
+          simp [List.getLast?_cons_cons, hu_l]
 
 /-- Every vertex of Frank's residual graph is reachable from `vS` by a valid residual walk. -/
 lemma exists_resWalk_from_vS {n : ℕ} {lt : Fin n → Fin n → Prop} [DecidableRel lt]
