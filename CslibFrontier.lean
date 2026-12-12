@@ -799,6 +799,7 @@ public import CslibFrontier.Computability.PointerMachine.Basic
 public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.RGSW
 public import CslibFrontier.Computability.Communication.Lifting.RatioProbability
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.PackExec
 public import CslibFrontier.Languages.Electrical.NetlistIsomorphism
 public import CslibFrontier.Computability.Automata.Timed.Reachability
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
@@ -5246,6 +5247,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.PH
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Driver
 public import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
 public import CslibFrontier.Foundations.Geometry.CAT0.LampCertificate
 public import CslibFrontier.Crypto.Protocols.MPC.Yao
@@ -13184,6 +13186,7 @@ public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagat
 public import CslibFrontier.Probability.DDGTree.Biased
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TrackedRun
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.ButterflyExec
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteEnvelope
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 public import CslibFrontier.Crypto.Computational.OneWayToPRF
@@ -14128,6 +14131,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyReg
 public import CslibFrontier.Crypto.Primitives.Garbling.RerandomizableAsymptotic
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Driver
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Program
 public import CslibFrontier.Crypto.Quantum.QROM.O2H
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Query
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ScheduledMoment
