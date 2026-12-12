@@ -18,7 +18,6 @@ import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Data.Rat.Init -- shake: keep
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure -- shake: keep
-import Mathlib.RingTheory.MvPowerSeries.Equiv
 import Mathlib.RingTheory.Polynomial.UniqueFactorization -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -75,7 +74,9 @@ open Finset MvPolynomial Cslib.RingTheory.PowerSeries Cslib.Circuits
 
 section InternalHelpers
 
-private theorem truncTotal_prod_eq_truncateTotalDegree {ι R : Type*} [CommRing R] {n : ℕ}
+/-- Truncating a finite product of multivariate power series at total degree `≤ d` agrees with
+truncating each factor first and then truncating the resulting polynomial product at `≤ d`. -/
+theorem truncTotal_prod_eq_truncateTotalDegree {ι R : Type*} [CommRing R] {n : ℕ}
     (d : ℕ) (s : Finset ι) (φ : ι → MvPowerSeries (Fin n) R) :
     MvPowerSeries.truncTotal (d + 1) (∏ i ∈ s, φ i) =
       truncateTotalDegree d (∏ i ∈ s, MvPowerSeries.truncTotal (d + 1) (φ i)) := by
