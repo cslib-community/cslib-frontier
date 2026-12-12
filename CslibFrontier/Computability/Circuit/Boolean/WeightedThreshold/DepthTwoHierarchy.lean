@@ -675,81 +675,10 @@ theorem exists_majOfThrGate_of_majOfEthrGate {n : ℕ} (C : MajOfEthrGate n) :
     rw [hsum, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
     omega
 
-/-- **`OR ∘ EMAJ ⊆ MAJ ∘ MAJ`** [HansenPodolskii2010]: replacing each bottom exact-threshold gate
-by two threshold gates (`1[S(x) = θ] = 1[S(x) ≥ θ] + 1[-S(x) ≥ -θ] - 1`) compiles any `OrOfEmajGate`
-of `m` gates and bottom `ℓ₁`-weight `≤ W` into a `2 m`-gate `MajOfMajGate` with `topWeightL1 = 2 m`
-and `maxBottomWeightL1 ≤ W`. -/
-theorem orOfEmajClass_subset_majOfMajClass : OrOfEmajClass ⊆ MajOfMajClass := by
-  rintro L ⟨s, hs, hL⟩
-  refine ⟨fun n => 2 * s n, by fun_prop, fun n => ?_⟩
-  obtain ⟨C, hm, hW, heval⟩ := hL n
-  let e : Fin (2 * C.gateCount) ≃ Fin 2 × Fin C.gateCount := finProdFinEquiv.symm
-  let D : MajOfMajGate n := {
-    gateCount := 2 * C.gateCount
-    topWeight := fun _ => 1
-    topThreshold := (C.gateCount : ℤ) + 1
-    bottomWeight := fun idx a =>
-      if (e idx).1 = 0 then C.bottomWeight (e idx).2 a else -C.bottomWeight (e idx).2 a
-    bottomThreshold := fun idx =>
-      if (e idx).1 = 0 then C.bottomTarget (e idx).2 else -C.bottomTarget (e idx).2
-  }
-  refine ⟨D, ?_, ?_, fun x => (heval x).trans ?_⟩
-  · simp only [D, MajOfMajGate.topWeightL1, Int.natAbs_one, sum_const, card_univ,
-      Fintype.card_fin, smul_eq_mul, mul_one]
-    exact Nat.mul_le_mul_left 2 hm
-  · refine Finset.sup_le fun idx _ => ?_
-    have heq : (∑ a : Fin n, (D.bottomWeight idx a).natAbs) =
-        ∑ a : Fin n, (C.bottomWeight (e idx).2 a).natAbs :=
-      sum_congr rfl fun a _ => by
-        dsimp only [D]
-        split_ifs
-        · rfl
-        · exact Int.natAbs_neg _
-    rw [heq]
-    exact (Finset.le_sup (f := fun j : Fin C.gateCount =>
-      ∑ a : Fin n, (C.bottomWeight j a).natAbs) (mem_univ (e idx).2)).trans
-      (hW.trans (Nat.le_mul_of_pos_left (s n) (by decide)))
-  · rw [OrOfEmajGate.eval, MajOfMajGate.eval, intLtfEval, decide_eq_true_iff, decide_eq_true_iff]
-    dsimp only [D]
-    rw [sum_two_mul_finProd (fun b j => (1 : ℤ) *
-      ((intLtfEval (fun a => if b = 0 then C.bottomWeight j a else -C.bottomWeight j a)
-        (if b = 0 then C.bottomTarget j else -C.bottomTarget j) x).toNat : ℤ))]
-    simp only [↓reduceIte, Fin.one_eq_zero_iff, Nat.succ_succ_ne_one, one_mul]
-    have hpair (j : Fin C.gateCount) :
-        ((intLtfEval (C.bottomWeight j) (C.bottomTarget j) x).toNat : ℤ) +
-          ((intLtfEval (fun a => -C.bottomWeight j a) (-C.bottomTarget j) x).toNat : ℤ) =
-        ((exactIntLtfEval (C.bottomWeight j) (C.bottomTarget j) x).toNat : ℤ) + 1 := by
-      have h := exactLtfEval_add_one (fun a => (C.bottomWeight j a : ℝ)) (C.bottomTarget j : ℝ) x
-      have hneg : ltfEval (fun a => -(C.bottomWeight j a : ℝ)) (-(C.bottomTarget j : ℝ)) x =
-          intLtfEval (fun a => -C.bottomWeight j a) (-C.bottomTarget j) x := by
-        simpa only [Int.cast_neg] using
-          ltfEval_intCast (fun a => -C.bottomWeight j a) (-C.bottomTarget j) x
-      rw [ltfEval_intCast, hneg, exactLtfEval_intCast] at h
-      exact h.symm
-    simp_rw [hpair, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, mul_one]
-    constructor
-    · rintro ⟨j₀, hj₀⟩
-      have hge := Finset.single_le_sum
-        (f := fun j : Fin C.gateCount =>
-          ((exactIntLtfEval (C.bottomWeight j) (C.bottomTarget j) x).toNat : ℤ))
-        (fun _ _ => Int.natCast_nonneg _) (mem_univ j₀)
-      rw [hj₀] at hge
-      simp only [Bool.toNat_true, Nat.cast_one] at hge
-      omega
-    · intro hge
-      by_contra hall
-      push Not at hall
-      have hzero : (∑ j : Fin C.gateCount,
-          ((exactIntLtfEval (C.bottomWeight j) (C.bottomTarget j) x).toNat : ℤ)) = 0 :=
-        Finset.sum_eq_zero fun j _ => by simp only [Bool.eq_false_iff.mpr (hall j),
-          Bool.toNat_false, Nat.cast_zero]
-      omega
-
 /-- **`MAJ ∘ ETHR_∞ = MAJ ∘ MAJ = MAJ ∘ THR_∞`** [HansenPodolskii2010]: combining
 `exists_majOfThrGate_of_majOfEthrGate` with `majOfThrClass_eq_majOfMajClass` and the fact that
-any integer-weight threshold `θ ≤ S ≤ W` equals the disjoint sum of `W + 1` exact-threshold
-checks `S = v`. -/
+any signed integer-weight threshold with `-W ≤ S ≤ W` equals the disjoint sum of `2 * W + 1`
+exact-threshold checks `S = v` for `v ∈ [-W, W]` satisfying `θ ≤ v`. -/
 theorem majOfEthrClass_eq_majOfMajClass : MajOfEthrClass = MajOfMajClass := by
   refine Set.Subset.antisymm ?_ ?_
   · rw [← majOfThrClass_eq_majOfMajClass]
@@ -836,6 +765,34 @@ theorem majOfEthrClass_eq_majOfMajClass : MajOfEthrClass = MajOfMajClass := by
         simp [hne_val]
       · intro h; exact (h (mem_univ r₀)).elim
 
+/-- **`OR ∘ EMAJ ⊆ MAJ ∘ MAJ`** [HansenPodolskii2010]: every `OrOfEmajGate` is a `MajOfEthrGate`
+with unit top weights, top threshold `1`, and `topWeightL1 = gateCount`, so
+`OrOfEmajClass ⊆ MajOfEthrClass = MajOfMajClass` via `majOfEthrClass_eq_majOfMajClass`. -/
+theorem orOfEmajClass_subset_majOfMajClass : OrOfEmajClass ⊆ MajOfMajClass := by
+  rw [← majOfEthrClass_eq_majOfMajClass]
+  rintro L ⟨s, hs, hL⟩
+  refine ⟨s, hs, fun n => ?_⟩
+  obtain ⟨C, hm, -, heval⟩ := hL n
+  let D : MajOfEthrGate n := {
+    gateCount := C.gateCount
+    topWeight := fun _ => 1
+    topThreshold := 1
+    bottomWeight := fun j a => (C.bottomWeight j a : ℝ)
+    bottomTarget := fun j => (C.bottomTarget j : ℝ)
+  }
+  refine ⟨D, by simpa [D, MajOfEthrGate.topWeightL1] using hm, fun x => (heval x).trans ?_⟩
+  rw [OrOfEmajGate.eval, MajOfEthrGate.eval, intLtfEval, decide_eq_true_iff, decide_eq_true_iff]
+  simp only [D, one_mul, exactLtfEval_intCast]
+  have hcast : (1 : ℤ) ≤ ∑ j : Fin C.gateCount,
+      ((exactIntLtfEval (C.bottomWeight j) (C.bottomTarget j) x).toNat : ℤ) ↔
+      0 < ∑ j : Fin C.gateCount,
+        (exactIntLtfEval (C.bottomWeight j) (C.bottomTarget j) x).toNat := by
+    norm_cast
+  rw [hcast, Finset.sum_pos_iff_of_nonneg (fun _ _ => Nat.zero_le _)]
+  simp only [mem_univ, true_and]
+  exact exists_congr fun j => by
+    cases exactIntLtfEval (C.bottomWeight j) (C.bottomTarget j) x <;> decide
+
 /-! ### 2. `ODD-MAX-BIT`, Discrete Lagrange Jump Lemma, and Beigel's PTF Weight Bound -/
 
 /-- `ODD-MAX-BIT_m` (`OMB_m`): `true` iff the highest set bit of `z : BitString m` has even
@@ -843,14 +800,6 @@ theorem majOfEthrClass_eq_majOfMajClass : MajOfEthrClass = MajOfMajClass := by
 @[expose]
 def omb (m : ℕ) (z : BitString m) : Bool :=
   intLtfEval (fun i : Fin m => (-1 : ℤ) ^ i.val * (2 : ℤ) ^ i.val) 1 z
-
-private theorem sum_two_pow_lt_two_pow (k : ℕ) :
-    (∑ i ∈ Finset.range k, (2 : ℤ) ^ i) = (2 : ℤ) ^ k - 1 := by
-  induction k with
-  | zero => norm_num
-  | succ k ih =>
-    rw [Finset.sum_range_succ, ih, pow_succ']
-    ring
 
 private theorem sum_fin_eq_add_lt {m : ℕ} (h : Fin m) (g : Fin m → ℤ)
     (habove : ∀ i : Fin m, h < i → g i = 0) :
@@ -877,7 +826,7 @@ private theorem abs_sum_fin_lt_two_pow_mul_le {m : ℕ} (h : Fin m) (c : Fin m �
           (fun k hk => ⟨⟨k, lt_trans (mem_range.mp hk) h.isLt⟩,
             mem_filter.mpr ⟨mem_univ _, mem_range.mp hk⟩, rfl⟩)
           (fun _ _ => rfl)
-    _ = (2 : ℤ) ^ h.val - 1 := sum_two_pow_lt_two_pow h.val
+    _ = (2 : ℤ) ^ h.val - 1 := by simpa using geom_sum_mul (2 : ℤ) h.val
 
 /-- Explicit characterization of `omb m z`: `omb m z = true` iff there exists an even-indexed set
 bit `h` such that all bits strictly above `h` are `false`. -/
@@ -1814,12 +1763,20 @@ private theorem eval_majOfThrToPatternGt {m : ℕ} (C : MajOfThrGate (pmTotalLen
       ((Fin (ombParamLen r) → Fin 4) × (Fin (ombParamLen r) → Bool)) → Bool :=
   patternFun (ombParamLen r) 4 (omb (ombParamLen r))
 
-/-- Evaluation of `patternFun m 4 f` on a flat `BitString (pmTotalLen m)`. -/
-def pmFlatEval (m : ℕ) (f : (Fin m → Bool) → Bool)
+/-- Evaluation of `patternFun m 4 f` on a flat `BitString (pmTotalLen m)`: the first `4 * m` bits
+encode Alice's table `x : Fin m → Fin 4 → Bool` at `4 * i + a`, and the remaining `3 * m` bits
+encode Bob's `(V, w)` at `4 * m + 3 * i + {0, 1, 2}` (with `V i` in little-endian 2-bit binary). -/
+@[expose] def pmFlatEval (m : ℕ) (f : (Fin m → Bool) → Bool)
     (z : BitString (pmTotalLen m)) : Bool :=
   patternFun m 4 f
-    (pmDecodeAlice m fun a => z ⟨a.val, by unfold pmTotalLen; omega⟩)
-    (pmDecodeBob m fun b => z ⟨4 * m + b.val, by unfold pmTotalLen; omega⟩)
+    (fun i a => z ⟨4 * i.val + a.val, show 4 * i.val + a.val < 7 * m by omega⟩)
+    (fun i => ⟨(z ⟨4 * m + 3 * i.val, show 4 * m + 3 * i.val < 7 * m by omega⟩).toNat +
+        2 * (z ⟨4 * m + (3 * i.val + 1), show 4 * m + (3 * i.val + 1) < 7 * m by omega⟩).toNat, by
+        have h0 := Bool.toNat_le (z ⟨4 * m + 3 * i.val, show 4 * m + 3 * i.val < 7 * m by omega⟩)
+        have h1 := Bool.toNat_le
+          (z ⟨4 * m + (3 * i.val + 1), show 4 * m + (3 * i.val + 1) < 7 * m by omega⟩)
+        omega⟩,
+     fun i => z ⟨4 * m + (3 * i.val + 2), show 4 * m + (3 * i.val + 2) < 7 * m by omega⟩)
 
 private theorem sqrt_four_pow_succ (d : ℕ) :
     √(((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by
@@ -1858,7 +1815,14 @@ theorem majOfThr_patternFlat_lower_bound {m d : ℕ} {ε₀ : ℝ}
       ((1 - ε₀) + 2 * ((m * (4 : ℕ) : ℝ) + 1) / (2 : ℝ) ^ (d + 1)) := by
   have hgt_eval (x : Fin m → Fin 4 → Bool) (y : (Fin m → Fin 4) × (Fin m → Bool)) :
       (majOfThrToPatternGt C).eval x y = patternFun m 4 f x y := by
-    rw [eval_majOfThrToPatternGt, hC, pmFlatEval]
+    rw [eval_majOfThrToPatternGt, hC]
+    change patternFun m 4 f
+      (pmDecodeAlice m fun a =>
+        Fin.append (pmEncodeAlice m x) (pmEncodeBob m y)
+          (Fin.cast (pmTotalLen_eq m) ⟨a.val, by unfold pmTotalLen; omega⟩))
+      (pmDecodeBob m fun b =>
+        Fin.append (pmEncodeAlice m x) (pmEncodeBob m y)
+          (Fin.cast (pmTotalLen_eq m) ⟨4 * m + b.val, by unfold pmTotalLen; omega⟩)) = _
     have hA : (fun a : Fin (4 * m) => Fin.append (pmEncodeAlice m x) (pmEncodeBob m y)
         (Fin.cast (pmTotalLen_eq m) ⟨a.val, by unfold pmTotalLen; omega⟩)) =
         pmEncodeAlice m x := funext fun a => by
@@ -2015,7 +1979,7 @@ theorem exists_thrOfPolyThrGate_ombPattern (m : ℕ) :
   congr 1
   funext idx
   rw [hbeval idx z, hlit_eval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-  dsimp only [pmDecodeAlice, pmDecodeBob, posA, posV0, posV1, posW]
+  dsimp only [posA, posV0, posV1, posW]
   have hsel (b0 b1 : Bool) (a' : Fin 4) :
       (b0 = a'.val.testBit 0 ∧ b1 = a'.val.testBit 1) ↔
         (⟨b0.toNat + 2 * b1.toNat, by cases b0 <;> cases b1 <;> decide⟩ : Fin 4) = a' := by
@@ -2043,11 +2007,6 @@ private theorem ombParamLen_inj {r₁ r₂ : ℕ}
   · exact absurd hcube (Nat.pow_lt_pow_left hlt (by decide)).ne
   · exact heq
   · exact absurd hcube (Nat.pow_lt_pow_left hgt (by decide)).ne'
-
-private theorem mem_ofSlices_ofFn {s : ∀ n, BitString n → Bool} {n : ℕ} (x : BitString n) :
-    List.ofFn x ∈ (Language.ofSlices s : Language Bool) ↔ s n x = true := by
-  rw [← Language.slice_ofSlices s n]
-  simp [Language.slice]
 
 private theorem ombPatternSlice_at {r : ℕ} (hr : 2 ≤ r)
     (z : BitString (pmTotalLen (ombParamLen r))) :
@@ -2091,7 +2050,7 @@ theorem ombPatternLang_mem_thrOfPolyThrClass :
       rw [hbot_eq]
       exact hbot.trans (Nat.le_add_left 4 (2 * n))
     · change List.ofFn x ∈ (Language.ofSlices ombPatternSlice : Language Bool) ↔ _
-      rw [mem_ofSlices_ofFn]
+      rw [Language.ofFn_mem_ofSlices]
       simp only [ombPatternSlice, h, ↓reduceDIte]
       have hce : C'.eval x = C.eval (fun i => x (Fin.cast hspec.2 i)) := by
         simp only [ThrOfPolyThrGate.eval, C']
@@ -2115,7 +2074,7 @@ theorem ombPatternLang_mem_thrOfPolyThrClass :
     }
     refine ⟨C0, Nat.zero_le _, by simp [C0, ThrOfPolyThrGate.maxBottomWeightL1], fun x => ?_⟩
     change List.ofFn x ∈ (Language.ofSlices ombPatternSlice : Language Bool) ↔ _
-    rw [mem_ofSlices_ofFn]
+    rw [Language.ofFn_mem_ofSlices]
     simp only [ombPatternSlice, h, ↓reduceDIte, ThrOfPolyThrGate.eval, C0, ltfEval,
       univ_eq_empty, sum_empty]
     norm_num
@@ -2141,7 +2100,7 @@ theorem ombPatternLang_notMem_majOfThrClass :
     intro z
     rw [Bool.eq_iff_iff, ← heval z]
     change List.ofFn z ∈ (Language.ofSlices ombPatternSlice : Language Bool) ↔ _
-    rw [mem_ofSlices_ofFn, ombPatternSlice_at (by omega) z]
+    rw [Language.ofFn_mem_ofSlices, ombPatternSlice_at (by omega) z]
   have hlb := two_pow_le_majOfThr_ombPattern C hcomp
   have hub : ((C.topWeightL1 : ℝ) + 1) * (104 * (r : ℝ) ^ 3 + 5) < (2 : ℝ) ^ r := by
     have hnat : (C.topWeightL1 + 1) * (104 * r ^ 3 + 5) < 2 ^ r :=
@@ -3244,7 +3203,7 @@ theorem dlEqLang_mem_realThrDepth_two :
     rw [Subsingleton.elim o 0, single_apply]
     change C.eval interpretation x 0 =
       decide (List.ofFn x ∈ (Language.ofSlices dlEqSlice : Language Bool))
-    rw [Bool.eq_iff_iff, decide_eq_true_iff, mem_ofSlices_ofFn, hC x]
+    rw [Bool.eq_iff_iff, decide_eq_true_iff, Language.ofFn_mem_ofSlices, hC x]
   by_cases h : ∃ t : ℕ, dlEqTotalLen t = n
   · let t := Nat.find h
     have hspec : dlEqBlocks t * dlEqWidth t + dlEqBlocks t * dlEqWidth t = n := Nat.find_spec h
@@ -3302,7 +3261,7 @@ theorem dlEqLang_notMem_thrOfSymClass : (dlEqLang : Set (List Bool)) ∉ ThrOfSy
       C.eval (Fin.append x y) = dlEqFlat m k (Fin.append x y) := by
     rw [Bool.eq_iff_iff, ← heval (Fin.append x y)]
     change List.ofFn (Fin.append x y) ∈ (Language.ofSlices dlEqSlice : Language Bool) ↔ _
-    rw [mem_ofSlices_ofFn]
+    rw [Language.ofFn_mem_ofSlices]
     change dlEqSlice (dlEqTotalLen t) (Fin.append x y) = true ↔ _
     rw [dlEqSlice_at t (Fin.append x y)]
   have hsr_ub : signRank (fun x y : BitString (m * k) => dlEqFlat m k (Fin.append x y)) ≤
@@ -3346,39 +3305,6 @@ theorem thrOfPolyThrClass_ssubset_realThrDepth_two :
   Set.ssubset_iff_subset_ne.mpr ⟨thrOfPolyThrClass_subset_realThrDepth_two, fun h =>
     dlEqLang_notMem_thrOfSymClass
       (thrOfPolyThrClass_subset_thrOfSymClass (h.symm ▸ dlEqLang_mem_realThrDepth_two))⟩
-
-/-- **Complete unconditional depth-2 threshold weight hierarchy and `PP^{cc} ⊂ UPP^{cc}`**:
-unifies the canonical depth-2 collapse (`MajDepth 2 = MajOfMajClass = MajOfThrClass`), the
-Hansen–Podolskii exact-threshold collapse (`MajOfEthrClass = MajOfMajClass`,
-`OrOfEmajClass ⊆ MajOfMajClass`), the Beigel / Buhrman–Vereshchagin–de Wolf / Sherstov strict
-separation `MajOfThrClass ⊂ ThrOfPolyThrClass`, the Chattopadhyay–Mande strict separation
-`ThrOfPolyThrClass ⊂ ConstDepthAt WeightedThreshold.interpretation 2` (and
-`¬ ConstDepthAt WeightedThreshold.interpretation 2 ⊆ ThrOfSymClass`), and the communication
-separation `PP^{cc} ⊂ UPP^{cc}`
-[BabaiFranklSimon1986], [GoldmannHastadRazborov1992], [Beigel1994], [Hofmeister1996],
-[BuhrmanVereshchaginDeWolf2007], [Sherstov2007], [Sherstov2011PatternMatrix], [HansenPodolskii2010],
-[ChattopadhyayMande2018]. -/
-theorem depthTwoThresholdHierarchy :
-    (MajDepth 2 : Set (Set (List Bool))) = MajOfMajClass ∧
-    MajOfMajClass = MajOfThrClass ∧
-    MajOfEthrClass = MajOfMajClass ∧
-    OrOfEmajClass ⊆ MajOfMajClass ∧
-    MajOfThrClass ⊂ ThrOfPolyThrClass ∧
-    ThrOfPolyThrClass ⊆ ThrOfSymClass ∧
-    ThrOfPolyThrClass ⊂
-      (ConstDepthAt WeightedThreshold.interpretation 2 : Set (Set (List Bool))) ∧
-    ¬ (ConstDepthAt WeightedThreshold.interpretation 2 : Set (Set (List Bool))) ⊆
-        ThrOfSymClass ∧
-    Communication.PPCC ⊂ Communication.UPPCC :=
-  ⟨majDepth_two_eq_majOfMajClass,
-   majOfThrClass_eq_majOfMajClass.symm,
-   majOfEthrClass_eq_majOfMajClass,
-   orOfEmajClass_subset_majOfMajClass,
-   majOfThrClass_ssubset_thrOfPolyThrClass,
-   thrOfPolyThrClass_subset_thrOfSymClass,
-   thrOfPolyThrClass_ssubset_realThrDepth_two,
-   realThrDepth_two_not_subset_thrOfSymClass,
-   Communication.PPCC_ssubset_UPPCC⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold
 
