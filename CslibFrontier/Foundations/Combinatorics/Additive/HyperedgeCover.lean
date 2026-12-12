@@ -131,7 +131,7 @@ private theorem edge_range [Nonempty J] (z : E → Z) (edge : E → J ↪ I) (P 
 
 /-- Let each label's edges be disjoint, with distinct supports across labels. Prescribe at
 each edge `e` a cylinder restricting only block `z e` to the range of `P e`. Within a label,
-any two block images must span. Each cylinder has the size of the input tuple space, and
+any two block images must span. Each cylinder is at most as large as the input tuple space, and
 the free factor `Y` must accommodate the tuples with a zero coordinate.
 
 There is one linear map per vertex such that the sums along all but a `2 / (|K| - 1)`
@@ -142,7 +142,7 @@ public theorem exists_hyperedge_cover
     (hmatch : ∀ e f, z e = z f → ∀ i, i ∈ Set.range (edge e) → i ∈ Set.range (edge f) → e = f)
     (hsep : ∀ e f, Set.range (edge e) ⊆ Set.range (edge f) → z e = z f)
     (hspan : ∀ e f, z e = z f → e ≠ f → ∀ b, ∃ u v, P e u + P f v = b)
-    (hsize : ∀ e, Nat.card {v : Y × (Z → B) // v.2 (z e) ∈ (P e).range} = Nat.card (J → X))
+    (hsize : ∀ e, Nat.card {v : Y × (Z → B) // v.2 (z e) ∈ (P e).range} ≤ Nat.card (J → X))
     (hfree : Nat.card {x : J → X // ∃ j, x j = 0} ≤ Nat.card Y) :
     ∃ A : I → X →ₗ[K] Y × (Z → B), Nat.card {e : E //
       Set.range (fun x : J → X => ∑ j, A (edge e j) (x j)) ≠
@@ -155,7 +155,7 @@ public theorem exists_hyperedge_cover
     · apply Set.Finite.eq_of_subset_of_card_le (Set.toFinite _)
       · rintro _ ⟨x, rfl⟩
         exact ⟨0, by simp⟩
-      · exact (hsize e).le.trans (Nat.card_unique.le.trans Nat.card_pos)
+      · exact (hsize e).trans (Nat.card_unique.le.trans Nat.card_pos)
     · exact edge_range z edge P hmatch hsep hspan e
   have hbig (i : I) : Nat.card {x : J → X // ∃ j, x j = 0} ≤ Nat.card (M i).range := by
     refine hfree.trans (Nat.card_le_card_of_injective
