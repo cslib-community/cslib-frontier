@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -336,19 +336,12 @@ private theorem measurable_runStochastic_last_value [Finite ι] {t : ℕ}
       Set.indicator ({X | pol.choose (runStochastic pol X t) = a} ∩
         {X | pullCount (runStochastic pol X t) a = s.val}) (fun X => X (a, s)) X =
         if a₀ = a ∧ s₀ = s.val then X (a, s) else 0 := by
-    by_cases h : a₀ = a ∧ s₀ = s.val
-    · have hmem : X ∈ {X | pol.choose (runStochastic pol X t) = a} ∩
-          {X | pullCount (runStochastic pol X t) a = s.val} := by
-        refine ⟨h.1, ?_⟩
-        change pullCount (runStochastic pol X t) a = s.val
-        rw [← h.1]
-        exact h.2
-      rw [ite_eq_left h, Set.indicator_of_mem hmem]
-    · rw [ite_eq_right h, Set.indicator_of_notMem]
-      rintro ⟨ha, hs⟩
-      exact h ⟨ha, by
-        dsimp only [a₀, s₀]
-        rwa [ha]⟩
+    have hiff : (pol.choose (runStochastic pol X t) = a ∧
+        pullCount (runStochastic pol X t) a = s.val) ↔ (a₀ = a ∧ s₀ = s.val) := by
+      by_cases ha : a₀ = a
+      · simp [a₀, s₀, ha]
+      · simp [a₀, ha]
+    simp only [Set.indicator_apply, Set.mem_inter_iff, Set.mem_ofPred_eq, hiff]
   simp_rw [hind]
   split_ifs with hs₀
   · rw [sum_eq_single a₀

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -263,19 +263,18 @@ private theorem exp3GammaWeight_append_div_le [Nonempty ι] {γ : ℝ} (hγ0 : 0
           ≤ (γ / K) * (1 / (γ / K)) := by gcongr
         _ = 1 := by field_simp
     · simp
-  have hexp := exp_le_one_add_add_exp_one_sub_two_mul_sq hx0 hx1
-  have hw_le_p := exp3GammaWeight_div_le_prob_div hγ0 hγ1 hist j
   have he2 : 0 ≤ exp 1 - 2 := by linarith [add_one_le_exp (1 : ℝ)]
-  have hnonneg_quad : 0 ≤ x + (exp 1 - 2) * x ^ 2 := by positivity
-  have hw0 : 0 ≤ exp3GammaWeight γ hist j / W :=
-    div_nonneg (exp3GammaWeight_pos γ hist j).le hW.le
+  have hquad : 0 ≤ x + (exp 1 - 2) * x ^ 2 := by positivity
   calc (exp3GammaWeight γ hist j / W) * exp x
       ≤ (exp3GammaWeight γ hist j / W) * (1 + (x + (exp 1 - 2) * x ^ 2)) :=
-        mul_le_mul_of_nonneg_left (by linarith) hw0
+        mul_le_mul_of_nonneg_left (by linarith [exp_le_one_add_add_exp_one_sub_two_mul_sq hx0 hx1])
+          (div_nonneg (exp3GammaWeight_pos γ hist j).le hW.le)
     _ = (exp3GammaWeight γ hist j / W) +
           (exp3GammaWeight γ hist j / W) * (x + (exp 1 - 2) * x ^ 2) := by ring
     _ ≤ (exp3GammaWeight γ hist j / W) +
-          (exp3GammaProb γ hist j / (1 - γ)) * (x + (exp 1 - 2) * x ^ 2) := by gcongr
+          (exp3GammaProb γ hist j / (1 - γ)) * (x + (exp 1 - 2) * x ^ 2) :=
+        add_le_add le_rfl (mul_le_mul_of_nonneg_right
+          (exp3GammaWeight_div_le_prob_div hγ0 hγ1 hist j) hquad)
 
 private theorem exp3Gamma_log_sum_weight_step_le [Nonempty ι] {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1)
     {g : ℕ → ι → ℝ} {T : ℕ} (hg : ∀ s < T, ∀ a, g s a ∈ Set.Icc (0 : ℝ) 1)
@@ -293,47 +292,32 @@ private theorem exp3Gamma_log_sum_weight_step_le [Nonempty ι] {γ : ℝ} (hγ0 
   change log (∑ j, exp3GammaWeight γ (hist ++ [step]) j) - log (∑ j, exp3GammaWeight γ hist j) ≤ _
   set W := ∑ k, exp3GammaWeight γ hist k
   have hW : 0 < W := sum_exp3GammaWeight_pos γ hist
-  have hW1 : 0 < ∑ j, exp3GammaWeight γ (hist ++ [step]) j :=
-    sum_exp3GammaWeight_pos γ (hist ++ [step])
-  rw [← log_div hW1.ne' hW.ne']
-  have hratio : (∑ j, exp3GammaWeight γ (hist ++ [step]) j) / W ≤
+  have hW1 : 0 < ∑ j, exp3GammaWeight γ (hist ++ [step]) j := sum_exp3GammaWeight_pos γ _
+  have hp_ne : exp3GammaProb γ hist step.arm ≠ 0 := (exp3GammaProb_pos_of_pos hγ0 hist step.arm).ne'
+  have hsum : (∑ j, exp3GammaWeight γ (hist ++ [step]) j) / W ≤
       1 + ((γ / K) / (1 - γ)) * g t (traj t) +
         ((exp 1 - 2) * (γ / K) ^ 2 / (1 - γ)) *
           (g t (traj t) ^ 2 / exp3GammaProb γ hist (traj t)) := by
     rw [sum_div]
-    calc ∑ j, exp3GammaWeight γ (hist ++ [step]) j / W
-        ≤ ∑ j, (exp3GammaWeight γ hist j / W +
-            (exp3GammaProb γ hist j / (1 - γ)) *
-              ((γ / K) * importanceWeightedEst (exp3GammaProb γ hist) step j +
-                (exp 1 - 2) *
-                  ((γ / K) * importanceWeightedEst (exp3GammaProb γ hist) step j) ^ 2)) :=
-          sum_le_sum fun j _ =>
-            exp3GammaWeight_append_div_le hγ0 hγ1 hist (hg t t.isLt (traj t)) j
-      _ = 1 + ((γ / K) / (1 - γ)) * g t (traj t) +
-            ((exp 1 - 2) * (γ / K) ^ 2 / (1 - γ)) *
-              (g t (traj t) ^ 2 / exp3GammaProb γ hist (traj t)) := by
-          simp only [sum_add_distrib, ← sum_div]
-          have hWW : (∑ j, exp3GammaWeight γ hist j) / W = 1 := div_self hW.ne'
-          have hp_ne : exp3GammaProb γ hist step.arm ≠ 0 :=
-            (exp3GammaProb_pos_of_pos hγ0 hist step.arm).ne'
-          have hlin : (∑ j, (exp3GammaProb γ hist j / (1 - γ)) *
-              ((γ / K) * importanceWeightedEst (exp3GammaProb γ hist) step j +
-                (exp 1 - 2) *
-                  ((γ / K) * importanceWeightedEst (exp3GammaProb γ hist) step j) ^ 2)) =
-              ((γ / K) / (1 - γ)) *
-                (∑ j, exp3GammaProb γ hist j *
-                  importanceWeightedEst (exp3GammaProb γ hist) step j) +
-              ((exp 1 - 2) * (γ / K) ^ 2 / (1 - γ)) *
-                (∑ j, exp3GammaProb γ hist j *
-                  importanceWeightedEst (exp3GammaProb γ hist) step j ^ 2) := by
-            rw [mul_sum, mul_sum, ← sum_add_distrib]
-            exact sum_congr rfl fun j _ => by ring
-          rw [hWW, hlin, sum_mul_importanceWeightedEst hp_ne,
-            sum_mul_sq_importanceWeightedEst hp_ne]
-          dsimp only [step]
-          ring
-  have hlog := (log_le_sub_one_of_pos (div_pos hW1 hW)).trans (sub_le_sub_right hratio 1)
-  linarith
+    refine (sum_le_sum fun j _ =>
+      exp3GammaWeight_append_div_le hγ0 hγ1 hist (hg t t.isLt (traj t)) j).trans_eq ?_
+    rw [sum_add_distrib, ← sum_div, div_self hW.ne']
+    have hlin : (∑ j, (exp3GammaProb γ hist j / (1 - γ)) *
+        ((γ / K) * importanceWeightedEst (exp3GammaProb γ hist) step j +
+          (exp 1 - 2) *
+            ((γ / K) * importanceWeightedEst (exp3GammaProb γ hist) step j) ^ 2)) =
+        ((γ / K) / (1 - γ)) *
+          (∑ j, exp3GammaProb γ hist j * importanceWeightedEst (exp3GammaProb γ hist) step j) +
+        ((exp 1 - 2) * (γ / K) ^ 2 / (1 - γ)) *
+          (∑ j, exp3GammaProb γ hist j *
+            importanceWeightedEst (exp3GammaProb γ hist) step j ^ 2) := by
+      rw [mul_sum, mul_sum, ← sum_add_distrib]
+      exact sum_congr rfl fun j _ => by ring
+    rw [hlin, sum_mul_importanceWeightedEst hp_ne, sum_mul_sq_importanceWeightedEst hp_ne]
+    dsimp only [step]
+    ring
+  rw [← log_div hW1.ne' hW.ne']
+  linarith [log_le_sub_one_of_pos (div_pos hW1 hW)]
 
 private theorem exp3Gamma_tel_log_sum_weight (γ : ℝ) (g : ℕ → ι → ℝ) (T : ℕ)
     (traj : Fin T → ι) :
@@ -502,49 +486,20 @@ noncomputable def exp3GammaRate (K T : ℕ) : ℝ :=
   if K ≤ 1 ∨ T = 0 then 1 else min 1 √(K * log K / ((exp 1 - 1) * T))
 
 private theorem exp3Gamma_rewardRegret_one_le_sqrt_of_lt [Nonempty ι] {g : ℕ → ι → ℝ} (T : ℕ)
-    (hg : ∀ s < T, ∀ a, g s a ∈ Set.Icc (0 : ℝ) 1) (hT : 0 < T)
-    (hGmax_le_T : bestCumReward g T ≤ T)
-    (hgt1 : 1 < √((Fintype.card ι : ℝ) * log (Fintype.card ι) / ((exp 1 - 1) * T))) :
+    (hg : ∀ s < T, ∀ a, g s a ∈ Set.Icc (0 : ℝ) 1) (hTr : (0 : ℝ) < T)
+    (hGmax_le_T : bestCumReward g T ≤ T) (he1 : 1 < exp 1 - 1)
+    (heT_lt : (exp 1 - 1) * T < Fintype.card ι * log (Fintype.card ι)) :
     obliviousRewardRegret (exp3GammaPolicy 1) g T ≤
       2 * √((exp 1 - 1) * T * Fintype.card ι * log (Fintype.card ι)) := by
-  set K : ℕ := Fintype.card ι
-  have he1 : 1 < exp 1 - 1 := by
-    have hq := quadratic_le_exp_of_nonneg (zero_le_one : (0 : ℝ) ≤ 1)
-    linarith
   have he0 : 0 < exp 1 - 1 := by linarith
-  have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have hK : 0 < (K : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hlogK : 0 ≤ log (K : ℝ) :=
-    log_nonneg (by exact_mod_cast Nat.one_le_iff_ne_zero.mpr Fintype.card_ne_zero)
-  have hKL_nonneg : 0 ≤ (K : ℝ) * log K := mul_nonneg hK.le hlogK
-  set γ₀ := √((K : ℝ) * log K / ((exp 1 - 1) * T))
-  have hγ₀_pos : 0 < γ₀ := lt_trans zero_lt_one hgt1
-  have h1_lt_div : 1 < (K : ℝ) * log K / ((exp 1 - 1) * T) := by
-    have hsq := mul_lt_mul_of_pos_left hgt1 hγ₀_pos
-    have hself : γ₀ * γ₀ = (K : ℝ) * log K / ((exp 1 - 1) * T) :=
-      mul_self_sqrt (div_nonneg hKL_nonneg (by positivity))
-    linarith
-  have heT_lt : (exp 1 - 1) * T < K * log K := by
-    linarith [(lt_div_iff₀ (mul_pos he0 hTr)).mp h1_lt_div]
   have hreg_le_T : obliviousRewardRegret (exp3GammaPolicy 1) g T ≤ T := by
     rw [obliviousRewardRegret_def]
-    have hE0 : 0 ≤ expectedTotal (exp3GammaPolicy 1) g T :=
-      expectedTotal_nonneg _ fun t ht a => (hg t ht a).1
-    linarith
-  refine hreg_le_T.trans ?_
-  have hT_sq : (T : ℝ) ^ 2 ≤ (2 * √((exp 1 - 1) * T * K * log K)) ^ 2 := by
-    rw [mul_pow, sq_sqrt (by positivity), show (2 : ℝ) ^ 2 = 4 by norm_num]
-    have h1 : (T : ℝ) ≤ (exp 1 - 1) * T := le_mul_of_one_le_left hTr.le he1.le
-    have h1sq : (T : ℝ) ^ 2 ≤ ((exp 1 - 1) * T) ^ 2 := pow_le_pow_left₀ hTr.le h1 2
-    have h2 : ((exp 1 - 1) * T) ^ 2 ≤ (exp 1 - 1) * T * K * log K := by
-      calc ((exp 1 - 1) * T) ^ 2
-          = ((exp 1 - 1) * T) * ((exp 1 - 1) * T) := sq _
-        _ ≤ ((exp 1 - 1) * T) * (K * log K) :=
-            mul_le_mul_of_nonneg_left heT_lt.le (mul_pos he0 hTr).le
-        _ = (exp 1 - 1) * T * K * log K := by ring
-    have hpos_prod : 0 ≤ (exp 1 - 1) * T * K * log K := by positivity
-    linarith
-  exact le_of_sq_le_sq hT_sq (by positivity)
+    linarith [expectedTotal_nonneg (exp3GammaPolicy (ι := ι) 1) fun t ht a => (hg t ht a).1]
+  refine hreg_le_T.trans (le_of_sq_le_sq ?_ (by positivity))
+  rw [mul_pow, sq_sqrt (by positivity)]
+  have h1sq := pow_le_pow_left₀ hTr.le (le_mul_of_one_le_left hTr.le he1.le) 2
+  have h2 := mul_le_mul_of_nonneg_left heT_lt.le (mul_pos he0 hTr).le
+  nlinarith
 
 /-- **Tuned expected weak regret of `Exp3`** ([AuerCesaBianchiFreundSchapire2002, Corollary 3.2],
 locator not re-verified against primary PDF): for `[0, 1]` rewards `g` and any horizon `T : ℕ`,
@@ -555,45 +510,39 @@ theorem exp3Gamma_rewardRegret_le_sqrt [Nonempty ι] {g : ℕ → ι → ℝ} (T
     obliviousRewardRegret (exp3GammaPolicy (exp3GammaRate (Fintype.card ι) T)) g T ≤
       2 * √((exp 1 - 1) * T * Fintype.card ι * log (Fintype.card ι)) := by
   set K := Fintype.card ι with hKdef
-  have he0 : 0 < exp 1 - 1 := by
-    have hq := quadratic_le_exp_of_nonneg (zero_le_one : (0 : ℝ) ≤ 1)
-    linarith
+  have he1 : 1 < exp 1 - 1 := by linarith [quadratic_le_exp_of_nonneg (zero_le_one : (0 : ℝ) ≤ 1)]
+  have he0 : 0 < exp 1 - 1 := by linarith
   rcases Nat.eq_zero_or_pos T with rfl | hT
   · simp [obliviousRewardRegret_def, bestCumReward_def]
   by_cases hK : K ≤ 1
   · have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp hK
     refine le_trans ?_ (mul_nonneg zero_le_two (sqrt_nonneg _))
     rw [obliviousRewardRegret_def, bestCumReward_def, sub_nonpos, Finset.sup'_le_iff]
-    intro i _
-    rw [expectedTotal_eq_sum_of_subsingleton _ g T i]
-  · have hK2 : 2 ≤ K := by omega
-    have hKL : 0 < (K : ℝ) * log K := mul_pos (by positivity) (log_pos (by exact_mod_cast hK2))
+    exact fun i _ => by rw [expectedTotal_eq_sum_of_subsingleton _ g T i]
+  · have hKL : 0 < (K : ℝ) * log K :=
+      mul_pos (by positivity) (log_pos (by exact_mod_cast (by omega : 2 ≤ K)))
     have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
     have hGmax_le_T : bestCumReward g T ≤ T := by
       rw [bestCumReward_def, Finset.sup'_le_iff]
-      intro i _
-      calc ∑ t ∈ range T, g t i
-          ≤ ∑ _t ∈ range T, (1 : ℝ) := sum_le_sum fun t ht => (hg t (mem_range.mp ht) i).2
-        _ = T := by simp
-    have hrate : exp3GammaRate K T = min 1 √((K : ℝ) * log K / ((exp 1 - 1) * T)) := by
-      have hnot : ¬ (K ≤ 1 ∨ T = 0) := by omega
-      simp [exp3GammaRate, hnot]
-    rw [hrate]
-    set γ₀ := √((K : ℝ) * log K / ((exp 1 - 1) * T)) with hγ₀def
+      exact fun i _ => (sum_le_sum fun t ht => (hg t (mem_range.mp ht) i).2).trans_eq (by simp)
+    have hnot : ¬ (K ≤ 1 ∨ T = 0) := by omega
+    rw [exp3GammaRate]
+    split_ifs
+    set γ₀ := √((K : ℝ) * log K / ((exp 1 - 1) * T))
     have hγ₀_pos : 0 < γ₀ := sqrt_pos.mpr (div_pos hKL (mul_pos he0 hTr))
     by_cases hle1 : γ₀ ≤ 1
     · rw [min_eq_right hle1]
       refine (exp3Gamma_rewardRegret_le hγ₀_pos hle1 T hg).trans ?_
-      rw [← hKdef]
-      have hGterm : (exp 1 - 1) * γ₀ * bestCumReward g T ≤ (exp 1 - 1) * γ₀ * T :=
-        mul_le_mul_of_nonneg_left hGmax_le_T (by positivity)
       have hbal := mul_add_div_eq_two_mul_sqrt (mul_pos he0 hTr) hKL
       rw [show γ₀ * ((exp 1 - 1) * T) = (exp 1 - 1) * γ₀ * T by ring,
         show ((exp 1 - 1) * T) * (K * log K) = (exp 1 - 1) * T * K * log K by ring] at hbal
-      linarith
+      linarith [mul_le_mul_of_nonneg_left hGmax_le_T (by positivity : 0 ≤ (exp 1 - 1) * γ₀)]
     · push Not at hle1
       rw [min_eq_left hle1.le]
-      exact exp3Gamma_rewardRegret_one_le_sqrt_of_lt T hg hT hGmax_le_T hle1
+      have heT_lt : (exp 1 - 1) * T < (Fintype.card ι : ℝ) * log (Fintype.card ι) := by
+        rw [← one_lt_div (mul_pos he0 hTr), ← hKdef]
+        nlinarith [sq_sqrt (by positivity : 0 ≤ (K : ℝ) * log K / ((exp 1 - 1) * T))]
+      exact exp3Gamma_rewardRegret_one_le_sqrt_of_lt T hg hTr hGmax_le_T he1 heT_lt
 
 end RewardEXP3
 

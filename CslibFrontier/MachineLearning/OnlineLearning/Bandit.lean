@@ -341,16 +341,6 @@ theorem mabPlay_expected_loss_le [DecidableEq ι] [Nonempty ι] {m K T : ℕ} {�
 
 /-! ### Block-count choice and Theorem 4.17 -/
 
-private theorem rpow_two_thirds_cube {x : ℝ} (hx : 0 ≤ x) :
-    (x ^ ((2 : ℝ) / 3)) ^ 3 = x ^ 2 := by
-  rw [← rpow_natCast, ← rpow_mul hx]
-  norm_num
-
-private theorem rpow_one_third_cube {x : ℝ} (hx : 0 ≤ x) :
-    (x ^ ((1 : ℝ) / 3)) ^ 3 = x := by
-  rw [← rpow_natCast, ← rpow_mul hx]
-  norm_num
-
 /-- Block count `K = ⌊(T / N)^{2/3}⌋` of [BlumMansour2007AGT, §4.6, p. 96]. -/
 noncomputable def mabBlockCount (N T : ℕ) : ℕ :=
   ⌊((T : ℝ) / N) ^ ((2 : ℝ) / 3)⌋₊
@@ -380,83 +370,27 @@ theorem mabBlockCount_mul_mabBlockLen_le (N T : ℕ) :
 theorem le_mabBlockLen {N T : ℕ} (hN : 0 < N) (hT : N ≤ T) : N ≤ mabBlockLen N T := by
   rw [mabBlockLen_def, Nat.le_div_iff_mul_le (mabBlockCount_pos hN hT)]
   have hNr : (0 : ℝ) < N := Nat.cast_pos.mpr hN
-  have hTr : (0 : ℝ) ≤ T := Nat.cast_nonneg T
-  set x : ℝ := ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
-  have hK_le : (mabBlockCount N T : ℝ) ≤ x := Nat.floor_le (by positivity)
-  have hNx_le : (N : ℝ) * x ≤ T := by
-    have hfield : (N : ℝ) ^ 3 * ((T : ℝ) / N) ^ 2 = (T : ℝ) ^ 2 * N := by field_simp
-    rw [← pow_le_pow_iff_left₀ (by positivity) hTr (Nat.succ_ne_zero 2), mul_pow,
-      rpow_two_thirds_cube (by positivity), hfield]
-    nlinarith [sq_nonneg (T : ℝ), (by exact_mod_cast hT : (N : ℝ) ≤ T)]
+  have hTpos : (0 : ℝ) < T := Nat.cast_pos.mpr (by omega)
+  have hK_le : (mabBlockCount N T : ℝ) ≤ ((T : ℝ) / N) ^ ((2 : ℝ) / 3) :=
+    Nat.floor_le (by positivity)
+  have hNx_le : (N : ℝ) * ((T : ℝ) / N) ^ ((2 : ℝ) / 3) ≤ T := by
+    calc (N : ℝ) * ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
+        = (T : ℝ) ^ ((2 : ℝ) / 3) * ((N : ℝ) ^ (1 : ℝ) * (N : ℝ) ^ (-((2 : ℝ) / 3))) := by
+          rw [div_rpow hTpos.le hNr.le, rpow_neg hNr.le, rpow_one]
+          ring
+      _ = (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3) := by
+          rw [← rpow_add hNr]
+          norm_num
+      _ ≤ (T : ℝ) ^ ((2 : ℝ) / 3) * (T : ℝ) ^ ((1 : ℝ) / 3) :=
+          mul_le_mul_of_nonneg_left
+            (rpow_le_rpow hNr.le (by exact_mod_cast hT) (by norm_num)) (by positivity)
+      _ = T := by
+          rw [← rpow_add hTpos]
+          norm_num
   exact_mod_cast (mul_le_mul_of_nonneg_left hK_le hNr.le).trans hNx_le
 
 theorem mabBlockLen_pos {N T : ℕ} (hN : 0 < N) (hT : N ≤ T) : 0 < mabBlockLen N T :=
   lt_of_lt_of_le hN (le_mabBlockLen hN hT)
-
-private theorem mabPlay_rpow_identities {N T : ℝ} (hNpos : 0 < N) (hTpos : 0 < T) :
-    let x : ℝ := (T / N) ^ ((2 : ℝ) / 3)
-    let B : ℝ := T ^ ((2 : ℝ) / 3) * N ^ ((1 : ℝ) / 3)
-    N * x = B ∧ T / √x = B := by
-  intro x B
-  have hB_nn : 0 ≤ B := by positivity
-  have hx_pos : 0 < x := rpow_pos_of_pos (div_pos hTpos hNpos) _
-  have hB_cube : B ^ 3 = T ^ 2 * N := by
-    dsimp only [B]
-    rw [mul_pow, rpow_two_thirds_cube hTpos.le, rpow_one_third_cube hNpos.le]
-  refine ⟨?_, ?_⟩
-  · refine (pow_left_inj₀ (by positivity) hB_nn (by decide : 3 ≠ 0)).mp ?_
-    rw [mul_pow, rpow_two_thirds_cube (div_nonneg hTpos.le hNpos.le), hB_cube]
-    field_simp
-  · have hx6 : (√x) ^ 6 = x ^ 3 := (pow_mul (√x) 2 3).trans (by rw [sq_sqrt hx_pos.le])
-    refine (pow_left_inj₀ (by positivity) hB_nn (by decide : 6 ≠ 0)).mp ?_
-    rw [div_pow, hx6, rpow_two_thirds_cube (div_nonneg hTpos.le hNpos.le), pow_mul B 3 2, hB_cube]
-    field_simp
-
-private theorem mabPlay_two_thirds_exploit_le {N T : ℕ} (hN : 2 ≤ N) (hT : N ≤ T) {C : ℝ}
-    (hC : 0 ≤ C) :
-    let K := mabBlockCount N T
-    let m := mabBlockLen N T
-    let B : ℝ := (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3)
-    (m : ℝ) * (C * √((K : ℝ) * log N)) ≤ C * √2 * √(log N) * B := by
-  intro K m B
-  have hN_pos : 0 < N := by omega
-  have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr hN_pos
-  have hTpos : (0 : ℝ) < T := Nat.cast_pos.mpr (by omega)
-  have hK_pos : 0 < K := mabBlockCount_pos hN_pos hT
-  have hKr_pos : (0 : ℝ) < K := Nat.cast_pos.mpr hK_pos
-  have hKm : K * m ≤ T := mabBlockCount_mul_mabBlockLen_le N T
-  set x : ℝ := ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
-  have hx_pos : 0 < x := rpow_pos_of_pos (div_pos hTpos hNpos) _
-  have hx_half_le_K : x / 2 ≤ (K : ℝ) := by
-    have h1 : (1 : ℝ) ≤ K := Nat.one_le_cast.mpr hK_pos
-    have hlt : x < (K : ℝ) + 1 := Nat.lt_floor_add_one x
-    rcases lt_or_ge x 2 with hx2 | hx2 <;> linarith
-  have hm_le : (m : ℝ) ≤ (T : ℝ) / K :=
-    (le_div_iff₀ hKr_pos).mpr (by exact_mod_cast mul_comm K m ▸ hKm)
-  have hsqrtK : 0 < √(K : ℝ) := sqrt_pos.mpr hKr_pos
-  have hinv : 1 / √(K : ℝ) ≤ √2 / √x := by
-    rw [div_le_div_iff₀ hsqrtK (sqrt_pos.mpr hx_pos), one_mul]
-    calc √x = √(2 * (x / 2)) := congrArg Real.sqrt (by ring)
-      _ = √2 * √(x / 2) := sqrt_mul (by norm_num) _
-      _ ≤ √2 * √(K : ℝ) := mul_le_mul_of_nonneg_left (sqrt_le_sqrt hx_half_le_K) (sqrt_nonneg _)
-  have hT_div_eq := (mabPlay_rpow_identities hNpos hTpos).2
-  have hcore : (m : ℝ) * √((K : ℝ) * log N) ≤ √2 * √(log N) * B := by
-    calc (m : ℝ) * √((K : ℝ) * log N)
-        ≤ ((T : ℝ) / K) * (√(K : ℝ) * √(log N)) := by
-          rw [← sqrt_mul hKr_pos.le]
-          gcongr
-      _ = (T : ℝ) * √(log N) * (1 / √(K : ℝ)) := by
-          field_simp [hsqrtK.ne']
-          rw [sq_sqrt hKr_pos.le]
-      _ ≤ (T : ℝ) * √(log N) * (√2 / √x) := by gcongr
-      _ = √2 * √(log N) * B := by
-          dsimp only [x, B]
-          rw [← hT_div_eq]
-          ring
-  calc (m : ℝ) * (C * √((K : ℝ) * log N))
-      = C * ((m : ℝ) * √((K : ℝ) * log N)) := by ring
-    _ ≤ C * (√2 * √(log N) * B) := mul_le_mul_of_nonneg_left hcore hC
-    _ = C * √2 * √(log N) * B := by ring
 
 private theorem mabPlay_two_thirds_arith_le {N T : ℕ} (hN : 2 ≤ N) (hT : N ≤ T) {C : ℝ}
     (hC : 0 ≤ C) :
@@ -465,44 +399,63 @@ private theorem mabPlay_two_thirds_arith_le {N T : ℕ} (hN : 2 ≤ N) (hT : N �
     (N : ℝ) * K + ((T - K * m : ℕ) : ℝ) + (m : ℝ) * (C * √((K : ℝ) * log N)) ≤
       (3 + 2 * C) * (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3) * log N := by
   intro K m
-  have hN_pos : 0 < N := by omega
   have hNr : (2 : ℝ) ≤ N := by exact_mod_cast hN
   have hNpos : (0 : ℝ) < N := by linarith
-  have hL : 0 < log (N : ℝ) := log_pos (by linarith)
   have hTpos : (0 : ℝ) < T := Nat.cast_pos.mpr (by omega)
-  have hK_pos : 0 < K := mabBlockCount_pos hN_pos hT
+  have hK_pos : 0 < K := mabBlockCount_pos (by omega) hT
+  have hKr_pos : (0 : ℝ) < K := Nat.cast_pos.mpr hK_pos
   set x : ℝ := ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
   set B : ℝ := (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3)
-  have hB_nn : 0 ≤ B := by positivity
   have hx_pos : 0 < x := rpow_pos_of_pos (div_pos hTpos hNpos) _
   have hK_le_x : (K : ℝ) ≤ x := Nat.floor_le hx_pos.le
-  have hNx_eq_B := (mabPlay_rpow_identities hNpos hTpos).1
-  have hterm1 : (N : ℝ) * K ≤ B :=
-    (mul_le_mul_of_nonneg_left hK_le_x hNpos.le).trans_eq hNx_eq_B
-  have hterm2 : ((T - K * m : ℕ) : ℝ) ≤ (1 / 2) * B := by
-    have hrem_nat : T - K * m < K := (Nat.mod_def T K).symm ▸ Nat.mod_lt T hK_pos
-    calc ((T - K * m : ℕ) : ℝ) ≤ x := (Nat.cast_le.mpr hrem_nat.le).trans hK_le_x
-      _ = (1 / N) * B := by
-          dsimp only [x, B]
-          rw [← hNx_eq_B]
-          field_simp
-      _ ≤ (1 / 2) * B :=
-          mul_le_mul_of_nonneg_right (one_div_le_one_div_of_le (by norm_num) hNr) hB_nn
-  have hterm3 := mabPlay_two_thirds_exploit_le hN hT hC
-  have hL_gt : (1 / 2 : ℝ) ≤ log (N : ℝ) := by
-    linarith [log_two_gt_d9, log_le_log zero_lt_two hNr]
+  have hx_half_le_K : x / 2 ≤ K := by
+    linarith [show (1 : ℝ) ≤ K from Nat.one_le_cast.mpr hK_pos,
+      show x < (K : ℝ) + 1 from Nat.lt_floor_add_one x]
+  have hNx_eq_B : (N : ℝ) * x = B := by
+    dsimp only [x]
+    rw [div_rpow hTpos.le hNpos.le, mul_div_left_comm]
+    nth_rw 1 [← rpow_one (N : ℝ)]
+    rw [← rpow_sub hNpos]
+    norm_num [B]
+  have hT_div_eq : (T : ℝ) / √x = B := by
+    rw [sqrt_eq_rpow, ← rpow_mul (div_nonneg hTpos.le hNpos.le),
+      div_rpow hTpos.le hNpos.le, div_div_eq_mul_div, mul_div_right_comm]
+    norm_num
+    nth_rw 1 [← rpow_one (T : ℝ)]
+    rw [← rpow_sub hTpos]
+    norm_num [B]
+  have hterm2 : ((T - K * m : ℕ) : ℝ) ≤ 1 / 2 * B :=
+    ((Nat.cast_le.mpr ((Nat.mod_def T K).symm ▸ Nat.mod_lt T hK_pos).le).trans hK_le_x).trans
+      ((show x = 1 / N * B by rw [← hNx_eq_B, one_div, inv_mul_cancel_left₀ hNpos.ne']) ▸
+        mul_le_mul_of_nonneg_right (one_div_le_one_div_of_le (by norm_num) hNr) (by positivity))
+  have hterm3 : (m : ℝ) * (C * √((K : ℝ) * log N)) ≤ C * √2 * √(log N) * B := by
+    have hm_le : (m : ℝ) ≤ (T : ℝ) / K := (le_div_iff₀ hKr_pos).mpr
+      (by exact_mod_cast mul_comm K m ▸ mabBlockCount_mul_mabBlockLen_le N T)
+    have hsqrtK : 0 < √(K : ℝ) := sqrt_pos.mpr hKr_pos
+    have hinv : 1 / √(K : ℝ) ≤ √2 / √x := by
+      rw [div_le_div_iff₀ hsqrtK (sqrt_pos.mpr hx_pos), one_mul, ← sqrt_mul (by norm_num)]
+      exact sqrt_le_sqrt (by linarith)
+    calc (m : ℝ) * (C * √((K : ℝ) * log N))
+        ≤ C * ((T : ℝ) * √(log N) * (1 / √(K : ℝ))) := by
+          refine (mul_le_mul_of_nonneg_right hm_le (by positivity)).trans_eq ?_
+          rw [sqrt_mul hKr_pos.le]
+          field_simp [hsqrtK.ne']
+          rw [sq_sqrt hKr_pos.le]
+          ring
+      _ ≤ C * ((T : ℝ) * √(log N) * (√2 / √x)) := by gcongr
+      _ = C * √2 * √(log N) * B := by
+          rw [← hT_div_eq]
+          ring
+  have hL_gt : (1 / 2 : ℝ) ≤ log (N : ℝ) := by linarith [log_two_gt_d9, log_le_log zero_lt_two hNr]
   have hcoef2 : √2 * √(log (N : ℝ)) ≤ 2 * log (N : ℝ) := by
-    refine le_of_sq_le_sq ?_ (by positivity)
-    rw [mul_pow, sq_sqrt (by norm_num), sq_sqrt hL.le]
-    nlinarith
-  have hfactor : 3 / 2 + C * √2 * √(log (N : ℝ)) ≤ (3 + 2 * C) * log (N : ℝ) := by
-    calc 3 / 2 + C * √2 * √(log (N : ℝ))
-        ≤ 3 * log (N : ℝ) + C * (2 * log (N : ℝ)) := by
-          linarith [mul_le_mul_of_nonneg_left hcoef2 hC]
-      _ = (3 + 2 * C) * log (N : ℝ) := by ring
-  have hmul := mul_le_mul_of_nonneg_right hfactor hB_nn
+    rw [← sqrt_mul (by norm_num)]
+    exact (sqrt_le_sqrt (by nlinarith : 2 * log (N : ℝ) ≤ (2 * log (N : ℝ)) ^ 2)).trans_eq
+      (sqrt_sq (by linarith))
+  have hmul := mul_le_mul_of_nonneg_right (show 3 / 2 + C * √2 * √(log (N : ℝ)) ≤
+      (3 + 2 * C) * log (N : ℝ) by nlinarith [mul_le_mul_of_nonneg_left hcoef2 hC])
+    (by positivity : 0 ≤ B)
+  have hterm1 := (mul_le_mul_of_nonneg_left hK_le_x hNpos.le).trans_eq hNx_eq_B
   dsimp only [B] at hterm1 hterm2 hterm3 hmul
-  rw [mul_right_comm, ← mul_assoc] at hmul
   linarith
 
 private theorem mabPlay_expected_loss_le_of_card_eq_one [DecidableEq ι] [Nonempty ι]
@@ -526,24 +479,17 @@ private theorem mabPlay_expected_loss_le_of_card_eq_one [DecidableEq ι] [Nonemp
   obtain ⟨i₀⟩ := ‹Nonempty ι›
   dsimp only [N]
   simp only [hN1, Nat.cast_one, log_one, mul_zero, add_zero]
-  have hpt : ∀ ω : Fin K → (ι ↪ Fin m),
+  rw [show minCumLoss ℓ T = ∑ t ∈ range T, ℓ t i₀ from le_antisymm (minCumLoss_le ℓ T i₀)
+    (le_minCumLoss_iff.mpr fun j => by rw [Subsingleton.elim j i₀])]
+  have hpt (ω : Fin K → (ι ↪ Fin m)) :
       ∑ t ∈ range T, ∑ j,
           mabPlay (mabBlockLen_pos Fintype.card_pos hT) sched (H K) ω ℓ t j * ℓ t j =
-        ∑ t ∈ range T, ℓ t i₀ := fun ω =>
-    sum_congr rfl fun t ht => by
-      have hs := sum_mabPlay_eq_one (mabBlockLen_pos Fintype.card_pos hT) sched (hH K) ω
-        fun s hs i => hℓ s (lt_trans hs (mem_range.mp ht)) i
-      rw [Fintype.sum_subsingleton _ i₀] at hs ⊢
-      rw [hs, one_mul]
-  have hmin_eq : minCumLoss ℓ T = ∑ t ∈ range T, ℓ t i₀ :=
-    le_antisymm (minCumLoss_le ℓ T i₀)
-      (le_minCumLoss_iff.mpr fun j => by rw [Subsingleton.elim j i₀])
-  rw [hmin_eq]
-  calc (𝔼 ω : Fin K → (ι ↪ Fin m),
-          ∑ t ∈ range T, ∑ j,
-            mabPlay (mabBlockLen_pos Fintype.card_pos hT) sched (H K) ω ℓ t j * ℓ t j)
-      = 𝔼 _ω : Fin K → (ι ↪ Fin m), ∑ t ∈ range T, ℓ t i₀ := expect_congr rfl fun ω _ => hpt ω
-    _ ≤ ∑ t ∈ range T, ℓ t i₀ := (Fintype.expect_const _).le
+        ∑ t ∈ range T, ℓ t i₀ := sum_congr rfl fun t ht => by
+    have hs := sum_mabPlay_eq_one (mabBlockLen_pos Fintype.card_pos hT) sched (hH K) ω
+      fun s hs i => hℓ s (lt_trans hs (mem_range.mp ht)) i
+    rw [Fintype.sum_subsingleton _ i₀] at hs ⊢
+    rw [hs, one_mul]
+  rw [expect_congr rfl fun ω _ => hpt ω, Fintype.expect_const]
 
 /-- **Partial-information block-exploration reduction** [BlumMansour2007AGT, Theorem 4.17,
 pp. 94–96]: for `N = Fintype.card ι ≥ 1` actions, any horizon `T ≥ N`, and any family `H K` of
