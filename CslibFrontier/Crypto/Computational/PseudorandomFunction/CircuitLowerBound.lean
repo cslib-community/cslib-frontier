@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -78,8 +79,9 @@ output bit of a word-valued PRF and then to circuits computing all its output bi
 * `Cslib.Crypto.booleanOracle`, `Cslib.Crypto.evalBooleanOracle`,
   `Cslib.Crypto.booleanPRFRealGame`, `Cslib.Crypto.booleanPRFIdealGame`, `Cslib.Crypto.BooleanPRF`:
   Boolean-output PRF ensembles ([FanLiYang2022], Definitions 4.4–4.5).
-* `Cslib.Crypto.prfFirstBitEnsemble`, `Cslib.Crypto.firstBitDistinguisher`: first-output-bit
-  ensemble and distinguisher adapter for a word-valued family.
+* `Cslib.Crypto.prfFirstBitEnsemble`, `Cslib.Crypto.firstBitQuery`,
+  `Cslib.Crypto.firstBitDistinguisher`: first-output-bit ensemble, reply-truncating query, and
+  distinguisher adapter for a word-valued family.
 * `Cslib.Crypto.isolatedVarDistinguisher`: oracle-PPT distinguisher for functions with an isolated
   coordinate ([FanLiYang2022], Lemma 7.3).
 * `Cslib.Crypto.criticalPathDistinguisher`: oracle-PPT distinguisher for functions whose
@@ -87,7 +89,9 @@ output bit of a word-valued PRF and then to circuits computing all its output bi
 
 ## Main results
 
-* `Cslib.Crypto.isOraclePPT_firstBitDistinguisher`,
+* `Cslib.Crypto.interpret_firstBitDistinguisher`,
+  `Cslib.Crypto.evalBooleanOracle_eq_run_firstBit`,
+  `Cslib.Crypto.isOraclePPT_firstBitDistinguisher`,
   `Cslib.Crypto.isQueryBounded_firstBitDistinguisher`,
   `Cslib.Crypto.booleanPRFRealGame_prfFirstBitEnsemble_eq`,
   `Cslib.Crypto.booleanPRFIdealGame_eq_prfIdealGame`,
@@ -95,11 +99,15 @@ output bit of a word-valued PRF and then to circuits computing all its output bi
   `BooleanPRF` on its first output bit.
 * `Cslib.Crypto.isOraclePPT_isolatedVarDistinguisher`,
   `Cslib.Crypto.isQueryBounded_isolatedVarDistinguisher`,
+  `Cslib.Crypto.evalBooleanOracle_isolatedVarDistinguisher`,
+  `Cslib.Crypto.checkIsoAnswers_map_isoQueries`,
   `Cslib.Crypto.succProbability_isolatedVarDistinguisher_of_hasIsolatedVar`,
   `Cslib.Crypto.succProbability_booleanPRFIdealGame_isolatedVarDistinguisher_le`,
   `Cslib.Crypto.negligible_booleanPRFIdealGame_isolatedVarDistinguisher`: Lemma 7.3.
 * `Cslib.Crypto.isOraclePPT_criticalPathDistinguisher`,
   `Cslib.Crypto.isQueryBounded_criticalPathDistinguisher`,
+  `Cslib.Crypto.evalBooleanOracle_criticalPathDistinguisher`,
+  `Cslib.Crypto.checkCritAnswers_map_critQueries`,
   `Cslib.Crypto.succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath`,
   `Cslib.Crypto.succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le`,
   `Cslib.Crypto.negligible_booleanPRFIdealGame_criticalPathDistinguisher`: Lemma 7.2.
@@ -167,18 +175,20 @@ key and reading the first output bit on `n`-bit inputs. -/
   (BitString.uniformList n).map fun key => KabanetsCai.restriction (family key) n n
 
 /-- Forward a single-channel query and truncate the oracle's reply to at most `1` bit. -/
-private def firstBitQuery (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
+@[expose] def firstBitQuery (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), request.2)
 
 /-- Convert an adversary expecting `1`-bit oracle replies into an adversary against an `n`-bit PRF
 oracle by truncating every oracle reply to its first bit. -/
-def firstBitDistinguisher (adversary : OracleDistinguisher) : OracleDistinguisher :=
+@[expose] def firstBitDistinguisher (adversary : OracleDistinguisher) : OracleDistinguisher :=
   fun n aux =>
     OracleComp.interpret
       (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) firstBitQuery)
       (adversary n aux)
 
-private theorem interpret_firstBitDistinguisher (oracle : Unit × List Bool → ProbComp (List Bool))
+/-- Interpreting `firstBitDistinguisher adversary n aux` against any probabilistic oracle `oracle`
+reduces to running `adversary n aux` with each reply truncated by `List.take 1`. -/
+theorem interpret_firstBitDistinguisher (oracle : Unit × List Bool → ProbComp (List Bool))
     (adversary : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin oracle)
       (firstBitDistinguisher adversary n aux) =
@@ -207,7 +217,9 @@ theorem isQueryBounded_firstBitDistinguisher {adversary : OracleDistinguisher} {
   · simpa only [OracleComp.sumHandler, firstBitQuery, ProbOracleComp.IsQueryBounded,
       OracleComp.isCostBounded_map_iff, Sum.elim_inr] using ProbOracleComp.IsQueryBounded.query _
 
-private theorem evalBooleanOracle_eq_run_firstBit (adversary : OracleDistinguisher) {n : ℕ}
+/-- Whenever `oracle` agrees on `List.take 1` with `booleanOracle n f`, evaluating
+`firstBitDistinguisher adversary` against `oracle` matches `evalBooleanOracle adversary n f`. -/
+theorem evalBooleanOracle_eq_run_firstBit (adversary : OracleDistinguisher) {n : ℕ}
     {f : BooleanFunction n} (oracle : List Bool → List Bool)
     (hagree : ∀ q, booleanOracle n f q = (oracle q).take 1) :
     evalBooleanOracle adversary n f =
@@ -273,7 +285,7 @@ theorem PseudorandomFunction.booleanPRF {family : List Bool → List Bool → Li
 /-! ### Bit-splicing and deterministic distinct restrictions -/
 
 /-- Insert bit `b` at position `i` of `w` (`w.take i ++ b :: w.drop i`). -/
-private def insertBitAt (w : List Bool) (i : ℕ) (b : Bool) : List Bool :=
+@[expose] def insertBitAt (w : List Bool) (i : ℕ) (b : Bool) : List Bool :=
   w.take i ++ b :: w.drop i
 
 @[simp]
@@ -352,7 +364,7 @@ private theorem le_two_pow_sub_two {n : ℕ} (hn : 5 ≤ n) : n ≤ 2 ^ (n - 2) 
     omega
 
 /-- Splicing one bit `b` at coordinate `x` into the `(n - 1)`-bit restriction `t`. -/
-private def spliceOne (n x t : ℕ) (b : Bool) : List Bool :=
+@[expose] def spliceOne (n x t : ℕ) (b : Bool) : List Bool :=
   insertBitAt (BitString.lowBits (n - 1) t) x b
 
 @[simp]
@@ -383,7 +395,7 @@ private theorem ofList_spliceOne_injective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) 
   exact Prod.ext (Fin.ext ht) rfl
 
 /-- Splicing bits `bx, by_` at coordinates `x < y` into the `(n - 2)`-bit restriction `t`. -/
-private def spliceTwo (n x y t : ℕ) (bx by_ : Bool) : List Bool :=
+@[expose] def spliceTwo (n x y t : ℕ) (bx by_ : Bool) : List Bool :=
   insertBitAt (insertBitAt (BitString.lowBits (n - 2) t) x bx) y by_
 
 @[simp]
@@ -475,16 +487,17 @@ private theorem listRow_range_flatMap {n w : ℕ} (f : ℕ → List Bool)
 /-! ### Lemma 7.3: Distinguishing isolated variables -/
 
 /-- The `2 * n ^ 2` deterministic query words used by `isolatedVarDistinguisher`. -/
-private def isoQueries (n : ℕ) : List (List Bool) :=
+@[expose] def isoQueries (n : ℕ) : List (List Bool) :=
   (List.range n).flatMap fun x =>
     (List.range n).flatMap fun t =>
       [spliceOne n x t false, spliceOne n x t true]
 
-private def rowEq2 (rx : List Bool) (t : ℕ) : Bool :=
+/-- Check whether the `t`-th `2`-bit slice of `rx` has equal entries. -/
+@[expose] def rowEq2 (rx : List Bool) (t : ℕ) : Bool :=
   (BitString.listRow 2 t rx).getD 0 false == (BitString.listRow 2 t rx).getD 1 false
 
 /-- Check whether some coordinate `x < n` gives equal answers across all `n` restrictions. -/
-private def checkIsoAnswers (n : ℕ) (answers : List Bool) : Bool :=
+@[expose] def checkIsoAnswers (n : ℕ) (answers : List Bool) : Bool :=
   (List.range n).any fun x =>
     (List.range n).all fun t =>
       rowEq2 (BitString.listRow (2 * n) x answers) t
@@ -492,7 +505,7 @@ private def checkIsoAnswers (n : ℕ) (answers : List Bool) : Bool :=
 /-- **Fan–Li–Yang Lemma 7.3 distinguisher**: query `2 * n ^ 2` deterministic restrictions via
 `KabanetsCai.queryTable` and accept if some coordinate `x` is insensitive on all `n`
 restrictions. -/
-def isolatedVarDistinguisher : OracleDistinguisher :=
+@[expose] def isolatedVarDistinguisher : OracleDistinguisher :=
   fun n _ => checkIsoAnswers n <$> KabanetsCai.queryTable (isoQueries n)
 
 private theorem computableInPolyTime_isoQueries :
@@ -525,7 +538,8 @@ theorem isQueryBounded_isolatedVarDistinguisher (n : ℕ) (aux : List Bool) :
     OracleComp.isCostBounded_map_iff, length_isoQueries] using
     KabanetsCai.isQueryBounded_queryTable (isoQueries n)
 
-private theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : BooleanFunction n) :
+/-- Deterministic evaluation law for `isolatedVarDistinguisher` against `booleanOracle n f`. -/
+theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : BooleanFunction n) :
     evalBooleanOracle isolatedVarDistinguisher n f =
       PMF.pure (checkIsoAnswers n
         ((isoQueries n).map fun word => (booleanOracle n f word).headD false)) := by
@@ -533,7 +547,9 @@ private theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : Boolea
     OracleComp.interpret_map,
     KabanetsCai.interpret_queryTable, map_pure, ProbComp.eval_pure]
 
-private theorem checkIsoAnswers_map_isoQueries {n : ℕ} (hn : 1 ≤ n) (f : BooleanFunction n) :
+/-- For `1 ≤ n`, `checkIsoAnswers` on `isoQueries n` decides whether some coordinate `x : Fin n`
+is insensitive across all `n` deterministic `(n - 1)`-bit restrictions. -/
+theorem checkIsoAnswers_map_isoQueries {n : ℕ} (hn : 1 ≤ n) (f : BooleanFunction n) :
     checkIsoAnswers n ((isoQueries n).map fun word => (booleanOracle n f word).headD false) =
       decide (∃ x : Fin n, ∀ t : Fin n,
         f (BitString.ofList n (spliceOne n x.val t.val false)) =
@@ -650,12 +666,12 @@ theorem negligible_booleanPRFIdealGame_isolatedVarDistinguisher :
 
 /-- Test whether a `4`-bit truth table `(h 0 0, h 1 0, h 0 1, h 1 1)` is AND-type (`GF(2)` degree
 `2`). -/
-private def isAnd4 (b00 b10 b01 b11 : Bool) : Bool :=
+@[expose] def isAnd4 (b00 b10 b01 b11 : Bool) : Bool :=
   b00 ^^ b10 ^^ b01 ^^ b11
 
 /-- Test whether a `4`-bit truth table `(h 0 0, h 1 0, h 0 1, h 1 1)` is XOR-type (`x ⊕ y` or
 `¬(x ⊕ y)`). -/
-private def isXor4 (b00 b10 b01 b11 : Bool) : Bool :=
+@[expose] def isXor4 (b00 b10 b01 b11 : Bool) : Bool :=
   !(b00 ^^ b10 ^^ b01 ^^ b11) && (b00 != b10) && (b00 != b01)
 
 private theorem not_isAnd4_eq_true_iff (h : Bool → Bool → Bool) :
@@ -673,22 +689,25 @@ private theorem not_isXor4_eq_true_iff (h : Bool → Bool → Bool) :
     decide
 
 /-- The `4 * n ^ 3` deterministic query words used by `criticalPathDistinguisher`. -/
-private def critQueries (n : ℕ) : List (List Bool) :=
+@[expose] def critQueries (n : ℕ) : List (List Bool) :=
   (List.range n).flatMap fun x =>
     (List.range n).flatMap fun y =>
       (List.range n).flatMap fun t =>
         [spliceTwo n x y t false false, spliceTwo n x y t true false,
          spliceTwo n x y t false true, spliceTwo n x y t true true]
 
-private abbrev QuadBool := Bool × Bool × Bool × Bool
+/-- Four-tuple of Boolean truth-table entries on a restricted `(x, y)` pair. -/
+abbrev QuadBool := Bool × Bool × Bool × Bool
 
-private def rowNotAnd4 (rxy : List Bool) (t : ℕ) : Bool :=
+/-- Negated AND-type check on the `t`-th `4`-bit slice of `rxy`. -/
+@[expose] def rowNotAnd4 (rxy : List Bool) (t : ℕ) : Bool :=
   !isAnd4 ((BitString.listRow 4 t rxy).getD 0 false)
     ((BitString.listRow 4 t rxy).getD 1 false)
     ((BitString.listRow 4 t rxy).getD 2 false)
     ((BitString.listRow 4 t rxy).getD 3 false)
 
-private def rowNotXor4 (rxy : List Bool) (t : ℕ) : Bool :=
+/-- Negated XOR-type check on the `t`-th `4`-bit slice of `rxy`. -/
+@[expose] def rowNotXor4 (rxy : List Bool) (t : ℕ) : Bool :=
   !isXor4 ((BitString.listRow 4 t rxy).getD 0 false)
     ((BitString.listRow 4 t rxy).getD 1 false)
     ((BitString.listRow 4 t rxy).getD 2 false)
@@ -696,7 +715,7 @@ private def rowNotXor4 (rxy : List Bool) (t : ℕ) : Bool :=
 
 /-- Check whether some pair `x < y < n` either never induces an AND-type `2`-bit subfunction or
 never induces an XOR-type `2`-bit subfunction across all `n` restrictions. -/
-private def checkCritAnswers (n : ℕ) (answers : List Bool) : Bool :=
+@[expose] def checkCritAnswers (n : ℕ) (answers : List Bool) : Bool :=
   (List.range n).any fun x =>
     (List.range n).any fun y =>
       decide (x < y) &&
@@ -710,7 +729,7 @@ private def checkCritAnswers (n : ℕ) (answers : List Bool) : Bool :=
 /-- **Fan–Li–Yang Lemma 7.2 distinguisher**: query `4 * n ^ 3` deterministic restrictions via
 `KabanetsCai.queryTable` and accept if some coordinate pair `x < y` either never induces an
 AND-type `2`-bit subfunction or never induces an XOR-type `2`-bit subfunction. -/
-def criticalPathDistinguisher : OracleDistinguisher :=
+@[expose] def criticalPathDistinguisher : OracleDistinguisher :=
   fun n _ => checkCritAnswers n <$> KabanetsCai.queryTable (critQueries n)
 
 private theorem computableInPolyTime_critQueries :
@@ -744,7 +763,8 @@ theorem isQueryBounded_criticalPathDistinguisher (n : ℕ) (aux : List Bool) :
     OracleComp.isCostBounded_map_iff, length_critQueries] using
     KabanetsCai.isQueryBounded_queryTable (critQueries n)
 
-private theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFunction n) :
+/-- Deterministic evaluation law for `criticalPathDistinguisher` against `booleanOracle n f`. -/
+theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFunction n) :
     evalBooleanOracle criticalPathDistinguisher n f =
       PMF.pure (checkCritAnswers n
         ((critQueries n).map fun word => (booleanOracle n f word).headD false)) := by
@@ -752,13 +772,17 @@ private theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : Boole
     OracleComp.interpret_map,
     KabanetsCai.interpret_queryTable, map_pure, ProbComp.eval_pure]
 
-private def quadAt (n : ℕ) (x y : Fin n) (f : BooleanFunction n) (t : Fin n) : QuadBool :=
+/-- Four-tuple `(f(ρ[0,0]), f(ρ[1,0]), f(ρ[0,1]), f(ρ[1,1]))` at restriction index `t` on
+coordinates `x, y`. -/
+@[expose] def quadAt (n : ℕ) (x y : Fin n) (f : BooleanFunction n) (t : Fin n) : QuadBool :=
   (f (BitString.ofList n (spliceTwo n x.val y.val t.val false false)),
    f (BitString.ofList n (spliceTwo n x.val y.val t.val true false)),
    f (BitString.ofList n (spliceTwo n x.val y.val t.val false true)),
    f (BitString.ofList n (spliceTwo n x.val y.val t.val true true)))
 
-private theorem checkCritAnswers_map_critQueries {n : ℕ} (hn : 2 ≤ n) (f : BooleanFunction n) :
+/-- For `2 ≤ n`, `checkCritAnswers` on `critQueries n` decides whether some pair `x < y` omits an
+AND-type or XOR-type restricted `2`-bit subfunction across all `n` restrictions. -/
+theorem checkCritAnswers_map_critQueries {n : ℕ} (hn : 2 ≤ n) (f : BooleanFunction n) :
     checkCritAnswers n ((critQueries n).map fun word => (booleanOracle n f word).headD false) =
       decide (∃ x y : Fin n, x < y ∧
         ((∀ t : Fin n,
