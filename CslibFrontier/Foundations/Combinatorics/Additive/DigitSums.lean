@@ -10,14 +10,11 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.ZMod.Multiples
 import Mathlib.Algebra.Group.Action.Pointwise.Finset
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 import Mathlib.Data.Int.Interval
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Finset.Max
 
 /-!
 # Digit sums and truncated representation counts
