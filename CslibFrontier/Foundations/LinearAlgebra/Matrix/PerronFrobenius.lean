@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrob
 import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GershgorinAndMMatrix
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import Mathlib.Combinatorics.Quiver.Path.Vertices
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -29,7 +30,9 @@ This module proves the Perron–Frobenius theory of irreducible (`Matrix.IsIrred
 `Mathlib.LinearAlgebra.Matrix.Irreducible.Defs`) and general nonnegative matrices over any
 real-closed ordered field `R` (`[Field R] [LinearOrder R] [IsStrictOrderedRing R]
 [IsRealClosed R]`), with complexified spectral bounds stated over `QuadraticAlgebra R (-1) 0`
-(which is a field via `Cslib.Algebra.BrauerAndCentralSimple.instFactNotSqNegOne`).
+(which is a field via `Cslib.Algebra.BrauerAndCentralSimple.instFactNotSqNegOne`); the
+`perronFrobeniusRoot` interface theorems and `perron_frobenius_irreducible_nonneg_eigenvalue_eq`
+hold without `[IsRealClosed R]` over any linearly ordered field.
 
 The development is completely algebraic and topology-free (`0 Real`, `0 Complex`, `0 Topology`):
 it defines the algebraic Perron root `perronFrobeniusRoot` as the maximum root in `R` of all
@@ -74,6 +77,10 @@ reducible or irreducible) by strong induction along block-triangular partitions.
 
 ## References
 
+Historical credits below record standard bibliographic metadata; exact section/theorem locators
+for Perron (1907), Frobenius (1912), Collatz (1942), and Wielandt (1950) were not directly
+verified against primary PDFs.
+
 - O. Perron, "Zur Theorie der Matrices", Math. Ann. 64 (1907), 248–263.
 - G. Frobenius, "Über Matrizen aus nicht negativen Elementen", Sitzungsber. Königl. Preuss.
   Akad. Wiss. (1912), 456–477.
@@ -103,12 +110,6 @@ private noncomputable def principalMinorRootFinset {R : Type u} [Field R] [Decid
     {n : ℕ} (A : Matrix (Fin n) (Fin n) R) : Finset R :=
   ((Finset.univ : Finset (Finset (Fin n))).filter Finset.Nonempty).biUnion fun S =>
     (matPrincipalCharpoly A S).roots.toFinset
-
-private theorem mulVec_nonneg {R : Type u} [Semiring R] [PartialOrder R] [IsOrderedRing R]
-    {m k : ℕ} {M : Matrix (Fin m) (Fin k) R} {v : Fin k → R}
-    (hM : ∀ i j, 0 ≤ M i j) (hv : ∀ j, 0 ≤ v j) (i : Fin m) :
-    0 ≤ (M *ᵥ v) i :=
-  Finset.sum_nonneg (s := Finset.univ) fun j _ => mul_nonneg (hM i j) (hv j)
 
 private theorem smul_one_sub_offDiag_nonpos {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] {n : ℕ} {A : Matrix (Fin n) (Fin n) R}
@@ -551,6 +552,31 @@ private theorem irreducible_sum_pows_pos {R : Type u} [Field R] [LinearOrder R]
   exact lt_of_lt_of_le hkpos (Finset.single_le_sum
     (fun m _ => Matrix.pow_apply_nonneg hA.nonneg m i j) (Finset.mem_range.mpr hkn))
 
+private theorem irreducible_nonneg_eigenvector_pos {R : Type u} [Field R] [LinearOrder R]
+    [IsStrictOrderedRing R] {n : ℕ} {A : Matrix (Fin n) (Fin n) R}
+    (hA : Matrix.IsIrreducible A) {u : Fin n → R} {mu : R} (hu : ∀ i : Fin n, 0 ≤ u i)
+    {i₀ : Fin n} (hi₀ : 0 < u i₀) (heig : A *ᵥ u = mu • u) :
+    ∀ i : Fin n, 0 < u i := by
+  have hmu_nn : 0 ≤ mu := by
+    have hAu_nn : 0 ≤ (A *ᵥ u) i₀ := Matrix.mulVec_nonneg hA.nonneg hu i₀
+    rw [heig, Pi.smul_apply, smul_eq_mul] at hAu_nn
+    exact nonneg_of_mul_nonneg_left hAu_nn hi₀
+  intro i
+  let P : Matrix (Fin n) (Fin n) R := ∑ k ∈ Finset.range n, A ^ k
+  have hPu_pos : 0 < (P *ᵥ u) i := lt_of_lt_of_le
+    (mul_pos (irreducible_sum_pows_pos hA i i₀) hi₀)
+    (Finset.single_le_sum
+      (fun r _ => mul_nonneg (irreducible_sum_pows_pos hA i r).le (hu r))
+      (Finset.mem_univ i₀))
+  have hPu_eq : (P *ᵥ u) i = (∑ k ∈ Finset.range n, mu ^ k) * u i :=
+    congrFun (show P *ᵥ u = (∑ k ∈ Finset.range n, mu ^ k) • u by
+      simp only [P, Matrix.sum_mulVec, pow_mulVec_of_mulVec_eq_smul heig, Finset.sum_smul]) i
+  have hsum_pos : 0 < ∑ k ∈ Finset.range n, mu ^ k :=
+    lt_of_lt_of_le (by rw [pow_zero]; exact zero_lt_one)
+      (Finset.single_le_sum (fun k _ => pow_nonneg hmu_nn k)
+        (Finset.mem_range.mpr (Nat.lt_of_le_of_lt (Nat.zero_le _) i₀.isLt)))
+  exact pos_of_mul_pos_right (hPu_eq ▸ hPu_pos) hsum_pos.le
+
 private theorem irreducible_no_strict_subeigenvector {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] [IsRealClosed R] {n : ℕ} (hn : 1 ≤ n)
     {A : Matrix (Fin n) (Fin n) R} (hA : Matrix.IsIrreducible A)
@@ -694,7 +720,7 @@ private theorem exists_nonneg_subeigenvector_on_min_zero_minor {R : Type u} [Fie
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ T)
         fun j _ _ => mul_nonneg (hA i j) (hu_nn j)
     · simp only [u, hi, ↓reduceDIte, mul_zero]
-      exact mulVec_nonneg hA hu_nn i
+      exact Matrix.mulVec_nonneg hA hu_nn i
 
 private theorem irreducible_proper_principalMinor_pos_at_rho {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] [IsRealClosed R] {n : ℕ} (hn : 1 ≤ n)
@@ -793,23 +819,8 @@ private theorem irreducible_pos_eigenvector_exists {R : Type u} [Field R] [Linea
       rwa [hM_det0, zero_smul, Matrix.zero_apply] at h
     simp only [M, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hmul
     exact (sub_eq_zero.mp hmul).symm
-  have hu_pos : ∀ i : Fin n, 0 < u i := fun i => by
-    let P : Matrix (Fin n) (Fin n) R := ∑ k ∈ Finset.range n, A ^ k
-    have hPu_pos : 0 < (P *ᵥ u) i := lt_of_lt_of_le
-      (mul_pos (irreducible_sum_pows_pos hA i i₀) hadj00_pos)
-      (Finset.single_le_sum
-        (fun r _ => mul_nonneg (irreducible_sum_pows_pos hA i r).le (hadj_nn r i₀))
-        (Finset.mem_univ i₀))
-    have hPu_eq : (P *ᵥ u) i = (∑ k ∈ Finset.range n, ρ ^ k) * u i := by
-      have hvec : P *ᵥ u = (∑ k ∈ Finset.range n, ρ ^ k) • u := by
-        simp only [P, Matrix.sum_mulVec, pow_mulVec_of_mulVec_eq_smul hu_eig, Finset.sum_smul]
-      exact congrFun hvec i
-    have hsum_ρ_pos : 0 < ∑ k ∈ Finset.range n, ρ ^ k :=
-      lt_of_lt_of_le (by rw [pow_zero]; exact zero_lt_one)
-        (Finset.single_le_sum (fun k _ => pow_nonneg (perronFrobeniusRoot_nonneg hn hA.nonneg) k)
-          (Finset.mem_range.mpr hn))
-    rw [hPu_eq] at hPu_pos
-    exact pos_of_mul_pos_right hPu_pos hsum_ρ_pos.le
+  have hu_pos : ∀ i : Fin n, 0 < u i :=
+    irreducible_nonneg_eigenvector_pos hA (fun r => hadj_nn r i₀) hadj00_pos hu_eig
   have hsum_u_pos : 0 < ∑ i : Fin n, u i :=
     Finset.sum_pos (fun i _ => hu_pos i) ⟨i₀, Finset.mem_univ i₀⟩
   let v : Fin n → R := (∑ i : Fin n, u i)⁻¹ • u
@@ -991,30 +1002,42 @@ theorem perron_frobenius_irreducible_eigenvector_existsUnique {R : Type u} [Fiel
   rw [hc, one_smul]
 
 /-- **Perron–Frobenius (1907/1912) Uniqueness of Nonnegative Eigenvalue:** for an irreducible
-nonnegative matrix `A`, `perronFrobeniusRoot hn A` is the only eigenvalue admitting a nonzero
-nonnegative eigenvector. -/
+nonnegative matrix `A` over any linearly ordered field `R`, `perronFrobeniusRoot hn A` is the only
+eigenvalue admitting a nonzero nonnegative eigenvector. -/
 theorem perron_frobenius_irreducible_nonneg_eigenvalue_eq {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] {n : ℕ} (hn : 1 ≤ n)
+    [IsStrictOrderedRing R] {n : ℕ} (hn : 1 ≤ n)
     {A : Matrix (Fin n) (Fin n) R} (hA : Matrix.IsIrreducible A)
     {u : Fin n → R} {mu : R} (hu : ∀ i : Fin n, 0 ≤ u i) (hune : u ≠ 0)
     (heig : A *ᵥ u = mu • u) :
     mu = perronFrobeniusRoot hn A := by
-  rcases irreducible_pos_eigenvector_exists hn hA.transpose with ⟨w, hw_pos, _, hw_eig⟩
-  rw [perronFrobeniusRoot_transpose hn A] at hw_eig
-  have hdot_pos : 0 < dotProduct w u := by
-    have hex : ∃ j : Fin n, 0 < u j := by
-      by_contra hnone
-      push Not at hnone
-      exact hune (funext fun j => le_antisymm (hnone j) (hu j))
-    rcases hex with ⟨j, hj⟩
-    exact lt_of_lt_of_le (mul_pos (hw_pos j) hj)
-      (Finset.single_le_sum (fun r _ => mul_nonneg (hw_pos r).le (hu r)) (Finset.mem_univ j))
-  have h1 : mu * dotProduct w u = perronFrobeniusRoot hn A * dotProduct w u := by
-    calc mu * dotProduct w u
-        = dotProduct w (A *ᵥ u) := by rw [heig, dotProduct_smul, smul_eq_mul]
-      _ = dotProduct (Aᵀ *ᵥ w) u := by rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
-      _ = perronFrobeniusRoot hn A * dotProduct w u := by rw [hw_eig, smul_dotProduct, smul_eq_mul]
-  exact mul_right_cancel₀ hdot_pos.ne' h1
+  have hex : ∃ i₀ : Fin n, 0 < u i₀ := by
+    by_contra hnone
+    push Not at hnone
+    exact hune (funext fun j => le_antisymm (hnone j) (hu j))
+  rcases hex with ⟨i₀, hi₀_pos⟩
+  have hu_pos : ∀ i : Fin n, 0 < u i :=
+    irreducible_nonneg_eigenvector_pos hA hu hi₀_pos heig
+  have hmu_le : mu ≤ perronFrobeniusRoot hn A := by
+    have hker : (mu • (1 : Matrix (Fin n) (Fin n) R) - A) *ᵥ u = 0 := by
+      rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, heig, sub_self]
+    have hdet0 : (mu • (1 : Matrix (Fin n) (Fin n) R) - A).det = 0 :=
+      Matrix.exists_mulVec_eq_zero_iff.mp ⟨u, hune, hker⟩
+    have hroot : (matPrincipalCharpoly A Finset.univ).eval mu = 0 := by
+      rw [matPrincipalCharpoly_univ, Matrix.eval_charpoly, Matrix.scalar_apply,
+        ← Matrix.smul_one_eq_diagonal, hdet0]
+    exact root_le_perronFrobeniusRoot hn A ⟨⟨0, hn⟩, Finset.mem_univ _⟩ hroot
+  refine le_antisymm hmu_le (le_of_not_gt fun hlt => ?_)
+  let ρ := perronFrobeniusRoot hn A
+  have hstrict : ∀ i : Fin n, 0 < ((ρ • (1 : Matrix (Fin n) (Fin n) R) - A) *ᵥ u) i := fun i => by
+    simp only [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, heig, Pi.sub_apply,
+      Pi.smul_apply, smul_eq_mul, ← sub_mul]
+    exact mul_pos (sub_pos.mpr hlt) (hu_pos i)
+  rcases exists_principalMinor_eval_eq_zero_at_rho hn A with ⟨S, _, hevS⟩
+  have hZ := smul_one_sub_offDiag_nonpos hA.nonneg ρ
+  have hpos := fiedler_ptak_mMatrix_principal_det_pos hZ
+    ((fiedler_ptak_mMatrix_sylvester_iff hZ).mp ⟨u, hu_pos, hstrict⟩) S
+  rw [eval_matPrincipalCharpoly] at hevS
+  linarith
 
 /-- **Perron–Frobenius (1907/1912) Algebraic & Geometric Simplicity:** `perronFrobeniusRoot hn A`
 is a simple root of `A.charpoly` with `0 < A.charpoly.derivative.eval ρ`,
@@ -1497,7 +1520,7 @@ theorem nonneg_perron_root_spec {R : Type u} [Field R] [LinearOrder R]
               with ⟨hunit₂, hinv₂_nn⟩
             let w₂ : Fin Sᶜ.card → R := (ρ₁ • 1 - A₂)⁻¹ *ᵥ (C *ᵥ v₁)
             have hw₂nn : ∀ b, 0 ≤ w₂ b :=
-              mulVec_nonneg hinv₂_nn (mulVec_nonneg (fun _ _ => hA _ _) hv₁nn)
+              Matrix.mulVec_nonneg hinv₂_nn (Matrix.mulVec_nonneg (fun _ _ => hA _ _) hv₁nn)
             have hw₂eq : C *ᵥ v₁ + A₂ *ᵥ w₂ = ρ₁ • w₂ := by
               have hrec : (ρ₁ • 1 - A₂) *ᵥ w₂ = C *ᵥ v₁ := by
                 rw [Matrix.mulVec_mulVec,

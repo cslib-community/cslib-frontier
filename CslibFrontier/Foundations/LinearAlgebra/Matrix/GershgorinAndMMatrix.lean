@@ -192,17 +192,6 @@ theorem exists_max_quadraticNegOne_norm {F : Type u} [CommRing F] [LinearOrder F
     lt_of_le_of_ne (quadraticNegOne_norm_nonneg (z i₀)) (Ne.symm (mt (hnorm0 (z i₀)) hzi₀_ne))
   exact ⟨i₀, hzi₀_ne, hnorm_pos, fun j => hi₀max j (Finset.mem_univ j)⟩
 
-private theorem charpoly_map_eval_eq_det {F : Type u} [CommRing F] {n : ℕ}
-    (A : Matrix (Fin n) (Fin n) F) (mu : QuadraticAlgebra F (-1) 0) :
-    (A.charpoly.map (algebraMap F (QuadraticAlgebra F (-1) 0))).eval mu =
-      (mu • (1 : Matrix (Fin n) (Fin n) (QuadraticAlgebra F (-1) 0)) -
-        A.map (algebraMap F (QuadraticAlgebra F (-1) 0))).det := by
-  rw [← Matrix.charpoly_map A (algebraMap F (QuadraticAlgebra F (-1) 0)), Matrix.eval_charpoly]
-  congr 2
-  exact Matrix.ext fun i j => by
-    simp only [Matrix.scalar_apply, Matrix.diagonal_apply, Matrix.smul_apply, Matrix.one_apply,
-      smul_eq_mul, mul_ite, mul_one, mul_zero]
-
 /-! ### 2. Gershgorin disc containment and Levy–Desplanques diagonal dominance -/
 
 /-- **S. A. Gershgorin's Disc Containment Theorem (1931, `QuadraticAlgebra F (-1) 0`):** every
@@ -214,7 +203,8 @@ theorem gershgorin_disc_quadratic {F : Type u} [Field F] [LinearOrder F] [IsStri
     ∃ i : Fin n,
       QuadraticAlgebra.norm (mu - algebraMap F (QuadraticAlgebra F (-1) 0) (A i i)) ≤
         (∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j|) ^ 2 := by
-  rw [charpoly_map_eval_eq_det A mu] at hmu
+  rw [← Matrix.charpoly_map A (algebraMap F (QuadraticAlgebra F (-1) 0)), Matrix.eval_charpoly,
+    Matrix.scalar_apply, ← Matrix.smul_one_eq_diagonal] at hmu
   rcases Matrix.exists_mulVec_eq_zero_iff.mpr hmu with ⟨z, hzne, hMz⟩
   rcases exists_max_quadraticNegOne_norm hzne with ⟨i₀, hzi₀_ne, hnorm_pos, hi₀max⟩
   refine ⟨i₀, ?_⟩
@@ -274,24 +264,16 @@ theorem levy_desplanques_isUnit {F : Type u} [Field F] [LinearOrder F] [IsStrict
     {n : ℕ} {A : Matrix (Fin n) (Fin n) F}
     (hdom : ∀ i : Fin n, ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j| < |A i i|) :
     IsUnit A ∧ IsUnit (A.map (algebraMap F (QuadraticAlgebra F (-1) 0))) := by
-  have hQ : IsUnit (A.map (algebraMap F (QuadraticAlgebra F (-1) 0))) := by
+  have hA : IsUnit A := by
     rw [Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero]
     intro hdet0
-    have h0 : (A.charpoly.map (algebraMap F (QuadraticAlgebra F (-1) 0))).eval 0 = 0 := by
-      rw [charpoly_map_eval_eq_det, zero_smul, zero_sub, Matrix.det_neg, hdet0, mul_zero]
-    rcases gershgorin_disc_quadratic A h0 with ⟨i, hi⟩
-    rw [zero_sub, ← map_neg, QuadraticAlgebra.norm_algebraMap, neg_sq, ← sq_abs] at hi
-    have hnn : 0 ≤ ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j| :=
-      Finset.sum_nonneg fun _ _ => abs_nonneg _
-    have hlt := hdom i
-    nlinarith
-  refine ⟨?_, hQ⟩
-  rw [Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero]
-  intro hdet0
-  have hdetQ : (A.map (algebraMap F (QuadraticAlgebra F (-1) 0))).det = 0 := by
-    simpa only [RingHom.mapMatrix_apply, hdet0, map_zero] using
-      (RingHom.map_det (algebraMap F (QuadraticAlgebra F (-1) 0)) A).symm
-  exact isUnit_iff_ne_zero.mp ((Matrix.isUnit_iff_isUnit_det _).mp hQ) hdetQ
+    have h0 : A.charpoly.eval 0 = 0 := by
+      rw [Matrix.eval_charpoly, Matrix.scalar_apply, ← Matrix.smul_one_eq_diagonal, zero_smul,
+        zero_sub, Matrix.det_neg, hdet0, mul_zero]
+    rcases gershgorin_disc_real A h0 with ⟨i, hi⟩
+    rw [zero_sub, abs_neg] at hi
+    linarith [hdom i]
+  exact ⟨hA, hA.map (RingHom.mapMatrix (algebraMap F (QuadraticAlgebra F (-1) 0)))⟩
 
 /-- **Levy–Desplanques Positive-Determinant Theorem (All Ordered Fields):** if every diagonal entry
 strictly exceeds the sum of absolute values of off-diagonal entries in its row, then `0 < A.det`. -/
