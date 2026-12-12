@@ -24,8 +24,9 @@ import Mathlib.Tactic.Ring
 allowed **only by `2`** (and positive scalar multiplication is eliminated in favor of addition)
 yields a proof system `CP₂` (`Cslib.Logic.PL.CuttingPlanesDiv2`) that polynomially simulates full
 cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total binary bit-size (`O(B⁵)` lines and
-bit-size; in line count alone, simulating a line of weight `W` incurs logarithmic `O(log W)`
-overhead, so unrestricted doubly-exponential weights can blow up line count exponentially).
+bit-size; in line count alone, simulating a line of support `≤ n` and weight `W` incurs
+`O(n log W + log(n W) log W)` overhead via `divStepBound`, so unrestricted doubly-exponential
+weights can blow up line count exponentially).
 
 ## Proof outline
 
@@ -49,9 +50,10 @@ overhead, so unrestricted doubly-exponential weights can blow up line count expo
    is already a `CP` proof with identical lines and bit-size).
 4. **Direct bit-size simulation of resolution and `PHP^m_n` separation:** Cook–Coullard–Turán's
    resolution step uses only literal axioms, additions, and division by `2`, so resolution
-   simulates directly into `CP₂` (and `CP`) with coefficients in `{-2, -1, 0, 1, 2}` and
-   weight at most `4 * w + 2`; combined with `refutableInBitSize_pigeonhole`, `CP₂` refutes
-   `PHP^{n+1}_n` in polynomial bit-size and is exponentially stronger than resolution.
+   simulates directly into `CP₂` (and `CP`) with line `maxWeight ≤ 4 * w + 2` and support at
+   most `2 * w` (`IsProof.cuttingPlanesDiv2_weight`); combined with
+   `refutableInBitSize_pigeonhole`, `CP₂` refutes `PHP^{n+1}_n` in polynomial bit-size and is
+   exponentially stronger than resolution.
 
 ## Main definitions
 
