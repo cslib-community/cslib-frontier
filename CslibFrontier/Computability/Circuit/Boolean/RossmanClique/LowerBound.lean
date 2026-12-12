@@ -2266,4 +2266,48 @@ theorem clique_two_depth_one_size_one (n : ℕ) :
       obtain ⟨u, v, huv, rfl⟩ := card_eq_two.mp hs
       refine ⟨edgeEquiv n (edge huv), hcont (edge huv) (by simp)⟩
 
+-- Non-vacuous `d = 1` instantiation of `ParamsLayerBudget` via `exists_paramsLayerBudget`,
+-- exercising `multiStep_unplanted_le` and `multiStep_planted_le` on `(cliqueTwoCircuit n).program`
+-- with `δ_layer = 1 / 16`.
+open scoped Classical in
+example :
+    ∃ (N : ℕ) (δ_layer : ℝ), 1 ≤ N ∧ 0 < δ_layer ∧ δ_layer < 1 ∧
+      ∀ n : ℕ, N ≤ n → ∃ P : ApproxParams, P.k = 3 ∧ P.d = 1 ∧
+        ParamsLayerBudget n 1 P δ_layer ∧
+          let prog := (cliqueTwoCircuit n).program
+          let st₀ := baseApproxState prog
+          layerExpect (stepApproxState prog P) 1 P.p P.q univ ∅ st₀
+              (fun U_f G_f st_f => bernProb (cliqueEdges U_f) P.p
+                (fun G_in => BadUnplanted prog G_f G_in st_f)) ≤
+            bernProb (cliqueEdges (univ : Finset (Fin n))) P.p
+              (fun G_in => BadUnplanted prog ∅ G_in st₀) + δ_layer / 3 ∧
+          layerExpect (stepApproxState prog P) 1 P.p P.q univ ∅ st₀
+              (fun U_f G_f st_f => bernExpect (cliqueEdges U_f) P.p (fun G_in =>
+                ∑ X ∈ U_f.powersetCard P.k,
+                  if BadPlanted prog P.k G_f G_in X st_f then (1 : ℝ) else 0)) ≤
+            P.q ^ P.k * bernExpect (cliqueEdges (univ : Finset (Fin n))) P.p (fun G_in =>
+                ∑ X ∈ (univ : Finset (Fin n)).powersetCard P.k,
+                  if BadPlanted prog P.k ∅ G_in X st₀ then (1 : ℝ) else 0) +
+              ((5 / 12 * δ_layer) * (P.q ^ P.k * (n.choose P.k : ℝ)) +
+                (δ_layer / 12) * ((P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ))) := by
+  obtain ⟨s, m, βStep, ε_γ, ε_sh, δ, N, _, _, hP⟩ :=
+    exists_paramsLayerBudget (k := 3) (d := 1) (η := 1 / 4) (ε := 1)
+      (by decide) (by norm_num) (by norm_num)
+  refine ⟨max N 1, 1 / 16, le_max_right _ _, by norm_num, by norm_num, fun n hn => ?_⟩
+  have hg : ((1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (((3 : ℝ) + 1) / 4 - 1 / 4) := by
+    rw [Nat.cast_one]
+    exact Real.one_le_rpow (by exact_mod_cast (le_trans (le_max_right _ _) hn)) (by norm_num)
+  obtain ⟨hB, _, _⟩ := hP n (le_trans (le_max_left _ _) hn) 1 hg
+  norm_num at hB
+  let P := mkApproxParams 3 1 s m βStep ε_γ ε_sh δ n
+  have hval := (baseApproxState_valid_agree_small (cliqueTwoCircuit n).program
+    hB.toParamsStepOK ∅ ∅).1
+  have hm : (baseApproxState (cliqueTwoCircuit n).program).level + 1 ≤ P.d := by
+    simp [P, mkApproxParams]
+  refine ⟨P, rfl, rfl, hB, ?_, ?_⟩
+  · simpa only [Nat.cast_one, one_mul] using
+      multiStep_unplanted_le (cliqueTwoCircuit n).program hB 1 hval hm
+  · simpa only [Nat.cast_one, one_mul, pow_one, card_univ, Fintype.card_fin] using
+      multiStep_planted_le (cliqueTwoCircuit n).program hB 1 hval hm
+
 end Cslib.Circuits.Boolean.RossmanClique

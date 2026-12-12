@@ -53,7 +53,8 @@ is proved equal to a finite union of nonempty axis-aligned closed rectangles
 * **Exact upstream witness selection and rationality:** the noncomputable upstream pass
   (`exactTreeNash`) selects a mixed Nash equilibrium via finite list search and `edgeWalkZero`
   over the reals. When all local payoffs are rational, the rectangle endpoints and the selected
-  equilibrium coordinates are rational (`exactTreeNash_rational` for the latter).
+  equilibrium coordinates are rational (`exactTreeNashTable_rational`,
+  `exactTreeNashRootTable_rational`, and `exactTreeNash_rational`).
 
 ## Main definitions
 
@@ -83,8 +84,11 @@ is proved equal to a finite union of nonempty axis-aligned closed rectangles
 * `Cslib.GameTheory.GraphicalGame.exactTreeNash_isMixedNash`: exact Nash soundness of the
   noncomputable equilibrium selection `exactTreeNash` (step underlying [Kearns2007], Theorem 7.6,
   p. 168).
-* `Cslib.GameTheory.GraphicalGame.exactTreeNash_rational`: every binary tree graphical game with
-  rational payoffs has rational coordinates in the equilibrium selected by `exactTreeNash`.
+* `Cslib.GameTheory.GraphicalGame.exactTreeNashTable_rational`,
+  `Cslib.GameTheory.GraphicalGame.exactTreeNashRootTable_rational`,
+  `Cslib.GameTheory.GraphicalGame.exactTreeNash_rational`: every binary tree graphical game with
+  rational payoffs has rational rectangle/interval table endpoints and rational coordinates in the
+  equilibrium selected by `exactTreeNash`.
 
 ## References
 
@@ -980,6 +984,12 @@ noncomputable def exactTreeNashTable (M : GraphicalGame ι (fun _ => Bool)) (hT 
 termination_by Fintype.card ι - (hT.pathTo r v).length
 decreasing_by
   exact c.card_sub_length_pathTo_lt
+
+/-- At the root vertex `r`, the downstream table `exactTreeNashTable M hT r r` is empty. -/
+@[simp]
+theorem exactTreeNashTable_self (M : GraphicalGame ι (fun _ => Bool)) (hT : M.graph.IsTree)
+    (r : ι) : exactTreeNashTable M hT r r = [] := by
+  rw [exactTreeNashTable, dite_eq_left rfl]
 
 /-- **Exactness of `exactTreeNashTable`** ([Kearns2007], §7.3.2, p. 168): the finite union of
 rectangles in `exactTreeNashTable M hT r v` coincides with the continuous `TreeNash` downstream
@@ -1958,6 +1968,26 @@ private theorem isRat_pickUpstreamWitness {α : Type*} [Fintype α] [DecidableEq
   | some τ =>
     have hτ := htuples τ (List.mem_of_find?_eq_some hfind)
     exact isRat_extractBoxWitness hg_rat (fun d => (hτ d).1) (fun d => (hτ d).2) pv c
+
+/-- **Rationality of `exactTreeNashTable` over rational payoffs**: if every local payoff of a
+finite binary tree graphical game `M` is rational, then every rectangle endpoint appearing in
+`exactTreeNashTable M hT r v` is rational. -/
+theorem exactTreeNashTable_rational (M : GraphicalGame ι (fun _ => Bool)) (hT : M.graph.IsTree)
+    (r v : ι) (hrat : ∀ i u, M.localPayoff i u ∈ Set.range ((↑) : ℚ → ℝ))
+    {R : UnitClosedRect} (hR : R ∈ exactTreeNashTable M hT r v) :
+    (R.wInt.lo ∈ Set.range ((↑) : ℚ → ℝ) ∧ R.wInt.hi ∈ Set.range ((↑) : ℚ → ℝ)) ∧
+      (R.vInt.lo ∈ Set.range ((↑) : ℚ → ℝ) ∧ R.vInt.hi ∈ Set.range ((↑) : ℚ → ℝ)) :=
+  isRat_exactTreeNashTable hrat hT r v hR
+
+/-- **Rationality of `exactTreeNashRootTable` over rational payoffs**: if every local payoff of a
+finite binary tree graphical game `M` is rational, then both endpoints of every interval in
+`exactTreeNashRootTable M hT r` are rational. -/
+theorem exactTreeNashRootTable_rational (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι)
+    (hrat : ∀ i u, M.localPayoff i u ∈ Set.range ((↑) : ℚ → ℝ))
+    {I : UnitClosedInterval} (hI : I ∈ exactTreeNashRootTable M hT r) :
+    I.lo ∈ Set.range ((↑) : ℚ → ℝ) ∧ I.hi ∈ Set.range ((↑) : ℚ → ℝ) :=
+  isRat_exactTreeNashRootTable hrat hT r hI
 
 /-- **Rationality of `ExactTreeNash` over rational payoffs**: if every local payoff of a finite
 binary tree graphical game `M` is rational, then every strategy coordinate of `M.exactTreeNash`

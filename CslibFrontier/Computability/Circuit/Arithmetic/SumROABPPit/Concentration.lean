@@ -14,14 +14,6 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.Polynomial.Eval.SMul
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.LinearAlgebra.Quotient.Basic
 
 /-!
 # General-Width Strong Support Concentration and Equal-Rank Markov Lemma
@@ -33,8 +25,8 @@ assumption, and no `MvPowerSeries` / `AlgebraicClosure` / `ringKrullDim`):
 1. **Strong `ℓ`-concentration** (`IsStronglyConcentrated`, `IsStronglyConcentratedMat`,
    `IsStronglyConcentratedVec`), dual characterization (`isStronglyConcentrated_iff_dual`),
    and invariance under arbitrary field extensions (`isStronglyConcentratedMat_iff_map`).
-2. **Equal-Rank Markov Lemma** (`rank_list_prod_eq_of_adjacent`) for general `w × w` matrices over
-   any field.
+2. **Equal-Rank Markov Lemma** (`rank_list_prod_eq_of_adjacent`, `rank_list_prod_eq_iff_isChain`)
+   for square matrices over any field.
 3. **Uncoupled invertible prefix concentration** (`isStronglyConcentrated_invertible_prod`),
    proving strong `(D * w - 1)`-concentration for any `D × w` product `M₀ * ∏ A_t(x_{i_t})` with
    invertible `A_t(0)` and distinct variables `i_t`.
@@ -44,7 +36,8 @@ assumption, and no `MvPowerSeries` / `AlgebraicClosure` / `ringKrullDim`):
 ## Main results
 
 * `isStronglyConcentrated_iff_dual`: linear-functional duality over any field `K`.
-* `rank_list_prod_eq_of_adjacent`: equal-rank Markov lemma for general width `w`.
+* `rank_list_prod_eq_of_adjacent`, `rank_list_prod_eq_iff_isChain`: equal-rank Markov lemma and
+  adjacent-pair chain equivalence for square matrices over any field.
 * `isStronglyConcentrated_invertible_prod`: strong `(D * w - 1)`-concentration for invertible
   univariate matrix products over every field.
 -/
@@ -251,13 +244,14 @@ theorem isStronglyConcentratedVec_of_map {K L : Type*} [Field K] [Field L] [Alge
     (fun r _ _ hx => Submodule.smul_mem _ r hx) (hM' m)
   rintro _ ⟨τ, hτ, rfl⟩; exact Submodule.subset_span ⟨τ, hτ, rfl⟩
 
-/-! ### §2. Equal-Rank Markov Lemma (General Width `w`) -/
+/-! ### §2. Equal-Rank Markov Lemma and Chain Equivalence -/
 
-/-- **Equal-rank Markov lemma (general width `w`):** If a nonempty list `L` of `w × w`
-matrices over a field `K` has every entry of rank `r` and every adjacent product of rank `r`, then
-`L.prod` has rank `r`, range equal to `L[0]`, and kernel equal to `L[L.length - 1]`. -/
-theorem rank_list_prod_eq_of_adjacent {K : Type*} [Field K] {w r : ℕ} :
-    ∀ (L : List (Matrix (Fin w) (Fin w) K)) (hne : L ≠ []), (∀ A ∈ L, A.rank = r) →
+/-- **Equal-rank Markov lemma:** If a nonempty list `L` of square matrices over a field `K` has
+every entry of rank `r` and every adjacent product of rank `r`, then `L.prod` has rank `r`, range
+equal to `L[0]`, and kernel equal to `L[L.length - 1]`. -/
+theorem rank_list_prod_eq_of_adjacent {K : Type*} [Field K] {ι : Type*} [Fintype ι]
+    [DecidableEq ι] {r : ℕ} :
+    ∀ (L : List (Matrix ι ι K)) (hne : L ≠ []), (∀ A ∈ L, A.rank = r) →
       (∀ (j : ℕ) (hj : j + 1 < L.length), (L[j] * L[j + 1]).rank = r) → L.prod.rank = r ∧
       LinearMap.range L.prod.mulVecLin =
         LinearMap.range (L[0]'(List.length_pos_of_ne_nil hne)).mulVecLin ∧
@@ -266,7 +260,8 @@ theorem rank_list_prod_eq_of_adjacent {K : Type*} [Field K] {w r : ℕ} :
           Nat.one_pos)).mulVecLin
   | [], hne, _, _ => absurd rfl hne
   | [A], _, hsingle, _ => by
-    rw [List.prod_singleton]; exact ⟨hsingle A (List.mem_singleton_self A), rfl, rfl⟩
+    rw [List.prod_singleton]
+    exact ⟨hsingle A (List.mem_singleton_self A), rfl, rfl⟩
   | A :: B :: rest, _, hsingle, hadj => by
     obtain ⟨hP_rank, hP_range, hP_ker⟩ :=
       rank_list_prod_eq_of_adjacent (B :: rest) (List.cons_ne_nil _ _)
@@ -277,35 +272,45 @@ theorem rank_list_prod_eq_of_adjacent {K : Type*} [Field K] {w r : ℕ} :
     simp only [List.getElem_cons_zero] at hP_range
     have hAP_range : LinearMap.range (A * (B :: rest).prod).mulVecLin =
         LinearMap.range (A * B).mulVecLin := by
-      ext v; simp only [Matrix.mulVecLin_mul, LinearMap.mem_range, LinearMap.comp_apply]
-      constructor
-      · rintro ⟨u, rfl⟩
-        obtain ⟨u', hu'⟩ : (B :: rest).prod.mulVecLin u ∈ LinearMap.range B.mulVecLin :=
-          hP_range ▸ ⟨u, rfl⟩
-        exact ⟨u', by rw [hu']⟩
-      · rintro ⟨u, rfl⟩
-        obtain ⟨u', hu'⟩ : B.mulVecLin u ∈ LinearMap.range (B :: rest).prod.mulVecLin :=
-          hP_range.symm ▸ ⟨u, rfl⟩
-        exact ⟨u', by rw [hu']⟩
+      rw [Matrix.mulVecLin_mul, Matrix.mulVecLin_mul, LinearMap.range_comp,
+        LinearMap.range_comp, hP_range]
     have hAP_rank : (A * (B :: rest).prod).rank = r := by
-      rw [← Matrix.finrank_span_range_col, ← Matrix.range_mulVecLin, hAP_range]
-      rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col]; exact hAB
+      rw [← Matrix.finrank_range_mulVecLin, hAP_range, Matrix.finrank_range_mulVecLin]
+      exact hAB
     have hrange_eq : LinearMap.range (A * (B :: rest).prod).mulVecLin =
         LinearMap.range A.mulVecLin := Submodule.eq_of_le_of_finrank_eq
-        (by rw [Matrix.mulVecLin_mul]; exact LinearMap.range_comp_le_range _ _)
-        (by (repeat rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col]); omega)
+        (Matrix.mulVecLin_mul A (B :: rest).prod ▸ LinearMap.range_comp_le_range _ _)
+        (by rw [Matrix.finrank_range_mulVecLin, Matrix.finrank_range_mulVecLin, hAP_rank, hA])
     have hker_eq : LinearMap.ker (A * (B :: rest).prod).mulVecLin =
         LinearMap.ker (B :: rest).prod.mulVecLin := (Submodule.eq_of_le_of_finrank_eq
-        (by rw [Matrix.mulVecLin_mul]; exact LinearMap.ker_le_ker_comp _ _)
+        (Matrix.mulVecLin_mul A (B :: rest).prod ▸ LinearMap.ker_le_ker_comp _ _)
         (by
           have h1 := LinearMap.finrank_range_add_finrank_ker (B :: rest).prod.mulVecLin
           have h2 := LinearMap.finrank_range_add_finrank_ker (A * (B :: rest).prod).mulVecLin
-          rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col] at h1
-          rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col] at h2
+          rw [Matrix.finrank_range_mulVecLin, hP_rank] at h1
+          rw [Matrix.finrank_range_mulVecLin, hAP_rank] at h2
           omega)).symm
     rw [List.prod_cons]
     refine ⟨hAP_rank, hrange_eq, ?_⟩
-    rw [hker_eq, hP_ker]; rfl
+    rw [hker_eq, hP_ker]
+    rfl
+
+/-- **Equal-rank chain equivalence:** If a nonempty list `L` of square matrices over a field `K`
+has every entry of rank `r`, then `L.prod` has rank `r` if and only if every adjacent product
+`A * B` in `L` has rank `r`. -/
+theorem rank_list_prod_eq_iff_isChain {K : Type*} [Field K] {ι : Type*} [Fintype ι]
+    [DecidableEq ι] {r : ℕ} (L : List (Matrix ι ι K)) (hne : L ≠ [])
+    (hsingle : ∀ A ∈ L, A.rank = r) :
+    L.prod.rank = r ↔ L.IsChain (fun A B => (A * B).rank = r) := by
+  constructor
+  · intro hr
+    refine List.isChain_iff_forall_rel_of_append_cons_cons.mpr fun A B P S heq => ?_
+    subst L
+    refine le_antisymm ((Matrix.rank_mul_le_left _ _).trans_eq (hsingle A (by simp))) ?_
+    rw [← hr, List.prod_append, List.prod_cons, List.prod_cons, ← Matrix.mul_assoc A B]
+    exact (Matrix.rank_mul_le_right _ _).trans (Matrix.rank_mul_le_left _ _)
+  · intro h
+    exact (rank_list_prod_eq_of_adjacent L hne hsingle (List.isChain_iff_getElem.mp h)).1
 
 /-! ### §3. Uncoupled Invertible Prefix Concentration (General Width `w`) -/
 

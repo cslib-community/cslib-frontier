@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Foundations.Algebra.Order.WithTop
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 
@@ -198,10 +199,7 @@ theorem sum_weighted_coordinate_mutualInformation_le_relativeEntropy {n : ℕ}
   refine le_trans (sum_le_sum fun x _ => ?_) (le_add_of_nonneg_left ?_)
   · have h := sum_mutualInformation_classicalQuantumMarginal_le_relativeEntropy
       W (conditionalSnd p x) (fun y => hρ (x, y)) (r x) (hσ x)
-    have hweight : 0 ≤ ((p.map Prod.fst) x).toReal := ENNReal.toReal_nonneg
-    rcases hweight.eq_or_lt with hw | hw
-    · simp only [← hw, WithTop.coe_zero, zero_mul, le_refl]
-    · exact (WithTop.mul_right_strictMono (WithTop.coe_pos.mpr hw) WithTop.coe_ne_top).monotone h
+    exact WithTop.mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg h
   · split
     · exact le_top
     · exact_mod_cast ENNReal.toReal_nonneg

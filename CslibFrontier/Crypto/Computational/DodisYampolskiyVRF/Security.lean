@@ -28,7 +28,8 @@ pseudorandomness reduction split across:
   (`dyVrfToQDBDHIDistinguisher_isPPT`), oracle bisimulation via `IdenticalUntilBad`, and the
   single-guess shifted-polynomial simulation bound (`qDbdhiSlice_advantage_le`).
 - `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Reduction`: statistical
-  `sampleExp` replacement hops, dyadic challenge-guessing scaling, the concrete advantage bound
+  `sampleExp` replacement hops, dyadic challenge-guessing scaling, the exposed conditioned game
+  `qDbdhiAtDesc` with `qDbdhiGame_eq_bind_qDbdhiAtDesc`, the concrete advantage bound
   (`dyVrf_advantage_le`), and the asymptotic theorem
   (`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`).
 
@@ -76,6 +77,7 @@ theorem of that paper):
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfRealGame`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyVrfIdealGame`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfToQDBDHIDistinguisher`
+- `Cslib.Crypto.DodisYampolskiyVRF.qDbdhiAtDesc`
 
 ## Main results
 
