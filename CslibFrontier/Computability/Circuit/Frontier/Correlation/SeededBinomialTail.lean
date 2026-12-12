@@ -115,4 +115,60 @@ theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessTail {σ : Signature}
   exact_mod_cast Nat.choose_le_choose d (Nat.sub_le_sub_right
     (ncard_feasibleCutStates_le_acceptingWitnesses c I Acc L (Fin.append x z)) 1)
 
+/-- Average a raw accepting-witness tail over all visible seeds. The circuit cut and its data
+partition are fixed before the seed; only the quadratic form and its rank may depend on the seed.
+Seeds in `B` are charged by their density. -/
+theorem abs_correlation_seededQuadForms_le_of_witnessTail {σ : Signature}
+    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
+    (Acc : Set Bool) (L : Set (Compiler.Vertex c))
+    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
+    (S : Set (Fin (n + k) → Bool))
+    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
+    (B : Set (Fin k → Bool)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ u : Fin (n + k) → Bool,
+      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ (n + k))
+    (hgap : ∀ z ∉ B, (2 : ℝ) ^
+        ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3) ≤
+      r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation S
+      {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
+        2 * δ + r + B.ncard / (2 : ℝ) ^ k := by
+  classical
+  let a := fun z : Fin k → Bool => ∑ x : Fin n → Bool,
+    (({y : Fin t → Bool |
+      c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)
+  let δz := fun z => a z / (2 : ℝ) ^ n
+  have hpow : (0 : ℝ) < 2 ^ n := by positivity
+  have ha (z) : 0 ≤ a z := Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _
+  have htail : (∑ z, a z) = ∑ u : Fin (n + k) → Bool,
+      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ) := by
+    rw [← Equiv.sum_comp ((Equiv.prodComm _ _).trans (Fin.appendEquiv (α := Bool) n k)),
+      Fintype.sum_prod_type]
+    rfl
+  apply abs_correlation_le_of_append_of_average S _ B (fun z => 2 * δz z)
+  · intro z
+    exact mul_nonneg (by norm_num) (div_nonneg (ha z) hpow.le)
+  · exact hr
+  · have heq : (∑ z, 2 * δz z) = 2 * (∑ z, a z) / 2 ^ n := by
+      dsimp only [δz]
+      rw [← Finset.mul_sum, ← Finset.sum_div]
+      ring
+    rw [heq, div_le_iff₀ hpow, htail]
+    have ht' := ht
+    rw [pow_add] at ht'
+    have hk0 : (0 : ℝ) ≤ 2 ^ k := by positivity
+    have hn0 : (0 : ℝ) ≤ 2 ^ n := by positivity
+    nlinarith only [ht', hk0, hn0]
+  · intro z hz
+    have hs : {x | Fin.append x z ∈ S} = {x | BitString.quadForm (Q z) x} :=
+      Set.ext fun x => hS x z
+    rw [hs]
+    have htz : a z ≤ δz z * 2 ^ n := by
+      change a z ≤ (a z / 2 ^ n) * 2 ^ n
+      rw [div_mul_cancel₀ _ hpow.ne']
+    exact abs_correlation_quadForm_fixedSuffix_le_of_witnessTail c I Acc L z (Q z) hd hr htz
+      (hgap z hz)
+
 end Cslib.Circuits.Frontier
