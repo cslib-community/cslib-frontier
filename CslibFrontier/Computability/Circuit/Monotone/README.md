@@ -2,36 +2,42 @@
 
 ## Three main theorems
 
-### 1. Constant-overhead simulation for clause search and degree lifting for all relations
+### 1. Constant-overhead lifting from deterministic to real communication
 
-Let $R$ be a search relation on $m$ bits with a finite answer set. In
-$R\circ\mathrm{Ind}_q^m$, Alice holds addresses $a_i\in[q]$ and Bob holds
-unrestricted $q$-bit tables $Y_i$. They seek a valid answer for $z_i=Y_i[a_i]$.
+**Every deterministic communication lower bound for a promise relation lifted
+with 16-entry Index transfers, up to a constant factor, to real communication
+with 256-entry Index.** The outer relation is unchanged.
+
+Let $R$ be any search relation on $m$ bits. In $R_q=R\circ\mathrm{Ind}_q^m$,
+Alice holds addresses $a_i\in[q]$ and Bob holds unrestricted $q$-bit tables $Y_i$.
+They seek a valid answer for $z_i=Y_i[a_i]$. Allow every answer off the promise.
 Write $D^{\mathrm{cc}}$ for deterministic bit complexity and $D_{\mathbb R}$
 for the minimum worst-case number of adaptive comparisons of private real values.
-
-**Subcube search.** For every unsatisfiable CNF $F$ on $m$ variables, let
-$\mathrm{Search}(F)$ ask for a falsified clause. For $R=\mathrm{Search}(F)$,
-and more generally whenever each answer is valid on a subcube or nowhere,
+The [simulation theorem](../../Communication/Lifting/PromiseSimulation.lean) gives
 
 $$
-D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
-\ \ge\ \frac{1}{775}\,D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr).
+D_{\mathbb R}(R_{256})\ \ge\ \frac{D^{\mathrm{cc}}(R_{16})}{22\,768}.
 $$
 
-The proof runs in the reverse direction. A protocol using $r$ real comparisons
-on the larger tables yields a deterministic protocol using at most $775r$ bits
-on the smaller tables, independently of clause width. For arbitrary promise
-relations the Lean simulation gives
+The factor is independent of $m$ and $R$. In fact, given a real protocol of depth
+$c$, one can fix a set of at most $2^{22\,000c}$ coordinates before seeing the
+inputs. A bit protocol reading only those coordinates produces a single answer
+valid for **every promised completion** of their lookup bits.
+
+For [balanced tables](../../Communication/Lifting/BalancedIndex.lean), where each table has exactly
+$q/2$ ones, write $B_q$ for the gadget. Lean also proves
 
 $$
-D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr)
-\ \le\ 768\,D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
-+\lceil\log_2(4m+1)\rceil.
+D_{\mathbb R}\bigl(R\circ B_{512}^m\bigr)
+\ \ge\ \frac{D^{\mathrm{cc}}\bigl(R\circ B_8^m\bigr)}{22\,768}.
 $$
 
-**All-field degree bound proved in Lean.** For every such promise relation and
-every field $\mathbb F$, repetition removes the additive term in the degree bound,
+For unrestricted tables the denominator improves to $775$ whenever each answer
+is valid on a subcube or nowhere. This includes finding a falsified clause in
+any unsatisfiable CNF, independently of its width.
+
+**All-field degree bound.** For finite answer sets and every field $\mathbb F$,
+the degree argument gives
 
 $$
 D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
@@ -132,8 +138,10 @@ applying their greater-than estimate after Lemma 3.7 in the proof of Lemma 4.9.
 
 [De Rezende, Nordström and Vinyals, Theorem 2.5][dnv] and
 [Lovett, Meka, Mertz, Pitassi and Zhang, Theorem 22][sunflowers] lift decision-tree
-complexity to real communication with growing tables. Here the lifted measure is
-polynomial degree. It can be much smaller than decision-tree depth. For instance,
+complexity to real communication with growing tables. Here the gadgets have fixed size.
+The two lower bounds use deterministic
+communication on a smaller gadget and polynomial degree, respectively.
+Degree can be much smaller than decision-tree depth. For instance,
 allow answer $i$ if $z_i=1$ and answer $*$ if the Hamming weight differs from one.
 The polynomials $z_i$ and $1-\sum_i z_i$ suffice, but on the zero input a decision
 tree must inspect all $m$ bits to rule out a unique one.
@@ -144,26 +152,44 @@ nine comparisons, so the real communication cost of the lift is **within a const
 factor of decision-tree depth** for these problems. In particular the hard graphs
 below retain their $m/\log m$ lower bound with only $O(m)$ input bits.
 
-### From comparisons to bits
+### Why the simulation works for arbitrary promises
 
-A real comparison reveals one bit, but neither player alone may know that bit.
-The [simulation](../../Communication/Lifting/ComparisonSimulation.lean) encodes each
-four-bit address by several eight-bit representatives. Alice can discard some
-representatives to settle a comparison while Bob's translated tables preserve the
-lookup answers. A depth-$r$ real protocol on 256-entry tables gives a bit protocol
-on 16-entry tables of cost at most $768r+\lceil\log_2(4m+1)\rceil$.
-The [bit lifting theorem](../../Communication/Lifting/ConstantIndex.lean) bounds
-$d_{\mathbb F}(R)$ by $4D(R_{16})+11$.
+A real comparison reveals one bit, but neither player alone may know it. The
+[basic simulation](../../Communication/Lifting/ComparisonSimulation.lean)
+represents each four-bit address by several eight-bit addresses. Alice can
+discard representatives to settle comparisons while Bob's translated tables
+preserve the lookup bits. For $c$ comparisons the cost is at most
+$768c+\lceil\log_2(4m+1)\rceil$ bits. The second term pays for Alice to tell
+Bob which encoding to use. It can exceed the entire comparison cost.
 
-For [clause search](../../../Logics/Propositional/CNF/IndexLifting.lean), each
-nonempty answer set fixes some bits and leaves the rest free. This
-[subcube structure](../../Communication/Lifting/SubcubeSimulation.lean) gives the
-stronger protocol simulation $D(R_{16})\le 775\,D_{\mathbb R}(R_{256})$.
-For general relations the proof removes the additive term **in the degree bound**.
-It runs many independent copies of the protocol and tensors their
-[degree witnesses](../../Communication/Lifting/DegreePower.lean). The degree gap
-grows linearly in the number of copies while the extra communication grows only
-logarithmically.
+The [general simulation](../../Communication/Lifting/PromiseSimulation.lean)
+uses this encoding only on a fixed set $I$ of coordinates. In each comparison
+the players keep sets of rows and columns on which the simulated outcome agrees.
+The difficulty is to ensure that the answer at the resulting leaf works for
+every way of filling the coordinates outside $I$. For example, if a label is
+valid exactly on even-parity strings, seeing both possible values at each
+coordinate separately tells us nothing about its validity on the whole cube.
+
+A [Fourier energy argument](../../Communication/Lifting/TagEnergy.lean) puts
+coordinates of large smoothed influence into $I$ for all possible stopping sets
+at once. The [seed list](../../Communication/Lifting/PromiseSeeds.lean) keeps
+the surviving rows sufficiently spread out while making the encoding cost
+at most $22\,000c$ bits. On the remaining coordinates Bob can use tables that
+read a single address bit and optionally flip it. A
+[one-sided hitting lemma](../../Communication/Lifting/TagHit.lean) then gives a
+row and column in the leaf rectangle for each target string outside $I$.
+Different completions can use different pairs, all with the same leaf label.
+This proves the bound $D(R_{16})\le 22\,768c$ even for $c\ll\log m$.
+
+Two estimates retain better constants. For
+[clause search](../../../Logics/Propositional/CNF/IndexLifting.lean) the
+[subcube argument](../../Communication/Lifting/SubcubeSimulation.lean)
+gives $D(R_{16})\le 775c$. For the degree bound, combine the basic simulation
+with the [bit lifting theorem](../../Communication/Lifting/ConstantIndex.lean),
+$d_{\mathbb F}(R)\le 4D(R_{16})+11$. Repeating independent copies and tensoring
+[degree witnesses](../../Communication/Lifting/DegreePower.lean) makes the
+additive terms vanish after division by the number of copies. This gives
+$d_{\mathbb F}(R)\le 3072c$ for arbitrary promise relations.
 
 ## Optimal monotone formula size
 

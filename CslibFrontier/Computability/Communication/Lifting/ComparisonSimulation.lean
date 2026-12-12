@@ -42,10 +42,10 @@ namespace Cslib.Communication.Lifting
 open Finset Cslib.Logic.PL.StabbingPlanes
 
 /-- At depth `384 * c`, the sum of the second moments over all possible histories
-is at most half the square of the surviving private fraction. -/
-private theorem seed_budget {c : ℕ} (hc : 1 ≤ c) {r : ℝ}
+is at most one quarter of the square of the surviving private fraction. -/
+theorem seed_budget {c : ℕ} (hc : 1 ≤ c) {r : ℝ}
     (hr : r ≤ (9 / 4 : ℝ) ^ (384 * c) * 16 ^ c) :
-    2 * r * ((2 : ℝ) ^ (384 * c))⁻¹ ^ (4 / 3 : ℝ) ≤
+    4 * r * ((2 : ℝ) ^ (384 * c))⁻¹ ^ (4 / 3 : ℝ) ≤
       ((31 / 32 : ℝ) ^ (384 * c) * (1 / 32 : ℝ) ^ c) ^ 2 := by
   have hp : ((2 : ℝ) ^ (384 * c))⁻¹ ^ (4 / 3 : ℝ) = ((2 : ℝ) ^ 512)⁻¹ ^ c := by
     rw [Real.inv_rpow (by positivity), ← Real.rpow_natCast_mul (by norm_num),
@@ -56,13 +56,13 @@ private theorem seed_budget {c : ℕ} (hc : 1 ≤ c) {r : ℝ}
   rw [pow_mul] at hr
   rw [hp, pow_mul]
   calc
-    _ ≤ 2 ^ c * (((9 / 4 : ℝ) ^ 384) ^ c * 16 ^ c) * ((2 : ℝ) ^ 512)⁻¹ ^ c :=
+    _ ≤ 4 ^ c * (((9 / 4 : ℝ) ^ 384) ^ c * 16 ^ c) * ((2 : ℝ) ^ 512)⁻¹ ^ c :=
       mul_le_mul_of_nonneg_right
         ((mul_le_mul_of_nonneg_left hr (by norm_num)).trans
           (mul_le_mul_of_nonneg_right (le_self_pow₀ (by norm_num) (Nat.ne_of_gt hc))
             (by positivity)))
         (by positivity)
-    _ = (2 * ((9 / 4 : ℝ) ^ 384 * 16) * ((2 : ℝ) ^ 512)⁻¹) ^ c := by
+    _ = (4 * ((9 / 4 : ℝ) ^ 384 * 16) * ((2 : ℝ) ^ 512)⁻¹) ^ c := by
       rw [mul_pow, mul_pow, mul_pow]
     _ ≤ (((31 / 32 : ℝ) ^ 384 * (1 / 32 : ℝ)) ^ 2) ^ c := by
       apply pow_le_pow_left₀ (by positivity)
@@ -98,7 +98,10 @@ private theorem exists_pair_protocol (p : RealProtocol (ι × Bool → Bool) Y I
   obtain ⟨L, q, hsize, hL, hdepth, hrun⟩ := exists_comparison_split P hc univ hj
   simp only [card_univ] at hL
   have hbudget := seed_budget (c := c) (Nat.pos_of_ne_zero h) hsize
-  obtain ⟨s, x, hseed⟩ := exists_representatives L hL (by positivity) hbudget
+  have hhalf := (mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_right (show (2 : ℝ) ≤ 4 by norm_num)
+      (show 0 ≤ (L.card : ℝ) by positivity)) (by positivity)).trans hbudget
+  obtain ⟨s, x, hseed⟩ := exists_representatives L hL (by positivity) hhalf
   choose i hi using hseed
   let Q (r : Fin (Fintype.card ι + 1)) :=
     q.comap (fun b => reps (s r) (x r) b j)

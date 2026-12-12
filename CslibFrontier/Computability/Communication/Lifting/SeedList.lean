@@ -44,7 +44,7 @@ namespace Lifting
 
 /-- For each row the product of the costs of independent seeds has small mean.
 Averaging the sum over all rows gives one list with a low-cost entry for each row. -/
-private theorem exists_low_cost_list {B S : Type*} [Fintype B] [Fintype S] [Nonempty S]
+theorem exists_low_cost_list {B S : Type*} [Fintype B] [Fintype S] [Nonempty S]
     (g : B → S → ℝ) (hg : ∀ b s, 0 ≤ g b s) {v : ℝ} (hv : 0 < v)
     (he : ∀ b, 𝔼 s, g b s ≤ v / 2)
     {m : ℕ} (hm : Fintype.card B < 2 ^ m) :

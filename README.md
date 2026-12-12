@@ -4,36 +4,42 @@
 
 ## Three main theorems on real communication, monotone formulas and proof depth
 
-### 1. Constant-overhead simulation for clause search and degree lifting for all relations
+### 1. Constant-overhead lifting from deterministic to real communication
 
-Let $R$ be a search relation on $m$ bits with a finite answer set. In
-$R\circ\mathrm{Ind}_q^m$, Alice holds addresses $a_i\in[q]$ and Bob holds
-unrestricted $q$-bit tables $Y_i$. They seek a valid answer for $z_i=Y_i[a_i]$.
+**Every deterministic communication lower bound for a promise relation lifted
+with 16-entry Index transfers, up to a constant factor, to real communication
+with 256-entry Index.** The outer relation is unchanged.
+
+Let $R$ be any search relation on $m$ bits. In $R_q=R\circ\mathrm{Ind}_q^m$,
+Alice holds addresses $a_i\in[q]$ and Bob holds unrestricted $q$-bit tables $Y_i$.
+They seek a valid answer for $z_i=Y_i[a_i]$. Allow every answer off the promise.
 Write $D^{\mathrm{cc}}$ for deterministic bit complexity and $D_{\mathbb R}$
 for the minimum worst-case number of adaptive comparisons of private real values.
-
-**Subcube search.** For every unsatisfiable CNF $F$ on $m$ variables, let
-$\mathrm{Search}(F)$ ask for a falsified clause. For $R=\mathrm{Search}(F)$,
-and more generally whenever each answer is valid on a subcube or nowhere,
+The [simulation theorem](CslibFrontier/Computability/Communication/Lifting/PromiseSimulation.lean) gives
 
 $$
-D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
-\ \ge\ \frac{1}{775}\,D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr).
+D_{\mathbb R}(R_{256})\ \ge\ \frac{D^{\mathrm{cc}}(R_{16})}{22\,768}.
 $$
 
-The proof runs in the reverse direction. A protocol using $r$ real comparisons
-on the larger tables yields a deterministic protocol using at most $775r$ bits
-on the smaller tables, independently of clause width. For arbitrary promise
-relations the Lean simulation gives
+The factor is independent of $m$ and $R$. In fact, given a real protocol of depth
+$c$, one can fix a set of at most $2^{22\,000c}$ coordinates before seeing the
+inputs. A bit protocol reading only those coordinates produces a single answer
+valid for **every promised completion** of their lookup bits.
+
+For [balanced tables](CslibFrontier/Computability/Communication/Lifting/BalancedIndex.lean), where each table has exactly
+$q/2$ ones, write $B_q$ for the gadget. Lean also proves
 
 $$
-D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr)
-\ \le\ 768\,D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
-+\lceil\log_2(4m+1)\rceil.
+D_{\mathbb R}\bigl(R\circ B_{512}^m\bigr)
+\ \ge\ \frac{D^{\mathrm{cc}}\bigl(R\circ B_8^m\bigr)}{22\,768}.
 $$
 
-**All-field degree bound proved in Lean.** For every such promise relation and
-every field $\mathbb F$, repetition removes the additive term in the degree bound,
+For unrestricted tables the denominator improves to $775$ whenever each answer
+is valid on a subcube or nowhere. This includes finding a falsified clause in
+any unsatisfiable CNF, independently of its width.
+
+**All-field degree bound.** For finite answer sets and every field $\mathbb F$,
+the degree argument gives
 
 $$
 D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
