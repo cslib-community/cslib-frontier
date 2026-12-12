@@ -145,6 +145,12 @@ private theorem firstIn_mono (C : Finset (Fin n)) (π : Equiv.Perm (Fin n)) {c c
   simp only [firstIn, mem_filter] at hx ⊢
   exact ⟨hx.1, by omega⟩
 
+/-- `x` is among the first `c` elements of `C` in the ordering `π` exactly when `π x` is among
+the first `c` elements of the image `π(C)`. -/
+private theorem mem_firstIn {C : Finset (Fin n)} {π : Equiv.Perm (Fin n)} {c : ℕ} {x : Fin n} :
+    x ∈ firstIn C π c ↔ π x ∈ initSeg (C.map π.toEmbedding) c := by
+  simp [firstIn, initSeg]
+
 /-- The elements of `K` with rank in `[b, b + i)`. -/
 private def middleBlock (K : Finset (Fin n)) (π : Equiv.Perm (Fin n)) (b i : ℕ) : Finset (Fin n) :=
   firstIn K π (b + i) \ firstIn K π b
@@ -178,35 +184,10 @@ private theorem card_bad_cuts_le {h : BitString n → Bool} (hm : Monotone h)
     have hxv : x ∉ firstIn K π b := fun h => hx (firstIn_subset K π b h)
     rw [hα x hxm]
     simp [setBy, hxv, hx]
-  by_cases hk : ∃ α α', AgreesOff K ρ0 α ∧ AgreesOff K ρ0 α' ∧ f α ≠ f α'
-  swap
-  · have hnone : ∀ b, ¬ Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b) := by
-      intro b hs
-      apply hs
-      intro α α' h1 h2
-      by_contra hne
-      exact hk ⟨α, α', herw b α h1, herw b α' h2, hne⟩
-    rw [filter_false_of_mem (fun b _ => hnone b)]
-    simp
-  obtain ⟨α₀, α₁, hα₀, hα₁, hne⟩ := hk
-  have hKpos : 0 < K.card := by
-    rcases Nat.eq_zero_or_pos K.card with h0 | h0
-    · exfalso
-      have hK : K = ∅ := card_eq_zero.1 h0
-      subst hK
-      apply hne
-      have e0 : α₀ = ρ0 := funext fun x => hα₀ x (by simp)
-      have e1 : α₁ = ρ0 := funext fun x => hα₁ x (by simp)
-      rw [e0, e1]
-    · exact h0
+  -- `h'` reads only the coordinates in `K`
   let h' : BitString n → Bool := fun z => h (fun x => if x ∈ K then z x else xor (ρ0 x) (β x))
-  have hm' : Monotone h' := by
-    intro z z' hz
-    apply hm
-    intro x
-    by_cases hx : x ∈ K
-    · simp only [hx, ite_true]; exact hz x
-    · simp only [hx, ite_false]; exact le_refl _
+  have hm' : Monotone h' := fun z z' hz => hm fun x => by
+    by_cases hx : x ∈ K <;> simp [hx, hz x]
   -- `f α = h' (α + β)` for extensions of `ρ0`
   have hfh' : ∀ α, AgreesOff K ρ0 α → f α = h' (α + β) := by
     intro α hα
@@ -216,78 +197,61 @@ private theorem card_bad_cuts_le {h : BitString n → Bool} (hm : Monotone h)
     by_cases hx : x ∈ K
     · simp [hx]
     · simp [hx, Pi.add_apply, Bool.add_eq_xor, hα x hx]
-  -- `h'` depends only on `K`
-  have hloc : ∀ z z', (∀ x, x ∈ K → z x = z' x) → h' z = h' z' := by
-    intro z z' hzz
-    change h _ = h _
-    congr 1
-    funext x
-    by_cases hx : x ∈ K
-    · simp [hx, hzz x hx]
-    · simp [hx]
-  have hnk' : ∃ γ γ', h' γ ≠ h' γ' :=
-    ⟨(α₀ + β), (α₁ + β), by rwa [← hfh' α₀ hα₀, ← hfh' α₁ hα₁]⟩
-  let Q := K.map π.toEmbedding
-  let pos : Fin n → ℕ := fun x => if x ∈ K then rankIn Q (π x) else 0
-  have hpos : ∀ x, pos x < K.card := by
+  have hloc : ∀ z z', (∀ x, x ∈ K → z x = z' x) → h' z = h' z' := fun z z' hzz =>
+    congrArg h (funext fun x => by by_cases hx : x ∈ K <;> simp [hx, hzz x])
+  by_cases hk : ∃ γ γ', h' γ ≠ h' γ'
+  swap
+  · push Not at hk
+    rw [filter_false_of_mem fun b _ hs => hs fun α α' h1 h2 => by
+      rw [hfh' α (herw b α h1), hfh' α' (herw b α' h2), hk]]
+    simp
+  let pos : Fin n → ℕ := fun x => if x ∈ K then rankIn (K.map π.toEmbedding) (π x) else 0
+  have hpos : ∀ x, pos x < K.card + 1 := by
     intro x
     by_cases hx : x ∈ K
-    · have : π x ∈ Q := mem_map_of_mem _ hx
-      have h2 := rankIn_lt_card this
+    · have h2 : rankIn (K.map π.toEmbedding) (π x) < (K.map π.toEmbedding).card :=
+        rankIn_lt_card (mem_map_of_mem _ hx)
+      rw [card_map] at h2
       simp only [pos, hx, ite_true]
-      rwa [card_map] at h2
-    · simp only [pos, hx, ite_false]; exact hKpos
-  obtain ⟨j, -, -, hA, hB⟩ := exists_cut_of_monotone hm' hnk' pos K.card hpos
+      omega
+    · simp [pos, hx]
+  obtain ⟨j, -, -, hA, hB⟩ := exists_cut_of_monotone hm' hk pos (K.card + 1) hpos
+  -- the cut `b` makes `f` constant `c` once every position of `K` in the region `R` that the
+  -- ordering lemma constrains is fixed, and is set by `firstIn K π b` exactly when `c = false`
+  have hconst : ∀ b (c : Bool) (R : ℕ → Prop),
+      (∀ z, (∀ x, R (pos x) → z x = c) → h' z = c) →
+      (∀ x ∈ K, R (pos x) → x ∉ middleBlock K π b i ∧ (x ∈ firstIn K π b ↔ c = false)) →
+      ConstOn f (setBy β ρ0 K (firstIn K π b)) (middleBlock K π b i) := by
+    intro b c R hR hK
+    suffices hc : ∀ α, AgreesOff (middleBlock K π b i) (setBy β ρ0 K (firstIn K π b)) α →
+        f α = c from fun α α' h1 h2 => by rw [hc α h1, hc α' h2]
+    intro α hα
+    let z : BitString n := fun x => if x ∈ K then (α + β) x else c
+    rw [hfh' α (herw b α hα), hloc (α + β) z (fun x hx => by simp [z, hx])]
+    refine hR z fun x hx => ?_
+    by_cases hxK : x ∈ K
+    · obtain ⟨hxm, hxB⟩ := hK x hxK hx
+      simp only [z, hxK, ite_true, Pi.add_apply, hα x hxm, setBy]
+      cases c <;> by_cases hxv : x ∈ firstIn K π b <;> simp [hxv, Bool.add_eq_xor] at hxB ⊢
+    · simp [z, hxK]
   -- a bad cut satisfies `b < j ≤ b + i`
   have key : ∀ b, Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b) → b < j ∧ j ≤ b + i := by
     intro b hs
     by_contra hc
-    apply hs
     rcases not_and_or.1 hc with h1 | h1
-    · -- `j ≤ b`: everything becomes `false`
-      have hfalse : ∀ α, AgreesOff (middleBlock K π b i)
-          (setBy β ρ0 K (firstIn K π b)) α → f α = false := by
-        intro α hα
-        rw [hfh' α (herw b α hα)]
-        let z : BitString n := fun x => if x ∈ K then (α + β) x else false
-        rw [hloc (α + β) z (fun x hx => by simp [z, hx])]
-        apply hA
-        intro x hx
-        by_cases hxK : x ∈ K
-        · simp only [pos, hxK, ite_true] at hx
-          have hjb : j ≤ b := by omega
-          have hxv : x ∈ firstIn K π b := mem_filter.2 ⟨hxK, lt_of_lt_of_le hx hjb⟩
-          have hxm : x ∉ middleBlock K π b i := fun hm2 => (mem_sdiff.1 hm2).2 hxv
-          have := hα x hxm
-          simp only [setBy, hxv, ite_true] at this
-          simp [z, hxK, Pi.add_apply, Bool.add_eq_xor, this]
-        · simp [z, hxK]
-      intro α α' h1' h2'
-      rw [hfalse α h1', hfalse α' h2']
-    · -- `b + i < j`: everything becomes `true`
-      have hlt : b + i < j := by omega
-      have htrue : ∀ α, AgreesOff (middleBlock K π b i)
-          (setBy β ρ0 K (firstIn K π b)) α → f α = true := by
-        intro α hα
-        rw [hfh' α (herw b α hα)]
-        let z : BitString n := fun x => if x ∈ K then (α + β) x else true
-        rw [hloc (α + β) z (fun x hx => by simp [z, hx])]
-        apply hB
-        intro x hx
-        by_cases hxK : x ∈ K
-        · simp only [pos, hxK, ite_true] at hx
-          have hxv : x ∉ firstIn K π (b + i) := fun hv => by
-            have h5 : rankIn (K.map π.toEmbedding) (π x) < b + i := (mem_filter.1 hv).2
-            have h6 : j ≤ rankIn (K.map π.toEmbedding) (π x) + 1 := hx
-            omega
-          have hxv' : x ∉ firstIn K π b := fun hv => hxv (firstIn_mono K π (by omega) hv)
-          have hxm : x ∉ middleBlock K π b i := fun hm2 => hxv (mem_sdiff.1 hm2).1
-          have := hα x hxm
-          simp only [setBy, hxv', hxK, ite_false, ite_true] at this
-          simp [z, hxK, Pi.add_apply, Bool.add_eq_xor, this]
-        · simp [z, hxK]
-      intro α α' h1' h2'
-      rw [htrue α h1', htrue α' h2']
+    · -- `j ≤ b`: the constrained positions are set to `β`, so `f` is `false`
+      refine hs (hconst b false (· < j) hA fun x hxK hx => ?_)
+      simp only [pos, hxK, ite_true] at hx
+      have hxv : x ∈ firstIn K π b := mem_filter.2 ⟨hxK, by omega⟩
+      exact ⟨fun hm2 => (mem_sdiff.1 hm2).2 hxv, iff_of_true hxv rfl⟩
+    · -- `b + i < j`: the constrained positions are set to `¬β`, so `f` is `true`
+      refine hs (hconst b true (j ≤ · + 1) hB fun x hxK hx => ?_)
+      simp only [pos, hxK, ite_true] at hx
+      have hxv : x ∉ firstIn K π (b + i) := fun hv => by
+        have := (mem_filter.1 hv).2
+        omega
+      refine ⟨fun hm2 => hxv (mem_sdiff.1 hm2).1, iff_of_false (fun hv => ?_) (by simp)⟩
+      exact hxv (firstIn_mono K π (by omega) hv)
   calc ((range (K.card - i + 1)).filter
         (fun b => Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b))).card
       ≤ (Ico (j - i) j).card := by
@@ -295,7 +259,9 @@ private theorem card_bad_cuts_le {h : BitString n → Bool} (hm : Monotone h)
         intro b hb
         obtain ⟨h1, h2⟩ := key b (mem_filter.1 hb).2
         exact mem_Ico.2 ⟨by omega, h1⟩
-    _ ≤ i := by rw [Nat.card_Ico]; omega
+    _ ≤ i := by
+      rw [Nat.card_Ico]
+      omega
 
 end Kern
 
@@ -321,6 +287,33 @@ outside `Q` (3). -/
 private def dstPart (Q : Finset (Fin n)) (b i : ℕ) (q : Fin n) : ℕ :=
   if q ∈ Q then (if rankIn Q q < b then 0 else if rankIn Q q < b + i then 1 else 2) else 3
 
+/-- Part `0` of the source positions is the initial segment of `Q \ P` below `b`. -/
+private theorem srcPart_eq_zero_iff {Q P : Finset (Fin n)} {b : ℕ} {p : Fin n} :
+    srcPart Q P b p = 0 ↔ p ∈ initSeg (Q \ P) b := by
+  simp only [srcPart, initSeg, mem_filter, mem_sdiff]
+  by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;>
+    simp [h1, h2, h3]
+
+/-- Part `1` of the source positions is `P`. -/
+private theorem srcPart_eq_one_iff {Q P : Finset (Fin n)} {b : ℕ} {p : Fin n} :
+    srcPart Q P b p = 1 ↔ p ∈ P := by
+  simp only [srcPart]
+  split_ifs with h1 <;> simp [h1]
+
+/-- Part `0` of the target positions is the initial segment of `Q` below `b`. -/
+private theorem dstPart_eq_zero_iff {Q : Finset (Fin n)} {b i : ℕ} {q : Fin n} :
+    dstPart Q b i q = 0 ↔ q ∈ initSeg Q b := by
+  simp only [dstPart, initSeg, mem_filter]
+  by_cases h2 : q ∈ Q <;> by_cases h3 : rankIn Q q < b <;> by_cases h4 : rankIn Q q < b + i <;>
+    simp [h2, h3, h4]
+
+/-- Part `1` of the target positions is the block of `Q` with rank in `[b, b + i)`. -/
+private theorem dstPart_eq_one_iff {Q : Finset (Fin n)} {b i : ℕ} {q : Fin n} :
+    dstPart Q b i q = 1 ↔ q ∈ initSeg Q (b + i) \ initSeg Q b := by
+  simp only [dstPart, initSeg, mem_sdiff, mem_filter]
+  by_cases h2 : q ∈ Q <;> by_cases h3 : rankIn Q q < b <;> by_cases h4 : rankIn Q q < b + i <;>
+    simp [h2, h3, h4]
+
 private theorem card_srcPart_eq {Q P : Finset (Fin n)} {b i : ℕ}
     (h : P ⊆ Q ∧ P.card = i ∧ b + i ≤ Q.card) (j : ℕ) :
     (univ.filter (fun p => srcPart Q P b p = j)).card =
@@ -329,16 +322,10 @@ private theorem card_srcPart_eq {Q P : Finset (Fin n)} {b i : ℕ}
   have hQP : (Q \ P).card = Q.card - i := by rw [card_sdiff_of_subset hPQ, hP]
   have a0 : univ.filter (fun p => srcPart Q P b p = 0) = initSeg (Q \ P) b := by
     ext p
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg, mem_sdiff]
-    simp only [srcPart]
-    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;>
-      simp [h1, h2, h3]
+    simp [srcPart_eq_zero_iff]
   have a1 : univ.filter (fun p => srcPart Q P b p = 1) = P := by
     ext p
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    simp only [srcPart]
-    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;>
-      simp [h1, h2, h3]
+    simp [srcPart_eq_one_iff]
   have a2 : univ.filter (fun p => srcPart Q P b p = 2) = (Q \ P) \ initSeg (Q \ P) b := by
     ext p
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg, mem_sdiff]
@@ -355,16 +342,10 @@ private theorem card_srcPart_eq {Q P : Finset (Fin n)} {b i : ℕ}
     · by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;> simp [h1, h2, h3]
   have b0 : univ.filter (fun q => dstPart Q b i q = 0) = initSeg Q b := by
     ext q
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg]
-    simp only [dstPart]
-    by_cases h2 : q ∈ Q <;> by_cases h3 : rankIn Q q < b <;> by_cases h4 : rankIn Q q < b + i <;>
-      simp [h2, h3, h4]
+    simp [dstPart_eq_zero_iff]
   have b1 : univ.filter (fun q => dstPart Q b i q = 1) = initSeg Q (b + i) \ initSeg Q b := by
     ext q
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg, mem_sdiff]
-    simp only [dstPart]
-    by_cases h2 : q ∈ Q <;> by_cases h3 : rankIn Q q < b <;> by_cases h4 : rankIn Q q < b + i <;>
-      simp [h2, h3, h4]
+    simp only [mem_filter, mem_univ, true_and, dstPart_eq_one_iff]
   have b2 : univ.filter (fun q => dstPart Q b i q = 2) = Q \ initSeg Q (b + i) := by
     ext q
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg, mem_sdiff]
@@ -470,25 +451,9 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
   have s2 : ∀ π : Equiv.Perm (Fin n), ∑ U ∈ K.powersetCard i, F U π
       = ∑ P ∈ (K.map π.toEmbedding).powersetCard i, F (P.map π.symm.toEmbedding) π := by
     intro π
-    apply Finset.sum_nbij' (fun U => U.map π.toEmbedding) (fun P => P.map π.symm.toEmbedding)
-    · intro U hU
-      rw [mem_powersetCard] at hU ⊢
-      exact ⟨map_subset_map.2 hU.1, by rw [card_map]; exact hU.2⟩
-    · intro P hP
-      rw [mem_powersetCard] at hP ⊢
-      refine ⟨fun x hx => ?_, by rw [card_map]; exact hP.2⟩
-      rw [mem_map_equiv, Equiv.symm_symm] at hx
-      have := hP.1 hx
-      rw [mem_map_equiv] at this
-      simpa using this
-    · intro U _
-      rw [map_map]; ext x; simp
-    · intro P _
-      rw [map_map]; ext x; simp
-    · intro U _
-      rw [map_map]
-      congr 1
-      ext x; simp
+    rw [powersetCard_map, sum_map]
+    refine sum_congr rfl fun U _ => ?_
+    simp [map_map]
   rw [Finset.sum_congr rfl (fun π _ => s2 π)]
   rw [Finset.sum_comm' (t' := univ.powersetCard i)
     (s' := fun P => univ.filter (fun π : Equiv.Perm (Fin n) => P ⊆ K.map π.toEmbedding))]
@@ -504,98 +469,54 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
     rw [mem_powersetCard] at hP
     have hcond : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
         P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card :=
-      fun π hπ => ⟨hπ, hP.2, by rw [card_map]; exact hb⟩
+      fun π hπ => ⟨hπ, hP.2, by rwa [card_map]⟩
+    -- reordering by `τ` and by `τ⁻¹` keeps the image of `K`
     have hQ : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
         K.map (π.trans (reorder (K.map π.toEmbedding) P b i)).toEmbedding =
-          K.map π.toEmbedding := by
-      intro π hπ
+          K.map π.toEmbedding := fun π hπ => by
       rw [map_perm_trans, map_reorder (hcond π hπ)]
+    have hQ' : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
+        K.map (π.trans (reorder (K.map π.toEmbedding) P b i).symm).toEmbedding =
+          K.map π.toEmbedding := fun π hπ => by
+      rw [map_perm_trans, map_reorder_symm (hcond π hπ)]
     apply Finset.sum_nbij' (fun π => π.trans (reorder (K.map π.toEmbedding) P b i))
       (fun π' => π'.trans (reorder (K.map π'.toEmbedding) P b i).symm)
     · intro π hπ
-      rw [mem_filter] at hπ ⊢
-      refine ⟨mem_univ _, ?_⟩
-      rw [hQ π hπ.2]; exact hπ.2
+      simp only [mem_filter, mem_univ, true_and] at hπ ⊢
+      rwa [hQ π hπ]
     · intro π' hπ'
-      rw [mem_filter] at hπ' ⊢
-      refine ⟨mem_univ _, ?_⟩
-      have hm : K.map (π'.trans (reorder (K.map π'.toEmbedding) P b i).symm).toEmbedding
-          = K.map π'.toEmbedding := by
-        rw [map_perm_trans, map_reorder_symm (hcond π' hπ'.2)]
-      rw [hm]; exact hπ'.2
+      simp only [mem_filter, mem_univ, true_and] at hπ' ⊢
+      rwa [hQ' π' hπ']
     · intro π hπ
-      rw [mem_filter] at hπ
-      rw [hQ π hπ.2]
-      ext x; simp
+      simp only [mem_filter, mem_univ, true_and] at hπ
+      rw [hQ π hπ]
+      ext x
+      simp
     · intro π' hπ'
-      rw [mem_filter] at hπ'
-      have hm : K.map (π'.trans (reorder (K.map π'.toEmbedding) P b i).symm).toEmbedding
-          = K.map π'.toEmbedding := by
-        rw [map_perm_trans, map_reorder_symm (hcond π' hπ'.2)]
-      rw [hm]
-      ext x; simp
+      simp only [mem_filter, mem_univ, true_and] at hπ'
+      rw [hQ' π' hπ']
+      ext x
+      simp
     · intro π hπ
-      rw [mem_filter] at hπ
-      have hc := hcond π hπ.2
-      set Q := K.map π.toEmbedding with hQdef
-      set τ := reorder Q P b i with hτ
+      simp only [mem_filter, mem_univ, true_and] at hπ
+      have hc := hcond π hπ
+      set Q := K.map π.toEmbedding
+      set τ := reorder Q P b i
       set U := P.map π.symm.toEmbedding with hU
-      have hπ' : K.map (π.trans τ).toEmbedding = Q := hQ π hπ.2
-      have hxU : ∀ x, x ∈ U ↔ π x ∈ P := by
-        intro x; rw [hU, mem_map_equiv, Equiv.symm_symm]
-      have hxK : ∀ x, x ∈ K ↔ π x ∈ Q := by
-        intro x; rw [hQdef, mem_map_equiv]; simp
-      -- characterization through the parts
-      have hrk : ∀ x, x ∈ K → (dstPart Q b i (τ (π x)) = 0 ↔ rankIn Q (τ (π x)) < b) ∧
-          (dstPart Q b i (τ (π x)) = 1 ↔
-            ¬ rankIn Q (τ (π x)) < b ∧ rankIn Q (τ (π x)) < b + i) := by
-        intro x hx
-        have hq : τ (π x) ∈ Q := (reorder_mem_iff hc (π x)).2 ((hxK x).1 hx)
-        simp only [dstPart, hq, ite_true]
-        by_cases h3 : rankIn Q (τ (π x)) < b
-        · simp [h3]
-        · by_cases h4 : rankIn Q (τ (π x)) < b + i
-          · simp [h3, h4]
-          · simp [h3, h4]
+      have hπ' : K.map (π.trans τ).toEmbedding = Q := hQ π hπ
+      have hmap : (K \ U).map π.toEmbedding = Q \ P := by
+        ext y
+        simp only [mem_map_equiv, mem_sdiff, hU, Equiv.symm_symm, Q, Equiv.apply_symm_apply]
+      -- the parts of `τ` move `π(U)` to the middle block and `π(K \ U)` below `b` to the front
       have hmitte : middleBlock K (π.trans τ) b i = U := by
         ext x
-        simp only [middleBlock, firstIn, mem_sdiff, mem_filter, hπ', Equiv.trans_apply]
-        constructor
-        · rintro ⟨⟨hx, h1⟩, h2⟩
-          have h2' : ¬ rankIn Q (τ (π x)) < b := fun h3 => h2 ⟨hx, h3⟩
-          have := ((hrk x hx).2).2 ⟨h2', h1⟩
-          rw [dstPart_reorder hc] at this
-          rw [hxU]
-          by_cases hn : π x ∈ P
-          · exact hn
-          · exfalso
-            simp only [srcPart, hn, ite_false] at this
-            split_ifs at this <;> omega
-        · intro hx
-          have hxK' : x ∈ K := by rw [hxK]; exact hc.1 ((hxU x).1 hx)
-          have h1 : dstPart Q b i (τ (π x)) = 1 := by
-            rw [dstPart_reorder hc]; simp [srcPart, (hxU x).1 hx]
-          have := ((hrk x hxK').2).1 h1
-          exact ⟨⟨hxK', this.2⟩, fun h3 => this.1 h3.2⟩
+        rw [middleBlock, mem_sdiff, mem_firstIn, mem_firstIn, hπ', Equiv.trans_apply, ← mem_sdiff,
+          ← dstPart_eq_one_iff, dstPart_reorder hc, srcPart_eq_one_iff, hU, mem_map_equiv,
+          Equiv.symm_symm]
       have hvorn : firstIn K (π.trans τ) b = firstIn (K \ U) π b := by
-        have hmap : (K \ U).map π.toEmbedding = Q \ P := by
-          ext y
-          simp only [mem_map_equiv, mem_sdiff, hU, Equiv.symm_symm, hQdef, Equiv.apply_symm_apply]
         ext x
-        simp only [firstIn, mem_filter, hπ', hmap, Equiv.trans_apply, mem_sdiff]
-        constructor
-        · rintro ⟨hx, h1⟩
-          have := ((hrk x hx).1).2 h1
-          rw [dstPart_reorder hc] at this
-          have hnP : π x ∉ P := fun h3 => by simp [srcPart, h3] at this
-          refine ⟨⟨hx, fun h3 => hnP ((hxU x).1 h3)⟩, ?_⟩
-          simp only [srcPart, hnP, ((hxK x).1 hx), ite_false, ite_true] at this
-          split_ifs at this with h5; exact h5
-        · rintro ⟨⟨hx, hnU⟩, h1⟩
-          refine ⟨hx, ((hrk x hx).1).1 ?_⟩
-          rw [dstPart_reorder hc]
-          have hnP : π x ∉ P := fun h3 => hnU ((hxU x).2 h3)
-          simp [srcPart, hnP, (hxK x).1 hx, h1]
+        rw [mem_firstIn, mem_firstIn, hπ', hmap, Equiv.trans_apply, ← dstPart_eq_zero_iff (i := i),
+          dstPart_reorder hc, srcPart_eq_zero_iff]
       change (if Bad f β ρ0 K U (firstIn (K \ U) π b) then 1 else 0) =
         (if Bad f β ρ0 K (middleBlock K (π.trans τ) b i) (firstIn K (π.trans τ) b) then 1 else 0)
       rw [hmitte, hvorn]

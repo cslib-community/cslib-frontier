@@ -105,96 +105,60 @@ private theorem weighted_bad_le {h : BitString n → Bool} (hm : Monotone h)
       L ^ (K \ U).card * q (U.card + 1) := by
   set k := K.card with hk
   set M := (n + 1).factorial with hM
-  have hKn : k ≤ n := by
-    rw [hk]
-    calc K.card ≤ (univ : Finset (Fin n)).card := card_le_card (subset_univ _)
-      _ = n := by simp
-  -- group by `|U|`
-  have hdisj : ((range (k + 1) : Finset ℕ) : Set ℕ).PairwiseDisjoint fun i => powersetCard i K :=
-    fun _ _ _ _ hij => pairwise_disjoint_powersetCard K hij
-  rw [powerset_card_biUnion, sum_biUnion hdisj, sum_biUnion hdisj]
+  have hKn : k ≤ n := K.card_le_univ.trans_eq (Fintype.card_fin n)
   have hcard : ∀ i, ∀ U ∈ powersetCard i K, (K \ U).card = k - i := by
     intro i U hU
     rw [mem_powersetCard] at hU
     rw [card_sdiff_of_subset hU.1, hU.2]
-  -- left-hand side for each `i`
+  -- group by `|U|`; `A i` is the left-hand side and `Rr i` the right-hand side for `|U| = i`
+  have hdisj : ((range (k + 1) : Finset ℕ) : Set ℕ).PairwiseDisjoint fun i => powersetCard i K :=
+    fun _ _ _ _ hij => pairwise_disjoint_powersetCard K hij
+  rw [powerset_card_biUnion, sum_biUnion hdisj, sum_biUnion hdisj]
   let A : ℕ → ℕ := fun i => ∑ U ∈ powersetCard i K, ∑ σ : Equiv.Perm (Fin n),
-    ∑ t : Fin M, L ^ (k - i) * ((if Bad f β ρ0 K U
-      (firstIn (K \ U) σ (t.val % (k - i + 1))) then 1 else 0) * q i)
+    ∑ t : Fin M, L ^ (K \ U).card * ((if Bad f β ρ0 K U
+      (firstIn (K \ U) σ (t.val % ((K \ U).card + 1))) then 1 else 0) * q U.card)
   let Rr : ℕ → ℕ := fun i => k.choose i * n.factorial * M * L ^ (k - i) * q (i + 1)
-  have hL : ∑ i ∈ range (k + 1), ∑ U ∈ powersetCard i K, ∑ σ : Equiv.Perm (Fin n),
-      ∑ t : Fin M, L ^ (K \ U).card * ((if Bad f β ρ0 K U
-        (firstIn (K \ U) σ (t.val % ((K \ U).card + 1))) then 1 else 0) * q U.card)
-      = ∑ i ∈ range (k + 1), A i := by
-    apply sum_congr rfl
-    intro i _
-    apply sum_congr rfl
-    intro U hU
-    rw [hcard i U hU, (mem_powersetCard.1 hU).2]
-  have hR : ∑ i ∈ range (k + 1), ∑ U ∈ powersetCard i K, ∑ _σ : Equiv.Perm (Fin n),
-      ∑ _t : Fin M, L ^ (K \ U).card * q (U.card + 1) = ∑ i ∈ range (k + 1), Rr i := by
-    apply sum_congr rfl
+  have hR : ∀ i ∈ range (k + 1), ∑ U ∈ powersetCard i K, ∑ _σ : Equiv.Perm (Fin n),
+      ∑ _t : Fin M, L ^ (K \ U).card * q (U.card + 1) = Rr i := by
     intro i _
     rw [Finset.sum_congr rfl (fun U hU => by rw [hcard i U hU, (mem_powersetCard.1 hU).2])]
     simp only [sum_const, card_univ, Fintype.card_perm, Fintype.card_fin, card_powersetCard,
       smul_eq_mul, Rr]
     ring
-  rw [hL, hR]
-  -- `A 0 = 0` and `L · A (j + 1) ≤ Rr j`
-  have hA0 : A 0 = 0 := by
+  rw [sum_congr rfl hR]
+  change L * ∑ i ∈ range (k + 1), A i ≤ _
+  -- `A 0 = 0`, and `L · A (j + 1) ≤ Rr j` by `sum_bad_le`
+  have hA0 : A 0 = 0 := by simp [A, not_bad_empty]
+  rw [mul_sum, sum_range_succ', hA0, mul_zero, add_zero]
+  refine (sum_le_sum fun j hj => ?_).trans (sum_le_sum_of_subset (range_subset_range.2 k.le_succ))
+  have hj : j < k := mem_range.1 hj
+  obtain ⟨e, he⟩ : ∃ e, k - j = e + 1 := ⟨k - (j + 1), by omega⟩
+  obtain ⟨c, hc⟩ : e + 1 ∣ M := Nat.dvd_factorial e.succ_pos (by omega)
+  have hMc : M / (e + 1) = c := by rw [hc, Nat.mul_div_cancel_left c e.succ_pos]
+  have e1 : A (j + 1) = L ^ e * q (j + 1) * c *
+      ∑ b ∈ range (e + 1), ∑ U ∈ powersetCard (j + 1) K, ∑ σ : Equiv.Perm (Fin n),
+        (if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0) := by
     simp only [A]
-    apply sum_eq_zero
-    intro U hU
-    rw [mem_powersetCard, card_eq_zero] at hU
-    rw [hU.2]
-    apply sum_eq_zero; intro σ _
-    apply sum_eq_zero; intro t _
-    simp [not_bad_empty]
-  have hAj : ∀ j, j < k → L * A (j + 1) ≤ Rr j := by
-    intro j hj
-    have hd : 0 < k - (j + 1) + 1 := by omega
-    have hdM : k - (j + 1) + 1 ∣ M := Nat.dvd_factorial hd (by omega)
-    have e1 : A (j + 1) = L ^ (k - (j + 1)) * q (j + 1) * (M / (k - (j + 1) + 1)) *
-        ∑ b ∈ range (k - (j + 1) + 1), ∑ U ∈ powersetCard (j + 1) K, ∑ σ : Equiv.Perm (Fin n),
-          (if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0) := by
-      simp only [A]
-      rw [Finset.sum_comm (s := range _), Finset.mul_sum]
-      apply sum_congr rfl; intro U hU
-      rw [Finset.sum_comm (s := range _), Finset.mul_sum]
-      apply sum_congr rfl; intro σ _
-      rw [← hcard (j + 1) U hU]
-      have := sum_fin_mod ((K \ U).card + 1) M (by omega) (by rw [hcard (j + 1) U hU]; exact hdM)
-        (fun b => if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0)
-      rw [← Finset.mul_sum, ← Finset.sum_mul, this]
-      ring
-    have hk2 := sum_bad_le f β ρ0 K hm hf (j + 1) (by omega)
-    rw [← hk] at hk2
-    have hsimp : k - (j + 1) + 1 = k - j := by omega
-    have hch : (j + 1) * k.choose (j + 1) = (k - j) * k.choose j := by
-      have := Nat.choose_succ_right_eq k j
-      rw [mul_comm, this, mul_comm]
-    have hMd : M / (k - j) * (k - j) = M := Nat.div_mul_cancel (by rw [← hsimp]; exact hdM)
-    have hpow : L * L ^ (k - (j + 1)) = L ^ (k - j) := by
-      rw [← pow_succ', show k - (j + 1) + 1 = k - j by omega]
-    rw [e1, hsimp]
-    rw [hsimp] at hk2
-    calc L * (L ^ (k - (j + 1)) * q (j + 1) * (M / (k - j)) *
-          ∑ b ∈ range (k - j), ∑ U ∈ powersetCard (j + 1) K, ∑ σ : Equiv.Perm (Fin n),
-            (if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0))
-        ≤ L * (L ^ (k - (j + 1)) * q (j + 1) * (M / (k - j)) *
-            ((j + 1) * k.choose (j + 1) * n.factorial)) := by
-          apply Nat.mul_le_mul_left
-          apply Nat.mul_le_mul_left
-          exact hk2
-      _ = L * L ^ (k - (j + 1)) * q (j + 1) * (M / (k - j) * (k - j)) * k.choose j *
-            n.factorial := by rw [hch]; ring
-      _ = Rr j := by rw [hMd, hpow]; simp only [Rr]; ring
-  rw [Finset.mul_sum, sum_range_succ']
-  simp only [hA0, mul_zero, add_zero]
-  calc ∑ j ∈ range k, L * A (j + 1) ≤ ∑ j ∈ range k, Rr j :=
-        sum_le_sum (fun j hj => hAj j (mem_range.1 hj))
-    _ ≤ ∑ j ∈ range (k + 1), Rr j := by
-        rw [sum_range_succ]; exact Nat.le_add_right _ _
+    rw [Finset.sum_comm (s := range _), Finset.mul_sum]
+    refine sum_congr rfl fun U hU => ?_
+    rw [Finset.sum_comm (s := range _), Finset.mul_sum]
+    refine sum_congr rfl fun σ _ => ?_
+    rw [(mem_powersetCard.1 hU).2, hcard (j + 1) U hU, show k - (j + 1) = e by omega,
+      ← Finset.mul_sum, ← Finset.sum_mul, sum_fin_mod (e + 1) M e.succ_pos ⟨c, hc⟩
+        (fun b => if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0), hMc]
+    ring
+  have hk2 := sum_bad_le f β ρ0 K hm hf (j + 1) (by omega)
+  rw [← hk, show k - (j + 1) = e by omega] at hk2
+  have hch : (j + 1) * k.choose (j + 1) = (e + 1) * k.choose j := by
+    rw [mul_comm, Nat.choose_succ_right_eq, he, mul_comm]
+  calc L * A (j + 1)
+      ≤ L * (L ^ e * q (j + 1) * c * ((j + 1) * k.choose (j + 1) * n.factorial)) := by
+        rw [e1]
+        gcongr
+    _ = Rr j := by
+        simp only [Rr]
+        rw [hch, he, hc]
+        ring
 
 end KernL52
 
@@ -285,108 +249,109 @@ private theorem key_eq_some {h : Fin m} {ω : Outcome n m} {x : Fin n}
     (key S h ω).1 x = some (ω.1 x) := by
   simp only [key, hx, ite_false]
 
+variable {S} in
+/-- The data `ξ` of a nonempty fiber: the variables of `K` lie in `S h`, and every variable outside
+`K` keeps an admissible lot that, on `S h`, is neither free nor `h`. -/
+private theorem fiber_props (h : Fin m) {ξ : (Fin n → Option (Option (Fin m))) × (Fin m → Choice n)}
+    (hξ : ξ ∈ (outcomes S).image (key S h)) :
+    (∀ x, ξ.1 x = none → x ∈ S h) ∧
+    (∀ x, ξ.1 x ≠ none → ¬ (x ∈ S h ∧ ((ξ.1 x).getD none = none ∨ (ξ.1 x).getD none = some h))) ∧
+    (∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none ∈ lotsOf S x) := by
+  obtain ⟨ω0, hω0, hk0⟩ := mem_image.1 hξ
+  have hx' : ∀ x, ξ.1 x ≠ none → ¬ (x ∈ S h ∧ (ω0.1 x = none ∨ ω0.1 x = some h)) := by
+    intro x hx hc; apply hx; rw [← hk0]; exact (key_eq_none S).2 hc
+  have e : ∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none = ω0.1 x := by
+    intro x hx; rw [← hk0, key_eq_some S (hx' x hx)]; rfl
+  refine ⟨fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩
+  · rw [← hk0, key_eq_none] at hx; exact hx.1
+  · rw [e x hx]; exact hx' x hx
+  · rw [e x hx]; exact Fintype.mem_piFinset.1 (mem_product.1 hω0).1 x
+
+variable {S} in
+/-- On a fiber, the free variables of `build h ξ U σt` in `S h` are exactly `U`. -/
+private theorem build_freeSet (h : Fin m)
+    {ξ : (Fin n → Option (Option (Fin m))) × (Fin m → Choice n)} {U : Finset (Fin n)}
+    (σt : Choice n) (hξ : ξ ∈ (outcomes S).image (key S h)) (hU : U ⊆ keySet ξ) :
+    freeSet (build h ξ U σt).1 ∩ S h = U := by
+  obtain ⟨hKS, hout, -⟩ := fiber_props h hξ
+  ext x
+  simp only [freeSet, mem_inter, mem_filter, mem_univ, true_and]
+  simp only [build]
+  by_cases hx : ξ.1 x = none
+  · simp only [hx, ite_true]
+    constructor
+    · rintro ⟨h1, -⟩; by_contra hn; simp [hn] at h1
+    · intro hxU; exact ⟨by simp [hxU], hKS x hx⟩
+  · simp only [hx, ite_false]
+    constructor
+    · rintro ⟨h1, h2⟩; exact absurd ⟨h2, Or.inl h1⟩ (hout x hx)
+    · intro hxU; exact absurd (hU hxU) (by simp [keySet, hx])
+
 /-- A fiber is the image of `build`. -/
 private theorem sum_fiber_eq (h : Fin m)
     (ξ : (Fin n → Option (Option (Fin m))) × (Fin m → Choice n))
     (hξ : ξ ∈ (outcomes S).image (key S h)) (G : Outcome n m → ℕ) :
     ∑ ω ∈ (outcomes S).filter (fun ω => key S h ω = ξ), G ω
       = ∑ p ∈ (keySet ξ).powerset ×ˢ (univ : Finset (Choice n)), G (build h ξ p.1 p.2) := by
-  obtain ⟨ω0, hω0, hk0⟩ := mem_image.1 hξ
-  have hKS : ∀ x, ξ.1 x = none → x ∈ S h := by
-    intro x hx; rw [← hk0, key_eq_none] at hx; exact hx.1
-  -- valid lots outside `K`
-  have hval : ∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none ∈ lotsOf S x ∧
-      ¬ (x ∈ S h ∧ ((ξ.1 x).getD none = none ∨ (ξ.1 x).getD none = some h)) := by
-    intro x hx
-    have hx' : ¬ (x ∈ S h ∧ (ω0.1 x = none ∨ ω0.1 x = some h)) := by
-      intro hc; apply hx; rw [← hk0]; exact key_eq_none S |>.2 hc
-    have e : (ξ.1 x).getD none = ω0.1 x := by
-      rw [← hk0, key_eq_some S hx']; rfl
-    rw [e]
-    refine ⟨?_, hx'⟩
-    have := (mem_product.1 hω0).1
-    exact Fintype.mem_piFinset.1 this x
+  obtain ⟨hKS, hout, hval⟩ := fiber_props h hξ
   symm
-  apply Finset.sum_nbij' (fun p => build h ξ p.1 p.2)
-    (fun ω => (univ.filter (fun x => ω.1 x = none ∧ x ∈ S h), ω.2 h))
+  apply Finset.sum_nbij' (fun p => build h ξ p.1 p.2) (fun ω => (freeSet ω.1 ∩ S h, ω.2 h))
   · intro p hp
-    obtain ⟨hU, -⟩ := mem_product.1 hp
-    rw [mem_powerset] at hU
-    rw [mem_filter]
-    constructor
-    · rw [outcomes, mem_product]
-      refine ⟨Fintype.mem_piFinset.2 fun x => ?_, mem_univ _⟩
-      simp only [build]
-      by_cases hx : ξ.1 x = none
-      · simp only [hx, ite_true]
+    rw [mem_filter, outcomes, mem_product]
+    refine ⟨⟨Fintype.mem_piFinset.2 fun x => ?_, mem_univ _⟩, ?_⟩
+    · by_cases hx : ξ.1 x = none
+      · simp only [build, hx, ite_true]
         split_ifs
         · simp [lotsOf]
-        · rw [mem_lotsOf]; intro i hi; cases hi; exact hKS x hx
-      · simp only [hx, ite_false]; exact (hval x hx).1
+        · exact (mem_lotsOf S).2 fun i hi => Option.some_injective _ hi ▸ hKS x hx
+      · simp only [build, hx, ite_false]
+        exact hval x hx
     · ext1
       · funext x
-        simp only [build]
         by_cases hx : ξ.1 x = none
         · rw [hx]
           apply (key_eq_none S).2
           refine ⟨hKS x hx, ?_⟩
-          simp only [hx, ite_true]
+          simp only [build, hx, ite_true]
           split_ifs <;> simp
         · rw [key_eq_some S]
-          · simp only [hx, ite_false]
-            cases hξx : ξ.1 x with
-            | none => exact absurd hξx hx
-            | some o => simp
-          · simp only [hx, ite_false]; exact (hval x hx).2
-      · simp only [key, build, Function.update_idem]
+          · simp only [build, hx, ite_false]
+            exact Option.getD_of_ne_none hx none
+          · simp only [build, hx, ite_false]
+            exact hout x hx
+      · obtain ⟨ω0, -, hk0⟩ := mem_image.1 hξ
+        simp only [key, build, Function.update_idem]
         rw [← hk0]
         simp only [key, Function.update_idem]
   · intro ω hω
-    rw [mem_filter] at hω
-    rw [mem_product, mem_powerset]
-    refine ⟨fun x hx => ?_, mem_univ _⟩
-    rw [mem_filter] at hx
-    obtain ⟨-, hxn, hxS⟩ := hx
+    refine mem_product.2 ⟨mem_powerset.2 fun x hx => ?_, mem_univ _⟩
+    simp only [freeSet, mem_inter, mem_filter, mem_univ, true_and] at hx
     simp only [keySet, mem_filter, mem_univ, true_and]
-    rw [← hω.2, key_eq_none]
-    exact ⟨hxS, Or.inl hxn⟩
+    rw [← (mem_filter.1 hω).2, key_eq_none]
+    exact ⟨hx.2, Or.inl hx.1⟩
   · intro p hp
-    obtain ⟨hU, -⟩ := mem_product.1 hp
-    rw [mem_powerset] at hU
-    ext1
-    · ext x
-      simp only [mem_filter, mem_univ, true_and]
-      simp only [build]
-      by_cases hx : ξ.1 x = none
-      · simp only [hx, ite_true]
-        constructor
-        · rintro ⟨h1, -⟩
-          by_contra hn; simp [hn] at h1
-        · intro hxU; exact ⟨by simp [hxU], hKS x hx⟩
-      · simp only [hx, ite_false]
-        constructor
-        · rintro ⟨h1, h2⟩; exact absurd ⟨h2, Or.inl h1⟩ (hval x hx).2
-        · intro hxU; exact absurd (hU hxU) (by simp [keySet, hx])
-    · simp [build]
+    refine Prod.ext (build_freeSet h p.2 hξ (mem_powerset.1 (mem_product.1 hp).1)) ?_
+    simp [build]
   · intro ω hω
     rw [mem_filter] at hω
     ext1
     · funext x
       simp only [build]
       by_cases hx : ξ.1 x = none
-      · simp only [hx, ite_true, mem_filter, mem_univ, true_and]
+      · simp only [hx, ite_true, freeSet, mem_inter, mem_filter, mem_univ, true_and]
         have := (key_eq_none S).1 (hω.2 ▸ hx)
         rcases this.2 with h1 | h1
         · simp [h1, this.1]
         · simp [h1]
       · simp only [hx, ite_false]
-        have hx' : ¬ (x ∈ S h ∧ (ω.1 x = none ∨ ω.1 x = some h)) := by
-          intro hc; apply hx; rw [← hω.2]; exact (key_eq_none S).2 hc
-        rw [← hω.2, key_eq_some S hx']; rfl
+        have hx' : ¬ (x ∈ S h ∧ (ω.1 x = none ∨ ω.1 x = some h)) :=
+          fun hc => hx (hω.2 ▸ (key_eq_none S).2 hc)
+        rw [← hω.2, key_eq_some S hx']
+        rfl
     · simp only [build]
       rw [← hω.2]
       simp only [key, Function.update_idem, Function.update_eq_self]
-  · intro p _; rfl
+  · exact fun _ _ => rfl
 
 end Verfahren
 
@@ -444,37 +409,7 @@ private def outerWeight : ℕ := ∏ x ∈ univ.filter (fun x => ξ.1 x ≠ none
 
 variable {S ξ}
 
-private theorem fiber_props (hξ : ξ ∈ (outcomes S).image (key S h)) :
-    (∀ x, ξ.1 x = none → x ∈ S h) ∧
-    (∀ x, ξ.1 x ≠ none → ¬ (x ∈ S h ∧ ((ξ.1 x).getD none = none ∨ (ξ.1 x).getD none = some h))) ∧
-    (∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none ∈ lotsOf S x) := by
-  obtain ⟨ω0, hω0, hk0⟩ := mem_image.1 hξ
-  have hx' : ∀ x, ξ.1 x ≠ none → ¬ (x ∈ S h ∧ (ω0.1 x = none ∨ ω0.1 x = some h)) := by
-    intro x hx hc; apply hx; rw [← hk0]; exact (key_eq_none S).2 hc
-  have e : ∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none = ω0.1 x := by
-    intro x hx; rw [← hk0, key_eq_some S (hx' x hx)]; rfl
-  refine ⟨fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩
-  · rw [← hk0, key_eq_none] at hx; exact hx.1
-  · rw [e x hx]; exact hx' x hx
-  · rw [e x hx]; exact Fintype.mem_piFinset.1 (mem_product.1 hω0).1 x
-
 variable {U : Finset (Fin n)} (σt : Choice n)
-
-private theorem build_freeSet (hξ : ξ ∈ (outcomes S).image (key S h)) (hU : U ⊆ keySet ξ) :
-    freeSet (build h ξ U σt).1 ∩ S h = U := by
-  obtain ⟨hKS, hout, -⟩ := fiber_props h hξ
-  ext x
-  simp only [freeSet, mem_inter, mem_filter, mem_univ, true_and]
-  simp only [build]
-  by_cases hx : ξ.1 x = none
-  · simp only [hx, ite_true]
-    constructor
-    · rintro ⟨h1, -⟩; by_contra hn; simp [hn] at h1
-    · intro hxU; exact ⟨by simp [hxU], hKS x hx⟩
-  · simp only [hx, ite_false]
-    constructor
-    · rintro ⟨h1, h2⟩; exact absurd ⟨h2, Or.inl h1⟩ (hout x hx)
-    · intro hxU; exact absurd (hU hxU) (by simp [keySet, hx])
 
 private theorem build_gateSet (hξ : ξ ∈ (outcomes S).image (key S h)) :
     gateSet (build h ξ U σt).1 h = keySet ξ \ U := by
