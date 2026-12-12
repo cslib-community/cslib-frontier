@@ -337,7 +337,9 @@ end LiftedCNF
 
 section CuttingPlanesRefutations
 
-private theorem exists_weights_not_holds_iff {X Y : Type*} [Finite X] [Finite Y]
+/-- A violated integer inequality is detected by comparing one integer computed
+from each side of a variable partition. -/
+theorem exists_weights_not_holds_iff {X Y : Type*} [Finite X] [Finite Y]
     (J : Ineq (X ⊕ Y)) :
     ∃ (a : (X → Bool) → ℤ) (b : (Y → Bool) → ℤ),
       ∀ x y, a x < b y ↔ ¬ J.Holds (Sum.elim x y) := by

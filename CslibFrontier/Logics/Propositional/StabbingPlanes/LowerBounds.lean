@@ -189,12 +189,14 @@ end RealProtocol
 
 /-! ### Part 2: Local linear splitting and protocol extraction -/
 
-private def RealProtocol.comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y) :
+/-- Execute the protocol on locally transformed inputs. Each party applies its own function
+before evaluating the first comparison. -/
+def RealProtocol.comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y) :
     RealProtocol X Y Z → RealProtocol X' Y' Z
   | .output z => .output z
   | .query a b l r => .query (a ∘ fa) (b ∘ fb) (l.comap fa fb) (r.comap fa fb)
 
-private theorem RealProtocol.run_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
+theorem RealProtocol.run_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
     (P : RealProtocol X Y Z) (x' : X') (y' : Y') :
     (P.comap fa fb).run x' y' = P.run (fa x') (fb y') := by
   induction P with
@@ -203,7 +205,7 @@ private theorem RealProtocol.run_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb
     dsimp only [RealProtocol.comap, RealProtocol.run, Function.comp_apply]
     split_ifs <;> [exact ihl; exact ihr]
 
-private theorem RealProtocol.depth_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
+theorem RealProtocol.depth_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
     (P : RealProtocol X Y Z) : (P.comap fa fb).depth = P.depth := by
   induction P with
   | output _ => rfl
