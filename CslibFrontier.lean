@@ -4214,6 +4214,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 public import CslibFrontier.Probability.IID.CrossCollisionCount
 public import CslibFrontier.Computability.Circuit.Rational.PaddedRank
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealScoredContour
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
