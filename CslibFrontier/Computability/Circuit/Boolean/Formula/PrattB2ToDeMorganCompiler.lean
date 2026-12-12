@@ -1055,7 +1055,7 @@ private theorem exists_monochromatic_injective_affine_res :
     intro n d res hclean hL hdn
     cases d with
     | zero =>
-      refine ⟨fun _ => 0, isAffine_const BitString.add_self (0 : BitString n),
+      refine ⟨fun _ => 0, isAffine_const (BitString.add_self (0 : BitString n)),
         fun u v _ => Subsingleton.elim u v, resEval res 0, fun u => by rw [Subsingleton.elim u 0]⟩
     | succ d' =>
       cases res with
@@ -1134,7 +1134,7 @@ theorem exists_monochromatic_affineSubspace_of_b2Formula (F : Formula (fullSigna
     · rw [(hg.finrank_direction_map_top hinj).trans (Module.finrank_fin_fun Bool)]
       omega
   · let g : BitString 0 → BitString n := fun _ => 0
-    have hg : IsAffine g := isAffine_const BitString.add_self (0 : BitString n)
+    have hg : IsAffine g := isAffine_const (BitString.add_self (0 : BitString n))
     have hinj : Function.Injective g := fun u v _ => Subsingleton.elim u v
     refine ⟨(⊤ : AffineSubspace Bool (BitString 0)).map hg.toAffineMap,
       ⟨g 0, AffineSubspace.mem_map.2 ⟨0, trivial, rfl⟩⟩,
