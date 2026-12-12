@@ -10070,6 +10070,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Probability.PMF.Symmetry
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.PlanarVolume
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.WitnessReads
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotIBP
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.State
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity

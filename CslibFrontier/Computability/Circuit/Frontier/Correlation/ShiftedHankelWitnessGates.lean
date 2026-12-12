@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHa
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.Circuit
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.WitnessReads
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import Mathlib.Tactic.Linarith
@@ -24,6 +25,11 @@ even after multiplication by `d`, is a small fraction of the data length. One la
 works for the entire distribution of visible inputs. The proof pays for the mean binomial
 tail of the number of accepting witnesses. A circuit missing many data coordinates is
 handled by a cut of unread coordinates, without charging for its witnesses.
+
+If every accepting input has more than `d` witnesses, the same argument applied to the
+empty set controls the bias. In the other case, the witness-read bound charges all but
+`⌊log₂ d⌋` hidden bits against cycle rank. After eliminating redundant unary chains, the
+fixed linear cap on binary gates then bounds the graph order uniformly in the hidden length.
 
 ## Main results
 
@@ -39,24 +45,26 @@ open Asymptotics Filter Matrix Set
 
 universe v
 
-private theorem eventually_witness_width {d : ℕ} (hd : 1 ≤ d) :
+private theorem eventually_witness_width {d : ℕ} (hd : 1 ≤ d) (L : ℕ) :
     ∀ᶠ n : ℕ in atTop, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE 3 →
-      ∀ s N a : ℕ, G.cycleRank + n ≤ s + 1 + a → Nat.card V ≤ 4 * s + 3 →
-      (d : ℝ) * ((s : ℝ) - N) ≤ 90001 / 50000 * N →
+      ∀ s N a w : ℕ, G.cycleRank + n + w ≤ s + 1 + Nat.log 2 d + a →
+      G.cycleRank + Nat.card V ≤ L * n →
+      (d : ℝ) * ((s : ℝ) - w - N) ≤ 90001 / 50000 * N →
       (d : ℝ) * ((N : ℝ) - n) ≤ (n : ℝ) / 600000 →
       (d : ℝ) * a ≤ (n : ℝ) / 600000 →
       ∃ π : Layout V, ((G.width π + 1) * d + d + 3 : ℕ) ≤ (4999989 / 10000000 : ℝ) * n := by
   have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
-  let η : ℝ := (1 / 10000000000) / d
-  have hη : 0 < η := div_pos (by norm_num) (zero_lt_one.trans_le hd')
-  have hηd : (d : ℝ) * η = 1 / 10000000000 := by
-    rw [mul_comm]
+  let η : ℝ := (1 / 1000000000) / d / (L + 1 : ℝ)
+  have hη : 0 < η := div_pos (div_pos (by norm_num) (zero_lt_one.trans_le hd')) (by positivity)
+  have hηd : (d : ℝ) * η * (L + 1 : ℝ) = 1 / 1000000000 := by
+    unfold η
+    rw [mul_assoc, div_mul_cancel₀ _ (by positivity), mul_comm]
     exact div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0)
   obtain ⟨C, hC⟩ := layoutBound_pairBound η hη
-  filter_upwards [eventually_const_le_mul ((d : ℝ) * (C + 1) + 2 * d + 5)
+  filter_upwards [eventually_const_le_mul ((d : ℝ) * (C + 1 + (Nat.log 2 d : ℝ)) + 2 * d + 5)
     (show (0 : ℝ) < 1 / 10000000 by norm_num)] with n hbudget
-  intro V E _ _ G hconn hloop hdeg s N a hcycle hV hsize hseed ha
+  intro V E _ _ G hconn hloop hdeg s N a w hcycle hV hsize hseed ha
   obtain ⟨π, hπ⟩ := hC V E G hconn hloop hdeg
   refine ⟨π, ?_⟩
   have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg _
@@ -64,31 +72,30 @@ private theorem eventually_witness_width {d : ℕ} (hd : 1 ≤ d) :
     rcases le_total (N : ℝ) n with h | h
     · linarith
     · linarith only [mul_le_mul_of_nonneg_right hd' (sub_nonneg.mpr h), hseed]
-  have hs : (s : ℝ) ≤ 3 * n := by
-    rcases le_total (s : ℝ) N with h | h
-    · linarith
-    · linarith only [mul_le_mul_of_nonneg_right hd' (sub_nonneg.mpr h), hsize, hN, hn]
-  have hc : (G.cycleRank : ℝ) + n ≤ s + 1 + a := by exact_mod_cast hcycle
-  have hv : (Nat.card V : ℝ) ≤ 4 * s + 3 := by exact_mod_cast hV
-  have hβ : (d : ℝ) * G.cycleRank ≤ 18000264 / 10000000 * n + d := by
+  have hc : (G.cycleRank : ℝ) + n + w ≤ s + 1 + (Nat.log 2 d : ℝ) + a := by
+    exact_mod_cast hcycle
+  have hv : (G.cycleRank : ℝ) + Nat.card V ≤ (L + 1 : ℝ) * n := by
+    exact_mod_cast hV.trans (Nat.mul_le_mul_right n (Nat.le_succ L))
+  have hβ : (d : ℝ) * G.cycleRank ≤
+      18000264 / 10000000 * n + d * (1 + (Nat.log 2 d : ℝ)) := by
     linarith only [mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg d), ha, hseed, hN, hsize, hn]
-  have hc' : (G.cycleRank : ℝ) ≤ 3 * n + 1 := by
-    linarith only [hc, hs, ha, hn, mul_le_mul_of_nonneg_right hd' (Nat.cast_nonneg a)]
   unfold Gaussian.PairBound.pairBoundCoefficient at hπ
   push_cast
-  linarith only [mul_le_mul_of_nonneg_left hπ (Nat.cast_nonneg d), hβ, hc', hv, hs,
-    hd', hn, hbudget, congrArg (· * (G.cycleRank : ℝ)) hηd,
-    congrArg (· * (Nat.card V : ℝ)) hηd]
+  linarith only [mul_le_mul_of_nonneg_left hπ (Nat.cast_nonneg d), hβ, hd', hn, hbudget,
+    mul_le_mul_of_nonneg_left hv (by positivity : 0 ≤ (d : ℝ) * η),
+    congrArg (· * (n : ℝ)) hηd, mul_nonneg (Nat.cast_nonneg (α := ℝ) d)
+      (Nat.cast_nonneg (Nat.log 2 d))]
 
-private theorem abs_correlation_shiftedHankelTarget_le_of_unread_network
-    {m b u : ℕ} {V E : Type}
-    (N : Network Bool (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u)))) V E)
+private theorem shiftedHankel_unread {m b u : ℕ}
+    {T : Set (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u))) → Bool)}
+    {R : Set (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    (hdep : DependsOn (· ∈ T) R)
     {γ ε : ℝ} (hγ : 0 ≤ γ) (hε : 0 ≤ ε) (r t d : ℕ)
     (hd : d ≤ m * 2 ^ b / 2)
-    (hunread : d ≤ (Fin.castAdd (m * b + (m + m - 1 + u)) ⁻¹' N.read)ᶜ.ncard)
+    (hunread : d ≤ (Fin.castAdd (m * b + (m + m - 1 + u)) ⁻¹' R)ᶜ.ncard)
     (hsize : (↑(r + t) + m * γ) * (2 : ℝ) ^ b ≤ d)
     (hgap : 2 ≤ ε ^ 2 * 2 ^ (2 ^ b * r)) :
-    |correlation (shiftedHankelTarget m b u) N.accepted| ≤
+    |correlation (shiftedHankelTarget m b u) T| ≤
       ε + 2 ^ b * (2 * Real.exp (-2 * m * γ ^ 2) + (2 ^ t)⁻¹) := by
   obtain ⟨X, hx, he⟩ := exists_subset_card_eq hunread
   have hc : X.ncard + Xᶜ.ncard = m * 2 ^ b := (ncard_add_ncard_compl X).trans (Nat.card_fin _)
@@ -96,7 +103,7 @@ private theorem abs_correlation_shiftedHankelTarget_le_of_unread_network
     (hsize.trans (Nat.cast_le.mpr (by omega)))
   let Q := shiftedHankelMatrix m b u
   let B := {z | (Q z + (Q z)ᵀ).cutRank X < 2 ^ b * r}
-  refine (abs_correlation_le_of_append_of_average (shiftedHankelTarget m b u) N.accepted B
+  refine (abs_correlation_le_of_append_of_average (shiftedHankelTarget m b u) T B
     (fun _ => 0) (ε := 0) (fun _ => le_rfl) hε (by simp) ?_).trans ?_
   · intro z hz
     simp only [zero_add, mem_shiftedHankelTarget_append_iff]
@@ -105,7 +112,7 @@ private theorem abs_correlation_shiftedHankelTarget_le_of_unread_network
     refine (sq_correlation_quadForm_mul_le_of_dependsOn (Q z) _ (D := X) ?_).trans
       (hgap.trans ?_)
     · intro x y hxy
-      exact N.dependsOn_read (eqOn_append_right_of_eqOn_preimage z
+      exact hdep (eqOn_append_right_of_eqOn_preimage z
         (fun i hi => hxy i (fun hiX => hx hiX hi)))
     · exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) (le_of_not_gt hz))
         (sq_nonneg _)
@@ -215,34 +222,44 @@ private theorem witness_error {m b N l : ℕ} {γ : ℝ} (hγ : 0 < γ) (hγ' : 
   linarith only [htop, he, mul_le_mul_of_nonneg_left ha (show 0 ≤ (2 : ℝ) ^ b by positivity),
     mul_le_mul_of_nonneg_left hb (show 0 ≤ (2 : ℝ) ^ b by positivity)]
 
-private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
-    ∀ᶠ n : ℕ in atTop, ∀ (k w a : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
+private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
+    ∀ᶠ n : ℕ in atTop, ∀ (k w a s : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ ((n + k) + w) 1), c.FanInAtMost 2 →
-      (d : ℝ) * ((c.innerSize : ℝ) - ↑(n + k : ℕ)) ≤ 90001 / 50000 * ↑(n + k : ℕ) →
+      s ≤ K * (n + k) → c.size ≤ s + 2 + (s + ((n + k) + w)) * 4 →
+      (Compiler.graph c).cycleRank + (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + w ≤
+        s + 1 + Nat.log 2 d →
+      (d : ℝ) * ((s : ℝ) - w - ↑(n + k : ℕ)) ≤ 90001 / 50000 * ↑(n + k : ℕ) →
       600000 * d * k ≤ n → (d : ℝ) * a ≤ (n : ℝ) / 600000 → a ≤ n / 2 →
       (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).read)ᶜ.ncard < a →
       ∃ L : Set (Compiler.Vertex c),
         (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L).ncard = n / 2 ∧
         ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3 : ℕ) ≤
           (4999989 / 10000000 : ℝ) * n := by
-  filter_upwards [eventually_witness_width hd] with n hw
-  intro k w a σ I Acc c hfan hs hk ha hhalf hmiss
+  filter_upwards [eventually_witness_width hd (2 * (37 * K + 48)),
+    eventually_ge_atTop (Nat.log 2 d + 1)] with n hw hn
+  intro k w a s σ I Acc c hfan hK ht hc hs hk ha hhalf hmiss
   let N := Compiler.hiddenNetwork c I fun _ => Acc
   let R := Fin.castAdd k ⁻¹' N.read
   have hi : R.ncard ≤ N.read.ncard := Set.ncard_le_ncard_of_injOn (Fin.castAdd k)
     (fun _ h => h) (Fin.castAdd_injective n k).injOn
   have hr : R.ncard + Rᶜ.ncard = n := (ncard_add_ncard_compl R).trans (Nat.card_fin _)
   change Rᶜ.ncard < a at hmiss
-  have hc : (Compiler.graph c).cycleRank + N.read.ncard ≤ c.innerSize + 1 := by
-    simpa using Compiler.cycleRank_add_ncard_read_hiddenNetwork_le c I (fun _ => Acc)
-      hfan (Compiler.connected c)
+  change (Compiler.graph c).cycleRank + N.read.ncard + w ≤ s + 1 + Nat.log 2 d at hc
+  have hV : (Compiler.graph c).cycleRank + Nat.card (Compiler.Vertex c) ≤
+      2 * (37 * K + 48) * n := by
+    have hk0 := Nat.mul_le_mul_right k (show 1 ≤ 600000 * d by omega)
+    rw [mul_comm 2, mul_assoc]
+    refine le_trans ?_ (Nat.mul_le_mul_left (37 * K + 48) (show n + k ≤ 2 * n by omega))
+    have hv := Compiler.card_vertex_le hfan
+    have hi := c.innerSize_le_size
+    rw [add_mul, mul_assoc]
+    omega
   have hk' : (d : ℝ) * (↑(n + k : ℕ) - (n : ℝ)) ≤ (n : ℝ) / 600000 := by
     have ht : (600000 : ℝ) * d * k ≤ n := by exact_mod_cast hk
     rw [Nat.cast_add]
     linarith
   obtain ⟨π, hπ⟩ := hw _ _ (Compiler.graph c) (Compiler.connected c) Compiler.loopless
-    (Compiler.maxDegreeLE le_rfl hfan) c.innerSize (n + k) a (by omega)
-    (Compiler.card_vertex_le hfan) hs hk' ha
+    (Compiler.maxDegreeLE le_rfl hfan) s (n + k) a w (by omega) hV hs hk' ha
   obtain ⟨L, hl, hw'⟩ := exists_data_bisection c I Acc π (r := n / 2) (by
     change n / 2 ≤ R.ncard
     omega)
@@ -281,13 +298,14 @@ private theorem witness_scale {m b d : ℕ} {γ : ℝ} (hd : 1 ≤ d) (hγ : 0 <
   · push_cast
     linarith only [mul_le_mul_of_nonneg_right hdl (show 0 ≤ (2 : ℝ) ^ b by positivity)]
 
-private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d)
+private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d) (K : ℕ)
     (hb : 600000 * d * (b + 3) ≤ 2 ^ b) :
     ∀ᶠ m : ℕ in atTop, ∀ u : ℕ, u ≤ m →
       let N := m * 2 ^ b + (m * b + (m + m - 1 + u))
       ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
         (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-        (d : ℝ) * ((c.innerSize : ℝ) - N) ≤ 90001 / 50000 * N →
+        c.multiarySize ≤ K * N →
+        (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
         ∀ δ : ℝ, 0 ≤ δ →
         (∑ x : Fin N → Bool,
           (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
@@ -302,11 +320,14 @@ private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d)
     rw [mul_comm]
     exact div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0)
   have hγ' : γ ≤ 1 / 4 := by linarith only [he, mul_le_mul_of_nonneg_right hd' hγ.le]
-  obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_cut.{v} hd)
+  obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_cut.{v} hd K)
   filter_upwards [eventually_ge_atTop M, eventually_ge_atTop 100000000,
     eventually_const_le_mul 2 hγ, eventually_const_le_mul (2 * (b + 2 : ℝ))
       (show 0 < γ ^ 2 by positivity)] with m hm hm' hmγ hmγ'
-  intro u hu N w σ I Acc c hfan hs δ hδ ht
+  intro u hu N w σ I Acc C hf hK hs δ hδ ht
+  obtain ⟨c, heval, hf', hmulti, htotal⟩ := C.exists_eval_eq_multiarySize_size_le I
+  have hfan := hf' 2 hf
+  rw [← heval] at ht ⊢
   let l := ⌊γ * m⌋₊
   let k := m * b + (m + m - 1 + u)
   have hk : 600000 * d * k ≤ m * 2 ^ b := witness_seed_budget hu hb
@@ -324,17 +345,25 @@ private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d)
   have hq : 0 ≤ (2 ^ l : ℝ)⁻¹ := by positivity
   refine le_trans ?_ (add_le_add le_rfl (witness_error hγ hγ' hu' hmγ' hN))
   let A := Compiler.hiddenNetwork c I fun _ => Acc
+  have hg := witness_gap (w := 1) (l := l) (r := 2 ^ b * (2 * l)) (by
+    have hh := Nat.mul_le_mul_right (2 * l) hB
+    change 1 ≤ l at hl
+    omega)
+  rcases correlation_or_cycleRank_of_witnessTail c I Acc hfan (shiftedHankelTarget m b u) d ht
+    with hbias | hcycle
+  · have hdep : DependsOn (fun x : Fin N → Bool => x ∈ (∅ : Set _)) ∅ := fun _ _ _ => rfl
+    have H := shiftedHankel_unread (m := m) (b := b) (u := u) hdep hγ.le hq (2 * l) l _
+      hhalf (by simpa using hhalf.trans (Nat.div_le_self _ _)) hsmall (by simpa using hg)
+    exact hbias.trans ((add_le_add H le_rfl).trans_eq (add_comm _ _))
   by_cases hr : 5 * l * 2 ^ b ≤ (Fin.castAdd k ⁻¹' A.read)ᶜ.ncard
-  · have hg := witness_gap (w := 1) (l := l) (r := 2 ^ b * (2 * l)) (by
-      have hh := Nat.mul_le_mul_right (2 * l) hB
-      change 1 ≤ l at hl
-      omega)
-    have H := abs_correlation_shiftedHankelTarget_le_of_unread_network (m := m) (b := b)
-      (u := u) A hγ.le hq (2 * l) l _ hhalf hr hsmall (by simpa using hg)
+  · have H := shiftedHankel_unread (m := m) (b := b) (u := u) A.dependsOn_read
+      hγ.le hq (2 * l) l _ hhalf hr hsmall (by simpa using hg)
     simp only [A, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one] at H
     exact H.trans (le_add_of_nonneg_left (by positivity))
   have hmB : M ≤ m * 2 ^ b := hm.trans (Nat.le_mul_of_pos_right _ (by positivity))
-  obtain ⟨L, hL, hw⟩ := hM _ hmB k w _ σ I Acc c hfan hs hk ha hhalf (lt_of_not_ge hr)
+  rw [Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool] at htotal
+  obtain ⟨L, hL, hw⟩ := hM _ hmB k w _ C.multiarySize σ I Acc c hfan hK htotal
+    (hcycle.trans (by omega)) hs hk ha hhalf (lt_of_not_ge hr)
   let D := Fin.castAdd k ⁻¹' A.readIn L
   have hc : D.ncard + Dᶜ.ncard = m * 2 ^ b := (ncard_add_ncard_compl D).trans (Nat.card_fin _)
   change D.ncard = m * 2 ^ b / 2 at hL
@@ -357,15 +386,16 @@ private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d)
   {x | x ∘ Fin.cast h ∈ shiftedHankelTarget m b u}
 
 /-- For every fixed positive `d`, on all sufficiently large visible lengths, fan-in-two
-circuits with at most `(1 + 1.80002/d) N` positive-arity gates have small absolute uniform
+circuits with at most `min (K N) (w + (1 + 1.80002/d) N)` binary gates have small absolute uniform
 correlation after existentially hiding any number of inputs, provided the mean of
 `choose (a - 1) d` is small. Here `a` counts accepting witnesses and subtraction saturates
 at zero. The mean vanishes for pointwise ambiguity at most `d`. The explicit target depends
-on `d`, and the bound is uniform in the length of the hidden input. -/
-theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le {d : ℕ} (hd : 1 ≤ d) :
+on `d`. The linear cap `K` is fixed, the hidden length `w` is arbitrary and unary gates are free. -/
+theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
     ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-      (d : ℝ) * ((c.innerSize : ℝ) - N) ≤ 90001 / 50000 * N →
+      c.multiarySize ≤ K * N →
+      (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
       ∀ δ : ℝ, 0 ≤ δ →
       (∑ x : Fin N → Bool,
         (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
@@ -376,14 +406,15 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le {d : ℕ} (hd :
   let b := 24 + 2 * Nat.clog 2 d
   have hb : 600000 * d * (b + 3) ≤ 2 ^ b :=
     shift_bits_suffice (Nat.le_pow_clog (by decide : 1 < 2) d)
-  obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_rows.{v} hd hb)
+  obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_rows.{v} hd K hb)
   filter_upwards [eventually_ge_atTop ((2 ^ b + b + 2) * (M + (2 ^ b + b + 2)))] with N hN
   obtain ⟨hm, hu⟩ := exists_rows_of_le hN
   suffices ∀ m u : ℕ, M ≤ m → u ≤ m → ∀ N : ℕ,
       ∀ h : m * 2 ^ b + (m * b + (m + m - 1 + u)) = N,
       ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
         (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-        (d : ℝ) * ((c.innerSize : ℝ) - N) ≤ 90001 / 50000 * N →
+        c.multiarySize ≤ K * N →
+        (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
         ∀ δ : ℝ, 0 ≤ δ →
         (∑ x : Fin N → Bool,
           (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
