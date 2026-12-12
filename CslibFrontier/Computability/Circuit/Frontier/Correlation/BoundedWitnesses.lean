@@ -35,6 +35,8 @@ where the first moment bound on the feasible state counts applies.
 ## Main results
 
 * `abs_correlation_quadForm_le_of_witnessTail` gives the finite cut bound for this mean.
+* `abs_correlation_quadForm_le_of_witnessTailSecondMoment` gives the first/second-moment
+  rank/Frobenius finite cut bound without the additive `d + 3` rank-gap loss.
 * `eventually_abs_correlation_hardForm_le_of_witnessTail` gives its gate-count version.
 
 * `sq_correlation_quadForm_mul_le_of_boundedWitnesses` gives the finite cut obstruction.
@@ -116,7 +118,6 @@ theorem abs_correlation_quadForm_le_of_witnessTail
 the raw accepting-witness tail dominate the corresponding feasible-cut-state moments. The
 rank/Frobenius estimate therefore applies directly to a nondeterministic Boolean circuit. -/
 theorem abs_correlation_quadForm_le_of_witnessTailSecondMoment
-    {σ : Signature} {n k d : ℕ}
     (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
     (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
     (hd : 0 < d) {δ τ r : ℝ} (hr : 0 ≤ r)
