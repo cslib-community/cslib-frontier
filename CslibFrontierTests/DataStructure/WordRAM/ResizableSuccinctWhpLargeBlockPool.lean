@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackSwapProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackPromoteProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Concrete End-to-End Tests for `LargeBlockPoolProg`, `FallbackBaseProg`, and `FallbackSwapProg`
+# Tests for `LargeBlockPoolProg`, `FallbackBaseProg`, `FallbackSwapProg`, `FallbackPromoteProg`
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -31,6 +31,10 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    (`tailLen = 64 < M * K = 128` via existential `hex`), `fbFindMatchLoopProg`, native
    `ExecBounded 14` (`¬Code.ReadsWidth`) `fbSwapTailSlotsProg` with memory mutation `y.mem ≠ x.mem`,
    `fbSwapRangeProg`, and post-state sentinel `2450 ↦ 99` preservation.
+5. Direct `FallbackPromoteProg` checks reusing `swapTestMem`: `fbPromoteFinishProg` block commit
+   (`fullBlocks = 1`, `ownerBlk 0 = 1`), native `ExecBounded 14` (`¬Code.ReadsWidth`)
+   `fbShiftLeftProg` mutating `ownerTail 0` from `0` to `1` (`y.mem ≠ x.mem`), and post-state
+   sentinel `2450 ↦ 99` preservation.
 -/
 
 set_option linter.privateModule false
@@ -557,5 +561,60 @@ example :
       (extractFallback testSysL.mp m).ownerTail 0) (heq.trans hxmem)).trans hot0)),
     (congrArg (fun m => m 2450) hst).trans
       ((hsw.modifies.2 2450 (by decide) h2450_out).trans h2450)⟩
+
+/-- Concrete witness for `fbPromoteFinishProg` (`fullBlocks = 1`, `ownerBlk 0 = 1`), native
+`ExecBounded 14` (`¬Code.ReadsWidth`) `fbShiftLeftProg` mutating `ownerTail 0` from `0` to `1`
+with `y.mem ≠ x.mem`, and post-state sentinel `2450 ↦ 99` preservation across both programs. -/
+example :
+    let finArgs : FbPromoteFinishArgs := ⟨testSysL.mp, 0, 64, 1⟩
+    let sFin := (Memory.spec 14).clientState swapTestS (fbPromoteFinishProg finArgs)
+    (extractFallback testSysL.mp sFin.mem).fullBlocks = 1 ∧
+    (extractFallback testSysL.mp sFin.mem).ownerBlk 0 = 1 ∧
+    sFin.mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 15 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = swapTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := FbShiftArgs × ℕ) (⟨testSysL.mp, 1⟩, 1) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbShiftLeftProg (⟨testSysL.mp, 1⟩, 1)) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 0 = 1 ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  obtain ⟨hwf, h2450, hot0, hot1, _, _, _⟩ := swapTestMem_facts
+  have hfrMp : testSysL.mp.inFrontier 2500 := (inFrontier_testSysL (fr := 2500) (by decide)).1
+  have hfin := fbPromoteFinishProg_spec (args := ⟨testSysL.mp, 0, 64, 1⟩) (s₀ := swapTestS)
+    hwf valid_testSysL.mp_valid hfrMp (by decide) le_rfl (by decide) (by decide)
+  obtain ⟨_, _, _, _, hfinFb, hfinOb, _⟩ := hfin.post
+  have h2450Fin : 2450 ∉ ({testSysL.mp.hdrBase + 1} ∪ testSysL.mp.blkReg ∪
+      testSysL.mp.tailOwnerReg) := by
+    obtain ⟨_, _, _, _, hBlk, hTo⟩ := testSysL.mp.reg_sub_fp
+    have hOut : 2450 ∉ testSysL.mp.footprint := fun hm =>
+      absurd ((inFrontier_testSysL (fr := 2412) le_rfl).1 2450 hm) (by decide)
+    rintro ((hEq | hb) | ht)
+    · exact (by decide : (2450 : ℕ) ≠ testSysL.mp.hdrBase + 1) hEq
+    · exact hOut (hBlk hb)
+    · exact hOut (hTo ht)
+  have hsh := fbShiftLeftProg_spec (args := ⟨testSysL.mp, 1⟩) (count := 1) (s₀ := swapTestS)
+    hwf valid_testSysL.mp_valid hfrMp (by decide)
+  obtain ⟨_, _, _, _, _, _, hshOt⟩ := hsh.post
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hmemEq, _⟩ :=
+    runNativeBounded realizesBounded_fbShiftLeft (w := 14) (fr := 2500)
+      (d := (⟨testSysL.mp, 1⟩, 1)) (xMem := swapTestMem) (by decide) hwf.mem_fits
+      (fun i => by fin_cases i <;> decide) ⟨valid_testSysL.mp_valid, hfrMp⟩ hsh.validHistory
+  have hms : memoryState fr x = swapTestS := Memory.State.ext hxm hxf
+  have hym : y.mem =
+      ((Memory.spec 14).clientState swapTestS (fbShiftLeftProg (⟨testSysL.mp, 1⟩, 1))).mem :=
+    (congrArg Memory.State.mem hmemEq).trans
+      (congrArg (fun st => ((Memory.spec 14).clientState st
+        (fbShiftLeftProg (⟨testSysL.mp, 1⟩, 1))).mem) hms)
+  have hy0 : (extractFallback testSysL.mp y.mem).ownerTail 0 = 1 :=
+    (congrArg (fun m => (extractFallback testSysL.mp m).ownerTail 0) hym).trans
+      ((hshOt 0 (by decide)).trans hot1)
+  have hne : y.mem ≠ x.mem := fun h => (by decide : (1 : ℕ) ≠ 0)
+    (hy0.symm.trans ((congrArg (fun m => (extractFallback testSysL.mp m).ownerTail 0)
+      (h.trans hxm)).trans hot0))
+  exact ⟨hfinFb, (congrArg (fun f => f 0) hfinOb).trans (Function.update_self 0 1 _),
+    (hfin.modifies.2 2450 (by decide) h2450Fin).trans h2450,
+    r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy, hy0, hne,
+    (congrArg (fun m => m 2450) hym).trans
+      ((hsh.modifies.2 2450 (by decide) fun h => h2450Fin (Or.inr h)).trans h2450)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool
