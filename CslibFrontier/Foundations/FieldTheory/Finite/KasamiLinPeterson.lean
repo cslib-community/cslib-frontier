@@ -17,8 +17,6 @@ import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Degrees
-import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -154,7 +152,9 @@ private theorem kasamiLinPetersonWeight_step_le {q n d k : ℕ} (hq : 2 ≤ q)
     exact le_trans (by decide : 1 ≤ 1 * 1)
       (Nat.mul_le_mul (by omega) (kasamiLinPetersonWeight_pos hq n (d - k)))
   · have ht_le : d / (q - 1) ≤ n :=
-      Nat.lt_succ_iff.mp (Nat.div_lt_of_lt_mul (by rw [Nat.succ_eq_add_one, mul_comm]; omega))
+      Nat.lt_succ_iff.mp <| Nat.div_lt_of_lt_mul <| by
+        rw [Nat.succ_eq_add_one, mul_comm]
+        omega
     rw [kasamiLinPetersonWeight, ite_eq_right htop,
       show n + 1 - 1 - d / (q - 1) = n - d / (q - 1) by omega]
     by_cases hks : k ≤ d % (q - 1)
@@ -263,7 +263,9 @@ private theorem card_fiber_eval_cons_ne_zero {F : Type u} [Field F] [Fintype F] 
     (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (Nat.lt_succ_iff.mp (mem_range.mp hj))
   have hzero_le : (univ.filter fun a : F => eval (Fin.cons a y) R = 0).card ≤ k := by
     rw [show (univ.filter fun a : F => eval (Fin.cons a y) R = 0) =
-        univ.filter fun a : F => g.eval a = 0 by ext a; simp [hg_eval]]
+        univ.filter fun a : F => g.eval a = 0 by
+      ext a
+      simp [hg_eval]]
     exact (Polynomial.card_filter_eval_eq_zero_le hg_ne univ).trans hg_deg
   have hpart_a : (univ.filter fun a : F => eval (Fin.cons a y) R = 0).card +
       (univ.filter fun a : F => eval (Fin.cons a y) R ≠ 0).card = Fintype.card F := by
@@ -361,27 +363,34 @@ theorem kasamiLinPetersonWeight_le_ncard_eval_ne_zero (F : Type u) [Field F] [Fi
   rw [← Finset.coe_filter_univ, Set.ncard_coe_finset]
   simpa only [hev] using hcard
 
+private theorem eval_prod_one_sub_pow_ne_zero_iff {F : Type u} [Field F] [Fintype F]
+    {n r : ℕ} (P : Fin r → MvPolynomial (Fin n) F) (x : Fin n → F) :
+    eval x (∏ i : Fin r, (1 - (P i) ^ (Fintype.card F - 1))) ≠ 0 ↔
+      ∀ i : Fin r, eval x (P i) = 0 := by
+  set q := Fintype.card F
+  have hq2 : 2 ≤ q := Fintype.one_lt_card
+  rw [map_prod]
+  constructor
+  · intro hnz i
+    by_contra hxi
+    have hf0 : eval x (1 - (P i) ^ (q - 1)) = 0 := by
+      rw [map_sub, map_one, map_pow, FiniteField.pow_card_sub_one_eq_one _ hxi, sub_self]
+    exact hnz (Finset.prod_eq_zero (mem_univ i) hf0)
+  · intro hall0
+    have heq1 : (∏ i : Fin r, eval x (1 - (P i) ^ (q - 1))) = 1 :=
+      Finset.prod_eq_one fun i _ => by
+        rw [map_sub, map_one, map_pow, hall0 i, zero_pow (by omega), sub_zero]
+    rw [heq1]
+    exact one_ne_zero
+
 private theorem prod_one_sub_X_pow_spec {F : Type u} [Field F] [Fintype F]
     {n k : ℕ} (f : Fin k → Fin n) :
     let P : MvPolynomial (Fin n) F := ∏ i : Fin k, (1 - (X (f i)) ^ (Fintype.card F - 1))
     P.totalDegree ≤ k * (Fintype.card F - 1) ∧
-    ∀ x : Fin n → F, eval x P ≠ 0 ↔ ∀ i : Fin k, x (f i) = 0 := by
-  set q := Fintype.card F
-  have hq2 : 2 ≤ q := Fintype.one_lt_card
-  refine ⟨by total_degree, fun x => ?_⟩
-  · rw [map_prod]
-    constructor
-    · intro hnz i
-      by_contra hxi
-      have hfac0 : eval x (1 - (X (f i)) ^ (q - 1)) = 0 := by
-        rw [map_sub, map_one, map_pow, eval_X, FiniteField.pow_card_sub_one_eq_one _ hxi, sub_self]
-      exact hnz (Finset.prod_eq_zero (mem_univ i) hfac0)
-    · intro hall0
-      have h1 : (∏ i : Fin k, eval x (1 - (X (f i)) ^ (q - 1))) = 1 :=
-        Finset.prod_eq_one fun i _ => by
-          rw [map_sub, map_one, map_pow, eval_X, hall0 i, zero_pow (by omega), sub_zero]
-      rw [h1]
-      exact one_ne_zero
+    ∀ x : Fin n → F, eval x P ≠ 0 ↔ ∀ i : Fin k, x (f i) = 0 :=
+  ⟨by total_degree, fun x => by
+    simpa only [eval_X] using
+      eval_prod_one_sub_pow_ne_zero_iff (fun i => (X (f i) : MvPolynomial (Fin n) F)) x⟩
 
 private theorem card_filter_prefix_zero_and_mem {F : Type u} [Field F] [Fintype F]
     {n t : ℕ} (ht : t < n) (S₀ : Finset F) :
@@ -411,11 +420,17 @@ private theorem card_filter_prefix_zero_and_mem {F : Type u} [Field F] [Fintype 
           dsimp only
           rw [dite_eq_right (Nat.lt_irrefl t), dite_eq_left rfl]
           exact (mem_sdiff.mp (mem_product.mp hay).1).2⟩,
-        Prod.ext (by dsimp only; rw [dite_eq_right (Nat.lt_irrefl t), dite_eq_left rfl]) <|
+        Prod.ext
+          (by
+            dsimp only
+            rw [dite_eq_right (Nat.lt_irrefl t), dite_eq_left rfl]) <|
           funext fun j => by
             dsimp only
             rw [dite_eq_right (by omega), dite_eq_right (by omega)]
-            congr 1; ext; dsimp; omega⟩)
+            congr 1
+            ext
+            dsimp
+            omega⟩)
   rw [hbij, card_product, Finset.card_sdiff_of_subset (subset_univ S₀), card_univ, card_univ,
     Fintype.card_fun, Fintype.card_fin]
 
@@ -495,23 +510,8 @@ theorem card_pow_le_ncard_common_zeros (F : Type u) [Field F] [Fintype F]
     dsimp only [Q]
     total_degree [hdeg]
     rw [← Finset.mul_sum, mul_comm]
-  have hQ_iff : ∀ x : Fin n → F, eval x Q ≠ 0 ↔ ∀ i : Fin r, eval x (P i) = 0 := by
-    intro x
-    dsimp only [Q]
-    rw [map_prod]
-    constructor
-    · intro hnz i
-      by_contra hxi
-      have hp1 : (eval x (P i)) ^ (q - 1) = 1 := FiniteField.pow_card_sub_one_eq_one _ hxi
-      have hf0 : eval x (1 - (P i) ^ (q - 1)) = 0 := by
-        rw [map_sub, map_one, map_pow, hp1, sub_self]
-      exact hnz (Finset.prod_eq_zero (mem_univ i) hf0)
-    · intro hall0
-      have heq1 : (∏ i : Fin r, eval x (1 - (P i) ^ (q - 1))) = 1 := by
-        refine Finset.prod_eq_one fun i _ => ?_
-        rw [map_sub, map_one, map_pow, hall0 i, zero_pow hq1_pos.ne', sub_zero]
-      rw [heq1]
-      exact one_ne_zero
+  have hQ_iff (x : Fin n → F) : eval x Q ≠ 0 ↔ ∀ i : Fin r, eval x (P i) = 0 :=
+    eval_prod_one_sub_pow_ne_zero_iff P x
   obtain ⟨x₀, hx₀⟩ := hne
   have hklp := kasamiLinPetersonWeight_le_ncard_eval_ne_zero F Q hQ_deg ⟨x₀, (hQ_iff x₀).mpr hx₀⟩
   have hset : {x : Fin n → F | eval x Q ≠ 0} = {x : Fin n → F | ∀ i : Fin r, eval x (P i) = 0} := by
