@@ -297,7 +297,7 @@ structure FkState (α : Type*) (m r K : ℕ) where
 
 /-- The update of one copy with sampled position `p` on reading the item `a` at step `t`: at its
 position it stores `a` with count one, and afterwards it counts the occurrences of its item. -/
-def fkCell (t : ℕ) (a : α) (p : ℕ) (c : Option α × ℕ) : Option α × ℕ :=
+@[expose] def fkCell (t : ℕ) (a : α) (p : ℕ) (c : Option α × ℕ) : Option α × ℕ :=
   if p = t then (some a, 1) else if c.1 = some a then (c.1, c.2 + 1) else c
 
 /-- The **AMS `F_k` sketch** [AlonMatiasSzegedy1999, Theorem 2.1] for streams of `m` items with
@@ -314,7 +314,7 @@ noncomputable def fkSketch (k m r K : ℕ) (ω : Fin (2 * r) → Fin K → Fin m
     𝔼 l, (m : ℝ) * ((q.cells i l).2 ^ k - ((q.cells i l).2 - 1) ^ k : ℕ)
 
 /-- The randomized **AMS `F_k` sketch**: the sketch with independent uniform positions. -/
-noncomputable def fkEstimator (α : Type*) [DecidableEq α] (k m r K : ℕ) [NeZero m] :
+@[expose] noncomputable def fkEstimator (α : Type*) [DecidableEq α] (k m r K : ℕ) [NeZero m] :
     Randomized (FkState α m r K) α ℝ :=
   (PMF.uniformOfFintype (Fin (2 * r) → Fin K → Fin m)).map (fkSketch k m r K)
 
@@ -496,11 +496,9 @@ theorem spaceLE_fkEstimator [Fintype α] [NeZero m] {M b : ℕ}
     (hb : (M + 1) * ((Fintype.card α + 1) * (M + 1)) ^ (2 * r * K) ≤ 2 ^ b) :
     (fkEstimator α k m r K).SpaceLE M b := by
   classical
-  intro A hA
-  rw [fkEstimator, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  refine Algorithm.spaceLE_of_subset_finset (T := fkStateFinset M {ω})
-    (fun _ ⟨s, hs, hx⟩ => hx ▸ state_fkSketch_mem (mem_singleton_self ω) hs) ?_
+  refine Randomized.spaceLE_map fun ω _ =>
+    Algorithm.spaceLE_of_subset_finset (T := fkStateFinset M {ω})
+      (fun _ ⟨s, hs, hx⟩ => hx ▸ state_fkSketch_mem (mem_singleton_self ω) hs) ?_
   rwa [card_fkStateFinset, card_singleton, one_mul]
 
 /-- **The memory of the `F_k` sketch with its positions stored** [AlonMatiasSzegedy1999,
