@@ -237,48 +237,6 @@ theorem selected_normalized (input : Matrix V V ℝ) (prep : ι × κ → Matrix
     HierarchyParams.CorrectionSampling.ofChannels_K,
     HierarchyParams.CorrectionSampling.ofChannels_Kc]
 
-/-- The selected pilot sampler uses the supplied terminal density. -/
-theorem selectedPilot_pi : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).π = π := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_π]
-
-/-- The selected pilot sampler's incoming budget is based on the true stage source rate. -/
-theorem selectedPilot_p : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).p = 32 * f := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_p]
-
-/-- The selected pilot sampler retains the frame terminal pair constant. -/
-theorem selectedPilot_c : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).c = 32 := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_c]
-
-/-- The selected pilot sampler uses its prescribed I parameter. -/
-theorem selectedPilot_I : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).I =
-    polynomialAuxCutoff4 P.θ := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_I]
-
-/-- The selected pilot sampler uses its prescribed τ parameter. -/
-theorem selectedPilot_τ : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).τ =
-    P.incomingCutoff := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_τ]
-
-/-- The selected pilot sampler uses its prescribed h parameter. -/
-theorem selectedPilot_h : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).h =
-    polynomialPrepCutoff4 P.θ := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_h]
-
-/-- The selected pilot sampler uses its prescribed ρ parameter. -/
-theorem selectedPilot_ρ : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).ρ =
-    P.ρ := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_ρ]
-
-/-- The selected pilot sampler uses its prescribed K parameter. -/
-theorem selectedPilot_K : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).K =
-    P.K := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_K]
-
-/-- The selected pilot sampler uses its prescribed Kc parameter. -/
-theorem selectedPilot_Kc : (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).Kc =
-    P.incomingCap := by
-  simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_Kc]
-
 /-- Preparation uses precisely the selected cutoffs and detector ranks. -/
 theorem selectedPilot_preparation (input : Matrix V V ℝ) :
     (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).preparationRecipe input =

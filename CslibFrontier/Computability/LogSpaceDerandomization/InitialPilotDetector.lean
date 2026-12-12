@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotScore
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
 import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
-import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
 
 /-!
 # Initial detectors consuming allocated source-dependent scores

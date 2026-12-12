@@ -33,6 +33,7 @@ denominator algebra, together with the single-environment `normalizedRequest` an
 
 ## Main results
 
+* `rowNormPow_congr_masks`: integrated row-norm congruence under logically equivalent masks.
 * `graph_walk`: exact transported one-step operator identity.
 * `noise`, `walkContraction_payment`: fourth-moment contraction and spectral walk-length payment.
 * `normalizer_full`, `normalizedRequest_formula`: full-environment normalizer and formula.
@@ -42,6 +43,20 @@ public section
 namespace Matrix.HierarchyParams.H4RankEnvironment
 open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams
 open scoped BigOperators
+
+/-- Congruence of `Cslib.rowNormPow` under logically equivalent source and terminal masks,
+independent of their `Decidable` instances. -/
+theorem rowNormPow_congr_masks {Ω V : Type*} [Fintype Ω] [Fintype V]
+    {p : ℕ} {N u : ℝ} {X₁ X₂ Y₁ Y₂ : Ω → V → Prop}
+    [∀ σ x, Decidable (X₁ σ x)] [∀ σ x, Decidable (X₂ σ x)]
+    [∀ σ y, Decidable (Y₁ σ y)] [∀ σ y, Decidable (Y₂ σ y)]
+    (hX : ∀ σ x, X₁ σ x ↔ X₂ σ x) (hY : ∀ σ y, Y₁ σ y ↔ Y₂ σ y)
+    (Z : Ω → V → V → ℝ) :
+    rowNormPow p N u X₁ Y₁ Z = rowNormPow p N u X₂ Y₂ Z := by
+  unfold rowNormPow
+  congr 1
+  refine expect_congr rfl fun σ _ => sum_congr (by ext x; simp [hX]) fun x _ =>
+    sum_congr (by ext y; simp [hY]) fun _ _ => rfl
 
 variable {P J : ℕ} [Fact P.Prime]
 variable {V : Type*}

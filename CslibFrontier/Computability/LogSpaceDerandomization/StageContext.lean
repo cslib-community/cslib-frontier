@@ -44,8 +44,6 @@ Orthogonal stage records for finite routed-bin residual estimation on `Environme
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.rowNormPow_congr_masks`: integrated row-norm
-  congruence under logically equivalent source and terminal masks.
 * `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_grid_range`: bounded routed bin
   cutoffs stay in `Set.Icc 0 (b.cap i)` across all bins and inputs.
 * `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_mem_Icc`: bounded routed bin
@@ -272,20 +270,6 @@ structure ResidualStage (HP : FourthRootHierarchyParams 16 1 16 32 8)
   kernel_cover : ∀ z y, kernel z y = 0 ∨ rate (bins.binExponent bins.lastBin) ≤ kernel z y
   /-- Rank supplied to incoming correction children. -/
   correctionRank : ℕ
-
-/-- Congruence of `Cslib.rowNormPow` under logically equivalent source and terminal masks,
-independent of their `Decidable` instances. -/
-theorem rowNormPow_congr_masks {Ω V : Type*} [Fintype Ω] [Fintype V]
-    {p : ℕ} {N u : ℝ} {X₁ X₂ Y₁ Y₂ : Ω → V → Prop}
-    [∀ σ x, Decidable (X₁ σ x)] [∀ σ x, Decidable (X₂ σ x)]
-    [∀ σ y, Decidable (Y₁ σ y)] [∀ σ y, Decidable (Y₂ σ y)]
-    (hX : ∀ σ x, X₁ σ x ↔ X₂ σ x) (hY : ∀ σ y, Y₁ σ y ↔ Y₂ σ y)
-    (Z : Ω → V → V → ℝ) :
-    rowNormPow p N u X₁ Y₁ Z = rowNormPow p N u X₂ Y₂ Z := by
-  unfold rowNormPow
-  congr 1
-  refine expect_congr rfl fun σ _ => sum_congr (by ext x; simp [hX]) fun x _ =>
-    sum_congr (by ext y; simp [hY]) fun _ _ => rfl
 
 /-- Channel retention on `gridChannel role k suffix` agrees logically with
 `NormalizedMoments.retainedMask` at `side P k`. -/

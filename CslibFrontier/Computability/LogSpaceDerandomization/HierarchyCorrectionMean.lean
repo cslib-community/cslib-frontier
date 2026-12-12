@@ -284,27 +284,5 @@ theorem genuine_request_mean_density (hD : D ≠ 0) (hid : Function.Injective id
         r.terminal.rate C (i + 1) x y :=
   genuine_request_mean_usage HP D ident r hr hD hid H hk hs ht (hu.trans ht) C hC hC1 hCf hi x y
 
-/-- Same-rate genuine actual correction requests have the true correction-iterate mean
-on ONE environment. The incoming count and normalizer laws come from the frame channel
-constructor. No target mean is assumed. For a separate usage rate, use
-`genuine_request_mean_usage`. -/
-theorem genuine_request_mean (hD : D ≠ 0) (hid : Function.Injective ident)
-    (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent)
-    (hs : r.source.rate = rate k) (ht : r.terminal.rate = rate k)
-    (hu : r.usage.rate = r.terminal.rate)
-    (C : Matrix V V ℝ) (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
-    (hCf : ∀ x y, C x y ≤ r.terminal.rate) {i : ℕ} (hi : i < HP.k)
-    {x : V} (_hx : ({rest | splitSource D ident r hr rest x} : Finset _).Nonempty) (y : V) :
-    (𝔼 σ ∈ ({σ | r.source.retains (channels D) σ (ident x)} : Finset _),
-      (r.terminal.rate / (((side P k : ℝ) / P) ^ 4)) *
-        correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-          HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
-          (fun _ => genuineRaw HP D ident r hr C i) (genuinePrep HP D ident r hr C i)
-          (fun _ => genuineMaximum HP D ident r hr C) σ x y) =
-      HP.toHierarchyParams.correctionIter (splitSource D ident r hr) (splitTerminal D ident r)
-        r.terminal.rate C (i + 1) x y := by
-  rw [← channel_density D r.usage k (hu.trans ht)]
-  exact genuine_request_mean_density HP D ident r hr hD hid H hk hs ht hu C hC hC1 hCf hi x y
-
 end
 end Matrix.HierarchyParams.H4RankEnvironment

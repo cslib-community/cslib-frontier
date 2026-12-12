@@ -87,6 +87,12 @@ private theorem dens_cast {α : Type*} [Fintype α] (s : Finset α) :
     ((dens s : ℚ≥0) : ℝ) = #s / Fintype.card α := by
   rw [dens_eq_card_div_card]; push_cast; rfl
 
+private theorem card_pos_of_dens {α : Type*} [Fintype α] {s : Finset α} {π : ℝ} (hπ : 0 < π)
+    (h : (dens s : ℝ) = π) : 0 < Fintype.card α ∧ 0 < #s := by
+  rw [dens_cast] at h
+  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at h; linarith,
+    Nat.pos_of_ne_zero fun hs => by simp [hs] at h; linarith⟩
+
 namespace Cslib.Probability
 
 /-- **Retention channels** `X` and `Y` at rate `f`, with independent uniform seeds `s : ι` and
@@ -132,7 +138,7 @@ theorem pi_pos (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hf : 0 < f
   (mul_pos hcπ hf).trans_le hch.lower
 
 /-- Every vertex is retained on `π * |ι|` start draws. -/
-theorem card_X (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (v : V) :
+private theorem card_X (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (v : V) :
     (#({s | X s v} : Finset ι) : ℝ) = π * Fintype.card ι := by
   have h := hch.dens_X v
   rw [dens_cast] at h
@@ -140,33 +146,16 @@ theorem card_X (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (v : V) :
   · simp [Nat.eq_zero_of_le_zero (h0 ▸ card_le_univ _), h0]
   · rw [← h]; field_simp
 
-/-- Positive retention probability implies positive start seed-space cardinality. -/
-theorem card_pos_X (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hπ : 0 < π) (v : V) :
-    0 < Fintype.card ι ∧ 0 < #({s | X s v} : Finset ι) := by
-  have h := hch.dens_X v
-  rw [dens_cast] at h
-  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at h; linarith,
-    Nat.pos_of_ne_zero fun hs => by simp [hs] at h; linarith⟩
-
-/-- Positive retention probability implies positive terminal seed-space cardinality and nonempty
-vertex slices. -/
-theorem card_pos_Y (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hπ : 0 < π) (y : V) :
-    0 < Fintype.card κ ∧ 0 < #({t | Y t y} : Finset κ) := by
-  have h := hch.dens_Y y
-  rw [dens_cast] at h
-  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at h; linarith,
-    Nat.pos_of_ne_zero fun hs => by simp [hs] at h; linarith⟩
-
 /-- Positive retention probability supplies a nonempty terminal conditioning slice. -/
 theorem nonempty_Y (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hπ : 0 < π) (y : V) :
     ({t | Y t y} : Finset κ).Nonempty :=
-  card_pos.mp (hch.card_pos_Y hπ y).2
+  card_pos.mp (card_pos_of_dens hπ (hch.dens_Y y)).2
 
 /-- The terminal pair density bound in raw cardinality form on the slice `{t | Y t y}`. -/
 theorem card_filter_pair_le (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hπ : 0 < π)
     {w y : V} (hwy : w ≠ y) :
     (#{t | Y t y ∧ Y t w} : ℝ) ≤ Cpair * f * #{t | Y t y} := by
-  have hκ : (0 : ℝ) < Fintype.card κ := by exact_mod_cast (hch.card_pos_Y hπ y).1
+  have hκ : (0 : ℝ) < Fintype.card κ := by exact_mod_cast (card_pos_of_dens hπ (hch.dens_Y y)).1
   have hp := hch.pair w y hwy
   rw [dens_cast, dens_cast, ← mul_div_assoc, div_le_div_iff_of_pos_right hκ] at hp
   simpa only [and_comm] using hp
@@ -392,8 +381,8 @@ theorem le_columnDetector (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) 
       mul_le_mul_of_nonneg_left hch.lower (Nat.cast_nonneg (α := ℝ) #A)]
   have hnπ0 : 0 < (#A : ℝ) * π := by linarith
   have hA : A.Nonempty := card_pos.1 (Nat.cast_pos.1 (pos_of_mul_pos_left hnπ0 hπ.le))
-  have hιr : (0 : ℝ) < Fintype.card ι := by exact_mod_cast (hch.card_pos_X hπ y).1
-  have hTr : (0 : ℝ) < #T := by exact_mod_cast (hch.card_pos_Y hπ y).2
+  have hιr : (0 : ℝ) < Fintype.card ι := by exact_mod_cast (card_pos_of_dens hπ (hch.dens_X y)).1
+  have hTr : (0 : ℝ) < #T := by exact_mod_cast (card_pos_of_dens hπ (hch.dens_Y y)).2
   have hk : 0 ≤ k := (sum_nonneg fun w _ => hG0 y w).trans (hGk y)
   have hD : 1 ≤ D := le_add_of_nonneg_right (by positivity)
   have hKpos : 0 < K := by exact_mod_cast (show (0 : ℝ) < K by linarith)

@@ -223,41 +223,6 @@ theorem ofHierarchyChannels_K :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
       I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
-/-- The hierarchy-channel laws retain the hierarchy row-gate threshold. -/
-theorem ofHierarchyChannels_η :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).η = P.η := rfl
-
-/-- The hierarchy-channel laws retain the supplied safe incoming threshold. -/
-theorem ofHierarchyChannels_τ₀ :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ₀ = τ₀ := rfl
-
-/-- The hierarchy-channel laws retain the detector support threshold `δ₁`. -/
-theorem ofHierarchyChannels_e :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).e = P.δ₁ := rfl
-
-/-- The hierarchy-channel laws retain the terminal pair constant. -/
-theorem ofHierarchyChannels_c :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).c = Cpair := rfl
-
-/-- The hierarchy-channel laws use the stage-scaled source pair constant. -/
-theorem ofHierarchyChannels_p :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).p = Cpair * f := rfl
-
-/-- The hierarchy-channel laws retain the incoming-count bound `Cpair * P.R`. -/
-theorem ofHierarchyChannels_R :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).R = Cpair * P.R := rfl
-
-/-- The hierarchy-channel laws preserve their measured density `π`. -/
-theorem ofHierarchyChannels_π :
-    (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := rfl
-
 end Matrix.CorrectionSamplingLaws
 
 namespace Matrix.HierarchyParams.CorrectionSampling
@@ -340,25 +305,5 @@ theorem ofChannels_c :
 theorem ofChannels_π :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
       I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := rfl
-
-/-- The channel constructor preserves its `η` parameter. -/
-theorem ofChannels_η :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).η = P.η := rfl
-
-/-- The channel constructor preserves its `τ₀` parameter. -/
-theorem ofChannels_τ₀ :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ₀ = τ₀ := rfl
-
-/-- The channel constructor preserves its `e` parameter. -/
-theorem ofChannels_e :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).e = P.δ₁ := rfl
-
-/-- The channel constructor preserves its `R` parameter. -/
-theorem ofChannels_R :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).R = Cpair * P.R := rfl
 
 end Matrix.HierarchyParams.CorrectionSampling

@@ -10,7 +10,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDi
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyPilotStability
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity -- shake: keep
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
-import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
 
 /-!
 # Computed normalized child of the first positive pilot correction
@@ -288,6 +287,26 @@ theorem initialPilotNormalized_root_moment
   exact hprep P J D R bin ks kt kb ss st cutoff h C rawSteps detectorSteps
     (initialPilotPreparation HP D R bin ks kt kb ss st cutoff h C rawSteps)
 
+/-- Logical and `Finset`-filter equivalence between `gridChannel` retention and the
+direct `X` / `Y` masks on `Environment P J`. -/
+private theorem gridChannel_retains_equiv
+    (D : ZMod P) (R : RoleProfile J) (ks kt : ℕ) (ss st : List (ZMod P)) :
+    (∀ σ x, (gridChannel R.source ks ss).retains (channels D) σ (id x) ↔
+      X R.source (side P ks) (CopyPadding.identifier D ss) σ x) ∧
+    (∀ σ y, (gridChannel R.terminal kt st).retains (channels D) σ (id y) ↔
+      Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y) ∧
+    (∀ σ, ({v | (gridChannel R.source ks ss).retains (channels D) σ (id v)} : Finset (ZMod P)) =
+      ({x | X R.source (side P ks) (CopyPadding.identifier D ss) σ x} : Finset (ZMod P))) ∧
+    (∀ σ, ({v | (gridChannel R.terminal kt st).retains (channels D) σ (id v)} : Finset (ZMod P)) =
+      ({y | Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y} : Finset (ZMod P))) := by
+  have h (role : Fin J) (k : ℕ) (s : List (ZMod P)) (σ : Environment P J) (v : ZMod P) :
+      (gridChannel role k s).retains (channels D) σ (id v) ↔
+        frameRetains P 4 (side P k) (σ role) (CopyPadding.identifier D s v) := by
+    simp only [gridChannel, CorrectionRowTask.Channel.retains, channels, semanticSide_grid, id_eq]
+  exact ⟨h R.source ks ss, h R.terminal kt st,
+    fun σ => Finset.filter_congr fun v _ => h R.source ks ss σ v,
+    fun σ => Finset.filter_congr fun v _ => h R.terminal kt st σ v⟩
+
 /-- The actual normalized child is paid only by its computed RAW and detector errors.
 Preparation is removed by same-slice stationarity and its actual RAW perturbation;
 conditional Jensen and rectangle maxima pay explicit width/rate costs. -/
@@ -329,34 +348,17 @@ theorem initialPilotNormalized_raw_detector_moment
     _ HP.incomingCap_pos _ (rate_pos kt)
     (initialPilotWalk HP D R bin ks kt kb ss st cutoff h C rawSteps) (fun _ => C)
     P (rate ks) (by positivity)
-  have hXiff (σ : Environment P J) (x : ZMod P) :
-      H4RankEnvironment.X R.source (side P ks) (CopyPadding.identifier D ss) σ x ↔ X σ x := by
-    simp only [X, r, gridChannel, CorrectionRowTask.Channel.retains, channels, semanticSide_grid,
-      H4RankEnvironment.X, id_eq]
-  have hYiff (σ : Environment P J) (y : ZMod P) :
-      H4RankEnvironment.Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y ↔ Y σ y := by
-    simp only [Y, r, gridChannel, CorrectionRowTask.Channel.retains, channels, semanticSide_grid,
-      H4RankEnvironment.Y, id_eq]
-  have hsetX (σ : Environment P J) :
-      ({v | H4RankEnvironment.X R.source (side P ks) (CopyPadding.identifier D ss) σ v} :
-        Finset (ZMod P)) = ({v | X σ v} : Finset (ZMod P)) := by
-    ext v
-    rw [mem_filter, mem_filter]
-    simp only [mem_univ, true_and, hXiff σ v]
-  have hsetY (σ : Environment P J) :
-      ({v | H4RankEnvironment.Y R.terminal (side P kt) (CopyPadding.identifier D st) σ v} :
-        Finset (ZMod P)) = ({v | Y σ v} : Finset (ZMod P)) := by
-    ext v
-    rw [mem_filter, mem_filter]
-    simp only [mem_univ, true_and, hYiff σ v]
+  obtain ⟨hXiff, hYiff, hsetX, hsetY⟩ := gridChannel_retains_equiv D R ks kt ss st
   have hprep' : rowNormPow 4 P (rate ks) X Y (fun σ x y =>
       initialPilotPreparation HP D R bin ks kt kb ss st cutoff h C rawSteps σ x y -
         truePrep σ x y) ≤
       (Lp / rate kt) ^ 4 * (P : ℝ) ^ 2 *
         rowNormPow 4 P (rate ks) X Y (fun σ x y =>
           initialPilotWalk HP D R bin ks kt kb ss st cutoff h C rawSteps σ x y - C x y) := by
-    rw [rowNormPow_congr_masks hXiff hYiff, rowNormPow_congr_masks hXiff hYiff] at hprep
-    simpa only [initialPilotPreparation, truePrep, hsetX, hsetY, ZMod.card] using hprep
+    rw [rowNormPow_congr_masks (fun σ x => (hXiff σ x).symm) (fun σ y => (hYiff σ y).symm),
+      rowNormPow_congr_masks (fun σ x => (hXiff σ x).symm) (fun σ y => (hYiff σ y).symm)] at hprep
+    simpa only [initialPilotPreparation, truePrep, X, Y, r, ← hsetX, ← hsetY, ZMod.card] using
+      hprep
   apply (hc P J D R bin ks kt kb ss st cutoff h C rawSteps prepSteps detectorSteps).trans
   apply (mul_le_mul_of_nonneg_left
     (add_le_add (add_le_add le_rfl (mul_le_mul_of_nonneg_left hprep' (pow_nonneg hCp 4)))
@@ -438,34 +440,13 @@ theorem initialPilotNormalized_accuracy
     hC hC1 hcover π hπ hY tolerance ht
   have hb := hc P J D R bin ks kt kt ss st cutoff h C rawSteps 1 detectorSteps
   dsimp only at hb
-  have hXiff (σ : Environment P J) (x : ZMod P) :
-      r.source.retains (channels D) σ (id x) ↔
-        X R.source (side P ks) (CopyPadding.identifier D ss) σ x := by
-    simp only [r, gridChannel, CorrectionRowTask.Channel.retains, channels, semanticSide_grid,
-      X, id_eq]
-  have hYiff (σ : Environment P J) (y : ZMod P) :
-      r.terminal.retains (channels D) σ (id y) ↔
-        Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y := by
-    simp only [r, gridChannel, CorrectionRowTask.Channel.retains, channels, semanticSide_grid,
-      Y, id_eq]
-  have hsetX (σ : Environment P J) :
-      ({v | r.source.retains (channels D) σ (id v)} : Finset (ZMod P)) =
-        ({x | X R.source (side P ks) (CopyPadding.identifier D ss) σ x} : Finset (ZMod P)) := by
-    ext v
-    rw [mem_filter, mem_filter]
-    simp only [mem_univ, true_and, hXiff σ v]
-  have hsetY (σ : Environment P J) :
-      ({v | r.terminal.retains (channels D) σ (id v)} : Finset (ZMod P)) =
-        ({y | Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y} : Finset (ZMod P)) := by
-    ext v
-    rw [mem_filter, mem_filter]
-    simp only [mem_univ, true_and, hYiff σ v]
+  obtain ⟨hXiff, hYiff, hsetX, hsetY⟩ := gridChannel_retains_equiv D R ks kt ss st
   have hprep : (fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
       HP.K HP.incomingCap (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
       {v | r.source.retains (channels D) σ (id v)}
       {v | r.terminal.retains (channels D) σ (id v)}) = truePrep :=
     funext fun σ => by
-      dsimp only [truePrep]
+      dsimp only [truePrep, r]
       rw [hsetX σ, hsetY σ]
   unfold rootDistPow at hb ⊢
   rw [rowNormPow_congr_masks hXiff hYiff, rowNormPow_congr_masks hXiff hYiff,

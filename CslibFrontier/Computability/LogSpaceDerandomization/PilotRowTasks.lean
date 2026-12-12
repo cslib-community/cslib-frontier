@@ -170,9 +170,9 @@ theorem input_request_cost_le {f u a A : ℝ} {i : ℕ} {r : PilotTask.Request}
     ha hf hu hrates hscale
 
 /-- Sampled rows use independent source/terminal seeds; old tasks retain their exact types. -/
-abbrev Value (V κ Γ Ζ : Type u) : PilotRowTask → Type _
+abbrev Value (V κ Γ Δ : Type u) : PilotRowTask → Type _
   | .pilot t => PilotTask.Value V κ t
-  | .preparation _ | .normalized _ => Γ × Ζ → Matrix V V ℝ
+  | .preparation _ | .normalized _ => Γ × Δ → Matrix V V ℝ
 
 end PilotRowTask
 
@@ -222,14 +222,14 @@ theorem maximum_mem_Icc (previous current : V → ℝ) (y : V) :
 The recipes are functions of whole child tables; their sampling laws are separate. -/
 @[expose] noncomputable def value
     {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
-    {V κ Γ Ζ : Type u} {ι : Type*} [Fintype V] [Fintype ι] [Fintype κ]
+    {V κ Γ Δ : Type u} {ι : Type*} [Fintype V] [Fintype ι] [Fintype κ]
     (X : ι → V → Prop) (Y : κ → V → Prop)
     [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
     (f : ℝ) (C : Matrix V V ℝ)
-    (prepare : Matrix V V ℝ → Γ × Ζ → Matrix V V ℝ)
-    (normalize : Matrix V V ℝ → (Γ × Ζ → Matrix V V ℝ) →
-      (V → ℝ) → Γ × Ζ → Matrix V V ℝ) :
-    (t : PilotRowTask) → t.Value V κ Γ Ζ
+    (prepare : Matrix V V ℝ → Γ × Δ → Matrix V V ℝ)
+    (normalize : Matrix V V ℝ → (Γ × Δ → Matrix V V ℝ) →
+      (V → ℝ) → Γ × Δ → Matrix V V ℝ) :
+    (t : PilotRowTask) → t.Value V κ Γ Δ
   | .pilot t => PilotTask.value P X Y f C t
   | .preparation j => prepare (PilotTask.value P X Y f C (.input j))
   | .normalized j => normalize (PilotTask.value P X Y f C (.input j))
@@ -506,49 +506,5 @@ theorem ofChannels_h :
 theorem ofChannels_K :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
       I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
-
-/-- The pilot channel constructor exposes its underlying `CorrectionSamplingLaws`. -/
-theorem ofChannels_toCorrectionSamplingLaws :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).toCorrectionSamplingLaws =
-    CorrectionSamplingLaws.ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi
-      (fun z hg => P.toHierarchyParams.pilotInput_count_le X Y hXY hf hcπ hpair hC hC1 hi
-        (z := z) hg)
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI := rfl
-
-/-- The pilot channel constructor preserves its `η` parameter. -/
-theorem ofChannels_η :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).η = P.η := rfl
-
-/-- The pilot channel constructor preserves its `τ₀` parameter. -/
-theorem ofChannels_τ₀ :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ₀ = τ₀ := rfl
-
-/-- The pilot channel constructor preserves its `e` parameter. -/
-theorem ofChannels_e :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).e = P.δ₁ := rfl
-
-/-- The pilot channel constructor retains the actual terminal pair constant. -/
-theorem ofChannels_c :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).c = Cpair := rfl
-
-/-- The pilot channel constructor uses the true stage rate for its source budget. -/
-theorem ofChannels_p :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).p = Cpair * f := rfl
-
-/-- The pilot channel constructor preserves its `R` parameter. -/
-theorem ofChannels_R :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).R = Cpair * P.R := rfl
-
-/-- The pilot channel constructor preserves its measured density `π`. -/
-theorem ofChannels_π :
-    (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := rfl
 
 end Matrix.HierarchyParams.PilotSampling

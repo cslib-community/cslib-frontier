@@ -22,8 +22,8 @@ This module defines the rate grid (`rate`, `side`, `gridMass`), role profiles (`
 request admissibility (`Admissible`), copy padding (`padNat`), spectator splits (`Spectators`,
 `terminalSplit`), and primitive single-frame and full-environment retention laws
 (`frame_retention_of_injective`, `retention`, `retention_environment_ident`, `density`,
-`mixed_pair_density`, `independent`, `padding_law`). It carries no walk, prefix-hierarchy, or
-fourth-root parameter dependencies.
+`mixed_pair_density`, `independent`, `padding_law`). It drops `RowFourthMoment` and
+conditional-walk dependencies (which live in `HierarchyRankWalk`).
 
 ## Main definitions
 

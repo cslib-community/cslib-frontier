@@ -6,7 +6,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotCorrectionMean
-import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteError
 
 /-!
 # Completed first stochastic pilot correction
