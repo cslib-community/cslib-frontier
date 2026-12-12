@@ -426,6 +426,7 @@ import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.OperatorScalingDecision
 import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.InvertingOntoFunctionsPaddable
+import CslibFrontierResults.Entries.RegularTreeGrammar
 import CslibFrontierResults.Entries.NondeterministicTISP
 import CslibFrontierResults.Entries.CircuitPorts
 import CslibFrontierResults.Entries.QuantumEulerSynthesis
