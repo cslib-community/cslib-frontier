@@ -22191,7 +22191,8 @@ theorem Parameters.copyValueRead_inSpace (p : EstimatorParams) (m K rounds l N r
             hsymbol, hchild]
 
 /-- Every selected copy read has the original descriptor's source symbol and a child
-clock at least one group slack below the parent. Its place is the requested value place. -/
+clock at least one group slack below the parent. The replayed place is within the operand’s
+lookahead, and the descriptor index fits the source group. -/
 theorem Parameters.copyValueRead_spec (p : EstimatorParams) (rounds l N rate : ℕ)
     {i : Parameters m K} {q : CopyValueRead m}
     (h : i.copyValueRead p rounds l N rate = some q) :
@@ -22199,6 +22200,8 @@ theorem Parameters.copyValueRead_spec (p : EstimatorParams) (rounds l N rate : �
       i.context.row = some row ∧ i.call = some origin ∧
       i.current.digitReplay = some (.inr offset) ∧
       replayValuePlace origin.place offset = some q.place ∧
+      q.place ≤ origin.place + 20 ∧
+      origin.descriptor < descCount m l N row.slack ∧
       let D := Desc.ofNat m N row.slack origin.descriptor
       D.kind = .copy q.symbol target ∧
       D.firstRowCall {p with roof := i.context.roof} row.task rounds N
@@ -22233,13 +22236,25 @@ theorem Parameters.copyValueRead_spec (p : EstimatorParams) (rounds l N rate : �
         obtain ⟨source, hsource, h⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨child, hchild, eq⟩ := Option.bind_eq_some_iff.mp h
         obtain rfl := Option.some.inj eq
+        have checked := legal
+        simp only [legalOperand, hoperand, Option.any_some, Bool.and_eq_true] at checked
+        have lookahead : place ≤ origin.place + 20 := by
+          simpa only [ownerEq] using (of_decide_eq_true checked.2 :
+            place ≤ i.selected.place + 20)
+        have accepted := checked.1.2
+        simp only [Row.acceptsContribution, Bool.and_eq_true] at accepted
+        have index : origin.descriptor < descCount m l N row.slack := by
+          change origin.descriptor < descCount m l N row.query.slack
+          simpa only [Parameters.position, ownerEq, rowEq] using
+            (of_decide_eq_true accepted.1.2 :
+              i.position.operand < descCount m l N i.row.query.slack)
         obtain ⟨offset, tag, digit⟩ := valuePlace_replay horigin hoperand
         obtain ⟨target, kind⟩ : ∃ target, D.kind = .copy source target := by
           cases hk : D.kind <;> simp only [DescKind.copySymbol, hk, Bool.false_eq_true,
             ↓reduceIte, reduceCtorEq, Option.some.injEq] at hsource
           exact ⟨_, by rw [← hsource]⟩
-        exact ⟨row, origin, offset, target, hrow, horigin, tag, digit, kind, hchild,
-          D.firstRowCall_budget_add_slack_le _ _ rounds N _ _ _ _ hchild⟩
+        exact ⟨row, origin, offset, target, hrow, horigin, tag, digit, lookahead, index, kind,
+          hchild, D.firstRowCall_budget_add_slack_le _ _ rounds N _ _ _ _ hchild⟩
   · simp [Parameters.copyValueRead, legal] at h
 
 -- Both descriptor value readers use the first recursive row. The terminal
@@ -22321,7 +22336,7 @@ theorem Parameters.copyValueRead_scope (p : EstimatorParams) (rounds l N rate : 
     (copyValueScope (K := K) origin.descriptor q.child.port).foldr
       (fun r c => c.step p rounds N r) i.context =
       ⟨i.context.modulus, i.context.roof, some (Row.ofCall q.child)⟩ := by
-  obtain ⟨r, source, _, target, hrow, hsource, _, _, hkind, hchild, _⟩ :=
+  obtain ⟨r, source, _, target, hrow, hsource, _, _, _, _, hkind, hchild, _⟩ :=
     Parameters.copyValueRead_spec p rounds l N rate h
   have eq : source = origin := Option.some.inj (hsource.symm.trans howner)
   subst source
@@ -22967,6 +22982,48 @@ between route bands leaves room for arithmetic expression nodes in the same prod
 def Parameters.rank (i : Parameters m K) : ℕ :=
   i.forward.base.rankAt (routeTier m i.current)
 
+/-- A recursive row clock releases one source-group slack at every child tier.
+Both copy and single-port reads use the original producing group to pay
+for the frames they suspend. -/
+private theorem Parameters.lowerRow_rank {i : Parameters m K}
+    {r : Row m} {child : RowCallData m}
+    (hr : i.context.row = some r) (hclock : child.clock + r.slack ≤ r.query.budget)
+    (hvalid : i.forward.base.ValidGroup) :
+    let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
+    ∀ tier : Fin 2048, r.slack + target.rankAt tier ≤ i.rank := by
+  have hq : i.context.query = some r.query := congrArg (Option.map Row.query) hr
+  obtain ⟨base, hb, hbudget, hgroup⟩ := i.forward.query_base hq
+  have hg := hvalid base (Option.mem_def.mpr hb)
+  intro target tier
+  have ht : (Row.ofCall child).query.producingGroup <
+      groups (Row.ofCall child).query.budget := by
+    simp [Row.ofCall, groups]
+  let parentLevel : RowCallLevel 2048 :=
+    ⟨base.query.budget, ⟨base.query.producingGroup, hg⟩, routeTier m i.current⟩
+  let childLevel : RowCallLevel 2048 :=
+    ⟨child.clock, ⟨(Row.ofCall child).query.producingGroup, ht⟩, tier⟩
+  have hparent : i.rank = parentLevel.rank := by simp [rank, Context.rankAt, hb, hg, parentLevel]
+  have hchild : target.rankAt tier = childLevel.rank := by
+    simp only [target, Context.rankAt, Option.elim_some, dite_eq_left ht, childLevel]
+    rfl
+  have hslack : parentLevel.slack = r.slack := by
+    simp only [parentLevel, RowCallLevel.slack, Row.slack, hbudget, hgroup]
+  have hdrop := RowCallLevel.slack_add_rank_le (caller := parentLevel) (callee := childLevel)
+    (.inr (by
+      rw [hslack]
+      change child.clock + r.slack ≤ base.query.budget
+      rwa [hbudget]))
+  rwa [hslack, ← hparent, ← hchild] at hdrop
+
+private theorem scaledOperand_budget {slack parent child place origin : ℕ}
+    (decrease : slack + child ≤ parent) (lookahead : place ≤ origin + 20)
+    {scale coefficient fee : ℕ} (hfee : fee + scale * 20 ≤ coefficient * slack) :
+    fee + (scale * place + coefficient * child) ≤ scale * origin + coefficient * parent := by
+  have room := Nat.mul_le_mul_left scale lookahead
+  rw [Nat.mul_add] at room
+  have moved : fee + scale * place ≤ scale * origin + coefficient * slack := by omega
+  simpa only [Nat.add_assoc] using RowCallLevel.place_add_rank_le decrease moved
+
 /-- A scoped operand installs the descriptor's lower row and inherits the caller's
 scratch bound at every child tier. The source group’s slack pays both the
 digit lookahead and an additional caller-supplied frame charge. -/
@@ -22993,37 +23050,39 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
   obtain ⟨origin, horigin⟩ := Option.isSome_iff_exists.mp present
   refine ⟨r, child, origin, hr, horigin, hc, hport, inRange, installed,
     valuePlace_replay horigin decoded, ?_⟩
-  have hq : i.context.query = some r.query := congrArg (Option.map Row.query) hr
-  obtain ⟨base, hb, hbudget, hgroup⟩ := i.forward.query_base hq
-  have hg := hvalid base (Option.mem_def.mpr hb)
   intro tier
-  have ht : (Row.ofCall child).query.producingGroup <
-      groups (Row.ofCall child).query.budget := by
-    simp [Row.ofCall, groups]
-  let parentLevel : RowCallLevel 2048 :=
-    ⟨base.query.budget, ⟨base.query.producingGroup, hg⟩, routeTier m i.current⟩
-  let childLevel : RowCallLevel 2048 :=
-    ⟨child.clock, ⟨(Row.ofCall child).query.producingGroup, ht⟩, tier⟩
-  have hparent : i.rank = parentLevel.rank := by simp [rank, Context.rankAt, hb, hg, parentLevel]
-  let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
-  have hchild : target.rankAt tier = childLevel.rank := by
-    simp only [target, Context.rankAt, Option.elim_some, dite_eq_left ht, childLevel]
-    rfl
-  have hslack : parentLevel.slack = r.slack := by
-    simp only [parentLevel, RowCallLevel.slack, Row.slack, hbudget, hgroup]
-  have hdrop := RowCallLevel.slack_add_rank_le (caller := parentLevel) (callee := childLevel)
-    (.inr (by
-      rw [hslack]
-      change child.clock + r.slack ≤ base.query.budget
-      rwa [hbudget]))
-  have decrease : r.slack + target.rankAt tier ≤ i.rank := by
-    rw [hparent, hchild, ← hslack]
-    exact hdrop
+  have decrease := Parameters.lowerRow_rank hr hclock hvalid tier
   refine ⟨decrease, fun coefficient fee hfee => ?_⟩
   have lookahead : q.place ≤ origin.place + 20 := by
     simpa only [Parameters.selected, horigin, Option.getD_some] using hp
-  have moved : fee + q.place ≤ origin.place + coefficient * r.slack := by omega
-  simpa only [Nat.add_assoc] using RowCallLevel.place_add_rank_le decrease moved
+  simpa only [Nat.one_mul] using scaledOperand_budget decrease lookahead
+    (scale := 1) (by simpa only [Nat.one_mul] using hfee)
+
+/-- The selected numeric copy read enters its lower row with the same scope as
+the guarded copy move. A scaled digit place and a caller-supplied frame charge
+fit in the parent rank drop, including the operand's lookahead. -/
+theorem Parameters.copyValueRead_rank (p : EstimatorParams) (rounds l N rate : ℕ)
+    {i : Parameters m K} {q : CopyValueRead m}
+    (selected : i.copyValueRead p rounds l N rate = some q)
+    (valid : i.forward.base.ValidGroup) :
+    ∃ (r : Row m) (origin : Call) (offset : IndexedDigitOffset),
+      i.context.row = some r ∧ i.call = some origin ∧
+      i.current.digitReplay = some (.inr offset) ∧
+      replayValuePlace origin.place offset = some q.place ∧
+      origin.descriptor < descCount m l N r.slack ∧
+      let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall q.child)⟩
+      (copyValueScope (K := K) origin.descriptor q.child.port).foldr
+        (fun req c => c.step p rounds N req) i.context = target ∧
+      ∀ tier : Fin 2048, r.slack + target.rankAt tier ≤ i.rank ∧
+        ∀ scale coefficient fee : ℕ, fee + scale * 20 ≤ coefficient * r.slack →
+          fee + (scale * q.place + coefficient * target.rankAt tier) ≤
+            scale * origin.place + coefficient * i.rank := by
+  obtain ⟨r, origin, offset, _, row, owner, tag, place, lookahead, index, _, _, clock⟩ :=
+    Parameters.copyValueRead_spec p rounds l N rate selected
+  refine ⟨r, origin, offset, row, owner, tag, place, index,
+    Parameters.copyValueRead_scope p rounds l N rate owner selected, fun tier => ?_⟩
+  have decline := Parameters.lowerRow_rank row clock valid tier
+  exact ⟨decline, fun _ _ _ hfee => scaledOperand_budget decline lookahead hfee⟩
 
 private theorem Parameters.sameGroup_drop {parent child : Parameters m K}
     {base : Row m} {q : KeptVisitInput} (hb : parent.forward.base.row = some base)

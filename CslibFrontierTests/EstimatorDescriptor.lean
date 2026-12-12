@@ -3684,6 +3684,7 @@ example :
 open ForwardTerminal ForwardTerminal.ContributionStack RowOutputStack.ValueOperand in
 -- A detector leaf keeps the moved copy's source suffix and reduced clock.
 -- Its address still recovers the requested place from the waiting copy.
+-- The reduced rank pays for 66 units per digit place and a positive frame charge.
 example :
     let number := copyActionDescriptor.toNat 2 2
     let ctx : Context 3 := ⟨11, copyActionParams.roof,
@@ -3699,8 +3700,27 @@ example :
       (address.placeAt read.place, replayed.query.map (·.budget),
         replayed.row.map (·.task.frame.ss),
         call.elim (fun _ => []) (·.task.ss))) =
-      some (some 9, some 1, some [1], [1]) := by
-  decide +kernel
+      some (some 9, some 1, some [1], [1]) ∧
+    ∃ read, request.copyValueRead copyActionParams 3 0 2 32 = some read ∧
+      let target : Context 3 := ⟨11, copyActionParams.roof, some (Row.ofCall read.child)⟩
+      ∀ tier : Fin 2048,
+        21 + (66 * read.place + 800 * target.rankAt tier) ≤ 66 * 9 + 800 * request.rank := by
+  intro number ctx invocation request
+  refine ⟨by decide +kernel, ?_⟩
+  have picked : (request.copyValueRead copyActionParams 3 0 2 32).isSome := by decide +kernel
+  obtain ⟨read, selected⟩ := Option.isSome_iff_exists.mp picked
+  have valid : request.forward.base.ValidGroup := by
+    intro r hr
+    have answer : r = ⟨copyActionTask, env, ⟨3, 0, number⟩⟩ := Option.some.inj hr.symm
+    subst r
+    decide
+  refine ⟨read, selected, fun tier => ?_⟩
+  obtain ⟨r, origin, _, row, own, _, _, _, _, charge⟩ :=
+    Parameters.copyValueRead_rank copyActionParams 3 0 2 32 selected valid
+  have rowEq : r = ⟨copyActionTask, env, ⟨3, 0, number⟩⟩ := Option.some.inj row.symm
+  have originEq : origin = ⟨0, number, 9⟩ := Option.some.inj own.symm
+  subst r origin
+  exact (charge tier).2 66 800 21 (by decide)
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   ForwardTerminal ForwardTerminal.ContributionStack in
