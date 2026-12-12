@@ -1,0 +1,8 @@
+# Yosys script: read the dual-rail netlist of iCE40 primitives written by wddl.py, unchanged (no
+# optimisation, so the rails are not merged), for nextpnr. Only the top module is written.
+read_verilog -lib -D NO_ICE40_DEFAULT_ASSIGNMENTS +/ice40/cells_sim.v
+read_verilog ctr_drbg8_wddl.v
+hierarchy -top ctr_drbg8_wddl
+tee -o stat_wddl.txt stat ctr_drbg8_wddl
+select ctr_drbg8_wddl
+write_json -selected ctr_drbg8_wddl.json
