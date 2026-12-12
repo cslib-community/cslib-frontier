@@ -183,6 +183,26 @@ example :
       QMAWithUnitaryOracle oneQubitReflectionOracle encBits :=
   unitaryMarkedLanguage_mem_QMAWithUnitaryOracle isReflectionOracle_oneQubit
 
+-- Ordinary-import checks for exposed `markedStateVerifier` definitions (`rfl`) and public width,
+-- witness-length, arity-indexed query-count, and forward-only specifications.
+example :
+    (markedStateVerifier.description 0).width = 1 ∧
+    (markedStateVerifier.description 2).width = 9 ∧
+    (markedStateVerifier.description 0).witnessLength = 0 ∧
+    (markedStateVerifier.description 2).witnessLength = 2 ∧
+    (markedStateVerifier.description 2).instructions.queryCountAt 2 = 1 ∧
+    (markedStateVerifier.description 2).instructions.queryCountAt 1 = 0 ∧
+    (markedStateVerifier.description 0).instructions.queryCountAt 0 = 0 ∧
+    (∀ ℓ q, UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description ℓ).instructions →
+      q.inv = false) := by
+  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, fun _ _ hq => markedStateVerifier_query_inv hq⟩
+  · simp [markedStateVerifier_queryCountAt]
+  · simp [markedStateVerifier_queryCountAt]
+  · simp [markedStateVerifier_queryCountAt]
+
+example (ℓ : ℕ) : (markedStateVerifier.description ℓ).witnessLength = ℓ :=
+  markedStateVerifier_witnessLength ℓ
+
 end CslibFrontierTests.OracleQMAMarkedVerifier
 
 namespace CslibTests.Complexity.QMA.Separation
