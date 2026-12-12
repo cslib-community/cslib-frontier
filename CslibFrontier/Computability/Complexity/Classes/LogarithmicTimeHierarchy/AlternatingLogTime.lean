@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import Mathlib.Basic.Sign.Defs
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
 import CslibFrontier.Logics.FirstOrder.Ordered.Division
 import CslibFrontier.Logics.FirstOrder.Ordered.Packing

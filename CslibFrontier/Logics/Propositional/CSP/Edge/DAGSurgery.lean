@@ -217,19 +217,19 @@ theorem IsFDAG.feasible_after_earlier (h : T.IsFDAG sem f)
   have hv := h.feasible a ha b hb hai hab
   by_cases he : x.occurrence = y.occurrence
   · rwa [he, pairFlip_self]
-  have hbt : a.time = b.time := congrArg Prod.snd hab
-  have hyt : x.time = y.time := congrArg Prod.snd hxy
+  have hbt : a.time = b.time := congrArg Copy.time hab
+  have hyt : x.time = y.time := congrArg Copy.time hxy
   by_cases hc : x.occurrence.1 = a.occurrence.1
-  · exact valid_four_occurrences hM h.valid (congrArg Prod.fst hab) hc.symm
-      (hc.symm.trans (congrArg Prod.fst hxy)) hne
+  · exact valid_four_occurrences hM h.valid (congrArg Copy.constraint hab) hc.symm
+      (hc.symm.trans (congrArg Copy.constraint hxy)) hne
       (h.occurrence_ne_of_time_ne ha hx (by omega))
       (h.occurrence_ne_of_time_ne ha hy (by omega))
       (h.occurrence_ne_of_time_ne hb hx (by omega))
       (h.occurrence_ne_of_time_ne hb hy (by omega)) he hv
       (h.feasible x hx y hy hxi hxy) (h.noShortcut a ha x hx hai hc.symm ht)
-      (h.noShortcut a ha y hy hai (hc.symm.trans (congrArg Prod.fst hxy)) (by omega))
-  · exact (valid_pairFlip_other_iff h.valid (congrArg Prod.fst hab)
-      (congrArg Prod.fst hxy) hc hv).mpr (h.feasible x hx y hy hxi hxy)
+      (h.noShortcut a ha y hy hai (hc.symm.trans (congrArg Copy.constraint hxy)) (by omega))
+  · exact (valid_pairFlip_other_iff h.valid (congrArg Copy.constraint hab)
+      (congrArg Copy.constraint hxy) hc hv).mpr (h.feasible x hx y hy hxi hxy)
 
 /-- The no-shortcut prohibition between later copies survives the earliest two-port move. -/
 theorem IsFDAG.noShortcut_after_earlier (h : T.IsFDAG sem f)
@@ -241,9 +241,9 @@ theorem IsFDAG.noShortcut_after_earlier (h : T.IsFDAG sem f)
     ¬ ValidLabeling sem (pairFlip (pairFlip f a.occurrence b.occurrence)
       x.occurrence y.occurrence) := by
   have hv := h.feasible a ha b hb hai hab
-  have hbt : a.time = b.time := congrArg Prod.snd hab
+  have hbt : a.time = b.time := congrArg Copy.time hab
   by_cases hc : x.occurrence.1 = a.occurrence.1
-  · exact not_valid_four_occurrences hM h.valid (congrArg Prod.fst hab) hc.symm
+  · exact not_valid_four_occurrences hM h.valid (congrArg Copy.constraint hab) hc.symm
       (hc.symm.trans hxy)
       hne
       (h.occurrence_ne_of_time_ne ha hx (by omega))
@@ -254,17 +254,17 @@ theorem IsFDAG.noShortcut_after_earlier (h : T.IsFDAG sem f)
       (h.noShortcut x hx y hy hxi hxy hxytime)
       (h.noShortcut a ha x hx hai hc.symm ht)
       (h.noShortcut a ha y hy hai (hc.symm.trans hxy) (by omega))
-  · exact mt (valid_pairFlip_other_iff h.valid (congrArg Prod.fst hab) hxy hc hv).mp
+  · exact mt (valid_pairFlip_other_iff h.valid (congrArg Copy.constraint hab) hxy hc hv).mp
       (h.noShortcut x hx y hy hxi hxy hxytime)
 
 /-- A supported copy has minimum timestamp, including among isolated constraint copies. -/
 @[expose] def Earliest (T : DAG F) (c : Copy F) : Prop :=
-  c ∈ T.copies ∧ ∀ d ∈ T.copies, c.2 ≤ d.2
+  c ∈ T.copies ∧ ∀ d ∈ T.copies, c.time ≤ d.time
 
 /-- A different copy is strictly later than a minimum copy: timestamps are globally unique. -/
 theorem IsFDAG.time_lt_of_earliest (h : T.IsFDAG sem f) {c : Copy F}
     (hc : T.Earliest c) {a : Arc F} (ha : a ∈ T.arcs) (hne : a.copy ≠ c) :
-    c.2 < a.time := by
+    c.time < a.time := by
   have ham := (h.supported a ha).2
   exact (hc.2 a.copy ham).lt_of_ne fun he => hne (h.ordered.1 a.copy ham c hc.1 he.symm)
 
@@ -356,8 +356,8 @@ theorem IsFDAG.reroot_earliest (h : T.IsFDAG sem f)
     h.occurrence_ne_of_orientation_ne ha hb (by simp [hai, hbo])
   have hvars : b.occurrence.var ≠ a.occurrence.var := fun hh =>
     hne (congrArg Arc.occurrence (hleaf b hb hh).symm)
-  have hbt : a.time = b.time := congrArg Prod.snd hab
-  have hbi : a.occurrence.1 = b.occurrence.1 := congrArg Prod.fst hab
+  have hbt : a.time = b.time := congrArg Copy.time hab
+  have hbi : a.occurrence.1 = b.occurrence.1 := congrArg Copy.constraint hab
   have hcopy : ∀ x ∈ T.arcs, x ≠ a → x.incoming = true → x.copy ≠ a.copy :=
     fun x hx hxa hxi hxc => hxa (hin x hx hxi hxc)
   refine ⟨hv, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -496,7 +496,7 @@ theorem IsFDAG.valid_flip_of_pairedCopies (h : T.IsFDAG sem f)
       generalizing f with
   | h T ih =>
     by_cases ht : T.copies.Nonempty
-    · have hex : ∃ t, ∃ c ∈ T.copies, c.2 = t := ht.elim fun c hc => ⟨c.2, c, hc, rfl⟩
+    · have hex : ∃ t, ∃ c ∈ T.copies, c.time = t := ht.elim fun c hc => ⟨c.time, c, hc, rfl⟩
       obtain ⟨c, hc, hct⟩ := Nat.find_spec hex
       have he : T.Earliest c := ⟨hc, fun d hd => hct ▸ Nat.find_min' hex ⟨d, hd, rfl⟩⟩
       obtain ⟨a, ha, b, hb, hai, hac, hbc, hab, hpair⟩ := hp c hc
@@ -533,11 +533,11 @@ theorem IsFDAG.external_pair (h : T.IsFDAG sem f)
     · rwa [he, pairFlip_self]
     by_cases hc : a.1 = x.occurrence.1
     · exact valid_four_occurrences hM h.valid hab hc
-        (hc.trans (congrArg Prod.fst hxy)) hne (hdis x hx).1 (hdis y hy).1
+        (hc.trans (congrArg Copy.constraint hxy)) hne (hdis x hx).1 (hdis y hy).1
         (hdis x hx).2 (hdis y hy).2 he hv (h.feasible x hx y hy hxi hxy)
-        (hcross x hx hc) (hcross y hy (hc.trans (congrArg Prod.fst hxy)))
-    · exact (valid_pairFlip_other_iff h.valid hab (congrArg Prod.fst hxy) (Ne.symm hc) hv).mpr
-        (h.feasible x hx y hy hxi hxy)
+        (hcross x hx hc) (hcross y hy (hc.trans (congrArg Copy.constraint hxy)))
+    · exact (valid_pairFlip_other_iff h.valid hab (congrArg Copy.constraint hxy)
+        (Ne.symm hc) hv).mpr (h.feasible x hx y hy hxi hxy)
   · intro x hx y hy hxi hxy ht
     by_cases hc : a.1 = x.occurrence.1
     · exact not_valid_four_occurrences hM h.valid hab hc (hc.trans hxy)

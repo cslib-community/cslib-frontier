@@ -258,16 +258,29 @@ namespace Merged.ExtendedResolutionAndCircuitFrege
 
 open Cslib.Logic.PL
 
-/-- Concrete `ER` refutation witness (with a non-empty `ValidExtSeq`), soundness, and inclusion
-from `Resolution` on `φ = [[((), true)], [((), false)]]`. -/
+/-- Concrete `ER` refutation witness actively using extension `[d]` (`ER.ValidExtSeq [d]`)
+together with `Resolution` refutability and unsatisfiability on
+`φ = [[((), true)], [((), false)]]`. -/
 example :
     let φ : CNF Unit := [[((), true)], [((), false)]]
     let d : ER.ExtDef Unit := ⟨0, (.inl (), true), (.inl (), false)⟩
+    let ls : List (Clause (Unit ⊕ ℕ)) :=
+      [ [],
+        [(.inr 0, true)],
+        [(.inr 0, true), (.inl (), true)],
+        [(.inl (), true)],
+        [(.inr 0, true), (.inl (), false), (.inl (), true)],
+        [(.inr 0, false)],
+        [(.inl (), false)],
+        [(.inr 0, false), (.inl (), true)] ]
     ER.ValidExtSeq [d] ∧
     φ.RefutableInSize 3 ∧
-    ER.RefutableInSize φ 3 ∧
+    (φ.relabel (Sum.inl : Unit → Unit ⊕ ℕ) ++ [d].flatMap ER.ExtDef.clauses).IsProof ls ∧
+    [] ∈ ls ∧
+    [d].length + ls.length = 9 ∧
+    ER.RefutableInSize φ 9 ∧
     ¬ φ.Satisfiable := by
-  intro φ d
+  intro φ d ls
   have hvalid : ER.ValidExtSeq [d] :=
     ER.ValidExtSeq.cons ER.ValidExtSeq.nil
       (fun h => by cases h) (fun h => by cases h)
@@ -280,11 +293,45 @@ example :
       h1.mem (List.mem_cons_of_mem _ List.mem_cons_self)
     exact h2.resolvent () (List.mem_cons_of_mem _ List.mem_cons_self)
       List.mem_cons_self List.mem_cons_self List.mem_cons_self
-  have her : ER.RefutableInSize φ 3 :=
-    (ER.refutableInSize_sound_and_complete (φ := φ)).2.1 3 hres
+  let Γ : CNF (Unit ⊕ ℕ) := φ.relabel Sum.inl ++ [d].flatMap ER.ExtDef.clauses
+  let c1 : Clause (Unit ⊕ ℕ) := [(.inr 0, false), (.inl (), true)]
+  let c2 : Clause (Unit ⊕ ℕ) := [(.inl (), false)]
+  let c3 : Clause (Unit ⊕ ℕ) := [(.inr 0, false)]
+  let c4 : Clause (Unit ⊕ ℕ) := [(.inr 0, true), (.inl (), false), (.inl (), true)]
+  let c5 : Clause (Unit ⊕ ℕ) := [(.inl (), true)]
+  let c6 : Clause (Unit ⊕ ℕ) := [(.inr 0, true), (.inl (), true)]
+  let c7 : Clause (Unit ⊕ ℕ) := [(.inr 0, true)]
+  have hp1 : Γ.IsProof [c1] := CNF.IsProof.nil.mem (by decide)
+  have hp2 : Γ.IsProof [c2, c1] := hp1.mem (by decide)
+  have hp3 : Γ.IsProof [c3, c2, c1] := by
+    have hr := hp2.resolvent (.inl ())
+      (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+    simpa only [show c1.resolvent c2 (.inl ()) = c3 by decide] using hr
+  have hp4 : Γ.IsProof [c4, c3, c2, c1] := hp3.mem (by decide)
+  have hp5 : Γ.IsProof [c5, c4, c3, c2, c1] := hp4.mem (by decide)
+  have hp6 : Γ.IsProof [c6, c5, c4, c3, c2, c1] := by
+    have hr := hp5.resolvent (.inl ())
+      List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self)
+      List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self)
+    simpa only [show c5.resolvent c4 (.inl ()) = c6 by decide] using hr
+  have hp7 : Γ.IsProof [c7, c6, c5, c4, c3, c2, c1] := by
+    have hr := hp6.resolvent (.inl ())
+      List.mem_cons_self (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))))
+      (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+    simpa only [show c6.resolvent c2 (.inl ()) = c7 by decide] using hr
+  have hp8 : Γ.IsProof ([] :: [c7, c6, c5, c4, c3, c2, c1]) := by
+    have hr := hp7.resolvent (.inr 0)
+      List.mem_cons_self (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))))
+      List.mem_cons_self List.mem_cons_self
+    simpa only [show c7.resolvent c3 (.inr 0) = [] by decide] using hr
+  have her : ER.RefutableInSize φ 9 :=
+    ⟨[d], [] :: [c7, c6, c5, c4, c3, c2, c1], hvalid, hp8, List.mem_cons_self, by decide⟩
   have hunsat : ¬ φ.Satisfiable :=
-    (ER.refutableInSize_sound_and_complete (φ := φ)).1 3 her
-  exact ⟨hvalid, hres, her, hunsat⟩
+    (ER.refutableInSize_sound_and_complete (φ := φ)).1 9 her
+  exact ⟨hvalid, hres, hp8, List.mem_cons_self, rfl, her, hunsat⟩
 
 /-- Concrete `CF` refutation witness and `Frege → CF` inclusion on
 `φ = [[((), true)], [((), false)]]`, together with soundness. -/
@@ -576,78 +623,61 @@ namespace CslibFrontierTests.FregeTseitinUpperBound
 
 open Finset Cslib Cslib.Logic.PL Cslib.Logic.PL.Frege
 
-/-- Boundary case: a single odd-charged vertex with zero edges (`k = 0`, `m = 0`). -/
-theorem frege_tseitin_single_vertex :
-    let ends : Fin 0 → Sym2 (Fin 1) := Fin.elim0
-    let χ : Fin 1 → Bool := ![true]
-    ∃ C : ℕ, ∃ L, Frege.IsProof ((CNF.tseitinFormula ends χ).map Clause.toFormula) L ∧
-      (⊥ : Formula (Fin 0)) ∈ L ∧
-      L.length ≤ C * 2 * 2 * 1 ∧
-      Frege.proofSize L ≤ C * 2 * 2 * 1 := by
-  intro ends χ
-  have hdeg : ∀ v : Fin 1, #(Multigraph.incidence ends v) ≤ 0 := fun v => by
-    fin_cases v
-    decide
-  have hχ : parityOn (univ : Finset (Fin 1)) χ = true := by decide
-  obtain ⟨C, hC⟩ := Frege.exists_isProof_bot_tseitinFormula
-  obtain ⟨L, hL, hbot, hlen, hsym⟩ := hC ends χ hdeg hχ
-  simp only [Fintype.card_fin] at hlen hsym
-  exact ⟨C, L, hL, hbot, hlen, hsym⟩
-
-/-- Boundary case: 2-vertex multigraph with a self-loop `s(0, 0)` and two parallel edges `s(0, 1)`,
-verifying that self-loops are excluded from `Multigraph.incidence`. -/
-theorem frege_tseitin_loop_and_parallel :
-    let ends : Fin 3 → Sym2 (Fin 2) := ![s(0, 0), s(0, 1), s(0, 1)]
-    let χ : Fin 2 → Bool := ![true, false]
-    ∃ C : ℕ, ∃ L, Frege.IsProof ((CNF.tseitinFormula ends χ).map Clause.toFormula) L ∧
-      (⊥ : Formula (Fin 3)) ∈ L ∧
-      L.length ≤ C * 3 * (2 ^ 2 * 3 + 1) * 4 ∧
-      Frege.proofSize L ≤ C * 3 * (2 ^ 2 * 3 + 1) * 4 ^ 4 := by
-  intro ends χ
-  have hdeg : ∀ v : Fin 2, #(Multigraph.incidence ends v) ≤ 2 := fun v => by
+/-- Concrete Tseitin `Frege` and `EF` witnesses across the single-vertex (`k = 0, m = 0`),
+self-loop plus parallel edges (`k = 2`), and odd-charged triangle `K₃` boundary cases sharing one
+uniform `C : ℕ`, with explicit `Multigraph.incidence` loop-exclusion check. -/
+example :
+    let ends0 : Fin 0 → Sym2 (Fin 1) := Fin.elim0
+    let χ0 : Fin 1 → Bool := ![true]
+    let endsLoop : Fin 3 → Sym2 (Fin 2) := ![s(0, 0), s(0, 1), s(0, 1)]
+    let χLoop : Fin 2 → Bool := ![true, false]
+    let endsTri : Fin 3 → Sym2 (Fin 3) := ![s(0, 1), s(1, 2), s(2, 0)]
+    let χTri : Fin 3 → Bool := ![true, false, false]
+    (∀ v : Fin 2, #(Multigraph.incidence endsLoop v) = 2) ∧
+    ∃ C : ℕ,
+      (∃ L, Frege.IsProof ((CNF.tseitinFormula ends0 χ0).map Clause.toFormula) L ∧
+        (⊥ : Formula (Fin 0)) ∈ L ∧
+        L.length ≤ C * 2 * 2 * 1 ∧ Frege.proofSize L ≤ C * 2 * 2 * 1) ∧
+      (∃ L, Frege.IsProof ((CNF.tseitinFormula endsLoop χLoop).map Clause.toFormula) L ∧
+        (⊥ : Formula (Fin 3)) ∈ L ∧
+        L.length ≤ C * 3 * (2 ^ 2 * 3 + 1) * 4 ∧
+        Frege.proofSize L ≤ C * 3 * (2 ^ 2 * 3 + 1) * 4 ^ 4) ∧
+      (∃ L, Frege.IsProof ((CNF.tseitinFormula endsTri χTri).map Clause.toFormula) L ∧
+        (⊥ : Formula (Fin 3)) ∈ L ∧
+        L.length ≤ C * 4 * (2 ^ 2 * 3 + 1) * 4 ∧
+        Frege.proofSize L ≤ C * 4 * (2 ^ 2 * 3 + 1) * 4 ^ 4) ∧
+      EF.RefutableInSize ((CNF.tseitinFormula endsTri χTri).map Clause.toFormula)
+        (C * 4 * (2 ^ 2 * 3 + 1) * 4 ^ 4) := by
+  intro ends0 χ0 endsLoop χLoop endsTri χTri
+  have hincLoop : ∀ v : Fin 2, #(Multigraph.incidence endsLoop v) = 2 := fun v => by
     fin_cases v <;> decide
-  have hχ : parityOn (univ : Finset (Fin 2)) χ = true := by decide
-  obtain ⟨C, hC⟩ := Frege.exists_isProof_bot_tseitinFormula
-  obtain ⟨L, hL, hbot, hlen, hsym⟩ := hC ends χ hdeg hχ
-  simp only [Fintype.card_fin] at hlen hsym
-  exact ⟨C, L, hL, hbot, hlen, hsym⟩
-
-/-- Concrete triangle `K₃` odd-charge Tseitin `Frege` and `EF` refutations. -/
-theorem frege_and_ef_tseitin_triangle :
-    let ends : Fin 3 → Sym2 (Fin 3) := ![s(0, 1), s(1, 2), s(2, 0)]
-    let χ : Fin 3 → Bool := ![true, false, false]
-    (∃ C : ℕ, ∃ L, Frege.IsProof ((CNF.tseitinFormula ends χ).map Clause.toFormula) L ∧
-      (⊥ : Formula (Fin 3)) ∈ L ∧
-      L.length ≤ C * 4 * (2 ^ 2 * 3 + 1) * 4 ∧
-      Frege.proofSize L ≤ C * 4 * (2 ^ 2 * 3 + 1) * 4 ^ 4) ∧
-    (∃ C : ℕ, EF.RefutableInSize ((CNF.tseitinFormula ends χ).map Clause.toFormula)
-      (C * 4 * (2 ^ 2 * 3 + 1) * 4 ^ 4)) := by
-  intro ends χ
-  have hdeg : ∀ v : Fin 3, #(Multigraph.incidence ends v) ≤ 2 := fun v => by
+  have hdeg0 : ∀ v : Fin 1, #(Multigraph.incidence ends0 v) ≤ 0 := fun v => by
+    fin_cases v; decide
+  have hdegLoop : ∀ v : Fin 2, #(Multigraph.incidence endsLoop v) ≤ 2 := fun v =>
+    (hincLoop v).le
+  have hdegTri : ∀ v : Fin 3, #(Multigraph.incidence endsTri v) ≤ 2 := fun v => by
     fin_cases v <;> decide
-  have hχ : parityOn (univ : Finset (Fin 3)) χ = true := by decide
-  constructor
-  · obtain ⟨C, hC⟩ := Frege.exists_isProof_bot_tseitinFormula
-    obtain ⟨L, hL, hbot, hlen, hsym⟩ := hC ends χ hdeg hχ
-    simp only [Fintype.card_fin] at hlen hsym
-    exact ⟨C, L, hL, hbot, hlen, hsym⟩
-  · obtain ⟨C, hC⟩ := EF.refutableInSize_tseitinFormula
-    have h := hC ends χ hdeg hχ
-    simp only [Fintype.card_fin] at h
-    exact ⟨C, h⟩
+  have hχ0 : parityOn (univ : Finset (Fin 1)) χ0 = true := by decide
+  have hχLoop : parityOn (univ : Finset (Fin 2)) χLoop = true := by decide
+  have hχTri : parityOn (univ : Finset (Fin 3)) χTri = true := by decide
+  obtain ⟨C, hC⟩ := Frege.exists_isProof_bot_tseitinFormula
+  obtain ⟨L0, hL0, hbot0, hlen0, hsym0⟩ := hC ends0 χ0 hdeg0 hχ0
+  obtain ⟨LL, hLL, hbotL, hlenL, hsymL⟩ := hC endsLoop χLoop hdegLoop hχLoop
+  obtain ⟨LT, hLT, hbotT, hlenT, hsymT⟩ := hC endsTri χTri hdegTri hχTri
+  simp only [Fintype.card_fin] at hlen0 hsym0 hlenL hsymL hlenT hsymT
+  refine ⟨hincLoop, C, ⟨L0, hL0, hbot0, hlen0, hsym0⟩, ⟨LL, hLL, hbotL, hlenL, hsymL⟩,
+    ⟨LT, hLT, hbotT, hlenT, hsymT⟩, ⟨LT, hLT.toEF ⊥, hbotT, hsymT⟩⟩
 
-/-- Concrete instantiation of the expander `Frege`/`EF` vs. `Resolution` separation at
-`n = 4392000`. -/
+/-- Uniform `Frege`/`EF` vs. `Resolution` expander separation for all `n ≥ 4392000` behind shared
+polynomial constants `C_line, C_sym`. -/
 theorem expander_separation_at_threshold :
-    ∃ C_line C_sym : ℕ, ∃ m ≤ 120 * 4392000, ∃ φ : CNF (Fin m),
-      ¬ φ.Satisfiable ∧
+    ∃ C_line C_sym : ℕ, ∀ n ≥ 4392000, ∃ m ≤ 120 * n, ∃ φ : CNF (Fin m),
+      φ.length ≤ 2 ^ 120 * n ∧ (∀ c ∈ φ, c.width ≤ 120) ∧ ¬ φ.Satisfiable ∧
       (∃ L, Frege.IsProof (φ.map Clause.toFormula) L ∧ (⊥ : Formula (Fin m)) ∈ L ∧
-        L.length ≤ C_line * 4392000 ^ 2 ∧ Frege.proofSize L ≤ C_sym * 4392000 ^ 5) ∧
-      EF.RefutableInSize (φ.map Clause.toFormula) (C_sym * 4392000 ^ 5) ∧
-      (∀ s, φ.RefutableInSize s → Real.exp ((4392000 : ℝ) / (960 * 36000 ^ 2)) ≤ s) := by
-  obtain ⟨C_line, C_sym, hsep⟩ := CNF.exists_expander_tseitin_frege_poly_and_resolution_exp
-  obtain ⟨m, hm, φ, _, _, hunsat, hF, hEF, hRes⟩ := hsep 4392000 le_rfl
-  exact ⟨C_line, C_sym, m, hm, φ, hunsat, hF, hEF, hRes⟩
+        L.length ≤ C_line * n ^ 2 ∧ Frege.proofSize L ≤ C_sym * n ^ 5) ∧
+      EF.RefutableInSize (φ.map Clause.toFormula) (C_sym * n ^ 5) ∧
+      (∀ s, φ.RefutableInSize s → Real.exp ((n : ℝ) / (960 * 36000 ^ 2)) ≤ s) :=
+  CNF.exists_expander_tseitin_frege_poly_and_resolution_exp
 
 end CslibFrontierTests.FregeTseitinUpperBound
 end
