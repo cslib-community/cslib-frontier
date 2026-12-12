@@ -1679,10 +1679,10 @@ private theorem context_length_le {k σ n q : ℕ} (hnq : n ≤ q) :
       8 * Nat.log2 (q + 1) + 28 * (k + 1) + 32 := by
   have hsz_pos : (encNat (ScheduleRead.origin k 0 (σ, n)).1).length ≤ Nat.log2 (q + 1) + 1 :=
     length_encNat_le_log2
-      (((ScheduleRead.iterate_snd_le k 0 2 σ n).trans hnq).trans (Nat.le_succ q))
+      (((ScheduleRead.iterate_count_le k 0 2 σ n).trans hnq).trans (Nat.le_succ q))
   have hsz_neg : (encNat (ScheduleRead.origin k 0 (σ, n)).2).length ≤ Nat.log2 (q + 1) + 1 :=
     length_encNat_le_log2
-      (((ScheduleRead.iterate_snd_le k 0 0 σ n).trans hnq).trans (Nat.le_succ q))
+      (((ScheduleRead.iterate_count_le k 0 0 σ n).trans hnq).trans (Nat.le_succ q))
   have hrow : (encPi (encFinite SignType) (ScheduleRead.fullrow k (σ, n))).length ≤
       7 * (k + 1) := by
     have hl := length_encPi_le (encFinite SignType) (ScheduleRead.fullrow k (σ, n))
