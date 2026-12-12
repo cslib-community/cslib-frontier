@@ -39,11 +39,6 @@ open Cslib.Algorithms.WordRAM.ROABP Cslib.Circuits.Arithmetic MvPolynomial
 
 /-! ## Modular reduction semantics -/
 
-private theorem int_emod_toNat_cast_zmod {p : ℕ} (hp : 0 < p) (z : ℤ) :
-    (((z % (p : ℤ)).toNat : ℕ) : ZMod p) = (z : ZMod p) := by
-  have hnn : 0 ≤ z % (p : ℤ) := Int.emod_nonneg z (Int.natCast_ne_zero.mpr hp.ne')
-  rw [← Int.cast_natCast (R := ZMod p), Int.toNat_of_nonneg hnn, ZMod.intCast_mod]
-
 /-- `IntSparseROABP.reduceMod` preserves structural well-formedness. -/
 theorem reduceMod_wellFormed {inst : IntSparseROABP} (hwf : inst.WellFormed) (p : ℕ) :
     (inst.reduceMod p).WellFormed where
@@ -75,7 +70,11 @@ private theorem reduceMod_layer_map {n w p : ℕ} (hp : 0 < p) (v : ℕ)
     refine congrArg List.sum (List.map_congr_left fun t _ => ?_)
     change (Polynomial.aeval (X ⟨v, hv⟩ : MvPolynomial (Fin n) (ZMod p))) _ = _
     by_cases hrc : t.row = r.val ∧ t.col = c.val
-    · simp [hrc, Polynomial.aeval_monomial, algebraMap_eq, int_emod_toNat_cast_zmod hp]
+    · have hcast : (((t.coeff % (p : ℤ)).toNat : ℕ) : ZMod p) = (t.coeff : ZMod p) := by
+        rw [← Int.cast_natCast (R := ZMod p),
+          Int.toNat_of_nonneg (Int.emod_nonneg _ (Int.natCast_ne_zero.mpr hp.ne')),
+          ZMod.intCast_mod]
+      simp [hrc, Polynomial.aeval_monomial, algebraMap_eq, hcast]
     · simp [hrc]
   · simp only [hv, ↓reduceDIte, Matrix.one_apply]
     split_ifs <;> simp
