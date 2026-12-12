@@ -8,65 +8,51 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracle
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# QROM Multi-Target Preimage, Zero-Finding, and BHT Collision-Resistance Bounds
+# QROM Collision-Resistance Bounds via Zhandry's Compressed Oracle
 
-This module derives concrete multi-target preimage, zero-finding, and BHT collision-resistance
-bounds in the Quantum Random Oracle Model (QROM) from Zhandry's compressed standard oracle
-(`CslibFrontier.Crypto.Quantum.QROM.CompressedOracle`) ([Zhandry2019]; [BHT1998]):
+Derives concrete collision-resistance bounds in the Quantum Random Oracle Model (QROM) from
+Zhandry's compressed standard oracle (`CslibFrontier.Crypto.Quantum.QROM.CompressedOracle`) and the
+bad/good database splitting lemma (`qrom_bad_good_split_bound` in
+`CslibFrontier.Crypto.Quantum.QROM.PreimageQrom`):
 
-1. **Multi-target preimage and zero-finding (`qrom_preimage_bound`, `qrom_preimage_bound_quad`,
-   `qrom_zero_finding_bound`, `qrom_preimage_bitString_bound` and `A.run` wrappers)**: any
-   `q`-query quantum algorithm (`‖A.init‖ ≤ 1`) finds an input mapping into a target set `T` with
-   probability at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|`.
-2. **BHT collision resistance (`qrom_collision_bound`, `qrom_collision_bound_cubic`,
-   `qrom_collision_bound_pos`, `qrom_collision_bitString_bound` and `A.run` wrappers)**: any
-   `q`-query quantum algorithm (`‖A.init‖ ≤ 1`) finds distinct colliding inputs `x₁ ≠ x₂` with
-   `H x₁ = H x₂` with probability at most `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|`
-   (and `≤ 54 * q³ / |Y|` for `1 ≤ q`), matching the `O(q³ / |Y|)` BHT barrier [BHT1998].
+Any `q`-query quantum algorithm (`QuantumOracleAlg`: fixed query count `q`, additive XOR oracle
+`addStep`, finite domain `ι`, finite `[AddCommGroup Y]`, subnormalized initial state `‖A.init‖ ≤ 1`)
+finds distinct colliding inputs `x₁ ≠ x₂` with `H x₁ = H x₂` with probability at most
+`6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|`. This asymptotic `O(q³ / |Y|)` QROM lower bound
+(proved via Zhandry's compressed-oracle method [Zhandry2019]) matches the `O(|Y|^{1/3})` quantum
+collision-finding algorithm of Brassard, Høyer, and Tapp [BHT1998]. These are unverified-locator
+compressed-oracle bounds (whose explicit constants differ from `[Zhandry2019]`'s exact constant)
+without a `register_result` entry pending independent source verification.
 
 ## Main results
 
-* `Cslib.Crypto.QROM.qrom_preimage_bound`, `Cslib.Crypto.QROM.qrom_preimage_bound_quad`,
-  `Cslib.Crypto.QROM.qrom_zero_finding_bound`, `Cslib.Crypto.QROM.qrom_preimage_bitString_bound`,
-  `Cslib.Crypto.QROM.qrom_preimage_run_bound`, `Cslib.Crypto.QROM.qrom_zero_finding_run_bound`,
-  `Cslib.Crypto.QROM.qrom_preimage_bitString_run_bound`.
-* `Cslib.Crypto.QROM.qrom_collision_bound`, `Cslib.Crypto.QROM.qrom_collision_bound_cubic`,
-  `Cslib.Crypto.QROM.qrom_collision_bound_pos`, `Cslib.Crypto.QROM.qrom_collision_bitString_bound`,
-  `Cslib.Crypto.QROM.qrom_collision_run_bound`, `Cslib.Crypto.QROM.qrom_collision_cubic_run_bound`,
-  `Cslib.Crypto.QROM.qrom_collision_bitString_run_bound`.
+* `Cslib.Crypto.QROM.qrom_collision_bound`: `6 * (q * √q + 2)² / |Y|` QROM collision bound.
+* `Cslib.Crypto.QROM.qrom_collision_bound_cubic`: `(12 * q³ + 48) / |Y|` cubic corollary.
 
 ## References
 
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (locator not verified).
 * [G. Brassard, P. Høyer, A. Tapp, *Quantum Cryptanalysis of Hash and Claw-Free
-  Functions*][BHT1998], LATIN 1998, LNCS 1380, pp. 163–169 (locator not verified).
+  Functions*][BHT1998], LATIN 1998, LNCS 1380, pp. 163–169 (matching quantum algorithm;
+  locator not verified).
 -/
 
 public section
 
 namespace Cslib.Crypto.QROM
 
-open Finset Cslib Cslib.Quantum Cslib.BitString
+open Finset Cslib Cslib.Quantum
 open scoped BigOperators
 
-/-! ### Shared Compressed-Oracle Reduction Helpers -/
-
-section Helpers
-
-private theorem norm_projOutcomes_le' {κ : Type*} [Fintype κ]
-    (P : κ → Prop) [DecidablePred P] (ψ : EuclideanSpace ℂ κ) :
-    ‖projOutcomes P ψ‖ ≤ ‖ψ‖ := by
-  refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [norm_projOutcomes_sq, ← measureProb_univ]
-  exact measureProb_le_measureProb_univ ψ _
+section Collision
 
 private theorem inner_ket_eq_ofLp {κ : Type*} [Fintype κ] [DecidableEq κ]
     (x : κ) (v : EuclideanSpace ℂ κ) :
@@ -75,22 +61,6 @@ private theorem inner_ket_eq_ofLp {κ : Type*} [Fintype κ] [DecidableEq κ]
     (fun d _ hd => by simp only [ket_apply, hd, ↓reduceIte, inner_zero_left])
     (fun h' => absurd (mem_univ x) h')]
   simp only [ket_apply, ↓reduceIte, RCLike.inner_apply', map_one, one_mul]
-
-private theorem inner_projOutcomes_self_eq_norm_sq {κ : Type*} [Fintype κ]
-    (P : κ → Prop) [DecidablePred P] (v : EuclideanSpace ℂ κ) :
-    inner ℂ (projOutcomes P v) v = ((‖projOutcomes P v‖ ^ 2 : ℝ) : ℂ) := by
-  have horth : inner ℂ (projOutcomes P v) (projOutcomes (fun x => ¬ P x) v) = 0 :=
-    inner_projOutcomes_eq_zero P (fun x => ¬ P x) (fun _ h => h.2 h.1) v v
-  conv_lhs => arg 3; rw [← projOutcomes_add_projOutcomes_not P v]
-  rw [inner_add_right, horth, add_zero, inner_self_eq_norm_sq_to_K, ← map_pow]
-  rfl
-
-private theorem inner_decompAll {ι Y W : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [Nonempty Y]
-    (u v : JointState ι Y W) :
-    inner ℂ u (decompAll v) = inner ℂ (decompAll u) v := by
-  simpa only [decompAll_involutive] using
-    (decompAll (ι := ι) (Y := Y) (W := W)).inner_map_map (decompAll u) v
 
 private theorem decompList_comm_projOutcomes {ι Y W : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [Nonempty Y]
@@ -122,271 +92,6 @@ private theorem decompList_comm_projOutcomes {ι Y W : Type*}
     simp only [decompList_cons]
     rw [ih (fun w hw => hinv w (List.mem_cons_of_mem z hw)),
       hslot z (hinv z (List.mem_cons_self ..))]
-
-private theorem measureProb_event_le_projOutcomes {ι Y W : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [AddCommGroup Y]
-    (A : QuantumOracleAlg ι Y W) (q : ℕ)
-    (E : (ι × Y × W) → (ι → Y) → Prop) [∀ H, DecidablePred fun a => E a H]
-    (Hit : (ι × Y × W) × OracleDB ι Y → Prop) [DecidablePred Hit]
-    (himp : ∀ a H, E a H → Hit (a, Option.some ∘ H)) :
-    (𝔼 H : ι → Y, measureProb (A.runAt addStep H q) (univ.filter fun a => E a H)) ≤
-      ‖projOutcomes Hit (decompAll (compJointRun A q))‖ ^ 2 := by
-  have hcl := measureProb_stdJointRun_eq_expect A q E
-  have hfilt :
-      (𝔼 H : ι → Y, measureProb (A.runAt addStep H q) (univ.filter fun a => E a H)) =
-        𝔼 H : ι → Y, measureProb (A.runAt addStep H q)
-          (@Finset.filter _ (fun a => E a H) (fun _ => Classical.propDecidable _) univ) :=
-    expect_congr rfl fun H _ => congrArg (measureProb _) (by
-      ext a; simp only [mem_filter, mem_univ, true_and])
-  rw [hfilt, ← hcl, ← stdJointRun_eq_decompAll_compJointRun, norm_projOutcomes_sq]
-  refine measureProb_mono _ fun ⟨a, D⟩ hp => ?_
-  simp only [mem_filter] at hp
-  obtain ⟨H, hD, hE⟩ := hp.2
-  subst hD
-  exact mem_filter.mpr ⟨mem_univ _, himp a H hE⟩
-
-private theorem qrom_bad_good_split_bound {ι Y W : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [AddCommGroup Y]
-    (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1) (q : ℕ)
-    (E : (ι × Y × W) → (ι → Y) → Prop) [∀ H, DecidablePred fun a => E a H]
-    (Bad : OracleDB ι Y → Prop) [DecidablePred Bad]
-    (Hit : (ι × Y × W) × OracleDB ι Y → Prop) [DecidablePred Hit]
-    (himp : ∀ a H, E a H → Hit (a, Option.some ∘ H))
-    {cBad cGood : ℝ} (hcBad : 0 ≤ cBad) (hcGood : 0 ≤ cGood)
-    (hbad : ‖projDB Bad (compJointRun A q)‖ ≤ cBad * ‖A.init‖)
-    (hgood : ∀ φ : JointState ι Y W,
-      (∀ a D, Bad D → φ.ofLp (a, D) = 0) → ‖projOutcomes Hit (decompAll φ)‖ ≤ cGood * ‖φ‖) :
-    (𝔼 H : ι → Y, measureProb (A.runAt addStep H q) (univ.filter fun a => E a H)) ≤
-      (cBad + cGood) ^ 2 := by
-  let φ := compJointRun A q
-  let ψ_bad := projDB Bad φ
-  let ψ_good := projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => ¬ Bad p.2) φ
-  have h1 : ‖projOutcomes Hit (decompAll ψ_bad)‖ ≤ cBad := by
-    have hnorm := (norm_projOutcomes_le' Hit (decompAll ψ_bad)).trans_eq (decompAll.norm_map _)
-    exact (hnorm.trans hbad).trans (mul_le_of_le_one_right hcBad hinit)
-  have h2 : ‖projOutcomes Hit (decompAll ψ_good)‖ ≤ cGood := by
-    have hg := hgood ψ_good fun a D hD => by
-      simp only [ψ_good, projOutcomes_apply, hD, not_true_eq_false, ↓reduceIte]
-    have hng : ‖ψ_good‖ ≤ 1 :=
-      (norm_projOutcomes_le' _ φ).trans ((norm_compJointRun A q).le.trans hinit)
-    exact hg.trans (mul_le_of_le_one_right hcGood hng)
-  have htri : ‖projOutcomes Hit (decompAll φ)‖ ≤ cBad + cGood := by
-    have hde : projOutcomes Hit (decompAll φ) =
-        projOutcomes Hit (decompAll ψ_bad) + projOutcomes Hit (decompAll ψ_good) := by
-      conv_lhs =>
-        rw [← projOutcomes_add_projOutcomes_not (fun p : (ι × Y × W) × OracleDB ι Y => Bad p.2) φ,
-          map_add, map_add]
-      rfl
-    rw [hde]
-    exact (norm_add_le _ _).trans (add_le_add h1 h2)
-  exact (measureProb_event_le_projOutcomes A q E Hit himp).trans
-    (pow_le_pow_left₀ (norm_nonneg _) htri 2)
-
-end Helpers
-
-/-! ### QROM Multi-Target Preimage and Zero-Finding Bounds -/
-
-section Preimage
-
-private def BadPreimage {ι Y : Type*} (T : Finset Y) (D : OracleDB ι Y) : Prop :=
-  ∃ x : ι, ∃ y ∈ T, D x = some y
-
-private def HitPreimage {ι Y W : Type*} (T : Finset Y) (outX : ι × Y × W → ι)
-    (p : (ι × Y × W) × OracleDB ι Y) : Prop :=
-  ∃ y ∈ T, p.2 (outX p.1) = some y
-
-private theorem badPreimage_stable {ι Y : Type*} [Fintype ι] [DecidableEq ι]
-    (T : Finset Y) (t : ℕ) (x : ι) (D : OracleDB ι Y) (_ : (dbSupport D).card ≤ t) :
-    ∃ F : Finset Y, (F.card : ℝ) ≤ (T.card : ℝ) ∧
-      ((∀ d : Option Y, (∀ y ∈ F, d ≠ some y) → ¬ BadPreimage T (Function.update D x d)) ∨
-       (∀ d : Option Y, (∀ y ∈ F, d ≠ some y) → BadPreimage T (Function.update D x d))) := by
-  by_cases hex : ∃ j : ι, j ≠ x ∧ ∃ y ∈ T, D j = some y
-  · refine ⟨T, le_rfl, Or.inr fun d _ => ?_⟩
-    obtain ⟨j, hjx, y, hyT, hDj⟩ := hex
-    exact ⟨j, y, hyT, by rw [Function.update_of_ne hjx, hDj]⟩
-  · refine ⟨T, le_rfl, Or.inl fun d hd ⟨j, y, hyT, hupd⟩ => ?_⟩
-    by_cases hjx : j = x
-    · subst hjx
-      rw [Function.update_self] at hupd
-      exact hd y hyT hupd
-    · rw [Function.update_of_ne hjx] at hupd
-      exact hex ⟨j, hjx, y, hyT, hupd⟩
-
-variable {ι Y W : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y]
-  [Fintype W] [AddCommGroup Y]
-
-private theorem norm_hitPreimage_single_le
-    (T : Finset Y) (outX : ι × Y × W → ι) (φ : JointState ι Y W)
-    (hgood : ∀ a D, BadPreimage T D → φ.ofLp (a, D) = 0) {y : Y} (hy : y ∈ T) :
-    ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.2 (outX p.1) = some y)
-        (decompAll φ)‖ ^ 2 ≤
-      (2 / (Fintype.card Y : ℝ)) * ‖φ‖ ^ 2 := by
-  let P : (ι × Y × W) × OracleDB ι Y → Prop := fun p => p.2 (outX p.1) = some y
-  let ξ := projOutcomes P (decompAll φ)
-  have hzero_on : inner ℂ (projOutcomes P (decompAll ξ)) φ = 0 := by
-    rw [PiLp.inner_apply]
-    refine sum_eq_zero fun ⟨a, D⟩ _ => ?_
-    by_cases hD : D (outX a) = some y
-    · simp only [hgood a D ⟨outX a, y, hy, hD⟩, inner_zero_right]
-    · simp only [projOutcomes_apply, P, hD, ↓reduceIte, inner_zero_left]
-  have hinner_eq : ((‖ξ‖ ^ 2 : ℝ) : ℂ) =
-      inner ℂ (projOutcomes (fun p => ¬ P p) (decompAll ξ)) φ := by
-    conv_lhs =>
-      rw [← inner_projOutcomes_self_eq_norm_sq, inner_decompAll,
-        ← projOutcomes_add_projOutcomes_not P (decompAll ξ), inner_add_left, hzero_on, zero_add]
-  have hrec := norm_mismatch_decompAll_le outX (fun _ => y) ξ fun a D hne => by
-    simp only [ξ, projOutcomes_apply, P, hne, ↓reduceIte]
-  have hle : ‖ξ‖ ^ 2 ≤ (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ‖) * ‖ξ‖ := by
-    have hnorm_eq : ‖ξ‖ ^ 2 = ‖inner ℂ (projOutcomes (fun p => ¬ P p) (decompAll ξ)) φ‖ := by
-      rw [← hinner_eq, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
-    have hcs := norm_inner_le_norm (𝕜 := ℂ) (projOutcomes (fun p => ¬ P p) (decompAll ξ)) φ
-    have hmul := mul_le_mul_of_nonneg_right hrec (norm_nonneg φ)
-    linarith
-  have hsq : ‖ξ‖ ^ 2 ≤ (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ‖) ^ 2 := by
-    nlinarith [sq_nonneg (‖ξ‖ - Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ‖)]
-  rwa [mul_pow, Real.sq_sqrt (by positivity)] at hsq
-
-open Classical in
-private theorem norm_hitPreimage_decompAll_good_le
-    (T : Finset Y) (outX : ι × Y × W → ι) (φ : JointState ι Y W)
-    (hgood : ∀ a D, BadPreimage T D → φ.ofLp (a, D) = 0) :
-    ‖projOutcomes (HitPreimage T outX) (decompAll φ)‖ ≤
-      Real.sqrt (2 * (T.card : ℝ) / (Fintype.card Y : ℝ)) * ‖φ‖ := by
-  refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
-  rw [mul_pow, Real.sq_sqrt (by positivity), norm_projOutcomes_sq, measureProb, sum_filter]
-  have hpt (p : (ι × Y × W) × OracleDB ι Y) :
-      (if HitPreimage T outX p then ‖(decompAll φ).ofLp p‖ ^ 2 else 0) =
-        ∑ y ∈ T, if p.2 (outX p.1) = some y then ‖(decompAll φ).ofLp p‖ ^ 2 else 0 := by
-    by_cases hhit : HitPreimage T outX p
-    · obtain ⟨y₀, hy₀, hp0⟩ := hhit
-      rw [ite_eq_left_iff.mpr fun h => absurd ⟨y₀, hy₀, hp0⟩ h, sum_eq_single y₀ (fun y _ hy =>
-          ite_eq_right_iff.mpr fun h => absurd (Option.some.inj (h.symm.trans hp0)) hy)
-        (fun h' => absurd hy₀ h'), ite_eq_left_iff.mpr fun h => absurd hp0 h]
-    · rw [ite_eq_right_iff.mpr fun h => absurd h hhit]
-      exact (sum_eq_zero fun y hy => ite_eq_right_iff.mpr fun h => absurd ⟨y, hy, h⟩ hhit).symm
-  simp_rw [hpt]
-  rw [sum_comm]
-  calc
-    ∑ y ∈ T, ∑ p : (ι × Y × W) × OracleDB ι Y,
-        (if p.2 (outX p.1) = some y then ‖(decompAll φ).ofLp p‖ ^ 2 else 0)
-        ≤ ∑ _y ∈ T, (2 / (Fintype.card Y : ℝ)) * ‖φ‖ ^ 2 := sum_le_sum fun y hy => by
-      simpa only [norm_projOutcomes_sq, measureProb, sum_filter] using
-        norm_hitPreimage_single_le T outX φ hgood hy
-    _ = (2 * (T.card : ℝ) / (Fintype.card Y : ℝ)) * ‖φ‖ ^ 2 := by
-      rw [sum_const, nsmul_eq_mul]
-      ring
-
-/-- **QROM Multi-Target Preimage Bound**: for any `QromRange Y`, `q`-query algorithm `A`
-(`‖A.init‖ ≤ 1`), output readout `outX`, and target set `T : Finset Y`, the expected success
-probability of finding an input `x` with `H x ∈ T` is at most
-`(q * √(6 * |T|) + √(2 * |T|))² / |Y|`. -/
-theorem qrom_preimage_bound
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × Y × W → ι) (T : Finset Y) (q : ℕ) :
-    (𝔼 H : ι → Y,
-      measureProb (A.runAt addStep H q) (univ.filter fun a => H (outX a) ∈ T)) ≤
-      ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ)) + Real.sqrt (2 * (T.card : ℝ))) ^ 2 /
-        (Fintype.card Y : ℝ) := by
-  classical
-  have hbad : ‖projDB (BadPreimage T) (compJointRun A q)‖ ≤
-      ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ) / (Fintype.card Y : ℝ))) * ‖A.init‖ := by
-    have hb := norm_projDB_compJointRun_le R (BadPreimage T)
-      (by rintro ⟨_, _, _, h⟩; cases h) (fun _ => (T.card : ℝ)) (badPreimage_stable T) A q
-    simpa only [sum_const, card_range, nsmul_eq_mul] using hb
-  have hres := qrom_bad_good_split_bound A hinit q (fun a H => H (outX a) ∈ T) (BadPreimage T)
-    (HitPreimage T outX) (fun a H hH => ⟨H (outX a), hH, rfl⟩)
-    (by positivity) (Real.sqrt_nonneg _) hbad (norm_hitPreimage_decompAll_good_le T outX)
-  refine hres.trans_eq ?_
-  rw [Real.sqrt_div (by positivity), Real.sqrt_div (by positivity), mul_div_assoc', ← add_div,
-    div_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-
-/-- Quadratic form of the QROM multi-target preimage bound:
-`(𝔼 H, Pr[H (outX a) ∈ T]) ≤ (12 * q² + 4) * |T| / |Y|`. -/
-theorem qrom_preimage_bound_quad
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × Y × W → ι) (T : Finset Y) (q : ℕ) :
-    (𝔼 H : ι → Y,
-      measureProb (A.runAt addStep H q) (univ.filter fun a => H (outX a) ∈ T)) ≤
-      (12 * (q : ℝ) ^ 2 + 4) * (T.card : ℝ) / (Fintype.card Y : ℝ) := by
-  refine (qrom_preimage_bound R A hinit outX T q).trans ?_
-  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
-  have h2 : ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ)) + Real.sqrt (2 * (T.card : ℝ))) ^ 2 ≤
-      2 * (((q : ℝ) * Real.sqrt (6 * (T.card : ℝ))) ^ 2 + Real.sqrt (2 * (T.card : ℝ)) ^ 2) := by
-    nlinarith [sq_nonneg ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ)) - Real.sqrt (2 * (T.card : ℝ)))]
-  rw [mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)] at h2
-  linarith
-
-/-- **QROM Zero-Finding Bound**: specializing `qrom_preimage_bound` to `T = {0}`,
-`(𝔼 H, Pr[H (outX a) = 0]) ≤ (q * √6 + √2)² / |Y|`. -/
-theorem qrom_zero_finding_bound
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × Y × W → ι) (q : ℕ) :
-    (𝔼 H : ι → Y,
-      measureProb (A.runAt addStep H q) (univ.filter fun a => H (outX a) = 0)) ≤
-      ((q : ℝ) * Real.sqrt 6 + Real.sqrt 2) ^ 2 / (Fintype.card Y : ℝ) := by
-  simpa only [mem_singleton, card_singleton, Nat.cast_one, mul_one] using
-    qrom_preimage_bound R A hinit outX ({0} : Finset Y) q
-
-/-- **BitString Multi-Target Preimage Bound**: specialization of `qrom_preimage_bound` to
-`Y = BitString lam` using `bitStringQromRange lam`. -/
-theorem qrom_preimage_bitString_bound
-    {ι W : Type*} [Fintype ι] [DecidableEq ι] [Fintype W]
-    (lam : ℕ) (A : QuantumOracleAlg ι (BitString lam) W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × BitString lam × W → ι) (T : Finset (BitString lam)) (q : ℕ) :
-    (𝔼 H : ι → BitString lam,
-      measureProb (A.runAt addStep H q) (univ.filter fun a => H (outX a) ∈ T)) ≤
-      ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ)) + Real.sqrt (2 * (T.card : ℝ))) ^ 2 /
-        (2 : ℝ) ^ lam := by
-  have h := qrom_preimage_bound (bitStringQromRange lam) A hinit outX T q
-  rwa [show (Fintype.card (BitString lam) : ℝ) = (2 : ℝ) ^ lam by
-    rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]] at h
-
-/-- **QROM Multi-Target Preimage Bound (`A.run` form)**: for any `QromRange Y` and algorithm `A`
-with `‖A.init‖ ≤ 1` and `A.queries ≤ q`, the expected probability that `A.run addStep H` finds an
-input mapping into `T` is at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y|`. -/
-theorem qrom_preimage_run_bound
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × Y × W → ι) (T : Finset Y) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι → Y,
-      measureProb (A.run addStep H) (univ.filter fun a => H (outX a) ∈ T)) ≤
-      ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ)) + Real.sqrt (2 * (T.card : ℝ))) ^ 2 /
-        (Fintype.card Y : ℝ) := by
-  have hqr : (A.queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hq
-  refine (qrom_preimage_bound R A hinit outX T A.queries).trans ?_
-  gcongr
-
-/-- **QROM Zero-Finding Bound (`A.run` form)**: for any `QromRange Y` and algorithm `A` with
-`‖A.init‖ ≤ 1` and `A.queries ≤ q`, `(𝔼 H, Pr[H (outX a) = 0]) ≤ (q * √6 + √2)² / |Y|`. -/
-theorem qrom_zero_finding_run_bound
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × Y × W → ι) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι → Y,
-      measureProb (A.run addStep H) (univ.filter fun a => H (outX a) = 0)) ≤
-      ((q : ℝ) * Real.sqrt 6 + Real.sqrt 2) ^ 2 / (Fintype.card Y : ℝ) := by
-  have hqr : (A.queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hq
-  refine (qrom_zero_finding_bound R A hinit outX A.queries).trans ?_
-  gcongr
-
-/-- **BitString Multi-Target Preimage Bound (`A.run` form)**: specialization of
-`qrom_preimage_run_bound` to `Y = BitString lam` for any algorithm `A` with `A.queries ≤ q`. -/
-theorem qrom_preimage_bitString_run_bound
-    {ι W : Type*} [Fintype ι] [DecidableEq ι] [Fintype W]
-    (lam : ℕ) (A : QuantumOracleAlg ι (BitString lam) W) (hinit : ‖A.init‖ ≤ 1)
-    (outX : ι × BitString lam × W → ι) (T : Finset (BitString lam))
-    (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι → BitString lam,
-      measureProb (A.run addStep H) (univ.filter fun a => H (outX a) ∈ T)) ≤
-      ((q : ℝ) * Real.sqrt (6 * (T.card : ℝ)) + Real.sqrt (2 * (T.card : ℝ))) ^ 2 /
-        (2 : ℝ) ^ lam := by
-  have hqr : (A.queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hq
-  refine (qrom_preimage_bitString_bound lam A hinit outX T A.queries).trans ?_
-  gcongr
-
-end Preimage
-
-/-! ### Zhandry's BHT QROM Collision-Resistance Bounds -/
-
-section Collision
 
 private def BadColl {ι Y : Type*} (D : OracleDB ι Y) : Prop :=
   ∃ x₁ x₂ : ι, x₁ ≠ x₂ ∧ ∃ y : Y, D x₁ = some y ∧ D x₂ = some y
@@ -789,10 +494,13 @@ private theorem norm_hitColl_decompAll_good_le
       rw [← mul_sum, EuclideanSpace.norm_sq_eq,
         Fintype.sum_prod_type (f := fun p : (ι × Y × W) × OracleDB ι Y => ‖φ.ofLp p‖ ^ 2)]
 
-/-- **Zhandry's BHT QROM Collision-Resistance Bound**: for any `QromRange Y`, `q`-query
-algorithm `A` (`‖A.init‖ ≤ 1`), and pair of index readouts `outX₁, outX₂`, the expected collision
-probability `Pr[outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a)]` is at most
-`6 * (q * √q + 2)² / |Y|`. -/
+/-- **QROM Collision-Resistance Bound**: for any `QromRange Y`, `q`-query algorithm `A`
+(`‖A.init‖ ≤ 1`), and pair of index readouts `outX₁, outX₂`, the expected collision probability
+`Pr[outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a)]` is at most `6 * (q * √q + 2)² / |Y|`.
+
+Unverified-locator compressed-oracle bound after [Zhandry2019] (asymptotically matching the
+`O(|Y|^{1/3})` quantum collision-finding algorithm of [BHT1998]; explicit constant differs from
+Zhandry's constant; no `register_result` entry pending source check). -/
 theorem qrom_collision_bound
     (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
     (outX₁ outX₂ : ι × Y × W → ι) (q : ℕ) :
@@ -834,7 +542,7 @@ theorem qrom_collision_bound
   rw [hq_eq, h24_eq, ← mul_assoc, ← add_mul, mul_pow, Real.sq_sqrt (by positivity)]
   ring
 
-/-- Cubic form of Zhandry's BHT QROM collision bound:
+/-- Cubic form of the QROM collision-resistance bound:
 `(𝔼 H, Pr[outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a)]) ≤ (12 * q³ + 48) / |Y|`. -/
 theorem qrom_collision_bound_cubic
     (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
@@ -851,161 +559,6 @@ theorem qrom_collision_bound_cubic
   rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg q)] at h2
   nlinarith
 
-/-- Positive-query form (`1 ≤ q`) of Zhandry's BHT QROM collision bound:
-`≤ 54 * q³ / |Y|`. -/
-theorem qrom_collision_bound_pos
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX₁ outX₂ : ι × Y × W → ι) {q : ℕ} (hq : 1 ≤ q) :
-    (𝔼 H : ι → Y,
-      measureProb (A.runAt addStep H q)
-        (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) ≤
-      54 * (q : ℝ) ^ 3 / (Fintype.card Y : ℝ) := by
-  refine (qrom_collision_bound R A hinit outX₁ outX₂ q).trans ?_
-  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
-  have hq1 : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq
-  have hsqrt1 : (1 : ℝ) ≤ Real.sqrt (q : ℝ) := by
-    rw [← Real.sqrt_one]
-    exact Real.sqrt_le_sqrt hq1
-  have hsq : ((q : ℝ) * Real.sqrt (q : ℝ) + 2) ^ 2 ≤ (3 * ((q : ℝ) * Real.sqrt (q : ℝ))) ^ 2 :=
-    pow_le_pow_left₀ (by positivity) (by nlinarith) 2
-  rw [mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg q)] at hsq
-  nlinarith
-
-/-- **BitString BHT QROM Collision Bound**: specialization of `qrom_collision_bound` to
-`Y = BitString lam` using `bitStringQromRange lam`. -/
-theorem qrom_collision_bitString_bound
-    {ι W : Type*} [Fintype ι] [DecidableEq ι] [Fintype W]
-    (lam : ℕ) (A : QuantumOracleAlg ι (BitString lam) W) (hinit : ‖A.init‖ ≤ 1)
-    (outX₁ outX₂ : ι × BitString lam × W → ι) (q : ℕ) :
-    (𝔼 H : ι → BitString lam,
-      measureProb (A.runAt addStep H q)
-        (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) ≤
-      6 * ((q : ℝ) * Real.sqrt (q : ℝ) + 2) ^ 2 / (2 : ℝ) ^ lam := by
-  have h := qrom_collision_bound (bitStringQromRange lam) A hinit outX₁ outX₂ q
-  rwa [show (Fintype.card (BitString lam) : ℝ) = (2 : ℝ) ^ lam by
-    rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]] at h
-
-/-- **Zhandry's BHT QROM Collision-Resistance Bound (`A.run` form)**: for any `QromRange Y` and
-algorithm `A` with `‖A.init‖ ≤ 1` and `A.queries ≤ q`, the expected collision probability of
-`A.run addStep H` is at most `6 * (q * √q + 2)² / |Y|`. -/
-theorem qrom_collision_run_bound
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX₁ outX₂ : ι × Y × W → ι) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι → Y,
-      measureProb (A.run addStep H)
-        (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) ≤
-      6 * ((q : ℝ) * Real.sqrt (q : ℝ) + 2) ^ 2 / (Fintype.card Y : ℝ) := by
-  have hqr : (A.queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hq
-  refine (qrom_collision_bound R A hinit outX₁ outX₂ A.queries).trans ?_
-  gcongr
-
-/-- **Cubic BHT QROM Collision-Resistance Bound (`A.run` form)**: for any `QromRange Y` and
-algorithm `A` with `‖A.init‖ ≤ 1` and `A.queries ≤ q`, the expected collision probability of
-`A.run addStep H` is at most `(12 * q³ + 48) / |Y|`. -/
-theorem qrom_collision_cubic_run_bound
-    (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
-    (outX₁ outX₂ : ι × Y × W → ι) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι → Y,
-      measureProb (A.run addStep H)
-        (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) ≤
-      (12 * (q : ℝ) ^ 3 + 48) / (Fintype.card Y : ℝ) := by
-  have hqr : (A.queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hq
-  refine (qrom_collision_bound_cubic R A hinit outX₁ outX₂ A.queries).trans ?_
-  gcongr
-
-/-- **BitString BHT QROM Collision Bound (`A.run` form)**: specialization of
-`qrom_collision_run_bound` to `Y = BitString lam` for any algorithm `A` with `A.queries ≤ q`. -/
-theorem qrom_collision_bitString_run_bound
-    {ι W : Type*} [Fintype ι] [DecidableEq ι] [Fintype W]
-    (lam : ℕ) (A : QuantumOracleAlg ι (BitString lam) W) (hinit : ‖A.init‖ ≤ 1)
-    (outX₁ outX₂ : ι × BitString lam × W → ι) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι → BitString lam,
-      measureProb (A.run addStep H)
-        (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) ≤
-      6 * ((q : ℝ) * Real.sqrt (q : ℝ) + 2) ^ 2 / (2 : ℝ) ^ lam := by
-  have hqr : (A.queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hq
-  refine (qrom_collision_bitString_bound lam A hinit outX₁ outX₂ A.queries).trans ?_
-  gcongr
-
 end Collision
-
-/-! ### Non-Degenerate Finite Witnesses -/
-
--- Non-vacuous 1-query preimage witness over `ι = Fin 2`, `Y = BitString 6` (`|Y| = 64`),
--- `T = {0}`: exact zero-finding probability `1 / 64`, bounded by `(√6 + √2)² / 64 < 1`.
-private example :
-    let A : QuantumOracleAlg (Fin 2) (BitString 6) Unit :=
-      { queries := 1, init := ket ((0 : Fin 2), (0 : BitString 6), ()),
-        unitary := fun _ => LinearIsometry.id }
-    let outX : Fin 2 × BitString 6 × Unit → Fin 2 := Prod.fst
-    (𝔼 H : Fin 2 → BitString 6,
-        measureProb (A.runAt addStep H 1)
-          (univ.filter fun a => H (outX a) ∈ ({0} : Finset (BitString 6)))) = 1 / 64 ∧
-      (1 / 64 : ℝ) ≤ ((1 : ℝ) * Real.sqrt (6 * 1) + Real.sqrt (2 * 1)) ^ 2 / (2 : ℝ) ^ 6 ∧
-      ((1 : ℝ) * Real.sqrt (6 * 1) + Real.sqrt (2 * 1)) ^ 2 / (2 : ℝ) ^ 6 < 1 := by
-  intro A outX
-  have hlhs : (𝔼 H : Fin 2 → BitString 6,
-      measureProb (A.runAt addStep H 1)
-        (univ.filter fun a => H (outX a) ∈ ({0} : Finset (BitString 6)))) = 1 / 64 := by
-    have hpt (H : Fin 2 → BitString 6) :
-        measureProb (A.runAt addStep H 1)
-            (univ.filter fun a => H (outX a) ∈ ({0} : Finset (BitString 6))) =
-          if H 0 = 0 then (1 : ℝ) else 0 := by
-      rw [show A.runAt addStep H 1 = ket ((0 : Fin 2), H 0, ()) by
-        simp only [QuantumOracleAlg.runAt, runValue, A, LinearIsometry.id_apply,
-          valueOracle_addStep_ket, zero_add], measureProb_ket]
-      simp only [outX, mem_filter, mem_univ, mem_singleton, true_and]
-    simp_rw [hpt]
-    rw [Fin.expect_univ_cons]
-    simp only [Fin.cons_zero, Fintype.expect_const]
-    rw [Fintype.expect_eq_sum_div_card, Cslib.BitString.card]
-    simp only [sum_ite_eq', mem_univ, ↓reduceIte, Nat.cast_pow, Nat.cast_ofNat]
-    norm_num
-  have hbound :=
-    qrom_preimage_bitString_bound 6 A (norm_ket _).le outX ({0} : Finset (BitString 6)) 1
-  simp only [Nat.cast_one, card_singleton, hlhs] at hbound
-  have h6 : Real.sqrt 6 < 3 := (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)
-  have h2 : Real.sqrt 2 < 2 := (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)
-  have hsq : (Real.sqrt 6 + Real.sqrt 2) ^ 2 < 25 := by
-    nlinarith [Real.sqrt_nonneg 6, Real.sqrt_nonneg 2]
-  exact ⟨hlhs, hbound, by simp only [one_mul, mul_one]; linarith⟩
-
--- Non-vacuous 1-query collision witness over `ι = Fin 2`, `Y = BitString 6` (`|Y| = 64`):
--- exact collision probability `1 / 64`, bounded by `6 * (1 * √1 + 2)² / 64 = 54 / 64 < 1`.
-private example :
-    let A : QuantumOracleAlg (Fin 2) (BitString 6) Unit :=
-      { queries := 1, init := ket ((0 : Fin 2), (0 : BitString 6), ()),
-        unitary := fun _ => LinearIsometry.id }
-    let outX₁ : Fin 2 × BitString 6 × Unit → Fin 2 := fun _ => 0
-    let outX₂ : Fin 2 × BitString 6 × Unit → Fin 2 := fun _ => 1
-    (𝔼 H : Fin 2 → BitString 6,
-        measureProb (A.runAt addStep H 1)
-          (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) = 1 / 64 ∧
-      (1 / 64 : ℝ) ≤ 6 * ((1 : ℝ) * Real.sqrt (1 : ℝ) + 2) ^ 2 / (2 : ℝ) ^ 6 ∧
-      6 * ((1 : ℝ) * Real.sqrt (1 : ℝ) + 2) ^ 2 / (2 : ℝ) ^ 6 < 1 := by
-  intro A outX₁ outX₂
-  have hlhs : (𝔼 H : Fin 2 → BitString 6,
-      measureProb (A.runAt addStep H 1)
-        (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a))) = 1 / 64 := by
-    have hpt (H : Fin 2 → BitString 6) :
-        measureProb (A.runAt addStep H 1)
-            (univ.filter fun a => outX₁ a ≠ outX₂ a ∧ H (outX₁ a) = H (outX₂ a)) =
-          if H 0 = H 1 then (1 : ℝ) else 0 := by
-      rw [show A.runAt addStep H 1 = ket ((0 : Fin 2), H 0, ()) by
-        simp only [QuantumOracleAlg.runAt, runValue, A, LinearIsometry.id_apply,
-          valueOracle_addStep_ket, zero_add], measureProb_ket]
-      simp only [outX₁, outX₂, mem_filter, mem_univ, show (0 : Fin 2) ≠ 1 by decide, ne_eq,
-        not_false_eq_true, true_and]
-    simp_rw [hpt]
-    rw [Fintype.expect_apply_pair (F := fun a b : BitString 6 => if a = b then (1 : ℝ) else 0)
-      (by decide : (0 : Fin 2) ≠ 1)]
-    have hinner (a : BitString 6) : (𝔼 b : BitString 6, if a = b then (1 : ℝ) else 0) = 1 / 64 := by
-      rw [Fintype.expect_eq_sum_div_card, Cslib.BitString.card]
-      simp only [sum_ite_eq, mem_univ, ↓reduceIte, Nat.cast_pow, Nat.cast_ofNat]
-      norm_num
-    simp_rw [hinner, Fintype.expect_const]
-  have hbound := qrom_collision_bitString_bound 6 A (norm_ket _).le outX₁ outX₂ 1
-  simp only [Nat.cast_one, hlhs] at hbound
-  exact ⟨hlhs, hbound, by rw [Real.sqrt_one]; norm_num⟩
 
 end Cslib.Crypto.QROM
