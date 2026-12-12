@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
@@ -157,9 +156,6 @@ private theorem thrRootP_gt_one (d m : ℕ) : 1 < thrRootP d m := by
   unfold thrRootP
   omega
 
-private theorem nthRoot_le_self {r : ℕ} (hr : 0 < r) (n : ℕ) : Nat.nthRoot r n ≤ n :=
-  (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (Or.inl hr.ne'))
-
 private theorem thrRoot_chain (d m n : ℕ) :
     Nat.nthRoot (thrRootQ d m) n ≤ Nat.nthRoot (2 * thrRootP d m) n ∧
       Nat.nthRoot (2 * thrRootP d m) n ≤ Nat.nthRoot (thrRootP d m) n ∧
@@ -171,16 +167,7 @@ private theorem thrRoot_chain (d m n : ℕ) :
   have ha : Nat.nthRoot (2 * thrRootP d m) n ^ 2 ≤ Nat.nthRoot (thrRootP d m) n :=
     Nat.nthRoot_pow_le_nthRoot two_ne_zero hp.ne' n
   exact ⟨(Nat.le_self_pow two_ne_zero _).trans hq, (Nat.le_self_pow two_ne_zero _).trans ha,
-    nthRoot_le_self hp n⟩
-
-private theorem length_encSymOutParam_le (p : SymOutParam) {B : ℕ}
-    (hB : ∀ M ∈ p.mods, M.size ≤ B) :
-    (encSymOutParam p).length ≤ 2 * p.thresh.size + p.mods.length * (2 * B + 1) + 1 := by
-  have hth : (encNat p.thresh).length = p.thresh.size := Nat.size_eq_bits_len p.thresh
-  have hmods := length_encList_le encNat p.mods (b := B) fun M hM => by
-    rw [encNat_apply]
-    simpa only [← Nat.size_eq_bits_len] using hB M hM
-  enc_len [encSymOutParam_apply]
+    Nat.nthRoot_le_self hp n⟩
 
 private theorem exists_bound_of_enc_length_le {α : Type*} (enc : α ↪ List Bool) (f : α → ℕ)
     (L : ℕ) : ∃ M : ℕ, ∀ a, (enc a).length ≤ L → f a ≤ M := by
@@ -462,7 +449,7 @@ private theorem two_pow_sub_half_nthRoot_le_real {p_root : ℕ} (hp : 0 < p_root
     ((2 ^ (n - Nat.nthRoot p_root n / 2) : ℕ) : ℝ) ≤
       2 * (2 : ℝ) ^ ((n : ℝ) - (1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹)) := by
   set ℓ := Nat.nthRoot p_root n
-  have hℓ_n : ℓ / 2 ≤ n := (Nat.div_le_self ℓ 2).trans (nthRoot_le_self hp n)
+  have hℓ_n : ℓ / 2 ≤ n := (Nat.div_le_self ℓ 2).trans (Nat.nthRoot_le_self hp n)
   have hlt := Real.rpow_lt_natCast_nthRoot_add_one p_root n hp.ne'
   have hdiv : (ℓ : ℝ) ≤ 2 * ((ℓ / 2 : ℕ) : ℝ) + 1 := by
     exact_mod_cast (by omega : ℓ ≤ 2 * (ℓ / 2) + 1)

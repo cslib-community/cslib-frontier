@@ -199,23 +199,6 @@ private theorem exists_mem_ENP_exp_size_depth_lower_bound_of_pos (d : ℕ) {m : 
 
 /-! ### Degenerate modulus `m = 0` and full Theorem 1.2 -/
 
-/-- Translating `MOD_0` gates to unbounded `OR` gates embeds `AC⁰[0]` into `AC⁰[2]` without
-changing circuit size or depth. -/
-private def modZeroToExt : Unbounded.extSignature.Hom Unbounded.extSignature where
-  toFun
-    | .ac op => .ac op
-    | .gate k => .ac (.or k)
-  arity_eq
-    | .ac _ => rfl
-    | .gate _ => rfl
-
-private instance preserves_modZeroToExt :
-    modZeroToExt.Preserves (Unbounded.extInterpretation (modGate 0))
-      (Unbounded.extInterpretation (modGate 2)) where
-  interpret_eq
-    | .ac _, _ => rfl
-    | .gate k, x => (modGate_zero k x).symm
-
 /-- **Exponential size-depth tradeoff for `E ^ NP` against `AC⁰[m]`** ([Williams2014],
 Theorem 1.2, Section 5): for every constant depth `d` and modulus `m`, there exist `ε > 0` and a
 language `L ∈ E ^ NP` such that infinitely often in `n`, every depth-`≤ d` `AC⁰[m]` circuit

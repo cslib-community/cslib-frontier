@@ -1023,49 +1023,34 @@ theorem computableInO_accThrCompiled (d m p_root : ℕ) :
 
 /-! ### 5. Modulus-zero normalization (`MOD_0 → OR`) -/
 
-private def modZeroToExtHom : Unbounded.extSignature.Hom Unbounded.extSignature where
-  toFun
-    | .ac op => .ac op
-    | .gate k => .ac (.or k)
-  arity_eq op := by cases op <;> rfl
-
-private instance : modZeroToExtHom.Preserves
-    (Unbounded.extInterpretation (modGate 0)) (Unbounded.extInterpretation (modGate 1)) where
-  interpret_eq op x := by
-    cases op with
-    | ac op => rfl
-    | gate k =>
-      change Unbounded.interpretation (.or k) x = modGate 0 k x
-      exact (modGate_zero k x).symm
-
 /-- Replace every `MOD_0` gate in the top circuit of `C` with an unbounded `OR` gate of the same
 arity, producing an `ACC⁰[1] ∘ THR` circuit equivalent to `C` under `MOD_0` semantics with equal
 input arity, bottom threshold layer, and top depth. -/
 def modZeroToModOne {n : ℕ} (C : AccThrCircuit n 1) : AccThrCircuit n 1 :=
-  ⟨C.bottomCount, C.bottom, C.top.mapOp modZeroToExtHom⟩
+  ⟨C.bottomCount, C.bottom, C.top.mapOp modZeroToExt⟩
 
 /-- `modZeroToModOne` preserves `topDepth`. -/
 theorem modZeroToModOne_topDepth {n : ℕ} (C : AccThrCircuit n 1) :
     (modZeroToModOne C).topDepth = C.topDepth :=
-  Circuit.depth_mapOp (φ := modZeroToExtHom) C.top
+  Circuit.depth_mapOp (φ := modZeroToExt) C.top
 
 /-- Under `MOD_1` semantics, `modZeroToModOne C` agrees with `C` under `MOD_0` semantics. -/
 theorem modZeroToModOne_eval {n : ℕ} (C : AccThrCircuit n 1) (x : BitString n) :
     (modZeroToModOne C).eval 1 x = C.eval 0 x :=
-  Circuit.eval_mapOp (φ := modZeroToExtHom) C.top _
+  Circuit.eval_mapOp (φ := modZeroToExt) C.top _
 
 /-- Replacing `MOD_0` gates by `OR` gates does not increase `encAccThrCircuit 1` length. -/
 theorem length_encAccThrCircuit_modZeroToModOne_le (c : Σ n, AccThrCircuit n 1) :
     (encAccThrCircuit 1 ⟨c.1, modZeroToModOne c.2⟩).length ≤ (encAccThrCircuit 1 c).length := by
   have hgate : ∀ l ∈ c.2.top.program.code,
-      (Circuit.encGate Unbounded.encExtOp (modZeroToExtHom l.1, l.2)).length ≤
+      (Circuit.encGate Unbounded.encExtOp (modZeroToExt l.1, l.2)).length ≤
         (Circuit.encGate Unbounded.encExtOp l).length := fun l _ => by
-    have hop : (Unbounded.encExtOp (modZeroToExtHom l.1)).length ≤
+    have hop : (Unbounded.encExtOp (modZeroToExt l.1)).length ≤
         (Unbounded.encExtOp l.1).length := by
       cases l.1 with
       | ac op => exact le_rfl
       | gate k =>
-        have hmk : modZeroToExtHom (.gate k) = .ac (.or k) := rfl
+        have hmk : modZeroToExt (.gate k) = .ac (.or k) := rfl
         rw [hmk]
         simp only [Unbounded.encExtOp, Function.Embedding.coeFn_mk,
           Unbounded.ExtOp.toNat, encUnary_apply, List.length_replicate]
@@ -1073,10 +1058,10 @@ theorem length_encAccThrCircuit_modZeroToModOne_le (c : Σ n, AccThrCircuit n 1)
     enc_len [Circuit.encGate]
   have hlist := length_encList_map_le (Circuit.encGate Unbounded.encExtOp)
     (Circuit.encGate Unbounded.encExtOp) hgate
-  have hprog : (c.2.top.mapOp modZeroToExtHom).code.1 =
-      c.2.top.program.code.map fun l => (modZeroToExtHom l.1, l.2) :=
-    Program.code_mapOp modZeroToExtHom c.2.top.program
-  have hout : (c.2.top.mapOp modZeroToExtHom).code.2 = c.2.top.code.2 := rfl
+  have hprog : (c.2.top.mapOp modZeroToExt).code.1 =
+      c.2.top.program.code.map fun l => (modZeroToExt l.1, l.2) :=
+    Program.code_mapOp modZeroToExt c.2.top.program
+  have hout : (c.2.top.mapOp modZeroToExt).code.2 = c.2.top.code.2 := rfl
   have hcode1 : c.2.top.code.1 = c.2.top.program.code := rfl
   rw [length_encAccThrCircuit_eq, length_encAccThrCircuit_eq, encAccThrCode_apply,
     encAccThrCode_apply]
@@ -1092,7 +1077,7 @@ theorem polyTime_modZeroToModOne :
   have hstep : ComputableInPolyTime
       (fun u : ℕ => if (decide (1 ≤ u) && decide (u % 3 < 1)) = true then u - 1 else u)
       encUnary encUnary := by polytime
-  have hop : ComputableInPolyTime (fun op => modZeroToExtHom op)
+  have hop : ComputableInPolyTime (fun op => modZeroToExt op)
       Unbounded.encExtOp Unbounded.encExtOp :=
     (hstep.comp Unbounded.computableInPolyTime_extOp_toNat).of_enc_eq fun op => by
       refine congrArg encUnary ?_
@@ -1114,18 +1099,18 @@ theorem polyTime_modZeroToModOne :
           omega
   have htop' : ComputableInPolyTime
       (fun c : Σ n, AccThrCircuit n 1 =>
-        (c.2.code.top.1.map fun l => (modZeroToExtHom l.1, l.2), c.2.code.top.2))
+        (c.2.code.top.1.map fun l => (modZeroToExt l.1, l.2), c.2.code.top.2))
       (encAccThrCircuit 1) (Circuit.encCode Unbounded.encExtOp) := by polytime
   have hcode : ComputableInPolyTime
       (fun c : Σ n, AccThrCircuit n 1 =>
         AccThrCode.mk c.2.code.bottom
-          (c.2.code.top.1.map fun l => (modZeroToExtHom l.1, l.2), c.2.code.top.2))
+          (c.2.code.top.1.map fun l => (modZeroToExt l.1, l.2), c.2.code.top.2))
       (encAccThrCircuit 1) encAccThrCode := by polytime
   exact (polyTime_accThr_n.prod hcode).of_enc_eq fun c => by
     rw [encAccThrCircuit_apply]
     refine congrArg (encProd encUnary encAccThrCode) (Prod.ext rfl ?_)
     refine congrArg (AccThrCode.mk c.2.code.bottom) (Prod.ext ?_ rfl)
-    exact Program.code_mapOp modZeroToExtHom c.2.top.program
+    exact Program.code_mapOp modZeroToExt c.2.top.program
 
 /-- Concrete prefix-hardwiring witness exercising negative weights. -/
 private example :
