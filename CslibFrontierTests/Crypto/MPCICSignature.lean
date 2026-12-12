@@ -120,21 +120,19 @@ theorem cutChoose_zmod7_witness :
       refine decide_eq_decide.mpr ?_
       simp only [CutChoose.RecvAccepts, CheckVec.Verify, Finset.mem_singleton]
       constructor
-      · rintro ⟨-, ⟨_ | i, hiLt⟩, hi, heq⟩
-        · exact absurd rfl hi
-        · have hi0 : i = 0 := by omega
-          subst hi0
-          have hi1 : (⟨0 + 1, hiLt⟩ : Fin (2 * 1)) = 1 := rfl
-          rw [hi1] at heq
-          ext
-          push_cast
-          linear_combination -heq
+      · rintro ⟨-, i, hi, heq⟩
+        have hi1 : i = 1 := by
+          fin_cases i
+          · exact absurd rfl hi
+          · rfl
+        subst hi1
+        ext
+        push_cast
+        linear_combination -heq
       · intro hb
         refine ⟨by decide, 1, by decide, ?_⟩
-        have hb' : (b 1 : ZMod 7) = -1 := by
-          rw [← hb]
-          rfl
-        rw [hb']
+        rw [← congrArg Units.val hb]
+        push_cast
         ring
     simp only [cutChooseForgeGame, icBatchGen, bind_assoc, pure_bind, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, advTight]
