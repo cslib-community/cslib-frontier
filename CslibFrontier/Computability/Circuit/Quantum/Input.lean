@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # Quantum states embedded in larger input registers
@@ -29,6 +30,8 @@ classical input, writing a basis string agrees with initializing the concatenate
 ## Main definitions
 
 * `Cslib.Quantum.embedState`: a state on selected qubits with a fixed basis string elsewhere.
+* `Cslib.Quantum.parallelSelectCodes`: parallel disjoint-block circuit multiplexer with a one-hot
+  Toffoli selector.
 
 ## Main results
 
@@ -50,8 +53,9 @@ classical input, writing a basis string agrees with initializing the concatenate
   probability.
 * `Cslib.Quantum.measureProb_disjoint_oracle_step`: single-query deferred-measurement Bernoulli
   mixture identity for a circuit on a disjoint block followed by a CNOT and a disjoint remainder.
-* `Cslib.Quantum.measureProb_parallel_select`: parallel disjoint-block circuit execution followed
-  by a one-hot Toffoli selector into a zeroed wire and `swapCodes`.
+* `Cslib.Quantum.length_parallelSelectCodes`, `Cslib.Quantum.wellFormed_parallelSelectCodes`,
+  `Cslib.Quantum.measureProb_parallelSelectCodes`: gate count, well-formedness, and acceptance
+  probability of the parallel disjoint-block circuit multiplexer.
 * `Cslib.Quantum.glue_blockEmb_inputState`: initializing a block after the input concatenates words.
 -/
 
@@ -496,65 +500,87 @@ theorem mem_accepting_classicalRun_swapCodes {N a : ℕ} (ha0 : 0 < a) (ha : a <
     ← readBit_fin (GateCode.classicalRun (GateCode.swapCodes a) X) ⟨0, by omega⟩,
     GateCode.readBit_classicalRun_swapCodes ha0 ha]
 
-/-- Contiguous `W`-wire blocks `blk0 + ℓ * W + i` (`i < W`) are disjoint and uniquely decode
-their block index `ℓ` and in-block offset `i`. -/
-theorem blockEmb_mul_inj {W blk0 ℓ₁ ℓ₂ i₁ i₂ : ℕ} (hi₁ : i₁ < W) (hi₂ : i₂ < W)
-    (h : blk0 + ℓ₁ * W + i₁ = blk0 + ℓ₂ * W + i₂) : ℓ₁ = ℓ₂ ∧ i₁ = i₂ := by
-  have hW : 0 < W := by omega
-  have hv : i₁ + ℓ₁ * W = i₂ + ℓ₂ * W := by omega
-  have h1 := congrArg (· / W) hv
-  rw [Nat.add_mul_div_right _ _ hW, Nat.add_mul_div_right _ _ hW,
-    Nat.div_eq_of_lt hi₁, Nat.div_eq_of_lt hi₂, Nat.zero_add, Nat.zero_add] at h1
-  have h2 : i₁ = i₂ := by
-    rw [h1] at hv
-    omega
-  exact ⟨h1, h2⟩
+/-- Gate codes for the parallel disjoint-block circuit multiplexer: runs `gs 0, …, gs (n - 1)` on
+contiguous blocks `blk0 + ℓ * W .. blk0 + (ℓ + 1) * W - 1`, XORs the selected block's answer qubit
+into `outW` controlled by `flag ℓ`, and swaps `outW` into qubit `0`. -/
+def parallelSelectCodes (n W blk0 outW : ℕ) (flag : ℕ → ℕ) (gs : Fin n → List GateCode) :
+    List GateCode :=
+  ((List.finRange n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ.val * W))) ++
+    (((List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])) ++
+      GateCode.swapCodes outW)
 
-/-- **Parallel disjoint-block circuit multiplexer**: running `n` well-formed `W`-qubit circuits
-`gs 0, …, gs (n - 1)` on contiguous disjoint blocks `blk0 + ℓ * W .. blk0 + (ℓ + 1) * W - 1`,
-followed by a one-hot Toffoli selector controlled by wires `flag ℓ < blk0` into a zeroed wire
-`outW < blk0` and `swapCodes outW`, accepts with probability `0` when `sel = none` and with the
-acceptance probability of block `ℓ₀` when `sel = some ℓ₀`. -/
-theorem measureProb_parallel_select {n W blk0 outW N : ℕ} (hW : 0 < W) (hout0 : 0 < outW)
+/-- Exact gate count of `parallelSelectCodes`. -/
+theorem length_parallelSelectCodes (n W blk0 outW : ℕ) (flag : ℕ → ℕ)
+    (gs : Fin n → List GateCode) :
+    (parallelSelectCodes n W blk0 outW flag gs).length =
+      (∑ ℓ : Fin n, (gs ℓ).length) + n + 3 := by
+  simp [parallelSelectCodes, List.length_flatMap, Fin.sum_univ_def, GateCode.swapCodes,
+    GateCode.length_swapWireCodes, Nat.add_assoc]
+
+private theorem isClassical_parallelSelectTail {n W blk0 outW N : ℕ} (hW : 0 < W)
+    (hout_blk : outW < blk0) (hN : blk0 + n * W ≤ N)
+    {flag : ℕ → ℕ} (hflag_blk : ∀ ℓ < n, flag ℓ < blk0) (hflag_ne : ∀ ℓ < n, flag ℓ ≠ outW) :
+    GateCode.IsClassical N ((List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])) := by
+  intro g hg
+  obtain ⟨ℓ, hℓ, rfl⟩ := List.mem_map.mp hg
+  have hℓn := List.mem_range.mp hℓ
+  have : ℓ * W + W ≤ n * W := Nat.succ_mul ℓ W ▸ Nat.mul_le_mul_right W hℓn
+  have := hflag_blk ℓ hℓn
+  exact ⟨rfl, GateCode.wellFormed_toffoli (by omega) (by omega) (by omega)
+    (hflag_ne ℓ hℓn).symm (by omega) (by omega)⟩
+
+/-- `parallelSelectCodes` is well-formed on `N` qubits whenever each block circuit `gs ℓ` is
+well-formed on `W` qubits and the flags, `outW`, and `n` contiguous `W`-qubit blocks are disjoint
+below `N`. -/
+theorem wellFormed_parallelSelectCodes {n W blk0 outW N : ℕ} (hW : 0 < W) (hout0 : 0 < outW)
+    (hout_blk : outW < blk0) (hN : blk0 + n * W ≤ N)
+    {flag : ℕ → ℕ} (hflag_blk : ∀ ℓ < n, flag ℓ < blk0) (hflag_ne : ∀ ℓ < n, flag ℓ ≠ outW)
+    {gs : Fin n → List GateCode} (hgs : ∀ ℓ, ∀ g ∈ gs ℓ, g.WellFormed W) :
+    ∀ g ∈ parallelSelectCodes n W blk0 outW flag gs, g.WellFormed N := fun g hg => by
+  simp only [parallelSelectCodes, List.mem_append] at hg
+  rcases hg with hg | hg | hg
+  · obtain ⟨ℓ, _, hg⟩ := List.mem_flatMap.mp hg
+    obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+    have : ℓ.val * W + W ≤ n * W := Nat.succ_mul ℓ.val W ▸ Nat.mul_le_mul_right W ℓ.isLt
+    exact (hgs ℓ g₀ hg₀).shift (by omega)
+  · exact (isClassical_parallelSelectTail hW hout_blk hN hflag_blk hflag_ne g hg).2
+  · exact (GateCode.isClassical_swapCodes hout0 (by omega) g hg).2
+
+/-- **Parallel disjoint-block circuit multiplexer**: running `parallelSelectCodes` accepts with
+probability `0` when `sel = none` and with the acceptance probability of block `ℓ₀` when
+`sel = some ℓ₀`. -/
+theorem measureProb_parallelSelectCodes {n W blk0 outW N : ℕ} (hW : 0 < W) (hout0 : 0 < outW)
     (hout_blk : outW < blk0) (hN : blk0 + n * W ≤ N)
     {flag : ℕ → ℕ} (hflag_blk : ∀ ℓ < n, flag ℓ < blk0) (hflag_ne : ∀ ℓ < n, flag ℓ ≠ outW)
     {gs : Fin n → List GateCode} (hgs : ∀ ℓ, ∀ g ∈ gs ℓ, g.WellFormed W)
     (X : Fin N → Bool) (hXout : readBit X outW = false)
     (sel : Option (Fin n))
     (hXflag : ∀ ℓ < n, readBit X (flag ℓ) = decide (sel.map Fin.val = some ℓ)) :
-    let parCodes : List GateCode :=
-      (List.finRange n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ.val * W))
-    let selCodes : List GateCode :=
-      ((List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])) ++
-        GateCode.swapCodes outW
-    measureProb (Circuit.eval (Circuit.ofCodes N (parCodes ++ selCodes)) (ket X)) (accepting N) =
+    measureProb (Circuit.eval (Circuit.ofCodes N (parallelSelectCodes n W blk0 outW flag gs))
+        (ket X)) (accepting N) =
       sel.elim 0 fun ℓ₀ =>
         measureProb (Circuit.run (Circuit.ofCodes W (gs ℓ₀))
           (X ∘ blockEmb (blk0 + ℓ₀.val * W) (by
             have : (ℓ₀.val + 1) * W ≤ n * W := Nat.mul_le_mul_right W ℓ₀.isLt
             rw [Nat.succ_mul] at this
             omega))) (accepting W) := by
-  intro parCodes
-  dsimp only
   have hoff_end (ℓ : Fin n) : blk0 + ℓ.val * W + W ≤ N := by
     have : ℓ.val * W + W ≤ n * W := Nat.succ_mul ℓ.val W ▸ Nat.mul_le_mul_right W ℓ.isLt
     omega
   let blkEmb (ℓ : Fin n) : Fin W ↪ Fin N := blockEmb (blk0 + ℓ.val * W) (hoff_end ℓ)
   have hblk_inj {ℓ₁ ℓ₂ : Fin n} {i₁ i₂ : Fin W} (h : blkEmb ℓ₁ i₁ = blkEmb ℓ₂ i₂) :
-      ℓ₁ = ℓ₂ ∧ i₁ = i₂ :=
-    let ⟨h1, h2⟩ := blockEmb_mul_inj i₁.isLt i₂.isLt (by
-      simpa [blkEmb, Nat.add_comm] using congrArg Fin.val h)
-    ⟨Fin.ext h1, Fin.ext h2⟩
+      ℓ₁ = ℓ₂ ∧ i₁ = i₂ := by
+    have hv : i₁.val + (blk0 + ℓ₁.val * W) = i₂.val + (blk0 + ℓ₂.val * W) := congrArg Fin.val h
+    have ⟨h1, h2⟩ := Nat.mul_add_inj_right i₁.isLt i₂.isLt
+      (show ℓ₁.val * W + i₁.val = ℓ₂.val * W + i₂.val by omega)
+    exact ⟨Fin.ext h1, Fin.ext h2⟩
   let blks : Fin n × Fin W ↪ Fin N :=
     ⟨fun p => blkEmb p.1 p.2, fun _ _ h => let ⟨h1, h2⟩ := hblk_inj h; Prod.ext h1 h2⟩
+  set parCodes : List GateCode :=
+    (List.finRange n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ.val * W))
   set selT : List GateCode := (List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])
-  have hselT_cl : GateCode.IsClassical N selT := fun g hg => by
-    obtain ⟨ℓ, hℓ, rfl⟩ := List.mem_map.mp hg
-    have hℓn := List.mem_range.mp hℓ
-    have hend : blk0 + ℓ * W + W ≤ N := hoff_end ⟨ℓ, hℓn⟩
-    have := hflag_blk ℓ hℓn
-    exact ⟨rfl, GateCode.wellFormed_toffoli (by omega) (by omega) (by omega)
-      (hflag_ne ℓ hℓn).symm (by omega) (by omega)⟩
+  have hselT_cl : GateCode.IsClassical N selT :=
+    isClassical_parallelSelectTail hW hout_blk hN hflag_blk hflag_ne
   let φ : Fin n → Qubits W := fun ℓ => Circuit.run (Circuit.ofCodes W (gs ℓ)) (X ∘ blkEmb ℓ)
   have hnorm (Y : Fin N → Bool) :
       ‖(Circuit.eval (Circuit.ofCodes N parCodes) (ket X)).ofLp Y‖ ^ 2 =
@@ -599,8 +625,10 @@ theorem measureProb_parallel_select {n W blk0 outW N : ℕ} (hW : 0 < W) (hout0 
       simpa [ℓ₀.isLt, hXflag ℓ₀.val ℓ₀.isLt,
         readBit_of_lt Y (show blk0 + ℓ₀.val * W < N by omega)] using
         congrArg Y (Fin.ext (by simp [blkEmb]))
-  rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes
-    (GateCode.IsClassical.append.mpr ⟨hselT_cl, GateCode.isClassical_swapCodes hout0 (by omega)⟩)]
+  rw [show parallelSelectCodes n W blk0 outW flag gs = parCodes ++ (selT ++ GateCode.swapCodes outW)
+      from rfl, Circuit.ofCodes_append, Circuit.eval_append,
+    Circuit.measureProb_eval_ofCodes
+      (GateCode.IsClassical.append.mpr ⟨hselT_cl, GateCode.isClassical_swapCodes hout0 (by omega)⟩)]
   simp only [hnorm]
   cases sel with
   | none =>

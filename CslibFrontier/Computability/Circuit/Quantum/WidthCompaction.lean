@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Code
 import CslibFrontier.Computability.Circuit.Quantum.Input
+import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Active-qubit width compaction for quantum circuits
@@ -32,13 +33,13 @@ namespace Cslib.Quantum
 
 open scoped Finset
 
-private theorem onesProb_eq_of_mapWires {w₁ w₂ : ℕ} (h1 : 0 < w₁) (h2 : 0 < w₂)
+private theorem acceptProb_eq_of_mapWires {w₁ w₂ : ℕ} (h1 : 0 < w₁) (h2 : 0 < w₂)
     (e : Fin w₁ ↪ Fin w₂) (he0 : e ⟨0, h1⟩ = ⟨0, h2⟩)
     {gs₁ gs₂ : List GateCode}
     (hmap : Circuit.ofCodes w₂ gs₂ = Circuit.mapWires e (Circuit.ofCodes w₁ gs₁))
     {u : List Bool} (hinp : inputState w₂ u ∘ e = inputState w₁ u) :
-    onesProb w₂ gs₂ [0] u = onesProb w₁ gs₁ [0] u := by
-  rw [onesProb, onesProb, Circuit.run, Circuit.run, hmap]
+    acceptProb w₂ gs₂ u = acceptProb w₁ gs₁ u := by
+  rw [acceptProb, acceptProb, Circuit.run, Circuit.run, hmap]
   conv_lhs => rw [← glue_self e (inputState w₂ u), hinp]
   rw [← embedState_ket, Circuit.eval_mapWires_embedState]
   exact measureProb_embedState_accepting h1 h2 e he0 _ _
@@ -46,7 +47,7 @@ private theorem onesProb_eq_of_mapWires {w₁ w₂ : ℕ} (h1 : 0 < w₁) (h2 : 
 /-- **Active-qubit width compaction for `GateCode` circuits:** any well-formed `GateCode` circuit
 `gs` on arbitrary width `width ≥ 1` can be relabelled off qubits `0, …, max N 1 - 1` into a compact
 register of width `max N 1 ≤ width' ≤ max N 1 + 3 * gs.length` with identical gate count and
-identical acceptance probability `onesProb width' gs' [0] u` on every input `u` of length `≤ N`. -/
+identical acceptance probability `acceptProb width' gs' u` on every input `u` of length `≤ N`. -/
 theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List GateCode}
     (hgs : ∀ g ∈ gs, g.WellFormed width) :
     ∃ (width' : ℕ) (gs' : List GateCode),
@@ -54,7 +55,7 @@ theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List Ga
       width' ≤ max N 1 + 3 * gs.length ∧
       gs'.length = gs.length ∧
       (∀ g ∈ gs', g.WellFormed width') ∧
-      ∀ u : List Bool, u.length ≤ N → onesProb width' gs' [0] u = onesProb width gs [0] u := by
+      ∀ u : List Bool, u.length ≤ N → acceptProb width' gs' u = acceptProb width gs u := by
   set M := max N 1
   by_cases hlt : width < M
   · exact ⟨M, gs, le_rfl, Nat.le_add_right _ _, rfl, fun g hg => (hgs g hg).mono hlt.le,
@@ -66,11 +67,8 @@ theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List Ga
     obtain ⟨g, hg, hqg⟩ := List.mem_flatMap.mp (List.mem_filter.mp (List.mem_dedup.mp hq)).1
     exact (hgs g hg).lt_of_mem_qubits hqg
   have hex_len : extras.length ≤ 3 * gs.length :=
-    ((List.Sublist.length_le (List.dedup_sublist _)).trans (List.length_filter_le _ _)).trans <| by
-      rw [List.length_flatMap]
-      calc (gs.map fun g => g.qubits.length).sum
-          ≤ (gs.map fun _ => 3).sum := List.sum_le_sum fun g hg => (hgs g hg).length_qubits_le
-        _ = 3 * gs.length := by simp [List.map_const', List.sum_replicate, Nat.mul_comm]
+    ((List.Sublist.length_le (List.dedup_sublist _)).trans (List.length_filter_le _ _)).trans <|
+      (List.length_flatMap_le fun g hg => (hgs g hg).length_qubits_le).trans_eq (Nat.mul_comm _ _)
   set width' := M + extras.length
   let e : Fin width' ↪ Fin width :=
     ⟨fun i => if h : i.val < M then ⟨i.val, by omega⟩
@@ -135,6 +133,6 @@ theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List Ga
     · have hge := hex_ge _ (List.getElem_mem (show i.val - M < extras.length by omega))
       rw [he_val, dite_eq_right hi, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
         List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-  exact (onesProb_eq_of_mapWires (by omega) hw e he0 hmap hinp).symm
+  exact (acceptProb_eq_of_mapWires (by omega) hw e he0 hmap hinp).symm
 
 end Cslib.Quantum

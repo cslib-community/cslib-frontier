@@ -19,8 +19,6 @@ import CslibFrontier.Tactic.PolyTime
 Shared classical gate-list lemmas used by the `BPP^A ⊆ BQP^A` replay compiler and the uniform
 quantum oracle circuit for Simon's problem:
 
-* shifting a classical gate list by `o` acts inside `blockEmb o _` while leaving outside qubits
-  untouched;
 * moving a classical input block to a fresh offset, copying compiled Boolean circuit outputs into
   the prefix query register, and compiling a 1-output Boolean circuit into qubit `0`;
 * commuting classical runs with disjoint single-wire updates and two-CNOT wire moves;
