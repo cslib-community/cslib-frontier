@@ -50,8 +50,8 @@ This module extends Viola's degree-`d` polynomial fooling theorem from `ZMod 2`
 3. **Random small-bias spaces and `(d - 1)`-summand impossibility:** establishes probabilistic
    existence of finite-field `ε`-biased spaces (`exists_fieldSmallBias_uniform_map`) and proves
    impossibility for sums of `d - 1` `ε`-biased distributions over every finite field `F`,
-   `d ≥ 2`, and `ε > 0`, extending [BogdanovViola2010; Lovett2009] from `𝔽₂` to arbitrary finite
-   fields (`exists_fieldSmallBias_sum_pred_not_fools`).
+   `d ≥ 1`, and `ε > 0`, extending [BogdanovViola2010; Lovett2009] from `𝔽₂` (`d ≥ 2`) to
+   arbitrary finite fields (`exists_fieldSmallBias_sum_pred_not_fools`).
 
 ## Main definitions
 
@@ -177,7 +177,7 @@ theorem viola_sum_fools_mvPolynomial_addChar {ι F : Type*} [Fintype ι] [Decida
         norm_mul, AddChar.norm_apply, one_mul]
       exact (hX (Fin.last k) ψ htriv.1 α htriv.2).trans (by linarith)
   have hmain := viola_iter_foolsPhase k ℱ
-    (fun _ _ ⟨_, _, hQ⟩ y => by rw [hQ y]; exact AddChar.norm_apply ψ _)
+    (fun _ _ ⟨_, _, hQ⟩ y => by rw [hQ y]; exact (AddChar.norm_apply ψ _).le)
     (fun _ _ ⟨Q, hQdeg, hQ⟩ z => ⟨MvPolynomial.shift (eProd.symm z) Q,
       (MvPolynomial.totalDegree_shift_le _ Q).trans hQdeg, fun y => by
         dsimp only
@@ -774,10 +774,10 @@ private theorem exists_multilinear_annihilator {F : Type*} [Field F] {n d : ℕ}
     rw [heval]
     exact congrFun (LinearMap.mem_ker.mp hc_ker) ⟨x, hx⟩
 
-/-- All-`(F, d ≥ 2, ε > 0)` `(d - 1)`-summand impossibility, extending
-[BogdanovViola2010; Lovett2009] from `𝔽₂` to arbitrary finite fields. -/
+/-- All-`(F, d ≥ 1, ε > 0)` `(d - 1)`-summand impossibility, extending
+[BogdanovViola2010; Lovett2009] from `𝔽₂` (`d ≥ 2`) to arbitrary finite fields. -/
 theorem exists_fieldSmallBias_sum_pred_not_fools (F : Type*) [Field F] [Fintype F]
-    {d : ℕ} (hd : 2 ≤ d) {ε : ℝ} (hε0 : 0 < ε) {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) :
+    {d : ℕ} (hd : 1 ≤ d) {ε : ℝ} (hε0 : 0 < ε) {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) :
     ∃ (n : ℕ) (D : PMF (Fin n → F)) (P : MvPolynomial (Fin n) F),
       IsFieldSmallBias F ε D ∧ P.totalDegree ≤ d ∧
       (((Fintype.card F - 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) ^ (d - 1) ≤

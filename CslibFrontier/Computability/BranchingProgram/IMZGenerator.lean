@@ -56,6 +56,9 @@ every size-`S` branching program to within additive error `1 / (invEps + 1)`:
    Establishes `imzSeedLength n S invEps ≤ 2 ^ 16 * (⌊√S⌋ + 1) * 2 ^ (2 * (⌊√L⌋ + 1)) * L ^ 2`,
    yielding `imzSeedLength n ⌊n ^ (2 - ε)⌋₊ (n ^ c) ≤ 2 ^ 19 * n ^ (1 - min (ε / 4) (1 / 4))` and
    hence genuine `o(n)` sublinearity whenever `S ≤ n ^ (2 - ε)` (`ε > 0`) and `invEps ≤ n ^ c`.
+   As in `ForbesKelleyPRG` and `ModCompositePolyPRG.Generator`, evaluation running time /
+   polynomial-time constructibility (e.g., `WordRAM` or `MultiTapeTM` time bounds) is not
+   certified here, although `imzPRGBits` gives a bit-exact executable word-level evaluator.
 
 ## Main definitions
 
@@ -1403,7 +1406,8 @@ private theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n
 
 /-- **Impagliazzo–Meka–Zuckerman PRG fooling theorem** [ImpagliazzoMekaZuckerman2012]:
 for every `n S invEps : ℕ` and every deterministic `BranchingProgram (Fin n) Bool` of size `≤ S`,
-`imzPRG n S invEps` fools `P` to within additive error `1 / (invEps + 1)`. -/
+`imzPRG n S invEps` fools `P` to within additive error `1 / (invEps + 1)` (evaluation running time
+/ polynomial-time constructibility is not certified here). -/
 public theorem imzPRG_fools_branchingProgram (n S invEps : ℕ)
     (P : BranchingProgram (Fin n) Bool) (hS : P.size ≤ S) :
     |((Finset.univ.filter fun s => P.eval (imzPRG n S invEps s) = true).card : ℝ) /

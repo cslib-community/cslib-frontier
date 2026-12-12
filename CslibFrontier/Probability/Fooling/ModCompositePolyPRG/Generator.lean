@@ -245,12 +245,12 @@ theorem smallBiasModSeedLen_le {p : ℕ} (hp : 1 ≤ p) (n K : ℕ) :
 
 /-- **Modulus reduction for PRGs** (original clean-room proof after the abstract of
 [LeeLovettNareddyViola2026]):
-for `m = p * m'` (`2 ≤ m`, `p = m.minFac`, `1 ≤ m'`), set `K' = (K + 4) * 2 ^ d`. If `Y`
+for nonzero `m = p * m'` (`p = m.minFac`, `1 ≤ p`, `1 ≤ m'`), set `K' = (K + 4) * 2 ^ d`. If `Y`
 `((1 / 2) ^ K')`-fools `e_{m'}(modLowDegree p m' ι (d * (p - 1)))` and `S_0, …, S_{d-1}` are
 `((1 / 2) ^ K')`-biased on `ι → ZMod p`, then `modBindAdd (modSumDist S) Y`
 `((1 / 2) ^ K)`-fools `e_m(modLowDegree p m ι d)`. -/
 theorem modulus_reduction_foolsPhase {m p m' : ℕ} [NeZero m] [NeZero p] [NeZero m']
-    (hm : 2 ≤ m) (hp : p = m.minFac) (hmp : m = p * m') {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (hp : p = m.minFac) (hmp : m = p * m') {ι : Type*} [Fintype ι] [DecidableEq ι]
     {d K : ℕ} {Y : PMF (ι → ZMod p)} {S : Fin d → PMF (ι → ZMod p)}
     (hY : ∀ R ∈ modLowDegree p m' ι (d * (p - 1)),
       FoolsPhase Y ((1 / 2 : ℝ) ^ ((K + 4) * 2 ^ d)) (fun x => ZMod.stdAddChar (R x)))
@@ -258,58 +258,64 @@ theorem modulus_reduction_foolsPhase {m p m' : ℕ} [NeZero m] [NeZero p] [NeZer
     {P : (ι → ZMod p) → ZMod m} (hP : P ∈ modLowDegree p m ι d) :
     FoolsPhase (modBindAdd (modSumDist S) Y) ((1 / 2 : ℝ) ^ K)
       (fun x => ZMod.stdAddChar (P x)) := by
-  let lam : ℝ := (1 / 2 : ℝ) ^ ((K + 4) * 2 ^ d)
-  let ℱ : Fin (d + 1) → Set ((ι → ZMod p) → ℂ) := fun t =>
-    {G | ∃ (k : ℕ) (_ : k + t.val = d) (y : Fin k → ι → ZMod p) (z : ι → ZMod p),
-      G = fun x => ZMod.stdAddChar (iterAddDeriv y P (x + z))}
-  have hnorm : ∀ t (G : (ι → ZMod p) → ℂ), G ∈ ℱ t → ∀ x, ‖G x‖ = 1 := by
-    rintro t _ ⟨_, _, _, _, rfl⟩ x
-    exact AddChar.norm_apply (ZMod.stdAddChar (N := m)) _
-  have hshift : ∀ t (G : (ι → ZMod p) → ℂ), G ∈ ℱ t → ∀ w, (fun x => G (w + x)) ∈ ℱ t := by
-    rintro t _ ⟨k, hk, y, z, rfl⟩ w
-    exact ⟨k, hk, y, w + z, funext fun x =>
-      congrArg (fun v => ZMod.stdAddChar (iterAddDeriv y P v)) (by abel)⟩
-  have hderiv : ∀ (t : Fin d) (G : (ι → ZMod p) → ℂ), G ∈ ℱ t.succ → ∀ v,
-      (fun x => G (x + v) * star (G x)) ∈ ℱ t.castSucc := by
-    rintro t _ ⟨k, hk, y, z, rfl⟩ v
-    have hk' : k + (t.val + 1) = d := by simpa using hk
-    refine ⟨k + 1, by simpa using (by omega : k + 1 + t.val = d), Fin.cons v y, z,
-      funext fun x => ?_⟩
-    rw [Complex.star_def, ← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul, ← sub_eq_add_neg]
-    congr 1
-    simp only [iterAddDeriv_succ, Fin.cons_zero, Fin.cons_succ, fwdDiff, add_right_comm]
-  have hY0 : ∀ G ∈ ℱ 0, FoolsPhase Y (16 * lam) G := by
-    rintro _ ⟨k, hk, y, z, rfl⟩
-    obtain rfl : k = d := by simpa using hk
-    obtain ⟨c, R, hR, hReq⟩ := iterDeriv_eq_const_add_mul_modLowDegree hm hp hmp hP y z
-    have hfun : (fun x : ι → ZMod p => (ZMod.stdAddChar (iterAddDeriv y P (x + z)) : ℂ)) =
-        fun x => ZMod.stdAddChar c * ZMod.stdAddChar (R x) := funext fun x => by
-      rw [hReq, AddChar.map_add_eq_mul, stdAddChar_mul_liftMod hmp]
-    rw [hfun, FoolsPhase]
-    have hpull :
-        (∑ x, ((Y x).toReal : ℂ) * (ZMod.stdAddChar c * ZMod.stdAddChar (R x))) -
-          (Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x, (ZMod.stdAddChar c * ZMod.stdAddChar (R x)) =
-        ZMod.stdAddChar c *
-          ((∑ x, ((Y x).toReal : ℂ) * ZMod.stdAddChar (R x)) -
-            (Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x, ZMod.stdAddChar (R x)) := by
-      conv_rhs =>
-        rw [mul_sub, Finset.mul_sum, ← mul_assoc, mul_comm (ZMod.stdAddChar c), mul_assoc,
-          Finset.mul_sum]
-      exact congrArg₂ (· - ·) (sum_congr rfl fun _ _ => by ring) rfl
-    rw [hpull, norm_mul, AddChar.norm_apply, one_mul]
-    exact (hY R hR).trans (by dsimp only [lam]; linarith [show (0 : ℝ) ≤ lam by positivity])
-  have hres := viola_iter_foolsPhase d ℱ hnorm hshift hderiv Y S hY0 hS _
-    ⟨0, by simp, Fin.elim0, 0, funext fun x => by rw [iterAddDeriv_zero, add_zero]⟩
-  refine hres.mono (le_of_eq ?_)
-  dsimp only [lam]
-  rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-  have hexp : (((K + 4) * 2 ^ d : ℕ) : ℝ) * (1 / 2 : ℝ) ^ d = (K + 4 : ℕ) := by
-    push_cast
-    rw [mul_assoc, ← mul_pow]
+  by_cases hm : 2 ≤ m
+  · let lam : ℝ := (1 / 2 : ℝ) ^ ((K + 4) * 2 ^ d)
+    let ℱ : Fin (d + 1) → Set ((ι → ZMod p) → ℂ) := fun t =>
+      {G | ∃ (k : ℕ) (_ : k + t.val = d) (y : Fin k → ι → ZMod p) (z : ι → ZMod p),
+        G = fun x => ZMod.stdAddChar (iterAddDeriv y P (x + z))}
+    have hnorm : ∀ t (G : (ι → ZMod p) → ℂ), G ∈ ℱ t → ∀ x, ‖G x‖ ≤ 1 := by
+      rintro t _ ⟨_, _, _, _, rfl⟩ x
+      exact (AddChar.norm_apply (ZMod.stdAddChar (N := m)) _).le
+    have hshift : ∀ t (G : (ι → ZMod p) → ℂ), G ∈ ℱ t → ∀ w, (fun x => G (w + x)) ∈ ℱ t := by
+      rintro t _ ⟨k, hk, y, z, rfl⟩ w
+      exact ⟨k, hk, y, w + z, funext fun x =>
+        congrArg (fun v => ZMod.stdAddChar (iterAddDeriv y P v)) (by abel)⟩
+    have hderiv : ∀ (t : Fin d) (G : (ι → ZMod p) → ℂ), G ∈ ℱ t.succ → ∀ v,
+        (fun x => G (x + v) * star (G x)) ∈ ℱ t.castSucc := by
+      rintro t _ ⟨k, hk, y, z, rfl⟩ v
+      have hk' : k + (t.val + 1) = d := by simpa using hk
+      refine ⟨k + 1, by simpa using (by omega : k + 1 + t.val = d), Fin.cons v y, z,
+        funext fun x => ?_⟩
+      rw [Complex.star_def, ← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul, ← sub_eq_add_neg]
+      congr 1
+      simp only [iterAddDeriv_succ, Fin.cons_zero, Fin.cons_succ, fwdDiff, add_right_comm]
+    have hY0 : ∀ G ∈ ℱ 0, FoolsPhase Y (16 * lam) G := by
+      rintro _ ⟨k, hk, y, z, rfl⟩
+      obtain rfl : k = d := by simpa using hk
+      obtain ⟨c, R, hR, hReq⟩ := iterDeriv_eq_const_add_mul_modLowDegree hm hp hmp hP y z
+      have hfun : (fun x : ι → ZMod p => (ZMod.stdAddChar (iterAddDeriv y P (x + z)) : ℂ)) =
+          fun x => ZMod.stdAddChar c * ZMod.stdAddChar (R x) := funext fun x => by
+        rw [hReq, AddChar.map_add_eq_mul, stdAddChar_mul_liftMod hmp]
+      rw [hfun, FoolsPhase]
+      have hpull :
+          (∑ x, ((Y x).toReal : ℂ) * (ZMod.stdAddChar c * ZMod.stdAddChar (R x))) -
+            (Fintype.card (ι → ZMod p) : ℂ)⁻¹ *
+              ∑ x, (ZMod.stdAddChar c * ZMod.stdAddChar (R x)) =
+          ZMod.stdAddChar c *
+            ((∑ x, ((Y x).toReal : ℂ) * ZMod.stdAddChar (R x)) -
+              (Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x, ZMod.stdAddChar (R x)) := by
+        conv_rhs =>
+          rw [mul_sub, Finset.mul_sum, ← mul_assoc, mul_comm (ZMod.stdAddChar c), mul_assoc,
+            Finset.mul_sum]
+        exact congrArg₂ (· - ·) (sum_congr rfl fun _ _ => by ring) rfl
+      rw [hpull, norm_mul, AddChar.norm_apply, one_mul]
+      exact (hY R hR).trans (by dsimp only [lam]; linarith [show (0 : ℝ) ≤ lam by positivity])
+    have hres := viola_iter_foolsPhase d ℱ hnorm hshift hderiv Y S hY0 hS _
+      ⟨0, by simp, Fin.elim0, 0, funext fun x => by rw [iterAddDeriv_zero, add_zero]⟩
+    refine hres.mono (le_of_eq ?_)
+    dsimp only [lam]
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
+    have hexp : (((K + 4) * 2 ^ d : ℕ) : ℝ) * (1 / 2 : ℝ) ^ d = (K + 4 : ℕ) := by
+      push_cast
+      rw [mul_assoc, ← mul_pow]
+      norm_num
+    rw [hexp, Real.rpow_natCast, pow_add]
     norm_num
-  rw [hexp, Real.rpow_natCast, pow_add]
-  norm_num
-  ring
+    ring
+  · have hm1 : m = 1 := by have := NeZero.one_le (n := m); omega
+    subst hm1
+    simpa only [show ∀ x : ι → ZMod p, P x = 0 from fun x => Subsingleton.elim (P x) 0]
+      using FoolsPhase.const _ (by positivity) (ZMod.stdAddChar (0 : ZMod 1))
 
 /-! ### 3. Domain reduction for PRGs (pseudorandomness plus noise + hybrid) -/
 
@@ -326,11 +332,11 @@ private theorem sum_modBindAdd_zmodPiChar {ι : Type*} [Fintype ι] [DecidableEq
     ring
 
 /-- **Pseudorandomness plus truncated noise**: if `D` is `lam`-biased on `ι → ZMod r`,
-`1 ≤ r < p`, `F : (ι → ZMod r) → ℂ` satisfies `levelL1 F k ≤ (2 ^ e) ^ k` for all `k ≥ 1`,
+`1 ≤ r ≤ p`, `F : (ι → ZMod r) → ℂ` satisfies `levelL1 F k ≤ (2 ^ e) ^ k` for all `k ≥ 1`,
 and `t = p * (e + 1)`, then `D` plus `t` independent copies of `truncMod p r ∘ U_p` `lam`-fools
 `F`. -/
 theorem smallBias_add_truncNoise_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {p r : ℕ} [NeZero p] [NeZero r] (hrp : r < p)
+    {p r : ℕ} [NeZero p] [NeZero r] (hrp : r ≤ p)
     {D : PMF (ι → ZMod r)} {lam : ℝ} (hlam : 0 ≤ lam) (hD : IsModSmallBias r lam D)
     {F : (ι → ZMod r) → ℂ} {e : ℕ}
     (hFG : ∀ k, 1 ≤ k → levelL1 F k ≤ ((2 : ℝ) ^ e) ^ k) :
@@ -355,7 +361,7 @@ theorem smallBias_add_truncNoise_foolsPhase {ι : Type*} [Fintype ι] [Decidable
           inv_mul_cancel₀ (Nat.cast_ne_zero (R := ℂ).mpr (NeZero.ne p))],
       mul_one, ← prod_const]
     exact prod_congr rfl fun i hi => by
-      rw [sum_stdAddChar_truncMod hrp.le (mem_filter.1 hi).2, div_eq_inv_mul]
+      rw [sum_stdAddChar_truncMod hrp (mem_filter.1 hi).2, div_eq_inv_mul]
   have hchar_sum (s : ℕ) (α : ι → ZMod r) :
       ∑ y : ι → ZMod r, ((modSumDist (fun _ : Fin s => U) y).toReal : ℂ) * zmodPiChar α y =
         ((((p - r : ℕ) : ℂ) / p) ^ #(freqSupp α)) ^ s := by
@@ -388,7 +394,7 @@ theorem smallBias_add_truncNoise_foolsPhase {ι : Type*} [Fintype ι] [Decidable
     have hp_pos : (0 : ℝ) < p := by exact_mod_cast NeZero.pos p
     have hr1 : 1 ≤ r := NeZero.one_le
     have hbase : ((p - r : ℕ) : ℝ) / p ≤ Real.exp (-(1 / (p : ℝ))) := by
-      rw [Nat.cast_sub hrp.le, sub_div, div_self hp_pos.ne']
+      rw [Nat.cast_sub hrp, sub_div, div_self hp_pos.ne']
       have : (1 : ℝ) / p ≤ (r : ℝ) / p := by gcongr; exact_mod_cast hr1
       linarith [Real.add_one_le_exp (-(1 / (p : ℝ)))]
     have hbern : (((p - r : ℕ) : ℝ) / p) ^ p ≤ 1 / 2 :=
@@ -515,13 +521,13 @@ private theorem hybrid_truncMod_le {m p r : ℕ} [NeZero m] [NeZero p] [NeZero r
 
 /-- **Domain reduction for PRGs** (original clean-room proof after the abstract of
 [LeeLovettNareddyViola2026]):
-for `m ≥ 2`, `p = m.minFac`, `1 ≤ r < p`, degree `d`, and `K : ℕ`, set
+for nonzero `m`, `p = m.minFac`, `1 ≤ r ≤ p`, degree `d`, and `K : ℕ`, set
 `t = p * (2 * m ^ 2 * d + 1)` and `K' = K + 1 + Nat.clog 2 (t + 1)`. If `D` is
 `((1 / 2) ^ (K + 1))`-biased on `ι → ZMod r` and `X` `((1 / 2) ^ K')`-fools
 `e_m(modLowDegree p m ι (d * (p - 1)))`, then `D` plus `t` independent truncated copies of `X`
 `((1 / 2) ^ K)`-fools `e_m(modLowDegree r m ι d)`. -/
 theorem domain_reduction_foolsPhase {m p r : ℕ} [NeZero m] [NeZero p] [NeZero r]
-    (hm : 2 ≤ m) (hp : p = m.minFac) (hrp : r < p)
+    (hp : p = m.minFac) (hrp : r ≤ p)
     {ι : Type*} [Fintype ι] [DecidableEq ι] {d K : ℕ}
     {D : PMF (ι → ZMod r)} {X : PMF (ι → ZMod p)}
     (hD : IsModSmallBias r ((1 / 2 : ℝ) ^ (K + 1)) D)
@@ -534,9 +540,13 @@ theorem domain_reduction_foolsPhase {m p r : ℕ} [NeZero m] [NeZero p] [NeZero 
       ((1 / 2 : ℝ) ^ K) (fun x => ZMod.stdAddChar (P x)) := by
   intro t
   by_cases hr : 2 ≤ r
-  · have hFG : ∀ k, 1 ≤ k →
+  · have hm : 2 ≤ m := by
+      have hm1 : m ≠ 1 := fun h1 => by rw [h1, Nat.minFac_one] at hp; omega
+      have := NeZero.one_le (n := m)
+      omega
+    have hFG : ∀ k, 1 ≤ k →
         levelL1 (fun x => ZMod.stdAddChar (P x)) k ≤ ((2 : ℝ) ^ (2 * m ^ 2 * d)) ^ k :=
-      fun k _ => levelOneNorm_modLowDegree_le hm hr (hp ▸ hrp.le) hP k
+      fun k _ => levelOneNorm_modLowDegree_le hm hr (hp ▸ hrp) hP k
     have hnoise := smallBias_add_truncNoise_foolsPhase (p := p) (r := r) hrp (by positivity) hD hFG
     have hhyb := hybrid_truncMod_le (m := m) (p := p) (r := r) hp (by positivity) hX t D P hP
     have ht_le : (t : ℝ) * (1 / 2 : ℝ) ^ (K + 1 + Nat.clog 2 (t + 1)) ≤ (1 / 2 : ℝ) ^ (K + 1) := by
@@ -755,7 +765,7 @@ theorem modPolyPRG_foolsPhase (r m d n K : ℕ) (hm : 2 ≤ m) (hrp : r.Prime) (
             truncMod p r (u i) from funext fun _ => by
               rw [PMF.map_comp]
               rfl]
-        exact domain_reduction_foolsPhase (m := m) (p := p) (r := r) hm rfl hdom
+        exact domain_reduction_foolsPhase (m := m) (p := p) (r := r) rfl hdom.le
           (isModSmallBias_smallBiasModGen r n (K + 1))
           (fun Q hQ => ih (prgMeasure p m) (by
             simp only [← hM, prgMeasure, p, lt_self_iff_false, ↓reduceIte, add_zero, hdom]
@@ -785,7 +795,7 @@ theorem modPolyPRG_foolsPhase (r m d n K : ℕ) (hm : 2 ≤ m) (hrp : r.Prime) (
               simp only [modBindAdd, PMF.pure_map, add_zero, PMF.bind_pure]]
           have : Subsingleton (ZMod m') :=
             Fintype.card_le_one_iff_subsingleton.1 ((ZMod.card m').le.trans hm')
-          exact modulus_reduction_foolsPhase (m := m) (p := m.minFac) (m' := m') hm rfl hmp
+          exact modulus_reduction_foolsPhase (m := m) (p := m.minFac) (m' := m') rfl hmp
             (fun R _ => by
               simpa only [show ∀ x, R x = 0 from fun x => Subsingleton.elim _ 0] using
                 FoolsPhase.const (PMF.pure 0) (by positivity) (ZMod.stdAddChar (0 : ZMod m')))
@@ -809,7 +819,7 @@ theorem modPolyPRG_foolsPhase (r m d n K : ℕ) (hm : 2 ≤ m) (hrp : r.Prime) (
               (g₁ := fun s => ∑ j : Fin d, smallBiasModGen m.minFac n K' (blocksEquiv s j))
               (g₂ := genY),
             map_sum_blocksEquiv]
-          exact modulus_reduction_foolsPhase (m := m) (p := m.minFac) (m' := m') hm rfl hmp
+          exact modulus_reduction_foolsPhase (m := m) (p := m.minFac) (m' := m') rfl hmp
             (fun R hR => ih (prgMeasure m.minFac m') (by
               have hr2 : 2 ≤ m.minFac := hrp.two_le
               have : 2 * m' + 1 < 2 * m := by nlinarith

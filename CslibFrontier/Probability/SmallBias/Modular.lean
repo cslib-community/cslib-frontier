@@ -150,10 +150,10 @@ theorem isFieldSmallBias_iff_isModSmallBias {ι : Type*} [Fintype ι] [Decidable
     simpa only [zmodPiChar_apply] using h α hα
 
 /-- Transporting an `ε`-biased distribution over `ι → F` along a `ZMod p`-linear coordinate
-equivalence `eF : F ≃ₗ[ZMod p] (Fin s → ZMod p)` yields an `ε`-biased distribution on
+equivalence `eF : F ≃ₗ[ZMod p] (Fin s → ZMod p)` (`p ≠ 0`) yields an `ε`-biased distribution on
 `ι × Fin s → ZMod p`. -/
 theorem isModSmallBias_map_basis {ι F : Type*} [Fintype ι] [DecidableEq ι] [Field F] [Fintype F]
-    {p s : ℕ} [Fact p.Prime] [Algebra (ZMod p) F]
+    {p s : ℕ} [NeZero p] [Algebra (ZMod p) F]
     (eF : F ≃ₗ[ZMod p] (Fin s → ZMod p))
     {ε : ℝ} {D : PMF (ι → F)} (hD : IsFieldSmallBias F ε D) :
     IsModSmallBias p ε (D.map fun x (ij : ι × Fin s) => eF (x ij.1) ij.2) := by
@@ -332,7 +332,7 @@ private theorem modBindAdd_foolsPhase_of_shift {ι : Type*} [Fintype ι] [Decida
 /-- Autocorrelation step of Viola's lemma over `ℂ` for any shift- and derivative-closed class. -/
 private theorem viola_sq_autocorrelation_complex {ι : Type*} [Fintype ι] [DecidableEq ι]
     {p : ℕ} [NeZero p] {Z Y : PMF (ι → ZMod p)} {lam η : ℝ} (hZ : IsModSmallBias p lam Z)
-    {F : (ι → ZMod p) → ℂ} (hF1 : ∀ x, ‖F x‖ = 1)
+    {F : (ι → ZMod p) → ℂ} (hF1 : ∀ x, ‖F x‖ ≤ 1)
     (hY : ∀ z₁ z₂ : ι → ZMod p, FoolsPhase Y η (fun y => F (z₁ + y) * star (F (z₂ + y)))) :
     ‖∑ w : ι → ZMod p, ((modBindAdd Z Y w).toReal : ℂ) * F w‖ ^ 2 ≤
       ‖(Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ u : ι → ZMod p, F u‖ ^ 2 + lam ^ 2 + η := by
@@ -418,10 +418,11 @@ private theorem viola_sq_autocorrelation_complex {ι : Type*} [Fintype ι] [Deci
             rw [Finset.sum_mul]
             exact sum_le_sum fun α hα => mul_le_mul_of_nonneg_left
               (pow_le_pow_left₀ (norm_nonneg _) (hZ α (mem_erase.1 hα).1) 2) (sq_nonneg _)
-        _ ≤ 1 * lam ^ 2 := mul_le_mul_of_nonneg_right
+        _ ≤ lam ^ 2 := mul_le_of_le_one_left (sq_nonneg _)
             ((Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans
-              (by rw [sum_norm_sq_fourierCoeff_zmodPiChar]; simp [hF1])) (sq_nonneg _)
-        _ = lam ^ 2 := one_mul _
+              ((sum_norm_sq_fourierCoeff_zmodPiChar F).trans_le
+                ((Finset.expect_le_expect fun x _ => pow_le_one₀ (norm_nonneg _) (hF1 x)).trans_eq
+                  (Finset.expect_const univ_nonempty (1 : ℝ)))))
     linarith
   linarith [hcs, hreal_eq, hspec_eq, hdiff_le, hparseval_ub]
 
@@ -506,11 +507,12 @@ private theorem exists_mem_zero_of_deriv {G : Type*} [AddZeroClass G] :
         _ (hderiv (Fin.last d) F (by simpa only [Fin.succ_last] using hF) 0)
 
 /-- **Generalized Viola lemma for derivative-graded classes over `ι → ZMod p`**:
-if `Y` `(16 * lam)`-fools `ℱ 0` and `S : Fin d → PMF (ι → ZMod p)` are `lam`-biased, then
-`modBindAdd (modSumDist S) Y` `(16 * lam ^ ((1 / 2) ^ d))`-fools `ℱ d`. -/
+if every function in `ℱ t` satisfies `‖F x‖ ≤ 1`, `Y` `(16 * lam)`-fools `ℱ 0`, and
+`S : Fin d → PMF (ι → ZMod p)` are `lam`-biased, then `modBindAdd (modSumDist S) Y`
+`(16 * lam ^ ((1 / 2) ^ d))`-fools `ℱ d`. -/
 theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p] :
     ∀ (d : ℕ) (ℱ : Fin (d + 1) → Set ((ι → ZMod p) → ℂ)),
-      (∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ = 1) →
+      (∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ ≤ 1) →
       (∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ z, (fun x => F (z + x)) ∈ ℱ t) →
       (∀ (t : Fin d) (F : (ι → ZMod p) → ℂ), F ∈ ℱ t.succ → ∀ y,
         (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc) →
@@ -520,12 +522,8 @@ theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : �
         ∀ F ∈ ℱ (Fin.last d), FoolsPhase (modBindAdd (modSumDist S) Y)
           (16 * lam ^ ((1 / 2 : ℝ) ^ d)) F
   | 0, ℱ, _, _, _, Y, S, _, hY, _, F, hF => by
-    have hbind : modBindAdd (modSumDist S) Y = Y := by
-      rw [modSumDist_zero, modBindAdd, PMF.pure_bind]
-      simp only [zero_add]
-      exact PMF.map_id Y
-    rw [hbind, pow_zero, Real.rpow_one]
-    exact hY F hF
+    simp only [modSumDist_zero, modBindAdd, PMF.pure_bind, zero_add, pow_zero, Real.rpow_one]
+    simpa only [show PMF.map (fun x => x) Y = Y from PMF.map_id Y] using hY F hF
   | d + 1, ℱ, hnorm, hshift, hderiv, Y, S, lam, hY, hS, F, hF => by
     obtain ⟨F₀, hF₀⟩ := exists_mem_zero_of_deriv ℱ hderiv F hF
     have hlam0 : 0 ≤ lam := by
@@ -564,10 +562,10 @@ theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : �
       exact viola_combine_complex hlam0 (by positivity) hlamρ hsq hprod
     · push Not at hlam1
       have h1 := norm_sum_toReal_mul_le (modBindAdd (modSumDist S) Y) F
-        fun x => (hnorm (Fin.last (d + 1)) F hF x).le
+        (hnorm (Fin.last (d + 1)) F hF)
       have h2 : ‖(Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x : ι → ZMod p, F x‖ ≤ 1 := by
         rw [← sum_uniformOfFintype_mul_complex]
-        exact norm_sum_toReal_mul_le _ F fun x => (hnorm (Fin.last (d + 1)) F hF x).le
+        exact norm_sum_toReal_mul_le _ F (hnorm (Fin.last (d + 1)) F hF)
       have hrpow : (1 : ℝ) ≤ lam ^ ((1 / 2 : ℝ) ^ (d + 1)) :=
         Real.one_le_rpow hlam1.le (by positivity)
       rw [FoolsPhase]
