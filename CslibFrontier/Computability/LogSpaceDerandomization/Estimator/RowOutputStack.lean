@@ -848,7 +848,7 @@ theorem system_singlePort_context {m : ℕ} (p : EstimatorParams) (rounds l N ra
         origin.place + coefficient * i.rank + reserve ≤ cap a →
         q.place + coefficient * ctx.rankAt tier + reserve ≤ cap a := by
   intro frames entry ctx
-  obtain ⟨r, child, origin, hrow, howner, hcall, ordinal, installed, read, hprecision⟩ :=
+  obtain ⟨r, child, origin, hrow, howner, hcall, ordinal, _, installed, read, hprecision⟩ :=
     Parameters.singlePortOperand_spec p rounds l N rate selected valid
   have hctx : ctx = ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩ := by
     change rowContext ((sys).par ((.inl (.inr (.inl none)), frames ++ waiting), a)).2 = _
@@ -858,7 +858,11 @@ theorem system_singlePort_context {m : ℕ} (p : EstimatorParams) (rounds l N ra
   refine ⟨r, child, origin, hrow, howner, hcall, ordinal, hctx, read, ?_⟩
   intro tier coefficient reserve hc hroom
   rw [hctx]
-  exact (Nat.add_le_add_right (hprecision tier coefficient hc) reserve).trans hroom
+  have room : 0 + 20 ≤ coefficient * r.slack := by
+    change 20 ≤ coefficient * r.query.slack
+    exact hc.trans (Nat.le_mul_of_pos_right _ r.query.slack_pos)
+  simpa only [Nat.zero_add] using
+    (Nat.add_le_add_right ((hprecision tier).2 coefficient 0 room) reserve).trans hroom
 
 /-- Enter the ordinary row-output controller at the port selected by a copy
 value read. Its parameters come from the copy's child scope, including the
@@ -4448,6 +4452,124 @@ local notation "dispatcher" =>
 
 variable {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
   {T : ProcSystem ea ep' eq' eb es}
+
+private theorem forwarded_operand_frame_charge (outer : (dispatcher).Forwarding T)
+    (ordinary : Q)
+    (z : ((dispatcher).proc
+      (operandKind P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion)).Z)
+    (empty : (((dispatcher).proc
+      (operandKind P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion)).enc
+        z).length = 0) :
+    let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+    (T.encFrame (outer.frame (.inl ordinary, some ⟨tag, z⟩))).length + 1 ≤
+      2 * outer.factor * (eq ordinary).length +
+        outer.factor * (2 * Nat.card (dispatcher).κ + 6) := by
+  intro tag
+  have bound := outer.charge (.inl ordinary, some ⟨tag, z⟩)
+  let _ := (dispatcher).finite
+  rw [ProcSystem.length_encFrame_some, empty] at bound
+  have htag := (length_encFinite_lt tag).le
+  have hlen : (encCall eq (.inl ordinary)).length = (eq ordinary).length + 1 := rfl
+  rw [hlen] at bound
+  refine bound.trans ?_
+  rw [show 2 * outer.factor * (eq ordinary).length +
+    outer.factor * (2 * Nat.card (dispatcher).κ + 6) =
+      outer.factor * (2 * (eq ordinary).length + (2 * Nat.card (dispatcher).κ + 6)) by ring]
+  exact Nat.mul_le_mul_left _ (by omega)
+
+private theorem singlePort_request_length {r : Row m} {port : SinglePortOperand}
+    (index : port.descriptor < descCount m l N r.slack) (ordinal : port.ordinal < N) :
+    let A := 80 * l + 2 * N + kindCount m + 2
+    (encCall eq (.inr (.inr (ScopedPort.ofOperand port)))).length ≤
+      (4 * A + 2 * N + 16) * r.slack := by
+  intro A
+  have hd : 0 < r.slack := r.query.slack_pos
+  have hdesc : (encNat port.descriptor).length ≤ A * r.slack + A :=
+    length_encNat_le_of_lt_two_pow (index.trans_le (descCount_le m l N r.slack))
+  have hport : (encNat port.ordinal).length ≤ N :=
+    (length_encNat_le_self _).trans ordinal.le
+  have hA := Nat.le_mul_of_pos_right A hd
+  have hn := Nat.le_mul_of_pos_right N hd
+  simp only [encCall, encSum_inr, List.length_cons, ScopedPort.ofOperand, encScopedPort_apply,
+    length_encPair, encOption_none, List.length_nil]
+  simp only [Nat.add_mul, Nat.mul_assoc]
+  omega
+
+/-- The selected single-port edge pays for the actual translated dispatcher
+frame and reserves the child's translated entry word. The caller's incoming
+request credit covers the dispatcher request, while the row rank pays for
+the compact child address and digit lookahead. -/
+theorem forwarded_singlePort_charge (outer : (dispatcher).Forwarding T) (hN : 0 < N) :
+    ∃ C : ℕ, ∀ {i : Parameters m K} {port : SinglePortOperand},
+      i.singlePortOperand p rounds l N rate = some port → i.forward.base.ValidGroup →
+      ∃ (r : Row m) (child : RowCallData m) (origin : ContributionStack.Call),
+        i.context.row = some r ∧ i.call = some origin ∧
+        let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
+        (port.scope K).foldr (fun req c => c.step p rounds N req) i.context = target ∧
+        (∃ offset, i.current.digitReplay = some (.inr offset) ∧
+          replayValuePlace origin.place offset = some port.place) ∧
+        ∀ (tier : Fin 2048) (coefficient : ℕ), C ≤ coefficient →
+          target.rankAt tier < i.rank ∧ ∀ (ordinary : Q),
+          let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic
+            copyEnabled motion
+          let proc := (dispatcher).proc tag
+          ∀ z, (proc.enc z).length = 0 →
+            let saved := outer.frame (.inl ordinary, some ⟨tag, z⟩)
+            let entry := outer.frame (.inr (.inr (ScopedPort.ofOperand port)), none)
+            (T.encFrame saved).length + 1 + ((T.encFrame entry).length + 1) +
+                (port.place + coefficient * target.rankAt tier) ≤
+              2 * outer.factor * (eq ordinary).length + (origin.place + coefficient * i.rank) := by
+  let A := 80 * l + 2 * N + kindCount m + 2
+  let D := 4 * A + 2 * N + 16
+  let H := 2 * Nat.card (dispatcher).κ + 6
+  refine ⟨outer.factor * (H + 2 * D + 3) + 20, fun {i port} selected valid => ?_⟩
+  obtain ⟨r, child, origin, row, own, call, ordinal, index, scope, replay, rank⟩ :=
+    Parameters.singlePortOperand_spec p rounds l N rate selected valid
+  refine ⟨r, child, origin, row, own, scope, replay, fun tier coefficient fits => ?_⟩
+  obtain ⟨drop, pay⟩ := rank tier
+  have hslack : 0 < r.slack := by
+    change 0 < r.query.slack
+    exact r.query.slack_pos
+  refine ⟨by omega, ?_⟩
+  intro ordinary tag proc z empty saved entry
+  have modPort : port.ordinal < N := by
+    rw [ordinal]
+    rw [Desc.singlePortCall_eq] at call
+    split at call
+    · rw [Desc.firstRowCall_port _ _ _ _ _ _ _ _ _ call]
+      exact Nat.mod_lt _ hN
+    · cases call
+  have size := singlePort_request_length (eq := eq) l N (r := r) index modPort
+  have hsave := forwarded_operand_frame_charge P layout p rounds l N rate arithmetic hArithmetic
+    copyEnabled motion outer ordinary z empty
+  have hentry : (T.encFrame entry).length + 1 ≤ outer.factor * ((2 * D + 3) * r.slack) := by
+    refine (outer.charge (.inr (.inr (ScopedPort.ofOperand port)), none)).trans ?_
+    apply Nat.mul_le_mul_left
+    simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil]
+    change _ ≤ D * r.slack at size
+    rw [Nat.add_mul, Nat.mul_assoc]
+    omega
+  let fee := outer.factor * (H + 2 * D + 3) * r.slack
+  have hfee : fee + 20 ≤ coefficient * r.slack := by
+    have := Nat.mul_le_mul_right r.slack fits
+    rw [Nat.add_mul] at this
+    change fee + 20 * r.slack ≤ _ at this
+    omega
+  have hcharge : (T.encFrame saved).length + 1 + ((T.encFrame entry).length + 1) ≤
+      2 * outer.factor * (eq ordinary).length + fee := by
+    have overhead : outer.factor * H + outer.factor * ((2 * D + 3) * r.slack) ≤ fee := by
+      calc
+        _ ≤ outer.factor * (H * r.slack) + outer.factor * ((2 * D + 3) * r.slack) :=
+          Nat.add_le_add_right
+            (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_right _ hslack)) _
+        _ = fee := by
+          dsimp only [fee]
+          ring
+    change (T.encFrame saved).length + 1 ≤
+      2 * outer.factor * (eq ordinary).length + outer.factor * H at hsave
+    omega
+  have hpay := pay coefficient fee hfee
+  omega
 
 /-- Realize an intercepted operand on the combined stack. The dispatcher
 forwards the selected child's digit and leaves the shared state unchanged.

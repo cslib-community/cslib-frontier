@@ -22393,6 +22393,7 @@ private theorem Parameters.singlePortOperand_scope (p : EstimatorParams) (rounds
         {p with roof := i.context.roof} r.task rounds N r.query.budget r.slack
         i.context.modulus r.environment = some child ∧
       child.clock + r.slack ≤ r.query.budget ∧ q.ordinal = child.port ∧
+      q.descriptor < descCount m l N r.slack ∧
       i.call.isSome = true ∧ operand i = some (true, q.place) ∧
       q.place ≤ i.selected.place + 20 ∧
       (q.scope K).foldr (fun req c => c.step p rounds N req) i.context =
@@ -22418,9 +22419,18 @@ private theorem Parameters.singlePortOperand_scope (p : EstimatorParams) (rounds
     · simp [op] at h
     · simp only [op] at h
       obtain ⟨child, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+      have limits := guard
       have hplace : place ≤ i.selected.place + 20 := by
         simp only [legalOperand, op, Option.any_some, Bool.and_eq_true] at guard
         exact of_decide_eq_true guard.2
+      have hindex : i.selected.descriptor < descCount m l N r.slack := by
+        simp only [legalOperand, op, Option.any_some, Bool.and_eq_true] at limits
+        have hcheck := limits.1.2
+        simp only [Row.acceptsContribution, Bool.and_eq_true] at hcheck
+        change i.selected.descriptor < descCount m l N r.query.slack
+        simpa only [Parameters.position, hrow] using
+          (of_decide_eq_true hcheck.1.2 :
+            i.position.operand < descCount m l N i.row.query.slack)
       let D := Desc.ofNat m N r.slack i.selected.descriptor
       let cfg : EstimatorParams := {p with roof := i.context.roof}
       have single := hc
@@ -22441,7 +22451,7 @@ private theorem Parameters.singlePortOperand_scope (p : EstimatorParams) (rounds
           rcases kind with h | h | h <;> simp [h]
         refine ⟨r, child, hr, single, D.firstRowCall_budget_add_slack_le
           cfg r.task rounds N r.query.budget r.slack i.context.modulus r.environment first,
-          rfl, present.2, rfl, hplace, ?_⟩
+          rfl, hindex, present.2, rfl, hplace, ?_⟩
         exact Context.step_firstOperand p rounds N i.selected.descriptor i.context .single
           hr hkind notProduct first
       · cases first
@@ -22958,8 +22968,8 @@ def Parameters.rank (i : Parameters m K) : ℕ :=
   i.forward.base.rankAt (routeTier m i.current)
 
 /-- A scoped operand installs the descriptor's lower row and inherits the caller's
-scratch bound at every child tier. The read can use the resulting precision even
-at the child's last group, where the local group slack is one. -/
+scratch bound at every child tier. The source group’s slack pays both the
+digit lookahead and an additional caller-supplied frame charge. -/
 theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate : ℕ)
     {i : Parameters m K} {q : SinglePortOperand}
     (h : i.singlePortOperand p rounds l N rate = some q) (hvalid : i.forward.base.ValidGroup) :
@@ -22969,21 +22979,24 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
         {p with roof := i.context.roof} r.task rounds N r.query.budget r.slack
         i.context.modulus r.environment = some child ∧
       q.ordinal = child.port ∧
+      q.descriptor < descCount m l N r.slack ∧
       let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
       (q.scope K).foldr (fun req c => c.step p rounds N req) i.context = target ∧
       (∃ offset, i.current.digitReplay = some (.inr offset) ∧
         replayValuePlace origin.place offset = some q.place) ∧
-      ∀ (tier : Fin 2048) (coefficient : ℕ), 20 ≤ coefficient →
-        q.place + coefficient * target.rankAt tier ≤ origin.place + coefficient * i.rank := by
-  obtain ⟨r, child, hr, hc, hclock, hport, present, decoded, hp, installed⟩ :=
+      ∀ tier : Fin 2048, r.slack + target.rankAt tier ≤ i.rank ∧
+        ∀ coefficient fee : ℕ, fee + 20 ≤ coefficient * r.slack →
+          fee + (q.place + coefficient * target.rankAt tier) ≤
+            origin.place + coefficient * i.rank := by
+  obtain ⟨r, child, hr, hc, hclock, hport, inRange, present, decoded, hp, installed⟩ :=
     Parameters.singlePortOperand_scope p rounds l N rate h
   obtain ⟨origin, horigin⟩ := Option.isSome_iff_exists.mp present
-  refine ⟨r, child, origin, hr, horigin, hc, hport, installed,
+  refine ⟨r, child, origin, hr, horigin, hc, hport, inRange, installed,
     valuePlace_replay horigin decoded, ?_⟩
   have hq : i.context.query = some r.query := congrArg (Option.map Row.query) hr
   obtain ⟨base, hb, hbudget, hgroup⟩ := i.forward.query_base hq
   have hg := hvalid base (Option.mem_def.mpr hb)
-  intro tier coeff hcoeff
+  intro tier
   have ht : (Row.ofCall child).query.producingGroup <
       groups (Row.ofCall child).query.budget := by
     simp [Row.ofCall, groups]
@@ -23003,14 +23016,14 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
       rw [hslack]
       change child.clock + r.slack ≤ base.query.budget
       rwa [hbudget]))
-  change q.place + coeff * target.rankAt tier ≤ origin.place + coeff * i.rank
-  rw [hparent, hchild]
-  refine RowCallLevel.place_add_rank_le hdrop ?_
-  have hpos := r.query.slack_pos
-  have hcharge : 20 ≤ coeff * parentLevel.slack :=
-    hcoeff.trans (Nat.le_mul_of_pos_right _ (by rw [hslack]; exact hpos))
-  simpa only [Parameters.selected, horigin, Option.getD_some] using
-    hp.trans (Nat.add_le_add_left hcharge i.selected.place)
+  have decrease : r.slack + target.rankAt tier ≤ i.rank := by
+    rw [hparent, hchild, ← hslack]
+    exact hdrop
+  refine ⟨decrease, fun coefficient fee hfee => ?_⟩
+  have lookahead : q.place ≤ origin.place + 20 := by
+    simpa only [Parameters.selected, horigin, Option.getD_some] using hp
+  have moved : fee + q.place ≤ origin.place + coefficient * r.slack := by omega
+  simpa only [Nat.add_assoc] using RowCallLevel.place_add_rank_le decrease moved
 
 private theorem Parameters.sameGroup_drop {parent child : Parameters m K}
     {base : Row m} {q : KeptVisitInput} (hb : parent.forward.base.row = some base)

@@ -398,7 +398,7 @@ example :
     read D true = some picked ∧ read { D with right := 1 } true = none ∧
       read D false = none ∧
       (target.query = some ⟨1, 0, 1⟩ ∧ ∀ tier : Fin 2048,
-        40 + 20 * target.rankAt tier ≤ 42 + 20 * (input D true).rank) ∧
+        8 + (40 + 20 * target.rankAt tier) ≤ 42 + 20 * (input D true).rank) ∧
       k.raw.RunsTo (read D true) digits (k.start (read D true), none) 5 (toDig 1, 5) ∧
       k.raw.RunsTo (read D false) digits (k.start (read D false), none) 5 (zeroDig, 5) := by
   intro τ p root D input read picked expr k digits target
@@ -411,7 +411,7 @@ example :
       have eq : r = ⟨τ, env, ⟨3, 0, 0⟩⟩ := Option.some.inj hr.symm
       subst r
       decide
-    obtain ⟨r, child, origin, row, owner, call, ordinal, scope, _, precision⟩ :=
+    obtain ⟨r, child, origin, row, owner, call, ordinal, _, scope, _, precision⟩ :=
       Parameters.singlePortOperand_spec p 3 0 2 32 resolved valid
     have targetEq : target = ⟨5, p.roof, some (Row.ofCall child)⟩ := scope
     rw [targetEq]
@@ -432,7 +432,9 @@ example :
     · intro tier
       have eq : origin = ⟨0, D.toNat 2 2, 42⟩ := Option.some.inj owner.symm
       subst origin
-      exact precision tier 20 le_rfl
+      have rowEq : r = ⟨τ, env, ⟨3, 0, 0⟩⟩ := Option.some.inj row.symm
+      subst r
+      exact (precision tier).2 20 8 (by decide)
   · rw [good]
     exact RowOutputStack.singlePortOutputProc_runsTo expr 3 (some picked) digits 5
       (fun _ => toDig 1) (fun q eq => by cases eq; rfl)
