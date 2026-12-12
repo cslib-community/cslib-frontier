@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KLocality
-import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Data.Sum.Basic
-import Mathlib.Logic.Equiv.Prod
-import Mathlib.Logic.Equiv.Sum
 
 /-!
 # Conditioning and independent blocks in localization complexity
@@ -38,7 +34,9 @@ local lifts can share an interaction order and use disjoint hidden registers.
 * `localizationComplexity_independent_bounds` bounds the cost of a product between
   the maximum and the sum of the two costs.
 
-We use the hidden-bit convention of [Schlesinger and Grochow][SchlesingerGrochow2026].
+## References
+
+* We use the hidden-bit convention of [Schlesinger and Grochow][SchlesingerGrochow2026].
 -/
 
 public section
@@ -52,37 +50,63 @@ variable {ι κ : Type*} {k : ℕ} {p : PMF (ι → Bool)} {q : PMF (κ → Bool
 
 /-- Draw the first block from `p`, then draw the second block according to `g`
 given the first. Constant kernels give independent blocks. -/
-noncomputable def bindBlocks (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
+@[expose] noncomputable def bindBlocks (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
     PMF ((ι ⊕ κ) → Bool) :=
   p.bind fun x => (g x).map (Sum.elim x)
 
-private theorem bindBlocks_map (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
+/-- Reinterpreting sum-indexed bit strings as pairs turns `bindBlocks p g` into the paired
+kernel distribution `p.bind fun a => (g a).map (a, ·)`. -/
+theorem map_sumArrowEquivProdArrow_bindBlocks (p : PMF (ι → Bool))
+    (g : (ι → Bool) → PMF (κ → Bool)) :
     (bindBlocks p g).map (Equiv.sumArrowEquivProdArrow ι κ Bool) =
       p.bind fun a => (g a).map (a, ·) := by
   simp only [bindBlocks, PMF.map_bind, PMF.map_comp]
   rfl
 
-private theorem bindBlocks_inl (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
+/-- Point masses of `bindBlocks p g` factor into the first-block mass and the conditional
+second-block mass. -/
+theorem bindBlocks_apply (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool))
+    (z : (ι ⊕ κ) → Bool) :
+    bindBlocks p g z = p (z ∘ Sum.inl) * g (z ∘ Sum.inl) (z ∘ Sum.inr) := by
+  rw [← map_apply_of_injective _ (Equiv.sumArrowEquivProdArrow ι κ Bool).injective,
+    map_sumArrowEquivProdArrow_bindBlocks, bind_map_prodMk_apply]
+  rfl
+
+/-- The first-block marginal of `bindBlocks p g` is `p`. -/
+theorem map_inl_bindBlocks (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
     (bindBlocks p g).map (fun z => z ∘ Sum.inl) = p := by
-  have h := congrArg (PMF.map Prod.fst) (bindBlocks_map p g)
+  have h := congrArg (PMF.map Prod.fst) (map_sumArrowEquivProdArrow_bindBlocks p g)
   rw [PMF.map_comp, map_fst_bind_pair] at h
   exact h
 
-private theorem bindBlocks_eq_of_map {r : PMF ((ι ⊕ κ) → Bool)} :
-    bindBlocks ((r.map (Equiv.sumArrowEquivProdArrow ι κ Bool)).map Prod.fst)
+/-- The second-block marginal of `bindBlocks p g` is the mixture `p.bind g`. -/
+theorem map_inr_bindBlocks (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
+    (bindBlocks p g).map (fun z => z ∘ Sum.inr) = p.bind g := by
+  simp only [bindBlocks, PMF.map_bind, PMF.map_comp]
+  change (p.bind fun x => (g x).map id) = p.bind g
+  simp only [PMF.map_id]
+
+/-- Every distribution on a disjoint union of coordinate blocks disintegrates as `bindBlocks`
+of its first-block marginal and its conditional second-block kernel. -/
+theorem bindBlocks_conditionalSnd (r : PMF ((ι ⊕ κ) → Bool)) :
+    bindBlocks (r.map fun z => z ∘ Sum.inl)
       (conditionalSnd (r.map (Equiv.sumArrowEquivProdArrow ι κ Bool))) = r := by
   apply Cslib.Probability.PMF.map_injective (Equiv.sumArrowEquivProdArrow ι κ Bool).injective
-  rw [bindBlocks_map, bind_conditionalSnd]
+  have hf : r.map (fun z => z ∘ Sum.inl) =
+      (r.map (Equiv.sumArrowEquivProdArrow ι κ Bool)).map Prod.fst := by
+    rw [PMF.map_comp]
+    rfl
+  rw [map_sumArrowEquivProdArrow_bindBlocks, hf, bind_conditionalSnd]
 
 private theorem bindBlocks_congr {p' : PMF (ι → Bool)} {g' : (ι → Bool) → PMF (κ → Bool)}
     (h : bindBlocks p g = bindBlocks p' g') {x : ι → Bool} (hx : x ∈ p'.support) :
     x ∈ p.support ∧ g x = g' x := by
   have hp : p = p' := by
-    rw [← bindBlocks_inl p g, h, bindBlocks_inl]
+    rw [← map_inl_bindBlocks p g, h, map_inl_bindBlocks]
   subst p'
   refine ⟨hx, ?_⟩
   have he := congrArg (PMF.map (Equiv.sumArrowEquivProdArrow ι κ Bool)) h
-  rw [bindBlocks_map, bindBlocks_map] at he
+  rw [map_sumArrowEquivProdArrow_bindBlocks, map_sumArrowEquivProdArrow_bindBlocks] at he
   rw [← conditionalSnd_bind_pair p g x hx, he, conditionalSnd_bind_pair p g' x hx]
 
 private theorem sameMarginals_bindBlocks {f : (ι → Bool) → PMF (κ → Bool)}
@@ -118,19 +142,13 @@ private theorem sameMarginals_of_singletons (hk : k ≤ 1) {u v : PMF (ι → Bo
     exact congrArg x j.property
   rw [he, ← PMF.map_comp, ← PMF.map_comp, h i (by simpa using hs)]
 
-private theorem bindBlocks_inr (v : PMF (ι → Bool)) (w : PMF (κ → Bool)) :
-    (bindBlocks v fun _ => w).map (fun z => z ∘ Sum.inr) = w := by
-  simp only [bindBlocks, PMF.map_bind, PMF.map_comp]
-  change (v.bind fun _ => w.map id) = w
-  rw [PMF.bind_const, PMF.map_id]
-
 variable [Finite ι] [Finite κ]
 
 private theorem entropy_bindBlocks [Fintype ι] [DecidableEq ι]
     (p : PMF (ι → Bool)) (g : (ι → Bool) → PMF (κ → Bool)) :
     entropy (bindBlocks p g) = entropy p + ∑ x, (p x).toReal * entropy (g x) := by
   rw [← entropy_map_of_injective _ (Equiv.sumArrowEquivProdArrow ι κ Bool).injective,
-    bindBlocks_map, entropy_bind_pair]
+    map_sumArrowEquivProdArrow_bindBlocks, entropy_bind_pair]
 
 /-- Conditioning a local law on a supported first block preserves locality on the
 remaining coordinates. Nothing is asserted on zero-probability slices. -/
@@ -167,13 +185,13 @@ private theorem cost_of_lift {H : Type} [Finite H] {r : PMF (((ι ⊕ κ) ⊕ H)
   let r' := r.map fun z => z ∘ e
   let P := r'.map (Equiv.sumArrowEquivProdArrow ι (κ ⊕ H) Bool)
   let f := conditionalSnd P
-  have heq : bindBlocks (P.map Prod.fst) f = r' := bindBlocks_eq_of_map
-  have hl : IsKLocal k (bindBlocks (P.map Prod.fst) f) := heq.symm ▸ hr.reindex e
+  have heq : bindBlocks (r'.map fun z => z ∘ Sum.inl) f = r' := bindBlocks_conditionalSnd r'
+  have hl : IsKLocal k (bindBlocks (r'.map fun z => z ∘ Sum.inl) f) := heq.symm ▸ hr.reindex e
   let read (z : (ι ⊕ κ ⊕ H) → Bool) (i : ι ⊕ κ) := z (e.symm (Sum.inl i))
-  have hv : bindBlocks (P.map Prod.fst) (fun a => (f a).map fun z => z ∘ Sum.inl) =
+  have hv : bindBlocks (r'.map fun z => z ∘ Sum.inl) (fun a => (f a).map fun z => z ∘ Sum.inl) =
       bindBlocks p g := by
     calc
-      _ = (bindBlocks (P.map Prod.fst) f).map read := by
+      _ = (bindBlocks (r'.map fun z => z ∘ Sum.inl) f).map read := by
         simp only [bindBlocks, PMF.map_bind, PMF.map_comp]
         congr 1
         funext a
@@ -213,7 +231,7 @@ private theorem entropy_split_le (r : PMF ((ι ⊕ κ) → Bool)) :
 private theorem entropy_independent (v : PMF (ι → Bool)) (w : PMF (κ → Bool)) :
     entropy (bindBlocks v fun _ => w) = entropy v + entropy w := by
   rw [← entropy_map_of_injective (bindBlocks v _) (Equiv.sumArrowEquivProdArrow ι κ Bool).injective,
-    bindBlocks_map, entropy_prod]
+    map_sumArrowEquivProdArrow_bindBlocks, entropy_prod]
 
 /-- At orders zero and one, forgetting a whole block preserves locality. An
 independent replacement preserves all allowed observations at these orders. -/
@@ -227,10 +245,11 @@ theorem IsKLocal.map_inl_of_le_one (hk : k ≤ 1) {r : PMF ((ι ⊕ κ) → Bool
     · have h := hv.map_eq (f := fun x => x i) (s := {i}) (by simpa using hi)
         (fun _ _ h => h i (Set.mem_singleton i))
       rw [PMF.map_comp] at h
-      have he := congrArg (PMF.map (fun x => x i)) (bindBlocks_inl v (fun _ => w))
+      have he := congrArg (PMF.map (fun x => x i)) (map_inl_bindBlocks v (fun _ => w))
       rw [PMF.map_comp] at he
       exact h.trans he.symm
-    have he' := congrArg (PMF.map (fun x => x i)) (bindBlocks_inr v w)
+    have he' := congrArg (PMF.map (fun x => x i)) (map_inr_bindBlocks v (fun _ => w))
+    rw [PMF.bind_const] at he'
     unfold w at he'
     rw [PMF.map_comp, PMF.map_comp] at he'
     exact he'.symm
@@ -259,8 +278,8 @@ theorem IsKLocal.independentBlocks (hp : IsKLocal k p) (hq : IsKLocal k q) :
   intro r h
   have hl := h.comp Sum.inl
   have hr := h.comp Sum.inr
-  rw [bindBlocks_inl] at hl
-  rw [bindBlocks_inr] at hr
+  rw [map_inl_bindBlocks] at hl
+  rw [map_inr_bindBlocks, PMF.bind_const] at hr
   rw [entropy_independent]
   exact (entropy_split_le r).trans (add_le_add (hp _ hl) (hq _ hr))
 
