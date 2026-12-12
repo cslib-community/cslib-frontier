@@ -62,13 +62,13 @@ quadratic `m²` (`2 log₂ m` depth) Khrapchenko and spectral-adversary ceiling 
    * for every surjective `f : BooleanFunction m` and every `2 * log (2 * m) ≤ 2 ^ s`,
      `D(f) / 4 + (1 - δ / 2) * D(parity (2 ^ s))`
      `≤ D(f ⋄ parity (2 ^ s)) + (2 - δ) * log₂(log(2m)) + C`;
-   * for all sufficiently large `m`, an explicit Shannon-hard `f` (`2 ^ m < 3 * m * L(f)` and
+   * for all sufficiently large `m`, there exists a Shannon-hard `f` (`2 ^ m < 3 * m * L(f)` and
      `m ≤ D(f) + ⌈log₂(3 * m)⌉`) achieving coefficient `1` on `D(f)` and `1 - δ / 2` on
      `D(parity (2 ^ s))` up to `2 * log₂ m + (2 - δ) * log₂(log(2m)) + C` slack.
 
 **Scope note.** These results are original clean-room compositions of existing shrinkage engines
 for inner `parity k` in the block-size regime `k ≥ 2 * log (2 * m)` (Håstad) / `2 * m ≤ 2 ^ r`
-with `r ≤ k` (Paterson–Zwick). The full Karchmer–Raz–Wigderson conjecture (`KRWConjecture`,
+(Paterson–Zwick). The full Karchmer–Raz–Wigderson conjecture (`KRWConjecture`,
 `WeakKRWConjecture`) for arbitrary inner functions `g` or `o(1)` slack remains open.
 
 ## Main results
@@ -234,16 +234,20 @@ private theorem one_le_formulaSize_of_surjective {m : ℕ} {f : BooleanFunction 
   exact Bool.noConfusion heq
 
 /-- **Pure-`ℕ` Paterson–Zwick parity-block leaf-size composition (`Γ = 25 / 16`)**: for any
-Boolean function `f : BooleanFunction m` and any block size `k ≥ r` with `2 * m ≤ 2 ^ r`,
+Boolean function `f : BooleanFunction m` and any `k, r : ℕ` with `2 * m ≤ 2 ^ r`,
 `(175 * L(f) - 126) ^ 16 * k ^ 25 ≤ (400 * L(f ⋄ parity k)) ^ 16 * r ^ 25`. -/
 theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
-    {m k r : ℕ} (hrk : r ≤ k) (hmr : 2 * m ≤ 2 ^ r)
+    {m k r : ℕ} (hmr : 2 * m ≤ 2 ^ r)
     (f : BooleanFunction m) :
     (175 * formulaSize f - 126) ^ 16 * k ^ 25 ≤
       (400 * formulaSize (f ⋄ parity k)) ^ 16 * r ^ 25 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · have hcomp : (Formula.const (f Fin.elim0) : Formula signature 0).Computes interpretation f :=
-      fun x => by simp only [Formula.eval_const]; congr 1; funext i; exact Fin.elim0 i
+  · have hcomp : (Formula.const (f Fin.elim0) : Formula signature 0).Computes interpretation f := by
+      intro x
+      simp only [Formula.eval_const]
+      congr 1
+      funext i
+      exact Fin.elim0 i
     have h0 : formulaSize f = 0 :=
       Nat.eq_zero_of_le_zero ((formulaSize_le hcomp).trans (by simp))
     simp [h0]
@@ -253,6 +257,20 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     rw [hrz] at hmr
     omega
   let ρ₀ : PartialAssignment (Fin (m * k)) := PartialAssignment.empty
+  have hfe : (f ⋄ parity k) ∘ ρ₀.fill = f ⋄ parity k := funext fun x => by
+    simp only [comp_apply, ρ₀, PartialAssignment.fill_empty]
+  rcases lt_or_ge k r with hkr | hrk
+  · rcases Nat.eq_zero_or_pos k with rfl | hk
+    · simp
+    have hfree_empty (j : Fin m) : (ρ₀.free ∩ BitString.blockBits k j).Nonempty :=
+      ⟨finProdFinEquiv (j, ⟨0, hk⟩), mem_inter.mpr
+        ⟨by rw [PartialAssignment.free_empty]; exact mem_univ _,
+          BitString.mem_blockBits.mpr (by simp)⟩⟩
+    have hproj : formulaSize f ≤ formulaSize (f ⋄ parity k) := by
+      have h := formulaSize_le_of_parityBlock_nonempty (f := f) hfree_empty
+      rwa [hfe] at h
+    have hL_le : 175 * formulaSize f - 126 ≤ 400 * formulaSize (f ⋄ parity k) := by omega
+    exact Nat.mul_le_mul (Nat.pow_le_pow_left hL_le 16) (Nat.pow_le_pow_left hkr.le 25)
   have hfree₀ : #ρ₀.free = m * k := by
     rw [PartialAssignment.free_empty, card_univ, Fintype.card_fin]
   have hmr1 : 1 ≤ m * r := Nat.mul_pos hm hr1
@@ -268,8 +286,6 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     exists_mem_formulaSize_sub_pow_sixteen_le (f ⋄ parity k) ρ₀ hmr1 hmrk (filter_subset _ _) hAcard
   have hproj : formulaSize f ≤ formulaSize ((f ⋄ parity k) ∘ ρ.fill) :=
     formulaSize_le_of_parityBlock_nonempty (mem_filter.1 hρA).2
-  have hfe : (f ⋄ parity k) ∘ ρ₀.fill = f ⋄ parity k := funext fun x => by
-    simp only [comp_apply, ρ₀, PartialAssignment.fill_empty]
   rw [hfree₀, hfe] at hshrink
   have hsub_le :
       (175 * formulaSize f - 126) ^ 16 ≤
@@ -284,18 +300,18 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     _ = (400 * formulaSize (f ⋄ parity k)) ^ 16 * r ^ 25 * m ^ 25 := by ring
 
 /-- **Pure-`ℕ` Paterson–Zwick depth composition (`Γ = 25 / 16`)**: for any surjective
-(non-constant) `f : BooleanFunction m` and any `r, s` with `r ≤ 2 ^ s` and `2 * m ≤ 2 ^ r`,
+(non-constant) `f : BooleanFunction m` and any `r, s` with `2 * m ≤ 2 ^ r`,
 `32 * ⌈log₂ L(f)⌉ + 25 * D(parity (2 ^ s)) ≤ 32 * D(f ⋄ parity (2 ^ s)) + 50 * ⌈log₂ r⌉ + 130`.
 The surjectivity hypothesis is necessary since constant `f` collapses `D(f ⋄ parity (2 ^ s))`
 to `0`. -/
 theorem pz_depth_le_blockCompose_parity_two_pow
-    {m s r : ℕ} (hrs : r ≤ 2 ^ s) (hmr : 2 * m ≤ 2 ^ r)
+    {m s r : ℕ} (hmr : 2 * m ≤ 2 ^ r)
     {f : BooleanFunction m} (hf : Surjective f) :
     32 * Nat.clog 2 (formulaSize f) + 25 * formulaDepth (parity (2 ^ s)) ≤
       32 * formulaDepth (f ⋄ parity (2 ^ s)) + 50 * Nat.clog 2 r + 130 := by
   have hL1 : 1 ≤ formulaSize f := one_le_formulaSize_of_surjective hf
   have h49 : 49 * formulaSize f ≤ 175 * formulaSize f - 126 := by omega
-  have hpz := formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity hrs hmr f
+  have hpz := formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 2 ^ s) hmr f
   have h400 : (400 : ℕ) ^ 16 ≤ 2 ^ 49 * 49 ^ 16 := by decide
   have hclean : (formulaSize f) ^ 16 * (2 ^ s) ^ 25 ≤
       2 ^ 49 * (formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := by
@@ -679,7 +695,7 @@ private theorem thirtysix_mul_le_two_pow {m : ℕ} (hm : 9 ≤ m) : 36 * m ≤ 2
 
 /-- **Shannon-hard Håstad depth composition (`WeakKRW` slope `1` and `1 - δ / 2`)**: for every
 `δ > 0`, there exist `C > 0` and `M₀` such that for every `m ≥ M₀`, there exists a Shannon-hard
-outer function `f : BooleanFunction m` (explicitly satisfying both `2 ^ m < 3 * m * L(f)` and
+outer function `f : BooleanFunction m` (satisfying both `2 ^ m < 3 * m * L(f)` and
 `m ≤ D(f) + ⌈log₂ (3 * m)⌉`, breaking the quadratic `m²` / `2 log₂ m` Khrapchenko and `ADV±`
 ceilings exponentially) such that for every `s : ℕ` with `2 * Real.log (2 * m) ≤ 2 ^ s`,
 `D(f) + (1 - δ / 2) * D(parity (2 ^ s))`

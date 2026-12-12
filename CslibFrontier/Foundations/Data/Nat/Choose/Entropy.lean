@@ -35,8 +35,10 @@ binomial expansion of `(p + (1 - p)) ^ n = 1` (`Cslib.choose_mul_pow_le_mode`).
 ## Main results
 
 * `Cslib.sum_choose_mul_pow_le_exp_mul_qaryEntropy`: the `q`-ary entropy bound.
-* `Cslib.sum_choose_le_exp_mul_binEntropy`: the binary entropy bound
-  `∑_{j ≤ r} C(n, j) ≤ exp (n h(α))` for `α ≤ 1 / 2`.
+* `Cslib.sum_choose_le_exp_mul_binEntropy`, `Cslib.sum_choose_lt_exp_mul_binEntropy`: the binary
+  entropy bound `∑_{j ≤ r} C(n, j) ≤ exp (n h(α))` for `α ≤ 1 / 2` (and strict for `0 < n, 0 < α`).
+* `Cslib.one_sub_pow_mul_pow_le_exp_neg_binEntropy`: Gibbs' inequality in multiplicative form,
+  `(1 - x) ^ (n - w) x ^ w ≤ exp (-n h(w / n))` for `w ≤ n` and `0 ≤ x ≤ 1`.
 * `Cslib.exp_mul_binEntropy_le_succ_mul_choose`: the lower bound
   `exp (n h(w / n)) ≤ (n + 1) C(n, w)`.
 * `Cslib.exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow`: the `q`-ary lower bound
@@ -153,6 +155,74 @@ theorem sum_choose_le_exp_mul_binEntropy {n r : ℕ} {α : ℝ} (hα₀ : 0 ≤ 
   have h := sum_choose_mul_pow_le_exp_mul_qaryEntropy (q := 2) le_rfl hα₀ (by norm_num [hα]) hr
   simpa only [qaryEntropy_two, Nat.cast_sum, Nat.cast_mul, Nat.reduceSub, one_pow, Nat.cast_one,
     mul_one] using h
+
+/-- **Strict binary entropy bound on the volume of a Hamming ball**: for `0 < n`, `0 < α ≤ 1 / 2`,
+and `r ≤ α n`, `∑_{j ≤ r} C(n, j) < exp (n h(α))`, because the omitted `j = n` term `α ^ n` of
+`(α + (1 - α)) ^ n = 1` is strictly positive. -/
+theorem sum_choose_lt_exp_mul_binEntropy {n r : ℕ} {α : ℝ} (hn0 : 0 < n) (hα₀ : 0 < α)
+    (hα : α ≤ 1 / 2) (hr : (r : ℝ) ≤ α * n) :
+    (∑ j ∈ range (r + 1), (n.choose j : ℝ)) < exp (n * binEntropy α) := by
+  have h1α : 0 < 1 - α := by linarith
+  have hrn : r < n := by cast_nlinarith
+  have hE : 0 < exp (n * binEntropy α) := exp_pos _
+  rw [← div_lt_one hE, Finset.sum_div]
+  refine lt_of_lt_of_eq ?_ (sum_choose_mul_pow_eq_one n α)
+  calc (∑ j ∈ range (r + 1), (n.choose j : ℝ) / exp (n * binEntropy α))
+      ≤ ∑ j ∈ range (r + 1), (n.choose j : ℝ) * α ^ j * (1 - α) ^ (n - j) := by
+        refine sum_le_sum fun j hj => ?_
+        have hjr : j ≤ r := Nat.lt_succ_iff.mp (mem_range.mp hj)
+        have key := pow_mul_exp_neg_mul_qaryEntropy_le (q := 2) le_rfl hα₀ (by norm_num [hα])
+          (hjr.trans hrn.le) (le_trans (by exact_mod_cast hjr) hr)
+        simp only [qaryEntropy_two, Nat.cast_ofNat, show (2 : ℝ) - 1 = 1 by norm_num, one_pow,
+          one_mul] at key
+        rw [div_eq_mul_inv, ← exp_neg, mul_assoc]
+        exact mul_le_mul_of_nonneg_left key (by positivity)
+    _ < ∑ j ∈ range (n + 1), (n.choose j : ℝ) * α ^ j * (1 - α) ^ (n - j) := by
+        refine sum_lt_sum_of_subset (range_subset_range.2 (by omega))
+          (mem_range.2 (Nat.lt_succ_self n)) (by rw [mem_range]; omega) ?_
+          (fun _ _ _ => by positivity)
+        simp only [Nat.choose_self, Nat.cast_one, one_mul, Nat.sub_self, pow_zero, mul_one]
+        positivity
+
+/-- **Gibbs' inequality in multiplicative form**: for `w ≤ n` and `0 ≤ x ≤ 1`,
+`(1 - x) ^ (n - w) * x ^ w ≤ exp (-n * binEntropy (w / n))`. -/
+theorem one_sub_pow_mul_pow_le_exp_neg_binEntropy {n w : ℕ} (hwn : w ≤ n) {x : ℝ}
+    (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    (1 - x) ^ (n - w) * x ^ w ≤ exp (-(n * binEntropy (w / n))) := by
+  rcases Nat.eq_zero_or_pos w with rfl | hw0
+  · simp only [Nat.sub_zero, pow_zero, mul_one, Nat.cast_zero, zero_div, binEntropy_zero, mul_zero,
+      neg_zero, exp_zero]
+    exact pow_le_one₀ (by linarith) (by linarith)
+  rcases hwn.eq_or_lt with rfl | hlt
+  · have hwne : (w : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hw0.ne'
+    simp only [Nat.sub_self, pow_zero, one_mul, div_self hwne, binEntropy_one, mul_zero, neg_zero,
+      exp_zero]
+    exact pow_le_one₀ hx0 hx1
+  rcases hx0.eq_or_lt with rfl | hx0
+  · simp [zero_pow hw0.ne', (exp_pos _).le]
+  rcases hx1.eq_or_lt with rfl | hx1
+  · simp [zero_pow (Nat.sub_pos_of_lt hlt).ne', (exp_pos _).le]
+  have h1x : 0 < 1 - x := by linarith
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 (hw0.trans hlt)
+  set ρ : ℝ := w / n
+  have hρ0 : 0 < ρ := div_pos (Nat.cast_pos.2 hw0) hn0
+  have hρ1 : ρ < 1 := (div_lt_one hn0).2 (by exact_mod_cast hlt)
+  have h1ρ : 0 < 1 - ρ := by linarith
+  have hgibbs : (1 - ρ) * log (1 - x) + ρ * log x ≤ -binEntropy ρ := by
+    have l1 := log_le_sub_one_of_pos (div_pos h1x h1ρ)
+    have l2 := log_le_sub_one_of_pos (div_pos hx0 hρ0)
+    rw [log_div h1x.ne' h1ρ.ne'] at l1
+    rw [log_div hx0.ne' hρ0.ne'] at l2
+    have hsum : (1 - ρ) * ((1 - x) / (1 - ρ) - 1) + ρ * (x / ρ - 1) = 0 := by
+      field_simp [h1ρ.ne', hρ0.ne']; ring
+    rw [binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog, negMulLog]
+    nlinarith [mul_le_mul_of_nonneg_left l1 h1ρ.le, mul_le_mul_of_nonneg_left l2 hρ0.le]
+  have hnw : ((n - w : ℕ) : ℝ) = n * (1 - ρ) := by
+    rw [Nat.cast_sub hwn]; dsimp only [ρ]; field_simp [hn0.ne']
+  have hw : (w : ℝ) = n * ρ := by dsimp only [ρ]; field_simp [hn0.ne']
+  rw [← log_le_log_iff (by positivity) (exp_pos _), log_mul (by positivity) (by positivity),
+    log_pow, log_pow, log_exp, hnw, hw]
+  nlinarith [mul_le_mul_of_nonneg_left hgibbs hn0.le]
 
 /-- **The entropy lower bound on a binomial coefficient**: for `w ≤ n`,
 `exp (n h(w / n)) ≤ (n + 1) C(n, w)`, where `h = Real.binEntropy` is the binary entropy in nats.

@@ -195,7 +195,7 @@ private theorem randThenGrow_execRCodeDist :
       .of_isRandFree (by decide) (hcont z hz)).congr_dist (PMF.bind_map ..) hT⟩
 
 example :
-    RCodeGrowFree (B := .exact) (r := 2) (.rand 1 1) ∧ ¬RCodeGrowFree growClearZero := by
+    (Resizable.RCode.rand (B := .exact) (r := 2) 1 1).IsGrowFree ∧ ¬growClearZero.IsGrowFree := by
   decide
 
 private theorem randThenGrow_codeExecDist :

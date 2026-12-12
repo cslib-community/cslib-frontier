@@ -91,7 +91,12 @@ namespace CslibFrontierTests.ScheduleRead
 
 open Turing.MultiTapeTM Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
--- `encWindowArgs`, `encSearchArgs`, and `encSearchState` preserve exact former tuple encodings.
+-- `encState`, `encWindowArgs`, `encSearchArgs`, and `encSearchState` preserve exact former tuple
+-- encodings.
+example (s : State) :
+    encState s = encProd encNat encNat (s.suffix, s.count) :=
+  rfl
+
 example (a : WindowArgs) :
     encWindowArgs a =
       encProd encNat (encProd encNat (encProd encNat encNat))

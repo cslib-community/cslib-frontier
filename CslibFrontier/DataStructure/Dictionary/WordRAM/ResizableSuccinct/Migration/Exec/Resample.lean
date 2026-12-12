@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
 public import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Computability.WordRAM.AddressSpace.BridgeRand
 
 /-!
 # Hash-Seed Resampling Wrapper and Post-Resample Metadata Initialization
@@ -26,6 +27,8 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM.AddressSpace (CodeExecDist codeExecDist_seq_of_extractSeed
+  execRCodeDist_to_codeExecDist liftRCode ofRData ofRData_bounded rDemonicExec_to_codeExecDist)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -218,6 +221,7 @@ theorem exec_setup_resample_finish
     {setupCode finishCleanCode : RCode .exact rResize} {x y_set : RData rResize}
     {P : QuotHashSeed U N_new → RData rResize → Prop}
     (hw : 0 < w) (hU : U < 2 ^ w) (hNU : N_new ≤ U)
+    (hx_b : x.Bounded w) (hrf_set : setupCode.IsRandFree) (hrf_fin : finishCleanCode.IsRandFree)
     (hex_set : RDemonicExec w peakF setupCode x steps_set (· = y_set))
     (hy_set_b : y_set.Bounded w) (hy_set_fr : y_set.frontier = peakF)
     (hfit_nm : Fits w (metaBase + offCompItems U w N_new))
@@ -242,12 +246,13 @@ theorem exec_setup_resample_finish
         P θ z ∧
         (5 + stepsClean) + inEpochPotential U w N_new base z ≤ finBound) :
     ∃ (zOf : QuotHashSeed U N_new → RData rResize) (T_all : ℝ≥0∞),
-      ExecRCodeDist w
-        (.seq setupCode <|
+      CodeExecDist w
+        (liftRCode (.seq setupCode <|
           .seq (resampleHashCode mHashBase (mNewHp ⟨3, by decide⟩) (mNewHp ⟨2, by decide⟩)
                  (mNewHp ⟨10, by decide⟩) mCur mIdx mK mOne mRes)
-               (.seq zeroResampleRegsCode finishCleanCode))
-        x ((PMF.uniformOfFintype (QuotHashSeed U N_new)).map zOf) T_all peakF ∧
+               (.seq zeroResampleRegsCode finishCleanCode)))
+        (ofRData w x) (fun _ => peakF) T_all
+        (((PMF.uniformOfFintype (QuotHashSeed U N_new)).map zOf).map (ofRData w)) ∧
       (∀ θ, P θ (zOf θ)) ∧
       T_all + (∑' θ, (PMF.uniformOfFintype (QuotHashSeed U N_new)) θ *
           (inEpochPotential U w N_new base (zOf θ) : ℝ≥0∞)) ≤
@@ -307,27 +312,24 @@ theorem exec_setup_resample_finish
       (hrs_supp _ (hyRep_supp θ)).2.2.1
       (hrs_supp _ (hyRep_supp θ)).2.2.2
   choose zOf stepsClean hfin_res using hfin_rep
-  have hfin_any : ∀ y_rs ∈ μ_rs.support,
-      ExecRCodeDist w (.seq zeroResampleRegsCode finishCleanCode) y_rs
-        (PMF.pure (zOf (extSeed y_rs))) ((5 + stepsClean (extSeed y_rs) : ℕ) : ℝ≥0∞) peakF := by
-    intro y_rs hy_rs
-    obtain ⟨hfr_y, hseed_y, hmem_y, hreg_y⟩ := hrs_supp y_rs hy_rs
-    obtain ⟨z₀, hz₀_def, hex_zr, _, _, _, _⟩ :=
-      zeroResampleRegsCode_exec hy_set_b hfr_y hy_set_fr.le
-        (qBits_le_of_le_pow hw hU.le) hc_lt hsw_le_fr hseed_y hmem_y hreg_y
-    exact ExecRCodeDist.of_demonicExec (hex_zr.seq_eq
-      ((hz₀_def.trans (hcanon_z₀ hy_rs (hyRep_supp _) (hyRep_seed _).symm)).symm ▸
-        (hfin_res (extSeed y_rs)).1))
-  have hex_tail := hex_rs.seq hfin_any
-  have hmu_eq : μ_rs.bind (fun y_rs => PMF.pure (zOf (extSeed y_rs))) =
-      (PMF.uniformOfFintype (QuotHashSeed U N_new)).map zOf :=
-    (PMF.map_comp extSeed μ_rs zOf).symm.trans (congrArg (PMF.map zOf) hmap_unif)
-  have hex_full := (ExecRCodeDist.of_demonicExec hex_set).seq_pure (hmu_eq ▸ hex_tail)
   set μ_u := PMF.uniformOfFintype (QuotHashSeed U N_new)
-  have htsum_fin : (∑' y_rs, μ_rs y_rs * ((5 + stepsClean (extSeed y_rs) : ℕ) : ℝ≥0∞)) =
-      ∑' θ, μ_u θ * ((5 + stepsClean θ : ℕ) : ℝ≥0∞) := by
-    rw [← Cslib.Probability.PMF.tsum_map_mul μ_rs extSeed
-      (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)), hmap_unif]
+  obtain ⟨hex_rs', hy_rs_bdd⟩ := execRCodeDist_to_codeExecDist (ofRData_bounded hy_set_b) hex_rs
+    (.of_growFree (isGrowFree_resampleHashCode ..) hex_rs)
+  have hex_tail := codeExecDist_seq_of_extractSeed (c₂ := .seq zeroResampleRegsCode finishCleanCode)
+    extSeed zOf (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)) hex_rs' hmap_unif fun y_rs hy_rs => by
+      obtain ⟨hfr_y, hseed_y, hmem_y, hreg_y⟩ := hrs_supp y_rs hy_rs
+      obtain ⟨z₀, hz₀_def, hex_zr, hz₀b, _, _, _⟩ :=
+        zeroResampleRegsCode_exec hy_set_b hfr_y hy_set_fr.le
+          (qBits_le_of_le_pow hw hU.le) hc_lt hsw_le_fr hseed_y hmem_y hreg_y
+      have hzr := (rDemonicExec_to_codeExecDist
+        (Or.inr (by simp [zeroResampleRegsCode, RCode.IsRandFree]))
+        (hy_rs_bdd y_rs hy_rs) hex_zr fun _ h => h).1
+      have hcl := (rDemonicExec_to_codeExecDist (Or.inr hrf_fin) (ofRData_bounded hz₀b)
+        ((hz₀_def.trans (hcanon_z₀ hy_rs (hyRep_supp _) (hyRep_seed _).symm)).symm ▸
+          (hfin_res (extSeed y_rs)).1) fun _ h => h).1
+      exact (hzr.seq_pure hcl).congr_dist rfl (Nat.cast_add 5 _).symm.le
+  have hex_full := (rDemonicExec_to_codeExecDist (Or.inr hrf_set)
+    (ofRData_bounded hx_b) hex_set fun _ h => h).1.seq_pure hex_tail
   have hsw_le_163 :
       ReducedKWise.seedWords (qBits U N_new) (hashB N_new) (totalMicroBits N_new) 3 ≤ 163 :=
     (ReducedKWise.seedWords_le _ _ _ 3).trans (by decide)
@@ -340,7 +342,7 @@ theorem exec_setup_resample_finish
     exact Cslib.Probability.PMF.tsum_mul_le_of_forall_le μ_u fun θ => by
       exact_mod_cast (hfin_res θ).2.2
   refine ⟨zOf, _, hex_full, fun θ => (hfin_res θ).2.1, ?_⟩
-  rw [htsum_fin, add_assoc, add_assoc]
+  rw [add_assoc, add_assoc]
   have hsw_b : ((5 * ReducedKWise.seedWords (qBits U N_new) (hashB N_new)
       (totalMicroBits N_new) 3 + 11 : ℕ) : ℝ≥0∞) ≤ ((826 : ℕ) : ℝ≥0∞) :=
     (Nat.cast_le (α := ℝ≥0∞)).mpr (by omega)

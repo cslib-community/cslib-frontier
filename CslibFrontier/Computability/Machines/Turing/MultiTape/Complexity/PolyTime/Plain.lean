@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
 /-!
 # Plain polynomial-time closure and deciders
@@ -30,8 +29,13 @@ theorem indicator_eq_iff {A : Set α} {g : α → Bool} :
     indicator A = g ↔ ∀ a, a ∈ A ↔ g a = true := by
   refine ⟨fun h a => ?_, fun h => funext fun a => ?_⟩
   · subst h
-    by_cases ha : a ∈ A <;> simp [indicator, ha]
-  · rcases hg : g a <;> simp [indicator, h a, hg]
+    by_cases ha : a ∈ A
+    · simp only [indicator, ha, ↓reduceIte]
+    · simp only [indicator, ha, ↓reduceIte, Bool.false_eq_true]
+  · by_cases ha : a ∈ A
+    · simp only [indicator, ha, ↓reduceIte, (h a).mp ha]
+    · have hg : g a = false := Bool.eq_false_iff.mpr fun ht => ha ((h a).mpr ht)
+      simp only [indicator, ha, ↓reduceIte, hg]
 
 -- upstream: candidate (after crei/tidy-universal lands)
 

@@ -80,12 +80,7 @@ private theorem sentinelFirst_update_all (hmarked : marked ⊆ s) (hL : 3 * R < 
   by_cases hm : y ∈ marked
   · exact sentinelFirst_update hL hw hq hu (hmarked hm)
   · have hR : 0 ≤ R := threshold_nonneg.trans hu
-    have hL' : R < L := by linarith
-    have hw' : ∀ y ∈ s, y ∈ marked → R < w y 0 := by grind
-    rw [sentinelFirst_of_not_mem hm]
-    unfold update
-    rw [threshold_eq_sentinelFirst hL' hw' hu, newDefault_eq_sentinelFirst hL' hw' hq hu,
-      sentinelFirst_of_not_mem hm]
+    exact sentinelFirst_update_eq (by linarith) (fun y hy hm => by linarith [hw y hy hm]) hq hu hm
 
 private theorem advance_sentinelState {a : State ι} {Δ : ι → Fin 2 → ℝ}
     (hmarked : marked ⊆ s) (hL : 3 * R < L)

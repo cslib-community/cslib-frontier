@@ -198,7 +198,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
 /-- **The block-counting network family** of a finite-state fair-coin machine, for its accept
 count: `k + 1` blocked heads, admissibility constant `6 (3 k + 1) (s + k + 4)`, and the networks
 `blockNetworkOf`. -/
-noncomputable def blockNetworkFamily [Finite State] :
+@[expose] noncomputable def blockNetworkFamily [Finite State] :
     NetworkFamily (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible (fun x τ => machine.acceptCount x τ) where
   heads := k + 1
