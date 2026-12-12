@@ -150,8 +150,8 @@ namespace Netlist
 inputs `us` from the state `x`, for `K` cycles of period `T`; in cycle `k` the wires that rise
 from the precharge phase to the evaluation phase draw the charge `C w * V` each, with the pulse
 shape `p`. -/
-@[expose] noncomputable def supplyCurrent (N : Netlist) (C : ℕ → ℝ) (V : ℝ) (p : ℝ → ℝ) (T : ℝ) (K : ℕ)
-    (us : ℕ → BitString N.inputs) (x : BitString N.regs) : ℝ → ℝ :=
+@[expose] noncomputable def supplyCurrent (N : Netlist) (C : ℕ → ℝ) (V : ℝ) (p : ℝ → ℝ) (T : ℝ)
+    (K : ℕ) (us : ℕ → BitString N.inputs) (x : BitString N.regs) : ℝ → ℝ :=
   pulseTrain (fun k => switchingCharge C V N.signalCount N.precharge
     (N.signals (us k) (N.run us x k))) p T K
 
