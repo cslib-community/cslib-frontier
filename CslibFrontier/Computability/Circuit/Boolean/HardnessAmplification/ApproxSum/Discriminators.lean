@@ -54,9 +54,9 @@ and 3.2, pp. 2, 23; journal version [ChenRen2022]):
 
 ## References
 
-* [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
-  STOC 2020 / ECCC TR20-010][ChenRen2020], Corollaries 1.2 and 3.2 (pp. 2, 23) and footnote 8
-  (p. 3)
+* [L. Chen, H. Ren, *Strong Average-Case Lower Bounds from Non-trivial Derandomization*,
+  STOC 2020; full version ECCC TR20-010][ChenRen2020], Corollaries 1.2 and 3.2 (pp. 2, 23) and
+  footnote 8 (p. 3)
 * [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
   SICOMP 51(3), 2022][ChenRen2022] (journal version of [ChenRen2020])
 * [A. Hajnal, W. Maass, P. Pudlák, M. Szegedy, G. Turán, *Threshold Circuits of Bounded
@@ -70,7 +70,10 @@ namespace Cslib.Circuits.Boolean
 open Finset BitString
 
 /-- Exact integer-weight threshold gate (`EMAJ` / `ETHR_W`): outputs `true` iff
-`∑ j, c j * (v j).toNat = T`. -/
+`∑ j, c j * (v j).toNat = T`. Uses the `.toNat`-product form matching `WeightedThreshold.intLtfEval`
+for algebraic `{0, 1}`-to-`{±1}` discriminator expansions; for the extensionally equal `if`-sum
+form `∑ j, if v j then c j else 0`, see `WeightedThreshold.evalETHR` in
+`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation`. -/
 @[expose] def exactIntLtfEval {k : ℕ} (c : Fin k → ℤ) (T : ℤ) (v : BitString k) : Bool :=
   decide ((∑ j : Fin k, c j * ((v j).toNat : ℤ)) = T)
 

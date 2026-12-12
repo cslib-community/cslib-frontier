@@ -37,7 +37,7 @@ verifier:
   `abs_cube_sub_roundBit_le`)**: for every `u : ℝ`, rounding at `1 / 2` satisfies
   `|u - roundBit u| ^ 3 ≤ 8 * (u * (1 - u)) ^ 2`.
 * **Completeness and soundness (`abs_clauseViol3_sub_roundBit_le`,
-  `approxSum_smooth_bounds_of_sat`, `exists_low_unsat_of_approxSum_smooth`)**: for any `α`-smooth
+  `approxSum_smooth_bounds_of_sat`, `unsat_roundBit_le_of_approxSum_smooth`)**: for any `α`-smooth
   3-query verifier, small average Booleanity defect and degree-3 clause violation certify low
   unsatisfied fraction for the rounded Boolean assignment, while any `ε`-accurate (`ε ≤ 1`)
   approximation to a satisfying assignment achieves defect `≤ 4 * ε ^ 2` and violation `≤ 4 * ε`.
@@ -61,7 +61,7 @@ verifier:
   `Cslib.Circuits.Boolean.abs_cube_sub_roundBit_le`
 * `Cslib.Circuits.Boolean.abs_clauseViol3_sub_roundBit_le`
 * `Cslib.Circuits.Boolean.approxSum_smooth_bounds_of_sat`
-* `Cslib.Circuits.Boolean.exists_low_unsat_of_approxSum_smooth`
+* `Cslib.Circuits.Boolean.unsat_roundBit_le_of_approxSum_smooth`
 * `Cslib.Circuits.Boolean.sum_boolDefect_eq_sum_monomials`,
   `Cslib.Circuits.Boolean.sum_clauseViol3_eq_sum_monomials`
 
@@ -314,7 +314,7 @@ theorem approxSum_smooth_bounds_of_sat {q r : ℕ}
 degree-4 Booleanity bound `𝔼_y[(G y * (1 - G y)) ^ 2] ≤ δ_b` and degree-3 clause-violation bound
 `𝔼_i[clauseViol3 G] ≤ δ_v`, then the rounded Boolean assignment `w y := roundBit (G y)` violates at
 most `δ_v + 3 * η + 3 * α * (1 / η + 16) * δ_b` fraction of clauses for every `η > 0`. -/
-theorem exists_low_unsat_of_approxSum_smooth {q r : ℕ}
+theorem unsat_roundBit_le_of_approxSum_smooth {q r : ℕ}
     (addr : BitString q → Fin 3 → BitString r) (sign : BitString q → Fin 3 → Bool)
     {α : ℝ}
     (hsmooth : ∀ (j : Fin 3) (y : BitString r),

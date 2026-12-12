@@ -738,9 +738,9 @@ theorem length_encExtCircuit_top_le_encAccThrCircuit {m_out : ℕ}
 theorem size_weightBound_le (n : ℕ) :
     (n + 1).factorial.size ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) := by
   rw [Nat.size_le]
-  exact (WeightedThreshold.factorial_succ_le_two_pow_murogaBitWidth n).trans_lt
+  exact (WeightedThreshold.factorial_succ_le_two_pow n).trans_lt
     (Nat.pow_lt_pow_right one_lt_two (by
-      rw [WeightedThreshold.murogaBitWidth, Nat.add_one_mul]
+      rw [Nat.add_one_mul]
       omega))
 
 /-- Weight-bit bound on an `AccThrCircuit` whose bottom weights and thresholds are bounded in

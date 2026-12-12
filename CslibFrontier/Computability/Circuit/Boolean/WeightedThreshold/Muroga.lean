@@ -36,7 +36,7 @@ threshold `θ_int : ℤ` satisfying support preservation (`w_int i ≠ 0 → w i
 magnitude bounds `(w_int i).natAbs ^ 2 ≤ (k + 1) ^ (k + 1)` and
 `θ_int.natAbs ^ 2 ≤ (k + 1) ^ (k + 1)`. Since `(k + 1) ^ (k + 1) ≤ ((k + 1).factorial) ^ 2`, every
 integer weight and threshold is also at most `(k + 1).factorial` and fits in
-`murogaBitWidth k = k * (Nat.log 2 (k + 1) + 1)` bits.
+`k * (Nat.log 2 (k + 1) + 1)` bits (`factorial_succ_le_two_pow`).
 
 The proof restricts to the active coordinate support `ltfSupport w`, normalizes the separation
 margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tight_add_smul`, extracts
@@ -49,9 +49,8 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.intLtfEval`: computable integer-weight linear
-  threshold evaluation on `BitString k` with ties accepted.
-* `Cslib.Circuits.Boolean.WeightedThreshold.murogaBitWidth`: explicit `O(k log (k + 2))` bit-width
-  bound `k * (Nat.log 2 (k + 1) + 1)` satisfying `(k + 1).factorial ≤ 2 ^ murogaBitWidth k`.
+  threshold evaluation on `BitString k` with ties accepted (`.toNat`-product form matching
+  `ltfEval`; see `BinaryCompilation.evalLTF` for the `if`-sum form).
 
 ## Main results
 
@@ -60,8 +59,8 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval_sq_le`: Muroga's
   real-to-integer threshold theorem (Hadamard form, inclusive and strict realization with support
   preservation).
-* `Cslib.Circuits.Boolean.WeightedThreshold.factorial_succ_le_two_pow_murogaBitWidth`:
-  `(k + 1).factorial ≤ 2 ^ murogaBitWidth k`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.factorial_succ_le_two_pow`:
+  `(k + 1).factorial ≤ 2 ^ (k * (Nat.log 2 (k + 1) + 1))`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval`: factorial magnitude and
   `ℓ₁` corollary.
 
@@ -81,7 +80,11 @@ namespace Cslib.Circuits.Boolean.WeightedThreshold
 open Finset Module Matrix
 
 /-- Integer-weight linear threshold function `decide (θ ≤ ∑ i, w i * (x i).toNat)` on
-`BitString k`, accepting ties to match `ltfEval`. -/
+`BitString k`, accepting ties to match `ltfEval`. This uses the `.toNat`-product form matching
+`ltfEval` and linear-algebraic dot products (`ltfEval_intCast`); for the extensionally equal
+`if`-sum form `∑ i, if y i then w i else 0` used by binary carry-chain synthesis (without
+publicly importing this module's matrix/span dependencies), see `WeightedThreshold.evalLTF` in
+`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation`. -/
 @[expose]
 def intLtfEval {k : ℕ} (w : Fin k → ℤ) (θ : ℤ) (x : BitString k) : Bool :=
   decide (θ ≤ ∑ i : Fin k, w i * (x i).toNat)
@@ -96,11 +99,6 @@ theorem ltfEval_intCast {k : ℕ} (w : Fin k → ℤ) (θ : ℤ) (x : BitString 
         ((∑ i : Fin k, w i * ((x i).toNat : ℤ) : ℤ) : ℝ) := by
     simp only [Int.cast_sum, Int.cast_mul, Int.cast_natCast]
   rw [hsum, Int.cast_le]
-
-/-- Explicit `O(k log (k + 2))` bit-width bound for Muroga's integer weights. -/
-@[expose]
-def murogaBitWidth (k : ℕ) : ℕ :=
-  k * (Nat.log 2 (k + 1) + 1)
 
 private theorem pow_succ_le_factorial_succ_sq (k : ℕ) :
     (k + 1) ^ (k + 1) ≤ ((k + 1).factorial) ^ 2 := by
@@ -120,9 +118,9 @@ private theorem pow_succ_le_factorial_succ_sq (k : ℕ) :
         Finset.prod_mul_distrib
     _ = m.factorial ^ 2 := by rw [Finset.prod_range_add_one_eq_factorial, hrefl, sq]
 
-/-- The `(k + 1).factorial` weight bound fits inside `2 ^ murogaBitWidth k`. -/
-theorem factorial_succ_le_two_pow_murogaBitWidth (k : ℕ) :
-    (k + 1).factorial ≤ 2 ^ murogaBitWidth k := by
+/-- The `(k + 1).factorial` weight bound fits inside `2 ^ (k * (Nat.log 2 (k + 1) + 1))`. -/
+theorem factorial_succ_le_two_pow (k : ℕ) :
+    (k + 1).factorial ≤ 2 ^ (k * (Nat.log 2 (k + 1) + 1)) := by
   have hfac : (k + 1).factorial ≤ (k + 1) ^ k := by
     rw [← Finset.prod_range_add_one_eq_factorial, Finset.prod_range_succ', Nat.zero_add, mul_one]
     calc ∏ i ∈ Finset.range k, (i + 1 + 1)
@@ -136,7 +134,7 @@ theorem factorial_succ_le_two_pow_murogaBitWidth (k : ℕ) :
   calc (k + 1).factorial
       ≤ (k + 1) ^ k := hfac
     _ ≤ (2 ^ (Nat.log 2 (k + 1) + 1)) ^ k := Nat.pow_le_pow_left hk k
-    _ = 2 ^ murogaBitWidth k := by rw [← pow_mul, murogaBitWidth, mul_comm]
+    _ = 2 ^ (k * (Nat.log 2 (k + 1) + 1)) := by rw [← pow_mul, mul_comm]
 
 /-! ### Vertex descent and Hadamard–Cramer rounding for `{-1, 0, 1}` separation systems -/
 

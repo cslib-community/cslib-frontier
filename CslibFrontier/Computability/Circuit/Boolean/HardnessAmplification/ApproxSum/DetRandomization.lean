@@ -26,11 +26,11 @@ import Mathlib.Tactic.Ring
 # Upper-Hessenberg Determinant Randomization & Hoeffding `ApproxSum` Collapse
 
 This module formalizes the `𝔽₂` Connected Matrix Determinant (`CMD`) randomizing-polynomial
-machinery ([ChenRen2020], full version ECCC TR20-010, Definition 2.18 and Appendix B, pp. 19,
-49–53; [ChenLuLyuOliveira2021], ICALP 2021, LIPIcs vol. 198, Section 2.2, Definition 5, p. 51:11,
-and full version ECCC TR21-040, Section 2.2, p. 12; following the randomizing-polynomial framework
-of [IshaiKushilevitz2002]) and its finite-sample Hoeffding collapse from an average-case
-determinant approximator to a pointwise `ApproxSum`:
+machinery ([ChenRen2020], full version ECCC TR20-010, Section 2.9, Definition 2.18, p. 21, and
+Appendix B, pp. 49–53; [ChenLuLyuOliveira2021], ICALP 2021, LIPIcs vol. 198, Section 2.2,
+Definition 5, p. 51:11, and full version ECCC TR21-040, Section 2.2, p. 12; following the
+randomizing-polynomial framework of [IshaiKushilevitz2002]) and its finite-sample Hoeffding
+collapse from an average-case determinant approximator to a pointwise `ApproxSum`:
 
 * **Perfect fiber randomization (`IsHessenberg`, `detHessenberg`, `randAct`,
   `randAct_bijective_fiber`, `card_detHessenberg_eq`)**: unit upper-triangular `L ∈ U_k(𝔽₂)` and
@@ -74,9 +74,9 @@ determinant approximator to a pointwise `ApproxSum`:
 
 ## References
 
-* [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
-  STOC 2020 / ECCC TR20-010][ChenRen2020], Definition 2.18, Section 3 (Lemma 3.1), and Appendix B
-  (Theorems 2.19–2.20, Lemma B.1)
+* [L. Chen, H. Ren, *Strong Average-Case Lower Bounds from Non-trivial Derandomization*,
+  STOC 2020; full version ECCC TR20-010][ChenRen2020], Section 2.9 (Definition 2.18), Section 3
+  (Lemma 3.1), and Appendix B (Theorems 2.19–2.20, Lemma B.1)
 * [L. Chen, Z. Lu, X. Lyu, I. C. Oliveira, *Majority vs. Approximate Linear Sum and Average-Case
   Complexity Below NC¹*, ICALP 2021 (LIPIcs vol. 198, pp. 51:1–51:20) / ECCC TR21-040]
   [ChenLuLyuOliveira2021], Section 2.2 (Definition 5) and Section 3
@@ -882,7 +882,7 @@ theorem exists_approxSum_of_det_advantage {X : Type*} [Fintype X] {k : ℕ} (hk 
     have hsq : (2 * γ * ε) ^ 2 ≤ ((p₁ - p₀) * ε) ^ 2 := by gcongr
     nlinarith [Nat.cast_nonneg (α := ℝ) T]
   obtain ⟨rs, hrs⟩ := Cslib.Probability.PMF.exists_samples_avg_close
-    (fun x r => C (randAct r (M x))) hT (mul_pos hgap_pos hε) hunion'
+    (fun x r => C (randAct r (M x))) hT (mul_pos hgap_pos hε).le hunion'
   let c₀ : ℝ := -p₀ / (p₁ - p₀)
   let c₁ : ℝ := 1 / ((T : ℝ) * (p₁ - p₀))
   have hT_pos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT

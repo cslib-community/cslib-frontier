@@ -166,7 +166,7 @@ theorem edge_complete {v v' : FiniteCfg k Bool State}
     simp only [Edge, edgeWithSymbol, readRegisters_vertexID hf, Bool.and_eq_true, Bool.or_eq_true,
       decide_eq_true_eq, List.any_eq_true]
     refine ⟨⟨valid_vertexID hf, valid_vertexID hf'⟩,
-      .inr ⟨(q, v.inputSymbol, v.workTapeSymbols, a), (mem_instructions ntm _).mpr ha,
+      .inr ⟨⟨q, v.inputSymbol, v.workTapeSymbols, a⟩, (mem_instructions ntm _).mpr ha,
         ⟨⟨?_, ?_⟩, congrArg (Cslib.Radix.pack B) (registers_step v a)⟩⟩⟩
     · exact (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩
     · exact fitsB_eq_true.mpr (by rwa [← registers_step])
@@ -263,7 +263,7 @@ theorem overflow_vertexID {v : FiniteCfg k Bool State} (hf : Fits B (registers v
     | some q =>
       obtain ⟨a, ha, rfl⟩ : ∃ a, ntm.Tr q v.inputSymbol v.workTapeSymbols a ∧
           v' = (v.step a).summarizeOutput := by simpa [ViewStep, hs] using he
-      exact ⟨(q, v.inputSymbol, v.workTapeSymbols, a), (mem_instructions ntm _).mpr ha,
+      exact ⟨⟨q, v.inputSymbol, v.workTapeSymbols, a⟩, (mem_instructions ntm _).mpr ha,
         (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩,
         fun h => hn (by rwa [registers_step])⟩
 

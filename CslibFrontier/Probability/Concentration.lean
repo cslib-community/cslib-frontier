@@ -372,11 +372,11 @@ theorem card_abs_avg_sub_mean_ge_le {Ω : Type*} [Fintype Ω] [Nonempty Ω]
 
 /-- **Finite-sample two-sided Hoeffding union bound** ([Hoeffding1963], Section 2, Theorem 2,
 eq. (2.6), p. 16): given a finite index type `X`, a nonempty finite sample space `Ω`, a predicate
-`F : X → Ω → Bool`, and `1 ≤ T`, `δ > 0` satisfying `2 * |X| * exp (-2 * T * δ ^ 2) < 1`, there
+`F : X → Ω → Bool`, and `1 ≤ T`, `δ ≥ 0` satisfying `2 * |X| * exp (-2 * T * δ ^ 2) < 1`, there
 exist `T` deterministic samples `rs : Fin T → Ω` whose empirical averages approximate the true
 means of `F x` within `< δ` simultaneously for every `x : X`. -/
 theorem exists_samples_avg_close {X Ω : Type*} [Fintype X] [Fintype Ω] [Nonempty Ω]
-    (F : X → Ω → Bool) {T : ℕ} (hT : 1 ≤ T) {δ : ℝ} (hδ : 0 < δ)
+    (F : X → Ω → Bool) {T : ℕ} (hT : 1 ≤ T) {δ : ℝ} (hδ : 0 ≤ δ)
     (hunion : 2 * (Fintype.card X : ℝ) * Real.exp (-2 * (T : ℝ) * δ ^ 2) < 1) :
     ∃ rs : Fin T → Ω, ∀ x : X,
       |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
@@ -404,7 +404,7 @@ theorem exists_samples_avg_close {X Ω : Type*} [Fintype X] [Fintype Ω] [Nonemp
               (Fintype.card Ω : ℝ)|).card : ℝ) ≤
         (2 * (Fintype.card X : ℝ) * E) * (Fintype.card Ω : ℝ) ^ T := by
       calc _ ≤ ∑ _x : X, (2 * (Fintype.card Ω : ℝ) ^ T * E) :=
-            Finset.sum_le_sum fun x _ => card_abs_avg_sub_mean_ge_le (F x) hT hδ.le
+            Finset.sum_le_sum fun x _ => card_abs_avg_sub_mean_ge_le (F x) hT hδ
         _ = (2 * (Fintype.card X : ℝ) * E) * (Fintype.card Ω : ℝ) ^ T := by
             rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
             ring
