@@ -2411,18 +2411,21 @@ theorem bruen_punctured_hyperplane_cover {F : Type*} [Field F] [Fintype F] [Deci
     omega
   omega
 
-/-- Exact tightness of the punctured-origin hyperplane `t`-cover bound at `t = 1` and `t = 2`,
-with pairwise distinct affine hyperplanes as subsets of `F^n` (for `2 ≤ n` at `t = 2`). -/
+/-- Exact tightness of the punctured-origin hyperplane `t`-cover bound at `t = 1` and `t = 2`
+for `1 ≤ n`, with non-degenerate affine hyperplanes (`coeff j ≠ 0`, `rhs j ≠ 0`) that are
+pairwise distinct as subsets of `F^n` (for `2 ≤ n` at `t = 2`). -/
 theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F] [Fintype F]
-    [DecidableEq F] {n : ℕ} :
+    [DecidableEq F] {n : ℕ} (hn : 1 ≤ n) :
     (∃ (coeff : Fin (n * (Fintype.card F - 1)) → Fin n → F)
        (rhs : Fin (n * (Fintype.card F - 1)) → F),
       Function.Injective (fun j => {x : Fin n → F | (∑ i, coeff j i * x i) = rhs j}) ∧
+      (∀ j, coeff j ≠ 0) ∧
       (∀ j, rhs j ≠ 0) ∧
       ∀ x : Fin n → F, x ≠ 0 → 1 ≤ (univ.filter fun j => (∑ i, coeff j i * x i) = rhs j).card) ∧
     (∃ (coeff : Fin ((n + 1) * (Fintype.card F - 1)) → Fin n → F)
        (rhs : Fin ((n + 1) * (Fintype.card F - 1)) → F),
       (2 ≤ n → Function.Injective (fun j => {x : Fin n → F | (∑ i, coeff j i * x i) = rhs j})) ∧
+      (∀ j, coeff j ≠ 0) ∧
       (∀ j, rhs j ≠ 0) ∧
       ∀ x : Fin n → F, x ≠ 0 → 2 ≤ (univ.filter fun j => (∑ i, coeff j i * x i) = rhs j).card) := by
   let nz : Finset F := Finset.univ.erase 0
@@ -2456,7 +2459,7 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
     let coeff₁ : Fin (n * (Fintype.card F - 1)) → Fin n → F :=
       fun j => Pi.single (e₁.symm j).fst (1 : F)
     let rhs₁ : Fin (n * (Fintype.card F - 1)) → F := fun j => (eNZ (e₁.symm j).snd).val
-    refine ⟨coeff₁, rhs₁, ?_, fun j => heNZ_ne _, ?_⟩
+    refine ⟨coeff₁, rhs₁, ?_, fun j => ?_, fun j => heNZ_ne _, ?_⟩
     · intro j₁ j₂ hset
       have hset' : {x : Fin n → F | x (e₁.symm j₁).fst = rhs₁ j₁} =
           {x : Fin n → F | x (e₁.symm j₂).fst = rhs₁ j₂} := by
@@ -2466,6 +2469,10 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
       obtain ⟨hfst, hr⟩ := hcoord_eq (heNZ_ne (e₁.symm j₂).snd) hset'
       have hsnd : (e₁.symm j₁).snd = (e₁.symm j₂).snd := eNZ.injective (Subtype.ext hr)
       exact e₁.symm.injective (Prod.ext hfst hsnd)
+    · intro h
+      have h1 := congrFun h (e₁.symm j).fst
+      simp only [coeff₁, Pi.single_eq_same, Pi.zero_apply] at h1
+      exact one_ne_zero h1
     · intro x hx
       obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hx
       let c₀ : Fin (Fintype.card F - 1) :=
@@ -2478,7 +2485,7 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
     let coeff₂ : Fin ((n + 1) * (Fintype.card F - 1)) → Fin n → F := fun j =>
       Fin.lastCases (fun _ => (1 : F)) (fun i => Pi.single i (1 : F)) (e₂.symm j).fst
     let rhs₂ : Fin ((n + 1) * (Fintype.card F - 1)) → F := fun j => (eNZ (e₂.symm j).snd).val
-    refine ⟨coeff₂, rhs₂, ?_, fun j => heNZ_ne _, ?_⟩
+    refine ⟨coeff₂, rhs₂, ?_, fun j => ?_, fun j => heNZ_ne _, ?_⟩
     · intro hn2 j₁ j₂ hset
       have hsum_single : ∀ (i : Fin n) (c : F),
           ∑ k : Fin n, (Pi.single i c : Fin n → F) k = c := fun i c => by
@@ -2552,6 +2559,16 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
             exact ⟨congrArg Fin.castSucc hi, hr⟩
       have hsnd : (e₂.symm j₁).snd = (e₂.symm j₂).snd := eNZ.injective (Subtype.ext hpair.right)
       exact e₂.symm.injective (Prod.ext hpair.left hsnd)
+    · dsimp only [coeff₂]
+      refine Fin.lastCases ?_ (fun i => ?_) (e₂.symm j).fst
+      · intro h
+        have h0 := congrFun h ⟨0, hn⟩
+        simp only [Fin.lastCases_last, Pi.zero_apply] at h0
+        exact one_ne_zero h0
+      · intro h
+        have hi0 := congrFun h i
+        simp only [Fin.lastCases_castSucc, Pi.single_eq_same, Pi.zero_apply] at hi0
+        exact one_ne_zero hi0
     · intro x hx
       obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hx
       let mkIdx : ∀ (i : Fin n), x i ≠ 0 → Fin ((n + 1) * (Fintype.card F - 1)) := fun i hi =>
