@@ -3357,6 +3357,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 public import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
+public import CslibFrontier.Computability.Circuit.Boolean.TC0.DeMorganCompiler
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.InitAndScan
 public import CslibFrontier.Computability.Streaming.GraphStream
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Domain
@@ -11752,6 +11753,7 @@ public import CslibFrontier.Computability.Automata.DPDA.Compl
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Encoding
 public import CslibFrontier.Foundations.Probability.Gaussian.Correlated
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLast
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.CAPPEquivalence
 public import CslibFrontier.Computability.Communication.AhoUllmanYannakakis
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.IdealBounds
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Invariant
