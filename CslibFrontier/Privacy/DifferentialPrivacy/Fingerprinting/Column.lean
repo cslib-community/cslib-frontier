@@ -156,11 +156,6 @@ private theorem fingerprintingColPMF_sum_weight_fn (m : ℕ) (F : ℕ → ℝ) :
         rw [Finset.sum_const, BitString.card_weightLayer, nsmul_eq_mul]
     _ = F s / ((m : ℝ) + 1) := by field_simp [hch_ne, hm1]
 
-private theorem weight_snoc {m : ℕ} (u : BitString m) (b : Bool) :
-    BitString.weight (Fin.snoc (α := fun _ => Bool) u b) = BitString.weight u + b.toNat := by
-  rw [BitString.weight_eq_sum_toNat, BitString.weight_eq_sum_toNat, Fin.sum_univ_castSucc]
-  simp only [Fin.snoc_castSucc, Fin.snoc_last]
-
 private theorem fingerprintingColPMF_snoc_toReal_true (m : ℕ) (u : BitString m) :
     (fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u true)).toReal =
       (fingerprintingColPMF m u).toReal * (((BitString.weight u : ℝ) + 1) / ((m : ℝ) + 2)) := by
@@ -173,7 +168,7 @@ private theorem fingerprintingColPMF_snoc_toReal_true (m : ℕ) (u : BitString m
       ((m : ℝ) + 1) * (m.choose (BitString.weight u) : ℝ) := by
     have hcast := congrArg ((↑) : ℕ → ℝ) (Nat.add_one_mul_choose_eq m (BitString.weight u)).symm
     simpa [Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hcast
-  rw [fingerprintingColPMF_apply_toReal, fingerprintingColPMF_apply_toReal, weight_snoc,
+  rw [fingerprintingColPMF_apply_toReal, fingerprintingColPMF_apply_toReal, BitString.weight_snoc,
     Bool.toNat_true]
   push_cast
   have h1 : (m : ℝ) + 1 ≠ 0 := by positivity
@@ -208,7 +203,7 @@ private theorem fingerprintingColPMF_snoc_toReal_false (m : ℕ) (u : BitString 
     rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega : BitString.weight u ≤ m + 1),
       Nat.cast_add, Nat.cast_one] at hcast
     linarith
-  rw [fingerprintingColPMF_apply_toReal, fingerprintingColPMF_apply_toReal, weight_snoc,
+  rw [fingerprintingColPMF_apply_toReal, fingerprintingColPMF_apply_toReal, BitString.weight_snoc,
     Bool.toNat_false, add_zero]
   push_cast
   have h1 : (m : ℝ) + 1 ≠ 0 := by positivity
