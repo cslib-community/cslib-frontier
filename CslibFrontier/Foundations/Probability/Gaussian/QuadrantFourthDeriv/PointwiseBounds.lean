@@ -108,8 +108,8 @@ private theorem qAB_le_on_square {a b : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
     (hη0 : 0 < η) (hη8 : η ≤ 1 / 8) (hb : b ∈ Icc η (1 - η)) :
     qAB ρ (gaussianQuantile a) (gaussianQuantile b) ≤
       (√(2 * π) * √(1 - ρ ^ 2) * φ (gaussianQuantile (1 - η)))⁻¹ := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   set t := gaussianQuantile a
   set t' := gaussianQuantile b
   set T := gaussianQuantile (1 - η)
@@ -244,8 +244,8 @@ private theorem bivariateGaussianPDF_div_pow_le {T t t' : ℝ} (hρ0 : 0 < ρ) (
     (ht : |t| ≤ T) (ht' : |t'| ≤ T) {j k : ℕ} (hjk : j + k = 4) :
     bivariateGaussianPDF ρ t t' / (φ t ^ j * φ t' ^ k) ≤
       (√(2 * π) * √(1 - ρ ^ 2) * φ T ^ 3)⁻¹ := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have hφT : 0 < φ T := gaussianPDFReal_pos 0 1 T one_ne_zero
   have hφt : φ T ≤ φ t := gaussianPDFReal_std_ge_of_abs_le ht
   have hφt' : φ T ≤ φ t' := gaussianPDFReal_std_ge_of_abs_le ht'
@@ -322,8 +322,8 @@ private theorem abs_fourth_partials_le_on_square {t t' : ℝ} (hρ0 : 0 < ρ) (h
     (hη0 : 0 < η) (hη8 : η ≤ 1 / 8)
     (ht : |t| ≤ gaussianQuantile (1 - η)) (ht' : |t'| ≤ gaussianQuantile (1 - η)) :
     FourthPartialsBounded ρ t t' (6 * ρ / (√(2 * π) * √(1 - ρ ^ 2) ^ 5 * η ^ 3)) := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have hs2 : √(1 - ρ ^ 2) ^ 2 = 1 - ρ ^ 2 := sq_sqrt (by nlinarith)
   have h1ρ : 0 < 1 - ρ ^ 2 := by nlinarith
   set T := gaussianQuantile (1 - η)
@@ -399,7 +399,7 @@ private theorem gaussianQuadrant_midpoint_concavity_left (hρ0 : 0 < ρ)
     (hb : b ∈ Ioo (0 : ℝ) 1) :
     gaussianQuadrant ρ (a + u) b + gaussianQuadrant ρ (a - u) b -
       2 * gaussianQuadrant ρ a b ≤ 0 := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   let h : ℝ → ℝ := fun r =>
     gaussianQuadrant ρ (a + r) b + gaussianQuadrant ρ (a - r) b - 2 * gaussianQuadrant ρ a b
   have hmem : ∀ r ∈ Icc 0 u, a + r ∈ Ioo (0 : ℝ) 1 ∧ a - r ∈ Ioo (0 : ℝ) 1 := fun r hr =>
@@ -451,7 +451,7 @@ private theorem gaussianQuadrant_midpoint_concavity_right (hρ0 : 0 < ρ)
     (hbp : b + v ∈ Ioo (0 : ℝ) 1) (hbm : b - v ∈ Ioo (0 : ℝ) 1) :
     gaussianQuadrant ρ a (b + v) + gaussianQuadrant ρ a (b - v) -
       2 * gaussianQuadrant ρ a b ≤ 0 := by
-  have hρ := (abs_lt_one_of_pos_lt hρ0 hρ1).le
+  have hρ : |ρ| ≤ 1 := (abs_lt.2 ⟨by linarith, hρ1⟩).le
   rw [gaussianQuadrant_comm hρ a (b + v), gaussianQuadrant_comm hρ a (b - v),
     gaussianQuadrant_comm hρ a b]
   exact gaussianQuadrant_midpoint_concavity_left hρ0 hρ1 h0 hbp hbm ha
@@ -499,8 +499,8 @@ private theorem rect_diff_le {M11 : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
   · simp [quadrantRectDiff]
   rcases hv.eq_or_lt with rfl | hv_pos
   · simp [quadrantRectDiff]
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   obtain ⟨α, hα, hR⟩ := exists_quadrantRectDiff_eq_mul_sliceDeriv hρ hu_pos hmem
   have hαI : α ∈ Ioo (0 : ℝ) 1 := ⟨hmem.sub_left.1.trans_le hα.1, hα.2.trans_lt hmem.add_left.2⟩
   have hqAB_eq : ∀ β ∈ Ioo (0 : ℝ) 1,
@@ -561,7 +561,7 @@ private theorem rect_diff_nonneg (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
     0 ≤ quadrantRectDiff ρ a b u v := by
   rcases hu.eq_or_lt with rfl | hu_pos
   · simp [quadrantRectDiff]
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   obtain ⟨α, hα, hR⟩ := exists_quadrantRectDiff_eq_mul_sliceDeriv hρ hu_pos hmem
   have hαI : α ∈ Ioo (0 : ℝ) 1 := ⟨hmem.sub_left.1.trans_le hα.1, hα.2.trans_lt hmem.add_left.2⟩
   rw [hR]
@@ -569,7 +569,7 @@ private theorem rect_diff_nonneg (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
   rw [deriv_gaussianQuadrant_left hρ hαI hmem.add_right,
     deriv_gaussianQuadrant_left hρ hαI hmem.sub_right, sub_nonneg]
   refine (strictMono_cdf_gaussianReal 0 one_ne_zero).monotone
-    (div_le_div_of_nonneg_right ?_ (sqrt_one_sub_sq_pos hρ0 hρ1).le)
+    (div_le_div_of_nonneg_right ?_ (sqrt_pos.2 (by nlinarith : 0 < 1 - ρ ^ 2)).le)
   have hqle : gaussianQuantile (b - v) ≤ gaussianQuantile (b + v) :=
     strictMonoOn_gaussianQuantile.monotoneOn hmem.sub_right hmem.add_right (by linarith)
   linarith
@@ -659,7 +659,7 @@ theorem twoPointBorellDefect_le_bilinear (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
       hmem.add_left hmem.sub_left hmem.add_right hmem.sub_right (by simp)
     simpa only [zero_mul, mul_zero] using hle
   · have hv : 0 ≤ v := nonneg_of_mul_nonneg_right huv hu_pos
-    have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+    have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
     set M11 := (√(2 * π) * √(1 - ρ ^ 2) * φ (gaussianQuantile (1 - η)))⁻¹
     have hR := rect_diff_le hρ0 hρ1 hu_pos.le hv hmem (M11 := M11) (fun _ _ β hβ =>
       qAB_le_on_square hρ0 hρ1 hη0 hη8 ⟨hbm.1.trans hβ.1, hβ.2.trans hbp.2⟩)
@@ -691,7 +691,7 @@ theorem twoPointBorellDefect_le_quartic_add (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
     (hbp : b + v ∈ Icc η (1 - η)) (hbm : b - v ∈ Icc η (1 - η)) :
     twoPointBorellDefect ρ a b u v ≤
       (1 / 24) * (6 * ρ / (√(2 * π) * √(1 - ρ ^ 2) ^ 5 * η ^ 3)) * (|u| + |v|) ^ 4 := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   set M4 := 6 * ρ / (√(2 * π) * √(1 - ρ ^ 2) ^ 5 * η ^ 3)
   have hstep : BorellStepMem (Icc η (1 - η)) a b u v := ⟨hap, ham, hbp, hbm⟩
   have hmem : ∀ r ∈ Icc (0 : ℝ) 1, BorellStepMem (Ioo (0 : ℝ) 1) a b (r * u) (r * v) :=
@@ -743,7 +743,7 @@ theorem twoPointBorellDefect_le_quartic (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
       _ ≤ 4 * (2 * (u ^ 4 + v ^ 4)) := by linarith
       _ = 8 * (u ^ 4 + v ^ 4) := by ring
   have h2pi : (2 : ℝ) < √(2 * π) := by linarith [sqrt_two_pi_gt_five_halves]
-  have hs : 0 < √(1 - ρ ^ 2) := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have hcoeff : (1 / 24) * (6 * ρ / (√(2 * π) * √(1 - ρ ^ 2) ^ 5 * η ^ 3)) * 8 ≤
       ρ / (√(1 - ρ ^ 2) ^ 5 * η ^ 3) := by
     have heq : (1 / 24) * (6 * ρ / (√(2 * π) * √(1 - ρ ^ 2) ^ 5 * η ^ 3)) * 8 =
@@ -774,8 +774,8 @@ private theorem hessian_quad_nonpos_of_aspect_ge {a' b' : ℝ} (hρ0 : 0 < ρ) (
     u ^ 2 * qAA ρ (gaussianQuantile a') (gaussianQuantile b') +
       2 * u * v * qAB ρ (gaussianQuantile a') (gaussianQuantile b') +
       v ^ 2 * qBB ρ (gaussianQuantile a') (gaussianQuantile b') ≤ 0 := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have hs2 : √(1 - ρ ^ 2) ^ 2 = 1 - ρ ^ 2 := sq_sqrt (by nlinarith)
   set T := gaussianQuantile (1 - η)
   have hφT_pos : 0 < φ T := gaussianPDFReal_pos 0 1 T one_ne_zero
@@ -838,7 +838,7 @@ theorem twoPointBorellDefect_le_zero_of_unbalanced (hρ0 : 0 < ρ) (hρ1 : ρ < 
     (huv : 0 < u * v)
     (hunbal : borellAspectThreshold ρ η * |v| ≤ |u| ∨ borellAspectThreshold ρ η * |u| ≤ |v|) :
     twoPointBorellDefect ρ a b u v ≤ 0 := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   wlog hu_pos : 0 < u generalizing u v
   · have hu_neg : u < 0 := lt_of_le_of_ne (not_lt.1 hu_pos) (fun h => by simp [h] at huv)
     have hneg := (BorellStepMem.mk hap ham hbp hbm).neg
@@ -939,7 +939,7 @@ theorem twoPointBorellDefect_le_mixed_zeroKappa (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
         (|u| ^ (1 + 3 * zeroKappaExponent ρ) * |v| ^ (1 - zeroKappaExponent ρ) +
           |u| ^ (1 - zeroKappaExponent ρ) * |v| ^ (1 + 3 * zeroKappaExponent ρ)) := by
   set θ₁ := zeroKappaExponent ρ
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have hθ0 : 0 < θ₁ := div_pos (by nlinarith) (by positivity)
   have hθ1 : θ₁ < 1 / 3 := by
     simp only [θ₁, zeroKappaExponent]
@@ -1030,7 +1030,7 @@ private theorem twoPointBorellDefect_le_balanced_quartic
     (hpos : 0 < twoPointBorellDefect ρ a b u v) :
     twoPointBorellDefect ρ a b u v ≤
       2 / (ρ * √(1 - ρ ^ 2) ^ 5 * η ^ 5) * (u ^ 2 * v ^ 2) := by
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have huv_pos := mul_pos_of_twoPointBorellDefect_pos hρ0 hρ1 hη0 hap ham hbp hbm hpos
   set κ := borellAspectThreshold ρ η
   -- Because `Δ_ρ > 0`, unbalanced negativity forces both `|u| < κ |v|` and `|v| < κ |u|`.
@@ -1117,7 +1117,7 @@ theorem twoPointBorellDefect_le_mixed_rpow (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
     twoPointBorellDefect ρ a b u v ≤
       discreteBorellConst ρ * η ^ (-((5 - 3 * ρ) / (1 + ρ))) *
         |u| ^ (2 / (1 + ρ)) * |v| ^ (2 / (1 + ρ)) := by
-  have hs := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have h1ρ : 0 < 1 - ρ ^ 2 := by nlinarith
   have h1p : 0 < 1 + ρ := by linarith
   have h1m : 0 < 1 - ρ := sub_pos.2 hρ1

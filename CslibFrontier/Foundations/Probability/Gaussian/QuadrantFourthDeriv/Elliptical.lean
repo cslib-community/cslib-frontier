@@ -132,7 +132,7 @@ theorem tendsto_twoPointBorellDefect_div_pow_four {ρ : ℝ} (hρ0 : 0 < ρ) (h�
     Tendsto (fun r : ℝ =>
         twoPointBorellDefect ρ (Φ t) (Φ t') (r * φ t) (r * φ t') / r ^ 4)
       (𝓝[≠] 0) (𝓝 (fourthOrderBorellCoeff ρ t t')) := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   set a := Φ t
   set b := Φ t'
   set u := φ t
@@ -216,7 +216,7 @@ theorem tendsto_twoPointBorellDefect_div_pow_four {ρ : ℝ} (hρ0 : 0 < ρ) (h�
 theorem fourthOrderBorellCoeff_pos_iff {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1) (t t' : ℝ) :
     0 < fourthOrderBorellCoeff ρ t t' ↔
       (1 - ρ) / (1 + ρ) * (t + t') ^ 2 + (1 + ρ) / (1 - ρ) * (t - t') ^ 2 < 4 := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   unfold fourthOrderBorellCoeff
   have hfac : 0 < (ρ / 24) * bivariateGaussianPDF ρ t t' :=
     mul_pos (by linarith) (bivariateGaussianPDF_pos hρ t t')
@@ -274,9 +274,10 @@ private theorem fourthOrderBorellCoeff_diag_div_pdf_pow_four {ρ t : ℝ} (hρ0 
   have h1m : 0 < 1 - ρ := sub_pos.2 hρ1
   have h1p : 0 < 1 + ρ := by linarith
   have h12 : 0 < 1 + 2 * ρ := by linarith
-  have hs : 0 < √(1 - ρ ^ 2) := sqrt_one_sub_sq_pos hρ0 hρ1
+  have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 (by nlinarith)
   have hφ4 : φ t ^ 4 = (4 * π ^ 2)⁻¹ * rexp (-2 * t ^ 2) := by
-    rw [gaussianPDFReal_std_eq, mul_pow, inv_pow, ← Real.exp_natCast_mul]
+    simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
+    rw [mul_pow, inv_pow, ← Real.exp_natCast_mul]
     have hsq : √(2 * π) ^ 4 = 4 * π ^ 2 := by
       calc √(2 * π) ^ 4 = (√(2 * π) ^ 2) ^ 2 := by ring
         _ = (2 * π) ^ 2 := by rw [sq_sqrt (by positivity)]

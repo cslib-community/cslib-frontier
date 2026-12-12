@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -74,69 +75,21 @@ namespace QuadrantFourthDeriv
 
 /-! ### Elementary real and Gaussian density helpers -/
 
-/-- For `ρ ∈ (0, 1)`, the factor `√(1 - ρ²)` is strictly positive. -/
-theorem sqrt_one_sub_sq_pos {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1) : 0 < √(1 - ρ ^ 2) :=
-  sqrt_pos.2 (by nlinarith)
-
-/-- For `ρ ∈ (0, 1)`, `|ρ| < 1`. -/
-theorem abs_lt_one_of_pos_lt {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1) : |ρ| < 1 :=
-  abs_lt.2 ⟨by linarith, hρ1⟩
-
-/-- Standard normal density formula `φ(x) = (√(2π))⁻¹ exp(-x² / 2)`. -/
-theorem gaussianPDFReal_std_eq (x : ℝ) :
-    φ x = (√(2 * π))⁻¹ * rexp (-(x ^ 2) / 2) := by
-  simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
-
-/-- The standard normal density `φ` is antitone on `[0, ∞)`. -/
-private theorem gaussianPDFReal_std_antitone {x y : ℝ} (hx : 0 ≤ x) (hxy : x ≤ y) :
-    φ y ≤ φ x := by
-  rw [gaussianPDFReal_std_eq, gaussianPDFReal_std_eq]
-  refine mul_le_mul_of_nonneg_left (exp_le_exp.2 ?_) (by positivity)
-  have hsq : x ^ 2 ≤ y ^ 2 := by nlinarith
-  linarith
-
-/-- The standard normal density `φ` is even. -/
-private theorem gaussianPDFReal_std_neg (x : ℝ) : φ (-x) = φ x := by
-  simp only [gaussianPDFReal_std_eq, neg_sq]
-
 /-- Lower bound `φ(T) ≤ φ(x)` whenever `|x| ≤ T`. -/
 theorem gaussianPDFReal_std_ge_of_abs_le {x T : ℝ} (h : |x| ≤ T) :
     φ T ≤ φ x := by
-  have hle : φ T ≤ φ |x| := gaussianPDFReal_std_antitone (abs_nonneg x) h
-  rcases abs_cases x with ⟨hx, _⟩ | ⟨hx, _⟩
-  · rwa [hx] at hle
-  · rwa [hx, gaussianPDFReal_std_neg] at hle
+  simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
+  refine mul_le_mul_of_nonneg_left (exp_le_exp.2 ?_) (by positivity)
+  have hsq : x ^ 2 ≤ T ^ 2 := by
+    rw [← sq_abs x]
+    exact pow_le_pow_left₀ (abs_nonneg x) h 2
+  linarith
 
 /-- Elementary numerical lower bound `5 / 2 < √(2π)`. -/
 theorem sqrt_two_pi_gt_five_halves : (5 : ℝ) / 2 < √(2 * π) := by
   have hpi : (3.14 : ℝ) < π := pi_gt_d2
   rw [← sqrt_sq (by norm_num : (0 : ℝ) ≤ 5 / 2)]
   exact sqrt_lt_sqrt (by norm_num) (by linarith)
-
-/-- Elementary upper bound `exp (-u) ≤ 1 - u + u² / 2` for `0 ≤ u`. -/
-private theorem exp_neg_le_quad {u : ℝ} (hu : 0 ≤ u) :
-    rexp (-u) ≤ 1 - u + u ^ 2 / 2 := by
-  let h : ℝ → ℝ := fun t => (1 - t + t ^ 2 / 2) * rexp t
-  have hderiv : ∀ t : ℝ, HasDerivAt h ((t ^ 2 / 2) * rexp t) t := fun t => by
-    have h1 : HasDerivAt (fun s : ℝ => 1 - s + s ^ 2 / 2) (-1 + t) t := by
-      have ha : HasDerivAt (fun s : ℝ => 1 - s) (-1) t := by
-        simpa using (hasDerivAt_id t).const_sub (1 : ℝ)
-      have hb : HasDerivAt (fun s : ℝ => s ^ 2 / 2) t t := by
-        simpa using ((hasDerivAt_pow 2 t).div_const 2).congr_deriv (by ring)
-      exact ha.add hb
-    exact (h1.mul (Real.hasDerivAt_exp t)).congr_deriv (by ring)
-  have hmono : MonotoneOn h (Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun t _ => (hderiv t).continuousAt.continuousWithinAt)
-      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt)
-      (fun t _ => by
-        rw [(hderiv t).deriv]
-        positivity)
-  have h0 : h 0 ≤ h u := hmono (mem_Ici.2 le_rfl) hu hu
-  have h0_eq : h 0 = 1 := by simp [h]
-  rw [h0_eq] at h0
-  rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (exp_pos u)]
-  exact h0
 
 end QuadrantFourthDeriv
 
@@ -176,9 +129,9 @@ theorem cdf_gaussianReal_one_lt_seven_eighths : Φ 1 < 7 / 8 := by
       ((by fun_prop : Continuous fun x : ℝ =>
         (√(2 * π))⁻¹ * (1 - x ^ 2 / 2 + x ^ 4 / 8)).intervalIntegrable 0 1)
       fun x _ => ?_
-    rw [gaussianPDFReal_std_eq]
+    simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
     refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    have hq := QuadrantFourthDeriv.exp_neg_le_quad (u := x ^ 2 / 2) (by positivity)
+    have hq := Real.exp_neg_le_one_sub_add_sq_div_two (x := x ^ 2 / 2) (by positivity)
     have hq' : rexp (-(x ^ 2) / 2) = rexp (-(x ^ 2 / 2)) := by ring_nf
     rw [hq']
     exact hq.trans_eq (by ring)
@@ -255,7 +208,7 @@ private theorem mills_ratio_finite_step (hT : 0 < T) {R : ℝ} (hR : T + 1 ≤ R
     refine intervalIntegral.integral_mono_on (by linarith)
       (continuous_const.intervalIntegrable _ _) (hc_sub.intervalIntegrable _ _) fun x hx => ?_
     refine mul_le_mul (by linarith [hx.1]) ?_ (gaussianPDFReal_nonneg 0 1 _) (by linarith [hx.1])
-    exact gaussianPDFReal_std_antitone (by linarith [hx.1]) hx.2
+    exact gaussianPDFReal_std_ge_of_abs_le (abs_le.2 ⟨by linarith [hx.1], hx.2⟩)
   linarith
 
 /-- **Mill's ratio strict inequality**: for every `T > 0`, `T (1 - Φ(T)) < φ(T)`. -/
@@ -293,7 +246,8 @@ theorem lt_gaussianPDFReal_gaussianQuantile_one_sub (hη0 : 0 < η) (hη8 : η �
 /-- For every nonzero `T : ℝ`, `√(2π) φ(T) < 1`. -/
 theorem sqrt_two_pi_mul_gaussianPDFReal_lt_one (hT : T ≠ 0) :
     √(2 * π) * φ T < 1 := by
-  rw [gaussianPDFReal_std_eq, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
+  simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
+  rw [← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
   exact Real.exp_lt_one_iff.2 (div_neg_of_neg_of_pos (neg_lt_zero.2 (sq_pos_of_ne_zero hT)) two_pos)
 
 end QuantileBounds
@@ -326,7 +280,7 @@ theorem bivariateGaussianPDF_eq_mul {ρ : ℝ} (hρ : |ρ| < 1) (t t' : ℝ) :
   have h1 : 0 < 1 - ρ ^ 2 := sub_pos.2 ((sq_lt_one_iff_abs_lt_one ρ).2 hρ)
   have hs : 0 < √(1 - ρ ^ 2) := sqrt_pos.2 h1
   unfold bivariateGaussianPDF
-  rw [gaussianPDFReal_std_eq, gaussianPDFReal_std_eq]
+  simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
   have hcoeff : (2 * π * √(1 - ρ ^ 2))⁻¹ =
       (√(1 - ρ ^ 2))⁻¹ * (√(2 * π))⁻¹ * (√(2 * π))⁻¹ := by
     have hsq : √(2 * π) ^ 2 = 2 * π := sq_sqrt (by positivity)
@@ -1002,7 +956,7 @@ theorem defectD2_zero (ρ a b u v : ℝ) :
 /-- Nonpositivity of `defectD2` at `r = 0` for `ρ ∈ (0, 1)` (`ρ`-concavity of `Λ_ρ`). -/
 theorem defectD2_zero_nonpos (hρ0 : 0 < ρ) (hρ1 : ρ < 1) :
     defectD2 ρ a b u v 0 ≤ 0 := by
-  have hρ := abs_lt_one_of_pos_lt hρ0 hρ1
+  have hρ : |ρ| < 1 := abs_lt.2 ⟨by linarith, hρ1⟩
   rw [defectD2_zero]
   unfold qAA qAB qBB
   have hq := (bivariateGaussianPDF_pos hρ (gaussianQuantile a) (gaussianQuantile b)).le
