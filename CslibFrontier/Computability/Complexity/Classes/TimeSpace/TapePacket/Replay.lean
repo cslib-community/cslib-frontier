@@ -23,8 +23,14 @@ controller. No independence between tapes is assumed.
 For a fixed starting position, a descriptor has one trit per chunk, tape and coordinate.
 It describes changes of cube index, including the final change. In each chunk the packet
 has one slot per tape and point in a box of side `3 * b`. Repeated slots are harmless.
-`mem_packet` proves coverage and `replay_eq` factors the acceptance test and output.
-`sum_replay` expresses any final observable as a sum with one passing equality test.
+
+## Main results
+
+* `mem_packet` proves coverage of every simultaneous query of a unit walk.
+* `replay_iff` proves that any local oracle agreeing on a candidate's packet accepts that
+  candidate if and only if it describes the global trace (ruling out false positives).
+* `replay_eq` and `sum_replay` factor the acceptance test and express any final observable
+  as a sum with one passing equality test.
 -/
 
 public section
@@ -130,15 +136,15 @@ entire vector of replies, including when the controller logs writes for later re
     let s := run t
     next s (fun i => tape i (pos s i))
 
-variable (localTape : (Fin n → ι → Fin d → Fin 3) → ι → (Fin d → ℤ) → Γ)
+variable (localTape : ι → (Fin d → ℤ) → Γ)
 
 private theorem run_agree (y : Fin n → ι → Fin d → Fin 3)
-    (hlocal : ∀ i x, InPacket b (pos init) y i x → localTape y i x = tape i x)
+    (hlocal : ∀ i x, InPacket b (pos init) y i x → localTape i x = tape i x)
     (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
     (oracle : ι → (Fin d → ℤ) → Γ)
     (hy : describe n b (fun t => pos (run pos next init oracle t)) = y)
-    (ho : oracle = tape ∨ oracle = localTape y) :
-    ∀ t ≤ n * b, run pos next init (localTape y) t = run pos next init tape t := by
+    (ho : oracle = tape ∨ oracle = localTape) :
+    ∀ t ≤ n * b, run pos next init localTape t = run pos next init tape t := by
   have hp (t : ℕ) (ht : t < n * b) (i : ι) :
       InPacket b (pos init) y i (pos (run pos next init oracle t) i) := by
     rw [← hy]
@@ -158,21 +164,21 @@ private theorem run_agree (y : Fin n → ι → Fin d → Fin 3)
     · rw [he] at hi
       exact hlocal i _ hi
 
-/-- A descriptor passes the local replay test exactly when it describes the global trace.
-Even the off-packet filler can depend on the candidate. -/
-theorem replay_iff
-    (hlocal : ∀ y i x, InPacket b (pos init) y i x → localTape y i x = tape i x)
-    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
-    (y : Fin n → ι → Fin d → Fin 3) :
-    describe n b (fun t => pos (run pos next init (localTape y) t)) = y ↔
+/-- A descriptor passes the local replay test against any oracle agreeing with `tape` on its
+packet exactly when it describes the global trace. In particular, off-packet entries may be
+arbitrary and may depend on the candidate. -/
+theorem replay_iff (y : Fin n → ι → Fin d → Fin 3)
+    (hlocal : ∀ i x, InPacket b (pos init) y i x → localTape i x = tape i x)
+    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1) :
+    describe n b (fun t => pos (run pos next init localTape t)) = y ↔
       describe n b (fun t => pos (run pos next init tape t)) = y := by
   suffices ∀ oracle, describe n b (fun t => pos (run pos next init oracle t)) = y →
-      (oracle = tape ∨ oracle = localTape y) →
-      describe n b (fun t => pos (run pos next init (localTape y) t)) =
+      (oracle = tape ∨ oracle = localTape) →
+      describe n b (fun t => pos (run pos next init localTape t)) =
         describe n b (fun t => pos (run pos next init tape t)) from
     ⟨fun h => (this _ h (.inr rfl)).symm.trans h, fun h => (this _ h (.inl rfl)).trans h⟩
   intro oracle hy ho
-  have he := run_agree pos next init tape localTape y (hlocal y) hstep oracle hy ho
+  have he := run_agree pos next init tape localTape y hlocal hstep oracle hy ho
   funext k i j
   simp only [describe, he _ (Nat.mul_le_mul_right b k.isLt),
     he _ (Nat.mul_le_mul_right b (Nat.le_of_lt k.isLt))]
@@ -204,16 +210,15 @@ theorem replay_eq {A : Type*} (n b : ℕ) [DecidableEq (Fin n → ι → Fin d �
     replay pos next init n b blank out reject y (fun i k u => x i (address b (pos init) y i k u)) =
       if describe n b (fun t => pos (run pos next init x t)) = y then
         out (run pos next init x (n * b)) else reject := by
-  let aux := fun z : Fin n → ι → Fin d → Fin 3 =>
-    fill b (pos init) z blank (fun i k u => x i (address b (pos init) z i k u))
-  have haux : ∀ z i a, InPacket b (pos init) z i a → aux z i a = x i a :=
-    fun z => fill_address x z (pos init) blank
-  have hy := replay_iff pos next init x aux haux hstep y
-  change (if describe n b (fun t => pos (run pos next init (aux y) t)) = y then
-    out (run pos next init (aux y) (n * b)) else reject) = _
+  let aux := fill b (pos init) y blank (fun i k u => x i (address b (pos init) y i k u))
+  have haux : ∀ i a, InPacket b (pos init) y i a → aux i a = x i a :=
+    fill_address x y (pos init) blank
+  have hy := replay_iff pos next init x aux y haux hstep
+  change (if describe n b (fun t => pos (run pos next init aux t)) = y then
+    out (run pos next init aux (n * b)) else reject) = _
   by_cases h : describe n b (fun t => pos (run pos next init x t)) = y
   · rw [ite_eq_left (hy.mpr h), ite_eq_left h]
-    exact congrArg out (run_agree pos next init x aux y (haux y) hstep x h
+    exact congrArg out (run_agree pos next init x aux y haux hstep x h
       (.inl rfl) _ (Nat.le_refl _))
   · rw [ite_eq_right (fun he => h (hy.mp he)), ite_eq_right h]
 

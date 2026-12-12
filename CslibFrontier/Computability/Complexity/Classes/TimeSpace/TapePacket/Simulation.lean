@@ -178,7 +178,7 @@ theorem Heads.exists_simulation [Fintype ι] [DecidableEq ι] [Fintype Q]
   obtain ⟨b, q, L, z, N, hb, hbq, hql, hlt, _, _, hpow⟩ :=
     exists_mixed_budget hd hw hwT (Nat.zero_le T)
   obtain ⟨m, v, hm, hhist, hslot, hmod, hv, hbank⟩ :=
-    exists_capacity (z := z) (M := N) hT ha hs hb hbq hql hlt
+    exists_capacity (z := z) (M := N) hT ha hs hb (hbq.trans hql) hql hlt
   obtain ⟨p, hp, hgrid, hsize, ⟨α⟩⟩ := exists_prime_nodes m w
   let : Fact p.Prime := hp
   have hc : Fintype.card (History ι (BoxControl ι Q d T) L) ≤

@@ -110,21 +110,20 @@ private theorem visitBoxes (i : Fin d) (f : Fin m → Fin d → Fin a) :
   | succ m ih =>
     obtain ⟨w, hw, he, hl, hmem⟩ := ih fun j => f j.castSucc
     let p := boxWalk (f (Fin.last m))
-    refine ⟨((w ++ p) ++ (p.map (-·))) ++ List.replicate a (Pi.single i 1), ?_, ?_, ?_, ?_⟩
+    refine ⟨(w ++ p) ++ (p.map (-·) ++ List.replicate a (Pi.single i 1)), ?_, ?_, ?_, ?_⟩
     · intro v hv
       simp only [List.mem_append, List.mem_map, List.mem_replicate] at hv
-      rcases hv with ((hv | hv) | ⟨u, hu, rfl⟩) | ⟨_, rfl⟩
+      rcases hv with (hv | hv) | ⟨u, hu, rfl⟩ | ⟨_, rfl⟩
       · exact hw v hv
       · exact (mem_boxWalk hv).imp fun _ h => Or.inl h
       · exact (mem_boxWalk hu).imp fun _ h => Or.inr (congrArg Neg.neg h)
       · exact ⟨i, Or.inl rfl⟩
-    · rw [List.sum_append, List.sum_append, List.sum_append, ← List.sum_neg,
+    · rw [List.sum_append, List.sum_append, List.sum_append, ← List.sum_neg, ← add_assoc,
         add_neg_cancel_right, he, axisSum, corner, corner, Nat.succ_mul, Nat.cast_add,
         Pi.single_add]
     · simp only [List.length_append, List.length_map, List.length_replicate]
       have hlen : p.length ≤ d * a := length_boxWalk _
-      have hcost : (2 * d + 1) * a = 2 * (d * a) + a := by
-        rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+      have hcost : (2 * d + 1) * a = 2 * (d * a) + a := by grind only
       rw [Nat.succ_mul m]
       omega
     · intro j
@@ -133,20 +132,18 @@ private theorem visitBoxes (i : Fin d) (f : Fin m → Fin d → Fin a) :
         obtain ⟨t, ht, ht'⟩ := hmem j
         refine ⟨t, ht.trans (by simp only [List.length_append, Nat.add_assoc, Nat.le_add_right]),
           ?_⟩
-        rw [List.append_assoc, List.append_assoc, List.take_append_of_le_length ht]
+        rw [List.append_assoc, List.take_append_of_le_length ht]
         exact ht'
       | last =>
-        refine ⟨(w ++ p).length,
-          by simp only [List.length_append, Nat.add_assoc, Nat.add_le_add_iff_left,
-            Nat.le_add_right], ?_⟩
-        rw [List.append_assoc, List.take_left, List.sum_append, he, sum_boxWalk, Fin.val_last]
+        refine ⟨(w ++ p).length, by simp only [List.length_append, Nat.le_add_right], ?_⟩
+        rw [List.take_left, List.sum_append, he, sum_boxWalk, Fin.val_last]
 
 /-- A finite geometric lower bound for covers by sets of at most `P` sites. Each step of
 a walk adds or subtracts one basis vector. For every walk, one member must contain all
 `q + 1` visited sites, with repetitions allowed. If `m` boxes of side `a` have total
 volume at least `2 * P` and there is time for a round trip inside each box followed by
 a move to the next corner, the family has at least `2 ^ m` members. -/
-public theorem two_pow_le_card_walkCover {q P : ℕ} (hd : 0 < d) (ha : 0 < a)
+public theorem two_pow_le_card_walkCover {q P : ℕ} (hd : 0 < d)
     (hvolume : 2 * P ≤ m * a ^ d) (htime : m * ((2 * d + 1) * a) ≤ q)
     (F : Finset (Finset (Fin d → ℤ))) (hsize : ∀ B ∈ F, B.card ≤ P)
     (hcover : ∀ p : ℕ → Fin d → ℤ, p 0 = 0 →
@@ -154,6 +151,12 @@ public theorem two_pow_le_card_walkCover {q P : ℕ} (hd : 0 < d) (ha : 0 < a)
         p t = p (t + 1) + Pi.single i 1) → ∃ B ∈ F, ∀ t ≤ q, p t ∈ B) :
     2 ^ m ≤ F.card := by
   let i : Fin d := ⟨0, hd⟩
+  obtain ⟨B₀, hB₀, h0⟩ := hcover (fun t => Pi.single i (t : ℤ)) (by simp)
+    fun t _ => ⟨i, Or.inl (by simp [Pi.single_add])⟩
+  have hP : 0 < P := (card_pos.mpr ⟨_, h0 0 (Nat.zero_le _)⟩).trans_le (hsize B₀ hB₀)
+  have ha : 0 < a := Nat.pos_of_ne_zero fun ha0 => by
+    rw [ha0, Nat.zero_pow hd, Nat.mul_zero] at hvolume
+    omega
   let : Nonempty (Fin a) := ⟨⟨0, ha⟩⟩
   let site (j : Fin m) (x : Fin d → Fin a) := corner i a j + fun k => (x k : ℤ)
   refine two_pow_le_card_of_choices F site ?_ (fun B hB => ?_) ?_
@@ -175,17 +178,12 @@ public theorem two_pow_le_card_walkCover {q P : ℕ} (hd : 0 < d) (ha : 0 < a)
       rw [List.length_append, List.length_replicate, Nat.add_sub_of_le (hl.trans htime)]
     obtain ⟨B, hB, hp⟩ := hcover p (by simp [p]) fun t ht => by
       have ht' : t < (w ++ r).length := ht.trans_eq hlen.symm
-      have hj : ∃ j : Fin d, (w ++ r)[t] = Pi.single j 1 ∨ (w ++ r)[t] = -Pi.single j 1 := by
-        rcases List.mem_append.mp (List.getElem_mem ht') with h' | h'
-        · exact hw _ h'
-        · exact ⟨i, Or.inl (List.mem_replicate.mp h').2⟩
-      refine hj.imp fun j hj => ?_
+      refine ((List.mem_append.mp (List.getElem_mem ht')).elim (hw _) fun h' =>
+        ⟨i, Or.inl (List.mem_replicate.mp h').2⟩).imp fun j hj => ?_
       simp only [p, List.sum_take_succ _ _ ht']
       exact hj.imp (fun h => by rw [h]) (fun h => by rw [h, neg_add_cancel_right])
     refine ⟨B, hB, fun j => ?_⟩
     obtain ⟨t, ht, he⟩ := hmem j
-    have h := hp t (ht.trans (hl.trans htime))
-    rwa [show p t = (w.take t).sum from congrArg List.sum (List.take_append_of_le_length ht),
-      he] at h
+    simpa only [p, List.take_append_of_le_length ht, he] using hp t (ht.trans (hl.trans htime))
 
 end Cslib.TapePacket

@@ -91,15 +91,18 @@ private theorem address_bound (hb : 0 < b) (start : ι → Fin d → ℤ)
   rw [address, Nat.add_mul, Nat.one_mul]
   omega
 
-/-- Every candidate for a round of at most `2 * T` steps queries only coordinates
-of magnitude at most `7 * T`. This includes rejected candidates, padding slots, and
-starting coordinates on either face of the controller box. -/
-theorem address_le {q : ℕ} (hb : 0 < b) (hbq : b ≤ q) (hq : q ≤ 2 * T)
+/-- Every candidate for a round of at most `2 * T` steps and cube side at most `2 * T` queries
+only coordinates of magnitude at most `7 * T`. This includes rejected candidates, padding slots,
+and starting coordinates on either face of the controller box. -/
+theorem address_le {q : ℕ} (hb : b ≤ 2 * T) (hq : q ≤ 2 * T)
     (start : ι → Fin d → ℤ) (y : Fin (q ⌈/⌉ b) → ι → Fin d → Fin 3) (i : ι)
     (k : Fin (q ⌈/⌉ b)) (u : Fin d → Fin (3 * b)) (j : Fin d)
     (hs : (start i j).natAbs ≤ T) : (address b start y i k u j).natAbs ≤ 7 * T := by
-  refine (address_bound hb start y i k u j).trans ?_
-  have := Nat.ceilDiv_mul_lt (a := q) hb
+  have hbpos : 0 < b := by
+    have := (u j).isLt
+    omega
+  refine (address_bound hbpos start y i k u j).trans ?_
+  have := Nat.ceilDiv_mul_lt (a := q) hbpos
   rw [Nat.add_mul, Nat.one_mul]
   omega
 

@@ -53,7 +53,7 @@ private theorem history_le (hT : T < 2 ^ w) (hs : s ≤ 2 ^ w) (hlt : L ≤ 2 * 
 
 -- If x = 2^w, the three payload terms are each at most x^(2+3d).
 private theorem payload_le (hw : 0 < w) (hT : T < 2 ^ w) (hb : 0 < b)
-    (hbq : b ≤ q) (hql : q ≤ L) (hlt : L ≤ 2 * T) :
+    (hbL : b ≤ L) (hql : q ≤ L) (hlt : L ≤ 2 * T) :
     w + L + q ⌈/⌉ b * (3 * b) ^ d ≤ 4 * (2 ^ w) ^ (2 + 3 * d) := by
   let x := 2 ^ w
   have hx : 2 ≤ x := Nat.pow_le_pow_right (n := 2) (by decide) hw
@@ -112,7 +112,7 @@ private theorem modulus_le (hw : 0 < w) (ha : a ≤ 2 ^ w)
 possible histories and the full list of packet bits. The upper bound on the modulus from
 `exists_prime_nodes` fits `v` bits per residue. -/
 theorem exists_capacity (hT : T < 2 ^ w) (ha : a ≤ 2 ^ w) (hs : s ≤ 2 ^ w)
-    (hb : 0 < b) (hbq : b ≤ q) (hql : q ≤ L) (hlt : L ≤ 2 * T) :
+    (hb : 0 < b) (hbL : b ≤ L) (hql : q ≤ L) (hlt : L ≤ 2 * T) :
     ∃ m v : ℕ, 0 < m ∧
       s * (2 * T + 1) ^ (d * a) * (L + 1) * 2 ^ (L * a) ≤ 2 ^ (m * w) ∧
       a * (q ⌈/⌉ b * (3 * b) ^ d) ≤ m * w ∧
@@ -137,7 +137,7 @@ theorem exists_capacity (hT : T < 2 ^ w) (ha : a ≤ 2 ^ w) (hs : s ≤ 2 ^ w)
   refine ⟨m, (11 + 4 * d) * w, Nat.pos_of_mul_pos_right
     ((Nat.mul_pos (show 0 < A by omega) hn).trans_le hm), ?_,
     (Nat.mul_le_mul (show a ≤ A by omega) (show P ≤ N by omega)).trans hm,
-    modulus_le hw ha (payload_le hw hT hb hbq hql hlt) hn hsmall, le_rfl, ?_⟩
+    modulus_le hw ha (payload_le hw hT hb hbL hql hlt) hn hsmall, le_rfl, ?_⟩
   · refine (history_le hT hs hlt).trans (Nat.pow_le_pow_right (by decide) (Nat.le_trans ?_ hm))
     rw [show A * N = (3 + 2 * (d * a)) * N + a * N by rw [Nat.add_mul]]
     exact Nat.add_le_add (Nat.mul_le_mul_left _ (by omega)) (Nat.mul_le_mul_left _ (by omega))

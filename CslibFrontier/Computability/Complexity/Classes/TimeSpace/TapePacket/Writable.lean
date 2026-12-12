@@ -21,6 +21,12 @@ list of simultaneous replies. The list records what the machine really read, aft
 all earlier writes. It stores no addresses. Each requested cell can be reconstructed
 individually, including a cell written several times during one epoch.
 
+## Main definitions
+
+* `Machine`, `Snapshot`, and `History` model simultaneous writable binary tapes and bounded
+  reply logs, with `History.padded` giving the explicit computable embedding into fixed-size
+  padded records used to establish finiteness and cardinality bounds.
+
 ## Main results
 
 * `History.card_le` bounds the number of histories by a count of padded records.
