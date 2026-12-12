@@ -92,7 +92,7 @@ theorem tvDist_conv_map_inner_discreteGaussian_le_of_dual_mass_le
   have : IsProbabilityMeasure (ν t) := isProbabilityMeasure_gaussianWeight t ht
   have hbound := tvDist_conv_discreteGaussian_le_of_dual_mass_le L r s t hr hs ht ht2 u
     ε hε hεhalf (by simpa only [hh, one_div_one_div] using hdual)
-  have hmap := tvDist_map_le (Measure.conv μ (ν s)) (ν t)
+  have hmap := Cslib.ForMathlib.MeasureTheory.tvDist_map_le (Measure.conv μ (ν s)) (ν t)
     (f := innerSL ℝ z) (by fun_prop)
   rw [Measure.map_conv_continuousLinearMap] at hmap
   rw [show (innerSL ℝ z : E → ℝ) = fun x ↦ ⟪z, x⟫ from rfl] at hmap
@@ -138,7 +138,7 @@ theorem tvDist_map_mod_one_conv_map_inner_discreteGaussian_le_of_dual_mass_le
           (fun x : ℝ ↦ (x : UnitAddCircle)))
       ((gaussianReal 0 ((((r * ‖z‖) ^ 2 + α ^ 2) / (2 * Real.pi)).toNNReal)).map
         (fun x : ℝ ↦ (x : UnitAddCircle))) ≤ 4 * ε :=
-  (tvDist_map_le _ _ (by fun_prop)).trans
+  (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ (by fun_prop)).trans
     (tvDist_conv_map_inner_discreteGaussian_le_of_dual_mass_le L r α hr hα u z ε hε hεhalf hdual)
 
 /-- A discharged quantitative gap criterion also gives the actual mod-one experiment bound. -/
@@ -159,7 +159,7 @@ theorem tvDist_map_mod_one_conv_map_inner_discreteGaussian_le_of_gap
           (fun x : ℝ ↦ (x : UnitAddCircle)))
       ((gaussianReal 0 ((((r * ‖z‖) ^ 2 + α ^ 2) / (2 * Real.pi)).toNNReal)).map
         (fun x : ℝ ↦ (x : UnitAddCircle))) ≤ 4 * ε :=
-  (tvDist_map_le _ _ (by fun_prop)).trans
+  (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ (by fun_prop)).trans
     (tvDist_conv_map_inner_discreteGaussian_le_of_gap L r α hr hα u z a ha hgap ε hε hεhalf hnum)
 
 /-- Smoothing-parameter conversion of
@@ -199,7 +199,7 @@ theorem tvDist_map_mod_one_conv_map_inner_discreteGaussian_le_of_smoothingParame
           (fun x : ℝ ↦ (x : UnitAddCircle)))
       ((gaussianReal 0 ((((r * ‖z‖) ^ 2 + α ^ 2) / (2 * Real.pi)).toNNReal)).map
         (fun x : ℝ ↦ (x : UnitAddCircle))) ≤ 4 * ε :=
-  (tvDist_map_le _ _ (by fun_prop)).trans
+  (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ (by fun_prop)).trans
     (tvDist_conv_map_inner_discreteGaussian_le_of_smoothingParameter_le L r α hr hα u z
       ε hε hεhalf hη)
 

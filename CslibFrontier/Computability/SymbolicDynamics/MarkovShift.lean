@@ -459,36 +459,31 @@ theorem Subshift.exists_equiv_essential_markovShift.{u} {B : Type u} [Finite B] 
           simp only [Nat.cast_zero, sub_zero, hlen] at hblk
           exact hblk⟩ }
     let invFun : ShiftHom (markovShift T) Y :=
-      { toFun := fun z =>
-          ⟨fun i => (z.val i).val[0]'(by rw [(z.val i).property.right]; omega), by
-            suffices h : (fun i => (z.val i).val[0]'(by rw [(z.val i).property.right]; omega)) ∈
-                ofForbidden (F : Set (List B)) from hYF.symm ▸ h
-            rw [Subshift.mem_ofForbidden]
-            intro w hw ⟨i, hi⟩
-            have hwM : w.length ≤ M :=
-              le_trans (Finset.le_sup (f := List.length) hw) (le_max_right _ _)
-            have hprefix : w <:+: (z.val i).val := by
-              refine ⟨[], (z.val i).val.drop w.length, ?_⟩
-              rw [List.nil_append]
-              have htake : (z.val i).val.take w.length = w := by
-                rw [← hi]
-                apply List.ext_getElem
-                · simp [(z.val i).property.right, hwM]
-                · intro k hk₁ _
-                  have hk : k < w.length := by simpa [(z.val i).property.right, hwM] using hk₁
-                  simp only [List.getElem_take, getElem_block]
-                  exact (higherBlock_coord hM1 z.property i k (by omega)).symm
-              calc w ++ (z.val i).val.drop w.length
-                  = (z.val i).val.take w.length ++ (z.val i).val.drop w.length := by rw [htake]
-                _ = (z.val i).val := List.take_append_drop _ _
-            have hwlang : w ∈ Y.language := Y.mem_language_of_infix hprefix (z.val i).property.left
-            rcases hwlang with ⟨y, hy, hocc⟩
-            rw [hYF, Subshift.mem_ofForbidden] at hy
-            exact hy w hw hocc⟩
-        isSlidingBlockCode' := ⟨0, 0, fun x y i j hblk => by
-          have := (block_eq_iff x.val y.val (i - 0) (j - 0) 1).mp hblk 0 (by omega)
-          simp only [sub_zero, Nat.cast_zero, add_zero] at this
-          exact congrArg (fun v : V => v.val[0]'(by rw [v.property.right]; omega)) this⟩ }
+      ShiftHom.ofOneBlock (fun v : V => v.val[0]'(by rw [v.property.right]; omega)) fun z hz => by
+        suffices h : (fun i => (z i).val[0]'(by rw [(z i).property.right]; omega)) ∈
+            ofForbidden (F : Set (List B)) from hYF.symm ▸ h
+        rw [Subshift.mem_ofForbidden]
+        intro w hw ⟨i, hi⟩
+        have hwM : w.length ≤ M :=
+          le_trans (Finset.le_sup (f := List.length) hw) (le_max_right _ _)
+        have hprefix : w <:+: (z i).val := by
+          refine ⟨[], (z i).val.drop w.length, ?_⟩
+          rw [List.nil_append]
+          have htake : (z i).val.take w.length = w := by
+            rw [← hi]
+            apply List.ext_getElem
+            · simp [(z i).property.right, hwM]
+            · intro k hk₁ _
+              have hk : k < w.length := by simpa [(z i).property.right, hwM] using hk₁
+              simp only [List.getElem_take, getElem_block]
+              exact (higherBlock_coord hM1 hz i k (by omega)).symm
+          calc w ++ (z i).val.drop w.length
+              = (z i).val.take w.length ++ (z i).val.drop w.length := by rw [htake]
+            _ = (z i).val := List.take_append_drop _ _
+        have hwlang : w ∈ Y.language := Y.mem_language_of_infix hprefix (z i).property.left
+        rcases hwlang with ⟨y, hy, hocc⟩
+        rw [hYF, Subshift.mem_ofForbidden] at hy
+        exact hy w hw hocc
     have hEss : IsEssential T := by
       intro u
       rcases Y.mem_language_iff.mp u.property.left with ⟨y, hy, hy0⟩
@@ -498,6 +493,7 @@ theorem Subshift.exists_equiv_essential_markovShift.{u} {B : Type u} [Finite B] 
     refine ⟨V, hVfin, T, hEss, ⟨⟨toFun, invFun, ?_, ?_⟩⟩⟩
     · intro y
       apply Subtype.ext
+      rw [ShiftHom.ofOneBlock_apply]
       funext i
       change (block y.val i M)[0]'(by simp; omega) = y.val i
       simp
@@ -505,12 +501,14 @@ theorem Subshift.exists_equiv_essential_markovShift.{u} {B : Type u} [Finite B] 
       apply Subtype.ext
       funext i
       apply Subtype.ext
+      change block (invFun z).val i M = (z.val i).val
+      rw [ShiftHom.ofOneBlock_apply]
       let fz : ℤ → B := fun j => (z.val j).val[0]'(by rw [(z.val j).property.right]; omega)
       apply List.ext_getElem
       · change (block fz i M).length = (z.val i).val.length
         rw [length_block, (z.val i).property.right]
       · intro k hk₁ _
-        have hk : k < M := by simpa [toFun, invFun, DFunLike.coe] using hk₁
+        have hk : k < M := by simpa using hk₁
         change (block fz i M)[k]'(by rw [length_block]; exact hk) =
           (z.val i).val[k]'(by rw [(z.val i).property.right]; exact hk)
         rw [getElem_block]
@@ -1058,22 +1056,23 @@ theorem Subshift.topEntropy_lt_of_ssubset_of_isMixing_isSFT [Finite B] {Z Y : Su
     Z.topEntropy < Y.topEntropy := by
   rcases Y.exists_equiv_essential_markovShift hSFT with ⟨V, hVfin, T, hEss, ⟨e⟩⟩
   have hMixT : (markovShift T).IsMixing := e.isMixing_iff.mp hMix
-  let incl : ShiftHom Z Y :=
-    ⟨fun z => ⟨z.val, hsub.subset z.property⟩, ⟨0, 0, fun x y i j h => by
-      have := (block_eq_iff x.val y.val (i - 0) (j - 0) 1).mp h 0 (by omega)
-      simpa using this⟩⟩
+  let incl : ShiftHom Z Y := ShiftHom.ofOneBlock id fun _ hz => hsub.subset hz
   let g : ShiftHom Z (markovShift T) := e.toFun.comp incl
   have hginj : Function.Injective g := fun z₁ z₂ h => by
     simp only [g, ShiftHom.comp_apply] at h
-    exact Subtype.ext (congrArg (fun y : Y => y.val) (e.toFun_injective h))
+    have hval := congrArg Subtype.val (e.toFun_injective h)
+    simp only [incl, ShiftHom.ofOneBlock_apply, Function.id_comp] at hval
+    exact Subtype.ext hval
   rcases g.exists_equiv_image_of_injective hginj with ⟨eg⟩
   have hssub : (g.image : Set (ℤ → V)) ⊂ (markovShift T : Set (ℤ → V)) := by
     refine ⟨g.image_subset, fun hsup => hsub.not_ge fun y hy => ?_⟩
     have hmem : (e.toFun ⟨y, hy⟩).val ∈ g.image := hsup (e.toFun ⟨y, hy⟩).property
     rcases g.mem_image.mp hmem with ⟨z, hz⟩
     simp only [g, ShiftHom.comp_apply] at hz
-    have heq : e.toFun ⟨z.val, hsub.subset z.property⟩ = e.toFun ⟨y, hy⟩ := Subtype.ext hz
-    have hzy : z.val = y := congrArg Subtype.val (e.toFun_injective heq)
+    have heq : incl z = ⟨y, hy⟩ := e.toFun_injective (Subtype.ext hz)
+    have hzy : z.val = y := by
+      have := congrArg Subtype.val heq
+      simpa only [incl, ShiftHom.ofOneBlock_apply, Function.id_comp] using this
     exact hzy ▸ z.property
   rw [eg.topEntropy_eq, e.topEntropy_eq]
   exact topEntropy_lt_of_ssubset_markovShift hEss hMixT hssub
