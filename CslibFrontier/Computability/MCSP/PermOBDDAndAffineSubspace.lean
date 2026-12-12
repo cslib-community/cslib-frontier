@@ -75,6 +75,10 @@ Word-RAM decision procedures, `Complexity.P MCSP.encInstance` memberships, and c
 
 ## Main results
 
+* `Cslib.MCSP.widthDP_gt_iff_exists_separating_assignments`,
+  `Cslib.MCSP.card_width_candidates_le`: certificates and a candidate-count bound for
+  pruning the width search.
+
 * `Cslib.MCSP.permOBDDWidthCode_answers`, `Cslib.MCSP.permOBDDReducedNodeCode_answers`:
   checked `O((n + 1) * 3 ^ n)` Word-RAM deciders for unknown-order 1-pass OBDD width and reduced
   node count.
@@ -896,6 +900,62 @@ theorem widthDP_eq_of_nonempty {n : ℕ} (f : BooleanFunction n) {S : Finset (Fi
       (Finset.mem_attach S ⟨i, hi⟩)
   · refine Finset.le_inf' (Finset.attach_nonempty_iff.mpr hS) _ fun j _ => ?_
     exact Finset.inf'_le (f := fun i => widthDP f (S.erase i)) j.property
+
+/-- Original pruning certificate for a subset reached from some feasible predecessor.
+It fails the width test exactly when `w + 1` prefix assignments are pairwise separated
+by suffixes. Each pair may use a different suffix. -/
+theorem widthDP_gt_iff_exists_separating_assignments {n w : ℕ} (f : BooleanFunction n)
+    (S : Finset (Fin n)) (prev : ∃ i ∈ S, widthDP f (S.erase i) ≤ w) :
+    w < widthDP f S ↔
+      ∃ a : Fin (w + 1) → BitString n, ∀ i j, i ≠ j →
+        ∃ z, f (Sᶜ.piecewise z (a i)) ≠ f (Sᶜ.piecewise z (a j)) := by
+  classical
+  obtain ⟨v, hv, hprev⟩ := prev
+  have hS : S.Nonempty := ⟨v, hv⟩
+  have hmin : (S.inf' hS fun i => widthDP f (S.erase i)) ≤ w :=
+    (Finset.inf'_le (f := fun i => widthDP f (S.erase i)) hv).trans hprev
+  rw [widthDP_eq_of_nonempty f hS, lt_max_iff, or_iff_left (not_lt.mpr hmin)]
+  constructor
+  · intro h
+    obtain ⟨e, he⟩ := Function.Embedding.exists_of_card_le_finset
+      (α := Fin (w + 1)) (s := subfunctions f Sᶜ) (by simpa using Nat.succ_le_of_lt h)
+    choose a ha using fun i => mem_subfunctions.mp (he (Set.mem_range_self i))
+    refine ⟨a, fun i j hij => ?_⟩
+    by_contra! hall
+    exact hij (e.injective ((ha i).symm.trans ((funext hall).trans (ha j))))
+  · rintro ⟨a, ha⟩
+    let g (i : Fin (w + 1)) : BooleanFunction n := fun z => f (Sᶜ.piecewise z (a i))
+    have hg : Function.Injective g := by
+      intro i j he
+      by_contra hne
+      obtain ⟨z, hz⟩ := ha i j hne
+      exact hz (congrFun he z)
+    have hsub : Finset.univ.image g ⊆ subfunctions f Sᶜ := by
+      intro u hu
+      obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hu
+      exact mem_subfunctions.mpr ⟨a i, rfl⟩
+    simpa only [Finset.card_image_of_injective _ hg, Finset.card_univ, Fintype.card_fin]
+      using Finset.card_le_card hsub
+
+/-- Original bound on distinct nonempty candidates in a forward width search, including
+the rejected ones. Each feasible prefix can offer at most one successor per unread bit. -/
+theorem card_width_candidates_le {n : ℕ} (f : BooleanFunction n) (w : ℕ) :
+    (Finset.univ.filter fun S : Finset (Fin n) =>
+      ∃ i ∈ S, widthDP f (S.erase i) ≤ w).card ≤
+      ∑ S ∈ Finset.univ.filter (fun S => widthDP f S ≤ w), (n - S.card) := by
+  classical
+  let nextSets (S : Finset (Fin n)) := Sᶜ.image fun i => insert i S
+  let good := Finset.univ.filter fun S => widthDP f S ≤ w
+  have hsub : (Finset.univ.filter fun S : Finset (Fin n) =>
+      ∃ i ∈ S, widthDP f (S.erase i) ≤ w) ⊆ good.biUnion nextSets := by
+    intro S hS
+    obtain ⟨i, hi, hprev⟩ := (Finset.mem_filter.mp hS).2
+    refine Finset.mem_biUnion.mpr ⟨S.erase i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hprev⟩,
+      Finset.mem_image.mpr ⟨i, ?_, Finset.insert_erase hi⟩⟩
+    simp
+  refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
+  refine Finset.sum_le_sum fun S _ => ?_
+  exact Finset.card_image_le.trans (by simp [Finset.card_compl])
 
 /-- Equivalence between `Fin n` and the subtype of `Finset.univ : Finset (Fin n)`. -/
 private def equivFinsetUniv (n : ℕ) : Fin n ≃ (Finset.univ : Finset (Fin n)) where
