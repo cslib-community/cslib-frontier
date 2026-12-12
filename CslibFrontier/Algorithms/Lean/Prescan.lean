@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.Scheduling.Brent
 public import Mathlib.Algebra.Group.Defs
-public import Mathlib.Order.Interval.Set.Basic
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.Group.Basic
+public import Mathlib.Order.Interval.Set.Basic
 
 /-!
 # Ordered exclusive scan on array ranges
@@ -25,25 +24,26 @@ This is an executable functional refinement of the tree prescan in [Blelloch1993
 Theorem 1.1 and Figure 1.4 (pp. 41–43), with immutable input and a separate output array.
 The input operation may be noncommutative. The range and frame specifications, including
 commutation for disjoint ranges, are original extensions of that correctness argument.
-The dependency graph runs the upsweep children in parallel before combining their totals.
-After the root prefix is seeded, the left downsweep and the right prefix multiplication can
-start together. Leaves emit disjoint writes. The analysis charges one operation per input read,
-output write, multiplication and root seed. It models already allocated arrays and unit-cost
-monoid multiplication.
+The staged dependency graph computes child totals before the parent reduction and transfers
+each incoming prefix before the corresponding downsweep. The left child inherits its parent's
+prefix cell. Jobs read immutable inputs, use separate temporary total and prefix cells, and write
+distinct output cells. The abstract jobs charge unit-cost operations on preallocated arrays.
+The executable scan still traverses its subtrees serially. A concurrent implementation,
+machine-level race-freedom, and machine work and span bounds remain open in #11886.
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.prescanRange`: exclusive scan into a selected output range.
 * `Cslib.Algorithms.Lean.prescan`: exclusive scan of a whole array.
-* `Cslib.Algorithms.Lean.prescanRangeGraph`: series-parallel graph of the two sweeps.
+* `Cslib.Algorithms.Lean.prescanRangeJobs`: staged unit jobs of the two sweeps.
 
 ## Main results
 
 * `Cslib.Algorithms.Lean.getElem_prescanRange`: ordered prefixes inside the range and unchanged
   output outside it.
 * `Cslib.Algorithms.Lean.prescanRange_comm`: scans into disjoint output ranges commute.
-* `Cslib.Algorithms.Lean.prescanRangeGraph_spec`: exact work, logarithmic span, and disjoint
-  parallel writes within the selected interval.
+* `Cslib.Algorithms.Lean.prescanRangeJobs_spec`: exact unit-job count and output write list.
+* `Cslib.Algorithms.Lean.exists_prescanRange_schedule`: Brent's bound for the staged jobs.
 * `Cslib.Algorithms.Lean.prescanRangeScatter_getD`: committing the scan's write effects
   recovers the existing output semantics.
 -/
@@ -117,7 +117,7 @@ private theorem PrescanTree.upsweep_spec [Monoid α] (xs : Vector α n) (start c
         · subst i
           simp [Array.extract_empty_of_stop_le_start le_rfl]
         · have outside : ¬ (start ≤ i ∧ i < start + 1) := by lia
-          simp [h, outside]
+          rw [ite_eq_right h, ite_eq_right outside]
     | count + 2 =>
       let half := (count + 2) / 2
       have hhalf : half < count + 2 := by dsimp [half]; lia
@@ -189,160 +189,180 @@ theorem getElem_prescan [Monoid α] (xs : Vector α n) (i : Nat) (hi : i < n) :
     (prescan xs)[i] = (xs.toArray.extract 0 i).prod := by
   simp [prescan, getElem_prescanRange, hi]
 
-/-! ## Dependency graph of the two sweeps -/
+/-! ## Staged unit jobs for the two sweeps -/
 
-/-- Series-parallel graph of the unit operations of an indexed prescan. A sequential composition
-joins the predecessor subgraph before starting the successor. Parallel composition orders neither
-subgraph before the other. Reads are from the immutable input, and writes target the output. -/
-inductive PrescanGraph (n : ℕ) where
-  | empty
+/-- Each scan operation reads immutable inputs or temporary cells. Subtree totals are
+indexed by start and length. Prefixes are indexed by the start of the receiving subtree. -/
+inductive PrescanOp (n : ℕ) where
+  /-- Read one input into its length-one total cell. -/
   | read (index : Fin n)
+  /-- Multiply adjacent subtree totals in left-to-right order. -/
+  | reduce (start leftLength rightLength : ℕ)
+  /-- Install the supplied initial prefix at the start of the range. -/
+  | seed (start : ℕ)
+  /-- Multiply the incoming prefix by the left total to supply the right subtree. -/
+  | advance (start leftLength : ℕ)
+  /-- Copy the prefix at this leaf into its output cell. -/
   | write (index : Fin n)
-  | multiply
-  | seed
-  | seq (first next : PrescanGraph n)
-  | par (left right : PrescanGraph n)
 
-/-- Number of unit operations in the graph. -/
-def PrescanGraph.work : PrescanGraph n → ℕ
-  | .empty => 0
-  | .seq left right | .par left right => left.work + right.work
-  | _ => 1
+/-- Output index of an operation that writes to the result array. -/
+@[expose] def PrescanOp.writeIndex : PrescanOp n → Option ℕ
+  | .write i => some i.val
+  | _ => none
 
-/-- Length of a critical path, with a unit cost for each atomic operation. -/
-def PrescanGraph.span : PrescanGraph n → ℕ
-  | .empty => 0
-  | .seq first next => first.span + next.span
-  | .par left right => max left.span right.span
-  | _ => 1
+/-- An indexed operation and its stage in the scan's dependency graph. -/
+structure PrescanJob (n : ℕ) where
+  /-- All jobs in earlier stages precede this job. -/
+  stage : ℕ
+  /-- The operation executed by the job. -/
+  op : PrescanOp n
 
-/-- Indices written in the output array. -/
-def PrescanGraph.writes : PrescanGraph n → Set ℕ
-  | .write i => {i.val}
-  | .seq first next | .par first next => first.writes ∪ next.writes
-  | _ => ∅
-
-/-- Every pair of unordered writes in the graph targets distinct output indices. -/
-def PrescanGraph.DisjointWrites : PrescanGraph n → Prop
-  | .seq first next => first.DisjointWrites ∧ next.DisjointWrites
-  | .par left right =>
-      left.DisjointWrites ∧ right.DisjointWrites ∧ Disjoint left.writes right.writes
-  | _ => True
-
-private def PrescanTree.upGraph : PrescanTree α n → PrescanGraph n
-  | .empty => .empty
-  | .leaf i _ => .read i
-  | .node _ left right => .seq (.par left.upGraph right.upGraph) .multiply
-
-private def PrescanTree.downGraph : PrescanTree α n → PrescanGraph n
-  | .empty => .empty
-  | .leaf i _ => .write i
-  | .node _ left right => .par left.downGraph (.seq .multiply right.downGraph)
-
-private theorem PrescanTree.upGraph_writes (t : PrescanTree α n) : t.upGraph.writes = ∅ := by
-  induction t with
-  | empty => rfl
-  | leaf => rfl
-  | node _ _ _ hl hr => simp [upGraph, PrescanGraph.writes, hl, hr]
-
-private theorem PrescanTree.upGraph_disjoint (t : PrescanTree α n) :
-    t.upGraph.DisjointWrites := by
-  induction t with
-  | empty => trivial
-  | leaf => trivial
-  | node _ l r hl hr =>
-    simp [upGraph, PrescanGraph.DisjointWrites, upGraph_writes, hl, hr]
-
-private theorem PrescanTree.downGraph_range [Monoid α] (xs : Vector α n) (start count : ℕ)
-    (valid : start + count ≤ n) :
-    let graph := (upsweep xs start count valid).downGraph
-    graph.DisjointWrites ∧ graph.writes ⊆ Set.Ico start (start + count) := by
-  cases count with
-  | zero => simp [upsweep, downGraph, PrescanGraph.writes, PrescanGraph.DisjointWrites]
-  | succ count =>
-    cases count with
-    | zero =>
-      simp [upsweep, downGraph, PrescanGraph.writes, PrescanGraph.DisjointWrites]
-    | succ count =>
-      let half := (count + 2) / 2
-      have hleft : start + half ≤ n := by dsimp [half]; omega
-      have hright : start + half + (count + 2 - half) ≤ n := by dsimp [half]; omega
-      have hl := downGraph_range xs start half hleft
-      have hr := downGraph_range xs (start + half) (count + 2 - half) hright
-      dsimp only at hl hr ⊢
-      rw [upsweep]
-      simp only [join, downGraph, PrescanGraph.DisjointWrites, PrescanGraph.writes,
-        Set.empty_union, true_and]
-      refine ⟨⟨hl.1, hr.1, Set.disjoint_left.mpr ?_⟩, ?_⟩
-      · intro i hil hir
-        exact (Nat.not_lt_of_ge (hr.2 hir).1) (hl.2 hil).2
-      · intro i hi
-        rcases hi with hi | hi
-        · have h := hl.2 hi
-          exact ⟨h.1, by have := h.2; dsimp [half] at *; omega⟩
-        · have h := hr.2 hi
-          exact ⟨by have := h.1; omega, by have := h.2; dsimp [half] at *; omega⟩
+private def prescanSweepJobs (start count : ℕ) (valid : start + count ≤ n)
+    (up down : ℕ) : List (PrescanJob n) :=
+  match count with
+  | 0 => []
+  | 1 => [⟨up, .read ⟨start, by omega⟩⟩, ⟨down, .write ⟨start, by omega⟩⟩]
+  | count + 2 =>
+    let half := (count + 2) / 2
+    let rest := count + 2 - half
+    ⟨up, .reduce start half rest⟩ :: ⟨down, .advance start half⟩ ::
+      (prescanSweepJobs start half (by dsimp [half]; omega) (up - 1) (down + 1) ++
+        prescanSweepJobs (start + half) rest (by dsimp [rest, half]; omega) (up - 1) (down + 1))
 termination_by count
-decreasing_by all_goals omega
+decreasing_by all_goals dsimp [rest, half]; omega
 
-private theorem PrescanTree.graph_bounds [Monoid α] (xs : Vector α n) (start count k : ℕ)
-    (valid : start + count ≤ n) (hk : count ≤ 2 ^ k) :
-    let tree := upsweep xs start count valid
-    tree.upGraph.work = 2 * count - 1 ∧ tree.downGraph.work = 2 * count - 1 ∧
-    tree.upGraph.span ≤ k + 1 ∧ tree.downGraph.span ≤ k + 1 := by
-  induction k generalizing start count with
+private theorem prescanSweepJobs_spec (start count : ℕ) (valid : start + count ≤ n)
+    (up down : ℕ) (hcount : count ≤ 2 ^ up) :
+    let jobs := prescanSweepJobs start count valid up down
+    jobs.length = 2 * (2 * count - 1) ∧
+      (∀ j ∈ jobs, j.stage < down + up + 1) ∧
+      jobs.filterMap (fun j => j.op.writeIndex) = List.range' start count := by
+  induction up generalizing start count down with
   | zero =>
-    have h : count = 0 ∨ count = 1 := by simpa using (Nat.le_one_iff_eq_zero_or_eq_one.mp hk)
-    rcases h with rfl | rfl <;>
-      simp [upsweep, upGraph, downGraph, PrescanGraph.work, PrescanGraph.span]
-  | succ k ih =>
-    cases count with
-    | zero => simp [upsweep, upGraph, downGraph, PrescanGraph.work, PrescanGraph.span]
-    | succ count =>
-      cases count with
-      | zero => simp [upsweep, upGraph, downGraph, PrescanGraph.work, PrescanGraph.span]
-      | succ count =>
-        change count + 2 ≤ 2 ^ k * 2 at hk
-        let half := (count + 2) / 2
-        have hleft : start + half ≤ n := by dsimp [half]; omega
-        have hright : start + half + (count + 2 - half) ≤ n := by dsimp [half]; omega
-        obtain ⟨hlu, hld, hlsu, hlsd⟩ := ih start half hleft (by dsimp [half]; omega)
-        obtain ⟨hru, hrd, hrsu, hrsd⟩ :=
-          ih (start + half) (count + 2 - half) hright (by dsimp [half]; omega)
-        dsimp [half] at hlu hld hru hrd hlsu hlsd hrsu hrsd
-        dsimp only
-        rw [upsweep]
-        simp only [join, upGraph, downGraph, PrescanGraph.work, PrescanGraph.span,
-          hlu, hld, hru, hrd, max_le_iff]
-        constructor
-        · omega
-        constructor
-        · omega
-        constructor <;> omega
+    have h : count = 0 ∨ count = 1 := Nat.le_one_iff_eq_zero_or_eq_one.mp hcount
+    rcases h with rfl | rfl <;> simp [prescanSweepJobs, PrescanOp.writeIndex, List.range']
+  | succ up ih =>
+    match count with
+    | 0 => simp [prescanSweepJobs]
+    | 1 => simp [prescanSweepJobs, PrescanOp.writeIndex, List.range']
+    | count + 2 =>
+      change count + 2 ≤ 2 ^ up * 2 at hcount
+      let half := (count + 2) / 2
+      let rest := count + 2 - half
+      have hleft : start + half ≤ n := by dsimp [half]; omega
+      have hright : start + half + rest ≤ n := by dsimp [half, rest]; omega
+      have hend : half + rest = count + 2 := by dsimp [half, rest]; omega
+      obtain ⟨hl, hlStage, hlWrite⟩ :=
+        ih start half hleft (down + 1) (by dsimp [half]; omega)
+      obtain ⟨hr, hrStage, hrWrite⟩ :=
+        ih (start + half) rest hright (down + 1) (by dsimp [half, rest]; omega)
+      dsimp only
+      rw [prescanSweepJobs]
+      change
+        (⟨up + 1, .reduce start half rest⟩ :: ⟨down, .advance start half⟩ ::
+          (prescanSweepJobs start half hleft up (down + 1) ++
+            prescanSweepJobs (start + half) rest hright up (down + 1))).length = _ ∧ _ ∧ _
+      simp only [List.length_cons, List.length_append, hl, hr]
+      refine ⟨by dsimp [half, rest]; omega, ?_, ?_⟩
+      · intro j hj
+        simp only [List.mem_cons, List.mem_append] at hj
+        rcases hj with rfl | rfl | hj | hj
+        · change up + 1 < down + (up + 1) + 1
+          omega
+        · change down < down + (up + 1) + 1
+          omega
+        · have h := hlStage j hj
+          omega
+        · have h := hrStage j hj
+          omega
+      · change
+          List.filterMap (fun j => j.op.writeIndex)
+            (prescanSweepJobs start half hleft up (down + 1) ++
+              prescanSweepJobs (start + half) rest hright up (down + 1)) = _
+        rw [List.filterMap_append, hlWrite, hrWrite, List.range'_append_1, hend]
 
-/-- The two-sweep dependency graph of `prescanRange`, with a unit operation to seed the root
-prefix. The balanced interval split uses no padding. The graph describes the algorithm's
-dependencies on already allocated arrays, with unit-cost reads, writes and monoid multiplication. -/
-def prescanRangeGraph [Monoid α] (xs : Vector α n) (start count : ℕ)
-    (valid : start + count ≤ n) : PrescanGraph n :=
-  let tree := PrescanTree.upsweep xs start count valid
-  .seq tree.upGraph (.seq .seed tree.downGraph)
+/-- Unit operation occurrences in a balanced exclusive scan. Earlier stages are prerequisites.
+The list supplies identifiers for scheduling and its order does not prescribe execution order. -/
+def prescanRangeJobs (start count : ℕ) (valid : start + count ≤ n) : List (PrescanJob n) :=
+  let height := Nat.clog 2 count
+  ⟨height + 1, .seed start⟩ :: prescanSweepJobs start count valid height (height + 2)
 
-/-- The ordered prescan plan has linear work, logarithmic span and disjoint parallel output
-writes confined to the requested interval. -/
-theorem prescanRangeGraph_spec [Monoid α] (xs : Vector α n) (start count : ℕ)
-    (valid : start + count ≤ n) :
-    let graph := prescanRangeGraph xs start count valid
-    graph.work = 2 * (2 * count - 1) + 1 ∧ graph.span ≤ 2 * Nat.clog 2 count + 3 ∧
-    graph.DisjointWrites ∧ graph.writes ⊆ Set.Ico start (start + count) := by
-  have h := PrescanTree.graph_bounds xs start count (Nat.clog 2 count) valid
-    (Nat.le_pow_clog (by decide) count)
-  have hw := PrescanTree.downGraph_range xs start count valid
-  dsimp only at h hw
-  simp only [prescanRangeGraph, PrescanGraph.work, PrescanGraph.span, PrescanGraph.writes,
-    PrescanGraph.DisjointWrites, PrescanTree.upGraph_writes, PrescanTree.upGraph_disjoint,
-    Set.empty_union, h.1, h.2.1, hw.1, hw.2, and_true]
-  omega
+/-- Precedence between two unit jobs of the staged scan. -/
+@[expose] def prescanRangePrecedes {start count : ℕ} {valid : start + count ≤ n}
+    (left right : Fin (prescanRangeJobs start count valid).length) : Prop :=
+  (prescanRangeJobs start count valid)[left.val].stage <
+    (prescanRangeJobs start count valid)[right.val].stage
+
+/-- The scan has one seed and two operations per node of its unpadded binary tree. Every
+output index in the selected half-open interval is written exactly once in the job list. -/
+theorem prescanRangeJobs_spec (start count : ℕ) (valid : start + count ≤ n) :
+    let jobs := prescanRangeJobs start count valid
+    jobs.length = 2 * (2 * count - 1) + 1 ∧
+      jobs.filterMap (fun j => j.op.writeIndex) = List.range' start count := by
+  obtain ⟨hcount, _, hwrites⟩ := prescanSweepJobs_spec start count valid (Nat.clog 2 count)
+    (Nat.clog 2 count + 2) (Nat.le_pow_clog (by decide) count)
+  exact ⟨congrArg Nat.succ hcount, hwrites⟩
+
+private theorem prescanRangeJob_stage_lt {start count : ℕ} {valid : start + count ≤ n}
+    (j : Fin (prescanRangeJobs start count valid).length) :
+    (prescanRangeJobs start count valid)[j.val].stage < 2 * Nat.clog 2 count + 3 := by
+  let height := Nat.clog 2 count
+  have hm : (prescanRangeJobs start count valid)[j.val] = ⟨height + 1, .seed start⟩ ∨
+      (prescanRangeJobs start count valid)[j.val] ∈
+        prescanSweepJobs start count valid height (height + 2) :=
+    List.mem_cons.mp (List.getElem_mem (l := prescanRangeJobs start count valid) j.isLt)
+  obtain ⟨_, hstage, _⟩ := prescanSweepJobs_spec start count valid (Nat.clog 2 count)
+    (Nat.clog 2 count + 2) (Nat.le_pow_clog (by decide) count)
+  rcases hm with heq | hm
+  · rw [heq]
+    dsimp [height]
+    omega
+  · have h := hstage _ hm
+    omega
+
+open Scheduling.Precedence in
+/-- The staged scan has logarithmic span in the library's unit-job scheduling model. -/
+theorem prescanRange_span_le (start count : ℕ) (valid : start + count ≤ n) :
+    span (prescanRangePrecedes (valid := valid)) (fun _ => 1) ≤
+      ((2 * Nat.clog 2 count + 3 : ℕ) : ℕ∞) := by
+  let jobs := prescanRangeJobs start count valid
+  let rank (j : Fin jobs.length) : Fin (2 * Nat.clog 2 count + 3) :=
+    ⟨jobs[j.val].stage, prescanRangeJob_stage_lt j⟩
+  have hwf : WellFounded (prescanRangePrecedes (valid := valid)) :=
+    InvImage.wf (fun j : Fin jobs.length => jobs[j.val].stage) wellFounded_lt
+  obtain ⟨chain, hc, hspan⟩ := exists_chain_sum_eq_span hwf (fun _ => 1)
+  have hr : (chain.map rank).IsChain (· < ·) :=
+    List.isChain_map_of_isChain rank (fun _ _ h => h) hc
+  have hcard := (nodup_of_isChain wellFounded_lt hr).length_le_card
+  rw [← hspan]
+  exact ENat.natCast_le_natCast.mpr (by simpa using hcard)
+
+open Scheduling.Precedence in
+/-- Brent's bound for the staged exclusive scan on a positive number of processors. -/
+theorem exists_prescanRange_schedule (start count : ℕ) (valid : start + count ≤ n)
+    (processors : ℕ) (hp : 0 < processors) :
+    ∃ schedule,
+      IsFeasible processors (prescanRangePrecedes (valid := valid)) (fun _ => 1) schedule ∧
+      processors * makespan (fun _ => 1) schedule ≤
+        2 * (2 * count - 1) + 1 + (processors - 1) * (2 * Nat.clog 2 count + 3) := by
+  let jobs := prescanRangeJobs start count valid
+  have hwf : WellFounded (prescanRangePrecedes (valid := valid)) :=
+    InvImage.wf (fun j : Fin jobs.length => jobs[j.val].stage) wellFounded_lt
+  obtain ⟨schedule, feasible, bound⟩ := exists_isFeasible_mul_makespan_le processors hp hwf
+  have hspan := prescanRange_span_le start count valid
+  have hwork := (prescanRangeJobs_spec start count valid).1
+  have h : ((processors * makespan (fun _ => 1) schedule : ℕ) : ℕ∞) ≤
+      ((2 * (2 * count - 1) + 1 +
+        (processors - 1) * (2 * Nat.clog 2 count + 3) : ℕ) : ℕ∞) := by
+    calc
+      _ ≤ (Fintype.card (Fin jobs.length) : ℕ∞) +
+          ((processors - 1 : ℕ) : ℕ∞) *
+            span (prescanRangePrecedes (valid := valid)) (fun _ => 1) := bound
+      _ ≤ _ := by
+        simp only [jobs, Fintype.card_fin, hwork, Nat.cast_add, Nat.cast_mul]
+        gcongr
+        simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using hspan
+  exact ⟨schedule, feasible, ENat.natCast_le_natCast.mp h⟩
 
 /-- Functional interpretation of the downsweep's write effects. Each branch receives its own
 incoming product and emits a partial output. The union is interpreted pointwise. -/
@@ -368,42 +388,57 @@ private theorem PrescanTree.scatter_getD [One α] [Mul α] (t : PrescanTree α n
     simp only [scatter, downsweep, ← hr, ← hl]
     cases right.scatter (acc * left.total) i <;> rfl
 
-private theorem PrescanTree.scatter_isSome [One α] [Mul α] (t : PrescanTree α n)
-    (acc : α) (i : Fin n) : (t.scatter acc i).isSome ↔ i.val ∈ t.downGraph.writes := by
-  induction t generalizing acc with
-  | empty => simp [scatter, downGraph, PrescanGraph.writes]
-  | leaf j x =>
-    by_cases h : i = j
-    · subst i
-      simp [scatter, downGraph, PrescanGraph.writes]
-    · have hv : i.val ≠ j.val := fun e => h (Fin.ext e)
-      simp [scatter, downGraph, PrescanGraph.writes, h, hv]
-  | node total left right hl hr =>
-    rw [scatter, downGraph]
-    simp only [PrescanGraph.writes, Set.empty_union, Set.mem_union, Option.isSome_or,
-      Bool.or_eq_true, hl, hr, or_comm]
-
 /-- The write effects of the two-pass scan, with no effect at indices outside the requested
 range. Apply the partial output to an existing array by preserving each unwritten cell. -/
 def prescanRangeScatter [Monoid α] (xs : Vector α n) (start count : ℕ)
     (init : α) (valid : start + count ≤ n) : Fin n → Option α :=
   (PrescanTree.upsweep xs start count valid).scatter init
 
-/-- Committing the scan's partial output to the initial array recovers `prescanRange`.
-The disjoint writes of the graph allow the branches' effects to be joined in parallel. -/
+/-- Committing the scan's partial output to the initial array recovers `prescanRange`. -/
 theorem prescanRangeScatter_getD [Monoid α] (xs : Vector α n) (start count : ℕ)
     (init : α) (out : Vector α n) (valid : start + count ≤ n) (i : Fin n) :
     (prescanRangeScatter xs start count init valid i).getD out[i.val] =
       (prescanRange xs start count init out valid)[i.val] :=
   PrescanTree.scatter_getD _ _ _ _
 
-/-- The graph's write footprint is exactly the set of cells with a scan effect. -/
+private theorem PrescanTree.scatter_isSome_range [Monoid α] (xs : Vector α n)
+    (start count : ℕ) (valid : start + count ≤ n) (init : α) (i : Fin n) :
+    ((upsweep xs start count valid).scatter init i).isSome ↔
+      start ≤ i.val ∧ i.val < start + count := by
+  match count with
+  | 0 => simp [upsweep, scatter]
+  | 1 =>
+    rw [upsweep, scatter]
+    by_cases h : i = ⟨start, by omega⟩
+    · subst i
+      simp
+    · rw [ite_eq_right h]
+      have hv : i.val ≠ start := fun e => h (Fin.ext e)
+      simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+      omega
+  | count + 2 =>
+    let half := (count + 2) / 2
+    have hl : start + half ≤ n := by dsimp [half]; omega
+    have hr : start + half + (count + 2 - half) ≤ n := by dsimp [half]; omega
+    have hleft := scatter_isSome_range xs start half hl init i
+    have hright := scatter_isSome_range xs (start + half) (count + 2 - half) hr
+      (init * (upsweep xs start half hl).total) i
+    rw [upsweep, join, scatter, Option.isSome_or, Bool.or_eq_true]
+    rw [show ((upsweep xs start half hl).scatter init i).isSome = true ↔ _
+      from hleft]
+    rw [show ((upsweep xs (start + half) (count + 2 - half) hr).scatter
+      (init * (upsweep xs start half hl).total) i).isSome = true ↔ _ from hright]
+    dsimp [half]
+    omega
+termination_by count
+decreasing_by all_goals omega
+
+/-- The partial output is defined exactly at the indices written by the staged jobs. -/
 theorem prescanRangeScatter_isSome [Monoid α] (xs : Vector α n) (start count : ℕ)
     (init : α) (valid : start + count ≤ n) (i : Fin n) :
     (prescanRangeScatter xs start count init valid i).isSome ↔
-      i.val ∈ (prescanRangeGraph xs start count valid).writes := by
-  simpa only [prescanRangeScatter, prescanRangeGraph, PrescanGraph.writes,
-    PrescanTree.upGraph_writes, Set.empty_union] using
-    (PrescanTree.upsweep xs start count valid).scatter_isSome init i
+      i.val ∈ (prescanRangeJobs start count valid).filterMap (fun j => j.op.writeIndex) := by
+  rw [(prescanRangeJobs_spec start count valid).2, List.mem_range'_1]
+  exact PrescanTree.scatter_isSome_range xs start count valid init i
 
 end Cslib.Algorithms.Lean
