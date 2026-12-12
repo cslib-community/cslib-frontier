@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Factors
 
 /-!
 # Word Borders, Periods, and the KMP Prefix Function
@@ -69,25 +70,13 @@ namespace Cslib.Algorithms.Lean.KMP
 
 /-! ## One-character suffix extension -/
 
-/-- Appending a single element preserves suffixes iff the base lists are suffixes and the
-appended elements agree. -/
-private theorem append_singleton_isSuffix_iff {α : Type*} {u t : List α} {a c : α} :
-    u ++ [a] <:+ t ++ [c] ↔ u <:+ t ∧ a = c := by
-  constructor
-  · rintro ⟨s, hs⟩
-    rw [← List.append_assoc] at hs
-    have hlen : (s ++ u).length = t.length := by grind [List.length_append, List.length_singleton]
-    obtain ⟨hsu, hac⟩ := List.append_inj hs hlen
-    exact ⟨⟨s, hsu⟩, List.singleton_inj.mp hac⟩
-  · rintro ⟨⟨s, rfl⟩, rfl⟩
-    exact ⟨s, (List.append_assoc s u [a]).symm⟩
-
 /-- Extending a prefix `p.take j` (`j < p.length`) to `p.take (j + 1)` matches a suffix of
 `t ++ [c]` iff `p.take j <:+ t` and `p[j] = c`. -/
 private theorem take_succ_isSuffix_append_iff {α : Type*} {p t : List α} {c : α} {j : ℕ}
     (hj : j < p.length) :
     p.take (j + 1) <:+ t ++ [c] ↔ p.take j <:+ t ∧ p[j] = c := by
-  rw [List.take_add_one, getElem?_pos p j hj, Option.toList_some, append_singleton_isSuffix_iff]
+  rw [List.take_add_one, getElem?_pos p j hj, Option.toList_some,
+    List.append_singleton_isSuffix_iff]
 
 /-! ## Proper borders and periods -/
 

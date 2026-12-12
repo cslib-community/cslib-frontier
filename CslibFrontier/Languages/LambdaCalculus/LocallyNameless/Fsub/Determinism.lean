@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Fsub.Reduction
-public import Cslib.Foundations.Relation.Confluence
+public import Cslib.Foundations.Relation.Defs
+import Cslib.Foundations.Relation.Confluence
 
 /-!
 # Deterministic evaluation of polymorphic terms with subtyping

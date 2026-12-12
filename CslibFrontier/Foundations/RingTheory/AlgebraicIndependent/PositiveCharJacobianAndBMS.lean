@@ -775,11 +775,12 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
         ∑ i ∈ B, ((f i).totalDegree - 1) := by
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
     have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
-      totalDegree_pderiv_le (fB i) (ι j)
+      Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le (fB i) (ι j)
     total_degree [hsum_B.symm, Matrix.det_apply]
     exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
-    exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne (hM_deg.trans_lt hS)
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne
+      (hM_deg.trans_lt hS)
   exact ⟨eB, ι, c, hc_mem, hc_eval_ne⟩
 
 private theorem aeval_comp_eq_zero_iff_of_jacobian_det_ne_zero
@@ -1014,7 +1015,8 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
     exact mul_ne_zero hJsub_ne
       (mul_ne_zero hDX_ne (Matrix.det_vandermonde_ne_zero_iff.mpr X_injective)) hφ_Pv.symm
   obtain ⟨v, hv_mem, hv_eval_ne⟩ :=
-    exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne (hPv_deg.trans_lt hSv)
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne
+      (hPv_deg.trans_lt hSv)
   let Φ_bms := bmsVandermondeHom (r := r) c v
   have hΦ_deg : ∀ i : Fin m, (Φ_bms (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
     Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) (f i)

@@ -125,12 +125,12 @@ theorem length_encCall_le {x : Call T} {B R : ℕ} (hs : x.scale ≤ B) (hd : x.
     rw [length_encProd]
     have := (length_encList_le encNat _ (b := B) fun i hi => length_encNat_le
       ((hports v hv).2 i hi)).trans (Nat.mul_le_mul_right _ (hports v hv).1)
-    have := hdesc v hv
-    omega
+    linarith [hdesc v hv]
   have hvs := (length_encList_le _ _ hv).trans (Nat.mul_le_mul_right _ hV)
-  simp only [encCall, encParams, length_encProd, encUnary_apply, List.length_replicate,
-    DescribedNetwork.encDescribed, encOfEquiv, Function.Embedding.trans_apply,
-    Equiv.coe_toEmbedding, DescribedNetwork.equivProd, Equiv.coe_fn_mk] at hvs ⊢
+  simp only [encCall_apply, encCallFields, encParams_apply, encParamsFields, length_encProd,
+    encUnary_apply, List.length_replicate, DescribedNetwork.encDescribed, encOfEquiv,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, DescribedNetwork.equivProd,
+    Equiv.coe_fn_mk] at hvs ⊢
   have h2 : B * (2 * (2 * (B * (2 * B + 1)) + 1 + R) + 1) =
       8 * B ^ 3 + 4 * B ^ 2 + 3 * B + 2 * B * R := by ring
   rw [h2] at hvs
@@ -259,7 +259,7 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
     (hacc : AccReduced N fl acc)
     (hst' : acc.stored.length ≤ B)
     (hN : N + 1 ≤ B) (he : fl.length ≤ B) :
-    (encFrame (o, acc)).length ≤ 64 * (B + 1) ^ 3 := by
+    (encFrame ⟨o, acc⟩).length ≤ 64 * (B + 1) ^ 3 := by
   rcases acc with ⟨prodAcc, sumAcc, stored⟩
   obtain ⟨hprod, hsum, hstored_red⟩ := hacc
   have hred : ∀ c, ReducedAt N fl c → (encList encNat c).length ≤ B * (2 * B + 1) := fun c hc =>
@@ -275,10 +275,9 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
       linarith
   have hstored := (length_encList_le (encList encNat) _ (b := B * (2 * B + 1)) fun y hy =>
     hred y (hstored_red y hy)).trans (Nat.mul_le_mul_right _ hst')
-  have h1 := hred _ hprod
-  have h2 := hred _ hsum
-  simp only [encFrame, ChildCursor.encAcc_apply, ChildCursor.encAccFields, length_encProd]
-  linarith
+  simp only [encFrame_apply, encFrameFields, ChildCursor.encAcc_apply, ChildCursor.encAccFields,
+    length_encProd]
+  linarith [hred _ hprod, hred _ hsum]
 
 end Frames
 

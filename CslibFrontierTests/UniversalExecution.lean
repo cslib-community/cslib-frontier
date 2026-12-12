@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SpecializeInterpreter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionRealization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 
@@ -74,6 +75,23 @@ example :
     by decide, by decide, by decide, by decide, by decide,
     by decide, rfl, rfl, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide⟩
+
+-- Ordinary `module` imports expose `lookStep`, so both `lookStep` and `lookRun` unfold to
+-- `stepWith` by `rfl` for an arbitrary input oracle `look` (not only `inputSymbol`).
+example {π : Type} (d : Desc) (look : π × ℕ → Option ℕ) (p : π) (cfg : SCfg) (out : List ℕ) :
+    lookStep d look p (cfg, out) =
+        ((stepWith d cfg (look (p, cfg.inputPos))).1,
+          out ++ (stepWith d cfg (look (p, cfg.inputPos))).2.toList) ∧
+      lookRun d look (p, (cfg, out), [true]) =
+        ((stepWith d cfg (look (p, cfg.inputPos))).1,
+          out ++ (stepWith d cfg (look (p, cfg.inputPos))).2.toList) :=
+  ⟨rfl, rfl⟩
+
+example :
+    lookRun missingTransition (fun _ : Unit × ℕ => some 0)
+        ((), (init missingTransition, []), [false, true]) =
+      (⟨none, 2, []⟩, [7]) :=
+  rfl
 
 private def copyBits : Desc where
   tapes := 0
