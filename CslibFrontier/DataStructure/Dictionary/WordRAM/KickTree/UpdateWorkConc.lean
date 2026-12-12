@@ -1365,7 +1365,7 @@ private theorem z2_card_le_of_seed24 {c U n_max : ℕ} (hth : kickThreshold c �
     (fun _ _ _ _ h => Subtype.ext (congrArg (fun q => q.val) h))
 
 private theorem z2_fiber_seed24_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
-    (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U)) (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
+    (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U))
     (hZ2_24 : ∀ θ sd, Z2Of (Function.update θ 24 sd) = Z2Of θ)
     (xOf : KickSeedPrefix c U n_max 32 → Fin U)
     (hx_24 : ∀ θ sd, xOf (Function.update θ 24 sd) = xOf θ)
@@ -1383,9 +1383,17 @@ private theorem z2_fiber_seed24_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
   obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
   let Z₂ := Z2Of θ₀
   let x := xOf θ₀
-  let W₂₄ := (insert x Z₂).image (toW0 (U := U))
+  let Z_fac := Z₂.filter fun u => (encodeKey c U n_max θ₀ u).fac = (encodeKey c U n_max θ₀ x).fac
+  let W₂₄ := (insert x Z_fac).image (toW0 (U := U))
   have hW₂₄ : #W₂₄ ≤ 8 * n_max := by
-    have hz : #Z₂ ≤ 2 * n_max := hZ2 θ₀
+    have h12 := slabScale_pow12_le_nMax hth
+    have h2 : 2 ≤ slabScale n_max := (cEff_add_le_slabScale hth).trans' (by omega)
+    have h4 : 4 ≤ (slabScale n_max) ^ 2 := by nlinarith
+    have hpow : 4 * (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 12 := by
+      calc 4 * (slabScale n_max) ^ 10
+          ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 10 := Nat.mul_le_mul_right _ h4
+        _ = (slabScale n_max) ^ 12 := by rw [← pow_add]
+    have hz_fac : #Z_fac ≤ n_max := hfac.trans (hpow.trans h12)
     have hn1 : 1 ≤ n_max := (Nat.two_pow_pos _).trans_le hth
     exact Finset.card_image_le.trans ((Finset.card_insert_le _ _).trans (by omega))
   refine (expect_seed_bad_top_le hth W₂₄ hW₂₄ _ (B_good := 156)
@@ -1401,19 +1409,31 @@ private theorem z2_fiber_seed24_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
   have hh_raw := hsalted.comp (e := fun z : W₂₄ => (⟨3, hs3⟩, z))
     (fun _ _ h => (Prod.mk.inj h).2)
   have hh_sub := hh_raw.maskLowBits hsub_le_b
-  have htoW : ∀ u ∈ insert x Z₂, toW0 u ∈ W₂₄ := fun u hu => Finset.mem_image_of_mem _ hu
-  have hexp := z2_good_cond_expect_le hth Z₂ x (fun u => (encodeKey c U n_max θ₀ u).fac)
-    hfac W₂₄ htoW _ hh_sub
-  exact (expect_ite_mul_pow4_le hexp fun t2 _ =>
-    z2_card_le_of_seed24 hth hs3 hsub_le_b Z2Of hZ2_24 xOf hx_24 θ₀ α t1 t2).trans
-    (by norm_num)
+  have hfac' : #{u ∈ Z_fac | (encodeKey c U n_max θ₀ u).fac = (encodeKey c U n_max θ₀ x).fac} ≤
+      4 * (slabScale n_max) ^ 10 :=
+    (Finset.card_le_card (Finset.filter_subset _ _)).trans hfac
+  have htoW : ∀ u ∈ insert x Z_fac, toW0 u ∈ W₂₄ := fun u hu => Finset.mem_image_of_mem _ hu
+  have hexp := z2_good_cond_expect_le hth Z_fac x (fun u => (encodeKey c U n_max θ₀ u).fac)
+    hfac' W₂₄ htoW _ hh_sub
+  refine (expect_ite_mul_pow4_le hexp fun t2 _ => ?_).trans (by norm_num)
+  refine (z2_card_le_of_seed24 hth hs3 hsub_le_b Z2Of hZ2_24 xOf hx_24 θ₀ α t1 t2).trans ?_
+  rw [← Finset.card_image_of_injective _ Subtype.val_injective,
+    ← Finset.card_image_of_injective _ Subtype.val_injective]
+  refine Finset.card_le_card fun u hu => ?_
+  obtain ⟨⟨u', hu'⟩, hflt, rfl⟩ := Finset.mem_image.mp hu
+  obtain ⟨_, hf, heq⟩ := Finset.mem_filter.mp hflt
+  have hu'' : u' ∈ insert x Z_fac := (Finset.mem_insert.mp hu').elim
+    (fun h => by rw [h]; exact Finset.mem_insert_self _ _)
+    (fun h => Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨h, hf⟩))
+  exact Finset.mem_image.mpr ⟨⟨u', hu''⟩,
+    Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, hf, heq⟩, rfl⟩
 
 /-- **Expected Zone-2 bucket-rebuild subset work (`≤ 160`, all `U`)**: for any `(24, 26)`-invariant
-Zone-2 candidate set `Z2Of θ` (`#(Z2Of θ) ≤ 2 * n_max`) and target key `xOf θ`, conditioned on
-facility load `≤ 4 * (slabScale n_max) ^ 10` and `2 ≤ #B ≤ z2CapKick c n_max`, the expected
-subset-supremum work `bktSubWork 26 B` is at most `160`. -/
+Zone-2 candidate set `Z2Of θ` and target key `xOf θ`, conditioned on facility load
+`≤ 4 * (slabScale n_max) ^ 10` and `2 ≤ #B ≤ z2CapKick c n_max`, the expected subset-supremum
+work `bktSubWork 26 B` is at most `160`. -/
 theorem expect_z2UpdateWork_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
-    (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U)) (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
+    (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U))
     (hZ2_24 : ∀ θ sd, Z2Of (Function.update θ 24 sd) = Z2Of θ)
     (hZ2_26 : ∀ θ sd, Z2Of (Function.update θ 26 sd) = Z2Of θ)
     (xOf : KickSeedPrefix c U n_max 32 → Fin U)
@@ -1444,7 +1464,7 @@ theorem expect_z2UpdateWork_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_ma
   refine expect_split_seedAt 24 _ fun θ₀ => ?_
   by_cases hfac : #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac =
       (encodeKey c U n_max θ₀ (xOf θ₀)).fac} ≤ 4 * (slabScale n_max) ^ 10
-  · exact z2_fiber_seed24_le hth Z2Of hZ2 hZ2_24 xOf hx_24 θ₀ hfac
+  · exact z2_fiber_seed24_le hth Z2Of hZ2_24 xOf hx_24 θ₀ hfac
   · have hnf : ∀ s24 : SingleKickSeed c U n_max, ¬ Cond (Function.update θ₀ 24 s24) := by
       intro s24 ⟨hc_le, _⟩
       apply hfac
