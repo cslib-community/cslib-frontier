@@ -40,7 +40,7 @@ open Cslib
 
 public section
 
-/-! ### Section 7: Unbounded-Fanin `THR_W ∘ (Rank-1)` Gates and Lower Bounds -/
+/-! ### Unbounded-Fanin `THR_W ∘ (Rank-1)` Gates and Lower Bounds -/
 
 /-- Any weighted sum of rank-1 Boolean indicator matrices
 `(x, y) ↦ ∑ k, if a k x && b k y then c k else 0`

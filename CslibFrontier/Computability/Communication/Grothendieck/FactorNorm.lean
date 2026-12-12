@@ -16,6 +16,7 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.QuadFormSignRank
+import CslibFrontier.Foundations.Analysis.RealSInf
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.SumRing
@@ -408,15 +409,15 @@ theorem HasFactorNorm.finset_sum {X Y ι : Type*} (s : Finset ι)
       (ih fun i hi => h i (Finset.mem_insert_of_mem hi))
 
 
-/-- Row-branch factorization glue: combining `F₀` (when `cond x = false`, bound `√L₀`) and
-`F₁` (when `cond x = true`, bound `√L₁`) yields factorization bound `√(L₀ + L₁)`. -/
+/-- Row-branch factorization glue: combining `F₀` (when `cond x = false`, bound `B₀`) and
+`F₁` (when `cond x = true`, bound `B₁`) yields factorization bound `√(B₀ ^ 2 + B₁ ^ 2)`. -/
 theorem HasFactorNorm.rowBranch {X Y : Type*}
-    (cond : X → Bool) {F₀ F₁ : Matrix X Y ℝ} {L₀ L₁ : ℕ}
-    (h₀ : HasFactorNorm (Real.sqrt L₀) F₀) (h₁ : HasFactorNorm (Real.sqrt L₁) F₁) :
-    HasFactorNorm (Real.sqrt ((L₀ + L₁ : ℕ) : ℝ))
+    (cond : X → Bool) {F₀ F₁ : Matrix X Y ℝ} {B₀ B₁ : ℝ}
+    (h₀ : HasFactorNorm B₀ F₀) (h₁ : HasFactorNorm B₁ F₁) :
+    HasFactorNorm (Real.sqrt (B₀ ^ 2 + B₁ ^ 2))
       (Matrix.of fun x y => if cond x then F₁ x y else F₀ x y) := by
-  rcases h₀ with ⟨_, d₀, u₀, v₀, hu₀, hv₀, hinner₀⟩
-  rcases h₁ with ⟨_, d₁, u₁, v₁, hu₁, hv₁, hinner₁⟩
+  rcases h₀ with ⟨hB₀, d₀, u₀, v₀, hu₀, hv₀, hinner₀⟩
+  rcases h₁ with ⟨hB₁, d₁, u₁, v₁, hu₁, hv₁, hinner₁⟩
   refine ⟨Real.sqrt_nonneg _, d₀ + d₁,
     fun x => if cond x then appendVec 0 (u₁ x) else appendVec (u₀ x) 0,
     fun y => appendVec (v₀ y) (v₁ y), ?_, ?_, ?_⟩
@@ -431,11 +432,9 @@ theorem HasFactorNorm.rowBranch {X Y : Type*}
       nlinarith [hu₁ x, norm_nonneg (u₁ x)]
   · intro y
     refine norm_le_of_sq_le (Real.sqrt_nonneg _) ?_
-    rw [Real.sq_sqrt (Nat.cast_nonneg _), Nat.cast_add, norm_sq_appendVec]
-    have h0 : ‖v₀ y‖ ^ 2 ≤ (L₀ : ℝ) := by
-      nlinarith [hv₀ y, norm_nonneg (v₀ y), Real.sq_sqrt (Nat.cast_nonneg L₀)]
-    have h1 : ‖v₁ y‖ ^ 2 ≤ (L₁ : ℝ) := by
-      nlinarith [hv₁ y, norm_nonneg (v₁ y), Real.sq_sqrt (Nat.cast_nonneg L₁)]
+    rw [Real.sq_sqrt (by positivity), norm_sq_appendVec]
+    have h0 : ‖v₀ y‖ ^ 2 ≤ B₀ ^ 2 := by nlinarith [hv₀ y, norm_nonneg (v₀ y), hB₀]
+    have h1 : ‖v₁ y‖ ^ 2 ≤ B₁ ^ 2 := by nlinarith [hv₁ y, norm_nonneg (v₁ y), hB₁]
     linarith
   · intro x y
     rw [Matrix.of_apply]
@@ -491,7 +490,7 @@ theorem HasFactorNorm.hadamard {X Y : Type*} {B₁ B₂ : ℝ} {F₁ F₂ : Matr
     rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
     sum_ring [Equiv.symm_apply_apply, RCLike.inner_apply, conj_trivial]
 
-/-! ### Section 2: `gamma2Norm` and `marginComplexity` -/
+/-! ### Section 2: `gamma2Norm` -/
 
 /-- The `γ₂` factorization norm of a finite real matrix `F`: infimum of all valid `HasFactorNorm`
 bounds `B`. Finiteness of `X` and `Y` ensures that the feasible set is always nonempty
@@ -510,16 +509,12 @@ theorem gamma2Norm_le {X Y : Type*} [Finite X] [Finite Y] {B : ℝ} {F : Matrix 
   csInf_le ⟨0, fun _ h' => h'.nonneg⟩ h
 
 
-/-- Scaling lower bound into `sInf`: if `∃ B, P B`, `0 ≤ c`, and every `B` satisfying `P B` obeys
-`a ≤ B * c`, then `a ≤ sInf {B | P B} * c`. -/
-theorem le_sInf_mul (P : ℝ → Prop) {a c : ℝ} (hne : ∃ B, P B) (hc : 0 ≤ c)
-    (h : ∀ B, P B → a ≤ B * c) : a ≤ sInf {B | P B} * c := by
-  rcases eq_or_lt_of_le hc with rfl | hcpos
-  · rcases hne with ⟨B₀, hB₀⟩
-    simpa only [mul_zero] using h B₀ hB₀
-  · have hdiv : a / c ≤ sInf {B | P B} :=
-      le_csInf hne fun B hB => (div_le_iff₀ hcpos).mpr (h B hB)
-    exact (div_le_iff₀ hcpos).mp hdiv
+/-- Scaling lower bound into `gamma2Norm F`: if `0 ≤ c` and every `B` with `HasFactorNorm B F`
+obeys `a ≤ B * c`, then `a ≤ gamma2Norm F * c`. -/
+theorem le_gamma2Norm_mul {X Y : Type*} [Finite X] [Finite Y] {a c : ℝ} (hc : 0 ≤ c)
+    (F : Matrix X Y ℝ) (h : ∀ B : ℝ, HasFactorNorm B F → a ≤ B * c) :
+    a ≤ gamma2Norm F * c :=
+  le_sInf_mul (S := {B : ℝ | HasFactorNorm B F}) (exists_hasFactorNorm F) hc h
 
 theorem le_gamma2Norm {X Y : Type*} [Finite X] [Finite Y] {C : ℝ} {F : Matrix X Y ℝ}
     (hC : ∀ B : ℝ, HasFactorNorm B F → C ≤ B) :
@@ -626,7 +621,7 @@ theorem gamma2Norm_finset_sum_le {X Y ι : Type*} [Finite X] [Finite Y]
     exact gamma2Norm_add_le.trans (add_le_add le_rfl ih)
 
 
-/-! ### Section 4: Grothendieck–Discrepancy Inequality ([LinialShraibman2009]) -/
+/-! ### Section 3: Grothendieck–Discrepancy Inequality ([LinialShraibman2009]) -/
 
 /-- The matrix cut norm of the distribution-weighted sign matrix
 `M x y = (ν (x, y)).toReal * signMatrix ℝ f x y` equals the canonical communication discrepancy
@@ -719,12 +714,12 @@ theorem margin_le_four_mul_krivineConstant_mul_gamma2Norm_mul_discrepancy
   have hK : 0 ≤ 4 * Matrix.krivineConstant * discrepancy ν f :=
     mul_nonneg (mul_nonneg (by norm_num) Matrix.krivineConstant_pos.le) discrepancy_nonneg
   calc α ≤ gamma2Norm F * (4 * Matrix.krivineConstant * discrepancy ν f) :=
-        le_sInf_mul (fun B => HasFactorNorm B F) (exists_hasFactorNorm F) hK fun B hB =>
+        le_gamma2Norm_mul hK F fun B hB =>
           (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B α hB hmargin).trans_eq
             (by ring)
     _ = 4 * Matrix.krivineConstant * gamma2Norm F * discrepancy ν f := by ring
 
-/-! ### Section 5: Division-Free Bilinear and `L2Operator` Spectral Lower Bounds -/
+/-! ### Section 4: Division-Free Bilinear and `L2Operator` Spectral Lower Bounds -/
 
 /-- Sum of squared coordinate `ℓ²` norms equals the sum of squared vector norms. -/
 private theorem sum_sq_sqrt_sum_ofLp_sq {X : Type*} [Fintype X] {d : ℕ}
@@ -879,8 +874,7 @@ theorem mul_sqrt_card_le_gamma2Norm_mul_l2_opNorm
     {α : ℝ} (F M : Matrix X Y ℝ)
     (hmargin : ∀ (x : X) (y : Y), α ≤ F x y * M x y) :
     α * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) ≤ gamma2Norm F * ‖M‖ :=
-  le_sInf_mul (fun B => HasFactorNorm B F) (exists_hasFactorNorm F) (norm_nonneg M) fun _ hB =>
-    hB.mul_sqrt_card_le_l2_opNorm hmargin
+  le_gamma2Norm_mul (norm_nonneg M) F fun _ hB => hB.mul_sqrt_card_le_l2_opNorm hmargin
 
 /-- `gamma2Norm` `L2Operator` spectral lower bound for `ε`-approximating matrices:
 `(1 - ε) * √(|X| * |Y|) ≤ gamma2Norm F * ‖signMatrix ℝ f‖`. -/
@@ -893,7 +887,7 @@ theorem approx_mul_sqrt_card_le_gamma2Norm_mul_l2_opNorm
   mul_sqrt_card_le_gamma2Norm_mul_l2_opNorm F (signMatrix ℝ f)
     (one_sub_le_mul_signMatrix_of_abs_sub_le happrox)
 
-/-! ### Section 6: Hadamard, Inner Product (`IP_n`), and Quadratic-Form Cut-Rank Bounds -/
+/-! ### Section 5: Hadamard, Inner Product (`IP_n`), and Quadratic-Form Cut-Rank Bounds -/
 
 /-- Every real Hadamard matrix `H : Matrix X X ℝ` has `L2Operator` norm at most `√|X|`. -/
 theorem l2_opNorm_le_sqrt_card_of_isHadamard {X : Type*} [Fintype X] [DecidableEq X]

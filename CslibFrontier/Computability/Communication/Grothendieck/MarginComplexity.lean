@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Grothendieck.FactorNorm
-import CslibFrontier.Computability.Communication.InnerProductRank
+import CslibFrontier.Foundations.Analysis.RealSInf
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -136,6 +136,19 @@ theorem le_marginComplexity {X Y : Type*} [Finite X] [Finite Y] {C : ℝ} {f : X
   rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
   exact le_csInf ⟨B₀, F₀, hF₀, hm₀⟩ fun B ⟨F, hF, hm⟩ => hC B F hF hm
 
+/-- Scaling lower bound into `marginComplexity f`: if `0 ≤ c` and every factorization `F`
+achieving unit margin on `f` with bound `B` obeys `a ≤ B * c`, then
+`a ≤ marginComplexity f * c`. -/
+theorem le_marginComplexity_mul {X Y : Type*} [Finite X] [Finite Y] {a c : ℝ} (hc : 0 ≤ c)
+    (f : X → Y → Bool)
+    (h : ∀ (B : ℝ) (F : Matrix X Y ℝ), HasFactorNorm B F →
+      (∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y) → a ≤ B * c) :
+    a ≤ marginComplexity f * c := by
+  rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
+  rw [marginComplexity]
+  refine le_sInf_mul ?_ hc fun B ⟨F, hF, hm⟩ => h B F hF hm
+  exact ⟨B₀, F₀, hF₀, hm₀⟩
+
 theorem one_le_marginComplexity {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempty Y]
     {f : X → Y → Bool} :
     1 ≤ marginComplexity f := by
@@ -212,30 +225,30 @@ theorem Protocol.hasFactorNorm_sqrt_leafCount {X Y : Type*} (p : Protocol X Y Bo
     HasFactorNorm (Real.sqrt (p.leafCount : ℝ)) (signMatrix ℝ p.run) := by
   induction p with
   | output b =>
-    have h1 := HasFactorNorm.rankOne_unit (X := X) (Y := Y)
-      (fun _ => (1 : ℝ)) (fun _ => if b then (-1 : ℝ) else 1)
-      (fun _ => by norm_num) (fun _ => by cases b <;> norm_num)
-    have hM : Matrix.of (fun (_ : X) (_ : Y) => (1 : ℝ) * if b then (-1 : ℝ) else 1) =
+    have hM : Matrix.of (fun (_ : X) (_ : Y) => if b then (-1 : ℝ) else 1) =
         signMatrix ℝ (Protocol.output b).run := by
       ext x y
       cases b <;> simp [signMatrix_apply, Protocol.run_output]
-    simpa only [Protocol.leafCount_output, Nat.cast_one, Real.sqrt_one, hM] using h1
+    have hc : |(if b then (-1 : ℝ) else 1)| = 1 := by cases b <;> norm_num
+    simpa only [Protocol.leafCount_output, Nat.cast_one, Real.sqrt_one, hc, hM] using
+      HasFactorNorm.const (X := X) (Y := Y) (if b then (-1 : ℝ) else 1)
   | alice send p₀ p₁ ih₀ ih₁ =>
     have hM : signMatrix ℝ (Protocol.alice send p₀ p₁).run =
         Matrix.of fun x y =>
           if send x then signMatrix ℝ p₁.run x y else signMatrix ℝ p₀.run x y := by
       ext x y
       cases h : send x <;> simp [signMatrix_apply, Protocol.run_alice, h]
-    rw [Protocol.leafCount_alice, hM]
-    exact HasFactorNorm.rowBranch send ih₀ ih₁
+    rw [Protocol.leafCount_alice, hM, Nat.cast_add]
+    simpa only [Real.sq_sqrt (Nat.cast_nonneg _)] using HasFactorNorm.rowBranch send ih₀ ih₁
   | bob send p₀ p₁ ih₀ ih₁ =>
     have hM : (signMatrix ℝ (Protocol.bob send p₀ p₁).run)ᵀ =
         Matrix.of fun y x =>
           if send y then (signMatrix ℝ p₁.run)ᵀ y x else (signMatrix ℝ p₀.run)ᵀ y x := by
       ext y x
       cases h : send y <;> simp [signMatrix_apply, Protocol.run_bob, h]
-    rw [Protocol.leafCount_bob, ← Matrix.transpose_transpose (signMatrix ℝ _), hM]
-    exact (HasFactorNorm.rowBranch send ih₀.transpose ih₁.transpose).transpose
+    rw [Protocol.leafCount_bob, ← Matrix.transpose_transpose (signMatrix ℝ _), hM, Nat.cast_add]
+    simpa only [Real.sq_sqrt (Nat.cast_nonneg _)] using
+      (HasFactorNorm.rowBranch send ih₀.transpose ih₁.transpose).transpose
 
 /-- Depth-based factorization norm upper bound for a deterministic Boolean protocol. -/
 theorem Protocol.hasFactorNorm_sqrt_two_pow_depth {X Y : Type*} (p : Protocol X Y Bool) :
@@ -386,16 +399,12 @@ theorem one_le_four_mul_krivineConstant_mul_marginComplexity_mul_discrepancy
     {X Y : Type*} [Finite X] [Finite Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) :
     1 ≤ 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f := by
-  rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
   have hK : 0 ≤ 4 * Matrix.krivineConstant * discrepancy ν f :=
     mul_nonneg (mul_nonneg (by norm_num) Matrix.krivineConstant_pos.le) discrepancy_nonneg
   calc 1 ≤ marginComplexity f * (4 * Matrix.krivineConstant * discrepancy ν f) :=
-        le_sInf_mul
-          (fun B => ∃ F : Matrix X Y ℝ, HasFactorNorm B F ∧ ∀ (x : X) (y : Y),
-            1 ≤ F x y * signMatrix ℝ f x y)
-          ⟨B₀, F₀, hF₀, hm₀⟩ hK fun B ⟨F, hF, hm⟩ =>
-            (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B 1 hF hm).trans_eq
-              (by ring)
+        le_marginComplexity_mul hK f fun B F hF hm =>
+          (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B 1 hF hm).trans_eq
+            (by ring)
     _ = 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f := by ring
 
 /-- Inverse form of Linial–Shraibman:
@@ -422,13 +431,9 @@ theorem sqrt_card_le_marginComplexity_mul_l2_opNorm
     {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq Y]
     (f : X → Y → Bool) :
     Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) ≤
-      marginComplexity f * ‖signMatrix ℝ f‖ := by
-  rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
-  exact le_sInf_mul
-    (fun B => ∃ F : Matrix X Y ℝ, HasFactorNorm B F ∧ ∀ (x : X) (y : Y),
-      1 ≤ F x y * signMatrix ℝ f x y)
-    ⟨B₀, F₀, hF₀, hm₀⟩ (norm_nonneg (signMatrix ℝ f)) fun _ ⟨_, hF, hm⟩ => by
-      simpa only [one_mul] using hF.mul_sqrt_card_le_l2_opNorm hm
+      marginComplexity f * ‖signMatrix ℝ f‖ :=
+  le_marginComplexity_mul (norm_nonneg (signMatrix ℝ f)) f fun _ _ hF hm => by
+    simpa only [one_mul] using hF.mul_sqrt_card_le_l2_opNorm hm
 
 
 /-- One-sided `marginComplexity` lower bound for any Boolean function with a Hadamard sign matrix:
@@ -445,14 +450,8 @@ theorem sqrt_card_le_marginComplexity_of_isHadamard {X : Type*} [Fintype X] [Dec
 theorem sqrt_two_pow_le_marginComplexity_dotProduct {ι : Type*} [Fintype ι] :
     Real.sqrt ((2 : ℝ) ^ Fintype.card ι) ≤
       marginComplexity (fun x y : ι → Bool => x ⬝ᵥ y) := by
-  classical
-  have h := sqrt_card_le_marginComplexity_of_isHadamard
-    (isHadamard_signMatrix_dotProduct (ι := ι) ℝ)
-  have hcard : (Fintype.card (ι → Bool) : ℝ) = (2 : ℝ) ^ Fintype.card ι := by
-    rw [Fintype.card_fun, Fintype.card_bool]
-    push_cast
-    rfl
-  rwa [hcard] at h
+  refine le_marginComplexity fun _ _ hF hm => ?_
+  simpa only [one_mul] using hF.mul_sqrt_two_pow_le_of_dotProduct hm
 
 
 /-- Public-coin randomized communication lower bound for `IP_n` (`dotProduct`):
