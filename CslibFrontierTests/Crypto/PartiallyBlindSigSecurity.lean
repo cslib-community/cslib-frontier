@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontierTests.Crypto.PrimeFieldGroups
@@ -11,6 +14,8 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
+
+set_option linter.privateModule false
 
 /-!
 # Security and word-execution regressions for partially blind Schnorr-OR signatures
@@ -88,6 +93,8 @@ theorem d23_word_protocol_decide :
     schnorrGroups.pbsReconCommitWord d23 pk23 (Nat.bits 8) sig23 ≠ cm23' ∧
     schnorrGroups.pbsReconCommitWord d23 pk23 z23
       ⟨Nat.bits 8, Nat.bits 2, Nat.bits 1, Nat.bits 4⟩ ≠ cm23' := by
+  simp only [ne_eq, PbsCommitPairWord.ext_iff, PbsSignerRespWord.ext_iff,
+    PbsSignatureWord.ext_iff]
   decide
 
 /-- Alternate `pk`-branch forked signature `(4, 3, 1, 4)` sharing commitment `cm23'`. -/
@@ -115,6 +122,7 @@ theorem d23_fork_output_decide :
       [] ∧
     schnorrGroups.pbsForkOutput d23 false ansA23 ansB23 (1, [], sig23) (1, [], sig23) = [] ∧
     schnorrGroups.pbsForkOutput d23 true ansA23 ansB23 (1, [], sig23) (1, [], sig23) = [] := by
+  simp only [PbsCommitPairWord.ext_iff]
   decide
 
 /-- Concrete halting 1-bit oracle machine forwarding a single ROM query response. -/
@@ -124,6 +132,66 @@ def probeMachine : MultiTapePTM 0 Bool Bool Bool where
     .step { inputTape := 0, workTapes := Fin.elim0, output := answer true, state := none }
       (fun _ => none) (fun _ => 0)
     else .query bit true
+
+-- External `module` transparency checks: all seven `@[expose]` definitions in
+-- `PartiallyBlindSig.ForkPass` (`pbsForkPass`, `pbsForkRun`, `pbsForkStep`, `pbsForkFinish`,
+-- `pbsTranscriptWords`, `pbsSampledTranscript`, `pbsSampledSimulate`) unfold definitionally
+-- through ordinary public imports (no `import all`).
+example (input : PbsForkPassInput) :
+    schnorrGroups.pbsForkPass probeMachine 2 0 0 0 d23 input =
+      schnorrGroups.pbsForkFinish d23 input.publicKey input.banks.answers <$>
+        pbsForkRun probeMachine 2 0 0 0 input :=
+  rfl
+
+example (input : PbsForkPassInput) :
+    pbsForkRun probeMachine 2 0 0 0 input =
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (fun request state => pure (pbsForkStep input.banks request state)))
+        (savedWordReplay probeMachine (fun op word => ProbOracleComp.query (op, word)) 2 0 0 0
+          (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩ :=
+  rfl
+
+example (banks : PbsForkBanks) (msg : List Bool) :
+    (pbsForkStep banks (false, msg) ⟨[], [], 0, 0⟩).2.used = 1 ∧
+      (pbsForkStep banks (false, msg) ⟨[], [], 0, 0⟩).2.log = [msg] :=
+  ⟨rfl, rfl⟩
+
+example (pkz msg rawSig : List Bool) (answers : List (List Bool)) :
+    (schnorrGroups.pbsForkFinish d23 pkz answers ((msg, rawSig), ⟨[], [msg], 0, 0⟩)).1 = 0 := by
+  simp [pbsForkFinish]
+
+example (z : schnorrGroups.Carrier d23)
+    (cm : Protocols.PartiallyBlindSig.CommitPair (schnorrGroups.Carrier d23))
+    (chal : BitString 3) (sig : PbsSignatureWord) :
+    schnorrGroups.pbsTranscriptWords d23 ((z, cm), chal, sig) =
+      ⟨schnorrGroups.toPbsCommitPairWord d23 cm, schnorrGroups.encode d23 z, List.ofFn chal,
+        encPbsSignatureWord sig⟩ :=
+  rfl
+
+example (n w : ℕ) (pkz : List Bool) :
+    schnorrGroups.pbsSampledTranscript n d23 pkz w = (do
+      let sc ← schnorrGroups.pbsSampleSignerCoins n d23
+      let eps ← BitString.sampleList w
+      let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
+      let q := schnorrGroups.order d23
+      let delta := ((ofBits eps + (q - ofBits sc.s % q)) % q).bits
+      let sigW : PbsSignatureWord := ⟨sc.u, sc.s, sc.d, delta⟩
+      return ⟨schnorrGroups.pbsReconCommitWord d23 pk z sigW, z, eps,
+        encPbsSignatureWord sigW⟩) :=
+  rfl
+
+example (n : ℕ) (hm : 2 ^ 3 ≤ schnorrGroups.order d23)
+    (y : schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) (eps : BitString 3) :
+    schnorrGroups.pbsSampledSimulate n d23 hm y eps =
+      (ProbComp.eval (schnorrGroups.pbsSampleSignerCoins n d23)).map (fun scW =>
+        let sc := schnorrGroups.decodePbsSignerCoins d23 scW
+        let delta := schnorrGroups.challengeEmbedding d23 hm eps - sc.s
+        let sig : Protocols.PartiallyBlindSig.Signature (schnorrGroups.order d23) :=
+          ⟨sc.u, sc.s, sc.d, delta⟩
+        ((y.2, Protocols.PartiallyBlindSig.reconCommit (schnorrGroups.generator d23) y.1 y.2 sig),
+          schnorrGroups.toPbsSignatureWord d23 sig)) :=
+  rfl
 
 -- Uniform strict-PPT certificates for keygen, honest session signing, verification, forking
 -- pass, and the coin-flipped two-branch `pbsForkingAdversary`.

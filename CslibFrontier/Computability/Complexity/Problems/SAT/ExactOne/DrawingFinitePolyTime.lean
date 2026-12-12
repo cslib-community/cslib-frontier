@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Encoding
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Polynomial-time finite dispatch in the positive exact-one drawing compiler
@@ -28,6 +28,7 @@ in a fixed finite option table, avoiding recursion through the structured raw va
 ## Main definitions
 
 * `encLocalIncidence`: unary local clause/variable indices and binary-coordinate routes.
+* `encPortAssignment`: finite unary-rank encoding of ordered three-port assignments.
 * `profileRole`, `profileRoleTable`: finite source-slot or internal-variable classification.
 
 ## Main results
@@ -56,13 +57,22 @@ abbrev encClause : Clause ℕ ↪ List Bool := encList (encProd encNat encBool)
 abbrev encInput : CNF ℕ × Graph.OrthogonalDrawing ↪ List Bool :=
   encProd encCNF Graph.encOrthogonalDrawing
 
-/-- Unary local incidence indices and a binary-coordinate route. -/
-abbrev encLocalIncidence : LocalIncidence ↪ List Bool :=
-  encProd encUnary (encProd encUnary encRoute)
+/-- Unary local incidence indices and a binary-coordinate route, framing `clauseIndex` and
+`variableIndex`. -/
+enc_structure encLocalIncidence : LocalIncidence where
+  clauseIndex : encUnary,
+  variableIndex : encUnary,
+  route : encRoute
+
+/-- Finite unary-rank encoding of an ordered three-port assignment, transporting
+`encFinite (Fin 4 × Fin 4 × Fin 4)` unchanged. -/
+noncomputable def encPortAssignment : PortAssignment ↪ List Bool :=
+  encOfEquiv ⟨fun s => (s.side0, s.side1, s.side2), fun (s₀, s₁, s₂) => ⟨s₀, s₁, s₂⟩,
+    fun _ => rfl, fun (_, _, _) => rfl⟩ (encFinite (Fin 4 × Fin 4 × Fin 4))
 
 /-- Encodings of the two fixed finite dispatch tags. -/
 noncomputable abbrev encProfilePorts : ClauseProfile × PortAssignment ↪ List Bool :=
-  encProd (encFinite ClauseProfile) (encFinite PortAssignment)
+  encProd (encFinite ClauseProfile) encPortAssignment
 
 /-- Structured logical variables retain the source's binary natural encoding. -/
 abbrev encRawVariable : CNF.PositiveExactOneCompile.Variable ℕ ↪ List Bool :=
@@ -118,7 +128,7 @@ theorem computableInPolyTime_choosePorts :
     ComputableInPolyTime
       (fun p : Fin 4 × Fin 4 × Fin 4 × Fin 4 => choosePorts p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd (encFinite (Fin 4)) (encProd (encFinite (Fin 4))
-        (encProd (encFinite (Fin 4)) (encFinite (Fin 4))))) (encFinite PortAssignment) :=
+        (encProd (encFinite (Fin 4)) (encFinite (Fin 4))))) encPortAssignment :=
   .of_finite _
 
 /-- A fixed profile/port pair computes its placed local variable-position list. -/
@@ -235,7 +245,7 @@ theorem computableInPolyTime_clausePorts_of_literalSide
       (encProd encInput encUnary) (encFinite (Fin 4))) :
     ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => clausePorts p.1.1 p.1.2 p.2)
-      (encProd encInput encUnary) (encFinite PortAssignment) := by
+      (encProd encInput encUnary) encPortAssignment := by
   have := hside 0
   have := hside 1
   have := hside 2

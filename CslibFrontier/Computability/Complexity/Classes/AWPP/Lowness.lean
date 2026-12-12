@@ -40,7 +40,7 @@ The verifier classes `AWPP`, `PP`, and `PPWithOracle` are imported from their de
 
 * `PPWithOracle_eq_PP_of_mem_AWPP`: every AWPP language is low for PP.
 
-The result uses the existing strict polynomial-time adaptive word-oracle verifier model; it does
+The result uses the existing strict polynomial-time adaptive function-oracle verifier model; it does
 not add a separate characterization by probabilistic oracle machines. Exact majority ties
 reject in both classes.
 

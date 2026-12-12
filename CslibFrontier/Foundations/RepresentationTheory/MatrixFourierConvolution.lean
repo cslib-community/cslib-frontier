@@ -40,8 +40,9 @@ functoriality, and pushforward product-domain weight convolution.
 * `Cslib.MatrixFourier.groupAlgebraOfFun`: canonical `K`-linear identification `(G → K) → K[G]`.
 * `Cslib.MatrixFourier.fourierEnd`: endomorphism Fourier transform `∑ g : G, f g • ρ g` on
   `Module.End K V`.
-* `Cslib.MatrixFourier.matrixRepOfBasis`: matrix representation associated to
-  `ρ : Representation K G V` and a finite basis `b`.
+* `Cslib.MatrixFourier.matrixRepOfBasis`, `Cslib.MatrixFourier.matrixRepStd`: matrix
+  representation associated to `ρ : Representation K G V` and a finite basis `b` (and the standard
+  basis `Pi.basisFun K (Fin d)`).
 * `Cslib.MatrixFourier.evalWeightDist`: pushforward weight distribution of `eval : X → G` on a
   finite domain `X`.
 
@@ -73,6 +74,7 @@ functoriality, and pushforward product-domain weight convolution.
   `Cslib.MatrixFourier.fourierMat_eq_monoidAlgebra_lift`,
   `Cslib.MatrixFourier.fourierEnd_eq_asAlgebraHom`, `Cslib.MatrixFourier.fourierEnd_groupConv`,
   `Cslib.MatrixFourier.fourierMat_matrixRepOfBasis`,
+  `Cslib.MatrixFourier.trace_matrixRepOfBasis`,
   `Cslib.MatrixFourier.fourierEnd_classFunction_eq_smul_id`: group-algebra convolution isomorphism,
   `Module.End` Fourier transform, basis bridge, and `finrank End_G(ρ) = 1` Schur scalar collapse
   without algebraic closure.
@@ -620,6 +622,19 @@ finite `K`-basis `b`. -/
     [AddCommMonoid V] [Module K V] {d : ℕ} (b : Module.Basis (Fin d) K V)
     (ρ : Representation K G V) : G →* Matrix (Fin d) (Fin d) K :=
   (LinearMap.toMatrixAlgEquiv b).toMonoidHom.comp ρ
+
+/-- Matrix representation of `ρ : Representation K G (Fin d → K)` in the standard basis
+`Pi.basisFun K (Fin d)`. -/
+noncomputable abbrev matrixRepStd {K G : Type*} [CommSemiring K] [Monoid G] {d : ℕ}
+    (ρ : Representation K G (Fin d → K)) : G →* Matrix (Fin d) (Fin d) K :=
+  matrixRepOfBasis (Pi.basisFun K (Fin d)) ρ
+
+/-- The trace of `matrixRepOfBasis b ρ g` coincides with `ρ.character g`. -/
+@[simp] theorem trace_matrixRepOfBasis {K G V : Type*} [Field K] [Monoid G]
+    [AddCommGroup V] [Module K V] {d : ℕ} (b : Module.Basis (Fin d) K V)
+    (ρ : Representation K G V) (g : G) :
+    (matrixRepOfBasis b ρ g).trace = ρ.character g :=
+  (LinearMap.trace_eq_matrix_trace K b (ρ g)).symm
 
 /-- Matrix representation Fourier transform equals the `toMatrixAlgEquiv` matrix of
 `fourierEnd ρ f`. -/

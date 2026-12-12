@@ -94,6 +94,13 @@ open scoped NNReal
 def count (n sourceBits inverseSlack : ℕ) : ℕ :=
   32 * (n + 1) * (sourceBits + n + 2) ^ 2 * (inverseSlack + 1) ^ 2
 
+/-- The schedule's repetition count is strictly positive for every `n`, `sourceBits`, and
+`inverseSlack`. -/
+theorem count_pos (n sourceBits inverseSlack : ℕ) :
+    0 < count n sourceBits inverseSlack := by
+  unfold count
+  positivity
+
 /-- Integer entropy slack for concentration; extraction reserves twice this amount. -/
 def slack (n sourceBits inverseSlack : ℕ) : ℕ :=
   8 * (n + 1) * (sourceBits + n + 2) ^ 2 * (inverseSlack + 1)
@@ -321,13 +328,14 @@ theorem extractLabels_sequence_gap_of_extraction_le {Observation Label Seed Outp
   simp only [ProbComp.eval_bind, PMF.bind_bind] at hclose ⊢
   game_trans using [le_rfl, hclose]
 
-/-- The list-based extractor inherits the conditional Shannon-entropy bound for repeated
-samples against every randomized finite-output test. The test receives all observations and
-the independent seed. It has no efficiency restriction. -/
+/-- The list-based extractor inherits the conditional Shannon-entropy bound for `count > 0` repeated
+samples (with `informationBits > 0`) against every randomized finite-output test. The test receives
+all observations and the independent seed. It has no efficiency restriction. -/
 theorem extractLabels_dist_bind_le {Observation Label Seed Output : Type}
     [Finite Observation] [Finite Label]
     [Finite Seed] [Fintype Output] [Nonempty Output]
     (source : ProbComp (Observation × Label)) (count informationBits : ℕ)
+    (hcount : 0 < count) (hinfo : 0 < informationBits)
     (hsource : ∀ pair ∈ (ProbComp.eval source).support,
       (2 : ℝ) ^ (-(informationBits : ℝ)) ≤ (ProbComp.eval source pair).toReal)
     (seed : ProbComp Seed) (hash : Seed → List Label → Output)
@@ -341,8 +349,9 @@ theorem extractLabels_dist_bind_le {Observation Label Seed Output : Type}
         Real.sqrt (Fintype.card Output * (2 * (2 : ℝ) ^ (-(count * δ - slack)))) / 2 := by
   let := Fintype.ofFinite Observation
   let := Fintype.ofFinite Seed
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   have h := hhash.leftover_hash_pi_conditional (fun _ : Fin count => ProbComp.eval source)
-    (bound := informationBits) (by positivity) (fun _ => hsource) hslack
+    (bound := informationBits) (Nat.cast_pos.mpr hinfo) (fun _ => hsource) hslack
   simp only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h
   have hmap := (dist_bind_le _ _
     (fun result : (Fin count → Observation) × Seed × Output =>
@@ -416,6 +425,7 @@ theorem extractLabels_indistinguishable {Observation Label Seed : ℕ → Type}
           (hmass n value hvalue)
     have h := extractLabels_dist_bind_le (source n)
       (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (sourceBits n + n + 2)
+      (ExtractionSchedule.count_pos n (sourceBits n) (inverseSlack n)) (by omega)
       hmass' (seed n) (hash n) (hhash n) le_rfl
       (Nat.cast_nonneg (ExtractionSchedule.slack n (sourceBits n) (inverseSlack n))) (test n)
     apply h.trans

@@ -46,7 +46,8 @@ def EvenEdges {V : Type*} [Finite V] (G : SimpleGraph V) : Prop :=
 its number of edges. -/
 theorem evenEdges_symmDiff_edge_iff {V : Type*} [Finite V] {u v : V} (huv : u ≠ v)
     (G : SimpleGraph V) : (symmDiff G (edge u v)).EvenEdges ↔ ¬G.EvenEdges := by
-  rw [EvenEdges, EvenEdges, edgeSet_symmDiff, edgeSet_edge_of_ne huv]
+  rw [EvenEdges, EvenEdges, Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff,
+    edgeSet_edge_of_ne huv]
   exact Set.even_ncard_symmDiff_singleton_iff (Set.toFinite _) _
 
 end SimpleGraph

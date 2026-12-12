@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Probability.BitString
+import CslibFrontier.Probability.PMF.UniformImage
 
 /-! Checks of the reductions between sampling and counting. The family below has as witnesses of
 `(m, r, true)` the words of length `m + r` whose first `m` bits are `false`. Fixing a `true` bit
@@ -165,39 +166,9 @@ private noncomputable def S (x : ℕ × ℕ × Bool) (_ : ℕ) : ProbComp (Optio
 private theorem uniformList_eq (n : ℕ) :
     BitString.uniformList n = PMF.uniformOfFinset (allWords n) (allWords_nonempty n) := by
   classical
-  ext w
-  rw [BitString.uniformList, PMF.map_apply, tsum_fintype, PMF.uniformOfFinset_apply]
-  by_cases hw : w ∈ allWords n
-  · obtain ⟨a₀, -, rfl⟩ := Finset.mem_map.1 hw
-    have hw' : List.ofFn a₀ ∈ allWords n := hw
-    simp only [hw', Function.Embedding.coeFn_mk, List.ofFn_inj, PMF.uniformOfFintype_apply,
-      Finset.sum_ite_eq, Finset.mem_univ, ite_true, card_allWords, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  · simp only [hw, ite_false]
-    refine Finset.sum_eq_zero fun a _ => ?_
-    have hne : w ≠ List.ofFn a := fun h => hw (h ▸ mem_allWords.2 List.length_ofFn)
-    simp [hne]
-
-/-- Mapping a uniform law along an embedding gives the uniform law on the image. -/
-private theorem map_uniformOfFinset (s : Finset (List Bool)) (hs : s.Nonempty)
-    (f : List Bool ↪ List Bool) :
-    (PMF.uniformOfFinset s hs).map f = PMF.uniformOfFinset (s.map f) (hs.map) := by
-  classical
-  ext w
-  rw [PMF.map_apply, PMF.uniformOfFinset_apply, Finset.card_map]
-  by_cases hw : w ∈ s.map f
-  · obtain ⟨a₀, ha₀, rfl⟩ := Finset.mem_map.1 hw
-    rw [ite_eq_left hw, tsum_eq_single a₀]
-    · simp [ha₀]
-    · intro a ha
-      have : f a₀ ≠ f a := fun h => ha (f.injective h).symm
-      simp [this]
-  · rw [ite_eq_right hw]
-    refine tsum_eq_zero_iff.2 fun a => ?_
-    by_cases ha : a ∈ s
-    · have : w ≠ f a := fun h => hw (h ▸ Finset.mem_map_of_mem f ha)
-      simp [this]
-    · simp [ha]
+  rw [BitString.uniformList, PMF.uniformOfFintype,
+    PMF.map_uniformOfFinset_of_injOn _ _ List.ofFn_injective.injOn]
+  simp only [allWords, Finset.map_eq_image, Function.Embedding.coeFn_mk]
 
 private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     ProbComp.eval (S x q) = uniformWitness (W x) := by
@@ -209,8 +180,9 @@ private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     rw [uniformWitness_of_nonempty hne]
     simp only [S, ite_true, ProbComp.eval_map, BitString.eval_sampleList, uniformList_eq]
     have hcomp : (fun v => some (List.replicate m false ++ v)) = some ∘ pad m := rfl
-    rw [hcomp, ← PMF.map_comp, map_uniformOfFinset]
-    rfl
+    rw [hcomp, ← PMF.map_comp,
+      PMF.map_uniformOfFinset_of_injOn _ _ (pad m).injective.injOn]
+    simp [W, Finset.map_eq_image]
 
 private theorem isPPTOn_S :
     IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)

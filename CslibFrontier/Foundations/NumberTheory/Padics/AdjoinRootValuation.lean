@@ -131,7 +131,8 @@ private theorem modByMonicHom_toRat (hf : f.Monic) (o : AdjoinRoot f) :
     modByMonicHom (hf.map (Int.castRingHom ℚ)) (toRat f o) =
       (modByMonicHom hf o).map (Int.castRingHom ℚ) := by
   obtain ⟨Q, rfl⟩ := mk_surjective o
-  rw [toRat, map_mk, modByMonicHom_mk, modByMonicHom_mk, map_modByMonic _ hf]
+  rw [toRat, Cslib.ForMathlib.AdjoinRoot.map_mk, modByMonicHom_mk, modByMonicHom_mk,
+    map_modByMonic _ hf]
 
 /-- **Images of `ℤ[X] / (f)` have valuation one exactly when they are nonzero modulo `p`**, and at
 most one in any case. -/
@@ -191,9 +192,10 @@ private theorem exists_eq_smul_toRat (hf : f.Monic)
           rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, ← eq_intCast (Int.castRingHom (ZMod p)),
             ← coeff_map, h0, coeff_zero]
   refine ⟨Q₀.content / b, mk f Q₁, ?_, ?_⟩
-  · rw [toZMod, map_mk, Ne, mk_eq_zero]
+  · rw [toZMod, Cslib.ForMathlib.AdjoinRoot.map_mk, Ne, mk_eq_zero]
     exact (hf.map _).not_dvd_of_degree_lt hred (degree_map_le.trans_lt hdeg)
-  · rw [toRat, map_mk, ← hx, Algebra.smul_def, algebraMap_eq, ← mk_C, ← map_mul]
+  · rw [toRat, Cslib.ForMathlib.AdjoinRoot.map_mk, ← hx, Algebra.smul_def, algebraMap_eq, ← mk_C,
+      ← map_mul]
     congr 1
     have h := congrArg (Polynomial.map (Int.castRingHom ℚ)) (eq_C_content_mul_primPart Q₀)
     rw [Polynomial.map_mul, map_C, hQ₀, eq_intCast] at h
@@ -335,8 +337,8 @@ theorem isUnit_integerDigitLift_sub {c c' : Fin f.natDegree → ZMod p} (h : c �
   have h1 : padicValuation p hf hirr
       ((integerDigitLift hf hirr c - integerDigitLift hf hirr c' :
         (padicValuation p hf hirr).integer) : AdjoinRoot (f.map (Int.castRingHom ℚ))) = 1 := by
-    rw [hx, padicValuation_map_eq_one_iff hf hirr, map_mk, Polynomial.map_sub, map_digitPoly,
-      map_digitPoly, map_sub, sub_ne_zero]
+    rw [hx, padicValuation_map_eq_one_iff hf hirr, Cslib.ForMathlib.AdjoinRoot.map_mk,
+      Polynomial.map_sub, map_digitPoly, map_digitPoly, map_sub, sub_ne_zero]
     intro heq
     refine h (GaloisRing.residue_digitLift_injective (n := 1) hf ?_)
     simp only [GaloisRing.residue_digitLift]

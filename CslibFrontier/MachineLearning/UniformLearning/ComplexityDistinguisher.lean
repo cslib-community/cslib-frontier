@@ -16,7 +16,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.RandomFunction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
@@ -26,6 +25,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -143,14 +143,14 @@ the program `D n`, run against membership oracles, outputs `true` with probabili
 on every member of `C n`, and with probability at least `2 / 3` on a uniformly random function on
 `n` bits. Its running time is stated separately. -/
 @[expose] def IsComplexityDistinguisher (C : ∀ n, Set (BooleanFunction n))
-    (D : ℕ → WordOracleComp Unit Bool) : Prop :=
+    (D : ℕ → FunctionOracleComp Unit Bool) : Prop :=
   ∀ᶠ n in atTop,
     (∀ g ∈ C n, (ProbComp.eval ((D n).run (membershipOracle g)) true).toReal ≤ 1 / 3) ∧
     2 / 3 ≤ 𝔼 g : BooleanFunction n, (ProbComp.eval ((D n).run (membershipOracle g)) true).toReal
 
 /-- A membership oracle as a memoryless stateful oracle. -/
 private theorem runWith_membershipOracle {β : Type} (f : BooleanFunction n)
-    (program : WordOracleComp Unit β) :
+    (program : FunctionOracleComp Unit β) :
     ProbOracleComp.runWith (fun q => StateT.lift (ProbComp.eval (membershipOracle f q)))
         program () =
       (ProbComp.eval (program.run (membershipOracle f))).map (·, ()) := by
@@ -158,7 +158,7 @@ private theorem runWith_membershipOracle {β : Type} (f : BooleanFunction n)
 
 /-- Laws against a membership oracle are determined by the stateful runs. -/
 private theorem eval_run_eq_of_runWith_eq {β : Type} (f : BooleanFunction n)
-    {program program' : WordOracleComp Unit β}
+    {program program' : FunctionOracleComp Unit β}
     (h : ProbOracleComp.runWith (fun q => StateT.lift (ProbComp.eval (membershipOracle f q)))
         program () =
       ProbOracleComp.runWith (fun q => StateT.lift (ProbComp.eval (membershipOracle f q)))
@@ -176,7 +176,7 @@ programs `learner n` and halts within `T n` steps against every stateful oracle,
 learn `C` with error `ε` and confidence `1 - δ`, then `C` has `(ε, δ)`-learners running in time
 `T`. The definition asks for halting against membership oracles only. -/
 theorem HasOracleLearner.of_computesOracleInTimeOn {C : ∀ n, Set (BooleanFunction n)}
-    {ε δ : ℕ → ℝ} {T : ℕ → ℕ} {learner : ℕ → WordOracleComp Unit (List Bool)}
+    {ε δ : ℕ → ℝ} {T : ℕ → ℕ} {learner : ℕ → FunctionOracleComp Unit (List Bool)}
     (htime : ComputesOracleInTimeOn encUnary encBits T learner)
     (hlearn : ∀ᶠ n in atTop, ∀ f ∈ C n,
       (ProbComp.eval ((learner n).run (membershipOracle f))).toOuterMeasure
@@ -214,7 +214,8 @@ private def accepts (k : ℕ) (size : ℕ × ℕ) (w : List Bool) (replies : Lis
 
 /-- Run the learner `machine` for `2 ^ n` steps, query every point and compare. -/
 private noncomputable def distinguisher {j : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM j Bool Control Unit) (k n : ℕ) : WordOracleComp Unit Bool := do
+    (machine : Turing.MultiTapePTM j Bool Control Unit) (k n : ℕ) :
+    FunctionOracleComp Unit Bool := do
   let w ← machine.runOracle (2 ^ n) (encUnary n)
   accepts k (n, 2 ^ n) w <$> (points n (2 ^ n)).mapM fun x =>
     List.take 1 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x)
@@ -428,7 +429,9 @@ private theorem card_filter_exists_agree_le (T : ℕ) {t : ℝ} (ht : 0 ≤ t)
         (#{g : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}} : ℝ) := by
         exact_mod_cast hunion
     _ ≤ ∑ _w ∈ BitString.shortWords T, 2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n)) :=
-        sum_le_sum fun w _ => card_filter_add_le_card_agree_le (H w) ht
+        sum_le_sum fun w _ => by
+          simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+            Nat.cast_pow, Nat.cast_ofNat] using BitString.card_filter_add_le_card_agree_le (H w) ht
     _ ≤ 2 ^ (T + 1) * (2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n))) := by
         rw [sum_const, nsmul_eq_mul]
         gcongr
@@ -495,7 +498,7 @@ input `n` in unary, outputs `true` with probability at most `1 / 3` on every mem
 with probability at least `2 / 3` on a uniformly random function, for all large enough `n`. -/
 theorem HasNontrivialLearner.exists_isComplexityDistinguisher
     {C : ∀ n, Set (BooleanFunction n)} (hC : HasNontrivialLearner C) :
-    ∃ D : ℕ → WordOracleComp Unit Bool,
+    ∃ D : ℕ → FunctionOracleComp Unit Bool,
       IsOracleExpTimeOn encUnary encBool D ∧ IsComplexityDistinguisher C D := by
   classical
   obtain ⟨k, T, hT, j, Control, _, machine, hlearn⟩ := hC

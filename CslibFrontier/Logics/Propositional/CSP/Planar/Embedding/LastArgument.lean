@@ -96,23 +96,23 @@ private theorem argumentOrder_restrictPrefix_lastArgument_of_clock (F : CSP Rel 
       (restrictPrefix (2 * (F ++ [Constraint.mk r scope]).occurrences.length) c) = true := by
   have hpre : (F ++ [Constraint.mk r (scope ++ [v])]).occurrences.zipIdx =
       (F ++ [Constraint.mk r scope]).occurrences.zipIdx ++
-        [((F.length, scope.length, v), (F ++ [Constraint.mk r scope]).occurrences.length)] := by
+        [(⟨F.length, scope.length, v⟩, (F ++ [Constraint.mk r scope]).occurrences.length)] := by
     simp [CSP.occurrences_append_last_argument, List.zipIdx_append]
   rw [verifyArgumentOrder, List.all_eq_true] at ho ⊢
   intro entry he
   rcases entry with ⟨⟨i, j, w⟩, k⟩
   apply decide_eq_true
-  have hsrc := of_decide_eq_true (ho ((i, j, w), k) (by
+  have hsrc := of_decide_eq_true (ho (⟨i, j, w⟩, k) (by
     rw [hpre]
     exact List.mem_append_left _ he))
   change c.successor.getD (2 * k + 1) 0 =
     2 * argumentNextIndex (F ++ [Constraint.mk r (scope ++ [v])]) i j + 1 at hsrc
   obtain ⟨hk, hrec⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-  have hm : (i, j, w) ∈ (F ++ [Constraint.mk r scope]).occurrences :=
+  have hm : ⟨i, j, w⟩ ∈ (F ++ [Constraint.mk r scope]).occurrences :=
     List.mem_iff_getElem.mpr ⟨k, hk, hrec⟩
   obtain ⟨o, hrecord⟩ := CSP.mem_occurrences.mp hm
   have hcoords : o.1.val = i ∧ o.2.val = j ∧ o.var = w := by
-    simpa only [CSP.Occurrence.record, Prod.mk.injEq] using hrecord
+    simpa only [CSP.Occurrence.record, CSP.OccurrenceRecord.mk.injEq] using hrecord
   rcases hcoords with ⟨hi, hj, hw⟩
   subst i
   subst j
@@ -121,7 +121,7 @@ private theorem argumentOrder_restrictPrefix_lastArgument_of_clock (F : CSP Rel 
   by_cases hlast : o.1.val = F.length ∧ o.2.val + 1 = scope.length
   · rw [argumentNextIndex_append_last_argument, ite_eq_left hlast] at hsrc
     have hwrap := of_decide_eq_true (ho
-      ((F.length, scope.length, v), (F ++ [Constraint.mk r scope]).occurrences.length) (by
+      (⟨F.length, scope.length, v⟩, (F ++ [Constraint.mk r scope]).occurrences.length) (by
         rw [hpre]
         exact List.mem_append_right _ (by simp)))
     change c.successor.getD (2 * (F ++ [Constraint.mk r scope]).occurrences.length + 1) 0 =

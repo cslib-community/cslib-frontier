@@ -38,6 +38,17 @@ second McEliece–Rodemich–Rumsey–Welch (`MRRW2`) asymptotic rate upper boun
 together with its strict separation `Cslib.Code.mrrw2Rate_lt_mrrw1Rate` below the first MRRW bound
 `Cslib.Code.mrrw1Rate` for small positive relative distances.
 
+## Finite certificates
+
+* `Cslib.Code.hahnDualValue`: computable rational evaluator for scaled degree-`m` normalized Hahn
+  combinations at integer Johnson distances `i`.
+* `Cslib.Code.cw_card_le_of_hahnDualValue_nonpos`: original finite-certificate integer bound
+  `S.card ≤ (∑ k ∈ range (m + 1), c k) / c 0` for constant-weight binary codes from a rational sign
+  check on `1 ≤ i ≤ w` with `d ≤ 2 * i`.
+* `Cslib.Code.card_le_of_hahnDualValue_nonpos`: original finite-certificate integer bound for
+  arbitrary binary codes combining `cw_card_le_of_hahnDualValue_nonpos` with sphere averaging,
+  rounding the shell size before averaging.
+
 ## References
 
 * [R. J. McEliece, E. R. Rodemich, H. Rumsey Jr., L. R. Welch, *New Upper Bounds on the Rate of a
@@ -2755,6 +2766,112 @@ theorem mrrw2_cw_card_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w 
       (mul_le_mul_of_nonneg_left (neg_hahnA_mul_hahnMult_le ht1 ht hw)
         (by norm_num)).trans_eq (by ring)
 
+private theorem exists_translated_shell {n : ℕ} (w : ℕ) (D : ℕ → Prop)
+    (C : Finset (Fin n → Bool)) (hC : ∀ x ∈ C, ∀ y ∈ C, x ≠ y → D (hammingDist x y)) :
+    ∃ S : Finset (Fin n → Bool), C.card * n.choose w ≤ 2 ^ n * S.card ∧
+      (∀ x ∈ S, BitString.weight x = w) ∧
+      ∀ x ∈ S, ∀ y ∈ S, x ≠ y → D (hammingDist x y) := by
+  obtain ⟨v, hv⟩ := exists_card_mul_choose_le_pow_mul_filter_hammingDist_eq C w
+  simp only [Fintype.card_fin] at hv
+  let F := C.filter fun c => hammingDist c v = w
+  refine ⟨F.image (· + v), ?_, ?_, ?_⟩
+  · rw [card_image_of_injective F (add_left_injective v)]
+    exact hv
+  · intro x hx
+    rcases mem_image.mp hx with ⟨c, hc, rfl⟩
+    rw [← BitString.hammingDist_eq_weight_add]
+    exact (mem_filter.mp hc).2
+  · rintro _ hx _ hy hxy
+    rcases mem_image.mp hx with ⟨x, hx', rfl⟩
+    rcases mem_image.mp hy with ⟨y, hy', rfl⟩
+    have hdist : hammingDist (x + v) (y + v) = hammingDist x y :=
+      hammingDist_comp (fun i b => b + v i) fun i => add_left_injective (v i)
+    rw [hdist]
+    exact hC x (mem_filter.mp hx').1 y (mem_filter.mp hy').1 fun h => hxy (congrArg (· + v) h)
+
+/-- Computable rational value at the integer Johnson distance `i` of a scaled degree-`m`
+normalized Hahn combination `∑ k ∈ range (m + 1), c k * q_k(i; n, w)`. The nonnegative integer
+coefficients `c` clear denominators; under `m ≤ w` and `2 * w ≤ n` all denominators are positive
+and the cast to `ℝ` equals `(∑ k ∈ range (m + 1), C (c k : ℝ) * hahnQNorm n w k).eval (i : ℝ)`. -/
+@[expose] def hahnDualValue (n w m : ℕ) (c : ℕ → ℕ) (i : ℕ) : ℚ :=
+  ∑ k ∈ range (m + 1), (c k : ℚ) * ∑ j ∈ range (k + 1),
+    (-1 : ℚ) ^ j * ((k.choose j : ℚ) * ((n + 1 - k).choose j : ℚ)) /
+      ((w.choose j : ℚ) * ((n - w).choose j : ℚ)) * (i.choose j : ℚ)
+
+/-- Original finite-certificate integer form of Delsarte's Johnson-scheme linear-programming bound
+[Delsarte1973] for constant-weight binary codes of weight `w`: if `m ≤ w`, `2 * w ≤ n`, `0 < c 0`,
+and `hahnDualValue n w m c i ≤ 0` on every positive integer Johnson distance `1 ≤ i ≤ w` with
+`d ≤ 2 * i` (exact when `d` is odd because constant-weight Hamming distances are even), then
+`S.card ≤ (∑ k ∈ range (m + 1), c k) / c 0`. -/
+theorem cw_card_le_of_hahnDualValue_nonpos {n w m d : ℕ} (hm : m ≤ w) (hw : 2 * w ≤ n)
+    (c : ℕ → ℕ) (hc : 0 < c 0)
+    (hsign : ∀ i, 1 ≤ i → i ≤ w → d ≤ 2 * i → hahnDualValue n w m c i ≤ 0)
+    (S : Finset (Fin n → Bool)) (hSw : ∀ x ∈ S, BitString.weight x = w)
+    (hSd : ∀ x ∈ S, ∀ y ∈ S, x ≠ y → d ≤ hammingDist x y) :
+    S.card ≤ (∑ k ∈ range (m + 1), c k) / c 0 := by
+  let P := ∑ k ∈ range (m + 1), Polynomial.C (c k : ℝ) * hahnQNorm n w k
+  have hP : ∀ x ∈ S, ∀ y ∈ S, x ≠ y → P.eval ((hammingDist x y / 2 : ℕ) : ℝ) ≤ 0 := by
+    intro x hx y hy hxy
+    have hd : d ≤ hammingDist x y := hSd x hx y hy hxy
+    have hpos : 0 < hammingDist x y := hammingDist_pos.mpr hxy
+    have he := hammingDist_eq_two_mul_sub_card_inter_supportEquiv (hSw x hx) (hSw y hy)
+    have h := hsign (hammingDist x y / 2) (by omega) (by omega) (by omega)
+    simpa only [P, hahnQNorm, hahnQCoeff, eval_finset_sum, eval_mul, eval_C,
+      eval_binomPoly_natCast_of_charZero, hahnDualValue, Rat.cast_zero, Rat.cast_sum,
+      Rat.cast_mul, Rat.cast_div, Rat.cast_pow, Rat.cast_neg, Rat.cast_one,
+      Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).2 h
+  have hb := cw_bitstring_delsarte_lp_bound hm hw S hSw (c := fun k => (c k : ℝ))
+    (Nat.cast_pos.mpr hc) (fun _ _ => Nat.cast_nonneg _) rfl hP
+  simp only [eval_sum_hahnQNorm, hahnQNorm_eval_zero, mul_one] at hb
+  apply (Nat.le_div_iff_mul_le hc).2
+  exact_mod_cast (le_div_iff₀ (Nat.cast_pos.mpr hc)).mp hb
+
+/-- Original finite-certificate integer bound for arbitrary binary codes combining
+`cw_card_le_of_hahnDualValue_nonpos` with sphere averaging
+(`exists_card_mul_choose_le_pow_mul_filter_hammingDist_eq`). Only positive integer Johnson
+distances `1 ≤ i ≤ w` with `d ≤ 2 * i` require a sign check, including when `d` is odd. The inner
+integer division rounds down the size of the translated constant-weight shell before sphere
+averaging. -/
+theorem card_le_of_hahnDualValue_nonpos {n w m d : ℕ} (hm : m ≤ w) (hw : 2 * w ≤ n)
+    (c : ℕ → ℕ) (hc : 0 < c 0)
+    (hsign : ∀ i, 1 ≤ i → i ≤ w → d ≤ 2 * i → hahnDualValue n w m c i ≤ 0)
+    (C : Finset (Fin n → Bool)) (hC : ∀ x ∈ C, ∀ y ∈ C, x ≠ y → d ≤ hammingDist x y) :
+    C.card ≤ 2 ^ n * ((∑ k ∈ range (m + 1), c k) / c 0) / n.choose w := by
+  obtain ⟨S, hS, hSw, hSd⟩ := exists_translated_shell w (d ≤ ·) C hC
+  refine (Nat.le_div_iff_mul_le (Nat.choose_pos (by omega))).2 (hS.trans ?_)
+  exact Nat.mul_le_mul_left _ (cw_card_le_of_hahnDualValue_nonpos hm hw c hc hsign S hSw hSd)
+
+-- Concrete regime witness (n = 9, d = 5, w = 4, m = 1): rounding the constant-weight shell bound
+-- from 27/7 to 3 improves the averaged cap from 15 to 12. The certificate vanishes at i = 3 and
+-- is negative at i = 4.
+private example (C : Finset (Fin 9 → Bool))
+    (hC : ∀ x ∈ C, ∀ y ∈ C, x ≠ y → 5 ≤ hammingDist x y) : C.card ≤ 12 := by
+  let c : ℕ → ℕ := fun k => if k = 0 then 7 else 20
+  have hsign : ∀ i, 1 ≤ i → i ≤ 4 → 5 ≤ 2 * i → hahnDualValue 9 4 1 c i ≤ 0 := by
+    intro i _ hi hd
+    rcases show i = 3 ∨ i = 4 by omega with rfl | rfl <;>
+      norm_num [hahnDualValue, c, sum_range_succ]
+  have hb := card_le_of_hahnDualValue_nonpos (by decide : 1 ≤ 4) (by decide : 2 * 4 ≤ 9)
+    c (by norm_num [c]) hsign C hC
+  have h : Nat.choose 9 4 = 126 := by decide
+  norm_num [c, sum_range_succ, h] at hb
+  exact hb
+
+-- Higher-degree witness (n = 12, w = 6, m = 3, d = 6): certifies the exact constant-weight bound
+-- A(12, 6, 6) ≤ 22 using degree-3 Hahn coefficients [1, 9, 10, 2] where degree 1 cannot certify
+-- (q_1(3; 12, 6) = 0).
+private example (S : Finset (Fin 12 → Bool)) (hSw : ∀ x ∈ S, BitString.weight x = 6)
+    (hSd : ∀ x ∈ S, ∀ y ∈ S, x ≠ y → 6 ≤ hammingDist x y) : S.card ≤ 22 := by
+  let c : ℕ → ℕ := fun | 0 => 1 | 1 => 9 | 2 => 10 | 3 => 2 | _ => 0
+  have hsign : ∀ i, 1 ≤ i → i ≤ 6 → 6 ≤ 2 * i → hahnDualValue 12 6 3 c i ≤ 0 := by
+    intro i _ hi hd
+    rcases show i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega with rfl | rfl | rfl | rfl <;>
+      norm_num [hahnDualValue, c, sum_range_succ, Nat.choose]
+  have hb := cw_card_le_of_hahnDualValue_nonpos (by decide : 3 ≤ 6) (by decide : 2 * 6 ≤ 12)
+    c (by norm_num [c]) hsign S hSw hSd
+  norm_num [c, sum_range_succ] at hb
+  exact hb
+
 /-- **Finite-length general binary MRRW2 code size bound**: by translating onto a dense Hamming
 sphere of weight `w`, any code `C ⊆ BitString n` of minimum distance at least
 `2 * hahnSmallestRoot n w t` satisfies
@@ -2763,25 +2880,10 @@ theorem mrrw2_code_card_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * 
     (hcond : (t + 1) * (n - t) ≤ w * (n - w)) (C : Finset (Fin n → Bool))
     (hCd : ∀ x ∈ C, ∀ y ∈ C, x ≠ y → 2 * hahnSmallestRoot n w t ≤ (hammingDist x y : ℝ)) :
     (C.card : ℝ) * (n.choose w : ℝ) ≤ (2 : ℝ) ^ n * (4 * (n : ℝ) * (n.choose t : ℝ)) := by
-  obtain ⟨v, hv⟩ := exists_card_mul_choose_le_pow_mul_filter_hammingDist_eq C w
-  simp only [Fintype.card_fin] at hv
-  let F : Finset (Fin n → Bool) := C.filter fun c => hammingDist c v = w
-  let S : Finset (Fin n → Bool) := F.image (· + v)
-  have hSw : ∀ x ∈ S, BitString.weight x = w := fun x hx => by
-    rcases mem_image.mp hx with ⟨c, hc, rfl⟩
-    rw [← BitString.hammingDist_eq_weight_add]; exact (mem_filter.mp hc).2
-  have hSd : ∀ x ∈ S, ∀ y ∈ S, x ≠ y → 2 * hahnSmallestRoot n w t ≤ (hammingDist x y : ℝ) := by
-    rintro _ hx _ hy hxy
-    rcases mem_image.mp hx with ⟨c1, hc1, rfl⟩
-    rcases mem_image.mp hy with ⟨c2, hc2, rfl⟩
-    have hhd : hammingDist (c1 + v) (c2 + v) = hammingDist c1 c2 := by
-      rw [BitString.hammingDist_eq_weight_add, BitString.hammingDist_eq_weight_add,
-        show (c1 + v) + (c2 + v) = c1 + c2 from funext fun i => by
-          simp only [Pi.add_apply]; cases c1 i <;> cases c2 i <;> cases v i <;> decide]
-    rw [hhd]
-    exact hCd c1 (mem_filter.mp hc1).1 c2 (mem_filter.mp hc2).1 fun h => hxy (congrArg (· + v) h)
-  have hvR : (C.card : ℝ) * (n.choose w : ℝ) ≤ (2 : ℝ) ^ n * (F.card : ℝ) := by exact_mod_cast hv
-  rw [← card_image_of_injective F (add_left_injective v)] at hvR
+  obtain ⟨S, hv, hSw, hSd⟩ := exists_translated_shell w
+    (fun d => 2 * hahnSmallestRoot n w t ≤ (d : ℝ)) C hCd
+  have hvR : (C.card : ℝ) * (n.choose w : ℝ) ≤ (2 : ℝ) ^ n * (S.card : ℝ) := by
+    exact_mod_cast hv
   exact hvR.trans
     (mul_le_mul_of_nonneg_left (mrrw2_cw_card_le ht1 ht hw hcond S hSw hSd) (by positivity))
 

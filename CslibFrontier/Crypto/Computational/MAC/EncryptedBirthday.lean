@@ -31,8 +31,9 @@ This bounded-bit-word step toward [#5801](https://github.com/cslib-community/csl
 proves finite fresh-message MAC success in the guarded `forgeExperiment`. The sampler queries
 two-block words and then queries a three-block extension, so the aligned domain needs a cap
 of at least three. Digest injectivity replaces the source's block cipher with equal input and
-output spaces. The bridge to the word `MACScheme.eufCmaGame`, an asymptotic consequence under
-polynomial budgets, and the PRF tightness comparison in (6.18) remain open in #5801.
+output spaces. The companion module `CslibFrontier.Crypto.Computational.MAC.EncryptedBirthdayWord`
+gives the polynomial-budget MAC consequence with independent uniform keys. The full PRF tightness
+comparison in (6.18) remains tracked in #5801.
 
 ## Main definitions
 
@@ -105,7 +106,7 @@ private theorem ppt_sampleScanWords :
   IsPPTOn.replicate (isPPTOn_sampleList.preprocess (by realize_ppt)) (by realize_ppt)
 
 private def askScanWords (limit : ℕ) (messages : List Word) :
-    WordOracleComp Unit (List Word) :=
+    FunctionOracleComp Unit (List Word) :=
   messages.mapM fun msg => List.take limit <$> ProbOracleComp.query ((), msg)
 
 private theorem oraclePPT_askScanWords :
@@ -114,7 +115,7 @@ private theorem oraclePPT_askScanWords :
   IsOraclePPTOn.mapM_query_take () (by realize_ppt) (by realize_ppt)
 
 private noncomputable def clockedBirthdayScan (p : EncryptedMACBirthdayInput) :
-    WordOracleComp Unit (Option (Word × Word)) := do
+    FunctionOracleComp Unit (Option (Word × Word)) := do
   let messages ← ProbOracleComp.sample (sampleScanWords p)
   let batch := messages.take p.sampleCount
   (fun replies => collisionFromTrace (batch, replies)) <$> askScanWords p.replyLimit batch
@@ -152,7 +153,7 @@ private theorem clockedBirthdayScan_queryBound (p : EncryptedMACBirthdayInput) :
             (List.length_take_le _ _))
 
 private def finishClocked (p : EncryptedMACBirthdayInput) (hit : Option (Word × Word)) :
-    WordOracleComp Unit (Word × Word) :=
+    FunctionOracleComp Unit (Word × Word) :=
   if hit.isSome then
     let pair := hit.getD ([], [])
     let suffix := List.replicate p.blockWidth false
@@ -172,7 +173,7 @@ private theorem oraclePPT_finishClocked :
 /-- Query uniformly sampled two-block words. If distinct words receive equal tags, query the
 first word extended by a zero block and return that tag with the other extended word. -/
 noncomputable def encryptedMACBirthdayForger (p : EncryptedMACBirthdayInput) :
-    WordOracleComp Unit (List Bool × List Bool) :=
+    FunctionOracleComp Unit (List Bool × List Bool) :=
   clockedBirthdayScan p >>= finishClocked p
 
 /-- The forger is strict oracle PPT in the unary sample count, block width, and reply limit. -/
@@ -451,8 +452,8 @@ private theorem succProbability_encryptedMACBirthdayForger_of_collision
 [BonehShoup2023], v0.6, §6.5, printed p. 232. At one key length the guarded `forgeExperiment`
 has success at least `1/8` with at most `floor(sqrt(2^d)) + 1` signing queries. The two-block
 sampler and common extension require a cap of at least three. The outer evaluator needs only
-injectivity on digests, and the key sampler may correlate the keys. The bridge to the word
-`MACScheme.eufCmaGame` and security-parameter asymptotics remain open under #5801. -/
+injectivity on digests, and the key sampler may correlate the keys. The companion word-game
+development gives the polynomial-budget consequence for independent uniform keys. -/
 theorem succProbability_encryptedMACBirthdayForger {n d limit : ℕ} {width cap : ℕ → ℕ}
     (PF F : List Bool → List Bool → List Bool) (setup : ProbComp (BitString n × BitString n))
     (hCap : 3 ≤ cap n)
@@ -495,16 +496,18 @@ theorem succProbability_encryptedMACBirthdayForger {n d limit : ℕ} {width cap 
   rw [BitString.card_wordsOfLength] at h
   exact_mod_cast h
 
-/-- The finite guarded encrypted MAC has a quadratic success lower bound for `q` two-block
-samples when the number of pairs is at most the digest-space size and the two-block input
-space has at least four times that size. The already certified birthday program uses at most
-`q + 1` signing queries. The PRF comparison in (6.18) remains tracked in #5801. -/
+/-- A finite guarded-word step for the fresh-message argument following Theorem 6.5 of
+[BonehShoup2023], v0.6, §6.5, printed p. 232. The encrypted MAC has a quadratic success
+lower bound from any `s ≤ q` of the two-block samples when
+the number of pairs is at most the digest-space
+size and the two-block input space has at least four times that size. The certified birthday
+program uses at most `q + 1` signing queries. -/
 theorem choose_div_four_le_succProbability_encryptedMACBirthdayForger
-    {n d q limit : ℕ} {width cap : ℕ → ℕ}
+    {n d q s limit : ℕ} {width cap : ℕ → ℕ}
     (PF F : List Bool → List Bool → List Bool) (setup : ProbComp (BitString n × BitString n))
     (hCap : 3 ≤ cap n)
     (hSpace : 4 * 2 ^ d ≤ 2 ^ (2 * width n))
-    (hQuery : q.choose 2 ≤ 2 ^ d)
+    (hSamples : s ≤ q) (hQuery : s.choose 2 ≤ 2 ^ d)
     (hInner : ∀ (key : BitString n) word, word.length = 2 * width n →
       (PF (List.ofFn key) word).length = d)
     (hExtend : ∀ (key : BitString n) left right block,
@@ -521,7 +524,7 @@ theorem choose_div_four_le_succProbability_encryptedMACBirthdayForger
     let tag := fun (key : BitString n × BitString n) (word : List Bool) =>
       F (List.ofFn key.2) (PF (List.ofFn key.1) word)
     A.IsQueryBounded (p.sampleCount + 1) ∧
-      (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) ≤ Experiment.succProbability
+      (s.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) ≤ Experiment.succProbability
         (forgeExperiment ((fun key => ((), key)) <$> setup)
           ((Signer.ofSign (fun key req => pure (tag key req.2))).restrict (fun req => valid req.2))
           (fun _ key req reply => valid req.2 && decide (tag key req.2 = reply)) freshMessage
@@ -535,13 +538,16 @@ theorem choose_div_four_le_succProbability_encryptedMACBirthdayForger
   refine succProbability_encryptedMACBirthdayForger_of_collision PF F setup hCap hWidth
     _ ?_ hInner hExtend hOuter hReply
   intro k
-  have hIID := Probability.PMF.choose_div_four_le_iid_uniformOfFintype_exists_collision
+  have hIID := Probability.PMF.choose_div_four_le_iid_uniformOfFintype_exists_collision (s := s)
     (fun m : BitString (2 * width n) => PF (List.ofFn k) (List.ofFn m)) (BitString.wordsOfLength d)
     (fun _ => BitString.mem_wordsOfLength.mpr (hInner k _ List.length_ofFn))
     (by simpa only [BitString.card_wordsOfLength, BitString.card] using hSpace)
     (by simpa only [BitString.card_wordsOfLength] using hQuery)
   simpa only [BitString.card_wordsOfLength, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_mul,
-    NNReal.coe_ofNat, NNReal.coe_pow, Nat.cast_pow, Nat.cast_ofNat] using hIID
+    NNReal.coe_ofNat, NNReal.coe_pow, Nat.cast_pow, Nat.cast_ofNat] using hIID.trans
+      (Probability.PMF.monotone_iid_exists_collision_toReal
+        (Probability.PMF.uniformOfFintype (BitString (2 * width n)))
+        (fun m => PF (List.ofFn k) (List.ofFn m)) hSamples)
 
 /-! The minimum digest width admits an inner evaluator sensitive to the message. -/
 
@@ -608,7 +614,7 @@ private example (q : ℕ) (hq : q = 2) :
   have hBound := choose_div_four_le_succProbability_encryptedMACBirthdayForger
     (n := 1) (d := 4) (q := q) (limit := 4) (width := fun _ => 4) (cap := fun _ => 3)
     firstBlockDigest (fun _ y => y) (pure (fun _ => false, fun _ => false))
-    (Nat.le_refl 3) (by decide) (hChoose ▸ (by decide : 1 ≤ 2 ^ 4))
+    (Nat.le_refl 3) (by decide) le_rfl (hChoose ▸ (by decide : 1 ≤ 2 ^ 4))
     (fun key word _ => firstBlockDigest_length (List.ofFn key) word)
     (fun key left right block hl hr _ he =>
       firstBlockDigest_extend (List.ofFn key) left right block hl hr he)

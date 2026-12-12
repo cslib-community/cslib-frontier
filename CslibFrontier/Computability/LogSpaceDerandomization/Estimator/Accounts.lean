@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -108,6 +109,12 @@ private theorem prep_of_bin {k : ℕ} {route : ℝ → ℝ} {d : ℝ} (hd : binF
   norm_num at this
   linarith
 
+private theorem denseLaw (k : ℕ) (route : ℝ → ℝ) {G : Matrix (ZMod P) (ZMod P) ℝ}
+    (h0 : ∀ x y, 0 ≤ G x y) (h1 : ∀ x, ∑ y, G x y ≤ HP.k) :
+    DenseLaw HP.K (binFn HP k route) (polynomialPrepCutoff4 HP.θ) HP.ρ G HP.k :=
+  ⟨fun _ hd => prep_of_bin hd, HP.ρ_nonneg, HP.ρ_le_one, ⟨HP.η, HP.η_pos, HP.ρ_one, dense_gate⟩,
+    h0, h1⟩
+
 section Account
 
 variable {τ : RowTask P HP} (hg : τ.Geo B Hz n) (E : ℕ → Estimates P HP)
@@ -118,11 +125,9 @@ open Classical in
 private theorem account_direct {k : ℕ} (hk : k ≤ n) (x y : ZMod P) :
     (lineOf B n E τ (.direct k)).account τ.frame (copyBase P HP) x y =
       binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) / rate τ.frame.a := by
-  obtain ⟨h0, h1, h2⟩ := matrix_bounds (τ := τ.direct k) hg.fits trivial
+  obtain ⟨h0, h1, _⟩ := matrix_bounds (τ := τ.direct k) hg.fits trivial
   have h := lineScale_mul_mean_mainTruth (τ.childFrame k) hg.base_ne Hz (hk.trans hg.roof_le)
-    (a := τ.frame.a) (K := HP.K) rfl (φ := binFn HP k fun _ => 1) (h := polynomialPrepCutoff4 HP.θ)
-    (ρ := HP.ρ) (fun d hd => prep_of_bin hd) HP.ρ_nonneg HP.ρ_le_one HP.η_pos HP.ρ_one h0 h1
-    dense_gate x y
+    (a := τ.frame.a) rfl (denseLaw k (fun _ => 1) h0 h1) x y
   rw [RowLine.account]
   simp only [lineOf, one_mul]
   refine Eq.trans h ?_
@@ -173,9 +178,7 @@ private theorem account_product {k : ℕ} (hk : k ≤ n) {κ : RowKind (Fin (HP.
       subst hm <;> rfl
   have h := lineScale_mul_mean_product τ.leftFrame (τ.rightFrame k) hg.base_ne (Hz := Hz) rfl
     τ.frame.ne (hg.stage_le.trans hg.roof_le) hg.stage_le_u rfl (hk.trans hg.roof_le)
-    (a := τ.frame.a) rfl hlaw (K' := HP.K) (φ' := binFn HP k fun _ => 1)
-    (h' := polynomialPrepCutoff4 HP.θ) (ρ' := HP.ρ) (fun d hd => prep_of_bin hd) HP.ρ_nonneg
-    HP.ρ_le_one HP.η_pos HP.ρ_one h0 h1 dense_gate x y
+    (a := τ.frame.a) rfl hlaw (denseLaw k (fun _ => 1) h0 h1) x y
   rw [RowLine.account]
   simp only [lineOf, hκ, one_mul, htruth]
   refine Eq.trans h ?_
@@ -195,7 +198,6 @@ open Classical in
 theorem account_neg (x y : ZMod P) :
     (lineOf B n E τ .neg).account τ.frame (copyBase P HP) x y =
       -(B.corrE P τ.stage HP.k x y / rate τ.frame.a) := by
-  have hf := rate_pos τ.stage
   have hm : τ.negative.detectors = some HP.k := rfl
   have hlaw := narrowLaw (τ := τ.negative) (B := B) (Hz := Hz) hg.fits k_sub_valid hm rfl
   have hmean := mean_narrowTruth τ.negative.frame hg.base_ne (Hz := Hz)
@@ -209,10 +211,8 @@ theorem account_neg (x y : ZMod P) :
     (k := τ.stage) (t := τ.negative.frame.t) rfl (τ.negative.truth B) (fun σ x y hy => by
       rw [htruth, narrowTruth, ite_eq_right hy]) x y
   have hval : rate τ.stage * HP.toHierarchyParams.atomCutoff (τ.negative.matrix B x y /
-      rate τ.stage) * HP.γ (B.detMax P τ.stage HP.k y) = B.corrE P τ.stage HP.k x y := by
-    refine (narrow_value (τ := τ.negative) (B := B) (Hz := Hz) hg.fits k_sub_valid hm x y).trans ?_
-    change B.corrE P τ.stage (HP.k - 1 + 1) x y = _
-    rw [Nat.sub_add_cancel HP.k_pos]
+      rate τ.stage) * HP.γ (B.detMax P τ.stage HP.k y) = B.corrE P τ.stage HP.k x y :=
+    narrow_value_corr_last (τ := τ.negative) (B := B) (Hz := Hz) hg.fits rfl x y
   rw [RowLine.account]
   simp only [lineOf, neg_mul, one_mul, neg_inj]
   refine Eq.trans hchange ?_
@@ -248,9 +248,7 @@ private theorem account_copy {k : ℕ} (hk : k ≤ n) {l : ℕ} (hl : τ.stage =
   obtain ⟨h0, h1, h2⟩ := matrix_bounds (τ := (⟨τ.copyFrame k i j, l, .copyBin j, false⟩ :
     RowTask P HP)) hfits trivial
   have h := lineScale_mul_mean_mainTruth (τ.copyFrame k i j) hg.base_ne Hz (hk.trans hg.roof_le)
-    (a := τ.frame.a) (K := HP.K) rfl (φ := binFn HP k (copyRoute HP l j))
-    (h := polynomialPrepCutoff4 HP.θ) (ρ := HP.ρ) (fun d hd => prep_of_bin hd) HP.ρ_nonneg
-    HP.ρ_le_one HP.η_pos HP.ρ_one h0 h1 dense_gate (HierarchyBase.parent HP x)
+    (a := τ.frame.a) rfl (denseLaw k (copyRoute HP l j) h0 h1) (HierarchyBase.parent HP x)
     (HierarchyBase.parent HP y)
   have hcopy := conditionalTableMean_copyTable (HP := HP) (i := i) (j := j)
     (s := τ.frame.source) (t := τ.frame.terminal) (ks := τ.frame.u) (kt := τ.frame.a) τ.frame.ss
@@ -492,7 +490,6 @@ private theorem sum_account_bin_succ (hd : 2 * entryCap HP ≤ 16 ^ d) {l : ℕ}
 theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
     ∑ ix ∈ lineSet n d τ, (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
       τ.matrix B x y / rate τ.frame.a := by
-  have hroute (l : ℕ) (j : Fin (HP.m + 1)) := copyRoute_mem HP l j
   -- the lines of a task with bins of its own stage
   have hsmall (x y : ZMod P) : binTail n (fun _ => 1) (B.stage P τ.stage x y) =
       B.stage P τ.stage x y -
@@ -547,5 +544,64 @@ theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
     simp only [hk, sub_zero]
 
 end Account
+
+omit [Fact P.Prime] in
+/-- The tail line belongs to every task's line set. -/
+theorem tail_mem_lineSet (τ : RowTask P HP) : LineIx.tail ∈ lineSet n d τ := by
+  rcases hk : τ.kind with _ | j | i | i | i
+  · rcases hs : τ.stage with _ | l <;> simp [lineSet, hk, hs]
+  all_goals simp [lineSet, hk]
+
+omit [Fact P.Prime] in
+/-- Case decomposition of membership in `lineSet`. -/
+theorem mem_lineSet_cases {τ : RowTask P HP} {ix : LineIx (Fin (HP.m + 1))}
+    (h : ix ∈ lineSet n d τ) :
+    ix = .tail ∨
+    (∃ k ∈ binRange n d τ.stage, ix = .exact k ∧ τ.kind = .bin ∧ τ.stage = 0) ∨
+    (∃ k ∈ binRange n d τ.stage, ∃ i j, ix = .copy k i j ∧ τ.kind = .bin ∧ τ.stage ≠ 0) ∨
+    (∃ j, ix = .neg ∧ τ.kind = .copyBin j) ∨
+    (∃ k ∈ binRange n d τ.stage, ix = .direct k ∧ τ.kind ≠ .bin) ∨
+    (∃ k ∈ binRange n d τ.stage, ∃ κ,
+      ix = .product k ∧ τ.kind ≠ .bin ∧ τ.leftKind = some κ) := by
+  rcases hk : τ.kind with _ | j | i | i | i
+  · rcases hs : τ.stage with _ | l
+    · simp only [lineSet, hk, hs, mem_insert, mem_image] at h
+      rcases h with rfl | ⟨k, hkk, rfl⟩
+      · exact .inl rfl
+      · exact .inr (.inl ⟨k, hs ▸ hkk, rfl, rfl, rfl⟩)
+    · simp only [lineSet, hk, hs, mem_insert, mem_image, mem_product, mem_univ, and_true] at h
+      rcases h with rfl | ⟨⟨k, i, j⟩, hkk, rfl⟩
+      · exact .inl rfl
+      · exact .inr (.inr (.inl ⟨k, hs ▸ hkk, i, j, rfl, rfl, by omega⟩))
+  · have hκ : τ.leftKind = some (.corr (HP.k - 1)) := by rw [RowTask.leftKind, hk]
+    simp only [lineSet, hk, mem_insert, mem_union, mem_image] at h
+    rcases h with rfl | rfl | ⟨k, hkk, rfl⟩ | ⟨k, hkk, rfl⟩
+    · exact .inr (.inr (.inr (.inl ⟨j, rfl, rfl⟩)))
+    · exact .inl rfl
+    · exact .inr (.inr (.inr (.inr (.inl ⟨k, hkk, rfl, by simp⟩))))
+    · exact .inr (.inr (.inr (.inr (.inr ⟨k, hkk, _, rfl, by simp, hκ⟩))))
+  all_goals
+    have hset : lineSet n d τ = insert .tail ((binRange n d τ.stage).image .direct ∪
+        if τ.leftKind.isSome then (binRange n d τ.stage).image .product else ∅) := by
+      simp only [lineSet, hk]
+    rw [hset] at h
+    rcases hκ : τ.leftKind with _ | κ
+    · simp only [hκ, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, union_empty, mem_insert,
+        mem_image] at h
+      rcases h with rfl | ⟨k, hkk, rfl⟩
+      · exact .inl rfl
+      · exact .inr (.inr (.inr (.inr (.inl ⟨k, hkk, rfl, by simp⟩))))
+    · simp only [hκ, Option.isSome_some, ↓reduceIte, mem_insert, mem_union, mem_image] at h
+      rcases h with rfl | ⟨k, hkk, rfl⟩ | ⟨k, hkk, rfl⟩
+      · exact .inl rfl
+      · exact .inr (.inr (.inr (.inr (.inl ⟨k, hkk, rfl, by simp⟩))))
+      · exact .inr (.inr (.inr (.inr (.inr ⟨k, hkk, κ, rfl, by simp, rfl⟩))))
+
+omit [Fact P.Prime] in
+/-- Only `copyBin` tasks include the negative line. -/
+theorem exists_copyBin_of_neg_mem_lineSet {τ : RowTask P HP} (h : LineIx.neg ∈ lineSet n d τ) :
+    ∃ j, τ.kind = .copyBin j := by
+  rcases mem_lineSet_cases h with h | ⟨_, _, h, _⟩ | ⟨_, _, _, _, h, _⟩ | ⟨j, -, hj⟩ |
+    ⟨_, _, h, _⟩ | ⟨_, _, _, h, _⟩ <;> first | exact ⟨j, hj⟩ | cases h
 
 end Matrix.HierarchyParams.H4RankEnvironment

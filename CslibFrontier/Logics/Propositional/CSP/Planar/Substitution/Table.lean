@@ -59,8 +59,8 @@ record's indices are unary positions; relation symbols are read from the origina
 are only used in the bounded lookup of the original occurrence record. -/
 @[expose] def incidenceBlock (templates : Src → CSP Rel (Bool × ℕ))
     (freeBlocks : Src → List (List ℕ)) (F : CSP Src ℕ) (dart : ℕ) : List ℕ :=
-  let ⟨row, argument, _⟩ := F.occurrences.getD (dart / 2) (0, 0, 0)
-  blockAtRecord templates freeBlocks F (row, argument)
+  let r := F.occurrences.getD (dart / 2) ⟨0, 0, 0⟩
+  blockAtRecord templates freeBlocks F (r.constraint, r.pos)
 
 /-- Splice blocks in the actual source rotation at one appearing variable. The start is its
 first positional occurrence, with no enumeration up to the numeric variable name. -/
@@ -68,7 +68,7 @@ first positional occurrence, with no enumeration up to the numeric variable name
     (freeBlocks : Src → List (List ℕ)) (F : CSP Src ℕ)
     (c : Graph.RotationCertificate) (v : ℕ) : List ℕ :=
   (Graph.RotationCertificate.cycleWord c
-    (2 * (F.occurrences.map fun ⟨_, _, name⟩ => name).idxOf v)).flatMap
+    (2 * (F.occurrences.map CSP.OccurrenceRecord.var).idxOf v)).flatMap
     (incidenceBlock templates freeBlocks F)
 
 /-- All variable-side target cycles: source-variable blocks first, followed by each copy's
@@ -100,8 +100,8 @@ theorem mem_replacementCycles_iff (templates : Src → CSP Rel (Bool × ℕ))
 /-- Successor pairs for each actual target occurrence. The second entry always follows
 its original target constraint's cyclic argument order. -/
 @[expose] def successorPairs (F : CSP Rel ℕ) (cycles : List (List ℕ)) : List (ℕ × ℕ) :=
-  F.occurrences.zipIdx.map fun ⟨⟨row, argument, _⟩, i⟩ =>
-    (2 * List.nextInCycles cycles i, 2 * argumentNextIndex F row argument + 1)
+  F.occurrences.zipIdx.map fun ⟨r, i⟩ =>
+    (2 * List.nextInCycles cycles i, 2 * argumentNextIndex F r.constraint r.pos + 1)
 
 /-- Emit one even variable successor and one odd argument successor per target occurrence. -/
 @[expose] def certificate (F : CSP Rel ℕ) (cycles : List (List ℕ)) :

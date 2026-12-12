@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContraction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import Mathlib.Data.List.GetD
@@ -56,7 +57,8 @@ clock matters only for the running time.
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.FastContraction.encCall`, `encFrame`, `encValue`: the encodings.
+* `Cslib.Circuits.Frontier.FastContraction.encParams`, `encCall`, `encFrame`, `encValue`: the
+  encodings.
 * `Cslib.Circuits.Frontier.FastContraction.leafCertificate`: direct summation at the leaves.
 * `Cslib.Circuits.Frontier.FastContraction.modulus`, `rootNet`, `root`, `fuel`: the root call and
   the clock.
@@ -97,19 +99,21 @@ variable {T : Type}
 /-- The encoding of the parameters of a call: the scale, the depth, the edge bound and the
 precision in unary, the coefficients of the modulus in binary and the number of rows in
 binary. -/
-abbrev encParams : Params ↪ List Bool :=
-  encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
-    (encProd (encList encNat) encNat))))
+enc_structure encParams : Params where
+  scale : encUnary, depth : encUnary, bound : encUnary, prec : encUnary,
+  fl : (encList encNat), rows : encNat
 
 /-- The encoding of a call: its parameters and its network, with the root descriptors encoded by
 `encT`. -/
-abbrev encCall (encT : T ↪ List Bool) : Call T ↪ List Bool :=
-  encProd encParams (DescribedNetwork.encDescribed (VertexDesc.enc encT))
+enc_structure encCall (encT : T ↪ List Bool) : Call T where
+  params : encParams, net : (DescribedNetwork.encDescribed (VertexDesc.enc encT))
 
-/-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
-abbrev encFrame : Frame ↪ List Bool :=
-  encProd (encSilentOption ChildCursor.encState)
-    (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))
+/-- The encoding of a frame: the optional cursor state framed via
+`encSilentOption ChildCursor.encState` (with `node`, `point`, and `group` in unary and `exps` in
+binary) paired with the accumulator's binary coefficient lists
+(`ChildCursor.encAcc (encList encNat)`). -/
+enc_structure encFrame : Frame where
+  cursor : (encSilentOption ChildCursor.encState), acc : (ChildCursor.encAcc (encList encNat))
 
 /-- The encoding of a tagged value: the depth in unary and the coefficient list in binary. -/
 abbrev encValue : ℕ × List ℕ ↪ List Bool := encProd encUnary (encList encNat)
@@ -119,14 +123,14 @@ abbrev encValue : ℕ × List ℕ ↪ List Bool := encProd encUnary (encList enc
 variable (encT : T ↪ List Bool)
 
 /-- The depth of a call is polynomial-time. -/
-theorem depth_polyTime : ComputableInPolyTime (Call.depth (T := T)) (encCall encT) encUnary := by
-  unfold Call.depth; fun_prop
+theorem depth_polyTime : ComputableInPolyTime (Call.depth (T := T)) (encCall encT) encUnary :=
+  encParams_depth_polyTime (encCall_params_polyTime encT .id')
 
 /-- The input of direct summation at a call, `((p, fl), D)`, is polynomial-time. -/
 theorem leafInput_polyTime :
     ComputableInPolyTime (fun x : Call T => ((x.prec, x.fl), x.net)) (encCall encT)
       (DescribedNetwork.encInput (encProd encUnary (encList encNat)) (VertexDesc.enc encT)) := by
-  unfold Call.prec Call.fl Call.net; fun_prop
+  fun_prop
 
 section Leaf
 
@@ -225,7 +229,7 @@ tables. -/
 precision `p`, the modulus and the tables of `G`. -/
 @[expose] def root (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : Call (List ℕ) :=
   let (p, r, G) := q
-  ((G.numEdges, 0, G.numEdges + 1, p, modulus G.numEdges, r), rootNet G)
+  ⟨⟨G.numEdges, 0, G.numEdges + 1, p, modulus G.numEdges, r⟩, rootNet G⟩
 
 /-- The constant of the clock. -/
 @[expose] def fuelConst : ℕ := 2 ^ 22
@@ -333,14 +337,12 @@ theorem rootNet_polyTime :
 
 /-- **The root call is polynomial-time**, from a capped input. -/
 theorem root_polyTime : ComputableInPolyTime root ExplicitTensorNetwork.encContractionInput
-    (encCall (encList encNat)) := by
-  let encRest := encProd encNat ExplicitTensorNetwork.encExplicitNetwork
-  have hp := ComputableInPolyTime.fst encUnary encRest
-  have hr := (ComputableInPolyTime.snd encUnary encRest).fst'
-  exact (ExplicitTensorNetwork.numEdges_polyTime.prod ((ComputableInPolyTime.const 0).prod
-    ((ComputableInPolyTime.unary_add' ExplicitTensorNetwork.numEdges_polyTime
-        (ComputableInPolyTime.const 1)).prod
-      (hp.prod ((modulus_polyTime.comp ExplicitTensorNetwork.numEdges_polyTime).prod hr))))).prod
+    (encCall (encList encNat)) :=
+  encCall_mk_polyTime (encList encNat)
+    (encParams_mk_polyTime ExplicitTensorNetwork.numEdges_polyTime (.const 0)
+      (ComputableInPolyTime.unary_add' ExplicitTensorNetwork.numEdges_polyTime (.const 1))
+      (.fst _ _) (modulus_polyTime.comp ExplicitTensorNetwork.numEdges_polyTime)
+      (ComputableInPolyTime.snd _ _).fst')
     ((rootNet_polyTime (encList encNat)).comp network_polyTime)
 
 /-- **The clock is polynomial-time**, from a capped input. -/

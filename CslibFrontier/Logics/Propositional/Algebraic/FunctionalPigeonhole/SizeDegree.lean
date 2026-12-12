@@ -145,7 +145,9 @@ private theorem GridRefutation.restrict {A : Finset (Fin m × Fin n)}
     obtain ⟨hwx, hwA⟩ := mem_erase.1 hw
     exact List.mem_map.2 ⟨_, h.mul_mem v hvA w hwA hne hline, by rw [map_mul, hX v hvx, hX w hwx]⟩
   · simp only [List.forall_mem_map]
-    refine fun f hf => (totalDegree_aeval_le (fun v => ?_) f).trans (h.totalDegree_le f hf)
+    refine fun f hf =>
+      (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun v => ?_) f).trans
+        (h.totalDegree_le f hf)
     rcases hg v with ⟨w, hw⟩ | ⟨a, ha⟩
     · exact hw ▸ totalDegree_X_le w
     · simp [ha]

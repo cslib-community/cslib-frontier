@@ -27,7 +27,7 @@ example (face : Set ℂ) : ¬(PolygonalDrawing.star 1).IsSegmentSideComponent ed
 
 example :
     let D := PolygonalDrawing.star 1
-    let z := (D.route edge.1).eval edge.2 (1 / 2)
+    let z := (D.route edge.edge).eval edge.segment (1 / 2)
     ∃ ε > 0, let N := Metric.ball z ε \ D.support
       ∃ p ∈ N, ∃ q ∈ N, connectedComponentIn N p ≠ connectedComponentIn N q := by
   have ht : (1 / 2 : ℝ) ∈ Ioo 0 1 := by norm_num
