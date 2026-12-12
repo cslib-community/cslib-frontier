@@ -202,8 +202,7 @@ private noncomputable def idMAC : MACScheme :=
 
 open Probability Turing.MultiTapeTM in
 /-- Unfolding checks across the `module` boundary for `@[expose]` `tagDecoder`, `freshBlockPair`,
-`authenticatedInputs`, `blockwiseSimulator`, `blockwiseReduction`, `blockwiseWordSigningOracle`,
-and `BlockwiseMACForger.toAdversary`. -/
+and (transitively) `authenticatedInputs`. -/
 example :
     tagDecoder.decode (encTag (ident, [zeros, ones])) = (ident, [zeros, ones]) ∧
     freshBlockPair fullEncoder 12 [(zeros ++ ones, (ident, [zeros, ones]))]
