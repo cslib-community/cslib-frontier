@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Probability.KLocality.Energy
 import Mathlib.Algebra.BigOperators.Pi
 
 /-!
