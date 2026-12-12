@@ -2456,6 +2456,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Width
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Oracle
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch
+public import CslibFrontier.Probability.KLocality.Repetition
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Step
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.CodecWordMachines
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
