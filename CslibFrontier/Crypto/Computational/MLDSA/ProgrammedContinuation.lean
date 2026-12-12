@@ -483,8 +483,6 @@ private theorem publicRequest_gap (s : Level) (H : Xofs) (pair : MLDSA.PublicKey
     (fun T => publicRequest s H pair tr T q done) run tail
     (fun h T => by simp only [publicRequest, h, ↓reduceIte])
     (fun h T => by simp only [publicRequest, h, ↓reduceIte, run, call]) ?_
-  let pt := BitString.ofList 512
-    (OracleComp.evalPure D (representativeQuery H s tr (formatMessage q.message q.context))).toList
   refine meanAbsDiffAt_bind_finite μ call (PMF.support_findSomeM_finite _
       ((PMF.support_map _ (publicDraw s pair H)).symm ▸
         (publicDraw_support_finite s pair H).image _)
