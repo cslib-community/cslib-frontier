@@ -62,6 +62,7 @@ def looplessDouble (G : RotationMap V D) : RotationMap (V × Bool) (Bool × D) w
       · simp [liftDart, hj, hi, h, Ne.symm h]
     · simp [liftDart]
 
+/-- Every dart changes the vertex in the doubled graph. -/
 theorem neighbor_looplessDouble_ne (G : RotationMap V D) (x : V × Bool) (k : Bool × D) :
     (G.looplessDouble).neighbor x k ≠ x := by
   rcases x with ⟨v, b⟩
@@ -87,17 +88,16 @@ theorem connected_looplessDouble [Nonempty D] (G : RotationMap V D)
     refine ⟨fun he => h (congrArg Prod.snd he), (true, Classical.arbitrary D), ?_⟩
     cases b <;> cases c <;> simp_all [neighbor, looplessDouble, liftDart]
 
-variable [Fintype V] [Fintype D] [Nonempty V] [Nonempty D]
-
-private theorem expect_bool (f : Bool → ℝ) : (𝔼 b, f b) = (f false + f true) / 2 := by
-  rw [Fintype.expect_eq_sum_div_card, Fintype.sum_bool]
-  simp [add_comm]
+variable [Fintype V] [Fintype D] [Nonempty D]
 
 /-- Filling the second half of the ports with the full matching controls the distance between
 copies. The estimate is uniform in the size and degree of the graph. -/
 theorem hasPoincareBound_looplessDouble (G : RotationMap V D) {X : Type*} [PseudoMetricSpace X]
     {γ : ℝ} (hγ : 0 ≤ γ) (hG : G.HasPoincareBound X γ) :
     G.looplessDouble.HasPoincareBound X (4 * (γ + 1)) := by
+  rcases isEmpty_or_nonempty V with hV | hV
+  · intro f
+    simp
   intro f
   let δ (x y : V × Bool) := dist (f x) (f y) ^ 2
   let cross (v : V) (b : Bool) := δ (v, b) (v, !b)
@@ -151,7 +151,7 @@ theorem hasPoincareBound_looplessDouble (G : RotationMap V D) {X : Type*} [Pseud
       _ = 𝔼 v, 𝔼 c, 𝔼 b, 𝔼 i, edge v b c i :=
         expect_congr rfl fun v _ => expect_comm _ _ _
       _ = 𝔼 c, arc c := expect_comm _ _ _
-      _ = _ := expect_bool arc
+      _ = _ := Fintype.expect_bool arc
   change (𝔼 x, 𝔼 y, δ x y) ≤ 4 * (γ + 1) * 𝔼 p, δ p.1 (G.looplessDouble.rot p).1
   rw [hmean]
   nlinarith only [hpair, hn false, mul_nonneg hγ (hn true)]
