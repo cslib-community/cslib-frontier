@@ -316,6 +316,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Concrete
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
+public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.GateRows
 public import CslibFrontier.Foundations.Logic.Function.Iterate
 public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementParams
 public import CslibFrontier.Algorithms.Lean.HousingMarket.GroupIncentives
