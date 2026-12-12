@@ -86,7 +86,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReduction`: at most `Q * ℓ` tagged calls.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestReduction`: preserve tagged request invariants.
 * `Cslib.Crypto.PRF.run_pmac0DigestReduction_randomFunctionOracle`: exact fixed-table simulation.
-* `Cslib.Crypto.PRF.runState_pmac0DigestReduction`: simulation with shared inner oracle state.
+* `Cslib.Crypto.PRF.runState_pmac0DigestReductionOn` and
+  `Cslib.Crypto.PRF.runState_pmac0DigestReduction`: simulation with shared inner oracle state.
 * `Cslib.Crypto.PRF.run_pmac0OuterReduction`: a shared lazy inner table and capped outer
   replies.
 * `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReduction`: at most one outer call per request.
@@ -441,8 +442,43 @@ theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth o
   · simp [run_pmac0DigestQueries_randomFunctionOracle table, prfOracle]
   · exact ProbOracleComp.run_pure _ _
 
-/-- A stateful inner oracle shares its state across the message queries of the reduction.
-The sampled outer key supplies the same guarded evaluator for each query. -/
+/-- The same encoded input supplies the test, the key width and the guards. The inner
+oracle shares its state across all valid message queries. -/
+theorem runState_pmac0DigestReductionOn {α σ : Type}
+    (level p ℓ width digestWidth outWidth : α → ℕ)
+    (outer : List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool) (input : α)
+    (oracle : Unit × List Bool → StateT σ ProbComp (List Bool)) :
+    (pmac0DigestReductionOn level p ℓ width digestWidth outWidth outer A input).runState oracle =
+    (do
+      let key ← StateT.lift (BitString.sampleList (level input))
+      (A input).runState fun request =>
+        if pmac0MessageWordValid (p input) (ℓ input) (width input) request.2 then
+          (fun digest => (prfOracle outer (digestWidth input) key digest).take (outWidth input)) <$>
+            ProbOracleComp.runState
+              (pmac0DigestQueries (ℓ input) (width input) (digestWidth input) request.2) oracle
+        else pure []) := by
+  have hstep (key : List Bool) (request : Unit × List Bool) :
+      (pmac0DigestHandler (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
+        outer key request).runState oracle =
+      if pmac0MessageWordValid (p input) (ℓ input) (width input) request.2 then
+        (fun digest => (prfOracle outer (digestWidth input) key digest).take (outWidth input)) <$>
+          (pmac0DigestQueries (ℓ input) (width input) (digestWidth input) request.2).runState oracle
+      else pure [] := by
+    unfold pmac0DigestHandler
+    split_ifs
+    · exact ProbOracleComp.runState_map _ _ _
+    · rfl
+  simp only [pmac0DigestReductionOn, ProbOracleComp.runState_bind, ProbOracleComp.runState_sample]
+  congr 1 with key
+  rw [show (ProbOracleComp.simulate
+      (pmac0DigestHandler (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
+        outer key) (A input)).runState oracle =
+      (A input).runState (fun q => (pmac0DigestHandler
+        (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
+        outer key q).runState oracle) from ProbOracleComp.interpret_simulate ..]
+  simp only [hstep]
+
+/-- The stateful simulation law for parameters scheduled by security level. -/
 theorem runState_pmac0DigestReduction {σ : Type} (p ℓ width digestWidth outWidth : ℕ → ℕ)
     (outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) (aux : List Bool)
     (oracle : Unit × List Bool → StateT σ ProbComp (List Bool)) :
@@ -451,28 +487,10 @@ theorem runState_pmac0DigestReduction {σ : Type} (p ℓ width digestWidth outWi
       (A n aux).runState fun request => if pmac0MessageWordValid (p n) (ℓ n) (width n) request.2
         then (fun digest => (prfOracle outer (digestWidth n) key digest).take (outWidth n)) <$>
           (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) request.2).runState oracle
-        else pure []) := by
-  have hstep (key : List Bool) (request : Unit × List Bool) :
-      (pmac0DigestHandler (p n) (ℓ n) (width n) (digestWidth n) (outWidth n)
-        outer key request).runState oracle =
-      if pmac0MessageWordValid (p n) (ℓ n) (width n) request.2 then
-        (fun digest => (prfOracle outer (digestWidth n) key digest).take (outWidth n)) <$>
-          (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) request.2).runState oracle
-      else pure [] := by
-    unfold pmac0DigestHandler
-    split_ifs
-    · exact ProbOracleComp.runState_map _ _ _
-    · rfl
-  simp only [pmac0DigestReduction, pmac0DigestReductionOn, ProbOracleComp.runState_bind,
-    ProbOracleComp.runState_sample]
-  congr 1 with key
-  rw [show (ProbOracleComp.simulate
-      (pmac0DigestHandler (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) outer key)
-      (A n aux)).runState oracle =
-      (A n aux).runState (fun q => (pmac0DigestHandler
-        (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) outer key q).runState oracle)
-    from ProbOracleComp.interpret_simulate ..]
-  simp only [hstep]
+        else pure []) :=
+  runState_pmac0DigestReductionOn Prod.fst (fun x => p x.1) (fun x => ℓ x.1)
+    (fun x => width x.1) (fun x => digestWidth x.1) (fun x => outWidth x.1)
+    outer (fun x => A x.1 x.2) (n, aux) oracle
 
 end
 
