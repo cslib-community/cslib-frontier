@@ -16,6 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -64,8 +65,12 @@ Non-black-box `G8 → G8.5` CRT witness-reuse decoupling lives in
 * `UnlinkAdversary`, `unlinkabilityExperiment`, `unguardedUnlinkabilityExperiment`.
 * `balancePartitionInitAdversary`, `balancePartitionRefundAdversary`.
 * `zkDistinguisher`, `unlinkHidingReduction`.
+* `runSimProgram` gives the direct simulator at any commitment cutoff.
 
 ## Main results
+
+* `advantage_runSimProgram_le_active_slots` removes slots with identical supported
+  messages from the finite simulated-world comparison.
 
 * `OpeningCommitment.toScheme_correct`, `CommitMsg.bumpBal_ne`.
 * `balancePartitionInit_unguarded_advantage_eq_one`,
@@ -1305,7 +1310,7 @@ uses `dummy`, `hop ≤ idx` uses the real note message). -/
           preLoopSim env adv pk ctx b hop rem' (by omega) note0' note1' resp.st
 
 /-- Full direct-simulator hybrid game at cutoff `hop : ℕ` (`0` = `G1`, `2 + pre + chal` = `G4`). -/
-private def runSimProgram {preRounds challengeSpends : ℕ}
+@[expose] def runSimProgram {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -2291,6 +2296,50 @@ private lemma g4_false_eq_true {preRounds challengeSpends : ℕ}
       · exact preLoopSim_G4_eq_skeleton env adv initOut.pk initOut.ctx b preRounds (le_refl _)
           initOut.t0 0 initOut.t1 0 issResp.st
   rw [heq false, heq true]
+
+open scoped Classical in
+/-- Original finite hybrid step for the direct simulator. The same set of slots is used
+in both bit worlds. A slot contributes only if some supported pause in either world has
+two distinct messages. The support test is a mathematical description of a schedule,
+without any claim that computing the schedule is efficient. -/
+theorem advantage_runSimProgram_le_active_slots {preRounds challengeSpends : ℕ}
+    (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
+    (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
+      preRounds challengeSpends) :
+    let N := 2 + preRounds + challengeSpends
+    let G := fun b i => ProbComp.eval (runSimProgram env adv b i)
+    let active := (Finset.range N).filter fun i =>
+      ∃ b, ∃ res ∈ (runPause env adv b i).eval.support, res.msgReal ≠ res.msgDummy
+    Game.advantage (G false 0) (G true 0) ≤
+      ∑ i ∈ active, (Game.advantage (G false i) (G false (i + 1)) +
+        Game.advantage (G true i) (G true (i + 1))) := by
+  intro N G active
+  have hskip (i : ℕ) (hi : i ∈ Finset.range N) (hoff : i ∉ active) (b : Bool) :
+      G b i = G b (i + 1) := by
+    have h₀ := runPause_resume_eq env adv b false i
+    have h₁ := runPause_resume_eq env adv b true i
+    simp only [Bool.false_eq_true, ↓reduceIte] at h₀ h₁
+    unfold G
+    rw [← h₀, ← h₁]
+    simp only [ProbComp.eval_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun res hres => ?_
+    have heq : res.msgReal = res.msgDummy := by
+      by_contra hne
+      exact hoff (Finset.mem_filter.mpr ⟨hi, b, res, hres, hne⟩)
+    rw [heq]
+  have hfinal : G false N = G true N := g4_false_eq_true env adv
+  refine (Game.advantage_triangle _ (G false N) _).trans ?_
+  rw [hfinal, Game.advantage_comm (G true N) (G true 0)]
+  have hleft : Game.advantage (G false 0) (G true N) ≤
+      ∑ i ∈ Finset.range N, Game.advantage (G false i) (G false (i + 1)) := by
+    rw [← hfinal]
+    exact Game.advantage_hybrid_le_sum (G false) N
+  refine (add_le_add hleft (Game.advantage_hybrid_le_sum (G true) N)).trans_eq ?_
+  rw [← Finset.sum_add_distrib]
+  symm
+  refine Finset.sum_subset (Finset.filter_subset _ _) fun i hi hoff => ?_
+  rw [hskip i hi hoff false, hskip i hi hoff true, Game.advantage_self, Game.advantage_self,
+    add_zero]
 
 /-- Adaptive malicious-issuer unlinkability reduction step (`#7068`), original to this library as
 a finite query-bounded bound for `[VOLEACT2026]` (`#issuance` and `#spending`; `[VOLEACT2026]`
