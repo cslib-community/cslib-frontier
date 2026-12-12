@@ -2035,7 +2035,9 @@ theorem generatorRank_spec {m d : ℕ} (V : Fin m → Fin d → ℤ) :
   ∃ lam : Fin m → ℚ, (∀ i : Fin m, 0 ≤ lam i ∧ lam i ≤ (t : ℚ)) ∧
     ∀ j : Fin d, (z j : ℚ) = ∑ i : Fin m, lam i * (V i j : ℚ)
 
-/-- Membership in the strict relative interior `(t · Z(V))° ⊂ ℚ^d`. -/
+/-- Strict open-coefficient zonotope membership `∃ lam, (∀ i, 0 < lam i ∧ lam i < t) ∧ ...`
+matching the relative interior `(t · Z(V))° ⊂ ℚ^d` when `1 ≤ t` (at `t = 0`, this holds iff
+`m = 0 ∧ z = 0`). -/
 @[expose] def InZonotopeRelInt {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) (z : Fin d → ℤ) : Prop :=
   ∃ lam : Fin m → ℚ, (∀ i : Fin m, 0 < lam i ∧ lam i < (t : ℚ)) ∧
     ∀ j : Fin d, (z j : ℚ) = ∑ i : Fin m, lam i * (V i j : ℚ)
@@ -2279,7 +2281,8 @@ private theorem fmFeasible_iff : ∀ {n : ℕ} (cs : List (FMConstraint n)),
       rwa [hsnoc]
 
 /-- Rational linear inequality system encoding membership of `z` in the closed (`strict = false`)
-or relative-interior (`strict = true`) `t`-dilated zonotope of `V`. -/
+`t`-dilated zonotope of `V` or the strict open-coefficient `InZonotopeRelInt V t z`
+(`strict = true`, equal to `(t · Z(V))°` for `1 ≤ t`). -/
 @[expose] def zonotopeConstraints {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) (z : Fin d → ℤ)
     (strict : Bool) : List (FMConstraint m) :=
   let loBounds := (List.finRange m).map fun i =>
@@ -2340,13 +2343,15 @@ private theorem fmSat_zonotopeConstraints {m d : ℕ} (V : Fin m → Fin d → �
       rw [hcomm, ← heq j]
 
 /-- Computable Fourier–Motzkin feasibility test for membership in the closed (`strict = false`)
-or relative-interior (`strict = true`) `t`-dilated zonotope. -/
+`t`-dilated zonotope or strict open-coefficient `InZonotopeRelInt V t z` (`strict = true`, equal
+to `(t · Z(V))°` for `1 ≤ t`). -/
 @[expose] def zonotopeFMFeasible {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ)
     (z : Fin d → ℤ) (strict : Bool) : Bool :=
   fmFeasible (zonotopeConstraints V t z strict)
 
-/-- Soundness and completeness of `zonotopeFMFeasible`: it returns `true` iff `z` lies in the
-closed (`strict = false`) or relative-interior (`strict = true`) `t`-dilated zonotope. -/
+/-- Soundness and completeness of `zonotopeFMFeasible`: it returns `true` iff `InZonotope V t z`
+(`strict = false`) or `InZonotopeRelInt V t z` (`strict = true`, matching `(t · Z(V))°` for
+`1 ≤ t`). -/
 theorem zonotopeFMFeasible_eq_true_iff {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ)
     (z : Fin d → ℤ) (strict : Bool) :
     zonotopeFMFeasible V t z strict = true ↔
@@ -2384,7 +2389,8 @@ instance instDecidableInZonotopeRelInt {m d : ℕ} (V : Fin m → Fin d → ℤ)
       Finset.Icc (-B) B
   box.filter fun z => decide (InZonotope V t z)
 
-/-- Computable finite set of integer lattice points in the relative interior `(t · Z(V))°`. -/
+/-- Computable finite set of integer lattice points satisfying `InZonotopeRelInt V t z` (equal to
+the relative-interior lattice points `(t · Z(V))° ∩ ℤ^d` for `1 ≤ t`). -/
 @[expose] def zonotopeRelIntLatticePts {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) :
     Finset (Fin d → ℤ) :=
   let box : Finset (Fin d → ℤ) :=
