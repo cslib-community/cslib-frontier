@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.KMP.Automaton
 import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SizeBounds
+import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SuffixLink
 
 /-!
 # Pattern-matching automata (Handbook of Formal Languages Vol. 2, Ch. 9)
@@ -93,3 +94,33 @@ register_result "suffix-automaton-linear-size-bounds" where
     |factorClasses w| ≤ 2|w| - 2 for |w| ≥ 3, with factorDFA non-reduced on a :: b^{n-1}. Does not \
     claim linear-time online DAWG construction on a machine model. Primary papers not locally \
     inspected."
+
+register_result "suffix-automaton-suffix-links-and-online-split" where
+  title := "Suffix-link tree, trim minimality, and online state-splitting recurrence for suffix \
+    automata"
+  topic := "automata theory"
+  sources := [
+    { paper := CrochemoreHancart1997, theorem := unverified,
+      locator := "Volume 2, Chapter 9, §7.2, pp. 399–462" },
+    { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
+      locator := "pp. 31–55" }
+  ]
+  theorems := [
+    Cslib.Algorithms.Lean.SuffixAutomaton.endpos_eq_iff_leftQuotient_eq,
+    Cslib.Algorithms.Lean.SuffixAutomaton.endpos_eq_state_iff,
+    Cslib.Algorithms.Lean.SuffixAutomaton.eq_suffixLink_iff,
+    Cslib.Algorithms.Lean.SuffixAutomaton.maxLen_suffixLink_add_one,
+    Cslib.Algorithms.Lean.SuffixAutomaton.mem_suffixLinkChain_fullState_iff,
+    Cslib.Algorithms.Lean.SuffixAutomaton.card_endposState_le_coaccessible,
+    Cslib.Algorithms.Lean.SuffixAutomaton.card_splitStates_le_one,
+    Cslib.Algorithms.Lean.SuffixAutomaton.card_endposClasses_append_singleton
+  ]
+  scope := "Over any alphabet with decidable equality (empty or nonempty): endpos equivalence \
+    matches Mathlib Language.leftQuotient for suffixLang w, each active class is a contiguous \
+    suffix interval of longestWord w q down to minLen w q, the partial suffix link is the unique \
+    strict inclusion cover with maxLen + 1 = minLen, accepting states of suffixDFA w are exactly \
+    the suffix-link chain from fullState w to rootState w, every finite DFA recognizing \
+    suffixLang w has at least Fintype.card (EndposState w) co-accessible states, and appending one \
+    letter splits at most one endpos class with exact recurrence \
+    |endposClasses (w ++ [a])| = |endposClasses w| + 1 + |splitStates w a|. Does not claim \
+    executable linear-time online construction. Primary papers not locally inspected."
