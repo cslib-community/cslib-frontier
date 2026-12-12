@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Units.Equiv
 public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
@@ -46,17 +47,14 @@ theorem xorRead_apply (g : Ω → Bool) (s : Ω) (t : Bool) :
 private theorem queryFiberCard_iff [Nonempty Y] [Finite Ω] (q : Y → Ω → I) :
     (∀ y z i, Nat.card {s // q y s = i} = Nat.card {s // q z s = i}) ↔
     ∃ (a : Ω → I) (ρ : Y → Perm Ω), ∀ y s, a (ρ y s) = q y s := by
-  classical
   constructor
   · intro h
     obtain ⟨z⟩ := ‹Nonempty Y›
-    let _ := Fintype.ofFinite Ω
-    let e (y : Y) (i : I) : {s // q y s = i} ≃ {s // q z s = i} :=
-      Fintype.equivOfCardEq (by simpa only [Nat.card_eq_fintype_card] using h y z i)
-    exact ⟨q z, fun y => ofFiberEquiv (e y), fun y => ofFiberEquiv_map (e y)⟩
-  · rintro ⟨a, ρ, he⟩ y z i
-    exact Nat.card_congr ((ρ y).trans (ρ z).symm |>.subtypeEquiv fun s => by
-      simp [← he])
+    choose ρ hρ using fun y ↦ exists_apply_eq_iff_card_fiber_eq.mpr (h y z)
+    exact ⟨q z, ρ, hρ⟩
+  · rintro ⟨a, ρ, he⟩ y z
+    exact exists_apply_eq_iff_card_fiber_eq.mp
+      ⟨(ρ y).trans (ρ z).symm, fun s ↦ by simp [← he]⟩
 
 /-- The three coordinate maps on the right are fixed before seeing the address.
 The six permutations act from right to left. The equivalence holds for this restricted

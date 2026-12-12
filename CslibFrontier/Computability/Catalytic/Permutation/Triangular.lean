@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Catalytic.Permutation.Orbit
+public import Mathlib.Data.Fintype.Card
+public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Computability.Catalytic.Permutation.Orbit
 import Mathlib.Data.Fintype.Option
 
 /-!

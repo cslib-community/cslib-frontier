@@ -17,7 +17,7 @@ import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.Ring.Unbundled.Basic
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Set.Card
-import Mathlib.GroupTheory.GroupAction.Basic
+import Mathlib.GroupTheory.GroupAction.Blocks
 import Mathlib.GroupTheory.Subgroup.Centralizer
 
 /-!
@@ -61,9 +61,8 @@ private lemma enlarge [Finite S] (h : G ≤ H) {p : Perm S} (hp : p ∈ H) (s : 
   · rw [sq]
     exact Nat.mul_le_mul (Set.ncard_le_ncard h₁) (Set.ncard_le_ncard h₂)
   intro hout
-  have hd : Disjoint (orbit G s) (orbit G (p s)) := by
-    refine Set.disjoint_left.mpr fun a ha hb ↦ hout ?_
-    exact orbit_eq_iff.mp ((orbit_eq_iff.mpr hb).symm.trans (orbit_eq_iff.mpr ha))
+  have hd := (orbit.eq_or_disjoint (G := G) s (p s)).resolve_left
+    (fun he ↦ hout (orbit_eq_iff.mp he.symm))
   have hadd : sizeAt G s + sizeAt G (p s) ≤ sizeAt H s := by
     unfold sizeAt
     rw [← Set.ncard_union_eq hd]

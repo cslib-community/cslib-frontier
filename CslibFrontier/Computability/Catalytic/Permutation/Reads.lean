@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import Mathlib.Data.Nat.Log
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Computability.BranchingProgram.GroupAndDuality
 import CslibFrontier.Computability.Catalytic.Permutation.Triangular
 import Mathlib.Data.Fintype.EquivFin
 
@@ -74,13 +75,9 @@ private def omitted [DecidableEq Y] (P : MonoidProgram Y Bool (Perm S)) : Finset
 private theorem eval_blank [DecidableEq Y] (P : MonoidProgram Y Bool (Perm S)) {x : Y → Bool}
     {J : Finset Y} (hj : J ⊆ omitted P) (hx : ∀ i ∉ J, x i = false) :
     P.eval x = P.eval (fun _ ↦ false) := by
-  rw [MonoidProgram.eval_eq_prod, MonoidProgram.eval_eq_prod]
-  apply congrArg List.prod
-  apply List.map_congr_left
-  intro t ht
-  have h : t.var ∉ J := fun ht' ↦ (mem_compl.mp (hj ht')) (List.mem_toFinset.mpr
-    (List.mem_map.mpr ⟨t, ht, rfl⟩))
-  simp only [Instruction.eval, hx _ h]
+  refine GroupAndDuality.eval_congr_of_readCount_zero fun i hi ↦ hx i fun h ↦ hi ?_
+  rw [GroupAndDuality.readCount, List.count_eq_zero]
+  exact fun hmem ↦ mem_compl.mp (hj h) (List.mem_toFinset.mpr hmem)
 
 private theorem count_omitted [DecidableEq Y] (a c e g : Finset Y) :
     #a + #c + #e + #g ≤ Fintype.card Y + #(a ∩ c) + #(a ∩ e) + #(a ∩ g) +
