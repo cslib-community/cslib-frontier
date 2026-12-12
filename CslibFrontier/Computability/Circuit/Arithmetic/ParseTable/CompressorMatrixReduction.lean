@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.RingTheory.Localization.Away.Basic
 
 /-!
 # Reducing algebraic compressor constants modulo a varying prime
