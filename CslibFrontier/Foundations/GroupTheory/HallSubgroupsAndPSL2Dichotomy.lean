@@ -12,14 +12,13 @@ public import Mathlib.GroupTheory.Solvable
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup
 
+import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import Mathlib.Data.ZMod.Units
 import Mathlib.GroupTheory.SchurZassenhaus
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 import Mathlib.GroupTheory.Sylow
-import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Projectivization.Cardinality
 import Mathlib.LinearAlgebra.Projectivization.PSL.PSL2
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -48,8 +47,9 @@ with zero `Real` or `Complex` dependencies and zero use of the Feit–Thompson o
    E. H. Moore, *Bull. New York Math. Soc.* 3:73–78, 1893, and *Mathematical Papers*, Chicago
    Congress, pp. 208–242, 1896; L. E. Dickson, *Linear Groups: With an Exposition of the Galois
    Field Theory*, 1901): stated directly on Mathlib's `Matrix.SpecialLinearGroup (Fin 2) F` and
-   `Matrix.ProjectiveSpecialLinearGroup (Fin 2) F`. Built cleanly on Mathlib's
-   `Matrix.card_SL_field` (`Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card`), Iwasawa-based
+   `Matrix.ProjectiveSpecialLinearGroup (Fin 2) F`. Built cleanly on the shared finite-field
+   `SL₂` lemmas in `CslibFrontier.Foundations.GroupTheory.SL2Basic` (`Cslib.GroupTheory.card_sl2`,
+   `Cslib.GroupTheory.mem_center_sl2_iff`), Iwasawa-based
    `PSL₂` simplicity `Matrix.ProjectiveSpecialLinearGroup.rank_two_simple` and commutator lemma
    `SL2Simple.PSL_commutator_eq_top` (`Mathlib.LinearAlgebra.Projectivization.PSL.PSL2` and
    `Mathlib.GroupTheory.GroupAction.Iwasawa`), faithful projective-line permutation representation
@@ -833,34 +833,6 @@ theorem alternatingGroup_fin5_hall_failure_and_witness :
 
 /-! ### 2. Finite-field `Z(SL₂(F))` and `PSL₂(F)` cardinalities and 5-way dichotomy -/
 
-private theorem mem_center_sl2_iff {F : Type u} [Field F]
-    (g : Matrix.SpecialLinearGroup (Fin 2) F) :
-    g ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) ↔ g.val = 1 ∨ g.val = -1 := by
-  rw [Matrix.SpecialLinearGroup.mem_center_iff, Fintype.card_fin]
-  constructor
-  · rintro ⟨r, hr2, hsc⟩
-    rcases sq_eq_one_iff.mp hr2 with rfl | rfl
-    · exact Or.inl (by rw [← hsc, map_one])
-    · exact Or.inr (by rw [← hsc, map_neg, map_one])
-  · rintro (h1 | hm1)
-    · exact ⟨1, one_pow 2, by rw [map_one, h1]⟩
-    · exact ⟨-1, by ring, by rw [map_neg, map_one, hm1]⟩
-
-private theorem card_sl2_finite_field (F : Type u) [Field F] [Fintype F] :
-    Nat.card (Matrix.SpecialLinearGroup (Fin 2) F) =
-      Fintype.card F * (Fintype.card F ^ 2 - 1) := by
-  rw [Matrix.card_SL_field (𝔽 := F) 2, Fin.prod_univ_two, Fin.val_zero, Fin.val_one, pow_zero,
-    pow_one]
-  set q := Fintype.card F
-  have hq : 2 ≤ q := Fintype.one_lt_card
-  obtain ⟨m, hm⟩ : ∃ m : ℕ, q = m + 2 := ⟨q - 2, (Nat.sub_add_cancel hq).symm⟩
-  rw [hm]
-  have hsub1 : m + 2 - 1 = m + 1 := by omega
-  have hsub2 : (m + 2) ^ 2 - (m + 2) = (m + 1) * (m + 2) := Nat.sub_eq_of_eq_add (by ring)
-  rw [hsub1, hsub2, show ((m + 2) ^ 2 - 1) * ((m + 1) * (m + 2)) =
-    (m + 1) * ((m + 2) * ((m + 2) ^ 2 - 1)) by ring]
-  exact Nat.mul_div_cancel_left _ (Nat.succ_pos m)
-
 /-- Exact cardinalities of `Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F)` and
 `Matrix.ProjectiveSpecialLinearGroup (Fin 2) F` over every finite field `F` of cardinality
 `q = Fintype.card F` (`1` and `q * (q ^ 2 - 1)` when `ringChar F = 2`, vs. `2` and
@@ -874,75 +846,49 @@ theorem card_center_sl2_and_psl2 (F : Type u) [Field F] [Fintype F] :
   let : DecidableEq F := Classical.decEq F
   let q := Fintype.card F
   have hcard_sl2 : Nat.card (Matrix.SpecialLinearGroup (Fin 2) F) = q * (q ^ 2 - 1) :=
-    card_sl2_finite_field F
-  have hcast2 : ((2 : ℕ) : F) = 1 + 1 := by
-    change ((1 + 1 : ℕ) : F) = 1 + 1
-    rw [Nat.cast_add, Nat.cast_one]
-  have hchar2_iff : (1 : F) = -1 ↔ ringChar F = 2 := by
+    Cslib.GroupTheory.card_sl2 F
+  have h20_iff : (2 : F) = 0 ↔ ringChar F = 2 := by
     constructor
-    · intro h1
-      have h20 : ((2 : ℕ) : F) = 0 := by
-        rw [hcast2]
-        calc
-          (1 : F) + 1 = -1 + 1 := by rw [← h1]
-          _ = 0 := neg_add_cancel 1
-      have hdvd : ringChar F ∣ 2 := (ringChar.spec F 2).mp h20
+    · intro h20
+      have hdvd : ringChar F ∣ 2 :=
+        (ringChar.spec F 2).mp (by simpa only [Nat.cast_ofNat] using h20)
       rcases CharP.char_is_prime_or_zero F (ringChar F) with hp | hz
       · exact (Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp hdvd
       · rw [hz, zero_dvd_iff] at hdvd
         omega
     · intro hc2
-      have h20 : (1 : F) + 1 = 0 := hcast2 ▸ (ringChar.spec F 2).mpr (hc2 ▸ dvd_rfl)
-      exact eq_neg_iff_add_eq_zero.mpr h20
-  let negOneSL : Matrix.SpecialLinearGroup (Fin 2) F :=
-    ⟨-1, by simp only [Matrix.det_fin_two, Matrix.neg_apply, Matrix.one_apply_eq,
-      Matrix.one_apply_ne (by decide : (0 : Fin 2) ≠ 1),
-      Matrix.one_apply_ne (by decide : (1 : Fin 2) ≠ 0), neg_zero, mul_zero, sub_zero,
-      neg_mul_neg, one_mul]⟩
+      simpa only [Nat.cast_ofNat] using (ringChar.spec F 2).mpr (hc2 ▸ dvd_rfl)
   have hcard_Z : Nat.card (Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F)) =
       if ringChar F = 2 then 1 else 2 := by
     by_cases hc2 : ringChar F = 2
     · simp only [hc2, ↓reduceIte]
-      have h1m1 : (1 : Matrix (Fin 2) (Fin 2) F) = -1 := by
-        ext i j
-        fin_cases i <;> fin_cases j
-        · exact hchar2_iff.mpr hc2
-        · change (1 : Matrix (Fin 2) (Fin 2) F) 0 1 = (-1 : Matrix (Fin 2) (Fin 2) F) 0 1
-          simp only [Matrix.neg_apply, Matrix.one_apply_ne (by decide : (0 : Fin 2) ≠ 1), neg_zero]
-        · change (1 : Matrix (Fin 2) (Fin 2) F) 1 0 = (-1 : Matrix (Fin 2) (Fin 2) F) 1 0
-          simp only [Matrix.neg_apply, Matrix.one_apply_ne (by decide : (1 : Fin 2) ≠ 0), neg_zero]
-        · exact hchar2_iff.mpr hc2
+      have hm1 : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) = 1 :=
+        not_ne_iff.mp (mt (Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mp
+          (not_not.mpr (h20_iff.mpr hc2)))
       have : Subsingleton (Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F)) := ⟨fun a b => by
-        have ha : a.val = 1 := by
-          rcases (mem_center_sl2_iff a.val).mp a.property with h | h
-          · exact Subtype.ext h
-          · exact Subtype.ext (h.trans h1m1.symm)
-        have hb : b.val = 1 := by
-          rcases (mem_center_sl2_iff b.val).mp b.property with h | h
-          · exact Subtype.ext h
-          · exact Subtype.ext (h.trans h1m1.symm)
+        have ha : a.val = 1 :=
+          ((Cslib.GroupTheory.mem_center_sl2_iff a.val).mp a.property).elim id (·.trans hm1)
+        have hb : b.val = 1 :=
+          ((Cslib.GroupTheory.mem_center_sl2_iff b.val).mp b.property).elim id (·.trans hm1)
         exact Subtype.ext (ha.trans hb.symm)⟩
       exact Nat.card_unique
     · simp only [hc2, ↓reduceIte]
-      have hne1 : (1 : F) ≠ -1 := mt hchar2_iff.mp hc2
-      have hneSL : (1 : Matrix.SpecialLinearGroup (Fin 2) F) ≠ negOneSL := fun heq =>
-        hne1 (congrFun (congrFun (congrArg Subtype.val heq) 0) 0)
+      have hneSL : (-1 : Matrix.SpecialLinearGroup (Fin 2) F) ≠ 1 :=
+        (Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mpr (mt h20_iff.mp hc2)
       let eZ : Bool ≃ Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F) :=
         { toFun := fun b =>
-            if b then ⟨negOneSL, (mem_center_sl2_iff negOneSL).mpr (Or.inr rfl)⟩
-            else ⟨1, (mem_center_sl2_iff 1).mpr (Or.inl rfl)⟩
-          invFun := fun z => decide (z.val = negOneSL)
+            if b then ⟨-1, (Cslib.GroupTheory.mem_center_sl2_iff _).mpr (Or.inr rfl)⟩
+            else ⟨1, (Cslib.GroupTheory.mem_center_sl2_iff _).mpr (Or.inl rfl)⟩
+          invFun := fun z => decide (z.val = -1)
           left_inv := fun b => by
             cases b
-            · simp only [Bool.false_eq_true, ↓reduceIte, hneSL, decide_false]
+            · simp only [Bool.false_eq_true, ↓reduceIte, hneSL.symm, decide_false]
             · simp only [↓reduceIte, decide_true]
           right_inv := fun z => by
-            rcases (mem_center_sl2_iff z.val).mp z.property with h | h
-            · have hz1 : z.val = 1 := Subtype.ext h
-              simp only [hz1, hneSL, decide_false, Bool.false_eq_true, ↓reduceIte]
+            rcases (Cslib.GroupTheory.mem_center_sl2_iff z.val).mp z.property with hz1 | hzm1
+            · simp only [hz1, hneSL.symm, decide_false, Bool.false_eq_true, ↓reduceIte]
               exact Subtype.ext hz1.symm
-            · have hzm1 : z.val = negOneSL := Subtype.ext h
-              simp only [hzm1, decide_true, ↓reduceIte]
+            · simp only [hzm1, decide_true, ↓reduceIte]
               exact Subtype.ext hzm1.symm }
       rw [← Nat.card_congr eZ, Nat.card_eq_fintype_card, Fintype.card_bool]
   have hcard_psl2 : Nat.card (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) =

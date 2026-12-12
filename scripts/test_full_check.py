@@ -49,8 +49,6 @@ SOURCE_CHECK_NAMES = frozenset({
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",
-    "Projection chain ratchet (changed modules)",
-    "Projection chain report",
     "Hardness assumptions locator ratchet",
     "Documentation pins",
     "Dependency pins follow upstream cslib",
@@ -268,7 +266,8 @@ class WorkflowParityTests(unittest.TestCase):
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
         for audit in ("Tidy statement ratchet", "Result registry references",
-                      "Changed-file lints", "Dead code (changed files)"):
+                      "Changed-file lints", "Dead code (changed files)",
+                      "Projection chain ratchet (changed modules)"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
     def test_only_pull_requests_and_manual_runs_lint(self):
@@ -483,10 +482,16 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         readers = [step for step in self.steps
                    if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
         self.assertEqual([step.get("id") for step in readers],
-                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+                         ["ancestor-handoff", "pr-handoff", "main-handoff", "pr-publication"])
         for step in readers:
-            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
             self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
+            if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
+                self.assertIn("steps.remote-cache.outputs.miss == 'true'", step["if"])
+                self.assertIn("runner.environment == 'github-hosted'", step["if"])
+                self.assertIn("github.base_ref == 'main'", step["if"])
+                self.assertNotIn("continue-on-error", step)
+            else:
+                self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that

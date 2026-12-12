@@ -30,8 +30,8 @@ quantum error-correcting codes `((n, K, d))_q` on `n` qudits of local dimension 
    equality and the PSD partial-trace rank bound give `K * rank(σ_A) ≤ rank(σ_B) * q^{|C'|}` and
    `K * rank(σ_B) ≤ rank(σ_A) * q^{|C'|}`; multiplying and canceling `rank(σ_A) * rank(σ_B) > 0`
    yields `K ≤ q^{|C'|}`. As immediate corollaries we obtain `quantum_singleton_bound_lt`
-   (`n < 2 * (d - 1) → codeDim P ≤ 1`) and the no-cloning / erasure bipartition obstruction
-   `codeDim_le_one_of_bipartition_lt`.
+   (`n < 2 * (d - 1) → ¬ HasDistance P d`) and the no-cloning / erasure bipartition obstruction
+   `not_hasDistance_of_bipartition_lt`.
 
 2. **Non-degenerate Quantum Hamming bound** (`quantum_hamming_bound_nondegenerate`): introducing
    the unitary `q`-ary Weyl-Heisenberg error basis `weylHeisenberg` / `weylHeisenbergN` and the
@@ -66,7 +66,7 @@ quantum error-correcting codes `((n, K, d))_q` on `n` qudits of local dimension 
   reference-code state on any subsystem of size `< d`.
 * `Cslib.Quantum.ErrorCorrection.quantum_singleton_bound`: the Quantum Singleton bound
   `codeDim P ≤ q ^ (n - 2 * (d - 1))`.
-* `Cslib.Quantum.ErrorCorrection.codeDim_le_one_of_bipartition_lt`: no-cloning / bipartition
+* `Cslib.Quantum.ErrorCorrection.not_hasDistance_of_bipartition_lt`: no-cloning / bipartition
   obstruction when `Fin n = A ⊔ B` with `|A| < d` and `|B| < d`.
 * `Cslib.Quantum.ErrorCorrection.quantum_hamming_bound_nondegenerate`: the non-degenerate
   Quantum Hamming bound.
@@ -319,21 +319,6 @@ theorem exists_erasure_recovery_of_hasDistance {d : ℕ} {P : QuditOp n q}
       rwa [Finset.union_self]
   exact (knillLaflamme_iff_exists_recovery hP hCPTP).mp hKL
 
-/-- Canonical splitting of `n`-qudit computational basis configurations along a subset `S ⊆ Fin n`
-and its complement `Sᶜ`. -/
-@[expose] def configSplitEquiv (S : Finset (Fin n)) :
-    QuditConfig n q ≃ (S → Fin q) × ((Sᶜ : Finset (Fin n)) → Fin q) where
-  toFun x := (fun i => x i.val, fun i => x i.val)
-  invFun p i := if h : i ∈ S then p.fst ⟨i, h⟩ else p.snd ⟨i, Finset.mem_compl.mpr h⟩
-  left_inv x := by
-    funext i
-    by_cases h : i ∈ S <;> simp [h]
-  right_inv p := by
-    ext i
-    · simp [i.property]
-    · have hi : i.val ∉ S := Finset.mem_compl.mp i.property
-      simp [hi]
-
 /-- The maximally entangled reference-code state
 `|Φ⟩ = K^{-1/2} ∑_{r : Fin K} |r⟩ ⊗ |v_r⟩` on `Fin K × QuditConfig n q`. -/
 @[expose] noncomputable def refCodeState {K : ℕ}
@@ -399,7 +384,7 @@ private theorem norm_refCodeStateSplit {K : ℕ} (hK : 0 < K)
 the reduced reference-code state `ρ_{R, S}` factors as `((codeDim P)⁻¹ • I) ⊗ₖ σ_S` with
 `σ_S = partialTraceLeft ρ_{R, S}`, `σ_S.trace = 1`, and `1 ≤ σ_S.rank`. -/
 theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd : HasDistance P d) (hK : 0 < codeDim P)
+    (hP : IsCodeProjector P) (hd : HasDistance P d)
     {v : Fin (codeDim P) → EuclideanSpace ℂ (QuditConfig n q)}
     (hv_orth : Orthonormal ℂ v) (hv_mem : ∀ r, P *ᵥ (v r).ofLp = (v r).ofLp)
     (S : Finset (Fin n)) (hS : S.card < d) :
@@ -407,6 +392,7 @@ theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
     refCodeReducedOn v S =
         (((codeDim P : ℂ)⁻¹ • (1 : Matrix (Fin (codeDim P)) (Fin (codeDim P)) ℂ)) ⊗ₖ σ) ∧
       σ.trace = 1 ∧ 1 ≤ σ.rank := by
+  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.1
   have hKpos : (0 : ℝ) < (codeDim P : ℝ) := by exact_mod_cast hK
   have hK_ne : (codeDim P : ℂ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt hK
   have hproj (u₁ : S → Fin q) (w : (Sᶜ : Finset (Fin n)) → Fin q) :
@@ -428,7 +414,7 @@ theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
         refCodeReducedOn v S (r, u) (r', u') =
           (codeDim P : ℂ)⁻¹ * (if r = r' then 1 else 0) * c := by
     intro u u'
-    obtain ⟨c, hc⟩ := hd S hS (liftOp S (Matrix.single u' u 1)) ⟨Matrix.single u' u 1, rfl⟩
+    obtain ⟨c, hc⟩ := hd.2 S hS (liftOp S (Matrix.single u' u 1)) ⟨Matrix.single u' u 1, rfl⟩
     refine ⟨c, fun r r' => ?_⟩
     have hinner_eq :
         star (v r').ofLp ⬝ᵥ (liftOp S (Matrix.single u' u 1) *ᵥ (v r).ofLp) =
@@ -536,7 +522,7 @@ private def tripartitionEquiv (A B C' : Finset (Fin n))
 /-- Rank-squaring half-step: for any disjoint tripartition `A ⊔ B ⊔ C' = Fin n` with `|A| < d`,
 `K * rank(σ_A) ≤ rank(σ_B) * q^{|C'|}` where `σ_S` is the reduced code state on `S`. -/
 private theorem codeDim_mul_rank_le_rank_mul_pow
-    {P : QuditOp n q} (hP : IsCodeProjector P) (hd : HasDistance P d) (hK : 0 < codeDim P)
+    {P : QuditOp n q} (hP : IsCodeProjector P) (hd : HasDistance P d)
     {v : Fin (codeDim P) → EuclideanSpace ℂ (QuditConfig n q)}
     (hv_orth : Orthonormal ℂ v) (hv_mem : ∀ r, P *ᵥ (v r).ofLp = (v r).ofLp)
     (A B C' : Finset (Fin n))
@@ -544,8 +530,9 @@ private theorem codeDim_mul_rank_le_rank_mul_pow
     (hcov : A ∪ B ∪ C' = Finset.univ) (hA : A.card < d) :
     codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank ≤
       (partialTraceLeft (refCodeReducedOn v B)).rank * q ^ C'.card := by
+  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.1
   have hK_ne : (codeDim P : ℂ)⁻¹ ≠ 0 := inv_ne_zero (by exact_mod_cast Nat.ne_of_gt hK)
-  obtain ⟨hfacA, _, _⟩ := refCodeReducedOn_eq_kronecker hP hd hK hv_orth hv_mem A hA
+  obtain ⟨hfacA, _, _⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem A hA
   have hrank_RA : (refCodeReducedOn v A).rank =
       codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank := by
     conv_lhs => rw [hfacA]
@@ -594,42 +581,39 @@ private theorem codeDim_le_pow_of_tripartition_lt {P : QuditOp n q}
     (hcov : A ∪ B ∪ C' = Finset.univ)
     (hA : A.card < d) (hB : B.card < d) :
     codeDim P ≤ q ^ C'.card := by
-  by_cases hK0 : codeDim P = 0
-  · rw [hK0]; exact Nat.zero_le _
-  · have hK : 0 < codeDim P := Nat.pos_of_ne_zero hK0
-    obtain ⟨v, hv_orth, hv_mem, _⟩ := hP.exists_orthonormalBasis
-    obtain ⟨_, _, hrA⟩ := refCodeReducedOn_eq_kronecker hP hd hK hv_orth hv_mem A hA
-    obtain ⟨_, _, hrB⟩ := refCodeReducedOn_eq_kronecker hP hd hK hv_orth hv_mem B hB
-    have h1 := codeDim_mul_rank_le_rank_mul_pow hP hd hK hv_orth hv_mem A B C' hAB hAC hBC hcov hA
-    have hcov' : B ∪ A ∪ C' = Finset.univ := by rw [Finset.union_comm B A, hcov]
-    have h2 := codeDim_mul_rank_le_rank_mul_pow hP hd hK hv_orth hv_mem B A C' hAB.symm hBC hAC
-      hcov' hB
-    have hmul :
-        (codeDim P * codeDim P) *
-          ((partialTraceLeft (refCodeReducedOn v A)).rank *
-            (partialTraceLeft (refCodeReducedOn v B)).rank) ≤
-        (q ^ C'.card * q ^ C'.card) *
-          ((partialTraceLeft (refCodeReducedOn v A)).rank *
-            (partialTraceLeft (refCodeReducedOn v B)).rank) := by
-      calc (codeDim P * codeDim P) *
-              ((partialTraceLeft (refCodeReducedOn v A)).rank *
-                (partialTraceLeft (refCodeReducedOn v B)).rank)
-          = (codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank) *
-              (codeDim P * (partialTraceLeft (refCodeReducedOn v B)).rank) := by ring
-        _ ≤ ((partialTraceLeft (refCodeReducedOn v B)).rank * q ^ C'.card) *
-              ((partialTraceLeft (refCodeReducedOn v A)).rank * q ^ C'.card) :=
-            Nat.mul_le_mul h1 h2
-        _ = (q ^ C'.card * q ^ C'.card) *
-              ((partialTraceLeft (refCodeReducedOn v A)).rank *
-                (partialTraceLeft (refCodeReducedOn v B)).rank) := by ring
-    have hpos : 0 < (partialTraceLeft (refCodeReducedOn v A)).rank *
-        (partialTraceLeft (refCodeReducedOn v B)).rank := Nat.mul_pos hrA hrB
-    have hsq : codeDim P * codeDim P ≤ q ^ C'.card * q ^ C'.card :=
-      Nat.le_of_mul_le_mul_right hmul hpos
-    by_contra hlt
-    have hgt : q ^ C'.card < codeDim P := Nat.lt_of_not_ge hlt
-    have : q ^ C'.card * q ^ C'.card < codeDim P * codeDim P := Nat.mul_lt_mul'' hgt hgt
-    omega
+  obtain ⟨v, hv_orth, hv_mem, _⟩ := hP.exists_orthonormalBasis
+  obtain ⟨_, _, hrA⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem A hA
+  obtain ⟨_, _, hrB⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem B hB
+  have h1 := codeDim_mul_rank_le_rank_mul_pow hP hd hv_orth hv_mem A B C' hAB hAC hBC hcov hA
+  have hcov' : B ∪ A ∪ C' = Finset.univ := by rw [Finset.union_comm B A, hcov]
+  have h2 := codeDim_mul_rank_le_rank_mul_pow hP hd hv_orth hv_mem B A C' hAB.symm hBC hAC
+    hcov' hB
+  have hmul :
+      (codeDim P * codeDim P) *
+        ((partialTraceLeft (refCodeReducedOn v A)).rank *
+          (partialTraceLeft (refCodeReducedOn v B)).rank) ≤
+      (q ^ C'.card * q ^ C'.card) *
+        ((partialTraceLeft (refCodeReducedOn v A)).rank *
+          (partialTraceLeft (refCodeReducedOn v B)).rank) := by
+    calc (codeDim P * codeDim P) *
+            ((partialTraceLeft (refCodeReducedOn v A)).rank *
+              (partialTraceLeft (refCodeReducedOn v B)).rank)
+        = (codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank) *
+            (codeDim P * (partialTraceLeft (refCodeReducedOn v B)).rank) := by ring
+      _ ≤ ((partialTraceLeft (refCodeReducedOn v B)).rank * q ^ C'.card) *
+            ((partialTraceLeft (refCodeReducedOn v A)).rank * q ^ C'.card) :=
+          Nat.mul_le_mul h1 h2
+      _ = (q ^ C'.card * q ^ C'.card) *
+            ((partialTraceLeft (refCodeReducedOn v A)).rank *
+              (partialTraceLeft (refCodeReducedOn v B)).rank) := by ring
+  have hpos : 0 < (partialTraceLeft (refCodeReducedOn v A)).rank *
+      (partialTraceLeft (refCodeReducedOn v B)).rank := Nat.mul_pos hrA hrB
+  have hsq : codeDim P * codeDim P ≤ q ^ C'.card * q ^ C'.card :=
+    Nat.le_of_mul_le_mul_right hmul hpos
+  by_contra hlt
+  have hgt : q ^ C'.card < codeDim P := Nat.lt_of_not_ge hlt
+  have : q ^ C'.card * q ^ C'.card < codeDim P * codeDim P := Nat.mul_lt_mul'' hgt hgt
+  omega
 
 /-- **Quantum Singleton bound** ([Nielsen and Chuang][NielsenChuang2010]):
 any `((n, K, d))_q` quantum error-correcting code with `1 ≤ d` satisfies
@@ -704,27 +688,33 @@ theorem quantum_singleton_bound {P : QuditOp n q}
   have hbound := codeDim_le_pow_of_tripartition_lt hP hd A B C' hAB hAC hBC hcov hA_card hB_card
   rwa [hC_card] at hbound
 
-/-- When `1 ≤ d` and `n < 2 * (d - 1)`, no nontrivial (`K ≥ 2`) quantum code exists:
-`codeDim P ≤ 1`. -/
+/-- When `1 ≤ d` and `n < 2 * (d - 1)`, no nontrivial (`K ≥ 2`) quantum code of distance `d`
+exists: `¬ HasDistance P d`. -/
 theorem quantum_singleton_bound_lt {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd : HasDistance P d) (hd1 : 1 ≤ d)
-    (hnd : n < 2 * (d - 1)) :
-    codeDim P ≤ 1 := by
+    (hP : IsCodeProjector P) (hd1 : 1 ≤ d) (hnd : n < 2 * (d - 1)) :
+    ¬ HasDistance P d := by
+  intro hd
   have h := quantum_singleton_bound hP hd hd1
   have hsub : n - 2 * (d - 1) = 0 := Nat.sub_eq_zero_of_le (le_of_lt hnd)
-  simpa only [hsub, pow_zero] using h
+  rw [hsub, pow_zero] at h
+  have hdim := hd.1
+  omega
 
 /-- **No-cloning / bipartition erasure obstruction**: if `Fin n` admits a disjoint bipartition
-`A ∪ B = Finset.univ` with `A.card < d` and `B.card < d`, then `codeDim P ≤ 1`. -/
-theorem codeDim_le_one_of_bipartition_lt {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd : HasDistance P d)
+`A ∪ B = Finset.univ` with `A.card < d` and `B.card < d`, then no nontrivial code projector `P`
+can have distance `d`. -/
+theorem not_hasDistance_of_bipartition_lt {P : QuditOp n q}
+    (hP : IsCodeProjector P)
     (A B : Finset (Fin n)) (hdisj : Disjoint A B) (hcov : A ∪ B = Finset.univ)
     (hA : A.card < d) (hB : B.card < d) :
-    codeDim P ≤ 1 := by
+    ¬ HasDistance P d := by
+  intro hd
   have h := codeDim_le_pow_of_tripartition_lt hP hd A B ∅ hdisj
     (Finset.disjoint_empty_right A) (Finset.disjoint_empty_right B)
     (by rwa [Finset.union_empty]) hA hB
-  simpa only [Finset.card_empty, pow_zero] using h
+  rw [Finset.card_empty, pow_zero] at h
+  have hdim := hd.1
+  omega
 
 end QuantumSingleton
 

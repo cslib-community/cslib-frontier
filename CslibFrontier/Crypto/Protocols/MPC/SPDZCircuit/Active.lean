@@ -14,8 +14,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -94,6 +92,14 @@ withheld until the single-batch `MACCheck` accepts.
 * `Cslib.Crypto.Protocols.MPC.SPDZ.spdzStaticShiftSingleBatchReal_closeTo_sim`: intermediate step
   proving `CloseTo` distance at most `2 / q` between `spdzStaticShiftSingleBatchReal` and
   `spdzStaticShiftSingleBatchSim` under withheld `openedOutputs` (#5293).
+
+## Implementation notes
+
+* The proof splits on whether `(adv.mulShifts, adv.outShifts)` vanish: zero shifts yield an exact
+  equality via `bind_fixedAlpha_eq_sim` and `evalAuthCircuit_secret`; any nonzero shift makes
+  `shiftBatchError ≠ 0`, collapsing the simulator to `AuthCircuitStaticShiftView.abort` and
+  bounding real acceptance probability by `2 / q` via `eval_macCheckSoundnessGame_le` and
+  `CloseTo.of_le_off_event`.
 -/
 
 public section
@@ -102,6 +108,8 @@ namespace Cslib.Crypto.Protocols.MPC.SPDZ
 
 open scoped BigOperators ENNReal
 open Cslib Cslib.Circuits Cslib.Probability
+
+variable {q m inCount outCount : ℕ}
 
 /-- Pre-`MACCheck` online transcript visible to coalition `I` in the withheld-output single-batch
 model: corrupt additive shares of the global MAC key `alpha`, corrupt authenticated input shares,
@@ -145,7 +153,7 @@ the honest parties' outcome (`some y` on accept, `none` on abort). -/
   /-- Honest parties' output (`none` on abort). -/
   outcome : Option (Fin outCount → ZMod q)
 
-private def AuthCircuitStaticShiftView.abort {q m inCount outCount : ℕ}
+private def AuthCircuitStaticShiftView.abort
     {C : Circuit (arithSignature (ZMod q)) inCount outCount} {I : Finset (Fin m)}
     (v : AuthCircuitStaticShiftView C I) : AuthCircuitStaticShiftView C I :=
   { v with outcome := none }
@@ -166,7 +174,7 @@ private noncomputable def sampleSimAuthShare (q m : ℕ) [NeZero q] (I : Finset 
 
 /-- Every authenticated share in the support of `sampleAuthShare q m alpha s` is valid under
 `alpha`, encodes secret `s`, and has public shift `delta = 0`. -/
-theorem mem_support_sampleAuthShare {q m : ℕ} [NeZero q] [NeZero m]
+theorem mem_support_sampleAuthShare [NeZero q] [NeZero m]
     (alpha s : ZMod q) {a : AuthShare q m}
     (ha : a ∈ (ProbComp.eval (sampleAuthShare q m alpha s)).support) :
     a.Valid alpha ∧ a.secret = s ∧ a.delta = 0 := by
@@ -175,20 +183,12 @@ theorem mem_support_sampleAuthShare {q m : ℕ} [NeZero q] [NeZero m]
   refine ⟨?_, hv, rfl⟩
   simp [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, hv, hg]
 
-private theorem bind_restrict_sampleAdditiveShares {q m : ℕ} [NeZero q] [NeZero m]
-    (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (t : ZMod q) {α : Type}
-    (f : (I → ZMod q) → PMF α) :
-    (ProbComp.eval (ProbComp.sampleAdditiveShares m t)).bind (fun x => f (I.restrict x)) =
-      (PMF.uniformOfFintype (I → ZMod q)).bind f := by
-  rw [← ProbComp.eval_restrict_sampleAdditiveShares I hI t, PMF.bind_map]
-  rfl
-
-private theorem map_ofAuthShare_sampleAuthShare {q m : ℕ} [NeZero q] [NeZero m]
+private theorem map_ofAuthShare_sampleAuthShare [NeZero q] [NeZero m]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (alpha s : ZMod q) :
     (ProbComp.eval (sampleAuthShare q m alpha s)).map (CorruptAuthShare.ofAuthShare I) =
       ProbComp.eval (sampleSimAuthShare q m I) := by
-  simp only [sampleAuthShare, sampleSimAuthShare, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map, CorruptAuthShare.ofAuthShare]
+  simp only [sampleAuthShare, sampleSimAuthShare, ProbComp.eval_uniform, pmf_norm,
+    CorruptAuthShare.ofAuthShare]
   rw [bind_restrict_sampleAdditiveShares I hI s
     (fun v => (ProbComp.eval (ProbComp.sampleAdditiveShares m (alpha * s))).bind fun g =>
       PMF.pure ({ delta := 0, valShares := v, macShares := I.restrict g } : CorruptAuthShare I q))]
@@ -198,7 +198,7 @@ private theorem map_ofAuthShare_sampleAuthShare {q m : ℕ} [NeZero q] [NeZero m
 
 /-- Canonical batch error vector induced by `(mulShifts, outShifts)` (independent of inputs and
 triples). -/
-private noncomputable def shiftBatchError {q m inCount outCount : ℕ}
+private noncomputable def shiftBatchError
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (mulShifts : ProgramMulGate C.program → ZMod q × ZMod q)
     (outShifts : Fin outCount → ZMod q) : Fin (circuitBatchLen C) → ZMod q :=
@@ -207,7 +207,7 @@ private noncomputable def shiftBatchError {q m inCount outCount : ℕ}
   circuitBatchError (evalAuthCircuitWith C (fun _ => zeroShare) (fun _ => zeroTriple)
     mulShifts outShifts)
 
-private theorem shiftBatchError_eq_circuitBatchError {q m inCount outCount : ℕ}
+private theorem shiftBatchError_eq_circuitBatchError
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (inputs : Fin inCount → AuthShare q m)
     (triples : ProgramMulGate C.program → AuthTriple q m)
@@ -217,7 +217,7 @@ private theorem shiftBatchError_eq_circuitBatchError {q m inCount outCount : ℕ
       shiftBatchError (m := m) C mulShifts outShifts :=
   circuitBatchError_congr C inputs _ triples _ mulShifts outShifts
 
-private theorem shiftBatchError_eq_zero_iff {q m inCount outCount : ℕ}
+private theorem shiftBatchError_eq_zero_iff
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (mulShifts : ProgramMulGate C.program → ZMod q × ZMod q)
     (outShifts : Fin outCount → ZMod q) :
@@ -225,7 +225,7 @@ private theorem shiftBatchError_eq_zero_iff {q m inCount outCount : ℕ}
       mulShifts = (fun _ => (0, 0)) ∧ outShifts = (fun _ => 0) :=
   circuitBatchError_eq_zero_iff C _ _ mulShifts outShifts
 
-private noncomputable def realTranscriptOf {q m inCount outCount : ℕ}
+private abbrev realTranscriptOf
     (C : Circuit (arithSignature (ZMod q)) inCount outCount) (I : Finset (Fin m))
     (keyShares : Fin m → ZMod q) (inputs : Fin inCount → AuthShare q m)
     (triples : ProgramMulGate C.program → AuthTriple q m)
@@ -235,7 +235,7 @@ private noncomputable def realTranscriptOf {q m inCount outCount : ℕ}
   corruptInputs := fun i => CorruptAuthShare.ofAuthShare I (inputs i)
   trace := authCircuitOnlineTraceOf C I inputs triples mulShifts
 
-private noncomputable def spdzSimTranscript {q m inCount outCount : ℕ} [NeZero q]
+private noncomputable def spdzSimTranscript [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m))
     (mulShifts : ProgramMulGate C.program → ZMod q × ZMod q) :
@@ -245,7 +245,7 @@ private noncomputable def spdzSimTranscript {q m inCount outCount : ℕ} [NeZero
   let trace ← spdzOnlineTraceSimWith C I corruptInputs mulShifts
   return { corruptKeyShares, corruptInputs, trace }
 
-private theorem map_realTranscript_eq_sim {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+private theorem map_realTranscript_eq_sim [NeZero q] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (alpha : ZMod q)
     (x : Fin inCount → ZMod q)
@@ -302,7 +302,7 @@ private theorem map_realTranscript_eq_sim {q m inCount outCount : ℕ} [NeZero q
 `C`, coalition `I`, private inputs `x`, and static-shift adversary `adv` in the authenticated-
 preprocessing hybrid (intermediate step; omits `res.openedOutputs` from `transcript` and aborted
 views — tracked under #5293). -/
-@[expose] noncomputable def spdzStaticShiftSingleBatchReal {q m inCount outCount : ℕ} [NeZero q]
+@[expose] noncomputable def spdzStaticShiftSingleBatchReal [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (x : Fin inCount → ZMod q)
     (adv : AuthCircuitStaticShiftAdversary C I) :
@@ -329,7 +329,7 @@ circuit output `y` and `adv` (no access to honest inputs `x` or the MAC key `alp
 the pre-output-opening transcript and public `MACCheck` weights, delivering `some y` iff all
 opening shifts vanish and `adv.deltaShift tr weights = 0`, and aborting (`none`) otherwise
 (intermediate step; tracked under #5293). -/
-noncomputable def spdzStaticShiftSingleBatchSim {q m inCount outCount : ℕ} [NeZero q]
+noncomputable def spdzStaticShiftSingleBatchSim [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (y : Fin outCount → ZMod q)
     (adv : AuthCircuitStaticShiftAdversary C I) :
@@ -347,7 +347,7 @@ noncomputable def spdzStaticShiftSingleBatchSim {q m inCount outCount : ℕ} [Ne
 simulated view delivers `some y` iff `adv.mulShifts = 0`, `adv.outShifts = 0`, and
 `adv.deltaShift v.transcript v.macWeights = 0`, and aborts (`none`) otherwise (in particular,
 `v.outcome = some y ∨ v.outcome = none`). -/
-theorem outcome_of_mem_support_spdzStaticShiftSingleBatchSim {q m inCount outCount : ℕ} [NeZero q]
+theorem outcome_of_mem_support_spdzStaticShiftSingleBatchSim [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (y : Fin outCount → ZMod q)
     (adv : AuthCircuitStaticShiftAdversary C I)
@@ -360,7 +360,7 @@ theorem outcome_of_mem_support_spdzStaticShiftSingleBatchSim {q m inCount outCou
   supp_cases hv [spdzStaticShiftSingleBatchSim] with ⟨tr, _, weights, _, rfl⟩
   simp only [shiftBatchError_eq_zero_iff, and_assoc]
 
-private theorem bind_fixedAlpha_eq_sim {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+private theorem bind_fixedAlpha_eq_sim [NeZero q] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (alpha : ZMod q)
     (x : Fin inCount → ZMod q)
@@ -392,7 +392,7 @@ private theorem bind_fixedAlpha_eq_sim {q m inCount outCount : ℕ} [NeZero q] [
         Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun weights _ => ?_
   rw [hfg keyShares hk inputs hi triples ht weights]
 
-private theorem real_ok_iff_on_support {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+private theorem real_ok_iff_on_support [NeZero q] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     {alpha : ZMod q} {keyShares : Fin m → ZMod q}
     {inputs : Fin inCount → AuthShare q m}
@@ -406,8 +406,9 @@ private theorem real_ok_iff_on_support {q m inCount outCount : ℕ} [NeZero q] [
     (hi : inputs ∈ (ProbComp.eval (ProbComp.sampleEach fun i =>
       sampleAuthShare q m alpha (x i))).support)
     (ht : triples ∈ (ProbComp.eval (sampleCircuitTriples q m C alpha)).support) :
-    let res := evalAuthCircuitWith C inputs triples mulShifts outShifts
-    ((∑ i : Fin m, checkResidual (circuitPartyCheckInput res keyShares weights i)) +
+    ((∑ i : Fin m,
+          checkResidual (circuitPartyCheckInput
+            (evalAuthCircuitWith C inputs triples mulShifts outShifts) keyShares weights i)) +
         deltaOpen = 0) ↔
       alpha * linearCombAddHom (shiftBatchError (m := m) C mulShifts outShifts) weights =
         deltaOpen := by
@@ -418,9 +419,10 @@ private theorem real_ok_iff_on_support {q m inCount outCount : ℕ} [NeZero q] [
     exact (mem_support_sampleAuthShare alpha (x i) (hi i)).1
   have htriples : ∀ g, (triples g).Valid alpha := fun g =>
     mem_support_sampleCircuitTriples_valid C alpha ht g
-  have hauth := circuitPartyCheckInput_authenticFor C inputs triples mulShifts outShifts
-    keyShares weights hinputs htriples hkey
-  dsimp only at hauth ⊢
+  have hvalid := evalAuthCircuitWith_valid C inputs triples mulShifts outShifts hinputs
+    (fun g => (htriples g).aValid) (fun g => (htriples g).bValid) (fun g => (htriples g).cValid)
+  have hauth := circuitPartyCheckInput_authenticFor
+    (evalAuthCircuitWith C inputs triples mulShifts outShifts) keyShares weights hvalid hkey
   rw [sum_checkResidual_add_eq_zero_iff hauth deltaOpen]
   have herr : (fun l => (circuitBatchOpened
       (evalAuthCircuitWith C inputs triples mulShifts outShifts) l).value -
@@ -435,8 +437,7 @@ private theorem real_ok_iff_on_support {q m inCount outCount : ℕ} [NeZero q] [
 static opening shifts vanish (`adv.mulShifts = 0` and `adv.outShifts = 0`),
 `spdzStaticShiftSingleBatchReal` and `spdzStaticShiftSingleBatchSim` induce the exact same
 distribution (zero statistical distance, for every `[NeZero q]` including composite moduli). -/
-theorem eval_spdzStaticShiftSingleBatchReal_eq_sim_of_zero_shifts
-    {q m inCount outCount : ℕ} [NeZero q]
+theorem eval_spdzStaticShiftSingleBatchReal_eq_sim_of_zero_shifts [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x : Fin inCount → ZMod q)
     (adv : AuthCircuitStaticShiftAdversary C I)
@@ -473,29 +474,21 @@ theorem eval_spdzStaticShiftSingleBatchReal_eq_sim_of_zero_shifts
             simp only [ProbComp.eval_sampleEach, PMF.mem_support_pi_iff] at hi
             exact (mem_support_sampleAuthShare alpha (x i) (hi i)).2.1
           have htrMul : ∀ g, (triples g).c.secret = (triples g).a.secret * (triples g).b.secret :=
-            fun g => (mem_support_sampleCircuitTriples_valid C alpha ht g).2.2.2
+            fun g => (mem_support_sampleCircuitTriples_valid C alpha ht g).secret_mul
           funext j
           rw [hmul, hout]
           simpa [evalAuthCircuit, hinpSec] using
-            (evalAuthCircuit_secret C inputs triples htrMul).2.2.1 j
+            (evalAuthCircuit_secret C inputs triples htrMul).openedOutputs_eq j
         have hok := real_ok_iff_on_support C x adv.mulShifts adv.outShifts weights
           (adv.deltaShift (realTranscriptOf C I keyShares inputs triples adv.mulShifts) weights)
           hk hi ht
         have hl0 : linearCombAddHom (0 : Fin (circuitBatchLen C) → ZMod q) weights = 0 := by simp
-        dsimp only at hok
         rw [herr0, hl0, mul_zero] at hok
         simp only [herr0, true_and, hsec, decide_eq_decide.mpr (hok.trans eq_comm)])
-  simp_rw [show ∀ keyShares inputs triples,
-      ({ corruptKeyShares := I.restrict keyShares
-         corruptInputs := fun i => CorruptAuthShare.ofAuthShare I (inputs i)
-         trace := authCircuitOnlineTraceOf C I inputs triples adv.mulShifts } :
-        AuthCircuitStaticShiftTranscript C I) =
-      realTranscriptOf C I keyShares inputs triples adv.mulShifts from fun _ _ _ => rfl]
   simp_rw [hstep]
   exact PMF.bind_const _ _
 
-private theorem eval_spdzStaticShiftSingleBatchSim_eq_map_abort_of_ne_zero
-    {q m inCount outCount : ℕ} [NeZero q]
+private theorem eval_spdzStaticShiftSingleBatchSim_eq_map_abort_of_ne_zero [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
     (x : Fin inCount → ZMod q) (y : Fin outCount → ZMod q)
@@ -509,9 +502,9 @@ private theorem eval_spdzStaticShiftSingleBatchSim_eq_map_abort_of_ne_zero
     rcases (shiftBatchError_eq_zero_iff C adv.mulShifts adv.outShifts).mp h0 with ⟨hm, ho⟩
     exact hne.elim (fun h => h hm) (fun h => h ho)
   symm
-  simp only [spdzStaticShiftSingleBatchReal, spdzStaticShiftSingleBatchSim, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
-    AuthCircuitStaticShiftView.abort, herr, false_and, decide_false, Bool.false_eq_true, ↓reduceIte]
+  simp only [spdzStaticShiftSingleBatchReal, spdzStaticShiftSingleBatchSim, ProbComp.eval_uniform,
+    pmf_norm, AuthCircuitStaticShiftView.abort]
+  simp only [herr, false_and, decide_false, Bool.false_eq_true, ↓reduceIte]
   have hreal : ∀ alpha : ZMod q, _ = _ := fun alpha =>
     bind_fixedAlpha_eq_sim C I hI alpha x adv.mulShifts
       (fun tr weights => ({ transcript := tr, macWeights := weights, outcome := none } :
@@ -521,17 +514,10 @@ private theorem eval_spdzStaticShiftSingleBatchSim_eq_map_abort_of_ne_zero
           macWeights := weights
           outcome := none })
       (fun _ _ _ _ _ _ _ => rfl)
-  simp_rw [show ∀ keyShares inputs triples,
-      ({ corruptKeyShares := I.restrict keyShares
-         corruptInputs := fun i => CorruptAuthShare.ofAuthShare I (inputs i)
-         trace := authCircuitOnlineTraceOf C I inputs triples adv.mulShifts } :
-        AuthCircuitStaticShiftTranscript C I) =
-      realTranscriptOf C I keyShares inputs triples adv.mulShifts from fun _ _ _ => rfl]
   simp_rw [hreal]
   exact PMF.bind_const _ _
 
-private theorem map_isSome_spdzStaticShiftSingleBatchReal {q m inCount outCount : ℕ}
-    [NeZero q] [NeZero m]
+private theorem map_isSome_spdzStaticShiftSingleBatchReal [NeZero q] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x : Fin inCount → ZMod q)
     (adv : AuthCircuitStaticShiftAdversary C I) :
@@ -553,19 +539,11 @@ private theorem map_isSome_spdzStaticShiftSingleBatchReal {q m inCount outCount 
         let tr := realTranscriptOf C I keyShares inputs triples adv.mulShifts
         have hok := real_ok_iff_on_support C x adv.mulShifts adv.outShifts weights
           (adv.deltaShift tr weights) hk hi ht
-        dsimp only at hok
         by_cases h : alpha * linearCombAddHom err weights = adv.deltaShift tr weights
         · simp only [tr, hok.mpr h, h, decide_true, ↓reduceIte, Option.isSome_some]
         · simp only [tr, mt hok.mp h, h, decide_false, Bool.false_eq_true, ↓reduceIte,
             Option.isSome_none])
-  simp only [spdzStaticShiftSingleBatchReal, macCheckSoundnessGame, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  simp_rw [show ∀ keyShares inputs triples,
-      ({ corruptKeyShares := I.restrict keyShares
-         corruptInputs := fun i => CorruptAuthShare.ofAuthShare I (inputs i)
-         trace := authCircuitOnlineTraceOf C I inputs triples adv.mulShifts } :
-        AuthCircuitStaticShiftTranscript C I) =
-      realTranscriptOf C I keyShares inputs triples adv.mulShifts from fun _ _ _ => rfl]
+  simp only [spdzStaticShiftSingleBatchReal, macCheckSoundnessGame, ProbComp.eval_uniform, pmf_norm]
   simp_rw [hinner]
   pmf_swap
 
@@ -575,7 +553,7 @@ private theorem map_isSome_spdzStaticShiftSingleBatchReal {q m inCount outCount 
 residual shift). For prime `q`, proper coalition `I ≠ Finset.univ`, and any adversary with at least
 one nonzero static opening shift, `spdzStaticShiftSingleBatchReal` accepts with probability at most
 `2 / q`. -/
-theorem toOuterMeasure_spdzStaticShiftSingleBatchReal_accept_le {q m inCount outCount : ℕ}
+theorem toOuterMeasure_spdzStaticShiftSingleBatchReal_accept_le
     [Fact (Nat.Prime q)]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x : Fin inCount → ZMod q)
@@ -609,7 +587,7 @@ withheld-output model (`res.openedOutputs` omitted from `transcript` and aborted
 transcript-and-weight-adaptive `deltaShift`), `spdzStaticShiftSingleBatchReal` is within
 statistical distance `2 / q` of `spdzStaticShiftSingleBatchSim` running only on `C.eval x` and
 `adv`. -/
-theorem spdzStaticShiftSingleBatchReal_closeTo_sim {q m inCount outCount : ℕ}
+theorem spdzStaticShiftSingleBatchReal_closeTo_sim
     [Fact (Nat.Prime q)]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x : Fin inCount → ZMod q)

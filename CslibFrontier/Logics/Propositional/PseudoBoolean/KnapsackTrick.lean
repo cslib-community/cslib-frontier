@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
-import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
 
 /-!
 # A two-equality knapsack propagator with proof logging
@@ -146,7 +146,7 @@ of the variable `base + k` with the polarity `pol`. -/
   ⟨(List.range m).map fun k => (1, (base + k, false)), m - 1⟩
 
 /-- A state: the weight and the profit so far. -/
-private abbrev St := ℕ × ℕ
+abbrev St := ℕ × ℕ
 
 namespace Inst
 
@@ -193,7 +193,7 @@ literal with the polarity `pol`. -/
 @[expose] def tot (a : ℕ → ℕ → ℕ) (i : ℕ) : ℕ := ((List.range (I.off i)).map (I.flat a)).sum
 
 /-- The constraint `∑_{j<i} ∑ₖ a j k ℓ ≥ d`. -/
-def dimC (a : ℕ → ℕ → ℕ) (pol : Bool) (i d : ℕ) : PBConstr :=
+@[expose] def dimC (a : ℕ → ℕ → ℕ) (pol : Bool) (i d : ℕ) : PBConstr :=
   Knapsack.Inst.dimC (I.flat a) pol (I.off i) d
 
 /-! ### The encoding -/
@@ -223,13 +223,13 @@ item `j`, numbered `9 + 2j` and `10 + 2j`. -/
   (List.range I.n).flatMap fun j => [alo (I.off j) (I.len j), amo (I.off j) (I.len j)]
 
 /-- The number of the at-least-one constraint of item `j`. -/
-private def aloId (j : ℕ) : ℕ := 9 + 2 * j
+@[expose] def aloId (j : ℕ) : ℕ := 9 + 2 * j
 
 /-- The number of the at-most-one constraint of item `j`. -/
-private def amoId (j : ℕ) : ℕ := 10 + 2 * j
+@[expose] def amoId (j : ℕ) : ℕ := 10 + 2 * j
 
 /-- The first number after the formula. -/
-private def start : ℕ := 9 + 2 * I.n
+@[expose] def start : ℕ := 9 + 2 * I.n
 
 /-- The variables preserved: the direct literals. -/
 @[expose] def pres : List ℕ := List.range I.M
@@ -245,34 +245,34 @@ private def start : ℕ := 9 + 2 * I.n
     if dlive I.pDom k then none else some (I.pBase + k, false))
 
 /-- The negation of the antecedent, the first literals of every derived clause. -/
-private def negD : List (Literal ℕ) := I.antecedent.map Std.Sat.Literal.negate
+@[expose] def negD : List (Literal ℕ) := I.antecedent.map Std.Sat.Literal.negate
 
 /-- The direct literals of the values of item `i` not in its current domain. -/
-private def negItem (i : ℕ) : List (Literal ℕ) :=
+@[expose] def negItem (i : ℕ) : List (Literal ℕ) :=
   (List.range (I.len i)).filterMap fun k =>
     if dlive (I.dom i) k then none else some (I.var i k, true)
 
 /-! ### The layers -/
 
 /-- The successor of the state `st` by the value at position `k` of item `i`. -/
-private def succ (i : ℕ) (st : St) (k : ℕ) : St := (st.1 + I.cw i k, st.2 + I.cp i k)
+@[expose] def succ (i : ℕ) (st : St) (k : ℕ) : St := (st.1 + I.cw i k, st.2 + I.cp i k)
 
 /-- The states of the next layer. -/
-private def nextL (i : ℕ) (L : List St) : List St :=
+@[expose] def nextL (i : ℕ) (L : List St) : List St :=
   (L.flatMap fun st => (livePos (I.dom i)).map (I.succ i st)).dedup
 
 /-- **The states of layer `i`**, those reached by the first `i` items. -/
-private def lay : ℕ → List St
+@[expose] def lay : ℕ → List St
   | 0 => [(0, 0)]
   | i + 1 => I.nextL i (lay i)
 
 /-- A state of the last layer is feasible: its weight and profit are in the current domains. -/
-private def feasible (st : St) : Bool :=
+@[expose] def feasible (st : St) : Bool :=
   (livePos I.wDom).any (fun k => dval I.wDom k == st.1) &&
     (livePos I.pDom).any (fun k => dval I.pDom k == st.2)
 
 /-- The states of layer `i` with a feasible completion. -/
-private def alive (i : ℕ) : List St :=
+@[expose] def alive (i : ℕ) : List St :=
   DynamicProgramming.liveStates I.lay (fun j => livePos (I.dom j)) I.succ I.feasible (I.n - i) i
 
 end Inst
@@ -282,7 +282,7 @@ end Inst
 /-- A node of the decision diagram: its state, the first of its five extension variables (the
 partial states `W↑`, `W↓`, `P↑`, `P↓`, then `S`) and the number before its constraints; the halves
 of the reification of its `d`-th variable are numbered `c + 4d + 1` and `c + 4d + 3`. -/
-private structure Node where
+structure Node where
   /-- The state. -/
   st : St
   /-- The first extension variable. -/
@@ -291,23 +291,23 @@ private structure Node where
   c : ℕ
 
 /-- The `d`-th extension variable of a node. -/
-private def Node.z (u : Node) (d : ℕ) : ℕ := u.v + d
+@[expose] def Node.z (u : Node) (d : ℕ) : ℕ := u.v + d
 
 /-- The number of `z_d ⇒ …`. -/
-private def Node.fwd (u : Node) (d : ℕ) : ℕ := u.c + 4 * d + 1
+@[expose] def Node.fwd (u : Node) (d : ℕ) : ℕ := u.c + 4 * d + 1
 
 /-- The number of `… ⇒ z_d`. -/
-private def Node.bwd (u : Node) (d : ℕ) : ℕ := u.c + 4 * d + 3
+@[expose] def Node.bwd (u : Node) (d : ℕ) : ℕ := u.c + 4 * d + 3
 
 /-- The state variable `S`. -/
-private def Node.S (u : Node) : ℕ := u.v + 4
+@[expose] def Node.S (u : Node) : ℕ := u.v + 4
 
 /-- A placeholder node, never reached on the layers. -/
-private def noNode : Node := ⟨(0, 0), 0, 0⟩
+@[expose] def noNode : Node := ⟨(0, 0), 0, 0⟩
 
 /-- A transition out of a node: the position of the value of its item, the target and the number
 of `S ∧ [x = v] ⇒ S'`. -/
-private structure Tr where
+structure Tr where
   /-- The position of the value. -/
   pos : ℕ
   /-- The target. -/
@@ -316,7 +316,7 @@ private structure Tr where
   id : ℕ
 
 /-- The transitions out of a node and the number of `S ∧ D ⇒ ⋁ S'`. -/
-private structure Out where
+structure Out where
   /-- The node. -/
   u : Node
   /-- The transitions. -/
@@ -326,7 +326,7 @@ private structure Out where
 
 /-- A layer of the diagram: its index, nodes, transitions out (none for the last) and the number
 of its at-least-one constraint. -/
-private structure Layer where
+structure Layer where
   /-- The index. -/
   i : ℕ
   /-- The nodes. -/
@@ -337,17 +337,17 @@ private structure Layer where
   alo : ℕ
 
 /-- The node of a layer with the state `st`. -/
-private def tgt (L : List Node) (st : St) : Node := (L.find? (·.st == st)).getD noNode
+@[expose] def tgt (L : List Node) (st : St) : Node := (L.find? (·.st == st)).getD noNode
 
 /-- The target of the transitions by the position `k`. -/
-private def Out.tgtOf (o : Out) (k : ℕ) : Node :=
+@[expose] def Out.tgtOf (o : Out) (k : ℕ) : Node :=
   ((o.tr.find? (·.pos == k)).map (·.tgt)).getD noNode
 
 /-- The number of the implication of the transition by the position `k`. -/
-private def Out.tau (o : Out) (k : ℕ) : ℕ := ((o.tr.find? (·.pos == k)).map (·.id)).getD 0
+@[expose] def Out.tau (o : Out) (k : ℕ) : ℕ := ((o.tr.find? (·.pos == k)).map (·.id)).getD 0
 
 /-- The state constraint `W↑ + W↓ + P↑ + P↓ ≥ 4` over the variables `v, …, v + 3`. -/
-private def cS (v : ℕ) : PBConstr := ⟨(List.range 4).map fun d => (1, (v + d, true)), 4⟩
+@[expose] def cS (v : ℕ) : PBConstr := ⟨(List.range 4).map fun d => (1, (v + d, true)), 4⟩
 
 namespace Inst
 
@@ -355,30 +355,30 @@ variable (I : Inst)
 
 /-- The coefficients of the partial state `d`: the weights for `W↑`, `W↓`, the profits for `P↑`,
 `P↓`. -/
-private def dimA (d : ℕ) : ℕ → ℕ → ℕ := if d < 2 then I.cw else I.cp
+@[expose] def dimA (d : ℕ) : ℕ → ℕ → ℕ := if d < 2 then I.cw else I.cp
 
 /-- The polarity of the partial state `d`: `true` for `W↑`, `P↑`, and `false` for `W↓`, `P↓`,
 which bound the sum over the negated literals from below. -/
-private def dimPol (d : ℕ) : Bool := d % 2 == 0
+@[expose] def dimPol (d : ℕ) : Bool := d % 2 == 0
 
 /-- The coordinate of the state that the partial state `d` bounds. -/
-private def dimS (st : St) (d : ℕ) : ℕ := if d < 2 then st.1 else st.2
+@[expose] def dimS (st : St) (d : ℕ) : ℕ := if d < 2 then st.1 else st.2
 
 /-- The partial state `d` of a state of layer `i`: `∑ a ℓ ≥ s` for `↑`, and `∑ a ¬ℓ ≥ ∑ a - s`, that
 is `∑ a ℓ ≤ s`, for `↓`. -/
-private def cD (i : ℕ) (st : St) (d : ℕ) : PBConstr :=
+@[expose] def cD (i : ℕ) (st : St) (d : ℕ) : PBConstr :=
   I.dimC (I.dimA d) (dimPol d) i (if dimPol d then dimS st d else I.tot (I.dimA d) i - dimS st d)
 
 /-- The node of the state `st` created at `e`. -/
-private def mkNode (e : ProofLog) (st : St) : Node := ⟨st, e.var, e.next⟩
+@[expose] def mkNode (e : ProofLog) (st : St) : Node := ⟨st, e.var, e.next⟩
 
 /-- The reifications of a node of layer `i`. -/
-private def nodeSteps (i : ℕ) (u : Node) : List TopStep :=
+@[expose] def nodeSteps (i : ℕ) (u : Node) : List TopStep :=
   reify (u.z 0) (I.cD i u.st 0) ++ reify (u.z 1) (I.cD i u.st 1) ++ reify (u.z 2) (I.cD i u.st 2) ++
     reify (u.z 3) (I.cD i u.st 3) ++ reify u.S (cS u.v)
 
 /-- Create the nodes of layer `i`. -/
-private def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
+@[expose] def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
   | e, [] => (e, [])
   | e, st :: sts =>
     let u := mkNode e st
@@ -386,12 +386,12 @@ private def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
     (r.1, u :: r.2)
 
 /-- The implication `S_u ∧ [xᵢ = v] ⇒ S_t` for the value at position `k`. -/
-private def trClause (i k : ℕ) (u t : Node) : PBConstr :=
+@[expose] def trClause (i k : ℕ) (u t : Node) : PBConstr :=
   clause [(u.S, false), (I.var i k, false), (t.S, true)]
 
 /-- The transition steps: add the forward half of each partial state of `u` to the backward half
 of that of `t`, then RUP, the at-most-one constraint of item `i` first. -/
-private def trSteps (i k : ℕ) (u t : Node) (e : ProofLog) : List TopStep :=
+@[expose] def trSteps (i k : ℕ) (u t : Node) (e : ProofLog) : List TopStep :=
   [.step (.pol [.id (u.fwd 0), .id (t.bwd 0), .add]),
     .step (.pol [.id (u.fwd 1), .id (t.bwd 1), .add]),
     .step (.pol [.id (u.fwd 2), .id (t.bwd 2), .add]),
@@ -400,7 +400,7 @@ private def trSteps (i k : ℕ) (u t : Node) (e : ProofLog) : List TopStep :=
       .id (e.next + 1), .id (e.next + 2), .id (e.next + 3), .id (t.bwd 4)])]
 
 /-- The transitions out of `u` into the layer `L'`, for the positions `ks`. -/
-private def trans1 (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List ℕ → ProofLog × List Tr
+@[expose] def trans1 (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List ℕ → ProofLog × List Tr
   | e, [] => (e, [])
   | e, k :: ks =>
     let t := tgt L' (I.succ i u.st k)
@@ -408,17 +408,17 @@ private def trans1 (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List ℕ
     (r.1, ⟨k, t, e.next + 4⟩ :: r.2)
 
 /-- `S_u ∧ D ⇒ ⋁ S_t` over the targets of the transitions `tr`. -/
-private def succClause (i : ℕ) (u : Node) (tr : List Tr) : PBConstr :=
+@[expose] def succClause (i : ℕ) (u : Node) (tr : List Tr) : PBConstr :=
   clause ((u.S, false) :: I.negItem i ++ tr.map fun x => (x.tgt.S, true))
 
 /-- The transitions out of `u`, then `S_u ∧ D ⇒ ⋁ S_t` by RUP. -/
-private def transOut (i : ℕ) (L' : List Node) (e : ProofLog) (u : Node) : ProofLog × Out :=
+@[expose] def transOut (i : ℕ) (L' : List Node) (e : ProofLog) (u : Node) : ProofLog × Out :=
   let r := I.trans1 i L' u e (livePos (I.dom i))
   (r.1.push [.step (.rup (I.succClause i u r.2) (.neg :: r.2.map (fun x => .id x.id) ++
     [.id (aloId i)]))] 1 0, ⟨u, r.2, r.1.next⟩)
 
 /-- The transitions out of a layer. -/
-private def trans (i : ℕ) (L' : List Node) : ProofLog → List Node → ProofLog × List Out
+@[expose] def trans (i : ℕ) (L' : List Node) : ProofLog → List Node → ProofLog × List Out
   | e, [] => (e, [])
   | e, u :: us =>
     let r := I.transOut i L' e u
@@ -426,11 +426,11 @@ private def trans (i : ℕ) (L' : List Node) : ProofLog → List Node → ProofL
     (q.1, r.2 :: q.2)
 
 /-- The at-least-one constraint of a layer, under the domains: `D ⇒ ⋁ S_u`. -/
-private def aloClause (L : List Node) : PBConstr := clause (I.negD ++ L.map fun u => (u.S, true))
+@[expose] def aloClause (L : List Node) : PBConstr := clause (I.negD ++ L.map fun u => (u.S, true))
 
 /-- The forward pass: from layer `i`, `k` more layers with their transitions and at-least-one
 constraints. The records are returned latest first. -/
-private def fwd : ℕ → ℕ → ProofLog → List Node → ℕ → List Layer → ProofLog × List Layer
+@[expose] def fwd : ℕ → ℕ → ProofLog → List Node → ℕ → List Layer → ProofLog × List Layer
   | 0, i, e, L, a, recs => (e, ⟨i, L, [], a⟩ :: recs)
   | k + 1, i, e, L, a, recs =>
     let r₁ := I.mkLayer (i + 1) e (I.nextL i (L.map (·.st)))
@@ -441,7 +441,7 @@ private def fwd : ℕ → ℕ → ProofLog → List Node → ℕ → List Layer 
 
 /-- **The forward pass from the start**: the node of layer `0`, its at-least-one constraint by
 RUP, and the layers `1, …, n`. The records are returned latest first. -/
-private def forward : ProofLog × List Layer :=
+@[expose] def forward : ProofLog × List Layer :=
   let r₀ := I.mkLayer 0 ⟨[], I.start, I.M⟩ (I.lay 0)
   let u₀ := r₀.2.headD noNode
   let e₁ := r₀.1.push [.step (.rup (I.aloClause r₀.2) [.neg, .id (u₀.bwd 0), .id (u₀.bwd 1),
@@ -451,50 +451,50 @@ private def forward : ProofLog × List Layer :=
 /-! ### The last layer and the sums -/
 
 /-- The domain of the sum `s`: `W` for `false`, `P` for `true`. -/
-private def sDom (s : Bool) : Dom := if s then I.pDom else I.wDom
+@[expose] def sDom (s : Bool) : Dom := if s then I.pDom else I.wDom
 
 /-- The first variable of the sum `s`. -/
-private def sBase (s : Bool) : ℕ := if s then I.pBase else I.wBase
+@[expose] def sBase (s : Bool) : ℕ := if s then I.pBase else I.wBase
 
 /-- The coordinate of the state that the sum `s` is. -/
-private def sCoord (s : Bool) (st : St) : ℕ := if s then st.2 else st.1
+@[expose] def sCoord (s : Bool) (st : St) : ℕ := if s then st.2 else st.1
 
 /-- The partial state `↑` of the sum `s`. -/
-private def sUp (s : Bool) : ℕ := if s then 2 else 0
+@[expose] def sUp (s : Bool) : ℕ := if s then 2 else 0
 
 /-- The number of the at-least-one constraint of the sum `s`. -/
-private def sAlo (s : Bool) : ℕ := if s then 7 else 5
+@[expose] def sAlo (s : Bool) : ℕ := if s then 7 else 5
 
 /-- The number of the at-most-one constraint of the sum `s`. -/
-private def sAmo (s : Bool) : ℕ := if s then 8 else 6
+@[expose] def sAmo (s : Bool) : ℕ := if s then 8 else 6
 
 /-- The clause `S_t ⇒ [s ≠ u]` for the value at position `k` of the sum `s`. -/
-private def sClause (s : Bool) (t : Node) (k : ℕ) : PBConstr :=
+@[expose] def sClause (s : Bool) (t : Node) (k : ℕ) : PBConstr :=
   clause [(t.S, false), (I.sBase s + k, false)]
 
 /-- The steps of `S_t ⇒ [s ≠ u]`: for `u` above the coordinate of `t`, add the forward half of its
 `↓` to the first inequality of the sum, and otherwise that of its `↑` to the second; then RUP, the
 at-most-one constraint of the sum first. -/
-private def sSteps (s : Bool) (t : Node) (k : ℕ) (e : ProofLog) : List TopStep :=
+@[expose] def sSteps (s : Bool) (t : Node) (k : ℕ) (e : ProofLog) : List TopStep :=
   let ops := if sCoord s t.st < dval (I.sDom s) k then
       [PolOp.id (t.fwd (sUp s + 1)), .id (if s then 3 else 1), .add]
     else [PolOp.id (t.fwd (sUp s)), .id (if s then 4 else 2), .add]
   [.step (.pol ops), .step (.rup (I.sClause s t k) [.neg, .id (sAmo s), .id (t.fwd 4), .id e.next])]
 
 /-- The positions of the current domain of the sum `s` other than the coordinate of `t`. -/
-private def others (s : Bool) (t : Node) : List ℕ :=
+@[expose] def others (s : Bool) (t : Node) : List ℕ :=
   (livePos (I.sDom s)).filter fun k => dval (I.sDom s) k != sCoord s t.st
 
 /-- The clauses `S_t ⇒ [s ≠ u]` of the node `t`, for both sums, with their numbers: entries
 `((S_t, s, k), number)`. -/
-private def sAll (t : Node) : ProofLog → List (Bool × ℕ) → ProofLog × List ((ℕ × Bool × ℕ) × ℕ)
+@[expose] def sAll (t : Node) : ProofLog → List (Bool × ℕ) → ProofLog × List ((ℕ × Bool × ℕ) × ℕ)
   | e, [] => (e, [])
   | e, (s, k) :: xs =>
     let r := sAll t (e.push (I.sSteps s t k e) 2 0) xs
     (r.1, ((t.S, s, k), e.next + 1) :: r.2)
 
 /-- The clauses of all nodes of the last layer. -/
-private def sLayer : ProofLog → List Node → ProofLog × List ((ℕ × Bool × ℕ) × ℕ)
+@[expose] def sLayer : ProofLog → List Node → ProofLog × List ((ℕ × Bool × ℕ) × ℕ)
   | e, [] => (e, [])
   | e, t :: ts =>
     let r := I.sAll t e ((I.others false t).map (false, ·) ++ (I.others true t).map (true, ·))
@@ -502,19 +502,18 @@ private def sLayer : ProofLog → List Node → ProofLog × List ((ℕ × Bool �
     (q.1, r.2 ++ q.2)
 
 /-- The number recorded for `x` in a list of pairs, `0` if none. -/
-private def plook {α : Type} [BEq α] (l : List (α × ℕ)) (x : α) : ℕ :=
-  ((l.find? (·.1 == x)).map (·.2)).getD 0
+abbrev plook {α : Type} [BEq α] (l : List (α × ℕ)) (x : α) : ℕ := Knapsack.lookupId l x
 
 /-- The refutation of a state under the domains: `D ⇒ ¬S`. -/
-private def deadClause (S : ℕ) : PBConstr := clause (I.negD ++ [(S, false)])
+@[expose] def deadClause (S : ℕ) : PBConstr := clause (I.negD ++ [(S, false)])
 
 /-- The sum that refutes an infeasible state of the last layer: `W` if its weight is not in the
 current domain, and `P` otherwise. -/
-private def deadSum (st : St) : Bool := (livePos I.wDom).any (fun k => dval I.wDom k == st.1)
+@[expose] def deadSum (st : St) : Bool := (livePos I.wDom).any (fun k => dval I.wDom k == st.1)
 
 /-- The infeasible states of the last layer: refute `S_t` by RUP from its clauses `S_t ⇒ [s ≠ u]`
 and the at-least-one constraint of the sum. -/
-private def deadFinal (sl : List ((ℕ × Bool × ℕ) × ℕ)) :
+@[expose] def deadFinal (sl : List ((ℕ × Bool × ℕ) × ℕ)) :
     ProofLog → List Node → ProofLog × List (ℕ × ℕ)
   | e, [] => (e, [])
   | e, t :: ts =>
@@ -528,19 +527,14 @@ private def deadFinal (sl : List ((ℕ × Bool × ℕ) × ℕ)) :
 
 /-- The states of layer `i` without a feasible completion, refuted by RUP from the refutations of
 their targets and `S ∧ D ⇒ ⋁ S'`. -/
-private def deadLayer (i : ℕ) (A : List St) (dl : List (ℕ × ℕ)) :
-    ProofLog → List Out → ProofLog × List (ℕ × ℕ)
-  | e, [] => (e, [])
-  | e, o :: os =>
-    if (livePos (I.dom i)).any fun k => I.succ i o.u.st k ∈ A then deadLayer i A dl e os
-    else
-      let r := deadLayer i A dl (e.push [.step (.rup (I.deadClause o.u.S)
-        (.neg :: o.tr.map (fun x => .id (plook dl x.tgt.S)) ++ [.id o.succ]))] 1 0) os
-      (r.1, (o.u.S, e.next) :: r.2)
+@[expose] def deadLayer (i : ℕ) (A : List St) (dl : List (ℕ × ℕ)) :
+    ProofLog → List Out → ProofLog × List (ℕ × ℕ) :=
+  emitDeadLayer I.negD (livePos (I.dom i)) (·.u.S) (·.u.st) (·.tr) (·.tgt.S) (·.succ) (I.succ i)
+    A dl
 
 /-- What the backward pass records for a layer: the layer, the alive states of the layer after
 it and their refutations. -/
-private structure Back where
+structure Back where
   /-- The layer. -/
   layer : Layer
   /-- The alive states of the next layer. -/
@@ -551,14 +545,9 @@ private structure Back where
 /-- The backward pass over the layers `rs`, latest first, from the alive states `A` and the
 refutations `dl` of the layer after them. Returns each layer with the alive states and the
 refutations of the layer after it. -/
-private def backAll : ProofLog → List St → List (ℕ × ℕ) → List Layer → ProofLog × List Back
-  | e, _, _, [] => (e, [])
-  | e, A, dl, r :: rs =>
-    let d := I.deadLayer r.i A dl e r.outs
-    let A' := (r.nodes.map (·.st)).filter fun st =>
-      (livePos (I.dom r.i)).any fun k => I.succ r.i st k ∈ A
-    let q := backAll d.1 A' d.2 rs
-    (q.1, ⟨r, A, dl⟩ :: q.2)
+@[expose] def backAll : ProofLog → List St → List (ℕ × ℕ) → List Layer → ProofLog × List Back :=
+  emitBackAll Layer.i Layer.nodes Layer.outs Node.st (fun j => livePos (I.dom j)) I.succ
+    I.deadLayer Back.mk
 
 /-! ### The removals -/
 
@@ -569,19 +558,13 @@ private def backAll : ProofLog → List St → List (ℕ × ℕ) → List Layer 
 
 /-- The removals of a layer: the values all of whose transitions lead to refuted states, by RUP
 from those refutations, the transitions and the at-least-one constraint. -/
-private def remLayer (r : Layer) (A : List St) (dl : List (ℕ × ℕ)) :
-    ProofLog → List ℕ → ProofLog × List ((ℕ × ℕ) × ℕ)
-  | e, [] => (e, [])
-  | e, k :: ks =>
-    if r.outs.all fun o => I.succ r.i o.u.st k ∉ A then
-      let hs := .neg :: r.outs.map (fun o => .id (plook dl (o.tgtOf k).S)) ++
-        r.outs.map (fun o => .id (o.tau k)) ++ [.id r.alo]
-      let q := remLayer r A dl (e.push [.step (.rup (I.remClause r.i k) hs)] 1 0) ks
-      (q.1, ((r.i, k), e.next) :: q.2)
-    else remLayer r A dl e ks
+@[expose] def remLayer (r : Layer) (A : List St) (dl : List (ℕ × ℕ)) :
+    ProofLog → List ℕ → ProofLog × List ((ℕ × ℕ) × ℕ) :=
+  emitRemLayer I.negD r.outs r.alo A dl (·.u.st) (fun o k => (o.tgtOf k).S) (·.tau) (I.succ r.i)
+    (fun k => (I.var r.i k, false)) (fun k m => ((r.i, k), m))
 
 /-- The removals of all layers. -/
-private def remAll : ProofLog → List Back → ProofLog × List ((ℕ × ℕ) × ℕ)
+@[expose] def remAll : ProofLog → List Back → ProofLog × List ((ℕ × ℕ) × ℕ)
   | e, [] => (e, [])
   | e, x :: xs =>
     let q := I.remLayer x.layer x.alive x.dead e (livePos (I.dom x.layer.i))
@@ -597,7 +580,7 @@ private def remAll : ProofLog → List Back → ProofLog × List ((ℕ × ℕ) �
 /-- The removals of the sum `s`: the values of its current domain that no feasible state of the
 last layer `L` has, by RUP from the clauses `S_t ⇒ [s ≠ u]` of the feasible states, the
 refutations `dl` of the others, and the at-least-one constraint `a` of the last layer. -/
-private def remSum (s : Bool) (L : List Node) (sl : List ((ℕ × Bool × ℕ) × ℕ)) (dl : List (ℕ × ℕ))
+@[expose] def remSum (s : Bool) (L : List Node) (sl : List ((ℕ × Bool × ℕ) × ℕ)) (dl : List (ℕ × ℕ))
     (a : ℕ) : ProofLog → List ℕ → ProofLog × List (ℕ × ℕ)
   | e, [] => (e, [])
   | e, k :: ks =>
@@ -610,7 +593,7 @@ private def remSum (s : Bool) (L : List Node) (sl : List ((ℕ × Bool × ℕ) �
 
 /-- What the propagator writes: the proof and the removals with their numbers, of the item
 values, then of the values of `W` and of `P`. -/
-private structure Emitted where
+structure Emitted where
   /-- The proof. -/
   acc : ProofLog
   /-- The removed item values `(j, k)`, with their numbers. -/
@@ -622,7 +605,7 @@ private structure Emitted where
 
 /-- **The whole proof** and the removals with their numbers: the item values, then the values of
 `W` and of `P`. -/
-private def emit : Emitted :=
+@[expose] def emit : Emitted :=
   let f := I.forward
   let rn := f.2.headD ⟨0, [], [], 0⟩
   let s := I.sLayer f.1 rn.nodes
@@ -649,7 +632,7 @@ structure Propagation where
   proof : RedProof
 
 /-- **The propagator.** -/
-def Inst.propagate (I : Inst) : Propagation :=
+@[expose] def Inst.propagate (I : Inst) : Propagation :=
   ⟨I.emit.items.map (·.1), I.emit.ws.map (·.1), I.emit.ps.map (·.1),
     ⟨I.emit.acc.steps.reverse, .noClaim⟩⟩
 

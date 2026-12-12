@@ -56,14 +56,19 @@ register_result "nrtv-divisible-order-matching-conp-complete" where
     Cslib.GameTheory.PredictionMarket.DivisibleOrderMatching_mem_coNP,
     Cslib.GameTheory.PredictionMarket.DivisibleOrderMatching_coNPComplete
   ]
-  scope := "Compound conditional orders CompoundOrder with rational quantities/prices and CNF \
-    event/conditioning formulas over ℕ (encoded by encOrderList = encList encCompoundOrder). \
-    Proves full native multi-tape Turing-machine coNP-completeness (both UNSAT ≤ₚ \
-    DivisibleOrderMatching and a polynomial-time integer Farkas certificate verifier on at most \
-    O.length states via Farkas' lemma and Matrix.exists_int_nonneg_mulVec_eq), plus the LP \
-    objective equivalence of Theorem 26.6(i). Polynomial-time LP solving on Turing machines for \
-    Theorem 26.6(i) (O(log n) base securities) and Theorem 26.7 (indivisible matching) remain \
-    open under #7789."
+  scope := "Compound conditional orders CompoundOrder with signed rational quantities/prices and \
+    CNF event/conditioning formulas over ℕ (encoded by encOrderList = encList encCompoundOrder). \
+    Non-triviality in HasIndivisibleMatch, HasDivisibleMatch, and HasDivisibleMatchOn requires \
+    ∃ i, 0 < α i * |O[i].quantity|, ruling out vacuous matches that only accept zero-quantity \
+    orders. Prices p : ℚ are left unconstrained (generalizing the economic [0, 1] range while \
+    keeping the payoff formula, LP/Farkas dual characterizations, and coNP upper bound strictly \
+    more general; the UNSAT reduction emits only valid orders with quantity = 1 and \
+    price = 1 / 2 ∈ [0, 1]). Proves full native multi-tape Turing-machine coNP-completeness \
+    (both UNSAT ≤ₚ DivisibleOrderMatching and a polynomial-time integer Farkas certificate \
+    verifier on at most O.length states via Farkas' lemma and \
+    Matrix.exists_int_nonneg_mulVec_eq), plus the LP objective equivalence of Theorem 26.6(i). \
+    Polynomial-time LP solving on Turing machines for Theorem 26.6(i) (O(log n) base securities) \
+    and Theorem 26.7 (indivisible matching) remain open under #7789."
 
 register_result "nrtv-lmsr-conditional-securities" where
   title := "Conditional LMSR cost function, integral pricing, and post-trade share update"

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -67,7 +66,7 @@ private theorem FixedCoupled.writeQuot_slotOf {metaBase itemBase U V w N b j q :
   have hvirt := physOfDense_denseOfPhys_slotOf hslot htd hb hj
   obtain ⟨hlm_f, hgm_f, htd_f, hdt_f⟩ :=
     writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N) (q := q)
-      hw hitem hd_lt s.mem
+      hw hitem s.mem
   obtain ⟨_, _, hq_fix, hv_fix, hl_fix, hg_fix⟩ :=
     writeQuotProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
       (h_space := epochHashSpace U (ghostW w) N) hwg hg_lt hq_lt s_fix
@@ -101,7 +100,7 @@ private theorem FixedCoupled.writeQuot_slotOf {metaBase itemBase U V w N b j q :
 
 private def compResolveCopyPairProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((cp, metaBase), b), phys_del) => do
-    let phys_last ← compLastSlotOfGenProg ((cp, metaBase), b)
+    let phys_last ← gmLastSlotOfProg ((cpToGmParams cp, metaBase), b)
     let d_src ← denseOfPhysGenProg ((cp, metaBase), phys_last)
     let d_dst ← denseOfPhysGenProg ((cp, metaBase), phys_del)
     pure (d_src, d_dst)
@@ -110,9 +109,11 @@ private theorem clientState_compResolveCopyPairProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compResolveCopyPairProg d) = s := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, phys_del⟩
-  simp only [StateTransitionSpec.clientState, compResolveCopyPairProg, prog_runClient_state_bind,
-    runClient_state_compLastSlotOfGenProg, runClient_state_denseOfPhysGenProg,
-    prog_runClient_state_pure]
+  dsimp only [compResolveCopyPairProg]
+  rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+    StateTransitionSpec.clientState_bind, clientState_denseOfPhysGenProg,
+    StateTransitionSpec.clientState_bind, clientState_denseOfPhysGenProg,
+    StateTransitionSpec.clientState_pure]
 
 /-- Precondition for `compResolveCopyPairProg` and `compCopyLastPayloadGenProg`. -/
 private def CompCopyLastPayloadPre (w : ℕ) :
@@ -138,7 +139,7 @@ private theorem realizesBounded_compResolveCopyPair :
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       CompResolveCopyPairPre (fun _ _ => 0) := by
-  have hls := realizesBounded_compLastSlotOfGen
+  have hls := realizesBounded_gmLastSlotOf
   have hdp := realizesBounded_denseOfPhysGen
   realize
   all_goals (
@@ -148,11 +149,15 @@ private theorem realizesBounded_compResolveCopyPair :
     have hbc : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b := by omega
     have hj_last : bCount N (compGmAt metaBase U w N s.mem) b - 1 <
         bCount N (compGmAt metaBase U w N s.mem) b := by omega)
-  · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, henv.meta_le_frontier, hslot, hb, hbc⟩
-  · rw [clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
+  · exact henv.toGmEnv hmem
+  · exact hslot
+  · exact hb
+  · exact hbc
+  · simp only [cpToGmParams_mk]
+    rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hslot hb hbc,
+      gmSliceAt_comp_eq]
     exact hcpl.denseOfPhysPre_slotOf henv hslot hb hj_last
-  · rw [clientState_denseOfPhysGenProg, clientState_compLastSlotOfGenProg]
+  · rw [clientState_denseOfPhysGenProg, clientState_gmLastSlotOfProg]
     exact hcpl.denseOfPhysPre_slotOf henv hslot hb hj_del
 
 /-- Copy `(quot, val)` from the last logical slot `bCount N gm b - 1` of bucket `b` into
@@ -166,12 +171,12 @@ private theorem memoryCost_compCopyLastPayloadGenProg_le
     (d : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compCopyLastPayloadGenProg d) s ≤ 24 := by
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, phys_del⟩
-  have := memoryCost_compLastSlotOfGenProg_le ((cp, metaBase), b) s
+  have := memoryCost_gmLastSlotOfProg_le ((cpToGmParams cp, metaBase), b) s
   have := memoryCost_denseOfPhysGenProg_le ((cp, metaBase),
-    (Memory.spec 0).clientResult s (compLastSlotOfGenProg ((cp, metaBase), b))) s
+    (Memory.spec 0).clientResult s (gmLastSlotOfProg ((cpToGmParams cp, metaBase), b))) s
   have := memoryCost_denseOfPhysGenProg_le ((cp, metaBase), phys_del) s
   prog_cost [compCopyLastPayloadGenProg, compResolveCopyPairProg,
-    runClient_state_compLastSlotOfGenProg, runClient_state_denseOfPhysGenProg,
+    clientState_gmLastSlotOfProg, runClient_state_denseOfPhysGenProg,
     memoryCost_copyCompItemGenProg]
 
 private theorem clientResult_compResolveCopyPairProg {metaBase itemBase U V w N m_items b j_del : ℕ}
@@ -191,10 +196,14 @@ private theorem clientResult_compResolveCopyPairProg {metaBase itemBase U V w N 
   have hbc : 1 ≤ bCount N gm b := Nat.one_le_of_lt hj_del
   have hj_last : bCount N gm b - 1 < bCount N gm b := Nat.sub_lt hbc Nat.one_pos
   dsimp only [compResolveCopyPairProg, gm, td]
-  simp only [client_simps, StateTransitionSpec.clientState, runClient_state_compLastSlotOfGenProg,
-    runClient_state_denseOfPhysGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc,
-    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del]
-  rw [clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last]
+  simp only [cpToGmParams_mk]
+  rw [StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
+    clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
+    StateTransitionSpec.clientResult_bind, clientState_denseOfPhysGenProg,
+    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last,
+    StateTransitionSpec.clientResult_bind, clientState_denseOfPhysGenProg,
+    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del,
+    StateTransitionSpec.clientResult_pure]
 
 private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_cap b j_del : ℕ}
     {s_fix s : Memory.State}
@@ -243,10 +252,14 @@ private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_c
       (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
         ((0, phys_del),
           valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)) := by
-    simp only [s_fix', copyLastPayloadProg, copyLastPayloadGenProg, lastSlotOfGenProg_mk,
+    simp only [s_fix', copyLastPayloadProg, copyLastPayloadGenProg, succinct_param_simps,
       readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
-    rw [StateTransitionSpec.clientState_bind, clientState_lastSlotOfProg,
-      clientResult_lastSlotOfProg (0, b) s_fix (hcpl.gm_eq ▸ hslot) hb (hcpl.gm_eq ▸ hbc),
+    have hslot_fix : SlotStoreInv N
+        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := hcpl.gm_eq ▸ hslot
+    have hbc_fix : 1 ≤ bCount N
+        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := hcpl.gm_eq ▸ hbc
+    rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, gmSliceAt_dict_eq,
       ← hcpl.gm_eq, StateTransitionSpec.clientState_bind, clientState_readQuotProg,
       clientResult_readQuotProg s_fix hphys_last_lt, StateTransitionSpec.clientState_bind,
       clientState_readValProg, clientResult_readValProg s_fix hphys_last_lt,
@@ -256,7 +269,7 @@ private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_c
   obtain ⟨_, hgm1, htd1, _⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
     (U := U) (V := V) (N := N)
     (q := quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)
-    henv.pos_w henv.meta_le_item hd_dst_lt s.mem
+    henv.pos_w henv.meta_le_item s.mem
   have hcpl2 := hcpl1.writeVal_slotOf henv.pos_w henv.meta_le_item (hgm1.symm ▸ hslot) hb
     (hgm1.symm ▸ hj_del)
     (valAt_lt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)
@@ -300,13 +313,14 @@ private theorem validProg_compCopyLastPayloadGen {w : ℕ} {d : ((CompParams × 
   obtain ⟨hd_src_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj_last
   obtain ⟨hd_dst_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj_del
   dsimp only [compCopyLastPayloadGenProg, compResolveCopyPairProg]
-  valid_prog with [clientState_compLastSlotOfGenProg,
-    clientResult_compLastSlotOfGenProg hslot hb hbc, clientState_denseOfPhysGenProg,
+  simp only [cpToGmParams_mk]
+  valid_prog with [clientState_gmLastSlotOfProg,
+    clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
+    clientState_denseOfPhysGenProg,
     clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last,
     clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del]
-  · exact validProg_compLastSlotOfGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hslot, hb, hbc⟩
+  · exact (validProg_gmLastSlotOf henv.pos_w hslot hb).of_frontier_le
+      ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
   · exact validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj_last)
   · exact validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj_del)
   · exact validProg_copyCompItemGen

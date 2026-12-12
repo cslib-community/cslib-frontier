@@ -21,7 +21,15 @@ register_result "egp-q-prime-without-q-oracle" where
     Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ,
     Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_prefixSearchProblem
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet independent agent source check by pr-rev-s1 at 0b67c1fb28, which \
+    read arXiv:2612.11447v1 (SHA-256 fa12dfbb) §3, pp. 15–17 (Theorem 58, the constructions of \
+    S^O and S′^O, Claim 63, Lemma 64, Definition 65), opened PropositionQ, PropositionQ', \
+    TFNPWithOracle, FPSearchWithOracle, prefixSearchProblem, limitOracle and Lemma64, and found \
+    the statements faithful with the deviations disclosed in the scope: \
+    https://github.com/cslib-community/cslib-frontier/pull/13286#issuecomment-7594537969. \
+    Re-confirmed for the merged head db756aa6d9 (identical entry and statements) in \
+    https://github.com/cslib-community/cslib-frontier/pull/13286#pullrequestreview-6289834942."
   scope := "Theorem 58: an oracle O with Q′ relative to O and Q failing relative to O (first \
     theorem); the second gives the witness, the search problem S′^O in TFNP relative to O (its \
     solutions have length min(n, ⌈log₂ n⌉²) for every oracle) but not solvable in polynomial \

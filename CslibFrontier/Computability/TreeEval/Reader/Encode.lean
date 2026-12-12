@@ -26,6 +26,7 @@ of them).
 
 * `Cslib.TreeEval.Reader.CtlTuple`, `Cslib.TreeEval.Reader.encCtlTuple`: unpacked control states
   and their encoding.
+* `Cslib.TreeEval.Reader.encRegs`: encoding of the three registers.
 * `Cslib.TreeEval.Reader.Tuple`, `Cslib.TreeEval.Reader.State.toTuple`: unpacked machine states.
 * `Cslib.TreeEval.Reader.encTuple`, `Cslib.TreeEval.Reader.encState`: encodings of unpacked and
   machine states.
@@ -107,9 +108,11 @@ enc_structure encCtlTuple : CtlTuple where
 def encCtl : Ctl ↪ List Bool :=
   ⟨fun c => encCtlTuple c.toTuple, encCtlTuple.injective.comp Ctl.toTuple_injective⟩
 
-/-- The encoding of registers. -/
-abbrev encRegs : Regs ↪ List Bool :=
-  encProd (encList encNat) (encProd (encList encNat) (encList encNat))
+/-- The encoding of registers as `(r0, r1, r2)`, framing `r0` and `r1`. -/
+enc_structure encRegs : Regs where
+  r0 : (encList encNat),
+  r1 : (encList encNat),
+  r2 : (encList encNat)
 
 /-- Flat record representation of a `State`, with `ctl` unpacked as a `CtlTuple`. -/
 @[ext]

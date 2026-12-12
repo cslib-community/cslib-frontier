@@ -155,7 +155,8 @@ theorem card_le_two_pow_of_isLeafWord {B : ℕ} (hB : 1 ≤ B)
   · obtain ⟨hΓM, hbud⟩ := hbudget hk2
     exact Cslib.sum_choose_le_two_pow_div_add_one
       (four_le_countingDepthCoeff hk2) (four_le_countingBChoiceCoeff hk2)
-      hΓM hB hbud declared.card
+      (((by decide : 0 < 4).trans_le (four_le_countingBChoiceCoeff hk2)).trans_le hΓM)
+      hB hbud declared.card
   · have hk1 : k ≤ 1 := by omega
     rw [countingDepthCoeff_eq_zero hk1 M, countingBChoiceCoeff_eq_zero hk1]
     simp only [zero_mul, Nat.zero_div, zero_add, range_one, sum_singleton, Nat.choose_zero_right]

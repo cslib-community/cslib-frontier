@@ -139,7 +139,7 @@ def geometry : LocalGeometry where
   variablePositions := cyclicOrder.map variablePosition
   clausePositions := clausePositions
   incidenceRoutes := incidenceRoutes.map fun e =>
-    (e.clause, cyclicOrder.idxOf e.var, e.route)
+    ⟨e.clause, cyclicOrder.idxOf e.var, e.route⟩
   terminalVariables := cyclicOrder.map cyclicOrder.idxOf
   boundaryPorts := cyclicOrder.map fun v => PairedPorts.boundaryPort v.1 v.2
   accessRoutes := cyclicOrder.map fun v => PairedPorts.accessRoute v.1 v.2
@@ -162,8 +162,8 @@ theorem geometry_check : LocalGeometry.Check geometry where
   access := by decide +kernel
 
 private theorem indexed_mem (e : IncidenceRoute Variable) (he : e ∈ incidenceRoutes) :
-    (e.clause, cyclicOrder.idxOf e.var, e.route) ∈ geometry.incidenceRoutes :=
-  List.mem_map_of_mem (f := fun e => (e.clause, cyclicOrder.idxOf e.var, e.route)) he
+    ⟨e.clause, cyclicOrder.idxOf e.var, e.route⟩ ∈ geometry.incidenceRoutes :=
+  List.mem_map.mpr ⟨e, he, rfl⟩
 
 private theorem index_injective : Function.Injective (fun v : Variable => cyclicOrder.idxOf v) := by
   intro v w h
@@ -175,11 +175,10 @@ private theorem index_lt : ∀ v : Variable,
     cyclicOrder.idxOf v < geometry.variablePositions.length := by decide +kernel
 
 private theorem commonEndpoints_indexed (e f : IncidenceRoute Variable) :
-    geometry.commonEndpoints (e.clause, cyclicOrder.idxOf e.var, e.route)
-      (f.clause, cyclicOrder.idxOf f.var, f.route) =
+    geometry.commonEndpoints ⟨e.clause, cyclicOrder.idxOf e.var, e.route⟩
+      ⟨f.clause, cyclicOrder.idxOf f.var, f.route⟩ =
     e.commonEndpoints clausePosition variablePosition f := by
-  simp only [LocalGeometry.commonEndpoints, LocalIncidence.clauseIndex,
-    LocalIncidence.variableIndex, IncidenceRoute.commonEndpoints, index_injective.eq_iff,
+  simp only [LocalGeometry.commonEndpoints, IncidenceRoute.commonEndpoints, index_injective.eq_iff,
     position_indexed]
   rfl
 
@@ -189,8 +188,7 @@ theorem incidence_endpoints : ∀ e ∈ incidenceRoutes,
       e.route.getLast? = some (variablePosition e.var) := by
   intro e he
   obtain ⟨hc, -, hh, hl⟩ := LocalGeometry.incidence_endpoints geometry_check (indexed_mem e he)
-  exact ⟨hc, hh, by
-    simpa only [LocalIncidence.route, LocalIncidence.variableIndex, position_indexed] using hl⟩
+  exact ⟨hc, hh, by simpa only [position_indexed] using hl⟩
 
 /-- All sixteen incidence routes are straight segments. -/
 theorem incidence_pair : ∀ e ∈ incidenceRoutes,
@@ -240,16 +238,16 @@ theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRou
     routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
       e.route f.route = true := by
   intro e he f hf hne
-  have hne' : (e.clause, cyclicOrder.idxOf e.var, e.route) ≠
-      (f.clause, cyclicOrder.idxOf f.var, f.route) := by
+  have hne' : (⟨e.clause, cyclicOrder.idxOf e.var, e.route⟩ : LocalIncidence) ≠
+      ⟨f.clause, cyclicOrder.idxOf f.var, f.route⟩ := by
     intro h
     apply hne
-    exact IncidenceRoute.ext (congrArg (fun e : LocalIncidence => e.clauseIndex) h)
-      (index_injective (congrArg (fun e : LocalIncidence => e.variableIndex) h))
-      (congrArg (fun e : LocalIncidence => e.route) h)
+    exact IncidenceRoute.ext (congrArg LocalIncidence.clauseIndex h)
+      (index_injective (congrArg LocalIncidence.variableIndex h))
+      (congrArg LocalIncidence.route h)
   have h := (geometry_check.rows _ (indexed_mem e he)).routes_contact_check
     _ (indexed_mem f hf) hne'
-  simpa only [commonEndpoints_indexed, LocalIncidence.route] using h
+  simpa only [commonEndpoints_indexed] using h
 
 /-- Continuous contacts between distinct incidences are shared graph endpoints. -/
 theorem routes_contact {e f : IncidenceRoute Variable}
@@ -264,7 +262,7 @@ theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v : Variable, 
   intro e he v hv
   have h := (geometry_check.rows _ (indexed_mem e he)).variable_avoidance_check
     ⟨cyclicOrder.idxOf v, index_lt v⟩ (fun h => hv (index_injective h))
-  simpa only [position_indexed, LocalIncidence.route] using h
+  simpa only [position_indexed] using h
 
 /-- Finite certificate excluding nonincident clause vertices. -/
 theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 8, i.val ≠ e.clause →
@@ -295,7 +293,7 @@ theorem access_contact_check : ∀ s l, ∀ e ∈ incidenceRoutes,
   let i : Fin geometry.accessRoutes.length := ⟨cyclicOrder.idxOf (s, l), index_lt _⟩
   have h := geometry_check.access.contact_check i _ (indexed_mem e he)
   simpa only [i, (access_indexed s l).1, (access_indexed s l).2,
-    LocalIncidence.variableIndex, LocalIncidence.route, index_injective.eq_iff, position_indexed]
+    index_injective.eq_iff, position_indexed]
     using h
 
 /-- Every access/core contact is its designated variable endpoint. -/

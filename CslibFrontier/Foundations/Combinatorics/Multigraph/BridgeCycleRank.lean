@@ -29,10 +29,10 @@ following [ItsyksonSmirnov2026], [RobertsonSeymour1986], and [CyganEtAl2015]:
 1. **Edge-deletion components and cycle-space rank:**
    For `F : Finset E`, `Cslib.Multigraph.graphWithout ends F` removes `F` from `ends : E → Sym2 V`,
    partitioning `V` into connected components (`compOf`, `components`, `numComponents`). Its
-   cycle-space rank `cycleRank ends F := #F + 1 - numComponents ends F` satisfies the exact
-   coset-counting identity
-   `2 ^ (cycleRank ends F) * #(cycleSpace ends F) = #(cycleSpace ends ∅)` on every connected
-   multigraph (`two_pow_cycleRank_mul_card_cycleSpace`).
+   cycle-space rank `cycleRank ends F := #F + numComponents ends ∅ - numComponents ends F`
+   satisfies the exact coset-counting identity
+   `2 ^ (cycleRank ends F) * #(cycleSpace ends F) = #(cycleSpace ends ∅)` on every multigraph
+   (`two_pow_cycleRank_mul_card_cycleSpace`).
 2. **Induced sub-multigraphs:**
    `subgraphEnds hES` restricts `ends` to a vertex subset `S` and internal edge subset `ES`,
    preserving endpoints (`subgraphEnds_map`), incidence (`mem_incidence_subgraphEnds`), and
@@ -50,15 +50,14 @@ following [ItsyksonSmirnov2026], [RobertsonSeymour1986], and [CyganEtAl2015]:
 
 * `Cslib.Multigraph.graphWithout`, `Cslib.Multigraph.compOf`, `Cslib.Multigraph.components`,
   `Cslib.Multigraph.numComponents`: edge-deletion simple graph and its connected components.
-* `Cslib.Multigraph.cycleRank`, `Cslib.Multigraph.cycleSpace`: cographic co-rank and `𝔽₂` cycle
-  space of `graphWithout ends F`.
+* `Cslib.Multigraph.cycleRank`, `Cslib.Multigraph.cycleSpace`: co-rank in the graphic matroid
+  (rank in the cographic matroid) and `𝔽₂` cycle space of `graphWithout ends F`.
 * `Cslib.Multigraph.subgraphEnds`: induced sub-multigraph endpoint map on `(S, ES)`.
 * `Cslib.Multigraph.IsBridgeless`: 2-edge-connectivity (every nonempty proper cut has size `≥ 2`).
 
 ## Main results
 
-* `Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`: exact cycle-space cardinality
-  identity on connected multigraphs.
+* `Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`: exact cycle-space cardinality identity.
 * `Cslib.Multigraph.exists_giant_compOf`: deleting fewer than `minBalancedCut ends` edges from a
   multigraph with `2 ≤ |V|` leaves a unique giant connected component of size `> 2 |V| / 3`.
 * `Cslib.Multigraph.lt_card_edgeCut_of_isInseparable`: edge-cut lower bound from inseparability.
@@ -175,10 +174,11 @@ theorem numComponents_empty [Fintype V] [DecidableEq V] {ends : E → Sym2 V}
     exact ⟨fun ⟨v, hv⟩ => hv ▸ huniv v, fun h => ⟨v₀, (huniv v₀).trans h.symm⟩⟩
   rw [numComponents, heq, Finset.card_singleton]
 
-/-- **Cycle-space rank (co-rank in the cographic matroid)**: `#F + 1 - numComponents ends F`. -/
+/-- **Cycle-space rank (co-rank in the graphic matroid, i.e., rank in the cographic matroid)**:
+`#F + numComponents ends ∅ - numComponents ends F`. -/
 @[expose] noncomputable def cycleRank [Fintype V] [DecidableEq V]
     (ends : E → Sym2 V) (F : Finset E) : ℕ :=
-  F.card + 1 - numComponents ends F
+  F.card + numComponents ends ∅ - numComponents ends F
 
 /-- The `𝔽₂` cycle space of `graphWithout ends F`: assignments vanishing on `F` with even parity
 at every vertex. -/
@@ -329,6 +329,16 @@ private theorem cycleSpace_update_of_path_xor {ends : E → Sym2 V} {F : Finset 
         simp
       · rcases eq_or_ne v a with rfl | hva <;> rcases eq_or_ne v b with rfl | hvb <;> simp_all
 
+omit [Fintype E] in
+private theorem numComponents_insert_of_reachable {ends : E → Sym2 V} {F : Finset E} {e : E}
+    {a b : V} (hab : ends e = s(a, b)) (hreach : (graphWithout ends (insert e F)).Reachable a b) :
+    numComponents ends (insert e F) = numComponents ends F := by
+  have hcomp_eq := compOf_insert_of_reachable hab hreach
+  simp only [numComponents, components]
+  congr 1
+  ext U
+  simp [hcomp_eq]
+
 /-- Non-bridge edge insertion leaves `numComponents` unchanged and halves `#(cycleSpace)`. -/
 theorem insert_edge_of_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a b : V}
     (he : e ∉ F) (hab : ends e = s(a, b))
@@ -336,13 +346,7 @@ theorem insert_edge_of_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a
     numComponents ends (insert e F) = numComponents ends F ∧
       (cycleSpace ends F).card = 2 * (cycleSpace ends (insert e F)).card := by
   classical
-  have hcomp_eq := compOf_insert_of_reachable hab hreach
-  have hnc : numComponents ends (insert e F) = numComponents ends F := by
-    simp only [numComponents, components]
-    congr 1
-    ext U
-    simp [hcomp_eq]
-  refine ⟨hnc, ?_⟩
+  refine ⟨numComponents_insert_of_reachable hab hreach, ?_⟩
   obtain ⟨τp, hτpF, hτpp⟩ := exists_path_xor_indicator hreach
   let τ₀ : E → Bool := Function.update τp e true
   have hτ₀_mem : τ₀ ∈ cycleSpace ends F := cycleSpace_update_of_path_xor he hab hτpF hτpp
@@ -436,13 +440,11 @@ theorem compOf_insert_union_of_not_reachable {ends : E → Sym2 V} {F : Finset E
     · exact Or.inr (mem_compOf.2 h2)
     · exact Or.inl (mem_compOf.2 h2)
 
-/-- Bridge edge insertion increments `numComponents` by `1` and leaves `#(cycleSpace)` unchanged. -/
-theorem insert_edge_of_not_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a b : V}
-    (he : e ∉ F) (hab : ends e = s(a, b))
+omit [Fintype E] in
+private theorem numComponents_insert_of_not_reachable {ends : E → Sym2 V} {F : Finset E} {e : E}
+    {a b : V} (he : e ∉ F) (hab : ends e = s(a, b))
     (hreach : ¬ (graphWithout ends (insert e F)).Reachable a b) :
-    numComponents ends (insert e F) = numComponents ends F + 1 ∧
-      (cycleSpace ends F).card = (cycleSpace ends (insert e F)).card := by
-  classical
+    numComponents ends (insert e F) = numComponents ends F + 1 := by
   have hab_ne : a ≠ b := fun h => hreach (h ▸ SimpleGraph.Reachable.refl a)
   have hadj_ab : (graphWithout ends F).Adj a b := ⟨hab_ne, e, he, hab⟩
   let Ca := compOf ends (insert e F) a
@@ -486,11 +488,21 @@ theorem insert_edge_of_not_reachable {ends : E → Sym2 V} {F : Finset E} {e : E
   have hCb_not : Cb ∉ (components ends F).erase Cab :=
     hnot_erase (mem_compOf.2 hadj_ab.reachable) (Or.inr rfl)
   have hCab_mem : Cab ∈ components ends F := Finset.mem_image_of_mem _ (Finset.mem_univ a)
-  have hnc : numComponents ends (insert e F) = numComponents ends F + 1 := by
-    have hCa_not' : Ca ∉ insert Cb ((components ends F).erase Cab) := by
-      simp [hCa_ne_Cb, hCa_not]
-    finset_card [numComponents, hcomps_eq]
-  refine ⟨hnc, congrArg Finset.card ?_⟩
+  have hCa_not' : Ca ∉ insert Cb ((components ends F).erase Cab) := by
+    simp [hCa_ne_Cb, hCa_not]
+  finset_card [numComponents, hcomps_eq]
+
+/-- Bridge edge insertion increments `numComponents` by `1` and leaves `#(cycleSpace)` unchanged. -/
+theorem insert_edge_of_not_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a b : V}
+    (he : e ∉ F) (hab : ends e = s(a, b))
+    (hreach : ¬ (graphWithout ends (insert e F)).Reachable a b) :
+    numComponents ends (insert e F) = numComponents ends F + 1 ∧
+      (cycleSpace ends F).card = (cycleSpace ends (insert e F)).card := by
+  classical
+  have hab_ne : a ≠ b := fun h => hreach (h ▸ SimpleGraph.Reachable.refl a)
+  have hadj_ab : (graphWithout ends F).Adj a b := ⟨hab_ne, e, he, hab⟩
+  let Ca := compOf ends (insert e F) a
+  refine ⟨numComponents_insert_of_not_reachable he hab hreach, congrArg Finset.card ?_⟩
   ext τ
   rw [mem_cycleSpace, mem_cycleSpace]
   refine ⟨fun ⟨hF, hp⟩ => ⟨fun e' he' => ?_, hp⟩,
@@ -529,29 +541,36 @@ theorem insert_edge_numComponents_and_cycleSpace {ends : E → Sym2 V}
   · exact Or.inr (insert_edge_of_not_reachable he hab hreach)
 
 omit [Fintype E] [DecidableEq E] in
-/-- On any connected multigraph, `numComponents ends F ≤ F.card + 1`. -/
-theorem numComponents_le_card_add_one [Finite E] {ends : E → Sym2 V}
-    (hG : (toSimpleGraph ends).Connected) (F : Finset E) :
-    numComponents ends F ≤ F.card + 1 := by
+/-- Deleting `F` increases the number of connected components by at most `F.card`. -/
+theorem numComponents_le_card_add_numComponents_empty {ends : E → Sym2 V} (F : Finset E) :
+    numComponents ends F ≤ F.card + numComponents ends ∅ := by
   classical
-  have : Fintype E := Fintype.ofFinite E
   induction F using Finset.induction with
-  | empty => simp [numComponents_empty hG]
+  | empty => simp
   | @insert e F he ih =>
     rw [Finset.card_insert_of_notMem he]
-    rcases insert_edge_numComponents_and_cycleSpace (ends := ends) he with ⟨hnc, _⟩ | ⟨hnc, _⟩ <;>
-      omega
+    obtain ⟨a, b, hab⟩ : ∃ a b, ends e = s(a, b) :=
+      Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (fun a b => ⟨a, b, rfl⟩) (ends e)
+    by_cases hreach : (graphWithout ends (insert e F)).Reachable a b
+    · rw [numComponents_insert_of_reachable hab hreach]; omega
+    · rw [numComponents_insert_of_not_reachable he hab hreach]; omega
 
-/-- **Exact cycle-space cardinality identity**: on any connected multigraph,
-`2 ^ (cycleRank ends F) * #(cycleSpace ends F) = #(cycleSpace ends ∅)`. -/
-theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
+omit [Fintype E] [DecidableEq E] in
+/-- On any connected multigraph, `numComponents ends F ≤ F.card + 1`. -/
+theorem numComponents_le_card_add_one {ends : E → Sym2 V}
     (hG : (toSimpleGraph ends).Connected) (F : Finset E) :
+    numComponents ends F ≤ F.card + 1 :=
+  numComponents_empty hG ▸ numComponents_le_card_add_numComponents_empty F
+
+/-- **Exact cycle-space cardinality identity**: on any multigraph,
+`2 ^ (cycleRank ends F) * #(cycleSpace ends F) = #(cycleSpace ends ∅)`. -/
+theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V} (F : Finset E) :
     2 ^ (cycleRank ends F) * (cycleSpace ends F).card = (cycleSpace ends ∅).card := by
   classical
   induction F using Finset.induction with
-  | empty => simp [cycleRank, numComponents_empty hG]
+  | empty => simp [cycleRank]
   | @insert e F he ih =>
-    have hle := numComponents_le_card_add_one hG F
+    have hle := numComponents_le_card_add_numComponents_empty (ends := ends) F
     rcases insert_edge_numComponents_and_cycleSpace (ends := ends) he with ⟨hnc, hcs⟩ | ⟨hnc, hcs⟩
     · have hrk : cycleRank ends (insert e F) = cycleRank ends F + 1 := by
         simp only [cycleRank, Finset.card_insert_of_notMem he, hnc]; omega
@@ -561,13 +580,14 @@ theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
       rw [hrk, ← hcs, ih]
 
 omit [DecidableEq E] in
-/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` and `2 ≤ |V|`, then
-`graphWithout ends F` has a connected component containing strictly more than `2 |V| / 3` vertices
-(so every other component has strictly fewer than `|V| / 3` vertices). -/
-theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fintype.card V)
-    (hF : F.card < minBalancedCut ends) :
+/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` on a nonempty finite
+multigraph, then `graphWithout ends F` has a connected component containing strictly more than
+`2 |V| / 3` vertices (so every other component has strictly fewer than `|V| / 3` vertices). -/
+theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} [Nonempty V]
+    (hF : (F.card : ℕ∞) < minBalancedCut ends) :
     ∃ v₀ : V, 2 * Fintype.card V < 3 * (compOf ends F v₀).card := by
   classical
+  have hV : 0 < Fintype.card V := Fintype.card_pos
   let comps := components ends F
   have hcomps_disj : (comps : Set (Finset V)).PairwiseDisjoint id := fun _ h₁ _ h₂ hne => by
     obtain ⟨u, _, rfl⟩ := mem_image.1 h₁
@@ -580,9 +600,10 @@ theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fin
     push Not at hall
     by_cases hmid : ∃ v : V, Fintype.card V ≤ 3 * (compOf ends F v).card
     · obtain ⟨v, hv⟩ := hmid
-      have hcut := minBalancedCut_le_card_edgeCut ends hv (by have := hall v; omega)
+      have hcut := minBalancedCut_le_card_edgeCut ends ⟨v, self_mem_compOf ends F v⟩ hv
+        (by have := hall v; omega)
       have hsub := card_le_card (edgeCut_compOf_subset ends F v)
-      omega
+      exact absurd (hcut.trans (ENat.natCast_le_natCast.mpr hsub)) hF.not_ge
     · push Not at hmid
       let P := comps.powerset.filter fun T => Fintype.card V ≤ 3 * (T.biUnion id).card
       obtain ⟨T, hTP, hTmin⟩ := P.exists_min_image card
@@ -603,19 +624,22 @@ theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fin
           hcomps_disj (hTsub hCT) (hTsub (mem_of_mem_erase hC')) (mem_erase.1 hC').1.symm
       have hcard_split : (T.biUnion id).card = (T'.biUnion id).card + (compOf ends F v).card := by
         rw [← insert_erase hCT, biUnion_insert, id, card_union_of_disjoint hdisj, add_comm]
-      have hcut := minBalancedCut_le_card_edgeCut ends hTge (by have := hmid v; omega)
+      have hcut := minBalancedCut_le_card_edgeCut ends (card_pos.mp (by omega)) hTge
+        (by have := hmid v; omega)
       have hsub := card_le_card (s := edgeCut ends (T.biUnion id)) (t := F) fun e he => by
         obtain ⟨a, ha, b, hb, hab⟩ := mem_edgeCut.1 he
         obtain ⟨C', hC'T, haC'⟩ := mem_biUnion.1 ha
         obtain ⟨u, _, rfl⟩ := mem_image.1 (hTsub hC'T)
         exact edgeCut_compOf_subset ends F u (mem_edgeCut.2 ⟨a, haC', b,
           mem_compl.2 fun hbC' => mem_compl.1 hb (mem_biUnion.2 ⟨_, hC'T, hbC'⟩), hab⟩)
-      omega
+      exact absurd (hcut.trans (ENat.natCast_le_natCast.mpr hsub)) hF.not_ge
   obtain ⟨v₀, hv₀⟩ := hbig
   refine ⟨v₀, ?_⟩
   have hScard := card_compl_add_card (compOf ends F v₀)
-  have hScut : (edgeCut ends (compOf ends F v₀)ᶜ).card < minBalancedCut ends :=
-    (edgeCut_compl ends _).symm ▸ lt_of_le_of_lt (card_le_card (edgeCut_compOf_subset ends F v₀)) hF
+  have hScut : ((edgeCut ends (compOf ends F v₀)ᶜ).card : ℕ∞) < minBalancedCut ends :=
+    (edgeCut_compl ends _).symm ▸
+      lt_of_le_of_lt (ENat.natCast_le_natCast.mpr (card_le_card (edgeCut_compOf_subset ends F v₀)))
+        hF
   have hSlt := three_mul_card_lt_of_card_edgeCut_lt hScut (by omega)
   omega
 
@@ -845,9 +869,14 @@ private theorem card_edgeCut_le_two_mul_cycleRank {ends : E → Sym2 V} (hbr : I
     simpa [mul_comm] using Finset.sum_le_sum fun U' hU' => hdeg_ge2 U' (Finset.mem_of_mem_erase hU')
   have hsplit := Finset.add_sum_erase 𝒞 (fun U' => (edgeCut ends U').card) hU
   have hpos : 0 < 𝒞.card := Finset.card_pos.2 ⟨U, hU⟩
+  have hV : Nonempty V := by
+    obtain ⟨v, -, _⟩ := Finset.mem_image.1 hU
+    exact ⟨v⟩
+  have h0 : numComponents ends ∅ = 1 := numComponents_empty hbr.connected
   have hcerase : (𝒞.erase U).card = 𝒞.card - 1 := Finset.card_erase_of_mem hU
   rw [hcerase] at hrest
-  change (edgeCut ends U).card ≤ 2 * (F.card + 1 - 𝒞.card)
+  change (edgeCut ends U).card ≤ 2 * (F.card + numComponents ends ∅ - 𝒞.card)
+  rw [h0]
   omega
 
 /-- Every edge in `edgeCut ends U.1` belongs to at most the two components of its endpoints. -/
@@ -934,7 +963,13 @@ private theorem exists_spanning_tree_edgeSet {ends : E → Sym2 V} {F : Finset E
     rw [hι_card] at htree_card
     omega
   refine ⟨FT, hFT_sub, ?_, fun e he => ?_⟩
-  · rw [Finset.card_sdiff_of_subset hFT_sub, hFT_card, cycleRank, numComponents]
+  · have hι_ne : Nonempty ι := hT.nonempty
+    obtain ⟨U, hU⟩ := hι_ne
+    obtain ⟨v₀, -, _⟩ := Finset.mem_image.1 hU
+    have h0_pos : 1 ≤ (components ends ∅).card :=
+      Finset.card_pos.2 ⟨compOf ends ∅ v₀, Finset.mem_image_of_mem _ (Finset.mem_univ v₀)⟩
+    rw [Finset.card_sdiff_of_subset hFT_sub, hFT_card]
+    simp only [cycleRank, numComponents]
     omega
   · obtain ⟨⟨p, hp⟩, -, rfl⟩ := Finset.mem_image.1 he
     obtain ⟨u₁, u₂, rfl⟩ : ∃ u₁ u₂, p = s(u₁, u₂) :=

@@ -29,6 +29,8 @@ and two distinct coordinates `r₀ ≠ r₁` agree with probability `(Fintype.ca
   function collides on two distinct inputs.
 * `Cslib.Probability.PMF.bind_uniformOfFintype_pi_pair`: sampling two distinct coordinates of a
   uniform random function agrees with two independent uniform draws.
+* `Cslib.Probability.PMF.uniformOfFintype_fin_succ`: splitting a uniform distribution on
+  `Fin (d + 1) → α` into its head coordinate and tail.
 -/
 
 public section
@@ -82,5 +84,12 @@ theorem eval_uniformOfFintype_pi_eq_pair {ι α : Type*} [Fintype ι] [Decidable
       (Fintype.card α : ℝ≥0∞)⁻¹ := by
   rw [bind_uniformOfFintype_pi_pair hne (fun x₀ x₁ => PMF.pure (decide (x₀ = x₁)))]
   exact bind_apply_of_forall _ uniformOfFintype_bind_decide_eq_apply_true
+
+/-- Splitting a uniform distribution on `Fin (d + 1) → α` into its head coordinate and tail. -/
+theorem uniformOfFintype_fin_succ {α : Type*} [Fintype α] [Nonempty α] (d : ℕ) :
+    PMF.uniformOfFintype (Fin (d + 1) → α) =
+      (PMF.uniformOfFintype α).bind fun a =>
+        (PMF.uniformOfFintype (Fin d → α)).map (Fin.cons a) := by
+  relabel_uniform (Fin.consEquiv fun _ : Fin (d + 1) => α)
 
 end Cslib.Probability.PMF

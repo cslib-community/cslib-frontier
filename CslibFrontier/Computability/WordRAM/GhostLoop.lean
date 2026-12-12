@@ -47,21 +47,8 @@ theorem ExecWithin.loop_potential_state {B : Basis} {r w : ℕ} {σ : Type*}
       ∃ s' y t, ExecWithin w body x y t ∧ I s' y ∧ t + 2 + μ s' ≤ μ s)
     {s : σ} {x : Data r} (hx : I s x) :
     ∃ s' y, ExecWithin w (.loop cond body) x y (μ s + 2) ∧
-      I s' y ∧ ¬cond.Holds y := by
-  have aux : ∀ n, ∀ s x, μ s ≤ n → I s x →
-      ∃ s' y, ExecWithin w (.loop cond body) x y (n + 2) ∧
-        I s' y ∧ ¬cond.Holds y := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro s x hμ hI
-      by_cases hc : cond.Holds x
-      · obtain ⟨s₁, y, t, hy, hIy, hpay⟩ := hbody s x hI hc
-        have hdec : μ s₁ < n := by omega
-        obtain ⟨s₂, z, hz, hIz, hexit⟩ := ih (μ s₁) hdec s₁ y le_rfl hIy
-        exact ⟨s₂, z, (ExecWithin.loop_iter hc hy hz).mono (by omega), hIz, hexit⟩
-      · exact ⟨s, x, (ExecWithin.loop_exit hc).mono (by omega), hI, hc⟩
-  exact aux (μ s) s x le_rfl hx
+      I s' y ∧ ¬cond.Holds y :=
+  Cslib.Program.ExecWithin.loop_potential_state (I := instructionSet w B r) I μ hbody hx
 
 /-- Native loop rule carrying explicit mathematical proof state. The body must execute the
 actual native code, preserve the relation and strictly decrease the proof-state measure. -/
@@ -71,14 +58,8 @@ theorem ExecWithin.loop_invariant_state {B : Basis} {r w T : ℕ} {σ : Type*}
       ∃ s' y, ExecWithin w body x y T ∧ I s' y ∧ μ s' < μ s)
     {s : σ} {x : Data r} (hx : I s x) :
     ∃ s' y, ExecWithin w (.loop cond body) x y (μ s * (T + 2) + 2) ∧
-      I s' y ∧ ¬cond.Holds y := by
-  apply ExecWithin.loop_potential_state I (fun s => μ s * (T + 2)) ?_ hx
-  intro s x hI hc
-  obtain ⟨s', y, he, hIy, hdec⟩ := hbody s x hI hc
-  refine ⟨s', y, T, he, hIy, ?_⟩
-  have hpay := Nat.mul_le_mul_right (T + 2) (show μ s' + 1 ≤ μ s by omega)
-  simp only [Nat.add_mul, Nat.one_mul] at hpay
-  omega
+      I s' y ∧ ¬cond.Holds y :=
+  Cslib.Program.ExecWithin.loop_invariant_state (I := instructionSet w B r) I μ hbody hx
 
 /-- Sum a state-dependent charge along a fixed semantic transition. -/
 def iterationSum {σ : Type*} (next : σ → σ) (charge : σ → ℕ) : ℕ → σ → ℕ

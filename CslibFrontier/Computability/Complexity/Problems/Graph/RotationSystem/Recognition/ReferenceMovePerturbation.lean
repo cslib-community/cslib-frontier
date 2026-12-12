@@ -160,7 +160,7 @@ private theorem exists_segment_piece_embedding {G : Graph} (D : PolygonalDrawing
       (vertex e.val true) (middle e))
     (hfrozen : ∀ e, frozen e → D.route e = Route.line (vertex e false) (vertex e true)) :
     ∃ trace : D.SegmentIndex ↪ SegmentPiece frozen middle,
-      (∀ i, pieceEdge (trace i) = i.1) ∧
+      (∀ i, pieceEdge (trace i) = i.edge) ∧
       ∀ i, (D.segmentStart i, D.segmentFinish i) = pieceEndpoints vertex (trace i) := by
   classical
   have endpoints_eq (r : Route) (i : Fin r.segments) (a b : ℂ)
@@ -183,18 +183,15 @@ private theorem exists_segment_piece_embedding {G : Graph} (D : PolygonalDrawing
       · exact ⟨.inr (.inl (f, false)), rfl, hi.symm, endpoints_eq _ i _ _ hval⟩
       · exact ⟨.inl ⟨f, j⟩, rfl, hi.symm, endpoints_eq _ i _ _ hval⟩
       · exact ⟨.inr (.inl (f, true)), rfl, hi.symm, endpoints_eq _ i _ _ hval⟩
-  choose source hsource using fun i : D.SegmentIndex => hexists i.1 i.2
+  choose source hsource using fun i : D.SegmentIndex => hexists i.edge i.segment
   refine ⟨⟨source, ?_⟩, fun i => (hsource i).1, fun i => (hsource i).2.2⟩
-  rintro ⟨e, i⟩ ⟨f, j⟩ h
-  have hedge : e = f :=
-    (hsource ⟨e, i⟩).1.symm.trans ((congrArg pieceEdge h).trans (hsource ⟨f, j⟩).1)
-  subst hedge
-  exact congrArg (Sigma.mk e) (Fin.ext
-    ((hsource ⟨e, i⟩).2.1.symm.trans ((congrArg pieceIndex h).trans (hsource ⟨e, j⟩).2.1)))
+  exact fun a b h => PolygonalDrawing.SegmentIndex.ext
+    ((hsource a).1.symm.trans ((congrArg pieceEdge h).trans (hsource b).1))
+    ((hsource a).2.1.symm.trans ((congrArg pieceIndex h).trans (hsource b).2.1))
 
 private abbrev isFrozen (I : FixedRotationInput)
     (e : Fin (subdivisionGraph I).edges.length) : Prop :=
-  ((frame I).segments.getD e.val ((0, 0), false)).frozen = true
+  ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true
 
 private noncomputable abbrev refPort (I : FixedRotationInput) (δ : ℝ)
     (d : Dart (subdivisionGraph I)) : ℂ :=
@@ -384,7 +381,7 @@ private structure PerturbedDrawing (I : FixedRotationInput) where
   hqMiss : ∀ e, ∀ v ∈ (subdivisionGraph I).vertices,
     (referenceDrawing I).vertex v ∉ (q e).support
   trace : D.SegmentIndex ↪ SegmentPiece (isFrozen I) q
-  htraceEdge : ∀ i, pieceEdge (trace i) = i.1
+  htraceEdge : ∀ i, pieceEdge (trace i) = i.edge
   htrace : ∀ i, (D.segmentStart i, D.segmentFinish i) =
     pieceEndpoints (fun e s => (referenceDrawing I).vertex (Dart.vertex (e, s))) (trace i)
   hinj : Function.Injective (middleBend q)
@@ -469,15 +466,15 @@ private theorem PerturbedDrawing.shared_ends_are_vertices {I : FixedRotationInpu
     (M : PerturbedDrawing I) : M.D.SharedSegmentEndsAreVertices := by
   intro i j hij s t hs ht he
   rw [M.hDvertex]
-  have eval_owned (idx : M.D.SegmentIndex) {u : ℝ} (hu : u ∈ ({0, 1} : Set ℝ)) :
-      M.pointOwned idx.1 ((M.D.route idx.1).eval idx.2 u) := by
-    rcases hu with rfl | rfl
-    · simpa only [Route.eval, AffineMap.lineMap_apply_zero] using M.point_owned idx.1 idx.2.castSucc
-    · simpa only [Route.eval, AffineMap.lineMap_apply_one] using M.point_owned idx.1 idx.2.succ
+  have eval_owned (s : M.D.SegmentIndex) {u : ℝ} (hu : u ∈ ({0, 1} : Set ℝ)) :
+      M.pointOwned s.edge ((M.D.route s.edge).eval s.segment u) := by
+    rcases s, hu with ⟨⟨e, k⟩, rfl | rfl⟩
+    · simpa only [Route.eval, AffineMap.lineMap_apply_zero] using M.point_owned e k.castSucc
+    · simpa only [Route.eval, AffineMap.lineMap_apply_one] using M.point_owned e k.succ
   have hportMem (e : {e // ¬ isFrozen I e}) (b : Bool) :
       (M.q e).endpoint b ∈ fixedPointsSet I M.q := by
     cases b <;> [exact .inl (.inr ⟨e, rfl⟩); exact .inr ⟨e, rfl⟩]
-  have hj : M.pointOwned j.1 ((M.D.route i.1).eval i.2 s) := he.symm ▸ eval_owned j ht
+  have hj : M.pointOwned j.edge ((M.D.route i.edge).eval i.segment s) := he.symm ▸ eval_owned j ht
   rcases eval_owned i hs with hv' | ⟨x, hx, hpx⟩ | ⟨x, hx, hpx⟩
   · exact hv'
   · rcases hj with hv' | ⟨y, hy, hpy⟩ | ⟨y, _, hpy⟩
@@ -626,7 +623,7 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     let E := Fin G.edges.length
-    let frozen (e : E) := ((frame I).segments.getD e.val ((0, 0), false)).frozen = true
+    let frozen (e : E) := ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true
     ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
       (∀ e, frozen e → D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
@@ -730,7 +727,7 @@ theorem exists_reference_drawing_with_move_intersectionParity {I : FixedRotation
     let ref := referenceDrawing I
     let E := Fin G.edges.length
     ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
-      (∀ e : E, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e : E, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
       D.HasRegularContacts ∧
@@ -804,7 +801,7 @@ private theorem exists_regular_independently_even_reference_drawing {I : FixedRo
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
-      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
       D.HasRegularContacts ∧
@@ -850,7 +847,7 @@ theorem exists_independently_even_reference_drawing {I : FixedRotationInput}
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     ∃ (D : PolygonalDrawing G) (r : RotationSystem G), D.vertex = ref.vertex ∧
-      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen = true →
         D.route e = ref.route e) ∧
       (∀ d, D.direction d = ref.direction d) ∧
       D.HasRegularContacts ∧ (∀ e, (D.route e).IsSimple) ∧ D.Realizes r ∧

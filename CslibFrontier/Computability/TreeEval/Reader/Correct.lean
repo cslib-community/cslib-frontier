@@ -347,14 +347,14 @@ theorem getElem?_encode_height_end : T.encode[ℓ + 1 + H]? = some false := by
 
 /-- The state while searching the prime. -/
 private abbrev primeCfg (ℓ H q d : ℕ) : ReadMachine.Cfg State :=
-  ⟨⟨ℓ, H, 0, ([], [], []), [], .ret, .prime q d⟩, []⟩
+  ⟨⟨ℓ, H, 0, ⟨[], [], []⟩, [], .ret, .prime q d⟩, []⟩
 
 /-- **The header**: after `ℓ + H + 2` steps the machine has read `ℓ` and `H` and starts the search
 for the prime at `2ℓ + 2`. -/
 private theorem run_header : machine.run T.encode (ℓ + 1 + (H + 1)) = primeCfg ℓ H
     (2 * ℓ + 2) 2 := by
   have h₁ : ∀ n ≤ ℓ, machine.run T.encode n =
-      ⟨⟨0, 0, 0, ([], [], []), [], .ret, .hdrLength n⟩, []⟩ := by
+      ⟨⟨0, 0, 0, ⟨[], [], []⟩, [], .ret, .hdrLength n⟩, []⟩ := by
     intro n hn
     induction n with
     | zero => rfl
@@ -363,7 +363,7 @@ private theorem run_header : machine.run T.encode (ℓ + 1 + (H + 1)) = primeCfg
       simp [ReadMachine.next, machine, step, addr, ReadMachine.readBit,
         List.getD_eq_getElem?_getD, getElem?_encode_lt_ell (T := T) (n := n) (by omega)]
   have h₂ : ∀ n ≤ H, machine.run T.encode (ℓ + 1 + n) =
-      ⟨⟨ℓ, 0, 0, ([], [], []), [], .ret, .hdrHeight n⟩, []⟩ := by
+      ⟨⟨ℓ, 0, 0, ⟨[], [], []⟩, [], .ret, .hdrHeight n⟩, []⟩ := by
     intro n hn
     induction n with
     | zero =>
@@ -380,7 +380,7 @@ private theorem run_header : machine.run T.encode (ℓ + 1 + (H + 1)) = primeCfg
 
 /-- The registers at the start: three registers of `ℓ` zeros. -/
 private abbrev zeroRegs (ℓ : ℕ) : Regs :=
-    (List.replicate ℓ 0, List.replicate ℓ 0, List.replicate ℓ 0)
+    ⟨List.replicate ℓ 0, List.replicate ℓ 0, List.replicate ℓ 0⟩
 
 /-- **Testing a candidate**: from divisor `d`, with no divisor in `[2, d)`, the machine finds that
 `q` is prime and starts the procedure with it, or that it is not and moves to `q + 1`. -/

@@ -45,8 +45,9 @@ execution.
 * `Exec.unique`: executions are deterministic.
 * `Exec.invariant`, `Exec.invariant_ops`: a property that every data instruction, or every one
   occurring in the program, preserves is preserved by executions.
-* `ExecWithin.loop_invariant`, `ExecWithin.loop_potential`, `ExecWithin.loopUntil_invariant`,
-  `ExecWithin.loopUntil_potential`: loop rules.
+* `ExecWithin.loop_potential_state`, `ExecWithin.loop_invariant_state`,
+  `ExecWithin.loop_invariant`, `ExecWithin.loop_potential`, `ExecWithin.loopUntil_invariant`,
+  `ExecWithin.loopUntil_potential`: loop rules, with and without explicit proof state.
 * `Exec.of_eval`: the interpreter only finds executions.
 
 ## References
@@ -312,42 +313,80 @@ theorem loopUntil_iter (ht : ¬I.Holds t x) (h₁ : ExecWithin I body x y T₁)
   let ⟨n, hn, he₂⟩ := h₂
   ⟨m + n + 2, by omega, .loopUntil_iter ht he₁ he₂⟩
 
-/-- **Loop rule, invariant and potential.** If the body leads every data `x` satisfying the
-invariant `P` and the test to data `y` satisfying `P`, within `T` instructions with
-`T + 2 + Φ y ≤ Φ x`, then from data satisfying `P` the loop ends within `Φ x + 2` instructions,
-in data satisfying `P` where the test fails. The two extra instructions of an iteration are the
-test and the jump back; the time of the body may differ between iterations, as long as the
-potential `Φ` pays for it. -/
+/-- **Loop rule, explicit proof state and potential.** If the body leads every `(s, x)` satisfying
+the invariant `P` and the test to `(s', y)` satisfying `P`, within `T` instructions with
+`T + 2 + Φ s' ≤ Φ s`, then from `(s, x)` satisfying `P` the loop ends within `Φ s + 2`
+instructions, in `(s', y)` satisfying `P` where the test fails. The two extra instructions of an
+iteration are the test and the jump back; the time of the body may differ between iterations, as
+long as the potential `Φ` pays for it. -/
+theorem loop_potential_state {σ : Type*} (P : σ → I.Data → Prop) (Φ : σ → ℕ)
+    (hbody : ∀ s x, P s x → I.Holds t x →
+      ∃ s' y T, ExecWithin I body x y T ∧ P s' y ∧ T + 2 + Φ s' ≤ Φ s)
+    {s : σ} (hx : P s x) :
+    ∃ s' y, ExecWithin I (.loop t body) x y (Φ s + 2) ∧ P s' y ∧ ¬I.Holds t y := by
+  induction s using (_root_.measure Φ).wf.induction generalizing x with
+  | h s ih =>
+    by_cases ht : I.Holds t x
+    · obtain ⟨s', y, T, hy, hPy, hΦ⟩ := hbody s x hx ht
+      obtain ⟨s₂, z, hz, hPz, htz⟩ := ih s' (show Φ s' < Φ s by omega) hPy
+      exact ⟨s₂, z, (loop_iter ht hy hz).mono (by omega), hPz, htz⟩
+    · exact ⟨s, x, (loop_exit ht).mono (by omega), hx, ht⟩
+
+/-- **Loop rule, invariant and potential.** Derived as the `I.Data`-state case of
+`loop_potential_state`: if the body leads every data `x` satisfying the invariant `P` and the test
+to data `y` satisfying `P`, within `T` instructions with `T + 2 + Φ y ≤ Φ x`, then from data
+satisfying `P` the loop ends within `Φ x + 2` instructions, in data satisfying `P` where the test
+fails. -/
 theorem loop_potential (P : I.Data → Prop) (Φ : I.Data → ℕ)
     (hbody : ∀ x, P x → I.Holds t x → ∃ y T, ExecWithin I body x y T ∧ P y ∧ T + 2 + Φ y ≤ Φ x)
     (hx : P x) : ∃ y, ExecWithin I (.loop t body) x y (Φ x + 2) ∧ P y ∧ ¬I.Holds t y := by
-  induction x using (_root_.measure Φ).wf.induction with
-  | h x ih =>
-    by_cases ht : I.Holds t x
-    · obtain ⟨y, T, hy, hPy, hΦ⟩ := hbody x hx ht
-      obtain ⟨z, hz, hPz, htz⟩ := ih y (show Φ y < Φ x by omega) hPy
-      exact ⟨z, (loop_iter ht hy hz).mono (by omega), hPz, htz⟩
-    · exact ⟨x, (loop_exit ht).mono (by omega), hx, ht⟩
+  obtain ⟨_, y, he, ⟨_, hPy⟩, hty⟩ :=
+    loop_potential_state (fun s x => s = x ∧ P x) Φ
+      (fun _ x ⟨hsx, hPx⟩ ht => by
+        subst hsx
+        obtain ⟨y, T, hy, hPy, hΦ⟩ := hbody _ hPx ht
+        exact ⟨y, y, T, hy, ⟨rfl, hPy⟩, hΦ⟩)
+      ⟨rfl, hx⟩
+  exact ⟨y, he, hPy, hty⟩
 
 /-- A measure that decreases at each iteration of at most `T` instructions is a potential. -/
-private theorem potential_of_measure {μ : I.Data → ℕ} {x y : I.Data} (T : ℕ) (hμ : μ y < μ x) :
+private theorem potential_of_measure {α : Type*} {μ : α → ℕ} {x y : α} (T : ℕ) (hμ : μ y < μ x) :
     T + 2 + μ y * (T + 2) ≤ μ x * (T + 2) := by
   have := Nat.mul_le_mul_right (T + 2) (Nat.succ_le_of_lt hμ)
   rw [Nat.succ_mul] at this
   omega
 
-/-- **Loop rule, invariant and measure.** If the body leads every data satisfying the invariant
-`P` and the test, within `T` instructions, to data satisfying `P` with a smaller measure `μ`,
-then from data satisfying `P` the loop ends within `μ x * (T + 2) + 2` instructions, in data
-satisfying `P` where the test fails. -/
+/-- **Loop rule, explicit proof state and measure.** If the body leads every `(s, x)` satisfying
+the invariant `P` and the test, within `T` instructions, to `(s', y)` satisfying `P` with a
+smaller measure `μ`, then from `(s, x)` satisfying `P` the loop ends within `μ s * (T + 2) + 2`
+instructions, in `(s', y)` satisfying `P` where the test fails. -/
+theorem loop_invariant_state {σ : Type*} (P : σ → I.Data → Prop) (μ : σ → ℕ) {T : ℕ}
+    (hbody : ∀ s x, P s x → I.Holds t x →
+      ∃ s' y, ExecWithin I body x y T ∧ P s' y ∧ μ s' < μ s)
+    {s : σ} (hx : P s x) :
+    ∃ s' y, ExecWithin I (.loop t body) x y (μ s * (T + 2) + 2) ∧ P s' y ∧ ¬I.Holds t y :=
+  loop_potential_state P (fun s => μ s * (T + 2))
+    (fun s x hx ht =>
+      let ⟨s', y, hy, hPy, hμ⟩ := hbody s x hx ht
+      ⟨s', y, T, hy, hPy, potential_of_measure T hμ⟩) hx
+
+/-- **Loop rule, invariant and measure.** Derived as the `I.Data`-state case of
+`loop_invariant_state`: if the body leads every data satisfying the invariant `P` and the test,
+within `T` instructions, to data satisfying `P` with a smaller measure `μ`, then from data
+satisfying `P` the loop ends within `μ x * (T + 2) + 2` instructions, in data satisfying `P` where
+the test fails. -/
 theorem loop_invariant (P : I.Data → Prop) (μ : I.Data → ℕ) {T : ℕ}
     (hbody : ∀ x, P x → I.Holds t x → ∃ y, ExecWithin I body x y T ∧ P y ∧ μ y < μ x)
     (hx : P x) :
-    ∃ y, ExecWithin I (.loop t body) x y (μ x * (T + 2) + 2) ∧ P y ∧ ¬I.Holds t y :=
-  loop_potential P (fun x => μ x * (T + 2))
-    (fun x hx ht =>
-      let ⟨y, hy, hPy, hμ⟩ := hbody x hx ht
-      ⟨y, T, hy, hPy, potential_of_measure T hμ⟩) hx
+    ∃ y, ExecWithin I (.loop t body) x y (μ x * (T + 2) + 2) ∧ P y ∧ ¬I.Holds t y := by
+  obtain ⟨_, y, he, ⟨_, hPy⟩, hty⟩ :=
+    loop_invariant_state (fun s x => s = x ∧ P x) μ
+      (fun _ x ⟨hsx, hPx⟩ ht => by
+        subst hsx
+        obtain ⟨y, hy, hPy, hμ⟩ := hbody _ hPx ht
+        exact ⟨y, y, hy, ⟨rfl, hPy⟩, hμ⟩)
+      ⟨rfl, hx⟩
+  exact ⟨y, he, hPy, hty⟩
 
 /-- **Until rule, invariant and potential.** If the body leads every data `x` satisfying the
 invariant `P` where the test fails to data `y` satisfying `P`, within `T` instructions with

@@ -100,7 +100,7 @@ uncensused), and the result dependency DAG falls back to the transitively reduce
 graph.
 
 Output goes to `tools/viz/_site/`: the pages, `search-index.json`, and per chart a PNG, a dark
-PNG, an SVG and a CSV (videos are MP4). Serve the directory or open any `.html` file directly.
+PNG, an SVG (when <= 250 KB) and a CSV (videos are MP4). Serve the directory or open any `.html` file directly.
 
 ## Trust and assurance badges
 

@@ -636,7 +636,7 @@ theorem query_eq_true_of_unfrozen_embedding {I : FixedRotationInput} (hI : Valid
     (subdivisionGraph_endpoints_declared hI)
     (referenceDrawing I).vertex (referenceDrawing_vertices_injective hI)
   refine query_eq_true_of_positioned_frozen_embedding hI E hE hV fun e he => False.elim ?_
-  simp only [frozenGraph, Segment.frozen] at hF he
+  simp only [frozenGraph] at hF
   exact List.not_mem_nil (hF ▸ List.mem_map_of_mem (List.mem_filter.mpr
     ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩))
 

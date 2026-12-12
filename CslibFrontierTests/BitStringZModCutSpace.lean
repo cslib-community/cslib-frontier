@@ -91,6 +91,21 @@ example :
   ⟨exists_isCompl_bool code4,
     exists_submodule_finrank_eq_bool code4 1 (by rw [finrank_and_dual_code4.1]; decide)⟩
 
+/-- `code4` and its `ZMod 2` image both have information rate `2 / 4 = 1 / 2`. -/
+example :
+    Code.rate (code4 : Set (BitString 4)) = 1 / 2 ∧
+      Code.rate ((Code.parityCheckCode (checkMat4.map bitEquiv.symm) :
+          Submodule (ZMod 2) (Fin 4 → ZMod 2)) : Set (Fin 4 → ZMod 2)) = 1 / 2 := by
+  have hι : 0 < Fintype.card (Fin 4) := by decide
+  have hdim : finrank (ZMod 2) (Code.parityCheckCode (checkMat4.map bitEquiv.symm)) = 2 := by
+    rw [← Code.submoduleZModIso_parityCheckCode, finrank_submoduleZModIso]
+    exact finrank_and_dual_code4.1
+  constructor
+  · rw [Code.rate_parityCheckCode_bool hι checkMat4, hdim, Fintype.card_fin]
+    norm_num
+  · rw [Code.rate_linearCode_eq_finrank_div_card hι, hdim, Fintype.card_fin]
+    norm_num
+
 example (Q : Matrix (Fin 3) (Fin 3) (ZMod 2)) (x : BitString 3) :
     quadForm Q x = bitEquiv (toZModSpace (Fin 3) x ⬝ᵥ Q *ᵥ toZModSpace (Fin 3) x) :=
   quadForm_eq_bitEquiv Q x
@@ -173,7 +188,8 @@ example :
     Multidigraph.toDigraph (Multidigraph.arcSrc sampleDigraph)
       (Multidigraph.arcTgt sampleDigraph) = sampleDigraph ∧
     Multidigraph.arcMatrix (Multidigraph.arcSrc sampleDigraph)
-      (Multidigraph.arcTgt sampleDigraph) ℤ = sampleDigraph.adjMatrix ℤ :=
+      (Multidigraph.arcTgt sampleDigraph) ℤ =
+        Cslib.ForMathlib.Digraph.adjMatrix ℤ sampleDigraph :=
   ⟨Multidigraph.toDigraph_arcSrc_arcTgt sampleDigraph,
     Multidigraph.arcMatrix_arcSrc_arcTgt ℤ sampleDigraph⟩
 

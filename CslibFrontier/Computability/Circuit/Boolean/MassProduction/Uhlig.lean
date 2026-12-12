@@ -8,18 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
-public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Layer
-public import Mathlib.Data.Nat.Log
-public import Mathlib.Order.Filter.AtTopBot.Basic
+public import CslibFrontier.Foundations.Data.BitString.Basic
+public import Mathlib.Order.Filter.AtTopBot.Defs
 import Cslib.Computability.Circuit.Boolean.Lupanov
 import Cslib.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import Mathlib.Algebra.BigOperators.Intervals
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
-import Mathlib.Data.ENat.Basic
+import Mathlib.Tactic.Linarith
 
 /-!
 # Uhlig's mass-production theorem
@@ -30,12 +30,21 @@ worst-case bound for a single copy: up to this many copies of any function fit w
 asymptotic single-copy ceiling `2 ^ n / n`. The theorem does not compare them with the complexity
 of the particular function.
 
-`d` layers of `Uhlig.complexity_directProduct_two_mul_le` with prefixes of `p` bits turn single
-copies on `m` inputs into `2 ^ d` copies on `d p + m` inputs, multiplying the size by
-`(2 ^ p + 1) ^ d` and adding at most `(2 ^ p + 1) ^ d d 2 ^ d` times the overhead of one pair
-(`complexity_directProduct_two_pow_le`). With `p = 2 log₂ n + 2` and Lupanov's synthesis on the
-remaining `m` inputs, the leading term is `(2 ^ p + 1) ^ d 2 ^ m / m = (1 + o(1)) 2 ^ n / n`,
-and every overhead is `2 ^ (o(n))`.
+This module develops the complete construction in four stages:
+
+1. **Uhlig's recovery code** (`Cslib.BitString.Uhlig`): stores bits `x 0, …, x (M - 1)` as adjacent
+   XOR sums (`code`) so that any two requests recover their bits from disjoint code segments
+   (`first`, `second`, `sum_first_code_route`, `sum_second_code_route`).
+2. **One layer** (`Cslib.Circuits.Boolean.MassProduction.Uhlig`): turns `t` copies of `2 ^ p + 1`
+   resource functions on `w` bits into `2 t` copies of `f` on `p + w` bits at overhead linear in `t`
+   (`Uhlig.complexity_directProduct_two_mul_le`).
+3. **Iterated layers and asymptotics**: `d` layers with prefixes of `2 log₂ n + 2` bits and
+   Lupanov's synthesis on the remaining `m` inputs yield Uhlig's theorem for circuit size
+   (`eventually_mul_complexity_directProduct_le`) and mass complexity
+   (`eventually_mul_massComplexity_le`).
+4. **Constant copies and table circuits**: specializing `IsUhligDepth` to constant depth yields
+   asymptotic bounds for any constant number `c` of copies and circuits reading a hard-wired table
+   at `c` computed addresses (`eventually_mul_complexity_table_le`).
 
 The statements are denominator-free: for every precision `P`, eventually
 `P * n * cost ≤ (P + 1) * 2 ^ n`. For `P > 0` this is `cost ≤ (1 + 1 / P) 2 ^ n / n`; the
@@ -46,10 +55,22 @@ constructor.
 
 ## Main definitions
 
+* `Cslib.BitString.Uhlig.code`, `Cslib.BitString.Uhlig.first`, `Cslib.BitString.Uhlig.second`:
+  Uhlig's adjacent-sum recovery code and disjoint request selectors.
+* `Cslib.Circuits.Boolean.MassProduction.Uhlig.restriction`,
+  `Cslib.Circuits.Boolean.MassProduction.Uhlig.resource`,
+  `Cslib.Circuits.Boolean.MassProduction.Uhlig.layerOverhead`: prefix restrictions, resource
+  functions, and per-pair overhead of one layer.
 * `Cslib.Circuits.Boolean.MassProduction.IsUhligDepth`: `d(n) log₂ n = o(n)`, discretely.
 
 ## Main results
 
+* `Cslib.BitString.Uhlig.sum_range_code`, `Cslib.BitString.Uhlig.sum_Ico_code`,
+  `Cslib.BitString.Uhlig.second_eq_false_of_first`,
+  `Cslib.BitString.Uhlig.sum_first_code_route`, `Cslib.BitString.Uhlig.sum_second_code_route`:
+  recovery and disjointness of Uhlig's code.
+* `Cslib.Circuits.Boolean.MassProduction.Uhlig.complexity_directProduct_two_mul_le`: one layer
+  doubles the copy count.
 * `Cslib.Circuits.Boolean.MassProduction.complexity_directProduct_two_pow_le`: the finite
   recursion.
 * `Cslib.Circuits.Boolean.MassProduction.mul_complexity_directProduct_le`: the finite theorem,
@@ -58,19 +79,309 @@ constructor.
   theorem for circuit size.
 * `Cslib.Circuits.Boolean.MassProduction.eventually_mul_massComplexity_le`: Uhlig's theorem for
   mass complexity.
+* `Cslib.Circuits.Boolean.MassProduction.isUhligDepth_const`,
+  `Cslib.Circuits.Boolean.MassProduction.eventually_mul_complexity_directProduct_le_of_le`,
+  `Cslib.Circuits.Boolean.MassProduction.complexity_table_le`,
+  `Cslib.Circuits.Boolean.MassProduction.eventually_mul_complexity_table_le`: constant-copy and
+  hard-wired table circuit bounds.
 
 ## References
 
 * [D. Uhlig, *Networks computing Boolean functions for multiple input values*][Uhlig1992].
 * [I. Wegener, *The Complexity of Boolean Functions*][Wegener1987], Theorem 10.2.3.
 * [O. B. Lupanov, *On a Method of Circuit Synthesis*][Lupanov1958], for single copies.
-* Simplifies MassProduction/UhligRecursion.lean, MassProduction/UhligParameters.lean,
+* Simplifies MassProduction/Uhlig.lean, MassProduction/UhligRoutingCircuit.lean,
+  MassProduction/UhligDecoder.lean, MassProduction/UhligLayer.lean,
+  MassProduction/UhligRecursion.lean, MassProduction/UhligParameters.lean,
   MassProduction/UhligAsymptoticBounds.lean, MassProduction/UhligTheorem.lean and
   MassProduction/LupanovSynthesis.lean in
   [S. Schlesinger, *Boolean circuit mass production formalization*][Schlesinger2026MassProduction].
 -/
 
 @[expose] public section
+
+/-! ### Uhlig's recovery code -/
+
+namespace Cslib.BitString.Uhlig
+
+open Finset
+
+/-- Uhlig's code of a bit sequence: position `0` holds `x 0` and position `j + 1` holds
+`x j ^^ x (j + 1)`. -/
+def code (x : ℕ → Bool) : ℕ → Bool
+  | 0 => x 0
+  | j + 1 => x j ^^ x (j + 1)
+
+/-- The code positions up to `a` sum to `x a`. -/
+theorem sum_range_code (x : ℕ → Bool) (a : ℕ) : ∑ j ∈ range (a + 1), code x j = x a := by
+  induction a with
+  | zero => simp [code]
+  | succ a ih =>
+    rw [sum_range_succ, ih, code]
+    cases x a <;> cases x (a + 1) <;> rfl
+
+/-- If `x M` vanishes, the code positions after `a`, up to `M`, also sum to `x a`. -/
+theorem sum_Ico_code {x : ℕ → Bool} {M a : ℕ} (hx : x M = false) (ha : a ≤ M) :
+    ∑ j ∈ Ico (a + 1) (M + 1), code x j = x a := by
+  have h := sum_range_add_sum_Ico (code x) (Nat.succ_le_succ ha)
+  rw [sum_range_code, sum_range_code, hx] at h
+  revert h
+  cases x a <;> cases ∑ j ∈ Ico (a + 1) (M + 1), code x j <;> decide
+
+/-- With requests `a` and `b`, the first request uses position `j` when the requests are in
+order and `j ≤ a`, or out of order and `a < j`. -/
+def first (a b j : ℕ) : Bool :=
+  decide (a ≤ b ↔ j ≤ a)
+
+/-- With requests `a` and `b`, the second request uses position `j` when the requests are in
+order and `b < j`, or out of order and `j ≤ b`. -/
+def second (a b j : ℕ) : Bool :=
+  decide (a ≤ b ↔ b < j)
+
+/-- No code position serves both requests, including when `a = b`. -/
+theorem second_eq_false_of_first {a b j : ℕ} (h : first a b j = true) : second a b j = false := by
+  simp only [first, second, decide_eq_true_eq, decide_eq_false_iff_not] at h ⊢
+  omega
+
+private theorem sum_and_eq_sum_filter (s : Finset ℕ) (c v : ℕ → Bool) :
+    ∑ j ∈ s, (c j && v j) = ∑ j ∈ s.filter (fun j => c j = true), v j := by
+  rw [sum_filter]
+  exact sum_congr rfl fun j _ => by cases c j <;> rfl
+
+/-- The first request recovers `x a` from its positions. The other index is arbitrary. -/
+theorem sum_first_code {x : ℕ → Bool} {M a : ℕ} (hx : x M = false) (ha : a < M) (b : ℕ) :
+    ∑ j ∈ range (M + 1), (first a b j && code x j) = x a := by
+  rw [sum_and_eq_sum_filter]
+  by_cases hab : a ≤ b
+  · rw [show (range (M + 1)).filter (fun j => first a b j = true) = range (a + 1) by
+      ext j; simp only [mem_filter, mem_range, first, decide_eq_true_eq]; omega]
+    exact sum_range_code x a
+  · rw [show (range (M + 1)).filter (fun j => first a b j = true) = Ico (a + 1) (M + 1) by
+      ext j; simp only [mem_filter, mem_range, mem_Ico, first, decide_eq_true_eq]; omega]
+    exact sum_Ico_code hx ha.le
+
+/-- The second request recovers `x b` from its positions. The other index is arbitrary. -/
+theorem sum_second_code {x : ℕ → Bool} {M b : ℕ} (hx : x M = false) (hb : b < M) (a : ℕ) :
+    ∑ j ∈ range (M + 1), (second a b j && code x j) = x b := by
+  rw [sum_and_eq_sum_filter]
+  by_cases hab : a ≤ b
+  · rw [show (range (M + 1)).filter (fun j => second a b j = true) = Ico (b + 1) (M + 1) by
+      ext j; simp only [mem_filter, mem_range, mem_Ico, second, decide_eq_true_eq]; omega]
+    exact sum_Ico_code hx hb.le
+  · rw [show (range (M + 1)).filter (fun j => second a b j = true) = range (b + 1) by
+      ext j; simp only [mem_filter, mem_range, second, decide_eq_true_eq]; omega]
+    exact sum_range_code x b
+
+/-- Route the first input `z` to the first request's positions and `z'` to all others. Then
+the first request recovers its bit of `z`. -/
+theorem sum_first_code_route {Z : Type*} {h : Z → ℕ → Bool} {M a : ℕ}
+    (hM : ∀ z, h z M = false) (ha : a < M) (b : ℕ) (z z' : Z) :
+    ∑ j ∈ range (M + 1), (first a b j && code (h (if first a b j then z else z')) j) =
+      h z a := by
+  rw [← sum_first_code (hM z) ha b]
+  exact sum_congr rfl fun j _ => by cases first a b j <;> rfl
+
+/-- With the same routing, the second request recovers its bit of `z'`. -/
+theorem sum_second_code_route {Z : Type*} {h : Z → ℕ → Bool} {M b : ℕ}
+    (hM : ∀ z, h z M = false) (hb : b < M) (a : ℕ) (z z' : Z) :
+    ∑ j ∈ range (M + 1), (second a b j && code (h (if first a b j then z else z')) j) =
+      h z' b := by
+  rw [← sum_second_code (hM z') hb a]
+  refine sum_congr rfl fun j _ => ?_
+  cases hf : first a b j
+  · rfl
+  · simp [second_eq_false_of_first hf]
+
+end Cslib.BitString.Uhlig
+
+/-! ### One layer of Uhlig's construction -/
+
+namespace Cslib.Circuits.Boolean.MassProduction.Uhlig
+
+open Finset BitString.Uhlig
+
+variable {p w t : ℕ}
+
+/-- The restriction of `f` to prefix number `a`, as a function of the suffix `z`. It is false
+when `a` numbers no prefix. -/
+def restriction (f : BooleanFunction (p + w)) (z : BitString w) (a : ℕ) : Bool :=
+  if h : a < 2 ^ p then f (Fin.append ((BitString.equivFin p).symm ⟨a, h⟩) z) else false
+
+/-- Resource `j` of Uhlig's construction: position `j` of the code of the restrictions. -/
+def resource (f : BooleanFunction (p + w)) (j : ℕ) : BooleanFunction w :=
+  fun z => code (restriction f z) j
+
+/-- At index `2 ^ p`, out of range of `p`-bit prefixes, `restriction f z (2 ^ p)` is `false`. -/
+@[simp] theorem restriction_two_pow (f : BooleanFunction (p + w)) (z : BitString w) :
+    restriction f z (2 ^ p) = false := by
+  simp [restriction]
+
+/-- Restricting to the number of the actual prefix evaluates `f`. -/
+theorem restriction_equivFin (f : BooleanFunction (p + w)) (x : BitString (p + w)) :
+    restriction f (x ∘ Fin.natAdd p) (BitString.equivFin p (x ∘ Fin.castAdd w)) = f x := by
+  simp only [restriction, Fin.is_lt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
+  exact congrArg f Fin.append_castAdd_natAdd
+
+/-- The number of the prefix of copy `c`. -/
+def rank {k : ℕ} (x : BitString (k * (p + w))) (c : Fin k) : ℕ :=
+  BitString.equivFin p (BitString.block x c ∘ Fin.castAdd w)
+
+/-- Copy `s` of pair `i`: pair `i` consists of copies `i` and `t + i`. -/
+abbrev pairCopy (s : Fin 2) (i : Fin t) : Fin (2 * t) :=
+  finProdFinEquiv (s, i)
+
+/-- The prefix wires of both copies of pair `i`. -/
+def pairWires (i : Fin t) : Fin (p + p) → Fin (2 * t * (p + w)) :=
+  Fin.append (fun a => finProdFinEquiv (pairCopy 0 i, Fin.castAdd w a))
+    (fun a => finProdFinEquiv (pairCopy 1 i, Fin.castAdd w a))
+
+/-- Whether copy `s` of a pair uses code position `j`, read from the pair's two prefixes. -/
+def pairSelect (s : Fin 2) (j : ℕ) (q : BitString (p + p)) : Bool :=
+  ![first, second] s (BitString.equivFin p (q ∘ Fin.castAdd p))
+    (BitString.equivFin p (q ∘ Fin.natAdd p)) j
+
+/-- Composing `pairSelect` with `pairWires i` selects code positions from the prefix ranks of the
+two copies in pair `i`. -/
+theorem pairSelect_comp_pairWires (s : Fin 2) (j : ℕ) (i : Fin t)
+    (x : BitString (2 * t * (p + w))) :
+    pairSelect s j (x ∘ pairWires i) =
+      ![first, second] s (rank x (pairCopy 0 i)) (rank x (pairCopy 1 i)) j := by
+  have h0 : (x ∘ pairWires i) ∘ Fin.castAdd p =
+      BitString.block x (pairCopy 0 i) ∘ Fin.castAdd w := by
+    funext a
+    simp only [pairWires, BitString.block, Function.comp_apply, Fin.append_left]
+  have h1 : (x ∘ pairWires i) ∘ Fin.natAdd p =
+      BitString.block x (pairCopy 1 i) ∘ Fin.castAdd w := by
+    funext a
+    simp only [pairWires, BitString.block, Function.comp_apply, Fin.append_right]
+  simp only [pairSelect, rank, h0, h1]
+
+/-- The suffix bit `k` routed to resource `j` from pair `i`. -/
+def routedBit (j : ℕ) (i : Fin t) (k : Fin w) (x : BitString (2 * t * (p + w))) : Bool :=
+  if first (rank x (pairCopy 0 i)) (rank x (pairCopy 1 i)) j then
+    x (finProdFinEquiv (pairCopy 0 i, Fin.natAdd p k))
+  else x (finProdFinEquiv (pairCopy 1 i, Fin.natAdd p k))
+
+/-- The gate budget of one disjunctive normal form over the two prefixes of a pair. -/
+abbrev selectorCost (p : ℕ) : ℕ :=
+  2 ^ (p + p) * (2 * (p + p) + 2) + 1
+
+/-- The gates spent on each pair, besides the resource circuits. -/
+def layerOverhead (p w : ℕ) : ℕ :=
+  (2 ^ p + 1) * (w * (2 * selectorCost p + 4) + 2 * (selectorCost p + 5)) + 2
+
+private theorem synthesis_routedBit (j : ℕ) (i : Fin t) (k : Fin w) :
+    Synthesis interpretation (inputs (2 * t * (p + w))) {routedBit j i k}
+      (2 * selectorCost p + 4) := by
+  have hφ := Synthesis.selected (pairWires (p := p) (w := w) i) (pairSelect 0 j)
+  have hy (s : Fin 2) : Synthesis interpretation (inputs (2 * t * (p + w)))
+      {fun x => x (finProdFinEquiv (pairCopy s i, Fin.natAdd p k))} 0 :=
+    Synthesis.of_mem ⟨_, rfl⟩
+  refine ((hφ.and (hy 0)).or (hφ.not.and (hy 1))).congr_iff (fun x => ?_) |>.mono
+    Set.Subset.rfl Set.Subset.rfl (by unfold selectorCost; omega)
+  simp only [routedBit, pairSelect_comp_pairWires, Matrix.cons_val_zero]
+  by_cases h : first (rank x (pairCopy 0 i)) (rank x (pairCopy 1 i)) j = true <;> simp [h]
+
+/-- The decoded output of copy `s` of pair `i`, reading the bank outputs after the inputs. -/
+def decoded (s : Fin 2) (i : Fin t) (y : BitString (2 * t * (p + w) + (2 ^ p + 1) * t)) :
+    Bool :=
+  ∑ j : Fin (2 ^ p + 1), (pairSelect s j (y ∘ Fin.castAdd _ ∘ pairWires i) &&
+    y (Fin.natAdd _ (finProdFinEquiv (j, i))))
+
+private theorem synthesis_decoded (s : Fin 2) (i : Fin t) :
+    Synthesis interpretation (inputs (2 * t * (p + w) + (2 ^ p + 1) * t)) {decoded s i}
+      ((2 ^ p + 1) * (selectorCost p + 5) + 1) := by
+  refine (Synthesis.sum (s := inputs (2 * t * (p + w) + (2 ^ p + 1) * t)) univ
+    (fun (j : Fin (2 ^ p + 1)) y => pairSelect s j (y ∘ Fin.castAdd _ ∘ pairWires i) &&
+      y (Fin.natAdd _ (finProdFinEquiv (j, i)))) (fun _ => selectorCost p + 1)
+    fun j _ => (Synthesis.selected _ _).and (Synthesis.of_mem ⟨_, rfl⟩)).mono
+    Set.Subset.rfl Set.Subset.rfl (by simp)
+
+/-- If the decoder reads the inputs and, for every resource, its value on the routed
+suffixes of pair `i`, then copy `s` of pair `i` decodes to `f` on that copy's input. -/
+theorem decoded_eq (f : BooleanFunction (p + w)) (s : Fin 2) (i : Fin t)
+    (x : BitString (2 * t * (p + w))) (y : BitString (2 * t * (p + w) + (2 ^ p + 1) * t))
+    (hx : y ∘ Fin.castAdd _ = x)
+    (hy : ∀ j : Fin (2 ^ p + 1), y (Fin.natAdd _ (finProdFinEquiv (j, i))) =
+      resource f j (if first (rank x (pairCopy 0 i)) (rank x (pairCopy 1 i)) j then
+        BitString.block x (pairCopy 0 i) ∘ Fin.natAdd p
+      else BitString.block x (pairCopy 1 i) ∘ Fin.natAdd p)) :
+    decoded s i y = f (BitString.block x (pairCopy s i)) := by
+  have hrank (c : Fin (2 * t)) : rank x c < 2 ^ p := Fin.is_lt _
+  simp only [decoded] at hy ⊢
+  rw [← Function.comp_assoc, hx]
+  simp only [pairSelect_comp_pairWires, hy, resource]
+  rw [Fin.sum_univ_eq_sum_range fun j => ![first, second] s (rank x (pairCopy 0 i))
+    (rank x (pairCopy 1 i)) j && code (restriction f (if first (rank x (pairCopy 0 i))
+      (rank x (pairCopy 1 i)) j then BitString.block x (pairCopy 0 i) ∘ Fin.natAdd p
+    else BitString.block x (pairCopy 1 i) ∘ Fin.natAdd p)) j]
+  match s with
+  | 0 =>
+    rw [Matrix.cons_val_zero, sum_first_code_route (restriction_two_pow f) (hrank _)]
+    exact restriction_equivFin f _
+  | 1 =>
+    change ∑ j ∈ range _, (second _ _ j && _) = _
+    rw [sum_second_code_route (restriction_two_pow f) (hrank _)]
+    exact restriction_equivFin f _
+
+/-- **One layer of Uhlig's construction.** If every function on `w` inputs has `t`
+independent copies of size at most `B`, then every function on `p + w` inputs has `2 t`
+independent copies of size at most `(2 ^ p + 1) * B + t * layerOverhead p w`. -/
+theorem complexity_directProduct_two_mul_le {B : ℕ}
+    (hB : ∀ g : BooleanFunction w, complexity interpretation (directProduct g t) ≤ B)
+    (f : BooleanFunction (p + w)) :
+    complexity interpretation (directProduct f (2 * t)) ≤
+      (2 ^ p + 1) * B + t * layerOverhead p w := by
+  -- The front passes the inputs through and routes suffixes to the resource bank.
+  let front : Fin (2 * t * (p + w) + (2 ^ p + 1) * (t * w)) →
+      BooleanFunction (2 * t * (p + w)) :=
+    Fin.append (fun l x => x l) fun q x =>
+      routedBit (finProdFinEquiv.symm q).1 (finProdFinEquiv.symm (finProdFinEquiv.symm q).2).1
+        (finProdFinEquiv.symm (finProdFinEquiv.symm q).2).2 x
+  obtain ⟨cFront, hcFront, hsFront⟩ := Synthesis.exists_circuit_outputs
+    (Synthesis.family front (Fin.append (fun _ => 0) fun _ => 2 * selectorCost p + 4)
+      (Fin.addCases (fun l => by
+          simpa [front] using Synthesis.of_mem (I := interpretation)
+            (s := inputs (2 * t * (p + w))) (f := fun x => x l) ⟨l, rfl⟩)
+        fun q => by simpa [front] using synthesis_routedBit _ _ _))
+  -- The bank evaluates `t` copies of every resource.
+  choose bank hbank hsBank using fun j : Fin (2 ^ p + 1) =>
+    complexity_le_iff.mp (hB (resource f j))
+  -- The decoder sums each copy's resources.
+  obtain ⟨cDec, hcDec, hsDec⟩ := Synthesis.exists_circuit_outputs
+    (Synthesis.family (fun c => decoded (finProdFinEquiv.symm c).1 (finProdFinEquiv.symm c).2)
+      (fun _ => (2 ^ p + 1) * (selectorCost p + 5) + 1) fun c => synthesis_decoded _ _)
+  let layer := cDec.comp
+    (((Circuit.id signature _).parallel (Circuit.parallelFamily bank)).comp cFront)
+  refine complexity_le_iff.mpr ⟨layer, fun x => ?_, ?_⟩
+  · have hfront : cFront.eval interpretation x = Fin.append x fun q =>
+        routedBit (finProdFinEquiv.symm q).1 (finProdFinEquiv.symm (finProdFinEquiv.symm q).2).1
+          (finProdFinEquiv.symm (finProdFinEquiv.symm q).2).2 x := by
+      rw [hcFront x]
+      funext l
+      refine Fin.addCases (fun l => ?_) (fun q => ?_) l <;> simp [front]
+    funext c
+    obtain ⟨⟨s, i⟩, rfl⟩ := finProdFinEquiv.surjective c
+    simp only [layer, Circuit.eval_comp, hcDec _, hfront, Circuit.eval_parallel,
+      Fin.append_comp_castAdd, Fin.append_comp_natAdd, Circuit.eval_wiring, Function.comp_id,
+      Equiv.symm_apply_apply]
+    refine decoded_eq f s i x _ (by simp) fun j => ?_
+    rw [Fin.append_right, Circuit.eval_parallelFamily_apply, hbank j]
+    simp only [directProduct, resource]
+    congr 2 with k : 1
+    simp only [BitString.block, Equiv.symm_apply_apply, routedBit]
+    split <;> rfl
+  · have hbankSize : ∑ j, (bank j).size ≤ (2 ^ p + 1) * B := by
+      simpa using Finset.sum_le_sum fun j (_ : j ∈ univ) => hsBank j
+    simp only [Fin.sum_univ_add, Fin.append_left, Fin.append_right, sum_const, card_univ,
+      Fintype.card_fin, smul_eq_mul, mul_zero, zero_add] at hsFront hsDec
+    simp only [layer, Circuit.size_comp, Circuit.size_parallel, Circuit.size_parallelFamily,
+      Circuit.size_wiring, zero_add]
+    refine (Nat.add_le_add (Nat.add_le_add hsFront hbankSize) hsDec).trans (le_of_eq ?_)
+    unfold layerOverhead
+    ring
+
+end Cslib.Circuits.Boolean.MassProduction.Uhlig
 
 namespace Cslib.Circuits.Boolean.MassProduction
 
@@ -306,5 +617,62 @@ theorem eventually_mul_massComplexity_le {depth : ℕ → ℕ} (hdepth : IsUhlig
         mul_le_mul_of_nonneg_left massComplexity_le_complexity zero_le
     _ = ((P * n * complexity interpretation (directProduct f k) : ℕ) : ℕ∞) := by push_cast; ring
     _ ≤ ((P + 1) * 2 ^ n : ℕ) := by exact_mod_cast h f k hk
+
+
+/-! ### Constant copies and table circuits -/
+
+/-- A constant depth satisfies Uhlig's depth condition `d(n) log₂ n = o(n)`. -/
+theorem isUhligDepth_const (d : ℕ) : IsUhligDepth fun _ => d := fun c => by
+  simpa only [mul_assoc] using Nat.eventually_mul_log_le (c * d) one_lt_two
+
+/-- **Uhlig's theorem for a constant number of copies.** For every precision `P` and copy bound
+`c`, eventually every function `F` on `L` inputs has `k ≤ c` independent copies of size `s` with
+`P * L * s ≤ (P + 1) * 2 ^ L`: for `P > 0`, at most `(1 + 1 / P) 2 ^ L / L`.
+
+The threshold `L₀` beyond which this holds is existential (it comes from Lupanov's bound); a
+client that needs it as a number obtains it with `Filter.eventually_atTop`. -/
+theorem eventually_mul_complexity_directProduct_le_of_le (P c : ℕ) :
+    ∀ᶠ L in atTop, ∀ (F : BooleanFunction L) (k : ℕ), k ≤ c →
+      P * L * complexity interpretation (directProduct F k) ≤ (P + 1) * 2 ^ L := by
+  filter_upwards [eventually_mul_complexity_directProduct_le (isUhligDepth_const c) P]
+    with L hL F k hk
+  exact hL F k (hk.trans Nat.lt_two_pow_self.le)
+
+/-- **Table circuits.** Reading a table `F` on `L` inputs at `c` addresses computed from the input
+`x`, and combining `x` with the `c` table values by `G`, costs at most the complexity of the
+addresses, plus that of `c` copies of `F`, plus that of `G`. -/
+theorem complexity_table_le {n L c p : ℕ} (F : BooleanFunction L)
+    (addr : (Fin n → Bool) → Fin (c * L) → Bool) (G : (Fin (n + c) → Bool) → Fin p → Bool) :
+    complexity interpretation (fun x => G (Fin.append x (directProduct F c (addr x)))) ≤
+      complexity interpretation addr + complexity interpretation (directProduct F c) +
+        complexity interpretation G := by
+  refine (complexity_comp_append_le (fun x => directProduct F c (addr x)) G).trans ?_
+  gcongr
+  exact complexity_comp_le addr (directProduct F c)
+
+/-- **Table circuits, eventually.** For every precision `P` and constant copy count `c`,
+eventually in `L`, reading any table `F` on `L` inputs at `c` computed addresses and combining the
+input with the values costs at most `(1 + 1 / P) 2 ^ L / L` gates plus the cost of the addresses
+and of the combining map: `P * L * s ≤ (P + 1) * 2 ^ L + P * L * (s_addr + s_G)`.
+
+The threshold `L₀` beyond which this holds is existential, as in
+`eventually_mul_complexity_directProduct_le_of_le`; a client obtains it with
+`Filter.eventually_atTop`. -/
+theorem eventually_mul_complexity_table_le (P c : ℕ) :
+    ∀ᶠ L in atTop, ∀ {n p : ℕ} (F : BooleanFunction L)
+      (addr : (Fin n → Bool) → Fin (c * L) → Bool) (G : (Fin (n + c) → Bool) → Fin p → Bool),
+      P * L * complexity interpretation
+          (fun x => G (Fin.append x (directProduct F c (addr x)))) ≤
+        (P + 1) * 2 ^ L +
+          P * L * (complexity interpretation addr + complexity interpretation G) := by
+  filter_upwards [eventually_mul_complexity_directProduct_le_of_le P c] with L hL n p F addr G
+  have h := Nat.mul_le_mul_left (P * L) (complexity_table_le F addr G)
+  have hF := hL F c le_rfl
+  calc _ ≤ P * L * (complexity interpretation addr +
+        complexity interpretation (directProduct F c) + complexity interpretation G) := h
+    _ = P * L * complexity interpretation (directProduct F c) +
+        P * L * (complexity interpretation addr + complexity interpretation G) := by ring
+    _ ≤ _ := Nat.add_le_add_right hF _
+
 
 end Cslib.Circuits.Boolean.MassProduction

@@ -7,10 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -76,6 +78,8 @@ across sessions leaves this model).
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.fcrs`: single-session ideal functionality $\mathcal{F}_{\mathrm{crs}}$.
+* `Cslib.Crypto.Protocols.UC.evalFcrs`: closed PMF evaluator for party-port programs against
+  `corruptRouter C ((fcrs n sample).toProtocol κ C)` at a fixed CRS.
 * `Cslib.Crypto.Protocols.UC.crsIOPort`, `Cslib.Crypto.Protocols.UC.crsPartyPort`,
   `Cslib.Crypto.Protocols.UC.crsBackPort`: word-port presentations of `fcrs` using `Decoder.unit`.
 
@@ -88,6 +92,10 @@ across sessions leaves this model).
 * `Cslib.Crypto.Protocols.UC.fcrs_repliesFitOn`: reachable reply-length bound (`B + 2`) for
   `corruptRouter` around `fcrs.toProtocol` when every CRS in `(sample κ).eval.support` fits in
   `B` bits.
+* `Cslib.Crypto.Protocols.UC.evalFcrs_pure`, `evalFcrs_bind`, `evalFcrs_map`, `evalFcrs_sample`,
+  `evalFcrs_query_of_notMem`, `closeEval_corruptRouter_compose_fcrs_inl_of_notMem`,
+  `closeEval_corruptRouter_compose_fcrs_net`, `closeEval_corruptRouter_compose_fcrs_sub`: generic
+  `fcrs`-hybrid evaluation and `corruptRouter` single-step reduction lemmas.
 
 ## References
 
@@ -270,5 +278,98 @@ theorem fcrs_repliesFitOn {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List 
         (WordPort.sum (crsPartyPort n dec) (crsBackPort dec)))
       b (B + 2) oracle prog crs s :=
   fcrs_repliesFitOn_of_le dec sample κ C b oracle prog (hB crs hcrs) s
+
+/-! ### Generic `fcrs`-hybrid evaluation and `corruptRouter` step reductions -/
+
+/-- Closed PMF evaluator running a party-port program `p` against
+`corruptRouter C ((fcrs n sample).toProtocol κ C)` from fixed CRS `crs`. -/
+noncomputable def evalFcrs {n : ℕ} {CRS α : Type} (sample : ℕ → ProbComp CRS) (κ : ℕ)
+    (C : Finset (Fin n)) (p : ProbOracleComp (partySpec n Unit CRS) α) (crs : CRS) :
+    PMF (α × CRS) :=
+  Machine.closeEval
+    ((corruptRouter C ((fcrs n sample).toProtocol κ C)).runFrom (liftParty p) crs)
+
+/-- Pure evaluation law for `evalFcrs`. -/
+theorem evalFcrs_pure {n : ℕ} {CRS α : Type} (sample : ℕ → ProbComp CRS) (κ : ℕ)
+    (C : Finset (Fin n)) (a : α) (crs : CRS) :
+    evalFcrs sample κ C (pure a) crs = PMF.pure (a, crs) := by
+  uc_norm [evalFcrs]
+
+/-- Sequencing evaluation law for `evalFcrs`. -/
+theorem evalFcrs_bind {n : ℕ} {CRS α β : Type} (sample : ℕ → ProbComp CRS) (κ : ℕ)
+    (C : Finset (Fin n)) (p : ProbOracleComp (partySpec n Unit CRS) α)
+    (k : α → ProbOracleComp (partySpec n Unit CRS) β) (crs : CRS) :
+    evalFcrs sample κ C (p >>= k) crs =
+      (evalFcrs sample κ C p crs).bind fun x => evalFcrs sample κ C (k x.1) x.2 := by
+  uc_norm [evalFcrs]
+
+/-- `evalFcrs` commutes with postprocessing on its output pair. -/
+theorem evalFcrs_map {n : ℕ} {CRS α β : Type} (sample : ℕ → ProbComp CRS) (κ : ℕ)
+    (C : Finset (Fin n)) (f : α → β) (p : ProbOracleComp (partySpec n Unit CRS) α) (crs : CRS) :
+    evalFcrs sample κ C (f <$> p) crs =
+      (evalFcrs sample κ C p crs).map (Prod.map f _root_.id) := by
+  uc_norm [evalFcrs]
+
+/-- Private-coin sampling law for `evalFcrs`. -/
+theorem evalFcrs_sample {n : ℕ} {CRS α : Type} (sample : ℕ → ProbComp CRS) (κ : ℕ)
+    (C : Finset (Fin n)) (sp : ProbComp α) (crs : CRS) :
+    evalFcrs sample κ C (ProbOracleComp.sample sp) crs = sp.eval.map (·, crs) := by
+  uc_norm [evalFcrs]
+
+/-- Honest-party CRS query law for `evalFcrs`. -/
+theorem evalFcrs_query_of_notMem {n : ℕ} {CRS : Type} (sample : ℕ → ProbComp CRS) (κ : ℕ)
+    {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) (crs : CRS) :
+    evalFcrs sample κ C (ProbOracleComp.query (spec := partySpec n Unit CRS) (i, ())) crs =
+      PMF.pure (some crs, crs) := by
+  uc_norm [evalFcrs, queryParty, corruptRouter_handle_inl_of_notMem _ _ hi, fcrs,
+    IdealFunctionality.toProtocol, StateT.run]
+
+/-- Single-step reduction of an honest party input (`i ∉ C`) on a hybrid protocol composed with
+`fcrs`. -/
+theorem closeEval_corruptRouter_compose_fcrs_inl_of_notMem
+    {n : ℕ} {In Out NetQ NetR CRS : Type}
+    (H : HybridProtocol n In Out NetQ NetR Unit CRS) (sample : ℕ → ProbComp CRS)
+    (κ : ℕ) {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) (x : In)
+    (st : (H κ C).State) (crs : CRS) :
+    Machine.closeEval (((corruptRouter C (compose H (fcrs n sample).toProtocol κ C)).handle
+        (.inl (i, x))).run (st, crs)) =
+      (evalFcrs sample κ C (((H κ C).handle (.inl (i, x))).run st) crs).map
+        fun ((r, st'), crs') => (r, ((st', crs') : (H κ C).State × CRS)) := by
+  rw [corruptRouter_handle_inl_of_notMem _ _ hi]
+  exact Machine.closeEval_comp_handle (hybridWrap (H κ C))
+    (corruptRouter C ((fcrs n sample).toProtocol κ C)) (.inl (i, x)) st crs
+
+/-- Single-step reduction of an outer network query on a hybrid protocol composed with `fcrs`. -/
+theorem closeEval_corruptRouter_compose_fcrs_net
+    {n : ℕ} {In Out NetQ NetR CRS : Type}
+    (H : HybridProtocol n In Out NetQ NetR Unit CRS) (sample : ℕ → ProbComp CRS)
+    (κ : ℕ) (C : Finset (Fin n)) (nq : NetQ) (st : (H κ C).State) (crs : CRS) :
+    Machine.closeEval (((corruptRouter C (compose H (fcrs n sample).toProtocol κ C)).handle
+        (.inr (.inr (.inl nq)))).run (st, crs)) =
+      (evalFcrs sample κ C (((H κ C).handle (.inr nq)).run st) crs).map
+        fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : (H κ C).State × CRS)) := by
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [compose, Machine.comp, hybridWrap, evalFcrs]
+  uc_norm [StateT.run]
+
+/-- Single-step reduction of a subroutine `fcrs` query on a hybrid protocol composed with `fcrs`. -/
+theorem closeEval_corruptRouter_compose_fcrs_sub
+    {n : ℕ} {In Out NetQ NetR CRS : Type}
+    (H : HybridProtocol n In Out NetQ NetR Unit CRS) (sample : ℕ → ProbComp CRS)
+    (κ : ℕ) (C : Finset (Fin n)) (cq : RoutedNetQ n Unit Unit)
+    (st : (H κ C).State) (crs : CRS) :
+    Machine.closeEval (((corruptRouter C (compose H (fcrs n sample).toProtocol κ C)).handle
+        (.inr (.inr (.inr cq)))).run (st, crs)) =
+      PMF.pure (.inr (.inr (match cq with
+        | .inl (i, ()) => .inl (if i ∈ C then some crs else none)
+        | .inr () => .inr crs)), ((st, crs) : (H κ C).State × CRS)) := by
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [compose, Machine.comp, hybridWrap]
+  rcases cq with ⟨i, ⟨⟩⟩ | ⟨⟩
+  · by_cases hi : i ∈ C <;>
+      · uc_norm [corruptRouter, routeNet, fcrs, IdealFunctionality.toProtocol, hi, ↓reduceIte]
+        uc_norm [StateT.run]
+  · uc_norm [corruptRouter, routeNet, fcrs, IdealFunctionality.toProtocol]
+    uc_norm [StateT.run]
 
 end Cslib.Crypto.Protocols.UC

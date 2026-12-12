@@ -29,9 +29,11 @@ the constructor is the last), followed by the fields, all but the last one frame
 are total: every word decodes to some value.
 
 This is a presentation layer only. It is used by the polynomial-time certificate of the simulator
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Certificates.lean`. The statement
-that `sigProtocol` realizes `fsig` for an unforgeable scheme and its converse are not proved here;
-they are tracked in #6043, #5293 and #8377.
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Certificates.lean`. The
+computational realization (`sig_emulatesOn`, `sig_dummy_witness`) and EUF-CMA converse
+(`eufCma_of_emulatesOn`) are proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean` and
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`.
 
 ## Main definitions
 

@@ -70,8 +70,6 @@ STEPS = (
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
     Step("Encoding readability ratchet (changed modules)",
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
-    Step("Projection chain ratchet (changed modules)",
-         ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
     Step("Hardness assumptions locator ratchet",
          ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
@@ -118,6 +116,8 @@ STEPS = (
          ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
     Step("Dead code (changed files)",
          ('python3 -B scripts/frontier_lint.py dead-code --base "$BASE"',)),
+    Step("Projection chain ratchet (changed modules)",
+         ('python3 -B scripts/frontier_lint.py projections --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
@@ -212,6 +212,8 @@ CI_ONLY = {
         "merge groups only; fails the job when the ancestor handoff step exits 125",
     "Restore PR base merge-group build outputs":
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
+    "Recover a cold PR from the main publication":
+        "optional GitHub Actions publication on a hosted PR after the remote cache missed",
     "Restore build outputs from the remote cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":

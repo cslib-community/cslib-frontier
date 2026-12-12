@@ -8,23 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
-import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Succinct Dictionary Bucket Search and Query in `Memory.Prog` via `realize`
 
-This module implements Phase 2 overflow search (`resolveOvfStepProg`, `ovfStepProg`,
-`ovfLoopProg`, `searchOverflowProg`), the combined two-phase bucket search (`searchBucketProg`),
-and the dictionary lookup body (`queryBodyProg`) in the `Memory.Prog` monad, certifying each via
-`Realizes .exact` and the `realize` tactic.
+This module implements Phase 2 overflow search (`ovfStepProg`, `ovfLoopProg`, `searchOverflowProg`,
+built on `gmResolveOvfStepProg` and `gmInitOvfSearchProg` from `SuccinctGmOps`), the combined
+two-phase bucket search (`searchBucketProg`), and the dictionary lookup body (`queryBodyProg`) in
+the `Memory.Prog` monad, certifying each via `Realizes .exact` and the `realize` tactic.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.Succinct.resolveOvfStepProg`: single-step overflow slot
-  resolver advancing along `slabAbove` across slab boundaries.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.ovfStepProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.ovfLoopProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.searchOverflowProg`: Phase 2 overflow scan over
@@ -57,297 +52,16 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
-/-! ## Section 1: Overflow Slot Resolution (`resolveOvfStepProg`) -/
-
-/-- Arithmetic helper: when `(K - 1) - j % K = 0` (`0 < K`), `(j + 1) / K = j / K + 1` and
-`(j / K + 1) * K = j + 1`. -/
-private theorem div_succ_of_sub_mod_eq_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K = 0) :
-    (j + 1) / K = j / K + 1 ∧ (j / K + 1) * K = j + 1 := by
-  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.mul_comm _ K]; stride_omega
-  exact ⟨by rw [hj_eq, Nat.mul_div_cancel _ hK], hj_eq.symm⟩
-
-/-- Arithmetic helper: when `(K - 1) - j % K ≠ 0` (`0 < K`), `(j + 1) / K = j / K`. -/
-private theorem div_succ_of_sub_mod_ne_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K ≠ 0) :
-    (j + 1) / K = j / K := by
-  rw [show j + 1 = (j % K + 1) + K * (j / K) by stride_omega,
-    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by stride_omega), Nat.zero_add]
+/-! ## Section 1: Phase 2 Overflow Search (`ovfStepProg`, `ovfLoopProg`, `searchOverflowProg`) -/
 
 /-- Dictionary parameters `x.1.1` in a parameter-free step input `((dp, arg), state)`. -/
 abbrev ovfGenParams {α β : Type} (x : (DictParams × α) × β) : DictParams := x.1.1
-
-/-- Base address `base` in a parameter-free overflow-resolver input
-`((dp, (base, b)), extra)`. -/
-abbrev ovfGenBase {β : Type} (x : (DictParams × (ℕ × ℕ)) × β) : ℕ := x.1.2.1
-
-/-- Bucket index `b` in a parameter-free overflow-resolver input
-`((dp, (base, b)), extra)`. -/
-abbrev ovfGenBucket {β : Type} (x : (DictParams × (ℕ × ℕ)) × β) : ℕ := x.1.2.2
 
 /-- Base address `d.1.1` in a bucket-prefixed input `((base, b), extra)`. -/
 abbrev ovfBucketBase {α : Type} (d : (ℕ × ℕ) × α) : ℕ := d.1.1
 
 /-- Bucket index `d.1.2` in a bucket-prefixed input `((base, b), extra)`. -/
 abbrev ovfBucketIdx {α : Type} (d : (ℕ × ℕ) × α) : ℕ := d.1.2
-
-/-- Logical slot index `j` in an overflow-step input `(ctx, (j, p_cur))`. -/
-abbrev ovfResolveIdx {α : Type} (d : α × (ℕ × ℕ)) : ℕ := d.2.1
-
-/-- Current slab pointer `p_cur` in an overflow-step input `(ctx, (j, p_cur))`. -/
-abbrev ovfResolveSlabPtr {α : Type} (d : α × (ℕ × ℕ)) : ℕ := d.2.2
-
-/-- Parameter-free single-step overflow slot resolver (`d = ((dp, (base, b)), (j, p_cur))`),
-returning `(slotOf n_max gm b j, p_next)` where `p_next` advances along `slabAbove` at the end of
-each full slab (`off = 0` and `j + 1 < q_b * slabSize n_max`). -/
-@[expose] def resolveOvfStepGenProg
-    (d : (DictParams × (ℕ × ℕ)) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
-  let dp := ovfGenParams d
-  let base := ovfGenBase d
-  let b := ovfGenBucket d
-  let j := ovfResolveIdx d
-  let p_cur := ovfResolveSlabPtr d
-  do
-    let q_idx ← pure (4 + 3 * b)
-    let q_b ← readGMGenProg (dp, (base, q_idx))
-    let qK ← pure (q_b * dpSlabSize dp)
-    if j < qK then do
-      let off ← pure (dpSlabSizeSubOne dp - j % dpSlabSize dp)
-      let phys ← pure (p_cur * dpSlabSize dp + off)
-      let z0 ← pure 0
-      if off = z0 then do
-        let j1 ← pure (j + 1)
-        if j1 < qK then do
-          let abv_idx ← pure (dpGmSlabMetaBase dp + 4 * p_cur + 3)
-          let p_next ← readGMGenProg (dp, (base, abv_idx))
-          pure (phys, p_next)
-        else
-          pure (phys, p_cur)
-      else
-        pure (phys, p_cur)
-    else do
-      let r ← pure (j - qK)
-      let t_idx ← pure (dpGmTailPtrBase dp + (b * dpTailCap dp + r))
-      let t ← readGMGenProg (dp, (base, t_idx))
-      let phys ← pure (dpNMaxSubOne dp - t)
-      pure (phys, p_cur)
-
-/-- Single-step overflow slot resolver (`d = ((base, b), (j, p_cur))`), returning
-`(slotOf n_max gm b j, p_next)` where `p_next` advances along `slabAbove` at the end of each
-full slab (`off = 0` and `j + 1 < q_b * slabSize n_max`). -/
-@[expose] def resolveOvfStepProg (U V w n_max h_space : ℕ)
-    (d : (ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
-  resolveOvfStepGenProg ((mkDictParams U V w n_max h_space, d.1), d.2)
-
-@[simp]
-theorem resolveOvfStepGenProg_mk (U V w n_max h_space : ℕ)
-    (d1 d2 : ℕ × ℕ) :
-    resolveOvfStepGenProg ((mkDictParams U V w n_max h_space, d1), d2) =
-      resolveOvfStepProg U V w n_max h_space (d1, d2) := rfl
-
-theorem memoryCost_resolveOvfStepGenProg_pos
-    (d : (DictParams × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (resolveOvfStepGenProg d) s := by
-  prog_cost [resolveOvfStepGenProg, readGMGenProg, readPackedGenProg, memoryCost_readPackedProg]
-
-theorem clientState_resolveOvfStepProg (U V w n_max h_space : ℕ)
-    (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    (Memory.spec 0).clientState s (resolveOvfStepProg U V w n_max h_space d) = s := by
-  simp only [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
-    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk, pure_bind]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg]
-  split_ifs <;> first
-    | (rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-        StateTransitionSpec.clientState_pure])
-    | exact StateTransitionSpec.clientState_pure ..
-
-theorem memoryCost_resolveOvfStepProg_le (U V w n_max h_space : ℕ)
-    (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (resolveOvfStepProg U V w n_max h_space d) s ≤ 4 := by
-  prog_cost [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
-    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk,
-    clientState_readGMProg, memoryCost_readGMProg]
-
-/-- Precondition for `resolveOvfStepProg` (`d = ((base, b), (j, p_cur))`). -/
-@[expose] def ResolveOvfStepPre (U V w₀ n_max h_space w : ℕ)
-    (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let base := ovfBucketBase d
-  let b := ovfBucketIdx d
-  let j := ovfResolveIdx d
-  let p_cur := ovfResolveSlabPtr d
-  let gm := gmAt base U V w₀ n_max h_space s.mem
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧
-  b < numBuckets n_max ∧
-  j < bCount n_max gm b ∧
-  SlotStoreInv n_max gm ∧
-  (j < gm (gmQIdx b) * slabSize n_max →
-    p_cur = slabPtrOf n_max gm b (j / slabSize n_max)) ∧
-  0 < bucketBits n_max
-
-/-- Parameter-free precondition for `resolveOvfStepGenProg`. -/
-@[expose] def ResolveOvfStepGenPre (w : ℕ)
-    (d : (DictParams × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let dp := ovfGenParams d
-  let base := ovfGenBase d
-  let b := ovfGenBucket d
-  let j := ovfResolveIdx d
-  let p_cur := ovfResolveSlabPtr d
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧
-  b < numBuckets (dpNMax dp) ∧
-  j < bCount (dpNMax dp) gm b ∧
-  SlotStoreInv (dpNMax dp) gm ∧
-  (j < gm (gmQIdx b) * slabSize (dpNMax dp) →
-    p_cur = slabPtrOf (dpNMax dp) gm b (j / slabSize (dpNMax dp))) ∧
-  0 < bucketBits (dpNMax dp)
-
-@[simp]
-theorem resolveOvfStepGenPre_mk (U V w₀ n_max h_space w : ℕ)
-    (d1 d2 : ℕ × ℕ) (s : Memory.State) :
-    ResolveOvfStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      ResolveOvfStepPre U V w₀ n_max h_space w (d1, d2) s := Iff.rfl
-
-theorem clientResult_resolveOvfStepProg {U V w n_max h_space : ℕ}
-    {d : (ℕ × ℕ) × (ℕ × ℕ)} (s : Memory.State)
-    (hb_pos : 0 < bucketBits n_max)
-    (hb : ovfBucketIdx d < numBuckets n_max)
-    (hj_bc : ovfResolveIdx d < bCount n_max (gmAt (ovfBucketBase d) U V w n_max h_space s.mem)
-      (ovfBucketIdx d))
-    (hinv : SlotStoreInv n_max (gmAt (ovfBucketBase d) U V w n_max h_space s.mem))
-    (hp : ovfResolveIdx d <
-        gmAt (ovfBucketBase d) U V w n_max h_space s.mem (gmQIdx (ovfBucketIdx d)) *
-          slabSize n_max →
-      ovfResolveSlabPtr d = slabPtrOf n_max (gmAt (ovfBucketBase d) U V w n_max h_space s.mem)
-        (ovfBucketIdx d) (ovfResolveIdx d / slabSize n_max)) :
-    let gm := gmAt (ovfBucketBase d) U V w n_max h_space s.mem
-    let res := (Memory.spec 0).clientResult s (resolveOvfStepProg U V w n_max h_space d)
-    res.1 = slotOf n_max gm (ovfBucketIdx d) (ovfResolveIdx d) ∧
-    (ovfResolveIdx d + 1 < gm (gmQIdx (ovfBucketIdx d)) * slabSize n_max →
-      res.2 = slabPtrOf n_max gm (ovfBucketIdx d) ((ovfResolveIdx d + 1) / slabSize n_max)) := by
-  intro gm res
-  dsimp only [gm, res, ovfBucketBase, ovfBucketIdx, ovfResolveIdx, ovfResolveSlabPtr] at *
-  have hb0 : bucketBits n_max ≠ 0 := by omega
-  have hK : 0 < slabSize n_max := slabSize_pos n_max
-  have hq_lt : 4 + 3 * d.1.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  have hslab := hinv.multi_slab hb_pos
-  have hslot_slab : ∀ hj : d.2.1 < gmAt d.1.1 U V w n_max h_space s.mem (gmQIdx d.1.2) *
-        slabSize n_max,
-      d.2.2 * slabSize n_max + (slabSize n_max - 1 - d.2.1 % slabSize n_max) =
-        slotOf n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2 d.2.1 := fun hj => by
-    unfold slotOf; rw [ite_eq_right hb0, ite_eq_left hj, hp hj]
-  simp only [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
-    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk, pure_bind]
-  rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-    clientResult_readGMProg s hq_lt, show 4 + 3 * d.1.2 = gmQIdx d.1.2 from rfl]
-  split_ifs with hj_slab hoff hj1_slab
-  · have ⟨hdiv_eq, hmul_eq⟩ := div_succ_of_sub_mod_eq_zero hK hoff
-    have hs_lt := (Nat.div_lt_iff_lt_mul hK).2 hj_slab
-    have hs1_lt : d.2.1 / slabSize n_max + 1 <
-        gmAt d.1.1 U V w n_max h_space s.mem (gmQIdx d.1.2) :=
-      (Nat.mul_lt_mul_right hK).mp (hmul_eq ▸ hj1_slab)
-    have habove_lt : gmSlabMetaBase n_max + 4 * d.2.2 + 3 < globalMetaLen n_max :=
-      gmSlabAboveIdx_lt hb_pos (hp hj_slab ▸ hslab.ptr_lt_maxFullSlabs hb hs_lt)
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s habove_lt, StateTransitionSpec.clientResult_pure]
-    dsimp only
-    refine ⟨hslot_slab hj_slab, fun _ => ?_⟩
-    rw [show gmSlabMetaBase n_max + 4 * d.2.2 + 3 = gmSlabAboveIdx n_max d.2.2 from rfl,
-      hp hj_slab, hslab.above_eq d.1.2 hb _ hs_lt hs1_lt, hdiv_eq]
-  · rw [StateTransitionSpec.clientResult_pure]
-    dsimp only
-    exact ⟨hslot_slab hj_slab, fun h => (hj1_slab h).elim⟩
-  · rw [StateTransitionSpec.clientResult_pure]
-    dsimp only
-    exact ⟨hslot_slab hj_slab, fun _ => by
-      rw [hp hj_slab, div_succ_of_sub_mod_ne_zero hK hoff]⟩
-  · obtain ⟨-, hr_cap⟩ := hinv.tailOffset_lt hb_pos hb hj_bc hj_slab
-    have hptr_lt : gmTailPtrBase n_max + (d.1.2 * tailCapPerBucket n_max +
-        (d.2.1 - gmAt d.1.1 U V w n_max h_space s.mem (gmQIdx d.1.2) * slabSize n_max)) <
-        globalMetaLen n_max := gmTailPtrIdx_lt hb_pos hb hr_cap
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s hptr_lt, StateTransitionSpec.clientResult_pure]
-    dsimp only
-    refine ⟨?_, fun h => by omega⟩
-    unfold slotOf; rw [ite_eq_right hb0, ite_eq_right hj_slab]
-    congr 2
-
-/-- Shared `gmSlabAboveIdx` bound for `realizes_resolveOvfStepGen` (word-fit and index-in-range). -/
-private theorem resolveOvfStep_aboveIdx_lt {n_max : ℕ} {gm : ℕ → ℕ} {b j p_cur : ℕ}
-    (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (hinv : SlotStoreInv n_max gm)
-    (hp : j < gm (gmQIdx b) * slabSize n_max → p_cur = slabPtrOf n_max gm b (j / slabSize n_max))
-    (hj1 : j + 1 < gm (gmQIdx b) * slabSize n_max) :
-    gmSlabMetaBase n_max + 4 * p_cur + 3 < globalMetaLen n_max := by
-  have hj := Nat.lt_of_succ_lt hj1
-  have hs := (Nat.div_lt_iff_lt_mul (slabSize_pos n_max)).2 hj
-  exact gmSlabAboveIdx_lt hb_pos (hp hj ▸ (hinv.multi_slab hb_pos).ptr_lt_maxFullSlabs hb hs)
-
-theorem realizes_resolveOvfStepGen :
-    Realizes .exact resolveOvfStepGenProg
-      (WordEncoding.encode (α := (DictParams × (ℕ × ℕ)) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      ResolveOvfStepGenPre
-      (fun _ _ => 0) := by
-  realize [realizes_readGMGen]
-  all_goals (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    have hb_pos : 0 < bucketBits n_max := h.2.2.2.2.2
-    have hK : 0 < slabSize n_max := slabSize_pos n_max
-    simpDictParamsWith [resolveOvfStepGenPre_mk, ResolveOvfStepPre, resolveOvfStepGenProg_mk,
-      ovfGenParams, ovfGenBase, ovfGenBucket, ovfBucketBase, ovfBucketIdx, ovfResolveIdx,
-      ovfResolveSlabPtr]
-    have hq_lt : 4 + 3 * d1.2 < globalMetaLen n_max := gmQIdx_lt hb_pos h.2.1
-  )
-  · exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU hq_lt.le
-  · exact h.1
-  · exact hq_lt
-  · rw [clientResult_readGMProg _ hq_lt]
-    have hbc := bCount_le_n_max h.2.2.2.1 d1.2
-    unfold bCount at hbc
-    simp only [Nat.ne_of_gt hb_pos, ↓reduceIte, h.2.1, gmQIdx] at hbc
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
-  · exact Nat.ne_of_gt hK
-  · have := Nat.mod_lt d2.1 hK; omega
-  · rw [clientResult_readGMProg s hq_lt] at hc
-    have hslab := h.2.2.2.1.multi_slab hb_pos
-    have hp_lt : d2.2 < gmAt d1.1 U V w₀ n_max h_space s.mem 0 := by
-      rw [h.2.2.2.2.1 hc, hslab.nslabs_eq]
-      exact hslab.ptr_lt d1.2 h.2.1 _ ((Nat.div_lt_iff_lt_mul hK).2 hc)
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by stride_omega [h.2.2.2.1.multi_total_le hb_pos])
-  · have hbc := bCount_le_n_max h.2.2.2.1 d1.2; have := h.2.2.1
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
-  · rw [clientResult_readGMProg s hq_lt] at hc
-    exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU
-      (resolveOvfStep_aboveIdx_lt hb_pos h.2.1 h.2.2.2.1 h.2.2.2.2.1 hc).le
-  · exact h.1
-  · rw [clientResult_readGMProg s hq_lt] at hc
-    exact resolveOvfStep_aboveIdx_lt hb_pos h.2.1 h.2.2.2.1 h.2.2.2.2.1 hc
-  · omega
-  · rw [clientResult_readGMProg s hq_lt] at hc ⊢
-    exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU
-      (gmTailPtrIdx_lt hb_pos h.2.1
-        (h.2.2.2.1.tailOffset_lt hb_pos h.2.1 h.2.2.1 hc).2).le
-  · exact h.1
-  · rw [clientResult_readGMProg s hq_lt] at hc ⊢
-    exact gmTailPtrIdx_lt hb_pos h.2.1 (h.2.2.2.1.tailOffset_lt hb_pos h.2.1 h.2.2.1 hc).2
-  · rw [clientState_readGMProg]
-    rw [clientResult_readGMProg s hq_lt] at hc ⊢
-    obtain ⟨hr_lt, hr_cap⟩ := h.2.2.2.1.tailOffset_lt hb_pos h.2.1 h.2.2.1 hc
-    have hptr_lt : gmTailPtrBase n_max + (d1.2 * tailCapPerBucket n_max +
-        (d2.1 - gmAt d1.1 U V w₀ n_max h_space s.mem (4 + 3 * d1.2) * slabSize n_max)) <
-        globalMetaLen n_max := gmTailPtrIdx_lt hb_pos h.2.1 hr_cap
-    rw [clientResult_readGMProg _ hptr_lt]
-    have htail := h.2.2.2.1.multi_tail hb_pos
-    have ht_lt : gmAt d1.1 U V w₀ n_max h_space s.mem (gmTailPtrIdx n_max d1.2
-        (d2.1 - gmAt d1.1 U V w₀ n_max h_space s.mem (4 + 3 * d1.2) * slabSize n_max)) <
-        gmAt d1.1 U V w₀ n_max h_space s.mem 1 := by
-      rw [htail.ntails_eq]; exact htail.ptr_lt d1.2 h.2.1 _ hr_lt
-    have htot := h.2.2.2.1.multi_total_le hb_pos
-    have hn_pos := one_le_n_max_of_bucketBits_pos hb_pos
-    wram_omega [ht_lt]
-
-/-! ## Section 2: Phase 2 Overflow Search (`ovfStepProg`, `ovfLoopProg`, `searchOverflowProg`) -/
-
-/-- Bucket location `(base, b)` in a query-prefixed input `(((base, b), q_target), extra)`. -/
-abbrev ovfQueryLoc {α : Type} (x : ((ℕ × ℕ) × ℕ) × α) : ℕ × ℕ := x.1.1
 
 /-- Base address `base` in a query-prefixed input `(((base, b), q_target), extra)`. -/
 abbrev ovfQueryBase {α : Type} (x : ((ℕ × ℕ) × ℕ) × α) : ℕ := x.1.1.1
@@ -377,13 +91,13 @@ abbrev ovfAccMatchIdx (acc : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : ℕ := acc
 /-- Matched physical slot `phys_found` in an overflow-search accumulator. -/
 abbrev ovfAccPhys (acc : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : ℕ := acc.2
 
-/-- Bucket location `(base, b)` in a parameter-free overflow-search step input
-`((dp, ((base, b), q_target)), acc)`. -/
-abbrev ovfStepGenLoc {β : Type} (x : (DictParams × ((ℕ × ℕ) × ℕ)) × β) : ℕ × ℕ := x.1.2.1
-
 /-- Base address `base` in a parameter-free overflow-search step input
 `((dp, ((base, b), q_target)), acc)`. -/
 abbrev ovfStepGenBase {β : Type} (x : (DictParams × ((ℕ × ℕ) × ℕ)) × β) : ℕ := x.1.2.1.1
+
+/-- Bucket index `b` in a parameter-free overflow-search step input
+`((dp, ((base, b), q_target)), acc)`. -/
+abbrev ovfStepGenBucket {β : Type} (x : (DictParams × ((ℕ × ℕ) × ℕ)) × β) : ℕ := x.1.2.1.2
 
 /-- Target quotient `q_target` in a parameter-free overflow-search step input
 `((dp, ((base, b), q_target)), acc)`. -/
@@ -397,7 +111,8 @@ abbrev ovfStepGenQuot {β : Type} (x : (DictParams × ((ℕ × ℕ) × ℕ)) × 
   let dp := ovfGenParams x
   let acc := x.2
   do
-    let pair ← resolveOvfStepGenProg ((dp, ovfStepGenLoc x), ovfAccCursor acc)
+    let pair ← gmResolveOvfStepProg
+      (((dpToGmParams dp, ovfStepGenBase x), ovfStepGenBucket x), ovfAccCursor acc)
     let q_val ← readQuotGenProg (dp, (ovfStepGenBase x, pair.1))
     let j1 ← pure (ovfAccSlotIdx acc + 1)
     let z0 ← pure 0
@@ -411,7 +126,7 @@ abbrev ovfStepGenQuot {β : Type} (x : (DictParams × ((ℕ × ℕ) × ℕ)) × 
       pure ((((j1, pair.2), ovfAccFound acc), ovfAccMatchIdx acc), ovfAccPhys acc)
 
 /-- One step of Phase 2 overflow search (`x = (((base, b), q_target), ((((j, p_cur), found),
-j_found), phys_found))`). Resolves `(phys, p_next) ← resolveOvfStepProg` and reads `q_val` at
+j_found), phys_found))`). Resolves `(phys, p_next) ← gmResolveOvfStepProg` and reads `q_val` at
 `phys`, recording the first matching slot `(1, j, phys)` when `found = 0 ∧ q_val = q_target`. -/
 @[expose] def ovfStepProg (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) :
@@ -427,37 +142,62 @@ theorem ovfStepGenProg_mk (U V w n_max h_space : ℕ)
 theorem memoryCost_ovfStepGenProg_pos
     (x : (DictParams × ((ℕ × ℕ) × ℕ)) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (ovfStepGenProg x) s := by
-  have := memoryCost_resolveOvfStepGenProg_pos
-    ((ovfGenParams x, ovfStepGenLoc x), ovfAccCursor x.2) s
+  have := memoryCost_gmResolveOvfStepProg_pos
+    (((dpToGmParams (ovfGenParams x), ovfStepGenBase x), ovfStepGenBucket x), ovfAccCursor x.2) s
   prog_cost [ovfStepGenProg]
 
 theorem clientState_ovfStepProg (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (ovfStepProg U V w n_max h_space x) = s := by
-  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
+  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenBase, ovfStepGenBucket,
     ovfStepGenQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys,
-    resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
-  rw [StateTransitionSpec.clientState_bind, clientState_resolveOvfStepProg,
+    succinct_param_simps, readQuotGenProg_mk, pure_bind]
+  rw [StateTransitionSpec.clientState_bind, clientState_gmResolveOvfStepProg,
     StateTransitionSpec.clientState_bind, clientState_readQuotProg]
   split_ifs <;> exact StateTransitionSpec.clientState_pure ..
 
 theorem memoryCost_ovfStepProg_le (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     memoryCost (ovfStepProg U V w n_max h_space x) s ≤ 6 := by
-  have := memoryCost_resolveOvfStepProg_le U V w n_max h_space (x.1.1, ovfAccCursor x.2) s
-  prog_cost [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
-    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk,
-    clientState_resolveOvfStepProg, memoryCost_readQuotProg]
+  have := memoryCost_gmResolveOvfStepProg_le
+    (((mkGmParams w n_max (offGM U V w n_max h_space), x.1.1.1), x.1.1.2),
+      ovfAccCursor x.2) s
+  prog_cost [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenBase, ovfStepGenBucket,
+    ovfStepGenQuot, ovfQueryBase, ovfQueryBucket, succinct_param_simps, readQuotGenProg_mk,
+    clientState_gmResolveOvfStepProg, memoryCost_readQuotProg]
 
 /-- Precondition for `ovfStepProg`. -/
 @[expose] def OvfStepPre (U V w₀ n_max h_space w : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  ResolveOvfStepPre U V w₀ n_max h_space w (ovfQueryLoc x, ovfAccCursor x.2) s
+  let base := ovfQueryBase x
+  let b := ovfQueryBucket x
+  let j := ovfAccSlotIdx x.2
+  let p_cur := ovfAccSlabPtr x.2
+  let gm := gmAt base U V w₀ n_max h_space s.mem
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧
+  b < numBuckets n_max ∧
+  j < bCount n_max gm b ∧
+  SlotStoreInv n_max gm ∧
+  (j < gm (gmQIdx b) * slabSize n_max →
+    p_cur = slabPtrOf n_max gm b (j / slabSize n_max)) ∧
+  0 < bucketBits n_max
 
 /-- Parameter-free precondition for `ovfStepGenProg`. -/
 @[expose] def OvfStepGenPre (w : ℕ)
     (x : (DictParams × ((ℕ × ℕ) × ℕ)) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  ResolveOvfStepGenPre w ((ovfGenParams x, ovfStepGenLoc x), ovfAccCursor x.2) s
+  let dp := ovfGenParams x
+  let base := ovfStepGenBase x
+  let b := ovfStepGenBucket x
+  let j := ovfAccSlotIdx x.2
+  let p_cur := ovfAccSlabPtr x.2
+  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
+  DictEnvGen w dp base ∧
+  b < numBuckets (dpNMax dp) ∧
+  j < bCount (dpNMax dp) gm b ∧
+  SlotStoreInv (dpNMax dp) gm ∧
+  (j < gm (gmQIdx b) * slabSize (dpNMax dp) →
+    p_cur = slabPtrOf (dpNMax dp) gm b (j / slabSize (dpNMax dp))) ∧
+  0 < bucketBits (dpNMax dp)
 
 @[simp]
 theorem ovfStepGenPre_mk (U V w₀ n_max h_space w : ℕ)
@@ -479,7 +219,9 @@ theorem clientResult_ovfStepProg {U V w n_max h_space : ℕ}
         (ovfQueryBucket x) (ovfAccSlotIdx x.2 / slabSize n_max)) :
     let gm := gmAt (ovfQueryBase x) U V w n_max h_space s.mem
     let pair := (Memory.spec 0).clientResult s
-      (resolveOvfStepProg U V w n_max h_space (ovfQueryLoc x, ovfAccCursor x.2))
+      (gmResolveOvfStepProg
+        (((mkGmParams w n_max (offGM U V w n_max h_space), ovfQueryBase x), ovfQueryBucket x),
+          ovfAccCursor x.2))
     let phys := slotOf n_max gm (ovfQueryBucket x) (ovfAccSlotIdx x.2)
     let q_val := quotAt (ovfQueryBase x) U w n_max h_space s.mem phys
     (Memory.spec 0).clientResult s (ovfStepProg U V w n_max h_space x) =
@@ -495,20 +237,21 @@ theorem clientResult_ovfStepProg {U V w n_max h_space : ℕ}
       pair.2 = slabPtrOf n_max gm (ovfQueryBucket x)
         ((ovfAccSlotIdx x.2 + 1) / slabSize n_max)) := by
   intro gm pair phys q_val
-  dsimp only [gm, pair, phys, q_val, ovfQueryLoc, ovfQueryBase, ovfQueryBucket, ovfQueryQuot,
+  dsimp only [gm, pair, phys, q_val, ovfQueryBase, ovfQueryBucket, ovfQueryQuot,
     ovfAccCursor, ovfAccSlotIdx, ovfAccSlabPtr, ovfAccFound, ovfAccMatchIdx, ovfAccPhys] at *
-  have hres := clientResult_resolveOvfStepProg (d := (x.1.1, x.2.1.1.1))
+  have hres := clientResult_gmResolveOvfStepProg (off := offGM U V w n_max h_space)
+    (base := x.1.1.1) (b := x.1.1.2) (j := x.2.1.1.1.1) (p_cur := x.2.1.1.1.2)
     s hb_pos hb hj_bc hinv hp
-  dsimp only [ovfBucketBase, ovfBucketIdx, ovfResolveIdx] at hres
   have hphys_lt : slotOf n_max (gmAt x.1.1.1 U V w n_max h_space s.mem) x.1.1.2 x.2.1.1.1.1 <
       n_max := (slotOf_lt_and_injective hinv).1 x.1.1.2 hb x.2.1.1.1.1 hj_bc
-  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
+  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenBase, ovfStepGenBucket,
     ovfStepGenQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys,
-    resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
-  rw [StateTransitionSpec.clientResult_bind, clientState_resolveOvfStepProg,
+    succinct_param_simps, readQuotGenProg_mk, pure_bind]
+  rw [StateTransitionSpec.clientResult_bind, clientState_gmResolveOvfStepProg,
     StateTransitionSpec.clientResult_bind, clientState_readQuotProg]
   rw [show ((Memory.spec 0).clientResult s
-      (resolveOvfStepProg U V w n_max h_space (x.1.1, x.2.1.1.1))).1 =
+      (gmResolveOvfStepProg
+        (((mkGmParams w n_max (offGM U V w n_max h_space), x.1.1.1), x.1.1.2), x.2.1.1.1))).1 =
       slotOf n_max (gmAt x.1.1.1 U V w n_max h_space s.mem) x.1.1.2 x.2.1.1.1.1 from hres.1,
     clientResult_readQuotProg s hphys_lt]
   refine ⟨?_, hres.2⟩
@@ -520,21 +263,20 @@ theorem realizes_ovfStepGen :
       (WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × ℕ))
       OvfStepGenPre
       (fun _ _ => 0) := by
-  realize [realizes_resolveOvfStepGen, realizes_readQuotGen]
+  realize [realizesBounded_gmResolveOvfStep.toRealizes, realizes_readQuotGen]
   all_goals (
     rcases d with ⟨⟨dp, d1⟩, d2⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     have hb_pos : 0 < bucketBits n_max := h.2.2.2.2.2
     simpDictParamsWith [ovfStepGenPre_mk, OvfStepPre, ovfStepGenProg_mk,
-      resolveOvfStepGenPre_mk, ResolveOvfStepPre, resolveOvfStepGenProg_mk,
-      ovfGenParams, ovfGenBase, ovfGenBucket, ovfStepGenLoc, ovfStepGenBase, ovfStepGenQuot,
-      ovfBucketBase, ovfBucketIdx, ovfResolveIdx, ovfResolveSlabPtr,
-      ovfQueryLoc, ovfQueryBase, ovfQueryQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccFound,
-      ovfAccMatchIdx, ovfAccPhys]
+      ovfGenParams, ovfStepGenBase, ovfStepGenBucket, ovfStepGenQuot,
+      ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccSlabPtr,
+      ovfAccFound, ovfAccMatchIdx, ovfAccPhys]
   )
-  · exact h
+  · exact ⟨h.1.toGmEnv, hb_pos, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
   · exact h.1
-  · rw [(clientResult_resolveOvfStepProg (d := (d1.1, d2.1.1.1)) s
+  · rw [(clientResult_gmResolveOvfStepProg (off := offGM U V w₀ n_max h_space)
+      (base := d1.1.1) (b := d1.1.2) (j := d2.1.1.1.1) (p_cur := d2.1.1.1.2) s
       hb_pos h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1).1]
     exact (slotOf_lt_and_injective h.2.2.2.1).1 d1.1.2 h.2.1 d2.1.1.1.1 h.2.2.1
   · have hbc := bCount_le_n_max h.2.2.2.1 d1.1.2
@@ -651,14 +393,15 @@ theorem iterate_ovfStepProg_spec {U V w₀ n_max h_space w base b q_target : ℕ
       clientResult_ovfStepProg
         (x := (((base, b), q_target), ((((j, p_cur), found), j_found), phys_found)))
         s hb_pos hb hj_bc hinv hp
-    dsimp only [ovfQueryLoc, ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
+    dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
       ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys] at hstep_res hp_next
     have hstep_st := clientState_ovfStepProg U V w₀ n_max h_space
       (((base, b), q_target), ((((j, p_cur), found), j_found), phys_found)) s
     have hstep_cost := memoryCost_ovfStepProg_le U V w₀ n_max h_space
       (((base, b), q_target), ((((j, p_cur), found), j_found), phys_found)) s
     set pair := (Memory.spec 0).clientResult s
-      (resolveOvfStepProg U V w₀ n_max h_space ((base, b), (j, p_cur)))
+      (gmResolveOvfStepProg (((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b),
+        (j, p_cur)))
     set phys := slotOf n_max (gmAt base U V w₀ n_max h_space s.mem) b j
     set q_val := quotAt base U w₀ n_max h_space s.mem phys
     have hjm' : (j + 1) + m ≤ bCount n_max (gmAt base U V w₀ n_max h_space s.mem) b := by omega
@@ -695,214 +438,6 @@ theorem iterate_ovfStepProg_spec {U V w₀ n_max h_space w base b q_target : ℕ
       exact ⟨hih.1, by have := hih.2.1; omega, ⟨hpre, hih.2.2.1⟩,
         by simpa only [ite_eq_right hf0] using hih.2.2.2⟩
 
-/-- Base address `d.2.1` in an overflow-init call `(dp, (base, b))`. -/
-abbrev ovfInitBase (d : DictParams × (ℕ × ℕ)) : ℕ := d.2.1
-
-/-- Bucket index `d.2.2` in an overflow-init call `(dp, (base, b))`. -/
-abbrev ovfInitBucket (d : DictParams × (ℕ × ℕ)) : ℕ := d.2.2
-
-/-- Parameter-free helper initializing `(p_init, fuel)` for Phase 2 overflow search
-(`d = (dp, (base, b))`). -/
-@[expose] def initOvfSearchGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
-  let q_idx ← pure (4 + 3 * ovfInitBucket d)
-  let q_b ← readGMGenProg (d.1, (ovfInitBase d, q_idx))
-  let r_idx ← pure (q_idx + 1)
-  let r_b ← readGMGenProg (d.1, (ovfInitBase d, r_idx))
-  let qK ← pure (q_b * dpSlabSize d.1)
-  let c ← pure (qK + r_b)
-  let cap ← pure (dpMinCap d.1)
-  let z0 ← pure 0
-  if cap < c then do
-    let fuel ← pure (c - cap)
-    if cap < qK then do
-      let dir_idx ← pure (dpGmSlabDirBase d.1 + ovfInitBucket d * dpDirSlabs d.1 +
-        dpDirSlabsSubOne d.1)
-      let p_prev ← readGMGenProg (d.1, (ovfInitBase d, dir_idx))
-      let abv_idx ← pure (dpGmSlabMetaBase d.1 + 4 * p_prev + 3)
-      let p_init ← readGMGenProg (d.1, (ovfInitBase d, abv_idx))
-      pure (p_init, fuel)
-    else
-      pure (z0, fuel)
-  else
-    pure (z0, z0)
-
-/-- Helper initializing `(p_init, fuel)` for Phase 2 overflow search (`d = (base, b)`). -/
-@[expose] def initOvfSearchProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog (ℕ × ℕ) :=
-  initOvfSearchGenProg (mkDictParams U V w n_max h_space, d)
-
-@[simp]
-theorem initOvfSearchGenProg_mk (U V w n_max h_space : ℕ) (d : ℕ × ℕ) :
-    initOvfSearchGenProg (mkDictParams U V w n_max h_space, d) =
-      initOvfSearchProg U V w n_max h_space d := rfl
-
-theorem clientState_initOvfSearchProg (U V w n_max h_space : ℕ)
-    (d : ℕ × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (initOvfSearchProg U V w n_max h_space d) = s := by
-  simp only [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
-    succinct_param_simps, readGMGenProg_mk, pure_bind]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg]
-  split_ifs <;> first
-    | (rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-        StateTransitionSpec.clientState_bind, clientState_readGMProg,
-        StateTransitionSpec.clientState_pure])
-    | exact StateTransitionSpec.clientState_pure ..
-
-theorem memoryCost_initOvfSearchProg_le (U V w n_max h_space : ℕ)
-    (d : ℕ × ℕ) (s : Memory.State) :
-    memoryCost (initOvfSearchProg U V w n_max h_space d) s ≤ 8 := by
-  prog_cost [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
-    succinct_param_simps, readGMGenProg_mk, clientState_readGMProg, memoryCost_readGMProg]
-
-theorem dirSlabsPerBucket_pos_of_pos {n_max : ℕ} (hb : 0 < bucketBits n_max) :
-    0 < dirSlabsPerBucket n_max := by
-  have hb0 : bucketBits n_max ≠ 0 := by omega
-  have hS := two_le_slabScale n_max
-  unfold dirSlabsPerBucket
-  rw [ite_eq_right hb0]
-  omega
-
-/-- In a bucket whose full slabs hold at least `effBucketCap` items, the last directory slot is
-in range of `GlobalMeta`, it stores the bucket's last directory slab, and that slab is below the
-slab-pool capacity. The slot index is stated unfolded, as the overflow search reads it. -/
-theorem SlotStoreInv.lastDirSlab_ptr {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotStoreInv n_max gm)
-    (hb_pos : 0 < bucketBits n_max) {b : ℕ} (hb : b < numBuckets n_max)
-    (hcap : effBucketCap n_max ≤ gm (gmQIdx b) * slabSize n_max) :
-    gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + (dirSlabsPerBucket n_max - 1) <
-        globalMetaLen n_max ∧
-      gm (gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + (dirSlabsPerBucket n_max - 1)) =
-        slabPtrOf n_max gm b (dirSlabsPerBucket n_max - 1) ∧
-      slabPtrOf n_max gm b (dirSlabsPerBucket n_max - 1) < maxFullSlabs n_max := by
-  have hdir_pos := dirSlabsPerBucket_pos_of_pos hb_pos
-  have hs_last_dir : dirSlabsPerBucket n_max - 1 < dirSlabsPerBucket n_max := by omega
-  rw [effBucketCap_eq_dirSlabs_mul_slabSize hb_pos] at hcap
-  have hdir_le_q : dirSlabsPerBucket n_max ≤ gm (gmQIdx b) :=
-    Nat.le_of_mul_le_mul_right hcap (slabSize_pos n_max)
-  have hs_last_q : dirSlabsPerBucket n_max - 1 < gm (gmQIdx b) := by omega
-  have hslab := hinv.multi_slab hb_pos
-  exact ⟨gmSlabDirIdx_lt hb_pos hb hs_last_dir, hslab.dir_eq b hb _ hs_last_q hs_last_dir,
-    hslab.ptr_lt_maxFullSlabs hb hs_last_q⟩
-
-theorem clientResult_initOvfSearchProg {U V w n_max h_space : ℕ}
-    {d : ℕ × ℕ} (s : Memory.State)
-    (hb_pos : 0 < bucketBits n_max)
-    (hb : d.2 < numBuckets n_max)
-    (hinv : SlotStoreInv n_max (gmAt d.1 U V w n_max h_space s.mem)) :
-    let gm := gmAt d.1 U V w n_max h_space s.mem
-    let res := (Memory.spec 0).clientResult s (initOvfSearchProg U V w n_max h_space d)
-    res.2 = bCount n_max gm d.2 - effBucketCap n_max ∧
-    (effBucketCap n_max < bCount n_max gm d.2 →
-      effBucketCap n_max < gm (gmQIdx d.2) * slabSize n_max →
-      res.1 = slabPtrOf n_max gm d.2 (effBucketCap n_max / slabSize n_max)) := by
-  intro gm res
-  dsimp only [gm, res] at *
-  have hb0 : bucketBits n_max ≠ 0 := by omega
-  have hK := slabSize_pos n_max
-  have hq_lt : 4 + 3 * d.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  have hr_lt : 4 + 3 * d.2 + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
-  have hbc_eq : gmAt d.1 U V w n_max h_space s.mem (4 + 3 * d.2) * slabSize n_max +
-      gmAt d.1 U V w n_max h_space s.mem (4 + 3 * d.2 + 1) =
-      bCount n_max (gmAt d.1 U V w n_max h_space s.mem) d.2 := by
-    unfold bCount gmQIdx gmRIdx; simp only [hb0, ↓reduceIte, hb]
-  have hbc_le := bCount_le_n_max hinv d.2
-  simp only [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
-    succinct_param_simps, readGMGenProg_mk, pure_bind]
-  rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-    clientResult_readGMProg s hq_lt, StateTransitionSpec.clientResult_bind,
-    clientState_readGMProg, clientResult_readGMProg s hr_lt, hbc_eq]
-  split_ifs with hcap_c hcap_q
-  · have hcap_eq : min n_max (effBucketCap n_max) = effBucketCap n_max := by omega
-    rw [hcap_eq] at hcap_c hcap_q ⊢
-    have hcap_dir := effBucketCap_eq_dirSlabs_mul_slabSize hb_pos
-    have hdir_lt_q : dirSlabsPerBucket n_max <
-        gmAt d.1 U V w n_max h_space s.mem (4 + 3 * d.2) :=
-      (Nat.mul_lt_mul_right hK).mp (by rwa [← hcap_dir])
-    obtain ⟨hdir_lt, hp_eq, hp_lt⟩ := hinv.lastDirSlab_ptr hb_pos hb hcap_q.le
-    have habv_lt : gmSlabMetaBase n_max + 4 * slabPtrOf n_max (gmAt d.1 U V w n_max h_space s.mem)
-        d.2 (dirSlabsPerBucket n_max - 1) + 3 < globalMetaLen n_max :=
-      gmSlabAboveIdx_lt hb_pos hp_lt
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s hdir_lt, hp_eq, StateTransitionSpec.clientResult_bind,
-      clientState_readGMProg, clientResult_readGMProg s habv_lt,
-      StateTransitionSpec.clientResult_pure]
-    refine ⟨rfl, fun _ _ => ?_⟩
-    have hdir_pos := dirSlabsPerBucket_pos_of_pos hb_pos
-    rw [show gmSlabMetaBase n_max + 4 * slabPtrOf n_max (gmAt d.1 U V w n_max h_space s.mem)
-        d.2 (dirSlabsPerBucket n_max - 1) + 3 =
-        gmSlabAboveIdx n_max (slabPtrOf n_max (gmAt d.1 U V w n_max h_space s.mem)
-          d.2 (dirSlabsPerBucket n_max - 1)) from rfl,
-      (hinv.multi_slab hb_pos).above_eq d.2 hb _ (by wram_omega) (by wram_omega),
-      Nat.sub_add_cancel hdir_pos, hcap_dir, Nat.mul_div_cancel _ hK]
-  · rw [StateTransitionSpec.clientResult_pure]
-    exact ⟨by omega, fun _ hq => by wram_omega [hq]⟩
-  · rw [StateTransitionSpec.clientResult_pure]
-    exact ⟨by omega, fun hc _ => by omega⟩
-
-/-- Shared `gmSlabAboveIdx` bound on the last directory slab read by `initOvfSearchProg`. -/
-private theorem initOvfSearch_aboveIdx_lt {U V w₀ n_max h_space base b : ℕ} {s : Memory.State}
-    (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
-    (hinv : SlotStoreInv n_max (gmAt base U V w₀ n_max h_space s.mem))
-    (hc : min n_max (effBucketCap n_max) <
-      (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (base, 4 + 3 * b)) *
-        slabSize n_max) :
-    gmSlabMetaBase n_max + 4 * (Memory.spec 0).clientResult s
-        (readGMProg U V w₀ n_max h_space (base,
-          gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + (dirSlabsPerBucket n_max - 1))) +
-        3 < globalMetaLen n_max := by
-  have hq_lt : 4 + 3 * b < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  rw [clientResult_readGMProg s hq_lt] at hc
-  have hbc := bCount_le_n_max hinv b
-  unfold bCount at hbc
-  simp only [Nat.ne_of_gt hb_pos, ↓reduceIte, hb, gmQIdx] at hbc
-  have hcap_le : effBucketCap n_max ≤
-      gmAt base U V w₀ n_max h_space s.mem (4 + 3 * b) * slabSize n_max := by omega
-  obtain ⟨hdir_lt, hp_eq, hp_lt⟩ := hinv.lastDirSlab_ptr hb_pos hb hcap_le
-  rw [clientResult_readGMProg s hdir_lt, hp_eq]
-  exact gmSlabAboveIdx_lt hb_pos hp_lt
-
-theorem realizes_initOvfSearchGen :
-    Realizes .exact initOvfSearchGenProg
-      (WordEncoding.encode (α := DictParams × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => DictEnvGen w d.1 (ovfInitBase d) ∧
-        ovfInitBucket d < numBuckets (dpNMax d.1) ∧
-        SlotStoreInv (dpNMax d.1)
-          (gmAt (ovfInitBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem) ∧
-        0 < bucketBits (dpNMax d.1))
-      (fun _ _ => 0) := by
-  realizeDictWith [initOvfSearchGenProg_mk, ovfInitBase, ovfInitBucket] using [realizes_readGMGen]
-  all_goals (
-    have hb_pos := h.2.2.2
-    have hq_lt : 4 + 3 * d.2 < globalMetaLen n_max := gmQIdx_lt hb_pos h.2.1
-    have hr_lt : 4 + 3 * d.2 + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos h.2.1
-    have hdir_lt := gmSlabDirIdx_lt hb_pos h.2.1
-      (Nat.sub_lt (dirSlabsPerBucket_pos_of_pos hb_pos) Nat.zero_lt_one)
-  )
-  · exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU hq_lt.le
-  · exact h.1
-  · exact hq_lt
-  · exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU hr_lt.le
-  · exact hr_lt
-  · rw [clientResult_readGMProg _ hq_lt]
-    have hbc := bCount_le_n_max h.2.2.1 d.2
-    unfold bCount at hbc
-    simp only [Nat.ne_of_gt hb_pos, ↓reduceIte, h.2.1, gmQIdx] at hbc
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
-  · rw [clientState_readGMProg, clientResult_readGMProg _ hq_lt, clientResult_readGMProg _ hr_lt]
-    have hbc := bCount_le_n_max h.2.2.1 d.2
-    unfold bCount at hbc
-    simp only [Nat.ne_of_gt hb_pos, ↓reduceIte, h.2.1, gmQIdx, gmRIdx] at hbc
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
-  · exact le_of_lt hc
-  · exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU hdir_lt.le
-  · exact h.1
-  · exact hdir_lt
-  · repeat rw [clientState_readGMProg]
-    exact fits_of_le_globalMetaLen h.1 hb_pos hw hnU hU
-      (initOvfSearch_aboveIdx_lt hb_pos h.2.1 h.2.2.1 hc).le
-  · repeat rw [clientState_readGMProg]
-    exact initOvfSearch_aboveIdx_lt hb_pos h.2.1 h.2.2.1 hc
-
 /-- Base address `base` in a parameter-free overflow-search call
 `(dp, ((base, b), q_target))`. -/
 abbrev ovfSearchBase (d : DictParams × ((ℕ × ℕ) × ℕ)) : ℕ := d.2.1.1
@@ -910,10 +445,6 @@ abbrev ovfSearchBase (d : DictParams × ((ℕ × ℕ) × ℕ)) : ℕ := d.2.1.1
 /-- Bucket index `b` in a parameter-free overflow-search call
 `(dp, ((base, b), q_target))`. -/
 abbrev ovfSearchBucket (d : DictParams × ((ℕ × ℕ) × ℕ)) : ℕ := d.2.1.2
-
-/-- Bucket location `(base, b)` in a parameter-free overflow-search call
-`(dp, ((base, b), q_target))`. -/
-abbrev ovfSearchBucketLoc (d : DictParams × ((ℕ × ℕ) × ℕ)) : ℕ × ℕ := d.2.1
 
 /-- Found flag (`1` if matched, `0` otherwise) in a search result `((found, j_found), phys)`. -/
 abbrev ovfSearchFound (res : (ℕ × ℕ) × ℕ) : ℕ := res.1.1
@@ -930,7 +461,7 @@ quotient `q_target = d.2.2`, returning `((found, j_found), phys_found)`. -/
     let z0 ← pure 0
     pure ((z0, z0), z0)
   else do
-    let init ← initOvfSearchGenProg (d.1, ovfSearchBucketLoc d)
+    let init ← gmInitOvfSearchProg ((dpToGmParams d.1, ovfSearchBase d), ovfSearchBucket d)
     let j0 ← pure (dpMinCap d.1)
     let z0 ← pure 0
     let res ← ovfLoopGenProg
@@ -986,7 +517,9 @@ theorem searchOverflowProg_spec {U V w₀ n_max h_space w : ℕ}
     (Memory.spec 0).clientState s prog = s ∧
     memoryCost prog s ≤ 8 + 6 * (bCount n_max gm (ovfBucketIdx d) - effBucketCap n_max) ∧
     (0 < bucketBits n_max →
-      let init := (Memory.spec 0).clientResult s (initOvfSearchProg U V w₀ n_max h_space d.1)
+      let init := (Memory.spec 0).clientResult s
+        (gmInitOvfSearchProg
+          ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), ovfBucketBase d), ovfBucketIdx d))
       iterationSafe (ovfStepProg U V w₀ n_max h_space)
         (OvfStepPre U V w₀ n_max h_space) w d init.2
         ((((min n_max (effBucketCap n_max), init.1), 0), 0), 0) s) ∧
@@ -1018,15 +551,19 @@ theorem searchOverflowProg_spec {U V w₀ n_max h_space w : ℕ}
     rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure,
       ite_eq_right (hno_of (by omega))]
     exact ⟨rfl, by omega, fun h => by omega, rfl⟩
-  · simp only [searchOverflowProg, searchOverflowGenProg, p_bucketBits_mk, ovfSearchBucketLoc,
-      p_minCap_mk, initOvfSearchGenProg_mk, ovfLoopGenProg_mk, ovfAccFound, ovfAccMatchIdx,
+  · simp only [searchOverflowProg, searchOverflowGenProg, succinct_param_simps,
+      ovfSearchBase, ovfSearchBucket, ovfLoopGenProg_mk, ovfAccFound, ovfAccMatchIdx,
       pure_bind, ovfLoopProg, ite_eq_right (Nat.ne_of_gt hb_pos)]
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-      memoryCost_bind_of_clientState_eq (clientState_initOvfSearchProg ..),
-      clientState_initOvfSearchProg]
-    have hinit := clientResult_initOvfSearchProg (d := d.1) s hb_pos hb hinv
-    have hcost_init := memoryCost_initOvfSearchProg_le U V w₀ n_max h_space d.1 s
-    set init := (Memory.spec 0).clientResult s (initOvfSearchProg U V w₀ n_max h_space d.1)
+      memoryCost_bind_of_clientState_eq (clientState_gmInitOvfSearchProg ..),
+      clientState_gmInitOvfSearchProg]
+    have hinit := clientResult_gmInitOvfSearchProg (off := offGM U V w₀ n_max h_space)
+      (base := d.1.1) (b := d.1.2) s hb_pos hb hinv
+    rw [gmSliceAt_dict_eq] at hinit
+    have hcost_init := memoryCost_gmInitOvfSearchProg_le
+      ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), d.1.1), d.1.2) s
+    set init := (Memory.spec 0).clientResult s
+      (gmInitOvfSearchProg ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), d.1.1), d.1.2))
     dsimp only at hinit
     by_cases hovf : effBucketCap n_max <
         bCount n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem) d.1.2
@@ -1056,17 +593,17 @@ theorem realizes_searchOverflowGen :
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
       SearchOverflowGenPre
       (fun _ _ => 0) := by
-  have hinit := realizes_initOvfSearchGen
+  have hinit := realizesBounded_gmInitOvfSearch.toRealizes
   have hloop := realizes_ovfLoopGen
   realizeDictWith [searchOverflowGenPre_mk, SearchOverflowPre,
-    initOvfSearchGenProg_mk, ovfLoopGenProg_mk, iterationSafe_ovfStepGenProg_mk,
-    ovfBucketBase, ovfBucketIdx, ovfInitBase, ovfInitBucket, ovfLoopCtx, ovfLoopAcc,
-    ovfSearchBase, ovfSearchBucket, ovfSearchBucketLoc, ovfAccFound, ovfAccMatchIdx]
-  · exact h.1
+    ovfLoopGenProg_mk, iterationSafe_ovfStepGenProg_mk,
+    ovfBucketBase, ovfBucketIdx, ovfLoopCtx, ovfLoopAcc,
+    ovfSearchBase, ovfSearchBucket, ovfAccFound, ovfAccMatchIdx]
+  · exact h.1.toGmEnv
+  · exact Nat.pos_of_ne_zero hc
   · exact h.2.1
   · exact h.2.2
-  · exact Nat.pos_of_ne_zero hc
-  · rw [clientState_initOvfSearchProg]
+  · rw [clientState_gmInitOvfSearchProg]
     exact (searchOverflowProg_spec h.1 h.2.1 h.2.2).2.2.1 (Nat.pos_of_ne_zero hc)
 
 /-! ## Section 3: Combined Two-Phase Bucket Search (`searchBucketProg`) and `queryBodyProg` -/

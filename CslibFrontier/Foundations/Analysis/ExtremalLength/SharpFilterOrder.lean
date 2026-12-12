@@ -344,8 +344,7 @@ theorem agmModulus_div_le_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ}
     rw [← NNReal.sqrt_one, NNReal.sqrt_lt_sqrt, ← NNReal.coe_lt_coe, Real.coe_toNNReal _ hr0.le,
       NNReal.coe_one]
     exact hr1
-  have hcap := twoSlitCap_le_mul_of_meetsGainSpec h hc hwp hws0 (by linarith) hLM
-    h.natDegree_le le_rfl
+  have hcap := twoSlitCap_le_mul_of_meetsGainSpec h hc hwp (by linarith) hLM le_rfl
   rw [← hk, ← hk1, twoSlitCap_sq_eq_agmModulus h1, twoSlitCap_sq_eq_agmModulus h1'] at hcap
   have hle : agmModulus (wp / ws).toNNReal ≤
       (Q.natDegree : ℝ≥0) * agmModulus (NNReal.sqrt ((L - 1) / (M - 1)).toNNReal) := by

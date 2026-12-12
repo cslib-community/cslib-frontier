@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Gro
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Capacity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.EndUnits
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.PlayMoves
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.EverHeld
 import Mathlib.Tactic.ProxyType
 
 /-!

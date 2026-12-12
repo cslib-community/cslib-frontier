@@ -40,7 +40,8 @@ Section 19.2, pp. 489–494, and Exercises 19.1–19.3, p. 513;
   `0 ≤ α < 2`, every pure Nash equilibrium has diameter at most `2` and social cost at most
   `(4 / 3)` times optimal (`IsPureNash.socialECost_le_four_thirds_mul_of_lt_two`).
 * **Tree equilibria Price of Anarchy ≤ 5** ([FabrikantLuthraManevaPapadimitriouShenker2003]): via a
-  tree centroid and `SimpleGraph.edgeSide` cuts, every pure Nash equilibrium whose formed graph is a
+  tree centroid and `Cslib.ForMathlib.SimpleGraph.edgeSide` cuts, every pure Nash equilibrium whose
+  formed graph is a
   tree satisfies `SC(s) ≤ 5 · OPT` (`IsPureNash.socialCost_le_five_mul_of_isTree`,
   `IsPureNash.socialECost_le_five_mul_of_isTree`).
 * **Tighter `3d - 1` Lemma 19.4 factor and Theorem 19.5 corollaries** ([TardosWexler2007],
@@ -65,6 +66,7 @@ public section
 namespace Cslib.GameTheory.LocalConnection
 
 open Finset SimpleGraph
+open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide)
 open scoped BigOperators ENNReal
 
 section OptimalNetworks
@@ -306,7 +308,7 @@ p. 491): every pure Nash equilibrium for `0 ≤ α < 1` is socially optimal. -/
 theorem IsPureNash.isSocialOptimum_of_lt_one {α : ℝ} (hα₀ : 0 ≤ α) (hα : α < 1)
     {s : Profile V} (hs : IsPureNash α s) : IsSocialOptimum α s := fun s' => by
   rw [hs.socialECost_eq_networkECost hα₀, hs.formedGraph_eq_top_of_lt_one hα₀ hα]
-  exact isOptimalNetwork_iff_forall_profile.mp (isOptimalNetwork_top hα₀ (by linarith)) s'
+  exact (isOptimalNetwork_iff_forall_profile hα₀).mp (isOptimalNetwork_top hα₀ (by linarith)) s'
 
 /-- When `0 ≤ α < 2`, every pure Nash equilibrium has diameter at most `2`. -/
 theorem IsPureNash.dist_le_two_of_lt_two {α : ℝ} (hα₀ : 0 ≤ α) (hα : α < 2)
@@ -546,7 +548,8 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
         cast_nlinarith [Nat.sub_le (Fintype.card V) 1]
       have hstar_le : α * (Fintype.card V - 1 : ℕ) +
           2 * ((Fintype.card V - 1 : ℕ) : ℝ) ^ 2 ≤ socialCost α s' := by
-        have hle := isOptimalNetwork_iff_forall_profile.mp (isOptimalNetwork_starGraph hα2 c) s'
+        have hle := (isOptimalNetwork_iff_forall_profile (by linarith)).mp
+          (isOptimalNetwork_starGraph hα2 c) s'
         rwa [networkECost_eq_ofReal_of_connected hα₀ (connected_starGraph c),
           socialECost_eq_ofReal_of_connected hα₀ hc',
           ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s'), networkCost_starGraph] at hle
@@ -599,7 +602,7 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
         _ = d * ((Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ)) := by sum_ring [card_univ]
     have hlow_s' : α * (Fintype.card V - 1 : ℕ) +
         (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤ socialCost α s' := by
-      have hle := networkECost_formedGraph_le α s'
+      have hle := networkECost_formedGraph_le α hα₀ s'
       rw [networkECost_eq_ofReal_of_connected hα₀ hc',
         socialECost_eq_ofReal_of_connected hα₀ hc',
         ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s')] at hle

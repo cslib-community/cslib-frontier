@@ -13,7 +13,7 @@ import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.MPC.IKNP
 import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
-import CslibFrontier.Crypto.Computational.CorrelationRobust
+import CslibFrontier.Crypto.Computational.CorrelationRobust.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PPT
@@ -317,6 +317,31 @@ theorem not_correlationRobust_constHash : ¬ CorrelationRobust constHash := by
   refine not_negligible_const ?_ hneg
   norm_num [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
     ENNReal.toNNReal_ofNat]
+
+/-- External-module unfolding witnesses evaluating `bruteForceAdversary`,
+`bruteForceDistinguisher`, and `shiftCoherentDistinguisher` on concrete `(t, u)` pairs. -/
+example :
+    CorrelationRobust.bruteForceAdversary (CorrelationRobust.atLevel constHash 1 1)
+      (fun _ _ => false, fun _ => false) = pure true ∧
+    CorrelationRobust.bruteForceAdversary (CorrelationRobust.atLevel constHash 1 1)
+      (fun _ _ => false, fun _ => true) = pure false := by
+  constructor
+  · simp [CorrelationRobust.bruteForceAdversary, CorrelationRobust.atLevel, constHash]
+  · simp [CorrelationRobust.bruteForceAdversary, CorrelationRobust.atLevel, constHash, funext_iff]
+
+example :
+    CorrelationRobust.bruteForceDistinguisher constHash oneQuery 1
+      (fun _ _ => false, fun _ => false) = pure true ∧
+    CorrelationRobust.bruteForceDistinguisher constHash oneQuery 1
+      (fun _ _ => false, fun _ => true) = pure false :=
+  ⟨congrArg pure (by decide), congrArg pure (by decide)⟩
+
+example :
+    CorrelationRobust.shiftCoherentDistinguisher constHash (fun _ => 2) 1
+      (fun _ _ => false, ![true, true]) = pure true ∧
+    CorrelationRobust.shiftCoherentDistinguisher constHash (fun _ => 2) 1
+      (fun _ _ => false, ![true, false]) = pure false :=
+  ⟨congrArg pure (by decide), congrArg pure (by decide)⟩
 
 end CslibFrontierTests.Crypto.CorrelationRobust
 

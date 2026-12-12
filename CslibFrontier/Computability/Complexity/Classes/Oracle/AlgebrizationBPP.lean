@@ -60,7 +60,7 @@ finishes. The details supplied here are the following.
 Here one request returns one bit of a value of the extension. The source's machines receive whole
 values; the separation holds for them too, since a verifier with whole values is computable in
 polynomial time relative to the language
-(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`). It also gives `NP` not
+(`Cslib.Complexity.ExtensionOracle.PWithFunctionOracle_valueOracle_subset`). It also gives `NP` not
 contained in `P` with a multilinear extension, by
 `Cslib.Complexity.PWithOracle_subset_BPPWithOracle`.
 

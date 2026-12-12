@@ -89,8 +89,8 @@ while replacing the hash digest with uniform bits. -/
   (extractLabelsIdeal (Output := BitString (outputBits n))
     (Prod.fst <$> source n) (count n) (seed n)).bind (test n)
 
-/-- Finite concrete Leftover Hash Lemma (`Game.IndistinguishableWithin`) for arbitrary repetition
-count `count n`, pointwise self-information upper bound `infoBits n` (point masses
+/-- Finite concrete Leftover Hash Lemma (`Game.IndistinguishableWithin`) for positive repetition
+count `count n > 0`, positive pointwise self-information upper bound `infoBits n > 0` (point masses
 `≥ 2 ^ (-infoBits n)` on supported pairs, matching `informationBits` in
 `Pseudoentropy.RepeatedExtraction`), conditional entropy lower bound `δ n`, concentration slack
 `slack n ≥ 0`, and output length `outputBits n`, holding over arbitrary `(Resource, Within)`. -/
@@ -99,6 +99,7 @@ theorem indistinguishableWithin_extractLabels {Resource : Type*}
     [∀ n, Finite (Observation n)] [∀ n, Finite (Label n)] [∀ n, Finite (Seed n)]
     (source : ∀ n, ProbComp (Observation n × Label n))
     (count infoBits outputBits : ℕ → ℕ) (δ slack : ℕ → ℝ)
+    (hcount : ∀ n, 0 < count n) (hinfo : ∀ n, 0 < infoBits n)
     (hmass : ∀ n value, value ∈ (ProbComp.eval (source n)).support →
       (2 : ℝ) ^ (-(infoBits n : ℝ)) ≤ (ProbComp.eval (source n) value).toReal)
     (seed : ∀ n, ProbComp (Seed n))
@@ -117,8 +118,8 @@ theorem indistinguishableWithin_extractLabels {Resource : Type*}
           Real.sqrt ((2 ^ outputBits n : ℝ) *
             (2 * (2 : ℝ) ^ (-(count n * δ n - slack n)))) / 2)) := by
   intro n _ test _
-  have h := extractLabels_dist_bind_le (source n) (count n) (infoBits n) (hmass n)
-    (seed n) (hash n) (hhash n) (hentropy n) (hslack n) (test n)
+  have h := extractLabels_dist_bind_le (source n) (count n) (infoBits n) (hcount n) (hinfo n)
+    (hmass n) (seed n) (hash n) (hhash n) (hentropy n) (hslack n) (test n)
   have hcard : (Fintype.card (BitString (outputBits n)) : ℝ) = (2 : ℝ) ^ outputBits n := by
     simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat]

@@ -57,15 +57,15 @@ that `karger` outputs each minimum cut. -/
 theorem card_minCuts_le_choose_two {n : ℕ} {W₀ : Fin n → Fin n → ℕ} (hW₀ : IsMultigraph W₀)
     (hmin : 0 < minCut W₀) (x₀ : Fin n) :
     (Finset.univ.filter fun C : Finset (Fin n) =>
-      x₀ ∉ C ∧ cutWeight W₀ C = minCut W₀).card ≤ n.choose 2 := by
-  set F := Finset.univ.filter fun C : Finset (Fin n) => x₀ ∉ C ∧ cutWeight W₀ C = minCut W₀
+      x₀ ∉ C ∧ ↑(cutWeight W₀ C) = minCut W₀).card ≤ n.choose 2 := by
+  set F := Finset.univ.filter fun C : Finset (Fin n) => x₀ ∉ C ∧ ↑(cutWeight W₀ C) = minCut W₀
   have hnt : ∀ C ∈ F, IsNonTrivialCut C := by
     intro C hC
     obtain ⟨-, hx₀, hcw⟩ := Finset.mem_filter.mp hC
     refine ⟨Finset.ne_empty_iff_nonempty.mp fun h => ?_, fun h => hx₀ (h ▸ Finset.mem_univ x₀)⟩
     have h0 : cutWeight W₀ ∅ = 0 := by simp [cutWeight]
     rw [h, h0] at hcw
-    omega
+    exact hmin.ne' hcw.symm
   rcases F.eq_empty_or_nonempty with hF | ⟨C₁, hC₁⟩
   · rw [hF, Finset.card_empty]
     exact Nat.zero_le _
