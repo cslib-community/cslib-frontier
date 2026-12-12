@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
+public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.CharP.Two
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Ring
 
@@ -136,7 +136,11 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
         rcases ZMod.eq_zero_or_one y with rfl | rfl
         · exact ⟨0, map_zero ℓ⟩
         · exact ⟨w₀, ZMod.eq_one_of_ne_zero hw₀⟩
-      simpa [ℓ, Module.finrank_self] using card_filter_linearMap_eq_of_surjective ℓ hsurj 1
+      have hcard := (LinearMap.card_filter_eq_card_ker ℓ (hsurj 1)).trans
+        (LinearMap.card_ker_eq_pow_sub_finrank ℓ)
+      rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
+        Fintype.card_fin, Module.finrank_self, ZMod.card] at hcard
+      exact hcard
     -- Step 2: For a fixed hyperbolic pair `(e₀, d₀)`, count orthogonal tail `2 * h`-frames by IH.
     have htail_count : ∀ (e₀ d₀ : Fin n → ZMod 2), B e₀ d₀ = 1 →
         (univ.filter fun v' : Fin (2 * h) → (Fin n → ZMod 2) =>
@@ -433,7 +437,7 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
   let eW : (Fin (n - 2 * h) → ZMod 2) ≃ₗ[ZMod 2] W₀ :=
     LinearEquiv.ofFinrankEq _ _
       (by rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin, hWdim])
-  let Meq := directSumSplitEquiv hh v W₀ eW hli hcompl.disjoint
+  let Meq := directSumSplitEquiv v W₀ eW hli hcompl.disjoint
   -- Step 2: Biject admissible alternating forms with `(n - 2 * h) × (2 * h)` matrices `T`.
   let mkProj (T : Fin (n - 2 * h) → Fin (2 * h) → ZMod 2) :
       (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin (2 * h) → ZMod 2) :=
@@ -448,12 +452,12 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
   have hπv : ∀ T (k : Fin (2 * h)), mkProj T (v k) = Pi.single k 1 := fun T k => by
     ext l
     have hsym : Meq.symm (v k) = (Pi.single k 1, 0) := by
-      rw [← directSumSplitEquiv_single_zero hh v W₀ eW hli hcompl.disjoint k, Meq.symm_apply_apply]
+      rw [← directSumSplitEquiv_single_zero v W₀ eW hli hcompl.disjoint k, Meq.symm_apply_apply]
     simp [mkProj, hsym]
   have hπw : ∀ T (j : Fin (n - 2 * h)), mkProj T (eW (Pi.single j 1)).val = T j := fun T j => by
     ext k
     have hsym : Meq.symm (eW (Pi.single j 1)).val = (0, Pi.single j 1) := by
-      rw [← directSumSplitEquiv_zero_snd hh v W₀ eW hli hcompl.disjoint, Meq.symm_apply_apply]
+      rw [← directSumSplitEquiv_zero_snd v W₀ eW hli hcompl.disjoint, Meq.symm_apply_apply]
     simp [mkProj, hsym, Pi.single_apply]
   have hstd_single : ∀ (a : Fin (2 * h) → ZMod 2) (k : Fin (2 * h)),
       stdSymp a (Pi.single ⟨swapBit k.val, swapBit_lt k.isLt⟩ 1) = a k := fun a k => by
@@ -498,11 +502,10 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
           fun hu w => by simp [mkB, hu, isAltSymBilin_zero_left (stdSymp_isAltSymBilin h)]⟩
       have hsurj : Function.Surjective (mkProj T) := fun a =>
         ⟨Meq (a, 0), funext fun k => by simp [mkProj, Meq.symm_apply_apply]⟩
-      have hker_dim := finrank_ker_of_surjective (mkProj T) hsurj
-      rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hker_dim
       refine mem_filter.mpr ⟨mem_univ _, hB_alt, ?_, hfr⟩
-      rw [hker_eq, card_submodule_eq_pow_finrank, show Module.finrank (ZMod 2)
-        (LinearMap.ker (mkProj T)) = n - 2 * h by omega]
+      rw [hker_eq, ← Fintype.card_subtype, LinearMap.card_ker_eq_pow_sub_finrank (mkProj T),
+        LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
+        Module.finrank_fintype_fun_eq_card, Fintype.card_fin, Fintype.card_fin, ZMod.card]
     · intro T₁ _ T₂ _ hEq
       ext j k
       have h1 := congrFun (congrFun hEq (eW (Pi.single j 1)).val)
@@ -536,7 +539,7 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
           exact sum_congr rfl fun j _ => by simp
         have hz : z = (∑ i : Fin (2 * h), a i • v i) + (eW r).val :=
           (Meq.apply_symm_apply z).symm.trans
-            (directSumSplitEquiv_apply hh v W₀ eW hli hcompl.disjoint _)
+            (directSumSplitEquiv_apply v W₀ eW hli hcompl.disjoint _)
         conv_lhs =>
           rw [hz, isAltSymBilin_add_left hB, isSympFrameOf_eval_span_swap hB hfr, hr_exp,
             isAltSymBilin_sum_left hB]

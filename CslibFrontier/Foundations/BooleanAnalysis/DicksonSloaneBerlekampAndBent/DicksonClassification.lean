@@ -14,8 +14,8 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.CharP.Two
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.LinearAlgebra.Dimension.Finite
+import Mathlib.LinearAlgebra.Prod
 import Mathlib.Tactic.Ring
 
 /-!

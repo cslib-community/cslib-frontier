@@ -432,7 +432,7 @@ theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     sum_ring [mul_pow]
   exact mul_left_cancel₀ (ne_of_gt h2n_pos) hmul
 
-private theorem rm1CoveringRadius_odd_le {k m : ℕ} (hk : 1 ≤ k) (hm : m < 2 ^ (2 * k))
+private theorem rm1CoveringRadius_odd_le {k m : ℕ} (hk : 1 ≤ k)
     (hsq_lt : (2 ^ (2 * k) - (m + 1)) ^ 2 < 2 ^ (2 * k - 1) + 1) :
     rm1CoveringRadius (2 * k + 1) ≤ m := by
   obtain ⟨_, hp, _⟩ := rm1CoveringRadius_odd_pincer hk
@@ -499,7 +499,7 @@ theorem rm1CoveringRadius_three : rm1CoveringRadius 3 = 2 := by
       (rm1CoveringRadius_odd_pincer (k := 1) (le_refl 1)).1
   have hhi : rm1CoveringRadius 3 ≤ 2 := by
     simpa only [show 2 * 1 + 1 = 3 by omega] using
-      rm1CoveringRadius_odd_le (k := 1) (m := 2) (le_refl 1) (by decide) (by decide)
+      rm1CoveringRadius_odd_le (k := 1) (m := 2) (le_refl 1) (by decide)
   omega
 
 /-- **Berlekamp–Welch theorem (1972):** exact covering radius `rm1CoveringRadius 5 = 12` of
@@ -510,7 +510,7 @@ theorem rm1CoveringRadius_five : rm1CoveringRadius 5 = 12 := by
       (rm1CoveringRadius_odd_pincer (k := 2) (by omega)).1
   have hle13 : rm1CoveringRadius 5 ≤ 13 := by
     simpa only [show 2 * 2 + 1 = 5 by omega] using
-      rm1CoveringRadius_odd_le (k := 2) (m := 13) (by omega) (by decide) (by decide)
+      rm1CoveringRadius_odd_le (k := 2) (m := 13) (by omega) (by decide)
   by_contra hne
   obtain ⟨f, _, hf_eq⟩ := Finset.exists_mem_eq_sup
     (univ : Finset ((Fin 5 → ZMod 2) → ZMod 2)) univ_nonempty (@rm1Dist 5)

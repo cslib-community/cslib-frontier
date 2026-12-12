@@ -25,7 +25,6 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -1001,7 +1000,7 @@ theorem finrank_eq_of_card_submodule {n d : ℕ}
   rw [hcard] at h
   exact Nat.pow_right_injective (by omega : 1 < 2) h.symm
 
-theorem finrank_ker_of_surjective {n : ℕ} {W : Type*} [AddCommGroup W]
+private theorem finrank_ker_of_surjective {n : ℕ} {W : Type*} [AddCommGroup W]
     [Module (ZMod 2) W]
     (f : (Fin n → ZMod 2) →ₗ[ZMod 2] W) (hsurj : Function.Surjective f) :
     Module.finrank (ZMod 2) (LinearMap.ker f) + Module.finrank (ZMod 2) W = n := by
@@ -1021,34 +1020,6 @@ private noncomputable def kerEquivOfSurj {n d : ℕ} {W : Type*} [AddCommGroup W
     have hker := finrank_ker_of_surjective f hsurj
     rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
     omega)
-
-theorem card_filter_linearMap_eq_of_surjective {n : ℕ} {W : Type*} [AddCommGroup W]
-    [Module (ZMod 2) W] [DecidableEq W]
-    (f : (Fin n → ZMod 2) →ₗ[ZMod 2] W) (hsurj : Function.Surjective f) (y : W) :
-    (univ.filter fun x : Fin n → ZMod 2 => f x = y).card =
-      2 ^ (n - Module.finrank (ZMod 2) W) := by
-  classical
-  obtain ⟨x₀, hx₀⟩ := hsurj y
-  have hbij : (univ.filter fun x : Fin n → ZMod 2 => f x = y).card =
-      (univ.filter fun u : Fin n → ZMod 2 => u ∈ LinearMap.ker f).card := by
-    refine Finset.card_bij (fun x _ => x + x₀) ?_ ?_ ?_
-    · intro x hx
-      refine mem_filter.mpr ⟨mem_univ _, ?_⟩
-      rw [LinearMap.mem_ker, map_add, (mem_filter.mp hx).2, hx₀,
-        ← two_smul (ZMod 2) y]
-      have h2 : (2 : ZMod 2) = 0 := rfl
-      rw [h2, zero_smul]
-    · intro x₁ _ x₂ _ h
-      exact funext fun i => by
-        simpa [CharTwo.add_cancel_right] using congrArg (· + x₀ i) (congrFun h i)
-    · intro u hu
-      refine ⟨u + x₀, mem_filter.mpr ⟨mem_univ _, ?_⟩,
-        funext fun i => CharTwo.add_cancel_right (u i) (x₀ i)⟩
-      rw [map_add, LinearMap.mem_ker.mp (mem_filter.mp hu).2, hx₀, zero_add]
-  have hker := finrank_ker_of_surjective f hsurj
-  rw [hbij, card_submodule_eq_pow_finrank]
-  congr 1
-  omega
 
 /-- Coordinate splitting `𝔽₂ⁿ ≃ₗ 𝔽₂ᵏ × 𝔽₂^(n - k)` separating the first `k` coordinates from the
 remaining `n - k` coordinates. -/
@@ -1083,7 +1054,7 @@ theorem finSplitLinearEquiv_symm_snd {n k : ℕ} (hk : k ≤ n)
 
 /-- Direct-sum linear equivalence `𝔽₂ᵏ × 𝔽₂^(n - k) ≃ₗ 𝔽₂ⁿ` induced by a linearly independent
 `k`-tuple `v` and a disjoint complementary subspace `W ≃ₗ 𝔽₂^(n - k)`. -/
-noncomputable def directSumSplitEquiv {n k : ℕ} (hk : k ≤ n)
+noncomputable def directSumSplitEquiv {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
     (hli : LinearIndependent (ZMod 2) v)
@@ -1110,23 +1081,27 @@ noncomputable def directSumSplitEquiv {n k : ℕ} (hk : k ≤ n)
     rw [hmem] at hEq
     exact Prod.ext (funext ((Fintype.linearIndependent_iff.mp hli) a hEq)) hr
   LinearEquiv.ofBijective M <| (Fintype.bijective_iff_injective_and_card M).mpr ⟨hMinj, by
+    have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    have hk : k ≤ n := by
+      simpa [Module.finrank_fintype_fun_eq_card, Fintype.card_fin] using
+        hli.fintype_card_le_finrank
     simp [Fintype.card_prod, Fintype.card_pi, ← pow_add, Nat.add_sub_of_le hk]⟩
 
-theorem directSumSplitEquiv_apply {n k : ℕ} (hk : k ≤ n)
+theorem directSumSplitEquiv_apply {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
     (hli : LinearIndependent (ZMod 2) v)
     (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W)
     (p : (Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) :
-    directSumSplitEquiv hk v W eW hli hdisj p = (∑ i : Fin k, p.fst i • v i) + (eW p.snd).val := by
+    directSumSplitEquiv v W eW hli hdisj p = (∑ i : Fin k, p.fst i • v i) + (eW p.snd).val := by
   rfl
 
-theorem directSumSplitEquiv_single_zero {n k : ℕ} (hk : k ≤ n)
+theorem directSumSplitEquiv_single_zero {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
     (hli : LinearIndependent (ZMod 2) v)
     (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (i : Fin k) :
-    directSumSplitEquiv hk v W eW hli hdisj (Pi.single i 1, 0) = v i := by
+    directSumSplitEquiv v W eW hli hdisj (Pi.single i 1, 0) = v i := by
   rw [directSumSplitEquiv_apply, map_zero, Submodule.coe_zero, add_zero, Finset.sum_eq_single i]
   · simp
   · intro j _ hji
@@ -1134,12 +1109,12 @@ theorem directSumSplitEquiv_single_zero {n k : ℕ} (hk : k ≤ n)
   · intro hnot
     exact absurd (mem_univ i) hnot
 
-theorem directSumSplitEquiv_zero_snd {n k : ℕ} (hk : k ≤ n)
+theorem directSumSplitEquiv_zero_snd {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
     (hli : LinearIndependent (ZMod 2) v)
     (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (r : Fin (n - k) → ZMod 2) :
-    directSumSplitEquiv hk v W eW hli hdisj (0, r) = (eW r).val := by
+    directSumSplitEquiv v W eW hli hdisj (0, r) = (eW r).val := by
   simp [directSumSplitEquiv_apply]
 
 private theorem surjective_of_section {n k : ℕ}
@@ -1196,7 +1171,7 @@ noncomputable def kerSplitEquiv {n k : ℕ}
     (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
     (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
     ((Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) ≃ₗ[ZMod 2] (Fin n → ZMod 2) :=
-  directSumSplitEquiv (le_of_section φ v hφv) v (LinearMap.ker φ)
+  directSumSplitEquiv v (LinearMap.ker φ)
     (kerEquivOfSection φ v hφv) (linearIndependent_of_section φ v hφv)
     (disjoint_span_ker_of_section φ v hφv)
 

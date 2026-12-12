@@ -735,7 +735,7 @@ theorem dicksonNormalForm_walsh_spectrum (hv : ValidDicksonTriple n h ε c) :
             ((hg_supp β₂).mp (mem_filter.mp hβ₂).2 k).symm)))
         fun a _ => ⟨(finSplitLinearEquiv hh).symm (a, tgt),
           mem_filter.mpr ⟨mem_univ _, (hg_supp _).mpr fun k =>
-            congrFun (congrArg Prod.snd ((finSplitLinearEquiv hh).apply_symm_apply (a, tgt))) k⟩,
+            finSplitLinearEquiv_symm_snd hh a tgt k⟩,
           congrArg Prod.fst ((finSplitLinearEquiv hh).apply_symm_apply (a, tgt))⟩
     rw [hbij, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card]
   · rw [boolWalshSum_dicksonNormalForm hv β, ite_eq_left ((hg_supp β).mp hne),
