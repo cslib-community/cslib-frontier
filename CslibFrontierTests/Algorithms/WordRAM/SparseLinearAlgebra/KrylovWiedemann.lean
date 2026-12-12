@@ -375,6 +375,49 @@ theorem not_isKrylovSeparating_invertible_zmod5 :
       simpa [A, b, Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congr_fun hann 1
     exact absurd h1 (by decide)
 
+/-- Concrete boundary checks for public `projectedKrylovStepOutput` (status `0` on a non-separating
+projection over `ZMod 2`) and public `adaptiveKrylovOutput` (`decodeAdaptiveVec` lies in
+`krylovSubspace` without `import all`). -/
+theorem krylov_output_public_decoders_boundary :
+    let inst₁ : ProjectedSparseSystem :=
+      { system := { dim := 1, modulus := 2, rows := ![[(0, 1)]], rhs := ![1] }
+        modulusPrime := by decide
+        proj := ![0] }
+    let inst₂ : PrimeSparseSystem :=
+      { system := { dim := 2, modulus := 2, rows := ![[(0, 1)], []], rhs := ![1, 0] }
+        modulusPrime := by decide }
+    letI : Fact inst₁.system.modulus.Prime := ⟨inst₁.modulusPrime⟩
+    letI : Fact inst₂.system.modulus.Prime := ⟨inst₂.modulusPrime⟩
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput inst₁.system inst₁.proj) = 0 ∧
+      decodeAdaptiveVec inst₂.system (adaptiveKrylovOutput inst₂.system) ∈
+        krylovSubspace inst₂.system.toMatrix inst₂.system.toRhs := by
+  intro inst₁ inst₂
+  have : Fact inst₁.system.modulus.Prime := ⟨inst₁.modulusPrime⟩
+  have : Fact inst₂.system.modulus.Prime := ⟨inst₂.modulusPrime⟩
+  constructor
+  · rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
+    unfold wiedemannStreamStatus wiedemannStreamVec
+    dsimp only
+    have hseq : (fun k =>
+        (fun i => (inst₁.proj i : ZMod inst₁.system.modulus)) ⬝ᵥ
+          ((inst₁.system.toMatrix ^ k) *ᵥ inst₁.system.toRhs)) = 0 := by
+      ext k; simp [inst₁, dotProduct]
+    rw [hseq, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr rfl]
+    have hne : (0 : Fin 1 → ZMod 2) ≠ inst₁.system.toRhs := by
+      intro h; have h0 := congr_fun h 0; simp [inst₁, SparseModPSystem.toRhs] at h0
+    simp [hne]
+  · rw [decodeAdaptiveVec_adaptiveKrylovOutput]
+    unfold adaptiveKrylovVec
+    dsimp only
+    have hz :
+        (Polynomial.aeval inst₂.system.toMatrix
+          (minpolyVec inst₂.system.toMatrix inst₂.system.toRhs).divX).mulVec
+          inst₂.system.toRhs ∈ krylovSubspace inst₂.system.toMatrix inst₂.system.toRhs :=
+      (mem_krylovSubspace_iff_exists_aeval _ _ _).mpr ⟨_, rfl⟩
+    split_ifs
+    · exact hz
+    · exact Submodule.smul_mem _ _ hz
+
 end
 
 end CslibFrontierTests.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann

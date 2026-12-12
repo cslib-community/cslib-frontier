@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.WordRAM.ListOutput
+public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 public import Mathlib.RingTheory.Polynomial.Basic
@@ -21,7 +22,6 @@ import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.List.GetD
@@ -2749,14 +2749,18 @@ theorem inputFits_encodeProjectedKrylovInput {w : ℕ} (S : SparseModPSystem) (u
       have := hu_lt i
       omega)
 
-private noncomputable def wiedemannStreamVec (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- Candidate solution or kernel vector produced by the scalar-recurrence pass on projection
+`u`. -/
+@[expose] noncomputable def wiedemannStreamVec (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : Fin S.dim → ZMod S.modulus :=
   let uVec : Fin S.dim → ZMod S.modulus := fun i => (u i : ZMod S.modulus)
   let h := Cslib.LinearRecurringSeq.minpoly (fun k => uVec ⬝ᵥ ((S.toMatrix ^ k) *ᵥ S.toRhs))
   let z := (Polynomial.aeval S.toMatrix h.divX).mulVec S.toRhs
   if h.coeff 0 = 0 then z else (-h.coeff 0)⁻¹ • z
 
-private noncomputable def wiedemannStreamStatus (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- Status code (`1` = solution, `2` = nonzero kernel vector, `0` = non-separating failure)
+produced by the scalar-recurrence pass on projection `u`. -/
+@[expose] noncomputable def wiedemannStreamStatus (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : ℕ :=
   let uVec : Fin S.dim → ZMod S.modulus := fun i => (u i : ZMod S.modulus)
   let h := Cslib.LinearRecurringSeq.minpoly (fun k => uVec ⬝ᵥ ((S.toMatrix ^ k) *ᵥ S.toRhs))
@@ -2768,7 +2772,7 @@ private noncomputable def wiedemannStreamStatus (S : SparseModPSystem) [Fact S.m
 
 /-- Canonical output word list `[status, x_0, …, x_{n-1}]` returned by `projectedKrylovStepProgram`
 under `Cslib.WordRAM.ExecutesList`, with every vector entry `< S.modulus`. -/
-noncomputable def projectedKrylovStepOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
+@[expose] noncomputable def projectedKrylovStepOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : List ℕ :=
   wiedemannStreamStatus S u :: (List.finRange S.dim).map fun i => (wiedemannStreamVec S u i).val
 
@@ -2800,12 +2804,16 @@ def decodeProjectedKrylovStatus (ws : List ℕ) : ℕ :=
 def decodeProjectedKrylovVec (S : SparseModPSystem) (ws : List ℕ) : Fin S.dim → ZMod S.modulus :=
   fun i => (ws.getD (i.val + 1) 0 : ZMod S.modulus)
 
-private theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput (S : SparseModPSystem)
+/-- Decoding the status word of `projectedKrylovStepOutput S u` recovers
+`wiedemannStreamStatus S u`. -/
+theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
     decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = wiedemannStreamStatus S u := by
   simp [decodeProjectedKrylovStatus, projectedKrylovStepOutput]
 
-private theorem decodeProjectedKrylovVec_projectedKrylovStepOutput (S : SparseModPSystem)
+/-- Decoding the vector slice of `projectedKrylovStepOutput S u` recovers
+`wiedemannStreamVec S u`. -/
+theorem decodeProjectedKrylovVec_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
     decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = wiedemannStreamVec S u := by
   funext i
@@ -2907,19 +2915,23 @@ theorem projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating (S : Spars
   have hker := (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0
   simp [hc0, hker]
 
-private noncomputable def adaptiveKrylovVec (S : SparseModPSystem) [Fact S.modulus.Prime] :
+/-- Canonical solution or kernel witness vector produced by `adaptiveKrylovOutput`. -/
+@[expose] noncomputable def adaptiveKrylovVec (S : SparseModPSystem) [Fact S.modulus.Prime] :
     Fin S.dim → ZMod S.modulus :=
   let f := minpolyVec S.toMatrix S.toRhs
   let z := (Polynomial.aeval S.toMatrix f.divX).mulVec S.toRhs
   if f.coeff 0 = 0 then z else (-f.coeff 0)⁻¹ • z
 
-private noncomputable def adaptiveKrylovStatus (S : SparseModPSystem) [Fact S.modulus.Prime] : ℕ :=
+/-- Status code (`1` = solved, `2` = nonzero kernel witness) produced by `adaptiveKrylovOutput`. -/
+@[expose] noncomputable def adaptiveKrylovStatus (S : SparseModPSystem)
+    [Fact S.modulus.Prime] : ℕ :=
   if (minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 then 2 else 1
 
 /-- Canonical output word list `[status, deg, x_0, …, x_{n-1}, c_0, …, c_deg]` returned by
 `adaptiveKrylovProgram` under `Cslib.WordRAM.ExecutesList`, with every vector entry and every
 minimal-polynomial coefficient canonical `< S.modulus`. -/
-noncomputable def adaptiveKrylovOutput (S : SparseModPSystem) [Fact S.modulus.Prime] : List ℕ :=
+@[expose] noncomputable def adaptiveKrylovOutput (S : SparseModPSystem)
+    [Fact S.modulus.Prime] : List ℕ :=
   let f := minpolyVec S.toMatrix S.toRhs
   adaptiveKrylovStatus S :: f.natDegree ::
     ((List.finRange S.dim).map (fun i => (adaptiveKrylovVec S i).val) ++
@@ -2979,12 +2991,14 @@ noncomputable def decodeAdaptivePoly (S : SparseModPSystem) (ws : List ℕ) :
   ∑ k ∈ Finset.range (decodeAdaptiveDeg ws + 1),
     Polynomial.monomial k (ws.getD (S.dim + k + 2) 0 : ZMod S.modulus)
 
-private theorem decodeAdaptiveStatus_adaptiveKrylovOutput (S : SparseModPSystem)
+/-- Decoding the status word of `adaptiveKrylovOutput S` recovers `adaptiveKrylovStatus S`. -/
+theorem decodeAdaptiveStatus_adaptiveKrylovOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] :
     decodeAdaptiveStatus (adaptiveKrylovOutput S) = adaptiveKrylovStatus S := by
   simp [decodeAdaptiveStatus, adaptiveKrylovOutput]
 
-private theorem decodeAdaptiveVec_adaptiveKrylovOutput (S : SparseModPSystem)
+/-- Decoding the vector slice of `adaptiveKrylovOutput S` recovers `adaptiveKrylovVec S`. -/
+theorem decodeAdaptiveVec_adaptiveKrylovOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] :
     decodeAdaptiveVec S (adaptiveKrylovOutput S) = adaptiveKrylovVec S := by
   funext i
@@ -3661,8 +3675,13 @@ def projectedKrylovStepCode : Code .standard 32 :=
 (after [Wiedemann1986], taking a caller-supplied projection vector rather than sampling random
 projections; randomized Wiedemann is tracked in #13029), halting with the base address of the
 length-prefixed canonical output list in `rOut`. -/
-def projectedKrylovStepProgram : Program .standard 32 :=
+@[expose] def projectedKrylovStepProgram : Program .standard 32 :=
   projectedKrylovStepCode.program rOut
+
+/-- Defining equation unfolding `projectedKrylovStepProgram` as
+`projectedKrylovStepCode.program rOut`. -/
+theorem projectedKrylovStepProgram_eq :
+    projectedKrylovStepProgram = projectedKrylovStepCode.program rOut := rfl
 
 private theorem mulVec_aeval_divX_eq {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) {f : K[X]}
@@ -4705,8 +4724,12 @@ def adaptiveKrylovCode : Code .standard 32 :=
 
 /-- Compiled flat `WordRAM` program for unconditional deterministic coordinate-adaptive Krylov
 solving, halting with the base address of the length-prefixed canonical output list in `rOut`. -/
-def adaptiveKrylovProgram : Program .standard 32 :=
+@[expose] def adaptiveKrylovProgram : Program .standard 32 :=
   adaptiveKrylovCode.program rOut
+
+/-- Defining equation unfolding `adaptiveKrylovProgram` as `adaptiveKrylovCode.program rOut`. -/
+theorem adaptiveKrylovProgram_eq :
+    adaptiveKrylovProgram = adaptiveKrylovCode.program rOut := rfl
 
 private theorem adaptiveRoundSeq_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     {f : Polynomial (ZMod S.modulus)} {i₀ : Fin S.dim} (hd_lt_n : f.natDegree < S.dim)
