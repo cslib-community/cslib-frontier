@@ -3209,8 +3209,7 @@ theorem two_mul_shadowMedianRounds_mul_shadowBatchSize_le {M : ℕ} {V ε δ : �
       84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
   have hr := shadowMedianRounds_le M δ
   have hK := shadowBatchSize_le (le_trans (sq_nonneg ε) hregV) ε
-  have hr0 : (0 : ℝ) ≤ (shadowMedianRounds M δ : ℝ) := Nat.cast_nonneg _
-  have hprod := mul_le_mul hr hK (Nat.cast_nonneg _) (by linarith)
+  have hprod := mul_le_mul hr hK (Nat.cast_nonneg _) (by positivity)
   have hbase : (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
       2 * (9 * max 0 (Real.log ((M : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1) := by
     calc
@@ -3311,13 +3310,16 @@ end MedianOfMeans
 /-! ### End-to-End Quantum Simultaneous Sample-Complexity Guarantees -/
 
 /-- **Simultaneous Classical Shadow Sample Complexity (Pauli Observables)**
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020], local single-qubit randomized Pauli
+ensemble; primary theorem/page locator unverified, registered under
+`huang-kueng-preskill-classical-shadows`):
 for any `ι`-qubit quantum state `ρ` and any `M` weight-`≤ k` Pauli observables `w`, randomized
 Pauli classical shadows (`shadowPMF ρ hρ`) with median-of-means estimation at the oblivious
 schedule `r = shadowMedianRounds M δ`, `K = shadowBatchSize ((3 : ℝ) ^ k) ε` simultaneously
 estimate all `M` expectation values `tr(P_{w m} ρ).re` to additive error `≤ ε` with failure
 probability `≤ δ` using at most `84 * 3 ^ k * log(M / δ) / ε ^ 2` copies of `ρ`, independent of
-`ρ`, `w`, and the qubit count `Fintype.card ι`. -/
+`ρ`, `w`, and `Fintype.card ι`. Uses `2 * r` median groups with `(8 / 9) ^ r` decay (`max 1`
+guarded schedule functions) under the explicit regime `0 < ε ≤ 1`, `0 < δ`, and `2 * δ ≤ M`. -/
 theorem pauliShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {M k : ℕ} (w : Fin M → (ι → Option PauliBasis))
@@ -3341,14 +3343,17 @@ theorem pauliShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
     (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 3) (hw m))
 
 /-- **Simultaneous Classical Shadow Sample Complexity (`k`-Local Hermitian Observables)**
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020], local single-qubit randomized Pauli
+ensemble; primary theorem/page locator unverified, registered under
+`huang-kueng-preskill-classical-shadows`):
 for any `ι`-qubit quantum state `ρ` and any `M` `k`-local Hermitian observables `O m` with
 spectral norm `‖Matrix.toEuclideanCLM (𝕜 := ℂ) (O m)‖ ≤ B`, randomized Pauli classical shadows
 with median-of-means estimation at the oblivious schedule `r = shadowMedianRounds M δ`,
 `K = shadowBatchSize ((4 : ℝ) ^ k * B ^ 2) ε` simultaneously estimate all `M` expectation values
 `tr(O m * ρ).re` to additive error `≤ ε` with failure probability `≤ δ` using at most
 `84 * (4 ^ k * B ^ 2) * log(M / δ) / ε ^ 2` copies of `ρ`, independent of `ρ`, `O`, and
-`Fintype.card ι`. -/
+`Fintype.card ι`. Uses `2 * r` median groups with `(8 / 9) ^ r` decay (`max 1` guarded schedule
+functions) under the explicit regime `0 < ε ≤ B`, `0 < δ`, and `2 * δ ≤ M`. -/
 theorem localShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {M k : ℕ} (O : Fin M → Matrix (ι → Bool) (ι → Bool) ℂ)
