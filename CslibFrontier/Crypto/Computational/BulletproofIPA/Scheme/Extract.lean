@@ -206,7 +206,7 @@ private enc_structure encIPATripleDecompWord : IPATripleDecompWord where
 variable (F : PrimeOrderGroupFamily)
 
 /-- Modular subtraction on natural numbers reduced modulo `q`. -/
-private def subModNat (q a b : ℕ) : ℕ :=
+@[expose] def subModNat (q a b : ℕ) : ℕ :=
   (a % q + q - b % q) % q
 
 /-- Componentwise sum modulo `q` of two generator-basis decompositions. -/
@@ -287,7 +287,7 @@ private def stepDiscrepancyWord (d : F.Desc) (decL decP decR : IPABasisDecompWor
   basisSubWord q lhs (F.foldDecompWord d x w')
 
 /-- Boolean check whether `dec` has at least one nonzero entry modulo `q`. -/
-private def decompIsNonzeroWord (q : ℕ) (dec : IPABasisDecompWord) : Bool :=
+@[expose] def decompIsNonzeroWord (q : ℕ) (dec : IPABasisDecompWord) : Bool :=
   decide ((dec.a.all fun v => decide (v % q = 0)) = false) ||
   decide ((dec.b.all fun v => decide (v % q = 0)) = false) ||
   decide (dec.z % q ≠ 0)
@@ -309,8 +309,9 @@ def ipaExtractStepWord (d : F.Desc) (x0 x1 x2 x3 : ℕ)
 
 /-! ## Extractor polynomial-time certification -/
 
+/-- `subModNat` is uniformly computable in polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_subModNat {α : Type} {enc : α ↪ List Bool}
+theorem computableInPolyTime_subModNat {α : Type} {enc : α ↪ List Bool}
     {q a b : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
     (ha : ComputableInPolyTime a enc encNat) (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => subModNat (q x) (a x) (b x)) enc encNat := by
@@ -437,8 +438,9 @@ private theorem computableInPolyTime_stepDiscrepancyWord {α : Type} {enc : α �
         (computableInPolyTime_basisSMulWord hq (by realize_ppt) hR)))
     (F.computableInPolyTime_foldDecompWord hd hx hw)
 
+/-- `decompIsNonzeroWord` is uniformly computable in polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_decompIsNonzeroWord {α : Type} {enc : α ↪ List Bool}
+theorem computableInPolyTime_decompIsNonzeroWord {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {dec : α → IPABasisDecompWord}
     (hq : ComputableInPolyTime q enc encNat)
     (hdec : ComputableInPolyTime dec enc encIPABasisDecompWord) :
@@ -470,7 +472,8 @@ theorem computableInPolyTime_ipaExtractStepWord {α : Type} {enc : α ↪ List B
 
 /-! ## Extractor soundness and invariance -/
 
-private theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
+/-- On canonical `ZMod q` representatives, `subModNat` computes `(a - b).val`. -/
+theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
     subModNat q a.val b.val = (a - b).val := by
   have hcast : ((subModNat q a.val b.val : ℕ) : ZMod q) = a - b := by
     rw [subModNat, ZMod.natCast_add_sub_mod_eq_sub, ZMod.natCast_mod, ZMod.natCast_zmod_val,
@@ -639,7 +642,8 @@ private theorem stepDiscrepancyWord_toWord (d : F.Desc) {k : ℕ}
     basisAddWord_toWord, basisAddWord_toWord, basisSubWord_toWord]
   rfl
 
-private theorem decompIsNonzeroWord_toWord {q n : ℕ} [NeZero q] (dec : IPABasisDecomp (ZMod q) n) :
+/-- `decompIsNonzeroWord` decides whether a typed `IPABasisDecomp` has a nonzero entry. -/
+theorem decompIsNonzeroWord_toWord {q n : ℕ} [NeZero q] (dec : IPABasisDecomp (ZMod q) n) :
     decompIsNonzeroWord q dec.toWord = decide (dec.a ≠ 0 ∨ dec.b ≠ 0 ∨ dec.z ≠ 0) := by
   have hall {m : ℕ} (f : Fin m → ZMod q) :
       ((List.ofFn fun i => (f i).val).all fun v => decide (v % q = 0)) = false ↔ f ≠ 0 := by
