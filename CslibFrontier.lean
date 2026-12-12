@@ -3527,6 +3527,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Normali
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedSum
 public import CslibFrontier.Foundations.Geometry.StripCrossing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ContourCursor
 public import CslibFrontier.Algorithms.Lean.StableMatching.Core
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckProof
