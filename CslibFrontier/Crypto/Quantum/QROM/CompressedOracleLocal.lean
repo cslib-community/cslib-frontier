@@ -34,7 +34,7 @@ recording error bound and the Master Single-Slot Compressed-Oracle Stability Lem
 * `Cslib.Crypto.QROM.norm_sq_projOutcomes_ne_localDecomp_ket_some`: single-slot recording error
   `‖P_{≠ some y} (localDecomp |some y⟩)‖² ≤ 2 / |Y|`.
 * `Cslib.Crypto.QROM.norm_sq_projOutcomes_ne_compPhaseStep_ket_some`: off-diagonal transition bound
-  `‖P_{≠ some y₀} (compPhaseStep R u |some y₀⟩)‖² ≤ 6 / |Y|` for `u ≠ 0`.
+  `‖P_{≠ some y₀} (compPhaseStep R u |some y₀⟩)‖² ≤ 6 / |Y|`.
 * `Cslib.Crypto.QROM.compPhaseStep_transition_norm_le`: Master Single-Slot Stability Lemma
   `‖P_P (compPhaseStep R u ψ)‖ ≤ √(6 * |F| / |Y|) * ‖ψ‖`.
 
@@ -74,18 +74,16 @@ noncomputable def uniformSome : EuclideanSpace ℂ (Option Y) :=
 @[simp] theorem uniformSome_apply_some (y : Y) :
     (uniformSome Y).ofLp (some y) = (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ) := by rfl
 
-/-- Squared norm of `uniformSome Y` is `1` for nonempty `Y`. -/
-theorem norm_sq_uniformSome [Nonempty Y] : ‖uniformSome Y‖ ^ 2 = 1 := by
-  rw [EuclideanSpace.norm_sq_eq, Fintype.sum_option]
-  simp only [uniformSome_apply_none, norm_zero, zero_pow two_ne_zero, zero_add,
-    uniformSome_apply_some, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), inv_pow,
-    Real.sq_sqrt (Nat.cast_nonneg _), sum_const, card_univ, nsmul_eq_mul]
-  exact mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-
 /-- `uniformSome Y` is a unit vector for nonempty `Y`. -/
 theorem norm_uniformSome [Nonempty Y] : ‖uniformSome Y‖ = 1 := by
-  nlinarith [norm_sq_uniformSome Y, norm_nonneg (uniformSome Y)]
+  have hsq : ‖uniformSome Y‖ ^ 2 = 1 := by
+    rw [EuclideanSpace.norm_sq_eq, Fintype.sum_option]
+    simp only [uniformSome_apply_none, norm_zero, zero_pow two_ne_zero, zero_add,
+      uniformSome_apply_some, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), inv_pow,
+      Real.sq_sqrt (Nat.cast_nonneg _), sum_const, card_univ, nsmul_eq_mul]
+    exact mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  nlinarith [norm_nonneg (uniformSome Y)]
 
 variable [DecidableEq Y]
 
@@ -103,9 +101,13 @@ theorem inner_uniformSome_ket_none :
 noncomputable def decompDiff : EuclideanSpace ℂ (Option Y) :=
   ket (none : Option Y) - uniformSome Y
 
+/-- Defining formula for `decompDiff Y`. -/
+theorem decompDiff_eq : decompDiff Y = ket (none : Option Y) - uniformSome Y := by
+  rfl
+
 /-- `⟨decompDiff Y, decompDiff Y⟩ = 2`. -/
 theorem inner_decompDiff_self [Nonempty Y] : inner ℂ (decompDiff Y) (decompDiff Y) = 2 := by
-  rw [decompDiff, inner_sub_left, inner_sub_right, inner_sub_right,
+  rw [decompDiff_eq, inner_sub_left, inner_sub_right, inner_sub_right,
     inner_ket_none_uniformSome, inner_uniformSome_ket_none,
     inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K, norm_ket, norm_uniformSome]
   norm_num
@@ -168,7 +170,7 @@ theorem inner_localDecomp (φ ψ : EuclideanSpace ℂ (Option Y)) :
 /-- `localDecomp Y` maps `|none⟩` to `|+⟩`. -/
 @[simp] theorem localDecomp_ket_none :
     localDecomp Y (ket (none : Option Y)) = uniformSome Y := by
-  rw [localDecomp_apply_eq, decompDiff, inner_sub_left, inner_self_eq_norm_sq_to_K, norm_ket,
+  rw [localDecomp_apply_eq, decompDiff_eq, inner_sub_left, inner_self_eq_norm_sq_to_K, norm_ket,
     inner_uniformSome_ket_none]
   simp only [map_one, one_pow, sub_zero, one_smul, sub_sub_cancel]
 
@@ -181,7 +183,7 @@ theorem inner_localDecomp (φ ψ : EuclideanSpace ℂ (Option Y)) :
 theorem localDecomp_of_orth {v : EuclideanSpace ℂ (Option Y)}
     (h1 : inner ℂ (ket (none : Option Y)) v = 0) (h2 : inner ℂ (uniformSome Y) v = 0) :
     localDecomp Y v = v := by
-  rw [localDecomp_apply_eq, decompDiff, inner_sub_left, h1, h2, sub_self, zero_smul, sub_zero]
+  rw [localDecomp_apply_eq, decompDiff_eq, inner_sub_left, h1, h2, sub_self, zero_smul, sub_zero]
 
 /-- Explicit action of `localDecomp Y` on `|some y⟩`. -/
 theorem localDecomp_ket_some (y : Y) :
@@ -192,7 +194,7 @@ theorem localDecomp_ket_some (y : Y) :
   have h2 : inner ℂ (uniformSome Y) (ket (some y)) =
       (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ) := by
     simp [ket, EuclideanSpace.inner_single_right]
-  rw [localDecomp_apply_eq, decompDiff, inner_sub_left, h1, h2, zero_sub, neg_smul,
+  rw [localDecomp_apply_eq, decompDiff_eq, inner_sub_left, h1, h2, zero_sub, neg_smul,
     sub_neg_eq_add]
 
 /-- **Single-slot Zhandry Recording Error**: applying `localDecomp` to `|some y⟩` places squared
@@ -200,43 +202,20 @@ norm at most `2 / |Y|` on basis states other than `|some y⟩`. -/
 theorem norm_sq_projOutcomes_ne_localDecomp_ket_some (y : Y) :
     ‖projOutcomes (· ≠ some y) (localDecomp Y (ket (some y)))‖ ^ 2 ≤
       2 / (Fintype.card Y : ℝ) := by
-  have hcard : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
-  have hsq_inv : ((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) ^ 2 = (Fintype.card Y : ℝ)⁻¹ := by
-    rw [inv_pow, Real.sq_sqrt hcard.le]
-  rw [norm_projOutcomes_sq, measureProb, sum_filter, Fintype.sum_option]
-  have hnone :
-      (if (none : Option Y) ≠ some y then
-        ‖(localDecomp Y (ket (some y))).ofLp none‖ ^ 2 else 0) = (Fintype.card Y : ℝ)⁻¹ := by
-    simp only [ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceIte, localDecomp_ket_some,
-      WithLp.ofLp_add, Pi.add_apply, ket_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
-      decompDiff, WithLp.ofLp_sub, Pi.sub_apply, uniformSome_apply_none, sub_zero, mul_one,
-      zero_add, Complex.norm_real, Real.norm_eq_abs, sq_abs, hsq_inv]
-  have hsome :
-      ∑ y' : Y, (if some y' ≠ some y then
-        ‖(localDecomp Y (ket (some y))).ofLp (some y')‖ ^ 2 else 0) ≤
-        (Fintype.card Y : ℝ)⁻¹ := by
-    have hterm (y' : Y) :
-        (if some y' ≠ some y then
-          ‖(localDecomp Y (ket (some y))).ofLp (some y')‖ ^ 2 else 0) ≤
-          ((Fintype.card Y : ℝ)⁻¹) ^ 2 := by
-      by_cases hy : y' = y
-      · simp [hy]
-      · simp only [ne_eq, Option.some.injEq, hy, not_false_eq_true, ↓reduceIte,
-          localDecomp_ket_some, WithLp.ofLp_add, Pi.add_apply, ket_apply, WithLp.ofLp_smul,
-          Pi.smul_apply, smul_eq_mul, decompDiff, WithLp.ofLp_sub, Pi.sub_apply, reduceCtorEq,
-          uniformSome_apply_some, zero_sub, mul_neg, zero_add, norm_neg, norm_mul,
-          Complex.norm_real, Real.norm_eq_abs,
-          abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _))]
-        rw [← sq, hsq_inv]
-    calc
-      ∑ y' : Y, (if some y' ≠ some y then
-          ‖(localDecomp Y (ket (some y))).ofLp (some y')‖ ^ 2 else 0)
-          ≤ ∑ _y' : Y, ((Fintype.card Y : ℝ)⁻¹) ^ 2 := sum_le_sum fun y' _ => hterm y'
-      _ = (Fintype.card Y : ℝ)⁻¹ := by
-        rw [sum_const, card_univ, nsmul_eq_mul]; field_simp [hcard.ne']
-  rw [hnone]
-  linarith [show (2 : ℝ) / Fintype.card Y = (Fintype.card Y : ℝ)⁻¹ + (Fintype.card Y : ℝ)⁻¹ by
-    ring]
+  have hcompl : univ.filter (· ≠ some y) = ({some y} : Finset (Option Y))ᶜ := by
+    ext d; simp
+  have hdiag : (localDecomp Y (ket (some y))).ofLp (some y) =
+      ((1 - (Fintype.card Y : ℝ)⁻¹ : ℝ) : ℂ) := by
+    simp only [localDecomp_ket_some, WithLp.ofLp_add, Pi.add_apply, ket_apply, ↓reduceIte,
+      WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, decompDiff_eq, WithLp.ofLp_sub, Pi.sub_apply,
+      reduceCtorEq, uniformSome_apply_some, zero_sub, mul_neg]
+    rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (Nat.cast_nonneg _),
+      ← sub_eq_add_neg, Complex.ofReal_sub, Complex.ofReal_one]
+  rw [norm_projOutcomes_sq, hcompl, measureProb_compl, (localDecomp Y).norm_map, norm_ket,
+    one_pow, measureProb, sum_singleton, hdiag, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  have hge : 0 ≤ ((Fintype.card Y : ℝ)⁻¹) ^ 2 := sq_nonneg _
+  rw [div_eq_mul_inv]
+  nlinarith
 
 end LocalDecomp
 
@@ -244,7 +223,7 @@ end LocalDecomp
 
 section CompPhaseStep
 
-variable {Y : Type*} [Fintype Y] [DecidableEq Y] [AddCommGroup Y] (R : QromRange Y)
+variable {Y : Type*} [Fintype Y] [AddCommGroup Y] (R : QromRange Y)
 
 /-- Diagonal phase unitary on `Option Y` for frequency `u : Y`: `none ↦ 1`, `some h ↦ R.char u h`.
 -/
@@ -305,6 +284,28 @@ noncomputable def phaseOpt (u : Y) :
   | none => rfl
   | some h => simp only [phaseOpt_apply_some, R.char_zero_left, one_mul]
 
+/-- The inverse of `phaseOpt R u` is `phaseOpt R (-u)`. -/
+theorem phaseOpt_symm_eq_neg (u : Y) : (phaseOpt R u).symm = phaseOpt R (-u) := by
+  apply LinearIsometryEquiv.ext
+  intro ψ
+  ext d
+  cases d with
+  | none => rfl
+  | some h => exact congrArg (· * ψ.ofLp (some h)) (R.char_neg_left u h)
+
+private theorem inner_uniformSome_phaseOpt_uniformSome {u : Y} (hu : u ≠ 0) :
+    inner ℂ (uniformSome Y) (phaseOpt R u (uniformSome Y)) = 0 := by
+  let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
+  rw [PiLp.inner_apply, Fintype.sum_option]
+  simp only [uniformSome_apply_none, inner_zero_left, zero_add]
+  simp only [uniformSome_apply_some, phaseOpt_apply_some, RCLike.inner_apply', Complex.conj_ofReal]
+  have hfac : ∑ h : Y, (c * (R.char u h * c)) = (c * c) * ∑ h : Y, R.char u h := by
+    rw [mul_sum]; exact sum_congr rfl fun h _ => by ring
+  change ∑ h : Y, (c * (R.char u h * c)) = 0
+  rw [hfac, R.sum_char_eq_zero u hu, mul_zero]
+
+variable [DecidableEq Y]
+
 /-- `phaseOpt R u` fixes `|none⟩`. -/
 @[simp] theorem phaseOpt_ket_none (u : Y) :
     phaseOpt R u (ket (none : Option Y)) = ket (none : Option Y) := by
@@ -320,15 +321,6 @@ noncomputable def phaseOpt (u : Y) :
   cases d with
   | none => simp [ket_apply]
   | some h' => by_cases hh : h' = h <;> simp [hh, ket_apply]
-
-/-- The inverse of `phaseOpt R u` is `phaseOpt R (-u)`. -/
-theorem phaseOpt_symm_eq_neg (u : Y) : (phaseOpt R u).symm = phaseOpt R (-u) := by
-  apply LinearIsometryEquiv.ext
-  intro ψ
-  ext d
-  cases d with
-  | none => rfl
-  | some h => exact congrArg (· * ψ.ofLp (some h)) (R.char_neg_left u h)
 
 /-- Single-slot compressed phase oracle `localDecomp ∘ phaseOpt R u ∘ localDecomp`. -/
 noncomputable def compPhaseStep (u : Y) :
@@ -362,17 +354,6 @@ theorem inner_compPhaseStep (u : Y) (φ ψ : EuclideanSpace ℂ (Option Y)) :
   rw [LinearIsometryEquiv.apply_symm_apply, compPhaseStep_symm_eq_neg] at h
   exact h
 
-private theorem inner_uniformSome_phaseOpt_uniformSome {u : Y} (hu : u ≠ 0) :
-    inner ℂ (uniformSome Y) (phaseOpt R u (uniformSome Y)) = 0 := by
-  let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
-  rw [PiLp.inner_apply, Fintype.sum_option]
-  simp only [uniformSome_apply_none, inner_zero_left, zero_add]
-  simp only [uniformSome_apply_some, phaseOpt_apply_some, RCLike.inner_apply', Complex.conj_ofReal]
-  have hfac : ∑ h : Y, (c * (R.char u h * c)) = (c * c) * ∑ h : Y, R.char u h := by
-    rw [mul_sum]; exact sum_congr rfl fun h _ => by ring
-  change ∑ h : Y, (c * (R.char u h * c)) = 0
-  rw [hfac, R.sum_char_eq_zero u hu, mul_zero]
-
 private theorem compPhaseStep_ket_some_decomp {u : Y} (hu : u ≠ 0) (y₀ : Y) :
     let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
     compPhaseStep R u (ket (some y₀)) =
@@ -382,27 +363,32 @@ private theorem compPhaseStep_ket_some_decomp {u : Y} (hu : u ≠ 0) (y₀ : Y) 
           c • phaseOpt R u (uniformSome Y)) := by
   intro c
   let v : EuclideanSpace ℂ (Option Y) := phaseOpt R u (uniformSome Y)
-  have hnone_v : inner ℂ (ket (none : Option Y)) v = 0 := by
-    simp [v, ket, EuclideanSpace.inner_single_left]
   have hdecomp_v : localDecomp Y v = v :=
-    localDecomp_of_orth Y hnone_v (inner_uniformSome_phaseOpt_uniformSome R hu)
+    localDecomp_of_orth Y (by simp [v, ket, EuclideanSpace.inner_single_left])
+      (inner_uniformSome_phaseOpt_uniformSome R hu)
   simp only [compPhaseStep, LinearIsometryEquiv.trans_apply]
-  rw [localDecomp_ket_some, decompDiff, map_add, map_smul, map_sub, phaseOpt_ket_some,
+  rw [localDecomp_ket_some, decompDiff_eq, map_add, map_smul, map_sub, phaseOpt_ket_some,
     phaseOpt_ket_none]
   change localDecomp Y (R.char u y₀ • ket (some y₀) + c • (ket none - v)) = _
   rw [map_add, map_smul, map_smul, map_sub, localDecomp_ket_some, localDecomp_ket_none,
-    hdecomp_v, decompDiff]
+    hdecomp_v, decompDiff_eq]
   change R.char u y₀ • (ket (some y₀) + c • (ket none - uniformSome Y)) +
       c • (uniformSome Y - v) =
     R.char u y₀ • ket (some y₀) +
       ((R.char u y₀ * c) • ket none + ((1 - R.char u y₀) * c) • uniformSome Y - c • v)
   module
 
-/-- **Core Zhandry transition estimate**: for `u ≠ 0` and any `y₀ : Y`, the component of
-`compPhaseStep R u |some y₀⟩` off the diagonal `d ≠ some y₀` has squared norm at most `6 / |Y|`. -/
-theorem norm_sq_projOutcomes_ne_compPhaseStep_ket_some {u : Y} (hu : u ≠ 0) (y₀ : Y) :
+/-- **Core Zhandry transition estimate**: for any frequency `u : Y` and any `y₀ : Y`, the component
+of `compPhaseStep R u |some y₀⟩` off the diagonal `d ≠ some y₀` has squared norm at most
+`6 / |Y|`. -/
+theorem norm_sq_projOutcomes_ne_compPhaseStep_ket_some (u y₀ : Y) :
     ‖projOutcomes (· ≠ some y₀) (compPhaseStep R u (ket (some y₀)))‖ ^ 2 ≤
       6 / (Fintype.card Y : ℝ) := by
+  by_cases hu : u = 0
+  · subst hu
+    have h0 : projOutcomes (· ≠ some y₀) (compPhaseStep R 0 (ket (some y₀))) = 0 := by
+      ext d; rw [compPhaseStep_zero]; by_cases hd : d = some y₀ <;> simp [hd, ket_apply]
+    rw [h0, norm_zero, zero_pow two_ne_zero]; positivity
   have hcard : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
   let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
   let v : EuclideanSpace ℂ (Option Y) := phaseOpt R u (uniformSome Y)
@@ -414,17 +400,16 @@ theorem norm_sq_projOutcomes_ne_compPhaseStep_ket_some {u : Y} (hu : u ≠ 0) (y
       projOutcomes (· ≠ some y₀) w := by
     rw [show compPhaseStep R u (ket (some y₀)) = R.char u y₀ • ket (some y₀) + w from
       compPhaseStep_ket_some_decomp R hu y₀, map_add, hproj_diag, zero_add]
-  have hnone_v : inner ℂ (ket (none : Option Y)) v = 0 := by
-    simp [v, ket, EuclideanSpace.inner_single_left]
-  have huni_v : inner ℂ (uniformSome Y) v = 0 := inner_uniformSome_phaseOpt_uniformSome R hu
   have h12 : inner ℂ ((R.char u y₀ * c) • ket (none : Option Y))
       (((1 - R.char u y₀) * c) • uniformSome Y) = 0 := by
     simp [inner_smul_left, inner_smul_right, inner_ket_none_uniformSome]
   have h3 : inner ℂ ((R.char u y₀ * c) • ket (none : Option Y) +
       ((1 - R.char u y₀) * c) • uniformSome Y) (c • v) = 0 := by
+    have hnone_v : inner ℂ (ket (none : Option Y)) v = 0 := by
+      simp [v, ket, EuclideanSpace.inner_single_left]
+    have huni_v : inner ℂ (uniformSome Y) v = 0 := inner_uniformSome_phaseOpt_uniformSome R hu
     simp [inner_add_left, inner_smul_left, inner_smul_right, hnone_v, huni_v]
-  have hw_sq : ‖w‖ ^ 2 =
-      (1 + ‖1 - R.char u y₀‖ ^ 2 + 1) * (Fintype.card Y : ℝ)⁻¹ := by
+  have hw_sq : ‖w‖ ^ 2 = (1 + ‖1 - R.char u y₀‖ ^ 2 + 1) * (Fintype.card Y : ℝ)⁻¹ := by
     have hc_sq : ‖c‖ ^ 2 = (Fintype.card Y : ℝ)⁻¹ := by
       simp only [c, Complex.norm_real, Real.norm_eq_abs,
         abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), inv_pow, Real.sq_sqrt hcard.le]
@@ -437,12 +422,9 @@ theorem norm_sq_projOutcomes_ne_compPhaseStep_ket_some {u : Y} (hu : u ≠ 0) (y
     ring
   have h1m : ‖1 - R.char u y₀‖ ≤ 2 :=
     (norm_sub_le (1 : ℂ) (R.char u y₀)).trans_eq (by rw [norm_one, R.norm_char]; norm_num)
-  have hproj_le : ‖projOutcomes (· ≠ some y₀) w‖ ^ 2 ≤ ‖w‖ ^ 2 := by
-    rw [norm_projOutcomes_sq, ← measureProb_univ]
-    exact measureProb_le_measureProb_univ w _
-  rw [hproj_eq]
-  refine hproj_le.trans ?_
-  rw [hw_sq, div_eq_mul_inv]
+  rw [hproj_eq, norm_projOutcomes_sq]
+  refine (measureProb_le_measureProb_univ w _).trans ?_
+  rw [measureProb_univ, hw_sq, div_eq_mul_inv]
   exact mul_le_mul_of_nonneg_right (by nlinarith [norm_nonneg (1 - R.char u y₀)]) (by positivity)
 
 private theorem inner_projOutcomes_left_eq {ι : Type*} [Fintype ι] (p : ι → Prop)
@@ -462,7 +444,7 @@ private theorem inner_projOutcomes_left_eq {ι : Type*} [Fintype ι] (p : ι →
 private theorem compPhaseStep_transition_of_bad_sub
     (P : Option Y → Prop) [DecidablePred P] (F : Finset Y)
     (hbad_sub : ∀ d : Option Y, (∀ y ∈ F, d ≠ some y) → ¬ P d)
-    {u : Y} (hu : u ≠ 0) (ψ : EuclideanSpace ℂ (Option Y))
+    (u : Y) (ψ : EuclideanSpace ℂ (Option Y))
     (hsupp : ∀ d : Option Y, P d → ψ.ofLp d = 0) :
     ‖projOutcomes P (compPhaseStep R u ψ)‖ ≤
       Real.sqrt (6 * (F.card : ℝ) / (Fintype.card Y : ℝ)) * ‖ψ‖ := by
@@ -489,7 +471,7 @@ private theorem compPhaseStep_transition_of_bad_sub
         mul_pow _ _ 2
       _ ≤ (6 / (Fintype.card Y : ℝ)) * ‖ψ‖ ^ 2 :=
         mul_le_mul_of_nonneg_right
-          (norm_sq_projOutcomes_ne_compPhaseStep_ket_some R (neg_ne_zero.mpr hu) y₀) (sq_nonneg _)
+          (norm_sq_projOutcomes_ne_compPhaseStep_ket_some R (-u) y₀) (sq_nonneg _)
   calc
     ∑ d ∈ univ.filter P, ‖(compPhaseStep R u ψ).ofLp d‖ ^ 2
         ≤ ∑ _d ∈ univ.filter P, (6 / (Fintype.card Y : ℝ)) * ‖ψ‖ ^ 2 :=
@@ -516,38 +498,32 @@ theorem compPhaseStep_transition_norm_le
     (hsupp : ∀ d : Option Y, P d → ψ.ofLp d = 0) :
     ‖projOutcomes P (compPhaseStep R u ψ)‖ ≤
       Real.sqrt (6 * (F.card : ℝ) / (Fintype.card Y : ℝ)) * ‖ψ‖ := by
-  by_cases hu : u = 0
-  · subst hu
-    have hzero : projOutcomes P (compPhaseStep R 0 ψ) = 0 := by
-      ext d; rw [compPhaseStep_zero, projOutcomes_apply]
-      by_cases hP : P d <;> simp [hP, hsupp]
-    rw [hzero, norm_zero]; positivity
-  · rcases hstable with hbad_sub | hgood_sub
-    · exact compPhaseStep_transition_of_bad_sub R P F hbad_sub hu ψ hsupp
-    · set φ := projOutcomes P (compPhaseStep R u ψ)
-      have hφ_supp : ∀ d : Option Y, ¬ P d → φ.ofLp d = 0 := fun d hd => by simp [φ, hd]
-      have hdual := compPhaseStep_transition_of_bad_sub R (fun d => ¬ P d) F
-        (fun d hd hnd => hnd (hgood_sub d hd)) (neg_ne_zero.mpr hu) φ hφ_supp
-      have hself : inner ℂ φ (compPhaseStep R u ψ) = ((‖φ‖ ^ 2 : ℝ) : ℂ) := by
-        rw [← inner_conj_symm, ← inner_projOutcomes_left_eq P (compPhaseStep R u ψ) φ hφ_supp,
-          inner_conj_symm, inner_self_eq_norm_sq_to_K, ← map_pow]
-        rfl
-      have hsq : ‖φ‖ ^ 2 ≤
-          Real.sqrt (6 * (F.card : ℝ) / (Fintype.card Y : ℝ)) * ‖φ‖ * ‖ψ‖ := by
-        calc
-          ‖φ‖ ^ 2 = ‖((‖φ‖ ^ 2 : ℝ) : ℂ)‖ := by
-            rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
-          _ = ‖inner ℂ (projOutcomes (fun d => ¬ P d) (compPhaseStep R (-u) φ)) ψ‖ := by
-            rw [← hself, inner_compPhaseStep,
-              inner_projOutcomes_left_eq (fun d => ¬ P d) _ ψ (fun d hd => hsupp d (not_not.mp hd))]
-          _ ≤ ‖projOutcomes (fun d => ¬ P d) (compPhaseStep R (-u) φ)‖ * ‖ψ‖ :=
-            norm_inner_le_norm _ _
-          _ ≤ Real.sqrt (6 * (F.card : ℝ) / (Fintype.card Y : ℝ)) * ‖φ‖ * ‖ψ‖ :=
-            mul_le_mul_of_nonneg_right hdual (norm_nonneg _)
-      by_cases hφ : ‖φ‖ = 0
-      · rw [hφ]; positivity
-      · have hpos : 0 < ‖φ‖ := lt_of_le_of_ne (norm_nonneg _) (Ne.symm hφ)
-        nlinarith
+  rcases hstable with hbad_sub | hgood_sub
+  · exact compPhaseStep_transition_of_bad_sub R P F hbad_sub u ψ hsupp
+  · set φ := projOutcomes P (compPhaseStep R u ψ)
+    have hφ_supp : ∀ d : Option Y, ¬ P d → φ.ofLp d = 0 := fun d hd => by simp [φ, hd]
+    have hdual := compPhaseStep_transition_of_bad_sub R (fun d => ¬ P d) F
+      (fun d hd hnd => hnd (hgood_sub d hd)) (-u) φ hφ_supp
+    have hself : inner ℂ φ (compPhaseStep R u ψ) = ((‖φ‖ ^ 2 : ℝ) : ℂ) := by
+      rw [← inner_conj_symm, ← inner_projOutcomes_left_eq P (compPhaseStep R u ψ) φ hφ_supp,
+        inner_conj_symm, inner_self_eq_norm_sq_to_K, ← map_pow]
+      rfl
+    have hsq : ‖φ‖ ^ 2 ≤
+        Real.sqrt (6 * (F.card : ℝ) / (Fintype.card Y : ℝ)) * ‖φ‖ * ‖ψ‖ := by
+      calc
+        ‖φ‖ ^ 2 = ‖((‖φ‖ ^ 2 : ℝ) : ℂ)‖ := by
+          rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
+        _ = ‖inner ℂ (projOutcomes (fun d => ¬ P d) (compPhaseStep R (-u) φ)) ψ‖ := by
+          rw [← hself, inner_compPhaseStep,
+            inner_projOutcomes_left_eq (fun d => ¬ P d) _ ψ (fun d hd => hsupp d (not_not.mp hd))]
+        _ ≤ ‖projOutcomes (fun d => ¬ P d) (compPhaseStep R (-u) φ)‖ * ‖ψ‖ :=
+          norm_inner_le_norm _ _
+        _ ≤ Real.sqrt (6 * (F.card : ℝ) / (Fintype.card Y : ℝ)) * ‖φ‖ * ‖ψ‖ :=
+          mul_le_mul_of_nonneg_right hdual (norm_nonneg _)
+    by_cases hφ : ‖φ‖ = 0
+    · rw [hφ]; positivity
+    · have hpos : 0 < ‖φ‖ := lt_of_le_of_ne (norm_nonneg _) (Ne.symm hφ)
+      nlinarith
 
 end CompPhaseStep
 
@@ -580,8 +556,7 @@ private example :
       exact (Real.sqrt_lt' zero_lt_one).mpr (by norm_num)
     rw [norm_ket, mul_one] at h
     exact h.trans_lt hlt
-  · have h := norm_sq_projOutcomes_ne_compPhaseStep_ket_some (zModQromRange 7)
-      (u := (1 : ZMod 7)) (by decide) (0 : ZMod 7)
+  · have h := norm_sq_projOutcomes_ne_compPhaseStep_ket_some (zModQromRange 7) 1 0
     have hc : (Fintype.card (ZMod 7) : ℝ) = 7 := by norm_num [ZMod.card]
     rw [hc] at h
     linarith

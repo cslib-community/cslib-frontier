@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import Mathlib.Data.ZMod.Basic
+public import CslibFrontier.Foundations.Data.BitString.Sign
+public import Mathlib.Analysis.Fourier.ZMod
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Quantum.Fourier
 import CslibFrontier.Tactic.SumRing
@@ -32,10 +33,13 @@ Fourier transform `QromRange.fourierEquiv` and standard instances for `BitString
 
 ## Main results
 
-* `Cslib.Crypto.QROM.QromRange.norm_char`, `Cslib.Crypto.QROM.QromRange.sum_char_orth`: unit
-  modulus and orthogonality derived from the character axioms.
+* `Cslib.Crypto.QROM.QromRange.norm_char`, `Cslib.Crypto.QROM.QromRange.char_neg_left`,
+  `Cslib.Crypto.QROM.QromRange.sum_char_orth`: unit modulus, conjugation-negation, and
+  orthogonality derived from the character axioms.
 * `Cslib.Crypto.QROM.QromRange.fourierEquiv_addStep`: `fourierEquiv` diagonalizes `addStep h` with
   eigenvalues `ω(u, h)`.
+* `Cslib.Crypto.QROM.bitStringQromRange_char`, `Cslib.Crypto.QROM.zModQromRange_char`: defining
+  character formulas for the `BitString` and `ZMod` instances.
 
 ## References
 
@@ -57,7 +61,7 @@ open scoped BigOperators
 
 /-- A finite additive group `Y` equipped with a symmetric orthonormal character basis `char`
 diagonalizing `addStep`, covering both `BitString m` (XOR / Walsh–Hadamard) and `ZMod M` (QFT). -/
-structure QromRange (Y : Type*) [Fintype Y] [DecidableEq Y] [AddCommGroup Y] where
+structure QromRange (Y : Type*) [Fintype Y] [AddCommGroup Y] where
   /-- Character values `ω(u, h)` on `Y × Y`. -/
   char : Y → Y → ℂ
   /-- Trivial character at `u = 0`. -/
@@ -66,30 +70,24 @@ structure QromRange (Y : Type*) [Fintype Y] [DecidableEq Y] [AddCommGroup Y] whe
   char_comm : ∀ u h : Y, char u h = char h u
   /-- Homomorphism in the second argument `ω(u, h₁ + h₂) = ω(u, h₁) * ω(u, h₂)`. -/
   char_add_right : ∀ u h₁ h₂ : Y, char u (h₁ + h₂) = char u h₁ * char u h₂
-  /-- Complex conjugation negates the frequency: `star (ω(u, h)) = ω(-u, h)`. -/
-  char_neg_left : ∀ u h : Y, star (char u h) = char (-u) h
   /-- Non-trivial characters sum to zero. -/
   sum_char_eq_zero : ∀ u : Y, u ≠ 0 → ∑ h : Y, char u h = 0
 
 namespace QromRange
 
-variable {Y : Type*} [Fintype Y] [DecidableEq Y] [AddCommGroup Y] (R : QromRange Y)
+variable {Y : Type*} [Fintype Y] [AddCommGroup Y] (R : QromRange Y)
 
-/-- `star (ω(u, h)) * ω(u, h) = 1`. -/
-theorem star_char_mul_char (u h : Y) : star (R.char u h) * R.char u h = 1 := by
-  rw [R.char_neg_left, R.char_comm (-u) h, R.char_comm u h, ← R.char_add_right, neg_add_cancel,
-    R.char_comm, R.char_zero_left]
-
-/-- `ω(u, h) * star (ω(u, h)) = 1`. -/
-theorem char_mul_star_char (u h : Y) : R.char u h * star (R.char u h) = 1 := by
-  rw [mul_comm, R.star_char_mul_char]
+private theorem char_nsmul_right (u h : Y) : ∀ n : ℕ, R.char u (n • h) = R.char u h ^ n
+  | 0 => by rw [zero_nsmul, R.char_comm, R.char_zero_left, pow_zero]
+  | n + 1 => by rw [succ_nsmul, R.char_add_right, char_nsmul_right u h n, pow_succ]
 
 /-- Unit modulus `|ω(u, h)| = 1`. -/
 theorem norm_char (u h : Y) : ‖R.char u h‖ = 1 := by
-  have hsq : ((‖R.char u h‖ ^ 2 : ℝ) : ℂ) = 1 := by
-    rw [Complex.ofReal_pow, ← Complex.mul_conj', ← Complex.star_def, R.char_mul_star_char]
-  have hsq' : ‖R.char u h‖ ^ 2 = 1 := by exact_mod_cast hsq
-  exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp (by simpa only [one_pow] using hsq')
+  have hpow : R.char u h ^ Fintype.card Y = 1 := by
+    rw [← R.char_nsmul_right, card_nsmul_eq_zero, R.char_comm, R.char_zero_left]
+  have hnorm : ‖R.char u h‖ ^ Fintype.card Y = 1 ^ Fintype.card Y := by
+    rw [← norm_pow, hpow, norm_one, one_pow]
+  exact (pow_left_inj₀ (norm_nonneg _) zero_le_one Fintype.card_ne_zero).mp hnorm
 
 /-- Every character value is nonzero. -/
 theorem char_ne_zero (u h : Y) : R.char u h ≠ 0 := by
@@ -98,8 +96,23 @@ theorem char_ne_zero (u h : Y) : R.char u h ≠ 0 := by
   rw [h0, norm_zero] at hn
   exact zero_ne_one hn
 
+/-- `ω(u, h) * star (ω(u, h)) = 1`. -/
+theorem char_mul_star_char (u h : Y) : R.char u h * star (R.char u h) = 1 := by
+  rw [Complex.star_def, Complex.mul_conj', R.norm_char, Complex.ofReal_one, one_pow]
+
+/-- `star (ω(u, h)) * ω(u, h) = 1`. -/
+theorem star_char_mul_char (u h : Y) : star (R.char u h) * R.char u h = 1 := by
+  rw [mul_comm, R.char_mul_star_char]
+
+/-- Complex conjugation negates the frequency: `star (ω(u, h)) = ω(-u, h)`. -/
+theorem char_neg_left (u h : Y) : star (R.char u h) = R.char (-u) h := by
+  have hneg : R.char (-u) h * R.char u h = 1 := by
+    rw [R.char_comm (-u) h, R.char_comm u h, ← R.char_add_right, neg_add_cancel,
+      R.char_comm, R.char_zero_left]
+  exact mul_right_cancel₀ (R.char_ne_zero u h) (by rw [R.star_char_mul_char, hneg])
+
 /-- Character orthogonality: `∑_h star(ω(u, h)) * ω(v, h) = |Y| · δ_{u,v}`. -/
-theorem sum_char_orth (u v : Y) :
+theorem sum_char_orth [DecidableEq Y] (u v : Y) :
     ∑ h : Y, star (R.char u h) * R.char v h = if u = v then (Fintype.card Y : ℂ) else 0 := by
   have hterm (h : Y) : star (R.char u h) * R.char v h = R.char (v - u) h := by
     rw [R.char_neg_left, R.char_comm (-u) h, R.char_comm v h, ← R.char_add_right,
@@ -111,7 +124,7 @@ theorem sum_char_orth (u v : Y) :
   · simp only [huv, ↓reduceIte, R.sum_char_eq_zero _ (sub_ne_zero.mpr (Ne.symm huv))]
 
 /-- Orthogonality in the first argument (from symmetry). -/
-theorem sum_char_mul_star_left (h₁ h₂ : Y) :
+theorem sum_char_mul_star_left [DecidableEq Y] (h₁ h₂ : Y) :
     ∑ u : Y, star (R.char u h₁) * R.char u h₂ = if h₁ = h₂ then (Fintype.card Y : ℂ) else 0 := by
   simpa only [R.char_comm] using R.sum_char_orth h₁ h₂
 
@@ -119,6 +132,7 @@ private theorem fourier_norm_map (φ : EuclideanSpace ℂ Y) :
     ‖(WithLp.toLp 2 fun u : Y =>
         (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ) * ∑ h : Y, R.char u h * φ.ofLp h :
       EuclideanSpace ℂ Y)‖ = ‖φ‖ := by
+  classical
   have hcard : (Fintype.card Y : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
   have hnorm (z : ℂ) : ((‖z‖ ^ 2 : ℝ) : ℂ) = star z * z := by
@@ -156,6 +170,7 @@ noncomputable def fourierEquiv : EuclideanSpace ℂ Y ≃ₗᵢ[ℂ] EuclideanSp
     ext u
     sum_ring [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
   left_inv φ := by
+    classical
     ext h
     have hcard : (Fintype.card Y : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
@@ -167,6 +182,7 @@ noncomputable def fourierEquiv : EuclideanSpace ℂ Y ≃ₗᵢ[ℂ] EuclideanSp
     simp only [R.sum_char_mul_star_left, ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte,
       inv_mul_cancel_left₀ hcard]
   right_inv ψ := by
+    classical
     ext u
     have hcard : (Fintype.card Y : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     let c : ℂ := (((Real.sqrt (Fintype.card Y))⁻¹ : ℝ) : ℂ)
@@ -210,14 +226,16 @@ noncomputable def bitStringQromRange (m : ℕ) : QromRange (BitString m) where
   char_add_right u h₁ h₂ := by
     have hdot : u ⬝ᵥ (h₁ + h₂) = ((u ⬝ᵥ h₁) ^^ (u ⬝ᵥ h₂)) := dotProduct_add u h₁ h₂
     rw [hdot, signVal_xor, Complex.ofReal_mul]
-  char_neg_left u h := by
-    have hneg : -u = u := funext fun k => by change -(u k) = u k; cases u k <;> rfl
-    rw [hneg, Complex.star_def, Complex.conj_ofReal]
   sum_char_eq_zero u hu := by
     have h := Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct (0 : BitString m) u
     simp only [zero_dotProduct, show (0 : Bool) = false from rfl, signVal_false, one_mul,
       Ne.symm hu, ↓reduceIte] at h
     rw [← Complex.ofReal_sum, h, Complex.ofReal_zero]
+
+/-- Character values of `bitStringQromRange m` are the Walsh–Hadamard signs `(-1)^{u · h}`. -/
+@[simp] theorem bitStringQromRange_char (m : ℕ) (u h : BitString m) :
+    (bitStringQromRange m).char u h = ((signVal (u ⬝ᵥ h) : ℝ) : ℂ) := by
+  rfl
 
 /-- Standard `QromRange` instance on `ZMod M` (`[NeZero M]`) via `ZMod.stdAddChar` (QFT). -/
 noncomputable def zModQromRange (M : ℕ) [NeZero M] : QromRange (ZMod M) where
@@ -225,9 +243,13 @@ noncomputable def zModQromRange (M : ℕ) [NeZero M] : QromRange (ZMod M) where
   char_zero_left h := by simp only [zero_mul, AddChar.map_zero_eq_one]
   char_comm u h := by rw [mul_comm]
   char_add_right u h₁ h₂ := by rw [mul_add, AddChar.map_add_eq_mul]
-  char_neg_left u h := by rw [neg_mul, AddChar.map_neg_eq_conj, Complex.star_def]
   sum_char_eq_zero u hu := by
     simpa only [mul_comm u, hu, ↓reduceIte, Nat.cast_zero] using
       AddChar.sum_mulShift (ψ := ZMod.stdAddChar) u (ZMod.isPrimitive_stdAddChar M)
+
+/-- Character values of `zModQromRange M` are the standard additive characters `ZMod.stdAddChar`. -/
+@[simp] theorem zModQromRange_char (M : ℕ) [NeZero M] (u h : ZMod M) :
+    (zModQromRange M).char u h = ZMod.stdAddChar (u * h) := by
+  rfl
 
 end Cslib.Crypto.QROM
