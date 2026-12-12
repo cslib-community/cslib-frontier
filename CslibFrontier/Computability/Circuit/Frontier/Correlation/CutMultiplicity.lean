@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EntrywisePolynomial
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -29,13 +28,20 @@ Splicing gives a factorization of the count matrix through all cut assignments. 
 the acceptance sign on the attained counts costs degree `d`. Applying the real-rank bound to
 the resulting matrix gives an average-case obstruction even with many accepting witnesses.
 
+## Main definitions
+
+* `Cslib.Circuits.Frontier.Network.feasibleCutStates`: crossing-wire assignments extending to a
+  satisfying assignment on a given input.
+
 ## Main results
 
-* `Network.sq_correlation_quadForm_mul_le_of_cutMultiplicity` works for Boolean networks.
-* `sq_correlation_quadForm_mul_le_of_hiddenCutMultiplicity` specializes to a circuit with
-  existentially quantified inputs and an arbitrary acceptance predicate on each output.
+* `Cslib.Circuits.Frontier.Network.sq_correlation_quadForm_mul_le_of_cutMultiplicity`: squared
+  correlation bound for Boolean constraint networks by distinct positive cut multiplicities.
+* `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_of_hiddenCutMultiplicity`: specialization
+  to a multi-output circuit with existentially quantified witness inputs.
 
-This finite criterion combines the polynomial method with the frontier compiler.
+These finite criteria are original to this library, combining the polynomial method with the
+frontier compiler.
 -/
 
 public section
@@ -112,18 +118,12 @@ private theorem exists_count_sign_polynomial (D : Finset ℕ) :
       ∀ k ∈ D, k ≠ 0 → p.eval (k : ℝ) = -1 := by
   let g : ℕ → Polynomial ℝ := fun k => 1 - C (k : ℝ)⁻¹ * X
   refine ⟨C (2 : ℝ) * (∏ k ∈ D, g k) - 1, ?_, ?_, ?_⟩
-  · have hg (k : ℕ) : (g k).natDegree ≤ 1 := by
-      refine (natDegree_sub_le _ _).trans (max_le (by simp) ?_)
-      exact (natDegree_C_mul_le _ _).trans (le_of_eq natDegree_X)
-    refine (natDegree_sub_le _ _).trans
-      (max_le ((natDegree_C_mul_le _ _).trans ?_) (by simp))
-    refine (natDegree_prod_le _ _).trans ?_
-    simpa using Finset.sum_le_sum (s := D) fun k _ => hg k
+  · nat_degree [g]
   · norm_num [eval_prod, g]
   · intro k hk hk₀
-    have h : (∏ i ∈ D, (g i).eval (k : ℝ)) = 0 := by
-      apply Finset.prod_eq_zero hk
-      simp [g, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr hk₀ : (k : ℝ) ≠ 0)]
+    have h : (∏ i ∈ D, (g i).eval (k : ℝ)) = 0 :=
+      Finset.prod_eq_zero hk (by
+        simp [g, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr hk₀ : (k : ℝ) ≠ 0)])
     rw [eval_sub, eval_mul, eval_prod, h, mul_zero, eval_one, zero_sub]
 
 /-- **Distinct cut multiplicities.** Suppose every accepted input has a number of feasible
@@ -149,14 +149,11 @@ theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
     change (if x ∈ N.accepted then (-1 : ℝ) else 1) =
       p.eval ((N.feasibleCutStates L x).ncard : ℝ)
     by_cases hx : x ∈ N.accepted
-    · rw [ite_eq_left hx]
-      obtain ⟨α, hα⟩ := hx
-      have hm : (N.edgeCut L).domRestrict α ∈ N.feasibleCutStates L x := ⟨α, hα, rfl⟩
-      exact (hpos _ (hD x ⟨α, hα⟩) (ncard_ne_zero_of_mem hm)).symm
-    · have hempty : N.feasibleCutStates L x = ∅ := by
-        ext s
-        simp only [feasibleCutStates, mem_ofPred_eq, notMem_empty, iff_false]
-        exact fun ⟨α, hα, _⟩ => hx ⟨α, hα⟩
+    · obtain ⟨α, hα⟩ := hx
+      rw [ite_eq_left ⟨α, hα⟩]
+      exact (hpos _ (hD x ⟨α, hα⟩) (ncard_ne_zero_of_mem ⟨α, hα, rfl⟩)).symm
+    · have hempty : N.feasibleCutStates L x = ∅ :=
+        Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨α, hα, _⟩ => hx ⟨α, hα⟩
       rw [ite_eq_right hx, hempty, ncard_empty, Nat.cast_zero, hzero]
   refine (sq_correlation_quadForm_mul_le_rank_signMatrix Q N.accepted X).trans ?_
   rw [he]
