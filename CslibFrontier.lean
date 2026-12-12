@@ -4183,6 +4183,7 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Exis
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
+public import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk.BlockDecomposition
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.ExtractionBound
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.InsertEdge
@@ -14047,6 +14048,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Padding.HartmanisIm
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter
 public import CslibFrontier.Languages.Probabilistic.Norm.Init
 public import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
+public import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk.CoinDecoupling
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IrregularMooreBound
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
