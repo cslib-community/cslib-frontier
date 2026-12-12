@@ -479,7 +479,7 @@ abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig
 theorem query_inSpace :
     ComputableInSpace P.query encConfig encNat fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i (s : Config) => i.query s.regs)
-    (fun i => by
+    (fun i _ => by
       cases i with
       | read e =>
         exact budget_comp_linear e.eval_inSpace (encConfig_regs_budget (budget_id (.refl _)))
@@ -489,23 +489,23 @@ theorem query_inSpace :
 theorem halted_inSpace :
     ComputableInSpace P.halted encConfig encBool fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => i.halts)
-    (fun _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
+    (fun _ _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 theorem finish_inSpace :
     ComputableInSpace P.finish encConfig encBits fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => i.finish)
-    (fun _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
+    (fun _ _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 theorem emitted_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => P.emitted x.1) encConfigRead
       encBits fun x => (encConfigRead x).length :=
   dispatch P.code (.halt []) (fun i _ => i.emitted)
-    (fun _ => budget_const _) (encConfig_label_budget (fst _ _))
+    (fun _ _ => budget_const _) (encConfig_label_budget (fst _ _))
 
 theorem exec_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => P.exec x.1 x.2) encConfigRead
       encConfig fun x => (encConfigRead x).length := by
-  refine dispatch P.code (.halt []) (fun i x => i.exec x.1 x.2) (fun i => ?_)
+  refine dispatch P.code (.halt []) (fun i x => i.exec x.1 x.2) (fun i _ => ?_)
     (encConfig_label_budget (fst _ _))
   have hregs := encConfig_regs_budget (fst encConfig (encSilentOption encBool))
   cases i with
