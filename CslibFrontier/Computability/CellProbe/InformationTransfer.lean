@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Chronogram
 public import CslibFrontier.Computability.CellProbe.Defs
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.Finset.Lattice.Fold
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Tauto
 
@@ -69,6 +70,9 @@ deterministic cell-probe schemes (`Cslib.CellProbe.IndexedScheme`):
 * `Cslib.CellProbe.IndexedScheme.card_mul_le_sum_card_infoTransfer`
 * `Cslib.CellProbe.IndexedScheme.card_infoTransfer_add_readBeforeWriteInterval_le`
 * `Cslib.CellProbe.IndexedScheme.sum_nodeInfoTransfer_le_seqProbes`
+
+* `Cslib.CellProbe.IndexedScheme.orderedTransfer_le_sum_seqProbes` optimizes local bounds
+  over chronological binary trees, including unbalanced splits (original extension).
 
 ## References
 
@@ -674,6 +678,82 @@ theorem sum_nodeInfoTransfer_le_seqProbes (D : IndexedScheme Op Result cells w)
       #(D.nodeInfoTransfer seg 0 D.init k d j) ≤
       D.seqProbes ((List.range (2 ^ k)).flatMap seg) :=
   D.sum_nodeInfoTransfer_le_probesInterval seg 0 D.init k
+
+/-! ### Optimizing local bounds over ordered splits -/
+
+/-- Best total certificate for a block of `n` segments starting at `a`, with at most `h` splits
+on each path. The arguments of `reward` are start, left length and right length. Taking `h = n`
+allows every binary bracketing. An unsplit block contributes zero. -/
+@[expose] def orderedTransfer (reward : ℕ → ℕ → ℕ → ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0, _, _ => 0
+  | h + 1, a, n => (Finset.range (n - 1)).sup fun i =>
+      reward a (i + 1) (n - (i + 1)) + orderedTransfer reward h a (i + 1) +
+        orderedTransfer reward h (a + (i + 1)) (n - (i + 1))
+
+private def blockCredit (D : IndexedScheme Op Result cells w) (seg : ℕ → List Op)
+    (a n : ℕ) : ℕ :=
+  D.probesInterval (segStart seg 0 a) (D.segMem seg 0 D.init a) (segBlock seg a n) -
+    #(D.readBeforeWriteInterval (segStart seg 0 a) (D.segMem seg 0 D.init a)
+      (segBlock seg a n))
+
+private theorem transfer_add_blockCredit_le (D : IndexedScheme Op Result cells w)
+    (seg : ℕ → List Op) (a l r : ℕ) :
+    #(D.infoTransfer (segStart seg 0 a) (D.segMem seg 0 D.init a)
+      (segBlock seg a l) (segBlock seg (a + l) r)) +
+      D.blockCredit seg a l + D.blockCredit seg (a + l) r ≤ D.blockCredit seg a (l + r) := by
+  have hsplit := D.card_infoTransfer_add_readBeforeWriteInterval_le
+    (segStart seg 0 a) (D.segMem seg 0 D.init a) (segBlock seg a l) (segBlock seg (a + l) r)
+  have hp := D.probesInterval_append (segStart seg 0 a) (D.segMem seg 0 D.init a)
+    (segBlock seg a l) (segBlock seg (a + l) r)
+  rw [segStart_add_length_segBlock, D.runInterval_segBlock_snd] at hsplit hp
+  have hl := D.card_readBeforeWriteInterval_le_probesInterval
+    (segStart seg 0 a) (D.segMem seg 0 D.init a) (segBlock seg a l)
+  have hr := D.card_readBeforeWriteInterval_le_probesInterval
+    (segStart seg 0 (a + l)) (D.segMem seg 0 D.init (a + l)) (segBlock seg (a + l) r)
+  unfold blockCredit
+  rw [segBlock_append seg a l r]
+  omega
+
+/-- Original ordered-tree bound. A split may use any lower bound on its total transfer over
+a finite workload, in units scaled by `scale` (e.g. two for `card_mul_le_sum_card_infoTransfer`).
+The same tree is used on every input. Reserving reads before writes for the parent prevents
+charging them twice.
+
+For example, write one cell at segment 0 or 2, then read it at segment 3. A certificate using
+the minimum transfer over the two workloads vanishes at every balanced node, whereas splitting
+three segments against one certifies a transfer in both cases. -/
+theorem orderedTransfer_le_sum_seqProbes {X : Type*} [Fintype X]
+    (D : IndexedScheme Op Result cells w) (seg : X → ℕ → List Op)
+    (reward : ℕ → ℕ → ℕ → ℕ) (scale h n : ℕ)
+    (hlocal : ∀ a l r, 0 < l → 0 < r → a + (l + r) ≤ n →
+      reward a l r ≤ scale * ∑ x : X,
+        #(D.infoTransfer (segStart (seg x) 0 a) (D.segMem (seg x) 0 D.init a)
+          (segBlock (seg x) a l) (segBlock (seg x) (a + l) r))) :
+    orderedTransfer reward h 0 n ≤
+      scale * ∑ x : X, D.seqProbes ((List.range n).flatMap (seg x)) := by
+  have hbound : ∀ a k, a + k ≤ n → orderedTransfer reward h a k ≤
+      scale * ∑ x : X, D.blockCredit (seg x) a k := by
+    induction h with
+    | zero => exact fun _ _ _ => Nat.zero_le _
+    | succ h ih =>
+      intro a k hk
+      rw [orderedTransfer]
+      refine Finset.sup_le fun i hi => ?_
+      have hi' := Finset.mem_range.mp hi
+      let l := i + 1
+      let r := k - l
+      have heq : l + r = k := by unfold r l; omega
+      have hs := hlocal a l r (by unfold l; omega) (by unfold r l; omega) (by omega)
+      have hl := ih a l (by omega)
+      have hr := ih (a + l) r (by omega)
+      have hsum := Nat.mul_le_mul_left scale (Finset.sum_le_sum
+        (s := Finset.univ) fun x : X => fun _ => D.transfer_add_blockCredit_le (seg x) a l r)
+      rw [heq, Finset.sum_add_distrib, Finset.sum_add_distrib, Nat.mul_add, Nat.mul_add] at hsum
+      exact (Nat.add_le_add (Nat.add_le_add hs hl) hr).trans hsum
+  refine (hbound 0 n (by omega)).trans (Nat.mul_le_mul_left scale
+    (Finset.sum_le_sum fun x _ => ?_))
+  simp only [blockCredit, segStart_zero, segMem_zero, segBlock_zero_eq_flatMap]
+  exact Nat.sub_le _ _
 
 end IndexedScheme
 
