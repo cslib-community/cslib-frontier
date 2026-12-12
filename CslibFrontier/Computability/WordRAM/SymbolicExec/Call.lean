@@ -177,10 +177,11 @@ namespace WramCall
 
 open Lean Meta Elab Tactic
 
-/-- Rethrow interrupts and heartbeat exhaustion so speculative branches never swallow them. -/
+/-- Rethrow interrupts and runtime limits (heartbeats, recursion depth) so speculative branches
+never swallow them. -/
 private meta def rethrowFatal {m : Type → Type} [Monad m] [MonadExcept Exception m]
     (ex : Exception) : m Unit := do
-  if ex.isInterrupt || ex.isMaxHeartbeat then throw ex
+  if ex.isInterrupt || ex.isRuntime then throw ex
 
 /-- The error raised by `tac`, or `none` if it succeeds; the state is restored either way. -/
 private meta def errorOf (tac : TSyntax `tactic) : TacticM (Option MessageData) := do
@@ -244,54 +245,44 @@ meta def run (h : Term) (tacs : List (TSyntax `tactic)) (cont : TSyntax `tactic)
   evalTactic cont
 
 /-- Whether `e` contains `Data.comap`, a reducible structure projection applied to a constructor
-(e.g. `{ regs := ..., mem := ... }.regs`), or a reducible `abbrev` whose body mentions `Data.comap`
-or a constructor projection (which `simp only [Data.comap_regs, Data.comap_mem]` can reduce). -/
+(e.g. `{ regs := ..., mem := ... }.regs` or a parameterized reducible `abbrev` returning one), or
+a reducible `abbrev` whose body mentions `Data.comap` or a constructor projection (which
+`simp only [Data.comap_regs, Data.comap_mem]` can reduce). -/
 private meta partial def hasComapOrCtorProj (env : Environment) (e : Expr) (depth : ℕ := 2) :
     Bool :=
   let isCtorApp (t : Expr) : Bool :=
     match t.cleanupAnnotations.getAppFn.constName? with
     | some k => (env.find? k).any (· matches .ctorInfo _)
     | none => false
-  let isReducibleValHit (k : Name) : Bool :=
-    if depth == 0 || getReducibilityStatusCore env k != .reducible then false
+  let rec isReducibleCtorVal (k : Name) (d : ℕ) : Bool :=
+    if d == 0 || getReducibilityStatusCore env k != .reducible then false
     else match env.find? k with
       | some (.defnInfo di) =>
-        isCtorApp di.value || hasComapOrCtorProj env di.value (depth - 1)
+        let body := di.value.getLambdaBody
+        isCtorApp body ||
+          (match body.cleanupAnnotations.getAppFn.constName? with
+           | some k' => isReducibleCtorVal k' (d - 1)
+           | none => false) ||
+          hasComapOrCtorProj env di.value (d - 1)
       | _ => false
+  let isCtorOrReducible (t : Expr) : Bool :=
+    isCtorApp t ||
+      match t.cleanupAnnotations.getAppFn.constName? with
+      | some k => isReducibleCtorVal k depth
+      | none => false
   (e.find? fun t =>
     let tc := t.cleanupAnnotations
     tc.isAppOf ``Data.comap ||
     match tc with
-    | .proj _ _ inner =>
-      isCtorApp inner ||
-        match inner.cleanupAnnotations.getAppFn.constName? with
-        | some k => isReducibleValHit k
-        | none => false
+    | .proj _ _ inner => isCtorOrReducible inner
     | .app fn arg =>
-      let fnHead := fn.cleanupAnnotations.getAppFn.constName?
-      let projHit := match fnHead with
-        | some c =>
-          env.isProjectionFn c &&
-            (isCtorApp arg ||
-              match arg.cleanupAnnotations.getAppFn.constName? with
-              | some k => isReducibleValHit k
-              | none => false)
-        | none => false
-      projHit ||
-        match tc.getAppFn.constName? with
-        | some k =>
-          if depth > 0 && getReducibilityStatusCore env k == .reducible then
-            match env.find? k with
-            | some (.defnInfo di) =>
-              di.type.getForallBody.isProp && hasComapOrCtorProj env di.value (depth - 1)
-            | _ => false
-          else false
-        | none => false
+      match fn.cleanupAnnotations.getAppFn.constName? with
+      | some c => env.isProjectionFn c && isCtorOrReducible arg
+      | none => false
     | .const k _ =>
       if depth > 0 && getReducibilityStatusCore env k == .reducible then
         match env.find? k with
-        | some (.defnInfo di) =>
-          di.type.getForallBody.isProp && hasComapOrCtorProj env di.value (depth - 1)
+        | some (.defnInfo di) => hasComapOrCtorProj env di.value (depth - 1)
         | _ => false
       else false
     | _ => false).isSome
@@ -301,42 +292,44 @@ private meta partial def hasComapOrCtorProj (env : Environment) (e : Expr) (dept
 hypotheses, and on the target when it is non-`WP` or mentions `Data.comap` outside the program AST.
 Avoids re-simplifying 80–120 unchanged context hypotheses and huge `WP` program ASTs on every
 `wram_call`. -/
-private meta def simpComapScoped (oldFVars : FVarIdSet) : TacticM Unit := withMainContext do
-  let env ← getEnv
-  let g ← getMainGoal
-  let tgt := (← instantiateMVars (← g.getType)).cleanupAnnotations
-  let simplifyTarget :=
-    if tgt.isAppOfArity ``WP 6 || tgt.isAppOfArity ``WP.Exact 6 then
-      hasComapOrCtorProj env (tgt.getArg! 4) || hasComapOrCtorProj env (tgt.getArg! 5)
-    else
-      true
-  let lctx ← getLCtx
-  let nondepHyps ← g.getNondepPropHyps
-  let mut hypsToSimp : Array FVarId := #[]
-  for fv in nondepHyps do
-    let some d := lctx.find? fv | continue
-    let ty ← instantiateMVars d.type
-    let tyC := ty.cleanupAnnotations
-    if oldFVars.contains fv || tyC.isAppOf ``ExecWithin || tyC.isAppOf ``Cslib.Program.Exec then
-      if hasComapOrCtorProj env ty then
+private meta def simpComapScoped (oldFVars : FVarIdSet) : TacticM Unit := do
+  if (← getGoals).isEmpty then return
+  withMainContext do
+    let env ← getEnv
+    let g ← getMainGoal
+    let tgt := (← instantiateMVars (← g.getType)).cleanupAnnotations
+    let simplifyTarget :=
+      if tgt.isAppOfArity ``WP 6 || tgt.isAppOfArity ``WP.Exact 6 then
+        hasComapOrCtorProj env (tgt.getArg! 4) || hasComapOrCtorProj env (tgt.getArg! 5)
+      else
+        true
+    let lctx ← getLCtx
+    let nondepHyps ← g.getNondepPropHyps
+    let mut hypsToSimp : Array FVarId := #[]
+    for fv in nondepHyps do
+      let some d := lctx.find? fv | continue
+      let ty ← instantiateMVars d.type
+      let tyC := ty.cleanupAnnotations
+      if oldFVars.contains fv || tyC.isAppOf ``ExecWithin || tyC.isAppOf ``Cslib.Program.Exec then
+        if hasComapOrCtorProj env ty then
+          hypsToSimp := hypsToSimp.push fv
+      else
         hypsToSimp := hypsToSimp.push fv
-    else
-      hypsToSimp := hypsToSimp.push fv
-  if !simplifyTarget && hypsToSimp.isEmpty then return
-  let s ← saveState
-  try
-    let stx ← `(tactic| simp only [Cslib.WordRAM.Data.comap_regs, Cslib.WordRAM.Data.comap_mem])
-    let { ctx, simprocs, .. } ← mkSimpContext stx (eraseLocal := false)
-    let ctx := ctx.setFailIfUnchanged false
-    let (res?, stats) ← simpGoal g ctx (simprocs := simprocs)
-      (simplifyTarget := simplifyTarget) (fvarIdsToSimp := hypsToSimp)
-    Simp.reportDiag stats.diag
-    match res? with
-    | none => replaceMainGoal []
-    | some (_, g') => replaceMainGoal [g']
-  catch ex =>
-    rethrowFatal ex
-    s.restore (restoreInfo := true)
+    if !simplifyTarget && hypsToSimp.isEmpty then return
+    let s ← saveState
+    try
+      let stx ← `(tactic| simp only [Cslib.WordRAM.Data.comap_regs, Cslib.WordRAM.Data.comap_mem])
+      let { ctx, simprocs, .. } ← mkSimpContext stx (eraseLocal := false)
+      let ctx := ctx.setFailIfUnchanged false
+      let (res?, stats) ← simpGoal g ctx (simprocs := simprocs)
+        (simplifyTarget := simplifyTarget) (fvarIdsToSimp := hypsToSimp)
+      Simp.reportDiag stats.diag
+      match res? with
+      | none => replaceMainGoal []
+      | some (_, g') => replaceMainGoal [g']
+    catch ex =>
+      rethrowFatal ex
+      s.restore (restoreInfo := true)
 
 /-- Snapshot all current local `FVarId`s before introducing `wram_call` continuation binders. -/
 private meta def snapshotFVars : TacticM FVarIdSet := withMainContext do
@@ -356,6 +349,7 @@ meta def introWithWitness (witAfter : ℕ) (pats : TSyntaxArray `rintroPat) :
   let post := pats[min witAfter pats.size:].toArray
   for p in pre do
     evalTactic (← `(tactic| rintro $p))
+  if (← getGoals).isEmpty then return
   if pats.size ≥ witAfter then
     let g ← getMainGoal
     let tgt ← instantiateMVars (← g.getType)
@@ -544,7 +538,6 @@ private meta def rewriteMemTarget (F : RegsFrame.Facts) (g : MVarId) : MetaM MVa
     let ec := e.cleanupAnnotations
     if ec.isAppOfArity ``Data.mem 2 then
       let d := (ec.getArg! 1).cleanupAnnotations
-      let r := ec.getArg! 0
       if d.isAppOfArity ``Data.set 4 then
         let args := d.getAppArgs
         let pf := mkAppN (mkConst ``Data.set_mem) #[args[0]!, args[1]!, args[2]!, args[3]!]
@@ -563,8 +556,10 @@ private meta def rewriteMemTarget (F : RegsFrame.Facts) (g : MVarId) : MetaM MVa
         let pf := mkAppN (mkConst `Cslib.WordRAM.Data.havoc_mem)
           #[args[0]!, args[1]!, args[2]!, args[3]!, args[4]!, args[5]!]
         return .visit { expr := args[5]!, proof? := some pf }
-      if let some (sPrev, h) := F.memEqs[d]? then
-        return .visit { expr := mkApp2 (mkConst ``Data.mem) r sPrev, proof? := some h }
+      if let some (_, h) := F.memEqs[d]? then
+        let hTy := (← instantiateMVars (← inferType h)).cleanupAnnotations
+        if let some (_, _, rhs) := hTy.eq? then
+          return .visit { expr := rhs, proof? := some h }
     return .continue
   let ctx ← Simp.mkContext (config := { maxSteps := 4000 })
     (congrTheorems := ← getSimpCongrTheorems)
@@ -572,13 +567,13 @@ private meta def rewriteMemTarget (F : RegsFrame.Facts) (g : MVarId) : MetaM MVa
   Simp.reportDiag stats.diag
   applySimpResultToTarget g tgt res
 
-/-- Whether `c` is a non-reducible, non-projection, non-matcher constant whose head cannot unify at
-reducible transparency with a different such constant. -/
+/-- Whether `c` is a non-reducible, non-projection, non-matcher, non-auxiliary-recursor constant
+whose head cannot unify at reducible transparency with a different such constant. -/
 private meta def isRigidHead (env : Environment) (c : Name) : MetaM Bool := do
   match env.find? c with
   | some (.inductInfo _) => return true
   | some (.defnInfo _) =>
-    if env.isProjectionFn c || isMatcherCore env c then return false
+    if env.isProjectionFn c || isMatcherCore env c || isAuxRecursor env c then return false
     return !(← isReducible c)
   | _ => return false
 
@@ -642,36 +637,42 @@ private meta partial def closeByAssumeOrHint (hints : Array (Expr × Expr)) (g :
     s.restore
   return false
 
-/-- Lazy `wram_simps` + `autoReadSimp` + user `hintStx` runner, building the `Simp.Context` and
-`DischargeWrapper` at most once on first actual invocation (avoiding `withSimpContext` overhead
-when all premises close via `assumption`, `regs_frame`, `fits`, or `omega`) while keeping every
-`dischargeWrapper.with` dynamically scoped around each `Lean.Meta.simp` call. -/
+/-- `wram_simps` + `autoReadSimp` + user `hintStx` runner. When `hintStx` is non-empty, builds
+`mkSimpContext` once upfront outside all speculative `saveState`/`restore` blocks so any
+`mkAuxTheorem` constants (e.g. from `(by omega)` hints), lazy unfold equations (e.g. for same-file
+definitions), and `InfoTree` entries stay in `Core.State.env`/`InfoState` across premise rollbacks.
+When `hintStx` is empty, defers construction until first use (avoiding `mkSimpContext` overhead
+when all premises close via `assumption`, `regs_frame`, `fits`, or `omega`), since the 11 fixed
+imported lemmas neither create auxiliary theorems nor record user `InfoTree` entries. Every
+`dischargeWrapper.with` stays dynamically scoped around each `Lean.Meta.simp` call. -/
 private meta def mkLazyCallSimp (F : RegsFrame.Facts) (hintStx : Array Syntax) :
     TacticM (Expr → TacticM Simp.Result) := do
-  let cacheRef ← IO.mkRef
-    (none : Option (Simp.Context × Simp.SimprocsArray × Simp.DischargeWrapper))
+  let buildCtx : TacticM (Simp.Context × Simp.SimprocsArray × Simp.DischargeWrapper) := do
+    let extra ← `(Lean.Parser.Tactic.simpLemma| Cslib.WordRAM.Data.comap_regs)
+    let extra2 ← `(Lean.Parser.Tactic.simpLemma| Cslib.WordRAM.Data.comap_mem)
+    let extra3 ← `(Lean.Parser.Tactic.simpLemma| Matrix.cons_val_zero)
+    let extra4 ← `(Lean.Parser.Tactic.simpLemma| Matrix.cons_val_one)
+    let extra5 ← `(Lean.Parser.Tactic.simpLemma| Matrix.cons_val)
+    let extra6 ← `(Lean.Parser.Tactic.simpLemma| Nat.zero_mul)
+    let extra7 ← `(Lean.Parser.Tactic.simpLemma| Nat.mul_zero)
+    let extra8 ← `(Lean.Parser.Tactic.simpLemma| Nat.one_mul)
+    let extra9 ← `(Lean.Parser.Tactic.simpLemma| Nat.mul_one)
+    let extra10 ← `(Lean.Parser.Tactic.simpLemma| Nat.pow_zero)
+    let extra11 ← `(Lean.Parser.Tactic.simpLemma| Nat.shiftLeft_zero)
+    let allStx := #[extra.raw, extra2.raw, extra3.raw, extra4.raw, extra5.raw,
+      extra6.raw, extra7.raw, extra8.raw, extra9.raw, extra10.raw, extra11.raw] ++ hintStx
+    let autoWram := wram.exec.autoWramOmega.get (← getOptions)
+    let disch ← liftMacroM <| WP.Exec.dischOf none autoWram
+    let stx ← liftMacroM <| WP.Exec.simpCall disch allStx
+    let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext stx (eraseLocal := false)
+    return (ctx, simprocs, dischargeWrapper)
+  let eager? ← if hintStx.isEmpty then pure none else some <$> buildCtx
+  let cacheRef ← IO.mkRef eager?
   return fun e => do
     let (ctx, simprocs, dischargeWrapper) ← match ← cacheRef.get with
       | some triple => pure triple
       | none =>
-        let extra ← `(Lean.Parser.Tactic.simpLemma| Cslib.WordRAM.Data.comap_regs)
-        let extra2 ← `(Lean.Parser.Tactic.simpLemma| Cslib.WordRAM.Data.comap_mem)
-        let extra3 ← `(Lean.Parser.Tactic.simpLemma| Matrix.cons_val_zero)
-        let extra4 ← `(Lean.Parser.Tactic.simpLemma| Matrix.cons_val_one)
-        let extra5 ← `(Lean.Parser.Tactic.simpLemma| Matrix.cons_val)
-        let extra6 ← `(Lean.Parser.Tactic.simpLemma| Nat.zero_mul)
-        let extra7 ← `(Lean.Parser.Tactic.simpLemma| Nat.mul_zero)
-        let extra8 ← `(Lean.Parser.Tactic.simpLemma| Nat.one_mul)
-        let extra9 ← `(Lean.Parser.Tactic.simpLemma| Nat.mul_one)
-        let extra10 ← `(Lean.Parser.Tactic.simpLemma| Nat.pow_zero)
-        let extra11 ← `(Lean.Parser.Tactic.simpLemma| Nat.shiftLeft_zero)
-        let allStx := #[extra.raw, extra2.raw, extra3.raw, extra4.raw, extra5.raw,
-          extra6.raw, extra7.raw, extra8.raw, extra9.raw, extra10.raw, extra11.raw] ++ hintStx
-        let autoWram := wram.exec.autoWramOmega.get (← getOptions)
-        let disch ← liftMacroM <| WP.Exec.dischOf none autoWram
-        let stx ← liftMacroM <| WP.Exec.simpCall disch allStx
-        let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext stx (eraseLocal := false)
-        let triple := (ctx, simprocs, dischargeWrapper)
+        let triple ← withoutRecover buildCtx
         cacheRef.set (some triple)
         pure triple
     dischargeWrapper.with fun tac? => do
@@ -697,8 +698,12 @@ private meta partial def isOmegaArithProp (allowRegs : Bool) (ty : Expr) : Bool 
   let ty := ty.cleanupAnnotations
   let isArithType (α : Expr) : Bool :=
     let αC := α.cleanupAnnotations
-    αC.isConstOf ``Nat || αC.isConstOf ``Int || αC.isAppOfArity ``Fin 1 ||
-      αC.isAppOfArity ``BitVec 1
+    αC.isConstOf ``Nat || αC.isConstOf ``Int || αC.isConstOf ``Bool || αC.isConstOf ``Char ||
+      αC.isConstOf ``UInt8 || αC.isConstOf ``UInt16 || αC.isConstOf ``UInt32 ||
+      αC.isConstOf ``UInt64 || αC.isConstOf ``USize ||
+      αC.isConstOf ``Int8 || αC.isConstOf ``Int16 || αC.isConstOf ``Int32 ||
+      αC.isConstOf ``Int64 || αC.isConstOf ``ISize ||
+      αC.isAppOfArity ``Fin 1 || αC.isAppOfArity ``BitVec 1
   if let .forallE _ dom body _ := ty then
     !body.hasLooseBVars && isOmegaArithProp allowRegs dom && isOmegaArithProp allowRegs body
   else match_expr ty with
@@ -734,59 +739,62 @@ private meta partial def collectFVarsExpand (lctx : LocalContext) (e : Expr)
         | some (.ldecl (value := v) ..) => collectFVarsExpand lctx v acc (depth - 1)
         | _ => acc
 
-/-- Fast `MetaM` `intros` + `Omega.omega` with focused arithmetic hypothesis filtering (trying
-rare-FVar focused hypotheses first, then 2-round FVar-connected arithmetic hypotheses plus connected
-register equations, then all arithmetic hypotheses), shrinking both `omega` elaboration and emitted
-kernel proof terms. -/
+/-- Fast `MetaM` `intros` + `Omega.omega` with tiered arithmetic hypothesis filtering (rare-FVar
+focused hypotheses first, then 2-round FVar-connected arithmetic + register hypotheses, then all
+arithmetic + register hypotheses, with an exact fallback over all local hypotheses), shrinking both
+`omega` elaboration and emitted kernel proof terms without losing `Omega.omega` completeness. -/
 private meta def tryMetaOmega (g : MVarId) : MetaM Bool := do
   let saved ← saveState
   try
     let (_, g') ← g.intros
     let origTy ← g'.withContext <| instantiateMVars (← g'.getType)
+    let lctxBefore ← g'.withContext getLCtx
     let some gContra ← g'.falseOrByContra | return true
     gContra.withContext do
       let type ← gContra.getType
       let lctx ← getLCtx
-      let negDecl? := lctx.lastDecl
-      let negId? := negDecl?.map (·.fvarId)
       let allowRegs := (origTy.find? (·.isConstOf ``Data.regs)).isSome
       let mut seedFVars := collectFVarsExpand lctx origTy {}
-      if let some nd := negDecl? then
-        seedFVars := collectFVarsExpand lctx nd.type seedFVars
       let mut always : Array Expr := #[]
       let mut candidates : Array (Expr × FVarIdSet) := #[]
-      let mut regEqCands : Array (Expr × FVarIdSet × FVarIdSet) := #[]
+      let mut regArithCands : Array (Expr × FVarIdSet × FVarIdSet) := #[]
       for d in lctx do
         if d.isImplementationDetail then continue
-        if negId? == some d.fvarId then
-          always := always.push d.toExpr
+        if !lctxBefore.contains d.fvarId then
+          if ← isProp d.type then
+            always := always.push d.toExpr
+            seedFVars := collectFVarsExpand lctx d.type seedFVars
+          else
+            seedFVars := seedFVars.insert d.fvarId
           continue
         let ty := d.type.cleanupAnnotations
         if ty.isForall && ty.bindingBody!.hasLooseBVars then continue
-        let tyNorm? : Option Expr ← if isOmegaArithProp allowRegs ty then pure (some ty)
-          else if !allowRegs && isOmegaArithProp true ty then pure none
+        let tyEff? : Option Expr ←
+          if isOmegaArithProp true ty then pure (some ty)
           else if let .const n _ := ty.getAppFn then
             if ← isReducible n then
               let tyR := (← whnfR ty).cleanupAnnotations
-              if isOmegaArithProp allowRegs tyR then pure (some tyR) else pure none
+              if isOmegaArithProp true tyR then pure (some tyR) else pure none
             else pure none
           else pure none
-        if let some tyKeep := tyNorm? then
-          candidates := candidates.push (d.toExpr, (Lean.collectFVars {} tyKeep).fvarSet)
-        else if !allowRegs then
-          if let some (_, lhs, rhs) := ty.eq? then
-            if isOmegaArithProp true ty then
-              let lhsC := lhs.cleanupAnnotations
-              let rhsC := rhs.cleanupAnnotations
-              let triggerFVs :=
+        if let some tyEff := tyEff? then
+          if allowRegs || isOmegaArithProp allowRegs tyEff then
+            candidates := candidates.push (d.toExpr, (Lean.collectFVars {} tyEff).fvarSet)
+          else
+            let allFVs := (Lean.collectFVars {} tyEff).fvarSet
+            let triggerFVs :=
+              match tyEff.eq? with
+              | some (_, lhs, rhs) =>
+                let lhsC := lhs.cleanupAnnotations
+                let rhsC := rhs.cleanupAnnotations
                 if lhsC.isAppOf ``Data.regs && !rhsC.isAppOf ``Data.regs then
                   (Lean.collectFVars {} rhsC).fvarSet
                 else if rhsC.isAppOf ``Data.regs && !lhsC.isAppOf ``Data.regs then
                   (Lean.collectFVars {} lhsC).fvarSet
                 else
-                  (Lean.collectFVars {} ty).fvarSet
-              regEqCands := regEqCands.push
-                (d.toExpr, triggerFVs, (Lean.collectFVars {} ty).fvarSet)
+                  allFVs
+              | none => allFVs
+            regArithCands := regArithCands.push (d.toExpr, triggerFVs, allFVs)
       let mut freq : Std.HashMap FVarId Nat := {}
       for (_, fvs) in candidates do
         for fv in fvs do
@@ -815,7 +823,7 @@ private meta def tryMetaOmega (g : MVarId) : MetaM Bool := do
         | none =>
           let mut active := seedFVars
           let mut used := focusedUsed
-          let mut usedReg := Array.replicate regEqCands.size false
+          let mut usedReg := Array.replicate regArithCands.size false
           let mut connected := focused
           for i in [:candidates.size] do
             if used[i]! then
@@ -830,9 +838,9 @@ private meta def tryMetaOmega (g : MVarId) : MetaM Bool := do
                 connected := connected.push h
                 active := fvs.foldl (init := active) fun acc fv => acc.insert fv
                 added := true
-            for i in [:regEqCands.size] do
+            for i in [:regArithCands.size] do
               if usedReg[i]! then continue
-              let (h, trig, allFVs) := regEqCands[i]!
+              let (h, trig, allFVs) := regArithCands[i]!
               if trig.any active.contains then
                 usedReg := usedReg.set! i true
                 connected := connected.push h
@@ -846,10 +854,14 @@ private meta def tryMetaOmega (g : MVarId) : MetaM Bool := do
             let mut allArith := connected
             for i in [:candidates.size] do
               if !used[i]! then allArith := allArith.push candidates[i]!.1
-            if isOmegaArithProp true origTy then
-              for i in [:regEqCands.size] do
-                if !usedReg[i]! then allArith := allArith.push regEqCands[i]!.1
-            if allArith.size > connected.size then tryRun allArith else pure none
+            for i in [:regArithCands.size] do
+              if !usedReg[i]! then allArith := allArith.push regArithCands[i]!.1
+            let pf2? ← if allArith.size > connected.size then tryRun allArith else pure none
+            match pf2? with
+            | some pf => pure (some pf)
+            | none =>
+              let allHyps ← getLocalHyps
+              if allHyps.size > allArith.size then tryRun allHyps else pure none
       let some pf := pf? | throwError "omega failed"
       gContra.assign (← mkAuxTheorem type pf (zetaDelta := true))
     return true
