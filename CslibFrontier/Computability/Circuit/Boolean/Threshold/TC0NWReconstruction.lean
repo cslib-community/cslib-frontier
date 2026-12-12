@@ -228,7 +228,7 @@ private theorem depth_withNegsLayer_le (n : ℕ) : (withNegsLayer n).depth ≤ 1
   circuit_bound [withNegsLayer]
 
 private theorem totalFanIn_withNegsLayer (n : ℕ) : (withNegsLayer n).totalFanIn = n := by
-  simp only [withNegsLayer, Circuit.totalFanIn_append, Circuit.totalFanIn_id,
+  simp only [withNegsLayer, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring,
     Circuit.totalFanIn_pi, Circuit.totalFanIn_oneGate, Threshold.signature, Threshold.Op.arity,
     zero_add, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
 

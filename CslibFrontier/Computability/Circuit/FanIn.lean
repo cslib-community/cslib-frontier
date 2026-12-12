@@ -44,10 +44,10 @@ lower bound on circuit size.
 * `Cslib.Circuits.Circuit.exists_fanInAtMost`: over a signature with finitely many operations,
   every circuit has fan-in at most a constant.
 * `Cslib.Circuits.Circuit.totalFanIn`, `Cslib.Circuits.Circuit.totalFanIn_wiring`,
-  `Cslib.Circuits.Circuit.totalFanIn_id`, `Cslib.Circuits.Circuit.totalFanIn_oneGate`,
-  `Cslib.Circuits.Circuit.totalFanIn_comp`, `Cslib.Circuits.Circuit.totalFanIn_append`,
-  `Cslib.Circuits.Circuit.totalFanIn_pi`, `Cslib.Circuits.Circuit.totalFanIn_simulate`,
-  `Cslib.Circuits.Circuit.totalFanIn_mapOp`, `Cslib.Circuits.Circuit.fanInAtMost_totalFanIn`:
+  `Cslib.Circuits.Circuit.totalFanIn_oneGate`, `Cslib.Circuits.Circuit.totalFanIn_comp`,
+  `Cslib.Circuits.Circuit.totalFanIn_append`, `Cslib.Circuits.Circuit.totalFanIn_pi`,
+  `Cslib.Circuits.Circuit.totalFanIn_simulate`, `Cslib.Circuits.Circuit.totalFanIn_mapOp`,
+  `Cslib.Circuits.Circuit.fanInAtMost_totalFanIn`:
   total incoming wire count (sum of gate arities) across all gates.
 -/
 
@@ -338,11 +338,6 @@ def Circuit.totalFanIn {σ : Signature} {n m : ℕ} (c : Circuit σ n m) : ℕ :
 @[simp] theorem Circuit.totalFanIn_wiring {σ : Signature} {n m : ℕ} (f : Fin m → Fin n) :
     (Circuit.wiring σ f).totalFanIn = 0 :=
   Circuit.cost_program_wiring f σ.Arity
-
-/-- The identity circuit has zero wire count. -/
-@[simp] theorem Circuit.totalFanIn_id {σ : Signature} (n : ℕ) :
-    (Circuit.id σ n).totalFanIn = 0 :=
-  Circuit.totalFanIn_wiring id
 
 /-- A single-gate circuit has wire count equal to the gate's arity. -/
 @[simp] theorem Circuit.totalFanIn_oneGate {σ : Signature} {n : ℕ} (op : σ.Op)
