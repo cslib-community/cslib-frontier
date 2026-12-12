@@ -9,18 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
-public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
-public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Instance
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
-public import CslibFrontier.Foundations.BooleanAnalysis.CoveringProduct
 public import Mathlib.Data.ZMod.Basic
-import Mathlib.Data.ZMod.Units
-import Mathlib.Data.Nat.Totient
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 
 /-!
 # Algebraic hashing reduction from integer 3SUM to ranked subset convolution
 
-First step toward [ChanItakuraMaYu2026], Theorem 2.3 (§2.2, pp. 7–8; tracked in #4667): this module
+First step toward [ChanItakuraMaYu2026], Theorem 2.3 (§2.2, pp. 6–9; tracked in #4667): this module
 defines the algebraic and combinatorial reduction from integer 3SUM (`c ∈ A + B` for `c ∈ C`) to
 selected entries of ranked subset convolution, proves zero false positives and exact six-convolution
 decomposition for the second-moment filter `(σ, τ)`, and bridges each trial directly to the checked
@@ -66,7 +62,7 @@ entropy-exponent bounds live in `CslibFrontier.Algorithms.ThreeSum.SubsetConv.Pa
 
 * [T. M. Chan, R. Itakura, Z. Ma, Y. Yu, *3SUM Made Simpler (Without Matrix Multiplication),
   k-SUM Hypothesis Refuted for Odd k, and Real 3SUM/APSP Derandomized*][ChanItakuraMaYu2026],
-  §2.2, pp. 7–8.
+  §2.2, pp. 6–9.
 -/
 
 public section
@@ -106,52 +102,29 @@ theorem setMask_bitSet {d x : ℕ} (hx : x < 2 ^ d) : setMask (bitSet d x) = x :
 theorem bitSet_injOn (d : ℕ) : Set.InjOn (bitSet d) {x | x < 2 ^ d} := fun x hx y hy h => by
   rw [← setMask_bitSet hx, ← setMask_bitSet hy, h]
 
-/-- If `x` and `y` share no `1`-bit, binary addition has no carries and agrees with bitwise OR. -/
-private theorem testBit_add_of_disjoint :
-    ∀ n x y : ℕ, x + y ≤ n → (∀ k, ¬(x.testBit k = true ∧ y.testBit k = true)) →
-      ∀ k, (x + y).testBit k = (x.testBit k || y.testBit k)
-  | 0, x, y, hxy, _, k => by
-    obtain rfl : x = 0 := by omega
-    obtain rfl : y = 0 := by omega
-    simp
-  | n + 1, x, y, hxy, hdisj, k => by
-    have h0 : ¬(x % 2 = 1 ∧ y % 2 = 1) := by
-      have h := hdisj 0
-      simpa [Nat.testBit_zero] using h
-    have hcarry : x % 2 + y % 2 ≤ 1 := by omega
-    have hdiv : (x + y) / 2 = x / 2 + y / 2 := by omega
-    have hmod : (x + y) % 2 = x % 2 + y % 2 := by omega
-    cases k with
-    | zero =>
-      rcases Nat.mod_two_eq_zero_or_one x with hx | hx <;>
-        rcases Nat.mod_two_eq_zero_or_one y with hy | hy <;>
-        simp_all [Nat.testBit_zero]
-    | succ k =>
-      rw [Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ, hdiv]
-      refine testBit_add_of_disjoint n (x / 2) (y / 2) (by omega) ?_ k
-      intro j
-      simpa only [Nat.testBit_succ] using hdisj (j + 1)
+/-- `setMask S` equals the sum of `2 ^ i.val` over `i ∈ S`. -/
+private theorem setMask_eq_sum_two_pow {d : ℕ} (S : Finset (Fin d)) :
+    setMask S = ∑ i ∈ S, 2 ^ i.val := by
+  have himg : ∑ i ∈ S, 2 ^ i.val = ∑ k ∈ S.image Fin.val, 2 ^ k :=
+    (Finset.sum_image fun _ _ _ _ h => Fin.ext h).symm
+  rw [himg]
+  refine Nat.eq_of_testBit_eq fun k => Bool.eq_iff_iff.mpr ?_
+  rw [Nat.testBit_sum_two_pow]
+  by_cases hk : k < d
+  · rw [show k = (⟨k, hk⟩ : Fin d).val from rfl, testBit_setMask]
+    simp only [decide_eq_true_eq, Finset.mem_image]
+    exact ⟨fun h => ⟨⟨k, hk⟩, h, rfl⟩,
+      fun ⟨a, ha, h⟩ => (show a = ⟨k, hk⟩ from Fin.ext h) ▸ ha⟩
+  · rw [testBit_setMask_of_ge _ (Nat.le_of_not_lt hk)]
+    simp only [Bool.false_eq_true, false_iff, Finset.mem_image, not_exists, not_and]
+    exact fun x _ => (x.isLt.trans_le (Nat.le_of_not_lt hk)).ne
 
 /-- Disjoint subsets add without carry under `setMask`:
 `setMask (S ∪ T) = setMask S + setMask T`. -/
 theorem setMask_union_of_disjoint {d : ℕ} {S T : Finset (Fin d)} (h : Disjoint S T) :
     setMask (S ∪ T) = setMask S + setMask T := by
-  have hdisj : ∀ k, ¬((setMask S).testBit k = true ∧ (setMask T).testBit k = true) := by
-    intro k ⟨hS, hT⟩
-    by_cases hk : k < d
-    · rw [show k = (⟨k, hk⟩ : Fin d).val from rfl, testBit_setMask, decide_eq_true_eq] at hS hT
-      exact Finset.disjoint_left.mp h hS hT
-    · rw [testBit_setMask_of_ge _ (Nat.le_of_not_lt hk)] at hS
-      exact Bool.false_ne_true hS
-  refine Nat.eq_of_testBit_eq fun k => ?_
-  rw [testBit_add_of_disjoint (setMask S + setMask T) (setMask S) (setMask T) le_rfl hdisj k]
-  by_cases hk : k < d
-  · rw [show k = (⟨k, hk⟩ : Fin d).val from rfl, testBit_setMask, testBit_setMask, testBit_setMask]
-    simp [Finset.mem_union]
-  · rw [testBit_setMask_of_ge _ (Nat.le_of_not_lt hk),
-      testBit_setMask_of_ge _ (Nat.le_of_not_lt hk),
-      testBit_setMask_of_ge _ (Nat.le_of_not_lt hk)]
-    rfl
+  rw [setMask_eq_sum_two_pow, setMask_eq_sum_two_pow, setMask_eq_sum_two_pow,
+    Finset.sum_union h]
 
 /-- **Carry-free binary addition** ([ChanItakuraMaYu2026], §2.2, p. 8): if `x, y < 2^d` have
 disjoint `1`-bit sets, then `x + y < 2^d` and `bitSet d (x + y) = bitSet d x ∪ bitSet d y`. -/
@@ -178,7 +151,7 @@ structure HashParams (p : ℕ) where
   deriving DecidableEq
 
 /-- Equivalence between `HashParams p` and `(ZMod p)ˣ × ZMod p × ZMod p`. -/
-@[expose] def HashParams.equiv (p : ℕ) : HashParams p ≃ (ZMod p)ˣ × ZMod p × ZMod p where
+private def HashParams.equiv (p : ℕ) : HashParams p ≃ (ZMod p)ˣ × ZMod p × ZMod p where
   toFun h := (h.xi, h.alpha, h.beta)
   invFun
     | (xi, alpha, beta) => ⟨xi, alpha, beta⟩
@@ -186,7 +159,11 @@ structure HashParams (p : ℕ) where
   right_inv _ := rfl
 
 instance instFintypeHashParams (p : ℕ) [NeZero p] : Fintype (HashParams p) :=
-  Fintype.ofEquiv ((ZMod p)ˣ × ZMod p × ZMod p) (HashParams.equiv p).symm
+  Fintype.ofEquiv ((ZMod p)ˣ × ZMod p × ZMod p)
+    { toFun := fun ⟨xi, alpha, beta⟩ => ⟨xi, alpha, beta⟩
+      invFun := fun h => (h.xi, h.alpha, h.beta)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- For prime `p`, there are `(p - 1) * p ^ 2` affine scrambling triples. -/
 theorem card_hashParams (p : ℕ) [NeZero p] (hp : p.Prime) :
@@ -247,19 +224,19 @@ theorem hashC_eq_iff_dvd {p : ℕ} (hp : 0 < p) (h : HashParams p) (c c' : ℤ) 
     hashC h c = hashC h c' ↔ (p : ℤ) ∣ c - c' := by
   simpa only [hashC, add_assoc] using zmod_affine_eq_iff_dvd hp h.xi (h.alpha + h.beta) c c'
 
-/-- **Carry-free modular sum identity** ([ChanItakuraMaYu2026], §2.2, p. 8): when `2^d < p`,
+/-- **Carry-free modular sum identity** ([ChanItakuraMaYu2026], §2.2, p. 8): when `2^d ≤ p`,
 `f(a), g(b), h(c) < 2^d`, and `π(f(a))` is disjoint from `π(g(b))`, we have
 `π(f(a)) ∪ π(g(b)) = π(h(c))` if and only if `a + b ≡ c (mod p)`. -/
-theorem disjoint_union_bitSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d < p) (h : HashParams p)
+theorem disjoint_union_bitSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d ≤ p) (h : HashParams p)
     {a b c : ℤ} (ha : hashA h a < 2 ^ d) (hb : hashB h b < 2 ^ d) (hc : hashC h c < 2 ^ d)
     (hdj : Disjoint (bitSet d (hashA h a)) (bitSet d (hashB h b))) :
     bitSet d (hashA h a) ∪ bitSet d (hashB h b) = bitSet d (hashC h c) ↔
       (p : ℤ) ∣ a + b - c := by
   obtain ⟨hsum_lt, hsum_eq⟩ := bitSet_add_of_disjoint ha hb hdj
-  have hp : 0 < p := lt_trans (Nat.two_pow_pos d) hdp
+  have hp : 0 < p := lt_of_lt_of_le (Nat.two_pow_pos d) hdp
   have : NeZero p := ⟨hp.ne'⟩
   rw [← hsum_eq, (bitSet_injOn d).eq_iff hsum_lt hc,
-    ← Nat.mod_eq_of_lt (hsum_lt.trans hdp), hashA_add_hashB_mod, hashC_eq_iff_dvd hp]
+    ← Nat.mod_eq_of_lt (hsum_lt.trans_le hdp), hashA_add_hashB_mod, hashC_eq_iff_dvd hp]
 
 /-! ### Active sets, `σ`, `τ`, and zero false positives -/
 
@@ -300,9 +277,9 @@ theorem disjoint_union_bitSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d < p) (h : HashPar
     0 < sigma p d t h A B c ∧ tau p d t h A B c = 0
 
 instance instDecidableTrialAccepts (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) :
-    Decidable (trialAccepts p d t h A B c) := by
-  unfold trialAccepts
-  infer_instance
+    Decidable (trialAccepts p d t h A B c) :=
+  inferInstanceAs (Decidable (hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t ∧
+    0 < sigma p d t h A B c ∧ tau p d t h A B c = 0))
 
 /-- Bad-bucket acceptance for query `c`: `c ∈ Abad + B` or `c ∈ A + Bbad`
 ([ChanItakuraMaYu2026], §2.2, p. 7). -/
@@ -310,9 +287,9 @@ instance instDecidableTrialAccepts (p d t : ℕ) (h : HashParams p) (A B : Finse
   (∃ a ∈ heavy A p, ∃ b ∈ B, a + b = c) ∨ (∃ a ∈ A, ∃ b ∈ heavy B p, a + b = c)
 
 instance instDecidableBadAccepts (p : ℕ) (A B : Finset ℤ) (c : ℤ) :
-    Decidable (badAccepts p A B c) := by
-  unfold badAccepts
-  infer_instance
+    Decidable (badAccepts p A B c) :=
+  inferInstanceAs (Decidable ((∃ a ∈ heavy A p, ∃ b ∈ B, a + b = c) ∨
+    (∃ a ∈ A, ∃ b ∈ heavy B p, a + b = c)))
 
 theorem tau_nonneg (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) :
     0 ≤ tau p d t h A B c :=
@@ -449,15 +426,16 @@ private theorem evalEntries_map_eq_weightFn {d : ℕ} {xs : List ℤ} (hnd : xs.
 
 /-- **Word-RAM bridge to [ChanItakuraMaYu2026], Theorem 2.2**: running `TrimmedYates.program` on
 `trialInstance p d s h wA wB as bs cs` computes the exact encoded subset-convolution answers for
-`as.toFinset = activeA p d t h A`, `bs.toFinset = activeB p d t h B`, and
-`cs.toFinset = activeC p d t h C` in at most
+`as.toFinset = activeA p d t h A`, `bs.toFinset = activeB p d t h B`, and any query list `cs`
+satisfying `∀ c ∈ cs, #(bitSet d (hashC h c)) = 2 * t` (in particular, any queries drawn from
+`activeC p d t h C`), in at most
 `250 * (d + 1)^2 * (as.length + bs.length + lowCount d s + cs.length * highCount (2 * t) s)`
 standard Word-RAM instructions at any admissible word width `w`. -/
 theorem executesList_trialInstance {p d t s w : ℕ} {h : HashParams p}
-    {wA wB : ℤ → ℤ} {A B C : Finset ℤ} {as bs cs : List ℤ}
+    {wA wB : ℤ → ℤ} {A B : Finset ℤ} {as bs cs : List ℤ}
     (hndA : as.Nodup) (hndB : bs.Nodup)
     (hA : as.toFinset = activeA p d t h A) (hB : bs.toFinset = activeB p d t h B)
-    (hC : ∀ c ∈ cs, c ∈ activeC p d t h C) (hs : s ≤ 2 * t)
+    (hC : ∀ c ∈ cs, #(bitSet d (hashC h c)) = 2 * t) (hs : s ≤ 2 * t)
     (hfit_space : Fits w (solveSpace
       (10 + 2 * (d + 1) * (as.length + bs.length) + cs.length)
       d s cs.length (highCount (2 * t) s)))
@@ -482,8 +460,7 @@ theorem executesList_trialInstance {p d t s w : ℕ} {h : HashParams p}
   have hqueries : ∀ Q ∈ (trialInstance p d s h wA wB as bs cs).queries, #Q = t + t := by
     intro Q hQ
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hQ
-    have hc' : #(bitSet d (hashC h c)) = 2 * t := (Finset.mem_filter.mp (hC c hc)).2.2
-    exact hc'.trans (two_mul t)
+    exact (hC c hc).trans (two_mul t)
   have hfnL : (trialInstance p d s h wA wB as bs cs).leftFn =
       weightFn (activeA p d t h A) (fun a => bitSet d (hashA h a)) wA := by
     funext (X : Finset (Fin d))
@@ -498,7 +475,10 @@ theorem executesList_trialInstance {p d t s w : ℕ} {h : HashParams p}
     simp [trialInstance]
   have h2t : t + t = 2 * t := by omega
   obtain ⟨n, hex, hn⟩ := executesList_program (t₁ := t) (t₂ := t) (w := w)
-    (trialInstance p d s h wA wB as bs cs) hleft hright hqueries (by dsimp [trialInstance]; omega)
+    (trialInstance p d s h wA wB as bs cs) hleft hright hqueries
+    (by
+      dsimp [trialInstance]
+      omega)
     (by
       change Fits w (solveSpace
         (10 + 2 * (d + 1) * (trialInstance p d s h wA wB as bs cs).numEntries +

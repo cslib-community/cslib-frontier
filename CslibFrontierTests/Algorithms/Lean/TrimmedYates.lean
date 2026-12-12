@@ -7,9 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Algorithms.Lean.TrimmedYates
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
-import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Hashing
 import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 
 /-!
@@ -283,14 +281,12 @@ example :
 /-- Identity affine scrambling modulo `p = 17` (`2^4 < 17`). -/
 def hash17 : HashParams 17 := ⟨1, 0, 0⟩
 
-/-- Concrete 3SUM sets `A = {1, 2}`, `B = {4, 19}` (`19 ≡ 2 (mod 17)`), `C = {5, 3, 6}`:
-`5 = 1 + 4` and `6 = 2 + 4` are true sums, while `3 ∉ A + B` collides with `1 + 19 = 20 ≡ 3`
-modulo `17` with disjoint weight-`1` bit-sets `{0}` and `{1}`. -/
+/-- Concrete 3SUM sets `A = {1, 2}`, `B = {4, 19}` (`19 ≡ 2 (mod 17)`), tested on queries
+`5, 3, 6`: `5 = 1 + 4` and `6 = 2 + 4` are true sums, while `3 ∉ A + B` collides with
+`1 + 19 = 20 ≡ 3` modulo `17` with disjoint weight-`1` bit-sets `{0}` and `{1}`. -/
 def sampleA : Finset ℤ := {1, 2}
 /-- Right input set for the modulo-`17` hashing witness. -/
 def sampleB : Finset ℤ := {4, 19}
-/-- Query set containing two true sums (`5, 6`) and one modular false positive (`3`). -/
-def sampleC : Finset ℤ := {5, 3, 6}
 
 /-- Second-moment filter check: `5` and `6` are accepted (`σ = 1`, `τ = 0`), while `3` has
 `σ = 1` from the modular collision `1 + 19 ≡ 3 (mod 17)` yet is rejected because
@@ -317,7 +313,7 @@ example :
       n ≤ 112500 := by
   have hrun := executesList_trialInstance (p := 17) (d := 4) (t := 1) (s := 1) (w := 64)
     (h := hash17) (wA := fun a => a) (wB := fun b => b)
-    (A := sampleA) (B := sampleB) (C := sampleC)
+    (A := sampleA) (B := sampleB)
     (as := [1, 2]) (bs := [4, 19]) (cs := [5, 3, 6])
     (by decide) (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide) (by decide +kernel) (by decide +kernel)
@@ -337,11 +333,13 @@ example :
     decide +kernel
   rwa [hout, hbnd] at hrun
 
-/-- Non-vacuity check on computable Corollary 2.4 parameters (`paramT`, `paramS`, `paramD`,
-`paramTrials`, `paramRounds`). -/
+/-- Concrete evaluation witness for the computable Corollary 2.4 parameters (`paramT`, `paramS`,
+`paramD`, `paramTrials`, `paramRounds`). -/
 example :
-    paramS 1024 ≤ 2 * paramT 1024 ∧
-    2 ≤ paramD 1024 100 ∧
+    paramT 1024 = 1 ∧
+    paramS 1024 = 1 ∧
+    paramD 1024 100 = 12 ∧
+    paramTrials 4 1 = 342 ∧
     paramRounds 64 32 = 11 := by
   decide +kernel
 
