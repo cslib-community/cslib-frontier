@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 

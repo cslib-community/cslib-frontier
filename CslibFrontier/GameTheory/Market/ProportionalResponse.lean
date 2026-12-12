@@ -13,15 +13,11 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.MachineLearning.OnlineLearning.RelativeSmoothness
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Constructions
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Shmyrev's program and proportional response dynamics as KL mirror descent
