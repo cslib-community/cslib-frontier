@@ -6920,6 +6920,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.CPA
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalCoercive
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Hintikka
 public import CslibFrontier.Probability.PMF.MonotoneCoupling
+public import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.ConvDrawings
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Collapse
 public import CslibFrontier.DataStructure.BTree.BinarySearch
