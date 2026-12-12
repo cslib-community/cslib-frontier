@@ -91,12 +91,12 @@ private theorem taggedPermutation_identityDelivery (h : ℕ) :
     exact ⟨fun _ _ h => h, fun i => ⟨i, rfl⟩⟩
   · exact fun _ _ => rfl
 
-/-- Compiling with tagged calls and then filling them in batches gives a trivalent compiler.
-Its last group can be incomplete. Wires joining calls, including calls in that group, count
-once in the resulting network. -/
+/-- Compiling with tagged calls and then filling them in batches gives a trivalent compiler
+with coefficient `max (2 * κ) 1`. Its last group can be incomplete. Wires joining calls,
+including calls in that group, count once in the resulting network. -/
 theorem HasExactTaggedCompiler.charged {K : Type} [CommRing K] {a κ : ℝ} {C : ℕ}
-    (hc : HasExactTaggedCompiler K a κ C) (hκ : 0 ≤ κ) :
-    HasChargedTaggedCompiler K a (3 * κ + 1) C := by
+    (hc : HasExactTaggedCompiler K a κ C) :
+    HasChargedTaggedCompiler K a (max (2 * κ) 1) C := by
   classical
   filter_upwards [hc, eventually_ge_atTop 1] with h compile hh
   dsimp only at compile ⊢
@@ -121,10 +121,12 @@ theorem HasExactTaggedCompiler.charged {K : Type} [CommRing K] {a κ : ℝ} {C :
   have hz : 0 ≤ z := by dsimp [z]; positivity
   have hp : 0 ≤ p := by dsimp [p]; positivity
   have hs : (H.volume : ℝ) ≤ κ * z := by simpa only [z, ← mul_assoc] using hsize
-  change (Q.volume : ℝ) ≤ p * (3 * H.volume + k) at hv
-  change (Q.volume : ℝ) ≤ (3 * κ + 1) * M.volume / k * (z + k)
-  rw [mul_div_assoc, show (3 * κ + 1) * p * (z + k) = p * ((3 * κ + 1) * (z + k)) by ring]
+  change (Q.volume : ℝ) ≤ p * (2 * H.volume + k) at hv
+  change (Q.volume : ℝ) ≤ max (2 * κ) 1 * M.volume / k * (z + k)
+  rw [mul_div_assoc,
+    show max (2 * κ) 1 * p * (z + k) = p * (max (2 * κ) 1 * (z + k)) by ring]
   refine hv.trans (mul_le_mul_of_nonneg_left ?_ hp)
-  nlinarith only [hs, hz, mul_nonneg hκ (Nat.cast_nonneg k : 0 ≤ (k : ℝ))]
+  linarith only [hs, mul_le_mul_of_nonneg_right (le_max_left (2 * κ) 1) hz,
+    mul_le_mul_of_nonneg_right (le_max_right (2 * κ) 1) (Nat.cast_nonneg k : 0 ≤ (k : ℝ))]
 
 end Cslib.Circuits.Boolean.ElementDistinctness
