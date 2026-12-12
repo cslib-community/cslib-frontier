@@ -4165,6 +4165,7 @@ public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Pentagon
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg.Codec
 public import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
+public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Ordered
@@ -5336,6 +5337,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.PermutationAl
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Explicit
 public import CslibFrontier.Computability.Automata.MPDA.WellNested
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Weyl
+public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.NashEquilibrium
 public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount.PolyTime
 public import CslibFrontier.Logics.Propositional.Parity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.SeparatorJoin
