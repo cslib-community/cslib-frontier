@@ -13,9 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
-import CslibFrontier.Languages.Probabilistic.Norm
+public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Unconditional `fotFixedLen`-Hybrid Protocol for `fHCom 0 cap`
@@ -173,32 +172,14 @@ structure HComHybridState : Type where
 abbrev StringOTDynSpec : DynSessionCall ℕ 2 (OTInput (List Bool)) → Type :=
   dynPartySpec ℕ 2 (OTInput (List Bool)) (OTOutput (List Bool))
 
-/-- Sample `k` independent uniform `w`-bit lists in `k` oracle calls. -/
-@[expose] def sampleBitList : ℕ → ℕ → ProbComp (List (List Bool))
-  | 0, _ => pure []
-  | k + 1, w => do
-    let hd ← uniformBits w
-    let tl ← sampleBitList k w
-    return hd :: tl
-
-theorem sampleBitList_isQueryBounded : ∀ k w, (sampleBitList k w).IsQueryBounded k
+/-- `OracleComp.replicate k (uniformBits w)` makes at most `k` calls. -/
+theorem isQueryBounded_replicate_uniformBits :
+    ∀ k w, (OracleComp.replicate k (uniformBits w)).IsQueryBounded k
   | 0, _ => OracleComp.IsCostBounded.pure [] 0
   | k + 1, w => by
-    rw [sampleBitList, Nat.add_comm]
+    rw [OracleComp.replicate_succ, Nat.add_comm]
     exact (uniformBits_isQueryBounded w).bind fun _ =>
-      (sampleBitList_isQueryBounded k w).bind_pure
-
-theorem eval_sampleBitList : ∀ k w,
-    (sampleBitList k w).eval =
-      (PMF.uniformOfFintype (Fin k → BitString w)).map
-        (fun f => List.ofFn fun i : Fin k => List.ofFn (f i))
-  | 0, w => by
-    simp [sampleBitList, PMF.map, Function.comp_def]
-  | k + 1, w => by
-    simp only [sampleBitList, eval_uniformBits, eval_sampleBitList k w, uniformList, pmf_norm,
-      PMF.map]
-    relabel_uniform (Fin.consEquiv (fun _ : Fin (k + 1) => BitString w)) with p
-    simp [List.ofFn_succ]
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_replicate_uniformBits k w)
 
 /-- Feed `(m0s[j], m0s[j] ⊕ r)` into dynamic `fotFixedLen` sessions `0, …, k - 1` as sender `0`. -/
 @[expose] def sendStringOTLoop (L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
@@ -278,8 +259,6 @@ theorem checkSetupResp_eq_true_iff (c κ : ℕ) (delta : List Bool) (qs es : Lis
 
 /-- Honest setup consistency completeness: `mkSetupResp` always passes `checkSetupResp`. -/
 theorem checkSetupResp_honest {c κ : ℕ} {delta r : List Bool} {m0s qs es : List (List Bool)}
-    (hr : r.length = c + κ)
-    (hm : ∀ j : Fin (4 * κ), (m0s.getD j.val []).length = c + κ)
     (hq : ∀ j : Fin (4 * κ),
       qs.getD j.val [] =
         if delta.getD j.val false then listXor (c + κ) [m0s.getD j.val [], r]
@@ -293,10 +272,12 @@ theorem checkSetupResp_honest {c κ : ℕ} {delta r : List Bool} {m0s qs es : Li
   have hy : (mkSetupResp c κ r m0s es).ys.getD t.val false =
       checkVal c t.val (es.getD t.val []) r := by
     simp [mkSetupResp, List.getD_eq_getElem?_getD, t.isLt]
-  have hdiff : listXor (c + κ) [m0s.getD j.val [], listXor (c + κ) [m0s.getD j.val [], r]] = r :=
-    listXor_pair_self_left_of_length (m0s.getD j.val []) hr
-  have _ := hm j
-  rw [htag, hy, hq j, checkVal_select t.isLt, hdiff]
+  have hchk : checkVal c t.val (es.getD t.val []) (List.ofFn (ofList (c + κ) r)) =
+      checkVal c t.val (es.getD t.val []) r := by
+    have hmain : ofList c (List.ofFn (ofList (c + κ) r)) = ofList c r := funext fun i => by
+      simp [ofList, show i.val < c + κ by omega]
+    simp [checkVal, dotMain, hmain, ofList, show c + t.val < c + κ by omega]
+  rw [htag, hy, hq j, checkVal_select t.isLt, listXor_pair_self_left, hchk]
   cases checkVal c t.val (es.getD t.val []) (m0s.getD j.val []) <;>
     cases delta.getD j.val false <;> cases checkVal c t.val (es.getD t.val []) r <;> rfl
 
@@ -325,7 +306,6 @@ theorem checkOpenMsg_eq_true_iff (κ : ℕ) (delta : List Bool) (qs : List (List
 `checkOpenMsg`. -/
 theorem checkOpenMsg_honest {c κ : ℕ} {delta r : List Bool} {m0s qs : List (List Bool)}
     {bits recvD : ℕ → Option Bool} {ids : List ℕ}
-    (hr : r.length = c + κ)
     (hids : ∀ id ∈ ids, id < c)
     (hd : ∀ id ∈ ids, recvD id = some ((bits id).getD false ^^ r.getD id false))
     (hq : ∀ j : Fin (4 * κ),
@@ -353,9 +333,11 @@ theorem checkOpenMsg_honest {c κ : ℕ} {delta r : List Bool} {m0s qs : List (L
     simp [mkOpenTag, List.getD_eq_getElem?_getD, j.isLt]
   have hidsL : ∀ id ∈ ids, id < c + κ := fun id hid => Nat.lt_of_lt_of_le (hids id hid)
     (Nat.le_add_right c κ)
-  have hdiff : listXor (c + κ) [m0s.getD j.val [], listXor (c + κ) [m0s.getD j.val [], r]] = r :=
-    listXor_pair_self_left_of_length (m0s.getD j.val []) hr
-  rw [htag, hq j, xorList_select (L := c + κ) _ _ _ hidsL, hdiff, hxorD]
+  have hxr : xorList (List.ofFn (ofList (c + κ) r)) ids = xorList r ids := by
+    have hmain : ofList c (List.ofFn (ofList (c + κ) r)) = ofList c r := funext fun i => by
+      simp [ofList, show i.val < c + κ by omega]
+    rw [← linVec_dotProduct_ofList _ hids, hmain, linVec_dotProduct_ofList r hids]
+  rw [htag, hq j, xorList_select (L := c + κ) _ _ _ hidsL, listXor_pair_self_left, hxr, hxorD]
   cases xorList (m0s.getD j.val []) ids <;> cases delta.getD j.val false <;>
     cases xorList r ids <;> cases xorBits bits ids <;> rfl
 
@@ -408,7 +390,7 @@ end HCom
           if (0 : Fin 2) ∈ C || s.sender.setup.isSome then pure (.ack, s)
           else do
             let r ← ProbOracleComp.sample (uniformBits L)
-            let m0s ← ProbOracleComp.sample (sampleBitList m L)
+            let m0s ← ProbOracleComp.sample (OracleComp.replicate m (uniformBits L))
             sendStringOTLoop L r m0s m
             return (.ack, { s with sender := { s.sender with setup := some (r, m0s) } })
         | .inr .startVerifierSetup =>
@@ -426,7 +408,7 @@ end HCom
               else do
                 match ← pollStringOTLoop m with
                 | .ready qs =>
-                  let es ← ProbOracleComp.sample (sampleBitList κ c)
+                  let es ← ProbOracleComp.sample (OracleComp.replicate κ (uniformBits c))
                   return (.challenge (some es),
                     { s with receiver := { s.receiver with chal := some (qs, es) } })
                 | .aborted =>
@@ -531,7 +513,8 @@ private theorem hComHybrid0_net_isQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C
     split
     · exact hp _
     · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
-        (Machine.isQueryBounded_sample (sampleBitList_isQueryBounded (4 * κ) _)).bind fun _ =>
+        (Machine.isQueryBounded_sample
+          (isQueryBounded_replicate_uniformBits (4 * κ) _)).bind fun _ =>
           (sendStringOTLoop_isQueryBounded _ _ _ (4 * κ)).bind_pure).mono (by omega)
   | startVerifierSetup =>
     dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
@@ -554,7 +537,8 @@ private theorem hComHybrid0_net_isQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C
             (by omega)
           cases res with
           | ready _ =>
-            exact (Machine.isQueryBounded_sample (sampleBitList_isQueryBounded κ _)).bind_pure
+            exact (Machine.isQueryBounded_sample
+              (isQueryBounded_replicate_uniformBits κ _)).bind_pure
           | aborted | pending => exact OracleComp.IsCostBounded.pure _ κ
   | sendSetupResponse _ | verifySetup _ | sendCommit _ | recvCommit _ _
   | sendOpen _ | recvOpen _ _ _ | abort =>

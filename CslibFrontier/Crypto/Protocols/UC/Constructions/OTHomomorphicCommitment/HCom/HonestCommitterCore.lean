@@ -9,25 +9,27 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimCore
+public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Core Invariant, Exact Coupling Kernel, and Disintegration Lemmas for Honest Committer (`0 ∉ C`)
 
-This module houses the finite-product PMF algebra (`pmfFinPi`), the exact coupling kernel
-(`kernelHC`), the honest-committer invariant (`InvHC`) with its preservation lemmas across
-simulator/protocol transitions, and the GF(2) affine-space disintegration and shift theorems
+This module houses the simulator loop product evaluations (over `Probability.PMF.pi`), the exact
+coupling kernel (`kernelHC`), the honest-committer invariant (`InvHC`) with its preservation lemmas
+across simulator/protocol transitions, and the GF(2) affine-space disintegration and shift theorems
 (`sendSetupResponse_m0_dis`, `sendOpen_m0_dis`, `deliver_j0_shift`, `mkSetupResp_eq_of_support`)
 used by `HCom.HonestCommitter` to prove `eval_exec_honestCommitter`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.HCom.pmfFinPi`: finite product distribution over `Fin m`.
 * `Cslib.Crypto.Protocols.UC.HCom.realStateHC`, `kernelHC`: real-world state reconstruction and
   exact sampling kernel given `(sS, sF)` when committer `0` is honest.
 * `Cslib.Crypto.Protocols.UC.HCom.InvHC`: honest-committer simulation invariant.
@@ -48,217 +50,62 @@ open Cslib.BitString Cslib.Probability
 open Cslib.Crypto.Protocols.UC.StringOT
 open scoped ENNReal
 
-/-! ### Finite product PMF over `Fin m` -/
+/-! ### Simulator loop evaluations via `Probability.PMF.pi` -/
 
-private noncomputable def pmfFinPrefix {m : ℕ} {α : Type} (base : Fin m → α)
-    (f : Fin m → PMF α) : (k : ℕ) → k ≤ m → PMF (Fin m → α)
-  | 0, _ => PMF.pure base
-  | k + 1, hk =>
-    (pmfFinPrefix base f k (by omega)).bind fun acc =>
-      (f ⟨k, hk⟩).map fun x => Function.update acc ⟨k, hk⟩ x
-
-/-- Finite product PMF over `Fin m` with coordinate laws `f`. -/
-noncomputable def pmfFinPi {m : ℕ} {α : Type} [Inhabited α] (f : Fin m → PMF α) :
-    PMF (Fin m → α) :=
-  pmfFinPrefix (fun _ => default) f m le_rfl
-
-open Classical in
-private theorem pmfFinPrefix_apply {m : ℕ} {α : Type} (base : Fin m → α) (f : Fin m → PMF α) :
-    ∀ (k : ℕ) (hk : k ≤ m) (g : Fin m → α),
-      (pmfFinPrefix base f k hk) g =
-        if ∀ j : Fin m, k ≤ j.val → g j = base j then
-          ∏ j ∈ Finset.univ.filter (fun j : Fin m => j.val < k), f j (g j)
-        else 0
-  | 0, _, g => by
-    have hfilt : Finset.univ.filter (fun j : Fin m => j.val < 0) = ∅ := by
-      ext j
-      simp
-    simp only [pmfFinPrefix, PMF.pure_apply, hfilt, Finset.prod_empty, Nat.zero_le,
-      forall_true_left]
-    by_cases h : g = base
-    · subst h
-      simp
-    · have hne : ¬∀ j : Fin m, g j = base j := fun hall => h (funext hall)
-      simp [h, hne]
-  | k + 1, hk, g => by
-    let jk : Fin m := ⟨k, hk⟩
-    rw [pmfFinPrefix, PMF.bind_apply]
-    have hterm (acc : Fin m → α) :
-        (pmfFinPrefix base f k (by omega)) acc *
-          ((f jk).map fun x => Function.update acc jk x) g =
-        if acc = Function.update g jk (base jk) ∧ ∀ j : Fin m, k + 1 ≤ j.val → g j = base j then
-          (∏ j ∈ Finset.univ.filter (fun j : Fin m => j.val < k), f j (g j)) * f jk (g jk)
-        else 0 := by
-      rw [pmfFinPrefix_apply base f k (by omega) acc, PMF.map_apply]
-      by_cases hcond :
-          acc = Function.update g jk (base jk) ∧ ∀ j : Fin m, k + 1 ≤ j.val → g j = base j
-      · rcases hcond with ⟨rfl, htail⟩
-        have hacc : ∀ j : Fin m, k ≤ j.val → Function.update g jk (base jk) j = base j := by
-          intro j hj
-          by_cases hjk : j = jk
-          · subst hjk
-            simp
-          · have hlt : k + 1 ≤ j.val := by
-              have hne : j.val ≠ k := fun e => hjk (Fin.ext e)
-              omega
-            simp [Function.update_of_ne hjk, htail j hlt]
-        have hprod : ∏ j ∈ Finset.univ.filter (fun j : Fin m => j.val < k),
-              f j (Function.update g jk (base jk) j) =
-            ∏ j ∈ Finset.univ.filter (fun j : Fin m => j.val < k), f j (g j) :=
-          Finset.prod_congr rfl fun j hj => by
-            have hne : j ≠ jk := fun e => by
-              have := (Finset.mem_filter.mp hj).2
-              simp [e, jk] at this
-            simp [Function.update_of_ne hne]
-        have hsum : (∑' x : α, if g = Function.update (Function.update g jk (base jk)) jk x
-            then f jk x else 0) = f jk (g jk) := by
-          rw [tsum_eq_single (g jk)]
-          · simp
-          · intro x hx
-            have hne : g ≠ Function.update (Function.update g jk (base jk)) jk x := fun heq => by
-              have h := congrFun heq jk
-              simp only [Function.update_self] at h
-              exact hx h.symm
-            simp only [hne, ↓reduceIte]
-        split_ifs with h1
-        · rw [hprod]
-          exact congrArg _ (Eq.trans (tsum_congr fun x => by congr 1) hsum)
-        · exact absurd ⟨rfl, htail⟩ h1
-      · simp only [hcond, ↓reduceIte]
-        by_cases hacc : ∀ j : Fin m, k ≤ j.val → acc j = base j
-        · split_ifs
-          have hzero : (∑' x : α, if g = Function.update acc jk x then f jk x else 0) = 0 := by
-            refine tsum_eq_zero_iff.mpr fun x => ?_
-            have hne : g ≠ Function.update acc jk x := by
-              intro heq
-              apply hcond
-              refine ⟨funext fun j => ?_, fun j hj => ?_⟩
-              · by_cases hjk : j = jk
-                · subst hjk
-                  simpa using hacc jk le_rfl
-                · simp [Function.update_of_ne hjk, heq]
-              · have hjk : j ≠ jk := fun e => by simp [e, jk] at hj
-                rw [heq, Function.update_of_ne hjk]
-                exact hacc j (by omega)
-            simp only [hne, ↓reduceIte]
-          convert mul_zero _ using 2
-          convert hzero
-        · split_ifs
-          exact zero_mul _
-    rw [tsum_congr hterm]
-    by_cases htail : ∀ j : Fin m, k + 1 ≤ j.val → g j = base j
-    · rw [tsum_eq_single (Function.update g jk (base jk))]
-      · simp only [true_and]
-        have hins : Finset.univ.filter (fun j : Fin m => j.val < k + 1) =
-            insert jk (Finset.univ.filter (fun j : Fin m => j.val < k)) := by
-          ext j
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, jk,
-            Fin.ext_iff]
-          omega
-        have hnot : jk ∉ Finset.univ.filter (fun j : Fin m => j.val < k) := by simp [jk]
-        rw [hins, Finset.prod_insert hnot, mul_comm]
-      · intro acc hne
-        simp [hne]
-    · trans 0
-      · exact tsum_eq_zero_iff.mpr fun acc => by simp only [htail, and_false, ↓reduceIte]
-      · simp only [htail, ↓reduceIte]
-
-theorem pmfFinPi_apply {m : ℕ} {α : Type} [Inhabited α] (f : Fin m → PMF α)
-    (g : Fin m → α) : (pmfFinPi f) g = ∏ j : Fin m, f j (g j) := by
-  have hall : ∀ j : Fin m, m ≤ j.val → g j = default := fun j hj => absurd j.isLt (by omega)
-  have hfilt : Finset.univ.filter (fun j : Fin m => j.val < m) = Finset.univ := by
-    ext j
+private theorem pi_pure_const {m : ℕ} {α : Type} [Finite α] (base : Fin m → α) :
+    Probability.PMF.pi (fun j : Fin m => PMF.pure (base j)) = PMF.pure base := by
+  ext g
+  rw [Probability.PMF.pi_apply, PMF.pure_apply]
+  by_cases h : g = base
+  · subst h
     simp
-  rw [pmfFinPi, pmfFinPrefix_apply]
-  split_ifs
-  rw [hfilt]
+  · rw [ite_eq_right h]
+    obtain ⟨j, hj⟩ : ∃ j, g j ≠ base j := by
+      simpa only [funext_iff, not_forall] using h
+    exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp [PMF.pure_apply, hj])
 
-private theorem pmfFinPrefix_eq_pmfFinPi {m : ℕ} {α : Type} [Inhabited α] (base : Fin m → α)
-    (f : Fin m → PMF α) : pmfFinPrefix base f m le_rfl = pmfFinPi f := by
-  ext g
-  have hall : ∀ j : Fin m, m ≤ j.val → g j = base j := fun j hj => absurd j.isLt (by omega)
-  have hfilt : Finset.univ.filter (fun j : Fin m => j.val < m) = Finset.univ := by
-    ext j
+private theorem pi_bind_prefix_step {m : ℕ} {α : Type} [Finite α]
+    (p : Fin m → PMF α) (i : Fin m) (q : PMF α) :
+    (Probability.PMF.pi p).bind (fun acc => q.map fun x => Function.update acc i x) =
+      Probability.PMF.pi (Function.update p i q) := by
+  simp only [PMF.map, Function.comp_def]
+  rw [PMF.bind_comm]
+  simpa only [PMF.bind_pure] using Probability.PMF.bind_pi_function_update p i q PMF.pure
+
+private theorem pi_prefix_update {m : ℕ} {α : Type} (base : α) (f : Fin m → PMF α)
+    {k : ℕ} (hk : k < m) :
+    Function.update (fun j : Fin m => if j.val < k then f j else PMF.pure base)
+      ⟨k, hk⟩ (f ⟨k, hk⟩) = fun j : Fin m => if j.val < k + 1 then f j else PMF.pure base := by
+  funext j
+  by_cases hjk : j = ⟨k, hk⟩
+  · subst hjk
     simp
-  rw [pmfFinPrefix_apply, pmfFinPi_apply]
-  split_ifs
-  rw [hfilt]
-
-theorem pmfFinPi_uniformOfFintype (m : ℕ) (α : Type) [Inhabited α] [Fintype α] :
-    pmfFinPi (fun _ : Fin m => PMF.uniformOfFintype α) = PMF.uniformOfFintype (Fin m → α) := by
-  ext g
-  rw [pmfFinPi_apply, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
-  simp [PMF.uniformOfFintype_apply, ENNReal.inv_pow]
-
-theorem pmfFinPi_update {m : ℕ} {α : Type} [Inhabited α] (f : Fin m → PMF α)
-    (j₀ : Fin m) :
-    pmfFinPi f = (f j₀).bind fun x => pmfFinPi (Function.update f j₀ (PMF.pure x)) := by
-  ext g
-  rw [pmfFinPi_apply, PMF.bind_apply, tsum_eq_single (g j₀)]
-  · rw [pmfFinPi_apply,
-      ← Finset.mul_prod_erase Finset.univ (fun j => f j (g j)) (Finset.mem_univ j₀),
-      ← Finset.mul_prod_erase Finset.univ
-        (fun j => Function.update f j₀ (PMF.pure (g j₀)) j (g j)) (Finset.mem_univ j₀)]
-    simp only [Function.update_self, PMF.pure_apply_self, one_mul]
-    congr 1
-    refine Finset.prod_congr rfl fun j hj => ?_
-    simp [Function.update_of_ne (Finset.mem_erase.mp hj).1]
-  · intro x hx
-    rw [pmfFinPi_apply,
-      ← Finset.mul_prod_erase Finset.univ
-        (fun j => Function.update f j₀ (PMF.pure x) j (g j)) (Finset.mem_univ j₀)]
-    simp [PMF.pure_apply, Ne.symm hx]
-
-private theorem pmfFinPi_bind {m : ℕ} {α β : Type} [Inhabited α] [Inhabited β] [Finite α]
-    (p : Fin m → PMF α) (q : Fin m → α → PMF β) :
-    (pmfFinPi p).bind (fun c => pmfFinPi (fun j => q j (c j))) =
-      pmfFinPi (fun j => (p j).bind (q j)) := by
-  have := Fintype.ofFinite α
-  ext g
-  rw [PMF.bind_apply, tsum_fintype, pmfFinPi_apply]
-  simp only [pmfFinPi_apply, PMF.bind_apply, tsum_fintype, ← Finset.prod_mul_distrib]
-  exact (Fintype.prod_sum (fun j a => p j a * q j a (g j))).symm
-
-theorem pmfFinPi_map {m : ℕ} {α β : Type} [Inhabited α] [Inhabited β] [Finite α]
-    (f : Fin m → PMF α) (φ : Fin m → α → β) :
-    (pmfFinPi f).map (fun g j => φ j (g j)) = pmfFinPi (fun j => (f j).map (φ j)) := by
-  have h1 : (pmfFinPi f).map (fun g j => φ j (g j)) =
-      (pmfFinPi f).bind fun g => pmfFinPi (fun j => PMF.pure (φ j (g j))) := by
-    rw [PMF.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun g _ => ?_
-    ext h
-    simp only [Function.comp_apply, PMF.pure_apply, pmfFinPi_apply]
-    by_cases heq : h = fun j => φ j (g j)
-    · subst heq
-      simp
-    · have hex : ∃ j, h j ≠ φ j (g j) := by
-        by_contra hall
-        push Not at hall
-        exact heq (funext hall)
-      obtain ⟨j, hj⟩ := hex
-      split_ifs
-      rw [Finset.prod_eq_zero (Finset.mem_univ j)]
-      simp [hj]
-  rw [h1, pmfFinPi_bind (q := fun j a => PMF.pure (φ j a))]
-  rfl
-
-/-! ### Simulator loop evaluations as `pmfFinPi` -/
+  · have hne : j.val ≠ k := fun e => hjk (Fin.ext e)
+    update_simp
+    by_cases hlt : j.val < k
+    · simp [hlt, show j.val < k + 1 by omega]
+    · simp [hlt, show ¬ (j.val < k + 1) by omega]
 
 private theorem eval_simSetupTagsLoop_prefix {c κ : ℕ} (es : List (List Bool)) (ys : List Bool)
     (delQ : Fin (4 * κ) → Option (DelQEntry c κ)) :
     ∀ (k : ℕ) (hk : k ≤ 4 * κ),
       (simSetupTagsLoop es ys delQ k hk).eval =
-        pmfFinPrefix (fun _ => 0)
-          (fun j => match delQ j with
+        Probability.PMF.pi (fun j : Fin (4 * κ) =>
+          if j.val < k then
+            match delQ j with
             | some entry =>
               PMF.pure fun t : Fin κ =>
                 entry.mask t ^^ (ofList c (es.getD t.val []) ⬝ᵥ entry.main) ^^
                   (entry.choice && ys.getD t.val false)
-            | none => PMF.uniformOfFintype (BitString κ)) k hk
-  | 0, _ => by simp [simSetupTagsLoop, pmfFinPrefix]
+            | none => PMF.uniformOfFintype (BitString κ)
+          else PMF.pure (0 : BitString κ))
+  | 0, _ => by
+    simp only [simSetupTagsLoop, ProbComp.eval_pure, Nat.not_lt_zero, ↓reduceIte]
+    exact (pi_pure_const (fun _ : Fin (4 * κ) => (0 : BitString κ))).symm
   | k + 1, hk => by
-    dsimp only [simSetupTagsLoop, pmfFinPrefix]
-    rw [ProbComp.eval_bind, eval_simSetupTagsLoop_prefix es ys delQ k (by omega)]
+    dsimp only [simSetupTagsLoop]
+    rw [ProbComp.eval_bind, eval_simSetupTagsLoop_prefix es ys delQ k (by omega),
+      ← pi_prefix_update (0 : BitString κ) _ hk, ← pi_bind_prefix_step]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun acc _ => ?_
     cases delQ ⟨k, hk⟩ with
     | some entry => simp [ProbComp.eval_pure]
@@ -279,10 +126,10 @@ private theorem eval_simSetupTagsLoop_prefix {c κ : ℕ} (es : List (List Bool)
 theorem eval_simSetupTagsLoop {c κ : ℕ} (es : List (List Bool)) (ys : BitString κ)
     (delQ : Fin (4 * κ) → Option (DelQEntry c κ)) :
     (simSetupTagsLoop es (List.ofFn ys) delQ (4 * κ) le_rfl).eval =
-      pmfFinPi (setupColLaw es ys delQ) := by
-  rw [eval_simSetupTagsLoop_prefix, pmfFinPrefix_eq_pmfFinPi]
-  refine congrArg pmfFinPi (funext fun j => ?_)
-  cases h : delQ j <;> simp [setupColLaw, h]
+      Probability.PMF.pi (setupColLaw es ys delQ) := by
+  rw [eval_simSetupTagsLoop_prefix]
+  refine congrArg Probability.PMF.pi (funext fun j => ?_)
+  cases h : delQ j <;> simp [setupColLaw, h, j.isLt]
 
 /-- Append linear opening equation `(a, v, tag j)` to every undelivered OT session `j`. -/
 @[expose] def updateOpenEqs {c κ : ℕ} (a : BitString c) (v : Bool)
@@ -311,15 +158,21 @@ private theorem eval_simOpenTagLoop_prefix {c κ : ℕ} (ids : List ℕ) (v : Bo
     (openEqs : Fin (4 * κ) → List (OpenEq c)) :
     ∀ (k : ℕ) (hk : k ≤ 4 * κ),
       (simOpenTagLoop ids v sentD delQ openEqs k hk).eval =
-        (pmfFinPrefix 0 (simOpenBitLaw ids v sentD delQ openEqs) k hk).map fun tag =>
+        (Probability.PMF.pi (fun j : Fin (4 * κ) =>
+            if j.val < k then simOpenBitLaw ids v sentD delQ openEqs j
+            else PMF.pure false)).map fun tag =>
           (tag, fun j => if j.val < k then
               updateOpenEqs (linVec c ids) v delQ openEqs tag j
             else openEqs j)
-  | 0, _ => by simp [simOpenTagLoop, pmfFinPrefix]
+  | 0, _ => by
+    simp only [simOpenTagLoop, ProbComp.eval_pure, Nat.not_lt_zero, ↓reduceIte]
+    rw [pi_pure_const (fun _ : Fin (4 * κ) => false), PMF.pure_map]
+    rfl
   | k + 1, hk => by
-    dsimp only [simOpenTagLoop, pmfFinPrefix]
+    dsimp only [simOpenTagLoop]
     rw [ProbComp.eval_bind, eval_simOpenTagLoop_prefix ids v sentD delQ openEqs k (by omega),
-      PMF.map_bind, PMF.bind_map]
+      ← pi_prefix_update false (simOpenBitLaw ids v sentD delQ openEqs) hk,
+      ← pi_bind_prefix_step, PMF.map_bind, PMF.bind_map]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun tag _ => ?_
     dsimp only [Function.comp_def]
     have heq_j : (fun j : Fin (4 * κ) => if j.val < k then
@@ -377,9 +230,13 @@ theorem eval_simOpenTagLoop {c κ : ℕ} (ids : List ℕ) (v : Bool)
     (sentD : ℕ → Option Bool) (delQ : Fin (4 * κ) → Option (DelQEntry c κ))
     (openEqs : Fin (4 * κ) → List (OpenEq c)) :
     (simOpenTagLoop ids v sentD delQ openEqs (4 * κ) le_rfl).eval =
-      (pmfFinPi (simOpenBitLaw ids v sentD delQ openEqs)).map fun tag =>
+      (Probability.PMF.pi (simOpenBitLaw ids v sentD delQ openEqs)).map fun tag =>
         (tag, updateOpenEqs (linVec c ids) v delQ openEqs tag) := by
-  rw [eval_simOpenTagLoop_prefix, pmfFinPrefix_eq_pmfFinPi]
+  rw [eval_simOpenTagLoop_prefix]
+  have hpi : (fun j : Fin (4 * κ) =>
+      if j.val < 4 * κ then simOpenBitLaw ids v sentD delQ openEqs j else PMF.pure false) =
+      simOpenBitLaw ids v sentD delQ openEqs := funext fun j => by simp [j.isLt]
+  rw [hpi]
   congr 1
   funext tag
   exact Prod.ext rfl (funext fun j => by simp [j.isLt])
@@ -488,7 +345,7 @@ whenever committer `0` is honest (`0 ∉ C`). -/
       (PMF.uniformOfFinset (affSet (sentDSet c sS.sentD) (rMainKnown c sS.sentD sF.bits))
         (affSet_nonempty _ _)).bind fun rMain =>
       (rMaskLaw c κ sS.setupResp rMain).bind fun rMask =>
-      (pmfFinPi (m0SessLaw sS rMain rMask)).map fun m0 => some ((rMain, rMask), m0)
+      (Probability.PMF.pi (m0SessLaw sS rMain rMask)).map fun m0 => some ((rMain, rMask), m0)
     else PMF.pure none
   deltaLaw.bind fun optΔ => setupLaw.map fun optS => realStateHC C sS sF optS optΔ
 
@@ -708,10 +565,10 @@ theorem sendSetupResponse_m0_dis {c κ : ℕ} (es : List (List Bool)) (ys : BitS
         tags := List.ofFn fun t : Fin κ => List.ofFn fun j : Fin (4 * κ) => cols j t }
     let sS' (cols : Fin (4 * κ) → BitString κ) : HComSimState c κ :=
       { sS with setupResp := some (es, mkResp cols) }
-    (pmfFinPi (m0SessLaw sS rMain rMask)).map (fun m0 =>
+    (Probability.PMF.pi (m0SessLaw sS rMain rMask)).map (fun m0 =>
         ((fun j t => (m0 j).2 t ^^ (ofList c (es.getD t.val []) ⬝ᵥ (m0 j).1)), m0)) =
-      (pmfFinPi (setupColLaw es ys sS.delQ)).bind fun cols =>
-        (pmfFinPi (m0SessLaw (sS' cols) rMain rMask)).map (cols, ·) := by
+      (Probability.PMF.pi (setupColLaw es ys sS.delQ)).bind fun cols =>
+        (Probability.PMF.pi (m0SessLaw (sS' cols) rMain rMask)).map (cols, ·) := by
   dsimp only
   let mkResp (cols : Fin (4 * κ) → BitString κ) : SetupResp :=
     { ys := List.ofFn ys
@@ -759,20 +616,26 @@ theorem sendSetupResponse_m0_dis {c κ : ℕ} (es : List (List Bool)) (ys : BitS
         simp only [mkResp, dotM, List.getD_ofFn, Equiv.coe_addRight, Pi.add_apply,
           Bool.add_eq_xor]
         cases m0K t <;> cases ofList c (es.getD t.val []) ⬝ᵥ m0M <;> rfl
-  have h1 : (pmfFinPi (m0SessLaw sS rMain rMask)).map (fun m0 j =>
-        ((fun t : Fin κ => (m0 j).2 t ^^ (ofList c (es.getD t.val []) ⬝ᵥ (m0 j).1)), m0 j)) =
-      (pmfFinPi (setupColLaw es ys sS.delQ)).bind fun cols =>
-        (pmfFinPi (m0SessLaw (sS' cols) rMain rMask)).map fun m0 j => (cols j, m0 j) := by
-    rw [pmfFinPi_map (φ := fun _ (p : BitString c × BitString κ) =>
-        ((fun t : Fin κ => p.2 t ^^ (ofList c (es.getD t.val []) ⬝ᵥ p.1)), p)),
-      congrArg pmfFinPi (funext hm0_dis), ← pmfFinPi_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun cols _ => ?_
-    rw [pmfFinPi_map (φ := fun j (p : BitString c × BitString κ) => (cols j, p))]
-    refine congrArg pmfFinPi (funext fun j => ?_)
-    congr 1
-    cases hdel : sS.delQ j <;> simp [m0SessLaw, m0MainLaw, m0MaskLaw, hdel, sS', mkResp]
-  have h2 := congrArg (PMF.map fun f => (fun j => (f j).1, fun j => (f j).2)) h1
-  simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def] using h2
+  calc (Probability.PMF.pi (m0SessLaw sS rMain rMask)).map (fun m0 =>
+          ((fun j t => (m0 j).2 t ^^ (ofList c (es.getD t.val []) ⬝ᵥ (m0 j).1)), m0))
+      = ((Probability.PMF.pi (m0SessLaw sS rMain rMask)).map fun m0 j =>
+          ((fun t : Fin κ => (m0 j).2 t ^^ (ofList c (es.getD t.val []) ⬝ᵥ (m0 j).1)), m0 j)).map
+          (fun f => (fun j => (f j).1, fun j => (f j).2)) := by
+        rw [PMF.map_comp]
+        rfl
+    _ = (Probability.PMF.pi fun j => (setupColLaw es ys sS.delQ j).bind fun col =>
+          (m0SessLaw (sS' (fun _ => col)) rMain rMask j).map (col, ·)).map
+          (fun f => (fun j => (f j).1, fun j => (f j).2)) := by
+        rw [← Probability.PMF.pi_map (f := fun _ (p : BitString c × BitString κ) =>
+            ((fun t : Fin κ => p.2 t ^^ (ofList c (es.getD t.val []) ⬝ᵥ p.1)), p)),
+          congrArg Probability.PMF.pi (funext hm0_dis)]
+    _ = (Probability.PMF.pi (setupColLaw es ys sS.delQ)).bind fun cols =>
+          (Probability.PMF.pi (m0SessLaw (sS' cols) rMain rMask)).map (cols, ·) := by
+        rw [Probability.PMF.pi_bind_pair]
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun cols _ => ?_
+        congr 1
+        refine congrArg Probability.PMF.pi (funext fun j => ?_)
+        cases hdel : sS.delQ j <;> simp [m0SessLaw, m0MainLaw, m0MaskLaw, hdel, sS', mkResp]
 
 theorem sendOpen_m0_dis {c κ : ℕ} (ids : List ℕ) (v : Bool)
     {sS : HComSimState c κ} (hneAll : ∀ j : Fin (4 * κ),
@@ -784,9 +647,9 @@ theorem sendOpen_m0_dis {c κ : ℕ} (ids : List ℕ) (v : Bool)
       { sS with
         sentOpen := Function.update sS.sentOpen ids (some (v, List.ofFn tag))
         openEqs := updateOpenEqs a v sS.delQ sS.openEqs tag }
-    (pmfFinPi (m0SessLaw sS rMain rMask)).map (fun m0 => ((fun j => a ⬝ᵥ (m0 j).1), m0)) =
-      (pmfFinPi (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs)).bind fun tag =>
-        (pmfFinPi (m0SessLaw (sS' tag) rMain rMask)).map (tag, ·) := by
+    (Probability.PMF.pi (m0SessLaw sS rMain rMask)).map (fun m0 => ((fun j => a ⬝ᵥ (m0 j).1), m0)) =
+      (Probability.PMF.pi (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs)).bind fun tag =>
+        (Probability.PMF.pi (m0SessLaw (sS' tag) rMain rMask)).map (tag, ·) := by
   dsimp only
   let a := linVec c ids
   let sS' (tag : BitString (4 * κ)) : HComSimState c κ :=
@@ -857,16 +720,23 @@ theorem sendOpen_m0_dis {c κ : ℕ} (ids : List ℕ) (v : Bool)
       refine Probability.PMF.bind_congr_on_support _ _ _ fun bit _ => ?_
       simp [m0SessLaw, m0MaskLaw, sS', hdel, PMF.bind_map, PMF.map_bind, PMF.map_comp,
         Function.comp_def]
-  have h1 : (pmfFinPi (m0SessLaw sS rMain rMask)).map (fun m0 j => (a ⬝ᵥ (m0 j).1, m0 j)) =
-      (pmfFinPi (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs)).bind fun tag =>
-        (pmfFinPi (m0SessLaw (sS' tag) rMain rMask)).map fun m0 j => (tag j, m0 j) := by
-    rw [pmfFinPi_map (φ := fun _ (p : BitString c × BitString κ) => (a ⬝ᵥ p.1, p)),
-      congrArg pmfFinPi (funext hm0_dis), ← pmfFinPi_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun tag _ => ?_
-    rw [pmfFinPi_map (φ := fun j (p : BitString c × BitString κ) => (tag j, p))]
-    rfl
-  have h2 := congrArg (PMF.map fun f => (fun j => (f j).1, fun j => (f j).2)) h1
-  simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def] using h2
+  calc (Probability.PMF.pi (m0SessLaw sS rMain rMask)).map
+          (fun m0 => ((fun j => a ⬝ᵥ (m0 j).1), m0))
+      = ((Probability.PMF.pi (m0SessLaw sS rMain rMask)).map
+          fun m0 j => (a ⬝ᵥ (m0 j).1, m0 j)).map
+          (fun f => (fun j => (f j).1, fun j => (f j).2)) := by
+        rw [PMF.map_comp]
+        rfl
+    _ = (Probability.PMF.pi fun j =>
+          (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs j).bind fun bit =>
+            (m0SessLaw (sS' (fun _ => bit)) rMain rMask j).map (bit, ·)).map
+          (fun f => (fun j => (f j).1, fun j => (f j).2)) := by
+        rw [← Probability.PMF.pi_map (f := fun _ (p : BitString c × BitString κ) => (a ⬝ᵥ p.1, p)),
+          congrArg Probability.PMF.pi (funext hm0_dis)]
+    _ = (Probability.PMF.pi (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs)).bind fun tag =>
+          (Probability.PMF.pi (m0SessLaw (sS' tag) rMain rMask)).map (tag, ·) := by
+        rw [Probability.PMF.pi_bind_pair]
+        rfl
 
 theorem deliver_j0_shift {c κ : ℕ} {sS : HComSimState c κ} {j₀ : Fin (4 * κ)}
     (hdelNone : sS.delQ j₀ = none) (δ : Bool) (rMain : BitString c) (rMask : BitString κ)
@@ -1051,18 +921,16 @@ theorem InvHC.of_sendOpen {c κ : ℕ} {C : Finset (Fin 2)}
     (hcsT : sS.committerSetup = true) {ids : List ℕ} {v : Bool} (hop : sF.opened ids = some v)
     (hids_sd : ∀ id ∈ ids, (sS.sentD id).isSome = true)
     {tag : BitString (4 * κ)}
-    (htag : tag ∈ (pmfFinPi (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs)).support) :
+    (htag : tag ∈ (Probability.PMF.pi (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs)).support) :
     InvHC c κ C
       { sS with
         sentOpen := Function.update sS.sentOpen ids (some (v, List.ofFn tag))
         openEqs := updateOpenEqs (linVec c ids) v sS.delQ sS.openEqs tag } sF := by
   have hids_lt : ∀ id ∈ ids, id < c := fun id hid => (hI.sentD_imp id (hids_sd id hid)).1
   have hvEq : v = xorBits sF.bits ids := (hI.opened_eq ids v hop).2
-  have htagJ (j : Fin (4 * κ)) :
-      tag j ∈ (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs j).support := by
-    rw [PMF.mem_support_iff, pmfFinPi_apply] at htag
-    intro h0
-    exact htag (Finset.prod_eq_zero (Finset.mem_univ j) h0)
+  have htagJ : ∀ j : Fin (4 * κ),
+      tag j ∈ (simOpenBitLaw ids v sS.sentD sS.delQ sS.openEqs j).support :=
+    (Probability.PMF.mem_support_pi_iff _ _).mp htag
   exact
     { hI with
       not_cs := fun h => by simp [hcsT] at h
@@ -1408,7 +1276,7 @@ theorem InvHC.of_sendSetupResponse {c κ : ℕ} {C : Finset (Fin 2)}
     (hcsT : sS.committerSetup = true) {es : List (List Bool)} (hlen : es.length = κ)
     (hchalEq : (1 : Fin 2) ∉ C → sS.chalEs = some es)
     {ys : BitString κ} {cols : Fin (4 * κ) → BitString κ}
-    (hcols : cols ∈ (pmfFinPi (setupColLaw es ys sS.delQ)).support) :
+    (hcols : cols ∈ (Probability.PMF.pi (setupColLaw es ys sS.delQ)).support) :
     InvHC c κ C
       { sS with
         setupResp := some (es,
@@ -1418,10 +1286,8 @@ theorem InvHC.of_sendSetupResponse {c κ : ℕ} {C : Finset (Fin 2)}
   have hcolMem (j : Fin (4 * κ)) (entry : DelQEntry c κ) (hd : sS.delQ j = some entry) :
       cols j = fun t : Fin κ =>
         entry.mask t ^^ (ofList c (es.getD t.val []) ⬝ᵥ entry.main) ^^ (entry.choice && ys t) := by
-    rw [PMF.mem_support_iff, pmfFinPi_apply] at hcols
-    by_contra hne
-    exact hcols (Finset.prod_eq_zero (Finset.mem_univ j)
-      (by simp only [setupColLaw, hd, PMF.pure_apply, hne, ↓reduceIte]))
+    have hj := (Probability.PMF.mem_support_pi_iff _ _).mp hcols j
+    simpa only [setupColLaw, hd, PMF.mem_support_pure_iff] using hj
   exact
     { hI with
       not_cs := fun h => by simp [hcsT] at h
@@ -1469,7 +1335,7 @@ theorem kernelHC_bind_indep {c κ : ℕ} {α β : Type} {C : Finset (Fin 2)}
       (PMF.uniformOfFinset (affSet (sentDSet c s.sentD) (rMainKnown c s.sentD sF.bits))
         (affSet_nonempty _ _)).bind fun rMain =>
       (rMaskLaw c κ s.setupResp rMain).bind fun rMask =>
-      (pmfFinPi (m0SessLaw s rMain rMask)).map fun m0 => some ((rMain, rMask), m0)
+      (Probability.PMF.pi (m0SessLaw s rMain rMask)).map fun m0 => some ((rMain, rMask), m0)
     else PMF.pure none
   have hsEq (a : α) (ha : a ∈ p.support) : setupLaw (f a) = setupLaw sS := by
     obtain ⟨_, hcs', hsd', hsr', hdq', hoe'⟩ := hf a ha

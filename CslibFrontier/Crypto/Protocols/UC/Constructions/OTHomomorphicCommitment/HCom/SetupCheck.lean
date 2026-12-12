@@ -333,48 +333,18 @@ theorem uniform_linSol_disintegrate {c : ℕ} {eqs : List (BitString c × Bool)}
       (PMF.uniformOfFintype Bool).bind fun bit =>
         PMF.uniformOfFinset (linSol c ((a, bit) :: eqs)) (by cases bit <;> assumption) := by
   have hcard_eq := card_linSol_cons_eq h₀ h₁
-  have hpart : (linSol c eqs).card = 2 * (linSol c ((a, false) :: eqs)).card := by
-    have hu : linSol c eqs = linSol c ((a, false) :: eqs) ∪ linSol c ((a, true) :: eqs) := by
-      ext x
-      simp only [Finset.mem_union, linSol_cons, Finset.mem_filter]
-      constructor
-      · intro hx
-        cases hax : a ⬝ᵥ x
-        · exact Or.inl ⟨hx, rfl⟩
-        · exact Or.inr ⟨hx, rfl⟩
-      · rintro (⟨hx, _⟩ | ⟨hx, _⟩) <;> exact hx
-    have hdisj : Disjoint (linSol c ((a, false) :: eqs)) (linSol c ((a, true) :: eqs)) := by
-      refine Finset.disjoint_left.mpr fun x h0 h1 => ?_
-      rw [linSol_cons, Finset.mem_filter] at h0 h1
-      rw [h0.2] at h1
-      cases h1.2
-    rw [hu, Finset.card_union_of_disjoint hdisj, ← hcard_eq, two_mul]
-  have h2inv : ((2 * ((linSol c ((a, false) :: eqs)).card : ℝ≥0∞))⁻¹) =
-      (2 : ℝ≥0∞)⁻¹ * ((linSol c ((a, false) :: eqs)).card : ℝ≥0∞)⁻¹ :=
-    ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by simp))
-  ext x
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFinset_apply,
-    PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply,
-    PMF.uniformOfFinset_apply, Fintype.card_bool, hpart, ← hcard_eq]
-  have hmem_iff (b : Bool) : x ∈ linSol c ((a, b) :: eqs) ↔ x ∈ linSol c eqs ∧ a ⬝ᵥ x = b := by
-    rw [linSol_cons, Finset.mem_filter]
-  by_cases hx : x ∈ linSol c eqs
-  · cases hax : a ⬝ᵥ x
-    · have hxf : x ∈ linSol c ((a, false) :: eqs) := (hmem_iff false).mpr ⟨hx, hax⟩
-      have hxt : x ∉ linSol c ((a, true) :: eqs) := fun h2 => by
-        have := ((hmem_iff true).mp h2).2
-        rw [hax] at this
-        cases this
-      simp only [hx, hxf, hxt, ↓reduceIte, mul_zero, zero_add, Nat.cast_mul, Nat.cast_ofNat, h2inv]
-    · have hxt : x ∈ linSol c ((a, true) :: eqs) := (hmem_iff true).mpr ⟨hx, hax⟩
-      have hxf : x ∉ linSol c ((a, false) :: eqs) := fun h2 => by
-        have := ((hmem_iff false).mp h2).2
-        rw [hax] at this
-        cases this
-      simp only [hx, hxf, hxt, ↓reduceIte, mul_zero, add_zero, Nat.cast_mul, Nat.cast_ofNat, h2inv]
-  · have hxf : x ∉ linSol c ((a, false) :: eqs) := fun h2 => hx ((hmem_iff false).mp h2).1
-    have hxt : x ∉ linSol c ((a, true) :: eqs) := fun h2 => hx ((hmem_iff true).mp h2).1
-    simp [hx, hxf, hxt]
+  have hfib (b : Bool) : ((linSol c eqs).filter fun x => a ⬝ᵥ x = b).card =
+      (linSol c ((a, false) :: eqs)).card := by
+    rw [← linSol_cons]
+    cases b
+    · rfl
+    · exact hcard_eq.symm
+  refine (uniformOfFinset_bind_fibers (linSol c eqs) h (fun x => a ⬝ᵥ x)
+    (linSol c ((a, false) :: eqs)).card h₀.card_pos hfib).trans ?_
+  congr 1
+  funext bit
+  congr 1
+  exact (linSol_cons a bit eqs).symm
 
 theorem linSol_cons_eq_self_of_empty {c : ℕ} {eqs : List (BitString c × Bool)} {a : BitString c}
     {b : Bool} (hemp : ¬(linSol c ((a, !b) :: eqs)).Nonempty) :
@@ -667,56 +637,23 @@ theorem toOuterMeasure_affSet_match_eq {m : ℕ} {K S : Finset (Fin m)} (hdisj :
     (PMF.uniformOfFinset (affSet K known) (affSet_nonempty K known)).toOuterMeasure
         { Δ | ∀ j ∈ S, Δ j = target j } =
       (2 : ℝ≥0∞)⁻¹ ^ S.card := by
+  classical
   let combined : BitString m := fun j => if j ∈ K then known j else target j
-  have hsub : { Δ : BitString m | ∀ j ∈ S, Δ j = target j } ∩ (affSet K known : Set (BitString m)) =
-      (affSet (K ∪ S) combined : Set (BitString m)) := by
+  have hfilt : (affSet K known).filter (· ∈ { Δ : BitString m | ∀ j ∈ S, Δ j = target j }) =
+      affSet (K ∪ S) combined := by
     ext Δ
-    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Finset.mem_coe, mem_affSet_iff,
-      Finset.mem_union, combined]
+    simp only [Finset.mem_filter, Set.mem_ofPred_eq, mem_affSet_iff, Finset.mem_union, combined]
     constructor
-    · rintro ⟨hS, hK⟩ j (hjK | hjS)
+    · rintro ⟨hK, hS⟩ j (hjK | hjS)
       · simp [hjK, hK j hjK]
       · have hjnotK : j ∉ K := Finset.disjoint_right.mp hdisj hjS
         simp [hjnotK, hS j hjS]
     · intro hKS
-      refine ⟨fun j hjS => ?_, fun j hjK => ?_⟩
-      · have hjnotK : j ∉ K := Finset.disjoint_right.mp hdisj hjS
-        simpa [hjnotK] using hKS j (Or.inr hjS)
-      · simpa [hjK] using hKS j (Or.inl hjK)
-  have hmeas :
-      (PMF.uniformOfFinset (affSet K known) (affSet_nonempty K known)).toOuterMeasure
-          { Δ | ∀ j ∈ S, Δ j = target j } =
-        (PMF.uniformOfFinset (affSet K known) (affSet_nonempty K known)).toOuterMeasure
-          (affSet (K ∪ S) combined : Set (BitString m)) := by
-    rw [← hsub, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun Δ => ?_
-    by_cases hK : Δ ∈ affSet K known
-    · by_cases hS : ∀ j ∈ S, Δ j = target j
-      · have h1 : Δ ∈ ({ Δ : BitString m | ∀ j ∈ S, Δ j = target j } ∩
-            (affSet K known : Set (BitString m))) := ⟨hS, hK⟩
-        have h2 : Δ ∈ ({ Δ : BitString m | ∀ j ∈ S, Δ j = target j }) := hS
-        simp [Set.indicator_of_mem h1, Set.indicator_of_mem h2]
-      · have h1 : Δ ∉ ({ Δ : BitString m | ∀ j ∈ S, Δ j = target j } ∩
-            (affSet K known : Set (BitString m))) := fun h => hS h.1
-        have h2 : Δ ∉ ({ Δ : BitString m | ∀ j ∈ S, Δ j = target j }) := hS
-        simp [Set.indicator_of_notMem h1, Set.indicator_of_notMem h2]
-    · simp only [Set.indicator]
-      split_ifs <;> simp [PMF.uniformOfFinset_apply, hK]
-  rw [hmeas, PMF.toOuterMeasure_apply_finset]
-  have hsubset : affSet (K ∪ S) combined ⊆ affSet K known := fun Δ hΔ => by
-    rw [mem_affSet_iff] at hΔ ⊢
-    intro j hjK
-    simpa [combined, hjK] using hΔ j (Finset.mem_union_left S hjK)
-  have hsum : ∑ Δ ∈ affSet (K ∪ S) combined,
-      (PMF.uniformOfFinset (affSet K known) (affSet_nonempty K known)) Δ =
-      ((affSet (K ∪ S) combined).card : ℝ≥0∞) * ((affSet K known).card : ℝ≥0∞)⁻¹ := by
-    calc ∑ Δ ∈ affSet (K ∪ S) combined,
-          (PMF.uniformOfFinset (affSet K known) (affSet_nonempty K known)) Δ
-        = ∑ _Δ ∈ affSet (K ∪ S) combined, ((affSet K known).card : ℝ≥0∞)⁻¹ :=
-          Finset.sum_congr rfl fun Δ hΔ => by simp [PMF.uniformOfFinset_apply, hsubset hΔ]
-      _ = ((affSet (K ∪ S) combined).card : ℝ≥0∞) * ((affSet K known).card : ℝ≥0∞)⁻¹ := by
-          simp
-  rw [hsum, card_affSet, card_affSet, Finset.card_union_of_disjoint hdisj]
+      refine ⟨fun j hjK => by simpa [hjK] using hKS j (Or.inl hjK), fun j hjS => ?_⟩
+      have hjnotK : j ∉ K := Finset.disjoint_right.mp hdisj hjS
+      simpa [hjnotK] using hKS j (Or.inr hjS)
+  rw [Probability.PMF.toOuterMeasure_uniformOfFinset, hfilt, card_affSet, card_affSet,
+    Finset.card_union_of_disjoint hdisj]
   have hle : K.card + S.card ≤ m := by
     rw [← Finset.card_union_of_disjoint hdisj]
     exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin m)
@@ -732,81 +669,55 @@ theorem toOuterMeasure_affSet_match_eq {m : ℕ} {K S : Finset (Fin m)} (hdisj :
     mul_left_comm, ENNReal.mul_inv_cancel hne htop, mul_one, ENNReal.inv_pow]
 
 /-- Split uniform sampling on `affSet K known` by first sampling fresh uniform `w` to fix
-coordinates in `S` (disjoint from `K`), then sampling uniformly on `affSet (K ∪ S) ...`. -/
-theorem uniform_affSet_split {m : ℕ} {K S : Finset (Fin m)} (hdisj : Disjoint K S)
-    (known : BitString m) :
+coordinates in `S`, then sampling uniformly on `affSet (K ∪ S) ...`. -/
+theorem uniform_affSet_split {m : ℕ} {K S : Finset (Fin m)} (known : BitString m) :
     PMF.uniformOfFinset (affSet K known) (affSet_nonempty K known) =
       (PMF.uniformOfFintype (BitString m)).bind fun w =>
         PMF.uniformOfFinset (affSet (K ∪ S) (fun j => if j ∈ K then known j else w j))
           (affSet_nonempty _ _) := by
-  ext Δ
-  rw [PMF.uniformOfFinset_apply, PMF.bind_apply, tsum_fintype]
-  by_cases hK : Δ ∈ affSet K known
-  · simp only [hK, ↓reduceIte]
-    have hmem : ∀ w : BitString m,
-        Δ ∈ affSet (K ∪ S) (fun j => if j ∈ K then known j else w j) ↔ w ∈ affSet S Δ := by
-      intro w
-      simp only [mem_affSet_iff, Finset.mem_union]
-      constructor
-      · intro h j hjS
-        have hjnotK : j ∉ K := Finset.disjoint_right.mp hdisj hjS
-        simpa [hjnotK] using (h j (Or.inr hjS)).symm
-      · intro h j hj
-        rcases hj with hjK | hjS
-        · simp [hjK, (mem_affSet_iff.mp hK) j hjK]
-        · have hjnotK : j ∉ K := Finset.disjoint_right.mp hdisj hjS
-          simp [hjnotK, (h j hjS).symm]
-    have hsum : ∑ w : BitString m,
-        (PMF.uniformOfFintype (BitString m)) w *
-          (PMF.uniformOfFinset (affSet (K ∪ S) (fun j => if j ∈ K then known j else w j))
-            (affSet_nonempty _ _)) Δ =
-        ((affSet S Δ).card : ℝ≥0∞) *
-          (((Fintype.card (BitString m) : ℝ≥0∞))⁻¹ *
-            ((2 ^ (m - (K.card + S.card)) : ℕ) : ℝ≥0∞)⁻¹) := by
-      calc ∑ w : BitString m,
-            (PMF.uniformOfFintype (BitString m)) w *
-              (PMF.uniformOfFinset (affSet (K ∪ S) (fun j => if j ∈ K then known j else w j))
-                (affSet_nonempty _ _)) Δ
-          = ∑ w ∈ affSet S Δ,
-              ((Fintype.card (BitString m) : ℝ≥0∞))⁻¹ *
-                ((2 ^ (m - (K.card + S.card)) : ℕ) : ℝ≥0∞)⁻¹ := by
-            have hfilt : Finset.univ.filter (fun w => w ∈ affSet S Δ) = affSet S Δ := by
-              ext w; simp
-            rw [← hfilt, Finset.sum_filter]
-            refine Finset.sum_congr rfl fun w _ => ?_
-            rw [PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply, card_affSet,
-              Finset.card_union_of_disjoint hdisj]
-            by_cases hw : w ∈ affSet S Δ
-            · have h1 : Δ ∈ affSet (K ∪ S) (fun j => if j ∈ K then known j else w j) :=
-                (hmem w).mpr hw
-              simp [hw, h1]
-            · have h1 : Δ ∉ affSet (K ∪ S) (fun j => if j ∈ K then known j else w j) :=
-                fun h => hw ((hmem w).mp h)
-              simp [hw, h1]
-        _ = _ := by simp
-    rw [hsum, card_affSet, card_affSet, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    have hle : K.card + S.card ≤ m := by
-      rw [← Finset.card_union_of_disjoint hdisj]
-      exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin m)
-    have hpow : 2 ^ m = 2 ^ (m - S.card) * 2 ^ S.card := by
-      rw [← pow_add, Nat.sub_add_cancel (by omega)]
-    have hpow2 : 2 ^ S.card * 2 ^ (m - (K.card + S.card)) = 2 ^ (m - K.card) := by
-      rw [← pow_add]; congr 1; omega
-    rw [hpow]
-    push_cast
-    have hne : (2 : ℝ≥0∞) ^ (m - S.card) ≠ 0 := by positivity
-    have htop : (2 : ℝ≥0∞) ^ (m - S.card) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
-    rw [ENNReal.mul_inv (Or.inl hne) (Or.inl htop), ← mul_assoc, ← mul_assoc,
-      ENNReal.mul_inv_cancel hne htop, one_mul,
-      ← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (ENNReal.pow_ne_top (by simp)))]
-    congr 1
-    exact_mod_cast hpow2.symm
-  · simp only [hK, ↓reduceIte]
-    symm
-    refine Finset.sum_eq_zero fun w _ => ?_
-    have hnot : Δ ∉ affSet (K ∪ S) (fun j => if j ∈ K then known j else w j) := fun hKS =>
-      hK (mem_affSet_iff.mpr fun j hjK => by
-        simpa [hjK] using (mem_affSet_iff.mp hKS) j (Finset.mem_union_left S hjK))
-    simp [PMF.uniformOfFinset_apply, hnot]
+  induction S using Finset.induction_on with
+  | empty =>
+    have hpmf (w : BitString m) :
+        PMF.uniformOfFinset (affSet (K ∪ ∅) (fun j => if j ∈ K then known j else w j))
+            (affSet_nonempty _ _) =
+          PMF.uniformOfFinset (affSet K known) (affSet_nonempty _ _) := by
+      congr 1
+      ext Δ
+      simp only [Finset.union_empty, mem_affSet_iff]
+      exact ⟨fun h j hj => by simpa [hj] using h j hj, fun h j hj => by simpa [hj] using h j hj⟩
+    simp only [hpmf, PMF.bind_const]
+  | @insert a S ha ih =>
+    by_cases haK : a ∈ K
+    · have hunion : K ∪ insert a S = K ∪ S := by
+        rw [Finset.union_insert, Finset.insert_eq_of_mem (Finset.mem_union_left S haK)]
+      simpa only [hunion] using ih
+    · have haKS : a ∉ K ∪ S := by simp [haK, ha]
+      rw [ih]
+      have hstep : ((PMF.uniformOfFintype (BitString m)).bind fun w =>
+            PMF.uniformOfFinset (affSet (K ∪ S) (fun j => if j ∈ K then known j else w j))
+              (affSet_nonempty _ _)) =
+          (PMF.uniformOfFintype (BitString m)).bind fun w =>
+            (PMF.uniformOfFintype Bool).bind fun bit =>
+              PMF.uniformOfFinset
+                (affSet (K ∪ insert a S)
+                  (fun j => if j ∈ K then known j else Function.update w a bit j))
+                (affSet_nonempty _ _) := by
+        congr 1
+        funext w
+        rw [uniform_affSet_eq_bind_insert haKS]
+        congr 1
+        funext bit
+        congr 1
+        rw [Finset.union_insert]
+        congr 1
+        funext j
+        by_cases hja : j = a
+        · subst hja
+          simp [haK]
+        · simp [Function.update_of_ne hja]
+      rw [hstep, PMF.bind_comm]
+      exact (Probability.PMF.bind_uniformOfFintype_update a fun w =>
+        PMF.uniformOfFinset (affSet (K ∪ insert a S) (fun j => if j ∈ K then known j else w j))
+          (affSet_nonempty _ _)).symm
 
 end Cslib.Crypto.Protocols.UC.HCom

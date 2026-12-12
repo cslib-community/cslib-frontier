@@ -37,10 +37,14 @@ unconditional statistical UC realization of `fHCom 0 cap` in the dynamic-SID
   overhead `compSimPoly (4 * X + 3)` and error `((κ + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ`, and
   unconditional asymptotic realization `realizes_hCom0_of_fotFixedLen` for every capacity schedule
   `cap : ℕ → ℕ` (no polynomial bound on `cap` is required at the `fotFixedLen`-hybrid layer).
-* **Call-bounded statistical UC model:** `RealizesWithin` and `Realizes` quantify over call-bounded
-  adversaries and environments (`PolyBounded`) in this library's static-corruption, pull-based UC
-  execution model (`Execution.lean`, `DummyAdversary.lean`), using the straight-line simulator
-  `hComSim0 cap` (call budget `4 * X + 3`); no PPT ITM claim is made.
+* **Call-bounded statistical UC model and authenticated-channel wire guards:** `RealizesWithin`
+  and `Realizes` quantify over call-bounded adversaries and environments (`PolyBounded`) in this
+  library's static-corruption, pull-based UC execution model (`Execution.lean`,
+  `DummyAdversary.lean`), using the straight-line simulator `hComSim0 cap` (budget `4 * X + 3`);
+  no PPT ITM claim is made. On the outer network port (`HComNetQ`), delivery between honest parties
+  enforces authenticated-channel wire guards (the adversary schedules delivery and sees all wire
+  payloads, but cannot forge or tamper with outer protocol messages originating from an honest
+  party); this is part of the UC hybrid model (`hComHybrid0`).
 * **Completeness:** `eval_exec_hCom0HonestEnv` proves that an honest execution commits two distinct
   slots `(id₀, b₀)` and `(id₁, b₁)` and opens their XOR `[id₀, id₁]` to `b₀ ^^ b₁` with probability
   `1`.
@@ -119,8 +123,9 @@ theorem advantage_hCom0_dummy_le (cap : ℕ → ℕ) (C : Finset (Fin 2))
     exact ENNReal.coe_le_coe.mp (Game.closeTo_iff_coe_advantage_le.mp hclose)
 
 /-- Concrete unconditional UC realization of `fHCom 0 cap` by `hComProtocol0 cap` in the
-dynamic-SID `fotFixedLen (hComOTLen cap)` hybrid model, with straight-line black-box simulator
-call overhead `compSimPoly (4 * X + 3)` and statistical error `(κ + 1) · 2⁻ᵏ`. -/
+dynamic-SID `fotFixedLen (hComOTLen cap)` hybrid model with authenticated-channel wire guards on
+the outer network port, with straight-line black-box simulator call overhead
+`compSimPoly (4 * X + 3)` and statistical error `(κ + 1) · 2⁻ᵏ`. -/
 theorem realizesWithin_hCom0_of_fotFixedLen (cap : ℕ → ℕ) :
     RealizesWithin (hComProtocol0 cap) (fHCom 0 cap)
       (compSimPoly (4 * Polynomial.X + 3))
@@ -130,8 +135,9 @@ theorem realizesWithin_hCom0_of_fotFixedLen (cap : ℕ → ℕ) :
       advantage_hCom0_dummy_le cap C Z κ z⟩
 
 /-- Unconditional asymptotic UC realization of `fHCom 0 cap` by `hComProtocol0 cap` in the
-dynamic-SID `fotFixedLen (hComOTLen cap)` hybrid model, for every slot capacity schedule
-`cap : ℕ → ℕ` (no polynomial bound on `cap` needed). -/
+dynamic-SID `fotFixedLen (hComOTLen cap)` hybrid model with authenticated-channel wire guards on
+the outer network port, for every slot capacity schedule `cap : ℕ → ℕ` (no polynomial bound on
+`cap` needed). -/
 theorem realizes_hCom0_of_fotFixedLen (cap : ℕ → ℕ) :
     Realizes (hComProtocol0 cap) (fHCom 0 cap) := by
   refine EmulatesWithin.emulates (realizesWithin_hCom0_of_fotFixedLen cap) fun _ _ => ?_
@@ -140,7 +146,9 @@ theorem realizes_hCom0_of_fotFixedLen (cap : ℕ → ℕ) :
 
 /-! ### Honest-run completeness witness -/
 
-private def hCom0DeliverSubLoop : ℕ → ProbOracleComp HComExecSpec Unit
+/-- Deliver dynamic `fotFixedLen` sessions `0, …, k - 1` through the dummy-adversary network port.
+-/
+@[expose] def hCom0DeliverSubLoop : ℕ → ProbOracleComp HComExecSpec Unit
   | 0 => pure ()
   | k + 1 => do
     hCom0DeliverSubLoop k
@@ -154,7 +162,7 @@ private def hCom0DeliverSubLoop : ℕ → ProbOracleComp HComExecSpec Unit
 slots `(id₀, b₀)` and `(id₁, b₁)`, the adversary schedules honest OT setup, setup check, commit
 deliveries, and a linear opening of `[id₀, id₁]`, and verifier `1` checks that both commitments
 and the opened XOR `b₀ ^^ b₁` are delivered. -/
-def hCom0HonestEnv (id₀ id₁ : ℕ) (b₀ b₁ : Bool) :
+@[expose] def hCom0HonestEnv (id₀ id₁ : ℕ) (b₀ b₁ : Bool) :
     Environment 2 HComInput HComOutput
       (RoutedNetQ 2 HComInput HComCompNetQ) (RoutedNetR HComOutput HComCompNetR) :=
   fun κ _ => do
@@ -464,13 +472,15 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
     closeEval_ideal_deliverSubLoop cap κ sF2 (4 * κ) le_rfl, PMF.pure_bind]
   dsimp only
   refine closeEval_ideal_bind_outer_map_eq_pure .sendSetupChallenge (honestSimDel (cap κ) κ (4 * κ))
-    sF2 (μ := (sampleBitList κ (cap κ)).eval) (fR := fun es => .challenge (some es))
+    sF2 (μ := ProbComp.eval (OracleComp.replicate κ (BitString.uniformBits (cap κ))))
+    (fR := fun es => .challenge (some es))
     (fS := fun es => { honestSimDel (cap κ) κ (4 * κ) with chalEs := some es }) (fF := fun _ => sF2)
     (by simp [simOuter, Finset.notMem_empty, pollFixedLenSubState_honestSimSub,
       ProbOracleComp.runWith_sample, PMF.map_comp, Function.comp_def])
     fun es hes => ?_
   have hesLen : es.length = κ := by
-    rw [eval_sampleBitList, PMF.mem_support_map_iff] at hes
+    rw [ProbComp.eval_replicate_of_uniform κ _ List.ofFn (BitString.eval_uniformBits _),
+      PMF.mem_support_map_iff] at hes
     obtain ⟨_, _, rfl⟩ := hes
     exact List.length_ofFn
   erw [closeEval_ideal_bind, idealStep_outer]

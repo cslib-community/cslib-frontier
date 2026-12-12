@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Statistical Simulation of `hComProtocol0` for Corrupted Committer (`C = {0}`)
@@ -367,6 +368,29 @@ private theorem stepCC_pure_exact {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
   rw [heq, hideal, PMF.pure_bind]
   exact (hk r (sS', sF') hI').mono hbud
 
+private theorem stepCC_outer_noop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {nq : HComNetQ}
+    {sS : HComSimState (cap κ) κ} {sF : HComState}
+    {k₁ : HComExecSpec (.inr (.inr (.outer nq))) ×
+      (HComHybridState × (ℕ → FixedLenOTState)) → PMF Bool}
+    {k₂ : HComExecSpec (.inr (.inr (.outer nq))) ×
+      (HComSimState (cap κ) κ × HComState) → PMF Bool}
+    (hk : ∀ r' s'', InvCC (cap κ) κ s''.1 s''.2 →
+      CloseTo ((kernelCC s'').bind fun t => k₁ (r', t)) (k₂ (r', s'')) (budgetCC s''))
+    (r : HComNetR) (hI : InvCC (cap κ) κ sS sF)
+    (hideal : ProbOracleComp.runWith (hComIdealOracle cap C) (simOuter C nq sS) sF =
+      PMF.pure ((r, sS), sF))
+    (hreal : ∀ Δ, ((hComHybrid0 cap κ C).handle (.inr nq)).run (realStateCC sS Δ).1 =
+      pure (r, (realStateCC sS Δ).1)) :
+    CloseTo
+      ((kernelCC (sS, sF)).bind fun t => (realStep cap κ C (.inr (.inr (.outer nq))) t).bind k₁)
+      ((idealStep cap κ C (.inr (.inr (.outer nq))) (sS, sF)).bind k₂)
+      (budgetCC (sS, sF)) :=
+  stepCC_pure_exact hk (.inr (.inl r)) (by rw [idealStep_outer, hideal, PMF.pure_map])
+    (fun Δ _ => by
+      rw [realStep_outer, hreal Δ]
+      erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map])
+    hI le_rfl
+
 /-! ### Budgeted steps: `sendSetupChallenge`, `verifySetup`, `recvOpen` -/
 
 private theorem realStep_sendSetupChallenge_ready {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -385,12 +409,13 @@ private theorem realStep_sendSetupChallenge_ready {cap : ℕ → ℕ} {κ : ℕ}
   rw [realStep_outer]
   dsimp only [hComHybrid0, realStateCC, hComOTCount, hComOTLen, StateT.run]
   simp only [h1, hchal, habF, hvsT, ↓reduceIte, Option.map_none, Option.isNone_some,
-    Bool.or_self, Bool.false_eq_true, liftDynParty_fixed_bind]
+    Bool.or_self, Bool.false_eq_true, liftDynParty_bind]
   erw [Machine.runFrom_bind, runFrom_eagerFixed_pollLoop h1, pure_bind]
   have hpR := ((pollFixedLenSubState_realStateCC hI Δ).2.2 qs hpoll).1
   simp only [realStateCC, hvsT, ↓reduceIte] at hpR
-  rw [hpR, closeEval_runFrom_liftDynParty_fixed_sample_bind, eval_sampleBitList]
-  simp only [PMF.map_bind, PMF.bind_map, Function.comp_def, liftDynParty_fixed_pure]
+  rw [hpR, closeEval_runFrom_liftDynParty_sample_bind,
+    ProbComp.eval_replicate_of_uniform κ _ List.ofFn (eval_uniformBits _)]
+  simp only [pmf_norm, liftDynParty_pure]
   rw [PMF.map]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun esVec _ => ?_
   erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
@@ -463,7 +488,8 @@ private theorem stepCC_sendSetupChallenge_ready {cap : ℕ → ℕ} {κ : ℕ} {
     rw [idealStep_outer]
     simp only [simOuter, h1, h0, hchal, habF, hvsT, hpoll, Bool.not_true, Bool.or_self,
       Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      eval_sampleBitList, ProbOracleComp.runWith_pure, pmf_norm]
+      ProbComp.eval_replicate_of_uniform κ _ List.ofFn (eval_uniformBits _),
+      ProbOracleComp.runWith_pure, pmf_norm]
     simp only [mkS, hvsT, habF, extU, P]
   have hready := ((pollFixedLenSubState_realStateCC hI 0).2.2 qs hpoll).2
   have hnoC := hI.no_chal hchal
@@ -541,26 +567,19 @@ private theorem stepCC_sendSetupChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       (budgetCC (sS, sF)) := by
   cases hchal : sS.chalEs with
   | some es =>
-    refine stepCC_pure_exact hk (.inr (.inl (.challenge (some es)))) ?_ (fun Δ _ => ?_) hI le_rfl
-    · rw [idealStep_outer]
-      simp [simOuter, h1, hchal, ProbOracleComp.runWith_pure]
-    · rw [realStep_outer]
-      simp only [hComHybrid0, realStateCC, h1, hchal, Option.map_some, ↓reduceIte, StateT.run,
-        liftDynParty_fixed_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    exact stepCC_outer_noop hk (.challenge (some es)) hI
+      (by simp [simOuter, h1, hchal, ProbOracleComp.runWith_pure])
+      fun _ => by simp [hComHybrid0, realStateCC, h1, hchal, StateT.run]
   | none =>
     by_cases hg : (sS.aborted || !sS.verifierSetup) = true
-    · refine stepCC_pure_exact hk (.inr (.inl (.challenge none))) ?_ (fun Δ _ => ?_) hI le_rfl
-      · rw [idealStep_outer]
-        simp [simOuter, h1, hchal, hg, ProbOracleComp.runWith_pure]
-      · rw [realStep_outer]
-        have hrg : (sS.aborted || (if sS.verifierSetup then some (List.ofFn Δ) else none).isNone) =
-            true := by
-          revert hg
-          cases sS.aborted <;> cases sS.verifierSetup <;> simp
-        simp only [hComHybrid0, realStateCC, h1, hchal, Option.map_none, hrg, ↓reduceIte,
-          StateT.run, liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    · exact stepCC_outer_noop hk (.challenge none) hI
+        (by simp [simOuter, h1, hchal, hg, ProbOracleComp.runWith_pure])
+        fun Δ => by
+          have hrg : (sS.aborted ||
+              (if sS.verifierSetup then some (List.ofFn Δ) else none).isNone) = true := by
+            revert hg
+            cases sS.aborted <;> cases sS.verifierSetup <;> simp
+          simp [hComHybrid0, realStateCC, h1, hchal, hrg, StateT.run]
     · have hgf : (sS.aborted || !sS.verifierSetup) = false := Bool.eq_false_iff.mpr hg
       simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hgf
       obtain ⟨habF, hvsT⟩ := hgf
@@ -579,12 +598,12 @@ private theorem stepCC_sendSetupChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
         · rw [realStep_outer]
           dsimp only [hComHybrid0, realStateCC, hComOTCount, hComOTLen, StateT.run]
           simp only [h1, hchal, habF, hvsT, ↓reduceIte, Option.map_none, Option.isNone_some,
-            Bool.or_self, Bool.false_eq_true, liftDynParty_fixed_bind]
+            Bool.or_self, Bool.false_eq_true, liftDynParty_bind]
           erw [Machine.runFrom_bind, runFrom_eagerFixed_pollLoop h1, pure_bind]
           have hpR := (pollFixedLenSubState_realStateCC hI Δ).1 hpoll
           simp only [realStateCC, hvsT, ↓reduceIte] at hpR
           rw [hpR]
-          erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+          erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       | pending =>
         refine stepCC_pure_exact hk (.inr (.inl (.challenge none))) ?_ (fun Δ _ => ?_) hI le_rfl
         · rw [idealStep_outer]
@@ -592,12 +611,12 @@ private theorem stepCC_sendSetupChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
         · rw [realStep_outer]
           dsimp only [hComHybrid0, realStateCC, hComOTCount, hComOTLen, StateT.run]
           simp only [h1, hchal, habF, hvsT, ↓reduceIte, Option.map_none, Option.isNone_some,
-            Bool.or_self, Bool.false_eq_true, liftDynParty_fixed_bind]
+            Bool.or_self, Bool.false_eq_true, liftDynParty_bind]
           erw [Machine.runFrom_bind, runFrom_eagerFixed_pollLoop h1, pure_bind]
           have hpR := (pollFixedLenSubState_realStateCC hI Δ).2.1 hpoll
           simp only [realStateCC, hvsT, ↓reduceIte] at hpR
           rw [hpR]
-          erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+          erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       | ready qs =>
         exact stepCC_sendSetupChallenge_ready h0 h1 hI hchal habF hvsT hpoll hk
 
@@ -620,7 +639,7 @@ private theorem realStep_verifySetup_active {cap : ℕ → ℕ} {κ : ℕ} {C : 
     Option.map_some, ↓reduceIte, Bool.not_true]
   split_ifs
   all_goals
-    erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 private theorem verifySetup_split_eq {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (resp : SetupResp)
@@ -682,8 +701,7 @@ private theorem verifySetup_split_eq {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
   refine ⟨?_, ?_⟩
   · dsimp only [kernelCC]
     simp only [hvsT, ↓reduceIte, hdk, PMF.bind_map, Function.comp_def]
-    rw [uniform_affSet_split (S := sampleSet) (Finset.disjoint_empty_left sampleSet) sS.deltaVals,
-      PMF.bind_bind]
+    rw [uniform_affSet_split (S := sampleSet) sS.deltaVals, PMF.bind_bind]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun w _ => ?_
     have hsplit : PMF.uniformOfFinset
         (affSet (∅ ∪ sampleSet) (fun j => if j ∈ (∅ : Finset _) then sS.deltaVals j else w j))
@@ -867,35 +885,24 @@ private theorem stepCC_verifySetup {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (F
       ((idealStep cap κ C (.inr (.inr (.outer (.verifySetup resp)))) (sS, sF)).bind k₂)
       (budgetCC (sS, sF)) := by
   by_cases hg : (sS.aborted || sS.setupPassed || !sS.verifierSetup) = true
-  · refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI le_rfl
-    · rw [idealStep_outer]
-      have h1' : (decide ((1 : Fin 2) ∈ C) || sS.aborted || sS.setupPassed || !sS.verifierSetup) =
+  · refine stepCC_outer_noop hk .ack hI ?_ fun _ => ?_
+    · have h1' : (decide ((1 : Fin 2) ∈ C) || sS.aborted || sS.setupPassed || !sS.verifierSetup) =
           true := by simp [h1, hg]
       simp [simOuter, h1', ProbOracleComp.runWith_pure]
-    · rw [realStep_outer]
-      dsimp only [hComHybrid0, realStateCC, StateT.run]
-      by_cases hab : (sS.aborted || sS.setupPassed) = true
-      · simp only [h1, decide_false, Bool.false_or, hab, ↓reduceIte, liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    · by_cases hab : (sS.aborted || sS.setupPassed) = true
+      · simp [hComHybrid0, realStateCC, h1, hab, StateT.run]
       · have habf : (sS.aborted || sS.setupPassed) = false := Bool.eq_false_iff.mpr hab
         have hvsF : sS.verifierSetup = false := by simpa [habf] using hg
-        simp only [h1, decide_false, Bool.false_or, habf, hvsF, Bool.false_eq_true, ↓reduceIte,
-          liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+        simp [hComHybrid0, realStateCC, h1, habf, hvsF, StateT.run]
   · have hgf : (sS.aborted || sS.setupPassed || !sS.verifierSetup) = false :=
       Bool.eq_false_iff.mpr hg
     simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hgf
     rcases hgf with ⟨⟨habF, hspF⟩, hvsT⟩
     cases hchal : sS.chalEs with
     | none =>
-      refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI le_rfl
-      · rw [idealStep_outer]
-        simp [simOuter, h1, habF, hspF, hvsT, hchal, ProbOracleComp.runWith_pure]
-      · rw [realStep_outer]
-        simp only [hComHybrid0, realStateCC, h1, habF, hspF, hvsT, hchal, decide_false,
-          Bool.or_self, Bool.false_eq_true, Option.map_none, ↓reduceIte, StateT.run,
-          liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      exact stepCC_outer_noop hk .ack hI
+        (by simp [simOuter, h1, habF, hspF, hvsT, hchal, ProbOracleComp.runWith_pure])
+        fun _ => by simp [hComHybrid0, realStateCC, h1, habF, hspF, hvsT, hchal, StateT.run]
     | some es =>
       exact stepCC_verifySetup_active h0 h1 resp hI habF hspF hvsT hchal hk
 
@@ -980,7 +987,7 @@ private theorem realStep_recvOpen_active {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
     Bool.false_eq_true, Bool.not_true, Option.isSome_none, Option.map_some, ↓reduceIte]
   split_ifs
   all_goals
-    erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 private theorem stepCC_recvOpen_match {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (ids : List ℕ) (y : Bool) (tag : List Bool)
@@ -1130,13 +1137,11 @@ private theorem stepCC_recvOpen_mismatch {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
           k₁ (.inr (.inl .ack), t) := by
     dsimp only [kernelCC]
     simp only [hvsT, ↓reduceIte, PMF.bind_map, Function.comp_def]
-    rw [uniform_affSet_split (S := Finset.univ \ sS.deltaKnown) Finset.disjoint_sdiff sS.deltaVals,
-      PMF.bind_bind]
+    rw [uniform_affSet_split (S := Finset.univ) sS.deltaVals, PMF.bind_bind]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun w _ => ?_
-    have hsplit : PMF.uniformOfFinset
-        (affSet (sS.deltaKnown ∪ (Finset.univ \ sS.deltaKnown)) (deltaAll w))
+    have hsplit : PMF.uniformOfFinset (affSet (sS.deltaKnown ∪ Finset.univ) (deltaAll w))
         (affSet_nonempty _ _) = PMF.pure (deltaAll w) := by
-      simpa only [Finset.union_sdiff_of_subset (Finset.subset_univ _)] using haffUniv w
+      simpa only [Finset.union_eq_right.mpr (Finset.subset_univ _)] using haffUniv w
     rw [show (fun j => if j ∈ sS.deltaKnown then sS.deltaVals j else w j) = deltaAll w from rfl,
       hsplit, PMF.pure_bind,
       realStep_recvOpen_active h0 h1 ids y tag habF hspT hroNone hallD hvsT hchal (deltaAll w)
@@ -1205,13 +1210,8 @@ private theorem stepCC_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
       (budgetCC (sS, sF)) := by
   by_cases hg : (sS.aborted || !sS.setupPassed || (sS.recvOpen ids).isSome ||
       !ids.all fun id => (sS.recvD id).isSome) = true
-  · refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI le_rfl
-    · rw [idealStep_outer]
-      simp [simOuter, h1, hg, ProbOracleComp.runWith_pure]
-    · rw [realStep_outer]
-      simp only [hComHybrid0, realStateCC, h1, decide_false, Bool.false_or, hg, ↓reduceIte,
-        StateT.run, liftDynParty_fixed_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  · exact stepCC_outer_noop hk .ack hI (by simp [simOuter, h1, hg, ProbOracleComp.runWith_pure])
+      fun _ => by simp [hComHybrid0, realStateCC, h1, hg, StateT.run]
   · have hgf : (sS.aborted || !sS.setupPassed || (sS.recvOpen ids).isSome ||
         !ids.all fun id => (sS.recvD id).isSome) = false := Bool.eq_false_iff.mpr hg
     simp only [Bool.or_eq_false_iff, Bool.not_eq_false', Option.isSome_eq_false_iff] at hgf
@@ -1366,13 +1366,8 @@ private theorem stepCC_startVerifierSetup {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       ((idealStep cap κ C (.inr (.inr (.outer .startVerifierSetup))) (sS, sF)).bind k₂)
       (budgetCC (sS, sF)) := by
   by_cases hvs : sS.verifierSetup = true
-  · refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI le_rfl
-    · rw [idealStep_outer]
-      simp [simOuter, h1, hvs, ProbOracleComp.runWith_pure]
-    · rw [realStep_outer]
-      simp only [hComHybrid0, realStateCC, h1, hvs, Option.isSome_some, Bool.or_true, ↓reduceIte,
-        StateT.run, liftDynParty_fixed_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  · exact stepCC_outer_noop hk .ack hI (by simp [simOuter, h1, hvs, ProbOracleComp.runWith_pure])
+      fun _ => by simp [hComHybrid0, realStateCC, h1, hvs, StateT.run]
   · have hvsF : sS.verifierSetup = false := Bool.eq_false_iff.mpr hvs
     have hchalNone : sS.chalEs = none := by
       cases h : sS.chalEs with
@@ -1411,7 +1406,7 @@ private theorem stepCC_startVerifierSetup {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       rw [realStep_outer]
       dsimp only [hComHybrid0, realStateCC, hComOTCount, hComOTLen, StateT.run]
       simp only [h1, hvsF, decide_false, Option.isSome_none, Bool.or_self, Bool.false_eq_true,
-        ↓reduceIte, closeEval_runFrom_liftDynParty_fixed_sample_bind, eval_uniformBits, uniformList,
+        ↓reduceIte, closeEval_runFrom_liftDynParty_sample_bind, eval_uniformBits, uniformList,
         pmf_norm]
       have haff : PMF.uniformOfFinset (affSet (∅ : Finset (Fin (4 * κ))) sS.deltaVals)
           (affSet_nonempty _ _) = PMF.uniformOfFintype (BitString (4 * κ)) := by
@@ -1419,9 +1414,9 @@ private theorem stepCC_startVerifierSetup {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
         simp [affSet_empty, PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
       rw [haff]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun Δ _ => ?_
-      rw [liftDynParty_fixed_bind]
+      rw [liftDynParty_bind]
       erw [Machine.runFrom_bind, runFrom_eagerFixed_chooseLoop h1, pure_bind,
-        liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
+        liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
       congr 1
       refine Prod.ext rfl (Prod.ext (by simp [realStateCC, hchalNone]) (funext fun sid => ?_))
       by_cases hlt : sid < 4 * κ
@@ -1451,13 +1446,8 @@ private theorem stepCC_recvCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
       (budgetCC (sS, sF)) := by
   by_cases hg : (sS.aborted || !sS.setupPassed || !decide (id < cap κ) || (sS.recvD id).isSome) =
       true
-  · refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI le_rfl
-    · rw [idealStep_outer]
-      simp [simOuter, h1, hg, ProbOracleComp.runWith_pure]
-    · rw [realStep_outer]
-      simp only [hComHybrid0, realStateCC, h1, decide_false, Bool.false_or, hg, ↓reduceIte,
-        StateT.run, liftDynParty_fixed_pure]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  · exact stepCC_outer_noop hk .ack hI (by simp [simOuter, h1, hg, ProbOracleComp.runWith_pure])
+      fun _ => by simp [hComHybrid0, realStateCC, h1, hg, StateT.run]
   · have hgf : (sS.aborted || !sS.setupPassed || !decide (id < cap κ) || (sS.recvD id).isSome) =
         false := Bool.eq_false_iff.mpr hg
     simp only [Bool.or_eq_false_iff, Bool.not_eq_false', decide_eq_true_eq,
@@ -1477,20 +1467,20 @@ private theorem stepCC_recvCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
           by_cases h : id' = id
           · subst h
             simp [sS', sF']
-          · simp [sS', sF', Function.update_of_ne h, hI.recvD_iff id']
+          · update_simp [sS', sF'] using hI.recvD_iff id'
         recvD_bits := fun id' d' hd' => by
           by_cases h : id' = id
           · subst h
             simp only [sS', Function.update_self, Option.some.injEq] at hd'
             subst hd'
             exact ⟨hid, by simp [sS', sF', b]⟩
-          · simp only [sS', sF', Function.update_of_ne h] at hd' ⊢
+          · update_simp [sS', sF'] at hd' ⊢
             exact hI.recvD_bits id' d' hd'
         not_recvD_bits := fun id' hnone => by
           by_cases h : id' = id
           · subst h
             simp [sS'] at hnone
-          · simp only [sS', sF', Function.update_of_ne h] at hnone ⊢
+          · update_simp [sS', sF'] at hnone ⊢
             exact hI.not_recvD_bits id' hnone }
     refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI'
       (by simp only [budgetCC, sS']; exact le_rfl)
@@ -1507,7 +1497,7 @@ private theorem stepCC_recvCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
     · rw [realStep_outer]
       simp only [hComHybrid0, realStateCC, h0, h1, habF, hspT, hid, hrdNone, decide_false,
         decide_true, Bool.or_self, Bool.false_eq_true, Bool.not_true, Option.isSome_none,
-        ↓reduceIte, StateT.run, liftDynParty_fixed_pure]
+        ↓reduceIte, StateT.run, liftDynParty_pure]
       erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       simp only [sS', habF, hspT]
 
@@ -1530,10 +1520,10 @@ private theorem stepCC_party1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)
     simp only [h1, ↓reduceIte, hComHybrid0, realStateCC, show (1 : Fin 2) ≠ 0 by decide, StateT.run]
     cases x with
     | commit _ _ | openLin _ =>
-      erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       rfl
     | queryCommit id =>
-      erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       dsimp only [HComState.stepReceiver]
       rw [hI.aborted_eq]
       by_cases hd : (sS.recvD id).isSome
@@ -1542,7 +1532,7 @@ private theorem stepCC_party1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)
           Bool.eq_false_iff.mpr fun h => hd ((hI.recvD_iff id).mpr h)
         simp [hd, hnot]
     | queryOpen ids =>
-      erw [liftDynParty_fixed_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       dsimp only [HComState.stepReceiver]
       rw [hI.aborted_eq]
       cases hro : sS.recvOpen ids with
@@ -1604,35 +1594,13 @@ theorem closeTo_exec_corruptCommitter (cap : ℕ → ℕ) {C : Finset (Fin 2)}
   · exact stepCC_pure_exact hk (.inl none) (idealStep_inr_inl cap κ C i x sS sF)
       (fun Δ _ => realStep_inr_inl cap κ C i x (realStateCC sS Δ)) hI le_rfl
   · cases nq with
-    | startCommitterSetup =>
-      refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI le_rfl
-      · rw [idealStep_outer]
-        simp [simOuter, h0, ProbOracleComp.runWith_pure]
-      · rw [realStep_outer]
-        simp only [hComHybrid0, realStateCC, h0, decide_true, Bool.true_or, ↓reduceIte,
-          StateT.run, liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    | sendSetupResponse _ =>
-      refine stepCC_pure_exact hk (.inr (.inl (.setupResp none))) ?_ (fun Δ _ => ?_) hI le_rfl
-      · rw [idealStep_outer]
-        simp [simOuter, h0, ProbOracleComp.runWith_pure]
-      · rw [realStep_outer]
-        simp only [hComHybrid0, realStateCC, h0, ↓reduceIte, StateT.run, liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    | sendCommit _ =>
-      refine stepCC_pure_exact hk (.inr (.inl (.commitBit none))) ?_ (fun Δ _ => ?_) hI le_rfl
-      · rw [idealStep_outer]
-        simp [simOuter, h0, ProbOracleComp.runWith_pure]
-      · rw [realStep_outer]
-        simp only [hComHybrid0, realStateCC, h0, ↓reduceIte, StateT.run, liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    | sendOpen _ =>
-      refine stepCC_pure_exact hk (.inr (.inl (.openMsg none))) ?_ (fun Δ _ => ?_) hI le_rfl
-      · rw [idealStep_outer]
-        simp [simOuter, h0, ProbOracleComp.runWith_pure]
-      · rw [realStep_outer]
-        simp only [hComHybrid0, realStateCC, h0, ↓reduceIte, StateT.run, liftDynParty_fixed_pure]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    | startCommitterSetup | sendSetupResponse _ | sendCommit _ | sendOpen _ =>
+      exact stepCC_outer_noop hk _ hI
+        (by
+          simp only [simOuter, h0, decide_true, Bool.true_or, ↓reduceIte,
+            ProbOracleComp.runWith_pure]
+          rfl)
+        fun _ => by simp [hComHybrid0, realStateCC, h0, StateT.run]
     | startVerifierSetup => exact stepCC_startVerifierSetup h1 hI hk
     | sendSetupChallenge => exact stepCC_sendSetupChallenge h0 h1 hI hk
     | verifySetup resp => exact stepCC_verifySetup h0 h1 resp hI hk
@@ -1648,7 +1616,7 @@ theorem closeTo_exec_corruptCommitter (cap : ℕ → ℕ) {C : Finset (Fin 2)}
       · rw [idealStep_outer]
         simp [simOuter, h1, runWith_qIdeal_backdoor, HComState.stepBackdoor]
       · rw [realStep_outer]
-        simp only [hComHybrid0, realStateCC, h1, ↓reduceIte, StateT.run, liftDynParty_fixed_pure]
+        simp only [hComHybrid0, realStateCC, h1, ↓reduceIte, StateT.run, liftDynParty_pure]
         erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   · exact stepCC_sub h0 h1 sid rq hI hk
 

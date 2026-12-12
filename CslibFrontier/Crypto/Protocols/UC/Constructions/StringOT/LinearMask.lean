@@ -493,7 +493,9 @@ theorem fibSet_nonempty {l N : ℕ} {A : Fin l → BitString N} {S : Finset (Fin
     rw [card_fibSet_eq_card_kerSet hsurj]
     exact (kerSet_nonempty A S).card_pos
 
-private theorem uniformOfFinset_bind_fibers {α β : Type*} [DecidableEq β]
+/-- Disintegration of a uniform distribution on `A` along a map `f : α → β` with constant positive
+fiber cardinality `c`. -/
+theorem uniformOfFinset_bind_fibers {α β : Type*} [DecidableEq β]
     [Fintype β] [Nonempty β] (A : Finset α) (hA : A.Nonempty) (f : α → β) (c : ℕ) (hc : 0 < c)
     (hfib : ∀ b : β, (A.filter fun a => f a = b).card = c) :
     PMF.uniformOfFinset A hA =
