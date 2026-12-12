@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.PulseContamination
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -71,9 +72,9 @@ proves nothing: rejection is not evidence of instability or of a larger energy.
 
 ## Numerical times
 
-`Cslib.LinearAlgebra.expLower N x = ∑_{k < N} x ^ k / k!` is a rational lower bound for `exp x`
-when `x ≥ 0` (`Cslib.LinearAlgebra.expLower_le_exp`, from `Real.sum_le_exp_of_nonneg`). A
-settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
+`Real.expLower N x = ∑_{k < N} x ^ k / k!` is a rational lower bound for `exp x`
+when `x ≥ 0` (`Real.expLower_le_exp`, from `Real.sum_le_exp_of_nonneg`). A
+settling check `γ β vmax² ≤ ε² Real.expLower N (2 α T)` therefore certifies
 `γ β vmax² exp (-2 α T) ≤ ε²` in exact rational arithmetic. The symbolic bounds hold without it.
 
 ## Main results
@@ -85,7 +86,8 @@ settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
 * `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_le_integral`,
   `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_integral_mem_Icc`.
 * `Cslib.LinearAlgebra.DecayCert.decayInequalities`, and for `DecayInequalities`:
-  `DecayInequalities.isExponentiallyStable`, `DecayInequalities.dotProduct_self_le`,
+  `DecayInequalities.isExponentiallyStable`, `DecayInequalities.norm_le`,
+  `DecayInequalities.norm_le_of_le_sq`, `DecayInequalities.dotProduct_self_le`,
   `DecayInequalities.output_dotProduct_le`,
   `DecayInequalities.integral_Ioi_frobeniusSq_le_of_tailBelow`,
   `DecayInequalities.responseKernel_mulVec_sq_le`,
@@ -150,17 +152,9 @@ theorem allZero_of_ofLists_eq_zero {k l : ℕ} {rows : List (List ℚ)}
 @[expose] def rowsGram (n p : ℕ) (C : List (List ℚ)) : List (List ℚ) :=
   rowsMul n p n (ListMatrix.transpose n C) C
 
-/-- The rows of `Bᵀ * P * B` for `B` read as `n × m` and `P` as `n × n`. -/
-@[expose] def rowsCongr (n m : ℕ) (B P : List (List ℚ)) : List (List ℚ) :=
-  rowsMul m n m (ListMatrix.transpose m B) (rowsMul n n m P B)
-
 theorem ofLists_rowsGram (n p : ℕ) (C : List (List ℚ)) :
     ofLists n n (rowsGram n p C) = (ofLists p n C)ᵀ * ofLists p n C := by
   rw [rowsGram, ofLists_rowsMul, ofLists_transpose]
-
-theorem ofLists_rowsCongr (n m : ℕ) (B P : List (List ℚ)) :
-    ofLists m m (rowsCongr n m B P) = (ofLists n m B)ᵀ * ofLists n n P * ofLists n m B := by
-  rw [rowsCongr, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose, Matrix.mul_assoc]
 
 /-- The real matrix of a rational matrix given by its rows. -/
 private abbrev re {k l : ℕ} (M : Matrix (Fin k) (Fin l) ℚ) : Matrix (Fin k) (Fin l) ℝ :=
@@ -218,10 +212,6 @@ end RatLTI
 
 /-! ### Residual matrices, recomputed from the model and the certificate -/
 
-/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
-@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
-  rowsMap₂ (fun x y => a * x - b * y) k k M N
-
 private theorem re_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
     re (ofLists k k (rowsLin k a b M N)) =
       (a : ℝ) • re (ofLists k k M) - (b : ℝ) • re (ofLists k k N) := by
@@ -259,27 +249,19 @@ private theorem trace_toSystem {n m p : ℕ} (G : RatLTI n m p) (P : List (List 
       ((rowsTrace m (rowsCongr n m G.B P) : ℚ) : ℝ) :=
   trace_re_rowsCongr n m G.B P
 
-/-! ### Certified lower bounds for the exponential -/
+/-! ### Settling checks through `Real.expLower` -/
 
-/-- The Taylor partial sum `∑_{k < N} x ^ k / k!`, which the kernel evaluates exactly. For `x ≥ 0`
-it is a lower bound for `exp x` (`Cslib.LinearAlgebra.expLower_le_exp`), so a check
-`a ≤ b * expLower N x` certifies `a exp (-x) ≤ b` without trusting floating-point arithmetic. -/
-@[expose] def expLower (N : ℕ) (x : ℚ) : ℚ := ∑ k ∈ Finset.range N, x ^ k / k.factorial
-
-theorem expLower_le_exp (N : ℕ) {x : ℚ} (hx : 0 ≤ x) : (expLower N x : ℝ) ≤ Real.exp x := by
-  simpa [expLower] using Real.sum_le_exp_of_nonneg (x := (x : ℝ)) (by exact_mod_cast hx) N
-
-/-- From `a ≤ b * expLower N x` with `x ≥ 0` and `b ≥ 0`: `a * exp (-x) ≤ b`. -/
+/-- From `a ≤ b * Real.expLower N x` with `x ≥ 0` and `b ≥ 0`: `a * exp (-x) ≤ b`. -/
 private theorem mul_exp_neg_le {a b x : ℚ} {N : ℕ} (hx : 0 ≤ x) (hb : 0 ≤ b)
-    (h : a ≤ b * expLower N x) : (a : ℝ) * Real.exp (-x) ≤ b := by
+    (h : a ≤ b * Real.expLower N x) : (a : ℝ) * Real.exp (-x) ≤ b := by
   rw [Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _)]
-  exact (by exact_mod_cast h : (a : ℝ) ≤ b * (expLower N x : ℝ)).trans
-    (mul_le_mul_of_nonneg_left (expLower_le_exp N hx) (by exact_mod_cast hb))
+  exact (by exact_mod_cast h : (a : ℝ) ≤ b * (Real.expLower N x : ℝ)).trans
+    (mul_le_mul_of_nonneg_left (Real.expLower_le_exp N hx) (by exact_mod_cast hb))
 
-/-- A settling check `K ≤ ε² expLower N (2 α T)` gives `X exp (-2 α t) ≤ ε²` for `0 ≤ X ≤ K` and
-`t ≥ T ≥ 0`. -/
-private theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
-    (he : 0 < eps2) (hs : K ≤ eps2 * expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
+/-- A settling check `K ≤ ε² Real.expLower N (2 α T)` gives `X exp (-2 α t) ≤ ε²` for
+`0 ≤ X ≤ K` and `t ≥ T ≥ 0`. -/
+theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
+    (he : 0 ≤ eps2) (hs : K ≤ eps2 * Real.expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
     (hX : X ≤ K) (ht : T ≤ t) : X * Real.exp (-(2 * α) * t) ≤ eps2 := by
   have hmono : Real.exp (-(2 * (α : ℝ)) * t) ≤ Real.exp (-(2 * (α : ℝ)) * T) :=
     Real.exp_le_exp.2 (by nlinarith [(by exact_mod_cast hα : (0 : ℝ) < α)])
@@ -288,7 +270,7 @@ private theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < �
         exact hX0.trans hX
     _ = (K : ℝ) * Real.exp (-((2 * α * T : ℚ) : ℝ)) := by
         push_cast; ring_nf
-    _ ≤ eps2 := mul_exp_neg_le (by positivity) he.le hs
+    _ ≤ eps2 := mul_exp_neg_le (by positivity) he hs
 
 /-! ### Decay inequalities and their consequences -/
 
@@ -330,26 +312,26 @@ variable (k : DecayConstants)
 
 /-- Whether the constants `k` certify settling of the impulse response below `ε` after time `T`
 for inputs with `‖v‖₂² ≤ vmax2`: `T ≥ 0`, `vmax2 ≥ 0`, `eps2 = ε² > 0`, and
-`γ β vmax2 ≤ ε² expLower N (2 α T)`. It reads only the constants, so it means something only
+`γ β vmax2 ≤ ε² Real.expLower N (2 α T)`. It reads only the constants, so it means something only
 together with `DecayInequalities` for the same constants. -/
 @[expose] def impulseSettles (vmax2 eps2 T : ℚ) (N : ℕ) : Bool :=
   decide (0 ≤ T) && decide (0 ≤ vmax2) && decide (0 < eps2) &&
-    decide (k.γ * k.β * vmax2 ≤ eps2 * expLower N (2 * k.α * T))
+    decide (k.γ * k.β * vmax2 ≤ eps2 * Real.expLower N (2 * k.α * T))
 
 /-- Whether the constants `k` certify settling of the state below `ε` after time `T` for initial
 states with `‖x 0‖₂² ≤ r2`: `T ≥ 0`, `r2 ≥ 0`, `eps2 = ε² > 0`, and
-`(hi / lo) r2 ≤ ε² expLower N (2 α T)`. It reads only the constants, so it means something only
+`(hi / lo) r2 ≤ ε² Real.expLower N (2 α T)`. It reads only the constants, so it means something only
 together with `DecayInequalities` for the same constants. -/
 @[expose] def stateSettles (r2 eps2 T : ℚ) (N : ℕ) : Bool :=
   decide (0 ≤ T) && decide (0 ≤ r2) && decide (0 < eps2) &&
-    decide (k.hi / k.lo * r2 ≤ eps2 * expLower N (2 * k.α * T))
+    decide (k.hi / k.lo * r2 ≤ eps2 * Real.expLower N (2 * k.α * T))
 
 /-- Whether the constants `k` and the trace `τ = tr (Bᵀ P B)` certify the numerical energy tail
 `∫_T^∞ ‖h t‖_F² ≤ tail`: `T ≥ 0`, `tail ≥ 0` and
-`γ τ / (2 α) ≤ tail · expLower N (2 α T)`. -/
+`γ τ / (2 α) ≤ tail · Real.expLower N (2 α T)`. -/
 @[expose] def tailBelow (τ tail T : ℚ) (N : ℕ) : Bool :=
   decide (0 ≤ T) && decide (0 ≤ tail) &&
-    decide (k.γ * τ / (2 * k.α) ≤ tail * expLower N (2 * k.α * T))
+    decide (k.γ * τ / (2 * k.α) ≤ tail * Real.expLower N (2 * k.α * T))
 
 end DecayConstants
 
@@ -358,6 +340,20 @@ namespace DecayInequalities
 variable {n m p : ℕ} {S : LTISystem (Fin n) (Fin m) (Fin p)} {P : Matrix (Fin n) (Fin n) ℝ}
   {k : DecayConstants} {τ : ℚ}
 
+/-- The matrix `P` of the decay inequalities is positive semidefinite: `P ⪰ lo • 1` with
+`lo > 0`. -/
+theorem posSemidef (h : DecayInequalities S P k τ) : P.PosSemidef := by
+  simpa using h.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast h.lo_pos.le :
+    (0 : ℝ) ≤ k.lo))
+
+/-- The Lyapunov form of the decay inequalities without the rate: `-(Aᵀ P + P A) ⪰ 0`, since
+`-(Aᵀ P + P A + 2 α P) ⪰ 0` and `2 α P ⪰ 0`. -/
+theorem posSemidef_lyap (h : DecayInequalities S P k τ) : (-(S.Aᵀ * P + P * S.A)).PosSemidef := by
+  have h' := h.decay.add (h.posSemidef.smul (by
+    have := h.α_pos; positivity : (0 : ℝ) ≤ 2 * (k.α : ℝ)))
+  convert h' using 1
+  abel
+
 /-- **Certified state decay.** Every solution `x : ℝ → Fin n → ℝ` of `x' = A *ᵥ x` on `[0, ∞)`
 satisfies `‖x t‖₂² ≤ (hi / lo) exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`, where `‖y‖₂² = y ⬝ᵥ y`. -/
 theorem dotProduct_self_le (h : DecayInequalities S P k τ) {x : ℝ → Fin n → ℝ}
@@ -365,25 +361,48 @@ theorem dotProduct_self_le (h : DecayInequalities S P k τ) {x : ℝ → Fin n �
     (ht : 0 ≤ t) : x t ⬝ᵥ x t ≤ k.hi / k.lo * Real.exp (-(2 * k.α) * t) * (x 0 ⬝ᵥ x 0) :=
   dotProduct_self_le_exp_neg_mul hx h.decay (by exact_mod_cast h.lo_pos) h.lo_le h.le_hi ht
 
-/-- **Decay inequalities prove internal stability.** `ẋ = A x` is exponentially stable in the
-Euclidean norm, with constants `√(hi / lo)` and `α`. -/
-theorem isExponentiallyStable (h : DecayInequalities S P k τ) :
-    (toEuclideanCLM (𝕜 := ℝ) S.A).IsExponentiallyStable := by
+/-- **Certified decay in the Euclidean norm.** Every trajectory of `ẋ = A x` on `[0, ∞)` has
+`‖x t‖ ≤ √(hi / lo) exp (-α t) ‖x 0‖`, with the rational constants `hi / lo` and `α` of the
+certificate. This is the stage hypothesis of the cascade bounds (`LTISystem.norm_le_series`,
+`Matrix.norm_le_of_sigma_stages`). -/
+theorem norm_le (h : DecayInequalities S P k τ) :
+    ∀ x : ℝ → EuclideanSpace ℝ (Fin n), (toEuclideanCLM (𝕜 := ℝ) S.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ √((k.hi / k.lo : ℚ) : ℝ) * Real.exp (-((k.α : ℝ) * t)) * ‖x 0‖ := by
   have hq : ∀ y : EuclideanSpace ℝ (Fin n), ‖y‖ ^ 2 = y.ofLp ⬝ᵥ y.ofLp := fun y => by
     rw [EuclideanSpace.norm_sq_eq]
     simp [dotProduct, sq]
-  refine ⟨Real.sqrt (k.hi / k.lo), k.α, by exact_mod_cast h.α_pos, fun x hx t ht => ?_⟩
+  intro x hx t ht
   have hx' := (isTrajectoryOn_toEuclideanCLM_iff (A := S.A)
     (x := fun t => (x t).ofLp) (s := Ici 0)).1 (by simpa using hx)
   have hb := h.dotProduct_self_le hx' ht
   rw [← hq, ← hq] at hb
-  have hhl : (0 : ℝ) ≤ k.hi / k.lo := by
+  have hhl : (0 : ℝ) ≤ ((k.hi / k.lo : ℚ) : ℝ) := by
     exact_mod_cast div_nonneg (h.lo_pos.le.trans h.lo_le_hi) h.lo_pos.le
-  have hr : 0 ≤ Real.sqrt (k.hi / k.lo) * Real.exp (-(k.α * t)) * ‖x 0‖ := by positivity
+  have hr : 0 ≤ √((k.hi / k.lo : ℚ) : ℝ) * Real.exp (-((k.α : ℝ) * t)) * ‖x 0‖ := by
+    positivity
   refine pow_le_pow_iff_left₀ (norm_nonneg _) hr two_ne_zero |>.1 ?_
   rw [mul_pow, mul_pow, Real.sq_sqrt hhl, ← Real.exp_natCast_mul]
   convert hb using 3
-  push_cast; ring_nf
+  · push_cast; ring
+  · push_cast; ring_nf
+
+/-- **Certified decay with a rational constant.** If `hi / lo ≤ M ^ 2` with `M ≥ 0` rational,
+every trajectory of `ẋ = A x` on `[0, ∞)` has `‖x t‖ ≤ M exp (-α t) ‖x 0‖`. -/
+theorem norm_le_of_le_sq (h : DecayInequalities S P k τ) {M : ℚ} (hM : 0 ≤ M)
+    (hhl : k.hi / k.lo ≤ M ^ 2) :
+    ∀ x : ℝ → EuclideanSpace ℝ (Fin n), (toEuclideanCLM (𝕜 := ℝ) S.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ (M : ℝ) * Real.exp (-((k.α : ℝ) * t)) * ‖x 0‖ := by
+  intro x hx t ht
+  refine (h.norm_le x hx t ht).trans ?_
+  have : √((k.hi / k.lo : ℚ) : ℝ) ≤ M := Real.sqrt_le_iff.2
+    ⟨by exact_mod_cast hM, by exact_mod_cast hhl⟩
+  gcongr
+
+/-- **Decay inequalities prove internal stability.** `ẋ = A x` is exponentially stable in the
+Euclidean norm, with constants `√(hi / lo)` and `α` (`DecayInequalities.norm_le`). -/
+theorem isExponentiallyStable (h : DecayInequalities S P k τ) :
+    (toEuclideanCLM (𝕜 := ℝ) S.A).IsExponentiallyStable :=
+  ⟨_, _, by exact_mod_cast h.α_pos, h.norm_le⟩
 
 /-- **Certified output decay from an initial state.** Every solution of `x' = A *ᵥ x` on
 `[0, ∞)` has `‖C x t‖₂² ≤ γ hi exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`. The bound is normalized by
@@ -430,7 +449,7 @@ theorem responseKernel_mulVec_sq_le_of_impulseSettles (h : DecayInequalities S P
   calc _ ≤ k.γ * k.β * Real.exp (-(2 * k.α) * t) * (v ⬝ᵥ v) :=
         h.responseKernel_mulVec_sq_le v ((by exact_mod_cast hT : (0 : ℝ) ≤ T).trans ht)
     _ = k.γ * k.β * (v ⬝ᵥ v) * Real.exp (-(2 * k.α) * t) := by ring
-    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he hs (by positivity)
+    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he.le hs (by positivity)
         (by push_cast; gcongr) ht
 
 /-- **Certified state settling from a declared initial-state set.** If
@@ -448,7 +467,7 @@ theorem dotProduct_self_le_of_stateSettles (h : DecayInequalities S P k τ) {r2 
   calc x t ⬝ᵥ x t ≤ k.hi / k.lo * Real.exp (-(2 * k.α) * t) * (x 0 ⬝ᵥ x 0) :=
         h.dotProduct_self_le hx ((by exact_mod_cast hT : (0 : ℝ) ≤ T).trans ht)
     _ = k.hi / k.lo * (x 0 ⬝ᵥ x 0) * Real.exp (-(2 * k.α) * t) := by ring
-    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he hs (by positivity)
+    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he.le hs (by positivity)
         (by push_cast; gcongr) ht
 
 /-- **Certified Frobenius envelope.** `‖h t‖_F² ≤ γ τ exp (-2 α t)` for `t ≥ 0`, where
@@ -557,6 +576,12 @@ recomputed from `G` and `P`, are accepted as positive semidefinite. -/
     c.inputW.checkPosSemidef m (rowsLin m c.β 1 (rowsOne m) (rowsCongr n m G.B c.P))
 
 variable {c G}
+
+/-- An accepted decay certificate certifies that the model `G` is well formed. -/
+theorem check_model_of_check (h : c.check G = true) : G.check = true := by
+  cases hG : G.check
+  · simp [check, hG] at h
+  · rfl
 
 /-- **Soundness of the dense decay checker.** If the kernel accepts `c` for `G`, the decay
 inequalities hold for the real system of `G` and the real matrix `P`, with `τ = tr (Bᵀ P B)`

@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Selector
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
-public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
+import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
+import CslibFrontier.Computability.Circuit.Arithmetic.Dictionary
 import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import Mathlib.Algebra.MvPolynomial.Monad
@@ -44,11 +46,13 @@ so that the multiple is nonzero (`Cslib.Circuits.IncidenceCNF.exists_eval_P_vdmP
   is a nonzero multiple of a scalar specialization of `P` on `2 d + 1` vertices.
 * `Cslib.Circuits.IncidenceCNF.exists_vandermondeCutRepresentable`: Corollary 8 with Lemma 10, one
   list of cuts for every Vandermonde minor table.
+* `Cslib.Circuits.IncidenceCNF.exists_vandermondeDictionaryRepresentable`: Corollary 8 with the
+  dictionary lemma, one dictionary for every Vandermonde minor table.
 
 ## References
 
 * [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
-  Circuits*, Lemma 7 and Corollary 8][Anonymous2026MonotoneCNF]
+  Circuits*, Lemma 7, Corollary 8, Lemma 10 and Section 7.1][Anonymous2026MonotoneCNF]
 -/
 
 public section
@@ -321,7 +325,7 @@ theorem exists_eval_P_vdmPoint [Infinite K] {v : Fin d → K} (hv : Function.Inj
   obtain ⟨γ, ρ, hγ0, hγ1, hρ0, hρ⟩ := exists_selector_scalars K d
   exact ⟨γ, ρ, vdmConst_ne_zero hv hγ0 hρ0 hρ, eval_P_vdmPoint hv hγ1 hρ0⟩
 
-/-! ### Cuts from a syntactically multilinear circuit -/
+/-! ### Cuts and dictionaries from a syntactically multilinear circuit -/
 
 /-- At the Boolean points, a polynomial depends only on its variables. -/
 private theorem dependsOn_eval_bitPoint {τ : Type*} {p : MvPolynomial τ K} {U : Set τ}
@@ -347,6 +351,111 @@ theorem eval_of_computesMultilinear {F : Type*} [Field F] {W : Type*} [Fintype W
   rw [hc, P, ← BitString.rename_multilinearExtension e.symm (fun y => BitString.bitVal F (H W y)),
     aeval_rename]
 
+/-- The column variables of the inputs: input `j` carries column `i` when it reads the vertex bit
+of column `i` through `e` and `g`. -/
+private def colVars {W : Type*} [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W) (g : VdmV d ↪ W)
+    (j : Fin N) : Finset (Fin d) :=
+  univ.filter fun i => e j = .inl (g (some (.inl i)))
+
+private theorem mem_colVars {W : Type*} [DecidableEq W] {N : ℕ} {e : Fin N ≃ Var W}
+    {g : VdmV d ↪ W} {j : Fin N} {i : Fin d} :
+    i ∈ colVars e g j ↔ e j = .inl (g (some (.inl i))) := by
+  simp [colVars]
+
+private theorem colVars_disjoint {W : Type*} [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W)
+    (g : VdmV d ↪ W) :
+    Pairwise fun j j' => Disjoint (colVars e g j) (colVars e g j') :=
+  fun j j' hjj' => Finset.disjoint_left.mpr fun i hi hi' => hjj' (e.injective (by
+    rw [mem_colVars.mp hi, mem_colVars.mp hi']))
+
+private theorem card_colVars_le_one {W : Type*} [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W)
+    (g : VdmV d ↪ W) (j : Fin N) : (colVars e g j).card ≤ 1 :=
+  Finset.card_le_one.mpr fun i hi i' hi' => by
+    have h := (mem_colVars.mp hi).symm.trans (mem_colVars.mp hi')
+    simpa using g.injective (Sum.inl_injective h)
+
+/-- **The specialization realizing a Vandermonde minor table.** The inputs of a circuit computing
+the multilinear representative of the incidence-graph 2-CNF specialize to column variables or
+constants, so that at every Boolean point the circuit computes `vdmConst v γ ρ` times the minor
+table. -/
+private theorem exists_vdmInputs {F : Type*} [Field F] [Algebra F K] {W : Type*} [Fintype W]
+    [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W) {c : Circuit (arithSignature F) N 1}
+    (hf : c.ComputesMultilinear fun z => H W (z ∘ e.symm)) (g : VdmV d ↪ W) {v : Fin d → K}
+    (hv : Function.Injective v) {γ ρ : K} (hγ1 : γ ≠ 1) (hρ0 : ρ ≠ 0) :
+    ∃ ρp : Fin N → MvPolynomial (Fin d) K, (∀ j, (ρp j).vars ⊆ colVars e g j) ∧
+      (∀ j, ρp j ∈ restrictDegree (Fin d) K 1) ∧ ∀ x : Fin d → Bool,
+        eval (BitString.bitPoint x) (c.eval (arithInterpretationWith F (C ∘ algebraMap F K)) ρp 0) =
+          vdmConst v γ ρ * (Matrix.rectVandermonde v 1 (d / 2)).transpose.minorTable x := by
+  classical
+  set ρp : Fin N → MvPolynomial (Fin d) K :=
+    fun j => aeval (vdmPoint (MvPolynomial (Fin d) K) v γ ρ X) (restrict F g (e j))
+  -- The specialized inputs are column variables or constants.
+  have hcases (j : Fin N) : (∃ i, i ∈ colVars e g j ∧ ρp j = X i) ∨ ∃ c : K, ρp j = C c := by
+    rcases hej : e j with w | f
+    · by_cases h : ∃ u, g u = w
+      · obtain ⟨u, rfl⟩ := h
+        have : ρp j = vdmPoint (MvPolynomial (Fin d) K) v γ ρ X (.inl u) := by
+          simp only [ρp, hej, restrict_inl, aeval_X]
+        rcases vdmPoint_cases v γ ρ (X : Fin d → MvPolynomial (Fin d) K) (.inl u) with
+          ⟨i, hi, hx⟩ | ⟨c', hc'⟩
+        · left
+          refine ⟨i, mem_colVars.mpr ?_, this.trans hx⟩
+          simp only [Sum.inl.injEq] at hi
+          rw [hej, hi]
+        · exact .inr ⟨c', this.trans hc'⟩
+      · exact .inr ⟨1, by simp [ρp, hej, restrict_inl_of_notMem g h]⟩
+    · by_cases h : ∃ f', Edge.map g f' = f
+      · obtain ⟨f', rfl⟩ := h
+        have : ρp j = vdmPoint (MvPolynomial (Fin d) K) v γ ρ X (.inr f') := by
+          simp only [ρp, hej, restrict_inr, aeval_X]
+        rcases vdmPoint_cases v γ ρ (X : Fin d → MvPolynomial (Fin d) K) (.inr f') with
+          ⟨i, hi, -⟩ | ⟨c', hc'⟩
+        · exact absurd hi (by simp)
+        · exact .inr ⟨c', this.trans hc'⟩
+      · exact .inr ⟨1, by simp [ρp, hej, restrict_inr_of_notMem g h]⟩
+  refine ⟨ρp, fun j => ?_, fun j => ?_, fun x => ?_⟩
+  · rcases hcases j with ⟨i, hi, hx⟩ | ⟨c', hc'⟩
+    · rw [hx, vars_X, Finset.singleton_subset_iff]; exact hi
+    · rw [hc', vars_C]; exact Finset.empty_subset _
+  · rcases hcases j with ⟨i, -, hx⟩ | ⟨c', hc'⟩
+    · rw [hx]; exact X_mem_restrictDegree le_rfl i
+    · rw [hc']; exact C_mem_restrictDegree 1 c'
+  -- Evaluate at the Boolean point.
+  have hpt : ((fun j => eval (BitString.bitPoint x) (ρp j)) ∘ e.symm) =
+      fun y => aeval (vdmPoint K v γ ρ (BitString.bitPoint x)) (restrict F g y) := by
+    funext y
+    simp only [Function.comp_apply, ρp, Equiv.apply_symm_apply]
+    have hcomp := congrArg (fun φ => φ (restrict F g y))
+      (MvPolynomial.comp_aeval (f := vdmPoint (MvPolynomial (Fin d) K) v γ ρ X)
+        ((aeval (BitString.bitPoint x : Fin d → K)).restrictScalars F))
+    simp only [AlgHom.comp_apply, AlgHom.restrictScalars_apply] at hcomp
+    rw [← coe_aeval_eq_eval]
+    refine hcomp.trans ?_
+    congr 2
+    funext y'
+    rw [vdmPoint_map]
+    simp
+  rw [Circuit.eval_eval, eval_of_computesMultilinear e hf, hpt,
+    ← MvPolynomial.comp_aeval_apply (restrict F g)
+      (aeval (vdmPoint K v γ ρ (BitString.bitPoint x))), aeval_restrict_P, aeval_def,
+    eval₂_eq_eval_map, map_P, eval_P_vdmPoint hv hγ1 hρ0 x]
+
+/-- Over an infinite field, every Vandermonde minor table is a multiple of the circuit at a
+specialization of its inputs to column variables or constants. -/
+private theorem exists_vdmInputs_minorTable {F : Type*} [Field F] [Algebra F K] [Infinite K]
+    {W : Type*} [Fintype W] [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W)
+    {c : Circuit (arithSignature F) N 1} (hf : c.ComputesMultilinear fun z => H W (z ∘ e.symm))
+    (g : VdmV d ↪ W) {v : Fin d → K} (hv : Function.Injective v) :
+    ∃ ρp : Fin N → MvPolynomial (Fin d) K, (∀ j, (ρp j).vars ⊆ colVars e g j) ∧
+      (∀ j, ρp j ∈ restrictDegree (Fin d) K 1) ∧ ∃ a : K, ∀ x : Fin d → Bool,
+        (Matrix.rectVandermonde v 1 (d / 2)).transpose.minorTable x =
+          a * eval (BitString.bitPoint x)
+            (c.eval (arithInterpretationWith F (C ∘ algebraMap F K)) ρp 0) := by
+  obtain ⟨γ, ρ, hγ0, hγ1, hρ0, hρ⟩ := exists_selector_scalars K d
+  obtain ⟨ρp, hvars, hdeg, hev⟩ := exists_vdmInputs e hf g hv hγ1 hρ0
+  refine ⟨ρp, hvars, hdeg, (vdmConst v γ ρ)⁻¹, fun x => ?_⟩
+  rw [hev x, ← mul_assoc, inv_mul_cancel₀ (vdmConst_ne_zero hv hγ0 hρ0 hρ), one_mul]
+
 /-- **Cuts for every Vandermonde minor table.** A syntactically multilinear circuit over `F` with
 `s` gates computing the multilinear representative of the incidence-graph 2-CNF on a vertex set
 containing `VdmV d` has one list of at most `2 s + 1` sets of between `a` and `b` of `d`
@@ -364,90 +473,46 @@ theorem exists_vandermondeCutRepresentable {F : Type*} [Field F] [Algebra F K] [
     (hf : c.ComputesMultilinear fun z => H W (z ∘ e.symm)) (g : VdmV d ↪ W) {a b : ℕ}
     (hab : a ≤ b) (ha : a ≤ (b + 2) / 2) (had : a ≤ d) (hb : 1 ≤ b) :
     ∃ L ≤ 2 * c.size + 1, VandermondeCutRepresentable K d a b L := by
-  classical
-  obtain ⟨γ, ρ, hγ0, hγ1, hρ0, hρ⟩ := exists_selector_scalars K d
-  set V : Fin N → Finset (Fin d) := fun j => univ.filter fun i => e j = .inl (g (some (.inl i)))
-  have hcol (i i' : Fin d) (h : (Sum.inl (g (some (.inl i))) : Var W) = .inl (g (some (.inl i'))))
-      : i = i' := by
-    simpa using g.injective (Sum.inl_injective h)
-  obtain ⟨L, cut, hL, hcut, hrep⟩ := c.exists_balanced_cuts (K := K) hc V
-    (fun j j' hjj' => Finset.disjoint_left.mpr fun i hi hi' => hjj' (e.injective (by
-      simp only [V, mem_filter, mem_univ, true_and] at hi hi'
-      rw [hi, hi'])))
-    (fun j => (Finset.card_le_one.mpr fun i hi i' hi' => hcol i i' (by
-      simp only [V, mem_filter, mem_univ, true_and] at hi hi'
-      rw [← hi, ← hi'])).trans hb)
-    hab ha (by simpa using had)
+  obtain ⟨L, cut, hL, hcut, hrep⟩ := c.exists_balanced_cuts (K := K) hc (colVars e g)
+    (colVars_disjoint e g) (fun j => (card_colVars_le_one e g j).trans hb) hab ha
+    (by simpa using had)
   refine ⟨L, hL, cut, hcut, fun v hv => ?_⟩
-  set ρp : Fin N → MvPolynomial (Fin d) K :=
-    fun j => aeval (vdmPoint (MvPolynomial (Fin d) K) v γ ρ X) (restrict F g (e j))
-  -- The specialized inputs are column variables or constants.
-  have hcases (j : Fin N) : (∃ i, i ∈ V j ∧ ρp j = X i) ∨ ∃ c : K, ρp j = C c := by
-    rcases hej : e j with w | f
-    · by_cases h : ∃ u, g u = w
-      · obtain ⟨u, rfl⟩ := h
-        have : ρp j = vdmPoint (MvPolynomial (Fin d) K) v γ ρ X (.inl u) := by
-          simp only [ρp, hej, restrict_inl, aeval_X]
-        rcases vdmPoint_cases v γ ρ (X : Fin d → MvPolynomial (Fin d) K) (.inl u) with
-          ⟨i, hi, hx⟩ | ⟨c', hc'⟩
-        · left
-          refine ⟨i, ?_, this.trans hx⟩
-          simp only [V, mem_filter, mem_univ, true_and, hej]
-          simp only [Sum.inl.injEq] at hi
-          rw [hi]
-        · exact .inr ⟨c', this.trans hc'⟩
-      · exact .inr ⟨1, by simp [ρp, hej, restrict_inl_of_notMem g h]⟩
-    · by_cases h : ∃ f', Edge.map g f' = f
-      · obtain ⟨f', rfl⟩ := h
-        have : ρp j = vdmPoint (MvPolynomial (Fin d) K) v γ ρ X (.inr f') := by
-          simp only [ρp, hej, restrict_inr, aeval_X]
-        rcases vdmPoint_cases v γ ρ (X : Fin d → MvPolynomial (Fin d) K) (.inr f') with
-          ⟨i, hi, -⟩ | ⟨c', hc'⟩
-        · exact absurd hi (by simp)
-        · exact .inr ⟨c', this.trans hc'⟩
-      · exact .inr ⟨1, by simp [ρp, hej, restrict_inr_of_notMem g h]⟩
-  obtain ⟨A, B, hA, hB, hsum⟩ := hrep (algebraMap F K) ρp
-    (fun j => by
-      rcases hcases j with ⟨i, hi, hx⟩ | ⟨c', hc'⟩
-      · rw [hx, vars_X, Finset.singleton_subset_iff]; exact hi
-      · rw [hc', vars_C]; exact Finset.empty_subset _)
-    (fun j => by
-      rcases hcases j with ⟨i, -, hx⟩ | ⟨c', hc'⟩
-      · rw [hx]; exact X_mem_restrictDegree le_rfl i
-      · rw [hc']; exact C_mem_restrictDegree 1 c')
-  set C0 := vdmConst v γ ρ
-  have hC0 : C0 ≠ 0 := vdmConst_ne_zero hv hγ0 hρ0 hρ
-  refine ⟨fun j x => C0⁻¹ * eval (BitString.bitPoint x) (A j),
+  obtain ⟨ρp, hvars, hdeg, a, hev⟩ := exists_vdmInputs_minorTable e hf g hv
+  obtain ⟨A, B, hA, hB, hsum⟩ := hrep (algebraMap F K) ρp hvars hdeg
+  refine ⟨fun j x => a * eval (BitString.bitPoint x) (A j),
     fun j x => eval (BitString.bitPoint x) (B j),
-    fun j x y hxy => congrArg (C0⁻¹ * ·) (dependsOn_eval_bitPoint (by exact_mod_cast hA j) hxy),
+    fun j x y hxy => congrArg (a * ·) (dependsOn_eval_bitPoint (by exact_mod_cast hA j) hxy),
     fun j =>
       dependsOn_eval_bitPoint fun t ht => Finset.disjoint_left.mp (hB j) ht, fun x => ?_⟩
-  -- Evaluate the decomposition at the Boolean point.
-  have hev := congrArg (eval (BitString.bitPoint x : Fin d → K)) hsum
-  rw [Circuit.eval_eval, eval_of_computesMultilinear e hf, map_sum] at hev
-  have hpt : ((fun j => eval (BitString.bitPoint x) (ρp j)) ∘ e.symm) =
-      fun y => aeval (vdmPoint K v γ ρ (BitString.bitPoint x)) (restrict F g y) := by
-    funext y
-    simp only [Function.comp_apply, ρp, Equiv.apply_symm_apply]
-    have hcomp := congrArg (fun φ => φ (restrict F g y))
-      (MvPolynomial.comp_aeval (f := vdmPoint (MvPolynomial (Fin d) K) v γ ρ X)
-        ((aeval (BitString.bitPoint x : Fin d → K)).restrictScalars F))
-    simp only [AlgHom.comp_apply, AlgHom.restrictScalars_apply] at hcomp
-    rw [← coe_aeval_eq_eval]
-    refine hcomp.trans ?_
-    congr 2
-    funext y'
-    rw [vdmPoint_map]
-    simp
-  rw [hpt, ← MvPolynomial.comp_aeval_apply (restrict F g)
-    (aeval (vdmPoint K v γ ρ (BitString.bitPoint x))), aeval_restrict_P, aeval_def,
-    eval₂_eq_eval_map, map_P, eval_P_vdmPoint hv hγ1 hρ0 x] at hev
-  calc (Matrix.rectVandermonde v 1 (d / 2)).transpose.minorTable x =
-        C0⁻¹ * (C0 * (Matrix.rectVandermonde v 1 (d / 2)).transpose.minorTable x) := by
-        rw [← mul_assoc, inv_mul_cancel₀ hC0, one_mul]
-    _ = _ := by
-        rw [hev, mul_sum]
-        refine sum_congr rfl fun j _ => ?_
-        rw [map_mul, mul_assoc]
+  rw [hev x, hsum, map_sum, mul_sum]
+  exact sum_congr rfl fun j _ => by rw [map_mul, mul_assoc]
+
+/-- **One dictionary for every Vandermonde minor table.** A syntactically multilinear circuit over
+`F` with `s` gates and `N` inputs computing the multilinear representative of the incidence-graph
+2-CNF on a vertex set containing `VdmV d` has one dictionary of at most `(N + s) (s + 1) + d` labels
+with sets of between `1` and `t` of the `d` coordinates, and at most
+`(2 s + 2) ^ (2 ⌊d / t⌋)` sets of labels, writing every Vandermonde minor table over an infinite
+`F`-algebra field `K` as a sum of products of its factors, for `t ≥ 1`. The dictionary is chosen
+before the Vandermonde parameters. This is the decomposition of the manuscript
+[Anonymous, Section 7.1][Anonymous2026MonotoneCNF], from its dictionary lemma
+(`Cslib.Circuits.Circuit.exists_dictionary`) and Corollary 8, with explicit counts: for
+`q = log (2 + s + N)` they give `log D = O(q)` and `log L = O((d / t) q)`, as in the manuscript. -/
+theorem exists_vandermondeDictionaryRepresentable {F : Type*} [Field F] [Algebra F K]
+    [Infinite K] {W : Type*} [Fintype W] [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W)
+    (c : Circuit (arithSignature F) N 1) (hc : c.IsSyntacticallyMultilinear)
+    (hf : c.ComputesMultilinear fun z => H W (z ∘ e.symm)) (g : VdmV d ↪ W) {t : ℕ}
+    (ht : 0 < t) :
+    ∃ D ≤ (N + c.size) * (c.size + 1) + d, ∃ L ≤ (2 * c.size + 2) ^ (2 * (d / t)),
+      VandermondeDictionaryRepresentable K d t D L := by
+  obtain ⟨D, A, L, term, hD, hL, hA, hterm, hrep⟩ := c.exists_dictionary hc
+    (colVars e g) (colVars_disjoint e g) ht fun j => (card_colVars_le_one e g j).trans ht
+  rw [Fintype.card_fin] at hD hL
+  refine ⟨D, hD, L, hL, A, term, hA, hterm, fun v hv => ?_⟩
+  obtain ⟨ρp, hvars, hdeg, a, hev⟩ := exists_vdmInputs_minorTable e hf g hv
+  obtain ⟨P, coef, hP, hsum⟩ := hrep K (algebraMap F K) ρp hvars hdeg
+  refine ⟨fun f x => eval (BitString.bitPoint x) (P f), fun ℓ => a * coef ℓ,
+    fun f => dependsOn_eval_bitPoint (by exact_mod_cast hP f), fun x => ?_⟩
+  rw [hev x, hsum, map_sum, mul_sum]
+  exact sum_congr rfl fun ℓ _ => by rw [map_mul, eval_C, map_prod, mul_assoc]
 
 end Cslib.Circuits.IncidenceCNF

@@ -59,7 +59,8 @@ theorem size_code (w : ℕ) : (code w).size ≤ 201050 := by
     split
     · exact NodeProgram.size_code w
     · decide
-  simp only [code, setup, loop, body, internal, follow, leaf, Code.size]
+  simp only [Code.size] at hn
+  simp only [code, setup, loop, body, internal, follow, leaf, Program.Code.size]
   omega
 
 /-- The compiled family has a uniform finite size bound, including its final halt. -/

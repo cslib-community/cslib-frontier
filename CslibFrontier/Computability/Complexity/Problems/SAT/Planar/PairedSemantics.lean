@@ -53,29 +53,30 @@ private theorem map_zipIdx_fst {α β : Type*} (f : α → β) (l : List α) :
   List.map_map.symm.trans (congrArg (List.map f) (List.zipIdx_map_fst 0 l))
 
 /-- The two local clause tables retain their exact formulas under variable tagging. -/
-theorem map_fst_ordinaryClauses (p : Point) :
-    (ordinaryClauses p).map Prod.fst =
+theorem map_clause_ordinaryClauses (p : Point) :
+    (ordinaryClauses p).map PlacedClause.clause =
       OrdinaryRing.formula.relabel (fun v => ((p, Sum.inl v) : Variable)) :=
   List.map_map.trans (map_zipIdx_fst (Clause.relabel _) _)
 
 /-- The crossover clause table is exactly the renamed paired-port formula. -/
-theorem map_fst_crossingClauses (p : Point) :
-    (crossingClauses p).map Prod.fst =
+theorem map_clause_crossingClauses (p : Point) :
+    (crossingClauses p).map PlacedClause.clause =
       PairedCrossover.formula.relabel (fun v => ((p, Sum.inr v) : Variable)) :=
   List.map_map.trans (map_zipIdx_fst (Clause.relabel _) _)
 
 /-- The emitted formula evaluates precisely its original, ordinary, crossing, and link blocks. -/
 theorem eval_rawFormula_iff (φ : CNF ℕ) (σ : Variable → Bool) :
     (rawFormula φ).eval σ = true ↔
-      CNF.eval σ ((originalClauses φ (crossingSites φ)).map Prod.fst) = true ∧
+      CNF.eval σ ((originalClauses φ (crossingSites φ)).map PlacedClause.clause) = true ∧
       (∀ p ∈ ordinaryCells φ,
         OrdinaryRing.formula.eval (fun v => σ (p, Sum.inl v)) = true) ∧
       (∀ p ∈ crossingSites φ,
         PairedCrossover.formula.eval (fun v => σ (p, Sum.inr v)) = true) ∧
       ∀ o ∈ Cslib.Logic.PL.occurrences φ,
-        CNF.eval σ ((links (crossingSites φ) (occurrencePath φ o)).map Prod.fst) = true := by
+        CNF.eval σ ((links (crossingSites φ) (occurrencePath φ o)).map PlacedClause.clause) =
+          true := by
   simp only [rawFormula, placedClauses, List.map_append, List.map_flatMap]
-  simp_rw [map_fst_ordinaryClauses, map_fst_crossingClauses]
+  simp_rw [map_clause_ordinaryClauses, map_clause_crossingClauses]
   simp only [eval_append, Bool.and_eq_true, eval_flatMap_eq_true_iff, eval_relabel,
     Function.comp_def, and_assoc]
 
@@ -142,8 +143,8 @@ theorem wire_cells_agree {φ : CNF ℕ}
     simp [signal, ordinary_port_value h hord]
 
 /-- Forgetting geometric annotations gives the generic paired-wire links exactly. -/
-theorem map_fst_links (sites : List Point) (r : Route) :
-    (links sites r).map Prod.fst = PairedWire.links (wire sites r) := by
+theorem map_clause_links (sites : List Point) (r : Route) :
+    (links sites r).map PlacedClause.clause = PairedWire.links (wire sites r) := by
   simp only [links, List.map_flatMap, List.map_cons, List.map_nil, PairedWire.links]
   rw [List.flatMap_def, List.flatMap_def]
   congr 1
@@ -202,7 +203,7 @@ theorem wire_values_source {φ : CNF ℕ}
         σ (c lane).2 = sourceValue φ σ o.lit.1 := by
   let fallback : PairedWire.Cell Variable := fun _ => (((0, 0), Sum.inl (0, 0)),
     ((0, 0), Sum.inl (0, 0)))
-  have hl := map_fst_links (crossingSites φ) (occurrencePath φ o) ▸
+  have hl := map_clause_links (crossingSites φ) (occurrencePath φ o) ▸
     ((eval_rawFormula_iff φ σ).1 h).2.2.2 o ho
   simpa only [wire_first_value h ho fallback] using
     PairedWire.agree_head_of_ne_nil σ fallback _ (wire_ne_nil ho) (wire_cells_agree hw hv h o ho) hl
@@ -212,7 +213,7 @@ theorem lastLiteral_value_of_wire (sites : List Point) (r : Route) (positive val
     (σ : Variable → Bool) (hlen : 2 ≤ r.length)
     (hcompat : ∀ c ∈ wire sites r, ∀ lane,
       σ (c lane).1 = value ∧ σ (c lane).2 = value) :
-    σ (lastLiteral sites r positive).1.1 = value := by
+    σ (lastLiteral sites r positive).lit.1 = value := by
   have hi : r.length - 2 < r.length - 1 := by omega
   have hlt1 : r.length - 1 < r.length := by omega
   have hwi : r.length - 2 < (wire sites r).length := by rwa [length_wire]
@@ -227,7 +228,7 @@ theorem lastLiteral_value {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3)
     {σ : Variable → Bool} (h : (rawFormula φ).eval σ = true)
     {o : Occurrence ℕ} (ho : o ∈ Cslib.Logic.PL.occurrences φ) :
-    σ (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).1.1 =
+    σ (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).lit.1 =
       sourceValue φ σ o.lit.1 :=
   lastLiteral_value_of_wire _ _ _ _ σ (PlanarCompile.occurrencePath_length_ge_two ho)
     (wire_values_source hw hv h ho)
@@ -236,15 +237,15 @@ theorem lastLiteral_value {φ : CNF ℕ}
 theorem eval_originalClauses_of_values (φ : CNF ℕ) (sites : List Point)
     (σ : Variable → Bool) (τ : ℕ → Bool)
     (hvalues : ∀ o ∈ Cslib.Logic.PL.occurrences φ,
-      σ (lastLiteral sites (occurrencePath φ o) o.lit.2).1.1 = τ o.lit.1) :
-    CNF.eval σ ((originalClauses φ sites).map Prod.fst) = φ.eval τ := by
+      σ (lastLiteral sites (occurrencePath φ o) o.lit.2).lit.1 = τ o.lit.1) :
+    CNF.eval σ ((originalClauses φ sites).map PlacedClause.clause) = φ.eval τ := by
   have hc (c : Clause ℕ × ℕ) (hc : c ∈ φ.zipIdx) :
       Clause.eval σ (c.1.zipIdx.map fun l =>
-        (lastLiteral sites (occurrencePath φ ⟨c.2, l.2, l.1⟩) l.1.2).1) =
+        (lastLiteral sites (occurrencePath φ ⟨c.2, l.2, l.1⟩) l.1.2).lit) =
           c.1.eval τ := by
     have hm :
         (c.1.zipIdx.map fun l =>
-          (lastLiteral sites (occurrencePath φ ⟨c.2, l.2, l.1⟩) l.1.2).1).map
+          (lastLiteral sites (occurrencePath φ ⟨c.2, l.2, l.1⟩) l.1.2).lit).map
             (Literal.eval σ) = c.1.map (Literal.eval τ) := by
       calc
         _ = c.1.zipIdx.map (fun l => Literal.eval τ l.1) := by
@@ -256,7 +257,7 @@ theorem eval_originalClauses_of_values (φ : CNF ℕ) (sites : List Point)
         _ = _ := map_zipIdx_fst (Literal.eval τ) c.1
     simpa only [List.any_map, Function.comp_def, id_eq, Clause.eval] using
       congrArg (List.any · id) hm
-  have hm : ((originalClauses φ sites).map Prod.fst).map (Clause.eval σ) =
+  have hm : ((originalClauses φ sites).map PlacedClause.clause).map (Clause.eval σ) =
       φ.map (Clause.eval τ) := by
     calc
       _ = φ.zipIdx.map (fun c => Clause.eval τ c.1) := by
@@ -335,7 +336,7 @@ theorem eval_rawFormula_of_compatible {φ : CNF ℕ} (τ : ℕ → Bool) (σ : V
   · rwa [eval_originalClauses_of_values φ (crossingSites φ) σ τ fun o ho =>
       lastLiteral_value_of_wire _ _ _ _ σ (PlanarCompile.occurrencePath_length_ge_two ho)
         (hcompat o ho)]
-  · rw [map_fst_links]
+  · rw [map_clause_links]
     exact PairedWire.eval_links_of_constant σ (τ o.lit.1) _ (hcompat o ho)
 
 end Cslib.Complexity.SAT.ParsimoniousPlanar

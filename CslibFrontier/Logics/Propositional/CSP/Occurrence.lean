@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.CSP.Vars
+public import CslibFrontier.Logics.Propositional.CSP
 import CslibFrontier.Logics.Propositional.CNF.Occurrence
 import Mathlib.Data.List.OfFn
 
@@ -22,6 +22,8 @@ These definitions use the existing `CSP` and its arbitrary-domain semantics.
 
 ## Main definitions
 
+* `Cslib.Logic.PL.CSP.OccurrenceRecord`: executable constraint-index, scope-position, and variable
+  record.
 * `Cslib.Logic.PL.CSP.Occurrence`: dependent indices into the existing instance.
 * `Cslib.Logic.PL.CSP.occurrences`: executable records in constraint-then-scope order.
 * `Cslib.Logic.PL.CSP.ValidLabeling`, `Cslib.Logic.PL.CSP.ConsistentLabeling`: local validity
@@ -44,6 +46,22 @@ namespace Cslib.Logic.PL.CSP
 
 variable {Rel V D : Type*} {F : CSP Rel V}
 
+/-- Executable record of an argument occurrence in a CSP: its constraint index, its argument
+position in that constraint's ordered scope, and the variable at that position. -/
+@[ext]
+structure OccurrenceRecord (V : Type*) where
+  /-- Constraint index in the CSP. -/
+  constraint : ℕ
+  /-- Argument position in that constraint's ordered scope. -/
+  pos : ℕ
+  /-- Variable at this argument position. -/
+  var : V
+  deriving Repr
+
+@[expose] section
+deriving instance DecidableEq, Inhabited for OccurrenceRecord
+end
+
 /-- A constraint position and an argument position in that constraint's ordered scope. -/
 abbrev Occurrence (F : CSP Rel V) := (i : Fin F.length) × Fin F[i.val].scope.length
 
@@ -59,14 +77,14 @@ namespace Occurrence
 @[expose] def var (o : Occurrence F) : V := F[o.1.val].scope[o.2.val]
 
 /-- Executable record: constraint index, scope index, variable. -/
-@[expose] def record (o : Occurrence F) : ℕ × ℕ × V := (o.1, o.2, o.var)
+@[expose] def record (o : Occurrence F) : OccurrenceRecord V := ⟨o.1, o.2, o.var⟩
 
 /-- The two position indices identify an occurrence independently of variable names. -/
 theorem record_injective : Function.Injective (record (F := F)) := by
   rintro ⟨i, j⟩ ⟨i', j'⟩ h
-  have hi : i = i' := Fin.ext (congrArg (fun r => r.1) h)
+  have hi : i = i' := Fin.ext (congrArg OccurrenceRecord.constraint h)
   subst i'
-  have hj : j = j' := Fin.ext (congrArg (fun r => r.2.1) h)
+  have hj : j = j' := Fin.ext (congrArg OccurrenceRecord.pos h)
   subst j'
   rfl
 
@@ -90,18 +108,18 @@ theorem exists_occurrence_iff (v : V) :
 
 /-- Occurrence records in constraint order, then scope order. The positive-CNF adapter preserves
 all positions and lets us reuse the existing executable occurrence enumeration. -/
-@[expose] def occurrences (F : CSP Rel V) : List (ℕ × ℕ × V) :=
-  (Cslib.Logic.PL.occurrences F.varCNF).map fun o => (o.clause, o.pos, o.lit.1)
+@[expose] def occurrences (F : CSP Rel V) : List (OccurrenceRecord V) :=
+  (Cslib.Logic.PL.occurrences F.varCNF).map fun o => ⟨o.clause, o.pos, o.lit.1⟩
 
 /-- The enumeration contains exactly the valid position/variable records. -/
-theorem mem_occurrences {r : ℕ × ℕ × V} :
+theorem mem_occurrences {r : OccurrenceRecord V} :
     r ∈ F.occurrences ↔ ∃ o : Occurrence F, o.record = r := by
   rcases r with ⟨i, j, v⟩
   simp only [occurrences, List.mem_map, Cslib.Logic.PL.mem_occurrences]
   refine ⟨?_, ?_⟩
   · rintro ⟨⟨i', j', v', b⟩, ⟨hi, hj, he⟩, ⟨⟩⟩
     simp only [varCNF, List.length_map, List.getElem_map] at hi hj he
-    exact ⟨⟨⟨i', hi⟩, ⟨j', hj⟩⟩, Prod.ext rfl (Prod.ext rfl (congrArg Prod.fst he.symm))⟩
+    exact ⟨⟨⟨i', hi⟩, ⟨j', hj⟩⟩, OccurrenceRecord.ext rfl rfl (congrArg Prod.fst he.symm)⟩
   · rintro ⟨⟨⟨i', hi⟩, ⟨j', hj⟩⟩, hr⟩
     cases hr
     exact ⟨⟨i', j', (F[i'].scope[j'], true)⟩, ⟨by simpa only [varCNF, List.length_map] using hi,
@@ -109,7 +127,8 @@ theorem mem_occurrences {r : ℕ × ℕ × V} :
       by simp only [varCNF, List.getElem_map]⟩, rfl⟩
 
 /-- Forgetting positions gives the original occurrence list, including repetitions. -/
-theorem map_occurrences (F : CSP Rel V) : F.occurrences.map (fun o => o.2.2) = F.vars := by
+theorem map_occurrences (F : CSP Rel V) :
+    F.occurrences.map OccurrenceRecord.var = F.vars := by
   simpa only [occurrences, List.map_map, Function.comp_def, vars_varCNF] using
     Cslib.Logic.PL.map_occurrences F.varCNF
 
@@ -127,14 +146,14 @@ theorem occurrences_nodup (F : CSP Rel V) : F.occurrences.Nodup := by
     simpa only [varCNF, List.getElem_map] using congrArg Prod.snd he
   apply (Cslib.Logic.PL.occurrences_nodup F.varCNF).map_on
   intro a ha b hb hab
-  simp only [Prod.mk.injEq] at hab
+  simp only [OccurrenceRecord.mk.injEq] at hab
   exact Cslib.Logic.PL.Occurrence.ext hab.1 hab.2.1
     (Prod.ext hab.2.2 ((polarity a ha).trans (polarity b hb).symm))
 
 /-- The number of argument occurrences is the sum of the scope lengths. -/
 theorem length_occurrences (F : CSP Rel V) :
     F.occurrences.length = (F.map fun c => c.scope.length).sum := by
-  rw [← List.length_map (f := fun o : ℕ × ℕ × V => o.2.2), map_occurrences]
+  rw [← vars_length_eq_occurrences]
   simp [vars, List.length_flatMap]
 
 /-- A local labeling assigns a domain value separately to each argument occurrence. -/
@@ -174,20 +193,17 @@ theorem validLabeling_labelAssignment_iff (sem : Rel → List D → Bool) (σ : 
 /-- Recover an assignment by choosing one occurrence of each occurring variable; `outside` is
 the value on every variable absent from the instance. -/
 noncomputable def reconstruct (l : OccurrenceLabeling F D) (outside : D) : V → D :=
-  open Classical in
-  fun v => if h : ∃ o : Occurrence F, o.var = v then l h.choose else outside
+  Function.extend Occurrence.var l (fun _ => outside)
 
 /-- The reconstructed assignment has precisely the supplied value off the occurring variables. -/
 theorem reconstruct_of_not_mem (l : OccurrenceLabeling F D) (outside : D) {v : V}
-    (hv : v ∉ F.vars) : reconstruct l outside v = outside := by
-  simp [reconstruct, mt (exists_occurrence_iff v).mp hv]
+    (hv : v ∉ F.vars) : reconstruct l outside v = outside :=
+  Function.extend_apply' l (fun _ => outside) v (mt (exists_occurrence_iff v).mp hv)
 
 /-- Consistency makes reconstruction independent of the chosen representative occurrence. -/
 theorem reconstruct_variable {l : OccurrenceLabeling F D} (h : ConsistentLabeling l)
-    (outside : D) (o : Occurrence F) : reconstruct l outside o.var = l o := by
-  have ho : ∃ p : Occurrence F, p.var = o.var := ⟨o, rfl⟩
-  simp only [reconstruct, dite_eq_left ho]
-  exact h _ _ ho.choose_spec
+    (outside : D) (o : Occurrence F) : reconstruct l outside o.var = l o :=
+  Function.FactorsThrough.extend_apply (fun _ _ hp => h _ _ hp) (fun _ => outside) o
 
 /-- A consistent valid local labeling reconstructs a model of the original CSP. -/
 theorem eval_reconstruct {sem : Rel → List D → Bool} {l : OccurrenceLabeling F D}

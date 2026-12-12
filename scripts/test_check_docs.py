@@ -1,6 +1,6 @@
 """Regression fixtures for generated API documentation coverage (no Lean build)."""
 
-from contextlib import closing, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -258,7 +258,7 @@ class CheckOutputTests(unittest.TestCase):
         self.check()
 
     def test_html_escaped_numeric_entity_in_href_path_resolves(self):
-        self.write(self.docs / "A'B.html", "<div>target</div>")
+        self.write(self.docs / "A'B.html", '<div id="frag">target</div>')
         self.write(
             self.page("CslibFrontier"),
             '<a href="./A&#39;B.html#frag">entity-link</a>',
@@ -341,14 +341,14 @@ class CheckOutputTests(unittest.TestCase):
         self.assertTrue(self.page("Cslib.Base").is_file())
         self.assertEqual(
             self.page("Cslib.Base").read_text(),
-            f'<code><a href="{check_docs.MATHLIB_DOCS_URL}Std/FromCslib.html">Std/FromCslib.lean</a></code> '
+            f'<code><a href={check_docs.MATHLIB_DOCS_URL}Std/FromCslib.html>Std/FromCslib.lean</a></code> '
             '<code>Cslib/Unimported.lean</code>',
         )
         self.assertEqual(
             self.page("CslibFrontier").read_text(),
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Std/Linked.html#Std.Linked">linked core</a> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Data/List.html#List.map">mathlib decl</a> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Eq.rec">kernel recursor</a>',
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Std/Linked.html#Std.Linked>linked core</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/Data/List.html#List.map>mathlib decl</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Eq.rec>kernel recursor</a>',
         )
         trimmed = json.loads((self.docs / "declarations/declaration-data.bmp").read_text())
         self.assertEqual(set(trimmed["modules"]), {"CslibFrontier", "CslibFrontier.Current", "Cslib.Base"})
@@ -481,8 +481,8 @@ class CheckOutputTests(unittest.TestCase):
         self.assertEqual(upgraded.get("source"), "published")
         self.assertEqual(
             self.page("CslibFrontier").read_text(),
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/LinearAlgebra/Matrix/Array.html#Matrix.ofArray">ofArray</a> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Tactic/TautoSet.html">specialize_all</a>',
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/LinearAlgebra/Matrix/Array.html#Matrix.ofArray>ofArray</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/Tactic/TautoSet.html>specialize_all</a>',
         )
 
     def test_trim_redirects_omitted_recursors_to_the_documented_type(self):
@@ -511,11 +511,11 @@ class CheckOutputTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             check_docs.check_output()
         expected = [
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Core.html#{name}">{name}.{suffix}</a>'
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Init/Core.html#{name}>{name}.{suffix}</a>'
             for _ in prefixes for name in ("Sum", "Prod") for suffix in suffixes
         ]
         expected.append(
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#List">List.casesOn</a>'
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#List>List.casesOn</a>'
         )
         expected_text = "\n".join(expected)
         self.assertEqual(self.page("CslibFrontier").read_text(), expected_text)
@@ -552,7 +552,7 @@ class CheckOutputTests(unittest.TestCase):
         self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
         check_docs.trim_output()
         self.assertEqual(self.page("CslibFrontier").read_text(),
-                         f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Core.html#Sum.rec">rec</a>')
+                         f'<a href={check_docs.MATHLIB_DOCS_URL}Init/Core.html#Sum.rec>rec</a>')
 
     def test_trim_remaps_moved_and_falls_back_for_omitted_published_declarations(self):
         self.index["modules"]["Mathlib.LinearAlgebra.Matrix.Defs"] = {
@@ -604,8 +604,8 @@ class CheckOutputTests(unittest.TestCase):
 
         self.assertEqual(
             self.page("CslibFrontier").read_text(),
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/LinearAlgebra/Matrix/Array.html#Matrix.ofArray">ofArray</a> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Tactic/TautoSet.html">specialize_all</a>',
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/LinearAlgebra/Matrix/Array.html#Matrix.ofArray>ofArray</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/Tactic/TautoSet.html>specialize_all</a>',
         )
 
     def test_check_output_rejects_local_only_or_unremapped_published_anchor(self):
@@ -722,15 +722,15 @@ class CheckOutputTests(unittest.TestCase):
             check_docs.check_output()
 
         expected = (
-            f'<code><a href="{check_docs.MATHLIB_DOCS_URL}'
-            'Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            f'<code><a href={check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html>'
             'Mathlib/MeasureTheory/VectorMeasure/Integral.lean</a></code> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}'
+            f'<a href={check_docs.MATHLIB_DOCS_URL}'
             'Mathlib/MeasureTheory/VectorMeasure/Integral.html'
-            '#MeasureTheory.VectorMeasure.integral">integral</a> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Eq.rec">Eq.rec</a> '
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}'
-            'Mathlib/MeasureTheory/VectorMeasure/Integral.html">api-docs</a>'
+            '#MeasureTheory.VectorMeasure.integral>integral</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Eq.rec>Eq.rec</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html>api-docs</a>'
         )
         self.assertEqual(self.page(measure).read_text(), expected)
 
@@ -739,6 +739,90 @@ class CheckOutputTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             check_docs.check_output()
         self.assertEqual(self.page(measure).read_text(), expected)
+
+    def test_trim_keeps_linked_dependency_pages_absent_from_the_published_site(self):
+        # Mathlib split `Mathlib.GroupTheory.Perm.Support` after our pin (#9847): the pinned
+        # build still has the module, but the published site no longer does.
+        support = "Mathlib.GroupTheory.Perm.Support"
+        helper = "Mathlib.GroupTheory.Perm.Helper"
+        for module in (support, helper, "Mathlib.Data.List", "Mathlib.Unlinked"):
+            self.index["modules"][module] = {"importedBy": ["CslibFrontier.Current"]}
+        for name, module in (("Equiv.Perm.support", support), ("Equiv.Perm.removed", support),
+                             ("List.map", "Mathlib.Data.List")):
+            self.index["declarations"][name] = {
+                "docLink": f"./{module.replace('.', '/')}.html#{name}", "kind": "def",
+            }
+        self.write(
+            self.page(support),
+            '<div id="Equiv.Perm.support"></div><div id="Equiv.Perm.removed"></div>'
+            '<a href="../../.././Mathlib/Data/List.html#List.map">published</a> '
+            '<a href="../../.././Mathlib/GroupTheory/Perm/Helper.html">also unpublished</a> '
+            '<code><a href="../../.././Mathlib/NoSuchFile.html">Mathlib/NoSuchFile.lean</a></code>',
+        )
+        self.write(self.page(helper), '<a href="./Support.html">back</a>')
+        self.write(self.page("Mathlib.Data.List"), '<div id="List.map"></div>')
+        self.write(self.page("Mathlib.Unlinked"), "unpublished, but nothing links to it")
+        self.published_index = {
+            "modules": {
+                "Mathlib.Data.List": {},
+                "Mathlib.GroupTheory.Perm.Support.Finset.Basic": {},
+            },
+            "declarations": {
+                "List.map": {"docLink": "./Mathlib/Data/List.html#List.map"},
+                "Equiv.Perm.support": {
+                    "docLink": (
+                        "./Mathlib/GroupTheory/Perm/Support/Finset/Basic.html#Equiv.Perm.support"
+                    ),
+                },
+            },
+        }
+        anchors = self.page("CslibFrontier.Current").read_text()
+        self.write(
+            self.page("CslibFrontier.Current"),
+            anchors
+            + '<a href=".././Mathlib/GroupTheory/Perm/Support.html">import</a> '
+            '<a href=".././Mathlib/GroupTheory/Perm/Support.html#Equiv.Perm.support">moved</a> '
+            '<a href=".././Mathlib/GroupTheory/Perm/Support.html?q=1#Equiv.Perm.removed">removed</a> '
+            f'<a href="{check_docs.API_DOCS_URL}Mathlib/GroupTheory/Perm/Support.html">absolute</a>',
+        )
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            check_docs.trim_output()
+            check_docs.check_output()
+
+        self.assertIn(
+            "Kept 2 dependency pages that the published Mathlib documentation lacks: "
+            "Mathlib/GroupTheory/Perm/Helper.html, Mathlib/GroupTheory/Perm/Support.html",
+            output.getvalue(),
+        )
+        self.assertFalse(self.page("Mathlib.Data.List").exists())
+        self.assertFalse(self.page("Mathlib.Unlinked").exists())
+        expected_current = (
+            anchors
+            + '<a href=../Mathlib/GroupTheory/Perm/Support.html>import</a> '
+            f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/GroupTheory/Perm/Support/Finset/Basic.html'
+            '#Equiv.Perm.support>moved</a> '
+            '<a href="../Mathlib/GroupTheory/Perm/Support.html?q=1#Equiv.Perm.removed">removed</a> '
+            '<a href=../Mathlib/GroupTheory/Perm/Support.html>absolute</a>'
+        )
+        expected_support = (
+            '<div id="Equiv.Perm.support"></div><div id="Equiv.Perm.removed"></div>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Data/List.html#List.map">published</a> '
+            '<a href="Helper.html">also unpublished</a> '
+            '<code>Mathlib/NoSuchFile.lean</code>'
+        )
+        self.assertEqual(self.page("CslibFrontier.Current").read_text(), expected_current)
+        self.assertEqual(self.page(support).read_text(), expected_support)
+        self.assertEqual(self.page(helper).read_text(), '<a href="Support.html">back</a>')
+
+        # Re-trimming an already-trimmed tree keeps the retained pages and their links.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+            check_docs.check_output()
+        self.assertEqual(self.page("CslibFrontier.Current").read_text(), expected_current)
+        self.assertEqual(self.page(support).read_text(), expected_support)
 
     def test_trim_rejects_unimported_mathlib_missing_module_or_invalid_anchor(self):
         self.published_index = {
@@ -929,6 +1013,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             "api.html",
             "index.html",
             "404.html",
+            "site-search-textbooks.json",
             "site-search.json",
             "site-shell.css",
             "site-shell.js",
@@ -971,6 +1056,183 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         with self.assertRaises(ValueError) as error:
             check_docs.check_internal_links(self.docs)
         self.assertEqual(str(error.exception), "Broken internal link in 404.html: missing")
+
+    def test_check_internal_links_validates_form_actions_assets_and_static_anchors(self):
+        self.write(self.docs / "search.html", "<main></main>")
+        self.write(self.docs / "navbar.html", "<nav></nav>")
+        self.write(self.docs / "app.js", "console.log(1);")
+        self.write(self.docs / "diagram.svg", "<svg/>")
+        self.write(self.docs / "it's.svg", "<svg/>")
+        self.write(self.docs / "clip.mp4", "")
+        self.write(self.docs / "audio.ogg", "")
+        self.write(self.docs / "class-inclusions/index.html", '<main id="zoo"></main>')
+        self.write(
+            self.docs / "CslibFrontier/A/Peer.html",
+            '<div id="Peer.T"></div><div id="Peer.T\'"></div><a name="legacy"></a><a name="legacy\'"></a>',
+        )
+        valid_page = (
+            '<html><head>'
+            '<script src="../../app.js"></script>'
+            '<script src="https://cdn.example.org/lib.js"></script>'
+            '<script>var fake = "<img src=\\"missing.png\\"><a href=\\"nope.html\\"></a>";</script>'
+            '</head><body>'
+            '<form action="../../search.html"></form>'
+            '<form action="https://example.org/ext"></form>'
+            '<button onclick="javascript: form.action=\'../../search.html\';">Search</button>'
+            '<img src="../../diagram.svg" data-src="ignored.png"/>'
+            '<img src="../../it\'s.svg"/>'
+            '<img src="data:image/png;base64,AA=="/>'
+            '<img src="blob:https://example.org/123"/>'
+            '<img src=""/>'
+            '<iframe src="../../navbar.html"></iframe>'
+            '<video src="../../clip.mp4"><source src="../../clip.mp4"/></video>'
+            '<audio src="../../audio.ogg"></audio>'
+            '<div id="self-sec"></div>'
+            '<div id="Foo.bar\'"></div>'
+            '<a href="#self-sec">self</a>'
+            '<a href="#Foo.bar\'">primed-self</a>'
+            '<a href="#top">top-no-id</a>'
+            '<a href="#TOP">top-upper</a>'
+            '<a href="#">empty-frag</a>'
+            '<a href="Peer.html#Peer.T">id</a>'
+            '<a href="Peer.html#Peer.T\'">primed-id</a>'
+            '<a href="Peer.html#legacy">a-name</a>'
+            '<a href="Peer.html#legacy\'">primed-a-name</a>'
+            '<a href="Peer.html#Peer.T.casesOn">omitted-recursor</a>'
+            '<a href="../../class-inclusions/index.html#tab=uniform&amp;cls=NP">spa</a>'
+            '<a href="javascript:void(0)">js</a>'
+            '</body></html>'
+        )
+        mod_path = self.docs / "CslibFrontier/A/Mod.html"
+        self.write(mod_path, valid_page)
+        check_docs.check_internal_links(self.docs)
+
+        failure_cases = (
+            (
+                '<button onclick="javascript: form.action=\'....search.html\';">Search</button>',
+                "Broken internal form action in CslibFrontier/A/Mod.html: CslibFrontier/A/....search.html",
+            ),
+            (
+                '<form action="../../missing-search.html"></form>',
+                "Broken internal form action in CslibFrontier/A/Mod.html: missing-search.html",
+            ),
+            (
+                '<script src="../../missing.js"></script>',
+                "Broken internal asset in CslibFrontier/A/Mod.html: missing.js",
+            ),
+            (
+                '<img src="/cslib-frontier/missing.png"/>',
+                "Broken internal asset in CslibFrontier/A/Mod.html: missing.png",
+            ),
+            (
+                '<iframe src="../../missing-nav.html"></iframe>',
+                "Broken internal asset in CslibFrontier/A/Mod.html: missing-nav.html",
+            ),
+            (
+                '<a href="Peer.html#no-such-anchor">bad</a>',
+                "Broken internal anchor in CslibFrontier/A/Mod.html: CslibFrontier/A/Peer.html#no-such-anchor",
+            ),
+            (
+                '<a href="#missing-self">bad-self</a>',
+                "Broken internal anchor in CslibFrontier/A/Mod.html: CslibFrontier/A/Mod.html#missing-self",
+            ),
+            (
+                '<a href="Peer.html#Missing.casesOn">unparented-recursor</a>',
+                "Broken internal anchor in CslibFrontier/A/Mod.html: CslibFrontier/A/Peer.html#Missing.casesOn",
+            ),
+            (
+                '<a href="Peer.html#Peer.missing\'">bad-primed</a>',
+                "Broken internal anchor in CslibFrontier/A/Mod.html: CslibFrontier/A/Peer.html#Peer.missing'",
+            ),
+        )
+        for html_body, expected_msg in failure_cases:
+            with self.subTest(expected=expected_msg):
+                self.write(mod_path, html_body)
+                with self.assertRaises(ValueError) as error:
+                    check_docs.check_internal_links(self.docs)
+                self.assertEqual(str(error.exception), expected_msg)
+
+    def test_check_internal_links_handles_angle_brackets_in_quoted_attributes(self):
+        # Regression for doc-gen4 citation anchors whose `title` contains Wiley SICI DOIs
+        # with literal `<` and `>` before `id="_backref_0"` (docs.yml run 46675012675).
+        self.write(self.docs / "search.html", "<main></main>")
+        self.write(self.docs / "app.js", "console.log(1);")
+        self.write(
+            self.docs / "CslibFrontier/Algorithms/PlantedClique/Eigenvector.html",
+            '<a href="../../../references.html#ref_AKS98" '
+            'title="doi:10.1002/(SICI)1098-2418(199810/12)13:3/4<457::AID-RSA14>3.0.CO;2-W." '
+            'id="_backref_0">[AKS98]</a>'
+            '<a title="x > y" name="named-gt"></a>'
+            '<div id="a&amp;quot;b"></div>'
+            '<script id="data" type="application/json">{}</script>',
+        )
+        self.write(
+            self.docs / "references.html",
+            '<html><head>'
+            '<title>Refs <a href="missing-in-title.html"></title>'
+            '<script data-expr="1>0" src="app.js"></script>'
+            '</head><body>'
+            '<li id="ref_AKS98">'
+            '<a title="a > b" href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#_backref_0">[1]</a>'
+            '<a href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#named-gt">[2]</a>'
+            '<a href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#a&amp;quot;b">[3]</a>'
+            '</li>'
+            '<form title="a > b" action="search.html">'
+            '<button title="form.action=\'missing.html\'" '
+            'onclick="if (x > 0) form.action=\'search.html\';">Go</button>'
+            '</form>'
+            '<textarea><a href="missing-in-textarea.html"></a></textarea>'
+            '</body></html>',
+        )
+        self.write(
+            self.docs / "guide/Chap/index.html",
+            '<html><head><base data-x="1>0" href="./../"/></head>'
+            '<body><a href="../search.html">Search</a></body></html>',
+        )
+        check_docs.check_internal_links(self.docs)
+        self.assertEqual(
+            check_docs.effective_page_dir(
+                "guide/Chap/index.html",
+                '<html><head><base data-x="1>0" href="./../"/></head><body></body></html>',
+            ),
+            "guide",
+        )
+        self.assertNotIn(
+            "data",
+            check_docs.page_anchors(
+                self.docs / "CslibFrontier/Algorithms/PlantedClique/Eigenvector.html"
+            ),
+        )
+
+        # Broken targets that appear after a quoted `>` must still be reported.
+        for html_body, expected_msg in (
+            (
+                '<a title="a > b" href="missing.html">bad</a>',
+                "Broken internal link in references.html: missing.html",
+            ),
+            (
+                '<script data-expr="1>0" src="missing.js"></script>',
+                "Broken internal asset in references.html: missing.js",
+            ),
+            (
+                '<form title="a > b" action="missing-search.html"></form>',
+                "Broken internal form action in references.html: missing-search.html",
+            ),
+            (
+                '<button title="a > b" onclick="if (x > 0) form.action=\'missing.html\';">Go</button>',
+                "Broken internal form action in references.html: missing.html",
+            ),
+            (
+                '<a href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#data">script-id</a>',
+                "Broken internal anchor in references.html: "
+                "CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#data",
+            ),
+        ):
+            with self.subTest(expected=expected_msg):
+                self.write(self.docs / "references.html", f'<li id="ref_AKS98"></li>{html_body}')
+                with self.assertRaises(ValueError) as error:
+                    check_docs.check_internal_links(self.docs)
+                self.assertEqual(str(error.exception), expected_msg)
 
     def test_trim_compacts_docgen_html_preserves_links_and_is_idempotent(self):
         self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
@@ -1038,16 +1300,17 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         compacted = (self.docs / "CslibFrontier/A/Mod.html").read_text()
         self.assertLess(len(compacted), len(sample_page))
         self.assertIn('href="../../style.css"', compacted)
-        self.assertIn('href="Peer.html#Peer.def"', compacted)
-        self.assertIn('href="#My.thm"', compacted)
-        self.assertIn(f'href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat"', compacted)
-        self.assertIn('<u class=f>{<u class=f>n</u>', compacted)
+        self.assertIn('href=Peer.html#Peer.def', compacted)
+        self.assertIn('href=#My.thm', compacted)
+        self.assertIn(f'href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat', compacted)
+        self.assertIn('<x-i><x-a><x-f>{<x-f>n</x-f>', compacted)
         self.assertIn('id="My.thm"', compacted)
         self.assertIn('class="gh_link"', compacted)
         self.assertNotIn("instances-for-list-EmptyType", compacted)
         self.assertIn("instances-for-list-KeptType", compacted)
         self.assertNotIn("mathjax", compacted)
         self.assertIn("const SITE_ROOT=\"../../\";", compacted)
+        self.assertIn("form.action='../../search.html';", compacted)
 
         math_out = (self.docs / "CslibFrontier/A/Math.html").read_text()
         self.assertIn("mathjax-config.js", math_out)
@@ -1066,6 +1329,38 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             check_docs.trim_output()
         self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
         self.assertEqual((self.docs / "style.css").read_text(), css_once)
+
+    def test_compact_docgen_page_unquotes_only_safe_urls(self):
+        source = (
+            '<a title=\'a > b with href="./not-a-link"\' href="./Peer.html#decl">Peer</a>'
+            '<img src="./picture.svg"/>'
+            '<img src="./picture.svg" alt="Math"/>'
+            '<a href="./Peer.html?left=1&amp;right=2">Query</a>'
+        )
+        compacted = check_docs.compact_docgen_page("CslibFrontier/Mod.html", source)
+        self.assertEqual(compacted, (
+            '<a title=\'a > b with href="./not-a-link"\' href=Peer.html#decl>Peer</a>'
+            '<img src="picture.svg"/>'
+            '<img src=picture.svg alt="Math"/>'
+            '<a href="Peer.html?left=1&amp;right=2">Query</a>'
+        ))
+
+    def test_compact_docgen_page_preserves_parent_dirs_in_search_form_action(self):
+        cases = (
+            ("api.html", "./", "./"),
+            ("CslibFrontier/A.html", "../", "../"),
+            ("CslibFrontier/A.html", ".././", "../"),
+            ("CslibFrontier/A/B/C.html", "../../../", "../../../"),
+            ("CslibFrontier/A/B/C.html", "../../.././", "../../../"),
+        )
+        for rel_page, raw_prefix, expected_prefix in cases:
+            raw = (
+                f'<button id="search_button" '
+                f"onclick=\"javascript: form.action='{raw_prefix}search.html';\">Search</button>"
+            )
+            once = check_docs.compact_docgen_page(rel_page, raw)
+            self.assertIn(f"form.action='{expected_prefix}search.html';", once, (rel_page, raw_prefix))
+            self.assertEqual(check_docs.compact_docgen_page(rel_page, once), once)
 
     def test_unbalanced_spans_fall_back_safely_and_trim_only_skips_check_output(self):
         raw = '<div><span class="fn">x</span></span></div>'
@@ -1095,6 +1390,102 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         cfg.assert_called_once_with()
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
+
+    def test_compact_docgen_site_hydrates_external_mathlib_and_gh_links(self):
+        self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
+        # Real doc-gen4 static/jump-src.js ends in `})` with no trailing semicolon.
+        self.write(
+            self.docs / "jump-src.js",
+            'document.addEventListener("DOMContentLoaded", () => {\n  const x = 1;\n})\n',
+        )
+        self.write(
+            self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE,
+            json.dumps({
+                "source": "published",
+                "pages": ["Init/Prelude.html"],
+                "anchors": {"Init/Prelude.html": ["Nat", "Nat.add_comm'"]},
+            }),
+        )
+        gh_file = "https://github.com/cslib-community/cslib-frontier/blob/abc/CslibFrontier/A/Mod.lean"
+        other_gh = "https://github.com/cslib-community/cslib-frontier/blob/abc/Other.lean#L9"
+        page_html = (
+            '<html lang="en"><head>'
+            '<script type="module" src="../.././jump-src.js"></script>'
+            '</head><body>'
+            f'<nav class="internal_nav"><p class="gh_nav_link"><a href="{gh_file}">source</a></p></nav>'
+            '<main><div class="decl" id="My.thm">'
+            f'<div class="gh_link"><a href="{gh_file}#L10-L12">source</a></div>'
+            f'<div class="gh_link"></div><a href="{gh_file}#L99">outside</a>'
+            f'<div class="gh_link"><a href="{other_gh}">source</a></div>'
+            f'<div class="decl_type"><a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat.add_comm\'">add_comm\'</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html?a=1&amp;b=2">Query</a></div>'
+            '</div></main></body></html>'
+        )
+        self.write(self.docs / "CslibFrontier/A/Mod.html", page_html)
+        self.write(
+            self.docs / "CslibFrontier/A/EmptyNav.html",
+            '<html lang="en"><head><script src="../.././jump-src.js" type="module"></script></head>'
+            '<body><nav class="internal_nav"><p class="gh_nav_link"><a href="">source</a></p></nav>'
+            f'<div class="gh_link"><a href="{gh_file}#L10">source</a></div>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "CslibFrontier/A/NoJump.html",
+            '<html lang="en"><body><!-- mentions jump-src.js -->'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "declarations/declaration-data.bmp",
+            json.dumps({
+                "modules": {
+                    "CslibFrontier.A.Mod": {},
+                    "CslibFrontier.A.EmptyNav": {},
+                    "CslibFrontier.A.NoJump": {},
+                },
+                "declarations": {
+                    "My.thm": {"docLink": "./CslibFrontier/A/Mod.html#My.thm", "kind": "theorem"},
+                },
+            }),
+        )
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+
+        compacted = (self.docs / "CslibFrontier/A/Mod.html").read_text()
+        self.assertIn('<div class="gh_link"><a data-l=L10-L12>source</a></div>', compacted)
+        self.assertIn(f'<div class="gh_link"></div><a href={gh_file}#L99>outside</a>', compacted)
+        self.assertIn(f'<div class="gh_link"><a href={other_gh}>source</a></div>', compacted)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html#Nat.add_comm&#x27;">add_comm\'</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html?a=1&amp;b=2">Query</a>', compacted)
+        self.assertIn(f'<p class="gh_nav_link"><a href={gh_file}>source</a></p>', compacted)
+
+        empty_nav = (self.docs / "CslibFrontier/A/EmptyNav.html").read_text()
+        self.assertIn(f'<div class="gh_link"><a href={gh_file}#L10>source</a></div>', empty_nav)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', empty_nav)
+
+        no_jump = (self.docs / "CslibFrontier/A/NoJump.html").read_text()
+        self.assertIn(f'href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat', no_jump)
+        self.assertNotIn("data-m=", no_jump)
+
+        js_once = (self.docs / "jump-src.js").read_text()
+        self.assertEqual(js_once.count(check_docs.COMPACT_JS_MARKER), 1)
+        self.assertIn("\n;(() => {", js_once)
+        check_docs.check_internal_links(self.docs)
+
+        # Missing external target encoded via data-m is still caught by check_internal_links.
+        self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            check_docs.check_internal_links(self.docs)
+        (self.docs / "CslibFrontier/A/Bad.html").unlink()
+
+        # Re-running trim_output is byte-for-byte idempotent.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+        self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
+        self.assertEqual((self.docs / "CslibFrontier/A/EmptyNav.html").read_text(), empty_nav)
+        self.assertEqual((self.docs / "jump-src.js").read_text(), js_once)
 
 
 class CheckConfigTests(unittest.TestCase):
@@ -1461,6 +1852,359 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         self.assertFalse(enabled(**{"vars.DISABLE_CACHE_RESTORE": "true"}))
         self.assertFalse(enabled(**{"vars.DISABLE_CACHE_RESTORE": "1"}))
         self.assertFalse(enabled(**{"steps.docgen-db.outputs.cache-hit": "true"}))
+
+    def test_fast_tests_pinned_subsite_caches_and_clean_copies(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        docs = (repo_root / ".github/workflows/docs.yml").read_text()
+        self.assertNotIn("actions/cache@v4", docs)
+        fast = self.step(docs, "Run fast website unit tests")
+        self.assertLess(
+            docs.index("- name: Run fast website unit tests"),
+            docs.index("- name: Install pinned Tokei"),
+        )
+        for needle in (
+            "scripts/test_site_shell.py scripts/test_check_docs.py",
+            "discover -s tools/class_inclusions -p 'test_*.py'",
+            "discover -s tools/maps -p 'test_*.py'",
+            "discover -s tools/playground -p 'test_*.py'",
+        ):
+            self.assertIn(needle, fast)
+        pin = "caa296126883cff596d87d8935842f9db880ef25"
+        for restore_name, save_name, step_id, path in (
+            ("Restore source history cache", "Save source history cache", "stats-cache", "tools/stats/.cache"),
+            ("Restore codebase visualization cache", "Save codebase visualization cache", "viz-cache", "tools/viz/.cache"),
+        ):
+            restore = self.step(docs, restore_name)
+            save = self.step(docs, save_name)
+            self.assertIn(f"uses: actions/cache/restore@{pin}", restore)
+            self.assertIn(f"id: {step_id}", restore)
+            self.assertIn(f"path: {path}", restore)
+            self.assertIn(f"uses: actions/cache/save@{pin}", save)
+            self.assertIn("github.ref == 'refs/heads/main'", save)
+            self.assertIn(f"steps.{step_id}.outputs.cache-hit != 'true'", save)
+            self.assertIn(f"path: {path}", save)
+        self.assertIn("rm -rf docbuild/.lake/build/doc/stats\n          cp -R tools/stats/_site", docs)
+        self.assertIn("rm -rf docbuild/.lake/build/doc/viz\n          cp -R tools/viz/_site", docs)
+        self.assertIn('rm -rf "$dest"\n              cp -R "$dir/_site" "$dest"', docs)
+
+
+class ModuleDocstringPrChatterTests(unittest.TestCase):
+    def test_detects_pr_review_chatter_in_candidate_module_docstrings(self):
+        decoy_like = textwrap.dedent("""\
+            /-
+            Copyright (c) 2026 Example.
+            -/
+
+            module
+            -- upstream: candidate
+
+            public import CslibFrontier.Init
+
+            /-!
+            # Decoy cores
+
+            * `discrete_mixture` (#12535, in review when this was written): coupling bound.
+              The instance is left for when
+              #12535 has merged.
+            * `fisher_bound` (#12564, under review): needs density.
+            * Remaining parts are deferred to a separate follow-up PR under `#4088`.
+            * Mirrors Mathlib's `Foo`, and this PR adds `Bar` (opened in PR #9999).
+            * Wait for the merge queue after #777 lands; passed CI and agent review.
+            -/
+        """)
+        hits = check_docs.find_pr_chatter_in_text(
+            decoy_like, "CslibFrontier/Probability/DecoyCores.lean"
+        )
+        self.assertEqual(
+            [(h["line"], h["match"]) for h in hits],
+            [
+                (13, "in review"),
+                (14, "when #12535 has merged"),
+                (16, "under review"),
+                (17, "follow-up PR"),
+                (18, "this PR"),
+                (19, "merge queue"),
+            ],
+        )
+
+    def test_excludes_upstream_repo_prefixes_and_non_candidate_modules(self):
+        # Upstream repo references inside a candidate module docstring produce 0 hits.
+        upstream_refs = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Clean upstream references
+
+            * Follows leanprover/cslib#1068, in review upstream.
+            * Companion to Mathlib PR #1234 is under review and cslib PR (pending review).
+            * Further lemmas live in a Mathlib follow-up PR and cslib separate PR.
+            * Ported from cslib-community/EpsilonEridani PR #39 and Complexitylib PR #72.
+            -/
+
+            /-- Body docstring mentioning this PR in review is outside the module docstring. -/
+            theorem ok : True := trivial
+        """)
+        self.assertEqual(
+            check_docs.find_pr_chatter_in_text(upstream_refs, "CslibFrontier/Clean.lean"),
+            [],
+        )
+
+        # Case-sensitive `PR`/`CI` avoids flagging probability notation (`Pr[...]`) or lowercase text,
+        # while upstream citations like `upstream Mathlib PR #1234` also produce 0 hits.
+        clean_math = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Probability bounds
+
+            * By monotonicity, this Pr[X = 1] bound holds.
+            * Similarly this pr holds, passed ci checks nothing, and follow-up Pr[A] ≤ 1.
+            * Matches upstream Mathlib PR #1234.
+            -/
+        """)
+        self.assertEqual(
+            check_docs.find_pr_chatter_in_text(clean_math, "CslibFrontier/Prob.lean"),
+            [],
+        )
+
+        # Local-only chatter phrases must NOT be suppressed even right after an upstream repo name.
+        local_after_upstream = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Local chatter after upstream mentions
+
+            * Matches cslib, this PR proves X.
+            * For Mathlib: this PR adds Y.
+            * Unlike leanprover/cslib (this PR adds Z).
+            * For Mathlib, merge queue holds this.
+            * Matches cslib: passed CI today.
+            * After Mathlib: opened in PR #999.
+            * Matches cslib, agent review note pending.
+            * For Mathlib: review note for reviewers.
+            * For Mathlib, when this was written.
+            -/
+        """)
+        local_hits = check_docs.find_pr_chatter_in_text(
+            local_after_upstream, "CslibFrontier/LocalChatter.lean"
+        )
+        self.assertEqual(
+            [(h["line"], h["match"]) for h in local_hits],
+            [
+                (7, "this PR"),
+                (8, "this PR"),
+                (9, "this PR"),
+                (10, "merge queue"),
+                (11, "passed CI"),
+                (12, "opened in PR"),
+                (13, "agent review"),
+                (14, "review note"),
+                (15, "when this was written"),
+            ],
+        )
+
+        # Non-candidate modules (including `submitted`/`vendored` even with a later `-- upstream: candidate`
+        # comment, and candidate markers hidden inside block comments) are skipped.
+        for label, src in (
+            (
+                "submitted-with-later-candidate-comment",
+                "module\n-- upstream: submitted #1069\n/-!\nThis PR is in review.\n-/\n"
+                "-- upstream: candidate\n",
+            ),
+            (
+                "local-module",
+                "module\n-- upstream: local\n/-!\nThis PR is in review.\n-/\n",
+            ),
+            (
+                "unmarked-module",
+                "module\n/-!\nThis PR is in review.\n-/\n",
+            ),
+            (
+                "marker-inside-block-comment",
+                "/- -- upstream: candidate -/\nmodule\n/-!\nThis PR is in review.\n-/\n",
+            ),
+            (
+                "fake-doc-in-line-comment-and-string",
+                'module\n-- upstream: candidate\n-- /-! this PR -/\n'
+                'def s := "/-! in review -/"\n/-!\n# Clean module docstring\n-/\n',
+            ),
+        ):
+            with self.subTest(case=label):
+                self.assertEqual(
+                    check_docs.find_pr_chatter_in_text(src, f"CslibFrontier/{label}.lean"),
+                    [],
+                )
+
+    def test_scan_pr_chatter_reads_long_module_docstrings_past_4kb(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "CslibFrontier" / "LongDoc.lean"
+            target.parent.mkdir(parents=True)
+            padding = ("This is clean mathematical documentation prose.\n" * 120)
+            self.assertGreater(len(padding), 4096)
+            target.write_text(
+                "module\n-- upstream: candidate\n\n/-!\n# Long doc\n\n"
+                + padding
+                + "Deferred to a follow-up PR.\n-/\n",
+                encoding="utf-8",
+            )
+            hits = check_docs.scan_pr_chatter(root=root)
+            self.assertEqual(len(hits), 1)
+            self.assertEqual(hits[0]["file"], "CslibFrontier/LongDoc.lean")
+            self.assertEqual(hits[0]["match"], "follow-up PR")
+
+    def test_scan_pr_chatter_handles_upstream_marker_split_across_4kb_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Reproducer: 4079-byte `/- ... -/\n` header followed by `-- upstream: candidate\n`
+            # cuts byte 4096 right after `-- upstream: cand`!
+            header = "/- " + ("x" * 4072) + " -/\n"
+            self.assertEqual(len(header), 4079)
+            body = "-- upstream: candidate\n/-!\nThis PR is in review.\n-/\n"
+            full_text = header + body
+            self.assertEqual(full_text[:4096].splitlines()[-1], "-- upstream: cand")
+            target = root / "CslibFrontier" / "Boundary.lean"
+            target.parent.mkdir(parents=True)
+            target.write_text(full_text, encoding="utf-8")
+            self.assertEqual(
+                check_docs.scan_pr_chatter(root=root),
+                check_docs.find_pr_chatter_in_text(full_text, "CslibFrontier/Boundary.lean"),
+            )
+            self.assertEqual(len(check_docs.scan_pr_chatter(root=root)), 1)
+
+            # Also check when `-- upstream: candidate` ends at exact byte 4096 before `\n`.
+            header2 = "/- " + ("x" * 4067) + " -/\n"
+            self.assertEqual(len(header2), 4074)
+            full_text2 = header2 + body
+            self.assertEqual(full_text2[:4096].splitlines()[-1], "-- upstream: candidate")
+            target.write_text(full_text2, encoding="utf-8")
+            self.assertEqual(
+                check_docs.scan_pr_chatter(root=root),
+                check_docs.find_pr_chatter_in_text(full_text2, "CslibFrontier/Boundary.lean"),
+            )
+            self.assertEqual(len(check_docs.scan_pr_chatter(root=root)), 1)
+
+    def test_pr_chatter_rejects_option_like_base_and_ref_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+            subprocess.check_call(["git", "init", "-q", "-b", "main"], cwd=repo, env=env)
+            lean = repo / "CslibFrontier" / "Mod.lean"
+            lean.parent.mkdir(parents=True)
+            lean.write_text("module\n-- upstream: candidate\n/-!\nClean.\n-/\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=repo, env=env)
+            subprocess.check_call(["git", "commit", "-qm", "base"], cwd=repo, env=env)
+
+            for bad_base, bad_ref in (
+                ("--independent", None),
+                ("--octopus", "HEAD"),
+                ("HEAD", "--all"),
+            ):
+                with self.subTest(base=bad_base, ref=bad_ref):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        check_docs._pr_chatter_git_sources(bad_base, bad_ref, [], root=repo)
+                    argv = ["check_docs.py", "--pr-chatter", f"--base={bad_base}"]
+                    if bad_ref is not None:
+                        argv.append(f"--ref={bad_ref}")
+                    err = io.StringIO()
+                    with patch.object(check_docs, "ROOT", repo), \
+                         patch("sys.argv", argv), \
+                         redirect_stderr(err), \
+                         self.assertRaises(SystemExit) as cm:
+                        check_docs.main()
+                    self.assertEqual(cm.exception.code, 1)
+                    self.assertIn("Documentation check failed:", err.getvalue())
+
+            # Git timeout also exits cleanly instead of raising an unhandled traceback.
+            err = io.StringIO()
+            with patch.object(check_docs, "ROOT", repo), \
+                 patch.object(
+                     check_docs.subprocess,
+                     "run",
+                     side_effect=subprocess.TimeoutExpired(cmd=["git"], timeout=60.0),
+                 ), \
+                 patch("sys.argv", ["check_docs.py", "--pr-chatter", "--base=HEAD"]), \
+                 redirect_stderr(err), \
+                 self.assertRaises(SystemExit) as cm:
+                check_docs.main()
+            self.assertEqual(cm.exception.code, 1)
+            self.assertIn("Documentation check failed:", err.getvalue())
+
+    def test_pr_chatter_diff_and_cli_are_strictly_advisory(self):
+        old_text = (
+            "module\n-- upstream: candidate\n\n/-!\n"
+            "Existing deferred to a follow-up PR.\n-/\n"
+        )
+        new_text = (
+            "module\n-- upstream: candidate\n\n/-!\n"
+            "Existing deferred to a follow-up PR.\n"
+            "Added (#12535, in review when this was written).\n-/\n"
+        )
+        diff_hits = check_docs.pr_chatter_changes(
+            {"CslibFrontier/A.lean": old_text},
+            {"CslibFrontier/A.lean": new_text},
+        )
+        self.assertEqual([(h["line"], h["match"]) for h in diff_hits], [(6, "in review")])
+
+        # End-to-end CLI `--pr-chatter --base ... --github` emits ::notice and exits 0.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+            subprocess.check_call(["git", "init", "-q", "-b", "main"], cwd=repo, env=env)
+            lean = repo / "CslibFrontier" / "Mod.lean"
+            lean.parent.mkdir(parents=True)
+            lean.write_text(old_text, encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=repo, env=env)
+            subprocess.check_call(["git", "commit", "-qm", "base"], cwd=repo, env=env)
+            base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            lean.write_text(new_text, encoding="utf-8")
+            summary = repo / "summary.md"
+            out = io.StringIO()
+            with patch.object(check_docs, "ROOT", repo), \
+                 patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                 patch("sys.argv", ["check_docs.py", "--pr-chatter", "--base", base, "--github"]), \
+                 redirect_stdout(out):
+                check_docs.main()
+            stdout = out.getvalue()
+            self.assertIn("### Module docstring PR-chatter notice (advisory)", stdout)
+            self.assertIn("CslibFrontier/Mod.lean:6", stdout)
+            self.assertNotIn("follow-up PR", stdout)
+            self.assertIn("::notice file=CslibFrontier/Mod.lean,line=6,", stdout)
+            self.assertNotIn("::error", stdout)
+            self.assertIn("Module docstring PR-chatter notice (advisory)", summary.read_text())
+
+    def test_pr_chatter_scanners_stay_linear_on_adversarial_inputs(self):
+        import time
+
+        prefix = "module\n-- upstream: candidate\n\n"
+        payloads = (
+            ("unclosed-mod-doc", prefix + "/-!" * 5500),
+            ("nested-block-comments", prefix + "/- " * 5500),
+            ("repeated-when", prefix + "/-!\n" + "when " * 3200 + "\n-/\n"),
+            ("repeated-in", prefix + "/-!\n" + "in " * 5500 + "\n-/\n"),
+        )
+        for label, src in payloads:
+            with self.subTest(case=label):
+                t0 = time.perf_counter()
+                check_docs.find_pr_chatter_in_text(src, "CslibFrontier/Adv.lean")
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                self.assertLess(elapsed_ms, 150.0, f"{label} took {elapsed_ms:.2f}ms")
 
 
 if __name__ == "__main__":

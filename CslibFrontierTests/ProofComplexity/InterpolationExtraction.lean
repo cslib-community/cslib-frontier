@@ -163,7 +163,7 @@ example : ComputableInPolyTime
         (ℕ × (CNF (ℕ ⊕ ℕ) × CNF (ℕ ⊕ ℕ)) × List (Clause (ℕ ⊕ (ℕ ⊕ ℕ)))) × List Bool) =>
       let code := CNF.interpolantCode n A B ls
       evalOutput x code.1 (code.2.headD 0))
-    (encPair (encPair encUnary (encPair (encPair
+    (encProd (encProd encUnary (encProd (encProd
       (encCNFOver (encSum encNat encNat)) (encCNFOver (encSum encNat encNat)))
       (encList (encClause (encSum encNat (encSum encNat encNat)))))) encBits)
     encBool := by
@@ -256,7 +256,7 @@ natural-number private variables in binary. -/
 example : ComputableInPolyTime
     (fun ((n, (A, B), ls) : ℕ × (CNF (ℕ ⊕ ℕ) × CNF (ℕ ⊕ ℕ)) × List (Clause (ℕ ⊕ (ℕ ⊕ ℕ)))) =>
       CNF.monotoneInterpolantCode n A B ls)
-    (encPair encUnary (encPair (encPair
+    (encProd encUnary (encProd (encProd
       (encCNFOver (encSum encNat encNat)) (encCNFOver (encSum encNat encNat)))
       (encList (encClause (encSum encNat (encSum encNat encNat))))))
     Monotone.encCode :=

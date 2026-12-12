@@ -26,7 +26,7 @@ variable {k : ℕ} {State : Type} (M : MultiTapePTM k Bool State)
 -- whose number bounds the error.
 example [Finite State] {input : List Bool} {s : ℕ} (hs : M.toNTM.RunsInSpace input s)
     (n r : ℕ) : ∃ V : Finset (FiniteCfg k Bool State),
-      V.card ≤ 2 ^ (2 * MultiTapeNTM.coreLengthBound k State input.length s + 1) ∧
+      V.card ≤ MultiTapeNTM.viewCountBound k State input.length s ∧
       |(M.acceptNisanSeeds input n r : ℝ) / 2 ^ (n + r * (3 * n - 1)) -
           (M.acceptCoins input (2 ^ r * n) : ℝ) / 2 ^ (2 ^ r * n)| ≤
         (2 ^ r - 1) * V.card / (2 * √(2 ^ n)) := by

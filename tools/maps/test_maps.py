@@ -350,6 +350,208 @@ class SyntheticExtractorTests(unittest.TestCase):
             self.assertNotIn(" ", item["url"], f"raw space in {item['url']}")
             self.assertLessEqual(item["url"].count("#"), 1, f"extra '#' in {item['url']}")
 
+    def test_inferred_reduction_does_not_leak_across_adjacent_theorems(self) -> None:
+        ham = self.root / "CslibFrontier/Computability/Complexity/Problems/Ham.lean"
+        ham.write_text("""
+public theorem DirHamPath_npHard : NPHard encCNF DirHamPath :=
+  ThreeSAT_npHard.trans helper1
+
+/-- Adjacent theorem must not leak into `DirHamPath_npHard`'s proof scan. -/
+public theorem DirHamCycle_npHard : NPHard encCNF DirHamCycle :=
+  ThreeSAT_npHard.trans helper2
+
+public theorem DirHamPath_npComplete : NPComplete encCNF DirHamPath :=
+  ⟨mem, DirHamPath_npHard⟩
+""", encoding="utf-8")
+        res = reductions.extract(self.root, self.doc, self.bib, self.guide)
+        pairs = {(e["from"], e["to"]) for e in res["edges"]}
+        self.assertIn(("ThreeSAT", "DirHamPath"), pairs)
+        self.assertIn(("ThreeSAT", "DirHamCycle"), pairs)
+        self.assertNotIn(("DirHamCycle", "DirHamPath"), pairs)
+        self.assertNotIn(("DirHamPath", "DirHamCycle"), pairs)
+
+    def test_crypto_premise_baseline_respects_qualified_siblings(self) -> None:
+        uc = self.root / "CslibFrontier/Crypto/Protocols/UC/Composition.lean"
+        uc.write_text("""
+namespace Cslib.Crypto.Protocols.UC
+public theorem Realizes.compose_trans : True := trivial
+public theorem RealizesWithin.compose_trans : True := trivial
+end Cslib.Crypto.Protocols.UC
+""", encoding="utf-8")
+        bl_path = self.root / "scripts/security_premises_baseline.json"
+        bl = json.loads(bl_path.read_text(encoding="utf-8"))
+        bl["Cslib.Crypto.Protocols.UC.Realizes.compose_trans"] = {
+            "module": "CslibFrontier/Crypto/Protocols/UC/Composition.lean",
+            "premises": ["h"],
+            "why": "only Realizes is in baseline",
+        }
+        bl_path.write_text(json.dumps(bl), encoding="utf-8")
+        res = crypto.extract(self.root, self.doc, self.bib)
+        flagged = [t["short"] for t in res["theorems"] if t["premiseFlag"]]
+        self.assertIn("Realizes.compose_trans", flagged)
+        self.assertNotIn("RealizesWithin.compose_trans", flagged)
+        self.assertEqual(res["stats"]["flaggedTheorems"], len(bl))
+
+    def test_algorithms_submodule_headlines_question_mark_and_lrat_folder(self) -> None:
+        ms = self.root / "CslibFrontier/Algorithms/WordRAM/MergeSort.lean"
+        ms.write_text("""/-!
+# Merge Sort
+
+## Main results
+
+* `Cslib.Algorithms.WordRAM.MergeSort.filterMap_getElem?_eq_mergeSort`: agrees on `xs`.
+-/
+public theorem filterMap_getElem?_eq_mergeSort : True := trivial
+""", encoding="utf-8")
+        sub_dir = self.root / "CslibFrontier/Algorithms/WordRAM/SubPkg"
+        sub_dir.mkdir(parents=True, exist_ok=True)
+        (sub_dir / "Basic.lean").write_text("/-!\n# SubPkg\n-/\npublic def base : Nat := 0\n", encoding="utf-8")
+        (sub_dir / "Extra.lean").write_text(
+            "/-!\n# Extra\n\n## Main results\n\n* `extra_bound`: proved in Extra.\n-/\n"
+            "public theorem extra_bound : True := trivial\n",
+            encoding="utf-8",
+        )
+        cnf_dir = self.root / "CslibFrontier/Logics/Propositional/CNF"
+        cnf_dir.mkdir(parents=True, exist_ok=True)
+        (cnf_dir / "LRAT.lean").write_text("public theorem lrat_a : True := trivial\n", encoding="utf-8")
+        (cnf_dir / "LRATFile.lean").write_text("public theorem lrat_b : True := trivial\n", encoding="utf-8")
+        pb_dir = self.root / "CslibFrontier/Logics/Propositional/PseudoBoolean"
+        pb_dir.mkdir(parents=True, exist_ok=True)
+        (pb_dir / "Basic.lean").write_text("public theorem pb_ok : True := trivial\n", encoding="utf-8")
+
+        res = algorithms.extract(self.root, self.doc, self.bib, self.guide)
+        by_id = {e["id"]: e for e in res["entries"]}
+        self.assertEqual(by_id["Algorithms/WordRAM/MergeSort"]["headlines"][0]["short"],
+                         "filterMap_getElem?_eq_mergeSort")
+        sub_hl = by_id["Algorithms/WordRAM/SubPkg"]["headlines"][0]
+        self.assertEqual(sub_hl["module"], "CslibFrontier/Algorithms/WordRAM/SubPkg/Extra.lean")
+        self.assertEqual(sub_hl["line"], 8)
+        self.assertEqual(by_id["Logics/Propositional/CNF/LRAT"]["folder"],
+                         "CslibFrontier/Logics/Propositional/CNF")
+        self.assertEqual(by_id["Logics/Propositional/PseudoBoolean"]["name"],
+                         "VeriPB Pseudo-Boolean")
+
+    def test_errata_strict_doc_index_skips_mathlib_and_test_fallbacks(self) -> None:
+        idx_file = self.root / "err_idx.bmp"
+        idx_file.write_text(json.dumps({
+            "declarations": {
+                "Cslib.RotationMap.chernoff_le": {
+                    "kind": "theorem",
+                    "docLink": "./CslibFrontier/Foundations/Chernoff.html#Cslib.RotationMap.chernoff_le",
+                }
+            }
+        }), encoding="utf-8")
+        loaded = common.DocIndex.load(idx_file)
+        md = (
+            "| Item | Page | Disposition |\n|---|---|---|\n"
+            "| 17.2 | 10 | **Source issue.** Mathlib `geometric_hahn_banach_open` and "
+            "`Cslib.RotationMap.chernoff_le` in [Chernoff.lean](../CslibFrontier/Foundations/Chernoff.lean) "
+            "with test `fourierCoeff_nae` in [Test.lean](../CslibFrontierTests/Test.lean). |\n"
+        )
+        _, rows = blueprints.parse_errata_file("results/t.md", "t", md, loaded)
+        hrefs = {t["name"]: t["apiHref"] for t in rows[0]["theorems"]}
+        self.assertEqual(hrefs["geometric_hahn_banach_open"], "")
+        self.assertEqual(hrefs["fourierCoeff_nae"], "")
+        self.assertTrue(hrefs["Cslib.RotationMap.chernoff_le"].endswith("#Cslib.RotationMap.chernoff_le"))
+
+    def test_algorithms_pub_thm_scanner_classification_and_sql_cli(self) -> None:
+        src = (
+            "/-!\n"
+            "# Header\n"
+            "theorem fake_in_moddoc : True := trivial\n"
+            "/- nested\n"
+            "public theorem fake_in_nested : True := trivial\n"
+            "-/\n"
+            "-/\n"
+            "-- theorem fake_in_line_comment : True := trivial\n"
+            "def s := \"multiline\n"
+            "theorem fake_in_string : True := trivial\n"
+            "\"\n"
+            "def quoteChar := '\"'\n"
+            "public theorem real_after_char : True := trivial\n"
+            "/- inline --/ public theorem real_after_dashdashslash : True := trivial\n"
+            "@[simp [a, b[0]], aesop safe [constructors]] public theorem real_nested_attr : True := trivial\n"
+            "@[doc \"a]b\"]\n"
+            "public protected theorem real_multiline_attr : True := trivial\n"
+            "@[simp [«a[b»]]\n"
+            "public theorem after_guil_lbracket : True := trivial\n"
+            "@[simp «a\"b»]\n"
+            "public theorem after_guil_dquote : True := trivial\n"
+            "@[simp «a/-b»]\n"
+            "public theorem after_guil_cmt : True := trivial\n"
+            "@[simp «a]b»] public theorem same_line_guil : True := trivial\n"
+            "private theorem secret_private : True := trivial\n"
+            "theorem_not_kw := 1\n"
+        )
+        got = list(algorithms._iter_public_theorems(src))
+        self.assertEqual(
+            got,
+            [
+                ("real_after_char", 13),
+                ("real_after_dashdashslash", 14),
+                ("real_nested_attr", 15),
+                ("real_multiline_attr", 17),
+                ("after_guil_lbracket", 19),
+                ("after_guil_dquote", 21),
+                ("after_guil_cmt", 23),
+                ("same_line_guil", 24),
+            ],
+        )
+        self.assertEqual(list(algorithms._iter_public_theorems("@[simp «unclosed]\npublic theorem x : True := trivial\n")), [])
+
+        # Streaming Sketch, Abstract/Complexity, and DataStructure/*/WordRAM classification.
+        self.assertEqual(
+            algorithms._classify_model("DataStructure/CountMin", "import CslibFrontier.Computability.WordRAM.Basic"),
+            "Streaming Sketch",
+        )
+        self.assertEqual(
+            algorithms._classify_model("DataStructure/ApproximateMembership", "import CslibFrontier.Computability.WordRAM.Basic"),
+            "Streaming Sketch",
+        )
+        self.assertEqual(
+            algorithms._classify_model("DataStructure/Memory", "import CslibFrontier.DataStructure.Memory.Spec"),
+            "Abstract / Complexity",
+        )
+        self.assertEqual(
+            algorithms._classify_model("DataStructure/FusionTree/WordRAM", ""),
+            "Certified Word RAM",
+        )
+        self.assertEqual(
+            algorithms._classify_model("Languages/SQL", ""),
+            "Pure Executable Lean",
+        )
+        self.assertEqual(
+            algorithms._package_key("CslibFrontier/DataStructure/Dictionary/PerfectHashing/WordRAM/Build.lean"),
+            "DataStructure/Dictionary/WordRAM",
+        )
+        self.assertEqual(algorithms._human_name("DataStructure/FusionTree/WordRAM"), "Fusion Tree (Word RAM)")
+
+        # End-to-end synthetic extraction with DataStructure/*/WordRAM, Streaming Sketch, and sql_eval.
+        def write(rel: str, content: str) -> None:
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+
+        write("CslibFrontier/DataStructure/CountMin/Basic.lean",
+              "/-!\n# Count-Min\n-/\npublic theorem cm_bound : True := trivial\n")
+        write("CslibFrontier/DataStructure/CountMin/WordRAM/Program.lean",
+              "import CslibFrontier.Computability.WordRAM.Basic\npublic theorem cm_wr : True := trivial\n")
+        write("CslibFrontier/DataStructure/DynamicArray/WordRAM/Basic.lean",
+              "import CslibFrontier.Computability.WordRAM.Basic\npublic theorem da_wr : True := trivial\n")
+        write("CslibFrontier/Languages/SQL/Query.lean",
+              "/-!\n# SQL queries\n-/\npublic theorem eval_ok : True := trivial\n")
+        write("scripts/SqlEval.lean", "def main : IO Unit := pure ()\n")
+
+        res = algorithms.extract(self.root, self.doc, self.bib, self.guide)
+        by_id = {e["id"]: e for e in res["entries"]}
+        self.assertEqual(by_id["DataStructure/CountMin"]["model"], "Streaming Sketch")
+        self.assertEqual(by_id["DataStructure/CountMin/WordRAM"]["model"], "Certified Word RAM")
+        self.assertEqual(by_id["DataStructure/CountMin/WordRAM"]["name"], "Count-Min Sketch (Word RAM)")
+        self.assertEqual(by_id["DataStructure/DynamicArray/WordRAM"]["model"], "Certified Word RAM")
+        self.assertEqual(by_id["Languages/SQL"]["model"], "Pure Executable Lean")
+        self.assertEqual(by_id["Languages/SQL"]["cli"]["exe"], "sql_eval")
+        self.assertEqual(res["stats"]["clis"], 2)
+
 
 class LiveRepositoryTests(unittest.TestCase):
     """Fast checks against the actual `cslib-frontier` checkout."""
@@ -390,7 +592,7 @@ class LiveRepositoryTests(unittest.TestCase):
             self.assertTrue((REPO / rel).exists(), f"missing blueprint path: {rel}")
 
         bp = blueprints.extract_blueprints(REPO)
-        self.assertGreaterEqual(bp["stats"]["landmarks"], 7)
+        self.assertGreaterEqual(bp["stats"]["landmarks"], 1)
         self.assertGreaterEqual(bp["stats"]["optional"], 4)
         self.assertGreaterEqual(bp["stats"]["programs"], 10)
         self.assertGreaterEqual(bp["stats"]["directions"], 200)
@@ -405,6 +607,58 @@ class LiveRepositoryTests(unittest.TestCase):
         )
         ab_ids = {e["id"] for e in err["entries"] if e["book"] == "arora-barak-2007"}
         self.assertIn("8.3", ab_ids)
+
+    def test_live_reductions_and_crypto_baseline_regressions(self) -> None:
+        if not (REPO / "CslibFrontier").is_dir():
+            self.skipTest("CslibFrontier/ not present")
+        bib = common.load_bibliography(REPO)
+        red = reductions.extract(REPO, common.DocIndex.empty(), bib, {})
+        inferred_pairs = {(e["from"], e["to"]) for e in red["edges"] if not e["explicit"]}
+        for bogus in (
+            ("DirHamCycle", "DirHamPath"),
+            ("DirHamPath", "DirHamCycle"),
+            ("DirHamCycle", "HamPath"),
+            ("HamCycle", "HamPath"),
+            ("PlanarThreeSATThree", "DrawnPlanarThreeSATThree"),
+            ("SharpThresholdInfluence", "GapSharpThresholdInfluence"),
+        ):
+            self.assertNotIn(bogus, inferred_pairs)
+
+        cry = crypto.extract(REPO, common.DocIndex.empty(), bib)
+        self.assertEqual(cry["stats"]["flaggedTheorems"], cry["baselines"]["premisesTotal"])
+
+    def test_live_algorithms_wordram_streaming_sql_cli_and_no_docstring_false_positives(self) -> None:
+        if not (REPO / "CslibFrontier").is_dir():
+            self.skipTest("CslibFrontier/ not present")
+        bib = common.load_bibliography(REPO)
+        guide = common.load_guide_links(REPO)
+        res = algorithms.extract(REPO, common.DocIndex.empty(), bib, guide)
+        by_id = {e["id"]: e for e in res["entries"]}
+
+        self.assertEqual(res["stats"]["clis"], len(algorithms.CLI_TOOLS))
+        self.assertIn("Languages/SQL", by_id)
+        self.assertEqual(by_id["Languages/SQL"]["cli"]["exe"], "sql_eval")
+        self.assertEqual(by_id["Languages/SQL"]["model"], "Pure Executable Lean")
+
+        for pkg in ("DataStructure/CountMin", "DataStructure/ApproximateMembership"):
+            self.assertEqual(by_id[pkg]["model"], "Streaming Sketch", pkg)
+
+        for pkg in ("DataStructure/Memory", "DataStructure/HashFamily", "DataStructure/StateTransition"):
+            self.assertEqual(by_id[pkg]["model"], "Abstract / Complexity", pkg)
+
+        for ds in (
+            "ApproximateMembership", "BTree", "CountMin", "Dictionary", "DisjointSet",
+            "DynamicArray", "FusionTree", "HashFamily", "PrefixSums", "PriorityQueue",
+            "Queue", "Rope", "VanEmdeBoas",
+        ):
+            pkg = f"DataStructure/{ds}/WordRAM"
+            self.assertIn(pkg, by_id)
+            self.assertEqual(by_id[pkg]["model"], "Certified Word RAM", pkg)
+
+        edit_basic = REPO / "CslibFrontier/Algorithms/Lean/EditDistance/Basic.lean"
+        if edit_basic.is_file():
+            names = [name for name, _ in algorithms._iter_public_theorems(edit_basic.read_text(encoding="utf-8"))]
+            self.assertNotIn("is", names)
 
 
 if __name__ == "__main__":

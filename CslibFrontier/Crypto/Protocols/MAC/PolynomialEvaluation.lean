@@ -16,24 +16,24 @@ import Mathlib.Algebra.Polynomial.Roots
 
 Over a finite field `F`, a message `m = (m₁, …, m_{ℓ'-1})` of length less than `ℓ` is hashed with a
 key `k ∈ F` by appending a field element that encodes its length and evaluating a polynomial with
-these `ℓ'` coefficients at `k` ([KatzLindell2020], Section 4.5.2). The four coefficient layouts
-studied there are:
+these `ℓ'` coefficients at `k` ([KatzLindell2020], Section 4.5.2, locator not verified). The four
+coefficient layouts studied there are:
 
 * `Cslib.Crypto.PolynomialEvaluation.hash`: `m₁ X ^ ℓ' + ⋯ + m_{ℓ'} X`, the layout of
-  [KatzLindell2020], Theorem 4.17, which is `ℓ / |F|`-difference universal whenever the length
-  encoding is injective.
+  [KatzLindell2020], Theorem 4.17 (locator not verified), which is `ℓ / |F|`-difference universal
+  whenever the length encoding is injective.
 * `Cslib.Crypto.PolynomialEvaluation.fixedTopHash`: `m₁ X ^ ℓ + ⋯ + m_{ℓ'} X ^ (ℓ - ℓ' + 1)`
-  ([KatzLindell2020], Exercise 4.22(a)).
+  ([KatzLindell2020], Exercise 4.22(a), locator not verified).
 * `Cslib.Crypto.PolynomialEvaluation.constantTermHash`: `m₁ X ^ (ℓ' - 1) + ⋯ + m_{ℓ'}`
-  ([KatzLindell2020], Exercise 4.22(b)).
+  ([KatzLindell2020], Exercise 4.22(b), locator not verified).
 * `Cslib.Crypto.PolynomialEvaluation.ascendingHash`: `m₁ X + ⋯ + m_{ℓ'} X ^ ℓ'`
-  ([KatzLindell2020], Exercise 4.22(c)).
+  ([KatzLindell2020], Exercise 4.22(c), locator not verified).
 
 Difference universality is `Cslib.Probability.IsDeltaUniversalHash` for a uniform key, the
-Δ-universal property of [KatzLindell2020], Definition 4.14. Every layout without a constant term
-yields polynomials of degree at most `ℓ`, so it is `ℓ / |F|`-difference universal as soon as
-distinct messages give distinct polynomials (`isDeltaUniversalHash_of_polynomial`). The exercise
-layouts differ in when that happens:
+Δ-universal property of [KatzLindell2020], Definition 4.14 (locator not verified). Every layout
+without a constant term yields polynomials of degree at most `ℓ`, so it is `ℓ / |F|`-difference
+universal as soon as distinct messages give distinct polynomials
+(`isDeltaUniversalHash_of_polynomial`). The exercise layouts differ in when that happens:
 
 * layouts (a) and (c) are injective, hence `ℓ / |F|`-difference universal, when the encoding is
   injective and never sends a positive length to zero; if the length `1` is sent to zero, the
@@ -52,18 +52,23 @@ Every evaluation is computed by Horner's rule.
 
 * `Cslib.Crypto.PolynomialEvaluation.isDeltaUniversalHash_ascendingEval`: an injective family of
   coefficient lists of length at most `ℓ` whose linear coefficient determines the length is
-  `ℓ / |F|`-difference universal. Theorem 4.17 is the case of a message followed by its length code.
-* `Cslib.Crypto.PolynomialEvaluation.isDeltaUniversalHash_hash`: [KatzLindell2020], Theorem 4.17.
+  `ℓ / |F|`-difference universal. Theorem 4.17 (locator not verified) is the case of a message
+  followed by its length code.
+* `Cslib.Crypto.PolynomialEvaluation.isDeltaUniversalHash_hash`: [KatzLindell2020], Theorem 4.17
+  (locator not verified).
 * `Cslib.Crypto.PolynomialEvaluation.isDeltaUniversalHash_fixedTopHash`,
-  `Cslib.Crypto.PolynomialEvaluation.not_isDeltaUniversalHash_fixedTopHash`: Exercise 4.22(a).
-* `Cslib.Crypto.PolynomialEvaluation.not_isDeltaUniversalHash_constantTermHash`: Exercise 4.22(b).
+  `Cslib.Crypto.PolynomialEvaluation.not_isDeltaUniversalHash_fixedTopHash`: Exercise 4.22(a)
+  (locator not verified).
+* `Cslib.Crypto.PolynomialEvaluation.not_isDeltaUniversalHash_constantTermHash`: Exercise 4.22(b)
+  (locator not verified).
 * `Cslib.Crypto.PolynomialEvaluation.isDeltaUniversalHash_ascendingHash`,
-  `Cslib.Crypto.PolynomialEvaluation.not_isDeltaUniversalHash_ascendingHash`: Exercise 4.22(c).
+  `Cslib.Crypto.PolynomialEvaluation.not_isDeltaUniversalHash_ascendingHash`: Exercise 4.22(c)
+  (locator not verified).
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 4.5.2, printed p. 131, and Exercise 4.22, printed p. 143.
+  Section 4.5.2, printed p. 131, and Exercise 4.22, printed p. 143 (locator not verified).
 -/
 
 public section
@@ -75,7 +80,8 @@ open scoped ENNReal
 
 variable {F : Type*} [Field F] {ℓ : ℕ}
 
-/-- Messages of length less than `ℓ`, the set `F^{<ℓ}` of [KatzLindell2020], Section 4.5.2. -/
+/-- Messages of length less than `ℓ`, the set `F^{<ℓ}` of [KatzLindell2020], Section 4.5.2
+(locator not verified). -/
 abbrev Message (F : Type*) (ℓ : ℕ) := {m : List F // m.length < ℓ}
 
 /-- The coefficient list `(m₁, …, m_{ℓ'-1}, e (ℓ' - 1))` of a message: the message followed by the
@@ -91,23 +97,27 @@ def ascendingEval (k : F) : List F → F
   | [] => 0
   | c :: cs => k * (c + ascendingEval k cs)
 
-/-- The hash of [KatzLindell2020], Theorem 4.17: `m₁ k ^ ℓ' + ⋯ + m_{ℓ'} k`. -/
+/-- The hash of [KatzLindell2020], Theorem 4.17 (locator not verified):
+`m₁ k ^ ℓ' + ⋯ + m_{ℓ'} k`. -/
 @[expose]
 def hash (encodeLength : Fin ℓ → F) (k : F) (m : Message F ℓ) : F :=
   ascendingEval k (coefficients encodeLength m).reverse
 
-/-- Exercise 4.22(a): `m₁ k ^ ℓ + ⋯ + m_{ℓ'} k ^ (ℓ - ℓ' + 1)`, the hash of Theorem 4.17 shifted so
-that the first coefficient always multiplies `k ^ ℓ`. -/
+/-- Exercise 4.22(a) ([KatzLindell2020], locator not verified):
+`m₁ k ^ ℓ + ⋯ + m_{ℓ'} k ^ (ℓ - ℓ' + 1)`, the hash of Theorem 4.17 (locator not verified) shifted
+so that the first coefficient always multiplies `k ^ ℓ`. -/
 @[expose]
 def fixedTopHash (encodeLength : Fin ℓ → F) (k : F) (m : Message F ℓ) : F :=
   k ^ (ℓ - (m.val.length + 1)) * hash encodeLength k m
 
-/-- Exercise 4.22(b): `m₁ k ^ (ℓ' - 1) + ⋯ + m_{ℓ'}`, with the length code as constant term. -/
+/-- Exercise 4.22(b) ([KatzLindell2020], locator not verified): `m₁ k ^ (ℓ' - 1) + ⋯ + m_{ℓ'}`,
+with the length code as constant term. -/
 @[expose]
 def constantTermHash (encodeLength : Fin ℓ → F) (k : F) (m : Message F ℓ) : F :=
   (coefficients encodeLength m).foldl (fun acc c => acc * k + c) 0
 
-/-- Exercise 4.22(c): `m₁ k + m₂ k ^ 2 + ⋯ + m_{ℓ'} k ^ ℓ'`. -/
+/-- Exercise 4.22(c) ([KatzLindell2020], locator not verified):
+`m₁ k + m₂ k ^ 2 + ⋯ + m_{ℓ'} k ^ ℓ'`. -/
 @[expose]
 def ascendingHash (encodeLength : Fin ℓ → F) (k : F) (m : Message F ℓ) : F :=
   ascendingEval k (coefficients encodeLength m)
@@ -230,9 +240,9 @@ theorem isDeltaUniversalHash_ascendingEval [Fintype F] {X : Type*} (coeffs : X �
     (fun x => (natDegree_ascendingPoly_le _).trans (hlen x))
   simpa only [eval_ascendingPoly] using h
 
-/-! ### Theorem 4.17 -/
+/-! ### Theorem 4.17 ([KatzLindell2020], locator not verified) -/
 
-/-- The polynomial of [KatzLindell2020], Theorem 4.17. -/
+/-- The polynomial of [KatzLindell2020], Theorem 4.17 (locator not verified). -/
 private noncomputable def hashPoly (encodeLength : Fin ℓ → F) (m : Message F ℓ) : F[X] :=
   ascendingPoly (coefficients encodeLength m).reverse
 
@@ -252,8 +262,8 @@ private theorem eq_of_hashPoly_eq (encodeLength : Fin ℓ → F) {m m' : Message
   refine message_eq_of_coefficients encodeLength (List.reverse_injective ?_)
   exact ascendingPoly_inj (by simp [length_coefficients, hlen]) h
 
-/-- **[KatzLindell2020], Theorem 4.17.** For an injective length encoding, the polynomial hash
-`m₁ k ^ ℓ' + ⋯ + m_{ℓ'} k` on `F^{<ℓ}` is `ℓ / |F|`-difference universal. -/
+/-- **[KatzLindell2020], Theorem 4.17 (locator not verified).** For an injective length encoding,
+the polynomial hash `m₁ k ^ ℓ' + ⋯ + m_{ℓ'} k` on `F^{<ℓ}` is `ℓ / |F|`-difference universal. -/
 theorem isDeltaUniversalHash_hash [Fintype F] {encodeLength : Fin ℓ → F}
     (hencode : Function.Injective encodeLength) :
     IsDeltaUniversalHash (PMF.uniformOfFintype F) (hash encodeLength) (ℓ / Fintype.card F) :=
@@ -265,13 +275,14 @@ theorem isDeltaUniversalHash_hash [Fintype F] {encodeLength : Fin ℓ → F}
       simp only [List.length_reverse, length_coefficients, h2])
     (fun m => by rw [List.length_reverse, length_coefficients]; exact m.property)
 
-/-! ### Exercise 4.22(a) -/
+/-! ### Exercise 4.22(a) ([KatzLindell2020], locator not verified) -/
 
-/-- The polynomial of Exercise 4.22(a). -/
+/-- The polynomial of Exercise 4.22(a) ([KatzLindell2020], locator not verified). -/
 private noncomputable def fixedTopPoly (encodeLength : Fin ℓ → F) (m : Message F ℓ) : F[X] :=
   X ^ (ℓ - (m.val.length + 1)) * hashPoly encodeLength m
 
-/-- The lowest coefficient of the Exercise 4.22(a) polynomial sits at `ℓ - |m|`. -/
+/-- The lowest coefficient of the Exercise 4.22(a) (locator not verified) polynomial sits at
+`ℓ - |m|`. -/
 private theorem coeff_fixedTopPoly (encodeLength : Fin ℓ → F) (m : Message F ℓ) (j : ℕ)
     (hj : j ≤ ℓ - (m.val.length + 1)) : (fixedTopPoly encodeLength m).coeff j = 0 := by
   rw [fixedTopPoly, coeff_X_pow_mul']
@@ -309,8 +320,8 @@ private theorem fixedTopPoly_injective {encodeLength : Fin ℓ → F}
         (by rwa [fixedTopPoly, fixedTopPoly, ← hlen] at h))
   · exact absurd h.symm (fixedTopPoly_ne_of_lt hpos hgt)
 
-/-- **[KatzLindell2020], Exercise 4.22(a), positive part.** If the length encoding sends no
-positive length to zero, the layout `m₁ k ^ ℓ + ⋯ + m_{ℓ'} k ^ (ℓ - ℓ' + 1)` is
+/-- **[KatzLindell2020], Exercise 4.22(a), positive part (locator not verified).** If the length
+encoding sends no positive length to zero, the layout `m₁ k ^ ℓ + ⋯ + m_{ℓ'} k ^ (ℓ - ℓ' + 1)` is
 `ℓ / |F|`-difference universal. -/
 theorem isDeltaUniversalHash_fixedTopHash [Fintype F]
     {encodeLength : Fin ℓ → F} (hpos : ∀ d : Fin ℓ, d.val ≠ 0 → encodeLength d ≠ 0) :
@@ -335,10 +346,10 @@ private def emptyMessage (h : 1 < ℓ) : Message F ℓ := ⟨[], by simp only [L
 /-- A one-element message, available when `1 < ℓ`. -/
 private def singletonMessage (h : 1 < ℓ) (a : F) : Message F ℓ := ⟨[a], by simpa using h⟩
 
-/-- **[KatzLindell2020], Exercise 4.22(a), negative part.** If the length `1` is encoded as zero
-and `ℓ ≥ 2`, the messages `[]` and `[e 0]` collide under every key, so the layout is not
-`ε`-difference universal for any `ε < 1`; in particular not `ℓ / |F|`-difference universal when
-`ℓ < |F|`. -/
+/-- **[KatzLindell2020], Exercise 4.22(a), negative part (locator not verified).** If the length
+`1` is encoded as zero and `ℓ ≥ 2`, the messages `[]` and `[e 0]` collide under every key, so the
+layout is not `ε`-difference universal for any `ε < 1`; in particular not `ℓ / |F|`-difference
+universal when `ℓ < |F|`. -/
 theorem not_isDeltaUniversalHash_fixedTopHash [Fintype F] {encodeLength : Fin ℓ → F}
     (h1 : 1 < ℓ) (hzero : encodeLength ⟨1, h1⟩ = 0) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsDeltaUniversalHash (PMF.uniformOfFintype F) (fixedTopHash encodeLength) ε := by
@@ -351,11 +362,12 @@ theorem not_isDeltaUniversalHash_fixedTopHash [Fintype F] {encodeLength : Fin �
     hpow]
   ring
 
-/-! ### Exercise 4.22(b) -/
+/-! ### Exercise 4.22(b) ([KatzLindell2020], locator not verified) -/
 
-/-- **[KatzLindell2020], Exercise 4.22(b).** For `ℓ ≥ 2` and every length encoding, the layout
-`m₁ k ^ (ℓ' - 1) + ⋯ + m_{ℓ'}` sends `[]` and `[0]` to hashes whose difference is the
-key-independent constant `e 0 - e 1`, so it is not `ε`-difference universal for any `ε < 1`. -/
+/-- **[KatzLindell2020], Exercise 4.22(b) (locator not verified).** For `ℓ ≥ 2` and every length
+encoding, the layout `m₁ k ^ (ℓ' - 1) + ⋯ + m_{ℓ'}` sends `[]` and `[0]` to hashes whose difference
+is the key-independent constant `e 0 - e 1`, so it is not `ε`-difference universal for any
+`ε < 1`. -/
 theorem not_isDeltaUniversalHash_constantTermHash [Fintype F] (encodeLength : Fin ℓ → F)
     (h1 : 1 < ℓ) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsDeltaUniversalHash (PMF.uniformOfFintype F) (constantTermHash encodeLength) ε :=
@@ -364,9 +376,9 @@ theorem not_isDeltaUniversalHash_constantTermHash [Fintype F] (encodeLength : Fi
     (encodeLength ⟨0, by omega⟩ - encodeLength ⟨1, h1⟩)
     (fun k => by simp [constantTermHash, coefficients, emptyMessage, singletonMessage]) hε
 
-/-! ### Exercise 4.22(c) -/
+/-! ### Exercise 4.22(c) ([KatzLindell2020], locator not verified) -/
 
-/-- The polynomial of Exercise 4.22(c). -/
+/-- The polynomial of Exercise 4.22(c) ([KatzLindell2020], locator not verified). -/
 private noncomputable def ascendingHashPoly (encodeLength : Fin ℓ → F) (m : Message F ℓ) : F[X] :=
   ascendingPoly (coefficients encodeLength m)
 
@@ -375,7 +387,8 @@ private theorem ascendingHashPoly_eq (encodeLength : Fin ℓ → F) (m : Message
       ascendingPoly m.val + C (encodeLength ⟨m.val.length, m.property⟩) * X ^ (m.val.length + 1) :=
   ascendingPoly_append_singleton _ _
 
-/-- The top coefficient of the Exercise 4.22(c) polynomial is the length code. -/
+/-- The top coefficient of the Exercise 4.22(c) (locator not verified) polynomial is the length
+code. -/
 private theorem coeff_ascendingHashPoly_length (encodeLength : Fin ℓ → F) (m : Message F ℓ) :
     (ascendingHashPoly encodeLength m).coeff (m.val.length + 1) =
       encodeLength ⟨m.val.length, m.property⟩ := by
@@ -383,7 +396,7 @@ private theorem coeff_ascendingHashPoly_length (encodeLength : Fin ℓ → F) (m
   rw [ascendingHashPoly_eq, coeff_add, coeff_eq_zero_of_natDegree_lt (by omega), coeff_C_mul,
     coeff_X_pow_self, mul_one, zero_add]
 
-/-- The Exercise 4.22(c) polynomial has degree at most `|m| + 1`. -/
+/-- The Exercise 4.22(c) (locator not verified) polynomial has degree at most `|m| + 1`. -/
 private theorem coeff_ascendingHashPoly_of_lt (encodeLength : Fin ℓ → F) (m : Message F ℓ)
     {j : ℕ} (hj : m.val.length + 1 < j) : (ascendingHashPoly encodeLength m).coeff j = 0 := by
   have hdeg := natDegree_ascendingPoly_le (coefficients encodeLength m)
@@ -408,9 +421,9 @@ private theorem ascendingHashPoly_injective {encodeLength : Fin ℓ → F}
       (ascendingPoly_inj (by simp [length_coefficients, hlen]) h)
   · exact absurd h.symm (ascendingHashPoly_ne_of_lt hpos hgt)
 
-/-- **[KatzLindell2020], Exercise 4.22(c), positive part.** If the length encoding sends no
-positive length to zero, the layout `m₁ k + ⋯ + m_{ℓ'} k ^ ℓ'` is `ℓ / |F|`-difference
-universal. -/
+/-- **[KatzLindell2020], Exercise 4.22(c), positive part (locator not verified).** If the length
+encoding sends no positive length to zero, the layout `m₁ k + ⋯ + m_{ℓ'} k ^ ℓ'` is
+`ℓ / |F|`-difference universal. -/
 theorem isDeltaUniversalHash_ascendingHash [Fintype F]
     {encodeLength : Fin ℓ → F} (hpos : ∀ d : Fin ℓ, d.val ≠ 0 → encodeLength d ≠ 0) :
     IsDeltaUniversalHash (PMF.uniformOfFintype F) (ascendingHash encodeLength)
@@ -423,8 +436,8 @@ theorem isDeltaUniversalHash_ascendingHash [Fintype F]
       have h := natDegree_ascendingPoly_le (coefficients encodeLength m)
       exact (length_coefficients encodeLength m ▸ h).trans m.property
 
-/-- **[KatzLindell2020], Exercise 4.22(c), negative part.** If the length `1` is encoded as zero
-and `ℓ ≥ 2`, the messages `[]` and `[e 0]` collide under every key. -/
+/-- **[KatzLindell2020], Exercise 4.22(c), negative part (locator not verified).** If the length
+`1` is encoded as zero and `ℓ ≥ 2`, the messages `[]` and `[e 0]` collide under every key. -/
 theorem not_isDeltaUniversalHash_ascendingHash [Fintype F] {encodeLength : Fin ℓ → F}
     (h1 : 1 < ℓ) (hzero : encodeLength ⟨1, h1⟩ = 0) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsDeltaUniversalHash (PMF.uniformOfFintype F) (ascendingHash encodeLength) ε :=

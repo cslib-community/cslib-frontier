@@ -31,8 +31,8 @@ example : IsTotalSearch anyWordRel :=
 private def emptyRel (_ : List Bool) (w : List Bool) : Prop := w = []
 
 private theorem emptyRel_mem_TFNP : emptyRel ∈ TFNP encBits :=
-  ⟨⟨⟨0, fun _ w h => by simp [emptyRel] at h; simp [h]⟩, fun x => x.2.isEmpty, by fun_prop,
-    fun _ w => by simp [emptyRel]⟩, fun _ => ⟨[], rfl⟩⟩
+  ⟨mem_FNP.2 ⟨⟨0, fun _ w h => by simp [emptyRel] at h; simp [h]⟩, fun x => x.2.isEmpty,
+    by fun_prop, fun _ w => by simp [emptyRel]⟩, fun _ => ⟨[], rfl⟩⟩
 
 example : emptyRel ∈ TFSigma2P encBits :=
   TFNP_subset_TFSigma2P emptyRel_mem_TFNP
@@ -116,11 +116,27 @@ example : ¬RangeAvoidance idNotInstance [false] := by
 
 /-! ### Library-level membership and completeness checks -/
 
-example : IsTotalSearch RangeAvoidance := isTotalSearch_RangeAvoidance
 example : RangeAvoidance ∈ TFSigma2P encRangeAvoidance := RangeAvoidance_mem_TFSigma2P
 example : RangeAvoidance ∈ APEPP encRangeAvoidance := RangeAvoidance_mem_APEPP
 example : SearchComplete @APEPP encRangeAvoidance RangeAvoidance :=
   RangeAvoidance_searchComplete_APEPP
+
+/-- The relation from #11506: it always accepts the empty word, and accepts `[true]` exactly at
+the instances satisfying an arbitrary predicate `U`. -/
+private def emptyOr (U : ℕ → Prop) (a : ℕ) (w : List Bool) : Prop :=
+  w = [] ∨ (w = [true] ∧ U a)
+
+/-- `emptyOr U` search-reduces to `RangeAvoidance` by constant maps, whatever `U` is, so the
+reduction alone does not bound its complexity. -/
+private theorem emptyOr_searchReducible (U : ℕ → Prop) :
+    SearchReducible encUnary encRangeAvoidance (emptyOr U) RangeAvoidance :=
+  .of_isTotalSearch isTotalSearch_RangeAvoidance (f := fun _ => idNotInstance)
+    (g := fun _ => []) (.const _) (.const _) fun _ _ _ => .inl rfl
+
+/-- Hence `emptyOr U` belongs to `APEPP` exactly when it belongs to `TFΣ₂^P`: the ambient class
+in `APEPP` is what excludes it when `U` is undecidable. -/
+example (U : ℕ → Prop) : emptyOr U ∈ APEPP encUnary ↔ emptyOr U ∈ TFSigma2P encUnary :=
+  ⟨fun h => APEPP_subset_TFSigma2P h, fun h => ⟨h, emptyOr_searchReducible U⟩⟩
 
 /-! ### Uniform stretching-family compilation and `APEPP` characterization -/
 
@@ -131,7 +147,7 @@ private def appendFalse (p : ℕ × List Bool) : List Bool :=
   p.2 ++ [false]
 
 private theorem appendFalse_polytime :
-    ComputableInPolyTime appendFalse (encPair encUnary encBits) encBits :=
+    ComputableInPolyTime appendFalse (encProd encUnary encBits) encBits :=
   ComputableInPolyTime.bitsAppend (.snd encUnary encBits) (.const [false])
 
 private theorem succ_polytime :
@@ -188,10 +204,10 @@ example :
     ∃ (n m : RangeAvoidanceInstance → ℕ) (F : RangeAvoidanceInstance × List Bool → List Bool),
       ComputableInPolyTime n encRangeAvoidance encUnary ∧
       ComputableInPolyTime m encRangeAvoidance encUnary ∧
-      ComputableInPolyTime F (encPair encRangeAvoidance encBits) encBits ∧
+      ComputableInPolyTime F (encProd encRangeAvoidance encBits) encBits ∧
       (∀ a, n a < m a) ∧
       (∀ a u, u.length = n a → (F (a, u)).length = m a) ∧
       SearchReducible encRangeAvoidance encRangeAvoidance RangeAvoidance (avoidRel n m F) :=
-  mem_APEPP_iff_exists_uniformStretchingFamily.mp RangeAvoidance_mem_APEPP
+  (mem_APEPP_iff_exists_uniformStretchingFamily.mp RangeAvoidance_mem_APEPP).2
 
 end CslibFrontierTests.RangeAvoidance

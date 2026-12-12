@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 public import Mathlib.Algebra.Ring.Int.Parity
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -255,11 +256,8 @@ polynomial of total degree at most `#M * d₀`. -/
 theorem totalDegree_eval₂_monomialPoly_le [CommSemiring R] (f : R →+* MvPolynomial σ R)
     (q : ι → MvPolynomial σ R) {M : Finset ι} {d₀ : ℕ}
     (hq : ∀ v ∈ M, (q v).totalDegree ≤ d₀) :
-    ((monomialPoly R M).eval₂ f q).totalDegree ≤ #M * d₀ := by
-  rw [eval₂_monomialPoly]
-  refine (totalDegree_finsetProd M q).trans ?_
-  exact (sum_le_card_nsmul M (fun v => (q v).totalDegree) d₀ hq).trans
-    (by simp only [smul_eq_mul, le_rfl])
+    ((monomialPoly R M).eval₂ f q).totalDegree ≤ #M * d₀ :=
+  eval₂_monomialPoly f q M ▸ totalDegree_finsetProd_le_card_mul hq
 
 /-- Substituting polynomials `q v` of total degree at most `d₀` into `monomialSumPoly R 𝓜` of
 degree at most `k` produces a polynomial of total degree at most `k * d₀`. -/
@@ -270,10 +268,8 @@ theorem totalDegree_eval₂_monomialSumPoly_le [CommSemiring R] (f : R →+* MvP
     ((monomialSumPoly R 𝓜).eval₂ f q).totalDegree ≤ k * d₀ := by
   unfold monomialSumPoly
   rw [← coe_eval₂Hom, map_sum]
-  refine (totalDegree_finsetSum 𝓜 _).trans (Finset.sup_le fun M hM => ?_)
-  rw [coe_eval₂Hom]
-  exact (totalDegree_eval₂_monomialPoly_le f q (hq M hM)).trans
-    (Nat.mul_le_mul_right d₀ (hk M hM))
+  exact totalDegree_finsetSum_le fun M hM =>
+    (totalDegree_eval₂_monomialPoly_le f q (hq M hM)).trans (Nat.mul_le_mul_right d₀ (hk M hM))
 
 /-! ### 3. Truncated parity-factor degree bound (eq. 5.5) and count recovery (eq. 5.4) -/
 

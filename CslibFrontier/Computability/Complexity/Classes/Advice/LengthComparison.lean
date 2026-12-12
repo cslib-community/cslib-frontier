@@ -76,7 +76,7 @@ private def decodePattern (p : List Bool × List Bool) : Bool :=
   if p.1.isEmpty then false else if p.1.headD false then p.2.headD false else true
 
 private theorem computableInPolyTime_decodePattern :
-    ComputableInPolyTime decodePattern (encPair encBits encBits) encBool := by
+    ComputableInPolyTime decodePattern (encProd encBits encBits) encBool := by
   have he := ComputableInPolyTime.bitsIsEmpty
   have hh := (ListEncoding.headD (enc₁ := encBool) (enc := encBits) false).computableInPolyTime
   unfold decodePattern
@@ -99,7 +99,7 @@ theorem PWithAdvice_subset_of_lt {lower upper : ℕ → ℕ} (hlt : ∀ n, lower
     fun p => ((encNat (ofBits p.1)).reverse.tail.reverse, p.2)
   have hn : ComputableInPolyTime (fun w => encNat (ofBits w)) encBits encBits :=
     ComputableInPolyTime.bitsToNat.of_enc_eq (fun _ => rfl)
-  have ht : ComputableInPolyTime trim (encPair encBits encBits) (encPair encBits encBits) := by
+  have ht : ComputableInPolyTime trim (encProd encBits encBits) (encProd encBits encBits) := by
     dsimp only [trim]
     fun_prop
   have htrim (w : List Bool) (k : ℕ) :
@@ -142,7 +142,7 @@ theorem exists_nonmonotone_advice_bounds :
       L ∈ PWithAdvice lower ∧ L ∉ PWithAdvice (fun n => lower n + gap n) := by
   classical
   obtain ⟨predicates, hpredicates⟩ :=
-    (countable_P (encPair encBits encBits)).exists_eq_range ⟨∅, empty_mem_P⟩
+    (countable_P (encProd encBits encBits)).exists_eq_range ⟨∅, empty_mem_P⟩
   let observations : ℕ → Bool → Bool × Bool := fun j b =>
     (decide (([b], List.replicate (2 * j + 3) false) ∈ predicates j),
       decide (([b], List.replicate (2 * j + 3) true) ∈ predicates j))

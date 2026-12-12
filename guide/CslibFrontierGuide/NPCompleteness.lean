@@ -89,7 +89,7 @@ part of every statement: whether a problem is in {name}`P` can depend on it, as 
 numbers written in unary rather than binary.
 
 Encodings are built from a few combinators: {name}`encBool` and {name}`encNat` (binary) for
-atoms, {name}`encPair` and {name}`encList` for pairs and lists, and {name}`encBits` for bit
+atoms, {name}`encProd` and {name}`encList` for pairs and lists, and {name}`encBits` for bit
 strings, which encode themselves. Encodings are ordinary functions, so you can look at them:
 
 ```lean (name := encNatFive)
@@ -99,10 +99,10 @@ strings, which encode themselves. Encodings are ordinary functions, so you can l
 [true, false, true]
 ```
 
-```lean (name := encPairEx)
-#eval encPair encNat encBool (5, true)
+```lean (name := encProdEx)
+#eval encProd encNat encBool (5, true)
 ```
-```leanOutput encPairEx
+```leanOutput encProdEx
 [true, true, true, false, true, true, false, true]
 ```
 
@@ -112,7 +112,7 @@ variables numbered by natural numbers is {name}`SAT`, encoded by {name}`encCNF`:
 ```lean
 example : SAT = {φ : Cslib.Logic.PL.CNF ℕ | φ.Satisfiable} := rfl
 
-example : encCNF = encList (encList (encPair encNat encBool)) := rfl
+example : encCNF = encList (encList (encProd encNat encBool)) := rfl
 ```
 
 A graph is a list of vertices and a list of edges ({name}`Graph`), encoded by {name}`encGraph`.
@@ -134,7 +134,7 @@ You rarely build machines. Closure rules for the usual operations are registered
 
 ```lean
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2 + 1)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   fun_prop
 
 example : ComputableInPolyTime (fun l : List ℕ => l.map (· + 1))
@@ -148,12 +148,12 @@ certificates. Membership tests and their negations are certified too:
 
 ```lean
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.filter (· ≤ p.2))
-    (encPair (encList encNat) encNat) (encList encNat) := by
+    (encProd (encList encNat) encNat) (encList encNat) := by
   polytime
 
 example : ComputableInPolyTime
     (fun p : List ℕ × List ℕ => p.1.filter fun x => x ∉ p.2)
-    (encPair (encList encNat) (encList encNat)) (encList encNat) := by
+    (encProd (encList encNat) (encList encNat)) (encList encNat) := by
   polytime
 ```
 
@@ -172,24 +172,28 @@ example : {l : List ℕ | 0 ∈ l} ∈ P (encList encNat) :=
   ⟨fun l => decide (0 ∈ l), by polytime, fun l => by simp⟩
 ```
 
-{name}`NP` is defined by verifiers. A verifier `V : α × List Bool → Bool` reads an instance
-together with a certificate. {name}`IsVerifier` `enc p V A` says that `a ∈ A` exactly when some
-certificate of length `p.eval (enc a).length` makes `V` accept, so certificates are polynomially
-long in the encoded instance. A problem is in {name}`NP` when it has a verifier that is
-computable in polynomial time on the encoded pair ({name}`mem_NP`):
+{name}`NP` is defined by witness sets: a problem `A` is in {name}`NP` when it is the projection
+`Prod.fst '' W` of a set `W` of instance–witness pairs that is in {name}`P` and whose witnesses
+are polynomially short in the encoded instance ({name}`PolyBalanced`; see
+{name}`mem_NP_iff_polyBalanced`). In practice one supplies a verifier. A verifier
+`V : α × List Bool → Bool` reads an instance together with a certificate. A problem `A` is in
+{name}`NP` exactly when, for a polynomial `p` and a verifier `V` computable in polynomial time on
+the encoded pair, `a ∈ A` exactly when some certificate of length `p.eval (enc a).length` makes `V`
+accept ({name}`mem_NP`):
 
 ```lean
 example {α : Type} (enc : α ↪ List Bool) (A : Set α) :
     A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
-        IsVerifier enc p V A :=
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
+        ∀ a, a ∈ A ↔ ∃ w : List Bool,
+          w.length = p.eval (enc a).length ∧ V (a, w) = true :=
   mem_NP
 ```
 
 Certificates have exactly the prescribed length. When the natural certificate is shorter, pad it
-with `false` and use {name}`IsVerifier.of_padding`. Every problem in {name}`P` is in {name}`NP`,
-with a verifier that ignores its certificate ({name}`P_subset_NP`), and {name}`coNP` consists of
-the complements of problems in {name}`NP`.
+with `false` and use {name}`mem_iff_exists_certificate_of_padding`. Every problem in {name}`P` is
+in {name}`NP`, with a verifier that ignores its certificate ({name}`P_subset_NP`), and
+{name}`coNP` consists of the complements of problems in {name}`NP`.
 
 # Reductions
 %%%
@@ -201,7 +205,7 @@ from `encA` to `encB`, satisfies `a ∈ A ↔ f a ∈ B`. A reduction is built a
 cost and its correctness.
 
 ```lean
-example : PolyTimeReducible (encPair encNat encNat) encNat
+example : PolyTimeReducible (encProd encNat encNat) encNat
     {p : ℕ × ℕ | p.1 ≤ p.2} {0} :=
   ⟨fun p => p.1 - p.2, by fun_prop,
     fun p => by simp [Nat.sub_eq_zero_iff_le]⟩
@@ -528,8 +532,9 @@ problems that ask for a set of vertices with a pairwise property share this veri
 which leaves only the pairwise test to check:
 
 ```lean
-example : IsVerifier encCliqueInstance Polynomial.X
-    Clique.verifier Clique := by
+example : ∀ a, a ∈ Clique ↔ ∃ w : List Bool,
+    w.length = Polynomial.X.eval (encCliqueInstance a).length ∧
+      Clique.verifier (a, w) = true := by
   have h := Graph.isVerifier_verifySubset (rel := Graph.adjBool)
     (P := fun G u v => G.toSimpleGraph.Adj u v)
     (fun G u v _ => by rw [Graph.adjBool_eq_true_iff])
@@ -562,11 +567,11 @@ give membership in {name}`NP`:
 
 ```lean
 example : ComputableInPolyTime Clique.verifier
-    (encPair encCliqueInstance encBits) encBool := by
+    (encProd encCliqueInstance encBits) encBool := by
   fun_prop
 
 example : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
 ```
 
 ## The Reduction
@@ -621,6 +626,7 @@ example : NPComplete encCliqueInstance Clique :=
 ```
 
 A new problem follows the same outline. Define it with its encoding, give a verifier and prove
-{name}`IsVerifier`, certify the verifier, give a reduction map from a problem in the catalogue and
-prove it correct, certify the map, and combine. Put it in its own module under
+that it accepts a certificate of the prescribed length exactly for the members, certify the
+verifier, give a reduction map from a problem in the catalogue and prove it correct, certify the
+map, and combine. Put it in its own module under
 `CslibFrontier/Computability/Complexity/Problems/`, next to the problems it reduces from.

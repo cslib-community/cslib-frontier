@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -103,14 +104,14 @@ theorem length_formula (φ : CNF ℕ) :
 /-- Original clause records preserve their widths. -/
 theorem width_originalClauses {φ : CNF ℕ} {k : ℕ}
     (h : ∀ c ∈ φ, c.length ≤ k) (sites : List Point) :
-    ∀ c ∈ originalClauses φ sites, c.1.length ≤ k := by
+    ∀ c ∈ originalClauses φ sites, c.clause.length ≤ k := by
   intro c hc
   obtain ⟨⟨d, i⟩, hd, rfl⟩ := List.mem_map.mp hc
   simpa using h d (List.fst_mem_of_mem_zipIdx hd)
 
 /-- Every ordinary ring clause is binary. -/
 theorem width_ordinaryClauses (p : Point) :
-    ∀ c ∈ ordinaryClauses p, c.1.length = 2 := by
+    ∀ c ∈ ordinaryClauses p, c.clause.length = 2 := by
   intro c hc
   obtain ⟨⟨d, i⟩, hd, rfl⟩ := List.mem_map.mp hc
   simpa [Clause.relabel] using OrdinaryRing.formula_sizes.2 d
@@ -118,7 +119,7 @@ theorem width_ordinaryClauses (p : Point) :
 
 /-- Every crossover clause has width at most three. -/
 theorem width_crossingClauses (p : Point) :
-    ∀ c ∈ crossingClauses p, c.1.length ≤ 3 := by
+    ∀ c ∈ crossingClauses p, c.clause.length ≤ 3 := by
   intro c hc
   obtain ⟨⟨d, i⟩, hd, rfl⟩ := List.mem_map.mp hc
   simpa [Clause.relabel] using PairedCrossover.width_formula d
@@ -126,7 +127,7 @@ theorem width_crossingClauses (p : Point) :
 
 /-- Every seam clause is binary. -/
 theorem width_links (sites : List Point) (r : Route) :
-    ∀ c ∈ links sites r, c.1.length = 2 := by
+    ∀ c ∈ links sites r, c.clause.length = 2 := by
   intro c hc
   obtain ⟨e, _, rfl | rfl⟩ := mem_links.mp hc <;> rfl
 
@@ -152,7 +153,7 @@ theorem width_formula {φ : CNF ℕ} (h : ∀ c ∈ φ, c.length ≤ 3) :
   exact width_rawFormula h d hd
 
 private theorem original_literal_count (φ : CNF ℕ) (sites : List Point) :
-    ((originalClauses φ sites).map fun c => c.1.length).sum = φ.vars.length := by
+    ((originalClauses φ sites).map fun c => c.clause.length).sum = φ.vars.length := by
   rw [CNF.length_vars]
   simp only [originalClauses, List.map_map, Function.comp_def, List.length_map,
     List.length_zipIdx]
@@ -160,19 +161,18 @@ private theorem original_literal_count (φ : CNF ℕ) (sites : List Point) :
   rw [← List.map_map, List.zipIdx_map_fst]
 
 private theorem ordinary_literal_count (p : Point) :
-    ((ordinaryClauses p).map fun c => c.1.length).sum = 16 := by
+    ((ordinaryClauses p).map fun c => c.clause.length).sum = 16 := by
   simp only [ordinaryClauses, List.map_map, Function.comp_def, Clause.relabel, List.length_map]
   decide +kernel
 
 private theorem crossing_literal_count (p : Point) :
-    ((crossingClauses p).map fun c => c.1.length).sum = 162 := by
+    ((crossingClauses p).map fun c => c.clause.length).sum = 162 := by
   simp only [crossingClauses, List.map_map, Function.comp_def, Clause.relabel, List.length_map]
   decide +kernel
 
 private theorem links_literal_count (sites : List Point) (r : Route) :
-    ((links sites r).map fun c => c.1.length).sum = 4 * (r.length - 2) := by
-  rw [List.map_congr_left (width_links sites r)]
-  simp only [List.map_const', List.sum_replicate, smul_eq_mul, length_links]
+    ((links sites r).map fun c => c.clause.length).sum = 4 * (r.length - 2) := by
+  rw [List.sum_map_eq_length_mul (width_links sites r), Nat.cast_id, length_links]
   omega
 
 /-- Exact literal count, including repetitions and all ordinary ring ports. -/
@@ -181,7 +181,7 @@ theorem length_vars_rawFormula (φ : CNF ℕ) :
       162 * (crossingSites φ).length + 4 * PlanarCompile.linkCount φ := by
   rw [CNF.length_vars]
   simp only [rawFormula, List.map_map]
-  change ((placedClauses φ).map fun c => c.1.length).sum = _
+  change ((placedClauses φ).map fun c => c.clause.length).sum = _
   simp only [placedClauses, List.map_append, List.sum_append, List.sum_map_flatMap]
   simp_rw [original_literal_count, ordinary_literal_count, crossing_literal_count,
     links_literal_count]

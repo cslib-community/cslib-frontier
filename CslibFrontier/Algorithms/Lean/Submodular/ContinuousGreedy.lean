@@ -347,14 +347,8 @@ theorem one_sub_exp_neg_one_sub_mul_le_continuousGreedy {f : Finset ι → ℝ} 
     (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → (J : Set ι) ⊆ {i | i ∈ xs} → f J ≤ f O) :
     (1 - Real.exp (-1) - (((matroidRk M Finset.univ).choose 2 : ℕ) : ℝ) / (N : ℝ)) * f O ≤
       multilinearExt f (continuousGreedy f indep xs N) := by
-  have hNne : (N : ℝ) ≠ 0 := (Nat.cast_pos.mpr hN).ne'
-  have hfactor : (0 : ℝ) ≤ 1 - 1 / (N : ℝ) := Nat.one_sub_one_div_cast_nonneg N
-  have hexp : (1 - 1 / (N : ℝ)) ^ N ≤ Real.exp (-1) := by
-    calc (1 - 1 / (N : ℝ)) ^ N
-        ≤ (Real.exp (-(1 / (N : ℝ)))) ^ N :=
-          pow_le_pow_left₀ hfactor (Real.one_sub_le_exp_neg (1 / (N : ℝ))) N
-      _ = Real.exp ((N : ℝ) * (-(1 / (N : ℝ)))) := (Real.exp_natCast_mul N _).symm
-      _ = Real.exp (-1) := by congr 1; field_simp [hNne]
+  have hexp : (1 - 1 / (N : ℝ)) ^ N ≤ Real.exp (-1) :=
+    Real.one_sub_div_pow_le_exp_neg (by exact_mod_cast hN)
   have hO0 : 0 ≤ f O := nonneg_of_empty_nonneg_of_monotone hf0 hmono O
   have hcoef : 1 - Real.exp (-1) - (((matroidRk M Finset.univ).choose 2 : ℕ) : ℝ) / (N : ℝ) ≤
       1 - (1 - 1 / (N : ℝ)) ^ N - (((matroidRk M Finset.univ).choose 2 : ℕ) : ℝ) / (N : ℝ) := by

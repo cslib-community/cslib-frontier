@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of linear-size threshold circuits
@@ -68,53 +65,28 @@ private theorem treeStepCode_eq (h : ℕ) :
   rw [hz]
   simp only [treeStepCode, pow_succ, Nat.mul_two]
 
+@[local fun_prop]
 private theorem treeStepCode_polyTime {α : Type} {enc : α ↪ List Bool}
     {p w : α → ℕ} {c : α → List (Op × List ℕ) × List ℕ}
     (hp : ComputableInPolyTime p enc encUnary)
     (hw : ComputableInPolyTime w enc encUnary)
     (hc : ComputableInPolyTime c enc encCode) :
     ComputableInPolyTime (fun a => treeStepCode (p a) (w a) (c a)) enc encCode := by
-  have hp' := unary_to_binary.comp hp
-  have hn : ComputableInPolyTime (fun a => p a + p a) enc encNat := by fun_prop
-  have hl : ComputableInPolyTime (fun a => ([], List.range (p a))) enc encCode := by
-    have h := unary_to_binary.map.comp (range.comp hp)
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      (const (encOut := encList encGate) []).prod h
-  have hr : ComputableInPolyTime
-      (fun a => ([], (List.range (p a)).map (fun i => p a + i))) enc encCode := by
-    have hi : ComputableInPolyTime (fun a : α × ℕ => p a.1 + a.2)
-        (encPair enc encUnary) encNat := by
-      have hleft := hp'.comp (fst enc encUnary)
-      have hright := unary_to_binary.comp (snd enc encUnary)
-      fun_prop
-    exact (const (encOut := encList encGate) []).prod (mapWithInput (range.comp hp) hi)
-  have hz : ComputableInPolyTime
-      (fun a => ([(Op.const false, [])], [p a + p a])) enc encCode := by fun_prop
-  exact computableInPolyTime_compCode hn (computableInPolyTime_carryLookahead.comp hw)
-    (computableInPolyTime_appendCode hn
-      (computableInPolyTime_appendCode hn
-        (computableInPolyTime_compCode hn hc hl)
-        (computableInPolyTime_compCode hn hc hr)) hz)
+  have _ := computableInPolyTime_carryLookahead
+  have _ : ComputableInPolyTime (fun a => List.range (p a)) enc (encList encNat) := by
+    simpa only [Function.comp_def, List.map_id'] using
+      mapWithInput (f := fun _ i => i) (encB := encNat) (range.comp hp) (by polytime)
+  polytime [treeStepCode]
 
 /-- Generate the power-of-two tree selected by an arbitrary unary input count. -/
 theorem computableInPolyTime_tree :
     ComputableInPolyTime (fun n => (tree (Nat.clog 2 (n + 1))).code) encUnary encCode := by
-  let stateEnc := encPair (encPair encUnary encUnary) encCode
+  let stateEnc := encProd (encProd encUnary encUnary) encCode
   let init : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ) := ((0, 1), ([], [0]))
   let next (state : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ)) :=
     ((state.1.1 + 1, state.1.2 + state.1.2),
       treeStepCode state.1.2 (state.1.1 + 1) state.2)
-  have hn : ComputableInPolyTime next stateEnc stateEnc := by
-    have hh := (fst (encPair encUnary encUnary) encCode).fst'
-    have hp := (fst (encPair encUnary encUnary) encCode).snd'
-    have hc := snd (encPair encUnary encUnary) encCode
-    have hw : ComputableInPolyTime
-        (fun a : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ) => a.1.1 + 1)
-        stateEnc encUnary := by fun_prop
-    have hp2 : ComputableInPolyTime
-        (fun a : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ) => a.1.2 + a.1.2)
-        stateEnc encUnary := by fun_prop
-    exact (hw.prod hp2).prod (treeStepCode_polyTime hp hw hc)
+  have hn : ComputableInPolyTime next stateEnc stateEnc := by polytime [next]
   have heq (i : ℕ) : next^[i] init = ((i, 2 ^ i), (tree i).code) := by
     induction i with
     | zero => rfl
@@ -139,9 +111,9 @@ theorem computableInPolyTime_tree :
           2 * (462 * (n + 1)) * (23 + 8 * (2 * (n + 1) + 462 * (n + 1))) + 1 +
             (n + 2) * (2 * (2 * (n + 1) + 462 * (n + 1)) + 1) :=
         (length_encCode_le (tree i)).trans (by gcongr)
-      change (encPair (encPair encUnary encUnary) encCode
+      change (encProd (encProd encUnary encUnary) encCode
         ((i, 2 ^ i), (tree i).code)).length ≤ _
-      rw [length_encPair, length_encPair]
+      rw [length_encProd, length_encProd]
       simp only [encUnary_apply, List.length_replicate]
       dsimp only [bound]
       ring_nf at hbound ⊢
@@ -160,16 +132,9 @@ private theorem pad_code (n m : ℕ) :
 /-- Generate padding from unary input and output counts. -/
 theorem computableInPolyTime_pad :
     ComputableInPolyTime (fun p : ℕ × ℕ => (pad p.1 p.2).code)
-      (encPair encUnary encUnary) encCode := by
-  have hwire : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => if p.2 < p.1.1 then p.2 else p.1.1)
-      (encPair (encPair encUnary encUnary) encUnary) encNat := by
-    have hn := unary_to_binary.comp ((fst (encPair encUnary encUnary) encUnary).fst')
-    have hi := unary_to_binary.comp (snd (encPair encUnary encUnary) encUnary)
-    fun_prop
-  simpa only [pad_code, Function.comp_def] using
-    (const (encOut := encList encGate) [(Op.const false, [])]).prod
-      (mapWithInput (range.comp (snd encUnary encUnary)) hwire)
+      (encProd encUnary encUnary) encCode := by
+  simp only [pad_code]
+  polytime
 
 end PopulationCount
 

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sloppy CCA: an ignored ciphertext bit breaks CCA security
@@ -46,8 +45,10 @@ queries equivalent to the challenge under a scheme-specific relation, is not for
   `Cslib.Crypto.Encryption.sloppyDecrypt_append_singleton`: the law of `E′`'s ciphertexts, and
   decryption ignoring the last bit.
 * `Cslib.Crypto.Encryption.sloppy_correct`: `E′` is correct when `E` is.
-* `Cslib.Crypto.Encryption.isPPT_sloppyAdversary`: the adversary is strict oracle PPT when its
-  challenge messages are polynomial-time.
+* `Cslib.Crypto.Encryption.isPPT_sloppyAdversary`,
+  `Cslib.Crypto.Encryption.isQueryBounded_sloppyAdversary`: the adversary is strict oracle PPT
+  when its challenge messages are polynomial-time, and makes `0` Phase 1 queries and at most `1`
+  Phase 2 query.
 * `Cslib.Crypto.Encryption.advantage_cca2GameOn_sloppyAdversary`: the adversary has 1CCA advantage
   exactly `1` against `E′` at every parameter where `E` is correct and the two challenge messages
   are distinct and admissible.
@@ -109,26 +110,32 @@ appended bit of a sloppy ciphertext, and target the encoding of `some (msg₁ n 
 def sloppyAdversary {Msg : Type} (encMsg : Msg ↪ List Bool) (msg₀ msg₁ : ℕ → List Bool → Msg) :
     CCA2AdversaryOf Msg :=
   maulAdversary msg₀ msg₁ (fun _ _ ct => ct.dropLast ++ [true])
-    (fun n pk => encOption encMsg (some (msg₁ n pk)))
+    (fun n pk => encSilentOption encMsg (some (msg₁ n pk)))
 
 /-- Replacing the last bit of the ciphertext by `true` is computable in polynomial time. -/
 private theorem computableInPolyTime_setLastTrue :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.dropLast ++ [true])
       encGuessInput encBits := by
-  have h : ComputableInPolyTime
+  simpa only [List.tail_reverse, List.reverse_cons, List.reverse_reverse] using
+    (by realize_ppt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (true :: p.2.2.reverse.tail).reverse)
-      encGuessInput encBits := by
-    fun_prop
-  simpa only [List.tail_reverse, List.reverse_cons, List.reverse_reverse] using h
+      encGuessInput encBits)
 
 /-- `sloppyAdversary` is strict oracle PPT when its challenge messages are computable in
 polynomial time. -/
 theorem isPPT_sloppyAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     {msg₀ msg₁ : ℕ → List Bool → Msg}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg) :
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg) :
     (sloppyAdversary encMsg msg₀ msg₁).IsPPT encMsg :=
   isPPT_maulAdversary hmsg₀ hmsg₁ computableInPolyTime_setLastTrue (by fun_prop)
+
+/-- The sloppy-decryption attacker `sloppyAdversary` makes `0` Phase 1 decryption queries and at
+most `1` Phase 2 decryption query. -/
+theorem isQueryBounded_sloppyAdversary {Msg : Type} (encMsg : Msg ↪ List Bool)
+    (msg₀ msg₁ : ℕ → List Bool → Msg) :
+    (sloppyAdversary encMsg msg₀ msg₁).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
+  isQueryBounded_maulAdversary msg₀ msg₁ _ _
 
 /-- The malleability conditions of `eval_cca2GameOn_maulAdversary` for the sloppy scheme: on every
 honest key pair and challenge ciphertext of world `bit`, replacing the last bit by `true` changes
@@ -145,8 +152,8 @@ private theorem sloppy_conditions {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hct : ct ∈ (ProbComp.eval (sloppyEncrypt encrypt n keys.1
       (if bit then msg₁ n keys.1 else msg₀ n keys.1))).support) :
     ct.dropLast ++ [true] ≠ ct ∧
-      (encOption encMsg (sloppyDecrypt decrypt n keys.2 (ct.dropLast ++ [true])) =
-        encOption encMsg (some (msg₁ n keys.1)) ↔ bit = true) := by
+      (encSilentOption encMsg (sloppyDecrypt decrypt n keys.2 (ct.dropLast ++ [true])) =
+        encSilentOption encMsg (some (msg₁ n keys.1)) ↔ bit = true) := by
   simp only [eval_sloppyEncrypt, PMF.support_map, Set.mem_image] at hct
   obtain ⟨c, hc, rfl⟩ := hct
   have hdec := hcorrect keys hkeys _ c hc
@@ -191,15 +198,15 @@ theorem not_indcca2On_sloppy {Msg : Type} {valid : ℕ → List Bool → Msg →
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Msg}
     {msg₀ msg₁ : ℕ → List Bool → Msg}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg)
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg)
     (hcorrect : ∀ n, (PKE.mk (keyGen n) (encrypt n) (decrypt n)).Correct)
     (hvalid : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       valid n keys.1 (msg₀ n keys.1) (msg₁ n keys.1) = true)
     (hne : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, msg₀ n keys.1 ≠ msg₁ n keys.1) :
     ¬ INDCCA2On valid encMsg encMsg keyGen (sloppyEncrypt encrypt) (sloppyDecrypt decrypt) :=
   not_indcca2On_of_maulAdversary (maul := fun _ _ ct => ct.dropLast ++ [true])
-    (target := fun n pk => encOption encMsg (some (msg₁ n pk))) hmsg₀ hmsg₁
+    (target := fun n pk => encSilentOption encMsg (some (msg₁ n pk))) hmsg₀ hmsg₁
     computableInPolyTime_setLastTrue (by fun_prop) hvalid fun n bit _ hkeys _ hct =>
       sloppy_conditions (hcorrect n) (hne n) bit hkeys hct
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
@@ -17,11 +18,9 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time random-target reduction witnesses for anonymous tokens
@@ -53,7 +52,7 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
   then rejects the entire claim list (`none`, mapping to `[]`, failing `Signature.oneMoreAccept`)
   if any decoded claim index satisfies `i ≥ N n`, with no modular wraparound or element filtering.
 * `reduceRedemptionsWord` preserves both `IsOraclePPT` (`isOraclePPT_reduceRedemptionsWord`) and
-  input-uniform query bounds (`withinWordQueries_reduceRedemptionsWord`), and matches
+  input-uniform query bounds (`withinAllQueries_reduceRedemptionsWord`), and matches
   `RandomTarget.reduceRedemptions` in exact `PMF` law inside `oneMoreWordGame`
   (`eval_oneMoreWordGame_reduceRedemptionsWord_eq`).
 
@@ -79,7 +78,6 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
   `Cslib.Crypto.AnonymousToken.oneMoreWordGame`,
   `Cslib.Crypto.AnonymousToken.WordOneMoreUnforgeable`: word-level extracted redemption and
   fixed-budget one-more games and the `novel` word-level one-more unforgeability premise.
-* `Cslib.Crypto.AnonymousToken.WithinWordQueries`: input-uniform signing-query bound predicate.
 
 ## Main results
 
@@ -95,9 +93,9 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
 
 ## Query-bounded transfer lemma
 
-* `Cslib.Crypto.AnonymousToken.withinWordQueries_reduceRedemptionsWord`,
+* `Cslib.Crypto.AnonymousToken.withinAllQueries_reduceRedemptionsWord`,
   `Cslib.Crypto.AnonymousToken.succWithin_extractedRedemptionWordGame_withinQueries`: query-only
-  transfer (`WithinWordQueries` bounds signing-oracle calls across inputs without bounding
+  transfer (`Game.WithinAllQueries` bounds signing-oracle calls across inputs without bounding
   computational runtime).
 -/
 
@@ -142,7 +140,7 @@ structure WordClaim where
   deriving DecidableEq
 
 /-- Encode a `WordClaim` (`index` with `encNat`, `preimage` with `encBits`; identical word layout
-to `encPair encNat encBits`). -/
+to `encProd encNat encBits`). -/
 enc_structure encWordClaim : WordClaim where
   index : encNat, preimage : encBits
 
@@ -162,9 +160,9 @@ structure WordTargetsInput where
   deriving DecidableEq
 
 /-- Encode a `WordTargetsInput` (`pk` with `encBits`, `targets` with `encList encBits`; identical
-word layout to `encPair encBits (encList encBits)`). -/
-enc_structure encWordTargetsInput : WordTargetsInput where
-  pk : encBits, targets : (encList encBits)
+word layout to `encProd encBits (encList encBits)`). -/
+dec_structure encWordTargetsInput wordTargetsInputDecoder : WordTargetsInput where
+  pk : Decoder.bits, targets : (Decoder.list Decoder.bits)
 
 attribute [fun_prop] encWordTargetsInput_pk_polyTime encWordTargetsInput_targets_polyTime
   encWordTargetsInput_mk_polyTime
@@ -174,11 +172,6 @@ end Encodings
 private def wordClaimDecoder : Decoder encWordClaim :=
   (Decoder.pair Decoder.nat Decoder.bits).map
     (fun p => ⟨p.1, p.2⟩) (fun c => (c.index, c.preimage)) (fun _ => rfl) (fun _ => rfl)
-
-/-- Total decoder for `encWordTargetsInput`. -/
-@[expose] def wordTargetsInputDecoder : Decoder encWordTargetsInput :=
-  (Decoder.pair Decoder.bits (Decoder.list Decoder.bits)).map
-    (fun p => ⟨p.1, p.2⟩) (fun x => (x.pk, x.targets)) (fun _ => rfl) (fun _ => rfl)
 
 private def wordClaimListRawDecoder : Decoder encWordClaimList :=
   Decoder.list wordClaimDecoder
@@ -264,12 +257,12 @@ theorem wordClaimListDecoder_eq_none_of_mem_ge {N : ℕ} {claims : List WordClai
 /-- A word-level extracted redemption adversary receives `(n, encWordTargetsInput ⟨pk, ys⟩)`,
 queries `Unit × List Bool` for bit-string signatures, and outputs unit-opening word tokens. -/
 abbrev WordRedemptionAdversary :=
-  ℕ → List Bool → WordOracleComp Unit (List (Token (List Bool) Unit (List Bool)))
+  ℕ → List Bool → FunctionOracleComp Unit (List (Token (List Bool) Unit (List Bool)))
 
 /-- A word-level chosen-target one-more adversary receives `(n, encWordTargetsInput ⟨pk, ys⟩)`,
 queries `Unit × List Bool` for bit-string signatures, and outputs an encoded `encWordClaimList`. -/
 abbrev WordOneMoreAdversary :=
-  ℕ → List Bool → WordOracleComp Unit (List Bool)
+  ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Convert a word-level redemption adversary to a typed adversary at security parameter `n` by
 processing every output token message through the total decoder `dec : Decoder encM` (so
@@ -363,24 +356,10 @@ theorem isOraclePPT_reduceRedemptionsWord {budget : ℕ → ℕ}
     (hbudget : ComputableInPolyTime (fun n => budget n + 1) encUnary encUnary)
     {slotWord : ℕ → List Bool → ℕ}
     (hslot : ComputableInPolyTime (fun p : ℕ × List Bool => slotWord p.1 p.2)
-      (encPair encUnary encBits) encNat)
+      (encProd encUnary encBits) encNat)
     {A : WordRedemptionAdversary} (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
     IsOraclePPT encBits (reduceRedemptionsWord budget slotWord A) := by
-  have henc : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × List (Token (List Bool) Unit (List Bool)) =>
-        encWordClaimList ((q.2.take (budget q.1.1 + 1)).map fun tok =>
-          (⟨slotWord q.1.1 tok.payload.message, tok.signature⟩ : WordClaim)))
-      (encPair (encPair encUnary encBits) (encRedemptionTokenList encBits)) encBits :=
-    (ComputableInPolyTime.of_eq (f := encWordClaimList) (encOut := encBits) fun _ => rfl).comp <|
-      ComputableInPolyTime.mapWithInput
-        (ComputableInPolyTime.listTakeWithInput
-          (ComputableInPolyTime.snd _ _)
-          (hbudget.comp (ComputableInPolyTime.fst _ _).fst'))
-        (by fun_prop)
-  have hon : IsOraclePPTOn (encPair encUnary encBits) encBits
-      (fun p => reduceRedemptionsWord budget slotWord A p.1 p.2) := by
-    simpa only [reduceRedemptionsWord] using hA.on.map_with henc
-  exact hon.isOraclePPT
+  realize_ppt [reduceRedemptionsWord]
 
 private theorem reduceRedemptionsWord_queryBound (budget : ℕ → ℕ) (slotWord : ℕ → List Bool → ℕ)
     (A : WordRedemptionAdversary) (n : ℕ) (input : List Bool) {queries : ℕ}
@@ -389,19 +368,11 @@ private theorem reduceRedemptionsWord_queryBound (budget : ℕ → ℕ) (slotWor
   simpa only [reduceRedemptionsWord, ProbOracleComp.IsQueryBounded,
     OracleComp.isCostBounded_map_iff] using h
 
-/-- Input-uniform signing-query admissibility for word adversaries: `adversary n input` makes at
-most `q` signing-oracle queries on every `input : List Bool`. Unlike `Game.WithinQueries` (which
-only constrains `input = []`) and unlike `IsOraclePPT`, this bounds signing-oracle calls across
-all `(pk, targets)` inputs without bounding computational runtime. -/
-@[expose] def WithinWordQueries {β : Type} (n q : ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp Unit β) : Prop :=
-  ∀ input : List Bool, (adversary n input).IsQueryBounded q
-
-/-- `reduceRedemptionsWord` preserves `WithinWordQueries` with the exact same query budget. -/
-theorem withinWordQueries_reduceRedemptionsWord (budget : ℕ → ℕ)
+/-- `reduceRedemptionsWord` preserves `Game.WithinAllQueries` with the exact same query budget. -/
+theorem withinAllQueries_reduceRedemptionsWord (budget : ℕ → ℕ)
     (slotWord : ℕ → List Bool → ℕ) (A : WordRedemptionAdversary)
-    {n q : ℕ} (h : WithinWordQueries n q A) :
-    WithinWordQueries n q (reduceRedemptionsWord budget slotWord A) :=
+    {n q : ℕ} (h : Game.WithinAllQueries n q A) :
+    Game.WithinAllQueries n q (reduceRedemptionsWord budget slotWord A) :=
   fun input => reduceRedemptionsWord_queryBound budget slotWord A n input (h input)
 
 /-! ### Exact `PMF` correspondence and security reductions -/
@@ -471,7 +442,7 @@ theorem extractedRedemptionWordGame_succProbability_le
     (hslot n) A] at hle
   simpa only [extractedRedemptionWordGame] using hle
 
-/-- Query-bounded transfer lemma (`Game.SuccWithin` over `WithinWordQueries`): any concrete
+/-- Query-bounded transfer lemma (`Game.SuccWithin` over `Game.WithinAllQueries`): any concrete
 `q`-query bound `ε n q` for `oneMoreWordGame` transfers to `extractedRedemptionWordGame` with
 loss `1`, error `0`, and identical signing-query budget `q`. This lemma bounds signing-oracle calls
 only (not computational runtime), unlike
@@ -487,15 +458,16 @@ theorem succWithin_extractedRedemptionWordGame_withinQueries
     (hslot : ∀ n w, slotWord n w = (slot n ((dec n).decode w)).val)
     {ε : ℕ → ℕ → NNReal}
     (hOneMore : Game.SuccWithin
-      (fun B n => ProbComp.eval (oneMoreWordGame S N targets budget B n)) WithinWordQueries ε) :
+      (fun B n => ProbComp.eval (oneMoreWordGame S N targets budget B n))
+      Game.WithinAllQueries ε) :
     Game.SuccWithin
       (fun A n => ProbComp.eval
         (extractedRedemptionWordGame S N targets Message encM dec slot budget A n))
-      WithinWordQueries ε := by
+      Game.WithinAllQueries ε := by
   have hred := Game.SuccWithin.of_reduction hOneMore
     (reduceRedemptionsWord budget slotWord)
     (fun _ q => q) (fun _ _ => 1) (fun _ _ => 0)
-    (fun _ _ _ hq => withinWordQueries_reduceRedemptionsWord budget slotWord _ hq)
+    (fun _ _ _ hq => withinAllQueries_reduceRedemptionsWord budget slotWord _ hq)
     (fun n _ A _ => by
       simpa only [one_mul, add_zero] using
         extractedRedemptionWordGame_succProbability_le S N targets Message encM dec slot budget
@@ -518,7 +490,7 @@ theorem negligible_extractedRedemptionWordGame_of_wordOneMoreUnforgeable
     (hOneMore : WordOneMoreUnforgeable S N targets budget)
     (hbudget : ComputableInPolyTime (fun n => budget n + 1) encUnary encUnary)
     (hslot : ComputableInPolyTime (fun p : ℕ × List Bool => slotWord p.1 p.2)
-      (encPair encUnary encBits) encNat)
+      (encProd encUnary encBits) encNat)
     (hslotEq : ∀ n w, slotWord n w = (slot n ((dec n).decode w)).val)
     (A : WordRedemptionAdversary) (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
     Negligible (fun n => Game.succProbability (ProbComp.eval

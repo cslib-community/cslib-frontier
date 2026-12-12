@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
+public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel.SelfHeal
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 
 /-!
-# Core and Pre-Tick Fast-Mode Invariants for `SuccinctWhpModel`
+# Core and Pre-Tick Fast-Mode Invariants for `SuccinctWhpModel.State`
 
 This module defines the intermediate fast-mode invariants (`CoreFastInv`, `PreOvermarsBucketInv`,
 `ValidEpochStagePreTick`) shared across `overmarsStep`, `fastDelete`, `fastInsert`, and
@@ -32,7 +32,7 @@ This module defines the intermediate fast-mode invariants (`CoreFastInv`, `PreOv
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidFastState.toCore`,
   `CoreFastInv.toValidFastState`, `OvermarsBucketInv.toPre`, `ValidEpochStage.toPreTick`:
   conversions between full and pre-step invariants.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.fpAt_lt`, `keyValAt_eq_of_fields`,
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.keyValAt_eq_of_fields`,
   `fpAt_eq_of_fields`, `rKeyAt_eq_of_fields`, `OvermarsBucketInv.of_eq_on`,
   `OvermarsBucketInv.of_eq_lt`: field-congruence helpers for `FastState`.
 -/
@@ -63,15 +63,15 @@ structure CoreFastInv (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
   locState_inactive : ∀ b loc, ¬(b < numBucketsWhp n_max ∧ loc < fs.bktCount b) →
     fs.locState b loc = 0
   active_item : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
-    let kv := fs.keyValAt c U n_max θ.1 b loc
+    let kv := fs.keyValAt c U n_max θ.bkt b loc
     kv < U ∧
-    feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) kv = b ∧
+    feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) kv = b ∧
     keyQuotient (bWhp n_max) kv = fs.quotArr (fs.physSlot n_max b loc) ∧
     fs.valArr (fs.physSlot n_max b loc) < V
   quot_inj : ∀ b < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b, ∀ l₂ < fs.bktCount b,
     fs.quotArr (fs.physSlot n_max b l₁) = fs.quotArr (fs.physSlot n_max b l₂) → l₁ = l₂
   dict_map : ∀ u : Fin U,
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let q := keyQuotient (bWhp n_max) u.val
     (dict u = none ↔ ∀ loc < fs.bktCount b, fs.quotArr (fs.physSlot n_max b loc) ≠ q) ∧
     (∀ v, dict u = some v ↔
@@ -214,6 +214,15 @@ scans the next `16` slots). -/
   else
     True
 
+/-- The reconstructed keys distinguish the occupied coordinates of a bucket. -/
+theorem CoreFastInv.injOn_keyValAt {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
+    {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
+    {b : ℕ} (hb : b < numBucketsWhp n_max) :
+    Set.InjOn (fs.keyValAt c U n_max θ.bkt b) (Set.Iio (fs.bktCount b)) := by
+  intro i hi j hj heq
+  exact hc.quot_inj b hb i hi j hj ((hc.active_item b hb i hi).2.2.1.symm.trans
+    (heq ▸ (hc.active_item b hb j hj).2.2.1))
+
 theorem ValidFastState.toCore {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hv : ValidFastState c U V n_max θ fs dict) :
     CoreFastInv c U V n_max θ fs dict :=
@@ -249,13 +258,6 @@ theorem ValidEpochStage.toPreTick {c U n_max : ℕ} {θ : SeedWhp c U n_max} {fs
   obtain ⟨⟨hc0, hi0⟩ | ⟨h16, hc_lt, hins⟩, hinj, hmap⟩ := hs hlt
   · exact ⟨Or.inl ⟨hc0, hi0⟩, hinj, hmap⟩
   · exact ⟨Or.inr ⟨h16, hc_lt.le, by omega⟩, hinj, hmap⟩
-
-theorem fpAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
-    (salt b loc : ℕ) : fs.fpAt c U n_max θ salt b loc < 2 ^ fpBitsWhp n_max := by
-  dsimp only [FastState.fpAt]
-  split_ifs with hs hu
-  · exact fpHash_lt c U n_max θ.2 ⟨salt, hs⟩ ⟨_, hu⟩
-  all_goals exact Nat.two_pow_pos _
 
 theorem keyValAt_eq_of_fields {c U n_max : ℕ} {θ₁ : BktSeed c U n_max} {fs₁ fs₂ : FastState}
     (hq : fs₁.quotArr = fs₂.quotArr) (hbp : fs₁.backPtr = fs₂.backPtr) :

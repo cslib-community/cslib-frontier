@@ -10,11 +10,10 @@ module
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.GameTheory.Bimatrix.Symmetric
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Single-polytope symmetric Lemke–Howson algorithm
@@ -161,16 +160,8 @@ theorem IsSymmetric.eq_zero_of_matP_mulVec_nonpos {G : BimatrixGame M M} (hG : G
     (hnn : ∀ i j, 0 ≤ G.A i j) (hcol : ∀ j, ∃ i, 0 < G.A i j)
     {v : M → ℝ} (hv : G.matP *ᵥ v ≤ 0) : v = 0 := by
   have hv_nn : ∀ j, 0 ≤ v j := fun j => by simpa [matP_mulVec] using hv (.inl j)
-  funext j
-  obtain ⟨i, hij⟩ := hcol j
-  have hle : (G.A *ᵥ v) i ≤ 0 := by
-    have h := hv (.inr i)
-    simpa [matP_mulVec, hG.vecMul_B_eq_mulVec_A] using h
-  have hsum0 : ∑ k : M, G.A i k * v k = 0 :=
-    le_antisymm hle (sum_nonneg fun k _ => mul_nonneg (hnn i k) (hv_nn k))
-  have hterm := (sum_eq_zero_iff_of_nonneg fun k _ => mul_nonneg (hnn i k) (hv_nn k)).1
-    hsum0 j (mem_univ j)
-  exact (mul_eq_zero.1 hterm).resolve_left hij.ne'
+  refine Matrix.eq_zero_of_mulVec_nonpos_of_nonneg hnn hcol hv_nn (fun i => ?_)
+  simpa [matP_mulVec, hG.vecMul_B_eq_mulVec_A] using hv (.inr i)
 
 /-! ### Strategy representation and bijection with symmetric Nash equilibria -/
 
@@ -261,13 +252,8 @@ theorem isVertex_of_symCompletelyLabeled {G : BimatrixGame M M}
     IsVertex G.matP (rhsP M M) z := by
   refine isVertex_of_card_tightRows hnd hrec hz ?_
   let T := tightRows G.matP (rhsP M M) z
-  have hsub : (univ : Finset M) ⊆ T.toLeft ∪ T.toRight := fun i _ => by
-    rw [mem_union, mem_toLeft, mem_toRight]
-    exact hcl i
-  calc Fintype.card M = #(univ : Finset M) := (card_univ).symm
-    _ ≤ #(T.toLeft ∪ T.toRight) := card_le_card hsub
-    _ ≤ #T.toLeft + #T.toRight := card_union_le _ _
-    _ = #T := card_toLeft_add_card_toRight
+  exact card_univ.symm.trans_le <| (card_le_card_add_card (t₁ := T.toLeft) (t₂ := T.toRight)
+    fun i _ => by rw [mem_toLeft, mem_toRight]; exact hcl i).trans_eq card_toLeft_add_card_toRight
 
 /-- **Exact set of completely represented vertices of `P`**: under nondegeneracy, nonnegativity,
 and no all-zero column, the completely represented vertices of `P` are precisely `{0}` together

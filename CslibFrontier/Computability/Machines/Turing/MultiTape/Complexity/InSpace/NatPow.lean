@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
 /-!
 # Binary natural powers with a runtime exponent
@@ -23,6 +24,8 @@ of the exponent. No unary charge for the base is introduced.
 * `Turing.MultiTapeTM.ComputableInSpace.natPow`: power with both arguments supplied at runtime.
 * `Turing.MultiTapeTM.ComputableInSpace.budget_natPow_variable`: compute a power within a
   caller's budget that covers this output-length bound.
+* `Turing.MultiTapeTM.ComputableInSpace.twoPowUnary`: `2 ^ n` in binary from `n` in unary, in
+  linear space.
 -/
 
 public section
@@ -37,8 +40,8 @@ private theorem iterate_powStep (a n : ℕ) : powStep^[n] (a, 1) = (a, a ^ n) :=
   | succ n ih => rw [Function.iterate_succ_apply', ih]; rfl
 
 private theorem powStep_inSpace :
-    ComputableInSpace powStep (encPair encNat encNat) (encPair encNat encNat)
-      fun q => (encPair encNat encNat q).length := by
+    ComputableInSpace powStep (encProd encNat encNat) (encProd encNat encNat)
+      fun q => (encProd encNat encNat q).length := by
   have hbase := fst encNat encNat
   have hacc := snd encNat encNat
   exact (budget_prod hbase (budget_natMul hacc hbase)).of_enc_eq fun _ => rfl
@@ -46,20 +49,20 @@ private theorem powStep_inSpace :
 /-- A runtime exponent is evaluated by repeated multiplication within the possible output
 length plus the binary counter length. The bound is valid also at base or exponent zero. -/
 theorem natPow :
-    ComputableInSpace (fun q : ℕ × ℕ => q.1 ^ q.2) (encPair encNat encNat) encNat
+    ComputableInSpace (fun q : ℕ × ℕ => q.1 ^ q.2) (encProd encNat encNat) encNat
       fun q => (q.2 + 1) * (encNat q.1).length + (encNat q.2).length + 1 := by
   let B (q : ℕ × ℕ) := (q.2 + 1) * (encNat q.1).length + (encNat q.2).length + 1
-  have hin : (fun q : ℕ × ℕ => (encPair encNat encNat q).length) ≼ B :=
+  have hin : (fun q : ℕ × ℕ => (encProd encNat encNat q).length) ≼ B :=
     .of_le_linear 2 0 fun q => by
       dsimp only [B]
-      rw [length_encPair]
+      rw [length_encProd]
       nlinarith
   have hbase := (fst encNat encNat).weaken hin
   have hn := (snd encNat encNat).weaken hin
   have hinit := budget_prod hbase (budget_const (encB := encNat) 1)
   have hstates (q : ℕ × ℕ) (j : ℕ) (hj : j ≤ q.2) :
-      (encPair encNat encNat (powStep^[j] (q.1, 1))).length ≤ 2 * B q := by
-    rw [iterate_powStep, length_encPair]
+      (encProd encNat encNat (powStep^[j] (q.1, 1))).length ≤ 2 * B q := by
+    rw [iterate_powStep, length_encProd]
     have hp := Nat.size_pow_le q.1 j
     have hmul := Nat.mul_le_mul_right q.1.size hj
     simp only [length_encNat_eq_size, B] at *
@@ -76,6 +79,13 @@ theorem budget_natPow_variable {α : Type} {encIn : α ↪ List Bool} {Bs : α �
     (hbound : (fun x => (n x + 1) * (encNat (a x)).length + (encNat (n x)).length + 1) ≼ Bs) :
     ComputableInSpace (fun x => a x ^ n x) encIn encNat Bs :=
   budget_comp natPow (budget_prod ha hn) hbound
+
+/-- Binary powers of two from unary exponents, in linear space, without an exponential unary
+intermediate. -/
+theorem twoPowUnary :
+    ComputableInSpace (fun n : ℕ => 2 ^ n) encUnary encNat fun n => (encUnary n).length := by
+  simpa only [encUnary_apply, List.length_replicate] using
+    (of_inO (ComputableInDegree.two_pow_length encUnary).inO_one)
 
 /-- Powers of a fixed base fit in any workspace budget that covers the exponent's value. -/
 theorem budget_natPow_constBase {α : Type} {enc : α ↪ List Bool} {S n : α → ℕ}

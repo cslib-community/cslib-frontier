@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.PrefixFrame
 public import CslibFrontier.DataStructure.Memory.Spec
 import Mathlib.Data.List.GetD
 
@@ -31,20 +32,20 @@ open Cslib.WordRAM Cslib.DataStructure
 
 /-- `s₁` extends `s₀`'s frontier monotonically while keeping every cell below `F` unchanged. -/
 @[expose] def PreservesBelow (F : ℕ) (s₀ s₁ : Memory.State) : Prop :=
-  F ≤ s₀.frontier ∧ s₀.frontier ≤ s₁.frontier ∧ ∀ a < F, s₁.mem a = s₀.mem a
+  PrefixFrame F s₀.frontier s₁.frontier s₀.mem s₁.mem
 
 theorem PreservesBelow.refl {F : ℕ} {s : Memory.State} (hF : F ≤ s.frontier) :
     PreservesBelow F s s :=
-  ⟨hF, le_rfl, fun _ _ => rfl⟩
+  PrefixFrame.refl hF
 
 theorem PreservesBelow.mono_bound {F₁ F₂ : ℕ} {s₀ s₁ : Memory.State}
     (h : PreservesBelow F₂ s₀ s₁) (hle : F₁ ≤ F₂) : PreservesBelow F₁ s₀ s₁ :=
-  ⟨hle.trans h.1, h.2.1, fun a ha => h.2.2 a (lt_of_lt_of_le ha hle)⟩
+  PrefixFrame.mono_bound h hle
 
 theorem PreservesBelow.trans {F : ℕ} {s₀ s₁ s₂ : Memory.State}
     (h₁ : PreservesBelow F s₀ s₁) (h₂ : PreservesBelow F s₁ s₂) :
     PreservesBelow F s₀ s₂ :=
-  ⟨h₁.1, h₁.2.1.trans h₂.2.1, fun a ha => (h₂.2.2 a ha).trans (h₁.2.2 a ha)⟩
+  PrefixFrame.trans h₁ h₂
 
 theorem preservesBelow_write {F a v : ℕ} {s : Memory.State}
     (hF : F ≤ a) (ha : a < s.frontier) :
@@ -66,7 +67,7 @@ prefix frame from the original state. -/
 theorem PreservesBelow.trans_frontier {F : ℕ} {s₀ s₁ s₂ : Memory.State}
     (h₁ : PreservesBelow F s₀ s₁) (h₂ : PreservesBelow s₁.frontier s₁ s₂) :
     PreservesBelow F s₀ s₂ :=
-  h₁.trans (h₂.mono_bound (h₁.1.trans h₁.2.1))
+  PrefixFrame.trans_frontier h₁ h₂
 
 /-- `xs` is stored contiguously starting at `base` within `s`'s allocated frontier. -/
 @[expose] def HoldsIn (base : ℕ) (xs : List ℕ) (s : Memory.State) : Prop :=

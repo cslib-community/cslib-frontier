@@ -45,18 +45,22 @@ A client without `module`, or using `import all` for that API, has broader acces
 establish usability for ordinary clients. Intentional internal, metaprogramming and axiom tests
 keep their documented access.
 
-For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. An instance in the library suffices. Add other tests only for a specific risk that neither the proof nor a library caller covers, or where another rule requires one.
+For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. A library instance or inline `private example` suffices; do not create a new 1-to-1 per-module test file for ordinary formalizations (see [What belongs in CslibFrontierTests](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
-After adding a library file, run `lake exe mk_all` to regenerate the aggregate. New tests belong in `CslibFrontierTests/` and are included by a Lake glob. At a local validation checkpoint:
+After adding a library file, run `lake exe mk_all` to regenerate the aggregate. Reserve new files under `CslibFrontierTests/` for permanent regression, automation, encoding, executable, assumption, or manual-example tests (and genuine standalone boundary or temporary public-API usability clients; built via a Lake glob). Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)). At a local validation checkpoint:
 
 ```bash
-scripts/check.sh --focused          # defer unchanged global Smoke/Axioms leaves to CI
+scripts/check.sh --focused          # defer unchanged global Axioms leaf to CI
 scripts/check.sh --quick --no-full-fallback
 ```
 
-Quick mode (`--quick` or `--focused`) compares against the merge base with local `origin/main` without fetching by default. It includes committed, staged, unstaged and untracked changes and builds affected modules and importing clients when supported (`--focused` defers unchanged `CslibFrontierTests.Smoke` and `CslibFrontierTests.Axioms` leaves to hosted CI so leaf edits do not build the full root aggregate). It runs source hygiene on the changed files and the encoding readability and projection chain ratchets on changed library modules, then the declaration linters on the affected library modules, so an argument that a change leaves unused in a client is reported before CI. A changed ratchet baseline (`scripts/encoding_readability_baseline.json` or `scripts/projection_chains_baseline.json`) runs its ratchet. A library aggregate whose only edit is the import lines `lake exe mk_all` adds for new modules keeps the quick plan, which then builds the aggregate's importing clients. With `--no-full-fallback` (implied by `--focused`), other non-Lean, unsupported or ambiguous changes, including deletions and renames, report the reason and exit with status 3: run focused checks for the changed files and use hosted CI for full validation. Omitting the flag retains the automatic full-check fallback. Quick success is development feedback, not full integration validation.
+Quick mode (`--quick` or `--focused`) compares against the merge base with local `origin/main` without fetching by default. It includes committed, staged, unstaged and untracked changes and builds affected modules and importing clients when supported (`--focused` defers the unchanged `CslibFrontierTests.Axioms` leaf to hosted CI so leaf edits do not build the full root aggregate). It runs source hygiene on the changed files and the encoding readability ratchet on changed library modules before building, then the declaration linters on the affected library modules and the Lean-native dead-code and projection chain ratchets after building, so an argument that a change leaves unused in a client is reported before CI. A changed ratchet baseline (`scripts/encoding_readability_baseline.json` before building or `scripts/projection_chains_baseline.json` after building) runs its ratchet. An edit to a declared `[[input_file]]` that a library `needs` keeps the quick plan: it rebuilds every module of that library and their importing clients, and the file itself is not a source for the hygiene checks. Any other `needs`, and a `.lean` file declared as an input file, fall back to the full check. A library aggregate whose only edit is the import lines `lake exe mk_all` adds for new modules keeps the quick plan, which then builds the aggregate's importing clients. With `--no-full-fallback` (implied by `--focused`), other non-Lean, unsupported or ambiguous changes, including deletions and renames, report the reason and exit with status 3: run focused checks for the changed files and use hosted CI for full validation. Omitting the flag retains the automatic full-check fallback. Quick success is development feedback, not full integration validation.
 
-Quick mode also runs the changed-file lints that read only sources: an `@[expose]` section with nothing to expose, and a new test file that only restates signatures. When building targets directly instead, run them with `python3 scripts/check_changed_files.py --source-only`; CI's changed-file step additionally checks module-doc names against build outputs.
+Quick mode also runs the changed-file source lints before building (`python3 scripts/check_changed_files.py --source-only`: an `@[expose]` section with nothing to expose and a new test file that only restates signatures) and the Lean-native dead-code and projection-chain checks after building (`python3 scripts/frontier_lint.py dead-code --base origin/main` and `python3 scripts/frontier_lint.py projections --base origin/main`). CI's changed-file step additionally checks module-doc names against build outputs.
+
+On a pull request, `lean-checks` also appends advisory notices for unused plain private imports and unused or proof-only `public import`s of pure-lemma `CslibFrontier.*` modules to `lean-advisory-notices`.
+Run `python3 scripts/frontier_lint.py dead-code --pure-imports --base origin/main` after building to reproduce this
+advisory. Check the affected modules and their callers when removing an import.
 
 Lean, dependency or build changes need the six Lean gates on the final revision, together with the other required CI checks:
 
@@ -69,7 +73,7 @@ lake exe lint-style
 lake exe checkInitImports
 ```
 
-`scripts/check.sh` restores available caches and runs every locally reproducible step from CI's parallel `source-checks` and `lean-checks` jobs, whose results feed the required `ci-checks` aggregator, with CI's commands: these gates (`lean-checks` and `full_check.py` build `CslibFrontierTests` inside the `lake build --wfail --iofail` step so test compilation overlaps with long-pole library modules; pull requests scope `lake lint` to affected library modules via `quick_check.py --lint-only` when within thresholds, while merge groups keep whole-library `lake lint`, and pull requests and merge groups skip Lean-fixture Python tooling unit tests on non-tooling diffs), the Python tooling tests, source hygiene, the encoding readability and projection chain ratchets, documentation pins, and the tidy statement ratchet, result registry and changed-file lints that read the build outputs. [`scripts/full_check.py`](../../scripts/full_check.py) lists the steps and why the rest stay CI-only. After the Lean gates, it also re-elaborates built root-package sources whose outputs Lake restored from the shared local artifact cache without their warnings, including unchanged clients ([diagnosis](troubleshooting.md#diagnose-warnings-that-only-ci-reports)). A successful hosted run covering the final revision supplies this evidence without a duplicate local run. Required CI and merge-group checks still apply. Documentation-only changes need consistency, link and introduced Lean-example checks rather than a whole-library rebuild. Validation-tool changes also need direct checks of their changed behavior. [Validation policy](../../AGENTS.md#validation-sequence)
+`scripts/check.sh` restores available caches and runs every locally reproducible step from CI's parallel `source-checks` and `lean-checks` jobs, whose results feed the required `ci-checks` aggregator, with CI's commands: these gates (`lean-checks` and `full_check.py` build `CslibFrontierTests` inside the `lake build --wfail --iofail` step so test compilation overlaps with long-pole library modules; pull requests scope `lake lint` to affected library modules via `quick_check.py --lint-only` when within thresholds, merge groups and `main` pushes skip it, a daily workflow runs whole-library `lake lint` on `main`, and pull requests and merge groups skip Lean-fixture Python tooling unit tests on non-tooling diffs), the Python tooling tests, source hygiene, the encoding readability and projection chain ratchets, documentation pins, and the tidy statement ratchet, result registry and changed-file lints that read the build outputs. [`scripts/full_check.py`](../../scripts/full_check.py) lists the steps and why the rest stay CI-only. After the Lean gates, it also re-elaborates built root-package sources whose outputs Lake restored from the shared local artifact cache without their warnings, including unchanged clients ([diagnosis](troubleshooting.md#diagnose-warnings-that-only-ci-reports)). A successful hosted run covering the final revision supplies this evidence without a duplicate local run. Required CI and merge-group checks still apply. Documentation-only changes need consistency, link and introduced Lean-example checks rather than a whole-library rebuild. Validation-tool changes also need direct checks of their changed behavior. [Validation policy](../../AGENTS.md#validation-sequence)
 
 This split overlaps work rather than removing it. It adds another checkout and runner plus the aggregator's scheduling time, and saves only source-check time that would otherwise extend the slower Lean path. Treat measured wall-time improvements as run-specific rather than a fixed reduction.
 
@@ -104,7 +108,7 @@ The axiom audit checks allowed dependencies of declarations stored in imported C
 ## Make the handoff reviewable
 
 Before approval, inspect the CI **Parallel-definition**, **Duplicate-statement**,
-**Repeated-proof-block** and **High-fan-in module impact** notices for the reviewed revision.
+**Repeated-proof-block**, **Long-proof** and **High-fan-in module impact** notices for the reviewed revision.
 Follow the source links, compare both declarations or proof
 blocks, and record reuse, generalization or the concrete reason to retain both. Link existing
 resolutions instead of repeating them. Skipped or incomplete scans need an explicit coverage
@@ -121,6 +125,18 @@ the mathematics more natural to state, prove and apply. Demonstrate the benefit 
 preserve the mathematical claim and resource bounds, and complete the cleanup affecting the
 contribution before approval. Deferral requires the exceptional disposition described in
 [Improving library ergonomics](../../AGENTS.md#improving-library-ergonomics).
+
+For proactive improvement work, run a read-only triage pass over candidates from
+`python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30` (checking open PRs with
+`gh pr list --state open --limit 300 --json number,isDraft,title,files` and recent refactors with
+`git log -n 30 --grep='^refactor' --oneline -- <dir>` first so fleets do not collide or re-triage
+the same files). Group sibling declarations in the same file or directory, classify each candidate
+as substantial incidental length, essential length or API-blocked length, skip the essential and
+API-blocked proofs, and assign or start refactors only on those long for bad reasons
+([targeting long proofs](../../policy/workflow.md#targeting-long-proofs)). Fix the underlying cause
+and sibling proofs that share it, remove helpers and imports left unused, and report the diagnosis,
+before/after proof-body lines (`python3 scripts/proof_lengths.py --file-totals origin/main`),
+elaboration cost and what remains long.
 
 Write the PR for a contributor who has not followed the task. Introduce the setting, central
 idea and what the change enables, using the

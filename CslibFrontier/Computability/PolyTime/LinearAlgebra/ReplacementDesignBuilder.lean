@@ -11,12 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
@@ -69,6 +66,8 @@ scopes normalized to `List.replicate Q 0`; auxiliary tables cap at `min D_cap (r
   `Cslib.LinearAlgebra.computableInPolyTime_buildReplacementDesignData`,
   `Cslib.LinearAlgebra.computableInPolyTime_lookupReplacementRow`,
   `Cslib.LinearAlgebra.buildReplacementDesignData_spec`,
+  `Cslib.LinearAlgebra.groupMeasurementMatrices_getD_eq`,
+  `Cslib.LinearAlgebra.groupMeasurementMatrices_spec`,
   `Cslib.LinearAlgebra.exists_replacementDesign_of_buildReplacementDesignData`,
   `Cslib.LinearAlgebra.exists_replacementDesign_withNeutralScopesList`.
 
@@ -222,26 +221,22 @@ def finToScopeIncidence (n_free : ℕ) (scopes : List (List ℕ))
     ScopeIncidence (listScopeFamily n_free scopes) :=
   have hm := mem_scopeIncidencesList.mp (List.getElem_mem i.isLt)
   ⟨⟨((scopeIncidencesList n_free scopes)[i.val]'i.isLt).1, hm.1⟩,
-   ⟨⟨((scopeIncidencesList n_free scopes)[i.val]'i.isLt).2, hm.2.1⟩, by
+   ⟨((scopeIncidencesList n_free scopes)[i.val]'i.isLt).2, let ⟨_, hv, _⟩ := hm; hv⟩, by
     rw [mem_listScopeFamily]
-    simpa only [Fin.getElem_fin, List.getD_eq_getElem _ _ hm.1] using hm.2.2⟩⟩
+    simpa only [Fin.getElem_fin, List.getD_eq_getElem _ _ hm.1] using hm.2.2⟩
 
 theorem bijective_finToScopeIncidence (n_free : ℕ) (scopes : List (List ℕ)) :
     Function.Bijective (finToScopeIncidence n_free scopes) := by
   refine ⟨fun i j hij => Fin.ext (((nodup_scopeIncidencesList n_free scopes).getElem_inj_iff
       (hi := i.isLt) (hj := j.isLt)).mp
-      (Prod.ext (congrArg (·.1.val) hij) (congrArg (·.2.val.val) hij))),
-    fun ⟨f, ⟨v, hv⟩⟩ => ?_⟩
+      (Prod.ext (congrArg (·.factor.val) hij) (congrArg (·.var.val) hij))),
+    fun ⟨f, v, hv⟩ => ?_⟩
   have hmem : (f.val, v.val) ∈ scopeIncidencesList n_free scopes := by
     rw [mem_scopeIncidencesList, List.getD_eq_getElem _ _ f.isLt]
     exact ⟨f.isLt, v.isLt, mem_listScopeFamily.mp hv⟩
   obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hmem
-  refine ⟨⟨i, hi⟩, ?_⟩
-  have hf_eq : (finToScopeIncidence n_free scopes ⟨i, hi⟩).1 = f := Fin.ext (congrArg Prod.fst hget)
-  have hv_eq : (finToScopeIncidence n_free scopes ⟨i, hi⟩).2.val = v :=
-    Fin.ext (congrArg Prod.snd hget)
-  rcases hx : finToScopeIncidence n_free scopes ⟨i, hi⟩ with ⟨f', ⟨v', hv'⟩⟩
-  rw [hx] at hf_eq hv_eq; subst hf_eq hv_eq; rfl
+  exact ⟨⟨i, hi⟩, ScopeIncidence.ext (Fin.ext (congrArg Prod.fst hget))
+    (Fin.ext (congrArg Prod.snd hget))⟩
 
 /-- Canonical bijection `ScopeIncidence (listScopeFamily n_free scopes) ≃ Fin M`. -/
 noncomputable def scopeIncidenceEquivFin (n_free : ℕ) (scopes : List (List ℕ)) :
@@ -259,15 +254,13 @@ noncomputable def scopeIncidenceEquivFin (n_free : ℕ) (scopes : List (List ℕ
 @[simp] theorem getElem_scopeIncidencesList_equiv (n_free : ℕ) (scopes : List (List ℕ))
     (e : ScopeIncidence (listScopeFamily n_free scopes)) :
     (scopeIncidencesList n_free scopes)[(scopeIncidenceEquivFin n_free scopes e).val] =
-      ((scopeFactorOf (listScopeFamily n_free scopes) e).val,
-       (scopeVarOf (listScopeFamily n_free scopes) e).val) := by
+      (e.factor.val, e.var.val) := by
   have h := finToScopeIncidence_scopeIncidenceEquivFin n_free scopes e
-  exact Prod.ext (congrArg (·.1.val) h) (congrArg (·.2.val.val) h)
+  exact Prod.ext (congrArg (·.factor.val) h) (congrArg (·.var.val) h)
 theorem val_scopeIncidenceEquivFin_eq_idxOf (n_free : ℕ) (scopes : List (List ℕ))
     (e : ScopeIncidence (listScopeFamily n_free scopes)) :
-    (scopeIncidenceEquivFin n_free scopes e).val = (scopeIncidencesList n_free scopes).idxOf
-      ((scopeFactorOf (listScopeFamily n_free scopes) e).val,
-       (scopeVarOf (listScopeFamily n_free scopes) e).val) := by
+    (scopeIncidenceEquivFin n_free scopes e).val =
+      (scopeIncidencesList n_free scopes).idxOf (e.factor.val, e.var.val) := by
   rw [← getElem_scopeIncidencesList_equiv n_free scopes e]
   exact ((nodup_scopeIncidencesList n_free scopes).idxOf_getElem _ _).symm
 theorem length_scopeIncidencesList (n_free : ℕ) (scopes : List (List ℕ)) :
@@ -355,8 +348,8 @@ theorem incidenceLabelsList_eq_ofFn {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (scopes schedVar schedScope : List (List ℕ)) :
     incidenceLabelsList n_free Q r scopes schedVar schedScope =
       List.ofFn fun i : Fin (scopeIncidencesList n_free scopes).length =>
-        encodeAuxLabel (incidenceLabel (scopeVarOf (listScopeFamily n_free scopes))
-          (scopeFactorOf (listScopeFamily n_free scopes)) (varAssignOfList hr n_free Q schedVar)
+        encodeAuxLabel (incidenceLabel ScopeIncidence.var ScopeIncidence.factor
+          (varAssignOfList hr n_free Q schedVar)
           (factorAssignOfList hr n_free Q scopes schedScope)
           (finToScopeIncidence n_free scopes i)) := by
   refine List.ext_getElem (by simp only [length_incidenceLabelsList, List.length_ofFn])
@@ -364,7 +357,7 @@ theorem incidenceLabelsList_eq_ofFn {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
   rw [length_incidenceLabelsList] at hi
   have hp := mem_scopeIncidencesList.mp (List.getElem_mem hi)
   simp only [incidenceLabelsList, List.getElem_map, List.getElem_ofFn, encodeAuxLabel,
-    auxLabelToDigits, incidenceLabel, scopeVarOf, scopeFactorOf, finToScopeIncidence]
+    auxLabelToDigits, incidenceLabel, finToScopeIncidence]
   congr 1; ext : 1
   · refine List.ext_getElem ?_ fun t ht₁ _ => ?_
     · simp only [normalizeVarSchedules, List.getD_map_range _ [] hp.2.1,
@@ -385,7 +378,7 @@ def BalancedSchedule {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
   let a := varAssignOfList hr n_free Q schedVar
   let d := factorAssignOfList hr n_free Q scopes schedScope
   (∀ u : AuxLabel Q r,
-    occupancy (incidenceLabel (scopeVarOf scope) (scopeFactorOf scope) a d) u *
+    occupancy (incidenceLabel (ScopeIncidence.var (scope := scope)) ScopeIncidence.factor a d) u *
       r ^ (2 * Q) ≤ 2 * Fintype.card (ScopeIncidence scope)) ∧
   (∀ (t : Fin Q) (g : Fin r), occupancy (fun v => a v t) g * r ≤ 2 * n_free)
 
@@ -397,8 +390,8 @@ private theorem injective_encodeAuxLabel {Q r : ℕ} (hr : 1 ≤ r) :
 private theorem count_incidenceLabelsList_eq_occupancy {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (scopes schedVar schedScope : List (List ℕ)) (u : AuxLabel Q r) :
     (incidenceLabelsList n_free Q r scopes schedVar schedScope).count (encodeAuxLabel u) =
-      occupancy (incidenceLabel (scopeVarOf (listScopeFamily n_free scopes))
-        (scopeFactorOf (listScopeFamily n_free scopes)) (varAssignOfList hr n_free Q schedVar)
+      occupancy (incidenceLabel (ScopeIncidence.var (scope := listScopeFamily n_free scopes))
+        ScopeIncidence.factor (varAssignOfList hr n_free Q schedVar)
         (factorAssignOfList hr n_free Q scopes schedScope)) u := by
   rw [incidenceLabelsList_eq_ofFn hr, List.count_eq_countP, List.countP_ofFn, Finset.card_filter]
   unfold occupancy; rw [Fintype.card_subtype, Finset.card_filter,
@@ -447,7 +440,7 @@ theorem balancedSchedule_iff_exec {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
 /-- **Lemma 4.5 schedule existence on executable scope lists**: under Lemma 4.7's size hypotheses,
 there exist executable schedule lists `(schedVar, schedScope)` satisfying `BalancedSchedule`. -/
 theorem exists_balancedSchedule_of_scopes {n_free Q r b w : ℕ} (scopes : List (List ℕ))
-    (hn : 1 ≤ n_free) (hr : 1 ≤ r) (hQ : 1 ≤ Q) (hbw : 0 < b + w)
+    (hn : 1 ≤ n_free) (hr : 1 ≤ r) (hQ : 1 ≤ Q)
     (hb : ∀ v : Fin n_free, #{f : Fin scopes.length | v ∈ listScopeFamily n_free scopes f} ≤ b)
     (hw : ∀ f : Fin scopes.length, #(listScopeFamily n_free scopes f) ≤ w)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤
@@ -466,7 +459,7 @@ theorem exists_balancedSchedule_of_scopes {n_free Q r b w : ℕ} (scopes : List 
   have hgrp_c : 2 * Fintype.card (Fin Q) * Fintype.card (Fin r) ^ 2 ≤ Fintype.card (Fin n_free) :=
     by simpa only [Fintype.card_fin] using hgroupSize
   obtain ⟨a, d, hempty, hocc_inc, hocc_grp⟩ :=
-    exists_balanced_schedules_of_scopes scope hb hw hbw hinc_c hgrp_c ⟨0, hr⟩
+    exists_balanced_schedules_of_scopes scope hb hw hinc_c hgrp_c ⟨0, hr⟩
   let schedVar := List.ofFn fun v : Fin n_free => List.ofFn fun t : Fin Q => (a v t).val
   let schedScope := List.ofFn fun f : Fin scopes.length => List.ofFn fun t : Fin Q => (d f t).val
   have ha_eq : varAssignOfList hr n_free Q schedVar = a := by
@@ -540,9 +533,9 @@ abbrev encVarSets : List (List ℕ) ↪ List Bool :=
 
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignTuple`. -/
 def encReplacementDesignTuple : ReplacementDesignTuple ↪ List Bool :=
-  encPair (encPair (encList encVarSets) (encPair encSchedules (encList (encPair encNat encNat))))
-    (encPair (encPair encNat (encPair encCopyPlacements encIntTable))
-      (encPair (encList (encList encIntTable)) (encPair encIntBin (encList encIntTable))))
+  encProd (encProd (encList encVarSets) (encProd encSchedules (encList (encProd encNat encNat))))
+    (encProd (encProd encNat (encProd encCopyPlacements encIntTable))
+      (encProd (encList (encList encIntTable)) (encProd encIntBin (encList encIntTable))))
 
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignData`. -/
 def encReplacementDesignData : ReplacementDesignData ↪ List Bool :=
@@ -579,8 +572,7 @@ section PolyTime
 open ComputableInPolyTime
 variable {Input : Type} {encIn : Input ↪ List Bool}
 
-private theorem rdb_two_mul_unary :
-    ComputableInPolyTime (fun n : ℕ => 2 * n) encUnary encUnary := by fun_prop
+attribute [local fun_prop] computableInPolyTime_commonDenom_int binary_mod' binary_max'
 
 /-- Compositional plain polynomial-time certificate for `withNeutralScopesList`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesListWithInput
@@ -589,25 +581,24 @@ private theorem rdb_two_mul_unary :
     (hn : ComputableInPolyTime n_free encIn encUnary) :
     ComputableInPolyTime (fun x => withNeutralScopesList (scopes x) (n_free x))
       encIn encVarSets := by
-  exact listAppend' hscopes
-    (mapWithInput (range.comp hn) (cons' (unary_to_binary.comp (snd encIn encUnary)) (const [])))
+  polytime [withNeutralScopesList]
 
 /-- `withNeutralScopesList` is computable in polynomial time with `n_free` in `encUnary`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesList :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => withNeutralScopesList p.1 p.2)
-      (encPair encVarSets encUnary) encVarSets := by
+      (encProd encVarSets encUnary) encVarSets := by
   exact computableInPolyTime_withNeutralScopesListWithInput (fst _ _) (snd _ _)
 
+@[local fun_prop]
 private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → List ℕ}
     (hn : ComputableInPolyTime n_free encIn encUnary)
     (hs : ComputableInPolyTime s encIn (encList encNat)) :
     ComputableInPolyTime (fun x => canonicalScopeVars (n_free x) (s x))
       encIn (encList encNat) := by
   have hfilt : ComputableInPolyTime (fun x => canonicalScopeVars (n_free x) (s x))
-      encIn (encList encUnary) :=
-    filterWithInput (range.comp hn)
-      (decide_mem (hs.comp (fst encIn encUnary)) (unary_to_binary.comp (snd encIn encUnary)))
-  exact (mapWithInput hfilt (unary_to_binary.comp (snd encIn encUnary))).of_enc_eq fun x =>
+      encIn (encList encUnary) := by
+    polytime [canonicalScopeVars]
+  exact (mapWithInput hfilt (by polytime)).of_enc_eq fun x =>
     congrArg (encList encNat) (List.map_id' (canonicalScopeVars (n_free x) (s x))).symm
 
 @[fun_prop] theorem computableInPolyTime_scopeIncidencesList
@@ -615,12 +606,10 @@ private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → L
     (hn : ComputableInPolyTime n_free encIn encUnary)
     (hscopes : ComputableInPolyTime scopes encIn encVarSets) :
     ComputableInPolyTime (fun x => scopeIncidencesList (n_free x) (scopes x))
-      encIn (encList (encPair encNat encNat)) := by
-  exact flatMapWithInput (range.comp ((length_list (encList encNat)).comp hscopes)) <|
-    mapWithInput (rdb_canonicalScopeVars (hn.comp (fst encIn encUnary))
-      ((listGetD []).comp ((hscopes.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
-      ((unary_to_binary.comp ((snd encIn encUnary).comp (fst _ _))).prod (snd _ _))
+      encIn (encList (encProd encNat encNat)) := by
+  polytime [scopeIncidencesList]
 
+@[local fun_prop]
 private theorem rdb_normalizeScheduleWord
     {Q r : Input → ℕ} {w : Input → List ℕ}
     (hQ : ComputableInPolyTime Q encIn encUnary)
@@ -628,14 +617,7 @@ private theorem rdb_normalizeScheduleWord
     (hw : ComputableInPolyTime w encIn (encList encNat)) :
     ComputableInPolyTime (fun x => normalizeScheduleWord (Q x) (r x) (w x))
       encIn (encList encNat) := by
-  have hmax : ComputableInPolyTime (fun x => max (r x) 1) encIn encNat := by
-    refine ((decide_eq' hr (const 0)).ite' (const 1) hr).of_enc_eq fun x => congrArg encNat ?_
-    split_ifs with h
-    · rw [of_decide_eq_true h, Nat.zero_max]
-    · exact Nat.max_eq_left (Nat.pos_of_ne_zero (mt decide_eq_true h))
-  exact mapWithInput (range.comp hQ) (binary_mod.comp
-    (((listGetD 0).comp ((hw.comp (fst encIn encUnary)).prod (snd encIn encUnary))).prod
-      (hmax.comp (fst encIn encUnary))))
+  polytime [normalizeScheduleWord]
 
 @[fun_prop] theorem computableInPolyTime_normalizeVarSchedules
     {n_free Q r : Input → ℕ} {schedVar : Input → List (List ℕ)}
@@ -644,9 +626,7 @@ private theorem rdb_normalizeScheduleWord
     (hsched : ComputableInPolyTime schedVar encIn encSchedules) :
     ComputableInPolyTime (fun x => normalizeVarSchedules (n_free x) (Q x) (r x) (schedVar x))
       encIn encSchedules := by
-  exact mapWithInput (range.comp hn) <|
-    rdb_normalizeScheduleWord (hQ.comp (fst _ _)) (hr.comp (fst _ _))
-      ((listGetD []).comp ((hsched.comp (fst encIn encUnary)).prod (snd encIn encUnary)))
+  polytime [normalizeVarSchedules]
 
 @[fun_prop] theorem computableInPolyTime_normalizeScopeSchedules
     {n_free Q r : Input → ℕ} {scopes schedScope : Input → List (List ℕ)}
@@ -657,15 +637,7 @@ private theorem rdb_normalizeScheduleWord
     ComputableInPolyTime
       (fun x => normalizeScopeSchedules (n_free x) (Q x) (r x) (scopes x) (schedScope x))
       encIn encSchedules := by
-  have hempty := (listIsEmpty (encA := encNat)).comp
-    (rdb_canonicalScopeVars (hn.comp (fst encIn encUnary))
-      ((listGetD []).comp ((hscopes.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
-  have hrep := replicate (encA := encNat) (hQ.comp (fst encIn encUnary)) (const 0)
-  exact mapWithInput (range.comp ((length_list (encList encNat)).comp hscopes)) <|
-    hempty.ite' hrep
-      (rdb_normalizeScheduleWord (hQ.comp (fst encIn encUnary))
-        (hr.comp (fst encIn encUnary))
-        ((listGetD []).comp ((hsched.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
+  polytime [normalizeScopeSchedules]
 
 @[fun_prop] theorem computableInPolyTime_incidenceLabelsList
     {n_free Q r : Input → ℕ} {scopes schedVar schedScope : Input → List (List ℕ)}
@@ -680,12 +652,10 @@ private theorem rdb_normalizeScheduleWord
   have hvs := computableInPolyTime_normalizeVarSchedules hn hQ hr hschedVar
   have hfs := computableInPolyTime_normalizeScopeSchedules hn hQ hr hscopes hschedScope
   refine mapWithInput (computableInPolyTime_scopeIncidencesList hn hscopes) ?_
-  exact computableInPolyTime_encodeAuxDigits
-    (hr.comp (fst encIn (encPair encNat encNat)))
-    ((listGetD_binary [] (hvs.comp (fst encIn (encPair encNat encNat)))
-      ((snd encNat encNat).comp (snd _ _))).prod
-      (listGetD_binary [] (hfs.comp (fst encIn (encPair encNat encNat)))
-        ((fst encNat encNat).comp (snd _ _))))
+  have hp1 := fst encIn (encProd encNat encNat)
+  have := listGetD_binary (encA := encList encNat) [] (hvs.comp' hp1) (snd _ _).snd'
+  have := listGetD_binary (encA := encList encNat) [] (hfs.comp' hp1) (snd _ _).fst'
+  polytime
 
 private theorem computableInPolyTime_equivTuple :
     ComputableInPolyTime ReplacementDesignData.equivTuple
@@ -709,7 +679,7 @@ private theorem computableInPolyTime_equivTuple_symm :
   exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_incidences {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
-    ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encPair encNat encNat)) := by
+    ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encProd encNat encNat)) := by
   exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.snd'
 @[fun_prop] theorem computableInPolyTime_copyCount {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
@@ -755,54 +725,37 @@ private theorem computableInPolyTime_equivTuple_symm :
     ComputableInPolyTime
       (fun x => buildReplacementDesignData (n_free x) (D_cap x) (Q x) (r x) (A₀ x) (R x)
         (scopes x) (schedVar x) (schedScope x)) encIn encReplacementDesignData := by
-  let incsFn := fun x => scopeIncidencesList (n_free x) (scopes x)
-  let incVarsFn := fun x => (incsFn x).map Prod.snd
-  let labelsFn := fun x =>
-    incidenceLabelsList (n_free x) (Q x) (r x) (scopes x) (schedVar x) (schedScope x)
-  let plsFn := fun x => (fiberRanks (labelsFn x)).zip (labelsFn x)
   let measMatFn := fun x => pullbackMeasurementMatrix (n_free x)
-    ((2 * (incsFn x).length) / (r x ^ (2 * Q x))) (plsFn x) (incVarsFn x)
+    (2 * (scopeIncidencesList (n_free x) (scopes x)).length / (r x ^ (2 * Q x)))
+    ((fiberRanks (incidenceLabelsList (n_free x) (Q x) (r x) (scopes x) (schedVar x)
+      (schedScope x))).zip (incidenceLabelsList (n_free x) (Q x) (r x) (scopes x)
+      (schedVar x) (schedScope x)))
+    ((scopeIncidencesList (n_free x) (scopes x)).map Prod.snd)
     (auxMeasurementRowsBounded (D_cap x) (Q x) (r x) (A₀ x) (R x))
-  have hr_bin := unary_to_binary.comp hr
-  have hvs := computableInPolyTime_normalizeVarSchedules hn hQ hr_bin hschedVar
-  have hfs := computableInPolyTime_normalizeScopeSchedules hn hQ hr_bin hscopes hschedScope
-  have hincs := computableInPolyTime_scopeIncidencesList hn hscopes
-  have hincVars := (map (snd encNat encNat)).comp hincs
-  have hlabels :=
-    computableInPolyTime_incidenceLabelsList hn hQ hr_bin hscopes hschedVar hschedScope
-  have h2M_u := rdb_two_mul_unary.comp ((length_list (encPair encNat encNat)).comp hincs)
-  have hdiv_b := binary_div.comp ((unary_to_binary.comp h2M_u).prod
-    (binary_pow' hr_bin (rdb_two_mul_unary.comp hQ)))
-  have hh_unary := (binary_min_unary' h2M_u hdiv_b).of_enc_eq
-    fun _ => congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
-  have hh_bin := unary_to_binary.comp hh_unary
-  have hpls := (zip encNat encNat).comp
-    ((computableInPolyTime_fiberRanksWithInput hlabels).prod hlabels)
-  have hbMeas := computableInPolyTime_auxMeasurementRowsBounded hD hQ hr hA₀ hR
-  have hbRepl := computableInPolyTime_auxReplacementTableBounded hD hQ hr hA₀ hR
-  have hmeasMat :=
-    computableInPolyTime_pullbackMeasurementMatrixWithInput hn hh_unary hpls hincVars hbMeas
-  have hvGroups := mapWithInput
-    (f := fun x t => (List.range (r x)).map fun g =>
-      varGroupList (normalizeVarSchedules (n_free x) (Q x) (r x) (schedVar x)) t g)
-    (range.comp hQ) <|
-    mapWithInput (range.comp (hr.comp (fst encIn encUnary))) <|
-      computableInPolyTime_varGroupListWithInput (hvs.comp ((fst _ _).fst'))
-        (unary_to_binary.comp ((fst _ _).snd')) (unary_to_binary.comp (snd _ _))
-  have hgrpMeas := mapWithInput
-    (f := fun x gs => gs.map fun Vg => restrictGroupColumns Vg (measMatFn x)) hvGroups <|
-    mapWithInput (snd encIn (encList (encList encNat))) <|
-      computableInPolyTime_restrictGroupColumnsWithInput (snd _ _) (hmeasMat.comp ((fst _ _).fst'))
-  have hdenom := computableInPolyTime_commonDenom_int hQ hR
-  have hreplRows := mapWithInput
-    (f := fun x e => pullbackReplacementRow (n_free x) (R x) (plsFn x) (incVarsFn x) e
-      (auxReplacementTableBounded (D_cap x) (Q x) (r x) (A₀ x) (R x)))
-    (range.comp ((length_list (encPair encNat encNat)).comp hincs)) <|
-      computableInPolyTime_pullbackReplacementRowWithInput (hn.comp (fst _ _)) (hR.comp (fst _ _))
-        (hpls.comp (fst _ _)) (hincVars.comp (fst _ _)) (unary_to_binary.comp (snd _ _))
-        (hbRepl.comp (fst _ _))
-  have htuple := (hvGroups.prod (hfs.prod hincs)).prod
-    ((hh_bin.prod (hpls.prod hmeasMat)).prod (hgrpMeas.prod (hdenom.prod hreplRows)))
+  have hh_unary : ComputableInPolyTime
+      (fun x => 2 * (scopeIncidencesList (n_free x) (scopes x)).length / (r x ^ (2 * Q x)))
+      encIn encUnary :=
+    (binary_min_unary' (by polytime) (by polytime)).of_enc_eq
+      fun _ => congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
+  have hmeasMat : ComputableInPolyTime measMatFn encIn encIntTable := by
+    dsimp only [measMatFn]
+    polytime
+  have hgrpMeas : ComputableInPolyTime
+      (fun x => (List.range (Q x)).map fun t => (List.range (r x)).map fun g =>
+        restrictGroupColumns (varGroupList (normalizeVarSchedules (n_free x) (Q x) (r x)
+          (schedVar x)) t g) (measMatFn x))
+      encIn (encList (encList encIntTable)) :=
+    mapWithInput (range.comp hQ) <| mapWithInput (range.comp (hr.comp (fst encIn encUnary))) <|
+      computableInPolyTime_restrictGroupColumnsWithInput (by polytime)
+        (hmeasMat.comp' ((fst encIn encUnary).comp' (fst (encProd encIn encUnary) encUnary)))
+  have htuple : ComputableInPolyTime
+      (fun x => (buildReplacementDesignData (n_free x) (D_cap x) (Q x) (r x) (A₀ x) (R x)
+        (scopes x) (schedVar x) (schedScope x)).equivTuple)
+      encIn encReplacementDesignTuple := by
+    dsimp only [buildReplacementDesignData, ReplacementDesignData.equivTuple, Equiv.coe_fn_mk,
+      encReplacementDesignTuple]
+    simp only [List.map_map, Function.comp_def]
+    polytime
   exact (computableInPolyTime_equivTuple_symm.comp htuple).of_enc_eq fun _ =>
     congrArg encReplacementDesignData (Equiv.symm_apply_apply _ _).symm
 
@@ -813,11 +766,7 @@ private theorem computableInPolyTime_equivTuple_symm :
     (hf : ComputableInPolyTime f encIn encNat) (hv : ComputableInPolyTime v encIn encNat) :
     ComputableInPolyTime (fun x => (data x).lookupReplacementRow (f x) (v x))
       encIn encIntTable := by
-  have hincs := computableInPolyTime_incidences hdata
-  have hrows := computableInPolyTime_replacementRows hdata
-  unfold ReplacementDesignData.lookupReplacementRow
-  exact (listGetD []).comp (hrows.prod
-    ((idxOf (encPair encNat encNat)).comp (hincs.prod (hf.prod hv))))
+  polytime [ReplacementDesignData.lookupReplacementRow]
 
 end PolyTime
 
@@ -849,7 +798,7 @@ theorem fiberBound_of_balancedSchedule {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (scopes schedVar schedScope : List (List ℕ))
     (hbal : BalancedSchedule hr n_free Q scopes schedVar schedScope) :
     let scope := listScopeFamily n_free scopes
-    let u := incidenceLabel (scopeVarOf scope) (scopeFactorOf scope)
+    let u := incidenceLabel (ScopeIncidence.var (scope := scope)) ScopeIncidence.factor
       (varAssignOfList hr n_free Q schedVar) (factorAssignOfList hr n_free Q scopes schedScope)
     let M := (scopeIncidencesList n_free scopes).length
     ∀ y : AuxLabel Q r,
@@ -872,9 +821,8 @@ noncomputable def placeFinOfBalanced {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (hbal : BalancedSchedule hr n_free Q scopes schedVar schedScope) :
     let M := (scopeIncidencesList n_free scopes).length
     Fin M → Fin (2 * M / r ^ (2 * Q)) × AuxLabel Q r :=
-  let scope := listScopeFamily n_free scopes
   let uFin : Fin (scopeIncidencesList n_free scopes).length → AuxLabel Q r :=
-    fun i => incidenceLabel (scopeVarOf scope) (scopeFactorOf scope)
+    fun i => incidenceLabel ScopeIncidence.var ScopeIncidence.factor
       (varAssignOfList hr n_free Q schedVar) (factorAssignOfList hr n_free Q scopes schedScope)
       (finToScopeIncidence n_free scopes i)
   fun i => (fiberRankCopy uFin
@@ -901,8 +849,8 @@ noncomputable def constructedReplacementDesign {n_free Q r A₀ R b : ℕ} {τ :
       (fiberBound_of_balancedSchedule hr n_free Q scopes schedVar schedScope hbal)).comp
       (scopeIncidenceEquivFin n_free scopes).injective
   have hplace_snd : ∀ e : ScopeIncidence scope,
-      (place e).2 = (a (scopeVarOf scope e), d (scopeFactorOf scope e)) := fun e => by
-    dsimp only [place, placeFinOfBalanced, incidenceLabel, Function.comp_apply, a, d, scope]
+      (place e).2 = (a e.var, d e.factor) := fun e => by
+    dsimp only [place, placeFinOfBalanced, incidenceLabel, Function.comp_apply, a, d]
     rw [finToScopeIncidence_scopeIncidenceEquivFin]
   have hhD : h * r ^ (2 * Q) ≤ 2 * ∑ f : Fin scopes.length, #(scope f) := by
     rw [← length_scopeIncidencesList]; exact Nat.div_mul_le_self _ _
@@ -915,16 +863,16 @@ noncomputable def constructedReplacementDesign {n_free Q r A₀ R b : ℕ} {τ :
     total_measurement_rows_le :=
       card_allGroupMeasurementRows_le_two_mul_tau_mul_n hr hb_pos hτ hhD hM_le htail
     sum_abs_measurement_row_le :=
-      sum_abs_varMeasurementMatrix_le Q r A₀ R hinj_place (scopeVarOf scope)
-    natDegree_replacementRow_le := natDegree_varReplacementRow_le Q r A₀ R place (scopeVarOf scope)
-    eval_replacementRow_zero := eval_varReplacementRow_zero Q r A₀ R hinj_place (scopeVarOf scope)
+      sum_abs_varMeasurementMatrix_le Q r A₀ R hinj_place ScopeIncidence.var
+    natDegree_replacementRow_le := natDegree_varReplacementRow_le Q r A₀ R place ScopeIncidence.var
+    eval_replacementRow_zero := eval_varReplacementRow_zero Q r A₀ R hinj_place ScopeIncidence.var
     evalReplacementRow_nodePoint_eq_zero_of_kernel := fun e t g hg ξ hsupp hker =>
-      evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place (scopeVarOf scope) a
+      evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place ScopeIncidence.var a
         (fun e' => congrArg Prod.fst (hplace_snd e')) e t g
-        (by rwa [congrArg Prod.snd (hplace_snd e)]) ξ hsupp hker
-    map_replacementRowScaledInt := map_varReplacementRowScaledInt Q r A₀ R place (scopeVarOf scope)
+        (by change g ≠ (place e).2.2 t; rwa [congrArg Prod.snd (hplace_snd e)]) ξ hsupp hker
+    map_replacementRowScaledInt := map_varReplacementRowScaledInt Q r A₀ R place ScopeIncidence.var
     sum_coeffNorm1_replacementRowScaledInt_le :=
-      sum_coeffNorm1_varReplacementRowScaledInt_le hQ hinj_place (scopeVarOf scope) hI }
+      sum_coeffNorm1_varReplacementRowScaledInt_le hQ hinj_place ScopeIncidence.var hI }
 
 private theorem placements_eq_ofFn_placeFin {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (scopes schedVar schedScope : List (List ℕ))
@@ -959,10 +907,10 @@ private theorem placements_eq_ofFn_placeFin {r : ℕ} (hr : 1 ≤ r) (n_free Q :
 private theorem incVars_eq_ofFn (n_free : ℕ) (scopes : List (List ℕ)) :
     (scopeIncidencesList n_free scopes).map Prod.snd =
       List.ofFn fun i : Fin (scopeIncidencesList n_free scopes).length =>
-        (scopeVarOf (listScopeFamily n_free scopes) (finToScopeIncidence n_free scopes i)).val := by
+        (finToScopeIncidence n_free scopes i).var.val := by
   refine List.ext_getElem (by simp only [List.length_map, List.length_ofFn]) fun i hi _ => ?_
   rw [List.length_map] at hi
-  simp only [List.getElem_map, List.getElem_ofFn, scopeVarOf, finToScopeIncidence]
+  simp only [List.getElem_map, List.getElem_ofFn, finToScopeIncidence]
 
 /-- Refinement predicate relating `data : ReplacementDesignData` to
 `D : ReplacementDesign (listScopeFamily n_free scopes) Q r A₀ R τ`. It asserts that the copy count
@@ -990,13 +938,13 @@ def ReplacementDesignData.Refines {n_free Q r A₀ R : ℕ} {τ : ℚ}
   (∀ (f : Fin scopes.length) (t : Fin Q),
     (data.factorGroups.getD f.val []).getD t.val 0 = (D.factorAssign f t).val) ∧
   (∀ (e : ScopeIncidence scope),
-    let rowTable := data.lookupReplacementRow (scopeFactorOf scope e).val (scopeVarOf scope e).val
+    let rowTable := data.lookupReplacementRow e.factor.val e.var.val
     rowTable = data.replacementRows.getD (scopeIncidenceEquivFin n_free scopes e).val [] ∧
     Cslib.IsTableShape n_free R rowTable ∧
     ∀ i : Fin n_free, Polynomial.ofCoeffList (rowTable.getD i.val []) =
-      varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) e i) ∧
+      varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var e i) ∧
   (∀ ξ : Fin n_free → ℚ,
-    ((varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec ξ = 0 ↔
+    ((varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ = 0 ↔
       ∀ row ∈ data.measurementMatrix, (∑ i : Fin n_free, (row.getD i.val 0 : ℚ) * ξ i) = 0)) ∧
   (∀ (t : Fin Q) (g : Fin r) (ξ : Fin n_free → ℚ),
     (∀ i ∉ varGroup D.varAssign t g, ξ i = 0) →
@@ -1005,8 +953,75 @@ def ReplacementDesignData.Refines {n_free Q r A₀ R : ℕ} {τ : ℚ}
         (r_row.getD j 0 : ℚ) *
           (if h : ((data.varGroups.getD t.val []).getD g.val []).getD j 0 < n_free then
             ξ ⟨((data.varGroups.getD t.val []).getD g.val []).getD j 0, h⟩ else 0)) = 0) →
-    ∀ e : ScopeIncidence scope, g ≠ D.factorAssign (scopeFactorOf scope e) t →
-      evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e (nodePoint t) ξ = 0)
+    ∀ e : ScopeIncidence scope, g ≠ D.factorAssign e.factor t →
+      evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var e (nodePoint t) ξ = 0)
+
+/-- Each per-group measurement matrix entry `(t, g)` of `buildReplacementDesignData` restricts
+`data.measurementMatrix` to the columns of the corresponding variable group `(t, g)`. -/
+theorem groupMeasurementMatrices_getD_eq {n_free D_cap Q r A₀ R : ℕ}
+    (scopes schedVar schedScope : List (List ℕ)) (t : Fin Q) (g : Fin r) :
+    let data := buildReplacementDesignData n_free D_cap Q r A₀ R scopes schedVar schedScope
+    (data.groupMeasurementMatrices.getD t.val []).getD g.val [] =
+      restrictGroupColumns ((data.varGroups.getD t.val []).getD g.val [])
+        data.measurementMatrix := by
+  simp only [buildReplacementDesignData, List.map_map, List.getD_map_range _ [] t.isLt,
+    Function.comp_apply, List.getD_map_range _ [] g.isLt]
+
+/-- Shape and `ℓ₁`-norm bounds on the per-group restricted measurement matrices built by
+`buildReplacementDesignData`. -/
+theorem groupMeasurementMatrices_spec {n_free D_cap Q r A₀ R : ℕ}
+    (scopes schedVar schedScope : List (List ℕ)) (t : Fin Q) (g : Fin r) :
+    let data := buildReplacementDesignData n_free D_cap Q r A₀ R scopes schedVar schedScope
+    let Vg := (data.varGroups.getD t.val []).getD g.val []
+    let Ctg := (data.groupMeasurementMatrices.getD t.val []).getD g.val []
+    (∀ w ∈ Vg, w < n_free) ∧ Ctg.length = data.measurementMatrix.length ∧
+      ∀ row ∈ Ctg, row.length = Vg.length ∧ (row.map Int.natAbs).sum ≤ r ^ (2 * Q) := by
+  intro data Vg Ctg
+  have hr : 1 ≤ r := Nat.succ_le_of_lt (Nat.zero_le g.val |>.trans_lt g.isLt)
+  have hVg_eq : Vg = varGroupList (normalizeVarSchedules n_free Q r schedVar) t.val g.val := by
+    dsimp only [Vg, data, buildReplacementDesignData]
+    rw [List.getD_map_range _ [] t.isLt, List.getD_map_range _ [] g.isLt]
+  have hVg_lt : ∀ w ∈ Vg, w < n_free := fun w hw => by
+    rw [hVg_eq, mem_varGroupList] at hw
+    simpa only [length_normalizeVarSchedules] using hw.1
+  have hCtg_eq : Ctg = restrictGroupColumns Vg data.measurementMatrix :=
+    groupMeasurementMatrices_getD_eq scopes schedVar schedScope t g
+  refine ⟨hVg_lt, by rw [hCtg_eq, restrictGroupColumns, List.length_map], fun row hrow => ?_⟩
+  rw [hCtg_eq, restrictGroupColumns, List.mem_map] at hrow
+  obtain ⟨fullRow, hfull, rfl⟩ := hrow
+  refine ⟨List.length_map _,
+    (sum_natAbs_restrictGroupRow_le (hVg_eq ▸ nodup_varGroupList _ t.val g.val) fullRow).trans ?_⟩
+  dsimp only [data, buildReplacementDesignData] at hfull
+  rw [pullbackMeasurementMatrix, List.mem_flatMap] at hfull
+  obtain ⟨c, _, hfull_map⟩ := hfull
+  obtain ⟨auxRow, haux, rfl⟩ := List.mem_map.mp hfull_map
+  have haux_abs : ∀ z ∈ auxRow, |z| ≤ 1 := fun z hz =>
+    abs_mem_auxMeasurementRowsBounded_le_one haux hz
+  let labels := incidenceLabelsList n_free Q r scopes schedVar schedScope
+  have hpls_lt : ∀ p ∈ (fiberRanks labels).zip labels, p.2 < r ^ (2 * Q) := by
+    intro p hp
+    obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hp
+    have hl : idx < labels.length := by
+      simpa only [List.length_zip, length_fiberRanks, Nat.min_self] using hidx
+    have hmem : labels[idx] ∈ incidenceLabelsList n_free Q r scopes schedVar schedScope :=
+      List.getElem_mem hl
+    rw [List.getElem_zip]
+    rw [incidenceLabelsList_eq_ofFn hr] at hmem
+    obtain ⟨i, hi_eq⟩ := List.mem_ofFn.mp hmem
+    exact hi_eq ▸ encodeAuxLabel_lt _
+  set full := pullbackMeasurementRow n_free ((fiberRanks labels).zip labels)
+    ((scopeIncidencesList n_free scopes).map Prod.snd) c auxRow
+  have hlen_full : full.length = n_free := length_pullbackMeasurementRow ..
+  have hcast : ((full.map Int.natAbs).sum : ℤ) =
+      ∑ v ∈ Finset.range n_free, |full.getD v 0| := by
+    rw [← hlen_full, ← Fin.sum_univ_eq_sum_range (fun v => |full.getD v 0|), ← List.sum_ofFn,
+      Nat.cast_list_sum, List.map_map]
+    conv_lhs => rw [← List.ofFn_getElem (xs := full), List.map_ofFn]
+    refine congrArg (List.sum ∘ List.ofFn) (funext fun i => ?_)
+    simp only [Function.comp_apply, Int.natCast_natAbs, List.getD_eq_getElem _ 0 i.isLt]
+  exact Int.ofNat_le.mp (hcast.trans_le
+    (sum_abs_pullbackMeasurementRow_le_of_abs_le_one (nodup_zip_fiberRanks labels)
+      hpls_lt haux_abs c))
 
 /-- **Main Lemma 4.7 semantic specification (`buildReplacementDesignData_spec`)**:
 under Lemma 4.7's cap, interval, binomial-tail, and `BalancedSchedule` hypotheses,
@@ -1029,11 +1044,11 @@ theorem buildReplacementDesignData_spec {n_free D_cap Q r A₀ R b : ℕ} {τ : 
   have hinj_enc := injective_encodeAuxLabel (Q := Q) hr
   let plFin := placeFinOfBalanced hr n_free Q scopes schedVar schedScope hbal
   let varOfFin : Fin (scopeIncidencesList n_free scopes).length → Fin n_free :=
-    fun i => scopeVarOf scope (finToScopeIncidence n_free scopes i)
+    fun i => (finToScopeIncidence n_free scopes i).var
   let plsOf := List.ofFn fun k => ((plFin k).1.val, encodeAuxLabel (plFin k).2)
   let varsOf := List.ofFn fun k => (varOfFin k).val; have hinc_list := incVars_eq_ofFn n_free scopes
   have hpl_list := placements_eq_ofFn_placeFin hr n_free Q scopes schedVar schedScope hbal
-  have hvarOf_comp : scopeVarOf scope = varOfFin ∘ eqv := funext fun e => by
+  have hvarOf_comp : (ScopeIncidence.var (scope := scope)) = varOfFin ∘ eqv := funext fun e => by
     simp only [Function.comp_apply, varOfFin, eqv, finToScopeIncidence_scopeIncidenceEquivFin]
   have hbMeas_eq :=
     auxMeasurementRowsBounded_eq_auxMeasurementRows (r := r) (A₀ := A₀) (R := R) hD_cap
@@ -1055,10 +1070,10 @@ theorem buildReplacementDesignData_spec {n_free D_cap Q r A₀ R b : ℕ} {τ : 
     rw [← Fin.sum_univ_eq_sum_range]
     exact Finset.sum_congr rfl fun i _ => by simp only [xExec, i.isLt, ↓reduceDIte]
   have hker_iff : ∀ ξ : Fin n_free → ℚ,
-      (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec ξ = 0 ↔
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ = 0 ↔
         ∀ row ∈ data.measurementMatrix, (∑ i : Fin n_free, (row.getD i.val 0 : ℚ) * ξ i) = 0 := by
     intro ξ
-    have hmat_eq : varMeasurementMatrix Q r A₀ R ℚ (plFin ∘ eqv) (scopeVarOf scope) =
+    have hmat_eq : varMeasurementMatrix Q r A₀ R ℚ (plFin ∘ eqv) ScopeIncidence.var =
         varMeasurementMatrix Q r A₀ R ℚ plFin varOfFin := by
       ext p v
       rw [hvarOf_comp]
@@ -1088,7 +1103,7 @@ theorem buildReplacementDesignData_spec {n_free D_cap Q r A₀ R b : ℕ} {τ : 
         fun u _ => congrArg ((auxRow.getD (encodeAuxLabel u) 0 : ℚ) * ·)
           (copyEmbedExec_ofFn_eq_copyProj_copyEmbed plFin varOfFin hinj_enc ξ (xExec ξ)
             (fun v => by simp only [xExec, v.isLt, ↓reduceDIte]) c u).symm
-    change (varMeasurementMatrix Q r A₀ R ℚ (plFin ∘ eqv) (scopeVarOf scope)).mulVec ξ = 0 ↔ _
+    change (varMeasurementMatrix Q r A₀ R ℚ (plFin ∘ eqv) ScopeIncidence.var).mulVec ξ = 0 ↔ _
     rw [hmat_eq, varMeasurementMatrix_mulVec_eq_zero_iff, hmeas_def]
     simp only [measurementMatrix_mulVec_eq_zero_iff_auxMeasurementRows, pullbackMeasurementMatrix,
       List.mem_flatMap, List.mem_range, List.mem_map]
@@ -1103,8 +1118,7 @@ theorem buildReplacementDesignData_spec {n_free D_cap Q r A₀ R b : ℕ} {τ : 
   · dsimp only [data, D, buildReplacementDesignData, constructedReplacementDesign]
     exact (val_factorAssignOfList hr n_free Q scopes schedScope f t).symm
   · dsimp only [scope]
-    have hlkp : data.lookupReplacementRow (scopeFactorOf (listScopeFamily n_free scopes) e).val
-          (scopeVarOf (listScopeFamily n_free scopes) e).val =
+    have hlkp : data.lookupReplacementRow e.factor.val e.var.val =
         data.replacementRows.getD (eqv e).val [] := by
       dsimp only [ReplacementDesignData.lookupReplacementRow, data, buildReplacementDesignData, eqv]
       rw [← val_scopeIncidenceEquivFin_eq_idxOf n_free scopes e]
@@ -1127,17 +1141,16 @@ theorem buildReplacementDesignData_spec {n_free D_cap Q r A₀ R b : ℕ} {τ : 
     exact hvarOf_comp ▸ (varReplacementRowScaledInt_comp_equiv Q r A₀ R eqv plFin varOfFin e i).symm
   · let Vtg := varGroupList (normalizeVarSchedules n_free Q r schedVar) t.val g.val
     have hCtg_d : (data.groupMeasurementMatrices.getD t.val []).getD g.val [] =
-        restrictGroupColumns Vtg data.measurementMatrix := by
-      dsimp only [data, buildReplacementDesignData, Vtg]
-      rw [List.map_map, List.getD_map_range _ [] t.isLt, Function.comp_apply, List.map_map,
-        List.getD_map_range _ [] g.isLt, Function.comp_apply]
+        restrictGroupColumns Vtg data.measurementMatrix :=
+      (groupMeasurementMatrices_getD_eq scopes schedVar schedScope t g).trans
+        (congrArg (fun V => restrictGroupColumns V data.measurementMatrix) (hVtg_eq t g))
     rw [hVtg_eq t g, hCtg_d] at hker_ctg
     have hVtg_lt : ∀ v ∈ Vtg, v < n_free := fun v hv => by
       simpa only [length_normalizeVarSchedules] using (mem_varGroupList.mp hv).1
     have hsupp_exec : ∀ v < n_free, v ∉ Vtg → xExec ξ v = 0 := fun v hv hnot => by
       simp only [xExec, hv, ↓reduceDIte]
       exact hsupp ⟨v, hv⟩ fun hmem => hnot ((hVtg_mem t g ⟨v, hv⟩).mpr hmem)
-    have hmulVec : (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec ξ = 0 := by
+    have hmulVec : (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ = 0 := by
       rw [hker_iff]
       intro row hrow
       have hrow_len : row.length = n_free := by

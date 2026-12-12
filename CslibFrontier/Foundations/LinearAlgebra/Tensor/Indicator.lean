@@ -8,8 +8,8 @@ module
 -- upstream: candidate (Mathlib, bilinear complexity: 0-1 indicator tensors and rank counting)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Basic
-import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.LinearAlgebra.Basis.Basic
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.LinearIndependent.Defs
@@ -119,10 +119,7 @@ theorem card_rank_indicatorThreeTensor_le (K : Type*) [Field K]
     ∑ k : Fin r, MvPolynomial.X (Sum.inl (k, p.1)) *
       MvPolynomial.X (Sum.inr (Sum.inl (k, p.2.1))) *
       MvPolynomial.X (Sum.inr (Sum.inr (k, p.2.2)))
-  have hdeg_entry (p : P3) : (entryPoly p).totalDegree ≤ 3 :=
-    MvPolynomial.totalDegree_finsetSum_le fun k _ => by
-      grw [MvPolynomial.totalDegree_mul, MvPolynomial.totalDegree_mul]
-      simp [MvPolynomial.totalDegree_X]
+  have hdeg_entry (p : P3) : (entryPoly p).totalDegree ≤ 3 := by total_degree
   have hex_z (S : Good) : ∃ z : Idx → K, ∀ p : P3,
       MvPolynomial.eval z (entryPoly p) = if p ∈ S.val then 1 else 0 := by
     obtain ⟨α, β, γ, hres⟩ := (Finset.mem_filter.mp S.property).2
@@ -148,15 +145,8 @@ theorem card_rank_indicatorThreeTensor_le (K : Type*) [Field K]
       refine Finset.prod_eq_zero (Finset.mem_univ p₀) ?_
       by_cases hpS : p₀ ∈ S.val <;> simp_all [hz S' p₀]
   have hQ_deg (S : Good) : (Q S).totalDegree ≤ 3 * N := by
-    refine (MvPolynomial.totalDegree_finsetProd _ _).trans <|
-      (Finset.sum_le_card_nsmul _ _ 3 fun p _ => ?_).trans <| Nat.le_of_eq <| by
-        simp only [Finset.card_univ, Fintype.card_prod, smul_eq_mul, P3, N]; ring
-    split_ifs
-    · exact hdeg_entry p
-    · rw [sub_eq_add_neg, neg_eq_neg_one_mul, ← MvPolynomial.C_1, ← map_neg]
-      refine (MvPolynomial.totalDegree_add _ _).trans (max_le (by simp) ?_)
-      exact (MvPolynomial.totalDegree_mul _ _).trans
-        (by rw [MvPolynomial.totalDegree_C, zero_add]; exact hdeg_entry p)
+    total_degree
+    simp only [Finset.card_univ, Fintype.card_prod, P3, N, ← Nat.mul_assoc, Nat.mul_comm 3, le_rfl]
   -- the coefficients in the box `Idx → Fin (3 * N + 1)` determine a polynomial of degree `≤ 3 * N`
   let Box := Idx → Fin (3 * N + 1)
   let toFinsupp (g : Box) : Idx →₀ ℕ := Finsupp.equivFunOnFinite.symm fun j => (g j : ℕ)
@@ -168,9 +158,7 @@ theorem card_rank_indicatorThreeTensor_le (K : Type*) [Field K]
     rw [Fintype.linearIndependent_iff]
     intro c hc S₀
     set P_comb : MvPolynomial Idx K := ∑ S : Good, c S • Q S
-    have hP_deg : P_comb.totalDegree ≤ 3 * N :=
-      MvPolynomial.totalDegree_finsetSum_le fun S _ =>
-        (MvPolynomial.totalDegree_smul_le (c S) (Q S)).trans (hQ_deg S)
+    have hP_deg : P_comb.totalDegree ≤ 3 * N := by total_degree
     have hLP : L P_comb = 0 := by
       simpa [P_comb, map_sum, map_smul, Function.comp_def] using hc
     have hP_zero : P_comb = 0 := by

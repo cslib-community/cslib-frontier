@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.HashFamily
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.Algebra.Group.Equiv.Basic
@@ -42,10 +41,8 @@ theorem isDeltaUniversalHash_uniformOfFintype {X G : Type*} [Fintype X] [Decidab
   rw [← Probability.PMF.uniformOfFintype_update x, PMF.map_bind]
   simp only [id_eq, PMF.map_comp, Function.comp_def, Function.update_self,
     Function.update_of_ne hx.symm]
-  simp only [PMF.map]
-  rw [PMF.bind_comm]
-  exact (congrArg (PMF.bind _) (funext fun f : X → G =>
-    Probability.PMF.uniformOfFintype_map_sub_right (f x'))).trans (PMF.bind_const _ _)
+  exact (Probability.PMF.uniformOfFintype_bind_bind_sub_right (PMF.uniformOfFintype (X → G))
+    (fun f => f x') (fun a _ => PMF.pure a)).trans (by simp only [PMF.bind_const, PMF.bind_pure])
 
 /-- The negated uniform random function `f ↦ (fun x => -f x)` from a finite domain `X` into a
 finite additive group `G` is `|G|⁻¹`-almost-Δ-universal. -/

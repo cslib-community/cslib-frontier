@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Completeness of canonical total search problems
@@ -52,7 +50,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 theorem exists_uniformCircuitCodes {n m : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     ∃ code : α → CircuitCode, ComputableInPolyTime code enc encCode ∧
       ∀ a u, u.length = n a → evalCircuitOutputs (code a) u = F (a, u) := by
@@ -62,7 +60,7 @@ theorem exists_uniformCircuitCodes {n m : α → ℕ} {F : α × List Bool → L
 
 private theorem exists_endomorphismCodes {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hlen : PreservesWidth n F) :
     ∃ code : α → CircuitCode, ComputableInPolyTime code enc encCode ∧
       ∀ a u, u.length = n a → evalCircuitCode (n a) (code a) u = F (a, u) := by
@@ -74,7 +72,7 @@ private theorem exists_endomorphismCodes {n : α → ℕ} {F : α × List Bool �
 /-- A uniform polynomial-time pigeonhole family reduces to the canonical circuit problem. -/
 theorem pigeonRel_searchReducible_Pigeon {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hlen : PreservesWidth n F) : SearchReducible enc encPigeon (pigeonRel n F) Pigeon := by
   obtain ⟨code, hcode, hsem⟩ := exists_endomorphismCodes hn hF hlen
   apply SearchReducible.of_isTotalSearch isTotalSearch_Pigeon ((hn.prod hcode))
@@ -95,8 +93,8 @@ theorem pigeonRel_searchReducible_Pigeon {n : α → ℕ} {F : α × List Bool �
 theorem endOfLineRel_searchReducible_EndOfLine {n : α → ℕ}
     {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     SearchReducible enc encEndOfLine (endOfLineRel n P S) EndOfLine := by
   obtain ⟨cP, hcP, hPs⟩ := exists_endomorphismCodes hn hP hP_len
@@ -117,8 +115,8 @@ theorem endOfLineRel_searchReducible_EndOfLine {n : α → ℕ}
 /-- A uniform polynomial-time undirected parity family reduces to its circuit presentation. -/
 theorem leafRel_searchReducible_Leaf {n : α → ℕ} {N₁ N₂ : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hN₂ : ComputableInPolyTime N₂ (encPair enc encBits) encBits)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits)
     (hN₁_len : PreservesWidth n N₁) (hN₂_len : PreservesWidth n N₂) :
     SearchReducible enc encLeaf (leafRel n N₁ N₂) Leaf := by
   obtain ⟨c₁, hc₁, h₁⟩ := exists_endomorphismCodes hn hN₁ hN₁_len
@@ -142,21 +140,15 @@ theorem leafRel_searchReducible_Leaf {n : α → ℕ} {N₁ N₂ : α × List Bo
 
 private theorem exists_costCodes {n : α → ℕ} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hC : ComputableInPolyTime C (encPair enc encBits) encNat) :
+    (hC : ComputableInPolyTime C (encProd enc encBits) encNat) :
     ∃ code : α → CircuitCode, ComputableInPolyTime code enc encCode ∧
       ∀ a u, u.length = n a → binaryValue (evalCircuitOutputs (code a) u) = C (a, u) := by
   obtain ⟨m, hm, hbits⟩ := exists_length_bits_le hn hC
   have hword : ComputableInPolyTime
-      (fun p : α × List Bool => binaryWord (m p.1) (C p)) (encPair enc encBits) encBits := by
-    have hbits := (ComputableInPolyTime.of_eq (f := Nat.bits)
-      (encIn := encNat) (encOut := encBits) fun _ => rfl).comp hC
-    have hpadding := ComputableInPolyTime.unary_sub.comp
-      ((hm.comp (ComputableInPolyTime.fst enc encBits)).prod
-        (ComputableInPolyTime.length_bits.comp hbits))
-    simpa only [binaryWord, Function.comp_def] using
-      ComputableInPolyTime.bitsAppend
-        ((ComputableInPolyTime.bitsReplicate false).comp hpadding)
-        (ComputableInPolyTime.bitsReverse.comp hbits)
+      (fun p : α × List Bool => binaryWord (m p.1) (C p)) (encProd enc encBits) encBits := by
+    have _ : ComputableInPolyTime Nat.bits encNat encBits :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    polytime [binaryWord]
   have hword_len (a : α) (u : List Bool) (hu : u.length = n a) :
       (binaryWord (m a) (C (a, u))).length = m a := by
     have := hbits a u hu
@@ -172,8 +164,8 @@ Costs are encoded with leading zeros, so the comparison is unchanged. -/
 theorem localOptRel_searchReducible_LocalOpt {n : α → ℕ}
     {N : α × List Bool → List Bool} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN : ComputableInPolyTime N (encPair enc encBits) encBits)
-    (hC : ComputableInPolyTime C (encPair enc encBits) encNat)
+    (hN : ComputableInPolyTime N (encProd enc encBits) encBits)
+    (hC : ComputableInPolyTime C (encProd enc encBits) encNat)
     (hlen : PreservesWidth n N) : SearchReducible enc encLocalOpt (localOptRel n N C) LocalOpt := by
   obtain ⟨cN, hcN, hNs⟩ := exists_endomorphismCodes hn hN hlen
   obtain ⟨cC, hcC, hCs⟩ := exists_costCodes hn hC

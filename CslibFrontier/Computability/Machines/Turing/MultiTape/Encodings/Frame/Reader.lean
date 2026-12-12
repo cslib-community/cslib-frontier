@@ -21,8 +21,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Rea
 
 ## Main results
 
-* `Turing.MultiTapeTM.read_frameValueReader`: on `frame w ++ rest` it emits `w` and reads
-  `(frame w).length` symbols.
+* `Turing.MultiTapeTM.read_frameValueReader`: on `delimit w ++ rest` it emits `w` and reads
+  `(delimit w).length` symbols.
 -/
 
 public section
@@ -39,11 +39,11 @@ namespace Turing.MultiTapeTM
 
 /-- `frameValueReader` removes exactly one layer of standard framing. -/
 theorem read_frameValueReader (word rest : List Bool) :
-    frameValueReader.read false (frame word ++ rest) = (word, (frame word).length) := by
+    frameValueReader.read false (delimit word ++ rest) = (word, (delimit word).length) := by
   induction word with
   | nil => rfl
   | cons bit word ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
+    rw [delimit_cons, List.cons_append, List.cons_append,
       frameValueReader.read_cons_of_some (q' := true) _ rfl,
       frameValueReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [frameValueReader, Nat.add_assoc]

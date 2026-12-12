@@ -11,19 +11,13 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The simulator of half-gates garbling
@@ -71,7 +65,7 @@ public section
 
 namespace Cslib.Crypto.Garbling.HalfGates
 
-open Cslib.Circuits Probability
+open Cslib.Circuits Probability GateGadget
 
 /-! ### The simulated view -/
 
@@ -125,44 +119,11 @@ words of its input labels in order, and its decoding bits. -/
 
 /-! ### The simulator's coins -/
 
-/-- One more gate adds its AND bit to `andRank`. -/
-private theorem andRank_succ (f : ConventionalCircuit) (g : Fin f.q) :
-    andRank f (g + 1) = andRank f g + (f.G g true true).toNat := by
-  simp only [andRank]
-  rw [List.take_add_one, List.count_append, List.getElem?_ofFn]
-  simp only [g.isLt, dite_true, Option.toList_some]
-  cases f.G g true true <;> simp
-
-private theorem andRank_mono (f : ConventionalCircuit) {g g' : ℕ} (h : g ≤ g') :
-    andRank f g ≤ andRank f g' :=
-  (List.take_sublist_take_left h).count_le _
-
-/-- An AND gate comes before every later gate in `andRank`. -/
-private theorem andRank_lt (f : ConventionalCircuit) (g : Fin f.q) {g' : ℕ}
-    (hg : f.G g true true = true) (h : (g : ℕ) < g') : andRank f g < andRank f g' := by
-  have := andRank_mono f (show (g : ℕ) + 1 ≤ g' from h)
-  rw [andRank_succ, hg, Bool.toNat_true] at this
-  omega
-
-/-- `andRank` of all gates counts the AND gates. -/
-private theorem andRank_q (f : ConventionalCircuit) :
-    andRank f f.q = Fintype.card {g : Fin f.q // f.G g true true = true} := by
-  rw [andRank, List.take_of_length_le (by simp), BitString.count_true_ofFn,
-    BitString.weight_eq_card_subtype]
-
 /-- A slot of `toCircuit f` is an AND gate of `f`. -/
 private theorem op_toCircuit_eq_and_iff (f : XorAndCircuit) (g : Fin (toCircuit f).size) :
     op (toCircuit f) g = .and ↔ f.circuit.G (g.cast (size_toCircuit f)) true true = true := by
   rw [op_toCircuit, opOf]
   cases f.circuit.G (g.cast (size_toCircuit f)) true true <;> simp
-
-/-- The ciphertext slots of `toCircuit f` are two per AND gate of `f`. -/
-private theorem card_slot_toCircuit (f : XorAndCircuit) :
-    Fintype.card (Slot (toCircuit f)) = 2 * andRank f.circuit f.circuit.q := by
-  rw [Fintype.card_prod, Fintype.card_bool, andRank_q, mul_comm,
-    Fintype.card_congr (Equiv.subtypeEquiv (p := fun g => op (toCircuit f) g = .and)
-      (q := fun g : Fin f.circuit.q => f.circuit.G g true true = true)
-      (finCongr (size_toCircuit f)) (op_toCircuit_eq_and_iff f))]
 
 /-- The position of the label of a slot among the simulator's coins. -/
 private noncomputable def slotIndex (f : XorAndCircuit) (p : Slot (toCircuit f)) : ℕ :=
@@ -179,48 +140,6 @@ private noncomputable def simTable (k : ℕ) (f : XorAndCircuit) (coins : List B
     BitString (k + 1) × Bool :=
   labelOfWord k (BitString.listRow (k + 2) (slotIndex f p) coins)
 
-private theorem slotIndex_lt (f : XorAndCircuit) (p : Slot (toCircuit f)) :
-    slotIndex f p < f.circuit.n + 2 * andRank f.circuit f.circuit.q := by
-  have hg := (op_toCircuit_eq_and_iff f p.gate).mp p.1.property
-  have hlt := andRank_lt f.circuit (p.gate.cast (size_toCircuit f)) hg
-    (show (p.gate.cast (size_toCircuit f) : ℕ) < f.circuit.q from Fin.isLt _)
-  have hs := Bool.toNat_le p.2
-  simp only [Fin.val_cast] at hlt
-  simp only [slotIndex]
-  omega
-
-/-- The position of each input label and each slot's label among the simulator's coins. -/
-private noncomputable def simIndex (f : XorAndCircuit) :
-    Fin f.circuit.n ⊕ Slot (toCircuit f) → Fin (f.circuit.n + 2 * andRank f.circuit f.circuit.q)
-  | .inl i => ⟨i, by omega⟩
-  | .inr p => ⟨slotIndex f p, slotIndex_lt f p⟩
-
-private theorem simIndex_bijective (f : XorAndCircuit) : Function.Bijective (simIndex f) := by
-  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
-  · rintro (i | ⟨⟨g, hg⟩, s⟩) (i' | ⟨⟨g', hg'⟩, s'⟩) h <;>
-      simp only [simIndex, Fin.mk.injEq, slotIndex, Slot.gate] at h
-    · exact congrArg Sum.inl (Fin.ext h)
-    · omega
-    · omega
-    · have hs := Bool.toNat_le s
-      have hs' := Bool.toNat_le s'
-      have hrank : andRank f.circuit g = andRank f.circuit g' := by omega
-      have hss : s.toNat = s'.toNat := by omega
-      have hgg : g = g' := by
-        have key {a b : Fin (toCircuit f).size} (ha : op (toCircuit f) a = .and)
-            (hab : (a : ℕ) < b) : andRank f.circuit a < andRank f.circuit b := by
-          simpa only [Fin.val_cast] using andRank_lt f.circuit (a.cast (size_toCircuit f))
-            ((op_toCircuit_eq_and_iff f a).mp ha) hab
-        rcases lt_trichotomy (g : ℕ) g' with hlt | heq | hgt
-        · exact absurd hrank (key hg hlt).ne
-        · exact Fin.ext heq
-        · exact absurd hrank (key hg' hgt).ne'
-      subst hgg
-      have : s = s' := by cases s <;> cases s' <;> simp_all
-      subst this
-      rfl
-  · rw [Fintype.card_sum, Fintype.card_fin, card_slot_toCircuit, Fintype.card_fin]
-
 /-- **The simulator's coins are uniform labels.** The input labels and the table read from
 uniform coins are uniform and independent. -/
 private theorem uniformList_map_simCoins (k : ℕ) (f : XorAndCircuit) :
@@ -228,20 +147,26 @@ private theorem uniformList_map_simCoins (k : ℕ) (f : XorAndCircuit) :
         (fun coins => ((simInputLabels k coins : Fin f.circuit.n → _), simTable k f coins)) =
       PMF.uniformOfFintype ((Fin f.circuit.n → BitString (k + 1) × Bool) ×
         (Slot (toCircuit f) → BitString (k + 1) × Bool)) := by
-  let e := Equiv.ofBijective _ (simIndex_bijective f)
-  let E : (Fin f.circuit.n ⊕ Slot (toCircuit f) → BitString (k + 2)) ≃
-      (Fin f.circuit.n → BitString (k + 1) × Bool) ×
-        (Slot (toCircuit f) → BitString (k + 1) × Bool) :=
-    (Equiv.sumArrowEquivProdArrow _ _ _).trans (Equiv.prodCongr
-      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k))
-      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k)))
-  have h : (fun coins => ((simInputLabels k coins : Fin f.circuit.n → _), simTable k f coins)) =
-      (E : _ → _) ∘
-        fun coins i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) coins) := by
-    funext coins
-    rfl
-  rw [h, ← PMF.map_comp, simCoinLen, BitString.uniformList_map_listRow_equiv e (k + 2)]
-  exact PMF.uniformOfFintype_map_equiv E
+  let flags : List Bool := List.ofFn fun g : Fin f.circuit.q => f.circuit.G g true true
+  have hlen : flags.length = f.circuit.q := List.length_ofFn
+  let eG := PointPermute.subtypeFinFlagsEquiv flags _ true ((size_toCircuit f).trans hlen.symm)
+    fun g => (op_toCircuit_eq_and_iff f g).trans (by
+      simp only [flags, List.getElem_ofFn]
+      exact Eq.to_iff (congrArg (fun x => f.circuit.G x true true = true) (Fin.ext rfl)))
+  let eB : Bool ≃ Fin 2 :=
+    ⟨fun s => ⟨s.toNat, Bool.toNat_lt s⟩, fun i => decide (i.val = 1),
+      fun s => by cases s <;> rfl, fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl⟩
+  let eR : Slot (toCircuit f) ≃ {g : Fin flags.length // flags[g] = true} × Fin 2 :=
+    eG.prodCongr eB
+  have hcoins :
+      simCoinLen k f.circuit = (f.circuit.n + 2 * flags.count true) * (k + 2) := by
+    have htake :
+        (List.ofFn fun g : Fin f.circuit.q => f.circuit.G g true true).take f.circuit.q = flags :=
+      List.take_of_length_le (Nat.le_of_eq List.length_ofFn)
+    simp only [simCoinLen, andRank, htake]
+  rw [hcoins]
+  exact PointPermute.uniformList_map_rankedCoins flags true f.circuit.n 2 k
+    (Equiv.refl (Fin f.circuit.n)) eR
 
 /-! ### The simulated view is the typed simulator's -/
 
@@ -308,7 +233,6 @@ theorem eval_simWord (k : ℕ) (f : XorAndCircuit) (y : List Bool) :
     ProbComp.eval (simWord hash k y f) =
       (ProbComp.eval (simulate (toCircuit f) (CCR.atLevel hash k) (slotTweak _ k)
         (BitString.ofList f.circuit.m y))).map (viewWord k _) := by
-  have hsim := uniformList_map_simCoins k f
   have hview : simViewWord hash k y f.circuit =
       (fun p : (Fin f.circuit.n → BitString (k + 1) × Bool) ×
           (Slot (toCircuit f) → BitString (k + 1) × Bool) =>
@@ -316,13 +240,11 @@ theorem eval_simWord (k : ℕ) (f : XorAndCircuit) (y : List Bool) :
           (BitString.ofList f.circuit.m y) p.1 p.2)) ∘
         (fun coins => (simInputLabels k coins, simTable k f coins)) :=
     funext fun coins => simViewWord_eq hash k f y coins
-  change ProbComp.eval (do
-      let coins ← BitString.sampleList (simCoinLen k f.circuit)
-      return simViewWord hash k y f.circuit coins) = _
-  simp only [simulate, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_uniform, BitString.eval_sampleList]
-  rw [hview, ← PMF.map_comp, hsim, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [simWord, simulate, bind_pure_comp, pmf_norm, ProbComp.eval_uniform,
+    BitString.eval_sampleList]
+  rw [hview, ← PMF.map_comp, uniformList_map_simCoins,
+    ← Cslib.Probability.PMF.uniformOfFintype_prod]
+  simp only [pmf_norm]
 
 /-- **Simulated views decode to the output.** For every XOR–AND circuit `f`, every output `y` of
 `m` bits and all coins, decoding the evaluation of the simulated garbled input gives `y`. -/
@@ -381,12 +303,12 @@ private theorem simFn_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
           (fun g => (f.gateList.getD g (0, 0, [])).2.1)
           (fun g _ _ i => simRow k f.n coins ((f.gateList.getD g (0, 0, [])).2.2.getD 3 false)
             ((f.gateList.take g).countP fun gate => gate.2.2.getD 3 false) i)) := by
-  have hgate (g : Fin f.q) : f.gateList.getD g (0, 0, []) = (f.A g, f.B g,
-      [f.G g false false, f.G g false true, f.G g true false, f.G g true true]) := by
-    simp [ConventionalCircuit.gateList, List.getD_eq_getElem?_getD]
   rw [ConventionalCircuit.length_gateList, PointPermute.bodyWith_eq_ofFn f.A f.B
-    (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i) (fun g => by rw [hgate])
-    (fun g => by rw [hgate]) (fun g i => by rw [hgate, ← andRank_eq_gateList]; rfl)]
+    (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i)
+    (fun g => by rw [gateList_getD]) (fun g => by rw [gateList_getD])
+    (fun g i => by
+      rw [gateList_getD, ← andRank_eq_gateList]
+      rfl)]
   congr 2
   refine congrArg List.flatten (congrArg List.ofFn (funext fun g => ?_))
   simp only [simGateWord, simRow, List.ofFn_succ, List.ofFn_zero, List.flatten_cons,
@@ -397,48 +319,44 @@ private theorem simFn_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
 private theorem simViewWord_eq_data (hash : List Bool → List Bool → List Bool) (k : ℕ)
     (y : List Bool) (f : ConventionalCircuit) (coins : List Bool) :
     simViewWord hash k y f coins =
-      ⟨PointPermute.encFn ((k, f.n, f.m, f.gateList.length),
-          PointPermute.bodyWith f.n f.gateList.length 0
-            (fun g => (f.gateList.getD g (0, 0, [])).1)
-            (fun g => (f.gateList.getD g (0, 0, [])).2.1)
-            (fun g _ _ i => simRow k f.n coins ((f.gateList.getD g (0, 0, [])).2.2.getD 3 false)
-              ((f.gateList.take g).countP fun gate => gate.2.2.getD 3 false) i)),
-        ((List.range f.n).map fun i => BitString.listRow (k + 2) i coins).flatten,
-        (List.range f.m).map fun o =>
-          (evalWord hash (PointPermute.encFn ((k, f.n, f.m, f.gateList.length),
-            PointPermute.bodyWith f.n f.gateList.length 0
-              (fun g => (f.gateList.getD g (0, 0, [])).1)
-              (fun g => (f.gateList.getD g (0, 0, [])).2.1)
-              (fun g _ _ i => simRow k f.n coins ((f.gateList.getD g (0, 0, [])).2.2.getD 3 false)
-                ((f.gateList.take g).countP fun gate => gate.2.2.getD 3 false) i)))
-            ((List.range f.n).map fun i => BitString.listRow (k + 2) i coins).flatten).getD
-              (o * (k + 2) + (k + 1)) false ^^ y.getD o false⟩ := by
+      let F := PointPermute.encFn ((k, f.n, f.m, f.gateList.length),
+        PointPermute.bodyWith f.n f.gateList.length 0
+          (fun g => (f.gateList.getD g (0, 0, [])).1)
+          (fun g => (f.gateList.getD g (0, 0, [])).2.1)
+          (fun g _ _ i => simRow k f.n coins ((f.gateList.getD g (0, 0, [])).2.2.getD 3 false)
+            ((f.gateList.take g).countP fun gate => gate.2.2.getD 3 false) i))
+      let X := ((List.range f.n).map fun i => BitString.listRow (k + 2) i coins).flatten
+      ⟨F, X, (List.range f.m).map fun o =>
+        (evalWord hash F X).getD (o * (k + 2) + (k + 1)) false ^^ y.getD o false⟩ := by
   simp only [simViewWord, simFn_eq, List.map_range_eq_ofFn, colourWord,
     BitString.getD_listRow (show k + 1 < k + 2 by omega)]
 
-/-- The input `(1^k, y, f)` of the simulator. -/
-private abbrev encSimInput : (ℕ × List Bool × XorAndCircuit) ↪ List Bool :=
-  encPair encUnary (encPair encBits encXorAndCircuit)
+/-- Simulator input: unary security parameter, target output, and XOR–AND circuit. -/
+private structure SimInput where
+  /-- Security parameter `k` (encoded in unary). -/
+  k : ℕ
+  /-- Target output bitstring `y`. -/
+  output : List Bool
+  /-- XOR–AND circuit `f`. -/
+  circuit : XorAndCircuit
 
-private theorem simData_polyTime :
-    ComputableInPolyTime (fun x : ℕ × List Bool × XorAndCircuit =>
-      (x.2.2.circuit.n, x.2.2.circuit.m, x.2.2.circuit.gateList)) encSimInput encCircuitData :=
-  (circuitData_polyTime.comp XorAndCircuit.val_polyTime).comp (ComputableInPolyTime.snd _ _).snd'
+/-- Framing encoding of `SimInput`: unary `k`, `output`, and `encXorAndCircuit circuit` in field
+order, matching `encProd encUnary (encProd encBits encXorAndCircuit)`. -/
+private enc_structure encSimInput : SimInput where
+  k : encUnary, output : encBits, circuit : encXorAndCircuit
 
-/-- The number of AND gates among the first `g` gates is read from the gate data in polynomial
-time. -/
+/-- The number of AND gates in a list of gate data is computed in polynomial time. -/
+@[local fun_prop]
 private theorem andCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {gates : γ → List (ℕ × ℕ × List Bool)} {g : γ → ℕ}
-    (hgates : ComputableInPolyTime gates encIn (encList (encPair encNat (encPair encNat encBits))))
-    (hg : ComputableInPolyTime g encIn encUnary) :
-    ComputableInPolyTime (fun x => ((gates x).take (g x)).countP fun gate =>
-      gate.2.2.getD 3 false) encIn encUnary :=
-  ComputableInPolyTime.countPWithInput (ComputableInPolyTime.listTakeWithInput hgates hg)
-    (ComputableInPolyTime.bitsGetDWithInput
-      (ComputableInPolyTime.snd encIn (encPair encNat (encPair encNat encBits))).snd'.snd'
-      (ComputableInPolyTime.const 3) false)
+    {gates : γ → List (ℕ × ℕ × List Bool)}
+    (hgates : ComputableInPolyTime gates encIn
+      (encList (encProd encNat (encProd encNat encBits)))) :
+    ComputableInPolyTime (fun x => (gates x).countP fun gate => gate.2.2.getD 3 false)
+      encIn encUnary := by
+  realize_ppt
 
 /-- A row of the simulated garbled function is computed in polynomial time. -/
+@[local fun_prop]
 private theorem simRow_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n rank i : γ → ℕ}
     {coins : γ → List Bool} {isAnd : γ → Bool} (hk : ComputableInPolyTime k encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hcoins : ComputableInPolyTime coins encIn encBits)
@@ -447,111 +365,81 @@ private theorem simRow_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n rank
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => simRow (k x) (n x) (coins x) (isAnd x) (rank x) (i x)) encIn
       encBits := by
-  have hwidth := ComputableInPolyTime.unary_add' hk (ComputableInPolyTime.const 2)
-  have hrow := ComputableInPolyTime.unary_add' hn
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hrank)
-  have hfirst := ComputableInPolyTime.bitsRowWithInput hwidth hrow hcoins
-  have hsecond := ComputableInPolyTime.bitsRowWithInput hwidth
-    (ComputableInPolyTime.unary_add' hrow (ComputableInPolyTime.const 1)) hcoins
-  have hbit := ComputableInPolyTime.bitsCons hisAnd (ComputableInPolyTime.const [])
-  simpa only [simRow] using ComputableInPolyTime.ite_decide
-    (hi.decide_eq' (ComputableInPolyTime.const 0)) hbit
-    (hisAnd.ite
-      (ComputableInPolyTime.ite_decide (hi.decide_eq' (ComputableInPolyTime.const 1)) hfirst
-        (ComputableInPolyTime.ite_decide (hi.decide_eq' (ComputableInPolyTime.const 2)) hsecond
-          (ComputableInPolyTime.const [])))
-      (ComputableInPolyTime.const []))
+  realize_ppt [simRow, BitString.listRow]
 
 private theorem simCoinLen_polyTime :
-    ComputableInPolyTime (fun x : ℕ × List Bool × XorAndCircuit => simCoinLen x.1 x.2.2.circuit)
+    ComputableInPolyTime (fun x : SimInput => simCoinLen x.k x.circuit.circuit)
       encSimInput encUnary := by
-  have hk := ComputableInPolyTime.fst encUnary (encPair encBits encXorAndCircuit)
-  have hn := simData_polyTime.fst'
-  have hgates := simData_polyTime.snd'.snd'
-  have ha := andCount_polyTime hgates ((ComputableInPolyTime.length_list _).comp hgates)
-  have heq : (fun x : ℕ × List Bool × XorAndCircuit => simCoinLen x.1 x.2.2.circuit) = fun x =>
-      (x.2.2.circuit.n + 2 * (x.2.2.circuit.gateList.take x.2.2.circuit.gateList.length).countP
-        fun gate => gate.2.2.getD 3 false) * (x.1 + 2) := by
-    funext x
-    rw [simCoinLen, andRank_eq_gateList, ConventionalCircuit.length_gateList]
+  have hd := (circuitData_polyTime.comp XorAndCircuit.val_polyTime).comp
+    (by realize_ppt : ComputableInPolyTime SimInput.circuit encSimInput encXorAndCircuit)
+  have _ := hd.fst'
+  have _ := hd.snd'.snd'
+  have heq : (fun x : SimInput => simCoinLen x.k x.circuit.circuit) = fun x =>
+      (x.circuit.circuit.n + 2 * x.circuit.circuit.gateList.countP
+        fun gate => gate.2.2.getD 3 false) * (x.k + 2) :=
+    funext fun x => by
+      rw [simCoinLen, andRank_eq_gateList, ← ConventionalCircuit.length_gateList, List.take_length]
   rw [heq]
-  exact ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.unary_add' hn
-    (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod ha))).prod
-    (ComputableInPolyTime.unary_add' hk (ComputableInPolyTime.const 2)))
+  realize_ppt
 
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
-    (encPair encBits encBits) encBits)
-
-/-- The decoding bits of a simulated view from the output labels `Y` are computed in polynomial
-time. -/
-private theorem simDecInfo_polyTime :
-    ComputableInPolyTime (fun p : ℕ × List Bool × ℕ × List Bool =>
-      (List.range p.2.2.1).map fun o =>
-        p.2.2.2.getD (o * (p.1 + 2) + (p.1 + 1)) false ^^ p.2.1.getD o false)
-      (encPair encUnary (encPair encBits (encPair encUnary encBits))) encBits := by
-  polytime
-
-/-- The body of the simulated garbled function, from gate data, is computed in polynomial time. -/
-private theorem simBody_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n : γ → ℕ}
-    {gates : γ → List (ℕ × ℕ × List Bool)} {coins : γ → List Bool}
-    (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hgates : ComputableInPolyTime gates encIn (encList (encPair encNat (encPair encNat encBits))))
-    (hcoins : ComputableInPolyTime coins encIn encBits) :
-    ComputableInPolyTime (fun x => PointPermute.bodyWith (n x) (gates x).length 0
-      (fun g => ((gates x).getD g (0, 0, [])).1) (fun g => ((gates x).getD g (0, 0, [])).2.1)
-      (fun g _ _ i => simRow (k x) (n x) (coins x) (((gates x).getD g (0, 0, [])).2.2.getD 3 false)
-        (((gates x).take g).countP fun gate => gate.2.2.getD 3 false) i)) encIn encBits := by
-  have hx := ComputableInPolyTime.fst encIn (encPair encUnary (encPair encBool encUnary))
-  have hrest := ComputableInPolyTime.snd encIn (encPair encUnary (encPair encBool encUnary))
-  have hrow : ComputableInPolyTime (fun p : γ × ℕ × Bool × ℕ => simRow (k p.1) (n p.1) (coins p.1)
-      p.2.2.1 (((gates p.1).take p.2.1).countP fun gate => gate.2.2.getD 3 false) p.2.2.2)
-      (encPair encIn (encPair encUnary (encPair encBool encUnary))) encBits :=
-    simRow_polyTime (hk.comp hx) (hn.comp hx) (hcoins.comp hx) hrest.snd'.fst'
-      (andCount_polyTime (hgates.comp hx) hrest.fst') hrest.snd'.snd'
-  exact bodyWith_gateData_polyTime hn hgates hrow
+    (encProd encBits encBits) encBits)
 
 include hf in
 private theorem simViewWord_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × List Bool × XorAndCircuit) × List Bool =>
-      simViewWord hash p.1.1 p.1.2.1 p.1.2.2.circuit p.2) (encPair encSimInput encBits)
+    ComputableInPolyTime (fun p : SimInput × List Bool =>
+      simViewWord hash p.1.k p.1.output p.1.circuit.circuit p.2) (encProd encSimInput encBits)
       encPrvView := by
-  have hfst := ComputableInPolyTime.fst encSimInput encBits
-  have hcoins := ComputableInPolyTime.snd encSimInput encBits
-  have hk := (ComputableInPolyTime.fst encUnary (encPair encBits encXorAndCircuit)).comp hfst
-  have hy := (ComputableInPolyTime.snd encUnary (encPair encBits encXorAndCircuit)).fst'.comp hfst
-  have hn := simData_polyTime.fst'.comp hfst
-  have hm := simData_polyTime.snd'.fst'.comp hfst
-  have hgates := simData_polyTime.snd'.snd'.comp hfst
+  have hd := (circuitData_polyTime.comp XorAndCircuit.val_polyTime).comp
+    (by realize_ppt : ComputableInPolyTime (fun p : SimInput × List Bool => p.1.circuit)
+      (encProd encSimInput encBits) encXorAndCircuit)
+  have hn := hd.fst'
+  have _ : ComputableInPolyTime (fun p : SimInput × List Bool =>
+      p.1.circuit.circuit.m) (encProd encSimInput encBits) encUnary := hd.snd'.fst'
+  have hgates := hd.snd'.snd'
   have hq := (ComputableInPolyTime.length_list _).comp hgates
-  have hbody := simBody_polyTime hk hn hgates hcoins
-  have henc : ComputableInPolyTime (fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn z)
-      PointPermute.encFn encBits := .of_eq fun _ => rfl
-  have hF := henc.comp ((hk.prod (hn.prod (hm.prod hq))).prod hbody)
-  have hX : ComputableInPolyTime (fun p : (ℕ × List Bool × XorAndCircuit) × List Bool =>
-      ((List.range p.1.2.2.circuit.n).map fun i => BitString.listRow (p.1.1 + 2) i p.2).flatten)
-      (encPair encSimInput encBits) encBits := by
-    polytime [BitString.listRow]
-  have hev := (scheme_isEfficient hf).evalGarbled.comp (hF.prod hX)
-  have hdec := simDecInfo_polyTime.comp (hk.prod (hy.prod (hm.prod hev)))
-  simp only [simViewWord_eq_data]
-  exact encPrvView_mk_polyTime hF hX hdec
+  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
+  have hbody := bodyWith_gateData_polyTime
+    (n := fun p : SimInput × List Bool => p.1.circuit.circuit.n)
+    (gates := fun p => p.1.circuit.circuit.gateList)
+    (row := fun q => simRow q.1.1.k q.1.1.circuit.circuit.n q.1.2 q.2.2.1
+      ((q.1.1.circuit.circuit.gateList.take q.2.1).countP fun gate => gate.2.2.getD 3 false)
+      q.2.2.2)
+    (encIn := encProd encSimInput encBits) hn hgates (by
+      have hfst := ComputableInPolyTime.fst (encProd encSimInput encBits)
+        (encProd encUnary (encProd encBool encUnary))
+      have _ := hn.comp hfst
+      have _ := hgates.comp hfst
+      realize_ppt)
+  have hF := ((by realize_ppt : ComputableInPolyTime
+      (fun p : SimInput × List Bool =>
+        (p.1.k, p.1.circuit.circuit.n, p.1.circuit.circuit.m, p.1.circuit.circuit.gateList.length))
+      (encProd encSimInput encBits) PointPermute.encHeader).prod hbody).encoding_comp
+  have hX : ComputableInPolyTime (fun p : SimInput × List Bool =>
+      ((List.range p.1.circuit.circuit.n).map fun i => BitString.listRow (p.1.k + 2) i p.2).flatten)
+      (encProd encSimInput encBits) encBits := by
+    realize_ppt [BitString.listRow]
+  have hev := ((scheme_isEfficient hf).evalGarbled.comp (hF.prod hX)).comp
+    (ComputableInPolyTime.fst (encProd encSimInput encBits) encUnary)
+  dsimp only [Function.comp_def, scheme, WordGadget.scheme] at hev
+  simp only [simViewWord_eq_data, evalWord]
+  exact encPrvView_mk_polyTime hF hX (by realize_ppt)
 
 include hf in
 /-- **The simulator is PPT.** For every hash family computed in polynomial time
 (`CircularCorrelationRobust.polyTime` supplies `hf`), the simulator runs in uniform strict
 probabilistic polynomial time on the parameter in unary, the output and the encoded circuit. -/
 theorem isPPTOn_simWord :
-    IsPPTOn (encPair encUnary (encPair encBits encXorAndCircuit)) encPrvView
+    IsPPTOn (encProd encUnary (encProd encBits encXorAndCircuit)) encPrvView
       (fun (k, y, f) => simWord hash k y f) := by
-  have h : IsPPTOn encSimInput encPrvView (fun x : ℕ × List Bool × XorAndCircuit => do
-      let coins ← BitString.sampleList (simCoinLen x.1 x.2.2.circuit)
-      pure (simViewWord hash x.1 x.2.1 x.2.2.circuit coins)) :=
-    (isPPTOn_sampleList.preprocess simCoinLen_polyTime).bind_with
-      (simViewWord_polyTime hf).isPPTOn
-  refine h.congr ?_
-  rintro ⟨k, y, f⟩
-  rfl
+  have _ := simCoinLen_polyTime
+  have _ := simViewWord_polyTime hf
+  convert (show IsPPTOn encSimInput encPrvView (fun x : SimInput =>
+      simWord hash x.k x.output x.circuit) by realize_ppt [simWord]).preprocess
+    (ComputableInPolyTime.of_eq (encIn := encProd encUnary (encProd encBits encXorAndCircuit))
+      (f := fun p : ℕ × List Bool × XorAndCircuit => (⟨p.1, p.2.1, p.2.2⟩ : SimInput))
+      fun _ => rfl) using 1
 
 end Efficiency
 

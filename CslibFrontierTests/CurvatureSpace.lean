@@ -9,11 +9,13 @@ module
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.RealLine
 
-/-! Tests of Theorem C.1 and Proposition C.3 of [AnthropicVPVNP2026] under ordinary imports:
+/-! Tests of Theorem C.1 and Proposition C.3 of [AnthropicVPVNP2026] and real-line prices.
 
-* the CN inequality for the wire exponents of a spectral point;
-* every price is the metric of a complete CAT(0) space, which then has midpoints. -/
+* The CN inequality holds for the wire exponents of a spectral point.
+* Every price is the pullback of the metric on a complete CAT(0) space with midpoints.
+* One scaled spectral point approximates all distances of a concrete four-site list. -/
 
 namespace CslibFrontierTests.CurvatureSpace
 
@@ -54,5 +56,40 @@ example {V : Type} {w : V → V → ℝ} (hw : IsPrice ℚ w) :
   refine ⟨X, inferInstance, inferInstance, fun x v z => ?_⟩
   exact isPrice_sq_le_of_mid hX x v (CAT0.mid x v) z (CAT0.dist_mid_left x v).le
     (by rw [dist_comm, CAT0.dist_mid_right]) (by ring)
+
+-- The sites -2, 1, 5, 1 include a repeated point and unequal consecutive gaps.
+example {ε : ℝ} (hε : 0 < ε) :
+    let d : Fin 4 → Fin 4 → ℝ :=
+      ![![0, 3, 7, 3], ![3, 0, 4, 0], ![7, 4, 0, 4], ![3, 0, 4, 0]]
+    ∃ (F : SpectralPoint K (Fin 4)) (c : ℝ), 0 ≤ c ∧
+      ∀ i j, |d i j - c * F.wireExponent i j| < ε := by
+  let x : Fin 4 → ℝ := ![-2, 1, 5, 1]
+  obtain ⟨F, c, hc, h⟩ := (isPrice_real_dist K).exists_spectralPoint x hε
+  refine ⟨F, c, hc, fun i j => ?_⟩
+  convert h i j using 3
+  fin_cases i <;> fin_cases j <;> norm_num [x, Real.dist_eq]
+
+/-- Strict-`module` witness checking transparent unfolding and cone/membership lemmas for
+`priceCone`, `prices`, and `IsPrice`. -/
+example {V : Type} [Fintype V] [DecidableEq V] (F : SpectralPoint K V) :
+    priceCone K V =
+      {d | ∃ (G : SpectralPoint K V) (c : ℝ), 0 ≤ c ∧ d = fun u v => c * G.wireExponent u v} ∧
+    prices K V = closure (priceCone K V) ∧
+    (0 : V → V → ℝ) ∈ priceCone K V ∧
+    (fun a b => 2 * F.wireExponent a b) ∈ priceCone K V ∧
+    (fun a b => 2 * F.wireExponent a b) ∈ prices K V ∧
+    IsPrice K F.wireExponent ∧
+    (∀ δ : ℝ, 0 < δ → ∃ (G : SpectralPoint K V) (s : ℝ), 0 ≤ s ∧
+      ∀ a b, |F.wireExponent a b - s * G.wireExponent a b| < δ) := by
+  have hzero : (0 : V → V → ℝ) ∈ priceCone K V := zero_mem_priceCone
+  have h2 : (fun a b => 2 * F.wireExponent a b) ∈ priceCone K V :=
+    priceCone_smul (wireExponent_mem_priceCone F) (by norm_num)
+  refine ⟨rfl, rfl, hzero, h2, priceCone_subset_prices K V h2, ?_, ?_⟩
+  · rw [isPrice_iff]
+    intro n f
+    exact priceCone_subset_prices K (Fin n) (priceCone_comp f (wireExponent_mem_priceCone F))
+  · exact (mem_prices_iff_forall_exists K F.wireExponent).1
+      (priceCone_subset_prices K V
+        ((mem_priceCone_iff K _).2 ⟨F, 1, zero_le_one, by funext a b; simp⟩))
 
 end CslibFrontierTests.CurvatureSpace

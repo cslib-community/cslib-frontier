@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Decision
 public import CslibFrontier.Languages.Probabilistic.Iteration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
@@ -62,18 +62,14 @@ structure State where
   predictors : List (List Bool)
   deriving DecidableEq
 
-namespace State
+/-- Reuse the standard Boolean, unary, and list encodings (`stopped`, `threshold`, `predictors`
+framed in order, with `predictors` unframed). -/
+enc_structure State.encoding : State where
+  stopped : encBool,
+  threshold : encUnary,
+  predictors : (encList encBits)
 
-/-- Reuse the standard Boolean, unary, and list encodings. -/
-def encoding : State ↪ List Bool :=
-  ⟨fun state => encPair encBool (encPair encUnary (encList encBits))
-    (state.stopped, state.threshold, state.predictors), by
-    intro left right h
-    have hfields := (encPair encBool
-      (encPair encUnary (encList encBits))).injective h
-    cases left
-    cases right
-    simpa using hfields⟩
+namespace State
 
 /-- Start before any learned predictors or threshold shifts. -/
 def initial : State := ⟨false, 0, []⟩
@@ -103,10 +99,11 @@ def add (state : State) (bound : ℕ) (code : List Bool) : State :=
     (state.add bound code).votes evaluate observation =
       evaluate (code.take bound) observation :: state.votes evaluate observation := rfl
 
-@[simp] theorem length_encoding (state : State) :
+/-- The encoded length of a state in terms of its threshold and predictor list. -/
+theorem length_encoding (state : State) :
     (encoding state).length = 2 * state.threshold +
       (encList encBits state.predictors).length + 4 := by
-  enc_len [encoding, Function.Embedding.coeFn_mk, List.length_singleton]
+  enc_len [encoding_apply, List.length_singleton]
 
 /-- After `rounds` rounds there are at most that many shifts and bounded descriptions. -/
 def Bounded (rounds codeBound : ℕ) (state : State) : Prop :=
@@ -154,56 +151,17 @@ section Efficiency
 
 variable {α : Type} {input : α ↪ List Bool} {state : α → State}
 
-private theorem isPolyTime_fields
-    (hstate : ComputableInPolyTime state input encoding) :
-    ComputableInPolyTime
-      (fun a => ((state a).stopped, (state a).threshold, (state a).predictors))
-      input (encPair encBool (encPair encUnary (encList encBits))) :=
-  hstate.of_enc_eq (fun _ => rfl)
-
-/-- Efficient field values construct an efficient state. -/
-@[program_certificate]
-theorem isPolyTime_mk {stopped : α → Bool} {threshold : α → ℕ}
-    {predictors : α → List (List Bool)}
-    (hstopped : ComputableInPolyTime stopped input encBool)
-    (hthreshold : ComputableInPolyTime threshold input encUnary)
-    (hpredictors : ComputableInPolyTime predictors input (encList encBits)) :
-    ComputableInPolyTime (fun a => ⟨stopped a, threshold a, predictors a⟩) input encoding :=
-  (hstopped.prod (hthreshold.prod hpredictors)).of_enc_eq (fun _ => rfl)
-
-/-- Project the stopping flag through the shared pair implementation. -/
-@[fun_prop]
-theorem isPolyTime_stopped (hstate : ComputableInPolyTime state input encoding) :
-    ComputableInPolyTime (fun a => (state a).stopped) input encBool :=
-  (isPolyTime_fields hstate).fst'
-
-/-- Project the threshold through the shared pair implementation. -/
-@[fun_prop]
-theorem isPolyTime_threshold (hstate : ComputableInPolyTime state input encoding) :
-    ComputableInPolyTime (fun a => (state a).threshold) input encUnary :=
-  (isPolyTime_fields hstate).snd'.fst'
-
-/-- Project the predictor collection through the shared pair implementation. -/
-@[fun_prop]
-theorem isPolyTime_predictors (hstate : ComputableInPolyTime state input encoding) :
-    ComputableInPolyTime (fun a => (state a).predictors) input (encList encBits) :=
-  (isPolyTime_fields hstate).snd'.snd'
-
 /-- Evaluating a list of descriptions is an ordinary captured map. -/
 @[program_certificate]
 theorem isPolyTime_votes {evaluate : List Bool → List Bool → Bool}
     {observation : α → List Bool}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
+      (encProd encBits encBits) encBool)
     (hstate : ComputableInPolyTime state input encoding)
     (hobservation : ComputableInPolyTime observation input encBits) :
     ComputableInPolyTime (fun a => (state a).votes evaluate (observation a))
       input encBits := by
-  unfold votes
-  exact ComputableInPolyTime.mapToBitsWithInput
-    (isPolyTime_predictors hstate)
-    (hevaluate.comp ((ComputableInPolyTime.snd input encBits).prod
-      (hobservation.comp (ComputableInPolyTime.fst input encBits))))
+  polytime [votes]
 
 /-- Updating the threshold uses its field certificate and the efficient Boolean decision. -/
 @[program_certificate]
@@ -211,8 +169,7 @@ theorem isPolyTime_shift {yes : α → Bool}
     (hstate : ComputableInPolyTime state input encoding)
     (hyes : ComputableInPolyTime yes input encBool) :
     ComputableInPolyTime (fun a => (state a).shift (yes a)) input encoding := by
-  unfold shift
-  polytime
+  polytime [shift]
 
 /-- Truncation and list insertion charge for the complete stored predictor description. -/
 @[program_certificate]
@@ -221,8 +178,7 @@ theorem isPolyTime_add {bound : α → ℕ} {code : α → List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hcode : ComputableInPolyTime code input encBits) :
     ComputableInPolyTime (fun a => (state a).add (bound a) (code a)) input encoding := by
-  unfold add
-  fun_prop
+  polytime [add]
 
 end Efficiency
 
@@ -241,79 +197,16 @@ structure Parameters where
   /-- Maximum length of each stored predictor description. -/
   codeBound : ℕ
 
+/-- Store all five resource parameters in unary (`confidence`, `densityNumerator`, `densityBound`,
+`rateBound`, `codeBound` framed in order, with `codeBound` unframed). -/
+enc_structure Parameters.encoding : Parameters where
+  confidence : encUnary,
+  densityNumerator : encUnary,
+  densityBound : encUnary,
+  rateBound : encUnary,
+  codeBound : encUnary
+
 namespace Parameters
-
-/-- Store all five resource parameters in unary using the shared product encoding. -/
-def encoding : Parameters ↪ List Bool :=
-  ⟨fun params => encPair encUnary (encPair encUnary
-      (encPair encUnary (encPair encUnary encUnary)))
-    (params.confidence, params.densityNumerator, params.densityBound,
-      params.rateBound, params.codeBound), by
-    intro left right h
-    have hfields := (encPair encUnary (encPair encUnary
-      (encPair encUnary (encPair encUnary encUnary)))).injective h
-    cases left
-    cases right
-    simpa using hfields⟩
-
-section Efficiency
-
-variable {α : Type} {input : α ↪ List Bool} {params : α → Parameters}
-
-private theorem isPolyTime_fields
-    (hparams : ComputableInPolyTime params input encoding) :
-    ComputableInPolyTime (fun a =>
-      ((params a).confidence, (params a).densityNumerator, (params a).densityBound,
-        (params a).rateBound, (params a).codeBound))
-      input (encPair encUnary
-        (encPair encUnary (encPair encUnary (encPair encUnary encUnary)))) :=
-  hparams.of_enc_eq (fun _ => rfl)
-
-/-- Computing the five fields suffices to construct the encoded parameter record. -/
-@[program_certificate]
-theorem isPolyTime_mk {confidence densityNumerator densityBound rateBound codeBound : α → ℕ}
-    (hconfidence : ComputableInPolyTime confidence input encUnary)
-    (hdensityNumerator : ComputableInPolyTime densityNumerator input encUnary)
-    (hdensityBound : ComputableInPolyTime densityBound input encUnary)
-    (hrateBound : ComputableInPolyTime rateBound input encUnary)
-    (hcodeBound : ComputableInPolyTime codeBound input encUnary) :
-    ComputableInPolyTime (fun a =>
-      ⟨confidence a, densityNumerator a, densityBound a, rateBound a, codeBound a⟩)
-      input encoding :=
-  (hconfidence.prod (hdensityNumerator.prod
-    (hdensityBound.prod (hrateBound.prod hcodeBound)))).of_enc_eq (fun _ => rfl)
-
-/-- Project the confidence through the shared product implementation. -/
-@[fun_prop]
-theorem isPolyTime_confidence (hparams : ComputableInPolyTime params input encoding) :
-    ComputableInPolyTime (fun a => (params a).confidence) input encUnary :=
-  (isPolyTime_fields hparams).fst'
-
-/-- Project the density numerator through the shared product implementation. -/
-@[fun_prop]
-theorem isPolyTime_densityNumerator (hparams : ComputableInPolyTime params input encoding) :
-    ComputableInPolyTime (fun a => (params a).densityNumerator) input encUnary :=
-  (isPolyTime_fields hparams).snd'.fst'
-
-/-- Project the density parameter through the shared product implementation. -/
-@[fun_prop]
-theorem isPolyTime_densityBound (hparams : ComputableInPolyTime params input encoding) :
-    ComputableInPolyTime (fun a => (params a).densityBound) input encUnary :=
-  (isPolyTime_fields hparams).snd'.snd'.fst'
-
-/-- Project the rate parameter through the shared product implementation. -/
-@[fun_prop]
-theorem isPolyTime_rateBound (hparams : ComputableInPolyTime params input encoding) :
-    ComputableInPolyTime (fun a => (params a).rateBound) input encUnary :=
-  (isPolyTime_fields hparams).snd'.snd'.snd'.fst'
-
-/-- Project the description bound through the shared product implementation. -/
-@[fun_prop]
-theorem isPolyTime_codeBound (hparams : ComputableInPolyTime params input encoding) :
-    ComputableInPolyTime (fun a => (params a).codeBound) input encUnary :=
-  (isPolyTime_fields hparams).snd'.snd'.snd'.snd'
-
-end Efficiency
 
 /-- The density denominator is a positive power of two. -/
 def denominator (params : Parameters) : ℕ := dyadicSize params.densityBound
@@ -342,10 +235,10 @@ theorem isPPTOn_withVotes {α : Type} {input : α ↪ List Bool}
     {evaluate : List Bool → List Bool → Bool}
     {source : α → ProbComp (List Bool × Bool)} {state : α → State}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
     (hstate : ComputableInPolyTime state input State.encoding) :
-    IsPPTOn input (encPair encBits encBool)
+    IsPPTOn input (encProd encBits encBool)
       (fun a => withVotes evaluate (source a) (state a)) := by
   unfold withVotes
   ppt
@@ -406,12 +299,12 @@ theorem isPPTOn_round {α : Type} {input : α ↪ List Bool} {evaluate : List Bo
     {source : α → ProbComp (List Bool × Bool)} {learn : α → State → ProbComp (List Bool)}
     {params : α → Parameters}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
-    (hlearn : IsPPTOn (encPair input State.encoding) encBits
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
+    (hlearn : IsPPTOn (encProd input State.encoding) encBits
       (fun pair => learn pair.1 pair.2))
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
-    IsPPTOn (encPair input State.encoding) State.encoding
+    IsPPTOn (encProd input State.encoding) State.encoding
       (fun pair => round evaluate (source pair.1) (learn pair.1) (params pair.1) pair.2) := by
   unfold round Parameters.majorityPrecision Parameters.shiftPrecision
     Parameters.denominator Parameters.inverseRate
@@ -425,16 +318,14 @@ theorem isPPTOn_run {α : Type} {input : α ↪ List Bool} {evaluate : List Bool
     {source : α → ProbComp (List Bool × Bool)} {learn : α → State → ProbComp (List Bool)}
     {params : α → Parameters}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
-    (hlearn : IsPPTOn (encPair input State.encoding) encBits
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
+    (hlearn : IsPPTOn (encProd input State.encoding) encBits
       (fun pair => learn pair.1 pair.2))
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
     IsPPTOn input State.encoding (fun a => run evaluate (source a) (learn a) (params a)) := by
   have hclock : ComputableInPolyTime (fun a => (params a).clock) input encUnary := by
-    unfold Parameters.clock Parameters.inverseRate Parameters.denominator
-    polytime
-  have hcode := Parameters.isPolyTime_codeBound hparams
+    polytime [Parameters.clock, Parameters.inverseRate, Parameters.denominator]
   refine (IsPPTOn.iterateWith_spec (stateEncoding := State.encoding)
     (initial := fun _ => State.initial)
     (step := fun a => round evaluate (source a) (learn a) (params a))

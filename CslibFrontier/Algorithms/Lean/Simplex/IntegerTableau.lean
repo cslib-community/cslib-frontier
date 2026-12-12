@@ -14,13 +14,12 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -752,9 +751,7 @@ theorem IsValid.mulVec_basicSolRat [Fintype ι] [DecidableEq ι] {A : Matrix (Fi
       smul_eq_mul] at h
     exact_mod_cast h
   calc ∑ k : Fin r, (A i (T.basis k) : ℚ) * ((T.rhs k : ℚ) / (T.detVal : ℚ))
-      = (∑ k : Fin r, (A i (T.basis k) : ℚ) * (T.rhs k : ℚ)) / (T.detVal : ℚ) := by
-          rw [Finset.sum_div]
-          refine Finset.sum_congr rfl fun k _ => by ring
+      = (∑ k : Fin r, (A i (T.basis k) : ℚ) * (T.rhs k : ℚ)) / (T.detVal : ℚ) := by sum_ring
     _ = ((T.detVal : ℚ) * (b i : ℚ)) / (T.detVal : ℚ) := by rw [hBi]
     _ = (b i : ℚ) := mul_div_cancel_left₀ _ hd
 
@@ -813,8 +810,7 @@ theorem IsValid.mulVec_rayRat_eq_zero [Fintype ι] [DecidableEq ι] {A : Matrix 
   have hdiv :
       ∑ k : Fin r, (A i (T.basis k) : ℚ) * (-(T.mat k enter : ℚ) / (T.detVal : ℚ)) =
         -(∑ k : Fin r, (A i (T.basis k) : ℚ) * (T.mat k enter : ℚ)) / (T.detVal : ℚ) := by
-    rw [← Finset.sum_neg_distrib, Finset.sum_div]
-    refine Finset.sum_congr rfl fun k _ => by ring
+    sum_ring
   rw [hdiv, hBi, neg_div, mul_div_cancel_left₀ _ hd, add_neg_cancel]
 
 /-- If the homogeneous cone `{z ≥ 0 | A z = 0}` is trivial, then every nonbasic column `enter`
@@ -950,9 +946,7 @@ theorem IsValid.lexRatio_ne_of_ne {A : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ
     have hk := congrFun heq k.succ
     simpa [C, lexRow, smul_eq_mul] using hk
   have hCB_eq : T.mat i₂ enter * (C * B) i₁ i₁ = T.mat i₁ enter * (C * B) i₂ i₁ := by
-    simp only [Matrix.mul_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← mul_assoc, hrow k, mul_assoc]
+    sum_ring [Matrix.mul_apply, ← mul_assoc, hrow]
   rw [hCB] at hCB_eq
   simp only [Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, ↓reduceIte,
     ite_eq_right hne.symm, mul_one, mul_zero] at hCB_eq

@@ -7,9 +7,7 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.BoxRecordWitness.Width
-import CslibFrontier.Computability.WordRAM.Record
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.BoxRecordWitness
 
 /-!
 # Fixed-prime callee bank and early-stop return

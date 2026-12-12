@@ -28,9 +28,9 @@ example {Alpha : Type*} (enc : Alpha ↪ List Bool)
 /-- Pair projections retain the direct frame parsers and expose their exact linear clocks. -/
 example :
     (first encUnary encBool).time (3, true) =
-      4 * (encPair encUnary encBool (3, true)).length + 8 ∧
+      4 * (encProd encUnary encBool (3, true)).length + 8 ∧
     (second encUnary encBool).time (3, true) =
-      4 * (encPair encUnary encBool (3, true)).length + 8 :=
+      4 * (encProd encUnary encBool (3, true)).length + 8 :=
   ⟨rfl, rfl⟩
 
 /-- Standard option and sum constructors are direct one-bit prefix transducers. -/
@@ -42,14 +42,14 @@ example :
   decide
 
 /-- Typed unframing removes only the concrete frame around the encoded value. -/
-example : (unframeValue encUnary).outputBits 3 = 3 := by
+example : (undelimitValue encUnary).outputBits 3 = 3 := by
   decide
 
 /-- Total decoder behavior is explicit on malformed and empty raw words. -/
 example :
     List.length [false, true] = 2 ∧
       ([].headD false : Bool) = false ∧
-      unframe [true] = [] ∧ dropFrame [true] = [] := by
+      undelimit [true] = [] ∧ dropDelimited [true] = [] := by
   decide
 
 /-- The emitted result of every named codec is charged by its exact output coordinate and time. -/
@@ -109,13 +109,13 @@ example :
   · rw [hframes]
     rfl
   · simp only [NativeCompiler.outputBits, hframes, List.map_cons, List.map_nil, encList_cons,
-      encList_nil, encUnary_apply, length_frame, List.length_append, List.length_replicate,
+      encList_nil, encUnary_apply, length_delimit, List.length_append, List.length_replicate,
       List.length_cons, List.length_nil]
 
 /-- Bounded reply decoding can use the retained direct list-prefix kernel. -/
 example :
     (takeUnary encUnary).time ([2, 1, 3], 2) =
-      2 * (3 * (encPair (encList encUnary) encUnary ([2, 1, 3], 2)).length + 2) +
+      2 * (3 * (encProd (encList encUnary) encUnary ([2, 1, 3], 2)).length + 2) +
         3 * (2 + 2) + 2 * 1 + 4 ∧
       (takeUnary encUnary).workspace ([2, 1, 3], 2) =
         2 * (2 + 2) + 2 * 1 * (3 * (2 + 2) + 2 * 1 + 3) :=

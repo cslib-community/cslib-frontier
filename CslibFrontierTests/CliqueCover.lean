@@ -83,7 +83,7 @@ example : ComputableInPolyTime (fun x : CliqueCoverInstance => x.cliques)
   fun_prop
 
 example : ComputableInPolyTime (fun p : Graph × ℕ => (⟨p.1, p.2⟩ : CliqueCoverInstance))
-    (encPair encGraph encNat) encCliqueCover := by
+    (encProd encGraph encNat) encCliqueCover := by
   fun_prop
 
 end CslibFrontierTests.CliqueCover

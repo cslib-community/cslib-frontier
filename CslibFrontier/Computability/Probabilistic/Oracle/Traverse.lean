@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
+import Mathlib.Data.List.Flatten
 
 /-!
 # Strict oracle PPT list traversal
@@ -37,13 +37,13 @@ open Turing.MultiTapeTM
 
 variable {Operation α Item Result : Type} [DecidableEq Operation] {input : α ↪ List Bool}
 
-private def mapMStep (fallback : Item) (program : Item → WordOracleComp Operation Result)
-    (state : List Item × List Result) : WordOracleComp Operation (List Item × List Result) :=
+private def mapMStep (fallback : Item) (program : Item → FunctionOracleComp Operation Result)
+    (state : List Item × List Result) : FunctionOracleComp Operation (List Item × List Result) :=
   (fun result => (state.1.tail, state.2 ++ [result])) <$> program (state.1.headD fallback)
 
 omit [DecidableEq Operation] in
 private theorem iterate_mapMStep (fallback : Item)
-    (program : Item → WordOracleComp Operation Result) (xs : List Item) (acc : List Result) :
+    (program : Item → FunctionOracleComp Operation Result) (xs : List Item) (acc : List Result) :
     Prod.snd <$> OracleComp.iterate xs.length (mapMStep fallback program) (xs, acc) =
       (acc ++ ·) <$> xs.mapM program := by
   induction xs generalizing acc with
@@ -59,39 +59,34 @@ original input. An efficiently computed bound covers every supported encoded res
 under arbitrary oracle replies. The fallback only totalizes the loop body. -/
 theorem IsOraclePPTOn.mapM_with_of_bounded_output {item : Item ↪ List Bool}
     {output : Result ↪ List Bool} (fallback : Item) {list : α → List Item}
-    {program : α → Item → WordOracleComp Operation Result} {bound : α → ℕ}
+    {program : α → Item → FunctionOracleComp Operation Result} {bound : α → ℕ}
     (hlist : ComputableInPolyTime list input (encList item))
-    (hprogram : IsOraclePPTOn (encPair input item) output (Function.uncurry program))
+    (hprogram : IsOraclePPTOn (encProd input item) output (Function.uncurry program))
     (hbound : ComputableInPolyTime bound input encUnary)
     (houtput : ∀ a x r, r ∈ OracleComp.support (program a x) → (output r).length ≤ bound a) :
     IsOraclePPTOn input (encList output) (fun a => (list a).mapM (program a)) := by
-  let stateEncoding := encPair (encList item) (encList output)
-  have hstep : IsOraclePPTOn (encPair input stateEncoding) stateEncoding
+  let stateEncoding := encProd (encList item) (encList output)
+  have hstep : IsOraclePPTOn (encProd input stateEncoding) stateEncoding
       (fun p : α × List Item × List Result => mapMStep fallback (program p.1) p.2) :=
-    (hprogram.preprocess <| (ComputableInPolyTime.fst _ _).prod <|
-      (ComputableInPolyTime.headD fallback).comp <|
-        (ComputableInPolyTime.fst (encList item) (encList output)).comp
-          (ComputableInPolyTime.snd input stateEncoding)).map_with
+    (hprogram.preprocess (prepare := fun p : α × List Item × List Result =>
+      (p.1, p.2.1.headD fallback)) (by polytime)).map_with
       (f := fun (p : α × List Item × List Result) result => (p.2.1.tail, p.2.2 ++ [result]))
-      (by fun_prop)
+      (by polytime)
   have hpoly : PolyBounded (fun a => (input a).length) (fun a => 2 * bound a + 2) := by
-    have h1 : ComputableInPolyTime (fun a => 2 * bound a + 2) input encUnary := by fun_prop
+    have h1 : ComputableInPolyTime (fun a => 2 * bound a + 2) input encUnary := by polytime
     simpa only [encUnary_apply, List.length_replicate] using h1.polyBounded_length
   have hloop : IsOraclePPTOn input stateEncoding
       (fun a => OracleComp.iterate (list a).length (mapMStep fallback (program a))
         (list a, [])) := by
-    refine IsOraclePPTOn.iterateWith_of_bounded_growth
-      ((ComputableInPolyTime.length_list item).comp hlist) (hlist.prod (.const []))
+    refine IsOraclePPTOn.iterateWith_of_bounded_growth (by polytime) (by polytime)
       hstep hpoly fun a state next hnext => ?_
     obtain ⟨result, hresult, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     have htailLen : (encList item state.1.tail).length ≤ (encList item state.1).length :=
-      ((List.tail_sublist state.1).flatMap (frame ∘ item)).length_le
+      ((List.tail_sublist state.1).flatMap (delimit ∘ item)).length_le
     have hlen := houtput a (state.1.headD fallback) result hresult
-    simp only [stateEncoding, length_encPair, encList_append, encList_cons, encList_nil,
-      List.append_nil, List.length_append, length_frame]
-    omega
+    enc_len [stateEncoding, encList_append, List.append_nil]
   simpa only [iterate_mapMStep, List.nil_append, id_map'] using
-    hloop.map (.snd (encList item) (encList output))
+    hloop.map (f := Prod.snd) (by polytime)
 
 /-- Querying channel `op` on each word of an efficiently computed list, in order, and keeping the
 first `limit a` bits of each reply is strict oracle PPT. -/
@@ -103,7 +98,7 @@ theorem IsOraclePPTOn.mapM_query_take [Finite Operation] (op : Operation)
       (list a).mapM fun x => List.take (limit a) <$>
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, x)) := by
   refine IsOraclePPTOn.mapM_with_of_bounded_output [] hlist
-    (IsOraclePPTOn.query_take op (.snd input encBits) (hlimit.comp (.fst input encBits))) hlimit
+    (IsOraclePPTOn.query_take op (by polytime) (by polytime)) hlimit
     fun _ _ _ hresult => ?_
   obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
   exact List.length_take_le _ _

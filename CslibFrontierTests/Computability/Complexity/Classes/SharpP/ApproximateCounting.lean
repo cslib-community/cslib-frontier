@@ -27,7 +27,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 -- is satisfiable.
 example {f : α → ℕ} (hf : f ∈ SharpP enc) :
     ∃ (ℓ : Polynomial ℕ) (E : α × List Bool → ℕ),
-      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encPair enc encBits) encNat ∧
+      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encProd enc encBits) encNat ∧
       ∀ a, dens {r : BitString (ℓ.eval (enc a).length) |
         (f a : ℚ) / (Polynomial.C 1 : Polynomial ℕ).eval (enc a).length <
           |(E (a, List.ofFn r) : ℚ) - f a|} ≤ (2 ^ (enc a).length)⁻¹ :=
@@ -37,7 +37,7 @@ example {f : α → ℕ} (hf : f ∈ SharpP enc) :
 -- balanced PC relation.
 example (R : NPRelation enc) :
     ∃ (ℓ : Polynomial ℕ) (E : α × List Bool → ℕ),
-      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encPair enc encBits) encNat ∧
+      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encProd enc encBits) encNat ∧
       ∀ a, dens {r : BitString (ℓ.eval (enc a).length) |
         (searchCount R.IsWitness a : ℚ) / (Polynomial.C 1 : Polynomial ℕ).eval (enc a).length <
           |(E (a, List.ofFn r) : ℚ) - searchCount R.IsWitness a|} ≤ (2 ^ (enc a).length)⁻¹ :=
@@ -56,7 +56,7 @@ example (R : NPRelation enc) (a : α) (j : ℕ) (s : List Bool) :
 example (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ P encB) {f : α → ℕ}
     (hf : f ∈ SharpP enc) :
     ∃ (ℓ : Polynomial ℕ) (A : α × List Bool → ℕ),
-      ComputableInPolyTime A (encPair enc encBits) encNat ∧
+      ComputableInPolyTime A (encProd enc encBits) encNat ∧
       ∀ a, 2 / 3 ≤ dens {r : BitString (ℓ.eval (enc a).length) |
         (f a : ℚ) / 2 ≤ A (a, List.ofFn r) ∧ (A (a, List.ofFn r) : ℚ) ≤ 2 * f a} := by
   obtain ⟨ℓ, A, hA, hdens⟩ := SharpP.exists_approx_of_NP_subset_P h hf (ε := 1 / 2) (by norm_num)

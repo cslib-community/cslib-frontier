@@ -7,10 +7,13 @@ Authors: Vincent Palma, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.Ring
 
@@ -45,6 +48,11 @@ literals is assumed. Proof composition shares previously translated lines.
 * `Cslib.Logic.PL.CNF.RefutableInWidth.pcr_refutableInDegree`: width gives PCR degree.
 * `Cslib.Logic.PL.CNF.RefutableInSize.pcr_refutableInSize`: a size bound using the number of
   occurring variables.
+* `Cslib.Logic.PL.CNF.IsProof.exists_pcr_uniform`,
+  `Cslib.Logic.PL.CNF.RefutableInSize.pcr_refutableInSize_uniform`,
+  `Cslib.Logic.PL.CNF.exists_polynomiallyBounded_pcr_of_resolution`: uniform quadratic
+  monomial-count (`PC.size`) simulation of resolution by `PCR`, independent of clause width and
+  variable count.
 
 ## References
 
@@ -57,6 +65,9 @@ public section
 namespace Cslib.Logic.PL
 
 open MvPolynomial
+
+attribute [local circuit_bound] card_support_add_le totalDegree_add totalDegree_mul
+  totalDegree_X_le
 
 variable {V R : Type*} [DecidableEq V] [CommRing R]
 
@@ -135,28 +146,15 @@ theorem PC.IsProof.exists_toPCRPoly_resolvent
     heq ▸ hsum.linear 1 (-1) List.mem_cons_self (List.mem_cons_of_mem _ hq)
   have hMsize : M.support.card ≤ 1 := d.card_support_toPCRPoly_le
   have hMdeg : M.totalDegree ≤ d.width := d.totalDegree_toPCRPoly_le
-  have hbounds (sign : Bool) :
-      (X (v, sign) * M).support.card ≤ 1 ∧ (X (v, sign) * M).totalDegree ≤ d.width + 1 := by
-    refine ⟨by simpa only [support_X_mul, Finset.card_map] using hMsize,
-      (totalDegree_mul _ _).trans ?_⟩
-    rw [Nat.add_comm (X (v, sign) : MvPolynomial (Literal V) R).totalDegree]
-    exact Nat.add_le_add hMdeg (totalDegree_X_le _)
-  obtain ⟨hasize, hadeg⟩ := hbounds false
-  obtain ⟨hbsize, hbdeg⟩ := hbounds true
-  have hsumsize : (a + b).support.card ≤ 2 :=
-    (card_support_add_le a b).trans (Nat.add_le_add hasize hbsize)
-  have hsumdeg : (a + b).totalDegree ≤ d.width + 1 :=
-    (totalDegree_add _ _).trans (max_le hadeg hbdeg)
   have hcsize := PCR.card_support_complementAxiom_le (R := R) v
   have hcdeg := PCR.totalDegree_complementAxiom_le (R := R) v
   simp only [Finset.card_insert_of_notMem hposS, Finset.card_insert_of_notMem hnegS, hS]
     at hs₁ hs₂ hd₁ hd₂
-  refine ⟨M :: (a + b) :: ms₃, hfinal, fun p hp => ?_, List.mem_cons_self, ?_, ?_⟩
-  · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-      (hls₃ (List.mem_cons_of_mem _ (hls₂ (hls₁ hp)))))
-  · have hmul := Nat.mul_le_mul_left (S.card + 1) hcsize
-    simp only [base, PC.size_cons, hS] at hs₃ hmul ⊢; omega
-  · simp only [base, PC.degree_cons, hS] at hd₃ ⊢; omega
+  refine ⟨M :: (a + b) :: ms₃, hfinal, fun p hp => ?_, List.mem_cons_self,
+    by circuit_bound [PC.size_cons, base, a, b, support_X_mul, Finset.card_map, hS],
+    by circuit_bound [PC.degree_cons, base, a, b, hS]⟩
+  exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+    (hls₃ (List.mem_cons_of_mem _ (hls₂ (hls₁ hp)))))
 
 variable [Fintype V]
 
@@ -215,5 +213,58 @@ theorem CNF.RefutableInSize.pcr_refutableInSize {φ : CNF V} {s : ℕ}
   obtain ⟨ms, hm, h1, hs, _⟩ := hls.exists_pcr_refutation (R := R) hnil
     (w := 2 * φ.vars.toFinset.card) (fun c hc => hls.width_le hc)
   exact ⟨ms, hm, h1, hs.trans (Nat.mul_le_mul (by omega) hlen)⟩
+
+/-! ### Uniform polynomial monomial-count (`PC.size`) simulation of resolution by `PCR` -/
+
+/-- **Uniform line-count resolution-to-`PCR` derivation:** any resolution derivation of a clause
+`c` in `ls.length` lines translates to a squarefree `PCR` derivation of `c.toPCRPoly R` with
+monomial size at most `5 * ls.length ^ 2 + (5 * c.width + 8) * ls.length` and degree at most
+`c.width + ls.length`, independent of unused wide clauses or ambient variables. -/
+theorem CNF.IsProof.exists_pcr_uniform {φ : CNF V} {ls : List (Clause V)} {c : Clause V}
+    (h : φ.IsProof ls) (hc : c ∈ ls) :
+    ∃ ms, PC.IsProof (φ.toPCRPolys R) ms ∧ c.toPCRPoly R ∈ ms ∧
+      PC.size ms ≤ 5 * ls.length ^ 2 + (5 * c.width + 8) * ls.length ∧
+      PC.degree ms ≤ c.width + ls.length := by
+  obtain ⟨ms', hms', hsub, hcm, hw⟩ := h.exists_subproof_width_le_add_length hc
+  have hlen : ms'.length ≤ ls.length := hsub.length_le
+  have hms_pos : 1 ≤ ms'.length := List.length_pos_of_mem hcm
+  have hw' : ∀ d ∈ ms', d.width ≤ c.width + ms'.length - 1 := fun d hd => by
+    have := hw d hd
+    omega
+  obtain ⟨pcr, hpcr, hlines, hs, hd⟩ := hms'.exists_pcr (R := R) hw'
+  refine ⟨pcr, hpcr, hlines c hcm, ?_, ?_⟩
+  · have hmul : (5 * (c.width + ms'.length - 1) + 13) * ms'.length =
+        5 * ms'.length ^ 2 + (5 * c.width + 8) * ms'.length := by
+      rw [show 5 * (c.width + ms'.length - 1) + 13 = 5 * ms'.length + (5 * c.width + 8) by omega]
+      ring
+    have hpow : ms'.length ^ 2 ≤ ls.length ^ 2 := Nat.pow_le_pow_left hlen 2
+    have hmul2 : (5 * c.width + 8) * ms'.length ≤ (5 * c.width + 8) * ls.length :=
+      Nat.mul_le_mul_left _ hlen
+    omega
+  · omega
+
+/-- **Width-free, variable-free polynomial monomial-count (`PC.size`) simulation of resolution by
+`PCR`:** an `s`-line resolution refutation yields a squarefree `PCR` refutation of monomial size at
+most `5 * s ^ 2 + 8 * s`, eliminating the occurring-variable factor of
+`CNF.RefutableInSize.pcr_refutableInSize`. -/
+theorem CNF.RefutableInSize.pcr_refutableInSize_uniform {φ : CNF V} {s : ℕ}
+    (h : φ.RefutableInSize s) :
+    PC.RefutableInSize (φ.toPCRPolys R) (5 * s ^ 2 + 8 * s) := by
+  obtain ⟨ls, hls, hnil, hlen⟩ := h
+  obtain ⟨ms, hms, h1, hs, _⟩ := hls.exists_pcr_uniform (R := R) hnil
+  have hpow : ls.length ^ 2 ≤ s ^ 2 := Nat.pow_le_pow_left hlen 2
+  simp only [Clause.width_nil, mul_zero, zero_add] at hs
+  exact ⟨ms, hms, by simpa using h1, by omega⟩
+
+/-- **Uniform polynomial monomial-count (`PC.size`) simulation of resolution by `PCR`:** there
+exists a polynomially bounded function `f : ℕ → ℕ` (namely `f s = 5 * s ^ 2 + 8 * s`) translating
+every `s`-line resolution refutation over any finite variable type `V` and commutative ring `R` into
+a `PCR` refutation of monomial size at most `f s`. -/
+theorem CNF.exists_polynomiallyBounded_pcr_of_resolution :
+    ∃ f : ℕ → ℕ, Cslib.PolynomiallyBounded f ∧
+      ∀ {V : Type*} [DecidableEq V] [Fintype V] {R : Type*} [CommRing R] (φ : CNF V) (s : ℕ),
+        φ.RefutableInSize s → PC.RefutableInSize (φ.toPCRPolys R) (f s) := by
+  refine ⟨fun s => 5 * s ^ 2 + 8 * s, ?_, fun _ _ h => h.pcr_refutableInSize_uniform⟩
+  fun_prop
 
 end Cslib.Logic.PL

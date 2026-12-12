@@ -9,16 +9,16 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.GapLin
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction
-public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Computability.PCP.Approximation.ThreeXOR
+public import CslibFrontier.Logics.Propositional.CSP.UnsatVal
+import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Håstad's optimal inapproximability for MAX-E3LIN-2 and MAX-E3SAT (imperfect completeness)
@@ -284,7 +284,7 @@ theorem GapExactThreeLin_npHard {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε)
   let β := Fin k → A × A
   let γ := Fin k → A
   have hLC_npHard : PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPi (encPair encBool (encPi encBool)))))
+      (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
       (GapLabelCover β γ 1 η) := by
     refine (GapLabelCover_npHard_pow (by positivity : 0 < k)).mono (fun _ hg => hg) fun g hg => ?_
     have hk : (k : ℝ) / 21 = n := by push_cast [k]; ring
@@ -307,7 +307,7 @@ theorem GapExactThreeLin_npHard {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε)
   let y₀ : γ := fun _ => (false, fun _ => false)
   let T : Tables β γ m := Tables.ofFintype m y₀
   have hT : T.Valid := Tables.valid_ofFintype m y₀
-  refine hLC_npHard.trans ⟨reduce T, isPolyTime_reduce T (encPi (encPair encBool (encPi encBool))),
+  refine hLC_npHard.trans ⟨reduce T, isPolyTime_reduce T (encPi (encProd encBool (encPi encBool))),
     fun g hg => ?_, fun g hg => ?_⟩
   · rw [mem_yes_GapExactThreeLin]
     refine ⟨scopes_reduce hT g, ?_⟩
@@ -386,22 +386,12 @@ private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪
     (happrox : ∀ x, P x → ρ * (1 - uval x) * len x ≤ (len x : ℝ) - u x) :
     (PromiseProblem.gapMax (fun x => 1 - uval x) (fun _ => c) (fun _ => s)).restrict {x | P x} ∈
       PromiseP enc := by
-  obtain ⟨q, hsq, hqρc⟩ := exists_rat_btwn hsρc
-  set a := q.num.toNat
-  set b := q.den
-  have hb : (0 : ℝ) < b := by exact_mod_cast q.den_pos
-  have hab : (q : ℝ) = a / b := by
-    have hq0 : 0 ≤ q := by exact_mod_cast (hs0.trans_lt hsq).le
-    rw [Rat.cast_def, ← Int.toNat_of_nonneg (Rat.num_nonneg.2 hq0), Int.cast_natCast]
+  obtain ⟨a, b, hb, hsq, hqρc⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hs0 hsρc) hsρc
   have hiff (x : α) :
-      a * len x + b * u x ≤ b * len x ↔ (q : ℝ) * len x ≤ (len x : ℝ) - u x := by
-    rw [hab, div_mul_eq_mul_div, div_le_iff₀ hb, ← @Nat.cast_le ℝ]
-    push_cast
-    constructor <;> intro h <;> nlinarith
+      a * len x + b * u x ≤ b * len x ↔ (a : ℝ) / b * len x ≤ (len x : ℝ) - u x :=
+    Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb
   refine mem_PromiseP_iff.2
-    ⟨fun x => decide (a * len x + b * u x ≤ b * len x),
-      binary_le' (binary_add' (binary_mul' (const a) hlen) (binary_mul' (const b) hu))
-        (binary_mul' (const b) hlen),
+    ⟨fun x => decide (a * len x + b * u x ≤ b * len x), by polytime,
       fun x hx => ?_, fun x hx => ?_⟩
   · simp only [PromiseProblem.yes_restrict, Set.mem_inter_iff, PromiseProblem.mem_yes_gapMax,
       Set.mem_ofPred_eq] at hx
@@ -434,8 +424,7 @@ theorem P_eq_NP_of_maxExactThreeLin_approx {A : CSP Bool ℕ → List ℕ} {ρ :
   have hu : ComputableInPolyTime
       (fun F : CSP Bool ℕ => (F.toCNFBounded 3 CSP.paritySem).countUnsat fun v => decide (v ∈ A F))
       (encCSP encBool encNat) encNat :=
-    unary_to_binary.comp ((computableInPolyTime_countUnsat_mem encNat).comp
-      ((CSP.computableInPolyTime_toCNFBounded_parity encNat).prod hA))
+    unary_to_binary.comp (by polytime)
   have hc {F : CSP Bool ℕ} (hF : ∀ e ∈ F, e.scope.length = 3 ∧ e.scope.Nodup) :=
     CSP.countUnsat_toCNFBounded CSP.paritySem (fun e he => (hF e he).1.le)
   exact (GapExactThreeLin_npHard hδ hε hgap).P_eq_NP_of_mem_PromiseP
@@ -461,8 +450,7 @@ theorem P_eq_NP_of_maxExactThreeSAT_approx {A : CNF ℕ → List ℕ} {ρ : ℝ}
     exists_gap_params_of_gt (by norm_num : (0 : ℝ) ≤ 7 / 8) (by norm_num) hρ
   exact (GapMaxExactThreeSAT_npHard hδ hε hgap).P_eq_NP_of_mem_PromiseP
     (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hgap (by linarith) hsρc
-      (length_list_binary _)
-      (unary_to_binary.comp ((computableInPolyTime_countUnsat_mem encNat).comp (id'.prod hA)))
+      (by polytime) (unary_to_binary.comp (by polytime))
       (fun φ _ => CNF.unsatVal_le φ _)
       (fun _ _ hpos => CNF.length_pos_of_unsatVal_pos hpos) happrox) enc
 

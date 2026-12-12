@@ -15,6 +15,7 @@ public import Mathlib.NumberTheory.Real.Irrational
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import CslibFrontier.Foundations.Data.BitString.Primrec
 import CslibFrontier.Foundations.Data.List.Primrec
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Primrec
@@ -92,27 +93,6 @@ private theorem length_le_foldr_max (L : List (List Bool)) {u : List Bool} (hu :
     rcases List.mem_cons.mp hu with rfl | hu'
     · exact le_max_left _ _
     · exact (ih hu').trans (le_max_right _ _)
-
-private theorem primrec_enumList : Primrec Cslib.BitString.enumList := by
-  have hh : Primrec₂ fun (_ : ℕ) (IH : List (List Bool)) =>
-      IH.flatMap fun word => [false :: word, true :: word] := by
-    have hcons : Primrec₂ fun (_ : ℕ × List (List Bool)) (word : List Bool) =>
-        [false :: word, true :: word] :=
-      Primrec₂.mk <| Primrec.list_cons.comp
-        (Primrec.list_cons.comp (Primrec.const false) Primrec.snd)
-        (Primrec.list_cons.comp
-          (Primrec.list_cons.comp (Primrec.const true) Primrec.snd)
-          (Primrec.const []))
-    exact Primrec₂.mk <| Primrec.list_flatMap Primrec.snd hcons
-  refine (Primrec.nat_rec₁ [[]] hh).of_eq fun k => ?_
-  have hrec : ∀ m : ℕ, Nat.rec [[]]
-      (fun _ IH => IH.flatMap fun word => [false :: word, true :: word]) m =
-      Cslib.BitString.enumList m := by
-    intro m
-    induction m with
-    | zero => rfl
-    | succ m ih => rw [Cslib.BitString.enumList_succ, ← ih]
-  exact hrec k
 
 private theorem primrec_binaryValue : Primrec Cslib.BitString.binaryValue := by
   have hbool : Primrec fun b : Bool => b.toNat :=
@@ -912,7 +892,7 @@ private theorem primrec_firstFresh : Primrec firstFresh := by
     Primrec₂.mk <| Primrec.ite
       (hmem.comp Primrec.fst (Primrec.fst.comp Primrec.snd))
       (Primrec.snd.comp Primrec.snd) (Primrec.fst.comp Primrec.snd)
-  exact (Primrec.list_foldr (primrec_enumList.comp Primrec.list_length)
+  exact (Primrec.list_foldr (Cslib.BitString.primrec_enumList.comp Primrec.list_length)
     (Primrec.const []) hh).of_eq fun _ => rfl
 
 /-- **Incompressibility of initial segments of Chaitin's `Ω`**: every `n`-bit prefix `Ω ↾ n` has
@@ -1214,7 +1194,7 @@ private theorem primrec₂_mlExpand : Primrec₂ mlExpand := by
       (Cslib.BitString.enumList
         (max w.length (seen.foldr (fun u m => max u.length m) 0) - w.length)).map (w ++ ·) :=
     Primrec₂.mk <| Primrec.list_map
-      (primrec_enumList.comp (Primrec.nat_sub.comp (hL.comp Primrec.fst Primrec.snd)
+      (Cslib.BitString.primrec_enumList.comp (Primrec.nat_sub.comp (hL.comp Primrec.fst Primrec.snd)
         (Primrec.list_length.comp Primrec.fst)))
       (Primrec₂.mk <| Primrec.list_append.comp (Primrec.fst.comp Primrec.fst) Primrec.snd)
   have hpref_rel : PrimrecRel fun (seen : List (List Bool)) (v : List Bool) =>
@@ -1853,31 +1833,16 @@ private theorem primrec_bitTableS (e : Code) : Primrec (bitTableS e) := by
 
 private def bitMissingIdx (L : List (ℕ × Bool)) : List ℕ :=
   let M := (L.map Prod.fst).foldr max 0 + 1
-  (List.range M).foldr
-    (fun idx acc => if L.any (fun ib => decide (ib.1 = idx)) then acc else idx :: acc) []
+  (List.range M).filter (fun idx => decide (idx ∉ L.map Prod.fst))
 
 private theorem primrec_bitMissingIdx : Primrec bitMissingIdx := by
   have hM : Primrec fun L : List (ℕ × Bool) => (L.map Prod.fst).foldr max 0 + 1 :=
     Primrec.succ.comp primrec_maxFst
-  have hany : PrimrecRel fun (L : List (ℕ × Bool)) (idx : ℕ) => ∃ ib ∈ L, ib.1 = idx :=
-    PrimrecRel.exists_mem_list (Primrec.eq.comp (Primrec.fst.comp Primrec.fst) Primrec.snd)
-  have hh : Primrec₂ fun (L : List (ℕ × Bool)) (ia : ℕ × List ℕ) =>
-      if L.any (fun ib => decide (ib.1 = ia.1)) then ia.2 else ia.1 :: ia.2 := by
-    have hpred : PrimrecPred fun arg : List (ℕ × Bool) × (ℕ × List ℕ) =>
-        ∃ ib ∈ arg.1, ib.1 = arg.2.1 :=
-      hany.comp Primrec.fst (Primrec.fst.comp Primrec.snd)
-    refine Primrec₂.mk <| (Primrec.ite hpred
-      (Primrec.snd.comp Primrec.snd)
-      (Primrec.list_cons.comp (Primrec.fst.comp Primrec.snd)
-        (Primrec.snd.comp Primrec.snd))).of_eq fun ⟨L, ⟨idx, acc⟩⟩ => ?_
-    have hiff : (L.any fun ib => decide (ib.1 = idx)) = true ↔ ∃ ib ∈ L, ib.1 = idx := by
-      simp [List.any_eq_true]
-    by_cases h : ∃ ib ∈ L, ib.1 = idx
-    · simp [h, hiff.mpr h]
-    · have hf : (L.any fun ib => decide (ib.1 = idx)) = false :=
-        Bool.eq_false_iff.mpr (mt hiff.mp h)
-      simp [h, hf]
-  exact (Primrec.list_foldr (Primrec.list_range.comp hM) (Primrec.const []) hh).of_eq fun _ => rfl
+  have hknown : PrimrecRel fun (L : List (ℕ × Bool)) idx => idx ∈ L.map Prod.fst :=
+    (PrimrecRel.exists_mem_list (R := fun (ib : ℕ × Bool) idx => ib.1 = idx)
+      (Primrec.eq.comp (Primrec.fst.comp Primrec.fst) Primrec.snd)).of_eq
+      fun _ _ => List.mem_map.symm
+  exact hknown.not.swap.listFilter.comp (Primrec.list_range.comp hM) Primrec.id
 
 private def bitReconstruct (L : List (ℕ × Bool)) (rest : List Bool) : List Bool :=
   let M := (L.map Prod.fst).foldr max 0 + 1
@@ -1965,8 +1930,14 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
       realBit (DescriptionMethod.chaitinOmega DescriptionMethod.universalPrefix) i = b) :
     S.Finite := by
   obtain ⟨e, he⟩ := rePred_iff_exists_code.mp hS
+  have table_eq_of_length {m n : ℕ} (h : (bitTableS e m).length = (bitTableS e n).length) :
+      bitTableS e m = bitTableS e n := by
+    rcases le_total m n with hmn | hnm
+    · exact (Nat.distinctValues_prefix (bitCandS e) hmn).eq_of_length h
+    · exact ((Nat.distinctValues_prefix (bitCandS e) hnm).eq_of_length h.symm).symm
   let decS : List Bool →. List Bool := fun q => Nat.rfindOpt (bitIncompStep e q)
   have hdecS_part : Partrec decS := Partrec.rfindOpt (primrec₂_bitIncompStep e).to_comp
+  -- Equal headers specify equal table lengths, so their residual words have the same length.
   have hdecS_pf : InformationTheory.IsPrefixFree {q | (decS q).Dom} := by
     rintro q₁ h₁ q₂ h₂ hpref
     obtain ⟨n₁, x₁, hx₁⟩ := Nat.rfindOpt_dom.mp h₁
@@ -1981,15 +1952,8 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
     rw [← hq₁, ← hq₂] at hpref
     obtain ⟨hb_eq, hrest_pref⟩ := Cslib.BitString.prefix_append_of_isPrefixFree
       isPrefixFree_range_selfDelimitingCode ⟨b₁, rfl⟩ ⟨b₂, rfl⟩ hpref
-    have hb₁₂ : b₁ = b₂ := by
-      have h' : selfDelimitingCode b₁ ++ [] = selfDelimitingCode b₂ ++ [] := by simpa using hb_eq
-      exact (selfDelimitingCode_append_inj h').1
-    subst hb₁₂
-    have htable_eq : bitTableS e n₁ = bitTableS e n₂ := by
-      rcases le_total n₁ n₂ with hle | hle
-      · exact (Nat.distinctValues_prefix (bitCandS e) hle).eq_of_length (hk₁.1.trans hk₂.1.symm)
-      · exact ((Nat.distinctValues_prefix (bitCandS e) hle).eq_of_length
-          (hk₂.1.trans hk₁.1.symm)).symm
+    obtain rfl := selfDelimitingCode_injective hb_eq
+    have htable_eq := table_eq_of_length (hk₁.1.trans hk₂.1.symm)
     have hrest_eq : rest₁ = rest₂ := by
       refine hrest_pref.eq_of_length ?_
       rw [hk₁.2, hk₂.2, htable_eq]
@@ -1998,6 +1962,7 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
     DescriptionMethod.minorizesPrefixPartrec_universalPrefixBits decS hdecS_part hdecS_pf
   obtain ⟨c₀, hc₀⟩ := DescriptionMethod.exists_le_complexity_realPrefix_chaitinOmega
   by_contra hinf
+  -- An infinite enumeration reaches every table size, adding at most one new pair per stage.
   have hex_table_len : ∀ k : ℕ, ∃ n : ℕ, (bitTableS e n).length = k := by
     intro k
     induction k with
@@ -2020,18 +1985,12 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
         exact hp_not (Nat.mem_distinctValues.mpr ⟨j, hle, hj⟩)
       have hex_ge : ∃ m : ℕ, k + 1 ≤ (bitTableS e m).length := by
         refine ⟨j + 1, ?_⟩
-        obtain ⟨t, ht⟩ := Nat.distinctValues_prefix (bitCandS e) (Nat.le_of_lt hle_j)
+        have hprefix : bitTableS e n <+: bitTableS e (j + 1) :=
+          Nat.distinctValues_prefix (bitCandS e) hle_j.le
         have hp_in : p ∈ bitTableS e (j + 1) :=
           Nat.mem_distinctValues.mpr ⟨j, Nat.lt_succ_self _, hj⟩
-        have hlen_lt : (bitTableS e n).length < (bitTableS e (j + 1)).length := by
-          dsimp only [bitTableS]
-          rw [← ht, List.length_append]
-          cases t with
-          | nil =>
-            simp only [List.append_nil] at ht
-            dsimp only [bitTableS] at hp_in hp_not
-            exact absurd (ht ▸ hp_in) hp_not
-          | cons _ _ => simp
+        have hlen_lt : (bitTableS e n).length < (bitTableS e (j + 1)).length :=
+          lt_of_not_ge fun h => hp_not (hprefix.eq_of_length_le h ▸ hp_in)
         omega
       let m₀ := Nat.find hex_ge
       have hspec_m0 : k + 1 ≤ (bitTableS e m₀).length := Nat.find_spec hex_ge
@@ -2070,86 +2029,33 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
   let M := (L.map Prod.fst).foldr max 0 + 1
   have hL_lt_M : ∀ ib ∈ L, ib.1 < M := fun ib hib =>
     Nat.lt_succ_of_le (fst_le_foldr_max L hib)
-  have hmissing_prop :
-      (bitMissingIdx L).Nodup ∧
-      (∀ idx ∈ bitMissingIdx L, idx < M ∧ ∀ ib ∈ L, ib.1 ≠ idx) ∧
-      (∀ idx < M, (∃ ib ∈ L, ib.1 = idx) ∨ idx ∈ bitMissingIdx L) := by
-    have hnd_range : (List.range M).Nodup := List.nodup_range
-    suffices hgen : ∀ R : List ℕ, R.Nodup → (∀ idx ∈ R, idx < M) →
-        (R.foldr (fun idx acc => if L.any (fun ib => decide (ib.1 = idx)) then acc else idx :: acc)
-          []).Nodup ∧
-        (∀ idx ∈ R.foldr
-            (fun idx acc => if L.any (fun ib => decide (ib.1 = idx)) then acc else idx :: acc) [],
-          idx ∈ R ∧ idx < M ∧ ∀ ib ∈ L, ib.1 ≠ idx) ∧
-        (∀ idx ∈ R, (∃ ib ∈ L, ib.1 = idx) ∨ idx ∈ R.foldr
-          (fun idx acc => if L.any (fun ib => decide (ib.1 = idx)) then acc else idx :: acc)
-          []) by
-      have hg := hgen (List.range M) hnd_range fun idx h => List.mem_range.mp h
-      refine ⟨hg.1, fun idx hidx => (hg.2.1 idx hidx).2, fun idx hidx => ?_⟩
-      exact hg.2.2 idx (List.mem_range.mpr hidx)
-    intro R hRnd hRlt
-    induction R with
-    | nil => simp
-    | cons a t iht =>
-      rcases List.nodup_cons.mp hRnd with ⟨hat, htnd⟩
-      obtain ⟨ihnd, ihsub, ihcov⟩ := iht htnd fun idx h => hRlt idx (List.mem_cons_of_mem a h)
-      simp only [List.foldr_cons]
-      by_cases ha : L.any (fun ib => decide (ib.1 = a)) = true
-      · simp only [ha, ↓reduceIte]
-        refine ⟨ihnd, fun idx hidx => ?_, fun idx hidx => ?_⟩
-        · obtain ⟨h1, h2⟩ := ihsub idx hidx
-          exact ⟨List.mem_cons_of_mem a h1, h2⟩
-        · rcases List.mem_cons.mp hidx with rfl | ht
-          · obtain ⟨ib, hib, heq⟩ := List.any_eq_true.mp ha
-            exact Or.inl ⟨ib, hib, decide_eq_true_eq.mp heq⟩
-          · exact ihcov idx ht
-      · have haf : L.any (fun ib => decide (ib.1 = a)) = false := Bool.eq_false_iff.mpr ha
-        simp only [haf, Bool.false_eq_true, ↓reduceIte]
-        have ha_no : ∀ ib ∈ L, ib.1 ≠ a := fun ib hib heq => by
-          apply ha
-          exact List.any_eq_true.mpr ⟨ib, hib, decide_eq_true heq⟩
-        refine ⟨List.nodup_cons.mpr ⟨fun hm => hat (ihsub a hm).1, ihnd⟩, fun idx hidx => ?_,
-          fun idx hidx => ?_⟩
-        · rcases List.mem_cons.mp hidx with rfl | ht
-          · exact ⟨List.mem_cons_self, hRlt idx List.mem_cons_self, ha_no⟩
-          · obtain ⟨h1, h2⟩ := ihsub idx ht
-            exact ⟨List.mem_cons_of_mem a h1, h2⟩
-        · rcases List.mem_cons.mp hidx with rfl | ht
-          · exact Or.inr List.mem_cons_self
-          · rcases ihcov idx ht with hL | hacc
-            · exact Or.inl hL
-            · exact Or.inr (List.mem_cons_of_mem a hacc)
+  have hmissing_mem (idx : ℕ) : idx ∈ bitMissingIdx L ↔ idx < M ∧ idx ∉ L.map Prod.fst := by
+    simp [bitMissingIdx, M]
   have hmissing_len : (bitMissingIdx L).length + k = M := by
-    have hdisj : Disjoint (bitMissingIdx L).toFinset (L.map Prod.fst).toFinset := by
-      rw [Finset.disjoint_left]
-      intro idx h1 h2
-      obtain ⟨ib, hib, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp h2)
-      exact (hmissing_prop.2.1 ib.1 (List.mem_toFinset.mp h1)).2 ib hib rfl
-    have hunion : (bitMissingIdx L).toFinset ∪ (L.map Prod.fst).toFinset = Finset.range M := by
+    have hsubset : (L.map Prod.fst).toFinset ⊆ Finset.range M := by
+      intro idx hidx
+      obtain ⟨ib, hib, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hidx)
+      exact Finset.mem_range.mpr (hL_lt_M ib hib)
+    have hcompl : (bitMissingIdx L).toFinset = Finset.range M \ (L.map Prod.fst).toFinset := by
       ext idx
-      simp only [Finset.mem_union, List.mem_toFinset, List.mem_map, Finset.mem_range]
-      constructor
-      · rintro (h | ⟨ib, hib, rfl⟩)
-        · exact (hmissing_prop.2.1 idx h).1
-        · exact hL_lt_M ib hib
-      · intro hlt
-        rcases hmissing_prop.2.2 idx hlt with ⟨ib, hib, rfl⟩ | hm
-        · exact Or.inr ⟨ib, hib, rfl⟩
-        · exact Or.inl hm
-    have hcard := congrArg Finset.card hunion
-    rw [Finset.card_union_of_disjoint hdisj, Finset.card_range,
-      List.toFinset_card_of_nodup hmissing_prop.1,
-      List.toFinset_card_of_nodup hL_fst_inj, List.length_map] at hcard
+      simp [hmissing_mem]
+    have hnd : (bitMissingIdx L).Nodup := List.nodup_range.filter _
+    have hcard := Finset.card_sdiff_add_card_eq_card hsubset
+    rw [← hcompl, List.toFinset_card_of_nodup hnd,
+      List.toFinset_card_of_nodup hL_fst_inj, Finset.card_range, List.length_map] at hcard
     simpa [L, hn] using hcard
   let Ω := DescriptionMethod.chaitinOmega DescriptionMethod.universalPrefix
+  -- Send the table size and the unpredicted bits to reconstruct the whole prefix.
   let rest : List Bool := (bitMissingIdx L).map (realBit Ω)
   have hrest_len : rest.length = (bitMissingIdx L).length := by simp [rest]
   let q : List Bool := selfDelimitingCode k.bits ++ rest
+  have decode_step (j : ℕ) : bitIncompStep e q j =
+      if (bitTableS e j).length = k ∧ rest.length = (bitMissingIdx (bitTableS e j)).length then
+        some (bitReconstruct (bitTableS e j) rest)
+      else none := by
+    simp [bitIncompStep, q, Nat.foldr_bit_bits, Nat.size_eq_bits_len]
   have hq_step : bitIncompStep e q n = some (bitReconstruct L rest) := by
-    have hsz : k.bits.length = (k.bits.foldr Nat.bit 0).size := by
-      rw [Nat.foldr_bit_bits, Nat.size_eq_bits_len]
-    simp only [bitIncompStep, q, decodeSelfDelimiting?_selfDelimitingCode_append,
-      Option.bind_some, Nat.foldr_bit_bits, hsz, ↓reduceIte, L, hn, hrest_len, and_self]
+    simp [decode_step, hn, hrest_len, L]
   have hreconstruct_eq : bitReconstruct L rest = realPrefix Ω M := by
     refine List.ext_getElem (by simp [bitReconstruct, M]) fun idx hidx1 hidx2 => ?_
     have hidxM : idx < M := by simpa using hidx2
@@ -2161,39 +2067,17 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
       have hib : (idx, b) ∈ L := by simp [hl]
       exact (hL_sound (idx, b) hib).symm
     | none =>
-      have hnotin : ¬ ∃ ib ∈ L, ib.1 = idx := by
-        rintro ⟨⟨i', b'⟩, hib, rfl⟩
-        have hmem_look := (List.lookup_eq_none_iff).mp hlook (i', b') hib
-        simp at hmem_look
-      rcases hmissing_prop.2.2 idx hidxM with h | hmiss
-      · exact absurd h hnotin
-      · obtain ⟨j, hj_lt, hj_eq⟩ := List.getElem_of_mem hmiss
-        have hidxOf : (bitMissingIdx L).idxOf idx = j := by
-          rw [← hj_eq]
-          exact List.Nodup.idxOf_getElem hmissing_prop.1 j hj_lt
-        rw [hidxOf]
-        have hj_rest : j < rest.length := by simpa [hrest_len] using hj_lt
-        simp [List.getD_eq_getElem?_getD, List.getElem?_eq_some_iff.mpr ⟨hj_rest, rfl⟩,
-          rest, hj_eq]
+      have hmiss : idx ∈ bitMissingIdx L := (hmissing_mem idx).2 ⟨hidxM, by
+        rintro h
+        obtain ⟨ib, hib, heq⟩ := List.mem_map.mp h
+        simpa [heq] using (List.lookup_eq_none_iff.mp hlook ib hib)⟩
+      simp [rest, List.getD_eq_getElem?_getD, List.getElem?_idxOf hmiss]
   obtain ⟨out, hout⟩ :=
     Part.dom_iff_mem.mp (Nat.rfindOpt_dom.mpr ⟨n, bitReconstruct L rest, hq_step⟩)
   obtain ⟨n', hn'⟩ := Nat.rfindOpt_spec hout
-  have hn'_eq : bitIncompStep e q n' =
-      if (bitTableS e n').length = k ∧ rest.length = (bitMissingIdx (bitTableS e n')).length then
-        some (bitReconstruct (bitTableS e n') rest)
-      else Option.none := by
-    rw [bitIncompStep, decodeSelfDelimiting?_selfDelimitingCode_append]
-    simp only [Option.bind_some, Nat.foldr_bit_bits]
-    have hsz : k.bits.length = k.size := Nat.size_eq_bits_len k
-    simp only [hsz, ↓reduceIte]
-  rw [hn'_eq] at hn'
+  rw [decode_step] at hn'
   split_ifs at hn' with hcond
-  · have hnq : bitTableS e n' = bitTableS e n := by
-      rcases le_total n n' with hle | hle
-      · exact ((Nat.distinctValues_prefix (bitCandS e) hle).eq_of_length
-          (hn.trans hcond.1.symm)).symm
-      · exact (Nat.distinctValues_prefix (bitCandS e) hle).eq_of_length
-          (hcond.1.trans hn.symm)
+  · have hnq := table_eq_of_length (hcond.1.trans hn.symm)
     have hout_eq : out = realPrefix Ω M := by
       rw [Option.mem_def, Option.some.injEq] at hn'
       rw [← hn', hnq, ← hreconstruct_eq]
@@ -2216,14 +2100,10 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
     have hlin : k ≤ 3 * m + 4 + c₀ + c₁ := by
       rw [hk_bits] at hq_len
       omega
-    have hpow_gt : ∀ t : ℕ, 4 * t + 34 < 2 ^ (t + 10) := fun t => by
-      induction t with
-      | zero => norm_num
-      | succ t ih =>
-        rw [show t + 1 + 10 = (t + 10) + 1 by omega, pow_succ]
-        omega
-    have hlt_pow : 4 * (c₀ + c₁) + 34 < k := hpow_gt (c₀ + c₁)
-    have hm_sum : 3 * m + 4 + c₀ + c₁ = 4 * (c₀ + c₁) + 34 := by dsimp [m]; omega
+    have := @Nat.lt_two_pow_self (c₀ + c₁)
+    dsimp only [k, m] at hlin
+    rw [pow_add] at hlin
+    norm_num at hlin
     omega
   · simp at hn'
 

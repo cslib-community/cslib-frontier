@@ -165,7 +165,8 @@ def verifier : CliqueInstance × List Bool → Bool :=
 
 /-- `Clique.verifier` verifies `Clique` with certificates as long as the encoded instance. -/
 theorem isVerifier :
-    IsVerifier encCliqueInstance Polynomial.X verifier Clique := by
+    ∀ a, a ∈ Clique ↔ ∃ w : List Bool, w.length = Polynomial.X.eval (encCliqueInstance a).length ∧
+      verifier (a, w) = true := by
   intro x
   simp only [Clique, Set.mem_ofPred_eq, SimpleGraph.isNClique_iff, SimpleGraph.IsClique,
     verifier, encCliqueInstance_apply]
@@ -177,12 +178,12 @@ theorem isVerifier :
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier
-      (encPair encCliqueInstance encBits) encBool := by
+      (encProd encCliqueInstance encBits) encBool := by
   fun_prop [verifier]
 
 /-- `Clique` belongs to `NP`. -/
 theorem mem_NP : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Clique
 

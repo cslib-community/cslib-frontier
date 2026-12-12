@@ -277,7 +277,7 @@ private theorem encode_polyTime {p : γ → List ℕ} (hc : ComputableInPolyTime
 
 @[fun_prop]
 private theorem moves_polyTime (hc : ComputableInPolyTime c encIn encCongestion) :
-    ComputableInPolyTime (fun x => (c x).moves) encIn (encList (encPair encUnary encUnary)) := by
+    ComputableInPolyTime (fun x => (c x).moves) encIn (encList (encProd encUnary encUnary)) := by
   unfold moves; fun_prop
 
 @[fun_prop]
@@ -291,7 +291,7 @@ private theorem updateProfile_polyTime {p : γ → List ℕ} {i k : γ → ℕ}
 private theorem improving_polyTime {p : γ → List ℕ} {m : γ → ℕ × ℕ}
     (hc : ComputableInPolyTime c encIn encCongestion)
     (hp : ComputableInPolyTime p encIn (encList encUnary))
-    (hm : ComputableInPolyTime m encIn (encPair encUnary encUnary)) :
+    (hm : ComputableInPolyTime m encIn (encProd encUnary encUnary)) :
     ComputableInPolyTime (fun x => (c x).improving (p x) (m x)) encIn encBool := by
   unfold improving; fun_prop
 
@@ -303,13 +303,13 @@ theorem vertexLength_polyTime : ComputableInPolyTime vertexLength encCongestion 
 
 /-- The local-search neighbor map is computable in polynomial time. -/
 theorem step_polyTime : ComputableInPolyTime (fun x : CongestionCode × List Bool => x.1.step x.2)
-    (encPair encCongestion encBits) encBits := by
+    (encProd encCongestion encBits) encBits := by
   unfold step; fun_prop
 
 /-- The potential of a profile string is computable in polynomial time. -/
 theorem potential_decodeList_polyTime :
     ComputableInPolyTime (fun x : CongestionCode × List Bool => x.1.potential (x.1.decodeList x.2))
-    (encPair encCongestion encBits) encNat := by
+    (encProd encCongestion encBits) encNat := by
   fun_prop
 
 /-! ### The congestion game of a code -/

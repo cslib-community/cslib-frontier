@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -43,11 +44,18 @@ the Cauchy bound `B = Cslib.RealRoot.cauchyBoundNat cs`, beyond which `p` has no
 ## Main definitions
 
 * `Cslib.RealRoot.rootFreeOn`, `Cslib.RealRoot.nonnegOn`: the checks.
+* `Cslib.RealRoot.posOn`: positivity on the interval, through `rootFreeOn` and the sign at `a`.
+* `Cslib.RealRoot.negIcc`: negativity on a closed interval, through `nonnegOn` of the negation.
 
 ## Main results
 
 * `Cslib.RealRoot.eval_ne_zero_of_rootFreeOn`, `Cslib.RealRoot.eval_nonneg_of_nonnegOn`: their
   soundness over `ℝ`.
+* `Cslib.RealRoot.aeval_ratCast`: values at rational points are the rationals `evalAt`.
+* `Cslib.RealRoot.eval_pos_of_nonnegOn`: an accepted `nonnegOn` check also proves positivity
+  strictly inside the interval.
+* `Cslib.RealRoot.eval_neg_of_negIcc`: soundness of `negIcc`.
+* `Cslib.RealRoot.eval_pos_of_posOn`: soundness of `posOn`.
 -/
 
 public section
@@ -96,6 +104,17 @@ nonnegative on `[a, b]`, or on `[a, ∞)` when `hi = none`. -/
     let b := max (a + 1) (cauchyBoundNat cs)
     nonnegIcc cs a b && decide (0 < evalAt cs b)
 
+/-- **Positivity on an interval.** Whether the polynomial with coefficient list `cs` is positive
+on `[a, b]`, or on `[a, ∞)` when `hi = none`: it has no root there and is positive at `a`. -/
+@[expose] def posOn (cs : List ℚ) (a : ℚ) (hi : Option ℚ) : Bool :=
+  rootFreeOn cs a hi && decide (0 < evalAt cs a)
+
+/-- **Negativity on a closed interval.** Whether the polynomial with coefficient list `cs` is
+negative on `[a, b]`: it is negative at both ends, and `nonnegOn` accepts its negation, which is
+then positive inside the interval. -/
+@[expose] def negIcc (cs : List ℚ) (a b : ℚ) : Bool :=
+  decide (evalAt cs a < 0) && decide (evalAt cs b < 0) && nonnegOn (CoeffList.neg cs) a (some b)
+
 /-! ### Soundness -/
 
 section Soundness
@@ -108,6 +127,13 @@ private theorem eval_ratCast (cs : List ℚ) (x : ℚ) :
     (realPoly cs).eval (x : ℝ) = (evalAt cs x : ℝ) := by
   rw [show (x : ℝ) = algebraMap ℚ ℝ x from rfl, eval_map, eval₂_hom, eval_ofCoeffList]
   rfl
+
+/-- The value at a rational point of the real polynomial with coefficient list `cs` is the rational
+`evalAt cs x`. -/
+theorem aeval_ratCast (cs : List ℚ) (x : ℚ) :
+    aeval (x : ℝ) (ofCoeffList cs) = (evalAt cs x : ℝ) := by
+  rw [← eval_map_algebraMap]
+  exact eval_ratCast cs x
 
 private theorem ne_zero_of_eval_ne_zero {x : ℚ} (h : evalAt cs x ≠ 0) : (realPoly cs) ≠ 0 := by
   rintro h0
@@ -200,8 +226,7 @@ private theorem eval_pos_of_nonnegIcc {a b : ℚ} (h : nonnegIcc cs a b = true) 
       exact Finset.notMem_empty y (hcard ▸ hy_mem)
   refine pos_of_no_root ordConnected_Ioo (m := (((a + b) / 2 : ℚ) : ℝ)) ?_ ⟨hax, hxb⟩
     (by rw [eval_ratCast]; exact_mod_cast hmid) hroot
-  push_cast
-  constructor <;> linarith
+  constructor <;> cast_linarith only [hax, hxb]
 
 private theorem eval_nonneg_of_nonnegIcc {a b : ℚ} (h : nonnegIcc cs a b = true) {x : ℝ}
     (hax : (a : ℝ) ≤ x) (hxb : x ≤ b) : 0 ≤ (realPoly cs).eval x := by
@@ -234,10 +259,61 @@ theorem eval_ne_zero_of_rootFreeOn {a : ℚ} {hi : Option ℚ} (h : rootFreeOn c
         simp only [rootFreeOn, rootFreeIcc, Bool.and_eq_true, bne_iff_ne] at h
         exact h.1.1.2
       intro hx
-      have := le_of_isRoot (ne_zero_of_eval_ne_zero ha) hx
-      have hb : ((cauchyBoundNat cs : ℚ) : ℝ) ≤ (b : ℝ) := by exact_mod_cast le_max_right _ _
-      push_cast at hb
-      linarith [not_le.1 hxb]
+      have hb : (cauchyBoundNat cs : ℚ) ≤ b := le_max_right _ _
+      cast_linarith only [le_of_isRoot (ne_zero_of_eval_ne_zero ha) hx, hb, not_le.1 hxb]
+
+/-- The interval `[a, b]`, or `[a, ∞)`, is order-connected. -/
+private theorem ordConnected_bandSet (a : ℚ) (hi : Option ℚ) : (bandSet a hi).OrdConnected :=
+  ⟨fun _ hx _ hy _ hz => ⟨hx.1.trans hz.1, fun b hb => hz.2.trans (hy.2 b hb)⟩⟩
+
+/-- The lower endpoint lies in a nonempty interval `[a, b]`, or in `[a, ∞)`. -/
+private theorem mem_bandSet_left {a : ℚ} {hi : Option ℚ} {x : ℝ} (hx : x ∈ bandSet a hi) :
+    (a : ℝ) ∈ bandSet a hi :=
+  ⟨le_rfl, fun b hb => hx.1.trans (hx.2 b hb)⟩
+
+/-- **Soundness of `posOn`.** An accepted check proves that the real polynomial is positive on
+`[a, b]`, or on `[a, ∞)` when `hi = none`. -/
+theorem eval_pos_of_posOn {a : ℚ} {hi : Option ℚ} (h : posOn cs a hi = true) {x : ℝ}
+    (hx : x ∈ bandSet a hi) : 0 < aeval x (ofCoeffList cs) := by
+  simp only [posOn, Bool.and_eq_true, decide_eq_true_eq] at h
+  rw [← eval_map_algebraMap]
+  exact pos_of_no_root (ordConnected_bandSet a hi) (mem_bandSet_left hx) hx
+    (by rw [eval_ratCast]; exact_mod_cast h.2) fun y hy => eval_ne_zero_of_rootFreeOn h.1 hy
+
+/-- **Strict positivity inside the interval.** An accepted `nonnegOn` check proves that the real
+polynomial is positive on `(a, b)`, or on `(a, ∞)` when `hi = none`: only the endpoints can be
+roots. -/
+theorem eval_pos_of_nonnegOn {a : ℚ} {hi : Option ℚ} (h : nonnegOn cs a hi = true) {x : ℝ}
+    (hax : (a : ℝ) < x) (hxb : ∀ b ∈ hi, x < (b : ℝ)) :
+    0 < ((ofCoeffList cs).map (algebraMap ℚ ℝ)).eval x := by
+  cases hi with
+  | some b => exact eval_pos_of_nonnegIcc h hax (hxb b rfl)
+  | none =>
+    simp only [nonnegOn, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨hI, hb⟩ := h
+    set b : ℚ := max (a + 1) (cauchyBoundNat cs)
+    rcases lt_or_ge x b with hxb | hxb
+    · exact eval_pos_of_nonnegIcc hI hax hxb
+    · have hP := ne_zero_of_eval_ne_zero hb.ne'
+      refine pos_of_no_root (s := Ici (b : ℝ)) ordConnected_Ici (m := (b : ℝ)) le_rfl hxb
+        (by rw [eval_ratCast]; exact_mod_cast hb) fun y hy hy0 => ?_
+      have hB : (cauchyBoundNat cs : ℚ) ≤ b := le_max_right _ _
+      cast_linarith only [le_of_isRoot hP hy0, mem_Ici.1 hy, hB]
+
+/-- **Soundness of `negIcc`.** An accepted check proves that the real polynomial is negative on
+`[a, b]`. -/
+theorem eval_neg_of_negIcc {a b : ℚ} (h : negIcc cs a b = true) {x : ℝ} (hax : (a : ℝ) ≤ x)
+    (hxb : x ≤ b) : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).eval x < 0 := by
+  simp only [negIcc, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨ha, hb⟩, hI⟩ := h
+  rcases hax.eq_or_lt with rfl | hax
+  · rw [eval_ratCast]; exact_mod_cast ha
+  rcases hxb.eq_or_lt with rfl | hxb
+  · rw [eval_ratCast]; exact_mod_cast hb
+  have := eval_pos_of_nonnegOn hI hax fun b' hb' => by
+    rw [Option.mem_def, Option.some.injEq] at hb'; subst hb'; exact hxb
+  rw [CoeffList.ofCoeffList_neg, Polynomial.map_neg, eval_neg] at this
+  linarith
 
 /-- **Soundness of `nonnegOn`.** An accepted check proves that the real polynomial is nonnegative
 on `[a, b]`, or on `[a, ∞)` when `hi = none`. -/
@@ -247,17 +323,14 @@ theorem eval_nonneg_of_nonnegOn {a : ℚ} {hi : Option ℚ} (h : nonnegOn cs a h
   cases hi with
   | some b => exact eval_nonneg_of_nonnegIcc h hax (hxb b rfl)
   | none =>
-    simp only [nonnegOn, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨hI, hb⟩ := h
-    set b : ℚ := max (a + 1) (cauchyBoundNat cs)
-    by_cases hxb : x ≤ b
+    have hI : nonnegIcc cs a (max (a + 1) (cauchyBoundNat cs)) = true := by
+      simp only [nonnegOn, Bool.and_eq_true] at h
+      exact h.1
+    by_cases hxb : x ≤ ((max (a + 1) (cauchyBoundNat cs) : ℚ) : ℝ)
     · exact eval_nonneg_of_nonnegIcc hI hax hxb
-    · have hP := ne_zero_of_eval_ne_zero hb.ne'
-      have hB : ((cauchyBoundNat cs : ℚ) : ℝ) ≤ (b : ℝ) := by exact_mod_cast le_max_right _ _
-      push_cast at hB
-      refine (pos_of_no_root (s := Ici (b : ℝ)) ordConnected_Ici (m := (b : ℝ)) le_rfl
-        (not_le.1 hxb).le (by rw [eval_ratCast]; exact_mod_cast hb) fun y hy hy0 => ?_).le
-      linarith [le_of_isRoot hP hy0, mem_Ici.1 hy]
+    · exact (eval_pos_of_nonnegOn h
+        (by cast_linarith only [le_max_left (a + 1) (cauchyBoundNat cs : ℚ), not_le.1 hxb])
+        (by simp)).le
 
 end Soundness
 

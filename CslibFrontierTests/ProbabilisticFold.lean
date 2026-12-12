@@ -29,7 +29,7 @@ theorem closed_fold_isPPT :
 theorem closed_fold_eval :
     ProbComp.eval ([true, false].foldlM prepend []) = PMF.pure [false, true] := by rfl
 
-private def queryStep (acc : List Bool) (bit : Bool) : WordOracleComp Unit (List Bool) := do
+private def queryStep (acc : List Bool) (bit : Bool) : FunctionOracleComp Unit (List Bool) := do
   let reply ← List.take 1 <$> ProbOracleComp.query ((), [bit])
   return reply ++ acc
 
@@ -37,7 +37,7 @@ theorem oracle_fold_isPPT : IsOraclePPTOn (Operation := Unit) (encList encBool) 
     (fun bits => bits.foldlM queryStep []) := by
   refine IsOraclePPTOn.foldlM_of_bounded_growth false (by fun_prop) (by fun_prop)
     ?_ (growth := 1) ?_
-  · have hquery : IsOraclePPTOn (Operation := Unit) (encPair encBits encBool) encBits
+  · have hquery : IsOraclePPTOn (Operation := Unit) (encProd encBits encBool) encBits
         (fun p => List.take 1 <$> ProbOracleComp.query ((), [p.2])) :=
       .query_take () (by fun_prop) (by fun_prop)
     exact hquery.map_with (f := fun (p : List Bool × Bool) reply => reply ++ p.1) (by fun_prop)
@@ -65,7 +65,8 @@ theorem empty_oracle_fold_run :
     ProbOracleComp.runWith echoCounting ([].foldlM queryStep [true]) 7 =
     PMF.pure ([true], 7) := by rfl
 
-private def adaptiveQueryStep (acc : List Bool) (bit : Bool) : WordOracleComp Unit (List Bool) :=
+private def adaptiveQueryStep (acc : List Bool) (bit : Bool) : FunctionOracleComp Unit
+    (List Bool) :=
   queryStep acc (acc.headD false ^^ bit)
 
 -- The next request uses the previous reply, while the same one-bit growth bound still applies.
@@ -73,7 +74,7 @@ theorem adaptive_oracle_fold_isPPT : IsOraclePPTOn (Operation := Unit) (encList 
     (fun bits => bits.foldlM adaptiveQueryStep []) := by
   refine IsOraclePPTOn.foldlM_of_bounded_growth false (by fun_prop) (by fun_prop)
     ?_ (growth := 1) ?_
-  · have hquery : IsOraclePPTOn (Operation := Unit) (encPair encBits encBool) encBits
+  · have hquery : IsOraclePPTOn (Operation := Unit) (encProd encBits encBool) encBits
         (fun p => List.take 1 <$> ProbOracleComp.query ((), [p.1.headD false ^^ p.2])) :=
       .query_take () (by fun_prop) (by fun_prop)
     exact hquery.map_with (f := fun (p : List Bool × Bool) reply => reply ++ p.1) (by fun_prop)

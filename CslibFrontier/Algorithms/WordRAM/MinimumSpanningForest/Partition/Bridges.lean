@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Decision
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Decomp
 import CslibFrontier.Foundations.Data.List.Subperm
-import Mathlib.Data.Nat.Find
 
 /-!
 # Partition Round Bridges: Decision-Tree Depth, Conglomerate Size, and MSF Lifting
@@ -30,6 +29,8 @@ round witnesses (`PartitionRoundWitness`), connecting `PartitionRoundWitness` li
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundWitness.compGlobal`,
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundWitness.verts`: mathematical
   witness for one dynamic-DJP partition round, its lifted global edge list, and its vertex set.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundWitness.prevVerts`: vertices of
+  the rounds before a given index.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundMeta`: shared per-round metadata
   and structural invariants for partition rounds stored in memory.
 
@@ -81,6 +82,20 @@ structure PartitionRoundWitness (n : ℕ) where
 @[expose] def PartitionRoundWitness.verts {n : ℕ} (r : PartitionRoundWitness n) :
     Finset (Fin n) :=
   r.tree.treeVerts r.tree.numSteps
+
+/-- Vertices `⋃_{j < i} V_j` of the rounds before index `i`. -/
+@[expose] def PartitionRoundWitness.prevVerts {n : ℕ} (rounds : List (PartitionRoundWitness n))
+    (i : ℕ) : Finset (Fin n) :=
+  (Finset.univ.filter fun j : Fin rounds.length => j.val < i).biUnion
+    fun j => (rounds[j.val]'j.isLt).verts
+
+theorem PartitionRoundWitness.mem_prevVerts {n : ℕ} {rounds : List (PartitionRoundWitness n)}
+    {i : ℕ} {x : Fin n} :
+    x ∈ prevVerts rounds i ↔
+      ∃ j : Fin rounds.length, j.val < i ∧ x ∈ (rounds[j.val]'j.isLt).verts := by
+  simp only [prevVerts, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and]
+
+open PartitionRoundWitness (prevVerts mem_prevVerts)
 
 /-- Shared per-round metadata and structural invariants for `rounds` stored at `compMetaBase` and
 `liftMetaBase` in memory `mem`. -/
@@ -444,6 +459,22 @@ private theorem verts_conglom_eq {n nConglom : ℕ}
   exact ((hconglom_rel x r.tree.root).mpr
     ((edgePartition _).symm (edgePartition_mono_subperm hsub hrel_r)))
 
+private theorem eqvGen_cross_edge {α : Type*} {R : α → α → Prop} {P : α → Prop}
+    {u v : α} (h : Relation.EqvGen R u v) (hu : P u) (hv : ¬P v) :
+    ∃ a b, R a b ∧ ((P a ∧ ¬P b) ∨ (P b ∧ ¬P a)) := by
+  suffices ∀ x y, Relation.EqvGen R x y →
+      (P x → ¬P y → ∃ a b, R a b ∧ ((P a ∧ ¬P b) ∨ (P b ∧ ¬P a))) ∧
+      (P y → ¬P x → ∃ a b, R a b ∧ ((P a ∧ ¬P b) ∨ (P b ∧ ¬P a))) from (this u v h).1 hu hv
+  intro x y hxy
+  induction hxy with
+  | refl _ => exact ⟨fun h hn => absurd h hn, fun h hn => absurd h hn⟩
+  | symm _ _ _ ih => exact ⟨ih.2, ih.1⟩
+  | trans _ y _ _ _ ih1 ih2 =>
+    exact ⟨fun hx hnz => (Classical.em (P y)).elim (fun hy => ih2.1 hy hnz) (ih1.1 hx),
+      fun hz hnx => (Classical.em (P y)).elim (fun hy => ih1.2 hy hnx) (ih2.2 hz)⟩
+  | rel a b hab =>
+    exact ⟨fun ha hnb => ⟨a, b, hab, .inl ⟨ha, hnb⟩⟩, fun hb hna => ⟨a, b, hab, .inr ⟨hb, hna⟩⟩⟩
+
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), proving the
 active-conglomerate stopping bound of Lemma 3.3 (§3.2, pp. 21–22): any set of `n_a` conglomerate
 labels incident to edges in `H_rem` satisfies `n_a * maxsize ≤ n`. -/
@@ -465,149 +496,88 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
     (hactive : ∀ y : Fin n_a, ∃ e ∈ H_rem,
       conglomFn e.u = lift_a y ∨ conglomFn e.v = lift_a y) :
     n_a * maxsize ≤ n := by
-  let V_comp : Fin rounds.length → Finset (Fin n) := fun i => (rounds[i.val]'i.isLt).verts
-  have hstop' : ∀ i : Fin rounds.length,
-      maxsize ≤ (V_comp i).card ∨
-      (∃ j : Fin rounds.length, j.val < i.val ∧ (V_comp i ∩ V_comp j).Nonempty) ∨
-      ¬ ∃ i' : Fin rounds.length, i' ≠ i ∧ (V_comp i ∩ V_comp i').Nonempty := fun i => by
-    rcases hstop i with h1 | h2 | ⟨h3, _⟩
-    · exact .inl h1
-    · exact .inr (.inl h2)
-    · exact .inr (.inr fun ⟨i', hne, hinter⟩ => h3 i' hne hinter)
-  have hcard_c : ∀ y : Fin n_a,
-      maxsize ≤ (Finset.univ.filter fun x : Fin n => conglomFn x = lift_a y).card := by
-    intro y
-    let c := lift_a y
-    let I_c : Finset (Fin rounds.length) := Finset.univ.filter fun i =>
-      conglomFn (rounds[i.val]'i.isLt).tree.root = c
-    obtain ⟨e_act, he_act, hact_eq⟩ := hactive y
-    let x_act : Fin n := if conglomFn e_act.u = c then e_act.u else e_act.v
-    have hx_act_c : conglomFn x_act = c := by
-      dsimp only [x_act]; split_ifs with h
-      · exact h
-      · exact hact_eq.resolve_left h
-    obtain ⟨r_act, hr_act, hxr_act⟩ := hcov x_act
-    obtain ⟨i_act, hi_act, rfl⟩ := List.getElem_of_mem hr_act
-    have hI_ne : I_c.Nonempty := ⟨⟨i_act, hi_act⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-      (verts_conglom_eq hconglom_rel hr_act hxr_act).symm.trans hx_act_c⟩⟩
-    have hclosed : ∀ i ∈ I_c, ∀ j : Fin rounds.length,
-        (V_comp i ∩ V_comp j).Nonempty → j ∈ I_c := by
-      intro i hi j ⟨z, hz⟩
-      rw [Finset.mem_inter] at hz
-      rw [Finset.mem_filter] at hi ⊢
-      refine ⟨Finset.mem_univ _, ?_⟩
-      have hzi := verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hz.1
-      have hzj := verts_conglom_eq hconglom_rel (List.getElem_mem j.isLt) hz.2
-      exact hzj.symm.trans (hzi.trans hi.2)
-    have hI_conn : ∀ J : Finset (Fin rounds.length), J.Nonempty → J ⊂ I_c →
-        ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty := by
-      intro J ⟨a₀, ha₀⟩ hJ_sub
-      have hne_diff : (I_c \ J).Nonempty := Finset.sdiff_nonempty.mpr (fun h => hJ_sub.not_subset h)
-      obtain ⟨b₀, hb₀⟩ := hne_diff
-      have hca := (Finset.mem_filter.mp (hJ_sub.1 ha₀)).2
-      have hcb := (Finset.mem_filter.mp (Finset.mem_sdiff.mp hb₀).1).2
-      have hrel := (hconglom_rel _ _).mp (hca.trans hcb.symm)
-      rw [rel_edgePartition_iff_eqvGen] at hrel
-      let U_J : Finset (Fin n) := J.biUnion V_comp
-      have ha₀_mem : (rounds[a₀.val]'a₀.isLt).tree.root ∈ U_J :=
-        Finset.mem_biUnion.mpr ⟨a₀, ha₀,
-          mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)⟩
-      have hb₀_mem : (rounds[b₀.val]'b₀.isLt).tree.root ∈ V_comp b₀ :=
-        mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
-      by_cases hb_in : (rounds[b₀.val]'b₀.isLt).tree.root ∈ U_J
-      · rw [Finset.mem_biUnion] at hb_in
-        obtain ⟨a, haJ, hba⟩ := hb_in
-        exact ⟨a, haJ, b₀, hb₀, _, Finset.mem_inter.mpr ⟨hba, hb₀_mem⟩⟩
-      · have hbridge : ∀ u v : Fin n,
-            Relation.EqvGen (fun a b => ∃ f ∈ rounds.flatMap (fun r => r.tree.treeEdges),
-              a = f.u ∧ b = f.v) u v →
-            (u ∈ U_J → v ∉ U_J →
-              ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty) ∧
-            (v ∈ U_J → u ∉ U_J →
-              ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty) := by
-          intro u v huv
-          induction huv with
-          | refl _ => exact ⟨fun hu hnu => absurd hu hnu, fun hu hnu => absurd hu hnu⟩
-          | symm _ _ _ ih => exact ⟨ih.2, ih.1⟩
-          | trans _ y _ _ _ ih1 ih2 =>
-            refine ⟨fun hx hnz => ?_, fun hz hnx => ?_⟩
-            · by_cases hy : y ∈ U_J
-              · exact ih2.1 hy hnz
-              · exact ih1.1 hx hy
-            · by_cases hy : y ∈ U_J
-              · exact ih1.2 hy hnx
-              · exact ih2.2 hz hy
-          | rel _ _ hxy =>
-            obtain ⟨f, hf, rfl, rfl⟩ := hxy
-            rw [List.mem_flatMap] at hf
-            obtain ⟨q, hq, hfq⟩ := hf
-            obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
-            dsimp only [DynamicDJPTree.treeEdges] at hfq
-            rw [List.mem_map] at hfq
-            obtain ⟨s_step, _, hfs⟩ := hfq
-            have hmem_e := (rounds[k]'hk).tree.mem_treeVerts_of_edge s_step
-            have hfu : f.u ∈ V_comp ⟨k, hk⟩ := by
-              rw [← hfs]; exact mem_djpVerts_mono _ _ s_step.isLt hmem_e.1
-            have hfv : f.v ∈ V_comp ⟨k, hk⟩ := by
-              rw [← hfs]; exact mem_djpVerts_mono _ _ s_step.isLt hmem_e.2
-            have step : ∀ {p₁ p₂ : Fin n}, p₁ ∈ V_comp ⟨k, hk⟩ → p₂ ∈ V_comp ⟨k, hk⟩ →
-                p₁ ∈ U_J → p₂ ∉ U_J →
-                ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty :=
-              fun hp₁ hp₂ hp₁U hp₂nU => by
-                rw [Finset.mem_biUnion] at hp₁U
-                obtain ⟨a, haJ, hpa⟩ := hp₁U
-                have hk_I : ⟨k, hk⟩ ∈ I_c :=
-                  hclosed a (hJ_sub.1 haJ) ⟨k, hk⟩ ⟨_, Finset.mem_inter.mpr ⟨hpa, hp₁⟩⟩
-                have hk_notJ : (⟨k, hk⟩ : Fin rounds.length) ∉ J := fun hkJ =>
-                  hp₂nU (Finset.mem_biUnion.mpr ⟨⟨k, hk⟩, hkJ, hp₂⟩)
-                exact ⟨a, haJ, ⟨k, hk⟩, Finset.mem_sdiff.mpr ⟨hk_I, hk_notJ⟩,
-                  ⟨_, Finset.mem_inter.mpr ⟨hpa, hp₁⟩⟩⟩
-            exact ⟨step hfu hfv, step hfv hfu⟩
-        exact (hbridge _ _ hrel).1 ha₀_mem hb_in
-    have hlem := maxsize_le_card_biUnion_of_stop V_comp hstop' I_c hI_ne hclosed hI_conn
-    have hsub_Sc : I_c.biUnion V_comp ⊆
-        Finset.univ.filter fun x : Fin n => conglomFn x = c := by
-      intro x hx
-      rw [Finset.mem_biUnion] at hx
-      obtain ⟨i, hi, hxi⟩ := hx
-      rw [Finset.mem_filter] at hi ⊢
-      exact ⟨Finset.mem_univ _,
-        (verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hxi).trans hi.2⟩
-    have hsz_big : maxsize ≤ (I_c.biUnion V_comp).card := by
-      rcases hlem with hbig | ⟨hcard1, i₀, hi₀, hiso⟩
-      · exact hbig
-      · rcases hstop i₀ with h1 | ⟨j, hj_lt, hj_int⟩ | ⟨_, hno_rem⟩
-        · exact h1.trans (Finset.card_le_card (Finset.subset_biUnion_of_mem V_comp hi₀))
-        · exact absurd ⟨j, fun h => by subst h; exact Nat.lt_irrefl _ hj_lt, hj_int⟩ hiso
-        · exfalso
-          have hi_eq : (⟨i_act, hi_act⟩ : Fin rounds.length) = i₀ :=
-            Finset.card_le_one.mp hcard1.le ⟨i_act, hi_act⟩
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-                (verts_conglom_eq hconglom_rel hr_act hxr_act).symm.trans hx_act_c⟩)
-              i₀ hi₀
-          have hx_i0 : x_act ∈ (rounds[i₀.val]'i₀.isLt).verts := by
-            rw [← hi_eq]; exact hxr_act
-          have hno := hno_rem e_act he_act
-          dsimp only [x_act] at hx_i0
-          split_ifs at hx_i0
-          · exact hno.1 hx_i0
-          · exact hno.2 hx_i0
-    exact hsz_big.trans (Finset.card_le_card hsub_Sc)
-  let S : Fin n_a → Finset (Fin n) := fun y =>
-    Finset.univ.filter fun x : Fin n => conglomFn x = lift_a y
+  let S : Fin n_a → Finset (Fin n) := fun y => Finset.univ.filter (conglomFn · = lift_a y)
   have hdisj : ((Finset.univ : Finset (Fin n_a)) : Set (Fin n_a)).PairwiseDisjoint S :=
-    fun y₁ _ y₂ _ hne => Finset.disjoint_left.mpr fun x hx1 hx2 => by
-      rw [Finset.mem_filter] at hx1 hx2
-      exact hne (hlift_inj (hx1.2.symm.trans hx2.2))
+    fun y₁ _ y₂ _ hne => Finset.disjoint_left.mpr fun x hx1 hx2 =>
+      hne (hlift_inj ((Finset.mem_filter.mp hx1).2.symm.trans (Finset.mem_filter.mp hx2).2))
   have hsum_le : ∑ y : Fin n_a, (S y).card ≤ n := by
     rw [← Finset.card_biUnion hdisj]
-    have hc := Finset.card_le_univ ((Finset.univ : Finset (Fin n_a)).biUnion S)
-    simpa [Fintype.card_fin] using hc
-  have hmul : n_a * maxsize ≤ ∑ y : Fin n_a, (S y).card := by
-    calc n_a * maxsize
-        = ∑ _y : Fin n_a, maxsize := by simp
-      _ ≤ ∑ y : Fin n_a, (S y).card := Finset.sum_le_sum fun y _ => hcard_c y
-  exact hmul.trans hsum_le
+    simpa [Fintype.card_fin] using Finset.card_le_univ ((Finset.univ : Finset (Fin n_a)).biUnion S)
+  refine ((show n_a * maxsize = ∑ _ : Fin n_a, maxsize by simp).trans_le
+    (Finset.sum_le_sum fun y _ => ?_)).trans hsum_le
+  let c := lift_a y
+  let V_comp : Fin rounds.length → Finset (Fin n) := fun i => (rounds[i.val]'i.isLt).verts
+  let I_c : Finset (Fin rounds.length) := Finset.univ.filter fun i =>
+    conglomFn (rounds[i.val]'i.isLt).tree.root = c
+  have hclosed : ∀ i ∈ I_c, ∀ j : Fin rounds.length, (V_comp i ∩ V_comp j).Nonempty → j ∈ I_c := by
+    intro i hi j ⟨z, hz⟩
+    rw [Finset.mem_inter] at hz; rw [Finset.mem_filter] at hi ⊢
+    exact ⟨Finset.mem_univ _,
+      (verts_conglom_eq hconglom_rel (List.getElem_mem j.isLt) hz.2).symm.trans
+        ((verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hz.1).trans hi.2)⟩
+  have hI_conn : ∀ J : Finset (Fin rounds.length), J.Nonempty → J ⊂ I_c →
+      ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty := by
+    intro J ⟨a₀, ha₀⟩ hJ_sub
+    obtain ⟨b₀, hb₀⟩ := Finset.sdiff_nonempty.mpr fun h => hJ_sub.not_subset h
+    have hrel := (rel_edgePartition_iff_eqvGen _ _ _).mp ((hconglom_rel _ _).mp
+      ((Finset.mem_filter.mp (hJ_sub.1 ha₀)).2.trans
+        (Finset.mem_filter.mp (Finset.mem_sdiff.mp hb₀).1).2.symm))
+    let U_J : Finset (Fin n) := J.biUnion V_comp
+    have ha₀_mem : (rounds[a₀.val]'a₀.isLt).tree.root ∈ U_J := Finset.mem_biUnion.mpr
+      ⟨a₀, ha₀, mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)⟩
+    have hb₀_mem : (rounds[b₀.val]'b₀.isLt).tree.root ∈ V_comp b₀ :=
+      mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
+    by_cases hb_in : (rounds[b₀.val]'b₀.isLt).tree.root ∈ U_J
+    · obtain ⟨a, haJ, hba⟩ := Finset.mem_biUnion.mp hb_in
+      exact ⟨a, haJ, b₀, hb₀, _, Finset.mem_inter.mpr ⟨hba, hb₀_mem⟩⟩
+    · obtain ⟨_, _, ⟨f, hf, rfl, rfl⟩, hcross⟩ :=
+        eqvGen_cross_edge (P := (· ∈ U_J)) hrel ha₀_mem hb_in
+      obtain ⟨q, hq, hfq⟩ := List.mem_flatMap.mp hf
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
+      obtain ⟨s_step, _, hfs⟩ := List.mem_map.mp hfq
+      have hmem_e := (rounds[k]'hk).tree.mem_treeVerts_of_edge s_step
+      have step : ∀ {p₁ p₂ : Fin n}, p₁ ∈ V_comp ⟨k, hk⟩ → p₂ ∈ V_comp ⟨k, hk⟩ → p₁ ∈ U_J →
+          p₂ ∉ U_J → ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty := by
+        intro p₁ p₂ hp₁ hp₂ hp₁U hp₂nU
+        obtain ⟨a, haJ, hpa⟩ := Finset.mem_biUnion.mp hp₁U
+        have hinter : (V_comp a ∩ V_comp ⟨k, hk⟩).Nonempty := ⟨_, Finset.mem_inter.mpr ⟨hpa, hp₁⟩⟩
+        exact ⟨a, haJ, ⟨k, hk⟩, Finset.mem_sdiff.mpr ⟨hclosed a (hJ_sub.1 haJ) ⟨k, hk⟩ hinter,
+          fun hkJ => hp₂nU (Finset.mem_biUnion.mpr ⟨⟨k, hk⟩, hkJ, hp₂⟩)⟩, hinter⟩
+      have hfu : f.u ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.1
+      have hfv : f.v ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.2
+      exact hcross.elim (fun h => step hfu hfv h.1 h.2) fun h => step hfv hfu h.1 h.2
+  obtain ⟨e_act, he_act, hact_eq⟩ := hactive y
+  let x_act : Fin n := if conglomFn e_act.u = c then e_act.u else e_act.v
+  have hx_act_c : conglomFn x_act = c := by
+    dsimp only [x_act]
+    split_ifs with h
+    · exact h
+    · exact hact_eq.resolve_left h
+  obtain ⟨r_act, hr_act, hxr_act⟩ := hcov x_act
+  obtain ⟨i_act, hi_act, rfl⟩ := List.getElem_of_mem hr_act
+  have hi_act_mem : (⟨i_act, hi_act⟩ : Fin rounds.length) ∈ I_c := Finset.mem_filter.mpr
+    ⟨Finset.mem_univ _, (verts_conglom_eq hconglom_rel hr_act hxr_act).symm.trans hx_act_c⟩
+  have hlem := maxsize_le_card_biUnion_of_stop V_comp
+    (fun i => (hstop i).imp_right fun h => h.imp_right fun ⟨h3, _⟩ ⟨i', hne, hi'⟩ => h3 i' hne hi')
+    I_c ⟨_, hi_act_mem⟩ hclosed hI_conn
+  have hsub_Sc : I_c.biUnion V_comp ⊆ S y := fun x hx => by
+    obtain ⟨i, hi, hxi⟩ := Finset.mem_biUnion.mp hx
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      (verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hxi).trans
+        (Finset.mem_filter.mp hi).2⟩
+  refine (?_ : maxsize ≤ (I_c.biUnion V_comp).card).trans (Finset.card_le_card hsub_Sc)
+  rcases hlem with hbig | ⟨hcard1, i₀, hi₀, hiso⟩
+  · exact hbig
+  · rcases hstop i₀ with h1 | ⟨j, hj_lt, hj_int⟩ | ⟨_, hno_rem⟩
+    · exact h1.trans (Finset.card_le_card (Finset.subset_biUnion_of_mem V_comp hi₀))
+    · exact absurd ⟨j, fun h => by subst h; exact Nat.lt_irrefl _ hj_lt, hj_int⟩ hiso
+    · have hx_i0 : x_act ∈ (rounds[i₀.val]'i₀.isLt).verts :=
+        (Finset.card_le_one.mp hcard1.le ⟨i_act, hi_act⟩ hi_act_mem i₀ hi₀) ▸ hxr_act
+      have hno := hno_rem e_act he_act
+      dsimp only [x_act] at hx_i0
+      split_ifs at hx_i0
+      · exact absurd hx_i0 hno.1
+      · exact absurd hx_i0 hno.2
 
 /-! ## Section 4: Weak-Support MSF Lifting Bridge -/
 
@@ -650,21 +620,84 @@ private def truncateDJP {n : ℕ} (D : DynamicDJPTree n) (k : ℕ) (hk : k ≤ D
   vOut s := D.vOut ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
   edge_weight_le_wPop s := D.edge_weight_le_wPop ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
   ends_match s := D.ends_match ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
-  vIn_mem s := by
-    rw [djpVerts_truncate D k hk s.val (Nat.le_of_lt s.isLt)]
-    exact D.vIn_mem ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
-  vOut_not_mem s := by
-    rw [djpVerts_truncate D k hk s.val (Nat.le_of_lt s.isLt)]
-    exact D.vOut_not_mem ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
-  djp_future s s' hlt hcross := by
-    rw [djpVerts_truncate D k hk s.val (Nat.le_of_lt s.isLt)] at hcross
-    exact D.djp_future ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
-      ⟨s'.val, Nat.lt_of_lt_of_le s'.isLt hk⟩ hlt hcross
+  vIn_mem s :=
+    (djpVerts_truncate D k hk s.val (Nat.le_of_lt s.isLt)).symm ▸
+      D.vIn_mem ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
+  vOut_not_mem s :=
+    (djpVerts_truncate D k hk s.val (Nat.le_of_lt s.isLt)).symm ▸
+      D.vOut_not_mem ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
+  djp_future s s' hlt hcross :=
+    D.djp_future ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩ ⟨s'.val, Nat.lt_of_lt_of_le s'.isLt hk⟩
+      hlt (djpVerts_truncate D k hk s.val (Nat.le_of_lt s.isLt) ▸ hcross)
 
-private def partPrevSet {n : ℕ} (rounds : List (PartitionRoundWitness n))
-    (k : Fin rounds.length) : Finset (Fin n) :=
-  (Finset.univ.filter fun j : Fin rounds.length => j.val < k.val).biUnion
-    (fun j => (rounds[j.val]'j.isLt).verts)
+/-- `e` leaves `S` at `z`: one endpoint of `e` is `z` and the other lies outside `S`. -/
+private abbrev IsBorderEdge {n : ℕ} (S : Finset (Fin n)) (z : Fin n) (e : WeightedEdge n ℕ) :
+    Prop :=
+  (e.u = z ∧ e.v ∉ S) ∨ (e.v = z ∧ e.u ∉ S)
+
+/-- `D` does not corrupt `e`: every step cut of `D` crossed by `e` popped a key at most
+`e.weight`. -/
+private abbrev DJPUncorrupted {n : ℕ} (D : DynamicDJPTree n) (e : WeightedEdge n ℕ) : Prop :=
+  ∀ s : Fin D.numSteps, (e.u ∈ D.treeVerts s.val ↔ e.v ∉ D.treeVerts s.val) → D.wPop s ≤ e.weight
+
+private theorem isBorderEdge_mono {n : ℕ} {S T : Finset (Fin n)} {z : Fin n}
+    {e : WeightedEdge n ℕ} (hST : S ⊆ T) (h : IsBorderEdge T z e) : IsBorderEdge S z e :=
+  h.imp (And.imp_right fun hv hS => hv (hST hS)) (And.imp_right fun hu hS => hu (hST hS))
+
+/-- An edge leaving `T` at `z ∈ S ⊆ T` crosses `S`. -/
+private theorem isBorderEdge_cross {n : ℕ} {S T : Finset (Fin n)} {z : Fin n}
+    {e : WeightedEdge n ℕ} (hz : z ∈ S) (hST : S ⊆ T) (h : IsBorderEdge T z e) :
+    e.u ∈ S ↔ e.v ∉ S := by
+  rcases h with ⟨rfl, hnv⟩ | ⟨rfl, hnu⟩
+  · exact ⟨fun _ hv => hnv (hST hv), fun _ => hz⟩
+  · exact ⟨fun hu => absurd (hST hu) hnu, fun hnv => absurd hz hnv⟩
+
+/-- The step-`s` edge of `D` leaves any `S ∌ vOut s` at `vIn s`, and any `S ∌ vIn s` at
+`vOut s`. -/
+private theorem isBorderEdge_edge {n : ℕ} (D : DynamicDJPTree n) (s : Fin D.numSteps)
+    {S : Finset (Fin n)} :
+    (D.vOut s ∉ S → IsBorderEdge S (D.vIn s) (D.edge s)) ∧
+      (D.vIn s ∉ S → IsBorderEdge S (D.vOut s) (D.edge s)) := by
+  rcases D.ends_match s with ⟨hu, hv⟩ | ⟨hv, hu⟩
+  · exact ⟨fun h => .inl ⟨hu, hv ▸ h⟩, fun h => .inr ⟨hv, hu ▸ h⟩⟩
+  · exact ⟨fun h => .inr ⟨hv, hu ▸ h⟩, fun h => .inl ⟨hu, hv ▸ h⟩⟩
+
+/-- A vertex `z` of the tree before step `s`, carrying a border edge `e` of that prefix tree which
+`D` does not corrupt, is joined to the vertex `vOut s` added at step `s` by tree edges of weight
+at most `w ≥ max e.weight (D.wPop s)`: apply the border path property to the prefix tree with the
+border edges `e` (at `z`) and the step-`s` edge (at `vIn s`), then take the step-`s` edge. -/
+private theorem rel_vOut_of_border {n : ℕ} (D : DynamicDJPTree n) (s : Fin D.numSteps)
+    {z : Fin n} {e : WeightedEdge n ℕ} {w : ℕ} (hz : z ∈ D.treeVerts s.val)
+    (hcut : IsBorderEdge (D.treeVerts s.val) z e) (hun : DJPUncorrupted D e)
+    (hew : e.weight ≤ w) (hw : D.wPop s ≤ w) :
+    (edgePartition (D.treeEdges.filter fun f => decide (f.weight ≤ w))).rel z (D.vOut s) =
+      true := by
+  let D' := truncateDJP D s.val s.isLt.le
+  have hV : ∀ m ≤ s.val, D'.treeVerts m = D.treeVerts m := djpVerts_truncate D _ s.isLt.le
+  have hV' : D'.treeVerts D'.numSteps = D.treeVerts s.val := hV _ le_rfl
+  have h21 := D'.rel_treeEdges_filter_of_border (x := z) (y := D.vIn s)
+    (by rw [hV']; exact hz) (by rw [hV']; exact D.vIn_mem s) e
+    ⟨(D.edge s).u, (D.edge s).v, D.wPop s⟩ (by rw [hV']; exact hcut)
+    (by rw [hV']; exact (isBorderEdge_edge D s).1 (D.vOut_not_mem s))
+    (fun t ht => by rw [hV _ t.isLt.le] at ht; exact hun ⟨t.val, lt_trans t.isLt s.isLt⟩ ht)
+    (fun t ht => by
+      rw [hV _ t.isLt.le] at ht; exact D.djp_future ⟨t.val, lt_trans t.isLt s.isLt⟩ s t.isLt ht)
+  have hpre : (edgePartition (D.treeEdges.filter fun f => decide (f.weight ≤ w))).rel z
+      (D.vIn s) = true := by
+    refine edgePartition_mono_subset (fun f hf => ?_) h21
+    rw [List.mem_filter, decide_eq_true_eq] at hf ⊢
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf.1
+    exact ⟨List.mem_map.mpr ⟨⟨t.val, lt_trans t.isLt s.isLt⟩, List.mem_finRange _, rfl⟩,
+      hf.2.trans (max_le hew hw)⟩
+  have hs : (edgePartition (D.treeEdges.filter fun f => decide (f.weight ≤ w))).rel
+      (D.edge s).u (D.edge s).v = true :=
+    rel_edgePartitionFrom_of_mem (Partition.discrete n) (List.mem_filter.mpr
+      ⟨List.mem_map.mpr ⟨s, List.mem_finRange _, rfl⟩,
+        decide_eq_true ((D.edge_weight_le_wPop s).trans hw)⟩)
+  refine (edgePartition _).trans hpre ?_
+  rcases D.ends_match s with ⟨hu, hv⟩ | ⟨hv, hu⟩
+  · rwa [hu, hv] at hs
+  · rw [hu, hv] at hs; exact (edgePartition _).symm hs
 
 private theorem exists_round_of_mem {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts) (z : Fin n) :
@@ -689,54 +722,52 @@ private theorem partRoundOf_min {n : ℕ} (rounds : List (PartitionRoundWitness 
     z ∉ (rounds[j.val]'j.isLt).verts := fun hmem =>
   Nat.find_min (exists_round_of_mem rounds hcov z) hj ⟨j.isLt, hmem⟩
 
+/-- A vertex of `prevVerts rounds k` first appears in a round before `k`. -/
+private theorem partRoundOf_lt {n : ℕ} (rounds : List (PartitionRoundWitness n))
+    (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts) {k : ℕ} {z : Fin n}
+    (hz : z ∈ prevVerts rounds k) : (partRoundOf rounds hcov z).val < k := by
+  obtain ⟨j, hj, hzj⟩ := mem_prevVerts.mp hz
+  by_contra hge
+  exact partRoundOf_min rounds hcov z j (lt_of_lt_of_le hj (not_lt.mp hge)) hzj
+
 private noncomputable def partRootOf {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts)
     (k : Fin rounds.length) : Fin rounds.length :=
-  if h : (partPrevSet rounds k ∩ (rounds[k.val]'k.isLt).verts).Nonempty then
+  if h : (prevVerts rounds k.val ∩ (rounds[k.val]'k.isLt).verts).Nonempty then
     partRootOf rounds hcov (partRoundOf rounds hcov h.choose)
   else k
 termination_by k.val
-decreasing_by
-  have hmem : h.choose ∈ partPrevSet rounds k := (Finset.mem_inter.mp h.choose_spec).1
-  dsimp only [partPrevSet] at hmem
-  rw [Finset.mem_biUnion] at hmem
-  obtain ⟨j, hj, hxj⟩ := hmem
-  rw [Finset.mem_filter] at hj
-  by_contra hge
-  have hlt : j.val < (partRoundOf rounds hcov h.choose).val := lt_of_lt_of_le hj.2 (not_lt.mp hge)
-  exact partRoundOf_min rounds hcov h.choose j hlt hxj
+decreasing_by exact partRoundOf_lt rounds hcov (Finset.mem_inter.mp h.choose_spec).1
 
 private theorem partRootOf_eq_of_inter {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts)
     (hstop_prev : ∀ i : Fin rounds.length, ∀ x ∈ (rounds[i.val]'i.isLt).verts,
-      x ∈ partPrevSet rounds i → ∃ hpos : 0 < (rounds[i.val]'i.isLt).tree.numSteps,
+      x ∈ prevVerts rounds i.val → ∃ hpos : 0 < (rounds[i.val]'i.isLt).tree.numSteps,
         x = (rounds[i.val]'i.isLt).tree.vOut
-          ⟨(rounds[i.val]'i.isLt).tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩) :
-    ∀ s : ℕ, ∀ j₁ j₂ : Fin rounds.length, j₁.val + j₂.val ≤ s →
+          ⟨(rounds[i.val]'i.isLt).tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩)
+    (j₁ j₂ : Fin rounds.length)
+    (h : ((rounds[j₁.val]'j₁.isLt).verts ∩ (rounds[j₂.val]'j₂.isLt).verts).Nonempty) :
+    partRootOf rounds hcov j₁ = partRootOf rounds hcov j₂ := by
+  suffices ∀ s : ℕ, ∀ j₁ j₂ : Fin rounds.length, j₁.val + j₂.val ≤ s →
       ((rounds[j₁.val]'j₁.isLt).verts ∩ (rounds[j₂.val]'j₂.isLt).verts).Nonempty →
-      partRootOf rounds hcov j₁ = partRootOf rounds hcov j₂ := by
+      partRootOf rounds hcov j₁ = partRootOf rounds hcov j₂ from this _ j₁ j₂ le_rfl h
   intro s
   induction s with
   | zero =>
     intro j₁ j₂ hs _
-    have h1 : j₁.val = 0 := by omega
-    have h2 : j₂.val = 0 := by omega
-    exact congrArg (partRootOf rounds hcov) (Fin.ext (h1.trans h2.symm))
+    exact congrArg (partRootOf rounds hcov) (Fin.ext (by omega))
   | succ s ih =>
     have step : ∀ {a b : Fin rounds.length} {z : Fin n},
         a.val < b.val → a.val + b.val ≤ s + 1 →
         z ∈ (rounds[a.val]'a.isLt).verts → z ∈ (rounds[b.val]'b.isLt).verts →
         partRootOf rounds hcov a = partRootOf rounds hcov b := by
       intro a b z hlt hs hza hzb
-      have hz_prev : z ∈ partPrevSet rounds b := Finset.mem_biUnion.mpr
-        ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩, hza⟩
-      have hne : (partPrevSet rounds b ∩ (rounds[b.val]'b.isLt).verts).Nonempty :=
+      have hz_prev : z ∈ prevVerts rounds b.val := mem_prevVerts.mpr ⟨a, hlt, hza⟩
+      have hne : (prevVerts rounds b.val ∩ (rounds[b.val]'b.isLt).verts).Nonempty :=
         ⟨z, Finset.mem_inter.mpr ⟨hz_prev, hzb⟩⟩
       have hchoose_eq : hne.choose = z := by
         have hc := Finset.mem_inter.mp hne.choose_spec
-        obtain ⟨_, heq1⟩ := hstop_prev b hne.choose hc.2 hc.1
-        obtain ⟨_, heq2⟩ := hstop_prev b z hzb hz_prev
-        exact heq1.trans heq2.symm
+        exact (hstop_prev b _ hc.2 hc.1).2.trans (hstop_prev b z hzb hz_prev).2.symm
       conv_rhs => rw [partRootOf]; simp only [hne, ↓reduceDIte]
       have hjr_le : (partRoundOf rounds hcov hne.choose).val ≤ a.val := by
         by_contra hgt'
@@ -749,6 +780,72 @@ private theorem partRootOf_eq_of_inter {n : ℕ} (rounds : List (PartitionRoundW
     · exact step hlt hs hz.1 hz.2
     · exact congrArg (partRootOf rounds hcov) (Fin.ext heq)
     · exact (step hgt (by omega) hz.2 hz.1).symm
+
+/-- `z` is a light border vertex of round `r` at weight `w`, witnessed by `e`: `z ∈ r.verts`, and
+`e` has weight at most `w`, leaves `r.verts` at `z` and is not corrupted by `r.tree`. -/
+private structure LightBorder {n : ℕ} (w : ℕ) (r : PartitionRoundWitness n) (z : Fin n)
+    (e : WeightedEdge n ℕ) : Prop where
+  mem : z ∈ r.verts
+  weight_le : e.weight ≤ w
+  border : IsBorderEdge r.verts z e
+  uncorr : DJPUncorrupted r.tree e
+
+/-- Tracing a light border vertex to its root round: if tree edges of weight at most `w` of every
+round join vertices in `U`, then a light border vertex `z` of round `k` that first appears in
+round `k` is joined in `U` to a light border vertex of the root round `partRootOf rounds hcov k`.
+If round `k` meets earlier rounds, it meets them in its last-added vertex `v`; `z` reaches `v`
+inside round `k` (`rel_vOut_of_border`), and the last step's edge makes `v` a light border vertex
+of the round where `v` first appears. -/
+private theorem exists_lightBorder_partRootOf {n : ℕ} {rounds : List (PartitionRoundWitness n)}
+    (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts)
+    (hstop_prev : ∀ i : Fin rounds.length, ∀ x ∈ (rounds[i.val]'i.isLt).verts,
+      x ∈ prevVerts rounds i.val → ∃ hpos : 0 < (rounds[i.val]'i.isLt).tree.numSteps,
+        x = (rounds[i.val]'i.isLt).tree.vOut
+          ⟨(rounds[i.val]'i.isLt).tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩)
+    (huncorr_tree : ∀ i j : Fin rounds.length, i.val < j.val →
+      ∀ e ∈ (rounds[j.val]'j.isLt).tree.treeEdges, DJPUncorrupted (rounds[i.val]'i.isLt).tree e)
+    {w : ℕ} {U : List (WeightedEdge n ℕ)}
+    (hU : ∀ (k : Fin rounds.length) {a b : Fin n},
+      (edgePartition ((rounds[k.val]'k.isLt).tree.treeEdges.filter
+        fun f => decide (f.weight ≤ w))).rel a b = true → (edgePartition U).rel a b = true)
+    (k : Fin rounds.length) {z : Fin n} {e : WeightedEdge n ℕ}
+    (hb : LightBorder w (rounds[k.val]'k.isLt) z e)
+    (hmin : ∀ j : Fin rounds.length, j.val < k.val → z ∉ (rounds[j.val]'j.isLt).verts) :
+    ∃ z₀ e₀, (edgePartition U).rel z z₀ = true ∧
+      LightBorder w (rounds[(partRootOf rounds hcov k).val]'(partRootOf rounds hcov k).isLt)
+        z₀ e₀ := by
+  by_cases hne : (prevVerts rounds k.val ∩ (rounds[k.val]'k.isLt).verts).Nonempty
+  · obtain ⟨hprev, hvk⟩ := Finset.mem_inter.mp hne.choose_spec
+    obtain ⟨hpos, hv_eq⟩ := hstop_prev k _ hvk hprev
+    let D := (rounds[k.val]'k.isLt).tree
+    let s : Fin D.numSteps := ⟨D.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩
+    have hsub : D.treeVerts s.val ⊆ (rounds[k.val]'k.isLt).verts := fun y hy =>
+      mem_djpVerts_mono _ _ s.isLt.le hy
+    have hz : z ∈ D.treeVerts s.val := mem_djpVerts_last D hpos hb.mem fun h => by
+      obtain ⟨j, hj, hzj⟩ := mem_prevVerts.mp hprev
+      exact hmin j hj (by rwa [h, ← hv_eq])
+    have hw : D.wPop s ≤ w :=
+      (hb.uncorr s (isBorderEdge_cross hz hsub hb.border)).trans hb.weight_le
+    have hrel : (edgePartition U).rel z hne.choose = true := by
+      rw [hv_eq]
+      exact hU k (rel_vOut_of_border D s hz (isBorderEdge_mono hsub hb.border) hb.uncorr
+        hb.weight_le hw)
+    let k' := partRoundOf rounds hcov hne.choose
+    have hk' : k'.val < k.val := partRoundOf_lt rounds hcov hprev
+    have hvIn : D.vIn s ∉ (rounds[k'.val]'k'.isLt).verts := fun hmem => by
+      obtain ⟨_, heq⟩ := hstop_prev k _ (hsub (D.vIn_mem s)) (mem_prevVerts.mpr ⟨k', hk', hmem⟩)
+      exact D.vOut_not_mem s (heq ▸ D.vIn_mem s)
+    obtain ⟨z₀, e₀, h₀, hb₀⟩ := exists_lightBorder_partRootOf hcov hstop_prev huncorr_tree hU k'
+      ⟨partRoundOf_mem rounds hcov _, (D.edge_weight_le_wPop s).trans hw,
+        hv_eq ▸ (isBorderEdge_edge D s).2 hvIn,
+        huncorr_tree k' k hk' _ (List.mem_map.mpr ⟨s, List.mem_finRange _, rfl⟩)⟩
+      (partRoundOf_min rounds hcov _)
+    rw [partRootOf]; simp only [hne, ↓reduceDIte]
+    exact ⟨z₀, e₀, (edgePartition U).trans hrel h₀, hb₀⟩
+  · rw [partRootOf]; simp only [hne, ↓reduceDIte]
+    exact ⟨z, e, (edgePartition U).refl z, hb⟩
+termination_by k.val
+decreasing_by exact hk'
 
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), proving the multi-round
 dynamic-DJP conglomerate weak-support lifting step of Lemma 3.2 (§3.1, p. 20): if `F_comps[i]` is
@@ -796,358 +893,107 @@ theorem partition_isMinSpanningForest {n nConglom : ℕ}
         (rounds.flatMap PartitionRoundWitness.corrEdges).map IndexedEdge.toWeighted) F) :
     IsMinSpanningForest es F := by
   classical
-  let C_list := rounds.map fun r => r.compGlobal.map IndexedEdge.toWeighted
   let C_all := (rounds.flatMap PartitionRoundWitness.compGlobal).map IndexedEdge.toWeighted
   let M_C := (rounds.flatMap PartitionRoundWitness.corrEdges).map IndexedEdge.toWeighted
   let H_edges := H_rem.map IndexedEdge.toWeighted
-  have hC_flat : C_list.flatten = C_all := map_compGlobal_flatten rounds
+  let B := F_comps.flatten ++ H_lift ++ M_C
+  have hC_flat : (rounds.map fun r => r.compGlobal.map IndexedEdge.toWeighted).flatten = C_all :=
+    map_compGlobal_flatten rounds
   have hFC_sub : F_comps.flatten.Subperm C_all := by
     rw [← hC_flat]
-    exact List.Subperm.flatten_of_forall₂ (List.forall₂_iff_get.mpr ⟨by simp [C_list, hF_len],
-      fun i hi₁ hi₂ => by simpa [C_list] using (hF_msf ⟨i, by omega⟩).1.1⟩)
-  have hsub_base : (F_comps.flatten ++ H_lift ++ M_C).Subperm es := by
-    have h2 : (F_comps.flatten ++ H_lift ++ M_C).Subperm (C_all ++ H_edges ++ M_C) :=
-      (hFC_sub.append hHL_sub).append (.refl M_C)
-    have hp_swap : (C_all ++ H_edges ++ M_C).Perm (C_all ++ M_C ++ H_edges) := by
-      rw [List.append_assoc, List.append_assoc]
-      exact List.Perm.append_left C_all List.perm_append_comm
-    have hp_es : (C_all ++ M_C ++ H_edges).Perm es := by
-      have hp' := hperm
-      simp only [List.map_append] at hp'
-      exact hp_swap.symm.trans hp'
-    exact h2.trans (hp_swap.trans hp_es).subperm
-  have hws : ∀ e ∈ es, WeaklySupported (F_comps.flatten ++ H_lift ++ M_C) e := by
-    intro e he
-    have hmem_e : e ∈ C_all ∨ e ∈ M_C ∨ e ∈ H_edges := by
-      have hp := hperm.symm.subset he
-      simp only [List.map_append, List.mem_append] at hp
-      rcases hp with (h | h) | h
-      · exact .inl h
-      · exact .inr (.inr h)
-      · exact .inr (.inl h)
-    rcases hmem_e with heC | heM | heH
-    · dsimp only [WeaklySupported]
-      rw [← hC_flat, List.mem_flatten] at heC
-      obtain ⟨xs, hxs_mem, he_xs⟩ := heC
-      rw [List.mem_map] at hxs_mem
-      obtain ⟨q, hq_mem, rfl⟩ := hxs_mem
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hq_mem
-      have hFC_t := ((isMinSpanningForest_iff_threshold_partition _ _).mp
-        (hF_msf ⟨i, hi⟩)).2 e.weight
-      have hrel_q : (edgePartition ((rounds[i]'hi).compGlobal.map IndexedEdge.toWeighted |>.filter
-          fun f => decide (f.weight ≤ e.weight))).rel e.u e.v = true :=
-        rel_edgePartitionFrom_of_mem (Partition.discrete n)
-          (List.mem_filter.mpr ⟨he_xs, decide_eq_true le_rfl⟩)
-      rw [← hFC_t] at hrel_q
-      have hsub_Fi : (F_comps[i]'(by omega)).Subperm F_comps.flatten :=
-        (List.sublist_flatten_of_mem (List.getElem_mem (by omega))).subperm
-      have hsub_tot : ((F_comps[i]'(by omega)).filter fun f =>
-          decide (f.weight ≤ e.weight)).Subperm
-          ((F_comps.flatten ++ H_lift ++ M_C).filter fun f => decide (f.weight ≤ e.weight)) := by
-        have hsl : (F_comps[i]'(by omega)).Subperm (F_comps.flatten ++ H_lift ++ M_C) :=
-          hsub_Fi.trans ((List.sublist_append_left _ _).trans
-            (List.sublist_append_left _ _)).subperm
-        exact hsl.filter _
-      exact edgePartition_mono_subperm hsub_tot hrel_q
-    · dsimp only [WeaklySupported]
-      exact rel_edgePartitionFrom_of_mem (Partition.discrete n)
-        (List.mem_filter.mpr ⟨List.mem_append_right _ heM, decide_eq_true le_rfl⟩)
-    · dsimp only [WeaklySupported]
-      let w := e.weight
-      let U := (F_comps.flatten ++ H_lift ++ M_C).filter fun f => decide (f.weight ≤ w)
-      let H' := H_lift.filter fun f => decide (f.weight ≤ w)
-      have hfilt_c : ∀ xs : List (WeightedEdge n ℕ),
-          (contractEdgeList conglomFn xs).filter (fun f => decide (f.weight ≤ w)) =
-            contractEdgeList conglomFn (xs.filter fun f => decide (f.weight ≤ w)) := fun xs => by
-        simp only [contractEdgeList, List.filter_map]; rfl
-      have hHL_thresh := ((isMinSpanningForest_iff_threshold_partition
-        (contractEdgeList conglomFn H_edges) (contractEdgeList conglomFn H_lift)).mp hHL_msf).2 w
-      have hc_H : (edgePartition (contractEdgeList conglomFn H')).rel
-          (conglomFn e.u) (conglomFn e.v) = true := by
-        have hce : (edgePartition ((contractEdgeList conglomFn H_edges).filter
-            fun f => decide (f.weight ≤ w))).rel (conglomFn e.u) (conglomFn e.v) = true :=
-          rel_edgePartitionFrom_of_mem (Partition.discrete nConglom)
-            (List.mem_filter.mpr ⟨List.mem_map.mpr ⟨e, heH, rfl⟩, decide_eq_true le_rfl⟩)
-        rw [← hHL_thresh, hfilt_c] at hce
-        exact hce
-      have htree_to_U : ∀ k : Fin rounds.length,
-          ∀ a b : Fin n, (edgePartition ((rounds[k.val]'k.isLt).tree.treeEdges.filter
-            fun f => decide (f.weight ≤ w))).rel a b = true →
-          (edgePartition U).rel a b = true := by
-        intro k a b hrel
-        have hsub_t : ((rounds[k.val]'k.isLt).tree.treeEdges.filter fun f =>
-            decide (f.weight ≤ w)).Subperm (((rounds[k.val]'k.isLt).compGlobal.map
-            IndexedEdge.toWeighted).filter fun f => decide (f.weight ≤ w)) :=
-          (hrounds k).1.filter _
-        have hrel_c := edgePartition_mono_subperm hsub_t hrel
-        have hFC_t := ((isMinSpanningForest_iff_threshold_partition _ _).mp
-          (hF_msf k)).2 w
-        rw [← hFC_t] at hrel_c
-        have hsub_Fi : (F_comps[k.val]'(by omega)).Subperm F_comps.flatten :=
-          (List.sublist_flatten_of_mem (List.getElem_mem (by omega))).subperm
-        have hsub_tot : ((F_comps[k.val]'(by omega)).filter fun f =>
-            decide (f.weight ≤ w)).Subperm U :=
-          (hsub_Fi.trans ((List.sublist_append_left _ _).trans
-            (List.sublist_append_left _ _)).subperm).filter _
-        exact edgePartition_mono_subperm hsub_tot hrel_c
-      have hroot_conglom : ∀ x y : Fin n, conglomFn x = conglomFn y →
-          partRootOf rounds hcov (partRoundOf rounds hcov x) =
-            partRootOf rounds hcov (partRoundOf rounds hcov y) := by
-        intro x y hxy
-        have hrel := (hconglom_rel x y).mp hxy
-        clear hxy
-        rw [rel_edgePartition_iff_eqvGen] at hrel
-        induction hrel with
-        | refl _ => rfl
-        | symm _ _ _ ih => exact ih.symm
-        | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-        | rel _ _ hab =>
-          obtain ⟨f, hf, rfl, rfl⟩ := hab
-          rw [List.mem_flatMap] at hf
-          obtain ⟨q, hq, hfq⟩ := hf
-          obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
-          dsimp only [DynamicDJPTree.treeEdges] at hfq
-          rw [List.mem_map] at hfq
-          obtain ⟨s_step, _, hfs⟩ := hfq
-          have hmem_e := (rounds[k]'hk).tree.mem_treeVerts_of_edge s_step
-          have hfu : f.u ∈ (rounds[k]'hk).verts := by
-            rw [← hfs]; exact mem_djpVerts_mono _ _ s_step.isLt hmem_e.1
-          have hfv : f.v ∈ (rounds[k]'hk).verts := by
-            rw [← hfs]; exact mem_djpVerts_mono _ _ s_step.isLt hmem_e.2
-          have h1 := partRootOf_eq_of_inter rounds hcov (fun i => (hrounds i).2)
-            (2 * rounds.length) (partRoundOf rounds hcov f.u) ⟨k, hk⟩
-            (by have := (partRoundOf rounds hcov f.u).isLt; omega)
-            ⟨f.u, Finset.mem_inter.mpr ⟨partRoundOf_mem rounds hcov f.u, hfu⟩⟩
-          have h2 := partRootOf_eq_of_inter rounds hcov (fun i => (hrounds i).2)
-            (2 * rounds.length) (partRoundOf rounds hcov f.v) ⟨k, hk⟩
-            (by have := (partRoundOf rounds hcov f.v).isLt; omega)
-            ⟨f.v, Finset.mem_inter.mpr ⟨partRoundOf_mem rounds hcov f.v, hfv⟩⟩
-          exact h1.trans h2.symm
-      have htrace : ∀ m : ℕ, ∀ (k : Fin rounds.length), k.val ≤ m →
-          ∀ (z : Fin n) (ez : WeightedEdge n ℕ),
-            z ∈ (rounds[k.val]'k.isLt).verts →
-            (∀ j : Fin rounds.length, j.val < k.val → z ∉ (rounds[j.val]'j.isLt).verts) →
-            ez.weight ≤ w →
-            ((ez.u = z ∧ ez.v ∉ (rounds[k.val]'k.isLt).verts) ∨
-              (ez.v = z ∧ ez.u ∉ (rounds[k.val]'k.isLt).verts)) →
-            (∀ s_step : Fin (rounds[k.val]'k.isLt).tree.numSteps,
-              (ez.u ∈ (rounds[k.val]'k.isLt).tree.treeVerts s_step.val ↔
-                ez.v ∉ (rounds[k.val]'k.isLt).tree.treeVerts s_step.val) →
-              (rounds[k.val]'k.isLt).tree.wPop s_step ≤ ez.weight) →
-            ∃ z₀ : Fin n, ∃ ez₀ : WeightedEdge n ℕ,
-              (edgePartition U).rel z z₀ = true ∧
-              z₀ ∈ (rounds[(partRootOf rounds hcov k).val]'
-                (partRootOf rounds hcov k).isLt).verts ∧
-              ez₀.weight ≤ w ∧
-              ((ez₀.u = z₀ ∧ ez₀.v ∉ (rounds[(partRootOf rounds hcov k).val]'
-                  (partRootOf rounds hcov k).isLt).verts) ∨
-                (ez₀.v = z₀ ∧ ez₀.u ∉ (rounds[(partRootOf rounds hcov k).val]'
-                  (partRootOf rounds hcov k).isLt).verts)) ∧
-              (∀ s_step : Fin (rounds[(partRootOf rounds hcov k).val]'
-                  (partRootOf rounds hcov k).isLt).tree.numSteps,
-                (ez₀.u ∈ (rounds[(partRootOf rounds hcov k).val]'
-                    (partRootOf rounds hcov k).isLt).tree.treeVerts s_step.val ↔
-                  ez₀.v ∉ (rounds[(partRootOf rounds hcov k).val]'
-                    (partRootOf rounds hcov k).isLt).tree.treeVerts s_step.val) →
-                (rounds[(partRootOf rounds hcov k).val]'
-                    (partRootOf rounds hcov k).isLt).tree.wPop s_step ≤ ez₀.weight) := by
-        intro m
-        induction m with
-        | zero =>
-          intro k hk z ez hz _ hw hcut hun
-          have hk0 : k.val = 0 := by omega
-          have hno : ¬(partPrevSet rounds k ∩ (rounds[k.val]'k.isLt).verts).Nonempty := by
-            rintro ⟨y, hy⟩
-            dsimp only [partPrevSet] at hy
-            rw [Finset.mem_inter, Finset.mem_biUnion] at hy
-            obtain ⟨j, hj, _⟩ := hy.1
-            rw [Finset.mem_filter] at hj
-            omega
-          have hrt : partRootOf rounds hcov k = k := by
-            rw [partRootOf]; simp only [hno, ↓reduceDIte]
-          rw [hrt]
-          exact ⟨z, ez, (edgePartition U).refl z, hz, hw, hcut, hun⟩
-        | succ m ih =>
-          intro k hk z ez hz hmin hw hcut hun
-          by_cases hne : (partPrevSet rounds k ∩ (rounds[k.val]'k.isLt).verts).Nonempty
-          · have hch := Finset.mem_inter.mp hne.choose_spec
-            let v_stop := hne.choose
-            obtain ⟨hpos, hv_eq⟩ := (hrounds k).2 v_stop hch.2 hch.1
-            let s_last : Fin (rounds[k.val]'k.isLt).tree.numSteps :=
-              ⟨(rounds[k.val]'k.isLt).tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩
-            have hv_stop_eq : v_stop = (rounds[k.val]'k.isLt).tree.vOut s_last := hv_eq
-            have hz_ne_v : z ≠ v_stop := fun h => by
-              rw [h] at hmin
-              have hch1 := hch.1
-              dsimp only [partPrevSet] at hch1
-              rw [Finset.mem_biUnion] at hch1
-              obtain ⟨j, hj, hxj⟩ := hch1
-              rw [Finset.mem_filter] at hj
-              exact hmin j hj.2 hxj
-            have hz_pre : z ∈ (rounds[k.val]'k.isLt).tree.treeVerts s_last.val :=
-              mem_djpVerts_last _ hpos hz (fun h => hz_ne_v (h.trans hv_stop_eq.symm))
-            have hcross_last : ez.u ∈ (rounds[k.val]'k.isLt).tree.treeVerts s_last.val ↔
-                ez.v ∉ (rounds[k.val]'k.isLt).tree.treeVerts s_last.val := by
-              have hsub_t : (rounds[k.val]'k.isLt).tree.treeVerts s_last.val ⊆
-                  (rounds[k.val]'k.isLt).verts := fun y hy =>
-                mem_djpVerts_mono _ _ s_last.isLt.le hy
-              rcases hcut with ⟨rfl, hnv⟩ | ⟨rfl, hnu⟩
-              · exact ⟨fun _ hv => hnv (hsub_t hv), fun _ => hz_pre⟩
-              · exact ⟨fun hu => absurd (hsub_t hu) hnu, fun hnv => absurd hz_pre hnv⟩
-            have hw_last : (rounds[k.val]'k.isLt).tree.wPop s_last ≤ w :=
-              (hun s_last hcross_last).trans hw
-            let D_pre := truncateDJP (rounds[k.val]'k.isLt).tree s_last.val s_last.isLt.le
-            let vIn_last := (rounds[k.val]'k.isLt).tree.vIn s_last
-            let e_stop := (rounds[k.val]'k.isLt).tree.edge s_last
-            let e_stop' : WeightedEdge n ℕ :=
-              ⟨e_stop.u, e_stop.v, (rounds[k.val]'k.isLt).tree.wPop s_last⟩
-            have hz_dp : z ∈ D_pre.treeVerts D_pre.numSteps := by
-              dsimp only [D_pre, truncateDJP, DynamicDJPTree.treeVerts]
-              rw [djpVerts_truncate _ _ s_last.isLt.le _ le_rfl]; exact hz_pre
-            have hvin_dp : vIn_last ∈ D_pre.treeVerts D_pre.numSteps := by
-              dsimp only [D_pre, truncateDJP, DynamicDJPTree.treeVerts]
-              rw [djpVerts_truncate _ _ s_last.isLt.le _ le_rfl]
-              exact (rounds[k.val]'k.isLt).tree.vIn_mem s_last
-            have hcut1_dp : (ez.u = z ∧ ez.v ∉ D_pre.treeVerts D_pre.numSteps) ∨
-                (ez.v = z ∧ ez.u ∉ D_pre.treeVerts D_pre.numSteps) := by
-              have hsub_t : D_pre.treeVerts D_pre.numSteps ⊆ (rounds[k.val]'k.isLt).verts := by
-                dsimp only [D_pre, truncateDJP, DynamicDJPTree.treeVerts]
-                rw [djpVerts_truncate _ _ s_last.isLt.le _ le_rfl]
-                exact fun y hy => mem_djpVerts_mono _ _ s_last.isLt.le hy
-              rcases hcut with ⟨rfl, hnv⟩ | ⟨rfl, hnu⟩
-              · exact .inl ⟨rfl, fun hv => hnv (hsub_t hv)⟩
-              · exact .inr ⟨rfl, fun hu => hnu (hsub_t hu)⟩
-            have hcut2_dp : (e_stop'.u = vIn_last ∧ e_stop'.v ∉ D_pre.treeVerts D_pre.numSteps) ∨
-                (e_stop'.v = vIn_last ∧ e_stop'.u ∉ D_pre.treeVerts D_pre.numSteps) := by
-              have hnot_dp : (rounds[k.val]'k.isLt).tree.vOut s_last ∉
-                  D_pre.treeVerts D_pre.numSteps := by
-                dsimp only [D_pre, truncateDJP, DynamicDJPTree.treeVerts]
-                rw [djpVerts_truncate _ _ s_last.isLt.le _ le_rfl]
-                exact (rounds[k.val]'k.isLt).tree.vOut_not_mem s_last
-              rcases (rounds[k.val]'k.isLt).tree.ends_match s_last with ⟨hu, hv⟩ | ⟨hv, hu⟩
-              · exact .inl ⟨hu, hv ▸ hnot_dp⟩
-              · exact .inr ⟨hv, hu ▸ hnot_dp⟩
-            have h21 := D_pre.rel_treeEdges_filter_of_border hz_dp hvin_dp ez e_stop'
-              hcut1_dp hcut2_dp
-              (fun s' hs' => by
-                dsimp only [D_pre, truncateDJP, DynamicDJPTree.treeVerts] at hs' ⊢
-                rw [djpVerts_truncate (rounds[k.val]'k.isLt).tree s_last.val s_last.isLt.le
-                  s'.val s'.isLt.le] at hs'
-                exact hun ⟨s'.val, lt_trans s'.isLt s_last.isLt⟩ hs')
-              (fun s' hs' => by
-                dsimp only [D_pre, truncateDJP, DynamicDJPTree.treeVerts] at hs' ⊢
-                rw [djpVerts_truncate (rounds[k.val]'k.isLt).tree s_last.val s_last.isLt.le
-                  s'.val s'.isLt.le] at hs'
-                exact (rounds[k.val]'k.isLt).tree.djp_future
-                  ⟨s'.val, lt_trans s'.isLt s_last.isLt⟩ s_last s'.isLt hs')
-            have hrel_z_vin : (edgePartition U).rel z vIn_last = true := by
-              refine htree_to_U k z vIn_last (edgePartition_mono_subset (fun f hf => ?_) h21)
-              rw [List.mem_filter, decide_eq_true_eq] at hf ⊢
-              refine ⟨?_, hf.2.trans (max_le hw hw_last)⟩
-              dsimp only [D_pre, DynamicDJPTree.treeEdges, truncateDJP] at hf ⊢
-              rw [List.mem_map] at hf ⊢
-              obtain ⟨s', _, rfl⟩ := hf.1
-              exact ⟨⟨s'.val, lt_trans s'.isLt s_last.isLt⟩, List.mem_finRange _, rfl⟩
-            have hrel_vin_vstop : (edgePartition U).rel vIn_last v_stop = true := by
-              refine htree_to_U k vIn_last v_stop ?_
-              have he_mem : e_stop ∈ (rounds[k.val]'k.isLt).tree.treeEdges.filter
-                  fun f => decide (f.weight ≤ w) :=
-                List.mem_filter.mpr ⟨List.mem_map.mpr ⟨s_last, List.mem_finRange _, rfl⟩,
-                  decide_eq_true (((rounds[k.val]'k.isLt).tree.edge_weight_le_wPop s_last).trans
-                    hw_last)⟩
-              have hrel_e := rel_edgePartitionFrom_of_mem (Partition.discrete n) he_mem
-              dsimp only [e_stop] at hrel_e
-              dsimp only [vIn_last]
-              rw [hv_stop_eq]
-              rcases (rounds[k.val]'k.isLt).tree.ends_match s_last with ⟨hu, hv⟩ | ⟨hv, hu⟩
-              · rw [hu, hv] at hrel_e; exact hrel_e
-              · rw [hu, hv] at hrel_e; exact (edgePartition _).symm hrel_e
-            have hrel_z_vstop : (edgePartition U).rel z v_stop = true :=
-              (edgePartition U).trans hrel_z_vin hrel_vin_vstop
-            let k' := partRoundOf rounds hcov v_stop
-            have hk'_lt : k'.val < k.val := by
-              have hch1 := hch.1
-              dsimp only [partPrevSet] at hch1
-              rw [Finset.mem_biUnion] at hch1
-              obtain ⟨j, hj, hxj⟩ := hch1
-              rw [Finset.mem_filter] at hj
-              by_contra hge
-              exact partRoundOf_min rounds hcov v_stop j
-                (lt_of_lt_of_le hj.2 (not_lt.mp hge)) hxj
-            have hvIn_not_k' : vIn_last ∉ (rounds[k'.val]'k'.isLt).verts := by
-              intro hmem
-              have h1 := (rounds[k.val]'k.isLt).tree.vIn_mem s_last
-              have hvin_vk : vIn_last ∈ (rounds[k.val]'k.isLt).verts :=
-                mem_djpVerts_mono _ _ s_last.isLt.le h1
-              have hvin_prev : vIn_last ∈ partPrevSet rounds k := Finset.mem_biUnion.mpr
-                ⟨k', Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk'_lt⟩, hmem⟩
-              obtain ⟨_, hvin_eq⟩ := (hrounds k).2 vIn_last hvin_vk hvin_prev
-              exact (rounds[k.val]'k.isLt).tree.vOut_not_mem s_last (hvin_eq ▸ h1)
-            have hcut_k' : (e_stop.u = v_stop ∧ e_stop.v ∉ (rounds[k'.val]'k'.isLt).verts) ∨
-                (e_stop.v = v_stop ∧ e_stop.u ∉ (rounds[k'.val]'k'.isLt).verts) := by
-              rcases (rounds[k.val]'k.isLt).tree.ends_match s_last with ⟨hu, hv⟩ | ⟨hv, hu⟩
-              · exact .inr ⟨hv.trans hv_stop_eq.symm, hu ▸ hvIn_not_k'⟩
-              · exact .inl ⟨hu.trans hv_stop_eq.symm, hv ▸ hvIn_not_k'⟩
-            have hun_k' := huncorr_tree k' k hk'_lt e_stop
-              (List.mem_map.mpr ⟨s_last, List.mem_finRange _, rfl⟩)
-            have hew_stop : e_stop.weight ≤ w :=
-              ((rounds[k.val]'k.isLt).tree.edge_weight_le_wPop s_last).trans hw_last
-            obtain ⟨z₀, ez₀, hrel₀, hz₀, hw₀, hcut₀, hun₀⟩ := ih k' (by omega) v_stop e_stop
-              (partRoundOf_mem rounds hcov v_stop) (partRoundOf_min rounds hcov v_stop)
-              hew_stop hcut_k' hun_k'
-            have hrt_eq : partRootOf rounds hcov k = partRootOf rounds hcov k' := by
-              conv_lhs => rw [partRootOf]; simp only [hne, ↓reduceDIte]
-            rw [hrt_eq]
-            exact ⟨z₀, ez₀, (edgePartition U).trans hrel_z_vstop hrel₀, hz₀, hw₀, hcut₀, hun₀⟩
-          · have hrt : partRootOf rounds hcov k = k := by
-              rw [partRootOf]; simp only [hne, ↓reduceDIte]
-            rw [hrt]
-            exact ⟨z, ez, (edgePartition U).refl z, hz, hw, hcut, hun⟩
-      let EndOf (x : Fin n) : Prop := ∃ h ∈ H_edges, h.weight ≤ w ∧ (h.u = x ∨ h.v = x)
-      have mk_cut : ∀ {k : Fin rounds.length} {z : Fin n} {ih : IndexedEdge n},
-          ih ∈ H_rem → z ∈ (rounds[k.val]'k.isLt).verts → (ih.u = z ∨ ih.v = z) →
-          (ih.toWeighted.u = z ∧ ih.toWeighted.v ∉ (rounds[k.val]'k.isLt).verts) ∨
-            (ih.toWeighted.v = z ∧ ih.toWeighted.u ∉ (rounds[k.val]'k.isLt).verts) :=
-        fun {k} {z} {ih} hih hz hEnd => by
-          have hno := (huncorr_rem k ih hih).1
-          rcases hEnd with h | h
-          · exact .inl ⟨h, fun hv => hno ⟨by rw [show ih.u = z from h]; exact hz, hv⟩⟩
-          · exact .inr ⟨h, fun hu => hno ⟨hu, by rw [show ih.v = z from h]; exact hz⟩⟩
-      have hbridge : ∀ x y : Fin n, conglomFn x = conglomFn y → EndOf x → EndOf y →
-          (edgePartition U).rel x y = true := by
-        intro x y hxy ⟨h₁, hh₁, hw₁, hx₁⟩ ⟨h₂, hh₂, hw₂, hy₂⟩
-        let kx := partRoundOf rounds hcov x
-        let ky := partRoundOf rounds hcov y
-        have hx_k : x ∈ (rounds[kx.val]'kx.isLt).verts := partRoundOf_mem rounds hcov x
-        have hy_k : y ∈ (rounds[ky.val]'ky.isLt).verts := partRoundOf_mem rounds hcov y
-        obtain ⟨ih₁, hih₁, rfl⟩ := List.mem_map.mp hh₁
-        obtain ⟨ih₂, hih₂, rfl⟩ := List.mem_map.mp hh₂
-        obtain ⟨z₁, ez₁, hrel₁, hz₁, hwz₁, hcutz₁, hunz₁⟩ := htrace rounds.length kx
-          (Nat.le_of_lt kx.isLt) x ih₁.toWeighted hx_k (partRoundOf_min rounds hcov x) hw₁
-          (mk_cut hih₁ hx_k hx₁) (huncorr_rem kx ih₁ hih₁).2
-        obtain ⟨z₂, ez₂, hrel₂, hz₂, hwz₂, hcutz₂, hunz₂⟩ := htrace rounds.length ky
-          (Nat.le_of_lt ky.isLt) y ih₂.toWeighted hy_k (partRoundOf_min rounds hcov y) hw₂
-          (mk_cut hih₂ hy_k hy₂) (huncorr_rem ky ih₂ hih₂).2
-        have hrt_xy : partRootOf rounds hcov kx = partRootOf rounds hcov ky :=
-          hroot_conglom x y hxy
-        rw [hrt_xy] at hz₁ hcutz₁ hunz₁
-        have h21 := (rounds[(partRootOf rounds hcov ky).val]'
-          (partRootOf rounds hcov ky).isLt).tree.rel_treeEdges_filter_of_border
-          hz₁ hz₂ ez₁ ez₂ hcutz₁ hcutz₂ hunz₁ hunz₂
-        have hrel_z : (edgePartition U).rel z₁ z₂ = true :=
-          htree_to_U (partRootOf rounds hcov ky) z₁ z₂
-            (edgePartition_filter_mono_subperm (.refl _) (max_le hwz₁ hwz₂) h21)
-        exact (edgePartition U).trans hrel₁
-          ((edgePartition U).trans hrel_z ((edgePartition U).symm hrel₂))
-      refine edgePartition_rel_of_contracted_bridge conglomFn H' U EndOf (fun h hhH => ?_) hbridge
-        ⟨e, heH, le_rfl, .inl rfl⟩ ⟨e, heH, le_rfl, .inr rfl⟩ hc_H
-      have hh_mem := List.mem_filter.mp hhH
-      have hh_edge : h ∈ H_edges := hHL_sub.subset hh_mem.1
-      have hh_w : h.weight ≤ w := decide_eq_true_eq.mp hh_mem.2
-      have hh_U : h ∈ U :=
-        List.mem_filter.mpr ⟨List.mem_append_left _ (List.mem_append_right _ hh_mem.1), hh_mem.2⟩
-      exact ⟨⟨h, hh_edge, hh_w, .inl rfl⟩, ⟨h, hh_edge, hh_w, .inr rfl⟩, hh_U⟩
-  exact isMinSpanningForest_of_weakSupport es (F_comps.flatten ++ H_lift ++ M_C) F
-    hsub_base hws hF
+    exact List.Subperm.flatten_of_forall₂ (List.forall₂_iff_get.mpr ⟨by simp [hF_len],
+      fun i hi₁ hi₂ => by simpa using (hF_msf ⟨i, by omega⟩).1.1⟩)
+  have hsub_base : B.Subperm es := by
+    refine ((hFC_sub.append hHL_sub).append (.refl M_C)).trans (List.Perm.subperm ?_)
+    simpa only [List.map_append] using hperm
+  -- Each component MSF carries its component's threshold connectivity into `B`.
+  have hcomp_to_B : ∀ (k : Fin rounds.length) (w : ℕ) {a b : Fin n},
+      (edgePartition (((rounds[k.val]'k.isLt).compGlobal.map IndexedEdge.toWeighted).filter
+        fun f => decide (f.weight ≤ w))).rel a b = true →
+      (edgePartition (B.filter fun f => decide (f.weight ≤ w))).rel a b = true := by
+    intro k w a b h
+    rw [← ((isMinSpanningForest_iff_threshold_partition _ _).mp (hF_msf k)).2 w] at h
+    exact edgePartition_filter_mono_subperm
+      ((List.sublist_flatten_of_mem (List.getElem_mem _)).trans
+        ((List.sublist_append_left _ _).trans (List.sublist_append_left _ _))).subperm le_rfl h
+  refine isMinSpanningForest_of_weakSupport es B F hsub_base (fun e he => ?_) hF
+  have hmem := hperm.symm.subset he
+  simp only [List.map_append, List.mem_append] at hmem
+  rcases hmem with (heC | heH) | heM
+  · obtain ⟨ie, hie, rfl⟩ := List.mem_map.mp heC
+    obtain ⟨r, hr, hie⟩ := List.mem_flatMap.mp hie
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hr
+    exact hcomp_to_B ⟨i, hi⟩ _ (rel_edgePartitionFrom_of_mem (Partition.discrete n)
+      (List.mem_filter.mpr ⟨List.mem_map_of_mem hie, decide_eq_true le_rfl⟩))
+  · let w := e.weight
+    let U := B.filter fun f => decide (f.weight ≤ w)
+    let H' := H_lift.filter fun f => decide (f.weight ≤ w)
+    have hc_H : (edgePartition (contractEdgeList conglomFn H')).rel
+        (conglomFn e.u) (conglomFn e.v) = true := by
+      rw [← filter_contractEdgeList,
+        ((isMinSpanningForest_iff_threshold_partition _ _).mp hHL_msf).2 w, filter_contractEdgeList]
+      exact rel_edgePartitionFrom_of_mem (Partition.discrete nConglom)
+        (List.mem_map_of_mem (List.mem_filter.mpr ⟨heH, decide_eq_true le_rfl⟩))
+    have hstop_prev := fun i => (hrounds i).2
+    -- Every vertex of round `k` has the root round of `k`; hence so does its conglomerate.
+    have hroot : ∀ (k : Fin rounds.length) (x : Fin n), x ∈ (rounds[k.val]'k.isLt).verts →
+        partRootOf rounds hcov (partRoundOf rounds hcov x) = partRootOf rounds hcov k :=
+      fun k x hx => partRootOf_eq_of_inter rounds hcov hstop_prev _ k
+        ⟨x, Finset.mem_inter.mpr ⟨partRoundOf_mem rounds hcov x, hx⟩⟩
+    have hroot_conglom : ∀ x y : Fin n, conglomFn x = conglomFn y →
+        partRootOf rounds hcov (partRoundOf rounds hcov x) =
+          partRootOf rounds hcov (partRoundOf rounds hcov y) := by
+      intro x y hxy
+      refine (Equivalence.eqvGen_iff (Setoid.ker fun x =>
+        partRootOf rounds hcov (partRoundOf rounds hcov x)).iseqv).mp
+        (((rel_edgePartition_iff_eqvGen _ _ _).mp ((hconglom_rel x y).mp hxy)).mono ?_)
+      rintro _ _ ⟨f, hf, rfl, rfl⟩
+      obtain ⟨q, hq, hfq⟩ := List.mem_flatMap.mp hf
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
+      obtain ⟨s, -, rfl⟩ := List.mem_map.mp hfq
+      have hends := (rounds[k]'hk).tree.mem_treeVerts_of_edge s
+      exact (hroot ⟨k, hk⟩ _ (mem_djpVerts_mono _ _ s.isLt hends.1)).trans
+        (hroot ⟨k, hk⟩ _ (mem_djpVerts_mono _ _ s.isLt hends.2)).symm
+    have htree_to_U : ∀ (k : Fin rounds.length) {a b : Fin n},
+        (edgePartition ((rounds[k.val]'k.isLt).tree.treeEdges.filter
+          fun f => decide (f.weight ≤ w))).rel a b = true → (edgePartition U).rel a b = true :=
+      fun k _ _ h => hcomp_to_B k w (edgePartition_mono_subperm ((hrounds k).1.filter _) h)
+    let EndOf (x : Fin n) : Prop := ∃ h ∈ H_edges, h.weight ≤ w ∧ (h.u = x ∨ h.v = x)
+    -- An endpoint `x` of a light edge of `H_edges` is a light border vertex of its first round,
+    -- so it is joined in `U` to a light border vertex of that round's root round.
+    have htrace : ∀ {x : Fin n}, EndOf x → ∃ z e, (edgePartition U).rel x z = true ∧
+        LightBorder w (rounds[(partRootOf rounds hcov (partRoundOf rounds hcov x)).val]'
+          (partRootOf rounds hcov (partRoundOf rounds hcov x)).isLt) z e := by
+      rintro x ⟨h, hh, hw, hx⟩
+      obtain ⟨ih, hih, rfl⟩ := List.mem_map.mp hh
+      have hxk := partRoundOf_mem rounds hcov x
+      obtain ⟨hno, hun⟩ := huncorr_rem _ ih hih
+      refine exists_lightBorder_partRootOf hcov hstop_prev huncorr_tree htree_to_U _
+        ⟨hxk, hw, ?_, hun⟩ (partRoundOf_min rounds hcov x)
+      rcases hx with rfl | rfl
+      · exact .inl ⟨rfl, fun hv => hno ⟨hxk, hv⟩⟩
+      · exact .inr ⟨rfl, fun hu => hno ⟨hu, hxk⟩⟩
+    -- Two such endpoints in one conglomerate reach light border vertices of the same root round,
+    -- which the border path property joins.
+    have hbridge : ∀ x y : Fin n, conglomFn x = conglomFn y → EndOf x → EndOf y →
+        (edgePartition U).rel x y = true := by
+      intro x y hxy hx hy
+      obtain ⟨z₁, e₁, hrel₁, hb₁⟩ := htrace hx
+      obtain ⟨z₂, e₂, hrel₂, hb₂⟩ := htrace hy
+      rw [hroot_conglom x y hxy] at hb₁
+      have h21 := DynamicDJPTree.rel_treeEdges_filter_of_border _ hb₁.mem hb₂.mem e₁ e₂
+        hb₁.border hb₂.border hb₁.uncorr hb₂.uncorr
+      exact (edgePartition U).trans hrel₁ ((edgePartition U).trans (htree_to_U _
+        (edgePartition_filter_mono_subperm (.refl _) (max_le hb₁.weight_le hb₂.weight_le) h21))
+        ((edgePartition U).symm hrel₂))
+    refine edgePartition_rel_of_contracted_bridge conglomFn H' U EndOf (fun h hhH => ?_) hbridge
+      ⟨e, heH, le_rfl, .inl rfl⟩ ⟨e, heH, le_rfl, .inr rfl⟩ hc_H
+    obtain ⟨hh_in, hh_dec⟩ := List.mem_filter.mp hhH
+    have hh_edge : h ∈ H_edges := hHL_sub.subset hh_in
+    have hh_w : h.weight ≤ w := of_decide_eq_true hh_dec
+    exact ⟨⟨h, hh_edge, hh_w, .inl rfl⟩, ⟨h, hh_edge, hh_w, .inr rfl⟩,
+      List.mem_filter.mpr ⟨List.mem_append_left _ (List.mem_append_right _ hh_in), hh_dec⟩⟩
+  · exact rel_edgePartitionFrom_of_mem (Partition.discrete n)
+      (List.mem_filter.mpr ⟨List.mem_append_right _ heM, decide_eq_true le_rfl⟩)
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

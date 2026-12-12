@@ -44,6 +44,8 @@ Division by an empty or all-zero divisor list returns `([], trim a)`, matching `
 * `Polynomial.CoeffList.length_mod_lt`: `(mod a b).length < (trim b).length` when
   `ofCoeffList b ≠ 0`.
 * `Polynomial.CoeffList.mod_eq_nil_iff_dvd`: `mod a b = [] ↔ ofCoeffList b ∣ ofCoeffList a`.
+* `Polynomial.CoeffList.ofCoeffList_div_mul_of_dvd`: `div a b` is the exact quotient when
+  `ofCoeffList b ∣ ofCoeffList a`.
 * `Polynomial.CoeffList.ofCoeffList_powMod`: `powMod base e m` computes `base ^ e % m` in `K[X]`.
 * `Polynomial.CoeffList.ofCoeffList_gcd`, `Polynomial.CoeffList.ofCoeffList_gcd_dvd_left`,
   `Polynomial.CoeffList.ofCoeffList_gcd_dvd_right`, `Polynomial.CoeffList.dvd_ofCoeffList_gcd`:
@@ -294,6 +296,12 @@ theorem eq_divMod_of_isTrimmed {a b q r : List K} (hb : ofCoeffList b ≠ 0)
 @[simp] theorem mod_eq_nil_iff_dvd (a b : List K) :
     mod a b = [] ↔ ofCoeffList b ∣ ofCoeffList a := by
   rw [(isTrimmed_mod a b).eq_nil_iff, ofCoeffList_mod, EuclideanDomain.mod_eq_zero]
+
+/-- Exact division: when `ofCoeffList b ∣ ofCoeffList a`, `div a b` is the cofactor of `b`. -/
+theorem ofCoeffList_div_mul_of_dvd {a b : List K} (h : ofCoeffList b ∣ ofCoeffList a) :
+    ofCoeffList (div a b) * ofCoeffList b = ofCoeffList a := by
+  simpa only [(mod_eq_nil_iff_dvd a b).mpr h, ofCoeffList_nil, add_zero] using
+    ofCoeffList_div_mul_add_mod a b
 
 /-- Computable negated Euclidean remainder `-(ofCoeffList a) % ofCoeffList b` in `K[X]`, as a
 trimmed list. -/

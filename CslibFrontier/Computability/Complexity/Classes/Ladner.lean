@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Ladner's theorem
@@ -271,7 +268,7 @@ theorem SAT_mem_P_of_reducible_of_tendsto (hR : PolyTimeReducible encCNF encBits
     length_shrink_lt hRlen hM (by omega) (by omega) (by omega) hφ
   -- the polynomial-time certificate of a round
   have hshrink : ComputableInPolyTime (shrink R N) encCNF encCNF := by
-    have hH' : ComputableInPolyTime (fun p : CNF ℕ × ℕ => H p.2) (encPair encCNF encUnary)
+    have hH' : ComputableInPolyTime (fun p : CNF ℕ × ℕ => H p.2) (encProd encCNF encUnary)
         encUnary := by fun_prop
     fun_prop [shrink]
   -- the rounds preserve satisfiability and shorten the formula to below `N`
@@ -291,11 +288,8 @@ theorem SAT_mem_P_of_reducible_of_tendsto (hR : PolyTimeReducible encCNF encBits
     fun φ => ?_⟩
   · refine (show ComputableInPolyTime (fun φ => (smallSAT N).any fun w => decide (encCNF φ = w))
         encCNF encBool by
-      simpa only [Function.comp_def, List.any_eq_not_all_not] using
-        ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.allConst (smallSAT N) fun w _ =>
-          ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.decide_eq'
-            (ComputableInPolyTime.of_eq (f := fun φ : CNF ℕ => encCNF φ) (encOut := encBits)
-              fun _ => rfl) (.const w)))).comp hreduce
+      have _ : ComputableInPolyTime encCNF encCNF encBits := .of_eq fun _ => rfl
+      polytime).comp hreduce
   · obtain ⟨hsat, hlen⟩ := hinv φ
     simpa using ((mem_smallSAT (N := N) (φ := selfReduce R N φ)
       (by rw [selfReduce]; omega)).trans hsat).symm

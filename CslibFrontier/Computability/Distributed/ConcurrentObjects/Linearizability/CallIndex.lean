@@ -54,21 +54,6 @@ theorem mem_of_mem_complete [DecidableEq P] {M : History P Op Resp} {e : Event P
       · exact List.mem_cons_of_mem _ (ih hm)
     | resp _ _ _ => exact List.mem_cons.mpr ((List.mem_cons.mp hm).imp_right ih)
 
-/-- Prefix closure of `IsSequential` under `++`. -/
-theorem isSequential_append_left :
-    ∀ {L₁ L₂ : History P Op Resp}, IsSequential (L₁ ++ L₂) → IsSequential L₁
-  | [], _, _ | [.inv _ _ _], _, _ => trivial
-  | [.resp _ _ _], [], h | [.resp _ _ _], _ :: _, h
-  | .resp _ _ _ :: _ :: _, _, h | .inv _ _ _ :: .inv _ _ _ :: _, _, h => False.elim h
-  | .inv _ _ _ :: .resp _ _ _ :: _, _, h => ⟨h.1, h.2.1, isSequential_append_left h.2.2⟩
-
-/-- Completed `OpCall`s followed by a single pending invocation form a sequential history. -/
-theorem isSequential_flatMap_toEvents_append_inv (cs : List (OpCall P Op Resp)) (p : P) (x : Obj)
-    (op : Op x) : IsSequential (cs.flatMap OpCall.toEvents ++ [.inv p x op]) := by
-  induction cs with
-  | nil => trivial
-  | cons _ _ ih => exact ⟨rfl, rfl, ih⟩
-
 /-- `complete` drops a trailing pending invocation after a list of completed `OpCall`s. -/
 theorem complete_flatMap_append_inv [DecidableEq P] (cs : List (OpCall P Op Resp)) (q : P)
     (y : Obj) (op : Op y) :
@@ -80,17 +65,31 @@ theorem complete_flatMap_append_inv [DecidableEq P] (cs : List (OpCall P Op Resp
       List.any_cons, Event.proc_resp, decide_true, Bool.true_or, ↓reduceIte]
     exact congrArg (fun t => .inv c.proc c.obj c.op :: .resp c.proc c.obj c.res :: t) ih
 
+/-- A sequential history is its completion followed by at most one pending invocation. -/
+theorem exists_eq_complete_append [DecidableEq P] {L : History P Op Resp} (hseq : IsSequential L) :
+    ∃ T : History P Op Resp, L = complete L ++ T ∧ T.length ≤ 1 := by
+  rcases isSequential_decomp hseq with ⟨cs, rfl⟩ | ⟨cs, q, y, op, rfl⟩
+  · refine ⟨[], ?_, Nat.zero_le _⟩
+    rw [complete_eq_self_of_isSequential_even hseq (by rw [length_flatMap_toEvents]; omega),
+      List.append_nil]
+  · exact ⟨[.inv q y op], by rw [complete_flatMap_append_inv], le_refl _⟩
+
 /-- Completing a well-formed history preserves the set of completed operations. -/
 theorem isCompletedOp_complete_iff [DecidableEq P] {M : History P Op Resp} (hwf : WellFormed M)
     (e : OpId P) : IsCompletedOp (complete M) e ↔ IsCompletedOp M e := by
   rw [isCompletedOp_iff_lt_length, isCompletedOp_iff_lt_length, procSubhistory_complete]
-  have hseq := hwf e.proc
-  rcases isSequential_decomp hseq with ⟨cs, hcs⟩ | ⟨cs, q, y, op, hcs⟩
-  · rw [hcs, complete_eq_self_of_isSequential_even (hcs ▸ hseq)
-      (by rw [length_flatMap_toEvents]; omega)]
-  · rw [hcs, complete_flatMap_append_inv, List.length_append, length_flatMap_toEvents,
-      List.length_singleton]
-    omega
+  obtain ⟨T, hT, hT₁⟩ := exists_eq_complete_append (hwf e.proc)
+  have hlen := congrArg List.length hT
+  have hev := (complete_isSequential (hwf e.proc)).2
+  rw [List.length_append] at hlen
+  omega
+
+/-- If `complete M` is equivalent to `S` and `M` is well-formed, then `M` and `S` have the same
+completed operations. -/
+theorem isCompletedOp_iff_of_equivalent_complete [DecidableEq P] {M S : History P Op Resp}
+    (hwf : WellFormed M) (heq : Equivalent (complete M) S) (e : OpId P) :
+    IsCompletedOp M e ↔ IsCompletedOp S e :=
+  (isCompletedOp_complete_iff hwf e).symm.trans (heq.isCompletedOp_iff e)
 
 /-- Any sequential history equivalent to `complete H` (for well-formed `H`) has even length. -/
 theorem even_length_of_equivalent_complete [DecidableEq P] {H S : History P Op Resp}
@@ -255,6 +254,13 @@ theorem countProcCalls_cons [DecidableEq P] (p : P) (c : OpCall P Op Resp)
 def opIdAt [DecidableEq P] (calls : List (OpCall P Op Resp)) (j : ℕ)
     (_hj : j < calls.length) : OpId P :=
   ⟨calls[j].proc, countProcCalls calls[j].proc (calls.take j)⟩
+
+/-- The `j`-th call of `calls` is the `(opIdAt calls j hj).idx`-th call of its process. -/
+theorem filter_proc_getElem?_opIdAt [DecidableEq P] (calls : List (OpCall P Op Resp)) (j : ℕ)
+    (hj : j < calls.length) :
+    (calls.filter fun c => decide (c.proc = (opIdAt calls j hj).proc))[(opIdAt calls j hj).idx]? =
+      some calls[j] :=
+  List.getElem?_eq_some_iff.mpr (List.filter_getElem_count_take _ calls j hj (decide_eq_true rfl))
 
 /-- Filtered positions in `calls.flatMap OpCall.toEvents` of the invocation and response of
 `calls[k]` whenever `pred calls[k] = true`. -/

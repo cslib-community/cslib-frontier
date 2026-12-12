@@ -223,6 +223,99 @@ example (μ : PMF ℕ) (x : ℕ) : x ∈ (μ.map (2 * ·)).support → Even x :=
   supp_cases h [ν]
   exact even_two_mul _
 
+/-! ### Semireducible type synonyms -/
+
+private def NatAlias := ℕ
+private noncomputable def aliasPure (n : ℕ) : PMF NatAlias := (PMF.pure n : PMF ℕ)
+private def aliasProg (n : ℕ) : ProbComp NatAlias := (pure n : ProbComp ℕ)
+
+-- Membership across a semireducible type synonym reduces both directly and with a pattern.
+example (x : NatAlias) (n : ℕ) (h : x ∈ (PMF.pure n).support) : x = n := by
+  supp_cases h
+  rfl
+
+example (x : NatAlias) (n : ℕ) (h : x ∈ (@PMF.pure NatAlias n).support) : x = n := by
+  supp_cases h
+  rfl
+
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ) (h : x ∈ (p.bind f).support) :
+    ∃ a ∈ p.support, x ∈ (f a).support := by
+  supp_cases h with ⟨a, ha, hx⟩
+  exact ⟨a, ha, hx⟩
+
+-- Unfolding a definition that changes the support's element type across a synonym re-normalizes.
+example (x : NatAlias) (n : ℕ) (h : x ∈ (aliasPure n).support) : x = n := by
+  supp_cases h [aliasPure]
+  rfl
+
+example (x : NatAlias) (n : ℕ) (h : x ∈ OracleComp.support (aliasProg n)) : x = n := by
+  supp_cases h [aliasProg]
+  rfl
+
+-- Propositional rewrites inside a coerced element never leak temporary wrappers.
+example (x y : NatAlias) (hxy : x = y) (p : PMF ℕ) (f : ℕ → PMF ℕ)
+    (h : x ∈ (p.bind f).support) : ∃ a ∈ p.support, y ∈ (f a).support := by
+  supp_cases h [hxy] with ⟨a, ha, hy⟩
+  guard_hyp hy :ₛ @Membership.mem ℕ (Set ℕ) _ (f a).support y
+  exact ⟨a, ha, hy⟩
+
+example (x y : NatAlias) (hxy : x = y) (n : ℕ) (h : x ∈ (PMF.pure (n + 1)).support) :
+    y = n + 1 := by
+  supp_cases h [hxy] with h
+  guard_hyp h :ₛ @Eq ℕ y (n + 1)
+  exact h
+
+-- User-written `id` applications are preserved rather than stripped.
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ) (h : id x ∈ (p.bind f).support) :
+    ∃ a ∈ p.support, id x ∈ (f a).support := by
+  supp_cases h with ⟨a, ha, hx⟩
+  guard_hyp hx :ₛ @Membership.mem ℕ (Set ℕ) _ (f a).support (@id NatAlias x)
+  exact ⟨a, ha, hx⟩
+
+-- Pairs with semireducible components still split via `Prod.mk.injEq`.
+example (a : NatAlias) (b n m : ℕ) (h : (a, b) ∈ (PMF.pure (n, m)).support) : a = n ∧ b = m := by
+  supp_cases h with ⟨ha, hb⟩
+  exact ⟨ha, hb⟩
+
+-- Dependent hypotheses mentioning `h` do not prevent clearing temporary coercions.
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ) (h : x ∈ (p.bind f).support) (_hd : h = h) :
+    ∃ a ∈ p.support, x ∈ (f a).support := by
+  supp_cases h with ⟨a, ha, hx⟩
+  exact ⟨a, ha, hx⟩
+
+-- Non-constant set heads (post-simp `fvar` query support and beta-redexes) do not panic.
+example {ι : Type} {spec : OracleSpec ι} (possible : (q : ι) → Set (spec q)) (q : ι)
+    (x : spec q) (h : x ∈ OracleComp.supportWith possible (OracleComp.query q)) :
+    x ∈ possible q := by
+  supp_cases h
+  exact h
+
+example (x : ℕ) (h : x ∈ (fun m : PMF ℕ => m.support) (PMF.pure 0)) : x = 0 := by
+  supp_cases h
+  rfl
+
+-- Unassigned metavariables in sibling goals are not modified by `supp_cases`.
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ)
+    (h : ∀ z : ℕ, x ∈ (p.bind fun a => if id z = 0 then f a else f a).support) : True := by
+  apply (fun (z : ℕ) (_ : z = 42)
+      (hk : x ∈ (p.bind fun a => if id z = 0 then f a else f a).support → True) => hk (h z))
+  swap
+  · intro h'
+    supp_cases h' with ⟨_, _, _⟩
+    trivial
+  · rfl
+
+-- Function-valued synonyms strip over-applied coercions; non-standard `Membership` falls back.
+private def FunAlias := ℕ → ℕ
+example (f : FunAlias) (g : ℕ → ℕ) (h : f ∈ (PMF.pure g).support) : ∀ a, f a = g a := by
+  supp_cases h [funext_iff]
+  exact h
+example (inst : Membership NatAlias (Set ℕ)) (x : NatAlias) (n : ℕ)
+    (hinst : @Membership.mem NatAlias (Set ℕ) inst (PMF.pure n).support x ↔ x = n)
+    (h : @Membership.mem NatAlias (Set ℕ) inst (PMF.pure n).support x) : x = n := by
+  supp_cases h [hinst]
+  rfl
+
 /-! ### `supp_norm` on its own -/
 
 example (μ : PMF ℕ) (ν : ℕ → PMF ℕ) (x : ℕ) :
@@ -256,5 +349,24 @@ error: supp_cases: the simp set `supp_norm` does not apply to `h`. If the distri
 #guard_msgs in
 example (p : ProbComp ℕ) (x : ℕ) (h : x ∈ (double p).support) : Even x := by
   supp_cases h
+
+-- Rewriting an argument without reducing the outer support fails before `rcases` runs.
+private def idProg (p : ProbComp ℕ) : ProbComp ℕ := p
+
+/--
+error: supp_cases: `supp_norm` did not reduce the support membership `h` before applying `with`:
+  x ∈ OracleComp.support (double p)
+-/
+#guard_msgs in
+example (p : ProbComp ℕ) (x : ℕ) (h : x ∈ (double (idProg p)).support) : Even x := by
+  supp_cases h [idProg] with ⟨a, ha⟩
+
+/--
+error: supp_cases: `supp_norm` did not reduce the support membership `h` before applying `with`:
+  y ∈ OracleComp.support (double p)
+-/
+#guard_msgs in
+example (p : ProbComp ℕ) (x y : NatAlias) (hxy : x = y) (h : x ∈ (double p).support) : True := by
+  supp_cases h [hxy] with ⟨a, ha⟩
 
 end CslibFrontierTests.SuppCases

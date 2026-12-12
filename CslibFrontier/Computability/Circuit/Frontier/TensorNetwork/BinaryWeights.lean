@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
-public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead
+public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead -- shake: keep
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exact native contraction of large natural weights
@@ -45,36 +46,25 @@ open ExplicitTensorNetwork
 
 /-- The native input encoding: a binary row count and the existing explicit natural network. -/
 abbrev encInput : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encNat ExplicitTensorNetwork.encExplicitNetwork
+  encProd encNat ExplicitTensorNetwork.encExplicitNetwork
 
-/-- Derived precision and truncation order from the table bit bound. -/
+/-- Derived local popcount precision and truncation order from the network tables. -/
 @[expose] def input (x : ℕ × ExplicitTensorNetwork ℕ) :
     ℕ × ℕ × ℕ × DescribedNetwork (List ℕ) :=
-  (x.2.binaryPrecision x.2.binaryTableBound, x.2.binaryDegreeBound x.2.binaryTableBound + 1,
-    x.1, x.2)
+  (x.2.localPrecision, x.2.binaryDegreeBound x.2.binaryTableBound + 1, x.1, x.2)
 
 theorem input_polyTime :
     ComputableInPolyTime input encInput (encTrunc (encList encNat)) := by
-  have hG : ComputableInPolyTime (fun x : ℕ × ExplicitTensorNetwork ℕ => x.2)
-      encInput (DescribedNetwork.encDescribed (encList encNat)) := ComputableInPolyTime.snd _ _
-  have hB := binaryTableBound_polyTime.comp hG
-  have hM := DescribedNetwork.numEdges_polyTime.comp hG
-  have hV := (ComputableInPolyTime.length_list _).comp
-    (DescribedNetwork.vertices_polyTime.comp hG)
-  have hS := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hB)
-  have hP := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add' hM (ComputableInPolyTime.unary_mul' hV hS))
-    (ComputableInPolyTime.const 1)
-  have hL := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_sub' hB (ComputableInPolyTime.const 1)) hV)
-    (ComputableInPolyTime.const 1)
-  exact hP.prod (hL.prod ComputableInPolyTime.id')
+  change ComputableInPolyTime input
+    (encProd encNat (DescribedNetwork.encDescribed (encList encNat))) _
+  have _ := localPrecision_polyTime
+  have _ := binaryTableBound_polyTime
+  polytime [input, encTrunc, ExplicitTensorNetwork.binaryDegreeBound]
 
 /-- The fixed polynomial-time binary-digit entry evaluator. -/
 @[expose] noncomputable def entryCertificate :
     NativeCertificate (fun q : List ℕ × List Bool => binaryEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime binaryEntry_polyTime
 
 /-- Exact natural contraction. The degree parameter selects a finite-size fallback only;
@@ -84,7 +74,9 @@ correctness holds for every input network and every row count. -/
   ((NativeCertificate.ofPolyTime ComputableInPolyTime.evalCoeffList_two).comp
     ((truncBoundedDegreeCertificate entryCertificate k).comp
       (NativeCertificate.ofPolyTime input_polyTime))).congr fun x =>
-        evalCoeffList_truncContraction_binaryTableBound x.2
+        evalCoeffList_truncContraction_localPrecision
+          (Nat.lt_succ_of_le (natDegree_polyContraction_binaryEntry_le fun _ hv _ hn =>
+            x.2.size_le_binaryTableBound hv hn))
 
 /-- Native exact contraction of fixed-degree natural networks with a polynomial number of
 weight bits. The encoded output is included in the polynomial space bound. -/
@@ -103,14 +95,14 @@ theorem certificate_bound (k C D d : ℕ) :
     ComputableInPolyTime.evalCoeffList_two K₀
   refine ⟨K₀ + K₁, fun r G hs hrows hv hk hB => ?_⟩
   obtain ⟨hP, hℓ⟩ := binaryWeight_parameters_le (by omega : 1 ≤ G.numEdges) hv hB
-  have hPD : G.binaryPrecision G.binaryTableBound ≤
-      D' * G.numEdges * (Nat.log 2 G.numEdges + 1) :=
-    hP.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by dsimp only [D']; omega)))
+  have hPD : G.localPrecision ≤ D' * G.numEdges * (Nat.log 2 G.numEdges + 1) :=
+    (localPrecision_le_binaryPrecision fun _ hv _ hn => G.size_le_binaryTableBound hv hn).trans
+      (hP.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by dsimp only [D']; omega))))
   have hℓD : G.binaryDegreeBound G.binaryTableBound + 1 ≤ D' * (G.numEdges + 1) ^ (d + 1) :=
     hℓ.trans (Nat.mul_le_mul_right _ (by dsimp only [D']; omega))
-  obtain ⟨ht, hs'⟩ := hK₀ (G.binaryPrecision G.binaryTableBound)
+  obtain ⟨ht, hs'⟩ := hK₀ G.localPrecision
     (G.binaryDegreeBound G.binaryTableBound + 1) r G hs hrows hv
-    (G.maxDegree_le_iff.mp hk) (by simp only [binaryPrecision]; omega) hPD
+    (G.maxDegree_le_iff.mp hk) (by simp only [localPrecision]; omega) hPD
     (by omega) hℓD
   obtain ⟨hT, hS⟩ := hK₁ (r, G)
     (2 ^ (K₀ * G.numEdges / Nat.sqrt (Nat.log 2 G.numEdges))) Nat.one_le_two_pow ht hs'

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Complex
 
 /-!
@@ -35,8 +36,8 @@ angle `π(n - 1)/n` and `2n - 1` coordinates. The two choices differ by a permut
 frequencies (and one coordinate that is identically zero), so the Gram matrices agree.
 
 For `n = 3` the formula gives `ϑ(K₃) = 1`, and for `n = 5` it gives `√5`, recovering
-`SimpleGraph.lovaszTheta_cycleGraph_five`. For odd `n ≥ 7` it gives the upper bound
-`Θ(Cₙ) ≤ ϑ(Cₙ)`, for instance `Θ(C₇) ≤ ϑ(C₇) ≈ 3.32`. The exact value of `Θ(C₇)` is open.
+`Cslib.ForMathlib.SimpleGraph.lovaszTheta_cycleGraph_five`. For odd `n ≥ 7` it gives the upper
+bound `Θ(Cₙ) ≤ ϑ(Cₙ)`, for instance `Θ(C₇) ≤ ϑ(C₇) ≈ 3.32`. The exact value of `Θ(C₇)` is open.
 
 ## Main definitions
 
@@ -61,7 +62,7 @@ For `n = 3` the formula gives `ϑ(K₃) = 1`, and for `n = 5` it gives `√5`, r
 
 public section
 
-open Finset Real
+open Finset Real Cslib.ForMathlib.SimpleGraph
 open scoped RealInnerProductSpace
 
 namespace SimpleGraph
@@ -112,8 +113,7 @@ private theorem cos_pi_div_pos {n : ℕ} (hn : 3 ≤ n) : 0 < cos (π / n) := by
   · have : 0 < π / n := div_pos pi_pos hn'
     linarith [pi_pos]
   · rw [div_lt_div_iff₀ hn' two_pos]
-    have : (3 : ℝ) ≤ n := by exact_mod_cast hn
-    nlinarith [pi_pos]
+    cast_nlinarith [pi_pos]
 
 /-! ### The umbrella for the complement of an odd cycle -/
 
@@ -157,15 +157,11 @@ private theorem cos_oddCycle_step {m : ℕ} {j : ℤ}
   have hN0 : N ≠ 0 := by rw [hN]; positivity
   have hNm : N = 2 * m + 1 := by rw [hN]; push_cast; ring
   rcases h with ⟨q, hq⟩ | ⟨q, hq⟩
-  · have hj : (j : ℝ) = N * q + 1 := by
-      have : (j : ℝ) - 1 = N * q := by rw [hN]; exact_mod_cast hq
-      linarith
+  · have hj : (j : ℝ) = N * q + 1 := by rw [hN]; cast_linarith
     have harg : (π - π / N) * j = (π - π / N) + ((m * q : ℤ) : ℝ) * (2 * π) := by
       rw [hj]; push_cast; field_simp; rw [hNm]; ring
     rw [harg, cos_add_int_mul_two_pi, cos_pi_sub]
-  · have hj : (j : ℝ) = N * q - 1 := by
-      have : (j : ℝ) + 1 = N * q := by rw [hN]; exact_mod_cast hq
-      linarith
+  · have hj : (j : ℝ) = N * q - 1 := by rw [hN]; cast_linarith
     have harg : (π - π / N) * j = -(π - π / N) + ((m * q : ℤ) : ℝ) * (2 * π) := by
       rw [hj]; push_cast; field_simp; rw [hNm]; ring
     rw [harg, cos_add_int_mul_two_pi, cos_neg, cos_pi_sub]
@@ -196,7 +192,7 @@ theorem isOrthonormalRepresentation_oddCycleComplUmbrella {n : ℕ} (hodd : Odd 
   ⟨norm_oddCycleComplUmbrella hn, fun _ _ => inner_oddCycleComplUmbrella_eq_zero hodd hn⟩
 
 private theorem lovaszTheta_compl_cycleGraph_le {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n) :
-    (cycleGraph n)ᶜ.lovaszTheta ≤ (1 + cos (π / n)) / cos (π / n) := by
+    lovaszTheta (cycleGraph n)ᶜ ≤ (1 + cos (π / n)) / cos (π / n) := by
   have hc := cos_pi_div_pos hn
   refine lovaszTheta_le_of_rep (isOrthonormalRepresentation_oddCycleComplUmbrella hodd hn)
     (c := EuclideanSpace.single 0 1) (by simp) (by positivity) fun v => ?_
@@ -243,7 +239,6 @@ private theorem cos_two_pi_mul_div_ge {n k : ℕ} (hodd : Odd n) (hn : 3 ≤ n) 
   have hn' : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   have key : ∀ i : ℕ, 2 * i + 1 ≤ n → -cos (π / n) ≤ cos (2 * π * i / n) := by
     intro i hi
-    have hi' : (2 * i + 1 : ℝ) ≤ n := by exact_mod_cast hi
     rw [← cos_pi_sub]
     apply cos_le_cos_of_nonneg_of_le_pi (by positivity)
     · have : 0 < π / n := div_pos pi_pos hn'
@@ -251,7 +246,7 @@ private theorem cos_two_pi_mul_div_ge {n k : ℕ} (hodd : Odd n) (hn : 3 ≤ n) 
     · have : π - π / n = π * (n - 1) / n := by field_simp
       rw [this]
       apply div_le_div_of_nonneg_right _ hn'.le
-      nlinarith [pi_pos]
+      cast_nlinarith [pi_pos]
   obtain ⟨m, rfl⟩ := hodd
   by_cases h : 2 * k + 1 ≤ 2 * m + 1
   · exact key k h
@@ -390,7 +385,7 @@ theorem isOrthonormalRepresentation_oddCycleFourier {n : ℕ} (hodd : Odd n) (hn
   ⟨norm_oddCycleFourier hodd hn, fun _ _ => inner_oddCycleFourier_eq_zero hodd hn⟩
 
 private theorem lovaszTheta_cycleGraph_le {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n) :
-    (cycleGraph n).lovaszTheta ≤ n * cos (π / n) / (1 + cos (π / n)) := by
+    lovaszTheta (cycleGraph n) ≤ n * cos (π / n) / (1 + cos (π / n)) := by
   have hc := cos_pi_div_pos hn
   have hn' : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   have : NeZero n := ⟨by omega⟩
@@ -408,8 +403,8 @@ private theorem lovaszTheta_cycleGraph_le {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n
 /-! ### Exact values for odd cycles and their complements -/
 
 private theorem lovaszTheta_cycleGraph_aux {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n) :
-    (cycleGraph n).lovaszTheta = n * cos (π / n) / (1 + cos (π / n)) ∧
-      (cycleGraph n)ᶜ.lovaszTheta = (1 + cos (π / n)) / cos (π / n) := by
+    lovaszTheta (cycleGraph n) = n * cos (π / n) / (1 + cos (π / n)) ∧
+      lovaszTheta (cycleGraph n)ᶜ = (1 + cos (π / n)) / cos (π / n) := by
   have hc := cos_pi_div_pos hn
   have hn' : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
@@ -417,8 +412,8 @@ private theorem lovaszTheta_cycleGraph_aux {n : ℕ} (hodd : Odd n) (hn : 3 ≤ 
   rw [Nat.card_eq_fintype_card, Fintype.card_fin] at hprod
   have hA := lovaszTheta_cycleGraph_le hodd hn
   have hB := lovaszTheta_compl_cycleGraph_le hodd hn
-  have hApos : 0 < (cycleGraph n).lovaszTheta := lovaszTheta_pos
-  have hBpos : 0 < (cycleGraph n)ᶜ.lovaszTheta := lovaszTheta_pos
+  have hApos : 0 < lovaszTheta (cycleGraph n) := lovaszTheta_pos
+  have hBpos : 0 < lovaszTheta (cycleGraph n)ᶜ := lovaszTheta_pos
   have ha : 0 < n * cos (π / n) / (1 + cos (π / n)) := by positivity
   have hb : 0 < (1 + cos (π / n)) / cos (π / n) := by positivity
   have hab : n * cos (π / n) / (1 + cos (π / n)) * ((1 + cos (π / n)) / cos (π / n)) = n := by
@@ -432,17 +427,17 @@ private theorem lovaszTheta_cycleGraph_aux {n : ℕ} (hodd : Odd n) (hn : 3 ≤ 
 /-- **Lovász's theorem for odd cycles**: `ϑ(Cₙ) = n cos (π/n) / (1 + cos (π/n))` for odd
 `n ≥ 3` [Knuth1994, §22, (22.11)]. -/
 theorem lovaszTheta_cycleGraph_of_odd {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n) :
-    (cycleGraph n).lovaszTheta = n * cos (π / n) / (1 + cos (π / n)) :=
+    lovaszTheta (cycleGraph n) = n * cos (π / n) / (1 + cos (π / n)) :=
   (lovaszTheta_cycleGraph_aux hodd hn).1
 
 /-- `ϑ(Cₙᶜ) = (1 + cos (π/n)) / cos (π/n)` for odd `n ≥ 3` [Knuth1994, §22, (22.12)]. -/
 theorem lovaszTheta_compl_cycleGraph_of_odd {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n) :
-    (cycleGraph n)ᶜ.lovaszTheta = (1 + cos (π / n)) / cos (π / n) :=
+    lovaszTheta (cycleGraph n)ᶜ = (1 + cos (π / n)) / cos (π / n) :=
   (lovaszTheta_cycleGraph_aux hodd hn).2
 
 /-- Odd cycles attain equality in `|V| ≤ ϑ(G) ϑ(Gᶜ)` [Knuth1994, §23]. -/
 theorem lovaszTheta_cycleGraph_mul_compl_of_odd {n : ℕ} (hodd : Odd n) (hn : 3 ≤ n) :
-    (cycleGraph n).lovaszTheta * (cycleGraph n)ᶜ.lovaszTheta = n := by
+    lovaszTheta (cycleGraph n) * lovaszTheta (cycleGraph n)ᶜ = n := by
   have hc := cos_pi_div_pos hn
   rw [lovaszTheta_cycleGraph_of_odd hodd hn, lovaszTheta_compl_cycleGraph_of_odd hodd hn]
   field_simp

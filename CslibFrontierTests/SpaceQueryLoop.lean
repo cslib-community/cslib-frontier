@@ -82,7 +82,7 @@ theorem length_encScan_le {n : ℕ} {s : Scan} (hp : s.pos ≤ n) (ho : s.ones �
     (encScan s).length ≤ 7 * (0 + Nat.log2 n + 1) := by
   have h₁ := length_encNat_le_log2 hp
   have h₂ := length_encNat_le_log2 ho
-  simp only [encScan_apply, encScanFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encScan_apply, encScanFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- The final state of the scan, in logarithmic space. -/

@@ -59,7 +59,7 @@ polynomial-time in `n` in unary, then the words `y` with `sel (index y)` form a 
 theorem setOf_index_mem_E_of_computableInPolyTime {sel : ℕ → Bool}
     (hsel : ComputableInPolyTime sel encUnary encBool) :
     {y : List Bool | sel (index y) = true} ∈ E encBits := by
-  have hS : ComputableInPolyTime (stageSearch sel) (encPair encBits encUnary) encBool := by
+  have hS : ComputableInPolyTime (stageSearch sel) (encProd encBits encUnary) encBool := by
     unfold stageSearch
     fun_prop
   convert setOf_mem_E_of_computableInPolyTime_pad hS using 1

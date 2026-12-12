@@ -1,19 +1,22 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner
 -/
 
 module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.WordRAM.Time
 import CslibFrontier.Computability.GenericRAM.Native.Certificate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-! Ordinary-import regression tests for polynomial resource-growth automation. -/
 
@@ -208,7 +211,7 @@ run_meta do
     let home := env.header.moduleNames[i.toNat]!
     unless home == l.module do throwError "{l.name} is proved in {home}, not {l.module}"
 
-/-! ### Multi-step unfolding, structure projections, `encList` element counts, and `encPair` -/
+/-! ### Multi-step unfolding, structure projections, `encList` element counts, and `encProd` -/
 
 private def innerStepCost (x y : ℕ) : ℕ :=
   let s := x + y
@@ -256,7 +259,7 @@ example {α : Type} {encIn : α ↪ List Bool} {fl : α → List ℕ} {rows : α
       (fun a => ((rows a).length + 1) * (2 * ((fl a).length * (2 * (p a + 1) + 1)) + 1)) := by
   growth_poly
 
--- `encPair` length expansion (including nested pairs) and direct `PolynomiallyBounded` leaf
+-- `encProd` length expansion (including nested pairs) and direct `PolynomiallyBounded` leaf
 -- matching at `size = id`.
 example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {f : ℕ → α} {g : ℕ → β} {h : ℕ → γ}
@@ -264,7 +267,7 @@ example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {e
     (hg : Cslib.PolynomiallyBounded fun n => (encB (g n)).length)
     (hh : Cslib.PolynomiallyBounded fun n => (encC (h n)).length) :
     PolyBounded id
-      (fun n => (encPair (encPair encA encB) encC ((f n, g n), h n)).length) := by
+      (fun n => (encProd (encProd encA encB) encC ((f n, g n), h n)).length) := by
   growth_poly
 
 -- Soundness: element-count derivation bounds `(fl a).length`, NOT individual element values
@@ -360,7 +363,7 @@ example {β γ : Type*} {size : (ℕ × β) × (NestedProdCtx × γ) → ℕ}
     PolyBounded size (fun a => cost (a.1.2, a.2.1) + 1) := by
   growth_poly
 
--- Automatic decomposition of `enc_structure` + `encPair` + `encList` + `encUnary` + `encBits`
+-- Automatic decomposition of `enc_structure` + `encProd` + `encList` + `encUnary` + `encBits`
 -- input components, and goal-side `encNat` / `encBool` / `enc_structure` lengths.
 private structure GrowthSample where
   items : List ℕ
@@ -384,3 +387,50 @@ example {α : Type*} {size f : α → ℕ} (_hf : ∀ a, f a ≤ size a) : True 
   fail_if_success have : PolyBounded size (fun a => 2 ^ Nat.log2 (size a)) := by growth_poly
   fail_if_success have : PolyBounded size (fun a => 2 ^ f a) := by growth_poly
   trivial
+
+namespace CslibFrontierTests.PolyBoundedVariableBase
+
+/-- On `ℕ`, polynomial boundedness is a bound by a fixed power of `n + 2`. -/
+example (f : ℕ → ℕ) : Cslib.PolynomiallyBounded f ↔ ∃ k, ∀ n, f n ≤ (n + 2) ^ k := by
+  constructor
+  · intro hf
+    exact ((PolyBounded.of_polynomiallyBounded id hf).grow fun n => Nat.le_add_right n 2)
+      |>.exists_le_pow fun n => Nat.le_add_left 2 n
+  · rintro ⟨k, hk⟩
+    exact ((PolyBounded.of_le_pow (size := (· + 2)) k hk).comp
+      (PolyBounded.self.add (PolyBounded.const 2))).polynomiallyBounded
+
+/-- `growth_poly` rounds a polynomially bounded function up to a power of two. -/
+example {α : Type*} {size u : α → ℕ} (hu : PolyBounded size u) :
+    PolyBounded size fun a => 2 ^ Nat.clog 2 (u a + size a) * size a := by
+  growth_poly
+
+end CslibFrontierTests.PolyBoundedVariableBase
+
+namespace CslibFrontierTests.PolynomialBound
+
+open Cslib
+
+variable {f g size growth : ℕ → ℕ}
+
+example : PolynomiallyBounded (fun n => 3 * n ^ 2 + 7) := by fun_prop
+example (hf : PolynomiallyBounded f) : PolynomiallyBounded (fun n => 2 * f n ^ 3 + n - 5) := by
+  fun_prop
+example (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
+    PolynomiallyBounded (fun n => f (g n) + g (f n + 1)) := by
+  fun_prop
+example (c₀ d₀ c₁ d₁ : ℕ) :
+    PolynomiallyBounded (fun n =>
+      c₀ * (n + 1) ^ d₀ + (c₀ * (n + 1) ^ d₀ + 4 + c₁ * (c₀ * (n + 1) ^ d₀ + 1) ^ d₁)) := by
+  fun_prop
+example (hsize : PolynomiallyBounded size) (hgrowth : PolynomiallyBounded growth) :
+    PolynomiallyBounded (fun n => 2 * n + size n * growth n + 1) := by
+  fun_prop
+example (hf : PolynomiallyBounded f) :
+    PolynomiallyBounded (fun n => max (f n / 2) (Nat.log 2 (f n)) % (n + 1)) := by
+  fun_prop
+example (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
+    PolynomiallyBounded (fun n => if n % 2 = 0 then f n else g n) := by
+  fun_prop
+
+end CslibFrontierTests.PolynomialBound

@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Closure
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
 import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Decision and function levels of the counting hierarchy
@@ -123,11 +125,7 @@ theorem taggedUnion_mem_CountingLevel {A B : Set (List Bool)}
   | zero =>
     obtain ⟨f, hf, hA⟩ := hA
     obtain ⟨g, hg, hB⟩ := hB
-    refine ⟨fun w => if w.headD false then g w.tail else f w.tail,
-      ComputableInPolyTime.ite'
-        (by fun_prop : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool)
-        (hg.comp (by fun_prop)) (hf.comp (by fun_prop)),
-      fun w => ?_⟩
+    refine ⟨fun w => if w.headD false then g w.tail else f w.tail, by polytime, fun w => ?_⟩
     change (if w.headD false then w.tail ∈ B else w.tail ∈ A) ↔
       (if w.headD false then g w.tail else f w.tail) = true
     cases ht : w.headD false
@@ -219,7 +217,7 @@ theorem comp {f : β → γ} {g : α → β}
 /-- A fixed pair of same-level functions can be evaluated together at that level. -/
 theorem prod {f : α → β} {g : α → γ}
     (hf : f ∈ CountingFunction a input middle) (hg : g ∈ CountingFunction a input output) :
-    (fun x => (f x, g x)) ∈ CountingFunction a input (encPair middle output) := by
+    (fun x => (f x, g x)) ∈ CountingFunction a input (encProd middle output) := by
   obtain ⟨A, hA, hf⟩ := hf
   obtain ⟨B, hB, hg⟩ := hg
   exact ⟨taggedUnion A B, taggedUnion_mem_CountingLevel hA hB,
@@ -228,7 +226,7 @@ theorem prod {f : α → β} {g : α → γ}
 
 /-- Retain the input for a later same-level computation. -/
 theorem comp_with {f : α × β → γ} {g : α → β}
-    (hf : f ∈ CountingFunction a (encPair input middle) output)
+    (hf : f ∈ CountingFunction a (encProd input middle) output)
     (hg : g ∈ CountingFunction a input middle) :
     (fun x => f (x, g x)) ∈ CountingFunction a input output :=
   comp hf (prod (of_polyTime ComputableInPolyTime.id') hg)
@@ -239,8 +237,7 @@ theorem ite {c : α → Bool} {f g : α → β}
     (hf : f ∈ CountingFunction a input middle) (hg : g ∈ CountingFunction a input middle) :
     (fun x => if c x then f x else g x) ∈ CountingFunction a input middle := by
   obtain ⟨A, hA, hpair⟩ := prod hc (prod hf hg)
-  have hbranches := ComputableInPolyTime.snd encBool (encPair middle middle)
-  exact ⟨A, hA, hpair.map <| ComputableInPolyTime.ite' (.fst _ _) hbranches.fst' hbranches.snd'⟩
+  exact ⟨A, hA, hpair.map (g := fun p : Bool × β × β => if p.1 then p.2.1 else p.2.2) (by polytime)⟩
 
 /-- Polynomial-time postprocessing preserves the function level. -/
 theorem map {f : α → β} {g : β → γ}

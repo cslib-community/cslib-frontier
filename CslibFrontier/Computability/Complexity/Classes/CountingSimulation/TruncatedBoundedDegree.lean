@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolynomialEntries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Polynomial truncation on bounded-degree networks
@@ -50,7 +51,7 @@ theorem truncSmallSize_polyTime (k : ℕ) :
 /-- A native truncated contraction for bounded-degree applications. Both branches compute the
 same contraction on every input; the degree hypothesis is used only for the resource bound. -/
 @[expose] noncomputable def truncBoundedDegreeCertificate
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (k : ℕ) :
     NativeCertificate
       (fun ((P, ℓ, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G.truncContraction entry P ℓ)
@@ -62,7 +63,7 @@ same contraction on every input; the degree hypothesis is used only for the reso
 /-- Fixed-degree networks with polynomial-time entries satisfy the enlarged truncation bound.
 The degree, density and polynomial parameters are fixed before the instance. -/
 theorem truncBoundedDegreeCertificate_bound
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (hce : ce.IsPolynomial) (k C D d : ℕ) :
     ∃ K : ℕ, ∀ (P ℓ r : ℕ) (G : DescribedNetwork T), 2 ≤ G.numEdges →
       G.IsRowsFirstBipartite r → G.vertices.length ≤ C * G.numEdges →
@@ -100,9 +101,7 @@ theorem truncBoundedDegreeCertificate_bound
     have hdegree : k ≤ ceilNineTenths G.numEdges := by
       apply (le_ceilNineTenths_iff (by omega)).2
       have h1 := Nat.pow_le_pow_left (by omega : k - 1 ≤ k + 1) 10
-      have h2 : G.numEdges ≤ G.numEdges ^ 9 := by
-        calc G.numEdges = G.numEdges ^ 1 := (pow_one _).symm
-          _ ≤ G.numEdges ^ 9 := Nat.pow_le_pow_right (by omega) (by norm_num)
+      have h2 : G.numEdges ≤ G.numEdges ^ 9 := by nat_log
       omega
     exact hKT G.numEdges P ℓ r G hs hP hPD hℓ hℓD
       ⟨hC₀ (C + C₀ + 1) G.numEdges r G (by omega) hrows le_rfl
@@ -112,10 +111,9 @@ theorem truncBoundedDegreeCertificate_bound
       (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤ KD * 2 ^ M * (n + 1) ^ KD ∧
         (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤ KD * 2 ^ M * (n + 1) ^ KD := by
     have hM : G.numEdges < M := by simpa [truncSmallSize, M] using hg
-    have hpow : 2 ^ G.numEdges ≤ 2 ^ M := Nat.pow_le_pow_right (by norm_num) hM.le
     obtain ⟨hT, hS⟩ := hKD P ℓ r G
     constructor
-    · calc _ ≤ KD * (n + 1) ^ KD * 2 ^ M := hT.trans (Nat.mul_le_mul_left _ hpow)
+    · calc _ ≤ KD * (n + 1) ^ KD * 2 ^ M := hT.trans (Nat.mul_le_mul_left _ (by nat_log))
         _ = _ := by ring
     · calc _ ≤ KD * (n + 1) ^ KD := hS
         _ ≤ KD * (n + 1) ^ KD * 2 ^ M := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos M)

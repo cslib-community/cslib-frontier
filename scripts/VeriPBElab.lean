@@ -8,16 +8,18 @@ import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
 /-!
 # The VeriPB elaborator on files
 
-`lake exe veripb_elab [--cnf] [--emit OUT.pbp] [--no-check] FORMULA PROOF` reads an OPB instance
-(a DIMACS formula with `--cnf`) and a proof in the augmented VeriPB format, elaborates the proof
-into a kernel proof (`Cslib.Logic.PL.VeriPB.Elab.elaborate`) and checks the kernel proof with
-`Cslib.Logic.PL.VeriPB.checkRed`, as `Cslib.Logic.PL.VeriPB.Elab.checkAugmented` does. It prints
-`s VERIFIED <conclusion>` or `s REJECTED <reason>` and the time of each phase on `c` lines, and
-exits with `0` on acceptance and `1` otherwise. With `--emit`, it writes the kernel proof in the
-text format, for an external kernel checker such as CakePB; the printer is not verified.
-With `--no-check`, it only elaborates. With `--kernel`, it does not elaborate: it checks a proof
-in the kernel format with the text front end (`Cslib.Logic.PL.VeriPB.Text.checkOPB`,
-`Cslib.Logic.PL.VeriPB.Text.checkDIMACS`), for comparison with other elaborators.
+`lake exe veripb_elab [--cnf] [--emit OUT.pbp] [--no-check] FORMULA PROOF` reads an OPB instance (a
+DIMACS formula with `--cnf`) and a proof in the augmented VeriPB format (version 3.0, or version 2.0
+as RoundingSat writes it), elaborates the proof into a kernel proof
+(`Cslib.Logic.PL.VeriPB.Elab.elaborateAnyVersion`, which rewrites a proof of version 2.0 into
+version 3.0 first) and checks the kernel proof with `Cslib.Logic.PL.VeriPB.checkRed`, as
+`Cslib.Logic.PL.VeriPB.Elab.checkAugmented` does. It prints `s VERIFIED <conclusion>` or
+`s REJECTED <reason>` and the time of each phase on `c` lines, and exits with `0` on acceptance and
+`1` otherwise. With `--emit`, it writes the kernel proof in the text format, for an external kernel
+checker such as CakePB; the printer is not verified. With `--no-check`, it only elaborates. With
+`--kernel`, it does not elaborate: it checks a proof in the kernel format with the text front end
+(`Cslib.Logic.PL.VeriPB.Text.checkOPB`, `Cslib.Logic.PL.VeriPB.Text.checkDIMACS`), for comparison
+with other elaborators.
 -/
 
 open Cslib.Logic.PL Cslib.Logic.PL.VeriPB
@@ -108,7 +110,8 @@ def topStr (N : NameTable) : TopStep → String
   | .dom c ω sub q => s!"dom {constrStr N c} : {witStr N ω}" ++ subStr N "dom" sub q
   | .sol ρ => s!"sol {" ".intercalate (ρ.map (litStr N))};\n"
   | .soli ρ => s!"soli {" ".intercalate (ρ.map (litStr N))};\n"
-  | .solx ρ => s!"solx {" ".intercalate (ρ.map (litStr N))};\n"
+  | .solx ρ S =>
+    s!"solx {" ".intercalate (ρ.map (litStr N) ++ S.map fun v => "*" ++ varName N v)};\n"
   | .deld ids => s!"deld {" ".intercalate (ids.map toString)};\n"
   | .delc ids => s!"delc {" ".intercalate (ids.map toString)};\n"
   | .delcChecked i ω sub q => s!"delc {i} : {witStr N ω}" ++ subStr N "delc" sub q
@@ -209,8 +212,8 @@ def main (args : List String) : IO UInt32 := do
   let t₁ ← IO.monoMsNow
   IO.println s!"c read and parse formula {t₁ - t₀} ms ({I.constraints.length} constraints)"
   let r := match names with
-    | none => Elab.elaborate I.constraints I.objective I.preserved pbpText
-    | some N => Elab.elaborate I.constraints I.objective I.preserved pbpText N labels
+    | none => Elab.elaborateAnyVersion I.constraints I.objective I.preserved pbpText
+    | some N => Elab.elaborateAnyVersion I.constraints I.objective I.preserved pbpText N labels
   match r with
   | .error e => IO.println s!"s REJECTED elaboration: {e}"; return 1
   | .ok res =>

@@ -91,13 +91,11 @@ theorem eraseIdx_binaryAttachmentPorts_swap (k a : ℕ) (j : Fin k) :
 At two ports both cases are positive cyclic shifts, never a higher-arity reflection. -/
 noncomputable def GadgetWitness.binaryBoundary {S : Set (Fin 2 → Bool)}
     {d : PPGadget arity sem S} (v : GadgetWitness d) (t : Fin 2) :
-    Witness d.body [Sum.inl t.rev, Sum.inl t] := by
+    Witness d.body [Sum.inl t.rev, Sum.inl t] :=
   let v' : Witness d.body [Sum.inl (0 : Fin 2), Sum.inl 1] := ⟨v.certificate, v.accepted⟩
-  refine Fin.cases ?_ (fun i => ?_) t
-  · exact v'.rotateCons (by simp)
-  · have hi : i = 0 := Subsingleton.elim _ _
-    subst i
-    exact v'
+  match t with
+  | ⟨0, _⟩ => v'.rotateCons (by simp)
+  | ⟨1, _⟩ => v'
 
 /-- The actual boundary after attachment uses the new last name immediately before `j`.
 The body rows are exact disjoint copies followed by the proved one-pair label map. -/
@@ -109,7 +107,7 @@ noncomputable def GadgetWitness.attachBinary {k : ℕ} {R : Set (Fin k → Bool)
       ((List.ofFn (fun i : Fin k => (Sum.inl i.castSucc : Fin (k + 1) ⊕
         Fin (g.numAux + d.numAux)))).take j.val ++
           Sum.inl (Fin.last k) :: (List.ofFn (fun i : Fin k =>
-            (Sum.inl i.castSucc : Fin (k + 1) ⊕ Fin (g.numAux + d.numAux)))).drop j.val) := by
+            (Sum.inl i.castSucc : Fin (k + 1) ⊕ Fin (g.numAux + d.numAux)))).drop j.val) :=
   let ports : List (Fin k ⊕ Fin g.numAux) := List.ofFn Sum.inl
   let output : List (Fin (k + 1) ⊕ Fin (g.numAux + d.numAux)) :=
     List.ofFn (fun i : Fin k => Sum.inl i.castSucc)
@@ -122,7 +120,7 @@ noncomputable def GadgetWitness.attachBinary {k : ℕ} {R : Set (Fin k → Bool)
     change ports.take j.val ++ Sum.inl j :: ports.drop (j.val + 1) = ports
     rw [← he, ← List.drop_eq_getElem_cons hj, List.take_append_drop]
   let w' : Witness g.body (left ++ Sum.inl j :: right) :=
-    ⟨w.certificate, by rw [hsplit]; exact w.accepted⟩
+    ⟨w.certificate, hsplit.symm ▸ w.accepted⟩
   let v' : Witness d.body ([Sum.inl t.rev] ++ [Sum.inl t]) := v.binaryBoundary t
   have ht : t.rev ≠ t := by fin_cases t <;> decide
   have hmap : ports.map (fun a => f (Sum.inl a)) = output := by
@@ -146,13 +144,8 @@ noncomputable def GadgetWitness.attachBinary {k : ℕ} {R : Set (Fin k → Bool)
     simp only [f, attachPortLabel, Sum.elim_inr, Sum.map_inl, ht, ite_false, ite_true,
       List.append_assoc, List.singleton_append]
   have hnout := nodup_binaryAttachmentPorts k (g.numAux + d.numAux) j
-  let h := w'.attachDisjoint v' f (by rw [hsplit]; exact List.nodup_ofFn.mpr Sum.inl_injective)
-    (by simp [ht]) (attachPortLabel_kernel k g.numAux d.numAux j t)
-    (by rw [hout]; exact hnout)
-  let certificate := h.certificate
-  refine ⟨certificate, ?_⟩
-  have he := congrArg (fun labels => verify
-    ((g.body.relabel Sum.inl ++ d.body.relabel Sum.inr).relabel f) labels certificate) hout
-  exact he ▸ h.accepted
+  let h := w'.attachDisjoint v' f (hsplit.symm ▸ List.nodup_ofFn.mpr Sum.inl_injective)
+    (by simp [ht]) (attachPortLabel_kernel k g.numAux d.numAux j t) (hout.symm ▸ hnout)
+  ⟨h.certificate, hout ▸ h.accepted⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

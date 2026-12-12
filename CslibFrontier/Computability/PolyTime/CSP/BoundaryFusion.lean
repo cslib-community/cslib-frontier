@@ -60,7 +60,7 @@ theorem computableInPolyTime_fuseHead (encRel : Rel ↪ List Bool) :
   let input := encState encRel
   let update (I : State Rel) := Function.update id (I.ports.tail.headD 0) (I.ports.headD 0)
   have hupdate : ComputableInPolyTime (fun p : State Rel × ℕ => update p.1 p.2)
-      (encPair input encNat) encNat := by
+      (encProd input encNat) encNat := by
     dsimp only [update]
     simp only [Function.update_apply, id_eq]
     polytime

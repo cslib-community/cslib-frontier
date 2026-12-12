@@ -57,12 +57,13 @@ theorem source_cell_mem_ordinary {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) :
 theorem sourceVariable_mem_rawFormula {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) :
     (Layout.center (φ.distinctVars.idxOf v), Sum.inl (0, 0)) ∈ (rawFormula φ).vars := by
   have hm : (Layout.center (φ.distinctVars.idxOf v), Sum.inl (0, 0)) ∈
-      CNF.vars ((ordinaryClauses (Layout.center (φ.distinctVars.idxOf v))).map Prod.fst) := by
-    rw [map_fst_ordinaryClauses, CNF.vars_relabel]
+      CNF.vars ((ordinaryClauses (Layout.center (φ.distinctVars.idxOf v))).map
+        PlacedClause.clause) := by
+    rw [map_clause_ordinaryClauses, CNF.vars_relabel]
     exact List.mem_map_of_mem (OrdinaryRing.variables_used (0, 0))
   obtain ⟨c, hc, b, hvar⟩ := CNF.mem_vars.mp hm
   obtain ⟨pc, hpc, rfl⟩ := List.mem_map.mp hc
-  exact CNF.mem_vars.mpr ⟨pc.1, List.mem_map.mpr
+  exact CNF.mem_vars.mpr ⟨pc.clause, List.mem_map.mpr
     ⟨pc, mem_placedClauses.mpr (.inr (.inl ⟨_, source_cell_mem_ordinary hv, hpc⟩)), rfl⟩, b, hvar⟩
 
 private theorem pairedLinks_variable_value {V : Type*} (σ : V → Bool)
@@ -92,7 +93,7 @@ theorem raw_assignments_agree {φ : CNF ℕ}
   obtain ⟨pc, hpc, rfl⟩ := List.mem_map.mp hc
   rcases mem_placedClauses.mp hpc with hpc | ⟨p, hp, hpc⟩ | ⟨p, hp, hpc⟩ | ⟨o, ho, hpc⟩
   · obtain ⟨i, j, x, ho, heq⟩ := (exists_occurrence_of_mem_originalClauses hpc).1 _ hl
-    have heq' : (lastLiteral (crossingSites φ) (occurrencePath φ ⟨i, j, x⟩) x.2).1.1 = v :=
+    have heq' : (lastLiteral (crossingSites φ) (occurrencePath φ ⟨i, j, x⟩) x.2).lit.1 = v :=
       congrArg Prod.fst heq
     rw [← heq']
     exact (lastLiteral_value hw hv hσ ho).trans
@@ -105,9 +106,10 @@ theorem raw_assignments_agree {φ : CNF ℕ}
     obtain ⟨lit, _, heq⟩ := List.mem_map.mp hl
     rw [← show (p, Sum.inr lit.1) = v from congrArg Prod.fst heq]
     exact crossing_assignments_agree hw hv hσ hτ he hp lit.1
-  · have hm : v ∈ CNF.vars ((links (crossingSites φ) (occurrencePath φ o)).map Prod.fst) :=
-      CNF.mem_vars.mpr ⟨pc.1, List.mem_map.mpr ⟨pc, mem_links.mpr hpc, rfl⟩, b, hl⟩
-    rw [map_fst_links] at hm
+  · have hm : v ∈ CNF.vars ((links (crossingSites φ) (occurrencePath φ o)).map
+        PlacedClause.clause) :=
+      CNF.mem_vars.mpr ⟨pc.clause, List.mem_map.mpr ⟨pc, mem_links.mpr hpc, rfl⟩, b, hl⟩
+    rw [map_clause_links] at hm
     exact (pairedLinks_variable_value σ _ _ (wire_values_source hw hv hσ ho) hm).trans
       ((he _ (variable_mem_of_mem_occurrences ho)).trans
         (pairedLinks_variable_value τ _ _ (wire_values_source hw hv hτ ho) hm).symm)

@@ -22,18 +22,16 @@ import CslibFrontier.Computability.Complexity.RealAlgebraic.SparseDerivativeTest
 import CslibFrontier.Computability.Complexity.RealAlgebraic.SparseRootLabelEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.UnivariateDerivativeEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignApproximation
+import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.AlgebraicValueBounds
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ConjugateProduct
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootProduct
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ShiftedLabel
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseIntegerRootLabel
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDeterminant
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootProduct
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DerivativeFingerprint
-import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.FingerprintIntegerRootLabel
 import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomialBounds
 import CslibFrontier.Foundations.Analysis.Complex.ConjugateProduct
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
@@ -46,8 +44,7 @@ import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalInteg
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.InitialCriticalSeparability
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.ResidueCoeffNorm
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CharpolyCoeffNorm
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.SeparatedCriticalValues
 import CslibFrontier.Foundations.RingTheory.Polynomial.ValueResultant
 import Mathlib.Data.Nat.Size
@@ -115,7 +112,7 @@ example : (fun e : ℕ => criticalLabelDeterminantResidue 101 1 1 0 e [] (fun _ 
 -- The one-variable zero source supports an input-dependent shift and grid point at level 13.
 example : (fun w : ℕ × List ℕ =>
     criticalShiftedObjectiveResidue 101 1 1 0 w.1 w.2 [⟨0, 1⟩] (fun _ => 0)) ∈
-    CountingFunction 13 (encPair encNat (encList encNat)) encNat :=
+    CountingFunction 13 (encProd encNat (encList encNat)) encNat :=
   criticalShiftedObjectiveResidue_mem (a := 0) (Decoder.pair Decoder.nat (Decoder.list Decoder.nat))
     (p := fun _ => 101) (n := fun _ => 1) (d := fun _ => 1) (b := fun _ => 0)
     (e := Prod.fst) (z := Prod.snd) (data := fun _ => [⟨0, 1⟩]) (value := fun _ => 0)
@@ -278,7 +275,7 @@ example (p n ell B m : ℕ) (hm : ell ^ n < m)
 
 -- A single certificate handles binary deformation parameters and coefficient addresses.
 example : (fun q : ℕ × ℕ => criticalCoefficientValue 101 1 1 q.1 q.2 (fun _ => 0)) ∈
-    CountingFunction 9 (encPair encNat encNat) encNat := by
+    CountingFunction 9 (encProd encNat encNat) encNat := by
   simpa using criticalCoefficientValue_mem (a := 0) (Decoder.pair Decoder.nat Decoder.nat)
     (p := fun _ => 101) (n := fun _ => 1) (d := fun _ => 1)
     (u := fun q : ℕ × ℕ => q.1) (m := fun q => q.2) (value := fun _ => 0)
@@ -653,7 +650,8 @@ example :
     let p : Polynomial ℝ := Polynomial.X ^ 2 - 1
     let S : Finset ℝ := {-1, 1}
     (∃ L : List (Fin 2 × SignType), L.length ≤ 1 ∧
-      ∃ x ∈ S, ∀ y ∈ S, (∀ c ∈ L, p.derivativeSign y (c.1.val + 1) = c.2) ↔ y = x) ∧
+      ∃ x ∈ S, ∀ y ∈ S,
+        (∀ c ∈ L, Cslib.ForMathlib.Polynomial.derivativeSign p y (c.1.val + 1) = c.2) ↔ y = x) ∧
     ∃ m t : ℕ, m.Prime ∧ 2 < m ∧ m ≤ 20 ∧ t < m ∧
       p.derivativeFingerprint 2 m t (-1) ≠ p.derivativeFingerprint 2 m t 1 := by
   intro p S

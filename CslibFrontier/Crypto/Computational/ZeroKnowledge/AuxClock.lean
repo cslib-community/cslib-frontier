@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Clock bridge for auxiliary-input zero knowledge with unbounded auxiliary input
@@ -92,7 +93,7 @@ in the primary input `a` has the exact same joint distribution of `(result, fina
 against every stateful prover `P : Prover Operation` on `(a, z.take m)` as on `(a, z)` whenever
 `m ≥ c * ((input a).length + 1) ^ d`. -/
 theorem exists_run_take_of_isOraclePPTWithAux
-    {program : α → List Bool → WordOracleComp Operation β}
+    {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program) :
     ∃ c d : ℕ, ∀ (a : α) (z : List Bool) {m : ℕ},
       c * ((input a).length + 1) ^ d ≤ m →
@@ -112,46 +113,45 @@ variable {Operation α β γ : Type} [DecidableEq Operation]
 
 /-- Input `(a, b, z)` of a program with a primary input pair `(a, b)` and an auxiliary bit word
 `z`, flattened into a triple: `a` encoded by `enc₁`, `b` by `enc₂`, then `z` as a bit word. `a`
-and `b` are framed; `z` is not. `IsPPTWithAux (encPair enc₁ enc₂)` keeps the pair and the word
+and `b` are framed; `z` is not. `IsPPTWithAux (encProd enc₁ enc₂)` keeps the pair and the word
 apart, and the lemmas below pass between the two forms. With `enc₁ = encUnary`, the layout is that
 of the zero-knowledge input `Cslib.Crypto.encInstanceAuxInput enc₂`. -/
 abbrev encAuxTriple (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
     α × β × List Bool ↪ List Bool :=
-  encPair enc₁ (encPair enc₂ encBits)
+  encProd enc₁ (encProd enc₂ encBits)
 
-/-- Reassociate `IsOraclePPTWithAux (encPair enc₁ enc₂)` into a standard `IsOraclePPTOn`
+/-- Reassociate `IsOraclePPTWithAux (encProd enc₁ enc₂)` into a standard `IsOraclePPTOn`
 certificate on `encAuxTriple enc₁ enc₂`. -/
 theorem IsOraclePPTWithAux.isOraclePPTOn_triple
-    {program : α → β → List Bool → WordOracleComp Operation γ}
-    (h : IsOraclePPTWithAux (encPair enc₁ enc₂) output (fun (a, b) z => program a b z)) :
-    IsOraclePPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z) :=
-  h.isOraclePPTOn.preprocess
-    (prepare := fun p : α × β × List Bool => ((p.1, p.2.1), p.2.2)) (by fun_prop)
+    {program : α → β → List Bool → FunctionOracleComp Operation γ}
+    (h : IsOraclePPTWithAux (encProd enc₁ enc₂) output (fun (a, b) z => program a b z)) :
+    IsOraclePPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z) := by
+  have _ := h.isOraclePPTOn
+  realize_ppt
 
 /-- Truncating the auxiliary input of a three-argument `IsPPTOn` program to a polynomial in the
-encoded primary pair `encPair enc₁ enc₂ (a, b)` yields an `IsPPTWithAux (encPair enc₁ enc₂)`
+encoded primary pair `encProd enc₁ enc₂ (a, b)` yields an `IsPPTWithAux (encProd enc₁ enc₂)`
 certificate. -/
 theorem IsPPTOn.isPPTWithAux_take_triple {program : α → β → List Bool → ProbComp γ}
     (h : IsPPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z))
     (c d : ℕ) :
-    IsPPTWithAux (encPair enc₁ enc₂) output
+    IsPPTWithAux (encProd enc₁ enc₂) output
       (fun (a, b) z =>
-        program a b (z.take (c * ((encPair enc₁ enc₂ (a, b)).length + 1) ^ d))) := by
-  have hpair : IsPPTOn (encPair (encPair enc₁ enc₂) encBits) output
-      (fun (p, z) => (fun p : α × β => program p.1 p.2) p z) :=
-    h.preprocess (prepare := fun p : (α × β) × List Bool => (p.1.1, p.1.2, p.2)) (by fun_prop)
-  exact hpair.isPPTWithAux_take (program := fun p : α × β => program p.1 p.2) c d
+        program a b (z.take (c * ((encProd enc₁ enc₂ (a, b)).length + 1) ^ d))) :=
+  (by realize_ppt : IsPPTOn (encProd (encProd enc₁ enc₂) encBits) output
+    (fun (p, z) => (fun p : α × β => program p.1 p.2) p z)).isPPTWithAux_take
+    (program := fun p : α × β => program p.1 p.2) c d
 
 /-- Truncating the auxiliary input of a three-argument `IsPPTOn` program to a polynomial in the
-encoded primary pair `encPair enc₁ enc₂ (a, b)` preserves `IsPPTOn`. -/
+encoded primary pair `encProd enc₁ enc₂ (a, b)` preserves `IsPPTOn`. -/
 theorem IsPPTOn.take_aux_triple {program : α → β → List Bool → ProbComp γ}
     (h : IsPPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z))
     (c d : ℕ) :
     IsPPTOn (encAuxTriple enc₁ enc₂) output
       (fun ⟨a, b, z⟩ =>
-        program a b (z.take (c * ((encPair enc₁ enc₂ (a, b)).length + 1) ^ d))) :=
-  (h.isPPTWithAux_take_triple c d).isPPTOn.preprocess
-    (prepare := fun p : α × β × List Bool => ((p.1, p.2.1), p.2.2)) (by fun_prop)
+        program a b (z.take (c * ((encProd enc₁ enc₂ (a, b)).length + 1) ^ d))) := by
+  have _ := (h.isPPTWithAux_take_triple c d).isPPTOn
+  realize_ppt
 
 end Cslib.Probability
 
@@ -164,10 +164,10 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **Unbounded-`z` family auxiliary-input computational zero knowledge.**
 For every malicious verifier `Vstar` clocked in the primary input `(1^n, a)`
-(`IsOraclePPTWithAux (encPair encUnary enc) encBits`), there exists a uniform strict PPT
-witness-free simulator `S` clocked in `(1^n, a)` (`IsPPTWithAux (encPair encUnary enc) encBits`)
+(`IsOraclePPTWithAux (encProd encUnary enc) encBits`), there exists a uniform strict PPT
+witness-free simulator `S` clocked in `(1^n, a)` (`IsPPTWithAux (encProd encUnary enc) encBits`)
 together with a polynomial prefix bound `c, d` in `(1^n, a)` such that:
-1. `S` depends only on the first `c * ((encPair encUnary enc (n, a)).length + 1) ^ d` bits of `z`.
+1. `S` depends only on the first `c * ((encProd encUnary enc (n, a)).length + 1) ^ d` bits of `z`.
 2. Across all polynomially bounded instance families `a : ℕ → α`, polynomially bounded valid
    witness families `w : ℕ → List Bool`, and **arbitrary, unbounded** auxiliary-input families
    `z : ℕ → List Bool`, every distinguisher clocked in `((1^n, a), view)` (`IsPPTWithAux`)
@@ -195,18 +195,18 @@ with this property for every language in NP from any nonuniformly one-way functi
 def UnboundedAuxiliaryInputZeroKnowledge {α : Type} (enc : α ↪ List Bool)
     (prover : ℕ → α → List Bool → Prover Unit)
     (isWitness : α → List Bool → Bool) : Prop :=
-  ∀ Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool),
-    IsOraclePPTWithAux (encPair encUnary enc) encBits (fun (n, a) z => Vstar n a z) →
+  ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
+    IsOraclePPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => Vstar n a z) →
     ∃ (S : ℕ → α → List Bool → ProbComp (List Bool)) (c d : ℕ),
-      IsPPTWithAux (encPair encUnary enc) encBits (fun (n, a) z => S n a z) ∧
-      (∀ n a z {m : ℕ}, c * ((encPair encUnary enc (n, a)).length + 1) ^ d ≤ m →
+      IsPPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => S n a z) ∧
+      (∀ n a z {m : ℕ}, c * ((encProd encUnary enc (n, a)).length + 1) ^ d ≤ m →
         S n a (z.take m) = S n a z) ∧
       ∀ (a : ℕ → α) (w z : ℕ → List Bool),
         PolynomiallyBounded (fun n => (enc (a n)).length) →
         PolynomiallyBounded (fun n => (w n).length) →
         (∀ n, isWitness (a n) (w n) = true) →
         ∀ adversary : ZKDistinguisher α,
-          IsPPTWithAux (encPair (encPair encUnary enc) encBits) encBool
+          IsPPTWithAux (encProd (encProd encUnary enc) encBits) encBool
             (fun ⟨⟨n, a⟩, view⟩ z => adversary n a z view) →
           Negligible (fun n => Game.advantage
             (distinguishingGame (zkRealView (prover n (a n) (w n)) (Vstar n (a n) (z n)))
@@ -219,11 +219,11 @@ all arbitrary, unbounded auxiliary-input families `z : ℕ → List Bool`. -/
 theorem UnboundedAuxiliaryInputZeroKnowledge.computationallyIndistinguishable
     {prover : ℕ → α → List Bool → Prover Unit} {isWitness : α → List Bool → Bool}
     (h : UnboundedAuxiliaryInputZeroKnowledge enc prover isWitness)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
-    (hV : IsOraclePPTWithAux (encPair encUnary enc) encBits (fun (n, a) z => Vstar n a z)) :
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
+    (hV : IsOraclePPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => Vstar n a z)) :
     ∃ (S : ℕ → α → List Bool → ProbComp (List Bool)) (c d : ℕ),
-      IsPPTWithAux (encPair encUnary enc) encBits (fun (n, a) z => S n a z) ∧
-      (∀ n a z {m : ℕ}, c * ((encPair encUnary enc (n, a)).length + 1) ^ d ≤ m →
+      IsPPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => S n a z) ∧
+      (∀ n a z {m : ℕ}, c * ((encProd encUnary enc (n, a)).length + 1) ^ d ≤ m →
         S n a (z.take m) = S n a z) ∧
       ∀ (a : ℕ → α) (w z : ℕ → List Bool),
         PolynomiallyBounded (fun n => (enc (a n)).length) →
@@ -234,16 +234,13 @@ theorem UnboundedAuxiliaryInputZeroKnowledge.computationallyIndistinguishable
           (fun n => ProbComp.eval (S n (a n) (z n))) := by
   obtain ⟨S, c, d, hS_ppt, hS_take, hS_zk⟩ := h Vstar hV
   refine ⟨S, c, d, hS_ppt, hS_take, fun a w z ha hw hw_sat adversary hadversary => ?_⟩
-  have htest_on : IsPPTOn
-      (encPair (encPair (encPair encUnary enc) encBits) encBits) encBool
-      (fun p : ((ℕ × α) × List Bool) × List Bool => adversary p.1.1.1 p.1.2) :=
-    hadversary.preprocess (by fun_prop) (by fun_prop)
-  have htest : IsPPTWithAux (encPair (encPair encUnary enc) encBits) encBool
-      (fun ⟨⟨n, _⟩, view⟩ _ => adversary n view) := by
-    simpa [List.take_nil] using
-      htest_on.isPPTWithAux_take (program := fun p : (ℕ × α) × List Bool =>
-        fun _ => adversary p.1.1 p.2) 0 0
-  exact hS_zk a w z ha hw hw_sat (fun n _ _ view => adversary n view) htest
+  refine hS_zk a w z ha hw hw_sat (fun n _ _ view => adversary n view) ?_
+  have htest_on : IsPPTOn (encProd (encProd (encProd encUnary enc) encBits) encBits) encBool
+      (fun p : ((ℕ × α) × List Bool) × List Bool => adversary p.1.1.1 p.1.2) := by
+    realize_ppt
+  simpa [List.take_nil] using
+    htest_on.isPPTWithAux_take (program := fun (p : (ℕ × α) × List Bool) _ =>
+      adversary p.1.1 p.2) 0 0
 
 /-- Clock bridge for family auxiliary-input zero knowledge.
 Every system satisfying `AuxiliaryInputZeroKnowledge` also satisfies
@@ -254,11 +251,11 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
     UnboundedAuxiliaryInputZeroKnowledge enc prover isWitness := by
   intro Vstar hV
   obtain ⟨c, d, hV_take⟩ := Prover.exists_run_take_of_isOraclePPTWithAux hV
-  let T_V (n : ℕ) (a : α) : ℕ := c * ((encPair encUnary enc (n, a)).length + 1) ^ d
+  let T_V (n : ℕ) (a : α) : ℕ := c * ((encProd encUnary enc (n, a)).length + 1) ^ d
   obtain ⟨S₀, hS₀_ppt, hS₀_zk⟩ := h Vstar hV.isOraclePPTOn_triple
   let S (n : ℕ) (a : α) (z : List Bool) : ProbComp (List Bool) :=
     S₀ n a (z.take (T_V n a))
-  have hS_aux : IsPPTWithAux (encPair encUnary enc) encBits (fun (n, a) z => S n a z) :=
+  have hS_aux : IsPPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => S n a z) :=
     hS₀_ppt.isPPTWithAux_take_triple c d
   refine ⟨S, c, d, hS_aux, ?_, ?_⟩
   · intro n a z m hm
@@ -268,14 +265,14 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
     obtain ⟨c_S, d_S, hlen_sim⟩ := hS_aux.length_le
     obtain ⟨c_A, d_A, hadv_take⟩ := hadversary.exists_eval_take
     let L_view (n : ℕ) (x : α) : ℕ :=
-      c_R * ((encPair encUnary enc (n, x)).length + 1) ^ d_R +
-      c_S * ((encPair encUnary enc (n, x)).length + 1) ^ d_S
+      c_R * ((encProd encUnary enc (n, x)).length + 1) ^ d_R +
+      c_S * ((encProd encUnary enc (n, x)).length + 1) ^ d_S
     let T_A (n : ℕ) (x : α) : ℕ :=
-      c_A * ((2 * (encPair encUnary enc (n, x)).length + 1 + L_view n x) + 1) ^ d_A
+      c_A * ((2 * (encProd encUnary enc (n, x)).length + 1 + L_view n x) + 1) ^ d_A
     let z_V (n : ℕ) : List Bool := (z n).take (T_V n (a n))
     let z_A (n : ℕ) : List Bool := (z n).take (T_A n (a n))
     have hpair (n : ℕ) :
-        (encPair encUnary enc (n, a n)).length = 2 * n + 1 + (enc (a n)).length := by
+        (encProd encUnary enc (n, a n)).length = 2 * n + 1 + (enc (a n)).length := by
       simp
     let L_in (n : ℕ) : ℕ := 2 * n + 1 + (enc (a n)).length
     have hL_in : PolynomiallyBounded L_in := by
@@ -291,18 +288,14 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
           (c_R * (L_in n + 1) ^ d_R + c_S * (L_in n + 1) ^ d_S)) + 1) ^ d_A)
         (by fun_prop) fun n => ?_
       simpa only [z_A, T_A, L_view, hpair, L_in] using List.length_take_le (T_A n (a n)) (z n)
-    have hadv_on : IsPPTOn (encPair (encPair encUnary (encPair enc encBits)) encBits) encBool
-        (fun ⟨⟨n, x, z'⟩, view⟩ => adversary n x z' view) :=
-      hadversary.isPPTOn.preprocess
-        (prepare := fun p : (ℕ × α × List Bool) × List Bool => (((p.1.1, p.1.2.1), p.2), p.1.2.2))
-        (by fun_prop)
-    have hneg := hS₀_zk a w z_V z_A ha hw hz_V hz_A hw_sat adversary hadv_on
+    have hneg := hS₀_zk a w z_V z_A ha hw hz_V hz_A hw_sat adversary (by
+      have _ := hadversary.isPPTOn
+      realize_ppt [ZKDistinguisher.IsPPT])
     have hm (n : ℕ) (v : List Bool) (hv : v.length ≤ L_view n (a n)) :
-        c_A * ((encPair (encPair encUnary enc) encBits ((n, a n), v)).length + 1) ^ d_A ≤
+        c_A * ((encProd (encProd encUnary enc) encBits ((n, a n), v)).length + 1) ^ d_A ≤
           T_A n (a n) := by
       refine Nat.mul_le_mul_left c_A (Nat.pow_le_pow_left ?_ d_A)
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame]
-      omega
+      enc_len
     have hgame_real (n : ℕ) :
         distinguishingGame (zkRealView (prover n (a n) (w n)) (Vstar n (a n) (z_V n)))
           (adversary n (a n) (z_A n)) =
@@ -334,8 +327,8 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
 
 /-- **Goldreich-style instance-indexed (`x`-indexed) auxiliary-input computational zero knowledge
 with unbounded auxiliary input.**
-For every malicious verifier `Vstar : α → List Bool → WordOracleComp Unit (List Bool)` clocked in
-the primary instance `x` (`IsOraclePPTWithAux enc encBits Vstar`), there exists a single uniform
+For every malicious verifier `Vstar : α → List Bool → FunctionOracleComp Unit (List Bool)` clocked
+in the primary instance `x` (`IsOraclePPTWithAux enc encBits Vstar`), there exists a single uniform
 strict PPT witness-free simulator `S : α → List Bool → ProbComp (List Bool)` clocked in `x`
 (`IsPPTWithAux enc encBits S`, chosen once per `Vstar` before the distinguisher, polynomial bounds,
 instance `x`, witness `w`, and auxiliary input `z`) together with a polynomial prefix bound `c, d`
@@ -343,7 +336,7 @@ such that:
 1. `S` depends only on the first `c * ((enc x).length + 1) ^ d` bits of `z`.
 2. For every distinguisher `adversary : α → List Bool → List Bool → ProbComp Bool` clocked in
    `(x, view)`
-   (`IsPPTWithAux (encPair enc encBits) encBool (fun (x, view) z => adversary x z view)`)
+   (`IsPPTWithAux (encProd enc encBits) encBool (fun (x, view) z => adversary x z view)`)
    receiving the full untruncated `z`, and every witness-length bound `c_w * (n + 1) ^ d_w` and
    inverse-polynomial degree `k`, for all sufficiently large instance lengths `n = (enc x).length`,
    every valid instance-witness pair `(x, w)` (`isWitness x w = true`,
@@ -372,13 +365,13 @@ the prover of a proof system. -/
 def InstanceAuxiliaryInputZeroKnowledge {α : Type} (enc : α ↪ List Bool)
     (prover : ℕ → α → List Bool → Prover Unit)
     (isWitness : α → List Bool → Bool) : Prop :=
-  ∀ Vstar : α → List Bool → WordOracleComp Unit (List Bool),
+  ∀ Vstar : α → List Bool → FunctionOracleComp Unit (List Bool),
     IsOraclePPTWithAux enc encBits Vstar →
     ∃ (S : α → List Bool → ProbComp (List Bool)) (c d : ℕ),
       IsPPTWithAux enc encBits S ∧
       (∀ x z {m : ℕ}, c * ((enc x).length + 1) ^ d ≤ m → S x (z.take m) = S x z) ∧
       ∀ adversary : α → List Bool → List Bool → ProbComp Bool,
-        IsPPTWithAux (encPair enc encBits) encBool (fun (x, view) z => adversary x z view) →
+        IsPPTWithAux (encProd enc encBits) encBool (fun (x, view) z => adversary x z view) →
         ∀ c_w d_w k : ℕ, ∀ᶠ n in Filter.atTop,
           ∀ (x : α) (w z : List Bool),
             (enc x).length = n →
@@ -399,7 +392,7 @@ theorem UnboundedAuxiliaryInputZeroKnowledge.instanceAuxiliaryInputZeroKnowledge
     (h : UnboundedAuxiliaryInputZeroKnowledge enc prover isWitness) :
     InstanceAuxiliaryInputZeroKnowledge enc prover isWitness := by
   intro Vstar hV
-  have hV_lifted : IsOraclePPTWithAux (encPair encUnary enc) encBits (fun (_, x) z => Vstar x z) :=
+  have hV_lifted : IsOraclePPTWithAux (encProd encUnary enc) encBits (fun (_, x) z => Vstar x z) :=
     hV.preprocess (ComputableInPolyTime.snd encUnary enc)
   obtain ⟨S₀, c₀, d₀, hS₀_aux, hS₀_take, hS₀_zk⟩ := h (fun _ x z => Vstar x z) hV_lifted
   let S (x : α) (z : List Bool) : ProbComp (List Bool) := S₀ (enc x).length x z
@@ -408,12 +401,9 @@ theorem UnboundedAuxiliaryInputZeroKnowledge.instanceAuxiliaryInputZeroKnowledge
   let c : ℕ := c₀ * 3 ^ d₀
   refine ⟨S, c, d₀, hS_aux, ?_, ?_⟩
   · intro x z m hm
-    have hlen_eq : (encPair encUnary enc ((enc x).length, x)).length =
-        2 * (enc x).length + 1 + (enc x).length := by
-      simp
     have hlen :
-        (encPair encUnary enc ((enc x).length, x)).length + 1 ≤ 3 * ((enc x).length + 1) := by
-      omega
+        (encProd encUnary enc ((enc x).length, x)).length + 1 ≤ 3 * ((enc x).length + 1) := by
+      enc_len
     refine hS₀_take (enc x).length x z (le_trans ?_ hm)
     dsimp only [c]
     rw [Nat.mul_assoc, ← Nat.mul_pow]
@@ -459,7 +449,7 @@ theorem UnboundedAuxiliaryInputZeroKnowledge.instanceAuxiliaryInputZeroKnowledge
       split_ifs with hbad
       · exact hbad.choose_spec.2.1
       · exact hw₀_sat
-    have hadv_lifted : IsPPTWithAux (encPair (encPair encUnary enc) encBits) encBool
+    have hadv_lifted : IsPPTWithAux (encProd (encProd encUnary enc) encBits) encBool
         (fun ⟨⟨_, x⟩, view⟩ z => adversary x z view) :=
       hadversary.preprocess
         (prepare := fun p : (ℕ × α) × List Bool => (p.1.2, p.2))

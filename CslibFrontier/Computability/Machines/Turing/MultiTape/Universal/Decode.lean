@@ -22,7 +22,7 @@ description, its transitions, their keys and their actions. The same constructiv
 the signed unary head position and zipper fields of a work tape.
 
 A description framed at the start of a word is recovered whatever follows it
-(`Turing.MultiTapeTM.Universal.decodeDesc_unframe_frame_append`), so a description can be padded
+(`Turing.MultiTapeTM.Universal.decodeDesc_undelimit_delimit_append`), so a description can be padded
 to any length.
 
 ## Main definitions
@@ -34,7 +34,7 @@ to any length.
 ## Main results
 
 * `Turing.MultiTapeTM.Universal.decodeDesc_eDesc`: decoding inverts the encoding.
-* `Turing.MultiTapeTM.Universal.decodeDesc_unframe_frame_append`: padded descriptions.
+* `Turing.MultiTapeTM.Universal.decodeDesc_undelimit_delimit_append`: padded descriptions.
 * `Turing.MultiTapeTM.Universal.exists_computableInDegree_decodeDesc`: decoding is
   computable within bounds of fixed degrees.
 -/
@@ -53,7 +53,7 @@ def signOf (q : Bool × Bool) : SignType := if q.1 then 0 else if q.2 then 1 els
 def signDecoder : Decoder encSign where
   decode w := signOf (w.isEmpty, w.headD false)
   decode_enc m := by cases m <;> rfl
-  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encSign) signOf).comp
       (Internal.DecoderWords.empty_degree.prod Internal.DecoderWords.bool_degree)⟩
 
@@ -72,6 +72,14 @@ def tapeDecoder : Decoder eTape :=
   (Decoder.pair intUnaryDecoder (.pair (.list symDecoder) (.list symDecoder))).map
     (fun (head, left, right) => ⟨head, left, right⟩)
     (fun t => (t.head, t.left, t.right)) (fun _ => rfl) fun _ => rfl
+
+/-- Simulated machine configurations, from their control state, input head position, and work
+tapes. -/
+def cfgDecoder : Decoder eCfg :=
+  (Decoder.pair symDecoder (.pair .nat (.list tapeDecoder))).map
+    (fun (state, inputPos, workTapes) => ⟨state, inputPos, workTapes⟩)
+    (fun c => (c.state, c.inputPos, c.workTapes))
+    (fun _ => rfl) fun _ => rfl
 
 /-- Keys of transitions, from their fields. -/
 def keyDecoder : Decoder eKey :=
@@ -105,9 +113,9 @@ theorem decodeDesc_eDesc (d : Desc) : decodeDesc (eDesc d) = d :=
 
 /-- **Padded descriptions.** A description framed at the start of a word is decoded from the
 framed word, whatever follows it. -/
-theorem decodeDesc_unframe_frame_append (d : Desc) (pad : List Bool) :
-    decodeDesc (unframe (frame (eDesc d) ++ pad)) = d := by
-  rw [unframe_frame_append, decodeDesc_eDesc]
+theorem decodeDesc_undelimit_delimit_append (d : Desc) (pad : List Bool) :
+    decodeDesc (undelimit (delimit (eDesc d) ++ pad)) = d := by
+  rw [undelimit_delimit_append, decodeDesc_eDesc]
 
 /-- **Decoding is efficient.** It is computable, and the decoded descriptions have
 encoded length polynomial in the length of the word, within bounds of fixed degrees. -/

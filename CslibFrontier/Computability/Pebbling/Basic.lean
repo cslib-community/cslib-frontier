@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Combinatorics.Digraph.Basic
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Order.Lattice.Nat
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # The black pebble game
@@ -21,7 +22,7 @@ pebbled vertices, where `G.Adj u v` means that `u` is an immediate predecessor o
 either places a pebble on a vertex whose predecessors all carry pebbles, or removes a pebble.
 In particular a pebble can always be placed on a source. A vertex is pebblable with `s` pebbles
 if some run from the empty configuration that never holds more than `s` pebbles pebbles it. The
-black pebbling price of a vertex is the least such `s`, and `0` when no budget suffices.
+black pebbling price of a vertex is the least such `s` in `ℕ∞`, and `⊤` when no budget suffices.
 
 We use Nordström's convention, without sliding: placing a pebble always uses a new pebble. Under
 the sliding rule of [Savage1998] every price is one lower ([Nordstrom2015Survey],
@@ -82,15 +83,12 @@ inductive BlackStep : Finset V → Move V → Finset V → Prop where
 @[expose] def BlackPebblable (s : ℕ) (v : V) : Prop :=
   ∃ (ms : List (Move V)) (C : Finset V), (blackPebbleGame G s).MTr ∅ ms C ∧ v ∈ C
 
-/-- The black pebbling price of `v`: the least `s` such that `v` is pebblable with `s` pebbles.
-
-When no budget suffices (for example at a vertex with a self-loop, with infinitely many
-predecessors, or with no open path from a source), the set is empty and the price is
-`sInf ∅ = 0`. Statements about the price therefore need a pebblability witness, as in
-`blackPebblingPrice_eq`; on a finite graph with well-founded predecessor relation every vertex
-is pebblable (`blackPebblable_fintypeCard`). -/
-noncomputable def blackPebblingPrice (v : V) : ℕ :=
-  sInf {s | BlackPebblable G s v}
+/-- The black pebbling price of `v`: the least `s` in `ℕ∞` such that `v` is pebblable with `s`
+pebbles, and `⊤` when no budget suffices (for example at a vertex with a self-loop, with infinitely
+many predecessors, or with no open path from a source). On a finite graph with well-founded
+predecessor relation every vertex has finite price (`blackPebblingPrice_le_fintypeCard`). -/
+noncomputable def blackPebblingPrice (v : V) : ℕ∞ :=
+  ⨅ s : {s : ℕ // BlackPebblable G s v}, (s.val : ℕ∞)
 
 end Game
 
@@ -223,27 +221,35 @@ theorem blackPebblable_fintypeCard [Fintype V] (hG : WellFounded G.Adj) (v : V) 
 
 theorem blackPebblingPrice_le {s : ℕ} {v : V} (h : BlackPebblable G s v) :
     blackPebblingPrice G v ≤ s :=
-  Nat.sInf_le h
+  ENat.iInf_subtype_natCast_le (d := fun s => s) h
 
-theorem blackPebblable_blackPebblingPrice {s : ℕ} {v : V} (h : BlackPebblable G s v) :
-    BlackPebblable G (blackPebblingPrice G v) v :=
-  Nat.sInf_mem (s := {s | BlackPebblable G s v}) ⟨s, h⟩
+theorem le_blackPebblingPrice_iff {k : ℕ∞} {v : V} :
+    k ≤ blackPebblingPrice G v ↔ ∀ s, BlackPebblable G s v → k ≤ s :=
+  ENat.le_iInf_subtype_natCast_iff (d := fun s => s)
 
-theorem blackPebblable_iff_blackPebblingPrice_le {s : ℕ} {v : V} (h : ∃ s, BlackPebblable G s v) :
+theorem blackPebblingPrice_eq_top_iff {v : V} :
+    blackPebblingPrice G v = ⊤ ↔ ∀ s, ¬ BlackPebblable G s v := by
+  rw [← not_iff_not]
+  simpa only [blackPebblingPrice, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff (P := fun s => BlackPebblable G s v) (d := fun s => s))
+
+theorem blackPebblable_blackPebblingPrice {v : V} (h : blackPebblingPrice G v ≠ ⊤) :
+    BlackPebblable G (blackPebblingPrice G v).toNat v := by
+  obtain ⟨s, hs, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun s => s)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun s => s)).1 h)
+  change (s : ℕ∞) = blackPebblingPrice G v at hmin
+  rwa [← hmin, ENat.toNat_natCast]
+
+theorem blackPebblable_iff_blackPebblingPrice_le {s : ℕ} {v : V} :
     BlackPebblable G s v ↔ blackPebblingPrice G v ≤ s := by
-  obtain ⟨_, h₀⟩ := h
-  exact ⟨blackPebblingPrice_le, (blackPebblable_blackPebblingPrice h₀).mono⟩
-
-/-- A vertex that no budget pebbles has price `0`. -/
-theorem blackPebblingPrice_eq_zero_of_forall_not {v : V} (h : ∀ s, ¬ BlackPebblable G s v) :
-    blackPebblingPrice G v = 0 := by
-  rw [blackPebblingPrice, Set.eq_empty_of_forall_notMem (s := {s | BlackPebblable G s v}) h,
-    Nat.sInf_empty]
+  rw [blackPebblingPrice, ENat.iInf_subtype_natCast_le_natCast_iff (d := fun s => s)]
+  exact ⟨fun h => ⟨s, h, le_rfl⟩, fun ⟨_, ht, hts⟩ => ht.mono hts⟩
 
 /-- The price is `n` when `n` pebbles suffice and every successful budget is at least `n`. -/
 theorem blackPebblingPrice_eq {n : ℕ} {v : V} (h : BlackPebblable G n v)
     (hle : ∀ s, BlackPebblable G s v → n ≤ s) : blackPebblingPrice G v = n :=
-  le_antisymm (blackPebblingPrice_le h) (hle _ (blackPebblable_blackPebblingPrice h))
+  le_antisymm (blackPebblingPrice_le h)
+    (le_blackPebblingPrice_iff.2 fun _ hs => ENat.natCast_le_natCast.2 (hle _ hs))
 
 /-- On a finite graph with well-founded predecessor relation, the price of any vertex is at most
 the number of vertices. -/

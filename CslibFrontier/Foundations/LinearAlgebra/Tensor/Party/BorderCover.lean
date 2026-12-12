@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Algebra.Polynomial.Basic
-import Mathlib.Analysis.SpecificLimits.Normed
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.RingTheory.PowerSeries.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -55,7 +55,7 @@ open Finset Polynomial
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] {κ : Type} [Fintype κ]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] {κ : Type} [Fintype κ]
 
 /-- `t` is a sum of restrictions of the `b k` up to `ε`, with denominators at most `ε ^ D`: with
 local maps that are polynomials in `ε`, the sum is `ε ^ D • t + ε ^ (D + 1) • (anything)`. The
@@ -86,7 +86,7 @@ theorem borderCoveredBy_zero_iff {t : PartyTensor K I} {b : κ → PartyTensor K
 
 end CommSemiring
 
-variable {K : Type} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
 
 
 /-- The array over `K[ε]` that local maps with polynomial entries make of a tensor. -/
@@ -272,29 +272,6 @@ private theorem le_type_bound (F : SpectralPoint K I) [Nonempty A] (π : A → I
     (hv x).trans (congr_arg (fun P => P.coeff E) (key x))).trans (le_of_eq ?_)
   rw [F.map_mul, F.map_prod, F.apply_push_unit π hr]
 
-/-- A bound for all powers with a factor polynomial in N holds without the
-factor. -/
-private theorem le_of_pow_le_poly {x B C : ℝ} (a : ℕ) (hB : 0 ≤ B)
-    (h : ∀ N : ℕ, x ^ N ≤ C * ((N : ℝ) + 1) ^ a * B ^ N) : x ≤ B := by
-  by_contra! hlt
-  have hx : 0 < x := hB.trans_lt hlt
-  have hlim : Filter.Tendsto (fun N : ℕ => C * 2 ^ a * ((N : ℝ) ^ a * (B / x) ^ N)) Filter.atTop
-      (nhds 0) := by
-    simpa using (tendsto_pow_const_mul_const_pow_of_lt_one a (by positivity)
-      ((div_lt_one hx).2 hlt)).const_mul (C * 2 ^ a)
-  obtain ⟨N, hN, hN1⟩ :=
-      ((hlim.eventually (eventually_lt_nhds one_pos)).and (Filter.eventually_ge_atTop 1)).exists
-  have hC : 0 ≤ C := zero_le_one.trans (by simpa using h 0)
-  have h1 : (1 : ℝ) ≤ C * ((N : ℝ) + 1) ^ a * (B / x) ^ N := by
-    rw [div_pow, mul_div_assoc', le_div_iff₀ (pow_pos hx N), one_mul]
-    exact h N
-  have h2 : C * ((N : ℝ) + 1) ^ a * (B / x) ^ N ≤ C * 2 ^ a * ((N : ℝ) ^ a * (B / x) ^ N) := by
-    have hN' : (1 : ℝ) ≤ N := by exact_mod_cast hN1
-    rw [← mul_assoc, mul_assoc C (2 ^ a) _, ← mul_pow]
-    gcongr
-    linarith
-  linarith
-
 /-- The N-th power of the value at t is at most the number of types times the
 factor of the extraction times (|κ| ^ g · M) ^ N. -/
 private theorem pow_le_few (F : SpectralPoint K I) [Nonempty A] [Nonempty κ] (π : A → I)
@@ -384,12 +361,10 @@ theorem SpectralPoint.apply_le_of_borderCoveredBy (F : SpectralPoint K I)
       exact hx (by simpa [hne, localApply] using ((hL x D le_rfl).trans (ite_eq_left rfl)).symm)
     refine h1.trans (one_le_mul_of_one_le_of_one_le ?_ ((F.one_le hy).trans (hM k)))
     exact Real.one_le_rpow (by exact_mod_cast Fintype.card_pos) (F.unitExponent_nonneg π)
-  · refine le_of_pow_le_poly (C := ((D : ℝ) + 1) ^ Fintype.card I)
-      (Fintype.card κ + Fintype.card I) hB fun N => ?_
+  · refine le_of_forall_pow_le_poly_mul_pow (C := ((D : ℝ) + 1) ^ Fintype.card I)
+      (Fintype.card κ + Fintype.card I) fun N => ?_
     refine (pow_le_few F π t ht h hM N).trans (mul_le_mul_of_nonneg_right ?_ (by positivity))
-    have h2 : ((N * D : ℕ) : ℝ) + 1 ≤ ((D : ℝ) + 1) * ((N : ℝ) + 1) := by
-      push_cast
-      nlinarith [Nat.cast_nonneg (α := ℝ) N, Nat.cast_nonneg (α := ℝ) D]
+    have h2 : ((N * D : ℕ) : ℝ) + 1 ≤ ((D : ℝ) + 1) * ((N : ℝ) + 1) := by cast_nlinarith
     calc _ ≤ ((N : ℝ) + 1) ^ Fintype.card κ *
           (((D : ℝ) + 1) * ((N : ℝ) + 1)) ^ Fintype.card I := by gcongr
       _ = _ := by rw [mul_pow, pow_add]; ring

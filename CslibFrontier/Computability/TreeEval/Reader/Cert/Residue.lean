@@ -47,15 +47,15 @@ theorem mulMod_inSpace :
 
 /-- The negation modulo `p`, from `(p, a)`. -/
 theorem negMod_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => negMod q.1 q.2) (encPair encNat encNat) encNat
-      fun q => (encPair encNat encNat q).length := by
+    ComputableInSpace (fun q : ℕ × ℕ => negMod q.1 q.2) (encProd encNat encNat) encNat
+      fun q => (encProd encNat encNat q).length := by
   space [negMod]
 
 /-- The residue of `x` or of `1 - x` modulo `p`, from `((p, x), b)`. -/
 theorem chi_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ) × Bool => chi q.1.1 q.2 q.1.2)
-      (encPair (encPair encNat encNat) encBool) encNat
-      fun q => (encPair (encPair encNat encNat) encBool q).length := by
+      (encProd (encProd encNat encNat) encBool) encNat
+      fun q => (encProd (encProd encNat encNat) encBool q).length := by
   space [chi, addMod, negMod]
 
 /-- One factor of a power modulo `p`, on `(p, a, acc)`. -/
@@ -76,8 +76,8 @@ theorem powMod_le {p a : ℕ} {k : ℕ} (hk : k ≤ p - 2) : powMod p a k ≤ p 
 
 /-- **The inverse of the unit of round `j`**, `unitInv p j` from `(p, j)`. -/
 theorem unitInv_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => unitInv q.1 q.2) (encPair encNat encNat) encNat
-      fun q => (encPair encNat encNat q).length := by
+    ComputableInSpace (fun q : ℕ × ℕ => unitInv q.1 q.2) (encProd encNat encNat) encNat
+      fun q => (encProd encNat encNat q).length := by
   have hp := fst encNat encNat
   have hstep : ComputableInSpace powStep encNat3 encNat3 fun q => (encNat3 q).length := by
     space [powStep, mulMod]

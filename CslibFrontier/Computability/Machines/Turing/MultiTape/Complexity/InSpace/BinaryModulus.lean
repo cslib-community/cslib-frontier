@@ -41,7 +41,7 @@ open Cslib Cslib.BinaryField MultiTapeTM MultiTapeTM.ComputableInSpace
 private theorem modulusTest_inSpace
     (ht : ComputableInSpace isIrreducibleCode encNat encBool (fun m => (encNat m).length)) :
     ComputableInSpace (fun p : ℕ × ℕ => Nat.log 2 p.2 == p.1 && isIrreducibleCode p.2)
-      (encPair encNat encNat) encBool (fun p => (encPair encNat encNat p).length) := by
+      (encProd encNat encNat) encBool (fun p => (encProd encNat encNat p).length) := by
   have hm := snd encNat encNat
   have hlog := budget_natPred (budget_comp_linear natSize hm)
   have hdegree := budget_natEq hlog (fst encNat encNat)

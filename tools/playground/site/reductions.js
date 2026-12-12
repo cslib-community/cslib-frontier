@@ -4,7 +4,7 @@
 //
 // Karp Reduction & Witness Mapper + Multi-Tape TM Bit Encoding Inspector.
 // Mirrors CslibFrontier/Computability/Complexity/Problems/{ThreeSAT,IndependentSet,Clique,
-// VertexCover,Graph}.lean and Turing.MultiTapeTM.{encBool,encNat,frame,encPair,encList}.
+// VertexCover,Graph}.lean and Turing.MultiTapeTM.{encBool,encNat,frame,encProd,encList}.
 "use strict";
 
 (function (root) {
@@ -21,7 +21,7 @@
   // ---- Exact Multi-Tape TM Bit Encodings (Turing.MultiTapeTM) --------------------------------
   // encBool b = [b]; encNat n = n.bits (LSB-first, encNat 0 = []);
   // frame w = [true, w_0, true, w_1, ..., false] (length 2|w| + 1);
-  // encPair e1 e2 (a, b) = frame (e1 a) ++ e2 b;
+  // encProd e1 e2 (a, b) = frame (e1 a) ++ e2 b;
   // encList e xs = xs.flatMap (frame ∘ e).
   const encBool = (b) => [Boolean(b)];
 
@@ -158,6 +158,11 @@
       if (cur.length > 0) clauses.push(cur);
       if (clauses.length === 0) throw new Error("No clauses found");
       if (clauses.length > 8) throw new Error("Use at most 8 clauses so the gadget graph stays legible");
+      clauses.forEach((c, idx) => {
+        if (c.length > 4) {
+          throw new Error(`Clause ${idx + 1} has ${c.length} literals (use ≤ 3 for 3SAT, max 4)`);
+        }
+      });
       return clauses;
     }
 
@@ -424,9 +429,9 @@
 
   // ---- Interactive SVG + Inspector UI --------------------------------------------------------
   function layoutGadget(red) {
-    const W = 560, H = 400, cx = W / 2, cy = H / 2;
+    const W = 560, H = 460, cx = W / 2, cy = H / 2;
     const k = Math.max(1, red.k);
-    const R = k === 1 ? 0 : Math.min(W, H) * 0.34;
+    const R = k === 1 ? 0 : 136;
     const subR = k <= 4 ? 36 : 28;
     const coords = new Array(red.n);
     const clusters = [];
@@ -462,6 +467,7 @@
       inspNat: 5,
       inspBool: true,
     };
+    let formulaTimer = null;
 
     function initForFormula(text, blurb, presetId) {
       state.formulaText = text;
@@ -531,11 +537,11 @@
         const inBad = check.conflicts.some((c) => c.a === o.idx || c.b === o.idx);
         let fill = "var(--raised)", stroke = "var(--axis)", textFill = "var(--ink)";
         if (inBad) {
-          fill = "var(--critical)"; stroke = "var(--critical)"; textFill = "#ffffff";
+          fill = "var(--node-bad-bg)"; stroke = "var(--node-bad-bg)"; textFill = "var(--node-bad-fg)";
         } else if (state.graphView === "clique" && inSel) {
-          fill = "var(--s1)"; stroke = "var(--s1)"; textFill = "#ffffff";
+          fill = "var(--node-clique-bg)"; stroke = "var(--node-clique-bg)"; textFill = "var(--node-clique-fg)";
         } else if (state.graphView === "conflict") {
-          if (inSel) { fill = "var(--s3)"; stroke = "var(--s3)"; textFill = "#ffffff"; }
+          if (inSel) { fill = "var(--node-indep-bg)"; stroke = "var(--node-indep-bg)"; textFill = "var(--node-indep-fg)"; }
           else if (inCov) { fill = "var(--s4)"; stroke = "var(--s4)"; textFill = "#0b0b0b"; }
         }
         const label = formatLit(o.lit);
@@ -551,6 +557,7 @@
     }
 
     function render() {
+      if (formulaTimer !== null) { clearTimeout(formulaTimer); formulaTimer = null; }
       let phi = null, parseErr = null, red = null, opt = null, check = null;
       try {
         phi = parseFormula(state.formulaText);
@@ -580,6 +587,7 @@
             `x${v + 1} = <b>${val ? "T" : "F"}</b></button>`;
         }).join("");
 
+        const activeSatCount = phi.filter((c) => evalClause(activeSigma, c)).length;
         const clauseChips = phi.map((c, ci) => {
           const okC = evalClause(activeSigma, c);
           return `<span class="pill ${okC ? "pill-good" : "pill-bad"} mono">C${ci + 1}: (${c.map(formatLit).join(" ∨ ")}) ${okC ? "✓" : "✕"}</span>`;
@@ -648,10 +656,10 @@
               ${renderSVG(red, check)}
               <div class="legend small">
                 ${state.graphView === "clique"
-                  ? `<span><span class="key" style="background:var(--s1)"></span>Chosen clique S (${check.selected.length}/${red.k})</span>
+                  ? `<span><span class="key" style="background:var(--node-clique-bg)"></span>Chosen clique S (${check.selected.length}/${red.k})</span>
                      <span><span class="key" style="background:var(--line)"></span>Compatible pair (¬Conflict)</span>
-                     <span><span class="key" style="background:var(--critical)"></span>Conflict (missing edge)</span>`
-                  : `<span><span class="key" style="background:var(--s3)"></span>Independent set S (${check.selected.length}/${red.k})</span>
+                     <span><span class="key" style="background:var(--node-bad-bg)"></span>Conflict (missing edge)</span>`
+                  : `<span><span class="key" style="background:var(--node-indep-bg)"></span>Independent set S (${check.selected.length}/${red.k})</span>
                      <span><span class="key" style="background:var(--s4)"></span>Vertex cover V\\S (${check.cover.length}/${red.vcTarget})</span>
                      <span><span class="key" style="background:var(--s2)"></span>xᵢ / ¬xᵢ edge (dashed)</span>`}
               </div>
@@ -666,7 +674,7 @@
                 ${opt.satisfiable ? `<button class="chip" type="button" id="red-best-sat">Load satisfying σ</button>` : `<button class="chip" type="button" id="red-best-sat">Load max-SAT σ (${opt.maxClique}/${red.k})</button>`}
                 <button class="chip" type="button" id="red-clear-sel">Clear clique S</button>
               </div>
-              <div class="section-title">2. Clause satisfaction (${check.satCount}/${red.k})</div>
+              <div class="section-title">2. Clause satisfaction (${activeSatCount}/${red.k})</div>
               <div class="chips">${clauseChips}</div>
               <div class="section-title">3. Formalized vertex identifiers (<code>Nat.pair clause pos</code>)</div>
               <div class="small mono code-box">${esc(check.selected.length
@@ -682,20 +690,20 @@
           <div class="card" style="margin-top:16px">
             <div class="card-head">
               <h3>Bit-Level Multi-Tape TM Encoding Inspector (<code>Turing.MultiTapeTM</code>)</h3>
-              <span class="small">${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair", "Turing.MultiTapeTM.encPair", "encPair")} · ${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List", "Turing.MultiTapeTM.encList", "encList")} · ${apiLink("CslibFrontier/Computability/Complexity/Problems/Clique", "Cslib.Complexity.encCliqueInstance", "encCliqueInstance")}</span>
+              <span class="small">${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair", "", "encProd")} · ${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List", "", "encList")} · ${apiLink("CslibFrontier/Computability/Complexity/Problems/Clique", "Cslib.Complexity.encCliqueInstance", "encCliqueInstance")}</span>
             </div>
             <p class="small"><code>encNat n</code> writes <code>n</code> in LSB-first binary (<code>encNat 0 = []</code>); <code>frame w</code> prefixes every bit with <code>1</code> and appends terminator <code>0</code> (length <code>2|w| + 1</code>); <code>enc_structure</code> frames every field except the last. Because <code>|V| ≤ |encCNF φ|</code> and <code>|E| ≤ |V|(|V| − 1)</code>, output size satisfies the polynomial bound <code>O(|encCNF φ|² log |encCNF φ|)</code> (here <code>${enc.cnfLen}</code> bits → <code>${enc.cliqueLen}</code> bits).</p>
             <div class="table-scroll"><table class="compact">
               <thead><tr><th>Instance</th><th>Formalized encoding</th><th class="r">Exact bits</th><th>Prefix on tape</th></tr></thead>
               <tbody>
-                <tr><td><code>φ : CNF ℕ</code></td><td><code>encCNF = encList (encList (encPair encNat encBool))</code></td><td class="r num"><b>${enc.cnfLen}</b></td><td class="mono small">${esc(cnfPreview)}</td></tr>
+                <tr><td><code>φ : CNF ℕ</code></td><td><code>encCNF = encList (encList (encProd encNat encBool))</code></td><td class="r num"><b>${enc.cnfLen}</b></td><td class="mono small">${esc(cnfPreview)}</td></tr>
                 <tr><td><code>toIndependentSet φ</code></td><td><code>encIndependentSetInstance</code> (framed <code>encGraph</code> ++ <code>encNat k</code>)</td><td class="r num"><b>${enc.indepLen}</b></td><td class="small muted">${red.n} vertices, ${red.indepInst.graph.edges.length} directed conflict pairs, k = ${red.k}</td></tr>
                 <tr><td><code>independentSetToClique …</code></td><td><code>encCliqueInstance</code> (framed <code>encGraph</code> ++ <code>encNat k</code>)</td><td class="r num"><b>${enc.cliqueLen}</b></td><td class="small muted">${red.n} vertices, ${red.cliqueInst.graph.edges.length} directed compatibility pairs, k = ${red.k}</td></tr>
                 <tr><td><code>toVertexCover …</code></td><td><code>encVertexCoverInstance</code> (framed <code>encGraph</code> ++ <code>encNat (|V|−k)</code>)</td><td class="r num"><b>${enc.vcLen}</b></td><td class="small muted">same conflict graph <code>G_IS</code>, target = ${red.vcTarget} (encoded as <code>[${bitsToString(encNat(red.vcTarget))}]</code>)</td></tr>
               </tbody>
             </table></div>
             <div class="controls" style="margin-top:12px;margin-bottom:6px">
-              <span class="small"><b>Atom framing probe</b> (guide example <code>encPair encNat encBool (n, b)</code>):</span>
+              <span class="small"><b>Atom framing probe</b> (guide example <code>encProd encNat encBool (n, b)</code>):</span>
               <label class="small">n = <input id="red-insp-n" class="num-input mono" type="number" min="0" max="1023" value="${state.inspNat}"></label>
               <button class="chip mono" type="button" id="red-insp-b">b = ${state.inspBool ? "true" : "false"}</button>
               <span class="small muted mono">${esc(pairDemo.lengthFormula)}</span>
@@ -752,11 +760,11 @@
         };
       });
       const finp = container.querySelector("#red-formula");
-      let tmr = null;
       finp.oninput = () => {
         state.formulaText = finp.value;
-        clearTimeout(tmr);
-        tmr = setTimeout(() => {
+        if (formulaTimer !== null) clearTimeout(formulaTimer);
+        formulaTimer = setTimeout(() => {
+          formulaTimer = null;
           const pos = finp.selectionStart;
           try {
             const p = parseFormula(state.formulaText);
@@ -766,7 +774,7 @@
           } catch (_e) { /* ignore */ }
           render();
           const next = container.querySelector("#red-formula");
-          if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+          if (next && !container.hidden) { next.focus(); next.setSelectionRange(pos, pos); }
         }, 280);
       };
       container.querySelectorAll("[data-gview]").forEach((b) => {

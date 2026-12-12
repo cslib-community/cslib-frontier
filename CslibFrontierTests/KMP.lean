@@ -8,8 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Init
-import CslibFrontier.Algorithms.Lean.KMP.Basic
-import CslibFrontier.Algorithms.Lean.KMP.Search
 import CslibFrontier.Algorithms.WordRAM.KMP
 meta import CslibFrontier.Algorithms.WordRAM.KMP
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
@@ -32,6 +30,7 @@ namespace Cslib.Algorithms.Lean.KMP.Tests
 open Cslib.Algorithms.Lean.KMP
 open Cslib.WordRAM
 open Cslib.Algorithms.WordRAM.KMP
+open Cslib.Algorithms.WordRAM (PatternTextInput)
 
 /-! ## Border, period, and `[CLRS2009]` Figures 32.10–32.11 failure-table checks -/
 
@@ -51,11 +50,11 @@ example : computePrefix #['a', 'b', 'a', 'b', 'a', 'c', 'a'] = #[0, 0, 1, 2, 3, 
 #guard borderChain "ababaca".toList 0 = []
 #guard borderChain "ababababca".toList 8 = [6, 4, 2, 0]
 
--- Minimum period checks (`minPeriod w + maxBorderLen w = w.length`).
+-- Minimum period checks (`w.minPeriod + maxBorderLen w = w.length`).
 #guard maxBorderLen "ababab".toList = 4
-#guard minPeriod "ababab".toList = 2
+#guard "ababab".toList.minPeriod = 2
 #guard maxBorderLen "ababaca".toList = 1
-#guard minPeriod "ababaca".toList = 6
+#guard "ababaca".toList.minPeriod = 6
 
 /-! ## Pure edge cases: empty pattern, empty text, singleton, and overlapping matches -/
 
@@ -104,19 +103,27 @@ example : IsMatchAt advPat advTxt 6 ∧
     pairwise_lt_kmpMatches advPat advTxt,
     nodup_kmpMatches advPat advTxt⟩
 
--- Concrete witness for border-period duality, `minPeriod_le_of_isPeriod`, and `borderChain`.
-example : IsPeriod "ababab".toList 2 ∧
-    minPeriod "ababab".toList ≤ 4 ∧
-    minPeriod "ababab".toList ≤ 10 ∧
+-- Concrete witness for border-period duality, `List.minPeriod_le_of_hasPeriod`, and `borderChain`.
+example : "ababab".toList.HasPeriod 2 ∧
+    "ababab".toList.minPeriod = 2 ∧
+    "ababab".toList.minPeriod ≤ 4 ∧
+    "ababab".toList.minPeriod ≤ 10 ∧
     (3 ∈ borderChain "ababaca".toList 5 ↔
       IsProperBorderLen ("ababaca".toList.take 5) 3) :=
-  have hper4 : IsPeriod "ababab".toList 4 :=
-    ((isProperBorderLen_iff_isPeriod (w := "ababab".toList) (k := 2)).mp ⟨by decide, by decide⟩).2
-  have hper10 : IsPeriod "ababab".toList 10 :=
-    fun _ h => absurd (Nat.lt_of_add_left_lt h) (by decide)
-  ⟨isPeriod_minPeriod (w := "ababab".toList) (by decide),
-    minPeriod_le_of_isPeriod (by decide) hper4,
-    minPeriod_le_of_isPeriod (by decide) hper10,
+  have hper4 : "ababab".toList.HasPeriod 4 :=
+    ((isProperBorderLen_iff_hasPeriod (w := "ababab".toList) (k := 2)).mp
+      ⟨by decide, by decide⟩).2
+  have hper10 : "ababab".toList.HasPeriod 10 :=
+    List.hasPeriod_of_length_le "ababab".toList 10 (by decide)
+  have hmin2 : "ababab".toList.minPeriod = 2 := by
+    have hsum := minPeriod_add_maxBorderLen "ababab".toList
+    have hb : maxBorderLen "ababab".toList = 4 := by decide
+    have hl : "ababab".toList.length = 6 := by decide
+    omega
+  ⟨hmin2 ▸ List.hasPeriod_minPeriod "ababab".toList,
+    hmin2,
+    List.minPeriod_le_of_hasPeriod (by decide) hper4,
+    List.minPeriod_le_of_hasPeriod (by decide) hper10,
     mem_borderChain_iff (p := "ababaca".toList) (q := 5) (j := 3) (by decide) (by decide)⟩
 
 -- Universe-polymorphic instantiation (`Type 1` via `ULift.{1} Nat`).
@@ -127,11 +134,15 @@ example (p t : Array (ULift.{1} Nat)) :
 
 /-! ## Word-RAM execution and linear running-time checks -/
 
+-- The shared pattern-and-text record keeps the layout `[|pat|, |txt|] ++ pat ++ txt`.
+example (pat txt : List ℕ) :
+    PatternTextInput.encode ⟨pat, txt⟩ = pat.length :: txt.length :: (pat ++ txt) := rfl
+
 private meta def evalPrefix (w : ℕ) (p : List ℕ) : Option (List ℕ × ℕ) :=
   (prefixCode.eval w (2 * p.length + 5) (Data.init p)).map fun (y, steps) =>
     (outputList y.mem (y.regs Reg.out), steps)
 
-private meta def evalSearch (w : ℕ) (I : SearchInput) : Option (List ℕ × ℕ) :=
+private meta def evalSearch (w : ℕ) (I : PatternTextInput) : Option (List ℕ × ℕ) :=
   let fuel := 2 * (I.pat.length + I.txt.length) + 10
   (searchCode.eval w fuel (Data.init I.encode)).map fun (y, steps) =>
     (outputList y.mem (y.regs Reg.out), steps)
@@ -193,7 +204,7 @@ example : ∃ n, ExecutesList 1 prefixProgram (.init []) [] n ∧ n ≤ 10 := by
   simpa only [List.length_nil, Nat.mul_zero, Nat.zero_add, heq] using h
 
 example : ∃ n, ExecutesList 5 searchProgram
-    (.init (SearchInput.encode ⟨[1, 2, 1], [1, 2, 1, 2, 1, 2, 1]⟩))
+    (.init (PatternTextInput.encode ⟨[1, 2, 1], [1, 2, 1, 2, 1, 2, 1]⟩))
     [0, 2, 4] n ∧ n ≤ 31 * 3 + 37 * 7 + 23 := by
   have h := searchProgram_computesListInTime ⟨[1, 2, 1], [1, 2, 1, 2, 1, 2, 1]⟩ 5
     (by decide) (by decide)
@@ -202,21 +213,21 @@ example : ∃ n, ExecutesList 5 searchProgram
   simpa only [List.length_cons, List.length_nil, heq] using h
 
 example : ∃ n, ExecutesList 5 searchProgram
-    (.init (SearchInput.encode ⟨[], [10, 20, 30]⟩)) [0, 1, 2, 3] n ∧ n ≤ 37 * 3 + 23 := by
+    (.init (PatternTextInput.encode ⟨[], [10, 20, 30]⟩)) [0, 1, 2, 3] n ∧ n ≤ 37 * 3 + 23 := by
   have h := searchProgram_computesListInTime ⟨[], [10, 20, 30]⟩ 5 (by decide) (by decide)
   have heq : kmpMatchesList ([] : List ℕ) [10, 20, 30] = [0, 1, 2, 3] := by
     rw [kmpMatchesList_eq_filter_range]; decide
   simpa only [List.length_cons, List.length_nil, Nat.mul_zero, Nat.zero_add, heq] using h
 
 example : ∃ n, ExecutesList 3 searchProgram
-    (.init (SearchInput.encode ⟨[], []⟩)) [0] n ∧ n ≤ 23 := by
+    (.init (PatternTextInput.encode ⟨[], []⟩)) [0] n ∧ n ≤ 23 := by
   have h := searchProgram_computesListInTime ⟨[], []⟩ 3 (by decide) (by decide)
   have heq : kmpMatchesList ([] : List ℕ) [] = [0] := by
     rw [kmpMatchesList_eq_filter_range]; decide
   simpa only [List.length_nil, Nat.mul_zero, Nat.zero_add, heq] using h
 
 example : ∃ n, ExecutesList 3 searchProgram
-    (.init (SearchInput.encode ⟨[5], []⟩)) [] n ∧ n ≤ 31 * 1 + 23 := by
+    (.init (PatternTextInput.encode ⟨[5], []⟩)) [] n ∧ n ≤ 31 * 1 + 23 := by
   have h := searchProgram_computesListInTime ⟨[5], []⟩ 3 (by decide) (by decide)
   have heq : kmpMatchesList [5] ([] : List ℕ) = [] := by
     rw [kmpMatchesList_eq_filter_range]; decide

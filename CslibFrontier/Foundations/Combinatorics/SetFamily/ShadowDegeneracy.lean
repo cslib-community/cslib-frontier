@@ -177,7 +177,7 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
         obtain ⟨r, rfl⟩ : ∃ r, q = r + 1 := ⟨q - 1, by omega⟩
         simp only [Nat.add_sub_cancel]
         calc u ^ (r + 1) + u ^ r = (u + 1) * u ^ r := by ring
-          _ ≤ (u + 1) * (u + 1) ^ r := by gcongr <;> omega
+          _ ≤ (u + 1) * (u + 1) ^ r := by gcongr; omega
           _ = (u + 1) ^ (r + 1) := (pow_succ' _ _).symm
       have hdel_lt : #{I ∈ Γdel | #I = 1} < v :=
         hdel_1.trans_lt (Nat.sub_one_lt hvpos.ne')

@@ -75,11 +75,11 @@ private theorem orChainAux_eq_flatMap (fresh : ℕ → W) (j : ℕ) (carry : Lit
 
 private theorem gateClauses_polyTime {In : Type} {encIn : In ↪ List Bool} {enc : W ↪ List Bool}
     {u v : In → Literal W} {z : In → W}
-    (hu : ComputableInPolyTime u encIn (encPair enc encBool))
-    (hv : ComputableInPolyTime v encIn (encPair enc encBool))
+    (hu : ComputableInPolyTime u encIn (encProd enc encBool))
+    (hv : ComputableInPolyTime v encIn (encProd enc encBool))
     (hz : ComputableInPolyTime z encIn enc) :
     ComputableInPolyTime (fun x => gateClauses (u x) (v x) (z x)) encIn
-      (encList (encList (encPair enc encBool))) := by
+      (encList (encList (encProd enc encBool))) := by
   unfold gateClauses
   fun_prop
 
@@ -90,15 +90,15 @@ theorem Clause.isPolyTime_orChainAux {input : Input ↪ List Bool} {enc : W ↪ 
     {fresh : Input → ℕ → W} {index : Input → ℕ} {carry : Input → Literal W}
     {rest : Input → Clause W}
     (hrest : ComputableInPolyTime rest input (encClause enc))
-    (hcarry : ComputableInPolyTime carry input (encPair enc encBool))
+    (hcarry : ComputableInPolyTime carry input (encProd enc encBool))
     (hindex : ComputableInPolyTime index input encUnary)
     (hfresh : ComputableInPolyTime (fun p : Input × ℕ => fresh p.1 p.2)
-      (encPair input encUnary) enc) :
+      (encProd input encUnary) enc) :
     ComputableInPolyTime (fun x => Clause.orChainAux (fresh x) (index x) (carry x) (rest x))
       input (encCNFOver enc) := by
   have hdrop : ComputableInPolyTime (fun x => (rest x).drop ((rest x).length - 2))
-      input (encList (encPair enc encBool)) :=
-    (dropUnary (encA := encPair enc encBool)).comp (hrest.prod (by fun_prop))
+      input (encList (encProd enc encBool)) :=
+    (dropUnary (encA := encProd enc encBool)).comp (hrest.prod (by fun_prop))
   have hflat := ComputableInPolyTime.flatMapWithInput
     (list := fun x => List.range ((rest x).length - 2))
     (f := fun x i => gateClauses
@@ -116,15 +116,15 @@ theorem Clause.isPolyTime_orSplit3 {input : Input ↪ List Bool} {enc : W ↪ Li
     (hclause : ComputableInPolyTime clause input (encClause enc))
     (hindex : ComputableInPolyTime index input encUnary)
     (hfresh : ComputableInPolyTime (fun p : Input × ℕ => fresh p.1 p.2)
-      (encPair input encUnary) enc) :
+      (encProd input encUnary) enc) :
     ComputableInPolyTime (fun x => Clause.orSplit3 (fresh x) (index x) (clause x))
       input (encCNFOver enc) := by
   have heq (f : ℕ → W) (j : ℕ) (c : Clause W) : Clause.orSplit3 f j c =
       c.head?.elim [[]] (fun carry => Clause.orChainAux f j carry c.tail) := by
     cases c <;> rfl
   simp_rw [heq]
-  apply optionElimWithInput (encB := encPair enc encBool) (by fun_prop) (by fun_prop)
-  exact Clause.isPolyTime_orChainAux (input := encPair input (encPair enc encBool))
+  apply optionElimWithInput (encB := encProd enc encBool) (by fun_prop) (by fun_prop)
+  exact Clause.isPolyTime_orChainAux (input := encProd input (encProd enc encBool))
     (fresh := fun p => fresh p.1) (index := fun p => index p.1) (carry := fun p => p.2)
     (rest := fun p => (clause p.1).tail) (by fun_prop) (by fun_prop)
     (by fun_prop) (by fun_prop)
@@ -135,13 +135,13 @@ traversal and all output copying. -/
 @[fun_prop]
 theorem CNF.isPolyTime_toExact3CNF (enc : V ↪ List Bool) :
     ComputableInPolyTime (CNF.toExact3CNF (V := V))
-      (encCNFOver enc) (encCNFOver (encSum enc (encPair encUnary encUnary))) := by
+      (encCNFOver enc) (encCNFOver (encSum enc (encProd encUnary encUnary))) := by
   have hsplit : ComputableInPolyTime
       (fun p : CNF V × (Clause V × ℕ) => Clause.orSplit3 (fun j => Sum.inr (p.2.2, j)) 0
         (Clause.relabel Sum.inl p.2.1))
-      (encPair (encList (encList (encPair enc encBool)))
-        (encPair (encList (encPair enc encBool)) encUnary))
-      (encList (encList (encPair (encSum enc (encPair encUnary encUnary)) encBool))) :=
+      (encProd (encList (encList (encProd enc encBool)))
+        (encProd (encList (encProd enc encBool)) encUnary))
+      (encList (encList (encProd (encSum enc (encProd encUnary encUnary)) encBool))) :=
     Clause.isPolyTime_orSplit3
       ((Clause.computableInPolyTime_relabel (by fun_prop)).comp
         (by fun_prop)) (by fun_prop) (by fun_prop)

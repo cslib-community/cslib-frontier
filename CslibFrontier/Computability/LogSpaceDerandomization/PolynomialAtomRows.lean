@@ -174,15 +174,11 @@ theorem eval_default_eq_zero (hθ : 0 < θ) :
 theorem card_filter_eval_ne_zero_lt (hθ : 0 < θ) (hK : 0 < K) :
     #{y ∈ s | kind.eval θ (w y 0) (firstRank s K z w) ≠ 0} < K := by
   classical
-  by_contra hlt
-  have hle := not_lt.mp hlt
-  have hrank : kind.entryThreshold θ < kthLargest K s (fun y => w y 0) :=
-    (lt_kthLargest_iff hK (kind.entryThreshold_pos hθ).le).mpr (hle.trans (card_le_card
-      fun y hy => let ⟨hys, hy⟩ := mem_filter.mp hy
-        mem_filter.mpr ⟨hys, not_le.mp fun h => hy (kind.eval_eq_zero_of_entry_le hθ h)⟩))
-  obtain ⟨y, hy⟩ := card_pos.mp (hK.trans_le hle)
-  exact (mem_filter.mp hy).2 (kind.eval_eq_zero_of_rank_ge hθ
-    ((kind.gateThreshold_lt_entryThreshold hθ).le.trans (hrank.le.trans kthLargest_le_firstRank)))
+  refine card_filter_lt_of_kthLargest (t := kind.entryThreshold θ) (h := fun y => w y 0) hK
+    (fun y _ hy => ?_) (fun hrank y _ => ?_)
+  · exact (lt_of_not_ge fun h => hy (kind.eval_eq_zero_of_entry_le hθ h)).le
+  · exact not_not_intro (kind.eval_eq_zero_of_rank_ge hθ
+      ((kind.gateThreshold_lt_entryThreshold hθ).le.trans (hrank.trans kthLargest_le_firstRank)))
 
 variable {n : ℕ → ℕ} {Δ : ℕ → ι → Fin 2 → ℝ} {a : State ι} {truth : ι → Fin 2 → ℝ}
 

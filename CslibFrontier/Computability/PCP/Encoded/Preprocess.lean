@@ -71,9 +71,9 @@ def preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
 @[fun_prop]
 theorem isPolyTime_rotationEdges (rotate : ℕ × (ℕ × D) → ℕ × D) (labels : List D)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding)) :
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding)) :
     ComputableInPolyTime (rotationEdges rotate labels) encUnary
-      (encList (encPair encUnary encUnary)) := by
+      (encList (encProd encUnary encUnary)) := by
   fun_prop [rotationEdges]
 
 /-- The full preprocessing program is polynomial-time, including enumeration, copying,
@@ -82,7 +82,7 @@ all edge checks used by cloud search, and materializing every intermediate graph
 theorem isPolyTime_preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (labels : List D)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding)) :
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding)) :
     ComputableInPolyTime (preprocess fallback truth rotate labels)
       (encoding enc) (encoding (encDegreeReduceConstraint enc)) := by
   fun_prop [preprocess]
@@ -314,7 +314,8 @@ theorem unsatVal_preprocess (labels : List D) :
   rw [preprocess, unsatVal_addLoops _ _ _ htrue, unsatVal_addTrivial _ _ _ htrue]
   simp only [length_edges_addTrivial, length_rotationEdges, length_edges_degreeReduce]
   rcases g.edges.length.eq_zero_or_pos with hzero | hpos
-  · simp [ConstraintGraph.unsatVal, ConstraintGraph.unsatFrac, length_edges_degreeReduce, hzero]
+  · simp [ConstraintGraph.unsatVal_eq_iInf, ConstraintGraph.unsatFrac, length_edges_degreeReduce,
+      hzero]
   · have : (0 : ℝ) < g.edges.length := by exact_mod_cast hpos
     dsimp only [addTrivial, degreeReduce]
     push_cast

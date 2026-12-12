@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The frontier lower bound
@@ -86,9 +87,7 @@ theorem logb_ncard_le_self {n : ℕ} {S : Set (Fin n → U)} (hS : S.Nonempty) :
   have hle : (S.ncard : ℝ) ≤ (Nat.card U : ℝ) ^ n := by
     simpa [Nat.card_fun] using (Nat.cast_le (α := ℝ)).2 (ncard_le_card S)
   have hpos : (0 : ℝ) < S.ncard := by exact_mod_cast (ncard_pos (toFinite S)).mpr hS
-  calc Real.logb (Nat.card U) S.ncard ≤ Real.logb (Nat.card U) ((Nat.card U : ℝ) ^ n) :=
-        Real.logb_le_logb_of_le hq hpos hle
-    _ = n := Real.logb_self_pow (zero_lt_one.trans hq) hq.ne' n
+  real_log [Real.logb, hle]
 
 omit [Finite U] [Nontrivial U] in
 /-- **Dense rectangle-free families**, the hypotheses on the problem in every frontier lower
@@ -124,25 +123,19 @@ theorem eventually_card_mul_sq_le_ncard (hSK : DenseRectangleFree S K) :
   have hL : 0 < Real.log q := Real.log_pos hq
   have hlog : (fun n : ℕ => Real.log q + 2 * Real.log (K n) +
       (n * Real.log q - Real.log (S n).ncard)) =o[atTop] fun n => (n : ℝ) :=
-    ((isLittleO_const_left.mpr
-      (Or.inr (tendsto_norm_atTop_atTop.comp tendsto_natCast_atTop_atTop))).add
-      (hSK.isLittleO_log.const_mul_left 2)).add hSK.isLittleO_deficit
-  filter_upwards [hlog.bound (show 0 < Real.log q / 2 by positivity),
+    ((isLittleO_const_id_atTop _).natCast_atTop.add (hSK.isLittleO_log.const_mul_left 2)).add
+      hSK.isLittleO_deficit
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hlog
+      (show 0 < Real.log q / 2 by positivity),
     hSK.eventually_rectangleFree, eventually_ge_atTop 1] with n hn hfreen hn1
-  have hn1' : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   have hKpos : (0 : ℝ) < K n := Nat.cast_pos.2 hfreen.pos
   have hlogK : 0 ≤ Real.log (K n) := Real.log_nonneg (Nat.one_le_cast.2 hfreen.pos)
-  simp only [Real.norm_eq_abs, abs_of_nonneg (Nat.cast_nonneg (α := ℝ) n)] at hn
   -- `log |S| ≥ log q + 2 log K + (n / 2) log q > log (q K ^ 2)`.
-  have hSlog : Real.log q + 2 * Real.log (K n) < Real.log (S n).ncard := by
-    nlinarith [le_abs_self (Real.log q + 2 * Real.log (K n) +
-      (n * Real.log q - Real.log (S n).ncard))]
+  have hSlog : Real.log q + 2 * Real.log (K n) < Real.log (S n).ncard := by cast_nlinarith [hn1]
   have hSpos : (0 : ℝ) < (S n).ncard :=
     Nat.cast_pos.2 (Nat.pos_of_ne_zero fun h0 => by simp [h0] at hSlog; linarith)
-  have hqK : (0 : ℝ) < q * K n ^ 2 := mul_pos (zero_lt_one.trans hq) (pow_pos hKpos 2)
-  exact_mod_cast (Real.log_le_log_iff hqK hSpos).mp <| by
-    rw [Real.log_mul (zero_lt_one.trans hq).ne' (pow_pos hKpos 2).ne', Real.log_pow]
-    cast_linarith
+  exact_mod_cast (by real_log : (q : ℝ) * K n ^ 2 ≤ (S n).ncard)
 
 private theorem eventually_lt_of_frontier_of_bound {A M : ℝ} (hA : 0 < A) (hM : 0 ≤ M) (d : ℝ)
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ))
@@ -166,15 +159,9 @@ private theorem eventually_lt_of_frontier_of_bound {A M : ℝ} (hA : 0 < A) (hM 
   have hκ : 0 ≤ κ := by positivity
   set e : ℕ → ℝ := fun n => (n - Real.logb q (S n).ncard) + 4 * Real.logb q (K n) + β n +
     (|d| + 3)
-  have he : e =o[atTop] fun n => (n : ℝ) := by
-    have h1 : (fun n : ℕ => 4 * Real.logb q (K n)) =o[atTop] fun n => (n : ℝ) :=
-      (hK.const_mul_left (4 / Real.log q)).congr_left fun n => by
-        simp only [Real.logb]
-        ring
-    have h3 : (fun _ : ℕ => |d| + 3) =o[atTop] fun n => (n : ℝ) :=
-      isLittleO_const_left.mpr
-        (Or.inr (tendsto_norm_atTop_atTop.comp tendsto_natCast_atTop_atTop))
-    exact (((isLittleO_sub_logb_ncard hdense).add h1).add hβ).add h3
+  have he : e =o[atTop] fun n => (n : ℝ) :=
+    (((isLittleO_sub_logb_ncard hdense).add ((hK.logb q).const_mul_left 4)).add hβ).add
+      (isLittleO_const_id_atTop _).natCast_atTop
   obtain ⟨η₀, hη₀, H⟩ := eventually_lt_of_demand hA hκ hε
   set η := min η₀ 1
   have hη : 0 < η := lt_min hη₀ one_pos

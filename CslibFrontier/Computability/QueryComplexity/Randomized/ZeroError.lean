@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Cost
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import Mathlib.Algebra.BigOperators.Expect
+import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 
 /-!
 # Zero-error randomized decision trees and expected query cost
@@ -108,12 +109,7 @@ variable {C : Type*} [Fintype C] [Nonempty C]
 /-- The uniform mixture of a finite family `g` of decision trees: draw `c` uniformly from `C` and
 run `g c`. -/
 noncomputable def uniformMixture (g : C → DecisionTree ι β) : RandomizedDecisionTree ι β :=
-  StdSimplex.map g
-    { weights := Finsupp.equivFunOnFinite.symm fun _ => (Fintype.card C : ℝ)⁻¹
-      nonneg := fun _ => inv_nonneg.2 (Nat.cast_nonneg _)
-      total := by
-        rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-        simp [Finset.card_univ, Fintype.card_ne_zero] }
+  StdSimplex.map g StdSimplex.barycenter
 
 /-- Every tree that the uniform mixture can draw is a member of the family. -/
 theorem exists_eq_of_mem_support_uniformMixture {g : C → DecisionTree ι β}
@@ -134,7 +130,7 @@ theorem expectedCost_uniformMixture (g : C → DecisionTree ι β) (x : ι → B
     (uniformMixture g).expectedCost x = 𝔼 c, ((g c).cost x : ℝ) := by
   rw [uniformMixture, expectedCost_map,
     Finsupp.sum_fintype _ _ fun _ => zero_mul _, Fintype.expect_eq_sum_div_card, sum_div]
-  simp [div_eq_inv_mul]
+  simp [StdSimplex.weights_barycenter_apply, div_eq_inv_mul]
 
 /-- The error probability of the uniform mixture of `g` on `x` is the fraction of the members of
 the family that answer wrongly on `x`. -/
@@ -146,7 +142,7 @@ theorem errorProb_uniformMixture [DecidableEq β] (g : C → DecisionTree ι β)
     Finsupp.sum_mapDomain_index (fun _ => zero_mul _) fun _ _ _ => add_mul _ _ _,
     Finsupp.sum_fintype _ _ fun _ => zero_mul _, ← Finset.sum_boole, sum_div]
   refine sum_congr rfl fun c _ => ?_
-  by_cases h : (g c).eval x = f x <;> simp [h, div_eq_inv_mul]
+  by_cases h : (g c).eval x = f x <;> simp [h, StdSimplex.weights_barycenter_apply, div_eq_inv_mul]
 
 end UniformMixture
 

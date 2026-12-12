@@ -9,12 +9,10 @@ module
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 import CslibFrontier.Foundations.Data.BitString.Hamming
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
+public import Mathlib.Basic.ENNReal.Inv
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.InformationTheory.Hamming
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Unateness Distance, Sparse Relative Distance, and Violated-Edge Lower Bounds
@@ -26,22 +24,23 @@ finite Boolean hypercubes `ι → Bool`:
   there exists an orientation vector `a : ι → Bool` such that `x ↦ f (x ⊕ a)` is monotone
   (`isUnate_iff_exists_xor_monotone`).
 * **Distance to unateness and sparse relative distance**: the Hamming distance `distUnate f` to
-  unate functions and the relative-error (sparse) distance
-  `sparseRelDist f g = |f⁻¹(1) △ g⁻¹(1)| / |f⁻¹(1)|`, along with the induced distances
+  unate functions and the `ℝ≥0∞`-valued relative-error (sparse) distance
+  `sparseRelDist f g = |f⁻¹(1) △ g⁻¹(1)| / |f⁻¹(1)|` (so `0 / 0 = 0` when `f = g = const false`
+  and `k / 0 = ⊤` when `f = const false` and `g ≠ f`), along with the induced distances
   `sparseRelDistMonotone` and `sparseRelDistUnate` to monotone and unate functions.
 * **Disjoint violating-pair lower bound**: any finite set of pairwise vertex-disjoint violating
   pairs `(x, y)` with `x ≤ y`, `f x = true`, and `f y = false` lower-bounds `relDistMonotone f`
   by `|S| / 2 ^ |ι|` (`disjoint_violating_pairs_le_relDistMonotone`).
 * **Directed-edge lower bound for unateness**: for every coordinate `i`, the minimum of the counts
-  of strictly monotone and strictly anti-monotone `i`-edges, normalized by `|f⁻¹(1)|`, lower-bounds
-  `sparseRelDistUnate f` (`min_directed_edges_le_sparseRelDistUnate`).
+  of strictly monotone and strictly anti-monotone `i`-edges, normalized by `|f⁻¹(1)|` in `ℝ≥0∞`,
+  lower-bounds `sparseRelDistUnate f` (`min_directed_edges_le_sparseRelDistUnate`).
 
 ## Main definitions
 
 * `bitXor`, `supportFinset`, `distUnate`: bitwise XOR, Boolean support, and Hamming distance to
   unate functions.
-* `sparseRelDist`, `sparseRelDistMonotone`, `sparseRelDistUnate`: relative-error distance
-  normalized by support size.
+* `sparseRelDist`, `sparseRelDistMonotone`, `sparseRelDistUnate`: `ℝ≥0∞`-valued relative-error
+  distance normalized by support size.
 * `Cslib.BitString.violatedEdges` (from `Basic`): decreasing edges `violatedEdges f i` and
   increasing edges `violatedEdges (fun x => !(f x)) i` via Boolean complement.
 
@@ -60,6 +59,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Function Cslib Cslib.BitString
+open scoped ENNReal
 
 /-- Bitwise XOR of two Boolean vectors on `ι`. -/
 def bitXor {ι : Type*} (x a : ι → Bool) : ι → Bool :=
@@ -157,61 +157,72 @@ theorem distUnate_le_distMonotone {ι : Type*} [Fintype ι] [DecidableEq ι]
   obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
   exact hfg ▸ distUnate_le hg.isUnate
 
-/-- Sparse relative distance `|f⁻¹(1) △ g⁻¹(1)| / |f⁻¹(1)|`. -/
+/-- Sparse relative distance `|f⁻¹(1) △ g⁻¹(1)| / |f⁻¹(1)|` in `ℝ≥0∞`. When `f` has empty
+support (`f = fun _ => false`), `ENNReal` division gives `0 / 0 = 0` for `g = f` and `k / 0 = ⊤`
+for `g ≠ f`. -/
 noncomputable def sparseRelDist {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f g : (ι → Bool) → Bool) : ℝ :=
-  (#(symmDiff (supportFinset f) (supportFinset g)) : ℝ) / (#(supportFinset f) : ℝ)
+    (f g : (ι → Bool) → Bool) : ℝ≥0∞ :=
+  (#(symmDiff (supportFinset f) (supportFinset g)) : ℝ≥0∞) / (#(supportFinset f) : ℝ≥0∞)
 
 theorem sparseRelDist_eq_hammingDist_div {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f g : (ι → Bool) → Bool) :
-    sparseRelDist f g = (hammingDist f g : ℝ) / (#(supportFinset f) : ℝ) := by
+    sparseRelDist f g = (hammingDist f g : ℝ≥0∞) / (#(supportFinset f) : ℝ≥0∞) := by
   rw [sparseRelDist, card_symmDiff_supportFinset_eq_hammingDist]
+
+/-- Sparse relative distance vanishes iff the two functions are equal, including on empty
+support. -/
+theorem sparseRelDist_eq_zero_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {f g : (ι → Bool) → Bool} : sparseRelDist f g = 0 ↔ f = g := by
+  rw [sparseRelDist_eq_hammingDist_div, ENNReal.div_eq_zero_iff]
+  simp [ENNReal.natCast_ne_top]
 
 /-- Sparse relative distance from `f` to monotone functions. -/
 noncomputable def sparseRelDistMonotone {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f : (ι → Bool) → Bool) : ℝ :=
-  (distMonotone f : ℝ) / (#(supportFinset f) : ℝ)
+    (f : (ι → Bool) → Bool) : ℝ≥0∞ :=
+  ⨅ g : {g // Monotone g}, sparseRelDist f g.val
 
 /-- Sparse relative distance from `f` to unate functions. -/
 noncomputable def sparseRelDistUnate {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f : (ι → Bool) → Bool) : ℝ :=
-  (distUnate f : ℝ) / (#(supportFinset f) : ℝ)
+    (f : (ι → Bool) → Bool) : ℝ≥0∞ :=
+  ⨅ g : {g // IsUnate g}, sparseRelDist f g.val
+
+private theorem iInf_sparseRelDist_eq_div {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {P : ((ι → Bool) → Bool) → Prop} {f : (ι → Bool) → Bool} {d : ℕ}
+    (hle : ∀ g, P g → d ≤ hammingDist f g) (hex : ∃ g, P g ∧ hammingDist f g = d) :
+    (⨅ g : {g // P g}, sparseRelDist f g.val) = (d : ℝ≥0∞) / (#(supportFinset f) : ℝ≥0∞) := by
+  refine le_antisymm ?_ (le_iInf fun ⟨g, hg⟩ => ?_)
+  · obtain ⟨g, hg, hfg⟩ := hex
+    exact (iInf_le _ ⟨g, hg⟩).trans_eq (by rw [sparseRelDist_eq_hammingDist_div, hfg])
+  · rw [sparseRelDist_eq_hammingDist_div]
+    exact ENNReal.div_le_div_right (Nat.cast_le.2 (hle g hg)) _
+
+theorem sparseRelDistMonotone_eq_distMonotone_div {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f : (ι → Bool) → Bool) :
+    sparseRelDistMonotone f = (distMonotone f : ℝ≥0∞) / (#(supportFinset f) : ℝ≥0∞) :=
+  iInf_sparseRelDist_eq_div (fun _ => distMonotone_le)
+    (exists_monotone_hammingDist_eq_distMonotone f)
+
+theorem sparseRelDistUnate_eq_distUnate_div {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f : (ι → Bool) → Bool) :
+    sparseRelDistUnate f = (distUnate f : ℝ≥0∞) / (#(supportFinset f) : ℝ≥0∞) :=
+  iInf_sparseRelDist_eq_div (fun _ => distUnate_le)
+    (exists_isUnate_hammingDist_eq_distUnate f)
 
 theorem sparseRelDistUnate_le_sparseRelDistMonotone {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f : (ι → Bool) → Bool) : sparseRelDistUnate f ≤ sparseRelDistMonotone f := by
-  rw [sparseRelDistUnate, sparseRelDistMonotone]
-  gcongr
-  exact distUnate_le_distMonotone f
+    (f : (ι → Bool) → Bool) : sparseRelDistUnate f ≤ sparseRelDistMonotone f :=
+  le_iInf fun ⟨g, hg⟩ => iInf_le_of_le ⟨g, hg.isUnate⟩ le_rfl
 
 theorem le_sparseRelDistMonotone_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {f : (ι → Bool) → Bool} {ε : ℝ} :
+    {f : (ι → Bool) → Bool} {ε : ℝ≥0∞} :
     ε ≤ sparseRelDistMonotone f ↔
       ∀ g : (ι → Bool) → Bool, Monotone g → ε ≤ sparseRelDist f g := by
-  constructor
-  · intro h g hg
-    rw [sparseRelDist_eq_hammingDist_div]
-    refine h.trans ?_
-    rw [sparseRelDistMonotone]
-    gcongr
-    exact distMonotone_le hg
-  · intro h
-    obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-    simpa [sparseRelDistMonotone, sparseRelDist_eq_hammingDist_div, hfg] using h g hg
+  simp only [sparseRelDistMonotone, le_iInf_iff, Subtype.forall]
 
 theorem le_sparseRelDistUnate_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {f : (ι → Bool) → Bool} {ε : ℝ} :
+    {f : (ι → Bool) → Bool} {ε : ℝ≥0∞} :
     ε ≤ sparseRelDistUnate f ↔
       ∀ g : (ι → Bool) → Bool, IsUnate g → ε ≤ sparseRelDist f g := by
-  constructor
-  · intro h g hg
-    rw [sparseRelDist_eq_hammingDist_div]
-    refine h.trans ?_
-    rw [sparseRelDistUnate]
-    gcongr
-    exact distUnate_le hg
-  · intro h
-    obtain ⟨g, hg, hfg⟩ := exists_isUnate_hammingDist_eq_distUnate f
-    simpa [sparseRelDistUnate, sparseRelDist_eq_hammingDist_div, hfg] using h g hg
+  simp only [sparseRelDistUnate, le_iInf_iff, Subtype.forall]
 
 /-- If `S` is a finite set of pairwise vertex-disjoint pairs `(x, y)` violating monotonicity of `f`
 (`x ≤ y`, `f x = true`, and `f y = false`), then `|S| / 2^|ι| ≤ relDistMonotone f`. -/
@@ -252,25 +263,23 @@ theorem disjoint_violating_pairs_le_relDistMonotone {ι : Type*} [Fintype ι] [D
 
 /-- For any coordinate `i`, the minimum of the numbers of strictly increasing
 (`violatedEdges (!f) i`) and strictly decreasing (`violatedEdges f i`) `i`-edges, divided by
-`|f⁻¹(1)|`, lower-bounds `sparseRelDistUnate f`. -/
+`|f⁻¹(1)|` in `ℝ≥0∞`, lower-bounds `sparseRelDistUnate f`. -/
 theorem min_directed_edges_le_sparseRelDistUnate {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : (ι → Bool) → Bool) (i : ι) :
-    (min #(violatedEdges (fun x => !(f x)) i) #(violatedEdges f i) : ℝ) /
-      (#(supportFinset f) : ℝ) ≤ sparseRelDistUnate f := by
-  rw [sparseRelDistUnate]
-  gcongr
-  obtain ⟨g, hg, hfg⟩ := exists_isUnate_hammingDist_eq_distUnate f
-  rw [← hfg]
-  have hle : min #(violatedEdges (fun x => !(f x)) i) #(violatedEdges f i) ≤ hammingDist f g := by
-    rcases hg i with hinc | hdec
-    · exact (Nat.min_le_right _ _).trans
-        (card_violatedEdges_le_hammingDist_of_forall_update_le hinc)
-    · refine (Nat.min_le_left _ _).trans ?_
-      rw [← BitString.hammingDist_not f g]
-      exact card_violatedEdges_le_hammingDist_of_forall_update_le fun x => by
-        have h := hdec x
-        cases h1 : g (Function.update x i false) <;> cases h2 : g (Function.update x i true) <;>
-          simp_all
-  exact_mod_cast hle
+    (min #(violatedEdges (fun x => !(f x)) i) #(violatedEdges f i) : ℝ≥0∞) /
+      (#(supportFinset f) : ℝ≥0∞) ≤ sparseRelDistUnate f := by
+  rw [le_sparseRelDistUnate_iff]
+  intro g hg
+  rw [sparseRelDist_eq_hammingDist_div]
+  refine ENNReal.div_le_div_right ?_ _
+  rcases hg i with hinc | hdec
+  · exact (min_le_right _ _).trans <| Nat.cast_le.2
+      (card_violatedEdges_le_hammingDist_of_forall_update_le hinc)
+  · refine (min_le_left _ _).trans (Nat.cast_le.2 ?_)
+    rw [← BitString.hammingDist_not f g]
+    exact card_violatedEdges_le_hammingDist_of_forall_update_le fun x => by
+      have h := hdec x
+      cases h1 : g (Function.update x i false) <;> cases h2 : g (Function.update x i true) <;>
+        simp_all
 
 end Cslib.BitString

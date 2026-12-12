@@ -26,11 +26,11 @@ public section
 
 namespace Turing.MultiTapeTM
 
-/-- A captured comparison uses `frame (frame (encIn x) ++ encA a) ++ encA b`: the input
+/-- A captured comparison uses `delimit (delimit (encIn x) ++ encA a) ++ encA b`: the input
 and first argument form a framed pair, followed by the unframed second argument. -/
 abbrev encCapturedComparison {α γ : Type} (encIn : γ ↪ List Bool) (encA : α ↪ List Bool) :
     ((γ × α) × α) ↪ List Bool :=
-  encPair (encPair encIn encA) encA
+  encProd (encProd encIn encA) encA
 
 namespace ComputableInPolyTime
 
@@ -48,10 +48,10 @@ theorem orderedInsertWithInput {list : γ → List α} {value : γ → α}
       encIn (encList encA) := by
   have htest : ComputableInPolyTime
       (fun p : γ × α => decide (¬ r p.1 (value p.1) p.2))
-      (encPair encIn encA) encBool := by
+      (encProd encIn encA) encBool := by
     have hcmp : ComputableInPolyTime
         (fun p : γ × α => decide (r p.1 (value p.1) p.2))
-        (encPair encIn encA) encBool :=
+        (encProd encIn encA) encBool :=
       hrel.comp (g := fun p : γ × α => ((p.1, value p.1), p.2)) (by fun_prop)
     simpa only [_root_.decide_not, Function.comp_def] using bool_not.comp hcmp
   simpa only [List.orderedInsert_eq_take_drop] using
@@ -69,7 +69,7 @@ theorem insertionSortWithInput {list : γ → List α}
     fun_prop
   have hstep : ComputableInPolyTime
       (fun p : (γ × List α) × α => p.1.2.orderedInsert (r p.1.1) p.2)
-      (encPair (encPair encIn (encList encA)) encA) (encList encA) := by
+      (encProd (encProd encIn (encList encA)) encA) (encList encA) := by
     apply orderedInsertWithInput (by fun_prop) (by fun_prop)
     exact hrel.comp
       (g := fun p : (((γ × List α) × α) × α) × α => ((p.1.1.1.1, p.1.2), p.2))
@@ -89,11 +89,11 @@ theorem insertionSortWithInput {list : γ → List α}
     simpa only [heq, List.foldr_eq_foldl_reverse] using hfold
   · have hsize := SizedListEncoding.length_elem_le (encA := encA) (encL := encList encA)
       (list x) value (by simpa using hvalue)
-    have hlength := (List.Perm.flatMap_right (Turing.MultiTapeTM.frame ∘ encA)
+    have hlength := (List.Perm.flatMap_right (Cslib.Encoding.delimit ∘ encA)
       (List.perm_orderedInsert (r x) value state)).length_eq
     change (encList encA (state.orderedInsert (r x) value)).length =
       (encList encA (value :: state)).length at hlength
-    simp only [encList_cons, List.length_append, length_frame] at hlength
+    simp only [encList_cons, List.length_append, length_delimit] at hlength
     omega
 
 /-- The exact stable merge-sort output has a uniform native polynomial-time certificate when

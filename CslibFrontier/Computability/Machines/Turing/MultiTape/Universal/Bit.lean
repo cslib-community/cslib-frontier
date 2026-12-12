@@ -29,4 +29,10 @@ namespace Turing.MultiTapeTM.Universal
 @[expose] public def eBit : Bool ↪ ℕ :=
   ⟨Bool.toNat, fun a b h => by cases a <;> cases b <;> simp_all⟩
 
+/-- A blank input or a bit contributes at most one to the numeric symbol bound. -/
+public theorem getD_map_eBit_le (b : Option Bool) : (b.map eBit).getD 0 ≤ 1 := by
+  rcases b with _ | b
+  · exact Nat.zero_le _
+  · cases b <;> decide
+
 end Turing.MultiTapeTM.Universal

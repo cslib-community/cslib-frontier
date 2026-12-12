@@ -5,30 +5,15 @@ Authors: Matthew Doty
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Probability.MoserTardos.Coupling
+import CslibFrontier.Probability.MoserTardos.TotalVariation
+import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Probability.Product
+import Mathlib.Analysis.Complex.ExponentialBounds
 
-/-! Coupled Moser–Tardos runs.
-
-* A concrete run of a non-anticipating rule on one coin. The event "the coin shows `true`" is
-  resampled until the table gives `false`. On the table `true, true, false, …` the run reads
-  three samples and stops after two resamplings, which `decide` computes.
-* Two tables that differ only at an entry the run never reads give the same log
-  (`run_eq_of_agree`).
-* With no perturbation (`P = Q`), correlated sampling makes the two runs never diverge
-  (`correlated_diverge_le`), and they output the same good assignment
-  (`correlated_not_agreeGood_le`).
-* The symmetric weight bound for `d = 0`.
-* On a table where the coin always shows `true`, the run never stops, so the termination of the
-  second run needs the local-lemma hypothesis for its own distributions
-  (`coupledTable_ae_terminate`).
-* The divergence and output bounds need the local-lemma hypothesis for the first run. If both
-  runs sample a coin that always shows `true`, the runs never diverge, so the bound of
-  `correlated_not_agreeGood_le` is `0`. But neither run stops, so the runs fail to output a
-  common good assignment with probability `1`. If the first coin always shows `true` and the
-  coupling makes the second show `false` with probability `1 / 8`, the bound of
-  `coupledTable_diverge_le_two_mul` is `1 / 4`, but the runs diverge almost surely. -/
+/-! # Moser–Tardos coupling and total-variation tests -/
 
 set_option linter.privateModule false
 
@@ -233,3 +218,73 @@ example {p : ℝ} (hp : Real.exp 1 * p * (0 + 1) ≤ 1) : p ≤ 1 / 2 := by
   simpa using le_weight_of_exp_mul_le 0 (by simpa using hp)
 
 end CslibFrontierTests.MoserTardosCoupling
+
+namespace CslibFrontierTests.MoserTardosTotalVariation
+
+open Cslib.Probability.MoserTardos MeasureTheory
+open Cslib.Probability.PMF (coin coin_apply_toReal)
+open scoped Cslib.Probability.PMF
+
+/-- The single event reads the single variable. -/
+def vbl : Unit → Finset Unit := fun _ => {()}
+
+/-- Resample while the coin shows `true`. -/
+def r : List Unit → (Unit → Bool) → Option Unit :=
+  fun _ a => if a () then some () else none
+
+/-- The table `true, true, false, false, …`. -/
+def T₀ : ∀ _ : Unit × ℕ, Bool := fun p => decide (p.2 < 2)
+
+/-- The run on `T₀` stops after two resamplings, at the coin showing `false`. -/
+example : output vbl r T₀ = some fun _ => false :=
+  output_eq_some_iff.2 ⟨2, by decide, by funext u; cases u; decide⟩
+
+/-- On the all-`true` table the run never stops. -/
+example : output vbl r (fun _ : Unit × ℕ => true) = none :=
+  output_eq_none_iff.2 fun n => by simp [historyRule, r, current_apply]
+
+/-- The output law never gives the assignment in which the coin shows `true`. -/
+example (P : Unit → PMF Bool) : outputLaw vbl r P (some fun _ => true) = 0 :=
+  outputLaw_some_eq_zero vbl r (A := fun _ => {a | a () = true})
+    (fun _ a h _ ha => by simp_all [r]) P (i := ()) rfl
+
+/-- The event "the coin shows `true`". -/
+def A : Unit → Set (Unit → Bool) := fun _ => {a | a () = true}
+
+/-- Under the coin of bias `q`, the event has probability `q`. -/
+theorem real_A (q : unitInterval) :
+    (Measure.pi fun _ : Unit => (coin q).toMeasure).real (A ()) = q := by
+  rw [← Cslib.Probability.PMF.toMeasure_pi, measureReal_def,
+    PMF.toMeasure_apply_eq_toOuterMeasure,
+    show A () = {fun _ => true} from Set.ext fun a => ⟨fun h => funext fun u => by
+      cases u; exact h, fun h => by rw [Set.mem_singleton_iff.1 h]; rfl⟩,
+    PMF.toOuterMeasure_apply_singleton, Cslib.Probability.PMF.pi_apply, Fintype.prod_unique,
+    coin_apply_toReal]
+  rfl
+
+/-- **A perturbed coin.** Resampling while the coin shows `true`, with the coin of bias `1 / 4`
+(which satisfies `e p (d + 1) ≤ 1` with `d = 0`) perturbed to the coin of bias `1 / 2`, the output
+laws are at statistical distance at most `2 · 1 / 4 = 1 / 2`. -/
+example : dist (outputLaw vbl r fun _ => coin ⟨1 / 4, by norm_num, by norm_num⟩)
+    (outputLaw vbl r fun _ => coin ⟨1 / 2, by norm_num, by norm_num⟩) ≤ 1 / 2 := by
+  have hp : Real.exp 1 * (1 / 4) * ((0 : ℕ) + 1) ≤ 1 := by
+    have := Real.exp_one_lt_d9
+    push_cast
+    linarith
+  have hd : dist (coin ⟨1 / 4, by norm_num, by norm_num⟩)
+      (coin ⟨1 / 2, by norm_num, by norm_num⟩) = 1 / 4 := by
+    rw [Cslib.Probability.PMF.dist_eq, Fintype.sum_bool, coin_apply_toReal, coin_apply_toReal,
+      coin_apply_toReal, coin_apply_toReal]
+    norm_num [abs_of_nonneg, abs_of_nonpos]
+  have h := dist_outputLaw_le_two_mul vbl r (fun _ => coin ⟨1 / 4, by norm_num, by norm_num⟩)
+    (fun _ => coin ⟨1 / 2, by norm_num, by norm_num⟩) A
+    (fun _ a b h => by
+      have : a () = b () := h () (by simp [vbl])
+      simp [A, this])
+    (fun _ => ∅) (fun i j hji => absurd (Subsingleton.elim j i) hji) (d := 0) (fun _ => le_rfl)
+    (p := 1 / 4) (fun _ => (real_A ⟨1 / 4, by norm_num, by norm_num⟩).le) hp
+    (fun w a i h => by simpa [r, A] using h)
+  rw [Fintype.sum_unique, hd] at h
+  linarith
+
+end CslibFrontierTests.MoserTardosTotalVariation

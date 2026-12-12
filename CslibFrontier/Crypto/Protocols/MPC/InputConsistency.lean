@@ -12,9 +12,11 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
 
@@ -123,6 +125,7 @@ vulnerabilities in unauthenticated two-party additive secret sharing over a prim
   `δ = 1` and exact input recovery when `q > 2` is prime.
 * `Cslib.Crypto.Protocols.MPC.InputConsistency.advantage_naiveBitCheckIdealLRGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.advantage_naiveBitCheckRealLRGame_shiftOne`,
+  `Cslib.Crypto.Protocols.MPC.InputConsistency.eval_naiveBitCheckRealGuessGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_naiveBitCheckRealGuessGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_naiveBitCheckIdealGuessGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.advantage_naiveBitCheckGuessGame`: exact
@@ -135,6 +138,7 @@ vulnerabilities in unauthenticated two-party additive secret sharing over a prim
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecLinearCombCheckGame_honest`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecLinearCombCheckGame_eq`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.batchMacCheckPasses_tamperParty_iff`,
+  `Cslib.Crypto.Protocols.MPC.InputConsistency.eval_vecBatchMacCheckGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecBatchMacCheckGame_honest`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecBatchMacCheckGame_le`: completeness
   (`1`) and soundness (`1 / q` and `2 / q`) for `k`-element input vectors.
@@ -271,9 +275,7 @@ theorem isValidFor_of_mem_support_sampleAdditiveShare2 {q : ℕ} [NeZero q] {x :
     {s : AdditiveShare2 (ZMod q)}
     (hs : s ∈ (ProbComp.eval (sampleAdditiveShare2 q x)).support) :
     s.IsValidFor x := by
-  simp only [sampleAdditiveShare2, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    PMF.mem_support_map_iff] at hs
-  rcases hs with ⟨x0, _, rfl⟩
+  supp_cases hs [sampleAdditiveShare2]
   simp [AdditiveShare2.IsValidFor, AdditiveShare2.reconstruct]
 
 /-- Real-world experiment for secret bit `b : Bool` (`x = if b then 1 else 0`): `P₀` samples a
@@ -374,6 +376,15 @@ noncomputable def naiveBitCheckRealGuessGame (q : ℕ) [NeZero q] : ProbComp Boo
   let z ← naiveBitCheckRealExp q 1 b
   return decide (shiftOneDistinguisher z = b)
 
+/-- Explicit `PMF.bind` evaluation form of `naiveBitCheckRealGuessGame`. -/
+theorem eval_naiveBitCheckRealGuessGame (q : ℕ) [NeZero q] :
+    ProbComp.eval (naiveBitCheckRealGuessGame q) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (ProbComp.eval (naiveBitCheckRealExp q 1 b)).bind fun z =>
+          PMF.pure (decide (shiftOneDistinguisher z = b)) := by
+  simp only [naiveBitCheckRealGuessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure]
+
 /-- Hidden-bit recovery game in the ideal world: samples a uniform secret bit `b ← $ᵗ Bool`,
 runs the ideal bit-check circuit, and checks whether an arbitrary randomized observer
 `A : ZMod q → ProbComp Bool` outputs `b`. -/
@@ -413,19 +424,17 @@ theorem probability_naiveBitCheckIdealGuessGame (q : ℕ) (A : ZMod q → ProbCo
       (ProbComp.eval (naiveBitCheckIdealGuessGame q A)) true = (2 : ℝ≥0∞)⁻¹ := by
     simp only [naiveBitCheckIdealGuessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
       eval_naiveBitCheckIdealExp, ProbComp.eval_pure, PMF.pure_bind]
-    rw [PMF.bind_comm, PMF.bind_apply, tsum_bool]
+    rw [PMF.bind_comm, Probability.PMF.bind_bool_apply]
     have hsum :
         ((ProbComp.eval (A 0)) true + (ProbComp.eval (A 0)) false) = 1 := by
       rw [add_comm, ← tsum_bool]
       exact (ProbComp.eval (A 0)).tsum_coe
     have hguess : ∀ c : Bool,
         ((PMF.uniformOfFintype Bool).bind fun a => PMF.pure (decide (c = a))) true =
-          (2 : ℝ≥0∞)⁻¹ := by
-      intro c
-      rw [PMF.bind_apply, tsum_bool]
-      cases c <;> simp [PMF.uniformOfFintype_apply]
-    rw [hguess false, hguess true, ← add_mul, add_comm ((ProbComp.eval (A 0)) false),
-      hsum, one_mul]
+          (2 : ℝ≥0∞)⁻¹ := fun c => by
+      rw [Probability.PMF.uniformOfFintype_bool_bind_apply]
+      cases c <;> simp
+    rw [hguess false, hguess true, ← add_mul, hsum, one_mul]
   rw [heval, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
 /-- In the uniform-bit guessing game, the `δ = 1` attack outperforms every ideal-world observer
@@ -558,9 +567,7 @@ theorem isValidFor_of_mem_support_sampleLinearCombAuthVec2 {q k : ℕ} [NeZero q
     {r x : Fin k → ZMod q} {v : LinearCombAuthVec2 (ZMod q) k}
     (hv : v ∈ (ProbComp.eval (sampleLinearCombAuthVec2 q k r x)).support) :
     v.IsValidFor r := by
-  simp only [sampleLinearCombAuthVec2, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-  rcases hv with ⟨x0, _, tag, htag, rfl⟩
+  supp_cases hv [sampleLinearCombAuthVec2] with ⟨x0, tag, htag, rfl⟩
   have htag_valid := isValidFor_of_mem_support_sampleAdditiveShare2 htag
   dsimp only [LinearCombAuthVec2.IsValidFor, LinearCombAuthVec2.macTag,
     LinearCombAuthVec2.secretVec]
@@ -636,13 +643,8 @@ theorem eval_vecLinearCombCheckGame_eq {q k : ℕ} [Fact (Nat.Prime q)]
             exact decide_eq_decide.mpr
               (LinearCombAuthVec2.tamper1_isValidFor_iff hval δ δ_t)
       _ = PMF.pure (decide (∑ j : Fin k, r j * δ j = δ_t)) := PMF.map_const _ _
-  rw [heval, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hpre :
-      ((fun r : Fin k → ZMod q => decide (∑ j : Fin k, r j * δ j = δ_t)) ⁻¹' {true}) =
-      {r : Fin k → ZMod q | ∑ j : Fin k, r j * δ j = δ_t} := by
-    ext r
-    simp
-  rw [hpre, toOuterMeasure_uniform_linearComb_eq hj₀ δ_t, ZMod.card, one_div]
+  rw [heval, Probability.PMF.map_decide_apply_true,
+    toOuterMeasure_uniform_linearComb_eq hj₀ δ_t, ZMod.card, one_div]
 
 /-- Real-valued exact `1 / q` soundness for `vecLinearCombCheckGame` when `δ ≠ 0`. -/
 theorem probability_vecLinearCombCheckGame_eq {q k : ℕ} [Fact (Nat.Prime q)]
@@ -675,13 +677,10 @@ theorem batchMacCheckPasses_tamperParty_iff {p n k : ℕ} {alpha : ZMod p}
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun j _ => by rw [hs j]; ring
   have htag : ∑ j : Fin k, r j * ((s j).macSum + δ_t j) =
-      ∑ j : Fin k, r j * (s j).macSum + ∑ j : Fin k, r j * δ_t j := by
-    simp only [mul_add, Finset.sum_add_distrib]
+      ∑ j : Fin k, r j * (s j).macSum + ∑ j : Fin k, r j * δ_t j := by sum_ring
   have hval : alpha * ∑ j : Fin k, r j * ((s j).secret + δ_x j + (s j).delta) =
       alpha * ∑ j : Fin k, r j * ((s j).secret + (s j).delta) +
-        alpha * ∑ j : Fin k, r j * δ_x j := by
-    rw [← mul_add, ← Finset.sum_add_distrib]
-    exact congrArg _ (Finset.sum_congr rfl fun j _ => by ring)
+        alpha * ∑ j : Fin k, r j * δ_x j := by sum_ring
   simp only [batchMacCheckPasses, SPDZ.AuthShare.macSum_tamperParty,
     SPDZ.AuthShare.secret_tamperParty, SPDZ.AuthShare.delta_tamperParty]
   rw [htag, hval, hsum]
@@ -703,7 +702,7 @@ noncomputable def vecBatchMacCheckGame (q k : ℕ) [NeZero q]
 /-- `vecBatchMacCheckGame` has the output distribution of the standalone `MACCheck`
 cheating-equation game `SPDZ.macCheckSoundnessGame` with opening errors `δ_x` and residual shift
 `r ↦ ∑ j, r j * δ_t j`. -/
-private theorem eval_vecBatchMacCheckGame (q k : ℕ) [NeZero q] (x δ_x δ_t : Fin k → ZMod q) :
+theorem eval_vecBatchMacCheckGame (q k : ℕ) [NeZero q] (x δ_x δ_t : Fin k → ZMod q) :
     ProbComp.eval (vecBatchMacCheckGame q k x δ_x δ_t) =
       ProbComp.eval (SPDZ.macCheckSoundnessGame q k δ_x fun r => ∑ j : Fin k, r j * δ_t j) := by
   simp only [vecBatchMacCheckGame, SPDZ.macCheckSoundnessGame, ProbComp.eval_bind,

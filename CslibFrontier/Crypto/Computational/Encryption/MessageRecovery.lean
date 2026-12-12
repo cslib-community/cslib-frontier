@@ -105,7 +105,7 @@ Game 2.2, p. 18). -/
 @[expose] noncomputable def messageRecoveryAdvantage (E : Cipher K M C)
     [Fintype M] [Nonempty M] [DecidableEq M]
     (sampleKey : ProbComp K) (A : C → ProbComp M) : ℝ≥0 :=
-  nndist (Game.succProbability (ProbComp.eval (messageRecoveryExperiment E sampleKey A)))
+  nnDist (Game.succProbability (ProbComp.eval (messageRecoveryExperiment E sampleKey A)))
     ((Fintype.card M : ℝ≥0)⁻¹)
 
 /-- Explicit semantic-security reduction `B` from a message-recovery adversary `A` given a
@@ -174,7 +174,7 @@ theorem messageRecoveryAdvantage_eq_advantage_messageRecoveryReduction (E : Ciph
           (messageRecoveryReduction (ProbComp.uniform M) A) false)
         (E.oneTimeExperiment sampleKey valid
           (messageRecoveryReduction (ProbComp.uniform M) A) true) := by
-  rw [messageRecoveryAdvantage, Experiment.advantage, Game.advantage, nndist_comm,
+  rw [messageRecoveryAdvantage, Experiment.advantage, Game.advantage, nnDist_comm,
     eval_oneTimeExperiment_messageRecoveryReduction_true E sampleKey hvalid A,
     succProbability_oneTimeExperiment_messageRecoveryReduction_false E sampleKey hvalid A]
 
@@ -198,7 +198,7 @@ keys ([BonehShoup2023], Attack Game 2.2, p. 18). -/
 @[expose] noncomputable def messageRecoveryWordAdvantage (msgLen keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool))
     (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : ℝ≥0 :=
-  nndist (Game.succProbability
+  nnDist (Game.succProbability
     (ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym A n)))
     ((2 ^ msgLen n : ℝ≥0)⁻¹)
 
@@ -216,7 +216,7 @@ polynomial-time computable and `A` is uniform strict PPT on framed `(n, ct)` inp
 theorem isPPT_messageRecoveryWordToDEMAdversary {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct)) :
+    (hA : IsPPTOn (encProd encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct)) :
     AdversaryOf.IsPPT encBits (messageRecoveryWordToDEMAdversary msgLen A) := by
   refine ⟨?_, ?_⟩
   · dsimp only [messageRecoveryWordToDEMAdversary, messageRecoveryReduction]
@@ -306,7 +306,7 @@ theorem DEMOneTimeKeyINDCPAOn.negligible_messageRecoveryWordAdvantage {msgLen ke
       (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n) encBits keyLen encryptSym)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct))
+    (hA : IsPPTOn (encProd encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct))
     (hA_len : ∀ n ct mHat, mHat ∈ (ProbComp.eval (A n ct)).support → mHat.length = msgLen n) :
     Negligible (messageRecoveryWordAdvantage msgLen keyLen encryptSym A) :=
   (hsec _ (isPPT_messageRecoveryWordToDEMAdversary hmsgLen hA)).congr fun n =>

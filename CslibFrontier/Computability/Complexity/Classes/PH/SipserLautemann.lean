@@ -341,8 +341,8 @@ def verifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool 
 `verifier enc p V`. -/
 @[fun_prop]
 theorem verifier_polyTime {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (verifier enc p V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (verifier enc p V) (encProd enc encBits) encBool := by
   unfold verifier shiftAccepts trialSeed shifts runs halfRuns
   exact ComputableInPolyTime.anyWithInput (encA := encUnary) (by fun_prop)
     (ComputableInPolyTime.unary_lt' (by fun_prop)

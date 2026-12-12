@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -143,7 +143,8 @@ end PRF
 /-- The reduction's answer to one request of a label distinguisher run at parameter `m - 1`: an
 `(m - 1)`-bit tweak `t` is answered by the first `m` bits of the reply to `0 ‖ t` followed by the
 first bit of the reply to `1 ‖ t`; any other request by the empty word, without a query. -/
-private def labelHandler (m : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+private def labelHandler (m : ℕ) (request : Unit × List Bool) : FunctionOracleComp Unit
+    (List Bool) :=
   if request.2.length + 1 = m then do
     let value ← List.take m <$> ProbOracleComp.query ((), false :: request.2)
     (value ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), true :: request.2))
@@ -158,42 +159,14 @@ def labelReduction (W : OracleDistinguisher) : OracleDistinguisher :=
 
 /-! ### Efficiency -/
 
-/-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
-request. -/
-private theorem isOraclePPTOn_labelHandler :
-    IsOraclePPTOn (encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)) encBits
-      (fun pair : (ℕ × List Bool) × (Unit × List Bool) => labelHandler pair.1.1 pair.2) := by
-  unfold labelHandler
-  fun_prop
-
-/-- Every answer of the handler has at most `m + 1` bits. -/
-private theorem length_le_of_mem_support_labelHandler {m : ℕ} {request : Unit × List Bool}
-    {reply : List Bool} (hreply : reply ∈ OracleComp.support (labelHandler m request)) :
-    reply.length ≤ m + 1 := by
-  unfold labelHandler at hreply
-  split at hreply
-  · obtain ⟨value, hvalue, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-    obtain ⟨value, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
-    obtain ⟨colour, hcolour, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    obtain ⟨colour, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hcolour
-    simp only [List.length_append, List.length_take]
-    omega
-  · simp [OracleComp.eq_of_mem_supportWith_pure hreply]
-
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/
 theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT encBool W) :
-    IsOraclePPT encBool (labelReduction W) := by
-  change IsOraclePPTOn (encPair encUnary encBits) encBool
-    (fun caller : ℕ × List Bool =>
-      ProbOracleComp.simulate (labelHandler caller.1) (W (caller.1 - 1) []))
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact (IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+    IsOraclePPT encBool (labelReduction W) :=
+  (hW.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
     (handler := fun caller : ℕ × List Bool => labelHandler caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1 - 1, ([] : List Bool)))
-    (resources := fun caller _ => caller.1 + 1)
-    hW (by fun_prop) isOraclePPTOn_labelHandler (by fun_prop)
-    fun _ _ _ hreply => length_le_of_mem_support_labelHandler hreply)
+    (by realize_ppt) (by realize_ppt [labelHandler])).isOraclePPT
 
 /-! ### Security -/
 
@@ -206,7 +179,7 @@ private theorem run_adapt_labelReduction (W : OracleDistinguisher) (n : ℕ)
         (fun x => pure (f x)) =
       (ProbOracleComp.simulate PRF.labelQuery ((labelCodec n).adapt (W n []))).run
         (fun x => pure (f x)) := by
-  simp only [labelReduction, OracleCodec.run_adapt, wordOracle_bitString,
+  simp only [labelReduction, OracleCodec.run_adapt, functionOracle_bitString,
     ProbOracleComp.run_simulate, PRF.run_labelQuery, Nat.add_sub_cancel]
   congr 1
   funext ⟨⟨⟩, word⟩
@@ -221,9 +194,9 @@ private theorem run_adapt_labelReduction (W : OracleDistinguisher) (n : ℕ)
     simp only [labelHandler, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map,
       ProbOracleComp.run_query, hvalue, map_pure, pure_bind, List.take_of_length_le
         (List.length_ofFn (f := f (Fin.cons false (BitString.ofList n word)))).le,
-      labelCodec, OracleCodec.wordOracle, OracleCodec.bitString, hword, PRF.label]
+      labelCodec, OracleCodec.functionOracle, OracleCodec.bitString, hword, PRF.label]
     simp [List.ofFn_succ]
-  · simp [labelHandler, labelCodec, OracleCodec.wordOracle, OracleCodec.bitString, hword]
+  · simp [labelHandler, labelCodec, OracleCodec.functionOracle, OracleCodec.bitString, hword]
 
 /-- **The reduction's advantage is the label advantage.** For a length-preserving family, the word
 PRF advantage of `labelReduction W` at parameter `n + 1` is the finite PRF advantage of the label

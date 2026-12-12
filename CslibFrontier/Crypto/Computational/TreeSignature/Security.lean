@@ -13,9 +13,10 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.ForgerEfficiency
 public import CslibFrontier.Crypto.Computational.TreeSignature.IdealToLazy
 public import CslibFrontier.Crypto.Computational.TreeSignature.LazyToIndexed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.MerkleSignature.Security
 import CslibFrontier.Crypto.Computational.OneWayToPRF
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -130,7 +131,7 @@ theorem succProbability_treeIdealGame_le (S : IndexedSignatureScheme) (T : S.See
       ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
     (adversary : Forger)
     (hq : ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (adversary n (encPair encUnary encBits (n, root.1))).IsQueryBounded Q) :
+      (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded Q) :
     Game.succProbability (ProbComp.eval (treeIdealGame S T depth N adversary n)) ≤
       dyadicSize (slotBound n) * Game.succProbability
         (ProbComp.eval
@@ -155,7 +156,7 @@ theorem succProbability_eufCmaGame_scheme_le (S : IndexedSignatureScheme) (T : S
     (depth N inv slotBound sigCap : ℕ → ℕ)
     (hcoins : ComputableInPolyTime
       (fun ((k, input, length) : List Bool × List Bool × ℕ) => prfCoins family k input length)
-      (encPair encBits (encPair encBits encUnary)) encBits)
+      (encProd encBits (encProd encBits encUnary)) encBits)
     (hN : ComputableInPolyTime N encUnary encUnary)
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcap : ∀ n, 2 ≤ S.capacity n) (hdepth_pos : ∀ n, 1 ≤ depth n)
@@ -169,7 +170,7 @@ theorem succProbability_eufCmaGame_scheme_le (S : IndexedSignatureScheme) (T : S
       ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
     (adversary : Forger)
     (hq : ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (adversary n (encPair encUnary encBits (n, root.1))).IsQueryBounded Q) :
+      (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded Q) :
     Game.succProbability (ProbComp.eval
         ((scheme S T (prfCoins family) N depth hcoins hN hdepth hcap hdepth_pos).eufCmaGame
           adversary n)) ≤
@@ -222,9 +223,8 @@ theorem eufCMA_scheme_of_prf_of_inv (S : IndexedSignatureScheme) (hS : S.Indexed
   simp only [eufCmaGame_scheme]
   obtain ⟨εPrf, hεPrfNeg, hprfLe⟩ :=
     exists_negligible_treeGame_le S T depth N hF hdepth hN hNge hinvPoly hinv hA
-  obtain ⟨cq, dq, hqb⟩ := hA.query_bounds
-  let Q (n : ℕ) : ℕ := cq * (3 * n + ck * (n + 1) ^ dk + 3) ^ dq
-  have hQPoly : ComputableInPolyTime Q encUnary encUnary := by dsimp only [Q]; fun_prop
+  obtain ⟨Q, hQPoly, -, hqb⟩ := hA.on.exists_computable_queryBound Prod.fst
+    (maxLen := fun n => 4 * n + 2 + ck * (n + 1) ^ dk) (by fun_prop)
   let slotBound (n : ℕ) : ℕ := Q n * depth n
   have hslotPoly := hQPoly.unary_mul' hdepth
   have hForgerPPT := isOraclePPT_indexedForger S hdepth hslotPoly hsigCapPoly hA
@@ -236,14 +236,13 @@ theorem eufCMA_scheme_of_prf_of_inv (S : IndexedSignatureScheme) (hS : S.Indexed
           (S.indexedEufCmaGame (indexedForger S depth slotBound sigCap adversary) n)) +
       (Q n ^ 2 : ℝ≥0) / 2 ^ (depth n + 1) + εPrf n := by
     have hqBound : ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-        (adversary n (encPair encUnary encBits (n, root.1))).IsQueryBounded (Q n) := by
+        (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded (Q n) := by
       intro root hroot
       have hrk : root.1.length ≤ ck * (n + 1) ^ dk := by
         simpa only [encBits_apply] using
-          (length_le_encPair_left encBits encBits root).trans (hkgLen n root hroot)
-      have hpkLen : (encPair encUnary encBits (n, root.1)).length = 2 * n + 1 + root.1.length := by
-        simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
-      exact (hqb n _).1.mono (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
+          (length_le_encProd_left encBits encBits root).trans (hkgLen n root hroot)
+      refine (hqb (n, encProd encUnary encBits (n, root.1)) ?_).1
+      enc_len
     exact (hprfLe n).trans (add_le_add (succProbability_treeIdealGame_le S T depth N slotBound
       sigCap (hcap n) (hdepth_pos n) (hwidth n) (hkgBudget n) (hsgBudget n) le_rfl (hsigCap n)
       adversary hqBound) le_rfl)
@@ -309,8 +308,7 @@ theorem _root_.Cslib.Crypto.IndexedSignatureScheme.IndexedEUFCMA.exists_eufCMA_o
   have hdepth : ComputableInPolyTime depth encUnary encUnary :=
     (ComputableInPolyTime.id' (encIn := encUnary)).unary_add' (.const 1)
   have hdepth_pos : ∀ n, 1 ≤ depth n := fun _ => Nat.le_add_left 1 _
-  have hdepthNeg : Negligible (fun n => (1 : ℝ≥0) / 2 ^ depth n) :=
-    negligible_inv_two_pow_of_le fun n => Nat.le_succ n
+  have hdepthNeg : Negligible (fun n => (1 : ℝ≥0) / 2 ^ depth n) := by negligible
   obtain ⟨budget, hbudget, hwidth, hkgB, hsgB⟩ := exists_treeCoinBudget S T hdepth
   exact ⟨scheme S T (prfCoins family) (coinParam budget) depth
       (computableInPolyTime_prfCoins hF.polyTime)

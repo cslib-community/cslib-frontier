@@ -91,7 +91,7 @@ theorem length_configurationJustesenSourceContext_le_log {k : ℕ} {State : Type
   have hs := (length_encNat_mono source.isLt.le).trans (hB w)
   have ht := (length_encNat_mono target.isLt.le).trans (hB w)
   simp only [encJustesenSourceContext_apply, encJustesenSourceContextFields,
-    length_encPair, Nat.add_mul, Nat.mul_assoc]
+    length_encProd, Nat.add_mul, Nat.mul_assoc]
   omega
 
 /-- Read the subdivision size from the existing adjacency context encoding. -/

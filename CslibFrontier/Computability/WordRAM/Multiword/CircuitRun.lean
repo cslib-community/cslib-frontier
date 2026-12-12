@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 
 /-!
@@ -19,7 +20,6 @@ basis. It tracks the encoded prefix, instruction count, and preservation of memo
 ## Main definitions
 
 * `Circuit.prefix`: completed node values, with future entries zeroed.
-* `Circuit.nop`: one-instruction no-op terminator.
 * `Circuit.run`: sequential composition of a supplied node compiler.
 
 ## Main results
@@ -32,14 +32,14 @@ basis. It tracks the encoded prefix, instruction count, and preservation of memo
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Circuit
 
 variable {n : ℕ}
 
 /-- Values of completed nodes, with future entries zeroed. -/
-def «prefix» (v : Fin n → ℕ) (k : ℕ) : Fin n → ℕ :=
+@[expose] def «prefix» (v : Fin n → ℕ) (k : ℕ) : Fin n → ℕ :=
   fun j => if j.val < k then v j else 0
 
 /-- Completing the next node extends the encoded prefix by one entry. -/
@@ -73,7 +73,7 @@ theorem admissible_congr {w : ℕ} {d : Fin n} {op : Operation n} {v u : Fin n �
 end Operation
 
 /-- A one-instruction terminator that copies a workspace register to itself. -/
-def nop : Code .standard (Bank.capacity n + 4) :=
+private def nop : Code .standard (Bank.capacity n + 4) :=
   .op (.copy Workspace.carry Workspace.carry)
 
 /-- Execute up to `fuel` consecutive nodes, stopping at the end of the graph. -/
@@ -92,9 +92,11 @@ theorem size_run (emit : Fin n → Operation n → Code .standard (Bank.capacity
   | zero => simp [run, nop, Code.size]
   | succ fuel ih =>
     by_cases hk : k < n
-    · have := hsize ⟨k, hk⟩ (ops ⟨k, hk⟩)
-      have := ih (k + 1)
-      simp only [run, dite_eq_left hk, Code.size]; omega
+    · have hnode := hsize ⟨k, hk⟩ (ops ⟨k, hk⟩)
+      have hrest := ih (k + 1)
+      simp only [Code.size] at hnode hrest
+      simp only [run, dite_eq_left hk, Program.Code.size]
+      omega
     · simp [run, hk, nop, Code.size]
 
 /-- Sequential composition of checked node executions reconstructs the prescribed graph

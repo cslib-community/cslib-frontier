@@ -202,9 +202,9 @@ example :
     ratSolve_computableInPolyTime⟩
 
 example :
-    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 + p.2) (encPair encRat encRat) encRat ∧
-      ComputableInPolyTime (fun p : ℚ × ℚ => p.1 * p.2) (encPair encRat encRat) encRat ∧
-      ComputableInPolyTime (fun p : ℚ × ℚ => p.1 / p.2) (encPair encRat encRat) encRat :=
+    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 + p.2) (encProd encRat encRat) encRat ∧
+      ComputableInPolyTime (fun p : ℚ × ℚ => p.1 * p.2) (encProd encRat encRat) encRat ∧
+      ComputableInPolyTime (fun p : ℚ × ℚ => p.1 / p.2) (encProd encRat encRat) encRat :=
   ⟨ComputableInPolyTime.rat_add, ComputableInPolyTime.rat_mul, ComputableInPolyTime.rat_div⟩
 
 public section

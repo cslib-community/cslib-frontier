@@ -287,15 +287,13 @@ theorem closeLoop_isHurwitz_of_det_ne_zero (S : LTISystem n m p) (J : Matrix m p
   rw [h0, zero_mul] at e
   exact mul_ne_zero ((isUnit_iff_isUnit_det _).1 hs).ne_zero (hL μ hre) e.symm
 
-omit [Fintype n₁] [Fintype n₂] in
-/-- `s I - A` for two systems side by side is block diagonal. -/
-private theorem smul_one_sub_blockDiag_A {m₁ m₂ p₁ p₂ : Type*} (S₁ : LTISystem n₁ m₁ p₁)
-    (S₂ : LTISystem n₂ m₂ p₂) (s : ℂ) :
-    s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) - (blockDiag S₁ S₂).A.map (algebraMap ℝ ℂ) =
-      fromBlocks (s • 1 - S₁.A.map (algebraMap ℝ ℂ)) 0 0 (s • 1 - S₂.A.map (algebraMap ℝ ℂ)) := by
-  rw [blockDiag, fromBlocks_map, ← fromBlocks_one, fromBlocks_smul, sub_eq_add_neg,
-    fromBlocks_neg, fromBlocks_add]
-  simp [sub_eq_add_neg]
+omit [Fintype n₁] [DecidableEq n₁] [Fintype n₂] [DecidableEq n₂] in
+/-- The state matrix of two systems side by side is block diagonal, a block lower-triangular
+matrix with zero coupling, so the shared resolvent identities of
+`CslibFrontier.Foundations.Analysis.ODE.TransferFunction` apply. -/
+private theorem blockDiag_A {m₁ m₂ p₁ p₂ : Type*} (S₁ : LTISystem n₁ m₁ p₁)
+    (S₂ : LTISystem n₂ m₂ p₂) : (blockDiag S₁ S₂).A = fromBlocks S₁.A 0 0 S₂.A :=
+  rfl
 
 omit [Fintype m] [Fintype p] in
 /-- `loopMatrix σ` read over `ℂ`. -/
@@ -313,7 +311,7 @@ private theorem isHurwitz_blockDiag {m₁ m₂ p₁ p₂ : Type*} {S₁ : LTISys
   have hre : 0 ≤ μ.re := not_lt.1 hre
   rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det,
     isUnit_iff_ne_zero, not_not] at hμ
-  rw [smul_one_sub_blockDiag_A, det_fromBlocks_zero₂₁] at hμ
+  rw [blockDiag_A, det_smul_one_sub_map_fromBlocks_zero₁₂] at hμ
   exact mul_ne_zero
     ((isUnit_iff_isUnit_det _).1 (isUnit_smul_one_sub_map_of_isHurwitz h₁ hre)).ne_zero
     ((isUnit_iff_isUnit_det _).1 (isUnit_smul_one_sub_map_of_isHurwitz h₂ hre)).ne_zero hμ
@@ -325,8 +323,7 @@ private theorem transferFunction_blockDiag {m₁ m₂ p₁ p₂ : Type*}
     (h₂ : IsUnit (s • (1 : Matrix n₂ n₂ ℂ) - S₂.A.map (algebraMap ℝ ℂ))) :
     (blockDiag S₁ S₂).transferFunction s =
       fromBlocks (S₁.transferFunction s) 0 0 (S₂.transferFunction s) := by
-  rw [transferFunction, smul_one_sub_blockDiag_A,
-    inv_fromBlocks_zero₂₁_of_isUnit_iff _ _ _ (iff_of_true h₁ h₂)]
+  rw [transferFunction, blockDiag_A, inv_smul_one_sub_map_fromBlocks_zero₁₂ _ _ _ _ h₁ h₂]
   simp [blockDiag, fromBlocks_map, fromBlocks_multiply, fromBlocks_add, transferFunction]
 
 /-- **The characteristic equation of the feedback loop.** Off the spectra of `A₁` and `A₂`,
@@ -342,7 +339,7 @@ theorem det_feedback (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p m) (σ
         det (1 - (σ : ℂ) • (S₂.transferFunction s * S₁.transferFunction s)) := by
   have hs : IsUnit (s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) -
       (blockDiag S₁ S₂).A.map (algebraMap ℝ ℂ)) := by
-    rw [isUnit_iff_isUnit_det, smul_one_sub_blockDiag_A, det_fromBlocks_zero₂₁]
+    rw [isUnit_iff_isUnit_det, blockDiag_A, det_smul_one_sub_map_fromBlocks_zero₁₂]
     exact ((isUnit_iff_isUnit_det _).1 h₁).mul ((isUnit_iff_isUnit_det _).1 h₂)
   have e := det_closeLoop (blockDiag S₁ S₂) (loopMatrix σ)
     ((isUnit_one_sub_loopMatrix_mul_iff S₁ S₂ σ).2 h) hs
@@ -351,13 +348,7 @@ theorem det_feedback (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p m) (σ
       fromBlocks (S₁.D.map (algebraMap ℝ ℂ)) 0 0 (S₂.D.map (algebraMap ℝ ℂ)) := by
     simp [blockDiag, fromBlocks_map]
   rw [eD, det_one_sub_loop] at e
-  have eA : det (s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) -
-      (blockDiag S₁ S₂).A.map (algebraMap ℝ ℂ)) =
-      det (s • (1 : Matrix n₁ n₁ ℂ) - S₁.A.map (algebraMap ℝ ℂ)) *
-        det (s • (1 : Matrix n₂ n₂ ℂ) - S₂.A.map (algebraMap ℝ ℂ)) := by
-    rw [smul_one_sub_blockDiag_A, det_fromBlocks_zero₂₁]
-  rw [eA] at e
-  exact e
+  rwa [blockDiag_A, det_smul_one_sub_map_fromBlocks_zero₁₂] at e
 
 /-- **Internal stability of a feedback loop from its characteristic equation.** If `A₁` and
 `A₂` are Hurwitz, the loop is well-posed and `det (1 - σ H₂(s) H₁(s)) ≠ 0` on `re s ≥ 0`, then

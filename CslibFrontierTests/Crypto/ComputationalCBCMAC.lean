@@ -8,10 +8,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
+import CslibFrontier.Crypto.Negligible.Dyadic
 
 /-!
 # Ordinary-Import Client Tests for Computational CBC-MAC and Length-Prepended CBC-MAC
@@ -40,6 +41,8 @@ public section
 namespace CslibFrontierTests.Crypto.ComputationalCBCMAC
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
+  nonemptyBlockWordValid_spec)
 open scoped NNReal
 
 /-! ### 1. Concrete Word-Level Evaluations and Model Boundaries -/
@@ -59,13 +62,26 @@ example :
     cbcMacFamily xnorFamily [true, false] [false, false, false, true] = [false, true] := by
   decide
 
--- A common full block preserves this collision between a one- and a two-block message.
+-- A suffix with a trailing partial block preserves this collision between aligned messages.
 example :
-    cbcMacWord xnorFamily 2 [true, false] ([false, false] ++ [true, true]) =
-      cbcMacWord xnorFamily 2 [true, false] ([false, false, false, true] ++ [true, true]) := by
-  rw [cbcMacWord_append_block xnorFamily (by decide) _ (by decide) (by decide),
-    cbcMacWord_append_block xnorFamily (by decide) _ (by decide) (by decide)]
-  decide
+    cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true, false]) =
+      cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true, false]) :=
+  cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide)
+
+-- Only the final block is masked. Extra mask bits are ignored.
+example : PRF.xorLastBlockWord 2 [true, false, true] [true, true, false, true] =
+    [true, true, true, true] := by decide
+
+-- The same-cap construction is secure on nonempty aligned CBC-MAC inputs.
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
+        (nonemptyBlockWordValid id (fun _ => 2)) PRF.xorLastBlockWord (cbcMacFamily F) A n))
+      (fun A n => ProbComp.eval
+        (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 2)) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) :=
+  (hF.prefixFreePRF_cbcMac (.const 2)).xorLastBlockWord_indistinguishable
+    .id' (.const 2) .id' negligible_inv_two_pow
 
 -- Empty-message (`0`-block) and 1-block evaluations of `prependLengthWord` and
 -- `lengthPrependedCbcMacFamily` at `n = 2`: `[]` prepends `0^2 = [false, false]`, while a 1-block
@@ -106,25 +122,32 @@ example :
 
 -- Subtle boundary 1: malformed (non-block-aligned or overlong or empty-for-basic-CBC) oracle
 -- queries return `[]` without invoking the keyed family or recording a MAC query.
-example : cbcBlockValid (fun _ => 2) 2 [] = false := by decide
-example : cbcBlockValid (fun _ => 2) 2 [true] = false := by decide
-example : cbcBlockValid (fun _ => 2) 2 [true, false, true, false, true, false] = false := by decide
-example : lpBlockValid (fun _ => 2) 2 [] = true := by decide
-example : lpBlockValid (fun _ => 2) 2 [true] = false := by decide
+example : nonemptyBlockWordValid id (fun _ => 2) 2 [] = false := by decide
+example : nonemptyBlockWordValid id (fun _ => 2) 2 [true] = false := by decide
+example :
+    nonemptyBlockWordValid id (fun _ => 2) 2 [true, false, true, false, true, false] =
+      false := by decide
+example : boundedBlockWordValid id (fun _ => 2) 2 [] = true := by decide
+example : boundedBlockWordValid id (fun _ => 2) 2 [true] = false := by decide
+
+example : boundedBlockWordValid id (fun _ => 2) 0 [true] = false := by decide
+example : nonemptyBlockWordValid id (fun _ => 2) 0 [] = false := by decide
+example : nonemptyBlockWordValid id (fun _ => 2) 2 [true, false] = true := by decide
 
 example :
-    macSigningOracleOn (lpBlockValid (fun _ => 2)) (lengthPrependedCbcMacFamily xnorFamily)
+    macSigningOracleOn (boundedBlockWordValid id (fun _ => 2))
+      (lengthPrependedCbcMacFamily xnorFamily)
       2 [true, false] ((), [true]) [] = pure ([], []) := by
-  simp [macSigningOracleOn, lpBlockValid]
+  simp [macSigningOracleOn, macChannelSigningOracleOn, boundedBlockWordValid, id_eq]
 
 example : cbcMacQuery (fun _ => 2) 2 ((), []) = pure [] := by
-  simp [cbcMacQuery, cbcBlockValid]
+  simp [cbcMacQuery, nonemptyBlockWordValid, boundedBlockWordValid, id_eq]
 
 example : cbcMacQuery (fun _ => 2) 2 ((), [true]) = pure [] := by
-  simp [cbcMacQuery, cbcBlockValid]
+  simp [cbcMacQuery, nonemptyBlockWordValid, boundedBlockWordValid, id_eq]
 
 example : lengthPrependedQuery (fun _ => 2) 2 ((), [true]) = pure [] := by
-  simp [lengthPrependedQuery, lpBlockValid]
+  simp [lengthPrependedQuery, boundedBlockWordValid, id_eq]
 
 -- Subtle boundary 2: [BonehShoup2023] Definition 4.5 allows repeated *identical* queries (`x = y`)
 -- in a prefix-free distinguisher (`WordPrefixFree` and `IsPrefixFreeOn` only forbid `x ≠ y` with
@@ -137,7 +160,7 @@ def repeatSameBlockAdv : OracleDistinguisher := fun n _ => do
   return tag1 == tag2
 
 theorem isPrefixFreeOn_repeatSameBlockAdv (n : ℕ) :
-    IsPrefixFreeOn (cbcBlockValid (fun _ => 2) n) n (repeatSameBlockAdv n []) := by
+    IsPrefixFreeOn (nonemptyBlockWordValid id (fun _ => 2) n) n (repeatSameBlockAdv n []) := by
   intro oracle _ _ res hres x hx _ y hy _ hxy _
   have hstep : repeatSameBlockAdv n [] =
       .liftBind (.inr ((), List.replicate n true)) (fun raw1 =>
@@ -169,12 +192,12 @@ def directReplyPrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_directReplyPrefixFreeAdv : IsOraclePPT encBool directReplyPrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take (2 * p.1) <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; polytime)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -199,13 +222,13 @@ theorem isOraclePPT_directReplyPrefixFreeAdv : IsOraclePPT encBool directReplyPr
   exact (hq1.bind_with hq2).isOraclePPT
 
 theorem isPrefixFreeOn_directReplyPrefixFreeAdv (n : ℕ) :
-    IsPrefixFreeOn (cbcBlockValid (fun _ => 3) n) n (directReplyPrefixFreeAdv n []) := by
+    IsPrefixFreeOn (nonemptyBlockWordValid id (fun _ => 3) n)
+      n (directReplyPrefixFreeAdv n []) := by
   intro oracle _ horacleLen res hres x hx hxVal y hy _ hxy hpre
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [cbcBlockValid, Nat.mul_zero, Nat.le_zero, Bool.and_eq_true, decide_eq_true_eq,
-      List.length_eq_zero_iff] at hxVal
-    rcases hxVal with ⟨⟨hpos, -⟩, rfl⟩
-    exact absurd hpos (Nat.lt_irrefl 0)
+  · obtain ⟨hpos, _, hcap⟩ := nonemptyBlockWordValid_spec.mp hxVal
+    simp only [id_eq, Nat.mul_zero] at hcap
+    exact (Nat.not_le_of_gt hpos hcap).elim
   · have hstep : directReplyPrefixFreeAdv n [] =
         .liftBind (.inr ((), List.replicate n false)) (fun raw1 =>
           let tag1 := raw1.take (2 * n)
@@ -221,10 +244,9 @@ theorem isPrefixFreeOn_directReplyPrefixFreeAdv (n : ℕ) :
     rw [hstep] at hres
     simp only [wordQueryRunDist, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hres
     obtain ⟨_, ⟨_, rfl, rfl⟩, rfl⟩ := hres
-    have hval0 : cbcBlockValid (fun _ => 3) n (List.replicate n false) = true := by
-      simp only [cbcBlockValid, List.length_replicate, hn, decide_true, Nat.mod_self,
-        beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
-      omega
+    have hval0 : nonemptyBlockWordValid id (fun _ => 3) n (List.replicate n false) = true := by
+      simp only [nonemptyBlockWordValid_spec, id_eq, List.length_replicate]
+      exact ⟨hn, dvd_refl n, by omega⟩
     have hrawLen : (oracle (List.replicate n false)).length = n := horacleLen _ hval0
     let tag1 := (oracle (List.replicate n false)).take (2 * n)
     have htagLen : tag1.length = n := by
@@ -251,14 +273,15 @@ theorem isPrefixFreeOn_directReplyPrefixFreeAdv (n : ℕ) :
       · exact hxy (hx.trans hy.symm)
 
 theorem isPrefixFreeOraclePPT_directReplyPrefixFreeAdv :
-    IsPrefixFreeOraclePPT (cbcBlockValid (fun _ => 3)) id directReplyPrefixFreeAdv :=
+    IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 3)) id directReplyPrefixFreeAdv :=
   ⟨isOraclePPT_directReplyPrefixFreeAdv, isPrefixFreeOn_directReplyPrefixFreeAdv⟩
 
 -- Against a wrong-length oracle `fun _ => []` at `n = 1`, `directReplyPrefixFreeAdv 1 []` issues
--- `[false]` then `[false, true]`, which is not prefix-free on `cbcBlockValid (fun _ => 3) 1`.
+-- `[false]` then `[false, true]`, which is not prefix-free on
+-- `nonemptyBlockWordValid id (fun _ => 3) 1`.
 example :
     ∃ res ∈ (wordQueryRunDist (fun _ => []) (directReplyPrefixFreeAdv 1 [])).support,
-      ¬ WordPrefixFree (cbcBlockValid (fun _ => 3) 1) res.2 := by
+      ¬ WordPrefixFree (nonemptyBlockWordValid id (fun _ => 3) 1) res.2 := by
   refine ⟨(false, [[false], [false, true]]), ?_, ?_⟩
   · have hstep : directReplyPrefixFreeAdv 1 [] =
         .liftBind (.inr ((), [false])) (fun raw1 =>
@@ -280,7 +303,8 @@ example :
 /-- Adaptive 2-query word distinguisher: queries the 1-block message `1^n`, inspects the first tag
 bit, and adaptively queries the 2-block message `0^n ++ 1^n` (when `true`) or `0^n ++ 0^n` (when
 `false`). At every `n ≥ 1`, the first query starts with `true` while the second starts with
-`false`, so neither is a prefix of the other; at `n = 0`, `cbcBlockValid` rejects all queries. -/
+`false`, so neither is a prefix of the other; at `n = 0`, `nonemptyBlockWordValid id` rejects all
+queries. -/
 def adaptivePrefixFreeAdv : OracleDistinguisher := fun n _ => do
   let tag1 ← List.take n <$> ProbOracleComp.query ((), List.replicate n true)
   let tag2 ← List.take n <$>
@@ -292,12 +316,12 @@ def adaptivePrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_adaptivePrefixFreeAdv : IsOraclePPT encBool adaptivePrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query ((), List.replicate p.1 true)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; fun_prop)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -343,13 +367,12 @@ private theorem head_replicate_true_ne_false {n : ℕ} (hn : 0 < n) (tail : List
   exact Bool.false_ne_true hEq.1.symm
 
 theorem isPrefixFreeOn_adaptivePrefixFreeAdv (n : ℕ) :
-    IsPrefixFreeOn (cbcBlockValid (fun _ => 2) n) n (adaptivePrefixFreeAdv n []) := by
+    IsPrefixFreeOn (nonemptyBlockWordValid id (fun _ => 2) n) n (adaptivePrefixFreeAdv n []) := by
   intro oracle _ _ res hres x hx hxVal y hy _ hxy hpre
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [cbcBlockValid, Nat.mul_zero, Nat.le_zero, Bool.and_eq_true, decide_eq_true_eq,
-      List.length_eq_zero_iff] at hxVal
-    rcases hxVal with ⟨⟨hpos, -⟩, rfl⟩
-    exact absurd hpos (Nat.lt_irrefl 0)
+  · obtain ⟨hpos, _, hcap⟩ := nonemptyBlockWordValid_spec.mp hxVal
+    simp only [id_eq, Nat.mul_zero] at hcap
+    exact (Nat.not_le_of_gt hpos hcap).elim
   · have hstep1 : adaptivePrefixFreeAdv n [] =
         .liftBind (.inr ((), List.replicate n true)) (fun raw1 =>
           .liftBind (.inr ((),
@@ -392,7 +415,7 @@ theorem isPrefixFreeOn_adaptivePrefixFreeAdv (n : ℕ) :
     · exact hxy (hx.trans hy.symm)
 
 theorem isPrefixFreeOraclePPT_adaptivePrefixFreeAdv :
-    IsPrefixFreeOraclePPT (cbcBlockValid (fun _ => 2)) id adaptivePrefixFreeAdv :=
+    IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 2)) id adaptivePrefixFreeAdv :=
   ⟨isOraclePPT_adaptivePrefixFreeAdv, isPrefixFreeOn_adaptivePrefixFreeAdv⟩
 
 -- Certified reductions preserve `IsOraclePPT` with no assumptions on constructed objects.
@@ -412,9 +435,10 @@ example {family : List Bool → List Bool → List Bool}
       (family key query).length = key.length) :
     Game.advantage
         (ProbComp.eval
-          (prfRealGameOn (cbcBlockValid (fun _ => 2)) (cbcMacFamily family)
+          (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
             adaptivePrefixFreeAdv 16))
-        (ProbComp.eval (prfIdealGameOn (cbcBlockValid (fun _ => 2)) id adaptivePrefixFreeAdv 16)) ≤
+        (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 2))
+          id adaptivePrefixFreeAdv 16)) ≤
       Game.advantage
         (ProbComp.eval
           (prfRealGame id family
@@ -436,10 +460,11 @@ example {family : List Bool → List Bool → List Bool}
       (family key query).length = key.length) :
     Game.advantage
         (ProbComp.eval
-          (prfRealGameOn (lpBlockValid (fun _ => 3)) (lengthPrependedCbcMacFamily family)
+          (prfRealGameOn (boundedBlockWordValid id (fun _ => 3))
+            (lengthPrependedCbcMacFamily family)
             adaptivePrefixFreeAdv 16))
         (ProbComp.eval
-          (prfIdealGameOn (lpBlockValid (fun _ => 3)) id adaptivePrefixFreeAdv 16)) ≤
+          (prfIdealGameOn (boundedBlockWordValid id (fun _ => 3)) id adaptivePrefixFreeAdv 16)) ≤
       Game.advantage
         (ProbComp.eval
           (prfRealGame id family
@@ -460,16 +485,16 @@ example {family : List Bool → List Bool → List Bool}
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
     Negligible (fun n => Game.advantage
       (ProbComp.eval
-        (prfRealGameOn (cbcBlockValid (fun _ => 2)) (cbcMacFamily family)
+        (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
           adaptivePrefixFreeAdv n))
       (ProbComp.eval
-        (prfIdealGameOn (cbcBlockValid (fun _ => 2)) id adaptivePrefixFreeAdv n))) ∧
+        (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 2)) id adaptivePrefixFreeAdv n))) ∧
     Negligible (fun n => Game.advantage
       (ProbComp.eval
-        (prfRealGameOn (cbcBlockValid (fun _ => 3)) (cbcMacFamily family)
+        (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 3)) (cbcMacFamily family)
           directReplyPrefixFreeAdv n))
       (ProbComp.eval
-        (prfIdealGameOn (cbcBlockValid (fun _ => 3)) id directReplyPrefixFreeAdv n))) :=
+        (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 3)) id directReplyPrefixFreeAdv n))) :=
   ⟨(hF.prefixFreePRF_cbcMac (ComputableInPolyTime.const 2)).secure
       adaptivePrefixFreeAdv isPrefixFreeOraclePPT_adaptivePrefixFreeAdv,
     (hF.prefixFreePRF_cbcMac (ComputableInPolyTime.const 3)).secure
@@ -478,13 +503,44 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
 -- Variable-length PRF, SUFCMA, and EUFCMA (via `macSufCmaOn_iff_macEufCmaOn`) security for
 -- length-prepended CBC-MAC up to `n + 1` blocks.
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
-    PseudorandomFunctionOn (lpBlockValid (fun n => n + 1)) id
+    PseudorandomFunctionOn (boundedBlockWordValid id (fun n => n + 1)) id
       (lengthPrependedCbcMacFamily family) ∧
-    MACSUFCMAOn (lpBlockValid (fun n => n + 1)) (lengthPrependedCbcMacFamily family) ∧
-    MACEUFCMAOn (lpBlockValid (fun n => n + 1)) (lengthPrependedCbcMacFamily family) := by
+    MACSUFCMAOn (boundedBlockWordValid id (fun n => n + 1)) (lengthPrependedCbcMacFamily family) ∧
+    MACEUFCMAOn (boundedBlockWordValid id (fun n => n + 1))
+      (lengthPrependedCbcMacFamily family) := by
   have hL : ComputableInPolyTime (fun n => n + 1) encUnary encUnary := by polytime
   have hsuf := hF.macSufCmaOn_lengthPrependedCbcMac hL
   exact ⟨hF.prfOn_lengthPrependedCbcMac hL, hsuf, (macSufCmaOn_iff_macEufCmaOn _ _).mp hsuf⟩
+
+-- The length prefix handles empty messages at positive width, including cap zero.
+example :
+    PRF.positiveBlockDomain id (boundedBlockWordValid id id) 0 [] = false ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 0)) 2 [] = true ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 0)) 2 [false, false] = false ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 2)) 1 [false, false] = true := by
+  decide
+
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    PseudorandomFunctionOn (PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 2))) id
+      (lengthPrependedCbcMacFamily F) ∧
+    (lengthPrependedCbcMacFamily F [false, true] []).length = 2 := by
+  have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun _ => 2 + 1) (by polytime)
+  have hcap : ∀ᶠ n in Filter.atTop, 0 < id n → 2 < 2 ^ id n :=
+    (Filter.eventually_ge_atTop 2).mono fun n hn _ =>
+      hn.trans_lt Nat.lt_two_pow_self
+  have hPRF := hBlock.precompose_prependLengthWord .id' hcap
+  exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
+
+-- A bitwise client specializes the generalized block guard to the CBC-MAC guard and
+-- checks the accepted and rejected domains through an ordinary import.
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    (lengthPrependedCbcMacFamily F [false, true] (BitString.pad10star 2 [true])).length = 2 ∧
+      PRF.boundedBitWordValid id id 0 [] = false := by
+  have hBlock : PseudorandomFunctionOn (PRF.boundedBlockWordValid id (· + 1)) id
+      (lengthPrependedCbcMacFamily F) :=
+    hF.prfOn_lengthPrependedCbcMac (by polytime)
+  have hBit := hBlock.toBitwise (maxBlocks := id) .id' .id'
+  exact ⟨hBit.length_eq [false, true] [true] (by decide), by decide⟩
 
 -- Fixed-block `MACScheme.SUFCMA` and `.eufCma` for positive block counts and for 0-block
 -- length-prepended CBC-MAC.
@@ -504,16 +560,18 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
 -- and unmodified `cbcMacFamily` fails `MACSUFCMAOn`, `MACEUFCMAOn`, and `PseudorandomFunctionOn`.
 example :
     ProbComp.eval
-      (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xnorFamily)
+      (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily)
         cbcExtensionForger 2) = PMF.pure true :=
-  eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger length_xnorFamily (by decide)
+  eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger (by decide)
+    (fun sk hsk => by rw [length_xnorFamily sk _ (by simp [hsk]), hsk])
 
 example :
-    ¬ MACSUFCMAOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
-    ¬ MACEUFCMAOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
-    ¬ PseudorandomFunctionOn (lpBlockValid (fun _ => 2)) id (cbcMacFamily xnorFamily) := by
-  have hnsuf := not_macSufCmaOn_cbcMacFamily length_xnorFamily
+    ¬ MACSUFCMAOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
+    ¬ MACEUFCMAOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
+    ¬ PseudorandomFunctionOn (nonemptyBlockWordValid id (fun _ => 2))
+      id (cbcMacFamily xnorFamily) := by
+  have hnsuf := not_macSufCmaOn_cbcMacFamily xnorFamily
   exact ⟨hnsuf, fun heuf => hnsuf ((macSufCmaOn_iff_macEufCmaOn _ _).mpr heuf),
-    not_prfOn_cbcMacFamily length_xnorFamily⟩
+    not_prfOn_cbcMacFamily xnorFamily⟩
 
 end CslibFrontierTests.Crypto.ComputationalCBCMAC

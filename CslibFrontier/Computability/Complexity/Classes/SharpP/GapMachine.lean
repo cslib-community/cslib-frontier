@@ -50,7 +50,7 @@ variable {α : Type}
 for the positive sign and `(N-f, N)` for the negative sign. Routing and buffering are charged. -/
 theorem exists_signed_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     (verifier : α × List Bool → Bool)
-    (hverify : ComputableInPolyTime verifier (encPair enc encBits) encBool) (sign : Bool) :
+    (hverify : ComputableInPolyTime verifier (encProd enc encBits) encBool) (sign : Bool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeCTM k Bool State)
       (clock : Polynomial ℕ), machine.Nonblocking ∧ ∀ a,
         machine.HaltsWithin (clock.eval (enc a).length) (Cfg.init machine.initial (enc a)) ∧
@@ -82,17 +82,8 @@ theorem exists_signed_verifier_machine (enc : α ↪ List Bool) (p : Polynomial 
     simpa using hp.length_eq
   have hreject : source.rejectCount (sourceClock.eval (enc a).length)
       (Cfg.init source.initial (enc a)) =
-      2 ^ p.eval (enc a).length - Complexity.acceptCount verifier a (p.eval (enc a).length) := by
-    rw [rejectCount, hhalt.branchCount_eq_countP (fun out => !(out == [true]))]
-    have hc := hp.countP_eq (fun out => !(out == [true]))
-    simp only [List.countP_map, Function.comp_def] at hc
-    rw [hc, BitString.countP_enumList]
-    have hn := Complexity.acceptCount_add_card_filter_eq_false
-      (V := verifier) (a := a) (n := p.eval (enc a).length)
-    simpa [encBool_apply] using (show
-      (Finset.univ.filter fun word : BitString (p.eval (enc a).length) =>
-        verifier (a, List.ofFn word) = false).card =
-      2 ^ p.eval (enc a).length - Complexity.acceptCount verifier a (p.eval (enc a).length) by lia)
+      2 ^ p.eval (enc a).length - Complexity.acceptCount verifier a (p.eval (enc a).length) :=
+    (acceptCount_and_rejectCount_of_perm_enumList source _ _ hhalt hp).2
   have hclock : clock.eval (enc a).length =
       sourceClock.eval (enc a).length + (sourceClock.eval (enc a).length + 4 + 1) := by
     simp [clock]
@@ -111,8 +102,8 @@ theorem exists_signed_verifier_machine (enc : α ↪ List Bool) (p : Polynomial 
 witness lengths. Its signed difference is exact; halted branches acquire no padding choices. -/
 theorem exists_verifier_difference_machine (enc : α ↪ List Bool) (p q : Polynomial ℕ)
     (positive negative : α × List Bool → Bool)
-    (hpositive : ComputableInPolyTime positive (encPair enc encBits) encBool)
-    (hnegative : ComputableInPolyTime negative (encPair enc encBits) encBool) :
+    (hpositive : ComputableInPolyTime positive (encProd enc encBits) encBool)
+    (hnegative : ComputableInPolyTime negative (encProd enc encBits) encBool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeCTM k Bool State)
       (clock : Polynomial ℕ), machine.Nonblocking ∧ ∀ a,
         machine.HaltsWithin (clock.eval (enc a).length) (Cfg.init machine.initial (enc a)) ∧

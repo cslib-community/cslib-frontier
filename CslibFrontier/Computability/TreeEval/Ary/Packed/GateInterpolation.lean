@@ -20,6 +20,7 @@ of assignments or a truth table. The caller supplies the table entry at one assi
 
 ## Main definitions
 
+* `Cslib.TreeEval.Ary.Packed.GridWeightState`: coordinate-loop state for one assignment's weight.
 * `Cslib.TreeEval.Ary.Packed.gridWeight`: the product of basis weights for one assignment.
 * `Cslib.TreeEval.Ary.Packed.interpolateGrid`: sum the weighted entries using a counter.
 
@@ -47,20 +48,33 @@ open Reader
 /-- One coordinate of the assignment index, in least-significant-first order. -/
 def gridDigit (s k j : ℕ) : ℕ := k / s ^ j % s
 
+/-- State of the coordinate loop multiplying basis weights for one grid assignment. -/
+@[ext]
+structure GridWeightState where
+  /-- Current coordinate index `j`. -/
+  coord : ℕ
+  /-- Remaining base-`s` assignment digits `k / s^j`. -/
+  rem : ℕ
+  /-- Running modular product accumulator. -/
+  acc : ℕ
+  deriving Inhabited
+
 /-- Multiply one coordinate's basis weight into the accumulator. -/
-def gridWeightStep (p s : ℕ) (x : List ℕ) (st : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ :=
-  (st.1 + 1, st.2.1 / s, if p = 0 then 0 else
-    mulMod p st.2.2 (basisWeight p s (st.2.1 % s) (x.getD st.1 0)))
+def gridWeightStep (p s : ℕ) (x : List ℕ) (st : GridWeightState) : GridWeightState :=
+  { coord := st.coord + 1
+    rem := st.rem / s
+    acc := if p = 0 then 0 else
+      mulMod p st.acc (basisWeight p s (st.rem % s) (x.getD st.coord 0)) }
 
 /-- Weight one grid assignment by scanning coordinates with one product accumulator. -/
 def gridWeight (p s n k : ℕ) (x : List ℕ) : ℕ :=
-  ((gridWeightStep p s x)^[n] (0, k, 1 % p)).2.2
+  ((gridWeightStep p s x)^[n] ⟨0, k, 1 % p⟩).acc
 
 /-- The coordinate counter advances while the assignment is consumed one digit at a time.
 Only division by `s` is computed at a step; no large power is materialized. -/
 theorem gridWeightStep_counters (p s k : ℕ) (x : List ℕ) (n : ℕ) :
-    ((gridWeightStep p s x)^[n] (0, k, 1 % p)).1 = n ∧
-      ((gridWeightStep p s x)^[n] (0, k, 1 % p)).2.1 = k / s ^ n := by
+    ((gridWeightStep p s x)^[n] ⟨0, k, 1 % p⟩).coord = n ∧
+      ((gridWeightStep p s x)^[n] ⟨0, k, 1 % p⟩).rem = k / s ^ n := by
   induction n with
   | zero => simp
   | succ n ih =>

@@ -42,7 +42,7 @@ example :
       (fun p : BitInput Bool => wozencraftBitWith (chooseWord p.context)
         p.point p.evaluation p.half p.bit)
       (encBitInput encBool) encBool (fun p => (encBitInput encBool p).length) := by
-  let encWords := encPair (encList encBool) (encList encBool)
+  let encWords := encProd (encList encBool) (encList encBool)
   have hw := snd encBool encWords
   have hchoose := budget_ite (fst encBool encWords) hw.fst' hw.snd'
   exact bitWith_inSpace (mul := chooseWord) (hchoose.of_enc_eq fun _ => rfl)

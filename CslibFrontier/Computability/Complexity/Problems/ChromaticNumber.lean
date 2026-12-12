@@ -109,7 +109,7 @@ private def check (x : ChromaticNumberInstance × List ℕ) : Bool :=
       !(x.1.graph.adjBool u v && decide (colorOf x.1.graph x.2 u = colorOf x.1.graph x.2 v))
 
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encChromaticNumber (encList encNat)) encBool := by
+    ComputableInPolyTime check (encProd encChromaticNumber (encList encNat)) encBool := by
   unfold check
   fun_prop
 
@@ -148,7 +148,7 @@ theorem mem_NP : ChromaticNumber ∈ NP encChromaticNumber := by
       · exact fun heq => huv.ne ((List.idxOf_inj hu).1 heq)
   refine mem_NP_of_colorOf ChromaticNumberInstance.graph computableInPolyTime_check
     (fun ⟨G, k⟩ => (encChromaticNumber_apply ⟨G, k⟩).symm ▸
-      G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
+      G.length_vertices_le_encGraph.trans (length_le_encProd_left _ _ (G, k)))
     (fun ⟨G, k⟩ cs h => mem_KColoring_iff.2 ⟨colorOf G cs, (check_iff (⟨G, k⟩, cs)).1 h⟩)
     fun ⟨G, k⟩ => hcert G k
 

@@ -148,10 +148,10 @@ polynomial-time reduction). -/
 example :
     IsDecidable {w : List Bool | w.isEmpty = true} encBits ∧
     IsDecidable (∅ : Set (List Bool)) encBits ∧
-    ¬IsDecidable haltingProblemᶜ (encPair encBits encBits) ∧
-    ¬IsDecidable acceptanceProblem (encPair encBits encBits) ∧
-    MappingReducible encBits (encPair encBits encBits) selfHaltingProblemᶜ haltingProblemᶜ ∧
-    MappingReducible encBits (encPair encBits encBits) selfHaltingProblem haltingProblem ∧
+    ¬IsDecidable haltingProblemᶜ (encProd encBits encBits) ∧
+    ¬IsDecidable acceptanceProblem (encProd encBits encBits) ∧
+    MappingReducible encBits (encProd encBits encBits) selfHaltingProblemᶜ haltingProblemᶜ ∧
+    MappingReducible encBits (encProd encBits encBits) selfHaltingProblem haltingProblem ∧
     MappingReducible encBits encBits selfHaltingProblem selfHaltingProblem :=
   ⟨isDecidable_iff.mpr ⟨List.isEmpty,
      (ListEncoding.isEmpty (enc₁ := encBool) (enc := encBits)).isComputable,
@@ -184,14 +184,14 @@ example :
     descLen (hardwire emptyDescription []) <
       descLen (hardwire oneTransitionDescription [true, false]) ∧
     descLen (hardwire emptyDescription []) ≤
-      2500 * ((encPair eDesc encBits (emptyDescription, [])).length) ^ 2 ∧
+      2500 * ((encProd eDesc encBits (emptyDescription, [])).length) ^ 2 ∧
     descLen (hardwire oneTransitionDescription [true, false]) ≤
-      2500 * ((encPair eDesc encBits
+      2500 * ((encProd eDesc encBits
         (oneTransitionDescription, [true, false])).length) ^ 2 := by
   refine ⟨rfl, rfl, ?_, Hardwire.descLen_hardwire_le _ _, ?_⟩
-  · -- The concrete comparison unfolds nested framed structure and list encodings.
-    set_option maxRecDepth 10000 in
-      decide
+  · simp only [descLen, eDesc_apply, eKey_apply, eAct_apply, length_encProd,
+      Cslib.Encoding.length_encList, encUnary_apply, List.length_replicate]
+    decide
   · exact Hardwire.descLen_hardwire_le _ _
 
 /-- Halt at once if the input starts with `true`, and stay in place forever otherwise. -/
@@ -275,11 +275,11 @@ example : ¬IsDecidable {w | (decodeDesc w).Halts (([] : List Bool).map eBit)} e
 (`∅ ∈ 𝔸` and `∅ ∉ 𝔸`), an `isRE_iff_exists_langOfDesc` witness, and a bit-vector computability
 witness via `isComputable_of_computable_enc`. -/
 example :
-    (MappingReducible (encPair encBits encBits) encBits haltingProblem (langPropertySet {∅}) ∨
-      MappingReducible (encPair encBits encBits) encBits haltingProblemᶜ (langPropertySet {∅})) ∧
-    (MappingReducible (encPair encBits encBits) encBits haltingProblem
+    (MappingReducible (encProd encBits encBits) encBits haltingProblem (langPropertySet {∅}) ∨
+      MappingReducible (encProd encBits encBits) encBits haltingProblemᶜ (langPropertySet {∅})) ∧
+    (MappingReducible (encProd encBits encBits) encBits haltingProblem
         (langPropertySet {Set.univ}) ∨
-      MappingReducible (encPair encBits encBits) encBits haltingProblemᶜ
+      MappingReducible (encProd encBits encBits) encBits haltingProblemᶜ
         (langPropertySet {Set.univ})) ∧
     ¬IsDecidable (langPropertySet {Set.univ}) encBits ∧
     (∃ w : List Bool, langOfDesc w = ∅) ∧
@@ -307,6 +307,14 @@ example :
 by searching for a root. -/
 example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
   isRE_setOf_exists (by fun_prop)
+
+/-- Bitstring `IsRE` agrees with `REPred`. -/
+example :
+    (IsRE (Set.univ : Set (List Bool)) encBits ↔
+      REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool)))) ∧
+    IsRE {w : List Bool | w = []} encBits :=
+  ⟨isRE_bits_iff_rePred,
+    isRE_bits_iff_rePred.mpr ((Primrec.eq.comp .id (.const [])).computablePred.to_re)⟩
 
 end CslibFrontierTests.Halting
 
