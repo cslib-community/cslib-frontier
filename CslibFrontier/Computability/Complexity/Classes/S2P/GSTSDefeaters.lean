@@ -27,8 +27,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
+import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.Block
+import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -481,9 +486,14 @@ private theorem extractTripleBody_defeats (D : CNF ℕ → Bool) {p : CNF ℕ ×
       omega
     · by_cases hsat : pinCNF p.1 p.2 ∈ SAT
       · rcases (pinCNF_mem_SAT_iff_or p.1 p.2).1 hsat with hf | ht
-        · right; left; simp [hDf, hf]
-        · right; right; simp [hDt, ht]
-      · left; simp [hDpin, hsat]
+        · right
+          left
+          simp [hDf, hf]
+        · right
+          right
+          simp [hDt, ht]
+      · left
+        simp [hDpin, hsat]
 
 open scoped Classical in
 private theorem extractTriple_defeats (D : CNF ℕ → Bool) (fallback : CNF ℕ) {m : ℕ}
@@ -533,7 +543,9 @@ private theorem take_foldl_detWalkStep (D : CNF ℕ → Bool) (φ : CNF ℕ) {i 
     rcases Nat.eq_or_lt_of_le hik with rfl | hlt
     · rw [List.take_of_length_le (le_of_eq (length_foldl_detWalkStep D φ (k + 1)))]
     · rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, detWalkStep,
-        List.take_append_of_le_length (by rw [length_foldl_detWalkStep]; omega)]
+        List.take_append_of_le_length (by
+          rw [length_foldl_detWalkStep]
+          omega)]
       exact ih (by omega)
 
 private theorem length_detWalk (D : CNF ℕ → Bool) (φ : CNF ℕ) :
@@ -609,7 +621,7 @@ private theorem exists_witCheckBody_of_err (D : CNF ℕ → Bool) {ψ : CNF ℕ}
       have hev : pinEval (ψ, detWalk D ψ) = false := by
         cases h : pinEval (ψ, detWalk D ψ)
         · rfl
-        · exfalso; exact hnsat ⟨pinAssign ψ (detWalk D ψ), h⟩
+        · exact absurd ⟨pinAssign ψ (detWalk D ψ), h⟩ hnsat
       simp [witCheckBody, length_detWalk, hleaf, hev]
 
 open scoped Classical in
@@ -1042,17 +1054,6 @@ private theorem gsts_polyTime_triple_sat_defeater (hSAT : SAT ∉ P encCNF)
   obtain ⟨G, P, hG_poly, hlen, htr⟩ := gsts_levin_driver R D hD id ComputableInPolyTime.id'
     (fun m fb w => extractTriple D fb m (decodeWit m w)) hleaf
   let s : Polynomial ℕ := pinBoundPoly.comp P
-  have hG_len : ∀ m, let (φ₁, φ₂, φ₃) := G m
-      m ≤ (encCNF φ₁).length ∧ (encCNF φ₁).length ≤ s.eval m ∧
-      m ≤ (encCNF φ₂).length ∧ (encCNF φ₂).length ≤ s.eval m ∧
-      m ≤ (encCNF φ₃).length ∧ (encCNF φ₃).length ≤ s.eval m := by
-    intro m
-    rw [show s.eval m = pinBound (P.eval m) by simp [s, ← pinBound_eq_eval]]
-    rcases hlen m with ⟨φ₁, φ₂, φ₃, h1, h2, h3, h4, h5, h6, hG⟩ | ⟨fb, w, hlo, hhi, hG⟩
-    · rw [hG]
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    · rw [hG]
-      exact extractTriple_lengths D fb (hlo.trans hhi) hlo hhi (decodeWit m w)
   have hG_transfer : ∀ m, (∃ ψ : CNF ℕ, (encCNF ψ).length = m ∧ D ψ ≠ decide (ψ ∈ SAT)) →
       let (φ₁, φ₂, φ₃) := G m
       D φ₁ ≠ decide (φ₁ ∈ SAT) ∨ D φ₂ ≠ decide (φ₂ ∈ SAT) ∨ D φ₃ ≠ decide (φ₃ ∈ SAT) := by
@@ -1071,8 +1072,14 @@ private theorem gsts_polyTime_triple_sat_defeater (hSAT : SAT ∉ P encCNF)
       exact hdef
     · rw [hG]
       exact extractTriple_defeats D fb hw.2
-  exact ⟨G, s, hG_poly, hG_len, hG_transfer,
+  refine ⟨G, s, hG_poly, fun m => ?_, hG_transfer,
     (frequently_exists_err_of_SAT_notMem_P hSAT D hD).mono hG_transfer⟩
+  rw [show s.eval m = pinBound (P.eval m) by simp [s, ← pinBound_eq_eval]]
+  rcases hlen m with ⟨φ₁, φ₂, φ₃, h1, h2, h3, h4, h5, h6, hG⟩ | ⟨fb, w, hlo, hhi, hG⟩
+  · rw [hG]
+    exact ⟨h1, h2, h3, h4, h5, h6⟩
+  · rw [hG]
+    exact extractTriple_lengths D fb (hlo.trans hhi) hlo hhi (decodeWit m w)
 
 private theorem mem_PSAT_nil_iff (ψ : CNF ℕ) : (ψ, []) ∈ PSAT ↔ ψ ∈ SAT := by
   simp [PSAT, SAT, CNF.Satisfiable]
@@ -1208,6 +1215,14 @@ private def psatWitCheck (D' : CNF ℕ × List Bool → Bool) (m : ℕ)
   ((encPSAT p).length == m) &&
     ((D' p != D φ) || witCheckBody D (φ, w.2))
 
+private theorem computableInPolyTime_psatNil {γ : Type} {encIn : γ ↪ List Bool}
+    {D' : γ → CNF ℕ × List Bool → Bool}
+    (hD' : ComputableInPolyTime (fun q : γ × (CNF ℕ × List Bool) => D' q.1 q.2)
+      (encProd encIn encPSAT) encBool) :
+    ComputableInPolyTime (fun q : γ × CNF ℕ => D' q.1 (q.2, []))
+      (encProd encIn encCNF) encBool :=
+  hD'.comp (g := fun q : γ × CNF ℕ => (q.1, (q.2, []))) (by polytime)
+
 @[local fun_prop]
 private theorem computableInPolyTime_psatWitCheck {γ : Type} {encIn : γ ↪ List Bool}
     {D' : γ → CNF ℕ × List Bool → Bool}
@@ -1217,9 +1232,7 @@ private theorem computableInPolyTime_psatWitCheck {γ : Type} {encIn : γ ↪ Li
     {w : γ → (CNF ℕ × List Bool) × List Bool}
     (hw : ComputableInPolyTime w encIn (encProd encPSAT encBits)) :
     ComputableInPolyTime (fun x => psatWitCheck (D' x) (m x) (w x)) encIn encBool := by
-  have hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D' q.1 (q.2, []))
-      (encProd encIn encCNF) encBool :=
-    hD'.comp (g := fun q : γ × CNF ℕ => (q.1, (q.2, []))) (by polytime)
+  have hD := computableInPolyTime_psatNil hD'
   have _ : ComputableInPolyTime (fun x => D' x (w x).1) encIn encBool :=
     hD'.comp (g := fun x => (x, (w x).1)) (by polytime)
   have hφ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
@@ -1273,12 +1286,9 @@ private theorem computableInPolyTime_extractPSATTriple {γ : Type} {encIn : γ �
     (hw : ComputableInPolyTime w encIn (encProd encPSAT encBits)) :
     ComputableInPolyTime (fun x => extractPSATTriple (D' x) (fb x) (m x) (w x))
       encIn (encProd encPSAT (encProd encPSAT encPSAT)) := by
-  have hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D' q.1 (q.2, []))
-      (encProd encIn encCNF) encBool :=
-    hD'.comp (g := fun q : γ × CNF ℕ => (q.1, (q.2, []))) (by polytime)
+  have hD := computableInPolyTime_psatNil hD'
   have hD'w : ComputableInPolyTime (fun x => D' x (w x).1) encIn encBool :=
     hD'.comp (g := fun x => (x, (w x).1)) (by polytime)
-  have hφ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
   have hDφ : ComputableInPolyTime (fun x => D' x (psatPad (m x) (w x).1, [])) encIn encBool :=
     hD.comp (g := fun x => (x, psatPad (m x) (w x).1)) (by polytime)
   have ht : ComputableInPolyTime
@@ -1292,8 +1302,9 @@ private theorem computableInPolyTime_extractPSATTriple {γ : Type} {encIn : γ �
     have _ := hD'w
     have _ := hDφ
     polytime
+  have _ := ht
   dsimp only [extractPSATTriple]
-  exact hcond0.ite (hcond1.ite (by polytime) (by have _ := ht; polytime)) (by polytime)
+  exact hcond0.ite (hcond1.ite (by polytime) (by polytime)) (by polytime)
 
 private theorem length_encPSAT_nil (φ : CNF ℕ) :
     (encPSAT (φ, [])).length = 2 * (encCNF φ).length + 1 := by
@@ -1423,20 +1434,6 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
     (fun m fb w => extractPSATTriple D' fb m (decodePSATWit m (psatPadBound m) w)) hleaf
   let s : Polynomial ℕ :=
     Polynomial.C 2 * (pinBoundPoly.comp (P + psatPadBoundPoly)) + Polynomial.C 1
-  have hG'_len : ∀ m, let (p₁, p₂, p₃) := G' m
-      m ≤ (encPSAT p₁).length ∧ (encPSAT p₁).length ≤ s.eval m ∧
-      m ≤ (encPSAT p₂).length ∧ (encPSAT p₂).length ≤ s.eval m ∧
-      m ≤ (encPSAT p₃).length ∧ (encPSAT p₃).length ≤ s.eval m := by
-    intro m
-    rw [show s.eval m = 2 * pinBound (P.eval m + psatPadBound m) + 1 by
-      simp only [s, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-        Polynomial.eval_comp, ← pinBound_eq_eval, ← psatPadBound_eq_eval]]
-    rcases hlen m with ⟨φ₁, φ₂, φ₃, a1, b1, a2, b2, a3, b3, hG⟩ | ⟨fb, w, hlo, hhi, hG⟩
-    · have hb := pinBound_mono (Nat.le_add_right (P.eval m) (psatPadBound m))
-      simp only [hG, length_encPSAT_nil]
-      exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
-    · exact hG ▸ extractPSATTriple_lengths D' fb (Nat.le_add_left _ _)
-        hlo (hhi.trans (Nat.le_add_right _ _)) _
   have hG'_transfer :
       ∀ m, (∃ p : CNF ℕ × List Bool, (encPSAT p).length = m ∧ D' p ≠ decide (p ∈ PSAT)) →
         let (p₁, p₂, p₃) := G' m
@@ -1452,11 +1449,20 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
     rcases htr m hm_R with ⟨φ₁, φ₂, φ₃, hG, hdef⟩ | ⟨fb, w, hw, hG⟩
     · simpa only [hG, D, mem_PSAT_nil_iff] using hdef
     · exact hG ▸ extractPSATTriple_defeats D' fb hw.2
-  refine ⟨G', s, hG'_poly, hG'_len, hG'_transfer, Filter.frequently_atTop.2 fun M => ?_⟩
-  obtain ⟨n, hnM, ψ, hψlen, hψerr⟩ :=
-    Filter.frequently_atTop.1 (frequently_exists_err_of_SAT_notMem_P hSAT D hD) M
-  exact ⟨2 * n + 1, by omega, hG'_transfer _ ⟨(ψ, []), by rw [length_encPSAT_nil, hψlen],
-    by simpa only [D, mem_PSAT_nil_iff] using hψerr⟩⟩
+  refine ⟨G', s, hG'_poly, fun m => ?_, hG'_transfer, Filter.frequently_atTop.2 fun M => ?_⟩
+  · rw [show s.eval m = 2 * pinBound (P.eval m + psatPadBound m) + 1 by
+      simp only [s, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+        Polynomial.eval_comp, ← pinBound_eq_eval, ← psatPadBound_eq_eval]]
+    rcases hlen m with ⟨φ₁, φ₂, φ₃, a1, b1, a2, b2, a3, b3, hG⟩ | ⟨fb, w, hlo, hhi, hG⟩
+    · have hb := pinBound_mono (Nat.le_add_right (P.eval m) (psatPadBound m))
+      simp only [hG, length_encPSAT_nil]
+      exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+    · exact hG ▸ extractPSATTriple_lengths D' fb (Nat.le_add_left _ _)
+        hlo (hhi.trans (Nat.le_add_right _ _)) _
+  · obtain ⟨n, hnM, ψ, hψlen, hψerr⟩ :=
+      Filter.frequently_atTop.1 (frequently_exists_err_of_SAT_notMem_P hSAT D hD) M
+    exact ⟨2 * n + 1, by omega, hG'_transfer _ ⟨(ψ, []), by rw [length_encPSAT_nil, hψlen],
+      by simpa only [D, mem_PSAT_nil_iff] using hψerr⟩⟩
 
 /-! ### Part 6: Empirical acceptance estimation and Hoeffding concentration -/
 
@@ -1490,7 +1496,7 @@ private theorem accCount_add_errCount_of_mem_SAT (V : CNF ℕ × List Bool → B
   have hpart := Finset.card_filter_add_card_filter_not
     (s := (univ : Finset (BitString (p.eval (encCNF φ).length))))
     (p := fun rV => V (φ, List.ofFn rV) = true)
-  simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hpart
+  simpa only [Finset.card_univ, Cslib.BitString.card, Bool.not_eq_true] using hpart
 
 open scoped Classical in
 private theorem errCount_eq_accCount_of_notMem_SAT (V : CNF ℕ × List Bool → Bool)
@@ -1518,6 +1524,16 @@ private def GoodEst (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
       (k : ℝ) * ((accCount V p φ : ℝ) / (2 : ℝ) ^ (p.eval (encCNF φ).length))| <
     (k : ℝ) / 16
 
+private theorem goodEst_bounds {V : CNF ℕ × List Bool → Bool} {p : Polynomial ℕ}
+    {k pmax : ℕ} {pool : List Bool} {φ : CNF ℕ} (hgood : GoodEst V p k pmax pool φ) :
+    (k : ℝ) * ((accCount V p φ : ℝ) / (2 ^ (p.eval (encCNF φ).length) : ℕ)) - (k : ℝ) / 16 <
+        (estCount V p k pmax pool φ : ℝ) ∧
+      (estCount V p k pmax pool φ : ℝ) <
+        (k : ℝ) * ((accCount V p φ : ℝ) / (2 ^ (p.eval (encCNF φ).length) : ℕ)) + (k : ℝ) / 16 := by
+  have habs := abs_lt.1 hgood
+  push_cast
+  exact ⟨by linarith [habs.1], by linarith [habs.2]⟩
+
 open scoped Classical in
 private theorem err_gt_sixth_of_goodEst_ne (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     {b : Bool} {k pmax : ℕ} (hk : 0 < k) {pool : List Bool} {φ : CNF ℕ}
@@ -1528,61 +1544,33 @@ private theorem err_gt_sixth_of_goodEst_ne (V : CNF ℕ × List Bool → Bool) (
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 hk
   set c : ℕ := estCount V p k pmax pool φ
   set a : ℕ := accCount V p φ
-  have hgood' : |(c : ℝ) - (k : ℝ) * ((a : ℝ) / D)| < (k : ℝ) / 16 := by
-    simpa only [GoodEst, c, a, D, Nat.cast_pow, Nat.cast_ofNat] using hgood
-  have habs := abs_lt.1 hgood'
-  have hlo : (k : ℝ) * ((a : ℝ) / D) - (k : ℝ) / 16 < (c : ℝ) := by linarith [habs.1]
-  have hhi : (c : ℝ) < (k : ℝ) * ((a : ℝ) / D) + (k : ℝ) / 16 := by linarith [habs.2]
-  have hgoalR : (D : ℝ) < 6 * (errCount V p φ : ℝ) → D < 6 * errCount V p φ := by
-    intro h; exact_mod_cast h
-  apply hgoalR
+  obtain ⟨hlo, hhi⟩ := goodEst_bounds hgood
+  suffices (D : ℝ) < 6 * (errCount V p φ : ℝ) by exact_mod_cast this
   by_cases hsat : φ ∈ SAT
   · have hsum : (a : ℝ) + (errCount V p φ : ℝ) = D := by
       exact_mod_cast accCount_add_errCount_of_mem_SAT V p hsat
-    have hestF : estV V p b k pmax pool φ = false := by
-      cases h : estV V p b k pmax pool φ
-      · rfl
-      · exact absurd (by simp [h, hsat]) hne
-    cases b
-    · have hlt : 4 * c < k := by
-        simp only [estV, Bool.false_eq_true, ite_false, decide_eq_false_iff_not, not_le] at hestF
-        exact hestF
-      have hltR : (4 : ℝ) * c < k := by exact_mod_cast hlt
-      have h1 : (k : ℝ) * (4 * ((a : ℝ) / D)) < (k : ℝ) * (5 / 4) := by linarith
-      have h2 : 4 * ((a : ℝ) / D) < 5 / 4 := (mul_lt_mul_iff_right₀ hkpos).1 h1
-      have h3 : 4 * (a : ℝ) < (5 / 4) * D := by rwa [← mul_div_assoc, div_lt_iff₀ hDpos] at h2
-      linarith
-    · have hlt : 4 * c < 3 * k := by
-        simp only [estV, ite_true, decide_eq_false_iff_not, not_le] at hestF
-        exact hestF
-      have hltR : (4 : ℝ) * c < 3 * k := by exact_mod_cast hlt
-      have h1 : (k : ℝ) * (4 * ((a : ℝ) / D)) < (k : ℝ) * (13 / 4) := by linarith
-      have h2 : 4 * ((a : ℝ) / D) < 13 / 4 := (mul_lt_mul_iff_right₀ hkpos).1 h1
-      have h3 : 4 * (a : ℝ) < (13 / 4) * D := by rwa [← mul_div_assoc, div_lt_iff₀ hDpos] at h2
-      linarith
+    have hlt : 4 * c < 3 * k := by
+      have hestF : estV V p b k pmax pool φ = false := by
+        cases h : estV V p b k pmax pool φ <;> simp_all
+      dsimp only [estV] at hestF
+      split_ifs at hestF <;> simp only [decide_eq_false_iff_not, not_le] at hestF <;> omega
+    have h2 : 4 * ((a : ℝ) / D) < 13 / 4 := (mul_lt_mul_iff_right₀ hkpos).1 (by
+      dsimp only [D, c, a] at *
+      cast_linarith [hlt])
+    have h3 : 4 * (a : ℝ) < (13 / 4) * D := by rwa [← mul_div_assoc, div_lt_iff₀ hDpos] at h2
+    linarith
   · have herr : (errCount V p φ : ℝ) = a := by
       exact_mod_cast errCount_eq_accCount_of_notMem_SAT V p hsat
-    have hestT : estV V p b k pmax pool φ = true := by
-      cases h : estV V p b k pmax pool φ
-      · exact absurd (by simp [h, hsat]) hne
-      · rfl
-    cases b
-    · have hle : k ≤ 4 * c := by
-        simp only [estV, Bool.false_eq_true, ite_false, decide_eq_true_eq] at hestT
-        exact hestT
-      have hleR : (k : ℝ) ≤ 4 * c := by exact_mod_cast hle
-      have h1 : (k : ℝ) * (3 / 4) < (k : ℝ) * (4 * ((a : ℝ) / D)) := by linarith
-      have h2 : 3 / 4 < 4 * ((a : ℝ) / D) := (mul_lt_mul_iff_right₀ hkpos).1 h1
-      have h3 : (3 / 4) * D < 4 * (a : ℝ) := by rwa [← mul_div_assoc, lt_div_iff₀ hDpos] at h2
-      linarith
-    · have hle : 3 * k ≤ 4 * c := by
-        simp only [estV, ite_true, decide_eq_true_eq] at hestT
-        exact hestT
-      have hleR : (3 : ℝ) * k ≤ 4 * c := by exact_mod_cast hle
-      have h1 : (k : ℝ) * (11 / 4) < (k : ℝ) * (4 * ((a : ℝ) / D)) := by linarith
-      have h2 : 11 / 4 < 4 * ((a : ℝ) / D) := (mul_lt_mul_iff_right₀ hkpos).1 h1
-      have h3 : (11 / 4) * D < 4 * (a : ℝ) := by rwa [← mul_div_assoc, lt_div_iff₀ hDpos] at h2
-      linarith
+    have hle : k ≤ 4 * c := by
+      have hestT : estV V p b k pmax pool φ = true := by
+        cases h : estV V p b k pmax pool φ <;> simp_all
+      dsimp only [estV] at hestT
+      split_ifs at hestT <;> simp only [decide_eq_true_eq] at hestT <;> omega
+    have h2 : 3 / 4 < 4 * ((a : ℝ) / D) := (mul_lt_mul_iff_right₀ hkpos).1 (by
+      dsimp only [D, c, a] at *
+      cast_linarith [hle])
+    have h3 : (3 / 4) * D < 4 * (a : ℝ) := by rwa [← mul_div_assoc, lt_div_iff₀ hDpos] at h2
+    linarith
 
 open scoped Classical in
 private theorem estV_ne_of_goodEst_of_err_ge_third (V : CNF ℕ × List Bool → Bool)
@@ -1595,9 +1583,7 @@ private theorem estV_ne_of_goodEst_of_err_ge_third (V : CNF ℕ × List Bool →
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 hk
   set c : ℕ := estCount V p k pmax pool ψ
   set a : ℕ := accCount V p ψ
-  have hgood' : |(c : ℝ) - (k : ℝ) * ((a : ℝ) / D)| < (k : ℝ) / 16 := by
-    simpa only [GoodEst, c, a, D, Nat.cast_pow, Nat.cast_ofNat] using hgood
-  have habs := abs_lt.1 hgood'
+  obtain ⟨hlo, hhi⟩ := goodEst_bounds hgood
   have herrR : (D : ℝ) ≤ 3 * (errCount V p ψ : ℝ) := by exact_mod_cast herr
   by_cases hsat : ψ ∈ SAT
   · have hsum : (a : ℝ) + (errCount V p ψ : ℝ) = D := by
@@ -1606,7 +1592,6 @@ private theorem estV_ne_of_goodEst_of_err_ge_third (V : CNF ℕ × List Bool →
       rw [div_le_iff₀ hDpos]
       linarith
     have hc_lt : (4 : ℝ) * c < 3 * k := by
-      have hhi : (c : ℝ) < (k : ℝ) * ((a : ℝ) / D) + (k : ℝ) / 16 := by linarith [habs.2]
       have hmul : (k : ℝ) * ((a : ℝ) / D) ≤ (k : ℝ) * (2 / 3) :=
         mul_le_mul_of_nonneg_left ha_le hkpos.le
       linarith
@@ -1619,7 +1604,6 @@ private theorem estV_ne_of_goodEst_of_err_ge_third (V : CNF ℕ × List Bool →
       rw [le_div_iff₀ hDpos]
       linarith
     have hc_gt : (k : ℝ) < 4 * c := by
-      have hlo : (k : ℝ) * ((a : ℝ) / D) - (k : ℝ) / 16 < (c : ℝ) := by linarith [habs.1]
       have hmul : (k : ℝ) * (1 / 3) ≤ (k : ℝ) * ((a : ℝ) / D) :=
         mul_le_mul_of_nonneg_left ha_ge hkpos.le
       linarith
@@ -1645,46 +1629,16 @@ private theorem computableInPolyTime_estV (V : CNF ℕ × List Bool → Bool) (p
 
 /-! ### Part 7: Bit-block splitting and Hoeffding counting bounds -/
 
-private def blocksEquiv (k w : ℕ) : BitString (k * w) ≃ (Fin k → BitString w) where
-  toFun r j i := r ⟨j.val * w + i.val, by
-    have hj : j.val + 1 ≤ k := j.isLt
-    have hi : i.val < w := i.isLt
-    nlinarith⟩
-  invFun f idx :=
-    have hw : 0 < w := Nat.pos_of_ne_zero fun hweq => by
-      subst hweq; exact Nat.not_lt_zero _ idx.isLt
-    f ⟨idx.val / w, Nat.div_lt_of_lt_mul (mul_comm k w ▸ idx.isLt)⟩
-      ⟨idx.val % w, Nat.mod_lt _ hw⟩
-  left_inv r := by
-    funext idx
-    dsimp only
-    congr 1
-    apply Fin.ext
-    simpa only [mul_comm w] using Nat.div_add_mod idx.val w
-  right_inv f := by
-    funext j i
-    have hw : 0 < w := Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt
-    have h1 : (j.val * w + i.val) / w = j.val := by
-      rw [mul_comm j.val w, Nat.mul_add_div hw, Nat.div_eq_of_lt i.isLt, add_zero]
-    have h2 : (j.val * w + i.val) % w = i.val := by
-      rw [mul_comm j.val w, Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt]
-    exact congr (congrArg f (Fin.ext h1)) (Fin.ext h2)
+private abbrev blocksEquiv (k w : ℕ) : BitString (k * w) ≃ (Fin k → BitString w) :=
+  Cslib.BitString.blocksEquiv
 
 private theorem drop_take_ofFn_blocksEquiv {k w len : ℕ} (hlen : len ≤ w)
     (r : BitString (k * w)) (j : Fin k) :
     ((List.ofFn r).drop (j.val * w)).take len = (List.ofFn (blocksEquiv k w r j)).take len := by
-  have hjlen : j.val * w + len ≤ k * w := by
-    have hj : j.val + 1 ≤ k := j.isLt
-    nlinarith
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    omega
-  · intro i hi1 hi2
-    simp only [List.length_take, List.length_drop, List.length_ofFn] at hi1 hi2
-    have hilen : i < len := by omega
-    have hiw : i < w := lt_of_lt_of_le hilen hlen
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, blocksEquiv,
-      Equiv.coe_fn_mk]
+  have h := congrArg (List.take len) (Cslib.BitString.listBlock_ofFn r j)
+  dsimp only [Cslib.BitString.listBlock] at h
+  rw [List.take_take, Nat.min_eq_left hlen] at h
+  exact h
 
 private theorem countP_range_eq_card_fin (k : ℕ) (P : ℕ → Bool) :
     (List.range k).countP P = ((univ : Finset (Fin k)).filter fun j => P j.val = true).card := by
@@ -1708,63 +1662,19 @@ private theorem estCount_ofFn_eq_card (V : CNF ℕ × List Bool → Bool) (p : P
   ext j
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, drop_take_ofFn_blocksEquiv hp r j]
 
-private def splitAddEquiv (a b : ℕ) : BitString (a + b) ≃ BitString a × BitString b where
-  toFun r := (fun i => r ⟨i.val, by omega⟩, fun j => r ⟨a + j.val, by omega⟩)
-  invFun p idx :=
-    if h : idx.val < a then p.1 ⟨idx.val, h⟩ else p.2 ⟨idx.val - a, by omega⟩
-  left_inv r := by
-    funext idx
-    by_cases h : idx.val < a
-    · simp [h]
-    · simp only [h, ↓reduceDIte]
-      congr 1
-      apply Fin.ext
-      dsimp only
-      omega
-  right_inv p := by
-    ext i
-    · simp [i.isLt]
-    · have hnot : ¬ a + i.val < a := by omega
-      simp only [hnot, ↓reduceDIte, Nat.add_sub_cancel_left]
-
 private theorem sum_take_indicator_eq (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (φ : CNF ℕ) {pmax : ℕ} (hp : p.eval (encCNF φ).length ≤ pmax) :
     (∑ w : BitString pmax,
       if V (φ, (List.ofFn w).take (p.eval (encCNF φ).length)) = true then (1 : ℝ) else 0) =
       (accCount V p φ : ℝ) * (2 : ℝ) ^ (pmax - p.eval (encCNF φ).length) := by
-  set m₀ := p.eval (encCNF φ).length
-  have heq : m₀ + (pmax - m₀) = pmax := Nat.add_sub_of_le hp
-  let e : BitString m₀ × BitString (pmax - m₀) ≃ BitString pmax :=
-    (splitAddEquiv m₀ (pmax - m₀)).symm.trans
-      (Equiv.piCongrLeft' (fun _ => Bool) (finCongr heq))
-  have htake : ∀ x : BitString m₀ × BitString (pmax - m₀),
-      (List.ofFn (e x)).take m₀ = List.ofFn x.1 := by
-    intro x
-    apply List.ext_getElem
-    · simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hp]
-    · intro i hi1 hi2
-      simp only [List.length_ofFn] at hi2
-      simp only [List.getElem_take, List.getElem_ofFn, e, Equiv.trans_apply,
-        Equiv.piCongrLeft'_apply, splitAddEquiv, Equiv.coe_fn_symm_mk, finCongr_symm,
-        finCongr_apply, Fin.cast_mk, hi2, ↓reduceDIte]
-  rw [← Equiv.sum_comp e]
-  simp_rw [htake]
-  rw [Fintype.sum_prod_type]
-  have hinner : ∀ x : BitString m₀,
-      (∑ _ : BitString (pmax - m₀),
-        if V (φ, List.ofFn x) = true then (1 : ℝ) else 0) =
-      (2 : ℝ) ^ (pmax - m₀) * (if V (φ, List.ofFn x) = true then (1 : ℝ) else 0) := by
-    intro x
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      nsmul_eq_mul]
-    norm_cast
-  simp_rw [hinner]
-  rw [← Finset.mul_sum]
-  have hsum : (∑ x : BitString m₀, if V (φ, List.ofFn x) = true then (1 : ℝ) else 0) =
-      (accCount V p φ : ℝ) := by
-    rw [Finset.sum_boole]
-    rfl
-  rw [hsum, mul_comm]
+  rw [Finset.sum_boole]
+  have hcard : ((univ : Finset (BitString pmax)).filter fun w =>
+      V (φ, (List.ofFn w).take (p.eval (encCNF φ).length)) = true).card =
+      2 ^ (pmax - p.eval (encCNF φ).length) * accCount V p φ :=
+    Cslib.BitString.card_filter_take hp fun u => V (φ, u) = true
+  rw [hcard]
+  push_cast
+  ring
 
 open scoped Classical in
 private theorem card_bad_goodEst_le (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
@@ -1785,8 +1695,8 @@ private theorem card_bad_goodEst_le (V : CNF ℕ × List Bool → Bool) (p : Pol
         (accCount V p φ : ℝ) / (2 : ℝ) ^ (p.eval (encCNF φ).length) := by
     intro i
     simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      ← Finset.mul_sum, score, sum_take_indicator_eq V p φ hp]
+      ENNReal.toReal_natCast, Cslib.BitString.card, ← Finset.mul_sum, score,
+      sum_take_indicator_eq V p φ hp]
     have hpow : (2 : ℝ) ^ pmax =
         (2 : ℝ) ^ (p.eval (encCNF φ).length) * (2 : ℝ) ^ (pmax - p.eval (encCNF φ).length) := by
       rw [← pow_add, Nat.add_sub_of_le hp]
@@ -1812,33 +1722,19 @@ private theorem card_bad_goodEst_le (V : CNF ℕ × List Bool → Bool) (p : Pol
       ((univ : Finset (Fin k → BitString pmax)).filter fun f =>
         (k : ℝ) * (1 / 16) ≤ |∑ i, score i (f i) -
           (k : ℝ) * ((accCount V p φ : ℝ) / (2 : ℝ) ^ (p.eval (encCNF φ).length))|).card := by
-    refine Finset.card_bij (fun r _ => blocksEquiv k pmax r) ?_ ?_ ?_
-    · intro r hr
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodEst, not_lt] at hr ⊢
-      have hsum : ∑ i : Fin k, score i (blocksEquiv k pmax r i) =
-          (estCount V p k pmax (List.ofFn r) φ : ℝ) := by
-        rw [estCount_ofFn_eq_card V p hp r]
-        dsimp only [score]
-        rw [Finset.sum_boole]
-      rw [hsum]
-      linarith
-    · intro r₁ _ r₂ _ heq
-      exact (blocksEquiv k pmax).injective heq
-    · intro f hf
-      refine ⟨(blocksEquiv k pmax).symm f, ?_, (blocksEquiv k pmax).apply_symm_apply f⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodEst, not_lt] at hf ⊢
-      have hsum : ∑ i : Fin k, score i (f i) =
-          (estCount V p k pmax (List.ofFn ((blocksEquiv k pmax).symm f)) φ : ℝ) := by
-        rw [estCount_ofFn_eq_card V p hp, (blocksEquiv k pmax).apply_symm_apply]
-        dsimp only [score]
-        rw [Finset.sum_boole]
-      rw [← hsum]
-      linarith
+    refine Finset.card_equiv (blocksEquiv k pmax) fun r => ?_
+    have hsum : ∑ i : Fin k, score i (blocksEquiv k pmax r i) =
+        (estCount V p k pmax (List.ofFn r) φ : ℝ) := by
+      rw [estCount_ofFn_eq_card V p hp r]
+      dsimp only [score]
+      rw [Finset.sum_boole]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodEst, hsum, not_lt,
+      div_eq_mul_inv, one_mul]
   rw [hcard_eq]
   have hpow : ((Fintype.card (BitString pmax) : ℝ) ^ Fintype.card (Fin k)) =
       (2 : ℝ) ^ (k * pmax) := by
-    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-      Nat.cast_ofNat, ← pow_mul, mul_comm]
+    simp only [Cslib.BitString.card, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul,
+      mul_comm]
   have hexp : -2 * (k : ℝ) * (1 / 16 : ℝ) ^ 2 = -(k : ℝ) / 128 := by ring
   rw [hpow, hexp] at hcard
   linarith
@@ -1914,7 +1810,7 @@ private theorem stage2_union_bound (L : ℕ) :
 private theorem card_sigma_bitString_le (m' : ℕ) :
     Fintype.card (Σ ℓ : Fin (m' + 1), BitString ℓ.val) ≤ 2 ^ (m' + 1) := by
   rw [Fintype.card_sigma]
-  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  simp only [Cslib.BitString.card]
   rw [Fin.sum_univ_eq_sum_range (f := fun i => 2 ^ i)]
   have hgeo : ∀ n : ℕ, ∑ i ∈ Finset.range (n + 1), 2 ^ i ≤ 2 ^ (n + 1) := by
     intro n
@@ -1950,9 +1846,7 @@ private theorem card_bad_R1_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
     let idx : FormIdx := ⟨⟨(encCNF θ).length, Nat.lt_succ_of_le hθlen⟩,
       fun i => (encCNF θ)[i.val]⟩
     have hofFn : List.ofFn idx.2 = encCNF θ := by
-      apply List.ext_getElem
-      · simp [idx]
-      · intro i _ _; simp [idx]
+      apply List.ext_getElem <;> simp [idx]
     have hdec : decIdx idx = θ := by
       simp only [decIdx, hofFn, cnfDecoder.decode_enc]
     refine Finset.mem_biUnion.2 ⟨idx, Finset.mem_univ _, ?_⟩
@@ -1961,12 +1855,8 @@ private theorem card_bad_R1_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
   have hcard_le : (((univ : Finset (BitString (k₁ * p₁))).filter fun R₁ =>
       ∃ θ : CNF ℕ, (encCNF θ).length ≤ m' ∧ ¬ GoodEst V p k₁ p₁ (List.ofFn R₁) θ).card : ℝ) ≤
       ∑ idx : FormIdx, ((badAt idx).card : ℝ) := by
-    have h1 := Finset.card_le_card hsub
-    have h2 := Finset.card_biUnion_le (s := (univ : Finset FormIdx)) (t := badAt)
-    have h3 : (((univ : Finset (BitString (k₁ * p₁))).filter fun R₁ =>
-        ∃ θ : CNF ℕ, (encCNF θ).length ≤ m' ∧ ¬ GoodEst V p k₁ p₁ (List.ofFn R₁) θ).card : ℕ) ≤
-        ∑ idx : FormIdx, (badAt idx).card := h1.trans h2
-    exact_mod_cast h3
+    exact_mod_cast (Finset.card_le_card hsub).trans
+      (Finset.card_biUnion_le (s := (univ : Finset FormIdx)) (t := badAt))
   have hterm : ∀ idx : FormIdx,
       ((badAt idx).card : ℝ) ≤ 2 * (2 : ℝ) ^ (k₁ * p₁) * Real.exp (-((m' + 6 : ℕ) : ℝ)) := by
     intro idx
@@ -1975,7 +1865,9 @@ private theorem card_bad_R1_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
     · have hp : p.eval (encCNF (decIdx idx)).length ≤ p₁ := polynomial_eval_mono p hlen
       have h := card_bad_goodEst_le V p (decIdx idx) k₁ p₁ hp
       have hexp : -(k₁ : ℝ) / 128 = -((m' + 6 : ℕ) : ℝ) := by
-        simp only [k₁]; push_cast; ring
+        simp only [k₁]
+        push_cast
+        ring
       rwa [hexp] at h
     · simp only [Finset.card_empty, Nat.cast_zero]
       positivity
@@ -1997,11 +1889,10 @@ private theorem card_bad_R1_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
     have hu := stage1_union_bound m'
     have hmul := mul_le_mul_of_nonneg_right hu (show (0 : ℝ) ≤ (2 : ℝ) ^ (k₁ * p₁) by positivity)
     linarith [hcard_le.trans hsum_le]
-  have h24 : (24 : ℝ) * (((univ : Finset (BitString (k₁ * p₁))).filter fun R₁ =>
-      ∃ θ : CNF ℕ, (encCNF θ).length ≤ m' ∧ ¬ GoodEst V p k₁ p₁ (List.ofFn R₁) θ).card : ℝ) ≤
-      (2 : ℝ) ^ (k₁ * p₁) := by
-    linarith
-  exact_mod_cast h24
+  exact_mod_cast (show (24 : ℝ) * (((univ : Finset (BitString (k₁ * p₁))).filter fun R₁ =>
+      ∃ θ : CNF ℕ, (encCNF θ).length ≤ m' ∧
+        ¬ GoodEst V p k₁ p₁ (List.ofFn R₁) θ).card : ℝ) ≤
+      (2 : ℝ) ^ (k₁ * p₁) by linarith)
 
 /-! ### Part 9: Stage-2 adaptive self-reduction walk and union bound -/
 
@@ -2010,9 +1901,8 @@ private def poolSlice (poolBits : ℕ) (R : List Bool) (t : ℕ) : List Bool :=
 
 private theorem poolSlice_ofFn_blocksEquiv {numPools poolBits : ℕ}
     (r : BitString (numPools * poolBits)) (t : Fin numPools) :
-    poolSlice poolBits (List.ofFn r) t.val = List.ofFn (blocksEquiv numPools poolBits r t) := by
-  unfold poolSlice
-  rw [drop_take_ofFn_blocksEquiv le_rfl r t, List.take_of_length_le (by simp)]
+    poolSlice poolBits (List.ofFn r) t.val = List.ofFn (blocksEquiv numPools poolBits r t) :=
+  Cslib.BitString.listBlock_ofFn r t
 
 private def randWalkStep (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (k₂ p₂ : ℕ) (R₂ : List Bool) (φ : CNF ℕ) (β : List Bool) (i : ℕ) : List Bool :=
@@ -2109,9 +1999,11 @@ private theorem stage2Query_indep (V : CNF ℕ × List Bool → Bool) (p : Polyn
           (fun heq => Nat.ne_of_lt hlt (congrArg Fin.val heq))
     split_ifs with hodd
     · congr 2
-      exact hcongr _ (by have := Nat.mul_div_le (t.val - 1) 2; omega)
+      have hdiv := Nat.mul_div_le (t.val - 1) 2
+      exact hcongr _ (by omega)
     · congr 2
-      exact hcongr _ (by have := Nat.mul_div_le (t.val - 2) 2; omega)
+      have hdiv := Nat.mul_div_le (t.val - 2) 2
+      exact hcongr _ (by omega)
 
 private theorem length_stage2Query_le (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (L k₂ p₂ : ℕ) {φ : CNF ℕ} (hφ : (encCNF φ).length ≤ L)
@@ -2130,7 +2022,8 @@ private def splitCoordEquiv {ι α : Type*} [DecidableEq ι] (t : ι) :
   left_inv P := by
     funext s
     by_cases h : s = t
-    · subst h; simp
+    · subst h
+      simp
     · simp [h]
   right_inv pr := by
     refine Prod.ext (by simp) ?_
@@ -2159,15 +2052,9 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
           (stage2Query V p b L k₂ p₂ φ (blocksEquiv numPools poolBits R₂) t)).card =
       ((univ : Finset (Fin numPools → BitString poolBits)).filter fun P =>
         ∃ t : Fin numPools, ¬ GoodEst V p k₂ p₂ (List.ofFn (P t))
-          (stage2Query V p b L k₂ p₂ φ P t)).card := by
-    refine Finset.card_bij (fun R₂ _ => blocksEquiv numPools poolBits R₂) ?_ ?_ ?_
-    · intro R₂ hR₂
-      simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hR₂
-    · intro a _ c _ h; exact (blocksEquiv numPools poolBits).injective h
-    · intro P hP
-      refine ⟨(blocksEquiv numPools poolBits).symm P, ?_, (blocksEquiv _ _).apply_symm_apply P⟩
-      simpa only [Finset.mem_filter, Finset.mem_univ, true_and,
-        (blocksEquiv _ _).apply_symm_apply] using hP
+          (stage2Query V p b L k₂ p₂ φ P t)).card :=
+    Finset.card_equiv (blocksEquiv numPools poolBits) fun R₂ => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   have hsub : ((univ : Finset (Fin numPools → BitString poolBits)).filter fun P =>
       ∃ t : Fin numPools, ¬ GoodEst V p k₂ p₂ (List.ofFn (P t))
         (stage2Query V p b L k₂ p₂ φ P t)) ⊆ (univ : Finset (Fin numPools)).biUnion badAt := by
@@ -2190,47 +2077,16 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
             ({s : Fin numPools // s ≠ t} → BitString poolBits))).filter fun pr =>
               ¬ GoodEst V p k₂ p₂ (List.ofFn pr.1)
                 (stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, pr.2)) t)).card := by
-        refine Finset.card_bij (fun P _ => e P) ?_ ?_ ?_
-        · intro P hP
-          simp only [badAt, Finset.mem_filter, Finset.mem_univ, true_and] at hP ⊢
-          have hfst : (e P).1 = P t := rfl
-          have hq : stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, (e P).2)) t =
-              stage2Query V p b L k₂ p₂ φ P t :=
-            stage2Query_indep V p b L k₂ p₂ φ _ _ t fun s hs => by
-              simp [e, splitCoordEquiv, hs]
-          rwa [hfst, hq]
-        · intro a _ c _ h; exact e.injective h
-        · intro pr hpr
-          refine ⟨e.symm pr, ?_, e.apply_symm_apply pr⟩
-          simp only [badAt, Finset.mem_filter, Finset.mem_univ, true_and] at hpr ⊢
-          have hfst : e.symm pr t = pr.1 := by simp [e, splitCoordEquiv]
-          have hq : stage2Query V p b L k₂ p₂ φ (e.symm pr) t =
-              stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, pr.2)) t :=
-            stage2Query_indep V p b L k₂ p₂ φ _ _ t fun s hs => by
-              simp [e, splitCoordEquiv, hs]
-          rwa [hfst, hq]
-      rw [hcard_prod]
-      have hfib := Finset.card_eq_sum_card_fiberwise
-        (f := Prod.snd)
-        (s := (univ : Finset (BitString poolBits ×
-          ({s : Fin numPools // s ≠ t} → BitString poolBits))).filter fun pr =>
-            ¬ GoodEst V p k₂ p₂ (List.ofFn pr.1)
-              (stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, pr.2)) t))
-        (t := univ) (fun _ _ => Finset.mem_univ _)
-      rw [hfib]
+        refine Finset.card_equiv e fun P => ?_
+        have hfst : (e P).1 = P t := rfl
+        have hq : stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, (e P).2)) t =
+            stage2Query V p b L k₂ p₂ φ P t :=
+          stage2Query_indep V p b L k₂ p₂ φ _ _ t fun s hs => by
+            simp [e, splitCoordEquiv, hs]
+        simp only [badAt, Finset.mem_filter, Finset.mem_univ, true_and, hfst, hq]
+      rw [hcard_prod, Finset.card_filter, Fintype.sum_prod_type, Finset.sum_comm]
       refine Finset.sum_congr rfl fun rest _ => ?_
-      refine Finset.card_bij (fun pr _ => pr.1) ?_ ?_ ?_
-      · intro pr hpr
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hpr ⊢
-        rcases hpr with ⟨hbad, rfl⟩
-        exact hbad
-      · intro a ha c hc heq
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hc
-        exact Prod.ext heq (ha.2.trans hc.2.symm)
-      · intro x hx
-        refine ⟨(x, rest), ?_, rfl⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-        exact ⟨hx, trivial⟩
+      rw [← Finset.card_filter]
     rw [hsplit, Nat.cast_sum]
     have hfiber_le : ∀ rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
         (((univ : Finset (BitString poolBits)).filter fun x =>
@@ -2244,15 +2100,19 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
         polynomial_eval_mono p hlen
       have h := card_bad_goodEst_le V p _ k₂ p₂ hp
       have hexp : -(k₂ : ℝ) / 128 = -((L + 6 : ℕ) : ℝ) := by
-        simp only [k₂]; push_cast; ring
+        simp only [k₂]
+        push_cast
+        ring
       rwa [hexp] at h
     have hcard_rest : (Fintype.card ({s : Fin numPools // s ≠ t} → BitString poolBits) : ℝ) =
         (2 : ℝ) ^ (2 * L * poolBits) := by
-      rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      rw [Fintype.card_fun, Cslib.BitString.card]
       have hsub_card : Fintype.card {s : Fin numPools // s ≠ t} = 2 * L := by
         rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique]
         omega
-      rw [hsub_card, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, mul_comm]
+      rw [hsub_card]
+      push_cast
+      rw [← pow_mul, mul_comm]
     calc ∑ rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
           (((univ : Finset (BitString poolBits)).filter fun x =>
             ¬ GoodEst V p k₂ p₂ (List.ofFn x)
@@ -2401,8 +2261,8 @@ private theorem frequently_exists_bpp_err_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP 
           (p := fun rV => V (ψ, List.ofFn rV) = true)
         have htot : accCount V p ψ + ((univ : Finset (BitString (p.eval (encCNF ψ).length))).filter
             fun rV => V (ψ, List.ofFn rV) = false).card = 2 ^ (p.eval (encCNF ψ).length) := by
-          simpa only [accCount, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-            Fintype.card_fin, Bool.not_eq_true] using hpart
+          simpa only [accCount, Finset.card_univ, Cslib.BitString.card, Bool.not_eq_true] using
+            hpart
         have hrej : 2 * 2 ^ (p.eval (encCNF ψ).length) ≤
             3 * ((univ : Finset (BitString (p.eval (encCNF ψ).length))).filter fun rV =>
               V (ψ, List.ofFn rV) = false).card := by omega
@@ -2424,21 +2284,12 @@ private def coinSplitEquiv (a c : ℕ) :
     else q.2.2.2.2
   left_inv r := by
     funext idx
+    have hlt := idx.isLt
     dsimp only
-    by_cases h0 : idx.val = 0
-    · simp only [h0, ↓reduceDIte]; exact congrArg r (Fin.ext h0.symm)
-    · by_cases h1 : idx.val < 1 + a
-      · simp only [h0, h1, ↓reduceDIte]; exact congrArg r (Fin.ext (by dsimp only; omega))
-      · by_cases h2 : idx.val < 1 + a + c
-        · simp only [h0, h1, h2, ↓reduceDIte]; exact congrArg r (Fin.ext (by dsimp only; omega))
-        · by_cases h3 : idx.val = 1 + a + c
-          · simp only [h0, h1, h2, ↓reduceDIte]
-            simp only [h3, ↓reduceIte]
-            exact congrArg r (Fin.ext h3.symm)
-          · simp only [h0, h1, h2, ↓reduceDIte]
-            simp only [h3, ↓reduceIte]
-            have hlt : idx.val < 1 + a + c + 2 := idx.isLt
-            exact congrArg r (Fin.ext (by dsimp only; omega))
+    split_ifs <;>
+      exact congrArg r (Fin.ext (by
+        dsimp only
+        omega))
   right_inv q := by
     rcases q with ⟨b, r1, r2, s0, s1⟩
     refine Prod.ext (by simp) (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_)))
@@ -2463,7 +2314,8 @@ private theorem coinSplit_getD_zero {a c : ℕ} (r : BitString (1 + a + c + 2)) 
 private theorem coinSplit_R1 {a c : ℕ} (r : BitString (1 + a + c + 2)) :
     ((List.ofFn r).drop 1).take a = List.ofFn (coinSplitEquiv a c r).2.1 := by
   apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]; omega
+  · simp only [List.length_take, List.length_drop, List.length_ofFn]
+    omega
   · intro i _ _
     simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, coinSplitEquiv,
       Equiv.coe_fn_mk]
@@ -2471,7 +2323,8 @@ private theorem coinSplit_R1 {a c : ℕ} (r : BitString (1 + a + c + 2)) :
 private theorem coinSplit_R2 {a c : ℕ} (r : BitString (1 + a + c + 2)) :
     ((List.ofFn r).drop (1 + a)).take c = List.ofFn (coinSplitEquiv a c r).2.2.1 := by
   apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]; omega
+  · simp only [List.length_take, List.length_drop, List.length_ofFn]
+    omega
   · intro i _ _
     simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, coinSplitEquiv,
       Equiv.coe_fn_mk]
@@ -2561,28 +2414,10 @@ private theorem stage2_accept_pool_good (V : CNF ℕ × List Bool → Bool) (p :
 
 private theorem range_find?_eq_some_lt_false {n i : ℕ} {P : ℕ → Bool}
     (h : (List.range n).find? P = some i) {j : ℕ} (hj : j < i) : P j = false := by
-  obtain ⟨_, xs, ys, hrng, hxs⟩ := List.find?_eq_some_iff_append.1 h
-  have hi : i < n := List.mem_range.1 (List.mem_of_find?_eq_some h)
-  have hlen : xs.length = i := by
-    have hnd := List.nodup_range (n := n)
-    have hidx_i : (List.range n).idxOf i = i := by
-      have hget : (List.range n)[i]'(by simp [hi]) = i := List.getElem_range _
-      have h1 := hnd.idxOf_getElem i (by simp [hi])
-      rwa [hget] at h1
-    have hinot : i ∉ xs := by
-      rw [hrng, List.nodup_append] at hnd
-      exact fun hm => hnd.2.2 i hm i List.mem_cons_self rfl
-    have heq := congrArg (List.idxOf i) hrng
-    rw [hidx_i, List.idxOf_append_of_notMem hinot, List.idxOf_cons_self] at heq
-    omega
-  have hjxs : j ∈ xs := by
-    have hlt : j < xs.length := by omega
-    have hget : (List.range n)[j]'(by simp; omega) =
-        (xs ++ i :: ys)[j]'(by rw [← hrng]; simp; omega) := by
-      simp [hrng]
-    rw [List.getElem_range, List.getElem_append_left hlt] at hget
-    exact hget ▸ List.getElem_mem hlt
-  simpa only [Bool.not_eq_true'] using hxs j hjxs
+  obtain ⟨_, k, hk, hk_eq, hlt⟩ := List.find?_eq_some_iff_getElem.1 h
+  rw [List.getElem_range] at hk_eq
+  have hj_lt : j < k := by omega
+  simpa [List.getElem_range] using hlt j hj_lt
 
 private def randTripleOf (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (F₂₀ : ℕ × Bool × List Bool → CNF ℕ)
@@ -2646,6 +2481,28 @@ private theorem randTripleOf_lengths (V : CNF ℕ × List Bool → Bool) (p : Po
       · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
         exact extractTriple_lengths _ φ hmL hloF hhiF _
 
+private theorem estV_branch_or_of_step_false (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
+    (bstar : Bool) {k₂ p₂ : ℕ} (R₂ : List Bool) (φ : CNF ℕ)
+    {j : ℕ} (hj : j ≤ φ.distinctVars.length)
+    (hbj : ((!estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1))
+        (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [true]))) &&
+      (!estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2))
+        (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [false])))) = false) :
+    let α := randWalkPrefix V p bstar k₂ p₂ R₂ φ j
+    estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1))
+      (pinCNF φ (α ++ [true])) = true ∨
+    estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2))
+      (pinCNF φ (α ++ [false])) = true := by
+  dsimp only
+  rw [← take_randWalkPrefix V p bstar k₂ p₂ R₂ φ hj]
+  cases h1 : estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1))
+      (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [true]))
+  · cases h2 : estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2))
+        (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [false]))
+    · simp [h1, h2] at hbj
+    · exact Or.inr h2
+  · exact Or.inl h1
+
 open scoped Classical in
 private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (F₂₀ : ℕ × Bool × List Bool → CNF ℕ)
@@ -2707,30 +2564,12 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpred
       have htake_eq : β.take i = randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ i :=
         take_randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ hi.le
-      have hno_lt : ∀ j < i,
-          let R₂' := List.ofFn ((blocksEquiv numPools poolBits).symm P)
-          let α := randWalkPrefix V p bstar k₂ p₂ R₂' φ j
-          estV V p bstar k₂ p₂ (poolSlice poolBits R₂' (2 * j + 1))
-            (pinCNF φ (α ++ [true])) = true ∨
-          estV V p bstar k₂ p₂ (poolSlice poolBits R₂' (2 * j + 2))
-            (pinCNF φ (α ++ [false])) = true := by
-        intro j hj
-        dsimp only
-        have hbj := range_find?_eq_some_lt_false hfind hj
-        have htake_j : β.take j = randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ j :=
-          take_randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ (lt_trans hj hi).le
-        rw [hR₂_eq, ← htake_j]
-        cases h1 : estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * j + 1))
-            (pinCNF φ (β.take j ++ [true]))
-        · cases h2 : estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * j + 2))
-              (pinCNF φ (β.take j ++ [false]))
-          · simp [h1, h2] at hbj
-          · exact Or.inr rfl
-        · exact Or.inl rfl
-      have hd0' : estV V p bstar k₂ p₂ (List.ofFn (P ⟨0, by omega⟩)) φ = true := by
-        rwa [← hpool0_eq]
-      obtain ⟨tcur, hqcur, hcurT⟩ := stage2_accept_pool_good V p bstar L k₂ p₂ hφ_le P hd0' i
-        hi.le hno_lt
+      obtain ⟨tcur, hqcur, hcurT⟩ := stage2_accept_pool_good V p bstar L k₂ p₂ hφ_le P
+        (by rwa [← hpool0_eq]) i hi.le fun j hj => by
+          dsimp only
+          rw [hR₂_eq]
+          exact estV_branch_or_of_step_false V p bstar (List.ofFn R₂) φ (lt_trans hj hi).le
+            (range_find?_eq_some_lt_false hfind hj)
       rw [hR₂_eq, ← htake_eq] at hqcur hcurT
       have hg_cur : GoodEst V p k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ (β.take i)) := by
         have h := hR₂ tcur
@@ -2756,16 +2595,22 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
             simp only [hne0, hod, ↓reduceIte, hd, ← htake_eq]
         rw [hq] at h
         rwa [hslice_eq ⟨if bit then 2 * i + 1 else 2 * i + 2, hidx⟩]
-      have hg_t := hgood_ch true (by simp only [ite_true]; omega)
-      have hg_f := hgood_ch false (by simp only [Bool.false_eq_true, ite_false]; omega)
+      have hg_t := hgood_ch true (by
+        simp only [ite_true]
+        omega)
+      have hg_f := hgood_ch false (by
+        simp only [Bool.false_eq_true, ite_false]
+        omega)
       by_cases hsat : pinCNF φ (β.take i) ∈ SAT
       · rcases (pinCNF_mem_SAT_iff_or φ (β.take i)).1 hsat with hsf | hst
-        · right; left
+        · right
+          left
           exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_f
             (show estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * i + 2))
               (pinCNF φ (β.take i ++ [false])) ≠ decide (pinCNF φ (β.take i ++ [false]) ∈ SAT) by
               simp [hpred.2, hsf])
-        · right; right
+        · right
+          right
           exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_t
             (show estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * i + 1))
               (pinCNF φ (β.take i ++ [true])) ≠ decide (pinCNF φ (β.take i ++ [true]) ∈ SAT) by
@@ -2777,34 +2622,15 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
           (show estV V p bstar k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ (β.take i)) ≠
             decide (pinCNF φ (β.take i) ∈ SAT) by simp [hcurT', hsat])
     | none =>
-      have hno_all : ∀ j < φ.distinctVars.length,
-          let R₂' := List.ofFn ((blocksEquiv numPools poolBits).symm P)
-          let α := randWalkPrefix V p bstar k₂ p₂ R₂' φ j
-          estV V p bstar k₂ p₂ (poolSlice poolBits R₂' (2 * j + 1))
-            (pinCNF φ (α ++ [true])) = true ∨
-          estV V p bstar k₂ p₂ (poolSlice poolBits R₂' (2 * j + 2))
-            (pinCNF φ (α ++ [false])) = true := by
-        intro j hj
-        dsimp only
-        have hbj := List.find?_eq_none.1 hfind j (List.mem_range.2 hj)
-        have htake_j : β.take j = randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ j :=
-          take_randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ hj.le
-        rw [hR₂_eq, ← htake_j]
-        cases h1 : estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * j + 1))
-            (pinCNF φ (β.take j ++ [true]))
-        · cases h2 : estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * j + 2))
-              (pinCNF φ (β.take j ++ [false]))
-          · simp [h1, h2] at hbj
-          · exact Or.inr rfl
-        · exact Or.inl rfl
-      dsimp only
       cases hev : pinEval (φ, β)
       · simp only [Bool.not_false, ite_true]
         left
-        have hd0' : estV V p bstar k₂ p₂ (List.ofFn (P ⟨0, by omega⟩)) φ = true := by
-          rwa [← hpool0_eq]
-        obtain ⟨tcur, hqcur, hcurT⟩ := stage2_accept_pool_good V p bstar L k₂ p₂ hφ_le P hd0'
-          φ.distinctVars.length le_rfl hno_all
+        obtain ⟨tcur, hqcur, hcurT⟩ := stage2_accept_pool_good V p bstar L k₂ p₂ hφ_le P
+          (by rwa [← hpool0_eq]) φ.distinctVars.length le_rfl fun j hj => by
+            dsimp only
+            rw [hR₂_eq]
+            exact estV_branch_or_of_step_false V p bstar (List.ofFn R₂) φ hj.le
+              (Bool.eq_false_iff.2 (List.find?_eq_none.1 hfind j (List.mem_range.2 hj)))
         rw [hR₂_eq] at hqcur hcurT
         have hg_cur : GoodEst V p k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ β) := by
           have h := hR₂ tcur
@@ -2829,9 +2655,9 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
         have hdef := extractTriple_defeats (estV V p bstar k₁ p₁ (List.ofFn R₁)) φ hwit
         have hlen3 := extractTriple_mem_pinBound (estV V p bstar k₁ p₁ (List.ofFn R₁)) φ hwit
         rcases hdef with hd1 | hd2 | hd3
-        · left; exact err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.1) hd1
-        · right; left; exact err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.1) hd2
-        · right; right; exact err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.2) hd3
+        · exact Or.inl (err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.1) hd1)
+        · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.1) hd2))
+        · exact Or.inr (Or.inr (err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.2) hd3))
 
 open scoped Classical in
 private theorem randSampler_count_bound {a c qm : ℕ} (hq : qm = 1 + a + c + 2)
@@ -2857,19 +2683,14 @@ private theorem randSampler_count_bound {a c qm : ℕ} (hq : qm = 1 + a + c + 2)
     fun pr =>
       P_err (selectSlot pr.2.2.2.1 pr.2.2.2.2 (triple pr.1 (List.ofFn pr.2.1) (List.ofFn pr.2.2.1)))
   have hcard_eq : goodCoins.card = goodProd.card := by
-    refine Finset.card_bij (fun r _ => coinSplitEquiv a c r) ?_ ?_ ?_
-    · intro r hr
-      simp only [goodCoins, goodProd, Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-      rwa [← hS r]
-    · intro r₁ _ r₂ _ h; exact (coinSplitEquiv a c).injective h
-    · intro pr hpr
-      refine ⟨(coinSplitEquiv a c).symm pr, ?_, (coinSplitEquiv a c).apply_symm_apply pr⟩
-      simp only [goodCoins, goodProd, Finset.mem_filter, Finset.mem_univ, true_and] at hpr ⊢
-      have hsr := hS ((coinSplitEquiv a c).symm pr)
-      simp only [(coinSplitEquiv a c).apply_symm_apply] at hsr
-      rwa [hsr]
+    refine Finset.card_equiv (coinSplitEquiv a c) fun r => ?_
+    simp only [goodCoins, goodProd, Finset.mem_filter, Finset.mem_univ, true_and]
+    rw [hS r]
   let goodTriples : Finset (BitString a × BitString c) :=
-    (G₁.sigma G₂).map ⟨fun x => (x.1, x.2), fun x y h => by cases x; cases y; simp_all⟩
+    (G₁.sigma G₂).map ⟨fun x => (x.1, x.2), fun x y h => by
+      cases x
+      cases y
+      simp_all⟩
   have hcard_triples : goodTriples.card = ∑ R₁ ∈ G₁, (G₂ R₁).card := by
     simp [goodTriples]
   have hsel_ex : ∀ p1 : BitString a × BitString c, p1 ∈ goodTriples →
@@ -3126,19 +2947,18 @@ private theorem randSampler_transfer_at (V : CNF ℕ × List Bool → Bool) (p :
     intro n P Q _ _ hiff hbad
     have hpart := Finset.card_filter_add_card_filter_not (s := (univ : Finset (BitString n))) P
     have hneg : ((univ : Finset (BitString n)).filter fun x => ¬ P x).card =
-        ((univ : Finset (BitString n)).filter Q).card := by
-      congr 1; ext x; simp [hiff]
+        ((univ : Finset (BitString n)).filter Q).card :=
+      congrArg Finset.card (Finset.filter_congr fun x _ => hiff x)
     have htot : ((univ : Finset (BitString n)).filter P).card +
         ((univ : Finset (BitString n)).filter Q).card = 2 ^ n := by
       rw [← hneg]
-      simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-        using hpart
+      simpa only [Finset.card_univ, Cslib.BitString.card] using hpart
     omega
   have hG₁ : 23 * 2 ^ a ≤ 24 * G₁.card :=
-    hcompl_card (fun _ => by simp only [not_forall, exists_prop]; exact Iff.rfl)
+    hcompl_card (fun _ => by simp only [not_forall, exists_prop, m', k₁, p₁])
       (card_bad_R1_le V p m)
   have hG₂ : ∀ R₁, 23 * 2 ^ c ≤ 24 * (G₂ R₁).card := fun R₁ =>
-    hcompl_card (fun _ => by simp only [not_forall]; exact Iff.rfl)
+    hcompl_card (fun _ => by simp only [not_forall, k₂, p₂, numPools, poolBits])
       (card_bad_R2_le V p bstar L (hF₂_le bstar (List.ofFn R₁) (List.length_ofFn)))
   have hbound := randSampler_count_bound hq bstar
     (fun θ => 2 ^ (p.eval (encCNF θ).length) < 6 * errCount V p θ)
@@ -3159,7 +2979,9 @@ private theorem randSampler_transfer_at (V : CNF ℕ × List Bool → Bool) (p :
         hF₂₀_sat_of bstar (List.ofFn R₁) ψ α hψlen hαlen hwit
       exact randTripleOf_good V p F₂₀ backWit (by omega) (by omega)
         hF₂len hF₂₀_sat (hback_of bstar (List.ofFn R₁)) hR₁ hR₂)
-  exact hbound.trans_eq (congrArg (48 * ·) (congrArg Finset.card (by ext r; simp)))
+  exact hbound.trans_eq (congrArg (48 * ·) (congrArg Finset.card (by
+    ext r
+    simp)))
 
 open scoped Classical in
 /-- Split-coin `5 / 48` randomized `SAT` defeater (Gutfreund, Shaltiel, and Ta-Shma, CCC 2005 /
@@ -3282,15 +3104,13 @@ theorem gsts_randomized_sat_defeater_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP encCN
         2 ^ (p.eval (encCNF θ).length) < 6 * errCount V p θ).card := by
     intro m hex
     have hD₁_eq : ∀ b R₁, D₁ (m, b, R₁) =
-        estV V p b (128 * (pinBound m + 6)) (p.eval (pinBound m)) R₁ := fun b R₁ => by
-      funext θ
-      simp only [D₁, hk₁_eq, hp₁_eq]
+        estV V p b (128 * (pinBound m + 6)) (p.eval (pinBound m)) R₁ := fun b R₁ =>
+      funext fun θ => by simp only [D₁, hk₁_eq, hp₁_eq]
     refine randSampler_transfer_at V p F₂₀ red2.backwardWitness (L := LPoly.eval m)
       (fun r => S (m, r))
       (fun b R₁ hlen => hF₂_le m b R₁ (by rw [hlen, hlenR₁_eq]))
       (fun b R₁ ψ α hψlen hαlen hwit => by
-        have hlen_enc : m ≤ (encInst (m, b, R₁)).length := by
-          simp only [encInst, length_encProd, encUnary_apply, List.length_replicate]; omega
+        have hlen_enc : m ≤ (encInst (m, b, R₁)).length := by enc_len [encInst]
         have hx : (m, b, R₁) ∈ R2.language := by
           refine ⟨encodeWit m ψ α ++ List.replicate
             (3 * (encInst (m, b, R₁)).length - 3 * m) false, ?_, ?_⟩
