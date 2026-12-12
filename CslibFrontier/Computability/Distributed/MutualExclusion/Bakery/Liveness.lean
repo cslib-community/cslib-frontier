@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Safety
+public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Defs
+import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Safety
 
 /-!
 # Per-Process Starvation Freedom for Lamport's Bakery Algorithm

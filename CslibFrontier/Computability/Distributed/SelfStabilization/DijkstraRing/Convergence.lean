@@ -63,7 +63,20 @@ namespace Cslib.Distributed.SelfStabilization
 
 open Cslib
 
-/-! ### Deadlock-freedom -/
+/-! ### Modular `Fin` arithmetic helpers and deadlock-freedom -/
+
+private theorem fin_add_one_val {n : ℕ} [NeZero n] (x : Fin n) :
+    (x + 1).val = if x.val + 1 = n then 0 else x.val + 1 := by
+  rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod]
+  split_ifs with h
+  · simp [h]
+  · exact Nat.mod_eq_of_lt (by omega)
+
+private theorem fin_add_one_ne_self {K : ℕ} [NeZero K] (hK : 2 ≤ K) (x : Fin K) :
+    x + 1 ≠ x := fun h => by
+  have hval := congrArg Fin.val h
+  rw [fin_add_one_val] at hval
+  split_ifs at hval <;> omega
 
 private theorem eq_of_unprivileged_range {n K : ℕ} [NeZero n]
     {s : Fin n → Fin K} {a b : ℕ} (ha : a < n)

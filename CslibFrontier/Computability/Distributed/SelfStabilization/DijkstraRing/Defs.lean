@@ -48,22 +48,7 @@ namespace Cslib.Distributed.SelfStabilization
 
 open Cslib
 
-/-! ### Modular `Fin` arithmetic helpers and Dijkstra's `K`-state token ring -/
-
-/-- Value of `x + 1` in `Fin n` modulo wrap-around at `n`. -/
-theorem fin_add_one_val {n : ℕ} [NeZero n] (x : Fin n) :
-    (x + 1).val = if x.val + 1 = n then 0 else x.val + 1 := by
-  rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod]
-  split_ifs with h
-  · simp [h]
-  · exact Nat.mod_eq_of_lt (by omega)
-
-/-- In `Fin K` with `2 ≤ K`, adding `1` moves every element. -/
-theorem fin_add_one_ne_self {K : ℕ} [NeZero K] (hK : 2 ≤ K) (x : Fin K) :
-    x + 1 ≠ x := fun h => by
-  have hval := congrArg Fin.val h
-  rw [fin_add_one_val] at hval
-  split_ifs at hval <;> omega
+/-! ### Dijkstra's `K`-state token ring -/
 
 /-- Machine `i` is privileged in configuration `s` iff `s 0 = s (0 - 1)` when `i = 0`, and
 `s i ≠ s (i - 1)` when `i > 0` ([Dijkstra][Dijkstra1974], p. 644, "Solution with K-state
