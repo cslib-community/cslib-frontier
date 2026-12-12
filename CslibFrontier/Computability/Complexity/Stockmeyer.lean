@@ -1216,7 +1216,7 @@ private theorem realize_phAccept_iff_of_valid {a : EncodedStructure} (ha : v.Wel
     induction n with
     | zero => simpa [runFrom] using (FO.realize_initSentence hlt hB1).1 hinit
     | succ n ih => exact FO.agreesAt_step_of_realize_stepSentence tm hlt hI hstep hn (ih (by omega))
-  exact FO.realize_acceptSentence_iff_of_agreesAt hB1 hlt (hAgrees (B - 1) (by omega))
+  exact FO.realize_acceptSentence_iff_of_agreesAt (by omega) hlt (hAgrees (B - 1) (by omega))
 
 /-- Always-exists completeness of `phValidMatrix`: for every choice of witnesses `W`, there exists
 an auxiliary assignment `R_aux` making `phValidMatrix` hold (regardless of acceptance). -/

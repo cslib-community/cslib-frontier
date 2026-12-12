@@ -117,14 +117,14 @@ theorem realize_npPowerSentence {a : EncodedStructure} (ha : v.WellFormed a) {B 
   · let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
     obtain ⟨hlay, htab⟩ := (ESO.Sentence.realize_inf (M := Fin B)).1 h
     obtain ⟨huLen, huBit⟩ := (v.realize_layoutESOSentence ha (by omega) I_in).1 hlay
-    exact (v.realize_tableauESOSentence tm a B I_in hB huLen huBit).1 htab
+    exact (v.realize_tableauESOSentence tm a B I_in huLen huBit).1 htab
   · let I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B) := fun b =>
       if b then {x | (x 0 : ℕ) = (delimit (encStructure a)).length}
       else {x | (delimit (encStructure a))[(x 0 : ℕ)]? = some true}
     let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
     exact ⟨I_in, (ESO.Sentence.realize_inf (M := Fin B)).2
       ⟨(v.realize_layoutESOSentence ha (by omega) I_in).2 ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩,
-        (v.realize_tableauESOSentence tm a B I_in hB (fun _ => Iff.rfl)
+        (v.realize_tableauESOSentence tm a B I_in (fun _ => Iff.rfl)
           (fun _ _ => Iff.rfl)).2 hsat⟩⟩
 
 /-- An NP language of encoded structures has a single ESO definition on canonical power
