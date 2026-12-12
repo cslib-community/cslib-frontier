@@ -7,62 +7,73 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Hamming
+public import CslibFrontier.Crypto.Protocols.LowDensityFPSI.ConflictColoring
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
+public import Mathlib.InformationTheory.Hamming
 
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
 
 /-!
-# Hamming Fuzzy PSI via Inner-Product Predicate Encryption
+# Hamming Threshold Inner-Product Encoding and Ideal-IPE Hybrid Fuzzy PSI
 
-Hamming fuzzy private set intersection (fuzzy PSI): a receiver holding points `Y j ∈ {0, 1}ⁿ`
-learns which of them lie within Hamming distance `θ` of some sender point `X i ∈ {0, 1}ⁿ`.
-Blass and Noubir ([BlassNoubir2026]) reduce the threshold test `hammingDist x y ≤ θ` to a single
-inner-product zero test, which an inner-product predicate encryption (IPE) scheme in the sense of
-Katz, Sahai, and Waters ([KatzSahaiWaters2008]) evaluates without revealing anything else.
+Original algebraic formalization of a `±1` multilinear threshold-polynomial inner-product
+encoding (motivated by Katz–Sahai–Waters [KatzSahaiWaters2008] and Blass–Noubir
+[BlassNoubir2026]) together with an original single-point ideal-IPE / ideal-OR hybrid fuzzy PSI
+model, tracked under `#14000`:
 
-1. **Univariate threshold polynomial** (`hammingThresholdPoly`):
+1. **Univariate threshold polynomial (`hammingThresholdPoly`)**:
    `P_θ(z) = ∏_{j=0}^{θ} (z - j)` over `ZMod p`. For prime `p` and `n < p`, it vanishes at
    `hammingDist x y` if and only if `hammingDist x y ≤ θ` (`eval_hammingThresholdPoly_eq_zero_iff`);
    the guard `n < p` is sharp (`hammingThresholdPoly_wraparound_false_positive`).
-2. **Compact multilinear inner-product linearization** (`signEnc`, `hammingIPEVecX`,
-   `hammingIPEVecY`): with `x̂ᵢ = (-1)^{xᵢ}`, we have `⟨x̂, ŷ⟩ = n - 2 · hammingDist x y`
-   (`signEnc_dotProduct`), and expanding `P_θ((n - ⟨x̂, ŷ⟩) / 2)` over `MonomialIdx n (θ + 1)`
-   (dimension `∑_{j ≤ θ + 1} (n choose j)`, `card_monomialIdx_eq`) gives
+2. **Compact multilinear inner-product linearization (`signEnc`, `hammingIPEVecX`,
+   `hammingIPEVecY`)**: reusing `Cslib.BitString.chi` and
+   `Cslib.BitString.signInner_eq_card_sub_two_mul_hammingDist`, `signEnc_dotProduct` proves
+   `⟨x̂, ŷ⟩ = n - 2 · hammingDist x y` over `ZMod p`, and expanding `P_θ((n - ⟨x̂, ŷ⟩) / 2)` over
+   `MonomialIdx n (θ + 1)` (dimension `∑_{j ≤ θ + 1} (n choose j)`, `card_monomialIdx_eq`) gives
    `hammingIPEVecX θ x ⬝ᵥ hammingIPEVecY θ y = P_θ(hammingDist x y)`
-   (`dotProduct_hammingIPE_eq_eval`),
-   hence zero if and only if `hammingDist x y ≤ θ` for all `x, y`
-   (`dotProduct_hammingIPE_eq_zero_iff`), with coefficient depending only on subset cardinality
-   (`supersetCount_eq_choose`).
-3. **Arbitrary-overlap fuzzy PSI in the ideal-IPE hybrid model** (`idealIPE`): for arbitrary,
-   possibly overlapping sender and receiver sets `X, Y` (without separation or density premises
-   as in [GarimellaRosulekSingh2022]):
-   * *Direct per-element protocol* (`directIPEPSI`, view `directView`): exact correctness
-     (`directIPEPSI_eq_fuzzyInter`), but `directView` is simulated from and reveals
-     `matchMultiplicity X Y θ j` (`directView_eq_shuffleSim`,
-     `card_eq_matchMultiplicity_of_mem_support_directView`,
-     `directView_dist_eq_one_of_matchMultiplicity_ne`,
-     `directView_not_simulatable_of_matchMultiplicity_ne`).
-   * *Aggregated protocol* (`hammingIPEPSI`, `obliviousOR`): XOR-masked predicate bits combined
-     through an ideal oblivious OR yield exact output recovery (`hammingIPEPSI_map_snd`) and zero
-     statistical-distance simulation from `fuzzyBit θ X y` alone (`hammingIPEPSI_eq_aggSim`,
-     `hammingIPEPSI_receiver_private`, `hammingIPEPSI_eq_of_fuzzyBit_eq`).
+   (`dotProduct_hammingIPE_eq_eval`), hence zero if and only if `hammingDist x y ≤ θ` whenever
+   `2 < p` and `n < p` (`dotProduct_hammingIPE_eq_zero_iff`), with coefficient depending only on
+   subset cardinality (`supersetCount_eq_choose`).
+3. **Direct vs. aggregated ideal-IPE / ideal-OR hybrid steps (`idealIPEBit`, `obliviousOR`)**:
+   reusing `LowDensityFPSI.SymmDist`, `LowDensityFPSI.fuzzyBit`, and `LowDensityFPSI.matchCount`
+   on `hammingSymmDist n`:
+   * *Ideal direct per-element protocol* (`idealDirectIPEPSI`, view `idealDirectView`): exact
+     correctness against `hammingFuzzyInter` (`idealDirectIPEPSI_eq_hammingFuzzyInter`), while
+     `idealDirectView_eq_shuffleSim`, `card_eq_matchCount_of_mem_support_idealDirectView`,
+     `idealDirectView_dist_eq_one_of_matchCount_ne`, and
+     `idealDirectView_not_simulatable_of_matchCount_ne` show `idealDirectView` leaks
+     `LowDensityFPSI.matchCount` with statistical distance `1` (no simulator beats error `1 / 2`).
+   * *Ideal aggregated XOR-share protocol* (`idealHammingIPEPSI`, `aggSim`): XOR-masked bits
+     combined through an ideal oblivious OR recover `[j ∈ hammingFuzzyInter X Y θ]`
+     (`idealHammingIPEPSI_map_snd`) and satisfy zero statistical-distance sender privacy
+     (simulating the receiver view from `LowDensityFPSI.fuzzyBit` alone,
+     `idealHammingIPEPSI_sender_private_eq_aggSim`).
 
 ## Scope and assumption boundary
 
-* **"Assumption-free" input sets:** The algebraic encoding and hybrid-model reductions make no
-  separation, density, or distributional assumption on the input sets `X` and `Y`.
-* **Ideal IPE hybrid model:** Protocol privacy (`directView` and `hammingIPEPSI`) is proved against
-  the ideal predicate-only IPE oracle `idealIPE` (`[v ⬝ᵥ w = 0]`) and ideal oblivious OR over XOR
-  shares. A concrete IPE scheme (such as pairing-based [KatzSahaiWaters2008] or lattice-based
-  constructions) requires standard cryptographic hardness assumptions that are not formalized here.
-* **Single-point receiver interface:** Multi-point receiver sets `Y : Fin k → Fin n → Bool` execute
-  the single-point hybrid protocol per receiver point with independent randomness.
+* **Ideal hybrid step (not a concrete `[BlassNoubir2026]` or `[KatzSahaiWaters2008]` protocol):**
+  This module does not formalize a concrete pairing- or lattice-based IPE scheme (such as
+  [KatzSahaiWaters2008]) nor `[BlassNoubir2026]`'s full multi-point weak-simulation protocol or
+  distributed key derivation (the full PDF of `[BlassNoubir2026]` was not inspected). Instead,
+  `idealIPEBit` and `obliviousOR` evaluate the inner-product zero test and XOR-masked OR
+  deterministically in the clear, leaving cryptographic IPE instantiation and hardness assumptions
+  open under tracking issue `#14000`.
+* **No input separation or density premise:** Unlike structure-aware/low-density constructions
+  motivated by [GarimellaRosulekSingh2022], the algebraic threshold encoding and single-point
+  hybrid statements hold for arbitrary overlapping sender and receiver sets `X` and `Y`.
+* **`hammingFuzzyInter` vs. `LowDensityFPSI.fuzzyInter`:** `LowDensityFPSI.fuzzyBit` and
+  `LowDensityFPSI.matchCount` are reused directly over `hammingSymmDist n`; `hammingFuzzyInter`
+  returns `Finset (Fin k)` on an indexed receiver family `Y : Fin k → Fin n → Bool` (matching
+  `FuzzyMapping` / `ObliviousRoutingPSI`) rather than `Finset α` on `LowDensityFPSI.fuzzyInter`.
 
 ## Main definitions
 
@@ -70,46 +81,43 @@ Katz, Sahai, and Waters ([KatzSahaiWaters2008]) evaluates without revealing anyt
   polynomial `∏_{j=0}^{θ} (X - j)` over `ZMod p`.
 * `Cslib.Crypto.Protocols.HammingPredicatePSI.MonomialIdx`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.signEnc`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.signMonomial`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.supersetCount`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPECoeff`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEVecX`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEVecY`: multilinear IPE linearization.
-* `Cslib.Crypto.Protocols.HammingPredicatePSI.idealIPE`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.fuzzyBit`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.fuzzyInter`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.matchMultiplicity`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.ipeBit`: ideal IPE oracle and fuzzy-PSI predicates.
-* `Cslib.Crypto.Protocols.HammingPredicatePSI.directIPEPSI`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.directView`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEVecY`: multilinear IPE linearization
+  reusing `Cslib.BitString.chi`.
+* `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingSymmDist`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingFuzzyInter`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealIPEBit`: Hamming pseudometric (`SymmDist`),
+  indexed fuzzy intersection, and ideal predicate-only IPE oracle.
+* `Cslib.Crypto.Protocols.HammingPredicatePSI.idealDirectIPEPSI`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealDirectView`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.shuffleSim`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.obliviousOR`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEPSI`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.aggSim`: direct and aggregated hybrid protocols.
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealHammingIPEPSI`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.aggSim`: ideal direct and aggregated hybrid steps.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.HammingPredicatePSI.eval_hammingThresholdPoly_eq_zero_iff`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingThresholdPoly_wraparound_false_positive`: exact
-  threshold test below `p` and wrap-around counterexample for `p ≤ n`.
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingThresholdPoly_wraparound_false_positive`:
+  exact threshold test below `p` and wrap-around counterexample for `p ≤ n`.
 * `Cslib.Crypto.Protocols.HammingPredicatePSI.signEnc_dotProduct`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.dotProduct_hammingIPE_eq_eval`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.dotProduct_hammingIPE_eq_eval_signEnc`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.dotProduct_hammingIPE_eq_zero_iff`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.card_monomialIdx_eq`,
   `Cslib.Crypto.Protocols.HammingPredicatePSI.supersetCount_eq_choose`: multilinear inner-product
   characterization, encoding dimension, and symmetric coefficient formula.
-* `Cslib.Crypto.Protocols.HammingPredicatePSI.directIPEPSI_eq_fuzzyInter`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.directView_eq_shuffleSim`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.card_eq_matchMultiplicity_of_mem_support_directView`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.directView_dist_eq_one_of_matchMultiplicity_ne`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.directView_not_simulatable_of_matchMultiplicity_ne`:
-  correctness and match-multiplicity leakage of the direct protocol.
-* `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEPSI_eq_aggSim`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEPSI_map_snd`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEPSI_receiver_private`,
-  `Cslib.Crypto.Protocols.HammingPredicatePSI.hammingIPEPSI_eq_of_fuzzyBit_eq`: exact output
-  recovery, zero-error simulation privacy, and multiplicity hiding for the aggregated protocol.
+* `Cslib.Crypto.Protocols.HammingPredicatePSI.idealDirectIPEPSI_eq_hammingFuzzyInter`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealDirectView_eq_shuffleSim`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.card_eq_matchCount_of_mem_support_idealDirectView`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealDirectView_dist_eq_one_of_matchCount_ne`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealDirectView_not_simulatable_of_matchCount_ne`:
+  correctness and match-count leakage of the ideal direct protocol.
+* `Cslib.Crypto.Protocols.HammingPredicatePSI.idealHammingIPEPSI_sender_private_eq_aggSim`,
+  `Cslib.Crypto.Protocols.HammingPredicatePSI.idealHammingIPEPSI_map_snd`: receiver-view
+  simulation from `LowDensityFPSI.fuzzyBit` alone (sender privacy) and exact output recovery for
+  the ideal aggregated protocol.
 
 ## References
 
@@ -125,7 +133,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.HammingPredicatePSI
 
-open Finset Polynomial Cslib.Probability.PMF
+open Finset Polynomial Cslib.Probability.PMF Cslib.Crypto.Protocols
 
 /-! ### 1. The univariate Hamming threshold polynomial -/
 
@@ -172,8 +180,7 @@ theorem eval_hammingThresholdPoly_eq_zero_iff [Fact p.Prime] (hn : n < p) (θ : 
   eval_natCast_hammingThresholdPoly_eq_zero_iff
     (lt_of_le_of_lt (hammingDist_le_card_fintype.trans_eq (Fintype.card_fin n)) hn)
 
-/-- The threshold polynomial vanishes at the characteristic `p` itself. -/
-theorem eval_natCast_self_hammingThresholdPoly (θ : ℕ) :
+private theorem eval_natCast_self_hammingThresholdPoly (θ : ℕ) :
     (hammingThresholdPoly p θ).eval (p : ZMod p) = 0 := by
   rw [eval_hammingThresholdPoly]
   exact prod_eq_zero (mem_range.2 (Nat.succ_pos θ)) (by rw [ZMod.natCast_self]; simp)
@@ -206,10 +213,6 @@ abbrev MonomialIdx (n k : ℕ) : Type := {S : Finset (Fin n) // S.card ≤ k}
 @[expose] def signEnc (p : ℕ) (x : Fin n → Bool) (i : Fin n) : ZMod p :=
   if x i then -1 else 1
 
-/-- The multilinear monomial `∏_{i ∈ S} x̂ᵢ`. -/
-@[expose] def signMonomial (p : ℕ) (x : Fin n → Bool) (S : Finset (Fin n)) : ZMod p :=
-  ∏ i ∈ S, signEnc p x i
-
 /-- The number of `k`-subsets of `Fin n` containing `S`. -/
 @[expose] def supersetCount (n k : ℕ) (S : Finset (Fin n)) : ℕ :=
   #{T ∈ powersetCard k univ | S ⊆ T}
@@ -220,15 +223,20 @@ monomial `∏_{i ∈ S} x̂ᵢ ŷᵢ` in the multilinearization of `P_θ((n - �
   ((θ + 1).factorial : ZMod p) * (2 : ZMod p)⁻¹ ^ (θ + 1) * (-1) ^ S.card *
     (supersetCount n (θ + 1) S : ZMod p)
 
-/-- The sender-side (ciphertext attribute) vector: `S ↦ c_S · ∏_{i ∈ S} x̂ᵢ`. -/
+/-- The sender-side (ciphertext attribute) vector: `S ↦ c_S · ∏_{i ∈ S} x̂ᵢ` using
+`Cslib.BitString.chi`. -/
 @[expose] def hammingIPEVecX {p : ℕ} (θ : ℕ) (x : Fin n → Bool) :
     MonomialIdx n (θ + 1) → ZMod p :=
-  fun S ↦ hammingIPECoeff p θ S.val * signMonomial p x S.val
+  fun S ↦ hammingIPECoeff p θ S.val * Cslib.BitString.chi (ZMod p) S.val x
 
-/-- The receiver-side (key predicate) vector: `S ↦ ∏_{i ∈ S} ŷᵢ`. -/
+/-- The receiver-side (key predicate) vector: `S ↦ ∏_{i ∈ S} ŷᵢ` using `Cslib.BitString.chi`. -/
 @[expose] def hammingIPEVecY {p : ℕ} (θ : ℕ) (y : Fin n → Bool) :
     MonomialIdx n (θ + 1) → ZMod p :=
-  fun S ↦ signMonomial p y S.val
+  fun S ↦ Cslib.BitString.chi (ZMod p) S.val y
+
+private theorem two_ne_zero_zmod [Fact p.Prime] (h2 : 2 < p) : (2 : ZMod p) ≠ 0 := by
+  rw [← Nat.cast_ofNat, Ne, ZMod.natCast_eq_zero_iff]
+  exact Nat.not_dvd_of_pos_of_lt Nat.zero_lt_two h2
 
 /-- The product of two `±1` encodings is `1 - 2 · [xᵢ ≠ yᵢ]`. -/
 theorem signEnc_mul_signEnc (x y : Fin n → Bool) (i : Fin n) :
@@ -236,30 +244,31 @@ theorem signEnc_mul_signEnc (x y : Fin n → Bool) (i : Fin n) :
   unfold signEnc
   cases x i <;> cases y i <;> norm_num
 
-/-- **The `±1` inner product** is `⟨x̂, ŷ⟩ = n - 2 · hammingDist x y`. -/
+/-- **The `±1` inner product** is `⟨x̂, ŷ⟩ = n - 2 · hammingDist x y`, derived from
+`Cslib.BitString.signInner_eq_card_sub_two_mul_hammingDist`. -/
 theorem signEnc_dotProduct (x y : Fin n → Bool) :
     signEnc p x ⬝ᵥ signEnc p y = n - 2 * (hammingDist x y : ZMod p) := by
-  simp only [dotProduct, signEnc_mul_signEnc, sum_sub_distrib, ← mul_sum, sum_const, card_univ,
-    Fintype.card_fin, nsmul_eq_mul, mul_one, sum_boole]
-  rfl
+  have hcast := congrArg (fun k : ℤ ↦ (k : ZMod p))
+    (Cslib.BitString.signInner_eq_card_sub_two_mul_hammingDist x y)
+  rw [Int.cast_sub, Int.cast_natCast, Fintype.card_fin, Int.cast_mul, Int.cast_ofNat,
+    Int.cast_natCast] at hcast
+  refine Eq.trans ?_ hcast
+  simp only [dotProduct, Cslib.BitString.signInner, Int.cast_sum, Int.cast_mul, signEnc]
+  refine sum_congr rfl fun i _ ↦ ?_
+  cases x i <;> cases y i <;> simp
 
 /-- The Hamming distance recovered from the `±1` inner product: `d = (n - ⟨x̂, ŷ⟩) / 2`. -/
 theorem hammingDist_eq_signEnc [Fact p.Prime] (h2 : 2 < p) (x y : Fin n → Bool) :
     (hammingDist x y : ZMod p) = ((n : ZMod p) - signEnc p x ⬝ᵥ signEnc p y) * 2⁻¹ := by
-  have h2z : (2 : ZMod p) ≠ 0 := by
-    rw [← Nat.cast_ofNat, Ne, ZMod.natCast_eq_zero_iff]
-    exact Nat.not_dvd_of_pos_of_lt Nat.zero_lt_two h2
-  rw [signEnc_dotProduct, sub_sub_cancel, mul_comm, ← mul_assoc, inv_mul_cancel₀ h2z, one_mul]
+  rw [signEnc_dotProduct, sub_sub_cancel, mul_comm, ← mul_assoc,
+    inv_mul_cancel₀ (two_ne_zero_zmod h2), one_mul]
 
 private theorem one_sub_signEnc_mul [Fact p.Prime] (h2 : 2 < p) (x y : Fin n → Bool)
     (i : Fin n) :
     (1 - signEnc p x i * signEnc p y i) * (2 : ZMod p)⁻¹ = if x i ≠ y i then 1 else 0 := by
-  have h2z : (2 : ZMod p) ≠ 0 := by
-    rw [← Nat.cast_ofNat, Ne, ZMod.natCast_eq_zero_iff]
-    exact Nat.not_dvd_of_pos_of_lt Nat.zero_lt_two h2
   rw [signEnc_mul_signEnc]
   split_ifs
-  · rw [mul_one, sub_sub_cancel, mul_inv_cancel₀ h2z]
+  · rw [mul_one, sub_sub_cancel, mul_inv_cancel₀ (two_ne_zero_zmod h2)]
   · simp
 
 private theorem sum_powerset_neg_one_pow (T : Finset (Fin n)) (s : Fin n → ZMod p) :
@@ -289,7 +298,10 @@ private theorem dotProduct_hammingIPE_eq_sum (θ : ℕ) (x y : Fin n → Bool) :
         hammingIPECoeff p θ S * ∏ i ∈ S, signEnc p x i * signEnc p y i := by
   rw [sum_subtype (p := fun S : Finset (Fin n) ↦ S.card ≤ θ + 1) _ (fun S ↦ by simp)]
   refine sum_congr rfl fun S _ ↦ ?_
-  simp only [hammingIPEVecX, hammingIPEVecY, signMonomial, mul_assoc, ← prod_mul_distrib]
+  simp only [hammingIPEVecX, hammingIPEVecY, Cslib.BitString.chi, mul_assoc, ← prod_mul_distrib]
+  congr 1
+  refine prod_congr rfl fun i _ ↦ ?_
+  by_cases hxi : x i <;> by_cases hyi : y i <;> simp [signEnc, hxi, hyi]
 
 private theorem sum_hammingIPECoeff_eq (θ : ℕ) (s : Fin n → ZMod p) :
     ∑ S ∈ univ.filter (fun S : Finset (Fin n) ↦ S.card ≤ θ + 1),
@@ -322,14 +334,6 @@ theorem dotProduct_hammingIPE_eq_eval [Fact p.Prime] (h2 : 2 < p) (θ : ℕ)
     exact prod_congr rfl fun i _ ↦ by rw [mul_comm]; exact one_sub_signEnc_mul h2 x y i
   rw [dotProduct_hammingIPE_eq_sum, sum_hammingIPECoeff_eq, sum_congr rfl h3,
     sum_powersetCard_prod_indicator, eval_natCast_hammingThresholdPoly, Nat.cast_mul]
-
-/-- The inner product equals `P_θ((n - ⟨x̂, ŷ⟩) / 2)`, the threshold polynomial composed with the
-`±1` inner product. -/
-theorem dotProduct_hammingIPE_eq_eval_signEnc [Fact p.Prime] (h2 : 2 < p) (θ : ℕ)
-    (x y : Fin n → Bool) :
-    hammingIPEVecX (p := p) θ x ⬝ᵥ hammingIPEVecY θ y =
-      (hammingThresholdPoly p θ).eval (((n : ZMod p) - signEnc p x ⬝ᵥ signEnc p y) * 2⁻¹) := by
-  rw [dotProduct_hammingIPE_eq_eval h2, hammingDist_eq_signEnc h2]
 
 /-- **Exact Hamming threshold predicate encoding.** For prime `p` with `2 < p` and `n < p`, and
 all `x y : Fin n → Bool`, `hammingIPEVecX θ x ⬝ᵥ hammingIPEVecY θ y = 0 ↔ hammingDist x y ≤ θ`. -/
@@ -379,64 +383,60 @@ theorem supersetCount_eq_choose {k : ℕ} {S : Finset (Fin n)} (hS : S.card ≤ 
 
 end Linearization
 
-/-! ### 3. Arbitrary-overlap Hamming fuzzy PSI in the ideal-IPE hybrid model -/
+/-! ### 3. Ideal-IPE / ideal-OR hybrid fuzzy PSI abstractions -/
 
 section IdealIPE
 
 variable {p n m k : ℕ}
 
-/-- The **ideal predicate-only inner-product predicate encryption** oracle: decrypting a ciphertext
-for attribute vector `v` with a key for predicate vector `w` reveals `[v ⬝ᵥ w = 0]`. -/
-@[expose] def idealIPE {ι F : Type*} [Fintype ι] [CommRing F] [DecidableEq F] (v w : ι → F) :
-    Bool :=
-  decide (v ⬝ᵥ w = 0)
+/-- `LowDensityFPSI.SymmDist` instance for `hammingDist` on `Fin n → Bool`. -/
+@[expose] def hammingSymmDist (n : ℕ) : LowDensityFPSI.SymmDist (Fin n → Bool) where
+  toFun := hammingDist
+  self_zero' := hammingDist_self
+  symm' := hammingDist_comm
+  triangle' := hammingDist_triangle
 
-/-- The ideal fuzzy match bit of a receiver point `y`: `[∃ i, hammingDist (X i) y ≤ θ]`. -/
-@[expose] def fuzzyBit (θ : ℕ) (X : Fin m → Fin n → Bool) (y : Fin n → Bool) : Bool :=
-  decide (∃ i, hammingDist (X i) y ≤ θ)
-
-/-- The ideal Hamming fuzzy intersection: receiver indices within distance `θ` of a sender
-point. -/
-@[expose] def fuzzyInter (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (θ : ℕ) :
+/-- Indexed Hamming fuzzy intersection: receiver indices `j : Fin k` within distance `θ` of at
+least one sender point `X i` (indexed variant complementing `LowDensityFPSI.fuzzyInter`). -/
+@[expose] def hammingFuzzyInter (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (θ : ℕ) :
     Finset (Fin k) :=
   {j | ∃ i, hammingDist (X i) (Y j) ≤ θ}
 
-/-- The match multiplicity of receiver point `Y j`: number of sender points within distance `θ`. -/
-@[expose] def matchMultiplicity (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (θ : ℕ)
-    (j : Fin k) : ℕ :=
-  #{i | hammingDist (X i) (Y j) ≤ θ}
+/-- Ideal predicate-only IPE zero-test oracle on the threshold inner-product encoding of
+`(x, y)`. -/
+@[expose] def idealIPEBit (p θ : ℕ) (x y : Fin n → Bool) : Bool :=
+  decide (hammingIPEVecX (p := p) θ x ⬝ᵥ hammingIPEVecY θ y = 0)
 
-/-- The ideal IPE bit for a sender ciphertext on `x` and a receiver key on `y`. -/
-@[expose] def ipeBit (p θ : ℕ) (x y : Fin n → Bool) : Bool :=
-  idealIPE (hammingIPEVecX (p := p) θ x) (hammingIPEVecY θ y)
-
-/-- The ideal IPE bit is the Hamming threshold predicate. -/
-theorem ipeBit_eq [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ) (x y : Fin n → Bool) :
-    ipeBit p θ x y = decide (hammingDist x y ≤ θ) :=
+/-- The ideal predicate-only IPE oracle evaluates `[hammingDist x y ≤ θ]` when `2 < p` and
+`n < p`. -/
+theorem idealIPEBit_eq [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ) (x y : Fin n → Bool) :
+    idealIPEBit p θ x y = decide (hammingDist x y ≤ θ) :=
   decide_eq_decide.2 (dotProduct_hammingIPE_eq_zero_iff h2 hn θ x y)
 
-/-- **Direct per-element IPE fuzzy PSI**: the receiver decrypts every sender ciphertext with each
-of its keys and outputs the indices with at least one successful decryption. -/
-@[expose] def directIPEPSI (p θ : ℕ) (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) :
-    Finset (Fin k) :=
-  {j | ∃ i, ipeBit p θ (X i) (Y j) = true}
+/-- **Ideal direct per-element IPE fuzzy PSI** (hybrid abstraction, not a concrete cryptographic IPE
+scheme): tests each ciphertext-key pair via `idealIPEBit` and outputs receiver indices with at least
+one match. -/
+@[expose] def idealDirectIPEPSI (p θ : ℕ) (X : Fin m → Fin n → Bool)
+    (Y : Fin k → Fin n → Bool) : Finset (Fin k) :=
+  {j | ∃ i, idealIPEBit p θ (X i) (Y j) = true}
 
-/-- **Correctness for arbitrary sets**: zero false negatives and zero false positives, with no
-separation or density assumption on `X` or `Y`. -/
-theorem directIPEPSI_eq_fuzzyInter [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
+/-- **Correctness of `idealDirectIPEPSI`:** matches `hammingFuzzyInter` exactly for arbitrary
+sender/receiver sets when `2 < p` and `n < p`. -/
+theorem idealDirectIPEPSI_eq_hammingFuzzyInter [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
     (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) :
-    directIPEPSI p θ X Y = fuzzyInter X Y θ := by
+    idealDirectIPEPSI p θ X Y = hammingFuzzyInter X Y θ := by
   ext j
-  simp [directIPEPSI, fuzzyInter, ipeBit_eq h2 hn]
+  simp [idealDirectIPEPSI, hammingFuzzyInter, idealIPEBit_eq h2 hn]
 
-/-- Receiver view of the direct protocol for one receiver point `y`: sender ciphertexts are
-uniformly shuffled and the receiver sees all decryption bits. -/
-noncomputable def directView (p θ : ℕ) (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
-    PMF (Fin m → Bool) :=
-  (uniformOfFintype (Equiv.Perm (Fin m))).map fun σ i ↦ ipeBit p θ (X (σ i)) y
+/-- Receiver view of the ideal direct protocol at receiver point `y`: sender ciphertexts are
+uniformly shuffled and `idealIPEBit` reveals every match bit. -/
+@[expose] noncomputable def idealDirectView (p θ : ℕ) (X : Fin m → Fin n → Bool)
+    (y : Fin n → Bool) : PMF (Fin m → Bool) :=
+  (uniformOfFintype (Equiv.Perm (Fin m))).map fun σ i ↦ idealIPEBit p θ (X (σ i)) y
 
-/-- Simulator from a match count `c`: a uniformly shuffled vector with `c` leading ones. -/
-noncomputable def shuffleSim (m c : ℕ) : PMF (Fin m → Bool) :=
+/-- Direct-view simulator from a match count `c`: uniformly shuffled vector with `c` leading ones.
+-/
+@[expose] noncomputable def shuffleSim (m c : ℕ) : PMF (Fin m → Bool) :=
   (uniformOfFintype (Equiv.Perm (Fin m))).map fun σ i ↦ decide (((σ i : Fin m) : ℕ) < c)
 
 private theorem exists_perm_comp_eq {b b' : Fin m → Bool}
@@ -458,133 +458,202 @@ private theorem card_filter_comp_perm (b : Fin m → Bool) (σ : Equiv.Perm (Fin
   rw [card_filter, card_filter]
   exact Equiv.sum_comp σ (fun i ↦ if b i = true then 1 else 0)
 
-private theorem card_ipeBit_eq [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
-    (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (j : Fin k) :
-    #{i | ipeBit p θ (X i) (Y j) = true} = matchMultiplicity X Y θ j := by
-  simp [ipeBit_eq h2 hn, matchMultiplicity]
+private theorem card_idealIPEBit_eq [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
+    (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
+    #{i | idealIPEBit p θ (X i) y = true} =
+      LowDensityFPSI.matchCount (hammingSymmDist n) θ X y := by
+  rw [LowDensityFPSI.matchCount]
+  refine congrArg Finset.card (Finset.ext fun i ↦ ?_)
+  rw [mem_filter, mem_filter]
+  simp [idealIPEBit_eq h2 hn, hammingSymmDist, hammingDist_comm]
 
-/-- **Exact leakage of the direct protocol.** Its receiver view equals the simulation from the
-match multiplicity `matchMultiplicity X Y θ j`. -/
-theorem directView_eq_shuffleSim [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
-    (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (j : Fin k) :
-    directView p θ X (Y j) = shuffleSim m (matchMultiplicity X Y θ j) := by
-  set c := matchMultiplicity X Y θ j
+/-- **Exact leakage of the ideal direct protocol:** `idealDirectView` equals the simulator from
+`LowDensityFPSI.matchCount (hammingSymmDist n) θ X y`. -/
+theorem idealDirectView_eq_shuffleSim [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
+    (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
+    idealDirectView p θ X y =
+      shuffleSim m (LowDensityFPSI.matchCount (hammingSymmDist n) θ X y) := by
+  set c := LowDensityFPSI.matchCount (hammingSymmDist n) θ X y
   have hc : #{i : Fin m | decide ((i : ℕ) < c) = true} =
-      #{i | ipeBit p θ (X i) (Y j) = true} := by
-    rw [card_ipeBit_eq h2 hn]
+      #{i | idealIPEBit p θ (X i) y = true} := by
+    rw [card_idealIPEBit_eq h2 hn]
     simp only [decide_eq_true_eq, Fin.card_filter_val_lt]
     exact min_eq_right ((card_le_univ _).trans_eq (Fintype.card_fin m))
   obtain ⟨τ, hτ⟩ := exists_perm_comp_eq hc
-  have hfun : (fun (σ : Equiv.Perm (Fin m)) (i : Fin m) ↦ ipeBit p θ (X (σ i)) (Y j)) =
-      fun σ ↦ (fun (σ' : Equiv.Perm (Fin m)) (i : Fin m) ↦ decide (((σ' i : Fin m) : ℕ) < c))
-        (Equiv.mulLeft τ σ) := by
-    funext σ i
-    exact (hτ (σ i)).symm
-  rw [directView, shuffleSim, hfun, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-  exact uniformOfFintype_bind_equiv (Equiv.mulLeft τ)
-    (PMF.pure ∘ fun (σ' : Equiv.Perm (Fin m)) (i : Fin m) ↦ decide (((σ' i : Fin m) : ℕ) < c))
+  rw [idealDirectView, shuffleSim]
+  relabel_uniform (Equiv.mulLeft τ) with σ
+  funext i
+  exact (hτ (σ i)).symm
 
-/-- **The direct protocol reveals the multiplicity**: every supported view has exactly
-`matchMultiplicity X Y θ j` ones. -/
-theorem card_eq_matchMultiplicity_of_mem_support_directView [Fact p.Prime] (h2 : 2 < p)
-    (hn : n < p) (θ : ℕ) (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (j : Fin k)
-    {v : Fin m → Bool} (hv : v ∈ (directView p θ X (Y j)).support) :
-    #{i | v i = true} = matchMultiplicity X Y θ j := by
-  rw [directView, PMF.support_map] at hv
-  obtain ⟨σ, -, rfl⟩ := hv
-  exact (card_filter_comp_perm (fun i ↦ ipeBit p θ (X i) (Y j)) σ).trans
-    (card_ipeBit_eq h2 hn θ X Y j)
+/-- **The ideal direct protocol reveals the match count:** every supported view has exactly
+`LowDensityFPSI.matchCount (hammingSymmDist n) θ X y` ones. -/
+theorem card_eq_matchCount_of_mem_support_idealDirectView [Fact p.Prime] (h2 : 2 < p)
+    (hn : n < p) (θ : ℕ) (X : Fin m → Fin n → Bool) (y : Fin n → Bool)
+    {v : Fin m → Bool} (hv : v ∈ (idealDirectView p θ X y).support) :
+    #{i | v i = true} = LowDensityFPSI.matchCount (hammingSymmDist n) θ X y := by
+  rw [idealDirectView] at hv
+  supp_cases hv
+  exact (card_filter_comp_perm (fun i ↦ idealIPEBit p θ (X i) y) _).trans
+    (card_idealIPEBit_eq h2 hn θ X y)
 
-/-- **Exact statistical leakage of the direct protocol.** If two sender sets `X₁` and `X₂` have
-different match multiplicities against `y`, their direct-protocol views have statistical distance
-`1`. -/
-theorem directView_dist_eq_one_of_matchMultiplicity_ne [Fact p.Prime] (h2 : 2 < p) (hn : n < p)
+/-- **Exact statistical leakage of the ideal direct protocol:** if two sender sets `X₁` and `X₂`
+have different `LowDensityFPSI.matchCount` at `y`, their `idealDirectView` distributions have
+statistical distance `1`. -/
+theorem idealDirectView_dist_eq_one_of_matchCount_ne [Fact p.Prime] (h2 : 2 < p) (hn : n < p)
     (θ : ℕ) {X₁ X₂ : Fin m → Fin n → Bool} {y : Fin n → Bool}
-    (hne : #{i | hammingDist (X₁ i) y ≤ θ} ≠ #{i | hammingDist (X₂ i) y ≤ θ}) :
-    dist (directView p θ X₁ y) (directView p θ X₂ y) = 1 := by
+    (hne : LowDensityFPSI.matchCount (hammingSymmDist n) θ X₁ y ≠
+      LowDensityFPSI.matchCount (hammingSymmDist n) θ X₂ y) :
+    dist (idealDirectView p θ X₁ y) (idealDirectView p θ X₂ y) = 1 := by
   refine dist_eq_one_of_disjoint_support (Set.disjoint_left.2 fun v hv₁ hv₂ ↦ ?_)
-  have h1 := card_eq_matchMultiplicity_of_mem_support_directView h2 hn θ X₁ ![y] 0 hv₁
-  have h2' := card_eq_matchMultiplicity_of_mem_support_directView h2 hn θ X₂ ![y] 0 hv₂
-  exact hne (by simpa [matchMultiplicity] using h1.symm.trans h2')
+  have h1 := card_eq_matchCount_of_mem_support_idealDirectView h2 hn θ X₁ y hv₁
+  have h2' := card_eq_matchCount_of_mem_support_idealDirectView h2 hn θ X₂ y hv₂
+  exact hne (h1.symm.trans h2')
 
-/-- No simulator observing only a common ideal output bit on `X₁, X₂` can simulate both direct
-views within error `< 1 / 2` when their match multiplicities differ. -/
-theorem directView_not_simulatable_of_matchMultiplicity_ne [Fact p.Prime] (h2 : 2 < p)
+/-- No simulator observing only a common ideal output bit on `X₁, X₂` can simulate both ideal
+direct views within error `< 1 / 2` when their match counts differ. -/
+theorem idealDirectView_not_simulatable_of_matchCount_ne [Fact p.Prime] (h2 : 2 < p)
     (hn : n < p) (θ : ℕ) {X₁ X₂ : Fin m → Fin n → Bool} {y : Fin n → Bool}
-    (hne : #{i | hammingDist (X₁ i) y ≤ θ} ≠ #{i | hammingDist (X₂ i) y ≤ θ})
+    (hne : LowDensityFPSI.matchCount (hammingSymmDist n) θ X₁ y ≠
+      LowDensityFPSI.matchCount (hammingSymmDist n) θ X₂ y)
     (sim : PMF (Fin m → Bool)) {ε : ℝ}
-    (h₁ : dist (directView p θ X₁ y) sim ≤ ε) (h₂ : dist (directView p θ X₂ y) sim ≤ ε) :
+    (h₁ : dist (idealDirectView p θ X₁ y) sim ≤ ε)
+    (h₂ : dist (idealDirectView p θ X₂ y) sim ≤ ε) :
     1 / 2 ≤ ε := by
-  have htri := (dist_triangle_right (directView p θ X₁ y) (directView p θ X₂ y) sim).trans
-    (add_le_add h₁ h₂)
-  rw [directView_dist_eq_one_of_matchMultiplicity_ne h2 hn θ hne] at htri
+  have htri := (dist_triangle_right (idealDirectView p θ X₁ y)
+    (idealDirectView p θ X₂ y) sim).trans (add_le_add h₁ h₂)
+  rw [idealDirectView_dist_eq_one_of_matchCount_ne h2 hn θ hne] at htri
   linarith
 
 /-- The ideal oblivious OR on XOR shares `(r, ρ)`: `⋁ᵢ (rᵢ ⊕ ρᵢ)`. -/
 @[expose] def obliviousOR (r ρ : Fin m → Bool) : Bool :=
   decide (∃ i, xor (r i) (ρ i) = true)
 
-/-- **Aggregated IPE fuzzy PSI** for one receiver point `y`. The sender samples a uniform mask `ρ`,
-the masked ideal IPE hands the receiver the share `rᵢ = ipeBit (X i) y ⊕ ρᵢ`, and the ideal
-oblivious OR on `(r, ρ)` returns `⋁ᵢ (rᵢ ⊕ ρᵢ)`. The result is the receiver view `(r, out)`. -/
-noncomputable def hammingIPEPSI (p θ : ℕ) (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
-    PMF ((Fin m → Bool) × Bool) :=
+/-- **Ideal aggregated XOR-share hybrid protocol** for one receiver point `y` (ideal hybrid model,
+not a concrete cryptographic IPE protocol): samples uniform `ρ`, models receiver masked shares
+`rᵢ = idealIPEBit p θ (X i) y ⊕ ρᵢ` together with `obliviousOR r ρ`, and outputs `(r, out)`. -/
+@[expose] noncomputable def idealHammingIPEPSI (p θ : ℕ) (X : Fin m → Fin n → Bool)
+    (y : Fin n → Bool) : PMF ((Fin m → Bool) × Bool) :=
   (uniformOfFintype (Fin m → Bool)).map fun ρ ↦
-    ((fun i ↦ xor (ipeBit p θ (X i) y) (ρ i)),
-      obliviousOR (fun i ↦ xor (ipeBit p θ (X i) y) (ρ i)) ρ)
+    ((fun i ↦ xor (idealIPEBit p θ (X i) y) (ρ i)),
+      obliviousOR (fun i ↦ xor (idealIPEBit p θ (X i) y) (ρ i)) ρ)
 
-/-- The aggregated simulator: a uniform share vector together with the ideal output bit. -/
-noncomputable def aggSim (m : ℕ) (out : Bool) : PMF ((Fin m → Bool) × Bool) :=
+/-- Ideal receiver-view simulator seeing only the single boolean output bit `out`: uniform
+receiver shares paired with `out`. -/
+@[expose] noncomputable def aggSim (m : ℕ) (out : Bool) : PMF ((Fin m → Bool) × Bool) :=
   (uniformOfFintype (Fin m → Bool)).map fun r ↦ (r, out)
 
-private def xorPerm (b : Fin m → Bool) : Equiv.Perm (Fin m → Bool) where
-  toFun ρ i := xor (b i) (ρ i)
-  invFun ρ i := xor (b i) (ρ i)
-  left_inv ρ := funext fun i ↦ by dsimp only; cases b i <;> cases ρ i <;> rfl
-  right_inv ρ := funext fun i ↦ by dsimp only; cases b i <;> cases ρ i <;> rfl
+/-- **Ideal sender privacy via receiver-view simulation (`idealHammingIPEPSI`):** the receiver's
+view in `idealHammingIPEPSI` equals `aggSim` evaluated on `LowDensityFPSI.fuzzyBit` alone, hiding
+sender multiplicity identically. -/
+theorem idealHammingIPEPSI_sender_private_eq_aggSim [Fact p.Prime] (h2 : 2 < p) (hn : n < p)
+    (θ : ℕ) (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
+    idealHammingIPEPSI p θ X y =
+      aggSim m (LowDensityFPSI.fuzzyBit (hammingSymmDist n) θ X y) := by
+  set b : Fin m → Bool := fun i ↦ idealIPEBit p θ (X i) y
+  rw [idealHammingIPEPSI, aggSim]
+  relabel_uniform (fun (ρ : Fin m → Bool) (i : Fin m) ↦ xor (b i) (ρ i)) with ρ
+  refine Prod.ext rfl ?_
+  simp only [obliviousOR, LowDensityFPSI.fuzzyBit, hammingSymmDist, idealIPEBit_eq h2 hn,
+    Bool.xor_assoc, Bool.xor_self, Bool.xor_false, hammingDist_comm, decide_eq_true_eq]
+  by_cases h : ∃ i, hammingDist y (X i) ≤ θ <;> simp [h]
 
-/-- **Perfect simulation of the aggregated protocol from the fuzzy bit alone.** -/
-theorem hammingIPEPSI_eq_aggSim [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
-    (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
-    hammingIPEPSI p θ X y = aggSim m (fuzzyBit θ X y) := by
-  set b : Fin m → Bool := fun i ↦ ipeBit p θ (X i) y
-  have hfun : (fun ρ : Fin m → Bool ↦ ((fun i ↦ xor (b i) (ρ i)),
-      obliviousOR (fun i ↦ xor (b i) (ρ i)) ρ)) =
-      fun ρ ↦ (fun r : Fin m → Bool ↦ (r, fuzzyBit θ X y)) (xorPerm b ρ) := by
-    funext ρ
-    refine Prod.ext rfl ?_
-    simp only [obliviousOR, fuzzyBit, b, ipeBit_eq h2 hn, Bool.xor_assoc, Bool.xor_self,
-      Bool.xor_false, decide_eq_true_eq]
-  rw [hammingIPEPSI, aggSim, hfun, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-  exact uniformOfFintype_bind_equiv (xorPerm b)
-    (PMF.pure ∘ fun r : Fin m → Bool ↦ (r, fuzzyBit θ X y))
-
-/-- **Correctness of the aggregated protocol for arbitrary sets**: the output bit for `Y j` is
-`[j ∈ fuzzyInter X Y θ]` with probability one. -/
-theorem hammingIPEPSI_map_snd [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
+/-- **Correctness of `idealHammingIPEPSI`:** the output bit for `Y j` is
+`decide (j ∈ hammingFuzzyInter X Y θ)` with probability `1`. -/
+theorem idealHammingIPEPSI_map_snd [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
     (X : Fin m → Fin n → Bool) (Y : Fin k → Fin n → Bool) (j : Fin k) :
-    (hammingIPEPSI p θ X (Y j)).map Prod.snd = PMF.pure (decide (j ∈ fuzzyInter X Y θ)) := by
-  rw [hammingIPEPSI_eq_aggSim h2 hn, aggSim, PMF.map_comp]
-  have : (Prod.snd ∘ fun r : Fin m → Bool ↦ (r, fuzzyBit θ X (Y j))) =
-      Function.const _ (decide (j ∈ fuzzyInter X Y θ)) := by
+    (idealHammingIPEPSI p θ X (Y j)).map Prod.snd =
+      PMF.pure (decide (j ∈ hammingFuzzyInter X Y θ)) := by
+  rw [idealHammingIPEPSI_sender_private_eq_aggSim h2 hn, aggSim, PMF.map_comp]
+  have : (Prod.snd ∘ fun r : Fin m → Bool ↦
+      (r, LowDensityFPSI.fuzzyBit (hammingSymmDist n) θ X (Y j))) =
+      Function.const _ (decide (j ∈ hammingFuzzyInter X Y θ)) := by
     funext r
-    simp [fuzzyBit, fuzzyInter]
+    simp [LowDensityFPSI.fuzzyBit, hammingFuzzyInter, hammingSymmDist, hammingDist_comm]
   rw [this, PMF.map_const]
 
-/-- **Receiver-view privacy of the aggregated protocol**: statistical distance `0` from the
-simulator that sees only the ideal output bit. -/
-theorem hammingIPEPSI_receiver_private [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
-    (X : Fin m → Fin n → Bool) (y : Fin n → Bool) :
-    dist (hammingIPEPSI p θ X y) (aggSim m (fuzzyBit θ X y)) = 0 := by
-  rw [hammingIPEPSI_eq_aggSim h2 hn, dist_self]
-
-/-- **The aggregated protocol hides the multiplicity**: sender sets with the same fuzzy bit give
-identical receiver views. -/
-theorem hammingIPEPSI_eq_of_fuzzyBit_eq [Fact p.Prime] (h2 : 2 < p) (hn : n < p) (θ : ℕ)
-    {X X' : Fin m → Fin n → Bool} {y : Fin n → Bool} (h : fuzzyBit θ X y = fuzzyBit θ X' y) :
-    hammingIPEPSI p θ X y = hammingIPEPSI p θ X' y := by
-  rw [hammingIPEPSI_eq_aggSim h2 hn, hammingIPEPSI_eq_aggSim h2 hn, h]
-
 end IdealIPE
+
+/-! ### Non-Vacuity and Boundary Witnesses -/
+
+section Witnesses
+
+/-- Concrete `n = 4, θ = 1, p = 11` threshold witness, `p = 3 ≤ 4` wrap-around false positive,
+and `p = 2` (`2 < p` necessity) witness: at `p = 2, n = 1, θ = 0`, `(2 : ZMod 2)⁻¹ = 0` collapses
+`hammingIPEVecX 0 ![false] ⬝ᵥ hammingIPEVecY 0 ![true] = 0` despite `hammingDist = 1 > 0`. -/
+private example :
+    let X₁ : Fin 3 → Fin 4 → Bool :=
+      ![![false, false, false, false], ![false, false, false, true], ![false, false, true, false]]
+    let Y : Fin 3 → Fin 4 → Bool :=
+      ![![false, false, true, true], ![true, true, false, false], ![false, false, false, false]]
+    Fintype.card (MonomialIdx 4 2) = 11 ∧
+    hammingIPEVecX (p := 11) 1 ![false, false, false, false] ⬝ᵥ
+      hammingIPEVecY 1 ![false, false, false, false] = 0 ∧
+    hammingIPEVecX (p := 11) 1 ![false, false, false, false] ⬝ᵥ
+      hammingIPEVecY 1 ![false, false, false, true] = 0 ∧
+    hammingIPEVecX (p := 11) 1 ![false, false, false, false] ⬝ᵥ
+      hammingIPEVecY 1 ![false, false, true, true] ≠ 0 ∧
+    hammingIPEVecX (p := 11) 1 ![false, false, false, false] ⬝ᵥ
+      hammingIPEVecY 1 ![false, true, true, true] ≠ 0 ∧
+    hammingIPEVecX (p := 11) 1 ![false, false, false, false] ⬝ᵥ
+      hammingIPEVecY 1 ![true, true, true, true] ≠ 0 ∧
+    idealDirectIPEPSI 11 1 X₁ Y = {0, 2} ∧
+    hammingFuzzyInter X₁ Y 1 = {0, 2} ∧
+    (fun j ↦ LowDensityFPSI.matchCount (hammingSymmDist 4) 1 X₁ (Y j)) = ![2, 0, 3] ∧
+    (∀ j : Fin 3, (idealHammingIPEPSI 11 1 X₁ (Y j)).map Prod.snd =
+      PMF.pure (decide (j ∈ ({0, 2} : Finset (Fin 3))))) ∧
+    (1 < hammingDist ![false, false, false, false] ![true, true, true, false] ∧
+      (hammingThresholdPoly 3 1).eval
+        (hammingDist ![false, false, false, false] ![true, true, true, false] : ZMod 3) = 0) ∧
+    (0 < hammingDist ![false] ![true] ∧
+      hammingIPEVecX (p := 2) 0 ![false] ⬝ᵥ hammingIPEVecY 0 ![true] = 0) := by
+  intro X₁ Y
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+  have hiff := fun y ↦ dotProduct_hammingIPE_eq_zero_iff (p := 11) (by norm_num) (by norm_num) 1
+    ![false, false, false, false] y
+  have hfi : hammingFuzzyInter X₁ Y 1 = {0, 2} := by decide
+  have hd : hammingDist ![false, false, false, false] ![true, true, true, false] = 3 := by decide
+  refine ⟨by rw [card_monomialIdx_eq]; decide, (hiff _).2 (by decide), (hiff _).2 (by decide),
+    fun h ↦ absurd ((hiff _).1 h) (by decide), fun h ↦ absurd ((hiff _).1 h) (by decide),
+    fun h ↦ absurd ((hiff _).1 h) (by decide),
+    (idealDirectIPEPSI_eq_hammingFuzzyInter (by norm_num) (by norm_num) 1 _ _).trans hfi, hfi,
+    by decide, fun j ↦ hfi ▸ idealHammingIPEPSI_map_snd (by norm_num) (by norm_num) 1 _ _ j,
+    ⟨by rw [hd]; norm_num, by rw [hd]; exact eval_natCast_self_hammingThresholdPoly 1⟩,
+    by decide, ?_⟩
+  simp [dotProduct, hammingIPEVecX, hammingIPECoeff, show (2 : ZMod 2) = 0 from by decide]
+
+/-- Multiplicity-leakage vs. aggregated sender-privacy witness (`n = 4, θ = 1, p = 11`):
+`X₁` and `X₂` have the same `LowDensityFPSI.fuzzyBit = true` at `0011` (`matchCount` `2 ≠ 1`), so
+`idealDirectView` has statistical distance `1` (no simulator beats `1 / 2`) while
+`idealHammingIPEPSI` produces identical distributions. -/
+private example :
+    let X₁ : Fin 3 → Fin 4 → Bool :=
+      ![![false, false, false, false], ![false, false, false, true], ![false, false, true, false]]
+    let X₂ : Fin 3 → Fin 4 → Bool :=
+      ![![false, false, false, true], ![true, true, true, true], ![true, true, true, false]]
+    let y : Fin 4 → Bool := ![false, false, true, true]
+    LowDensityFPSI.fuzzyBit (hammingSymmDist 4) 1 X₁ y =
+      LowDensityFPSI.fuzzyBit (hammingSymmDist 4) 1 X₂ y ∧
+    LowDensityFPSI.matchCount (hammingSymmDist 4) 1 X₁ y = 2 ∧
+    LowDensityFPSI.matchCount (hammingSymmDist 4) 1 X₂ y = 1 ∧
+    dist (idealDirectView 11 1 X₁ y) (idealDirectView 11 1 X₂ y) = 1 ∧
+    (∀ (sim : PMF (Fin 3 → Bool)) (ε : ℝ),
+      dist (idealDirectView 11 1 X₁ y) sim ≤ ε →
+      dist (idealDirectView 11 1 X₂ y) sim ≤ ε → 1 / 2 ≤ ε) ∧
+    idealHammingIPEPSI 11 1 X₁ y = idealHammingIPEPSI 11 1 X₂ y := by
+  intro X₁ X₂ y
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+  have hne : LowDensityFPSI.matchCount (hammingSymmDist 4) 1 X₁ y ≠
+      LowDensityFPSI.matchCount (hammingSymmDist 4) 1 X₂ y := by decide
+  have hfb : LowDensityFPSI.fuzzyBit (hammingSymmDist 4) 1 X₁ y =
+      LowDensityFPSI.fuzzyBit (hammingSymmDist 4) 1 X₂ y := by decide
+  exact ⟨hfb, by decide, by decide,
+    idealDirectView_dist_eq_one_of_matchCount_ne (by norm_num) (by norm_num) 1 hne,
+    fun sim _ h₁ h₂ ↦
+      idealDirectView_not_simulatable_of_matchCount_ne (by norm_num) (by norm_num) 1 hne sim
+        h₁ h₂,
+    by rw [idealHammingIPEPSI_sender_private_eq_aggSim (by norm_num) (by norm_num) 1 X₁ y,
+      idealHammingIPEPSI_sender_private_eq_aggSim (by norm_num) (by norm_num) 1 X₂ y, hfb]⟩
+
+end Witnesses
 
 end Cslib.Crypto.Protocols.HammingPredicatePSI

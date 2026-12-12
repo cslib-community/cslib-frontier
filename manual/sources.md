@@ -1667,7 +1667,7 @@ Cited in [EllenbergGijswijtCapSetAndNaslundSawin.lean](../CslibFrontier/Foundati
 Erik-Oliver Blass and Guevara Noubir.
 "Assumption-Free Fuzzy PSI via Predicate Encryption."
 *35th USENIX Security Symposium (USENIX Security 26)*, USENIX Association, 2026 (bibliography key `BlassNoubir2026`). https://eprint.iacr.org/2025/217 . Bibliographic metadata checked against USENIX / IACR ePrint (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
-Formalized in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean) (univariate threshold polynomial `hammingThresholdPoly` over `ZMod p`, multilinear inner-product reduction over `{±1}^n`, and direct vs. XOR-masked oblivious-OR protocols in the ideal inner-product predicate encryption hybrid model `idealIPE`).
+Original threshold-polynomial inner-product linearization and single-point ideal-IPE / ideal-OR hybrid fuzzy PSI abstraction in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean), motivated by [BlassNoubir2026] and [KatzSahaiWaters2008] (does not formalize the paper's full multi-point weak-simulation protocol or concrete IPE construction).
 
 <a id="bluestein70"></a>
 ## bluestein70
@@ -4385,7 +4385,7 @@ Gayathri Garimella, Mike Rosulek, and Jaspal Singh.
 "Structure-Aware Private Set Intersection, with Applications to Fuzzy Matching."
 *Advances in Cryptology -- CRYPTO 2022*, LNCS 13507, 323–352, Springer, 2022 (bibliography key `GarimellaRosulekSingh2022`). https://doi.org/10.1007/978-3-031-15802-5_12 . Bibliographic metadata checked via Springer LNCS record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover).
-Also cited in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean) as motivation for assumption-free fuzzy PSI over arbitrary overlapping inputs.
+Also cited as motivation for assumption-free fuzzy PSI over arbitrary overlapping inputs in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean).
 
 <a id="garsiawachs1977"></a>
 ## garsiawachs1977
@@ -6135,7 +6135,7 @@ The `10 / 2 ^ n` bound in [Paillier.Statistical](../CslibFrontier/Crypto/Computa
 Jonathan Katz, Amit Sahai, and Brent Waters.
 "Predicate Encryption Supporting Disjunctions, Polynomial Equations, and Inner Products."
 *Advances in Cryptology -- EUROCRYPT 2008*, LNCS 4965, 146–162, Springer, 2008 (bibliography key `KatzSahaiWaters2008`). https://doi.org/10.1007/978-3-540-78967-3_9 . Bibliographic metadata checked against Springer LNCS / conference record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
-Cited in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean) for inner-product predicate encryption semantics (`idealIPE`).
+Cited in [HammingPredicatePSI.lean](../CslibFrontier/Crypto/Protocols/HammingPredicatePSI.lean) as motivation for the multilinear inner-product threshold polynomial encoding and ideal predicate-only IPE oracle (`idealIPEBit`).
 
 <a id="katzshapiro85"></a>
 ## katzshapiro85
