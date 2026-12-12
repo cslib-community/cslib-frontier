@@ -38,10 +38,12 @@ namespace Cslib.Complexity.NCL.Planar
 
 open Diagram
 
-private def vertexEquiv {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E) :
+/-- Canonical bijection between indices of the enumerated vertex list `List.ofFn G` and `Fin n`. -/
+@[expose] def vertexEquiv {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E) :
     Fin (List.ofFn G).length ≃ Fin n := finCongr List.length_ofFn
 
-private theorem listGraph_eq {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E) :
+/-- Enumerating `G` as a vertex list agrees with `G` reindexed by `vertexEquiv G`. -/
+theorem listGraph_eq {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E) :
     (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i) = G ∘ vertexEquiv G :=
   funext (List.get_ofFn G)
 
@@ -66,7 +68,8 @@ theorem ofFn_andOr {n : ℕ} {E : Type*} (G : ConstraintGraph (Fin n) E)
   obtain ⟨i, rfl⟩ := List.mem_ofFn.1 hv
   exact h i
 
-private def ofFnSimulation {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)) :
+/-- Reindexing a finite constraint graph into its enumerated vertex list forms a simulation. -/
+@[expose] def ofFnSimulation {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)) :
     ConstraintGraph.Simulation G (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i) :=
   ConstraintGraph.Simulation.ofLegalEquiv _ _ (Equiv.refl _) fun s => by
     change ConstraintGraph.Legal
@@ -87,11 +90,11 @@ private theorem valid_wellFormed {g : AndOrGraph} (h : g.Valid) : g.graph.WellFo
   (planarizeDiagram g h).toWord Prim.interp 0
 
 /-- The canonical plane diagram simulates the input finite graph. -/
-def planarizeDiagramSimulation (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) :
+@[expose] def planarizeDiagramSimulation (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) :
     ConstraintGraph.Simulation g.graph ((planarizeDiagram g h).graph Prim.interp) :=
   (ofFnSimulation g.graph).trans
-    (Embedding.planeSimulation (List.ofFn g.graph) (ofFn_andOr g.graph (valid_isAndOr h))
-      (ofFn_wellFormed g.graph (valid_wellFormed h)) (ofFn_loopFree g.graph hl))
+    (Embedding.planeSimulation (List.ofFn g.graph) (ofFn_andOr g.graph h.2.1)
+      (ofFn_wellFormed g.graph h.2.2) (ofFn_loopFree g.graph hl))
 
 /-- The diagram simulation encodes configurations by the canonical incidence plane simulation on
 the enumerated vertex list. -/
@@ -103,9 +106,9 @@ theorem planarizeDiagramSimulation_enc (g : AndOrGraph) (h : g.Valid) (hl : g.gr
   rfl
 
 /-- An original edge's representative in the plane diagram. -/
-def planarizeDiagramEdge (g : AndOrGraph) (h : g.Valid) (e : Fin g.edgeCount) :
+@[expose] def planarizeDiagramEdge (g : AndOrGraph) (h : g.Valid) (e : Fin g.edgeCount) :
     (planarizeDiagram g h).Edge :=
-  Embedding.planeEdge (List.ofFn g.graph) (ofFn_wellFormed g.graph (valid_wellFormed h)) e
+  Embedding.planeEdge (List.ofFn g.graph) (ofFn_wellFormed g.graph h.2.2) e
 
 /-- The diagram simulation reads its tracked original edges. -/
 theorem planarizeDiagramSimulation_abs (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree)
@@ -118,12 +121,12 @@ theorem planarizeDiagramSimulation_abs (g : AndOrGraph) (h : g.Valid) (hl : g.gr
     (ofFn_wellFormed g.graph (valid_wellFormed h)) (ofFn_loopFree g.graph hl) s e
 
 /-- The compiled plane word simulates the original finite graph. -/
-def planarizeSimulation (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) :
+@[expose] def planarizeSimulation (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) :
     ConstraintGraph.Simulation g.graph (Word.compile (planarize g h)).graph :=
   (planarizeDiagramSimulation g h hl).trans (compileSimulation Prim.interp (planarizeDiagram g h))
 
 /-- An original edge's creation-order number in the compiled plane graph. -/
-def planarizeEdge (g : AndOrGraph) (h : g.Valid) (e : Fin g.edgeCount) :
+@[expose] def planarizeEdge (g : AndOrGraph) (h : g.Valid) (e : Fin g.edgeCount) :
     Fin (Word.compile (planarize g h)).edgeCount :=
   compileEdgeEquiv Prim.interp (planarizeDiagram g h) (planarizeDiagramEdge g h e)
 
@@ -183,7 +186,7 @@ theorem planarize_edges_le (g : AndOrGraph) (h : g.Valid) :
   Embedding.compiled_edges_le (List.ofFn g.graph) (ofFn_wellFormed g.graph h.2.2)
 
 /-- The source vertex, edge cap, or routing crossing responsible for each output vertex. -/
-def planarizeVertexOrigin (g : AndOrGraph) (h : g.Valid)
+@[expose] def planarizeVertexOrigin (g : AndOrGraph) (h : g.Valid)
     (v : (planarizeDiagram g h).Vtx Prim.interp) :
     Embedding.VertexOrigin g.vertices.length g.edgeCount
       (swapCount (Embedding.routing (List.ofFn g.graph) (Embedding.color (List.ofFn g.graph))
