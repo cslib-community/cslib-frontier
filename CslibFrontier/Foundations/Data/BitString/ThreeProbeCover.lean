@@ -47,7 +47,7 @@ private def HasChain (ι : Type) [Fintype ι] : Prop :=
 private theorem parityChain (ι : Type) [Fintype ι] : HasChain ι := by
   refine Fintype.induction_empty_option (P := fun I _ => HasChain I) ?_ ?_ ?_ ι
   · intro α β _ e ih
-    letI := Fintype.ofEquiv β e.symm
+    let _ := Fintype.ofEquiv β e.symm
     obtain ⟨p, l, hp⟩ := ih
     refine ⟨fun i => (p (e.symm i)).map e, l.map e, fun d => ?_⟩
     obtain ⟨w, hw, hl⟩ := hp (d ∘ e)
@@ -55,7 +55,7 @@ private theorem parityChain (ι : Type) [Fintype ι] : HasChain ι := by
     · simpa [Option.elim_map, Function.comp_def] using hw (e.symm i)
     · rw [← Equiv.sum_comp e d]
       simpa [Option.elim_map, Function.comp_def] using hl
-  · exact ⟨PEmpty.elim, none, fun _ => ⟨PEmpty.elim, fun i => i.elim, by simp⟩⟩
+  · exact ⟨PEmpty.elim, none, fun _ => ⟨PEmpty.elim, fun i => i.elim, by simp [Bool.zero_eq_false]⟩⟩
   · intro α _ ih
     obtain ⟨p, l, hp⟩ := ih
     refine ⟨fun i => (i.elim l p).map some, some none, fun d => ?_⟩
@@ -131,7 +131,7 @@ private theorem choosePairedBits {I : Type} [Fintype I] (u d : I → Bool)
     rw [e]
     simp
   have hp' : (∑ k, (d k ^^ z k)) = y none :=
-    (Bool.eq_not_of_ne hne.symm).trans (Bool.eq_not_of_ne hp.symm).symm
+    (Bool.eq_not_of_ne hne.symm).trans (Bool.eq_not_of_ne (Ne.symm hp)).symm
   have hz (j : I) : (u j ^^ z j) = y (some (.inl j)) := by simp [z]
   refine ⟨z, ?_⟩
   rintro (_ | (j | j)) (_ | (k | k)) <;> simp [hp', hz]
@@ -140,9 +140,10 @@ private theorem choosePairedBits {I : Type} [Fintype I] (u d : I → Bool)
 
 /-- A round increases the redundancy by one. The chain stores auxiliary parity differences
 in the fixed coordinates so only a single terminal bit needs to be left free. -/
-private theorem covers_step {S R I : Type} [Fintype I]
+private theorem covers_step {S R I : Type} [Finite I]
     {f : (S → Bool) → R → Bool} {g : (S → Bool) → I → Bool} (H : Covers f g) :
     ∃ (p : I → Option I) (l : Option I), Covers (fixedPart f g p) (freePart l) := by
+  let _ := Fintype.ofFinite I
   obtain ⟨p, l, hp⟩ := parityChain I
   refine ⟨p, l, fun r y => ?_⟩
   let a := fun i => r (.inr (.inl i))
@@ -165,7 +166,7 @@ private theorem covers_step {S R I : Type} [Fintype I]
     · change (g s i ^^ (g s i ^^ a i)) = a i
       simp
     · change (v i ^^ w i ^^ (p i).elim false w) = d i
-      rw [Bool.xor_assoc, hw]
+      rw [Bool.xor_assoc, hw, Bool.xor_comm (d i)]
       simp
   · change ∀ i j : Option (I ⊕ I),
       i.elim (l.elim false w) (Sum.elim (fun k => u k ^^ v k) v) ≠ y i →
@@ -215,7 +216,7 @@ private theorem splitCover (b : ℕ) :
       · refine ⟨l.map (fun j => .inr (.inr (.inr j))), none, fun x => ?_⟩
         simp [freePart, Option.elim_map, Function.comp_def]
       · exact ⟨some (.inr (.inl i)), some (.inr (.inr (.inl i))), fun _ => rfl⟩
-      · exact ⟨some (.inr (.inr (.inl i))), none, fun _ => rfl⟩
+      · exact ⟨some (.inr (.inr (.inl i))), none, fun _ => by simp [freePart]⟩
 
 /-- One block saves exactly one bit per round. -/
 private theorem oneBlock (b : ℕ) :
@@ -223,14 +224,14 @@ private theorem oneBlock (b : ℕ) :
       Fintype.card S + 3 * (b + 1) = 3 * 2 ^ b ∧ Fintype.card J = Fintype.card S + b ∧
       (∀ i, ∃ p q r : Option S, ∀ x, E x i =
         (p.elim false x ^^ q.elim false x ^^ r.elim false x)) ∧
-      ∀ y, ∃ x, ∀ i j, E x i ≠ y i → E x j ≠ y j → i = j := by
+      ∀ y : J → Bool, ∃ x, ∀ i j, E x i ≠ y i → E x j ≠ y j → i = j := by
   obtain ⟨S, R, I, hS, hR, hI, f, g, _, hs, hr, h, hf, hg⟩ := splitCover b
   refine ⟨S, R ⊕ I, hS, inferInstance, fun x => Sum.elim (f x) (g x),
     hs, (Fintype.card_sum.trans hr), ?_, fun y => ?_⟩
   · rintro (i | i)
     · exact hf i
     · obtain ⟨p, q, hp⟩ := hg i
-      exact ⟨p, q, none, hp⟩
+      exact ⟨p, q, none, fun x => by simp [hp]⟩
   · obtain ⟨x, hx, hy⟩ := h (y ∘ Sum.inl) (y ∘ Sum.inr)
     refine ⟨x, ?_⟩
     rintro (i | i) (j | j) <;> simp [hx]
@@ -256,7 +257,7 @@ private theorem manyBlocks (a b t : ℕ) (h : t * (3 * (2 ^ b - (b + 1))) ≤ a)
   · simp only [A, Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, hj, Nat.mul_add]
     omega
   · rintro (i | ⟨i, j⟩)
-    · exact ⟨some (.inl i), none, none, fun _ => rfl⟩
+    · exact ⟨some (.inl i), none, none, fun _ => by simp [F]⟩
     · obtain ⟨p, q, r, hp⟩ := reads j
       let e : S → A ⊕ Fin t × S := fun s => .inr (i, s)
       refine ⟨p.map e, q.map e, r.map e, fun x => ?_⟩
@@ -317,13 +318,14 @@ theorem exists_threeProbe_near_missing {α β : Type} [Fintype α] [Fintype β]
     intro hall
     have hsub : univ.image pad ⊆ B := image_subset_iff.mpr fun y _ => hall y
     have : #(univ.image pad) ≤ #B := card_le_card hsub
-    rw [card_image_of_injective _ padInj, card_univ, Fintype.card_fun, Fintype.card_bool, hj] at this
+    rw [card_image_of_injective _ padInj, card_univ, Fintype.card_fun,
+      Fintype.card_bool, hj] at this
     exact hB.not_ge this
   obtain ⟨y, hy⟩ := not_forall.mp notall
   obtain ⟨x, hx⟩ := cover y
   refine ⟨x ∘ e.symm, pad y, hy, ?_⟩
   have he : (x ∘ e.symm) ∘ e = x := funext fun i => by simp
-  rw [he]
+  simp only [he]
   have hsub : univ.filter (fun i => pad (E x) i ≠ pad y i) ⊆
       (univ.filter fun j => E x j ≠ y j).image u := by
     intro i hi

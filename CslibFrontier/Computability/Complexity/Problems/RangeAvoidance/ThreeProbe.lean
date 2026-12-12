@@ -22,7 +22,7 @@ on the seed. The gate basis is the Boolean interpretation of CSLib.
 ## Main results
 
 * `Cslib.Circuits.Boolean.exists_threeProbe_action_bound` gives a finite, original
-  tradeoff. It takes an output count as input and charges direct address comparisons.
+  tradeoff. It uses an output count and the cheaper of direct and shared address tests.
 -/
 
 public section
@@ -47,7 +47,8 @@ theorem exists_threeProbe_action_bound {α ι : Type} [Fintype α] [Fintype ι]
           (∀ g : BooleanFunction (w + m), complexity interpretation (single g) ≤ s →
             runIndexedAction code halt value resume g ∈ B) →
           ∀ f : BooleanFunction (w + m), s < complexity interpretation (single f) +
-            (hammingDist (runIndexedAction code halt value resume f) (F x) + t) * (2 * w + 2) + 8 := by
+            indexedRepairCost w
+              (hammingDist (runIndexedAction code halt value resume f) (F x) + t) := by
   obtain ⟨F, reads, cover⟩ :=
     BitString.exists_threeProbe_near_missing b t hseed hspace
   refine ⟨F, reads, fun B hB => ?_⟩
@@ -58,7 +59,8 @@ theorem exists_threeProbe_action_bound {α ι : Type} [Fintype α] [Fintype ι]
     lt_of_not_ge fun h => hy (hg ▸ hB' g h)
   have hd := (hammingDist_triangle (runIndexedAction code halt value resume f) (F x) y).trans
     (Nat.add_le_add_left hxy _)
-  exact (hlt.trans_le hc).trans_le
-    (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_right _ hd) _) _)
+  refine (hlt.trans_le hc).trans_le (Nat.add_le_add_left ?_ _)
+  unfold indexedRepairCost
+  gcongr
 
 end Cslib.Circuits.Boolean
