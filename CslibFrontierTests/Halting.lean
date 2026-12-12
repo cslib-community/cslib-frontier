@@ -308,6 +308,14 @@ by searching for a root. -/
 example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
   isRE_setOf_exists (by fun_prop)
 
+/-- Bitstring `IsRE` agrees with `REPred`. -/
+example :
+    (IsRE (Set.univ : Set (List Bool)) encBits ↔
+      REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool)))) ∧
+    IsRE {w : List Bool | w = []} encBits :=
+  ⟨isRE_bits_iff_rePred,
+    isRE_bits_iff_rePred.mpr ((Primrec.eq.comp .id (.const [])).computablePred.to_re)⟩
+
 end CslibFrontierTests.Halting
 
 -- General description lookup remains available through the public Rice facade.
