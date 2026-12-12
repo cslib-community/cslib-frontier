@@ -21,20 +21,28 @@ import Mathlib.Algebra.Order.Group.Int
 # Sperner's lemma on the Kuhn-triangulated standard simplex
 
 This file proves the classical `d`-dimensional Sperner lemma in its parity form
-[Sperner1928] (§3, pp. 267–268) on the Freudenthal / Kuhn triangulation of the `N`-subdivided
-standard `d`-simplex `Δ_d(N)`, represented in cumulative order-simplex coordinates
-`0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N` converted to barycentric lattice coordinates
-`Fin (d + 1) → ℕ` summing to `N`. Whereas [Sperner1928] treats general simplicial subdivisions of
-a simplex, this module specializes to the Kuhn triangulation of `Δ_d(N)` and reduces the classical
-parity theorem to the hypergrid Sperner theorem
+[Sperner1928] (§3, pp. 267–268) for the explicit finite family `allKuhnSimplices` (the Kuhn
+triangulation of the `N`-subdivided standard `d`-simplex `Δ_d(N)`; the name "triangulation" is
+descriptive, and no theorem here proves that `allKuhnSimplices` covers or triangulates `Δ_d(N)`,
+leaving covering/triangulation properties and the remaining `#3087` objectives open). Simplices are
+represented in cumulative order-simplex coordinates `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N`
+converted to barycentric lattice coordinates `Fin (d + 1) → ℕ` summing to `N`. Whereas
+[Sperner1928] treats general simplicial subdivisions of a simplex, this module specializes to
+`allKuhnSimplices` and reduces the classical parity theorem to the hypergrid Sperner theorem
 `Cslib.Sperner.IsHypergridSperner.odd_card_isPanchromatic` via a suffix-minimum retraction.
 
 For the Kuhn triangulation of the hypergrid `∏ i, [0, N i]`, see
-`CslibFrontier/Foundations/Combinatorics/Sperner/Kuhn.lean`. Note that `IsSpernerColoring` here
-enforces the classical simplex boundary condition (`∑ i, v i = N → v (c v) ≠ 0`, i.e.,
-`v i = 0` forbids colour `i`), whereas `Cslib.Sperner.IsHypergridSperner` enforces the cube
-boundary condition. Since `N = 0` admits no coloring satisfying `IsSpernerColoring d 0 c`
-(`IsSpernerColoring.pos`), `0 < N` is derived automatically without an explicit hypothesis.
+`CslibFrontier/Foundations/Combinatorics/Sperner/Kuhn.lean`. Here `Simplex.KuhnSimplex d N` is
+defined as a dedicated wrapper rather than reusing `Cslib.Sperner.KuhnSimplex d` directly: it
+bundles the cumulative order-simplex invariants (`base_mono`, `base_lt`, `tie`) and the descending
+barycentric vertex order so `cumVertex`, `cumToBary`, and `vertex` expose total `ℕ` barycentric
+coordinates summing to `N` without repeating side-condition hypotheses at every call site;
+`odd_card_isRainbow` identifies `allKuhnSimplices d N` bijectively with a subfamily of
+`kuhnSimplices d (fun _ => N)` via `Fin.revPerm`. Note also that `IsSpernerColoring` enforces the
+classical simplex boundary condition (`∑ i, v i = N → v (c v) ≠ 0`, i.e., `v i = 0` forbids colour
+`i`), whereas `Cslib.Sperner.IsHypergridSperner` enforces the cube boundary condition. Since
+`N = 0` admits no coloring satisfying `IsSpernerColoring d 0 c` (`IsSpernerColoring.pos`), `0 < N`
+is derived automatically without an explicit hypothesis.
 
 ## Main definitions
 
@@ -48,7 +56,6 @@ boundary condition. Since `N = 0` admits no coloring satisfying `IsSpernerColori
 
 ## Main results
 
-* `Cslib.Sperner.Simplex.IsSpernerColoring.pos`: any `IsSpernerColoring d N c` forces `0 < N`.
 * `Cslib.Sperner.Simplex.odd_card_isRainbow`: **Sperner's lemma**, parity form (`Odd` count of
   rainbow simplices for every `d, N : ℕ`).
 * `Cslib.Sperner.Simplex.exists_isRainbow`: **Sperner's lemma**, existence of a rainbow simplex.

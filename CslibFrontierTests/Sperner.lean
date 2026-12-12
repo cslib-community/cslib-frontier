@@ -190,12 +190,8 @@ example (d : ℕ) (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) :
     ¬Simplex.IsSpernerColoring d 0 c :=
   fun h => Nat.lt_irrefl 0 h.pos
 
-example :
-    ¬Simplex.IsSpernerColoring 1 2 (fun _ => 0) ∧ ¬Simplex.IsSpernerColoring 2 0 cSimplex2 ∧
-    0 < 2 :=
-  ⟨fun h => absurd (h ![0, 2] (by decide)) (by decide),
-    fun h => absurd (h (fun _ => 0) (by decide)) (by decide),
-    cSimplex2_isSperner.pos⟩
+example : ¬Simplex.IsSpernerColoring 1 2 (fun _ => 0) :=
+  fun h => absurd (h ![0, 2] (by decide)) (by decide)
 
 end SimplexSperner
 

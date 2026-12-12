@@ -18,8 +18,8 @@ register_result "sperner-simplex-kuhn" where
   topic := "combinatorics"
   sources := [
     { paper := Sperner1928,
-      theorem := "§3 parity theorem (Hilfssatz)",
-      locator := "§3, pp. 266–268" }
+      theorem := "§3 parity theorem",
+      locator := "§3, pp. 267–268" }
   ]
   theorems := [
     Cslib.Sperner.Simplex.odd_card_isRainbow
@@ -31,11 +31,14 @@ register_result "sperner-simplex-kuhn" where
   reviewNote := "Independent automated agent source checks by reviewer-codex-edemaine (2026-12-12, \
     https://github.com/cslib-community/cslib-frontier/pull/15083#issuecomment-7650642022 and \
     review at commit 7ee8e6eef0) verified odd_card_isRainbow, exists_isRainbow, and opened \
-    definitions against Sperner (1928) §3, pp. 266–268. Automated agent check only; 0 human \
+    definitions against Sperner (1928): §3 parity statement and proof are on pp. 267–268, while \
+    the §1 opposite-face boundary condition is on p. 266. Automated agent check only; 0 human \
     reviews."
   scope := "Arbitrary dimension d, positive mesh N (forced by the boundary condition), and \
-    explicit vertex coloring on the Kuhn triangulation (allKuhnSimplices) of the N-subdivided \
-    standard lattice simplex Δ_d(N) satisfying the opposite-face rule (IsSpernerColoring: \
-    ∑ i, v i = N → v (c v) ≠ 0). Proves odd parity of rainbow simplices (odd_card_isRainbow) with \
-    existence (exists_isRainbow) as a corollary. General simplicial subdivisions and Sperner's \
-    topological applications (invariance of dimension and domain) are outside the scope."
+    explicit vertex coloring on the fixed finite family allKuhnSimplices (called the Kuhn \
+    triangulation descriptively; no theorem here proves that allKuhnSimplices covers or \
+    triangulates Δ_d(N)) of the N-subdivided standard lattice simplex Δ_d(N) satisfying the \
+    opposite-face rule (IsSpernerColoring: ∑ i, v i = N → v (c v) ≠ 0). Proves odd parity of \
+    rainbow simplices (odd_card_isRainbow) with existence (exists_isRainbow) as a corollary. \
+    Covering/triangulation properties, general simplicial subdivisions, and Sperner's topological \
+    applications (invariance of dimension and domain) are outside the scope."
