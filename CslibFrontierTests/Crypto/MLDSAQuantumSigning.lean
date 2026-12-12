@@ -189,12 +189,13 @@ example (base : Xofs) (s : Level) {a b : ℕ} (ha : 528 ≤ a) (hb : 481 ≤ b) 
 -- `shake256QueryInput`, `queryTable`, and `prefixLookup`, including malformed all-`false` addresses
 -- and length-preserving encoding of `[false]` vs `[]`.
 example :
-    Xofs.unpad [false, true, false] = some [false] ∧
+    Xofs.unpad [false, true, true, false] = some [true, false] ∧
       Xofs.unpad [false, false] = none ∧
       Xofs.queryAddress 2 true [false] (by decide) ≠ Xofs.queryAddress 2 true [] (by decide) ∧
       Xofs.shake256QueryInput (some (Xofs.queryAddress 2 true [false] (by decide))) =
         some [false] ∧
       Xofs.shake256QueryInput (a := 2) (some 0) = none ∧
+      Xofs.shake256QueryInput (a := 2) (some (Fin.cons true 0)) = none ∧
       Xofs.shake.queryTable 2 1 0 = 0 ∧
       Xofs.prefixLookup 1 (Xofs.queryAddress 2 false [true] (by decide)) = (fun _ => true) ∧
       Xofs.prefixLookup 1 (0 : BitString 4) = 0 := by
@@ -203,7 +204,7 @@ example :
 private def zeroStream : ExtendableOutput where
   read _ n := List.replicate n 0
   length_read _ _ := List.length_replicate
-  take_read _ _ _ h := by simp [Nat.min_eq_left h]
+  take_read _ _ _ h := by simp only [List.take_replicate, Nat.min_eq_left h]
 
 -- `shake256QueryInput_of_queryTable_ne` applies even when `H.h128 ≠ G.h128` globally (differing on
 -- long inputs `x.length > a`), as long as `h128` agrees on `x.length ≤ a` at `b`.
