@@ -28,7 +28,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 
 This file computes, for a verifier machine, the number of coin values whose programs accept after
 a history (`Cslib.Complexity.Interaction.accepted`), within space polynomial in the input and the
-history, and in exponential time.
+history. The counting resource theorem proved here
+(`Cslib.Complexity.Interaction.computableInPolySpace_countAccepts`) bounds space only
+(`Turing.MultiTapeTM.ComputableInPolySpace`) and states no explicit exponential bound on machine
+time.
 
 * A replay keeping only whether it is still live
   (`Cslib.Complexity.Interaction.aliveStep`) decides whether the program of given coins accepts

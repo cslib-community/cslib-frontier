@@ -221,10 +221,9 @@ public theorem applyTapes_inO :
       (encProd (encList eTape) (encList eTA)) (encList eTape)
       (fun p => (p.1.length + 1) * ((encProd (encList eTape) (encList eTA) p).length + 1))
       fun p => (encProd (encList eTape) (encList eTA) p).length := by
-  have hzip := ComputableInO.zipFold applyOne_deg.inO_one 4 fun q i => by
-    have h₁ := length_applyTapes (q.2.1.take i) q.2.2
-    have h₂ := length_encList_take_le eTape q.2.1 i
-    obtain ⟨⟨⟩, ts, as⟩ := q
+  have hzip := ComputableInO.zipFold applyOne_deg.inO_one 4 fun _ ts as i => by
+    have h₁ := length_applyTapes (ts.take i) as
+    have h₂ := length_encList_take_le eTape ts i
     rw [zipFold_applyOne]
     enc_len at *
   refine ((hzip.comp (g := fun p : List Tape × List TapeAct => ((), p))
