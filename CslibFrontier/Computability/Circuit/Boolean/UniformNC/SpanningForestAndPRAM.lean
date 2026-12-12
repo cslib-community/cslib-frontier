@@ -22,27 +22,21 @@ import CslibFrontier.Algorithms.Lean.Scheduling.Brent
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
-import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import Mathlib.Data.Nat.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Data.Nat.Size
 
 /-!
 # Deterministic Logspace / `L`-Uniform `NC²` MSF & `CREW`-to-`WordRAM`/`NC` Simulation

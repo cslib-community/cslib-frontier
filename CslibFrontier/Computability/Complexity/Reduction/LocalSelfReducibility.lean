@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceAutoreducibility
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.List.Lex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Tactic.LogSpace
 import Mathlib.Data.List.Shortlex
