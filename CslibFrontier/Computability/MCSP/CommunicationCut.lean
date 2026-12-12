@@ -44,6 +44,10 @@ at least `512` distinct crossing wires (`mcspSquare_32_crossing_cut`).
 
 ## Main results
 
+* `Cslib.MCSP.CommunicationCut.exists_translated_equality_restrictions`,
+  `Cslib.MCSP.CommunicationCut.card_biUnion_crossingWires_mul_ge`: simultaneous
+  selector translates and a joint placement bound with explicit wire reuse.
+
 * `Cslib.MCSP.CommunicationCut.card_mask_side`: every mask `mask r h` splits the `2 ^ (r + s + 1)`
   truth-table positions into two balanced halves of size `2 ^ (r + s)`.
 * `Cslib.MCSP.CommunicationCut.exists_equality_restriction`: equality embedding across a good
@@ -410,6 +414,65 @@ theorem crossingWires_lower_bound (h : BooleanFunction s)
     2 ^ r ≤ (crossingWires c.program owner).card :=
   crossingWires_lower_bound_of_family_equality (card_functions r) (mask r h)
     (probe s) (mcspSquare (r + (s + 1))) hEq c hc owner hOwner
+
+/-- Original simultaneous equality packing. A prescribed finite family of suffix flips
+is translated by one common selector. The description count pays only for the number
+of flips, so the family can prescribe pairwise differences between the cuts. -/
+theorem exists_translated_equality_restrictions
+    (accepted : ∀ f : BooleanFunction r, mcspSquare (r + (s + 1)) (probe s f) = true)
+    (T : Finset (BooleanFunction s))
+    (gap : T.card * 2 ^ (2 ^ r + 2 ^ r + descriptionBitBound (r + (s + 1))) < 2 ^ 2 ^ s) :
+    ∃ h : BooleanFunction s, ∀ t ∈ T, ∀ f g : BooleanFunction r,
+      mixedTest (fun x => h x ^^ t x) f g = true ↔ f = g := by
+  classical
+  let shift (t h : BooleanFunction s) := fun x => h x ^^ t x
+  let avoid (t : BooleanFunction s) := (badSelectors r s).image (shift t)
+  have hcard : (T.biUnion avoid).card <
+      (Finset.univ : Finset (BooleanFunction s)).card := by
+    rw [Finset.card_univ, card_functions]
+    exact (Finset.card_biUnion_le_card_mul T avoid _ fun _ _ =>
+      Finset.card_image_le.trans (card_badSelectors_le r s)).trans_lt gap
+  obtain ⟨h, _, hh⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+  refine ⟨h, fun t ht => equality_restriction_of_notMem_badSelectors accepted ?_⟩
+  intro hbad
+  refine hh (Finset.mem_biUnion.mpr ⟨t, ht, Finset.mem_image.mpr ⟨shift t h, hbad, ?_⟩⟩)
+  funext x
+  change ((h x ^^ t x) ^^ t x) = h x
+  cases h x <;> cases t x <;> rfl
+
+/-- Original wire accounting for a simultaneous placement. Each wire has one vector
+of owners. If a wire crosses in at most `R` coordinates, the union of the crossing
+sets must pay for all the equality instances with multiplicity at most `R`. -/
+theorem card_biUnion_crossingWires_mul_ge {ι : Type*} (T : Finset ι)
+    (selector : ι → BooleanFunction s)
+    (hEq : ∀ t ∈ T, ∀ f g : BooleanFunction r, mixedTest (selector t) f g = true ↔ f = g)
+    (c : Circuit signature (2 ^ (r + (s + 1))) 1)
+    (hc : c.Computes interpretation (single (mcspSquare (r + (s + 1)))))
+    (owner : Wire (2 ^ (r + (s + 1))) c.size → ι → Bool)
+    (hOwner : ∀ t ∈ T, ∀ i, owner (.input i) t = mask r (selector t) i)
+    (R : ℕ)
+    (hReuse : ∀ w, (T.filter fun t =>
+      w ∈ crossingWires c.program (fun u => owner u t)).card ≤ R) :
+    T.card * 2 ^ r ≤ (T.biUnion fun t =>
+      crossingWires c.program (fun w => owner w t)).card * R := by
+  classical
+  let C (t : ι) := crossingWires c.program (fun w => owner w t)
+  let W := T.biUnion C
+  have hrow (t) (ht : t ∈ T) : W.filter (fun w => w ∈ C t) = C t := by
+    ext w
+    exact Finset.mem_filter.trans
+      ⟨And.right, fun hw => ⟨Finset.mem_biUnion.mpr ⟨t, ht, hw⟩, hw⟩⟩
+  calc
+    T.card * 2 ^ r = ∑ _t ∈ T, 2 ^ r := by simp
+    _ ≤ ∑ t ∈ T, (W.filter fun w => w ∈ C t).card := by
+      refine Finset.sum_le_sum fun t ht => ?_
+      rw [hrow t ht]
+      exact crossingWires_lower_bound _ (hEq t ht) c hc _ (hOwner t ht)
+    _ = ∑ w ∈ W, (T.filter fun t => w ∈ C t).card := by
+      simp only [Finset.card_filter]
+      rw [Finset.sum_comm]
+    _ ≤ ∑ _w ∈ W, R := Finset.sum_le_sum fun w _ => hReuse w
+    _ = W.card * R := by simp
 
 end CircuitCuts
 
