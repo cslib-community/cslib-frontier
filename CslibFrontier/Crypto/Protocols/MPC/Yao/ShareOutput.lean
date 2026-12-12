@@ -54,8 +54,9 @@ hypotheses on `C` (both are proved for the ABY ripple-carry adder circuits in
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.YaoShareOut`, `Cslib.Crypto.Protocols.MPC.YaoShareMessage`,
-  `Cslib.Crypto.Protocols.MPC.yaoShareSchedule`: types and schedule for share-output Yao.
+* `Cslib.Crypto.Protocols.MPC.YaoGarblerOutput`, `Cslib.Crypto.Protocols.MPC.YaoShareOut`,
+  `Cslib.Crypto.Protocols.MPC.YaoShareMessage`, `Cslib.Crypto.Protocols.MPC.yaoShareSchedule`:
+  types and schedule for share-output Yao.
 * `Cslib.Crypto.Protocols.MPC.yaoShareFunctionality`: randomized ideal functionality sampling
   uniform output wire keys and permutation bits for `P₀` and delivering the active output labels
   for `C.eval I (yaoInput x)` to `P₁`.
@@ -68,8 +69,8 @@ hypotheses on `C` (both are proved for the ABY ripple-carry adder circuits in
 * `Cslib.Crypto.Protocols.MPC.yaoShare_output_of_mem_support`: output share validity.
 * `Cslib.Crypto.Protocols.MPC.idealJoint_yaoShare_garbler`,
   `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_yaoShare_garbler`: perfect garbler privacy.
-* `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_yaoShare_evaluator_le`: computational evaluator
-  privacy bounded by PRF advantages of `Garbling.reductionWithOut`.
+* `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_yaoShare_evaluator_le`: concrete PRF-reduction
+  evaluator privacy bounded by PRF advantages of `Garbling.reductionWithOut`.
 
 ## References
 
@@ -91,12 +92,19 @@ universe v
 
 variable {σ : Signature.{v}} {n₀ n₁ m : ℕ} {K T : Type}
 
-/-- The share-output types: party `0` (garbler) outputs the per-output-wire semantic keys and
-permutation bits `(Fin m → Bool → K) × (Fin m → Bool)`, and party `1` (evaluator) outputs the
-active output wire labels `Fin m → K × Bool`. -/
+/-- The garbler's share output in share-output Yao: per-output-wire semantic keys and
+output permutation bits. -/
+@[ext] structure YaoGarblerOutput (m : ℕ) (K : Type) where
+  /-- Per-output-wire semantic keys `key o b` for plaintext bit `b`. -/
+  key : Fin m → Bool → K
+  /-- Per-output-wire point-and-permute colour offset. -/
+  perm : Fin m → Bool
+
+/-- The share-output types: party `0` (garbler) outputs `YaoGarblerOutput m K`, and party `1`
+(evaluator) outputs the active output wire labels `Fin m → K × Bool`. -/
 @[expose, reducible] def YaoShareOut (m : ℕ) (K : Type) : Fin 2 → Type :=
   fun i => Fin.cases (motive := fun _ => Type)
-    ((Fin m → Bool → K) × (Fin m → Bool)) (fun _ => Fin m → K × Bool) i
+    (YaoGarblerOutput m K) (fun _ => Fin m → K × Bool) i
 
 /-- The garbler's message in share-output Yao: the garbled table and the labels of the garbler's
 input bits, with no output decoding bits. -/
@@ -140,7 +148,7 @@ the two-party `YaoShareOut` tuple. -/
 @[expose] def yaoShareOutputs (gKey : Fin m → Bool → K) (gPerm : Fin m → Bool)
     (y : Fin m → Bool) : (i : Fin 2) → YaoShareOut m K i :=
   fun i => Fin.cases (motive := fun i => YaoShareOut m K i)
-    (gKey, gPerm) (fun _ o => (gKey o (y o), y o + gPerm o)) i
+    ⟨gKey, gPerm⟩ (fun _ o => (gKey o (y o), y o + gPerm o)) i
 
 /-- The randomized ideal functionality of share-output Yao: samples fresh uniform output wire keys
 and permutation bits for `P₀` and delivers the corresponding active output labels for
@@ -202,7 +210,7 @@ overrides the output wires to match the garbler's ideal output `(gKey, gPerm)`. 
     let out0 := yI ⟨0, Finset.mem_singleton_self 0⟩
     return singletonView
       (garblerShareView C (xI ⟨0, Finset.mem_singleton_self 0⟩)
-        (overrideOutputCoins C out0.1 out0.2 c))
+        (overrideOutputCoins C out0.key out0.perm c))
 
 /-- Simulator for a corrupted evaluator in share-output Yao: samples uniform active labels `A` and
 filler rows `R`, overrides `A` on `C`'s output wires with the evaluator's ideal output labels
@@ -256,7 +264,7 @@ coins, and party `1` outputs the evaluated active output wire labels. -/
 @[expose] def yaoShareOutput (C : Circuit σ (n₀ + n₁) m) (F : K → T → K × Bool)
     (tw : Slot C.topology → T) (i : Fin 2) (st : YaoShareFinal C K i) : YaoShareOut m K i :=
   Fin.cases (motive := fun i => YaoShareFinal C K i → YaoShareOut m K i)
-    (fun (((_, c), _), _) => (outputKeys C c.key c.perm, outputDecoding C c.perm))
+    (fun (((_, c), _), _) => ⟨outputKeys C c.key c.perm, outputDecoding C c.perm⟩)
     (fun j ((_, msg), ot) => yaoShareEval F tw (msg (Fin.fin_one_eq_zero j ▸ rfl))
       (ot 1 (Fin.fin_one_eq_zero j ▸ rfl)))
     i st
@@ -270,8 +278,7 @@ output labels. -/
     (tw : Slot C.topology → T) :
     Protocol 2 (batchOTSpec n₁ (K × Bool)) (yaoShareSchedule C K) (YaoIn n₀ n₁) (YaoCoins C K)
       (YaoShareOut m K) where
-  sampleCoins i := Fin.cases (motive := fun i => ProbComp (YaoCoins C K i))
-    (sampleGarblerCoins C K) (fun _ => pure ()) i
+  sampleCoins := (yaoProtocol C I F tw).sampleCoins
   steps :=
     .message (yaoShareSend C I F tw)
       (.oracle (yaoShareQuery C I F tw) (.done (yaoShareOutput C F tw)))
@@ -296,20 +303,6 @@ private theorem evalWith_yaoShareSteps [Fintype K] [Nonempty K] (C : Circuit σ 
     ((congrArg (PMF.map _) (Steps.evalWith_oracle _ _ _ _)).trans ?_)
   simp only [pmf_norm, Steps.evalWith_done, batchOTWorld]
   rfl
-
-private theorem eval_pi_yaoShareSampleCoins [Fintype K] [Nonempty K] (C : Circuit σ (n₀ + n₁) m)
-    (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T) :
-    ProbComp.eval (OracleComp.pi (yaoShareProtocol C I F tw).sampleCoins) =
-      (ProbComp.eval (sampleGarblerCoins C K)).map (yaoCoins C) := by
-  have hs1 : ProbComp.eval ((yaoShareProtocol C I F tw).sampleCoins (Fin.succ 0)) =
-      PMF.pure (() : YaoCoins C K (Fin.succ 0)) := rfl
-  simp only [OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, hs1]
-  erw [PMF.pure_bind]
-  simp only [PMF.pure_map]
-  rw [← PMF.bind_pure_comp]
-  refine congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure (funext fun i => ?_))
-  fin_cases i <;> rfl
 
 private theorem yaoShareEval_ofGarbled (C : Circuit σ (n₀ + n₁) m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (c : GarblerCoins C K)
@@ -341,7 +334,9 @@ private theorem evalWith_yaoShare [Fintype K] [Nonempty K] (C : Circuit σ (n₀
             yaoShareReceived C I F tw (fun i => (x i, yaoCoins C c i)) i⟩,
           yaoShareOutputs (outputKeys C c.key c.perm) (outputDecoding C c.perm)
             (C.eval I (yaoInput x))) := by
-  rw [Protocol.evalWith_eq, eval_pi_yaoShareSampleCoins]
+  have hsc : ProbComp.eval (OracleComp.pi (yaoShareProtocol C I F tw).sampleCoins) =
+      (ProbComp.eval (sampleGarblerCoins C K)).map (yaoCoins C) := eval_pi_yaoSampleCoins C I F tw
+  rw [Protocol.evalWith_eq, hsc]
   simp only [evalWith_yaoShareSteps, PMF.pure_map, PMF.bind_map]
   rw [← PMF.bind_pure_comp]
   refine congrArg (PMF.bind _) (funext fun c =>
@@ -388,48 +383,35 @@ theorem yaoShare_output_of_mem_support [Fintype K] [Nonempty K] (C : Circuit σ 
       ((i : Fin 2) → YaoShareOut m K i)}
     (hr : r ∈ ((yaoShareProtocol C I F tw).evalWith (batchOTWorld n₁ (K × Bool)) x).support) :
     r.2 1 = fun o =>
-      ((r.2 0).1 o (C.eval I (yaoInput x) o), C.eval I (yaoInput x) o + (r.2 0).2 o) := by
+      ((r.2 0).key o (C.eval I (yaoInput x) o), C.eval I (yaoInput x) o + (r.2 0).perm o) := by
   rw [evalWith_yaoShare, PMF.mem_support_map_iff] at hr
   obtain ⟨_, -, rfl⟩ := hr
   rfl
 
-private noncomputable def wireSplitEquiv {α : Type} (C : Circuit σ (n₀ + n₁) m)
-    (hOutInj : Function.Injective C.outputs) :
-    (Wire (n₀ + n₁) C.size → α) ≃
-      ((Fin m → α) × ({w : Wire (n₀ + n₁) C.size // w ∉ Set.range C.outputs} → α)) :=
-  (Equiv.piEquivPiSubtypeProd (· ∈ Set.range C.outputs) fun _ => α).trans
-    (Equiv.prodCongr ((Equiv.ofInjective C.outputs hOutInj).arrowCongr (Equiv.refl α)).symm
-      (Equiv.refl _))
-
-private theorem wireSplitEquiv_symm_eq_extend {α : Type} (C : Circuit σ (n₀ + n₁) m)
-    (hOutInj : Function.Injective C.outputs) (u : Fin m → α) (v : Wire (n₀ + n₁) C.size → α) :
-    Function.extend C.outputs u v =
-      (wireSplitEquiv C hOutInj).symm (u, (wireSplitEquiv C hOutInj v).2) := by
-  apply (wireSplitEquiv C hOutInj).injective
-  rw [Equiv.apply_symm_apply]
-  refine Prod.ext (funext fun o => ?_) (funext fun w => ?_)
-  · exact hOutInj.extend_apply u v o
-  · exact Function.extend_apply' u v w.val w.property
-
-private noncomputable def garblerCoinsSplitEquiv (C : Circuit σ (n₀ + n₁) m) (K : Type)
-    (hOutInj : Function.Injective C.outputs) :
-    ((Wire (n₀ + n₁) C.size × Bool → K) × (Wire (n₀ + n₁) C.size → Bool)) ≃
-      ((Fin m → Bool → K) × (Fin m → Bool)) ×
-        (({w : Wire (n₀ + n₁) C.size // w ∉ Set.range C.outputs} → Bool → K) ×
-          ({w : Wire (n₀ + n₁) C.size // w ∉ Set.range C.outputs} → Bool)) :=
-  let eSplit :=
-    (Equiv.prodCongr ((Equiv.curry _ _ _).trans (wireSplitEquiv C hOutInj))
-      (wireSplitEquiv C hOutInj)).trans (Equiv.prodProdProdComm _ _ _ _)
-  let eTwist : ((Fin m → Bool → K) × (Fin m → Bool)) ≃ ((Fin m → Bool → K) × (Fin m → Bool)) :=
-    { toFun p := (fun o b => p.1 o (b + p.2 o), p.2)
-      invFun p := (fun o b => p.1 o (b + p.2 o), p.2)
-      left_inv p := Prod.ext (funext fun o => funext fun b => by
-        dsimp only
-        rw [add_assoc, BooleanRing.add_self, add_zero]) rfl
-      right_inv p := Prod.ext (funext fun o => funext fun b => by
-        dsimp only
-        rw [add_assoc, BooleanRing.add_self, add_zero]) rfl }
-  eSplit.trans (Equiv.prodCongr eTwist (Equiv.refl _))
+private theorem uniform_extend_pair {α β γ : Type} [Fintype α] [DecidableEq α]
+    [Fintype β] [DecidableEq β] [Fintype γ] [Nonempty γ] (f : α → β) (hf : Function.Injective f) :
+    ((PMF.uniformOfFintype (α → γ)).bind fun u =>
+      (PMF.uniformOfFintype (β → γ)).map fun v => (Function.extend f u v, u)) =
+      (PMF.uniformOfFintype (β → γ)).map fun v => (v, v ∘ f) := by
+  classical
+  let e : (β → γ) ≃ ((α → γ) × ({b : β // b ∉ Set.range f} → γ)) :=
+    (Equiv.piEquivPiSubtypeProd (· ∈ Set.range f) fun _ => γ).trans
+      (Equiv.prodCongr ((Equiv.ofInjective f hf).arrowCongr (Equiv.refl γ)).symm (Equiv.refl _))
+  have hext (u : α → γ) (v : β → γ) : Function.extend f u v = e.symm (u, (e v).2) := by
+    apply e.injective
+    rw [Equiv.apply_symm_apply]
+    exact Prod.ext (funext (hf.extend_apply u v))
+      (funext fun b => Function.extend_apply' u v b.val b.property)
+  have hinner (u : α → γ) :
+      ((PMF.uniformOfFintype (β → γ)).map fun v => (e.symm (u, (e v).2), u)) =
+        (PMF.uniformOfFintype ({b : β // b ∉ Set.range f} → γ)).map
+          fun r => (e.symm (u, r), u) := by
+    conv_rhs => rw [← PMF.uniformOfFintype_prod_map_snd (α := α → γ), PMF.map_comp]
+    relabel_uniform e with v
+  simp only [hext, hinner]
+  relabel_uniform e.symm with ur
+  exact Prod.ext rfl (funext fun a =>
+    (congrFun (congrArg Prod.fst (e.apply_symm_apply ur)) a).symm)
 
 omit [AddCommGroup K] in
 private theorem eval_overrideOutputCoins [Fintype K] [Nonempty K] (C : Circuit σ (n₀ + n₁) m)
@@ -440,39 +422,39 @@ private theorem eval_overrideOutputCoins [Fintype K] [Nonempty K] (C : Circuit �
           (overrideOutputCoins C gKey gPerm c, (gKey, gPerm))) =
       (ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
         (c, (outputKeys C c.key c.perm, outputDecoding C c.perm)) := by
-  classical
-  let e := garblerCoinsSplitEquiv C K hOutInj
-  have hov : ∀ gKey gPerm key perm,
-      overrideOutputCoins C gKey gPerm ⟨key, perm⟩ =
-        ⟨(e.symm ((gKey, gPerm), (e (key, perm)).2)).1,
-          (e.symm ((gKey, gPerm), (e (key, perm)).2)).2⟩ := fun gKey gPerm key perm => by
-    have hkey : (fun wc : Wire (n₀ + n₁) C.size × Bool =>
-        Function.extend C.outputs (fun o b => gKey o (b + gPerm o))
-          (fun w b => key (w, b)) wc.1 wc.2) =
-        (e.symm ((gKey, gPerm), (e (key, perm)).2)).1 := funext fun ⟨w, col⟩ =>
-      congrFun (congrFun (wireSplitEquiv_symm_eq_extend C hOutInj
-        (fun o b => gKey o (b + gPerm o)) (fun w b => key (w, b))) w) col
-    exact congrArg₂ GarblerCoins.mk hkey (wireSplitEquiv_symm_eq_extend C hOutInj gPerm perm)
-  have hinner : ∀ (gKey : Fin m → Bool → K) (gPerm : Fin m → Bool),
-      ((PMF.uniformOfFintype (Wire (n₀ + n₁) C.size × Bool → K)).bind fun key =>
+  have hinv (gPerm : Fin m → Bool) (u : Fin m → Bool → K) :
+      (fun o b => u o (b + gPerm o + gPerm o)) = u :=
+    funext fun o => funext fun b => by rw [add_assoc, BooleanRing.add_self, add_zero]
+  let eTwist (gPerm : Fin m → Bool) : (Fin m → Bool → K) ≃ (Fin m → Bool → K) :=
+    ⟨fun u o b => u o (b + gPerm o), fun u o b => u o (b + gPerm o), hinv gPerm, hinv gPerm⟩
+  simp only [sampleGarblerCoins, pmf_norm, ProbComp.eval_uniform]
+  trans ((PMF.uniformOfFintype (Fin m → Bool)).bind fun gPerm =>
+      (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size × Bool → K)).bind fun key =>
         (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → Bool)).bind fun perm =>
-          PMF.pure (GarblerCoins.mk (e.symm ((gKey, gPerm), (e (key, perm)).2)).1
-            (e.symm ((gKey, gPerm), (e (key, perm)).2)).2, (gKey, gPerm))) =
-      (PMF.uniformOfFintype
-        (({w : Wire (n₀ + n₁) C.size // w ∉ Set.range C.outputs} → Bool → K) ×
-          ({w : Wire (n₀ + n₁) C.size // w ∉ Set.range C.outputs} → Bool))).bind fun rest =>
-        PMF.pure (GarblerCoins.mk (e.symm ((gKey, gPerm), rest)).1
-          (e.symm ((gKey, gPerm), rest)).2, (gKey, gPerm)) := fun gKey gPerm => by
-    rw [← PMF.bind_const (PMF.uniformOfFintype ((Fin m → Bool → K) × (Fin m → Bool)))
-      ((PMF.uniformOfFintype _).bind fun rest =>
-        PMF.pure (GarblerCoins.mk (e.symm ((gKey, gPerm), rest)).1
-          (e.symm ((gKey, gPerm), rest)).2, (gKey, gPerm)))]
-    relabel_uniform e with p
-  simp only [sampleGarblerCoins, pmf_norm, ProbComp.eval_uniform, hov, hinner]
-  relabel_uniform e.symm with qr
-  have hfst : (outputKeys C (e.symm qr).1 (e.symm qr).2, outputDecoding C (e.symm qr).2) =
-      (e (e.symm qr)).1 := rfl
-  simp only [hfst, Equiv.apply_symm_apply]
+          PMF.pure (GarblerCoins.mk key (Function.extend C.outputs gPerm perm),
+            (fun o b => key (C.outputs o, b + gPerm o), gPerm)))
+  · pmf_swap with gPerm
+    let F : (Wire (n₀ + n₁) C.size → Bool → K) × (Fin m → Bool → K) → _ := fun ⟨k, u⟩ =>
+      (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → Bool)).bind fun perm =>
+        PMF.pure (GarblerCoins.mk (Function.uncurry k) (Function.extend C.outputs gPerm perm),
+          (eTwist gPerm u, gPerm))
+    trans (((PMF.uniformOfFintype (Fin m → Bool → K)).bind fun gKey =>
+        (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → Bool → K)).map fun key =>
+          (Function.extend C.outputs gKey key, gKey)).bind F)
+    · rw [PMF.bind_bind]
+      relabel_uniform (eTwist gPerm) with gKey
+      relabel_uniform (Equiv.curry (Wire (n₀ + n₁) C.size) Bool K) with key
+      simp only [overrideOutputCoins, F, eTwist, Equiv.coe_fn_mk, hinv]
+      rfl
+    · rw [uniform_extend_pair (γ := Bool → K) C.outputs hOutInj, PMF.bind_map]
+      relabel_uniform (Equiv.curry (Wire (n₀ + n₁) C.size) Bool K).symm with key
+  · pmf_swap with key
+    have hperm := congrArg (PMF.map fun (p : (Wire (n₀ + n₁) C.size → Bool) × (Fin m → Bool)) =>
+      let (perm, gPerm) := p
+      (GarblerCoins.mk key perm, (fun o b => key (C.outputs o, b + gPerm o), gPerm)))
+      (uniform_extend_pair (γ := Bool) C.outputs hOutInj)
+    simp only [pmf_norm, ← PMF.bind_pure_comp, Function.comp_def] at hperm
+    exact hperm
 
 /-- **Perfect privacy against the garbler**: when `C.outputs` is injective, the ideal joint
 distribution with `yaoShareGarblerSim` equals the real joint distribution of `yaoShareProtocol`. -/
@@ -484,9 +466,9 @@ theorem idealJoint_yaoShare_garbler [Fintype K] [Nonempty K] (C : Circuit σ (n�
   let f : GarblerCoins C K × ((Fin m → Bool → K) × (Fin m → Bool)) →
       ((i : ({0} : Finset (Fin 2))) →
         PartyView (YaoIn n₀ n₁) (YaoCoins C K) (yaoShareSchedule C K) i) ×
-      ((i : Fin 2) → YaoShareOut m K i) := fun p =>
-    (singletonView (garblerShareView C (x 0) p.1),
-      yaoShareOutputs p.2.1 p.2.2 (C.eval I (yaoInput x)))
+      ((i : Fin 2) → YaoShareOut m K i) := fun ⟨c, gKey, gPerm⟩ =>
+    (singletonView (garblerShareView C (x 0) c),
+      yaoShareOutputs gKey gPerm (C.eval I (yaoInput x)))
   have hreal : (yaoShareProtocol C I F tw).realJoint (batchOTWorld n₁ (K × Bool)) {0} x =
       ((ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
         (c, (outputKeys C c.key c.perm, outputDecoding C c.perm))).map f := by
@@ -541,36 +523,33 @@ private theorem eval_overrideOutputLabels [Fintype K] [Nonempty K] (C : Circuit 
       (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → K × Bool)).bind fun A =>
         (PMF.uniformOfFintype (Fin m → K)).map fun B =>
           (A, (simOutputKeys C.topology y A B, fun o => (A (C.outputs o)).2 + y o)) := by
-  classical
-  let eOut := outputShareEquiv (K := K) y
-  let eW := wireSplitEquiv (α := K × Bool) C hOutInj
-  let eAll :=
-    (Equiv.prodCongr eOut.symm (Equiv.refl _)).trans
-      ((Equiv.prodAssoc _ _ _).trans
-        ((Equiv.prodCongr (Equiv.refl _) (Equiv.prodComm _ _)).trans
-          ((Equiv.prodAssoc _ _ _).symm.trans (Equiv.prodCongr eW.symm (Equiv.refl _)))))
-  have hA (act : Fin m → K × Bool) (out : (Fin m → Bool → K) × (Fin m → Bool)) :
-      ((PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → K × Bool)).map fun A =>
-        ((wireSplitEquiv C hOutInj).symm (act, (wireSplitEquiv C hOutInj A).2), out)) =
-      (PMF.uniformOfFintype
-        ({w : Wire (n₀ + n₁) C.size // w ∉ Set.range C.outputs} → K × Bool)).map fun rest =>
-        (eW.symm (act, rest), out) := by
-    conv_rhs => rw [← PMF.uniformOfFintype_prod_map_snd (α := Fin m → K × Bool), PMF.map_comp]
-    relabel_uniform eW with A
-  simp only [overrideOutputLabels, wireSplitEquiv_symm_eq_extend C hOutInj, hA]
-  relabel_uniform eAll with p
-  have heAll : eAll p = (eW.symm ((eOut.symm p.1).1, p.2), (eOut.symm p.1).2) := rfl
-  have hOut o : eW.symm ((eOut.symm p.1).1, p.2) (C.outputs o) = (eOut.symm p.1).1 o :=
-    congrFun (congrArg Prod.fst (eW.apply_symm_apply ((eOut.symm p.1).1, p.2))) o
-  rw [heAll]
-  refine Prod.ext rfl (Prod.ext (funext fun o => funext fun b => ?_) (funext fun o => ?_))
-  · simp only [simOutputKeys, Circuit.topology, hOut]
-    by_cases h : b = y o
-    · exact h.symm ▸ (ite_eq_left rfl).symm
-    · exact (Bool.eq_not_of_ne h).symm ▸ (ite_eq_right (Bool.not_eq_self (y o)).mp).symm
-  · simp only [hOut]
-    change p.1.2 o = (y o + p.1.2 o) + y o
-    rw [add_comm (y o), add_assoc, BooleanRing.add_self, add_zero]
+  let F : ((Wire (n₀ + n₁) C.size → K × Bool) × (Fin m → K × Bool)) → _ := fun ⟨A, act⟩ =>
+    (PMF.uniformOfFintype (Fin m → K)).map fun B => (A, outputShareEquiv y (act, B))
+  have hl : ((PMF.uniformOfFintype (Fin m → K × Bool)).bind fun act =>
+      (PMF.uniformOfFintype (Fin m → K)).bind fun B =>
+        (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → K × Bool)).map fun A =>
+          (Function.extend C.outputs act A, outputShareEquiv y (act, B))) =
+      ((PMF.uniformOfFintype (Fin m → K × Bool)).bind fun act =>
+        (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → K × Bool)).map fun A =>
+          (Function.extend C.outputs act A, act)).bind F := by
+    rw [PMF.bind_bind]
+    refine congrArg (PMF.bind _) (funext fun act => ?_)
+    simp only [PMF.bind_map, F]
+    pmf_swap with A
+    exact PMF.bind_pure_comp _ _
+  have hmid : ((PMF.uniformOfFintype (Fin m → K × Bool)).bind fun act =>
+      (PMF.uniformOfFintype (Fin m → K)).bind fun B =>
+        (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → K × Bool)).map fun A =>
+          (Function.extend C.outputs act A, outputShareEquiv y (act, B))) =
+      (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → K × Bool)).bind fun A =>
+        (PMF.uniformOfFintype (Fin m → K)).map fun B =>
+          (A, (simOutputKeys C.topology y A B, fun o => (A (C.outputs o)).2 + y o)) := by
+    rw [hl, uniform_extend_pair (γ := K × Bool) C.outputs hOutInj, PMF.bind_map]
+    rfl
+  rw [← hmid]
+  relabel_uniform (outputShareEquiv (K := K) y).symm with p
+  simp only [overrideOutputLabels, Prod.mk.eta, Equiv.apply_symm_apply]
+  rfl
 
 private theorem semiHonestAdvantage_yaoShare_evaluator_eq_garbling [Fintype K] [Nonempty K]
     (C : Circuit σ (n₀ + n₁) m) (hOutInj : Function.Injective C.outputs)
@@ -593,11 +572,11 @@ private theorem semiHonestAdvantage_yaoShare_evaluator_eq_garbling [Fintype K] [
       restrict_singleton, yaoShareReceived_one]
     rfl
   · let y := C.eval I (yaoInput x)
-    let G (p : (Wire (n₀ + n₁) C.size → K × Bool) × ((Fin m → Bool → K) × (Fin m → Bool))) :
-        PMF Bool :=
+    let G : (Wire (n₀ + n₁) C.size → K × Bool) × ((Fin m → Bool → K) × (Fin m → Bool)) →
+        PMF Bool := fun ⟨A, gKey, gPerm⟩ =>
       (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
         ProbComp.eval (D (singletonView (evaluatorShareView C (x 1)
-          (simulateWith C.topology F tw (fun _ => false) p.1 R)), yaoShareOutputs p.2.1 p.2.2 y))
+          (simulateWith C.topology F tw (fun _ => false) A R)), yaoShareOutputs gKey gPerm y))
     have hIdeal : ProbComp.eval (idealJoint (yaoShareFunctionality C I) {1}
         (yaoShareEvaluatorSim C F tw) x >>= D) =
         (((PMF.uniformOfFintype (Fin m → Bool → K)).bind fun gKey =>
@@ -650,13 +629,13 @@ private example :
     let x : (i : Fin 2) → YaoIn 1 1 i := Fin.cases (fun _ => true) (fun _ _ => false)
     let D0 : ((i : ({0} : Finset (Fin 2))) →
         PartyView (YaoIn 1 1) (YaoCoins C Bool) (yaoShareSchedule C Bool) i) ×
-      ((i : Fin 2) → YaoShareOut 1 Bool i) → ProbComp Bool := fun _ => pure false
+      ((i : Fin 2) → YaoShareOut 1 Bool i) → ProbComp Bool := fun (_, out) => pure ((out 0).perm 0)
     let D1 : ((i : ({1} : Finset (Fin 2))) →
         PartyView (YaoIn 1 1) (YaoCoins C Bool) (yaoShareSchedule C Bool) i) ×
-      ((i : Fin 2) → YaoShareOut 1 Bool i) → ProbComp Bool := fun _ => pure false
+      ((i : Fin 2) → YaoShareOut 1 Bool i) → ProbComp Bool := fun (_, out) => pure (out 1 0).2
     (∀ r ∈ ((yaoShareProtocol C (fullInterpretation (k := 2)) F id).evalWith
         (batchOTWorld 1 (Bool × Bool)) x).support,
-      r.2 1 = fun o => ((r.2 0).1 o true, true + (r.2 0).2 o)) ∧
+      r.2 1 = fun o => ((r.2 0).key o true, true + (r.2 0).perm o)) ∧
     semiHonestAdvantage (yaoShareProtocol C (fullInterpretation (k := 2)) F id)
         (batchOTWorld 1 (Bool × Bool))
         (yaoShareFunctionality C (fullInterpretation (k := 2))) {0}
