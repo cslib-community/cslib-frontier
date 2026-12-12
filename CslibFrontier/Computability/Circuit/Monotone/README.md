@@ -2,30 +2,15 @@
 
 ## Three main theorems
 
-### 1. Lifting deterministic communication lower bounds to real communication
+### 1. Constant-overhead simulation for clause search and degree lifting for all relations
 
-**Any deterministic communication lower bound for a search problem lifted with
-8-entry balanced Index transfers, up to a constant factor, to real communication
-with 16-entry balanced Index.** The outer relation stays the same. The transfer
-uses the full deterministic lower bound, even when no polynomial degree argument
-is known for it.
+Let $R$ be a search relation on $m$ bits with a finite answer set. In
+$R\circ\mathrm{Ind}_q^m$, Alice holds addresses $a_i\in[q]$ and Bob holds
+unrestricted $q$-bit tables $Y_i$. They seek a valid answer for $z_i=Y_i[a_i]$.
+Write $D^{\mathrm{cc}}$ for deterministic bit complexity and $D_{\mathbb R}$
+for the minimum worst-case number of adaptive comparisons of private real values.
 
-**General theorem in the manuscript.** For every promise search relation
-$R\subseteq\{0,1\}^m\times\mathcal A$ with finitely many answers,
-
-$$
-\boxed{D_{\mathbb R}\bigl(R\circ\mathrm{BInd}_{16}^{m}\bigr)
-\ \ge\ \Omega\!\left(D^{\mathrm{cc}}\bigl(R\circ\mathrm{BInd}_{8}^{m}\bigr)\right).}
-$$
-
-Here $\mathrm{BInd}_q(a,Y)=Y_a$ for $a\in[q]$ and $Y\in\{0,1\}^q$ of weight $q/2$.
-Alice holds the $m$ addresses, Bob the $m$ tables. They must output a valid answer
-for the string of lookup bits. $D^{\mathrm{cc}}$ counts deterministic bits and
-$D_{\mathbb R}$ counts adaptive comparisons of arbitrary private real values.
-The implied constant is independent of $m$ and $R$.
-
-**Protocol simulation proved in Lean.** Write $\mathrm{Ind}_q$ for Index with
-unrestricted tables. For every unsatisfiable CNF $F$ on $m$ variables, let
+**Subcube search.** For every unsatisfiable CNF $F$ on $m$ variables, let
 $\mathrm{Search}(F)$ ask for a falsified clause. For $R=\mathrm{Search}(F)$,
 and more generally whenever each answer is valid on a subcube or nowhere,
 
@@ -44,8 +29,6 @@ D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr)
 \ \le\ 768\,D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
 +\lceil\log_2(4m+1)\rceil.
 $$
-
-The general balanced-table simulation above remains outside the formalization.
 
 **All-field degree bound proved in Lean.** For every such promise relation and
 every field $\mathbb F$, repetition removes the additive term in the degree bound,
