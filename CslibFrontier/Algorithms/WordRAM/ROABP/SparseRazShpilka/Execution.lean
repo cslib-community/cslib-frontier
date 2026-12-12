@@ -25,7 +25,7 @@ Proves the loop-level execution contracts (`termRowLoop_spec`, `termLoop_spec`,
 `insertAllRowsLoop_spec`, `groupBody_spec`, `groupLoop_spec`, `layerBody_spec`, `layerLoop_spec`,
 `setupCode_spec`, `finalCheckCode_spec`), stream layout invariant (`InitStreamSpec`), instruction
 bound (`modSparseROABPTime_layerSum_le`), and top-level execution theorem
-`exec_sparseRazShpilkaCode` certifying `sparseRazShpilkaCode` against `echelonDecide`.
+`exec_sparseRazShpilkaCode` certifying `sparseRazShpilkaCode` against `echelonFinalState`.
 
 Imported privately by `PolyTime` and `SparseRazShpilka` so none of these internal loop contracts
 enter `CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`'s public API.
@@ -996,12 +996,16 @@ private theorem encodeModSparseROABP_init_stream (inst : ModSparseROABP) :
   simp
 
 /-- Certified execution of `sparseRazShpilkaCode` from `Data.init (encodeModSparseROABP inst)`
-matching `echelonDecide inst`. -/
+matching the sink-column zero check on `echelonFinalState inst`. -/
 theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
     (hprime : inst.modulus.Prime) (hfit : FitsModROABPWidth inst ω) :
     ∃ y, ExecWithin ω sparseRazShpilkaCode (.init (encodeModSparseROABP inst)) y
         (modSparseROABPTime inst - 1) ∧
-      y.regs outReg = if echelonDecide inst then 1 else 0 := by
+      y.regs outReg =
+        if (List.finRange inst.activeStates.length).all (fun u =>
+          decide ((echelonFinalState inst).mat u
+            ⟨inst.activeStates.idxOf inst.snk, activeStates_snk_lt inst⟩ = 0))
+        then 1 else 0 := by
   let states := inst.activeStates
   let w := states.length
   let src' := states.idxOf inst.src
@@ -1036,7 +1040,11 @@ theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
       Nat.mod_lt _ hprime.pos⟩
   -- Compose setup, the layer loop, and the final sink-column check.
   change ∃ y, ExecWithin ω sparseRazShpilkaCode (.init input) y (modSparseROABPTime inst - 1) ∧
-    y.regs outReg = if echelonDecide inst then 1 else 0
+    y.regs outReg =
+      if (List.finRange inst.activeStates.length).all (fun u =>
+        decide ((echelonFinalState inst).mat u
+          ⟨inst.activeStates.idxOf inst.snk, activeStates_snk_lt inst⟩ = 0))
+      then 1 else 0
   refine WP.exists_execWithin ?_
   unfold sparseRazShpilkaCode
   refine WP.seq ?_
@@ -1067,16 +1075,6 @@ theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
     dsimp only [ModSparseROABP.effWidth] at hbd
     dsimp only [w, groupsList, states] at hbd ⊢
     omega
-  · rw [hz2_out]
-    dsimp only [echelonDecide]
-    change (if ((List.finRange w).all fun u =>
-        decide ((groupsList.foldl (processLayerNat inst.modulus) (EchelonState.init w src')).mat
-          u ⟨snk', hsnk_lt⟩ = 0)) then 1 else 0) =
-      if ((List.finRange w).all fun u =>
-        if hsnk : snk' < w then
-          decide ((groupsList.foldl (processLayerNat inst.modulus) (EchelonState.init w src')).mat
-            u ⟨snk', hsnk⟩ = 0)
-        else true) then 1 else 0
-    simp only [hsnk_lt, ↓reduceDIte]
+  · exact hz2_out
 
 end Cslib.Algorithms.WordRAM.ROABP.Internal

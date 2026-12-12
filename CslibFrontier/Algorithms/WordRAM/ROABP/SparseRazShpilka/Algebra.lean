@@ -368,7 +368,7 @@ private theorem evalSparseNatLayer_boolReduce (p w : ℕ) (terms : List SparseNa
     by_cases hrc : t.row = r.val ∧ t.col = c.val
     · simp only [hrc, and_self, ↓reduceIte]
       by_cases he : t.exp = 0
-      · simp [he, boolReducePoly]
+      · simp [he, boolReducePoly, Polynomial.single_eq_monomial]
       · simp only [he, ↓reduceIte]
         exact (boolReducePoly_monomial_of_ne_zero he (t.coeff : ZMod p)).symm
     · simp [hrc, boolReducePoly]

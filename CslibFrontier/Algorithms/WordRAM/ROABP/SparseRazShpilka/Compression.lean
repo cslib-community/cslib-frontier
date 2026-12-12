@@ -165,7 +165,7 @@ theorem toMvPolynomial_eq_activeCompressed_prod (inst : ModSparseROABP)
     apply hne
     have hsum0 : (L.map fun t =>
         if t.row = i.val ∧ t.col = j.val then
-          Polynomial.monomial t.exp (t.coeff : ZMod inst.modulus)
+          AddMonoidAlgebra.single t.exp (t.coeff : ZMod inst.modulus)
         else 0).sum = 0 :=
       List.sum_eq_zero fun x hx => by
         obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
@@ -183,7 +183,7 @@ private theorem activeCompressedLayer_eq_groupedSum (inst : ModSparseROABP)
     (hwf : inst.WellFormed) (v : ℕ) (hv : v < inst.numVars)
     (L : List SparseNatCellTerm) (hL : L ∈ inst.layers) :
     compressedLayerMat inst hwf v L =
-      groupedLayerMvMatrix inst.modulus inst.numVars inst.activeStates.length
+      groupedLayerMvMatrix (ZMod inst.modulus) inst.numVars inst.activeStates.length
         ⟨v, hv⟩ (layerActiveExps L) (activeLayerGroups inst L) := by
   refine Matrix.ext fun r c => ?_
   dsimp only [compressedLayerMat, groupedLayerMvMatrix]

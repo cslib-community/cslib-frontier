@@ -219,17 +219,13 @@ exponent group. -/
     (groups : List (List GroupedCellTerm)) : EchelonState w :=
   groups.foldl (processGroupNat p currState.mat) (EchelonState.zero w)
 
-/-- Internal functional online-echelon PIT decider over active-state-compressed, exponent-grouped
-layers. Exported opaquely as `Cslib.Algorithms.WordRAM.ROABP.sparseRazShpilkaDecide`. -/
-@[expose] def echelonDecide (inst : ModSparseROABP) : Bool :=
+/-- Final online-echelon state after processing all active-state-compressed, exponent-grouped
+layers of `inst`. -/
+@[expose] def echelonFinalState (inst : ModSparseROABP) :
+    EchelonState inst.activeStates.length :=
   let states := inst.activeStates
-  let w := states.length
-  let src' := states.idxOf inst.src
-  let snk' := states.idxOf inst.snk
-  let groupsList := inst.layers.map (groupedLayerTerms inst.modulus states)
-  let finalState := groupsList.foldl (processLayerNat inst.modulus) (EchelonState.init w src')
-  (List.finRange w).all fun u =>
-    if hsnk : snk' < w then decide (finalState.mat u ⟨snk', hsnk⟩ = 0) else true
+  (inst.layers.map (groupedLayerTerms inst.modulus states)).foldl
+    (processLayerNat inst.modulus) (EchelonState.init states.length (states.idxOf inst.src))
 
 /-! ## Echelon shape, pivot counts, and row-reduction correctness -/
 
@@ -1068,15 +1064,16 @@ private theorem processGroupNat_spec {l : ℕ} (hprime : p.Prime)
     simp [rowTarget]
   simpa only [processGroupNat, insertAllRowsNat, htake_w, hset_w, htar_w] using hres
 
-/-- Multivariate layer matrix reconstructed from grouped compressed terms and distinct exponents. -/
-@[expose] noncomputable def groupedLayerMvMatrix (p n w : ℕ) (v : Fin n) (exps : List ℕ)
-    (groups : Fin exps.length → List GroupedCellTerm) :
-    Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) (ZMod p)) :=
+/-- Multivariate layer matrix reconstructed from grouped compressed terms and distinct exponents
+over any commutative semiring `R`. -/
+@[expose] noncomputable def groupedLayerMvMatrix (R : Type*) [CommSemiring R] (n w : ℕ) (v : Fin n)
+    (exps : List ℕ) (groups : Fin exps.length → List GroupedCellTerm) :
+    Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) R) :=
   Matrix.of fun r c =>
     ∑ g : Fin exps.length,
       (((groups g).map fun t =>
-        if t.row = r.val ∧ t.col = c.val then (t.coeff : ZMod p) else 0).sum •
-        (X v : MvPolynomial (Fin n) (ZMod p)) ^ exps[g.val])
+        if t.row = r.val ∧ t.col = c.val then (t.coeff : R) else 0).sum •
+        (X v : MvPolynomial (Fin n) R) ^ exps[g.val])
 
 private theorem groupSet_union_singleton {α : Type*} {l k : ℕ} (hklt : k < l) :
     ({pair : α × Fin l | pair.snd.val < k} ∪ {pair | pair.snd = ⟨k, hklt⟩}) =
@@ -1101,7 +1098,8 @@ theorem processLayerNat_spec (hprime : p.Prime)
     (groups : Fin exps.length → List GroupedCellTerm)
     (hgroups : ∀ g, ∀ t ∈ groups g, t.InBounds w) :
     GhostBasisInv (insert v S) (processLayerNat p curr (List.ofFn groups))
-      (fun j => ∑ q : Fin w, vec q * groupedLayerMvMatrix p n w v exps groups q j) Set.univ := by
+      (fun j => ∑ q : Fin w,
+        vec q * groupedLayerMvMatrix (ZMod p) n w v exps groups q j) Set.univ := by
   have : Fact p.Prime := ⟨hprime⟩
   obtain ⟨hsh, b, hb⟩ := hinv
   let active : Type := {u : Fin w // curr.has u = 1}

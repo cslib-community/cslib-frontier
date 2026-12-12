@@ -55,7 +55,7 @@ Publicly re-exported modules:
 
 Privately imported internal modules (excluded from the public surface):
 * `Echelon`: online-echelon functional model (`EchelonState`, `EchelonShape`, `GhostBasisInv`,
-  `echelonDecide`).
+  `echelonFinalState`).
 * `Compression`: active-state matrix compression and layer-loop ghost-basis invariant.
 * `CRT`: integer coefficient magnitude bounds and modular reduction lemmas.
 * `Subroutines`: 28-register Word-RAM code, register allocation, and low-level subroutine contracts.
@@ -119,7 +119,9 @@ open _root_.Turing.MultiTapeTM
 /-- Pure functional mirror of `sparseRazShpilkaProgram`: returns `true` iff every entry of column
 `snk` in the final compressed basis matrix is zero. -/
 def sparseRazShpilkaDecide (inst : ModSparseROABP) : Bool :=
-  echelonDecide inst
+  (List.finRange inst.activeStates.length).all fun u =>
+    decide ((echelonFinalState inst).mat u
+      ⟨inst.activeStates.idxOf inst.snk, activeStates_snk_lt inst⟩ = 0)
 
 /-- Pure correctness of `sparseRazShpilkaDecide`: for any prime modulus and structurally
 well-formed modular sparse ROABP, `sparseRazShpilkaDecide inst = true` iff
@@ -150,11 +152,9 @@ theorem sparseRazShpilkaDecide_eq_true_iff (inst : ModSparseROABP)
     simpa only [prefixVec, htake_z] using hbF.target_eq ⟨snk', hsnk_lt⟩
   have hdec : sparseRazShpilkaDecide inst = true ↔
       ∀ u : Fin w, finalState.mat u ⟨snk', hsnk_lt⟩ = 0 := by
-    dsimp only [sparseRazShpilkaDecide, echelonDecide]
-    change ((List.finRange w).all fun u =>
-      if hsnk : snk' < w then decide (finalState.mat u ⟨snk', hsnk⟩ = 0) else true) = true ↔ _
-    simp only [hsnk_lt, ↓reduceDIte, List.all_eq_true, List.mem_finRange, true_implies,
-      decide_eq_true_eq]
+    dsimp only [sparseRazShpilkaDecide, echelonFinalState]
+    simp only [List.all_eq_true, List.mem_finRange, true_implies]
+    exact forall_congr' fun _ => decide_eq_true_iff
   -- By linear independence of active basis elements, `toMvPolynomial = 0` iff column `snk'` is `0`.
   rw [hdec, hpoly_eq]
   refine ⟨fun hall => Finset.sum_eq_zero fun c _ => by simp [hall c], fun hsum0 u => ?_⟩
@@ -290,7 +290,9 @@ certified by lowering `sparseRazShpilkaProgram` via Cook–Reckhow
 `crtPrimeBound`. -/
 theorem sparseRatROABPPIT_mem_P :
     SparseRatROABPPIT ∈ Complexity.P encIntSparseROABP := by
-  refine ⟨decideSparseRatROABPPIT, decideSparseRatROABPPIT_polyTime encodeModSparseROABP_polyTime,
+  refine ⟨decideSparseRatROABPPIT sparseRazShpilkaDecide,
+    decideSparseRatROABPPIT_polyTime sparseRazShpilkaDecide (fun _ => rfl)
+      encodeModSparseROABP_polyTime,
     fun inst => ?_⟩
   unfold decideSparseRatROABPPIT
   rw [Bool.and_eq_true, decideIntWellFormed_eq_true_iff, SparseRatROABPPIT, Set.mem_ofPred_eq]
@@ -307,20 +309,21 @@ theorem sparseRatROABPPIT_mem_P :
       have hdec : sparseRazShpilkaDecide (inst.reduceMod p) = true :=
         (sparseRazShpilkaDecide_eq_true_iff (inst.reduceMod p) hp
           (reduceMod_wellFormed hwf p)).mpr (hall p (by omega) hp)
-      have hec : echelonDecide (inst.reduceMod p) = true := hdec
-      simp [safeModDecideNat, hsafe, hec]
+      unfold safeModDecideNat
+      rw [hsafe]
+      exact ite_eq_left hdec
     · exact Or.inl hp
   · intro hall p hp_le hp
     have hcase := hall p (List.mem_range.mpr (by omega))
     rw [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq] at hcase
-    have h1 : safeModDecideNat (inst, p) = 1 := hcase.resolve_left (not_not.mpr hp)
+    have h1 : safeModDecideNat sparseRazShpilkaDecide (inst, p) = 1 :=
+      hcase.resolve_left (not_not.mpr hp)
     have hsafe : safeReduceMod (inst, p) = inst.reduceMod p := by
       simp [safeReduceMod, (decideIntWellFormed_eq_true_iff inst).mpr hwf, hp]
     have hdec : sparseRazShpilkaDecide (inst.reduceMod p) = true := by
       unfold safeModDecideNat at h1
       rw [hsafe] at h1
-      change echelonDecide (inst.reduceMod p) = true
-      cases hd : echelonDecide (inst.reduceMod p) with
+      cases hd : sparseRazShpilkaDecide (inst.reduceMod p) with
       | true => rfl
       | false => simp [hd] at h1
     exact (sparseRazShpilkaDecide_eq_true_iff (inst.reduceMod p) hp

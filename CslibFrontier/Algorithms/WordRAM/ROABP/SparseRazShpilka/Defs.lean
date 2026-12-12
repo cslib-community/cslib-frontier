@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.WordRAM.Time
+public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 
 /-!
 # Core definitions and encodings for sparse-exponent Raz–Shpilka PIT
@@ -214,23 +215,25 @@ structure IntSparseROABP.WellFormed (inst : IntSparseROABP) : Prop where
 
 /-! ## Polynomial semantics and Boolean quotient -/
 
+/-- Evaluate a sparse layer list to a `w × w` univariate polynomial matrix over any semiring `R`. -/
+noncomputable abbrev evalSparseLayer {R α : Type*} [Semiring R] (w : ℕ)
+    (row col exp : α → ℕ) (coeff : α → R) (terms : List α) :
+    Matrix (Fin w) (Fin w) (Polynomial R) :=
+  Matrix.of fun r c =>
+    (terms.map fun t =>
+      if row t = r.val ∧ col t = c.val then
+        AddMonoidAlgebra.single (exp t) (coeff t)
+      else 0).sum
+
 /-- Evaluate a sparse modular layer list to a `w × w` univariate polynomial matrix over `ZMod p`. -/
 @[expose] noncomputable def evalSparseNatLayer (p w : ℕ) (terms : List SparseNatCellTerm) :
     Matrix (Fin w) (Fin w) (Polynomial (ZMod p)) :=
-  Matrix.of fun r c =>
-    (terms.map fun t =>
-      if t.row = r.val ∧ t.col = c.val then
-        Polynomial.monomial t.exp (t.coeff : ZMod p)
-      else 0).sum
+  evalSparseLayer w (·.row) (·.col) (·.exp) (fun t => (t.coeff : ZMod p)) terms
 
 /-- Evaluate a sparse integer layer list to a `w × w` univariate polynomial matrix over `ℤ`. -/
 @[expose] noncomputable def evalSparseIntLayer (w : ℕ) (terms : List SparseIntCellTerm) :
     Matrix (Fin w) (Fin w) (Polynomial ℤ) :=
-  Matrix.of fun r c =>
-    (terms.map fun t =>
-      if t.row = r.val ∧ t.col = c.val then
-        Polynomial.monomial t.exp t.coeff
-      else 0).sum
+  evalSparseLayer w (·.row) (·.col) (·.exp) (·.coeff) terms
 
 /-- Multivariate layer matrix for variable `v` in a modular sparse ROABP. -/
 @[expose] noncomputable def sparseNatLayerMvMatrix (p n w : ℕ) (v : ℕ)
@@ -391,7 +394,6 @@ the external exponent grouping, active-state compression, or modular reduction p
 
 /-- Explicit Chebyshev prime upper bound guaranteeing at least `crtNumPrimes inst` primes. -/
 @[expose] def crtPrimeBound (inst : IntSparseROABP) : ℕ :=
-  let K := crtNumPrimes inst
-  (K + 1) * (2 * Nat.log 2 (K + 1) + 4)
+  Nat.chebyshevPrimeBound (crtNumPrimes inst)
 
 end Cslib.Algorithms.WordRAM.ROABP

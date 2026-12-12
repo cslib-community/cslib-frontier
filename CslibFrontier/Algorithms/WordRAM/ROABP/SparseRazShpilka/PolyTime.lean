@@ -37,7 +37,7 @@ public API while `sparseRatROABPPIT_mem_P`, `ModSparseROABP.boolReduce_polyTime`
 * Every preprocessing step — well-formedness checking (`decideIntWellFormed`), modular reduction
   (`safeReduceMod`), active-state compression, and arbitrary-exponent grouping — is certified on
   the multi-tape Turing machine.
-* Cook–Reckhow lowering connects `exec_sparseRazShpilkaCode` directly to `echelonDecide` at the
+* Cook–Reckhow lowering connects `exec_sparseRazShpilkaCode` directly to `echelonFinalState` at the
   polynomial-size word width `safeModWidth`.
 -/
 
@@ -266,18 +266,21 @@ private theorem safeModTime_polyBounded :
     Nat.mul_le_mul_left _ (by omega)
   omega
 
-/-- `0`/`1`-valued modular PIT outcome on `safeReduceMod q`. -/
-@[expose] def safeModDecideNat (q : IntSparseROABP × ℕ) : ℕ :=
-  if echelonDecide (safeReduceMod q) then 1 else 0
+/-- `0`/`1`-valued modular PIT outcome on `safeReduceMod q` for a modular decider `dec`. -/
+@[expose] def safeModDecideNat (dec : ModSparseROABP → Bool) (q : IntSparseROABP × ℕ) : ℕ :=
+  if dec (safeReduceMod q) then 1 else 0
 
-private theorem safeModDecideNat_polyTime
+private theorem safeModDecideNat_polyTime (dec : ModSparseROABP → Bool)
+    (hdec : ∀ m, dec m = (List.finRange m.activeStates.length).all fun u =>
+      decide ((echelonFinalState m).mat u
+        ⟨m.activeStates.idxOf m.snk, activeStates_snk_lt m⟩ = 0))
     (henc : ComputableInPolyTime encodeModSparseROABP encModSparseROABP (encList encNat)) :
-    ComputableInPolyTime safeModDecideNat (encProd encIntSparseROABP encUnary) encNat := by
+    ComputableInPolyTime (safeModDecideNat dec) (encProd encIntSparseROABP encUnary) encNat := by
   have hcomp : (sparseRazShpilkaCode.program outReg).ComputesInTime
       (fun _ q => encodeModSparseROABP (safeReduceMod q))
       (fun q _ => modSparseROABPTime (safeReduceMod q))
       (fun q ω => FitsModROABPWidth (safeReduceMod q) ω)
-      safeModDecideNat := by
+      (safeModDecideNat dec) := by
     intro q ω hfit _
     obtain ⟨y, ⟨n, hn, hexec⟩, hout⟩ := exec_sparseRazShpilkaCode (safeReduceMod q) ω
       (safeReduceMod_prime q) hfit
@@ -286,7 +289,7 @@ private theorem safeModDecideNat_polyTime
       dsimp only
       omega
     refine ⟨n + 1, ?_, ?_⟩
-    · rw [safeModDecideNat, ← hout]
+    · rw [safeModDecideNat, hdec, ← hout]
       exact hexec.executes outReg
     · dsimp only
       omega
@@ -316,22 +319,26 @@ private theorem intCoeffBitBudget_polyTime :
 @[local fun_prop]
 private theorem crtPrimeBound_polyTime :
     ComputableInPolyTime crtPrimeBound encIntSparseROABP encUnary := by
-  polytime [crtPrimeBound, crtNumPrimes]
+  polytime [crtPrimeBound, Nat.chebyshevPrimeBound, crtNumPrimes]
 
 /-- Multi-prime CRT decision procedure for `SparseRatROABPPIT`. -/
-@[expose] def decideSparseRatROABPPIT (inst : IntSparseROABP) : Bool :=
+@[expose] def decideSparseRatROABPPIT (dec : ModSparseROABP → Bool) (inst : IntSparseROABP) :
+    Bool :=
   decideIntWellFormed inst &&
   (List.range (crtPrimeBound inst + 1)).all fun p =>
-    !decide p.Prime || decide (safeModDecideNat (inst, p) = 1)
+    !decide p.Prime || decide (safeModDecideNat dec (inst, p) = 1)
 
-theorem decideSparseRatROABPPIT_polyTime
+theorem decideSparseRatROABPPIT_polyTime (dec : ModSparseROABP → Bool)
+    (hdec : ∀ m, dec m = (List.finRange m.activeStates.length).all fun u =>
+      decide ((echelonFinalState m).mat u
+        ⟨m.activeStates.idxOf m.snk, activeStates_snk_lt m⟩ = 0))
     (henc : ComputableInPolyTime encodeModSparseROABP encModSparseROABP (encList encNat)) :
-    ComputableInPolyTime decideSparseRatROABPPIT encIntSparseROABP encBool := by
+    ComputableInPolyTime (decideSparseRatROABPPIT dec) encIntSparseROABP encBool := by
   have _ : ComputableInPolyTime
-      (fun q : IntSparseROABP × ℕ => !decide q.2.Prime || decide (safeModDecideNat q = 1))
+      (fun q : IntSparseROABP × ℕ => !decide q.2.Prime || decide (safeModDecideNat dec q = 1))
       (encProd encIntSparseROABP encUnary) encBool :=
     bool_or' (bool_not.comp (unary_decide_prime.comp (snd encIntSparseROABP encUnary)))
-      ((safeModDecideNat_polyTime henc).decide_eq' (const 1))
+      ((safeModDecideNat_polyTime dec hdec henc).decide_eq' (const 1))
   polytime [decideSparseRatROABPPIT]
 
 end PolyTimeLowering

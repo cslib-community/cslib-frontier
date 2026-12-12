@@ -74,7 +74,7 @@ private theorem reduceMod_layer_map {n w p : ℕ} (hp : 0 < p) (v : ℕ)
         rw [← Int.cast_natCast (R := ZMod p),
           Int.toNat_of_nonneg (Int.emod_nonneg _ (Int.natCast_ne_zero.mpr hp.ne')),
           ZMod.intCast_mod]
-      simp [hrc, Polynomial.aeval_monomial, algebraMap_eq, hcast]
+      simp [hrc, Polynomial.single_eq_monomial, Polynomial.aeval_monomial, algebraMap_eq, hcast]
     · simp [hrc]
   · simp only [hv, ↓reduceDIte, Matrix.one_apply]
     split_ifs <;> simp
