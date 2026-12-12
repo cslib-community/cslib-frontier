@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
+public import Mathlib.Analysis.ODE.Basic
+public import Mathlib.Topology.MetricSpace.Lipschitz
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.ODE.ExistUnique
@@ -23,9 +24,8 @@ import Mathlib.Topology.Sequences
 /-!
 # Local-Lipschitz autonomous ODEs on open sets: existence, uniqueness, and Lyapunov convergence
 
-This module complements `CslibFrontier.Foundations.Analysis.ODE.Autonomous` for autonomous
-vector fields `v : E → E` that are locally Lipschitz (`LocallyLipschitzOn`) on an open domain
-`U : Set E` rather than globally Lipschitz on all of `E`:
+This module develops autonomous vector fields `v : E → E` that are locally Lipschitz
+(`LocallyLipschitzOn`) on an open domain `U : Set E`:
 
 * `IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: if a forward solution in `U` converges to
   `e ∈ U` as `t → ∞` and `v` is continuous at `e` within `U`, then `v e = 0`.
@@ -56,6 +56,7 @@ No new structures or definitions are introduced; this module builds directly on 
   `concat_integralCurveOn`, `exists_hasDerivAt_Ici_of_isCompact_invariant`: local Picard–Lindelöf
   existence, uniform compact step, interval gluing, and global forward existence in a compact
   positively invariant set.
+* `mul_div_add_one_lt`: elementary step-size bound `L * (c / (L + 1)) < c`.
 * `eq_zero_of_tendsto_subseq_of_lyapunov` and `exists_tendsto_of_lyapunov_family`: LaSalle /
   Lyapunov cluster-point and trajectory convergence theorems.
 -/
@@ -120,6 +121,15 @@ theorem IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici {v : E → E} {x : ℝ �
 end LimitEquilibrium
 
 section LocalLipschitzHelpers
+
+omit [NormedAddCommGroup E] [NormedSpace ℝ E] in
+/-- For `L ≥ 0` and `0 < c`, `L * (c / (L + 1)) < c`. -/
+theorem mul_div_add_one_lt {L : ℝ} (hL : 0 ≤ L) {c : ℝ} (hc : 0 < c) :
+    L * (c / (L + 1)) < c := by
+  have hL1 : L / (L + 1) < 1 := (div_lt_one (by positivity)).2 (by linarith)
+  calc L * (c / (L + 1)) = (L / (L + 1)) * c := by ring
+    _ < 1 * c := mul_lt_mul_of_pos_right hL1 hc
+    _ = c := one_mul c
 
 omit [NormedSpace ℝ E] in
 private lemma exists_ball_lipschitz_norm_le {U : Set E} {v : E → E}
@@ -322,12 +332,11 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
   have hαd' : IsIntegralCurveOn α (fun _ => v) (Icc (t₀ - ε) (t₀ + ε)) := hαd
   refine ⟨α, hα0, hαd', fun t ht => ?_⟩
   have hLε_lt : (L : ℝ) * ((t₀ + ε) - t₀) < r - r / 2 := by
-    have hL1 : (L : ℝ) / ((L : ℝ) + 1) < 1 :=
-      (div_lt_one (by positivity : (0 : ℝ) < (L : ℝ) + 1)).2 (by linarith)
-    calc (L : ℝ) * ((t₀ + ε) - t₀)
-        = ((L : ℝ) / ((L : ℝ) + 1)) * (r / 2) := by dsimp [ε]; ring
-      _ < 1 * (r / 2) := mul_lt_mul_of_pos_right hL1 (half_pos hr)
-      _ = r - r / 2 := by ring
+    have hsub : (t₀ + ε) - t₀ = (r / 2) / ((L : ℝ) + 1) := by
+      dsimp [ε]
+      ring
+    rw [hsub]
+    linarith [mul_div_add_one_lt L.coe_nonneg (half_pos hr)]
   rcases le_total t₀ t with ht_ge | ht_le
   · have hsub_Icc : Icc t₀ (t₀ + ε) ⊆ Icc (t₀ - ε) (t₀ + ε) :=
       fun s hs => ⟨by linarith [hs.1], hs.2⟩
@@ -352,12 +361,11 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
       ⟨sub_nonneg.2 ht_le, by linarith [ht.1]⟩
     simpa only [β, sub_sub_cancel] using ball_subset_closedBall hmem
 
-/-- **Uniform local existence step on a compact subset**: if `K ⊆ U` is compact and nonempty in
-an open set `U` where `v` is locally Lipschitz, there exists a uniform step duration `ε > 0`
-yielding local integral curves on `[t₀, t₀ + ε]` inside `U` from every `(t₀, y) ∈ ℝ × K`. -/
+/-- **Uniform local existence step on a compact subset**: if `K ⊆ U` is compact in an open set
+`U` where `v` is locally Lipschitz, there exists a uniform step duration `ε > 0` yielding local
+integral curves on `[t₀, t₀ + ε]` inside `U` from every `(t₀, y) ∈ ℝ × K`. -/
 theorem exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
-    (hU : IsOpen U) (hv : LocallyLipschitzOn U v) (hK : IsCompact K) (hKU : K ⊆ U)
-    (hKne : K.Nonempty) :
+    (hU : IsOpen U) (hv : LocallyLipschitzOn U v) (hK : IsCompact K) (hKU : K ⊆ U) :
     ∃ ε > (0 : ℝ), ∀ (t₀ : ℝ) (y : E), y ∈ K → ∃ α : ℝ → E, α t₀ = y ∧
       IsIntegralCurveOn α (fun _ => v) (Icc t₀ (t₀ + ε)) ∧
       ∀ t ∈ Icc t₀ (t₀ + ε), α t ∈ U := by
@@ -383,9 +391,7 @@ theorem exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
   obtain ⟨t, ht_cov⟩ := hK.elim_finite_subcover (fun x : K => ball x.val (r x / 2))
     (fun _ => isOpen_ball) fun x hx => mem_iUnion.mpr ⟨⟨x, hx⟩, mem_ball_self (half_pos (hr _))⟩
   rcases Finset.eq_empty_or_nonempty t with rfl | ht_nonempty
-  · exfalso
-    obtain ⟨x₀, hx₀⟩ := hKne
-    simpa using ht_cov hx₀
+  · exact ⟨1, one_pos, fun _ _ hyK => False.elim (by simpa using ht_cov hyK)⟩
   · set ε₀ : ℝ := t.inf' ht_nonempty ε
     have hε₀ : 0 < ε₀ := (Finset.lt_inf'_iff _).2 fun x _ => hε x
     refine ⟨ε₀, hε₀, fun t₀ y hyK => ?_⟩
@@ -518,7 +524,7 @@ theorem exists_hasDerivAt_Ici_of_isCompact_invariant {v : E → E} {U K : Set E}
       ∀ t ∈ Icc a b, α t ∈ K)
     {x₀ : E} (hx₀ : x₀ ∈ K) :
     ∃ x : ℝ → E, x 0 = x₀ ∧ (∀ t ≥ 0, HasDerivAt x (v (x t)) t) ∧ ∀ t ≥ 0, x t ∈ K := by
-  obtain ⟨ε, hε, hstep⟩ := exists_uniform_step_of_isCompact hU hv hK hKU ⟨x₀, hx₀⟩
+  obtain ⟨ε, hε, hstep⟩ := exists_uniform_step_of_isCompact hU hv hK hKU
   choose α hα0 hαd hαK using exists_seq_Icc_of_uniform_step hε hstep hinv hx₀
   have hagree : ∀ m n : ℕ, m ≤ n → EqOn (α m) (α n) (Icc 0 ((m + 1 : ℕ) * ε)) := fun m n hmn => by
     have hsub : Icc 0 ((m + 1 : ℕ) * ε) ⊆ Icc 0 ((n + 1 : ℕ) * ε) := fun s hs =>
@@ -659,15 +665,11 @@ theorem eq_zero_of_tendsto_subseq_of_lyapunov {v : E → E} {U K : Set E} {V : E
       hlim (Eventually.of_forall fun n => hKU (hxK (φ n) (hφ_nn n)))))
     (hVx_lim.comp hφ_top)
   have hLε_lt : (L_v : ℝ) * (ε - 0) < r - r / 4 := by
-    have hL1 : (L_v : ℝ) / ((L_v : ℝ) + 1) < 1 :=
-      (div_lt_one (by positivity : (0 : ℝ) < (L_v : ℝ) + 1)).2 (by linarith)
-    calc (L_v : ℝ) * (ε - 0) ≤ (L_v : ℝ) * ((r / 4) / ((L_v : ℝ) + 1)) := by
-          rw [sub_zero]
-          exact mul_le_mul_of_nonneg_left ((min_le_right _ _).trans (min_le_right _ _))
-            L_v.coe_nonneg
-      _ = ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 4) := by ring
-      _ < 1 * (r / 4) := mul_lt_mul_of_pos_right hL1 (by positivity)
-      _ < r - r / 4 := by linarith
+    have h1 : (L_v : ℝ) * (ε - 0) ≤ (L_v : ℝ) * ((r / 4) / ((L_v : ℝ) + 1)) := by
+      rw [sub_zero]
+      exact mul_le_mul_of_nonneg_left ((min_le_right _ _).trans (min_le_right _ _))
+        L_v.coe_nonneg
+    linarith [h1, mul_div_add_one_lt L_v.coe_nonneg (by positivity : 0 < r / 4)]
   have hdist_lim := tendsto_shift_of_tendsto_subseq hε hr hx hlip hnorm hLε_lt hγ0
     (hγd.mono hγ_sub) (fun s hs => hγball s (hγ_sub hs)) hφ_nn hlim
   have hV_lim_eps : Tendsto (fun n => V (x (φ n + ε))) atTop (𝓝 (V (γ ε))) :=

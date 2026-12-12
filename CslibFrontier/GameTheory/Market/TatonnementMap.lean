@@ -18,9 +18,9 @@ import Mathlib.Tactic.Linarith
 /-!
 # The Gale–Nikaido–Debreu / Arrow–Block–Hurwicz price-adjustment map
 
-This module formalizes the classical price-raising self-map on the unit price simplex
-`priceSimplex G` ([ArrowBlockHurwicz1959]; [Gale1955]; [Nikaido1956]; [Debreu1956]; primary
-sources unverified):
+This module formalizes the classical price-raising Brouwer fixed-point adjustment map on the unit
+price simplex `priceSimplex G` ([ArrowBlockHurwicz1959]; primary PDF unverified, cited via
+[CodenottiVaradarajan2007]):
 
 `gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k, max (z p k) 0)`.
 
@@ -29,7 +29,9 @@ their relative prices raised, and dividing by `1 + ∑ k, max (z p k) 0 ≥ 1` r
 `priceSimplex G`. Under Walras's law (`expenditure p (z p) ≤ 0`), fixed points of `gndPriceMap z`
 on `priceSimplex G` coincide exactly with excess-demand clearing vectors `∀ g, z p g ≤ 0`. Combined
 with Brouwer's fixed-point theorem on the simplex (`Cslib.Brouwer.exists_isFixedPt_simplex`), this
-gives the direct fixed-point proof of the single-valued Gale–Nikaido–Debreu existence theorem.
+gives a direct single-valued fixed-point proof of the Gale–Nikaido–Debreu equilibrium existence
+lemma (`exists_excessDemand_le_zero_of_continuousOn` in `GaleNikaidoDebreu.lean`, whose set-valued
+existence theorem historically traces to [Gale1955], [Nikaido1956], and [Debreu1956]).
 
 ## Main definitions
 
@@ -53,10 +55,10 @@ gives the direct fixed-point proof of the single-valued Gale–Nikaido–Debreu 
 ## References
 
 * [ArrowBlockHurwicz1959] (primary PDF unverified; cited via [CodenottiVaradarajan2007])
-* [D. Gale, *The Law of Supply and Demand*][Gale1955] (primary PDF unverified)
-* [H. Nikaido, *On the Classical Multilateral Exchange Problem*][Nikaido1956]
+* Background for the Gale–Nikaido–Debreu theorem: [D. Gale, *The Law of Supply and Demand*][Gale1955]
+  (primary PDF unverified), [H. Nikaido, *On the Classical Multilateral Exchange
+  Problem*][Nikaido1956] (primary PDF unverified), [G. Debreu, *Market Equilibrium*][Debreu1956]
   (primary PDF unverified)
-* [G. Debreu, *Market Equilibrium*][Debreu1956] (primary PDF unverified)
 -/
 
 public section
@@ -159,17 +161,6 @@ theorem isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap {z : (G → ℝ) → G 
     (hp_pos : ∀ g, 0 < p g) (hwalras : expenditure p (z p) ≤ 0) :
     IsWalrasianEquilibrium z p ↔ IsFixedPt (gndPriceMap z) p := by
   rw [IsWalrasianEquilibrium, and_iff_right hp_pos, isFixedPt_gndPriceMap_iff hwalras]
-
-/-- A fixed point `p ∈ priceSimplex G` of `gndPriceMap z` satisfying weak Walras's law and strict
-positivity of excess demand at zero-priced goods (`p g = 0 → 0 < z p g`) is a strictly positive
-`IsWalrasianEquilibrium`. -/
-theorem isWalrasianEquilibrium_of_isFixedPt_gndPriceMap {z : (G → ℝ) → G → ℝ} {p : G → ℝ}
-    (hp : p ∈ priceSimplex G) (hwalras : expenditure p (z p) ≤ 0)
-    (hfix : IsFixedPt (gndPriceMap z) p) (hbdy : ∀ g, p g = 0 → 0 < z p g) :
-    IsWalrasianEquilibrium z p := by
-  have hle : ∀ g, z p g ≤ 0 := (isFixedPt_gndPriceMap_iff hwalras).1 hfix
-  refine ⟨fun g => lt_of_le_of_ne (hp.1 g) fun hg0 => ?_, hle⟩
-  exact not_lt_of_ge (hle g) (hbdy g hg0.symm)
 
 /-- Existence of a fixed point of `gndPriceMap z` on `priceSimplex G` via Brouwer's fixed-point
 theorem on the simplex (`Cslib.Brouwer.exists_isFixedPt_simplex`). -/

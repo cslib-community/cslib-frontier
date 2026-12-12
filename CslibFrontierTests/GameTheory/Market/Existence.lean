@@ -8,16 +8,15 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Init
-public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.GameTheory.Market.Existence
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
-public import CslibFrontier.GameTheory.Market.ScarfInstability
-public import CslibFrontier.GameTheory.Market.TatonnementMap
 public import CslibFrontier.GameTheory.Market.Welfare
+import CslibFrontier.GameTheory.Market.ContinuousTatonnement
+import CslibFrontier.GameTheory.Market.ScarfInstability
+import CslibFrontier.GameTheory.Market.TatonnementMap
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -83,31 +82,21 @@ noncomputable def cd2x2 : CobbDouglasExchangeMarket (Fin 2) (Fin 2) where
       · simp only [Fin.sum_univ_two]
         norm_num
 
-private lemma continuous_cobbDouglasUtility {α : Fin 2 → ℝ} (hα : ∀ g, 0 < α g) :
-    Continuous (cobbDouglasUtility α) := by
-  have hcoord : ∀ g, Continuous fun b : Fin 2 → ℝ => (b g) ^ (α g) := fun g =>
-    (continuous_apply g).rpow_const fun _ => Or.inr (hα g).le
-  have hEq : cobbDouglasUtility α = fun b => b 0 ^ α 0 * b 1 ^ α 1 := by
-    ext b
-    simp [cobbDouglasUtility_eq_prod, Fin.prod_univ_two]
-  rw [hEq]
-  exact (hcoord 0).mul (hcoord 1)
-
 theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
     ∃ x : Fin 2 → Fin 2 → ℝ, ∃ p ∈ priceSimplex (Fin 2),
       cd2x2.toExchangeMarket.IsCompetitiveEquilibrium x p ∧
       p = ![7 / 17, 10 / 17] ∧
       (∀ i, x i = cobbDouglasDemand (cd2x2.weight i) p (cd2x2.toExchangeMarket.income p i)) ∧
       x 0 = ![12 / 7, 6 / 5] ∧ x 1 = ![9 / 7, 9 / 5] := by
+  have hend_pos : ∀ i g : Fin 2, 0 < cd2x2.endowment i g := fun i g => by
+    fin_cases i <;> fin_cases g <;> norm_num [cd2x2]
   have hw_pos : ∀ i g : Fin 2, 0 < cd2x2.weight i g := fun i g => by
     fin_cases i <;> fin_cases g <;> norm_num [cd2x2]
   obtain ⟨x, p, hp, heq⟩ := cd2x2.toExchangeMarket.exists_isCompetitiveEquilibrium
-    (fun i g => by
-      rw [cd2x2.toExchangeMarket_endowment]
-      fin_cases i <;> fin_cases g <;> norm_num [cd2x2])
+    (fun i g => by rw [cd2x2.toExchangeMarket_endowment]; exact hend_pos i g)
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
-      exact (continuous_cobbDouglasUtility (hw_pos i)).continuousOn)
+      exact (Cslib.GameTheory.Market.continuous_cobbDouglasUtility (hw_pos i)).continuousOn)
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
       exact HasConvexPreferences.of_concaveOn
@@ -115,62 +104,7 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
       exact Cslib.GameTheory.Market.isLocallyNonsatiated_cobbDouglasUtility (hw_pos i))
-  have hp_pos : ∀ g : Fin 2, 0 < p g := by
-    intro g
-    refine lt_of_le_of_ne (hp.1 g) fun hg0 => ?_
-    have hdem0 := Cslib.GameTheory.Market.mem_demandSet.mp
-      (cd2x2.toExchangeMarket.mem_demandSet.mp (heq.2.1 0))
-    let g₁ : Fin 2 := if g = 0 then 1 else 0
-    have hsum_p := hp.2
-    rw [Fin.sum_univ_two] at hsum_p
-    have hpg₁ : p g₁ = 1 := by
-      fin_cases g <;>
-        · dsimp [g₁] at hg0 ⊢
-          linarith [hg0]
-    have hinc0_pos : 0 < cd2x2.toExchangeMarket.income p 0 := by
-      rw [cd2x2.toExchangeMarket.income_eq, expenditure_eq_sum, Fin.sum_univ_two,
-        cd2x2.toExchangeMarket_endowment]
-      fin_cases g <;>
-        · dsimp [g₁] at hpg₁
-          dsimp [cd2x2]
-          nlinarith [hp.1 0, hp.1 1]
-    let M : ℝ := cd2x2.toExchangeMarket.income p 0
-    let M₁ : ℝ := cd2x2.toExchangeMarket.utility 0 (x 0)
-    let K : ℝ := (M₁ + 1) ^ 2 / M + 1
-    let b' : Fin 2 → ℝ := fun k => if k = g then K else M
-    have hK_pos : 0 < K := by positivity
-    have hM_pos : 0 < M := hinc0_pos
-    have hb'_nn : ∀ k, 0 ≤ b' k := fun k => by
-      dsimp [b']
-      split_ifs <;> linarith
-    have hb'_exp : expenditure p b' = M := by
-      rw [expenditure_eq_sum, Fin.sum_univ_two]
-      fin_cases g <;>
-        · dsimp [b', g₁, M] at hg0 hpg₁ ⊢
-          simp [← hg0, hpg₁]
-    have hutil_lt : M₁ < cd2x2.toExchangeMarket.utility 0 b' := by
-      have hM₁_nn : 0 ≤ M₁ := by
-        change 0 ≤ cd2x2.toExchangeMarket.utility 0 (x 0)
-        rw [cd2x2.toExchangeMarket_utility]
-        exact cobbDouglasUtility_nonneg hdem0.1.1
-      have h01 : cd2x2.toExchangeMarket.utility 0 b' = Real.sqrt (K * M) := by
-        have hsqrt : ∀ t : ℝ, t ^ (1 / 2 : ℝ) = Real.sqrt t := fun t => (Real.sqrt_eq_rpow t).symm
-        rw [cd2x2.toExchangeMarket_utility, Real.sqrt_mul hK_pos.le M]
-        fin_cases g
-        · simp only [cd2x2, cobbDouglasUtility_eq_prod, Fin.prod_univ_two,
-            Matrix.cons_val_zero, Matrix.cons_val_one, b']
-          norm_num
-          rw [hsqrt, hsqrt]
-        · simp only [cd2x2, cobbDouglasUtility_eq_prod, Fin.prod_univ_two,
-            Matrix.cons_val_zero, Matrix.cons_val_one, b']
-          norm_num
-          rw [hsqrt, hsqrt, mul_comm]
-      have hKM : K * M = (M₁ + 1) ^ 2 + M := by
-        dsimp [K]
-        field_simp [hM_pos.ne']
-      rw [h01]
-      exact Real.lt_sqrt_of_sq_lt (by nlinarith)
-    linarith [hdem0.2 b' ⟨hb'_nn, hb'_exp.le⟩]
+  have hp_pos : ∀ g : Fin 2, 0 < p g := cobbDouglas_eq_price_pos cd2x2 hend_pos hw_pos hp heq
   have hx_cd :
       ∀ i, x i = cobbDouglasDemand (cd2x2.weight i) p (cd2x2.toExchangeMarket.income p i) := by
     intro i
@@ -328,7 +262,7 @@ private lemma twoGood_continuousOn :
 
 /-- Fixed point, off-equilibrium price-raising step, relative price increase, and Brouwer
 existence for `gndPriceMap` on `fun p => ![p 1 - p 0, p 0 - p 1]`. -/
-theorem twoGood_gndPriceMap_tests :
+private theorem twoGood_gndPriceMap_tests :
     let z : (Fin 2 → ℝ) → Fin 2 → ℝ := fun p => ![p 1 - p 0, p 0 - p 1]
     let pEq : Fin 2 → ℝ := ![1 / 2, 1 / 2]
     let pOff : Fin 2 → ℝ := ![1 / 3, 2 / 3]
@@ -410,7 +344,7 @@ private lemma cd2x2_p0_excessDemand : cd2x2.excessDemandFn ![1, 1] = ![-1 / 2, 1
 adjustment speed, the unique trajectory conserves `‖p(t)‖² = 2`, has Arrow–Block–Hurwicz
 Lyapunov derivative `-3 < 0` at `t = 0` relative to `![7, 10]`, and converges to a positive
 multiple of `![7, 10]`. -/
-theorem cd2x2_tatonnement_lyapunov_and_convergence :
+private theorem cd2x2_tatonnement_lyapunov_and_convergence :
     ∃ p : ℝ → Fin 2 → ℝ, p 0 = ![1, 1] ∧
       IsContinuousTatonnementOn cd2x2.excessDemandFn (fun _ z => z) (Set.Ici 0) p ∧
       (∀ t ≥ 0, ∑ g : Fin 2, p t g ^ 2 = 2) ∧
@@ -422,8 +356,8 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
     fin_cases i <;> fin_cases g <;> norm_num [cd2x2]
   have hp0 : (![1, 1] : Fin 2 → ℝ) ∈ posOrthant (Fin 2) := fun g => by
     fin_cases g <;> norm_num
-  obtain ⟨pHat, heq, p, hp_at0, hode1, hp_pos, _, c, hc, hlim⟩ :=
-    cd2x2.existsUnique_tatonnement_and_tendsto hend hw (fun _ => one_pos) hp0
+  obtain ⟨pHat, _, huniq_eq, htraj⟩ := cd2x2.existsUnique_tatonnement_and_tendsto hend hw
+  obtain ⟨p, hp_at0, hode1, hp_pos, _, c, hc, hlim⟩ := htraj (fun _ => one_pos) hp0
   have hode : IsContinuousTatonnementOn cd2x2.excessDemandFn (fun _ z => z) (Set.Ici 0) p :=
     fun t ht g => by simpa only [one_mul] using hode1 t ht g
   have hsum_sq : ∀ t ≥ 0, ∑ g : Fin 2, p t g ^ 2 = 2 := fun t ht => by
@@ -444,11 +378,7 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
       simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
       norm_num
     rwa [hval] at hd
-  have hGS : IsGrossSubstitutes cd2x2.excessDemandFn :=
-    cd2x2.isGrossSubstitutes_excessDemandFn fun g j _ => ⟨0, hw 0 g, hend 0 j⟩
-  obtain ⟨k, hk, hsmul⟩ := hGS.eq_smul_of_isWalrasianEquilibrium
-    cd2x2.isHomogeneousDegZero_excessDemandFn
-    cd2x2.satisfiesWalrasLaw_excessDemandFn heq cd2x2_pHat_eq
+  obtain ⟨k, hk, hsmul⟩ := huniq_eq ![7, 10] cd2x2_pHat_eq
   refine ⟨p, hp_at0, hode, hsum_sq, hderiv, c * k⁻¹, mul_pos hc (inv_pos.2 hk), ?_⟩
   have hck : c * k⁻¹ * k = c := by rw [mul_assoc, inv_mul_cancel₀ hk.ne', mul_one]
   rw [hsmul, smul_smul, hck]
@@ -456,7 +386,7 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
 
 /-- Equilibrium ray check: `![2, 2, 2]` is a Walrasian equilibrium and a constant tâtonnement
 solution in Scarf's economy. -/
-theorem scarf_equilibrium_ray :
+private theorem scarf_equilibrium_ray :
     IsWalrasianEquilibrium scarfExcessDemand ![2, 2, 2] ∧
       IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) Set.univ
         (fun _ => ![2, 2, 2]) := by
@@ -469,7 +399,7 @@ theorem scarf_equilibrium_ray :
 
 /-- At `p₀ = ![1, 2, 3]`, Scarf's `LeontiefExchangeMarket` produces the exact excess demand
 `![1 / 12, -4 / 15, 3 / 20]` and satisfies both conservation laws and global non-convergence. -/
-theorem scarf_nonconvergence_from_123 :
+private theorem scarf_nonconvergence_from_123 :
     let p₀ : Fin 3 → ℝ := ![1, 2, 3]
     ¬ IsWalrasianEquilibrium scarfExcessDemand p₀ ∧
       (∀ x : Fin 3 → Fin 3 → ℝ,

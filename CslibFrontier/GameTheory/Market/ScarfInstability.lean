@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.GameTheory.Market.Leontief
 import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Analysis.Calculus.ContDiff.RCLike
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
@@ -29,9 +30,9 @@ import Mathlib.Topology.Algebra.Monoid
 /-!
 # Scarf's 1960 Tâtonnement Instability Counterexample
 
-This file formalizes Scarf's classic 3-good, 3-consumer Leontief exchange economy ([Scarf1960];
-cited via [CodenottiVaradarajan2007], locator unverified) and proves global non-convergence of
-continuous Walrasian tâtonnement from every non-equal strictly positive initial price vector.
+This file formalizes Scarf's classic 3-good, 3-consumer Leontief exchange economy ([Scarf1960],
+primary PDF unverified) and proves global non-convergence of continuous Walrasian tâtonnement
+from every non-equal strictly positive initial price vector.
 
 ## Main definitions
 
@@ -60,8 +61,7 @@ continuous Walrasian tâtonnement from every non-equal strictly positive initial
 
 ## References
 
-* [Scarf1960] (primary PDF unverified; cited via [CodenottiVaradarajan2007])
-* [CodenottiVaradarajan2007] (section locator unverified)
+* [Scarf1960] (primary PDF unverified)
 -/
 
 public section
@@ -73,9 +73,9 @@ open scoped Topology
 
 /-! ### Scarf's 3-good, 3-consumer Leontief exchange market -/
 
-/-- **Scarf's 1960 3-good, 3-consumer Leontief exchange economy** ([Scarf1960]; cited via
-[CodenottiVaradarajan2007], locator unverified): trader `i : Fin 3` is endowed with one unit of
-good `i` and has Leontief utility `min (x_i, x_{i+1})`. -/
+/-- **Scarf's 1960 3-good, 3-consumer Leontief exchange economy** ([Scarf1960], primary PDF
+unverified): trader `i : Fin 3` is endowed with one unit of good `i` and has Leontief utility
+`min (x_i, x_{i+1})`. -/
 def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
   endowment i g := if g = i then 1 else 0
   proportion i g := if g = i ∨ g = i + 1 then 1 else 0
@@ -123,23 +123,24 @@ noncomputable def scarfExcessDemand (p : Fin 3 → ℝ) (j : Fin 3) : ℝ :=
   unfold scarfExcessDemand
   rfl
 
+private lemma fin3_zero_add : (0 : Fin 3) + 1 = 1 := by decide
+private lemma fin3_zero_sub : (0 : Fin 3) - 1 = 2 := by decide
+private lemma fin3_one_add : (1 : Fin 3) + 1 = 2 := by decide
+private lemma fin3_one_sub : (1 : Fin 3) - 1 = 0 := by decide
+private lemma fin3_two_add : (2 : Fin 3) + 1 = 0 := by decide
+private lemma fin3_two_sub : (2 : Fin 3) - 1 = 1 := by decide
+
 private lemma fin3_sum_cyclic {α : Type*} [AddCommMonoid α] (f : Fin 3 → α) (i : Fin 3) :
     ∑ g : Fin 3, f g = f i + f (i + 1) + f (i - 1) := by
   rw [Fin.sum_univ_three]
   fin_cases i
   · change f 0 + f 1 + f 2 = f 0 + f ((0 : Fin 3) + 1) + f ((0 : Fin 3) - 1)
-    have h1 : (0 : Fin 3) + 1 = 1 := by decide
-    have h2 : (0 : Fin 3) - 1 = 2 := by decide
-    rw [h1, h2]
+    rw [fin3_zero_add, fin3_zero_sub]
   · change f 0 + f 1 + f 2 = f 1 + f ((1 : Fin 3) + 1) + f ((1 : Fin 3) - 1)
-    have h1 : (1 : Fin 3) + 1 = 2 := by decide
-    have h2 : (1 : Fin 3) - 1 = 0 := by decide
-    rw [h1, h2]
+    rw [fin3_one_add, fin3_one_sub]
     ac_rfl
   · change f 0 + f 1 + f 2 = f 2 + f ((2 : Fin 3) + 1) + f ((2 : Fin 3) - 1)
-    have h1 : (2 : Fin 3) + 1 = 0 := by decide
-    have h2 : (2 : Fin 3) - 1 = 1 := by decide
-    rw [h1, h2]
+    rw [fin3_two_add, fin3_two_sub]
     ac_rfl
 
 private lemma fin3_sub_one_ne (i : Fin 3) : i - 1 ≠ i ∧ i - 1 ≠ i + 1 := by
@@ -313,14 +314,8 @@ theorem scarfExcessDemand_div_sum_eq_zero {p : Fin 3 → ℝ} (hp : p ∈ posOrt
     have h2 : p (j - 1) + p j ≠ 0 := (add_pos (hp (j - 1)) (hp j)).ne'
     field_simp
   simp_rw [hterm]
-  rw [Fin.sum_univ_three]
-  have h01_add : (0 : Fin 3) + 1 = 1 := by decide
-  have h01_sub : (0 : Fin 3) - 1 = 2 := by decide
-  have h11_add : (1 : Fin 3) + 1 = 2 := by decide
-  have h11_sub : (1 : Fin 3) - 1 = 0 := by decide
-  have h21_add : (2 : Fin 3) + 1 = 0 := by decide
-  have h21_sub : (2 : Fin 3) - 1 = 1 := by decide
-  rw [h01_add, h01_sub, h11_add, h11_sub, h21_add, h21_sub]
+  rw [Fin.sum_univ_three, fin3_zero_add, fin3_zero_sub, fin3_one_add, fin3_one_sub,
+    fin3_two_add, fin3_two_sub]
   ring
 
 /-- The unique positive Walrasian equilibrium ray of Scarf's economy is `p 0 = p 1 = p 2 > 0`. -/
@@ -331,103 +326,44 @@ theorem isWalrasianEquilibrium_scarfExcessDemand_iff {p : Fin 3 → ℝ} :
   · intro heq
     have hz := satisfiesWalrasLaw_scarfExcessDemand.eq_zero_of_isWalrasianEquilibrium heq
     have h1 := congrFun hz 1
-    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 1, sub_eq_zero] at h1
-    have h1add : (1 : Fin 3) + 1 = 2 := by decide
-    have h1sub : (1 : Fin 3) - 1 = 0 := by decide
-    rw [h1add, h1sub] at h1
+    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 1, sub_eq_zero, fin3_one_add,
+      fin3_one_sub] at h1
     have hinv1 : (p 1 + p 2)⁻¹ = (p 0 + p 1)⁻¹ :=
       mul_left_cancel₀ (heq.1 1).ne' (by simpa only [div_eq_mul_inv] using h1)
     have hsum1 : p 1 + p 2 = p 0 + p 1 := inv_inj.1 hinv1
     have h0 := congrFun hz 0
-    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 0, sub_eq_zero] at h0
-    have h0add : (0 : Fin 3) + 1 = 1 := by decide
-    have h0sub : (0 : Fin 3) - 1 = 2 := by decide
-    rw [h0add, h0sub] at h0
+    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 0, sub_eq_zero, fin3_zero_add,
+      fin3_zero_sub] at h0
     have hinv0 : (p 0 + p 1)⁻¹ = (p 2 + p 0)⁻¹ :=
       mul_left_cancel₀ (heq.1 0).ne' (by simpa only [div_eq_mul_inv] using h0)
     have hsum0 : p 0 + p 1 = p 2 + p 0 := inv_inj.1 hinv0
     exact ⟨heq.1, by linarith, by linarith⟩
   · rintro ⟨hp, h01, h12⟩
+    have hall : ∀ k : Fin 3, p k = p 0 := fun k => by
+      fin_cases k
+      · rfl
+      · exact h01.symm
+      · exact (h01.trans h12).symm
     refine ⟨hp, fun j => ?_⟩
-    rw [scarfExcessDemand_eq_sub hp j]
-    fin_cases j
-    · change p 0 / (p 0 + p ((0 : Fin 3) + 1)) - p 0 / (p ((0 : Fin 3) - 1) + p 0) ≤ 0
-      have h0add : (0 : Fin 3) + 1 = 1 := by decide
-      have h0sub : (0 : Fin 3) - 1 = 2 := by decide
-      rw [h0add, h0sub, h01, h12, sub_self]
-    · change p 1 / (p 1 + p ((1 : Fin 3) + 1)) - p 1 / (p ((1 : Fin 3) - 1) + p 1) ≤ 0
-      have h1add : (1 : Fin 3) + 1 = 2 := by decide
-      have h1sub : (1 : Fin 3) - 1 = 0 := by decide
-      rw [h1add, h1sub, h01, h12, sub_self]
-    · change p 2 / (p 2 + p ((2 : Fin 3) + 1)) - p 2 / (p ((2 : Fin 3) - 1) + p 2) ≤ 0
-      have h2add : (2 : Fin 3) + 1 = 0 := by decide
-      have h2sub : (2 : Fin 3) - 1 = 1 := by decide
-      rw [h2add, h2sub, h01, h12, sub_self]
-
-private lemma abs_div_add_sub_le {a b a' b' m M d : ℝ}
-    (ha : m / 2 ≤ a) (hb : m / 2 ≤ b) (ha' : m / 2 ≤ a') (hb' : m / 2 ≤ b')
-    (hb'M : b' ≤ 2 * M) (ha'M : a' ≤ 2 * M) (hm : 0 < m)
-    (hda : |a - a'| ≤ d) (hdb : |b - b'| ≤ d) :
-    |a / (a + b) - a' / (a' + b')| ≤ 4 * M / m ^ 2 * d := by
-  have hab : 0 < a + b := by linarith
-  have hab' : 0 < a' + b' := by linarith
-  have heq : a / (a + b) - a' / (a' + b') =
-      ((a - a') * b' + a' * (b' - b)) / ((a + b) * (a' + b')) := by
-    field_simp [hab.ne', hab'.ne']
-    ring
-  rw [heq, abs_div, abs_of_pos (mul_pos hab hab')]
-  have hd : 0 ≤ d := (abs_nonneg _).trans hda
-  have h1 : |(a - a') * b'| ≤ 2 * M * d := by
-    rw [abs_mul, abs_of_nonneg (show 0 ≤ b' by linarith)]
-    calc |a - a'| * b' ≤ d * (2 * M) :=
-          mul_le_mul hda hb'M (by linarith) hd
-      _ = 2 * M * d := by ring
-  have h2 : |a' * (b' - b)| ≤ 2 * M * d := by
-    rw [abs_mul, abs_of_nonneg (show 0 ≤ a' by linarith), abs_sub_comm]
-    calc a' * |b - b'| ≤ (2 * M) * d :=
-          mul_le_mul ha'M hdb (abs_nonneg _) (by linarith)
-      _ = 2 * M * d := by ring
-  have hnum : |(a - a') * b' + a' * (b' - b)| ≤ 4 * M * d := by
-    linarith [abs_add_le ((a - a') * b') (a' * (b' - b))]
-  have hden : m ^ 2 ≤ (a + b) * (a' + b') := by nlinarith
-  have hM : 0 ≤ M := by linarith
-  calc _ ≤ (4 * M * d) / m ^ 2 := div_le_div₀ (by positivity) hnum (by positivity) hden
-    _ = 4 * M / m ^ 2 * d := by ring
+    rw [scarfExcessDemand_eq_sub hp j, hall j, hall (j + 1), hall (j - 1), sub_self]
 
 theorem locallyLipschitzOn_scarfExcessDemand :
     LocallyLipschitzOn (posOrthant (Fin 3)) scarfExcessDemand := by
-  intro p₀ hp₀
-  set m : ℝ := univ.inf' univ_nonempty p₀
-  set M : ℝ := univ.sup' univ_nonempty p₀
-  have hm : 0 < m := (Finset.lt_inf'_iff _).2 fun g _ => hp₀ g
-  set box : Set (Fin 3 → ℝ) := Set.Icc (fun _ => m / 2) (fun _ => 2 * M)
-  have hbox_nhd : box ∈ 𝓝[posOrthant (Fin 3)] p₀ := nhdsWithin_le_nhds <| pi_Icc_mem_nhds
-    (fun g => by linarith [inf'_le p₀ (mem_univ g)])
-    (fun g => by linarith [hm, inf'_le p₀ (mem_univ g), le_sup' p₀ (mem_univ g)])
-  set K_r : ℝ := 8 * M / m ^ 2
-  have hmM : m ≤ M :=
-    (inf'_le p₀ (mem_univ (0 : Fin 3))).trans (le_sup' p₀ (mem_univ (0 : Fin 3)))
-  have hM : 0 ≤ M := hm.le.trans hmM
-  have hKr_nn : 0 ≤ K_r := by positivity
-  refine ⟨⟨K_r, hKr_nn⟩, box, hbox_nhd, LipschitzOnWith.of_dist_le_mul fun x hx y hy => ?_⟩
-  refine (dist_pi_le_iff (mul_nonneg hKr_nn dist_nonneg)).2 fun j => ?_
-  rw [Real.dist_eq, scarfExcessDemand_apply, scarfExcessDemand_apply]
-  have hsub : (x j / (x j + x (j + 1)) + x (j - 1) / (x (j - 1) + x j) - 1) -
-      (y j / (y j + y (j + 1)) + y (j - 1) / (y (j - 1) + y j) - 1) =
-      (x j / (x j + x (j + 1)) - y j / (y j + y (j + 1))) +
-        (x (j - 1) / (x (j - 1) + x j) - y (j - 1) / (y (j - 1) + y j)) := by ring
-  rw [hsub]
-  have hd : ∀ k : Fin 3, |x k - y k| ≤ dist x y := fun k =>
-    (Real.dist_eq _ _).symm.trans_le (dist_le_pi_dist x y k)
-  have h1 := abs_div_add_sub_le (hx.1 j) (hx.1 (j + 1)) (hy.1 j) (hy.1 (j + 1))
-    (hy.2 (j + 1)) (hy.2 j) hm (hd j) (hd (j + 1))
-  have h2 := abs_div_add_sub_le (hx.1 (j - 1)) (hx.1 j) (hy.1 (j - 1)) (hy.1 j)
-    (hy.2 j) (hy.2 (j - 1)) hm (hd (j - 1)) (hd j)
-  have hKeq : 4 * M / m ^ 2 * dist x y + 4 * M / m ^ 2 * dist x y = K_r * dist x y := by
-    simp only [K_r]
-    ring
-  linarith [abs_add_le (x j / (x j + x (j + 1)) - y j / (y j + y (j + 1)))
-    (x (j - 1) / (x (j - 1) + x j) - y (j - 1) / (y (j - 1) + y j))]
+  refine locallyLipschitzOn_posOrthant_of_contDiffOn fun j => ?_
+  have hcoord : ∀ k : Fin 3, ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p k) (posOrthant (Fin 3)) :=
+    fun k => (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 3 => ℝ) k).contDiff.contDiffOn
+  have hfun : (fun p : Fin 3 → ℝ => scarfExcessDemand p j) =
+      fun p => p j / (p j + p (j + 1)) + p (j - 1) / (p (j - 1) + p j) - 1 :=
+    funext fun p => scarfExcessDemand_apply p j
+  rw [hfun]
+  have h1 : ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p j / (p j + p (j + 1))) (posOrthant (Fin 3)) :=
+    (hcoord j).div ((hcoord j).add (hcoord (j + 1)))
+      fun p hp => (add_pos (hp j) (hp (j + 1))).ne'
+  have h2 : ContDiffOn ℝ 1 (fun p : Fin 3 → ℝ => p (j - 1) / (p (j - 1) + p j))
+      (posOrthant (Fin 3)) :=
+    (hcoord (j - 1)).div ((hcoord (j - 1)).add (hcoord j))
+      fun p hp => (add_pos (hp (j - 1)) (hp j)).ne'
+  exact (h1.add h2).sub contDiffOn_const
 
 /-! ### Conservation laws, global existence, and instability -/
 
@@ -455,22 +391,6 @@ private lemma scarf_prod_deriv_eq_zero {q : Fin 3 → ℝ} (hq : q ∈ posOrthan
         field_simp
     _ = 0 := by rw [hsum, mul_zero]
 
-/-- **Second conservation law**: `∏ j, p t j = ∏ j, p 0 j` along every positive continuous
-tâtonnement trajectory of Scarf's economy. -/
-theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
-    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
-    (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
-    ∏ j : Fin 3, p t j = ∏ j : Fin 3, p 0 j := by
-  have heq : (fun τ => ∏ j : Fin 3, p τ j) = fun τ => p τ 0 * p τ 1 * p τ 2 :=
-    funext fun τ => Fin.prod_univ_three (p τ)
-  have hd : ∀ s ∈ Set.Icc 0 t, HasDerivAt (fun τ => ∏ j : Fin 3, p τ j) 0 s := fun s hs => by
-    rw [heq]
-    have hmul := ((hode s hs.1 0).fun_mul (hode s hs.1 1)).fun_mul (hode s hs.1 2)
-    exact hmul.congr_deriv (scarf_prod_deriv_eq_zero (hp s hs.1))
-  exact constant_of_has_deriv_right_zero
-    (fun s hs => (hd s hs).continuousAt.continuousWithinAt)
-    (fun s hs => (hd s (Set.Ico_subset_Icc_self hs)).hasDerivWithinAt) t ⟨ht, le_rfl⟩
-
 private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : ℝ}
     (hγd : IsIntegralCurveOn γ (fun _ => scarfExcessDemand) (Set.Icc a b))
     (hγU : ∀ t ∈ Set.Icc a b, γ t ∈ posOrthant (Fin 3)) (ha : ∏ j : Fin 3, γ a j = P₀) :
@@ -493,6 +413,16 @@ private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : �
       ((continuous_apply 2).comp_continuousOn hγd.continuousOn)
   intro t ht
   exact (constant_of_has_deriv_right_zero hcont hd t ht).trans ha
+
+/-- **Second conservation law**: `∏ j, p t j = ∏ j, p 0 j` along every positive continuous
+tâtonnement trajectory of Scarf's economy. -/
+theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
+    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
+    (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
+    ∏ j : Fin 3, p t j = ∏ j : Fin 3, p 0 j :=
+  scarf_prod_const_on_Icc
+    (fun s hs => (hasDerivAt_pi.2 (hode s hs.1)).hasDerivWithinAt)
+    (fun s hs => hp s hs.1) rfl t ⟨ht, le_rfl⟩
 
 private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀)
     {q : Fin 3 → ℝ} (hq : q ∈ posOrthant (Fin 3))
