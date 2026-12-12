@@ -26,26 +26,36 @@ import Mathlib.Tactic.Ring
 This file develops a mixed public+private-coin information-complexity model and proves
 information-cost direct sum theorems for `k` independent (possibly per-coordinate correlated)
 instances of a communication search relation `R`, formalizing the prefix/suffix coordinate-embedding
-method of [Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10), subsuming Theorem 3.15
-(p. 9)][BravermanRao2011] (building on Barak–Braverman–Chen–Rao and the direct-sum paradigm of
+method of [Braverman and Rao, Section 3, Theorems 3.15 and 3.17 (pp. 9–10)][BravermanRao2011]
+(building on Barak–Braverman–Chen–Rao and the direct-sum paradigm of
 [KarchmerRazWigderson1995]).
 
 ## Model conventions
 
-Comparing against [Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10)][BravermanRao2011], two
-conventions match `CslibFrontier.Computability.Communication.Information`:
+Comparing against [Braverman and Rao, Section 3, Theorems 3.15 and 3.17
+(pp. 9–10)][BravermanRao2011], three conventions match
+`CslibFrontier.Computability.Communication.Information`:
 
 1. **Arbitrary finite private-coin distributions (`FinitePrivateProtocol`, `MixedProtocol`):**
    each player holds an arbitrary finite `PMF` over `Fin n` rather than uniform bitstrings
    (`PrivateCoin`). This lets Alice and Bob sample conditional suffix/prefix distributions
    `X_{>i} | Y_{>i}` and `Y_{<i} | X_{<i}` exactly without dyadic rounding loss.
-2. **Worst-case error on `A × B` (`MixedProtocol.Solves`):** matching `PublicCoin.Solves` and
-   `PublicCoin.infoComplexity`, correctness requires error at most `ε` on every input pair
-   `(x, y) ∈ A × B` (whereas Theorem 3.17 bounds per-coordinate distributional error on inputs
-   drawn from `μ`, and Theorem 3.15 bounds simultaneous distributional error), with `μ` supported
-   on `A × B`. The formalization also generalizes from a single function `f` to an arbitrary
-   indexed family of search relations `R i` and heterogeneous independent-coordinate distributions
-   `piProd μ`, proving the sum bound directly without randomizing the coordinate index `J`.
+2. **Simultaneous worst-case error on `A × B` (`MixedProtocol.Solves`, `SimulRel`):** matching
+   `PublicCoin.Solves` and `PublicCoin.infoComplexity`, correctness requires error at most `ε` on
+   every input pair `(x, y) ∈ A × B`, with `μ` supported on `A × B`. In [BravermanRao2011],
+   Theorem 3.17 subsumes Theorem 3.15 by weakening multi-copy correctness to per-coordinate
+   distributional error (`D^ρ_{μ, n}(f)`). Here `SimulRel R k` uses simultaneous worst-case error
+   across all `k` coordinates (matching Theorem 3.15's simultaneous event rather than
+   per-coordinate error), while proving Theorem 3.17's stronger `IC^i_{μ^k}`-to-`IC^i_μ`
+   prefix/suffix embedding bound. The formalization also generalizes from a single function `f` to
+   an arbitrary indexed family of search relations `R i` and heterogeneous independent-coordinate
+   distributions `piProd μ`, proving the sum bound directly without randomizing the coordinate
+   index `J`.
+3. **No protocol-depth tracking on `MixedProtocol` (`CC(τ) = CC(π)` omitted):** in
+   [BravermanRao2011] Theorem 3.17 (pp. 9–10), the constructed single-copy protocol `τ` also
+   preserves communication cost `CC(τ) = CC(π)`. Because `MixedProtocol` does not carry a
+   communication-depth bound, `CC(τ) = CC(π)` is not formalized; we prove the infimum inequalities
+   `k * IC^{mix}_{μ, ε}(R) ≤ IC^{mix}_{μ^k, ε}(R^k) ≤ CC^{pub}_ε(R^k)`.
 
 ## Main definitions
 
@@ -70,7 +80,7 @@ conventions match `CslibFrontier.Computability.Communication.Information`:
   equality for independent inputs (`mutualInfo μ = 0`;
   `FinitePrivateProtocol.internalInfoCost_eq_externalInfoCost`,
   `MixedProtocol.internalInfoCost_eq_externalInfoCost`)
-  [Braverman and Rao, Section 1 (p. 2)][BravermanRao2011].
+  [Braverman and Rao, Section 2 (p. 2)][BravermanRao2011].
 * `Cslib.Communication.MixedProtocol.infoComplexity_le_publicCoin`,
   `Cslib.Communication.MixedProtocol.infoComplexity_le_ecomplexity`: mixed information complexity
   is at most `PublicCoin.infoComplexity` and `PublicCoin.ecomplexity`.
@@ -84,16 +94,17 @@ conventions match `CslibFrontier.Computability.Communication.Information`:
   [Braverman and Rao, Section 3, proof of Theorem 3.17 (pp. 9–10)][BravermanRao2011].
 * `Cslib.Communication.sum_mixedInfoComplexity_le_piProd`,
   `Cslib.Communication.directSum_mixedInfoComplexity`: indexed and homogeneous internal
-  information-cost direct sum theorems for `MixedProtocol`
-  [Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10), subsuming Theorem 3.15
-  (p. 9)][BravermanRao2011].
+  information-cost direct sum theorems for `MixedProtocol` on simultaneous relations
+  (proving the `IC^i_{μ^k}`-to-`IC^i_μ` prefix/suffix bound of [Braverman and Rao, Section 3,
+  Theorem 3.17 (pp. 9–10)][BravermanRao2011] in the simultaneous-error setting of Theorem 3.15
+  (p. 9), without tracking `CC(τ) = CC(π)`).
 * `Cslib.Communication.mul_mixedInfoComplexity_le_ecomplexity_simul`: communication corollary
   `k * IC^{mix}_{μ, ε}(R) ≤ CC^{pub}_ε(R^k)`
-  [Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10)][BravermanRao2011].
+  [Braverman and Rao, Section 3, Theorems 3.15 and 3.17 (pp. 9–10)][BravermanRao2011].
 * `Cslib.Communication.MixedProtocol.externalInfoComplexity_eq_infoComplexity` and
   `Cslib.Communication.MixedProtocol.directSum_externalInfoComplexity`: exact equality of
   internal and external mixed information complexity on independent input distributions
-  (`mutualInfo μ = 0`) [Braverman and Rao, Section 1 (p. 2)][BravermanRao2011] and the resulting
+  (`mutualInfo μ = 0`) [Braverman and Rao, Section 2 (p. 2)][BravermanRao2011] and the resulting
   external direct-sum communication bound.
 
 ## References
@@ -267,7 +278,7 @@ theorem errorMass_le_one (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z �
   simpa only [Set.indicator_univ] using (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).tsum_coe
 
 open Classical in
-theorem errorMass_eq_tsum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop)
+theorem errorMass_eq_sum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop)
     (x : X) (y : Y) :
     P.errorMass R x y =
       ∑ rA : Fin P.aliceCoins, ∑ rB : Fin P.bobCoins,
@@ -286,7 +297,7 @@ theorem errorMass_eq_tsum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z �
 open Classical in
 theorem errorMass_ofProtocol (p : Protocol X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y) :
     (ofProtocol p).errorMass R x y = if R x y (p.run x y) then 0 else 1 := by
-  rw [errorMass_eq_tsum]
+  rw [errorMass_eq_sum]
   change ∑ rA : Fin 1, ∑ rB : Fin 1,
       (if ¬ R x y ((p.comap Prod.fst Prod.fst).run (x, rA) (y, rB))
         then PMF.pure (0 : Fin 1) rA * PMF.pure (0 : Fin 1) rB else 0) = _
@@ -421,7 +432,7 @@ theorem internalInfoCost_le_externalInfoCost [Finite X] [Finite Y]
     fun ⟨x, rA⟩ ⟨y, rB⟩ => P.inputLaw_apply μ x rA y rB
 
 /-- With independent inputs (`mutualInfo μ = 0`), the internal and external information costs of a
-finite-private-coin protocol agree [Braverman and Rao, Section 1 (p. 2)][BravermanRao2011]. -/
+finite-private-coin protocol agree [Braverman and Rao, Section 2 (p. 2)][BravermanRao2011]. -/
 theorem internalInfoCost_eq_externalInfoCost [Finite X] [Finite Y]
     (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) (hμ : mutualInfo μ = 0) :
     Communication.internalInfoCost (P.transcriptLaw μ) =
@@ -563,7 +574,7 @@ theorem internalInfoCost_le_externalInfoCost [Finite X] [Finite Y]
       (ENNReal.ofReal_le_ofReal (P.internalInfoCost_le_externalInfoCost μ)) zero_le
 
 /-- With independent inputs (`mutualInfo μ = 0`), the internal and external information costs of a
-mixed protocol agree [Braverman and Rao, Section 1 (p. 2)][BravermanRao2011]. -/
+mixed protocol agree [Braverman and Rao, Section 2 (p. 2)][BravermanRao2011]. -/
 theorem internalInfoCost_eq_externalInfoCost [Finite X] [Finite Y]
     (π : MixedProtocol X Y Z) (μ : PMF (X × Y)) (hμ : mutualInfo μ = 0) :
     π.internalInfoCost μ = π.externalInfoCost μ :=
@@ -571,7 +582,7 @@ theorem internalInfoCost_eq_externalInfoCost [Finite X] [Finite Y]
 
 /-- On any independent input distribution (`mutualInfo μ = 0`), mixed external information
 complexity equals mixed internal information complexity
-[Braverman and Rao, Section 1 (p. 2)][BravermanRao2011]. -/
+[Braverman and Rao, Section 2 (p. 2)][BravermanRao2011]. -/
 theorem externalInfoComplexity_eq_infoComplexity [Finite X] [Finite Y]
     (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) (μ : PMF (X × Y))
     (hμ : mutualInfo μ = 0) :
@@ -1199,9 +1210,10 @@ private theorem sum_internalInfoCost_embedMixed_le [Finite X] [Finite Y] {k : �
     (sum_internalInfoCost_prefixSuffix_le_of_transcriptLaw μ (P.transcriptLaw (piProd μ))
       (P.map_transcriptLaw (piProd μ)))) zero_le
 
-/-- **Indexed Internal Information-Cost Direct Sum Theorem**
-[Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10), subsuming Theorem 3.15
-(p. 9)][BravermanRao2011]:
+/-- **Indexed Internal Information-Cost Direct Sum Theorem** (simultaneous worst-case error on
+`A i × B i`, without tracking `CC(τ) = CC(π)` on `MixedProtocol`; prefix/suffix embedding of
+[Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10)][BravermanRao2011] in the simultaneous-error
+setting of Theorem 3.15 (p. 9)):
 for any `k`-tuple of relations `R i`, input domains `A i × B i`, and independent per-coordinate
 (possibly internally correlated) distributions `μ i` supported on `A i × B i`, the sum of single-
 coordinate mixed internal information complexities is bounded above by the mixed internal
@@ -1222,9 +1234,10 @@ theorem sum_mixedInfoComplexity_le_piProd [Finite X] [Finite Y] {k : ℕ}
     _ ≤ π.internalInfoCost (piProd μ) :=
         sum_internalInfoCost_embedMixed_le π μ
 
-/-- **Internal Information-Cost Direct Sum Theorem**
-[Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10), subsuming Theorem 3.15
-(p. 9)][BravermanRao2011]:
+/-- **Internal Information-Cost Direct Sum Theorem** (simultaneous worst-case error on `A × B`,
+without tracking `CC(τ) = CC(π)` on `MixedProtocol`; prefix/suffix embedding of
+[Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10)][BravermanRao2011] in the simultaneous-error
+setting of Theorem 3.15 (p. 9)):
 for any joint input distribution `μ : PMF (X × Y)` supported on `A × B` (with arbitrary correlation
 between `X` and `Y`), solving `k` independent simultaneous instances `SimulRel R k` has mixed
 internal information complexity at least `k` times that of a single instance of `R`. -/
@@ -1240,10 +1253,10 @@ theorem directSum_mixedInfoComplexity [Finite X] [Finite Y] {k : ℕ}
   simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using h
 
 /-- **Communication Direct-Sum Corollary (`k * IC^{mix}_{μ, ε}(R) ≤ CC^{pub}_ε(R^k)`):**
-solving `k` simultaneous instances of `R` with error `≤ ε` requires public-coin communication at
-least `k` times the mixed internal information complexity of `R` under any `μ` supported on `A × B`
-[Braverman and Rao, Section 3, Theorem 3.17 (pp. 9–10), subsuming Theorem 3.15
-(p. 9)][BravermanRao2011]. -/
+solving `k` simultaneous instances of `R` with worst-case error `≤ ε` requires public-coin
+communication at least `k` times the mixed internal information complexity of `R` under any `μ`
+supported on `A × B` (omitting `CC(τ) = CC(π)` preservation;
+[Braverman and Rao, Section 3, Theorems 3.15 and 3.17 (pp. 9–10)][BravermanRao2011]). -/
 theorem mul_mixedInfoComplexity_le_ecomplexity_simul [Finite X] [Finite Y] {k : ℕ}
     (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) (μ : PMF (X × Y))
     (hμ : ∀ q ∈ μ.support, q.1 ∈ A ∧ q.2 ∈ B) :
@@ -1255,7 +1268,7 @@ theorem mul_mixedInfoComplexity_le_ecomplexity_simul [Finite X] [Finite Y] {k : 
 
 /-- **External Information-Cost Direct Sum on Independent Inputs (`mutualInfo μ = 0`):**
 on any independent input distribution supported on `A × B`, external and internal mixed information
-complexities agree [Braverman and Rao, Section 1 (p. 2)][BravermanRao2011], so
+complexities agree [Braverman and Rao, Section 2 (p. 2)][BravermanRao2011], so
 `k * IC^{mix, ext}_{μ, ε}(R) ≤ CC^{pub}_ε(R^k)`. -/
 theorem MixedProtocol.directSum_externalInfoComplexity [Finite X] [Finite Y] {k : ℕ}
     (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) (μ : PMF (X × Y))
