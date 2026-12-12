@@ -112,6 +112,41 @@ theorem abs_correlation_quadForm_le_of_witnessTail
   exact Nat.cast_le.mpr (Nat.choose_le_choose d
     (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
 
+/-- **Circuit-level first/second-moment witness-tail bound.** The first and second moments of
+the raw accepting-witness tail dominate the corresponding feasible-cut-state moments. The
+rank/Frobenius estimate therefore applies directly to a nondeterministic Boolean circuit. -/
+theorem abs_correlation_quadForm_le_of_witnessTailSecondMoment
+    {σ : Signature} {n k d : ℕ}
+    (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
+    (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    (hd : 0 < d) {δ τ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n)
+    (ht2 : (∑ x : Fin n → Bool,
+      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ) ^ 2) ≤
+        τ ^ 2 * 2 ^ n)
+    (hgap : (2 : ℝ) ^ ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
+        ((Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation {x | BitString.quadForm Q x}
+      {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
+        2 * δ + √(1 + 4 * δ + 4 * τ ^ 2) * r := by
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have he : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
+  rw [← he]
+  refine N.abs_correlation_le_of_binomialTailSecondMoment L Q hd hr ?_ ?_ hgap
+  · rw [Fintype.card_fin]
+    refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht
+    exact Nat.cast_le.mpr (Nat.choose_le_choose d
+      (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
+  · rw [Fintype.card_fin]
+    refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht2
+    apply (sq_le_sq₀ (by positivity) (by positivity)).mpr
+    exact Nat.cast_le.mpr (Nat.choose_le_choose d
+      (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
+
 /-- The matched-pair coefficient leaves room for the ambiguity cost when fewer than
 `2.1 γ n` visible coordinates are unread. The graph-size error is uniform in the witness length. -/
 private theorem eventually_narrow_layout (hd : 1 ≤ d) {γ : ℝ} (hγ : 0 < γ)
