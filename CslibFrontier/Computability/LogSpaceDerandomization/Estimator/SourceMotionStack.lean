@@ -22407,7 +22407,7 @@ The scan frames are charged to the replayed group's slack. Its retention probes
 use the smaller child clock, so the complete guard fits the parent clock. -/
 theorem scoredTerminalShared_childGuard_calls :
     let sysHere := (sharedTerminal).withRequestTrace
-    ∃ A G D B : ℕ, ∀ (a : α) (X : arithmetic.Meaning a),
+    ∃ A G D B : ℕ, 0 < D ∧ ∀ (a : α) (X : arithmetic.Meaning a),
       (∀ r, X.Occurs r → ∀ k, X.kind r = some k → ∀ s, X.Inv s → ∃ t,
         (arithmetic.proc k).RunsTo r (fun q => X.value (X.step r q))
           ((arithmetic.proc k).start r, none) s t) →
@@ -22480,7 +22480,7 @@ theorem scoredTerminalShared_childGuard_calls :
     scoredTerminalOrdinal_group_calls e F tally arithmetic arithmeticContext
       arithmeticContextSpace init initSpace numericCap numericCapSpace place placeSpace
       forward p rounds N depth hN hdepth classify θ b precision
-  refine ⟨A, G, D, B, ?_⟩
+  refine ⟨A, G, D, B, D_pos, ?_⟩
   intro a X hX AnswerOk admit replay activeGroup q source waiting keep rate
     exposed word cursor memory budget W root clock site scopedKeep selected entry state pass
     frameBudget lowerReply groupCharge sourceTag route henv hgroup hkind
@@ -23139,7 +23139,7 @@ arithmetic subcalls run on the replayed row and restore the live registers.
 Their combined charge is bounded by the enclosing row clock plus one. -/
 theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
     let sysHere := (sharedTerminal).withRequestTrace
-    ∃ A G D B DA BA : ℕ, ∀ {ι : Type} (a : α) (X : arithmetic.Meaning a),
+    ∃ A G D B DA BA : ℕ, 0 < D ∧ ∀ {ι : Type} (a : α) (X : arithmetic.Meaning a),
       (∀ r, X.Occurs r → ∀ k, X.kind r = some k → ∀ s, X.Inv s → ∃ t,
         (arithmetic.proc k).RunsTo r (fun q => X.value (X.step r q))
           ((arithmetic.proc k).start r, none) s t) →
@@ -23237,7 +23237,7 @@ theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
     scoredTerminalShared_arithmetic_calls e F tally arithmetic arithmeticContext
       arithmeticContextSpace init initSpace numericCap numericCapSpace place placeSpace
       forward p rounds N depth hN hdepth classify θ b precision
-  refine ⟨A, G, D, B, DA, BA, ?_⟩
+  refine ⟨A, G, D, B, DA, BA, D_pos, ?_⟩
   intro ι a X hX AnswerOk admit replay activeGroup q source waiting row node keep rate x pos
     read exposed model word cursor memory budget W root entry state s pass frameBudget
     groupCharge arithBudget sourceTag route rowQuery picked legal exactExposure group idle
@@ -23409,13 +23409,15 @@ open NormalizedMoments in
 /-- Execute a positive-clock contour on the shared stack by induction on its
 replayed row clock. The arithmetic contracts hold on an admissible set of calls.
 A checked product child inherits the field and roof and extends the waiting stack.
-The local arithmetic contracts remain required on that extended stack. -/
+The local arithmetic contracts remain required on that extended stack. The frame
+factors `D`, `Ic` and `Se` of the probe charges are positive. -/
 theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
     (replay : Context.ScopeReplay p rounds N
       (fun frames a =>
         arithmeticContext (arithmetic.par ((.inl (.inl (.row .enter)), frames), a)))
       (fun r => (.inl (.inl r), none))) :
-    ∃ G D B Hc Ic Jc Re Se Te Ue Ve : ℕ, ∀ (rate : ℕ), ∃ coeff : ℕ,
+    ∃ G D B Hc Ic Jc Re Se Te Ue Ve : ℕ, 0 < D ∧ 0 < Ic ∧ 0 < Se ∧
+    ∀ (rate : ℕ), ∃ coeff : ℕ,
     ∀ {ι : Type} (a : α) (X : arithmetic.Meaning a),
       (∀ r, X.Occurs r → ∀ k, X.kind r = some k → ∀ s, X.Inv s → ∃ t,
         (arithmetic.proc k).RunsTo r (fun q => X.value (X.step r q))
@@ -23662,12 +23664,13 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
     scoredTerminal_contour_guarded_graph_calls encVertexMemory e F sharedScore
       sharedScoreContext sharedScoreSpace forward p rounds N depth hN hdepth classify θ b
       precision scoreReplay
-  obtain ⟨Ac, Hc, Ic, Jc, guardRun⟩ := scoredTerminalShared_childGuard_calls e F tally arithmetic
-    arithmeticContext arithmeticContextSpace init initSpace numericCap numericCapSpace
-    place placeSpace forward p rounds N depth hN hdepth classify θ b precision
-  obtain ⟨Ee, Re, Se, Te, Ue, Ve, exposureRun⟩ := scoredTerminalShared_exposure_calls e F tally
+  obtain ⟨Ac, Hc, Ic, Jc, Ic_pos, guardRun⟩ := scoredTerminalShared_childGuard_calls e F tally
     arithmetic arithmeticContext arithmeticContextSpace init initSpace numericCap numericCapSpace
-    place placeSpace forward p rounds N depth hN hdepth classify θ b precision hθ
+    place placeSpace forward p rounds N depth hN hdepth classify θ b precision
+  obtain ⟨Ee, Re, Se, Te, Ue, Ve, Se_pos, exposureRun⟩ :=
+    scoredTerminalShared_exposure_calls e F tally arithmetic arithmeticContext
+      arithmeticContextSpace init initSpace numericCap numericCapSpace place placeSpace forward
+      p rounds N depth hN hdepth classify θ b precision hθ
   obtain ⟨G, D, B, A, L, H, D_pos, B_pos, runSelector⟩ :=
     scoredTerminalShared_selector_graph_calls e F tally arithmetic arithmeticContext
       arithmeticContextSpace init initSpace numericCap numericCapSpace place placeSpace forward
@@ -23677,7 +23680,7 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
     precision
   obtain ⟨E, runContour⟩ := scoredTerminal_contour_graph_calls encVertexMemory e F sharedScore
     sharedScoreContext sharedScoreSpace forward p rounds N depth hN hdepth classify θ b precision
-  refine ⟨G, D, B, Hc, Ic, Jc, Re, Se, Te, Ue, Ve, ?_⟩
+  refine ⟨G, D, B, Hc, Ic, Jc, Re, Se, Te, Ue, Ve, D_pos, Ic_pos, Se_pos, ?_⟩
   intro rate
   let selectorRate := A + B * (L + G + D * rate)
   let exposureCost := Ee + Te * (Ee + Re + Se * rate) + Ve * (Ue * rate)
