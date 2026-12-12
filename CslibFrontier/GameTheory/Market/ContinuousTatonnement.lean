@@ -15,22 +15,11 @@ public import Mathlib.Analysis.ODE.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 import CslibFrontier.GameTheory.Market.Existence
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Analysis.Calculus.ContDiff.Operations
-import Mathlib.Analysis.Calculus.ContDiff.RCLike
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Analysis.Calculus.Deriv.Slope
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Continuous-time linear-speed Walrasian tâtonnement and global stability under gross substitutes

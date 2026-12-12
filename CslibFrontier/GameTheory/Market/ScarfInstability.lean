@@ -12,18 +12,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.GameTheory.Market.Leontief
 import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Calculus.ContDiff.RCLike
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Monoid
 
 /-!
 # Scarf's 1960 Tâtonnement Instability Counterexample (intermediate unit-speed step)

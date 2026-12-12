@@ -10,16 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.ODE.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.ODE.ExistUnique
 import Mathlib.Analysis.ODE.Gronwall
-import Mathlib.Analysis.ODE.PicardLindelof
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Topology.ContinuousOn
-import Mathlib.Topology.Order.IntermediateValue
-import Mathlib.Topology.Sequences
 
 /-!
 # Local-Lipschitz autonomous ODEs on open sets: existence, uniqueness, and Lyapunov convergence

@@ -12,12 +12,8 @@ public import CslibFrontier.GameTheory.Market.Existence
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import CslibFrontier.GameTheory.Market.Welfare
-import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 import CslibFrontier.GameTheory.Market.ScarfInstability
 import CslibFrontier.GameTheory.Market.TatonnementMap
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith

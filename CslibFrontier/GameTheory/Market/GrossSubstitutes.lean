@@ -23,7 +23,6 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Monoid
 
 /-!
 # Gross substitutability, separating hyperplanes, and Cobb–Douglas / CES demands
