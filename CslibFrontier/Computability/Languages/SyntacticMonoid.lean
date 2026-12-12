@@ -8,7 +8,7 @@ module
 -- upstream: candidate (additions to `Cslib/Computability/Languages/SyntacticMonoid.lean`)
 
 public import CslibFrontier.Init
-public import Cslib.Computability.Languages.LanguageHom
+public import CslibFrontier.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.SyntacticMonoid
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import Mathlib.Computability.MyhillNerode
@@ -27,8 +27,9 @@ complementing the nonempty-word `A+` ordered syntactic semigroup API in
    (`Cslib.MonoidDivides.nonempty_mulEquiv_of_antisymm`, with the converse
    `Cslib.MonoidDivides.of_mulEquiv`, [Pin1997, Section 2.3]).
 2. **Right quotients and alphabet morphisms**: `Language.rightQuotient` pairs with Mathlib's
-   `Language.leftQuotient` ([Pin1997, Section 2.6]), and `Language.Hom.equivFreeMonoidHom`
-   identifies CSLib's `Language.Hom α β` with `FreeMonoid α →* FreeMonoid β`.
+   `Language.leftQuotient` ([Pin1997, Section 2.6]), reusing `Language.Hom.equivFreeMonoidHom`
+   from `CslibFrontier.Computability.Languages.LanguageHom` to transport recognition across
+   CSLib's `Language.Hom α β`.
 3. **Syntactic recognition and divisor closure**: a surjective morphism `φ : FreeMonoid α →* M`
    recognizes `L` iff `L.homSyntacticMonoid` factors through `φ`
    (`Language.recognizedByHom_iff_exists_factor`, [Pin1997, Proposition 3.5 & Corollary 3.6]); in
@@ -45,8 +46,6 @@ complementing the nonempty-word `A+` ordered syntactic semigroup API in
 
 * `Cslib.MonoidDivides`: monoid division (`N` is a quotient of a submonoid of `M`).
 * `Language.rightQuotient`: the right quotient `L x⁻¹ = { y | y ++ x ∈ L }` of a language.
-* `Language.Hom.equivFreeMonoidHom`: equivalence between `Language.Hom α β` and
-  `FreeMonoid α →* FreeMonoid β`.
 * `Language.RecognizedByHom`, `Language.RecognizedBy`: recognition of a language by a monoid
   homomorphism or a monoid.
 
@@ -241,52 +240,6 @@ theorem leftQuotient_rightQuotient_comm (L : Language α) (x y : List α) :
 
 end RightQuotient
 
-section HomBridge
-
-variable {α β : Type*}
-
-/-- Equivalence between CSLib's `Language.Hom α β` and Mathlib's `FreeMonoid α →* FreeMonoid β`. -/
-def Hom.equivFreeMonoidHom : Hom α β ≃ (FreeMonoid α →* FreeMonoid β) where
-  toFun f :=
-    { toFun := fun w => ofList (f w.toList)
-      map_one' := by simp [Hom.map_nil]
-      map_mul' := fun x y => by simp [Hom.map_append] }
-  invFun φ :=
-    { toFun := fun w => (φ (ofList w)).toList
-      map_nil' := by simp
-      map_append' := fun x y => by simp }
-  left_inv f := by
-    ext w
-    rfl
-  right_inv φ := by
-    ext w
-    rfl
-
-/-- Evaluation of `Hom.equivFreeMonoidHom f` on an arbitrary `FreeMonoid` word. -/
-theorem Hom.equivFreeMonoidHom_apply (f : Hom α β) (w : FreeMonoid α) :
-    Hom.equivFreeMonoidHom f w = ofList (f w.toList) := by
-  rfl
-
-/-- Evaluation of `Hom.equivFreeMonoidHom f` on `ofList w`. -/
-@[simp] theorem Hom.equivFreeMonoidHom_apply_ofList (f : Hom α β) (w : List α) :
-    Hom.equivFreeMonoidHom f (ofList w) = ofList (f w) := by
-  rw [Hom.equivFreeMonoidHom_apply, toList_ofList]
-
-/-- Evaluation of `Hom.equivFreeMonoidHom.symm φ` on `w`. -/
-@[simp] theorem Hom.equivFreeMonoidHom_symm_apply (φ : FreeMonoid α →* FreeMonoid β) (w : List α) :
-    Hom.equivFreeMonoidHom.symm φ w = (φ (ofList w)).toList := by
-  rfl
-
-/-- Language preimage under `f : Hom α β` coincides with preimage along
-`toList ∘ Hom.equivFreeMonoidHom f ∘ ofList`. -/
-theorem preimage_eq_preimage_equivFreeMonoidHom (f : Hom α β) (L : Language β) :
-    L.preimage f = (toList ∘ Hom.equivFreeMonoidHom f ∘ ofList) ⁻¹' L := by
-  ext w
-  change f w ∈ L ↔ (Hom.equivFreeMonoidHom f (ofList w)).toList ∈ L
-  rw [Hom.equivFreeMonoidHom_apply_ofList, toList_ofList]
-
-end HomBridge
-
 section Recognition
 
 variable {α β : Type*} {M N M₁ M₂ : Type*}
@@ -387,7 +340,7 @@ theorem RecognizedByHom.preimage {φ : FreeMonoid β →* M} {L : Language β}
   refine ⟨P, ?_⟩
   ext w
   change φ (Hom.equivFreeMonoidHom f (ofList w)) ∈ P ↔ φ (ofList (f w)) ∈ P
-  rw [Hom.equivFreeMonoidHom_apply_ofList]
+  rw [Hom.equivFreeMonoidHom_apply, toList_ofList]
 
 /-- Inverse language homomorphisms preserve recognition by a monoid `M`. -/
 theorem RecognizedBy.preimage {L : Language β} (h : RecognizedBy M L) (f : Hom α β) :
@@ -460,7 +413,8 @@ theorem recognizedBy_syntacticMonoid (L : Language α) :
 
 /-- **Universal property of the syntactic morphism** ([Pin1997, Proposition 3.5 & Corollary 3.6]):
 a surjective monoid homomorphism `φ : FreeMonoid α →* M` recognizes `L` if and only if
-`L.homSyntacticMonoid` factors through `φ`. Any such factor is unique and surjective. -/
+`L.homSyntacticMonoid` factors through `φ` (surjectivity of any such factor is proved separately
+in `factor_syntacticMonoid_surjective`). -/
 theorem recognizedByHom_iff_exists_factor {φ : FreeMonoid α →* M}
     (hφ : Function.Surjective φ) (L : Language α) :
     RecognizedByHom φ L ↔ ∃ π : M →* L.SyntacticMonoid, π.comp φ = L.homSyntacticMonoid := by
