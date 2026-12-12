@@ -30,7 +30,7 @@ canonical modular semantics require positive modulus.
   dimensions, binary moduli, and framed binary coefficient lists.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -38,7 +38,7 @@ open Turing.MultiTapeTM
 
 /-- Multiply the first `n` coefficients modulo `X^n + 1` and then reduce modulo `q`.
 Short lists are zero-padded; excess coefficients are ignored. -/
-def negacyclicMulResidues (n q : ℕ) (a b : List ℕ) : List ℕ :=
+@[expose] def negacyclicMulResidues (n q : ℕ) (a b : List ℕ) : List ℕ :=
   let c := mulZJet (2 * n) ((a.take n).map Int.ofNat) ((b.take n).map Int.ofNat)
   (List.range n).map fun i => ((c.getD i 0 - c.getD (n + i) 0) % (q : ℤ)).toNat
 
