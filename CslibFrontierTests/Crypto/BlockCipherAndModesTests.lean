@@ -7,26 +7,18 @@ Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Uniform
 import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
-import CslibFrontier.Crypto.Computational.EvenMansour
 import CslibFrontier.Crypto.Computational.EvenMansour.Concrete
 import CslibFrontier.Crypto.Computational.LubyRackoff
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
-import CslibFrontier.Crypto.Primitives.BlockCipher.Modes
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CTRModeUniform
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Block-cipher modes, CBC-MAC, Even–Mansour, and Luby–Rackoff tests
@@ -357,7 +349,7 @@ example : (let trace := cbcLeakedTagsAttack (cbcAllTagsTwo testPerm)
 /-- Concrete instantiation of the random-IV CBC-MAC forgery (`cbcRandomIVAttack_valid`). -/
 example : let (message, iv', tag) := cbcRandomIVAttack (cbcRandomIVMac testPerm b0 [0])
     message ≠ 0 ∧ cbcRandomIVMac testPerm iv' [message] = (iv', tag) :=
-  cbcRandomIVAttack_valid (by decide) testPerm b0
+  cbcRandomIVAttack_valid (by decide) testPerm b0 rfl
 /-- Concrete instantiation of the append-length CBC-MAC forgery (`cbcLengthSuffixAttack_valid`). -/
 example : let encodeLength : ℕ → List (BitString 4) := fun _ => [b0]
     let trace := cbcLengthSuffixAttack encodeLength (lengthAppendedCBC testPerm encodeLength)

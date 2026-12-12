@@ -147,17 +147,13 @@ private def ghrLogBound (k : ℕ) : ℕ :=
 def ghrCollisionBound (k : ℕ) : ℕ :=
   ghrShiftCount k * (6 * k + 6) * (4 * k + 3) * ghrLogBound k
 
-/-- Chebyshev upper bound on the `2 t`-th prime (`Nat.le_card_primesLE_mul_log (2 * t)`). -/
-private def ghrPrimeBound (t : ℕ) : ℕ :=
-  (2 * t + 1) * (2 * Nat.log 2 (2 * t + 1) + 4)
-
 /-- Number of bottom polynomial-weight gates per real-weight LTF at precision parameter `t`. -/
 def ghrAtomicGateCount (k t : ℕ) : ℕ :=
   t * ghrShiftCount k * (6 * k + 6) * (4 * k + 3) * (k + 1) * 2
 
 /-- Maximum bottom `ℓ₁`-weight per gate in the precision-`t` simulation on `k` inputs. -/
 def ghrAtomicBottomL1 (k t : ℕ) : ℕ :=
-  k * ghrPrimeBound t ^ 2
+  k * Nat.chebyshevPrimeBound (2 * t) ^ 2
 
 /-- Gate-count and top `ℓ₁`-weight bound for `MAJ ∘ THR ⊆ MAJ ∘ MAJ` on `k` inputs with top
 `ℓ₁`-weight `W`. -/
@@ -191,11 +187,6 @@ theorem ghrCollisionBound_mono {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
   Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (ghrShiftCount_mono h) (by omega)) (by omega))
     (ghrLogBound_mono h)
 
-private theorem ghrPrimeBound_mono {t₁ t₂ : ℕ} (h : t₁ ≤ t₂) :
-    ghrPrimeBound t₁ ≤ ghrPrimeBound t₂ :=
-  Nat.mul_le_mul (by omega)
-    (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.log_mono_right (by omega))) 4)
-
 /-- Monotonicity of `ghrAtomicGateCount` in both arity `k` and precision `t`. -/
 theorem ghrAtomicGateCount_mono {k₁ k₂ t₁ t₂ : ℕ} (hk : k₁ ≤ k₂) (ht : t₁ ≤ t₂) :
     ghrAtomicGateCount k₁ t₁ ≤ ghrAtomicGateCount k₂ t₂ :=
@@ -206,7 +197,7 @@ theorem ghrAtomicGateCount_mono {k₁ k₂ t₁ t₂ : ℕ} (hk : k₁ ≤ k₂)
 /-- Monotonicity of `ghrAtomicBottomL1` in both arity `k` and precision `t`. -/
 theorem ghrAtomicBottomL1_mono {k₁ k₂ t₁ t₂ : ℕ} (hk : k₁ ≤ k₂) (ht : t₁ ≤ t₂) :
     ghrAtomicBottomL1 k₁ t₁ ≤ ghrAtomicBottomL1 k₂ t₂ :=
-  Nat.mul_le_mul hk (Nat.pow_le_pow_left (ghrPrimeBound_mono ht) 2)
+  Nat.mul_le_mul hk (Nat.pow_le_pow_left (Nat.chebyshevPrimeBound_mono (by omega)) 2)
 
 /-- Monotonicity of `ghrMajThrGateCount` in arity `k` and top `ℓ₁`-weight `W`. -/
 theorem ghrMajThrGateCount_mono {k₁ k₂ W₁ W₂ : ℕ} (hk : k₁ ≤ k₂) (hW : W₁ ≤ W₂) :
@@ -237,7 +228,7 @@ theorem polynomiallyBounded_ghrAtomicGateCount {f g : ℕ → ℕ}
 theorem polynomiallyBounded_ghrAtomicBottomL1 {f g : ℕ → ℕ}
     (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
     PolynomiallyBounded (fun n => ghrAtomicBottomL1 (f n) (g n)) := by
-  unfold ghrAtomicBottomL1 ghrPrimeBound; fun_prop
+  unfold ghrAtomicBottomL1 Nat.chebyshevPrimeBound; fun_prop
 
 /-- `ghrMajThrGateCount (f n) (g n)` is polynomially bounded whenever `f` and `g` are. -/
 @[fun_prop]
@@ -540,12 +531,12 @@ private theorem natAbs_quotSum_sub_lt {k : ℕ} {w : Fin k → ℤ} {θ : ℤ}
 
 /-! ### 3. Disjoint prime pairs and Bézout CRT reduction -/
 
-/-- `t` disjoint pairs of distinct primes, all bounded by `ghrPrimeBound t`. -/
+/-- `t` disjoint pairs of distinct primes, all bounded by `Nat.chebyshevPrimeBound (2 * t)`. -/
 private theorem exists_prime_pairs (t : ℕ) :
     ∃ p₁ p₂ : Fin t → ℕ,
       Function.Injective p₁ ∧ Function.Injective p₂ ∧
       (∀ r : Fin t, (p₁ r).Prime ∧ (p₂ r).Prime ∧ p₁ r ≠ p₂ r ∧
-        p₁ r ≤ ghrPrimeBound t ∧ p₂ r ≤ ghrPrimeBound t) := by
+        p₁ r ≤ Nat.chebyshevPrimeBound (2 * t) ∧ p₂ r ≤ Nat.chebyshevPrimeBound (2 * t)) := by
   obtain ⟨P, hPsub, hPcard⟩ := exists_subset_card_eq (Nat.le_card_primesLE_mul_log (2 * t))
   let e : Fin (2 * t) ≃ P := (P.equivFinOfCardEq hPcard).symm
   let p₁ (r : Fin t) : ℕ := (e ⟨2 * r.val, by omega⟩).val
@@ -703,9 +694,9 @@ private theorem exists_atomic_ltf_sandwich {k t : ℕ} (w_real : Fin k → ℝ) 
     (Fintype.equivFinOfCardEq (card_ghrGateIdx k t)).symm
   refine ⟨fun ι => gw (e ι).pair (e ι).cand (e ι).level (e ι).sign,
     fun ι => gθ (e ι).pair (e ι).cand (e ι).level (e ι).sign,
-    fun ι => (hgL1 _ _ _ _).trans
-      (Nat.mul_le_mul_left k
-        ((sq (ghrPrimeBound t)).symm ▸ Nat.mul_le_mul (hp _).2.2.2.1 (hp _).2.2.2.2)), fun x => ?_⟩
+    fun ι => (hgL1 _ _ _ _).trans (Nat.mul_le_mul_left k
+      ((sq (Nat.chebyshevPrimeBound (2 * t))).symm ▸
+        Nat.mul_le_mul (hp _).2.2.2.1 (hp _).2.2.2.2)), fun x => ?_⟩
   dsimp only
   rw [← heq x]
   let hit (r : Fin t) (c : GhrCand k) : Prop :=
@@ -981,13 +972,16 @@ private theorem weight_get_weightWireList {m : ℕ} (w : Fin m → ℕ) (x : Bit
   exact congrArg List.sum (List.map_congr_left fun i _ => by
     simp only [Function.comp_apply, List.map_replicate, List.sum_replicate, smul_eq_mul])
 
-private def nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
+/-- Single unweighted `Threshold` gate implementing a non-negative integer LTF by replicating
+input wire `i` with multiplicity `w i`. -/
+def nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
     Circuit Threshold.signature m 1 :=
   let L := weightWireList w
   let cutoff : ℕ := if θ ≤ 0 then 0 else if (L.length : ℤ) < θ then L.length + 1 else θ.toNat
   Circuit.oneGate (σ := Threshold.signature) (.threshold L.length cutoff) (fun a => L.get a)
 
-private theorem eval_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) (x : BitString m) :
+/-- `nonnegIntLtfGate w θ` computes `intLtfEval (fun i => (w i : ℤ)) θ`. -/
+theorem eval_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) (x : BitString m) :
     (nonnegIntLtfGate w θ).eval Threshold.interpretation x 0 =
       intLtfEval (fun i => (w i : ℤ)) θ x := by
   unfold nonnegIntLtfGate intLtfEval
@@ -1002,16 +996,26 @@ private theorem eval_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) (
   · constructor <;> intro h <;> omega
   · have : (θ.toNat : ℤ) = θ := Int.toNat_of_nonneg (by omega); omega
 
-private theorem size_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
-    (nonnegIntLtfGate w θ).size = 1 := rfl
+/-- `nonnegIntLtfGate` has size `1`. -/
+theorem size_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
+    (nonnegIntLtfGate w θ).size = 1 := by
+  unfold nonnegIntLtfGate
+  rfl
 
-private theorem depth_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
-    (nonnegIntLtfGate w θ).depth = 1 := Circuit.depth_oneGate _ _
+/-- `nonnegIntLtfGate` has raw depth `1`. -/
+theorem depth_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
+    (nonnegIntLtfGate w θ).depth = 1 := by
+  unfold nonnegIntLtfGate
+  exact Circuit.depth_oneGate _ _
 
-private theorem depthWith_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
-    (nonnegIntLtfGate w θ).depthWith Threshold.thresholdCost = 1 := Circuit.depthWith_oneGate _ _ _
+/-- `nonnegIntLtfGate` has threshold depth `1`. -/
+theorem depthWith_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
+    (nonnegIntLtfGate w θ).depthWith Threshold.thresholdCost = 1 := by
+  unfold nonnegIntLtfGate
+  exact Circuit.depthWith_oneGate _ _ _
 
-private theorem totalFanIn_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
+/-- Total wire count of `nonnegIntLtfGate w θ` equals `∑ i, w i`. -/
+theorem totalFanIn_nonnegIntLtfGate {m : ℕ} (w : Fin m → ℕ) (θ : ℤ) :
     (nonnegIntLtfGate w θ).totalFanIn = ∑ i : Fin m, w i := by
   unfold nonnegIntLtfGate Circuit.totalFanIn
   simpa only [circuit_simps] using length_weightWireList w
@@ -1049,12 +1053,15 @@ private theorem totalFanIn_signedInputLayer_le {m : ℕ} (w : Fin m → ℤ) :
         · rw [ite_eq_right h]; simp only [circuit_simps, zero_le]
     _ = m := by simp
 
-private def signedIntLtfCircuit {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
+/-- Unweighted `Threshold` circuit implementing a signed integer LTF `intLtfEval w θ` using one
+negation input layer and one unweighted threshold gate. -/
+def signedIntLtfCircuit {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
     Circuit Threshold.signature m 1 :=
   (nonnegIntLtfGate (fun i => (w i).natAbs)
       (θ + ∑ i : Fin m, if w i < 0 then ((w i).natAbs : ℤ) else 0)).comp (signedInputLayer w)
 
-private theorem eval_signedIntLtfCircuit {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) (x : BitString m) :
+/-- `signedIntLtfCircuit w θ` computes `intLtfEval w θ`. -/
+theorem eval_signedIntLtfCircuit {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) (x : BitString m) :
     (signedIntLtfCircuit w θ).eval Threshold.interpretation x 0 = intLtfEval w θ x := by
   unfold signedIntLtfCircuit
   rw [Circuit.eval_comp, eval_nonnegIntLtfGate]
@@ -1063,26 +1070,30 @@ private theorem eval_signedIntLtfCircuit {m : ℕ} (w : Fin m → ℤ) (θ : ℤ
   rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
   simp only [Nat.cast_sum, Nat.cast_mul] at hsum; omega
 
-private theorem size_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
+/-- Size of `signedIntLtfCircuit w θ` is at most `m + 1`. -/
+theorem size_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
     (signedIntLtfCircuit w θ).size ≤ m + 1 := by
   unfold signedIntLtfCircuit; rw [Circuit.size_comp, size_nonnegIntLtfGate]
   have := size_signedInputLayer_le w; omega
 
-private theorem depth_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
+/-- Raw depth of `signedIntLtfCircuit w θ` is at most `2`. -/
+theorem depth_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
     (signedIntLtfCircuit w θ).depth ≤ 2 := by
   have h1 := depth_nonnegIntLtfGate (fun i => (w i).natAbs)
     (θ + ∑ i : Fin m, if w i < 0 then ((w i).natAbs : ℤ) else 0)
   have h2 := depth_signedInputLayer_le w
   circuit_bound [signedIntLtfCircuit]
 
-private theorem depthWith_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
+/-- Threshold depth of `signedIntLtfCircuit w θ` is at most `1`. -/
+theorem depthWith_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
     (signedIntLtfCircuit w θ).depthWith Threshold.thresholdCost ≤ 1 := by
   have h1 := depthWith_nonnegIntLtfGate (fun i => (w i).natAbs)
     (θ + ∑ i : Fin m, if w i < 0 then ((w i).natAbs : ℤ) else 0)
   have h2 := depthWith_signedInputLayer w
   circuit_bound [signedIntLtfCircuit]
 
-private theorem totalFanIn_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
+/-- Total wire count of `signedIntLtfCircuit w θ` is at most `m + ∑ i, |w i|`. -/
+theorem totalFanIn_signedIntLtfCircuit_le {m : ℕ} (w : Fin m → ℤ) (θ : ℤ) :
     (signedIntLtfCircuit w θ).totalFanIn ≤ m + ∑ i : Fin m, (w i).natAbs := by
   unfold signedIntLtfCircuit Circuit.totalFanIn; rw [Circuit.cost_program_comp]
   have h1 := totalFanIn_nonnegIntLtfGate (fun i => (w i).natAbs)

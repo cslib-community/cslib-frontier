@@ -46,7 +46,7 @@ structure MatPowFrame where
   sign : Bool
   /-- Next phase (`0..8`) of the 8-step commutator plus pop (`8`). -/
   phase : Fin 9
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- Target register index for a frame at level `d - restLen` with enclosing stack `rest`. -/
 @[expose] def matPowTarget (d : ℕ) (restLen : ℕ) (whichTarget : Bool) : Fin (2 * d + 1) :=

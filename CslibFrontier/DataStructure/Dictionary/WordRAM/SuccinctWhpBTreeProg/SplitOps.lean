@@ -278,14 +278,7 @@ theorem threeNodeWrites_and_alloc_layout_validHistory
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w newA idx1 idx2 idx3 : ℕ}
     {nd1 nd2 nd3 : BTreeNode} {s : Memory.State}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hnewA_hi : newA ≤ B.nSlice)
-    (hu1 : idx1 < newA) (hu2 : idx2 < newA) (hu3 : idx3 < newA)
-    (hm1 : nd1.metaWord < 2 ^ r.wMeta) (hk1 : nd1.keysWord < 2 ^ r.wKeys)
-    (hv1 : nd1.valsWord < 2 ^ r.wVals)
-    (hm2 : nd2.metaWord < 2 ^ r.wMeta) (hk2 : nd2.keysWord < 2 ^ r.wKeys)
-    (hv2 : nd2.valsWord < 2 ^ r.wVals)
-    (hm3 : nd3.metaWord < 2 ^ r.wMeta) (hk3 : nd3.keysWord < 2 ^ r.wKeys)
-    (hv3 : nd3.valsWord < 2 ^ r.wVals) :
+    (hu1 : idx1 < B.nSlice) (hu2 : idx2 < B.nSlice) (hu3 : idx3 < B.nSlice) :
     let prog :=
       writeBTreeNodeLayoutProg ((r, idx1), nd1) >>= fun _ =>
       writeBTreeNodeLayoutProg ((r, idx2), nd2) >>= fun _ =>
@@ -293,15 +286,16 @@ theorem threeNodeWrites_and_alloc_layout_validHistory
       writeSliceAllocLayoutProg (r, newA)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨_, t1, -, -, ft1, hm1, _, _, hwf1⟩ :=
-    (framedTriple_writeBTreeNodeLayout hv hwf hfr (hu1.trans_le hnewA_hi) hm1 hk1 hv1).exists_eq
-  obtain ⟨_, t2, -, -, ft2, hm2, _, _, hwf2⟩ := (framedTriple_writeBTreeNodeLayout hv hwf1
-    (hfr.trans hm1.1) (hu2.trans_le hnewA_hi) hm2 hk2 hv2).exists_eq
-  obtain ⟨_, t3, -, -, ft3, hm3, _, _, hwf3⟩ := (framedTriple_writeBTreeNodeLayout hv hwf2
-    ((hfr.trans hm1.1).trans hm2.1) (hu3.trans_le hnewA_hi) hm3 hk3 hv3).exists_eq
-  obtain ⟨_, _, -, -, ft4, -, _, _, hwf4⟩ := (framedTriple_writeSliceAllocLayout hv hwf3
-    (((hfr.trans hm1.1).trans hm2.1).trans hm3.1) hnewA_hi rfl (fun _ _ => rfl)
-    (nodes := r.rdNode t3.mem ∘ (r.nodeBase + ·))).exists_eq
+  have ft1 := framedTriple_writeBTreeNodeLayout_wf hv hwf hfr hu1 (nd := nd1)
+  obtain ⟨_, t1, -, -, _, hm1, hwf1⟩ := ft1.exists_eq
+  have ft2 := framedTriple_writeBTreeNodeLayout_wf hv hwf1 (hfr.trans hm1.1) hu2 (nd := nd2)
+  obtain ⟨_, t2, -, -, _, hm2, hwf2⟩ := ft2.exists_eq
+  have ft3 := framedTriple_writeBTreeNodeLayout_wf hv hwf2 ((hfr.trans hm1.1).trans hm2.1) hu3
+    (nd := nd3)
+  obtain ⟨_, t3, -, -, _, hm3, hwf3⟩ := ft3.exists_eq
+  have ft4 := framedTriple_writeSliceAllocLayout_wf hv hwf3
+    (((hfr.trans hm1.1).trans hm2.1).trans hm3.1) (newA := newA)
+  obtain ⟨_, _, -, -, _, -, hwf4⟩ := ft4.exists_eq
   have ft1234 : Memory.FramedTriple w s
       (writeBTreeNodeLayoutProg ((r, idx1), nd1) >>= fun _ =>
         writeBTreeNodeLayoutProg ((r, idx2), nd2) >>= fun _ =>

@@ -396,13 +396,17 @@ theorem runRand_isQueryBounded_zero_of_isRandFree {ι : Type} [DecidableEq ι]
 
 private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B r}
     (f : Instr σ₁ B r → Instr σ₂ B' r)
-    (hop : ∀ o x, ∃ o', f (.op o) = .op o' ∧ o'.eval w x = o.eval w x)
+    (P : Adv ι r → ℕ → Outcome ι r → Prop)
+    (hP_step : ∀ adv T cfg cfg', P adv (T + 1) cfg →
+      cfg' ∈ (stepRand w (adv 0) p cfg).support → P (adv.shift 1) T cfg')
+    (hop : ∀ adv T s o, P adv (T + 1) (.next s) → p[s.pc]? = some (.op o) →
+      ∃ o', f (.op o) = .op o' ∧ o'.eval w s.data = o.eval w s.data)
     (hgrow : ∀ d t ht, ∃ ht', f (.grow d t ht) = .grow d t ht')
     (hjump : ∀ target, f (.jump target) = .jump target)
     (hbranch : ∀ c target, f (.branch c target) = .branch c target)
     (hhalt : f .halt = .halt)
     (hrand : ∀ dst src, f (.rand dst src) = .rand dst src)
-    (adv : Adv ι r) (T : ℕ) (cfg : Outcome ι r) :
+    (adv : Adv ι r) (T : ℕ) (cfg : Outcome ι r) (hP : P adv T cfg) :
     runRand w adv (p.map f) T cfg = runRand w adv p T cfg := by
   induction T generalizing adv cfg with
   | zero => rfl
@@ -416,7 +420,7 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
         | some i =>
           cases i with
           | op o =>
-            obtain ⟨o', hf, he⟩ := hop o s.data
+            obtain ⟨o', hf, he⟩ := hop adv T s o hP hpc
             simp [stepRand, stepWith, hpc, hf, he]
           | grow d t ht =>
             obtain ⟨_, hf⟩ := hgrow d t ht
@@ -426,28 +430,29 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
           | halt => simp [stepRand, stepWith, hpc, hhalt]
           | rand dst src => simp [stepRand, hpc, hrand dst src]
     simp only [runRand, hstep]
-    exact congrArg (stepRand w (adv 0) p cfg >>= ·) (funext (ih _))
+    exact OracleComp.bind_congr_on_support fun cfg' hmem =>
+      ih (adv.shift 1) cfg' (hP_step adv T cfg cfg' hP hmem)
 
 /-- Weakening a program's address space capability signature leaves `runRand` unchanged. -/
 @[simp] theorem runRand_weaken [DecidableEq ι] (hσ : σ₁ ≤ σ₂) (w : ℕ) (adv : Adv ι r)
     (p : Program σ₁ B r) (T : ℕ) (cfg : Outcome ι r) :
     runRand w adv (p.weaken hσ) T cfg = runRand w adv p T cfg :=
-  runRand_mapInstr (Instr.weaken hσ)
-    (fun o x => ⟨o.weaken hσ, rfl, Op.eval_weaken hσ w o x⟩)
+  runRand_mapInstr (Instr.weaken hσ) (fun _ _ _ => True) (fun _ _ _ _ _ _ => trivial)
+    (fun _ _ s o _ _ => ⟨o.weaken hσ, rfl, Op.eval_weaken hσ w o s.data⟩)
     (fun _ t ht =>
       let ⟨_, hgrow, _⟩ := hσ t
       ⟨hgrow ht, rfl⟩)
-    (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T cfg
+    (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T cfg trivial
 
 /-- Translating a program along a basis homomorphism leaves `runRand` unchanged, including faults.
 -/
 @[simp] theorem runRand_mapSimulates_ofHom [DecidableEq ι] (φ : B.Hom B') (w : ℕ) (adv : Adv ι r)
     (p : Program σ B r) (T : ℕ) (cfg : Outcome ι r) :
     runRand w adv (p.mapSimulates (.ofHom φ)) T cfg = runRand w adv p T cfg :=
-  runRand_mapInstr (Instr.mapSimulates (.ofHom φ))
-    (fun o x => ⟨o.mapSimulates (.ofHom φ), rfl, Op.eval_mapSimulates_ofHom φ w o x⟩)
+  runRand_mapInstr (Instr.mapSimulates (.ofHom φ)) (fun _ _ _ => True) (fun _ _ _ _ _ _ => trivial)
+    (fun _ _ s o _ _ => ⟨o.mapSimulates (.ofHom φ), rfl, Op.eval_mapSimulates_ofHom φ w o s.data⟩)
     (fun _ _ ht => ⟨ht, rfl⟩)
-    (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T cfg
+    (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T cfg trivial
 
 /-! ## Fault-freedom, expected running time, and solving contracts -/
 
@@ -552,37 +557,20 @@ theorem RandFaultFree.expectedTime_eq_tsum_next [DecidableEq ι] {w : ℕ} {p : 
 execution unchanged starting from `.next s`. -/
 theorem runRand_mapSimulates [DecidableEq ι] {w T : ℕ} {adv : Adv ι r} {p : Program σ B r}
     {s : State ι r} (hff : .fault ∉ (evalRand w adv p T s).support) (φ : B.Simulates B') :
-    runRand w adv (p.mapSimulates φ) T (.next s) = runRand w adv p T (.next s) := by
-  induction T generalizing adv s with
-  | zero => rfl
-  | succ T ih =>
-    have hstep : stepRand w (adv 0) (p.mapSimulates φ) (.next s) =
-        stepRand w (adv 0) p (.next s) := by
-      cases hpc : p[s.pc]? with
-      | none => simp [stepRand, stepWith, Program.mapSimulates, hpc]
-      | some i =>
-        cases i with
-        | op o =>
-          cases heval : o.eval w s.data with
-          | none =>
-            exact absurd
-              (by simp [evalRand, runRand, stepRand, stepWith, hpc, heval, runRand_faulted]) hff
-          | some x =>
-            have heval' := Op.eval_mapSimulates_of_some φ heval
-            simp [stepRand, stepWith, Program.mapSimulates, Instr.mapSimulates, hpc, heval,
-              heval']
-        | grow | jump | branch | halt | rand =>
-          simp [stepRand, stepWith, Program.mapSimulates, Instr.mapSimulates, hpc]
-    rw [runRand, runRand, hstep]
-    refine OracleComp.bind_congr_on_support fun cfg hmem => ?_
-    cases cfg with
-    | halt _ => simp only [runRand_halted]
-    | fault => simp only [runRand_faulted]
-    | next s' =>
-      refine ih fun hf => hff ?_
-      rw [evalRand, ProbComp.support_eval, runRand]
+    runRand w adv (p.mapSimulates φ) T (.next s) = runRand w adv p T (.next s) :=
+  runRand_mapInstr (Instr.mapSimulates φ)
+    (fun adv T cfg => .fault ∉ (runRand w adv p T cfg).eval.support)
+    (fun _ _ _ cfg' hP hmem hf => hP <| by
+      rw [ProbComp.support_eval, runRand]
       exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨.next s', hmem, by simpa [evalRand, ProbComp.support_eval] using hf⟩
+        ⟨cfg', hmem, by simpa only [ProbComp.support_eval] using hf⟩)
+    (fun _ _ s o hP hpc => by
+      cases heval : o.eval w s.data with
+      | none =>
+        exact absurd (by simp [runRand, stepRand, stepWith, hpc, heval, runRand_faulted]) hP
+      | some _ => exact ⟨o.mapSimulates φ, rfl, Op.eval_mapSimulates_of_some φ heval⟩)
+    (fun _ _ ht => ⟨ht, rfl⟩)
+    (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T (.next s) hff
 
 /-- Translating a program along a basis simulation leaves a fault-free `T`-step outcome
 distribution unchanged. -/
