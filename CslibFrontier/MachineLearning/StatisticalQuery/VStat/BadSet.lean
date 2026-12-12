@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat.Defs
 
+import CslibFrontier.Foundations.Data.Finset.Quantile
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
@@ -152,51 +153,7 @@ private theorem variance_lt_of_avg_second_moment_lt {ι : Type*} {D₀ : PMF X} 
       nlinarith [sq_nonneg ((σ₀ - γ) / 2)]
   linarith
 
-/-! ### Median split and flip-symmetry helpers -/
-
-/-- Median split of a finite set along a real-valued key: any finite set `S` of cardinality `r ≥ 1`
-splits into subsets `B, T ⊆ S` of cardinalities at least `r / 2` separated by a threshold `M`. -/
-private theorem exists_median_split {ι : Type*} (S : Finset ι) (hS : S.Nonempty) (key : ι → ℝ) :
-    ∃ M : ℝ, ∃ B T : Finset ι,
-      B ⊆ S ∧ T ⊆ S ∧ B.Nonempty ∧ T.Nonempty ∧
-      S.card ≤ 2 * B.card ∧ S.card ≤ 2 * T.card ∧
-      (∀ i ∈ B, key i ≤ M) ∧ (∀ i ∈ T, M ≤ key i) := by
-  classical
-  let le : ι → ι → Bool := fun a b => decide (key a ≤ key b)
-  let L : List ι := S.toList.mergeSort le
-  have hperm : L.Perm S.toList := List.mergeSort_perm S.toList le
-  have hlen : L.length = S.card := by rw [hperm.length_eq, Finset.length_toList]
-  have hpos : 0 < L.length := by rw [hlen]; exact hS.card_pos
-  have hnodup : L.Nodup := hperm.nodup_iff.mpr S.nodup_toList
-  have hsorted : L.Pairwise (fun a b => key a ≤ key b) :=
-    (List.pairwise_mergeSort (le := le)
-      (fun _ _ _ hab hbc => by
-        simp only [le, decide_eq_true_eq] at hab hbc ⊢; exact hab.trans hbc)
-      (fun a b => by simp only [le, Bool.or_eq_true, decide_eq_true_eq]; exact le_total _ _)
-      S.toList).imp fun h => by simpa only [le, decide_eq_true_eq] using h
-  let k := (L.length - 1) / 2
-  have hklt : k < L.length := by omega
-  refine ⟨key L[k], (L.take (k + 1)).toFinset, (L.drop k).toFinset,
-    fun x hx =>
-      Finset.mem_toList.mp (hperm.mem_iff.mp (List.mem_of_mem_take (List.mem_toFinset.mp hx))),
-    fun x hx =>
-      Finset.mem_toList.mp (hperm.mem_iff.mp (List.mem_of_mem_drop (List.mem_toFinset.mp hx))),
-    ⟨L[0], List.mem_toFinset.mpr (List.mem_take_iff_getElem.mpr ⟨0, by omega, rfl⟩)⟩,
-    ⟨L[k], List.mem_toFinset.mpr (List.mem_drop_iff_getElem.mpr ⟨0, by omega, by simp⟩)⟩,
-    ?_, ?_, ?_, ?_⟩
-  · rw [List.toFinset_card_of_nodup hnodup.take, List.length_take, min_eq_left (by omega), ← hlen]
-    omega
-  · rw [List.toFinset_card_of_nodup hnodup.drop, List.length_drop, ← hlen]; omega
-  · intro x hx
-    obtain ⟨j, hj, rfl⟩ := List.mem_take_iff_getElem.mp (List.mem_toFinset.mp hx)
-    rcases (show j ≤ k by omega).eq_or_lt with rfl | hlt
-    · exact le_rfl
-    · exact List.pairwise_iff_getElem.mp hsorted j k (by omega) hklt hlt
-  · intro x hx
-    obtain ⟨j, hj, rfl⟩ := List.mem_drop_iff_getElem.mp (List.mem_toFinset.mp hx)
-    rcases Nat.eq_zero_or_pos j with rfl | hposj
-    · simp
-    · exact List.pairwise_iff_getElem.mp hsorted k (k + j) hklt (by omega) (by omega)
+/-! ### Flip-symmetry helpers -/
 
 /-- Flip a `[0, 1]`-valued query `f` to `1 - f`. -/
 private def VStatQuery.flip (f : VStatQuery X) : VStatQuery X where
@@ -266,30 +223,34 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι]
   have hSpos : 0 < S.card := Nat.pos_of_ne_zero fun h0 => by
     rw [h0, Nat.cast_zero, zero_mul] at hgt
     linarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]
-  obtain ⟨M, B, T, hBS, hTS, hBne, hTne, hBcard, hTcard, hBmax, hTmin⟩ :=
-    exists_median_split S (Finset.card_pos.mp hSpos) (fun i => PMF.expect (F i) f - PMF.expect D₀ f)
+  let key : ι → ℝ := fun i => PMF.expect (F i) f - PMF.expect D₀ f
+  obtain ⟨p, hpS, hBcard, hTcard⟩ := S.exists_median (Finset.card_pos.mp hSpos) key
+  set M : ℝ := key p
+  set B : Finset ι := S.filter fun i => key i ≤ M
+  set T : Finset ι := S.filter fun i => M ≤ key i
+  have hBne : B.Nonempty := ⟨p, mem_filter.mpr ⟨hpS, le_rfl⟩⟩
+  have hTne : T.Nonempty := ⟨p, mem_filter.mpr ⟨hpS, le_rfl⟩⟩
   have ⟨hγ, hBenn⟩ := (hasSignedSDA_iff _ _ _ _).mp hsda B (by cast_nlinarith) hBne
   have hTenn := ((hasSignedSDA_iff _ _ _ _).mp hsda T (by cast_nlinarith) hTne).2
   have hmemS (i : ι) (hi : i ∈ S) :=
     lt_of_max_sqrt_div_lt hN (mem_filter.mp hi).2
-  have hMgt : 1 / N < M :=
-    let ⟨i0, hi0⟩ := hBne
-    lt_of_lt_of_le (hmemS i0 (hBS hi0)).1 (hBmax i0 hi0)
+  have hMgt : 1 / N < M := (hmemS p hpS).1
   have hMpos : 0 < M := lt_trans (one_div_pos.mpr hN) hMgt
   have hUB_lt : (∑ i ∈ B, PMF.expect (F i) (fun x => (f x - PMF.expect D₀ f) ^ 2)) /
       (B.card : ℝ) < (N + 1) * M ^ 2 := by
     rw [div_lt_iff₀ (Nat.cast_pos.mpr hBne.card_pos), ← mul_comm (B.card : ℝ), ← nsmul_eq_mul,
       ← sum_const]
     refine sum_lt_sum_of_nonempty hBne fun i hi => ?_
-    have ⟨h1, h2⟩ := hmemS i (hBS hi)
-    have hpos_d : 0 < PMF.expect (F i) f - PMF.expect D₀ f := lt_trans (one_div_pos.mpr hN) h1
+    obtain ⟨hiS, hiM⟩ := mem_filter.mp hi
+    have ⟨h1, h2⟩ := hmemS i hiS
+    have hpos_d : 0 < key i := lt_trans (one_div_pos.mpr hN) h1
     rw [PMF.expect_sub_sq]
-    nlinarith [pow_le_pow_left₀ hpos_d.le (hBmax i hi) 2]
+    nlinarith [pow_le_pow_left₀ hpos_d.le hiM 2]
   have hσ₀_le := variance_lt_of_avg_second_moment_lt hBne hγ hBenn f hUB_lt
   have hM_le_T : M ≤ (∑ i ∈ T, (PMF.expect (F i) f - PMF.expect D₀ f)) / (T.card : ℝ) := by
     rw [le_div_iff₀ (Nat.cast_pos.mpr hTne.card_pos), ← mul_comm (T.card : ℝ), ← nsmul_eq_mul,
       ← sum_const]
-    exact sum_le_sum hTmin
+    exact sum_le_sum fun i hi => (mem_filter.mp hi).2
   have hM_sq_le : M ^ 2 ≤ PMF.variance D₀ f * γ :=
     (pow_le_pow_left₀ hMpos.le hM_le_T 2).trans (sq_avg_expect_sub_le_variance_mul hTne hγ hTenn f)
   have h1_lt_NM : 1 < N * M := by linarith [(div_lt_iff₀ hN).mp hMgt]

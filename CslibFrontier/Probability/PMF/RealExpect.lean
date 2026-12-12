@@ -207,7 +207,9 @@ theorem expect_sub_eq_inner_relDensity [Fintype α] {p q : PMF α}
   · have hpos : (p x).toReal ≠ 0 := (ENNReal.toReal_pos hx (p.apply_ne_top x)).ne'
     field_simp [hpos]
 
-/-- Squared $L^2(p)$ norm of the relative density equals the Pearson $\chi^2$ sum. -/
+/-- Squared $L^2(p)$ norm of the relative density equals the `p.support`-restricted sum
+`∑ x, if p x = 0 then 0 else ((q x).toReal - (p x).toReal) ^ 2 / (p x).toReal` (which agrees with
+the Pearson $\chi^2$ divergence when `q.support ⊆ p.support`). -/
 theorem inner_relDensity_self_eq [Fintype α] (p q : PMF α) :
     PMF.inner p (PMF.relDensity p q) (PMF.relDensity p q) =
       ∑ x, if p x = 0 then 0 else ((q x).toReal - (p x).toReal) ^ 2 / (p x).toReal := by

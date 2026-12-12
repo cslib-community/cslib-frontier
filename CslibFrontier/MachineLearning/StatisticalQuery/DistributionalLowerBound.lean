@@ -235,19 +235,9 @@ private theorem single_step_bhattacharyya_ge {X : Type*} [Fintype X] [DecidableE
             (abs_mvstatProb_sub_le_of_notMem_bad hD' hsupp h hbad ℓ)
       _ = (L : ℝ) * κ ^ 2 := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have hexp : ∑ ℓ : Fin L,
-      (Real.sqrt (mvstatProb L D' h {ℓ}) - Real.sqrt (mvstatProb L D h {ℓ})) ^ 2 =
-      2 - 2 * ∑ ℓ : Fin L, Real.sqrt (mvstatProb L D' h {ℓ} * mvstatProb L D h {ℓ}) := by
-    have hterm (ℓ : Fin L) :
-        (Real.sqrt (mvstatProb L D' h {ℓ}) - Real.sqrt (mvstatProb L D h {ℓ})) ^ 2 =
-          mvstatProb L D' h {ℓ} + mvstatProb L D h {ℓ} -
-            2 * Real.sqrt (mvstatProb L D' h {ℓ} * mvstatProb L D h {ℓ}) := by
-      rw [sub_sq, Real.sq_sqrt (mvstatProb_nonneg _ _ _ _),
-        Real.sq_sqrt (mvstatProb_nonneg _ _ _ _), Real.sqrt_mul (mvstatProb_nonneg _ _ _ _)]
-      ring
-    simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
-      sum_mvstatProb_singleton]
-    ring
+  have hexp := hellingerSq_eq_one_sub_bhattacharyya (D'.map h) (D.map h)
+  rw [hellingerSq_eq_sum, bhattacharyya_eq_sum] at hexp
+  simp_rw [← mvstatProb_singleton_eq_map L] at hexp
   linarith
 
 /-- On transcripts not hitting any bad node, the true `D'`-kernel and `truncKernel` assign the

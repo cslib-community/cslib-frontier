@@ -82,26 +82,6 @@ theorem lt_of_max_sqrt_div_lt {v N d : ℝ} (hN : 0 < N)
       (fun hnp => hnp.trans_lt (sq_pos_of_pos hd))
   exact ⟨h1, by rw [mul_comm]; exact (div_lt_iff₀ hN).mp hsq⟩
 
-/-- The map `p ↦ min p (1 - p)` is `1`-Lipschitz. -/
-private theorem abs_min_one_sub_le (p p' : ℝ) :
-    |min p (1 - p) - min p' (1 - p')| ≤ |p - p'| := by
-  have hmin (x : ℝ) : min x (1 - x) = (1 - |2 * x - 1|) / 2 := by
-    rcases le_total x (1 - x) with h | h
-    · rw [min_eq_left h,
-        abs_of_nonpos (sub_nonpos.mpr ((two_mul x).symm ▸ add_le_of_le_sub_right h))]
-      ring
-    · rw [min_eq_right h,
-        abs_of_nonneg (sub_nonneg.mpr ((two_mul x).symm ▸ sub_le_iff_le_add.mp h))]
-      ring
-  rw [hmin p, hmin p', show (1 - |2 * p - 1|) / 2 - (1 - |2 * p' - 1|) / 2 =
-      (|2 * p' - 1| - |2 * p - 1|) / 2 by ring, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2),
-    div_le_iff₀ (by norm_num : (0 : ℝ) < 2)]
-  calc |(|2 * p' - 1| - |2 * p - 1|)|
-      ≤ |(2 * p' - 1) - (2 * p - 1)| := abs_abs_sub_abs_le_abs_sub _ _
-    _ = |p - p'| * 2 := by
-      rw [show (2 * p' - 1) - (2 * p - 1) = -(p - p') * 2 by ring, abs_mul, abs_neg,
-        abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-
 private theorem min_one_sub_div_two_le_mul {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
     min x (1 - x) / 2 ≤ x * (1 - x) := by
   set b := min x (1 - x)
@@ -150,7 +130,9 @@ theorem abs_sub_le_vstatTol_of_le_sqrt_min {p p' δ : ℝ}
       exact hdiff_a.trans (h1.trans_eq (by rw [div_mul_eq_mul_div, Real.mul_self_sqrt ha0]))
     have h38 : 3 / 8 * a ≤ p' * (1 - p') := by
       have hab : a - min p' (1 - p') ≤ a / 4 :=
-        (le_abs_self _).trans ((abs_min_one_sub_le p p').trans hdiff_lt)
+        (le_abs_self _).trans <|
+          ((abs_min_sub_min_le_max p (1 - p) p' (1 - p')).trans_eq (by
+            rw [show (1 - p) - (1 - p') = -(p - p') by ring, abs_neg, max_self])).trans hdiff_lt
       have hb_ge : 3 / 4 * a ≤ min p' (1 - p') :=
         (show 3 / 4 * a = a - a / 4 by ring).trans_le (sub_le_comm.mp hab)
       exact (show 3 / 8 * a = (3 / 4 * a) / 2 by ring).trans_le
