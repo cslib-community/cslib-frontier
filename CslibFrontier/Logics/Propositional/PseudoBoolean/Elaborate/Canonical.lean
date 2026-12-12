@@ -958,8 +958,8 @@ private theorem keyStep2_foldl (L : List (ℕ × ℤ)) (r : ℤ × Array KTerm) 
 
 /-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` computes a well-formed canonical form of the normal form. -/
 theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.normalize := by
-  have h0 : PBConstr.LinAcc.Rep ⟨(∅ : Std.HashMap ℕ ℕ), #[]⟩ [] := ⟨rfl, fun v => by simp⟩
-  obtain ⟨⟨hL, -⟩, hd⟩ := keyStep_foldl c.terms (⟨∅, #[]⟩, c.degree) [] h0
+  obtain ⟨hrep, hd⟩ := keyStep_foldl c.terms (⟨∅, #[]⟩, c.degree) [] PBConstr.LinAcc.Rep.empty
+  have hL := hrep.entries_toList
   obtain ⟨hnd, hlc⟩ := insertCoeff_foldl c.terms [] (by simp)
   set L := c.terms.foldl (fun L t => insertCoeff (termVar t) (termCoeff t) L) [] with hLdef
   set s := c.terms.foldl (fun s t => keyStep t s) (⟨∅, #[]⟩, (c.degree : ℤ)) with hs

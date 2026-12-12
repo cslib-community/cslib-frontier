@@ -18,7 +18,7 @@ set_option linter.hashCommand false
 
 /-! ## Logics/Propositional/VeriPBAuxFixtures.lean -/
 
-@[expose] public section
+public section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBText
 
 /-- The order `u1 ≤ v1` on one bit through the auxiliary variable `$a1`, specified as `¬u1` by two
@@ -27,7 +27,7 @@ namespace CslibFrontierTests.Logics.Propositional.VeriPBText
 and `O⪯(v, w, b)` (`8`), the negated goal is `9`, and their sum `10` is a contradiction.
 Reflexivity is numbered after it: the premises `S⪯(u, u, a)` are `11`, `12`, the negated goal is
 `13`, and `11 + 13` is a contradiction. -/
-def notAux : String := "def_order notaux
+@[expose] def notAux : String := "def_order notaux
 vars
 left u1;
 right v1;
@@ -71,7 +71,7 @@ def withNotAux (m : ℕ) (steps : String) : String :=
     "output NONE;\nconclusion NONE;\nend pseudo-Boolean proof;\n"
 
 /-- `x1 + x2 >= 1`, minimizing `x1 + x2`. -/
-def sym2Aux : String := "* #variable= 2 #constraint= 1
+@[expose] def sym2Aux : String := "* #variable= 2 #constraint= 1
 min: +1 x1 +1 x2 ;
 +1 x1 +1 x2 >= 1 ;
 "
@@ -79,7 +79,7 @@ min: +1 x1 +1 x2 ;
 /-- The symmetric objective `x1 + x2` of `sym2Aux` minimized by `dom` with the swap under
 `notAux`, its negated order refuted in `scope geq`, then the solution `x2` of value `1`, whose
 improving constraint `8` refutes `1`. -/
-def domAuxObjProof : String :=
+@[expose] def domAuxObjProof : String :=
   "pseudo-Boolean proof version 3.0\nf 1;\n" ++ notAux ++ "load_order notaux x1;
 dom 1 ~x1 1 x2 >= 1 : x1 -> x2 x2 -> x1 : subproof
 scope geq
@@ -100,27 +100,28 @@ open Cslib.Logic.PL Cslib.Logic.PL.VeriPB
 /-- `u1 ≤ v1` on one bit through the auxiliary variable `$a1` (`notAux` above, as checker
 values), over the variables `u1 = 10`, `v1 = 12` and `$a1 = 20`: the specification `$a1 + u1 >= 1`,
 `~$a1 + ~u1 >= 1` makes `$a1` the negation of `u1`, and the definition is `$a1 + v1 >= 1`. -/
-def notAuxO : Order :=
+@[expose] def notAuxO : Order :=
   ⟨[10], [12], [20], [⟨[(1, (20, true)), (1, (10, true))], 1⟩,
     ⟨[(1, (20, false)), (1, (10, false))], 1⟩], [⟨[(1, (20, true)), (1, (12, true))], 1⟩]⟩
 
 /-- The derivation of its specification: `red` steps with the witnesses `$a1 ↦ 1` and `$a1 ↦ 0`
 and empty subproofs. -/
-def notAuxSpec : List SpecStep := [⟨[(20, .one)], some [], none⟩, ⟨[(20, .zero)], some [], none⟩]
+@[expose] def notAuxSpec : List SpecStep :=
+  [⟨[(20, .one)], some [], none⟩, ⟨[(20, .zero)], some [], none⟩]
 
 /-- Its transitivity proof, with the fresh variables `w1 = 14`, `$b1 = 21` and `$c1 = 22`. -/
-def notAuxTrans : OrderProof :=
+@[expose] def notAuxTrans : OrderProof :=
   ⟨[.goal (.hash 1) [.pol [.id 9, .id 5, .add, .id 2, .add, .id 7, .add, .id 4, .add, .id 8,
     .add]] 10], none⟩
 
 /-- Its reflexivity proof, the premises `S⪯(u, u, a)` numbered `11` and `12`. -/
-def notAuxRefl : OrderProof := ⟨[.goal (.hash 1) [.pol [.id 11, .id 13, .add]] 14], none⟩
+@[expose] def notAuxRefl : OrderProof := ⟨[.goal (.hash 1) [.pol [.id 11, .id 13, .add]] 14], none⟩
 
 /-- The order `lex10` of the VeriPB test instances, elaborated: the lexicographic order on ten
 bits, through the auxiliary variables `$a1` … `$a9` (the first bits agree) and `$d1` … `$d10`
 (the first bits of `u` are at most those of `v`), specified by 38 `red` steps; the definition is
 `$d10 >= 1`. -/
-def lex10 : String := "def_order lex10
+@[expose] def lex10 : String := "def_order lex10
   vars
     left u1 u2 u3 u4 u5 u6 u7 u8 u9 u10;
     right v1 v2 v3 v4 v5 v6 v7 v8 v9 v10;
@@ -561,35 +562,27 @@ conclusion NONE;
 end pseudo-Boolean proof;
 "
 
-end CslibFrontierTests.Logics.Propositional.VeriPBText
-end
-
 /-! ## Logics/Propositional/VeriPBDomFixtures.lean -/
-
-@[expose] public section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBText
-
-open Cslib.Logic.PL Cslib.Logic.PL.VeriPB
 
 /-- The lexicographic order on two bits, `(u1, u2) ⪯ (v1, v2)` when `2 u1 + u2 ≤ 2 v1 + v2`:
 the constraint `-2 u1 - u2 + 2 v1 + v2 >= 0`, with `u1, u2, v1, v2` the variables `10`–`13`. -/
-def lex2 : Order :=
+@[expose] def lex2 : Order :=
   ⟨[10, 11], [12, 13], [], [],
     [⟨[(2, (10, false)), (1, (11, false)), (2, (12, true)), (1, (13, true))], 3⟩]⟩
 
 /-- Transitivity, with the fresh right variables `14`, `15`: the premises `O⪯(u, v)` and
 `O⪯(v, w)` are `1` and `2`, the negated goal `#1` is `3`, and their sum `4` is a
 contradiction. -/
-def lex2Trans : OrderProof :=
+@[expose] def lex2Trans : OrderProof :=
   ⟨[.goal (.hash 1) [.pol [.id 1, .id 2, .add, .id 3, .add]] 4], none⟩
 
 /-- Reflexivity, numbered after transitivity: the goal `O⪯(u, u)` is trivial, and its negation
 `5` is itself a contradiction. -/
-def lex2Refl : OrderProof := ⟨[.goal (.hash 1) [] 5], none⟩
+@[expose] def lex2Refl : OrderProof := ⟨[.goal (.hash 1) [] 5], none⟩
 
 
 /-- PHP(3, 2) in OPB: pigeon `i` in hole `j` is `x(2i+j+1)`. -/
-def php32 : String := "* #variable= 6 #constraint= 9
+@[expose] def php32 : String := "* #variable= 6 #constraint= 9
 +1 x1 +1 x2 >= 1 ;
 +1 x3 +1 x4 >= 1 ;
 +1 x5 +1 x6 >= 1 ;
@@ -604,7 +597,7 @@ def php32 : String := "* #variable= 6 #constraint= 9
 /-- The lexicographic order on four bits, `u ⪯ v` when `u ≤ v` as binary numbers. Transitivity:
 the premises `O⪯(u, v)` and `O⪯(v, w)` are `1` and `2`, the negated goal is `3`, and the sum `4`
 is a contradiction. Reflexivity is numbered after it: the negated goal `5` is a contradiction. -/
-def lex4 : String := "def_order lex4
+@[expose] def lex4 : String := "def_order lex4
 vars
 left u1 u2 u3 u4;
 right v1 v2 v3 v4;
@@ -637,7 +630,7 @@ and `2`, and the lex-leader constraint of swapping them, `z ⪯ z∘σ`, derived
 swap. `¬C` is `10`, goal `#2` adds `O⪯(z, z↾ω)` as `11`, `10 + 11` is the contradiction `12`; the
 core goals are the swapped input constraints, which are in the database, and goal `#1` follows
 from `¬C`. Then the cutting-planes refutation. VeriPB 3.0.2 and CakePB accept. -/
-def domPhp32 : String := "pseudo-Boolean proof version 3.0
+@[expose] def domPhp32 : String := "pseudo-Boolean proof version 3.0
 f 9;
 " ++ lex4 ++ "load_order lex4 x1 x2 x3 x4;
 dom -6 x1 -3 x2 6 x3 3 x4 >= 0 : x1 -> x3 x2 -> x4 x3 -> x1 x4 -> x2 : subproof
@@ -653,17 +646,11 @@ conclusion UNSAT : 16;
 end pseudo-Boolean proof;
 "
 
-end CslibFrontierTests.Logics.Propositional.VeriPBText
-end
-
 /-! ## Logics/Propositional/VeriPBOutputFixtures.lean -/
-
-@[expose] public section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBText
 
 /-- The test instance `decision_output` of the VeriPB repository (MIT/Apache-2.0): three
 pairwise at-most-one clauses. -/
-def amo3 : String := "* #variable= 3 #constraint= 3
+@[expose] def amo3 : String := "* #variable= 3 #constraint= 3
 1 ~x1 1 ~x2 >= 1 ;
 1 ~x1 1 ~x3 >= 1 ;
 1 ~x2 1 ~x3 >= 1 ;
@@ -671,7 +658,7 @@ def amo3 : String := "* #variable= 3 #constraint= 3
 
 /-- Its proof, elaborated by VeriPB: the cardinality constraint `4`, a fresh variable `y1` defined
 by the `red` steps `6` and `8`, and the constraint `9`; the core set is `1`–`4`, `8` and `9`. -/
-def amo3Proof : String := "pseudo-Boolean proof version 3.0
+@[expose] def amo3Proof : String := "pseudo-Boolean proof version 3.0
 f 3;
 pol 1 2 + 3 + 2 d;
 core id 4;
@@ -688,7 +675,7 @@ end pseudo-Boolean proof;
 "
 
 /-- The output formula of `decision_output`: the core set, in another order. -/
-def amo3Out : String := "* #variable= 4 #constraint= 7
+@[expose] def amo3Out : String := "* #variable= 4 #constraint= 7
 1 ~x1 1 ~x2 >= 1 ;
 1 ~x1 1 ~x3 >= 1 ;
 1 ~x2 1 ~x3 >= 1 ;
@@ -699,7 +686,7 @@ def amo3Out : String := "* #variable= 4 #constraint= 7
 
 /-- The test instance `optimization_output_opposing_lits_objective` of the VeriPB repository:
 `amo3`, maximizing the number of true variables. -/
-def amo3Opt : String := "* #variable= 3 #constraint= 3
+@[expose] def amo3Opt : String := "* #variable= 3 #constraint= 3
 min: 1 ~x1 1 ~x2 1 ~x3 ;
 1 ~x1 1 ~x2 >= 1 ;
 1 ~x1 1 ~x3 >= 1 ;
@@ -708,7 +695,7 @@ min: 1 ~x1 1 ~x2 1 ~x3 ;
 
 /-- Its proof, elaborated by VeriPB: the objective becomes `y1 + 2` (`obju`), and the optimal
 solution, of value `2`, is logged; the improving constraint `14` is `~y1 >= 2`. -/
-def amo3OptProof : String := "pseudo-Boolean proof version 3.0
+@[expose] def amo3OptProof : String := "pseudo-Boolean proof version 3.0
 f 3;
 pol 1 2 + 3 + 2 d;
 core id 4;
@@ -734,7 +721,7 @@ end pseudo-Boolean proof;
 "
 
 /-- The output formula, with the objective `y1 + 2x1 + 2~x1`, that is `y1 + 2`. -/
-def amo3OptOut : String := "* #variable= 4 #constraint= 8
+@[expose] def amo3OptOut : String := "* #variable= 4 #constraint= 8
 min: 1 y1 2 x1 2 ~x1 ;
 1 ~x1 1 ~x2 >= 1 ;
 1 ~x1 1 ~x3 >= 1 ;
@@ -745,13 +732,7 @@ min: 1 y1 2 x1 2 ~x1 ;
 1 ~y1 >= 2 ;
 "
 
-end CslibFrontierTests.Logics.Propositional.VeriPBText
-end
-
 /-! ## Logics/Propositional/VeriPBPresFixtures.lean -/
-
-@[expose] public section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBText
 
 /-- Four constraints over `x1` … `x4`, preserving `x1` and `x3`. -/
 def pres4 : String := "* #variable= 5 #constraint= 4
@@ -763,7 +744,7 @@ preserved: x1 x3 ;
 "
 
 /-- The same constraints with `x5 ⇔ x1` (`5`, `6`), preserving `x1`, `x3` and `x5`. -/
-def pres4Rm : String := "* #variable= 5 #constraint= 6
+@[expose] def pres4Rm : String := "* #variable= 5 #constraint= 6
 preserved: x1 x3 x5 ;
 1 x1 +1 x2 >= 1 ;
 1 x2 +1 x3 >= 1 ;
@@ -802,7 +783,7 @@ qed;
 
 /-- For `pres4Rm`: `preserved_rm x5 : x1 >= 1`, goal `#1`, `x5 ⇒ x1`, negated as `7`, and goal
 `#2`, `x5 ⇐ x1`, negated as `9`, refuted with the input constraints `5` and `6`. -/
-def rmX5 : String := "preserved_rm x5 : 1 x1 >= 1 : subproof
+@[expose] def rmX5 : String := "preserved_rm x5 : 1 x1 >= 1 : subproof
 proofgoal #1
 pol 7 5 +;
 qed : 8;
@@ -822,7 +803,7 @@ qed;
 /-- For `pres4Rm`: log the solution `x1 ~x2 x3 x4 x5`, excluding its projection by `7`, then
 remove `x5` by `preserved_rm x5 : x1 >= 1`, whose goals are refuted with `5` and `6`; the one
 logged projection gives `ENUMERATION_PARTIAL 1`. VeriPB and CakePB accept. -/
-def enumAfterRm : String := "pseudo-Boolean proof version 3.0
+@[expose] def enumAfterRm : String := "pseudo-Boolean proof version 3.0
 f 6;
 solx x1 ~x2 x3 x4 x5;
 preserved_rm x5 : 1 x1 >= 1 : subproof
@@ -839,7 +820,7 @@ end pseudo-Boolean proof;
 "
 
 /-- An `EQUIENUMERABLE` output of `pres4Rm` itself, after the steps `steps`. -/
-def presEnumOut (steps : String) : String :=
+@[expose] def presEnumOut (steps : String) : String :=
   "pseudo-Boolean proof version 3.0\nf 6;\n" ++ steps ++
     "output EQUIENUMERABLE FILE;\nconclusion NONE;\nend pseudo-Boolean proof;\n"
 
@@ -857,7 +838,7 @@ qed;
 
 /-- For `pres4Rm`, after `rmX5`: delete the definition `5`, `6` of `x5` by checked deletions with
 witnesses on `x5`, which is no longer preserved, numbered `11` and `12`. -/
-def freeX5 : String := "delc 5 : x5 -> x1 : subproof
+@[expose] def freeX5 : String := "delc 5 : x5 -> x1 : subproof
 qed delc;
 delc 6 : x5 -> 1 : subproof
 qed delc;
@@ -874,7 +855,7 @@ preserved: x1 x3 ;
 "
 
 /-- `pres4Free` still preserving `x5`, which no constraint mentions any more. -/
-def pres4FreeX5 : String := "* #variable= 5 #constraint= 4
+@[expose] def pres4FreeX5 : String := "* #variable= 5 #constraint= 4
 preserved: x1 x3 x5 ;
 1 x1 +1 x2 >= 1 ;
 1 x2 +1 x3 >= 1 ;
@@ -886,7 +867,7 @@ preserved: x1 x3 x5 ;
 moved to the core set as `14` and `16` (the goal of `14` under the second witness follows from the
 negated constraint `15`), and add `x5` back by `preserved_add x5 : ~x1 >= 1`, its goals negated as
 `17` and `19` and refuted with `14` and `16`. -/
-def flipX5 : String := freeX5 ++ "red 1 ~x5 1 ~x1 >= 1 : x5 -> 0 : subproof
+@[expose] def flipX5 : String := freeX5 ++ "red 1 ~x5 1 ~x1 >= 1 : x5 -> 0 : subproof
 qed;
 core id 14;
 red 1 x5 1 x1 >= 1 : x5 -> 1 : subproof
@@ -905,7 +886,7 @@ epreserved x1 x3 x5;
 
 /-- The core set after `rmX5` and `flipX5`: the first four constraints and `x5 ⇔ ~x1`,
 preserving `x1`, `x3` and `x5`. -/
-def pres4Flip : String := "* #variable= 5 #constraint= 6
+@[expose] def pres4Flip : String := "* #variable= 5 #constraint= 6
 preserved: x1 x3 x5 ;
 1 x1 +1 x2 >= 1 ;
 1 x2 +1 x3 >= 1 ;

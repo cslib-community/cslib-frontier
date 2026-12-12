@@ -31,11 +31,11 @@ theorem getElem!_eq {α : Type} [Inhabited α] (a : Array α) (i : ℕ) :
     a[i]! = a[i]?.getD default := by
   simp [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?]
 
-theorem ByteArray.get!_eq (b : ByteArray) (i : ℕ) : b.get! i = b.data[i]! := by
+private theorem ByteArray.get!_eq (b : ByteArray) (i : ℕ) : b.get! i = b.data[i]! := by
   cases b
   rfl
 
-theorem ByteArray.data_set! (b : ByteArray) (i : ℕ) (v : UInt8) :
+private theorem ByteArray.data_set! (b : ByteArray) (i : ℕ) (v : UInt8) :
     (b.set! i v).data = b.data.set! i v := by
   cases b
   rfl
@@ -60,42 +60,10 @@ theorem ByteArray.get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj
       simp [hi, h1, Ne.symm h1]
     · simp [h1, h2, Ne.symm h1, Ne.symm h2]
 
-theorem ByteArray.get!_push (b : ByteArray) (j : ℕ) (v : UInt8) :
-    (b.push v).get! j = if j = b.size then v else b.get! j := by
-  simp only [ByteArray.get!_eq, ByteArray.data_push, getElem!_eq, Array.getElem?_push,
-    ← ByteArray.size_data]
-  split_ifs <;> simp
-
-theorem ByteArray.get!_ge (b : ByteArray) {j : ℕ} (h : b.size ≤ j) : b.get! j = 0 := by
-  rw [ByteArray.get!_eq, getElem!_eq, Array.getElem?_eq_none (by
-    rw [ByteArray.size_data]
-    exact h)]
-  rfl
-
-theorem ByteArray.get!_set!_zero (b : ByteArray) (i c : ℕ) :
-    (b.set! i 0).get! c = if c = i then 0 else b.get! c := by
-  rw [ByteArray.get!_set!]
-  by_cases hc : c = i
-  · subst hc
-    by_cases hl : c < b.size
-    · simp [hl]
-    · simp [hl, ByteArray.get!_ge _ (Nat.le_of_not_lt hl)]
-  · simp [hc, Ne.symm hc]
-
 theorem getElem!_set! {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
     (a.set! i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
   simp only [getElem!_eq, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
   split_ifs <;> grind
-
-theorem getElem!_set {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α)
-    (hi : i < a.size) : (a.set i v hi)[j]! = if i = j then v else a[j]! := by
-  simp only [getElem!_eq, Array.getElem?_set]
-  split_ifs <;> grind
-
-theorem getElem!_set!_of_lt {α : Type} [Inhabited α] (a : Array α) {i : ℕ}
-    (hi : i < a.size) (j : ℕ) (v : α) : (a.set! i v)[j]! = if i = j then v else a[j]! := by
-  rw [getElem!_set!]
-  simp only [hi, and_true]
 
 theorem filter_beq_eq_nil {α β : Type} [DecidableEq β] {l : List α} {f : α → β} {x : β}
     (h : ∀ a ∈ l, f a ≠ x) : l.filter (f · == x) = [] :=
@@ -106,22 +74,7 @@ theorem getElem!_push {α : Type} [Inhabited α] (a : Array α) (x : α) (i : �
   simp only [getElem!_eq, Array.getElem?_push]
   split <;> rfl
 
-theorem getElem!_pop {α : Type} [Inhabited α] (a : Array α) {c : ℕ}
-    (hc : c + 1 < a.size) : a.pop[c]! = a[c]! := by
-  simp only [getElem!_eq, Array.getElem?_pop]
-  rw [ite_eq_left (show c < a.size - 1 by omega)]
-
-theorem getElem!_shrink {α : Type} [Inhabited α] (a : Array α) {n c : ℕ} (hc : c < n) :
-    (a.shrink n)[c]! = a[c]! := by
-  simp only [getElem!_eq, Array.shrink_eq_take]
-  congr 1
-  rw [Array.take_eq_extract, Array.getElem?_extract]
-  split
-  · simp
-  · rename_i h'
-    rw [Array.getElem?_eq_none (by omega)]
-
-theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ) :
+private theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ) :
     (a.swapIfInBounds i j)[k]? =
       if i < a.size ∧ j < a.size then (if k = i then a[j]? else if k = j then a[i]? else a[k]?)
       else a[k]? := by
@@ -132,26 +85,13 @@ theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ) :
     grind
   all_goals simp [Array.swapIfInBounds_def, hi, hj]
 
-/-- A pure `Id` `forIn` loop with a conditional update is a `List.foldl`. -/
-theorem forIn_ite_yield {α β : Type} (p : α → β → Prop) [∀ a b, Decidable (p a b)]
-    (f : α → β → β) (L : List α) (init : β) :
-    forIn (m := Id) L init (fun a b =>
-      if p a b then pure (.yield (f a b)) else pure (.yield b)) =
-    pure (L.foldl (fun b a => if p a b then f a b else b) init) := by
-  have h : (fun a b => if p a b then (pure (.yield (f a b)) : Id (ForInStep β))
-      else pure (.yield b)) =
-      fun a b => pure (.yield (if p a b then f a b else b)) := by
-    funext a b
-    split <;> rfl
-  rw [h, List.forIn_pure_yield_eq_foldl]
-
 /-! ### Literal codes -/
 
 theorem xor_one_div_two (ℓ : ℕ) : (ℓ ^^^ 1) / 2 = ℓ / 2 := by
   rw [Nat.xor_div_two]
   simp
 
-theorem xor_one_mod_two (ℓ : ℕ) : (ℓ ^^^ 1) % 2 = (ℓ + 1) % 2 := by
+private theorem xor_one_mod_two (ℓ : ℕ) : (ℓ ^^^ 1) % 2 = (ℓ + 1) % 2 := by
   have := @Nat.xor_mod_two_eq_one ℓ 1
   grind
 
@@ -159,7 +99,7 @@ theorem xor_one_xor_one (ℓ : ℕ) : ℓ ^^^ 1 ^^^ 1 = ℓ := by
   rw [Nat.xor_assoc]
   simp
 
-theorem xor_one_ne (ℓ : ℕ) : ℓ ^^^ 1 ≠ ℓ := fun h => by
+private theorem xor_one_ne (ℓ : ℕ) : ℓ ^^^ 1 ≠ ℓ := fun h => by
   have := xor_one_mod_two ℓ
   rw [h] at this
   omega
@@ -169,10 +109,10 @@ theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
   omega
 
 /-- Two codes on the same variable with the same sign are equal. -/
-theorem code_eq {ℓ m : ℕ} (h1 : ℓ / 2 = m / 2) (h2 : ℓ % 2 = m % 2) : ℓ = m := by omega
+private theorem code_eq {ℓ m : ℕ} (h1 : ℓ / 2 = m / 2) (h2 : ℓ % 2 = m % 2) : ℓ = m := by omega
 
 /-- Codes on the same variable are equal or opposite. -/
-theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨ m = ℓ ^^^ 1 := by
+private theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨ m = ℓ ^^^ 1 := by
   have h1 := xor_one_div_two ℓ
   have h2 := xor_one_mod_two ℓ
   by_cases hm : m % 2 = ℓ % 2
@@ -182,14 +122,14 @@ theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨ m = ℓ
 /-- The literal of a code: `2 i` is the `i`-th variable met, `2 i + 1` its negation. -/
 @[expose] def dec (vars : Array ℕ) (ℓ : ℕ) : Literal ℕ := (vars[ℓ / 2]!, ℓ % 2 == 0)
 
-theorem dec_xor (vars : Array ℕ) (ℓ : ℕ) :
+private theorem dec_xor (vars : Array ℕ) (ℓ : ℕ) :
     dec vars (ℓ ^^^ 1) = Std.Sat.Literal.negate (dec vars ℓ) := by
   simp only [dec, xor_one_div_two, Std.Sat.Literal.negate, xor_one_mod_two]
   congr 1
   rcases Nat.mod_two_eq_zero_or_one ℓ with h | h <;> simp [h, Nat.add_mod]
 
 /-- Decoding is injective on the codes of the variables met. -/
-theorem dec_inj {vars : Array ℕ} (hv : vars.toList.Nodup) {ℓ m : ℕ}
+private theorem dec_inj {vars : Array ℕ} (hv : vars.toList.Nodup) {ℓ m : ℕ}
     (hℓ : ℓ < 2 * vars.size) (hm : m < 2 * vars.size) (h : dec vars ℓ = dec vars m) : ℓ = m := by
   simp only [dec, Prod.mk.injEq] at h
   obtain ⟨h1, h2⟩ := h
@@ -208,7 +148,7 @@ theorem dec_inj {vars : Array ℕ} (hv : vars.toList.Nodup) {ℓ m : ℕ}
   (trail.toList.take k).map (dec vars)
 
 /-- Membership of a decoded literal in a decoded trail is membership of the code. -/
-theorem dec_mem_tlits {vars trail : Array ℕ} (hv : vars.toList.Nodup)
+private theorem dec_mem_tlits {vars trail : Array ℕ} (hv : vars.toList.Nodup)
     (ht : ∀ m ∈ trail, m < 2 * vars.size) {ℓ : ℕ} (hℓ : ℓ < 2 * vars.size) (k : ℕ) :
     dec vars ℓ ∈ tlits vars trail k ↔ ℓ ∈ trail.toList.take k := by
   simp only [tlits, List.mem_map]
@@ -252,7 +192,7 @@ theorem take_succ {a : Array ℕ} {i : ℕ} (hi : i < a.size) :
     a.toList.take (i + 1) = a.toList.take i ++ [a[i]] := by
   simp [List.take_add_one, hi]
 
-theorem tlits_succ {vars trail : Array ℕ} {i : ℕ} (hi : i < trail.size) :
+private theorem tlits_succ {vars trail : Array ℕ} {i : ℕ} (hi : i < trail.size) :
     tlits vars trail (i + 1) = tlits vars trail i ++ [dec vars trail[i]] := by
   simp [tlits, take_succ hi]
 
@@ -359,12 +299,15 @@ theorem wsum_append {os : Array ℕ} {A : List ℕ} {B : List (ℕ × ℕ)}
   (List.range r.size).map fun k => (coeffs[r.start + k]!, lits[r.start + k]!)
 
 /-- The codes at positions `[p, p + k)`. -/
-@[expose] def seg (L : Array ℕ) (p k : ℕ) : List ℕ :=
+def seg (L : Array ℕ) (p k : ℕ) : List ℕ :=
   (List.range k).map fun t => L[p + t]!
 
 theorem seg_succ (L : Array ℕ) (p k : ℕ) :
     seg L p (k + 1) = seg L p k ++ [L[p + k]!] := by
   simp [seg, List.range_succ]
+
+theorem mem_seg {L : Array ℕ} {p k t : ℕ} (ht : t < k) : L[p + t]! ∈ seg L p k :=
+  List.mem_map.2 ⟨t, List.mem_range.2 ht, rfl⟩
 
 /-- The literal codes the engine stores for the record `r`. -/
 abbrev scodes (lits : Array ℕ) (r : CRec) : List ℕ := seg lits r.start r.size
@@ -390,9 +333,14 @@ theorem reg_of_clause {r : CRec} (h : r.clause = true) : reg r = false := by
   simp [reg, h]
 
 /-- A recorded conflict `cf` names a live constraint with negative slack on the full trail. -/
-@[expose] def ConflOk (vars : Array ℕ) (G : ℕ → Option PBConstr) (trail : Array ℕ)
+def ConflOk (vars : Array ℕ) (G : ℕ → Option PBConstr) (trail : Array ℕ)
     (cf : Option ℕ) : Prop :=
   ∀ k, cf = some k → ∃ pc, G k = some pc ∧ VeriPB.slack (tlits vars trail trail.size) pc < 0
+
+theorem conflOk_iff {vars : Array ℕ} {G : ℕ → Option PBConstr} {trail : Array ℕ}
+    {cf : Option ℕ} : ConflOk vars G trail cf ↔
+      ∀ k, cf = some k → ∃ pc, G k = some pc ∧
+        VeriPB.slack (tlits vars trail trail.size) pc < 0 := by rfl
 
 theorem ConflOk.none {vars : Array ℕ} {G : ℕ → Option PBConstr} {trail : Array ℕ} :
     ConflOk vars G trail none := fun _ h => by cases h
@@ -408,9 +356,14 @@ theorem ConflOk.some {vars : Array ℕ} {G : ℕ → Option PBConstr} {trail : A
 abbrev hotAsg (h : Hot) : Asg := ⟨h.value, h.reason, h.tpos, h.trail⟩
 
 /-- Every occurrence list is either unchanged or compacted by dropping dead constraints. -/
-@[expose] def OccFiltered (alive : ByteArray) (occ occ' : Array (Array ℕ)) : Prop :=
+def OccFiltered (alive : ByteArray) (occ occ' : Array (Array ℕ)) : Prop :=
   ∀ ℓ : ℕ, occ'[ℓ]! = occ[ℓ]! ∨
     occ'[ℓ]!.toList = flatL ((pairsL occ[ℓ]!.toList).filter fun p => alive.get! p.1 != 0)
+
+theorem occFiltered_iff {alive : ByteArray} {occ occ' : Array (Array ℕ)} :
+    OccFiltered alive occ occ' ↔ ∀ ℓ : ℕ, occ'[ℓ]! = occ[ℓ]! ∨
+      occ'[ℓ]!.toList = flatL ((pairsL occ[ℓ]!.toList).filter fun p => alive.get! p.1 != 0) := by
+  rfl
 
 theorem OccFiltered.refl (alive : ByteArray) (occ : Array (Array ℕ)) :
     OccFiltered alive occ occ := fun _ => Or.inl rfl
@@ -462,13 +415,22 @@ theorem not_both {n : ℕ} {a : Asg} (h : AsgOk n a) {m : ℕ} (hm : m ∈ a.tra
   exact xor_one_ne m this.symm
 
 /-- Every trail entry from `m` on is forced, on the entries before it, by its reason. -/
-@[expose] def ChainFrom (vars : Array ℕ) (G : ℕ → Option PBConstr) (m : ℕ) (a : Asg) : Prop :=
+def ChainFrom (vars : Array ℕ) (G : ℕ → Option PBConstr) (m : ℕ) (a : Asg) : Prop :=
   ∀ k (hk : k < a.trail.size), m ≤ k → ∃ pc, G a.reason[a.trail[k] / 2]! = some pc ∧
     Forces (tlits vars a.trail k) pc (dec vars a.trail[k])
 
+theorem chainFrom_iff {vars : Array ℕ} {G : ℕ → Option PBConstr} {m : ℕ} {a : Asg} :
+    ChainFrom vars G m a ↔ ∀ k (hk : k < a.trail.size), m ≤ k →
+      ∃ pc, G a.reason[a.trail[k] / 2]! = some pc ∧
+        Forces (tlits vars a.trail k) pc (dec vars a.trail[k]) := by rfl
+
 /-- `a'` extends the trail of `a`, keeping the reasons of its entries. -/
-@[expose] def AsgExt (a a' : Asg) : Prop :=
+def AsgExt (a a' : Asg) : Prop :=
   a.trail.toList <+: a'.trail.toList ∧ ∀ ℓ ∈ a.trail, a'.reason[ℓ / 2]! = a.reason[ℓ / 2]!
+
+theorem asgExt_iff {a a' : Asg} : AsgExt a a' ↔
+    a.trail.toList <+: a'.trail.toList ∧ ∀ ℓ ∈ a.trail, a'.reason[ℓ / 2]! = a.reason[ℓ / 2]! := by
+  rfl
 
 /-- The structural invariant of the engine, relative to the constraints `G` of its live engine
 indices. -/
@@ -504,14 +466,22 @@ structure InvCore (s : EState) (G : ℕ → Option PBConstr) : Prop where
 
 /-- The slack counter of every live constraint propagating through it is its slack on the
 processed part of the trail. -/
-@[expose] def SlackOk (s : EState) (G : ℕ → Option PBConstr) : Prop :=
+def SlackOk (s : EState) (G : ℕ → Option PBConstr) : Prop :=
   ∀ c pc, G c = some pc → reg s.cons[c]! = true →
     s.slack[c]! = VeriPB.slack (tlits s.vars s.asg.trail s.qhead) pc
 
+theorem slackOk_iff {s : EState} {G : ℕ → Option PBConstr} :
+    SlackOk s G ↔ ∀ c pc, G c = some pc → reg s.cons[c]! = true →
+      s.slack[c]! = VeriPB.slack (tlits s.vars s.asg.trail s.qhead) pc := by rfl
+
 /-- The slack counters are right, except perhaps that of the record `i`. -/
-@[expose] def SlackOkBut (s : EState) (G : ℕ → Option PBConstr) (i : ℕ) : Prop :=
+def SlackOkBut (s : EState) (G : ℕ → Option PBConstr) (i : ℕ) : Prop :=
   ∀ c pc, G c = some pc → reg s.cons[c]! = true → c ≠ i →
     s.slack[c]! = VeriPB.slack (tlits s.vars s.asg.trail s.qhead) pc
+
+theorem slackOkBut_iff {s : EState} {G : ℕ → Option PBConstr} {i : ℕ} :
+    SlackOkBut s G i ↔ ∀ c pc, G c = some pc → reg s.cons[c]! = true → c ≠ i →
+      s.slack[c]! = VeriPB.slack (tlits s.vars s.asg.trail s.qhead) pc := by rfl
 
 /-- A record `i` that does not propagate through its slack counter needs no right counter. -/
 theorem SlackOkBut.of_not_reg {s : EState} {G : ℕ → Option PBConstr} {i : ℕ}
@@ -574,7 +544,7 @@ theorem Inv.of_dirty {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G
 /-! ### Slack through the stored terms -/
 
 /-- Dropping the terms with a zero coefficient changes no sum of coefficients. -/
-theorem sum_posTerms (ts : List (ℕ × Literal ℕ)) (p : ℕ × Literal ℕ → Bool) :
+private theorem sum_posTerms (ts : List (ℕ × Literal ℕ)) (p : ℕ × Literal ℕ → Bool) :
     ((ts.filter p).map (·.1)).sum = (((ts.filter (0 < ·.1)).filter p).map (·.1)).sum := by
   induction ts with
   | nil => rfl
@@ -641,7 +611,7 @@ theorem ext_tlits {vars : Array ℕ} {a b : Asg} (h : AsgExt a b) {k : ℕ}
   rw [← ht, List.take_append_of_le_length (by simpa using hk)]
 
 /-- The trail positions of an assignment hold distinct variables. -/
-theorem idx_unique {N : ℕ} {a : Asg} (h : AsgOk N a) {j k : ℕ}
+private theorem idx_unique {N : ℕ} {a : Asg} (h : AsgOk N a) {j k : ℕ}
     (hj : j < a.trail.size) (hk : k < a.trail.size) (he : a.trail[j] / 2 = a.trail[k] / 2) :
     j = k :=
   (List.Nodup.getElem_inj_iff h.nodup (hi := by simpa using hj) (hj := by simpa using hk)).1
@@ -659,7 +629,7 @@ theorem var_notin {N : ℕ} {a : Asg} (h : AsgOk N a) {i : ℕ} (hi : i < a.trai
 
 /-- A code is on the first `q` entries of the trail exactly when its recorded position is
 below `q`. -/
-theorem mem_take_iff {N : ℕ} {a : Asg} (h : AsgOk N a) {m : ℕ} (hm : m ∈ a.trail)
+private theorem mem_take_iff {N : ℕ} {a : Asg} (h : AsgOk N a) {m : ℕ} (hm : m ∈ a.trail)
     (q : ℕ) : m ∈ a.trail.toList.take q ↔ a.tpos[m / 2]! < q := by
   obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 hm
   rw [h.tpos_eq k hk, List.mem_take_iff_getElem]
@@ -712,7 +682,7 @@ theorem ChainFrom.ext {vars : Array ℕ} {G : ℕ → Option PBConstr} {m : ℕ}
 theorem ChainFrom.of_size (vars : Array ℕ) (G : ℕ → Option PBConstr) (a : Asg) :
     ChainFrom vars G a.trail.size a := fun _ hk hm => absurd hk (by omega)
 
-theorem ChainFrom.vars_ext {vars vars' : Array ℕ} {G : ℕ → Option PBConstr} {m : ℕ}
+private theorem ChainFrom.vars_ext {vars vars' : Array ℕ} {G : ℕ → Option PBConstr} {m : ℕ}
     {a : Asg} (hc : ChainFrom vars G m a) (h : vars.toList <+: vars'.toList)
     (ht : ∀ ℓ ∈ a.trail, ℓ < 2 * vars.size) : ChainFrom vars' G m a := fun k hk hm => by
   obtain ⟨pc, hpc, hF⟩ := hc k hk hm
@@ -720,7 +690,7 @@ theorem ChainFrom.vars_ext {vars vars' : Array ℕ} {G : ℕ → Option PBConstr
     rw [tlits_ext h ht, dec_ext h (ht _ (by simp))]
     exact hF⟩
 
-theorem ChainFrom.mono {vars : Array ℕ} {G G' : ℕ → Option PBConstr} {m : ℕ} {a : Asg}
+private theorem ChainFrom.mono {vars : Array ℕ} {G G' : ℕ → Option PBConstr} {m : ℕ} {a : Asg}
     (hc : ChainFrom vars G m a) (hG : ∀ c pc, G c = some pc → G' c = some pc) :
     ChainFrom vars G' m a := fun k hk hm => by
   obtain ⟨pc, hpc, hF⟩ := hc k hk hm
@@ -805,7 +775,7 @@ theorem AsgOk.not_mem_of_zero {vars : Array ℕ} {a : Asg} (h : AsgOk vars.size 
   exact fun hm => (zero h hℓ h0).2 (Array.mem_def.2 (List.mem_of_mem_take hm))
 
 /-- The variable of an unassigned code is not on the trail. -/
-theorem var_ne {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ : ℕ} (hℓ : ℓ < 2 * n)
+private theorem var_ne {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ : ℕ} (hℓ : ℓ < 2 * n)
     (h0 : a.value.get! ℓ = 0) {m : ℕ} (hm : m ∈ a.trail) : m / 2 ≠ ℓ / 2 := fun he => by
   obtain ⟨h1, h2⟩ := zero h hℓ h0
   rcases code_eq_or_xor he.symm with rfl | rfl
@@ -869,7 +839,7 @@ theorem AsgOk.assign {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ r : ℕ} (hℓ : �
     rw [getElem!_set!]
     simp [show ℓ / 2 ≠ m / 2 from fun e => hne _ hm e.symm]
 
-theorem AsgOk.assign_chain {vars : Array ℕ} {G : ℕ → Option PBConstr} {a : Asg}
+private theorem AsgOk.assign_chain {vars : Array ℕ} {G : ℕ → Option PBConstr} {a : Asg}
     (h : AsgOk vars.size a) {ℓ r : ℕ} (hℓ : ℓ < 2 * vars.size) (h0 : a.value.get! ℓ = 0)
     {pc : PBConstr} (hG : G r = some pc)
     (hF : Forces (tlits vars a.trail a.trail.size) pc (dec vars ℓ)) :
@@ -911,7 +881,7 @@ theorem AsgProgress.assign {vars : Array ℕ} {G : ℕ → Option PBConstr} {a :
 
 /-! ### Propagation primitives and term-slice lemmas -/
 
-theorem mem_stored_of_range {lits coeffs : Array ℕ} {r : CRec} {k : ℕ} (h1 : r.start ≤ k)
+private theorem mem_stored_of_range {lits coeffs : Array ℕ} {r : CRec} {k : ℕ} (h1 : r.start ≤ k)
     (h2 : k < r.start + r.size) :
     (coeffs[k]!, lits[k]!) ∈ stored lits coeffs r ∧ lits[k]! ∈ scodes lits r := by
   have e : r.start + (k - r.start) = k := by omega
@@ -921,7 +891,7 @@ theorem mem_stored_of_range {lits coeffs : Array ℕ} {r : CRec} {k : ℕ} (h1 :
   exact ⟨hmem, mem_scodes hmem⟩
 
 /-- A stored term of a constraint propagating through its slack is a term of the constraint. -/
-theorem term_mem {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr}
+private theorem term_mem {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr}
     (hrep : Rep vars lits coeffs r pc) (hcl : r.clause = false) {k : ℕ} (h1 : r.start ≤ k)
     (h2 : k < r.start + r.size) :
     (coeffs[k]!, dec vars lits[k]!) ∈ pc.terms ∧ lits[k]! < 2 * vars.size := by
@@ -942,13 +912,13 @@ theorem tlits_sub {vars t : Array ℕ} {k k' : ℕ} (h : k ≤ k') {l : Literal 
   exact List.mem_of_mem_take hm
 
 /-- The literals of a trail are among those of an extension. -/
-theorem tlits_ext_sub {vars : Array ℕ} {a b : Asg} (h : AsgExt a b) {l : Literal ℕ}
+private theorem tlits_ext_sub {vars : Array ℕ} {a b : Asg} (h : AsgExt a b) {l : Literal ℕ}
     (hl : l ∈ tlits vars a.trail a.trail.size) : l ∈ tlits vars b.trail b.trail.size := by
   rw [← ext_tlits h (le_refl _)] at hl
   exact tlits_sub h.size_le hl
 
 /-- The slack falls along an extension. -/
-theorem slack_ext {vars : Array ℕ} {a b : Asg} (h : AsgExt a b) (pc : PBConstr) :
+private theorem slack_ext {vars : Array ℕ} {a b : Asg} (h : AsgExt a b) (pc : PBConstr) :
     VeriPB.slack (tlits vars b.trail b.trail.size) pc ≤
       VeriPB.slack (tlits vars a.trail a.trail.size) pc :=
   slack_anti (fun _ hl => tlits_ext_sub h hl) pc
@@ -978,7 +948,8 @@ private theorem propagatePB_go {vars : Array ℕ} {G : ℕ → Option PBConstr} 
           a.assign lits[k]! c else a) := by
         by_cases hz : a.value.get! lits[k]! = 0
         · simp only [litVal, hz, beq_self_eq_true, ↓reduceIte]
-          exact AsgProgress.assign ha hlt hz hG ⟨ha.not_mem_of_zero hv hlt hz, _, hmem, by omega⟩
+          exact AsgProgress.assign ha hlt hz hG
+            (forces_iff.2 ⟨ha.not_mem_of_zero hv hlt hz, _, hmem, by omega⟩)
         · simp only [litVal, beq_iff_eq, hz, ↓reduceIte]
           exact AsgProgress.refl ha
       exact h1.trans (propagatePB_go hv hrep hcl hG n (k + 1) _ (by omega) (by omega) h1.ok
@@ -994,7 +965,7 @@ theorem propagatePB_spec {vars : Array ℕ} {G : ℕ → Option PBConstr} {cons 
   propagatePB_go hv hrep hcl hG _ _ a rfl le_rfl ha hsl
 
 /-- The coefficients of a constraint on a literal are those its stored terms put on the code. -/
-theorem sum_lit {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr}
+private theorem sum_lit {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr}
     (hrep : Rep vars lits coeffs r pc) (hcl : r.clause = false) (hv : vars.toList.Nodup)
     {ℓ : ℕ} (hℓ : ℓ < 2 * vars.size) :
     ((pc.terms.filter (·.2 == dec vars ℓ)).map (·.1)).sum =
@@ -1030,7 +1001,7 @@ theorem slack_succ {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr} {a 
   rw [getElem!_pos a.trail q hq, ← dec_xor]
   exact sum_lit hrep hcl hv (xor_one_lt.2 htq)
 
-theorem perm_swap_map (g : ℕ → ℕ) {n x y : ℕ} (hx : x < n) (hy : y < n) :
+private theorem perm_swap_map (g : ℕ → ℕ) {n x y : ℕ} (hx : x < n) (hy : y < n) :
     ((List.range n).map fun k => g (if k = x then y else if k = y then x else k)).Perm
       ((List.range n).map g) := by
   have hτ : ((List.range n).map fun k => if k = x then y else if k = y then x else k).Perm
@@ -1075,7 +1046,7 @@ theorem seg_swap {lits : Array ℕ} {p n x y : ℕ} (hx : x < n) (hy : y < n)
   exact perm_swap_map (fun k => lits[p + k]!) hx hy
 
 /-- A swap inside the range of a record permutes its codes. -/
-theorem scodes_swap {lits : Array ℕ} {r : CRec} {x y : ℕ} (hx : x < r.size)
+private theorem scodes_swap {lits : Array ℕ} {r : CRec} {x y : ℕ} (hx : x < r.size)
     (hy : y < r.size) (hr : r.start + r.size ≤ lits.size) :
     (scodes (lits.swapIfInBounds (r.start + x) (r.start + y)) r).Perm (scodes lits r) :=
   seg_swap hx hy hr
@@ -1142,7 +1113,7 @@ theorem range_end {cons : Array CRec} {cpos : Array ℕ} {n : ℕ}
 
 /-- On a well-formed assignment, the full trail falsifies a code's term exactly when the code is
 false. -/
-theorem falsified_iff {vars : Array ℕ} {a : Asg} (hv : vars.toList.Nodup)
+private theorem falsified_iff {vars : Array ℕ} {a : Asg} (hv : vars.toList.Nodup)
     (ha : AsgOk vars.size a) {ℓ : ℕ} (hℓ : ℓ < 2 * vars.size) (x : ℕ) :
     falsified (tlits vars a.trail a.trail.size) (x, dec vars ℓ) = decide (a.value.get! ℓ = 2) := by
   rw [falsified_dec hv ha.trail_lt hℓ, ha.value_eq ℓ hℓ]
@@ -1155,7 +1126,7 @@ theorem falsified_iff {vars : Array ℕ} {a : Asg} (hv : vars.toList.Nodup)
   · by_cases h2 : ℓ ^^^ 1 ∈ a.trail <;> simp [h1, h2]
 
 /-- The unfalsified terms of a represented constraint are those of its non-false codes. -/
-theorem filter_perm_value {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr} {a : Asg}
+private theorem filter_perm_value {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr} {a : Asg}
     (hv : vars.toList.Nodup) (ha : AsgOk vars.size a) (hrep : Rep vars lits coeffs r pc) :
     (((posTerms pc).filter fun t => !falsified (tlits vars a.trail a.trail.size) t).map (·.2)).Perm
       (((scodes lits r).filter fun ℓ => a.value.get! ℓ != 2).map (dec vars)) := by
@@ -1309,7 +1280,7 @@ theorem count_modify (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
 
 /-- Pushing `c0` on the watch lists of two literals adds, for `c0`, the occurrences of the
 literal among the two. -/
-theorem count_modify₂ (watches : Array (Array ℕ)) {w0 w1 : ℕ} (c0 c ℓ : ℕ)
+private theorem count_modify₂ (watches : Array (Array ℕ)) {w0 w1 : ℕ} (c0 c ℓ : ℕ)
     (h0 : w0 < watches.size) (h1 : w1 < watches.size) :
     ((watches.modify w0 (·.push c0)).modify w1 (·.push c0))[ℓ]!.count c =
       watches[ℓ]!.count c + if c = c0 then [w0, w1].count ℓ else 0 := by
@@ -1320,19 +1291,6 @@ theorem count_modify₂ (watches : Array (Array ℕ)) {w0 w1 : ℕ} (c0 c ℓ : 
     simp only [h0, h1, and_true, ↓reduceIte]
     split_ifs <;> omega
   · simp [hc, Ne.symm hc]
-
-theorem mem_modify {watches : Array (Array ℕ)} {g c0 c ℓ : ℕ}
-    (h : c ∈ (watches.modify g (·.push c0))[ℓ]!) : c ∈ watches[ℓ]! ∨ c = c0 := by
-  have := count_modify watches g c0 c ℓ
-  have hpos : 0 < (watches.modify g (·.push c0))[ℓ]!.count c := Array.count_pos_iff.2 h
-  by_cases h2 : ℓ = g ∧ g < watches.size ∧ c0 = c
-  · exact Or.inr h2.2.2.symm
-  · simp only [h2, ↓reduceIte, Nat.add_zero] at this
-    exact Or.inl (Array.count_pos_iff.1 (this ▸ hpos))
-
-theorem modify_ne {watches : Array (Array ℕ)} {g ℓ : ℕ} (h : ℓ ≠ g) (c0 : ℕ) :
-    (watches.modify g (·.push c0))[ℓ]! = watches[ℓ]! := by
-  simp only [getElem!_eq, Array.getElem?_modify, Ne.symm h, ↓reduceIte]
 
 /-- The postcondition shared by `propLoop`, `propagate`, `checkFresh`, and `propagateFresh`. -/
 structure PropOut (s : EState) (G : ℕ → Option PBConstr) (r : EState × Option ℕ) :
@@ -1413,7 +1371,7 @@ theorem InvCore.watch_new {s : EState} {G : ℕ → Option PBConstr} {i : ℕ} {
         exact h.watch_count c pc' hc hcl' ℓ }
 
 /-- One step of `markRootReasons`. -/
-@[expose] def mark (b : EState) (a : ℕ) : EState :=
+private def mark (b : EState) (a : ℕ) : EState :=
   { b with rootReason := b.rootReason.set! b.asg.reason[b.asg.trail[a]! / 2]! 1 }
 
 theorem markRootReasons_spec (s : EState) (n : ℕ) :
@@ -1492,7 +1450,7 @@ theorem Inv.of_mark {s : EState} {G : ℕ → Option PBConstr} {n : ℕ} (h : In
   | .yield b => b
 
 /-- An invariant of the steps of a `for` loop over a list holds after it. -/
-theorem forIn_list_inv {α β : Type} (P : β → Prop) (f : α → β → Id (ForInStep β)) :
+private theorem forIn_list_inv {α β : Type} (P : β → Prop) (f : α → β → Id (ForInStep β)) :
     ∀ (xs : List α) (init : β), (∀ a ∈ xs, ∀ b, P b → P (stepVal (f a b).run)) → P init →
       P (forIn xs init f).run
   | [], _, _, h0 => by simpa using h0
@@ -1513,14 +1471,6 @@ theorem bind_forIn_list_inv {α β γ : Type} (P : β → Prop) (Q : γ → Prop
     (hf : ∀ a ∈ xs, ∀ b, P b → P (stepVal (f a b).run)) (hg : ∀ b, P b → Q (g b).run) :
     Q (forIn xs init f >>= g).run :=
   hg _ (forIn_list_inv P f xs init hf h0)
-
-/-- An invariant of a `for` loop over an array, followed by a continuation. -/
-theorem bind_forIn_inv {α β γ : Type} (P : β → Prop) (Q : γ → Prop) {xs : Array α}
-    {init : β} {f : α → β → Id (ForInStep β)} {g : β → Id γ} (h0 : P init)
-    (hf : ∀ a ∈ xs, ∀ b, P b → P (stepVal (f a b).run)) (hg : ∀ b, P b → Q (g b).run) :
-    Q (forIn xs init f >>= g).run := by
-  rw [← Array.forIn_toList]
-  exact bind_forIn_list_inv P Q h0 (fun a ha => hf a (by simpa using ha)) hg
 
 end Cslib.Logic.PL.VeriPB.Elab.Sound
 

@@ -195,7 +195,7 @@ theorem lookup_cons (n m : ℕ) (c : PBConstr) (l : List (ℕ × PBConstr)) :
     lookup ((m, c) :: l) n = if m = n then some c else lookup l n := by
   by_cases h : m = n <;> simp [lookup, h]
 
-theorem lookup_cons_self (m : ℕ) (c : PBConstr) (l : List (ℕ × PBConstr)) :
+theorem lookup_cons_self {m : ℕ} {c : PBConstr} {l : List (ℕ × PBConstr)} :
     lookup ((m, c) :: l) m = some c := by
   simp [lookup_cons]
 

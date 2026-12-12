@@ -36,12 +36,12 @@ variable (I : Inst)
 
 /-! ### Nodes -/
 
-theorem dimS_le {i : ℕ} {st : St} (h : st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot I.cp i) (d : ℕ) :
+private theorem dimS_le {i : ℕ} {st : St} (h : st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot I.cp i) (d : ℕ) :
     dimS st d ≤ I.tot (I.dimA d) i := by
   simp only [dimS, dimA]
   split_ifs <;> simp [h.1, h.2]
 
-theorem sat_cD {i : ℕ} {st : St} (h : st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot I.cp i) (d : ℕ) :
+private theorem sat_cD {i : ℕ} {st : St} (h : st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot I.cp i) (d : ℕ) :
     ∃ σ, (I.cD i st d).Holds σ := by
   refine ⟨fun _ => dimPol d, ?_⟩
   rw [cD, holds_dimC', part_const]
@@ -50,7 +50,7 @@ theorem sat_cD {i : ℕ} {st : St} (h : st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot
   · exact this
   · exact Nat.sub_le _ _
 
-theorem vars_cD {i : ℕ} {st : St} {d x : ℕ} (h : x ∈ (I.cD i st d).vars) : x < I.off i :=
+private theorem vars_cD {i : ℕ} {st : St} {d x : ℕ} (h : x ∈ (I.cD i st d).vars) : x < I.off i :=
   I.vars_dimC h
 
 /-- **The facts about a node** of layer `i` in the database `db`, its variables below `V`. -/
@@ -72,11 +72,11 @@ structure NodeOk (i : ℕ) (db : List (ℕ × PBConstr)) (V : ℕ) (u : Node) : 
 
 theorem NodeOk.mono {i : ℕ} {db db' : List (ℕ × PBConstr)} {V V' : ℕ} {u : Node}
     (h : I.NodeOk i db V u) (hs : Sub db db') (hV : V ≤ V') : I.NodeOk i db' V' u :=
-  ⟨h.bnd, h.nv, Nat.lt_of_lt_of_le h.lt hV, fun d hd => hs _ _ (h.fw d hd),
-    fun d hd => hs _ _ (h.bw d hd), hs _ _ h.sf, hs _ _ h.sb⟩
+  ⟨h.bnd, h.nv, Nat.lt_of_lt_of_le h.lt hV, fun d hd => hs.apply (h.fw d hd),
+    fun d hd => hs.apply (h.bw d hd), hs.apply h.sf, hs.apply h.sb⟩
 
 /-- **Creating a layer runs**, and gives nodes with their facts. -/
-theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e : ProofLog)
+private theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e : ProofLog)
     (db : List (ℕ × PBConstr)), I.Run e db →
     (∀ st ∈ sts, st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot I.cp i) →
     ∃ db', I.Run (I.mkLayer i e sts).1 db' ∧ Sub db db' ∧
@@ -87,7 +87,7 @@ theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e : Proof
       by simp [mkLayer]⟩
   | st :: sts, e, db, h, hst => by
     have hb := hst st List.mem_cons_self
-    have hn := h.1.base_le
+    have hn := h.base.base_le
     have hoff := I.off_le_wBase hi
     have hW := I.wBase_le_M
     have hcv : ∀ d, ∀ k, ∀ v ∈ (I.cD i st d).vars, v < e.var + k := fun d k v hv => by
@@ -127,19 +127,19 @@ theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e : Proof
               some (impl [(e.var + d, false)] (I.cD i st d).negate).normalize := by
           intro d hd
           rcases (by omega : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3) with rfl | rfl | rfl | rfl
-          · exact ⟨hsall _ _ f₁, hsall _ _ b₁⟩
-          · exact ⟨(s₃.trans (s₄.trans (s₅.trans hs))) _ _ (by simpa [Nat.add_assoc] using f₂),
-              (s₃.trans (s₄.trans (s₅.trans hs))) _ _ (by simpa [Nat.add_assoc] using b₂)⟩
-          · exact ⟨(s₄.trans (s₅.trans hs)) _ _ (by simpa [Nat.add_assoc] using f₃),
-              (s₄.trans (s₅.trans hs)) _ _ (by simpa [Nat.add_assoc] using b₃)⟩
-          · exact ⟨(s₅.trans hs) _ _ (by simpa [Nat.add_assoc] using f₄),
-              (s₅.trans hs) _ _ (by simpa [Nat.add_assoc] using b₄)⟩
+          · exact ⟨hsall.apply f₁, hsall.apply b₁⟩
+          · exact ⟨(s₃.trans (s₄.trans (s₅.trans hs))).apply (by simpa [Nat.add_assoc] using f₂),
+              (s₃.trans (s₄.trans (s₅.trans hs))).apply (by simpa [Nat.add_assoc] using b₂)⟩
+          · exact ⟨(s₄.trans (s₅.trans hs)).apply (by simpa [Nat.add_assoc] using f₃),
+              (s₄.trans (s₅.trans hs)).apply (by simpa [Nat.add_assoc] using b₃)⟩
+          · exact ⟨(s₅.trans hs).apply (by simpa [Nat.add_assoc] using f₄),
+              (s₅.trans hs).apply (by simpa [Nat.add_assoc] using b₄)⟩
         refine ⟨hb, hn, Nat.lt_of_lt_of_le (show e.var + 4 < e.var + 5 by omega) hv',
           fun d hd => (hfb d hd).1, fun d hd => (hfb d hd).2, ?_, ?_⟩
         · simp only [Node.fwd, Node.S]
-          exact hs _ _ (by simpa [mkNode, Nat.add_assoc] using f₅)
+          exact hs.apply (by simpa [mkNode, Nat.add_assoc] using f₅)
         · simp only [Node.bwd, Node.S]
-          exact hs _ _ (by simpa [mkNode, Nat.add_assoc] using b₅)
+          exact hs.apply (by simpa [mkNode, Nat.add_assoc] using b₅)
       · exact hok u hu
     · simp only [mkLayer]
       exact le_trans (by simp [ProofLog.push]) hv
@@ -148,14 +148,16 @@ theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e : Proof
 
 /-! ### Transitions -/
 
-theorem dimA_le_rowTot {i k : ℕ} (hk : k < I.len i) (a : ℕ → ℕ → ℕ) : a i k ≤ I.rowTot a i := by
-  rw [rowTot]
+private theorem dimA_le_rowTot {i k : ℕ} (hk : k < I.len i) (a : ℕ → ℕ → ℕ) :
+    a i k ≤ I.rowTot a i := by
+  rw [rowTot_def]
   exact List.le_sum_of_mem (List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩)
 
 /-- **A partial state follows the transition**: if `u` of layer `i` is in its partial state `d` and
 the assignment picks the position `k` of item `i`, the sum of the two halves puts the successor
 `t` in its partial state `d`. -/
-theorem dim_trans {i k d : ℕ} (hi : i < I.n) (hd : d < 4) {u t : Node} {db : List (ℕ × PBConstr)}
+private theorem dim_trans {i k d : ℕ} (hi : i < I.n) (hd : d < 4) {u t : Node}
+    {db : List (ℕ × PBConstr)}
     {V : ℕ} (hu : I.NodeOk i db V u) (ht : I.NodeOk (i + 1) db V t)
     (hst : t.st = I.succ i u.st k) {σ : ℕ → Bool} (hp : I.Picks σ i k)
     (hA : ((impl [(u.z d, true)] (I.cD i u.st d)).normalize.add
@@ -168,7 +170,7 @@ theorem dim_trans {i k d : ℕ} (hi : i < I.n) (hd : d < 4) {u t : Node} {db : L
   have htn := ht.nv
   have hub := I.dimS_le hu.bnd d
   have htb := I.dimS_le ht.bnd d
-  have hrow := I.dimA_le_rowTot hp.1 (I.dimA d)
+  have hrow := I.dimA_le_rowTot (I.picks_iff.1 hp).1 (I.dimA d)
   have htot := I.tot_succ (I.dimA d) hi
   have hsd : dimS t.st d = dimS u.st d + I.dimA d i k := by
     rw [hst]
@@ -195,17 +197,17 @@ theorem dim_trans {i k d : ℕ} (hi : i < I.n) (hd : d < 4) {u t : Node} {db : L
     exact trans_gen huz htz hδ (by omega) htb hA hz
 
 /-- The literals that make the other positions of item `i` false. -/
-@[expose] def othersFalse (i k : ℕ) : List (Literal ℕ) :=
+private def othersFalse (i k : ℕ) : List (Literal ℕ) :=
   ((List.range (I.len i)).filter (· != k)).map fun k' => (I.var i k', false)
 
-theorem picks_of {σ : ℕ → Bool} {i k : ℕ} (hk : k < I.len i) (h1 : σ (I.var i k) = true)
+private theorem picks_of {σ : ℕ → Bool} {i k : ℕ} (hk : k < I.len i) (h1 : σ (I.var i k) = true)
     (h2 : Consistent σ (I.othersFalse i k)) : I.Picks σ i k :=
-  ⟨hk, h1, fun k' hk' hne => by
+  I.picks_iff.2 ⟨hk, h1, fun k' hk' hne => by
     have := h2 (I.var i k', false)
       (List.mem_map.2 ⟨k', by simp [hk', hne], rfl⟩)
     simpa using this⟩
 
-theorem consistent_othersFalse {σ : ℕ → Bool} {i k : ℕ} (hk : k < I.len i)
+private theorem consistent_othersFalse {σ : ℕ → Bool} {i k : ℕ} (hk : k < I.len i)
     (hamo : (amo (I.off i) (I.len i)).Holds σ) (h1 : σ (I.var i k) = true) :
     Consistent σ (I.othersFalse i k) := by
   intro l hl
@@ -235,7 +237,7 @@ theorem rupOk_node_fwd {db : List (ℕ × PBConstr)} {neg : PBConstr} {u : Node}
     simp [Consistent, this]) hrest
 
 /-- Close a RUP derivation by conflict against `z₀ ∧ z₁ ∧ z₂ ∧ z₃ ⇒ S`. -/
-theorem rupOk_node_bwd_conflict {db : List (ℕ × PBConstr)} {neg : PBConstr} {t : Node}
+private theorem rupOk_node_bwd_conflict {db : List (ℕ × PBConstr)} {neg : PBConstr} {t : Node}
     {hs : List Hint} {K : List (Literal ℕ)}
     (hsb : lookup db (t.bwd 4) = some (impl [(t.S, false)] (cS t.v).negate).normalize)
     (h0 : (t.z 0, true) ∈ K) (h1 : (t.z 1, true) ∈ K) (h2 : (t.z 2, true) ∈ K)
@@ -250,17 +252,17 @@ theorem rupOk_node_bwd_conflict {db : List (ℕ × PBConstr)} {neg : PBConstr} {
 
 /-- **A transition runs**: from a node `u` of layer `i` by the position `k` of item `i` to its
 successor `t`, the four additions and the RUP step derive `S_u ∧ [xᵢ = v] ⇒ S_t`. -/
-theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : ProofLog}
+private theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : ProofLog}
     {db : List (ℕ × PBConstr)} (h : I.Run e db) {u t : Node} (hu : I.NodeOk i db e.var u)
     (ht : I.NodeOk (i + 1) db e.var t) (hst : t.st = I.succ i u.st k) :
     ∃ db', I.Run (e.push (I.trSteps i k u t e) 5 0) db' ∧ Sub db db' ∧
       lookup db' (e.next + 4) = some (I.trClause i k u t).normalize := by
   obtain ⟨h₁, s₁⟩ := Run.add I h (hu.fw 0 (by omega)) (ht.bw 0 (by omega))
-  obtain ⟨h₂, s₂⟩ := Run.add I h₁ (s₁ _ _ (hu.fw 1 (by omega))) (s₁ _ _ (ht.bw 1 (by omega)))
-  obtain ⟨h₃, s₃⟩ := Run.add I h₂ (s₂ _ _ (s₁ _ _ (hu.fw 2 (by omega))))
-    (s₂ _ _ (s₁ _ _ (ht.bw 2 (by omega))))
-  obtain ⟨h₄, s₄⟩ := Run.add I h₃ (s₃ _ _ (s₂ _ _ (s₁ _ _ (hu.fw 3 (by omega)))))
-    (s₃ _ _ (s₂ _ _ (s₁ _ _ (ht.bw 3 (by omega)))))
+  obtain ⟨h₂, s₂⟩ := Run.add I h₁ (s₁.apply (hu.fw 1 (by omega))) (s₁.apply (ht.bw 1 (by omega)))
+  obtain ⟨h₃, s₃⟩ := Run.add I h₂ (s₂.apply (s₁.apply (hu.fw 2 (by omega))))
+    (s₂.apply (s₁.apply (ht.bw 2 (by omega))))
+  obtain ⟨h₄, s₄⟩ := Run.add I h₃ (s₃.apply (s₂.apply (s₁.apply (hu.fw 3 (by omega)))))
+    (s₃.apply (s₂.apply (s₁.apply (ht.bw 3 (by omega)))))
   simp only [ProofLog.push] at h₂ h₃ h₄ s₂ s₃ s₄
   set c := fun d => (impl [(u.z d, true)] (I.cD i u.st d)).normalize.add
     (impl [(t.z d, false)] (I.cD (i + 1) t.st d).negate).normalize with hc
@@ -277,12 +279,12 @@ theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : ProofLog
     refine rup_clause ?_
     simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate,
       Bool.not_false, Bool.not_true, List.append_nil]
-    refine Knapsack.Inst.RupOk.id_imp (L := I.othersFalse i k) (hsub _ _ hamo)
+    refine Knapsack.Inst.RupOk.id_imp (L := I.othersFalse i k) (hsub.apply hamo)
       (nodup_termVar_normalize _) ?_ ?_
     · intro σ hσ hc'
       rw [holds_normalize] at hc'
       exact I.consistent_othersFalse hk hc' (lit_of hσ (by simp))
-    refine rupOk_node_fwd (hsub _ _ hu.sf) (by simp) ?_
+    refine rupOk_node_fwd (hsub.apply hu.sf) (by simp) ?_
     set K₀ := [(u.z 0, true), (u.z 1, true), (u.z 2, true), (u.z 3, true)] ++
         (I.othersFalse i k ++ [(u.S, true), (I.var i k, true), (t.S, false)])
     have hpk : ∀ σ, Consistent σ K₀ → I.Picks σ i k :=
@@ -301,11 +303,11 @@ theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : ProofLog
           rcases (by omega : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3) with rfl | rfl | rfl | rfl <;>
             simp [K₀])
         simpa using I.dim_trans hi hd4 hu ht hst (hpk σ hσ) hcd hz)
-      (rupOk_node_bwd_conflict (hsub _ _ ht.sb) (by simp) (by simp) (by simp) (by simp)
+      (rupOk_node_bwd_conflict (hsub.apply ht.sb) (by simp) (by simp) (by simp) (by simp)
         (by simp [K₀]))
     simpa only [List.map_cons, List.map_nil, List.cons_append, List.nil_append, Nat.add_zero]
       using himps
-  have hM := h.1.base_le
+  have hM := h.base.base_le
   have hvar : I.var i k < I.M := by
     have := I.var_lt (i := I.n) hi hk
     have := I.wBase_le_M
@@ -325,7 +327,7 @@ theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : ProofLog
     simp [trSteps]
   · simp [show e.next + 1 + 1 + 1 + 1 = e.next + 4 by omega, lookup_cons]
 
-theorem tgt_spec {L : List Node} {st : St} (h : ∃ t ∈ L, t.st = st) :
+private theorem tgt_spec {L : List Node} {st : St} (h : ∃ t ∈ L, t.st = st) :
     tgt L st ∈ L ∧ (tgt L st).st = st := by
   obtain ⟨y, hy, hf, hst⟩ := List.find?_of_mem_map (List.mem_map.2 h)
   simpa [tgt, hf] using ⟨hy, hst⟩
@@ -334,12 +336,17 @@ theorem mem_livePos {D : Dom} {k : ℕ} : k ∈ livePos D ↔ k < D.length ∧ d
   simp [livePos]
 
 /-- The facts about a transition out of `u` into `L'`. -/
-@[expose] def TrOk (i : ℕ) (db : List (ℕ × PBConstr)) (L' : List Node) (u : Node) (x : Tr) :
+def TrOk (i : ℕ) (db : List (ℕ × PBConstr)) (L' : List Node) (u : Node) (x : Tr) :
     Prop :=
   x.tgt ∈ L' ∧ x.tgt.st = I.succ i u.st x.pos ∧ x.pos < I.len i ∧
     lookup db x.id = some (I.trClause i x.pos u x.tgt).normalize
 
-theorem trans1_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {u : Node}
+theorem trOk_iff {i : ℕ} {db : List (ℕ × PBConstr)} {L' : List Node} {u : Node} {x : Tr} :
+    I.TrOk i db L' u x ↔
+      x.tgt ∈ L' ∧ x.tgt.st = I.succ i u.st x.pos ∧ x.pos < I.len i ∧
+        lookup db x.id = some (I.trClause i x.pos u x.tgt).normalize := by rfl
+
+private theorem trans1_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {u : Node}
     (ks : List ℕ) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run e db)
     (hu : I.NodeOk i db e.var u) (hL' : ∀ t ∈ L', I.NodeOk (i + 1) db e.var t)
     (hks : ∀ k ∈ ks, k < I.len i ∧ ∃ t ∈ L', t.st = I.succ i u.st k) :
@@ -357,7 +364,7 @@ theorem trans1_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {u : Node}
     (OutOk := fun db _ x => I.TrOk i db L' u x)
     (fun _ => rfl) (fun _ _ _ => rfl)
     (fun s ⟨hu', hL'', hk⟩ => ⟨hu'.mono I s le_rfl, fun t ht => (hL'' t ht).mono I s le_rfl, hk⟩)
-    (fun s ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, s _ _ h4⟩)
+    (fun s ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, s.apply h4⟩)
     (fun {e' db' k} hr ⟨hu', hL'', hk, hcov⟩ => by
       obtain ⟨htm, hts⟩ := tgt_spec hcov
       obtain ⟨db₁, h₁, s₁, hl₁⟩ := I.trSteps_spec hi hk hr hu' (hL'' _ htm) hts
@@ -381,7 +388,7 @@ theorem OutOk.mono {i : ℕ} {db db' : List (ℕ × PBConstr)} {V V' : ℕ}
     I.OutOk i db' V' L' o :=
   ⟨h.u.mono I hs hV, h.pos, fun x hx => by
     obtain ⟨h1, h2, h3, h4⟩ := h.tr x hx
-    exact ⟨h1, h2, h3, hs _ _ h4⟩, hs _ _ h.succ⟩
+    exact ⟨h1, h2, h3, hs.apply h4⟩, hs.apply h.succ⟩
 
 theorem holds_trClause {σ : ℕ → Bool} {i k : ℕ} {u t : Node} :
     (I.trClause i k u t).normalize.Holds σ ↔
@@ -390,7 +397,7 @@ theorem holds_trClause {σ : ℕ → Bool} {i k : ℕ} {u t : Node} :
     or_and_right, exists_or, exists_eq_left, Literal.eval_mk, beq_iff_eq]
   cases σ u.S <;> cases σ (I.var i k) <;> cases σ t.S <;> decide
 
-theorem mem_negItem {i : ℕ} {l : Literal ℕ} :
+private theorem mem_negItem {i : ℕ} {l : Literal ℕ} :
     l ∈ I.negItem i ↔ ∃ k < I.len i, dlive (I.dom i) k = false ∧ l = (I.var i k, true) := by
   simp only [negItem, List.mem_filterMap, List.mem_range]
   constructor
@@ -403,7 +410,7 @@ theorem mem_negItem {i : ℕ} {l : Literal ℕ} :
     exact ⟨k, hk, by simp [hl]⟩
 
 /-- **A node's transitions run**, then `S_u ∧ D ⇒ ⋁ S_t` by RUP. -/
-theorem transOut_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {e : ProofLog}
+private theorem transOut_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {e : ProofLog}
     {db : List (ℕ × PBConstr)} (h : I.Run e db) {u : Node} (hu : I.NodeOk i db e.var u)
     (hL' : ∀ t ∈ L', I.NodeOk (i + 1) db e.var t)
     (hks : ∀ k ∈ livePos (I.dom i), ∃ t ∈ L', t.st = I.succ i u.st k) :
@@ -464,17 +471,17 @@ theorem transOut_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {e : ProofLog}
     · obtain ⟨k, hk, -, rfl⟩ := I.mem_negItem.1 hl
       have := I.var_lt (i := I.n) hi hk
       have := I.wBase_le_M
-      have := h.1.base_le
+      have := h.base.base_le
       simp only [wBase] at *
       omega
     · exact I.nodeSteps_vars (hL' _ (hall x hx).1))
   refine ⟨_, h₂, s₁.trans s₂, rfl, ⟨hu.mono I (s₁.trans s₂) hvo.ge, hmap, fun x hx => ?_, ?_⟩,
     hvo⟩
   · obtain ⟨h1, h2, h3, h4⟩ := hall x hx
-    exact ⟨h1, h2, h3, s₂ _ _ h4⟩
-  · exact lookup_cons_self _ _ _
+    exact ⟨h1, h2, h3, s₂.apply h4⟩
+  · exact lookup_cons_self
 
-theorem trans_spec {i : ℕ} (hi : i < I.n) {L' : List Node}
+private theorem trans_spec {i : ℕ} (hi : i < I.n) {L' : List Node}
     (L : List Node) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run e db)
     (hL : ∀ u ∈ L, I.NodeOk i db e.var u) (hL' : ∀ t ∈ L', I.NodeOk (i + 1) db e.var t)
     (hs : ∀ u ∈ L, ∀ k ∈ livePos (I.dom i), ∃ t ∈ L', t.st = I.succ i u.st k) :
@@ -519,7 +526,7 @@ theorem mem_nextL {i : ℕ} {L : List St} {t : St} :
   · rintro ⟨st, hst, k, hk, rfl⟩
     exact ⟨st, hst, k, hk, rfl⟩
 
-theorem le_tot_of_mem_lay : ∀ {i : ℕ} {st : St}, i ≤ I.n → st ∈ I.lay i →
+private theorem le_tot_of_mem_lay : ∀ {i : ℕ} {st : St}, i ≤ I.n → st ∈ I.lay i →
     st.1 ≤ I.tot I.cw i ∧ st.2 ≤ I.tot I.cp i
   | 0, st, _, h => by
     simp only [lay, List.mem_singleton] at h
@@ -557,7 +564,7 @@ theorem succ_false {i : ℕ} (hi : i < I.n) {o : Out} {σ : ℕ → Bool}
     simp [this] at hev
 
 /-- **The at-least-one constraint of the next layer runs.** -/
-theorem rup_alo {i : ℕ} (hi : i < I.n) {db : List (ℕ × PBConstr)} {V : ℕ}
+private theorem rup_alo {i : ℕ} (hi : i < I.n) {db : List (ℕ × PBConstr)} {V : ℕ}
     {L L' : List Node} {outs : List Out} {a : ℕ} (hmap : outs.map (·.u) = L)
     (houts : ∀ o ∈ outs, I.OutOk i db V L' o)
     (halo : lookup db a = some (I.aloClause L).normalize) :
@@ -591,7 +598,7 @@ theorem Chain.mono {db db' : List (ℕ × PBConstr)} {V V' : ℕ} (hs : Sub db d
 
 /-- **The forward pass runs**: from layer `i`, the layers `i + 1, …, n` with their transitions and
 at-least-one constraints. -/
-theorem fwd_spec : ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (a : ℕ)
+private theorem fwd_spec : ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (a : ℕ)
     (recs : List Layer) (db : List (ℕ × PBConstr)), i + k = I.n → I.Run e db →
     I.LayOk i db e.var ⟨i, L, [], a⟩ → I.Chain db e.var i L recs →
     recs.map (·.i) = (List.range i).reverse →
@@ -610,7 +617,7 @@ theorem fwd_spec : ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (a : ℕ)
     (fun hr hrup hv => Run.rup I hr hrup hv)
     (fun hr _ hl => by
       have := I.vars_antecedent hl
-      have := hr.1.base_le
+      have := hr.base.base_le
       omega)
     (fun {i e db} hi hr => by
       obtain ⟨db₁, h₁, s₁, hmap₁, hok₁, hv₁, -⟩ := I.mkLayer_spec (i := i + 1) (by omega)
@@ -658,14 +665,14 @@ theorem forward_spec :
   obtain ⟨h₁, s₁⟩ := Run.rup I h₀ hrup (fun _ hv => vars_clause_append
     (fun _ hl => by
       have := I.vars_antecedent hl
-      have := h₀.1.base_le
+      have := h₀.base.base_le
       omega)
     (fun _ hl => by
       obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hl
       exact I.nodeSteps_vars (hok₀ t ht)) hv)
   obtain ⟨db₂, h₂, -, rest⟩ := I.fwd_spec I.n 0 _ r₀.2 r₀.1.next [] _ (by omega) h₁
     ⟨rfl, hmap₀, fun u hu => (hok₀ u hu).mono I s₁ (by simp [ProofLog.push]),
-      lookup_cons_self _ _ _⟩ trivial rfl
+      lookup_cons_self⟩ Knapsack.Inst.DPChain.nil rfl
   exact ⟨db₂, h₂, rest⟩
 
 end Inst

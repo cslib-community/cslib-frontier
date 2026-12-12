@@ -168,18 +168,18 @@ namespace St
     ⟨(·.varOcc), fun a e => { e with varOcc := a }⟩
 
 /-- Apply `f` to the propagation engine, taken out of the state, so that it is updated in place. -/
-@[inline] def withEng {α : Type} (_ : St) (f : Engine → Engine × α) : EM α := fun
+@[inline] private def withEng {α : Type} (_ : St) (f : Engine → Engine × α) : EM α := fun
   | ⟨lex, eng, db, kerNext, labels, specs, levels, level, obj, pres, orders, order, tcb, varOcc⟩ =>
     let (eng, a) := f eng
     .ok a ⟨lex, eng, db, kerNext, labels, specs, levels, level, obj, pres, orders, order, tcb,
       varOcc⟩
 
 /-- Add a constraint to the engine (`Cslib.Logic.PL.VeriPB.Elab.Engine.add`). -/
-@[inline] def engAdd (S : St) (c : PBConstr) (h : Hint) : EM ℕ :=
+@[inline] private def engAdd (S : St) (c : PBConstr) (h : Hint) : EM ℕ :=
   S.withEng (·.add c h)
 
 /-- Delete a constraint from the engine (`Cslib.Logic.PL.VeriPB.Elab.Engine.kill`). -/
-@[inline] def engKill (S : St) (i : ℕ) : EM Unit := S.withEng fun e => (e.kill i, ())
+@[inline] private def engKill (S : St) (i : ℕ) : EM Unit := S.withEng fun e => (e.kill i, ())
 
 /-- The hints of `rup` from the engine (`Cslib.Logic.PL.VeriPB.Elab.Engine.rupHints`). -/
 @[inline] def engRupHints (S : St) (neg : PBConstr) : EM (Option (Array Hint)) :=
@@ -293,7 +293,7 @@ def rupContra (S : St) : EM (Option (List Hint)) := do
 
 /-- The kernel deletions of the augmented numbers `ids`, all live: `deld` of the derived ones
 and the unchecked `delc` of the core ones (§5.7.1). -/
-def kernelDeletions (S : St) (ids : Array ℕ) : EM (Array TopStep) := do
+private def kernelDeletions (S : St) (ids : Array ℕ) : EM (Array TopStep) := do
   for i in ids do S.drop i
   -- Read after the deletions, which keep the kernel numbers and types: a copy of the database
   -- held across them would be copied by each.

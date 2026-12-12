@@ -56,17 +56,28 @@ text; the structurally recursive specification (`splitChars`, `lexLine`) compute
       | [] => [[c]]
 
 /-- The token in progress, its characters reversed, if any. -/
-@[expose] def flushToken (cur : List Char) : List String :=
+def flushToken (cur : List Char) : List String :=
   if cur.isEmpty then [] else [String.ofList cur.reverse]
+
+theorem flushToken_def (cur : List Char) :
+    flushToken cur = if cur.isEmpty then [] else [String.ofList cur.reverse] := by rfl
 
 /-- The tokens of a line without its comment: whitespace-separated, with `;` a token of its own.
 `cur` is the token in progress, reversed. -/
-@[expose] def lexLine : List Char → List Char → List String
+def lexLine : List Char → List Char → List String
   | [], cur => flushToken cur
   | c :: cs, cur =>
     if c.isWhitespace then flushToken cur ++ lexLine cs []
     else if c == ';' then flushToken cur ++ ";" :: lexLine cs []
     else lexLine cs (c :: cur)
+
+theorem lexLine_nil (cur : List Char) : lexLine [] cur = flushToken cur := by rfl
+
+theorem lexLine_cons (c : Char) (cs cur : List Char) :
+    lexLine (c :: cs) cur =
+      if c.isWhitespace then flushToken cur ++ lexLine cs []
+      else if c == ';' then flushToken cur ++ ";" :: lexLine cs []
+      else lexLine cs (c :: cur) := by rfl
 
 /-- The token in progress `cur`, reversed, if any, onto the tokens `acc`, reversed. -/
 @[expose] def flushTo (cur : List Char) (acc : List String) : List String :=
@@ -136,8 +147,11 @@ theorem lines_eq_spec (s : String) :
   · simp
 
 /-- The tokens of the lines of `ls`, comments removed. -/
-@[expose] def lineTokens (ls : List (List Char)) : List String :=
+def lineTokens (ls : List (List Char)) : List String :=
   ls.flatMap fun line => lexLine (line.takeWhile (· != '%')) []
+
+theorem lineTokens_def (ls : List (List Char)) :
+    lineTokens ls = ls.flatMap fun line => lexLine (line.takeWhile (· != '%')) [] := by rfl
 
 private theorem reverse_flushTo (cur : List Char) (acc : List String) :
     (flushTo cur acc).reverse = acc.reverse ++ flushToken cur := by
@@ -325,7 +339,7 @@ instance (N : Names) : Decidable N.WF :=
 
 /-- `N` extends `M`: the same base, and the other names of `M` first. Then the variables named by
 `M` have the same names in `N`. -/
-@[expose] def Names.Extends (N M : Names) : Prop := N.base = M.base ∧ M.others <+: N.others
+def Names.Extends (N M : Names) : Prop := N.base = M.base ∧ M.others <+: N.others
 
 /-- A literal token `x` or `~x`. -/
 @[expose] def Names.lit? (N : Names) (t : String) : Option (Literal ℕ) :=

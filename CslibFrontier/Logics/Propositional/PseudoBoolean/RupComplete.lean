@@ -71,8 +71,11 @@ namespace Cslib.Logic.PL.VeriPB
 open PBConstr
 
 /-- A trail is *consistent* when it holds no literal together with its negation. -/
-@[expose] def TrailConsistent (ρ : List (Literal ℕ)) : Prop :=
+def TrailConsistent (ρ : List (Literal ℕ)) : Prop :=
   ∀ l ∈ ρ, Std.Sat.Literal.negate l ∉ ρ
+
+theorem trailConsistent_iff {ρ : List (Literal ℕ)} :
+    TrailConsistent ρ ↔ ∀ l ∈ ρ, Std.Sat.Literal.negate l ∉ ρ := by rfl
 
 /-- A literal whose negation is not on a consistent trail extends it consistently. -/
 theorem TrailConsistent.cons {t : List (Literal ℕ)} (ht : TrailConsistent t) {l : Literal ℕ}
@@ -286,9 +289,15 @@ theorem trailConsistent_of_propagate {c : PBConstr} (hd : (c.terms.map termVar).
 
 /-- **A justified run of hints**: from every consistent trail containing the literals `K`, the hints
 `hs` reach a conflict. -/
-@[expose] def RupOk (db : List (ℕ × PBConstr)) (neg : PBConstr) (hs : List Hint)
+def RupOk (db : List (ℕ × PBConstr)) (neg : PBConstr) (hs : List Hint)
     (K : List (Literal ℕ)) : Prop :=
   ∀ ρ, TrailConsistent ρ → (∀ l ∈ K, l ∈ ρ) → rupHints db neg hs ρ = true
+
+theorem rupOk_iff {db : List (ℕ × PBConstr)} {neg : PBConstr} {hs : List Hint}
+    {K : List (Literal ℕ)} :
+    RupOk db neg hs K ↔
+      ∀ ρ, TrailConsistent ρ → (∀ l ∈ K, l ∈ ρ) → rupHints db neg hs ρ = true := by
+  rfl
 
 /-- **A hint in conflict**: a constraint over distinct variables violated by every assignment
 satisfying `K` closes the run. -/
@@ -406,8 +415,11 @@ theorem holds_add_iff (σ : ℕ → Bool) (c d : PBConstr) :
 /-- The constraint `c` **forces** the literal `l` on the trail `ρ`: `ρ` does not falsify `l`, and
 a term of `c` on `l` has a coefficient above the slack of `c`. Unit propagation of `c` then makes
 `l` true (`Cslib.Logic.PL.VeriPB.Forces.propagate`). -/
-@[expose] def Forces (ρ : List (Literal ℕ)) (c : PBConstr) (l : Literal ℕ) : Prop :=
+def Forces (ρ : List (Literal ℕ)) (c : PBConstr) (l : Literal ℕ) : Prop :=
   Std.Sat.Literal.negate l ∉ ρ ∧ ∃ a, (a, l) ∈ c.terms ∧ slack ρ c < a
+
+theorem forces_iff {ρ : List (Literal ℕ)} {c : PBConstr} {l : Literal ℕ} :
+    Forces ρ c l ↔ Std.Sat.Literal.negate l ∉ ρ ∧ ∃ a, (a, l) ∈ c.terms ∧ slack ρ c < a := by rfl
 
 private theorem not_falsified_of_sub {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ')
     {t : ℕ × Literal ℕ} (ht : (!falsified ρ' t) = true) : (!falsified ρ t) = true := by

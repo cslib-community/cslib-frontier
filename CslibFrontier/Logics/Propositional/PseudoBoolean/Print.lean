@@ -244,7 +244,7 @@ private theorem lexLine_append {w rest cur : List Char}
   induction w generalizing cur with
   | nil => rfl
   | cons c w ih =>
-    rw [List.cons_append, lexLine]
+    rw [List.cons_append, lexLine_cons]
     simp only [(hw c List.mem_cons_self).1, (hw c List.mem_cons_self).2, Bool.false_eq_true,
       ↓reduceIte, beq_iff_eq, ih fun d hd => hw d (List.mem_cons_of_mem _ hd)]
     simp
@@ -259,18 +259,18 @@ private theorem lexLine_words {ws : List (List Char)} (rest : List Char)
     have ih := ih fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
     rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.map_cons, List.cons_append]
     rcases hw w List.mem_cons_self with rfl | ⟨hne, hall⟩
-    · simp only [List.cons_append, List.nil_append, lexLine]
+    · simp only [List.cons_append, List.nil_append, lexLine_cons]
       simp only [show (';' : Char).isWhitespace = false by decide, Bool.false_eq_true,
         ↓reduceIte, show (';' == ';') = true by decide, show (' ' : Char).isWhitespace = true by
-        decide, flushToken, List.isEmpty_nil, List.nil_append, ih]
+        decide, flushToken_def, List.isEmpty_nil, List.nil_append, ih]
     · have hc : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';' := fun c hc => by
         have := List.all_eq_true.1 hall c hc
         simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at this
         exact ⟨this.1.1, this.1.2⟩
       rw [lexLine_append hc]
       simp only [List.nil_append, List.append_nil]
-      rw [lexLine]
-      simp only [show (' ' : Char).isWhitespace = true by decide, ↓reduceIte, ih, flushToken]
+      rw [lexLine_cons]
+      simp only [show (' ' : Char).isWhitespace = true by decide, ↓reduceIte, ih, flushToken_def]
       simp [hne]
 
 /-- The characters of words each followed by a space contain no newline or `%`. -/
@@ -294,13 +294,13 @@ private theorem tokens_ofList {cs : List Char} (h : ∀ c ∈ cs, c ≠ '\n' ∧
   have htw : cs.takeWhile (· != '%') = cs := by
     simpa using List.takeWhile_append_of_pos (l₂ := []) (p := (· != '%'))
       fun c hc' => by simpa using (h c hc').2
-  rw [tokens_eq_spec, lineTokens, String.toList_ofList, hsplit, List.flatMap_singleton, htw]
+  rw [tokens_eq_spec, lineTokens_def, String.toList_ofList, hsplit, List.flatMap_singleton, htw]
 
 /-- The tokens of a printed line. -/
 private theorem tokens_render {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
     tokens (String.ofList (ws.flatMap (· ++ [' ']))) = ws.map String.ofList := by
   rw [tokens_ofList (fun _ hc => ne_newline_pct_of_flatMap_space hw hc)]
-  simpa [lexLine, flushToken] using lexLine_words [] hw
+  simpa [lexLine_nil, flushToken_def] using lexLine_words [] hw
 
 /-- **The tokens of the lines of a printed text**, with an empty last line. -/
 private theorem lines_render {L : List (List (List Char))} (hL : ∀ l ∈ L, ∀ w ∈ l, IsWord w) :
@@ -531,7 +531,8 @@ private theorem terms_terms (M N : Names) (π : ℕ → ℕ) (ts : List (ℕ × 
     obtain ⟨d, ds, hdd, hd⟩ := Nat.exists_toDecimal_eq_cons a
     rw [terms_step _ ⟨d, ds, hdd, .inr hd⟩ (int?_toDecimal a)
       (opbLit?_litChars hv b) (litChars_ne hv.2 b), ih fun t ht => h t (List.mem_cons_of_mem _ ht)]
-    cases b <;> rfl
+    cases b <;> simp only [Instance.renameTerm_mk]
+    all_goals rfl
 
 /-- The parser reads the weights of an objective, renamed. -/
 private theorem terms_weights (M N : Names) (π : ℕ → ℕ) (es : List (ℕ × ℤ))
@@ -562,7 +563,7 @@ private theorem constr_constrWords (M N : Names) (π : ℕ → ℕ) (c : PBConst
   rw [terms_stop _ _ _ _ (.inl (by decide))]
   simp only [show String.ofList ['>', '='] = ">=" by decide, int?_toDecimal,
     show String.ofList [';'] = ";" by decide]
-  simp [rereadConstr, Instance.renameConstr]
+  simp [rereadConstr, Instance.renameConstr_def]
 
 private theorem objective_objWords (M N : Names) (π : ℕ → ℕ) (f : Objective)
     (h : ∀ e ∈ f.lin, Reads M N π e.1) :
@@ -574,14 +575,14 @@ private theorem objective_objWords (M N : Names) (π : ℕ → ℕ) (f : Objecti
   · simp only [hc, ↓reduceIte, List.map_nil, List.nil_append, List.map_cons]
     rw [terms_weights M N π _ h, show String.ofList [';'] = ";" by decide,
       terms_stop _ _ _ _ (.inr rfl)]
-    simp [rereadObj, Instance.renameObj, hc]
+    simp [rereadObj, Instance.renameObj_def, hc]
   · obtain ⟨d, ds, hd, hd'⟩ := Int.exists_toDecimal_eq_cons f.const
     have hk : ∀ s ∈ [">=", "<=", "=", ";", ":", "min:", "preserved:"],
         String.ofList (Int.toDecimal f.const) ≠ s := fun s hs => hd ▸ ne_keyword hd' hs
     simp only [hc, ↓reduceIte, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
     rw [terms_weights M N π _ h, terms, show String.ofList [';'] = ";" by decide]
     simp [hk ">=" (by simp), hk "<=" (by simp), hk "=" (by simp), hk ";" (by simp),
-      hk ":" (by simp), int?_intToDecimal, rereadObj, Instance.renameObj]
+      hk ":" (by simp), int?_intToDecimal, rereadObj, Instance.renameObj_def]
 
 private theorem presVars_presWords (M N : Names) (π : ℕ → ℕ) (P : List ℕ)
     (h : ∀ v ∈ P, Reads M N π v) :
@@ -642,16 +643,21 @@ private theorem opbLines_constrs (M N : Names) (π : ℕ → ℕ) (cs : List PBC
 /-! #### Instances -/
 
 private theorem mem_varList_constr {I : Instance} {c : PBConstr} (hc : c ∈ I.constraints)
-    {t : ℕ × Literal ℕ} (ht : t ∈ c.terms) : termVar t ∈ I.varList :=
-  Instance.vars_subset_allVars I (.inl ⟨c, hc, t, ht, rfl⟩)
+    {t : ℕ × Literal ℕ} (ht : t ∈ c.terms) : termVar t ∈ I.varList := by
+  have h : termVar t ∈ I.allVars :=
+    Instance.vars_subset_allVars I (I.vars_def.symm ▸ .inl ⟨c, hc, t, ht, rfl⟩)
+  rwa [Instance.allVars_def] at h
 
 private theorem mem_varList_obj {I : Instance} {f : Objective} (hf : I.objective = some f)
-    {e : ℕ × ℤ} (he : e ∈ f.lin) : e.1 ∈ I.varList :=
-  Instance.vars_subset_allVars I (.inr ⟨f, hf, e, he, rfl⟩)
+    {e : ℕ × ℤ} (he : e ∈ f.lin) : e.1 ∈ I.varList := by
+  have h : e.1 ∈ I.allVars :=
+    Instance.vars_subset_allVars I (I.vars_def.symm ▸ .inr ⟨f, hf, e, he, rfl⟩)
+  rwa [Instance.allVars_def] at h
 
 private theorem mem_varList_pres {I : Instance} {P : List ℕ} (hP : I.preserved = some P)
-    {v : ℕ} (hv : v ∈ P) : v ∈ I.varList :=
-  Instance.mem_allVars_of_preserved hP hv
+    {v : ℕ} (hv : v ∈ P) : v ∈ I.varList := by
+  have h := Instance.mem_allVars_of_preserved hP hv
+  rwa [Instance.allVars_def] at h
 
 private theorem isWord_lines (I : Instance) (N : Names)
     (hN : ∀ v ∈ I.varList, isOPBName (N.name v) = true) :
@@ -769,7 +775,7 @@ private theorem parseOPBWith_printOPB {M N : Names} {π : ℕ → ℕ} {I : Inst
   cases obj <;> cases pres <;>
     simp only [Option.map_none, Option.map_some, Option.toList_none, Option.toList_some,
       List.nil_append, List.cons_append] at hobj hpres ⊢ <;>
-    (try split) <;> simp_all [reread, Instance.rename]
+    (try split) <;> simp_all [reread, Instance.rename_def]
 
 /-! #### The normal form and the semantics -/
 
@@ -932,7 +938,7 @@ private theorem lexLine_last {ws : List (List Char)} {w : List Char} (hws : ∀ 
     (hw : w ≠ []) (hw' : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';') :
     lexLine (ws.flatMap (· ++ [' ']) ++ w) [] = (ws ++ [w]).map String.ofList := by
   rw [lexLine_words _ hws, ← List.append_nil w, lexLine_append hw', List.append_nil,
-    List.append_nil, lexLine, flushToken]
+    List.append_nil, lexLine_nil, flushToken_def]
   simp [hw]
 
 private theorem isWord_dimacsLit (l : Literal ℕ) : IsWord (Dimacs.litChars l) :=
@@ -1136,8 +1142,10 @@ theorem exists_parseOPB_printOPB {I : Instance} {N : Names} (hN : N.Covers I) :
     simp [π, hw']
   have hname : ∀ v ∈ I.varList, M.name (π v) = N.name v :=
     fun v hv => Names.name_of_var? (hvar v hv)
-  exact ⟨π, fun v hv w hw hvw => Names.name_injective hN.wf
-    ((hname v hv).symm.trans ((congrArg M.name hvw).trans (hname w hw))), hvar, hname,
+  exact ⟨π, fun v hv w hw hvw => by
+    rw [Instance.allVars_def] at hv hw
+    exact Names.name_injective hN.wf
+      ((hname v hv).symm.trans ((congrArg M.name hvw).trans (hname w hw))), hvar, hname,
     parseOPBWith_printOPB fun v hv => ⟨hvar v hv, hN.opb v hv⟩⟩
 
 /-- **The parser reads back exactly the printed instance, normalized**, when its names read
@@ -1201,7 +1209,7 @@ theorem not_satisfiable_of_checkOPB_printOPB {I : Instance} {N : Names} (hN : N.
   obtain ⟨J, hJ, hσ⟩ := not_satisfiable_of_checkOPB h
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
-  exact fun σ hs => absurd ((satisfiable_read hπ).2 ⟨σ, hs⟩) fun ⟨σ', h'⟩ => hσ σ' h'
+  exact fun σ hs => ((satisfiable_read hπ).2 ⟨σ, hs⟩).elim hσ
 
 /-- **Soundness of `SAT` end to end**: an accepted proof of `SAT` against the printed text of an
 instance `I`, with names that cover it, means that the constraints of `I` have a 0/1 solution. -/
@@ -1231,7 +1239,9 @@ theorem holds_of_checkOPB_printOPB_sat {I : Instance} {N : Names} (hN : N.Covers
   have hP : P.Extends (opbNames (printOPB I N)) := Names.extends_extend _ _
   intro c hc
   have hc' := (holds_renameConstr π c _).1 ((forall_holds_reread_iff _ _).1 hσ _
-    (List.mem_map_of_mem hc))
+    (by
+      rw [Instance.rename_def]
+      exact List.mem_map_of_mem hc))
   refine (holds_congr fun t ht => ?_).1 hc'
   have hv := mem_varList_constr hc ht
   have hlt := Names.lt_next_of_var? (hvar _ hv)
@@ -1258,11 +1268,12 @@ theorem bounds_of_checkOPB_printOPB {I : Instance} {N : Names} (hN : N.Covers I)
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
   obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.1 hf'
+  rw [Instance.rename_def] at hg
   obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 hg
   have hval : (reread (I.rename π)).values [] = I.values [] :=
     values_read hπ (P := []) (by simp)
   have hobj : objValue (reread (I.rename π)).objective = (rereadObj (renameObj π f)).eval :=
-    funext fun _ => by simp [objValue, reread, Instance.rename, hf]
+    funext fun _ => by simp [objValue, reread, Instance.rename_def, hf]
   refine ⟨f, hf, fun σ hσ => ?_, fun u hu => ?_⟩
   · have hx : (f.eval σ, proj [] σ) ∈ (reread (I.rename π)).values [] :=
       hval ▸ Instance.mem_values.2 ⟨σ, hσ, by simp [objValue, hf]⟩
@@ -1274,7 +1285,9 @@ theorem bounds_of_checkOPB_printOPB {I : Instance} {N : Names} (hN : N.Covers I)
       exact hle⟩
   · obtain ⟨σ, hσ, hle⟩ := hub u hu
     refine ⟨σ ∘ π, fun c hc => (holds_renameConstr π c σ).1 ((forall_holds_reread_iff _ σ).1 hσ _
-      (List.mem_map_of_mem hc)), ?_⟩
+      (by
+        rw [Instance.rename_def]
+        exact List.mem_map_of_mem hc)), ?_⟩
     rwa [eval_rereadObj, eval_renameObj] at hle
 
 /-- The read-back instance has the projections of `I`. -/
@@ -1295,6 +1308,7 @@ theorem le_encard_of_checkOPB_printOPB_enumPartial {I : Instance} {N : Names} (h
   obtain ⟨J, P', hJ, hP', hn⟩ := le_encard_of_checkOPB_enumPartial h
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
+  rw [reread, Instance.rename_def] at hP'
   obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.1 hP'
   exact ⟨P, hP, projections_read hπ hP ▸ hn⟩
 
@@ -1309,6 +1323,7 @@ theorem encard_eq_of_checkOPB_printOPB_enumComplete {I : Instance} {N : Names} (
   obtain ⟨J, P', hJ, hP', hn⟩ := encard_eq_of_checkOPB_enumComplete h
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
+  rw [reread, Instance.rename_def] at hP'
   obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.1 hP'
   exact ⟨P, hP, projections_read hπ hP ▸ hn⟩
 

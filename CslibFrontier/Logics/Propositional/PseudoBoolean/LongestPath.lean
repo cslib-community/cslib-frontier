@@ -106,10 +106,16 @@ variable {m n : ℕ} {src dst : Fin n → Fin m}
 
 /-- **A walk from `u` to `v`**: a list of edges, the first starting at `u`, each starting where the
 previous one ends, and the last ending at `v`; the empty walk from `u` to `u`. -/
-@[expose]
 def IsWalk (src dst : Fin n → Fin m) : Fin m → List (Fin n) → Fin m → Prop
   | u, [], v => u = v
   | u, e :: l, v => src e = u ∧ IsWalk src dst (dst e) l v
+
+@[simp] theorem isWalk_nil (src dst : Fin n → Fin m) (u v : Fin m) :
+    IsWalk src dst u [] v ↔ u = v := Iff.rfl
+
+@[simp] theorem isWalk_cons (src dst : Fin n → Fin m) (u v : Fin m) (e : Fin n)
+    (l : List (Fin n)) :
+    IsWalk src dst u (e :: l) v ↔ src e = u ∧ IsWalk src dst (dst e) l v := Iff.rfl
 
 /-- **The flow out of `v` of one unit sent from `s` to `t`**: `1` at `s`, `-1` at `t`, and `0`
 elsewhere or if `s = t`. The edge `e` carries one unit from `src e` to `dst e`, so its coefficient

@@ -12,7 +12,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.State
 /-!
 # Elaboration of `pol`, syntactic implication, and hinted RUP steps
 
-Internal cutting-planes elaboration (`PVal`, `mir`, `St.polOps`), strong syntactic implication
+Internal cutting-planes elaboration (`PVal`, `St.polOps`), strong syntactic implication
 (`implies`, `impOps`, `St.implPremise`, `St.equalPremise`), and RUP hint elaboration
 (`St.rupHintsOf`) for the VeriPB elaborator (`Cslib.Logic.PL.VeriPB.Elab`). Plain-imported by
 `Elaborate.Auto` and `Elaborate.Core`.
@@ -38,24 +38,24 @@ instance : Inhabited PVal := ⟨⟨⟨#[], 0⟩, #[]⟩⟩
 def PVal.c (v : PVal) : PBConstr := ofKey v.k
 
 /-- One more than the largest variable of the constraint. -/
-def freshVar (c : PBConstr) : ℕ := c.terms.foldl (fun m t => max m (termVar t + 1)) 0
+private def freshVar (c : PBConstr) : ℕ := c.terms.foldl (fun m t => max m (termVar t + 1)) 0
 
 /-- `k -`: add `k x` and `k ¬x` for a variable `x` not in the constraint
 (`Cslib.Logic.PL.VeriPB.Elab.St.lowerVar`). -/
-def lowerOps (v : PVal) (k x : ℕ) : PVal :=
+private def lowerOps (v : PVal) (k x : ℕ) : PVal :=
   if k = 0 then v else
   let c₁ := fadd v.k (fmul (litKey (x, true)) k)
   ⟨fadd c₁ (fmul (litKey (x, false)) k),
     v.ops ++ #[.lit (x, true), .mul k, .add, .lit (x, false), .mul k, .add]⟩
 
 /-- Add `b ℓ` for each pair `(ℓ, b)`, `b > 0`. -/
-def addAxioms (v : PVal) (ls : List (Literal ℕ × ℕ)) : PVal :=
+private def addAxioms (v : PVal) (ls : List (Literal ℕ × ℕ)) : PVal :=
   ls.foldl (fun v (l, b) => if b = 0 then v else
     ⟨fadd v.k (fmul (litKey l) b), v.ops ++ #[.lit l, .mul b, .add]⟩) v
 
 /-- `k c`, division in variable form: make the coefficients of negative literals multiples of
 `k`, then divide. -/
-def vdivOps (v : PVal) (k : ℕ) : PVal :=
+private def vdivOps (v : PVal) (k : ℕ) : PVal :=
   let v := addAxioms v (v.k.terms.toList.reverse.filterMap fun t =>
     if t.pos then none else some ((t.var, true), t.coeff % k))
   ⟨fdiv v.k k, v.ops.push (.div k)⟩
@@ -66,7 +66,8 @@ normalized form (`vf = false`) or variable form (`vf = true`), as VeriPB 3.0.2 c
 coefficient `a` becomes `⌊a / d⌋ r + min (a mod d, r)` and the degree `⌈A / d⌉ r`. Returns the cut
 and the literal axioms `(ℓ, b)` that raise the constraint to multiples of `d` on the terms whose
 remainder is at least `r`; `none` when `r = 0`, the cut being trivial. -/
-def mir (c : PBConstr) (d : ℕ) (vf : Bool) : Option (PBConstr × List (Literal ℕ × ℕ) × ℕ) :=
+private def mir (c : PBConstr) (d : ℕ) (vf : Bool) :
+    Option (PBConstr × List (Literal ℕ × ℕ) × ℕ) :=
   if vf then
     let lin : List (ℕ × ℤ) := c.terms.map fun t =>
       (termVar t, if termPos t then (t.1 : ℤ) else -t.1)
@@ -101,20 +102,20 @@ def lowerVar (S : St) (ts : List (ℕ × Literal ℕ)) : EM ℕ := do
   liftPM S.L.fresh
 
 /-- The trivial constraint `0 ≥ 0`, as `x + ¬x`. -/
-def trivial (S : St) : EM PVal := do
+private def trivial (S : St) : EM PVal := do
   let x ← S.lowerVar []
   return ⟨fadd (litKey (x, true)) (litKey (x, false)), #[.lit (x, true), .lit (x, false), .add]⟩
 
 /-- The kernel operations pushing a value, as one operation if possible: a `pol` step deriving
 it is emitted otherwise, into `pre`. -/
-def asSingle (S : St) (v : PVal) (pre : Array Step) : EM (PVal × Array Step) := do
+private def asSingle (S : St) (v : PVal) (pre : Array Step) : EM (PVal × Array Step) := do
   if v.ops.size == 1 then return (v, pre)
   let k ← S.takeKid
   return (⟨v.k, #[.id k]⟩, pre.push (.pol v.ops.toList))
 
 /-- **A mixed-integer-rounding cut** of the value `v` with divisor `d`, in variable form if
 `vf`: a `pbc` step for the cut, emitted into `pre`, whose subproof refutes its negation. -/
-def mirStep (S : St) (v : PVal) (d : ℕ) (vf : Bool) (pre : Array Step) :
+private def mirStep (S : St) (v : PVal) (d : ℕ) (vf : Bool) (pre : Array Step) :
     EM (PVal × Array Step) := do
   if d = 0 then S.fail "division by 0"
   -- The normal form of a canonical form, as the kernel computes it, has the terms reversed.
@@ -291,7 +292,7 @@ private def setHintsLoop (cs : List (Hint × PBConstr)) :
 
 /-- The hints of `rup c` with the augmented set annotation `hs` (§5.2.1): propagate the hinted
 constraints and `¬c` until a conflict or a fixpoint, and list those that propagated, in order. -/
-def setHints (S : St) (c : PBConstr) (hs : List AHint) : EM (List Hint) := do
+private def setHints (S : St) (c : PBConstr) (hs : List AHint) : EM (List Hint) := do
   let neg := negateParsed c
   let mut cs : Array (Hint × PBConstr) := #[(.neg, neg)]
   for h in hs do

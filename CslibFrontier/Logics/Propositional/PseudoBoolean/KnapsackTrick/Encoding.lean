@@ -31,7 +31,7 @@ open Knapsack.Inst (part part_succ part_add_part lhs_sumTerms vars_sumTerms nodu
 
 /-! ### Sums over lists of positions -/
 
-theorem sum_range_single {m k : ℕ} (f : ℕ → ℕ) (hk : k < m)
+private theorem sum_range_single {m k : ℕ} (f : ℕ → ℕ) (hk : k < m)
     (h0 : ∀ j < m, j ≠ k → f j = 0) : ((List.range m).map f).sum = f k := by
   induction m with
   | zero => omega
@@ -48,7 +48,7 @@ theorem sum_range_single {m k : ℕ} (f : ℕ → ℕ) (hk : k < m)
     · rw [ih (by omega) (fun j hj hne => h0 j (by omega) hne)]
       simp [h0 m (by omega) (Ne.symm hkm)]
 
-theorem sum_range_add (m : ℕ) (f g : ℕ → ℕ) :
+private theorem sum_range_add (m : ℕ) (f g : ℕ → ℕ) :
     ((List.range m).map fun j => f j + g j).sum =
       ((List.range m).map f).sum + ((List.range m).map g).sum := by
   induction m with
@@ -59,7 +59,7 @@ theorem sum_range_add (m : ℕ) (f g : ℕ → ℕ) :
     omega
 
 /-- Every entry at most `1` bounds the sum plus the number of zero entries by `m`. -/
-theorem sum_range_add_zeros_le {m : ℕ} (f : ℕ → ℕ) (h1 : ∀ j < m, f j ≤ 1) :
+private theorem sum_range_add_zeros_le {m : ℕ} (f : ℕ → ℕ) (h1 : ∀ j < m, f j ≤ 1) :
     ((List.range m).map f).sum + ((List.range m).filter (f · == 0)).length ≤ m := by
   induction m with
   | zero => simp
@@ -71,7 +71,7 @@ theorem sum_range_add_zeros_le {m : ℕ} (f : ℕ → ℕ) (h1 : ∀ j < m, f j 
       List.filter_nil, beq_iff_eq]
     split_ifs <;> simp only [List.length_cons, List.length_nil] <;> omega
 
-theorem lhs_filterMap_range (σ : ℕ → Bool) (m : ℕ) (c lit : ℕ → ℕ) (pol : Bool) :
+private theorem lhs_filterMap_range (σ : ℕ → Bool) (m : ℕ) (c lit : ℕ → ℕ) (pol : Bool) :
     lhs σ ((List.range m).filterMap fun k => if c k = 0 then none else some (c k, (lit k, pol))) =
       ((List.range m).map fun k => bit (σ (lit k)) pol (c k)).sum := by
   induction m with
@@ -85,7 +85,7 @@ theorem lhs_filterMap_range (σ : ℕ → Bool) (m : ℕ) (c lit : ℕ → ℕ) 
         List.sum_cons, List.sum_nil]
       cases σ (lit m) <;> cases pol <;> simp
 
-theorem vars_filterMap_range {m : ℕ} {c lit : ℕ → ℕ} {pol : Bool} {x : ℕ}
+private theorem vars_filterMap_range {m : ℕ} {c lit : ℕ → ℕ} {pol : Bool} {x : ℕ}
     (h : x ∈ ((List.range m).filterMap fun k =>
       if c k = 0 then none else some (c k, (lit k, pol))).map termVar) :
     ∃ k < m, lit k = x := by
@@ -95,7 +95,7 @@ theorem vars_filterMap_range {m : ℕ} {c lit : ℕ → ℕ} {pol : Bool} {x : �
   cases ht
   exact ⟨k, hk, rfl⟩
 
-theorem nodup_filterMap_range (m : ℕ) (c lit : ℕ → ℕ) (pol : Bool)
+private theorem nodup_filterMap_range (m : ℕ) (c lit : ℕ → ℕ) (pol : Bool)
     (hlit : ∀ k < m, ∀ k' < m, lit k = lit k' → k = k') :
     (((List.range m).filterMap fun k =>
       if c k = 0 then none else some (c k, (lit k, pol))).map termVar).Nodup := by
@@ -116,7 +116,7 @@ namespace Inst
 
 variable (I : Inst)
 
-theorem off_succ (j : ℕ) : I.off (j + 1) = I.off j + I.len j := by
+private theorem off_succ (j : ℕ) : I.off (j + 1) = I.off j + I.len j := by
   simp [off, List.range_succ]
 
 theorem off_mono {i j : ℕ} (h : i ≤ j) : I.off i ≤ I.off j := by
@@ -167,7 +167,7 @@ private theorem getD_coefsN (a : ℕ → ℕ → ℕ) {i j k : ℕ} (hj : j < i)
         omega)]
       simp [length_coefsN, var, List.getD_eq_getElem?_getD, hk]
 
-theorem flat_var (a : ℕ → ℕ → ℕ) {j k : ℕ} (hj : j < I.n) (hk : k < I.len j) :
+private theorem flat_var (a : ℕ → ℕ → ℕ) {j k : ℕ} (hj : j < I.n) (hk : k < I.len j) :
     I.flat a (I.var j k) = a j k :=
   I.getD_coefsN a hj hk
 
@@ -197,11 +197,14 @@ theorem wBase_le_M : I.wBase ≤ I.M := by
   omega
 
 /-- The sum over the positions of item `i`. -/
-@[expose] def rowPart (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) : ℕ :=
+def rowPart (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) : ℕ :=
   ((List.range (I.len i)).map fun k => bit (σ (I.var i k)) pol (a i k)).sum
 
 /-- The total over the positions of item `i`. -/
-@[expose] def rowTot (a : ℕ → ℕ → ℕ) (i : ℕ) : ℕ := ((List.range (I.len i)).map (a i)).sum
+def rowTot (a : ℕ → ℕ → ℕ) (i : ℕ) : ℕ := ((List.range (I.len i)).map (a i)).sum
+
+theorem rowTot_def (a : ℕ → ℕ → ℕ) (i : ℕ) :
+    I.rowTot a i = ((List.range (I.len i)).map (a i)).sum := by rfl
 
 private theorem part_add_len (σ : ℕ → Bool) (A : ℕ → ℕ) (pol : Bool) (m l : ℕ) :
     part σ A pol (m + l) = part σ A pol m + ((List.range l).map fun t => bit (σ (m + t)) pol
@@ -240,7 +243,7 @@ theorem tot_succ (a : ℕ → ℕ → ℕ) {i : ℕ} (hi : i < I.n) :
   refine congrArg List.sum (List.map_congr_left fun t ht => ?_)
   rw [show I.off i + t = I.var i t from rfl, I.flat_var a hi (by simpa using ht)]
 
-theorem rowPart_add (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) :
+private theorem rowPart_add (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) :
     I.rowPart σ a pol i + I.rowPart σ a (!pol) i = I.rowTot a i := by
   rw [rowPart, rowPart, ← sum_range_add, rowTot]
   refine congrArg List.sum (List.map_congr_left fun k _ => ?_)
@@ -248,8 +251,13 @@ theorem rowPart_add (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (
 
 /-- **The assignment picks the position `k` of item `i`**: its direct literal is true and the
 others of the item false. -/
-@[expose] def Picks (σ : ℕ → Bool) (i k : ℕ) : Prop :=
+def Picks (σ : ℕ → Bool) (i k : ℕ) : Prop :=
   k < I.len i ∧ σ (I.var i k) = true ∧ ∀ k' < I.len i, k' ≠ k → σ (I.var i k') = false
+
+theorem picks_iff {σ : ℕ → Bool} {i k : ℕ} :
+    I.Picks σ i k ↔
+      k < I.len i ∧ σ (I.var i k) = true ∧ ∀ k' < I.len i, k' ≠ k → σ (I.var i k') = false := by
+  rfl
 
 theorem rowPart_true {σ : ℕ → Bool} {i k : ℕ} (h : I.Picks σ i k) (a : ℕ → ℕ → ℕ) :
     I.rowPart σ a true i = a i k := by
@@ -294,8 +302,12 @@ theorem nodup_sTerms (D : Dom) (base : ℕ) (pol : Bool) :
   nodup_filterMap_range _ _ _ pol fun k _ k' _ h => by simpa using h
 
 /-- The sum of a domain at an assignment of its direct literals. -/
-@[expose] def sPart (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) : ℕ :=
+def sPart (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) : ℕ :=
   ((List.range D.length).map fun k => bit (σ (base + k)) pol (dval D k)).sum
+
+theorem sPart_def (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) :
+    sPart σ D base pol =
+      ((List.range D.length).map fun k => bit (σ (base + k)) pol (dval D k)).sum := by rfl
 
 theorem sPart_add (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) :
     sPart σ D base pol + sPart σ D base (!pol) = sTot D := by
@@ -304,8 +316,13 @@ theorem sPart_add (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) :
   cases σ (base + k) <;> cases pol <;> simp [bit]
 
 /-- The assignment picks the position `k` of a domain. -/
-@[expose] def PicksD (σ : ℕ → Bool) (D : Dom) (base k : ℕ) : Prop :=
+def PicksD (σ : ℕ → Bool) (D : Dom) (base k : ℕ) : Prop :=
   k < D.length ∧ σ (base + k) = true ∧ ∀ k' < D.length, k' ≠ k → σ (base + k') = false
+
+theorem picksD_iff {σ : ℕ → Bool} {D : Dom} {base k : ℕ} :
+    PicksD σ D base k ↔
+      k < D.length ∧ σ (base + k) = true ∧ ∀ k' < D.length, k' ≠ k → σ (base + k') = false := by
+  rfl
 
 theorem sPart_true {σ : ℕ → Bool} {D : Dom} {base k : ℕ} (h : PicksD σ D base k) :
     sPart σ D base true = dval D k := by
@@ -404,18 +421,24 @@ theorem holds_cS (σ : ℕ → Bool) (v : ℕ) :
 /-! ### Running the proof -/
 
 /-- The checker state with the database `db` and the next number `m`, all else as at the start. -/
-@[expose] def state (db : List (ℕ × PBConstr)) (m : ℕ) : State :=
+def state (db : List (ℕ × PBConstr)) (m : ℕ) : State :=
   { State.init I.formula none (some I.pres) with db := db, next := m }
+
+theorem state_def (db : List (ℕ × PBConstr)) (m : ℕ) :
+    I.state db m = { State.init I.formula none (some I.pres) with db := db, next := m } := by rfl
+
+theorem picks_iff_picksD {σ : ℕ → Bool} {i k : ℕ} :
+    I.Picks σ i k ↔ PicksD σ (I.dom i) (I.off i) k := by rfl
 
 /-- **The proof so far runs** from the formula to the database `db`: the numbers of `db` are
 below the next one, its variables below the next free one, which is not a direct literal, and
 `db` keeps the formula. -/
-@[expose] def Run (e : ProofLog) (db : List (ℕ × PBConstr)) : Prop :=
+def Run (e : ProofLog) (db : List (ℕ × PBConstr)) : Prop :=
   RunBase I.formula none (State.init I.formula none (some I.pres)) I.M e db ∧
     Sub (initDb I.formula) db
 
-theorem Run.sub {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) :
-    Sub (initDb I.formula) db := h.2
+theorem Run.base {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) :
+    RunBase I.formula none (State.init I.formula none (some I.pres)) I.M e db := h.1
 
 /-- **A step that is not a deletion runs** when it adds the constraint `c` at the next number,
 by `RunBase.step`. -/
@@ -443,7 +466,7 @@ theorem Run.rup {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {c
   exact ⟨⟨h', h.2.trans hs'⟩, hs'⟩
 
 /-- The variables of the formula are direct literals. -/
-theorem vars_formula : ∀ c ∈ I.formula, ∀ v ∈ c.vars, v < I.M := by
+private theorem vars_formula : ∀ c ∈ I.formula, ∀ v ∈ c.vars, v < I.M := by
   intro c hc v hv
   have hW := I.wBase_le_M
   have hn := I.off_le_wBase (le_refl I.n)
@@ -488,13 +511,13 @@ theorem vars_formula : ∀ c ∈ I.formula, ∀ v ∈ c.vars, v < I.M := by
     rw [off_succ] at hlt
     omega
 
-theorem vars_initDb : ∀ x ∈ initDb I.formula, ∀ v ∈ x.2.vars, v < I.M := by
+private theorem vars_initDb : ∀ x ∈ initDb I.formula, ∀ v ∈ x.2.vars, v < I.M := by
   intro x hx v hv
   simp only [initDb, List.mem_map] at hx
   obtain ⟨⟨c, i⟩, hci, rfl⟩ := hx
   exact I.vars_formula c (List.fst_mem_of_mem_zipIdx hci) v (mem_vars_of_mem_vars_normalize hv)
 
-theorem length_formula : I.formula.length = 8 + 2 * I.n := by
+private theorem length_formula : I.formula.length = 8 + 2 * I.n := by
   simp only [formula, List.length_append, List.length_cons, List.length_nil, List.length_flatMap,
     List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
   omega
@@ -517,7 +540,7 @@ private theorem find_zipIdx (L : List PBConstr) : ∀ (k m : ℕ), k ≤ m →
       rw [ih (k + 1) m (by omega), show m - k = (m - (k + 1)) + 1 by omega]
       simp
 
-theorem lookup_initDb (L : List PBConstr) (m : ℕ) :
+private theorem lookup_initDb (L : List PBConstr) (m : ℕ) :
     lookup (initDb L) (m + 1) = (L[m]?).map normalize := by
   simpa [lookup, initDb] using find_zipIdx L 0 m (Nat.zero_le m)
 
@@ -542,7 +565,7 @@ theorem run_init : I.Run ⟨[], I.start, I.M⟩ (initDb I.formula) := by
 
 /-- **A reification by the next free variable runs**, for a satisfiable constraint over older
 variables, by `RunBase.reify`. -/
-theorem Run.reify {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {c : PBConstr}
+private theorem Run.reify {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {c : PBConstr}
     (hv : ∀ v ∈ c.vars, v < e.var) (hsat : ∃ σ, c.Holds σ) :
     I.Run (e.push (reify e.var c) 4 1)
         ((e.next + 3, (impl [(e.var, false)] c.negate).normalize) ::
@@ -567,11 +590,11 @@ theorem Run.add {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {a
   exact ⟨⟨h', h.2.trans hs⟩, hs⟩
 
 /-- The formula's constraint number `m + 1` is in the database. -/
-theorem lookup_formula {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {m : ℕ}
+private theorem lookup_formula {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {m : ℕ}
     {c : PBConstr} (hm : I.formula[m]? = some c) : lookup db (m + 1) = some c.normalize := by
   have := lookup_initDb I.formula m
   rw [hm, Option.map_some] at this
-  exact h.2 _ _ this
+  exact h.2.apply this
 
 private theorem getElem?_flatMap_pair (a b : ℕ → PBConstr) : ∀ {n i : ℕ}, i < n →
     ((List.range n).flatMap fun j => [a j, b j])[2 * i]? = some (a i) ∧
@@ -637,7 +660,7 @@ theorem Run.reify' {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db)
       lookup db' (e.next + 3) = some (impl [(e.var, false)] c.negate).normalize := by
   obtain ⟨h', s'⟩ := Run.reify I h hv hsat
   exact ⟨_, h', s', by simp (disch := omega) only [lookup_cons, ite_eq_right, ↓reduceIte],
-    lookup_cons_self _ _ _⟩
+    lookup_cons_self⟩
 
 /-- A constraint of the database over the direct literals holds at every solution of the formula,
 by `holds_of_runTop`. -/

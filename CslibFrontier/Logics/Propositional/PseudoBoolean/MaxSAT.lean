@@ -128,7 +128,7 @@ negated literals of the soft unit clauses. -/
 
 /-- The assignment `σ` extended to the relaxation variables: `relaxBase + i` is true iff `σ`
 falsifies the soft clause at index `i`. -/
-@[expose] def extend (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) : Bool :=
+def extend (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) : Bool :=
   if v < φ.relaxBase then σ v else !((φ.soft[v - φ.relaxBase]?).all fun cw => cw.1.eval σ)
 
 /-! ### Basic facts -/

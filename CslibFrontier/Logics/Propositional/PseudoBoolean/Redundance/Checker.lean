@@ -111,7 +111,8 @@ theorem linVal_apply (σ : ℕ → Bool) (ω : Witness) (L : List (ℕ × ℤ)) 
     suffices e.2 * ((apply σ ω e.1).toNat : ℤ) =
         linVal σ (substEntry ω e).1 + (substEntry ω e).2 by omega
     obtain ⟨v, a⟩ := e
-    unfold apply substEntry
+    rw [apply]
+    unfold substEntry
     cases ω.find v with
     | none => simp [linVal_cons, linVal_nil]
     | some w =>
@@ -1163,37 +1164,6 @@ theorem stepTop_core (F : List PBConstr) (obj : Option Objective) (s : State) (i
           core := s.db.filter (fun e => ids.contains e.1 && !s.core.contains e) ++ s.core }
       else none := by
   simp only [stepTop]
-
-/-- The redundance step `red c : ω`. -/
-theorem stepTop_red (F : List PBConstr) (obj : Option Objective) (s : State) (c : PBConstr)
-    (ω : Witness) (sub : Option (List RedItem)) (q : Option ℕ) :
-    stepTop F obj s (.red c ω sub q) =
-      match redCheckP s.pres s.obj s.order s.db (if s.tcb then s.core else s.db) s.next c ω
-          (sub.getD []) q with
-      | some n' => some (s.addStrengthened (if sub.isSome then n' else s.next) c)
-      | none => none := rfl
-
-/-- The improving solution-logging step `soli ρ`. -/
-theorem stepTop_soli (F : List PBConstr) (obj : Option Objective) (s : State)
-    (ρ : List (Literal ℕ)) :
-    stepTop F obj s (.soli ρ) =
-      match s.obj with
-      | some f =>
-        if solves ρ (s.db.map (·.2)) && assigns ρ f then
-          some ((s.log F obj ρ).improve f (f.eval (assignOf ρ)))
-        else none
-      | none => none := rfl
-
-/-- Checking a `NONE` conclusion always succeeds. -/
-@[simp] theorem checkConclusion_noClaim (F : List PBConstr) (obj : Option Objective) (s : State) :
-    checkConclusion F obj s .noClaim = true := rfl
-
-/-- Checking a `BOUNDS` conclusion under a matching objective delegates to `boundsOk`. -/
-theorem checkConclusion_bounds (F : List PBConstr) (f₀ f : Objective) (s : State)
-    (hs : s.obj = some f) (lb : Option ℤ) (q : ℕ) (ub : Option ℤ)
-    (asg : Option (List (Literal ℕ))) :
-    checkConclusion F (some f₀) s (.bounds lb q ub asg) = boundsOk F f₀ f s lb q ub asg := by
-  simp [checkConclusion, hs]
 
 end VeriPB
 

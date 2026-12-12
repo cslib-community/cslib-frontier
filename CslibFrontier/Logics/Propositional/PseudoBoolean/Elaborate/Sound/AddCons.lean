@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Invariant
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Propagation
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Propagation
 import Batteries.Data.Array.QSort
 
 /-!
 # Soundness of variable registration, constraint insertion, and fresh propagation
 
-Proves `freshSlack_eq`, `litCode_spec`, `codes_spec`, `pushCons_spec`, `checkFresh_spec`,
-`propagateFresh_spec`, and `codes_pushCons_spec`.
+Proves `freshSlack_eq`, `litCode_spec`, `propagateFresh_spec`, and `codes_pushCons_spec`.
 -/
 
 public section
@@ -25,6 +24,23 @@ namespace Cslib.Logic.PL.VeriPB.Elab.Sound
 open PBConstr
 
 /-! ### Fresh slack and variable registration -/
+
+private theorem ByteArray.get!_push (b : ByteArray) (j : ℕ) (v : UInt8) :
+    (b.push v).get! j = if j = b.size then v else b.get! j := by
+  cases b
+  simpa [ByteArray.get!, ByteArray.push, ByteArray.size] using getElem!_push _ v j
+
+private theorem forIn_ite_yield {α β : Type} (p : α → β → Prop) [∀ a b, Decidable (p a b)]
+    (f : α → β → β) (L : List α) (init : β) :
+    forIn (m := Id) L init (fun a b =>
+      if p a b then pure (.yield (f a b)) else pure (.yield b)) =
+    pure (L.foldl (fun b a => if p a b then f a b else b) init) := by
+  have h : (fun a b => if p a b then (pure (.yield (f a b)) : Id (ForInStep β))
+      else pure (.yield b)) =
+      fun a b => pure (.yield (if p a b then f a b else b)) := by
+    funext a b
+    split <;> rfl
+  rw [h, List.forIn_pure_yield_eq_foldl]
 
 theorem freshSlack_eq {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     {r : CRec} {pc : PBConstr}
@@ -65,8 +81,7 @@ theorem freshSlack_eq {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s 
       · simp [hb]
         omega
   simp only [stored]
-  rw [key (List.range r.size) _ fun k hk =>
-    hlt _ (List.mem_map.2 ⟨k, hk, rfl⟩)]
+  rw [key (List.range r.size) _ fun k hk => hlt _ (mem_seg (List.mem_range.1 hk))]
   change -(pc.degree : ℤ) + _ = _
   omega
 
@@ -106,11 +121,11 @@ structure VarsExt (s s' : EState) (G : ℕ → Option PBConstr) : Prop where
   vars_pre : s.vars.toList <+: s'.vars.toList
   asg_ext : AsgExt s.asg s'.asg
 
-theorem VarsExt.refl {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
+private theorem VarsExt.refl {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     (hs : SlackOk s G) : VarsExt s s G :=
   ⟨⟨_, _, _, _, _, _, _, rfl⟩, h, hs, List.prefix_refl _, AsgExt.refl _⟩
 
-theorem VarsExt.trans {s s₁ s₂ : EState} {G : ℕ → Option PBConstr}
+private theorem VarsExt.trans {s s₁ s₂ : EState} {G : ℕ → Option PBConstr}
     (h1 : VarsExt s s₁ G) (h2 : VarsExt s₁ s₂ G) : VarsExt s s₂ G := by
   obtain ⟨_, _, _, _, _, _, _, e1⟩ := h1.frame
   obtain ⟨_, _, _, _, _, _, _, e2⟩ := h2.frame
@@ -129,29 +144,19 @@ theorem VarsExt.static_eq {s s' : EState} {G : ℕ → Option PBConstr}
 /-- Pushing an unassigned fresh variable extends `AsgOk` by one variable. -/
 private theorem AsgOk.push_var {n : ℕ} {a : Asg} (hasg : AsgOk n a) :
     AsgOk (n + 1) ⟨(a.value.push 0).push 0, a.reason.push 0, a.tpos.push 0, a.trail⟩ where
-  value_size := by
-    simp [hasg.value_size]
-    omega
+  value_size := by grind [ByteArray.size_push, hasg.value_size]
   reason_size := by simp [hasg.reason_size]
   tpos_size := by simp [hasg.tpos_size]
-  trail_lt m hm := by
-    have := hasg.trail_lt m hm
-    omega
+  trail_lt m hm := by grind [hasg.trail_lt m hm]
   nodup := hasg.nodup
   value_eq ℓ hℓ := by
     rw [ByteArray.get!_push, ByteArray.get!_push, ByteArray.size_push, hasg.value_size]
     by_cases h1 : ℓ < 2 * n
     · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
       exact hasg.value_eq ℓ h1
-    · have hl : ℓ ∉ a.trail := fun hm => by
-        have := hasg.trail_lt ℓ hm
-        omega
-      have hl' : ℓ ^^^ 1 ∉ a.trail := fun hm => by
-        have := hasg.trail_lt _ hm
-        have := xor_one_div_two ℓ
-        omega
-      have : ℓ = 2 * n ∨ ℓ = 2 * n + 1 := by omega
-      rcases this with rfl | rfl <;> simp [hl, hl']
+    · have hl : ℓ ∉ a.trail := fun hm => by grind [hasg.trail_lt ℓ hm]
+      have hl' : ℓ ^^^ 1 ∉ a.trail := fun hm => by grind [hasg.trail_lt _ hm, xor_one_div_two ℓ]
+      rcases (show ℓ = 2 * n ∨ ℓ = 2 * n + 1 by omega) with rfl | rfl <;> simp [hl, hl']
   tpos_eq k hk := by
     have := hasg.trail_lt _ (Array.getElem_mem hk)
     rw [getElem!_push, ite_eq_right (hasg.tpos_size ▸ Nat.ne_of_lt (by omega))]
@@ -164,16 +169,13 @@ theorem litCode_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G
   obtain ⟨x, b⟩ := l
   obtain ⟨varIdx, vars, cons, cpos, alive, lits, coeffs, watches, occ, roots,
     ⟨value, reason, tpos, trail⟩, qhead, slack, rootReason, rootLen, rootConflict, dirty, seen⟩ := s
-  dsimp only
-  unfold EState.litCode
-  dsimp only
+  dsimp only [EState.litCode]
   split
   · rename_i i hi
     obtain ⟨hlt, hx⟩ := h.idx_some _ _ hi
     dsimp only at hlt hx ⊢
     exact ⟨VarsExt.refl h hs, by split <;> omega, by cases b <;> simp [dec, hx, Nat.add_div]⟩
   · rename_i hn
-    dsimp only
     have hasg := h.asg
     dsimp only at hasg hn
     have hxv : x ∉ vars.toList := fun hm => by
@@ -187,52 +189,36 @@ theorem litCode_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G
     refine ⟨⟨⟨_, _, _, _, _, _, _, rfl⟩, ?_, ?_, hpre, ?_⟩,
       by split <;> simp only [Array.size_push] <;> omega, by cases b <;> simp [dec, Nat.add_div]⟩
     · exact { h with
-        nodup := by
-          rw [Array.toList_push, List.nodup_append]
-          exact ⟨h.nodup, List.nodup_singleton x, fun y hy z hz he => by
-            rw [List.mem_singleton.1 hz] at he
-            exact hxv (he ▸ hy)⟩
+        nodup := (Array.toList_push ..).symm ▸ List.nodup_append.2 ⟨h.nodup, List.nodup_singleton x,
+          fun _ hy _ hz he => hxv ((he.trans (List.mem_singleton.1 hz)) ▸ hy)⟩
         idx_some := fun y i hy => by
           rw [Std.HashMap.getElem?_insert] at hy
           split at hy
           · rename_i hxy
             cases hy
-            simp only [beq_iff_eq] at hxy
-            subst hxy
-            simp
+            simp [show x = y by simpa using hxy]
           · obtain ⟨h1, h2⟩ := h.idx_some y i hy
-            dsimp only at h1 h2
             exact ⟨by simpa only [Array.size_push] using Nat.lt_succ_of_lt h1,
               (getElem!_push vars x i).trans ((ite_eq_right (Nat.ne_of_lt h1)).trans h2)⟩
         idx_mem := fun i hi => by
           simp only [Array.size_push] at hi
           by_cases hin : i = vars.size
-          · subst hin
-            simp
-          · rw [getElem!_push, ite_eq_right hin, Std.HashMap.getElem?_insert]
-            have hne : (x == vars[i]!) = false := by
+          · simp [hin]
+          · have hne : (x == vars[i]!) = false := by
               rw [getElem!_pos vars i (by omega), beq_eq_false_iff_ne]
               exact fun he => hxv (he ▸ by simp)
-            rw [hne]
+            rw [getElem!_push, ite_eq_right hin, Std.HashMap.getElem?_insert, hne]
             exact h.idx_mem i (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.1 hi) hin)
         asg := by simpa only [Array.size_push] using hasg.push_var
-        watches_size := by
-          simp [h.watches_size]
-          omega
-        occ_size := by
-          simp [h.occ_size]
-          omega
+        watches_size := by grind [h.watches_size]
+        occ_size := by grind [h.occ_size]
         rep := fun c pc hc => rep_ext (h.rep c pc hc) hpre
         occ_even := fun ℓ => by
           rw [push2_empty]
-          split
-          · exact h.occ_even ℓ
-          · rfl
+          split <;> first | exact h.occ_even ℓ | rfl
         occ_name := fun ℓ p hp => by
           rw [push2_empty] at hp
-          split at hp
-          · exact h.occ_name ℓ p hp
-          · simp [pairsL] at hp
+          split at hp <;> first | exact h.occ_name ℓ p hp | simp [pairsL] at hp
         occ_exact := fun c pc hc hreg ℓ => by
           rw [push2_empty]
           split
@@ -245,21 +231,16 @@ theorem litCode_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G
             simp [wsum, psum, pairsL, hnil]
         watch_name := fun ℓ c hc => by
           rw [push2_empty] at hc
-          split at hc
-          · exact h.watch_name ℓ c hc
-          · simp at hc
+          split at hc <;> first | exact h.watch_name ℓ c hc | simp at hc
         watch_count := fun c pc hc hcl ℓ => by
           rw [push2_empty]
-          split
-          · exact h.watch_count c pc hc hcl ℓ
-          · simp }
-    · intro c pc hc hreg
-      rw [hs c pc hc hreg]
-      dsimp only
-      rw [tlits_ext hpre hn2]
-    · exact ⟨List.prefix_refl _, fun m hm => by
-        have := hn2 m hm
-        rw [getElem!_push, ite_eq_right (hasg.reason_size ▸ Nat.ne_of_lt (by omega))]⟩
+          split <;> first | exact h.watch_count c pc hc hcl ℓ | simp }
+    · exact slackOk_iff.2 fun c pc hc hreg =>
+        (slackOk_iff.1 hs c pc hc hreg).trans
+          (congrArg (VeriPB.slack · pc) (tlits_ext hpre hn2 qhead).symm)
+    · exact asgExt_iff.2 ⟨List.prefix_refl _, fun m hm =>
+        (getElem!_push reason 0 (m / 2)).trans (ite_eq_right (hasg.reason_size ▸
+          Nat.ne_of_lt (by grind [hn2 m hm])))⟩
 
 /-- One step of the loop of `codes`. -/
 private def codesStep (t : ℕ × Literal ℕ) (st : EState × Array (ℕ × ℕ)) :
@@ -303,7 +284,7 @@ private theorem codesInv_step {s : EState} {G : ℕ → Option PBConstr}
   · simp only [show ¬t.1 > 0 from ht, ↓reduceIte]
     exact ⟨hv, by simp [hmap, ht], hlt⟩
 
-theorem codes_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
+private theorem codes_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     (hs : SlackOk s G) (c : PBConstr) :
     let r := s.codes c
     VarsExt s r.1 G ∧ (r.2.toList.map fun p => (p.1, dec r.1.vars p.2)).Perm (posTerms c) ∧
@@ -447,7 +428,7 @@ private theorem stored_new (s : EState) (ts : Array (ℕ × ℕ)) (r : CRec)
 /-- The postcondition of `pushCons`: the new record takes index `s.cons.size`, only the constraint
 and occurrence arrays change, the structural invariant holds for the updated database, and the
 occurrence lists have only the new record's pairs appended. -/
-structure PushOut (s : EState) (G : ℕ → Option PBConstr) (ts : Array (ℕ × ℕ))
+private structure PushOut (s : EState) (G : ℕ → Option PBConstr) (ts : Array (ℕ × ℕ))
     (pc : PBConstr) (d : ℕ) (s0 : ℤ) (cl : Bool) (hh : Hint) (r : EState × ℕ) : Prop where
   idx : r.2 = s.cons.size
   frame : ∃ alive lits coeffs slack rootReason occ,
@@ -465,7 +446,7 @@ structure PushOut (s : EState) (G : ℕ → Option PBConstr) (ts : Array (ℕ ×
     B.length = if (!cl && decide (0 < d)) = true then (ts.toList.filter (·.2 == ℓ)).length
       else 0
 
-theorem PushOut.rec_eq {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
+private theorem PushOut.rec_eq {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
     {pc : PBConstr} {d : ℕ} {s0 : ℤ} {cl : Bool} {hh : Hint} {r : EState × ℕ}
     (hp : PushOut s G ts pc d s0 cl hh r) :
     r.1.cons[s.cons.size]! = ⟨s.lits.size, ts.size, d, s0, cl, hh⟩ := by
@@ -473,14 +454,14 @@ theorem PushOut.rec_eq {s : EState} {G : ℕ → Option PBConstr} {ts : Array (�
   rw [e, getElem!_push]
   simp
 
-theorem PushOut.cons_push {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
+private theorem PushOut.cons_push {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
     {pc : PBConstr} {d : ℕ} {s0 : ℤ} {cl : Bool} {hh : Hint} {r : EState × ℕ}
     (hp : PushOut s G ts pc d s0 cl hh r) :
     r.1.cons = s.cons.push r.1.cons[s.cons.size]! := by
   obtain ⟨_, _, _, _, _, _, e⟩ := hp.frame
   rw [hp.rec_eq, e]
 
-theorem PushOut.static_eq {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
+private theorem PushOut.static_eq {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
     {pc : PBConstr} {d : ℕ} {s0 : ℤ} {cl : Bool} {hh : Hint} {r : EState × ℕ}
     (hp : PushOut s G ts pc d s0 cl hh r) :
     r.1.vars = s.vars ∧ r.1.asg = s.asg ∧ r.1.roots = s.roots ∧ r.1.dirty = s.dirty ∧
@@ -490,16 +471,16 @@ theorem PushOut.static_eq {s : EState} {G : ℕ → Option PBConstr} {ts : Array
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- After a constraint is pushed, the slack counters of the others are still right. -/
-theorem PushOut.slack_but {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
+private theorem PushOut.slack_but {s : EState} {G : ℕ → Option PBConstr} {ts : Array (ℕ × ℕ)}
     {pc : PBConstr} {d : ℕ} {s0 : ℤ} {cl : Bool} {hh : Hint} {r : EState × ℕ}
     (hp : PushOut s G ts pc d s0 cl hh r) (h : InvCore s G) (hs : SlackOk s G) :
     SlackOkBut r.1 (Function.update G s.cons.size (some pc)) s.cons.size := by
   obtain ⟨_, _, _, _, _, _, e⟩ := hp.frame
-  intro c pc' hc hreg hne
+  refine slackOkBut_iff.2 fun c pc' hc hreg hne => ?_
   have hG : G c = some pc' := by simpa [Function.update, hne] using hc
   have hlt : c < s.cons.size := (h.live_pos hG).2
   have hcc : r.1.cons[c]! = s.cons[c]! := by rw [e, getElem!_push, ite_eq_right (by omega)]
-  rw [hp.slack_old c hlt, hs c pc' hG (hcc ▸ hreg), e]
+  rw [hp.slack_old c hlt, slackOk_iff.1 hs c pc' hG (hcc ▸ hreg), e]
 
 /-- Appending a new record at the end of `cons`, `cpos`, and `lits` preserves layout. -/
 private theorem InvCore.layout_push {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
@@ -588,8 +569,7 @@ private theorem pushCons_occ_inv {s : EState} {G : ℕ → Option PBConstr} (h :
   have hB1 : ∀ ℓ p, p ∈ B ℓ → p.1 = s.cons.size := fun ℓ p hp => by
     simp only [B] at hp
     split at hp
-    · obtain ⟨_, _, rfl⟩ := List.mem_map.1 hp
-      rfl
+    · exact (List.mem_map.1 hp).choose_spec.2 ▸ rfl
     · cases hp
   have hoccL : ∀ ℓ : ℕ, occ'[ℓ]!.toList = s.occ[ℓ]!.toList ++ flatL (B ℓ) := fun ℓ => by
     simp only [occ', B]
@@ -597,21 +577,15 @@ private theorem pushCons_occ_inv {s : EState} {G : ℕ → Option PBConstr} (h :
     · exact occFold_get _ _ _ (fun a ha => h.occ_size ▸ hlt a (by simpa using ha)) ℓ
     · simp [flatL]
   have hnew := stored_new s ts ⟨s.lits.size, ts.size, d, s0, cl, hh⟩ rfl rfl h.coeffs_size
-  refine ⟨hoccL, hB1, ?_, ?_, ?_⟩
-  · intro ℓ
-    rw [← Array.length_toList, hoccL, List.length_append, length_flatL, Array.length_toList]
-    have := h.occ_even ℓ
-    omega
+  refine ⟨hoccL, hB1, fun ℓ => by grind [Array.length_toList, hoccL ℓ, length_flatL, h.occ_even ℓ],
+    ?_, ?_⟩
   · intro ℓ p hp
     rw [hoccL ℓ, pairsL_append _ (by simpa using h.occ_even ℓ)] at hp
     rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨h1, h2⟩ := h.occ_name ℓ p hp
-      refine ⟨by
-        simp only [cons', Array.size_push]
-        omega, fun ha => ?_⟩
+      refine ⟨by grind, fun ha => ?_⟩
       rw [setPush_get _ _ _ h.alive_size, ite_eq_right (by omega)] at ha
-      rw [show cons'[p.1]! = s.cons[p.1]! by rw [getElem!_push, ite_eq_right (by omega)]]
-      exact h2 ha
+      exact (getElem!_push s.cons _ p.1).trans (ite_eq_right (by omega)) ▸ h2 ha
     · simp only [B] at hp
       split at hp
       · rename_i hreg
@@ -641,7 +615,7 @@ private theorem pushCons_occ_inv {s : EState} {G : ℕ → Option PBConstr} (h :
         (hB1 ℓ q hq).symm ▸ Ne.symm hci]
       simp
 
-theorem pushCons_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
+private theorem pushCons_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     {ts : Array (ℕ × ℕ)} {pc : PBConstr} {d : ℕ} {s0 : ℤ} {cl : Bool} {hh : Hint}
     (hts : (ts.toList.map fun p => (p.1, dec s.vars p.2)).Perm (posTerms pc))
     (hlt : ∀ p ∈ ts, p.2 < 2 * s.vars.size) (hd : d = pc.degree)
@@ -819,7 +793,9 @@ private theorem checkFresh_clause {s : EState} {G : ℕ → Option PBConstr} {i 
   have hpL := lits_perm_live h h.rep hG hcl hLperm hLout
   have hrepL := hpL.rep i pc hG
   have hw0 : L[s.cons[i]!.start]! < 2 * s.vars.size :=
-    hrepL.lt _ (List.mem_map.2 ⟨0, List.mem_range.2 (by omega), rfl⟩)
+    hrepL.lt _ (by
+      simpa using mem_seg (L := L) (p := s.cons[i]!.start) (k := s.cons[i]!.size) (t := 0)
+        (by omega))
   have hL : InvCore { s with lits := L } G := {
     h with
     coeffs_size := h.coeffs_size.trans hLsz.symm
@@ -838,36 +814,33 @@ private theorem checkFresh_clause {s : EState} {G : ℕ → Option PBConstr} {i 
         rw [ew0, ew1]
         exact h.watch_count c pc' hc hcl' ℓ }
   have hinv : InvCore s1 G := hL.watch_new hG hcl hw
-  have hslk : SlackOk s1 G := hs.of_not_reg (reg_of_clause hcl)
+  have hslk : SlackOk s1 G :=
+    slackOk_iff.2 fun c pc hc hreg => slackOk_iff.1 (hs.of_not_reg (reg_of_clause hcl)) c pc hc hreg
   by_cases hX0 : X < 0
-  · rw [ite_eq_left hX0]
-    exact ⟨⟨_, _, _, _, _, _, rfl⟩, hinv, hslk, AsgExt.refl _, ChainFrom.of_size _ _ _,
-      OccFiltered.refl _ _, ConflOk.some hG (by
-        dsimp only [s1]
-        omega)⟩
+  · exact ite_eq_left hX0 ▸ ⟨⟨_, _, _, _, _, _, rfl⟩, hinv, hslk, AsgExt.refl _,
+      ChainFrom.of_size _ _ _, OccFiltered.refl _ _,
+      ConflOk.some hG
+        (show VeriPB.slack (tlits s.vars s.asg.trail s.asg.trail.size) pc < 0 by omega)⟩
   rw [ite_eq_right hX0]
   by_cases hu : (j == 1 && litVal s.asg.value L[s.cons[i]!.start]! == 0) = true
   · rw [ite_eq_left hu]
-    simp only [Bool.and_eq_true, beq_iff_eq] at hu
-    obtain ⟨hj1, h0⟩ := hu
+    obtain ⟨hj1, h0⟩ : j = 1 ∧ litVal s.asg.value L[s.cons[i]!.start]! = 0 := by
+      simpa [Bool.and_eq_true, beq_iff_eq] using hu
     have hf : (scodes L s.cons[i]!).filter (fun ℓ => s.asg.value.get! ℓ != 2) =
         [L[s.cons[i]!.start]!] := by
       rw [scodes_filter (by omega) fun k' h1 h2 => by
         simpa [litVal] using hLfl (by omega) k' (by omega) h2]
-      have hnf0 := hLnf 0 (by omega)
-      simp only [Nat.add_zero] at hnf0
-      simp [show (s.asg.value.get! L[s.cons[i]!.start]! != 2) = true by
-        simpa [litVal] using hnf0]
+      have hnf0 : litVal s.asg.value L[s.cons[i]!.start]! ≠ 2 := by simpa using hLnf 0 (by omega)
+      simp [show (s.asg.value.get! L[s.cons[i]!.start]! != 2) = true by simpa [litVal] using hnf0]
     obtain ⟨ha', he', hch⟩ := AsgProgress.assign h.asg hw0 h0 hG
-      ⟨h.asg.not_mem_of_zero h.nodup hw0 h0,
-        slack_one h.nodup h.asg hrepL hf (hrepL.clause hcl).1⟩
+      (forces_iff.2 ⟨h.asg.not_mem_of_zero h.nodup hw0 h0,
+        slack_one h.nodup h.asg hrepL hf (hrepL.clause hcl).1⟩)
     obtain ⟨hI', hS'⟩ := InvCore.asg_ext hinv hslk ha' he'
     exact ⟨⟨_, _, _, _, _, _, rfl⟩, hI', hS', he', hch, OccFiltered.refl _ _, ConflOk.none⟩
-  · rw [ite_eq_right hu]
-    exact ⟨⟨_, _, _, _, _, _, rfl⟩, hinv, hslk, AsgExt.refl _, ChainFrom.of_size _ _ _,
-      OccFiltered.refl _ _, ConflOk.none⟩
+  · exact ite_eq_right hu ▸ ⟨⟨_, _, _, _, _, _, rfl⟩, hinv, hslk, AsgExt.refl _,
+      ChainFrom.of_size _ _ _, OccFiltered.refl _ _, ConflOk.none⟩
 
-theorem checkFresh_spec {s : EState} {G : ℕ → Option PBConstr} {i : ℕ} {pc : PBConstr}
+private theorem checkFresh_spec {s : EState} {G : ℕ → Option PBConstr} {i : ℕ} {pc : PBConstr}
     (h : InvCore s G) (hs : SlackOkBut s G i) (hG : G i = some pc)
     (hal : ((stored s.lits s.coeffs s.cons[i]!).map fun p => (p.1, dec s.vars p.2)).Perm
       (posTerms pc))
@@ -900,9 +873,9 @@ theorem checkFresh_spec {s : EState} {G : ℕ → Option PBConstr} {i : ℕ} {pc
     split
     · rename_i hneg
       exact ⟨⟨_, _, _, _, _, _, rfl⟩, hinv, hslk, AsgExt.refl _, ChainFrom.of_size _ _ _,
-        OccFiltered.refl _ _, ConflOk.some hG (by
-          dsimp only [pure]
-          omega)⟩
+        OccFiltered.refl _ _,
+        ConflOk.some hG
+          (show VeriPB.slack (tlits s.vars s.asg.trail s.asg.trail.size) pc < 0 by omega)⟩
     · rename_i hneg
       obtain ⟨ha', he', hch'⟩ := propagatePB_spec (G := G) (sl := X) h.nodup h.asg hrep hcl' hG
         (by omega)
@@ -945,7 +918,7 @@ private theorem occ_split {s₂ s₃ X : EState} {G : ℕ → Option PBConstr} (
     simp
   have hs3 : s₃.occ[ℓ]!.toList = flatL (pairsL s₂.occ[ℓ]!.toList ++ B) := by
     rw [h1, flatL_append, flatL_pairsL _ ((Array.length_toList).symm ▸ hI₂.occ_even ℓ)]
-  rcases hX ℓ with hx | hx
+  rcases occFiltered_iff.1 hX ℓ with hx | hx
   · exact ⟨_, B, by rw [hx, hs3], hP, h2, h3'⟩
   · refine ⟨(pairsL s₂.occ[ℓ]!.toList).filter fun p => s₃.alive.get! p.1 != 0, B, ?_,
       fun p hp => hP p (List.mem_of_mem_filter hp), h2, h3'⟩

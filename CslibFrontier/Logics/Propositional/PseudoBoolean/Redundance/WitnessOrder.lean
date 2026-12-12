@@ -319,11 +319,16 @@ other variable `false`. -/
 auxiliary variables satisfy `S⪯(x, y, ρ) ∧ O⪯(x, y, ρ)`, that is, every constraint of the
 specification and of the definition holds with `u` taking the values `x`, `v` the values `y` and
 `a` the values `ρ`. -/
-@[expose] def Le (O : Order) (x y : List Bool) : Prop :=
+def Le (O : Order) (x y : List Bool) : Prop :=
   ∃ ρ : List Bool, ρ.length = O.aux.length ∧ ∀ D ∈ O.spec ++ O.defn, D.Holds (O.inst x y ρ)
 
+theorem le_iff (O : Order) (x y : List Bool) :
+    O.Le x y ↔ ∃ ρ : List Bool, ρ.length = O.aux.length ∧
+      ∀ D ∈ O.spec ++ O.defn, D.Holds (O.inst x y ρ) := by rfl
+
 instance (O : Order) (x y : List Bool) : Decidable (O.Le x y) :=
-  decExistsBools (fun ρ => ∀ D ∈ O.spec ++ O.defn, D.Holds (O.inst x y ρ)) O.aux.length
+  @decidable_of_iff' _ _ (O.le_iff x y)
+    (decExistsBools (fun ρ => ∀ D ∈ O.spec ++ O.defn, D.Holds (O.inst x y ρ)) O.aux.length)
 
 /-- The syntactic conditions of CakePB's `check_good_aord`: `u` and `v` have the same length,
 `u`, `v` and `a` are distinct variables, and the specification and the definition use no
@@ -392,7 +397,7 @@ private theorem holds_subst {O : Order} (hwf : O.wellFormed = true) {a b r : Lis
 
 /-- **Instantiating constraints of a well-formed order** agrees with evaluating `O.inst` at the
 evaluated witness values. -/
-theorem holds_map_subst {O : Order} (hwf : O.wellFormed = true) {cs : List PBConstr}
+private theorem holds_map_subst {O : Order} (hwf : O.wellFormed = true) {cs : List PBConstr}
     (hcs : ∀ D ∈ cs, D ∈ O.spec ++ O.defn) {a b r : List WVal}
     (ha : a.length = O.left.length) (hb : b.length = O.right.length)
     (hr : r.length = O.aux.length) (σ : ℕ → Bool) :
@@ -442,10 +447,15 @@ structure LoadedOrder where
 namespace LoadedOrder
 
 /-- The values `z↾σ` of the literals. -/
-@[expose] def vals (L : LoadedOrder) (σ : ℕ → Bool) : List Bool := L.lits.map (Literal.eval σ)
+def vals (L : LoadedOrder) (σ : ℕ → Bool) : List Bool := L.lits.map (Literal.eval σ)
+
+theorem vals_eq (L : LoadedOrder) (σ : ℕ → Bool) : L.vals σ = L.lits.map (Literal.eval σ) := by rfl
 
 /-- **The relation of a loaded order on assignments**: `σ ⪯ τ` when `z↾σ ⪯ z↾τ`. -/
-@[expose] def Le (L : LoadedOrder) (σ τ : ℕ → Bool) : Prop := L.order.Le (L.vals σ) (L.vals τ)
+def Le (L : LoadedOrder) (σ τ : ℕ → Bool) : Prop := L.order.Le (L.vals σ) (L.vals τ)
+
+theorem le_iff (L : LoadedOrder) (σ τ : ℕ → Bool) :
+    L.Le σ τ ↔ L.order.Le (L.vals σ) (L.vals τ) := by rfl
 
 /-- A good order loaded over as many literals as it has left variables, none of them on an
 auxiliary variable, as CakePB's `guard_ord_t` requires. -/

@@ -127,11 +127,17 @@ its residual (`Cslib.Logic.PL.Clause.residual`): `none` when every literal is fa
 extended by the remaining literal when one is left, and the trail unchanged otherwise. Unlike
 `Cslib.Logic.PL.CNF.propagateWith`, which rejects a clause with two literals left, this step
 skips it, as pseudo-Boolean propagation does. -/
-@[expose] def Clause.unitStep (c : Clause ℕ) (ρ : List (Literal ℕ)) : Option (List (Literal ℕ)) :=
+def Clause.unitStep (c : Clause ℕ) (ρ : List (Literal ℕ)) : Option (List (Literal ℕ)) :=
   match c.residual ρ with
   | .empty => none
   | .unit l => some (if ρ.contains l then ρ else l :: ρ)
   | .other => some ρ
+
+theorem Clause.unitStep_def (c : Clause ℕ) (ρ : List (Literal ℕ)) :
+    c.unitStep ρ = match c.residual ρ with
+      | .empty => none
+      | .unit l => some (if ρ.contains l then ρ else l :: ρ)
+      | .other => some ρ := by rfl
 
 /-- The residual of a clause reads the clause only through membership. -/
 theorem Clause.residual_congr_left {c c' : Clause ℕ} (h : ∀ l, l ∈ c ↔ l ∈ c')
@@ -330,7 +336,7 @@ theorem propagate_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)} (hρ : TrailCo
     unfold Clause.unitStep
     rcases h : d.residual ρ with _ | l | _
     · have hall := Clause.residual_eq_empty_iff.1 h
-      exact absurd (by simpa using hall _ hnx) (hρ _ (hall x hx))
+      exact absurd (by simpa using hall _ hnx) (trailConsistent_iff.1 hρ _ (hall x hx))
     · obtain ⟨-, -, hall⟩ := Clause.residual_eq_unit_iff.1 h
       have hl : l ∈ ρ := by
         by_cases hxl : x = l
@@ -340,7 +346,8 @@ theorem propagate_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)} (hρ : TrailCo
             simp [Std.Sat.Literal.negate])
         · by_cases hnl : Std.Sat.Literal.negate x = l
           · exact hnl ▸ hall x hx hxl
-          · exact absurd (by simpa using hall _ hnx hnl) (hρ _ (hall x hx hxl))
+          · exact absurd (by simpa using hall _ hnx hnl)
+              (trailConsistent_iff.1 hρ _ (hall x hx hxl))
       simp [hl]
     · rfl
   · have hN := Clause.normalize_toPB_of_not_isTautology hd
@@ -571,7 +578,8 @@ private theorem rupHints_renameHints {J : List Entry} (hJ : (J.map Entry.num).No
     have hcons : CNF.renameHints (renPart J) (x :: hs) =
         .id p :: CNF.renameHints (renPart J) hs := by
       simp [CNF.renameHints, hp]
-    have hρc : TrailConsistent ρ := fun l hl hn => ht l ((hρ l).1 hl) ((hρ _).1 hn)
+    have hρc : TrailConsistent ρ :=
+      trailConsistent_iff.2 fun l hl hn => trailConsistent_iff.1 ht l ((hρ l).1 hl) ((hρ _).1 hn)
     rw [hcons]
     simp only [rupHints, resolve, hq, propagate_toPB d hρc]
     simp only [hl] at h
@@ -593,7 +601,7 @@ private theorem rupHints_renameHints {J : List Entry} (hJ : (J.map Entry.num).No
 private theorem consistent_map_negate {d : Clause ℕ}
     (hd : ¬ ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
     TrailConsistent (d.map Std.Sat.Literal.negate) := by
-  intro x hx hnx
+  refine trailConsistent_iff.2 fun x hx hnx => ?_
   obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hx
   obtain ⟨m, hm, hml⟩ := List.mem_map.1 hnx
   simp only [negate_negate] at hml
@@ -675,7 +683,7 @@ private theorem check_aux : ∀ (cert : List LRAT.IntAction) (J : List Entry) (n
     have hJ : (J.map Entry.num).Nodup := pbPart_map_fst J ▸ hid.nodup
     simp only [CNF.checkLRUPAux] at h
     have hr := rupHints_renameHints hJ (Clause.toPB []).negate hints.toList [] []
-      (by simp [TrailConsistent]) (by simp) h
+      (by simp [trailConsistent_iff]) (by simp) h
     refine ⟨(n, (Clause.toPB []).normalize) :: pbPart J, n + 1, ?_, ?_⟩
     · simp [CNF.toVeriPBAux, runSteps, runStep, rup, hr]
     · change namesContra ((n, (Clause.toPB []).normalize) :: pbPart J) n = true
@@ -741,7 +749,8 @@ private theorem propagateHints_of_rupHints {J : List Entry} (hJ : (J.map Entry.n
     have hcons : CNF.renameHints (renPart J) (x :: hs) =
         .id p :: CNF.renameHints (renPart J) hs := by
       simp [CNF.renameHints, hp]
-    have hρc : TrailConsistent ρ := fun l hl hn => ht l ((hρ l).1 hl) ((hρ _).1 hn)
+    have hρc : TrailConsistent ρ :=
+      trailConsistent_iff.2 fun l hl hn => trailConsistent_iff.1 ht l ((hρ l).1 hl) ((hρ _).1 hn)
     rw [hcons] at hT h
     simp only [rupHints, resolve, hq, propagate_toPB d hρc] at h
     simp only [hintsTight, resolve, hq, propagate_toPB d hρc, reduceCtorEq, decide_false,
@@ -804,7 +813,7 @@ private theorem checkLRUPAux_of_check : ∀ (cert : List LRAT.IntAction) (J : Li
       simp [hne] at hrun
     simp only [CNF.toVeriPBAux, stepsTight, Step.hintTight, Bool.and_eq_true] at hT
     unfold rup at hr
-    exact propagateHints_of_rupHints hJ h0 _ _ [] [] (by simp [TrailConsistent]) (by simp)
+    exact propagateHints_of_rupHints hJ h0 _ _ [] [] (by simp [trailConsistent_iff]) (by simp)
       hT.1 hr
   | .addRup i c hints :: rest, J, n, hid, hn, h0, hT, D, m, hrun, hc => by
     have hJ : (J.map Entry.num).Nodup := pbPart_map_fst J ▸ hid.nodup

@@ -248,7 +248,8 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
     simp only [rupHints, resolve, hp] at h
     exact propagateHints_lrupHints hJ hA hneg hs t ρ' ht h₀ hρ' h
   | .id p :: hs, t, ρ, ht, h₀, hρ, h => by
-    have hρc : TrailConsistent ρ := fun l hl hn => ht l (hρ l hl) (hρ _ hn)
+    have hρc : TrailConsistent ρ :=
+      trailConsistent_iff.2 fun l hl hn => trailConsistent_iff.1 ht l (hρ l hl) (hρ _ hn)
     simp only [rupHints, resolve] at h
     rcases hN : lookup (pbPart J) p with _ | N
     · simp [hN] at h
@@ -268,7 +269,7 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
     · obtain ⟨-, hlt, -⟩ := Clause.residual_eq_unit_iff.1 hr
       have hcont : CNF.propagateHints (lrupPart J) (l :: t)
           (lrupHints (lrupPart J) (l :: t) hs) = true := by
-        unfold Clause.unitStep at h
+        rw [Clause.unitStep_def] at h
         rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
         · simp [hmono.1 hρr] at hr
         · obtain rfl : l' = l := (Clause.Residual.unit.inj (hr.symm.trans
@@ -283,7 +284,7 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
             (fun m hm => List.mem_cons_of_mem _ (hρ m hm)) h
       simpa [lrupHints, hl, hr, CNF.propagateHints, CNF.propagateWith] using hcont
     · have hcont : CNF.propagateHints (lrupPart J) t (lrupHints (lrupPart J) t hs) = true := by
-        unfold Clause.unitStep at h
+        rw [Clause.unitStep_def] at h
         rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
         · simp [hmono.1 hρr] at hr
         · rcases hmono.2 l' hρr with h' | h' <;> rw [hr] at h' <;> cases h'
@@ -302,7 +303,7 @@ private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : L
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     simp only [falsified, negate_negate, Bool.not_eq_eq_eq_not, Bool.not_true,
       List.contains_eq_mem, decide_eq_false_iff_not]
-    exact fun hyρ => ht _ (hρ _ hyρ) (hmem y hy)
+    exact fun hyρ => trailConsistent_iff.1 ht _ (hρ _ hyρ) (hmem y hy)
   have hs : ¬ slack ρ c.negate < 0 := by
     unfold slack
     rw [hnf]
@@ -319,7 +320,7 @@ private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : L
 distinct. -/
 private theorem consistent_clauseOf (c : PBConstr) :
     TrailConsistent ((clauseOf c).map Std.Sat.Literal.negate) := by
-  intro x hx hnx
+  refine trailConsistent_iff.2 fun x hx hnx => ?_
   simp only [clauseOf, List.map_map, Function.comp_def, List.mem_map] at hx hnx
   obtain ⟨y, hy, rfl⟩ := hx
   obtain ⟨z, hz, hzy⟩ := hnx
@@ -351,7 +352,7 @@ private theorem checkLRUP_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n
     obtain ⟨rfl, -⟩ := hrun
     obtain ⟨N, hN, hcon⟩ := (Option.any_eq_true _ _).1 hq
     obtain ⟨e, he, rfl, hl⟩ := lookup_pbPart hJ hN
-    have hagree := hA e he [] (by simp [TrailConsistent])
+    have hagree := hA e he [] (by simp [trailConsistent_iff])
     have hnone : propagate [] e.constr = none := by
       have : slack [] e.constr < 0 := by
         have := of_decide_eq_true hcon
@@ -363,7 +364,7 @@ private theorem checkLRUP_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n
     cases hc : e.clause with
     | none => simp [hc] at hagree
     | some d =>
-      simp only [hc, Option.elim_some, Clause.unitStep] at hagree
+      simp only [hc, Option.elim_some, Clause.unitStep_def] at hagree
       have hr : d.residual [] = .empty := by
         revert hagree
         cases d.residual [] <;> simp

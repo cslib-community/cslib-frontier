@@ -415,7 +415,8 @@ private theorem checkRed_eq_true {F : List PBConstr} {obj : Option Objective} {P
 
 private theorem not_reaches_of_contra {w : ℤ} {s : State} {q : ℕ}
     (hd : s.dbound = none) (hq : namesContra s.db q = true) : ¬ Reaches w s := by
-  rintro (⟨τ, hτ, -⟩ | ⟨d, hd', -⟩)
+  intro hr
+  rcases reaches_iff.1 hr with ⟨τ, hτ, -⟩ | ⟨d, hd', -⟩
   · simp [hτ.not_namesContra] at hq
   · simp [hd] at hd'
 
@@ -484,13 +485,14 @@ theorem le_eval_of_checkRed {F : List PBConstr} {f : Objective} {P : RedProof} {
   simp only [boundsOk, Bool.and_eq_true, Option.all_eq_true,
     decide_eq_true_eq, Bool.or_eq_true, Option.any_eq_true] at hconc
   obtain ⟨⟨hbest, hq⟩, -⟩ := hconc
-  rcases he.reaches hσ with ⟨τ, hτ, hw⟩ | ⟨ρ, hρ, hw⟩
-  · simp only [objValue, hf'] at hw
+  rcases reaches_iff.1 (he.reaches hσ) with ⟨τ, hτ, hw⟩ | ⟨ρ, hρ, hw⟩
+  · simp only [hf', objValue] at hw
     rcases hq with hq | ⟨D, hD, himp⟩
     · simp [hτ.not_namesContra] at hq
     · exact ((Objective.holds_atLeast τ f' lb).1 (Holds.of_weakImplies (hτ.lookup hD) himp)).trans
         hw
-  · exact (hbest ρ hρ).trans hw
+  · simp only [objValue] at hw
+    exact (hbest ρ hρ).trans hw
 
 /-- **Soundness for an infinite lower bound**: if the checker accepts
 `conclusion BOUNDS INF : q ub` for the formula `F` and the objective `f`, then `F` has no
@@ -533,7 +535,7 @@ theorem exists_eval_le_of_checkRed {F : List PBConstr} {f : Objective} {P : RedP
     rw [hc] at hconc
     obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
     simp only [boundsOk, Bool.and_eq_true, beq_iff_eq] at hconc
-    exact hinv.wit ub hconc.2
+    simpa only [objValue] using hinv.wit ub hconc.2
   | some ρ =>
     obtain ⟨hσ, hval⟩ := holds_of_checkRed_bounds h hc
     exact ⟨_, hσ, hval.le⟩
@@ -542,8 +544,11 @@ theorem exists_eval_le_of_checkRed {F : List PBConstr} {f : Objective} {P : RedP
 
 /-- The projections to `P` of the solutions of `F`: the solutions counted by a projected
 enumeration (§4.3). -/
-@[expose] def projections (F : List PBConstr) (P : List ℕ) : Set (List Bool) :=
+def projections (F : List PBConstr) (P : List ℕ) : Set (List Bool) :=
   {l | ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ proj P σ = l}
+
+theorem projections_def (F : List PBConstr) (P : List ℕ) :
+    projections F P = {l | ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ proj P σ = l} := by rfl
 
 private theorem enumConclusion_spec {F : List PBConstr} {obj : Option Objective} {s : State}
     {c : Conclusion} {n : ℕ} (hconc : checkConclusion F obj s c = true)
@@ -566,7 +571,7 @@ theorem isSome_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} {P 
 private theorem image_solsLE_none (F : List PBConstr) (P : List ℕ) :
     proj P '' solsLE F none 0 = projections F P := by
   ext l
-  simp [solsLE, projections, objValue]
+  simp [solsLE_def, projections, objValue]
 
 /-- **Soundness of the enumeration count**: if the checker accepts
 `conclusion ENUMERATION_PARTIAL n` or `conclusion ENUMERATION_COMPLETE n : q` for the formula
@@ -582,7 +587,9 @@ theorem le_encard_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} 
   obtain ⟨rfl, -, hlen⟩ := enumConclusion_spec hconc hc
   obtain ⟨g, hinj, hmaps, -⟩ := he.bwd 0
   have hsub : Sum.inr '' {k | k < logCount s.logged} ⊆ s.bwdSource 0 :=
-    fun _ ⟨k, hk, h⟩ => h ▸ .inr ⟨k, ⟨hk, le_rfl⟩, rfl⟩
+    fun _ ⟨k, hk, h⟩ => by
+      rw [State.bwdSource_def]
+      exact h ▸ .inr ⟨k, ⟨hk, le_rfl⟩, rfl⟩
   calc (n : ℕ∞) = (Sum.inr '' {k | k < logCount s.logged} : Set (List Bool ⊕ ℕ)).encard := by
         rw [Sum.inr_injective.injOn.encard_image, Set.Nat.encard_range, hlen]
     _ ≤ (proj Pres '' solsLE F none 0).encard :=
@@ -604,7 +611,9 @@ theorem encard_eq_of_checkRed_enumComplete {F : List PBConstr} {obj : Option Obj
   obtain ⟨⟨⟨rfl, -⟩, hlen⟩, hq⟩ := hconc
   obtain ⟨f, hinj, hmaps, -⟩ := he.fwd 0 (.inr rfl)
   have hsub : s.fwdTarget 0 ⊆ Sum.inr '' {k | k < logCount s.logged} := by
-    rintro _ (⟨_, ⟨τ, ⟨hτ, -⟩, -⟩, -⟩ | ⟨k, ⟨hk, -⟩, rfl⟩)
+    intro _ hx
+    rw [State.fwdTarget_def] at hx
+    rcases hx with ⟨_, ⟨τ, ⟨hτ, -⟩, -⟩, -⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
     · simp [hτ.not_namesContra] at hq
     · exact ⟨k, hk, rfl⟩
   calc (projections F Pres).encard = (proj Pres '' solsLE F none 0).encard := by

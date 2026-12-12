@@ -116,8 +116,11 @@ namespace Instance
 @[expose] def Satisfiable (I : Instance) : Prop := ∃ σ, ∀ c ∈ I.constraints, c.Holds σ
 
 /-- The solutions of the instance with objective value at most `v`. -/
-@[expose] def solsLE (I : Instance) (v : ℤ) : Set (ℕ → Bool) :=
+def solsLE (I : Instance) (v : ℤ) : Set (ℕ → Bool) :=
   {σ | (∀ c ∈ I.constraints, c.Holds σ) ∧ objValue I.objective σ ≤ v}
+
+theorem solsLE_def (I : Instance) (v : ℤ) :
+    I.solsLE v = {σ | (∀ c ∈ I.constraints, c.Holds σ) ∧ objValue I.objective σ ≤ v} := by rfl
 
 end Instance
 
@@ -253,7 +256,7 @@ theorem objValue_eq_of_objEquiv {f g : Option Objective} (h : objEquiv f g = tru
     (σ : ℕ → Bool) : objValue g σ = objValue f σ := by
   cases f <;> cases g <;> simp only [objEquiv, Bool.false_eq_true] at h
   · rfl
-  · exact (Objective.eval_eq_of_equiv h σ).symm
+  · simpa only [objValue] using (Objective.eval_eq_of_equiv h σ).symm
 
 /-- A value below the bound `b` is below `d` when `b` is at most `d`. -/
 private theorem lt_of_le_bound {b d : Option ℤ} (hle : (d.all fun d => b.any (· ≤ d)) = true)
@@ -357,84 +360,69 @@ private theorem equienumerable_injections {F : List PBConstr} {obj : Option Obje
   replace hpres := sameVars_iff.1 hpres
   obtain ⟨P, hP⟩ : ∃ P, pres = some P :=
     Option.isSome_iff_exists.1 (he.pres_some ▸ by simp [hPr])
-  have hPr' : s.pres.getD [] = Pr := by
-    rw [hPr]
-    rfl
-  have hP' : pres.getD [] = P := by
-    rw [hP]
-    rfl
+  have hPr' : s.pres.getD [] = Pr := hPr ▸ rfl
+  have hP' : pres.getD [] = P := hP ▸ rfl
   have hcore : ∀ τ, AllHold τ s.core ↔ ∀ c ∈ s.coreConstrs, c.Holds τ :=
     fun _ => List.forall_mem_map.symm
   -- The projections to `Pr` and to `Q` determine each other everywhere.
-  obtain ⟨φ, -, -, hφ⟩ := exists_proj_injOn (A := Set.univ) (P := Pr) (Q := Q) fun a _ b _ => by
-    simp only [proj_eq_iff]
-    exact ⟨fun h x hx => h x ((hpres x).2 hx), fun h x hx => h x ((hpres x).1 hx)⟩
-  obtain ⟨ψ, -, -, hψ⟩ := exists_proj_injOn (A := Set.univ) (P := Q) (Q := Pr) fun a _ b _ => by
-    simp only [proj_eq_iff]
-    exact ⟨fun h x hx => h x ((hpres x).1 hx), fun h x hx => h x ((hpres x).2 hx)⟩
+  obtain ⟨φ, -, -, hφ⟩ := exists_proj_injOn (A := Set.univ) (P := Pr) (Q := Q) fun _ _ _ _ =>
+    proj_eq_iff.trans ⟨fun h x hx => h x ((hpres x).2 hx), fun h x hx => h x ((hpres x).1 hx)⟩
+      |>.trans proj_eq_iff.symm
+  obtain ⟨ψ, -, -, hψ⟩ := exists_proj_injOn (A := Set.univ) (P := Q) (Q := Pr) fun _ _ _ _ =>
+    proj_eq_iff.trans ⟨fun h x hx => h x ((hpres x).1 hx), fun h x hx => h x ((hpres x).2 hx)⟩
+      |>.trans proj_eq_iff.symm
   -- The solutions of the database are solutions of `O`, and those of `O` of the core set.
-  have hdbO : ∀ v τ, AllHold τ s.db ∧ objValue s.obj τ ≤ v → τ ∈ O.solsLE v :=
-    fun v τ ⟨hτ, hv⟩ => ⟨holds_of_includes hsub ((hcore τ).1 fun e he => hτ e (hinv.sub e he)),
-      by
-        rw [objValue_eq_of_objEquiv hobj]
-        exact hv⟩
+  have hdbO : ∀ v τ, AllHold τ s.db ∧ objValue s.obj τ ≤ v → τ ∈ O.solsLE v := fun v τ ⟨hτ, hv⟩ =>
+    ⟨holds_of_includes hsub ((hcore τ).1 fun e he => hτ e (hinv.sub e he)),
+      objValue_eq_of_objEquiv hobj τ ▸ hv⟩
   have hOcore : ∀ v τ, τ ∈ O.solsLE v →
-      τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} :=
-    fun v τ ⟨hτ, hv⟩ => ⟨hchk, (hcore τ).2 (holds_of_includes hsup hτ),
-      by
-        rw [← objValue_eq_of_objEquiv hobj]
-        exact hv⟩
+      τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} := fun v τ ⟨hτ, hv⟩ =>
+    ⟨hchk, (hcore τ).2 (holds_of_includes hsup hτ), (objValue_eq_of_objEquiv hobj τ).symm ▸ hv⟩
   refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
   obtain ⟨f, hfi, hfm, hfid⟩ := he.fwd v (.inl (lt_of_le_bound hle hv le_rfl))
   obtain ⟨g, hgi, hgm, hgid⟩ := he.bwd v
-  rw [hP'] at hfi hfm hfid hgm
+  rw [hP', show solsLE F obj v = Instance.solsLE ⟨F, obj, pres⟩ v from solsLE_def F obj v]
+    at hfi hfm hfid hgm
   -- Below the bound, the forward injection lands in the solutions of the database.
   have hf : ∀ l ∈ proj P '' Instance.solsLE ⟨F, obj, pres⟩ v, ∃ τ, (AllHold τ s.db ∧
-      objValue s.obj τ ≤ v) ∧ f l = .inl (proj Pr τ) := by
-    intro l hl
-    rcases hfm hl with ⟨_, ⟨τ, hτ, rfl⟩, hfl⟩ | ⟨k, ⟨-, d, hd, hdv⟩, -⟩
-    · exact ⟨τ, hτ, by rw [← hfl, hPr']⟩
+      objValue s.obj τ ≤ v) ∧ f l = .inl (proj Pr τ) := fun l hl => by
+    rcases State.fwdTarget_def s v ▸ hfm hl with ⟨_, ⟨τ, hτ, rfl⟩, hfl⟩ | ⟨k, ⟨-, d, hd, hdv⟩, -⟩
+    · exact ⟨τ, hτ, hfl ▸ hPr' ▸ rfl⟩
     · exact absurd (lt_of_le_bound hle hv le_rfl d hd) (not_lt.2 hdv)
   have hO : ∀ m ∈ proj Q '' O.solsLE v, ∃ τ, τ ∈ O.solsLE v ∧ m = proj Q τ ∧
-      Sum.inl (proj Pr τ) ∈ s.bwdSource v := by
-    rintro _ ⟨τ, hτ, rfl⟩
-    exact ⟨τ, hτ, rfl, .inl ⟨_, ⟨τ, hOcore v τ hτ, by rw [hPr']⟩, rfl⟩⟩
+      Sum.inl (proj Pr τ) ∈ s.bwdSource v := fun _ ⟨τ, hτ, hm⟩ =>
+    ⟨τ, hτ, hm.symm, (State.bwdSource_def s v).symm ▸
+      .inl ⟨_, ⟨τ, hOcore v τ hτ, congrArg (proj · τ) hPr'⟩, rfl⟩⟩
   refine ⟨⟨fun l => φ (Sum.elim id (fun _ => []) (f l)), ?_, ?_⟩,
     ⟨fun m => g (.inl (ψ m)), ?_, ?_⟩, fun hpc => ?_⟩
   · intro l₁ h₁ l₂ h₂ h12
     obtain ⟨τ₁, -, hf₁⟩ := hf l₁ h₁
     obtain ⟨τ₂, -, hf₂⟩ := hf l₂ h₂
-    simp only [hf₁, hf₂, Sum.elim_inl, id, hφ _ (Set.mem_univ _), proj_eq_iff] at h12
-    refine hfi h₁ h₂ ?_
-    rw [hf₁, hf₂, Sum.inl.injEq, proj_eq_iff]
-    exact fun x hx => h12 x ((hpres x).1 hx)
+    simp only [hf₁, hf₂, Sum.elim_inl, id, hφ _ trivial, proj_eq_iff] at h12
+    exact hfi h₁ h₂ (by
+      rw [hf₁, hf₂, Sum.inl.injEq, proj_eq_iff]
+      exact fun x hx => h12 x ((hpres x).1 hx))
   · intro l hl
     obtain ⟨τ, hτ, hfl⟩ := hf l hl
-    simp only [hfl, Sum.elim_inl, id, hφ τ trivial]
-    exact ⟨τ, hdbO v τ hτ, rfl⟩
+    simpa only [hfl, Sum.elim_inl, id, hφ τ trivial] using ⟨τ, hdbO v τ hτ, rfl⟩
   · rintro _ h₁ _ h₂ h12
     obtain ⟨τ₁, -, rfl, hs₁⟩ := hO _ h₁
     obtain ⟨τ₂, -, rfl, hs₂⟩ := hO _ h₂
     simp only [hψ _ trivial] at h12
-    have := hgi hs₁ hs₂ h12
-    simp only [Sum.inl.injEq, proj_eq_iff] at this ⊢
-    exact fun x hx => this x ((hpres x).2 hx)
+    have h12' := proj_eq_iff.1 (Sum.inl.inj (hgi hs₁ hs₂ h12))
+    exact proj_eq_iff.2 fun x hx => h12' x ((hpres x).2 hx)
   · intro m hm
     obtain ⟨τ, -, rfl, hs⟩ := hO m hm
-    simp only [hψ _ trivial]
-    exact hgm hs
+    simpa only [hψ _ trivial] using hgm hs
   · have hPP : Pr = P := Option.some.inj (hPr.symm.trans ((he.pres_eq hpc).trans hP))
     subst hPP
     ext l
-    refine ⟨fun hl => ?_, ?_⟩
+    refine ⟨fun hl => ?_, fun ⟨τ, hτ, hl⟩ => ?_⟩
     · obtain ⟨τ, hτ, hfl⟩ := hf l hl
-      rw [← hfid hpc l hl _ hfl]
-      exact ⟨τ, hdbO v τ hτ, rfl⟩
-    · rintro ⟨τ, hτ, rfl⟩
-      have hs : Sum.inl (proj Pr τ) ∈ s.bwdSource v :=
-        .inl ⟨_, ⟨τ, hOcore v τ hτ, by rw [hPr']⟩, rfl⟩
-      rw [← hgid hpc _ hs]
-      exact hgm hs
+      exact hfid hpc l hl _ hfl ▸ ⟨τ, hdbO v τ hτ, rfl⟩
+    · have hs : Sum.inl (proj Pr τ) ∈ s.bwdSource v :=
+        (State.bwdSource_def s v).symm ▸ .inl ⟨_, ⟨τ, hOcore v τ hτ, congrArg (proj · τ) hPr'⟩, rfl⟩
+      exact hl ▸ hgid hpc _ hs ▸ hgm hs
 
 /-- **Soundness of the output section**: if the checker accepts a proof with an output section
 for the formula `F`, the objective `obj` and the preserved set `pres`, the guarantee of the
@@ -459,7 +447,7 @@ theorem semOutput_of_checkRedOutput {F : List PBConstr} {obj : Option Objective}
   have fwd : ∀ σ, (∀ c ∈ F, c.Holds σ) → (∀ d ∈ s.dbound, objValue obj σ < d) →
       ∃ τ, AllHold τ s.core ∧ objValue s.obj τ ≤ objValue obj σ :=
     fun σ hF hd => by
-      rcases he.reaches hF with ⟨τ, hτ, hw⟩ | ⟨d, hd', hw⟩
+      rcases reaches_iff.1 (he.reaches hF) with ⟨τ, hτ, hw⟩ | ⟨d, hd', hw⟩
       · exact ⟨τ, fun e he => hτ e (hinv.sub e he), hw⟩
       · exact absurd (hd d hd') (not_lt.2 hw)
   cases g with
@@ -504,7 +492,7 @@ constant. -/
 private theorem objValue_le (obj : Option Objective) (σ : ℕ → Bool) :
     objValue obj σ ≤ obj.elim 0 fun f => (posMass f.lin : ℤ) + f.const := by
   cases obj with
-  | none => exact le_rfl
+  | none => simp [objValue]
   | some f =>
     simp only [objValue, Objective.eval, Option.elim]
     have := linVal_le_posMass σ f.lin
@@ -516,7 +504,7 @@ private theorem image_solsLE_eq (I : Instance) (P : List ℕ) {v : ℤ}
     (hv : (I.objective.elim 0 fun f => (posMass f.lin : ℤ) + f.const) ≤ v) :
     proj P '' I.solsLE v = projections I.constraints P := by
   ext l
-  simp only [Set.mem_image, Instance.solsLE, Set.mem_ofPred_eq, projections]
+  simp only [Set.mem_image, Instance.solsLE, Set.mem_ofPred_eq, projections_def]
   exact ⟨fun ⟨σ, ⟨hσ, _⟩, h⟩ => ⟨σ, hσ, h⟩,
     fun ⟨σ, hσ, h⟩ => ⟨σ, ⟨hσ, (objValue_le _ σ).trans hv⟩, h⟩⟩
 

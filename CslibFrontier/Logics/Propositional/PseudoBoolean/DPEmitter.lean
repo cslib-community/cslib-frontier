@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 import CslibFrontier.Foundations.Data.List.LookupBEq
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 
 /-!
 # Shared dynamic-program proof-logging primitives
@@ -112,8 +112,11 @@ namespace Inst
 @[expose] def tot (a : ℕ → ℕ) (i : ℕ) : ℕ := ((List.range i).map a).sum
 
 /-- `∑_{j<i} aⱼ [σ j = pol]`. -/
-@[expose] def part (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) : ℕ :=
+def part (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) : ℕ :=
   ((List.range i).map fun j => bit (σ j) pol (a j)).sum
+
+theorem part_def (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
+    part σ a pol i = ((List.range i).map fun j => bit (σ j) pol (a j)).sum := by rfl
 
 /-- The terms `aⱼ ℓⱼ` for `j < i` with `aⱼ > 0`, `ℓⱼ` the literal `(j, pol)`. -/
 @[expose] def sumTerms (a : ℕ → ℕ) (pol : Bool) (i : ℕ) : List (ℕ × Literal ℕ) :=
@@ -341,15 +344,18 @@ theorem final_dim {a : ℕ → ℕ} {pol : Bool} {m d z : ℕ} (hz : m ≤ z) {G
 /-! ### Database monotonicity and running proofs -/
 
 /-- `db'` extends `db`. -/
-@[expose] def Sub (db db' : List (ℕ × PBConstr)) : Prop :=
+def Sub (db db' : List (ℕ × PBConstr)) : Prop :=
   ∀ k c, lookup db k = some c → lookup db' k = some c
+
+theorem Sub.apply {db db' : List (ℕ × PBConstr)} (h : Sub db db') {k : ℕ} {c : PBConstr}
+    (hk : lookup db k = some c) : lookup db' k = some c := h k c hk
 
 theorem Sub.refl (db : List (ℕ × PBConstr)) : Sub db db := fun _ _ h => h
 
 theorem Sub.trans {a b c : List (ℕ × PBConstr)} (h₁ : Sub a b) (h₂ : Sub b c) : Sub a c :=
   fun k x h => h₂ k x (h₁ k x h)
 
-theorem push_steps (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
+private theorem push_steps (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
     (e.push ss dn dv).steps.reverse = e.steps.reverse ++ ss := by
   simp [ProofLog.push]
 
@@ -374,11 +380,6 @@ theorem sub_cons {db : List (ℕ × PBConstr)} {m : ℕ} (hm : ∀ x ∈ db, x.1
     simp at this
     omega
   simpa [lookup, List.find?_cons, Ne.symm hk, hk] using h
-
-/-- Looking up the freshly prepended entry returns its constraint. -/
-theorem lookup_cons_self {db : List (ℕ × PBConstr)} {k : ℕ} {c : PBConstr} :
-    lookup ((k, c) :: db) k = some c :=
-  (lookup_cons _ _ _ _).trans (ite_eq_left rfl)
 
 theorem vars_add {c d : PBConstr} {x : ℕ} (h : x ∈ (c.add d).vars) :
     x ∈ c.vars ∨ x ∈ d.vars := by
@@ -594,8 +595,10 @@ theorem holds_of_runTop {F : List PBConstr} {pres : List ℕ} {steps : List TopS
   obtain ⟨-, he⟩ := invariants_of_runTop h
   obtain ⟨g, -, hmaps, hid⟩ := he.fwd 0 (.inr rfl)
   have hmem : proj pres σ ∈ proj ((some pres).getD []) '' solsLE F none 0 :=
-    ⟨σ, ⟨hσ, by simp [objValue]⟩, rfl⟩
-  rcases hmaps hmem with ⟨_, ⟨τ, ⟨hτ, -⟩, rfl⟩, hτσ⟩ | ⟨m, ⟨hm, -⟩, -⟩
+    ⟨σ, solsLE_def F none 0 ▸ ⟨hσ, by simp [objValue]⟩, rfl⟩
+  have hfm := hmaps hmem
+  rw [State.fwdTarget_def] at hfm
+  rcases hfm with ⟨_, ⟨τ, ⟨hτ, -⟩, rfl⟩, hτσ⟩ | ⟨m, ⟨hm, -⟩, -⟩
   · have heq := hid hpc _ hmem _ hτσ.symm
     simp only [hpres, Option.getD_some] at heq
     refine (holds_congr fun t ht => ?_).2 (hτ.lookup hk)
@@ -882,7 +885,7 @@ theorem DPLayOk.mono {Layer Node : Type*} {layerIdx : Layer → ℕ}
   ⟨h.idx, h.lay, fun u hu => hNodeMono hs hV (h.nodes u hu), hs _ _ h.alo⟩
 
 /-- Generic chain of layers before layer `j`, latest first. -/
-@[expose] def DPChain {Layer Node Out : Type*} (layerIdx : Layer → ℕ)
+def DPChain {Layer Node Out : Type*} (layerIdx : Layer → ℕ)
     (layerNodes : Layer → List Node) (layerOuts : Layer → List Out) (layerAlo : Layer → ℕ)
     (nodeSt : Node → St) (outU : Out → Node) (layFn : ℕ → List St)
     (NodeOk : ℕ → List (ℕ × PBConstr) → ℕ → Node → Prop)
@@ -897,6 +900,15 @@ theorem DPLayOk.mono {Layer Node : Type*} {layerIdx : Layer → ℕ}
         (∀ o ∈ layerOuts r, OutOk (layerIdx r) db V L' o) ∧
         DPChain layerIdx layerNodes layerOuts layerAlo nodeSt outU layFn NodeOk OutOk aloClause
           db V (layerIdx r) (layerNodes r) rs
+
+theorem DPChain.nil {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
+    {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}
+    {nodeSt : Node → St} {outU : Out → Node} {layFn : ℕ → List St}
+    {NodeOk : ℕ → List (ℕ × PBConstr) → ℕ → Node → Prop}
+    {OutOk : ℕ → List (ℕ × PBConstr) → ℕ → List Node → Out → Prop}
+    {aloClause : List Node → PBConstr} {db : List (ℕ × PBConstr)} {V j : ℕ} {L' : List Node} :
+    DPChain layerIdx layerNodes layerOuts layerAlo nodeSt outU layFn NodeOk OutOk aloClause
+      db V j L' [] := by trivial
 
 theorem DPChain.mono {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
     {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}
@@ -1374,28 +1386,14 @@ theorem emitFwd_spec {Layer Node Out : Type*}
       (by omega) h₃
       ⟨hIdx _ _ _ _, (hNodes _ _ _ _).symm ▸ hmap₁.trans hnextEq,
         (hNodes _ _ _ _).symm ▸ fun u hu => hNodeMono (s₂.trans s₃) hV (hok₁ u hu),
-        by
-          rw [hNodes, hAlo]
-          exact lookup_cons_self⟩
+        by simpa [hNodes, hAlo] using lookup_cons_self⟩
       ⟨(hIdx _ _ _ _).symm ▸ rfl,
-        ⟨rfl, by
-            rw [hIdx, hNodes]
-            exact hLl,
-          by
-            rw [hIdx, hNodes]
-            exact fun u hu => hNodeMono hs (le_trans hv₁ hV) (hLnodes u hu),
-          by
-            rw [hNodes, hAlo]
-            exact hs _ _ hLalo⟩,
-        by
-          rw [hOuts, hNodes]
-          exact hmap₂,
-        by
-          rw [hIdx, hOuts]
-          exact fun o ho => hOutMono s₃ (hv₂.symm ▸ hV) (hok₂ o ho),
-        by
-          rw [hIdx, hNodes]
-          exact hc.mono hNodeMono hOutMono hs (le_trans hv₁ hV)⟩
+        ⟨rfl, by simpa [hIdx, hNodes] using hLl,
+          by simpa [hIdx, hNodes] using fun u hu => hNodeMono hs (le_trans hv₁ hV) (hLnodes u hu),
+          by simpa [hNodes, hAlo] using hs _ _ hLalo⟩,
+        by simpa [hOuts, hNodes] using hmap₂,
+        by simpa [hIdx, hOuts] using fun o ho => hOutMono s₃ (hv₂.symm ▸ hV) (hok₂ o ho),
+        by simpa [hIdx, hNodes] using hc.mono hNodeMono hOutMono hs (le_trans hv₁ hV)⟩
       (by simp [List.range_succ, hIdx, hidx])
     rw [hfwdSucc]
     exact ⟨db', h', s₁.trans (s₂.trans (s₃.trans s')), rest⟩

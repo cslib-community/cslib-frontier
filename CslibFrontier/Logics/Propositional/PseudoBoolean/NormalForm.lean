@@ -65,7 +65,7 @@ does: to the entry of `v` if there is one, and as a new last entry otherwise. -/
 
 /-- Add the term `t` to a linear form under construction, as `Cslib.Logic.PL.PBConstr.insertCoeff`
 does: to the entry of its variable if there is one, and as a new last entry otherwise. -/
-@[expose] def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
+def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
   acc.insert (termVar t) (termCoeff t)
 
 private theorem insertCoeff_of_findIdx?_eq_some {v : ℕ} {a : ℤ} :
@@ -101,8 +101,21 @@ private theorem findIdx?_modify {α : Type} {p : α → Bool} {f : α → α} (h
   | x :: L, i + 1 => by simp [List.findIdx?_cons, findIdx?_modify hf L i]
 
 /-- The construction represents the linear form `L`. -/
-@[expose] def LinAcc.Rep (acc : LinAcc) (L : List (ℕ × ℤ)) : Prop :=
+def LinAcc.Rep (acc : LinAcc) (L : List (ℕ × ℤ)) : Prop :=
   acc.entries.toList = L ∧ ∀ v, acc.pos[v]? = L.findIdx? (·.1 == v)
+
+/-- The empty accumulator represents the empty linear form. -/
+theorem LinAcc.Rep.empty : (⟨(∅ : Std.HashMap ℕ ℕ), #[]⟩ : LinAcc).Rep [] :=
+  ⟨rfl, fun _ => by simp⟩
+
+/-- A pre-sized empty accumulator represents the empty linear form. -/
+theorem LinAcc.Rep.emptyWithCapacity (n : ℕ) :
+    (⟨Std.HashMap.emptyWithCapacity n, Array.emptyWithCapacity n⟩ : LinAcc).Rep [] :=
+  ⟨by simp [Array.emptyWithCapacity], fun _ => by simp⟩
+
+/-- A represented accumulator's entries match its linear form. -/
+theorem LinAcc.Rep.entries_toList {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L) :
+    acc.entries.toList = L := h.1
 
 /-- Updating a represented linear-form accumulator by `(v, a)` matches `insertCoeff`. -/
 theorem LinAcc.Rep.insert {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)
@@ -203,7 +216,10 @@ theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
 where its slack is nonnegative (`Cslib.Logic.PL.PBConstr.holds_iff_slack`). This is not the
 propagation slack `Cslib.Logic.PL.VeriPB.slack ρ` of the checker, which is taken over a partial
 trail `ρ`. -/
-@[expose] protected def slack (c : PBConstr) (σ : ℕ → Bool) : ℤ := (lhs σ c.terms : ℤ) - c.degree
+protected def slack (c : PBConstr) (σ : ℕ → Bool) : ℤ := (lhs σ c.terms : ℤ) - c.degree
+
+protected theorem slack_def (c : PBConstr) (σ : ℕ → Bool) :
+    c.slack σ = (lhs σ c.terms : ℤ) - c.degree := by rfl
 
 theorem holds_iff_slack {c : PBConstr} {σ : ℕ → Bool} : c.Holds σ ↔ 0 ≤ c.slack σ := by
   unfold Holds PBConstr.slack

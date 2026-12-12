@@ -96,7 +96,7 @@ private theorem toLinearFast_eq (ts : List (ℕ × Literal ℕ)) : toLinearFast 
     induction ts with
     | nil => simpa [toLinear] using h
     | cons t ts ih => exact ih.linStep t
-  exact (key ts _ ⟨by simp [Array.emptyWithCapacity], fun v => by simp⟩).1
+  exact (key ts _ (LinAcc.Rep.emptyWithCapacity ts.length)).entries_toList
 
 /-- `Cslib.Logic.PL.PBConstr.normalize` in linear time. -/
 private def normalizeFast (c : PBConstr) : PBConstr :=

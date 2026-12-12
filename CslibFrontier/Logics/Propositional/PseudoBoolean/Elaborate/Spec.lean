@@ -162,19 +162,19 @@ the fragment. -/
   { A with db := (A.next, c) :: A.db, next := A.next + 1 }
 
 /-- Delete the constraints with the numbers `ids` from the database and the core set. -/
-@[expose] def remove (A : AState) (ids : List ℕ) : AState :=
+def remove (A : AState) (ids : List ℕ) : AState :=
   { A with db := A.db.filter (fun e => !ids.contains e.1),
            core := A.core.filter (fun e => !ids.contains e.1) }
 
 /-- Move the constraints with the numbers `ids` to the core set, as the kernel's `core id` does. -/
-@[expose] def promote (A : AState) (ids : List ℕ) : AState :=
+def promote (A : AState) (ids : List ℕ) : AState :=
   { A with core := A.db.filter (fun e => ids.contains e.1 && !A.core.contains e) ++ A.core }
 
 /-- The constraint `n` is in the database. -/
-@[expose] def Live (A : AState) (n : ℕ) : Prop := (lookup A.db n).isSome
+def Live (A : AState) (n : ℕ) : Prop := (lookup A.db n).isSome
 
 /-- The constraint `n` is a core constraint. -/
-@[expose] def IsCore (A : AState) (n : ℕ) : Prop := ∃ e ∈ A.core, e.1 = n
+def IsCore (A : AState) (n : ℕ) : Prop := ∃ e ∈ A.core, e.1 = n
 
 /-- A kernel hint may be propagated for a `rup` step with the augmented hints `hs`: the negation
 always, and a constraint if there are no hints or if it is among them. -/
@@ -193,7 +193,7 @@ end AState
 /-- The kernel operation of a `pol` operation of the fragment, its references resolved in the
 state `A`: the operations `c`, `n`, `m` and `-` and the multiplication and division by `0` are
 outside the fragment. -/
-@[expose] def AOp.toKernel (A : AState) : AOp → Option PolOp
+def AOp.toKernel (A : AState) : AOp → Option PolOp
   | .ref r => (A.resolve r).map .id
   | .lit l => some (.lit l)
   | .add => some .add

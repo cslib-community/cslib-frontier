@@ -53,8 +53,11 @@ theorem LoadedOrder.wellFounded {L : LoadedOrder} (hL : L.Good) :
     ⟨hg.trans _ _ _ a.property b.property c.property hab.1 hbc.1,
       fun hca => hab.2 (hg.trans _ _ _ b.property c.property a.property hbc.1 hca)⟩⟩
   have : Std.Irrefl r := ⟨fun a h => h.2 h.1⟩
-  exact InvImage.wf (fun σ => (⟨L.vals σ, by simp [vals, hL.length]⟩ :
-    List.Vector Bool L.order.left.length)) (Finite.wellFounded_of_trans_of_irrefl r)
+  have hwf := InvImage.wf (fun σ => (⟨L.vals σ, by simp [LoadedOrder.vals_eq, hL.length]⟩ :
+      List.Vector Bool L.order.left.length)) (Finite.wellFounded_of_trans_of_irrefl r)
+  convert hwf using 1
+  funext σ τ
+  simp [InvImage, r, LoadedOrder.le_iff]
 
 /-! ### Soundness of `red` -/
 
@@ -317,16 +320,16 @@ private theorem substCovered_sound {σ : ℕ → Bool} {obj : Option Objective}
     · rw [← Witness.holds_substC]
       exact goalCovered_holds hdb hp hnegC hg
   · cases obj with
-    | none => exact le_rfl
+    | none => simp [objValue]
     | some f =>
       simp only [Option.all_some] at hobj
-      exact (holds_objGoal σ f ω).1 (goalCovered_holds hdb hp hnegC hobj)
+      simpa only [objValue] using (holds_objGoal σ f ω).1 (goalCovered_holds hdb hp hnegC hobj)
 
 /-- The objective's value depends only on the values of its variables. -/
 private theorem objValue_congr {obj : Option Objective} {σ σ' : ℕ → Bool}
     (h : ∀ f ∈ obj, ∀ e ∈ f.lin, σ' e.1 = σ e.1) : objValue obj σ' = objValue obj σ := by
   cases obj with
-  | none => rfl
+  | none => simp [objValue]
   | some f =>
     simp only [objValue, Objective.eval, linVal]
     congr 2
@@ -355,9 +358,8 @@ private theorem LoadedOrder.fresh_imageAvoids {L : LoadedOrder} {db : List (ℕ 
 
 private theorem LoadedOrder.le_apply_of_untouched {L : LoadedOrder} (hL : L.Good) {ω : Witness}
     (hu : L.untouched ω = true) (σ : ℕ → Bool) : L.Le (Witness.apply σ ω) σ := by
-  unfold LoadedOrder.Le
-  rw [LoadedOrder.vals_apply_of_untouched hu]
-  exact hL.le_refl σ
+  rw [LoadedOrder.le_iff, LoadedOrder.vals_apply_of_untouched hu]
+  exact (LoadedOrder.le_iff _ _ _).1 (hL.le_refl σ)
 
 /-- Under freshness, reassigning the auxiliary variables of `L` preserves satisfaction of `db`,
 `gs` and `¬c`, and transports the repaired constraint, goals, objective bound and order back to
@@ -385,7 +387,7 @@ private theorem LoadedOrder.fresh_assignOn {L : LoadedOrder} {db gs : List (ℕ 
     hcω.1,
     fun h e he => (hdbω e (List.mem_append_right _ he)).1 (h e he),
     fun h => by rwa [← hobjω, ← hobj'], fun h => by
-      unfold LoadedOrder.Le at h ⊢
+      rw [LoadedOrder.le_iff] at h ⊢
       rwa [LoadedOrder.vals_apply_agree hL hω hag, LoadedOrder.vals_agree hL hag] at h⟩
 
 /-- **The goals of a `red` subproof hold**: an assignment `σ` of the premises, of the goal
@@ -557,8 +559,9 @@ theorem objuCheck_sound {σ : ℕ → Bool} {core : List (ℕ × PBConstr)} {n n
 /-! ### Preserved sets: soundness -/
 
 /-- Two assignments have the same projection to `P` exactly when they agree on `P`. -/
-theorem proj_eq_iff {P : List ℕ} {σ τ : ℕ → Bool} : proj P σ = proj P τ ↔ ∀ v ∈ P, σ v = τ v :=
-  List.map_inj_left
+theorem proj_eq_iff {P : List ℕ} {σ τ : ℕ → Bool} : proj P σ = proj P τ ↔ ∀ v ∈ P, σ v = τ v := by
+  rw [proj, proj]
+  exact List.map_inj_left
 
 /-- A witness that sets none of the variable `v` leaves its value alone. -/
 private theorem Witness.apply_of_forall_ne {ω : Witness} {v : ℕ} (h : ∀ e ∈ ω, e.1 ≠ v)
@@ -713,7 +716,7 @@ private theorem assignOn_append {ks₁ bs₁ : List _} (h : ks₁.length = bs₁
   induction ks₁ generalizing bs₁ with
   | nil =>
     cases bs₁ with
-    | nil => rfl
+    | nil => simp [assignOn]
     | cons => simp at h
   | cons k ks ih =>
     cases bs₁ with
@@ -728,10 +731,10 @@ private theorem assignOn_append {ks₁ bs₁ : List _} (h : ks₁.length = bs₁
 private theorem assignOn_congr_at {ks : List ℕ} {bs : List Bool} {d d' : ℕ → Bool} {j : ℕ}
     (h : d j = d' j) : assignOn ks bs d j = assignOn ks bs d' j := by
   induction ks generalizing bs with
-  | nil => cases bs <;> exact h
+  | nil => cases bs <;> simpa [assignOn] using h
   | cons k ks ih =>
     cases bs with
-    | nil => exact h
+    | nil => simpa [assignOn] using h
     | cons b bs =>
       simp only [assignOn]
       split
@@ -756,7 +759,7 @@ private theorem Order.map_inst {O : Order} (hnd : O.vars.Nodup) {x y ρ : List B
 /-- Off the auxiliary variables, `O.inst x y ρ` does not depend on `ρ`. -/
 private theorem Order.inst_agree (O : Order) (x y ρ ρ' : List Bool) {v : ℕ} (hv : v ∉ O.aux) :
     O.inst x y ρ v = O.inst x y ρ' v := by
-  unfold Order.inst
+  rw [Order.inst, Order.inst]
   refine assignOn_congr_at (assignOn_congr_at ?_)
   rw [assignOn_of_not_mem hv, assignOn_of_not_mem hv]
 
@@ -840,7 +843,7 @@ theorem Order.good_of_defCheck {O : Order} {sp : List SpecStep} {w : TransVars}
     refine ⟨O.aux.map σ', by simp, fun S hS' => (holds_congr fun t ht => ?_).1 (hS S hS')⟩
     by_cases ha : termVar t ∈ O.aux
     · have hd := (List.nodup_append.1 hnd).2.2
-      unfold Order.inst
+      rw [Order.inst]
       rw [assignOn_of_not_mem (fun hl => hd _ (List.mem_append_left _ hl) _ ha rfl),
         assignOn_of_not_mem (fun hr => hd _ (List.mem_append_right _ hr) _ ha rfl),
         assignOn_map_self ha]
@@ -853,33 +856,26 @@ theorem Order.good_of_defCheck {O : Order} {sp : List SpecStep} {w : TransVars}
     have hprem := (O.holds_specC_posVals hwf hu hu ha hx hx hρ).2 hS
     have hg := hashGoalsCheck_sound (σ := O.inst x x ρ)
       (allHold_pushAll [] n _ (by simp [AllHold]) (holds_map_normalize hprem)) hn'
-    exact ⟨ρ, hρ, List.forall_mem_append.2 ⟨hS, (O.holds_instC_posVals hwf hu hu ha hx hx hρ).1 hg⟩⟩
-  · obtain ⟨ρ₁, hρ₁, h₁⟩ := hxy
-    obtain ⟨ρ₂, hρ₂, h₂⟩ := hyz
+    exact (O.le_iff _ _).2 ⟨ρ, hρ, List.forall_mem_append.2
+      ⟨hS, (O.holds_instC_posVals hwf hu hu ha hx hx hρ).1 hg⟩⟩
+  · obtain ⟨ρ₁, hρ₁, h₁⟩ := (O.le_iff _ _).1 hxy
+    obtain ⟨ρ₂, hρ₂, h₂⟩ := (O.le_iff _ _).1 hyz
     obtain ⟨ρ₃, hρ₃, h₃⟩ := hspec x z
     simp only [Order.transCheck, Option.ite_none_right_eq_some, Bool.and_eq_true, beq_iff_eq,
       decide_eq_true_eq] at htr
     obtain ⟨⟨⟨⟨hwl, hb⟩, hc⟩, hK⟩, htr⟩ := htr
     have hlen : (O.vars ++ w.right ++ w.aux₁ ++ w.aux₂).length =
         (x ++ y ++ ρ₁ ++ z ++ ρ₂ ++ ρ₃).length := by
-      simp [Order.vars, hx, hy, hz, hρ₁, hρ₂, hρ₃, hwl, hb, hc]
+      simp only [Order.vars, List.length_append]
       omega
     have hm := map_assignOn hK hlen fun _ => false
     generalize assignOn _ _ _ = γ at hm
     simp only [Order.vars, List.map_append] at hm
-    obtain ⟨hm, hcm⟩ := List.append_inj hm (by
-      simp [hx, hy, hz, hρ₁, hρ₂, hwl, hb]
-      omega)
-    obtain ⟨hm, hbm⟩ := List.append_inj hm (by
-      simp [hx, hy, hz, hρ₁, hwl]
-      omega)
-    obtain ⟨hm, hwm⟩ := List.append_inj hm (by
-      simp [hx, hy, hρ₁]
-      omega)
-    obtain ⟨hm, ham⟩ := List.append_inj hm (by
-      simp [hx, hy]
-      omega)
-    obtain ⟨hum, hvm⟩ := List.append_inj hm (by simp [hx])
+    obtain ⟨hm, hcm⟩ := List.append_inj hm (by grind)
+    obtain ⟨hm, hbm⟩ := List.append_inj hm (by grind)
+    obtain ⟨hm, hwm⟩ := List.append_inj hm (by grind)
+    obtain ⟨hm, ham⟩ := List.append_inj hm (by grind)
+    obtain ⟨hum, hvm⟩ := List.append_inj hm (by grind)
     have hprem : ∀ G ∈ O.specC (posVals O.left) (posVals O.right) (posVals O.aux) ++
         O.specC (posVals O.right) (posVals w.right) (posVals w.aux₁) ++
         O.specC (posVals O.left) (posVals w.right) (posVals w.aux₂) ++
@@ -896,7 +892,7 @@ theorem Order.good_of_defCheck {O : Order} {sp : List SpecStep} {w : TransVars}
         (O.holds_instC_posVals hwf hvm hwm hbm hy hz hρ₂).2
           fun D hD => h₂ D (List.mem_append_right _ hD)⟩
     have hg := hashGoalsCheck_sound (allHold_initDb hprem) htr
-    exact ⟨ρ₃, hρ₃, List.forall_mem_append.2
+    exact (O.le_iff _ _).2 ⟨ρ₃, hρ₃, List.forall_mem_append.2
       ⟨h₃, (O.holds_instC_posVals hwf hum hwm hcm hx hz hρ₃).1 hg⟩⟩
 
 /-! ### Soundness of `dom` -/
@@ -957,10 +953,16 @@ theorem domCheck_sound {σ : ℕ → Bool} {pres : Option (List ℕ)} {obj : Opt
 /-- **CakePB's `sat_obj_po`** for the preserved set `pres`, the loaded order `L` and the
 objective `obj`: every solution `τ` of `C` gives a solution of `D` below `τ` in the order, of no
 larger objective value, and with the same projection to the preserved set. -/
-@[expose] def SatObjPo (pres : Option (List ℕ)) (L : LoadedOrder) (obj : Option Objective)
+def SatObjPo (pres : Option (List ℕ)) (L : LoadedOrder) (obj : Option Objective)
     (C D : List (ℕ × PBConstr)) : Prop :=
   ∀ τ, AllHold τ C → ∃ τ', AllHold τ' D ∧ L.Le τ' τ ∧ objValue obj τ' ≤ objValue obj τ ∧
     ∀ P ∈ pres, proj P τ' = proj P τ
+
+theorem satObjPo_iff {pres : Option (List ℕ)} {L : LoadedOrder} {obj : Option Objective}
+    {C D : List (ℕ × PBConstr)} :
+    SatObjPo pres L obj C D ↔
+      ∀ τ, AllHold τ C → ∃ τ', AllHold τ' D ∧ L.Le τ' τ ∧ objValue obj τ' ≤ objValue obj τ ∧
+        ∀ P ∈ pres, proj P τ' = proj P τ := by rfl
 
 /-- `C` gives back itself, by reflexivity. -/
 theorem SatObjPo.refl {pres : Option (List ℕ)} {L : LoadedOrder} {obj : Option Objective}
@@ -1046,13 +1048,6 @@ theorem presChangeCheck_le {core : List (ℕ × PBConstr)} {n n' : ℕ} {P : Lis
     (h : presChangeCheck core n P x c items = some n') : n ≤ n' := by
   simp only [presChangeCheck, hashGoalsCheck, Option.ite_none_right_eq_some] at h
   exact runGoals_match_le h.2
-
-/-- The number that a `red` or `dom` step gives its constraint, `n'` after a subproof and `n`
-without one, is at least `n`. -/
-theorem le_ite_of_le {b : Bool} {n n' : ℕ} (h : n ≤ n') : n ≤ if b then n' else n := by
-  split
-  · exact h
-  · exact le_rfl
 
 end VeriPB
 

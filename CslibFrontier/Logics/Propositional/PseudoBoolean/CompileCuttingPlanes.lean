@@ -88,12 +88,12 @@ namespace PBConstr
 
 /-- The constraint `c` **dominates** the inequality `I`: the inequality of `c` has the coefficients
 of `I` and a bound at least that of `I`, so it implies `I`. -/
-@[expose] def Dominates (c : PBConstr) (I : Ineq ℕ) : Prop :=
+def Dominates (c : PBConstr) (I : Ineq ℕ) : Prop :=
   c.toIneq.coeff = I.coeff ∧ I.bound ≤ c.toIneq.bound
 
 /-- The constraint `c` **represents** the inequality `I`: it dominates `I`, and its terms are on
 distinct variables, as those of a normalized constraint are. -/
-@[expose] def Represents (c : PBConstr) (I : Ineq ℕ) : Prop :=
+def Represents (c : PBConstr) (I : Ineq ℕ) : Prop :=
   c.Dominates I ∧ (c.terms.map termVar).Nodup
 
 theorem dominates_toIneq (c : PBConstr) : c.Dominates c.toIneq := ⟨rfl, le_rfl⟩
@@ -123,7 +123,9 @@ theorem Dominates.represents_mul {c : PBConstr} {I : Ineq ℕ} (hc : c.Dominates
 
 /-- The literal axiom `ℓ ≥ 0` is the cutting planes axiom of `ℓ`. -/
 theorem toIneq_litAxiom (l : Literal ℕ) : (litAxiom l).toIneq = l.toIneq := by
-  ext <;> simp [PBConstr.toIneq, litAxiom, termIneq]
+  obtain ⟨v, b⟩ := l
+  ext <;> cases b <;> simp [PBConstr.coeff_toIneq, PBConstr.bound_toIneq, litAxiom,
+    Literal.toIneq, Ineq.nonneg, Ineq.leOne, termCoeff, negSum]
 
 theorem represents_litAxiom (l : Literal ℕ) : (litAxiom l).Represents l.toIneq :=
   ⟨toIneq_litAxiom l ▸ dominates_toIneq _, by simp [litAxiom]⟩
@@ -140,7 +142,7 @@ coefficient sum. -/
 private theorem cf_eq_zero_of_forall {ts : List (ℕ × Literal ℕ)} (h : ∀ t ∈ ts, t.1 = 0) :
     cf ts = 0 ∧ negSum ts = 0 ∧ coeffSum ts = 0 := by
   induction ts with
-  | nil => exact ⟨rfl, rfl, rfl⟩
+  | nil => exact ⟨cf_nil, rfl, rfl⟩
   | cons t ts ih =>
     obtain ⟨a, v, b⟩ := t
     obtain rfl : a = 0 := h (a, v, b) List.mem_cons_self

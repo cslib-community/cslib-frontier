@@ -39,25 +39,39 @@ namespace VeriPB
 /-! ### The counting injections -/
 
 /-- The solutions of the formula `F` of value at most `v` under the objective `obj`. -/
-@[expose] def solsLE (F : List PBConstr) (obj : Option Objective) (v : ℤ) : Set (ℕ → Bool) :=
+def solsLE (F : List PBConstr) (obj : Option Objective) (v : ℤ) : Set (ℕ → Bool) :=
   {σ | (∀ c ∈ F, c.Holds σ) ∧ objValue obj σ ≤ v}
+
+theorem solsLE_def (F : List PBConstr) (obj : Option Objective) (v : ℤ) :
+    solsLE F obj v = {σ | (∀ c ∈ F, c.Holds σ) ∧ objValue obj σ ≤ v} := by rfl
 
 /-- **The forward target** of the state `s` for the bound `v`: the projections to the preserved
 set of the solutions of the database of value at most `v`, and the indices of the logged
 projections, below the count of the log (`Cslib.Logic.PL.VeriPB.logCount`), once `dbound` is at
 most `v`. -/
-@[expose] def State.fwdTarget (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
+def State.fwdTarget (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
   Sum.inl '' (proj (s.pres.getD []) '' {τ | AllHold τ s.db ∧ objValue s.obj τ ≤ v}) ∪
     Sum.inr '' {k | k < logCount s.logged ∧ ∃ d ∈ s.dbound, d ≤ v}
+
+theorem State.fwdTarget_def (s : State) (v : ℤ) :
+    s.fwdTarget v =
+      Sum.inl '' (proj (s.pres.getD []) '' {τ | AllHold τ s.db ∧ objValue s.obj τ ≤ v}) ∪
+        Sum.inr '' {k | k < logCount s.logged ∧ ∃ d ∈ s.dbound, d ≤ v} := by rfl
 
 /-- **The backward source** of the state `s` for the bound `v`: while no unchecked deletion has
 happened, the projections to the preserved set of the solutions of the core set of value at most
 `v`; and the indices of the logged projections, below the count of the log, of value `0` (they
 are logged without an objective), if `0 ≤ v`. -/
-@[expose] def State.bwdSource (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
+def State.bwdSource (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
   Sum.inl '' (proj (s.pres.getD []) ''
       {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v}) ∪
     Sum.inr '' {k | k < logCount s.logged ∧ 0 ≤ v}
+
+theorem State.bwdSource_def (s : State) (v : ℤ) :
+    s.bwdSource v =
+      Sum.inl '' (proj (s.pres.getD []) ''
+          {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v}) ∪
+        Sum.inr '' {k | k < logCount s.logged ∧ 0 ≤ v} := by rfl
 
 /-- **The counting injections** of a state for the formula `F`, the input objective `obj` and the
 preserved set `pres`: CakePB's `bimp_pres_obj`, with the logged projections of its `bimp_pres`
@@ -144,7 +158,8 @@ theorem injInv_init (F : List PBConstr) (obj : Option Objective) (pres : Option 
       fun _ _ _ _ h => (Sum.inl_injective h).symm⟩
   bwd v :=
     ⟨Sum.elim id fun _ => [],
-      injOn_sum_union (fun _ _ _ _ h => h) (fun _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk)
+      injOn_sum_union (fun _ _ _ _ h => h)
+        (fun _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk)
         (fun _ _ _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk),
       mapsTo_sum_union (fun _ ⟨τ, ⟨_, hτ, hv⟩, h⟩ => h ▸ ⟨τ, ⟨holds_of_allHold_initDb hτ, hv⟩, rfl⟩)
         (fun _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk),
@@ -155,7 +170,7 @@ and no variable otherwise. -/
 private theorem proj_getD {pres : Option (List ℕ)} {σ τ : ℕ → Bool}
     (h : ∀ P ∈ pres, proj P σ = proj P τ) : proj (pres.getD []) σ = proj (pres.getD []) τ := by
   cases pres with
-  | none => rfl
+  | none => simp [proj]
   | some P => exact h P rfl
 
 /-- If the projections to `P` determine those to `Q` on `A`, some map on lists carries the one to
@@ -359,9 +374,7 @@ private theorem injInv_solx_fwd {F : List PBConstr} {obj : Option Objective}
   let U := unshrunk Q S
   let s₁ := { (s.log F obj ρ).addCore (exclusion U ρ) with logged := cube Q S ρ :: s.logged }
   let C : Set (List Bool) := proj Q '' {τ | proj U τ = proj U (assignOf ρ)}
-  have hP : s.pres.getD [] = Q := by
-    rw [hQ]
-    rfl
+  have hP : s.pres.getD [] = Q := hQ ▸ rfl
   have hcount : logCount s₁.logged = 2 ^ S.dedup.length + logCount s.logged :=
     logCount_cons_cube hsh
   have hdb : ∀ d ∈ s.dbound, ∃ d' ∈ s₁.dbound, d' ≤ d := fun d hd =>
@@ -377,20 +390,17 @@ private theorem injInv_solx_fwd {F : List PBConstr} {obj : Option Objective}
         rw [hP]
         by_cases hl : proj Q τ ∈ C
         · simp only [g, hl, ↓reduceIte]
-          refine .inr ⟨_, ⟨by
-            rw [hcount, Nat.add_comm]
-            exact Nat.add_lt_add_right (code.lt _) _, ?_⟩, rfl⟩
           obtain ⟨d', hd', hle⟩ := lowerTo_le s.dbound (objValue s.obj (assignOf ρ))
-          exact ⟨d', hd', by
-            simp only [hobj0, objValue] at hle hτv
-            omega⟩
+          exact .inr ⟨_, ⟨hcount.symm ▸ Nat.add_comm _ _ ▸ Nat.add_lt_add_right (code.lt _) _,
+            d', hd', (by simpa [hobj0, objValue] using hle : d' ≤ 0).trans
+              (by simpa [hobj0, objValue] using hτv)⟩, rfl⟩
         · simp only [g, hl, ↓reduceIte]
-          have hex : (exclusion U ρ).Holds τ :=
-            (holds_exclusion _ _ _).2 fun he' => hl ⟨τ, he', rfl⟩
-          exact .inl ⟨_, ⟨τ, ⟨AllHold.cons hex hτ, hτv⟩, congrArg (proj · τ) hP⟩, rfl⟩)
-      (fun k ⟨hk, d, hd, hdv⟩ => by
-        obtain ⟨d', hd', hle⟩ := hdb d hd
-        exact .inr ⟨k, ⟨hcount.symm ▸ Nat.lt_add_left _ hk, d', hd', hle.trans hdv⟩, rfl⟩)
+          exact .inl ⟨_, ⟨τ, ⟨AllHold.cons
+            ((holds_exclusion _ _ _).2 fun he' => hl ⟨τ, he', rfl⟩) hτ, hτv⟩,
+            congrArg (proj · τ) hP⟩, rfl⟩)
+      (fun k ⟨hk, d, hd, hdv⟩ =>
+        let ⟨d', hd', hle⟩ := hdb d hd
+        .inr ⟨k, ⟨hcount.symm ▸ Nat.lt_add_left _ hk, d', hd', hle.trans hdv⟩, rfl⟩)
   have hgi : Set.InjOn g (s.fwdTarget v) :=
     injOn_sum_union
       (fun a _ b _ hab => by
@@ -426,15 +436,12 @@ private theorem injInv_solx_bwd {F : List PBConstr} {obj : Option Objective}
   dsimp only
   let U := unshrunk Q S
   let s₁ := { (s.log F obj ρ).addCore (exclusion U ρ) with logged := cube Q S ρ :: s.logged }
-  have hP : s.pres.getD [] = Q := by
-    rw [hQ]
-    rfl
+  have hP : s.pres.getD [] = Q := hQ ▸ rfl
   have hcount : logCount s₁.logged = 2 ^ S.dedup.length + logCount s.logged :=
     logCount_cons_cube hsh
   have hnotC : ∀ τ, (exclusion U ρ).Holds τ →
-      proj Q τ ∉ (proj Q '' {τ' | proj U τ' = proj U (assignOf ρ)}) := by
-    rintro τ hτ ⟨τ', hτ', he⟩
-    exact (holds_exclusion _ _ _).1 hτ ((proj_unshrunk_eq S he.symm).trans hτ')
+      proj Q τ ∉ (proj Q '' {τ' | proj U τ' = proj U (assignOf ρ)}) := fun τ hτ ⟨_, hτ', he⟩ =>
+    (holds_exclusion _ _ _).1 hτ ((proj_unshrunk_eq S he.symm).trans hτ')
   obtain ⟨g, hinj, hmaps, hid⟩ := he.bwd v
   let h' : List Bool ⊕ ℕ → List Bool ⊕ ℕ
     | .inl m => .inl m
@@ -446,7 +453,7 @@ private theorem injInv_solx_bwd {F : List PBConstr} {obj : Option Objective}
       (fun k ⟨hk, h0⟩ => by
         by_cases hkl : logCount s.logged ≤ k
         · simp only [h', hkl, ↓reduceIte]
-          refine .inl ⟨_, ⟨code.dec (k - logCount s.logged), ⟨hchk, fun e he =>
+          exact .inl ⟨_, ⟨code.dec (k - logCount s.logged), ⟨hchk, fun e he =>
             holds_of_solves_of_eval hsol (code.dec_eval _)
               (List.mem_map_of_mem (f := (·.2)) (hinv.sub e he)),
             by simpa only [hobj0, objValue] using h0⟩, by rw [hP]⟩, rfl⟩
@@ -471,8 +478,7 @@ private theorem injInv_solx_bwd {F : List PBConstr} {obj : Option Objective}
         have hmem := code.dec_mem (k - logCount s.logged)
         change proj (s.pres.getD []) τ = _ at hab
         rw [hP] at hab
-        rw [← hab] at hmem
-        exact hnotC τ hτ.head hmem)
+        exact hnotC τ hτ.head (hab ▸ hmem))
   exact ⟨g ∘ h', hinj.comp hi' hm', hmaps.comp hm', fun _ m hm => hid hpc0 m (hm' hm)⟩
 
 /-- A `solx` step preserves the counting injections by moving the logged subcube from the
@@ -564,11 +570,11 @@ theorem InjInv.reaches {F : List PBConstr} {obj : Option Objective} {pres : Opti
     {s : State} (he : InjInv F obj pres s) {σ : ℕ → Bool} (hσ : ∀ c ∈ F, c.Holds σ) :
     Reaches (objValue obj σ) s := by
   by_cases hd : ∃ d ∈ s.dbound, d ≤ objValue obj σ
-  · exact .inr hd
+  · exact reaches_iff.2 (.inr hd)
   push Not at hd
   obtain ⟨f, -, hmaps, -⟩ := he.fwd _ (.inl hd)
   rcases hmaps ⟨σ, ⟨hσ, le_rfl⟩, rfl⟩ with ⟨_, ⟨τ, hτ, -⟩, -⟩ | ⟨k, ⟨-, d, hd', hle⟩, -⟩
-  · exact .inl ⟨τ, hτ⟩
+  · exact reaches_iff.2 (.inl ⟨τ, hτ⟩)
   · exact absurd (hd d hd') (not_lt.2 hle)
 
 /-- **The backward existence from the backward injection**: while no unchecked deletion has

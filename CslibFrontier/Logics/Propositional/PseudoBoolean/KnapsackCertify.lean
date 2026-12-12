@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -143,7 +143,7 @@ private theorem slack_impr (σ : ℕ → Bool) :
       simp
   have hlin : linVal σ ((List.finRange n).map fun i => (i.val, (p i : ℤ))) =
       Inst.part σ (optInst w p B).p true n := by
-    rw [linVal, List.map_map, Inst.part, Nat.cast_list_sum, List.map_map, ← map_finRange
+    rw [linVal, List.map_map, Inst.part_def, Nat.cast_list_sum, List.map_map, ← map_finRange
       (Nat.cast ∘ fun j => Inst.bit (σ j) true ((optInst w p B).p j))]
     congr 1
     refine List.map_congr_left fun i _ => ?_
@@ -173,14 +173,13 @@ private theorem refute_last {u : Node} (hu : u.st ∈ (optInst w p B).layM optMo
   have hw : (((List.finRange n).filter fun i => τ i.val).map w).sum ≤ B := by
     rw [sum_filter_finRange, ← Inst.part_ofFin]
     have := hfit rfl
-    simp only [← hτ, Inst.stOf] at this
+    simp only [← hτ, Inst.stOf_def] at this
     exact this
   have hle := Cslib.Algorithms.Lean.Knapsack.sum_map_le_profitDP (w := w) (p := p)
     List.filter_sublist hw
   rw [sum_filter_finRange, ← Inst.part_ofFin] at hle
   have hq : Inst.part τ (optInst w p B).p false n = u.st.2 := by
-    rw [← hτ]
-    rfl
+    rw [← hτ, Inst.stOf_def]
   have htot : Inst.tot (optInst w p B).p n = Inst.tot (optInst w p B).p (optInst w p B).n := rfl
   change Inst.part τ (fun j => if h : j < n then p ⟨j, h⟩ else 0) true n ≤ _ at hle
   simp only [optInst, Inst.ofFin] at h1 h2 h3 h4 hq hA hle ⊢
@@ -205,16 +204,16 @@ private theorem run_pols : ∀ (L : List Node) (e : ProofLog) (db : List (ℕ ×
           X.c₂.normalize)
   | [], e, db, h, _ => ⟨db, by simpa [ProofLog.push] using h, Sub.refl _, by simp⟩
   | u :: L, e, db, h, hL => by
-    obtain ⟨h₁, s₁⟩ := Run.add I h (hL u List.mem_cons_self) h.2.2
+    obtain ⟨h₁, s₁⟩ := Run.add I h (hL u List.mem_cons_self) h.c2
     obtain ⟨db', h', s', hall⟩ := run_pols L _ _ h₁
-      (fun v hv => s₁ _ _ (hL v (List.mem_cons_of_mem _ hv)))
+      (fun v hv => s₁.apply (hL v (List.mem_cons_of_mem _ hv)))
     refine ⟨db', ?_, s₁.trans s', ?_⟩
     · rw [push_push] at h'
       simpa [Nat.add_comm] using h'
     · simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, Nat.add_zero,
         List.zip_cons_cons, List.mem_cons, List.map_map]
       rintro x (rfl | hx)
-      · exact s' _ _ lookup_cons_self
+      · exact s'.apply lookup_cons_self
       · refine hall x ?_
         convert hx using 3
         funext j
@@ -382,7 +381,7 @@ public theorem checkRed_certify :
       ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B)))) =
       -((sel w p B).map p).sum := by
     rw [assignOf_rho, eval_σsel]
-  have hrun := h₄.1.run
+  have hrun := h₄.base.run
   simp only [X₁] at hrun
   have hs := soli_step w p B
   simp only [sel] at hs

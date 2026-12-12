@@ -208,14 +208,16 @@ private theorem runStep_rup {db : List (ℕ × PBConstr)} {n : ℕ} {c : PBConst
 /-- A trail containing an inconsistent list of literals is not consistent. -/
 private theorem rupOk_of_not_trailConsistent {db : List (ℕ × PBConstr)} {neg : PBConstr}
     {hs : List Hint} {K : List (Literal ℕ)} (hK : ¬ TrailConsistent K) : RupOk db neg hs K :=
-  fun _ hρ hKρ => absurd (fun l hl hn => hρ l (hKρ l hl) (hKρ _ hn)) hK
+  rupOk_iff.2 fun _ hρ hKρ =>
+    absurd (trailConsistent_iff.2 fun l hl hn =>
+      trailConsistent_iff.1 hρ l (hKρ l hl) (hKρ _ hn)) hK
 
 /-- The assignment of a consistent list of literals makes them true. -/
 private theorem consistent_assignOf {K : List (Literal ℕ)} (hK : TrailConsistent K) :
     Consistent (assignOf K) K := by
   rintro ⟨v, b⟩ hl
   cases b
-  · have : (v, true) ∉ K := hK _ hl
+  · have : (v, true) ∉ K := trailConsistent_iff.1 hK _ hl
     simp [assignOf, this]
   · simp [assignOf, hl]
 
@@ -231,7 +233,7 @@ private theorem propagate_eq_none_of_decides {c : PBConstr} {K ρ : List (Litera
       c.terms.filter fun t => Literal.eval (assignOf K) t.2 := by
     refine List.filter_congr fun t ht => ?_
     rcases hall t ht with h | h
-    · have hn : Std.Sat.Literal.negate t.2 ∉ ρ := hρ _ (hKρ _ h)
+    · have hn : Std.Sat.Literal.negate t.2 ∉ ρ := trailConsistent_iff.1 hρ _ (hKρ _ h)
       simp [falsified, hn, hσ _ h]
     · have he := hσ _ h
       rw [Literal.eval_negate, Bool.not_eq_true'] at he
@@ -283,7 +285,7 @@ private theorem rup_leaf {db₀ E : List (ℕ × PBConstr)} {n₀ : ℕ} {vs : L
       have := hE e'' he''
       have := hid.lt e' hm
       omega
-  intro ρ hρ hKρ
+  refine rupOk_iff.2 fun ρ hρ hKρ => ?_
   have hconf : propagate ρ e'.2 = none := by
     refine propagate_eq_none_of_decides hc hρ (fun l hl => hKρ l (by simpa using hl)) ?_ hv
     intro t ht

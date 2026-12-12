@@ -125,11 +125,11 @@ noncomputable section
 /-! ### Constraints as inequalities -/
 
 /-- The inequality of a term `a ℓ`: `a` times the literal axiom `ℓ ≥ 0`. -/
-@[expose] def PBConstr.termIneq (t : ℕ × Literal ℕ) : Ineq ℕ := t.1 • t.2.toIneq
+def PBConstr.termIneq (t : ℕ × Literal ℕ) : Ineq ℕ := t.1 • t.2.toIneq
 
 /-- A constraint `∑ aᵢ ℓᵢ ≥ d` as the inequality `∑ aᵢ ℓᵢ ≥ d`, with `ℓᵢ` read as `xᵥ` or
 `1 - xᵥ`. -/
-@[expose] def PBConstr.toIneq (c : PBConstr) : Ineq ℕ := (c.terms.map termIneq).sum + ⟨0, c.degree⟩
+def PBConstr.toIneq (c : PBConstr) : Ineq ℕ := (c.terms.map termIneq).sum + ⟨0, c.degree⟩
 
 theorem PBConstr.coeff_termIneq (t : ℕ × Literal ℕ) :
     (termIneq t).coeff = Finsupp.single (termVar t) (termCoeff t) := by
@@ -235,10 +235,10 @@ theorem PBConstr.exists_derivableInSize_toIneq_iff {F : List PBConstr} {d : PBCo
 namespace PBConstr
 
 /-- The coefficients of a list of terms. -/
-@[expose] def cf (ts : List (ℕ × Literal ℕ)) : ℕ →₀ ℤ :=
+def cf (ts : List (ℕ × Literal ℕ)) : ℕ →₀ ℤ :=
   (ts.map fun t => Finsupp.single (termVar t) (termCoeff t)).sum
 
-@[simp] theorem cf_nil : cf [] = 0 := rfl
+@[simp] theorem cf_nil : cf [] = 0 := by simp [cf]
 
 @[simp] theorem cf_cons (t : ℕ × Literal ℕ) (ts : List (ℕ × Literal ℕ)) :
     cf (t :: ts) = Finsupp.single (termVar t) (termCoeff t) + cf ts := by
