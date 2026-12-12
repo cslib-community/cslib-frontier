@@ -2120,15 +2120,20 @@ private theorem routed_base_calls (a : α)
     (fun {_ _} h c s => routed_body_map protocol P k cap hcap a hpar hleaf h c s)
     (routedBaseFrame_charge protocol P k cap hcap) hsize hstate liftAnswer hwaiting
 
-/-- A rank pass replays one marker after the pre-existing ordinary waiting requests. -/
-theorem routedHistory_pass (a : α) (t : ℕ) (previous : Bool)
+/-- The scoped row history of a rank pass, followed by its one capped precision marker. -/
+def routedPassHistory (entry : RankEntry Q) (previous : Bool) (a : α)
+    (waiting : List (routedStack).Frame) : List P.Frame :=
+  routedWaiting protocol P k cap hcap ((.inr (.inl entry), none) :: waiting) ++
+    [(protocol.marker (min entry.place (cap a), previous), none)]
+
+/-- The saved phase and rank frames replay the same scope and precision as the pass history. -/
+theorem routedHistory_pass (a : α) (entry : RankEntry Q) (previous : Bool)
     (waiting : List (routedStack).Frame)
     (saved : Option (Σ kind, ((routedStack).proc kind).Z)) :
-    let root : (routedStack).Frame := (.inr (.inl ⟨t, none⟩), saved)
+    let root : (routedStack).Frame := (.inr (.inl entry), saved)
     routedHistory protocol P k cap hcap a
         (routedPassFrame protocol P k cap hcap previous :: root :: waiting) =
-      routedWaiting protocol P k cap hcap waiting ++
-        [(protocol.marker (min t (cap a), previous), none)] := by
+      routedPassHistory protocol P k cap hcap entry previous a waiting := by
   rfl
 
 /-- Dispatch a pass callback to the ordinary tag-only tally entry, preserving shared state. -/
@@ -2394,7 +2399,7 @@ private theorem scoredHistory_pass (a : α) (t : ℕ) (previous : Bool) (waiting
       scoredWaiting P k cap hcap waiting ++
         [(passScope e K capacity (min t (cap a)) previous, none)] := by
   exact routedHistory_pass (scoredProtocol e K capacity) P k cap hcap
-    a t previous waiting saved
+    a ⟨t, none⟩ previous waiting saved
 
 /-- Dispatch a pass callback to the ordinary tag-only tally entry, preserving shared state. -/
 theorem system_pass_request (a : α) (previous : Bool) (waiting : List (stack).Frame)

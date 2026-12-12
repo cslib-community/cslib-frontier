@@ -1683,7 +1683,7 @@ example :
     exact ctx.slack_pos
   have rank := RankTallyParams.replayDetector_of_walk 1 2 3 3 site
     (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting slack found
-  obtain ⟨plan, hp, scope, _, _⟩ :=
+  obtain ⟨plan, hp, scope, _, _, _, _⟩ :=
     RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 rank
   have entry : detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
       some ⟨address.place, some (detectorScopeCall expr 1 1
@@ -3516,25 +3516,39 @@ example :
 
 open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM
   Turing.MultiTapeTM.ComputableInSpace Cslib.Complexity SourceTour.GuardedMotion in
--- Both passes use the input precision roof. The predecessor pass at zero stays at zero.
+-- Both scoped passes use the input precision roof and retain the same detector request.
+-- The predecessor pass at zero stays at zero.
 example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
     (row : ProcSystem encUnit encUnit (RowOutputStack.encRequest e 3) (OrdinalStack.encReply 3)
       (encPair encNat encBool))
     (forward : Stack.ProductRowProc (ScoreStack.encRequest e 3 3) (ScoreStack.encReply 3 3) 3 3) :
+    let scope : DetectorScope := ⟨⟨true, 1⟩, 2, []⟩
+    let rank (t : ℕ) : ScoreStack.BucketRank.RankEntry
+        (Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3 3) 3) :=
+      ⟨t, some (Stack.ActiveTrail.detectorScopeCall e 3 3 scope)⟩
     let read (t : ℕ) (previous : Bool) :=
       (Stack.ActiveTrail.nativeScoredRankPassParams encBool e F row
         (fun _ => (default : Context 3)) (budget_const default) forward params
         0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
-        (fun _ : Unit => 3) (budget_const 3) t previous () []).place
-    read 9 false = 3 ∧ read 9 true = 2 ∧ read 0 true = 0 := by
-  intro read
+        (fun _ : Unit => 3) (budget_const 3) (rank t) previous () []).place
+    let callers := Stack.ActiveTrail.nativeScoredRankRowWaiting encBool e F row
+      (fun _ => (default : Context 3)) (budget_const default) forward params
+      0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
+      (fun _ : Unit => 3) (budget_const 3) [(.inr (.inl (rank 9)), none)]
+    read 9 false = 3 ∧ read 9 true = 2 ∧ read 0 true = 0 ∧
+      callers.map Prod.fst = [.inl (.inr (.inr (.inl (.inl (.detectorScope scope)))))] := by
+  intro scope rank read callers
   have selected (t : ℕ) (previous : Bool) :
       read t previous = (if previous then min t 3 - 1 else min t 3) :=
     (Stack.ActiveTrail.nativeScoredRankPassParams_replay encBool e F row
       (fun _ => (default : Context 3)) (budget_const default) forward params
       0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
-      (fun _ : Unit => 3) (budget_const 3) t previous () []).1
-  exact ⟨selected 9 false, selected 9 true, selected 0 true⟩
+      (fun _ : Unit => 3) (budget_const 3) (rank t) previous () []).1
+  have scopedRows := Stack.ActiveTrail.nativeScoredRankRowWaiting_detector encBool e F row
+    (fun _ => (default : Context 3)) (budget_const default) forward params
+    0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
+    (fun _ : Unit => 3) (budget_const 3) 9 scope []
+  exact ⟨selected 9 false, selected 9 true, selected 0 true, congrArg (List.map Prod.fst) scopedRows⟩
 
 open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM Matrix.FourthRootHierarchyParams in
 -- A rejected copy answers zero even if a numeric callback would change the shared state.
