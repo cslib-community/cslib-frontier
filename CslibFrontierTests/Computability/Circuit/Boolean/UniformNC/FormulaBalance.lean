@@ -97,11 +97,11 @@ theorem falseAndInst_spec :
   exact Bool.false_ne_true hev
 
 /-- Kernel `decide` witness verifying `@[expose]` transparency of `validSyntax`, `evalSpec`,
-`treeHeight`, and `dyadicK` downstream, plus concrete prefix-balance and dyadic-tree
-evaluation witnesses (`formula_tokens_balance`, `evalTreeB_recEmbed_eq_eval`). -/
+`treeHeight`, `dyadicK`, and `DecidableEq TreeTag` downstream. -/
 example :
     treeHeight 0 = 2 ∧
     dyadicK 1 1 = 1 ∧
+    TreeTag.none ≠ TreeTag.const0 ∧
     validSyntax (Fin.elim0 : BitString 0) = false ∧
     evalSpec false (Fin.elim0 : BitString 0) = false ∧
     evalSpec true (Fin.elim0 : BitString 0) = false := by
