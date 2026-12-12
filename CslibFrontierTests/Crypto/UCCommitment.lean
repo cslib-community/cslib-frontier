@@ -8,11 +8,14 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
+import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
-import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Tactic.NormNum
 
 /-!
 # UC commitment and RO commitment PPT tests
@@ -83,6 +86,21 @@ example (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec trivialScheme.toProtocol (dummyAdversary 2 _ _) ∅ (honestCommitEnv b) κ z).eval =
       PMF.pure true := by
   rw [eval_exec_honestCommitEnv, acceptGame_trivialScheme]
+
+-- Cross-module definitional unfolding check for `simCommit` and `simOpen` without `import all`.
+example :
+    let S : PlainCommitmentSim Bool Unit := fun _ _ =>
+      { State := Unit, init := pure (), handle := fun q _ => match q with
+          | .inr .readCommit => pure (.inr (.commitMsg (some true)), ())
+          | .inr .readOpen => pure (.inr (.openMsg (some ())), ())
+          | _ => pure (.inl none, ()) }
+    (simCommit S 0).eval = PMF.pure ((.inr (.commitMsg (some true)), ()), false) ∧
+    (simOpen S true 0 () false).eval = PMF.pure (.inr (.openMsg (some ()))) := by
+  dsimp only [simCommit, simOpen]
+  refine ⟨?_, ?_⟩
+  · uc_norm [fcomCommittedView, Machine.runFrom, Machine.closeProgram]
+  · simp only [StateT.run, liftNet]
+    uc_norm
 
 /-- Concrete Canetti–Fischlin bound for `trivialScheme`: for every pair of simulators `S₁, S₀`, the
 four distinguishing advantages of `corruptReceiverEnv` and `corruptCommitterEnv` sum to at least
@@ -798,59 +816,351 @@ example : ¬ Machine.IsReplyBounded (roCommitSim id id)
 
 /-! ### Interactive strict-PPT environment exercising `roCommit_dummy_witness` -/
 
+private def extractROCommit : ROCommitRoutedR → ℕ
+  | .inr (.inl (.commitMsg (some c))) => c
+  | _ => 0
+
+private def roCommitDeliverEnv :
+    Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (spec := ROExecSpec) (.inl (0, .commit true))
+    let msg ← ProbOracleComp.query (spec := ROExecSpec) (.inr (.inr (.inl .readCommit)))
+    let _ ← ProbOracleComp.query (spec := ROExecSpec)
+      (.inr (.inr (.inl (.deliverCommit (extractROCommit msg)))))
+    let out ← ProbOracleComp.query (spec := ROExecSpec) (.inl (1, .query))
+    return decide (out = some .receipt)
+
+private theorem isPPT_roCommitDeliverEnv :
+    roCommitDeliverEnv.IsPPT fcomPartyPort roCommitRealNetPort := by
+  have : Finite CommitmentOutput := finite_commitmentOutput
+  have hext : ComputableInPolyTime extractROCommit roCommitRealNetPort.reply encNat := by
+    let rawToSum : ROCommitNetR → Option (Option ℕ ⊕ Option ROCommitQuery)
+      | .ack => none
+      | .commitMsg c => some (.inl c)
+      | .openMsg o => some (.inr o)
+    have hrawToSum : ComputableInPolyTime rawToSum roCommitRawNetPort.reply
+        (encOption (encSum (encOption encNat) (encOption (encProd encBool encNat)))) :=
+      .of_eq fun r => by cases r <;> rfl
+    have hraw : ComputableInPolyTime
+        (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0)
+        roCommitRawNetPort.reply encNat := by
+      have h : (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0) =
+          fun r => ((rawToSum r).getD (.inr none)).elim (fun o => o.getD 0) (fun _ => 0) :=
+        funext fun r => by
+          cases r with
+          | ack => rfl
+          | commitMsg c => cases c <;> rfl
+          | openMsg _ => rfl
+      rw [h]
+      realize_ppt
+    have h : extractROCommit = Sum.elim (fun _ => 0) (Sum.elim
+        (fun r : ROCommitNetR => match r with | .commitMsg (some c) => c | _ => 0)
+        (fun _ => 0)) := funext fun r => by
+      rcases r with _ | (r | _)
+      · rfl
+      · cases r with
+        | ack => rfl
+        | commitMsg c => cases c <;> rfl
+        | openMsg _ => rfl
+      · rfl
+    rw [h]
+    realize_ppt
+  have hdel (c : ℕ) :
+      roCommitRealNetPort.query (.inr (.inl (.deliverCommit c))) =
+        true :: false :: true :: false :: encNat c := rfl
+  simp only [Environment.IsPPT, roCommitDeliverEnv, WordInterface.exec, WordInterface.sum,
+    WordInterface.net, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
+    Sum.map, Sum.elim_inl, Sum.elim_inr, hdel]
+  realize_ppt
+
+private theorem eval_exec_fcom_roCommitDeliverEnv (κ : ℕ) (z : List Bool) :
+    ProbComp.eval (exec fcom.toProtocol (roCommitSim id id) ∅ roCommitDeliverEnv κ z) =
+      PMF.pure true := by
+  rw [← ROCommitmentInternal.g2_to_ideal id id (Finset.notMem_empty 0) roCommitDeliverEnv κ z]
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  simp only [roCommitDeliverEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, ROCommitmentInternal.g2Step, Finset.notMem_empty, h10,
+    Bool.false_eq_true, ↓reduceIte, ValComState.committed, PMF.map, Function.comp_apply,
+    PMF.bind_bind, PMF.pure_bind, extractROCommit, decide_true, PMF.bind_const]
+
 example :
-    let env : Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR :=
-      fun _ _ => do
-        let _ ← ProbOracleComp.query (spec := ROExecSpec) (.inl (0, .commit true))
-        let _ ← ProbOracleComp.query (spec := ROExecSpec) (.inr (.inr (.inl .readCommit)))
-        let out ← ProbOracleComp.query (spec := ROExecSpec) (.inl (1, .query))
-        return decide (out = some .receipt)
+    (∀ (κ : ℕ) (z : List Bool),
+      ProbComp.eval (exec fcom.toProtocol (roCommitSim id id) ∅ roCommitDeliverEnv κ z) =
+        PMF.pure true) ∧
     ∀ C : Finset (Fin 2),
       (roCommitSource roCommitRealNetPort).Eligible roCommitRealNetPort
         (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) ∧
       (roCommitSource roCommitRealNetPort).Tests fcomPartyPort roCommitRealNetPort
-        (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) C env ∧
+        (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) C roCommitDeliverEnv ∧
       Computational.Close
-        (exec (roCommitProtocol id id) (dummyAdversary 2 _ _) C env)
-        (exec fcom.toProtocol (roCommitSim id id) C env) := by
-  intro env C
-  let iE := WordInterface.exec fcomPartyPort roCommitRealNetPort
-  have hrb : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
-    fun_prop
-  let qStep q (e : EnvParam) := iE.reply q <$> ProbOracleComp.lowerWith iE e.replyBound
-    (ProbOracleComp.query (spec := ROExecSpec) q)
-  have mkQ q : IsOraclePPTOn encEnvParam encBits (qStep q) :=
-    iE.isOraclePPTOn_lowerWith_query (.const _) (.const _) hrb
-  let f (w : List Bool) := decide (fcomPartyPort.replyDecoder.decode w = some .receipt)
-  have hfin : ComputableInPolyTime f encBits encBool := by
-    have : Finite CommitmentOutput := finite_commitmentOutput
-    exact (ComputableInPolyTime.of_finite (encIn := fcomPartyPort.reply) (encOut := encBool)
-      fun o => decide (o = some .receipt)).comp fcomPartyPort.replyDecoder.computableInPolyTime
-  have h3 := ((mkQ (.inl (1, .query))).map hfin).preprocess
-    (ComputableInPolyTime.fst encEnvParam encBits)
-  have h2 := ((mkQ (.inr (.inr (.inl .readCommit)))).bind_with
-    (second := fun e _ => f <$> qStep (.inl (1, .query)) e) h3).preprocess
-    (ComputableInPolyTime.fst encEnvParam encBits)
-  have henv : env.IsPPT fcomPartyPort roCommitRealNetPort := by
-    refine ((mkQ (.inl (0, .commit true))).bind_with
-      (second := fun e _ => qStep (.inr (.inr (.inl .readCommit))) e >>=
-        fun _ => f <$> qStep (.inl (1, .query)) e) h2).congr fun e _ o t =>
-      congrArg (fun p => ProbOracleComp.runWith o p t) ?_
-    simp only [env, qStep, f, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-      Function.comp_apply]
-    congr 1
-    funext _
-    congr 1
-    funext _
-    congr 1
-    funext r
-    simp [iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
-      fcomPartyPort.replyDecoder.decode_enc]
-  have htests := roCommitSource_tests_dummy C henv
-  exact ⟨roCommitSource_eligible_dummy, htests,
-    (roCommit_dummy_witness ⟨.id', .id'⟩
-      (Filter.Eventually.of_forall fun _ => le_rfl)
-      (Filter.Eventually.of_forall fun _ => le_rfl)).close C env htests⟩
+        (exec (roCommitProtocol id id) (dummyAdversary 2 _ _) C roCommitDeliverEnv)
+        (exec fcom.toProtocol (roCommitSim id id) C roCommitDeliverEnv) :=
+  ⟨eval_exec_fcom_roCommitDeliverEnv, fun C =>
+    let htests := roCommitSource_tests_dummy C isPPT_roCommitDeliverEnv
+    ⟨roCommitSource_eligible_dummy, htests,
+      (roCommit_dummy_witness ⟨.id', .id'⟩
+        (Filter.Eventually.of_forall fun _ => le_rfl)
+        (Filter.Eventually.of_forall fun _ => le_rfl)).close C roCommitDeliverEnv htests⟩⟩
 
 end CslibFrontierTests.Crypto.UCROCommitmentPPT
+
+/-!
+## Concrete UC tests for `fcomVal` separation breaks and active-state reachability
+
+Non-vacuity and falsification checks (`0` new user exports) over `Fin 5`:
+1. `leakyFcomVal` refutes `Game.IndistinguishableWithin` under `comHidingEnv` and
+   `Game.WithinQueries` at `1 / 2 < 1`.
+2. Reachable `.deliverCommit` execution trace inhabiting `execMachine_fcomVal_mem_support_active`'s
+   support premise.
+3. `equivocalFcomVal` refutes `Game.SuccWithin` under `comBindGame` and `bindWithin` at
+   `1 / 3 < 1`.
+-/
+
+namespace CslibFrontierTests.Crypto.ConcreteCommitment
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+private def leakyFcomVal (sender : Fin 2) (E : Type) :
+    IdealFunctionality 2 (ValComInput E) (ValComOutput E)
+      CommitmentBackdoor (Option (ValComOutput E)) where
+  State := ValComState E
+  init _ _ := pure .idle
+  onInput i x s := pure (s.stepInput sender i x)
+  onBackdoor q s := pure <| match q with
+    | .query =>
+      (match s with
+        | .idle => none
+        | .active v _ => some (.opened v), s)
+    | _ => s.stepBackdoor q
+
+private def leakyComDistinguishEnv {E : Type} [DecidableEq E] (sender : Fin 2) (v₀ : E) :
+    Environment 2 ComHidingInput (ValComOutput E)
+      (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+      (RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :=
+  fun _ _ => do
+    let _ ← queryParty sender .commit
+    let r ← queryAdv (.inr .query)
+    return match r with
+      | .inr (some (.opened v)) => decide (v = v₀)
+      | _ => false
+
+private theorem leakyComDistinguishEnv_isQueryBounded {E : Type} [DecidableEq E]
+    (sender : Fin 2) (v₀ : E) (κ : ℕ) (z : List Bool) :
+    (leakyComDistinguishEnv sender v₀ κ z).IsQueryBounded 2 := by
+  have h1 : (queryParty (In := ComHidingInput) (Out := ValComOutput E)
+      (AdvQ := RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+      (AdvR := RoutedNetR (ValComOutput E) (Option (ValComOutput E))) sender .commit).IsQueryBounded
+      1 :=
+    OracleComp.IsCostBounded.query _
+  have h2 : (queryAdv (n := 2) (In := ComHidingInput) (Out := ValComOutput E)
+      (AdvQ := RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+      (AdvR := RoutedNetR (ValComOutput E) (Option (ValComOutput E))) (.inr .query)).IsQueryBounded
+      1 :=
+    OracleComp.IsCostBounded.query _
+  have htot : (leakyComDistinguishEnv sender v₀ κ z).IsQueryBounded (1 + (1 + 0)) :=
+    h1.bind fun _ => h2.bind fun r =>
+      match r with
+      | .inr (some (.opened _)) => OracleComp.IsCostBounded.pure _ 0
+      | _ => OracleComp.IsCostBounded.pure _ 0
+  exact htot.mono (by decide)
+
+private theorem eval_exec_leakyFcomVal_distinguish {E : Type} [DecidableEq E]
+    (sender : Fin 2) (v₀ v : E) (C : Finset (Fin 2)) (hsender : sender ∉ C)
+    (κ : ℕ) (z : List Bool) :
+    (exec (leakyFcomVal sender E).toProtocol (dummyAdversary 2 _ _) C
+      (comHidingEnv v (leakyComDistinguishEnv sender v₀)) κ z).eval =
+      PMF.pure (decide (v = v₀)) := by
+  let s₁ : ValComState E := .committed v false
+  have hstep1 :
+      ((corruptRouter C ((leakyFcomVal sender E).toProtocol κ C)).handle
+        (.inl (sender, .commit v))).run .idle = pure (none, s₁) := by
+    rw [corruptRouter_handle_inl_of_notMem C _ hsender]
+    uc_norm [IdealFunctionality.toProtocol, leakyFcomVal, StateT.run, ValComState.stepInput, s₁,
+      ValComState.committed]
+  have hstep2 :
+      ((corruptRouter C ((leakyFcomVal sender E).toProtocol κ C)).handle (.inr (.inr .query))).run
+        s₁ = pure (.inr (some (.opened v)), s₁) := by
+    rw [corruptRouter_handle_inr_inr]
+    uc_norm [IdealFunctionality.toProtocol, leakyFcomVal, StateT.run, s₁, ValComState.committed]
+  have hinit : ((corruptRouter C ((leakyFcomVal sender E).toProtocol κ C)).init).eval =
+      PMF.pure (.idle : (corruptRouter C ((leakyFcomVal sender E).toProtocol κ C)).State) := rfl
+  have hprog : comHidingEnv v (leakyComDistinguishEnv sender v₀) κ z =
+      (do let _ ← queryParty sender (ValComInput.commit v)
+          let r ← queryAdv (.inr .query)
+          pure (match r with | .inr (some (.opened v')) => decide (v' = v₀) | _ => false)) := by
+    simp only [comHidingEnv, leakyComDistinguishEnv, queryParty, queryAdv,
+      OracleComp.interpret_bind, OracleComp.interpret_pure]
+    rfl
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, hinit, hprog]
+  uc_norm [hstep1, hstep2]
+
+private theorem advantage_leakyFcomVal_comHidingEnv_eq_one {E : Type} [DecidableEq E]
+    (sender : Fin 2) {v₀ v₁ : E} (hv : v₀ ≠ v₁) (C : Finset (Fin 2)) (hsender : sender ∉ C)
+    (κ : ℕ) (z : List Bool) :
+    Game.advantage
+      (exec (leakyFcomVal sender E).toProtocol (dummyAdversary 2 _ _) C
+        (comHidingEnv v₀ (leakyComDistinguishEnv sender v₀)) κ z).eval
+      (exec (leakyFcomVal sender E).toProtocol (dummyAdversary 2 _ _) C
+        (comHidingEnv v₁ (leakyComDistinguishEnv sender v₀)) κ z).eval = 1 := by
+  rw [eval_exec_leakyFcomVal_distinguish sender v₀ v₀ C hsender κ z,
+    eval_exec_leakyFcomVal_distinguish sender v₀ v₁ C hsender κ z]
+  simp [Game.advantage, Game.succProbability, hv.symm]
+
+private def equivocalFcomVal (sender : Fin 2) (E : Type) :
+    IdealFunctionality 2 (ValComInput E) (ValComOutput E)
+      CommitmentBackdoor (Option (ValComOutput E)) where
+  State := ValComState E
+  init _ _ := pure .idle
+  onInput i x s := pure <|
+    if i = sender then
+      match x, s with
+      | .commit v, .idle => (none, .committed v false)
+      | .commit v, .active _ phase =>
+        if !phase.opened then (none, .active v phase) else (none, s)
+      | .openCom, s => (none, s.applyOpen)
+      | _, _ => (none, s)
+    else
+      s.stepInput sender i x
+  onBackdoor q s := pure (s.stepBackdoor q)
+
+private def equivocalBindWitness {E : Type} (sender : Fin 2) (v₁ : E) (aux : List Bool) :
+    ComBindInstance E CommitmentBackdoor (Option (ValComOutput E))
+      (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+      (RoutedNetR (ValComOutput E) (Option (ValComOutput E))) where
+  adv := dummyAdversary 2 _ _
+  body := fun _ _ => do
+    let _ ← queryAdv (.inl (sender, .commit v₁))
+    let _ ← queryAdv (.inl (sender, .openCom))
+    let _ ← queryAdv (.inr .deliverCommit)
+    let _ ← queryAdv (.inr .deliverOpen)
+    pure ()
+  aux := aux
+
+private theorem equivocalBindWitness_isQueryBounded {E : Type} (sender : Fin 2) (v₁ : E)
+    (aux : List Bool) (κ : ℕ) (C : Finset (Fin 2)) (z : List Bool) :
+    ((equivocalBindWitness sender v₁ aux).adv κ C).IsBounded 1 ∧
+      ((equivocalBindWitness sender v₁ aux).body κ z).IsQueryBounded 4 := by
+  refine ⟨Machine.isBounded_id _, ?_⟩
+  have hq : ∀ q : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor,
+      (queryAdv (n := 2) (In := ValComInput E) (Out := ValComOutput E)
+        (AdvQ := RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+        (AdvR := RoutedNetR (ValComOutput E) (Option (ValComOutput E))) q).IsQueryBounded 1 :=
+    fun q => OracleComp.IsCostBounded.query _
+  refine ((hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind fun _ =>
+    (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
+
+private theorem succProbability_comBindGame_equivocal_fin5 (κ : ℕ) :
+    Game.succProbability
+      (comBindGame (equivocalFcomVal 0 (Fin 5)).toProtocol {0}
+        (fun _ => .committed (2 : Fin 5) true) 0 (2 : Fin 5)
+        (equivocalBindWitness 0 (3 : Fin 5) []) κ) = 1 := by
+  let F := equivocalFcomVal 0 (Fin 5)
+  let st (s : ValComState (Fin 5)) :
+      (execMachine F.toProtocol (dummyAdversary 2 _ _) κ {0}).State := ((), s)
+  let s₁ : ValComState (Fin 5) := .active 3 { opened := false, recDelivered := true }
+  let s₂ : ValComState (Fin 5) := .active 3 { opened := true, recDelivered := true }
+  let s₃ : ValComState (Fin 5) :=
+    .active 3 { opened := true, recDelivered := true, openDelivered := true }
+  have hnetInl (x : ValComInput (Fin 5)) {s s' : ValComState (Fin 5)}
+      (hx : F.onInput 0 x s = pure (none, s')) :
+      Machine.closeEval (((execMachine F.toProtocol (dummyAdversary 2 _ _) κ {0}).handle
+          (.inr (.inl (0, x)))).run (st s)) = PMF.pure (.inl none, st s') := by
+    rw [execMachine_handle_inr]
+    uc_norm [st, liftNet, queryNet, dummyAdversary, Machine.id, StateT.lift,
+      corruptRouter_handle_inr_inl_of_mem ({0} : Finset (Fin 2)) _
+        (Finset.mem_singleton_self (0 : Fin 2)),
+      IdealFunctionality.toProtocol]
+    dsimp only [StateT.run]
+    rw [show F.onInput 0 x s = pure (none, s') from hx]
+    uc_norm
+  have hnetInr (bq : CommitmentBackdoor) {s s' : ValComState (Fin 5)}
+      (hq : F.onBackdoor bq s = pure (none, s')) :
+      Machine.closeEval (((execMachine F.toProtocol (dummyAdversary 2 _ _) κ {0}).handle
+          (.inr (.inr bq))).run (st s)) = PMF.pure (.inr none, st s') := by
+    rw [execMachine_handle_inr]
+    uc_norm [st, liftNet, queryNet, dummyAdversary, Machine.id, StateT.lift,
+      corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol]
+    dsimp only [StateT.run]
+    rw [show F.onBackdoor bq s = pure (none, s') from hq]
+    uc_norm
+  have hpoll : Machine.closeEval (((execMachine F.toProtocol (dummyAdversary 2 _ _) κ {0}).handle
+        (.inl (1 - (0 : Fin 2), .query))).run (st s₃)) = PMF.pure (some (.opened 3), st s₃) := by
+    rw [execMachine_handle_inl_of_notMem _ _ κ {0} (by decide)]
+    dsimp only [st, IdealFunctionality.toProtocol, F, equivocalFcomVal, StateT.run, s₃,
+      ValComState.stepInput, ValComState.receiverView]
+    uc_norm
+  have heval : comBindGame F.toProtocol {0} (fun _ => .committed (2 : Fin 5) true) 0 (2 : Fin 5)
+      (equivocalBindWitness 0 (3 : Fin 5) []) κ = PMF.pure true := by
+    have h1 : F.onInput 0 (.commit 3) (.committed 2 true) = pure (none, s₁) := by
+      simp [F, equivocalFcomVal, s₁, ValComState.committed]
+    have h2 : F.onInput 0 .openCom s₁ = pure (none, s₂) := by
+      simp [F, equivocalFcomVal, s₁, s₂, ValComState.applyOpen]
+    have h3 : F.onBackdoor .deliverCommit s₂ = pure (none, s₂) := rfl
+    have h4 : F.onBackdoor .deliverOpen s₂ = pure (none, s₃) := by
+      simp [F, equivocalFcomVal, s₂, s₃, ValComState.stepBackdoor, ValComState.applyDeliverOpen]
+    have hinitA : ((dummyAdversary 2 (RoutedNetQ 2 (ValComInput (Fin 5)) CommitmentBackdoor)
+        (RoutedNetR (ValComOutput (Fin 5)) (Option (ValComOutput (Fin 5)))) κ {0}).init).eval =
+        PMF.pure () := rfl
+    uc_norm [comBindGame, equivocalBindWitness, hinitA]
+    change (Machine.closeEval (((execMachine F.toProtocol (dummyAdversary 2 _ _) κ {0}).handle
+      (.inr (.inl (0, .commit 3)))).run (st (.committed 2 true)))).bind _ = _
+    uc_norm [st, hnetInl (.commit 3) h1, hnetInl .openCom h2, hnetInr .deliverCommit h3,
+      hnetInr .deliverOpen h4, hpoll]
+  dsimp only [F] at heval
+  simp [heval, Game.succProbability]
+
+private def bindWithinFin5 :
+    ℕ → Unit →
+      ComBindInstance (Fin 5) CommitmentBackdoor (Option (ValComOutput (Fin 5)))
+        (RoutedNetQ 2 (ValComInput (Fin 5)) CommitmentBackdoor)
+        (RoutedNetR (ValComOutput (Fin 5)) (Option (ValComOutput (Fin 5)))) → Prop :=
+  fun κ _ cfg => (cfg.adv κ {0}).IsBounded 1 ∧ (cfg.body κ cfg.aux).IsQueryBounded 4 ∧ cfg.aux = []
+
+/-- `leakyFcomVal 0 (Fin 5)` fails `Game.IndistinguishableWithin` under `comHidingEnv` and
+`Game.WithinQueries` at bound `1 / 2 < 1` via `2`-query `leakyComDistinguishEnv`. -/
+example (κ : ℕ) :
+    ¬ Game.IndistinguishableWithin
+      (fun Z κ' => (exec (leakyFcomVal 0 (Fin 5)).toProtocol (dummyAdversary 2 _ _) {1}
+        (comHidingEnv (0 : Fin 5) Z) κ' []).eval)
+      (fun Z κ' => (exec (leakyFcomVal 0 (Fin 5)).toProtocol (dummyAdversary 2 _ _) {1}
+        (comHidingEnv (1 : Fin 5) Z) κ' []).eval)
+      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  Game.IndistinguishableWithin.not_of_lt κ 2 (leakyComDistinguishEnv 0 (0 : Fin 5))
+    (leakyComDistinguishEnv_isQueryBounded 0 0 κ [])
+    (by
+      rw [advantage_leakyFcomVal_comHidingEnv_eq_one 0 (by decide) {1} (by decide) κ []]
+      norm_num)
+
+/-- Reachable `.deliverCommit` execution trace inhabiting `execMachine_fcomVal_mem_support_active`'s
+premise, paired with `Game.SuccWithin` refutation (`1 / 3 < 1`) against `equivocalFcomVal`. -/
+example (κ : ℕ) :
+    (∃ st₁ : (execMachine (fcomVal 0 (Fin 5)).toProtocol (dummyAdversary 2 _ _) κ {0}).State,
+      (.inr none, st₁) ∈ (Machine.closeEval
+        ((execMachine (fcomVal 0 (Fin 5)).toProtocol (dummyAdversary 2 _ _) κ {0}).runFrom
+          (queryAdv (.inr CommitmentBackdoor.deliverCommit))
+          ((), .committed 2 false))).support ∧
+      ∃ ph', st₁.2 = .active (2 : Fin 5) ph') ∧
+    ¬ Game.SuccWithin (comBindGame (equivocalFcomVal 0 (Fin 5)).toProtocol {0}
+      (fun _ => .committed 2 true) 0 2) bindWithinFin5 (fun _ _ => (1 / 3 : ℝ≥0)) := by
+  have hqb := equivocalBindWitness_isQueryBounded (E := Fin 5) 0 3 [] κ {0} []
+  have hmem : bindWithinFin5 κ () (equivocalBindWitness 0 (3 : Fin 5) []) := ⟨hqb.1, hqb.2, rfl⟩
+  let sMid : (execMachine (fcomVal 0 (Fin 5)).toProtocol (dummyAdversary 2 _ _) κ {0}).State :=
+    ((), .committed (2 : Fin 5) true)
+  have hsup :
+      (.inr none, sMid) ∈ (Machine.closeEval
+        ((execMachine (fcomVal 0 (Fin 5)).toProtocol (dummyAdversary 2 _ _) κ {0}).runFrom
+          (queryAdv (.inr CommitmentBackdoor.deliverCommit))
+          ((), .committed 2 false))).support := by
+    uc_norm [execMachine_handle_inr, liftNet, queryNet, corruptRouter_handle_inr_inr,
+      IdealFunctionality.toProtocol, fcomVal, ValComState.stepBackdoor,
+      ValComState.applyDeliverCommit]
+    exact (PMF.mem_support_pure_iff _ _).mpr rfl
+  exact ⟨⟨sMid, hsup,
+      execMachine_fcomVal_mem_support_active 0 2 _ (dummyAdversary 2 _ _) κ {0} _ () hsup⟩,
+    Game.SuccWithin.not_of_lt κ () (equivocalBindWitness 0 (3 : Fin 5) []) hmem (by
+      rw [succProbability_comBindGame_equivocal_fin5 κ]
+      norm_num)⟩
+
+end CslibFrontierTests.Crypto.ConcreteCommitment

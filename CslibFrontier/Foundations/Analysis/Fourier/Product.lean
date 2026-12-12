@@ -38,6 +38,8 @@ together with the Fourier expansion of a `Finset.piecewise` restriction.
 
 * `Cslib.Fourier.sum_zmodPiChar`: character orthogonality on `ι → ZMod r`.
 * `Cslib.Fourier.sum_fourierCoeff_mul_zmodPiChar`: Fourier inversion indexed by `ι → ZMod r`.
+* `Cslib.Fourier.expect_translate_mul_conj_zmodPiChar`: Plancherel autocorrelation identity indexed
+  by `ι → ZMod r`.
 * `Cslib.Fourier.sum_norm_sq_fourierCoeff_zmodPiChar`: Parseval identity indexed by `ι → ZMod r`.
 * `Cslib.Fourier.card_filter_freqSupp_eq`: exact count `(r - 1) ^ #S` of frequencies with support
   `S`.
@@ -117,7 +119,7 @@ theorem zmodPiChar_apply (α x : ι → ZMod r) :
 theorem zmodPiChar_eq_prod (α x : ι → ZMod r) :
     zmodPiChar α x = ∏ i, ZMod.stdAddChar (α i * x i) := by
   rw [zmodPiChar_apply]
-  exact AddChar.map_sum_eq_prod ZMod.stdAddChar univ _
+  exact Cslib.ForMathlib.AddChar.map_sum_eq_prod ZMod.stdAddChar univ _
 
 theorem zmodPiChar_add_left (α β x : ι → ZMod r) :
     zmodPiChar (α + β) x = zmodPiChar α x * zmodPiChar β x := by
@@ -132,6 +134,14 @@ theorem zmodPiChar_sub_left (α β x : ι → ZMod r) :
   rw [sub_eq_add_neg, zmodPiChar_add_left, zmodPiChar_neg_left]
 
 variable [DecidableEq ι]
+
+/-- **Plancherel autocorrelation identity** on `ι → ZMod r` indexed by frequency vectors. -/
+theorem expect_translate_mul_conj_zmodPiChar (f : (ι → ZMod r) → ℂ) (z₁ z₂ : ι → ZMod r) :
+    𝔼 u : ι → ZMod r, f (u + z₁) * conj (f (u + z₂)) =
+      ∑ α : ι → ZMod r, ((‖fourierCoeff f (zmodPiChar α)‖ ^ 2 : ℝ) : ℂ) *
+        (zmodPiChar α z₁ * conj (zmodPiChar α z₂)) :=
+  (expect_translate_mul_conj f z₁ z₂).trans
+    (Fintype.sum_equiv zmodPiChar.toEquiv _ _ fun _ => rfl).symm
 
 theorem zmodPiChar_piecewise (α : ι → ZMod r) (J : Finset ι) (x z : ι → ZMod r) :
     zmodPiChar α (J.piecewise x z) =

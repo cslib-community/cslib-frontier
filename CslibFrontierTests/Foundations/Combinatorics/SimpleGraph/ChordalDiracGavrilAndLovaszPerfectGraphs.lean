@@ -13,8 +13,10 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGa
 # Client tests and axiom-free guards for chordal and perfect graphs
 
 Concrete binder-free witnesses across all parts of `ChordalDiracGavrilAndLovaszPerfectGraphs`,
-exercising every conjunct of every public theorem on the canonical `SimpleGraph.IsChordal`,
-`SimpleGraph.IsPerfectEliminationOrder`, `SimpleGraph.IsPerfect`, and Mathlib clique/independence/
+exercising every conjunct of every public theorem on the canonical
+`Cslib.ForMathlib.SimpleGraph.IsChordal`,
+`Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder`, `Cslib.ForMathlib.SimpleGraph.IsPerfect`,
+and Mathlib clique/independence/
 chromatic invariants, plus `#guard_msgs #print axioms` guards on the axiom-free definitions.
 -/
 
@@ -26,19 +28,20 @@ public section
 namespace CslibFrontierTests.ChordalAndPerfectGraphs
 
 open Cslib.Combinatorics.ChordalAndPerfectGraphs
+open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfect IsPerfectEliminationOrder)
 
 /-! ### 1. Boundary witnesses and diamond graph -/
 
 theorem empty_chordal_and_perfect :
-    (⊥ : SimpleGraph Empty).IsChordal ∧ (⊥ : SimpleGraph Empty).IsPerfect := by
-  have hch : (⊥ : SimpleGraph Empty).IsChordal :=
+    IsChordal (⊥ : SimpleGraph Empty) ∧ IsPerfect (⊥ : SimpleGraph Empty) := by
+  have hch : IsChordal (⊥ : SimpleGraph Empty) :=
     (dirac_fulkerson_gross_chordal_iff _).left.2
       ⟨[], ⟨List.nodup_nil, fun i => i.elim0⟩, fun v => v.elim⟩
   exact ⟨hch, (chordal_and_cochordal_isPerfect hch).left⟩
 
 theorem fin1_chordal_and_perfect :
-    (⊥ : SimpleGraph (Fin 1)).IsChordal ∧ (⊥ : SimpleGraph (Fin 1)).IsPerfect := by
-  have hch : (⊥ : SimpleGraph (Fin 1)).IsChordal :=
+    IsChordal (⊥ : SimpleGraph (Fin 1)) ∧ IsPerfect (⊥ : SimpleGraph (Fin 1)) := by
+  have hch : IsChordal (⊥ : SimpleGraph (Fin 1)) :=
     (dirac_fulkerson_gross_chordal_iff _).left.2
       ⟨[0], ⟨by decide, fun i x hx => by
           obtain ⟨j, hij, _, _⟩ := hx
@@ -47,24 +50,24 @@ theorem fin1_chordal_and_perfect :
   exact ⟨hch, (chordal_and_cochordal_isPerfect hch).left⟩
 
 theorem fin3_bot_and_top_chordal_perfect :
-    (⊥ : SimpleGraph (Fin 3)).IsChordal ∧
-      (⊥ : SimpleGraph (Fin 3)).IsPerfect ∧
-      (⊤ : SimpleGraph (Fin 3)).IsChordal ∧
-      (⊤ : SimpleGraph (Fin 3)).IsPerfect := by
-  have hbot : (⊥ : SimpleGraph (Fin 3)).IsChordal :=
+    IsChordal (⊥ : SimpleGraph (Fin 3)) ∧
+      IsPerfect (⊥ : SimpleGraph (Fin 3)) ∧
+      IsChordal (⊤ : SimpleGraph (Fin 3)) ∧
+      IsPerfect (⊤ : SimpleGraph (Fin 3)) := by
+  have hbot : IsChordal (⊥ : SimpleGraph (Fin 3)) :=
     (dirac_fulkerson_gross_chordal_iff _).left.2
       ⟨[0, 1, 2], ⟨by decide, fun _ _ hx => by
           obtain ⟨_, _, _, hadj⟩ := hx
           exact hadj.elim⟩,
         fun v => by fin_cases v <;> decide⟩
-  have htop : (⊤ : SimpleGraph (Fin 3)).IsChordal :=
+  have htop : IsChordal (⊤ : SimpleGraph (Fin 3)) :=
     (dirac_fulkerson_gross_chordal_iff _).left.2
       ⟨[0, 1, 2], ⟨by decide, fun _ _ _ _ _ hne => hne⟩, fun v => by fin_cases v <;> decide⟩
   exact ⟨hbot, (chordal_and_cochordal_isPerfect hbot).left,
     htop, (chordal_and_cochordal_isPerfect htop).left⟩
 
 theorem cycle4_perfect_and_not_chordal :
-    (SimpleGraph.cycleGraph 4).IsPerfect ∧ ¬ (SimpleGraph.cycleGraph 4).IsChordal := by
+    IsPerfect (SimpleGraph.cycleGraph 4) ∧ ¬ IsChordal (SimpleGraph.cycleGraph 4) := by
   obtain ⟨_, _, _, _, _, _, _, _, hc4⟩ := oddHole_and_oddAntihole_imperfect (k := 2) (by decide)
   exact hc4
 
@@ -78,7 +81,7 @@ theorem cycle4_perfect_and_not_chordal :
 instance instDecidableRelDiamondGraphAdj : DecidableRel diamondGraph.Adj :=
   fun u v => inferInstanceAs (Decidable (u ≠ v ∧ ¬ ((u = 0 ∧ v = 3) ∨ (u = 3 ∧ v = 0))))
 
-theorem diamond_isChordal : diamondGraph.IsChordal := by
+theorem diamond_isChordal : IsChordal diamondGraph := by
   refine (dirac_fulkerson_gross_chordal_iff diamondGraph).left.2
     ⟨[0, 3, 1, 2], ⟨by decide, fun i x hx y hy hne => ?_⟩, fun v => by fin_cases v <;> decide⟩
   obtain ⟨j, hij, rfl, hix⟩ := hx
@@ -86,7 +89,7 @@ theorem diamond_isChordal : diamondGraph.IsChordal := by
   fin_cases i <;> fin_cases j <;> fin_cases k <;>
     simp_all [diamondGraph]
 
-theorem diamond_isPerfect : diamondGraph.IsPerfect :=
+theorem diamond_isPerfect : IsPerfect diamondGraph :=
   (chordal_and_cochordal_isPerfect diamond_isChordal).left
 
 /-! ### 2. Dirac, Fulkerson–Gross, tree Helly, and Gavril witnesses -/
@@ -151,7 +154,7 @@ theorem fin3_and_diamond_dirac_two_simplicial_vertices :
   exact ⟨hk3, hd⟩
 
 theorem diamond_fulkerson_gross_peo_simplicial_and_gavril :
-    (∃ σ : List (Fin 4), diamondGraph.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ) ∧
+    (∃ σ : List (Fin 4), IsPerfectEliminationOrder diamondGraph σ ∧ ∀ v, v ∈ σ) ∧
       (∀ S : Finset (Fin 4), S.Nonempty → ∃ v ∈ S, IsSimplicialIn diamondGraph S v) ∧
       HasSubtreeIntersectionRep diamondGraph := by
   obtain ⟨hpeo, hsimp⟩ := dirac_fulkerson_gross_chordal_iff diamondGraph
@@ -255,15 +258,15 @@ theorem path3_helly_three_subtrees :
 /-! ### 3. Lovász Replication & Perfect Graph Theorem -/
 
 theorem cycle4_replicated_isPerfect :
-    (replicateVertexGraph (SimpleGraph.cycleGraph 4) 0).IsPerfect :=
+    IsPerfect (replicateVertexGraph (SimpleGraph.cycleGraph 4) 0) :=
   lovasz_replication_isPerfect cycle4_perfect_and_not_chordal.left 0
 
 theorem diamond_lovasz_product_and_compl :
     (∀ S : Finset (Fin 4),
         S.card ≤ (diamondGraph.induce (S : Set (Fin 4))).cliqueNum *
           (diamondGraph.induce (S : Set (Fin 4))).indepNum) ∧
-      diamondGraphᶜ.IsPerfect ∧
-      (SimpleGraph.cycleGraph 4)ᶜ.IsPerfect :=
+      IsPerfect diamondGraphᶜ ∧
+      IsPerfect (SimpleGraph.cycleGraph 4)ᶜ :=
   ⟨(lovasz_isPerfect_iff_card_le diamondGraph).1 diamond_isPerfect,
     (lovasz_perfect_graph_theorem diamondGraph).1 diamond_isPerfect,
     (lovasz_perfect_graph_theorem (SimpleGraph.cycleGraph 4)).1
@@ -272,21 +275,21 @@ theorem diamond_lovasz_product_and_compl :
 /-! ### 4. Classical perfect classes, Földes–Hammer split graphs, interval/AT, & odd holes -/
 
 theorem diamond_chordal_cochordal_perfect :
-    diamondGraph.IsPerfect ∧ diamondGraphᶜ.IsPerfect ∧
+    IsPerfect diamondGraph ∧ IsPerfect diamondGraphᶜ ∧
       ∀ S : Finset (Fin 4),
         (diamondGraphᶜ.induce (S : Set (Fin 4))).chromaticNumber =
           (diamondGraph.induce (S : Set (Fin 4))).indepNum :=
   chordal_and_cochordal_isPerfect diamond_isChordal
 
 theorem cycle4_bipartite_cobipartite_perfect :
-    (SimpleGraph.cycleGraph 4).IsPerfect ∧ (SimpleGraph.cycleGraph 4)ᶜ.IsPerfect := by
+    IsPerfect (SimpleGraph.cycleGraph 4) ∧ IsPerfect (SimpleGraph.cycleGraph 4)ᶜ := by
   refine bipartite_and_cobipartite_isPerfect ?_
   refine ⟨SimpleGraph.Coloring.mk (fun v => ⟨v.val % 2, Nat.mod_lt _ (by decide)⟩) ?_⟩
   intro u v hadj
   fin_cases u <;> fin_cases v <;> first | exact absurd hadj (by decide) | decide
 
 theorem fin4_top_comparability_and_cocomparability_perfect :
-    (⊤ : SimpleGraph (Fin 4)).IsPerfect ∧ (⊤ : SimpleGraph (Fin 4))ᶜ.IsPerfect := by
+    IsPerfect (⊤ : SimpleGraph (Fin 4)) ∧ IsPerfect (⊤ : SimpleGraph (Fin 4))ᶜ := by
   refine comparability_and_cocomparability_isPerfect ⟨inferInstance, ?_⟩
   ext x y
   simp only [SimpleGraph.top_adj, SimpleGraph.comparabilityGraph_adj, ne_eq]
@@ -294,11 +297,11 @@ theorem fin4_top_comparability_and_cocomparability_perfect :
 
 theorem diamond_and_cycle4_foldes_hammer_split :
     IsSplitGraph diamondGraph ∧
-      (diamondGraph.IsChordal ∧ diamondGraphᶜ.IsChordal) ∧
+      (IsChordal diamondGraph ∧ IsChordal diamondGraphᶜ) ∧
       (IsTwoK2Free diamondGraph ∧
         ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) diamondGraph ∧
         ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) diamondGraph) ∧
-      diamondGraph.IsPerfect ∧
+      IsPerfect diamondGraph ∧
       ¬ IsSplitGraph (SimpleGraph.cycleGraph 4) := by
   have hsplit : IsSplitGraph diamondGraph := by
     refine ⟨{1, 2}, ?_, ?_⟩
@@ -323,11 +326,11 @@ instance instDecidableRelClawGraphAdj : DecidableRel clawGraph.Adj :=
   fun u v => inferInstanceAs (Decidable ((u = 0 ∧ v ≠ 0) ∨ (v = 0 ∧ u ≠ 0)))
 
 theorem claw_interval_and_subdividedClaw_separation :
-    (IsIntervalGraph clawGraph ∧ clawGraph.IsChordal ∧ clawGraph.IsPerfect ∧
+    (IsIntervalGraph clawGraph ∧ IsChordal clawGraph ∧ IsPerfect clawGraph ∧
       IsComparabilityGraph clawGraphᶜ ∧
       ∀ a b c : Fin 4, ¬ IsAsteroidalTriple clawGraph a b c) ∧
-    (subdividedClawGraph.IsTree ∧ subdividedClawGraph.IsChordal ∧
-      subdividedClawGraph.IsPerfect ∧
+    (subdividedClawGraph.IsTree ∧ IsChordal subdividedClawGraph ∧
+      IsPerfect subdividedClawGraph ∧
       IsAsteroidalTriple subdividedClawGraph 4 5 6 ∧ ¬ IsIntervalGraph subdividedClawGraph) := by
   have hint : IsIntervalGraph clawGraph := by
     let l : Fin 4 → ℤ := fun i => match i with | 0 => -5 | 1 => -5 | 2 => 0 | 3 => 4
@@ -342,20 +345,20 @@ theorem cycle5_and_cycle7_oddHole_oddAntihole_imperfect :
     ((SimpleGraph.cycleGraph 5).cliqueNum = 2 ∧
       (SimpleGraph.cycleGraph 5).indepNum = 2 ∧
       (SimpleGraph.cycleGraph 5).chromaticNumber = 3 ∧
-      ¬ (SimpleGraph.cycleGraph 5).IsPerfect ∧
+      ¬ IsPerfect (SimpleGraph.cycleGraph 5) ∧
       (SimpleGraph.cycleGraph 5)ᶜ.cliqueNum = 2 ∧
       (SimpleGraph.cycleGraph 5)ᶜ.indepNum = 2 ∧
       (SimpleGraph.cycleGraph 5)ᶜ.chromaticNumber = 3 ∧
-      ¬ (SimpleGraph.cycleGraph 5)ᶜ.IsPerfect) ∧
+      ¬ IsPerfect (SimpleGraph.cycleGraph 5)ᶜ) ∧
     ((SimpleGraph.cycleGraph 7).cliqueNum = 2 ∧
       (SimpleGraph.cycleGraph 7).indepNum = 3 ∧
       (SimpleGraph.cycleGraph 7).chromaticNumber = 3 ∧
-      ¬ (SimpleGraph.cycleGraph 7).IsPerfect ∧
+      ¬ IsPerfect (SimpleGraph.cycleGraph 7) ∧
       (SimpleGraph.cycleGraph 7)ᶜ.cliqueNum = 3 ∧
       (SimpleGraph.cycleGraph 7)ᶜ.indepNum = 2 ∧
       (SimpleGraph.cycleGraph 7)ᶜ.chromaticNumber = 4 ∧
-      ¬ (SimpleGraph.cycleGraph 7)ᶜ.IsPerfect) ∧
-    ((SimpleGraph.cycleGraph 4).IsPerfect ∧ ¬ (SimpleGraph.cycleGraph 4).IsChordal) := by
+      ¬ IsPerfect (SimpleGraph.cycleGraph 7)ᶜ) ∧
+    (IsPerfect (SimpleGraph.cycleGraph 4) ∧ ¬ IsChordal (SimpleGraph.cycleGraph 4)) := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, ac4⟩ :=
     oddHole_and_oddAntihole_imperfect (k := 2) (by decide)
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, _⟩ :=

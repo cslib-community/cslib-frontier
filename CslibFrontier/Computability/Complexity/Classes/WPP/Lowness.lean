@@ -50,7 +50,7 @@ This module formalizes the oracle lowness hierarchy for the gap-definable counti
 * **`WPP` is low for `PP` (`PPWithOracle_eq_PP_of_mem_WPP`):** follows from `WPP ⊆ AWPP`
   (`WPP_subset_AWPP`) and `AWPP` lowness for `PP` (`PPWithOracle_eq_PP_of_mem_AWPP`).
 
-All results use the library's strict polynomial-time adaptive word-oracle verifier model; no
+All results use the library's strict polynomial-time adaptive function-oracle verifier model; no
 nondeterministic oracle-machine counting characterization or `FP^A`-target wide-gap relativization
 is claimed.
 

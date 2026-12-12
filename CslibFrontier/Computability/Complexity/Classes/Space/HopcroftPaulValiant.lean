@@ -1589,6 +1589,7 @@ private theorem hpvResume_inSpace {k s : ℕ} {Q : Type} [Finite Q] (M : MultiTa
   have _ := QueryReplay.CheckedGate.machine_finish_inSpace M e
   space [hpvResume]
 
+open scoped RootDecision in
 /-- Hopcroft–Paul–Valiant `ScheduleSearch.Evaluator` replaying block intervals along a Savitch
 pebbling walk over checked replay gates on the read-only input. -/
 noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
@@ -1600,7 +1601,7 @@ noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
   start := fun a => .inl (hpvStartState a)
   outcome := fun (a, st) =>
     Sum.elim
-      (fun st0 => RootDecision.classify k e (a.blockWidth, (st0.mem.tbl.lookup a.horizon).getD []))
+      (fun st0 => RootDecision.classify k e ⟨a.blockWidth, (st0.mem.tbl.lookup a.horizon).getD []⟩)
       (fun _ => none) st
   machine_query_inSpace := QueryMachine.withCalls_query_inSpace (hpvCaller M e)
     (QueryReplay.CheckedGate.machine M e) (hpvRequest e) (hpvResume M e) encHpv
@@ -1678,10 +1679,10 @@ private theorem context_length_le {k σ n q : ℕ} (hnq : n ≤ q) :
       8 * Nat.log2 (q + 1) + 28 * (k + 1) + 32 := by
   have hsz_pos : (encNat (ScheduleRead.origin k 0 (σ, n)).1).length ≤ Nat.log2 (q + 1) + 1 :=
     length_encNat_le_log2
-      (((ScheduleRead.iterate_snd_le k 0 2 σ n).trans hnq).trans (Nat.le_succ q))
+      (((ScheduleRead.iterate_count_le k 0 2 σ n).trans hnq).trans (Nat.le_succ q))
   have hsz_neg : (encNat (ScheduleRead.origin k 0 (σ, n)).2).length ≤ Nat.log2 (q + 1) + 1 :=
     length_encNat_le_log2
-      (((ScheduleRead.iterate_snd_le k 0 0 σ n).trans hnq).trans (Nat.le_succ q))
+      (((ScheduleRead.iterate_count_le k 0 0 σ n).trans hnq).trans (Nat.le_succ q))
   have hrow : (encPi (encFinite SignType) (ScheduleRead.fullrow k (σ, n))).length ≤
       7 * (k + 1) := by
     have hl := length_encPi_le (encFinite SignType) (ScheduleRead.fullrow k (σ, n))

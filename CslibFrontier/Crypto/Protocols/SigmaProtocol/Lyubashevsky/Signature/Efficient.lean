@@ -129,14 +129,15 @@ def lyubashevskySignResponse
       ListMatrix.dotProduct inp.params.k (inp.secret.getD i [])
         (challengeIntList inp.params.k challenge)
 
-/-- Compute the commitment and shifted response, retaining exactly the inner-box responses.
-A short hash result is padded with false bits, and excess bits are ignored. -/
+/-- Compute the commitment and shifted response, retaining responses only when `β ≤ γ` and they
+lie in the inner box. A short hash result is padded with false bits, and excess bits are ignored. -/
 def lyubashevskySignPostprocess (hash : List Bool × List Bool → List Bool)
     (input : LyubashevskySignInput × List ℤ) : Option (List Bool × List Bool) :=
   let (inp, _) := input
   let commitment := lyubashevskySignCommitment input
   let response := lyubashevskySignResponse (input, hash (inp.msg, commitment))
-  if inBoxList inp.params.m (inp.params.γ - inp.params.β) response then
+  if decide (inp.params.β ≤ inp.params.γ) &&
+      inBoxList inp.params.m (inp.params.γ - inp.params.β) response then
     some (commitment, encList encIntBin response)
   else none
 
@@ -248,7 +249,7 @@ theorem lyubashevskySignPostprocess_ofFn (hash : List Bool × List Bool → List
       lyubashevskySignatureWords p
         (fsAbortSignStep (lyubashevskyFamily p) (lyubashevskyNativeHash hash p) S y msg
           (y.1 *ᵥ (Int.cast ∘ r), r)) := by
-  change (if inBoxList p.m (p.γ - p.β)
+  change (if decide (p.β ≤ p.γ) && inBoxList p.m (p.γ - p.β)
     (lyubashevskySignResponse ((lyubashevskySignInput p S y.1 msg, List.ofFn r),
       hash (msg, lyubashevskySignCommitment (lyubashevskySignInput p S y.1 msg, List.ofFn r))))
     then some (lyubashevskySignCommitment (lyubashevskySignInput p S y.1 msg, List.ofFn r),
@@ -257,7 +258,7 @@ theorem lyubashevskySignPostprocess_ofFn (hash : List Bool × List Bool → List
           hash (msg, lyubashevskySignCommitment (lyubashevskySignInput p S y.1 msg, List.ofFn r)))))
     else none) = _
   rw [lyubashevskySignCommitment_ofFn, lyubashevskySignResponse_ofFn, inBoxList_ofFn]
-  simp only [decide_eq_true_eq]
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
   split_ifs <;> simp only [lyubashevskySignatureWords, fsAbortSignStep, lyubashevskyFamily,
     lyubashevsky] <;> split_ifs <;> first | rfl | contradiction
 

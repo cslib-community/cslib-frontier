@@ -383,7 +383,7 @@ private theorem lt_of_card_lt_embedSeq {ι α : Type*} [Fintype ι] [LinearOrder
     (hlt.trans_le (mod_cast card_filter_embedSeq_gt e ha b y hnot)).false
 
 private theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α] [Nonempty ι]
+    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α) (a₀ a₁ : α)
     (hread₀ : (open Classical in
@@ -409,7 +409,7 @@ private theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
       (hsim X (fun i => by rcases hX i with hi | hi <;> simpa [hi] using ‹_›) (P X)).symm
 
 private theorem perm_index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [Nonempty ι]
+    [Fintype ι] [Fintype V] [Fintype W]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop) {ε L C : ℝ}
@@ -683,7 +683,6 @@ theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
@@ -726,7 +725,6 @@ theorem one_sub_mul_kthSmallest_perm_index_le {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
@@ -924,7 +922,6 @@ theorem one_sub_mul_median_index_le {ι V W α : Type*}
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>
@@ -963,7 +960,6 @@ theorem one_sub_mul_median_perm_index_le {ι V W α : Type*}
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
-  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>

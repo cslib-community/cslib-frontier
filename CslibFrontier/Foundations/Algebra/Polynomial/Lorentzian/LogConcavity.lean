@@ -23,13 +23,14 @@ import Mathlib.Tactic.Ring
 # ALOV Local-to-Global Theorem and Log-Concavity of Lorentzian Polynomials
 
 Proves that every Lorentzian polynomial has a Hessian with at most one positive eigenvalue
-throughout the positive orthant `posOrthant σ` and is therefore log-concave on `posOrthant σ`
-(Anari–Liu–Oveis Gharan–Vinzant 2024; Brändén–Huh 2020).
+throughout the positive orthant `posOrthant σ` and, when nonzero, is log-concave on
+`posOrthant σ` (Anari–Liu–Oveis Gharan–Vinzant 2024; Brändén–Huh 2020).
 
 ## Main results
 
-* `Cslib.Lorentzian.IsLorentzian.concaveOn_log_and_hessian`: log-concavity and positive-orthant
-  Lorentzian Hessian of every Lorentzian polynomial.
+* `Cslib.Lorentzian.IsLorentzian.concaveOn_log_and_hessian`: log-concavity (for nonzero
+  polynomials) and unconditional positive-orthant Lorentzian Hessian of every Lorentzian
+  polynomial.
 
 ## Implementation notes
 
@@ -853,20 +854,13 @@ private lemma hasDerivAt_eval_line (P : MvPolynomial σ ℝ) (x v : σ → ℝ) 
     rw [hsplit]
     simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
-/-- A homogeneous polynomial with nonnegative coefficients whose Hessian has at most one positive
-eigenvalue throughout `posOrthant σ` is log-concave on `posOrthant σ`. -/
+/-- A nonzero homogeneous polynomial with nonnegative coefficients whose Hessian has at most one
+positive eigenvalue throughout `posOrthant σ` is log-concave on `posOrthant σ`. -/
 private lemma concaveOn_log_of_hessian_posOrthant
     {d : ℕ} {P : MvPolynomial σ ℝ} (hdeg : P.IsHomogeneous d) (hnn : ∀ α, 0 ≤ P.coeff α)
+    (hP0 : P ≠ 0)
     (hhess : ∀ w ∈ posOrthant σ, HasAtMostOnePosEig (MvPolynomial.hessian w P)) :
     ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (MvPolynomial.eval x P)) := by
-  by_cases hP0 : P = 0
-  · subst hP0
-    have hconst : (fun x : σ → ℝ => Real.log (MvPolynomial.eval x (0 : MvPolynomial σ ℝ))) =
-        fun _ => 0 := by
-      funext x
-      simp only [map_zero, Real.log_zero]
-    rw [hconst]
-    exact concaveOn_const 0 (convex_posOrthant σ)
   refine ⟨convex_posOrthant σ, fun x hx y hy a b ha hb hab => ?_⟩
   let v : σ → ℝ := y - x
   let φ : ℝ → ℝ := fun t => MvPolynomial.eval (x + t • v) P
@@ -989,13 +983,17 @@ private lemma concaveOn_log_of_hessian_posOrthant
     ring
   simpa only [ψ, φ, smul_eq_mul, h0, h1, hmid] using hineq
 
-/-- Log-concavity and positive-orthant Lorentzian Hessian of every Lorentzian polynomial. -/
+/-- Log-concavity (when `P ≠ 0`) and unconditional positive-orthant Lorentzian Hessian of every
+Lorentzian polynomial. At `P = 0` the first conjunct takes the `P = 0` branch (matching
+`IsStronglyLogConcave`) rather than relying on `Real.log 0 = 0`, while the Hessian signature
+holds unconditionally. -/
 theorem IsLorentzian.concaveOn_log_and_hessian
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P) :
-    ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (MvPolynomial.eval x P)) ∧
+    (P = 0 ∨ ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (MvPolynomial.eval x P))) ∧
       ∀ w ∈ posOrthant σ, HasAtMostOnePosEig (MvPolynomial.hessian w P) :=
-  ⟨concaveOn_log_of_hessian_posOrthant hP.isHomogeneous hP.coeff_nonneg
-      (isLorentzian_hessian_posOrthant hP),
+  ⟨(Classical.em (P = 0)).imp_right fun hP0 =>
+      concaveOn_log_of_hessian_posOrthant hP.isHomogeneous hP.coeff_nonneg hP0
+        (isLorentzian_hessian_posOrthant hP),
     isLorentzian_hessian_posOrthant hP⟩
 
 end LogConcavity

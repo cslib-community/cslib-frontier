@@ -188,7 +188,8 @@ example :
     Multidigraph.toDigraph (Multidigraph.arcSrc sampleDigraph)
       (Multidigraph.arcTgt sampleDigraph) = sampleDigraph ∧
     Multidigraph.arcMatrix (Multidigraph.arcSrc sampleDigraph)
-      (Multidigraph.arcTgt sampleDigraph) ℤ = sampleDigraph.adjMatrix ℤ :=
+      (Multidigraph.arcTgt sampleDigraph) ℤ =
+        Cslib.ForMathlib.Digraph.adjMatrix ℤ sampleDigraph :=
   ⟨Multidigraph.toDigraph_arcSrc_arcTgt sampleDigraph,
     Multidigraph.arcMatrix_arcSrc_arcTgt ℤ sampleDigraph⟩
 

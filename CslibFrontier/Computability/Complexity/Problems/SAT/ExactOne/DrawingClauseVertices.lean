@@ -154,7 +154,7 @@ theorem positiveVariablePoint_ne_clause {φ : CNF ℕ} {d : Graph.OrthogonalDraw
 /-- Every actual output graph vertex has a distinct displayed point. -/
 theorem positiveDrawing_positions_nodup {φ : CNF ℕ} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d) :
-    (positiveDrawing φ d).1.Nodup := by
+    (positiveDrawing φ d).positions.Nodup := by
   rw [positiveDrawing, List.nodup_append]
   refine ⟨positiveVariablePositions_nodup hd, positiveClausePositions_nodup hd, ?_⟩
   intro p hp q hq he
