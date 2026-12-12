@@ -16,11 +16,11 @@ import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
 /-!
 # Minimum variable degree versus deficiency
 
-If every active coordinate has degree at least a positive integer `d < 2^(a+1)`,
-a minimal cover has at least `n + d - a` cells. Saturate the cover, then split a
-least-degree variable on the side deleting more rows. The decrease in the required
-minimum degree pays for the deleted rows. The logarithm drops by one and pays for the
-coordinate removed from the induction.
+In positive dimension, suppose every declared coordinate has degree at least
+a positive integer `d < 2^(a+1)`. A minimal cover then has at least `n + d - a` cells.
+Saturate the cover and split a variable of least degree on the side deleting more rows.
+If this deletes `p` rows, the new degree target is `max 1 (d - p)`. It is at most half
+the original target, rounded up, and it stays positive even at the last split.
 
 ## Main results
 
@@ -53,7 +53,8 @@ private theorem degree_loss (P : Finset (PartialAssignment ι)) (i : ι) (b : Bo
   intro ρ hρ
   by_cases hi : ρ i = some b <;> by_cases hj : ρ j = none <;> simp [hi, hj]
 
-private theorem both_signs (h : IsMinimalOn P D) {i : ι} (hi : D i = none)
+/-- A free coordinate used in a minimal cover must occur with both signs. -/
+theorem IsMinimalOn.both_signs (h : IsMinimalOn P D) {i : ι} (hi : D i = none)
     (hp : 0 < degree P i) (b : Bool) :
     0 < (P.filter fun ρ => ρ i = some b).card := by
   classical
@@ -83,8 +84,8 @@ private theorem larger_side (h : IsMinimalOn P D) {i : ι} (hi : D i = none)
     (hp : 0 < degree P i) :
     ∃ b : Bool, let p := (P.filter fun ρ => ρ i = some (!b)).card
                 degree P i ≤ 2 * p ∧ p < degree P i := by
-  have hf := both_signs h hi hp false
-  have ht := both_signs h hi hp true
+  have hf := h.both_signs hi hp false
+  have ht := h.both_signs hi hp true
   have he := degree_split P i
   rcases le_total (P.filter fun ρ => ρ i = some false).card
       (P.filter fun ρ => ρ i = some true).card with hl | hl

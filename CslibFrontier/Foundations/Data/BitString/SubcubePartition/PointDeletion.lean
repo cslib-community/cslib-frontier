@@ -103,8 +103,8 @@ private theorem pow_ratio {f g k : ℕ} (hf : 0 < f) (hg : f ≤ g) :
     exact (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hs (by positivity))
       (by positivity)).trans_eq (by ring)
 
-/-- A positive point count is at most the cube scale set by any smaller test
-value whose normalized count is strictly below one. -/
+/-- A positive test count `t` with `t * 2^k / 2^t < 1` is a strict upper bound
+for the number of point cells. -/
 theorem IsMinimalCover.pointCount_lt (h : IsMinimalCover P) {k t : ℕ}
     (hk : P.card = Fintype.card ι + k) (ht : 0 < t)
     (hl : (t : ℚ) * 2 ^ k / 2 ^ t < 1) : pointCount P < t := by

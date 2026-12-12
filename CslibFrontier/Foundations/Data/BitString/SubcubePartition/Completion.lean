@@ -49,9 +49,8 @@ variable {ι I : Type*}
   ext
   simp
 
-/-- Pairwise disjoint subcubes extend to a partition by adding one cell per uncovered point.
-Every added cell mentions every coordinate. If the initial cells all have positive
-dimension, precisely the added cells are points. -/
+/-- Completing disjoint subcubes by points realizes these cell counts and variable degrees.
+If the initial cells all have positive dimension, precisely the added cells are points. -/
 theorem exists_of_disjoint [Fintype ι] [DecidableEq ι] [Fintype I] (f : I → PartialAssignment ι)
     (h : ∀ i k x, (f i).Agrees x → (f k).Agrees x → i = k) :
     ∃ P : Finset (PartialAssignment ι), IsPartition P ∧

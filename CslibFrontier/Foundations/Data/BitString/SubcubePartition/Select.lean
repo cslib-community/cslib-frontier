@@ -15,6 +15,10 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 The fresh coordinate `none` chooses one of two families on disjoint coordinates. The
 chosen family leaves all the coordinates of the other family free.
 
+## Main definitions
+
+* `select` chooses between two families on disjoint variables using a new bit.
+
 ## Main results
 
 * `Cslib.BitString.SubcubePartition.IsPartition.select` constructs a partition.

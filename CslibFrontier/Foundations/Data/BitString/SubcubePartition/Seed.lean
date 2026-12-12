@@ -15,6 +15,12 @@ public import Mathlib.Data.Fin.VecNotation
 
 The four points in dimension two, a partition into three edges and two points in dimension
 three, and a seven-cell partition in dimension four serve as base cases for constructions.
+
+## Main definitions
+
+* `seedTwo` consists of all four points.
+* `seedThree` has three edges and two antipodal points.
+* `seedFour` is a seven-cell seed for even dimensions.
 -/
 
 public section
