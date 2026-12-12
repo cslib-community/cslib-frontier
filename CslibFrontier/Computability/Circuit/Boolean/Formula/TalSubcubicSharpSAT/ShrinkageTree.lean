@@ -51,8 +51,8 @@ Morgan formulas.
 * `chooseFreeSet_spec`: McDiarmid tail and bad-branch count guarantee for
   deterministic greedy variable selection.
 * `evalBits_toksKey_inj`, `encList_dedupRun`, `dedupSorted_weighted_sum`,
-  `dedupSorted_mem_and_cnt`, `length_dedupSorted_le`: key injectivity and deduplication
-  invariants.
+  `dedupSorted_mem_and_cnt`, `length_dedupSorted_le`, `dedupSorted_map_fst_nodup_of_flatMap`:
+  key injectivity and deduplication invariants.
 
 ## References
 
@@ -874,7 +874,7 @@ theorem reassembleMacroTree_spec {n v cap : ℕ}
       (∀ x : BitString n, H.eval x = M.eval (ρ.fill x)) ∧
       H.leafSize ≤ (M.leaves.map fun G => Boolean.formulaSize (G.eval ∘ ρ.fill)).sum ∧
       H.IsConstOrNoConst ∧
-      ∀ i : Fin n, H.occ i ≠ 0 → ρ i = none := by
+      ∀ i : Fin n, H.occ i ≠ 0 → ρ i = none ∧ ∃ G ∈ M.leaves, G.occ i ≠ 0 := by
   classical
   have hleaf : ∀ G : DMFormula n, G.leafSize ≤ v →
       ∃ HG : DMFormula n,
@@ -882,7 +882,7 @@ theorem reassembleMacroTree_spec {n v cap : ℕ}
           nnfToTokens HG ∧
         HG.eval = G.eval ∘ ρ.fill ∧
         HG.leafSize = Boolean.formulaSize (G.eval ∘ ρ.fill) ∧
-        ∀ i : Fin n, HG.occ i ≠ 0 → ρ i = none := by
+        ∀ i : Fin n, HG.occ i ≠ 0 → ρ i = none ∧ G.occ i ≠ 0 := by
     intro G hGv
     let Gr := nnfSimplify (nnfRestrict ρ G)
     have hGr_ev : Gr.eval = G.eval ∘ ρ.fill := funext fun x =>
@@ -891,11 +891,14 @@ theorem reassembleMacroTree_spec {n v cap : ℕ}
       ((leafSize_nnfSimplify_le _).trans ((leafSize_nnfRestrict_le ρ G).trans hGv))
     refine ⟨HG, by rw [restrictNnfToks_eq ρ rho hrho G]; exact hHG_tok,
       hHG_ev.trans hGr_ev, hHG_sz.trans (congrArg Boolean.formulaSize hGr_ev), fun i hi => ?_⟩
+    have hpos := occ_pos_of_mem_varsOfNnfToks i.isLt Gr (hHG_vars i hi)
+    simp only [Fin.eta] at hpos
+    have hle : Gr.occ i ≤ G.occ i := (occ_nnfSimplify_le i _).trans (occ_nnfRestrict_le ρ i G)
+    refine ⟨?_, by omega⟩
     by_contra hne
     have h0 : Gr.occ i = 0 := Nat.le_zero.1 <|
       (occ_nnfSimplify_le i _).trans (by rw [occ_nnfRestrict_eq_zero ρ hne G])
-    have hpos := occ_pos_of_mem_varsOfNnfToks i.isLt Gr (hHG_vars i hi)
-    simp only [Fin.eta] at hpos; omega
+    omega
   let pick (G : DMFormula n) : DMFormula n :=
     if h : G.leafSize ≤ v then Classical.choose (hleaf G h) else G
   have hflat : ∀ T : MacroTree n, (∀ G ∈ T.leaves, G.leafSize ≤ v) →
@@ -938,7 +941,8 @@ theorem reassembleMacroTree_spec {n v cap : ℕ}
   obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hc
   have hGv := hMsz G hG
   simp only [pick, hGv, ↓reduceDIte] at hne0
-  exact (Classical.choose_spec (hleaf G hGv)).2.2.2 i hne0
+  have ⟨hρi, hGi⟩ := (Classical.choose_spec (hleaf G hGv)).2.2.2 i hne0
+  exact ⟨hρi, G, hG, hGi⟩
 
 /-! ### Conditional-expectation greedy variable selection and McDiarmid tail -/
 
@@ -2289,5 +2293,77 @@ theorem length_dedupSorted_le (L : List KeyTok) : (dedupSorted L).length ≤ L.l
           simp only [dedupEmit, dedupNext, hk, ↓reduceIte, List.length_singleton,
             Option.isSome_some] at h1 ⊢; omega
   simpa [dedupSorted] using hrun L none
+
+private theorem dedupRun_sameKey (kt0 : KeyTok) (c : ℕ) (blk : List KeyTok)
+    (hblk : ∀ x ∈ blk, x.1 = kt0.1) (rest : List (Option KeyTok)) :
+    dedupRun (some (kt0, c)) (blk.map some ++ rest) =
+      dedupRun (some (kt0, c + blk.length)) rest := by
+  induction blk generalizing c with
+  | nil => simp
+  | cons a xs ih =>
+    simp only [List.map_cons, List.cons_append, dedupRun, dedupEmit, dedupNext,
+      hblk a (List.mem_cons_self ..), ↓reduceIte, List.nil_append, List.length_cons]
+    rw [ih (c + 1) (fun x hx => hblk x (List.mem_cons_of_mem _ hx)), Nat.add_right_comm,
+      Nat.add_assoc]
+
+/-- Deduplicating a bucket-grouped `KeyTok` list whose keys agree within each bucket and whose
+payloads differ across distinct buckets yields duplicate-free output formulas. -/
+theorem dedupSorted_map_fst_nodup_of_flatMap {α : Type*} (ks : List α) (B : α → List KeyTok)
+    (hnd : ks.Nodup)
+    (heq : ∀ k ∈ ks, ∀ x ∈ B k, ∀ y ∈ B k, x.1 = y.1)
+    (hdisj : ∀ k₁ ∈ ks, ∀ k₂ ∈ ks, k₁ ≠ k₂ → ∀ x ∈ B k₁, ∀ y ∈ B k₂, x.2 ≠ y.2) :
+    ((dedupSorted (ks.flatMap B)).map Prod.fst).Nodup := by
+  have hrun : ∀ (l : List α) (st : DedupSt), l.Nodup →
+      (∀ k ∈ l, ∀ x ∈ B k, ∀ y ∈ B k, x.1 = y.1) →
+      (∀ k₁ ∈ l, ∀ k₂ ∈ l, k₁ ≠ k₂ → ∀ x ∈ B k₁, ∀ y ∈ B k₂, x.2 ≠ y.2) →
+      (∀ kt0 c, st = some (kt0, c) → ∀ k ∈ l, ∀ x ∈ B k, x.2 ≠ kt0.2) →
+      ((dedupRun st ((l.flatMap B).map some ++ [none])).map Prod.fst).Nodup := by
+    intro l
+    induction l with
+    | nil => intro st _ _ _ _; cases st <;> simp [dedupRun, dedupEmit]
+    | cons k rest ih =>
+      intro st hnd' heq' hdisj' hst
+      rw [List.nodup_cons] at hnd'
+      have heq_r := fun k' hk' => heq' k' (List.mem_cons_of_mem _ hk')
+      have hdisj_r := fun k₁ hk₁ k₂ hk₂ =>
+        hdisj' k₁ (List.mem_cons_of_mem _ hk₁) k₂ (List.mem_cons_of_mem _ hk₂)
+      simp only [List.flatMap_cons, List.map_append, List.append_assoc]
+      cases hBk : B k with
+      | nil =>
+        simpa only [List.map_nil, List.nil_append] using ih st hnd'.2 heq_r hdisj_r
+          fun kt0 c hs k' hk' => hst kt0 c hs k' (List.mem_cons_of_mem _ hk')
+      | cons a blk =>
+        have ha_mem : a ∈ B k := hBk ▸ List.mem_cons_self ..
+        have hblk : ∀ x ∈ blk, x.1 = a.1 := fun x hx =>
+          heq' k (List.mem_cons_self ..) x (hBk ▸ List.mem_cons_of_mem _ hx) a ha_mem
+        have ha_rest : ∀ k' ∈ rest, ∀ x ∈ B k', x.2 ≠ a.2 := fun k' hk' x hx =>
+          hdisj' k' (List.mem_cons_of_mem _ hk') k (List.mem_cons_self ..)
+            (fun h => hnd'.1 (h ▸ hk')) x hx a ha_mem
+        have hih := ih (some (a, 1 + blk.length)) hnd'.2 heq_r hdisj_r fun kt0 c hEq => by
+          cases Option.some.inj hEq; exact ha_rest
+        simp only [List.map_cons, List.cons_append, dedupRun]
+        cases st with
+        | none =>
+          simp only [dedupEmit, dedupNext, List.nil_append]
+          rwa [dedupRun_sameKey a 1 blk hblk]
+        | some q =>
+          rcases q with ⟨kt0, c⟩
+          by_cases hka : a.1 = kt0.1
+          · simp only [dedupEmit, dedupNext, hka, ↓reduceIte, List.nil_append]
+            rw [dedupRun_sameKey kt0 (c + 1) blk fun x hx => (hblk x hx).trans hka]
+            exact ih (some (kt0, c + 1 + blk.length)) hnd'.2 heq_r hdisj_r fun _ _ hEq k' hk' => by
+              cases Option.some.inj hEq
+              exact hst kt0 c rfl k' (List.mem_cons_of_mem _ hk')
+          · have hne_a : a.2 ≠ kt0.2 := hst kt0 c rfl k (List.mem_cons_self ..) a ha_mem
+            simp only [dedupEmit, dedupNext, hka, ↓reduceIte, List.singleton_append]
+            rw [dedupRun_sameKey a 1 blk hblk, List.map_cons, List.nodup_cons]
+            refine ⟨fun hmem => ?_, hih⟩
+            obtain ⟨p, hp, hpeq⟩ := List.mem_map.1 hmem
+            rcases (dedupRun_mem_and_cnt _ _ p hp).1 with h1 | ⟨_, _, hEq, h2⟩
+            · obtain ⟨x, hx, hp1⟩ := List.mem_map.1 h1
+              obtain ⟨k', hk', hxk'⟩ := List.mem_flatMap.1 hx
+              exact hst kt0 c rfl k' (List.mem_cons_of_mem _ hk') x hxk' (hp1.trans hpeq)
+            · cases Option.some.inj hEq; exact hne_a (h2.symm.trans hpeq)
+  exact hrun ks none hnd heq hdisj fun _ _ h => by cases h
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT
