@@ -4376,6 +4376,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
+public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth.Bounds
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.InsertLeaf
 public import CslibFrontier.Foundations.Combinatorics.Packing.PrefixSum
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.BallLeaves
@@ -5461,6 +5462,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Bivariate
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.CyclotomicQuotient
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic
+public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth.DerivativeStep
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Partition
@@ -10315,6 +10317,7 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Parameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
 public import CslibFrontier.Probability.PMF.Symmetry
+public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth.ModLowDegree
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.PlanarVolume
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotIBP
