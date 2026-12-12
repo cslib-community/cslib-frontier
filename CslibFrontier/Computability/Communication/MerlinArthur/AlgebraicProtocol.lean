@@ -33,10 +33,13 @@ equal to the exact integer overlap `#{k | x k = true ∧ y k = true} < p`. Check
 uniform public `r : ZMod p` gives parametric tradeoffs and balanced `O(√n log n)` `MA₁` upper
 bounds for both Set Disjointness and Inner Product modulo 2.
 
-## Main results
+## Main definitions
 
 * `Cslib.Communication.innerCount`: exact integer overlap count
   `#{k : Fin n | x k = true ∧ y k = true}`.
+
+## Main results
+
 * `Cslib.Communication.exists_awInnerCountMA_tradeoff`: Aaronson–Wigderson parametric `MA₁`
   tradeoff for any predicate of `innerCount x y`.
 * `Cslib.Communication.ecomplexityOneSided_innerCount_le`: balanced `O(√n log n)` `MA₁` upper
@@ -379,27 +382,48 @@ private theorem solvesOneSided_awInnerCountMA {n a b p : ℕ} [hp : Fact p.Prime
       refine (le_of_eq (sum_eq_zero fun r _ => ?_)).trans (by norm_num)
       simp [hpred]
 
-/-- Choose a prime `p` via Bertrand's postulate and construct the parametric `MA₁` protocol
-for any `pred (innerCount x y)` with `n ≤ a * b` and `1 ≤ a`. -/
-theorem exists_awInnerCountMA_tradeoff {n a b : ℕ} (ha : 1 ≤ a)
+/-- Choose a prime `p` via Bertrand's postulate (or a trivial `0`-cost constant protocol when
+`a = 0`) and construct the parametric `MA₁` protocol for any `pred (innerCount x y)` with
+`n ≤ a * b`. -/
+theorem exists_awInnerCountMA_tradeoff {n a b : ℕ}
     (hnab : n ≤ a * b) (pred : ℕ → Bool) :
     ∃ M : MAProtocol (BitString n) (BitString n),
       M.SolvesOneSided (1 / 3) (fun x y => pred (innerCount x y)) ∧
       M.proofBits ≤ 2 * a * (Nat.clog 2 (max (n + 1) (6 * a)) + 1) ∧
       M.commCost ≤ ((b * (Nat.clog 2 (max (n + 1) (6 * a)) + 1) + 1 : ℕ) : ℕ∞) := by
-  set N := max (n + 1) (6 * a)
-  have hN_ne : N ≠ 0 := by omega
-  obtain ⟨p, hp, hNp, hp2N⟩ := Nat.exists_prime_lt_and_le_two_mul N hN_ne
-  have : Fact p.Prime := ⟨hp⟩
-  have hnp : n < p := by omega
-  have hap : 6 * a ≤ p := by omega
-  have hclog : Nat.clog 2 p ≤ Nat.clog 2 N + 1 := by nat_log
-  refine ⟨awInnerCountMA (n := n) (a := a) (b := b) (p := p) pred,
-    solvesOneSided_awInnerCountMA ha hnab hnp hap pred, ?_, ?_⟩
-  · change (2 * a - 1) * Nat.clog 2 p ≤ 2 * a * (Nat.clog 2 N + 1)
-    exact Nat.mul_le_mul (by omega) hclog
-  · refine (commCost_awInnerCountMA_le (n := n) (a := a) (b := b) (p := p) pred).trans ?_
-    exact_mod_cast Nat.add_le_add_right (Nat.mul_le_mul_left b hclog) 1
+  rcases Nat.eq_zero_or_pos a with rfl | ha
+  · have hn : n = 0 := by simpa using hnab
+    subst hn
+    refine ⟨⟨0, fun _ => PMF.pure (.output (pred 0))⟩, ⟨fun x y hxy => ⟨Fin.elim0, ?_⟩,
+      fun x y hxy _ => ?_⟩, Nat.zero_le _, MAProtocol.commCost_le_iff.mpr fun _ => ?_⟩
+    · have hcnt : innerCount x y = 0 := by simp [innerCount]
+      dsimp only [MAProtocol.acceptProb]
+      rw [PMF.toOuterMeasure_pure_apply]
+      have hmem : (Protocol.output (pred 0) : Protocol (BitString 0) (BitString 0) Bool) ∈
+          {p | p.run x y = true} := by
+        simpa [hcnt] using hxy
+      simp [hmem]
+    · have hcnt : innerCount x y = 0 := by simp [innerCount]
+      dsimp only [MAProtocol.acceptProb]
+      rw [PMF.toOuterMeasure_pure_apply]
+      have hnmem : (Protocol.output (pred 0) : Protocol (BitString 0) (BitString 0) Bool) ∉
+          {p | p.run x y = true} := by
+        simpa [hcnt] using hxy
+      simp [hnmem]
+    · simp only [PublicCoin.depth_pure, Protocol.depth_output, Nat.cast_zero, zero_le]
+  · set N := max (n + 1) (6 * a)
+    have hN_ne : N ≠ 0 := by omega
+    obtain ⟨p, hp, hNp, hp2N⟩ := Nat.exists_prime_lt_and_le_two_mul N hN_ne
+    have : Fact p.Prime := ⟨hp⟩
+    have hnp : n < p := by omega
+    have hap : 6 * a ≤ p := by omega
+    have hclog : Nat.clog 2 p ≤ Nat.clog 2 N + 1 := by nat_log
+    refine ⟨awInnerCountMA (n := n) (a := a) (b := b) (p := p) pred,
+      solvesOneSided_awInnerCountMA ha hnab hnp hap pred, ?_, ?_⟩
+    · change (2 * a - 1) * Nat.clog 2 p ≤ 2 * a * (Nat.clog 2 N + 1)
+      exact Nat.mul_le_mul (by omega) hclog
+    · refine (commCost_awInnerCountMA_le (n := n) (a := a) (b := b) (p := p) pred).trans ?_
+      exact_mod_cast Nat.add_le_add_right (Nat.mul_le_mul_left b hclog) 1
 
 /-- Balanced `a = b = Nat.sqrt n + 1` instantiation of `awInnerCountMA`, yielding total cost
 `≤ 3 * (Nat.sqrt n + 1) * (Nat.clog 2 (n + 1) + 4) + 1` for any `pred (innerCount x y)`. -/
@@ -407,9 +431,8 @@ theorem ecomplexityOneSided_innerCount_le (n : ℕ) (pred : ℕ → Bool) :
     MAProtocol.ecomplexityOneSided (1 / 3) (fun x y : BitString n => pred (innerCount x y)) ≤
       ((3 * (Nat.sqrt n + 1) * (Nat.clog 2 (n + 1) + 4) + 1 : ℕ) : ℕ∞) := by
   set a := Nat.sqrt n + 1
-  have ha : 1 ≤ a := by omega
   have hnab : n ≤ a * a := le_of_lt (Nat.lt_succ_sqrt n)
-  obtain ⟨M, hsol, hm, hc⟩ := exists_awInnerCountMA_tradeoff ha hnab pred
+  obtain ⟨M, hsol, hm, hc⟩ := exists_awInnerCountMA_tradeoff hnab pred
   have hmax_le : max (n + 1) (6 * a) ≤ 8 * (n + 1) := by
     have hsq : Nat.sqrt n ≤ n := Nat.sqrt_le_self n
     omega

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Communication.KRWUniversal
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.UniversalComposition.CostModel
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
@@ -65,6 +66,270 @@ open Finset Cslib.BitString Cslib.BooleanFunction Cslib.Circuits Cslib.Circuits.
 open scoped Cslib.Circuits
 
 section GMWWComposition
+
+namespace Protocol
+
+open Classical in
+/-- Internal `ℕ`-valued minimum protocol leaf count for solving `R` on `A' × B'`, vanishing
+whenever either `A'` or `B'` is empty. -/
+private noncomputable def relLeafCost {X Y Z : Type*} (R : X → Y → Z → Prop)
+    (A' : Set X) (B' : Set Y) : ℕ :=
+  if A' = ∅ ∨ B' = ∅ then 0 else (minLeafCount R A' B').toNat
+
+private theorem relLeafCost_empty_left {X Y Z : Type*} (R : X → Y → Z → Prop) (B' : Set Y) :
+    relLeafCost R ∅ B' = 0 := by
+  classical rw [relLeafCost, ite_eq_left (Or.inl rfl)]
+
+private theorem relLeafCost_empty_right {X Y Z : Type*} (R : X → Y → Z → Prop) (A' : Set X) :
+    relLeafCost R A' ∅ = 0 := by
+  classical rw [relLeafCost, ite_eq_left (Or.inr rfl)]
+
+private theorem relLeafCost_of_nonempty {X Y Z : Type*} {R : X → Y → Z → Prop}
+    {A' : Set X} {B' : Set Y} (hA : A'.Nonempty) (hB : B'.Nonempty) :
+    relLeafCost R A' B' = (minLeafCount R A' B').toNat := by
+  classical
+  have hne : ¬ (A' = ∅ ∨ B' = ∅) := by
+    rintro (rfl | rfl)
+    · exact Set.not_nonempty_empty hA
+    · exact Set.not_nonempty_empty hB
+  rw [relLeafCost, ite_eq_right hne]
+
+private theorem relLeafCost_le_leafCount {X Y Z : Type*} {R : X → Y → Z → Prop}
+    {A' : Set X} {B' : Set Y} {p : Protocol X Y Z} (hp : p.Solves R A' B') :
+    relLeafCost R A' B' ≤ p.leafCount := by
+  classical
+  by_cases h : A' = ∅ ∨ B' = ∅
+  · rw [relLeafCost, ite_eq_left h]
+    exact Nat.zero_le _
+  · rw [relLeafCost, ite_eq_right h]
+    have hle : minLeafCount R A' B' ≤ p.leafCount := minLeafCount_le_leafCount hp
+    have hne : minLeafCount R A' B' ≠ ⊤ := ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle
+    rw [← ENat.natCast_toNat hne] at hle
+    exact Nat.cast_le.mp hle
+
+private theorem relLeafCost_le_one_of_output {X Y Z : Type*} {R : X → Y → Z → Prop}
+    {A' : Set X} {B' : Set Y} (z : Z) (h : ∀ u ∈ A', ∀ v ∈ B', R u v z) :
+    relLeafCost R A' B' ≤ 1 :=
+  relLeafCost_le_leafCount (p := output z) h
+
+private theorem exists_solves_leafCount_eq_relLeafCost {X Y Z : Type*} {R : X → Y → Z → Prop}
+    {A' : Set X} {B' : Set Y}
+    (hsol : ∃ p : Protocol X Y Z, p.Solves R A' B')
+    (hA : A'.Nonempty) (hB : B'.Nonempty) :
+    ∃ p : Protocol X Y Z, p.Solves R A' B' ∧ p.leafCount = relLeafCost R A' B' := by
+  obtain ⟨p₀, hp₀⟩ := hsol
+  have hne_top : minLeafCount R A' B' ≠ ⊤ :=
+    ne_top_of_le_ne_top (ENat.natCast_ne_top _) (minLeafCount_le_leafCount hp₀)
+  obtain ⟨p, hp, hcnt⟩ := exists_solves_leafCount_eq_minLeafCount hne_top
+  refine ⟨p, hp, ?_⟩
+  rw [relLeafCost_of_nonempty hA hB, ← hcnt, ENat.toNat_natCast]
+
+private theorem minLeafCount_le_swap {X Y Z : Type*} (R : X → Y → Z → Prop)
+    (A' : Set X) (B' : Set Y) :
+    minLeafCount R A' B' ≤ minLeafCount (fun y x z => R x y z) B' A' := by
+  refine le_minLeafCount_iff.mpr fun p hp => ?_
+  have hswap : p.swapPlayers.Solves R A' B' := fun u hu v hv => by
+    rw [run_swapPlayers]
+    exact hp v hv u hu
+  exact (minLeafCount_le_leafCount hswap).trans_eq (by rw [leafCount_swapPlayers])
+
+private theorem minLeafCount_swap {X Y Z : Type*} (R : X → Y → Z → Prop)
+    (A' : Set X) (B' : Set Y) :
+    minLeafCount R A' B' = minLeafCount (fun y x z => R x y z) B' A' :=
+  le_antisymm (minLeafCount_le_swap R A' B') (minLeafCount_le_swap (fun y x z => R x y z) B' A')
+
+private theorem relLeafCost_swap {X Y Z : Type*} (R : X → Y → Z → Prop) (A' : Set X) (B' : Set Y) :
+    relLeafCost R A' B' = relLeafCost (fun y x z => R x y z) B' A' := by
+  classical
+  rw [relLeafCost, relLeafCost, minLeafCount_swap]
+  simp only [or_comm]
+
+private theorem relLeafCost_union_left {X Y Z : Type*} {R : X → Y → Z → Prop}
+    {A₁ A₂ : Set X} {B' : Set Y}
+    (hsol : ∃ p : Protocol X Y Z, p.Solves R (A₁ ∪ A₂) B') :
+    relLeafCost R (A₁ ∪ A₂) B' ≤ relLeafCost R A₁ B' + relLeafCost R A₂ B' := by
+  classical
+  obtain ⟨p₀, hp₀⟩ := hsol
+  rcases Set.eq_empty_or_nonempty B' with rfl | hB
+  · simp [relLeafCost_empty_right]
+  rcases Set.eq_empty_or_nonempty A₁ with rfl | hA₁
+  · simp [relLeafCost_empty_left]
+  rcases Set.eq_empty_or_nonempty A₂ with rfl | hA₂
+  · simp [relLeafCost_empty_left]
+  obtain ⟨p₁, hp₁, hcnt₁⟩ := exists_solves_leafCount_eq_relLeafCost
+    ⟨p₀, fun u hu => hp₀ u (Or.inl hu)⟩ hA₁ hB
+  obtain ⟨p₂, hp₂, hcnt₂⟩ := exists_solves_leafCount_eq_relLeafCost
+    ⟨p₀, fun u hu => hp₀ u (Or.inr hu)⟩ hA₂ hB
+  have hq : (alice (fun u => decide (u ∉ A₁)) p₁ p₂).Solves R (A₁ ∪ A₂) B' :=
+    fun u hu v hv => by
+    simp only [run_alice]
+    by_cases hu₁ : u ∈ A₁
+    · simp only [hu₁, not_true_eq_false, decide_false, Bool.cond_false]
+      exact hp₁ u hu₁ v hv
+    · simp only [hu₁, not_false_eq_true, decide_true, Bool.cond_true]
+      exact hp₂ u (hu.resolve_left hu₁) v hv
+  rw [← hcnt₁, ← hcnt₂]
+  exact relLeafCost_le_leafCount hq
+
+private theorem relLeafCost_union_right {X Y Z : Type*} {R : X → Y → Z → Prop}
+    {A' : Set X} {B₁ B₂ : Set Y}
+    (hsol : ∃ p : Protocol X Y Z, p.Solves R A' (B₁ ∪ B₂)) :
+    relLeafCost R A' (B₁ ∪ B₂) ≤ relLeafCost R A' B₁ + relLeafCost R A' B₂ := by
+  obtain ⟨p, hp⟩ := hsol
+  have hsolU : ∃ q : Protocol Y X Z, q.Solves (fun y x z => R x y z) (B₁ ∪ B₂) A' := by
+    refine ⟨p.swapPlayers, fun v hv u hu => ?_⟩
+    rw [run_swapPlayers]
+    exact hp u hu v hv
+  rw [relLeafCost_swap R A' (B₁ ∪ B₂), relLeafCost_swap R A' B₁, relLeafCost_swap R A' B₂]
+  exact relLeafCost_union_left hsolU
+
+private theorem relLeafCost_biUnion_left {X Y Z ι : Type*} {R : X → Y → Z → Prop}
+    (S : Finset ι) (A : ι → Set X) (B' : Set Y)
+    (hsol : ∃ p : Protocol X Y Z, p.Solves R (⋃ i ∈ S, A i) B') :
+    relLeafCost R (⋃ i ∈ S, A i) B' ≤ ∑ i ∈ S, relLeafCost R (A i) B' := by
+  classical
+  induction S using Finset.induction_on with
+  | empty =>
+    simp only [Finset.notMem_empty, Set.iUnion_of_empty, Set.iUnion_empty,
+      relLeafCost_empty_left, Finset.sum_empty, le_rfl]
+  | insert a s ha ih =>
+    have hunion : (⋃ i ∈ insert a s, A i) = A a ∪ ⋃ i ∈ s, A i := by
+      ext u
+      simp
+    rw [hunion] at hsol ⊢
+    rw [Finset.sum_insert ha]
+    obtain ⟨p, hp⟩ := hsol
+    exact (relLeafCost_union_left ⟨p, hp⟩).trans
+      (Nat.add_le_add_left (ih ⟨p, fun u hu v hv => hp u (Or.inr hu) v hv⟩) _)
+
+private theorem set_eq_inter_false_union_true {α : Type*} (S : Set α) (g : α → Bool) :
+    S = (S ∩ {a | g a = false}) ∪ (S ∩ {a | g a = true}) := by
+  ext a
+  simp only [Set.mem_union, Set.mem_inter_iff, Set.mem_ofPred_eq]
+  cases g a <;> simp
+
+private theorem set_inter_preimage_inter {α β : Type*} (S : Set α) (f : α → β)
+    (T₁ T₂ : Set β) :
+    S ∩ {a | f a ∈ T₁ ∩ T₂} = (S ∩ {a | f a ∈ T₁}) ∩ {a | f a ∈ T₂} := by
+  ext a
+  simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, and_assoc]
+
+/-- Shared left-side branching step for `relLeafCost_le_sum_leaves` (reused for Bob's step via
+`relLeafCost_swap`). -/
+private theorem relLeafCost_le_sum_split_left {X Y Z X' : Type*} {R : X → Y → Z → Prop}
+    {k₀ k₁ : ℕ} {A₀ : Set X} {B₀ : Set Y} (fX : X → X') (send : X' → Bool)
+    {A : Fin (k₀ + k₁) → Set X} {B : Fin (k₀ + k₁) → Set Y}
+    (LA₀ : Fin k₀ → Set X') (LA₁ : Fin k₁ → Set X')
+    (B₀s : Fin k₀ → Set Y) (B₁s : Fin k₁ → Set Y)
+    (hsol : ∃ q : Protocol X Y Z, q.Solves R A₀ B₀)
+    (hA0 : ∀ i, A (Fin.castAdd k₁ i) = A₀ ∩ {u | fX u ∈ {x | send x = false} ∩ LA₀ i})
+    (hB0 : ∀ i, B (Fin.castAdd k₁ i) = B₀s i)
+    (hA1 : ∀ i, A (Fin.natAdd k₀ i) = A₀ ∩ {u | fX u ∈ {x | send x = true} ∩ LA₁ i})
+    (hB1 : ∀ i, B (Fin.natAdd k₀ i) = B₁s i)
+    (hih₀ : relLeafCost R (A₀ ∩ {u | send (fX u) = false}) B₀ ≤
+      ∑ i : Fin k₀,
+        relLeafCost R ((A₀ ∩ {u | send (fX u) = false}) ∩ {u | fX u ∈ LA₀ i}) (B₀s i))
+    (hih₁ : relLeafCost R (A₀ ∩ {u | send (fX u) = true}) B₀ ≤
+      ∑ i : Fin k₁,
+        relLeafCost R ((A₀ ∩ {u | send (fX u) = true}) ∩ {u | fX u ∈ LA₁ i}) (B₁s i)) :
+    relLeafCost R A₀ B₀ ≤ ∑ i : Fin (k₀ + k₁), relLeafCost R (A i) (B i) := by
+  have h1 : relLeafCost R A₀ B₀ ≤
+      relLeafCost R (A₀ ∩ {u | send (fX u) = false}) B₀ +
+      relLeafCost R (A₀ ∩ {u | send (fX u) = true}) B₀ := by
+    have hsplit := set_eq_inter_false_union_true A₀ (send ∘ fX)
+    calc relLeafCost R A₀ B₀
+        = relLeafCost R
+            (A₀ ∩ {a | (send ∘ fX) a = false} ∪ A₀ ∩ {a | (send ∘ fX) a = true}) B₀ := by
+          rw [← hsplit]
+      _ ≤ relLeafCost R (A₀ ∩ {u | send (fX u) = false}) B₀ +
+          relLeafCost R (A₀ ∩ {u | send (fX u) = true}) B₀ :=
+        relLeafCost_union_left (hsplit ▸ hsol)
+  rw [Fin.sum_univ_add]
+  have hs0 : ∑ i : Fin k₀, relLeafCost R (A (Fin.castAdd k₁ i)) (B (Fin.castAdd k₁ i)) =
+      ∑ i : Fin k₀,
+        relLeafCost R ((A₀ ∩ {u | send (fX u) = false}) ∩ {u | fX u ∈ LA₀ i}) (B₀s i) :=
+    Finset.sum_congr rfl fun i _ => by
+      rw [hA0 i, hB0 i, set_inter_preimage_inter]
+      rfl
+  have hs1 : ∑ i : Fin k₁, relLeafCost R (A (Fin.natAdd k₀ i)) (B (Fin.natAdd k₀ i)) =
+      ∑ i : Fin k₁,
+        relLeafCost R ((A₀ ∩ {u | send (fX u) = true}) ∩ {u | fX u ∈ LA₁ i}) (B₁s i) :=
+    Finset.sum_congr rfl fun i _ => by
+      rw [hA1 i, hB1 i, set_inter_preimage_inter]
+      rfl
+  rw [hs0, hs1]
+  exact h1.trans (Nat.add_le_add hih₀ hih₁)
+
+/-- Structural induction on a protocol `p`: `relLeafCost` on `A₀ × B₀` is bounded by the sum of
+`relLeafCost` across all leaf rectangles of `p` pulled back along `(fX, fY)`. -/
+private theorem relLeafCost_le_sum_leaves {X Y Z X' Y' Z' : Type*}
+    {R : X → Y → Z → Prop}
+    (p : Protocol X' Y' Z') (fX : X → X') (fY : Y → Y')
+    (A₀ : Set X) (B₀ : Set Y) (hsol : ∃ q : Protocol X Y Z, q.Solves R A₀ B₀) :
+    relLeafCost R A₀ B₀ ≤
+      ∑ i : Fin p.leafCount,
+        relLeafCost R (A₀ ∩ {u | fX u ∈ p.leafAlice i})
+          (B₀ ∩ {v | fY v ∈ p.leafBob i}) := by
+  obtain ⟨q, hq⟩ := hsol
+  induction p generalizing A₀ B₀ with
+  | output _ =>
+    change relLeafCost R A₀ B₀ ≤
+      ∑ _ : Fin 1, relLeafCost R (A₀ ∩ Set.univ) (B₀ ∩ Set.univ)
+    rw [Fin.sum_univ_one, Set.inter_univ, Set.inter_univ]
+  | alice send p₀ p₁ ih₀ ih₁ =>
+    exact relLeafCost_le_sum_split_left fX send p₀.leafAlice p₁.leafAlice
+      (fun i => B₀ ∩ {v | fY v ∈ p₀.leafBob i}) (fun i => B₀ ∩ {v | fY v ∈ p₁.leafBob i})
+      ⟨q, hq⟩
+      (fun i => by simp only [leafAlice_alice_castAdd])
+      (fun i => by simp only [leafBob_alice_castAdd])
+      (fun i => by simp only [leafAlice_alice_natAdd])
+      (fun i => by simp only [leafBob_alice_natAdd])
+      (ih₀ _ B₀ fun u hu v hv => hq u hu.1 v hv)
+      (ih₁ _ B₀ fun u hu v hv => hq u hu.1 v hv)
+  | bob send p₀ p₁ ih₀ ih₁ =>
+    have hq_swap : q.swapPlayers.Solves (fun y x z => R x y z) B₀ A₀ := fun v hv u hu => by
+      rw [run_swapPlayers]
+      exact hq u hu v hv
+    rw [relLeafCost_swap R A₀ B₀]
+    simp_rw [relLeafCost_swap R]
+    exact relLeafCost_le_sum_split_left fY send p₀.leafBob p₁.leafBob
+      (fun i => A₀ ∩ {u | fX u ∈ p₀.leafAlice i}) (fun i => A₀ ∩ {u | fX u ∈ p₁.leafAlice i})
+      ⟨q.swapPlayers, hq_swap⟩
+      (fun i => by simp only [leafBob_bob_castAdd])
+      (fun i => by simp only [leafAlice_bob_castAdd])
+      (fun i => by simp only [leafBob_bob_natAdd])
+      (fun i => by simp only [leafAlice_bob_natAdd])
+      (by
+        rw [← relLeafCost_swap R]
+        simp_rw [← relLeafCost_swap R]
+        exact ih₀ A₀ _ fun u hu v hv => hq u hu v hv.1)
+      (by
+        rw [← relLeafCost_swap R]
+        simp_rw [← relLeafCost_swap R]
+        exact ih₁ A₀ _ fun u hu v hv => hq u hu v hv.1)
+
+end Protocol
+
+/-- Averaging `relLeafCost` across all leaf rectangles of a protocol `p` and splitting each leaf on
+its output bit `W out.1 out.2 ∈ {false, true}` lifts a per-bit leaf-completion bound `C * (2^n)^m`
+to `2 ^ n * relLeafCost R A₀ B₀ ≤ 2 * C * p.leafCount`. -/
+private theorem two_pow_mul_relLeafCost_le_of_leaf_bit_bound {m n : ℕ} {Z : Type*}
+    {R : BitString m → BitString m → Z → Prop}
+    (p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
+      (Fin m × Fin n))
+    (A₀ B₀ : Set (BitString m))
+    (hsol : ∃ q : Protocol (BitString m) (BitString m) Z, q.Solves R A₀ B₀)
+    (C : ℕ)
+    (hbit : ∀ (r : Fin p.leafCount) (c : Bool),
+      2 ^ n * ∑ W : Fin m → BitString n,
+        Protocol.relLeafCost R
+          {u | u ∈ A₀ ∧ (u, W) ∈ p.leafAlice r ∧ W (p.leafOutput r).1 (p.leafOutput r).2 = c}
+          {v | v ∈ B₀ ∧ (v, W) ∈ p.leafBob r ∧ W (p.leafOutput r).1 (p.leafOutput r).2 = c} ≤
+        C * (2 ^ n) ^ m) :
+    2 ^ n * Protocol.relLeafCost R A₀ B₀ ≤ 2 * C * p.leafCount :=
+  two_pow_mul_cost_le_of_bit_bound (Protocol.relLeafCost R) A₀ B₀ p.leafCount
+    p.leafAlice p.leafBob p.leafOutput
+    (fun W => Protocol.relLeafCost_le_sum_leaves p (·, W) (·, W) A₀ B₀ hsol) C hbit
 
 private theorem krw_bool_eq_of_ne {x y z : Bool} (hx : x ≠ z) (hy : y ≠ z) : x = y := by
   cases x <;> cases y <;> cases z <;> simp_all

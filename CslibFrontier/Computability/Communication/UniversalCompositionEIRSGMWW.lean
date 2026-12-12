@@ -24,8 +24,8 @@ KorothMeir2018]:
 
 * `CslibFrontier.Computability.Communication.UniversalComposition.CostModel`: two-level carrier
   equivalences (`krwIterInputPairEquiv`, `krwIterOutputPairEquiv`,
-  `ecomplexity_krwIterUniversalRel_pair_eq`), `Protocol.relLeafCost` subadditivity and leaf
-  pullback, and submatrix splicing / leaf-bit averaging.
+  `ecomplexity_krwIterUniversalRel_pair_eq`) and submatrix splicing / leaf-bit averaging
+  (`krwSplitSubMatrix`, `krwSplice`, `two_pow_mul_cost_le_of_bit_bound`).
 * `CslibFrontier.Computability.Communication.UniversalComposition.Adversary`: Walsh–Fourier–Hoffman
   non-equality tensor bound (`card_mul_card_le_of_forall_exists_eq`), per-leaf fiber bounds, and
   unconditional derangement and Hamming-1 rectangle-tiling and communication-depth lower bounds

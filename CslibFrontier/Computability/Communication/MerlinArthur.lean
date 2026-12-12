@@ -79,9 +79,10 @@ theorem MAProtocol.disjointness_upper_bound_tradeoff {n a b : ℕ} (ha : 1 ≤ a
       M.SolvesOneSided (1 / 3) (disjointness : BitString n → BitString n → Bool) ∧
       M.proofBits ≤ 2 * a * (Nat.clog 2 (max (n + 1) (6 * a)) + 1) ∧
       M.commCost ≤ ((b * (Nat.clog 2 (max (n + 1) (6 * a)) + 1) + 1 : ℕ) : ℕ∞) := by
+  let _ := ha
   have hfun : (fun x y : BitString n => decide (innerCount x y = 0)) = disjointness :=
     funext₂ fun x y => (disjointness_eq_decide_innerCount x y).symm
-  simpa only [hfun] using exists_awInnerCountMA_tradeoff ha hnab (fun k => decide (k = 0))
+  simpa only [hfun] using exists_awInnerCountMA_tradeoff hnab (fun k => decide (k = 0))
 
 /-- **Aaronson–Wigderson `O(√n log n)` `MA₁` upper bound for Set Disjointness**
 [Aaronson and Wigderson][AaronsonWigderson2009]. -/
@@ -106,10 +107,11 @@ theorem MAProtocol.dotProduct_upper_bound_tradeoff {n a b : ℕ} (ha : 1 ≤ a) 
       M.SolvesOneSided (1 / 3) (fun x y : BitString n => x ⬝ᵥ y) ∧
       M.proofBits ≤ 2 * a * (Nat.clog 2 (max (n + 1) (6 * a)) + 1) ∧
       M.commCost ≤ ((b * (Nat.clog 2 (max (n + 1) (6 * a)) + 1) + 1 : ℕ) : ℕ∞) := by
+  let _ := ha
   have hfun : (fun x y : BitString n => decide (innerCount x y % 2 = 1)) =
       (fun x y => x ⬝ᵥ y) :=
     funext₂ fun x y => (dotProduct_eq_decide_innerCount x y).symm
-  simpa only [hfun] using exists_awInnerCountMA_tradeoff ha hnab (fun k => decide (k % 2 = 1))
+  simpa only [hfun] using exists_awInnerCountMA_tradeoff hnab (fun k => decide (k % 2 = 1))
 
 /-- **Aaronson–Wigderson `O(√n log n)` `MA₁` upper bound for Inner Product mod 2**. -/
 theorem MAProtocol.ecomplexityOneSided_dotProduct_le (n : ℕ) :

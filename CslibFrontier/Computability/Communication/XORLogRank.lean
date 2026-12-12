@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Communication.SubspaceSampling
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

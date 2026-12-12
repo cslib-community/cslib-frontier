@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
@@ -314,34 +315,23 @@ theorem pow_spillUniv_mul_two_pow_le_three_mul {X n : ℕ} (hn : 1 ≤ n) :
     _ ≤ 3 * n ^ n * X ^ n := Nat.mul_le_mul_right _ hpow_nat
     _ = n ^ n * (3 * X ^ n) := by ring
 
-private theorem clog_two_mul_two_pow {a : ℕ} (ha : 1 ≤ a) (m : ℕ) :
-    Nat.clog 2 (a * 2 ^ m) = Nat.clog 2 a + m := by
-  refine le_antisymm ?_ ?_
-  · rw [Nat.clog_le_iff_le_pow Nat.one_lt_two, Nat.pow_add]
-    exact Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two a)
-  · rcases eq_or_lt_of_le ha with rfl | hlt
-    · simp
-    · have hcpos : 0 < Nat.clog 2 a := Nat.clog_pos Nat.one_lt_two hlt
-      have hsub : Nat.clog 2 a - 1 + m < Nat.clog 2 (a * 2 ^ m) := by
-        rw [Nat.lt_clog_iff_pow_lt Nat.one_lt_two, Nat.pow_add]
-        exact Nat.mul_lt_mul_of_pos_right (Nat.pow_pred_clog_lt_self 2 hlt)
-          (Nat.two_pow_pos m)
-      omega
-
 /-- Ceiling-logarithm batch bound: combining a header factor `A ≥ 1` (such as `C(U', n)`) with `n`
 spillovers of universe `K = spillUniv X n` and `n * M` memory bits adds at most `2` bits over the
 exact information-theoretic ceiling `⌈log₂ (A * X ^ n)⌉`. -/
 theorem clog_mul_spillUniv_pow_add_le {A X n : ℕ} (hA : 1 ≤ A) (hX : 1 ≤ X) (hn : 1 ≤ n) :
     Nat.clog 2 (A * spillUniv X n ^ n) + n * memBits X n ≤ Nat.clog 2 (A * X ^ n) + 2 := by
-  have hAK : 1 ≤ A * spillUniv X n ^ n :=
-    Nat.mul_pos hA (Nat.pow_pos (spillUniv_pos hX n))
-  have hAX : 1 ≤ A * X ^ n := Nat.mul_pos hA (Nat.pow_pos hX)
-  rw [← clog_two_mul_two_pow hAK (n * memBits X n), ← clog_two_mul_two_pow hAX 2]
+  have hAK : A * spillUniv X n ^ n ≠ 0 :=
+    (Nat.mul_pos hA (Nat.pow_pos (spillUniv_pos hX n))).ne'
+  have hAX : A * X ^ n ≠ 0 := (Nat.mul_pos hA (Nat.pow_pos hX)).ne'
+  rw [← Nat.clog_mul_base_pow Nat.one_lt_two hAK (n * memBits X n),
+    ← Nat.clog_mul_base_pow Nat.one_lt_two hAX 2]
   refine Nat.clog_mono_right 2 ?_
   calc A * spillUniv X n ^ n * 2 ^ (n * memBits X n)
       = A * (spillUniv X n * 2 ^ memBits X n) ^ n := by
         rw [Nat.pow_mul', Nat.mul_assoc, ← Nat.mul_pow]
     _ ≤ A * (3 * X ^ n) := Nat.mul_le_mul_left A (pow_spillUniv_mul_two_pow_le_three_mul hn)
-    _ ≤ A * X ^ n * 2 ^ 2 := by ring_nf; omega
+    _ ≤ A * X ^ n * 2 ^ 2 := by
+      ring_nf
+      omega
 
 end Cslib.DataStructure.Dictionary.Spillover
