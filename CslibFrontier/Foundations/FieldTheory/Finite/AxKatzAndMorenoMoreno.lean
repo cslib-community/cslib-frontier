@@ -1226,6 +1226,256 @@ private theorem div_le_add_div_of_le {x y z d : ℕ} (hd : 1 ≤ d) (hxy : x ≤
   have hy : y ≤ d * y := Nat.le_mul_of_pos_left y hd
   exact Nat.div_le_div_right (by omega)
 
+/-- Character-sum criterion for the divisibility of a common zero count. The map `τ`
+need not preserve addition or multiplication. Only its power sums and the two pointwise
+indicator congruences enter the expansion. Reflection converts the result back to naturals.
+The exponent `M` can be any precision strictly above the target. -/
+private theorem commonZeros_dvd_of_character_sums {K : Type} [Field K] [Fintype K]
+    {p f n r : ℕ} [Fact p.Prime] (hcard : Fintype.card K = p ^ f)
+    (P : Fin r → MvPolynomial (Fin n) K) {R : Type} [CommRing R] (τ : K → R)
+    (hreflect : ∀ m k : ℕ, ((p : R) ^ k ∣ (m : R)) ↔ p ^ k ∣ m)
+    {target M : ℕ} (htarget_le : target ≤ f * n) (hM : target < M) :
+    let q := p ^ f
+    let Q (i : Fin r) : MvPolynomial (Fin n) R :=
+      ∑ m ∈ (P i).support, C (τ ((P i).coeff m)) * monomial m 1
+    let N := q ^ (M - 1) * (q - 1)
+    (∀ u : ℕ,
+        (u = 0 → (∑ a : K, τ a ^ u) = (p : R) ^ f) ∧
+        (0 < u → ¬ (q - 1) ∣ u → (p : R) ^ M ∣ ∑ a : K, τ a ^ u)) →
+    (∀ (a : Fin n → K) (i : Fin r),
+        (eval a (P i) = 0 → (p : R) ^ M ∣ eval (τ ∘ a) (Q i) ^ N) ∧
+        (eval a (P i) ≠ 0 → (p : R) ^ M ∣ eval (τ ∘ a) (Q i) ^ N - 1)) →
+      (∀ (I : Finset (Fin r)), I.Nonempty → (∀ i ∈ I, P i ≠ 0) →
+        ∀ (M : ℕ), target < M →
+        ∀ (k : (i : Fin r) → ((Fin n →₀ ℕ) → ℕ)),
+          (∀ i ∈ I, ∑ m ∈ (P i).support, k i m = q ^ (M - 1) * (q - 1)) →
+          (∀ v : Fin n,
+            let u := ∑ i ∈ I, ∑ m ∈ (P i).support, k i m * m v
+            u = 0 ∨ (q - 1) ∣ u) →
+          ∀ V_mult : ℕ,
+            (p - 1) * V_mult + I.card * (f * (p - 1)) =
+              (∑ i ∈ I, ∑ m ∈ (P i).support, digitSum p (k i m)) →
+          target ≤ f * (univ.filter fun v : Fin n =>
+            (∑ i ∈ I, ∑ m ∈ (P i).support, k i m * m v) = 0).card + V_mult) →
+      p ^ target ∣ Set.ncard {x : Fin n → K | ∀ i : Fin r, eval x (P i) = 0} := by
+  classical
+  intro q Q N hchar_sum hind_pt hcomb
+  have hp_prime : p.Prime := Fact.out
+  have hp2 : 2 ≤ p := hp_prime.two_le
+  let I₀ : Finset (Fin r) := univ.filter fun i => P i ≠ 0
+  set Zfin : Finset (Fin n → K) := univ.filter fun a => ∀ i : Fin r, eval a (P i) = 0
+  rw [← Finset.coe_filter_univ, Set.ncard_coe_finset, ← hreflect Zfin.card target]
+  have hpt_ie : ∀ a : Fin n → K,
+      (p : R) ^ M ∣
+        (∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) - (if a ∈ Zfin then (1 : R) else 0) := by
+    intro a
+    by_cases haZ : a ∈ Zfin
+    · rw [ite_eq_left haZ]
+      refine prod_sub_one_dvd I₀ ((p : R) ^ M) _ fun i _ => ?_
+      have hd := (hind_pt a i).left ((mem_filter.mp haZ).right i)
+      rw [show (1 - eval (τ ∘ a) (Q i) ^ N) - 1 = -(eval (τ ∘ a) (Q i) ^ N) by ring]
+      exact dvd_neg.mpr hd
+    · rw [ite_eq_right haZ, sub_zero]
+      have hnot : ¬ ∀ i : Fin r, eval a (P i) = 0 := by
+        simpa only [Zfin, mem_filter, mem_univ, true_and] using haZ
+      push Not at hnot
+      obtain ⟨i₀, hi₀_nz⟩ := hnot
+      have hi₀_mem : i₀ ∈ I₀ := mem_filter.mpr ⟨mem_univ _, fun h0 => by
+        rw [h0, map_zero] at hi₀_nz
+        exact hi₀_nz rfl⟩
+      have h1 : (p : R) ^ M ∣ (1 - eval (τ ∘ a) (Q i₀) ^ N) := by
+        rw [show 1 - eval (τ ∘ a) (Q i₀) ^ N = -(eval (τ ∘ a) (Q i₀) ^ N - 1) by ring]
+        exact dvd_neg.mpr ((hind_pt a i₀).right hi₀_nz)
+      exact dvd_trans h1 (Finset.dvd_prod_of_mem _ hi₀_mem)
+  have hsum_ie : (p : R) ^ M ∣
+      (∑ a : Fin n → K, ∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) - (Zfin.card : R) := by
+    have hcard_eq : (Zfin.card : R) = ∑ a : Fin n → K, if a ∈ Zfin then (1 : R) else 0 := by
+      rw [← sum_filter, filter_mem_eq_inter, univ_inter, sum_const, nsmul_eq_mul, mul_one]
+    rw [hcard_eq, ← Finset.sum_sub_distrib]
+    exact Finset.dvd_sum fun a _ => hpt_ie a
+  have hexpand_ie : (∑ a : Fin n → K, ∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) =
+      ∑ I ∈ I₀.powerset, (-1 : R) ^ I.card *
+        ∑ a : Fin n → K, ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N := by
+    have hpt : ∀ a : Fin n → K,
+        (∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) =
+          ∑ I ∈ I₀.powerset, (-1 : R) ^ I.card * ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N := fun a => by
+      have hsub : ∀ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N : R) = -(eval (τ ∘ a) (Q i) ^ N) + 1 :=
+        fun _ _ => by ring
+      rw [Finset.prod_congr rfl hsub, Finset.prod_add]
+      refine Finset.sum_congr rfl fun I _ => ?_
+      rw [Finset.prod_const_one, mul_one, Finset.prod_neg]
+    simp_rw [hpt]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun I _ => (Finset.mul_sum _ _ _).symm
+  -- Show `(p : R) ^ target` divides the expanded sum
+  have htarget_dvd_sum : (p : R) ^ target ∣
+      ∑ I ∈ I₀.powerset, (-1 : R) ^ I.card *
+        ∑ a : Fin n → K, ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N := by
+    refine Finset.dvd_sum fun I hI_pow => dvd_mul_of_dvd_right ?_ _
+    have hI_sub : I ⊆ I₀ := mem_powerset.mp hI_pow
+    by_cases hI_emp : I = ∅
+    · subst hI_emp
+      simp only [prod_empty, sum_const, card_univ, Fintype.card_fun, hcard, Fintype.card_fin,
+        nsmul_eq_mul, mul_one]
+      push_cast
+      rw [← pow_mul]
+      exact pow_dvd_pow (p : R) htarget_le
+    · have hI_ne : I.Nonempty := Finset.ne_empty_iff_nonempty.mp hI_emp
+      have hI_nz : ∀ i ∈ I, P i ≠ 0 := fun i hi => (mem_filter.mp (hI_sub hi)).right
+      have heval_Qi : ∀ (a : Fin n → K) (i : Fin r),
+          eval (τ ∘ a) (Q i) ^ N =
+            ∑ km ∈ (P i).support.piAntidiag N,
+              (Nat.multinomial (P i).support km : R) *
+                (∏ m ∈ (P i).support,
+                  (τ ((P i).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^ km m) := fun a i => by
+        dsimp only [Q]
+        rw [map_sum, Finset.sum_pow_eq_sum_piAntidiag]
+        refine Finset.sum_congr rfl fun km _ => congrArg _ <| Finset.prod_congr rfl fun m _ => ?_
+        rw [eval_mul, eval_C, eval_monomial, one_mul,
+          Finsupp.prod_fintype _ _ (fun _ => pow_zero _)]
+        rfl
+      have hswap_a : (∑ a : Fin n → K, ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N) =
+          ∑ k ∈ Finset.pi I (fun i => (P i).support.piAntidiag N),
+            (∏ x ∈ I.attach,
+              (Nat.multinomial (P x.val).support (k x.val x.property) : R)) *
+              (∏ x ∈ I.attach, ∏ m ∈ (P x.val).support,
+                τ ((P x.val).coeff m) ^ k x.val x.property m) *
+              (∏ v : Fin n, ∑ b : K,
+                τ b ^ (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v)) := by
+        have hexp_a : ∀ a : Fin n → K,
+            (∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N) =
+              ∑ k ∈ Finset.pi I (fun i => (P i).support.piAntidiag N),
+                ∏ x ∈ I.attach,
+                  (Nat.multinomial (P x.val).support (k x.val x.property) : R) *
+                    ∏ m ∈ (P x.val).support,
+                      (τ ((P x.val).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^
+                        (k x.val x.property) m := fun a => by
+          rw [Finset.prod_congr rfl fun i _ => heval_Qi a i]
+          exact Finset.prod_sum I (fun i => (P i).support.piAntidiag N) _
+        simp_rw [hexp_a]
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun k _ => ?_
+        have hterm_a : ∀ a : Fin n → K,
+            (∏ x ∈ I.attach,
+              (Nat.multinomial (P x.val).support (k x.val x.property) : R) *
+                ∏ m ∈ (P x.val).support,
+                  (τ ((P x.val).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^
+                    k x.val x.property m) =
+            ((∏ x ∈ I.attach,
+              (Nat.multinomial (P x.val).support (k x.val x.property) : R)) *
+              (∏ x ∈ I.attach, ∏ m ∈ (P x.val).support,
+                τ ((P x.val).coeff m) ^ k x.val x.property m)) *
+              ∏ v : Fin n, τ (a v) ^
+                (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v) := by
+          intro a
+          rw [Finset.prod_mul_distrib, mul_assoc]
+          congr 1
+          have hstep_m : ∀ x ∈ I.attach,
+              (∏ m ∈ (P x.val).support,
+                (τ ((P x.val).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^ k x.val x.property m) =
+              (∏ m ∈ (P x.val).support, τ ((P x.val).coeff m) ^ k x.val x.property m) *
+                ∏ v : Fin n, τ (a v) ^
+                  (∑ m ∈ (P x.val).support, k x.val x.property m * m v) := fun x _ => by
+            simp_rw [mul_pow, Finset.prod_mul_distrib]
+            congr 1
+            have hinner_pow : ∀ m ∈ (P x.val).support,
+                (∏ v : Fin n, τ (a v) ^ m v) ^ k x.val x.property m =
+                  ∏ v : Fin n, τ (a v) ^ (k x.val x.property m * m v) := fun m _ => by
+              rw [← Finset.prod_pow]
+              exact Finset.prod_congr rfl fun v _ => by rw [← pow_mul, mul_comm]
+            rw [Finset.prod_congr rfl hinner_pow, Finset.prod_comm]
+            exact Finset.prod_congr rfl fun v _ => Finset.prod_pow_eq_pow_sum _ _ _
+          rw [Finset.prod_congr rfl hstep_m, Finset.prod_mul_distrib]
+          congr 1
+          rw [Finset.prod_comm]
+          exact Finset.prod_congr rfl fun v _ => Finset.prod_pow_eq_pow_sum _ _ _
+        simp_rw [hterm_a, ← Finset.mul_sum]
+        congr 1
+        exact (Fintype.prod_sum fun v b =>
+          τ b ^ (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v)).symm
+      rw [hswap_a]
+      refine Finset.dvd_sum fun k hk => ?_
+      let k_ext : (i : Fin r) → ((Fin n →₀ ℕ) → ℕ) := fun i m =>
+        if hi : i ∈ I then k i hi m else 0
+      have hk_sum : ∀ i ∈ I, ∑ m ∈ (P i).support, k_ext i m = N := fun i hi => by
+        rw [Finset.sum_congr rfl fun m _ => dite_eq_left hi]
+        exact (Finset.mem_piAntidiag.mp ((Finset.mem_pi.mp hk) i hi)).left
+      let u_fn (v : Fin n) : ℕ :=
+        ∑ i ∈ I, ∑ m ∈ (P i).support, k_ext i m * m v
+      have hu_attach : ∀ v : Fin n,
+          (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v) = u_fn v := by
+        intro v
+        dsimp only [u_fn, k_ext]
+        rw [← Finset.sum_attach I]
+        exact Finset.sum_congr rfl fun x _ =>
+          Finset.sum_congr rfl fun m _ => by rw [dite_eq_left x.property]
+      simp_rw [hu_attach]
+      by_cases hall_dvd : ∀ v : Fin n, u_fn v = 0 ∨ (q - 1) ∣ u_fn v
+      · set V₀ := univ.filter fun v : Fin n => u_fn v = 0
+        have hprod_char : (p : R) ^ (f * V₀.card) ∣
+            ∏ v : Fin n, ∑ b : K, τ b ^ u_fn v := by
+          have heq_V0 : (∏ v ∈ V₀, ∑ b : K, τ b ^ u_fn v) = (p : R) ^ (f * V₀.card) := by
+            rw [Finset.prod_congr rfl fun v hv =>
+                (hchar_sum (u_fn v)).left (mem_filter.mp hv).right,
+              prod_const, ← pow_mul]
+          exact heq_V0 ▸ Finset.prod_dvd_prod_of_subset V₀ (univ : Finset (Fin n))
+            (fun v => ∑ b : K, τ b ^ u_fn v) (subset_univ _)
+        set M_prod : ℕ := ∏ i ∈ I, Nat.multinomial (P i).support (k_ext i)
+        have hMprod_cast :
+            (∏ x ∈ I.attach,
+              (Nat.multinomial (P x.val).support (k x.val x.property) : R)) =
+              (M_prod : R) := by
+          dsimp only [M_prod, k_ext]
+          rw [Nat.cast_prod, ← Finset.prod_attach I]
+          refine Finset.prod_congr rfl fun x _ => ?_
+          congr 2
+          funext m
+          rw [dite_eq_left x.property]
+        set V_mult := multiplicity p M_prod
+        have hpV_dvd_R : (p : R) ^ V_mult ∣ (M_prod : R) :=
+          (hreflect M_prod V_mult).mpr <|
+            (Nat.finiteMultiplicity_iff.mpr ⟨hp_prime.ne_one,
+              Finset.prod_pos fun i _ => Nat.multinomial_pos _ _⟩).pow_dvd_iff_le_multiplicity.mpr
+              le_rfl
+        have hV_legendre :
+            (p - 1) * V_mult + I.card * (f * (p - 1)) =
+              ∑ i ∈ I, ∑ m ∈ (P i).support, digitSum p (k_ext i m) := by
+          dsimp only [V_mult, M_prod]
+          rw [multiplicity_prod_of_pos hp_prime I _ (fun _ _ => Nat.multinomial_pos _ _),
+            Finset.mul_sum,
+            show I.card * (f * (p - 1)) = ∑ _i ∈ I, (f * (p - 1)) by rw [sum_const, smul_eq_mul],
+            ← Finset.sum_add_distrib]
+          refine Finset.sum_congr rfl fun i hi => ?_
+          have hdsN : digitSum p (∑ m ∈ (P i).support, k_ext i m) = f * (p - 1) := by
+            rw [hk_sum i hi]
+            exact digitSum_pow_mul_pow_sub_one hp2
+          rw [← hdsN]
+          exact sub_one_mul_multiplicity_multinomial hp_prime (P i).support (k_ext i)
+        have htarget_comb : target ≤ f * V₀.card + V_mult :=
+          hcomb I hI_ne hI_nz M hM
+            k_ext hk_sum hall_dvd V_mult hV_legendre
+        rw [hMprod_cast]
+        have hmul_dvd : (p : R) ^ (V_mult + f * V₀.card) ∣
+            (M_prod : R) *
+              (∏ x ∈ I.attach, ∏ m ∈ (P x.val).support,
+                τ ((P x.val).coeff m) ^ k x.val x.property m) *
+              (∏ v : Fin n, ∑ b : K, τ b ^ u_fn v) := by
+          rw [pow_add, mul_assoc]
+          exact mul_dvd_mul hpV_dvd_R (dvd_mul_of_dvd_right hprod_char _)
+        exact (pow_dvd_pow (p : R) (by omega : target ≤ V_mult + f * V₀.card)).trans hmul_dvd
+      · push Not at hall_dvd
+        obtain ⟨v₀, hv₀_ne0, hv₀_ndvd⟩ := hall_dvd
+        have hv₀_dvd : (p : R) ^ M ∣ ∑ b : K, τ b ^ u_fn v₀ :=
+          (hchar_sum (u_fn v₀)).right (Nat.pos_of_ne_zero hv₀_ne0) hv₀_ndvd
+        have hprod_dvd : (p : R) ^ M ∣ ∏ v : Fin n, ∑ b : K, τ b ^ u_fn v :=
+          dvd_trans hv₀_dvd (Finset.dvd_prod_of_mem _ (mem_univ v₀))
+        exact dvd_trans (pow_dvd_pow (p : R) hM.le)
+          (dvd_mul_of_dvd_right hprod_dvd _)
+  -- Conclude `(p : R) ^ target ∣ (Zfin.card : R)`
+  rw [hexpand_ie] at hsum_ie
+  have hsub := dvd_sub htarget_dvd_sum ((pow_dvd_pow (p : R) hM.le).trans hsum_ie)
+  rwa [sub_sub_cancel] at hsub
+
 /-- Master unified Teichmüller-expansion theorem in `Type 0`: simultaneously proves both
 Katz's `p ^ (f * μ)` divisibility and Moreno–Moreno's `p ^ μ_MM` divisibility for any `Type 0`
 finite field `K` with `Fintype.card K = p ^ f`. -/
@@ -1649,7 +1899,6 @@ private theorem unified_katz_and_morenoMoreno_type0 (K : Type) [Field K] [Fintyp
           linear_combination -S_u * hid_inv
         rw [hSu_eq]
         exact dvd_add (dvd_mul_of_dvd_right hdiff_dvd _) (dvd_mul_right _ _)
-    let I₀ : Finset (Fin r) := univ.filter fun i => P i ≠ 0
     let Q (i : Fin r) : MvPolynomial (Fin n) R :=
       ∑ m ∈ (P i).support, C (τ ((P i).coeff m)) * monomial m 1
     have hmap_Q : ∀ i : Fin r, (Q i).map π = P i := fun i => by
@@ -1691,219 +1940,8 @@ private theorem unified_katz_and_morenoMoreno_type0 (K : Type) [Field K] [Fintyp
           rwa [one_pow, ← pow_mul, mul_comm (q - 1), pow_mul] at h3'
         have hsum := dvd_add h2 h3
         rwa [sub_add_sub_cancel] at hsum
-    set Zfin : Finset (Fin n → K) := univ.filter fun a => ∀ i : Fin r, eval a (P i) = 0
-    rw [← Finset.coe_filter_univ, Set.ncard_coe_finset, ← hreflect Zfin.card target]
-    have hpt_ie : ∀ a : Fin n → K,
-        (p : R) ^ M ∣
-          (∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) - (if a ∈ Zfin then (1 : R) else 0) := by
-      intro a
-      by_cases haZ : a ∈ Zfin
-      · rw [ite_eq_left haZ]
-        refine prod_sub_one_dvd I₀ ((p : R) ^ M) _ fun i _ => ?_
-        have hd := (hind_pt a i).left ((mem_filter.mp haZ).right i)
-        rw [show (1 - eval (τ ∘ a) (Q i) ^ N) - 1 = -(eval (τ ∘ a) (Q i) ^ N) by ring]
-        exact dvd_neg.mpr hd
-      · rw [ite_eq_right haZ, sub_zero]
-        have hnot : ¬ ∀ i : Fin r, eval a (P i) = 0 := by
-          simpa only [Zfin, mem_filter, mem_univ, true_and] using haZ
-        push Not at hnot
-        obtain ⟨i₀, hi₀_nz⟩ := hnot
-        have hi₀_mem : i₀ ∈ I₀ := mem_filter.mpr ⟨mem_univ _, fun h0 => by
-          rw [h0, map_zero] at hi₀_nz
-          exact hi₀_nz rfl⟩
-        have h1 : (p : R) ^ M ∣ (1 - eval (τ ∘ a) (Q i₀) ^ N) := by
-          rw [show 1 - eval (τ ∘ a) (Q i₀) ^ N = -(eval (τ ∘ a) (Q i₀) ^ N - 1) by ring]
-          exact dvd_neg.mpr ((hind_pt a i₀).right hi₀_nz)
-        exact dvd_trans h1 (Finset.dvd_prod_of_mem _ hi₀_mem)
-    have hsum_ie : (p : R) ^ M ∣
-        (∑ a : Fin n → K, ∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) - (Zfin.card : R) := by
-      have hcard_eq : (Zfin.card : R) = ∑ a : Fin n → K, if a ∈ Zfin then (1 : R) else 0 := by
-        rw [← sum_filter, filter_mem_eq_inter, univ_inter, sum_const, nsmul_eq_mul, mul_one]
-      rw [hcard_eq, ← Finset.sum_sub_distrib]
-      exact Finset.dvd_sum fun a _ => hpt_ie a
-    have hexpand_ie : (∑ a : Fin n → K, ∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) =
-        ∑ I ∈ I₀.powerset, (-1 : R) ^ I.card *
-          ∑ a : Fin n → K, ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N := by
-      have hpt : ∀ a : Fin n → K,
-          (∏ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N)) =
-            ∑ I ∈ I₀.powerset, (-1 : R) ^ I.card * ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N := fun a => by
-        have hsub : ∀ i ∈ I₀, (1 - eval (τ ∘ a) (Q i) ^ N : R) = -(eval (τ ∘ a) (Q i) ^ N) + 1 :=
-          fun _ _ => by ring
-        rw [Finset.prod_congr rfl hsub, Finset.prod_add]
-        refine Finset.sum_congr rfl fun I _ => ?_
-        rw [Finset.prod_const_one, mul_one, Finset.prod_neg]
-      simp_rw [hpt]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun I _ => (Finset.mul_sum _ _ _).symm
-    -- Show `(p : R) ^ target` divides the expanded sum
-    have htarget_dvd_sum : (p : R) ^ target ∣
-        ∑ I ∈ I₀.powerset, (-1 : R) ^ I.card *
-          ∑ a : Fin n → K, ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N := by
-      refine Finset.dvd_sum fun I hI_pow => dvd_mul_of_dvd_right ?_ _
-      have hI_sub : I ⊆ I₀ := mem_powerset.mp hI_pow
-      by_cases hI_emp : I = ∅
-      · subst hI_emp
-        dsimp only [q] at hcard
-        simp only [prod_empty, sum_const, card_univ, Fintype.card_fun, hcard, Fintype.card_fin,
-          nsmul_eq_mul, mul_one]
-        push_cast
-        rw [← pow_mul]
-        exact pow_dvd_pow (p : R) htarget_le
-      · have hI_ne : I.Nonempty := Finset.ne_empty_iff_nonempty.mp hI_emp
-        have hI_nz : ∀ i ∈ I, P i ≠ 0 := fun i hi => (mem_filter.mp (hI_sub hi)).right
-        have heval_Qi : ∀ (a : Fin n → K) (i : Fin r),
-            eval (τ ∘ a) (Q i) ^ N =
-              ∑ km ∈ (P i).support.piAntidiag N,
-                (Nat.multinomial (P i).support km : R) *
-                  (∏ m ∈ (P i).support,
-                    (τ ((P i).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^ km m) := fun a i => by
-          dsimp only [Q]
-          rw [map_sum, Finset.sum_pow_eq_sum_piAntidiag]
-          refine Finset.sum_congr rfl fun km _ => congrArg _ <| Finset.prod_congr rfl fun m _ => ?_
-          rw [eval_mul, eval_C, eval_monomial, one_mul,
-            Finsupp.prod_fintype _ _ (fun _ => pow_zero _)]
-          rfl
-        have hswap_a : (∑ a : Fin n → K, ∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N) =
-            ∑ k ∈ Finset.pi I (fun i => (P i).support.piAntidiag N),
-              (∏ x ∈ I.attach,
-                (Nat.multinomial (P x.val).support (k x.val x.property) : R)) *
-                (∏ x ∈ I.attach, ∏ m ∈ (P x.val).support,
-                  τ ((P x.val).coeff m) ^ k x.val x.property m) *
-                (∏ v : Fin n, ∑ b : K,
-                  τ b ^ (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v)) := by
-          have hexp_a : ∀ a : Fin n → K,
-              (∏ i ∈ I, eval (τ ∘ a) (Q i) ^ N) =
-                ∑ k ∈ Finset.pi I (fun i => (P i).support.piAntidiag N),
-                  ∏ x ∈ I.attach,
-                    (Nat.multinomial (P x.val).support (k x.val x.property) : R) *
-                      ∏ m ∈ (P x.val).support,
-                        (τ ((P x.val).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^
-                          (k x.val x.property) m := fun a => by
-            rw [Finset.prod_congr rfl fun i _ => heval_Qi a i]
-            exact Finset.prod_sum I (fun i => (P i).support.piAntidiag N) _
-          simp_rw [hexp_a]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          have hterm_a : ∀ a : Fin n → K,
-              (∏ x ∈ I.attach,
-                (Nat.multinomial (P x.val).support (k x.val x.property) : R) *
-                  ∏ m ∈ (P x.val).support,
-                    (τ ((P x.val).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^
-                      k x.val x.property m) =
-              ((∏ x ∈ I.attach,
-                (Nat.multinomial (P x.val).support (k x.val x.property) : R)) *
-                (∏ x ∈ I.attach, ∏ m ∈ (P x.val).support,
-                  τ ((P x.val).coeff m) ^ k x.val x.property m)) *
-                ∏ v : Fin n, τ (a v) ^
-                  (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v) := by
-            intro a
-            rw [Finset.prod_mul_distrib, mul_assoc]
-            congr 1
-            have hstep_m : ∀ x ∈ I.attach,
-                (∏ m ∈ (P x.val).support,
-                  (τ ((P x.val).coeff m) * ∏ v : Fin n, τ (a v) ^ m v) ^ k x.val x.property m) =
-                (∏ m ∈ (P x.val).support, τ ((P x.val).coeff m) ^ k x.val x.property m) *
-                  ∏ v : Fin n, τ (a v) ^
-                    (∑ m ∈ (P x.val).support, k x.val x.property m * m v) := fun x _ => by
-              simp_rw [mul_pow, Finset.prod_mul_distrib]
-              congr 1
-              have hinner_pow : ∀ m ∈ (P x.val).support,
-                  (∏ v : Fin n, τ (a v) ^ m v) ^ k x.val x.property m =
-                    ∏ v : Fin n, τ (a v) ^ (k x.val x.property m * m v) := fun m _ => by
-                rw [← Finset.prod_pow]
-                exact Finset.prod_congr rfl fun v _ => by rw [← pow_mul, mul_comm]
-              rw [Finset.prod_congr rfl hinner_pow, Finset.prod_comm]
-              exact Finset.prod_congr rfl fun v _ => Finset.prod_pow_eq_pow_sum _ _ _
-            rw [Finset.prod_congr rfl hstep_m, Finset.prod_mul_distrib]
-            congr 1
-            rw [Finset.prod_comm]
-            exact Finset.prod_congr rfl fun v _ => Finset.prod_pow_eq_pow_sum _ _ _
-          simp_rw [hterm_a, ← Finset.mul_sum]
-          congr 1
-          exact (Fintype.prod_sum fun v b =>
-            τ b ^ (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v)).symm
-        rw [hswap_a]
-        refine Finset.dvd_sum fun k hk => ?_
-        let k_ext : (i : Fin r) → ((Fin n →₀ ℕ) → ℕ) := fun i m =>
-          if hi : i ∈ I then k i hi m else 0
-        have hk_sum : ∀ i ∈ I, ∑ m ∈ (P i).support, k_ext i m = N := fun i hi => by
-          rw [Finset.sum_congr rfl fun m _ => dite_eq_left hi]
-          exact (Finset.mem_piAntidiag.mp ((Finset.mem_pi.mp hk) i hi)).left
-        let u_fn (v : Fin n) : ℕ :=
-          ∑ i ∈ I, ∑ m ∈ (P i).support, k_ext i m * m v
-        have hu_attach : ∀ v : Fin n,
-            (∑ x ∈ I.attach, ∑ m ∈ (P x.val).support, k x.val x.property m * m v) = u_fn v := by
-          intro v
-          dsimp only [u_fn, k_ext]
-          rw [← Finset.sum_attach I]
-          exact Finset.sum_congr rfl fun x _ =>
-            Finset.sum_congr rfl fun m _ => by rw [dite_eq_left x.property]
-        simp_rw [hu_attach]
-        by_cases hall_dvd : ∀ v : Fin n, u_fn v = 0 ∨ (q - 1) ∣ u_fn v
-        · set V₀ := univ.filter fun v : Fin n => u_fn v = 0
-          have hprod_char : (p : R) ^ (f * V₀.card) ∣
-              ∏ v : Fin n, ∑ b : K, τ b ^ u_fn v := by
-            have heq_V0 : (∏ v ∈ V₀, ∑ b : K, τ b ^ u_fn v) = (p : R) ^ (f * V₀.card) := by
-              rw [Finset.prod_congr rfl fun v hv =>
-                  (hchar_sum (u_fn v)).left (mem_filter.mp hv).right,
-                prod_const, ← pow_mul]
-            exact heq_V0 ▸ Finset.prod_dvd_prod_of_subset V₀ (univ : Finset (Fin n))
-              (fun v => ∑ b : K, τ b ^ u_fn v) (subset_univ _)
-          set M_prod : ℕ := ∏ i ∈ I, Nat.multinomial (P i).support (k_ext i)
-          have hMprod_cast :
-              (∏ x ∈ I.attach,
-                (Nat.multinomial (P x.val).support (k x.val x.property) : R)) =
-                (M_prod : R) := by
-            dsimp only [M_prod, k_ext]
-            rw [Nat.cast_prod, ← Finset.prod_attach I]
-            refine Finset.prod_congr rfl fun x _ => ?_
-            congr 2
-            funext m
-            rw [dite_eq_left x.property]
-          set V_mult := multiplicity p M_prod
-          have hpV_dvd_R : (p : R) ^ V_mult ∣ (M_prod : R) :=
-            (hreflect M_prod V_mult).mpr <|
-              (Nat.finiteMultiplicity_iff.mpr ⟨hp_prime.ne_one,
-                Finset.prod_pos fun i _ => Nat.multinomial_pos _ _⟩).pow_dvd_iff_le_multiplicity.mpr
-                le_rfl
-          have hV_legendre :
-              (p - 1) * V_mult + I.card * (f * (p - 1)) =
-                ∑ i ∈ I, ∑ m ∈ (P i).support, digitSum p (k_ext i m) := by
-            dsimp only [V_mult, M_prod]
-            rw [multiplicity_prod_of_pos hp_prime I _ (fun _ _ => Nat.multinomial_pos _ _),
-              Finset.mul_sum,
-              show I.card * (f * (p - 1)) = ∑ _i ∈ I, (f * (p - 1)) by rw [sum_const, smul_eq_mul],
-              ← Finset.sum_add_distrib]
-            refine Finset.sum_congr rfl fun i hi => ?_
-            have hdsN : digitSum p (∑ m ∈ (P i).support, k_ext i m) = f * (p - 1) := by
-              rw [hk_sum i hi]
-              exact digitSum_pow_mul_pow_sub_one hp2
-            rw [← hdsN]
-            exact sub_one_mul_multiplicity_multinomial hp_prime (P i).support (k_ext i)
-          have htarget_comb : target ≤ f * V₀.card + V_mult :=
-            hcomb I hI_ne hI_nz M (Nat.lt_succ_self _)
-              k_ext hk_sum hall_dvd V_mult hV_legendre
-          rw [hMprod_cast]
-          have hmul_dvd : (p : R) ^ (V_mult + f * V₀.card) ∣
-              (M_prod : R) *
-                (∏ x ∈ I.attach, ∏ m ∈ (P x.val).support,
-                  τ ((P x.val).coeff m) ^ k x.val x.property m) *
-                (∏ v : Fin n, ∑ b : K, τ b ^ u_fn v) := by
-            rw [pow_add, mul_assoc]
-            exact mul_dvd_mul hpV_dvd_R (dvd_mul_of_dvd_right hprod_char _)
-          exact (pow_dvd_pow (p : R) (by omega : target ≤ V_mult + f * V₀.card)).trans hmul_dvd
-        · push Not at hall_dvd
-          obtain ⟨v₀, hv₀_ne0, hv₀_ndvd⟩ := hall_dvd
-          have hv₀_dvd : (p : R) ^ M ∣ ∑ b : K, τ b ^ u_fn v₀ :=
-            (hchar_sum (u_fn v₀)).right (Nat.pos_of_ne_zero hv₀_ne0) hv₀_ndvd
-          have hprod_dvd : (p : R) ^ M ∣ ∏ v : Fin n, ∑ b : K, τ b ^ u_fn v :=
-            dvd_trans hv₀_dvd (Finset.dvd_prod_of_mem _ (mem_univ v₀))
-          exact dvd_trans (pow_dvd_pow (p : R) (Nat.le_succ target))
-            (dvd_mul_of_dvd_right hprod_dvd _)
-    -- Conclude `(p : R) ^ target ∣ (Zfin.card : R)`
-    rw [hexpand_ie] at hsum_ie
-    have hsub := dvd_sub htarget_dvd_sum ((pow_dvd_pow (p : R) (Nat.le_succ target)).trans hsum_ie)
-    rwa [sub_sub_cancel] at hsub
+    exact commonZeros_dvd_of_character_sums hcard P τ hreflect htarget_le
+      (Nat.lt_succ_self target) hchar_sum hind_pt hcomb
 
 private theorem ncard_eval_zero_add_ne_zero (F : Type u) [Field F] [Fintype F]
     {n : ℕ} (P : MvPolynomial (Fin n) F) :
