@@ -30,6 +30,8 @@ slice then transfers the joint distance estimate to that conditional transcript.
   transcript by its law when both questions are anchors.
 * `sum_dist_trial_rest_independent_given_wins`: replace the selected trial by its prior law
   independently of the winning remaining transcript.
+* `sum_abs_anchorWinProbability_sub_le`: summed deviation of the two-anchor win probabilities
+  from the overall checked-win probability.
 -/
 
 public section

@@ -1338,29 +1338,13 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
     exists_good_alignment_coordinates C acceptingGame half S e
       (acceptingGame_win_supported S) hα hτ
   have hgood : (0 : Fin 1) ∈ good := by
-    by_contra hn
-    have he : {i : Fin 1 | i ∉ good} = Set.univ := by
-      ext i
-      have hi : i = 0 := Subsingleton.elim _ _
-      simp [hi, hn]
-    rw [he] at hprob
-    have hm : ((Cslib.Probability.PMF.uniformOfFintype (Fin 1)).toOuterMeasure Set.univ) = 1 :=
-      ((Cslib.Probability.PMF.uniformOfFintype (Fin 1)).toOuterMeasure_apply_eq_one_iff
-        Set.univ).mpr (Set.subset_univ _)
-    rw [hm, ENNReal.toReal_one] at hprob
     have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
-    have hmass : (transcriptLaw acceptingGame half C S).toOuterMeasure
-        (winsOnChecked acceptingGame half C) = 1 := by
-      rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
-        Set.indicator_univ, PMF.tsum_coe]
     have hdenom : 0 < (half : ℝ) * anchoredAlignmentScale half * τ ^ 2 := by
       unfold anchoredAlignmentScale
       positivity
-    have hle : 1 ≤ (2 + (half : ℝ)) * anchoredAlignmentBound half 1 4 1 /
-        ((half : ℝ) * anchoredAlignmentScale half * τ ^ 2) := by
-      simpa only [anchorAlignmentFailureBound, C, hc, hmass, ENNReal.toReal_one, Nat.cast_one,
-        one_mul] using hprob
-    exact (not_le_of_gt ((div_lt_one hdenom).mpr hsmall)) hle
+    simp only [anchorAlignmentFailureBound, C, hc, acceptingGame_win_mass, ENNReal.toReal_one,
+      Nat.cast_one, one_mul] at hprob
+    exact zero_mem_of_uniform_failure_lt_one good (hprob.trans_lt ((div_lt_one hdenom).mpr hsmall))
   exact ⟨VA, VB, VAB, hVA, hVB, hVAB, hmean 0 hgood⟩
 
 open Finset in

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordina
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.FiniteMarkov
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Common alignment and normalization coordinates
@@ -187,18 +188,9 @@ theorem exists_good_alignment_normalization_coordinates [NeZero m]
     exists_good_alignment_coordinates C G α S e hs hα hτ
   obtain ⟨b, hb, hB⟩ := exists_good_normalization_coordinates C G α S e hs hα hη
   refine ⟨VA, VB, VAB, a ∩ b, hVA, hVB, hVAB, ?_, ?_⟩
-  · let U := uniformOfFintype (Fin m)
-    let A₀ : Set (Fin m) := {i | i ∉ a}
-    let B₀ : Set (Fin m) := {i | i ∉ b}
-    have he : {i | i ∉ a ∩ b} = A₀ ∪ B₀ := by
-      ext i
-      simp only [mem_inter, Set.mem_ofPred_eq, Set.mem_union, A₀, B₀, not_and_or]
-    have hu := MeasureTheory.measure_union_le (μ := U.toOuterMeasure) A₀ B₀
-    have htA := toOuterMeasure_ne_top U A₀
-    have htB := toOuterMeasure_ne_top U B₀
-    rw [he]
-    exact ((ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨htA, htB⟩) hu).trans_eq
-      (ENNReal.toReal_add htA htB)).trans (add_le_add ha hb)
+  · exact (toOuterMeasure_toReal_le_add (uniformOfFintype (Fin m)) (E := {i | i ∉ a ∩ b})
+      (s := {i | i ∉ a}) (t := {i | i ∉ b})
+      fun i hi => not_and_or.mp fun h => hi (mem_inter.mpr h)).trans (add_le_add ha hb)
   · intro i hi
     obtain ⟨hia, hib⟩ := mem_inter.mp hi
     exact ⟨hA i hia, hB i hib⟩
