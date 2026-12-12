@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.Degree -- shake: keep
 public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Degree.Lemmas
 public import Mathlib.Algebra.Polynomial.Derivative
@@ -24,22 +25,6 @@ upper-bound goals.
 
 * `nat_degree`: reduce a univariate `Polynomial.natDegree` or `Polynomial.degree` upper-bound goal.
 -/
-
-public section
-
-namespace Cslib.Tactic.NatDegree
-
-/-- Internal tactic bridge lemma deriving `p.natDegree ≤ n - 1` from
-`p.degree < (n : WithBot ℕ)`. -/
-protected theorem natDegree_le_pred_of_degree_lt {R : Type*} [Semiring R]
-    {p : Polynomial R} {n : ℕ} (h : p.degree < (n : WithBot ℕ)) :
-    p.natDegree ≤ n - 1 :=
-  (Polynomial.natDegree_le_iff_coeff_eq_zero).2 fun m hm =>
-    (Polynomial.degree_lt_iff_coeff_zero p n).1 h m (Nat.le_of_pred_lt hm)
-
-end Cslib.Tactic.NatDegree
-
-end
 
 public meta section
 
@@ -89,7 +74,7 @@ private def lookupLocalBound? (p : Expr) (avoid : Array Expr) :
       if let some (_, _, q) := degInfo? false l then
         let some n ← withBotNat? r | failure
         return (q, ← app2 ``HSub.hSub n (mkNatLit 1),
-          fun pf => mkAppM ``NatDegree.natDegree_le_pred_of_degree_lt #[pf], true)
+          fun pf => mkAppM ``Polynomial.natDegree_le_pred_of_degree_lt #[pf], true)
     failure
   for decl? in lctx.decls.toArray.reverse do
     let some d := decl? | continue

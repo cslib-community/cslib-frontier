@@ -15,7 +15,7 @@ public meta import Mathlib.Tactic.Positivity
 /-!
 # Structural `Real.toNNReal` lifting for `negligible`
 
-Object-level `Real.toNNReal` and `Nat.cast` bridge lemmas together with the structural
+Object-level `Real.toNNReal` bridge lemmas together with the structural
 `Real.toNNReal` push-inward pass (`pushGoalToNNReal`) and selective `let`-expansion helper
 (`expandSelectedLets`) backing `CslibFrontier.Tactic.Negligible`.
 -/
@@ -42,34 +42,6 @@ theorem toNNReal_sqrt_le_of_le {a : ℝ} {u : ℝ≥0} (h : Real.toNNReal a ≤ 
     Real.toNNReal (Real.sqrt a) ≤ NNReal.sqrt u := by
   rw [Real.sqrt, Real.toNNReal_coe, NNReal.sqrt_le_sqrt]
   exact h
-
-/-- Pull `Nat.cast` out across `+ 1` in `ℝ≥0`. -/
-theorem natCast_add_one_eq (m : ℕ) : (m : ℝ≥0) + 1 = ((m + 1 : ℕ) : ℝ≥0) :=
-  (Nat.cast_add_one m).symm
-
-/-- Pull `Nat.cast` out across `1 +` in `ℝ≥0`. -/
-theorem one_add_natCast_eq (m : ℕ) : 1 + (m : ℝ≥0) = ((1 + m : ℕ) : ℝ≥0) := by
-  simpa only [Nat.cast_one] using (Nat.cast_add 1 m).symm
-
-/-- Pull `Nat.cast` out across `+ ofNat(k)` in `ℝ≥0`. -/
-theorem natCast_add_ofNat_eq (m k : ℕ) [k.AtLeastTwo] :
-    (m : ℝ≥0) + ofNat(k) = ((m + ofNat(k) : ℕ) : ℝ≥0) :=
-  (Nat.cast_add m ofNat(k)).symm
-
-/-- Pull `Nat.cast` out across `ofNat(k) +` in `ℝ≥0`. -/
-theorem ofNat_add_natCast_eq (k m : ℕ) [k.AtLeastTwo] :
-    (ofNat(k) : ℝ≥0) + (m : ℝ≥0) = ((ofNat(k) + m : ℕ) : ℝ≥0) :=
-  (Nat.cast_add ofNat(k) m).symm
-
-/-- Pull `Nat.cast` out across `ofNat(k) *` in `ℝ≥0`. -/
-theorem ofNat_mul_natCast_eq (k m : ℕ) [k.AtLeastTwo] :
-    (ofNat(k) : ℝ≥0) * (m : ℝ≥0) = ((ofNat(k) * m : ℕ) : ℝ≥0) :=
-  (Nat.cast_mul ofNat(k) m).symm
-
-/-- Pull `Nat.cast` out across `* ofNat(k)` in `ℝ≥0`. -/
-theorem natCast_mul_ofNat_eq (m k : ℕ) [k.AtLeastTwo] :
-    (m : ℝ≥0) * ofNat(k) = ((m * ofNat(k) : ℕ) : ℝ≥0) :=
-  (Nat.cast_mul m ofNat(k)).symm
 
 end Cslib.Tactic.Negligible
 

@@ -30,7 +30,7 @@ open Lean Meta Elab Tactic
 def groundCap : ℕ := 700000
 
 /-- Maximum bit-width / AST-node count allowed for compound ground arithmetic. -/
-def compoundBitCap : ℕ := 4096
+private def compoundBitCap : ℕ := 4096
 
 /-- Extract a raw natural-number literal without running `isDefEq`. -/
 def natLitRaw? (e : Expr) : Option ℕ :=
@@ -139,7 +139,7 @@ private def isNatLikeTy (ty : Expr) : MetaM Bool :=
   go 16 ty
 
 /-- Classify `e`'s groundness and bit-width using shared `fvarMemo`. -/
-def groundStatWith (fvarMemo : IO.Ref GroundMemo) (e : Expr) : MetaM GroundStat := do
+private def groundStatWith (fvarMemo : IO.Ref GroundMemo) (e : Expr) : MetaM GroundStat := do
   let budget ← IO.mkRef (512 : ℕ)
   let rec go : ℕ → Expr → MetaM GroundStat
     | 0, _ => return .overflow

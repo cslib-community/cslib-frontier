@@ -28,7 +28,7 @@ namespace Cslib.Tactic.NatLog
 open Lean Meta Elab Tactic
 
 /-- Canonical `Nat` type expression. -/
-def natTy : Expr := mkConst ``Nat
+private def natTy : Expr := mkConst ``Nat
 private def stdAdd : Expr := mkApp2 (mkConst ``instHAdd [0]) natTy (mkConst ``instAddNat)
 private def stdMul : Expr := mkApp2 (mkConst ``instHMul [0]) natTy (mkConst ``instMulNat)
 private def stdSub : Expr := mkApp2 (mkConst ``instHSub [0]) natTy (mkConst ``instSubNat)
@@ -200,7 +200,7 @@ def hasExoticNatOp (e : Expr) (okInst : IO.Ref (Array Expr))
   bad.get
 
 /-- Structural congruence followed by guarded reducible `isDefEq` for `Nat` expressions. -/
-partial def exprEq (a b : Expr) : MetaM Bool := do
+private partial def exprEq (a b : Expr) : MetaM Bool := do
   let a := a.consumeMData; let b := b.consumeMData
   if a == b then return true
   if let (some (a1, a2), some (b1, b2)) := (← parseNatPow? a, ← parseNatPow? b) then
@@ -285,7 +285,7 @@ def normalizeLog2 (g : MVarId) : TacticM MVarId := g.withContext do
 
 /-- Run tactic `stx` silently on `g` after clearing exotic/unsafe local hypotheses, rolling back
 state and messages on failure. -/
-def tryTacticSilent (g : MVarId) (stx : TSyntax `tactic) : TacticM Bool := do
+private def tryTacticSilent (g : MVarId) (stx : TSyntax `tactic) : TacticM Bool := do
   let saved ← getGoals
   let s ← saveState
   let savedMsgs := (← getThe Core.State).messages
@@ -336,7 +336,7 @@ def mkLitLe (a b : Expr) : MetaM Expr := do
   mkAppOptM ``Nat.le_of_ble_eq_true #[some a, some b, some (← mkEqRefl (mkConst ``Bool.true))]
 
 /-- Prove concrete `a < b` by `mkLitLe (a + 1) b`. -/
-def mkLitLt (a b : Expr) : MetaM Expr := mkLitLe (mkAdd a (mkNatLit 1)) b
+private def mkLitLt (a b : Expr) : MetaM Expr := mkLitLe (mkAdd a (mkNatLit 1)) b
 
 /-- Close a `ℕ` inequality goal quickly via literals, reflexivity, zero-lower-bound, or `omega`. -/
 def tryOmega (g : MVarId) : TacticM Bool := do

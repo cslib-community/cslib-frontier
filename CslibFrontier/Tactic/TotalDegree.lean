@@ -84,6 +84,14 @@ private def totalDegreeInfo? (e : Expr) : Option (Expr × Expr × Expr × Expr) 
 private def totalDegreeArg? (e : Expr) : Option Expr :=
   (totalDegreeInfo? e).map (·.2.2.2)
 
+/-- Recursively split a conjunction proof `(pf : ty)` into its leaf conjuncts. -/
+private partial def splitConj (pf ty : Expr) : Array (Expr × Expr) :=
+  match_expr ty.consumeMData with
+  | And a b =>
+    splitConj (mkApp3 (.const ``And.left []) a b pf) a ++
+      splitConj (mkApp3 (.const ``And.right []) a b pf) b
+  | _ => #[(pf, ty)]
+
 /-- Find a local hypothesis or extra theorem proving `p.totalDegree ≤ b` (direct, quantified,
 conjunction-wrapped, or membership-guarded), without assigning outer metavariables or replacing
 terms in `avoid`. Prefers non-`totalDegree` bounds and skips self-equal or already-visited

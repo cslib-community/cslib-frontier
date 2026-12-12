@@ -42,6 +42,44 @@ public meta import CslibFrontier.Tactic.OptionMatch
   upper bound.
 -/
 
+public section
+
+namespace Cslib.Tactic.Negligible
+
+open scoped NNReal
+
+/-- Pull `Nat.cast` out across `+ 1` in `ℝ≥0`. -/
+theorem natCast_add_one_eq (m : ℕ) : (m : ℝ≥0) + 1 = ((m + 1 : ℕ) : ℝ≥0) :=
+  (Nat.cast_add_one m).symm
+
+/-- Pull `Nat.cast` out across `1 +` in `ℝ≥0`. -/
+theorem one_add_natCast_eq (m : ℕ) : 1 + (m : ℝ≥0) = ((1 + m : ℕ) : ℝ≥0) := by
+  simpa only [Nat.cast_one] using (Nat.cast_add 1 m).symm
+
+/-- Pull `Nat.cast` out across `+ ofNat(k)` in `ℝ≥0`. -/
+theorem natCast_add_ofNat_eq (m k : ℕ) [k.AtLeastTwo] :
+    (m : ℝ≥0) + ofNat(k) = ((m + ofNat(k) : ℕ) : ℝ≥0) :=
+  (Nat.cast_add m ofNat(k)).symm
+
+/-- Pull `Nat.cast` out across `ofNat(k) +` in `ℝ≥0`. -/
+theorem ofNat_add_natCast_eq (k m : ℕ) [k.AtLeastTwo] :
+    (ofNat(k) : ℝ≥0) + (m : ℝ≥0) = ((ofNat(k) + m : ℕ) : ℝ≥0) :=
+  (Nat.cast_add ofNat(k) m).symm
+
+/-- Pull `Nat.cast` out across `ofNat(k) *` in `ℝ≥0`. -/
+theorem ofNat_mul_natCast_eq (k m : ℕ) [k.AtLeastTwo] :
+    (ofNat(k) : ℝ≥0) * (m : ℝ≥0) = ((ofNat(k) * m : ℕ) : ℝ≥0) :=
+  (Nat.cast_mul ofNat(k) m).symm
+
+/-- Pull `Nat.cast` out across `* ofNat(k)` in `ℝ≥0`. -/
+theorem natCast_mul_ofNat_eq (m k : ℕ) [k.AtLeastTwo] :
+    (m : ℝ≥0) * ofNat(k) = ((m * ofNat(k) : ℕ) : ℝ≥0) :=
+  (Nat.cast_mul m ofNat(k)).symm
+
+end Cslib.Tactic.Negligible
+
+end
+
 public meta section
 
 namespace Cslib.Tactic.Negligible

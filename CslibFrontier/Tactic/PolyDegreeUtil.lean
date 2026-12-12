@@ -15,8 +15,8 @@ public meta import Lean.Elab.Tactic.Omega
 
 Provides metaprogramming primitives shared by `CslibFrontier.Tactic.TotalDegree` and
 `CslibFrontier.Tactic.NatDegree`: literal decoding, atom collection and membership, non-atom
-expansion, conjunction splitting, metavariable hypothesis discharge, zero/one bound
-simplification, isolated `omega` + `simp` closure, and transitivity step assignment.
+expansion, metavariable hypothesis discharge, zero/one bound simplification, isolated
+`omega` + `simp` closure, and transitivity step assignment.
 -/
 
 public meta section
@@ -82,14 +82,6 @@ def expandNonAtom? (avoid : Array Expr) (p : Expr) (unfoldLets : Bool := false) 
     | _ => pure ()
   return none
 
-/-- Recursively split a conjunction proof `(pf : ty)` into its leaf conjuncts. -/
-partial def splitConj (pf ty : Expr) : Array (Expr × Expr) :=
-  match_expr ty.consumeMData with
-  | And a b =>
-    splitConj (mkApp3 (.const ``And.left []) a b pf) a ++
-      splitConj (mkApp3 (.const ``And.right []) a b pf) b
-  | _ => #[(pf, ty)]
-
 /-- Discharge unassigned metavariables in `mvs` from typeclass synthesis (when `allowTypeclasses`
 is `true`) and local `Prop` hypotheses in `lctx`, failing if any metavariable cannot be solved. -/
 def dischargeBoundMVars (lctx : LocalContext) (mvs : Array Expr)
@@ -150,7 +142,7 @@ def combineAddSubBound (rawLem : Name) (leLem? : Option Name)
 
 /-- Run a closing tactic `k` on an isolated copy of `g` inside `withNewMCtxDepth` with
 metavariable-bearing non-dependent `Prop` hypotheses cleared, assigning `g` iff `k` closes it. -/
-def runIsolatedNatClose (g : MVarId) (k : MVarId → TacticM Unit) : TacticM Bool := do
+private def runIsolatedNatClose (g : MVarId) (k : MVarId → TacticM Unit) : TacticM Bool := do
   let target ← g.withContext <| instantiateMVars (← g.getType)
   if target.hasMVar then return false
   let saved ← getGoals
