@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.DirectProduct
 public import CslibFrontier.Foundations.Data.BitString.Parity
+public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Probability.KLocality.DirectProduct
 import CslibFrontier.Probability.KLocality.Energy
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
@@ -31,12 +31,14 @@ The lower bound allows arbitrary positive masses and interactions across blocks.
 ## Main results
 
 * `triple_product_lower` charges each such block using two pairs of words.
+* `localizationComplexity_uniform_ternary_le` upper-bounds any system of possibly overlapping
+  ternary constraints by the number of constraints with a parity hole.
 * `localizationComplexity_uniform_triples` attains this count for the uniform law.
 
-For the free blocks, pair each forbidden word with a forbidden word of the opposite
-parity. Their point indicators add to a quadratic by Fourier cancellation. For the
-other blocks, a bit recording the AND of the first two inputs makes the only cubic
-monomial quadratic. The witness is unique on every accepted input.
+For a constraint missing words of both parities, weighting the two forbidden parity classes by
+each other's counts cancels the cubic Fourier coefficient directly. For a constraint with a
+parity hole, a hidden bit recording the AND of the first two inputs cancels an opposite-parity
+anchor point, with a quadratic penalty enforcing the witness on all inputs.
 -/
 
 public section
@@ -85,11 +87,11 @@ private theorem triple_pairs (S : Set (BitString 3)) (hS : S.Nonempty)
   · exact (ht (he ▸ huv)).elim
   · rfl
 
-variable {J : Type*} [Finite J]
+variable {J : Type*}
 
 /-- Every block with a parity hole costs at least one bit, for arbitrary weights
 on the product support and arbitrary dependencies in a pairwise local lift. -/
-theorem triple_product_lower {p : PMF (J × Fin 3 → Bool)}
+theorem triple_product_lower [Finite J] {p : PMF (J × Fin 3 → Bool)}
     (S : J → Set (BitString 3)) (hs : ∀ x, x ∈ p.support ↔ ∀ j, (fun i => x (j, i)) ∈ S j)
     (H : Finset J) (hh : ∀ j ∈ H, HasParityHole (S j)) :
     (H.card : ℕ∞) ≤ localizationComplexity 2 p := by
@@ -114,139 +116,107 @@ theorem triple_product_lower {p : PMF (J × Fin 3 → Bool)}
 
 variable {κ : Type*}
 
-private noncomputable def point (t x : BitString 3) : ℝ := if x = t then 1 else 0
-
-private theorem point_pair (f : Fin 3 → κ) (t u : BitString 3)
-    (h : parity 3 u ≠ parity 3 t) :
-    (fun x : κ → Bool => point t (x ∘ f) + point u (x ∘ f)) ∈ lowDegree ℝ κ 2 := by
-  apply comp_mem_lowDegree (φ := fun x => x ∘ f) (f := fun x => point t x + point u x)
-    (fun i => bitVal_mem_lowDegree (f i))
+private theorem mem_lowDegree_two_of_sum_parity {g : BitString 3 → ℝ}
+    (hg : ∑ x : BitString 3, g x * signVal (parity 3 x) = 0) :
+    g ∈ lowDegree ℝ (Fin 3) 2 := by
   rw [mem_lowDegree_iff_fourierCoeff_eq_zero]
   intro s hs
-  have he : s = Finset.univ := Finset.eq_univ_of_card s (by
-    have hle := Finset.card_le_univ s
-    rw [Fintype.card_fin] at hle ⊢
-    omega)
-  unfold parity at h
-  unfold point
-  rw [he, fourierCoeff_add, fourierCoeff_ite_eq, fourierCoeff_ite_eq,
-    chi_eq_signVal_parityOn, chi_eq_signVal_parityOn, Bool.eq_not_of_ne h,
-    signVal_not, neg_div, add_neg_cancel]
+  have he : s = Finset.univ := Finset.eq_univ_of_card s
+    (le_antisymm (Finset.card_le_univ s) (by simp only [Fintype.card_fin]; omega))
+  rw [he, fourierCoeff_eq_sum]
+  unfold parity at hg
+  simp only [chi_eq_signVal_parityOn, hg, zero_div]
 
-private noncomputable def andPenalty (a b z : Bool) : ℝ :=
-  (bitVal ℝ a + bitVal ℝ b - 2 * bitVal ℝ z) *
-    (bitVal ℝ a + bitVal ℝ b - 2 * bitVal ℝ z - 1)
+private noncomputable def liftedPenalty (p : Bool) (x : BitString 3) (z : Bool) : ℝ :=
+  (bitVal ℝ (x 0) + bitVal ℝ (x 1) - 2 * bitVal ℝ z) *
+    (bitVal ℝ (x 0) + bitVal ℝ (x 1) - 2 * bitVal ℝ z - 1) -
+  bitVal ℝ z * bitVal ℝ (decide (x 2 = p))
 
-private theorem andPenalty_spec (a b z : Bool) :
-    (z = (a && b) → andPenalty a b z = 0) ∧
-    (z ≠ (a && b) → 2 ≤ andPenalty a b z) := by
-  cases a <;> cases b <;> cases z <;> norm_num [andPenalty]
+private theorem liftedPenalty_spec (p : Bool) (x : BitString 3) (z : Bool) :
+    (z = (x 0 && x 1) → liftedPenalty p x z = -(if x = ![true, true, p] then 1 else 0)) ∧
+    (z ≠ (x 0 && x 1) → 1 ≤ liftedPenalty p x z) := by
+  have h : x = ![true, true, p] ↔ x 0 = true ∧ x 1 = true ∧ x 2 = p :=
+    ⟨fun e => e ▸ ⟨rfl, rfl, rfl⟩,
+      fun ⟨h₀, h₁, h₂⟩ => funext fun i => by fin_cases i <;> assumption⟩
+  simp only [h, liftedPenalty]
+  cases p <;> cases x 0 <;> cases x 1 <;> cases x 2 <;> cases z <;> norm_num
 
-private theorem andPenalty_degree (f : Fin 3 → κ) (z : (κ → Bool) → Bool)
+private theorem liftedPenalty_degree (p : Bool) (f : Fin 3 → κ) (z : (κ → Bool) → Bool)
     (hz : (fun x => bitVal ℝ (z x)) ∈ lowDegree ℝ κ 1) :
-    (fun x => andPenalty (x (f 0)) (x (f 1)) (z x)) ∈ lowDegree ℝ κ 2 := by
+    (fun x => liftedPenalty p (x ∘ f) (z x)) ∈ lowDegree ℝ κ 2 := by
   have hd := Submodule.sub_mem _ (Submodule.add_mem _
     (bitVal_mem_lowDegree (R := ℝ) (f 0)) (bitVal_mem_lowDegree (f 1)))
     (Submodule.smul_mem _ (2 : ℝ) hz)
-  convert mul_mem_lowDegree hd (Submodule.sub_mem _ hd (const_mem_lowDegree 1 1)) using 1
-  funext x
-  simp [andPenalty]
-
-private theorem anchor_eq (b : Bool) (x : BitString 3) :
-    point ![true, true, b] x =
-      bitVal ℝ (x 0 && x 1) * bitVal ℝ (decide (x 2 = b)) := by
-  have h : x = ![true, true, b] ↔ x 0 = true ∧ x 1 = true ∧ x 2 = b := by
-    constructor
-    · rintro rfl
-      exact ⟨rfl, rfl, rfl⟩
-    rintro ⟨h₀, h₁, h₂⟩
-    funext i
-    fin_cases i <;> assumption
-  simp only [point, h, bitVal, Bool.and_eq_true, decide_eq_true_eq]
-  split_ifs <;> simp_all
-
-private theorem lifted_point (f : Fin 3 → κ) (z : (κ → Bool) → Bool)
-    (hz : (fun x => bitVal ℝ (z x)) ∈ lowDegree ℝ κ 1) (t : BitString 3) :
-    ∃ E ∈ lowDegree ℝ κ 2, (∀ x, 0 ≤ E x) ∧
-      ∀ x, E x = 0 ↔ x ∘ f ≠ t ∧ z x = (x (f 0) && x (f 1)) := by
-  let b := !(parity 3 t)
-  let u : BitString 3 := ![true, true, b]
-  have hu : parity 3 u ≠ parity 3 t := by
-    have hu' (c : Bool) : parity 3 ![true, true, c] = c := by cases c <;> decide
-    rw [show parity 3 u = b from hu' b]
-    simp [b]
-  let r (x : κ → Bool) := bitVal ℝ (decide (x (f 2) = b))
-  have hr : r ∈ lowDegree ℝ κ 1 := by
-    unfold r
-    cases b
+  have hr : (fun x : κ → Bool => bitVal ℝ (decide (x (f 2) = p))) ∈ lowDegree ℝ κ 1 := by
+    cases p
     · convert one_sub_mem_lowDegree (bitVal_mem_lowDegree (R := ℝ) (f 2)) using 1
       funext x
       simp [bitVal_not]
-    simpa using bitVal_mem_lowDegree (R := ℝ) (f 2)
-  have hm := mul_mem_lowDegree hz hr
-  rw [show 1 + 1 = (2 : ℕ) by rfl] at hm
-  have hd := Submodule.sub_mem _ (point_pair f t u hu) hm
-  refine ⟨_, Submodule.add_mem _ hd (andPenalty_degree f z hz), ?_⟩
-  rw [← forall_and]
-  intro x
-  simp only [Pi.add_apply, Pi.sub_apply, Pi.mul_apply]
-  obtain ⟨he, hne⟩ := andPenalty_spec (x (f 0)) (x (f 1)) (z x)
-  by_cases h : z x = (x (f 0) && x (f 1))
-  · rw [he h, h, show u = ![true, true, b] by rfl, anchor_eq b]
-    simp only [Function.comp_apply, r, add_sub_cancel_right, add_zero]
-    by_cases ht : x ∘ f = t <;> simp [point, ht]
-  have h₁ : bitVal ℝ (z x) * r x ≤ 1 := by
-    unfold r bitVal
-    split_ifs <;> norm_num
-  have h₂ (v) : 0 ≤ point v (x ∘ f) := by
-    unfold point
-    split <;> simp
-  have hpos : 0 < point t (x ∘ f) + point u (x ∘ f) - bitVal ℝ (z x) * r x +
-      andPenalty (x (f 0)) (x (f 1)) (z x) := by
-    linarith only [h₁, h₂ t, h₂ u, hne h]
-  exact ⟨hpos.le, by simp [hpos.ne', h]⟩
+    · simpa using bitVal_mem_lowDegree (R := ℝ) (f 2)
+  convert Submodule.sub_mem _
+    (mul_mem_lowDegree hd (Submodule.sub_mem _ hd (const_mem_lowDegree 1 1)))
+    (mul_mem_lowDegree hz hr) using 1
+  funext x
+  simp [liftedPenalty]
 
 private theorem triple_energy (S : Set (BitString 3)) (f : Fin 3 → κ)
     (z : (κ → Bool) → Bool) (hz : (fun x => bitVal ℝ (z x)) ∈ lowDegree ℝ κ 1) :
     ∃ E ∈ lowDegree ℝ κ 2, (∀ x, 0 ≤ E x) ∧ ∀ x, E x = 0 ↔
       x ∘ f ∈ S ∧ (HasParityHole S → z x = (x (f 0) && x (f 1))) := by
   classical
-  let T := {t : BitString 3 // t ∉ S}
-  have each (t : T) : ∃ E ∈ lowDegree ℝ κ 2, (∀ x, 0 ≤ E x) ∧
-      (∀ x, E x = 0 → x ∘ f ≠ t.val ∧ (HasParityHole S → z x = (x (f 0) && x (f 1)))) ∧
-      (∀ x, x ∘ f ∈ S → (HasParityHole S → z x = (x (f 0) && x (f 1))) → E x = 0) := by
-    by_cases h : HasParityHole S
-    · obtain ⟨E, hd, hn, he⟩ := lifted_point f z hz t.val
-      refine ⟨E, hd, hn, fun x hx => ?_, fun x hx hw => ?_⟩
-      · exact ⟨((he x).mp hx).1, fun _ => ((he x).mp hx).2⟩
-      exact (he x).mpr ⟨fun e => t.property (e ▸ hx), hw h⟩
-    obtain ⟨u, hu, hne⟩ : ∃ u ∉ S, parity 3 u ≠ parity 3 t.val := by
-      by_contra! he
-      exact h ⟨t.val, t.property, he⟩
-    refine ⟨_, point_pair f t.val u hne, ?_, ?_, ?_⟩
-    · intro x
-      unfold point
-      split_ifs <;> norm_num
-    · intro x hx
-      refine ⟨?_, fun hc => (h hc).elim⟩
-      intro he
-      simp only [point, he, ite_true] at hx
-      split at hx <;> norm_num at hx
-    · intro x hx _
-      simp [point, show x ∘ f ≠ t.val from fun e => t.property (e ▸ hx),
-        show x ∘ f ≠ u from fun e => hu (e ▸ hx)]
-  choose E hd hn he hw using each
-  refine ⟨∑ t, E t, sum_mem_lowDegree _ (fun t _ => hd t), fun x => ?_, fun x => ?_⟩
-  · rw [Finset.sum_apply]
-    exact Finset.sum_nonneg fun t _ => hn t x
-  rw [Finset.sum_apply, Finset.sum_eq_zero_iff_of_nonneg (fun t _ => hn t x)]
-  constructor
-  · intro h
-    have good (t : T) := he t x (h t (Finset.mem_univ t))
-    refine ⟨Classical.byContradiction fun hx => (good ⟨_, hx⟩).1 rfl, fun hh => ?_⟩
-    obtain ⟨t, ht, hall⟩ := hh
-    exact (good ⟨t, ht⟩).2 ⟨t, ht, hall⟩
-  exact fun h t _ => hw t x h.1 h.2
+  by_cases h : HasParityHole S
+  · obtain ⟨t, ht, hall⟩ := h
+    let c := parity 3 t
+    let u : BitString 3 := ![true, true, !c]
+    let k : ℕ := (Finset.univ.filter fun x : BitString 3 => x ∉ S).card
+    have hk : (0 : ℝ) < k := Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨t, by simp [ht]⟩)
+    let g (x : BitString 3) : ℝ := (if x ∈ S then 0 else 1) + k * if x = u then 1 else 0
+    have hg : g ∈ lowDegree ℝ (Fin 3) 2 := by
+      apply mem_lowDegree_two_of_sum_parity
+      have hu (b : Bool) : parity 3 ![true, true, b] = b := by cases b <;> decide
+      have h1 : ∑ x : BitString 3, (if x ∈ S then (0 : ℝ) else signVal (parity 3 x)) =
+          k * signVal c := by
+        rw [Finset.sum_ite, Finset.sum_const_zero, zero_add,
+          Finset.sum_congr rfl fun x hx => by rw [hall x (Finset.mem_filter.mp hx).2],
+          Finset.sum_const, nsmul_eq_mul]
+      simp only [g, add_mul, Finset.sum_add_distrib, ite_mul, zero_mul, one_mul, h1, mul_assoc,
+        ← Finset.mul_sum, Finset.sum_ite_eq', Finset.mem_univ, ite_true, u, hu, signVal_not,
+        mul_neg, add_neg_cancel]
+    refine ⟨_, Submodule.add_mem _
+      (comp_mem_lowDegree (φ := fun x => x ∘ f) (fun i => bitVal_mem_lowDegree (f i)) hg)
+      (Submodule.smul_mem _ (k : ℝ) (liftedPenalty_degree (!c) f z hz)), ?_⟩
+    rw [← forall_and]
+    intro x
+    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    obtain ⟨he, hne⟩ := liftedPenalty_spec (!c) (x ∘ f) (z x)
+    by_cases hzw : z x = (x (f 0) && x (f 1))
+    · rw [he hzw]
+      simp only [g, u, mul_neg, add_neg_cancel_right]
+      split_ifs with hx <;> simp [hx, hzw]
+    · have hpos : 0 < g (x ∘ f) + k * liftedPenalty (!c) (x ∘ f) (z x) :=
+        add_pos_of_nonneg_of_pos (by dsimp only [g]; split_ifs <;> linarith)
+          (mul_pos hk (by linarith [hne hzw]))
+      exact ⟨hpos.le, by simp [hpos.ne', hzw, show HasParityHole S from ⟨t, ht, hall⟩]⟩
+  · let cnt (p : Bool) : ℕ :=
+      (Finset.univ.filter fun y : BitString 3 => y ∉ S ∧ parity 3 y = p).card
+    let g (x : BitString 3) : ℝ := if x ∈ S then 0 else cnt (!parity 3 x)
+    have hg : g ∈ lowDegree ℝ (Fin 3) 2 := by
+      apply mem_lowDegree_two_of_sum_parity
+      have hterm (x : BitString 3) : g x * signVal (parity 3 x) =
+          (if x ∉ S ∧ parity 3 x = false then (cnt true : ℝ) else 0) -
+          (if x ∉ S ∧ parity 3 x = true then (cnt false : ℝ) else 0) := by
+        by_cases hx : x ∈ S <;> cases hp : parity 3 x <;> simp [g, hx, hp]
+      simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite, Finset.sum_const_zero, add_zero,
+        Finset.sum_const, nsmul_eq_mul]
+      exact sub_eq_zero.mpr (mul_comm _ _)
+    refine ⟨fun x => g (x ∘ f), comp_mem_lowDegree (fun i => bitVal_mem_lowDegree (f i)) hg,
+      fun x => by dsimp only [g]; split_ifs <;> simp, fun x => ?_⟩
+    simp only [h, false_implies, and_true, g, ite_eq_left_iff, Nat.cast_eq_zero]
+    refine ⟨fun hx => Classical.byContradiction fun hS => ?_, fun hx hS => (hS hx).elim⟩
+    obtain ⟨y, hy, hne⟩ : ∃ y ∉ S, parity 3 y ≠ parity 3 (x ∘ f) := by
+      by_contra! hall
+      exact h ⟨x ∘ f, hS, hall⟩
+    exact (Finset.card_pos.mpr ⟨y, by simp [hy, Bool.eq_not_of_ne hne]⟩).ne' (hx hS)
 
 /-- A system of ternary constraints uses at most one bit for each constraint with a
 parity hole. The coordinates of different constraints may overlap. -/
@@ -254,48 +224,53 @@ theorem localizationComplexity_uniform_ternary_le {ι : Type*} [Finite ι]
     (A : Finset (ι → Bool)) (hA : A.Nonempty)
     (f : J → Fin 3 → ι) (S : J → Set (BitString 3))
     (hs : ∀ x, x ∈ A ↔ ∀ j, x ∘ f j ∈ S j)
-    (H : Finset J) (hh : ∀ j, j ∈ H ↔ HasParityHole (S j)) :
+    (H : Finset J) (hh : ∀ j, HasParityHole (S j) → j ∈ H) :
     localizationComplexity 2 (uniformOfFinset A hA) ≤ H.card := by
   classical
-  let := Fintype.ofFinite J
-  let e : H ≃ Fin H.card := H.equivFin
-  let w (x : ι → Bool) (i : Fin H.card) := x (f (e.symm i) 0) && x (f (e.symm i) 1)
-  let g (j : J) := Sum.inl (β := Fin H.card) ∘ f j
-  let z (j : J) (x : ι ⊕ Fin H.card → Bool) :=
-    if h : j ∈ H then x (.inr (e ⟨j, h⟩)) else false
-  have hz (j) : (fun x => bitVal ℝ (z j x)) ∈ lowDegree ℝ (ι ⊕ Fin H.card) 1 := by
-    by_cases h : j ∈ H
-    · simp only [z, dite_eq_left h]
-      exact bitVal_mem_lowDegree _
-    simp only [z, dite_eq_right h]
-    exact const_mem_lowDegree _ _
+  let := Fintype.ofFinite ι
+  let H₀ : Finset J := H.filter fun j => HasParityHole (S j)
+  have hh₀ (j : J) : j ∈ H₀ ↔ HasParityHole (S j) :=
+    Finset.mem_filter.trans (and_iff_right_iff_imp.mpr (hh j))
+  choose wit hwit using fun x : {x : ι → Bool // x ∉ A} =>
+    not_forall.mp ((hs x.val).not.mp x.property)
+  let K : Finset J := H₀ ∪ Finset.univ.image wit
+  have hsK (x : ι → Bool) : x ∈ A ↔ ∀ j ∈ K, x ∘ f j ∈ S j :=
+    ⟨fun hx j _ => (hs x).mp hx j, fun h => Classical.byContradiction fun hx =>
+      hwit ⟨x, hx⟩ (h _ (Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ _))))⟩
+  let e : H₀ ≃ Fin H₀.card := H₀.equivFin
+  let w (x : ι → Bool) (i : Fin H₀.card) := x (f (e.symm i) 0) && x (f (e.symm i) 1)
+  let g (j : J) := Sum.inl (β := Fin H₀.card) ∘ f j
+  let z (j : J) (x : ι ⊕ Fin H₀.card → Bool) :=
+    if h : j ∈ H₀ then x (.inr (e ⟨j, h⟩)) else false
+  have hz (j) : (fun x => bitVal ℝ (z j x)) ∈ lowDegree ℝ (ι ⊕ Fin H₀.card) 1 := by
+    by_cases h : j ∈ H₀ <;> simp only [z, h, ↓reduceDIte]
+    · exact bitVal_mem_lowDegree _
+    · exact const_mem_lowDegree _ _
   choose E hd hn he using fun j => triple_energy (S j) (g j) (z j) (hz j)
-  apply localizationComplexity_uniform_le_of_graph A hA w
-    (sum_mem_lowDegree Finset.univ (fun j _ => hd j))
-  · intro x
-    rw [Finset.sum_apply]
-    exact Finset.sum_nonneg fun j _ => hn j x
-  intro x y
-  rw [Finset.sum_apply, Finset.sum_eq_zero_iff_of_nonneg (fun j _ => hn j _), hs]
-  simp only [Finset.mem_univ, forall_const, he, ← hh, forall_and]
-  refine and_congr Iff.rfl ⟨?_, ?_⟩
-  · intro h
-    funext i
-    have hi := h (e.symm i) (e.symm i).property
+  refine (localizationComplexity_uniform_le_of_graph A hA w
+    (sum_mem_lowDegree K fun j _ => hd j)
+    (fun x => by rw [Finset.sum_apply]; exact Finset.sum_nonneg fun j _ => hn j x)
+    fun x y => ?_).trans (Nat.cast_le.mpr (Finset.card_filter_le _ _))
+  rw [Finset.sum_apply, Finset.sum_eq_zero_iff_of_nonneg (fun j _ => hn j _), hsK]
+  simp only [he, ← hh₀, forall_and]
+  refine and_congr Iff.rfl ⟨fun h => funext fun i => ?_, ?_⟩
+  · have hi := h (e.symm i) (Finset.mem_union_left _ (e.symm i).property) (e.symm i).property
     simpa only [g, z, w, dite_eq_left (e.symm i).property, e.apply_symm_apply,
       Function.comp_apply, Sum.elim_inl, Sum.elim_inr] using hi.symm
-  rintro rfl j hj
-  simp [g, z, w, hj]
+  · rintro rfl j _ hj
+    simp [g, z, w, hj]
 
 /-- **Exact direct product on triples.** In a uniform product of arbitrary ternary
 relations, the minimum number of hidden bits is precisely the number of factors whose
 missing words are nonempty and all have the same parity. -/
-theorem localizationComplexity_uniform_triples (A : Finset (J × Fin 3 → Bool)) (hA : A.Nonempty)
+theorem localizationComplexity_uniform_triples [Finite J]
+    (A : Finset (J × Fin 3 → Bool)) (hA : A.Nonempty)
     (S : J → Set (BitString 3)) (hs : ∀ x, x ∈ A ↔ ∀ j, (fun i => x (j, i)) ∈ S j)
     (H : Finset J) (hh : ∀ j, j ∈ H ↔ HasParityHole (S j)) :
     localizationComplexity 2 (uniformOfFinset A hA) = H.card := by
-  refine le_antisymm (localizationComplexity_uniform_ternary_le A hA Prod.mk S hs H hh)
-    (triple_product_lower S ?_ H (fun j => (hh j).mp))
+  refine le_antisymm
+    (localizationComplexity_uniform_ternary_le A hA Prod.mk S hs H fun j => (hh j).mpr)
+    (triple_product_lower S ?_ H fun j => (hh j).mp)
   exact fun x => (mem_support_uniformOfFinset_iff hA x).trans (hs x)
 
 end Cslib.BitString

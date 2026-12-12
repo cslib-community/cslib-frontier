@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.Exposure
-import Mathlib.Data.Fintype.BigOperators
+public import Cslib.Foundations.Data.BitString
+public import CslibFrontier.Probability.KLocality
+import CslibFrontier.Probability.KLocality.Exposure
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 
