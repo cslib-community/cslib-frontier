@@ -461,7 +461,15 @@ def consExperiment [DecidableEq T.Context] [DecidableEq T.Nullifier]
   let (_, st) ← ((A kt.pk (mode.exposedKey kt)).runState (consOracle S kt)).run ⟨[], [], [], [], []⟩
   return consAccept st
 
-/-- Asymptotic `ACT-CONS` security over a family of schemes in verifiability mode `mode`. -/
+/-- Asymptotic `ACT-CONS` credit-conservation security over a family of schemes in verifiability
+mode `mode`, novel to this library. No formal security game is stated in [VOLEACT2026]; this
+definition states an original abstract primitive-level game over caller-supplied `(F, toAdv,
+Admissible)` (modeling computational security only when `Admissible` captures efficient
+adversaries), so it neither follows from nor implies a standard hardness assumption here (concrete
+protocol reductions remain open under #7068), while `.pub` implies `.priv` via
+`creditConserving_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting scheme
+(`verifySpend := fun _ _ _ _ => none`) and falsified on insecure schemes (`toyActScheme` in
+`CslibFrontierTests.Crypto.AnonymousTokenACT`). -/
 def CreditConserving {T : ℕ → Types}
     [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Nullifier]
     (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
@@ -707,7 +715,15 @@ def chalBindExperiment [DecidableEq T.Context] [DecidableEq T.Challenge] [Decida
     ((A kt.pk (mode.exposedKey kt)).runState (chalBindOracle S kt)).run ⟨[], [], [], [], []⟩
   return chalBindAccept S kt.vk st out
 
-/-- Asymptotic `ACT-ChalBind` security over a family of schemes. -/
+/-- Asymptotic `ACT-ChalBind` spend challenge-binding security over a family of schemes in
+verifiability mode `mode`, novel to this library. No formal security game is stated in
+[VOLEACT2026]; this definition states an original abstract primitive-level game over
+caller-supplied `(F, toAdv, Admissible)` (modeling computational security only when `Admissible`
+captures efficient adversaries), so it neither follows from nor implies a standard hardness
+assumption here (concrete protocol reductions remain open under #7068), while `.pub` implies
+`.priv` via `challengeBinding_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting
+scheme (`verifySpend := fun _ _ _ _ => none`) and falsified on challenge-ignoring schemes
+(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenACT`). -/
 def ChallengeBinding {T : ℕ → Types}
     [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
     [∀ n, DecidableEq (T n).Nullifier]

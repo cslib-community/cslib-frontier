@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ACT
 
 /-!
@@ -15,10 +16,12 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.ACT
 Exercises `Cslib.Crypto.AnonymousToken.ACT` through an ordinary module import:
 * a concrete `toyActScheme` satisfying modular multi-round `ACT.Scheme.Correct` (`IssueCorrect` +
   `SpendCorrect` + `RefundCorrect`) plus a two-round `ReachableToken` balance witness;
-* a concrete `ACT-CONS` forger winning with probability `1` on an unsound scheme, paired with
-  double-spend rejection and one-shot `refund` handle checks;
+* a concrete `ACT-CONS` forger winning with probability `1` on an unsound scheme and refuting
+  `CreditConserving` (`not_creditConserving_toyActScheme`), paired with double-spend rejection and
+  one-shot `refund` handle checks;
 * a concrete `ACT-ChalBind` MitM adversary winning with probability `1` on a challenge-ignoring
-  scheme sharing the same `Types` interface;
+  scheme sharing the same `Types` interface and refuting `ChallengeBinding`
+  (`not_challengeBinding_malleableActScheme`);
 * a concrete `ACT-UNLINK` balance-leaking distinguisher achieving advantage `1`, paired with
   dual-world balance-depletion (`debit > min(bal₀, bal₁)`), `maxCredit` overflow, and concurrent
   `HeldForUpdate` stalling witnesses.
@@ -209,6 +212,17 @@ private theorem succProbability_toyConsForger :
       ConsState.totalIssued, ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
+/-- Nonvacuity witness for `ACT.CreditConserving`: the unsound `toyActScheme` family fails
+`CreditConserving` in `.pub` mode because `toyConsForger` wins with constant probability `1`. -/
+private theorem not_creditConserving_toyActScheme :
+    ¬ CreditConserving (T := fun _ => toyActTypes) (fun _ => toyActScheme) .pub
+        (Adversary := ∀ _ : ℕ, ConsAdversary toyActTypes) id (fun _ => True) := by
+  intro hsec
+  refine not_negligible_const one_ne_zero
+    ((hsec (fun _ => toyConsForger) trivial).congr fun _ => ?_)
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    succProbability_toyConsForger
+
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
 rejected), and calling `refund` twice on `rid = 0` (second rejected): conservation holds
 (`4 ≤ 10 + 2`) so winning probability is `0`. -/
@@ -268,6 +282,18 @@ private theorem succProbability_toyActChalBindAdversary :
     simp [chalBindExperiment, malleableActScheme, toyActScheme,
       toyActChalBindAdversary, chalBindOracle, chalBindAccept]
   simp [Experiment.succProbability, Game.succProbability, heval]
+
+/-- Nonvacuity witness for `ACT.ChallengeBinding`: the challenge-ignoring `malleableActScheme`
+family fails `ChallengeBinding` in `.pub` mode because `toyActChalBindAdversary` wins with
+constant probability `1`. -/
+private theorem not_challengeBinding_malleableActScheme :
+    ¬ ChallengeBinding (T := fun _ => toyActTypes) (fun _ => malleableActScheme) .pub
+        (Adversary := ∀ _ : ℕ, ChalBindAdversary toyActTypes) id (fun _ => True) := by
+  intro hsec
+  refine not_negligible_const one_ne_zero
+    ((hsec (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    succProbability_toyActChalBindAdversary
 
 /-! ### 4. `ACT-UNLINK`: balance-leaking attack, overdraft/overflow guards, and stalling -/
 
