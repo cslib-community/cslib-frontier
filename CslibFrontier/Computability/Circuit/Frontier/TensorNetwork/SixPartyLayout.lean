@@ -30,6 +30,21 @@ commutative semiring, with the old exterior arguments still attached to their
 local tables. The existence of the converting local tables and the quantitative
 choice of layout are separate from this identity.
 
+## Main definitions
+
+* `site` assigns each `Party` to a `Site` in one of two layouts. The endpoints
+  `supplySrc` and `supplyTgt` determine the `Incident` wires and their `SourceFields`.
+* `firstGroup` partitions the `Supply` wires. The map `readFields` recovers local
+  inputs from `Shared` strings and the `Private` strings at the party's site.
+* `contract` sums over all assignments. The regrouped sum `absorb` first evaluates
+  each site's private sum.
+
+## Main results
+
+* `internal_iff` characterizes the wires that a layout absorbs. The lemma `internal_at`
+  locates such a wire at the site of either endpoint.
+* `contract_eq_absorb` proves the contraction identity for both layouts.
+
 ## References
 
 * [OpenAI, *Euclidean Geometry in the Asymptotic Spectrum of Tensors*][OpenAI2026EuclideanSpectrum],
@@ -45,11 +60,6 @@ inductive Party
   | a | b | c | d | m | n
   deriving DecidableEq, Fintype
 
-/-- The two demand edges. -/
-inductive Demand
-  | ab | cd
-  deriving DecidableEq, Fintype
-
 /-- The supply wires in the two groups of the six-party motif. -/
 inductive Supply
   | ac | am | cm | dn | bc | bn | cn | dm
@@ -59,16 +69,6 @@ inductive Supply
 inductive Site
   | merged | opposite | remote
   deriving DecidableEq, Fintype
-
-/-- The first endpoint of each original demand, before regrouping. -/
-def demandSrc : Demand → Party
-  | .ab => .a
-  | .cd => .c
-
-/-- The second endpoint of each original demand, before regrouping. -/
-def demandTgt : Demand → Party
-  | .ab => .b
-  | .cd => .d
 
 /-- The first endpoint of each supply wire. -/
 def supplySrc : Supply → Party
@@ -103,27 +103,12 @@ theorem internal_iff (first : Bool) (e : Supply) :
     site first (supplySrc e) = site first (supplyTgt e) ↔ firstGroup e = first := by
   cases first <;> cases e <;> decide
 
-/-- Both demand wires retain named endpoints in both layouts. -/
-theorem demand_crosses (first : Bool) (e : Demand) :
-    site first (demandSrc e) ≠ site first (demandTgt e) := by
-  cases first <;> cases e <;> decide
-
 /-- The incident supply indices of a local map. -/
 abbrev Incident (v : Party) := {e : Supply // supplySrc e = v ∨ supplyTgt e = v}
 
 /-- An assignment to the supply wires incident to `v`. -/
 abbrev SourceFields (width : Supply → ℕ) (v : Party) :=
   (e : Incident v) → BitString (width e.val)
-
-/-- At most one demand wire ends at each party. The two auxiliaries have a zero-width
-exterior argument. -/
-def targetWidth (width : Demand → ℕ) : Party → ℕ
-  | .a | .b => width .ab
-  | .c | .d => width .cd
-  | .m | .n => 0
-
-/-- The demand half-wire arguments at all six parties. -/
-abbrev TargetFields (width : Demand → ℕ) := (v : Party) → BitString (targetWidth width v)
 
 /-- Indices of the supply strings retained between sites. -/
 abbrev Shared (first : Bool) := {e : Supply // firstGroup e ≠ first}
@@ -141,11 +126,11 @@ theorem internal_at {first : Bool} {v : Party} (e : Incident v)
 
 /-- Read the actual incident strings of an old party from the shared strings and the
 private strings of the site to which that party moves. -/
-def readFields (first : Bool) (width : Supply → ℕ) (v : Party)
-    (shared : (e : Shared first) → BitString (width e.val))
-    (privateFields : (e : Private first (site first v)) → BitString (width e.val)) :
+def readFields (first : Bool) (width : Supply → ℕ) (v : Party) {q : Site}
+    (hv : site first v = q) (shared : (e : Shared first) → BitString (width e.val))
+    (privateFields : (e : Private first q) → BitString (width e.val)) :
     SourceFields width v :=
-  fun e => if h : firstGroup e.val = first then privateFields ⟨e.val, h, internal_at e h⟩
+  fun e => if h : firstGroup e.val = first then privateFields ⟨e.val, h, (internal_at e h).trans hv⟩
     else shared ⟨e.val, h⟩
 
 /-- Split a full width-dependent supply assignment into public strings and disjoint
@@ -181,7 +166,7 @@ def absorb {R : Type*} [CommSemiring R] (first : Bool) (width : Supply → ℕ)
   ∑ z : (e : Shared first) → BitString (width e.val),
     ∏ q : Site, ∑ y : (e : Private first q) → BitString (width e.val),
       ∏ v : {v : Party // site first v = q},
-        F v.val (readFields first width v.val z (v.property.symm ▸ y))
+        F v.val (readFields first width v.val v.property z y)
 
 /-- Both concrete layouts give exactly the same contraction as the unabsorbed source.
 All original output arguments stay with the map that reads them. -/
@@ -199,8 +184,6 @@ theorem contract_eq_absorb {R : Type*} [CommSemiring R] (first : Bool) (width : 
   intro y _
   rw [← Fintype.prod_fiberwise (site first)]
   refine Finset.prod_congr rfl fun q _ => Finset.prod_congr rfl fun v _ => ?_
-  rcases v with ⟨v, hv⟩
-  subst q
   congr 1
   funext e
   by_cases h : firstGroup e.val = first
@@ -209,7 +192,7 @@ theorem contract_eq_absorb {R : Type*} [CommSemiring R] (first : Bool) (width : 
         y (site first (supplySrc e.val)) ⟨e.val, h, rfl⟩ = y q ⟨e.val, h, hq⟩ := by
       subst q
       rfl
-    exact move _ (internal_at e h)
+    exact move _ ((internal_at e h).trans v.property)
   · simp only [splitFields, Equiv.coe_fn_symm_mk, readFields, h, dite_false]
 
 end Cslib.Circuits.Frontier.SixPartyLayout
