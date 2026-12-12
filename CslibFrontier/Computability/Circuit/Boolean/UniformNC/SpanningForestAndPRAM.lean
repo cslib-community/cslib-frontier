@@ -2459,22 +2459,8 @@ private theorem card_activeTask {P M T : ℕ} (sched : Fin T → CREWStage P M) 
   simp only [h3, crewActiveWork, Fin.sum_univ_def]
 
 private theorem span_crewPrec_le {P M T : ℕ} (sched : Fin T → CREWStage P M) :
-    span (crewPrec sched) (fun _ => 1) ≤ (T : ℕ∞) := by
-  obtain ⟨c, hc, heq⟩ := exists_chain_sum_eq_span (wellFounded_crewPrec sched) (fun _ => 1)
-  have hsum : (c.map fun _ => (1 : ℕ)).sum = c.length := by simp
-  have hpw : (c.map fun x => x.val.fst).Pairwise (· < ·) := by
-    have htr : c.Pairwise (Relation.TransGen (crewPrec sched)) :=
-      List.isChain_iff_pairwise.mp (hc.imp fun {_ _} h => Relation.TransGen.single h)
-    rw [List.pairwise_map]
-    refine htr.imp fun {x y} hxy => ?_
-    induction hxy with
-    | single h => exact h
-    | tail _ h ih => exact lt_trans ih h
-  have hnd : (c.map fun x => x.val.fst).Nodup := hpw.imp fun h => ne_of_lt h
-  have hlen : c.length ≤ T := by
-    simpa only [List.length_map, Fintype.card_fin] using hnd.length_le_card
-  rw [← heq, hsum]
-  exact_mod_cast hlen
+    span (crewPrec sched) (fun _ => 1) ≤ (T : ℕ∞) :=
+  span_unit_le_of_rank (fun x : ActiveTask sched => x.val.fst) (fun _ _ h => h)
 
 /-- **Brent greedy makespan bound for `CREW` schedules** ([Brent1974], Lemma 2; [CLRS2009],
 Theorem 27.1): any greedy `p`-processor schedule of the active-task DAG of `sched` completes within

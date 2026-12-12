@@ -86,6 +86,16 @@ noncomputable def span (p : J → ℕ) : ℕ∞ :=
   ⨆ (c : List J) (_ : c.IsChain prec), ((c.map p).sum : ℕ∞)
 
 omit [Fintype J] in
+/-- A strictly increasing rank into `Fin t` bounds the span of a unit-time job system. -/
+theorem span_unit_le_of_rank {t : ℕ}
+    (rank : J → Fin t) (increasing : ∀ a b, prec a b → rank a < rank b) :
+    span prec (fun _ => 1) ≤ (t : ℕ∞) := by
+  refine iSup₂_le fun chain hchain => ?_
+  have hr := List.isChain_map_of_isChain rank increasing hchain
+  have hcard := (nodup_of_isChain wellFounded_lt hr).length_le_card
+  exact ENat.natCast_le_natCast.mpr (by simpa using hcard)
+
+omit [Fintype J] in
 private theorem bddAbove_chainSums [Finite J] (hwf : WellFounded prec) (p : J → ℕ) :
     BddAbove {w | ∃ c : List J, c.IsChain prec ∧ (c.map p).sum = w} := by
   have := Fintype.ofFinite J
