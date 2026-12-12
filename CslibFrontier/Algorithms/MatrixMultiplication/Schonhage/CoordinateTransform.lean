@@ -36,7 +36,7 @@ all input entries for every final leaf.
 * `CoordinateTransform.stageSize_le`: every stage has at most `10^L` entries.
 * `CoordinateTransform.lsbStages_spec`, `CoordinateTransform.lsbStages_full`,
   `CoordinateTransform.lsbStages_eq_value`, `CoordinateTransform.lsbStages_natAbs_le`: exact
-  kronecker-product invariant, agreement with `value` at full depth, and `ℓ₁`-norm growth bound.
+  Kronecker-product invariant, agreement with `value` at full depth, and `ℓ₁`-norm growth bound.
 
 ## References
 
@@ -211,11 +211,12 @@ private theorem digit_add_mul_pow_right {b t r : ℕ} (hb : 0 < b) (hr : r < t) 
   have hsplit : d * b ^ t + u = u + (d * b ^ (t - r - 1) * b) * b ^ r := by
     have : b ^ t = b ^ (t - r - 1) * b * b ^ r := by
       rw [← pow_succ, ← pow_add, show t - r - 1 + 1 + r = t by omega]
-    rw [this]; ring
+    rw [this]
+    ring
   rw [hsplit, Nat.add_mul_div_right _ _ (Nat.pow_pos hb), Nat.add_mul_mod_self_right]
 
 /-- Exact Kronecker-product invariant after `t` least-significant-first stages. -/
-theorem lsbStages_spec (inR outR : ℕ) (hin : 0 < inR) (hout : 0 < outR)
+theorem lsbStages_spec (inR outR : ℕ)
     (c : ℕ → ℕ → ℤ) (t : ℕ) (a : ℕ → ℤ) (hi lo : ℕ) (hlo : lo < outR ^ t) :
     lsbStages inR outR c t a (hi * outR ^ t + lo) =
       ∑ u ∈ range (inR ^ t),
@@ -227,6 +228,7 @@ theorem lsbStages_spec (inR outR : ℕ) (hin : 0 < inR) (hout : 0 < outR)
     subst hlo0
     simp [lsbStages]
   | succ t ih =>
+    have hout : 0 < outR := Nat.pos_of_ne_zero fun h => by simp [h] at hlo
     set d' := lo / outR ^ t
     set lo0 := lo % outR ^ t
     have hd'_lt : d' < outR := by
@@ -236,11 +238,13 @@ theorem lsbStages_spec (inR outR : ℕ) (hin : 0 < inR) (hout : 0 < outR)
     have hlo_eq : d' * outR ^ t + lo0 = lo := by
       simpa only [Nat.mul_comm] using Nat.div_add_mod lo (outR ^ t)
     have hdecomp : hi * outR ^ (t + 1) + lo = (hi * outR + d') * outR ^ t + lo0 := by
-      rw [← hlo_eq, pow_succ]; ring
+      rw [← hlo_eq, pow_succ]
+      ring
     rw [lsbStages, hdecomp, lsbStage_at_triple c _ t hi d' lo0 hd'_lt hlo0_lt]
     rw [pow_succ', sum_blocks]
     refine sum_congr rfl fun d hd => ?_
     have hd_lt : d < inR := mem_range.mp hd
+    have hin : 0 < inR := Nat.lt_of_le_of_lt (Nat.zero_le d) hd_lt
     rw [ih (hi * inR + d) lo0 hlo0_lt, mul_sum]
     refine sum_congr rfl fun u hu => ?_
     have hu_lt : u < inR ^ t := mem_range.mp hu
@@ -255,15 +259,14 @@ theorem lsbStages_spec (inR outR : ℕ) (hin : 0 < inR) (hout : 0 < outR)
         show lo / outR ^ t % outR = d' from Nat.mod_eq_of_lt hd'_lt]
 
 /-- Full-depth (`t = L`) evaluation of `lsbStages`. -/
-theorem lsbStages_full (inR outR : ℕ) (hin : 0 < inR) (hout : 0 < outR)
+theorem lsbStages_full (inR outR : ℕ)
     (c : ℕ → ℕ → ℤ) (L : ℕ) (a : ℕ → ℤ) (idx : ℕ) (hidx : idx < outR ^ L) :
     lsbStages inR outR c L a idx =
       ∑ u ∈ range (inR ^ L),
         (∏ r : Fin L, c (idx / outR ^ r.val % outR) (u / inR ^ r.val % inR)) * a u := by
-  simpa only [Nat.zero_mul, Nat.zero_add] using lsbStages_spec inR outR hin hout c L a 0 idx hidx
+  simpa only [Nat.zero_mul, Nat.zero_add] using lsbStages_spec inR outR c L a 0 idx hidx
 
-/-- The recursive prefix product `weight` equals the explicit digit-indexed product. -/
-theorem weight_eq_prod (c : ℕ → ℕ → ℤ) (j p v : ℕ) :
+private theorem weight_eq_prod (c : ℕ → ℕ → ℤ) (j p v : ℕ) :
     weight c j p v = ∏ r : Fin j, c (p / 10 ^ r.val % 10) (v / 7 ^ r.val % 7) := by
   induction j generalizing p v with
   | zero => simp [weight]
@@ -279,12 +282,12 @@ most-significant-first `CoordinateTransform.value`. -/
 theorem lsbStages_eq_value (c : ℕ → ℕ → ℤ) (L : ℕ) (a : ℕ → ℤ) (idx : ℕ)
     (hidx : idx < 10 ^ L) :
     lsbStages 7 10 c L a idx = value c L 0 a idx 0 := by
-  rw [lsbStages_full 7 10 (by decide) (by decide) c L a idx hidx, value]
+  rw [lsbStages_full 7 10 c L a idx hidx, value]
   refine sum_congr rfl fun u _ => ?_
   simp only [pow_zero, mul_one, add_zero, weight_eq_prod]
 
 /-- Row-`ℓ₁` magnitude growth bound across `t` stages of `lsbStages`. -/
-theorem lsbStages_natAbs_le (inR outR : ℕ) (hout : 0 < outR) (c : ℕ → ℕ → ℤ) (R1 : ℕ)
+theorem lsbStages_natAbs_le (inR outR : ℕ) (c : ℕ → ℕ → ℤ) (R1 : ℕ)
     (hR1 : ∀ d' < outR, ∑ d ∈ range inR, (c d' d).natAbs ≤ R1)
     (L t : ℕ) (a : ℕ → ℤ) (B : ℕ) (ha : ∀ i < inR ^ L, (a i).natAbs ≤ B)
     (ht : t ≤ L) (idx : ℕ) (hidx : idx < inR ^ (L - t) * outR ^ t) :
@@ -294,6 +297,7 @@ theorem lsbStages_natAbs_le (inR outR : ℕ) (hout : 0 < outR) (c : ℕ → ℕ 
     simp only [Nat.sub_zero, pow_zero, mul_one] at hidx
     simpa only [lsbStages, pow_zero, one_mul] using ha idx hidx
   | succ t ih =>
+    have hout : 0 < outR := Nat.pos_of_ne_zero fun h => by simp [h] at hidx
     rw [lsbStages, lsbStage]
     have hpow : 0 < outR ^ t := Nat.pow_pos hout
     have hq : idx / outR ^ t < inR ^ (L - (t + 1)) * outR := by
