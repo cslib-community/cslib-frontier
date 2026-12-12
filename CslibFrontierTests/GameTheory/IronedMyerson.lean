@@ -1315,8 +1315,9 @@ example :
     rw [DiscretePrior.ironedVirtualBid]
     exact ite_eq_left htop12
 
-/-- Opponent empirical support and uniform probabilities of `![10, 1, 2, 10]` for bidder `0`. -/
-theorem empiricalPrior_ex13_4_support
+/-- Opponent empirical support, uniform probabilities, and raw virtual valuations `![-1, -6, 10]`
+of `![10, 1, 2, 10]` for bidder `0`. -/
+private theorem empiricalPrior_ex13_4_data
     (hne : (Finset.univ.erase (0 : Fin 4)).Nonempty)
     (hb : ∀ j ∈ Finset.univ.erase (0 : Fin 4), 0 ≤ ![(10 : ℝ), 1, 2, 10] j) :
     let b : Fin 4 → ℝ := ![(10 : ℝ), 1, 2, 10]
@@ -1324,11 +1325,14 @@ theorem empiricalPrior_ex13_4_support
     ∃ hcard : ((Finset.univ.erase (0 : Fin 4)).image b).card - 1 + 1 = 3,
       let e : Fin 3 ≃o Fin (((Finset.univ.erase (0 : Fin 4)).image b).card - 1 + 1) :=
         Fin.castOrderIso hcard.symm
-      D.val ∘ e = ![1, 2, 10] ∧ D.prob ∘ e = ![1 / 3, 1 / 3, 1 / 3] := by
+      D.val ∘ e = ![1, 2, 10] ∧
+        D.prob ∘ e = ![1 / 3, 1 / 3, 1 / 3] ∧
+        D.virtualValue ∘ e = ![-1, -6, 10] := by
   let b : Fin 4 → ℝ := ![(10 : ℝ), 1, 2, 10]
   have herase : Finset.univ.erase (0 : Fin 4) = {1, 2, 3} := by decide
   have himg : (Finset.univ.erase (0 : Fin 4)).image b = ({1, 2, 10} : Finset ℝ) := by
-    rw [herase, Finset.image_insert, Finset.image_insert, Finset.image_singleton]; rfl
+    rw [herase, Finset.image_insert, Finset.image_insert, Finset.image_singleton]
+    rfl
   have hS3 : ((Finset.univ.erase (0 : Fin 4)).image b).card = 3 := by
     rw [himg, Finset.card_insert_of_notMem (by norm_num),
       Finset.card_insert_of_notMem (by norm_num), Finset.card_singleton]
@@ -1338,71 +1342,61 @@ theorem empiricalPrior_ex13_4_support
     Fin.castOrderIso (by rw [hS3])
   have hmem : ∀ r : Fin 3, D.val (e r) = 1 ∨ D.val (e r) = 2 ∨ D.val (e r) = 10 := fun r => by
     have h1 : D.val (e r) ∈ (Finset.univ.erase (0 : Fin 4)).image b := by
-      rw [empiricalDiscretePrior_val]; exact Finset.orderEmbOfFin_mem _ _ _
+      rw [empiricalDiscretePrior_val]
+      exact Finset.orderEmbOfFin_mem _ _ _
     simpa [himg] using h1
   have h01 := D.strictMono (e.strictMono (by decide : (0 : Fin 3) < 1))
   have h12 := D.strictMono (e.strictMono (by decide : (1 : Fin 3) < 2))
   have hval : D.val ∘ e = ![1, 2, 10] := by
     rcases hmem 0 with h0 | h0 | h0 <;> rcases hmem 1 with h1 | h1 | h1 <;>
       rcases hmem 2 with h2 | h2 | h2 <;> try linarith
-    ext r; fin_cases r
+    ext r
+    fin_cases r
     all_goals simp [h0, h1, h2]
   have hv : ∀ k : Fin 3, D.val (e k) = ![1, 2, 10] k := fun k => congrFun hval k
-  refine ⟨hval, ?_⟩
-  have hcard_e : (Finset.univ.erase (0 : Fin 4)).card = 3 := by decide
-  have hflt : ∀ r : Fin 3,
-      ((Finset.univ.erase (0 : Fin 4)).filter fun j => b j = D.val (e r)).card = 1 := fun r => by
-    have hset : ((Finset.univ.erase (0 : Fin 4)).filter fun j => b j = D.val (e r)) =
-        {⟨r.val + 1, by omega⟩} := by
-      ext j; fin_cases r <;> fin_cases j <;> norm_num [b, hv 0, hv 1, hv 2]
-    rw [hset, Finset.card_singleton]
-  ext r; change D.prob (e r) = _
-  rw [empiricalDiscretePrior_prob, hcard_e, hflt r]
-  fin_cases r <;> norm_num
-
-/-- Raw discrete virtual valuations `![-1, -6, 10]` of bidder `0`'s opponent empirical prior
-on `![10, 1, 2, 10]`. -/
-theorem empiricalPrior_ex13_4_virtualValue
-    (hne : (Finset.univ.erase (0 : Fin 4)).Nonempty)
-    (hb : ∀ j ∈ Finset.univ.erase (0 : Fin 4), 0 ≤ ![(10 : ℝ), 1, 2, 10] j)
-    (hcard : ((Finset.univ.erase (0 : Fin 4)).image ![(10 : ℝ), 1, 2, 10]).card - 1 + 1 = 3)
-    (hval : (empiricalDiscretePrior ![(10 : ℝ), 1, 2, 10] 0 hne hb).val ∘
-      Fin.castOrderIso hcard.symm = ![1, 2, 10])
-    (hprob : (empiricalDiscretePrior ![(10 : ℝ), 1, 2, 10] 0 hne hb).prob ∘
-      Fin.castOrderIso hcard.symm = ![1 / 3, 1 / 3, 1 / 3]) :
-    (empiricalDiscretePrior ![(10 : ℝ), 1, 2, 10] 0 hne hb).virtualValue ∘
-      Fin.castOrderIso hcard.symm = ![-1, -6, 10] := by
-  let D := empiricalDiscretePrior ![(10 : ℝ), 1, 2, 10] 0 hne hb
-  let e : Fin 3 ≃o Fin _ := Fin.castOrderIso hcard.symm
-  have hv : ∀ k : Fin 3, D.val (e k) = ![1, 2, 10] k := fun k => congrFun hval k
+  have hprob : D.prob ∘ e = ![1 / 3, 1 / 3, 1 / 3] := by
+    have hcard_e : (Finset.univ.erase (0 : Fin 4)).card = 3 := by decide
+    have hflt : ∀ r : Fin 3,
+        ((Finset.univ.erase (0 : Fin 4)).filter fun j => b j = D.val (e r)).card = 1 :=
+      fun r => by
+        have hset : ((Finset.univ.erase (0 : Fin 4)).filter fun j => b j = D.val (e r)) =
+            {⟨r.val + 1, by omega⟩} := by
+          ext j
+          fin_cases r <;> fin_cases j <;> norm_num [b, hv 0, hv 1, hv 2]
+        rw [hset, Finset.card_singleton]
+    ext r
+    change D.prob (e r) = _
+    rw [empiricalDiscretePrior_prob, hcard_e, hflt r]
+    fin_cases r <;> norm_num
   have hp : ∀ k : Fin 3, D.prob (e k) = 1 / 3 := fun k => by
     have hk := congrFun hprob k
     fin_cases k
-    all_goals simpa [D, e] using hk
-  let e' : Fin 2 ≃o Fin (((Finset.univ.erase (0 : Fin 4)).image ![(10 : ℝ), 1, 2, 10]).card - 1) :=
-    Fin.castOrderIso (by omega)
-  have he0 : (e' 0).castSucc = e 0 := by ext; rfl
-  have he0s : (e' 0).succ = e 1 := by ext; rfl
-  have he1 : (e' 1).castSucc = e 1 := by ext; rfl
-  have he1s : (e' 1).succ = e 2 := by ext; rfl
-  have he2 : Fin.last _ = e 2 := by
+    all_goals simpa using hk
+  let i₀ : Fin (((Finset.univ.erase (0 : Fin 4)).image b).card - 1) := ⟨0, by omega⟩
+  let i₁ : Fin (((Finset.univ.erase (0 : Fin 4)).image b).card - 1) := ⟨1, by omega⟩
+  have hi₁_succ : i₁.succ = e 2 := by
     ext
-    simp only [e, Fin.val_last, Fin.castOrderIso_apply, Fin.val_cast]
-    omega
+    simp [e, i₁]
+  have he2_last : e 2 = Fin.last _ := by
+    ext
+    simp [e, hS3]
+  refine ⟨hval, hprob, ?_⟩
   ext r
   fin_cases r
   · change D.virtualValue (e 0) = -1
-    rw [← he0, DiscretePrior.virtualValue_castSucc, he0, he0s, Finset.sum_filter,
-      ← e.toEquiv.sum_comp]
+    rw [show e 0 = i₀.castSucc from rfl, DiscretePrior.virtualValue_castSucc,
+      show i₀.succ = e 1 from rfl, show i₀.castSucc = e 0 from rfl,
+      Finset.sum_filter, ← e.toEquiv.sum_comp]
     simp only [Fin.sum_univ_three]
     norm_num [hv 0, hv 1, hp 0, hp 1, hp 2]
   · change D.virtualValue (e 1) = -6
-    rw [← he1, DiscretePrior.virtualValue_castSucc, he1, he1s, Finset.sum_filter,
-      ← e.toEquiv.sum_comp]
+    rw [show e 1 = i₁.castSucc from rfl, DiscretePrior.virtualValue_castSucc,
+      hi₁_succ, show i₁.castSucc = e 1 from rfl,
+      Finset.sum_filter, ← e.toEquiv.sum_comp]
     simp only [Fin.sum_univ_three]
     norm_num [hv 1, hv 2, hp 0, hp 1, hp 2]
   · change D.virtualValue (e 2) = 10
-    rw [← he2, DiscretePrior.virtualValue_last, he2]
+    rw [he2_last, DiscretePrior.virtualValue_last, ← he2_last]
     exact hv 2
 
 /-- **Irregular `n = 4` empirical prior `F_{b₋₀}` evaluation (`![10, 1, 2, 10]`)**: evaluates
@@ -1423,8 +1417,7 @@ example :
   have hne : (Finset.univ.erase (0 : Fin 4)).Nonempty := ⟨1, by decide⟩
   have hb : ∀ j ∈ Finset.univ.erase (0 : Fin 4), 0 ≤ b j :=
     fun j _ => by fin_cases j <;> norm_num [b]
-  obtain ⟨hcard, hval, hprob⟩ := empiricalPrior_ex13_4_support hne hb
-  have hvv := empiricalPrior_ex13_4_virtualValue hne hb hcard hval hprob
+  obtain ⟨hcard, hval, hprob, hvv⟩ := empiricalPrior_ex13_4_data hne hb
   refine ⟨hne, hb, hcard, hval, hprob, hvv, ?_⟩
   let D := empiricalDiscretePrior b 0 hne hb
   let e : Fin 3 ≃o Fin _ := Fin.castOrderIso hcard.symm
@@ -1436,7 +1429,8 @@ example :
   have his : IsDiscreteIronedVirtualValue D (![-7 / 2, -7 / 2, 10] ∘ e.symm) := by
     have hsum_e : ∀ (f : Fin _ → ℝ) (k : Fin _),
         (∑ j with k ≤ j, f j) = ∑ r : Fin 3, if e.symm k ≤ r then f (e r) else 0 := by
-      intro f k; rw [Finset.sum_filter, ← e.toEquiv.sum_comp]
+      intro f k
+      rw [Finset.sum_filter, ← e.toEquiv.sum_comp]
       exact Finset.sum_congr rfl fun r _ => by simp [OrderIso.symm_apply_le]
     have hmono : Monotone (![-7 / 2, -7 / 2, 10] : Fin 3 → ℝ) := fun a c hac => by
       fin_cases a <;> fin_cases c <;> (try exact absurd hac (by decide)) <;> norm_num
@@ -1454,19 +1448,41 @@ example :
       rcases i with ⟨_ | _ | n, hi⟩
       · rfl
       · exfalso
-        have hsi : e.symm (Fin.succ ⟨1, hi⟩) = 2 := by ext; rfl
+        have hsi : e.symm (Fin.succ ⟨1, hi⟩) = 2 := by
+          ext
+          rfl
         simp only [Function.comp_apply, e.symm_apply_apply, hsi, Fin.sum_univ_three] at hlt
         norm_num [hp 0, hp 1, hp 2, hv_arr 2] at hlt
-      · exact absurd hi (by dsimp only [b]; omega)
+      · exfalso
+        dsimp only [b] at hi
+        omega
   exact funext fun r => by simpa [D, e] using congrFun his.eq_ironedVirtualValue.symm (e r)
 
-/-- **Top-point invariance check on `![10, 1, 2, 10]`**: `empiricalSingleItemAlloc` and
-`empiricalSingleItemMechanism.payment` match Vickrey tie-breaking (`0` wins at `10`, `3` loses). -/
+/-- **Top-point invariance check on `![10, 1, 2, 10]`**: verifies `F_{b₋₀}` top-point invariance
+at bid `10` (`ironedVirtualBid 10 = 10`, `ironedVirtualBid 5 < 10`), `empiricalSingleItemAlloc`,
+and `empiricalSingleItemMechanism.payment` on the tied top bid `10`. -/
 example :
-    empiricalSingleItemAlloc ![(10 : ℝ), 1, 2, 10] 0 = 1 ∧
+    ∃ (hne : (Finset.univ.erase (0 : Fin 4)).Nonempty)
+      (hb : ∀ j ∈ Finset.univ.erase (0 : Fin 4), 0 ≤ ![(10 : ℝ), 1, 2, 10] j),
+      (empiricalDiscretePrior ![(10 : ℝ), 1, 2, 10] 0 hne hb).ironedVirtualBid 10 = 10 ∧
+      (empiricalDiscretePrior ![(10 : ℝ), 1, 2, 10] 0 hne hb).ironedVirtualBid 5 < 10 ∧
+      empiricalSingleItemAlloc ![(10 : ℝ), 1, 2, 10] 0 = 1 ∧
       empiricalSingleItemAlloc ![(10 : ℝ), 1, 2, 10] 3 = 0 ∧
       empiricalSingleItemMechanism.payment ![(10 : ℝ), 1, 2, 10] 0 = 10 := by
   let b : Fin 4 → ℝ := ![(10 : ℝ), 1, 2, 10]
+  have hne : (Finset.univ.erase (0 : Fin 4)).Nonempty := ⟨1, by decide⟩
+  have hb : ∀ j ∈ Finset.univ.erase (0 : Fin 4), 0 ≤ b j :=
+    fun j _ => by fin_cases j <;> norm_num [b]
+  obtain ⟨hcard, hval, _⟩ := empiricalPrior_ex13_4_data hne hb
+  let D := empiricalDiscretePrior b 0 hne hb
+  let e : Fin 3 ≃o Fin _ := Fin.castOrderIso hcard.symm
+  have he2_last : Fin.last _ = e 2 := by
+    ext
+    simp only [e, Fin.val_last, Fin.castOrderIso_apply, Fin.val_cast]
+    omega
+  have hv2 : D.val (Fin.last _) = 10 := by
+    rw [he2_last]
+    exact congrFun hval 2
   have hb0 : (0 : Fin 4 → ℝ) ≤ b := fun i => by fin_cases i <;> norm_num [b]
   have halloc := empiricalSingleItemMechanism_allocation hb0
   have hpay := empiricalSingleItemMechanism_payment hb0
@@ -1483,10 +1499,23 @@ example :
     refine le_antisymm (highestOtherBid_le_iff.2 ⟨by norm_num, fun j _ => by
       fin_cases j <;> norm_num [b]⟩) ?_
     simpa [b] using le_highestOtherBid (b := b) (i := 0) (j := 3) (by decide)
-  exact ⟨by simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
-      Vickrey.allocation, hw0] using congrFun halloc 0,
-    by simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
-      Vickrey.allocation, hnw3] using congrFun halloc 3,
-    by simpa [Vickrey.mechanism, Vickrey.allocation, hw0, hhigh0] using congrFun hpay 0⟩
+  refine ⟨hne, hb, ?_, ?_, ?_, ?_, ?_⟩
+  · change D.ironedVirtualBid 10 = 10
+    conv_lhs =>
+      arg 2
+      rw [← hv2]
+    rw [D.ironedVirtualBid_val,
+      D.isDiscreteIronedVirtualValue_ironedVirtualValue.last_eq_and_lt.1, hv2]
+  · change D.ironedVirtualBid 5 < 10
+    conv_rhs =>
+      rw [← hv2]
+    refine D.ironedVirtualBid_lt_last_of_lt (z := 5) ?_
+    rw [hv2]
+    norm_num
+  · simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
+      Vickrey.allocation, hw0] using congrFun halloc 0
+  · simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
+      Vickrey.allocation, hnw3] using congrFun halloc 3
+  · simpa [Vickrey.mechanism, Vickrey.allocation, hw0, hhigh0] using congrFun hpay 0
 
 end CslibFrontierTests.GameTheory.IronedMyerson
