@@ -13,7 +13,6 @@ public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.Log
 
 /-!
 # Greedy covers in terms of the size of the sumset
@@ -28,7 +27,8 @@ number of distinct sums in the power.
 The estimate in terms of the pair sumset and the variable distinguished part
 are original claims. The ambient-dimension cover is due to Ellenberg.
 
-For a tricolored sum-free family over two prime fields, the two linear maps
+The original result `mixed_pow_le` treats a tricolored sum-free family over two
+prime fields. The two linear maps
 must also avoid collisions between sums agreeing in one coordinate. The sum of
 the products of the row and column sizes over marked cells is at most the square
 of the sumset size. Grouping cells by scale therefore allows the two maps to be
@@ -377,8 +377,10 @@ private theorem mixed_bound {J : Type*} [Fintype J] [Finite ι] [Finite κ]
 
 -- Tensor powers remove a polynomial loss. Taking t = (v+1)sd makes a
 -- strict gap grow at least as fast as (2^s)^d relative to v^t.
-private theorem remove_loss {u v C d : ℕ} (hd : 0 < d)
+private theorem remove_loss {u v C d : ℕ}
     (h : ∀ t : ℕ, u ^ t ≤ (C * (t + 1)) ^ d * v ^ t) : u ≤ v := by
+  by_cases hd : d = 0
+  · simpa [hd] using h 1
   by_contra! hu
   by_cases hv : v = 0
   · have := h 1
@@ -407,7 +409,7 @@ private theorem remove_loss {u v C d : ℕ} (hd : 0 < d)
   rw [← pow_mul u] at H
   replace H := H.trans (h _)
   rw [mul_pow, ← pow_mul v, pow_mul 2] at H
-  exact (Nat.pow_lt_pow_left hs hd.ne').not_ge (Nat.le_of_mul_le_mul_right H
+  exact (Nat.pow_lt_pow_left hs hd).not_ge (Nat.le_of_mul_le_mul_right H
     (Nat.pow_pos (Nat.pos_of_ne_zero hv)))
 
 -- Multiply the two slice-rank bounds with the complementary weights.
@@ -439,24 +441,40 @@ private theorem eliminate_volume {n P Q X Y A B M r d : ℕ}
       rw [mul_pow B, mul_pow A, pow_mul, mul_assoc]
       exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hb (by omega)))
 
+-- One coordinate per nonzero test suffices, even for an infinite coordinate type.
+private theorem test_coords {I J A : Type*} [Finite J] [Zero A] (f : J → I → A) :
+    ∃ S : Finset I, ∀ j, (∀ i : S, f j i = 0) → f j = 0 := by
+  classical
+  let _ := Fintype.ofFinite J
+  have h (j : {j // f j ≠ 0}) : ∃ i, f j.val i ≠ 0 := by
+    by_contra! he
+    exact j.property (funext he)
+  choose g hg using h
+  refine ⟨univ.image g, fun j hj => ?_⟩
+  by_contra he
+  exact hg ⟨j, he⟩ (hj ⟨_, mem_image_of_mem g (mem_univ ⟨j, he⟩)⟩)
+
 omit [Fintype ι] [Fintype κ] in
-/-- Transfer any pair of rational monomial-count savings to a power saving in
+/-- Original result. Transfer any pair of rational monomial-count savings to a power saving in
 the size of the pair sumset. There is no multiplicative constant or dependence on
 the ambient dimensions. For instance, over binary and ternary vector spaces the
-weights 3/4 and 5/6 certify `a = b = 12` and `d = 1`, giving `m ^ 51 ≤ #W ^ 50`. -/
-public theorem mixed_pow_le {J : Type*} [Fintype J] [Finite ι] [Finite κ]
+weights 1/2 and 3/5 certify `a = b = 12` and `d = 1`, giving `m ^ 51 ≤ #W ^ 50`. -/
+public theorem mixed_pow_le {J : Type*} [Fintype J]
     (x y z : J → (ι → ZMod p) × (κ → ZMod q))
     (W : Finset ((ι → ZMod p) × (κ → ZMod q))) (hW : ∀ i j, x i + y j ∈ W)
     (hd : ∀ i j u, x i + y j + z u = 0 ↔ i = j ∧ j = u)
-    {a b d : ℕ} (hd' : 0 < d)
+    {a b d : ℕ}
     (hp : ∀ k, lowDegMonomialCount p k ^ (a + d) ≤ (p ^ k) ^ a)
     (hq : ∀ l, lowDegMonomialCount q l ^ (b + d) ≤ (q ^ l) ^ b) :
     Fintype.card J ^ (2 * (a + b + d) + d) ≤ #W ^ (2 * (a + b + d)) := by
   classical
+  let test (j : J × J × J) := x j.1 + y j.2.1 + z j.2.2
+  obtain ⟨S, hs⟩ := test_coords (fun j => (test j).1)
+  obtain ⟨T, ht⟩ := test_coords (fun j => (test j).2)
   let B := 256 * p * q
-  refine remove_loss (C := 12 * (#W + 1) * B) (d := a + b + d + d) (by omega) fun t => ?_
+  refine remove_loss (C := 12 * (#W + 1) * B) (d := a + b + d + d) fun t => ?_
   let lift (f : Fin t → (ι → ZMod p) × (κ → ZMod q)) :=
-    (fun i : Fin t × ι => (f i.1).1 i.2, fun i : Fin t × κ => (f i.1).2 i.2)
+    (fun i : Fin t × S => (f i.1).1 i.2, fun i : Fin t × T => (f i.1).2 i.2)
   let V := univ.image (fun g : Fin t → W => lift (fun i => (g i).val))
   have hv : #V ≤ #W ^ t := card_image_le.trans (by simp)
   obtain ⟨k, l, hsize, hn⟩ := mixed_bound (fun u : Fin t → J => lift (x ∘ u))
@@ -466,8 +484,8 @@ public theorem mixed_pow_le {J : Type*} [Fintype J] [Finite ι] [Finite κ]
       constructor
       · intro he
         have e (i : Fin t) := (hd (u i) (v i) (w i)).mp (Prod.ext
-          (funext fun j => congrFun (congrArg Prod.fst he) (i, j))
-          (funext fun j => congrFun (congrArg Prod.snd he) (i, j)))
+          (hs (u i, v i, w i) fun j => congrFun (congrArg Prod.fst he) (i, j))
+          (ht (u i, v i, w i) fun j => congrFun (congrArg Prod.snd he) (i, j)))
         exact ⟨funext fun i => (e i).1, funext fun i => (e i).2⟩
       · rintro ⟨rfl, rfl⟩
         have e (i : Fin t) := (hd (u i) (u i) (u i)).mpr ⟨rfl, rfl⟩
