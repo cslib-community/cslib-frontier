@@ -121,7 +121,7 @@ theorem greedy_prime_tests_iff_zero (U : Finset X) (P : X → ℤ) (ps : List �
     (hp : ∀ p ∈ ps.toFinset, Nat.Prime p)
     (hB : ∀ x ∈ U, Nat.log 2 (P x).natAbs ≤ b)
     (hsize : U.card * b.descFactorial k < ps.toFinset.card.descFactorial k) :
-    let pass := fun x => ps.toFinset.filter fun p => (p : ℤ) ∣ P x
+    let pass := fun x => ps.toFinset.filter fun (p : ℕ) => (p : ℤ) ∣ P x
     let J := submodularGreedy (fun S => OrderDual.toDual #(survivors U pass S)) ps k
     ∀ x ∈ U, (∀ p ∈ J, (p : ℤ) ∣ P x) ↔ P x = 0 := by
   classical
