@@ -512,10 +512,7 @@ inputs. -/
 private theorem exists_abstract_hardCore_or_strictMajority {n T : ℕ}
     (f : BooleanFunction n) (Adm : BooleanFunction n → Prop) {δ ε : ℝ}
     (hδ : 0 < δ) (hε : 0 < ε) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T) :
-    (∃ M : BitString n → ℝ,
-      (∀ x, M x ∈ Set.Icc (0 : ℝ) 1) ∧
-      δ * 2 ^ n ≤ ∑ x, M x ∧
-      ∀ g, Adm g → ∑ x with g x = f x, M x ≤ (1 / 2 + ε) * ∑ x, M x) ∨
+    (∃ M, IsHardCoreMeasureFor f Adm δ ε M) ∨
     (∃ (j : ℕ) (gs : Fin j → BooleanFunction n),
       j < T ∧ (∀ l, Adm (gs l)) ∧
       (#{x | strictMajority j (fun l => gs l x) ≠ f x} : ℝ) < δ * 2 ^ n) := by
@@ -560,33 +557,10 @@ private theorem exists_strictMajority_singleBlock_err_lt {n₀ t T : ℕ}
     ∃ (i : Fin t) (fill : Fin t → BitString n₀) (b : Bool),
       h = fun y => C₃ (BitString.blocksEquiv.symm (Function.update fill i y)) ^^ b
   rcases exists_abstract_hardCore_or_strictMajority g₀ Adm hδ hε hT with
-    ⟨M, hM_Icc, hM_dense, hM_hard⟩ | ⟨j, gs, hjT, hgsAdm, hfew⟩
+    ⟨_, hM⟩ | ⟨j, gs, hjT, hgsAdm, hfew⟩
   · exfalso
-    let G : (Fin t → BitString n₀) → Bool := fun v => C₃ (BitString.blocksEquiv.symm v)
-    have hcard : #{x | C₃ x = xorPower g₀ t x} = #{v | G v = ∑ i, g₀ (v i)} :=
-      card_equiv BitString.blocksEquiv fun x => by
-        simp only [mem_filter, mem_univ, true_and, G, Equiv.symm_apply_apply, xorPower_apply]; rfl
-    have hbound := card_eq_sum_le g₀ hM_Icc t G fun i v b =>
-      hM_hard _ ⟨i, v, b, rfl⟩
-    rw [← hcard, BitString.card] at hbound
-    push_cast at hbound
-    have hM_le : ∑ y : BitString n₀, M y ≤ 2 ^ n₀ := by
-      calc ∑ y, M y ≤ ∑ _y : BitString n₀, (1 : ℝ) := sum_le_sum fun y _ => (hM_Icc y).2
-        _ = 2 ^ n₀ := by simp
-    have hpow : ((2 : ℝ) ^ n₀ - ∑ y, M y) ^ t ≤ ((1 - δ) * 2 ^ n₀) ^ t :=
-      pow_le_pow_left₀ (sub_nonneg.2 hM_le) (by linarith) t
-    have h2eq : (2 : ℝ) ^ (t * n₀) = ((2 : ℝ) ^ n₀) ^ t := by rw [mul_comm, pow_mul]
-    have hle : (#{x | C₃ x = xorPower g₀ t x} : ℝ) ≤
-        (1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ t) * 2 ^ (t * n₀) := by
-      rw [h2eq]
-      calc (#{x | C₃ x = xorPower g₀ t x} : ℝ)
-          ≤ (1 / 2 + ε) * ((2 : ℝ) ^ n₀) ^ t +
-              (1 / 2 - ε) * ((2 : ℝ) ^ n₀ - ∑ y, M y) ^ t := hbound
-        _ ≤ (1 / 2 + ε) * ((2 : ℝ) ^ n₀) ^ t +
-              (1 / 2 - ε) * ((1 - δ) * 2 ^ n₀) ^ t := by
-            linarith [mul_le_mul_of_nonneg_left hpow (by linarith : (0 : ℝ) ≤ 1 / 2 - ε)]
-        _ = (1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ t) * ((2 : ℝ) ^ n₀) ^ t := by
-            rw [mul_pow]; ring
+    have hle := hM.card_eq_xorPower_div_le hε' t fun i v b => ⟨i, v, b, rfl⟩
+    rw [div_le_iff₀ (by positivity)] at hle
     linarith
   · choose idx fill flip hgs_eq using hgsAdm
     refine ⟨j, idx, fill, flip, hjT, ?_⟩
