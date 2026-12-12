@@ -186,7 +186,9 @@ theorem non_css_31_clifford_encoder_witness :
   have hdim_stab : Module.finrank (ZMod 2) C.stab = 2 := by
     change Module.finrank (ZMod 2) (Submodule.span (ZMod 2) {g₀, g₁}) = 2
     rw [← hrange, finrank_span_eq_card hli, Fintype.card_fin]
-  have hk : C.logicalDim = 1 := by rw [StabilizerCode.logicalDim, hdim_stab]; norm_num
+  have hk : C.logicalDim = 1 := by
+    change 3 - Module.finrank (ZMod 2) C.stab = 1
+    rw [hdim_stab]
   obtain ⟨E⟩ := exists_stabilizerCode_cliffordEncoder C
   have hnotS (i : Fin C.logicalDim) : E.logicalX i ∉ C.stab := fun hmem => by
     have hz : pauliSymp (E.logicalX i) (E.logicalZ i) = 0 := (E.logicalZ_mem_centralizer i) _ hmem
@@ -197,6 +199,7 @@ theorem non_css_31_clifford_encoder_witness :
         (isotropic_finrank_le C.stab C.isotropic)⟩ 1) *ᵥ (ket (fun _ : Fin 3 => false)).ofLp =
         (ket (fun _ : Fin 3 => false)).ofLp := fun j => by
     let j' : Fin 3 := ⟨j.val, Nat.lt_of_lt_of_le j.isLt (isotropic_finrank_le C.stab C.isotropic)⟩
+    change hermPauliOp (0, Pi.single j' 1) *ᵥ (ket (fun _ : Fin 3 => false)).ofLp = _
     rw [← bitEquiv_symm_true, ← toZModSpace_single j' true, hermPauliOp_of_Z]
     ext y
     rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single (fun _ => false)
@@ -316,7 +319,8 @@ theorem clifford_transitive_bell_witness :
       rw [ite_eq_left hadd]
     have hRHS : ((signVal (L_bell.sign.bit ⟨p, hp⟩) : ℂ) •
         pureState (ket (fun _ : Fin 2 => false))) (fun _ => true) (fun _ => false) = 0 := by
-      simp only [Matrix.smul_apply, pureState_apply, ket_apply, smul_eq_mul, star_one, mul_one]
+      simp only [Matrix.smul_apply, pureState_apply, ket_apply, ↓reduceIte, smul_eq_mul, star_one,
+        mul_one]
       have hne_ft : ¬ ((fun _ : Fin 2 => true) = fun _ : Fin 2 => false) := by decide
       rw [ite_eq_right hne_ft, mul_zero]
     rw [hLHS, hRHS] at hent

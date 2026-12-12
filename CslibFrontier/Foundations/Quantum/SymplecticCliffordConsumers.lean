@@ -93,8 +93,9 @@ private lemma hermPauliOp_eq_smul_iff_pub {n : ℕ} {p q : PauliVec n} {c : ℂ}
   have hne : p + q ≠ 0 := fun h0 => hpq <| by
     have := congrArg (· + q) h0
     rwa [add_assoc, pauliVec_add_self, add_zero, zero_add] at this
-  have hmul := congrArg (fun M => M * hermPauliOp q) h
-  simp only [hermPauliOp_mul, Matrix.smul_mul, hermPauliOp_mul_self] at hmul
+  have hmul : pauliMulPhase p q • hermPauliOp (p + q) =
+      c • (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) := by
+    rw [← hermPauliOp_mul, h, Matrix.smul_mul, hermPauliOp_mul_self]
   have htr := congrArg Matrix.trace hmul
   rw [Matrix.trace_smul, trace_hermPauliOp, ite_eq_right hne, smul_zero, Matrix.trace_smul,
     Matrix.trace_one, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
@@ -125,8 +126,7 @@ theorem isCliffordUnitary_mul {n : ℕ} {U V : unitaryGroup (Fin n → Bool) ℂ
   rw [hconj, h1, Matrix.mul_smul, Matrix.smul_mul, h2, smul_smul]
   congr 1
   cases s₁ <;> cases s₂ <;>
-    simp only [Bool.xor_false, Bool.xor_true, Bool.false_xor, Bool.true_xor, Bool.false_eq_true,
-      ↓reduceIte] <;> norm_num
+    simp only [Bool.xor_false, Bool.xor_true, Bool.false_eq_true, ↓reduceIte] <;> norm_num
 
 private lemma isCliffordUnitary_conj_inj {n : ℕ} {U : unitaryGroup (Fin n → Bool) ℂ}
     (f : PauliVec n → PauliVec n) (s : PauliVec n → Bool)
@@ -178,10 +178,16 @@ theorem isCliffordUnitary_star {n : ℕ} {U : unitaryGroup (Fin n → Bool) ℂ}
   rw [smul_smul, hsq, one_smul] at hmul2
   exact hmul2.symm
 
+/-- Every Hermitian Pauli operator `hermPauliOp p` belongs to the unitary group. -/
+theorem hermPauliOp_mem_unitaryGroup {n : ℕ} (p : PauliVec n) :
+    hermPauliOp p ∈ unitaryGroup (Fin n → Bool) ℂ :=
+  Matrix.mem_unitaryGroup_iff.mpr (by
+    rw [Matrix.star_eq_conjTranspose, (hermPauliOp_isHermitian p).eq, hermPauliOp_mul_self])
+
 /-- A Hermitian Pauli operator `hermPauliOp p` bundled as a unitary matrix. -/
 @[expose] noncomputable def hermPauliOpUnitary {n : ℕ} (p : PauliVec n) :
     unitaryGroup (Fin n → Bool) ℂ :=
-  ⟨hermPauliOp p, (hermPauliOp_isHermitian p).mem_unitaryGroup_of_mul_self (hermPauliOp_mul_self p)⟩
+  ⟨hermPauliOp p, hermPauliOp_mem_unitaryGroup p⟩
 
 /-- Every Hermitian Pauli operator is a Clifford unitary. -/
 theorem isCliffordUnitary_hermPauliOpUnitary {n : ℕ} (q : PauliVec n) :
@@ -282,54 +288,9 @@ private lemma partialTraceAnc_zero (n : ℕ)
   have happ (x : Fin n → Bool) (z : Fin 0 → Bool) : Fin.append x z = x := by
     funext i
     have hi : Fin.castAdd 0 i = i := Fin.ext rfl
-    rw [← hi, Fin.append_left]
+    conv_lhs => rw [← hi, Fin.append_left]
   ext x y
   rw [partialTraceAnc, huniv, Finset.sum_singleton, happ, happ]
-
-private lemma magicLocalHamiltonianOn_isHermitian {n K : ℕ} (hKn : K ≤ n) (i : Fin K) :
-    ((1 / (Real.sqrt 2 : ℂ)) •
-      (hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1, 0) +
-       hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1,
-         Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1))).IsHermitian := by
-  rw [IsHermitian, conjTranspose_smul, conjTranspose_add, (hermPauliOp_isHermitian _).eq,
-    (hermPauliOp_isHermitian _).eq]
-  congr 1
-  simp only [one_div, star_inv₀, Complex.star_def, Complex.conj_ofReal]
-
-private lemma magicLocalHamiltonianOn_sq_eq_one {n K : ℕ} (hKn : K ≤ n) (i : Fin K) :
-    ((1 / (Real.sqrt 2 : ℂ)) •
-      (hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1, 0) +
-       hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1,
-         Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1))) *
-    ((1 / (Real.sqrt 2 : ℂ)) •
-      (hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1, 0) +
-       hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1,
-         Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1))) = 1 := by
-  let i' : Fin n := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩
-  have hsymp : pauliSymp (Pi.single i' (1 : ZMod 2), 0) (Pi.single i' 1, Pi.single i' 1) = 1 := by
-    unfold pauliSymp
-    rw [Finset.sum_eq_single i']
-    · simp only [Pi.single_eq_same, mul_one, Pi.zero_apply, add_zero]
-    · intro j _ hj; simp only [Pi.single_eq_of_ne hj, mul_zero, add_zero]
-    · intro hm; exact absurd (Finset.mem_univ i') hm
-  have hanti : hermPauliOp (Pi.single i' 1, 0) * hermPauliOp (Pi.single i' 1, Pi.single i' 1) +
-      hermPauliOp (Pi.single i' 1, Pi.single i' 1) * hermPauliOp (Pi.single i' 1, 0) = 0 := by
-    rw [hermPauliOp_mul_comm_iff, hsymp, ite_eq_right one_ne_zero, neg_one_smul, neg_add_cancel]
-  have h2 : (1 / (Real.sqrt 2 : ℂ)) * (1 / (Real.sqrt 2 : ℂ)) * 2 = 1 := by
-    rw [one_div, ← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
-    norm_num
-  rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, add_mul, mul_add, mul_add,
-    hermPauliOp_mul_self, hermPauliOp_mul_self]
-  have hadd : (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) +
-      hermPauliOp (Pi.single i' 1, 0) * hermPauliOp (Pi.single i' 1, Pi.single i' 1) +
-      (hermPauliOp (Pi.single i' 1, Pi.single i' 1) * hermPauliOp (Pi.single i' 1, 0) + 1) =
-      (2 : ℂ) • 1 := by
-    calc _ = ((1 : Matrix _ _ ℂ) + 1) +
-          (hermPauliOp (Pi.single i' 1, 0) * hermPauliOp (Pi.single i' 1, Pi.single i' 1) +
-           hermPauliOp (Pi.single i' 1, Pi.single i' 1) * hermPauliOp (Pi.single i' 1, 0)) := by
-          abel
-      _ = (2 : ℂ) • 1 := by rw [hanti, add_zero, two_smul]
-  rw [hadd, smul_smul, h2, one_smul]
 
 /-- The `K`-qubit `magicLocalHamiltonian K` embedded on the first `K` qubits of an `n`-qubit
 register (`K ≤ n`). -/
@@ -340,15 +301,46 @@ register (`K ≤ n`). -/
       (hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1, 0) +
        hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1,
          Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1))
-  isHermitian := magicLocalHamiltonianOn_isHermitian hKn
-  sq_eq_one := magicLocalHamiltonianOn_sq_eq_one hKn
+  isHermitian i := by
+    rw [IsHermitian, conjTranspose_smul, conjTranspose_add, (hermPauliOp_isHermitian _).eq,
+      (hermPauliOp_isHermitian _).eq]
+    congr 1
+    simp only [one_div, star_inv₀, Complex.star_def, Complex.conj_ofReal]
+  sq_eq_one i := by
+    let i' : Fin n := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩
+    have hsymp : pauliSymp (Pi.single i' (1 : ZMod 2), 0) (Pi.single i' 1, Pi.single i' 1) =
+        1 := by
+      unfold pauliSymp
+      rw [Finset.sum_eq_single i']
+      · simp only [Pi.single_eq_same, mul_one, Pi.zero_apply, add_zero]
+      · intro j _ hj; simp only [Pi.single_eq_of_ne hj, mul_zero, add_zero]
+      · intro hm; exact absurd (Finset.mem_univ i') hm
+    have hanti : hermPauliOp (Pi.single i' 1, 0) * hermPauliOp (Pi.single i' 1, Pi.single i' 1) +
+        hermPauliOp (Pi.single i' 1, Pi.single i' 1) * hermPauliOp (Pi.single i' 1, 0) = 0 := by
+      rw [hermPauliOp_mul_comm_iff, hsymp, ite_eq_right one_ne_zero, neg_one_smul, neg_add_cancel]
+    have h2 : (1 / (Real.sqrt 2 : ℂ)) * (1 / (Real.sqrt 2 : ℂ)) * 2 = 1 := by
+      rw [one_div, ← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
+      norm_num
+    rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, add_mul, mul_add, mul_add,
+      hermPauliOp_mul_self, hermPauliOp_mul_self]
+    have hadd : (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) +
+        hermPauliOp (Pi.single i' 1, 0) * hermPauliOp (Pi.single i' 1, Pi.single i' 1) +
+        (hermPauliOp (Pi.single i' 1, Pi.single i' 1) * hermPauliOp (Pi.single i' 1, 0) + 1) =
+        (2 : ℂ) • 1 := by
+      calc _ = ((1 : Matrix _ _ ℂ) + 1) +
+            (hermPauliOp (Pi.single i' 1, 0) * hermPauliOp (Pi.single i' 1, Pi.single i' 1) +
+             hermPauliOp (Pi.single i' 1, Pi.single i' 1) * hermPauliOp (Pi.single i' 1, 0)) := by
+            abel
+        _ = (2 : ℂ) • 1 := by rw [hanti, add_zero, two_smul]
+    rw [hadd, smul_smul, h2, one_smul]
 
 /-- When `n = K`, `magicLocalHamiltonianOn K K le_rfl` is literally `magicLocalHamiltonian K`. -/
 theorem magicLocalHamiltonianOn_self (K : ℕ) :
     magicLocalHamiltonianOn K K le_rfl = magicLocalHamiltonian K :=
   rfl
 
-private def splitAppendEquiv {n K : ℕ} (hKn : K ≤ n) :
+/-- Equivalence splitting an `n`-qubit bitstring into the first `K` and remaining `n - K` bits. -/
+def splitAppendEquiv {n K : ℕ} (hKn : K ≤ n) :
     (Fin K → Bool) × (Fin (n - K) → Bool) ≃ (Fin n → Bool) where
   toFun p q := if h : q.val < K then p.1 ⟨q.val, h⟩ else p.2 ⟨q.val - K, by omega⟩
   invFun z := (fun i => z ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩, fun j => z ⟨K + j.val, by omega⟩)
@@ -356,13 +348,13 @@ private def splitAppendEquiv {n K : ℕ} (hKn : K ≤ n) :
     (funext fun i => by dsimp only; rw [dite_eq_left i.isLt])
     (funext fun j => by
       dsimp only
-      rw [dite_eq_right (by omega : ¬ K + j.val < K)]
-      congr 1; exact Fin.ext (by omega))
+      rw [dite_eq_right (by dsimp only; omega : ¬ (⟨K + j.val, by omega⟩ : Fin n).val < K)]
+      exact congrArg p.2 (Fin.ext (by dsimp only; omega)))
   right_inv z := funext fun q => by
     dsimp only
     split_ifs with hq
     · rfl
-    · congr 1; exact Fin.ext (by omega)
+    · exact congrArg z (Fin.ext (by dsimp only; omega))
 
 private lemma yCount_single_pair {m : ℕ} (i : Fin m) :
     yCount (Pi.single i (1 : ZMod 2), (0 : Fin m → ZMod 2)) = 0 ∧
@@ -426,13 +418,17 @@ private lemma hermPauliOp_single_submatrix_append {n K : ℕ} (hKn : K ≤ n) (i
       (toZModSpace (Fin K)).symm b_K ⬝ᵥ z₁ := by
     rcases hb_K with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · simp only [map_zero, zero_dotProduct]
-    · rw [hsingle_n, hsingle_K, single_dotProduct, single_dotProduct, Bool.true_and, Bool.true_and]
+    · rw [hsingle_n, hsingle_K, single_dotProduct, single_dotProduct, Bool.mul_eq_and,
+        Bool.true_and, Bool.mul_eq_and, Bool.true_and]
       dsimp only [splitAppendEquiv, i']; rw [dite_eq_left i.isLt]
   rw [hdot]
   by_cases hyz : y₂ = z₂
-  · subst hyz; simp only [↓reduceIte, mul_one, hadd, and_true]; split_ifs <;> simp only [mul_zero]
+  · subst hyz; simp only [↓reduceIte, mul_one, hadd, and_true]
+    by_cases h1 : z₁ = y₁ + Pi.single i true
+    · rw [ite_eq_left h1, ite_eq_left h1, mul_one]
+    · rw [ite_eq_right h1, ite_eq_right h1, mul_zero, zero_mul]
   · have hf : ¬(z₁ = y₁ + Pi.single i true ∧ z₂ = y₂) := fun h => hyz h.2.symm
-    rw [if_neg (mt hadd.mp hf), if_neg hyz, mul_zero]
+    rw [ite_eq_right (mt hadd.mp hf), ite_eq_right hyz, mul_zero, mul_zero]
 
 /-- On the product register `(Fin K → Bool) × (Fin (n - K) → Bool)`,
 `magicLocalHamiltonianOn n K hKn` acts as `(magicLocalHamiltonian K) ⊗ₖ 1`. -/
@@ -471,13 +467,13 @@ theorem pauliSymp_pair_eq_one_of_checkHamiltonian {n K : ℕ} (H : CheckHamilton
         (hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
           hermPauliOp (P₂ i) * hermPauliOp (P₁ i))) = 1 := by
       rw [hhalf] at hsq
-      simpa only [two_smul, add_assoc, add_left_comm] using hsq
+      rw [← hsq]; congr 1
+      rw [two_smul]; abel
     have hmul2 := congrArg (fun M => (2 : ℂ) • M) h2
-    rw [smul_smul, show (2 : ℂ) * (1 / 2 : ℂ) = 1 by norm_num, one_smul, smul_add,
-      two_smul] at hmul2
+    rw [smul_smul, show (2 : ℂ) * (1 / 2 : ℂ) = 1 by norm_num, one_smul] at hmul2
     have hsub := congrArg
       (fun M => M - (2 : ℂ) • (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)) hmul2
-    simpa only [two_smul, add_sub_cancel_left, sub_self] using hsub
+    simpa only [add_sub_cancel_left, sub_self] using hsub
   by_contra hne
   have h0 : pauliSymp (P₂ i) (P₁ i) = 0 := by
     rw [pauliSymp_comm]; exact ZMod.ne_one_iff_eq_zero.mp hne
@@ -487,10 +483,11 @@ theorem pauliSymp_pair_eq_one_of_checkHamiltonian {n K : ℕ} (H : CheckHamilton
   have h1 : (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 0 := by
     calc (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
         = hermPauliOp (P₁ i) * (hermPauliOp (P₁ i) * hermPauliOp (P₂ i)) * hermPauliOp (P₂ i) := by
-          rw [← Matrix.mul_assoc, hermPauliOp_mul_self, Matrix.one_mul, Matrix.mul_assoc,
-            hermPauliOp_mul_self, Matrix.mul_one]
+          rw [← Matrix.mul_assoc, hermPauliOp_mul_self, Matrix.one_mul, hermPauliOp_mul_self]
       _ = 0 := by rw [hz, Matrix.mul_zero, Matrix.zero_mul]
-  exact zero_ne_one (congrFun (congrFun h1 0) 0).symm
+  have h00 := congrFun (congrFun h1 0) 0
+  simp only [Matrix.one_apply_eq, Matrix.zero_apply] at h00
+  exact one_ne_zero h00
 
 /-- For a commuting hyperbolic check Hamiltonian where `P₁ i` commutes with `P₁ j` and `P₂ j`
 for `i ≠ j`, commutativity `H.IsCommuting` forces `pauliSymp (P₂ i) (P₂ j) = 0`. -/
@@ -514,19 +511,29 @@ theorem pauliSymp_snd_eq_zero_of_isCommuting {n K : ℕ} (H : CheckHamiltonian n
   have h21 : hermPauliOp (P₂ i) * hermPauliOp (P₁ j) = hermPauliOp (P₁ j) * hermPauliOp (P₂ i) := by
     rw [hermPauliOp_mul_comm_iff, pauliSymp_comm, (hcomm j i hij.symm).2, ite_eq_left rfl, one_smul]
   have h22 : hermPauliOp (P₂ i) * hermPauliOp (P₂ j) = hermPauliOp (P₂ j) * hermPauliOp (P₂ i) := by
-    linear_combination hmul - h11 - h12 - h21
+    rw [h11, h12, h21] at hmul
+    apply sub_eq_zero.mp
+    calc hermPauliOp (P₂ i) * hermPauliOp (P₂ j) - hermPauliOp (P₂ j) * hermPauliOp (P₂ i)
+        = (hermPauliOp (P₁ j) * hermPauliOp (P₁ i) + hermPauliOp (P₁ j) * hermPauliOp (P₂ i) +
+            (hermPauliOp (P₂ j) * hermPauliOp (P₁ i) + hermPauliOp (P₂ i) * hermPauliOp (P₂ j))) -
+          (hermPauliOp (P₁ j) * hermPauliOp (P₁ i) + hermPauliOp (P₂ j) * hermPauliOp (P₁ i) +
+            (hermPauliOp (P₁ j) * hermPauliOp (P₂ i) +
+              hermPauliOp (P₂ j) * hermPauliOp (P₂ i))) := by
+          abel
+      _ = 0 := sub_eq_zero.mpr hmul
   by_contra hne
   rw [hermPauliOp_mul_comm_iff, ite_eq_right hne, neg_one_smul] at h22
   have hz : hermPauliOp (P₂ j) * hermPauliOp (P₂ i) = 0 :=
-    (smul_eq_zero.mp (by linear_combination -h22 :
+    (smul_eq_zero.mp (by rw [two_smul]; exact eq_neg_iff_add_eq_zero.mp h22.symm :
       (2 : ℂ) • (hermPauliOp (P₂ j) * hermPauliOp (P₂ i)) = 0)).resolve_left (by norm_num)
   have h1 : (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 0 := by
     calc (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
         = hermPauliOp (P₂ j) * (hermPauliOp (P₂ j) * hermPauliOp (P₂ i)) * hermPauliOp (P₂ i) := by
-          rw [← Matrix.mul_assoc, hermPauliOp_mul_self, Matrix.one_mul, Matrix.mul_assoc,
-            hermPauliOp_mul_self, Matrix.mul_one]
+          rw [← Matrix.mul_assoc, hermPauliOp_mul_self, Matrix.one_mul, hermPauliOp_mul_self]
       _ = 0 := by rw [hz, Matrix.mul_zero, Matrix.zero_mul]
-  exact zero_ne_one (congrFun (congrFun h1 0) 0).symm
+  have h00 := congrFun (congrFun h1 0) 0
+  simp only [Matrix.one_apply_eq, Matrix.zero_apply] at h00
+  exact one_ne_zero h00
 
 /-- **Clifford Equivalence to `magicLocalHamiltonian`:**
 Every commuting `n`-qubit `CheckHamiltonian` whose `K` checks have the hyperbolic form
@@ -585,7 +592,7 @@ private lemma applyTGates_branches {n : ℕ} :
         (unitaryEquiv (tGateUnitary ⟨k, hk⟩) ψ) = _
     rw [ih]
     congr 1
-    ext x
+    ext x; dsimp only
     have hdiag : (unitaryEquiv (tGateUnitary ⟨k, hk⟩) ψ).ofLp x =
         (if x ⟨k, hk⟩ then zeta8 else 1) * ψ.ofLp x := by
       change (Matrix.diagonal (tTwistDiag {⟨k, hk⟩}) *ᵥ ψ.ofLp) x = _
@@ -613,15 +620,15 @@ private lemma magicEmbedState_update_ratio {n K : ℕ} (hKn : K ≤ n) (i : Fin 
         if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1 :=
     Finset.prod_congr rfl fun j hj => by
       have hne : (⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ : Fin n) ≠ i' :=
-        fun h => (Finset.mem_erase.mp hj).1 (Fin.ext (congrArg Fin.val h))
+        fun h => (Finset.mem_erase.mp hj).1 (Fin.ext (@congrArg (Fin n) ℕ _ _ Fin.val h))
       rw [Function.update_of_ne hne]
   rw [hrest, Function.update_self]
   cases hx : x i'
   · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, one_mul]; ring
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, one_mul]
     calc (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) *
-          (1 * ∏ j ∈ Finset.univ.erase i,
-            if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1)
+          ∏ j ∈ Finset.univ.erase i,
+            if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1
         = (zeta8 * star zeta8) * ((((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) *
             ∏ j ∈ Finset.univ.erase i,
               if x ⟨j.val, Nat.lt_of_lt_of_le j.isLt hKn⟩ then zeta8 else 1) := by
@@ -644,8 +651,8 @@ private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K
   have hflip_eq : x + Pi.single i' true = Function.update x i' (!x i') := by
     funext k
     by_cases hk : k = i'
-    · subst hk; rw [Function.update_self]
-      change (x k ^^ (Pi.single k true : Fin n → Bool) k) = !x k
+    · rw [hk, Function.update_self]
+      change (x i' ^^ (Pi.single i' true : Fin n → Bool) i') = !x i'
       rw [Pi.single_eq_same, Bool.xor_true]
     · rw [Function.update_of_ne hk]
       change (x k ^^ (Pi.single i' true : Fin n → Bool) k) = x k
@@ -675,8 +682,10 @@ private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K
     · simp only [Bool.not_true, signVal_false, Complex.ofReal_one, ↓reduceIte, zeta8,
         Complex.star_def, map_div₀, map_add, map_one, Complex.conj_I, Complex.conj_ofReal]
       field_simp [hne]; rw [h2]; linear_combination -Complex.I_sq
-  simp only [Pi.smul_apply, Pi.add_apply, smul_eq_mul, hXm, hYm,
-    magicEmbedState_update_ratio hKn i x]
+  have hrat := magicEmbedState_update_ratio hKn i x
+  dsimp only at hrat
+  simp only [Pi.smul_apply, Pi.add_apply, smul_eq_mul, hXm, hYm]
+  rw [hrat]
   calc (1 / (Real.sqrt 2 : ℂ)) *
           ((if x i' then star zeta8 else zeta8) * (magicEmbedState n K hKn).ofLp x +
           Complex.I * (signVal (!x i') : ℂ) *
@@ -754,11 +763,13 @@ theorem checkHamiltonian_hyperbolic_tGate_upper_bound {n K : ℕ} (H : CheckHami
       (∏ i : Fin K, if x ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ then zeta8 else 1) *
         (unitaryEquiv (hadamardClifford n) (ket (fun _ => false))).ofLp x) =
       magicEmbedState n K hKn := by
-    ext x; rw [hadamardClifford_ket_zero_apply, mul_comm]; rfl
+    ext x; dsimp only; rw [hadamardClifford_ket_zero_apply, mul_comm]; rfl
   let ψ : Qubits n := unitaryEquiv (star U) (magicEmbedState n K hKn)
   have hbranches : C.branches (ket (fun _ => false)) = [(1, ψ)] := by
     change (applyTGates K hKn _).branches (unitaryEquiv (hadamardClifford n) _) = _
-    rw [applyTGates_branches, hmagic]; rfl
+    rw [applyTGates_branches]
+    exact congrArg (AdaptiveCliffordT.clifford (star U) (isCliffordUnitary_star hU) .halt).branches
+      hmagic
   have hsys : C.outputSystemState n 0 = pureState ψ := by
     rw [AdaptiveCliffordT.outputSystemState, partialTraceAnc_zero,
       AdaptiveCliffordT.outputDensityMatrix, hbranches]
@@ -812,7 +823,8 @@ private lemma exists_destabilizer_preimage {n r : ℕ} (S : Submodule (ZMod 2) (
   let φ : Module.Dual (ZMod 2) S :=
     { toFun := fun x => b.repr x i
       map_add' := fun x₁ x₂ => by rw [map_add, Finsupp.add_apply]
-      map_smul' := fun c x => by rw [map_smul, Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
+      map_smul' := fun c x => by
+        rw [map_smul, Finsupp.smul_apply, RingHom.id_apply, smul_eq_mul, smul_eq_mul] }
   have hsurj : Function.Surjective (S.subtype.dualMap.comp (pauliSympToDual n)) :=
     (LinearMap.dualMap_surjective_iff.mpr S.injective_subtype).comp (pauliSympToDual_bijective n).2
   obtain ⟨p, hp⟩ := hsurj φ
@@ -838,20 +850,22 @@ private lemma exists_destabilizers_of_basis {n r : ℕ} (S : Submodule (ZMod 2) 
     dsimp only [d]; rw [pauliSymp_add_left, hs_orth _ (b k).property i, add_zero, hd₀ i k]
   have hd_lt {i k : Fin r} (hik : i < k) : pauliSymp (d i) (d k) = 0 := by
     dsimp only [d]
-    rw [pauliSymp_add_left, pauliSymp_add_right, pauliSymp_add_right, pauliSymp_comm (d₀ i)]
+    rw [pauliSymp_add_left, pauliSymp_add_right, pauliSymp_add_right,
+      pauliSymp_comm (d₀ i) (∑ l : Fin r, c k l • (b l).val)]
     have hsum1 : pauliSymp (∑ l : Fin r, c k l • (b l).val) (d₀ i) = pauliSymp (d₀ k) (d₀ i) := by
       rw [pauliSymp_sum_left, Finset.sum_eq_single i]
-      · rw [pauliSymp_smul_left, pauliSymp_comm _ (d₀ i), hd₀ i i, if_pos rfl, mul_one]
-        dsimp only [c]; rw [if_pos hik]
+      · rw [pauliSymp_smul_left, pauliSymp_comm _ (d₀ i), hd₀ i i, ite_eq_left rfl, mul_one]
+        dsimp only [c]; rw [ite_eq_left hik]
       · intro l _ hli
-        rw [pauliSymp_smul_left, pauliSymp_comm _ (d₀ i), hd₀ i l, if_neg hli, mul_zero]
+        rw [pauliSymp_smul_left, pauliSymp_comm _ (d₀ i), hd₀ i l, ite_eq_right hli, mul_zero]
       · intro hm; exact absurd (Finset.mem_univ i) hm
     have hsum2 : pauliSymp (∑ j : Fin r, c i j • (b j).val) (d₀ k) = 0 := by
       rw [pauliSymp_sum_left]
       exact Finset.sum_eq_zero fun j _ => by
         by_cases hjk : j = k
-        · subst hjk; dsimp only [c]; rw [if_neg (not_lt_of_gt hik), zero_smul, pauliSymp_zero_left]
-        · rw [pauliSymp_smul_left, pauliSymp_comm _ (d₀ k), hd₀ k j, if_neg hjk, mul_zero]
+        · subst hjk; dsimp only [c]
+          rw [ite_eq_right (not_lt_of_gt hik), zero_smul, pauliSymp_zero_left]
+        · rw [pauliSymp_smul_left, pauliSymp_comm _ (d₀ k), hd₀ k j, ite_eq_right hjk, mul_zero]
     have hsum3 : pauliSymp (∑ j : Fin r, c i j • (b j).val)
         (∑ l : Fin r, c k l • (b l).val) = 0 := by
       rw [pauliSymp_sum_left]
@@ -859,17 +873,18 @@ private lemma exists_destabilizers_of_basis {n r : ℕ} (S : Submodule (ZMod 2) 
         rw [pauliSymp_smul_left, pauliSymp_comm, hs_orth _ (b j).property k, mul_zero]
     rw [hsum1, hsum2, hsum3, add_zero, add_zero, pauliSymp_comm (d₀ k) (d₀ i),
       CharTwo.add_self_eq_zero]
-  refine ⟨d, fun i => by rw [hd_s i i, if_pos rfl], fun i j hij => ⟨?_, ?_⟩⟩
+  refine ⟨d, fun i => by rw [hd_s i i, ite_eq_left rfl], fun i j hij => ⟨?_, ?_⟩⟩
   · rcases lt_trichotomy i j with hlt | rfl | hgt
     · exact hd_lt hlt
     · exact absurd rfl hij
     · rw [pauliSymp_comm]; exact hd_lt hgt
-  · rw [hd_s i j, if_neg hij.symm]
+  · rw [hd_s i j, ite_eq_right hij.symm]
 
-private lemma add_lt_of_lt_logicalDim {n : ℕ} (C : StabilizerCode n) (i : Fin C.logicalDim) :
+/-- In a stabilizer code `C : StabilizerCode n`, `finrank C.stab + i.val < n` for
+`i : Fin C.logicalDim`. -/
+lemma add_lt_of_lt_logicalDim {n : ℕ} (C : StabilizerCode n) (i : Fin C.logicalDim) :
     Module.finrank (ZMod 2) C.stab + i.val < n := by
-  have hi := i.isLt
-  rw [StabilizerCode.logicalDim] at hi
+  have hi : i.val < n - Module.finrank (ZMod 2) C.stab := i.isLt
   omega
 
 /-- Bundled symplectic decomposition and explicit Clifford encoder/decoder for a
@@ -1052,11 +1067,11 @@ private lemma logical_mem_centralizer_of_extension {n : ℕ} (C : StabilizerCode
   refine ⟨horth_gen _ fun j => ?_, horth_gen _ fun j => ?_⟩
   · have hne : (⟨Module.finrank (ZMod 2) C.stab + i.val, add_lt_of_lt_logicalDim C i⟩ : Fin n) ≠
         ⟨j.val, Nat.lt_of_lt_of_le j.isLt (isotropic_finrank_le C.stab C.isotropic)⟩ :=
-      fun h => by have hj := j.isLt; have := congrArg Fin.val h; omega
+      fun h => by have hj := j.isLt; have hv := congrArg Fin.val h; dsimp only at hv; omega
     rw [← hext j]; exact (hbc _ _ hne).2.1
   · have hne : (⟨Module.finrank (ZMod 2) C.stab + i.val, add_lt_of_lt_logicalDim C i⟩ : Fin n) ≠
         ⟨j.val, Nat.lt_of_lt_of_le j.isLt (isotropic_finrank_le C.stab C.isotropic)⟩ :=
-      fun h => by have hj := j.isLt; have := congrArg Fin.val h; omega
+      fun h => by have hj := j.isLt; have hv := congrArg Fin.val h; dsimp only at hv; omega
     rw [← hext j]; exact (hbc _ _ hne).2.2
 
 private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n)
@@ -1082,13 +1097,14 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
   have hlbc : ∀ i₁ i₂, i₁ ≠ i₂ →
       pauliSymp (lX i₁) (lX i₂) = 0 ∧ pauliSymp (lX i₁) (lZ i₂) = 0 ∧
         pauliSymp (lZ i₁) (lZ i₂) = 0 := fun i₁ i₂ hne =>
-    hbc _ _ fun h => hne (Fin.ext (by have := congrArg Fin.val h; omega))
+    hbc _ _ fun h => hne (Fin.ext (by have hv := congrArg Fin.val h; dsimp only at hv; omega))
   have hrange : Set.range (Sum.elim lX lZ) = Set.range lX ∪ Set.range lZ := by
-    ext p; simp only [Set.mem_range, Set.mem_union, Sum.exists]
+    ext p; simp only [Set.mem_range, Set.mem_union, Sum.exists, Sum.elim_inl, Sum.elim_inr]
   let L := Submodule.span (ZMod 2) (Set.range lX ∪ Set.range lZ)
   have hinf : C.stab ⊓ L = ⊥ := by
     rw [Submodule.eq_bot_iff]; intro p ⟨hpS, hpL⟩
-    rw [L, ← hrange, Submodule.mem_span_range_iff_exists_fun (ZMod 2)] at hpL
+    dsimp only [L] at hpL
+    rw [← hrange, Submodule.mem_span_range_iff_exists_fun (ZMod 2)] at hpL
     obtain ⟨c, hc⟩ := hpL
     rw [Fintype.sum_sum_type] at hc
     have h0 := symp_pair_coords_eq_zero hlbp hlbc hc.symm
@@ -1105,17 +1121,21 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
         (fun i => ⟨pauliSymp_zero_left _, pauliSymp_zero_left _⟩)
       rintro (i | i) <;> [exact (h0 i).1; exact (h0 i).2]
   have hLdim : Module.finrank (ZMod 2) L = 2 * C.logicalDim := by
-    dsimp only [L]
-    rw [← hrange, finrank_span_eq_card hli, Fintype.card_sum, Fintype.card_fin]; omega
+    have hL_eq : L = Submodule.span (ZMod 2) (Set.range (Sum.elim lX lZ)) :=
+      congrArg (Submodule.span (ZMod 2)) hrange.symm
+    rw [hL_eq, finrank_span_eq_card hli, Fintype.card_sum, Fintype.card_fin]; omega
   have hle : C.stab ⊔ L ≤ C.centralizer := sup_le (fun p hp q hq => C.isotropic p hp q hq)
     (Submodule.span_le.mpr (Set.union_subset (Set.range_subset_iff.mpr fun i => (hmemC i).1)
       (Set.range_subset_iff.mpr fun i => (hmemC i).2)))
-  have hdim_eq : Module.finrank (ZMod 2) (C.stab ⊔ L) = Module.finrank (ZMod 2) C.centralizer := by
+  have hdim_eq :
+      Module.finrank (ZMod 2) ↥(C.stab ⊔ L) = Module.finrank (ZMod 2) ↥C.centralizer := by
     have hsup := Submodule.finrank_sup_add_finrank_inf_eq C.stab L
     have hsum := finrank_sympOrth_add_finrank C.stab
     have hle_n := isotropic_finrank_le C.stab C.isotropic
     change Module.finrank (ZMod 2) C.centralizer + Module.finrank (ZMod 2) C.stab = 2 * n at hsum
-    rw [hinf, finrank_bot, add_zero, hLdim, StabilizerCode.logicalDim] at hsup
+    rw [hinf, finrank_bot, add_zero, hLdim] at hsup
+    change Module.finrank (ZMod 2) ↥(C.stab ⊔ L) =
+      Module.finrank (ZMod 2) C.stab + 2 * (n - Module.finrank (ZMod 2) C.stab) at hsup
     omega
   exact ⟨hmemC, hinf, Submodule.eq_of_le_of_finrank_eq hle hdim_eq⟩
 
@@ -1129,7 +1149,7 @@ theorem exists_stabilizerCode_cliffordEncoder {n : ℕ} (C : StabilizerCode n) :
   have hspan : Submodule.span (ZMod 2) (Set.range stabGen) = C.stab := by
     have htop := congrArg (Submodule.map C.stab.subtype) b.span_eq
     rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype] at htop
-    simpa only [← Set.range_comp] using htop
+    exact htop
   have hli_stab : LinearIndependent (ZMod 2) stabGen :=
     b.linearIndependent.map' C.stab.subtype (Submodule.ker_subtype C.stab)
   obtain ⟨destabGen, hpair_ds, hcomm_ds⟩ := exists_destabilizers_of_basis C.stab C.isotropic b
@@ -1179,7 +1199,7 @@ private lemma unit_eq_smul_ket_zero_of_stabilized {n : ℕ} {ψ : Qubits n} (hψ
       rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single x
         (fun w _ hw => by rw [pauliZPow_apply, ite_eq_right hw.symm, zero_mul])
         (fun hm => absurd (Finset.mem_univ x) hm),
-        pauliZPow_apply, ite_eq_left rfl, single_dotProduct, Bool.true_and, hj,
+        pauliZPow_apply, ite_eq_left rfl, single_dotProduct, Bool.mul_eq_and, Bool.true_and, hj,
         signVal_true, Complex.ofReal_neg, Complex.ofReal_one, neg_one_mul]
     rw [hmul] at hxj
     exact (mul_eq_zero.mp (by linear_combination -hxj : (2 : ℂ) * ψ.ofLp x = 0)).resolve_left
@@ -1209,7 +1229,7 @@ theorem exists_clifford_stabilizerVec_to_ket_zero {n : ℕ} (L : UnitStabilizerL
   have hcomm_full : ∀ i j : Fin n, i ≠ j →
       pauliSymp (d i) (d j) = 0 ∧ pauliSymp (d i) (s j) = 0 ∧ pauliSymp (s i) (s j) = 0 :=
     fun i j hij => ⟨(hcomm i j hij).1, (hcomm i j hij).2,
-      L.lagrangian.isLagrangian.1 (b i).property (b j).property⟩
+      L.lagrangian.isLagrangian.1 (b i).property (b j).val (b j).property⟩
   obtain ⟨_, U₀, hU₀, hact⟩ := exists_clifford_hyperbolic_XZ d s hpair hcomm_full
   let a : Fin n → Bool := fun j => L.sign.bit (b j)
   let U : unitaryGroup (Fin n → Bool) ℂ := pauliXUnitary a * U₀
@@ -1224,8 +1244,9 @@ theorem exists_clifford_stabilizerVec_to_ket_zero {n : ℕ} (L : UnitStabilizerL
       rwa [← bitEquiv_symm_true, ← toZModSpace_single, hermPauliOp_of_Z] at hj
     have hconjX : pauliXPow a * pauliZPow (Pi.single j true) * (pauliXPow a)ᴴ =
         (signVal (a j) : ℂ) • pauliZPow (Pi.single j true) := by
-      rw [(pauliXPow_isHermitian a).eq, pauliZPow_mul_pauliXPow, single_dotProduct, Bool.true_and,
-        Matrix.smul_mul, Matrix.mul_assoc, pauliXPow_mul_self, Matrix.mul_one]
+      rw [(pauliXPow_isHermitian a).eq, Matrix.mul_assoc (pauliXPow a), pauliZPow_mul_pauliXPow,
+        single_dotProduct, Bool.mul_eq_and, Bool.true_and, Matrix.mul_smul, ← Matrix.mul_assoc,
+        pauliXPow_mul_self, Matrix.one_mul]
     have hconj : U.val * hermPauliOp (s j) * U.valᴴ =
         (signVal (a j) : ℂ) • pauliZPow (Pi.single j true) := by
       change (pauliXPow a * U₀.val) * hermPauliOp (s j) * (pauliXPow a * U₀.val)ᴴ = _
@@ -1306,8 +1327,9 @@ theorem exists_unitStabilizerLabel_ket_zero (n : ℕ) :
         (0, toZModSpace (Fin n) ((toZModSpace (Fin n)).symm (p.val.2 + q.val.2))) :=
       Prod.ext (by simp only [Prod.fst_add, hfst p.val p.property, hfst q.val q.property, add_zero])
         ((toZModSpace (Fin n)).apply_symm_apply _).symm
-    rw [hp', hq', hpq', hermPauliOp_of_Z, hermPauliOp_of_Z, hermPauliOp_of_Z, pauliZPow_mul,
-      ← map_add]
+    rw [hpq']
+    conv_lhs => rw [hp', hq']
+    rw [hermPauliOp_of_Z, hermPauliOp_of_Z, hermPauliOp_of_Z, pauliZPow_mul, ← map_add]
     rfl
   let L₀ : UnitStabilizerLabel n :=
     { lagrangian := ⟨S₀, hiso, hdim⟩
@@ -1320,7 +1342,7 @@ theorem exists_unitStabilizerLabel_ket_zero (n : ℕ) :
     have hj_mem : (0, Pi.single j (1 : ZMod 2)) ∈ L₀.lagrangian.carrier := ⟨Pi.single j 1, rfl⟩
     have h := hermPauliOp_mulVec_stabilizerVec L₀ hj_mem
     change hermPauliOp (0, Pi.single j 1) *ᵥ (stabilizerVec L₀).ofLp = _ at h
-    rw [← bitEquiv_symm_true, ← toZModSpace_single, hermPauliOp_of_Z] at h
+    conv_lhs at h => rw [← bitEquiv_symm_true, ← toZModSpace_single, hermPauliOp_of_Z]
     simpa only [L₀, signVal_false, Complex.ofReal_one, one_smul] using h
   obtain ⟨c, hc, hvec⟩ := unit_eq_smul_ket_zero_of_stabilized (norm_stabilizerVec L₀) hZ
   refine ⟨L₀, ?_⟩
