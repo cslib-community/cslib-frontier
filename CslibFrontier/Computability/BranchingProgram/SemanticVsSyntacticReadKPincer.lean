@@ -454,6 +454,52 @@ private theorem queryTrace_eq_prefix_append {P : BranchingProgram ι α} {u v : 
     rw [htr, hxi, hnx, List.map_cons, List.cons_append]
     exact congrArg (i :: ·) (ih fun p hp => hmatch p (List.mem_cons_of_mem _ hp))
 
+private theorem HasPrefixWalk.cut {P : BranchingProgram ι α} {u w : Fin P.size}
+    {l r : List (ι × α)} (h : HasPrefixWalk P u w (l ++ r)) :
+    ∃ v, HasPrefixWalk P u v l ∧ HasPrefixWalk P v w r := by
+  induction l generalizing u with
+  | nil => exact ⟨u, .nil _, h⟩
+  | cons p l ih =>
+    rw [List.cons_append] at h
+    cases h with
+    | cons a hst hnx hrest =>
+      obtain ⟨v, hp, hs⟩ := ih hrest
+      exact ⟨v, .cons a hst hnx hp, hs⟩
+
+/-- An attempted overread forces a contradiction strictly before that query. More
+precisely, split the preceding walk into two individually consistent pieces. The two
+answer assignments must disagree on a coordinate queried in both pieces. The answer
+on the excess query, and the entire remaining suffix, need not be consistent. -/
+theorem IsSemanticReadK.exists_conflict_before_query [DecidableEq ι] {k : ℕ}
+    {P : BranchingProgram ι α} (h : P.IsSemanticReadK k)
+    {l r tail : List (ι × α)} {i : ι} {a : α}
+    (hw : P.HasSinkWalk ((l ++ r) ++ (i, a) :: tail))
+    (hk : k ≤ ((l ++ r).map Prod.fst).count i) {x y : ι → α}
+    (hx : ∀ p ∈ l, x p.fst = p.snd) (hy : ∀ p ∈ r, y p.fst = p.snd) :
+    ∃ j ∈ l.map Prod.fst, j ∈ r.map Prod.fst ∧ x j ≠ y j := by
+  by_contra hconf
+  let z (j : ι) := if j ∈ l.map Prod.fst then x j else y j
+  have hz : ∀ p ∈ l ++ r, z p.fst = p.snd := by
+    intro p hp
+    rcases List.mem_append.mp hp with hl | hr
+    · exact (if_pos (List.mem_map_of_mem (f := Prod.fst) hl)).trans (hx p hl)
+    · by_cases hl : p.fst ∈ l.map Prod.fst
+      · have he : x p.fst = y p.fst := by
+          by_contra hne
+          exact hconf ⟨p.fst, hl, List.mem_map_of_mem (f := Prod.fst) hr, hne⟩
+        exact (if_pos hl).trans (he.trans (hy p hr))
+      · exact (if_neg hl).trans (hy p hr)
+  obtain ⟨w, hall⟩ := exists_prefixWalk_of_hasSinkWalk P hw
+  obtain ⟨v, hpref, hs⟩ := HasPrefixWalk.cut (l := l ++ r) (r := (i, a) :: tail) hall
+  have htr : P.queryTrace z = (l ++ r).map Prod.fst ++ Nodes.queryTrace z P.nodes v :=
+    queryTrace_eq_prefix_append z hpref hz
+  cases hs with
+  | cons b hstep _ _ =>
+    have hc := (isSemanticReadK_iff_count_queryTrace k P).mp h z i
+    rw [htr, Nodes.queryTrace_eq_of_stepOf_branch P.nodes z hstep, List.count_append,
+      List.count_cons_self] at hc
+    omega
+
 /-- **Unconditional deterministic read-once collapse** (after Wegener 2000): for arbitrary index
 type `ι` (`[DecidableEq ι]`) and arbitrary alphabet `α`, a deterministic branching program is
 semantically read-once on all inputs if and only if it is syntactically read-once on every
