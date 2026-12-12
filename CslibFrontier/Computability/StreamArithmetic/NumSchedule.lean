@@ -816,6 +816,13 @@ noncomputable def replayTagged (p : e.ScheduleContext)
     (requests : List (Option e.RelativeOperandCall)) : e.ScheduleContext :=
   requests.foldr (fun q ctx => ctx.stepTagged q) p
 
+/-- The most recent request advances the context obtained from the older trace. -/
+theorem replayTagged_cons (p : e.ScheduleContext) (q : Option e.RelativeOperandCall)
+    (qs : List (Option e.RelativeOperandCall)) :
+    p.replayTagged (q :: qs) = (p.replayTagged qs).stepTagged q := by
+  unfold replayTagged
+  rfl
+
 /-- The unary cap bounds every context in the replay, including traces with
 fabricated destination tags or displacements. -/
 theorem budget_replayTagged (e : NumExpr ι) {α : Type} {enc : α ↪ List Bool} {V : α → ℕ}
@@ -893,6 +900,21 @@ theorem relativeProc_saved {p : e.ScheduleContext} {n : e.ScheduledNode}
     exact resolveTagged_taggedRequest p n hn localRequest
   change (proc n).Saves p z (p.resolveTagged (p.taggedRequest q)) ∧ _
   exact ⟨replay.symm ▸ hq, congrArg p.taggedRequest replay.symm⟩
+
+/-- At a suspension the request tag and replayed child select the same node.
+An administrative request has no active node in either representation. -/
+theorem relativeProc_saved_node {p : e.ScheduleContext} {n : e.ScheduledNode}
+    {z : (relativeProc n).Z} {req : Option e.RelativeOperandCall}
+    (hn : p.node = some n) (saved : (relativeProc n).Saves p z req) :
+    (p.step (p.resolveTagged req)).node = req.map RelativeOperandCall.node := by
+  rw [step_node]
+  cases resolved : p.resolveTagged req with
+  | none =>
+    have tagged := (relativeProc_saved hn saved).2
+    rw [resolved] at tagged
+    rw [tagged]
+    rfl
+  | some _ => exact (resolveTagged_node resolved).symm
 
 /-- A relative schedule receives the same answers as the absolute schedule on
 requests actually issued by the procedure. -/

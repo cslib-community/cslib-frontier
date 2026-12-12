@@ -274,6 +274,23 @@ theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds 
     (CopyWeightedInput.readDigit value detector) s oracle agree
 
 open NumExpr Turing.MultiTapeTM in
+/-- Each saved request carries the destination of its resolved child.
+An administrative request has no active node in either representation. -/
+theorem copyWeightedNodeProc_saved_node {primary : Bool} {rounds : ℕ}
+    (node : (copyWeightedExpr primary rounds).ScheduledNode)
+    {ctx : (copyWeightedExpr primary rounds).ScheduleContext} (hnode : ctx.node = some node)
+    {z : (copyWeightedNodeProc node).Z}
+    {req : Option (copyWeightedExpr primary rounds).RelativeOperandCall}
+    (saved : (copyWeightedNodeProc node).Saves (true, ctx) z req) :
+    (ctx.step (ctx.resolveTagged req)).node = req.map RelativeOperandCall.node := by
+  classical
+  have rawSaved : (ScheduleContext.relativeProc node).Saves ctx z req := by
+    change (if true && decide (ctx.node = some node)
+      then (ScheduleContext.relativeProc node).Saves ctx z req else False) at saved
+    simpa only [hnode, decide_true, Bool.and_true, ↓reduceIte] using saved
+  exact ScheduleContext.relativeProc_saved_node hnode rawSaved
+
+open NumExpr Turing.MultiTapeTM in
 /-- Each outgoing copy request descends in the numeric schedule and fits the unary
 cap. A disabled node cannot suspend. The charge includes the finite destination tag. -/
 theorem copyWeightedNodeProc_charge {primary : Bool} {rounds : ℕ} (enabled : Bool)

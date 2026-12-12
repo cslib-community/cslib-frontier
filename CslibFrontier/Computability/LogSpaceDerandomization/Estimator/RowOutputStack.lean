@@ -3192,6 +3192,25 @@ noncomputable def copyReadReplay (primary : Bool) (rounds cap : ℕ)
       some (q.child, (ScheduleContext.root e cap q.place).replayTagged trail)
     else none
 
+/-- A relative call advances the configured copy context with its row fixed. -/
+theorem copyReadReplay_cons (primary : Bool) (rounds cap : ℕ)
+    (owner : Option (CopyValueRead m))
+    (trail : List (Option (copyWeightedExpr primary rounds).RelativeOperandCall))
+    (r : Option (copyWeightedExpr primary rounds).RelativeOperandCall)
+    {row : RowCallData m} {ctx : (copyWeightedExpr primary rounds).ScheduleContext}
+    (configured : copyReadReplay primary rounds cap owner trail = some (row, ctx)) :
+    copyReadReplay primary rounds cap owner (r :: trail) = some (row, ctx.stepTagged r) := by
+  cases owner with
+  | none => simp [copyReadReplay] at configured
+  | some owner =>
+    unfold copyReadReplay at configured ⊢
+    simp only [Option.bind_some] at configured ⊢
+    split at configured <;> rename_i admitted
+    · rw [ite_eq_left admitted]
+      obtain ⟨rfl, rfl⟩ := Option.some.inj configured
+      rw [ScheduleContext.replayTagged_cons]
+    · contradiction
+
 /-- The selected copy row and its weighted schedule replay within the caller's
 workspace. The cap comes from the input or another already bounded register. -/
 theorem budget_copyReadReplay (primary : Bool) (rounds : ℕ)
@@ -3667,6 +3686,37 @@ local notation "installed" =>
   withSchedule primary rounds entry entrySpace P idle decode decodeSpace encode encodeSpace
     lower lowerSpace configure configureSpace
 
+/-- An arithmetic child keeps the owner and prepends its request to the
+relative trace. The saved local state has no effect on either reconstruction. -/
+theorem withSchedule_child_par (a : α) (waiting : List (installed).Frame) (q : Req)
+    (z : Option (Σ k, ((installed).proc k).Z)) (r : Option (expr).RelativeOperandCall)
+    {row : RowCallData m} {ctx : (expr).ScheduleContext}
+    (configured : ((installed).par ((q, waiting), a)).2 = some (row, ctx))
+    (descend : ∀ frames trail, configure ((frames, trail), a) = some (row, ctx) →
+      configure ((frames, r :: trail), a) = some (row, ctx.stepTagged r)) :
+    (installed).par ((.inr r, (q, z) :: waiting), a) =
+      (((installed).par ((q, waiting), a)).1, some (row, ctx.stepTagged r)) := by
+  let scope := numericTrace primary rounds entry P idle (q, waiting)
+  have extend : numericTrace primary rounds entry P idle (.inr r, (q, z) :: waiting) =
+      (scope.1, scope.2.1, r :: scope.2.2) := by
+    cases q <;> rfl
+  change (if scope.1 then configure (scope.2, a) else none) = some (row, ctx) at configured
+  cases active : scope.1 with
+  | false => simp [active] at configured
+  | true =>
+    have here : configure (scope.2, a) = some (row, ctx) := by
+      simpa only [active, ↓reduceIte] using configured
+    let replay (t : Bool × (List P.Frame × List (Option (expr).RelativeOperandCall)))
+        (fallback : Q × List P.Frame) :=
+      (P.par ((if t.1 then numericOwnerTrace P idle t.2.1 else fallback), a),
+        if t.1 then configure (t.2, a) else none)
+    change replay (numericTrace primary rounds entry P idle (.inr r, (q, z) :: waiting))
+      (hostTrace primary rounds P idle (.inr r, (q, z) :: waiting)) =
+      ((replay scope (hostTrace primary rounds P idle (q, waiting))).1,
+        some (row, ctx.stepTagged r))
+    rw [extend]
+    simp only [replay, active, ↓reduceIte, descend scope.2.1 scope.2.2 here]
+
 /-- A schedule forwards the host's ordinary requests and charges only the
 request and kind tags it adds to the suspended frame. -/
 noncomputable def withSchedule_forwarding : P.Forwarding (installed) := by
@@ -3756,13 +3806,13 @@ theorem withSchedule_node_calls
       decode (wide (.inr r) s).1 = some expected.1 ∧ (wide (.inr r) s).2 = s) →
     (∀ (z : (T.proc tag).Z) r, (T.proc tag).Saves args z (.inr r) →
       let child := ctx.step (ctx.resolveTagged r)
+      let remaining := lift.factor *
+        (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank) + reserve
       child.Legal ctx.cap (gapBound expr) → child.rank < ctx.rank →
+      child.node = r.map RelativeOperandCall.node → remaining ≤ W →
       let saved := lift.frame (q, some ⟨tag, z⟩)
       Calls target.body target.encFrame es a W (saved :: waiting)
-        ((lift.frame (.inr r, none), none), s)
-        (lift.factor * (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank) +
-          reserve)
-        (wide (.inr r) s) AnswerOk) →
+        ((lift.frame (.inr r, none), none), s) remaining (wide (.inr r) s) AnswerOk) →
     Calls target.body target.encFrame es a W waiting ((lift.frame (q, none), none), s) budget
       (encode digit, s) AnswerOk := by
   intro T tag args proc digit credit budget admitted selected configured enough room stateRoom
@@ -3858,7 +3908,8 @@ theorem withSchedule_node_calls
     have total := Nat.add_le_add_right ((Nat.add_le_add_right frameRoom _).trans scaled)
       reserve
     rw [Nat.add_assoc] at total
-    have same := subcalls z r save childLegal drop
+    have same := subcalls z r save childLegal drop (copyWeightedNodeProc_saved_node n hnode saved)
+      (by dsimp only [budget] at budgetRoom; omega)
     exact ⟨by dsimp only [budget] at budgetRoom; omega, (answers localState r saved).2,
       _, total, same⟩
 
