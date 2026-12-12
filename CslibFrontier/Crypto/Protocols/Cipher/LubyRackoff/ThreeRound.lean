@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Coupling
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.HashFamily.Uniform
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform

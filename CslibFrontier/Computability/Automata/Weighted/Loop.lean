@@ -35,7 +35,7 @@ namespace Cslib.Automata.Weighted
 
 open Finset
 
-variable {F : Type*} [CommRing F]
+variable {F : Type*} [Semiring F]
 
 /-- The indicator series of a single word `w`. -/
 @[expose] def Series.word {Ω : Type*} [DecidableEq Ω] (w : List Ω) : Series F Ω :=
