@@ -70,9 +70,10 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
   `Cslib.Tensor.dsum_dsum`, `Cslib.Tensor.swap12_dsum`, `Cslib.Tensor.tprod_tprod_tprod_comm`:
   rearrangements, as equalities up to reindexing ([Pass][Pass2026], Lemma 2.10).
 * `Cslib.Tensor.swap12_mm`, `Cslib.Tensor.swap13_mm`, `Cslib.Tensor.tprod_mm_mm`,
-  `Cslib.Tensor.isRestriction_mm_tprod_swaps`, `Cslib.Tensor.isRestriction_mm_of_le`,
-  `Cslib.Tensor.isRestriction_mm_pow_tpow`: role exchanges, products, padding and powers of
-  matrix multiplication.
+  `Cslib.Tensor.isRestriction_mm_tprod_swaps`, `Cslib.Tensor.isRestriction_mm_of_le_rect`,
+  `Cslib.Tensor.isRestriction_mm_of_le`, `Cslib.Tensor.isRestriction_mm_mul_dsum`,
+  `Cslib.Tensor.isRestriction_mm_pow_tpow`: role exchanges, products, padding, block-packing, and
+  powers of matrix multiplication.
 * `Cslib.Tensor.Rank.add`, `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`,
   `Cslib.Tensor.rank_mm`: rank bounds.
 * `Cslib.Tensor.Rank.restrictScalars`: descending a tensor rank decomposition over a finite
@@ -995,14 +996,34 @@ theorem isRestriction_mm_of_eq {p q r p' q' r' : ℕ} (hp : p = p') (hq : q = q'
     IsRestriction (mm p q r : Tensor R _ _ _) (mm p' q' r') :=
   hp ▸ hq ▸ hr ▸ IsRestriction.refl _
 
-/-- Zero padding of matrices: `mm n n n` is a restriction of `mm n' n' n'` for `n ≤ n'`. -/
-theorem isRestriction_mm_of_le {n n' : ℕ} (h : n ≤ n') :
-    IsRestriction (mm n n n : Tensor R _ _ _) (mm n' n' n') := by
-  refine ⟨incl (Prod.map (Fin.castLE h) (Fin.castLE h)),
-    incl (Prod.map (Fin.castLE h) (Fin.castLE h)), (incl (Prod.map (Fin.castLE h) (Fin.castLE h)))ᵀ,
-    ?_⟩
+/-- Rectangular zero-padding of matrices: `mm p q r` is a restriction of `mm p' q' r'` whenever
+`p ≤ p'`, `q ≤ q'`, and `r ≤ r'`. -/
+theorem isRestriction_mm_of_le_rect {p q r p' q' r' : ℕ} (hp : p ≤ p') (hq : q ≤ q') (hr : r ≤ r') :
+    IsRestriction (mm p q r : Tensor R _ _ _) (mm p' q' r') := by
+  refine ⟨incl (Prod.map (Fin.castLE hp) (Fin.castLE hq)),
+    incl (Prod.map (Fin.castLE hq) (Fin.castLE hr)),
+    (incl (Prod.map (Fin.castLE hp) (Fin.castLE hr)))ᵀ, ?_⟩
   ext ⟨_, _⟩ ⟨_, _⟩ ⟨_, _⟩
   simp [restrict_incl, Fin.castLE_inj]
+
+/-- Zero padding of matrices: `mm n n n` is a restriction of `mm n' n' n'` for `n ≤ n'`. -/
+theorem isRestriction_mm_of_le {n n' : ℕ} (h : n ≤ n') :
+    IsRestriction (mm n n n : Tensor R _ _ _) (mm n' n' n') :=
+  isRestriction_mm_of_le_rect h h h
+
+/-- Block matrix multiplication: `mm (s₁ * p) (s₂ * q) (s₃ * r)` is a restriction of
+`s₁ * s₂ * s₃` independent copies of `mm p q r`. -/
+theorem isRestriction_mm_mul_dsum (s₁ s₂ s₃ p q r : ℕ) :
+    IsRestriction (mm (s₁ * p) (s₂ * q) (s₃ * r) : Tensor R _ _ _)
+      (dsum fun _ : Fin (s₁ * s₂ * s₃) => (mm p q r : Tensor R _ _ _)) := by
+  have h1 : IsRestriction (mm (s₁ * p) (s₂ * q) (s₃ * r) : Tensor R _ _ _)
+      (tprod (mm s₁ s₂ s₃) (mm p q r)) :=
+    (tprod_mm_mm (R := R) s₁ s₂ s₃ p q r).symm ▸ isRestriction_of_reindex _ _ _ _
+  have h2 : IsRestriction (tprod (mm s₁ s₂ s₃) (mm p q r) : Tensor R _ _ _)
+      (dsum fun _ : Fin (s₁ * s₂ * s₃) => (mm p q r : Tensor R _ _ _)) :=
+    (dsum_const (s₁ * s₂ * s₃) (mm p q r : Tensor R _ _ _)).symm ▸
+      IsRestriction.tprod (rank_mm (R := R) s₁ s₂ s₃) (IsRestriction.refl _)
+  exact h1.trans h2
 
 /-- Grouping the `m` row and column indices identifies the tensor power with matrix
 multiplication of side `v ^ m`. The same bijection reindexes all three legs. -/

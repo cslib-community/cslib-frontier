@@ -196,7 +196,7 @@ theorem scanWithFinish_inSpace (encContext : κ ↪ List Bool) (code : κ → �
     (f := fun seed => finish ⟨context, seed.length, maskedPrefix (code context) seed seed.length,
       true⟩)
     M hq hn he hh hfinish (fun seed => seed.length + 1)
-    (fun seed => (hrun seed).2.1) (fun seed => (hrun seed).1)
+    (fun seed => (hrun seed).2.1)
     (fun seed => (hrun seed).2.2.symm)
     (fun seed => seed.length + 1) hlog ⟨K, fun seed t _ => hsize seed t⟩
   obtain ⟨D, hD⟩ := hf.length_le

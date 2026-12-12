@@ -98,7 +98,7 @@ register_result "li-zhong-goldreich-tal-trilinear-cnf-correlation" where
   scope := "Fixed-restriction simultaneous union-bound correlation step of LiZhong2026 Appendix \
     D.1 Proposition D.1 for the 𝔽₂-trilinear form T_a(x, y, z) = ∑_{i, j < a} z_{i + j} x_i y_j \
     (mod 2) (historically GoldreichTal2018): under any restriction ρ on Fin (2 * a) leaving free \
-    sets freeX ρ and freeY ρ of size at least r ≥ 16 with |ρ.free| ≤ 6 * r, 1 ≤ t, 4 * t ≤ r, \
+    sets freeX ρ and freeY ρ of size at least r with |ρ.free| ≤ 6 * r, 4 * t ≤ r, \
     and difference multiplicity diffMult (freeY ρ) Δ ≤ D with t * D ≤ |freeY ρ|, all z outside a \
     bad subset of fraction at most 2^(mFree * L) * (t + 1) * 2^(-t * r / 8) satisfy \
     |trilinearCorr ρ z (cnfInd (H.restrictBy ρ))| ≤ 2^(-r / 30) simultaneously for every \

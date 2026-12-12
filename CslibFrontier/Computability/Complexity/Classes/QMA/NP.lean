@@ -118,18 +118,18 @@ namespace NPVerifier
 length `n` on qubits `0, …, n - 1` and a basis witness `z` of length `p` on qubits
 `n, …, n + p - 1`: NOT gates set the frame's markers, and CNOT gates copy the bits. -/
 def frameCodes (n p o : ℕ) : List GateCode :=
-  (List.range n).flatMap (fun i => [(false, o + 2 * i, []), (false, o + 2 * i + 1, [i])]) ++
-    (List.range p).map fun j => (false, o + 2 * n + 1 + j, [n + j])
+  (List.range n).flatMap (fun i => [⟨false, o + 2 * i, []⟩, ⟨false, o + 2 * i + 1, [i]⟩]) ++
+    (List.range p).map fun j => ⟨false, o + 2 * n + 1 + j, [n + j]⟩
 
 theorem mem_frameCodes {n p o : ℕ} {g : GateCode} :
-    g ∈ frameCodes n p o ↔ (∃ i < n, g = (false, o + 2 * i, []) ∨
-      g = (false, o + 2 * i + 1, [i])) ∨ ∃ j < p, g = (false, o + 2 * n + 1 + j, [n + j]) := by
+    g ∈ frameCodes n p o ↔ (∃ i < n, g = ⟨false, o + 2 * i, []⟩ ∨
+      g = ⟨false, o + 2 * i + 1, [i]⟩) ∨ ∃ j < p, g = ⟨false, o + 2 * n + 1 + j, [n + j]⟩ := by
   simp only [frameCodes, List.mem_append, List.mem_flatMap, List.mem_range, List.mem_cons,
     List.not_mem_nil, or_false, List.mem_map, @eq_comm GateCode _ g]
 
 theorem nodup_frameCodes (n p o : ℕ) : ((frameCodes n p o).map target).Nodup := by
   rw [frameCodes, List.map_append, List.map_flatMap, List.map_map]
-  simp only [List.map_cons, List.map_nil, Function.comp_def, target_mk]
+  simp only [List.map_cons, List.map_nil, Function.comp_def]
   refine List.nodup_append.mpr ⟨?_, ?_, ?_⟩
   · refine List.nodup_flatMap.mpr ⟨fun i _ => by simp, ?_⟩
     refine (List.nodup_range).pairwise_of_forall_ne fun i _ j _ hij => ?_
@@ -163,8 +163,8 @@ theorem readBit_classicalRun_frameCodes (h : o + 2 * n + 1 + p ≤ M) (ho : n + 
   have hXo (k : ℕ) : readBit X (o + k) = false := by
     rw [hX, List.getD_eq_default _ _ (by simp; omega)]
   have hmem {g : GateCode} (hg : g ∈ frameCodes n p o) :
-      readBit (classicalRun (frameCodes n p o) X) g.2.1 =
-        (readBit X g.2.1 ^^ g.2.2.all (readBit X)) :=
+      readBit (classicalRun (frameCodes n p o) X) g.target =
+        (readBit X g.target ^^ g.controls.all (readBit X)) :=
     readBit_classicalRun_of_mem (fun g hg => by
         rcases mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩ <;> simp <;> omega)
       (nodup_frameCodes n p o) (fun g hg g' hg' => by
@@ -250,12 +250,11 @@ def ofNP (F : UniformCircuitFamily) (p : Polynomial ℕ) : UniformVerifierFamily
     fun_prop
   computableInPolyTime_gates := by
     have hF := F.computableInPolyTime_gates
-    have hshift (o : ℕ) : shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
     have hfc := computableInPolyTime_frameCodes (enc := encUnary) (n := fun n => n)
       (p := fun n => p.eval n) (o := fun n => n + p.eval n + 1) (by fun_prop) (by fun_prop)
       (by fun_prop)
     change ComputableInPolyTime (fun n => NPVerifier.gates F p n) encUnary (encList encGateCode)
-    simp only [NPVerifier.gates, hshift, swapCodes, swapWireCodes]
+    unfold NPVerifier.gates shift GateCode.relabel swapCodes swapWireCodes
     fun_prop
   le_width n := by unfold NPVerifier.width; omega
   width_pos n := by unfold NPVerifier.width; omega

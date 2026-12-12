@@ -112,7 +112,8 @@ private theorem le_natDegree_of_alt_sign {r : ℕ} {q : ℝ[X]} {pts : Fin (r + 
     rw [hzero, eval_zero, zero_mul] at h0
     exact lt_irrefl 0 h0
   have hex : ∀ i : Fin r, ∃ z ∈ Set.Ioo (pts i.castSucc) (pts i.succ), q.eval z = 0 :=
-    fun i => exists_root_Ioo_of_mul_neg (hmono Fin.castSucc_lt_succ) (halt i)
+    fun i => Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
+      (hmono Fin.castSucc_lt_succ) (halt i)
   choose z hzIoo hzroot using hex
   have hzmono : StrictMono z := fun i j hij =>
     ((hzIoo i).2.trans_le (hmono.monotone (by fin_index))).trans (hzIoo j).1
@@ -165,7 +166,7 @@ private theorem blockLayer_eq_map (w s : ℕ) (k : Fin s → ℕ) :
     exact hy j
 
 /-- Whenever every block weight `k j` is at most `w`, the layer `blockLayer w s k` is nonempty. -/
-private theorem blockLayer_nonempty {w s : ℕ} {k : Fin s → ℕ} (hk : ∀ j, k j ≤ w) :
+theorem blockLayer_nonempty {w s : ℕ} {k : Fin s → ℕ} (hk : ∀ j, k j ≤ w) :
     (blockLayer w s k).Nonempty := by
   refine ⟨blockEquiv w s (fun j i => decide (i.val < k j)), ?_⟩
   simp only [blockLayer, mem_filter, mem_univ, true_and]

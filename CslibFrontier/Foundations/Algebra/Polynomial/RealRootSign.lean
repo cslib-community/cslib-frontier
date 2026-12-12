@@ -27,8 +27,8 @@ import Mathlib.Tactic.Ring
 
 Shared sign lemmas for real polynomials and ordered finite products of differences:
 
-* `Polynomial.exists_root_Ioo_of_mul_neg`: a real polynomial with strictly opposite signs at
-  `a < b` has a root in `(a, b)`.
+* `Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg`: a real polynomial with strictly
+  opposite signs at `a < b` has a root in `(a, b)`.
 * `Polynomial.neg_one_pow_mul_prod_sub`: flips the sign of the trailing `r - m` factors in
   `(-1) ^ (r - m) * ∏ i : Fin r, (t - x i)`.
 * `Polynomial.prod_erase_sub_sign_pos`: sign of the nodal-derivative factor
@@ -37,10 +37,10 @@ Shared sign lemmas for real polynomials and ordered finite products of differenc
 
 public section
 
-namespace Polynomial
-
 open Finset
 open scoped Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 /-- A real polynomial with strictly opposite signs at `a < b` has a root in `(a, b)`. -/
 theorem exists_root_Ioo_of_mul_neg {p : ℝ[X]} {a b : ℝ} (hab : a < b)
@@ -55,6 +55,10 @@ theorem exists_root_Ioo_of_mul_neg {p : ℝ[X]} {a b : ℝ} (hab : a < b)
   obtain ⟨x, hxIcc, hxeq⟩ := hmem
   exact ⟨x, ⟨lt_of_le_of_ne hxIcc.1 fun h => hne_a (h ▸ hxeq),
     lt_of_le_of_ne hxIcc.2 fun h => hne_b (h.symm ▸ hxeq)⟩, hxeq⟩
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
 
 /-- Rewrites `(-1)^(r - m) * ∏ i, (t - x i)` by flipping the sign of the last `r - m` factors. -/
 theorem neg_one_pow_mul_prod_sub {R : Type*} [CommRing R] {r : ℕ} (x : Fin r → R) (t : R)

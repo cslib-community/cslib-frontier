@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.USTCON.Reader.Encode
 public import CslibFrontier.Computability.Machines.ReadMachine.Tidy
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.EncLen
@@ -27,8 +26,9 @@ machine has a resource certificate within space linear in its states and the pos
 
 ## Main definitions
 
-* `Cslib.USTCON.Reader.encStepIn`, `Cslib.USTCON.Reader.stepBudget`: the encoded inputs of a step
-  and their length.
+* `Cslib.USTCON.Reader.encStepIn`, `Cslib.USTCON.Reader.stepBudget`,
+  `Cslib.USTCON.Reader.stateBudget`: the encoded inputs of a step and the space budgets of steps and
+  states.
 
 ## Main results
 
@@ -38,18 +38,19 @@ machine has a resource certificate within space linear in its states and the pos
   certificate.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.USTCON.Reader
 
 open Turing MultiTapeTM ComputableInSpace Cslib.RotationMap Cslib.Reachability.Reingold
+open scoped Cslib.USTCON.Reader
 
 /-- The encoding of the inputs of a step: the tuple and the bit read. -/
 abbrev encStepIn : Tuple × Bool ↪ List Bool :=
   encProd encTuple encBool
 
 /-- **The space budget of a step**: the length of the encoded tuple and bit. -/
-def stepBudget (y : Tuple × Bool) : ℕ :=
+@[expose] def stepBudget (y : Tuple × Bool) : ℕ :=
   (encStepIn y).length
 
 private theorem len_le_stepBudget : (fun y => (encStepIn y).length) ≼ stepBudget :=
@@ -251,29 +252,27 @@ private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encProd encTu
     stepBudget := by
   have := len_le_stepBudgetFlat
   have := evalStepT_inSpace
+  let fstF := fst encStateFlat encBool
   have := budget_finite (encC := encFrame)
     (fun l : Fin numLabels => (ReingoldPc.zig₀, labelEquiv l))
-    (budget_finMod numLabels_pos (encStateFlat_w_budget (fst encStateFlat encBool)))
-  have hCtl (p : Ctl → Bool) :=
-    budget_finite (encC := encBool) p (encStateFlat_ctl_budget (fst encStateFlat encBool))
+    (budget_finMod numLabels_pos (encStateFlat_w_budget fstF))
+  have hCtl (p : Ctl → Bool) := budget_finite (encC := encBool) p (encStateFlat_ctl_budget fstF)
   have hHdr : ComputableInSpace (fun y : State × Bool =>
       if y.2 then { y.1 with cnt := y.1.cnt + 1 }
       else if y.1.ctl = .hdrN then { y.1 with ctl := .hdrS, cnt := 0, n := y.1.cnt }
       else if y.1.ctl = .hdrS then { y.1 with ctl := .hdrT, cnt := 0, s := y.1.cnt }
-      else { y.1 with ctl := .size, cnt := y.1.n, t := y.1.cnt, depth := 524, len := 136240 })
+      else { y.1 with
+        ctl := .size, cnt := y.1.n, t := y.1.cnt, depth := depthBase, len := walkLengthBase })
       encStepInFlat encStateFlat stepBudgetFlat := by space
-  have hSizeStart := budget_ite (hCtl fun k => decide (k = .size))
-    (budget_ite (budget_natIsZero (encStateFlat_cnt_budget (fst encStateFlat encBool)))
-      (show ComputableInSpace (fun y : State × Bool => { y.1 with ctl := .start, c := 0 })
-        encStepInFlat encStateFlat stepBudgetFlat by space)
-      (show ComputableInSpace (fun y : State × Bool =>
-          { y.1 with cnt := y.1.cnt / 2, depth := y.1.depth + 16, len := y.1.len + 4168 })
-        encStepInFlat encStateFlat stepBudgetFlat by
-          apply encStateFlat_mk_budget <;>
-            first | exact budget_natAdd (by space) (budget_const _) | space))
-    (show ComputableInSpace (fun y : State × Bool =>
-        { y.1 with ctl := .fill, w := y.1.c, j := y.1.len, ev := ⟨(y.1.s, y.1.s), [], []⟩ })
-      encStepInFlat encStateFlat stepBudgetFlat by apply encStateFlat_mk_budget <;> space)
+  have := budget_natAdd (encStateFlat_depth_budget fstF) (budget_const depthStep)
+  have := budget_natAdd (encStateFlat_len_budget fstF) (budget_const walkLengthStep)
+  have hSizeStart : ComputableInSpace (fun y : State × Bool =>
+      if y.1.ctl = .size then
+        if y.1.cnt = 0 then { y.1 with ctl := .start, c := 0 }
+        else { y.1 with
+          cnt := y.1.cnt / 2, depth := y.1.depth + depthStep, len := y.1.len + walkLengthStep }
+      else { y.1 with ctl := .fill, w := y.1.c, j := y.1.len, ev := ⟨(y.1.s, y.1.s), [], []⟩ })
+      encStepInFlat encStateFlat stepBudgetFlat := by space
   have hFillNext : ComputableInSpace (fun y : State × Bool =>
       if y.1.ctl = .fill then
         if y.1.ev.lower.length = y.1.depth then { y.1 with ctl := .next }
@@ -319,7 +318,7 @@ private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encProd encTu
 /-! ### On states -/
 
 /-- **The space budget of a state**: the length of its encoded tuple with a bit. -/
-def stateBudget (q : State) : ℕ :=
+@[expose] def stateBudget (q : State) : ℕ :=
   stepBudget (q.toTuple, false)
 
 private theorem stepBudget_bool (x : Tuple) (b : Bool) : stepBudget (x, b) = stepBudget

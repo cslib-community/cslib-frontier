@@ -21,9 +21,11 @@ register_result "hosseini-gap-hamming-completion-lower-bounds" where
     { paper := Hosseini2026GapHamming, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Communication.exp_le_l1Coeff_of_X_add_one_pow_dvd,
     Cslib.Communication.traceNorm_div_two_pow_ge_of_isGapHammingCompletion,
-    Cslib.Communication.gamma2Norm_ge_of_isGapHammingCompletion,
+    Cslib.Communication.gamma2Norm_ge_of_isGapHammingCompletion
+  ]
+  corollaries := [
+    Cslib.Communication.exp_le_l1Coeff_of_X_add_one_pow_dvd,
     Cslib.Communication.two_rpow_le_traceNorm_div_signMatrix_of_gapHammingRel,
     Cslib.Communication.two_rpow_le_gamma2Norm_signMatrix_of_gapHammingRel,
     Cslib.Communication.two_rpow_le_rank_signMatrix_of_gapHammingRel,

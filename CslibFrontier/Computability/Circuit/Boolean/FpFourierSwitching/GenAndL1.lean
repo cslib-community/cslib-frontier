@@ -8,22 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Core
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Exact `L₁` Fourier spectrum of generalized `AND`/`OR` gates and `R_q` shrinkage over `ZMod p`
+# Exact `L₁` Fourier spectrum of generalized `AND` gates and `R_q` shrinkage over `ZMod p`
 
 This module computes the exact closed-form Fourier spectrum, level-`k` `L₁` mass, total `L₁`
 mass `(2 (p - 1) / p)^n`, and `R_q`-expected `L₁` mass `((p - 1)(1 + q) / p)^n` for generalized
-`AND`/`OR` gates over `(ZMod p)^n` (`p ≥ 1`, prime or composite), establishing the sharp
-`q = 1 / (p - 1)` phase transition that separates non-Boolean (`p ≥ 3`) switching from the Boolean
-(`p = 2`) case ([Wang2026], [Tal2017]). It also computes the exact
-`L₂` Fourier tail `(p - 1) / p²` of generalized parity `1[∑ xᵢ = 0]`. Note that `CircuitSwitching`
-uses a combinatorial `p`-ary Razborov encoding rather than the Fourier-analytic `L₁` switching
-engine of [Wang2026]; `GenAndL1` supplies the exact `L₁` / `R_q` harmonic tooling independently.
+`AND` gates (`genAnd`) over `(ZMod p)^n` (`p ≥ 1`, prime or composite), establishing the sharp
+`q = 1 / (p - 1)` phase transition (`((p - 1)(1 + q) / p) < 1`) that separates non-Boolean
+(`p ≥ 3`) switching from the Boolean (`p = 2`) case ([Wang2026], [Tal2017]). For generalized `OR`
+gates (`genOr = 1 - genAnd`), it shows agreement with `genAnd` on all nonzero-frequency Fourier
+magnitudes (`α ≠ 0`) and hence on all `L₂` Fourier tails of degree `k ≥ 1`. It also computes the
+exact `L₂` Fourier tail `(p - 1) / p²` of generalized parity `1[∑ xᵢ = 0]` for `1 ≤ n`. Note that
+`CircuitSwitching` uses a combinatorial `p`-ary Razborov encoding rather than the Fourier-analytic
+`L₁` switching engine of [Wang2026]; `GenAndL1` supplies the exact `L₁` / `R_q` harmonic tooling
+independently.
 
 ## Main definitions
 
@@ -45,9 +46,10 @@ engine of [Wang2026]; `GenAndL1` supplies the exact `L₁` / `R_q` harmonic tool
 * `Cslib.Circuits.Boolean.FpFourierSwitching.expect_fpFourierL1_restrict_genAnd`: exact expected
   `L₁` mass `((p - 1)(1 + q) / p)^n` under `R_q`.
 * `Cslib.Circuits.Boolean.FpFourierSwitching.fp_l1_phase_transition`: sharp `q < 1 / (p - 1)`
-  decay threshold over `𝔽_p`.
+  contraction threshold `((p - 1)(1 + q) / p) < 1` over `𝔽_p` (yielding exponential decay of
+  `R_q`-expected `L₁` mass for `q ∈ [0, 1]`).
 * `Cslib.Circuits.Boolean.FpFourierSwitching.fpFourierTail_genParityZero`: exact top-degree
-  Fourier tail `(p - 1) / p²` of generalized parity.
+  Fourier tail `(p - 1) / p²` of generalized parity for `1 ≤ n`.
 
 ## References
 
@@ -478,8 +480,11 @@ theorem expect_fpFourierL1_restrict_genAnd (p n : ℕ) [NeZero p] (a : Fin n →
   field_simp [hp]
   ring
 
-/-- **Sharp `q = 1 / (p - 1)` phase transition over `𝔽_p`**: for `p ≥ 2`, the `R_q`-expected `L₁`
-mass of `genAnd` decays exponentially in `n` if and only if `q < 1 / (p - 1)`. -/
+/-- **Sharp `q = 1 / (p - 1)` phase transition over `𝔽_p`**: for `p ≥ 2` and any `q : ℝ`, the
+`R_q`-expected `L₁` base `((p - 1) * (1 + q)) / p` from `expect_fpFourierL1_restrict_genAnd` is
+strictly less than `1` if and only if `q < 1 / (p - 1)`. For valid restriction probabilities
+`q ∈ [0, 1]`, this base is nonnegative, so the condition characterizes exponential decay in `n`
+of the expected `L₁` mass `((p - 1) * (1 + q) / p)^n`. -/
 theorem fp_l1_phase_transition {p : ℕ} (hp : 2 ≤ p) {q : ℝ} :
     q < 1 / ((p : ℝ) - 1) ↔ ((p : ℝ) - 1) * (1 + q) / p < 1 := by
   have hp_pos : (0 : ℝ) < (p : ℝ) := by exact_mod_cast (by omega : 0 < p)

@@ -12,12 +12,12 @@ namespace CslibFrontierTests.PlanarThreeSATThree
 open Cslib.Complexity Cslib.Logic.PL
 
 private theorem emptyDrawing : Graph.IsPlanarOrthogonalDrawing
-    (SAT.incidenceGraph ([] : CNF ℕ)) ([], []) := by
+    (SAT.incidenceGraph ([] : CNF ℕ)) ⟨[], []⟩ := by
   refine ⟨rfl, rfl, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals simp [SAT.incidenceGraph, Cslib.Logic.PL.occurrences]
 
 example : ([] : CNF ℕ) ∈ PlanarThreeSATThree := by
-  refine ⟨⟨?_, ?_, ⟨fun _ => false, rfl⟩⟩, ⟨([], []), emptyDrawing⟩⟩
+  refine ⟨⟨?_, ?_, ⟨fun _ => false, rfl⟩⟩, ⟨⟨[], []⟩, emptyDrawing⟩⟩
   · simp
   · simp [CNF.vars]
 
@@ -30,9 +30,9 @@ example : ThreeSATThree.syntaxCheck [[(0, true)], [(0, true)], [(0, true)], [(0,
 
 -- Width and literal-count violations independently trigger the total rejection branch.
 example : toDrawnPlanarThreeSATThree [[(0, true), (1, true), (2, true), (3, true)]] =
-    ⟨[[]], ([(0, 0)], [])⟩ := by decide +kernel
+    ⟨[[]], ⟨[(0, 0)], []⟩⟩ := by decide +kernel
 example : toDrawnPlanarThreeSATThree [[(0, true)], [(0, false)], [(0, true)], [(0, false)]] =
-    ⟨[[]], ([(0, 0)], [])⟩ := by decide +kernel
+    ⟨[[]], ⟨[(0, 0)], []⟩⟩ := by decide +kernel
 
 -- A succinct binary label takes the actual paired compilation branch.
 example : (toPlanarThreeSATThree [[(2 ^ 100, true)]]).length = 319 := by
@@ -70,7 +70,7 @@ example : Graph.IsPlanarOrthogonalDrawing
     (toDrawnPlanarThreeSATThree [[(0, true), (1, true), (2, true), (3, true)]]).drawing :=
   isPlanarOrthogonalDrawing_toDrawnPlanarThreeSATThree _
 
-example : ⟨[[]], ([(0, 0)], [])⟩ ∉ DrawnPlanarThreeSATThree := by
+example : ⟨[[]], ⟨[(0, 0)], []⟩⟩ ∉ DrawnPlanarThreeSATThree := by
   simp [DrawnPlanarThreeSATThree, ThreeSATThree, CNF.Satisfiable]
 
 -- The generated `enc_structure` rules compose for `DrawnPlanarThreeSATThreeInstance`.
@@ -176,7 +176,7 @@ example : SharpPositiveOneInExactThreeSATThree
   decide
 
 /-- The supplied-drawing count rejects a non-drawing even on a syntactically positive formula. -/
-example : SharpDrawnPlanarPositiveOneInExactThreeSATThree ⟨[[(0, true)]], ([], [])⟩ = 0 := by
+example : SharpDrawnPlanarPositiveOneInExactThreeSATThree ⟨[[(0, true)]], ⟨[], []⟩⟩ = 0 := by
   rw [SharpDrawnPlanarPositiveOneInExactThreeSATThree]
   split
   · rename_i h

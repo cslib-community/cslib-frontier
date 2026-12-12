@@ -23,6 +23,7 @@ absorbing the finitely many exceptions (`PolynomiallyBounded.exists_le_mul_two_p
 ## Main results
 
 * `Cslib.PolynomiallyBounded.eventually_lt_two_pow`.
+* `Cslib.PolynomiallyBounded.eventually_lt_two_pow_div`.
 * `Cslib.PolynomiallyBounded.exists_le_mul_two_pow`.
 * `Cslib.PolynomiallyBounded.eventually_add_two_pow_half_mul_le_div_pow`.
 -/
@@ -40,6 +41,15 @@ theorem eventually_lt_two_pow {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
   filter_upwards [hd, Nat.eventually_mul_pow_le_pow 2 d one_lt_two, eventually_ge_atTop 1]
     with n hn hpow hn1
   have := Nat.pow_pos (n := d) hn1
+  omega
+
+/-- A polynomially bounded function is eventually strictly below `2 ^ (n / m)` for every positive
+integer `m`. -/
+theorem eventually_lt_two_pow_div {f : ℕ → ℕ} (hf : PolynomiallyBounded f) {m : ℕ} (hm : 0 < m) :
+    ∀ᶠ n in atTop, f n < 2 ^ (n / m) := by
+  obtain ⟨C, a, hC⟩ := polynomiallyBounded_iff_le.1 (hf.add (PolynomiallyBounded.const 1))
+  filter_upwards [Nat.eventually_mul_add_one_pow_le_pow_div C a m one_lt_two hm] with n hn
+  have := (hC n).trans hn
   omega
 
 /-- A polynomially bounded function is bounded by a constant multiple of `2 ^ n`. -/

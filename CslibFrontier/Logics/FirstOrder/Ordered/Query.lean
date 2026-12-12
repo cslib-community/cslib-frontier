@@ -20,7 +20,8 @@ encoding serializes no numeric tables: the canonical numeric vocabulary is suppl
 
 ## Main definitions
 
-* `Cslib.Logic.FO.Ordered.Structure`: an input structure on `Fin n`, with `n ≥ 2`.
+* `Cslib.Logic.FO.Ordered.Structure`, `Cslib.Logic.FO.Ordered.Structure.maxElem`: an input
+  structure on `Fin n`, with `n ≥ 2`, and its greatest element `n - 1`.
 * `Cslib.Logic.FO.Ordered.Query`: arbitrary classes of these structures.
 * `Cslib.Logic.FO.Ordered.decoded`, `Cslib.Logic.FO.Ordered.encode`,
   `Cslib.Logic.FO.Ordered.Query.encodedLanguage`: decoding and encoding of ordered structures and
@@ -37,7 +38,7 @@ encoding serializes no numeric tables: the canonical numeric vocabulary is suppl
 * [N. Immerman, *Descriptive Complexity*, Provisos 1.14–1.15][Immerman1999]
 -/
 
-@[expose] public section
+public section
 
 universe u v
 
@@ -62,8 +63,12 @@ instance structureCoeSort {L : Language.{u, v}} : CoeSort (Structure L) Type :=
 instance structureInput {L : Language.{u, v}} (M : Structure L) : L.Structure M := M.input
 
 /-- Record the size bound `2 ≤ M.size` as a `Fact` instance. -/
-instance structureSize {L : Language.{u, v}} (M : Structure L) : Fact (2 ≤ M.size) :=
+@[expose] instance structureSize {L : Language.{u, v}} (M : Structure L) : Fact (2 ≤ M.size) :=
   ⟨M.size_ge_two⟩
+
+/-- The greatest element `M.size - 1` (`max`) of a canonically ordered structure `M`. -/
+abbrev Structure.maxElem {L : Language.{u, v}} (M : Structure L) : M :=
+  ⟨M.size - 1, NumericFunction.index_lt M.size_ge_two .max⟩
 
 /-- Ordered structures over a relational language are equal when their sizes are and the size
 cast preserves every relation. -/
@@ -83,17 +88,18 @@ abbrev Query (L : Language.{u, v}) := Set (Structure L)
 
 /-- An ordered query is first-order definable if a sentence defines it on every canonical ordered
 structure. -/
-def Definable {L : Language.{u, v}} (K : Query L) : Prop :=
+@[expose] def Definable {L : Language.{u, v}} (K : Query L) : Prop :=
   ∃ φ : (language L).Sentence, ∀ M : Structure L, M ∈ K ↔ φ.Realize M
 
 /-- Decode a source-only input with a universe of size at least two. -/
-def decoded {L : Language} [L.IsRelational] (v : Vocabulary L) (a : EncodedStructure)
+@[expose] def decoded {L : Language} [L.IsRelational] (v : Vocabulary L) (a : EncodedStructure)
     (hn : 2 ≤ a.1) : Structure L := ⟨a.1, hn, v.decode a⟩
 
 /-- The language of an ordered query. Only original relation tables occur in the input;
 malformed shapes and universes of size zero or one are rejected. -/
-def Query.encodedLanguage {L : Language} [L.IsRelational] (K : Query L) (v : Vocabulary L) :
-    Set EncodedStructure := {a | v.WellFormed a ∧ ∃ hn : 2 ≤ a.1, decoded v a hn ∈ K}
+@[expose] def Query.encodedLanguage {L : Language} [L.IsRelational]
+    (K : Query L) (v : Vocabulary L) : Set EncodedStructure :=
+  {a | v.WellFormed a ∧ ∃ hn : 2 ≤ a.1, decoded v a hn ∈ K}
 
 /-- Malformed source tables are rejected independently of the query. -/
 theorem Query.not_mem_encodedLanguage_of_not_wellFormed {L : Language} [L.IsRelational]
@@ -106,7 +112,8 @@ theorem Query.not_mem_encodedLanguage_of_lt_two {L : Language} [L.IsRelational]
     a ∉ K.encodedLanguage v := fun h => (Nat.not_le_of_gt ha) h.2.choose
 
 /-- The canonical source-only encoding of an ordered structure. -/
-noncomputable def encode {L : Language} (v : Vocabulary L) (M : Structure L) : EncodedStructure :=
+@[expose] noncomputable def encode {L : Language} (v : Vocabulary L) (M : Structure L) :
+    EncodedStructure :=
   v.encode M (Equiv.refl _)
 
 /-- Decoding the canonical encoding returns the same ordered structure. -/

@@ -66,6 +66,7 @@ open scoped Polynomial
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_injective)
 
 variable (F : Type*) [Field F] [CharZero F] (n : ℕ)
 

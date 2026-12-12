@@ -638,9 +638,8 @@ theorem weightedCurveGapBound_of_johnson_eta [DecidableEq F]
       1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - η) :
     WeightedCurveGapBound params (2 ^ params.d - e - 1)
       (friSmoothJohnsonEtaCommitBound params η) := by
-  have hk₀_le : params.dim 0 ≤ 2 ^ params.d := by
-    simpa only [FRISmoothParams.domainSize, FRISmoothParams.cumLog, friCumLog_zero, Nat.sub_zero]
-      using params.dim_le_domainSize (Nat.zero_le params.m)
+  have hk₀_le : params.dim 0 ≤ 2 ^ params.d :=
+    params.domainSize_zero ▸ params.dim_le_domainSize (Nat.zero_le params.m)
   obtain ⟨mJ, hmJ, he_mJ, hpow_mJ⟩ :=
     ProximityGap.exists_multiplicity_of_eta (params.one_le_dim 0) hk₀_le hη
       (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using he)

@@ -143,7 +143,7 @@ theorem numBlocks_pos {t : ℕ} (ht : 2 ≤ t) : 0 < numBlocks t := by
 
 /-- **The counting identity**: summed over the schedule numbers, the contractions of the networks
 are the accept count at the padded time. -/
-theorem sum_contraction_blockNetworkOf [Finite State] (x : List Bool) {t : ℕ} (ht : 2 ≤ t) :
+theorem sum_contraction_blockNetworkOf (x : List Bool) {t : ℕ} (ht : 2 ≤ t) :
     ∑ σ ∈ Finset.range (scheduleCount (k + 1) t),
         (blockNetworkOf machine e (x, t, σ)).2.contraction =
       machine.acceptCount x (paddedTime t) := by
@@ -162,7 +162,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
     unfold paddedTime at this
     omega
   obtain ⟨h1, h2, h3⟩ := machine.admissible_explicitBlockNetwork x (blockLength t)
-    (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb hqb
+    (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb (hqb.trans (by omega))
   have htq := le_paddedTime t
   unfold paddedTime at htq
   refine ⟨h1, h2, h3, ?_, fun v hv => machine.length_table_explicitBlockNetwork x _ _ e hv, ?_⟩
@@ -198,7 +198,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
 /-- **The block-counting network family** of a finite-state fair-coin machine, for its accept
 count: `k + 1` blocked heads, admissibility constant `6 (3 k + 1) (s + k + 4)`, and the networks
 `blockNetworkOf`. -/
-noncomputable def blockNetworkFamily [Finite State] :
+@[expose] noncomputable def blockNetworkFamily [Finite State] :
     NetworkFamily (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible (fun x τ => machine.acceptCount x τ) where
   heads := k + 1
