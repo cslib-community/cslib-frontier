@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
@@ -56,7 +57,7 @@ variable {σ : Signature.{v}} {n k d : ℕ}
 
 /-- Every feasible assignment on the cut is induced by some accepting witness, even when
 different witnesses give the same assignment. -/
-private theorem ncard_feasibleCutStates_le_witnesses (c : Circuit σ (n + k) 1)
+theorem ncard_feasibleCutStates_le_acceptingWitnesses (c : Circuit σ (n + k) 1)
     (I : Interpretation σ Bool) (Acc : Set Bool) (L : Set (Compiler.Vertex c))
     (x : Fin n → Bool) :
     ((Compiler.hiddenNetwork c I fun _ => Acc).feasibleCutStates L x).ncard ≤
@@ -84,7 +85,8 @@ theorem sq_correlation_quadForm_mul_le_of_boundedWitnesses
   have hc : (Finset.Icc 1 d).card = d := by simp
   have hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ Finset.Icc 1 d := by
     rintro x ⟨α, hα⟩
-    refine Finset.mem_Icc.mpr ⟨?_, (ncard_feasibleCutStates_le_witnesses c I Acc L x).trans (h x)⟩
+    refine Finset.mem_Icc.mpr ⟨?_,
+      (ncard_feasibleCutStates_le_acceptingWitnesses c I Acc L x).trans (h x)⟩
     exact (ncard_pos (toFinite _)).mpr ⟨_, α, hα, rfl⟩
   have H := N.sq_correlation_quadForm_mul_le_of_cutMultiplicity L Q _ hD
   rw [hc] at H
@@ -111,7 +113,7 @@ theorem abs_correlation_quadForm_le_of_witnessTail {σ : Signature} {n k d : ℕ
   rw [Fintype.card_fin]
   refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht
   exact Nat.cast_le.mpr (Nat.choose_le_choose d
-    (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
+    (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_acceptingWitnesses c I Acc L x) 1))
 
 /-- The matched-pair coefficient leaves room for the ambiguity cost when fewer than
 `2.1 γ n` visible coordinates are unread. The graph-size error is uniform in the witness length. -/

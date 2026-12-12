@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
 
 /-!
@@ -17,6 +18,13 @@ A circuit cut and its crossing states are chosen before the last visible inputs 
 On every fixed suffix, feasible crossing states still define rectangles on the remaining data
 coordinates. This lets the average witness-tail estimate be applied slice by slice without
 specializing or rebuilding the circuit.
+
+## Main results
+
+* `Network.abs_correlation_fixedSuffix_le_of_binomialTail` bounds a fixed visible-seed slice
+  from the feasible-state tail of one network cut.
+* `abs_correlation_quadForm_fixedSuffix_le_of_witnessTail` pays instead with the accepting-witness
+  tail of a circuit whose genuinely hidden input length remains arbitrary.
 -/
 
 public section
@@ -76,5 +84,35 @@ theorem Network.abs_correlation_fixedSuffix_le_of_binomialTail {n k : ℕ}
   refine binomialTail_of_gap (abs_correlation_le_one _ _) (by positivity) (by positivity)
     hr ?_ (by positivity) ht (by positivity) hgap H
   exact_mod_cast binomial_choose_sum_width (N.edgeCut L).ncard d
+
+/-- Charge the accepting-witness tail on one fixed visible-seed slice of a circuit. The cut is
+chosen in the network that hides only the final `t` witness inputs, so neither the cut nor its
+crossing-state space depends on the seed `z`. -/
+theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessTail {σ : Signature}
+    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
+    (Acc : Set Bool) (L : Set (Compiler.Vertex c)) (z : Fin k → Bool)
+    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin t → Bool |
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n)
+    (hgap : (2 : ℝ) ^
+        ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation {x | BitString.quadForm Q x}
+      {x | ∃ y : Fin t → Bool,
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}| ≤ 2 * δ + r := by
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have hacc : {x : Fin n → Bool | Fin.append x z ∈ N.accepted} =
+      {x | ∃ y : Fin t → Bool,
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc} := by
+    ext x
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one, Set.mem_ofPred_eq]
+  rw [← hacc]
+  refine N.abs_correlation_fixedSuffix_le_of_binomialTail L z Q hd hr ?_ hgap
+  refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht
+  exact_mod_cast Nat.choose_le_choose d (Nat.sub_le_sub_right
+    (ncard_feasibleCutStates_le_acceptingWitnesses c I Acc L (Fin.append x z)) 1)
 
 end Cslib.Circuits.Frontier
