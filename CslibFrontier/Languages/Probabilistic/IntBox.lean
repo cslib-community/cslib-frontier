@@ -68,7 +68,7 @@ of uniform fair bits is the sampler's law. The statistical-distance bounds are i
   Scheme*][DucasEtAl2018]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Probability
 
@@ -78,14 +78,14 @@ open scoped ENNReal
 /-! ### One-dimensional integer-box sampler -/
 
 /-- Shift a nonnegative residue `u < 2 * B + 1` into the symmetric interval `[-B, B]`. -/
-@[expose] def boxShift (B u : ℕ) : ℤ := (u : ℤ) - B
+def boxShift (B u : ℕ) : ℤ := (u : ℤ) - B
 
 /-- Deterministic coin-to-residue map underlying `ProbComp.sampleModNat`. -/
-@[expose] def sampleModNatCoins (modulus : ℕ) (coins : List Bool) : ℕ :=
+def sampleModNatCoins (modulus : ℕ) (coins : List Bool) : ℕ :=
   BitString.binaryValue coins % modulus
 
 /-- Deterministic coin-to-box map for the symmetric integer interval `[-B, B]`. -/
-@[expose] def sampleIntBoxCoins (B : ℕ) (coins : List Bool) : ℤ :=
+def sampleIntBoxCoins (B : ℕ) (coins : List Bool) : ℤ :=
   boxShift B (sampleModNatCoins (2 * B + 1) coins)
 
 /-- Shifting a residue modulo `2 * B + 1` by `-B` stays within `[-B, B]`. -/
@@ -110,7 +110,7 @@ theorem natAbs_sampleIntBoxCoins_le (B : ℕ) (coins : List Bool) :
   natAbs_boxShift_mod_le B (BitString.binaryValue coins)
 
 /-- Sample an integer in `[-B, B]` using `width` fair bits reduced modulo `2 * B + 1`. -/
-@[expose] noncomputable def sampleIntBox (B width : ℕ) : ProbComp ℤ :=
+noncomputable def sampleIntBox (B width : ℕ) : ProbComp ℤ :=
   boxShift B <$> ProbComp.sampleModNat width (2 * B + 1)
 
 /-- The evaluation law of `sampleIntBox B width` is the pushforward of `width` uniform fair bits by
@@ -198,7 +198,7 @@ theorem iid_uniformBox1D (B m : ℕ) :
       simp [uniformBox1D, PMF.uniformOfFinset_apply, Finset.mem_Icc, ← abs_le, hi])
 
 /-- View a list of integers as a vector in `Fin m → ℤ`, padding missing entries with `0`. -/
-@[expose] def vecOfList (m : ℕ) (l : List ℤ) : Fin m → ℤ :=
+def vecOfList (m : ℕ) (l : List ℤ) : Fin m → ℤ :=
   fun i => l.getD i.val 0
 
 @[simp] theorem vecOfList_ofFn {m : ℕ} (v : Fin m → ℤ) :
@@ -211,7 +211,7 @@ theorem ofFn_vecOfList {m : ℕ} {l : List ℤ} (hl : l.length = m) :
 
 /-- Deterministic coin-to-list sampler for `[-B, B]^m`, slicing `m * width` bits into `m` rows of
 `width` bits and mapping each row by `sampleIntBoxCoins B`. -/
-@[expose] def sampleIntBoxListCoins (B m width : ℕ) (coins : List Bool) : List ℤ :=
+def sampleIntBoxListCoins (B m width : ℕ) (coins : List Bool) : List ℤ :=
   (BitString.listRows m width coins).map (sampleIntBoxCoins B)
 
 @[simp] theorem length_sampleIntBoxListCoins (B m width : ℕ) (coins : List Bool) :
@@ -219,7 +219,7 @@ theorem ofFn_vecOfList {m : ℕ} {l : List ℤ} (hl : l.length = m) :
   simp [sampleIntBoxListCoins]
 
 /-- Deterministic coin-to-vector sampler for `intBox (Fin m) B = [-B, B]^m`. -/
-@[expose] def sampleIntBoxVecCoins (B m width : ℕ) (coins : List Bool) : Fin m → ℤ :=
+def sampleIntBoxVecCoins (B m width : ℕ) (coins : List Bool) : Fin m → ℤ :=
   vecOfList m (sampleIntBoxListCoins B m width coins)
 
 /-- Every coin string maps into `intBox (Fin m) B` under `sampleIntBoxVecCoins B m width`. -/
@@ -231,11 +231,11 @@ theorem sampleIntBoxVecCoins_mem_intBox (B m width : ℕ) (coins : List Bool) :
   simpa [sampleIntBoxListCoins] using abs_sampleIntBoxCoins_le B _
 
 /-- Sample a list of `m` independent integers in `[-B, B]`, each using `width` fair bits. -/
-@[expose] noncomputable def sampleIntBoxList (B m width : ℕ) : ProbComp (List ℤ) :=
+noncomputable def sampleIntBoxList (B m width : ℕ) : ProbComp (List ℤ) :=
   OracleComp.replicate m (sampleIntBox B width)
 
 /-- Sample a vector in `Fin m → ℤ` with `m` independent coordinates from `sampleIntBox B width`. -/
-@[expose] noncomputable def sampleIntBoxVec (B m width : ℕ) : ProbComp (Fin m → ℤ) :=
+noncomputable def sampleIntBoxVec (B m width : ℕ) : ProbComp (Fin m → ℤ) :=
   vecOfList m <$> sampleIntBoxList B m width
 
 /-- `sampleIntBoxList B m width` has the same distribution as applying `sampleIntBoxListCoins` to
@@ -280,11 +280,11 @@ theorem mem_intBox_of_mem_support_sampleIntBoxVec {B m width : ℕ} {z : Fin m �
 
 /-- Deterministic coin-to-integer map for the dyadic half-range
 `[-2 ^ (width - 1), 2 ^ width - 1 - 2 ^ (width - 1)]`. -/
-@[expose] def sampleDyadicIntBoxCoins (width : ℕ) (coins : List Bool) : ℤ :=
+def sampleDyadicIntBoxCoins (width : ℕ) (coins : List Bool) : ℤ :=
   (BitString.binaryValue coins : ℤ) - (2 : ℤ) ^ (width - 1)
 
 /-- Sample an integer uniformly from the dyadic range `[0, 2 ^ width - 1] - 2 ^ (width - 1)`. -/
-@[expose] noncomputable def sampleDyadicIntBox (width : ℕ) : ProbComp ℤ :=
+noncomputable def sampleDyadicIntBox (width : ℕ) : ProbComp ℤ :=
   (fun u : ℕ => (u : ℤ) - (2 : ℤ) ^ (width - 1)) <$> ProbComp.sampleBinaryNat width
 
 /-- The exact uniform distribution on the dyadic centered range

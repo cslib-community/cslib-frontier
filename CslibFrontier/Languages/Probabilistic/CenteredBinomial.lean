@@ -40,14 +40,14 @@ or encryption-security property is asserted. Native runtime is certified separat
   Algorithm 8][NISTFIPS203]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.ProbComp
 
 open Probability
 
 /-- Subtract the true counts of two independent blocks of `η` fair bits. -/
-@[expose] noncomputable def sampleCenteredBinomial (η : ℕ) : ProbComp ℤ := do
+noncomputable def sampleCenteredBinomial (η : ℕ) : ProbComp ℤ := do
   let positive ← OracleComp.countTrue η (ProbComp.uniform Bool)
   let negative ← OracleComp.countTrue η (ProbComp.uniform Bool)
   return (positive : ℤ) - negative

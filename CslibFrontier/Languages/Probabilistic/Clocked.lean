@@ -49,7 +49,7 @@ handler, `Part` bind and map, and `Nat.rfind`.
 * `Cslib.ClockedComp.Stable.pure`, `.bind`, `.map`, `.query`, `.rfind`: they are stable.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib
 
@@ -65,29 +65,24 @@ namespace ClockedComp
 variable {ι : Type u} {spec : OracleSpec.{u, 0} ι} {α β : Type}
 
 /-- Make one oracle call, whatever the fuel. -/
-@[expose]
 def query (q : ι) : ClockedComp spec (spec q) := fun _ => OptionT.lift (OracleComp.query q)
 
 /-- The trials `i, i + 1, …, i + r - 1` of an unbounded search, each with fuel `k`. -/
-@[expose]
 def rfindFrom (p : ℕ → ClockedComp spec Bool) (k : ℕ) : ℕ → ℕ → OptionT (OracleComp spec) ℕ
   | 0, _ => failure
   | r + 1, i => do if ← p i k then pure i else rfindFrom p k r (i + 1)
 
 /-- Unbounded search: the least `n` for which `p n` returns `true`, provided `p m` returns `false`
 for every `m < n`. With fuel `k` it tries `p 0, …, p (k - 1)`, each with fuel `k`. -/
-@[expose]
 def rfind (p : ℕ → ClockedComp spec Bool) : ClockedComp spec ℕ := fun k => rfindFrom p k k 0
 
 /-- The run of `P` with fuel `k`, answering each query with the partial handler `o`. -/
-@[expose]
 def attempt (o : (q : ι) → Part (spec q)) (P : ClockedComp spec α) (k : ℕ) : Part (Option α) :=
   OracleComp.interpret o (P k).run
 
 /-- The partial result of `P`, answering each query with the partial handler `o`: the result of
 the run with the least fuel that finishes. It diverges if no run finishes, or if a run with less
 fuel diverges because the handler is undefined on one of its queries. -/
-@[expose]
 def eval (o : (q : ι) → Part (spec q)) (P : ClockedComp spec α) : Part α :=
   Nat.rfind (fun k => Option.isSome <$> attempt o P k : ℕ →. Bool) >>= fun k =>
     attempt o P k >>= fun r => (r : Part α)
@@ -95,7 +90,7 @@ def eval (o : (q : ι) → Part (spec q)) (P : ClockedComp spec α) : Part α :=
 /-- Runs of `P` against the handler `o` with different fuel agree: once the run with fuel `k`
 finishes with `a`, the run with any fuel `j` is defined, and finishes with `a` unless `j < k` and
 it runs out of fuel. -/
-@[expose] def Stable (o : (q : ι) → Part (spec q)) (P : ClockedComp spec α) : Prop :=
+def Stable (o : (q : ι) → Part (spec q)) (P : ClockedComp spec α) : Prop :=
   ∀ k a, some a ∈ attempt o P k →
     ∀ j, attempt o P j = Part.some (some a) ∨ (j < k ∧ attempt o P j = Part.some none)
 

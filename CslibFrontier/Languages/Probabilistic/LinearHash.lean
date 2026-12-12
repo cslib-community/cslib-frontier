@@ -42,14 +42,14 @@ Adapted from Languages/Probabilistic/LinearHash.lean on the cslib `crypto` branc
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the existing block and finite-distance APIs.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.BitString.LinearHash
 
 open Cslib.Probability Cslib.Probability.PMF
 
 /-- Sample an independent hash matrix and return its seed followed by the extracted bits. -/
-@[expose] noncomputable def extract (count : ℕ) (input : List Bool) : ProbComp (List Bool) := do
+noncomputable def extract (count : ℕ) (input : List Bool) : ProbComp (List Bool) := do
   let seed ← sampleList (count * input.length)
   return seed ++ wordHash count seed input
 
