@@ -774,15 +774,14 @@ theorem realizes_unpackLeafSpilloverGen :
        omega)
 
 private theorem packLeafSpilloverGenProg_eq_split {w q v : ℕ} {sp : LeafSpillParams}
-    {s : Memory.State} (hpre : PackLeafSpilloverPre w (sp, (q, v)) s)
-    (hV : sp.valBound < 2 ^ w) (hq : q < 2 ^ w) (hv : v < 2 ^ w) :
+    (hsp_w : sp.w = w) (hw : 1 ≤ w) :
     let m := mul1x1 w q sp.valBound
     let ac := addCarry (2 ^ w - 1) m.1 v
     packLeafSpilloverGenProg (sp, (q, v)) =
       pure (splitTwoWordAt w sp.memBits ac.1 (m.2 + ac.2)) := by
-  obtain ⟨rfl, hw, _, _⟩ := hpre
   dsimp only [packLeafSpilloverGenProg, splitTwoWordAt]
-  simp only [pure_bind, Nat.two_pow_pred_add_sub_one (by omega : 1 ≤ sp.w),
+  rw [hsp_w]
+  simp only [pure_bind, Nat.two_pow_pred_add_sub_one hw,
     mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
   split_ifs <;> rfl
 
@@ -800,7 +799,7 @@ theorem packLeafSpilloverGenProg_eq_pure {w q v : ℕ} {sp : LeafSpillParams} {s
   have hk_lt := hpre.2.2.2
   obtain ⟨hms_eq, hms_lo, hms_hi⟩ := mulAdd_two_word hw hq hV hv
   obtain ⟨hsp1, hsp2, _, hsp4, _⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
-  rw [packLeafSpilloverGenProg_eq_split hpre hV hq hv]
+  rw [packLeafSpilloverGenProg_eq_split hpre.1 (by omega)]
   congr 1
   set out := splitTwoWordAt w sp.memBits
     (addCarry (2 ^ w - 1) (mul1x1 w q sp.valBound).1 v).1
@@ -818,7 +817,7 @@ theorem packLeafSpilloverGenProg_eq_pure {w q v : ℕ} {sp : LeafSpillParams} {s
 
 /-- General `clientResult` characterization for `packLeafSpilloverGenProg` over
 `PackLeafSpilloverPre` (at arbitrary word width `w₀`). -/
-@[simp] theorem clientResult_packLeafSpilloverGenProg {w₀ w q v : ℕ} {sp : LeafSpillParams}
+theorem clientResult_packLeafSpilloverGenProg {w₀ w q v : ℕ} {sp : LeafSpillParams}
     {s : Memory.State} (hpre : PackLeafSpilloverPre w (sp, (q, v)) s)
     (hV : sp.valBound < 2 ^ w) (hq : q < 2 ^ w) (hv : v < 2 ^ w) :
     let x := q * sp.valBound + v
@@ -834,7 +833,7 @@ theorem unpackLeafSpilloverGenProg_eq_pure {w : ℕ} {sw : LeafSpillWord} {sp : 
     let x := sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w)
     unpackLeafSpilloverGenProg (sp, sw) = pure (x / sp.valBound, x % sp.valBound) := by
   intro x
-  obtain ⟨rfl, hw, hmuLo, hmuHi, hmSp, hlo, hhi, hx_V⟩ := hpre
+  obtain ⟨rfl, hw, hmuLo, hmuHi, _, hlo, hhi, hx_V⟩ := hpre
   have h2w : 2 ^ (2 * sp.w) = 2 ^ sp.w * 2 ^ sp.w := by rw [← Nat.pow_add, two_mul]
   obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi
     (hx_V.trans_le (h2w ▸ Nat.mul_le_mul_right _ hV.le))
@@ -859,7 +858,7 @@ theorem unpackLeafSpilloverGenProg_eq_pure {w : ℕ} {sw : LeafSpillWord} {sp : 
 
 /-- General `clientResult` characterization for `unpackLeafSpilloverGenProg` over
 `UnpackLeafSpilloverPre` (at arbitrary word width `w₀`). -/
-@[simp] theorem clientResult_unpackLeafSpilloverGenProg {w₀ w : ℕ} {sw : LeafSpillWord}
+theorem clientResult_unpackLeafSpilloverGenProg {w₀ w : ℕ} {sw : LeafSpillWord}
     {sp : LeafSpillParams} {s : Memory.State} (hpre : UnpackLeafSpilloverPre w (sp, sw) s)
     (hV : sp.valBound < 2 ^ w) :
     let x := sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w)
@@ -899,8 +898,7 @@ theorem packLeafSpillover_framedTriple {w Q V n' q v : ℕ} {sp : LeafSpillParam
   obtain ⟨hms_eq, hms_lo, hms_hi⟩ := mulAdd_two_word hw (hq.trans_le hQw) hVw (hv.trans hVw)
   obtain ⟨hsp1, hsp2, _, hsp4, hsp5⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
   have hpre : PackLeafSpilloverPre w (sp, (q, v)) s := ⟨hsp_w, hw, hmSp_lt, hsp_V ▸ hk_lt⟩
-  have hpure := hsp_V ▸ packLeafSpilloverGenProg_eq_split hpre (hsp_V ▸ hVw) (hq.trans_le hQw)
-    (hv.trans hVw)
+  have hpure := hsp_V ▸ packLeafSpilloverGenProg_eq_split hsp_w (by omega)
   refine ⟨hpre, ?_⟩
   rw [hpure]
   refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, hsp4, hsp5⟩
