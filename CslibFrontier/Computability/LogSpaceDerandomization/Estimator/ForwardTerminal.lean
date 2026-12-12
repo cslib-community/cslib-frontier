@@ -10736,6 +10736,25 @@ def exposedSourceGuard (read : Context m → TerminalFrame → ℕ → Option �
     (exposed : ℕ × Node K → Bool) (x : ℕ × Node K) : Bool :=
   matchesChild p rounds N root read x && (!mark x.2 || exposed x)
 
+/-- At the outermost recovered source the guard is the exposure test alone. -/
+theorem exposedSourceGuard_outer (read : Context m → TerminalFrame → ℕ → Option ℕ)
+    (exposed : ℕ × Node K → Bool) (x : ℕ) (f leaf : TerminalFrame) (t : Option (Fin K)) :
+    exposedSourceGuard p rounds N root read exposed (x, .source ⟨[f], leaf⟩ [t]) =
+      exposed (x, .source ⟨[f], leaf⟩ [t]) := by
+  simp [exposedSourceGuard, matchesChild, childOrdinalCheck, mark, sourcePart]
+
+/-- At a nested source the guard rereads the selected descriptor's ordinal in the
+replayed owner of its enclosing records. -/
+theorem exposedSourceGuard_inner (read : Context m → TerminalFrame → ℕ → Option ℕ)
+    (exposed : ℕ × Node K → Bool) (x : ℕ) (f g leaf : TerminalFrame)
+    (older : List TerminalFrame) (t : Option (Fin K)) {owner : Context m}
+    (replayed : TerminalFrame.replay p rounds N root (g :: older) = some owner) :
+    exposedSourceGuard p rounds N root read exposed (x, .source ⟨f :: g :: older, leaf⟩ [t]) =
+      owner.query.any fun q => read owner f x == some q.ordinal := by
+  have hlen : older.length + 1 + 1 ≠ 1 := by omega
+  simp [exposedSourceGuard, matchesChild, childOrdinalCheck, focus, replayed, checkChildOrdinal,
+    mark, sourcePart, hlen]
+
 /-- The guarded source evaluator combines retained-child checks with the
 exposure test at marked starts. -/
 theorem retainedGraph_guardMarks (read : Context m → TerminalFrame → ℕ → Option ℕ)

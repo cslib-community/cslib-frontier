@@ -4811,6 +4811,70 @@ private theorem terminalGraph_reach_of_resolvesOrigin (x y : ℕ) (port : Fin K)
   exact walk.trans (complete records v (by
     rwa [trailEq, ← completionEndpoint_withOrdinal p rounds N root port.val]))
 
+/-- No terminal transition returns to a root selection. -/
+private theorem terminalGraph_step_ne_start {z : ℕ × TerminalState K} {s : ℕ} {port : Fin K}
+    (edge : (terminalGraph p rounds N root resolve accept motion F input).step z =
+      some (s, .select (.start port))) : False := by
+  rcases z with ⟨x, k | ⟨records, leaf⟩ | ⟨records, leaf, incoming⟩ | _ | ⟨r, older⟩⟩
+  · rcases select_step_shape p rounds N root resolve accept motion F input edge with
+      ⟨_, eq, _⟩ | ⟨_, _, _, _, eq, _⟩ <;> cases eq
+  · simp only [terminalGraph, terminalStep, Option.map_eq_some_iff] at edge
+    obtain ⟨_, _, eq⟩ := edge
+    cases eq
+  · simp [terminalGraph, terminalStep] at edge
+  · simp [terminalGraph, terminalStep] at edge
+  · simp only [terminalGraph, terminalStep, Option.map_eq_some_iff] at edge
+    obtain ⟨_, _, eq⟩ := edge
+    cases eq
+
+/-- A root selection is reached from a root selection only without moving. -/
+private theorem terminalGraph_reach_start {x s : ℕ} {port port' : Fin K}
+    (reaches : (terminalGraph p rounds N root resolve accept motion F input).Reach
+      (x, .select (.start port)) (s, .select (.start port'))) : s = x ∧ port' = port := by
+  rcases Relation.ReflTransGen.cases_tail reaches with eq | ⟨_, _, edge⟩
+  · cases eq
+    exact ⟨rfl, rfl⟩
+  · exact (terminalGraph_step_ne_start p rounds N root resolve accept motion F input edge).elim
+
+/-- With kept-ordinal selection and the exposed source guard, the recursive entries of a
+contour are admitted when the outermost resolved source is exposed. Nested entries pass
+because the guard rereads the ordinal that the selection resolved. -/
+theorem contourEntriesAdmitted_of_exposed (walk capacity : ℕ)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ × Node K → Bool) (x : ℕ) (port : Fin K)
+    (outer : ∀ (f : TerminalFrame) (incoming : Option (Fin K)) (z : ℕ),
+      (root.withOrdinal port.val).query.bind (fun row =>
+        TerminalFrame.resolveKept m walk capacity N row.budget
+          (keep (root.withOrdinal port.val) x) row.producingGroup row.ordinal) = some f →
+      f.sourceEntry p rounds N root motion.left x = some (incoming, z) →
+      exposed (x, atSource ⟨[f], ⟨0, 0⟩⟩ [incoming]) = true) :
+    ContourEntriesAdmitted p rounds N root
+      (fun scope y => scope.query.bind fun row =>
+        TerminalFrame.resolveKept m walk capacity N row.budget (keep scope y)
+          row.producingGroup row.ordinal)
+      (exposedSourceGuard p rounds N root (scopedKeptOrdinal walk capacity N keep) exposed)
+      motion F input x port := by
+  intro k owner r s z _ reaches replay selected entry
+  cases k with
+  | start port' =>
+    obtain ⟨rfl, rfl⟩ := terminalGraph_reach_start p rounds N root _ _ motion F input reaches
+    have rootEq : owner = root := by
+      simpa [State.records, TerminalFrame.replay] using replay.symm
+    subst owner
+    have guard := outer r.terminal r.incoming z selected entry
+    simp only [atSource, State.records, List.map_nil, exposedSourceGuard_outer]
+    simpa only [atSource] using guard
+  | entered r' older =>
+    obtain ⟨row, found, resolved⟩ := Option.bind_eq_some_iff.mp selected
+    have kept := (TerminalFrame.resolveKept_eq_some_iff m walk capacity N row.budget _).mp resolved
+    change owner.query = some row at found
+    change TerminalFrame.replay p rounds N root
+      (r'.terminal :: older.map SourceRecord.terminal) = some owner at replay
+    simp only [atSource, State.records, List.map_cons]
+    rw [exposedSourceGuard_inner p rounds N root _ exposed s _ _ _ _ _ replay]
+    have read : TerminalFrame.keptOrdinal m walk capacity N row.budget (keep owner s)
+        row.producingGroup r.terminal = some row.ordinal := kept
+    simpa [found, scopedKeptOrdinal] using read
+
 private theorem terminal_pre_eq {x y : ℕ × TerminalState K}
     (hx : TerminalLegal p rounds N root F.dIn x.2)
     (h : (terminalGraph p rounds N root resolve accept motion F input).step x = some y) :
