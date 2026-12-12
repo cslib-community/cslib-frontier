@@ -33,6 +33,7 @@ a hub such as `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure`.
   `2 ^ (K₂ * Nat.nthRoot r₂ n)` is eventually at most `2 ^ Nat.nthRoot r₁ n`.
 * `Nat.eventually_mul_pow_le_two_pow_nthRoot`: for `0 < r`, every polynomial is eventually at
   most `2 ^ Nat.nthRoot r n`.
+* `Nat.nthRoot_add_one_pow_le`: `(Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * m` for `0 < m`.
 * `Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot`: for `0 < r`, if `V` is polynomially
   bounded and `S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`, then
   `2 ^ (c₀ * (log₂ (V + S) + 1) ^ k₀)` is eventually at most `2 ^ Nat.nthRoot r n`.
@@ -139,3 +140,14 @@ theorem Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
       ≤ (t ^ (k₀ + 1)) ^ r := Nat.pow_le_pow_left hexp r
     _ = t ^ ((k₀ + 1) * r) := by rw [← pow_mul]
     _ ≤ n := htn
+
+/-- Upper power bound `(Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * m` for `0 < m`. -/
+theorem Nat.nthRoot_add_one_pow_le {a m : ℕ} (hm : 0 < m) :
+    (Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * m := by
+  rcases eq_or_ne a 0 with rfl | ha
+  · simpa using Nat.succ_le_of_lt hm
+  have h1 : 1 ≤ Nat.nthRoot a m := (Nat.le_nthRoot_iff ha).2 (by simpa using Nat.succ_le_of_lt hm)
+  calc (Nat.nthRoot a m + 1) ^ a
+      ≤ (2 * Nat.nthRoot a m) ^ a := Nat.pow_le_pow_left (by omega) a
+    _ = 2 ^ a * (Nat.nthRoot a m) ^ a := mul_pow _ _ _
+    _ ≤ 2 ^ a * m := Nat.mul_le_mul_left _ (Nat.pow_nthRoot_le (.inl ha))
