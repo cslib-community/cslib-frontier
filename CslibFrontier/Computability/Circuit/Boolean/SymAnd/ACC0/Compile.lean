@@ -16,15 +16,9 @@ import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
@@ -39,7 +33,6 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Sort
 import Mathlib.Tactic.Ring
 
 /-!
@@ -154,18 +147,22 @@ private theorem nestedMod_eq_foldl_reverse (mods : List ℕ) (z : ℕ) :
     SymOutParam.nestedMod mods z = mods.reverse.foldl (fun acc M => acc % M) z := by
   simp only [SymOutParam.nestedMod, List.foldl_reverse]
 
+private theorem computableInPolyTime_nestedMod {α : Type} {encA : α ↪ List Bool}
+    {f : α → List ℕ} (hf : ComputableInPolyTime f encA (encList encNat)) :
+    ComputableInPolyTime (fun q : α × ℕ => SymOutParam.nestedMod (f q.1) q.2)
+      (encProd encA encNat) encNat :=
+  (ComputableInPolyTime.foldl_inv (by polytime) (by fun_prop) ComputableInPolyTime.binary_mod
+    (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
+    (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
+    (ComputableInPolyTime.snd encA encNat).polyBounded_length
+    (fun _ _ h => length_encNat_mono h)).of_enc_eq fun q =>
+      congrArg encNat (nestedMod_eq_foldl_reverse (f q.1) q.2)
+
 /-- Evaluating `SymOutParam.eval` is polynomial-time in the binary encodings of `p` and `z`. -/
 theorem SymOutParam.computableInPolyTime_eval :
     ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.eval q.2)
       (encProd encSymOutParam encNat) encBool := by
-  have hred : ComputableInPolyTime (fun q : SymOutParam × ℕ => SymOutParam.nestedMod q.1.mods q.2)
-      (encProd encSymOutParam encNat) encNat :=
-    (ComputableInPolyTime.foldl_inv (by polytime) (by fun_prop) ComputableInPolyTime.binary_mod
-      (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
-      (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
-      (ComputableInPolyTime.snd encSymOutParam encNat).polyBounded_length
-      (fun _ _ h => length_encNat_mono h)).of_enc_eq fun q =>
-        congrArg encNat (nestedMod_eq_foldl_reverse q.1.mods q.2)
+  have hred := computableInPolyTime_nestedMod (f := SymOutParam.mods) (by fun_prop)
   unfold SymOutParam.eval
   fun_prop
 
@@ -195,14 +192,7 @@ count `z`. -/
 theorem SymCountParam.computableInPolyTime_decodeCount :
     ComputableInPolyTime (fun q : SymCountParam × ℕ => q.1.decodeCount q.2)
       (encProd encSymCountParam encNat) encNat := by
-  have hred : ComputableInPolyTime (fun q : SymCountParam × ℕ => SymOutParam.nestedMod q.1.mods q.2)
-      (encProd encSymCountParam encNat) encNat :=
-    (ComputableInPolyTime.foldl_inv (by polytime) (by fun_prop) ComputableInPolyTime.binary_mod
-      (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
-      (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
-      (ComputableInPolyTime.snd encSymCountParam encNat).polyBounded_length
-      (fun _ _ h => length_encNat_mono h)).of_enc_eq fun q =>
-        congrArg encNat (nestedMod_eq_foldl_reverse q.1.mods q.2)
+  have hred := computableInPolyTime_nestedMod (f := SymCountParam.mods) (by fun_prop)
   have hhalf : ComputableInPolyTime (fun q : SymCountParam × ℕ => 2 ^ (q.1.seedBits - 1))
       (encProd encSymCountParam encNat) encNat :=
     ComputableInPolyTime.binary_two_pow.comp (by polytime)
@@ -812,59 +802,45 @@ private theorem computableInPolyTime_buildCtxWithLog (m : ℕ)
   let w (a : α) := 2 * fℓ a + 2
   let nSeed (a : α) := min (2 ^ w a) (fcap a)
   let modBound (a : α) := min (2 ^ (w a + 1)) (2 * fcap a)
-  have hg : ComputableInPolyTime fg encIn encUnary :=
-    (ComputableInPolyTime.length_list (Circuit.encGate Unbounded.encExtOp)).comp hgates
-  have hnWire : ComputableInPolyTime nWire encIn encUnary :=
-    ComputableInPolyTime.unary_add' hn hg
-  have hw : ComputableInPolyTime w encIn encUnary :=
-    ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hℓ)
-      (ComputableInPolyTime.const 2)
+  have hg : ComputableInPolyTime fg encIn encUnary := by polytime
+  have hnWire : ComputableInPolyTime nWire encIn encUnary := by polytime
+  have hw : ComputableInPolyTime w encIn encUnary := by polytime
   have hnSeed : ComputableInPolyTime nSeed encIn encUnary :=
-    binary_min_unary_left' (ComputableInPolyTime.binary_two_pow.comp hw) hcap
+    binary_min_unary_left' (by polytime) hcap
   have hmodBound : ComputableInPolyTime modBound encIn encUnary :=
-    binary_min_unary_left'
-      (ComputableInPolyTime.binary_two_pow.comp
-        (ComputableInPolyTime.unary_add' hw (ComputableInPolyTime.const 1)))
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hcap)
+    binary_min_unary_left' (by polytime) (by polytime)
   have htab : ComputableInPolyTime
       (fun a => powerMulTable (leastIrreducibleCode (modBound a) (w a)).bits)
       encIn encTable :=
     (BinaryField.computableInPolyTime_powerMulTable.comp
       (BinaryField.computableInPolyTime_bits_unary.comp
         (BinaryField.computableInPolyTime_leastIrreducibleCode.comp (hmodBound.prod hw)))).of_enc_eq
-      fun _ => congrArg encTable (by simp only [Function.comp_apply])
+      fun _ => rfl
   have hgatesU : ComputableInPolyTime
       (fun a => (fgates a).map fun line =>
         (extOpTag line.1, line.2.map fun wire => min wire (nWire a)))
-      encIn (encList (encProd encUnary (encList encUnary))) :=
-    ComputableInPolyTime.mapWithInput hgates
-      (ComputableInPolyTime.prod (by fun_prop)
-        (ComputableInPolyTime.mapWithInput (by fun_prop)
-          (binary_min_unary_left' (by fun_prop)
-            (hnWire.comp (ComputableInPolyTime.fst _ _).fst'))))
+      encIn (encList (encProd encUnary (encList encUnary))) := by
+    have _ := @binary_min_unary_left'
+    polytime
   have htab' : ComputableInPolyTime
       (fun p : α × ℕ => powerMulTable (leastIrreducibleCode (modBound p.1) (w p.1)).bits)
       (encProd encIn encUnary) encTable :=
-    (htab.comp (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ =>
-      congrArg encTable (by simp only [Function.comp_apply])
-  have hrng : ComputableInPolyTime (fun a => List.range (nSeed a)) encIn (encList encUnary) :=
-    (ComputableInPolyTime.range.comp hnSeed).of_enc_eq fun _ =>
-      congrArg (encList encUnary) (by simp only [Function.comp_apply])
+    (htab.comp (ComputableInPolyTime.fst encIn encUnary)).of_enc_eq fun _ => rfl
+  have hrng : ComputableInPolyTime (fun a => List.range (nSeed a)) encIn (encList encUnary) := by
+    polytime
   have hseedPows := ComputableInPolyTime.mapWithInput
     (f := fun a r => seedPowsForSeed (powerMulTable (leastIrreducibleCode (modBound a) (w a)).bits)
       (w a) (nWire a) r)
-    hrng
-    (computableInPolyTime_seedPowsForSeed htab'
-      (hw.comp (ComputableInPolyTime.fst _ _))
-      (hnWire.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
+    hrng (computableInPolyTime_seedPowsForSeed htab'
+      (hw.comp (ComputableInPolyTime.fst encIn encUnary))
+      (hnWire.comp (ComputableInPolyTime.fst encIn encUnary))
+      (ComputableInPolyTime.snd encIn encUnary))
   have hnSlot : ComputableInPolyTime (fun a => nWire a + fg a * ((m + 1) * (m + 1)))
-      encIn encUnary :=
-    ComputableInPolyTime.unary_add' hnWire
-      (ComputableInPolyTime.unary_mul' hg (ComputableInPolyTime.const ((m + 1) * (m + 1))))
+      encIn encUnary := by polytime
+  have hprod : ComputableInPolyTime (fun a => nSeed a * (nWire a + fg a * ((m + 1) * (m + 1))))
+      encIn encUnary := by polytime
   exact encCompileCtx_mk_polyTime hn hg (ComputableInPolyTime.const m) hw hnSeed
-    hnSlot (ComputableInPolyTime.unary_mul' hnSeed hnSlot) hgatesU
-    (ComputableInPolyTime.mapWithInput hgatesU (by fun_prop)) hseedPows
+    hnSlot hprod hgatesU (ComputableInPolyTime.mapWithInput hgatesU (by fun_prop)) hseedPows
 
 @[local fun_prop]
 private theorem computableInPolyTime_buildCtx (m : ℕ) :
@@ -2488,6 +2464,73 @@ private theorem towerS_lift_bounds (d : ℕ) {m : ℕ} (hm : 0 < m)
   rw [size_top, BinaryField.card (by omega)]
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
+/-- Shared collapse-and-restrict specification backing both `compileSymAndFixed_spec` and
+`compileMultiSumFixed_spec`. -/
+private theorem collapseRun_restrict_spec (d : ℕ) {m n g ℓ U : ℕ} (hm : 0 < m)
+    (P : Program Unbounded.extSignature n g) {ctx : CompileCtx} (hctx : CtxValid P m ℓ ctx)
+    (W₀ : List WGate) (C₀ : SymAnd (Seed ℓ × Slot n g m)) (hW₀ : WListRep n g m ℓ W₀ C₀)
+    (hLs_tower : ∀ L ∈ (towerS P m ℓ d).map SLayer.lift,
+      L.p.Prime ∧ L.p ≤ 3 * ((m + 1) ^ 2 + ℓ + 1) ∧
+        ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot n g m) (3 * ((m + 1) ^ 2 + ℓ + 1)))
+    (hT : Fintype.card (Seed ℓ × Slot n g m) + 1 ≤ 2 ^ (3 * ((m + 1) ^ 2 + ℓ + 1)))
+    (hf : C₀.fanIn ≤ 3 * ((m + 1) ^ 2 + ℓ + 1)) (hs : C₀.size ≤ 2 ^ (3 * ((m + 1) ^ 2 + ℓ + 1)))
+    (hU : 2 ^ ((3 * ((m + 1) ^ 2 + ℓ + 1) + 2) *
+      (2 * (3 * ((m + 1) ^ 2 + ℓ + 1))) ^ 5 ^ (d * (m + 2))) ≤ U) :
+    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+    let resExec := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
+    let inst := restrictAndExpand ctx U resExec.1
+    B₀ ≤ U ∧
+    (∀ g' ∈ inst.gates, g'.length = n) ∧
+    (inst.gates.map (gateSet n) : Multiset (Finset (Fin n))) =
+      ((SymAnd.collapseRun C₀ ((towerS P m ℓ d).map SLayer.lift) B₀).restrict slotInput).gates ∧
+    inst.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) ∧
+    (∀ g' ∈ inst.gates, #(gateSet n g') ≤ (2 * B₀) ^ 5 ^ (d * (m + 2))) ∧
+    (∀ C' z, (SymAnd.collapseRun C' ((towerS P m ℓ d).map SLayer.lift) B₀).out z =
+      C'.out (SymOutParam.nestedMod resExec.2 z)) ∧
+    resExec.2.length ≤ d * (m + 2) ∧
+    ∀ M ∈ resExec.2, M ≤ 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (d * (m + 2))) := by
+  intro B₀ resExec inst
+  have hLs_len : (layerSpec d m).length ≤ d * (m + 2) := by
+    rw [length_layerSpec]
+    exact Nat.mul_le_mul_left d (by have := length_primes_le m; omega)
+  have hPow_len : (2 * B₀) ^ 5 ^ (layerSpec d m).length ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
+    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hLs_len)
+  have hU_ge : 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (layerSpec d m).length) ≤ U :=
+    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len)).trans hU
+  have hB₀_U : B₀ ≤ U :=
+    (((show B₀ ≤ B₀ + 2 by omega).trans (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero
+      (pow_ne_zero _ (by omega))))).trans Nat.lt_two_pow_self.le).trans hU_ge
+  have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := fun l hl => by
+    have h := hLs_tower _ (List.mem_map_of_mem
+      (by rw [← layersOfSpec_layerSpec]; exact List.mem_map_of_mem hl))
+    cases l <;> exact ⟨h.1, h.2.1⟩
+  obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := collapseRunExec_spec hm P hctx
+    (layerSpec d m) W₀ C₀ hW₀ le_rfl hLs_ok (by rwa [layersOfSpec_layerSpec]) hT hf hs hU_ge
+  rw [layersOfSpec_layerSpec] at hRep hOut
+  obtain ⟨_, hinst_len, hinst_gates⟩ := restrictAndExpand_spec hctx.hn hctx.hnSlot resExec.1
+    (SymAnd.collapseRun C₀ ((towerS P m ℓ d).map SLayer.lift) B₀) hRep hE
+  have hlen_t : ((towerS P m ℓ d).map SLayer.lift).length ≤ d * (m + 2) := by
+    rwa [List.length_map, length_towerS, ← length_layerSpec]
+  have hPow_t : (2 * B₀) ^ 5 ^ ((towerS P m ℓ d).map SLayer.lift).length ≤
+      (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
+    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hlen_t)
+  have hcard : inst.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) := by
+    have h1 := congrArg Multiset.card hinst_gates
+    simp only [Multiset.coe_card, List.length_map] at h1
+    rw [h1]
+    exact (SymAnd.size_restrict_le _ _).trans
+      ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
+        (Nat.pow_le_pow_right (by decide) hPow_t))
+  have hfan : ∀ g' ∈ inst.gates, #(gateSet n g') ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) := fun g' hg' => by
+    have hmem : gateSet n g' ∈
+        ((SymAnd.collapseRun C₀ ((towerS P m ℓ d).map SLayer.lift) B₀).restrict slotInput).gates :=
+      hinst_gates ▸ Multiset.mem_map_of_mem _ (Multiset.mem_coe.2 hg')
+    exact (SymAnd.card_le_fanIn hmem).trans
+      ((SymAnd.fanIn_restrict_le _ _).trans
+        ((SymAnd.fanIn_collapseRun_le _ _ hLs_tower hT hf hs).trans hPow_t))
+  exact ⟨hB₀_U, hinst_len, hinst_gates, hcard, hfan, hOut, hLen.le.trans hLs_len, fun M hM =>
+    (hMods M hM).trans (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len))⟩
+
 /-- Bundled internal specification of `compileSymAndFixed d m c`, backing
 `compileSymAndFixed_eq_compile` and `compileSymAndFixed_bounds`. -/
 private structure CompileSymAndSpec (d m : ℕ)
@@ -2513,15 +2556,6 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
   let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
   let U := 2 ^ budgetExp d m c
   have hhw : 2 * ℓ + 2 ≠ 0 := by omega
-  have hLs_len : (layerSpec d m).length ≤ d * (m + 2) := by
-    rw [length_layerSpec]; exact Nat.mul_le_mul_left d (by have := length_primes_le m; omega)
-  have hPow_len : (2 * B₀) ^ 5 ^ (layerSpec d m).length ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
-    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hLs_len)
-  have hU_ge : 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (layerSpec d m).length) ≤ U :=
-    Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len)
-  have hB₀_U : B₀ ≤ U :=
-    (((show B₀ ≤ B₀ + 2 by omega).trans (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero
-      (pow_ne_zero _ (by omega))))).trans Nat.lt_two_pow_self.le).trans hU_ge
   set ctx := buildCtx m c
   have hctx : CtxValid c.2.program m ℓ ctx := ctxValid_buildCtx m c
   have hout_eq : min (c.2.code.2.getD 0 0) (ctx.n + ctx.g) = (c.2.outputs 0).toNat := by
@@ -2550,18 +2584,10 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       simp only [Equiv.apply_symm_apply] at hslot
       exact List.mem_singleton.1 ha ▸ hslot ▸ slotToNat_lt _
   obtain ⟨hLs_tower, hT, hf, hs⟩ := towerS_lift_bounds d hm c
-  have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := fun l hl => by
-    have h := hLs_tower _ (List.mem_map_of_mem
-      (by rw [← layersOfSpec_layerSpec]; exact List.mem_map_of_mem hl))
-    cases l <;> exact ⟨h.1, h.2.1⟩
-  obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := collapseRunExec_spec hm c.2.program hctx
-    (layerSpec d m) W₀ (top ℓ (Sum.inl (c.2.outputs 0) : Slot c.1 c.2.size m)) hW₀_rep le_rfl
-    hLs_ok (by rwa [layersOfSpec_layerSpec]) hT hf hs hU_ge
-  rw [layersOfSpec_layerSpec] at hRep hOut
+  obtain ⟨hB₀_U, hinst_len, hinst_gates, hcard, -, hOut, hLen, hMods⟩ :=
+    collapseRun_restrict_spec d hm c.2.program hctx W₀ _ hW₀_rep hLs_tower hT hf hs
+      (U := U) le_rfl
   set resExec := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
-  obtain ⟨_, hinst_len, hinst_gates⟩ := restrictAndExpand_spec hctx.hn hctx.hnSlot resExec.1
-    (SymAnd.collapseRun (top ℓ (Sum.inl (c.2.outputs 0) : Slot c.1 c.2.size m))
-      ((towerS c.2.program m ℓ d).map SLayer.lift) B₀) hRep hE
   have hcompile_eq : compileSymAndFixed d m c =
       (restrictAndExpand ctx U resExec.1, ⟨2 ^ (2 * ℓ + 2), resExec.2⟩) := by
     dsimp only [compileSymAndFixed, compileWithBudget, resExec, W₀, U, ctx]
@@ -2569,10 +2595,13 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
   have hcast : ∀ (inst : SymAndInstance) (out : ℕ → Bool) (hn : inst.n = c.1),
       (hn ▸ inst.toSymAnd out : SymAnd (Fin c.1)) =
         { out := out, gates := inst.gates.map (gateSet c.1) } := by
-    rintro ⟨n', gates'⟩ out hn; dsimp only at hn ⊢; subst hn; rfl
-  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, ?_, ?_,
+    rintro ⟨n', gates'⟩ out hn
+    dsimp only at hn ⊢
+    subst hn
+    rfl
+  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, ?_, by rw [hcompile_eq]; exact hcard,
     congrArg (fun p => p.2.thresh) hcompile_eq,
-    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen ▸ hLs_len, fun M hM => ?_⟩
+    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen, fun M hM => ?_⟩
   · rw [hcast (compileSymAndFixed d m c).1 (compileSymAndFixed d m c).2.eval
       (compileSymAndFixed_n d m c), hcompile_eq]
     have hg_eq : ((restrictAndExpand ctx U resExec.1).gates.map (gateSet c.1) : Multiset _) =
@@ -2584,17 +2613,8 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
     cases hC : ACC0ToSymAnd.compile c.2.program m ℓ d (c.2.outputs 0)
     rw [hC] at hg_eq ho_eq
     exact congrArg₂ SymAnd.mk hg_eq ho_eq
-  · have h1 := congrArg Multiset.card hinst_gates
-    simp only [Multiset.coe_card, List.length_map] at h1
-    rw [hcompile_eq, h1]
-    have hlen_t : ((towerS c.2.program m ℓ d).map SLayer.lift).length ≤ d * (m + 2) := by
-      rwa [List.length_map, length_towerS, ← length_layerSpec]
-    exact (SymAnd.size_restrict_le _ _).trans
-      ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
-        (Nat.pow_le_pow_right (by decide)
-          (Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hlen_t))))
   · rw [hcompile_eq] at hM
-    exact (hMods M hM).trans (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len))
+    exact hMods M hM
 
 /-- **Exact agreement with `ACC0ToSymAnd.compile`**: for `m > 0`, `compileSymAndFixed d m c`
 produces the exact `SYM ∘ AND` circuit `ACC0ToSymAnd.compile c.2.program m ℓ d (c.2.outputs 0)`. -/
@@ -2867,19 +2887,10 @@ private theorem count_topMulti (ℓ : ℕ) {n g m M : ℕ} (outs : Fin M → Wir
     ((Finset.univ : Finset (Fin M)).val.map fun j =>
       {(r, (Sum.inl (outs j) : Slot n g m))})) = _
   refine Finset.sum_congr rfl fun r _ => ?_
-  rw [Multiset.filter_map, Multiset.card_map]
-  change Multiset.card (Multiset.filter (fun j : Fin M =>
-    (∀ t ∈ ({(r, (Sum.inl (outs j) : Slot n g m))} : Finset _), v t = true))
-    (Finset.univ : Finset (Fin M)).val) = _
-  rw [← Multiset.countP_eq_card_filter]
-  have h2 : Multiset.countP (fun j : Fin M =>
-      ∀ t ∈ ({(r, (Sum.inl (outs j) : Slot n g m))} : Finset _), v t = true)
-      (Finset.univ : Finset (Fin M)).val =
-      Multiset.countP (fun j : Fin M => v (r, Sum.inl (outs j)) = true)
-        (Finset.univ : Finset (Fin M)).val :=
-    Multiset.countP_congr rfl fun j _ => by simp
-  rw [h2, Multiset.countP_eq_card_filter, ← Finset.filter_val, Finset.card_val, Finset.card_filter]
+  rw [Multiset.filter_map, Multiset.card_map, ← Finset.filter_val, Finset.card_val,
+    Finset.card_filter]
   refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [Function.comp_apply, Finset.mem_singleton, forall_eq]
   cases v (r, Sum.inl (outs j)) <;> rfl
 
 private theorem count_restrict {T ι : Type*} [DecidableEq ι] (C : SymAnd T)
@@ -2887,9 +2898,20 @@ private theorem count_restrict {T ι : Type*} [DecidableEq ι] (C : SymAnd T)
     (C.restrict ρ).count x = C.count fun t => (ρ t).elim false x := by
   let C' : SymAnd T := ⟨C.gates, fun z => decide (z = C.count fun t => (ρ t).elim false x)⟩
   have h := SymAnd.eval_restrict C' ρ x
-  have htrue : decide ((C.restrict ρ).count x = C.count fun t => (ρ t).elim false x) = true := by
-    simpa only [C', SymAnd.eval, SymAnd.restrict, SymAnd.count, decide_true] using h
-  exact of_decide_eq_true htrue
+  exact of_decide_eq_true (by simpa only [C', SymAnd.eval, SymAnd.restrict, SymAnd.count,
+    decide_true] using h)
+
+private theorem collapseRun_gates_congr {T : Type*} [Fintype T] [DecidableEq T]
+    (Ls : List (ModPolyLayer T)) (B : ℕ) {A₁ A₂ : SymAnd T} (h : A₁.gates = A₂.gates) :
+    (SymAnd.collapseRun A₁ Ls B).gates = (SymAnd.collapseRun A₂ Ls B).gates := by
+  induction Ls generalizing B A₁ A₂ with
+  | nil => exact h
+  | cons L rest ih =>
+    refine ih (5 * B ^ 5) ?_
+    have hfan : A₁.fanIn = A₂.fanIn := by simp only [SymAnd.fanIn, h]
+    have hamp : SymAnd.amplifiedCount A₁ L (B + 1) = SymAnd.amplifiedCount A₂ L (B + 1) :=
+      funext fun _ => by simp only [SymAnd.amplifiedCount, h]
+    simp only [SymAnd.collapseStep, SymAnd.ofLowDegree, hfan, hamp]
 
 private theorem nestedMod_count_collapseRun {T : Type*} [Fintype T] [DecidableEq T]
     (C : SymAnd T) (Ls : List (ModPolyLayer T)) {B : ℕ} (mods : List ℕ)
@@ -2901,28 +2923,11 @@ private theorem nestedMod_count_collapseRun {T : Type*} [Fintype T] [DecidableEq
     SymOutParam.nestedMod mods ((SymAnd.collapseRun C Ls B).count v) =
       C.count (ModPolyLayer.run Ls v) := by
   let C' : SymAnd T := ⟨C.gates, fun z => decide (z = C.count (ModPolyLayer.run Ls v))⟩
-  have hgates_eq : ∀ (Ls' : List (ModPolyLayer T)) (B' : ℕ) (A₁ A₂ : SymAnd T),
-      A₁.gates = A₂.gates →
-        (SymAnd.collapseRun A₁ Ls' B').gates = (SymAnd.collapseRun A₂ Ls' B').gates := by
-    intro Ls'
-    induction Ls' with
-    | nil => intro _ _ _ h; exact h
-    | cons L' rest ih =>
-      intro B' A₁ A₂ h
-      refine ih (5 * B' ^ 5) _ _ ?_
-      have hfan : A₁.fanIn = A₂.fanIn := by simp [SymAnd.fanIn, h]
-      have hamp : SymAnd.amplifiedCount A₁ L' (B' + 1) = SymAnd.amplifiedCount A₂ L' (B' + 1) := by
-        funext u; simp [SymAnd.amplifiedCount, h]
-      simp [SymAnd.collapseStep, SymAnd.ofLowDegree, hfan, hamp]
   have hev := SymAnd.eval_collapseRun C' Ls hLs hT hf hs v
   have hcount_eq : (SymAnd.collapseRun C' Ls B).count v = (SymAnd.collapseRun C Ls B).count v := by
-    simp only [SymAnd.count]
-    rw [hgates_eq Ls B C' C rfl]
+    rw [SymAnd.count, SymAnd.count, collapseRun_gates_congr Ls B (A₁ := C') (A₂ := C) rfl]
   rw [SymAnd.eval, hOut C', hcount_eq] at hev
-  have htrue : decide (SymOutParam.nestedMod mods ((SymAnd.collapseRun C Ls B).count v) =
-      C.count (ModPolyLayer.run Ls v)) = true := by
-    simpa only [C', SymAnd.eval, SymAnd.count, decide_true] using hev
-  exact of_decide_eq_true htrue
+  exact of_decide_eq_true (by simpa only [C', SymAnd.eval, SymAnd.count, decide_true] using hev)
 
 private theorem decodeCount_seedAvg_eq {F : Type*} [Fintype F] {w M W : ℕ}
     (hw : 1 ≤ w) (hcard : Fintype.card F = 2 ^ w)
@@ -2930,35 +2935,23 @@ private theorem decodeCount_seedAvg_eq {F : Type*} [Fintype F] {w M W : ℕ}
     (hG : ∀ r, G r → f r = W) (hbound : ∀ r, f r ≤ M) (hWM : W ≤ M)
     (hbad : #{r : F | ¬ G r} * M < 2 ^ (w - 1)) :
     ((∑ r : F, f r) + 2 ^ (w - 1)) / 2 ^ w = W := by
-  have h2w : 2 ^ w = 2 ^ (w - 1) + 2 ^ (w - 1) := by
-    conv_lhs => rw [show w = (w - 1) + 1 by omega, pow_succ]
-    ring
-  have hsplit_card : #{r : F | G r} + #{r : F | ¬ G r} = 2 ^ w := by
-    rw [← hcard]; exact card_univ (α := F) ▸ card_filter_add_card_filter_not G
-  have hsplit_sum : (∑ r : F, f r) =
-      (∑ r ∈ univ.filter G, f r) + (∑ r ∈ univ.filter fun r => ¬ G r, f r) :=
-    (Finset.sum_filter_add_sum_filter_not univ G f).symm
+  have h2w : 2 ^ w = 2 * 2 ^ (w - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel hw]
+  have hsplit_card : #{r : F | G r} + #{r : F | ¬ G r} = 2 ^ w :=
+    hcard ▸ card_univ (α := F) ▸ card_filter_add_card_filter_not G
+  have hsplit_sum := (Finset.sum_filter_add_sum_filter_not univ G f).symm
   have hgood_sum : (∑ r ∈ univ.filter G, f r) = #{r : F | G r} * W := by
     rw [Finset.sum_congr rfl fun r hr => hG r (Finset.mem_filter.1 hr).2, Finset.sum_const,
       smul_eq_mul]
-  have hbad_sum : (∑ r ∈ univ.filter fun r => ¬ G r, f r) ≤ #{r : F | ¬ G r} * M := by
-    calc (∑ r ∈ univ.filter fun r => ¬ G r, f r)
-        ≤ ∑ _r ∈ univ.filter fun r => ¬ G r, M := Finset.sum_le_sum fun r _ => hbound r
-      _ = #{r : F | ¬ G r} * M := by rw [Finset.sum_const, smul_eq_mul]
+  have hbad_sum : (∑ r ∈ univ.filter fun r => ¬ G r, f r) ≤ #{r : F | ¬ G r} * M :=
+    (Finset.sum_le_sum fun r _ => hbound r).trans_eq (by rw [Finset.sum_const, smul_eq_mul])
   have hbadW : #{r : F | ¬ G r} * W ≤ #{r : F | ¬ G r} * M := Nat.mul_le_mul_left _ hWM
-  have hlo : W * 2 ^ w ≤ (∑ r : F, f r) + 2 ^ (w - 1) := by
-    rw [mul_comm, hsplit_sum, hgood_sum, ← hsplit_card, Nat.add_mul]
+  have hgood_le : #{r : F | G r} * W ≤ 2 ^ w * W := Nat.mul_le_mul_right W (by omega)
+  refine Nat.div_eq_of_lt_le ?_ ?_
+  · rw [mul_comm, hsplit_sum, hgood_sum, ← hsplit_card, Nat.add_mul]
     omega
-  have hhi : (∑ r : F, f r) + 2 ^ (w - 1) < (W + 1) * 2 ^ w := by
-    have hgood_le : #{r : F | G r} * W ≤ 2 ^ w * W :=
-      Nat.mul_le_mul_right W (by omega)
-    calc (∑ r : F, f r) + 2 ^ (w - 1)
-        = #{r : F | G r} * W + (∑ r ∈ univ.filter fun r => ¬ G r, f r) + 2 ^ (w - 1) := by
-          rw [hsplit_sum, hgood_sum]
-      _ ≤ 2 ^ w * W + #{r : F | ¬ G r} * M + 2 ^ (w - 1) := by omega
-      _ < 2 ^ w * W + 2 ^ (w - 1) + 2 ^ (w - 1) := by omega
-      _ = (W + 1) * 2 ^ w := by rw [Nat.succ_mul, mul_comm W, h2w]; omega
-  exact Nat.div_eq_of_lt_le hlo hhi
+  · rw [hsplit_sum, hgood_sum, Nat.succ_mul, mul_comm W]
+    omega
 
 private def multiSeedLog (c : MultiOutACC0) : ℕ :=
   Nat.log 2 (c.numInputs + c.circuit.size) + Nat.log 2 (c.numOutputs + 1) + 3
@@ -3003,14 +2996,12 @@ private theorem computableInPolyTime_multiNumInputs :
 
 private theorem computableInPolyTime_multiNumOutputs :
     ComputableInPolyTime (fun c : MultiOutACC0 => c.numOutputs) encMultiOutACC0 encUnary :=
-  (ComputableInPolyTime.fst encUnary _).comp
-    ((ComputableInPolyTime.snd encUnary _).comp computableInPolyTime_multiView)
+  computableInPolyTime_multiView.snd'.fst'
 
 private theorem computableInPolyTime_multiCode :
     ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.code) encMultiOutACC0
       (Circuit.encCode Unbounded.encExtOp) :=
-  (ComputableInPolyTime.snd encUnary _).comp
-    ((ComputableInPolyTime.snd encUnary _).comp computableInPolyTime_multiView)
+  computableInPolyTime_multiView.snd'.snd'
 
 private theorem computableInPolyTime_multiGates :
     ComputableInPolyTime (fun c : MultiOutACC0 => c.circuit.code.1) encMultiOutACC0
@@ -3045,26 +3036,7 @@ private theorem computableInPolyTime_multiInitW0 {α : Type} {encIn : α ↪ Lis
     (hnSlot : ComputableInPolyTime fnSlot encIn encUnary)
     (houts : ComputableInPolyTime fouts encIn (encList encUnary)) :
     ComputableInPolyTime (fun a => multiInitW0 (fnSeed a) (fnSlot a) (fouts a)) encIn encWList := by
-  unfold multiInitW0
-  have hrow : ComputableInPolyTime
-      (fun q : α × ℕ => (fouts q.1).map fun o => ([q.2 * fnSlot q.1 + o], 1))
-      (encProd encIn encUnary) encWList := by
-    have houts' := houts.comp (ComputableInPolyTime.fst encIn encUnary)
-    have hr := ComputableInPolyTime.snd encIn encUnary
-    have hnSlot' := hnSlot.comp (ComputableInPolyTime.fst encIn encUnary)
-    have hbase := ComputableInPolyTime.unary_mul' hr hnSlot'
-    exact ComputableInPolyTime.mapWithInput houts'
-      (ComputableInPolyTime.prod
-        ((ComputableInPolyTime.cons encUnary).comp
-          (ComputableInPolyTime.prod
-            (ComputableInPolyTime.unary_add'
-              (hbase.comp (ComputableInPolyTime.fst _ _))
-              (ComputableInPolyTime.snd _ _))
-            (ComputableInPolyTime.const [])))
-        (ComputableInPolyTime.const 1))
-  have hrng : ComputableInPolyTime (fun a => List.range (fnSeed a)) encIn (encList encUnary) :=
-    (ComputableInPolyTime.range.comp hnSeed).of_enc_eq fun _ => rfl
-  exact ComputableInPolyTime.flatMapWithInput hrng hrow
+  polytime [multiInitW0]
 
 private def compileMultiWithBudget (d m : ℕ) (p : MultiOutACC0 × ℕ) :
     SymAndInstance × SymCountParam :=
@@ -3083,15 +3055,12 @@ private theorem computableInPolyTime_compileMultiWithBudget (d m : ℕ) :
       (encProd encMultiOutACC0 encUnary) (encProd encSymAndInstance encSymCountParam) := by
   let encP := encProd encMultiOutACC0 encUnary
   unfold compileMultiWithBudget
-  dsimp only
   have hc := ComputableInPolyTime.fst encMultiOutACC0 encUnary
   have hU := ComputableInPolyTime.snd encMultiOutACC0 encUnary
   have hctx : ComputableInPolyTime (fun p : MultiOutACC0 × ℕ => buildMultiCtx m p.1)
       encP encCompileCtx := (computableInPolyTime_buildMultiCtx m).comp hc
-  have hM : ComputableInPolyTime (fun p : MultiOutACC0 × ℕ => p.1.numOutputs) encP encUnary :=
-    computableInPolyTime_multiNumOutputs.comp hc
-  have houts : ComputableInPolyTime (fun p : MultiOutACC0 × ℕ => p.1.circuit.code.2)
-      encP (encList encNat) := computableInPolyTime_multiOutputs.comp hc
+  have hM := computableInPolyTime_multiNumOutputs.comp hc
+  have houts := computableInPolyTime_multiOutputs.comp hc
   have hnWire : ComputableInPolyTime
       (fun p : MultiOutACC0 × ℕ => (buildMultiCtx m p.1).n + (buildMultiCtx m p.1).g)
       encP encUnary :=
@@ -3115,8 +3084,7 @@ private theorem computableInPolyTime_compileMultiWithBudget (d m : ℕ) :
   have hres := computableInPolyTime_collapseRunExec m (layerSpec d m) hctx hU hB₀ hW₀
   have hinst := computableInPolyTime_restrictAndExpand hctx hU hres.fst'
   have hparam := encSymCountParam_mk_polyTime (encCompileCtx_w_polyTime hctx) hres.snd'
-  exact (hinst.prod hparam).of_enc_eq fun _ =>
-    congrArg (encProd encSymAndInstance encSymCountParam) rfl
+  exact (hinst.prod hparam).of_enc_eq fun _ => rfl
 
 private def budgetExpMulti (d m : ℕ) (c : MultiOutACC0) : ℕ :=
   let ℓ := multiSeedLog c
@@ -3147,12 +3115,6 @@ private theorem computableInPolyTime_budgetExpMulti (d m : ℕ) :
 c.sumEval m x` for every input `x : BitString c.numInputs`. -/
 def compileMultiSumFixed (d m : ℕ) (c : MultiOutACC0) : SymAndInstance × SymCountParam :=
   compileMultiWithBudget d m (c, 2 ^ budgetExpMulti d m c)
-
-/-- `compileMultiSumFixed` preserves the input arity `c.numInputs`. -/
-theorem compileMultiSumFixed_n (d m : ℕ) (c : MultiOutACC0) :
-    (compileMultiSumFixed d m c).1.n = c.numInputs := by
-  unfold compileMultiSumFixed compileMultiWithBudget restrictAndExpand buildMultiCtx buildCtxWithLog
-  rfl
 
 private theorem towerS_lift_bounds_multi (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
     let ℓ := multiSeedLog c
@@ -3191,6 +3153,10 @@ private structure CompileMultiSpec (d m : ℕ) (c : MultiOutACC0) : Prop where
   gates_length_le :
     (compileMultiSumFixed d m c).1.gates.length ≤
       2 ^ (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2))
+  gate_fanIn_le :
+    ∀ g ∈ (compileMultiSumFixed d m c).1.gates,
+      #(gateSet c.numInputs g) ≤
+        (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2))
   seedBits_eq : (compileMultiSumFixed d m c).2.seedBits = 2 * multiSeedLog c + 2
   out_eq : ∀ (C' : SymAnd (Seed (multiSeedLog c) × Slot c.numInputs c.circuit.size m)) z,
     (SymAnd.collapseRun C'
@@ -3208,15 +3174,6 @@ private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : 
   let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
   let U := 2 ^ budgetExpMulti d m c
   have hhw : 2 * ℓ + 2 ≠ 0 := by omega
-  have hLs_len : (layerSpec d m).length ≤ d * (m + 2) := by
-    rw [length_layerSpec]; exact Nat.mul_le_mul_left d (by have := length_primes_le m; omega)
-  have hPow_len : (2 * B₀) ^ 5 ^ (layerSpec d m).length ≤ (2 * B₀) ^ 5 ^ (d * (m + 2)) :=
-    Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hLs_len)
-  have hU_ge : 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (layerSpec d m).length) ≤ U :=
-    Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len)
-  have hB₀_U : B₀ ≤ U :=
-    (((show B₀ ≤ B₀ + 2 by omega).trans (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero
-      (pow_ne_zero _ (by omega))))).trans Nat.lt_two_pow_self.le).trans hU_ge
   set ctx := buildMultiCtx m c
   have hctx : CtxValid c.circuit.program m ℓ ctx := by
     have hlen : c.circuit.code.1.length = c.circuit.size := Circuit.length_code_fst c.circuit
@@ -3227,7 +3184,7 @@ private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : 
       List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat := by
     rw [hctx.hn, hctx.hg]
     simp only [Circuit.code, List.map_ofFn, Function.comp_def]
-    refine List.ext_getElem (by simp) fun j hj1 hj2 => ?_
+    refine List.ext_getElem (by simp) fun j hj1 _ => ?_
     simp only [List.getElem_ofFn]
     exact Nat.min_eq_left (Wire.toNat_lt _).le
   set W₀ : List WGate :=
@@ -3239,70 +3196,35 @@ private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : 
     rw [hctx.hnSeed, hctx.hnSlot, houtsU_eq]
   have hW₀_rep : WListRep c.numInputs c.circuit.size m ℓ W₀
       (topMulti (m := m) ℓ c.circuit.outputs) := by
-    have hslot_r : ∀ (r : ℕ) (hr : r < 2 ^ (2 * ℓ + 2)) (j : Fin c.numOutputs),
-        slotToNat ((BinaryField.equivFin hhw).symm ⟨r, hr⟩,
-          (Sum.inl (c.circuit.outputs j) : Slot c.numInputs c.circuit.size m)) =
-        r * (c.numInputs + c.circuit.size + c.circuit.size * ((m + 1) * (m + 1))) +
-          (c.circuit.outputs j).toNat := by
-      intro r hr j
-      simp only [slotToNat, slotOffset, Equiv.apply_symm_apply]
-      cases c.circuit.outputs j <;> rfl
-    refine ⟨?_, ?_⟩
-    · rw [decodeWList, topMulti, hW₀_eq]
-      have hbind : ((((List.range (2 ^ (2 * ℓ + 2))).flatMap fun r =>
-          (List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat).map fun o =>
-            ([r * (c.numInputs + c.circuit.size + c.circuit.size * ((m + 1) * (m + 1))) + o], 1)) :
-          Multiset WGate).bind fun e =>
-            Multiset.replicate e.2 (decodeIdxSet c.numInputs c.circuit.size m ℓ e.1)) =
-          ((List.range (2 ^ (2 * ℓ + 2)) : Multiset ℕ).bind fun r =>
-            ((List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat) : Multiset ℕ).map
-              fun o => decodeIdxSet c.numInputs c.circuit.size m ℓ
-                [r * (c.numInputs + c.circuit.size +
-                  c.circuit.size * ((m + 1) * (m + 1))) + o]) := by
-        rw [← Multiset.coe_bind, Multiset.bind_assoc]
-        refine Multiset.bind_congr fun r _ => ?_
-        simp only [← Multiset.map_coe, Multiset.bind_map, Multiset.replicate_one,
-          Multiset.bind_singleton]
+    refine ⟨?_, fun e he => ?_⟩
+    · rw [decodeWList, topMulti, hW₀_eq, ← Multiset.coe_bind, Multiset.bind_assoc,
+        seedFin_range_multiset ℓ, Multiset.bind_map]
       have hout_ms : ((List.ofFn fun j : Fin c.numOutputs => (c.circuit.outputs j).toNat) :
-          Multiset ℕ) =
-          (Finset.univ : Finset (Fin c.numOutputs)).val.map
+          Multiset ℕ) = (Finset.univ : Finset (Fin c.numOutputs)).val.map
             fun j => (c.circuit.outputs j).toNat := by
-        rw [List.ofFn_eq_map, ← Multiset.map_coe]; rfl
-      rw [hbind, seedFin_range_multiset ℓ, hout_ms, Multiset.bind_map]
+        rw [List.ofFn_eq_map, ← Multiset.map_coe]
+        rfl
       refine Multiset.bind_congr fun r _ => ?_
-      rw [Multiset.map_map]
+      simp only [← Multiset.map_coe, Multiset.bind_map, Multiset.replicate_one,
+        Multiset.bind_singleton]
+      rw [hout_ms, Multiset.map_map]
       refine Multiset.map_congr rfl fun j _ => ?_
-      ext t
-      simp only [Function.comp_apply, mem_decodeIdxSet, List.mem_singleton, Finset.mem_singleton]
-      have hval : (BinaryField.equivFin hhw r).val *
-          (c.numInputs + c.circuit.size + c.circuit.size * ((m + 1) * (m + 1))) +
-          (c.circuit.outputs j).toNat =
-          slotToNat (m := m) (r, (Sum.inl (c.circuit.outputs j) :
-            Slot c.numInputs c.circuit.size m)) := by
-        have := hslot_r (BinaryField.equivFin hhw r).val (BinaryField.equivFin hhw r).isLt j
-        simpa only [Fin.eta, Equiv.symm_apply_apply] using this.symm
-      rw [hval]
-      exact ⟨fun h => slotToNat_injective h, fun h => h ▸ rfl⟩
-    · intro e he
-      rw [hW₀_eq] at he
+      simp only [Function.comp_apply, ← slotToNat_inl]
+      exact Finset.decodeFinEquiv_singleton (slotEquiv c.numInputs c.circuit.size m ℓ)
+        (r, Sum.inl (c.circuit.outputs j))
+    · rw [hW₀_eq] at he
       simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_ofFn] at he
       obtain ⟨r, hr, _, ⟨j, rfl⟩, rfl⟩ := he
       refine ⟨List.nodup_singleton _, fun a ha => ?_, Nat.one_pos⟩
-      rw [List.mem_singleton.1 ha, ← hslot_r r hr j]
-      exact slotToNat_lt _
+      have hslot := slotToNat_inl (m := m) (ℓ := ℓ) ((BinaryField.equivFin hhw).symm ⟨r, hr⟩)
+        (c.circuit.outputs j)
+      simp only [Equiv.apply_symm_apply] at hslot
+      exact List.mem_singleton.1 ha ▸ hslot ▸ slotToNat_lt _
   obtain ⟨hLs_tower, hT, hf, hs⟩ := towerS_lift_bounds_multi d hm c
-  have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := fun l hl => by
-    have h := hLs_tower _ (List.mem_map_of_mem
-      (by rw [← layersOfSpec_layerSpec]; exact List.mem_map_of_mem hl))
-    cases l <;> exact ⟨h.1, h.2.1⟩
-  obtain ⟨hRep, hOut, hLen, hMods, hE⟩ := collapseRunExec_spec hm c.circuit.program hctx
-    (layerSpec d m) W₀ (topMulti (m := m) ℓ c.circuit.outputs) hW₀_rep le_rfl hLs_ok
-    (by rwa [layersOfSpec_layerSpec]) hT hf hs hU_ge
-  rw [layersOfSpec_layerSpec] at hRep hOut
+  obtain ⟨hB₀_U, hinst_len, hinst_gates, hcard, hfan, hOut, hLen, hMods⟩ :=
+    collapseRun_restrict_spec d hm c.circuit.program hctx W₀ _ hW₀_rep hLs_tower hT hf hs
+      (U := U) le_rfl
   set resExec := collapseRunExec m ctx U (layerSpec d m) B₀ W₀
-  obtain ⟨_, hinst_len, hinst_gates⟩ := restrictAndExpand_spec hctx.hn hctx.hnSlot resExec.1
-    (SymAnd.collapseRun (topMulti (m := m) ℓ c.circuit.outputs)
-      ((towerS c.circuit.program m ℓ d).map SLayer.lift) B₀) hRep hE
   have hcompile_eq : compileMultiSumFixed d m c =
       (restrictAndExpand ctx U resExec.1, ⟨2 * ℓ + 2, resExec.2⟩) := by
     have hB0_eq : min (3 * ((m + 1) ^ 2 +
@@ -3311,21 +3233,30 @@ private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : 
       exact Nat.min_eq_left hB₀_U
     dsimp only [compileMultiSumFixed, compileMultiWithBudget, resExec, W₀, U, ctx]
     rw [hB0_eq, hctx.hw]
-  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, by rw [hcompile_eq]; exact hinst_gates, ?_,
+  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, by rw [hcompile_eq]; exact hinst_gates,
+    by rw [hcompile_eq]; exact hcard, by rw [hcompile_eq]; exact hfan,
     congrArg (fun p => p.2.seedBits) hcompile_eq,
     fun C' z => by rw [hcompile_eq]; exact hOut C' z,
-    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen ▸ hLs_len, fun M hM => ?_⟩
-  · have h1 := congrArg Multiset.card hinst_gates
-    simp only [Multiset.coe_card, List.length_map] at h1
-    rw [hcompile_eq, h1]
-    have hlen_t : ((towerS c.circuit.program m ℓ d).map SLayer.lift).length ≤ d * (m + 2) := by
-      rwa [List.length_map, length_towerS, ← length_layerSpec]
-    exact (SymAnd.size_restrict_le _ _).trans
-      ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
-        (Nat.pow_le_pow_right (by decide)
-          (Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hlen_t))))
-  · rw [hcompile_eq] at hM
-    exact (hMods M hM).trans (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hPow_len))
+    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen, fun M hM => ?_⟩
+  rw [hcompile_eq] at hM
+  exact hMods M hM
+
+/-- Explicit shape, size, and AND-gate fan-in bounds on the output of `compileMultiSumFixed d m c`.
+-/
+theorem compileMultiSumFixed_bounds (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
+    let ℓ := Nat.log 2 (c.numInputs + c.circuit.size) + Nat.log 2 (c.numOutputs + 1) + 3
+    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
+    let res := compileMultiSumFixed d m c
+    res.1.n = c.numInputs ∧
+    (∀ g ∈ res.1.gates, g.length = c.numInputs) ∧
+    res.1.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) ∧
+    (∀ g ∈ res.1.gates, #(gateSet c.numInputs g) ≤ (2 * B₀) ^ 5 ^ (d * (m + 2))) ∧
+    res.2.seedBits = 2 * ℓ + 2 ∧
+    res.2.mods.length ≤ d * (m + 2) ∧
+    ∀ M ∈ res.2.mods, M ≤ 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (d * (m + 2))) := by
+  have h := compileMultiSumFixed_spec d hm c
+  exact ⟨h.arity_eq, h.gate_length, h.gates_length_le, h.gate_fanIn_le, h.seedBits_eq,
+    h.mods_length_le, h.mods_le⟩
 
 /-- **Exactness of `compileMultiSumFixed`**: for `m > 0` and any `c : MultiOutACC0` of depth at
 most `d`, decoding the satisfied-AND count of `(compileMultiSumFixed d m c).1` with
@@ -3335,94 +3266,57 @@ theorem decodeCount_compileMultiSumFixed (d : ℕ) {m : ℕ} (hm : 0 < m) (c : M
     (hd : c.circuit.depth ≤ d) (x : BitString c.numInputs) :
     (compileMultiSumFixed d m c).2.decodeCount
       (((compileMultiSumFixed d m c).1.toSymAnd (fun _ => false)).count
-        ((compileMultiSumFixed_n d m c).symm ▸ x)) =
+        ((compileMultiSumFixed_bounds d hm c).1.symm ▸ x)) =
       c.sumEval m x := by
   let ℓ := multiSeedLog c
   let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
   have hspec := compileMultiSumFixed_spec d hm c
   obtain ⟨hLs, hT, hf, hs⟩ := towerS_lift_bounds_multi d hm c
+  have hcast : ∀ (inst : SymAndInstance) (hn : inst.n = c.numInputs),
+      (inst.toSymAnd (fun _ => false)).count (hn.symm ▸ x) =
+        ({ gates := inst.gates.map (gateSet c.numInputs), out := fun _ => false } :
+          SymAnd (Fin c.numInputs)).count x := by
+    rintro ⟨n', gates'⟩ hn
+    dsimp only at hn ⊢
+    subst hn
+    rfl
   have hcnt_eq : ((compileMultiSumFixed d m c).1.toSymAnd (fun _ => false)).count
-        ((compileMultiSumFixed_n d m c).symm ▸ x) =
+        ((compileMultiSumFixed_bounds d hm c).1.symm ▸ x) =
       ((SymAnd.collapseRun (topMulti (m := m) ℓ c.circuit.outputs)
         ((towerS c.circuit.program m ℓ d).map SLayer.lift) B₀).restrict slotInput).count x := by
-    have hcast : ∀ (inst : SymAndInstance) (hn : inst.n = c.numInputs),
-        (inst.toSymAnd (fun _ => false)).count (hn.symm ▸ x) =
-          ({ gates := inst.gates.map (gateSet c.numInputs), out := fun _ => false } :
-            SymAnd (Fin c.numInputs)).count x := by
-      rintro ⟨n', gates'⟩ hn; dsimp only at hn ⊢; subst hn; rfl
-    rw [hcast _ (compileMultiSumFixed_n d m c), SymAnd.count, SymAnd.count, hspec.gates_eq]
-  rw [SymCountParam.decodeCount, hcnt_eq, hspec.seedBits_eq, count_restrict]
-  have hnm := nestedMod_count_collapseRun (topMulti (m := m) ℓ c.circuit.outputs)
-    ((towerS c.circuit.program m ℓ d).map SLayer.lift) (compileMultiSumFixed d m c).2.mods
-    hspec.out_eq hLs hT hf hs (fun t => (slotInput t).elim false x)
-  rw [hnm, count_topMulti]
-  refine decodeCount_seedAvg_eq (hw := by omega)
-    (hcard := BinaryField.card (by omega))
+    rw [hcast _ (compileMultiSumFixed_bounds d hm c).1, SymAnd.count, SymAnd.count, hspec.gates_eq]
+  rw [SymCountParam.decodeCount, hcnt_eq, hspec.seedBits_eq, count_restrict,
+    nestedMod_count_collapseRun _ _ _ hspec.out_eq hLs hT hf hs _, count_topMulti]
+  refine decodeCount_seedAvg_eq (hw := by omega) (hcard := BinaryField.card (by omega))
     (G := fun r : Seed ℓ => Good c.circuit.program m x r)
     (f := fun r : Seed ℓ => ∑ j : Fin c.numOutputs,
       (ModPolyLayer.run ((towerS c.circuit.program m ℓ d).map SLayer.lift)
         (fun t => (slotInput t).elim false x) (r, Sum.inl (c.circuit.outputs j))).toNat)
-    (W := c.sumEval m x) (M := c.numOutputs) ?_ ?_ ?_ ?_
-  · intro r hr
-    dsimp only [MultiOutACC0.sumEval]
-    refine Finset.sum_congr rfl fun j _ => congrArg Bool.toNat ?_
-    rw [SLayer.run_lift]
-    simp only [slotInput_elim]
-    exact wiresOK_run_towerS c.circuit.program hm x hr d _
-      ((c.circuit.outputDepths_le_depth j).trans hd)
-  · intro r
-    calc ∑ j : Fin c.numOutputs, _ ≤ ∑ _j : Fin c.numOutputs, 1 :=
-          Finset.sum_le_sum fun _ _ => Bool.toNat_le _
-      _ = c.numOutputs := by simp
-  · dsimp only [MultiOutACC0.sumEval]
-    calc ∑ j : Fin c.numOutputs, _ ≤ ∑ _j : Fin c.numOutputs, 1 :=
-          Finset.sum_le_sum fun _ _ => Bool.toNat_le _
-      _ = c.numOutputs := by simp
-  · have hbad_le := card_not_good_le (ℓ := ℓ) c.circuit.program m x
-    have hA : c.numInputs + c.circuit.size < 2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1) :=
-      Nat.lt_pow_succ_log_self one_lt_two _
-    have hB : c.numOutputs + 1 < 2 ^ (Nat.log 2 (c.numOutputs + 1) + 1) :=
-      Nat.lt_pow_succ_log_self one_lt_two _
-    have hpow : 2 ^ (2 * ℓ + 2 - 1) =
-        8 * (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 *
-          (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 := by
-      have hexp : 2 * ℓ + 2 - 1 =
-          2 * (Nat.log 2 (c.numInputs + c.circuit.size) + 1) +
-            2 * (Nat.log 2 (c.numOutputs + 1) + 1) + 3 := by
-        dsimp only [ℓ, multiSeedLog]; omega
-      rw [hexp]; ring
-    have hgsq : c.circuit.size * (2 * (c.numInputs + c.circuit.size)) ≤
-        2 * (c.numInputs + c.circuit.size) ^ 2 := by nlinarith
-    have hAsq : (c.numInputs + c.circuit.size) ^ 2 <
-        (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 :=
-      Nat.pow_lt_pow_left hA two_ne_zero
-    have hBsq : c.numOutputs < (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 := by
-      have : 2 ^ (Nat.log 2 (c.numOutputs + 1) + 1) ≤
-          (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 := Nat.le_self_pow two_ne_zero _
-      omega
-    rw [hpow]
-    calc #{r : Seed ℓ | ¬ Good c.circuit.program m x r} * c.numOutputs
-        ≤ (2 * (c.numInputs + c.circuit.size) ^ 2) * c.numOutputs :=
-          Nat.mul_le_mul_right _ (hbad_le.trans hgsq)
-      _ < (8 * (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2) *
-            (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 := by
-          have h1 : 2 * (c.numInputs + c.circuit.size) ^ 2 <
-              8 * (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 := by omega
-          nlinarith
-
-/-- Explicit shape and size bounds on the output of `compileMultiSumFixed d m c`. -/
-theorem compileMultiSumFixed_bounds (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
-    let ℓ := Nat.log 2 (c.numInputs + c.circuit.size) + Nat.log 2 (c.numOutputs + 1) + 3
-    let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
-    let res := compileMultiSumFixed d m c
-    res.1.n = c.numInputs ∧
-    (∀ g ∈ res.1.gates, g.length = c.numInputs) ∧
-    res.1.gates.length ≤ 2 ^ (2 * B₀) ^ 5 ^ (d * (m + 2)) ∧
-    res.2.seedBits = 2 * ℓ + 2 ∧
-    res.2.mods.length ≤ d * (m + 2) ∧
-    ∀ M ∈ res.2.mods, M ≤ 2 ^ ((B₀ + 2) * (2 * B₀) ^ 5 ^ (d * (m + 2))) := by
-  have h := compileMultiSumFixed_spec d hm c
-  exact ⟨h.arity_eq, h.gate_length, h.gates_length_le, h.seedBits_eq, h.mods_length_le, h.mods_le⟩
+    (W := c.sumEval m x) (M := c.numOutputs)
+    (fun r hr => Finset.sum_congr rfl fun j _ => congrArg Bool.toNat <| by
+      rw [SLayer.run_lift]
+      simp only [slotInput_elim]
+      exact wiresOK_run_towerS c.circuit.program hm x hr d _
+        ((c.circuit.outputDepths_le_depth j).trans hd))
+    (fun _ => (Finset.sum_le_sum fun _ _ => Bool.toNat_le _).trans_eq (by simp))
+    ((Finset.sum_le_sum fun _ _ => Bool.toNat_le _).trans_eq (by simp)) ?_
+  have hA : (c.numInputs + c.circuit.size) ^ 2 <
+      (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 :=
+    Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self one_lt_two _) two_ne_zero
+  have hB : c.numOutputs < (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 :=
+    (Nat.lt_succ_self _).trans <|
+      (Nat.lt_pow_succ_log_self one_lt_two _).trans_le (Nat.le_self_pow two_ne_zero _)
+  have hbad := (card_not_good_le (ℓ := ℓ) c.circuit.program m x).trans
+    (show c.circuit.size * (2 * (c.numInputs + c.circuit.size)) ≤
+      2 * (c.numInputs + c.circuit.size) ^ 2 by nlinarith)
+  have hpow : 2 ^ (2 * ℓ + 2 - 1) =
+      8 * (2 ^ (Nat.log 2 (c.numInputs + c.circuit.size) + 1)) ^ 2 *
+        (2 ^ (Nat.log 2 (c.numOutputs + 1) + 1)) ^ 2 := by
+    rw [show 2 * ℓ + 2 - 1 = 2 * (Nat.log 2 (c.numInputs + c.circuit.size) + 1) +
+        2 * (Nat.log 2 (c.numOutputs + 1) + 1) + 3 by dsimp only [ℓ, multiSeedLog]; omega]
+    ring
+  rw [hpow]
+  nlinarith [Nat.mul_le_mul_right c.numOutputs hbad]
 
 /-- **Multi-output Beigel–Tarui sum compilation on native `MultiTapeTM`**: for every fixed depth
 `d` and modulus `m`, `compileMultiSumFixed d m` runs in time and space
