@@ -74,6 +74,10 @@ internal weights (`two_pow_lt_of_directionMenus_intWeight`, `two_pow_lt_of_direc
   `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_lt_of_direction_intWeight`: bounded integer
   internal weights.
 
+The original `realizedCuts` table keeps distinct nonconstant tests on an input domain.
+`eval_eq_of_realizedCuts` reconstructs every gate from its answers and
+`card_realizedCuts_le` compares it with the syntactic menu budget.
+
 ## References
 
 * [*Threshold Circuits as Decision Trees and Finite-State Programs*, Section 7.2]
@@ -121,6 +125,54 @@ theorem gateBias_mem_biasMenu (p : Program signature n g) (gate : Fin g) (u : Fi
     (∑ j, gateWeight p gate j * (u j).toNat) ∈ biasMenu p gate := by
   classical
   exact mem_image_of_mem _ (mem_univ u)
+
+open scoped Classical in
+/-- All distinct nonconstant tests on `S` obtained by freezing the predecessors of an
+input-reading gate at an evaluation on `S`. Taking the image in the function space merges
+equal cuts even if their directions, scales or biases differ. -/
+noncomputable def realizedCuts (p : Program signature n g) (S : Finset (Fin n → Bool)) :
+    Finset (S → Bool) :=
+  ((inputGates p).biUnion fun gate => S.image fun x (y : S) =>
+    decide ((p.lines gate).op.threshold ≤
+      (∑ i, inputWeight p gate i * (y.val i).toNat) +
+      ∑ j, gateWeight p gate j * (p.eval interpretation x j).toNat)).filter
+        fun q => ∃ x y, q x ≠ q y
+
+/-- Replacing each formal offset by its actual cut never increases the total menu size. -/
+theorem card_realizedCuts_le (p : Program signature n g) (S : Finset (Fin n → Bool)) :
+    (realizedCuts p S).card ≤ ∑ gate ∈ inputGates p, (biasMenu p gate).card := by
+  classical
+  unfold realizedCuts
+  refine (card_filter_le _ _).trans (card_biUnion_le.trans (sum_le_sum fun gate _ => ?_))
+  let test (β : ℝ) (y : S) := decide ((p.lines gate).op.threshold ≤
+    (∑ i, inputWeight p gate i * (y.val i).toNat) + β)
+  refine le_trans ?_ (card_image_le (s := biasMenu p gate) (f := test))
+  refine card_le_card (image_subset_iff.mpr fun x _ => ?_)
+  exact mem_image_of_mem test (gateBias_mem_biasMenu p gate (p.eval interpretation x))
+
+/-- Answers to the reachable nonconstant tests determine the entire evaluation, even
+when gates with different directions and input-free gates are interleaved. -/
+theorem eval_eq_of_realizedCuts (p : Program signature n g) {S : Finset (Fin n → Bool)}
+    {x y : S} (h : ∀ q ∈ realizedCuts p S, q x = q y) :
+    p.eval interpretation x.val = p.eval interpretation y.val := by
+  classical
+  funext gate
+  induction gate using Fin.strong_induction_on with
+  | h gate ih =>
+    rw [eval_gate_eq p x.val gate, eval_gate_eq_of_forall_lt p y.val gate
+      (v := p.eval interpretation x.val) fun j hj => (ih j hj).symm]
+    by_cases hg : gate ∈ inputGates p
+    · let q (z : S) := decide ((p.lines gate).op.threshold ≤
+        (∑ i, inputWeight p gate i * (z.val i).toNat) +
+        ∑ j, gateWeight p gate j * (p.eval interpretation x.val j).toNat)
+      change q x = q y
+      by_contra hne
+      apply hne
+      apply h q
+      unfold realizedCuts
+      exact mem_filter.mpr ⟨mem_biUnion.mpr ⟨gate, hg, mem_image.mpr ⟨x.val, x.property, rfl⟩⟩,
+        x, y, hne⟩
+    · simp only [inputWeight_eq_zero_of_not_mem p hg, zero_mul, sum_const_zero]
 
 /-- The syntactic bias menu `biasMenu p gate` is nonempty. -/
 theorem card_biasMenu_pos (p : Program signature n g) (gate : Fin g) :
