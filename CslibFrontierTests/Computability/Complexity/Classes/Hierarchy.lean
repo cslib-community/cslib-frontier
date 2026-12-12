@@ -35,36 +35,24 @@ example : encWithAdvice (fun _ => [false, true]) [true] = [true, true, false, fa
 
 example (J α β : ℕ → ℕ) : adviceTimeDiagonal J α β [] = false := by simp
 
-example (J α β : ℕ → ℕ) (x : List Bool)
-    (h : x.length < MissingString.dyadicBlockExp (α x.length) (β x.length)) :
-    adviceTimeDiagonal J α β x = false :=
-  adviceTimeDiagonal_eq_false_of_lt h
+example : AdviceTime.decodePaddedDesc [false, false, true, true, false] = [true, false] := rfl
 
-example (J J' α α' β β' : ℕ → ℕ) (x : List Bool)
-    (hJ : J x.length = J' x.length) (hα : α x.length = α' x.length)
-    (hβ : β x.length = β' x.length) :
-    adviceTimeDiagonal J α β x = adviceTimeDiagonal J' α' β' x :=
-  adviceTimeDiagonal_congr hJ hα hβ
+example :
+    AdviceTime.universalAccepts ([1], true) = true ∧
+      AdviceTime.universalAccepts ([0], true) = false ∧
+      AdviceTime.universalAccepts ([1], false) = false :=
+  ⟨rfl, rfl, rfl⟩
 
-example : AdviceTime.allBitStrings 1 = [[false], [true]] := rfl
+example :
+    Cslib.BitString.enumList 2 = [[false, false], [true, false], [false, true], [true, true]] :=
+  rfl
 
-example (J α β : ℕ → ℕ) (x : List Bool)
-    (h : MissingString.dyadicBlockExp (α x.length) (β x.length) ≤ x.length) :
-    adviceTimeDiagonal J α β x =
-      (MissingString.greedyMinorityRun
-        ((List.range (2 ^ MissingString.dyadicBlockExp (α x.length) (β x.length))).map fun i u =>
-          AdviceTime.candEval
-            (((x.take (x.length - MissingString.dyadicBlockExp (α x.length) (β x.length)),
-               Cslib.BitString.increment^[i]
-                 (List.replicate (MissingString.dyadicBlockExp (α x.length) (β x.length)) false)),
-              (MissingString.dyadicBlockExp (α x.length) (β x.length) + α x.length, J x.length)),
-             u))
-        (AdviceTime.allBitStrings
-          (MissingString.dyadicBlockExp (α x.length) (β x.length) +
-            α x.length + β x.length + 1))).1.getD
-        (Cslib.BitString.lsbValue
-          (x.drop (x.length - MissingString.dyadicBlockExp (α x.length) (β x.length)))) false :=
-  adviceTimeDiagonal_eq_of_le h
+example :
+    adviceTimeDiagonal (fun _ => 0) (fun _ => 0) (fun _ => 0) [true, false] = false :=
+  adviceTimeDiagonal_eq_false_of_lt (by decide)
+
+example :
+    AdviceTime.candEval [true] [false] 1 0 [false, true, false] = false := rfl
 
 end CslibFrontierTests.AdviceTime
 
