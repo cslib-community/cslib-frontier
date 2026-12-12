@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Defects
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Logics.Propositional.CNF.Occurrence
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.ProdSigma
 
 /-!
 # Finite occurrence-label buffers
@@ -67,17 +64,20 @@ The default makes this total even for a short buffer. -/
 @[expose] def flip (bits : List Bool) (indices : List ℕ) : List Bool :=
   bits.zipIdx.map fun a => if indices.contains a.2 then !a.1 else a.1
 
+@[scoped fun_prop]
 theorem poly_zipIdx {α β : Type} {e : α ↪ List Bool} {eb : β ↪ List Bool}
     {f : α → List β} (hf : ComputableInPolyTime f e (encList eb)) :
     ComputableInPolyTime (fun x => (f x).zipIdx) e (encList (encProd eb encUnary)) :=
   ((ComputableInPolyTime.zipIdx eb).comp hf)
 
+@[scoped fun_prop]
 theorem poly_product {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × List β => p.1.product p.2)
       (encProd (encList ea) (encList eb)) (encList (encProd ea eb)) := by
   unfold List.product
   fun_prop
 
+@[scoped fun_prop]
 theorem poly_idxOf {α β : Type} [DecidableEq β]
     {e : α ↪ List Bool} {eb : β ↪ List Bool} {list : α → List β} {value : α → β}
     (hl : ComputableInPolyTime list e (encList eb))
@@ -85,22 +85,19 @@ theorem poly_idxOf {α β : Type} [DecidableEq β]
     ComputableInPolyTime (fun x => (list x).idxOf (value x)) e encUnary :=
   (ComputableInPolyTime.idxOfWithInput hl hv)
 
-attribute [local fun_prop] poly_zipIdx poly_product poly_idxOf
-
+@[scoped fun_prop]
 theorem poly_records : ComputableInPolyTime (CSP.occurrences (Rel := Table) (V := ℕ))
     (encCSP encTable encNat) (encList encRecord) :=
   computableInPolyTime_occurrences encTable encNat
 
-attribute [local fun_prop] poly_records
-
+@[scoped fun_prop]
 theorem poly_readRecord :
     ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × OccurrenceRecord ℕ =>
       readRecord p.1.1 p.1.2 p.2)
       (encProd encBuffer encRecord) encBool := by
   polytime [readRecord]
 
-attribute [local fun_prop] poly_readRecord
-
+@[scoped fun_prop]
 theorem poly_readWith {α : Type} {e : α ↪ List Bool}
     {F : α → CSP Table ℕ} {bits : α → List Bool} {o : α → OccurrenceRecord ℕ}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
@@ -109,6 +106,7 @@ theorem poly_readWith {α : Type} {e : α ↪ List Bool}
     ComputableInPolyTime (fun x => readRecord (F x) (bits x) (o x)) e encBool := by
   polytime [readRecord]
 
+@[scoped fun_prop]
 theorem poly_semWith {α : Type} {e : α ↪ List Bool}
     {table : α → Table} {bits : α → List Bool}
     (ht : ComputableInPolyTime table e encTable)
@@ -116,13 +114,13 @@ theorem poly_semWith {α : Type} {e : α ↪ List Bool}
     ComputableInPolyTime (fun x => (table x).sem (bits x)) e encBool :=
   computableInPolyTime_tableSem.comp (ht.prod hb)
 
-attribute [local fun_prop] poly_readWith poly_semWith
-
+@[scoped fun_prop]
 theorem poly_valid :
     ComputableInPolyTime (fun p : CSP Table ℕ × List Bool => valid p.1 p.2)
       encBuffer encBool := by
   polytime [valid]
 
+@[scoped fun_prop]
 theorem poly_inconsistent :
     ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × ℕ =>
       inconsistent p.1.1 p.1.2 p.2)
@@ -132,12 +130,14 @@ theorem poly_inconsistent :
 /-- Work on bounded unary indices, with binary names unchanged. -/
 abbrev encFlip := encProd (encList encBool) (encList encUnary)
 
+@[scoped fun_prop]
 theorem poly_flip :
     ComputableInPolyTime (fun p : List Bool × List ℕ => flip p.1 p.2)
       encFlip (encList encBool) := by
   simp only [flip, List.contains_eq_mem]
   polytime
 
+@[scoped fun_prop]
 theorem poly_validWith {α : Type} {e : α ↪ List Bool}
     {F : α → CSP Table ℕ} {bits : α → List Bool}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
@@ -145,6 +145,7 @@ theorem poly_validWith {α : Type} {e : α ↪ List Bool}
     ComputableInPolyTime (fun x => valid (F x) (bits x)) e encBool :=
   poly_valid.comp (hF.prod hb)
 
+@[scoped fun_prop]
 theorem poly_inconsistentWith {α : Type} {e : α ↪ List Bool}
     {F : α → CSP Table ℕ} {bits : α → List Bool} {v : α → ℕ}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
@@ -152,9 +153,6 @@ theorem poly_inconsistentWith {α : Type} {e : α ↪ List Bool}
     (hv : ComputableInPolyTime v e encNat) :
     ComputableInPolyTime (fun x => inconsistent (F x) (bits x) (v x)) e encBool := by
   polytime [inconsistent]
-
-attribute [local fun_prop] poly_valid poly_inconsistent poly_flip
-attribute [local fun_prop] poly_validWith poly_inconsistentWith
 
 theorem length_flip (bits : List Bool) (indices : List ℕ) :
     (flip bits indices).length = bits.length := by simp [flip]
@@ -214,18 +212,18 @@ theorem inconsistent_eq (F : CSP Table ℕ) (bits : List Bool) (v : ℕ) :
   rw [inconsistent, List.any_eq_true]
   refine ⟨fun ⟨⟨_, _⟩, hab, ht⟩ => ?_, fun ⟨o, p, ho, hp, hd⟩ => ?_⟩
   · obtain ⟨ha, hb⟩ := List.mem_product.mp hab
-    obtain ⟨o, _, rfl⟩ := List.mem_map.mp (occurrences_eq_map_incidenceList F ▸ ha)
-    obtain ⟨p, _, rfl⟩ := List.mem_map.mp (occurrences_eq_map_incidenceList F ▸ hb)
+    obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp ha
+    obtain ⟨p, rfl⟩ := CSP.mem_occurrences.mp hb
     change (decide (o.var = v) && decide (p.var = v) &&
       (readRecord F bits o.record != readRecord F bits p.record) = true) at ht
     simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record] at ht
     exact ⟨o, p, ht.1.1, ht.1.2, ht.2⟩
-  · refine ⟨(o.record, p.record), List.mem_product.mpr ?_, ?_⟩
-    · rw [occurrences_eq_map_incidenceList]
-      exact ⟨List.mem_map_of_mem (mem_incidenceList o), List.mem_map_of_mem (mem_incidenceList p)⟩
-    · change (decide (o.var = v) && decide (p.var = v) &&
-        (readRecord F bits o.record != readRecord F bits p.record) = true)
-      simpa only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record] using ⟨⟨ho, hp⟩, hd⟩
+  · refine ⟨(o.record, p.record),
+      List.mem_product.mpr ⟨CSP.mem_occurrences.mpr ⟨o, rfl⟩, CSP.mem_occurrences.mpr ⟨p, rfl⟩⟩,
+      ?_⟩
+    change (decide (o.var = v) && decide (p.var = v) &&
+      (readRecord F bits o.record != readRecord F bits p.record) = true)
+    simpa only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record] using ⟨⟨ho, hp⟩, hd⟩
 
 
 theorem occurrenceIndex_lt {F : CSP Table ℕ} (o : Occurrence F) :
@@ -247,6 +245,14 @@ theorem labeling_flip {F : CSP Table ℕ} (bits : List Bool) (s : List (Occurren
     List.mem_toFinset, labeling, List.getD_eq_getElem _ _ hi, List.contains_eq_mem,
     List.mem_map, (occurrenceIndex_injective F).eq_iff, exists_eq_right,
     decide_eq_true_eq, Nat.zero_add]
+
+/-- Flipping two positional indices agrees with flipping that pair in the induced labeling. -/
+theorem labeling_flip_pair {F : CSP Table ℕ} (bits : List Bool) (o p : Occurrence F)
+    (hlen : bits.length = (incidenceList F).length) :
+    labeling F (flip bits [occurrenceIndex o, occurrenceIndex p]) =
+      BitString.flipOn ({o, p} : Finset (Occurrence F)) (labeling F bits) := by
+  simpa only [List.map_cons, List.map_nil, List.toFinset_cons, List.toFinset_nil,
+    Finset.insert_empty] using labeling_flip bits [o, p] hlen
 
 
 end Cslib.Complexity.CSP.EdgeAugmenting

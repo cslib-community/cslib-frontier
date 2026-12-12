@@ -23,7 +23,7 @@ register_result "lovasz-theta-sandwich" where
       locator := "arXiv:math/9312214, §4, display (4.9) (with §1 Lemma (1.1) and §5 (5.2))" }
   ]
   theorems := [
-    SimpleGraph.indepNum_le_lovaszTheta,
+    Cslib.ForMathlib.SimpleGraph.indepNum_le_lovaszTheta,
     SimpleGraph.lovaszTheta_le_chromaticNumber_compl,
     SimpleGraph.lovaszTheta_le_of_cliqueCover
   ]
@@ -41,7 +41,7 @@ register_result "lovasz-theta-shannon-bound" where
   ]
   theorems := [SimpleGraph.shannonCapacity_le_lovaszTheta]
   scope := "Any finite simple graph G : SimpleGraph V with [Finite V], where shannonCapacity G = \
-    ⨆ k, α(G.strongPow (k + 1))^(1/(k + 1)) equals lim α(Gᵏ)^(1/k) by Fekete's lemma \
+    ⨆ k, α(strongPow G (k + 1))^(1/(k + 1)) equals lim α(Gᵏ)^(1/k) by Fekete's lemma \
     (SimpleGraph.tendsto_shannonCapacity). Proved via submultiplicativity \
     lovaszTheta_strongProd_le (the upper half of Knuth1994 §20 (20.5)); exact multiplicativity \
     ϑ(G ⊠ H) = ϑ(G) ϑ(H) and SDP/eigenvalue characterizations remain open (#2998)."
@@ -72,7 +72,7 @@ register_result "lovasz-shannon-capacity-pentagon" where
   theorems := [
     SimpleGraph.shannonCapacity_cycleGraph_five,
     SimpleGraph.tendsto_indepNum_strongPow_cycleGraph_five,
-    SimpleGraph.lovaszTheta_cycleGraph_five
+    Cslib.ForMathlib.SimpleGraph.lovaszTheta_cycleGraph_five
   ]
   scope := "Unconditional exact values for SimpleGraph.cycleGraph 5 on Fin 5: lower bound √5 ≤ \
     Θ(C₅) from Shannon's five-vertex independent set {(i, 2i mod 5)} in C₅ ⊠ C₅ and upper bound \

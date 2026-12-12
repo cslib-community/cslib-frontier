@@ -306,7 +306,7 @@ variable {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
 stateful prover, by the run of the oracle machine `M` under the clock `fuel a`, then the
 deterministic prover answering every message with the first best reply (`firstBestReply`, with
 `fuel a` rounds to go) is accepted with probability at least that of every prover. -/
-theorem acceptProb_le_firstBestReply {V : α → WordOracleComp Unit Bool}
+theorem acceptProb_le_firstBestReply {V : α → FunctionOracleComp Unit Bool}
     {M : MultiTapePTM k Bool Control Unit} {fuel : α → ℕ}
     (hV : ∀ a (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V a) s =
@@ -354,7 +354,7 @@ proof of `IP ⊆ PSPACE` (`Cslib.Complexity.Interaction.firstBestReply`): by
 `Cslib.Complexity.Interaction.acceptProb_le_firstBestReply` it is accepted at least as often as
 every prover, in particular as the honest one. -/
 theorem exists_bestReply_of_isInteractiveProof {A : Set α}
-    {verifier : α → WordOracleComp Unit Bool} (hppt : IsOraclePPTOn enc encBool verifier)
+    {verifier : α → FunctionOracleComp Unit Bool} (hppt : IsOraclePPTOn enc encBool verifier)
     (hA : IsInteractiveProof verifier A (2 / 3) (1 / 3)) :
     ∃ (bestR : α × (History × List Bool) → List Bool) (c d : ℕ),
       ComputableInPolySpace bestR (encReplyInput enc) encBits ∧

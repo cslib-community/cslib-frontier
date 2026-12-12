@@ -94,7 +94,7 @@ theorem wiringValueLanguage_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform en
 completeness and soundness error at most one third, against every stateful word prover.
 Its input consists only of the encoded claim. -/
 theorem exists_wiringValue_verifier (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    ∃ V : WiringMLEQuery I × ℕ → WordOracleComp Unit Bool,
+    ∃ V : WiringMLEQuery I × ℕ → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encProd (encWiringMLEQuery I encI encUnary) encNat) encBool V ∧
         IsInteractiveProof V (wiringValueLanguage C) 1 (1 / 3) := by
   obtain ⟨f, hf, hfC⟩ := TQBF_pspaceHard _ _ (wiringValueLanguage_mem_PSPACE hu)

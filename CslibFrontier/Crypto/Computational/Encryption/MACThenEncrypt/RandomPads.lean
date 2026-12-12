@@ -87,7 +87,8 @@ canonical encoding of a pair, its message has `M.msgLen n` bits, and its tag ver
 /-- The encryption handler of `mteCIToPrfDistinguisher`: tag with `km`, draw the IV `r`, ask the
 PRF oracle for the pad, and log the ciphertext. -/
 private noncomputable def mteCIToPrfHandler (M : MACScheme) (n m : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) :=
+    (request : Unit × List Bool) : StateT (List (List Bool)) (FunctionOracleComp Unit)
+    (List Bool) :=
   fun log =>
     if request.2.length == n then do
       let tag ← ProbOracleComp.sample (M.sign km request.2)
@@ -248,7 +249,7 @@ probability that a final check accepts by at most `Q.choose 2 / 2 ^ m`: an insta
 `RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`, with the
 one-oracle program moved to that theorem's two channels by a query on the programming channel. -/
 private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List Bool)
-    {program : WordOracleComp Unit (List Bool)} {Q : ℕ} (hq : program.IsQueryBounded Q)
+    {program : FunctionOracleComp Unit (List Bool)} {Q : ℕ} (hq : program.IsQueryBounded Q)
     (next : List Bool × MteState → PMF Bool) :
     ((ProbOracleComp.runWith (mteFaithfulOracle M n m km) program {}).bind next) true ≤
       ((ProbOracleComp.runWith (mteForgetfulOracle M n m km) program {}).bind next)

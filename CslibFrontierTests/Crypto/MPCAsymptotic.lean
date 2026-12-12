@@ -62,8 +62,6 @@ abbrev sendFamily (reveal : Bool) : ProtocolFamily 2 where
   Coins _ _ _ := Unit
   Out _ _ _ := Bool
   protocol _ _ := sendProtocol reveal
-  world _ _ := noOracleWorld
-  functionality _ _ := sendFunctionality reveal
 
 /-- A party's view as two bits: its input and the bit it received (`false` for party 0). -/
 def viewBits (i : Fin 2) (v : PartyView (fun _ => Bool) (fun _ => Unit) sendSchedule i) :
@@ -138,7 +136,8 @@ theorem isPPT_compareEnvironment : compareEnvironment.IsPPT (sendEncoding false)
 
 /-- Every real run of `compareEnvironment` accepts. -/
 theorem realGame_compareEnvironment (n : ℕ) :
-    (sendFamily false).realGame noSetup {1} compareEnvironment n = PMF.pure true := by
+    (sendFamily false).realGame (fun _ _ => noOracleWorld) noSetup {1} compareEnvironment n =
+      PMF.pure true := by
   simp only [ProtocolFamily.realGame, noSetup, compareEnvironment, PMF.monad_bind_eq_bind,
     PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
   refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_const _ _)
@@ -156,7 +155,8 @@ theorem uniform_bind_decide_eq (r : Bool) :
 /-- Every ideal run of `compareEnvironment` accepts with probability `1 / 2`, whatever the
 simulator: the simulator sees party 1's input and output, which do not depend on party 0's bit. -/
 theorem idealGame_compareEnvironment (S : SimulatorFamily (sendFamily false) {1}) (n : ℕ) :
-    (sendFamily false).idealGame noSetup {1} S compareEnvironment n =
+    (sendFamily false).idealGame (fun _ _ => sendFunctionality false) noSetup {1} S
+        compareEnvironment n =
       PMF.uniformOfFintype Bool := by
   simp only [ProtocolFamily.idealGame, noSetup, compareEnvironment, PMF.monad_bind_eq_bind,
     PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
@@ -178,7 +178,8 @@ theorem idealGame_compareEnvironment (S : SimulatorFamily (sendFamily false) {1}
 
 /-- The leaky protocol is not semi-honest secure against a corrupted party 1. -/
 theorem not_semiHonestSecure_send_false :
-    ¬ (sendFamily false).SemiHonestSecure noSetup {1} (sendEncoding false) := by
+    ¬ (sendFamily false).SemiHonestSecure (fun _ _ => noOracleWorld)
+        (fun _ _ => sendFunctionality false) noSetup {1} (sendEncoding false) := by
   rintro ⟨S, -, hind⟩
   have h := hind compareEnvironment isPPT_compareEnvironment
   simp only [realGame_compareEnvironment, idealGame_compareEnvironment] at h
@@ -250,7 +251,8 @@ theorem idealJoint_sendSimulator (n : ℕ) (d : Unit) (x : (i : Fin 2) → Bool)
 /-- The non-leaky protocol is semi-honest secure against a corrupted party 1, with no
 assumption. -/
 theorem semiHonestSecure_send_true :
-    (sendFamily true).SemiHonestSecure noSetup {1} (sendEncoding true) :=
+    (sendFamily true).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true) :=
   ProtocolFamily.SemiHonestSecure.of_perfect isPPT_sendSimulator idealJoint_sendSimulator
 
 end CslibFrontierTests.Crypto.MPCAsymptotic
