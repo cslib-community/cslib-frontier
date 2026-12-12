@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
-public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Data.Int.Interval
 public import Mathlib.Logic.Function.DependsOn
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Counting common zeros by face tables and triangle contractions
@@ -21,6 +21,11 @@ of different scores to cover every coordinate together. Only pairs within one sc
 must miss a coordinate. For example, each score may have its own set of private
 coordinates, with each summand reading strictly fewer than half of them and arbitrary
 context outside that set. The private sets may overlap.
+
+## Main definitions
+
+* `Cslib.Complexity.triangleFiber` forms a triangle tensor network whose vertices test
+  the pair constraints and the prescribed values of the three face tables.
 
 ## Main results
 
