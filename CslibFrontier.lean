@@ -7003,6 +7003,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Bandit
 public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
 public import CslibFrontier.Computability.Communication.MerlinArthur.AlgebraicProtocol
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Foundations.Data.Code.RadialDecoding
@@ -7327,7 +7328,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.SchattenInvolu
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Probability.DitherMixture
 public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0
-public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
 public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
