@@ -137,7 +137,8 @@ example :
 
 /-- Concrete instances of `toricTwisted_adaptive_tGate_lb` (at `L = 3`, `t = 0`),
 `magicLocalHamiltonian_frustrationFree`, `stabilizerRenyi2_energy_nonRobust` (at interior point
-`ε = 1 / 2` and upper endpoint `ε = 1` of `(0, 1]`), and `psiK_nullity_vs_renyi2`. -/
+`ε = 1 / 2` and upper endpoint `ε = 1` of `(0, 1]`), `stabilizerSubspace_zero`, and
+`psiK_nullity_vs_renyi2` (at `K = 1` and `K = 0`). -/
 example :
     let C : AdaptiveCliffordT (2 * 3 * 3 + 0) 0 := .halt
     ((toricTwistedHamiltonian 3).energy (C.outputSystemState (2 * 3 * 3) 0) >
@@ -171,7 +172,18 @@ example :
   · obtain ⟨hn, _, hnull, _, hm2⟩ := psiK_nullity_vs_renyi2 (K := 1)
     exact ⟨hn, hnull, hm2⟩
   · obtain ⟨_, hE, hnull, _, hm2⟩ := psiK_nullity_vs_renyi2 (K := 0)
-    exact ⟨stabilizerSubspace_zero, hE, hnull, hm2⟩
+    exact ⟨by simp, hE, hnull, hm2⟩
+
+/-- Cross-`module` unfolding of `@[expose] def stabilizerSubspace` and closure under
+`isPauliStabilizer_zero`, `isPauliStabilizer_add` (without `ψ ≠ 0`), and
+`isPauliStabilizer_smul`. -/
+example :
+    IsPauliStabilizer (0 : Qubits 2) ((0 : PauliVec 2) + (1 : ZMod 2) • (0 : PauliVec 2)) ∧
+      stabilizerSubspace (0 : Qubits 2) = ⊥ := by
+  refine ⟨isPauliStabilizer_add (isPauliStabilizer_zero 0)
+    (isPauliStabilizer_smul 1 (isPauliStabilizer_zero 0)), ?_⟩
+  unfold stabilizerSubspace
+  simp
 
 /-- Exercising `stabilizerNullity_clifford_le` on a non-unit state (`‖2 • |00⟩‖ = 2`) and
 `toricTwisted_adaptive_tGate_lb` at the first nontrivial lattice size `L = 3` (`(3 / 3)² = 1`,
