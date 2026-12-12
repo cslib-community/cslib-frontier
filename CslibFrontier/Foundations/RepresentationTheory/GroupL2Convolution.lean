@@ -58,8 +58,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
    (`UnitaryFourierSystem.plancherel_triple_conv`). Using Weyl unitarization
    (`Cslib.unitarizeMatrixRep`) and
    `Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem`, proves
-   unconditional finite-group complex Plancherel (`Cslib.exists_unitaryFourierSystem_complex`) as
-   well as algebraic `CompleteIrrepSystem` Plancherel (`Cslib.plancherel_of_completeIrrepSystem`).
+   unconditional finite-group complex Plancherel (`Cslib.exists_unitaryFourierSystem_complex`).
 5. **Gowers convolution flattening and centered trilinear mixing:**
    Proves `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`, and
    `Cslib.plancherel_gowers_mixing_centered_sq_of_orthSystem`.
@@ -94,8 +93,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
 * `Cslib.UnitaryFourierSystem.peterWeyl_inversion`,
   `Cslib.UnitaryFourierSystem.plancherel_convInner`,
   `Cslib.UnitaryFourierSystem.parseval`,
-  `Cslib.exists_unitaryFourierSystem_complex`,
-  `Cslib.plancherel_of_completeIrrepSystem`: general finite-group Peter–Weyl and Plancherel.
+  `Cslib.exists_unitaryFourierSystem_complex`: general finite-group Peter–Weyl and Plancherel.
 * `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`,
   `Cslib.plancherel_gowers_mixing_centered_sq_of_orthSystem`: Plancherel-based Gowers convolution
   flattening and sharp centered-variance mixing for quasirandom groups over `ℝ`/`ℂ`.
@@ -890,24 +888,6 @@ theorem exists_unitaryFourierSystem_complex (G : Type*) [Group G] [Fintype G] :
         simp_rw [htr]
         simpa only [hg, ↓reduceIte] using hreg g },
     fun _ => rfl, fun i => (hd_pos i).1, hsq⟩
-
-/-- **Algebraic Plancherel identity** over any algebraically closed field `K` with `(|G| : K) ≠ 0`
-(requiring no unitarity or `ℝ`/`ℂ` structure, pairing `f` with `x ↦ h x⁻¹`). Delegates to
-`Cslib.RepresentationTheory.PeterWeyl.plancherel_split`. -/
-theorem plancherel_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K]
-    [Group G] [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
-    (S : Cslib.RepresentationTheory.CharactersAndMackey.CompleteIrrepSystem K G r d)
-    (f h : G → K) :
-    (Fintype.card G : K) * ∑ g : G, f g * h g =
-      ∑ i : Fin r, (d i : K) *
-        (fourierMat (MatrixFourier.matrixRepStd (S.rep i)) f *
-          fourierMat (MatrixFourier.matrixRepStd (S.rep i)) (fun g => h g⁻¹)).trace := by
-  have hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1 :=
-    fun i => by
-      have := S.irred i
-      exact Representation.IsIrreducible.finrank_intertwiningMap_self (S.rep i)
-  rw [Cslib.RepresentationTheory.PeterWeyl.plancherel_split hcard S hsplit f h,
-    mul_inv_cancel_left₀ hcard]
 
 /-! ### Section 5: Gowers convolution flattening and centered mixing -/
 

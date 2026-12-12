@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
 public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
+import CslibFrontier.Tactic.SumRing
+import Mathlib.RepresentationTheory.Equiv
 import Mathlib.RepresentationTheory.Maschke
 
 /-!
@@ -31,9 +33,8 @@ Compared with existing library modules:
   `finrank k V / |G|` for split / characteristic-zero settings.
 * `PeterWeyl.plancherel_inner`, `plancherel_split`, and the star-Hermitian / unitary / orthogonal
   Parseval theorems work over arbitrary (non-split or split) coprime fields with zero `Real` or
-  `Complex` imports, generalizing `Cslib.plancherel_of_completeIrrepSystem` in `GroupL2Convolution`
-  (which assumes `[IsAlgClosed K]`, sits in a module importing `ℝ`/`ℂ`, and delegates to
-  `PeterWeyl.plancherel_split`).
+  `Complex` imports (whereas `GroupL2Convolution` develops analytic `[RCLike 𝕜]` `L²(G)`
+  convolution, Weyl unitarization, and Gowers mixing over `ℝ`/`ℂ`).
 
 The formalization covers three tiers:
 
@@ -42,9 +43,9 @@ The formalization covers three tiers:
    `irrepWeight ρ := finrank K V / finrank K (ρ.IntertwiningMap ρ)` (which avoids `0 / 0`
    cancellation in positive characteristic even when both `(d_i : K) = 0` and
    `(finrank K End_G(V_i) : K) = 0`), we prove:
-   * regular-representation dimension and character identities
-     (`irrepWeight_mul_finrank_intertwiner`, `sum_irrepWeight_mul_dim`,
-     `regularChar_eq_sum_irrepWeight`),
+   * unconditional Schur-division exactness `irrepWeight_mul_finrank_intertwiner` (arbitrary
+     characteristic and arbitrary monoid `G`) and regular-representation dimension and character
+     identities (`sum_irrepWeight_mul_dim`, `regularChar_eq_sum_irrepWeight`),
    * completeness builder from dimension saturation (`completeIrrepSystemOfSumEqCard`),
    * non-degeneracy of the module trace pairing `Tr_V(A * B)` on `End_G(V)` and existence of
      dual intertwiner bases (`DualIntertwinerBasis`, `trace_intertwiner_nondegenerate`,
@@ -52,7 +53,7 @@ The formalization covers three tiers:
    * non-split Schur matrix-coefficient orthogonality (`schur_matrixCoeff_cross_eq_zero`,
      `schur_matrixCoeff_self_nonsplit`),
    * non-Abelian Fourier inversion, injectivity, and Plancherel identities
-     (`peterWeyl_inversion`, `fourierMat_injective`, `plancherel_inner`, `plancherel_inv`),
+     (`peterWeyl_inversion`, `fourierMat_injective`, `plancherel_inner`),
    * central primitive idempotents `centralIdempotent S i` weighted by `irrepWeight`,
      unconditional non-vanishing `(irrepWeight (S.rep i) : K) ≠ 0`, centrality, mutual
      orthogonality, resolution of unity, and isotypic projection (`centralIdempotent_conj`,
@@ -125,12 +126,13 @@ private theorem matrixRepOfBasis_mul_inv {K : Type u} {G : Type v} {d : ℕ} [Fi
   rw [← map_mul, mul_inv_cancel, map_one]
 
 /-- Exact natural-number Schur weight `w_V := finrank K V / finrank K (End_G(V))` of a
-representation `ρ`. For an irreducible representation in coprime characteristic `(|G| : K) ≠ 0`,
-`finrank K (End_G(V)) ∣ finrank K V`, `w_V` equals the multiplicity of `ρ` in the regular
-representation `G → K`, and `(w_V : K) ≠ 0` even when both `(finrank K V : K) = 0` and
-`(finrank K (End_G(V)) : K) = 0`. -/
+representation `ρ`. For every finite-dimensional irreducible representation over an arbitrary field
+`K` and monoid `G`, `finrank K (End_G(V)) ∣ finrank K V` (`irrepWeight_mul_finrank_intertwiner`);
+for a finite group in coprime characteristic `(|G| : K) ≠ 0`, `w_V` equals the multiplicity of `ρ`
+in the regular representation and satisfies `(w_V : K) ≠ 0` even when both `(finrank K V : K) = 0`
+and `(finrank K (End_G(V)) : K) = 0`. -/
 @[expose, nolint unusedArguments] noncomputable def irrepWeight {K : Type u} {G : Type v}
-    {V : Type*} [Field K] [Group G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
+    {V : Type*} [Field K] [Monoid G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
     (ρ : Representation K G V) : ℕ :=
   Module.finrank K V / Module.finrank K (ρ.IntertwiningMap ρ)
 
@@ -155,43 +157,6 @@ structure DualIntertwinerBasis {K : Type u} {G : Type v} {d : ℕ} [Field K] [Gr
 
 section PrivateHelpers
 
-private def leftRegRep (K : Type u) (G : Type v) [Field K] [Group G] :
-    Representation K G (G → K) where
-  toFun g :=
-    { toFun := fun f x => f (g⁻¹ * x)
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  map_one' := by ext f x; change f (1⁻¹ * x) = f x; rw [inv_one, one_mul]
-  map_mul' g h := by
-    ext f x
-    change f ((g * h)⁻¹ * x) = f (h⁻¹ * (g⁻¹ * x))
-    rw [_root_.mul_inv_rev, mul_assoc]
-
-private instance instFinDimIntertwiner {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K]
-    [Group G] [AddCommGroup V₁] [Module K V₁] [FiniteDimensional K V₁]
-    [AddCommGroup V₂] [Module K V₂] [FiniteDimensional K V₂]
-    (ρ₁ : Representation K G V₁) (ρ₂ : Representation K G V₂) :
-    FiniteDimensional K (ρ₁.IntertwiningMap ρ₂) :=
-  (Representation.invariantsEquivIntertwiningMap ρ₁ ρ₂).finiteDimensional
-
-private theorem nontrivial_of_isIrreducible {K : Type u} {G : Type v} {V : Type*} [Field K]
-    [Group G] [AddCommGroup V] [Module K V] {ρ : Representation K G V}
-    (hρ : ρ.IsIrreducible) : Nontrivial V := by
-  by_contra hnot
-  rw [not_nontrivial_iff_subsingleton] at hnot
-  apply hρ.bot_ne_top
-  ext v
-  exact ⟨fun _ => trivial, fun _ => Subsingleton.elim v 0 ▸ Submodule.zero_mem _⟩
-
-private theorem nontrivial_subrep_of_nontrivial {K : Type u} {G : Type v} {V : Type*} [Field K]
-    [Group G] [AddCommGroup V] [Module K V] [Nontrivial V] (ρ : Representation K G V) :
-    Nontrivial (Subrepresentation ρ) :=
-  ⟨⟨⊥, ⊤, fun hbt => by
-    obtain ⟨v, hv⟩ := exists_ne (0 : V)
-    have hmem : v ∈ (⊥ : Subrepresentation ρ) :=
-      hbt.symm ▸ (trivial : v ∈ (⊤ : Subrepresentation ρ))
-    exact hv ((Submodule.mem_bot K).mp hmem)⟩⟩
-
 private theorem toSubmodule_isCompl {K : Type u} {G : Type v} {V : Type*} [Field K] [Group G]
     [AddCommGroup V] [Module K V] {ρ : Representation K G V} {W₁ W₂ : Subrepresentation ρ}
     (h : IsCompl W₁ W₂) : IsCompl W₁.toSubmodule W₂.toSubmodule :=
@@ -206,112 +171,44 @@ private theorem subrep_exists_isCompl {K : Type u} {G : Type v} {V : Type*} [Fie
   have : NeZero (Nat.card G : K) := ⟨by rwa [Nat.card_eq_fintype_card]⟩
   exact exists_isCompl W
 
-private noncomputable def intertwinerCongr {K : Type u} {G : Type v} {V₁ V₂ W : Type*}
-    [Field K] [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
-    [AddCommGroup W] [Module K W]
-    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂} {σ : Representation K G W}
-    (e : ρ₁.Equiv ρ₂) : (ρ₁.IntertwiningMap σ) ≃ₗ[K] (ρ₂.IntertwiningMap σ) where
-  toFun T := T.comp e.symm.toIntertwiningMap
-  invFun S := S.comp e.toIntertwiningMap
-  map_add' _ _ := Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl)
-  map_smul' _ _ := Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl)
-  left_inv T := Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
-    change T (e.symm (e v)) = T v; rw [e.symm_apply_apply])
-  right_inv S := Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
-    change S (e (e.symm v)) = S v; rw [e.apply_symm_apply])
-
-private noncomputable def intertwinerCongrBoth {K : Type u} {G : Type v} {V₁ V₂ : Type*}
-    [Field K] [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
-    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
-    (e : ρ₁.Equiv ρ₂) : (ρ₁.IntertwiningMap ρ₁) ≃ₗ[K] (ρ₂.IntertwiningMap ρ₂) where
-  toFun T := (e.toIntertwiningMap.comp T).comp e.symm.toIntertwiningMap
-  invFun S := (e.symm.toIntertwiningMap.comp S).comp e.toIntertwiningMap
-  map_add' _ _ := Representation.IntertwiningMap.ext (LinearMap.ext fun v => map_add e _ _)
-  map_smul' _ _ := Representation.IntertwiningMap.ext (LinearMap.ext fun v => map_smul e _ _)
-  left_inv T := Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
-    change e.symm (e (T (e.symm (e v)))) = T v; rw [e.symm_apply_apply, e.symm_apply_apply])
-  right_inv S := Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
-    change e (e.symm (S (e (e.symm v)))) = S v; rw [e.apply_symm_apply, e.apply_symm_apply])
-
 private noncomputable def intertwinerProdLeft {K : Type u} {G : Type v} {V₁ V₂ W : Type*}
-    [Field K] [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
+    [Field K] [Monoid G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
     [AddCommGroup W] [Module K W]
     (ρ₁ : Representation K G V₁) (ρ₂ : Representation K G V₂) (σ : Representation K G W) :
     ((ρ₁.prod ρ₂).IntertwiningMap σ) ≃ₗ[K]
       ((ρ₁.IntertwiningMap σ) × (ρ₂.IntertwiningMap σ)) where
-  toFun T :=
-    ((T.toLinearMap.comp (LinearMap.inl K V₁ V₂)).intertwiningMap_of_isIntertwiningMap ρ₁ σ
-        fun g v => by
-          have h := LinearMap.congr_fun (T.isIntertwining' g) (v, (0 : V₂))
-          change T (ρ₁ g v, ρ₂ g 0) = σ g (T (v, 0)) at h
-          rw [map_zero] at h; exact h,
-     (T.toLinearMap.comp (LinearMap.inr K V₁ V₂)).intertwiningMap_of_isIntertwiningMap ρ₂ σ
-        fun g v => by
-          have h := LinearMap.congr_fun (T.isIntertwining' g) ((0 : V₁), v)
-          change T (ρ₁ g 0, ρ₂ g v) = σ g (T (0, v)) at h
-          rw [map_zero] at h; exact h)
-  invFun p :=
-    (p.1.toLinearMap.coprod p.2.toLinearMap).intertwiningMap_of_isIntertwiningMap (ρ₁.prod ρ₂) σ
-      fun g v => by
-        change p.1 (ρ₁ g v.1) + p.2 (ρ₂ g v.2) = σ g (p.1 v.1 + p.2 v.2)
-        have h1 : p.1 (ρ₁ g v.1) = σ g (p.1 v.1) := LinearMap.congr_fun (p.1.isIntertwining' g) v.1
-        have h2 : p.2 (ρ₂ g v.2) = σ g (p.2 v.2) := LinearMap.congr_fun (p.2.isIntertwining' g) v.2
-        rw [map_add, h1, h2]
-  map_add' _ _ := Prod.ext
+  toFun T := (T.comp (.inl K ρ₁ ρ₂), T.comp (.inr K ρ₁ ρ₂))
+  invFun p := p.1.comp (.fst K ρ₁ ρ₂) + p.2.comp (.snd K ρ₁ ρ₂)
+  map_add' _ _ := Prod.ext (Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl))
     (Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl))
+  map_smul' _ _ := Prod.ext (Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl))
     (Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl))
-  map_smul' _ _ := Prod.ext
-    (Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl))
-    (Representation.IntertwiningMap.ext (LinearMap.ext fun _ => rfl))
-  left_inv T := Representation.IntertwiningMap.ext (LinearMap.ext fun ⟨v₁, v₂⟩ => by
-    change T (v₁, 0) + T (0, v₂) = T (v₁, v₂)
-    rw [← map_add]; simp only [Prod.mk_add_mk, add_zero, zero_add])
+  left_inv T := Representation.IntertwiningMap.ext <| LinearMap.ext fun v => by
+    have hv := congrArg (T ·) (LinearMap.congr_fun
+      (congrArg Representation.IntertwiningMap.toLinearMap
+        (Representation.IntertwiningMap.coprod_inl_inr (A := K) (ρ := ρ₁) (σ := ρ₂))) v)
+    simpa only [Representation.IntertwiningMap.add_toLinearMap,
+      Representation.IntertwiningMap.comp_toLinearMap,
+      Representation.IntertwiningMap.toLinearMap_id,
+      Representation.IntertwiningMap.toLinearMap_apply, LinearMap.add_apply, LinearMap.comp_apply,
+      LinearMap.id_apply, map_add] using hv
   right_inv p := Prod.ext
-    (Representation.IntertwiningMap.ext (LinearMap.ext fun v₁ => by
-      change p.1 v₁ + p.2 0 = p.1 v₁; rw [map_zero, add_zero]))
-    (Representation.IntertwiningMap.ext (LinearMap.ext fun v₂ => by
-      change p.1 0 + p.2 v₂ = p.2 v₂; rw [map_zero, zero_add]))
-
-private theorem finrank_intertwiner_eq_zero_of_noniso {K : Type u} {G : Type v} {V₁ V₂ : Type*}
-    [Field K] [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
-    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
-    (h₁ : ρ₁.IsIrreducible) (h₂ : ρ₂.IsIrreducible) (hnon : ¬ Nonempty (ρ₁.Equiv ρ₂)) :
-    Module.finrank K (ρ₁.IntertwiningMap ρ₂) = 0 := by
-  have := h₁
-  have := h₂
-  have hsub : Subsingleton (ρ₁.IntertwiningMap ρ₂) := ⟨fun T₁ T₂ => by
-    refine sub_eq_zero.mp ?_
-    rcases Representation.IsIrreducible.bijective_or_eq_zero (T₁ - T₂) with hbij | h0
-    · exact absurd ⟨Representation.Equiv.mk (LinearEquiv.ofBijective (T₁ - T₂).toLinearMap hbij)
-        fun g => LinearMap.ext fun v => LinearMap.congr_fun ((T₁ - T₂).isIntertwining' g) v⟩ hnon
-    · exact h0⟩
-  exact Module.finrank_zero_of_subsingleton
-
-private theorem isIrreducible_of_equiv {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K]
-    [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
-    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
-    (e : ρ₁.Equiv ρ₂) (h₁ : ρ₁.IsIrreducible) : ρ₂.IsIrreducible := by
-  let f : Subrepresentation ρ₂ ≃o Subrepresentation ρ₁ :=
-    { toFun := fun S => ⟨S.toSubmodule.comap e.toLinearEquiv.toLinearMap, fun g w hw => by
-        change e (ρ₁ g w) ∈ S.toSubmodule
-        rw [show e (ρ₁ g w) = ρ₂ g (e w) from LinearMap.congr_fun (e.isIntertwining' g) w]
-        exact S.apply_mem_toSubmodule g hw⟩
-      invFun := fun S => ⟨S.toSubmodule.comap e.symm.toLinearEquiv.toLinearMap, fun g w hw => by
-        change e.symm (ρ₂ g w) ∈ S.toSubmodule
-        rw [show e.symm (ρ₂ g w) = ρ₁ g (e.symm w) from
-          LinearMap.congr_fun (e.symm.isIntertwining' g) w]
-        exact S.apply_mem_toSubmodule g hw⟩
-      left_inv := fun S => Subrepresentation.toSubmodule_injective <| by
-        ext w; change e (e.symm w) ∈ S.toSubmodule ↔ w ∈ S.toSubmodule; rw [e.apply_symm_apply]
-      right_inv := fun S => Subrepresentation.toSubmodule_injective <| by
-        ext w; change e.symm (e w) ∈ S.toSubmodule ↔ w ∈ S.toSubmodule; rw [e.symm_apply_apply]
-      map_rel_iff' := fun {S T} => ⟨fun h w hw => by
-        have hmem : e.symm w ∈ S.toSubmodule.comap e.toLinearEquiv.toLinearMap := by
-          change e (e.symm w) ∈ S.toSubmodule; rwa [e.apply_symm_apply]
-        have hT : e (e.symm w) ∈ T.toSubmodule := h hmem
-        rwa [e.apply_symm_apply] at hT,
-        fun h w hw => h hw⟩ }
-  exact (OrderIso.isSimpleOrder_iff f).mpr h₁
+    (Representation.IntertwiningMap.ext <| LinearMap.ext fun v => by
+      change p.1 ((Representation.IntertwiningMap.fst K ρ₁ ρ₂).comp
+          (Representation.IntertwiningMap.inl K ρ₁ ρ₂) v) +
+        p.2 ((Representation.IntertwiningMap.snd K ρ₁ ρ₂).comp
+          (Representation.IntertwiningMap.inl K ρ₁ ρ₂) v) = p.1 v
+      simp only [Representation.IntertwiningMap.fst_comp_inl,
+        Representation.IntertwiningMap.snd_comp_inl, Representation.IntertwiningMap.id_apply,
+        Representation.IntertwiningMap.coe_zero, Pi.zero_apply, map_zero, add_zero])
+    (Representation.IntertwiningMap.ext <| LinearMap.ext fun v => by
+      change p.1 ((Representation.IntertwiningMap.fst K ρ₁ ρ₂).comp
+          (Representation.IntertwiningMap.inr K ρ₁ ρ₂) v) +
+        p.2 ((Representation.IntertwiningMap.snd K ρ₁ ρ₂).comp
+          (Representation.IntertwiningMap.inr K ρ₁ ρ₂) v) = p.2 v
+      simp only [Representation.IntertwiningMap.fst_comp_inr,
+        Representation.IntertwiningMap.snd_comp_inr, Representation.IntertwiningMap.id_apply,
+        Representation.IntertwiningMap.coe_zero, Pi.zero_apply, map_zero, zero_add])
 
 private theorem completeInAnyUniv {K : Type u} {G : Type v} {V : Type*} [Field K]
     [Group G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
@@ -349,27 +246,15 @@ private theorem irred_mult_summary_of_isIrreducible {K : Type u} {G : Type v} {V
   · simp only [apply_ite Nat.cast, Nat.cast_one, Nat.cast_zero, ite_mul, one_mul, zero_mul,
       Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     exact congrFun (Representation.char_iso e) g
-  · rw [(intertwinerCongr e).finrank_eq]
+  · rw [(intertwinerCongrEquiv e (.refl _)).finrank_eq]
     by_cases hi : i = i₀
     · subst hi; simp only [↓reduceIte, one_mul]
     · simp only [hi, ↓reduceIte, zero_mul]
-      exact finrank_intertwiner_eq_zero_of_noniso (S.irred i₀) (S.irred i)
-        (S.pairwise_noniso i₀ i (Ne.symm hi))
-
-private noncomputable def equivProdOfIsCompl {K : Type u} {G : Type v} {V : Type*} [Field K]
-    [Group G] [AddCommGroup V] [Module K V] (ρ : Representation K G V)
-    {W₁ W₂ : Submodule K V} (hW₁ : ∀ g w, w ∈ W₁ → ρ g w ∈ W₁)
-    (hW₂ : ∀ g w, w ∈ W₂ → ρ g w ∈ W₂) (hcompl : IsCompl W₁ W₂) :
-    ρ.Equiv ((ρ.subrepresentation W₁ hW₁).prod (ρ.subrepresentation W₂ hW₂)) :=
-  Representation.Equiv.mk (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm fun g =>
-    LinearMap.ext fun v => (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).injective (by
-      have hl := (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).apply_symm_apply (ρ g v)
-      have hp := (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).apply_symm_apply v
-      change (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl)
-          ((Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm (ρ g v)) =
-        ρ g ((Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm v).1.val +
-          ρ g ((Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm v).2.val
-      rw [hl, ← map_add]; exact congrArg (ρ g) hp.symm)
+      have := S.irred i₀
+      have := S.irred i
+      have : IsEmpty ((S.rep i₀).Equiv (S.rep i)) :=
+        not_nonempty_iff.mp (S.pairwise_noniso i₀ i (Ne.symm hi))
+      exact Module.finrank_zero_of_subsingleton
 
 private theorem exists_irred_mult_summary {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
@@ -397,100 +282,57 @@ private theorem exists_irred_mult_summary {K : Type u} {G : Type v} [Field K] [G
           Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
             rw [Subsingleton.elim v 0, map_zero, map_zero])⟩
         simp only [Module.finrank_zero_of_subsingleton, zero_mul]
-    · have : Nontrivial V := Module.nontrivial_of_finrank_pos (hdim.symm ▸ Nat.pos_of_ne_zero h0)
+    · have hnt : Nontrivial V :=
+        Module.nontrivial_of_finrank_pos (hdim.symm ▸ Nat.pos_of_ne_zero h0)
       by_cases hirr : ρ.IsIrreducible
       · exact irred_mult_summary_of_isIrreducible S ρ hirr
-      · have : Nontrivial (Subrepresentation ρ) := nontrivial_subrep_of_nontrivial ρ
-        obtain ⟨S₁, hb, ht⟩ : ∃ W : Subrepresentation ρ, W ≠ ⊥ ∧ W ≠ ⊤ := by
-          by_contra hall
-          push Not at hall
-          exact hirr ⟨fun W => Classical.or_iff_not_imp_left.mpr (hall W)⟩
+      · rw [isIrreducible_iff] at hirr
+        push Not at hirr
+        obtain ⟨W₁, hW₁, hW₁_ne, hW₁_top⟩ := hirr hnt
+        let S₁ : Subrepresentation ρ := ⟨W₁, fun g _ hw => hW₁ g _ hw⟩
         obtain ⟨S₂, hcomplS⟩ := subrep_exists_isCompl hcard S₁
-        let W₁ : Submodule K V := S₁.toSubmodule
         let W₂ : Submodule K V := S₂.toSubmodule
         have hcompl : IsCompl W₁ W₂ := toSubmodule_isCompl hcomplS
-        have hW₁_ne : W₁ ≠ ⊥ := fun h => hb (Subrepresentation.toSubmodule_injective h)
         have hW₂_ne : W₂ ≠ ⊥ := fun h =>
-          ht (Subrepresentation.toSubmodule_injective
-            (show W₁ = ⊤ by rw [← hcompl.sup_eq_top, h, sup_bot_eq]))
+          hW₁_top (by rw [← hcompl.sup_eq_top, h, sup_bot_eq])
         have hsum : Module.finrank K W₁ + Module.finrank K W₂ = n :=
           (Submodule.finrank_add_eq_of_isCompl hcompl).trans hdim
         have hpos₁ : 0 < Module.finrank K W₁ :=
           Nat.pos_of_ne_zero (mt Submodule.finrank_eq_zero.mp hW₁_ne)
         have hpos₂ : 0 < Module.finrank K W₂ :=
           Nat.pos_of_ne_zero (mt Submodule.finrank_eq_zero.mp hW₂_ne)
-        let ρ₁ := ρ.subrepresentation W₁ fun g w hw => S₁.apply_mem_toSubmodule g hw
+        let ρ₁ := ρ.subrepresentation W₁ hW₁
         let ρ₂ := ρ.subrepresentation W₂ fun g w hw => S₂.apply_mem_toSubmodule g hw
         obtain ⟨m₁, hd₁, hc₁, hi₁⟩ := ih (Module.finrank K W₁) (by omega) ρ₁ rfl
         obtain ⟨m₂, hd₂, hc₂, hi₂⟩ := ih (Module.finrank K W₂) (by omega) ρ₂ rfl
-        let eP : ρ.Equiv (ρ₁.prod ρ₂) := equivProdOfIsCompl ρ
-          (fun g w hw => S₁.apply_mem_toSubmodule g hw)
+        let eP : ρ.Equiv (ρ₁.prod ρ₂) := equivProdOfIsCompl ρ hW₁
           (fun g w hw => S₂.apply_mem_toSubmodule g hw) hcompl
         refine ⟨fun i => m₁ i + m₂ i, ?_, fun g => ?_, fun i => ?_⟩
         · simp only [add_mul, Finset.sum_add_distrib, ← hd₁, ← hd₂, hsum, hdim]
         · rw [congrFun (Representation.char_iso eP) g, character_prod, hc₁ g, hc₂ g,
             ← Finset.sum_add_distrib]
           exact Finset.sum_congr rfl fun i _ => by rw [Nat.cast_add, add_mul]
-        · rw [(intertwinerCongr eP).finrank_eq, (intertwinerProdLeft ρ₁ ρ₂ (S.rep i)).finrank_eq,
+        · rw [(intertwinerCongrEquiv eP (.refl _)).finrank_eq,
+            (intertwinerProdLeft ρ₁ ρ₂ (S.rep i)).finrank_eq,
             Module.finrank_prod, hi₁ i, hi₂ i, add_mul]
 
-open Classical in
-private noncomputable def intertwinerLeftRegEquiv {K : Type u} {G : Type v} {V : Type*} [Field K]
-    [Group G] [Fintype G] [AddCommGroup V] [Module K V] (ρ : Representation K G V) :
-    ((leftRegRep K G).IntertwiningMap ρ) ≃ₗ[K] V :=
-  let mkL (v : V) : (G → K) →ₗ[K] V :=
-    { toFun := fun f => ∑ g : G, f g • ρ g v
-      map_add' := fun _ _ => by simp only [Pi.add_apply, add_smul, Finset.sum_add_distrib]
-      map_smul' := fun _ _ => by
-        simp only [Pi.smul_apply, smul_eq_mul, mul_smul, ← Finset.smul_sum, RingHom.id_apply] }
-  { toFun := fun T => T.toLinearMap (Pi.single 1 1)
-    invFun := fun v => (mkL v).intertwiningMap_of_isIntertwiningMap (leftRegRep K G) ρ fun h f =>
-      by
-        change (∑ g : G, f (h⁻¹ * g) • ρ g v) = ρ h (∑ g : G, f g • ρ g v)
-        rw [map_sum]
-        refine Fintype.sum_equiv (Equiv.mulLeft h⁻¹) _ _ fun g => ?_
-        change f (h⁻¹ * g) • ρ g v = ρ h (f (h⁻¹ * g) • ρ (h⁻¹ * g) v)
-        rw [map_smul, ← mul_apply_eq_comp, ← map_mul, mul_inv_cancel_left]
-    map_add' := fun _ _ => rfl
-    map_smul' := fun _ _ => rfl
-    left_inv := fun T => Representation.IntertwiningMap.ext (LinearMap.ext fun f => by
-      have hf : f = ∑ g : G, f g • (leftRegRep K G) g (Pi.single 1 1) := by
-        funext x
-        simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, leftRegRep, MonoidHom.coe_mk,
-          OneHom.coe_mk, LinearMap.coe_mk, AddHom.coe_mk, Pi.single_apply]
-        rw [Finset.sum_eq_single x]
-        · simp only [inv_mul_cancel, ↓reduceIte, mul_one]
-        · intro g _ hgx
-          have hne : g⁻¹ * x ≠ 1 := fun h => hgx (inv_mul_eq_one.mp h)
-          simp only [hne, ↓reduceIte, mul_zero]
-        · intro hnot; exact absurd (Finset.mem_univ x) hnot
-      conv_rhs => rw [hf]
-      simp only [map_sum, map_smul]
-      exact Finset.sum_congr rfl fun g _ =>
-        congrArg (f g • ·) (LinearMap.congr_fun (T.isIntertwining' g) (Pi.single 1 1)).symm)
-    right_inv := fun v => by
-      change (∑ g : G, (Pi.single 1 (1 : K) : G → K) g • ρ g v) = v
-      rw [Finset.sum_eq_single 1]
-      · simp only [Pi.single_eq_same, one_smul, map_one]; rfl
-      · intro g _ hg1; simp only [Pi.single_eq_of_ne hg1, zero_smul]
-      · intro hnot; exact absurd (Finset.mem_univ 1) hnot }
-
-private theorem leftRegRep_character {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
+private theorem leftRegular_character {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     [DecidableEq G] (g : G) :
-    (leftRegRep K G).character g = if g = 1 then (Fintype.card G : K) else 0 := by
-  let b : Module.Basis G K (G → K) := Pi.basisFun K G
-  change LinearMap.trace K (G → K) (leftRegRep K G g) = _
+    (Representation.leftRegular K G).character g = if g = 1 then (Fintype.card G : K) else 0 := by
+  let b : Module.Basis G K (MonoidAlgebra K G) := MonoidAlgebra.basis G K
+  change LinearMap.trace K (MonoidAlgebra K G) (Representation.leftRegular K G g) = _
   rw [LinearMap.trace_eq_matrix_trace K b, Matrix.trace]
-  have hdiag : ∀ x : G, LinearMap.toMatrix b b (leftRegRep K G g) x x = if g = 1 then 1 else 0 :=
+  have hdiag : ∀ x : G,
+      LinearMap.toMatrix b b (Representation.leftRegular K G g) x x = if g = 1 then 1 else 0 :=
     fun x => by
-      rw [LinearMap.toMatrix_apply]
-      simp only [b, Pi.basisFun_apply, Pi.basisFun_repr]
-      change (Pi.single x (1 : K) : G → K) (g⁻¹ * x) = _
+      rw [LinearMap.toMatrix_apply, MonoidAlgebra.basis_apply, Representation.ofMulAction_single,
+        smul_eq_mul]
+      change (MonoidAlgebra.single (g * x) (1 : K)).coeff x = _
+      rw [MonoidAlgebra.coeff_single, Finsupp.single_apply]
       by_cases hg : g = 1
-      · subst hg; simp only [inv_one, one_mul, Pi.single_eq_same, ↓reduceIte]
-      · have hne : g⁻¹ * x ≠ x := fun h =>
-          hg (inv_eq_one.mp (mul_right_cancel (h.trans (one_mul x).symm)))
-        simp only [Pi.single_eq_of_ne hne, hg, ↓reduceIte]
+      · subst hg; simp only [one_mul, ↓reduceIte]
+      · have hne : g * x ≠ x := fun h => hg (mul_right_cancel (h.trans (one_mul x).symm))
+        simp only [hne, hg, ↓reduceIte]
   simp_rw [Matrix.diag_apply, hdiag, Finset.sum_const, Finset.card_univ]
   split_ifs <;> simp only [nsmul_eq_mul, mul_one, mul_zero]
 
@@ -565,53 +407,58 @@ end PrivateHelpers
 
 /-! ### 2. Non-split Schur weights, trace duality, and general orthogonality -/
 
-private theorem finrank_intertwiner_pos_of_isIrreducible {K : Type u} {G : Type v} {V : Type*}
-    [Field K] [Group G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
+/-- For every finite-dimensional irreducible representation `ρ` over an arbitrary field `K` and
+monoid `G` (in any characteristic), `End_G(ρ)` is a division `K`-algebra by Schur's lemma, so
+`irrepWeight ρ * finrank K (End_G(ρ)) = finrank K V` (in particular
+`finrank K (End_G(ρ)) ∣ finrank K V`). -/
+theorem irrepWeight_mul_finrank_intertwiner {K : Type u} {G : Type v} {V : Type*}
+    [Field K] [Monoid G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
     {ρ : Representation K G V} (hρ : ρ.IsIrreducible) :
-    0 < Module.finrank K (ρ.IntertwiningMap ρ) := by
-  have := nontrivial_of_isIrreducible hρ
-  obtain ⟨v, hv⟩ := exists_ne (0 : V)
-  refine Module.finrank_pos_iff_exists_ne_zero.mpr
-    ⟨Representation.IntertwiningMap.id ρ, fun h => ?_⟩
-  exact hv (LinearMap.congr_fun (congrArg Representation.IntertwiningMap.toLinearMap h) v)
+    irrepWeight ρ * Module.finrank K (ρ.IntertwiningMap ρ) = Module.finrank K V := by
+  have := hρ
+  let D := Module.End (MonoidAlgebra K G) ρ.asModule
+  have : IsScalarTower K D ρ.asModule := ⟨fun _ _ _ => rfl⟩
+  have hD : Module.finrank K (ρ.IntertwiningMap ρ) = Module.finrank K D :=
+    (Representation.IntertwiningMap.equivAlgEnd (ρ := ρ)).toLinearEquiv.finrank_eq
+  have hV : Module.finrank K ρ.asModule = Module.finrank K V := ρ.asModuleEquiv.finrank_eq
+  have : FiniteDimensional K D :=
+    (Representation.IntertwiningMap.equivAlgEnd (ρ := ρ)).toLinearEquiv.finiteDimensional
+  have hmul : Module.finrank K D * Module.finrank D ρ.asModule = Module.finrank K V := by
+    rw [← hV]; exact Module.finrank_mul_finrank K D ρ.asModule
+  rw [irrepWeight, hD, Nat.div_mul_cancel ⟨Module.finrank D ρ.asModule, hmul.symm⟩]
 
 private theorem leftRegRep_mult_summary {K : Type u} {G : Type v} [Field K] [Group G]
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) :
-    (∀ i : Fin r, irrepWeight (S.rep i) * Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) =
-      d i) ∧
     (∑ i : Fin r, irrepWeight (S.rep i) * d i = Fintype.card G) ∧
-    (∀ g : G, (leftRegRep K G).character g =
+    (∀ g : G, (Representation.leftRegular K G).character g =
       ∑ i : Fin r, (irrepWeight (S.rep i) : K) * (S.rep i).character g) := by
-  have hreg : Module.finrank K (G → K) = Fintype.card G := by
-    rw [Module.finrank_pi, Fintype.card_eq_sum_ones]
+  have : FiniteDimensional K (MonoidAlgebra K G) :=
+    Module.Finite.of_basis (MonoidAlgebra.basis G K)
+  have hreg : Module.finrank K (MonoidAlgebra K G) = Fintype.card G :=
+    Module.finrank_eq_card_basis (MonoidAlgebra.basis G K)
   obtain ⟨mult, hdim, hchar, hint⟩ := exists_irred_mult_summary hcard S (Fintype.card G)
-    (leftRegRep K G) hreg
+    (Representation.leftRegular K G) hreg
   have hmult : ∀ i : Fin r, mult i = irrepWeight (S.rep i) := fun i => by
     have heq : mult i * Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = d i := by
-      rw [← hint i, (intertwinerLeftRegEquiv (S.rep i)).finrank_eq, Module.finrank_pi,
+      rw [← hint i, (Representation.leftRegularMapEquiv (S.rep i)).finrank_eq, Module.finrank_pi,
         Fintype.card_fin]
-    have hfin : Module.finrank K (Fin (d i) → K) = d i := by
-      rw [Module.finrank_pi, Fintype.card_fin]
-    rw [irrepWeight, hfin]
-    exact (Nat.div_eq_of_eq_mul_left (finrank_intertwiner_pos_of_isIrreducible (S.irred i))
-      heq.symm).symm
-  refine ⟨fun i => ?_, ?_, fun g => ?_⟩
-  · rw [← hmult i, ← hint i, (intertwinerLeftRegEquiv (S.rep i)).finrank_eq, Module.finrank_pi,
-      Fintype.card_fin]
+    have hw : irrepWeight (S.rep i) * Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) =
+        d i := by
+      simpa only [Module.finrank_pi, Fintype.card_fin] using
+        irrepWeight_mul_finrank_intertwiner (S.irred i)
+    have hpos : 0 < Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) := by
+      have := S.irred i
+      rw [(Representation.IntertwiningMap.equivAlgEnd (ρ := S.rep i)).toLinearEquiv.finrank_eq]
+      have : FiniteDimensional K (Module.End (MonoidAlgebra K G) (S.rep i).asModule) :=
+        (Representation.IntertwiningMap.equivAlgEnd (ρ := S.rep i)).toLinearEquiv.finiteDimensional
+      exact Module.finrank_pos (R := K) (M := Module.End (MonoidAlgebra K G) (S.rep i).asModule)
+    exact Nat.mul_right_cancel hpos (heq.trans hw.symm)
+  refine ⟨?_, fun g => ?_⟩
   · rw [← hreg, hdim]
     exact Finset.sum_congr rfl fun i _ => by rw [hmult i]
   · rw [hchar g]
     exact Finset.sum_congr rfl fun i _ => by rw [hmult i]
-
-/-- For every complete system `S` of irreps in coprime characteristic `(|G| : K) ≠ 0`, each irrep
-satisfies `irrepWeight (S.rep i) * finrank K (End_G(S.rep i)) = d i`, i.e.
-`finrank K (End_G(S.rep i)) ∣ d i`. -/
-theorem irrepWeight_mul_finrank_intertwiner {K : Type u} {G : Type v} [Field K] [Group G]
-    [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
-    (S : CompleteIrrepSystem K G r d) (i : Fin r) :
-    irrepWeight (S.rep i) * Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = d i :=
-  (leftRegRep_mult_summary hcard S).1 i
 
 /-- **Non-split Wedderburn dimension identity:** `∑ i, w_i * d_i = |G|` over every field `K` with
 `(|G| : K) ≠ 0`. -/
@@ -619,7 +466,7 @@ theorem sum_irrepWeight_mul_dim {K : Type u} {G : Type v} [Field K] [Group G] [F
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) :
     ∑ i : Fin r, irrepWeight (S.rep i) * d i = Fintype.card G :=
-  (leftRegRep_mult_summary hcard S).2.1
+  (leftRegRep_mult_summary hcard S).1
 
 /-- **Non-split regular character identity:** over every field `K` with `(|G| : K) ≠ 0`,
 `∑ i, (w_i : K) * χ_i(g) = if g = 1 then (|G| : K) else 0`. -/
@@ -628,7 +475,7 @@ theorem regularChar_eq_sum_irrepWeight {K : Type u} {G : Type v} [Field K] [Grou
     (S : CompleteIrrepSystem K G r d) (g : G) :
     ∑ i : Fin r, (irrepWeight (S.rep i) : K) * (S.rep i).character g =
       if g = 1 then (Fintype.card G : K) else 0 := by
-  rw [← leftRegRep_character (K := K) g, (leftRegRep_mult_summary hcard S).2.2 g]
+  rw [← leftRegular_character (K := K) g, (leftRegRep_mult_summary hcard S).2 g]
 
 /-- **Non-degeneracy of the module trace pairing on `End_G(ρ)`:** for every representation `ρ`
 over any field `K` with `(|G| : K) ≠ 0`, if `A ∈ End_G(ρ)` satisfies `Tr(A * B) = 0` for all
@@ -750,11 +597,8 @@ theorem schur_matrixCoeff_cross_eq_zero {K : Type u} {G : Type v} {d₁ d₂ : �
   obtain ⟨T, hT⟩ := (toMatrix'_intertwine_iff ρ₁ ρ₂ M).mp hM
   have := h₁
   have := h₂
-  have hT0 : T = 0 := by
-    rcases Representation.IsIrreducible.bijective_or_eq_zero T with hbij | h0
-    · exact absurd ⟨(Representation.Equiv.mk (LinearEquiv.ofBijective T.toLinearMap hbij)
-        fun g => LinearMap.ext fun v => LinearMap.congr_fun (T.isIntertwining' g) v).symm⟩ hnon
-    · exact h0
+  have : IsEmpty (ρ₂.Equiv ρ₁) := ⟨fun e => hnon ⟨e.symm⟩⟩
+  have hT0 : T = 0 := Subsingleton.elim T 0
   have hM0 : M = 0 := by
     rw [← hT, hT0]; exact map_zero LinearMap.toMatrix'
   have hent := congrFun (congrFun hM0 a) d
@@ -851,19 +695,6 @@ theorem plancherel_inner {K : Type u} {G : Type v} [Field K] [Group G] [Fintype 
   exact Finset.sum_congr rfl fun g _ => by rw [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul,
     mul_comm]
 
-/-- **Inverse-paired Plancherel identity** (arbitrary coprime field `K`, split or non-split):
-`∑ g, f g * h g⁻¹ = |G|⁻¹ ∑ i, w_i * Tr(f̂(ρ_i) * ĥ(ρ_i))`. -/
-theorem plancherel_inv {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
-    (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
-    (S : CompleteIrrepSystem K G r d) (f h : G → K) :
-    ∑ g : G, f g * h g⁻¹ = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
-      (irrepWeight (S.rep i) : K) *
-        (fourierMat (matrixRepStd (S.rep i)) f * fourierMat (matrixRepStd (S.rep i)) h).trace := by
-  have hrev : (fun x : G => (fun y : G => h y⁻¹) x⁻¹) = h := funext fun x => by
-    change h x⁻¹⁻¹ = h x; rw [inv_inv]
-  have hp := plancherel_inner hcard S f (fun y => h y⁻¹)
-  rwa [hrev] at hp
-
 /-- The `i`-th central primitive idempotent `e_i(g) = |G|⁻¹ * w_i * χ_i(g⁻¹)` in the group
 convolution algebra `G → K`. Using `irrepWeight` (rather than `d i`) ensures `e_i` is an exact
 idempotent even for non-split irreps and in positive coprime characteristic where `(d i : K) = 0`.
@@ -938,7 +769,7 @@ theorem irrepWeight_cast_ne_zero {K : Type u} {G : Type v} [Field K] [Group G] [
     funext g; simp only [centralIdempotent, hw0, mul_zero, zero_mul, Pi.zero_apply]
   have h1 := fourierMat_centralIdempotent hcard S i i
   rw [ite_eq_left rfl, he0, fourierMat_zero] at h1
-  have := nontrivial_of_isIrreducible (S.irred i)
+  have := ((isIrreducible_iff _).mp (S.irred i)).1
   have hpos : 0 < d i := by
     have := Module.finrank_pos (R := K) (M := Fin (d i) → K)
     rwa [Module.finrank_pi, Fintype.card_fin] at this
@@ -974,7 +805,7 @@ private theorem completeIrrepSystemOfSumEqCard_complete {K : Type u} {G : Type v
       have hd : d i = d₀ (φ i) := by
         have := e.toLinearEquiv.finrank_eq
         simpa only [Module.finrank_pi, Fintype.card_fin] using this
-      have hend := (intertwinerCongrBoth e).finrank_eq
+      have hend := (intertwinerCongrEquiv e e).finrank_eq
       simp only [irrepWeight, Module.finrank_pi, Fintype.card_fin, hd, hend]
   have himg : Finset.univ.image φ = Finset.univ := by
     have hsum_img : ∑ j ∈ Finset.univ.image φ, irrepWeight (S₀.rep j) * d₀ j =
@@ -993,7 +824,7 @@ private theorem completeIrrepSystemOfSumEqCard_complete {K : Type u} {G : Type v
     have h0 := (Finset.sum_eq_zero_iff.mp hdiff) j hmem
     have hw_pos : 0 < irrepWeight (S₀.rep j) := Nat.pos_of_ne_zero fun hz =>
       irrepWeight_cast_ne_zero hcard S₀ j (by rw [hz, Nat.cast_zero])
-    have := nontrivial_of_isIrreducible (S₀.irred j)
+    have := ((isIrreducible_iff _).mp (S₀.irred j)).1
     have hd_pos : 0 < d₀ j := by
       have := Module.finrank_pos (R := K) (M := Fin (d₀ j) → K)
       rwa [Module.finrank_pi, Fintype.card_fin] at this
@@ -1126,12 +957,7 @@ private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] 
         (irrepWeight (S.rep j) : K) * ∑ e₁ : Fin (d j), ∑ e₂ : Fin (d j), (M j).val e₁ e₂ *
           ((Fintype.card G : K)⁻¹ *
             ∑ g : G, matrixRepStd (S.rep j) g a b * matrixRepStd (S.rep j) g⁻¹ e₂ e₁) := by
-      rw [Finset.sum_comm, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun e₁ _ => ?_
-      rw [Finset.sum_comm, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun e₂ _ => ?_
-      simp_rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun g _ => by ring
+      sum_ring
     rw [hre]; simp_rw [schur_matrixCoeff_self_nonsplit hcard B a b]
     have hcomm : ∀ α, B.basis α * (M j).val = (M j).val * B.basis α := fun α =>
       (M j).property (B.basis α) (B.basis_comm α)
@@ -1143,19 +969,8 @@ private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] 
         congr 1; exact Finset.sum_congr rfl fun α _ => by rw [hcomm α, Matrix.mul_assoc]
       rw [heq, dualBasis_sum_mul_eq_one hcard S j B, Matrix.mul_one]
     rw [← hmat]
-    simp only [Matrix.smul_apply, Matrix.sum_apply, Matrix.mul_apply, smul_eq_mul, Finset.mul_sum,
-      Finset.sum_mul]
-    rw [Finset.sum_comm]
-    have hsw : ∀ e₂ : Fin (d j),
-        ∑ e₁ : Fin (d j), ∑ α,
-          (irrepWeight (S.rep j) : K) * ((M j).val e₁ e₂ * (B.basis α a e₁ * B.dual α e₂ b)) =
-        ∑ α, ∑ e₁ : Fin (d j),
-          (irrepWeight (S.rep j) : K) * (B.basis α a e₁ * (M j).val e₁ e₂ * B.dual α e₂ b) :=
-      fun e₂ => by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun α _ => Finset.sum_congr rfl fun e₁ _ => by ring
-    simp_rw [hsw]
-    exact Finset.sum_comm
+    simp only [Matrix.smul_apply, Matrix.sum_apply, Matrix.mul_apply, smul_eq_mul]
+    sum_ring
   · intro i _ hij
     simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Finset.mul_sum, Finset.sum_mul]
     rw [Finset.sum_comm]; refine Finset.sum_eq_zero fun e₁ _ => ?_
@@ -1164,7 +979,7 @@ private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] 
           ((M i).val e₁ e₂ * matrixRepStd (S.rep i) g⁻¹ e₂ e₁)) * matrixRepStd (S.rep j) g a b =
         ((Fintype.card G : K)⁻¹ * (irrepWeight (S.rep i) : K) * (M i).val e₁ e₂) *
           ∑ g : G, matrixRepStd (S.rep j) g a b * matrixRepStd (S.rep i) g⁻¹ e₂ e₁ := by
-      rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun g _ => by ring
+      sum_ring
     rw [hfac, schur_matrixCoeff_cross_eq_zero (S.irred j) (S.irred i)
       (S.pairwise_noniso j i (Ne.symm hij)) a b e₂ e₁, mul_zero]
   · intro h; exact absurd (Finset.mem_univ j) h
@@ -1312,16 +1127,17 @@ theorem isIrreducible_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {V
       Representation.IntertwiningMap.ext (LinearMap.ext fun _ => Subsingleton.elim _ _)⟩
     rw [Module.finrank_zero_of_subsingleton] at h1
     exact zero_ne_one h1
-  have : Nontrivial (Subrepresentation ρ) := nontrivial_subrep_of_nontrivial ρ
-  refine ⟨fun S => ?_⟩
+  rw [isIrreducible_iff]
+  refine ⟨hnt, fun W hW => ?_⟩
   by_contra hboth
   push Not at hboth
+  let S : Subrepresentation ρ := ⟨W, fun g _ hw => hW g _ hw⟩
   obtain ⟨S', hcomplS⟩ := subrep_exists_isCompl hcard S
-  have hcompl : IsCompl S.toSubmodule S'.toSubmodule := toSubmodule_isCompl hcomplS
-  have hW_ne : S.toSubmodule ≠ ⊥ := fun h => hboth.1 (Subrepresentation.toSubmodule_injective h)
-  have hW_top : S.toSubmodule ≠ ⊤ := fun h => hboth.2 (Subrepresentation.toSubmodule_injective h)
-  have hW'_ne : S'.toSubmodule ≠ ⊥ := fun h => hW_top (by rw [← hcompl.sup_eq_top, h, sup_bot_eq])
-  let p₁ := complProjIntertwiner ρ (fun g _ hw => S.apply_mem_toSubmodule g hw)
+  have hcompl : IsCompl W S'.toSubmodule := toSubmodule_isCompl hcomplS
+  have hW_ne : W ≠ ⊥ := hboth.1
+  have hW'_ne : S'.toSubmodule ≠ ⊥ := fun h =>
+    hboth.2 (by rw [← hcompl.sup_eq_top, h, sup_bot_eq])
+  let p₁ := complProjIntertwiner ρ hW
     (fun g _ hw => S'.apply_mem_toSubmodule g hw) hcompl
   let p₂ := Representation.IntertwiningMap.id ρ - p₁
   have hli : LinearIndependent K ![p₁, p₂] := by
@@ -1385,7 +1201,7 @@ private theorem end_eq_smul_one_of_finrank_eq_one {K : Type u} {G : Type v} {d :
   rw [map_smul, LinearMap.toMatrix'_id]
 
 /-- In a split representation (`finrank End_G = 1`), `irrepWeight ρ = d`. -/
-theorem irrepWeight_eq_dim_of_split {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
+theorem irrepWeight_eq_dim_of_split {K : Type u} {G : Type v} {d : ℕ} [Field K] [Monoid G]
     {ρ : Representation K G (Fin d → K)}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1) :
     irrepWeight ρ = d := by
@@ -1645,8 +1461,8 @@ theorem exists_splitPeterWeyl_of_isAlgClosed (K : Type u) (G : Type v) [Field K]
 
 /-- A matrix `H` is a `ρ`-invariant sesquilinear/bilinear form when
 `(matrixRepStd ρ g)ᴴ * H * matrixRepStd ρ g = H` for every `g : G`. -/
-@[expose] def IsInvariantForm {K : Type u} {G : Type v} {d : ℕ} [Field K] [StarRing K] [Group G]
-    (ρ : Representation K G (Fin d → K)) (H : Matrix (Fin d) (Fin d) K) : Prop :=
+@[expose] def IsInvariantForm {K : Type u} {G : Type v} {d : ℕ} [CommSemiring K] [StarRing K]
+    [Monoid G] (ρ : Representation K G (Fin d → K)) (H : Matrix (Fin d) (Fin d) K) : Prop :=
   ∀ g : G, (matrixRepStd ρ g)ᴴ * H * matrixRepStd ρ g = H
 
 /-- **Non-split conjugate Schur orthogonality for invertible invariant forms** (`[StarRing K]`):
@@ -1671,32 +1487,14 @@ theorem schur_matrixCoeff_conj_self_nonsplit {K : Type u} {G : Type v} {d k : �
     have := congrFun (congrFun (hconj g) d') c
     simp only [Matrix.conjTranspose_apply, Matrix.mul_apply, Finset.sum_mul] at this
     rw [this, Finset.sum_comm]
-  simp_rw [hstar, Finset.mul_sum]; rw [Finset.sum_comm]
-  have hre : ∑ p : Fin d, ∑ g : G, ∑ q : Fin d,
-        (Fintype.card G : K)⁻¹ *
-          (matrixRepStd ρ g a b * (H d' p * matrixRepStd ρ g⁻¹ p q * Hinv q c)) =
+  have hre : (Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * star (matrixRepStd ρ g c d') =
       ∑ p : Fin d, ∑ q : Fin d, H d' p *
         ((Fintype.card G : K)⁻¹ *
           ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ p q) * Hinv q c := by
-    refine Finset.sum_congr rfl fun p _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    simp_rw [Finset.mul_sum, Finset.sum_mul]
-    exact Finset.sum_congr rfl fun g _ => by ring
+    simp_rw [hstar]; sum_ring
   rw [hre]
-  simp_rw [schur_matrixCoeff_self_nonsplit hcard B a b, Matrix.mul_apply, Finset.mul_sum,
-    Finset.sum_mul]
-  rw [Finset.sum_comm]
-  have hsw : ∀ q : Fin d,
-      ∑ p : Fin d, ∑ α : Fin k, H d' p * (B.basis α a q * B.dual α p b) * Hinv q c =
-      ∑ α : Fin k, ∑ p : Fin d, B.basis α a q * Hinv q c * (H d' p * B.dual α p b) := fun q => by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun α _ => Finset.sum_congr rfl fun p _ => by ring
-  trans ∑ q : Fin d, ∑ α : Fin k, ∑ p : Fin d,
-      B.basis α a q * Hinv q c * (H d' p * B.dual α p b)
-  · exact Finset.sum_congr rfl fun q _ => hsw q
-  · rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun α _ => Finset.sum_comm
+  simp_rw [schur_matrixCoeff_self_nonsplit hcard B a b, Matrix.mul_apply]
+  sum_ring
 
 /-- **Weighted Hermitian Plancherel identity** (`[StarRing K]`, split or non-split):
 given invertible `ρ_i`-invariant forms `H i` (`Hinv i * H i = 1`),
@@ -1776,28 +1574,29 @@ theorem parseval_orthogonal {K : Type u} {G : Type v} [Field K] [Group G] [Finty
 /-- Weyl's averaged Gram matrix `H_ρ = ∑ g : G, (matrixRepStd ρ g)ᵀ * matrixRepStd ρ g`. Over any
 linearly ordered field `K` (e.g. `ℚ`), `gramAvg ρ` is symmetric, `ρ`-invariant, positive-definite,
 and invertible, giving a canonical rational weighted Parseval identity without square roots. -/
-@[expose] noncomputable def gramAvg {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
+@[expose] noncomputable def gramAvg {K : Type u} {G : Type v} {d : ℕ} [CommSemiring K] [Monoid G]
     [Fintype G] (ρ : Representation K G (Fin d → K)) : Matrix (Fin d) (Fin d) K :=
   ∑ g : G, (matrixRepStd ρ g)ᵀ * matrixRepStd ρ g
 
 /-- `gramAvg ρ` is symmetric: `(gramAvg ρ)ᵀ = gramAvg ρ`. -/
-theorem gramAvg_transpose {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G] [Fintype G]
+theorem gramAvg_transpose {K : Type u} {G : Type v} {d : ℕ} [CommSemiring K] [Monoid G] [Fintype G]
     (ρ : Representation K G (Fin d → K)) :
     (gramAvg ρ)ᵀ = gramAvg ρ := by
   simp only [gramAvg, Matrix.transpose_sum, Matrix.transpose_mul, Matrix.transpose_transpose]
 
 /-- `gramAvg ρ` is `ρ`-invariant:
 `(matrixRepStd ρ h)ᵀ * gramAvg ρ * matrixRepStd ρ h = gramAvg ρ`. -/
-theorem gramAvg_invariant {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G] [Fintype G]
+theorem gramAvg_invariant {K : Type u} {G : Type v} {d : ℕ} [CommSemiring K] [Group G] [Fintype G]
     (ρ : Representation K G (Fin d → K)) (h : G) :
     (matrixRepStd ρ h)ᵀ * gramAvg ρ * matrixRepStd ρ h = gramAvg ρ := by
   simp only [gramAvg, Matrix.mul_sum, Matrix.sum_mul]
   refine Fintype.sum_equiv (Equiv.mulRight h) _ _ fun g => ?_
   simp only [Equiv.coe_mulRight, map_mul, Matrix.transpose_mul, Matrix.mul_assoc]
 
-/-- Over any linearly ordered field `K`, `gramAvg ρ` is strictly positive-definite. -/
-theorem gramAvg_posDef {K : Type u} {G : Type v} {d : ℕ} [Field K] [LinearOrder K]
-    [IsStrictOrderedRing K] [Group G] [Fintype G] (ρ : Representation K G (Fin d → K))
+/-- Over any linearly ordered commutative ring `K` with `IsStrictOrderedRing K`, `gramAvg ρ` is
+strictly positive-definite. -/
+theorem gramAvg_posDef {K : Type u} {G : Type v} {d : ℕ} [CommRing K] [LinearOrder K]
+    [IsStrictOrderedRing K] [Monoid G] [Fintype G] (ρ : Representation K G (Fin d → K))
     {v : Fin d → K} (hv : v ≠ 0) :
     0 < dotProduct v (gramAvg ρ *ᵥ v) := by
   have hsum : dotProduct v (gramAvg ρ *ᵥ v) =

@@ -73,16 +73,15 @@ theorem exists_LDL_of_symm_nonneg {K : Type*} [Field K] [Preorder K] :
   | n + 1, M, hM, hnn, hker => by
     have hsymm : ∀ i j, M j i = M i j := fun i j => congrFun (congrFun hM i) j
     set a := M 0 0
-    have ha_nn : 0 ≤ a := by
-      simpa only [dotProduct, mulVec, Pi.single_apply, ite_mul, one_mul, zero_mul, mul_ite, mul_one,
-        mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using hnn (Pi.single 0 1)
+    have ha_quad : dotProduct (Pi.single 0 1) (M *ᵥ Pi.single 0 1) = a := by
+      simp only [dotProduct, mulVec, Pi.single_apply, ite_mul, one_mul, zero_mul, mul_ite, mul_one,
+        mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, a]
+    have ha_nn : 0 ≤ a := ha_quad ▸ hnn (Pi.single 0 1)
     set l : Fin n → K := fun j => a⁻¹ * M j.succ 0
     have hb : ∀ j, M j.succ 0 = a * l j := by
       intro j
       by_cases ha : a = 0
-      · have h0 : M *ᵥ Pi.single 0 1 = 0 := hker (Pi.single 0 1) (by
-          simpa only [dotProduct, mulVec, Pi.single_apply, ite_mul, one_mul, zero_mul, mul_ite,
-            mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using ha)
+      · have h0 : M *ᵥ Pi.single 0 1 = 0 := hker (Pi.single 0 1) (ha_quad.trans ha)
         simpa [ha, l] using congrFun h0 j.succ
       · simp [l, ha]
     set S : Matrix (Fin n) (Fin n) K := of fun i j => M i.succ j.succ - a * l i * l j
