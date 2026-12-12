@@ -210,4 +210,39 @@ example {α : Type} {encOut : α ↪ List Bool} {family : List Bool → List Boo
         ((prfCipher family hprf.polyTime hprf.length_eq).repeatCiphertextGame A n) :=
   hprf.indcpa_prfCipher.negligible_repeatCiphertextGame A hA
 
+/-! ### External-module transparency and `eval_cpaGame_*` bridge witnesses -/
+
+example {α : Type} (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α)
+    (n : ℕ) (aux : List Bool) (seen : List (List Bool × List Bool)) :
+    repeatToCPAAdversary ctBound A n aux = (do
+        let out ← (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (repeatWrapperStep n (ctBound n)))
+          (A n [])).run []
+        return hasDistinctCollision out.2) ∧
+      repeatWrapperStep n (ctBound n) ((), List.replicate (n + 1) false) seen =
+        pure ([], seen) ∧
+      pairWithUniform n [] = PMF.pure [] := by
+  refine ⟨rfl, ?_, rfl⟩
+  simp [repeatWrapperStep]
+
+example (n : ℕ) :
+    ProbComp.eval
+        (expandingOtpCipher.cpaGame (repeatToCPAAdversary (fun k => k + 1) twoZeroQueries)
+          true n) = PMF.pure false ∧
+      ProbComp.eval
+        (expandingOtpCipher.cpaGame (repeatToCPAAdversary (fun k => k + 1) twoZeroQueries)
+          false n) =
+        (ProbComp.eval (expandingOtpCipher.keyGen n)).bind fun k =>
+          (ProbComp.eval (((twoZeroQueries n []).runState
+            (expandingOtpCipher.ciEncryptionOracle n k)).run [])).bind fun out =>
+            (pairWithUniform n out.2).map hasDistinctCollision :=
+  have hlen : expandingOtpCipher.CiphertextLengthLE n (n + 1) :=
+    fun k hk m hm c hc => (expandingOtpCipher_ciphertextLength n k hk m hm c hc).le
+  ⟨expandingOtpCipher.eval_cpaGame_repeatToCPAAdversary_true (fun k => k + 1) twoZeroQueries n
+      hlen,
+    expandingOtpCipher.eval_cpaGame_repeatToCPAAdversary_false_eq (fun k => k + 1) twoZeroQueries n
+      hlen⟩
+
 end CslibFrontierTests.Crypto.RepeatingCiphertexts
