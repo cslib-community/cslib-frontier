@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Polymatrix.Basic
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Geometry.Convex.ConvexSpace.Module
 import Mathlib.Tactic.Linarith
 

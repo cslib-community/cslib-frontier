@@ -20,24 +20,26 @@ import Mathlib.Tactic.Ring
 /-!
 # The joint region of deviation gains after removing correlation
 
-Fix nonnegative player budgets `ε` for coarse obedience and nonnegative directed upper
-bounds `c` on correlation transfers. For any finite set of at least two players, the possible
-vectors `x` of maximal unilateral gains against the product of the marginals are exactly the
-nonnegative vectors satisfying the cut inequalities of `sum_deviationGain_le_cut`.
+Fix player budgets `ε` for coarse obedience and directed upper bounds `c` on correlation
+transfers. For any finite set of at least two players, the attainable nonnegative vectors `x`
+of maximal unilateral gains against the product of the marginals are characterized by pairwise
+cap consistency (`∀ i j, 0 ≤ c i j + c j i`) together with the cut inequalities of
+`sum_deviationGain_le_cut`. Both `ε` and off-diagonal entries of `c` may be signed.
 
 The game and the joint law vary. Edge costs must be zero-sum but can have arbitrary real
-entries. In particular, a zero cap bounds a transfer and need not force the edge cost to vanish.
-Necessity holds for arbitrary finite action sets. For sufficiency, two actions and a single
-shared fair bit suffice. Route the prescribed gains to the coarse budgets by max-flow min-cut.
-In the game, a bilinear sign term realizes the net flow on each edge. A linear term per player,
-balanced by its negative on the reverse edge, realizes the gain independently of those flows.
+entries; in particular, a zero cap bounds a transfer and need not force the edge cost to vanish.
+Necessity holds for arbitrary finite action sets (`sum_deviationGain_le_cut`). For sufficiency,
+two actions and a single shared fair bit suffice. After shifting by the antisymmetric part
+`(c i j - c j i) / 2` to make capacities nonnegative, real max-flow min-cut produces skew-symmetric
+transfers meeting every per-player budget. In the game, a bilinear sign term realizes each net
+transfer, while a linear term per player—balanced by its negative on the reverse edge—realizes
+the prescribed unilateral gains independently of those transfers.
 
 ## Main results
 
-* `PolymatrixGame.exists_marginalGains_of_transfer`: a single shared bit realizes any
-  prescribed antisymmetric transfers and gains compatible with the per-player budgets.
-* `PolymatrixGame.exists_marginalGains_iff`: original simultaneous sharpness of the cut
-  inequalities for all players, with a Boolean witness attaining each maximum at `false`.
+* `PolymatrixGame.exists_marginalGains_iff`: original exact characterization of attainable
+  nonnegative marginal deviation-gain vectors by cap consistency and cut inequalities, with a
+  Boolean fair-marginal witness attaining each maximum at `false`.
 * `PolymatrixGame.exists_twoPlayer_cut_sharp`: the gain `ε₀ + min ε₁ c` is attainable under
   a common absolute transfer bound, with zero gain for the other player.
 -/
@@ -50,10 +52,10 @@ open Finset Function Cslib.BitString Cslib.Algorithms.Lean.MaxFlow Cslib.Weighte
 
 variable {ι : Type*}
 
--- The two extra vertices are the source (false) and sink (true).
-private def gainCapacity (x ε : ι → ℝ) (c : ι → ι → ℝ) : ι ⊕ Bool → ι ⊕ Bool → ℝ
-  | .inr false, .inl i => x i
-  | .inl i, .inr true => ε i
+-- The two extra vertices are the source (`false`) and sink (`true`).
+private def demandCapacity (b : ι → ℝ) (c : ι → ι → ℝ) : ι ⊕ Bool → ι ⊕ Bool → ℝ
+  | .inr false, .inl i => (b i)⁺
+  | .inl i, .inr true => (b i)⁻
   | .inl i, .inl j => c i j
   | _, _ => 0
 
@@ -73,71 +75,100 @@ private theorem sharedSigns_marginal (i : ι) (a : Bool) :
     ((sharedSigns ι).map (fun s => s i)).weights a = 1 / 2 := by
   cases a <;> simp [sharedSigns, Convexity.StdSimplex.weights_duple]
 
--- The linear coefficient u i j can be placed on any edge incident to i.
+-- The linear coefficient `u i j` can be placed on any edge incident to `i`.
 private def sharpnessGame (τ u : ι → ι → ℝ) : PolymatrixGame ι (fun _ => Bool) where
   edgeCost i j a b :=
     -τ i j * signVal a * signVal b - u i j * signVal a + u j i * signVal b
 
 variable [Fintype ι] [DecidableEq ι]
 
-private theorem gainCapacity_cut (x ε : ι → ℝ) (c : ι → ι → ℝ)
-    (hcut : ∀ T : Finset ι, ∑ i ∈ T, x i ≤
-      (∑ i ∈ T, ε i) + ∑ i ∈ T, ∑ j ∈ univ \ T, c i j)
+private theorem demandCapacity_cut (b : ι → ℝ) (c : ι → ι → ℝ)
+    (hcut : ∀ T : Finset ι, ∑ i ∈ T, b i ≤ ∑ i ∈ T, ∑ j ∈ univ \ T, c i j)
     (X : Finset (ι ⊕ Bool)) (hs : .inr false ∈ X) (ht : .inr true ∉ X) :
-    ∑ i, x i ≤ cutWeight (gainCapacity x ε c) X := by
+    ∑ i, (b i)⁺ ≤ cutWeight (demandCapacity b c) X := by
   let T := univ.filter fun i : ι => Sum.inl i ∈ X
-  have hin (g : ι ⊕ Bool → ℝ) :
-      ∑ v ∈ X, g v = (∑ i ∈ T, g (.inl i)) + g (.inr false) := by
-    rw [← Fintype.sum_ite_mem X]
-    simp [Fintype.sum_sum_type, Fintype.sum_bool, T, sum_filter, hs, ht]
+  have hin (g : ι ⊕ Bool → ℝ) : ∑ v ∈ X, g v = (∑ i ∈ T, g (.inl i)) + g (.inr false) := by
+    rw [← Fintype.sum_ite_mem X, Fintype.sum_sum_type, Fintype.sum_bool]
+    simp only [T, sum_filter, hs, ht, ↓reduceIte, zero_add]
   have hout (g : ι ⊕ Bool → ℝ) :
       ∑ v ∈ univ \ X, g v = (∑ i ∈ univ \ T, g (.inl i)) + g (.inr true) := by
-    simp [sdiff_eq_filter, sum_filter, Fintype.sum_sum_type, Fintype.sum_bool, T, hs, ht]
+    rw [sdiff_eq_filter, sum_filter, Fintype.sum_sum_type, Fintype.sum_bool]
+    simp only [T, sdiff_eq_filter, sum_filter, mem_filter, mem_univ, true_and, hs, ht,
+      not_true_eq_false, not_false_eq_true, ↓reduceIte, add_zero]
+  have hdiff : (∑ i ∈ T, (b i)⁺) - ∑ i ∈ T, (b i)⁻ = ∑ i ∈ T, b i := by
+    simp only [← sum_sub_distrib, posPart_sub_negPart]
   rw [cutWeight, hin]
-  simp only [hout, gainCapacity, sum_add_distrib, add_zero]
-  linarith only [hcut T, sum_sdiff (subset_univ T) (f := x)]
+  simp only [hout, demandCapacity, sum_add_distrib, add_zero]
+  linarith only [hcut T, hdiff, sum_sdiff (subset_univ T) (f := fun i => (b i)⁺)]
 
-private theorem exists_transfer_of_cut (x ε : ι → ℝ) (c : ι → ι → ℝ)
-    (hx : ∀ i, 0 ≤ x i) (hε : ∀ i, 0 ≤ ε i) (hc : ∀ i j, 0 ≤ c i j)
-    (hcut : ∀ T : Finset ι, ∑ i ∈ T, x i ≤
-      (∑ i ∈ T, ε i) + ∑ i ∈ T, ∑ j ∈ univ \ T, c i j) :
+private theorem exists_transfer_of_cut_nonneg (b : ι → ℝ) (c : ι → ι → ℝ)
+    (hc : ∀ i j, 0 ≤ c i j)
+    (hcut : ∀ T : Finset ι, ∑ i ∈ T, b i ≤ ∑ i ∈ T, ∑ j ∈ univ \ T, c i j) :
     ∃ τ : ι → ι → ℝ, (∀ i j, τ i j = -τ j i) ∧
-      (∀ i j, τ i j ≤ c i j) ∧ ∀ i, x i ≤ ε i + ∑ j, τ i j := by
-  let W := gainCapacity x ε c
+      (∀ i j, τ i j ≤ c i j) ∧ ∀ i, b i ≤ ∑ j, τ i j := by
+  let W := demandCapacity b c
   have hW : ∀ v w, 0 ≤ W v w := by
-    rintro (i | (_ | _)) (j | (_ | _)) <;> simp [W, gainCapacity, hx, hε, hc]
+    rintro (i | (_ | _)) (j | (_ | _)) <;>
+      simp [W, demandCapacity, hc, posPart_nonneg, negPart_nonneg]
   obtain ⟨f, hf, hmax⟩ := exists_isMaxRealFlow hW (.inr false) (.inr true)
-  have hmass : ∑ i, x i ≤ realNetOut f (.inr false) := by
-    have hst : (Sum.inr false : ι ⊕ Bool) ≠ .inr true := by simp
+  have hmass : ∑ i, (b i)⁺ ≤ realNetOut f (.inr false) := by
     apply WithTop.coe_le_coe.mp
-    rw [(isMaxRealFlow_minRealCutBetween hW hst).mp hmax]
+    rw [(isMaxRealFlow_minRealCutBetween hW (by simp)).mp hmax]
     exact (le_minRealCutBetween_iff W _).mpr fun X hs ht =>
-      WithTop.coe_le_coe.mpr (gainCapacity_cut x ε c hcut X hs ht)
+      WithTop.coe_le_coe.mpr (demandCapacity_cut b c hcut X hs ht)
   have hz (v w) (h : W v w = 0) : f (v, w) = 0 :=
     le_antisymm ((hf.2.1 v w).trans_eq h) (hf.1 v w)
-  have hle (i : ι) (_ : i ∈ univ) : f (.inr false, .inl i) ≤ x i :=
+  have hle (i : ι) (_ : i ∈ univ) : f (.inr false, .inl i) ≤ (b i)⁺ :=
     hf.2.1 (.inr false) (.inl i)
-  have hsum : (∑ i, f (.inr false, .inl i)) = ∑ i, x i := by
+  have hsum : (∑ i, f (.inr false, .inl i)) = ∑ i, (b i)⁺ := by
     refine le_antisymm (sum_le_sum hle) (hmass.trans ?_)
     rw [realNetOut, Fintype.sum_sum_type, Fintype.sum_bool,
       hz (.inr false) (.inr false) rfl, hz (.inr false) (.inr true) rfl, add_zero, add_zero]
     exact sub_le_self _ (sum_nonneg fun v _ => hf.1 v _)
-  refine ⟨fun i j => f (.inl i, .inl j) - f (.inl j, .inl i),
-    fun i j => (neg_sub _ _).symm, fun i j => ?_, fun i => ?_⟩
-  · exact (sub_le_self _ (hf.1 (.inl j) (.inl i))).trans (hf.2.1 (.inl i) (.inl j))
-  · have hcons := hf.2.2 (.inl i) (by simp) (by simp)
-    simp only [Fintype.sum_sum_type, Fintype.sum_bool,
-      (sum_eq_sum_iff_of_le hle).mp hsum i (mem_univ i),
-      hz (.inr true) (.inl i) rfl, hz (.inl i) (.inr false) rfl] at hcons
-    have habs : f (.inl i, .inr true) ≤ ε i := hf.2.1 (.inl i) (.inr true)
-    rw [sum_sub_distrib]
-    linarith only [hcons, habs]
+  refine ⟨fun i j => f (.inl i, .inl j) - f (.inl j, .inl i), fun _ _ => (neg_sub _ _).symm,
+    fun i j => (sub_le_self _ (hf.1 (.inl j) (.inl i))).trans (hf.2.1 (.inl i) (.inl j)),
+    fun i => ?_⟩
+  have hcons := hf.2.2 (.inl i) (by simp) (by simp)
+  simp only [Fintype.sum_sum_type, Fintype.sum_bool,
+    (sum_eq_sum_iff_of_le hle).mp hsum i (mem_univ i),
+    hz (.inr true) (.inl i) rfl, hz (.inl i) (.inr false) rfl] at hcons
+  rw [sum_sub_distrib]
+  have habs : f (.inl i, .inr true) ≤ (b i)⁻ := hf.2.1 (.inl i) (.inr true)
+  linarith only [hcons, habs, posPart_sub_negPart (b i)]
+
+private theorem exists_transfer_of_cut (b : ι → ℝ) (c : ι → ι → ℝ)
+    (hc : ∀ i j, 0 ≤ c i j + c j i)
+    (hcut : ∀ T : Finset ι, ∑ i ∈ T, b i ≤ ∑ i ∈ T, ∑ j ∈ univ \ T, c i j) :
+    ∃ τ : ι → ι → ℝ, (∀ i j, τ i j = -τ j i) ∧
+      (∀ i j, τ i j ≤ c i j) ∧ ∀ i, b i ≤ ∑ j, τ i j := by
+  let τ₀ (i j : ι) : ℝ := (c i j - c j i) / 2
+  let c' (i j : ι) : ℝ := (c i j + c j i) / 2
+  have hcut' (T : Finset ι) :
+      ∑ i ∈ T, (b i - ∑ j, τ₀ i j) ≤ ∑ i ∈ T, ∑ j ∈ univ \ T, c' i j := by
+    have hint : (∑ i ∈ T, ∑ j ∈ T, τ₀ i j) = 0 := by
+      simp only [τ₀, sub_div, sum_sub_distrib]
+      rw [sum_comm (s := T) (t := T) (f := fun i j => c j i / 2), sub_self]
+    have hskew : (∑ i ∈ T, ∑ j, τ₀ i j) = ∑ i ∈ T, ∑ j ∈ univ \ T, τ₀ i j := by
+      simp_rw [← sum_sdiff (subset_univ T) (f := τ₀ _)]
+      rw [sum_add_distrib, hint, add_zero]
+    rw [sum_sub_distrib, hskew, sub_le_iff_le_add]
+    refine (hcut T).trans_eq ?_
+    simp only [← sum_add_distrib, τ₀, c']
+    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
+  obtain ⟨σ, hσ, hcap, hbud⟩ := exists_transfer_of_cut_nonneg (fun i => b i - ∑ j, τ₀ i j) c'
+    (fun i j => div_nonneg (hc i j) zero_le_two) hcut'
+  refine ⟨fun i j => τ₀ i j + σ i j, fun i j => ?_, fun i j => ?_, fun i => ?_⟩
+  · linarith only [hσ i j, show τ₀ i j = -τ₀ j i by simp only [τ₀]; ring]
+  · linarith only [hcap i j, show τ₀ i j + c' i j = c i j by simp only [τ₀, c']; ring]
+  · rw [sum_add_distrib]
+    linarith only [hbud i]
 
 omit [Fintype ι] in
 private theorem sharpnessGame_transfer (τ u : ι → ι → ℝ) (i j : ι) (hij : i ≠ j) :
     (sharpnessGame τ u).correlationTransfer (sharedSigns ι) i j = τ i j := by
-  rw [correlationTransfer_def, if_neg hij, sharedSigns_sum]
-  simp [sharedSigns_marginal, sharpnessGame, Fintype.univ_bool]
+  rw [correlationTransfer_def, ite_eq_right hij, sharedSigns_sum]
+  simp only [sharedSigns_marginal]
+  simp [sharpnessGame, Fintype.univ_bool]
   ring
 
 private theorem sharpnessGame_deviationCost (τ u : ι → ι → ℝ) (i : ι) (a : Bool) :
@@ -148,19 +179,15 @@ private theorem sharpnessGame_deviationCost (τ u : ι → ι → ℝ) (i : ι) 
     fun _ => Convexity.StdSimplex.total_of_fintype _
   rw [(sharpnessGame τ u).deviationCost_toCostGame hp i a, ← sum_neg_distrib, sum_mul]
   refine sum_congr rfl fun j _ => ?_
-  simp [sharedSigns_marginal, sharpnessGame, Fintype.univ_bool]
+  simp only [sharedSigns_marginal]
+  simp [sharpnessGame, Fintype.univ_bool]
   ring
 
-/-- With two or more players, any prescribed antisymmetric transfers `τ` and nonnegative gains
-`x` satisfying the per-player budgets are simultaneously realizable. The witness uses a shared
-fair bit and zero-sum edge costs. It even allows signed coarse-obedience errors `ε`. -/
-theorem exists_marginalGains_of_transfer [Nontrivial ι] (x ε : ι → ℝ) (τ : ι → ι → ℝ)
+private theorem exists_marginalGains_of_transfer [Nontrivial ι] (x ε : ι → ℝ) (τ : ι → ι → ℝ)
     (hx : ∀ i, 0 ≤ x i) (hτ : ∀ i j, τ i j = -τ j i)
     (hbudget : ∀ i, x i ≤ ε i + ∑ j, τ i j) :
     ∃ (P : PolymatrixGame ι (fun _ => Bool)) (σ : Convexity.StdSimplex ℝ (ι → Bool)),
       let p : ι → Bool → ℝ := fun i => (σ.map (fun s => s i)).weights
-      (∀ f : (ι → Bool) → ℝ, σ.weights.sum (fun s w => w * f s) =
-        (f (fun _ => false) + f (fun _ => true)) / 2) ∧
       (∀ i a, p i a = 1 / 2) ∧
       (∀ i j a b, P.edgeCost i j a b + P.edgeCost j i b a = 0) ∧
       (∀ i a, σ.weights.sum (fun s w => w * P.toCostGame.cost i s) ≤
@@ -176,43 +203,36 @@ theorem exists_marginalGains_of_transfer [Nontrivial ι] (x ε : ι → ℝ) (τ
     have hu : (∑ j ∈ univ.erase i, u i j) = x i := by simp [u, hd i]
     exact (sharpnessGame_deviationCost τ u i a).trans (by rw [hu])
   have hexp (i : ι) : P.toCostGame.expectedCost p i = 0 := by
-    have hp : ∑ a, p i a = 1 := Convexity.StdSimplex.total_of_fintype _
-    rw [← P.toCostGame.sum_mul_deviationCost_eq_expectedCost p hp]
-    simp only [hdev]
-    simp [p, sharedSigns_marginal, Fintype.univ_bool] <;> ring
-  have htransfer (i j : ι) : P.correlationTransfer (sharedSigns ι) i j = τ i j := by
-    by_cases hij : i = j
-    · subst j
-      rw [correlationTransfer_self]
-      linarith only [hτ i i]
-    exact sharpnessGame_transfer τ u i j hij
-  refine ⟨P, sharedSigns ι, sharedSigns_sum, sharedSigns_marginal, ?_, ?_, htransfer, ?_⟩
+    rw [← P.toCostGame.sum_mul_deviationCost_eq_expectedCost p
+      (Convexity.StdSimplex.total_of_fintype _)]
+    simp only [hdev, p, sharedSigns_marginal]
+    simp [Fintype.univ_bool]
+  have htransfer (i j : ι) : P.correlationTransfer (sharedSigns ι) i j = τ i j :=
+    if hij : i = j then hij ▸ (correlationTransfer_self _ _ _).trans (by linarith only [hτ i i])
+    else sharpnessGame_transfer τ u i j hij
+  refine ⟨P, sharedSigns ι, sharedSigns_marginal, ?_, ?_, htransfer,
+    fun i a => (congrArg₂ (· - ·) (hexp i) (hdev i a)).trans (by cases a <;> simp)⟩
   · intro i j a b
-    simp only [P, sharpnessGame]
-    rw [hτ i j]
+    simp only [P, sharpnessGame, hτ i j]
     ring
   · intro i a
-    rw [← deviationCost_marginals]
     have hsum := P.sum_correlationTransfer (sharedSigns ι) i
-    change ∑ j, P.correlationTransfer (sharedSigns ι) i j =
-      P.toCostGame.expectedCost p i - _ at hsum
+    dsimp only [p] at hexp
     simp only [htransfer, hexp] at hsum
-    rw [hdev]
+    rw [← deviationCost_marginals, hdev]
     cases a <;> simp only [signVal_false, signVal_true] <;>
       linarith only [hsum, hbudget i, hx i]
-  · intro i a
-    rw [hexp, hdev]
-    cases a <;> simp
 
 /-- **Joint sharpness of all the cuts.** When at least two players are available, a
-nonnegative vector `x` satisfies the cut inequalities exactly when one edgewise zero-sum game
-with two actions per player attains all the maximal product-marginal deviation gains `x i`
-simultaneously. In this normalization `false` attains each maximum, and `true` has gain
-`-x i`. The witness must obey the coarse inequalities with errors `ε` and the directed
-transfer caps `c`. The set of players, budgets and caps are prescribed, while the joint law
-and real edge costs can vary. This is an original converse to `sum_deviationGain_le_cut`. -/
+nonnegative vector `x` of maximal product-marginal deviation gains is attained by some edgewise
+zero-sum Boolean polymatrix game and joint distribution with fair marginals, coarse-obedience
+errors `ε`, and directed transfer caps `c` (with `false` attaining `x i` and `true` attaining
+`-x i`) if and only if opposite caps have nonnegative sum (`∀ i j, 0 ≤ c i j + c j i`, including
+`0 ≤ c i i` on the diagonal) and `x` satisfies every cut inequality of `sum_deviationGain_le_cut`.
+Both `ε` and off-diagonal entries of `c` may be signed; the game and joint distribution vary with
+arbitrary real edge costs. This is an original converse to `sum_deviationGain_le_cut`. -/
 theorem exists_marginalGains_iff [Nontrivial ι] (x ε : ι → ℝ) (c : ι → ι → ℝ)
-    (hx : ∀ i, 0 ≤ x i) (hε : ∀ i, 0 ≤ ε i) (hc : ∀ i j, 0 ≤ c i j) :
+    (hx : ∀ i, 0 ≤ x i) :
     (∃ (P : PolymatrixGame ι (fun _ => Bool)) (σ : Convexity.StdSimplex ℝ (ι → Bool)),
       let p : ι → Bool → ℝ := fun i => (σ.map (fun s => s i)).weights
       (∀ i a, p i a = 1 / 2) ∧
@@ -222,19 +242,24 @@ theorem exists_marginalGains_iff [Nontrivial ι] (x ε : ι → ℝ) (c : ι →
       (∀ i j, P.correlationTransfer σ i j ≤ c i j) ∧
       (∀ i a, P.toCostGame.expectedCost p i - P.toCostGame.deviationCost p i a =
         if a then -x i else x i)) ↔
-      ∀ T : Finset ι, ∑ i ∈ T, x i ≤
-        (∑ i ∈ T, ε i) + ∑ i ∈ T, ∑ j ∈ univ \ T, c i j := by
+      (∀ i j, 0 ≤ c i j + c j i) ∧
+        ∀ T : Finset ι, ∑ i ∈ T, x i ≤
+          (∑ i ∈ T, ε i) + ∑ i ∈ T, ∑ j ∈ univ \ T, c i j := by
   constructor
-  · rintro ⟨P, σ, -, hz, hreg, hcap, hgain⟩ T
-    have h := P.sum_deviationGain_le_cut σ ε c hreg
-      (fun i j _ a b => eq_neg_of_add_eq_zero_left (hz i j a b))
-      (fun i j _ => hcap i j) T (fun _ => false)
-    have hmax (i : ι) : max 0 (x i) = x i := max_eq_right (hx i)
-    simpa only [hgain, Bool.false_eq_true, ↓reduceIte, hmax] using h
-  intro hcut
-  obtain ⟨τ, hτ, hcap, hbudget⟩ := exists_transfer_of_cut x ε c hx hε hc hcut
-  obtain ⟨P, σ, -, hfair, hz, hreg, htrans, hgain⟩ :=
-    exists_marginalGains_of_transfer x ε τ hx hτ hbudget
+  · rintro ⟨P, σ, -, hz, hreg, hcap, hgain⟩
+    have hzero : ∀ i j, i ≠ j → ∀ a b, P.edgeCost i j a b = -P.edgeCost j i b a :=
+      fun i j _ a b => eq_neg_of_add_eq_zero_left (hz i j a b)
+    refine ⟨fun i j => ?_, fun T => ?_⟩
+    · linarith only [P.correlationTransfer_antisymm σ hzero i j, hcap i j, hcap j i]
+    · have h := P.sum_deviationGain_le_cut σ ε c hreg hzero (fun i j _ => hcap i j) T
+        (fun _ => false)
+      simpa only [hgain, Bool.false_eq_true, ↓reduceIte, max_eq_right (hx _)] using h
+  rintro ⟨hc, hcut⟩
+  obtain ⟨τ, hτ, hcap, hbudget⟩ := exists_transfer_of_cut (fun i => x i - ε i) c hc fun T => by
+    rw [sum_sub_distrib]
+    linarith only [hcut T]
+  obtain ⟨P, σ, hfair, hz, hreg, htrans, hgain⟩ :=
+    exists_marginalGains_of_transfer x ε τ hx hτ (fun i => by linarith only [hbudget i])
   exact ⟨P, σ, hfair, hz, hreg, fun i j => (htrans i j).trans_le (hcap i j), hgain⟩
 
 /-- The local cut certificate is sharp for every pair of nonnegative coarse-obedience budgets
@@ -257,44 +282,28 @@ theorem exists_twoPlayer_cut_sharp (ε₀ ε₁ c : ℝ)
       P.toCostGame.expectedCost p false - P.toCostGame.deviationCost p false false =
         ε₀ + min ε₁ c ∧
       (∀ a, P.toCostGame.expectedCost p true - P.toCostGame.deviationCost p true a = 0) := by
-  let m := min ε₁ c
-  let r := ε₀ + m
-  have hm₁ : m ≤ ε₁ := min_le_left _ _
-  have hmc : m ≤ c := min_le_right _ _
-  have hr : 0 ≤ r := add_nonneg hε₀ (le_min hε₁ hc)
-  let x : Bool → ℝ := fun i => if i then 0 else r
+  let x : Bool → ℝ := fun i => if i then 0 else ε₀ + min ε₁ c
   let ε : Bool → ℝ := fun i => if i then ε₁ else ε₀
-  -- Only the direction false → true needs positive capacity.
-  let cap : Bool → Bool → ℝ := fun i _ => if i then 0 else c
-  have hex := (exists_marginalGains_iff x ε cap
-    (by rintro (_ | _) <;> simp [x, hr])
-    (by rintro (_ | _) <;> simp [ε, hε₀, hε₁])
-    (by rintro (_ | _) _ <;> simp [cap, hc])).mpr
+  have hr : 0 ≤ ε₀ + min ε₁ c := add_nonneg hε₀ (le_min hε₁ hc)
   have hcut (T : Finset Bool) : ∑ i ∈ T, x i ≤
-      (∑ i ∈ T, ε i) + ∑ i ∈ T, ∑ j ∈ univ \ T, cap i j := by
+      (∑ i ∈ T, ε i) + ∑ i ∈ T, ∑ j ∈ univ \ T, c := by
     have hsum (S : Finset Bool) (g : Bool → ℝ) : ∑ i ∈ S, g i =
         (if true ∈ S then g true else 0) + (if false ∈ S then g false else 0) := by
       rw [← Fintype.sum_ite_mem S, Fintype.sum_bool]
     simp only [hsum, mem_sdiff, mem_univ, true_and]
     by_cases h₀ : false ∈ T <;> by_cases h₁ : true ∈ T <;>
-      simp [x, ε, cap, h₀, h₁, r] <;> linarith
-  obtain ⟨P, σ, hfair, hz, hreg, hdir, hgain⟩ := hex hcut
-  have hcap (i j : Bool) : P.correlationTransfer σ i j ≤ c :=
-    (hdir i j).trans (by cases i <;> simp [cap, hc])
-  refine ⟨P, σ, hfair, hz, hreg, ?_, ?_, ?_, ?_⟩
-  · intro i j
-    refine abs_le.mpr ⟨?_, hcap i j⟩
-    rw [P.correlationTransfer_antisymm σ
+      simp [x, ε, h₀, h₁] <;> linarith [min_le_left ε₁ c, min_le_right ε₁ c]
+  obtain ⟨P, σ, hfair, hz, hreg, hcap, hgain⟩ :=
+    (exists_marginalGains_iff x ε (fun _ _ => c) (by rintro (_ | _) <;> simp [x, hr])).mpr
+      ⟨fun _ _ => add_nonneg hc hc, hcut⟩
+  refine ⟨P, σ, hfair, hz, hreg, fun i j => abs_le.mpr ⟨?_, hcap i j⟩, ?_, hgain false false,
+    fun a => (hgain true a).trans (by simp [x])⟩
+  · rw [P.correlationTransfer_antisymm σ
       (fun k l _ a b => eq_neg_of_add_eq_zero_left (hz k l a b)) i j]
     exact neg_le_neg (hcap j i)
   · intro a
     rw [hgain]
-    cases a
-    · exact le_rfl
-    · exact neg_le_self hr
-  · exact hgain false false
-  · intro a
-    rw [hgain]
-    simp [x]
+    cases a <;> simp [x]
+    linarith
 
 end Cslib.GameTheory.PolymatrixGame
