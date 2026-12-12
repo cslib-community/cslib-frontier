@@ -41,6 +41,8 @@ full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
      clauses rather than a Carathéodory `(n + 1)`-support subset, this bound is weaker than the
      `O(T.depth + log n)` depth / `O(T.size * n)` leaf bound of [BeameEtAl2018StabbingPlanes]
      ITCS 2018 Lemma 17 (exponentially worse when `|φ| = 2^{Θ(n)}`).
+   - `exists_realProtocol_of_tree_support` searches only the positive clause multipliers at
+     each leaf. The depth overhead is logarithmic in the largest such support.
    - `exists_realProtocol_exceedsAt_of_stabbingPlanes`: mixed-assignment monotone-interpolation
      `RealProtocol` extraction solving `ExceedsAt` on split CNFs `ΓA(x, y) ∪ ΓB(x, z)` under both
      the clause-count binary-search overhead (`Nat.clog 2 ΓA.length` depth / `max 1 ΓA.length`
@@ -746,6 +748,98 @@ theorem exists_realProtocol_of_tree {X Y : Type*} [DecidableEq X] [DecidableEq Y
   obtain ⟨idx, hrun, hfalse⟩ := hP x y (fun _ h => nomatch h)
     (fun idx hge => absurd idx.isLt (not_lt_of_ge hge))
   exact ⟨hrun ▸ List.getElem_mem idx.isLt, hrun ▸ hfalse⟩
+
+/-- Largest number of strictly positive clause multipliers at a leaf of the tree. -/
+@[expose] def Tree.maxClauseSupport {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} : Tree φ ctx → ℕ
+  | .leaf c => (univ.filter fun i => 0 < c.clauseMul i).card
+  | .branch _ _ l r => max l.maxClauseSupport r.maxClauseSupport
+
+/-- Restrict a certificate to its active clauses, retaining the full context and box terms. -/
+private theorem exists_active_subformula {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} (c : FarkasCert V φ ctx) :
+    ∃ ψ : CNF V, Nonempty (FarkasCert V ψ ctx) ∧
+      ψ.length = (univ.filter fun i => 0 < c.clauseMul i).card ∧
+      ∀ d ∈ ψ, d ∈ φ := by
+  let S := univ.filter fun i => 0 < c.clauseMul i
+  let e : Fin S.card ≃ ↥S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
+  let ψ : CNF V := List.ofFn fun i => φ[(e i).val]
+  have hlen : ψ.length = S.card := List.length_ofFn
+  let j : Fin ψ.length ≃ ↥S := (finCongr hlen).trans e
+  have hj (i : Fin ψ.length) : ψ[i] = φ[(j i).val] := by
+    simp [ψ, j, finCongr]
+  let t (i : Fin φ.length) := c.clauseMul i • φ[i].toIneq
+  have hs : (∑ i : Fin ψ.length, c.clauseMul (j i).val • ψ[i].toIneq) =
+      ∑ i : Fin φ.length, c.clauseMul i • φ[i].toIneq := by
+    calc
+      _ = ∑ i : ↥S, t i.val := Fintype.sum_equiv j _ _ fun i => by
+        simp only [hj, t]
+      _ = ∑ i ∈ S, t i := by rw [univ_eq_attach, sum_attach S t]
+      _ = ∑ i, t i := by
+        refine sum_subset (subset_univ S) fun i hi h => ?_
+        have hz : c.clauseMul i = 0 := Nat.eq_zero_of_not_pos fun hp =>
+          h (mem_filter.mpr ⟨hi, hp⟩)
+        simp [t, hz]
+  refine ⟨ψ, ⟨⟨fun i => c.clauseMul (j i).val, c.ctxMul, c.nonnegMul, c.leOneMul,
+    ?_⟩⟩, hlen, ?_⟩
+  · rw [hs]
+    exact c.cert_sound
+  · intro d hd
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
+    rw [show ψ[i] = φ[(j ⟨i, hi⟩).val] from hj ⟨i, hi⟩]
+    exact List.getElem_mem _
+
+/-- Original support-sensitive extraction. Only inputs satisfying the current path are
+promised a false clause. Empty supports are allowed on unreachable paths. -/
+theorem exists_realProtocol_of_tree_support {X Y : Type*} [DecidableEq X] [DecidableEq Y]
+    {φ : CNF (X ⊕ Y)} {ctx : List (Ineq (X ⊕ Y))} (T : Tree φ ctx) :
+    ∃ P : RealProtocol (X → Bool) (Y → Bool) (Clause (X ⊕ Y)),
+      (∀ x y, (∀ I ∈ ctx, I.Holds (Sum.elim x y)) → SearchCNF φ x y (P.run x y)) ∧
+      P.depth ≤ T.depth + Nat.clog 2 T.maxClauseSupport ∧
+      P.leafCount ≤ T.size * max 1 T.maxClauseSupport := by
+  let e := Equiv.refl (X ⊕ Y)
+  induction T with
+  | leaf c =>
+    obtain ⟨ψ, ⟨cert⟩, hlen, hsub⟩ := exists_active_subformula c
+    obtain ⟨P, hP, hd, hl, -⟩ := exists_realProtocol_of_cert_prefix e le_rfl
+      ([] : Clause (X ⊕ Y)) (fun i => ψ[i.val]) cert
+    refine ⟨P, fun x y hctx => ?_, by simpa [Tree.depth, Tree.maxClauseSupport, hlen] using hd,
+      by simpa [Tree.size, Tree.maxClauseSupport, hlen] using hl⟩
+    obtain ⟨i, hi, hf⟩ := hP x y hctx (fun i h => (not_le_of_gt i.isLt h).elim)
+    rw [hi]
+    exact ⟨hsub _ (List.getElem_mem i.isLt), hf⟩
+  | branch a b l r ihl ihr =>
+    obtain ⟨L, hL, hdL, hlL⟩ := ihl
+    obtain ⟨R, hR, hdR, hlR⟩ := ihr
+    let s := max l.maxClauseSupport r.maxClauseSupport
+    refine ⟨.query (fun x => (aliceSumOn e a x : ℝ))
+      (fun y => (b : ℝ) - bobSumOn e a y) L R, fun x y hctx => ?_, ?_, ?_⟩
+    · have he : (Ineq.mk a b).lhs (Sum.elim x y) = aliceSumOn e a x + bobSumOn e a y :=
+        lhs_comp_eq_aliceSumOn_add_bobSumOn e a b x y
+      rw [RealProtocol.run]
+      split
+      · apply hL x y
+        exact List.forall_mem_cons.mpr ⟨holds_neg_of_lt a b _ (by
+          rw [he]
+          cast_linarith),
+          hctx⟩
+      · apply hR x y
+        refine List.forall_mem_cons.mpr ⟨?_, hctx⟩
+        rw [Ineq.Holds, he]
+        change b ≤ _
+        cast_linarith
+    · have hcl := Nat.clog_mono_right 2 (le_max_left l.maxClauseSupport r.maxClauseSupport)
+      have hcr := Nat.clog_mono_right 2 (le_max_right l.maxClauseSupport r.maxClauseSupport)
+      simp only [RealProtocol.depth, Tree.depth, Tree.maxClauseSupport]
+      omega
+    · simp only [RealProtocol.leafCount, Tree.size, Tree.maxClauseSupport]
+      have hl := hlL.trans (Nat.mul_le_mul_left l.size
+        (show max 1 l.maxClauseSupport ≤ max 1 s from max_le_max le_rfl (le_max_left _ _)))
+      have hr := hlR.trans (Nat.mul_le_mul_left r.size
+        (show max 1 r.maxClauseSupport ≤ max 1 s from max_le_max le_rfl (le_max_right _ _)))
+      exact (Nat.add_le_add hl hr).trans (by
+        rw [← Nat.add_mul]
+        exact Nat.mul_le_mul_right _ (by omega))
 
 /-- **Library-original bounded-weight deterministic communication protocol extraction** (not the
 unrestricted real-communication result of [BeameEtAl2018StabbingPlanes] ITCS 2018 Lemma 17): every
