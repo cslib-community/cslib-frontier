@@ -93,6 +93,7 @@ internal lemmas.
   representation in dimension at most `signRank f`.
 * `Cslib.Communication.oneSided_sparse_forster_bound`,
   `Cslib.Communication.oneSided_sparse_forster_l2_opNorm`: one-sided sparse Forster lower bounds.
+* `Cslib.Communication.oneSided_sparse_forster_weighted` handles positive rational marginals.
 * `Cslib.Communication.oneSided_directSum_orCompose`: general `OR`-composition direct-sum theorem.
 * `Cslib.Communication.two_pow_le_four_mul_signRank_orEq`,
   `Cslib.Communication.two_pow_sub_two_le_signRank_orEq`,
@@ -804,6 +805,71 @@ theorem oneSided_sparse_forster_l2_opNorm {X Y : Type*} [Fintype X] [Fintype Y] 
             (#{p : X × Y | f p.1 p.2 = true} : ℝ)) +
           μ * (#{p : X × Y | f p.1 p.2 = true} : ℝ)) :=
   oneSided_sparse_forster_bound f M hμ hε hfalse (Matrix.abs_sum_mul_le_l2_opNorm M)
+
+private theorem sum_normalizeCopies_sq_le {X : Type*} [Fintype X]
+    (a : X → ℕ) (ha : ∀ x, 0 < a x) (p : (Σ x, Fin (a x)) → ℝ) :
+    (∑ x, ((∑ i : Fin (a x), p ⟨x, i⟩) / √(a x : ℝ)) ^ 2) ≤ ∑ z, p z ^ 2 := by
+  rw [Fintype.sum_sigma]
+  refine sum_le_sum fun x _ => ?_
+  have hx : (0 : ℝ) < a x := by exact_mod_cast ha x
+  rw [div_pow, Real.sq_sqrt hx.le, div_le_iff₀ hx, mul_comm]
+  simpa using sum_mul_sq_le_sq_mul_sq univ (fun _ : Fin (a x) => (1 : ℝ))
+    (fun i => p ⟨x, i⟩)
+
+/-- One-sided sparse Forster bound for positive rational marginals. The multiplicities
+`a` and `b` are unnormalized and `E` is the exceptional mass in these units. Only the
+original matrix scaled by the square roots of the multiplicities needs a spectral bound.
+The grid dimension stays equal to the sign-rank of the original function. -/
+theorem oneSided_sparse_forster_weighted {X Y : Type*} [Fintype X] [Fintype Y]
+    (f : X → Y → Bool) (M : Matrix X Y ℝ) (a : X → ℕ) (b : Y → ℕ)
+    (ha : ∀ x, 0 < a x) (hb : ∀ y, 0 < b y)
+    {μ lam ε : ℝ} (hμ : 0 ≤ μ) (hlam : 0 ≤ lam) (hε : 0 < ε)
+    (hfalse : ∀ x y, f x y = false → μ ≤ M x y)
+    (hspec : ∀ (p : X → ℝ) (q : Y → ℝ),
+      |∑ x, ∑ y, (p x * √(a x : ℝ)) * M x y * (q y * √(b y : ℝ))| ≤
+        lam * √(∑ x, p x ^ 2) * √(∑ y, q y ^ 2)) :
+    let E := ∑ x, (a x : ℝ) * ∑ y, (b y : ℝ) * (if f x y = true then 1 else 0)
+    μ * (∑ x, (a x : ℝ)) * (∑ y, (b y : ℝ)) ≤
+      (signRank f : ℝ) *
+        (lam * √((∑ x, (a x : ℝ)) * ∑ y, (b y : ℝ)) +
+          ε * (∑ x, (a x : ℝ) * ∑ y, (b y : ℝ) *
+            (if f x y = true then max 0 (M x y) else 0)) +
+          lam * √(((Nat.ceil (2 * √(signRank f : ℝ) / ε) + 1 : ℕ) : ℝ) ^ signRank f * E) +
+          μ * E) := by
+  let g := fun (x : Σ x, Fin (a x)) (y : Σ y, Fin (b y)) => f x.1 y.1
+  let N : Matrix (Σ x, Fin (a x)) (Σ y, Fin (b y)) ℝ := .of fun x y => M x.1 y.1
+  have hr : signRank g = signRank f := by
+    refine le_antisymm (signRank_comap_le f (fun x : Σ x, Fin (a x) => x.1)
+      (fun y : Σ y, Fin (b y) => y.1)) ?_
+    exact signRank_comap_le g (fun x => ⟨x, 0, ha x⟩) (fun y => ⟨y, 0, hb y⟩)
+  have hspec' (p : (Σ x, Fin (a x)) → ℝ) (q : (Σ y, Fin (b y)) → ℝ) :
+      |∑ x, ∑ y, p x * N x y * q y| ≤ lam * √(∑ x, p x ^ 2) * √(∑ y, q y ^ 2) := by
+    have h := hspec (fun x => (∑ i : Fin (a x), p ⟨x, i⟩) / √(a x : ℝ))
+      (fun y => (∑ j : Fin (b y), q ⟨y, j⟩) / √(b y : ℝ))
+    have hx (x) (u : ℝ) : u / √(a x : ℝ) * √(a x : ℝ) = u :=
+      div_mul_cancel₀ _ (Real.sqrt_pos.2 (by exact_mod_cast ha x)).ne'
+    have hy (y) (u : ℝ) : u / √(b y : ℝ) * √(b y : ℝ) = u :=
+      div_mul_cancel₀ _ (Real.sqrt_pos.2 (by exact_mod_cast hb y)).ne'
+    simp only [hx, hy] at h
+    refine le_trans (le_of_eq ?_) (h.trans ?_)
+    · congr 1
+      simp only [Fintype.sum_sigma, N, Matrix.of_apply]
+      refine sum_congr rfl fun x _ => ?_
+      rw [sum_comm]
+      refine sum_congr rfl fun y _ => ?_
+      rw [sum_mul, sum_mul]
+      exact sum_congr rfl fun i _ => (mul_sum _ _ _).symm
+    · exact mul_le_mul
+        (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (sum_normalizeCopies_sq_le a ha p)) hlam)
+        (Real.sqrt_le_sqrt (sum_normalizeCopies_sq_le b hb q))
+        (Real.sqrt_nonneg _) (mul_nonneg hlam (Real.sqrt_nonneg _))
+  have h := oneSided_sparse_forster_bound g N hμ hε
+    (fun x y => hfalse x.1 y.1) hspec'
+  rw [hr] at h
+  simp only [card_filter, Fintype.sum_prod_type, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
+    Nat.cast_zero] at h
+  simpa only [g, N, Matrix.of_apply, Fintype.card_sigma, Fintype.sum_sigma, sum_const,
+    card_univ, nsmul_eq_mul, Fintype.card_fin, Nat.cast_sum] using h
 
 /-! ### Section 4: Spectral and `ℓ¹` Bounds for `tensorPow` -/
 
