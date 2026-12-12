@@ -145,8 +145,14 @@ example {S : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 3) (Fin 2 ⊕ Fin 2))
     1 ≤ ((2 : ℝ) ^ 1 + 1) * ε + (S : ℝ) / (2 : ℝ) ^ (3 - 1) +
       (S : ℝ) * (Nat.choose 3 1 : ℝ) * ((1 : ℝ) / (2 : ℝ)) ^ 1 := by
   simpa using compBool_sparsity_error_tradeoff (b := (1 : ZMod 3)) (by decide)
-    (n := 2) (D := 3) (k := 1) (r := 1) P hS herr
-    (by decide) (by decide) (by decide) (by decide)
+    (n := 2) (D := 3) (k := 1) (r := 1) P hS herr (by decide) (by decide) (by decide)
+
+example {S : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 3) (Fin 2 ⊕ Fin 2))
+    (hS : P.SparsityLe S) (herr : P.ComputesWithError 0 1 (compBool 2) ε) :
+    1 ≤ ((2 : ℝ) ^ 1 + 1) * ε + (S : ℝ) / (2 : ℝ) ^ (0 - 1) +
+      (S : ℝ) * (Nat.choose 0 1 : ℝ) * ((1 : ℝ) / (2 : ℝ)) ^ 1 := by
+  simpa using compBool_sparsity_error_tradeoff (b := (1 : ZMod 3)) (by decide)
+    (n := 2) (D := 0) (k := 1) (r := 1) P hS herr (by decide) (by decide) (by decide)
 
 example :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,

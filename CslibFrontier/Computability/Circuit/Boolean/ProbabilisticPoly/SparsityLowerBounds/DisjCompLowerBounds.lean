@@ -33,8 +33,8 @@ and any nonzero `b ≠ 0 : R` representing `true`, and with **no degree restrict
 2. **Bitwise complements `COMP_n` (ITCS 2025, Theorem 5):** every probabilistic polynomial of
    sparsity `≤ S` and error `≤ ε` satisfies
    `1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r` for all
-   `1 ≤ r ≤ k ≤ D` with `k ≤ n` (`compBool_sparsity_error_tradeoff`), likewise ruling out sparsity
-   `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)` simultaneously
+   `1 ≤ r ≤ k ≤ n` and arbitrary `D : ℕ` (`compBool_sparsity_error_tradeoff`), likewise ruling
+   out sparsity `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)` simultaneously
    (`not_exists_probPoly_compBool`).
 
 ## Main results
@@ -787,13 +787,13 @@ private theorem compBool_goodMass_lb {b : R}
   linarith
 
 /-- **Exact finite degree-free sparsity–error tradeoff for `COMP_n` over any commutative ring `R`**
-with `0` = false and any `b ≠ 0` = true: for every `1 ≤ r ≤ k ≤ D` with `k ≤ n`,
+with `0` = false and any `b ≠ 0` = true: for every `1 ≤ r ≤ k ≤ n` and arbitrary `D : ℕ`,
 `1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r`. -/
 theorem compBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
     {n S D k r : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n))
     (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 b (compBool n) ε)
-    (hr1 : 1 ≤ r) (hrk : r ≤ k) (hkD : k ≤ D) (hkn : k ≤ n) :
+    (hr1 : 1 ≤ r) (hrk : r ≤ k) (hkn : k ≤ n) :
     1 ≤ ((2 : ℝ) ^ r + 1) * ε + (S : ℝ) / (2 : ℝ) ^ (D - k) +
       (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r := by
   classical
@@ -820,8 +820,7 @@ theorem compBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
   -- Phase 2: Lower bound errors on every good `(A, w, ω)` triple and divide by `#subs * 2^(n+k-r)`.
   set badH : ℝ := (S : ℝ) / (2 : ℝ) ^ (D - k)
   set badL : ℝ := (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r
-  have hgood_mass := compBool_goodMass_lb (D := D) (k := k) (r := r) P hS herr
-    (by have := hkD; omega)
+  have hgood_mass := compBool_goodMass_lb (D := D) (k := k) (r := r) P hS herr (by omega)
   have hlow : (#subs : ℝ) * (2 : ℝ) ^ n * (1 - ε - badH - badL) * (2 : ℝ) ^ (k - r) ≤
       (#subs : ℝ) * (2 : ℝ) ^ n * (2 : ℝ) ^ k * ε := by
     calc (#subs : ℝ) * (2 : ℝ) ^ n * (1 - ε - badH - badL) * (2 : ℝ) ^ (k - r)
@@ -933,7 +932,7 @@ theorem not_exists_probPoly_compBool {b : R} (hb : b ≠ 0)
     rw [div_le_iff₀ hc_pos, mul_comm (n : ℝ) c]
     exact mul_le_mul_of_nonneg_right hc_ge_ed hn_pos.le)
   have hkn : k ≤ n := hkD.trans hDn
-  have htrade := compBool_sparsity_error_tradeoff hb P hS herr hr1 hrk hkD hkn
+  have htrade := compBool_sparsity_error_tradeoff (D := D) hb P hS herr hr1 hrk hkn
   -- Phase 3: Bound all three tradeoff terms below `1 / 4`, `1 / 8`, and `1 / 8`.
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
   have hfc0 : 0 ≤ f c := by
