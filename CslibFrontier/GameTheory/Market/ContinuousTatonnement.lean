@@ -15,7 +15,7 @@ public import Mathlib.Analysis.ODE.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 import CslibFrontier.GameTheory.Market.Existence
-import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.ContDiff.Operations
 import Mathlib.Analysis.Calculus.ContDiff.RCLike
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -94,7 +94,8 @@ sign-preserving adjustment rules `k(Z(p))`, and pending primary-source verificat
   `Cslib.GameTheory.Market.exists_local_isContinuousTatonnementOn`,
   `Cslib.GameTheory.Market.eqOn_Ici_of_isContinuousTatonnementOn`: `C¹` local Lipschitz criterion,
   local Picard–Lindelöf existence, and uniqueness.
-* `Cslib.GameTheory.Market.forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes`,
+* `Cslib.GameTheory.Market.tatonnementLyapunov_coercive`,
+  `Cslib.GameTheory.Market.forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes`,
   `Cslib.GameTheory.Market.existsUnique_isContinuousTatonnementOn_of_isWeakGrossSubstitutes`,
   `Cslib.GameTheory.Market.exists_tendsto_equilibrium_of_isWeakGrossSubstitutes`,
   `Cslib.GameTheory.Market.existsUnique_tatonnement_of_isGrossSubstitutes`,
@@ -335,7 +336,7 @@ theorem eq_const_of_isContinuousTatonnementOn_isWalrasianEquilibrium {Z : (G →
     (hLip : LocallyLipschitzOn (posOrthant G) Z) (hW : SatisfiesWalrasLaw Z) {α : G → ℝ}
     {p : ℝ → G → ℝ}
     (hode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) p)
-    (hp : ∀ t ≥ 0, p t ∈ posOrthant G) {t₀ : ℝ} (ht₀ : 0 ≤ t₀)
+    {t₀ : ℝ} (ht₀ : 0 ≤ t₀)
     (heq : IsWalrasianEquilibrium Z (p t₀)) : ∀ t ≥ t₀, p t = p t₀ := by
   have hconst : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici t₀) (fun _ => p t₀) :=
     fun t _ g => by
@@ -345,9 +346,9 @@ theorem eq_const_of_isContinuousTatonnementOn_isWalrasianEquilibrium {Z : (G →
       rw [mul_zero]
       exact hasDerivAt_const (x := t) (c := p t₀ g)
   have hsub : Ici t₀ ⊆ Ici 0 := Ici_subset_Ici.2 ht₀
-  exact fun t ht => IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
-    (locallyLipschitzOn_smul_speed α hLip) (hode.isIntegralCurveOn.mono hsub)
-    (fun s hs => hp s (hsub hs)) hconst.isIntegralCurveOn rfl ht
+  exact fun t ht => (IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
+    (locallyLipschitzOn_smul_speed α hLip) hconst.isIntegralCurveOn
+    (fun _ _ => heq.1) (hode.isIntegralCurveOn.mono hsub) rfl ht).symm
 
 end LocalExistenceAndUniqueness
 
@@ -396,7 +397,9 @@ private lemma tatonnementLyapunov_strictAnti_on_Icc_of_isIntegralCurveOn
       (hγU s (Ioo_subset_Icc_self hs)) (hnot s hs)]
   exact hanti ⟨le_rfl, hε.le⟩ ⟨hε.le, le_rfl⟩ hε
 
-private lemma tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < α g)
+/-- Sublevel coercivity of `tatonnementLyapunov α e`: small Lyapunov potential implies small
+Euclidean distance to `e`. -/
+theorem tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < α g)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ η > (0 : ℝ), ∀ q : G → ℝ, tatonnementLyapunov α e q < η → dist q e < ε := by
   rcases isEmpty_or_nonempty G with _ | _
@@ -596,37 +599,29 @@ theorem existsUnique_isContinuousTatonnementOn_of_isWeakGrossSubstitutes
   · set m₀ : ℝ := univ.inf' univ_nonempty fun k => p₀ k / pHat k
     have hm₀ : 0 < m₀ := (Finset.lt_inf'_iff _).2 fun k _ => div_pos (hp₀ k) (heq.1 k)
     set C₀ : ℝ := ∑ g : G, p₀ g ^ 2 / α g
-    let K : Set (G → ℝ) :=
-      Icc (fun g => m₀ * pHat g) (fun g => Real.sqrt (α g * C₀)) ∩
-        (fun q => ∑ g : G, q g ^ 2 / α g) ⁻¹' {C₀}
-    have hK_comp : IsCompact K := by
-      have hcont_sum : Continuous fun q : G → ℝ => ∑ g : G, q g ^ 2 / α g :=
-        continuous_finsetSum Finset.univ fun g _ =>
-          ((continuous_apply g : Continuous fun q : G → ℝ => q g).pow 2).div_const (α g)
-      exact isCompact_Icc.of_isClosed_subset
-        (isClosed_Icc.inter (isClosed_singleton.preimage hcont_sum)) inter_subset_left
+    let K : Set (G → ℝ) := Icc (fun g => m₀ * pHat g) (fun g => Real.sqrt (α g * C₀)) ∩
+      (fun q => ∑ g : G, q g ^ 2 / α g) ⁻¹' {C₀}
+    have hK_comp : IsCompact K := isCompact_Icc.of_isClosed_subset (isClosed_Icc.inter
+      (isClosed_singleton.preimage <| continuous_finsetSum Finset.univ fun g _ =>
+        ((continuous_apply g : Continuous fun q : G → ℝ => q g).pow 2).div_const (α g)))
+      inter_subset_left
     have hKU : K ⊆ posOrthant G := fun q hq g =>
       lt_of_lt_of_le (mul_pos hm₀ (heq.1 g)) (hq.1.1 g)
-    have hp₀K : p₀ ∈ K := by
-      refine ⟨⟨fun g =>
-        (mul_le_mul_of_nonneg_right
-          (inf'_le (fun k => p₀ k / pHat k) (mem_univ g)) (heq.1 g).le).trans_eq
-          (div_mul_cancel₀ (p₀ g) (heq.1 g).ne'),
-        fun g => ?_⟩, rfl⟩
-      have hle : p₀ g ^ 2 / α g ≤ C₀ :=
-        single_le_sum (fun k _ => div_nonneg (sq_nonneg _) (hα k).le) (mem_univ g)
-      exact Real.le_sqrt_of_sq_le ((div_le_iff₀ (hα g)).1 hle |>.trans_eq (mul_comm _ _))
+    have hsqrt_le : ∀ {q : G → ℝ}, (∑ g : G, q g ^ 2 / α g = C₀) →
+        ∀ g, q g ≤ Real.sqrt (α g * C₀) := fun {q} hq g =>
+      Real.le_sqrt_of_sq_le <| ((div_le_iff₀ (hα g)).1 <| hq ▸
+        single_le_sum (fun k _ => div_nonneg (sq_nonneg _) (hα k).le) (mem_univ g)).trans_eq
+        (mul_comm _ _)
+    have hp₀K : p₀ ∈ K := ⟨⟨fun g => (mul_le_mul_of_nonneg_right
+      (inf'_le (fun k => p₀ k / pHat k) (mem_univ g)) (heq.1 g).le).trans_eq
+      (div_mul_cancel₀ (p₀ g) (heq.1 g).ne'), hsqrt_le rfl⟩, rfl⟩
     have hinv : ∀ ⦃a b : ℝ⦄ ⦃γ : ℝ → G → ℝ⦄, a ≤ b → γ a ∈ K →
         IsIntegralCurveOn γ (fun _ q g => α g * Z q g) (Icc a b) →
         (∀ t ∈ Icc a b, γ t ∈ posOrthant G) → ∀ t ∈ Icc a b, γ t ∈ K :=
-      fun a b γ _ hγa hγd hγU t ht => by
+      fun _ _ _ _ hγa hγd hγU t ht => by
         have hsum_const := tatonnementLyapunov_zero_const_on_Icc hW hα hγd hγU hγa.2
-        have hlow := forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes hH hW hWGS heq hα
-          hγd hγU (fun g => hγa.1.1 g) t ht
-        refine ⟨⟨hlow, fun g => ?_⟩, hsum_const t ht⟩
-        have hle : γ t g ^ 2 / α g ≤ C₀ := (hsum_const t ht) ▸
-          single_le_sum (fun k _ => div_nonneg (sq_nonneg _) (hα k).le) (mem_univ g)
-        exact Real.le_sqrt_of_sq_le ((div_le_iff₀ (hα g)).1 hle |>.trans_eq (mul_comm _ _))
+        exact ⟨⟨forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes hH hW hWGS heq hα
+          hγd hγU (fun g => hγa.1.1 g) t ht, hsqrt_le (hsum_const t ht)⟩, hsum_const t ht⟩
     obtain ⟨p, hp0, hpd, hpK⟩ := exists_hasDerivAt_Ici_of_isCompact_invariant isOpen_posOrthant
       (locallyLipschitzOn_smul_speed α hLip) hK_comp hKU hinv hp₀K
     have hp_ode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) p :=
@@ -637,24 +632,22 @@ theorem existsUnique_isContinuousTatonnementOn_of_isWeakGrossSubstitutes
       fun e he t₁ ht₁ _ _ h12 => tatonnementLyapunov_antitoneOn hH hW hWGS he
         (fun t ht => hp_ode t (ht₁.trans ht.1)) hα
         (fun t ht => hp_pos t (ht₁.trans ht.1)) ⟨le_rfl, h12⟩ ⟨h12, le_rfl⟩ h12
+    have heq_of_vel : ∀ {q : G → ℝ}, q ∈ K → (fun g => α g * Z q g) = 0 →
+        IsWalrasianEquilibrium Z q := fun {q} hqK hq0 =>
+      (hW.isWalrasianEquilibrium_iff_eq_zero).2
+        ⟨hKU hqK, funext fun g => (mul_eq_zero.1 (congrFun hq0 g)).resolve_left (hα g).ne'⟩
     obtain ⟨e, heK, hve, hlim⟩ := exists_tendsto_of_lyapunov_family isOpen_posOrthant
       (locallyLipschitzOn_smul_speed α hLip) hK_comp hKU hp_ode.isIntegralCurveOn hpK
       (continuous_tatonnementLyapunov α pHat).continuousOn (hanti pHat heq)
       (fun y hyK hvy => tatonnementLyapunov_strictDec_local hLip hH hW hWGS heq hα (hKU hyK) hvy)
-      (fun e heK hve => hanti e ((hW.isWalrasianEquilibrium_iff_eq_zero).2
-        ⟨hKU heK, funext fun g => (mul_eq_zero.1 (congrFun hve g)).resolve_left (hα g).ne'⟩))
-      (fun e _ _ => by
-        have h0 : tatonnementLyapunov α e e = 0 := by simp [tatonnementLyapunov_eq]
-        exact h0 ▸ (continuous_tatonnementLyapunov α e).continuousWithinAt.tendsto)
-      (fun e _ _ _ hε => by
-        obtain ⟨η, hη, hcoerc⟩ := tatonnementLyapunov_coercive hα hε
-        exact ⟨η, hη, fun q _ => hcoerc q⟩)
+      (fun e heK hve => hanti e (heq_of_vel heK hve))
+      (fun e _ _ => (by simp [tatonnementLyapunov_eq] : tatonnementLyapunov α e e = 0) ▸
+        (continuous_tatonnementLyapunov α e).continuousWithinAt.tendsto)
+      (fun e _ _ _ hε => Exists.elim (tatonnementLyapunov_coercive hα hε)
+        fun η ⟨hη, hc⟩ => ⟨η, hη, fun q _ => hc q⟩)
     exact ⟨p, hp0, hp_ode, hp_pos,
-      fun q hq0 hq_ode =>
-        (eqOn_Ici_of_isContinuousTatonnementOn hLip hp_ode hp_pos hq_ode
-          (hp0.trans hq0.symm)).symm,
-      e, (hW.isWalrasianEquilibrium_iff_eq_zero).2 ⟨hKU heK, funext fun g =>
-        (mul_eq_zero.1 (congrFun hve g)).resolve_left (hα g).ne'⟩, hlim⟩
+      fun q hq0 hq_ode => (eqOn_Ici_of_isContinuousTatonnementOn hLip hp_ode hp_pos hq_ode
+        (hp0.trans hq0.symm)).symm, e, heq_of_vel heK hve, hlim⟩
 
 /-- **Intermediate linear-speed global convergence under weak gross substitutes** (for #8637,
 linear adjustment speeds `α g * Z p g`, pending primary-source verification and `register_result`

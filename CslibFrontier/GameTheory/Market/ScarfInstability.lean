@@ -360,14 +360,6 @@ theorem locallyLipschitzOn_scarfExcessDemand :
 
 /-! ### Conservation laws, global existence, and instability -/
 
-/-- **First conservation law**: `∑ j, (p t j)^2 = ∑ j, (p 0 j)^2` along every positive
-continuous tâtonnement trajectory of Scarf's economy. -/
-theorem scarf_sum_sq_const {p : ℝ → Fin 3 → ℝ}
-    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
-    (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
-    ∑ j : Fin 3, p t j ^ 2 = ∑ j : Fin 3, p 0 j ^ 2 :=
-  sum_sq_eq_of_isContinuousTatonnementOn satisfiesWalrasLaw_scarfExcessDemand hode hp ht
-
 private lemma scarf_prod_deriv_eq_zero {q : Fin 3 → ℝ} (hq : q ∈ posOrthant (Fin 3)) :
     (scarfExcessDemand q 0 * q 1 + q 0 * scarfExcessDemand q 1) * q 2 +
       q 0 * q 1 * scarfExcessDemand q 2 = 0 := by
@@ -407,16 +399,6 @@ private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : �
   intro t ht
   exact (constant_of_has_deriv_right_zero hcont hd t ht).trans ha
 
-/-- **Second conservation law**: `∏ j, p t j = ∏ j, p 0 j` along every positive continuous
-tâtonnement trajectory of Scarf's economy. -/
-theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
-    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
-    (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
-    ∏ j : Fin 3, p t j = ∏ j : Fin 3, p 0 j :=
-  scarf_prod_const_on_Icc
-    (hode.isIntegralCurveOn.mono Set.Icc_subset_Ici_self)
-    (fun s hs => hp s hs.1) rfl t ⟨ht, le_rfl⟩
-
 private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀)
     {q : Fin 3 → ℝ} (hq : q ∈ posOrthant (Fin 3))
     (hsum : ∑ j : Fin 3, q j ^ 2 = S₀) (hprod : ∏ j : Fin 3, q j = P₀) :
@@ -440,8 +422,8 @@ private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀)
   · exact Real.le_sqrt_of_sq_le
       (hsum ▸ single_le_sum (fun k _ => sq_nonneg (q k)) (mem_univ j))
 
-/-- **Global forward existence and uniqueness** for continuous tâtonnement in Scarf's 1960
-economy from any strictly positive initial price vector `p₀ ∈ posOrthant (Fin 3)`. -/
+/-- **Global forward existence and uniqueness** for unit-speed continuous tâtonnement in Scarf's
+1960 economy from any strictly positive initial price vector `p₀ ∈ posOrthant (Fin 3)`. -/
 theorem existsUnique_scarf_tatonnement {p₀ : Fin 3 → ℝ} (hp₀ : p₀ ∈ posOrthant (Fin 3)) :
     ∃ p : ℝ → Fin 3 → ℝ, p 0 = p₀ ∧
       IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p ∧
@@ -492,6 +474,31 @@ theorem existsUnique_scarf_tatonnement {p₀ : Fin 3 → ℝ} (hp₀ : p₀ ∈ 
     (fun s hs g => by simpa only [one_mul] using hq_ode s hs g)
     (hp0.trans hq0.symm)).symm
 
+private lemma scarf_pos_of_pos_at_zero {p : ℝ → Fin 3 → ℝ}
+    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
+    (hp₀ : p 0 ∈ posOrthant (Fin 3)) : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3) := by
+  obtain ⟨q, _, _, hq_pos, huniq⟩ := existsUnique_scarf_tatonnement hp₀
+  exact fun t ht => by rw [huniq p rfl hode ht]; exact hq_pos t ht
+
+/-- **First conservation law**: `∑ j, (p t j)^2 = ∑ j, (p 0 j)^2` along every unit-speed
+continuous tâtonnement trajectory of Scarf's economy starting in `posOrthant (Fin 3)`. -/
+theorem scarf_sum_sq_const {p : ℝ → Fin 3 → ℝ}
+    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
+    (hp₀ : p 0 ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
+    ∑ j : Fin 3, p t j ^ 2 = ∑ j : Fin 3, p 0 j ^ 2 :=
+  sum_sq_eq_of_isContinuousTatonnementOn satisfiesWalrasLaw_scarfExcessDemand hode
+    (scarf_pos_of_pos_at_zero hode hp₀) ht
+
+/-- **Second conservation law**: `∏ j, p t j = ∏ j, p 0 j` along every unit-speed
+continuous tâtonnement trajectory of Scarf's economy starting in `posOrthant (Fin 3)`. -/
+theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
+    (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
+    (hp₀ : p 0 ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
+    ∏ j : Fin 3, p t j = ∏ j : Fin 3, p 0 j :=
+  scarf_prod_const_on_Icc
+    (hode.isIntegralCurveOn.mono Set.Icc_subset_Ici_self)
+    (fun s hs => scarf_pos_of_pos_at_zero hode hp₀ s hs.1) rfl t ⟨ht, le_rfl⟩
+
 private lemma cubic_amgm_eq_zero_iff_eq {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
     (heq : (a + b + c) ^ 3 = 27 * (a * b * c)) : a = b ∧ b = c := by
   have hid : (a + b + c) ^ 3 - 27 * (a * b * c) =
@@ -508,15 +515,16 @@ private lemma cubic_amgm_eq_zero_iff_eq {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) 
   exact ⟨by linarith, by linarith⟩
 
 /-- **Intermediate unit-speed Scarf instability theorem** (for #8637, pending primary-source
-verification and `register_result` for [Scarf1960]): every positive unit-speed continuous
-tâtonnement trajectory starting off the equilibrium ray `p 0 0 = p 0 1 = p 0 2` fails to converge
-to any price vector `pStar`. -/
+verification and `register_result` for [Scarf1960]): every unit-speed continuous tâtonnement
+trajectory starting in `posOrthant (Fin 3)` off the equilibrium ray `p 0 0 = p 0 1 = p 0 2`
+fails to converge to any price vector `pStar`. -/
 theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
-    (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3))
+    (hp₀ : p 0 ∈ posOrthant (Fin 3))
     (hne : ¬ (p 0 0 = p 0 1 ∧ p 0 1 = p 0 2)) (pStar : Fin 3 → ℝ) :
     ¬ Tendsto p atTop (𝓝 pStar) := by
   intro hlim
+  have hp := scarf_pos_of_pos_at_zero hode hp₀
   have hp_lim : ∀ j : Fin 3, Tendsto (fun t => p t j) atTop (𝓝 (pStar j)) := fun j =>
     (continuous_apply j).continuousAt.tendsto.comp hlim
   have hp_nn : ∀ j : Fin 3, 0 ≤ pStar j := fun j =>
@@ -528,8 +536,8 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
     symm
     dsimp only
-    rw [← Fin.prod_univ_three, scarf_prod_const hode hp ht]
-  have hP0_pos : 0 < ∏ j : Fin 3, p 0 j := prod_pos fun j _ => hp 0 le_rfl j
+    rw [← Fin.prod_univ_three, scarf_prod_const hode hp₀ ht]
+  have hP0_pos : 0 < ∏ j : Fin 3, p 0 j := prod_pos fun j _ => hp₀ j
   have hpStar_pos : pStar ∈ posOrthant (Fin 3) := fun j => by
     refine lt_of_le_of_ne (hp_nn j) ?_
     intro hj
@@ -547,7 +555,7 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
     symm
     dsimp only
-    rw [← Fin.sum_univ_three (fun j => p t j ^ 2), scarf_sum_sq_const hode hp ht]
+    rw [← Fin.sum_univ_three (fun j => p t j ^ 2), scarf_sum_sq_const hode hp₀ ht]
   rw [Fin.sum_univ_three, Fin.sum_univ_three, h01, h12] at hsum_lim
   rw [Fin.prod_univ_three, Fin.prod_univ_three, h01, h12] at hprod_lim
   have hcubic : (p 0 0 ^ 2 + p 0 1 ^ 2 + p 0 2 ^ 2) ^ 3 =
@@ -561,11 +569,11 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     rw [hs, hp_cube]
     ring
   obtain ⟨h01_sq, h12_sq⟩ := cubic_amgm_eq_zero_iff_eq
-    (pow_pos (hp 0 le_rfl 0) 2) (pow_pos (hp 0 le_rfl 1) 2) (pow_pos (hp 0 le_rfl 2) 2) hcubic
+    (pow_pos (hp₀ 0) 2) (pow_pos (hp₀ 1) 2) (pow_pos (hp₀ 2) 2) hcubic
   have h01_p0 : p 0 0 = p 0 1 := by
-    nlinarith [hp 0 le_rfl 0, hp 0 le_rfl 1]
+    nlinarith [hp₀ 0, hp₀ 1]
   have h12_p0 : p 0 1 = p 0 2 := by
-    nlinarith [hp 0 le_rfl 1, hp 0 le_rfl 2]
+    nlinarith [hp₀ 1, hp₀ 2]
   exact hne ⟨h01_p0, h12_p0⟩
 
 /-- Existential corollary: from any non-equal positive initial price `p₀ ∈ posOrthant (Fin 3)`,
@@ -580,9 +588,10 @@ theorem exists_scarf_tatonnement_not_tendsto {p₀ : Fin 3 → ℝ} (hp₀ : p�
       (∀ t ≥ 0, ∏ j : Fin 3, p t j = ∏ j : Fin 3, p₀ j) ∧
       ∀ pStar, ¬ Tendsto p atTop (𝓝 pStar) := by
   obtain ⟨p, hp0, hode, hp_pos, _⟩ := existsUnique_scarf_tatonnement hp₀
+  have hp_at0 : p 0 ∈ posOrthant (Fin 3) := by rw [hp0]; exact hp₀
   refine ⟨p, hp0, hode, hp_pos,
-    fun t ht => by simpa only [hp0] using scarf_sum_sq_const hode hp_pos ht,
-    fun t ht => by simpa only [hp0] using scarf_prod_const hode hp_pos ht,
-    scarf_not_tendsto_of_ne hode hp_pos (by simpa only [hp0] using hne)⟩
+    fun t ht => by simpa only [hp0] using scarf_sum_sq_const hode hp_at0 ht,
+    fun t ht => by simpa only [hp0] using scarf_prod_const hode hp_at0 ht,
+    scarf_not_tendsto_of_ne hode hp_at0 (by simpa only [hp0] using hne)⟩
 
 end Cslib.GameTheory.Market

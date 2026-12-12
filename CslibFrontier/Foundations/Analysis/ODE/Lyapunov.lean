@@ -54,8 +54,9 @@ No new structures or definitions are introduced; this module builds directly on 
 * `IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
   `IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: uniqueness on `[a, b]` and `[t₀, ∞)`.
 * `exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn`, `exists_uniform_step_of_isCompact`,
-  `exists_hasDerivAt_Ici_of_isCompact_invariant`: local Picard–Lindelöf existence, uniform
-  compact step, and global forward existence in a compact positively invariant set.
+  `concat_integralCurveOn`, `exists_hasDerivAt_Ici_of_isCompact_invariant`: local Picard–Lindelöf
+  existence, uniform compact step, interval gluing, and global forward existence in a compact
+  positively invariant set.
 * `eq_zero_of_tendsto_subseq_of_lyapunov` and `exists_tendsto_of_lyapunov_family`: LaSalle /
   Lyapunov cluster-point and trajectory convergence theorems.
 -/
@@ -370,7 +371,10 @@ theorem exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
     exact ⟨α, hα0, hαd.mono hsub_Icc, fun s hs => hsubU x (hαball s (hsub_Icc hs))⟩
 
 omit [CompleteSpace E] in
-private lemma concat_integralCurveOn {v : E → E} {α β : ℝ → E} {a b c : ℝ}
+/-- **Interval concatenation for integral curves**: gluing an integral curve `α` on `[a, b]` with
+an integral curve `β` on `[b, c]` (`a ≤ b ≤ c`) satisfying `β b = α b` yields an integral curve
+on `[a, c]`. -/
+theorem concat_integralCurveOn {v : E → E} {α β : ℝ → E} {a b c : ℝ}
     (hab : a ≤ b) (hbc : b ≤ c)
     (hαd : IsIntegralCurveOn α (fun _ => v) (Icc a b))
     (hβd : IsIntegralCurveOn β (fun _ => v) (Icc b c)) (hβ0 : β b = α b) :
