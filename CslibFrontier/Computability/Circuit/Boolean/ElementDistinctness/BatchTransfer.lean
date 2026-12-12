@@ -37,7 +37,7 @@ network, disjoint copies, minimizing networks, normalization,
 joint substitution, replication and growth estimates are constructed or proved inside the transfer.
 
 `hasHardVerifierBatches_of_large_batch` reduces the window to a single sufficiently hard
-large batch for signed tables admitting a pin of weight one.
+large batch for signed tables with a unit entry.
 -/
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
@@ -219,7 +219,7 @@ signed table has a unit entry. There is no upper bound on the chosen scale. -/
 public theorem hasHardVerifierBatches_of_large_batch (R : Type) [CommRing R] {g : ℕ → ℕ}
     (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2) {δ ξ : ℝ}
     (hard : ∀ᶠ ℓ : ℕ in atTop, ∃ (k : ℕ) (a : Fin ℓ → Bool),
-      (2 : ℝ) ^ ((ℓ : ℝ) ^ ξ) ≤ k ∧ signedPathCount R (ver ℓ) a = 1 ∧
+      (2 : ℝ) ^ ((ℓ : ℝ) ^ ξ) ≤ k ∧ IsUnit (signedPathCount R (ver ℓ) a) ∧
       ∀ (V E : Type) [Fintype V] [Fintype E] [DecidableEq E]
         (N : OpenBitNetwork R (Fin k × Fin ℓ) V E), N.Trivalent →
         (∀ z, N.contraction z =
@@ -229,9 +229,10 @@ public theorem hasHardVerifierBatches_of_large_batch (R : Type) [CommRing R] {g 
   filter_upwards [hard, eventually_ge_atTop 1] with ℓ h hℓ
   obtain ⟨k, a, hk, ha, lower⟩ := h
   intro j hj hjmax V E _ _ _ N hN hc
+  have : Nonempty V := ⟨N.site (⟨0, hj⟩, ⟨0, hℓ⟩)⟩
   have hjk : j ≤ k := by exact_mod_cast hjmax.trans hk
   obtain ⟨W, F, _, _, _, M, hm, hv, hM⟩ :=
-    N.exists_batch_of_pin_one hN hj k (signedPathCount R (ver ℓ)) a ha hc
+    N.exists_batch_of_isUnit hN hj k (signedPathCount R (ver ℓ)) a ha hc
   have fit : (k ⌈/⌉ j) * j < 2 * k :=
     (Nat.ceilDiv_mul_lt hj).trans_le (by lia)
   by_contra! hsmall
