@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Probability.BitString
+import Mathlib.Data.Set.Finite.List
 
 /-!
 # Nondeterministic time through verifiers, with explicit bounds
@@ -48,7 +49,7 @@ certificate, and a certificate can be guessed and then checked.
 
 * `Cslib.Complexity.setOf_exists_mem_NTIME`: guess and verify within explicit time.
 * `Cslib.Complexity.setOf_exists_mem_NTIME_of_eventually`: finite-exception wrapper around
-  `setOf_exists_mem_NTIME` on bitstrings.
+  `setOf_exists_mem_NTIME`.
 * `Cslib.Complexity.exists_verifier_of_mem_NTIME`: a linear-time verifier for a problem in
   `NTIME`, with certificates of every sufficient length.
 
@@ -92,36 +93,34 @@ theorem setOf_exists_mem_NTIME {V : α × List Bool → Bool} {ℓ : α → ℕ}
   exact ⟨fun ⟨w, hw, hVw⟩ => ⟨w, BitString.mem_support_uniformList_iff.mpr hw, by rw [hVw]⟩,
     fun ⟨w, hw, hVw⟩ => ⟨w, BitString.mem_support_uniformList_iff.mp hw, by simpa using hVw⟩⟩
 
-/-- Finite-exception wrapper around `setOf_exists_mem_NTIME` on bitstrings: when the witness
-length `ℓ_len x.length` depends only on `x.length` and the verifier time bound holds for all
-`x` with `M₀ ≤ x.length`, the finitely many shorter `(x, w)` pairs are absorbed into the
-additive constant. -/
-theorem setOf_exists_mem_NTIME_of_eventually {V : List Bool × List Bool → Bool}
-    {ℓ_len t : ℕ → ℕ} {Tℓ Sℓ : List Bool → ℕ} {T S : List Bool × List Bool → ℕ}
-    {M₀ C₀ : ℕ}
-    (hℓ : ComputableInO (fun x : List Bool => ℓ_len x.length) encBits encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encProd encBits encBits) encBool T S)
-    (ht : ∀ x w : List Bool, M₀ ≤ x.length → w.length = ℓ_len x.length →
-      x.length + Tℓ x + T (x, w) ≤ C₀ * t x.length + C₀) :
-    {x : List Bool | ∃ w : List Bool, w.length = ℓ_len x.length ∧ V (x, w) = true} ∈
-      NTIME encBits t := by
-  let S_fin : Finset (List Bool × List Bool) :=
-    (Finset.range M₀).biUnion fun n =>
-      (BitString.enumList n).toFinset ×ˢ (BitString.enumList (ℓ_len n)).toFinset
-  let B_fin : ℕ := S_fin.sup fun p => p.1.length + Tℓ p.1 + T p
-  refine setOf_exists_mem_NTIME hℓ hV (C := C₀ + B_fin) fun x w hw => ?_
-  rw [encBits_apply]
-  by_cases hbig : M₀ ≤ x.length
-  · have h1 := ht x w hbig hw
-    have h2 : C₀ * t x.length ≤ (C₀ + B_fin) * t x.length :=
+/-- Finite-exception wrapper around `setOf_exists_mem_NTIME`: when the verifier time bound holds
+for all inputs `a` with `M₀ ≤ (enc a).length`, the finitely many shorter `(a, w)` pairs are
+absorbed into the additive constant. -/
+theorem setOf_exists_mem_NTIME_of_eventually {V : α × List Bool → Bool} {ℓ : α → ℕ} {t : ℕ → ℕ}
+    {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {M₀ C₀ : ℕ}
+    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
+    (ht : ∀ a w, M₀ ≤ (enc a).length → w.length = ℓ a →
+      (enc a).length + Tℓ a + T (a, w) ≤ C₀ * t (enc a).length + C₀) :
+    {a | ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true} ∈ NTIME enc t := by
+  classical
+  have hfin : {a : α | (enc a).length < M₀}.Finite :=
+    (List.finite_length_lt Bool M₀).preimage enc.injective.injOn
+  let B_fin : ℕ := hfin.toFinset.sup fun a =>
+    (BitString.enumList (ℓ a)).toFinset.sup fun w => (enc a).length + Tℓ a + T (a, w)
+  refine setOf_exists_mem_NTIME hℓ hV (C := C₀ + B_fin) fun a w hw => ?_
+  by_cases hbig : M₀ ≤ (enc a).length
+  · have h1 := ht a w hbig hw
+    have h2 : C₀ * t (enc a).length ≤ (C₀ + B_fin) * t (enc a).length :=
       Nat.mul_le_mul_right _ (Nat.le_add_right C₀ B_fin)
     omega
-  · have hmem : (x, w) ∈ S_fin := Finset.mem_biUnion.mpr
-      ⟨x.length, Finset.mem_range.mpr (Nat.lt_of_not_ge hbig),
-        Finset.mem_product.mpr ⟨List.mem_toFinset.mpr (BitString.mem_enumList.mpr rfl),
-          List.mem_toFinset.mpr (BitString.mem_enumList.mpr hw)⟩⟩
-    have hB : x.length + Tℓ x + T (x, w) ≤ B_fin :=
-      Finset.le_sup (f := fun p => p.1.length + Tℓ p.1 + T p) hmem
+  · have ha : a ∈ hfin.toFinset := hfin.mem_toFinset.mpr (Nat.lt_of_not_ge hbig)
+    have hw' : w ∈ (BitString.enumList (ℓ a)).toFinset :=
+      List.mem_toFinset.mpr (BitString.mem_enumList.mpr hw)
+    have hB : (enc a).length + Tℓ a + T (a, w) ≤ B_fin :=
+      (Finset.le_sup (f := fun w => (enc a).length + Tℓ a + T (a, w)) hw').trans
+        (Finset.le_sup (f := fun a => (BitString.enumList (ℓ a)).toFinset.sup
+          fun w => (enc a).length + Tℓ a + T (a, w)) ha)
     omega
 
 /-- **A linear-time verifier for nondeterministic time.** A problem in `NTIME enc t` has a
