@@ -46,9 +46,9 @@ constructors/invariants (no `RCode` compilation or execution proofs). Virtual re
 `0 .. r_ds - 1` occupy `[base + 1, base + 1 + r_ds)` behind the `1`-word doorstep cell
 `mem[base] = 0`, caller memory `[0, base)` is untouched, and active suffix words `a ≥ base` and
 `frontier` are shifted up by `r_ds + 1`. Modeling `ResRep` as a `Prop`-valued structure gives
-named projections (`bounded`, `base_eq`, `door_eq`, `frontier_ge`) and reusable agreement lemmas
-(`ResRep.of_agree`, `ResRep.decoded_regs_eq`, `ResRep.decoded_mem_eq`) shared across the
-deterministic, randomized, and oblivious-sequence reductions.
+named projections (`bounded`, `base_eq`, `door_eq`, `frontier_ge`), while `decodeRPhys_bounded`,
+`decodeRPhys_regs_eq`, `decodeRPhys_mem_eq`, and `ResRep.of_agree` support invariant preservation
+across the deterministic and randomized state-transition reductions.
 -/
 
 public section
@@ -146,15 +146,33 @@ abbrev resInitOverhead (r_ds : ℕ) : ℕ :=
   mem := (decodePhys base r_ds z.toData).mem
   frontier := z.frontier - (r_ds + 1)
 
-/-- Decoding a bounded physical state whose frontier covers `[base, base + r_ds + 1)` yields a
+/-- Decoding a bounded physical state whose decoded frontier is at least `base` yields a
 `w`-bounded virtual state. -/
 theorem decodeRPhys_bounded {r_phys w base r_ds : ℕ} {z : RData r_phys}
-    (hz : z.Bounded w) (hge : base + (r_ds + 1) ≤ z.frontier) :
+    (hz : z.Bounded w) (hlo : base ≤ (decodeRPhys base r_ds z).frontier) :
     (decodeRPhys base r_ds z).Bounded w := by
   refine ⟨decodePhys_bounded hz.1, hz.frontier_fits.of_le (Nat.sub_le _ _), fun a ha => ?_⟩
-  simp only [decodeRPhys, decodePhys] at ha ⊢
+  simp only [decodeRPhys, decodePhys] at hlo ha ⊢
   rw [shiftAddr_ge (by omega)]
   exact hz.zero_above (by omega)
+
+/-- Agreement on `[base, z.frontier)` implies agreement on decoded virtual registers whenever
+`z.frontier` covers `[base, base + r_ds + 1)`. -/
+theorem decodeRPhys_regs_eq {r_phys base r_ds : ℕ} {z z' : RData r_phys}
+    (hge : base + (r_ds + 1) ≤ z.frontier)
+    (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a) (i : Fin r_ds) :
+    (decodeRPhys base r_ds z').regs i = (decodeRPhys base r_ds z).regs i :=
+  hmem (base + 1 + i.val) (by omega) (by omega)
+
+/-- Agreement on `[base, z.frontier)` implies agreement on decoded virtual memory in
+`[base, (decodeRPhys base r_ds z).frontier)`. -/
+theorem decodeRPhys_mem_eq {r_phys base r_ds : ℕ} {z z' : RData r_phys}
+    (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a)
+    {a : ℕ} (ha1 : base ≤ a) (ha2 : a < (decodeRPhys base r_ds z).frontier) :
+    (decodeRPhys base r_ds z').mem a = (decodeRPhys base r_ds z).mem a := by
+  simp only [decodeRPhys, decodePhys] at ha2 ⊢
+  rw [shiftAddr_ge ha1]
+  exact hmem (a + (r_ds + 1)) (by omega) (by omega)
 
 section ResRepDef
 
@@ -195,7 +213,6 @@ theorem frontier_le {bound : ℕ} (hr : ResRep base r_ds pBase w z)
     (hlo : base ≤ (decodeRPhys base r_ds z).frontier)
     (hhi : (decodeRPhys base r_ds z).frontier ≤ base + bound) :
     base ≤ z.frontier ∧ z.frontier ≤ base + (bound + (r_ds + 1)) ∧ z.regs pBase = base := by
-  have hge := hr.frontier_ge
   simp only [decodeRPhys] at hlo hhi
   exact ⟨by omega, by omega, hr.base_eq⟩
 
@@ -209,26 +226,6 @@ theorem of_agree (hr : ResRep base r_ds pBase w z)
   have hge := hr.base_add_slots_le hlo
   exact ⟨hb', hreg.trans hr.base_eq, (hmem base le_rfl (by omega)).trans hr.door_eq,
     hfr ▸ hr.frontier_ge⟩
-
-/-- Agreement on `[base, z.frontier)` implies agreement on decoded virtual registers. -/
-theorem decoded_regs_eq (hr : ResRep base r_ds pBase w z)
-    (hlo : base ≤ (decodeRPhys base r_ds z).frontier)
-    (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a) (i : Fin r_ds) :
-    (decodeRPhys base r_ds z').regs i = (decodeRPhys base r_ds z).regs i := by
-  have hge := hr.base_add_slots_le hlo
-  exact hmem (base + 1 + i.val) (by omega) (by omega)
-
-/-- Agreement on `[base, z.frontier)` implies agreement on decoded virtual memory in
-`[base, (decodeRPhys base r_ds z).frontier)`. -/
-theorem decoded_mem_eq (hr : ResRep base r_ds pBase w z)
-    (hlo : base ≤ (decodeRPhys base r_ds z).frontier)
-    (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a)
-    {a : ℕ} (ha1 : base ≤ a) (ha2 : a < (decodeRPhys base r_ds z).frontier) :
-    (decodeRPhys base r_ds z').mem a = (decodeRPhys base r_ds z).mem a := by
-  have hge := hr.base_add_slots_le hlo
-  simp only [decodeRPhys, decodePhys] at ha2 ⊢
-  rw [shiftAddr_ge ha1]
-  exact hmem (a + (r_ds + 1)) (by omega) (by omega)
 
 end
 

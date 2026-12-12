@@ -89,10 +89,11 @@ private theorem det_init_exec (φ : exactAdditive.Simulates B)
   obtain ⟨y, hy_exec, hy_rep, hy_pot, hy_caller⟩ :=
     hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar) rfl
       (initVirtRData_params P base params x₀.mem) (by fits)
-  obtain ⟨hex, hres⟩ := reduceResizableSubroutineCode_initCode_demonic φ hArity inRegs outRegs
-    hx₀ hfr₀ hpar hfit hy_exec (C.bounded hy_rep)
+  obtain ⟨hex, hylo, hyhi⟩ := reduceResizableSubroutineCode_initCode_demonic φ hArity inRegs outRegs
+    hx₀ hfr₀ hpar hfit hy_exec
   refine ⟨liftInitRData base x₀.regs y, hex,
-    ⟨hres, by simpa only [decodeRPhys_liftInitRData] using hy_rep⟩,
+    ⟨liftInitRData_resRep hx₀.regs_fits (C.bounded hy_rep) hylo (by fits),
+      by simpa only [decodeRPhys_liftInitRData] using hy_rep⟩,
     by simpa only [decodeRPhys_liftInitRData] using Nat.mul_le_mul_left dilation hy_pot,
     fun addr hlt => (liftInitRData_mem_lt base x₀.regs y hlt).trans (hy_caller addr hlt)⟩
 
@@ -208,14 +209,15 @@ shifting `spaceBound` and `peakSpaceBound` by `+ (r_ds + 1)`. -/
     have hge := hres.base_add_slots_le hlo
     refine ⟨hres.of_agree hlo (hreg resBase (by simp [reduceResizableSubroutineCode_input]))
         hfr hmem hb',
-      C.rep_supported (fun i _ => hres.decoded_regs_eq hlo hmem i)
-        (congrArg (· - (r_ds + 1)) hfr) (fun _ ha1 ha2 => hres.decoded_mem_eq hlo hmem ha1 ha2)
-        (decodeRPhys_bounded hb' (hfr ▸ hge)) hrep⟩
+      C.rep_supported (fun i _ => decodeRPhys_regs_eq hge hmem i)
+        (congrArg (· - (r_ds + 1)) hfr) (fun _ ha1 ha2 => decodeRPhys_mem_eq hmem ha1 ha2)
+        (decodeRPhys_bounded hb' (by simpa only [decodeRPhys, hfr] using hlo)) hrep⟩
   potential_supported {s z z'} _ hfr hmem := fun ⟨hres, hrep⟩ => by
     have hlo := (C.frontier_le hrep).1
+    have hge := hres.base_add_slots_le hlo
     exact congrArg (dilation * ·)
-      (C.potential_supported (fun i _ => hres.decoded_regs_eq hlo hmem i)
-        (congrArg (· - (r_ds + 1)) hfr) (fun _ ha1 ha2 => hres.decoded_mem_eq hlo hmem ha1 ha2)
+      (C.potential_supported (fun i _ => decodeRPhys_regs_eq hge hmem i)
+        (congrArg (· - (r_ds + 1)) hfr) (fun _ ha1 ha2 => decodeRPhys_mem_eq hmem ha1 ha2)
         hrep)
   arguments_fit o hv q _ := by
     exact encodePhys_fit (C.arguments_fit o hv) (resIndexedIn_only P inRegs hin_only) q
@@ -285,14 +287,16 @@ private theorem rand_init_exec (φ : exactAdditive.Simulates B)
         (∀ addr < base, p.2.mem addr = x₀.mem addr) := by
   obtain ⟨ν₀, hnu_ex, hseed, hsupp⟩ := hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar)
     rfl (initVirtRData_params P base params x₀.mem) (by fits)
-  obtain ⟨hex, hreps⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
-    hx₀ hfr₀ hpar hfit ν₀ Prod.snd hnu_ex fun p hp => C.bounded (hsupp p hp).1
+  obtain ⟨hex, hfr_supp⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
+    hx₀ hfr₀ hpar hfit hnu_ex
   refine ⟨ν₀.map fun p => (p.1, liftInitRData base x₀.regs p.2),
     by simpa only [PMF.map_comp, Function.comp_def] using hex,
     by simpa only [PMF.map_comp, Function.comp_def] using hseed, fun q hq => ?_⟩
   supp_cases hq with ⟨⟨θ, y⟩, hpy, rfl⟩
   obtain ⟨hrep, hpot, hcal⟩ := hsupp (θ, y) hpy
-  exact ⟨⟨hreps _ hpy, by simpa only [decodeRPhys_liftInitRData] using hrep⟩,
+  obtain ⟨hylo, hyhi⟩ := hfr_supp y ((PMF.mem_support_map_iff ..).mpr ⟨(θ, y), hpy, rfl⟩)
+  exact ⟨⟨liftInitRData_resRep (y := y) hx₀.regs_fits (C.bounded hrep) hylo (by fits),
+      by simpa only [decodeRPhys_liftInitRData] using hrep⟩,
     by simpa only [decodeRPhys_liftInitRData] using Nat.mul_le_mul_left dilation hpot,
     fun addr hlt => (liftInitRData_mem_lt base x₀.regs y hlt).trans (hcal addr hlt)⟩
 
@@ -525,15 +529,16 @@ preserving `Seed`, `seedLaw`, `seedSlack`, and `singleState` verbatim and shifti
     refine ⟨hres.of_agree hlo (hreg resBase (by simp [reduceResizableSubroutineCode_input]))
         hfr hmem hb',
       C.rep_supported (x := decodeRPhys base r_ds z) (x' := decodeRPhys base r_ds z')
-        (fun i _ => hres.decoded_regs_eq hlo hmem i) (congrArg (· - (r_ds + 1)) hfr)
-        (fun _ ha1 ha2 => hres.decoded_mem_eq hlo hmem ha1 ha2)
-        (decodeRPhys_bounded hb' (hfr ▸ hge)) hrep⟩
+        (fun i _ => decodeRPhys_regs_eq hge hmem i) (congrArg (· - (r_ds + 1)) hfr)
+        (fun _ ha1 ha2 => decodeRPhys_mem_eq hmem ha1 ha2)
+        (decodeRPhys_bounded hb' (by simpa only [decodeRPhys, hfr] using hlo)) hrep⟩
   potential_supported {θ s z z'} _ hfr hmem := fun ⟨hres, hrep⟩ => by
     have hlo := (C.frontier_le hrep).1
+    have hge := hres.base_add_slots_le hlo
     exact congrArg (dilation * ·)
       (C.potential_supported (x := decodeRPhys base r_ds z) (x' := decodeRPhys base r_ds z')
-        (fun i _ => hres.decoded_regs_eq hlo hmem i) (congrArg (· - (r_ds + 1)) hfr)
-        (fun _ ha1 ha2 => hres.decoded_mem_eq hlo hmem ha1 ha2) hrep)
+        (fun i _ => decodeRPhys_regs_eq hge hmem i) (congrArg (· - (r_ds + 1)) hfr)
+        (fun _ ha1 ha2 => decodeRPhys_mem_eq hmem ha1 ha2) hrep)
   arguments_fit o hv q _ := by
     exact encodePhys_fit (C.arguments_fit o hv) (resIndexedIn_only P inRegs hin_only) q
   encode_matches o regs := by

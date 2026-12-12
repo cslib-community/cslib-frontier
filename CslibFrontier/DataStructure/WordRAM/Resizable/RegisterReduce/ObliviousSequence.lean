@@ -283,13 +283,14 @@ private theorem obliv_init_exec (φ : exactAdditive.Simulates B)
       ∀ t' ∈ ν₀'.support, ∀ addr < base, t'.data.mem addr = x₀.mem addr := by
   obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar)
     rfl (initVirtRData_params P base params x₀.mem) (by fits)
-  obtain ⟨hex, hreps⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
-    hx₀ hfr₀ hpar hfit ν₀ LatentState.data hnu_ex fun t ht => C.bounded hinv t ht
+  obtain ⟨hex, hfr_supp⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
+    hx₀ hfr₀ hpar hfit hnu_ex
   refine ⟨ν₀.map fun t => ⟨t.latent, liftInitRData base x₀.regs t.data⟩,
     by simpa only [PMF.map_comp, Function.comp_def] using hex, ⟨fun t' ht' => ?_, ?_⟩,
     fun t' ht' addr hlt => ?_⟩
   · supp_cases ht' with ⟨t, ht, rfl⟩
-    exact hreps t ht
+    obtain ⟨hylo, hyhi⟩ := hfr_supp t.data ((PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩)
+    exact liftInitRData_resRep hx₀.regs_fits (C.bounded hinv t ht) hylo (by fits)
   · simpa only [PMF.map_comp, Function.comp_def, decodeRPhys_liftInitRData,
       show (fun t : LatentState C.Latent (RData r_ds) => t) = id from rfl, PMF.map_id] using hinv
   · supp_cases ht' with ⟨t, ht, rfl⟩
