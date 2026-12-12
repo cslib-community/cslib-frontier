@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 public import Mathlib.Algebra.Polynomial.CoeffList
 public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
-public import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRecovery
 import CslibFrontier.Computability.PolyTime.GaloisRingSeries
@@ -73,22 +71,28 @@ space bounds of Theorem D.1, is not formalized here (#1538).
 * `Cslib.Circuits.Frontier.specEntry`, `Cslib.Circuits.Frontier.DescribedNetwork.specNet`: the
   network specialized at a point.
 * `Cslib.Circuits.Frontier.interpRecover`: reading the truncated contraction off an interpolant.
+* `Cslib.Circuits.Frontier.DescribedNetwork.localDegree`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount`: per-vertex degree bounds of cut
+  entries and the resulting interpolation point count (original).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpContract`: the reduction to `ℓ = 1` over `A_P`.
 
 ## Main results
 
 * `Cslib.Circuits.Frontier.DescribedNetwork.truncContraction_congr`: the contraction depends only
   on the entries in `B_{P,ℓ}`.
-* `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le`: the degree bound.
+* `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le_sum`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le`: per-vertex (original)
+  and uniform degree bounds.
 * `Cslib.Circuits.Frontier.DescribedNetwork.val_contraction_specNet`: specialization is
   evaluation.
 * `Cslib.Circuits.Frontier.interpRecover_eq`: recovery from values at points with unit
   differences, for `f` irreducible modulo `2`.
+* `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount_le_pointCount`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.interpRecover_eq_truncContraction_of_localPointCount`:
+  the sum of actual local degrees plus one is at most the uniform point count and suffices for
+  recovery (original results).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpRecover_eq_truncContraction`: the truncated
   contraction from the specialized contractions, for `f` irreducible modulo `2`.
-* `DescribedNetwork.localPointCount_le_pointCount` and
-  `DescribedNetwork.interpRecover_eq_truncContraction_of_localPointCount`: the sum of the
-  actual local degree bounds plus one suffices for recovery (original results).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpContract_eq`: the reduction is correct.
 
 ## References
