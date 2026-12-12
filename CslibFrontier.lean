@@ -5987,6 +5987,7 @@ public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Computability.LogSpaceDerandomization.GridRowMoment
 public import CslibFrontier.Logics.FirstOrder.Operator.Quantifiers
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.SelfReducibility
+public import CslibFrontier.Crypto.Protocols.Ligero.ComposedIOPSound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Hop1
 public import CslibFrontier.DataStructure.FusionTree.Routing
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealStableBarrier
