@@ -105,6 +105,7 @@ private structure CopyTask where
 private def taskSpec : RecordSpec CopyTask 2 where
   toWords v := ![v.src, v.slot]
 
+namespace MapCode
 /-- Point the task's word at the free pointer and copy the tag and length words. -/
 @[expose] def header : Code .standard 16 := ram[
   *rSlot ← rFree;
@@ -148,6 +149,9 @@ task. -/
   rSlot ← rFree;
   rFree ← rFree + rOne;
   ⟪WordStack.push rStack rTop rCursor rTwo rOne ![rCur, rSlot]⟫ ]
+end MapCode
+
+open MapCode
 
 /-! ### The fixed registers -/
 
@@ -291,6 +295,7 @@ end MapReg
 
 open MapReg
 
+namespace MapCode
 /-- Initialize source and destination cursors before iterating over a leaf record. -/
 @[expose] def leafPre {r : ℕ} : Code .standard (16 + r) := ram[
   pos ← cur + two;
@@ -318,18 +323,20 @@ open MapReg
 /-- Pop one task and copy either its internal node, leaf record, or empty record. -/
 @[expose] def mapBody {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .seq (fetch.rename own) (dispatch s res)
+end MapCode
 
 /-- `Rope.map` with the step `s`: copy the rope at `rRoot` from the word at `rFree`, replacing each
 element by the value that `s` leaves in `res`. The task stack is at `rStack`. -/
 @[expose] def mapCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
-  .seq (setup.rename own) (.loop (.lt zero top) (mapBody s res))
+  .seq (MapCode.setup.rename own) (.loop (.lt zero top) (MapCode.mapBody s res))
 
 /-- `mapCode` reads the CPU register width iff the step body `s.code` does. -/
 @[simp] theorem mapCode_readsWidth_iff {r : ℕ} (s : Step r) (res : Fin r) :
     (mapCode s res).ReadsWidth ↔ s.code.ReadsWidth := by
-  simp [mapCode, setup, WordStack.push, appendCode, storeCursor, mapBody, fetch,
-    WordStack.pop, loadCursor, header, dispatch, nodeCode, leafCode, leafPre, leafLoop,
-    leafBody, Code.ReadsWidth, Code.readsWidth_rename, Op.ReadsWidth, Op.bin]
+  simp [mapCode, MapCode.setup, WordStack.push, appendCode, storeCursor, MapCode.mapBody,
+    MapCode.fetch, WordStack.pop, loadCursor, MapCode.header, MapCode.dispatch, MapCode.nodeCode,
+    MapCode.leafCode, MapCode.leafPre, MapCode.leafLoop, MapCode.leafBody, Code.ReadsWidth,
+    Code.readsWidth_rename, Op.ReadsWidth, Op.bin]
 
 /-- If `s.code` is width-independent, then `mapCode s res` is also width-independent. -/
 theorem not_readsWidth_mapCode {r : ℕ} {s : Step r} (hs : ¬s.code.ReadsWidth) (res : Fin r) :
@@ -339,14 +346,16 @@ theorem not_readsWidth_mapCode {r : ℕ} {s : Step r} (hs : ¬s.code.ReadsWidth)
 /-- Assembled instruction count of `mapCode s res` in terms of `s.code.size`. -/
 @[simp] theorem mapCode_size {r : ℕ} (s : Step r) (res : Fin r) :
     (mapCode s res).size = s.code.size + 70 := by
-  simp only [mapCode, setup, WordStack.push, appendCode, storeCursor, mapBody, fetch,
-    WordStack.pop, loadCursor, header, dispatch, nodeCode, leafCode, leafPre, leafLoop,
-    leafBody, Cslib.Program.Code.size, Code.size_rename]
+  simp only [mapCode, MapCode.setup, WordStack.push, appendCode, storeCursor, MapCode.mapBody,
+    MapCode.fetch, WordStack.pop, loadCursor, MapCode.header, MapCode.dispatch, MapCode.nodeCode,
+    MapCode.leafCode, MapCode.leafPre, MapCode.leafLoop, MapCode.leafBody,
+    Cslib.Program.Code.size, Code.size_rename]
   omega
 
-/-- The defining equation of `mapCode` in terms of `setup` and `mapBody`. -/
+/-- The defining equation of `mapCode` in terms of `MapCode.setup` and `MapCode.mapBody`. -/
 theorem mapCode_eq {r : ℕ} (s : Step r) (res : Fin r) :
-    mapCode s res = .seq (setup.rename own) (.loop (.lt zero top) (mapBody s res)) :=
+    mapCode s res =
+      .seq (MapCode.setup.rename own) (.loop (.lt zero top) (MapCode.mapBody s res)) :=
   rfl
 
 private theorem own_injective {r : ℕ} : (own : Fin 16 → Fin (16 + r)).Injective :=
