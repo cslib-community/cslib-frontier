@@ -111,8 +111,8 @@ register_result "tc0-fixed-modulus-subset-product" where
     rather than sources because neither full theorem is proved here. SIAM 21(5) publisher PDF \
     was not inspected."
   scope := "Nonuniform unweighted threshold circuits over Threshold.signature with explicit \
-    polynomial gate (Circuit.size) and wire (Circuit.totalFanIn) bounds for every positive \
-    modulus M (hM : 1 ≤ M). exists_modConst_circuit computes P % M on B-bit inputs in fixed depth \
+    polynomial gate (Circuit.size) and wire (Circuit.totalFanIn) bounds for every modulus M \
+    (vacuous when M = 0). exists_modConst_circuit computes P % M on B-bit inputs in fixed depth \
     ≤ 48 via precomputed scaled reciprocal ⌈2^B / M⌉ (the precomputed-reciprocal modular \
     reduction technique of BeameCookHoover1986 §8 Theorem 8.1 proof steps (e), (5)–(6); \
     BeameCookHoover1986 Theorem 8.1 itself is for powering and is not proved here). \

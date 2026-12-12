@@ -57,8 +57,8 @@ example :
     (modConstCircuit 4 5).depth ≤ 48 := by
   intro x
   refine ⟨?_, ?_, depth_modConstCircuit_le 4 5⟩
-  · rw [eval_modConstCircuit (by decide)]; decide
-  · rw [eval_modConstCircuit (by decide)]; decide
+  · rw [eval_modConstCircuit]; decide
+  · rw [eval_modConstCircuit]; decide
 
 /-- `(2 * 3 * 1 * 4) % 7 = 24 % 7 = 3` via `modSubsetProdVal` and `exists_modSubsetProd_circuit`. -/
 example :
@@ -71,10 +71,26 @@ example :
       C.depth ≤ 97 := by
   intro α x
   refine ⟨by decide, ?_⟩
-  obtain ⟨C, heval, hdepth, -, -⟩ := exists_modSubsetProd_circuit (n := 3) (M := 7) (by decide) 2 α
+  obtain ⟨C, heval, hdepth, -, -⟩ := exists_modSubsetProd_circuit (n := 3) (M := 7) 2 α
   refine ⟨C, ?_, ?_, hdepth⟩
   · rw [heval]; decide
   · rw [heval]; decide
+
+/-- Boundary check at `M = 0`: `Nat.size 0 = 0`, so `eval_modConstCircuit`,
+`exists_modConst_circuit`, `eval_modSubsetProdCircuit`, and `exists_modSubsetProd_circuit`
+all instantiate without a `1 ≤ M` premise. -/
+example (x : BitString 4) (j : Fin (Nat.size 0)) :
+    (modConstCircuit 4 0).eval interpretation x j =
+      ((BitString.equivFin 4 x : ℕ) % 0).testBit j.val ∧
+    ∃ C : Circuit Threshold.signature 4 (Nat.size 0),
+      (∀ y k, C.eval interpretation y k = ((BitString.equivFin 4 y : ℕ) % 0).testBit k.val) ∧
+      (modSubsetProdCircuit 3 0 2 (fun _ => 3)).eval interpretation ![true, false, true] j =
+        (modSubsetProdVal 0 2 (fun _ => 3) ![true, false, true]).testBit j.val ∧
+      ∃ D : Circuit Threshold.signature 3 (Nat.size 0),
+        ∀ y k, D.eval interpretation y k = (modSubsetProdVal 0 2 (fun _ => 3) y).testBit k.val := by
+  obtain ⟨C, hC, -, -, -⟩ := exists_modConst_circuit (B := 4) (M := 0)
+  obtain ⟨D, hD, -, -, -⟩ := exists_modSubsetProd_circuit (n := 3) (M := 0) 2 (fun _ => 3)
+  exact ⟨eval_modConstCircuit x j, C, hC, eval_modSubsetProdCircuit 2 _ _ j, D, hD⟩
 
 /-- `iteratedMulLanguage` on `N = 8` (`k = 2`, operands `3` and `3`, product `9 = 0b1001`):
 bit `3` accepts, bit `1` rejects, and out-of-range index `4 = k²` rejects. -/
