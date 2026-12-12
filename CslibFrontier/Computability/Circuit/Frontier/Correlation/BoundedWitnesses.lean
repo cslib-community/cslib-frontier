@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
-import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialBasis
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.RealLog
@@ -37,6 +37,10 @@ where the first moment bound on the feasible state counts applies.
 * `abs_correlation_quadForm_le_of_witnessTail` gives the finite cut bound for this mean.
 * `abs_correlation_quadForm_le_of_witnessTailSecondMoment` gives the first/second-moment
   rank/Frobenius finite cut bound without the additive `d + 3` rank-gap loss.
+* `abs_correlation_quadForm_le_of_witnessFactorialMoments` replaces that raw second moment
+  by the first `d` factorial moments of the accepting-witness count.
+* `abs_correlation_quadForm_le_of_witnessAverageTail` controls those moments from the average
+  witness tail itself, with no additional distributional hypothesis.
 * `eventually_abs_correlation_hardForm_le_of_witnessTail` gives its gate-count version.
 
 * `sq_correlation_quadForm_mul_le_of_boundedWitnesses` gives the finite cut obstruction.
@@ -147,6 +151,68 @@ theorem abs_correlation_quadForm_le_of_witnessTailSecondMoment
     apply (sq_le_sq₀ (by positivity) (by positivity)).mpr
     exact Nat.cast_le.mpr (Nat.choose_le_choose d
       (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
+
+/-- **Circuit-level first-moment factorial bound.** Besides the degree-`d` ambiguity tail,
+assume a bound on the sum of the first `d` positive factorial moments of the raw accepting-witness
+count. This replaces the raw second-moment hypothesis in the Frobenius bound and retains the
+smaller rank-gap exponent. -/
+theorem abs_correlation_quadForm_le_of_witnessFactorialMoments
+    (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
+    (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    (hd : 0 < d) {δ μ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n)
+    (hm : (∑ x : Fin n → Bool, ∑ j ∈ Finset.range d,
+      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard.choose
+        (j + 1) : ℕ) : ℝ)) ≤ μ * 2 ^ n)
+    (hgap : (2 : ℝ) ^ ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
+        ((Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation {x | BitString.quadForm Q x}
+      {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
+        2 * δ + √(1 + 4 * μ) * r := by
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have he : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
+  rw [← he]
+  refine N.abs_correlation_le_of_binomialFactorialMoments L Q hd hr ?_ ?_ hgap
+  · rw [Fintype.card_fin]
+    refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht
+    exact Nat.cast_le.mpr (Nat.choose_le_choose d
+      (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
+  · rw [Fintype.card_fin]
+    refine le_trans (Finset.sum_le_sum fun x _ => ?_) hm
+    refine Finset.sum_le_sum fun j _ => ?_
+    exact Nat.cast_le.mpr (Nat.choose_le_choose (j + 1)
+      (ncard_feasibleCutStates_le_witnesses c I Acc L x))
+
+/-- **Circuit-level average-tail bound.** A bound on the mean degree-`d` accepting-witness tail
+alone controls both the approximation error and all factorial moments used by the
+binomial-basis estimate. -/
+theorem abs_correlation_quadForm_le_of_witnessAverageTail
+    (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
+    (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n)
+    (hgap : (2 : ℝ) ^ ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
+        ((Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation {x | BitString.quadForm Q x}
+      {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
+        2 * δ + √(1 + 4 * (((2 ^ d - 1 : ℕ) : ℝ) +
+          ((2 ^ (d + 1) - 1 : ℕ) : ℝ) * δ)) * r := by
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have he : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
+  rw [← he]
+  refine N.abs_correlation_le_of_binomialAverageTail L Q hd hr ?_ hgap
+  rw [Fintype.card_fin]
+  refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht
+  exact Nat.cast_le.mpr (Nat.choose_le_choose d
+    (Nat.sub_le_sub_right (ncard_feasibleCutStates_le_witnesses c I Acc L x) 1))
 
 /-- The matched-pair coefficient leaves room for the ambiguity cost when fewer than
 `2.1 γ n` visible coordinates are unread. The graph-size error is uniform in the witness length. -/
