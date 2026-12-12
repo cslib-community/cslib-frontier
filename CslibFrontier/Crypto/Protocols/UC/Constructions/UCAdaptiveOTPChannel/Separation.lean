@@ -57,10 +57,6 @@ and every simulator `S`, `(A, B, c)` is independent of `m` while `corrupted = �
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.bhWriteOnceSepEnvGen_apply`,
-  `Cslib.Crypto.Protocols.UC.bhWriteOnceSepEnv_apply`,
-  `Cslib.Crypto.Protocols.UC.bhWriteOnceSepEnv_eq_gen`: public defining equations for
-  `bhWriteOnceSepEnvGen` and `bhWriteOnceSepEnv`, and their `M = 2` equivalence.
 * `Cslib.Crypto.Protocols.UC.bhWriteOnceSepEnvGen_polyBounded`,
   `Cslib.Crypto.Protocols.UC.bhWriteOnceSepEnv_polyBounded`: constant call budget `Polynomial.C 11`.
 * `Cslib.Crypto.Protocols.UC.bhWriteOnceSepEnvGen_isQueryBounded`,
@@ -196,89 +192,6 @@ private def bhSepBitProg (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (b
     ProbOracleComp BHWriteOnceSpec Bool :=
   bhSepProgElem F desc (if bit then F.generator desc else 0)
 
-private theorem bhSepProgElem_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (mElem : F.Carrier desc) :
-    bhSepProgElem F desc mElem = do
-      let _ ← ProbOracleComp.query (spec := BHWriteOnceSpec)
-        (.inl (.party 0 (.send (F.encode desc mElem))))
-      let rA ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inr (.net .leakA))
-      match rA with
-      | .net (.leak (some wA)) =>
-        let _ ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inr (.net (.deliverA wA)))
-        let _ ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl (.party 1 .recv))
-        let rB ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inr (.net .leakB))
-        match rB with
-        | .net (.leak (some wB)) =>
-          let _ ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inr (.net (.deliverB wB)))
-          let _ ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl (.party 0 .recv))
-          let rC ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inr (.net .leakC))
-          match rC with
-          | .net (.leak (some wC)) =>
-            let cPre : Finset (Fin 2) ←
-              ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl .status)
-            if decide (cPre = ∅) then
-              let rCor ← ProbOracleComp.query (spec := BHWriteOnceSpec) (.inr (.corrupt 1))
-              match rCor with
-              | .corrupt (some rep) => return bhSepCheckElem F desc mElem wA wB wC rep
-              | _ => return false
-            else return false
-          | _ => return false
-        | _ => return false
-      | _ => return false := by
-  dsimp only [bhSepProgElem, bhSepPrefix, bhSepPhase1, bhSepPhase2, bhSepPhase2Body,
-    bhSepTailCheckElem, bhLeakWord, bhCorruptReport, isEmptyCorrupt]
-  simp only [bind_assoc]
-  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rA => ?_))
-  cases rA with
-  | party _ => simp only [pure_bind, bhSepTailCheckElem]
-  | corrupt _ => simp only [pure_bind, bhSepTailCheckElem]
-  | net nrA =>
-    cases nrA with
-    | ack => simp only [pure_bind, bhSepTailCheckElem]
-    | leak oA =>
-      cases oA with
-      | none => simp only [pure_bind, bhSepTailCheckElem]
-      | some wA =>
-        simp only [pure_bind, bind_assoc]
-        refine congrArg (_ >>= ·) (funext fun _ =>
-          congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rB => ?_)))
-        cases rB with
-        | party _ => simp only [pure_bind, bhSepTailCheckElem]
-        | corrupt _ => simp only [pure_bind, bhSepTailCheckElem]
-        | net nrB =>
-          cases nrB with
-          | ack => simp only [pure_bind, bhSepTailCheckElem]
-          | leak oB =>
-            cases oB with
-            | none => simp only [pure_bind, bhSepTailCheckElem]
-            | some wB =>
-              simp only [pure_bind, bind_assoc]
-              refine congrArg (_ >>= ·) (funext fun _ =>
-                congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rC => ?_)))
-              cases rC with
-              | party _ => simp only [pure_bind, bhSepTailCheckElem]
-              | corrupt _ => simp only [pure_bind, bhSepTailCheckElem]
-              | net nrC =>
-                cases nrC with
-                | ack => simp only [pure_bind, bhSepTailCheckElem]
-                | leak oC =>
-                  cases oC with
-                  | none => simp only [pure_bind, bhSepTailCheckElem]
-                  | some wC =>
-                    simp only [pure_bind, bind_assoc]
-                    refine congrArg (_ >>= ·) (funext fun cPre => ?_)
-                    split_ifs with hc
-                    · simp only [hc, ↓reduceIte, bhSepTailCheckElem]
-                      refine congrArg (_ >>= ·) (funext fun rCor => ?_)
-                      cases rCor with
-                      | party _ => rfl
-                      | net _ => rfl
-                      | corrupt rep? =>
-                        cases rep? with
-                        | none => rfl
-                        | some _ => rfl
-                    · simp only [hc, Bool.false_eq_true, ↓reduceIte, bhSepTailCheckElem]
-
 /-- Generalized `11`-call adaptive separating environment (`1` coin draw and `10` oracle queries):
 draws `k ← Fin M` uniformly (`ProbComp.unifFin M.natPred`, `M : ℕ+`), sends `k • g` as honest party
 `0`, completes one honest `bhOTPChannel` run checking `status = ∅`, corrupts receiver `1`, and
@@ -296,54 +209,26 @@ theorem bhWriteOnceSepEnvGen_apply (F : DecodablePrimeOrderGroupFamily) (d : ℕ
     (M : ℕ+) (κ : ℕ) (z : List Bool) :
     bhWriteOnceSepEnvGen F d M κ z = do
       let k ← ProbOracleComp.sample (ProbComp.unifFin M.natPred)
+      let spec := adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR
+        (WriteOnceView SmtInput (List Bool) BHView)
       let mElem : F.Carrier (d κ) := (k.val : ZMod (F.order (d κ))) • F.generator (d κ)
-      let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-        (AdaptiveNetQ 2 SmtInput BHNetQ)
-        (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-        (.inl (.party 0 (.send (F.encode (d κ) mElem))))
-      let rA ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-        (AdaptiveNetQ 2 SmtInput BHNetQ)
-        (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-        (.inr (.net .leakA))
+      let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 0 (.send (F.encode (d κ) mElem))))
+      let rA ← ProbOracleComp.query (spec := spec) (.inr (.net .leakA))
       match rA with
       | .net (.leak (some wA)) =>
-        let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-          (AdaptiveNetQ 2 SmtInput BHNetQ)
-          (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-          (.inr (.net (.deliverA wA)))
-        let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-          (AdaptiveNetQ 2 SmtInput BHNetQ)
-          (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-          (.inl (.party 1 .recv))
-        let rB ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-          (AdaptiveNetQ 2 SmtInput BHNetQ)
-          (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-          (.inr (.net .leakB))
+        let _ ← ProbOracleComp.query (spec := spec) (.inr (.net (.deliverA wA)))
+        let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 1 .recv))
+        let rB ← ProbOracleComp.query (spec := spec) (.inr (.net .leakB))
         match rB with
         | .net (.leak (some wB)) =>
-          let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-            (AdaptiveNetQ 2 SmtInput BHNetQ)
-            (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-            (.inr (.net (.deliverB wB)))
-          let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-            (AdaptiveNetQ 2 SmtInput BHNetQ)
-            (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-            (.inl (.party 0 .recv))
-          let rC ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-            (AdaptiveNetQ 2 SmtInput BHNetQ)
-            (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-            (.inr (.net .leakC))
+          let _ ← ProbOracleComp.query (spec := spec) (.inr (.net (.deliverB wB)))
+          let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 0 .recv))
+          let rC ← ProbOracleComp.query (spec := spec) (.inr (.net .leakC))
           match rC with
           | .net (.leak (some wC)) =>
-            let cPre : Finset (Fin 2) ← ProbOracleComp.query
-              (spec := adaptiveExecSpec 2 SmtInput (List Bool) (AdaptiveNetQ 2 SmtInput BHNetQ)
-                (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-              (.inl .status)
+            let cPre : Finset (Fin 2) ← ProbOracleComp.query (spec := spec) (.inl .status)
             if decide (cPre = ∅) then
-              let rCor ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-                (AdaptiveNetQ 2 SmtInput BHNetQ)
-                (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-                (.inr (.corrupt 1))
+              let rCor ← ProbOracleComp.query (spec := spec) (.inr (.corrupt 1))
               match rCor with
               | .corrupt (some rep) => return bhSepCheckElem F (d κ) mElem wA wB wC rep
               | _ => return false
@@ -351,9 +236,25 @@ theorem bhWriteOnceSepEnvGen_apply (F : DecodablePrimeOrderGroupFamily) (d : ℕ
           | _ => return false
         | _ => return false
       | _ => return false := by
-  dsimp only [bhWriteOnceSepEnvGen]
-  simp only [bhSepProgElem_eq]
-  rfl
+  dsimp only [bhWriteOnceSepEnvGen, bhSepProgElem, bhSepPrefix, bhSepPhase1, bhSepPhase2,
+    bhSepPhase2Body, bhSepTailCheckElem, bhLeakWord, bhCorruptReport, isEmptyCorrupt]
+  refine congrArg (ProbOracleComp.sample (spec := BHWriteOnceSpec) (ProbComp.unifFin M.natPred)
+    >>= ·) (funext fun k => ?_)
+  simp only [bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rA => ?_))
+  rcases rA with _ | _ | ((_ | wA) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ =>
+    congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rB => ?_)))
+  rcases rB with _ | _ | ((_ | wB) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ =>
+    congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rC => ?_)))
+  rcases rC with _ | _ | ((_ | wC) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun cPre => ?_)
+  split_ifs with hc
+  · simp only [hc, ↓reduceIte]
+    refine congrArg (_ >>= ·) (funext fun rCor => ?_)
+    rcases rCor with _ | (_ | rep) | _ <;> rfl
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
 
 /-- Explicit adaptive environment (1 coin draw and 10 oracle queries, budget `Polynomial.C 11`)
 separating `(bhOTPChannel F d).withWriteOnce .nonErasing` from
@@ -366,71 +267,6 @@ def bhWriteOnceSepEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) 
   fun κ _ => do
     let bitFin ← ProbOracleComp.sample (ProbComp.unifFin 1)
     bhSepBitProg F (d κ) (decide (bitFin.val = 1))
-
-/-- Public defining equation for `bhWriteOnceSepEnv`, unfolding its private phase helpers into the
-explicit bit draw, `10` oracle queries, and `bhSepCheck` predicate. -/
-theorem bhWriteOnceSepEnv_apply (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (z : List Bool) :
-    bhWriteOnceSepEnv F d κ z = do
-      let bitFin ← ProbOracleComp.sample (ProbComp.unifFin 1)
-      let bit := decide (bitFin.val = 1)
-      let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-        (AdaptiveNetQ 2 SmtInput BHNetQ)
-        (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-        (.inl (.party 0 (.send (F.encode (d κ) (if bit then F.generator (d κ) else 0)))))
-      let rA ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-        (AdaptiveNetQ 2 SmtInput BHNetQ)
-        (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-        (.inr (.net .leakA))
-      match rA with
-      | .net (.leak (some wA)) =>
-        let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-          (AdaptiveNetQ 2 SmtInput BHNetQ)
-          (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-          (.inr (.net (.deliverA wA)))
-        let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-          (AdaptiveNetQ 2 SmtInput BHNetQ)
-          (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-          (.inl (.party 1 .recv))
-        let rB ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-          (AdaptiveNetQ 2 SmtInput BHNetQ)
-          (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-          (.inr (.net .leakB))
-        match rB with
-        | .net (.leak (some wB)) =>
-          let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-            (AdaptiveNetQ 2 SmtInput BHNetQ)
-            (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-            (.inr (.net (.deliverB wB)))
-          let _ ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-            (AdaptiveNetQ 2 SmtInput BHNetQ)
-            (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-            (.inl (.party 0 .recv))
-          let rC ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-            (AdaptiveNetQ 2 SmtInput BHNetQ)
-            (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-            (.inr (.net .leakC))
-          match rC with
-          | .net (.leak (some wC)) =>
-            let cPre : Finset (Fin 2) ← ProbOracleComp.query
-              (spec := adaptiveExecSpec 2 SmtInput (List Bool) (AdaptiveNetQ 2 SmtInput BHNetQ)
-                (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-              (.inl .status)
-            if decide (cPre = ∅) then
-              let rCor ← ProbOracleComp.query (spec := adaptiveExecSpec 2 SmtInput (List Bool)
-                (AdaptiveNetQ 2 SmtInput BHNetQ)
-                (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-                (.inr (.corrupt 1))
-              match rCor with
-              | .corrupt (some rep) => return bhSepCheck F (d κ) bit wA wB wC rep
-              | _ => return false
-            else return false
-          | _ => return false
-        | _ => return false
-      | _ => return false := by
-  dsimp only [bhWriteOnceSepEnv, bhSepBitProg]
-  simp only [bhSepProgElem_eq, bhSepCheck]
-  rfl
 
 /-- `bhWriteOnceSepEnv` coincides with the `M = 2` instantiation of `bhWriteOnceSepEnvGen`. -/
 theorem bhWriteOnceSepEnv_eq_gen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :

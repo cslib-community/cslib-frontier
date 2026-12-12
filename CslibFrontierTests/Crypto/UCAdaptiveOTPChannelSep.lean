@@ -170,7 +170,7 @@ example :
         (st.pubC.getD []) rep = false :=
   bhSepCheck_honestStateC_exclusivity schnorrDecodableGroups d23 2 3 (by decide)
 
-private def bhReplayMachine (wA wB wC : List Bool)
+private def bhTestMachine (replay : Bool) (wA wB wC : List Bool)
     (rep : CorruptionReport (WriteOnceView SmtInput (List Bool) BHView)) :
     Machine OracleSpec.empty (adaptiveExecSpec 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ)
@@ -181,24 +181,11 @@ private def bhReplayMachine (wA wB wC : List Bool)
     | .inl (.party _ _) => pure (none, ())
     | .inl .status => pure ((∅ : Finset (Fin 2)), ())
     | .inr (.party _ _) => pure (.party none, ())
-    | .inr (.net .leakA) => pure (.net (.leak (some wA)), ())
-    | .inr (.net .leakB) => pure (.net (.leak (some wB)), ())
-    | .inr (.net .leakC) => pure (.net (.leak (some wC)), ())
+    | .inr (.net .leakA) => pure (.net (cond replay (.leak (some wA)) .ack), ())
+    | .inr (.net .leakB) => pure (.net (cond replay (.leak (some wB)) .ack), ())
+    | .inr (.net .leakC) => pure (.net (cond replay (.leak (some wC)) .ack), ())
     | .inr (.net _) => pure (.net .ack, ())
-    | .inr (.corrupt _) => pure (.corrupt (some rep), ())
-
-private def bhAckMachine :
-    Machine OracleSpec.empty (adaptiveExecSpec 2 SmtInput (List Bool)
-      (AdaptiveNetQ 2 SmtInput BHNetQ)
-      (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView))) where
-  State := Unit
-  init := pure ()
-  handle q _ := match q with
-    | .inl (.party _ _) => pure (none, ())
-    | .inl .status => pure ((∅ : Finset (Fin 2)), ())
-    | .inr (.party _ _) => pure (.party none, ())
-    | .inr (.net _) => pure (.net .ack, ())
-    | .inr (.corrupt _) => pure (.corrupt none, ())
+    | .inr (.corrupt _) => pure (.corrupt (cond replay (some rep) none), ())
 
 private theorem bhReplayMachine_closeEval (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (wA wB wC : List Bool)
@@ -206,23 +193,21 @@ private theorem bhReplayMachine_closeEval (F : DecodablePrimeOrderGroupFamily) (
     (hk0 : bhSepCheck F (d 0) false wA wB wC rep = false)
     (hk1 : bhSepCheck F (d 0) true wA wB wC rep = true) :
     (Machine.closeEval
-      ((bhReplayMachine wA wB wC rep).runFrom (bhWriteOnceSepEnv F d 0 []) ())).map
-        Prod.fst true = 2⁻¹ := by
+      ((bhTestMachine true wA wB wC rep).runFrom
+        (bhWriteOnceSepEnv F d 0 []) ())).map Prod.fst true = 2⁻¹ := by
   rw [bhWriteOnceSepEnv_eq_gen, bhWriteOnceSepEnvGen_apply]
   erw [Machine.closeEval_runFrom_sample_bind]
-  simp only [Machine.runFrom_bind, Machine.runFrom_query, StateT.run, pure_bind, bhReplayMachine]
+  simp only [Machine.runFrom_bind, Machine.runFrom_query, StateT.run, pure_bind, bhTestMachine,
+    Bool.cond_true]
   rw [PMF.map_apply, tsum_eq_single (true, ())]
   · simp only [↓reduceIte, PMF.bind_apply, ProbComp.eval_unifFin, PNat.natPred, PNat.val_ofNat]
     rw [tsum_fintype, Fin.sum_univ_two]
     erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query]
     simp only [StateT.run]
     erw [pure_bind, pure_bind]
-    have hite {α : Type} (a b : α) :
-        (if decide ((∅ : Finset (Fin 2)) = ∅) = true then a else b) = a := rfl
-    erw [hite, hite]
-    simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-      Machine.closeEval_pure, StateT.run, pure_bind, Fin.val_zero, Fin.val_one, Nat.cast_zero,
-      Nat.cast_one, zero_smul, one_smul]
+    simp only [decide_true, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
+      Machine.runFrom_pure, Machine.closeEval_pure, StateT.run, pure_bind, Fin.val_zero,
+      Fin.val_one, Nat.cast_zero, Nat.cast_one, zero_smul, one_smul]
     simp [PMF.pure_apply, show bhSepCheckElem F (d 0) 0 wA wB wC rep = false from hk0,
       show bhSepCheckElem F (d 0) (F.generator (d 0)) wA wB wC rep = true from hk1]
   · rintro ⟨b, ⟨⟩⟩ hb
@@ -230,11 +215,12 @@ private theorem bhReplayMachine_closeEval (F : DecodablePrimeOrderGroupFamily) (
     · exact absurd (congrArg (·, ()) h.symm) hb
     · rfl
 
--- Downstream module-mode verification of `bhWriteOnceSepEnv_eq_gen`, `bhWriteOnceSepEnvGen_apply`,
--- and `bhWriteOnceSepEnv_apply` on concrete `d23` transcript `(a = 2, b = 3)`:
--- 1) under `bhReplayMachine` replaying `(st.pubA, st.pubB, st.pubC, ∅, rep)`,
---    `bhWriteOnceSepEnv` accepts iff the drawn challenge `k : Fin 2` equals `1`, giving mass `1/2`;
--- 2) when `.leakA` returns `.net .ack`, `bhWriteOnceSepEnv` rejects with `PMF.pure false`.
+-- Downstream module-mode verification of `bhWriteOnceSepEnv_eq_gen` and
+-- `bhWriteOnceSepEnvGen_apply` on concrete `d23` transcript `(a = 2, b = 3)`:
+-- 1) under `bhTestMachine true ...`, `bhWriteOnceSepEnv` accepts iff `k : Fin 2` equals `1`,
+--    giving mass `1/2`;
+-- 2) when `.leakA` returns `.net .ack` (`bhTestMachine false ...`), `bhWriteOnceSepEnv` rejects
+--    with `PMF.pure false`.
 example :
     let st := bhHonestStateC schnorrDecodableGroups d23 g23 2 3
     let wA := st.pubA.getD []
@@ -247,19 +233,21 @@ example :
     let rep : CorruptionReport (WriteOnceView SmtInput (List Bool) BHView) :=
       { current := { current := .receiver none none, tape := some [r] }, history := none }
     (Machine.closeEval
-      ((bhReplayMachine wA wB wC rep).runFrom
+      ((bhTestMachine true wA wB wC rep).runFrom
         (bhWriteOnceSepEnv schnorrDecodableGroups constD23 0 []) ())).map
         Prod.fst true = 2⁻¹ ∧
     (Machine.closeEval
-      (bhAckMachine.runFrom (bhWriteOnceSepEnv schnorrDecodableGroups constD23 0 []) ())).map
+      ((bhTestMachine false [] [] [] rep).runFrom
+        (bhWriteOnceSepEnv schnorrDecodableGroups constD23 0 []) ())).map
         Prod.fst = PMF.pure false := by
   intro st wA wB wC r rep
   have hex := bhSepCheck_honestStateC_exclusivity schnorrDecodableGroups d23 2 3 (by decide)
   exact ⟨bhReplayMachine_closeEval schnorrDecodableGroups constD23 wA wB wC rep hex.2 hex.1, by
-    rw [bhWriteOnceSepEnv_apply]
+    rw [bhWriteOnceSepEnv_eq_gen, bhWriteOnceSepEnvGen_apply]
     erw [Machine.closeEval_runFrom_sample_bind]
     simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-      Machine.closeEval_pure, StateT.run, pure_bind, bhAckMachine, PMF.bind_const, PMF.pure_map]⟩
+      Machine.closeEval_pure, StateT.run, pure_bind, bhTestMachine, Bool.cond_false, PMF.bind_const,
+      PMF.pure_map]⟩
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPChannelSep
 
