@@ -2018,9 +2018,8 @@ theorem exists_monRealDAG_literals_le_two_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
   let P₃ := P₂.snoc gOut
   let D := P₃.toDAG P₂.size (Nat.lt_succ_self _)
   refine ⟨D, ?_, ?_⟩
-  · rw [MonRealPrefix.binCount_toDAG_snoc P₂ gOut, MonRealPrefix.binCount_snoc]
+  · have hD : D.binCount = P₂.binCount + 1 := P₂.binCount_snoc gOut
     have hb₀ : MonRealPrefix.binCount P₀ = 0 := rfl
-    change MonRealPrefix.binCount P₂ + 1 ≤ 2 * n - 1
     omega
   · intro x
     let lit := Boolean.AltFormula.literals x
@@ -2145,16 +2144,11 @@ theorem exists_conondet_monRealDAG_le_four_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
     exists_append_binFold max (fun _ _ _ _ ha hb => max_le_max ha hb) n Pn wFyN vsViol
       (by simp only [vsViol, List.length_map, List.length_finRange])
       (fun z => Pn.evalWire z wFyN.val wFyN.isLt) (fun _ => rfl)
-  let gId : CuttingPlanes.MonRealGate (n + (n + n)) ℤ Pout.size :=
-    .unary wOut id monotone_id
-  let Ptop := Pout.snoc gId
-  let D := Ptop.toDAG Pout.size (Nat.lt_succ_self _)
+  let D := Pout.toDAG wOut.val wOut.isLt
   refine ⟨D, ?_, ?_⟩
-  · rw [MonRealPrefix.binCount_toDAG_snoc Pout gId, MonRealPrefix.binCount_snoc]
+  · have hD : D.binCount ≤ Pout.binCount := Pout.binCount_toDAG_le wOut.val wOut.isLt
     have hb₀ : MonRealPrefix.binCount P₀ = 0 := rfl
-    have hb₃ : MonRealPrefix.binCount P₃ = MonRealPrefix.binCount P₂ + 1 := by
-      dsimp only [P₃]; rw [MonRealPrefix.binCount_snoc]; rfl
-    change MonRealPrefix.binCount Pout + 0 ≤ 4 * n - 1
+    have hb₃ : MonRealPrefix.binCount P₃ = MonRealPrefix.binCount P₂ + 1 := P₂.binCount_snoc gFy
     omega
   · intro x
     have hEvalXY : ∀ y : BitString n,
@@ -2162,9 +2156,7 @@ theorem exists_conondet_monRealDAG_le_four_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
           (f y = true ∨ ∃ i : Fin n, x i = true ∧ y i = false) := by
       intro y
       let z := Fin.append x (Boolean.AltFormula.literals y)
-      rw [Ptop.eval_toDAG Pout.size (Nat.lt_succ_self _) z, Pout.evalWire_snoc_last gId z]
-      dsimp only [gId, id_eq]
-      rw [hevalOut z]
+      rw [Pout.eval_toDAG wOut.val wOut.isLt z, hevalOut z]
       have hFyVal : Pn.evalWire z wFyN.val wFyN.isLt = if f y = true then 1 else 0 := by
         rw [hpresn wFy.val wFy.isLt z, P₂.evalWire_snoc_last gFy z]
         dsimp only [gFy]
@@ -2323,8 +2315,7 @@ theorem exists_monRealDAG_preorder_le_sub_one {n : ℕ} (hn : 1 ≤ n)
   let Ptop := Pjoin.snoc gTop
   let D := Ptop.toDAG Pjoin.size (Nat.lt_succ_self _)
   refine ⟨D, ?_, ?_⟩
-  · rw [MonRealPrefix.binCount_toDAG_snoc Pjoin gTop, MonRealPrefix.binCount_snoc]
-    change MonRealPrefix.binCount Pjoin + 0 ≤ n - 1
+  · have hD : D.binCount = Pjoin.binCount := Pjoin.binCount_snoc gTop
     omega
   · intro x
     rw [Ptop.eval_toDAG Pjoin.size (Nat.lt_succ_self _) x, Pjoin.evalWire_snoc_last gTop x]

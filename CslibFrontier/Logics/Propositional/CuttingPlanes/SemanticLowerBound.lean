@@ -539,9 +539,8 @@ public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le {d : 
     rw [(P.snoc g).eval_toDAG P.size (Nat.lt_succ_self P.size) x, P.evalWire_snoc_last g x]
     simp only [g, hw]
   refine ⟨D, ?_, fun u q hq => ?_, fun v r hr hle => ?_⟩
-  · dsimp only [D]
-    rw [P.binCount_toDAG_snoc, P.binCount_snoc]
-    exact hP
+  · have hD : D.binCount = P.binCount := P.binCount_snoc g
+    exact hD.trans_le hP
   · rw [heval]
     obtain ⟨val, hv, hval⟩ := exists_coe_of_coe_le (hinv.1 u q hq)
     rw [hv]

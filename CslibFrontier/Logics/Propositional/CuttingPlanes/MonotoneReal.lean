@@ -277,7 +277,7 @@ public theorem MonRealPrefix.evalWire_snoc_last {n : ℕ} {V : Type*} [Preorder 
       (P.evalWire_snoc_lt _ x j.val j.isLt)
 
 /-- Truncate the prefix immediately after the selected output. -/
-public def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
+@[expose] public def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
     (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) :
     MonRealDAG n V where
   size := out + 1
@@ -339,12 +339,21 @@ public theorem MonRealPrefix.binCount_snoc {n : ℕ} {V : Type*} [Preorder V]
   · dsimp only [MonRealPrefix.snoc, Fin.last]
     rw [dite_eq_right (Nat.lt_irrefl P.size)]
 
-/-- Choosing the last appended gate as output retains all binary gates. -/
-public theorem MonRealPrefix.binCount_toDAG_snoc {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : MonRealGate n V P.size) :
-    ((P.snoc g).toDAG P.size (Nat.lt_succ_self P.size)).binCount =
-      MonRealPrefix.binCount (P.snoc g) := by
-  rfl
+/-- Truncating a prefix does not increase its binary-gate count. -/
+public theorem MonRealPrefix.binCount_toDAG_le {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) :
+    (P.toDAG out hout).binCount ≤ P.binCount := by
+  have hmono : ∀ {k m : ℕ} (hkm : k ≤ m) (f : Fin m → Bool),
+      (List.finRange k).countP (fun i => f (Fin.castLE hkm i)) ≤
+        (List.finRange m).countP f := by
+    intro k m hkm
+    induction hkm with
+    | refl => exact fun _ => le_rfl
+    | @step m hkm ih =>
+      intro f
+      rw [countP_finRange_succ]
+      exact (ih fun i => f i.castSucc).trans (Nat.le_add_right _ _)
+  exact hmono hout fun t => (P.gates t).isBin
 
 /-- Every `MonRealDAG` computes a monotone function with respect to the coordinatewise order on
 `Fin n → Bool`. -/
