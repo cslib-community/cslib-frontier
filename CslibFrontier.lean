@@ -3046,6 +3046,7 @@ public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializedEvaluator
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumKeyOnly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitGame
+public import CslibFrontier.Computability.Languages.TreeAdjoiningGrammar
 public import CslibFrontier.Computability.Kolmogorov.Invariance
 public import CslibFrontier.DataStructure.StateTransition.Hoare
 public import CslibFrontier.Computability.Complexity.Classes.MaxNP
@@ -4675,6 +4676,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Circuit.Boolean.Nechiporuk
 public import CslibFrontier.Computability.WordRAM.RAMInput
 public import CslibFrontier.MachineLearning.StatisticalQuery.LowerBound
+public import CslibFrontier.Computability.Languages.TreeAdjoiningSeparation
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Programs
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Dynamics
 public import CslibFrontier.Computability.Complexity.Problems.USTCON
