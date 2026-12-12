@@ -57,7 +57,8 @@ structure ReaderParams where
   margin : ℕ
   /-- The bits of precision of the compressed rows. -/
   precision : ℕ
-  /-- The bound on the columns of a capped row, up to one. -/
+  /-- The bound on the columns of a capped row, up to one. The machine's capped motion uses it
+  also as the capacity of its source tours. -/
   K : ℕ
   /-- The number of ports of a row. -/
   N : ℕ
@@ -69,6 +70,8 @@ parameters `concreteParams` only. -/
 structure ReaderParams.Valid (q : ReaderParams) : Prop where
   /-- There are enough ports for the capped rows. -/
   capacity : compatibleCapacity concreteParams.K 1 0 ≤ q.N
+  /-- The column bound covers the ports of a capped row, as the capped motion needs. -/
+  motion : compatibleCapacity concreteParams.K 1 0 ≤ q.K
   /-- The sum of the ports of a row fits into the vector unit. -/
   ports : q.N ≤ 2 ^ q.r
   three_le : 3 ≤ q.c
@@ -109,10 +112,11 @@ theorem exists_valid : ∃ q : ReaderParams, q.Valid := by
   have hc : (2 : ℝ) ^ c₀ ≤ 2 ^ c := pow_le_pow_right₀ one_le_two (by omega)
   have hcm : (2 : ℝ) ^ margin ≤ 2 ^ (c + 4 + margin) :=
     pow_le_pow_right₀ one_le_two (by omega)
-  refine ⟨⟨c, margin, precision, colCap concreteParams,
+  refine ⟨⟨c, margin, precision,
+    max (colCap concreteParams) (compatibleCapacity concreteParams.K 1 0),
     compatibleCapacity concreteParams.K 1 0, compatibleCapacity concreteParams.K 1 0⟩,
-    le_rfl, Nat.lt_two_pow_self.le, Nat.le_add_left 3 _, ?_, ?_, ?_,
-    (hmargin.trans_le hcm).le, ?_, ?_, Nat.le_succ _⟩
+    le_rfl, le_max_right _ _, Nat.lt_two_pow_self.le, Nat.le_add_left 3 _, ?_, ?_, ?_,
+    (hmargin.trans_le hcm).le, ?_, ?_, (le_max_left _ _).trans (Nat.le_succ _)⟩
   · exact (le_max_left _ _).trans (hc₀.le.trans hc)
   · exact ((le_max_left _ _).trans (le_max_right _ _)).trans (hc₀.le.trans hc)
   · exact ((le_max_right _ _).trans (le_max_right _ _)).trans (hc₀.le.trans hc)
