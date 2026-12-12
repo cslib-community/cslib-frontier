@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 
--- Accesses private `ZMod 2`, Walsh, and Dickson normal-form helpers.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.BentDuality
 import CslibFrontier.Foundations.Data.Finset.Involution
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -44,6 +44,10 @@ first-order binary Reed–Muller code `RM(1, n)`:
 
 * `Cslib.BooleanAnalysis.DicksonBent.rm1CoveringRadius_even_and_iff_isBent`
 * `Cslib.BooleanAnalysis.DicksonBent.rm1CoveringRadius_odd_pincer`
+* `Cslib.BooleanAnalysis.DicksonBent.titsworth_fourth_moment`
+* `Cslib.BooleanAnalysis.DicksonBent.rm1CoveringRadius_one`
+* `Cslib.BooleanAnalysis.DicksonBent.rm1CoveringRadius_three`
+* `Cslib.BooleanAnalysis.DicksonBent.rm1CoveringRadius_five`
 * `Cslib.BooleanAnalysis.DicksonBent.rm1CoveringRadius_one_three_five`
 
 ## Implementation notes
@@ -79,31 +83,20 @@ private theorem rm1Dist_pair_walsh {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (α : Fin n → ZMod 2) (c : ZMod 2) :
     (2 : ℤ) * ((univ.filter fun x : Fin n → ZMod 2 => f x ≠ dotProduct x α + c).card : ℤ) =
       (2 : ℤ) ^ n - zmod2Sign c * boolWalshSum f α := by
-  have h1 : boolWalshSum (fun x => f x + dotProduct x α + c) 0 =
-      zmod2Sign c * boolWalshSum f α := by
-    rw [boolWalshSum_eq_sum_sign, boolWalshSum_eq_sum_sign, Finset.mul_sum]
-    refine sum_congr rfl fun x _ => ?_
-    simp only [dotProduct_zero, add_zero]
-    rw [← zmod2Sign_add, add_comm c]
   have h2 := boolWalshSum_zero_eq (fun x => f x + dotProduct x α + c)
-  rw [h1] at h2
+  rw [boolWalshSum_add_affine_zero f α c] at h2
   have hwt : boolHammingWeight (fun x => f x + dotProduct x α + c) =
       (univ.filter fun x : Fin n → ZMod 2 => f x ≠ dotProduct x α + c).card := by
     unfold boolHammingWeight
     congr 1
     ext x
     simp only [mem_filter, mem_univ, true_and, ne_eq]
-    constructor
-    · intro hne heq
-      apply hne
-      rw [heq]
-      calc dotProduct x α + c + dotProduct x α + c
-          = (dotProduct x α + dotProduct x α) + (c + c) := by ring
-        _ = 0 := by rw [zmod2_add_self, zmod2_add_self, add_zero]
-    · intro hne h0
-      apply hne
-      apply zmod2_eq_of_add_eq_zero
-      rwa [← add_assoc]
+    refine ⟨fun hne heq => hne (by
+        rw [heq]
+        calc dotProduct x α + c + dotProduct x α + c
+            = (dotProduct x α + dotProduct x α) + (c + c) := by ring
+          _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]),
+      fun hne h0 => hne (CharTwo.add_eq_zero.mp (by rwa [← add_assoc]))⟩
   rw [hwt] at h2
   linarith only [h2]
 
@@ -154,7 +147,7 @@ private theorem two_mul_rm1Dist_add_sup_walsh {n : ℕ} (f : (Fin n → ZMod 2) 
       Finset.le_sup (f := fun β => (boolWalshSum f β).natAbs) (mem_univ α)
     have hge_int : (2 : ℤ) ^ n ≤ (2 : ℤ) * (rm1Dist f : ℤ) + ((boolWalshSum f α).natAbs : ℤ) := by
       rw [Int.natCast_natAbs]
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · rw [zmod2Sign_zero, one_mul] at hrel
         have hle := le_abs_self (boolWalshSum f α)
         linarith only [hrel, hle]
@@ -172,8 +165,8 @@ private theorem exists_walsh_sq_ge {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
   have hsum : (∑ α : Fin n → ZMod 2, boolWalshSum f α ^ 2) <
       ∑ _α : Fin n → ZMod 2, (2 : ℤ) ^ n :=
     Finset.sum_lt_sum_of_nonempty univ_nonempty fun α _ => hlt α
-  rw [sum_boolWalshSum_sq f, Finset.sum_const, card_univ_fin_zmod2, nsmul_eq_mul,
-    Nat.cast_pow, Nat.cast_ofNat, ← pow_add, two_mul] at hsum
+  rw [sum_boolWalshSum_sq f, Finset.sum_const, card_univ, Fintype.card_fun, Fintype.card_fin,
+    ZMod.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, ← pow_add, two_mul] at hsum
   exact lt_irrefl _ hsum
 
 private theorem pow_le_natAbs_of_two_mul_pow_le_sq {z : ℤ} {m : ℕ}
@@ -199,8 +192,8 @@ theorem rm1CoveringRadius_even_and_iff_isBent {k : ℕ} (hk : 1 ≤ k) :
     rm1CoveringRadius (2 * k) = 2 ^ (2 * k - 1) - 2 ^ (k - 1) ∧
     ∀ f : (Fin (2 * k) → ZMod 2) → ZMod 2,
       rm1Dist f = 2 ^ (2 * k - 1) - 2 ^ (k - 1) ↔ IsBent f := by
-  have h2_2k := two_pow_eq_two_mul_pred (by omega : 1 ≤ 2 * k)
-  have h2_k := two_pow_eq_two_mul_pred hk
+  have h2_2k : 2 ^ (2 * k) = 2 * 2 ^ (2 * k - 1) := (mul_pow_sub_one (by omega) 2).symm
+  have h2_k : 2 ^ k = 2 * 2 ^ (k - 1) := (mul_pow_sub_one (by omega) 2).symm
   have hle_pow : 2 ^ (k - 1) ≤ 2 ^ (2 * k - 1) := Nat.pow_le_pow_right (by omega) (by omega)
   have hdist_le : ∀ f : (Fin (2 * k) → ZMod 2) → ZMod 2,
       rm1Dist f ≤ 2 ^ (2 * k - 1) - 2 ^ (k - 1) := fun f => by
@@ -233,8 +226,8 @@ theorem rm1CoveringRadius_even_and_iff_isBent {k : ℕ} (hk : 1 ≤ k) :
       have hsum : (∑ β : Fin (2 * k) → ZMod 2, boolWalshSum f β ^ 2) <
           ∑ _β : Fin (2 * k) → ZMod 2, (2 : ℤ) ^ (2 * k) :=
         Finset.sum_lt_sum (fun β _ => hle_all β) ⟨α, mem_univ α, hlt⟩
-      rw [sum_boolWalshSum_sq f, Finset.sum_const, card_univ_fin_zmod2, nsmul_eq_mul,
-        Nat.cast_pow, Nat.cast_ofNat, ← pow_add, two_mul] at hsum
+      rw [sum_boolWalshSum_sq f, Finset.sum_const, card_univ, Fintype.card_fun, Fintype.card_fin,
+        ZMod.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, ← pow_add, two_mul] at hsum
       exact lt_irrefl _ hsum
     · intro hbent
       have hsup_eq : univ.sup (fun α : Fin (2 * k) → ZMod 2 => (boolWalshSum f α).natAbs) =
@@ -286,106 +279,79 @@ theorem rm1CoveringRadius_odd_pincer {k : ℕ} (hk : 1 ≤ k) :
         omega)
     have hsup_eq : univ.sup (fun α : Fin (2 * k + 1) → ZMod 2 => (boolWalshSum f₀ α).natAbs) =
         2 ^ (k + 1) := by
-      refine le_antisymm ?_ ?_
-      · rw [Finset.sup_le_iff]
-        intro α _
-        by_cases h0 : boolWalshSum f₀ α = 0
-        · simp [h0]
-        · exact (habs_eq α h0).le
-      · have hne_card : 0 < (univ.filter fun α : Fin (2 * k + 1) → ZMod 2 =>
-            boolWalshSum f₀ α ≠ 0).card := by
-          rw [hf₀_card]
-          exact Nat.pow_pos (by omega)
-        obtain ⟨α, hα⟩ := Finset.card_pos.mp hne_card
-        rw [← habs_eq α (mem_filter.mp hα).2]
-        exact Finset.le_sup (f := fun β => (boolWalshSum f₀ β).natAbs) (mem_univ α)
+      refine le_antisymm (Finset.sup_le fun α _ =>
+          if h0 : boolWalshSum f₀ α = 0 then by simp [h0] else (habs_eq α h0).le) ?_
+      obtain ⟨α, hα⟩ := Finset.card_pos.mp (hf₀_card.symm ▸ Nat.pow_pos (by omega : 0 < 2))
+      rw [← habs_eq α (mem_filter.mp hα).2]
+      exact Finset.le_sup (f := fun β => (boolWalshSum f₀ β).natAbs) (mem_univ α)
     omega
-  have hlower : 2 ^ (2 * k) - 2 ^ k ≤ rm1CoveringRadius (2 * k + 1) := by
-    rw [← hf₀_dist]
-    exact Finset.le_sup (f := @rm1Dist (2 * k + 1)) (mem_univ f₀)
+  have hlower : 2 ^ (2 * k) - 2 ^ k ≤ rm1CoveringRadius (2 * k + 1) :=
+    hf₀_dist ▸ Finset.le_sup (f := @rm1Dist (2 * k + 1)) (mem_univ f₀)
   -- Step 2: Every quadratic function on `2 * k + 1` bits has `rm1Dist f ≤ 2 ^ (2 * k) - 2 ^ k`.
-  have hquad_le : ∀ f : (Fin (2 * k + 1) → ZMod 2) → ZMod 2,
-      boolAlgDeg f ≤ 2 → rm1Dist f ≤ 2 ^ (2 * k) - 2 ^ k := fun f hf => by
-    obtain ⟨⟨h, ε, c⟩, ⟨hv, heq⟩, _⟩ := existsUnique_dicksonNormalForm f hf
-    obtain ⟨hrank, _, _⟩ := dickson_invariants_and_weight hf hv heq
-    have hhk : h ≤ k := by omega
-    obtain ⟨_, hspec_card, hspec_sq, _⟩ := quadratic_boolWalshSum_spectrum hf hrank
-    have hne_card : 0 < (univ.filter fun α : Fin (2 * k + 1) → ZMod 2 =>
-        boolWalshSum f α ≠ 0).card := by
-      rw [hspec_card]
-      exact Nat.pow_pos (by omega)
-    obtain ⟨α, hα⟩ := Finset.card_pos.mp hne_card
-    have hsq := hspec_sq α (mem_filter.mp hα).2
+  have hquad_sup : (univ.filter fun f : (Fin (2 * k + 1) → ZMod 2) → ZMod 2 =>
+      boolAlgDeg f ≤ 2).sup rm1Dist = 2 ^ (2 * k) - 2 ^ k := by
+    refine le_antisymm (Finset.sup_le fun f hf => ?_)
+      (hf₀_dist ▸ Finset.le_sup (f := @rm1Dist (2 * k + 1)) (mem_filter.mpr ⟨mem_univ _, hf₀_deg⟩))
+    have hdeg := (mem_filter.mp hf).2
+    obtain ⟨⟨h, ε, c⟩, ⟨hv, heq⟩, _⟩ := existsUnique_dicksonNormalForm f hdeg
+    obtain ⟨hrank, _, _⟩ := dickson_invariants_and_weight hdeg hv heq
+    obtain ⟨_, hspec_card, hspec_sq, _⟩ := quadratic_boolWalshSum_spectrum hdeg hrank
+    obtain ⟨α, hα⟩ := Finset.card_pos.mp (hspec_card.symm ▸ Nat.pow_pos (by omega : 0 < 2))
     have habs_ge : 2 ^ (k + 1) ≤ (boolWalshSum f α).natAbs :=
       pow_le_natAbs_of_two_mul_pow_le_sq (by
-        rw [hsq]
+        rw [hspec_sq α (mem_filter.mp hα).2]
         exact pow_le_pow_right₀ (by omega) (by omega))
-    have hsup_ge : 2 ^ (k + 1) ≤
-        univ.sup (fun β : Fin (2 * k + 1) → ZMod 2 => (boolWalshSum f β).natAbs) :=
+    have hsup_ge :=
       habs_ge.trans (Finset.le_sup (f := fun β => (boolWalshSum f β).natAbs) (mem_univ α))
     have hrel := two_mul_rm1Dist_add_sup_walsh f
     omega
-  have hquad_sup : (univ.filter fun f : (Fin (2 * k + 1) → ZMod 2) → ZMod 2 =>
-      boolAlgDeg f ≤ 2).sup rm1Dist = 2 ^ (2 * k) - 2 ^ k := by
-    refine le_antisymm ?_ ?_
-    · rw [Finset.sup_le_iff]
-      intro f hf
-      exact hquad_le f (mem_filter.mp hf).2
-    · rw [← hf₀_dist]
-      exact Finset.le_sup (f := @rm1Dist (2 * k + 1)) (mem_filter.mpr ⟨mem_univ _, hf₀_deg⟩)
   -- Step 3: Strict Parseval upper bound using parity of `2 * k + 1` and evenness of `W_f(α)`.
   have hupper : 2 ^ (2 * k - 1) + 1 ≤ (2 ^ (2 * k) - rm1CoveringRadius (2 * k + 1)) ^ 2 := by
     obtain ⟨f, _, hf_eq⟩ := Finset.exists_mem_eq_sup
       (univ : Finset ((Fin (2 * k + 1) → ZMod 2) → ZMod 2)) univ_nonempty (@rm1Dist (2 * k + 1))
-    have hr : rm1CoveringRadius (2 * k + 1) = rm1Dist f := hf_eq
-    rw [hr]
+    rw [show rm1CoveringRadius (2 * k + 1) = rm1Dist f from hf_eq]
     obtain ⟨α, hα⟩ := exists_walsh_sq_ge f
     have hnat_ge : 2 ^ (2 * k + 1) ≤ (boolWalshSum f α).natAbs ^ 2 := by
-      have h1 : (2 : ℤ) ^ (2 * k + 1) ≤ ((boolWalshSum f α).natAbs : ℤ) ^ 2 := by
+      have hα' : (2 : ℤ) ^ (2 * k + 1) ≤ ((boolWalshSum f α).natAbs : ℤ) ^ 2 := by
         rwa [Int.natAbs_sq]
-      exact_mod_cast h1
-    have hne_sq : (boolWalshSum f α).natAbs ^ 2 ≠ 2 ^ (2 * k + 1) := fun heq => by
-      obtain ⟨t, ht⟩ := even_of_sq_eq_two_pow heq
-      omega
+      exact_mod_cast hα'
     have hstrict : 2 ^ (2 * k + 1) < (boolWalshSum f α).natAbs ^ 2 :=
-      lt_of_le_of_ne hnat_ge hne_sq.symm
-    have heven_w : 2 ∣ (boolWalshSum f α).natAbs := by
+      lt_of_le_of_ne hnat_ge fun heq => by
+        obtain ⟨t, ht⟩ := even_of_sq_eq_two_pow heq.symm
+        omega
+    have h2dvd : (2 : ℤ) ∣ boolWalshSum f α := by
       have hpair := rm1Dist_pair_walsh f α 0
       simp only [zmod2Sign_zero, one_mul] at hpair
-      have h2dvd : (2 : ℤ) ∣ boolWalshSum f α := by
-        have h2pow : (2 : ℤ) ^ (2 * k + 1) = 2 * (2 : ℤ) ^ (2 * k) := by
-          rw [pow_succ]
-          ring
-        refine ⟨(2 : ℤ) ^ (2 * k) -
-          ((univ.filter fun x : Fin (2 * k + 1) → ZMod 2 => f x ≠ dotProduct x α + 0).card : ℤ),
-          ?_⟩
-        linarith only [hpair, h2pow]
-      exact Int.natCast_dvd_natCast.mp (Int.dvd_natAbs.mpr h2dvd)
-    obtain ⟨m, hm⟩ := heven_w
-    have hrel := two_mul_rm1Dist_add_sup_walsh f
-    have hsup_ge : 2 * m ≤
-        univ.sup (fun β : Fin (2 * k + 1) → ZMod 2 => (boolWalshSum f β).natAbs) := by
-      rw [← hm]
-      exact Finset.le_sup (f := fun β => (boolWalshSum f β).natAbs) (mem_univ α)
-    have hm_le : m ≤ 2 ^ (2 * k) - rm1Dist f := by omega
-    have hm_sq : 2 ^ (2 * k - 1) + 1 ≤ m ^ 2 := by
-      rw [hm] at hstrict
-      have h4 : 2 ^ (2 * k + 1) = 4 * 2 ^ (2 * k - 1) := by
-        have : 2 * k + 1 = (2 * k - 1) + 2 := by omega
-        rw [this, pow_add]
+      have h2pow : (2 : ℤ) ^ (2 * k + 1) = 2 * (2 : ℤ) ^ (2 * k) := by
+        rw [pow_succ]
         ring
-      rw [h4] at hstrict
-      have : (2 * m) ^ 2 = 4 * m ^ 2 := by ring
+      refine ⟨(2 : ℤ) ^ (2 * k) -
+        ((univ.filter fun x : Fin (2 * k + 1) → ZMod 2 => f x ≠ dotProduct x α + 0).card : ℤ),
+        by linarith only [hpair, h2pow]⟩
+    obtain ⟨m, hm⟩ := Int.natCast_dvd_natCast.mp (Int.dvd_natAbs.mpr h2dvd)
+    have hrel := two_mul_rm1Dist_add_sup_walsh f
+    rw [h2_2k1] at hrel
+    have hsup_ge :
+        2 * m ≤ univ.sup (fun β : Fin (2 * k + 1) → ZMod 2 => (boolWalshSum f β).natAbs) :=
+      hm ▸ Finset.le_sup (f := fun β => (boolWalshSum f β).natAbs) (mem_univ α)
+    have hm_sq : 2 ^ (2 * k - 1) + 1 ≤ m ^ 2 := by
+      have h4pow : 2 ^ (2 * k + 1) = 4 * 2 ^ (2 * k - 1) := by
+        rw [show 2 * k + 1 = (2 * k - 1) + 2 by omega, pow_add]
+        ring
+      have h2m : (2 * m) ^ 2 = 4 * m ^ 2 := by ring
+      rw [hm, h4pow, h2m] at hstrict
       omega
-    exact hm_sq.trans (Nat.pow_le_pow_left hm_le 2)
+    exact hm_sq.trans (Nat.pow_le_pow_left (by omega : m ≤ 2 ^ (2 * k) - rm1Dist f) 2)
   exact ⟨hlower, hupper, hquad_sup⟩
 
 /-! ### Titsworth's fourth-moment identity and Berlekamp–Welch `n = 1, 3, 5` theorem -/
 
-private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
+/-- **Titsworth's fourth-moment identity:** `∑ α, W_f(α)⁴ = 2ⁿ ∑ u, Δ_f(u)²`, relating the fourth
+Walsh–Hadamard moment of a Boolean function `f` to the squared autocorrelation spectrum. -/
+theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     (∑ α : Fin n → ZMod 2, boolWalshSum f α ^ 4) =
       (2 : ℤ) ^ n * ∑ u : Fin n → ZMod 2,
-        (∑ x : Fin n → ZMod 2, zmod2Sign (f x + f (x + u))) ^ 2 := by
+        (∑ x : Fin n → ZMod 2, if f x + f (x + u) = 0 then (1 : ℤ) else -1) ^ 2 := by
   let Δ (u : Fin n → ZMod 2) : ℤ := ∑ x : Fin n → ZMod 2, zmod2Sign (f x + f (x + u))
   -- Step 1: Wiener–Khinchin identity `∑ α, W_f(α)² (-1)^(u·α) = 2 ^ n * Δ u`.
   have hwiener : ∀ u : Fin n → ZMod 2,
@@ -413,14 +379,14 @@ private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZM
             ext i
             simp only [Pi.add_apply, Pi.zero_apply]
             calc x i + (x i + u i) + u i = (x i + x i) + (u i + u i) := by ring
-              _ = 0 := by rw [zmod2_add_self, zmod2_add_self, add_zero]
+              _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
           rw [ite_eq_left h0, ite_eq_left rfl, mul_comm]
         · have hne : x + y + u ≠ 0 := fun h0 => by
             apply hy
             ext i
             have hi := congrFun h0 i
             simp only [Pi.add_apply, Pi.zero_apply] at hi
-            apply zmod2_eq_of_add_eq_zero
+            apply CharTwo.add_eq_zero.mp
             calc y i + (x i + u i) = x i + y i + u i := by ring
               _ = 0 := hi
           rw [ite_eq_right hne, ite_eq_right hy, mul_zero]
@@ -451,10 +417,10 @@ private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZM
         rw [← Finset.mul_sum, sum_zmod2Sign_dotProduct]
         by_cases hβα : β = α
         · subst β
-          rw [ite_eq_left (zmod2_vec_add_self α), ite_eq_left rfl]
+          simp only [show α + α = 0 from funext fun i => CharTwo.add_self_eq_zero _, ↓reduceIte]
           ring
         · have hne : α + β ≠ 0 := fun h0 =>
-            hβα (funext fun i => (zmod2_eq_of_add_eq_zero (congrFun h0 i)).symm)
+            hβα (funext fun i => (CharTwo.add_eq_zero.mp (congrFun h0 i)).symm)
           rw [ite_eq_right hne, ite_eq_right hβα, mul_zero]
       simp_rw [hinner]
       simp
@@ -466,248 +432,209 @@ private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZM
     sum_ring [mul_pow]
   exact mul_left_cancel₀ (ne_of_gt h2n_pos) hmul
 
+private theorem rm1CoveringRadius_odd_le {k m : ℕ} (hk : 1 ≤ k)
+    (hsq_lt : (2 ^ (2 * k) - (m + 1)) ^ 2 < 2 ^ (2 * k - 1) + 1) :
+    rm1CoveringRadius (2 * k + 1) ≤ m := by
+  obtain ⟨_, hp, _⟩ := rm1CoveringRadius_odd_pincer hk
+  have hle_half : rm1CoveringRadius (2 * k + 1) ≤ 2 ^ (2 * k) := Finset.sup_le fun f _ => by
+    have hrel := two_mul_rm1Dist_add_sup_walsh f
+    have h2 : 2 ^ (2 * k + 1) = 2 * 2 ^ (2 * k) := by rw [pow_succ, mul_comm]
+    omega
+  by_contra hgt
+  have hsq := Nat.pow_le_pow_left
+    (by omega : 2 ^ (2 * k) - rm1CoveringRadius (2 * k + 1) ≤ 2 ^ (2 * k) - (m + 1)) 2
+  omega
+
+private theorem four_dvd_boolWalshSum_sub_zero {n : ℕ} (hn : 2 ≤ n)
+    (f : (Fin n → ZMod 2) → ZMod 2) (α : Fin n → ZMod 2) :
+    (4 : ℤ) ∣ boolWalshSum f α - boolWalshSum f 0 := by
+  have hpt : ∀ x : Fin n → ZMod 2,
+      zmod2Sign (f x + dotProduct x α) - zmod2Sign (f x) - zmod2Sign (dotProduct x α) + 1 =
+        4 * if f x ≠ 0 ∧ dotProduct x α ≠ 0 then (1 : ℤ) else 0 := fun x => by
+    rcases ZMod.eq_zero_or_one (f x) with h1 | h1 <;>
+      rcases ZMod.eq_zero_or_one (dotProduct x α) with h2 | h2 <;>
+      simp [h1, h2, zmod2Sign, CharTwo.add_self_eq_zero]
+  have hsum_pt := Finset.sum_congr rfl fun x (_ : x ∈ univ) => hpt x
+  simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum] at hsum_pt
+  have hcard : (∑ _x : Fin n → ZMod 2, (1 : ℤ)) = (2 : ℤ) ^ n := by
+    simp [Fintype.card_pi, Fintype.card_fin]
+  have hdot := sum_zmod2Sign_dotProduct α
+  have hf0 : (∑ x : Fin n → ZMod 2, zmod2Sign (f x)) = boolWalshSum f 0 := by
+    rw [boolWalshSum_eq_sum_sign]
+    exact sum_congr rfl fun _ _ => by simp
+  rw [← boolWalshSum_eq_sum_sign, hf0, hdot, hcard] at hsum_pt
+  have h4n : (4 : ℤ) ∣ (2 : ℤ) ^ n := by
+    simpa [show (2 : ℤ) ^ 2 = 4 by norm_num] using pow_dvd_pow (2 : ℤ) hn
+  have h4_dot : (4 : ℤ) ∣ (if α = 0 then (2 : ℤ) ^ n else 0) - (2 : ℤ) ^ n := by
+    by_cases hα : α = 0 <;> simp [hα, h4n]
+  rw [show boolWalshSum f α - boolWalshSum f 0 =
+      4 * (∑ x : Fin n → ZMod 2, if f x ≠ 0 ∧ dotProduct x α ≠ 0 then (1 : ℤ) else 0) +
+      ((if α = 0 then (2 : ℤ) ^ n else 0) - (2 : ℤ) ^ n) by linarith only [hsum_pt]]
+  exact dvd_add (dvd_mul_right 4 _) h4_dot
+
+/-- Exact covering radius of `RM(1, 1)`: every 1-bit Boolean function is affine, so
+`rm1CoveringRadius 1 = 0`. -/
+theorem rm1CoveringRadius_one : rm1CoveringRadius 1 = 0 := by
+  refine Nat.eq_zero_of_le_zero (Finset.sup_le fun f _ => ?_)
+  let α : Fin 1 → ZMod 2 := fun _ => f (fun _ => 1) + f 0
+  have hle : rm1Dist f ≤ (univ.filter fun x : Fin 1 → ZMod 2 => f x ≠ dotProduct x α + f 0).card :=
+    Finset.inf'_le (f := fun p : (Fin 1 → ZMod 2) × ZMod 2 =>
+      (univ.filter fun x : Fin 1 → ZMod 2 => f x ≠ dotProduct x p.fst + p.snd).card)
+      (mem_univ (α, f 0))
+  have hemp : (univ.filter fun x : Fin 1 → ZMod 2 => f x ≠ dotProduct x α + f 0) = ∅ := by
+    rw [Finset.filter_eq_empty_iff]
+    intro x _
+    rw [not_not]
+    rcases ZMod.eq_zero_or_one (x 0) with hx0 | hx1
+    · rw [show x = 0 from funext (Fin.forall_fin_one.mpr hx0)]
+      simp
+    · rw [show x = fun _ => 1 from funext (Fin.forall_fin_one.mpr hx1)]
+      simp [dotProduct, α, CharTwo.add_cancel_right]
+  rwa [hemp, Finset.card_empty] at hle
+
+/-- Exact covering radius of `RM(1, 3)`: `rm1CoveringRadius 3 = 2`. -/
+theorem rm1CoveringRadius_three : rm1CoveringRadius 3 = 2 := by
+  have hlo : 2 ≤ rm1CoveringRadius 3 := by
+    simpa only [show 2 * 1 + 1 = 3 by omega, show 2 ^ (2 * 1) - 2 ^ 1 = 2 by decide] using
+      (rm1CoveringRadius_odd_pincer (k := 1) (le_refl 1)).1
+  have hhi : rm1CoveringRadius 3 ≤ 2 := by
+    simpa only [show 2 * 1 + 1 = 3 by omega] using
+      rm1CoveringRadius_odd_le (k := 1) (m := 2) (le_refl 1) (by decide)
+  omega
+
+/-- **Berlekamp–Welch theorem (1972):** exact covering radius `rm1CoveringRadius 5 = 12` of
+`RM(1, 5)`, ruling out distance `13` via Titsworth's fourth-moment identity. -/
+theorem rm1CoveringRadius_five : rm1CoveringRadius 5 = 12 := by
+  have hlo : 12 ≤ rm1CoveringRadius 5 := by
+    simpa only [show 2 * 2 + 1 = 5 by omega, show 2 ^ (2 * 2) - 2 ^ 2 = 12 by decide] using
+      (rm1CoveringRadius_odd_pincer (k := 2) (by omega)).1
+  have hle13 : rm1CoveringRadius 5 ≤ 13 := by
+    simpa only [show 2 * 2 + 1 = 5 by omega] using
+      rm1CoveringRadius_odd_le (k := 2) (m := 13) (by omega) (by decide)
+  by_contra hne
+  obtain ⟨f, _, hf_eq⟩ := Finset.exists_mem_eq_sup
+    (univ : Finset ((Fin 5 → ZMod 2) → ZMod 2)) univ_nonempty (@rm1Dist 5)
+  have hdist13 : rm1Dist f = 13 := by
+    change rm1CoveringRadius 5 = rm1Dist f at hf_eq
+    omega
+  have hw_le6 : ∀ α : Fin 5 → ZMod 2, |boolWalshSum f α| ≤ 6 := fun α => by
+    have hrel := two_mul_rm1Dist_add_sup_walsh f
+    have hle := Finset.le_sup
+      (f := fun β : Fin 5 → ZMod 2 => (boolWalshSum f β).natAbs) (mem_univ α)
+    rw [← Int.natCast_natAbs]
+    exact_mod_cast (by omega : (boolWalshSum f α).natAbs ≤ 6)
+  have hparseval : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2) = 1024 := by
+    simpa using sum_boolWalshSum_sq f
+  by_cases hev : Even (boolHammingWeight f)
+  · obtain ⟨m, hm⟩ := hev
+    have h4w0 : (4 : ℤ) ∣ boolWalshSum f 0 := by
+      rw [boolWalshSum_zero_eq, hm]
+      exact ⟨8 - (m : ℤ), by omega⟩
+    have hsq_le16 : ∀ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2 ≤ 16 := fun α => by
+      obtain ⟨q, hq⟩ := dvd_add (four_dvd_boolWalshSum_sub_zero (by omega) f α) h4w0
+      have hval : boolWalshSum f α = 4 * q := by linarith only [hq]
+      have h4q : 4 * |q| ≤ 6 := by simpa [hval, abs_mul] using hw_le6 α
+      have hq1 : |q| ≤ 1 := by omega
+      have hq_sq : q ^ 2 ≤ 1 := by
+        rw [← sq_abs]
+        nlinarith only [hq1, abs_nonneg q]
+      rw [hval, mul_pow]
+      linarith only [hq_sq]
+    have hsum_le : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2) ≤ 512 :=
+      (Finset.sum_le_sum fun α _ => hsq_le16 α).trans_eq
+        (by simp [Fintype.card_pi, Fintype.card_fin])
+    linarith only [hparseval, hsum_le]
+  · obtain ⟨m, hm⟩ := Nat.not_even_iff_odd.mp hev
+    have hsq_val : ∀ α : Fin 5 → ZMod 2,
+        boolWalshSum f α ^ 2 = 4 ∨ boolWalshSum f α ^ 2 = 36 := fun α => by
+      have h0 : (4 : ℤ) ∣ boolWalshSum f 0 - 2 := by
+        rw [boolWalshSum_zero_eq, hm]
+        exact ⟨7 - (m : ℤ), by omega⟩
+      obtain ⟨q, hq⟩ := dvd_add (four_dvd_boolWalshSum_sub_zero (by omega) f α) h0
+      have hval : boolWalshSum f α = 4 * q + 2 := by linarith only [hq]
+      have hle6z := hval ▸ hw_le6 α
+      have hq_range : q = -2 ∨ q = -1 ∨ q = 0 ∨ q = 1 := by
+        rcases abs_cases (4 * q + 2) with ⟨_, _⟩ | ⟨_, _⟩ <;> omega
+      rw [hval]
+      rcases hq_range with rfl | rfl | rfl | rfl <;> norm_num
+    let A := univ.filter fun α : Fin 5 → ZMod 2 => boolWalshSum f α ^ 2 = 36
+    have hsum_two : ∀ (g : (Fin 5 → ZMod 2) → ℤ) (a b : ℤ),
+        (∀ α ∈ A, g α = a) → (∀ α ∈ Aᶜ, g α = b) →
+        (∑ α : Fin 5 → ZMod 2, g α) = a * (A.card : ℤ) + b * (32 - (A.card : ℤ)) := by
+      intro g a b ha hb
+      rw [← Finset.sum_add_sum_compl A g, Finset.sum_congr rfl ha, Finset.sum_congr rfl hb,
+        Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_comm _ a,
+        mul_comm _ b, Finset.card_compl]
+      have hcard32 : Fintype.card (Fin 5 → ZMod 2) = 32 := by simp [Fintype.card_pi]
+      rw [hcard32, Nat.cast_sub (hcard32 ▸ Finset.card_le_univ A), Nat.cast_ofNat]
+    have hsum2 := hsum_two (fun α => boolWalshSum f α ^ 2) 36 4
+      (fun α hα => (mem_filter.mp hα).2)
+      (fun α hα => (hsq_val α).resolve_right (by simpa [A] using hα))
+    have hsum4 : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 4) = 36352 := by
+      have h4 := hsum_two (fun α => boolWalshSum f α ^ 4) 1296 16
+        (fun α hα => by nlinarith only [(mem_filter.mp hα).2])
+        (fun α hα => by nlinarith only [(hsq_val α).resolve_right (by simpa [A] using hα)])
+      linarith only [h4, hparseval, hsum2]
+    let Δ (u : Fin 5 → ZMod 2) : ℤ := ∑ x : Fin 5 → ZMod 2, zmod2Sign (f x + f (x + u))
+    have hΔ0 : Δ 0 ^ 2 = 1024 := by
+      simp [Δ, CharTwo.add_self_eq_zero, zmod2Sign_zero, Fintype.card_pi]
+    have hΔ_ge16 : ∀ u : Fin 5 → ZMod 2, u ≠ 0 → (16 : ℤ) ≤ Δ u ^ 2 := fun u hu => by
+      have hpt : ∀ x : Fin 5 → ZMod 2,
+          zmod2Sign (f x + f (x + u)) = 1 - 2 * (if f x ≠ 0 then (1 : ℤ) else 0) -
+            2 * (if f (x + u) ≠ 0 then (1 : ℤ) else 0) +
+            4 * (if f x ≠ 0 ∧ f (x + u) ≠ 0 then (1 : ℤ) else 0) := fun x => by
+        rcases ZMod.eq_zero_or_one (f x) with h1 | h1 <;>
+          rcases ZMod.eq_zero_or_one (f (x + u)) with h2 | h2 <;>
+          simp [h1, h2, zmod2Sign, CharTwo.add_self_eq_zero]
+      have hwt1 : (∑ x : Fin 5 → ZMod 2, if f x ≠ 0 then (1 : ℤ) else 0) =
+          (boolHammingWeight f : ℤ) := by
+        rw [boolHammingWeight, Finset.card_filter, Nat.cast_sum]
+        exact sum_congr rfl fun _ _ => by split_ifs <;> rfl
+      have hwt2 : (∑ x : Fin 5 → ZMod 2, if f (x + u) ≠ 0 then (1 : ℤ) else 0) =
+          (boolHammingWeight f : ℤ) :=
+        (Equiv.sum_comp (Equiv.addRight u) (fun x => if f x ≠ 0 then (1 : ℤ) else 0)).trans hwt1
+      have hΔ_eq : Δ u = 32 - 4 * (boolHammingWeight f : ℤ) +
+          4 * ((univ.filter fun x : Fin 5 → ZMod 2 => f x ≠ 0 ∧ f (x + u) ≠ 0).card : ℤ) := by
+        dsimp only [Δ]
+        simp_rw [hpt, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
+          hwt1, hwt2, Finset.sum_boole]
+        have hcard : (∑ _x : Fin 5 → ZMod 2, (1 : ℤ)) = 32 := by simp [Fintype.card_pi]
+        rw [hcard]
+        ring
+      have hpair_even :
+          Even (univ.filter fun x : Fin 5 → ZMod 2 => f x ≠ 0 ∧ f (x + u) ≠ 0).card :=
+        Finset.even_card_of_involution (fun x => x + u)
+          (fun x hx => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2.2, by
+            have hxx : x + u + u = x := funext fun i => CharTwo.add_cancel_right (x i) (u i)
+            exact hxx.symm ▸ (mem_filter.mp hx).2.1⟩)
+          (fun x _ => funext fun i => CharTwo.add_cancel_right (x i) (u i))
+          fun x _ hEq => hu (add_left_cancel (hEq.trans (add_zero x).symm))
+      obtain ⟨r, hr⟩ := hpair_even
+      have hfactor : Δ u = 4 * (8 - (2 * (m : ℤ) + 1) + 2 * (r : ℤ)) := by
+        rw [hΔ_eq, hm, hr]
+        push_cast
+        ring
+      have hne0 : (8 - (2 * (m : ℤ) + 1) + 2 * (r : ℤ)) ≠ 0 := by omega
+      have hs_sq : 1 ≤ (8 - (2 * (m : ℤ) + 1) + 2 * (r : ℤ)) ^ 2 := sq_pos_of_ne_zero hne0
+      rw [hfactor, mul_pow]
+      linarith only [hs_sq]
+    have hsum_Δ : (1520 : ℤ) ≤ ∑ u : Fin 5 → ZMod 2, Δ u ^ 2 := by
+      rw [← Finset.add_sum_erase univ (fun u => Δ u ^ 2) (mem_univ 0), hΔ0]
+      have h496 : (496 : ℤ) = ∑ _u ∈ univ.erase (0 : Fin 5 → ZMod 2), (16 : ℤ) := by
+        rw [Finset.sum_const, Finset.card_erase_of_mem (mem_univ 0), Finset.card_univ,
+          Fintype.card_pi]
+        simp [Fintype.card_fin]
+      have hrest : (496 : ℤ) ≤ ∑ u ∈ univ.erase (0 : Fin 5 → ZMod 2), Δ u ^ 2 :=
+        h496.trans_le (Finset.sum_le_sum fun u hu => hΔ_ge16 u (Finset.mem_erase.mp hu).1)
+      linarith only [hrest]
+    have htits := titsworth_fourth_moment f
+    change (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 4) = (2 : ℤ) ^ 5 * ∑ u, Δ u ^ 2 at htits
+    linarith only [hsum4, htits, hsum_Δ]
+
 /-- **Exact odd covering radii for `n = 1, 3, 5` (including Berlekamp–Welch 1972 at `n = 5`).** -/
 theorem rm1CoveringRadius_one_three_five :
-    rm1CoveringRadius 1 = 0 ∧ rm1CoveringRadius 3 = 2 ∧ rm1CoveringRadius 5 = 12 := by
-  -- Case `n = 1`: every `1`-bit Boolean function is affine.
-  have hr1 : rm1CoveringRadius 1 = 0 := by
-    apply Nat.eq_zero_of_le_zero
-    unfold rm1CoveringRadius
-    rw [Finset.sup_le_iff]
-    intro f _
-    let α : Fin 1 → ZMod 2 := fun _ => f (fun _ => 1) + f 0
-    let c : ZMod 2 := f 0
-    have hle : rm1Dist f ≤ (univ.filter fun x : Fin 1 → ZMod 2 =>
-        f x ≠ dotProduct x α + c).card :=
-      Finset.inf'_le (f := fun p : (Fin 1 → ZMod 2) × ZMod 2 =>
-        (univ.filter fun x : Fin 1 → ZMod 2 => f x ≠ dotProduct x p.fst + p.snd).card)
-        (mem_univ (α, c))
-    have hemp : (univ.filter fun x : Fin 1 → ZMod 2 => f x ≠ dotProduct x α + c) = ∅ := by
-      rw [Finset.filter_eq_empty_iff]
-      intro x _
-      rw [not_not]
-      rcases zmod2_eq_zero_or_one (x 0) with hx0 | hx1
-      · have hx : x = 0 := funext (Fin.forall_fin_one.mpr hx0)
-        subst hx
-        simp [c]
-      · have hx : x = fun _ => 1 := funext (Fin.forall_fin_one.mpr hx1)
-        subst hx
-        simp [dotProduct, α, c, zmod2_add_cancel_right]
-    rw [hemp, Finset.card_empty] at hle
-    exact hle
-  -- Extract the odd Parseval upper bound for `n = 3` (`≤ 2`) and `n = 5` (`≤ 13`).
-  have hodd_le : ∀ (k m : ℕ), 1 ≤ k → m < 2 ^ (2 * k) →
-      (2 ^ (2 * k) - (m + 1)) ^ 2 < 2 ^ (2 * k - 1) + 1 →
-      rm1CoveringRadius (2 * k + 1) ≤ m := fun k m hk hm hsq_lt => by
-    obtain ⟨_, hp, _⟩ := rm1CoveringRadius_odd_pincer hk
-    have hle_half : rm1CoveringRadius (2 * k + 1) ≤ 2 ^ (2 * k) := by
-      unfold rm1CoveringRadius
-      rw [Finset.sup_le_iff]
-      intro f _
-      have hrel := two_mul_rm1Dist_add_sup_walsh f
-      have h2 := two_pow_eq_two_mul_pred (show 1 ≤ 2 * k + 1 by omega)
-      omega
-    by_contra hgt
-    have hsub : 2 ^ (2 * k) - rm1CoveringRadius (2 * k + 1) ≤ 2 ^ (2 * k) - (m + 1) := by omega
-    have hsq := Nat.pow_le_pow_left hsub 2
-    omega
-  have hr3 : rm1CoveringRadius 3 = 2 := by
-    have hlo : 2 ≤ rm1CoveringRadius 3 := by
-      simpa only [show 2 * 1 + 1 = 3 by omega, show 2 ^ (2 * 1) - 2 ^ 1 = 2 by decide] using
-        (rm1CoveringRadius_odd_pincer (k := 1) (le_refl 1)).1
-    have hhi : rm1CoveringRadius 3 ≤ 2 := by
-      simpa only [show 2 * 1 + 1 = 3 by omega] using
-        hodd_le 1 2 (le_refl 1) (by decide) (by decide)
-    omega
-  -- Case `n = 5` (Berlekamp–Welch 1972): rule out `rm1CoveringRadius 5 = 13`.
-  have hr5 : rm1CoveringRadius 5 = 12 := by
-    have hlo : 12 ≤ rm1CoveringRadius 5 := by
-      simpa only [show 2 * 2 + 1 = 5 by omega, show 2 ^ (2 * 2) - 2 ^ 2 = 12 by decide] using
-        (rm1CoveringRadius_odd_pincer (k := 2) (by omega)).1
-    have hle13 : rm1CoveringRadius 5 ≤ 13 := by
-      simpa only [show 2 * 2 + 1 = 5 by omega] using
-        hodd_le 2 13 (by omega) (by decide) (by decide)
-    by_contra hne
-    have hr13 : rm1CoveringRadius 5 = 13 := by omega
-    obtain ⟨f, _, hf_eq⟩ := Finset.exists_mem_eq_sup
-      (univ : Finset ((Fin 5 → ZMod 2) → ZMod 2)) univ_nonempty (@rm1Dist 5)
-    have hdist13 : rm1Dist f = 13 := hf_eq.symm.trans hr13
-    have hw_le6 : ∀ α : Fin 5 → ZMod 2, (boolWalshSum f α).natAbs ≤ 6 := fun α => by
-      have hrel := two_mul_rm1Dist_add_sup_walsh f
-      have hle := Finset.le_sup (f := fun β : Fin 5 → ZMod 2 => (boolWalshSum f β).natAbs)
-        (mem_univ α)
-      omega
-    -- All Walsh values of `f` are congruent to `W_f(0)` modulo `4`.
-    have hw_mod4 : ∀ α : Fin 5 → ZMod 2,
-        (4 : ℤ) ∣ boolWalshSum f α - boolWalshSum f 0 := fun α => by
-      have hpt : ∀ x : Fin 5 → ZMod 2,
-          zmod2Sign (f x + dotProduct x α) - zmod2Sign (f x) - zmod2Sign (dotProduct x α) + 1 =
-            4 * if f x ≠ 0 ∧ dotProduct x α ≠ 0 then (1 : ℤ) else 0 := fun x => by
-        rcases zmod2_eq_zero_or_one (f x) with h1 | h1 <;>
-          rcases zmod2_eq_zero_or_one (dotProduct x α) with h2 | h2 <;>
-          simp [h1, h2, zmod2Sign, zmod2_add_self]
-      have hsum_pt := Finset.sum_congr rfl (fun x (_ : x ∈ univ) => hpt x)
-      simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum] at hsum_pt
-      have hcard32 : (∑ _x : Fin 5 → ZMod 2, (1 : ℤ)) = 32 := by
-        simp [Fintype.card_pi, Fintype.card_fin]
-      have hdot_sum : (∑ x : Fin 5 → ZMod 2, zmod2Sign (dotProduct x α)) =
-          if α = 0 then (32 : ℤ) else 0 := by
-        simpa using sum_zmod2Sign_dotProduct α
-      have hf0 : (∑ x : Fin 5 → ZMod 2, zmod2Sign (f x)) = boolWalshSum f 0 := by
-        rw [boolWalshSum_eq_sum_sign]
-        exact sum_congr rfl fun _ _ => by simp
-      rw [← boolWalshSum_eq_sum_sign, hf0, hdot_sum, hcard32] at hsum_pt
-      have h4_dot : (4 : ℤ) ∣ (if α = 0 then (32 : ℤ) else 0) - 32 := by
-        by_cases hα : α = 0 <;> simp [hα]
-      have hdiff : boolWalshSum f α - boolWalshSum f 0 =
-          4 * (∑ x : Fin 5 → ZMod 2, if f x ≠ 0 ∧ dotProduct x α ≠ 0 then (1 : ℤ) else 0) +
-          ((if α = 0 then (32 : ℤ) else 0) - 32) := by linarith only [hsum_pt]
-      rw [hdiff]
-      exact dvd_add (dvd_mul_right 4 _) h4_dot
-    have hparseval : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2) = 1024 := by
-      simpa using sum_boolWalshSum_sq f
-    by_cases hev : Even (boolHammingWeight f)
-    · -- Even weight forces `4 ∣ W_f(α)` so `W_f(α)² ≤ 16`, contradicting `∑ W_f(α)² = 1024`.
-      obtain ⟨m, hm⟩ := hev
-      have h4w0 : (4 : ℤ) ∣ boolWalshSum f 0 := by
-        rw [boolWalshSum_zero_eq, hm]
-        exact ⟨8 - (m : ℤ), by omega⟩
-      have hsq_le16 : ∀ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2 ≤ 16 := fun α => by
-        have h4α : (4 : ℤ) ∣ boolWalshSum f α := by
-          simpa using dvd_add (hw_mod4 α) h4w0
-        obtain ⟨q, hq⟩ := h4α
-        have hle6z : |boolWalshSum f α| ≤ 6 := by
-          rw [← Int.natCast_natAbs]
-          exact_mod_cast hw_le6 α
-        rw [hq] at hle6z ⊢
-        have hq_le : |q| ≤ 1 := by
-          have h4q : 4 * |q| ≤ 6 := by simpa [abs_mul] using hle6z
-          omega
-        have hq_sq : q ^ 2 ≤ 1 := by
-          rw [← sq_abs]
-          nlinarith only [hq_le, abs_nonneg q]
-        rw [mul_pow]
-        linarith only [hq_sq]
-      have hsum_le : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2) ≤
-          ∑ _α : Fin 5 → ZMod 2, (16 : ℤ) := Finset.sum_le_sum fun α _ => hsq_le16 α
-      have h512 : (∑ _α : Fin 5 → ZMod 2, (16 : ℤ)) = 512 := by
-        simp [Fintype.card_pi, Fintype.card_fin]
-      linarith only [hparseval, hsum_le, h512]
-    · -- Odd weight forces `W_f(α)² ∈ {4, 36}`, pinning `∑ W_f(α)⁴ = 36,352 < 48,640`.
-      have hodd : Odd (boolHammingWeight f) := Nat.not_even_iff_odd.mp hev
-      obtain ⟨m, hm⟩ := hodd
-      have hsq_val : ∀ α : Fin 5 → ZMod 2,
-          boolWalshSum f α ^ 2 = 4 ∨ boolWalshSum f α ^ 2 = 36 := fun α => by
-        have hmod : (4 : ℤ) ∣ boolWalshSum f α - 2 := by
-          have h0 : (4 : ℤ) ∣ boolWalshSum f 0 - 2 := by
-            rw [boolWalshSum_zero_eq, hm]
-            exact ⟨7 - (m : ℤ), by omega⟩
-          simpa [sub_eq_add_neg, add_assoc] using dvd_add (hw_mod4 α) h0
-        obtain ⟨q, hq⟩ := hmod
-        have hval : boolWalshSum f α = 4 * q + 2 := by linarith only [hq]
-        have hle6z : |boolWalshSum f α| ≤ 6 := by
-          rw [← Int.natCast_natAbs]
-          exact_mod_cast hw_le6 α
-        rw [hval] at hle6z ⊢
-        have hq_range : q = -2 ∨ q = -1 ∨ q = 0 ∨ q = 1 := by
-          rcases abs_cases (4 * q + 2) with ⟨_, _⟩ | ⟨_, _⟩ <;> omega
-        rcases hq_range with rfl | rfl | rfl | rfl <;> norm_num
-      let A := univ.filter fun α : Fin 5 → ZMod 2 => boolWalshSum f α ^ 2 = 36
-      have hsum_two : ∀ (g : (Fin 5 → ZMod 2) → ℤ) (a b : ℤ),
-          (∀ α ∈ A, g α = a) → (∀ α ∈ Aᶜ, g α = b) →
-          (∑ α : Fin 5 → ZMod 2, g α) = a * (A.card : ℤ) + b * (32 - (A.card : ℤ)) := by
-        intro g a b ha hb
-        rw [← Finset.sum_add_sum_compl A g, Finset.sum_congr rfl ha, Finset.sum_congr rfl hb,
-          Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_comm _ a,
-          mul_comm _ b, Finset.card_compl]
-        have hcard32 : Fintype.card (Fin 5 → ZMod 2) = 32 := by simp [Fintype.card_pi]
-        have hAle : A.card ≤ 32 := hcard32 ▸ Finset.card_le_univ A
-        rw [hcard32, Nat.cast_sub hAle, Nat.cast_ofNat]
-      have hsum2 : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 2) =
-          36 * (A.card : ℤ) + 4 * (32 - (A.card : ℤ)) :=
-        hsum_two _ 36 4 (fun α hα => (mem_filter.mp hα).2)
-          (fun α hα => (hsq_val α).resolve_right (by simpa [A] using hα))
-      have hA28 : (A.card : ℤ) = 28 := by linarith only [hparseval, hsum2]
-      have hsum4 : (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 4) = 36352 := by
-        have h4 := hsum_two (fun α => boolWalshSum f α ^ 4) 1296 16
-          (fun α hα => by nlinarith only [(mem_filter.mp hα).2])
-          (fun α hα => by nlinarith only [(hsq_val α).resolve_right (by simpa [A] using hα)])
-        rw [h4, hA28]
-        norm_num
-      -- Apply Titsworth's fourth-moment identity: every nonzero `u` satisfies `Δ u ^ 2 ≥ 16`.
-      have htits := titsworth_fourth_moment f
-      let Δ (u : Fin 5 → ZMod 2) : ℤ := ∑ x : Fin 5 → ZMod 2, zmod2Sign (f x + f (x + u))
-      have hΔ0 : Δ 0 ^ 2 = 1024 := by
-        have h0 : Δ 0 = 32 := by simp [Δ, zmod2_add_self, zmod2Sign_zero, Fintype.card_pi]
-        rw [h0]
-        norm_num
-      have hΔ_nz : ∀ u : Fin 5 → ZMod 2, u ≠ 0 → 16 ≤ Δ u ^ 2 := fun u hu => by
-        have hpt : ∀ x : Fin 5 → ZMod 2,
-            zmod2Sign (f x + f (x + u)) =
-              1 - 2 * (if f x ≠ 0 then (1 : ℤ) else 0) -
-                2 * (if f (x + u) ≠ 0 then (1 : ℤ) else 0) +
-                4 * (if f x ≠ 0 ∧ f (x + u) ≠ 0 then (1 : ℤ) else 0) := fun x => by
-          rcases zmod2_eq_zero_or_one (f x) with h1 | h1 <;>
-            rcases zmod2_eq_zero_or_one (f (x + u)) with h2 | h2 <;>
-            simp [h1, h2, zmod2Sign, zmod2_add_self]
-        have hΔ_eq : Δ u = 32 - 4 * (boolHammingWeight f : ℤ) +
-            4 * ((univ.filter fun x : Fin 5 → ZMod 2 => f x ≠ 0 ∧ f (x + u) ≠ 0).card : ℤ) := by
-          dsimp only [Δ]
-          simp_rw [hpt, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-          have hcard32 : (∑ _x : Fin 5 → ZMod 2, (1 : ℤ)) = 32 := by
-            simp [Fintype.card_pi, Fintype.card_fin]
-          have hwt1 : (∑ x : Fin 5 → ZMod 2, if f x ≠ 0 then (1 : ℤ) else 0) =
-              (boolHammingWeight f : ℤ) := by
-            rw [boolHammingWeight, Finset.card_filter, Nat.cast_sum]
-            exact sum_congr rfl fun _ _ => by split_ifs <;> rfl
-          have hwt2 : (∑ x : Fin 5 → ZMod 2, if f (x + u) ≠ 0 then (1 : ℤ) else 0) =
-              (boolHammingWeight f : ℤ) :=
-            (Equiv.sum_comp (Equiv.addRight u)
-              (fun x => if f x ≠ 0 then (1 : ℤ) else 0)).trans hwt1
-          have hboth : (∑ x : Fin 5 → ZMod 2, if f x ≠ 0 ∧ f (x + u) ≠ 0 then (1 : ℤ) else 0) =
-              ((univ.filter fun x : Fin 5 → ZMod 2 => f x ≠ 0 ∧ f (x + u) ≠ 0).card : ℤ) := by
-            simp [Finset.sum_boole]
-          rw [hcard32, hwt1, hwt2, hboth]
-          ring
-        have hpair_even :
-            Even (univ.filter fun x : Fin 5 → ZMod 2 => f x ≠ 0 ∧ f (x + u) ≠ 0).card := by
-          refine Finset.even_card_of_involution (fun x => x + u) ?_ ?_ ?_
-          · intro x hx
-            rcases (mem_filter.mp hx).2 with ⟨h1, h2⟩
-            have hxx : x + u + u = x := funext fun i => zmod2_add_cancel_right (x i) (u i)
-            exact mem_filter.mpr ⟨mem_univ _, h2, hxx.symm ▸ h1⟩
-          · intro x _
-            exact funext fun i => zmod2_add_cancel_right (x i) (u i)
-          · intro x _ hEq
-            apply hu
-            ext i
-            simpa [zmod2_add_cancel_left, zmod2_add_self] using congrArg (x i + ·) (congrFun hEq i)
-        obtain ⟨r, hr⟩ := hpair_even
-        rw [hm, hr] at hΔ_eq
-        have hfactor : Δ u = 4 * (8 - (2 * (m : ℤ) + 1) + 2 * (r : ℤ)) := by omega
-        have hs_ne : 8 - (2 * (m : ℤ) + 1) + 2 * (r : ℤ) ≠ 0 := by omega
-        have hs_sq : 1 ≤ (8 - (2 * (m : ℤ) + 1) + 2 * (r : ℤ)) ^ 2 := sq_pos_of_ne_zero hs_ne
-        rw [hfactor, mul_pow]
-        linarith only [hs_sq]
-      have hsum_Δ : (1520 : ℤ) ≤ ∑ u : Fin 5 → ZMod 2, Δ u ^ 2 := by
-        have hsplit : (∑ u : Fin 5 → ZMod 2, Δ u ^ 2) =
-            Δ 0 ^ 2 + ∑ u ∈ univ.erase (0 : Fin 5 → ZMod 2), Δ u ^ 2 :=
-          (Finset.add_sum_erase univ (fun u => Δ u ^ 2) (mem_univ 0)).symm
-        rw [hsplit, hΔ0]
-        have hrest : (496 : ℤ) ≤ ∑ u ∈ univ.erase (0 : Fin 5 → ZMod 2), Δ u ^ 2 := by
-          calc (496 : ℤ) = ∑ _u ∈ univ.erase (0 : Fin 5 → ZMod 2), (16 : ℤ) := by
-                rw [Finset.sum_const, Finset.card_erase_of_mem (mem_univ 0), Finset.card_univ,
-                  Fintype.card_pi]
-                simp [Fintype.card_fin]
-            _ ≤ ∑ u ∈ univ.erase (0 : Fin 5 → ZMod 2), Δ u ^ 2 :=
-                Finset.sum_le_sum fun u hu => hΔ_nz u (Finset.mem_erase.mp hu).1
-        linarith only [hrest]
-      have hge48640 : (48640 : ℤ) ≤ ∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 4 := by
-        rw [htits]
-        change (48640 : ℤ) ≤ (2 : ℤ) ^ 5 * ∑ u : Fin 5 → ZMod 2, Δ u ^ 2
-        linarith only [hsum_Δ]
-      linarith only [hsum4, hge48640]
-  exact ⟨hr1, hr3, hr5⟩
+    rm1CoveringRadius 1 = 0 ∧ rm1CoveringRadius 3 = 2 ∧ rm1CoveringRadius 5 = 12 :=
+  ⟨rm1CoveringRadius_one, rm1CoveringRadius_three, rm1CoveringRadius_five⟩
 
 end
 

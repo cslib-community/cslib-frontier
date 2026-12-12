@@ -39,6 +39,8 @@ generating-function bound, motivated by the geometric thresholds in Appendix A.3
 * `Cslib.sum_choose_le_exp_mul_pow`: a real-parameter generating-function bound.
 * `Cslib.sum_choose_le_exp_one_mul_div_pow`: the bound with parameter `q / e`.
 * `Nat.choose_le_exp_mul_div_pow`: its single-binomial-coefficient consequence, for all `n, k`.
+* `Nat.choose_div_choose_le_pow`: real-division containment bound
+  `C(M, j) / C(q, j) ≤ (M / q) ^ j` for `M ≤ q`, `0 < q`, `j ≤ q`.
 * `Cslib.sum_choose_le_two_rpow_div`: the geometric tail under an exact integer budget test.
 * `Cslib.sum_choose_le_two_pow_div_add_one`: its natural-number rounded form.
 * `Cslib.le_mul_logb_of_two_pow_le_sum_choose_sq`: the logarithmic consequence.
@@ -159,6 +161,18 @@ theorem choose_le_three_mul_div_pow (n k : ℕ) :
     (div_le_div_of_nonneg_right
       (mul_le_mul_of_nonneg_right Real.exp_one_lt_three.le (Nat.cast_nonneg n))
       (Nat.cast_nonneg k)) k
+
+/-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
+`C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. Derived from `Nat.choose_mul_pow_le`. -/
+theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) (j : ℕ) (hj : j ≤ q) :
+    (M.choose j : ℝ) / (q.choose j : ℝ) ≤ ((M : ℝ) / (q : ℝ)) ^ j := by
+  have hnat : M.choose j * q ^ j ≤ q.choose j * M ^ j := Nat.choose_mul_pow_le hMq j
+  have hreal : (M.choose j : ℝ) * (q : ℝ) ^ j ≤ (q.choose j : ℝ) * (M : ℝ) ^ j := by
+    exact_mod_cast hnat
+  have hqj : (0 : ℝ) < (q.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hj)
+  have hqp : (0 : ℝ) < (q : ℝ) ^ j := pow_pos (Nat.cast_pos.mpr hq) j
+  rw [div_pow, div_le_div_iff₀ hqj hqp]
+  linarith
 
 end Nat
 

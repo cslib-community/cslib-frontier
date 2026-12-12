@@ -32,17 +32,27 @@ and `CslibFrontier.Crypto.Protocols.Plookup.SubgroupIOP`:
    `toOuterMeasure_plookupAgg_dvd_le` (`3 / 13 < 1`) and `toOuterMeasure_plookupQuot_eval_eq_le`
    (`7 / 13 < 1`) on non-zero interpolated witness/table polynomials with `zPoly = C 2`,
    `qPoly = X`, and nonzero challenges `β = 1`, `γ = 2`.
+5. Non-trivial composed soundness over `ZMod 37` (`d = 1`, `ω = 10`, degree bound `D = 2`):
+   exercises `plookupIOP_sound_le` (`18 / 37 < 1`) on the interpolated bad witness `(2, 1)` against
+   the table `(1, 3, 5)` with strategies `zStrat = C 2` and `qStrat = X`.
 -/
 
 set_option linter.privateModule false
 
 open Polynomial Finset Cslib Cslib.Probability Cslib.Crypto.Protocols.Plookup
+open Cslib.Crypto.Protocols.PolynomialIOP (GrandProdChallenges)
 open scoped BigOperators ENNReal
 
 private instance : Fact (Nat.Prime 13) := ⟨by decide⟩
 
 private theorem isPrimitiveRoot_three_zmod13 : IsPrimitiveRoot (3 : ZMod 13) 3 :=
   IsPrimitiveRoot.mk_of_lt (3 : ZMod 13) (by decide) (by decide) fun l hl1 hl2 => by
+    interval_cases l <;> decide
+
+private instance : Fact (Nat.Prime 37) := ⟨by decide⟩
+
+private theorem isPrimitiveRoot_ten_zmod37 : IsPrimitiveRoot (10 : ZMod 37) 3 :=
+  IsPrimitiveRoot.mk_of_lt (10 : ZMod 37) (by decide) (by decide) fun l hl1 hl2 => by
     interval_cases l <;> decide
 
 private theorem lt_one_div13 {k : ℕ} (hk : k < 13) : ((k : ℝ≥0∞) / 13 < 1) := by
@@ -223,11 +233,48 @@ example :
         (plookupAggPoly 1 (3 : ZMod 13) 1 2 0 fPoly tPoly h₁Poly h₂Poly zPoly).eval ζ =
           qPoly.eval ζ * (ζ ^ 3 - 1)} ≤ (7 : ℝ≥0∞) / 13 := by
     simpa only [ZMod.card, Nat.reduceMul, Nat.reduceAdd, Nat.cast_ofNat] using
-      toOuterMeasure_plookupQuot_eval_eq_le (qPoly := qPoly) hndvd
+      toOuterMeasure_plookupQuot_eval_eq_le (D := 2) (qPoly := qPoly) hndvd le_rfl
         (natDegree_plookupInterp_le _) (natDegree_plookupInterp_le _)
         (natDegree_plookupInterp_le _) (natDegree_plookupInterp_le _)
         (by simp [zPoly]) (by simp [qPoly])
   exact ⟨⟨hagg, lt_one_div13 (by decide)⟩, ⟨hquot, lt_one_div13 (by decide)⟩⟩
+
+/-- Non-trivial composed soundness witness over `ZMod 37` (`d = 1`, `ω = 10`, degree bound
+`D = 2`): for the interpolated bad witness `fBad = (2, 1)` against the table `t = (1, 3, 5)`
+(`2 ∉ Set.range t`), merged vector `s = (1, 1, 3, 3, 5)` and strategies `zStrat = C 2`,
+`qStrat = X`, `plookupIOP_sound_le` bounds the acceptance probability by `18 / 37 < 1`. -/
+example :
+    let t : Fin 3 → ZMod 37 := ![1, 3, 5]
+    let fBad : Fin 2 → ZMod 37 := ![2, 1]
+    let s : Fin 5 → ZMod 37 := ![1, 1, 3, 3, 5]
+    let fPoly := plookupInterp 1 (10 : ZMod 37) (Fin.snoc fBad 0)
+    let tPoly := plookupInterp 1 (10 : ZMod 37) t
+    let h₁Poly := plookupInterp 1 (10 : ZMod 37) (plookupSplitH₁ s)
+    let h₂Poly := plookupInterp 1 (10 : ZMod 37) (plookupSplitH₂ s)
+    (PMF.uniformOfFintype (GrandProdChallenges (ZMod 37))).toOuterMeasure
+        {ch | (plookupAggPoly 1 (10 : ZMod 37) ch.β ch.γ ch.α fPoly tPoly h₁Poly h₂Poly
+            (C 2)).eval ch.ζ = (X : (ZMod 37)[X]).eval ch.ζ * (ch.ζ ^ 3 - 1)} ≤
+      (18 : ℝ≥0∞) / 37 ∧ (18 : ℝ≥0∞) / 37 < 1 := by
+  intro t fBad s fPoly tPoly h₁Poly h₂Poly
+  have hω := isPrimitiveRoot_ten_zmod37
+  have hbad : ∃ i : Fin 2, fPoly.eval ((10 : ZMod 37) ^ i.val) ∉
+      Set.range fun k : Fin 3 => tPoly.eval ((10 : ZMod 37) ^ k.val) := by
+    refine ⟨0, ?_⟩
+    rintro ⟨k, hk⟩
+    have hf0 : fPoly.eval ((10 : ZMod 37) ^ (0 : Fin 2).val) = 2 :=
+      eval_plookupInterp hω (Fin.snoc fBad 0) 0
+    rw [hf0] at hk
+    change tPoly.eval ((10 : ZMod 37) ^ k.val) = 2 at hk
+    rw [eval_plookupInterp hω t k] at hk
+    fin_cases k <;> exact absurd hk (by decide)
+  have hsound := plookupIOP_sound_le (D := 2) (fPoly := fPoly) (tPoly := tPoly)
+    (h₁Poly := h₁Poly) (h₂Poly := h₂Poly) hω le_rfl
+    (natDegree_plookupInterp_le _) (natDegree_plookupInterp_le _)
+    (natDegree_plookupInterp_le _) (natDegree_plookupInterp_le _)
+    (fun _ _ => C 2) (fun _ _ => by simp) (fun _ _ _ => X) (fun _ _ _ => by simp) hbad
+  refine ⟨by simpa only [ZMod.card, Nat.reduceMul, Nat.reduceAdd, Nat.cast_ofNat] using hsound, ?_⟩
+  rw [ENNReal.div_lt_iff (Or.inl (by simp)) (Or.inl (by simp)), one_mul]
+  norm_num
 
 /-- Exercises `PMF.toOuterMeasure_uniformOfFintype_dvd_sum_pow_le` at a non-monic divisor
 `g = C 2 * X` and at `g = 0` over `ZMod 13` (showing no `g.Monic` assumption is needed). -/

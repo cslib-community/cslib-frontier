@@ -60,7 +60,13 @@ register_result "sat-corp-self-reduction-collapse" where
   topic := "randomized complexity"
   sources := [
     { paper := Ko1982, theorem := unverified, locator := unverified },
-    { paper := AroraBarak09, theorem := unverified, locator := unverified }
+    { paper := AroraBarak07,
+      theorem := "Section 2.5 Theorem 2.19 (SAT downward self-reducibility), Section 7.3 \
+        Definitions 7.6–7.7 & Theorem 7.8 (RP, coRP, ZPP = RP ∩ coRP), and Section 7.4 \
+        Theorem 7.12 (RP error reduction; ingredients only, does not state SAT ∈ coRP ⇒ NP = ZPP)",
+      locator := "Web draft 2007-01-08 book.pdf (SHA-256 da088178), §2.5 printed p. 55–56 (PDF \
+        pp. 71–72), §7.3 printed pp. 120–121 (PDF pp. 136–137), and §7.4 printed p. 122 (PDF \
+        p. 138)" }
   ]
   theorems := [
     Cslib.Complexity.SAT_mem_ZPPWithPromiseOracle_of_mem_coRPWithPromiseOracle,
@@ -74,7 +80,10 @@ register_result "sat-corp-self-reduction-collapse" where
   scope := "Uniform zero-error downward self-reduction of SAT under a one-sided promise oracle \
     (SAT_mem_ZPPWithPromiseOracle_of_mem_coRPWithPromiseOracle) and its unrelativized collapse \
     consequences: SAT ∈ coRP encCNF (or a randomized one-sided reduction from SAT to a \
-    PromiseCoRP problem) yields NP enc = ZPP enc and coNP enc = ZPP enc for every encoding enc."
+    PromiseCoRP problem) yields NP enc = ZPP enc and coNP enc = ZPP enc for every encoding enc \
+    (textbook print reference: AroraBarak09). Kept at .recorded because AroraBarak07 (book.pdf) \
+    only supplies the SAT downward self-reducibility and RP/coRP/ZPP ingredients without \
+    stating SAT ∈ coRP ⇒ NP = ZPP, while paywalled Ko1982 (IPL 14(1):39–43) was not inspected."
 
 register_result "cai-s2p-subset-zpp-np" where
   title := "Cai's theorem: S₂P is contained in ZPP^NP"
