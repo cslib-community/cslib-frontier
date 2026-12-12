@@ -607,6 +607,14 @@ private theorem lhsInnerExtractGame_eq_bind_aBase_update (P : DecodablePairingGr
   conv_lhs => rw [← hupd]
   pmf_swap
 
+private theorem sum_mul_update_eq {q d : ℕ} (w aBase : Fin d → ZMod q)
+    (i₀ : Fin d) (z : ZMod q) :
+    (∑ i : Fin d, w i * Function.update aBase i₀ z i) =
+      w i₀ * z + ∑ i ∈ Finset.univ.erase i₀, w i * aBase i := by
+  rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i₀), Function.update_self]
+  exact congrArg _ (Finset.sum_congr rfl fun i hi => by
+    rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)])
+
 private theorem lhsInnerExtractGame_type2_ge_half (P : DecodablePairingGroupFamily)
     (tagDim : ℕ → ℕ) (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ) (hm : tagDim n = m)
     (α β : ZMod (P.G₀.order desc)) (ys : Fin d → ZMod (P.G₀.order desc))
@@ -640,14 +648,9 @@ private theorem lhsInnerExtractGame_type2_ge_half (P : DecodablePairingGroupFami
   supp_cases hctx [lhsExtractCtxPMF] with ⟨aBase, simHT, hsim, cs, rfl⟩
   let c0 : ZMod q := ∑ i ∈ Finset.univ.erase i₀, δ i * aBase i
   refine ⟨δ i₀, c0, hi₀, fun z hz => ?_⟩
-  have hA : (∑ i : Fin d, δ i * Function.update aBase i₀ z i) = δ i₀ * z + c0 := by
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i₀), Function.update_self]
-    congr 1
-    exact Finset.sum_congr rfl fun i hi => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
   rw [decide_eq_true_iff]
   exact lhsExtractType2_ok P tagDim n desc d m hm α β ys (Function.update aBase i₀ z) fg stR
-    hsim hc hinv yMiss cs p hp hpfid hforg (hA ▸ hz)
+    hsim hc hinv yMiss cs p hp hpfid hforg ((sum_mul_update_eq δ aBase i₀ z).symm ▸ hz)
 
 private theorem lhsInnerExtract_type1_data_linear (P : DecodablePairingGroupFamily)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ)
@@ -663,11 +666,7 @@ private theorem lhsInnerExtract_type1_data_linear (P : DecodablePairingGroupFami
         ∑ j : Fin m, tv.coeff j *
           (((lhsReindexedResolved P n desc d m α β ys aBase
             simHT fid cs yMiss).getD j.val ⟨0, 0, []⟩).coeffV : ZMod (P.G₀.order desc))) := by
-  have h1 : (∑ i : Fin d, tv.data i * Function.update aBase i₀ z i) =
-      tv.data i₀ * z + ∑ i ∈ Finset.univ.erase i₀, tv.data i * aBase i := by
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i₀), Function.update_self]
-    exact congrArg _ (Finset.sum_congr rfl fun i hi => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)])
+  have h1 := sum_mul_update_eq tv.data aBase i₀ z
   have h2 : (∑ j : Fin m, tv.coeff j *
         (((lhsReindexedResolved P n desc d m α β ys (Function.update aBase i₀ z)
           simHT fid cs yMiss).getD j.val ⟨0, 0, []⟩).coeffV : ZMod (P.G₀.order desc))) =
@@ -948,13 +947,6 @@ private theorem lhsInnerExtractGame_type1_ge_half (P : DecodablePairingGroupFami
     by_contra h
     push Not at h
     exact hnz (TaggedVec.ext (funext h.1) (funext h.2))
-  have hFH : ∀ e ∈ stR.hashTable, e.fid = fg.id → e.fromHash = true := fun e he hfid => by
-    cases hfrom : e.fromHash with
-    | true => rfl
-    | false =>
-      obtain ⟨p, hp, hpe⟩ := hinv.hashFromSigned e he hfrom
-      exact absurd (List.isEmpty_iff.mp hnone ▸
-        List.mem_filter.mpr ⟨hp, decide_eq_true (hpe.trans hfid)⟩) List.not_mem_nil
   rcases hcases with ⟨i₀, hi₀⟩ | ⟨j₀, hj₀⟩
   · exact lhsInnerExtractGame_type1_data_ge_half P tagDim n desc d m hm α β ys fg stR yMiss
       hc hinv hnone hforg i₀ hi₀
@@ -964,7 +956,7 @@ private theorem lhsInnerExtractGame_type1_ge_half (P : DecodablePairingGroupFami
         yMiss hc hinv hnone hforg j₀ hj₀ hluR
     | some eR =>
       exact lhsInnerExtractGame_type1_coeff_hit_ge_half P tagDim n desc d m hm α β ys fg stR
-        yMiss hc hinv hnone hFH hforg j₀ hj₀ eR hluR
+        yMiss hc hinv hnone (hinv.fromHash_of_not_signed hnone) hforg j₀ hj₀ eR hluR
 
 private theorem half_succProbability_bind_le {α : Type*} (μ : PMF α) (f : α → Bool)
     (G : α → Game) (h : ∀ x ∈ μ.support, f x = true → (1 / 2 : ℝ≥0) ≤ Game.succProbability (G x)) :
