@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.DijkstraScholten.Safety
+public import CslibFrontier.Computability.Distributed.DijkstraScholten.Invariants
+import CslibFrontier.Computability.Distributed.DijkstraScholten.Safety
 import Mathlib.Data.Finset.Max
 
 /-!

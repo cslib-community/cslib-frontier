@@ -204,15 +204,6 @@ private structure TASInv {P R : Type*} {V : Type u} (regOf : P → R) (v₀ : V)
       (∀ p r, (c.proc p).state = .readWinner r → r = regOf w) ∧
       (∀ p v, (c.proc p).decided = some v → v = inp w)
 
-private theorem forall_proc_update {P I S V : Type*} {ObjState : I → Type*} [DecidableEq P]
-    {mem' : ∀ i, ObjState i} {proc : P → ProcState S V} {q : P} {ps : ProcState S V}
-    (Q : P → ProcState S V → Prop)
-    (hq : Q q ps) (hne : ∀ p, p ≠ q → Q p (proc p)) (p : P) :
-    Q p (({ mem := mem', proc := Function.update proc q ps } : Config P ObjState S V).proc p) := by
-  rcases eq_or_ne p q with rfl | hpq
-  · simpa only [Function.update_self] using hq
-  · simpa only [Function.update_of_ne hpq] using hne p hpq
-
 private theorem TASInv.of_proc_step {P R : Type*} {V : Type u} [DecidableEq P]
     {regOf : P → R} {v₀ : V} {inp : P → V}
     {c₁ : Config P (fun i => (tasKind R v₀ i).State) (TASState R V) V}
@@ -235,9 +226,9 @@ private theorem TASInv.of_proc_step {P R : Type*} {V : Type u} [DecidableEq P]
         (∀ p, p ≠ q → ∀ v, (c₁.proc p).decided = some v → v = inp w)) :
     TASInv regOf v₀ inp { mem := mem', proc := Function.update c₁.proc q ps } where
   writeProp_eq :=
-    forall_proc_update (fun p (s : ProcState (TASState R V) V) =>
-        ∀ v, s.state = .writeProp v → v = inp p)
-      (fun v hv => absurd hv (hno_wp v)) (fun p _ => hinv.writeProp_eq p)
+    (Function.forall_update_iff c₁.proc (fun p (s : ProcState (TASState R V) V) =>
+        ∀ v, s.state = .writeProp v → v = inp p)).mpr
+      ⟨fun v hv => absurd hv (hno_wp v), fun p _ => hinv.writeProp_eq p⟩
   reg_eq p hno := by
     rcases eq_or_ne p q with rfl | hpq
     · exact hreg_q
@@ -245,23 +236,23 @@ private theorem TASInv.of_proc_step {P R : Type*} {V : Type u} [DecidableEq P]
       rw [hmem_ne p hpq]
       exact hinv.reg_eq p fun v hv => hno v (by simpa only [Function.update_of_ne hpq] using hv)
   done_not_active :=
-    forall_proc_update (fun _ (s : ProcState (TASState R V) V) =>
-        s.state = .done → s.decided ≠ none)
-      hdone_q (fun p _ => hinv.done_not_active p)
+    (Function.forall_update_iff c₁.proc (fun _ (s : ProcState (TASState R V) V) =>
+        s.state = .done → s.decided ≠ none)).mpr
+      ⟨hdone_q, fun p _ => hinv.done_not_active p⟩
   tas_false htf :=
     let ⟨htf₁, hps_f⟩ := htas_f htf
-    forall_proc_update (fun _ (s : ProcState (TASState R V) V) =>
-        (∀ r, s.state ≠ .readWinner r) ∧ s.state ≠ .done ∧ s.decided = none)
-      hps_f (fun p _ => hinv.tas_false htf₁ p)
+    (Function.forall_update_iff c₁.proc (fun _ (s : ProcState (TASState R V) V) =>
+        (∀ r, s.state ≠ .readWinner r) ∧ s.state ≠ .done ∧ s.decided = none)).mpr
+      ⟨hps_f, fun p _ => hinv.tas_false htf₁ p⟩
   tas_true htt :=
     let ⟨w, hw_st, hps_rw, hps_dec, horw, hodec⟩ := htas_t htt
-    ⟨w, by by_cases hwq : w = q
-           · subst hwq; simpa only [↓reduceIte, Function.update_self] using hw_st
+    ⟨w, by rcases eq_or_ne w q with rfl | hwq
+           · simpa only [↓reduceIte, Function.update_self] using hw_st
            · simpa only [hwq, ↓reduceIte, Function.update_of_ne hwq] using hw_st,
-      forall_proc_update (fun _ (s : ProcState (TASState R V) V) =>
-          ∀ r, s.state = .readWinner r → r = regOf w) hps_rw horw,
-      forall_proc_update (fun _ (s : ProcState (TASState R V) V) =>
-          ∀ v, s.decided = some v → v = inp w) hps_dec hodec⟩
+      (Function.forall_update_iff c₁.proc (fun _ (s : ProcState (TASState R V) V) =>
+          ∀ r, s.state = .readWinner r → r = regOf w)).mpr ⟨hps_rw, horw⟩,
+      (Function.forall_update_iff c₁.proc (fun _ (s : ProcState (TASState R V) V) =>
+          ∀ v, s.decided = some v → v = inp w)).mpr ⟨hps_dec, hodec⟩⟩
 
 private theorem tasInv_reachable {P R : Type*} {V : Type u}
     [DecidableEq P] [DecidableEq R]

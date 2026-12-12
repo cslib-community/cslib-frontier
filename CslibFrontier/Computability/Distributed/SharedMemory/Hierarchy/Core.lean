@@ -357,9 +357,10 @@ def fetchAndAddObj {G : Type*} [Add G] (init : G) : ObjSpec G G G where
 /-- `fetchAndAddObj` over any `AddCommSemigroup` (such as `ℕ`, `ℤ`, or `ZMod n`) is
 commuting-or-overwriting because increments commute on the object state. -/
 theorem isCommutingOrOverwriting_fetchAndAddObj {G : Type*} [AddCommSemigroup G] (init : G) :
-    IsCommutingOrOverwriting (fetchAndAddObj init) := by
-  intro d₁ d₂ s
-  exact Or.inl (by dsimp only [fetchAndAddObj]; rw [add_assoc, add_comm d₁ d₂, ← add_assoc])
+    IsCommutingOrOverwriting (fetchAndAddObj init) :=
+  fun d₁ d₂ s =>
+    Or.inl <| (add_assoc s d₁ d₂).trans <|
+      (congrArg (s + ·) (add_comm d₁ d₂)).trans (add_assoc s d₂ d₁).symm
 
 /-- **Herlihy's Level-2 impossibility ([Herlihy1991], §3.2, Theorem 4, p. 134):** when
 `3 ≤ Fintype.card P`, no wait-free deterministic shared-memory protocol over any indexed family of
