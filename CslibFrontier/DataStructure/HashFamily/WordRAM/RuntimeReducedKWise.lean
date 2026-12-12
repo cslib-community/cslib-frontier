@@ -43,8 +43,9 @@ Re-exports `RuntimeReducedKWise.ParamsInit` (`HashParams`, `mkHashParams`, `init
 * `evalHashGenProg_spec`, `realizesBounded_evalHashGen`: exact agreement with
   `Cslib.Probability.reducedPolyHash`, `O(k)` memory cost,
     and `RealizesBounded .exact` certificate.
-* `not_readsWidth_resampleHashCode`, `resampleHashCode_execRCodeDist`: width-independence and
-  `ExecRCodeDist` uniform seed-sampling specification on the Resizable Word RAM.
+* `not_readsWidth_resampleHashCode`, `isGrowFree_resampleHashCode`,
+  `resampleHashCode_execRCodeDist`: width-independence, `grow`-freedom, and `ExecRCodeDist` uniform
+  seed-sampling specification on the Resizable Word RAM.
 
 ## References
 
@@ -218,7 +219,7 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
       scratchBase + scratchWords ≤ hashBase)
     (hrep : ReducedKWise.Rep hashBase w w₀ b b' k θ s₀.mem) :
     let hp := mkHashParams w w₀ b b' k
-    let r := multiplyShiftReduced U w₀ (3 * b) θ.1 u
+    let r := multiplyShiftReduced U w₀ (3 * b) θ.top u
     let prog := evalHashGenProg (hp, hashBase, scratchBase, u.val)
     let s₁ := (Memory.spec 0).clientState s₀ (iterate zeroWordsStepProg scratchBase
       (rLimbs w₀ b b') 0)
@@ -238,7 +239,7 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
   intro hp r prog s₁ s₂
   have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
   have hu_lt_w0 : u.val < 2 ^ w₀ := lt_of_lt_of_le u.isLt hU
-  have hα_eq : s₀.mem hashBase = θ.1.val := hrep.2.1
+  have hα_eq : s₀.mem hashBase = θ.top.val := hrep.2.1
   have hhb_lt : hashBase < s₀.frontier :=
     lt_of_lt_of_le (Nat.lt_add_of_pos_right (Nat.add_pos_left (Nat.add_pos_left Nat.one_pos _) _))
       hfr_h
@@ -246,7 +247,7 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
       r.val := by
     change oddMulModWord w₀ (s₀.mem hashBase) u.val >>> (w₀ - min w₀ (3 * b)) = r.val
     rw [hα_eq, show w₀ - min w₀ (3 * b) = w₀ - 3 * b by omega]
-    exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.1 u
+    exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.top u
   have hft_rk := Memory.FramedTriple.of_readOnly (w := w) (s := s₀) (c := 1)
     (p := reduceKeyGenProg (hp, hashBase, u.val)) ⟨hhb_lt, trivial⟩ rfl hr_eq le_rfl
   obtain ⟨hsafe_z, hv_z, hcost_z, hfr_z, hz_mem, hout_z⟩ :=
@@ -267,17 +268,17 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
     (S := Set.Ico scratchBase (scratchBase + scratchWords)) hv_h hfr_h2 fun a ha =>
     by_contra fun h => ha (hout_h a (by simp only [Set.mem_Ico] at h; omega))).mono
     (hcost_h.trans (Nat.mul_le_mul_right k (show _ ≤ 15014 by nlinarith))) fun _ _ => id
-  let evalVal := (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.2 r).val
+  let evalVal := (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.bot r).val
   have heval_lt : evalVal < 2 ^ (rLimbs w₀ b b' * rChunk w₀ b b') := by
     rw [reducedLimbCount_mul_chunkBits]
-    exact (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.2 r).isLt
+    exact (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.bot r).isLt
   obtain ⟨hsafe_p, hft_p₀⟩ :=
     packOutLoop_spec (w₀ := w₀) (b := b) (k := k) hb' hc_lt
       (by rw [hfr_h2, hfr_z]; exact hfr_s) heval_lt hacc_h
   obtain ⟨res_p, _, _, _, hft_p, _, ht_p, hres_p⟩ := hft_p₀.exists_eq
   refine ⟨⟨U, w₀, b, b', k, θ, u, hw₀_pos, hw₀, hU, hb', hk_pos, hc_lt, rfl, rfl,
       hfr_h, hfit_h, hfr_s, hfit_s, hdisj, hrep⟩,
-    ⟨w₀, b, b', k, hw₀_pos, hw₀, hc_lt, rfl, hhb_lt, hα_eq ▸ θ.1.isLt, hu_lt_w0⟩,
+    ⟨w₀, b, b', k, hw₀_pos, hw₀, hc_lt, rfl, hhb_lt, hα_eq ▸ θ.top.isLt, hu_lt_w0⟩,
     hsafe_z, hsafe_h, hsafe_p, ?_⟩
   change Memory.FramedTriple w s₀
     (reduceKeyGenProg (hp, hashBase, u.val) >>= fun rVal =>
@@ -288,7 +289,7 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
   framed_triple
   refine ⟨by rw [ht_p, hfr_h2, hfr_z], ?_⟩
   rw [hres_p]
-  exact (val_trinomialPolyHash (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) b' θ.2 r).symm
+  exact (val_trinomialPolyHash (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) b' θ.bot r).symm
 
 /-- **Full specification of `evalHashGenProg`**. -/
 theorem evalHashGenProg_spec {w U w₀ b b' k hashBase scratchBase : ℕ}
@@ -337,10 +338,10 @@ theorem realizesBounded_evalHashGen :
         hdisj hrep
     have hr_eq : (Memory.spec 0).clientResult s
         (reduceKeyGenProg (mkHashParams w w₀ b b' k, hashBase, u.val)) =
-        (multiplyShiftReduced U w₀ (3 * b) θ.1 u).val := by
+        (multiplyShiftReduced U w₀ (3 * b) θ.top u).val := by
       change oddMulModWord w₀ (s.mem hashBase) u.val >>> (w₀ - min w₀ (3 * b)) = _
       rw [hrep.2.1, show w₀ - min w₀ (3 * b) = w₀ - 3 * b by omega]
-      exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.1 u)
+      exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.top u)
   all_goals try exact hrk_pre
   all_goals try fits
   all_goals first
@@ -485,6 +486,12 @@ theorem not_readsWidth_resampleHashCode {r : ℕ}
     ¬(resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal).ReadsWidth := by
   simp [resampleHashCode, randFillRLoop, randFillRBody, RCode.ReadsWidth, Op.ReadsWidth,
     Op.exactBin]
+
+/-- `resampleHashCode` performs no `RCode.grow` instructions. -/
+theorem isGrowFree_resampleHashCode {r : ℕ}
+    (rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r) :
+    (resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal).IsGrowFree := by
+  simp [resampleHashCode, randFillRLoop, randFillRBody, RCode.IsGrowFree]
 
 /-- **Compositional `ExecRCodeDist` specification of `resampleHashCode`**. -/
 theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}

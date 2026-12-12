@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
+public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 
 /-!
 # De's lower bound over a small universe
@@ -323,6 +324,41 @@ section LowerBound
 
 variable {ι X : Type*} [Fintype ι] [Fintype X]
 
+/-- Given `2 ^ L` datasets pairwise separated by excess at least `2 r`, McShane extensions of the
+coordinate signs `± r` yield a symmetric sensitivity-`1` query into `ℝ ^ k` (`L ≤ k`) whose `ℓ∞`
+balls of radius `r` around the `2 ^ L` answers are pairwise disjoint. -/
+private theorem exists_symmetric_query_disjoint_balls [DecidableEq X] {k L : ℕ} (hLk : L ≤ k)
+    (D : (Fin L → Bool) → ι → X) {r : ℝ} (hr : 0 ≤ r)
+    (hsep : ∀ w w', w ≠ w' → 2 * r ≤ countExcess (D w) (D w')) :
+    ∃ F : (ι → X) → Fin k → ℝ, (∀ (x : ι → X) (σ : Equiv.Perm ι), F (x ∘ σ) = F x) ∧
+      PointwiseSensitivity HammingAdjacent F 1 ∧
+      Pairwise fun w w' => Disjoint {a : Fin k → ℝ | ∀ j, |a j - F (D w) j| < r}
+        {a : Fin k → ℝ | ∀ j, |a j - F (D w') j| < r} := by
+  let g : Fin L → (Fin L → Bool) → ℝ := fun j w => if w j then r else -r
+  have hg : ∀ j w w', g j w ≤ g j w' + countExcess (D w') (D w) := fun j w w' => by
+    rcases eq_or_ne w' w with rfl | hww'
+    · simp only [countExcess_self, CharP.cast_eq_zero, add_zero, le_refl]
+    · simp only [g]; split_ifs <;> linarith [hsep w' w hww']
+  choose G hGsymm hGlip hGval using fun j =>
+    exists_symmetric_lipschitz_extension D (g j) (hg j)
+  let F : (ι → X) → Fin k → ℝ := fun y j => if h : (j : ℕ) < L then G ⟨j, h⟩ y else 0
+  refine ⟨F, fun y σ => funext fun j => by simp only [F, hGsymm], fun y z hyz j => ?_, ?_⟩
+  · simp only [F]
+    split_ifs
+    · exact (hGlip _ y z).trans (by exact_mod_cast hammingAdjacent_iff_hammingDist_le_one.1 hyz)
+    · simp only [sub_self, abs_zero, zero_le_one]
+  · intro w w' hww'
+    obtain ⟨j, hj⟩ := Function.ne_iff.1 hww'
+    refine Set.disjoint_left.2 fun a ha ha' => ?_
+    have hF (w'' : Fin L → Bool) : F (D w'') (Fin.castLE hLk j) = g j w'' := by
+      simp only [F, Fin.val_castLE, j.isLt, dite_true, Fin.eta]
+      exact hGval j w''
+    have h1 := ha (Fin.castLE hLk j)
+    have h2 := ha' (Fin.castLE hLk j)
+    cases hw : w j <;> cases hw' : w' j <;>
+      simp only [hF, g, hw, hw', Bool.false_eq_true, ite_false, ite_true, ne_eq,
+        not_true_eq_false, abs_lt] at h1 h2 hj <;> linarith [h1.1, h1.2, h2.1, h2.2]
+
 /-- **De's lower bound over a small universe, packing form.** Let `L ≤ k`, let the universe `X`
 have more than `16 L` items and let there be at least `t L` rows. Then some query
 `F : (ι → X) → (Fin k → ℝ)` that depends only on the histogram of the dataset and changes by at
@@ -338,16 +374,11 @@ theorem exists_symmetric_query_two_pow_mul_le {k L t : ℕ} (hLk : L ≤ k)
         (∀ x, p ≤ (M x).toOuterMeasure {a | ∀ j, |a j - F x j| < t * L / 4}) →
         2 ^ L * p ≤ ENNReal.ofReal (Real.exp (t * L * ε)) := by
   classical
-  -- a code of `2 ^ L` words of length `L` over `16` letters with relative distance `1 / 2`
   obtain ⟨C, hCcard, hCdist⟩ := Code.exists_two_pow_le_card_and_le_two_mul_hammingDist L
   obtain ⟨c⟩ : Nonempty ((Fin L → Bool) ↪ C) :=
     Function.Embedding.nonempty_of_card_le (by
       simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Fintype.card_coe]
         using hCcard)
-  have hc : ∀ w w', w ≠ w' → L ≤ 2 * hammingDist (c w : Fin L → Fin 16) (c w') :=
-    fun w w' hww' => hCdist _ (c w).property _ (c w').property fun h =>
-      hww' (c.injective (Subtype.ext h))
-  -- the items and rows used by the encoding
   obtain ⟨e⟩ : Nonempty (Option (Fin L × Fin 16) ↪ X) :=
     Function.Embedding.nonempty_of_card_le (by
       simp only [Fintype.card_option, Fintype.card_prod, Fintype.card_fin]; omega)
@@ -355,43 +386,23 @@ theorem exists_symmetric_query_two_pow_mul_le {k L t : ℕ} (hLk : L ≤ k)
     Function.Embedding.nonempty_of_card_le (by
       simp only [Fintype.card_prod, Fintype.card_fin]; rw [mul_comm]; exact hι)
   let D : (Fin L → Bool) → ι → X := fun w => codeDataset e pos (c w)
-  have hsep : ∀ w w', w ≠ w' → (t * L : ℝ) ≤ 2 * countExcess (D w) (D w') := fun w w' hww' => by
+  have hsep : ∀ w w', w ≠ w' → 2 * ((t * L : ℝ) / 4) ≤ countExcess (D w) (D w') := by
+    intro w w' hne
     have h1 := mul_hammingDist_le_countExcess e pos (c w : Fin L → Fin 16) (c w')
-    have h2 := Nat.mul_le_mul_left t (hc w w' hww')
-    exact_mod_cast (by nlinarith : t * L ≤ 2 * countExcess (D w) (D w'))
-  -- the `j`-th coordinate is `± t L / 4` on the encodings, by the sign of the `j`-th bit
-  let g : Fin L → (Fin L → Bool) → ℝ := fun j w => if w j then t * L / 4 else -(t * L / 4)
-  have hg : ∀ j w w', g j w ≤ g j w' + countExcess (D w') (D w) := fun j w w' => by
-    rcases eq_or_ne w' w with rfl | hww'
-    · simp only [countExcess_self, CharP.cast_eq_zero, add_zero, le_refl]
-    · simp only [g]; split_ifs <;> linarith [hsep w' w hww', (by positivity : (0 : ℝ) ≤ t * L)]
-  choose G hGsymm hGlip hGval using fun j =>
-    exists_symmetric_lipschitz_extension D (g j) (hg j)
-  let F : (ι → X) → Fin k → ℝ := fun y j => if h : (j : ℕ) < L then G ⟨j, h⟩ y else 0
-  refine ⟨F, fun y σ => funext fun j => by simp only [F, hGsymm], fun y z hyz j => ?_,
-    fun M ε p hM hp => ?_⟩
-  · simp only [F]
-    split_ifs
-    · exact (hGlip _ y z).trans (by exact_mod_cast hammingAdjacent_iff_hammingDist_le_one.1 hyz)
-    · simp only [sub_self, abs_zero, zero_le_one]
-  · -- pack the `2 ^ L` encodings, all within distance `t L` of the all-filler dataset
-    have hpack := hM.card_mul_le_of_hammingDist_le_of_pure (univ : Finset (Fin L → Bool))
-      (fun _ => e none) D (m := t * L) (fun w _ => hammingDist_codeDataset_le e pos (c w))
-      (B := fun w => {a | ∀ j, |a j - F (D w) j| < t * L / 4}) ?_ (fun w _ => hp (D w))
-    · simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-        Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hpack
-    · intro w _ w' _ hww'
-      obtain ⟨j, hj⟩ := Function.ne_iff.1 hww'
-      refine Set.disjoint_left.2 fun a ha ha' => ?_
-      have hF : ∀ w'', F (D w'') (Fin.castLE hLk j) = g j w'' := fun w'' => by
-        simp only [F, Fin.val_castLE, j.isLt, dite_true, Fin.eta]
-        exact hGval j w''
-      have h1 := ha (Fin.castLE hLk j)
-      have h2 := ha' (Fin.castLE hLk j)
-      have hnn : (0 : ℝ) ≤ t * L := by positivity
-      cases hw : w j <;> cases hw' : w' j <;>
-        simp only [hF, g, hw, hw', Bool.false_eq_true, ite_false, ite_true, ne_eq,
-          not_true_eq_false, abs_lt] at h1 h2 hj <;> linarith [h1.1, h1.2, h2.1, h2.2]
+    have h2 := Nat.mul_le_mul_left t <|
+      hCdist _ (c w).property _ (c w').property fun h => hne (c.injective (Subtype.ext h))
+    have h3 : (t * L : ℝ) ≤ 2 * countExcess (D w) (D w') := by
+      exact_mod_cast (by nlinarith : t * L ≤ 2 * _)
+    linarith
+  obtain ⟨F, hFsymm, hFsens, hdisj⟩ :=
+    exists_symmetric_query_disjoint_balls hLk D (by positivity) hsep
+  refine ⟨F, hFsymm, hFsens, fun M ε p hM hp => ?_⟩
+  have hpack := hM.card_mul_le_of_hammingDist_le_of_pure (univ : Finset (Fin L → Bool))
+    (fun _ => e none) D (m := t * L) (fun w _ => hammingDist_codeDataset_le e pos (c w))
+    (B := fun w => {a | ∀ j, |a j - F (D w) j| < t * L / 4})
+    (fun w _ w' _ hne => hdisj hne) (fun w _ => hp (D w))
+  simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hpack
 
 /-- **De's lower bound over a small universe, [DworkRoth2014, Theorem 8.8].** Let the universe `X`
 have `d ≥ 33` items, let `k ≥ 2`, let `ε ∈ (0, 1 / 18]` and let there be `n ≥ min (k, d) / ε`
@@ -414,37 +425,28 @@ theorem exists_symmetric_query_forall_exists_half_lt {k : ℕ} (hk : 2 ≤ k)
   set L := min k ((d - 1) / 16)
   set t := ⌊1 / (6 * ε)⌋₊
   have hL2 : 2 ≤ L := le_min hk (by omega)
-  have hLk : L ≤ k := min_le_left _ _
-  have hLd : 16 * L < d := by
-    have : L ≤ (d - 1) / 16 := min_le_right _ _
-    omega
+  have hLd : 16 * L < d := by have : L ≤ (d - 1) / 16 := min_le_right _ _; omega
   have hm : min (k : ℝ) d ≤ 32 * L := by
     rw [← Nat.cast_min]; exact_mod_cast (by omega : min k d ≤ 32 * L)
-  -- `1 / (8 ε) ≤ t ≤ 1 / (6 ε)`
   have ht_le : (t : ℝ) ≤ 1 / (6 * ε) := Nat.floor_le (by positivity)
   have ht_ge : 1 / (8 * ε) ≤ (t : ℝ) := by
-    -- `⌊u⌋ ≥ max (u - 1) 3 ≥ 3 u / 4` for `u = 1 / (6 ε) ≥ 3`
-    have hu : 3 ≤ 1 / (6 * ε) := by rw [le_div_iff₀ (by positivity)]; linarith
+    have hu : 3 ≤ 1 / (6 * ε) := (le_div_iff₀ (by positivity)).2 (by linarith)
     have h3 : (3 : ℝ) ≤ t := by exact_mod_cast Nat.le_floor (by exact_mod_cast hu)
-    have h8 : 1 / (8 * ε) = 3 / 4 * (1 / (6 * ε)) := by field_simp; ring
-    linarith [Nat.sub_one_lt_floor (1 / (6 * ε))]
+    linarith [Nat.sub_one_lt_floor (1 / (6 * ε)),
+      show 1 / (8 * ε) = 3 / 4 * (1 / (6 * ε)) by field_simp; ring]
   have htL : t * L ≤ Fintype.card ι := by
     have hLm : (L : ℝ) ≤ min (k : ℝ) d := by
       rw [← Nat.cast_min]; exact_mod_cast (by omega : L ≤ min k d)
-    exact_mod_cast (calc (t * L : ℝ) ≤ 1 / (6 * ε) * min (k : ℝ) d := by gcongr
-      _ ≤ min (k : ℝ) d / ε := by
-          rw [one_div_mul_eq_div]; exact div_le_div_of_nonneg_left (by positivity) hε (by linarith)
-      _ ≤ _ := hι)
-  obtain ⟨F, hFsymm, hFsens, hF⟩ := exists_symmetric_query_two_pow_mul_le hLk hLd htL
+    exact_mod_cast (mul_le_mul ht_le hLm (Nat.cast_nonneg L) (by positivity)).trans <|
+      (by rw [one_div_mul_eq_div]; exact div_le_div_of_nonneg_left (by positivity) hε (by linarith)
+        : 1 / (6 * ε) * min (k : ℝ) d ≤ min (k : ℝ) d / ε).trans hι
+  obtain ⟨F, hFsymm, hFsens, hF⟩ := exists_symmetric_query_two_pow_mul_le (min_le_left _ _) hLd htL
   refine ⟨F, hFsymm, hFsens, fun M hM => ?_⟩
   by_contra! hcon
-  -- otherwise `M` is accurate to within `t L / 4` with probability at least `1 / 2` everywhere
-  have hc : min (k : ℝ) d / (1024 * ε) ≤ t * L / 4 := by
-    calc min (k : ℝ) d / (1024 * ε) ≤ 32 * L / (1024 * ε) := by gcongr
-      _ = 1 / (8 * ε) * L / 4 := by field_simp; ring
-      _ ≤ t * L / 4 := by gcongr
-  have hacc : ∀ x, 2⁻¹ ≤ (M x).toOuterMeasure {a | ∀ j, |a j - F x j| < t * L / 4} := by
-    intro x
+  have hc : min (k : ℝ) d / (1024 * ε) ≤ t * L / 4 :=
+    (div_le_div_of_nonneg_right hm (by positivity)).trans <|
+      (by field_simp; ring : 32 * (L : ℝ) / (1024 * ε) = 1 / (8 * ε) * L / 4).trans_le (by gcongr)
+  have hacc (x : ι → X) : 2⁻¹ ≤ (M x).toOuterMeasure {a | ∀ j, |a j - F x j| < t * L / 4} := by
     set S := {a : Fin k → ℝ | ∃ j, min (k : ℝ) d / (1024 * ε) ≤ |a j - F x j|}
     have hS : 2⁻¹ + 2⁻¹ ≤ 2⁻¹ + (M x).toOuterMeasure Sᶜ := by
       rw [ENNReal.inv_two_add_inv_two, ← Probability.PMF.toOuterMeasure_add_compl_ennreal (M x) S]
@@ -454,15 +456,11 @@ theorem exists_symmetric_query_forall_exists_half_lt {k : ℕ} (hk : 2 ≤ k)
     simp only [S, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_le] at ha
     exact (ha j).trans_le hc
   have hlog := sub_one_mul_log_two_le_of_two_pow_mul_inv_two_le_ofReal_exp (hF M ε 2⁻¹ hM hacc)
-  -- `(L - 1) ln 2 ≤ t L ε ≤ L / 6` contradicts `ln 2 ≥ 1 / 2` and `L ≥ 2`
-  have hln2 : (1 : ℝ) / 2 ≤ Real.log 2 := by
-    linarith [Real.one_sub_inv_le_log_of_pos (x := 2) two_pos,
-      (by norm_num : (1 : ℝ) - 2⁻¹ = 1 / 2)]
-  have htε : (t : ℝ) * ε ≤ 1 / 6 := by
-    calc (t : ℝ) * ε ≤ 1 / (6 * ε) * ε := by gcongr
-      _ = 1 / 6 := by field_simp
-  have hL2' : (2 : ℝ) ≤ L := by exact_mod_cast hL2
-  linarith [mul_le_mul_of_nonneg_left hln2 (by linarith : (0 : ℝ) ≤ L - 1),
+  have hln2 : (1 : ℝ) / 2 ≤ Real.log 2 := by linarith [Real.one_sub_inv_le_log_of_pos two_pos]
+  have htε : (t : ℝ) * ε ≤ 1 / 6 :=
+    (mul_le_mul_of_nonneg_right ht_le hε.le).trans_eq (by field_simp)
+  have hL2' : (2 : ℝ) ≤ L := Nat.ofNat_le_cast.mpr hL2
+  nlinarith [mul_le_mul_of_nonneg_left hln2 (by linarith : (0 : ℝ) ≤ L - 1),
     mul_le_mul_of_nonneg_right htε (by positivity : (0 : ℝ) ≤ L)]
 
 end LowerBound

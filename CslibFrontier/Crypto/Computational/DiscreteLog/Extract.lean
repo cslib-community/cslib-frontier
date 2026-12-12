@@ -30,6 +30,8 @@ Theorem 3.1; [BonehShoup2023], Section 10.6.1, Fact 10.3); the discrete-logarith
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.extractNat`: the witness `(c - c')⁻¹ (z - z')` modulo `q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.extractNatOrZero`: guarded `extractNat` returning `0` when
+  `c ≡ c' (mod q)`, matching `ZMod.inv_zero = 0` for every prime `q` (including `q = 2`).
 
 ## Main results
 
@@ -37,8 +39,12 @@ Theorem 3.1; [BonehShoup2023], Section 10.6.1, Fact 10.3); the discrete-logarith
   `(c - c')⁻¹ (z - z')` whenever `c` and `c'` are distinct modulo `q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.extractNat_zmod_val`: canonical `ZMod q` form of
   `extractNat_cast` for `c ≠ c'`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_extractNat`: the witness is computable
-  in polynomial time from the group description and the four binary numbers.
+* `Cslib.Crypto.PrimeOrderGroupFamily.extractNatOrZero_cast`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.extractNatOrZero_eq_val`: unconditional `ZMod q` cast and
+  canonical `ZMod.val` identities for `extractNatOrZero` across all primes `q` (including `q = 2`).
+* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_extractNat`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_extractNatOrZero`: both witnesses are
+  computable in polynomial time from the group description and the four binary numbers.
 
 ## References
 
@@ -80,6 +86,33 @@ theorem extractNat_zmod_val {q : ℕ} [Fact q.Prime] {c z c' z' : ZMod q} (hc : 
   simpa only [ZMod.natCast_zmod_val] using extractNat_cast (q := q) (c := c.val) (z := z.val)
     (c' := c'.val) (z' := z'.val) (by rwa [ZMod.natCast_zmod_val, ZMod.natCast_zmod_val])
 
+/-- Guarded version of `extractNat` returning `0` whenever `c ≡ c' (mod q)`, so that it agrees
+with `((c : ZMod q) - c')⁻¹ * ((z : ZMod q) - z')` for every prime `q` (including `q = 2`, where
+`0 ^ (q - 2) = 1` makes raw `extractNat` nonzero on congruent challenges). -/
+@[expose] def extractNatOrZero (q c z c' z' : ℕ) : ℕ :=
+  if c % q = c' % q then 0 else extractNat q c z c' z'
+
+/-- Modulo any prime `q` (including `q = 2`), `extractNatOrZero` casts to
+`((c : ZMod q) - c')⁻¹ * ((z : ZMod q) - z')` unconditionally (using `0⁻¹ = 0` in `ZMod q`). -/
+theorem extractNatOrZero_cast {q : ℕ} [Fact q.Prime] (c z c' z' : ℕ) :
+    (extractNatOrZero q c z c' z' : ZMod q) = ((c : ZMod q) - c')⁻¹ * ((z : ZMod q) - z') := by
+  by_cases h : c % q = c' % q
+  · have hmod : (c : ZMod q) = c' := (ZMod.natCast_eq_natCast_iff' c c' q).mpr h
+    simp only [extractNatOrZero, h, ↓reduceIte, Nat.cast_zero, hmod, sub_self, inv_zero, zero_mul]
+  · have hne : (c : ZMod q) ≠ c' := fun hmod => h ((ZMod.natCast_eq_natCast_iff' c c' q).mp hmod)
+    simp only [extractNatOrZero, h, ↓reduceIte, extractNat_cast hne]
+
+/-- Modulo any prime `q`, `extractNatOrZero` returns the canonical `ZMod.val` representative of
+`((c : ZMod q) - c')⁻¹ * ((z : ZMod q) - z')`. -/
+theorem extractNatOrZero_eq_val {q : ℕ} [Fact q.Prime] (c z c' z' : ℕ) :
+    extractNatOrZero q c z c' z' = (((c : ZMod q) - c')⁻¹ * ((z : ZMod q) - z')).val := by
+  have hlt : extractNatOrZero q c z c' z' < q := by
+    unfold extractNatOrZero
+    split_ifs
+    · exact (Fact.out : q.Prime).pos
+    · exact Nat.mod_lt _ (Fact.out : q.Prime).pos
+  rw [← extractNatOrZero_cast, ZMod.val_cast_of_lt hlt]
+
 variable {F : PrimeOrderGroupFamily}
 
 /-- The witness `extractNat` is computable in polynomial time from the group description and the
@@ -99,5 +132,16 @@ theorem computableInPolyTime_extractNat {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) hq
       fun a => (F.prime_order (d a)).pos
   realize_ppt [extractNat]
+
+/-- The guarded witness `extractNatOrZero` is computable in polynomial time from the group
+description and the four binary numbers. -/
+@[fun_prop]
+theorem computableInPolyTime_extractNatOrZero {α : Type} {input : α ↪ List Bool}
+    {d : α → F.Desc} {c z c' z' : α → ℕ} (hd : ComputableInPolyTime d input F.encDesc)
+    (hc : ComputableInPolyTime c input encNat) (hz : ComputableInPolyTime z input encNat)
+    (hc' : ComputableInPolyTime c' input encNat) (hz' : ComputableInPolyTime z' input encNat) :
+    ComputableInPolyTime (fun a => extractNatOrZero (F.order (d a)) (c a) (z a) (c' a) (z' a))
+      input encNat := by
+  realize_ppt [extractNatOrZero]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.DataStructure.Rope.WordRAM.Fold
 import CslibFrontier.Computability.WordRAM.LoopPrefix
-import CslibFrontier.Computability.WordRAM.WordStack
+public import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.Width
 
 /-!
 # Mapping a rope on the word RAM
@@ -38,6 +39,9 @@ takes `words t` words after `A`, where `Rope.WordRAM.words` is defined with the 
 
 ## Main results
 
+* `Rope.WordRAM.mapCode_readsWidth_iff`, `Rope.WordRAM.not_readsWidth_mapCode`,
+  `Rope.WordRAM.mapCode_size`, `Rope.WordRAM.mapCode_eq`: syntactic width-independence,
+  code-size, and defining specs of `mapCode`.
 * `Rope.WordRAM.mapCode_spec`: the copy at `A + 1` encodes `t.map f`, the word at `A` points at
   it, and the step's state moves from `z` to `t.foldl g z`. The source is unchanged. The bound is
   `42 * records t + (c + 6) * t.toList.length + 14` for a step bounded by `c`.
@@ -55,37 +59,37 @@ open Cslib.WordRAM
 
 namespace MapLocal
 /-- The root of the rope. -/
-private def rCur : Fin 16 := 0
+@[expose] def rCur : Fin 16 := 0
 /-- The free pointer. -/
-private def rFree : Fin 16 := 1
+@[expose] def rFree : Fin 16 := 1
 /-- The base of the task stack. -/
-private def rStack : Fin 16 := 2
+@[expose] def rStack : Fin 16 := 2
 /-- The number of pending tasks. -/
-private def rTop : Fin 16 := 3
+@[expose] def rTop : Fin 16 := 3
 /-- The stack's cursor. -/
-private def rCursor : Fin 16 := 4
+@[expose] def rCursor : Fin 16 := 4
 /-- The constant `1`. -/
-private def rOne : Fin 16 := 5
+@[expose] def rOne : Fin 16 := 5
 /-- The constant `2`, also the width of a task. -/
-private def rTwo : Fin 16 := 6
+@[expose] def rTwo : Fin 16 := 6
 /-- The constant `0`. -/
-private def rZero : Fin 16 := 7
+@[expose] def rZero : Fin 16 := 7
 /-- The word that receives the address of the new record. -/
-private def rSlot : Fin 16 := 8
+@[expose] def rSlot : Fin 16 := 8
 /-- The tag of the source record. -/
-private def rTag : Fin 16 := 9
+@[expose] def rTag : Fin 16 := 9
 /-- An address. -/
-private def rTmp : Fin 16 := 10
+@[expose] def rTmp : Fin 16 := 10
 /-- A word read from the source record. -/
-private def rVal : Fin 16 := 11
+@[expose] def rVal : Fin 16 := 11
 /-- The next source element. -/
-private def rPos : Fin 16 := 12
+@[expose] def rPos : Fin 16 := 12
 /-- The end of the source elements. -/
-private def rEnd : Fin 16 := 13
+@[expose] def rEnd : Fin 16 := 13
 /-- The next destination element. -/
-private def rDst : Fin 16 := 14
+@[expose] def rDst : Fin 16 := 14
 /-- The length word of the source record. -/
-private def rLen : Fin 16 := 15
+@[expose] def rLen : Fin 16 := 15
 end MapLocal
 
 open MapLocal
@@ -101,8 +105,9 @@ private structure CopyTask where
 private def taskSpec : RecordSpec CopyTask 2 where
   toWords v := ![v.src, v.slot]
 
+namespace MapCode
 /-- Point the task's word at the free pointer and copy the tag and length words. -/
-private def header : Code .standard 16 := ram[
+@[expose] def header : Code .standard 16 := ram[
   *rSlot ← rFree;
   rTag ← *rCur;
   *rFree ← rTag;
@@ -112,11 +117,11 @@ private def header : Code .standard 16 := ram[
   *rTmp ← rLen ]
 
 /-- Pop a task and start its copy. -/
-private def fetch : Code .standard 16 :=
+@[expose] def fetch : Code .standard 16 :=
   .seq (WordStack.pop rStack rTop rCursor rTwo rOne ![rCur, rSlot]) header
 
 /-- Copy a node's height and push the tasks for its children, the left one on top. -/
-private def nodeCode : Code .standard 16 := ram[
+@[expose] def nodeCode : Code .standard 16 := ram[
   rTmp ← rCur + rTwo;
   rVal ← *rTmp;
   rTmp ← rFree + rTwo;
@@ -136,7 +141,7 @@ private def nodeCode : Code .standard 16 := ram[
 
 /-- Initialize the constants, keep the first free word for the root's address and push the root's
 task. -/
-private def setup : Code .standard 16 := ram[
+@[expose] def setup : Code .standard 16 := ram[
   rZero ← #0;
   rOne ← #1;
   rTwo ← #2;
@@ -144,6 +149,9 @@ private def setup : Code .standard 16 := ram[
   rSlot ← rFree;
   rFree ← rFree + rOne;
   ⟪WordStack.push rStack rTop rCursor rTwo rOne ![rCur, rSlot]⟫ ]
+end MapCode
+
+open MapCode
 
 /-! ### The fixed registers -/
 
@@ -250,7 +258,7 @@ private theorem setup_spec {w T cap a A : ℕ} {x : Data 16} (hfit : Fits w (T +
 
 namespace MapReg
 /-- The registers of the copy, below the step's bank. -/
-private def own {r : ℕ} (k : Fin 16) : Fin (16 + r) := Fin.castAdd r k
+@[expose] def own {r : ℕ} (k : Fin 16) : Fin (16 + r) := Fin.castAdd r k
 /-- The step's bank. -/
 @[expose] def bank {r : ℕ} : Fin r → Fin (16 + r) := Fin.natAdd 16
 /-- The root of the source rope. -/
@@ -259,49 +267,96 @@ private def own {r : ℕ} (k : Fin 16) : Fin (16 + r) := Fin.castAdd r k
 @[expose] def rFree {r : ℕ} : Fin (16 + r) := Fin.castAdd r 1
 /-- The base of the task stack. -/
 @[expose] def rStack {r : ℕ} : Fin (16 + r) := Fin.castAdd r 2
-private def pos {r : ℕ} : Fin (16 + r) := own MapLocal.rPos
-private def dst {r : ℕ} : Fin (16 + r) := own MapLocal.rDst
-private def fin {r : ℕ} : Fin (16 + r) := own MapLocal.rEnd
-private def one {r : ℕ} : Fin (16 + r) := own MapLocal.rOne
-private def two {r : ℕ} : Fin (16 + r) := own MapLocal.rTwo
-private def cur {r : ℕ} : Fin (16 + r) := own MapLocal.rCur
-private def lng {r : ℕ} : Fin (16 + r) := own MapLocal.rLen
-private def free {r : ℕ} : Fin (16 + r) := own MapLocal.rFree
-private def top {r : ℕ} : Fin (16 + r) := own MapLocal.rTop
-private def tag {r : ℕ} : Fin (16 + r) := own MapLocal.rTag
-private def zero {r : ℕ} : Fin (16 + r) := own MapLocal.rZero
-private def stk {r : ℕ} : Fin (16 + r) := own MapLocal.rStack
+/-- Register holding the next source element address. -/
+@[expose] def pos {r : ℕ} : Fin (16 + r) := own MapLocal.rPos
+/-- Register holding the next destination element address. -/
+@[expose] def dst {r : ℕ} : Fin (16 + r) := own MapLocal.rDst
+/-- Register holding the end of the source elements. -/
+@[expose] def fin {r : ℕ} : Fin (16 + r) := own MapLocal.rEnd
+/-- Register holding the constant `1`. -/
+@[expose] def one {r : ℕ} : Fin (16 + r) := own MapLocal.rOne
+/-- Register holding the constant `2`. -/
+@[expose] def two {r : ℕ} : Fin (16 + r) := own MapLocal.rTwo
+/-- Register holding the current source record address. -/
+@[expose] def cur {r : ℕ} : Fin (16 + r) := own MapLocal.rCur
+/-- Register holding the current record length. -/
+@[expose] def lng {r : ℕ} : Fin (16 + r) := own MapLocal.rLen
+/-- Register holding the current free pointer. -/
+@[expose] def free {r : ℕ} : Fin (16 + r) := own MapLocal.rFree
+/-- Register holding the number of pending tasks. -/
+@[expose] def top {r : ℕ} : Fin (16 + r) := own MapLocal.rTop
+/-- Register holding the tag of the current source record. -/
+@[expose] def tag {r : ℕ} : Fin (16 + r) := own MapLocal.rTag
+/-- Register holding the constant `0`. -/
+@[expose] def zero {r : ℕ} : Fin (16 + r) := own MapLocal.rZero
+/-- Register holding the base of the task stack. -/
+@[expose] def stk {r : ℕ} : Fin (16 + r) := own MapLocal.rStack
 end MapReg
 
 open MapReg
 
-private def leafPre {r : ℕ} : Code .standard (16 + r) := ram[
+namespace MapCode
+/-- Initialize source and destination cursors before iterating over a leaf record. -/
+@[expose] def leafPre {r : ℕ} : Code .standard (16 + r) := ram[
   pos ← cur + two;
   dst ← free + two;
   fin ← pos + lng ]
 
 /-- Map the element at `pos` into the word at `dst`. -/
-private def leafBody {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+@[expose] def leafBody {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .seq (.seq (.op (.load (bank s.arg) pos)) (s.code.rename bank)) <|
     .seq (.op (.store dst (bank res))) (ram[ pos ← pos + one; dst ← dst + one ])
 
-private def leafLoop {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+/-- Loop `leafBody` over all elements of the current leaf record. -/
+@[expose] def leafLoop {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .loop (.lt pos fin) (leafBody s res)
 
-private def leafCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+/-- Copy and transform all elements of a leaf record, advancing the free pointer. -/
+@[expose] def leafCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .seq leafPre (.seq (leafLoop s res) (ram[ free ← dst ]))
 
-private def dispatch {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+/-- Dispatch on record tag: node, leaf, or empty record. -/
+@[expose] def dispatch {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .branch (.lt one tag) (nodeCode.rename own)
     (.branch (.eq tag one) (leafCode s res) (ram[ free ← free + two ]))
 
-private def mapBody {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+/-- Pop one task and copy either its internal node, leaf record, or empty record. -/
+@[expose] def mapBody {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .seq (fetch.rename own) (dispatch s res)
+end MapCode
 
 /-- `Rope.map` with the step `s`: copy the rope at `rRoot` from the word at `rFree`, replacing each
 element by the value that `s` leaves in `res`. The task stack is at `rStack`. -/
-def mapCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
-  .seq (setup.rename own) (.loop (.lt zero top) (mapBody s res))
+@[expose] def mapCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+  .seq (MapCode.setup.rename own) (.loop (.lt zero top) (MapCode.mapBody s res))
+
+/-- `mapCode` reads the CPU register width iff the step body `s.code` does. -/
+@[simp] theorem mapCode_readsWidth_iff {r : ℕ} (s : Step r) (res : Fin r) :
+    (mapCode s res).ReadsWidth ↔ s.code.ReadsWidth := by
+  simp [mapCode, MapCode.setup, WordStack.push, appendCode, storeCursor, MapCode.mapBody,
+    MapCode.fetch, WordStack.pop, loadCursor, MapCode.header, MapCode.dispatch, MapCode.nodeCode,
+    MapCode.leafCode, MapCode.leafPre, MapCode.leafLoop, MapCode.leafBody, Code.ReadsWidth,
+    Code.readsWidth_rename, Op.ReadsWidth, Op.bin]
+
+/-- If `s.code` is width-independent, then `mapCode s res` is also width-independent. -/
+theorem not_readsWidth_mapCode {r : ℕ} {s : Step r} (hs : ¬s.code.ReadsWidth) (res : Fin r) :
+    ¬(mapCode s res).ReadsWidth := by
+  simpa using hs
+
+/-- Assembled instruction count of `mapCode s res` in terms of `s.code.size`. -/
+@[simp] theorem mapCode_size {r : ℕ} (s : Step r) (res : Fin r) :
+    (mapCode s res).size = s.code.size + 70 := by
+  simp only [mapCode, MapCode.setup, WordStack.push, appendCode, storeCursor, MapCode.mapBody,
+    MapCode.fetch, WordStack.pop, loadCursor, MapCode.header, MapCode.dispatch, MapCode.nodeCode,
+    MapCode.leafCode, MapCode.leafPre, MapCode.leafLoop, MapCode.leafBody,
+    Cslib.Program.Code.size, Code.size_rename]
+  omega
+
+/-- The defining equation of `mapCode` in terms of `MapCode.setup` and `MapCode.mapBody`. -/
+theorem mapCode_eq {r : ℕ} (s : Step r) (res : Fin r) :
+    mapCode s res =
+      .seq (MapCode.setup.rename own) (.loop (.lt zero top) (MapCode.mapBody s res)) :=
+  rfl
 
 private theorem own_injective {r : ℕ} : (own : Fin 16 → Fin (16 + r)).Injective :=
   Fin.castAdd_injective 16 r

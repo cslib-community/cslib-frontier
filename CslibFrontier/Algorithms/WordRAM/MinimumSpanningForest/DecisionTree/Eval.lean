@@ -13,8 +13,10 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -418,23 +420,25 @@ private theorem realizes_copy4 :
     obtain ⟨h16, hp1, hp2⟩ := h
     first | exact hp1 | exact hp2 | fits
 
-private def dtScanEdgeBody (x : (DTScanEnv × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let u ← Memory.read (x.1.1.edgeBase + 4 * x.1.2)
-  let v ← Memory.read (x.1.1.edgeBase + 4 * x.1.2 + 1)
-  if u < v then
-    let p := v * (v - 1) / 2 + u
-    Memory.write (x.1.1.slotMap + p) x.1.2
-    pure (x.2 ||| (1 <<< p))
-  else
-    let p := u * (u - 1) / 2 + v
-    Memory.write (x.1.1.slotMap + p) x.1.2
-    pure (x.2 ||| (1 <<< p))
+private def dtScanEdgeBody : (DTScanEnv × ℕ) × ℕ → Memory.Prog ℕ
+  | ((env, k), mask) => do
+    let u ← Memory.read (env.edgeBase + 4 * k)
+    let v ← Memory.read (env.edgeBase + 4 * k + 1)
+    if u < v then
+      let p := v * (v - 1) / 2 + u
+      Memory.write (env.slotMap + p) k
+      pure (mask ||| (1 <<< p))
+    else
+      let p := u * (u - 1) / 2 + v
+      Memory.write (env.slotMap + p) k
+      pure (mask ||| (1 <<< p))
 
-private def dtScanEdgeBodySafe (w : ℕ) (x : (DTScanEnv × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let u := s.mem (x.1.1.edgeBase + 4 * x.1.2)
-  let v := s.mem (x.1.1.edgeBase + 4 * x.1.2 + 1)
-  let hi := if u < v then v else u
-  Fits w 16 ∧ 1 ≤ hi ∧ Fits w (hi * (hi - 1)) ∧ Fits w (x.2 ||| (1 <<< edgePairIdx u v))
+private def dtScanEdgeBodySafe (w : ℕ) : (DTScanEnv × ℕ) × ℕ → Memory.State → Prop
+  | ((env, k), mask), s =>
+    let u := s.mem (env.edgeBase + 4 * k)
+    let v := s.mem (env.edgeBase + 4 * k + 1)
+    let hi := if u < v then v else u
+    Fits w 16 ∧ 1 ≤ hi ∧ Fits w (hi * (hi - 1)) ∧ Fits w (mask ||| (1 <<< edgePairIdx u v))
 
 private theorem realizes_dtScanEdgeLoop : Realizes .exact
     (fun ((env, n), init) => forRangeFoldProg dtScanEdgeBody env n init)
@@ -456,7 +460,7 @@ private theorem realizes_dtScanEdgeLoop : Realizes .exact
           StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
           Memory.valid] at hv
         first | exact hhi | decide | fits [hmem.frontier_fits])
-    fun _ _ => by rw [dtScanEdgeBody, memoryCost_bind']; exact Nat.le_add_right 1 _
+    fun ((env, k), mask) _ => by rw [dtScanEdgeBody, memoryCost_bind']; exact Nat.le_add_right 1 _
 
 private def dtFillOrigBody (x : DTFillEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
@@ -769,6 +773,14 @@ private theorem walkCompleteTree_bounds {e dInit intBase leafBase : ℕ} {mem : 
     simp only [ha, hb, and_self, ↓reduceDIte]
     split_ifs <;> [exact walkCompleteTree_bounds cmp hl; exact walkCompleteTree_bounds cmp hr]
 
+private def DTScanSlotInv {v : ℕ} (w slotMap : ℕ) (C : List (IndexedEdge v))
+    (s : Memory.State) (k curMask : ℕ) (t : Memory.State) : Prop :=
+  (curMask = dtGraphMask ((C.take k).map fun e => (e.u, e.v)) ∧
+    t.frontier = s.frontier ∧
+    ∀ i (_ : i < k), ∀ (hiC : i < C.length),
+      t.mem (slotMap + edgePairIdx (C[i]'hiC).u.val (C[i]'hiC).v.val) = i) ∧
+  Memory.WellFormed w t
+
 private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSetupArgs}
     {C : List (IndexedEdge d.numVerts)} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -800,87 +812,71 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
   have hbnd' := (dtTableInBounds_iff _ _ _ _).mp hbnd
   have hsimp' := (isSimple_iff _).mp hsimp
   have hno : ∀ e ∈ C, e.u ≠ e.v := fun e he => by
-    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp he
-    simpa [edgeEnds, IndexedEdge.toWeighted] using hsimp'.1 ⟨k, by simpa using hk⟩
-  have hnv : 1 ≤ d.numVerts := (C[0]'(by omega)).u.pos
-  let maxE := d.numVerts.choose 2
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp he
+    simpa [edgeEnds, IndexedEdge.toWeighted] using hsimp'.1 ⟨j, by simpa using hj⟩
   let mask := dtGraphMask (C.map fun e => (e.u, e.v))
-  let scanEnv : DTScanEnv := ⟨d.edgeBase, d.slotMap⟩
-  let S_scan : Set ℕ := Set.Ico d.slotMap (d.slotMap + maxE)
-  let invCore (k : ℕ) (curMask : ℕ) (t : Memory.State) : Prop :=
-    curMask = dtGraphMask ((C.take k).map fun e => (e.u, e.v)) ∧
-    t.frontier = s.frontier ∧
-    ∀ i (hi : i < k), ∀ (hiC : i < C.length),
-      t.mem (d.slotMap + edgePairIdx (C[i]'hiC).u.val (C[i]'hiC).v.val) = i
-  let inv (k : ℕ) (curMask : ℕ) (t : Memory.State) : Prop :=
-    invCore k curMask t ∧ Memory.WellFormed w t
+  let S_scan : Set ℕ := Set.Ico d.slotMap (d.slotMap + d.numVerts.choose 2)
   obtain ⟨hsafe_loop, hft_scan⟩ := forRangeFoldProg_framed
-    (body := dtScanEdgeBody) (bodySafe := dtScanEdgeBodySafe) (env := scanEnv) (c := 3)
-    (n := C.length) (init := 0) (S := S_scan) inv
+    (body := dtScanEdgeBody) (bodySafe := dtScanEdgeBodySafe)
+    (env := ⟨d.edgeBase, d.slotMap⟩) (c := 3) (n := C.length) (init := 0) (S := S_scan)
+    (DTScanSlotInv w d.slotMap C s)
     ⟨⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
-    (fun k hk_lt curMask t ⟨⟨hmask_eq, htfr, hslots⟩, hwt⟩ hmod => by
-      have hin_t : HoldsIndexedEdges d.edgeBase C t.mem :=
-        hin.congr fun a _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
-      obtain ⟨hu, hv, _, _⟩ := hin_t k hk_lt
-      let u := C[k].u.val; let v := C[k].v.val
-      let p := edgePairIdx u v
-      have hp_lt : p < maxE := edgePairIdx_lt_choose_two _ (hno _ (List.getElem_mem hk_lt))
-      have hstep_body : Memory.FramedTriple w t (Memory.write (d.slotMap + p) k >>= fun _ =>
-            pure (curMask ||| (1 <<< p))) 1 S_scan (invCore (k + 1)) := by
+    (fun {k} hk curMask t ⟨⟨hmask_eq, htfr, hslots⟩, hwt⟩ hmod => by
+      obtain ⟨hu, hv, _, _⟩ :=
+        (hin.congr fun a _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)) k hk
+      dsimp only at hu hv
+      let u := C[k].u.val; let vv := C[k].v.val; let p := edgePairIdx u vv
+      have hp_lt : p < d.numVerts.choose 2 :=
+        edgePairIdx_lt_choose_two _ (hno _ (List.getElem_mem hk))
+      have hne : u ≠ vv := Fin.val_ne_of_ne (hno _ (List.getElem_mem hk))
+      have hhi_le : (if u < vv then vv else u) ≤ d.numVerts := by
+        split_ifs <;> [exact C[k].v.isLt.le; exact C[k].u.isLt.le]
+      have hlt_2e : curMask ||| (1 <<< p) < 2 ^ d.numVerts.choose 2 :=
+        Nat.or_lt_two_pow (hmask_eq ▸ dtGraphMask_lt _ fun e he => by
+          obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he; exact hno e₀ (List.mem_of_mem_take he₀))
+          (by rw [Nat.shiftLeft_eq, one_mul]; exact Nat.pow_lt_pow_right (by decide) hp_lt)
+      have hstep : Memory.FramedTriple w t
+          (Memory.write (d.slotMap + p) k >>= fun _ => pure (curMask ||| (1 <<< p))) 1 S_scan
+          (fun m' t' => m' = dtGraphMask ((C.take (k + 1)).map fun e => (e.u, e.v)) ∧
+            t'.frontier = s.frontier ∧ ∀ i (_ : i < k + 1) (hiC : i < C.length),
+              t'.mem (d.slotMap + edgePairIdx (C[i]'hiC).u.val (C[i]'hiC).v.val) = i) := by
         framed_walk
         refine ⟨?_, htfr, fun i hi hiC => ?_⟩
-        · have htake : C.take (k + 1) = C.take k ++ [C[k]] := by
-            rw [List.take_add_one, List.getElem?_eq_getElem hk_lt]; simp
-          dsimp only [dtGraphMask] at hmask_eq ⊢
-          rw [htake, List.map_append, List.map_singleton, List.foldl_append, List.foldl_cons,
+        · dsimp only [dtGraphMask] at hmask_eq ⊢
+          rw [List.take_add_one, List.getElem?_eq_getElem hk, Option.toList_some,
+            List.map_append, List.map_singleton, List.foldl_append, List.foldl_cons,
             List.foldl_nil, hmask_eq]
-        · by_cases hist : i = k
-          · subst hist; simp [p, u, v]
+        · rcases eq_or_ne i k with rfl | hist
+          · update_simp [p, u, vv]
           · have hp_ne : edgePairIdx (C[i]'hiC).u.val (C[i]'hiC).v.val ≠ p := fun heq =>
               hist (congrArg Fin.val (hsimp'.2 (by
                 simpa [edgeEnds, IndexedEdge.toWeighted] using edgePairIdx_sym2_eq _ _
-                  (hno _ (List.getElem_mem hiC)) (hno _ (List.getElem_mem hk_lt)) heq :
+                  (hno _ (List.getElem_mem hiC)) (hno _ (List.getElem_mem hk)) heq :
                 edgeEnds (C.map IndexedEdge.toWeighted) ⟨i, (List.length_map _).symm ▸ hiC⟩ =
-                edgeEnds (C.map IndexedEdge.toWeighted)
-                  ⟨k, (List.length_map _).symm ▸ hk_lt⟩)))
-            dsimp only; rw [Function.update_of_ne (by omega)]; exact hslots i (by omega) hiC
-      have hft : Memory.FramedTriple w t (dtScanEdgeBody ((scanEnv, k), curMask)) 3 S_scan
-          (inv (k + 1)) := by
-        dsimp only [dtScanEdgeBody, scanEnv]
-        refine Memory.FramedTriple.wellFormed hwt (Memory.FramedTriple.read_bind (by omega)
-          (Memory.FramedTriple.read_bind (by omega) ?_))
-        rw [hu, hv]
-        refine Memory.FramedTriple.ite (fun huv => ?_) (fun huv => ?_)
-        · rw [show v * (v - 1) / 2 + u = p by simp [p, u, v, edgePairIdx, pairIdx, huv]]
-          exact hstep_body
-        · rw [show u * (u - 1) / 2 + v = p by simp [p, u, v, edgePairIdx, pairIdx, huv]]
-          exact hstep_body
-      refine ⟨?_, hft⟩
-      have hne : u ≠ v := Fin.val_ne_of_ne (hno _ (List.getElem_mem hk_lt))
-      let hi := if u < v then v else u
-      have hhi_le : hi ≤ d.numVerts := by
-        dsimp only [hi, u, v]
-        split_ifs <;> [exact C[k].v.isLt.le; exact C[k].u.isLt.le]
-      have hmask_lt : curMask < 2 ^ maxE := hmask_eq ▸ dtGraphMask_lt _ fun e he => by
-        obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he; exact hno e₀ (List.mem_of_mem_take he₀)
-      have hlt_2e : curMask ||| (1 <<< p) < 2 ^ maxE :=
-        Nat.or_lt_two_pow hmask_lt (by rw [Nat.shiftLeft_eq, one_mul]
-                                       exact Nat.pow_lt_pow_right (by decide) hp_lt)
-      dsimp only [dtScanEdgeBodySafe, scanEnv]
+                edgeEnds (C.map IndexedEdge.toWeighted) ⟨k, (List.length_map _).symm ▸ hk⟩)))
+            update_simp
+            exact hslots i (by omega) hiC
+      refine ⟨by dsimp only [dtScanEdgeBodySafe]; rw [hu, hv]; exact ⟨h16, by split_ifs <;> omega,
+          hfit_mul.of_le (Nat.mul_le_mul hhi_le (Nat.sub_le_sub_right hhi_le 1)),
+          hwt.frontier_fits.of_le ((hlt_2e.le.trans (Nat.pow_le_pow_right (by decide)
+            (Nat.choose_le_choose 2 hvr))).trans
+            ((Nat.le_add_left _ _).trans (hbnd'.1.trans (htfr.symm ▸ htab_fr))))⟩,
+        Memory.FramedTriple.wellFormed hwt ?_⟩
+      dsimp only [dtScanEdgeBody]
+      refine Memory.FramedTriple.read_bind (by omega) (Memory.FramedTriple.read_bind (by omega) ?_)
       rw [hu, hv]
-      exact ⟨h16, by split_ifs <;> omega,
-        hfit_mul.of_le (Nat.mul_le_mul hhi_le (Nat.sub_le_sub_right hhi_le 1)),
-        hwt.frontier_fits.of_le
-          ((hlt_2e.le.trans (Nat.pow_le_pow_right (by decide) (Nat.choose_le_choose 2 hvr))).trans
-            ((Nat.le_add_left _ _).trans (hbnd'.1.trans (htfr.symm ▸ htab_fr))))⟩)
+      refine Memory.FramedTriple.ite
+        (fun huv => by
+          rwa [show vv * (vv - 1) / 2 + u = p by simp [p, u, vv, edgePairIdx, pairIdx, huv]])
+        (fun huv => by
+          rwa [show u * (u - 1) / 2 + vv = p by simp [p, u, vv, edgePairIdx, pairIdx, huv]]))
     fun _ _ h _ => h
   obtain ⟨scanMask, s1, hscan_eq, hs1_eq, hft_scan_eq, hmod_scan,
       ⟨hscan_mask, hs1_fr, hslots_s1⟩, hwf1⟩ := hft_scan.exists_eq
   rw [List.take_of_length_le le_rfl] at hscan_mask
   obtain ⟨hmask_lt_v, hlen_mask, _, _⟩ := endsOfMask_reindex_indexedEdges C hsimp
-  have htab_v := holdsDTTable_for_le htab hvr hmask_lt_v
-  dsimp only at htab_v; obtain ⟨hmask_lt_r0, hep_e, _, _⟩ := htab_v
-  have hbnd_m := hbnd'.2 mask hmask_lt_r0; dsimp only at hbnd_m
+  obtain ⟨hmask_lt_r0, hep_e, _, _⟩ := holdsDTTable_for_le htab hvr hmask_lt_v
+  have hbnd_m := hbnd'.2 mask hmask_lt_r0
   have htb_lt_tab : d.tableBase + scanMask < tableFrontier := by
     have := hbnd'.1; rw [hscan_mask]; omega
   have hep_s1 : s1.mem (d.tableBase + scanMask) = s.mem (d.tableBase + mask) := by
@@ -891,14 +887,12 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
     rw [hep_s1, hmod_scan.mem_eq_of_not_mem (by omega)
       (hslot_disj_tab _ (hep_s1 ▸ hep_lt_tab)), hep_e, hlen_mask]
   have hfit_e : Fits w (s1.frontier + s1.mem (s1.mem (d.tableBase + scanMask))) := by
-    rw [hs1_fr, he_s1]; exact hfit
+    rwa [hs1_fr, he_s1]
   have hsafe : evalDTSetupWithSlotMapSafe w d s := by
-    dsimp only [evalDTSetupWithSlotMapSafe]
-    rw [hm_eq, hscan_eq, hs1_eq]
-    exact ⟨h16, hnv, hfit_mul, by fits, hfit_e,
+    dsimp only [evalDTSetupWithSlotMapSafe]; rw [hm_eq, hscan_eq, hs1_eq]
+    exact ⟨h16, (C[0]'(by omega)).u.pos, hfit_mul, by fits, hfit_e,
       by omega, hep_lt_tab.trans_le (by omega), hsafe_loop⟩
-  unfold evalDTSetupWithSlotMap
-  rw [hm_eq]
+  unfold evalDTSetupWithSlotMap; rw [hm_eq]
   framed_walk
   exact ⟨hsafe, by rw [hs1_fr, he_s1], ⟨hfit_e, hwf1.mem_fits⟩, rfl, hs1_fr, hep_s1, he_s1,
     fun k hk => hslots_s1 k hk hk⟩
@@ -941,9 +935,10 @@ private theorem forRange_dtFillOrig_spec {w e pairsBase slotMap origSlot : ℕ}
       · fits
       refine ⟨htfr, fun j hj hje => ?_⟩
       rcases eq_or_ne j k with rfl | hjk
-      · simpa only [Function.update_self] using horig_val j hje
-      · simpa only [Function.update_of_ne (show origSlot + j ≠ origSlot + k by omega)] using
-          hpref j (by omega) hje)
+      · update_simp
+        exact horig_val j hje
+      · update_simp
+        exact hpref j (by omega) hje)
     fun _ ⟨⟨hfr, hvals⟩, hwf'⟩ _ => ⟨hfr, hwf', fun j hj => hvals j hj hj⟩
 
 private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase origSlot : ℕ}
@@ -1450,9 +1445,7 @@ theorem evalDecisionTreeProg_spec {w r0 tableFrontier : ℕ} {d : DTQuery}
     have hm1 : d.numEdges ≠ 1 := by omega
     let maxE := d.numVerts.choose 2
     have hmaxE_def : d.numVerts * (d.numVerts - 1) / 2 = maxE := (Nat.choose_two_right _).symm
-    have h2c : 2 * maxE = d.numVerts * (d.numVerts - 1) := by
-      dsimp only [maxE]
-      rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self d.numVerts).two_dvd]
+    have h2c : 2 * maxE = d.numVerts * (d.numVerts - 1) := Nat.two_mul_choose_two _
     have hnv1 : 1 ≤ d.numVerts := (C[0]'(by omega)).u.pos
     have hfit_nv : Fits w d.numVerts := by
       by_cases hv3 : 3 ≤ d.numVerts

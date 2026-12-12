@@ -113,24 +113,34 @@ theorem bias_powering [DecidableEq F] (S : Finset (Fin n)) :
   simp only [chi_powering, expect_signVal_dotProduct]
   exact Fintype.expect_boole _
 
+/-- A nonzero linear combination `∑ i : Fin n, α i * x ^ i` over a field `F` vanishes at fewer than
+`n` points of `F`. -/
+theorem card_filter_sum_mul_pow_eq_zero_le [DecidableEq F] {α : Fin n → F} (hα : α ≠ 0) :
+    #{x : F | ∑ i : Fin n, α i * x ^ (i : ℕ) = 0} ≤ n - 1 := by
+  classical
+  set P : Polynomial F := ∑ i : Fin n, Polynomial.C (α i) * Polynomial.X ^ (i : ℕ)
+  have hP : P ≠ 0 := by
+    obtain ⟨i₀, hi₀⟩ := Function.ne_iff.1 hα
+    intro h
+    have hcoeff := congrArg (·.coeff (i₀ : ℕ)) h
+    simp only [P, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+      Fin.val_inj, Polynomial.coeff_zero, mul_ite, mul_one, mul_zero, sum_ite_eq, mem_univ,
+      ↓reduceIte] at hcoeff
+    exact hi₀ hcoeff
+  have hdeg : P.natDegree ≤ n - 1 := by nat_degree
+  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hP fun x hx => by
+    simpa [P, Polynomial.eval_finsetSum] using hx).trans hdeg
+
 /-- A nonempty sum of distinct powers `x ^ i`, `i < n`, vanishes at fewer than `n` points of a
 field. -/
 theorem card_filter_sum_pow_eq_zero_le [DecidableEq F] {S : Finset (Fin n)}
     (hS : S.Nonempty) :
     #{x : F | ∑ i ∈ S, x ^ (i : ℕ) = 0} ≤ n - 1 := by
   classical
-  set P : Polynomial F := ∑ i ∈ S, Polynomial.X ^ (i : ℕ)
-  have hP : P ≠ 0 := by
-    obtain ⟨i₀, hi₀⟩ := hS
-    intro h
-    have hcoeff := congrArg (·.coeff (i₀ : ℕ)) h
-    simp only [P, Polynomial.finsetSum_coeff, Polynomial.coeff_X_pow, Fin.val_inj,
-      Polynomial.coeff_zero] at hcoeff
-    rw [sum_ite_eq, ite_eq_left hi₀] at hcoeff
-    exact one_ne_zero hcoeff
-  have hdeg : P.natDegree ≤ n - 1 := by nat_degree
-  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hP fun x hx => by
-    simpa [P, Polynomial.eval_finsetSum] using hx).trans hdeg
+  obtain ⟨i₀, hi₀⟩ := hS
+  have hα : (fun i : Fin n => if i ∈ S then (1 : F) else 0) ≠ 0 := fun h => by
+    simpa [hi₀] using congrFun h i₀
+  simpa [ite_mul, sum_ite_mem] using card_filter_sum_mul_pow_eq_zero_le (F := F) hα
 
 /-- **The powering space has small bias** [Alon, Goldreich, Håstad and Peralta, §5, Proposition 3,
 p. 10][AlonGoldreichHastadPeralta1992] (June 14, 1992 version): it is `((n - 1) / |F|)`-biased. -/

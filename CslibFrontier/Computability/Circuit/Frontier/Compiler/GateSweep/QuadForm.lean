@@ -19,8 +19,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Nat.Log
-import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -189,31 +187,6 @@ private theorem exists_slice_quadForm {n : ℕ} (Q : Matrix (Fin n) (Fin n) (ZMo
       rw [hval y, hc₀]
       exact (by decide : ∀ z : ZMod 2, (1 + z = 1) ↔ ¬ (z = 1)) _
 
-/-- Correlation decomposes as the uniform average of slice correlations across `O → Bool`. -/
-private theorem correlation_mul_card_slice {n : ℕ} (S T : Set (Fin n → Bool))
-    (O : Set (Fin n)) [DecidablePred (· ∈ O)]
-    (e : (Fin n → Bool) ≃ (O → Bool) × (↥Oᶜ → Bool)) :
-    correlation S T * Fintype.card (O → Bool) =
-      ∑ a : O → Bool, correlation {y | e.symm (a, y) ∈ S} {y | e.symm (a, y) ∈ T} := by
-  classical
-  have hY : (0 : ℝ) < Fintype.card (↥Oᶜ → Bool) := by positivity
-  have hcard : (Fintype.card (Fin n → Bool) : ℝ) =
-      (Fintype.card (O → Bool) : ℝ) * Fintype.card (↥Oᶜ → Bool) := by
-    have hnat : Fintype.card (Fin n → Bool) =
-        Fintype.card (O → Bool) * Fintype.card (↥Oᶜ → Bool) :=
-      (Fintype.card_congr e).trans (Fintype.card_prod _ _)
-    exact_mod_cast hnat
-  have htot := correlation_mul_card_eq_sum S T
-  rw [← e.symm.sum_comp, Fintype.sum_prod_type] at htot
-  have hslice (a : O → Bool) :
-      (∑ y : ↥Oᶜ → Bool, if (e.symm (a, y) ∈ S ↔ e.symm (a, y) ∈ T) then (1 : ℝ) else -1) =
-        correlation {y | e.symm (a, y) ∈ S} {y | e.symm (a, y) ∈ T} *
-          Fintype.card (↥Oᶜ → Bool) :=
-    (correlation_mul_card_eq_sum {y | e.symm (a, y) ∈ S} {y | e.symm (a, y) ∈ T}).symm
-  simp_rw [hslice] at htot
-  rw [← Finset.sum_mul, hcard, ← mul_assoc] at htot
-  exact mul_right_cancel₀ hY.ne' htot
-
 /-- **Correlation across a circuit node cut.** For any node cut `A ⊆ Compiler.Node c`, let `L` and
 `R'` be the reachable inputs whose consumer supports lie wholly in `A` and wholly in `Aᶜ`, and let
 `G_cut` be the inner gates whose support straddles `A`. Then
@@ -360,7 +333,7 @@ theorem sq_correlation_quadForm_mul_le_of_node_cut {σ : Signature.{v}} {n : ℕ
     exact hbase.trans hrange
   set M_card : ℝ := (Fintype.card (O → Bool) : ℝ)
   have hM_pos : 0 < M_card := by positivity
-  have havg := correlation_mul_card_slice S T O e
+  have havg := correlation_mul_card_slice S T e.symm
   have hCS := sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (O → Bool)))
     (f := fun a : O → Bool => correlation {y | e.symm (a, y) ∈ S} {y | e.symm (a, y) ∈ T})
   rw [Finset.card_univ] at hCS
@@ -438,9 +411,11 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
   refine ⟨μ / 4, by positivity, fun Q t hQ ht => ?_⟩
   set C_err : ℝ := 2 * (r + 1 : ℝ) * √(3 * (Q_c + 1))
   have hbudget : 0 < μ / 8 := by positivity
-  filter_upwards [hQ, ht.eventually_le_mul hbudget, eventually_ge_atTop 1,
-    eventually_const_le_mul 2 hbudget,
-    (isLittleO_sqrt_natCast.const_mul_left C_err).eventually_le_mul hbudget] with
+  filter_upwards [hQ,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul ht hbudget,
+    eventually_ge_atTop 1, eventually_const_le_mul 2 hbudget,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (isLittleO_sqrt_natCast.const_mul_left C_err) hbudget] with
     n hQn htn' hn hconst_n hsqrt
   intro σ I Acc c hfan hsize
   classical

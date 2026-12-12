@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BoruvkaStages
-import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
+public import CslibFrontier.Computability.WordRAM.Realization.While
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Decomp
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.PartitionEval
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Bridges
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Outer
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
@@ -59,6 +57,10 @@ preserve `MSFLiftInv`, preserve `tableFrontier` and already-written selected edg
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.pr02LoopBodyProg_spec`: framed specification
   for `pr02LoopBodyProg` establishing `MSFLiftInv` preservation, halving/potential drop, and tight
   `Set.Ico (env.selBuf + st.selLen) (env.selBuf + es.length)` framing.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.pr02OuterLoop_spec`: framed potential
+  specification for the `boundedWhile` Borůvka–partition outer loop over `pr02LoopBodyProg`,
+  establishing the dense/small exit condition in
+  `O(es₀.length + n₀ + optDepthMN es₀.length n₀)` memory operations.
 
 ## References
 
@@ -674,5 +676,138 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
     refine ⟨hs1_ge, by omega, Or.inl trivial, fun _ => by omega, fun h => by simp at h, by omega,
       hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1, hcost, acc1, es', hes'_len, hholds_es', hsimp_es',
       hacc1_len, hacc1_mem, hinv1⟩
+
+private abbrev PR02OuterLoopInv (w nOrig n₀ m₀ r0 selBuf fBudget : ℕ)
+    (es : List (WeightedEdge nOrig ℕ)) (s₂ : Memory.State)
+    (st : PR02LoopState) (t : Memory.State) : Prop :=
+  let fPot := if st.cont = 1 then
+    1200 * st.numEdges + 750 * st.numVerts + 2 * st.numEdges * r0 + 100 else 0
+  (st.cont = 0 ∨ st.cont = 1) ∧
+  (st.cont = 0 → st.numEdges = 0 ∨ st.numVerts ≤ 64 ∨ st.numVerts * r0 ≤ 2 * st.numEdges) ∧
+  st.numVerts ≤ n₀ ∧ st.numEdges ≤ m₀ ∧ st.edgeBase + 4 * st.numEdges ≤ t.frontier ∧
+  Memory.WellFormed w t ∧ Memory.Modifies (Set.Ico selBuf (selBuf + es.length)) s₂ t ∧
+  t.frontier + fPot ≤ fBudget ∧
+  ∃ (accIds : List (Fin es.length)) (esCur : List (IndexedEdge st.numVerts)),
+    esCur.length = st.numEdges ∧
+    HoldsIndexedEdges st.edgeBase esCur t.mem ∧
+    (st.cont = 1 → st.numVerts ≤ 2 * esCur.length) ∧
+    accIds.length = st.selLen ∧
+    (∀ j (hj : j < accIds.length), t.mem (selBuf + j) = accIds[j].val) ∧
+    MSFLiftInv es accIds esCur
+
+/-- Framed potential specification for the `boundedWhile` Borůvka–partition loop over
+`pr02LoopBodyProg`: halts with `stFin.cont = 0`, establishes the dense/small exit condition, and
+runs in `≤ 20000 * es₀.length + 5000 * n₀ + 30 * optDepthMN es₀.length n₀ + 110` memory
+operations. -/
+theorem pr02OuterLoop_spec {w nOrig n₀ r0 tableBase edgeBase₀ fBudget : ℕ}
+    {es : List (WeightedEdge nOrig ℕ)} {es₀ : List (IndexedEdge n₀)} {s₁ : Memory.State}
+    (hwf1 : Memory.WellFormed w s₁)
+    (hn₀_le_2m : n₀ ≤ 2 * es₀.length) (hm₀_le : es₀.length ≤ es.length)
+    (hr0_ge : 24 ≤ r0) (hr0_log : max 1 (Nat.iterLog 3 n₀) ≤ r0)
+    (htab1 : HoldsDTTable r0 tableBase s₁.mem)
+    (htib1 : DTTableInBounds r0 tableBase s₁.frontier s₁.mem)
+    (hes0_holds : HoldsIndexedEdges edgeBase₀ es₀ s₁.mem)
+    (hes0_fr : edgeBase₀ + 4 * es₀.length ≤ s₁.frontier)
+    (hinv0 : MSFLiftInv es [] es₀)
+    (hfBudget_init : s₁.frontier + es.length +
+      (1200 * es₀.length + 750 * n₀ + 2 * es₀.length * r0 + 100) ≤ fBudget)
+    (hfit_budget : Fits w fBudget) :
+    let env : PR02LoopEnv := ⟨r0, tableBase, s₁.frontier⟩
+    let s₂ : Memory.State := ⟨s₁.mem, s₁.frontier + es.length⟩
+    let st₀ : PR02LoopState := ⟨1, n₀, es₀.length, edgeBase₀, 0⟩
+    let guard : PR02LoopEnv → PR02LoopState → Prop := fun _ st => 0 < st.cont
+    whileSafe guard pr02LoopBodyProg pr02LoopBodyProgSafe w env (es.length + 1) st₀ s₂ ∧
+    Memory.FramedTriple w s₂ (boundedWhile guard pr02LoopBodyProg env (es.length + 1) st₀)
+      (20000 * es₀.length + 5000 * n₀ + 30 * optDepthMN es₀.length n₀ + 110) Set.univ
+      fun stFin s₃ =>
+        (stFin.numEdges = 0 ∨ stFin.numVerts ≤ 64 ∨ stFin.numVerts * r0 ≤ 2 * stFin.numEdges) ∧
+        stFin.numVerts ≤ n₀ ∧ stFin.numEdges ≤ es₀.length ∧
+        stFin.edgeBase + 4 * stFin.numEdges ≤ s₃.frontier ∧
+        Memory.WellFormed w s₃ ∧
+        Memory.Modifies (Set.Ico s₁.frontier (s₁.frontier + es.length)) s₂ s₃ ∧
+        s₃.frontier ≤ fBudget ∧
+        ∃ (accIds : List (Fin es.length)) (esCur : List (IndexedEdge stFin.numVerts)),
+          esCur.length = stFin.numEdges ∧
+          HoldsIndexedEdges stFin.edgeBase esCur s₃.mem ∧
+          accIds.length = stFin.selLen ∧
+          (∀ j (hj : j < accIds.length), s₃.mem (s₁.frontier + j) = accIds[j].val) ∧
+          MSFLiftInv es accIds esCur := by
+  have h16 : Fits w 16 := hfit_budget.of_le (by omega)
+  have hfit_alloc : Fits w (s₁.frontier + es.length) := hfit_budget.of_le (by omega)
+  let env : PR02LoopEnv := ⟨r0, tableBase, s₁.frontier⟩
+  let s₂ : Memory.State := ⟨s₁.mem, s₁.frontier + es.length⟩
+  let st₀ : PR02LoopState := ⟨1, n₀, es₀.length, edgeBase₀, 0⟩
+  let guard : PR02LoopEnv → PR02LoopState → Prop := fun _ st => 0 < st.cont
+  let S := Set.Ico s₁.frontier (s₁.frontier + es.length)
+  let pot (st : PR02LoopState) (_ : Memory.State) : ℕ :=
+    if st.cont = 1 then
+      20000 * st.numEdges + 5000 * st.numVerts + 30 * optDepthMN st.numEdges st.numVerts + 110
+    else 0
+  let rank (st : PR02LoopState) (_ : Memory.State) : ℕ :=
+    if st.cont = 1 then st.numEdges + 1 else 0
+  obtain ⟨hsafe_loop, hv_loop, hstop, hinv_fin, -, hcost_loop⟩ :=
+    boundedWhile_potential_spec guard pr02LoopBodyProg pr02LoopBodyProgSafe w env 0
+      (PR02OuterLoopInv w nOrig n₀ es₀.length r0 s₁.frontier fBudget es s₂) rank pot S
+      (fun a t hi hr hg => by
+        rcases hi.1 with h | h <;> simp only [rank, guard, h, ↓reduceIte] at hr hg <;> omega)
+      (fun a t hi hg => by
+        obtain ⟨ha01, _, ha_n, ha_m, ha_eb, hwt, hmt, hfb_t, accIds, esCur, hesc_len, hholds_cur,
+          ha_2m, hacc_len, hacc_mem, hinv_cur⟩ := hi
+        have ha1 : a.cont = 1 := by
+          simp only [guard] at hg
+          omega
+        simp only [ha1, ↓reduceIte, ← hesc_len] at hfb_t
+        have hbelow : ∀ x < s₁.frontier, t.mem x = s₁.mem x := fun x hx =>
+          hmt.mem_eq_of_not_mem (by dsimp only [s₂]; omega) (by simp only [Set.mem_Ico]; omega)
+        obtain ⟨hsafe_b, hbd⟩ := pr02LoopBodyProg_spec (n₀ := n₀) (r0 := r0)
+          (tableFrontier := s₁.frontier) (env := env) (st := a) h16 hwt rfl hr0_ge hr0_log rfl
+          hesc_len.symm ha_n (ha_2m ha1) (htab1.congr htib1 hbelow) (htib1.mono le_rfl hbelow)
+          (by
+            have := hmt.1
+            dsimp only [s₂] at this
+            omega)
+          le_rfl hmt.1 hholds_cur (hesc_len ▸ ha_eb) hacc_len hacc_mem hinv_cur (by fits)
+        obtain ⟨hv_b, -, hmod_b, -, hfr_b, ha'01, ha'_exit, ha'_cont, ha'_n, ha'_m, ha'_eb, hwt',
+          -, hcost_b, accIds', esNext, hnext_len, hnext_holds, -, hacc'_len, hacc'_mem,
+          hinv_next⟩ := framedTriple_iff_realization.mp hbd
+        have hmod_S : Memory.Modifies S t _ :=
+          hmod_b.mono fun x hx => by
+            simp only [env, S, Set.mem_Ico] at hx ⊢
+            omega
+        rw [hesc_len] at hcost_b
+        refine ⟨hsafe_b, hv_b, ?_, hmod_S, ⟨ha'01, ha'_exit, ha'_n, by omega, ha'_eb, hwt',
+          hmt.trans hmod_S, by omega, accIds', esNext, hnext_len, hnext_holds,
+          fun h1' => by
+            have := (ha'_cont h1').2.2.2.1
+            omega,
+          hacc'_len, hacc'_mem, hinv_next⟩, ?_⟩
+        · simp only [pot, ha1, ↓reduceIte, add_zero]
+          exact hcost_b
+        · simp only [rank, ha1, ↓reduceIte]
+          split_ifs with h1'
+          · have := (ha'_cont h1').2.2.1
+            omega
+          · omega)
+      (es.length + 1) st₀ s₂
+      ⟨Or.inr rfl, fun h => absurd h one_ne_zero, le_rfl, le_rfl,
+        by
+          dsimp only [st₀, s₂]
+          omega,
+        ⟨hfit_alloc, hwf1.mem_fits⟩, .refl _ _, by simpa [st₀, s₂] using hfBudget_init,
+        [], es₀, rfl, hes0_holds, fun _ => hn₀_le_2m, rfl,
+        fun j hj => absurd hj (Nat.not_lt_zero _), hinv0⟩
+      (by
+        simp only [rank, st₀, ↓reduceIte]
+        omega)
+  have hst0 : ((Memory.spec 0).clientResult s₂
+      (boundedWhile guard pr02LoopBodyProg env (es.length + 1) st₀)).cont = 0 :=
+    Nat.eq_zero_of_not_pos hstop
+  simp only [pot, st₀, hst0, Nat.zero_ne_one, ↓reduceIte, zero_mul, add_zero] at hcost_loop
+  obtain ⟨-, hexit, hn, hm, heb, hwf, hmod, hfb, accIds, esCur, hl, hh, -, ha, hma, hi⟩ := hinv_fin
+  simp only [hst0, Nat.zero_ne_one, ↓reduceIte, add_zero] at hfb
+  exact ⟨hsafe_loop, framedTriple_iff_realization.mpr
+    ⟨hv_loop, hcost_loop,
+      ⟨Memory.frontier_le_clientState (w := 0) s₂ _, fun _ _ h => (h trivial).elim⟩,
+      hexit hst0, hn, hm, heb, hwf, hmod, hfb, accIds, esCur, hl, hh, ha, hma, hi⟩⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest
