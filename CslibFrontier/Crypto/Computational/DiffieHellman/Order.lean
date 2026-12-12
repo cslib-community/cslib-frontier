@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
