@@ -141,29 +141,6 @@ end Cslib.Automata.NA.Buchi
 
 namespace Cslib.Automata.Omega
 
-private theorem nat_antitone_eventually_const {f : ℕ → ℕ} (hf : ∀ k, f (k + 1) ≤ f k) :
-    ∃ k₀ : ℕ, ∀ k ≥ k₀, f k = f k₀ := by
-  classical
-  have hle : ∀ a b, a ≤ b → f b ≤ f a := by
-    intro a b hab
-    induction b with
-    | zero =>
-      have : a = 0 := by omega
-      subst this
-      exact le_rfl
-    | succ b ih =>
-      by_cases h : a ≤ b
-      · exact le_trans (hf b) (ih h)
-      · have : a = b + 1 := by omega
-        subst this
-        exact le_rfl
-  have hex : ∃ m : ℕ, ∃ k : ℕ, f k = m := ⟨f 0, 0, rfl⟩
-  obtain ⟨k₀, hk₀⟩ := Nat.find_spec hex
-  refine ⟨k₀, fun k hk => le_antisymm (hle k₀ k hk) ?_⟩
-  by_contra hlt
-  have hlt' : f k < Nat.find hex := hk₀ ▸ not_le.mp hlt
-  exact Nat.find_min hex hlt' ⟨k, rfl⟩
-
 private def kvReach {Q α : Type*} (A : NA.Buchi Q α) (w : ωSequence α) : ℕ → Set Q
   | 0 => A.start
   | k + 1 => {q' | ∃ q ∈ kvReach A w k, A.Tr q (w k) q'}
@@ -614,13 +591,14 @@ over any alphabet `α` (including empty `Q` and empty or infinite `α`). -/
     have hanti : ∀ k, (ρ (k + 1)).val ≤ (ρ k).val := fun k => by
       obtain ⟨ρ', hρ', hle⟩ := (hstep k).2.1 (r k) (r (k + 1)) (ρ k) (hρ k) (hrstep k)
       exact Option.some.inj ((hρ (k + 1)).symm.trans hρ') ▸ hle
-    obtain ⟨k₀, hk₀⟩ := nat_antitone_eventually_const (f := fun k => (ρ k).val) hanti
+    obtain ⟨k₀, hk₀⟩ := WellFoundedLT.antitone_chain_condition
+      (antitone_nat_of_succ_le (f := fun k => (ρ k).val) hanti)
     obtain ⟨k₁, hk₁, hacc₁⟩ := frequently_atTop.mp hrinf k₀
     have heven_k₁ : Even (ρ k₁).val :=
       (match k₁ with | 0 => h0.1 | k + 1 => (hstep k).1 : A.IsAcceptEven (g k₁))
         (r k₁) hacc₁ (ρ k₁) (hρ k₁)
     have heven_ge : ∀ k ≥ k₀, Even (ρ k).val := fun k hk =>
-      (hk₀ k hk).symm ▸ (hk₀ k₁ hk₁) ▸ heven_k₁
+      (hk₀ k hk) ▸ (hk₀ k₁ hk₁).symm ▸ heven_k₁
     obtain ⟨t₁, ht₁, ht₁_empty⟩ := hinf k₀
     obtain ⟨t₂, ht₂, ht₂_empty⟩ := hinf (t₁ + 1)
     have hoblig : ∀ d : ℕ, o (t₁ + 1 + d) (r (t₁ + 1 + d)) = true := by
@@ -735,14 +713,15 @@ over any alphabet `α` (including empty `Q` and empty or infinite `α`). -/
         have hr'eq : g (N + 1 + (d + 1)) (ρ (d + 2)) = some r' := by
           simpa only [Nat.add_assoc] using hr'
         exact Option.some.inj ((hrSeq (d + 1)).symm.trans hr'eq) ▸ hle
-      obtain ⟨d₀, hd₀⟩ := nat_antitone_eventually_const (f := fun d => (rSeq d).val) hrAnti
+      obtain ⟨d₀, hd₀⟩ := WellFoundedLT.antitone_chain_condition
+        (antitone_nat_of_succ_le (f := fun d => (rSeq d).val) hrAnti)
       let m := (rSeq d₀).val
       obtain ⟨_, hmem0, hnot0⟩ := hg_some (N + 1 + d₀) (ρ (d₀ + 1)) (rSeq d₀) (hrSeq d₀)
       simp only [kvLayer, hrEven d₀, ↓reduceIte, Set.mem_ofPred_eq, not_and, not_not] at hnot0
       obtain ⟨B, hB⟩ := hnot0 hmem0
       have hmem_at : ∀ t, ρ (d₀ + 1 + t) ∈ kvLayer A w m (N + 1 + d₀ + t) := fun t => by
         have h := (hg_some _ _ _ (hrSeq (d₀ + t))).2.1
-        rw [hd₀ (d₀ + t) (by omega)] at h
+        rw [← hd₀ (d₀ + t) (by omega)] at h
         simpa only [Nat.add_assoc, Nat.add_comm 1 t] using h
       have hpath_all : ∀ len : ℕ,
           PathIn A w (kvLayer A w m) (ρ (d₀ + 1)) (N + 1 + d₀) (ρ (d₀ + 1 + len)) len := by

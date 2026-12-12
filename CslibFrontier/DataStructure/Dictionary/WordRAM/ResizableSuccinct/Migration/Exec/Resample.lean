@@ -113,7 +113,7 @@ theorem zeroResampleRegsCode_exec {w L_peak w₀ b b' hashBase : ℕ}
     · rw [hframe_mem a ha_out]; exact hx.mem_fits a
     rw [not_or, not_lt, not_le] at ha_out
     rcases seedWindow_cases ha_out.1 ha_out.2 with rfl | ⟨j, m, rfl⟩
-    · rw [hseed.1]; exact θ.1.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    · rw [hseed.1]; exact θ.top.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
     · rw [hseed.2 j m]
       exact (getLimb_lt _ _ _).trans_le (Nat.pow_le_pow_right two_pos (by omega))
 
