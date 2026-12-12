@@ -3716,6 +3716,137 @@ noncomputable def withSchedule_forwarding : P.Forwarding (installed) := by
         simp only [RawProc.again_eq, controller, RawProc.mapAsk, RawProc.comap, args,
           Option.map_none, Option.map_some, id_eq, Option.elim_none, Option.elim_some] <;> rfl
 
+/-- The kind of an installed copy arithmetic node. -/
+def numericKind (node : (expr).ScheduledNode) : (installed).κ := by
+  change P.κ ⊕ (expr).ScheduledNode
+  exact .inr node
+
+/-- Run an installed internal copy node with certified child calls. The
+budget keeps the relative request and digit place credits and pays the
+finite kind and local framing from a decrease in numeric schedule rank. -/
+theorem withSchedule_node_calls
+    (a : α) (waiting : List (installed).Frame) (q : Req)
+    (n : (expr).ScheduledNode) (row : RowCallData m) (ctx : (expr).ScheduleContext)
+    (hnode : ctx.node = some n) (internal : n.val.leaf? = none)
+    (legal : ctx.Legal ctx.cap (gapBound expr))
+    (read : CopyWeightedInput → ℕ → Dig) (s : S) (wide : Req → S → B × S)
+    (W coefficient reserve : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    let tag := numericKind primary rounds entry entrySpace P idle decode decodeSpace encode
+      encodeSpace lower lowerSpace configure configureSpace n
+    let args := T.par ((q, waiting), a)
+    let proc := copyWeightedNodeProc n
+    let digit := NumCtx.dig read ⟨n.val, ctx.place, ctx.outer⟩
+    let budget := 2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank + reserve
+    T.kind q = some tag → args.2 = some (row, ctx) →
+    n.val.slack + 4 * n.val.gap + 4 * Nat.card (expr).ScheduledNode + 16 +
+        2 * Nat.card T.κ + 6 ≤ coefficient →
+    (T.encFrame (q, none)).length ≤ W → (es s).length ≤ W → budget ≤ W →
+    AnswerOk (encode digit) →
+    (∀ z r, proc.Saves (true, ctx) z r →
+      let expected := ScheduledNode.answer n ctx.place ctx.outer
+        (fun i j (state : S) => (read i j, state)) (ctx.resolveTagged r) s
+      decode (wide (.inr r) s).1 = some expected.1 ∧ (wide (.inr r) s).2 = s) →
+    (∀ (z : (T.proc tag).Z) r, (T.proc tag).Saves args z (.inr r) →
+      let child := ctx.step (ctx.resolveTagged r)
+      child.Legal ctx.cap (gapBound expr) → child.rank < ctx.rank →
+      let saved := (q, some ⟨tag, z⟩)
+      Calls T.body T.encFrame es a W (saved :: waiting) ((((.inr r), none), none), s)
+        (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank + reserve)
+        (wide (.inr r) s) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting (((q, none), none), s) budget
+      (encode digit, s) AnswerOk := by
+  intro T tag args proc digit budget selected configured enough room stateRoom budgetRoom good
+    answers subcalls
+  let narrow (r : Option (expr).RelativeOperandCall) (state : S) :=
+    ScheduledNode.answer n ctx.place ctx.outer
+      (fun i j (live : S) => (read i j, live)) (ctx.resolveTagged r) state
+  have narrowState (r : Option (expr).RelativeOperandCall) : (narrow r s).2 = s := by
+    change (ScheduledNode.answer n ctx.place ctx.outer
+      (fun i j (live : S) => (read i j, live)) (ctx.resolveTagged r) s).2 = s
+    cases ctx.resolveTagged r with
+    | none => rfl
+    | some operand =>
+      exact congrArg Prod.snd (NumCtx.run_eq_dig read (fun _ _ => rfl)
+        (operand.context ⟨n.val, ctx.place, ctx.outer⟩))
+  have raw := copyWeightedNodeProc_runsTo true n ctx hnode internal legal.2.1 legal.2.2.1
+    read s narrow (fun _ _ _ _ => rfl)
+  have argsEq : nodeArgs primary rounds args = (true, ctx) := by
+    simp [nodeArgs, configured]
+  rw [← argsEq] at raw
+  let nodeProc := proc.raw.comap (nodeArgs (m := m) primary rounds)
+    (nodeArgs_space (m := m) (ep := ep) primary rounds)
+  have withArgs : nodeProc.RunsTo args narrow (nodeProc.start args, none) s (digit, s) :=
+    RawProc.RunsTo.comap (x' := args) (nodeArgs_space (ep := ep) primary rounds) raw
+  let restricted (r : Option (expr).RelativeOperandCall) := wide (.inr r)
+  have answered := RawProc.RunsTo.mapAnswers_of_saves (p := nodeProc)
+    (a := args) (oracle := narrow) (hdecode := decodeSpace) (hencode := encodeSpace)
+    (c := (nodeProc.start args, none)) (oracle' := restricted) (Inv := (· = s)) withArgs
+    (fun z r state saved live => by
+      subst state
+      have sav : proc.Saves (nodeArgs primary rounds args) z r := saved
+      rw [argsEq] at sav
+      have ⟨hdigit, unchanged⟩ := answers z r sav
+      exact ⟨hdigit, unchanged.trans (narrowState r).symm, narrowState r⟩) rfl
+  let wideProc := (nodeProc.mapAnswers decode encode decodeSpace encodeSpace).mapAsk
+    (encQ' := er) (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
+  have routed : wideProc.RunsTo args wide (wideProc.start args, none) s (encode digit, s) :=
+    RawProc.RunsTo.mapAsk (budget_sumInr (snd _ _)) answered
+  have nonleaf : n.val.leaf?.isSome = false := by simp [internal]
+  have procEq : T.proc tag = wideProc := by
+    simp only [T, withSchedule, tag, numericKind, id_eq, controller, nonleaf,
+      Bool.false_eq_true, ↓reduceIte, wideProc, nodeProc, proc]
+  have ran : (T.proc tag).RunsTo args wide ((T.proc tag).start args, none) s (encode digit, s) := by
+    rw [procEq]
+    exact routed
+  have savedStep {z request} (save : (T.proc tag).Saves args z request) :
+      ∃ (r : Option (expr).RelativeOperandCall) (localState : proc.Z), request = .inr r ∧
+        proc.Saves (true, ctx) localState r ∧
+        let child := ctx.step (ctx.resolveTagged r)
+        child.Legal ctx.cap (gapBound expr) ∧ child.rank < ctx.rank ∧
+        (T.encFrame (q, some ⟨tag, z⟩)).length + 1 +
+            (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank + reserve) ≤
+          budget := by
+    have extracts : ∀ (z : (T.proc tag).Z) req, (T.proc tag).Saves args z req →
+        ∃ (r : Option (expr).RelativeOperandCall) (localState : proc.Z), req = .inr r ∧
+          proc.Saves (true, ctx) localState r ∧ ((T.proc tag).enc z).length =
+            (proc.enc localState).length := by
+      rw [procEq]
+      intro z req hsave
+      obtain ⟨r, hr, hq⟩ := hsave
+      have saved : proc.Saves (nodeArgs primary rounds args) z r := hr
+      rw [argsEq] at saved
+      exact ⟨r, z, hq, saved, rfl⟩
+    obtain ⟨r, localState, rfl, saved, localLength⟩ := extracts z request save
+    obtain ⟨_, childLegal, drop, bill⟩ :=
+      copyWeightedNodeProc_charge true n ctx hnode legal saved
+    refine ⟨r, localState, rfl, saved, childLegal, drop, ?_⟩
+    let _ := T.finite
+    have kindRoom : (encFinite T.κ tag).length ≤ Nat.card T.κ :=
+      (length_encFinite_lt (α := T.κ) tag).le
+    have depthRoom := Nat.mul_le_mul_left coefficient (Nat.succ_le_of_lt drop)
+    rw [Nat.mul_succ] at depthRoom
+    rw [T.length_encFrame_some, localLength]
+    change 2 * (er q).length + 2 * (encFinite T.κ tag).length +
+      (proc.enc localState).length + 3 + 1 +
+      (2 * ((encRelativeScheduledRequest expr r).length + 1) +
+        66 * (ctx.step (ctx.resolveTagged r)).place +
+        coefficient * (ctx.step (ctx.resolveTagged r)).rank + reserve) ≤ budget
+    change (proc.enc localState).length + 2 * (encRelativeScheduledRequest expr r).length +
+      66 * (ctx.step (ctx.resolveTagged r)).place ≤ _ at bill
+    dsimp only [budget]
+    omega
+  refine T.calls_raw (Inv := (· = s)) selected rfl ran room ?_ ?_ ?_ rfl good
+  · intro z request save
+    obtain ⟨_, _, _, _, _, _, paid⟩ := savedStep save
+    omega
+  · intro _ live
+    simpa only [live] using stateRoom
+  · intro z request state save live
+    subst state
+    obtain ⟨r, localState, rfl, saved, childLegal, drop, paid⟩ := savedStep save
+    exact ⟨(answers localState r saved).2, _, paid, subcalls z r save childLegal drop⟩
+
 end Forwarding
 
 /-- A numeric leaf on the shared stack queries the lower host route. The host

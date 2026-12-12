@@ -130,17 +130,20 @@ theorem again_routed
     simp only [again, Option.elim_some]
     cases p.view (project x, z, o.bind decode) <;> rfl
 
-/-- A run lifts through the reply and result tags when the tagged oracle returns the
-same decoded reply and next shared state. -/
-theorem RunsTo.mapAnswers {p : RawProc encP encQ encB encR}
+/-- Translate replies and results along a run. Only requests that the
+procedure can save at an invariant state need to decode. -/
+theorem RunsTo.mapAnswers_of_saves {p : RawProc encP encQ encB encR}
     {decode : β' → Option β} {encode : R → R'}
     {hdecode : ComputableInSpace decode encB' (encOption encB) fun b => (encB' b).length}
     {hencode : ComputableInSpace encode encR encR' fun r => (encR r).length}
     {a : Par} {oracle : Q → σ → β × σ} {oracle' : Q → σ → β' × σ}
     {c : p.Z × Option β'} {s : σ} {out : R × σ}
     (h : p.RunsTo a oracle (c.1, c.2.bind decode) s out)
-    (ho : ∀ q s, decode (oracle' q s).1 = some (oracle q s).1 ∧
-      (oracle' q s).2 = (oracle q s).2) :
+    {Inv : σ → Prop}
+    (ho : ∀ z q s, p.Saves a z q → Inv s →
+      decode (oracle' q s).1 = some (oracle q s).1 ∧
+        (oracle' q s).2 = (oracle q s).2 ∧ Inv (oracle q s).2)
+    (live : Inv s) :
     (p.mapAnswers decode encode hdecode hencode).RunsTo a oracle' c s (encode out.1, out.2) := by
   generalize he : (c.1, c.2.bind decode) = c' at h
   induction h generalizing c with
@@ -155,9 +158,25 @@ theorem RunsTo.mapAnswers {p : RawProc encP encQ encB encR}
     · change (p.view (a, (c.1, c.2.bind decode))).map id encode = _
       rw [he, hv]
       rfl
-    · rw [(ho q s).2]
+    · obtain ⟨same, state, next⟩ := ho z q s hs live
+      rw [state]
       exact ih (c := (z, some (oracle' q s).1))
-        (by simp only [Option.bind_some, (ho q s).1])
+        next (by simp only [Option.bind_some, same])
+
+/-- A run lifts through the reply and result tags when the tagged oracle returns the
+same decoded reply and next shared state. -/
+theorem RunsTo.mapAnswers {p : RawProc encP encQ encB encR}
+    {decode : β' → Option β} {encode : R → R'}
+    {hdecode : ComputableInSpace decode encB' (encOption encB) fun b => (encB' b).length}
+    {hencode : ComputableInSpace encode encR encR' fun r => (encR r).length}
+    {a : Par} {oracle : Q → σ → β × σ} {oracle' : Q → σ → β' × σ}
+    {c : p.Z × Option β'} {s : σ} {out : R × σ}
+    (h : p.RunsTo a oracle (c.1, c.2.bind decode) s out)
+    (ho : ∀ q s, decode (oracle' q s).1 = some (oracle q s).1 ∧
+      (oracle' q s).2 = (oracle q s).2) :
+    (p.mapAnswers decode encode hdecode hencode).RunsTo a oracle' c s (encode out.1, out.2) :=
+  h.mapAnswers_of_saves (Inv := fun _ => True) (fun _ q s _ _ =>
+    ⟨(ho q s).1, (ho q s).2, trivial⟩) trivial
 
 end RawProc
 

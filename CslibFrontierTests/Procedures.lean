@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcAnswer
 
 /-!
 # Tests for procedures
@@ -406,6 +407,27 @@ example (n : ℕ) (tag : Bool) :
     (sendNumber.raw.start n, none) 0 (tag, n) at hr
   exact RawProc.RunsTo.mapAsk (oracle' := fun (q, b) (_ : ℕ) => (b, q)) taggedRequest_space
     (hr.comap (x' := (n, tag)) (fst encNat encBool))
+
+-- Only request zero is saved. The wide oracle can reject every other request
+-- without invalidating the translated run.
+example :
+    let wide (q : ℕ) (_ : ℕ) := (if q = 0 then some true else none, q)
+    let lifted : RawProc encNat encNat (encOption encBool) encBool :=
+      sendNumber.raw.mapAnswers id id (budget_id (.refl _)) (budget_id (.refl _))
+    lifted.RunsTo 0 wide (lifted.start 0, none) 0 (true, 0) ∧ (wide 1 0).1 = none := by
+  intro wide lifted
+  refine ⟨?_, rfl⟩
+  let narrow (q : ℕ) (_ : ℕ) := (true, q)
+  have run : sendNumber.raw.RunsTo 0 narrow (sendNumber.start 0, none) 0 (true, 0) :=
+    sendNumber.runsTo_raw 0 narrow 0
+  refine RawProc.RunsTo.mapAnswers_of_saves (p := sendNumber.raw) (a := 0)
+    (c := (sendNumber.start 0, none)) (oracle' := wide)
+    (hdecode := budget_id (enc := encOption encBool) (.refl _))
+    (hencode := budget_id (enc := encBool) (.refl _)) (Inv := (· = 0)) run ?_ rfl
+  intro z q state saved live
+  have zero : q = 0 := saved
+  subst q
+  exact ⟨rfl, rfl, rfl⟩
 
 end RawAdapters
 
