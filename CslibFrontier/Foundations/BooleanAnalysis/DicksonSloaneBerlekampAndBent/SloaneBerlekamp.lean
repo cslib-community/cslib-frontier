@@ -11,12 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 
--- Accesses private `ZMod 2`, Dickson normal-form, alternating-form, and symplectic-frame helpers.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.SymplecticFrames
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.SymplecticFrames
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
+import CslibFrontier.Foundations.Data.ZMod.Two
+import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Ring
 
 /-!
@@ -200,19 +199,19 @@ private theorem boolHammingWeight_mem_quadratic_spectrum {n : ℕ} (hn : 1 ≤ n
     have h2h : 2 * h ≤ n := hv.two_mul_le
     by_cases hh0 : h = 0
     · subst hh0
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · left
         simpa using hwf
       · right
         right
         left
-        have h2n := two_pow_eq_two_mul_pred hn
+        have h2n : 2 ^ n = 2 * 2 ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
         simpa [two_mul] using hwf.trans (by omega : 2 ^ (n - 1) + 2 ^ (n - 1) = 2 ^ n)
     · right
       right
       right
       refine ⟨h, by omega, h2h, ?_⟩
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · left
         simpa using hwf
       · right
@@ -264,12 +263,12 @@ theorem card_rm2_weight_balanced {n : ℕ} (hn : 1 ≤ n) :
       · rintro ⟨_, hfull⟩
         have hall : (univ.filter fun x : Fin n → ZMod 2 => f x ≠ 0) = univ :=
           Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
-            (card_univ_fin_zmod2 n ▸ hfull.ge)
+            (by simpa [boolHammingWeight, Fintype.card_pi] using hfull.ge)
         ext x
         have hxmem : x ∈ univ.filter fun x : Fin n → ZMod 2 => f x ≠ 0 := by
           rw [hall]
           exact mem_univ x
-        exact (zmod2_eq_zero_or_one (f x)).resolve_left (mem_filter.mp hxmem).2
+        exact ZMod.eq_one_of_ne_zero (mem_filter.mp hxmem).2
       · rintro rfl
         exact ⟨by
           rw [boolAlgDeg_const]
@@ -336,7 +335,7 @@ theorem card_rm2_weight_balanced {n : ℕ} (hn : 1 ≤ n) :
     have g2 := (h2pow_gt h₂ hh₂).1
     have l1 := (h2pow_gt h₁ hh₁).2
     omega
-  have h2n := two_pow_eq_two_mul_pred hn
+  have h2n : 2 ^ n = 2 * 2 ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
   have hdisj_base : ∀ g : ℕ → ℕ,
       (∀ h ∈ Hset, g h ≠ 0 ∧ g h ≠ 2 ^ n ∧ g h ≠ 2 ^ (n - 1)) →
       Disjoint ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ) (Hset.image g) := fun g hg => by
@@ -428,7 +427,7 @@ theorem exists_quadratic_weight_iff {n w : ℕ} (hn : 1 ≤ n) :
           omega, fun _ => rfl⟩ hn
     · refine ⟨dicksonNormalForm n 0 false 1, boolAlgDeg_dicksonNormalForm_le _ _ _ _, ?_⟩
       have h2n : 2 ^ (n - 1) + 2 ^ (n - 1) = 2 ^ n := by
-        have := two_pow_eq_two_mul_pred hn
+        have : 2 ^ n = 2 * 2 ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
         omega
       simpa [h2n] using dicksonNormalForm_weight (n := n) (h := 0) (ε := false) (c := 1)
         ⟨by simp, by simp⟩ hn
@@ -477,7 +476,7 @@ theorem card_quadratic_bent {k : ℕ} (hk : 1 ≤ k) :
       have hwf := hwf_fn h2k
       rw [hε] at hwf
       simp only [Bool.false_eq_true, ↓reduceIte] at hwf
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · left
         exact ⟨hf, by simpa using hwf⟩
       · right

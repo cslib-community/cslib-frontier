@@ -468,7 +468,8 @@ parity argument:
 
 - [Foundations/Data/Int/Radix.lean](../../CslibFrontier/Foundations/Data/Int/Radix.lean) and
   [Foundations/LinearAlgebra/Matrix/IntegerKernel.lean](../../CslibFrontier/Foundations/LinearAlgebra/Matrix/IntegerKernel.lean)
-  prove uniqueness of bounded signed radix expansions (`Int.eq_zero_of_sum_mul_pow_eq_zero`) and
+  prove uniqueness of bounded signed radix expansions
+  (`Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero`) and
   existence of `kernelVecBound`-bounded nonzero integer kernel vectors for wide integer matrices
   (`Matrix.exists_int_mulVec_eq_zero_of_card_lt`).
 - [Foundations/LinearAlgebra/Matrix/VertexOrientation.lean](../../CslibFrontier/Foundations/LinearAlgebra/Matrix/VertexOrientation.lean)

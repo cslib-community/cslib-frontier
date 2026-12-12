@@ -201,10 +201,13 @@ def sampleAdaptiveClient : (spec 1 8).Client (Option ℕ) :=
           | some 1 => 2
           | _ => 0
         .liftBind (.insert nextKey) fun _ =>
-          .liftBind .minimum fun m =>
-            .liftBind (.erase (m.getD 0)) fun _ =>
-              .liftBind (.predecessor 3) fun p3 =>
-                .pure p3
+          .liftBind (.member nextKey) fun hasNext =>
+            .liftBind .minimum fun m =>
+              let eraseKey := if hasNext then m.getD 0 else 0
+              .liftBind (.erase eraseKey) fun _ =>
+                .liftBind (.member eraseKey) fun stillPresent =>
+                  .liftBind (.predecessor (if stillPresent then 2 else 3)) fun p3 =>
+                    .pure p3
 
 /-- Non-vacuous instantiation of `run_initialized` combining `initProgram` with the adaptive
 six-operation client `sampleAdaptiveClient` on hostile initial memory. -/
@@ -227,10 +230,15 @@ theorem sampleAdaptiveClient_run_initialized :
         DataStructure.StateTransitionSpec.ValidHistory,
         sampleAdaptiveClient, OrderedSet.least, OrderedSet.successor, OrderedSet.predecessor,
         OrderedSet.greatest]
-      refine ⟨by decide, by decide, ?_, by decide, trivial, ?_, ?_, trivial⟩
-      · change 0 < 2 ^ 8; decide
-      · change (OrderedSet.least {2, 1, 3}).getD 0 < 2 ^ 8; decide
-      · change 3 < 2 ^ 8; decide)
+      refine ⟨by decide, by decide, by decide, by decide, by decide, trivial,
+        by decide, by decide, by decide, trivial⟩)
+
+private example :
+    (spec 1 8).clientHistory (∅ : Finset ℕ) sampleAdaptiveClient =
+      [.insert 1, .insert 3, .successor 0, .insert 2, .member 2, .minimum,
+        .erase 1, .member 1, .predecessor 3] ∧
+    (spec 1 8).clientResult (∅ : Finset ℕ) sampleAdaptiveClient = some 2 :=
+  ⟨rfl, rfl⟩
 
 /-- The native Boolean parser rejects a noncanonical flag. -/
 example : (dynamicProgram 1 8).decode (.member 0) (fun _ => 7) = none := by

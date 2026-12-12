@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.Polyhedra.PiecewiseLinear
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.QuadraticForm.Basic
+import CslibFrontier.Foundations.Data.Finsupp.SumLeTwo
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 
@@ -187,24 +188,6 @@ theorem isQuadraticOn_iff_quadraticMap_add_affineMap [FiniteDimensional ℝ E]
   · rintro ⟨Q, L, hQL⟩
     exact ((isQuadraticOn_of_quadraticMap Q S).add (IsQuadraticOn.affineMap L S)).congr hQL
 
-private lemma finsupp_sum_le_two {ι : Type*} {m : ι →₀ ℕ}
-    (hm : m.sum (fun _ k => k) ≤ 2) :
-    m = 0 ∨ (∃ i, m = Finsupp.single i 1) ∨
-      (∃ i j, m = Finsupp.single i 1 + Finsupp.single j 1) := by
-  classical
-  rw [← Finsupp.toMultiset_toFinsupp m]
-  have hc : Multiset.card (Finsupp.toMultiset m) ≤ 2 := (Finsupp.card_toMultiset m).trans_le hm
-  obtain h | h | h : Multiset.card (Finsupp.toMultiset m) = 0 ∨
-      Multiset.card (Finsupp.toMultiset m) = 1 ∨ Multiset.card (Finsupp.toMultiset m) = 2 := by
-    omega
-  · simp [Multiset.card_eq_zero.1 h]
-  · obtain ⟨a, ha⟩ := Multiset.card_eq_one.1 h
-    exact Or.inr (Or.inl ⟨a, by rw [ha, Multiset.toFinsupp_singleton]⟩)
-  · obtain ⟨a, b, ha⟩ := Multiset.card_eq_two.1 h
-    refine Or.inr (Or.inr ⟨a, b, ?_⟩)
-    rw [ha, Multiset.insert_eq_cons, ← Multiset.singleton_add, Multiset.toFinsupp_add,
-      Multiset.toFinsupp_singleton, Multiset.toFinsupp_singleton]
-
 private lemma affineMap_eq_mvPolynomial_basis {ι : Type*} [Finite ι]
     (e : Module.Basis ι ℝ E) (a : E →ᵃ[ℝ] ℝ) :
     ∃ p : MvPolynomial ι ℝ, p.totalDegree ≤ 1 ∧
@@ -242,7 +225,8 @@ theorem isQuadraticOn_iff_mvPolynomial_basis {ι : Type*} [Finite ι]
       fun m hm => ?_) ?_
     · have hmdeg : m.sum (fun _ k => k) ≤ 2 :=
         (Finset.le_sup (f := fun s : ι →₀ ℕ => s.sum fun _ k => k) hm).trans hp
-      rcases finsupp_sum_le_two hmdeg with rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
+      rcases Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two hmdeg with
+        rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
       · exact (IsQuadraticOn.const S (p.coeff 0)).congr fun x _ => by simp
       · exact (IsQuadraticOn.affineMap
           (p.coeff (Finsupp.single i 1) • (e.coord i).toAffineMap) S).congr fun x _ => by

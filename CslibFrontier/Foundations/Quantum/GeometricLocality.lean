@@ -846,7 +846,7 @@ private lemma pred_toricBox_of_local_expansion_zero {L r ρ n d : ℕ}
     (hcap : ∀ x : Fin 0 → Fin L, (Finset.univ.filter fun q => pos q = x).card ≤ ρ)
     {P : Finset (Fin n) → Prop} (hEmpty : P ∅)
     (hExpand : ∀ M S : Finset (Fin n), P M →
-      (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d →
+      ((S ∪ (gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d →
       P (M ∪ S))
     (o : Fin 0 → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * 0 * r + 1) * (ℓ + 2 * r) ^ (0 - 1) < d) :
@@ -860,14 +860,14 @@ private lemma pred_toricBox_of_local_expansion_zero {L r ρ n d : ℕ}
           simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, pow_zero, mul_one]
       _ < d := by
           simpa only [Nat.mul_zero, zero_mul, zero_add, mul_one, Nat.zero_sub, pow_zero] using hsize
-  have hbd : (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) ∅).biUnion pauliSupp \
-      ∅)).card < d := by
+  have hbd : ((S ∪ (gens.filter fun g => ¬ Disjoint (pauliSupp g) ∅).biUnion pauliSupp) \
+      ∅).card < d := by
     simpa only [Finset.disjoint_empty_right, not_true_eq_false, Finset.filter_false,
-      Finset.biUnion_empty, Finset.empty_sdiff, Finset.union_empty] using hScard
+      Finset.biUnion_empty, Finset.union_empty, Finset.sdiff_empty] using hScard
   simpa only [Finset.empty_union] using hExpand ∅ S hEmpty hbd
 
 /-- Generic slice-by-slice hypercube expansion on `(ℤ/Lℤ)^D`: any region predicate `P` holding on
-`∅` and preserved under adding `S` whenever `S ∪ extBoundary(gens, M)` has cardinality `< d`
+`∅` and preserved under adding `S` whenever `(S \ M) ∪ extBoundary(gens, M)` has cardinality `< d`
 holds on the qubits inside every shifted hypercube `toricBox o ℓ` satisfying
 `ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d`. -/
 theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
@@ -876,7 +876,7 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
     (hloc : ∀ g ∈ gens, ∀ u ∈ pauliSupp g, ∀ v ∈ pauliSupp g, toricLinfDist (pos u) (pos v) ≤ r)
     {P : Finset (Fin n) → Prop} (hEmpty : P ∅)
     (hExpand : ∀ M S : Finset (Fin n), P M →
-      (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d →
+      ((S ∪ (gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d →
       P (M ∪ S))
     (o : Fin D → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
@@ -929,20 +929,20 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
       let extBdSites : Finset (Fin D → Fin L) :=
         Finset.univ.filter fun y =>
           y ∉ sliceBox t ∧ ∃ x ∈ sliceBox t, toricLinfDist x y ≤ r
-      have hsub_q : qIn St ∪ (Gin.biUnion pauliSupp \ M) ⊆ qIn (St ∪ extBdSites) := by
+      have hsub_q : (qIn St ∪ Gin.biUnion pauliSupp) \ M ⊆ qIn (St ∪ extBdSites) := by
         intro q hq
         simp only [qIn, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union]
-        rcases Finset.mem_union.mp hq with hSt | hbd
+        rcases Finset.mem_sdiff.mp hq with ⟨hunion, hnotM⟩
+        rcases Finset.mem_union.mp hunion with hSt | hgin
         · exact Or.inl (Finset.mem_filter.mp hSt).2
         · right
-          rcases Finset.mem_sdiff.mp hbd with ⟨hgin, hnotM⟩
           rcases Finset.mem_biUnion.mp hgin with ⟨g, hg, hqg⟩
           rcases Finset.mem_filter.mp hg with ⟨hgG, hndisj⟩
           rcases Finset.not_disjoint_iff.mp hndisj with ⟨u, hug, huM⟩
           exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
             fun hposM => hnotM (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hposM⟩),
             pos' u, (Finset.mem_filter.mp huM).2, hloc' g hgG u hug q hqg⟩
-      calc (qIn St ∪ (Gin.biUnion pauliSupp \ M)).card
+      calc ((qIn St ∪ Gin.biUnion pauliSupp) \ M).card
           ≤ (qIn (St ∪ extBdSites)).card := Finset.card_le_card hsub_q
         _ ≤ ρ * (St ∪ extBdSites).card := card_filter_pos_mem_le pos' hcap' _
         _ ≤ ρ * ((2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1)) :=
