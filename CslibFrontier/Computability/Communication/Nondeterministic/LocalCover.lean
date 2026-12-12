@@ -45,14 +45,13 @@ namespace Cslib.Communication.Nondeterministic
 
 open Finset
 
-variable {X Y κ : Type*} [Fintype κ] {C : κ → Set X × Set Y}
-  {z : Bool} {S : Set X} {T : Set Y} {f : X → Y → Bool} {a b : ℕ}
-
-private theorem IsCover.exists_private_subcover {R : X → Y → Bool → Prop}
+private theorem IsCover.exists_private_subcover {X Y κ : Type*} [Finite κ]
+    {C : κ → Set X × Set Y} {z : Bool} {S : Set X} {T : Set Y} {R : X → Y → Bool → Prop}
     (hC : IsCover z R S T C) :
     ∃ s : Finset κ, IsCover z R S T (fun i : s => C i.val) ∧
       ∀ i : s, ∃ x : S, ∃ y : T, ∀ j : s, x.val ∈ (C j).1 ∧ y.val ∈ (C j).2 ↔ j = i := by
   classical
+  have := Fintype.ofFinite κ
   let covers (s : Finset κ) := IsCover z R S T (fun i : s => C i.val)
   have hall : covers univ := by
     refine ⟨fun i => hC.1 i.val, fun x hx y hy hxy => ?_⟩
@@ -76,6 +75,9 @@ private theorem IsCover.exists_private_subcover {R : X → Y → Bool → Prop}
     rwa [hj, ← hu k hk]
   have hle := hmin _ (mem_filter.mpr ⟨mem_powerset.mpr (subset_univ _), herase⟩)
   exact (card_erase_lt_of_mem i.prop).not_ge hle
+
+variable {X Y κ : Type*} [Fintype κ] {C : κ → Set X × Set Y}
+  {z : Bool} {S : Set X} {T : Set Y} {f : X → Y → Bool} {a b : ℕ}
 
 open Classical in
 /-- **Private entries bound the total number of local witnesses.** If each rectangle
