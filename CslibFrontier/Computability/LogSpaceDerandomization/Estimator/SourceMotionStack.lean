@@ -15426,6 +15426,53 @@ private theorem scoredTerminal_guarded_callback_calls (q : Query K) (r : Guarded
     cases r <;> simp only [routeCallback, chooseCallback] at route <;> split at route <;>
       cases route
 
+/-- The subcalls needed by a guarded source transition. Finite replies preserve
+the invariant, recursive contours have smaller row clocks, and the guard reads
+retention or exposure on the same row. -/
+@[expose] def ScoredGuardedChildren (M : PairedRowMotion m K) (root : Context m)
+    (read : Context m → TerminalFrame → ℕ → Option ℕ) (exposed : ℕ × Node K → Bool)
+    (q : Query K) (waiting : List (scoreTerminal).Frame) (a : α) (W coeff fuel : ℕ)
+    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : scoreTerminalReply → Prop) : Prop :=
+  let sysHere := (scoreTerminal).withRequestTrace
+  let graph := SourceTour.graph p rounds N root M.left M.back F a
+  let accept := exposedSourceGuard p rounds N root read exposed
+  let model (r : GuardedMotion.Request) (s : ℕ × ℕ × C) :=
+    let (w, x, mem) := s
+    (GuardedMotion.oracle graph accept q r x).map id (w, ·, mem)
+  let entry : scoreTerminalCall := .inl (.inr (.inl q))
+  let clock := (root.query.getD ⟨0, 0, 0⟩).budget
+  let tagged r (s : ℕ × ℕ × C) :=
+    (guardedOracle (Q := scoreRequest) model (.inr (.inr (routeCallback q r))) s).map
+      (Sum.inl : StackReply scoreBaseReply K → scoreTerminalReply) id
+  (∀ r s, Inv s → Inv (tagged r s).2 ∧ AnswerOk (tagged r s).1) ∧
+  (∀ (r : GuardedMotion.Request) request tag w x mem, motionQuery q r = some request →
+    Inv (w, x, mem) →
+    let product := pairedReply p rounds N M (pairedRequest p rounds N root request) tag x
+    Inv (w, product.2, mem) ∧ AnswerOk (.inl (productReply product.1))) ∧
+  (∀ (child : PairedChild m K) (trail : List sysHere.Frame) w x mem,
+    let cmd := childContourCommand child
+    let childReq : scoreTerminalCall := .inr (.inr cmd)
+    let out := contourMotionAnswer child.forward x (M.move child.row child.forward
+      child.port x)
+    Inv (w, x, mem) → 0 < child.row.clock → child.row.clock < clock →
+    ((scoreTerminal).par ((childReq, trail), a)).contour = (child.context, cmd) →
+    Calls sysHere.body sysHere.encFrame (encMotionState ec) a W
+      trail (((childReq, none), none), (w, x, mem))
+      (2 * (scoreTerminalEnc childReq).length + coeff * child.row.clock)
+      (.inr out.1, w, out.2, mem) AnswerOk) ∧
+  (∀ (outer : Bool) (fg : sysHere.Frame) w x mem,
+    let tag : Callback K := if outer then .exposure else .guard
+    let next : scoreTerminalCall := .inl (.inr (.inr tag))
+    let pass := (guardedSource q).any (fun source => accept (x, source))
+    routeCallback q .guard = tag → fg.1 = entry → Inv (w, x, mem) →
+    AnswerOk (.inl (.inr (.inl pass))) →
+    (sysHere.encFrame (next, none)).length ≤ W →
+    2 * (scoreTerminalEnc next).length + fuel ≤ W →
+    Calls sysHere.body sysHere.encFrame (encMotionState ec) a W
+      (fg :: waiting) (((next, none), none), (w, x, mem))
+      (2 * (scoreTerminalEnc next).length + fuel)
+      (.inl (.inr (.inl pass)), w, x, mem) AnswerOk)
+
 /-- Execute a guarded source query on the scored stack using its ordinal
 guard and the strictly smaller contours requested by paired movement. The
 fixed callback charge is available independently of the row clock. -/
@@ -15445,16 +15492,11 @@ theorem scoredTerminal_guarded_graph_calls
       let graph := SourceTour.graph p rounds N root M.left M.back F a
       let accept := exposedSourceGuard p rounds N root read exposed
       let result := transitionReply (graph.guardSteps accept) q cursor
-      let model : GuardedMotion.Request → (ℕ × ℕ × C) → (Bool ⊕ Answer K) × ℕ × ℕ × C :=
-        fun r (w, x, mem) => (GuardedMotion.oracle graph accept q r x).map id (w, ·, mem)
       let entry : scoreTerminalCall := .inl (.inr (.inl q))
       let clock := (root.query.getD ⟨0, 0, 0⟩).budget
       let fuel := B + coeff * clock + fixedCost
       let allowance := 2 * (scoreTerminalEnc entry).length + G + fuel
       let live := (word, cursor, memory)
-      let tagged r (s : ℕ × ℕ × C) :=
-        (guardedOracle (Q := scoreRequest) model (.inr (.inr (routeCallback q r))) s).map
-          (Sum.inl : StackReply scoreBaseReply K → scoreTerminalReply) id
       q.Normalized →
       (∀ k i, q = .pre k (.motion i) → SourceTour.Legal p rounds N F.dIn root k ∧
         Candidate.motion i ∈ graph.cands k) →
@@ -15462,34 +15504,8 @@ theorem scoredTerminal_guarded_graph_calls
       (sysHere.encFrame (entry, none)).length ≤ W → allowance ≤ W →
       (∀ s, Inv s → ((encMotionState ec) s).length ≤ W) → Inv live →
       AnswerOk (.inl (motionReply result.1)) →
-      (∀ r s, Inv s → Inv (tagged r s).2 ∧ AnswerOk (tagged r s).1) →
-      (∀ (r : GuardedMotion.Request) request tag w x mem, motionQuery q r = some request →
-        Inv (w, x, mem) →
-        let product := pairedReply p rounds N M (pairedRequest p rounds N root request) tag x
-        Inv (w, product.2, mem) ∧ AnswerOk (.inl (productReply product.1))) →
-      (∀ (child : PairedChild m K) (trail : List sysHere.Frame) w x mem,
-        let cmd := childContourCommand child
-        let childReq : scoreTerminalCall := .inr (.inr cmd)
-        let out := contourMotionAnswer child.forward x (M.move child.row child.forward
-          child.port x)
-        Inv (w, x, mem) → 0 < child.row.clock → child.row.clock < clock →
-        (P.par ((childReq, trail), a)).contour = (child.context, cmd) →
-        Calls sysHere.body sysHere.encFrame (encMotionState ec) a W
-          trail (((childReq, none), none), (w, x, mem))
-          (2 * (scoreTerminalEnc childReq).length + coeff * child.row.clock)
-          (.inr out.1, w, out.2, mem) AnswerOk) →
-      (∀ (outer : Bool) (fg : sysHere.Frame) w x mem,
-        let tag : Callback K := if outer then .exposure else .guard
-        let next : scoreTerminalCall := .inl (.inr (.inr tag))
-        let pass := (guardedSource q).any (fun source => accept (x, source))
-        routeCallback q .guard = tag → fg.1 = entry → Inv (w, x, mem) →
-        AnswerOk (.inl (.inr (.inl pass))) →
-        (sysHere.encFrame (next, none)).length ≤ W →
-        2 * (scoreTerminalEnc next).length + fuel ≤ W →
-        Calls sysHere.body sysHere.encFrame (encMotionState ec) a W
-          (fg :: waiting) (((next, none), none), (w, x, mem))
-          (2 * (scoreTerminalEnc next).length + fuel)
-          (.inl (.inr (.inl pass)), w, x, mem) AnswerOk) →
+      ScoredGuardedChildren ec e F base rowContext hcontext forward p rounds N depth hN hdepth
+        classify θ b precision M root read exposed q waiting a W coeff fuel Inv AnswerOk →
       Calls sysHere.body sysHere.encFrame (encMotionState ec) a W
         waiting (((entry, none), none), live) allowance
         (result.map (Sum.inl ∘ motionReply) (word, ·, memory)) AnswerOk := by
@@ -15500,8 +15516,12 @@ theorem scoredTerminal_guarded_graph_calls
     forward p rounds N depth hN hdepth classify θ b precision scopeReplay
   refine ⟨G, B, D, ?_⟩
   intro coeff fixedCost degree M hzero q waiting a read exposed word cursor memory W Inv AnswerOk
-    root graph accept result model entry clock fuel allowance live tagged normalized legal fixed
-    entryBound budgetBound stateBound inv ok replyFits productFits contours ordinal
+    root graph accept result entry clock fuel allowance live normalized legal fixed
+    entryBound budgetBound stateBound inv ok children
+  obtain ⟨replyFits, productFits, contours, ordinal⟩ := children
+  let model (r : GuardedMotion.Request) (s : ℕ × ℕ × C) :=
+    let (w, x, mem) := s
+    (GuardedMotion.oracle graph accept q r x).map id (w, ·, mem)
   let oracle : scoreTerminalCall → (ℕ × ℕ × C) → scoreTerminalReply × ℕ × ℕ × C :=
     fun request s => request.elim (fun t =>
       (guardedOracle (Q := scoreRequest) model t s).map Sum.inl id) (fun _ => (.inr none, s))
@@ -19934,8 +19954,13 @@ Queries that need neither a digit read nor motion are answered locally.
 The guarded digit reader uses the row registered by the rank pass. Its recursive calls
 are the retained-ordinal, exposure, and arithmetic routes of that row.
 The motion callback receives the replayed owner and the predecessor's legality. -/
-theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ) :
-    ∃ rowFactor frameFactor digitCredit : ℕ, 0 < rowFactor ∧ 0 < frameFactor ∧
+theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ)
+    (scopeReplay : Context.ScopeReplay p rounds N
+      (fun frames a => replayRow (row.par ((.inl (.inr (.inl none)), frames), a)))
+      (fun r => (.inl (.inr (.inr (.inl (.inl r)))), none))) :
+    ∃ rowFactor frameFactor digitCredit guardCharge motionBase minCoeff : ℕ,
+    0 < rowFactor ∧ 0 < frameFactor ∧
+    ∀ coeff : ℕ, minCoeff ≤ coeff →
     ∀ (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K))
     (previous : Bool) (a : α) (waiting : List (nativeRanked).Frame)
     (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
@@ -19965,6 +19990,8 @@ theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ) :
       retainedTallyReply retained params.place read
     let output : ScoredTerminalReply K capacity :=
       .inl (.inl (.inl (.inl (some (.inl (min k count))))))
+    (∀ row dir port cursor, row.clock = 0 → moves.move row dir port cursor = none) →
+    params.owner = owner →
     (terminal.encFrame (protocol.tally, none)).length ≤ W → fuel ≤ W →
     (∀ bits, AnswerOk (.inl (.inl (.inl (.inr bits))))) →
     (∀ live, Inv live → (encMotionState ec live).length ≤ W) →
@@ -20017,19 +20044,22 @@ theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ) :
           let frame := scoredTerminalMotionFrame ec e F nativeRow nativeRoot nativeRootSpace
             forward p rounds N depth hN hdepth classify θ b precision
             (.inl (.inr (.inl q))) (suspended :: history) a
-          let (scoreWord, source, catalyst) := live
+          let (_, source, _) := live
           let moved := transitionReply guarded r source
-          let target := (scoreWord, moved.2, catalyst)
-          r.Normalized →
-          (∀ node i, r = .pre node (.motion i) → Legal p rounds N F.dIn owner node ∧
-            Candidate.motion i ∈ graph.cands node) →
-          ((terminal.par ((.inr (.inl .idle), frame :: suspended :: history), a)).contour.1 =
-            params.owner) →
-          ∃ cost, (terminal.encFrame suspended).length + 1 +
+          let entry : TerminalCall (ScoreStack.StackRequest e K capacity) K := .inl (.inr (.inl r))
+          let clock := (owner.query.getD ⟨0, 0, 0⟩).budget
+          (terminal.encFrame (entry, none)).length ≤ W ∧
+          AnswerOk (.inl (motionReply moved.1)) ∧
+          ∃ fixedCost : ℕ,
+            let lowerFuel := motionBase + coeff * clock + fixedCost
+            let cost := 2 * (encTerminalCall (ScoreStack.encRequest e K capacity) K entry).length +
+              guardCharge + lowerFuel
+            (terminal.encFrame suspended).length + 1 +
                 ((terminal.encFrame frame).length + 1 + cost) ≤ fuel ∧
-            Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec) a W
-              (frame :: suspended :: history) (((.inl (.inr (.inl r)), none), none), live) cost
-              (.inl (motionReply moved.1), target) AnswerOk)) →
+            ScoredGuardedChildren ec e F nativeRow nativeRoot nativeRootSpace forward
+              p rounds N depth hN hdepth classify θ b precision
+              moves owner ordinal exposed r (frame :: suspended :: history) a W coeff
+              lowerFuel Inv AnswerOk)) →
     Inv (word, cursor, memory) →
     AnswerOk output →
     Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec) a W history
@@ -20043,11 +20073,21 @@ theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ) :
       (RankTallyParams.initial_space cap hcap) RankTallyParams.select
       RankTallyParams.select_space RankTallyParams.place_bound RankTallyParams.scope
       RankTallyParams.scope_place hθ
-  refine ⟨rowFactor, frameFactor, digitCredit, rowFactorPos, frameFactorPos, ?_⟩
-  intro rank previous a waiting moves read ordinal exposed word cursor memory W fuel Inv AnswerOk
-    keep streams positions terminal protocol history params rowStack owner graph guarded
-    retained height scored sink count model output
-    frameSpace fuelFits smallOk stateSpace hpar hleaf children valid good
+  have scoreScope : Context.ScopeReplay p rounds N
+      (fun waiting a => nativeRoot ((nativeRow).par
+        ((scoredOrdinalCall (.inr (.inl none)), waiting), a)))
+      (fun r => (scoredOrdinalCall (.inr (.inr (.inl (.inl r)))), none)) :=
+    scopeReplay.transport (fun fs => fs.filterMap fun f =>
+      (ScoreStack.rowPart f.1).map (fun r => (r, none))) (fun _ _ => rfl) (fun _ _ => rfl)
+  obtain ⟨guardCharge, motionBase, minCoeff, runGuard⟩ :=
+    scoredTerminal_guarded_graph_calls ec e F nativeRow nativeRoot nativeRootSpace forward
+      p rounds N depth hN hdepth classify θ b precision scoreScope
+  refine ⟨rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
+    rowFactorPos, frameFactorPos, ?_⟩
+  intro coeff coeffFits rank previous a waiting moves read ordinal exposed word cursor memory
+    W fuel Inv AnswerOk keep streams positions terminal protocol history params rowStack owner
+    graph guarded retained height scored sink count model output
+    zeroMotion fixedOwner frameSpace fuelFits smallOk stateSpace hpar hleaf children valid good
   have ⟨control, rawRun⟩ := nativeRankTally_retained_runsTo m F a p rounds N K depth k hN hdepth
     params moves read ordinal exposed word cursor memory
   refine scoredTerminal_replayedTally_calls ec e F row replayRow hcontext
@@ -20119,7 +20159,30 @@ theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ) :
     obtain ⟨normalized, predecessor⟩ := legal motion
     have replay := nativeScoredRankPass_motion_context ec e F row replayRow hcontext forward
       p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting z q
-    obtain ⟨childFuel, paid, child⟩ := motionRun r motion normalized predecessor replay
+    obtain ⟨entryFits, admitted, fixedCost, paid, children⟩ := motionRun r motion
+    let trail := frame :: suspended :: history
+    let entry : TerminalCall (ScoreStack.StackRequest e K capacity) K := .inl (.inr (.inl r))
+    let lowerFuel := motionBase + coeff * (owner.query.getD ⟨0, 0, 0⟩).budget + fixedCost
+    let childFuel := 2 * (encTerminalCall (ScoreStack.encRequest e K capacity) K entry).length +
+      guardCharge + lowerFuel
+    have childFits : childFuel ≤ W := by
+      exact (Nat.le_add_left _ _).trans ((Nat.le_add_left _ _).trans (paid.trans fuelFits))
+    have rooted : scoredTerminalRoot ec e F nativeRow nativeRoot nativeRootSpace forward
+        p rounds N depth hN hdepth classify θ b precision trail a = owner := by
+      change replayRoot rounds depth
+        ((terminal.par ((.inr (.inl .idle), trail), a)).contour.1) = owner
+      exact congrArg (replayRoot rounds depth) replay
+    have child : Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec)
+        a W trail (((entry, none), none), live) childFuel
+        ((transitionReply guarded r (Prod.fst (Prod.snd live))).map
+          (Sum.inl ∘ motionReply) (live.1, ·, Prod.snd (Prod.snd live))) AnswerOk := by
+      obtain ⟨w, x, mem⟩ := live
+      have run := runGuard coeff fixedCost coeffFits moves zeroMotion r trail a ordinal exposed
+        w x mem W Inv AnswerOk
+      dsimp only at run
+      erw [rooted] at run
+      exact run normalized predecessor (replay.trans fixedOwner) entryFits childFits
+        stateSpace hInv admitted children
     have guardedEq : guarded = retained :=
       (retainedGraph_guardMarks p rounds N owner moves.left moves.back F a ordinal exposed).symm
     rw [guardedEq] at child
