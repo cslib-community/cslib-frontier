@@ -2061,11 +2061,11 @@ theorem IsDiscreteIronedVirtualValue.last_eq_and_lt {m : ℕ} {D : DiscretePrior
   exact not_lt.2 (Finset.min'_le S k (Finset.mem_filter.2 ⟨Finset.mem_univ _, not_lt.1 hle⟩)) hk
 
 /-- Extension of `D.ironedVirtualValue` to arbitrary real bids `z`: equal to `z` on
-`[D.val (Fin.last m), ∞)`, stepwise `D.ironedVirtualValue` on `[D.val 0, D.val (Fin.last m))`,
+`(D.val (Fin.last m), ∞)`, stepwise `D.ironedVirtualValue` on `[D.val 0, D.val (Fin.last m)]`,
 and strictly below `D.ironedVirtualValue 0` for `z < D.val 0`. -/
 @[expose] noncomputable def DiscretePrior.ironedVirtualBid {m : ℕ} (D : DiscretePrior m)
     (z : ℝ) : ℝ :=
-  if D.val (Fin.last m) ≤ z then z
+  if D.val (Fin.last m) < z then z
   else if h0 : D.val 0 ≤ z then
     let idx := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z
     D.ironedVirtualValue (idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩)
@@ -2073,28 +2073,24 @@ and strictly below `D.ironedVirtualValue 0` for `z < D.val 0`. -/
 
 theorem DiscretePrior.ironedVirtualBid_val {m : ℕ} (D : DiscretePrior m) (k : Fin (m + 1)) :
     D.ironedVirtualBid (D.val k) = D.ironedVirtualValue k := by
-  by_cases hlast : k = Fin.last m
-  · subst hlast
-    have htop := (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt
-    simp only [DiscretePrior.ironedVirtualBid, le_refl, ↓reduceIte, htop.1]
-  · have hk_lt : k < Fin.last m := lt_of_le_of_ne (Fin.le_last k) hlast
-    have hlt_val : ¬ D.val (Fin.last m) ≤ D.val k := not_le.2 (D.strictMono hk_lt)
-    have h0 : D.val 0 ≤ D.val k := D.strictMono.monotone (Fin.zero_le k)
-    simp only [DiscretePrior.ironedVirtualBid, hlt_val, ↓reduceIte, h0, ↓reduceDIte]
-    let idx := Finset.univ.filter fun j : Fin (m + 1) => D.val j ≤ D.val k
-    have hmax : idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩ = k := by
-      refine le_antisymm ?_
-        (Finset.le_max' idx k (Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩))
-      refine Finset.max'_le idx _ _ fun j hj => ?_
-      exact D.strictMono.le_iff_le.1 (Finset.mem_filter.1 hj).2
-    exact congrArg D.ironedVirtualValue hmax
+  have hnot_gt : ¬ D.val (Fin.last m) < D.val k :=
+    not_lt.2 (D.strictMono.monotone (Fin.le_last k))
+  have h0 : D.val 0 ≤ D.val k := D.strictMono.monotone (Fin.zero_le k)
+  simp only [DiscretePrior.ironedVirtualBid, hnot_gt, ↓reduceIte, h0, ↓reduceDIte]
+  let idx := Finset.univ.filter fun j : Fin (m + 1) => D.val j ≤ D.val k
+  have hmax : idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩ = k := by
+    refine le_antisymm ?_
+      (Finset.le_max' idx k (Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩))
+    refine Finset.max'_le idx _ _ fun j hj => ?_
+    exact D.strictMono.le_iff_le.1 (Finset.mem_filter.1 hj).2
+  exact congrArg D.ironedVirtualValue hmax
 
 theorem DiscretePrior.ironedVirtualBid_lt_last_of_lt {m : ℕ} (D : DiscretePrior m) {z : ℝ}
     (hz : z < D.val (Fin.last m)) :
     D.ironedVirtualBid z < D.val (Fin.last m) := by
   have his := D.isDiscreteIronedVirtualValue_ironedVirtualValue
   have htop := his.last_eq_and_lt
-  simp only [DiscretePrior.ironedVirtualBid, not_le.2 hz, ↓reduceIte]
+  simp only [DiscretePrior.ironedVirtualBid, not_lt.2 hz.le, ↓reduceIte]
   split_ifs with h0
   · set idx := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z
     set k := idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩
@@ -2118,17 +2114,26 @@ theorem DiscretePrior.ironedVirtualBid_ge_last_iff {m : ℕ} (D : DiscretePrior 
     by_contra hlt
     exact not_le.2 (D.ironedVirtualBid_lt_last_of_lt (not_le.1 hlt)) h
   · intro h
-    simp [DiscretePrior.ironedVirtualBid, h]
+    rcases h.eq_or_lt with heq | hlt
+    · rw [← heq, D.ironedVirtualBid_val (Fin.last m),
+        (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1]
+    · simp only [DiscretePrior.ironedVirtualBid, hlt, ↓reduceIte]
+      exact hlt.le
 
 theorem DiscretePrior.ironedVirtualBid_gt_last_iff {m : ℕ} (D : DiscretePrior m) {z : ℝ} :
     D.val (Fin.last m) < D.ironedVirtualBid z ↔ D.val (Fin.last m) < z := by
   constructor
   · intro h
-    have hge : D.val (Fin.last m) ≤ z := D.ironedVirtualBid_ge_last_iff.1 h.le
-    simp only [DiscretePrior.ironedVirtualBid, hge, ↓reduceIte] at h
-    exact h
+    by_cases hgt : D.val (Fin.last m) < z
+    · exact hgt
+    · have hle : D.ironedVirtualBid z ≤ D.val (Fin.last m) := by
+        rcases (not_lt.1 hgt).eq_or_lt with heq | hlt
+        · rw [heq, D.ironedVirtualBid_val (Fin.last m),
+            (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1]
+        · exact (D.ironedVirtualBid_lt_last_of_lt hlt).le
+      exact False.elim (not_le.2 h hle)
   · intro h
-    simp [DiscretePrior.ironedVirtualBid, h.le, h]
+    simp [DiscretePrior.ironedVirtualBid, h]
 
 /-! ### Empirical monopoly pricing, `DOP`, Example 13.23, and single-item `EM` (Exercise 13.4) -/
 
@@ -2558,11 +2563,13 @@ theorem empiricalSingleItemMechanism_allocation {ι : Type*} [Fintype ι] [Linea
     dsimp only
     let D := empiricalDiscretePrior b i hne hb'
     have htop := empiricalDiscretePrior_val_last_eq b i hne hb'
+    have hlast_phi : D.ironedVirtualBid (D.val (Fin.last _)) = D.val (Fin.last _) :=
+      (D.ironedVirtualBid_val (Fin.last _)).trans
+        (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1
     obtain ⟨j₀, hj₀, hbj₀⟩ := exists_eq_highestOtherBid b i hne hb'
     have hj₀_ne : j₀ ≠ i := Finset.ne_of_mem_erase hj₀
     have hbj₀_phi : D.ironedVirtualBid (b j₀) = Vickrey.highestOtherBid b i := by
-      have hge : D.val (Fin.last _) ≤ b j₀ := by rw [htop, hbj₀]
-      rw [DiscretePrior.ironedVirtualBid, ite_eq_left hge, hbj₀]
+      rw [hbj₀, ← htop, hlast_phi]
     have hiff : (0 ≤ D.ironedVirtualBid (b i) ∧
         ∀ j, j ≠ i → D.ironedVirtualBid (b j) ≤ D.ironedVirtualBid (b i) ∧
           (j < i → D.ironedVirtualBid (b j) < D.ironedVirtualBid (b i))) ↔
@@ -2578,8 +2585,7 @@ theorem empiricalSingleItemMechanism_allocation {ι : Type*} [Fintype ι] [Linea
         refine ⟨(Vickrey.le_highestOtherBid (b := b) hj).trans hhigh_le, fun hlt => ?_⟩
         rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with heq | hlt_top
         · have hj_phi : D.ironedVirtualBid (b j) = Vickrey.highestOtherBid b i := by
-            have hge : D.val (Fin.last _) ≤ b j := by rw [htop, heq]
-            rw [DiscretePrior.ironedVirtualBid, ite_eq_left hge, heq]
+            rw [heq, ← htop, hlast_phi]
           have hphi_lt : D.val (Fin.last _) < D.ironedVirtualBid (b i) := by
             rw [htop, ← hj_phi]
             exact (hall j hj).2 hlt
@@ -2598,8 +2604,7 @@ theorem empiricalSingleItemMechanism_allocation {ι : Type*} [Fintype ι] [Linea
         refine ⟨(Vickrey.highestOtherBid_nonneg b i).trans hphi_ge, fun j hj => ?_⟩
         rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with hjeq | hjlt
         · have hj_phi : D.ironedVirtualBid (b j) = Vickrey.highestOtherBid b i := by
-            have hge : D.val (Fin.last _) ≤ b j := by rw [htop, hjeq]
-            rw [DiscretePrior.ironedVirtualBid, ite_eq_left hge, hjeq]
+            rw [hjeq, ← htop, hlast_phi]
           refine ⟨hj_phi ▸ hphi_ge, fun hji => ?_⟩
           have htop_lt : Vickrey.highestOtherBid b i < b i := by
             rw [← hjeq]

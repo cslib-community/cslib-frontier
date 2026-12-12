@@ -1266,15 +1266,23 @@ example :
     · dsimp
       rw [mul_zero]
 
-/-- **Discrete-ironing top-point invariance witness**: on `discreteNegPool` (`![1, 2, 10]`),
-whose raw discrete virtual valuation is non-monotone (`![-1/3, -1, 10]`) and pools `1, 2` to
-`-2/3`, `IsDiscreteIronedVirtualValue.last_eq_and_lt` fixes `φBar 2 = 10` and `φBar 0, φBar 1 < 10`,
-and `empiricalSingleItemAlloc` directly realizes `EM` via `F_{b₋ᵢ}`'s ironed virtual values on an
-irregular empirical profile `![10, 1, 2, 10]`. -/
+/-- **Discrete-ironing top-point invariance witness**: on `discreteNegPool`
+(`val := ![2, 3, 10]`, `prob := ![1 / 2, 1 / 4, 1 / 4]`, raw `virtualValue = ![1, -4, 10]`,
+ironed `ironedVirtualValue = ![-2 / 3, -2 / 3, 10]`), `IsDiscreteIronedVirtualValue.last_eq_and_lt`
+fixes `φBar 2 = 10` and `φBar 0, φBar 1 < 10`, `DiscretePrior.ironedVirtualBid_val` agrees at every
+support point, and on the irregular empirical profile `![10, 1, 2, 10]` (where bidder `0`'s
+uniform opponent empirical prior `F_{b₋₀}` on `![1, 2, 10]` has raw virtual values `![-1, -6, 10]`
+pooled to `-7 / 2` below `10`) `empiricalSingleItemAlloc` directly realizes `EM`. -/
 example :
     discreteNegPool.ironedVirtualValue (Fin.last 2) = discreteNegPool.val (Fin.last 2) ∧
       discreteNegPool.ironedVirtualValue 0 < discreteNegPool.val (Fin.last 2) ∧
       discreteNegPool.ironedVirtualValue 1 < discreteNegPool.val (Fin.last 2) ∧
+      discreteNegPool.ironedVirtualBid (discreteNegPool.val 0) =
+        discreteNegPool.ironedVirtualValue 0 ∧
+      discreteNegPool.ironedVirtualBid (discreteNegPool.val 1) =
+        discreteNegPool.ironedVirtualValue 1 ∧
+      discreteNegPool.ironedVirtualBid (discreteNegPool.val (Fin.last 2)) =
+        discreteNegPool.ironedVirtualValue (Fin.last 2) ∧
       discreteNegPool.ironedVirtualBid 5 < 10 ∧
       discreteNegPool.ironedVirtualBid 12 = 12 ∧
       empiricalSingleItemAlloc ![(10 : ℝ), 1, 2, 10] 0 = 1 ∧
@@ -1298,11 +1306,14 @@ example :
     refine le_antisymm (highestOtherBid_le_iff.2 ⟨by norm_num, fun j _ => by
       fin_cases j <;> norm_num⟩) ?_
     simpa using le_highestOtherBid (b := ![(10 : ℝ), 1, 2, 10]) (i := 0) (j := 3) (by decide)
-  refine ⟨htop.1, htop.2 0 (by decide), htop.2 1 (by decide), ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨htop.1, htop.2 0 (by decide), htop.2 1 (by decide),
+    discreteNegPool.ironedVirtualBid_val 0, discreteNegPool.ironedVirtualBid_val 1,
+    discreteNegPool.ironedVirtualBid_val (Fin.last 2), ?_, ?_, ?_, ?_, ?_⟩
   · simpa [discreteNegPool] using discreteNegPool.ironedVirtualBid_lt_last_of_lt (z := 5) (by
       simp [discreteNegPool]; norm_num)
-  · have htop12 : ¬ (12 : ℝ) < discreteNegPool.val 2 := by simp [discreteNegPool]; norm_num
-    simp [DiscretePrior.ironedVirtualBid, htop12]
+  · have htop12 : discreteNegPool.val (Fin.last 2) < 12 := by simp [discreteNegPool]; norm_num
+    rw [DiscretePrior.ironedVirtualBid]
+    exact ite_eq_left htop12
   · simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
       Vickrey.allocation, hw0] using congrFun halloc 0
   · simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
