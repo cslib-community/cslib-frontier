@@ -27,10 +27,15 @@ Relative to the DC gain `g₀ ≈ 99.845` (`39.99 dB`), from the stage certifica
 | | composed (this file) | flattened board, ideal source (`TIDA060021Board`) |
 |---|---|---|
 | at most `+3/100 dB` on `[0, 1.04 MHz]` (`cascade_passband_le`) | holds | `+1 dB` certified |
-| within `1 dB` of DC (`cascade_flat`) | on `[0, 500 kHz]` | on `[0, 590 kHz]` |
+| within `±1 dB` of DC (`cascade_flat`) | on `[0, 500 kHz]` | on `[0, 590 kHz]` |
 | `-3 dB` re DC: above to, below from (`cascade_cutoff`) | `0.9`, `1.1` MHz | `1.05`, `1.06` MHz |
 | attenuation on `[4.53 MHz, ∞)` (`cascade_stopband`) | at least `39.46 dB` | at least `39.46 dB` |
 | `40 dB` re DC (`cascade_stopband_40`) | from `5 MHz` | from `4.61 MHz` |
+
+In `cascade_flat`, "within `±1 dB` of DC" is the two-sided bound
+`10 ^ (-1 / 20) * cascadeGain 0 ≤ cascadeGain f ∧ cascadeGain f ≤ 10 ^ (1 / 20) * cascadeGain 0`
+(combining the `-1 dB` band lower bound with `cascade_passband_le`; in `TIDA060021Board` the two
+sides live separately in `ideal_flat` and `ideal_passband_le`).
 
 The `-3 dB` level is the amplitude ratio `10 ^ (-3 / 20) ≈ 0.70795`, slightly above the
 half-power ratio `1 / sqrt 2 ≈ 0.70711`; `cascade_cutoff` is the two bounds against it, one on
@@ -210,13 +215,19 @@ theorem cascade_passband_le {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 1040000) :
   exact le_db (fun _ => mem_take) cascade_levels.1
     (exists_mem_of_coversTo cascadeBands_cover.2.1 (by simpa using h₀) (by simpa using h₁))
 
-/-- **The flat part of the passband**, from the stages: on `[0, 500 kHz]` the cascade is within
-`1 dB` of its DC gain. -/
+/-- **The flat part of the passband**, from the stages: on `[0, 500 kHz]` the cascade's gain stays
+within `±1 dB` of its DC gain,
+`10 ^ (-1 / 20) * cascadeGain 0 ≤ cascadeGain f ∧ cascadeGain f ≤ 10 ^ (1 / 20) * cascadeGain 0`
+(combining the `-1 dB` band lower bound with `cascade_passband_le`). -/
 theorem cascade_flat {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 500000) :
-    (10 : ℝ) ^ (((-1 : ℚ) : ℝ) / 20) * cascadeGain 0 ≤ cascadeGain f := by
-  rw [cascade_dcGain]
-  exact db_le (fun _ => mem_take) cascade_levels.2.1
-    (exists_mem_of_coversTo cascadeBands_cover.2.2.1 (by simpa using h₀) (by simpa using h₁))
+    (10 : ℝ) ^ (((-1 : ℚ) : ℝ) / 20) * cascadeGain 0 ≤ cascadeGain f ∧
+      cascadeGain f ≤ (10 : ℝ) ^ (((1 : ℚ) : ℝ) / 20) * cascadeGain 0 := by
+  refine ⟨?_, (cascade_passband_le h₀ (by linarith)).trans ?_⟩
+  · rw [cascade_dcGain]
+    exact db_le (fun _ => mem_take) cascade_levels.2.1
+      (exists_mem_of_coversTo cascadeBands_cover.2.2.1 (by simpa using h₀) (by simpa using h₁))
+  · exact mul_le_mul_of_nonneg_right
+      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num)) (norm_nonneg _)
 
 /-- **The `-3 dB` bracket `[0.9, 1.1] MHz`**, from the stages: the gain is at least
 `10 ^ (-3 / 20)` times the DC gain up to `0.9 MHz` and at most that from `1.1 MHz` on. The level
