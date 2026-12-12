@@ -233,6 +233,58 @@ theorem sum_orthogonal [Fintype ι] {α : Type*} (s : Finset α) (P : α → Mat
       exact horth a ha b hb (Ne.symm hba)
     · intro ha'; exact absurd ha ha'
 
+/-- The pure-state projector `|v⟩⟨v|` of a unit vector `v` is a code projector. -/
+theorem of_pureState [Fintype ι] {v : EuclideanSpace ℂ ι} (hv : ‖v‖ = 1) :
+    IsCodeProjector (pureState v) :=
+  ⟨(isDensityMatrix_pureState hv).posSemidef.isHermitian, pureState_mul_self_of_norm_eq_one v hv⟩
+
+/-- Conjugating a code projector by a unitary matrix yields a code projector. -/
+theorem conj_unitary [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
+    {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι ℂ) :
+    IsCodeProjector (U * P * Uᴴ) where
+  isHermitian := by
+    rw [IsHermitian, conjTranspose_mul, conjTranspose_mul, conjTranspose_conjTranspose,
+      hP.conjTranspose_eq, Matrix.mul_assoc]
+  idempotent := by
+    have hU'U : Uᴴ * U = 1 := by
+      simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp hU
+    calc (U * P * Uᴴ) * (U * P * Uᴴ)
+        = U * P * ((Uᴴ * U) * (P * Uᴴ)) := by simp only [Matrix.mul_assoc]
+      _ = U * (P * P) * Uᴴ := by
+          rw [hU'U, Matrix.one_mul]
+          simp only [Matrix.mul_assoc]
+      _ = U * P * Uᴴ := by rw [hP.idempotent]
+
+/-- Reindexing a code projector by an equivalence yields a code projector. -/
+theorem submatrix_equiv [Fintype ι] [Fintype ι'] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
+    (e : ι' ≃ ι) :
+    IsCodeProjector (P.submatrix e e) where
+  isHermitian := by
+    rw [IsHermitian, conjTranspose_submatrix, hP.conjTranspose_eq]
+  idempotent := by
+    rw [Matrix.submatrix_mul_equiv P P e e e, hP.idempotent]
+
+/-- If two code projectors satisfy `P * Q * P = P`, then every vector fixed by `P` is also fixed
+by `Q`. -/
+theorem mulVec_eq_self_of_proj_sandwich [Fintype ι] {P Q : Matrix ι ι ℂ}
+    (hP : IsCodeProjector P) (hQ : IsCodeProjector Q) (hPQP : P * Q * P = P)
+    {v : ι → ℂ} (hv : P *ᵥ v = v) :
+    Q *ᵥ v = v := by
+  classical
+  have hdot : star v ⬝ᵥ ((1 - Q) *ᵥ v) = 0 := by
+    have hQP : star v ⬝ᵥ (Q *ᵥ v) = star v ⬝ᵥ v := by
+      calc star v ⬝ᵥ (Q *ᵥ v)
+          = star (P *ᵥ v) ⬝ᵥ (Q *ᵥ (P *ᵥ v)) := by rw [hv]
+        _ = (star v ᵥ* Pᴴ) ⬝ᵥ (Q *ᵥ (P *ᵥ v)) := by rw [Matrix.star_mulVec]
+        _ = star v ⬝ᵥ ((P * Q * P) *ᵥ v) := by
+            rw [hP.conjTranspose_eq, ← dotProduct_mulVec]
+            simp only [Matrix.mulVec_mulVec, Matrix.mul_assoc]
+        _ = star v ⬝ᵥ v := by rw [hPQP, hv]
+    rw [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub, hQP, sub_self]
+  have h0 : (1 - Q) *ᵥ v = 0 := hQ.one_sub.posSemidef.dotProduct_mulVec_zero_iff.mp hdot
+  rw [Matrix.sub_mulVec, Matrix.one_mulVec, sub_eq_zero] at h0
+  exact h0.symm
+
 /-- Every code projector `P` admits an orthonormal basis of its code subspace
 `v : Fin (codeDim P) → EuclideanSpace ℂ ι` such that `P = ∑ r, pureState (v r)`. -/
 theorem exists_orthonormalBasis [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ}

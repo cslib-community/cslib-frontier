@@ -608,7 +608,7 @@ theorem eval_coeffVec_eq_zero_of_approximatedWithin {K : Type u} [Field K] [Infi
   obtain ⟨Q, hQcw, hQapprox⟩ := hP.exists_laurentPolynomial
   refine eval_coeffVec_eq_zero_of_laurent_specializations (Q := Q) (fun α i hi => ?_) fun u => ?_
   · have h := hQapprox α.val i hi
-    rwa [coeff_map, LaurentPolynomial.coeff_toLaurentSeries] at h
+    rwa [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at h
   · exact hD _ (hQcw.map (LaurentPolynomial.eval₂ (RingHom.id K) u))
 
 /-- **Unconditional border-closure transfer (degree-`≤ d` exact circuits via Strassen
@@ -630,7 +630,7 @@ theorem eval_coeffVec_eq_zero_of_approximatedWithin_of_totalDegree_le
   have hQt_deg : Qt.totalDegree ≤ d := MvPolynomial.totalDegree_truncateTotalDegree_le d Q
   refine eval_coeffVec_eq_zero_of_laurent_specializations (Q := Qt) (fun α i hi => ?_) fun u => ?_
   · have h := hQapprox α.val i hi
-    rw [coeff_map, LaurentPolynomial.coeff_toLaurentSeries] at h
+    rw [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at h
     have hα : α.val.degree ≤ d := α.property
     simpa only [Qt, MvPolynomial.coeff_truncateTotalDegree, hα, ite_true] using h
   · exact hD _ (by total_degree)

@@ -17,8 +17,10 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -109,31 +111,6 @@ instance instDecidableIsBent {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) : Dec
 
 /-! ### `ZMod 2` sign algebra and Walsh–Hadamard identities -/
 
-private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  fin_cases a <;> rfl
-
-private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
-  fin_cases a
-  · exact Or.inl rfl
-  · exact Or.inr rfl
-
-private theorem zmod2_add_cancel_left (a b : ZMod 2) : a + (a + b) = b := by
-  rw [← add_assoc, zmod2_add_self, zero_add]
-
-private theorem zmod2_add_cancel_right (a b : ZMod 2) : a + b + b = a := by
-  rw [add_assoc, zmod2_add_self, add_zero]
-
-private theorem zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b := by
-  have h' := congrArg (· + b) h
-  simpa [zmod2_add_cancel_right] using h'
-
-private theorem zmod2_vec_add_self {n : ℕ} (x : Fin n → ZMod 2) : x + x = 0 :=
-  funext fun i => zmod2_add_self (x i)
-
-private theorem card_univ_fin_zmod2 (n : ℕ) :
-    (univ : Finset (Fin n → ZMod 2)).card = 2 ^ n := by
-  simp [Fintype.card_pi]
-
 /-- Signed integer indicator `(-1) ^ a` (`1` for `0`, `-1` for `1`) of `a : ZMod 2`. -/
 @[expose] def zmod2Sign (a : ZMod 2) : ℤ :=
   if a = 0 then 1 else -1
@@ -157,16 +134,6 @@ theorem zmod2Sign_sum {ι : Type*} (s : Finset ι) (g : ι → ZMod 2) :
   | @insert a s ha ih =>
     rw [Finset.sum_insert ha, Finset.prod_insert ha, zmod2Sign_add, ih]
 
-private theorem two_pow_eq_two_mul_pred {m : ℕ} (hm : 1 ≤ m) :
-    2 ^ m = 2 * 2 ^ (m - 1) := by
-  cases m with
-  | zero => omega
-  | succ k => simp [pow_succ, mul_comm]
-
-private theorem two_pow_int_eq_two_mul_pred {m : ℕ} (hm : 1 ≤ m) :
-    (2 : ℤ) ^ m = 2 * (2 : ℤ) ^ (m - 1) := by
-  exact_mod_cast two_pow_eq_two_mul_pred hm
-
 theorem even_of_sq_eq_two_pow {m n : ℕ} (h : m ^ 2 = 2 ^ n) : Even n := by
   have hf := congrArg (fun k : ℕ => k.factorization 2) h
   have hfac : (2 ^ n).factorization 2 = n := by
@@ -188,7 +155,8 @@ theorem boolWalshSum_zero_eq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     simp only [dotProduct_zero, add_zero]
     by_cases hx : f x = 0 <;> simp [hx]
   rw [hsum, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.sum_boole,
-    card_univ_fin_zmod2, nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
+    card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, nsmul_eq_mul, mul_one,
+    Nat.cast_pow, Nat.cast_ofNat]
   rfl
 
 theorem boolHammingWeight_eq_sub_iff_walsh_zero {n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d)
@@ -196,8 +164,8 @@ theorem boolHammingWeight_eq_sub_iff_walsh_zero {n d : ℕ} (hn : 1 ≤ n) (hd :
     boolHammingWeight f = 2 ^ (n - 1) - 2 ^ (d - 1) ↔
       boolWalshSum f 0 = (2 : ℤ) ^ d := by
   have hw := boolWalshSum_zero_eq f
-  have h2n := two_pow_int_eq_two_mul_pred hn
-  have h2d := two_pow_int_eq_two_mul_pred hd
+  have h2n : (2 : ℤ) ^ n = 2 * (2 : ℤ) ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
+  have h2d : (2 : ℤ) ^ d = 2 * (2 : ℤ) ^ (d - 1) := (mul_pow_sub_one (by omega) 2).symm
   have hle : 2 ^ (d - 1) ≤ 2 ^ (n - 1) := Nat.pow_le_pow_right (by omega) (by omega)
   constructor
   · intro hwt
@@ -212,8 +180,8 @@ theorem boolHammingWeight_eq_add_iff_walsh_zero {n d : ℕ} (hn : 1 ≤ n) (hd :
     boolHammingWeight f = 2 ^ (n - 1) + 2 ^ (d - 1) ↔
       boolWalshSum f 0 = -((2 : ℤ) ^ d) := by
   have hw := boolWalshSum_zero_eq f
-  have h2n := two_pow_int_eq_two_mul_pred hn
-  have h2d := two_pow_int_eq_two_mul_pred hd
+  have h2n : (2 : ℤ) ^ n = 2 * (2 : ℤ) ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
+  have h2d : (2 : ℤ) ^ d = 2 * (2 : ℤ) ^ (d - 1) := (mul_pow_sub_one (by omega) 2).symm
   constructor
   · intro hwt
     rw [hw, hwt, Nat.cast_add, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, h2n, h2d]
@@ -264,7 +232,7 @@ theorem sum_zmod2Sign_dotProduct {n : ℕ} (v : Fin n → ZMod 2) :
       push Not at hall
       exact hv (funext hall)
     obtain ⟨i, hi⟩ := hex
-    have hvi : v i = 1 := (zmod2_eq_zero_or_one (v i)).resolve_left hi
+    have hvi : v i = 1 := ZMod.eq_one_of_ne_zero hi
     let e : Fin n → ZMod 2 := fun j => if j = i then 1 else 0
     have hev : dotProduct e v = 1 := by simp [dotProduct, e, hvi]
     have hneg : ∀ x : Fin n → ZMod 2,
@@ -301,16 +269,16 @@ theorem sum_boolWalshSum_sq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
       rw [hcomm, sum_zmod2Sign_dotProduct]
       by_cases hyx : y = x
       · subst y
-        rw [ite_eq_left (zmod2_vec_add_self x), ite_eq_left rfl, zmod2_add_self,
-          zmod2Sign_zero, one_mul]
+        have hxx : x + x = 0 := funext fun i => CharTwo.add_self_eq_zero (x i)
+        rw [ite_eq_left hxx, ite_eq_left rfl, CharTwo.add_self_eq_zero, zmod2Sign_zero, one_mul]
       · have hxne : x + y ≠ 0 := fun h =>
-          hyx (funext fun i => (zmod2_eq_of_add_eq_zero (congrFun h i)).symm)
+          hyx (funext fun i => (CharTwo.add_eq_zero.mp (congrFun h i)).symm)
         rw [ite_eq_right hxne, ite_eq_right hyx, mul_zero]
     simp_rw [hinner]
     simp
   simp_rw [h2]
-  rw [Finset.sum_const, card_univ_fin_zmod2, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
-    ← pow_add, two_mul]
+  rw [Finset.sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, nsmul_eq_mul,
+    Nat.cast_pow, Nat.cast_ofNat, ← pow_add, two_mul]
 
 theorem walsh_inversion {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (x : Fin n → ZMod 2) :
@@ -328,9 +296,10 @@ theorem walsh_inversion {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     rw [← Finset.mul_sum, sum_zmod2Sign_dotProduct]
     by_cases hyx : y = x
     · subst y
-      rw [ite_eq_left (zmod2_vec_add_self x), ite_eq_left rfl, mul_comm]
+      have hxx : x + x = 0 := funext fun i => CharTwo.add_self_eq_zero (x i)
+      rw [ite_eq_left hxx, ite_eq_left rfl, mul_comm]
     · have hne : y + x ≠ 0 := fun h =>
-        hyx (funext fun i => zmod2_eq_of_add_eq_zero (congrFun h i))
+        hyx (funext fun i => CharTwo.add_eq_zero.mp (congrFun h i))
       rw [ite_eq_right hne, ite_eq_right hyx, mul_zero]
   simp_rw [h2]
   simp
@@ -354,23 +323,17 @@ private theorem indVec_vecSupp {n : ℕ} (x : Fin n → ZMod 2) :
     indVec (vecSupp x) = x := by
   ext i
   simp only [indVec, vecSupp, mem_filter, mem_univ, true_and]
-  rcases zmod2_eq_zero_or_one (x i) with h | h <;> simp [h]
-
-private def vecSuppEquiv (n : ℕ) : (Fin n → ZMod 2) ≃ Finset (Fin n) where
-  toFun := vecSupp
-  invFun := indVec
-  left_inv := indVec_vecSupp
-  right_inv := vecSupp_indVec
+  rcases ZMod.eq_zero_or_one (x i) with h | h <;> simp [h]
 
 theorem vecSupp_injective {n : ℕ} : Function.Injective (@vecSupp n) :=
-  (vecSuppEquiv n).injective
+  Function.LeftInverse.injective indVec_vecSupp
 
 theorem prod_eq_ite_subset {n : ℕ} (S : Finset (Fin n)) (x : Fin n → ZMod 2) :
     (∏ i ∈ S, x i) = if S ⊆ vecSupp x then (1 : ZMod 2) else 0 := by
   by_cases hS : S ⊆ vecSupp x
   · rw [ite_eq_left hS]
     refine Finset.prod_eq_one fun i hi => ?_
-    exact (zmod2_eq_zero_or_one (x i)).resolve_left (mem_filter.mp (hS hi)).2
+    exact ZMod.eq_one_of_ne_zero (mem_filter.mp (hS hi)).2
   · rw [ite_eq_right hS]
     obtain ⟨i, hiS, hni⟩ := Finset.not_subset.mp hS
     have hxi : x i = 0 := by
@@ -731,7 +694,9 @@ theorem boolAlgDeg_eq_of_isAffineEquiv {n : ℕ} {f g : (Fin n → ZMod 2) → Z
       ext y
       rw [hfg]
       congr 1
-      rw [map_add, L.apply_symm_apply, L.apply_symm_apply, add_assoc, zmod2_vec_add_self, add_zero]
+      rw [map_add, L.apply_symm_apply, L.apply_symm_apply, add_assoc]
+      ext i
+      simp [CharTwo.add_self_eq_zero]
     rw [hg]
     exact boolAlgDeg_affine_le f L.symm.toLinearMap (L.symm b)
   exact le_antisymm h1 h2
@@ -747,7 +712,7 @@ private theorem quadPolarForm_monomial_card_le_two {n : ℕ} {S : Finset (Fin n)
   have hle : S.card = 0 ∨ S.card = 1 ∨ S.card = 2 := by omega
   rcases hle with h0 | h1 | h2
   · rw [Finset.card_eq_zero.mp h0]
-    constructor <;> intros <;> simp [quadPolarForm, zmod2_add_self]
+    constructor <;> intros <;> simp [quadPolarForm, CharTwo.add_self_eq_zero]
   · obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp h1
     constructor
     · intro u v₁ v₂
@@ -775,7 +740,7 @@ private theorem quadPolarForm_monomial_card_le_two {n : ℕ} {S : Finset (Fin n)
       simp only [hform, Pi.add_apply]
       ring
     · intro u
-      rw [hform, mul_comm (u b) (u a), zmod2_add_self]
+      rw [hform, mul_comm (u b) (u a), CharTwo.add_self_eq_zero]
 
 theorem quadPolarForm_add_right {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
     (hf : boolAlgDeg f ≤ 2) (u v₁ v₂ : Fin n → ZMod 2) :
@@ -814,9 +779,10 @@ theorem quadPolarForm_self {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (u : Fin n → ZMod 2) :
     quadPolarForm f u u = 0 := by
   unfold quadPolarForm
-  rw [zmod2_vec_add_self u]
+  have huu : u + u = 0 := funext fun i => CharTwo.add_self_eq_zero (u i)
+  rw [huu]
   calc f 0 + f u + f u + f 0 = (f 0 + f 0) + (f u + f u) := by ring
-    _ = 0 := by rw [zmod2_add_self, zmod2_add_self, add_zero]
+    _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
 
 private theorem quadPolarForm_zero_left {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (v : Fin n → ZMod 2) :
@@ -824,12 +790,12 @@ private theorem quadPolarForm_zero_left {n : ℕ} (f : (Fin n → ZMod 2) → ZM
   unfold quadPolarForm
   rw [zero_add]
   calc f v + f 0 + f v + f 0 = (f v + f v) + (f 0 + f 0) := by ring
-    _ = 0 := by rw [zmod2_add_self, zmod2_add_self, add_zero]
+    _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
 
 theorem quadPolarForm_smul_left {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (c : ZMod 2) (u v : Fin n → ZMod 2) :
     quadPolarForm f (c • u) v = c * quadPolarForm f u v := by
-  rcases zmod2_eq_zero_or_one c with rfl | rfl
+  rcases ZMod.eq_zero_or_one c with rfl | rfl
   · simp [quadPolarForm_zero_left]
   · simp
 
