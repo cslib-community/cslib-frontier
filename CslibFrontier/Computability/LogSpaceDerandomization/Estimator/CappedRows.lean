@@ -35,6 +35,8 @@ vector reads remain to be supplied.
 
 * `cappedRowDigits_congr`: the digits at budget `M` read only calls below `M`.
 * `cappedReads_row`: reads built with `cappedRowRead` answer every row call by it.
+* `encodedStreams_inputs`: under agreement below `M`, the streams and positions computed from
+  the reads are valid inputs of the row output digits at `M`.
 * `cappedRowDigits_value`: under agreement below `M`, the digits represent the port value.
 * `PortSystem.exists_cappedPos_readAgrees_of_vectors`: a step towards the evaluator's port
   system. If the vector reads at each clock are correct once the positions and lower answers
@@ -167,6 +169,48 @@ section Value
 variable [NeZero N] {e₀ : ZMod P → ℝ} {precision K : ℕ}
 
 open Classical in
+/-- **The streams computed from the reads are valid row inputs.** If the reads agree below `M`
+with a port system covering below `M`, the streams `encodedStreams` of a row at `M` represent
+its final clamped row and default in the unit `2 ^ (c + 7 + margin)`, are normalised, and the
+positions `encodedPos` list that row. These are the premises of the row output digits. -/
+theorem encodedStreams_inputs {E : ℕ → Estimates P concreteParams}
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    {M : ℕ} (hcover : ∀ {k}, k < M → Q.CoversRowsAt k)
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (E m).Shaped) (read : DescriptorRead concreteParams.m)
+    (hreads : ∀ j < groups M, read.Agrees Q c M (dyadicSlack (groups M) j))
+    (τ : RowTask P concreteParams) (σ : Environment P 3) (z : ZMod P) :
+    let s := encodedStreams F a N p read ζBits ηBits c margin τ M σ z
+    let state := taskClampedState p (F.hierarchyBase concreteParams a) E M (c + 4 + margin) τ σ z
+    let U : ℝ := 2 ^ (c + 4 + margin + 3)
+    PosList {w | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ w} state.defaultValue
+        state.row (compatibleCapacity concreteParams.K 1 0)
+        (encodedPos F a N p ζBits ηBits c margin read τ M σ z) ∧ 0 ≤ state.defaultValue ∧
+      (∀ w ν, |streamVal (fun t => (s.entry w ν t).val)| ≤ 1) ∧
+      (∀ w ν, U * streamVal (fun t => (s.entry w ν t).val) = state.row w ν) ∧
+      |streamVal (fun t => (s.oldDefault t).val)| ≤ 1 ∧
+      U * streamVal (fun t => (s.oldDefault t).val) = state.defaultValue := by
+  intro s state U
+  have agree (j : ℕ) (hj : j < groups M) := (hreads j hj).position
+  have hstreams := digitStreamInputs_eq_encodedStreams Q hP hbase p read ζBits ηBits c margin
+    τ σ z hcover agree
+  have hkeep := digitStreamKeep_eq_encodedKeep Q hP hbase p read ζBits ηBits c margin
+    ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, 0⟩)⟩ z.val
+    (fun _ hr => by cases hr; exact fun _ hk => hcover hk) (fun _ hr => by cases hr; exact agree)
+  obtain ⟨hrow, hdefault⟩ := digitStreamInputs_value Q hP hbase p τ σ z hcover hc hline hb hζ
+    hη hE read hreads
+  obtain ⟨hlist, dz, hnorm, hzNorm⟩ := digitStreamInputs_posList Q hP hbase p τ P p.roof 0 σ z
+    hcover hc hline hb hζ hη hE read hreads
+  rw [hkeep, descriptorCandidateRow_pos_eq_encoded Q hP hbase p τ hcover σ z read.position _
+    agree] at hlist
+  rw [hstreams] at hrow hdefault hnorm hzNorm
+  exact ⟨hlist, dz, hnorm, hrow, hzNorm, hdefault⟩
+
+open Classical in
 /-- **The row digits represent the port value.** If the reads agree below `M` with a port
 system covering below `M` whose positions at `M` are `cappedPos`, the digits of every port at
 `M` represent its value in the port unit `2 ^ c`. The row output is evaluated on the clamped
@@ -203,33 +247,8 @@ theorem cappedRowDigits_value
   have hζ0 : 0 < p.ζ := by rw [hζ]; positivity
   have hζ1 : p.ζ ≤ 1 := by rw [hζ]; exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
   have hreads (j : ℕ) (_ : j < groups M) := hread.mono (dyadicSlack_pos (groups M) j)
-  have agree (j : ℕ) (hj : j < groups M) := (hreads j hj).position
-  have inputs (z : ZMod P) :
-      let s := encodedStreams F a N p read ζBits ηBits c margin τ M σ z
-      let state := taskClampedState p (F.hierarchyBase concreteParams a)
-        (estimates p (F.hierarchyBase concreteParams a) e₀) M (c + 4 + margin) τ σ z
-      let U : ℝ := 2 ^ (c + 4 + margin + 3)
-      PosList {w | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ w} state.defaultValue
-          state.row (compatibleCapacity concreteParams.K 1 0)
-          (encodedPos F a N p ζBits ηBits c margin read τ M σ z) ∧ 0 ≤ state.defaultValue ∧
-        (∀ w ν, |streamVal (fun t => (s.entry w ν t).val)| ≤ 1) ∧
-        (∀ w ν, U * streamVal (fun t => (s.entry w ν t).val) = state.row w ν) ∧
-        |streamVal (fun t => (s.oldDefault t).val)| ≤ 1 ∧
-        U * streamVal (fun t => (s.oldDefault t).val) = state.defaultValue := by
-    intro s state U
-    have hstreams := digitStreamInputs_eq_encodedStreams Q hP hbase p read ζBits ηBits c margin
-      τ σ z hcover agree
-    have hkeep := digitStreamKeep_eq_encodedKeep Q hP hbase p read ζBits ηBits c margin
-      ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, 0⟩)⟩ z.val
-      (fun _ hr => by cases hr; exact fun _ hk => hcover hk) (fun _ hr => by cases hr; exact agree)
-    obtain ⟨hrow, hdefault⟩ := digitStreamInputs_value Q hP hbase p τ σ z hcover hc hline hb hζ
-      hη hE read hreads
-    obtain ⟨hlist, dz, hnorm, hzNorm⟩ := digitStreamInputs_posList Q hP hbase p τ P p.roof 0 σ z
-      hcover hc hline hb hζ hη hE read hreads
-    rw [hkeep, descriptorCandidateRow_pos_eq_encoded Q hP hbase p τ hcover σ z read.position _
-      agree] at hlist
-    rw [hstreams] at hrow hdefault hnorm hzNorm
-    exact ⟨hlist, dz, hnorm, hrow, hzNorm, hdefault⟩
+  have inputs (z : ZMod P) := encodedStreams_inputs F a N p ζBits ηBits c margin Q hP hbase
+    hcover hc hline hb hζ hη hE read hreads τ σ z
   rw [PortSystem.val, hpos]
   unfold cappedRowDigits
   cases cappedPos F a N p ζBits ηBits c margin precision K read τ M σ x port with

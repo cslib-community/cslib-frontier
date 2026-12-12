@@ -177,29 +177,24 @@ theorem detectorLineDigits_value (B : HierarchyBase HP) (p : EstimatorParams)
 
 open Classical in
 /-- The detector line is the rank stream obtained by scanning positive buckets on the score
-frame. The buckets use the same shifted stream on each retained source, and saturate at the
-detector rank. Each count is taken in the detector trial's environment. -/
+frame. The buckets read a unit-interval stream of each retained source's score, and saturate at
+the detector rank. Each count is taken in the detector trial's environment. -/
 theorem detectorBucketRankDigit_value (B : HierarchyBase HP) (p : EstimatorParams)
-    (R : ℕ → Estimates P HP) (M i c : ℕ) (v : VecTask P) (σ : Environment P 3) (y : ZMod P)
+    (R : ℕ → Estimates P HP) (M i : ℕ) (v : VecTask P) (σ : Environment P 3) (y : ZMod P)
     (hkind : v.kind = .detector i) (read : ZMod P → ℕ → Dig) (count : ℕ → ℕ → ℕ)
     (q : Bool × Fin (HP.m + 1)) :
     let score x := rowEst p B R M (v.score i) σ x y
-    let shifted x := shiftClipDigit c (read x)
     let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
     (∀ t bucket, 0 < bucket → bucket ≤ 2 ^ t →
-      count t bucket = min HP.J #{x ∈ sources | scoreWord (shifted x) t = bucket}) →
-    (∀ x, (2 : ℝ) ^ c * streamVal (fun t => (read x t).val) = score x) →
+      count t bucket = min HP.J #{x ∈ sources | scoreWord (read x) t = bucket}) →
+    (∀ x ∈ sources, (streamVal fun t => (read x t).val) = score x) →
     (streamVal fun t => (scoreBucketRankDigit count HP.J t).val) =
       v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y := by
-  intro score shifted sources hcount hread
-  have hscore x := rowEst_score_mem p B R M i v σ x y
-  have hshift x : (streamVal fun t => (shifted x t).val) = score x :=
-    streamVal_detectorScore (hscore x) (hread x)
-  have hval := streamVal_scoreBucketRankDigit sources shifted HP.J_pos count hcount
-    (fun x _ => (hshift x).trans_le (hscore x).2)
-  simp_rw [hshift] at hval
-  rw [VecTask.line, hkind]
-  exact hval
+  intro score sources hcount hread
+  have hval := streamVal_scoreBucketRankDigit sources read HP.J_pos count hcount
+    (fun x hx => (hread x hx).trans_le (rowEst_score_mem p B R M i v σ x y).2)
+  rw [VecTask.line, hkind, hval]
+  exact kthLargest_congr hread
 
 open Classical in
 /-- Bucket counts through the requested place bound the error of the detector prefix.

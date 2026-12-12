@@ -161,8 +161,8 @@ budget. -/
     q.margin q.precision q.K
     (fun _ => cappedRowRead (P := F.modulus s a) F a q.N (s.toParams (F.logSize a)) s.ζBits
       s.ηBits q.c q.margin q.precision q.K)
-    (fun _ => cappedVecRead (P := F.modulus s a) q.N (s.toParams (F.logSize a)) q.c q.r
-      (F.rewardDigits a))
+    (fun _ => cappedVecRead (P := F.modulus s a) F a q.N (s.toParams (F.logSize a)) s.ζBits
+      s.ηBits q.c q.margin q.r (F.rewardDigits a))
 
 /-- The digits that the reads of an input give for the start task at the estimator budget, an
 environment and the primary copy of the start vertex. -/
@@ -223,21 +223,26 @@ theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) 
   have hscale : (0 : ℝ) ≤ scaleCount concreteParams := Nat.cast_nonneg _
   have hc7 : (2 : ℝ) ^ q.c ≤ 2 ^ (q.c + 4 + q.margin + 3) :=
     pow_le_pow_right₀ one_le_two (by omega)
-  obtain ⟨Q, -, -, hQ⟩ := PortSystem.exists_cappedPos_readAgrees F a q.N p s.ζBits s.ηBits q.c
-    q.margin Q₀ h0 (fun _ _ => rfl) hq.capacity hq.ports hq.three_le hq.line
-    (by nlinarith [le_max_left (1 : ℝ) (max concreteParams.toHierarchyParams.atomCap
-      (max (entryCap concreteParams) 16))])
-    (by nlinarith) rfl rfl hE hq.precision hq.columns
+  have hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      2 ^ (q.c + 4 + q.margin) := by
+    nlinarith [le_max_left (1 : ℝ) (max concreteParams.toHierarchyParams.atomCap
+      (max (entryCap concreteParams) 16))]
+  have hθc : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      (2 : ℝ) ^ (q.c + 4 + q.margin) := by
+    nlinarith
+  obtain ⟨Q, hQb, -, hQ⟩ := PortSystem.exists_cappedPos_readAgrees F a q.N p s.ζBits s.ηBits
+    q.c q.margin Q₀ h0 (fun _ _ => rfl) hq.capacity hq.ports hq.three_le hq.line hb hθc rfl rfl
+    hE hq.precision hq.columns
     (by linarith [hq.entry, le_max_right (entryCap concreteParams) 16]) hq.rounds hq.entry hq.atom
     (fun _ τ σ x y => taskTable_eq_taskClamped_of_le hcap hζ0 hζ1 hE τ σ x y)
     (F.rewardDigits a) (F.streamVal_rewardDigits a)
   have hlt := (three_quarters_startEstimate (F := F) hs a).1
   have hx : ((F.startCopy concreteParams a : ℕ) : ZMod P).val = F.startCopy concreteParams a :=
     ZMod.val_cast_of_lt hlt
-  have h := cappedVecRead_value q.N p q.c Q (fun k _ => (hQ k).1) hE hq.capacity hq.ports
-    (tableCap_le_lineCap.trans hq.line) (F.rewardDigits a) (F.streamVal_rewardDigits a)
-    (F.idealReads q s a) (hQ (8 * s.budget * L)).2 (startTask P L) σ
-    (F.startCopy concreteParams a : ZMod P)
+  have h := cappedVecRead_value F a q.N p s.ζBits s.ηBits q.c q.margin Q h0
+    (fun x i => by rw [hQb]) (fun k _ => (hQ k).1) hq.three_le hq.line hb hθc rfl rfl hE
+    hq.capacity hq.ports (F.rewardDigits a) (F.streamVal_rewardDigits a) (F.idealReads q s a)
+    (hQ (8 * s.budget * L)).2 (startTask P L) σ (F.startCopy concreteParams a : ZMod P)
   rw [hx] at h
   unfold idealStartDigits startEstimate
   rw [idealReads, cappedReads_vector]
