@@ -843,7 +843,7 @@ private theorem exists_good_triple_of_four_bounds {a : ℕ}
 `z`-strings of fraction `≤ 1 / 100` outside which every width-`b` CNF has correlation
 `≤ 2 ^ (-r / 30)`. -/
 private theorem exists_badZ_of_goodGeom {a b D₀ t r : ℕ} {m : ℝ}
-    (ht : 1 ≤ t) (hm_ge : 20000 ≤ m) (hr_ge : 1250 ≤ r) (hr_le : (r : ℝ) ≤ m / 4)
+    (ht : 1 ≤ t) (hm_ge : 20000 ≤ m) (_hr_ge : 1250 ≤ r) (hr_le : (r : ℝ) ≤ m / 4)
     (hr_gt : m / 4 - 1 < (r : ℝ)) (ht4 : 4 * t ≤ r) (htD : t * (2 * D₀) ≤ r)
     (hbad_z : (2 : ℝ) ^ (6 * r * pointListBound b (6 * r)) * ((t : ℝ) + 1) *
       (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) ≤ 1 / 100)
@@ -866,7 +866,7 @@ private theorem exists_badZ_of_goodGeom {a b D₀ t r : ℕ} {m : ℝ}
     exact_mod_cast (show ((#(freeX ρ) + #(freeY ρ) : ℕ) : ℝ) ≤ ((6 * r : ℕ) : ℝ) by
       cast_linarith)
   obtain ⟨Bad, hBad_card, hBad_corr⟩ :=
-    exists_bad_z_widthCNF_le ht hrx hry (by omega) hmfree ht4 (htD.trans hry) hG.diffMult_le
+    exists_bad_z_widthCNF_le hrx hry hmfree ht4 (htD.trans hry) hG.diffMult_le
   refine ⟨Bad, hBad_card.trans (le_trans ?_ hbad_z), hBad_corr⟩
   have hL_le : pointListBound b #ρ.free ≤ pointListBound b (6 * r) :=
     Nat.mul_le_mul_left _ (Nat.add_le_add_right

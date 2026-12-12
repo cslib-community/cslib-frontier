@@ -1191,15 +1191,15 @@ private theorem card_bad_z_single_le {a t D r : ℕ} (ht : 1 ≤ t)
 
 /-- **Simultaneous correlation bound against all width-`b` CNFs** for `T_a(·, z)` under a good
 restriction `ρ` of `(x, y)` ([Li and Zhong][LiZhong2026]):
-if `r = min #(freeX ρ) #(freeY ρ) ≥ 16`, `m_free = #ρ.free ≤ 6 * r`, `1 ≤ t`, `4 * t ≤ r`,
+if `r ≤ min #(freeX ρ) #(freeY ρ)`, `m_free = #ρ.free ≤ 6 * r`, `4 * t ≤ r`,
 `t * D ≤ #(freeY ρ)`, and `freeY ρ` has difference multiplicity at most `D`, then there exists a
 bad set `Bad : Finset (BitString (2 * a))` of fraction at most
 `(2 : ℝ) ^ (m_free * L) * (t + 1) * 2 ^ (-t * r / 8)` such that for every `z ∉ Bad` and **every**
 width-`b` CNF `H` on `Fin (2 * a)`,
 `|trilinearCorr ρ z (cnfInd (H.restrictBy ρ))| ≤ 2 ^ (-r / 30)`. -/
-theorem exists_bad_z_widthCNF_le {a b t D r : ℕ} (ht : 1 ≤ t)
+theorem exists_bad_z_widthCNF_le {a b t D r : ℕ}
     {ρ : PartialAssignment (Fin (2 * a))}
-    (hrx : r ≤ #(freeX ρ)) (hry : r ≤ #(freeY ρ)) (hr16 : 16 ≤ r)
+    (hrx : r ≤ #(freeX ρ)) (hry : r ≤ #(freeY ρ))
     (hm_le : #ρ.free ≤ 6 * r)
     (ht4 : 4 * t ≤ r) (htD : t * D ≤ #(freeY ρ))
     (hD : ∀ Δ : ℕ, 1 ≤ Δ → Δ < a → diffMult (freeY ρ) Δ ≤ D) :
@@ -1212,6 +1212,37 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ} (ht : 1 ≤ t)
         ∀ H : CNF (Fin (2 * a)), (∀ c ∈ H, c.length ≤ b) →
           |trilinearCorr ρ z (cnfInd (H.restrictBy ρ))| ≤ (2 : ℝ) ^ (-((r : ℝ) / 30)) := by
   intro mFree L
+  by_cases hcond : 1 ≤ t ∧ 16 ≤ r
+  swap
+  · refine ⟨univ, ?_, fun z hz => absurd (mem_univ z) hz⟩
+    have hcard : (#(univ : Finset (BitString (2 * a))) : ℝ) / (2 : ℝ) ^ (2 * a) = 1 := by
+      rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      push_cast
+      exact div_self (by positivity)
+    rw [hcard]
+    rcases Nat.eq_zero_or_pos t with rfl | ht
+    · simp only [Nat.cast_zero, zero_add, mul_one, zero_mul, neg_zero, zero_div, Real.rpow_zero]
+      exact one_le_pow₀ one_le_two
+    · have hr_lt : r < 16 := by omega
+      have ht3 : t ≤ 3 := by omega
+      have hL1 : 1 ≤ L := by dsimp only [L]; exact Nat.mul_pos Nat.one_le_two_pow (Nat.succ_pos _)
+      have hm2r : 2 * r ≤ mFree := by
+        dsimp only [mFree]
+        rw [card_free_eq_add_freeX_freeY]
+        omega
+      have hmL : 2 * r ≤ mFree * L := hm2r.trans (Nat.le_mul_of_pos_right mFree hL1)
+      have hexp_nn : 0 ≤ ((mFree * L : ℕ) : ℝ) + -((t : ℝ) * (r : ℝ)) / 8 := by
+        have ht_r : (t : ℝ) ≤ 3 := by exact_mod_cast ht3
+        have hmL_r : 2 * (r : ℝ) ≤ ((mFree * L : ℕ) : ℝ) := by exact_mod_cast hmL
+        nlinarith [Nat.cast_nonneg (α := ℝ) r]
+      have hpow_ge : (1 : ℝ) ≤
+          (2 : ℝ) ^ (mFree * L) * (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) := by
+        rw [← Real.rpow_natCast (2 : ℝ) (mFree * L), ← Real.rpow_add two_pos]
+        exact Real.one_le_rpow one_le_two hexp_nn
+      have ht1_ge : (1 : ℝ) ≤ (t : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) t]
+      rw [mul_assoc, mul_comm ((t : ℝ) + 1), ← mul_assoc]
+      exact one_le_mul_of_one_le_of_one_le hpow_ge ht1_ge
+  obtain ⟨ht, hr16⟩ := hcond
   let eF : Fin mFree ≃ ρ.free := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe])).symm
   let liftInd (K : Finset (BitString mFree)) (w : BitString (2 * a)) : ℝ :=
     if (fun j : Fin mFree => w (eF j).val) ∈ K then 1 else 0
