@@ -8491,6 +8491,7 @@ public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.Reduc
 public import CslibFrontier.Computability.WordRAM.WordStack
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.ReedMullerBiasConcentration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveValidation
+public import CslibFrontier.Computability.Complexity.Classes.MIPStar.RE
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.PointCount
 public import CslibFrontier.Computability.Complexity.Classes.IP.CoinFixing
