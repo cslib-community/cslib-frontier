@@ -1682,6 +1682,19 @@ private def routedPrepare (x : (RoutedRequest Q × List (RoutedFrame protocol P 
   let (active, waiting) := routedTrace protocol P k x.1
   ((active, waiting ++ routedMarkers protocol P t scope.pass), t)
 
+private theorem routedPrepare_erase (q : RoutedRequest Q)
+    (waiting : List (RoutedFrame protocol P k)) (a : α) :
+    routedPrepare protocol P k cap ((q, waiting.map fun f => (f.1, none)), a) =
+      routedPrepare protocol P k cap ((q, waiting), a) := by
+  unfold routedPrepare
+  rw [ProcSystem.reconstruct_map_frames (fun _ => none)]
+  have history :
+      routedTrace protocol P k (q, waiting.map fun f => (f.1, none)) =
+        routedTrace protocol P k (q, waiting) := by
+    simp only [routedTrace, List.filterMap_map]
+    rfl
+  rw [history]
+
 include hcap in
 private theorem routedPrepare_space :
     let er := encRoutedTrace protocol P k
@@ -1771,6 +1784,23 @@ noncomputable def routedSystem :
     | some pending => rcases pending with ⟨previous, command⟩; simp [read]
 
 local notation "routedStack" => routedSystem protocol P k cap hcap
+
+/-- The scored rank stack rebuilds its current parameters from requests alone. -/
+theorem routedSystem_par_erase (a : α) (q : RoutedRequest Q) (waiting : List (routedStack).Frame) :
+    (routedStack).par ((q, waiting.map fun f => (f.1, none)), a) =
+      (routedStack).par ((q, waiting), a) := by
+  change List (RoutedFrame protocol P k) at waiting
+  dsimp only [routedSystem]
+  rw [routedPrepare_erase]
+
+/-- Erasing saved frames in the scored rank stack preserves leaf replies and state changes. -/
+theorem routedSystem_leaf_erase (a : α) (q : RoutedRequest Q) (waiting : List (routedStack).Frame)
+    (s : ℕ × S) :
+    (routedStack).leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      (routedStack).leaf (((q, waiting), s), a) := by
+  change List (RoutedFrame protocol P k) at waiting
+  dsimp only [routedSystem]
+  rw [routedPrepare_erase]
 
 /-- Only the original scored requests and tally entries survive the ordinary projection.
 The marker for an active tally is appended separately. -/

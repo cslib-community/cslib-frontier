@@ -3930,7 +3930,7 @@ example :
 open ForwardTerminal Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   SourceTour.GuardedMotion Stack.ActiveTrail ContributionStack ScoreStack.BucketRank in
 -- A prefix seed replays with the detector clock and a relative backward offset.
--- The digit checks the occupied word before attempting the scoped rank.
+-- A digit checks the occupied word and an ordinary request keeps the ordinary reply.
 example :
     let e : NumExpr RowOutputInput := .leaf .first
     let row : RowCallData 3 := ⟨storedBin, 9, env, 2⟩
@@ -3963,8 +3963,10 @@ example :
     let started := sys.body (((((digit, none), none), stack), state), ())
     (advanced.clock, advanced.count, advanced.place) = (8, 3, 31) ∧
       sys.body (((((check, none), none), stack), state), ()) = (.inr (.inl zeroDig), state) ∧
+      sys.body (((((.inl idle, none), none), stack), state), ()) =
+        (.inr (.inl (toDig 1)), state) ∧
       started.1.elim (fun frames => match frames.2.1 with
         | .inr (.inr ⟨.check, none⟩) => true
         | _ => false) (fun _ => false) = true := by
   intro e row owner eq eb host idle sys seed stack check digit earlier advanced state started
-  exact ⟨by decide +kernel, rfl, rfl⟩
+  exact ⟨by decide +kernel, rfl, rfl, rfl⟩
