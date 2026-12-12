@@ -7216,6 +7216,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Complete
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingConsistency
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.TwoPowWalsh
 public import CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence
+public import CslibFrontier.Computability.Languages.Morphism
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Backend
@@ -7512,6 +7513,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Ins
 public import CslibFrontier.Foundations.Data.List.Forall2
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateFinish
 public import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
+public import CslibFrontier.Computability.PostCorrespondence.Variants
 public import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MotzkinStraus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPair
@@ -13347,6 +13349,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Probability.Entropy.BitString
 public import CslibFrontier.Foundations.Data.List.WordsLe
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Collision
+public import CslibFrontier.Computability.Languages.EqualitySet
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
 public import CslibFrontier.Crypto.Protocols.LinkableRingSig
 public import CslibFrontier.Crypto.Computational.NaccacheStern.Security
