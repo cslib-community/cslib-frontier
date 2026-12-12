@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Table.CyclicDifference
 public import CslibFrontier.Logics.Propositional.CSP.Table.ParityChain
+public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-public import CslibFrontier.Computability.PolyTime.CSP.Table
-public import CslibFrontier.Computability.PolyTime.CSP.Boolean
 
 /-!
 # Executable checked cyclic-difference compiler

@@ -1,15 +1,13 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Linear combinatorial size of fixed-gadget replacement

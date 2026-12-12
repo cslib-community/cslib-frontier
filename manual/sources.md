@@ -11566,7 +11566,7 @@ Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Com
 Tal Yankovitz.
 "Hitting Set Generators for Low-Degree F₂-Polynomials with Almost Optimal Density."
 *Electronic Colloquium on Computational Complexity (ECCC)*, TR26-267, October 2026 (bibliography key `Yankovitz2026`). https://eccc.weizmann.ac.il/report/2026/267/ . Bibliographic metadata and the public ECCC abstract only; the full report PDF was not inspected locally in this pass.
-Cited in [F2HSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/F2HSG.lean) (`exists_f2_lowDegree_hsg`, `linearCombGen_density_ge`) and [LargeFieldHSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/LargeFieldHSG.lean) (`exists_largeField_lowDegree_hsg`, `largeFieldLinearGen_density_ge`) for low-degree polynomial hitting set generators via directional derivatives and linear-combination generators.
+Cited in [F2HSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/F2HSG.lean) (`f2LowDegreeHSG`, `f2LowDegreeHSG_density_ge`, `linearCombGen_density_ge`) and [LargeFieldHSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/LargeFieldHSG.lean) (`exists_largeField_lowDegree_hsg`, `largeFieldLinearGen_density_ge`) for low-degree polynomial hitting set generators via directional derivatives and linear-combination generators.
 
 <a id="yannakakis91"></a>
 ## yannakakis91

@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Table
-public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Size
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 import CslibFrontier.Computability.PolyTime.PermutationTable
-import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.PolyTime
 
 /-!
