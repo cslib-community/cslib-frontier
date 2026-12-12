@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 public import Mathlib.InformationTheory.Hamming
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
 
 /-!
 # From partial predictions to a joint product
@@ -22,9 +21,21 @@ needs at most one exact answer, even if the predictor never says which one it go
 
 For a budget of `d` errors we expand over all sets of at most `d` indices. We route the
 indices needing exact answers into `d` slots, padding with an input of value one.
-`sum_predictionWeight_mul_prod` proves that the same terminal product works for all
-summands, including those routed to the same state. `minTrivalentVolume_le_of_predictionWeight`
-applies the network construction to this identity.
+
+## Main definitions
+
+* `OpenBitNetwork.predictionWeight` assigns to each successor state the signed weight
+  derived from the predictions, routing, and padding without querying the target.
+
+## Main results
+
+* `OpenBitNetwork.sum_predictionWeight_mul_prod` proves that the same terminal product
+  works for all summands, including those routed to the same state.
+* `OpenBitNetwork.exists_tensorPower_of_predictionWeight` chains trivalent realizations
+  of the explicit weights and terminal product to build a trivalent realization of the
+  joint product with exact volume accounting.
+* `OpenBitNetwork.minTrivalentVolume_le_of_predictionWeight` bounds the minimum trivalent
+  volume of the joint product from those realizations.
 
 These are original finite identities and volume bounds. The transition cost is the volume
 of a realization of the explicit weights. Compiling a Boolean circuit for the predictions
@@ -35,7 +46,9 @@ namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
 open Finset
 
-variable {R : Type*} [CommRing R] {D K X : Type} [Fintype D] [Fintype K]
+section Weights
+
+variable {R : Type*} [CommRing R] {D K X : Type*} [Fintype D] [Fintype K]
 
 open scoped Classical in
 /-- Weight assigned to the next state `z` by predictions `p` on inputs `x`. The mask `s`
@@ -61,9 +74,9 @@ private theorem prod_extend_pad (f : X → R) (pad : X) (hf : f pad = 1)
   exact (prod_extend_one_of_injective (fun i : a => f (x i.val)) e.injective
     (fun _ => mem_univ _)).trans (prod_coe_sort a (fun i => f (x i)))
 
-open scoped Classical in
 /-- Pointwise agreement kills every term with more errors than available slots. -/
-private theorem truncated_prod (f p : K → R) (d : ℕ) (hp : hammingDist f p ≤ d) :
+private theorem truncated_prod [DecidableEq R] [DecidableEq K] (f p : K → R) (d : ℕ)
+    (hp : hammingDist f p ≤ d) :
     (∑ s ∈ univ.powerset with #s ≤ d,
       (∏ i ∈ s, (f i - p i)) * ∏ i ∈ univ \ s, p i) = ∏ i, f i := by
   have h := prod_add (fun i => f i - p i) p univ
@@ -77,14 +90,15 @@ private theorem truncated_prod (f p : K → R) (d : ℕ) (hp : hammingDist f p �
     exact mem_filter.mpr ⟨mem_univ _, fun he => hn (prod_eq_zero hi (sub_eq_zero.mpr he))⟩
   exact hlarge (mem_filter.mpr ⟨hs, (card_le_card sub).trans hp⟩)
 
-open scoped Classical in
 /-- A weighted sum of products on `D` slots recovers the full product when at most
 `Fintype.card D` predictions disagree. The prediction vector may depend on every input. -/
-public theorem sum_predictionWeight_mul_prod [Fintype X] (f : X → R) (pad : X)
-    (hf : f pad = 1) (place : ∀ a : Finset K, #a ≤ Fintype.card D → (↥a ↪ D))
+public theorem sum_predictionWeight_mul_prod [DecidableEq R] [DecidableEq D] [Fintype X]
+    (f : X → R) (pad : X) (hf : f pad = 1)
+    (place : ∀ a : Finset K, #a ≤ Fintype.card D → (↥a ↪ D))
     (p : K → R) (x : K → X) (hp : hammingDist (f ∘ x) p ≤ Fintype.card D) :
     (∑ z : D → X, predictionWeight pad place p x z * ∏ d, f (z d)) =
       ∏ i, f (x i) := by
+  classical
   refine Eq.trans ?_ (truncated_prod (f ∘ x) p _ hp)
   unfold predictionWeight
   simp only [sum_mul]
@@ -101,14 +115,54 @@ public theorem sum_predictionWeight_mul_prod [Fintype X] (f : X → R) (pad : X)
     prod_extend_pad f pad hf, Function.comp_apply]
   exact mul_right_comm _ _ _
 
-open scoped Classical in
+end Weights
+
+section Network
+
+variable {R : Type*} [CommRing R] [DecidableEq R] {D I J V E W F : Type}
+  [Fintype D] [Fintype J] [Fintype V] [Fintype E] [DecidableEq E]
+  [Fintype W] [Fintype F] [DecidableEq F]
+
+/-- A predictor on `D ⊕ J` blocks with at most `|D|` errors lets one transition
+process `|J|` fresh blocks. Given trivalent realizations of its weights and the exact
+terminal product, chaining `t` transitions and pinning the initial state to `pad`
+builds a trivalent realization of the joint product over `Fin t × J × I` with exact
+volume accounting. -/
+public theorem exists_tensorPower_of_predictionWeight [Finite I]
+    (f : (I → Bool) → R) (pad : I → Bool) (hf : f pad = 1)
+    (place : ∀ a : Finset (D ⊕ J), #a ≤ Fintype.card D → (↥a ↪ D))
+    (predict : (D ⊕ J → I → Bool) → D ⊕ J → R)
+    (hp : ∀ u, hammingDist (f ∘ u) (predict u) ≤ Fintype.card D)
+    (A : OpenBitNetwork R (D × I ⊕ D × I ⊕ J × I) V E) (B : OpenBitNetwork R (D × I) W F)
+    (hA : A.Trivalent) (hB : B.Trivalent)
+    (hstep : ∀ v x y,
+      let u := Sum.elim (Function.curry v) (Function.curry x)
+      A.contraction (Sum.elim y (Sum.elim v x)) =
+        predictionWeight pad place (predict u) u (Function.curry y))
+    (hterm : ∀ v, B.contraction v = ∏ d, f (fun i => v (d, i))) (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × J × I) U G), N.Trivalent ∧
+        N.volume + (t + 1) * Nat.card (D × I) = t * A.volume + B.volume ∧
+        ∀ u, N.contraction u = ∏ j : Fin t, ∏ k : J, f (fun i => u (j, k, i)) := by
+  classical
+  let := Fintype.ofFinite I
+  refine exists_tensorPower_of_state_transfer A B hA hB
+    (fun x => ∏ k : J, f (fun i => x (k, i))) ?_ (fun z => pad z.2) ?_ t
+  · intro v x
+    let u := Sum.elim (Function.curry v) (Function.curry x)
+    have h := sum_predictionWeight_mul_prod f pad hf place (predict u) u (hp u)
+    rw [Fintype.prod_sum_type] at h
+    rw [hterm]
+    refine Eq.trans ?_ h
+    refine Fintype.sum_equiv (Equiv.curry D I Bool) _ _ fun y => ?_
+    exact congrArg₂ (· * ·) (hstep v x y) (hterm y)
+  · simp [hterm, hf]
+
 /-- A predictor on `D ⊕ J` blocks with at most `|D|` errors lets one transition
 process `|J|` fresh blocks. Given trivalent realizations of its weights and the exact
 terminal product, any lower bound on the joint volume on the left charges the transition
 on the right, with the terminal volume paid only once. -/
-public theorem minTrivalentVolume_le_of_predictionWeight
-    {I J V E W F : Type} [Fintype I] [Fintype J] [Fintype V] [Fintype E] [DecidableEq E]
-    [Fintype W] [Fintype F] [DecidableEq F]
+public theorem minTrivalentVolume_le_of_predictionWeight [Fintype I]
     (f : (I → Bool) → R) (pad : I → Bool) (hf : f pad = 1)
     (place : ∀ a : Finset (D ⊕ J), #a ≤ Fintype.card D → (↥a ↪ D))
     (predict : (D ⊕ J → I → Bool) → D ⊕ J → R)
@@ -123,16 +177,11 @@ public theorem minTrivalentVolume_le_of_predictionWeight
     minTrivalentVolume (fun u : Fin t × J × I → Bool =>
       ∏ j : Fin t, ∏ k : J, f (fun i => u (j, k, i))) + (t + 1) * Nat.card (D × I) ≤
         t * A.volume + B.volume := by
-  refine minTrivalentVolume_le_of_state_transfer A B hA hB
-    (fun x => ∏ k : J, f (fun i => x (k, i))) ?_ (fun z => pad z.2) ?_ t
-  · intro v x
-    let u := Sum.elim (Function.curry v) (Function.curry x)
-    have h := sum_predictionWeight_mul_prod f pad hf place (predict u) u (hp u)
-    rw [Fintype.prod_sum_type] at h
-    rw [hterm]
-    refine Eq.trans ?_ h
-    refine Fintype.sum_equiv (Equiv.curry D I Bool) _ _ fun y => ?_
-    exact congrArg₂ (· * ·) (hstep v x y) (hterm y)
-  · simp [hterm, hf]
+  obtain ⟨_, _, _, _, _, N, hn, hv, hN⟩ :=
+    exists_tensorPower_of_predictionWeight f pad hf place predict hp A B hA hB hstep hterm t
+  have hmin := minTrivalentVolume_le _ N hn hN
+  lia
+
+end Network
 
 end Cslib.Circuits.Frontier.OpenBitNetwork

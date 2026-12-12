@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Reusing a terminal tensor across independent inputs
@@ -24,6 +23,9 @@ network, even when the state is as large as a fresh input.
 
 * `OpenBitNetwork.exists_contract_pair` connects two trivalent networks along a shared
   bit index and counts the resulting wires exactly.
+* `OpenBitNetwork.exists_tensorPower_of_state_transfer` chains transitions and pins an
+  initial state of value `1` to build a trivalent realization of the `t`-fold tensor
+  power with exact volume accounting.
 * `OpenBitNetwork.minTrivalentVolume_le_of_state_transfer` bounds the joint volume from
   the one-step identity. Read backwards, a joint volume lower bound charges each step
   after the single terminal cost is deducted.
@@ -33,15 +35,16 @@ These are original finite network results. Volume counts vertices and all wires.
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
-variable {R : Type*} [CommSemiring R] {S I J V E W F : Type}
-  [Fintype S] [DecidableEq S] [Finite I] [Finite J]
-  [vty : Fintype V] [ety : Fintype E] [decE : DecidableEq E]
-  [wty : Fintype W] [fty : Fintype F] [decF : DecidableEq F]
+variable {R : Type*} [CommSemiring R] {S I V E W F : Type}
+  [Fintype S] [DecidableEq S]
+  [Fintype V] [Fintype E] [DecidableEq E]
+  [Fintype W] [Fintype F] [DecidableEq F]
 
 /-- Join the first group of exterior bits of two networks. Each joined pair becomes
 one internal edge, and the two remaining groups of exterior bits are independent. -/
-public theorem exists_contract_pair (A : OpenBitNetwork R (S ⊕ I) V E)
-    (B : OpenBitNetwork R (S ⊕ J) W F) (hA : A.Trivalent) (hB : B.Trivalent) :
+public theorem exists_contract_pair {J : Type} [Finite I] [Finite J]
+    (A : OpenBitNetwork R (S ⊕ I) V E) (B : OpenBitNetwork R (S ⊕ J) W F)
+    (hA : A.Trivalent) (hB : B.Trivalent) :
     ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
       (M : OpenBitNetwork R (I ⊕ J) U G), M.Trivalent ∧
         M.volume + Nat.card S = A.volume + B.volume ∧
@@ -55,11 +58,11 @@ public theorem exists_contract_pair (A : OpenBitNetwork R (S ⊕ I) V E)
   let : ∀ b, Finite (L b) := @Bool.rec (fun b => Finite (L b))
     (inferInstanceAs (Finite (S ⊕ I))) (inferInstanceAs (Finite (S ⊕ J)))
   let : ∀ b, Fintype (U b) := @Bool.rec (fun b => Fintype (U b))
-    vty wty
+    ‹Fintype V› ‹Fintype W›
   let : ∀ b, Fintype (G b) := @Bool.rec (fun b => Fintype (G b))
-    ety fty
+    ‹Fintype E› ‹Fintype F›
   let : ∀ b, DecidableEq (G b) := @Bool.rec (fun b => DecidableEq (G b))
-    decE decF
+    ‹DecidableEq E› ‹DecidableEq F›
   let N := @Bool.rec (fun b => OpenBitNetwork R (L b) (U b) (G b)) A B
   have ht := @Bool.rec (fun b => (N b).Trivalent) hA hB
   let e := (Equiv.sumSumSumComm S S I J).trans (Equiv.sumEquivSigmaBool (S ⊕ I) (S ⊕ J))
@@ -93,7 +96,8 @@ private def prependEquiv (S I : Type) (t : ℕ) :
 
 section Transfer
 
-variable (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F)
+variable [Finite I]
+    (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F)
     (hA : A.Trivalent) (hB : B.Trivalent) (f : (I → Bool) → R)
     (step : ∀ z x, (∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z x)) *
       B.contraction y) = B.contraction z * f x)
@@ -130,14 +134,15 @@ private theorem exists_chain (t : ℕ) :
 include hA hB step in
 /-- A transition has three groups of exterior bits, in order the successor state, incoming
 state and fresh input. If contracting the successor against the terminal network multiplies
-the terminal answer by `f`, one copy per input and just one terminal network suffice.
-Each step saves one wire per state bit by joining, and pinning the initial state saves
-one further group. The minimum on the left allows arbitrary sharing between inputs. -/
-public theorem minTrivalentVolume_le_of_state_transfer [Fintype I]
+the terminal answer by `f`, chaining `t` copies and pinning an initial state of value `1`
+builds a trivalent realization of the `t`-fold tensor power of `f`. Each step saves one
+wire per state bit by joining, and pinning the initial state saves one further group. -/
+public theorem exists_tensorPower_of_state_transfer
     (z : S → Bool) (hz : B.contraction z = 1) (t : ℕ) :
-    minTrivalentVolume (fun u : Fin t × I → Bool =>
-      ∏ j : Fin t, f (fun i => u (j, i))) + (t + 1) * Nat.card S ≤
-        t * A.volume + B.volume := by
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × I) U G), N.Trivalent ∧
+        N.volume + (t + 1) * Nat.card S = t * A.volume + B.volume ∧
+        ∀ u, N.contraction u = ∏ j : Fin t, f (fun i => u (j, i)) := by
   classical
   obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := exists_chain A B hA hB f step t
   let e : Fin t × I ↪ S ⊕ Fin t × I := ⟨Sum.inr, Sum.inr_injective⟩
@@ -155,9 +160,26 @@ public theorem minTrivalentVolume_le_of_state_transfer [Fintype I]
   have hvol : N.volume + Nat.card S = M.volume := by
     simp only [volume, Nat.card_sum]
     lia
-  have hmin := minTrivalentVolume_le _ N hn hN
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, ?_, hN⟩
   rw [Nat.succ_mul]
   lia
 
 end Transfer
+
+/-- Bound the minimum trivalent volume of the `t`-fold tensor power of `f` from a one-step
+state-transfer identity. The minimum on the left allows arbitrary sharing between inputs. -/
+public theorem minTrivalentVolume_le_of_state_transfer [Fintype I]
+    (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F)
+    (hA : A.Trivalent) (hB : B.Trivalent) (f : (I → Bool) → R)
+    (step : ∀ z x, (∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z x)) *
+      B.contraction y) = B.contraction z * f x)
+    (z : S → Bool) (hz : B.contraction z = 1) (t : ℕ) :
+    minTrivalentVolume (fun u : Fin t × I → Bool =>
+      ∏ j : Fin t, f (fun i => u (j, i))) + (t + 1) * Nat.card S ≤
+        t * A.volume + B.volume := by
+  obtain ⟨_, _, _, _, _, N, hn, hv, hN⟩ :=
+    exists_tensorPower_of_state_transfer A B hA hB f step z hz t
+  have hmin := minTrivalentVolume_le _ N hn hN
+  lia
+
 end Cslib.Circuits.Frontier.OpenBitNetwork
