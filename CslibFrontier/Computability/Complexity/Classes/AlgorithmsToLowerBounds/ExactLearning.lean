@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Languages.Slice
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Circuit.Complexity
@@ -20,13 +20,13 @@ import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -38,17 +38,16 @@ import Mathlib.Tactic.Linarith
 # Exact learning (`MQ + EQ`) yields almost-everywhere deterministic lower bounds
 
 This module formalizes deterministic exact-learning-to-lower-bound diagonalization on native
-multi-tape Turing machines, following the adversarial oracle construction of
-[KlivansKothariOliveira2013] (sharpening [FortnowKlivans2009] from `EXP^NP` to explicit `DTIME`
-diagonalization):
+multi-tape Turing machines, after [KlivansKothariOliveira2013] and [FortnowKlivans2009]
+(primary-source locators not yet checked; multi-tape simulation incurs polynomial overhead
+`(n + T n + 1) ^ D` in `T`):
 
 * **General `T`-parametric bound (`exists_mem_DTIME_poly_ae_notMem_of_exactLearnable`)**: if a
   slice concept class `C_slice : ∀ n, Set (BooleanFunction n)` admits a deterministic improper
-  `MQ + EQ` exact learner running in unary-computable time `T` with `∀ᶠ n, T n + 1 ≤ 2 ^ n`
-  (computable in time `tT` and space `sT`), then for some constant `D : ℕ` there exists a language
+  `MQ + EQ` exact learner running in time `T` with `∀ᶠ n, T n + 1 ≤ 2 ^ n`, where
+  `fun x : List Bool => T x.length` is computable from `encBits` to `encUnary` within time
+  `tT x.length` and space `sT x.length`, then for some constant `D : ℕ` there exists a language
   `L ∈ DTIME encBits (fun n => tT n + (n + T n + 1) ^ D)` with `∀ᶠ n, L.slice n ∉ C_slice n`.
-  (Multi-tape simulation incurs polynomial overhead `(n + T n + 1) ^ D` in `T`, rather than the
-  RAM `O(T^2)` bound.)
 * **Polynomial corollary (`exists_mem_P_ae_notMem_of_exactLearnable_poly`)**: polynomial-time
   exact learning yields an almost-everywhere lower bound in `P`.
 * **Subexponential corollary (`exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable`)**: exact
@@ -242,12 +241,10 @@ private def partialDecoderBoolPair :
 returns `some H.code` iff `w = encCircuit 1 ⟨n, H⟩` for some `H : Circuit signature n 1`. -/
 private def decodeValidBoolCircuit (n : ℕ) (w : List Bool) :
     Option (List (Boolean.Op × List ℕ) × List ℕ) :=
-  match partialDecoderBoolPair.decode w with
-  | none => none
-  | some (m, gates, outs) =>
-    if m = n ∧ codeCheck signature m gates = true ∧ outs.length = 1 ∧
-        outs.all (· < m + gates.length) = true then
-      some (gates, outs)
+  (partialDecoderBoolPair.decode w).elim none fun q =>
+    if decide (q.1 = n) && codeCheck signature q.1 q.2.1 &&
+        decide (q.2.2.length = 1) && q.2.2.all (· < q.1 + q.2.1.length) then
+      some q.2
     else none
 
 private theorem decodeValidBoolCircuit_encCircuit {n : ℕ} (H : Circuit signature n 1) :
@@ -264,7 +261,7 @@ private theorem decodeValidBoolCircuit_encCircuit {n : ℕ} (H : Circuit signatu
     obtain ⟨j, rfl⟩ := ho
     rw [Circuit.length_code_fst, decide_eq_true_eq]
     exact (H.outputs j).toNat_lt
-  simp only [true_and, hcc, hlen, hall, ↓reduceIte]
+  simp only [Option.elim_some, decide_true, hcc, hlen, hall, Bool.and_self, ↓reduceIte]
 
 private theorem exists_circuit_of_decodeValidBoolCircuit_eq_some {n : ℕ} {w : List Bool}
     {code : List (Boolean.Op × List ℕ) × List ℕ}
@@ -272,12 +269,13 @@ private theorem exists_circuit_of_decodeValidBoolCircuit_eq_some {n : ℕ} {w : 
     ∃ H : Circuit signature n 1, w = encCircuit 1 ⟨n, H⟩ ∧ H.code = code := by
   unfold decodeValidBoolCircuit at h
   cases hdec : partialDecoderBoolPair.decode w with
-  | none => simp only [hdec, reduceCtorEq] at h
+  | none => simp only [hdec, Option.elim_none, reduceCtorEq] at h
   | some p =>
     rcases p with ⟨m, gates, outs⟩
-    simp only [hdec] at h
+    simp only [hdec, Option.elim_some] at h
     split_ifs at h with hcond
-    · obtain ⟨rfl, hcc, hlen, hall⟩ := hcond
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+      obtain ⟨⟨⟨rfl, hcc⟩, hlen⟩, hall⟩ := hcond
       obtain rfl : (gates, outs) = code := Option.some.inj h
       have hw : w = encProd encUnary Boolean.encCode (m, (gates, outs)) :=
         ((partialDecoderBoolPair.decode_eq_some_iff w (m, (gates, outs))).mp hdec).symm
@@ -311,30 +309,7 @@ private theorem computableInPolyTime_decodeValidBoolCircuit :
     Circuits.computableInPolyTime_codeCheck harity (by realize_ppt) (by realize_ppt)
   have _ : ComputableInPolyTime partialDecoderBoolPair.decode encBits (encOption eP) :=
     partialDecoderBoolPair.computable
-  have hres : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        (partialDecoderBoolPair.decode p.2).elim none fun q =>
-          if decide (q.1 = p.1) && codeCheck signature q.1 q.2.1 &&
-              decide (q.2.2.length = 1) && q.2.2.all (· < q.1 + q.2.1.length) then
-            some q.2
-          else none)
-      (encProd encUnary encBits) (encOption Boolean.encCode) := by realize_ppt
-  refine hres.of_enc_eq fun p => ?_
-  unfold decodeValidBoolCircuit
-  cases partialDecoderBoolPair.decode p.2 with
-  | none => rfl
-  | some q =>
-    rcases q with ⟨m, gates, outs⟩
-    dsimp only [Option.elim_some]
-    split_ifs with h1 h2 h2 <;> try rfl
-    · exfalso; apply h2
-      rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true]
-      simp only [decide_eq_true_eq]
-      exact ⟨⟨⟨h1.1, h1.2.1⟩, h1.2.2.1⟩, h1.2.2.2⟩
-    · exfalso
-      rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at h2
-      simp only [decide_eq_true_eq] at h2
-      exact h1 ⟨h2.1.1.1, h2.1.1.2, h2.1.2, h2.2⟩
+  realize_ppt [decodeValidBoolCircuit]
 
 end BoolCircuitDecoder
 
@@ -342,7 +317,7 @@ end BoolCircuitDecoder
 
 /-- Evaluate the single output wire of a decoded De Morgan circuit code on bitstring `z`. -/
 private def evalCodeBit (code : List (Boolean.Op × List ℕ) × List ℕ) (z : List Bool) : Bool :=
-  Boolean.evalOutput z code.1 (code.2.headD 0)
+  Boolean.evalOutput z code.1 (code.2.getD 0 0)
 
 private theorem evalCodeBit_circuit {n : ℕ} (H : Circuit signature n 1) (x : BitString n) :
     evalCodeBit H.code (List.ofFn x) = H.eval interpretation x 0 := by
@@ -620,9 +595,8 @@ private theorem advFinalize_spec {n : ℕ} {out : List Bool} {M : List (List Boo
       rw [hout, decodeValidBoolCircuit_encCircuit] at hdec
       obtain rfl : H.code = code := Option.some.inj hdec
       refine ⟨BitString.ofList n (findFresh n M), ?_⟩
-      have hnone : M.lookup (findFresh n M) = none :=
-        List.lookup_eq_none_iff.mpr fun p hp => bne_iff_ne.mpr (hfresh p hp).symm
-      rw [BitString.ofFn_ofList (length_findFresh n M), List.lookup_append, hnone, Option.none_or,
+      rw [BitString.ofFn_ofList (length_findFresh n M), List.lookup_append,
+        List.lookup_eq_none_of_forall_ne hfresh, Option.none_or,
         List.lookup_cons_self, Option.getD_some, ← evalCodeBit_circuit,
         BitString.ofFn_ofList (length_findFresh n M)]
       cases evalCodeBit H.code (findFresh n M) <;> decide
@@ -765,15 +739,6 @@ private theorem computableInPolyTime_findFresh :
       (unary_to_binary.comp (snd encUnary encUnary))
   realize_ppt [findFresh]
 
-private theorem computableInPolyTime_listLookup :
-    ComputableInPolyTime (fun p : List (List Bool × Bool) × List Bool => p.1.lookup p.2)
-      (encProd (encList (encProd encBits encBool)) encBits) (encOption encBool) := by
-  have h : ComputableInPolyTime
-      (fun p : List (List Bool × Bool) × List Bool =>
-        (p.1.find? fun e => p.2 == e.1).map Prod.snd)
-      (encProd (encList (encProd encBits encBool)) encBits) (encOption encBool) := by realize_ppt
-  exact h.of_enc_eq fun p => congrArg (encOption encBool) (List.lookup_eq_map_find? p.2 p.1)
-
 private theorem computableInPolyTime_evalCodeBit :
     ComputableInPolyTime
       (fun p : (List (Boolean.Op × List ℕ) × List ℕ) × List Bool => evalCodeBit p.1 p.2)
@@ -784,9 +749,7 @@ private theorem computableInPolyTime_evalCodeBit :
   have hout : ComputableInPolyTime
       (fun p : (List (Boolean.Op × List ℕ) × List ℕ) × List Bool => p.1.2.getD 0 0)
       (encProd Boolean.encCode encBits) encNat := by realize_ppt
-  exact (Boolean.computableInPolyTime_evalOutput
-      (snd Boolean.encCode encBits) hgates hout).of_enc_eq fun p => by
-      simp only [evalCodeBit, List.headD_eq_getD]
+  exact Boolean.computableInPolyTime_evalOutput (snd Boolean.encCode encBits) hgates hout
 
 private theorem computableInPolyTime_advStep {k : ℕ} {State : Type} [Finite State]
     (machine : MultiTapePTM k Bool State ExactQueryOp) :
@@ -795,7 +758,6 @@ private theorem computableInPolyTime_advStep {k : ℕ} {State : Type} [Finite St
         advStep machine u.1 u.2)
       (encProd encUnary (encProd encFiniteConfig (encList (encProd encBits encBool))))
       (encProd encFiniteConfig (encList (encProd encBits encBool))) := by
-  have _ := computableInPolyTime_listLookup
   have _ := computableInPolyTime_decodeValidBoolCircuit
   have _ := computableInPolyTime_evalCodeBit
   have _ := computableInPolyTime_findFresh
@@ -867,7 +829,6 @@ private theorem computableInPolyTime_advEval {k : ℕ} {State : Type} [Finite St
     rw [length_encProd]
     nlinarith
   have _ := computableInPolyTime_advFinalize
-  have _ := computableInPolyTime_listLookup
   realize_ppt [advEval]
 
 end AdvPolyTime
@@ -876,12 +837,12 @@ end AdvPolyTime
 
 /-- Deterministic `MQ + EQ` exact learning in unary-computable time `T` yields an
 almost-everywhere `DTIME(poly(T))` lower bound (multi-tape diagonalization after
-[KlivansKothariOliveira2013], sharpening [FortnowKlivans2009]): if `T : ℕ → ℕ` is computable in
-unary within time `tT` and space `sT` and satisfies `∀ᶠ n, T n + 1 ≤ 2 ^ n`, and `C_slice` is
+[KlivansKothariOliveira2013] and [FortnowKlivans2009]; primary-source locators not yet checked):
+if `fun x : List Bool => T x.length` is computable from `encBits` to `encUnary` within time
+`tT x.length` and space `sT x.length` and satisfies `∀ᶠ n, T n + 1 ≤ 2 ^ n`, and `C_slice` is
 exact-learnable in time `T`, then for some `D : ℕ` there exists a language
 `L ∈ DTIME encBits (fun n => tT n + (n + T n + 1) ^ D)` such that `∀ᶠ n, L.slice n ∉ C_slice n`.
-(Multi-tape simulation incurs polynomial overhead `(n + T n + 1) ^ D` over `T`, rather than
-RAM `O(T^2)`.) -/
+(Multi-tape simulation incurs polynomial overhead `(n + T n + 1) ^ D` over `T`.) -/
 theorem exists_mem_DTIME_poly_ae_notMem_of_exactLearnable
     {C_slice : ∀ n, Set (BooleanFunction n)} {T tT sT : ℕ → ℕ}
     (hT_comp : ComputableInO (fun x : List Bool => T x.length) encBits encUnary
@@ -994,13 +955,14 @@ theorem exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable
       (fun x => tT x.length) (fun x => sT x.length) :=
     (ComputableInO.unary_two_pow.comp hνO).mono_le
       (fun x => Nat.add_le_add_right (hcν x) _) (fun x => Nat.add_le_add_right (hcS x) _)
+  have hroot_le (k : ℕ) (hk : k ≠ 0) (n : ℕ) : Nat.nthRoot k n ≤ n :=
+    (Nat.le_self_pow hk _).trans (Nat.pow_nthRoot_le_iff.mpr (Or.inl hk))
   have hT_lt : ∀ᶠ n : ℕ in atTop, 2 ^ Nat.nthRoot r n + 1 ≤ 2 ^ n :=
     (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le Nat.one_pos (by omega : 1 < r) 2 0 1).mono
       fun n hn => by
         have h1 : 1 ≤ 2 ^ Nat.nthRoot r n := Nat.one_le_two_pow
         have hroot1 : 2 ^ Nat.nthRoot 1 n ≤ 2 ^ n :=
-          Nat.pow_le_pow_right two_pos ((Nat.le_self_pow one_ne_zero _).trans
-            (Nat.pow_nthRoot_le_iff.mpr (Or.inl one_ne_zero)))
+          Nat.pow_le_pow_right two_pos (hroot_le 1 one_ne_zero n)
         simp only [pow_zero, mul_one, one_mul] at hn
         omega
   obtain ⟨D, L, hL_raw, hL_hard⟩ :=
@@ -1014,8 +976,6 @@ theorem exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable
         3 1 1,
       Nat.eventually_mul_pow_mul_two_pow_nthRoot_le (by omega : 0 < r - 1) (by omega : r - 1 < r)
         (3 * 2 ^ D) D D] with n h1 h2 h3
-    have hnr : Nat.nthRoot r n ≤ n :=
-      (Nat.le_self_pow (by omega) _).trans (Nat.pow_nthRoot_le_iff.mpr (Or.inl (by omega)))
     have hpow : (n + 2 ^ Nat.nthRoot r n + 1) ^ D ≤
         2 ^ D * (n + 1) ^ D * 2 ^ (D * Nat.nthRoot r n) := by
       have hbase : n + 2 ^ Nat.nthRoot r n + 1 ≤ 2 * (n + 1) * 2 ^ Nat.nthRoot r n := by
@@ -1023,7 +983,8 @@ theorem exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable
       exact (Nat.pow_le_pow_left hbase D).trans_eq
         (by rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, mul_comm _ D])
     have h2' : 3 * ((Nat.nthRoot r n + 1) * 2 ^ Nat.nthRoot r n) ≤ 2 ^ Nat.nthRoot (r - 1) n :=
-      (Nat.mul_le_mul_left 3 (Nat.mul_le_mul_right _ (Nat.add_le_add_right hnr 1))).trans
+      (Nat.mul_le_mul_left 3 (Nat.mul_le_mul_right _
+        (Nat.add_le_add_right (hroot_le r (by omega) n) 1))).trans
         (by simpa only [pow_one, one_mul, mul_assoc] using h2)
     have h1' : 3 * (cν * (n + 1) ^ dν) ≤ 2 ^ Nat.nthRoot (r - 1) n := by
       simpa only [zero_mul, pow_zero, mul_one, mul_assoc] using h1
@@ -1034,8 +995,7 @@ theorem exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable
   have hL_E : (L : Set (List Bool)) ∈ E encBits :=
     mem_E_iff.mpr ⟨1, DTIME_mono (fun n => by
       rw [one_mul]
-      exact Nat.pow_le_pow_right two_pos ((Nat.le_self_pow (by omega) _).trans
-        (Nat.pow_nthRoot_le_iff.mpr (Or.inl (by omega))))) hL_dtime⟩
+      exact Nat.pow_le_pow_right two_pos (hroot_le (r - 1) (by omega) n)) hL_dtime⟩
   exact ⟨L, hL_dtime, hL_E, hL_hard⟩
 
 end Cslib.Complexity

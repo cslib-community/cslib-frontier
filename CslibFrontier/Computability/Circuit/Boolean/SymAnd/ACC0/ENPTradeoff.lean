@@ -92,7 +92,7 @@ private theorem eventually_hardwired_code_le_two_pow_nthRoot {r_w : ℕ} (hrw : 
   have h2rw : 2 * r_w ≠ 0 := by omega
   set R : ℕ := 2 * r_w * (K_N + 1)
   filter_upwards [eventually_ge_atTop ((C_N + 2) ^ (2 * r_w)),
-    Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot hrw
+    Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hrw (by omega : r_w < 2 * r_w)
       (cCode * (C_N + 2) ^ 3) (3 * K_N) 6] with n hn hgrowth N S hN hS
   set t := Nat.nthRoot (2 * r_w) n
   have ht : C_N + 2 ≤ t := (Nat.le_nthRoot_iff h2rw).2 hn

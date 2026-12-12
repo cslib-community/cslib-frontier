@@ -31,7 +31,6 @@ a hub such as `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure`.
 * `Nat.mul_pow_succ_le_two_pow`: `C * (n + 1) ^ K ≤ 2 ^ (C.size + K * (log₂ (n + 1) + 1))`.
 * `Nat.eventually_mul_pow_mul_two_pow_nthRoot_le`: for `0 < r₁ < r₂`, a polynomial times
   `2 ^ (K₂ * Nat.nthRoot r₂ n)` is eventually at most `2 ^ Nat.nthRoot r₁ n`.
-* `Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot`: the `r₂ = 2 * r` specialization.
 * `Nat.eventually_mul_pow_le_two_pow_nthRoot`: for `0 < r`, every polynomial is eventually at
   most `2 ^ Nat.nthRoot r n`.
 * `Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot`: for `0 < r`, if `V` is polynomially
@@ -98,18 +97,10 @@ theorem Nat.eventually_mul_pow_mul_two_pow_nthRoot_le {r₁ r₂ : ℕ} (hr₁ :
     _ = 2 ^ (C.size + K₁ * (Nat.log 2 (n + 1) + 1) + K₂ * a) := (pow_add _ _ _).symm
     _ ≤ 2 ^ Nat.nthRoot r₁ n := Nat.pow_le_pow_right (by norm_num) (hexp.trans hroot)
 
-/-- **A growth lemma for roots of order `2 r` and `r`.** For `0 < r`, a polynomial times
-`2 ^ (K₂ * Nat.nthRoot (2 * r) n)` is eventually at most `2 ^ Nat.nthRoot r n`. -/
-theorem Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
-    (C K₁ K₂ : ℕ) :
-    ∀ᶠ n : ℕ in atTop,
-      C * (n + 1) ^ K₁ * 2 ^ (K₂ * Nat.nthRoot (2 * r) n) ≤ 2 ^ Nat.nthRoot r n :=
-  Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hr (by omega) C K₁ K₂
-
 /-- Every polynomial is eventually at most `2 ^ Nat.nthRoot r n`, for `0 < r`. -/
 theorem Nat.eventually_mul_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r) (C k : ℕ) :
     ∀ᶠ n : ℕ in atTop, C * (n + 1) ^ k ≤ 2 ^ Nat.nthRoot r n :=
-  (Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot hr C k 0).mono fun n h => by
+  (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hr (Nat.lt_succ_self r) C k 0).mono fun n h => by
     simpa using h
 
 /-- **A quasi-polynomial in a polynomial plus a root-exponential fits below `2 ^ Nat.nthRoot r n`**:
