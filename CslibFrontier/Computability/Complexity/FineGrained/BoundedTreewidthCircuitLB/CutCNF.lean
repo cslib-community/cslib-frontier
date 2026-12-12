@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Full
-public import CslibFrontier.Computability.Circuit.Encoding.Check
+public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Circuit.TreewidthSeparator
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
@@ -23,13 +24,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Full-binary prefix hardwiring and cut-bounded circuit CNF compiler
@@ -55,8 +56,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM Cslib.Logic.PL Cslib.Circuits Simpl
 
 /-! ### Full-binary gate encoding and partial decoder -/
 
-/-- `FullOp 2 Bool` is finite (`2 + 2^4 = 18` operations). -/
-instance instFiniteFullOp2Bool : Finite (FullOp 2 Bool) :=
+private theorem finite_fullOp2 : Finite (FullOp 2 Bool) :=
   Finite.of_equiv (Bool ⊕ ((Fin 2 → Bool) → Bool))
     { toFun := Sum.elim .con .fn
       invFun := fun
@@ -69,6 +69,18 @@ private def encFullOp2Fun : (fullSignature 2 Bool).Op → List Bool
   | .con b => [false, b]
   | .fn f =>
     [true, f (fun _ => false), f (fun i => i == 1), f (fun i => i == 0), f (fun _ => true)]
+
+private theorem fin2_eq_canonical (u : Fin 2 → Bool) :
+    u = match u 0, u 1 with
+      | false, false => fun _ => false
+      | false, true => fun i => i == 1
+      | true, false => fun i => i == 0
+      | true, true => fun _ => true := by
+  funext ⟨v, hv⟩
+  match v, hv with
+  | 0, _ => change u 0 = _; cases u 0 <;> cases u 1 <;> rfl
+  | 1, _ => change u 1 = _; cases u 0 <;> cases u 1 <;> rfl
+  | _ + 2, hv => exact absurd hv (by omega)
 
 private theorem encFullOp2Fun_injective : Function.Injective encFullOp2Fun := by
   intro op₁ op₂ h
@@ -87,17 +99,7 @@ private theorem encFullOp2Fun_injective : Function.Injective encFullOp2Fun := by
       obtain ⟨h00, h01, h10, h11⟩ := h
       congr 1
       funext u
-      have hu : u = (match u 0, u 1 with
-          | false, false => fun _ => false
-          | false, true => fun i => i == 1
-          | true, false => fun i => i == 0
-          | true, true => fun _ => true) := by
-        funext ⟨v, hv⟩
-        match v, hv with
-        | 0, _ => change u 0 = _; cases u 0 <;> cases u 1 <;> rfl
-        | 1, _ => change u 1 = _; cases u 0 <;> cases u 1 <;> rfl
-        | v + 2, hv => exact absurd hv (by omega)
-      rw [hu]
+      rw [fin2_eq_canonical u]
       cases u 0 <;> cases u 1
       · exact h00
       · exact h01
@@ -115,54 +117,57 @@ private theorem length_encFullOp2_le (op : (fullSignature 2 Bool).Op) :
   | con _ => change 2 ≤ 5; decide
   | fn _ => exact le_rfl
 
-open Classical in
-private noncomputable def fullOp2Elems : List (fullSignature 2 Bool).Op :=
-  let _ : Finite (fullSignature 2 Bool).Op := instFiniteFullOp2Bool
-  let _ := Fintype.ofFinite (fullSignature 2 Bool).Op
-  Finset.univ.toList
-
-open Classical in
-private noncomputable def decodeFullOp2Cand (w : List Bool) :
-    Option (fullSignature 2 Bool).Op :=
-  fullOp2Elems.foldr (fun a rest => if encFullOp2 a = w then some a else rest) none
+private def decodeFullOp2Cand : List Bool → Option (fullSignature 2 Bool).Op
+  | [false, b] => some (.con b)
+  | [true, b0, b1, b2, b3] =>
+    some (.fn fun u => match u 0, u 1 with
+      | false, false => b0
+      | false, true => b1
+      | true, false => b2
+      | true, true => b3)
+  | _ => none
 
 private theorem decodeFullOp2Cand_encFullOp2 (v : (fullSignature 2 Bool).Op) :
     decodeFullOp2Cand (encFullOp2 v) = some v := by
-  classical
-  have hmem : v ∈ fullOp2Elems := by
-    simp only [fullOp2Elems, Finset.mem_toList, Finset.mem_univ]
-  suffices ∀ l : List (fullSignature 2 Bool).Op, v ∈ l →
-      l.foldr (fun a rest => if encFullOp2 a = encFullOp2 v then some a else rest) none = some v
-    from this fullOp2Elems hmem
-  intro l hl
-  induction l with
-  | nil => nomatch hl
-  | cons a l ih =>
-    simp only [List.foldr_cons]
-    by_cases hav : a = v
-    · subst hav; simp only [↓reduceIte]
-    · have hne : encFullOp2 a ≠ encFullOp2 v := fun h => hav (encFullOp2.injective h)
-      simp only [hne, ↓reduceIte]
-      exact ih (List.mem_of_ne_of_mem (Ne.symm hav) hl)
+  cases v with
+  | con b => rfl
+  | fn f =>
+    change some (FullOp.fn _) = some (FullOp.fn f)
+    congr 2
+    funext u
+    rw [fin2_eq_canonical u]
+    cases u 0 <;> cases u 1 <;> rfl
 
 private theorem computableInPolyTime_decodeFullOp2Cand :
     ComputableInPolyTime decodeFullOp2Cand encBits (encOption encFullOp2) := by
-  classical
-  suffices ∀ l : List (fullSignature 2 Bool).Op, ComputableInPolyTime
-      (fun w => l.foldr (fun a rest => if encFullOp2 a = w then some a else rest) none)
-      encBits (encOption encFullOp2) from this fullOp2Elems
-  intro l
-  induction l with
-  | nil => exact ComputableInPolyTime.const none
-  | cons a l ih =>
-    simpa only [List.foldr_cons, decide_eq_true_eq] using
-      ((ComputableInPolyTime.const (encFullOp2 a)).decide_eq' ComputableInPolyTime.id').ite
-        (ComputableInPolyTime.const (some a)) ih
+  have hbits : ComputableInPolyTime
+      (fun w : List Bool =>
+        if (w.length = 2 ∧ w.getD 0 true = false) ∨ (w.length = 5 ∧ w.getD 0 false = true) then
+          true :: w
+        else []) encBits encBits := by
+    polytime
+  refine hbits.of_enc_eq fun w => ?_
+  match w with
+  | [false, b] => rfl
+  | [true, b0, b1, b2, b3] => rfl
+  | [] => rfl
+  | [b] => simp [decodeFullOp2Cand, encOption_none]
+  | [true, _] => rfl
+  | [_, _, _] => simp [decodeFullOp2Cand, encOption_none]
+  | [_, _, _, _] => simp [decodeFullOp2Cand, encOption_none]
+  | [false, _, _, _, _] => rfl
+  | _ :: _ :: _ :: _ :: _ :: _ :: _ => simp [decodeFullOp2Cand, encOption_none]
 
 /-- Polynomial-time partial decoder for `encFullOp2`. -/
-noncomputable def partialDecoderFullOp2 : PartialDecoder encFullOp2 :=
+def partialDecoderFullOp2 : PartialDecoder encFullOp2 :=
   PartialDecoder.checked decodeFullOp2Cand decodeFullOp2Cand_encFullOp2
     computableInPolyTime_decodeFullOp2Cand
+
+/-- Polynomial-time certificate for gate arity under `encFullOp2`. -/
+theorem computableInPolyTime_arityFullOp2 :
+    ComputableInPolyTime (fullSignature 2 Bool).Arity encFullOp2 encNat := by
+  have : Finite (fullSignature 2 Bool).Op := finite_fullOp2
+  exact ComputableInPolyTime.of_finite _
 
 /-- Encoded length bound for a `fullSignature 2 Bool` circuit code of size `≤ s` on `r` inputs. -/
 theorem length_encCode_fullOp2_le {r s : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
@@ -371,61 +376,60 @@ theorem treewidth_gateGraph_hardwirePrefixB2_le (pref : List Bool) {r : ℕ}
   let N := (hardwirePrefixB2 pref C).size
   let shift : Fin C.size → Fin N := fun j => ⟨2 + j.val, by change 2 + j.val < 2 + C.size; omega⟩
   have hshift_inj : Function.Injective shift := fun a b h =>
-    Fin.ext (by have := congrArg Fin.val h; dsimp [shift] at this; omega)
+    Fin.ext (by
+      have hv := congrArg Fin.val h
+      dsimp [shift] at hv
+      omega)
+  let unshift (v : Fin N) (hv : ¬ v.val < 2) : Fin C.size :=
+    ⟨v.val - 2, by have := v.isLt; change v.val < 2 + C.size at this; omega⟩
+  have hunshift (v : Fin N) (hv : ¬ v.val < 2) : shift (unshift v hv) = v :=
+    Fin.ext (by dsimp [shift, unshift]; omega)
   let b0 : Fin N := ⟨0, by change 0 < 2 + C.size; omega⟩
   let b1 : Fin N := ⟨1, by change 1 < 2 + C.size; omega⟩
   let newBag : Fin m → Finset (Fin N) := fun t => insert b0 (insert b1 ((D.bag t).image shift))
   have hlt2 (t : Fin m) (v : Fin N) (hv : v.val < 2) : v ∈ newBag t := by
-    simp only [newBag, Finset.mem_insert]
     rcases v with ⟨_ | _ | k, hk⟩
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl rfl)
-    · simp only [] at hv; omega
+    · exact Finset.mem_insert_self _ _
+    · exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+    · exact absurd hv (by simp)
+  have hmem_shift (t : Fin m) {v : Fin N} (hv : ¬ v.val < 2) (ht : unshift v hv ∈ D.bag t) :
+      v ∈ newBag t :=
+    Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
+      (Finset.mem_image.mpr ⟨unshift v hv, ht, hunshift v hv⟩))
   have hex_bag (v : Fin N) : ∃ t : Fin m, v ∈ newBag t := by
     by_cases hv : v.val < 2
-    · obtain ⟨t0⟩ := D.isTree.connected.nonempty; exact ⟨t0, hlt2 t0 v hv⟩
-    · have hj : v.val - 2 < C.size := by have := v.isLt; change v.val < 2 + C.size at this; omega
-      obtain ⟨t, ht⟩ := D.exists_mem_bag ⟨v.val - 2, hj⟩
-      exact ⟨t, by simp only [newBag, Finset.mem_insert, Finset.mem_image]
-                   exact Or.inr (Or.inr ⟨⟨v.val - 2, hj⟩, ht, Fin.ext (by dsimp [shift]; omega)⟩)⟩
+    · obtain ⟨t0⟩ := D.isTree.connected.nonempty
+      exact ⟨t0, hlt2 t0 v hv⟩
+    · obtain ⟨t, ht⟩ := D.exists_mem_bag (unshift v hv)
+      exact ⟨t, hmem_shift t hv ht⟩
   let D' : (gateGraph (hardwirePrefixB2 pref C)).TreeDecomposition (Fin m) :=
     { tree := D.tree, isTree := D.isTree, bag := newBag, exists_mem_bag := hex_bag
       exists_adj_mem_bag := fun u v huv => by
         by_cases hu : u.val < 2
-        · obtain ⟨t, ht⟩ := hex_bag v; exact ⟨t, hlt2 t u hu, ht⟩
+        · obtain ⟨t, ht⟩ := hex_bag v
+          exact ⟨t, hlt2 t u hu, ht⟩
         · by_cases hv : v.val < 2
-          · obtain ⟨t, ht⟩ := hex_bag u; exact ⟨t, ht, hlt2 t v hv⟩
-          · have hu' : u.val - 2 < C.size := by
-              have := u.isLt; change u.val < 2 + C.size at this; omega
-            have hv' : v.val - 2 < C.size := by
-              have := v.isLt; change v.val < 2 + C.size at this; omega
-            have hue : shift ⟨u.val - 2, hu'⟩ = u := Fin.ext (by dsimp [shift]; omega)
-            have hve : shift ⟨v.val - 2, hv'⟩ = v := Fin.ext (by dsimp [shift]; omega)
-            have hadj : (gateGraph C).Adj ⟨u.val - 2, hu'⟩ ⟨v.val - 2, hv'⟩ := by
-              rw [← hue, ← hve] at huv
+          · obtain ⟨t, ht⟩ := hex_bag u
+            exact ⟨t, ht, hlt2 t v hv⟩
+          · have hadj : (gateGraph C).Adj (unshift u hu) (unshift v hv) := by
+              rw [← hunshift u hu, ← hunshift v hv] at huv
               exact huv.imp (hardwire_adj_shift pref C _ _) (hardwire_adj_shift pref C _ _)
             obtain ⟨t, hut, hvt⟩ := D.exists_adj_mem_bag hadj
-            refine ⟨t, ?_, ?_⟩ <;> simp only [newBag, Finset.mem_insert, Finset.mem_image]
-            · exact Or.inr (Or.inr ⟨⟨u.val - 2, hu'⟩, hut, hue⟩)
-            · exact Or.inr (Or.inr ⟨⟨v.val - 2, hv'⟩, hvt, hve⟩)
+            exact ⟨t, hmem_shift t hu hut, hmem_shift t hv hvt⟩
       preconnected_bag := fun v => by
         by_cases hv : v.val < 2
         · rintro ⟨a, _⟩ ⟨b, _⟩
           obtain ⟨p⟩ := D.isTree.connected a b
           exact ⟨p.induce {t | v ∈ newBag t} fun t _ => hlt2 t v hv⟩
-        · have hj : v.val - 2 < C.size := by
-            have := v.isLt; change v.val < 2 + C.size at this; omega
-          let j : Fin C.size := ⟨v.val - 2, hj⟩
-          have hv_eq : shift j = v := Fin.ext (by dsimp [shift, j]; omega)
-          have heq : {t : Fin m | v ∈ newBag t} = {t : Fin m | j ∈ D.bag t} := by
+        · have heq : {t : Fin m | v ∈ newBag t} = {t : Fin m | unshift v hv ∈ D.bag t} := by
             ext t
             simp only [Set.mem_ofPred_eq, newBag, Finset.mem_insert, Finset.mem_image]
-            refine ⟨?_, fun h => Or.inr (Or.inr ⟨j, h, hv_eq⟩)⟩
+            refine ⟨?_, fun h => Or.inr (Or.inr ⟨unshift v hv, h, hunshift v hv⟩)⟩
             rintro (rfl | rfl | ⟨j', hj', heq'⟩)
             · exact absurd (by decide : (0 : ℕ) < 2) hv
             · exact absurd (by decide : (1 : ℕ) < 2) hv
-            · exact (hshift_inj (heq'.trans hv_eq.symm)) ▸ hj'
-          exact heq ▸ D.preconnected_bag j }
+            · exact (hshift_inj (heq'.trans (hunshift v hv).symm)) ▸ hj'
+          exact heq ▸ D.preconnected_bag (unshift v hv) }
   have hwidth : D'.width ≤ D.width + 2 := by
     rw [TreeDecomposition.width_le_iff]
     intro t
@@ -434,17 +438,6 @@ theorem treewidth_gateGraph_hardwirePrefixB2_le (pref : List Bool) {r : ℕ}
     change (insert b0 (insert b1 ((D.bag t).image shift))).card ≤ D.width + 2 + 1
     finset_card
   exact (treewidth_le_width D').trans (hwidth.trans (by omega))
-
-/-- Appending a constant prefix `pref` to `List.ofFn y` equals the piecewise input vector. -/
-theorem ofFn_pref_append {pref : List Bool} {r : ℕ} (y : BitString r) :
-    (List.ofFn fun k : Fin (pref.length + r) =>
-      if hk : k.val < pref.length then pref[k.val]
-      else y ⟨k.val - pref.length, by omega⟩) = pref ++ List.ofFn y := by
-  refine List.ext_getElem (by simp only [List.length_ofFn, List.length_append]) fun k hk₁ _ => ?_
-  simp only [List.getElem_ofFn]
-  by_cases hk : k < pref.length
-  · simp only [hk, ↓reduceDIte, List.getElem_append_left hk]
-  · simp only [hk, ↓reduceDIte, List.getElem_append_right (Nat.le_of_not_lt hk), List.getElem_ofFn]
 
 /-! ### Cut-bounded circuit CNF compiler -/
 
@@ -693,78 +686,86 @@ private theorem depTablePrefInv_succ (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep) (hK
   let raw := ((W.code.1[t]'(by rw [Circuit.length_code_fst]; exact ht)).2.take 2).flatMap
     fun w => prev.2.getD w []
   let childDeps := dedupCap K_chk raw
-  have hchild_sub : ∀ u ∈ childDeps, u < r ∨ ∃ c ∈ cut, c < t + 1 ∧ u = r + c := by
-    intro u hu
-    obtain ⟨w, _, hu_w⟩ := List.mem_flatMap.mp (dedupCap_subset K_chk raw hu)
-    by_cases hwr : w < r + t
-    · exact (hbd w hwr).2 u hu_w |>.imp id fun ⟨c, hc, hct, he⟩ => ⟨c, hc, by omega, he⟩
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hu_w; exact nomatch hu_w
   have hraw_props (hp : prev.1 = true) :=
     depTable_raw_iff W Cut prev.2 j (hdom hp).1 (hdom hp).2
-  dsimp only [DepTablePrefInv, depTableStep]
-  by_cases hj_cut : t ∈ cut
-  · have hj_Cut : j ∈ Cut := (hcut_iff j).mp hj_cut
-    simp only [hj_cut, ↓reduceIte]
+  have hstep {newOk : Bool} {entry : List ℕ}
+      (hentry_bd : entry.length ≤ K_dep ∧
+        ∀ u ∈ entry, u < r ∨ ∃ c ∈ cut, c < t + 1 ∧ u = r + c)
+      (hnew_iff : prev.1 = true →
+        (newOk = true ↔
+          (j ∉ Cut → (residualWireDep W Cut (.gate j)).card ≤ K_dep) ∧
+          (j ∈ Cut → (gateCheckWireDep W Cut j).card ≤ K_chk)))
+      (hnew_dom : prev.1 = true → newOk = true →
+        ∀ u, u ∈ entry ↔ ∃ d ∈ residualWireDep W Cut (.gate j), depWireToNat r d = u) :
+      DepTablePrefInv K_dep K_chk W cut Cut (t + 1) (prev.1 && newOk, prev.2 ++ [entry]) := by
     refine ⟨by simp [hL]; omega, fun w hw => ?_, ?_, fun hok => ?_⟩
     · rw [list_getD_append_singleton _ _ _ (by omega), hL]
       split_ifs
-      · exact ⟨by simpa using hK1, fun u hu => Or.inr ⟨t, hj_cut, by omega, by simpa using hu⟩⟩
+      · exact hentry_bd
       · exact ⟨(hbd w (by omega)).1, fun u hu =>
           ((hbd w (by omega)).2 u hu).imp id fun ⟨c, hc, _, he⟩ => ⟨c, hc, by omega, he⟩⟩
-    · rw [Bool.and_eq_true, decide_eq_true_eq, hok_iff]
-      refine ⟨fun ⟨⟨h1, h2⟩, hlen⟩ => ⟨fun k hk hkn => h1 k (by
-          have : k.val ≠ t := fun he => hkn ((Fin.ext he : k = j) ▸ hj_Cut); omega) hkn,
-        fun k hk hkc => ?_⟩,
-        fun ⟨h1, h2⟩ => ⟨⟨fun k hk => h1 k (by omega), fun k hk => h2 k (by omega)⟩,
-          dedupCap_length_le_of_card_le K_chk raw ((hraw_props (hok_iff.mpr
-            ⟨fun k hk => h1 k (by omega), fun k hk => h2 k (by omega)⟩)).2.trans_le
-              (h2 j (by dsimp [j]; omega) hj_Cut))⟩⟩
-      by_cases hkt : k.val = t
-      · have hkj : k = j := Fin.ext hkt; subst hkj
-        exact (hraw_props (hok_iff.mpr ⟨h1, h2⟩)).2.symm.trans_le
-          (dedupCap_card_le_of_length_le K_chk K_chk le_rfl raw hlen)
-      · exact h2 k (by omega) hkc
+    · rw [Bool.and_eq_true]
+      refine ⟨fun ⟨hp, hn⟩ => ?_, fun ⟨h1, h2⟩ => ?_⟩
+      · have hprev_ok := hok_iff.mp hp
+        have hcur := (hnew_iff hp).mp hn
+        refine ⟨fun k hk hkn => ?_, fun k hk hkc => ?_⟩
+        · by_cases hkt : k.val = t
+          · exact (Fin.ext hkt : k = j) ▸ hcur.1 ((Fin.ext hkt : k = j) ▸ hkn)
+          · exact hprev_ok.1 k (by omega) hkn
+        · by_cases hkt : k.val = t
+          · exact (Fin.ext hkt : k = j) ▸ hcur.2 ((Fin.ext hkt : k = j) ▸ hkc)
+          · exact hprev_ok.2 k (by omega) hkc
+      · have hp : prev.1 = true := hok_iff.mpr
+          ⟨fun k hk => h1 k (by omega), fun k hk => h2 k (by omega)⟩
+        exact ⟨hp, (hnew_iff hp).mpr
+          ⟨h1 j (by dsimp [j]; omega), h2 j (by dsimp [j]; omega)⟩⟩
     · rw [Bool.and_eq_true] at hok
-      refine ⟨fun i u => by rw [list_getD_append_singleton _ _ _ (by omega), hL,
-          ite_eq_right (by omega)]; exact (hdom hok.1).1 i u, fun k hk u => ?_⟩
-      rw [list_getD_append_singleton _ _ _ (by omega), hL]
-      by_cases hkt : k.val = t
-      · have hkj : k = j := Fin.ext hkt; subst hkj
-        rw [ite_eq_left rfl, List.mem_singleton, residualWireDep_gate_of_mem W Cut hj_Cut]
-        simp only [Finset.mem_singleton, exists_eq_left, depWireToNat, j]; exact eq_comm
-      · rw [ite_eq_right (by omega)]; exact (hdom hok.1).2 k (by omega) u
+      refine ⟨fun i u => ?_, fun k hk u => ?_⟩
+      · rw [list_getD_append_singleton _ _ _ (by omega), hL, ite_eq_right (by omega)]
+        exact (hdom hok.1).1 i u
+      · rw [list_getD_append_singleton _ _ _ (by omega), hL]
+        by_cases hkt : k.val = t
+        · rw [ite_eq_left (by omega)]
+          exact (Fin.ext hkt : k = j) ▸ hnew_dom hok.1 hok.2 u
+        · rw [ite_eq_right (by omega)]
+          exact (hdom hok.1).2 k (by omega) u
+  dsimp only [depTableStep]
+  by_cases hj_cut : t ∈ cut
+  · have hj_Cut : j ∈ Cut := (hcut_iff j).mp hj_cut
+    simp only [hj_cut, ↓reduceIte]
+    refine hstep
+      ⟨by simpa using hK1, fun u hu => Or.inr ⟨t, hj_cut, by omega, by simpa using hu⟩⟩
+      (fun hp => ?_) (fun _ _ u => ?_)
+    · rw [decide_eq_true_eq]
+      exact ⟨fun hlen => ⟨fun h => absurd hj_Cut h, fun _ =>
+          (hraw_props hp).2.symm.trans_le
+            (dedupCap_card_le_of_length_le K_chk K_chk le_rfl raw hlen)⟩,
+        fun h => dedupCap_length_le_of_card_le K_chk raw ((hraw_props hp).2.trans_le (h.2 hj_Cut))⟩
+    · rw [List.mem_singleton, residualWireDep_gate_of_mem W Cut hj_Cut]
+      simp only [Finset.mem_singleton, exists_eq_left, depWireToNat, j]
+      exact eq_comm
   · have hj_notCut : j ∉ Cut := fun h => hj_cut ((hcut_iff j).mpr h)
     have hres_eq : residualWireDep W Cut (.gate j) = gateCheckWireDep W Cut j :=
       residualWireDep_gate_of_notMem W Cut hj_notCut
     simp only [hj_cut, ↓reduceIte]
-    refine ⟨by simp [hL]; omega, fun w hw => ?_, ?_, fun hok => ?_⟩
-    · rw [list_getD_append_singleton _ _ _ (by omega), hL]
-      split_ifs with _ hle
-      · exact ⟨hle, hchild_sub⟩
+    refine hstep ?_ (fun hp => ?_) (fun hp hok u => ?_)
+    · split_ifs with hle
+      · refine ⟨hle, fun u hu => ?_⟩
+        obtain ⟨w, _, hu_w⟩ := List.mem_flatMap.mp (dedupCap_subset K_chk raw hu)
+        by_cases hwr : w < r + t
+        · exact (hbd w hwr).2 u hu_w |>.imp id fun ⟨c, hc, _, he⟩ => ⟨c, hc, by omega, he⟩
+        · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hu_w
+          exact nomatch hu_w
       · simp
-      · exact ⟨(hbd w (by omega)).1, fun u hu =>
-          ((hbd w (by omega)).2 u hu).imp id fun ⟨c, hc, _, he⟩ => ⟨c, hc, by omega, he⟩⟩
-    · rw [Bool.and_eq_true, decide_eq_true_eq, hok_iff]
-      refine ⟨fun ⟨⟨h1, h2⟩, hlen⟩ => ⟨fun k hk hkn => ?_, fun k hk hkc => h2 k (by
-          have : k.val ≠ t := fun he => hj_notCut ((Fin.ext he : k = j) ▸ hkc); omega) hkc⟩,
-        fun ⟨h1, h2⟩ => ⟨⟨fun k hk => h1 k (by omega), fun k hk => h2 k (by omega)⟩,
-          dedupCap_length_le_of_card_le_sub K_chk K_dep raw ((hraw_props (hok_iff.mpr
-            ⟨fun k hk => h1 k (by omega), fun k hk => h2 k (by omega)⟩)).2.trans_le
-              (hres_eq ▸ h1 j (by dsimp [j]; omega) hj_notCut))⟩⟩
-      by_cases hkt : k.val = t
-      · have hkj : k = j := Fin.ext hkt; subst hkj
-        rw [hres_eq, ← (hraw_props (hok_iff.mpr ⟨h1, h2⟩)).2]
-        exact dedupCap_card_le_of_length_le K_chk K_dep hK raw hlen
-      · exact h1 k (by omega) hkn
-    · rw [Bool.and_eq_true, decide_eq_true_eq] at hok
-      refine ⟨fun i u => by rw [list_getD_append_singleton _ _ _ (by omega), hL,
-          ite_eq_right (by omega)]; exact (hdom hok.1).1 i u, fun k hk u => ?_⟩
-      rw [list_getD_append_singleton _ _ _ (by omega), hL]
-      by_cases hkt : k.val = t
-      · have hkj : k = j := Fin.ext hkt; subst hkj
-        rw [ite_eq_left rfl, ite_eq_left hok.2, hres_eq,
-          mem_dedupCap_iff_of_le K_chk raw (hok.2.trans hK), (hraw_props hok.1).1]
-      · rw [ite_eq_right (by omega)]; exact (hdom hok.1).2 k (by omega) u
+    · rw [decide_eq_true_eq, hres_eq]
+      exact ⟨fun hlen => ⟨fun _ =>
+          (hraw_props hp).2.symm.trans_le (dedupCap_card_le_of_length_le K_chk K_dep hK raw hlen),
+          fun h => absurd h hj_notCut⟩,
+        fun h => dedupCap_length_le_of_card_le_sub K_chk K_dep raw
+          ((hraw_props hp).2.trans_le (h.1 hj_notCut))⟩
+    · rw [decide_eq_true_eq] at hok
+      rw [ite_eq_left hok, hres_eq, mem_dedupCap_iff_of_le K_chk raw (hok.trans hK),
+        (hraw_props hp).1]
 
 private theorem buildDepTable_spec_full (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep) (hK : K_dep ≤ K_chk)
     {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1) (cut : List ℕ) (Cut : Finset (Fin W.size))
@@ -1095,37 +1096,38 @@ private theorem evalCodeCut_eq_residualEvalB2 {r : ℕ} (W : Circuit (fullSignat
       rw [List.take_succ_eq_append_getElem ht_zip, List.foldl_append, List.foldl_cons,
         List.foldl_nil]
       simp only [List.getElem_zipIdx, zero_add, evalCodeCutStep]
-      refine ⟨by simp [hL]; omega, fun i => by
-          rw [list_getD_append_singleton _ _ _ (by omega), hL, ite_eq_right (by omega)]
-          exact hin i,
-        fun k hk hag => ?_⟩
-      rw [list_getD_append_singleton _ _ _ (by omega), hL]
-      by_cases hkt : k.val = t
-      · have hkj : k = ⟨t, ht_lt⟩ := Fin.ext hkt; subst hkj
-        rw [ite_eq_left rfl]
-        by_cases hcut : t ∈ cut
-        · have hCut : (⟨t, ht_lt⟩ : Fin W.size) ∈ Cut := (hcut_iff ⟨t, ht_lt⟩).mp hcut
-          rw [ite_eq_left hcut, residualEvalB2_gate_of_mem W Cut z y hCut]
-          exact hag (.inr ⟨t, ht_lt⟩) (by rw [residualWireDep_gate_of_mem W Cut hCut]; simp)
-        · have hnotCut : (⟨t, ht_lt⟩ : Fin W.size) ∉ Cut :=
-            fun h => hcut ((hcut_iff ⟨t, ht_lt⟩).mpr h)
-          rw [ite_eq_right hcut, residualEvalB2_gate_of_notMem W Cut z y hnotCut, gateCheckB2,
-            code_getElem_eq_lines W ⟨t, ht_lt⟩]
-          refine evalFullOp2_line_code (W.program.lines ⟨t, ht_lt⟩) _
-            (residualEvalB2 W Cut z y) fun a => ?_
-          have hsub : ∀ d ∈ residualWireDep W Cut ((W.program.lines ⟨t, ht_lt⟩).wires a),
-              lookupEnv env (depWireToNat r d) = Sum.elim y z d := fun d hd =>
-            hag d (residualWireDep_gate_of_notMem W Cut hnotCut ▸
-              Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hd⟩)
-          cases hwa : (W.program.lines ⟨t, ht_lt⟩).wires a with
-          | input i =>
-            rw [Wire.toNat_input, hin i, residualEvalB2_input]
-            exact hsub (.inl i) (by rw [hwa, residualWireDep_input]; simp)
-          | gate j' =>
-            rw [Wire.toNat_gate]
-            exact hgt j' (W.program.lt_of_lines_wires_eq_gate ⟨t, ht_lt⟩ a j' hwa)
-              (by rwa [← hwa])
-      · rw [ite_eq_right (by omega)]; exact hgt k (by omega) hag
+      refine ⟨by simp [hL]; omega, fun i => ?_, fun k hk hag => ?_⟩
+      · rw [list_getD_append_singleton _ _ _ (by omega), hL, ite_eq_right (by omega)]
+        exact hin i
+      · rw [list_getD_append_singleton _ _ _ (by omega), hL]
+        by_cases hkt : k.val = t
+        · have hkj : k = ⟨t, ht_lt⟩ := Fin.ext hkt
+          subst hkj
+          rw [ite_eq_left rfl]
+          by_cases hcut : t ∈ cut
+          · have hCut : (⟨t, ht_lt⟩ : Fin W.size) ∈ Cut := (hcut_iff ⟨t, ht_lt⟩).mp hcut
+            rw [ite_eq_left hcut, residualEvalB2_gate_of_mem W Cut z y hCut]
+            exact hag (.inr ⟨t, ht_lt⟩) (by rw [residualWireDep_gate_of_mem W Cut hCut]; simp)
+          · have hnotCut : (⟨t, ht_lt⟩ : Fin W.size) ∉ Cut :=
+              fun h => hcut ((hcut_iff ⟨t, ht_lt⟩).mpr h)
+            rw [ite_eq_right hcut, residualEvalB2_gate_of_notMem W Cut z y hnotCut, gateCheckB2,
+              code_getElem_eq_lines W ⟨t, ht_lt⟩]
+            refine evalFullOp2_line_code (W.program.lines ⟨t, ht_lt⟩) _
+              (residualEvalB2 W Cut z y) fun a => ?_
+            have hsub : ∀ d ∈ residualWireDep W Cut ((W.program.lines ⟨t, ht_lt⟩).wires a),
+                lookupEnv env (depWireToNat r d) = Sum.elim y z d := fun d hd =>
+              hag d (residualWireDep_gate_of_notMem W Cut hnotCut ▸
+                Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hd⟩)
+            cases hwa : (W.program.lines ⟨t, ht_lt⟩).wires a with
+            | input i =>
+              rw [Wire.toNat_input, hin i, residualEvalB2_input]
+              exact hsub (.inl i) (by rw [hwa, residualWireDep_input]; simp)
+            | gate j' =>
+              rw [Wire.toNat_gate]
+              exact hgt j' (W.program.lt_of_lines_wires_eq_gate ⟨t, ht_lt⟩ a j' hwa)
+                (by rwa [← hwa])
+        · rw [ite_eq_right (by omega)]
+          exact hgt k (by omega) hag
   have htake : (W.code.1.zipIdx).take W.size = W.code.1.zipIdx :=
     List.take_of_length_le (by simp [hlen_code])
   obtain ⟨hL, hin, hgt⟩ := htake ▸ hpref W.size le_rfl
@@ -1272,6 +1274,20 @@ private theorem lookupEnv_cut_agree {r : ℕ} (W : Circuit (fullSignature 2 Bool
       Nat.add_sub_cancel_left, show ¬(r + cut.idxOf j.val < r) by omega, ↓reduceDIte, hidx, hj,
       Sum.elim_inr]
 
+private theorem tbl_inr_mem_cut {K_dep r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
+    (cut : List ℕ) (Cut : Finset (Fin W.size))
+    (hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut)
+    {tbl : List (List ℕ)} (htbl_len : tbl.length = r + W.size)
+    (hbd : ∀ w < r + W.size, (tbl.getD w []).length ≤ K_dep ∧
+      ∀ u ∈ tbl.getD w [], u < r ∨ ∃ c ∈ cut, c < W.size ∧ u = r + c)
+    (w : ℕ) (k : Fin W.size) (hmem : r + k.val ∈ tbl.getD w []) : k ∈ Cut := by
+  by_cases hw : w < r + W.size
+  · rcases (hbd w hw).2 (r + k.val) hmem with hlt | ⟨c', hc', _, heq⟩
+    · omega
+    · exact (hcut_iff k).mp ((show k.val = c' by omega) ▸ hc')
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hmem
+    exact nomatch hmem
+
 private theorem circuitCutCNF_cutClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep)
     (hK : K_dep ≤ K_chk) {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1) (cut : List ℕ)
     (hcut_lt : ∀ c ∈ cut, c < W.size)
@@ -1293,54 +1309,44 @@ private theorem circuitCutCNF_cutClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
   have hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut := fun j => by simp [Cut]
   obtain ⟨htbl_len, hbd, _, hdom⟩ := buildDepTable_spec_full K_dep K_chk hK1 hK W cut Cut hcut_iff
   obtain ⟨_, hchk_dom⟩ := hdom hok
-  have htbl_inr (w : ℕ) (k : Fin W.size) (hmem : r + k.val ∈ tbl.getD w []) : k ∈ Cut := by
-    by_cases hw : w < r + W.size
-    · rcases (hbd w hw).2 (r + k.val) hmem with hlt | ⟨c', hc', _, heq⟩
-      · omega
-      · exact (hcut_iff k).mp (show k.val = c' by omega ▸ hc')
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by dsimp [tbl]; omega)] at hmem
-      exact nomatch hmem
   have hhead_eq (j : Fin W.size) (hj : j ∈ Cut) : σ (reindexWire r cut (r + j.val)) = zFull j := by
     have hjc : j.val ∈ cut := (hcut_iff j).mpr hj
     have hidx : cut.idxOf j.val < cut.length := List.idxOf_lt_length_of_mem hjc
     simp only [reindexWire, show ¬(r + j.val < r) by omega, ↓reduceIte, Nat.add_sub_cancel_left,
       σ, show ¬(r + cut.idxOf j.val < r) by omega, ↓reduceDIte, hidx, zFull, hjc]
-  refine ⟨fun hall j hj => ?_, fun hcons c hc a ha => ?_⟩
-  · obtain ⟨hS_le, hS_mem⟩ := hchk_dom j hj
-    set S := cutGateDeps K_chk W.code.1 tbl j.val
-    have hcl := hall j.val ((hcut_iff j).mpr hj) (S.map (σ ∘ reindexWire r cut))
-      (by simp only [List.length_map, S, tbl, Nat.min_eq_left hS_le])
-    rw [Clause.eval_cons, Bool.or_eq_true, Literal.eval_eq_true_iff,
-      clause_eval_neg_zip_false σ (reindexWire r cut) S, Bool.false_eq_true, or_false] at hcl
-    have hchk_eq := (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y
-      (S.zip (S.map (σ ∘ reindexWire r cut)))).2.2 j fun d hd =>
-      lookupEnv_cut_agree W cut Cut hcut_iff y z S _ (by simp) (fun i hi => by simp [σ])
-        ((hS_mem _).mpr ⟨d, hd, rfl⟩) (by cases d with
+  have hchk_agree (j : Fin W.size) (hj : j ∈ Cut) (a : List Bool)
+      (ha : (cutGateDeps K_chk W.code.1 tbl j.val).length = a.length)
+      (hm : ∀ i (hi : i < (cutGateDeps K_chk W.code.1 tbl j.val).length),
+        σ (reindexWire r cut (cutGateDeps K_chk W.code.1 tbl j.val)[i]) = a[i]'(ha ▸ hi)) :
+      gateCheckCodeCut r W.code.1 cut ((cutGateDeps K_chk W.code.1 tbl j.val).zip a) j.val =
+        gateCheckB2 W Cut zFull y j :=
+    (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y _).2.2 j fun d hd =>
+      lookupEnv_cut_agree W cut Cut hcut_iff y z _ a ha hm ((hchk_dom j hj).2 _ |>.mpr ⟨d, hd, rfl⟩)
+        (by
+          cases d with
           | inl _ => trivial
           | inr k =>
             obtain ⟨w, _, huw⟩ := List.mem_flatMap.mp
-              (dedupCap_subset K_chk _ ((hS_mem _).mpr ⟨.inr k, hd, rfl⟩))
-            exact htbl_inr w k huw)
-    rw [hchk_eq, hhead_eq j hj] at hcl; exact hcl.symm
+              (dedupCap_subset K_chk _ (((hchk_dom j hj).2 _).mpr ⟨.inr k, hd, rfl⟩))
+            exact tbl_inr_mem_cut W cut Cut hcut_iff htbl_len hbd w k huw)
+  refine ⟨fun hall j hj => ?_, fun hcons c hc a ha => ?_⟩
+  · set S := cutGateDeps K_chk W.code.1 tbl j.val
+    have hcl := hall j.val ((hcut_iff j).mpr hj) (S.map (σ ∘ reindexWire r cut))
+      (by simp only [List.length_map, S, tbl, Nat.min_eq_left (hchk_dom j hj).1])
+    rw [Clause.eval_cons, Bool.or_eq_true, Literal.eval_eq_true_iff,
+      clause_eval_neg_zip_false σ (reindexWire r cut) S, Bool.false_eq_true, or_false] at hcl
+    rw [hchk_agree j hj _ (by simp [S]) (fun _ _ => by simp [S, σ]), hhead_eq j hj] at hcl
+    exact hcl.symm
   · let j : Fin W.size := ⟨c, hcut_lt c hc⟩
     have hj : j ∈ Cut := (hcut_iff j).mp hc
-    obtain ⟨hS_le, hS_mem⟩ := hchk_dom j hj
     set S := cutGateDeps K_chk W.code.1 tbl c
-    have ha_eq : a.length = S.length := by rwa [Nat.min_eq_left hS_le] at ha
+    have ha_eq : a.length = S.length := by rwa [Nat.min_eq_left (hchk_dom j hj).1] at ha
     rw [Clause.eval_cons, Bool.or_eq_true, Literal.eval_eq_true_iff]
     by_cases hm : ∀ i (hi : i < S.length), σ (reindexWire r cut S[i]) = a[i]'(ha_eq ▸ hi)
-    · left
-      have hchk_eq := (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y (S.zip a)).2.2 j
-        fun d hd => lookupEnv_cut_agree W cut Cut hcut_iff y z S a ha_eq.symm hm
-          ((hS_mem _).mpr ⟨d, hd, rfl⟩) (by cases d with
-            | inl _ => trivial
-            | inr k =>
-              obtain ⟨w, _, huw⟩ := List.mem_flatMap.mp
-                (dedupCap_subset K_chk _ ((hS_mem _).mpr ⟨.inr k, hd, rfl⟩))
-              exact htbl_inr w k huw)
-      rw [hchk_eq, hhead_eq j hj, hcons j hj]
-    · right; push Not at hm; obtain ⟨i, hi, hne⟩ := hm
-      exact clause_eval_neg_zip_true_of_ne σ (reindexWire r cut) S a ha_eq hi hne
+    · exact Or.inl (by rw [hchk_agree j hj a ha_eq.symm hm, hhead_eq j hj, hcons j hj])
+    · push Not at hm
+      obtain ⟨i, hi, hne⟩ := hm
+      exact Or.inr (clause_eval_neg_zip_true_of_ne σ (reindexWire r cut) S a ha_eq hi hne)
 
 private theorem circuitCutCNF_outClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep)
     (hK : K_dep ≤ K_chk) {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1) (cut : List ℕ)
@@ -1362,26 +1368,26 @@ private theorem circuitCutCNF_outClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
   have hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut := fun j => by simp [Cut]
   obtain ⟨htbl_len, hbd, _, hdom⟩ := buildDepTable_spec_full K_dep K_chk hK1 hK W cut Cut hcut_iff
   obtain ⟨hwire_dom, _⟩ := hdom hok
-  have htbl_inr (w : ℕ) (k : Fin W.size) (hmem : r + k.val ∈ tbl.getD w []) : k ∈ Cut := by
-    by_cases hw : w < r + W.size
-    · rcases (hbd w hw).2 (r + k.val) hmem with hlt | ⟨c', hc', _, heq⟩
-      · omega
-      · exact (hcut_iff k).mp (show k.val = c' by omega ▸ hc')
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by dsimp [tbl]; omega)] at hmem
-      exact nomatch hmem
   rw [show W.code.2.getD 0 0 = (W.outputs 0).toNat by simp [Circuit.code]]
   set S_out := tbl.getD (W.outputs 0).toNat []
   have hSout_le : S_out.length ≤ K_dep := (hbd _ (Wire.toNat_lt (W.outputs 0))).1
+  have hout_agree (a : List Bool) (ha : S_out.length = a.length)
+      (hm : ∀ i (hi : i < S_out.length), σ (reindexWire r cut S_out[i]) = a[i]'(ha ▸ hi)) :
+      (evalCodeCut r W.code.1 cut (S_out.zip a)).getD (W.outputs 0).toNat false =
+        residualEvalB2 W Cut zFull y (W.outputs 0) :=
+    (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y (S_out.zip a)).2.1 (W.outputs 0)
+      fun d hd => lookupEnv_cut_agree W cut Cut hcut_iff y z S_out a ha hm
+        ((hwire_dom (W.outputs 0) _).mpr ⟨d, hd, rfl⟩) (by
+          cases d with
+          | inl _ => trivial
+          | inr k =>
+            exact tbl_inr_mem_cut W cut Cut hcut_iff htbl_len hbd _ k
+              ((hwire_dom (W.outputs 0) _).mpr ⟨.inr k, hd, rfl⟩))
   refine ⟨fun hall => ?_, fun hres a ha => ?_⟩
   · have hcl := hall (S_out.map (σ ∘ reindexWire r cut))
       (by simp only [List.length_map, S_out, tbl, Nat.min_eq_left hSout_le])
-    have hev_eq := (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y
-      (S_out.zip (S_out.map (σ ∘ reindexWire r cut)))).2.1 (W.outputs 0) fun d hd =>
-      lookupEnv_cut_agree W cut Cut hcut_iff y z S_out _ (by simp) (fun i hi => by simp [σ])
-        ((hwire_dom (W.outputs 0) _).mpr ⟨d, hd, rfl⟩) (by cases d with
-          | inl _ => trivial
-          | inr k => exact htbl_inr _ k ((hwire_dom (W.outputs 0) _).mpr ⟨.inr k, hd, rfl⟩))
-    rw [hev_eq] at hcl; split_ifs at hcl with heq
+    rw [hout_agree _ (by simp) (fun _ _ => by simp [σ])] at hcl
+    split_ifs at hcl with heq
     · exact heq
     · simp only [CNF.eval_cons, CNF.eval_nil, Bool.and_true,
         clause_eval_neg_zip_false σ (reindexWire r cut) S_out] at hcl
@@ -1391,15 +1397,9 @@ private theorem circuitCutCNF_outClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
     · rfl
     · simp only [CNF.eval_cons, CNF.eval_nil, Bool.and_true]
       by_cases hm : ∀ i (hi : i < S_out.length), σ (reindexWire r cut S_out[i]) = a[i]'(ha_eq ▸ hi)
-      · exfalso
-        have hev_eq := (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y
-          (S_out.zip a)).2.1 (W.outputs 0) fun d hd =>
-          lookupEnv_cut_agree W cut Cut hcut_iff y z S_out a ha_eq.symm hm
-            ((hwire_dom (W.outputs 0) _).mpr ⟨d, hd, rfl⟩) (by cases d with
-              | inl _ => trivial
-              | inr k => exact htbl_inr _ k ((hwire_dom (W.outputs 0) _).mpr ⟨.inr k, hd, rfl⟩))
-        exact heq (hev_eq.trans hres)
-      · push Not at hm; obtain ⟨i, hi, hne⟩ := hm
+      · exact absurd ((hout_agree a ha_eq.symm hm).trans hres) heq
+      · push Not at hm
+        obtain ⟨i, hi, hne⟩ := hm
         exact clause_eval_neg_zip_true_of_ne σ (reindexWire r cut) S_out a ha_eq hi hne
 
 private theorem circuitCutCNF_eval_iff_cutAssign (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep)
@@ -1479,207 +1479,248 @@ section PolyTimeCerts
 
 attribute [local irreducible] encUnary encNat encFullOp2
 
-private theorem computableInPolyTime_dedupCap (cap : ℕ) :
-    ComputableInPolyTime (dedupCap cap) (encList encNat) (encList encNat) := by
-  have hstep : ComputableInPolyTime (fun p : List ℕ × ℕ => dedupCapStep cap p.1 p.2)
-      (encProd (encList encNat) encNat) (encList encNat) := by
-    polytime [dedupCapStep]
-  refine (ComputableInPolyTime.foldl_spec (encIn := encList encNat) (encA := encNat)
-    (encB := encList encNat) (encL := encList encNat) ComputableInPolyTime.id'
-    (ComputableInPolyTime.const []) hstep
-    (invariant := fun l _ st => st.length ≤ cap + 1 ∧ ∀ x ∈ st, x ∈ l)
-    (fun _ => ⟨Nat.zero_le _, fun _ h => nomatch h⟩)
-    (fun _ _ _ _ hpre ⟨hlen, hsub⟩ => ⟨dedupCapStep_length_le hlen, fun x hx =>
-      (dedupCapStep_subset hx).elim (hsub x) fun h =>
-        h ▸ hpre.subset (List.mem_append_right _ (List.mem_singleton_self _))⟩)
-    (size := fun l => (cap + 1) * (2 * (encList encNat l).length + 1))
-    (PolyBounded.of_forall_le (2 * (cap + 1) + 1) 1 fun l => by
-      have : 1 ≤ (encList encNat l).length + 1 := Nat.succ_pos _; rw [pow_one]; nlinarith)
-    (fun l _ st _ ⟨hlen, hsub⟩ =>
-      (length_encList_le encNat st (b := (encList encNat l).length) fun _ hx =>
-        length_le_encList_of_mem encNat (hsub _ hx)).trans (Nat.mul_le_mul_right _ hlen))).1
+/-- Input context for `buildDepTable`. -/
+private structure DepPar where
+  r : ℕ
+  cut : List ℕ
 
-private theorem computableInPolyTime_depTableStep (K_dep K_chk : ℕ) :
+private enc_structure encDepPar : DepPar where
+  r : encUnary, cut : (encList encNat)
+
+/-- Input context for `evalCodeCut`. -/
+private structure EvalCutPar where
+  r : ℕ
+  cut : List ℕ
+  env : List (ℕ × Bool)
+
+private enc_structure encEvalCutPar : EvalCutPar where
+  r : encUnary, cut : (encList encNat), env : (encList (encProd encNat encBool))
+
+/-- Input context for `circuitCutCNF`. -/
+private structure CutCNFInput where
+  r : ℕ
+  code : FullCode
+  cut : List ℕ
+  target : Bool
+
+private enc_structure encCutCNFInput : CutCNFInput where
+  r : encUnary, code : encFullCode, cut : (encList encNat), target : encBool
+
+private theorem poly_dedupCap {γ : Type} {encIn : γ ↪ List Bool} (cap : ℕ) {l : γ → List ℕ}
+    (hl : ComputableInPolyTime l encIn (encList encNat)) :
+    ComputableInPolyTime (fun a => dedupCap cap (l a)) encIn (encList encNat) := by
+  have hbase : ComputableInPolyTime (dedupCap cap) (encList encNat) (encList encNat) := by
+    have hstep : ComputableInPolyTime (fun p : List ℕ × ℕ => dedupCapStep cap p.1 p.2)
+        (encProd (encList encNat) encNat) (encList encNat) := by
+      polytime [dedupCapStep]
+    refine (ComputableInPolyTime.foldl_spec (encIn := encList encNat) (encA := encNat)
+      (encB := encList encNat) (encL := encList encNat) ComputableInPolyTime.id'
+      (ComputableInPolyTime.const []) hstep
+      (invariant := fun l _ st => st.length ≤ cap + 1 ∧ ∀ x ∈ st, x ∈ l)
+      (fun _ => ⟨Nat.zero_le _, fun _ h => nomatch h⟩)
+      (fun _ _ _ _ hpre ⟨hlen, hsub⟩ => ⟨dedupCapStep_length_le hlen, fun x hx =>
+        (dedupCapStep_subset hx).elim (hsub x) fun h =>
+          h ▸ hpre.subset (List.mem_append_right _ (List.mem_singleton_self _))⟩)
+      (size := fun l => (cap + 1) * (2 * (encList encNat l).length + 1))
+      (PolyBounded.of_forall_le (2 * (cap + 1) + 1) 1 fun l => by
+        have : 1 ≤ (encList encNat l).length + 1 := Nat.succ_pos _
+        rw [pow_one]
+        nlinarith)
+      (fun l _ st _ ⟨hlen, hsub⟩ =>
+        (length_encList_le encNat st (b := (encList encNat l).length) fun _ hx =>
+          length_le_encList_of_mem encNat (hsub _ hx)).trans (Nat.mul_le_mul_right _ hlen))).1
+  exact hbase.comp hl
+
+attribute [local fun_prop] poly_dedupCap
+
+private theorem poly_depTableStep {γ : Type} {encIn : γ ↪ List Bool} (K_dep K_chk : ℕ)
+    {r : γ → ℕ} {cut : γ → List ℕ} {ok : γ → Bool} {tbl : γ → List (List ℕ)}
+    {gate : γ → FullGate} {idx : γ → ℕ}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (hok : ComputableInPolyTime ok encIn encBool)
+    (htbl : ComputableInPolyTime tbl encIn (encList (encList encNat)))
+    (hgate : ComputableInPolyTime gate encIn encFullGate)
+    (hidx : ComputableInPolyTime idx encIn encUnary) :
     ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × (Bool × List (List ℕ))) × (FullGate × ℕ) =>
-        depTableStep K_dep K_chk q.1.1 q.1.2 q.2)
-      (encProd (encProd (encProd encUnary (encList encNat))
-          (encProd encBool (encList (encList encNat))))
-        (encProd encFullGate encUnary))
-      (encProd encBool (encList (encList encNat))) := by
-  let encQ := encProd (encProd (encProd encUnary (encList encNat))
-    (encProd encBool (encList (encList encNat)))) (encProd encFullGate encUnary)
+      (fun a => depTableStep K_dep K_chk (r a, cut a) (ok a, tbl a) (gate a, idx a))
+      encIn (encProd encBool (encList (encList encNat))) := by
   have hraw : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × (Bool × List (List ℕ))) × (FullGate × ℕ) =>
-        (q.2.1.2.take 2).flatMap fun w => q.1.2.2.getD w []) encQ (encList encNat) :=
+      (fun a => ((gate a).2.take 2).flatMap fun w => (tbl a).getD w []) encIn (encList encNat) :=
     ComputableInPolyTime.flatMapWithInput (by polytime)
       (ComputableInPolyTime.listGetD_binary [] (by polytime) (by polytime))
-  have hchild : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × (Bool × List (List ℕ))) × (FullGate × ℕ) =>
-        dedupCap K_chk ((q.2.1.2.take 2).flatMap fun w => q.1.2.2.getD w []))
-      encQ (encList encNat) :=
-    ((computableInPolyTime_dedupCap K_chk).comp hraw).of_enc_eq fun _ => rfl
   polytime [depTableStep]
 
 /-- Polynomial-time certificate for `buildDepTable`. -/
-theorem computableInPolyTime_buildDepTable (K_dep K_chk : ℕ) :
-    ComputableInPolyTime
-      (fun p : (ℕ × List FullGate) × List ℕ => buildDepTable K_dep K_chk p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary (encList encFullGate)) (encList encNat))
-      (encProd encBool (encList (encList encNat))) := by
-  let encIn := encProd (encProd encUnary (encList encFullGate)) (encList encNat)
-  let encPar := encProd encUnary (encList encNat)
-  let encSt := encProd encBool (encList (encList encNat))
-  let encEl := encProd encFullGate encUnary
-  have hpar : ComputableInPolyTime (fun p : (ℕ × List FullGate) × List ℕ => (p.1.1, p.2))
-      encIn encPar := by polytime
-  have hlist : ComputableInPolyTime (fun p : (ℕ × List FullGate) × List ℕ => p.1.2.zipIdx)
-      encIn (encList encEl) := by polytime
-  have hinit : ComputableInPolyTime
-      (fun p : (ℕ × List FullGate) × List ℕ => (true, (List.range p.1.1).map fun i => [i]))
-      encIn encSt := by polytime
-  let M : ℕ := max 1 K_dep
-  refine (ComputableInPolyTime.foldlWith_spec (encIn := encIn) (encP := encPar) (encB := encSt)
-    (encA := encEl) (encL := encList encEl) hpar hlist hinit
-    (computableInPolyTime_depTableStep K_dep K_chk)
-    (invariant := fun p consumed st =>
-      st.2.length = p.1.1 + consumed.length ∧
-      ∀ d ∈ st.2, d.length ≤ M ∧ ∀ u ∈ d, u ≤ p.1.1 + p.1.2.length)
-    (fun p => ⟨by simp, fun d hd => by
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hd
-      have := List.mem_range.mp hi
-      exact ⟨by simp [M], fun u hu => by rw [List.mem_singleton] at hu; omega⟩⟩)
-    (fun p consumed st el hpre ⟨hL, hbd⟩ => by
-      obtain ⟨k, hk, heq⟩ := List.mem_iff_getElem.mp
-        (hpre.subset (List.mem_append_right _ (List.mem_singleton_self _)))
-      rw [List.length_zipIdx] at hk
-      have hel_snd : el.2 < p.1.2.length := by
-        have : el.2 = k := by simpa [List.getElem_zipIdx] using congrArg Prod.snd heq.symm
-        omega
-      have hraw_bd : ∀ u ∈ ((el.1.2.take 2).flatMap fun w => st.2.getD w []),
-          u ≤ p.1.1 + p.1.2.length := by
-        intro u hu; obtain ⟨w, _, huw⟩ := List.mem_flatMap.mp hu
-        by_cases hw : w < st.2.length
-        · rw [List.getD_eq_getElem _ _ hw] at huw; exact (hbd _ (List.getElem_mem hw)).2 u huw
-        · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at huw
-          exact nomatch huw
-      dsimp only [depTableStep]
-      split_ifs with _ h2 <;> refine ⟨by simp [hL]; omega, fun d hd => ?_⟩
-      · rcases List.mem_append.mp hd with hd | hd
-        · exact hbd d hd
-        · rw [List.mem_singleton] at hd; subst hd
-          exact ⟨by simp [M], fun u hu => by rw [List.mem_singleton] at hu; omega⟩
-      · rcases List.mem_append.mp hd with hd | hd
-        · exact hbd d hd
-        · rw [List.mem_singleton] at hd; subst hd
-          exact ⟨h2.trans (le_max_right 1 K_dep),
-            fun u hu => hraw_bd u (dedupCap_subset K_chk _ hu)⟩
-      · rcases List.mem_append.mp hd with hd | hd
-        · exact hbd d hd
-        · rw [List.mem_singleton] at hd; subst hd; exact ⟨Nat.zero_le _, fun _ h => nomatch h⟩)
-    (size := fun p => 3 + ((encIn p).length + 1) * (2 * (M * (2 * ((encIn p).length + 1) + 1)) + 1))
-    (PolyBounded.of_forall_le (8 * M + 8) 2 fun p => by
-      set N := (encIn p).length
-      have h1 : 1 ≤ (N + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos N)
-      have hsq : N + 1 ≤ (N + 1) ^ 2 := Nat.le_self_pow (by decide) _
-      nlinarith [Nat.mul_le_mul_left (2 * M + 1) hsq])
-    (fun p consumed st hpre ⟨hL, hbd⟩ => by
-      have h1 : (encProd encUnary (encList encFullGate) p.1).length ≤ (encIn p).length :=
-        length_le_encProd_left _ _ p
-      have h2 : (encProd encUnary (encList encFullGate) p.1).length =
-          2 * p.1.1 + 1 + (encList encFullGate p.1.2).length := by
-        simp only [length_encProd, encUnary_apply, List.length_replicate]
-      have h3 : p.1.2.length ≤ (encList encFullGate p.1.2).length :=
-        length_le_length_encList encFullGate p.1.2
-      have hcons : consumed.length ≤ p.1.2.length := by
-        simpa [List.length_zipIdx] using hpre.length_le
-      have hlist_bd := (length_encList_le (encList encNat) st.2
-        (b := M * (2 * ((encIn p).length + 1) + 1)) fun d hd =>
-          (length_encList_le encNat d (b := (encIn p).length + 1) fun u hu => by
-            rw [length_encNat_eq_size]
-            exact (Nat.size_le_self u).trans (by have := (hbd d hd).2 u hu; omega)).trans
-              (Nat.mul_le_mul_right _ (hbd d hd).1)).trans
-        (Nat.mul_le_mul_right _ (by omega : st.2.length ≤ (encIn p).length + 1))
-      dsimp only [encSt]; enc_len)).1
+theorem computableInPolyTime_buildDepTable {γ : Type} {encIn : γ ↪ List Bool}
+    (K_dep K_chk : ℕ) {r : γ → ℕ} {gates : γ → List FullGate} {cut : γ → List ℕ}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hgates : ComputableInPolyTime gates encIn (encList encFullGate))
+    (hcut : ComputableInPolyTime cut encIn (encList encNat)) :
+    ComputableInPolyTime (fun a => buildDepTable K_dep K_chk (r a) (gates a) (cut a))
+      encIn (encProd encBool (encList (encList encNat))) := by
+  have hbase : ComputableInPolyTime
+      (fun p : DepPar × List FullGate => buildDepTable K_dep K_chk p.1.r p.2 p.1.cut)
+      (encProd encDepPar (encList encFullGate)) (encProd encBool (encList (encList encNat))) := by
+    let encP := encProd encDepPar (encList encFullGate)
+    let encSt := encProd encBool (encList (encList encNat))
+    let encEl := encProd encFullGate encUnary
+    let M : ℕ := max 1 K_dep
+    refine (ComputableInPolyTime.foldlWith_spec (encIn := encP) (encP := encDepPar) (encB := encSt)
+      (encA := encEl) (encL := encList encEl)
+      (step := fun par => depTableStep K_dep K_chk (par.r, par.cut))
+      (by polytime) (by polytime)
+      (by polytime : ComputableInPolyTime (fun p : DepPar × List FullGate =>
+        (true, (List.range p.1.r).map fun i => [i])) encP encSt)
+      (poly_depTableStep K_dep K_chk (by polytime) (by polytime) (by polytime)
+        (by polytime) (by polytime) (by polytime))
+      (invariant := fun p consumed st =>
+        st.2.length = p.1.r + consumed.length ∧
+        ∀ d ∈ st.2, d.length ≤ M ∧ ∀ u ∈ d, u ≤ p.1.r + p.2.length)
+      (fun p => ⟨by simp, fun d hd => by
+        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hd
+        have := List.mem_range.mp hi
+        exact ⟨by simp [M], fun u hu => by rw [List.mem_singleton] at hu; omega⟩⟩)
+      (fun p consumed st el hpre ⟨hL, hbd⟩ => by
+        obtain ⟨k, hk, heq⟩ := List.mem_iff_getElem.mp
+          (hpre.subset (List.mem_append_right _ (List.mem_singleton_self _)))
+        rw [List.length_zipIdx] at hk
+        have hel_snd : el.2 < p.2.length := by
+          have : el.2 = k := by simpa [List.getElem_zipIdx] using congrArg Prod.snd heq.symm
+          omega
+        let gate := el.1
+        have hraw_bd : ∀ u ∈ ((gate.2.take 2).flatMap fun w => st.2.getD w []),
+            u ≤ p.1.r + p.2.length := by
+          intro u hu
+          obtain ⟨w, _, huw⟩ := List.mem_flatMap.mp hu
+          by_cases hw : w < st.2.length
+          · rw [List.getD_eq_getElem _ _ hw] at huw
+            exact (hbd _ (List.getElem_mem hw)).2 u huw
+          · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at huw
+            exact nomatch huw
+        dsimp only [depTableStep]
+        split_ifs with _ h2 <;> refine ⟨by simp [hL]; omega, fun d hd => ?_⟩
+        all_goals
+          rcases List.mem_append.mp hd with hd | hd
+          · exact hbd d hd
+          · rw [List.mem_singleton] at hd
+            subst hd
+            first
+            | exact ⟨by simp [M], fun u hu => by rw [List.mem_singleton] at hu; omega⟩
+            | exact ⟨h2.trans (le_max_right 1 K_dep),
+                fun u hu => hraw_bd u (dedupCap_subset K_chk _ hu)⟩
+            | exact ⟨Nat.zero_le _, fun _ h => nomatch h⟩)
+      (size := fun p =>
+        3 + ((encP p).length + 1) * (2 * (M * (2 * ((encP p).length + 1) + 1)) + 1))
+      (PolyBounded.of_forall_le (8 * M + 8) 2 fun p => by
+        set N := (encP p).length
+        have h1 : 1 ≤ (N + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos N)
+        have hsq : N + 1 ≤ (N + 1) ^ 2 := Nat.le_self_pow (by decide) _
+        nlinarith [Nat.mul_le_mul_left (2 * M + 1) hsq])
+      (fun p consumed st hpre ⟨hL, hbd⟩ => by
+        have h13 : (encDepPar p.1).length + (encList encFullGate p.2).length ≤ (encP p).length := by
+          dsimp only [encP]; rw [length_encProd]; omega
+        have h2 : p.1.r ≤ (encDepPar p.1).length := by
+          rw [encDepPar_apply, length_encProd, encUnary_apply, List.length_replicate]
+          omega
+        have h3 : p.2.length ≤ (encList encFullGate p.2).length :=
+          length_le_length_encList encFullGate p.2
+        have hcons : consumed.length ≤ p.2.length := by
+          simpa [List.length_zipIdx] using hpre.length_le
+        have hlist_bd := (length_encList_le (encList encNat) st.2
+          (b := M * (2 * ((encP p).length + 1) + 1)) fun d hd =>
+            (length_encList_le encNat d (b := (encP p).length + 1) fun u hu => by
+              rw [length_encNat_eq_size]
+              have := (hbd d hd).2 u hu
+              exact (Nat.size_le_self u).trans (by omega)).trans
+                (Nat.mul_le_mul_right _ (hbd d hd).1)).trans
+          (Nat.mul_le_mul_right _ (by omega : st.2.length ≤ (encP p).length + 1))
+        dsimp only [encSt]
+        enc_len)).1
+  exact hbase.comp ((by polytime : ComputableInPolyTime (fun a => DepPar.mk (r a) (cut a))
+    encIn encDepPar).prod hgates)
 
-private theorem computableInPolyTime_lookupEnv :
-    ComputableInPolyTime (fun p : List (ℕ × Bool) × ℕ => lookupEnv p.1 p.2)
-      (encProd (encList (encProd encNat encBool)) encNat) encBool := by
+attribute [local fun_prop] computableInPolyTime_buildDepTable
+
+private theorem poly_lookupEnv {γ : Type} {encIn : γ ↪ List Bool}
+    {env : γ → List (ℕ × Bool)} {w : γ → ℕ}
+    (henv : ComputableInPolyTime env encIn (encList (encProd encNat encBool)))
+    (hw : ComputableInPolyTime w encIn encNat) :
+    ComputableInPolyTime (fun a => lookupEnv (env a) (w a)) encIn encBool := by
   have hstep : ComputableInPolyTime
-      (fun q : (ℕ × Bool) × (ℕ × Bool) => if q.2.1 = q.1.1 then q.2.2 else q.1.2)
+      (fun q : (ℕ × Bool) × (ℕ × Bool) =>
+        let st := q.1
+        let kv := q.2
+        if kv.1 = st.1 then kv.2 else st.2)
       (encProd (encProd encNat encBool) (encProd encNat encBool)) encBool := by polytime
   exact (ComputableInPolyTime.foldlWith_spec
-    (encIn := encProd (encList (encProd encNat encBool)) encNat) (encP := encNat) (encB := encBool)
+    (encIn := encIn) (encP := encNat) (encB := encBool)
     (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
     (step := fun (w : ℕ) (acc : Bool) (p : ℕ × Bool) => if p.1 = w then p.2 else acc)
-    (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const false)
-    hstep (invariant := fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ => trivial)
+    hw henv (ComputableInPolyTime.const false) hstep
+    (invariant := fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ => trivial)
     (size := fun _ => 1) (PolyBounded.const 1) (fun _ _ _ _ _ => by simp [encBool_apply])).1
 
-private theorem computableInPolyTime_evalFullOp2 :
-    ComputableInPolyTime (fun p : (fullSignature 2 Bool).Op × (Bool × Bool) =>
-        evalFullOp2 p.1 p.2.1 p.2.2)
+private theorem poly_evalFullOp2 {γ : Type} {encIn : γ ↪ List Bool}
+    {op : γ → (fullSignature 2 Bool).Op} {x y : γ → Bool}
+    (hop : ComputableInPolyTime op encIn encFullOp2)
+    (hx : ComputableInPolyTime x encIn encBool)
+    (hy : ComputableInPolyTime y encIn encBool) :
+    ComputableInPolyTime (fun a => evalFullOp2 (op a) (x a) (y a)) encIn encBool := by
+  have hbase : ComputableInPolyTime
+      (fun ⟨op, x, y⟩ => evalFullOp2 op x y)
       (encProd encFullOp2 (encProd encBool encBool)) encBool := by
-  let _ : Finite (fullSignature 2 Bool).Op := instFiniteFullOp2Bool
-  exact ComputableInPolyTime.of_finite _
+    have : Finite (fullSignature 2 Bool).Op := finite_fullOp2
+    exact ComputableInPolyTime.of_finite _
+  exact hbase.comp (hop.prod (hx.prod hy))
 
-private theorem computableInPolyTime_evalCodeCut :
+attribute [local fun_prop] poly_lookupEnv poly_evalFullOp2
+
+private theorem poly_evalCodeCutStep {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → ℕ} {cut : γ → List ℕ} {env : γ → List (ℕ × Bool)}
+    {vals : γ → List Bool} {gate : γ → FullGate} {idx : γ → ℕ}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (henv : ComputableInPolyTime env encIn (encList (encProd encNat encBool)))
+    (hvals : ComputableInPolyTime vals encIn (encList encBool))
+    (hgate : ComputableInPolyTime gate encIn encFullGate)
+    (hidx : ComputableInPolyTime idx encIn encUnary) :
     ComputableInPolyTime
-      (fun p : (ℕ × List FullGate) × (List ℕ × List (ℕ × Bool)) =>
-        evalCodeCut p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary (encList encFullGate))
-        (encProd (encList encNat) (encList (encProd encNat encBool))))
-      (encList encBool) := by
-  let encIn := encProd (encProd encUnary (encList encFullGate))
-    (encProd (encList encNat) (encList (encProd encNat encBool)))
-  let encPar := encProd encUnary (encProd (encList encNat) (encList (encProd encNat encBool)))
-  let encEl := encProd encFullGate encUnary
-  have hlk := computableInPolyTime_lookupEnv
-  have hevOp := computableInPolyTime_evalFullOp2
-  have hpar : ComputableInPolyTime
-      (fun p : (ℕ × List FullGate) × (List ℕ × List (ℕ × Bool)) => (p.1.1, p.2.1, p.2.2))
-      encIn encPar := by polytime
-  have hlist : ComputableInPolyTime
-      (fun p : (ℕ × List FullGate) × (List ℕ × List (ℕ × Bool)) => p.1.2.zipIdx)
-      encIn (encList encEl) := by polytime
-  have hinit : ComputableInPolyTime
-      (fun p : (ℕ × List FullGate) × (List ℕ × List (ℕ × Bool)) =>
-        (List.range p.1.1).map (lookupEnv p.2.2)) encIn (encList encBool) := by polytime
-  let encStep := encProd (encProd encPar (encList encBool)) encEl
-  have hstep : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ × List (ℕ × Bool)) × List Bool) × (FullGate × ℕ) =>
-        evalCodeCutStep q.1.1 q.1.2 q.2) encStep (encList encBool) := by
-    have ha0 : ComputableInPolyTime
-        (fun q : ((ℕ × List ℕ × List (ℕ × Bool)) × List Bool) × (FullGate × ℕ) =>
-          q.1.2.getD (q.2.1.2.getD 0 0) false) encStep encBool :=
-      ComputableInPolyTime.listGetD_binary false (by polytime)
-        (ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime))
-    have ha1 : ComputableInPolyTime
-        (fun q : ((ℕ × List ℕ × List (ℕ × Bool)) × List Bool) × (FullGate × ℕ) =>
-          q.1.2.getD (q.2.1.2.getD 1 0) false) encStep encBool :=
-      ComputableInPolyTime.listGetD_binary false (by polytime)
-        (ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime))
-    polytime [evalCodeCutStep]
-  exact (ComputableInPolyTime.foldlWith_spec (encIn := encIn) (encP := encPar)
-    (encB := encList encBool) (encA := encEl) (encL := encList encEl) hpar hlist hinit hstep
-    (invariant := fun p consumed vals => vals.length = p.1.1 + consumed.length)
-    (fun _ => by simp) (fun _ _ _ _ _ hL => by simp [evalCodeCutStep, hL]; omega)
-    (size := fun p => 3 * ((encIn p).length + 1))
-    (PolyBounded.of_forall_le 3 1 fun _ => by rw [pow_one])
-    (fun p consumed vals hpre hL => by
-      have h1 : (encProd encUnary (encList encFullGate) p.1).length ≤ (encIn p).length :=
-        length_le_encProd_left _ _ p
-      have h2 : (encProd encUnary (encList encFullGate) p.1).length =
-          2 * p.1.1 + 1 + (encList encFullGate p.1.2).length := by
-        simp only [length_encProd, encUnary_apply, List.length_replicate]
-      have h3 : p.1.2.length ≤ (encList encFullGate p.1.2).length :=
-        length_le_length_encList encFullGate p.1.2
-      have h4 : consumed.length ≤ p.1.2.length := by simpa [List.length_zipIdx] using hpre.length_le
-      have hbd := length_encList_le encBool vals (b := 1) fun _ _ => by simp [encBool_apply]
-      omega)).1
+      (fun a => evalCodeCutStep (r a, cut a, env a) (vals a) (gate a, idx a))
+      encIn (encList encBool) := by
+  have ha (k : ℕ) : ComputableInPolyTime
+      (fun a => (vals a).getD ((gate a).2.getD k 0) false) encIn encBool :=
+    ComputableInPolyTime.listGetD_binary false hvals
+      (ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime))
+  have ha0 := ha 0
+  have ha1 := ha 1
+  polytime [evalCodeCutStep]
 
-private theorem computableInPolyTime_enumList_min {α : Type} {encIn : α ↪ List Bool}
-    {f : α → ℕ} (hf : ComputableInPolyTime f encIn encUnary) (K : ℕ) :
+private theorem poly_evalCodeCut {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → ℕ} {gates : γ → List FullGate} {cut : γ → List ℕ} {env : γ → List (ℕ × Bool)}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hgates : ComputableInPolyTime gates encIn (encList encFullGate))
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (henv : ComputableInPolyTime env encIn (encList (encProd encNat encBool))) :
+    ComputableInPolyTime (fun a => evalCodeCut (r a) (gates a) (cut a) (env a))
+      encIn (encList encBool) := by
+  let encEl := encProd encFullGate encUnary
+  exact ComputableInPolyTime.foldlWith_of_bounded_growth (encP := encEvalCutPar)
+    (encB := encList encBool) (encA := encEl) (encL := encList encEl)
+    (step := fun par => evalCodeCutStep (par.r, par.cut, par.env))
+    (by polytime : ComputableInPolyTime (fun a => EvalCutPar.mk (r a) (cut a) (env a))
+      encIn encEvalCutPar)
+    (by polytime) (by polytime)
+    (poly_evalCodeCutStep (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime))
+    (growth := fun _ => 3) (PolyBounded.const 3)
+    fun _ vals _ _ => by
+      simp only [evalCodeCutStep, encList_append, encList_cons, encList_nil, List.append_nil,
+        List.length_append, length_delimit, encBool_apply, List.length_singleton]
+      omega
+
+private theorem poly_enumList_min {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ℕ} (hf : ComputableInPolyTime f encIn encUnary) (K : ℕ) :
     ComputableInPolyTime (fun a => BitString.enumList (min (f a) K)) encIn (encList encBits) := by
   have hmin : ComputableInPolyTime (fun a => min (f a) K) encIn encUnary :=
     ((ComputableInPolyTime.unary_le' hf (ComputableInPolyTime.const K)).ite hf
@@ -1687,300 +1728,195 @@ private theorem computableInPolyTime_enumList_min {α : Type} {encIn : α ↪ Li
       congrArg encUnary (by simp only [decide_eq_true_eq]; split_ifs <;> omega)
   exact ComputableInPolyTime.bitsEnumList_of_polyBounded hmin
     (PolyBounded.of_forall_le (2 ^ K) 0 fun _ => by
-      rw [pow_zero, mul_one]; exact Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.min_le_right _ _))
+      rw [pow_zero, mul_one]
+      exact Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.min_le_right _ _))
 
-private theorem computableInPolyTime_cutGateDeps (K_chk : ℕ) :
-    ComputableInPolyTime
-      (fun q : (List FullGate × List (List ℕ)) × ℕ => cutGateDeps K_chk q.1.1 q.1.2 q.2)
-      (encProd (encProd (encList encFullGate) (encList (encList encNat))) encNat)
-      (encList encNat) := by
-  let encQ := encProd (encProd (encList encFullGate) (encList (encList encNat))) encNat
-  have hgate : ComputableInPolyTime
-      (fun q : (List FullGate × List (List ℕ)) × ℕ => q.1.1.getD q.2 (FullOp.con false, []))
-      encQ encFullGate :=
-    ComputableInPolyTime.listGetD_binary (encA := encFullGate) (FullOp.con false, [])
-      (by polytime) (by polytime)
-  have hargs : ComputableInPolyTime
-      (fun q : (List FullGate × List (List ℕ)) × ℕ =>
-        (q.1.1.getD q.2 (FullOp.con false, [])).2.take 2)
-      encQ (encList encNat) := by
-    have hgate' : ComputableInPolyTime
-        (fun q : (List FullGate × List (List ℕ)) × ℕ => q.1.1.getD q.2 (FullOp.con false, []))
-        encQ (encProd encFullOp2 (encList encNat)) := hgate
-    polytime
+private theorem poly_cutGateDeps {γ : Type} {encIn : γ ↪ List Bool} (K_chk : ℕ)
+    {gates : γ → List FullGate} {tbl : γ → List (List ℕ)} {g : γ → ℕ}
+    (hgates : ComputableInPolyTime gates encIn (encList encFullGate))
+    (htbl : ComputableInPolyTime tbl encIn (encList (encList encNat)))
+    (hg : ComputableInPolyTime g encIn encNat) :
+    ComputableInPolyTime (fun a => cutGateDeps K_chk (gates a) (tbl a) (g a))
+      encIn (encList encNat) := by
+  have hgate : ComputableInPolyTime (fun a => (gates a).getD (g a) (FullOp.con false, []))
+      encIn (encProd encFullOp2 (encList encNat)) :=
+    ComputableInPolyTime.listGetD_binary (encA := encFullGate) (FullOp.con false, []) hgates hg
   have hraw : ComputableInPolyTime
-      (fun q : (List FullGate × List (List ℕ)) × ℕ =>
-        ((q.1.1.getD q.2 (FullOp.con false, [])).2.take 2).flatMap fun w => q.1.2.getD w [])
-      encQ (encList encNat) :=
-    ComputableInPolyTime.flatMapWithInput hargs
+      (fun a => (((gates a).getD (g a) (FullOp.con false, [])).2.take 2).flatMap
+        fun w => (tbl a).getD w []) encIn (encList encNat) :=
+    ComputableInPolyTime.flatMapWithInput (by polytime)
       (ComputableInPolyTime.listGetD_binary [] (by polytime) (by polytime))
-  exact ((computableInPolyTime_dedupCap K_chk).comp hraw).of_enc_eq fun _ => rfl
+  exact poly_dedupCap K_chk hraw
 
-private theorem computableInPolyTime_gateCheckCodeCut :
-    ComputableInPolyTime
-      (fun q : ((ℕ × List FullGate) × (List ℕ × List (ℕ × Bool))) × ℕ =>
-        gateCheckCodeCut q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
-      (encProd (encProd (encProd encUnary (encList encFullGate))
-          (encProd (encList encNat) (encList (encProd encNat encBool)))) encNat) encBool := by
-  let Q := ((ℕ × List FullGate) × (List ℕ × List (ℕ × Bool))) × ℕ
-  let encQ := encProd (encProd (encProd encUnary (encList encFullGate))
-    (encProd (encList encNat) (encList (encProd encNat encBool)))) encNat
-  have hevCut := computableInPolyTime_evalCodeCut
-  have hevOp := computableInPolyTime_evalFullOp2
-  have hvals : ComputableInPolyTime
-      (fun q : Q => evalCodeCut q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2) encQ (encList encBool) := by
-    polytime
-  have hgate : ComputableInPolyTime
-      (fun q : Q => q.1.1.2.getD q.2 (FullOp.con false, []))
-      encQ (encProd encFullOp2 (encList encNat)) :=
-    ComputableInPolyTime.listGetD_binary (encA := encFullGate) (FullOp.con false, [])
-      (by polytime) (by polytime)
+private theorem poly_gateCheckCodeCut {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → ℕ} {gates : γ → List FullGate} {cut : γ → List ℕ}
+    {env : γ → List (ℕ × Bool)} {g : γ → ℕ}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hgates : ComputableInPolyTime gates encIn (encList encFullGate))
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (henv : ComputableInPolyTime env encIn (encList (encProd encNat encBool)))
+    (hg : ComputableInPolyTime g encIn encNat) :
+    ComputableInPolyTime (fun a => gateCheckCodeCut (r a) (gates a) (cut a) (env a) (g a))
+      encIn encBool := by
+  have hvals := poly_evalCodeCut hr hgates hcut henv
+  have hgate : ComputableInPolyTime (fun a => (gates a).getD (g a) (FullOp.con false, []))
+      encIn (encProd encFullOp2 (encList encNat)) :=
+    ComputableInPolyTime.listGetD_binary (encA := encFullGate) (FullOp.con false, []) hgates hg
   have hargs : ComputableInPolyTime
-      (fun q : Q => (q.1.1.2.getD q.2 (FullOp.con false, [])).2) encQ (encList encNat) := by
+      (fun a => ((gates a).getD (g a) (FullOp.con false, [])).2) encIn (encList encNat) := by
     polytime
-  have ha0 : ComputableInPolyTime
-      (fun q : Q =>
-        (evalCodeCut q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2).getD
-          ((q.1.1.2.getD q.2 (FullOp.con false, [])).2.getD 0 0) false) encQ encBool :=
+  have ha (idx : ℕ) : ComputableInPolyTime
+      (fun a => (evalCodeCut (r a) (gates a) (cut a) (env a)).getD
+        (((gates a).getD (g a) (FullOp.con false, [])).2.getD idx 0) false) encIn encBool :=
     ComputableInPolyTime.listGetD_binary false hvals
-      (ComputableInPolyTime.listGetD_binary (i := fun _ : Q => 0) 0 hargs (by polytime))
-  have ha1 : ComputableInPolyTime
-      (fun q : Q =>
-        (evalCodeCut q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2).getD
-          ((q.1.1.2.getD q.2 (FullOp.con false, [])).2.getD 1 0) false) encQ encBool :=
-    ComputableInPolyTime.listGetD_binary false hvals
-      (ComputableInPolyTime.listGetD_binary (i := fun _ : Q => 1) 0 hargs (by polytime))
+      (ComputableInPolyTime.listGetD_binary 0 hargs (by polytime))
+  have ha0 := ha 0
+  have ha1 := ha 1
   polytime [gateCheckCodeCut]
 
-private theorem computableInPolyTime_reindexWire :
-    ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => reindexWire q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary (encList encNat)) encNat) encNat := by
+private theorem poly_reindexWire {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → ℕ} {cut : γ → List ℕ} {w : γ → ℕ}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (hw : ComputableInPolyTime w encIn encNat) :
+    ComputableInPolyTime (fun a => reindexWire (r a) (cut a) (w a)) encIn encNat := by
+  have hr_bin : ComputableInPolyTime r encIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp hr
   polytime [reindexWire]
 
-private theorem computableInPolyTime_buildDepTable_snd (K_dep K_chk : ℕ) :
-    ComputableInPolyTime
-      (fun p : (ℕ × (List FullGate × List ℕ)) × (List ℕ × Bool) =>
-        (buildDepTable K_dep K_chk p.1.1 p.1.2.1 p.2.1).2)
-      (encProd (encProd encUnary (encProd (encList encFullGate) (encList encNat)))
-        (encProd (encList encNat) encBool))
-      (encList (encList encNat)) := by
-  let In := (ℕ × (List FullGate × List ℕ)) × (List ℕ × Bool)
-  let encIn := encProd (encProd encUnary (encProd (encList encFullGate) (encList encNat)))
-    (encProd (encList encNat) encBool)
-  have harg : ComputableInPolyTime (fun p : In => ((p.1.1, p.1.2.1), p.2.1))
-      encIn (encProd (encProd encUnary (encList encFullGate)) (encList encNat)) := by polytime
-  exact ((ComputableInPolyTime.snd encBool _).comp
-    ((computableInPolyTime_buildDepTable K_dep K_chk).comp harg)).of_enc_eq fun _ => rfl
-
+attribute [local fun_prop] poly_evalCodeCut poly_enumList_min poly_cutGateDeps
+  poly_gateCheckCodeCut poly_reindexWire
 attribute [local irreducible] buildDepTable cutGateDeps evalCodeCut gateCheckCodeCut reindexWire
 
-private theorem computableInPolyTime_circuitCutCNF_cut (K_dep K_chk : ℕ) :
+private theorem poly_negZipClause {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → ℕ} {cut : γ → List ℕ} {S : γ → List ℕ} {bs : γ → List Bool}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (hS : ComputableInPolyTime S encIn (encList encNat))
+    (hbs : ComputableInPolyTime bs encIn encBits) :
     ComputableInPolyTime
-      (fun p : (ℕ × (List FullGate × List ℕ)) × (List ℕ × Bool) =>
-        p.2.1.flatMap fun c =>
-          let S := cutGateDeps K_chk p.1.2.1 (buildDepTable K_dep K_chk p.1.1 p.1.2.1 p.2.1).2 c
-          (BitString.enumList (min S.length K_chk)).map fun a =>
-            let val := gateCheckCodeCut p.1.1 p.1.2.1 p.2.1 (S.zip a) c
-            (reindexWire p.1.1 p.2.1 (p.1.1 + c), val) ::
-              (S.zip a).map fun u => (reindexWire p.1.1 p.2.1 u.1, !u.2))
-      (encProd (encProd encUnary (encProd (encList encFullGate) (encList encNat)))
-        (encProd (encList encNat) encBool)) encCNF := by
-  let In := (ℕ × (List FullGate × List ℕ)) × (List ℕ × Bool)
-  let encIn := encProd (encProd encUnary (encProd (encList encFullGate) (encList encNat)))
-    (encProd (encList encNat) encBool)
-  let P1 := In × ℕ; let encP1 := encProd encIn encNat
-  let P2 := P1 × List Bool; let encP2 := encProd encP1 encBits
-  have hn_In : ComputableInPolyTime (fun p : In => p.1.1) encIn encUnary :=
-    (ComputableInPolyTime.fst encUnary _).comp (ComputableInPolyTime.fst _ _)
-  have hcut_In : ComputableInPolyTime (fun p : In => p.2.1) encIn (encList encNat) :=
-    (ComputableInPolyTime.fst (encList encNat) encBool).comp (ComputableInPolyTime.snd _ _)
-  have hIn_P2 : ComputableInPolyTime (fun q : P2 => q.1.1) encP2 encIn :=
-    (ComputableInPolyTime.fst encIn encNat).comp (ComputableInPolyTime.fst encP1 encBits)
-  have htbl := computableInPolyTime_buildDepTable_snd K_dep K_chk
-  have hS_arg : ComputableInPolyTime
-      (fun q : P1 => ((q.1.1.2.1, (buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2), q.2))
-      encP1 (encProd (encProd (encList encFullGate) (encList (encList encNat))) encNat) := by
-    clear hn_In hcut_In hIn_P2; polytime
-  have hS : ComputableInPolyTime
-      (fun q : P1 => cutGateDeps K_chk q.1.1.2.1
-        (buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2 q.2)
-      encP1 (encList encNat) :=
-    ((computableInPolyTime_cutGateDeps K_chk).comp hS_arg).of_enc_eq fun _ => rfl
-  have henum : ComputableInPolyTime
-      (fun q : P1 => BitString.enumList
-        (min (cutGateDeps K_chk q.1.1.2.1
-          (buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2 q.2).length K_chk))
-      encP1 (encList encBits) :=
-    computableInPolyTime_enumList_min ((ComputableInPolyTime.length encNat).comp hS) K_chk
-  have hzip : ComputableInPolyTime
-      (fun q : P2 =>
-        (cutGateDeps K_chk q.1.1.1.2.1
-          (buildDepTable K_dep K_chk q.1.1.1.1 q.1.1.1.2.1 q.1.1.2.1).2 q.1.2).zip q.2)
-      encP2 (encList (encProd encNat encBool)) :=
-    ((ComputableInPolyTime.zip encNat encBool).comp
-      ((hS.comp (ComputableInPolyTime.fst encP1 encBits)).prod
-        (ComputableInPolyTime.bitsToList.comp (ComputableInPolyTime.snd encP1 encBits)))).of_enc_eq
-      fun _ => rfl
-  have hchk_arg : ComputableInPolyTime
-      (fun q : P2 => (((q.1.1.1.1, q.1.1.1.2.1), (q.1.1.2.1,
-        (cutGateDeps K_chk q.1.1.1.2.1
-          (buildDepTable K_dep K_chk q.1.1.1.1 q.1.1.1.2.1 q.1.1.2.1).2 q.1.2).zip q.2)), q.1.2))
-      encP2 (encProd (encProd (encProd encUnary (encList encFullGate))
-        (encProd (encList encNat) (encList (encProd encNat encBool)))) encNat) := by
-    clear hn_In hcut_In hIn_P2 htbl hS_arg hS henum; polytime
-  have hchk : ComputableInPolyTime
-      (fun q : P2 => gateCheckCodeCut q.1.1.1.1 q.1.1.1.2.1 q.1.1.2.1
-        ((cutGateDeps K_chk q.1.1.1.2.1
-          (buildDepTable K_dep K_chk q.1.1.1.1 q.1.1.1.2.1 q.1.1.2.1).2 q.1.2).zip q.2) q.1.2)
-      encP2 encBool :=
-    (computableInPolyTime_gateCheckCodeCut.comp hchk_arg).of_enc_eq fun _ => rfl
-  have hhead_arg : ComputableInPolyTime
-      (fun q : P2 => ((q.1.1.1.1, q.1.1.2.1), q.1.1.1.1 + q.1.2))
-      encP2 (encProd (encProd encUnary (encList encNat)) encNat) := by
-    clear hn_In hcut_In hIn_P2 htbl hS_arg hS henum hzip hchk_arg hchk; polytime
-  have hhead : ComputableInPolyTime
-      (fun q : P2 => reindexWire q.1.1.1.1 q.1.1.2.1 (q.1.1.1.1 + q.1.2)) encP2 encNat :=
-    (computableInPolyTime_reindexWire.comp hhead_arg).of_enc_eq fun _ => rfl
-  have htail_arg : ComputableInPolyTime
-      (fun q : P2 × (ℕ × Bool) => ((q.1.1.1.1.1, q.1.1.1.2.1), q.2.1))
-      (encProd encP2 (encProd encNat encBool))
-      (encProd (encProd encUnary (encList encNat)) encNat) :=
-    ((((hn_In.comp hIn_P2).prod (hcut_In.comp hIn_P2)).comp
-        (ComputableInPolyTime.fst encP2 (encProd encNat encBool))).prod
-      ((ComputableInPolyTime.fst encNat encBool).comp
-        (ComputableInPolyTime.snd encP2 (encProd encNat encBool)))).of_enc_eq fun _ => rfl
-  have hnot_b : ComputableInPolyTime (fun u : ℕ × Bool => !u.2)
-      (encProd encNat encBool) encBool := by
-    clear hn_In hcut_In hIn_P2 htbl hS_arg hS henum hzip hchk_arg hchk hhead_arg hhead htail_arg
-    polytime
-  have htail : ComputableInPolyTime
-      (fun q : P2 =>
-        ((cutGateDeps K_chk q.1.1.1.2.1
-          (buildDepTable K_dep K_chk q.1.1.1.1 q.1.1.1.2.1 q.1.1.2.1).2 q.1.2).zip q.2).map
-          fun u => (reindexWire q.1.1.1.1 q.1.1.2.1 u.1, !u.2))
-      encP2 (encList (encProd encNat encBool)) :=
-    ComputableInPolyTime.mapWithInput hzip
-      ((computableInPolyTime_reindexWire.comp htail_arg).prod
-        (hnot_b.comp (ComputableInPolyTime.snd encP2 (encProd encNat encBool))))
-  exact (ComputableInPolyTime.flatMapWithInput hcut_In
-    (ComputableInPolyTime.mapWithInput henum
-      ((hhead.prod hchk).cons' htail))).of_enc_eq fun _ => rfl
+      (fun a => ((S a).zip (bs a)).map fun u => (reindexWire (r a) (cut a) u.1, !u.2))
+      encIn (encList (encProd encNat encBool)) := by
+  have hzip : ComputableInPolyTime (fun a => (S a).zip (bs a))
+      encIn (encList (encProd encNat encBool)) :=
+    (ComputableInPolyTime.zip encNat encBool).comp
+      (hS.prod (ComputableInPolyTime.bitsToList.comp hbs))
+  exact ComputableInPolyTime.mapWithInput hzip (by polytime)
 
-private theorem computableInPolyTime_circuitCutCNF_out (K_dep K_chk : ℕ) :
+private theorem poly_cutGateClause {γ : Type} {encIn : γ ↪ List Bool} (K_dep K_chk : ℕ)
+    {r : γ → ℕ} {code : γ → FullCode} {cut : γ → List ℕ} {c : γ → ℕ} {bs : γ → List Bool}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hcode : ComputableInPolyTime code encIn encFullCode)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (hc : ComputableInPolyTime c encIn encNat)
+    (hbs : ComputableInPolyTime bs encIn encBits) :
     ComputableInPolyTime
-      (fun p : (ℕ × (List FullGate × List ℕ)) × (List ℕ × Bool) =>
-        let out := p.1.2.2.getD 0 0
-        let S_out := (buildDepTable K_dep K_chk p.1.1 p.1.2.1 p.2.1).2.getD out []
-        (BitString.enumList (min S_out.length K_dep)).flatMap fun a =>
-          let val := (evalCodeCut p.1.1 p.1.2.1 p.2.1 (S_out.zip a)).getD out false
-          if val = p.2.2 then []
-          else [(S_out.zip a).map fun u => (reindexWire p.1.1 p.2.1 u.1, !u.2)])
-      (encProd (encProd encUnary (encProd (encList encFullGate) (encList encNat)))
-        (encProd (encList encNat) encBool)) encCNF := by
-  let In := (ℕ × (List FullGate × List ℕ)) × (List ℕ × Bool)
-  let encIn := encProd (encProd encUnary (encProd (encList encFullGate) (encList encNat)))
-    (encProd (encList encNat) encBool)
-  let P3 := In × List Bool; let encP3 := encProd encIn encBits
-  have hn_In : ComputableInPolyTime (fun p : In => p.1.1) encIn encUnary :=
-    (ComputableInPolyTime.fst encUnary _).comp (ComputableInPolyTime.fst _ _)
-  have hcut_In : ComputableInPolyTime (fun p : In => p.2.1) encIn (encList encNat) :=
-    (ComputableInPolyTime.fst (encList encNat) encBool).comp (ComputableInPolyTime.snd _ _)
-  have htarget_P3 : ComputableInPolyTime (fun q : P3 => q.1.2.2) encP3 encBool :=
-    ((ComputableInPolyTime.snd (encList encNat) encBool).comp (ComputableInPolyTime.snd _ _)).comp
-      (ComputableInPolyTime.fst encIn encBits)
-  have htbl := computableInPolyTime_buildDepTable_snd K_dep K_chk
-  have hout : ComputableInPolyTime (fun p : In => p.1.2.2.getD 0 0) encIn encNat :=
-    ComputableInPolyTime.listGetD_binary (i := fun _ : In => 0) 0
-      ((ComputableInPolyTime.snd (encList encFullGate) (encList encNat)).comp
-        ((ComputableInPolyTime.snd encUnary _).comp (ComputableInPolyTime.fst _ _)))
-      (ComputableInPolyTime.const 0)
-  have hSout : ComputableInPolyTime
-      (fun p : In => (buildDepTable K_dep K_chk p.1.1 p.1.2.1 p.2.1).2.getD (p.1.2.2.getD 0 0) [])
-      encIn (encList encNat) :=
-    ComputableInPolyTime.listGetD_binary [] htbl hout
-  have henum : ComputableInPolyTime
-      (fun p : In => BitString.enumList
-        (min ((buildDepTable K_dep K_chk p.1.1 p.1.2.1 p.2.1).2.getD
-          (p.1.2.2.getD 0 0) []).length K_dep))
-      encIn (encList encBits) :=
-    computableInPolyTime_enumList_min ((ComputableInPolyTime.length encNat).comp hSout) K_dep
+      (fun a =>
+        let S := cutGateDeps K_chk (code a).1
+          (buildDepTable K_dep K_chk (r a) (code a).1 (cut a)).2 (c a)
+        (reindexWire (r a) (cut a) (r a + c a),
+          gateCheckCodeCut (r a) (code a).1 (cut a) (S.zip (bs a)) (c a)) ::
+          (S.zip (bs a)).map fun u => (reindexWire (r a) (cut a) u.1, !u.2))
+      encIn (encList (encProd encNat encBool)) := by
+  have hr_bin : ComputableInPolyTime r encIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp hr
+  have hS : ComputableInPolyTime
+      (fun a => cutGateDeps K_chk (code a).1
+        (buildDepTable K_dep K_chk (r a) (code a).1 (cut a)).2 (c a))
+      encIn (encList encNat) := by polytime
+  have htail := poly_negZipClause hr hcut hS hbs
   have hzip : ComputableInPolyTime
-      (fun q : P3 =>
-        ((buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2.getD
-          (q.1.1.2.2.getD 0 0) []).zip q.2)
-      encP3 (encList (encProd encNat encBool)) :=
-    ((ComputableInPolyTime.zip encNat encBool).comp
-      ((hSout.comp (ComputableInPolyTime.fst encIn encBits)).prod
-        (ComputableInPolyTime.bitsToList.comp (ComputableInPolyTime.snd encIn encBits)))).of_enc_eq
-      fun _ => rfl
-  have hev_arg : ComputableInPolyTime
-      (fun q : P3 => ((q.1.1.1, q.1.1.2.1), (q.1.2.1,
-        ((buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2.getD
-          (q.1.1.2.2.getD 0 0) []).zip q.2)))
-      encP3 (encProd (encProd encUnary (encList encFullGate))
-        (encProd (encList encNat) (encList (encProd encNat encBool)))) := by
-    clear hn_In hcut_In htarget_P3 htbl hout hSout henum; polytime
-  have hev : ComputableInPolyTime
-      (fun q : P3 =>
-        evalCodeCut q.1.1.1 q.1.1.2.1 q.1.2.1
-          (((buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2.getD
-            (q.1.1.2.2.getD 0 0) []).zip q.2))
-      encP3 (encList encBool) :=
-    (computableInPolyTime_evalCodeCut.comp hev_arg).of_enc_eq fun _ => rfl
-  have hval : ComputableInPolyTime
-      (fun q : P3 =>
-        (evalCodeCut q.1.1.1 q.1.1.2.1 q.1.2.1
-          (((buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2.getD
-            (q.1.1.2.2.getD 0 0) []).zip q.2)).getD (q.1.1.2.2.getD 0 0) false)
-      encP3 encBool :=
-    ComputableInPolyTime.listGetD_binary false hev
-      (hout.comp (ComputableInPolyTime.fst encIn encBits))
-  have htail_arg : ComputableInPolyTime
-      (fun q : P3 × (ℕ × Bool) => ((q.1.1.1.1, q.1.1.2.1), q.2.1))
-      (encProd encP3 (encProd encNat encBool))
-      (encProd (encProd encUnary (encList encNat)) encNat) :=
-    ((((hn_In.prod hcut_In).comp (ComputableInPolyTime.fst encIn encBits)).comp
-        (ComputableInPolyTime.fst encP3 (encProd encNat encBool))).prod
-      ((ComputableInPolyTime.fst encNat encBool).comp
-        (ComputableInPolyTime.snd encP3 (encProd encNat encBool)))).of_enc_eq fun _ => rfl
-  have hnot_b : ComputableInPolyTime (fun u : ℕ × Bool => !u.2)
-      (encProd encNat encBool) encBool := by
-    clear hn_In hcut_In htarget_P3 htbl hout hSout henum hzip hev_arg hev hval htail_arg
-    polytime
-  have htail : ComputableInPolyTime
-      (fun q : P3 =>
-        (((buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2.getD
-          (q.1.1.2.2.getD 0 0) []).zip q.2).map fun u => (reindexWire q.1.1.1 q.1.2.1 u.1, !u.2))
-      encP3 (encList (encProd encNat encBool)) :=
-    ComputableInPolyTime.mapWithInput hzip
-      ((computableInPolyTime_reindexWire.comp htail_arg).prod
-        (hnot_b.comp (ComputableInPolyTime.snd encP3 (encProd encNat encBool))))
-  have hbeq : ComputableInPolyTime (fun b : Bool × Bool => decide (b.1 = b.2))
-      (encProd encBool encBool) encBool := by
-    clear hn_In hcut_In htarget_P3 htbl hout hSout henum hzip hev_arg hev hval htail_arg hnot_b
-    clear htail
-    polytime
-  have hbody : ComputableInPolyTime
-      (fun q : P3 =>
-        let out := q.1.1.2.2.getD 0 0
-        let S_out := (buildDepTable K_dep K_chk q.1.1.1 q.1.1.2.1 q.1.2.1).2.getD out []
-        if (evalCodeCut q.1.1.1 q.1.1.2.1 q.1.2.1 (S_out.zip q.2)).getD out false = q.1.2.2
-        then [] else [(S_out.zip q.2).map fun u => (reindexWire q.1.1.1 q.1.2.1 u.1, !u.2)])
-      encP3 encCNF :=
-    ((hbeq.comp (hval.prod htarget_P3)).ite (ComputableInPolyTime.const ([] : CNF ℕ))
-      (htail.cons' (ComputableInPolyTime.const ([] : CNF ℕ)))).of_enc_eq fun _ =>
-      congrArg encCNF (by simp only [Function.comp_apply, decide_eq_true_eq])
-  exact (ComputableInPolyTime.flatMapWithInput henum hbody).of_enc_eq fun _ => rfl
+      (fun a => (cutGateDeps K_chk (code a).1
+        (buildDepTable K_dep K_chk (r a) (code a).1 (cut a)).2 (c a)).zip (bs a))
+      encIn (encList (encProd encNat encBool)) :=
+    (ComputableInPolyTime.zip encNat encBool).comp
+      (hS.prod (ComputableInPolyTime.bitsToList.comp hbs))
+  polytime
 
 /-- Polynomial-time certificate for `circuitCutCNF`. -/
-theorem computableInPolyTime_circuitCutCNF (K_dep K_chk : ℕ) :
-    ComputableInPolyTime
-      (fun p : (ℕ × FullCode) × (List ℕ × Bool) =>
-        circuitCutCNF K_dep K_chk p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary encFullCode) (encProd (encList encNat) encBool)) encCNF :=
-  (ComputableInPolyTime.listAppend'
-    (computableInPolyTime_circuitCutCNF_cut K_dep K_chk)
-    (computableInPolyTime_circuitCutCNF_out K_dep K_chk)).of_enc_eq fun _ => rfl
+theorem computableInPolyTime_circuitCutCNF {γ : Type} {encIn : γ ↪ List Bool}
+    (K_dep K_chk : ℕ) {r : γ → ℕ} {code : γ → FullCode} {cut : γ → List ℕ} {target : γ → Bool}
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hcode : ComputableInPolyTime code encIn encFullCode)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat))
+    (htarget : ComputableInPolyTime target encIn encBool) :
+    ComputableInPolyTime (fun a => circuitCutCNF K_dep K_chk (r a) (code a) (cut a) (target a))
+      encIn encCNF := by
+  have hbase : ComputableInPolyTime
+      (fun p : CutCNFInput => circuitCutCNF K_dep K_chk p.r p.code p.cut p.target)
+      encCutCNFInput encCNF := by
+    have htbl : ComputableInPolyTime
+        (fun p : CutCNFInput => (buildDepTable K_dep K_chk p.r p.code.1 p.cut).2)
+        encCutCNFInput (encList (encList encNat)) := by polytime
+    have hcutClauses : ComputableInPolyTime
+        (fun p : CutCNFInput =>
+          p.cut.flatMap fun c =>
+            let S := cutGateDeps K_chk p.code.1 (buildDepTable K_dep K_chk p.r p.code.1 p.cut).2 c
+            (BitString.enumList (min S.length K_chk)).map fun a =>
+              let val := gateCheckCodeCut p.r p.code.1 p.cut (S.zip a) c
+              (reindexWire p.r p.cut (p.r + c), val) ::
+                (S.zip a).map fun u => (reindexWire p.r p.cut u.1, !u.2))
+        encCutCNFInput encCNF :=
+      ComputableInPolyTime.flatMapWithInput (by polytime)
+        (ComputableInPolyTime.mapWithInput (by polytime)
+          (poly_cutGateClause K_dep K_chk (by polytime) (by polytime) (by polytime)
+            (by polytime) (by polytime)))
+    have houtClauses : ComputableInPolyTime
+        (fun p : CutCNFInput =>
+          let out := p.code.2.getD 0 0
+          let S_out := (buildDepTable K_dep K_chk p.r p.code.1 p.cut).2.getD out []
+          (BitString.enumList (min S_out.length K_dep)).flatMap fun a =>
+            let val := (evalCodeCut p.r p.code.1 p.cut (S_out.zip a)).getD out false
+            if val = p.target then []
+            else [(S_out.zip a).map fun u => (reindexWire p.r p.cut u.1, !u.2)])
+        encCutCNFInput encCNF := by
+      clear hcutClauses
+      have hout : ComputableInPolyTime (fun p : CutCNFInput => p.code.2.getD 0 0)
+          encCutCNFInput encNat :=
+        ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
+      have hSout : ComputableInPolyTime
+          (fun p : CutCNFInput =>
+            (buildDepTable K_dep K_chk p.r p.code.1 p.cut).2.getD (p.code.2.getD 0 0) [])
+          encCutCNFInput (encList encNat) :=
+        ComputableInPolyTime.listGetD_binary [] htbl hout
+      have henum : ComputableInPolyTime
+          (fun p : CutCNFInput =>
+            BitString.enumList (min ((buildDepTable K_dep K_chk p.r p.code.1 p.cut).2.getD
+              (p.code.2.getD 0 0) []).length K_dep))
+          encCutCNFInput (encList encBits) :=
+        poly_enumList_min ((ComputableInPolyTime.length encNat).comp hSout) K_dep
+      refine ComputableInPolyTime.flatMapWithInput henum ?_
+      have hfst := ComputableInPolyTime.fst encCutCNFInput encBits
+      have hsnd := ComputableInPolyTime.snd encCutCNFInput encBits
+      have hr1 : ComputableInPolyTime (fun q : CutCNFInput × List Bool => q.1.r)
+          (encProd encCutCNFInput encBits) encUnary :=
+        (by clear htbl hout hSout henum hfst hsnd; polytime)
+      have hcode1 : ComputableInPolyTime (fun q : CutCNFInput × List Bool => q.1.code.1)
+          (encProd encCutCNFInput encBits) (encList encFullGate) :=
+        (by clear htbl hout hSout henum hfst hsnd hr1; polytime)
+      have hcut1 : ComputableInPolyTime (fun q : CutCNFInput × List Bool => q.1.cut)
+          (encProd encCutCNFInput encBits) (encList encNat) :=
+        (by clear htbl hout hSout henum hfst hsnd hr1 hcode1; polytime)
+      have htgt1 : ComputableInPolyTime (fun q : CutCNFInput × List Bool => q.1.target)
+          (encProd encCutCNFInput encBits) encBool :=
+        (by clear htbl hout hSout henum hfst hsnd hr1 hcode1 hcut1; polytime)
+      have hSout' := hSout.comp hfst
+      have hzip : ComputableInPolyTime
+          (fun q : CutCNFInput × List Bool =>
+            ((buildDepTable K_dep K_chk q.1.r q.1.code.1 q.1.cut).2.getD
+              (q.1.code.2.getD 0 0) []).zip q.2)
+          (encProd encCutCNFInput encBits) (encList (encProd encNat encBool)) :=
+        (ComputableInPolyTime.zip encNat encBool).comp
+          (hSout'.prod (ComputableInPolyTime.bitsToList.comp hsnd))
+      have hval := ComputableInPolyTime.listGetD_binary (encA := encBool) false
+        (poly_evalCodeCut hr1 hcode1 hcut1 hzip) (hout.comp hfst)
+      have htail := poly_negZipClause hr1 hcut1 hSout' hsnd
+      exact ((ComputableInPolyTime.decide_eq' hval htgt1).ite
+        (ComputableInPolyTime.const []) (htail.cons' (ComputableInPolyTime.const []))).of_enc_eq
+        fun q => congrArg encCNF (by simp only [decide_eq_true_eq, Function.comp_apply])
+    exact ComputableInPolyTime.listAppend' hcutClauses houtClauses
+  exact hbase.comp (by polytime : ComputableInPolyTime
+    (fun a => CutCNFInput.mk (r a) (code a) (cut a) (target a)) encIn encCutCNFInput)
 
 end PolyTimeCerts
 

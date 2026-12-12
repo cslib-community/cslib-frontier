@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Full
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Circuit.MapLines
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.SeriesParallel
+import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Separator
 import Mathlib.Tactic.Ring
 
@@ -23,11 +24,12 @@ Defines:
   its `C.size` gates (`Fin C.size`), excluding input nodes.
 * `Cslib.Circuits.HasTreewidthLe`: canonical `SimpleGraph.treewidth` bound on `gateGraph C`.
 * `Cslib.Circuits.LinearSize`, `Cslib.Circuits.BoundedTreewidthLinearSize`, and
-  `Cslib.Circuits.SeriesParallelLinearSize`: linear-size circuit classes (the last using Duffin
-  two-terminal series-parallel gate graphs `SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`).
-* `Cslib.Circuits.embedDeMorganLineToFull`,
-  `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`: line-by-line embedding of De Morgan
-  circuits into the full binary basis `fullSignature 2 Bool`.
+  `Cslib.Circuits.DuffinSeriesParallelLinearSize`: linear-size circuit classes (the last using
+  Duffin two-terminal series-parallel gate graphs `SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`,
+  distinct from Valiant's level-labeled series-parallel VSP class tracked in #15901).
+* `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`: embedding of De Morgan linear-size
+  circuits into the full binary basis `fullSignature 2 Bool` via
+  `fullInterpretation_simulatesWithCost`.
 * `Cslib.Circuits.backwardCone`, `Cslib.Circuits.residualWireDep`,
   `Cslib.Circuits.gateCheckWireDep`, and `Cslib.Circuits.exists_circuit_treewidth_separator`:
   lifting `SimpleGraph.exists_treewidth_separator_cut` to fan-in-`≤ 2` circuits.
@@ -35,24 +37,22 @@ Defines:
 **Model note:** `gateGraph` contains gates only (inputs excluded). Excluding inputs can only reduce
 undirected `SimpleGraph.treewidth` and preserves `SimpleGraph.IsSeriesParallel`, so lower bounds
 against `gateGraph`-based classes are at least as strong as lower bounds against the full
-input+gate undirected graph. Moreover, `SeriesParallelLinearSize` uses Duffin-TTSP graphs
+input+gate undirected graph. Moreover, `DuffinSeriesParallelLinearSize` uses Duffin-TTSP graphs
 (`treewidth ≤ 2`), which is strictly narrower than Valiant's level-labeled series-parallel (VSP)
-circuit class.
+circuit class (#15901).
 
 ## Main definitions
 
 * `Cslib.Circuits.gateGraph`, `Cslib.Circuits.HasTreewidthLe`
 * `Cslib.Circuits.LinearSize`, `Cslib.Circuits.BoundedTreewidthLinearSize`,
-  `Cslib.Circuits.SeriesParallelLinearSize`
-* `Cslib.Circuits.embedDeMorganLineToFull`
+  `Cslib.Circuits.DuffinSeriesParallelLinearSize`
 * `Cslib.Circuits.backwardCone`, `Cslib.Circuits.residualWireDep`, `Cslib.Circuits.gateCheckWireDep`
 
 ## Main results
 
 * `Cslib.Circuits.mem_linearSize_deMorgan_iff`
-* `Cslib.Circuits.seriesParallelLinearSize_subset_boundedTreewidthLinearSize`
-* `Cslib.Circuits.eval_embedDeMorganLineToFull`,
-  `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`
+* `Cslib.Circuits.duffinSeriesParallelLinearSize_subset_boundedTreewidthLinearSize`
+* `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`
 * `Cslib.Circuits.exists_circuit_treewidth_separator`
 -/
 
@@ -99,9 +99,10 @@ that every slice `L.slice n` is computed by a circuit of size at most `c * (n + 
     C.Computes I (single (L.slice n)) ∧ C.size ≤ c * (n + 1) ∧ HasTreewidthLe C tw}
 
 /-- Languages decidable by linear-size `σ`-circuits whose gate-dependency graph `gateGraph C`
-(gates only, inputs excluded) is a Duffin two-terminal series-parallel subgraph
-(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`). -/
-@[expose] def SeriesParallelLinearSize {σ : Signature} (I : Interpretation σ Bool) :
+(gates only, inputs excluded) is a Duffin two-terminal series-parallel (TTSP) subgraph
+(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; strictly narrower than Valiant's level-labeled
+VSP circuit class tracked in #15901). -/
+@[expose] def DuffinSeriesParallelLinearSize {σ : Signature} (I : Interpretation σ Bool) :
     Set (Language Bool) :=
   {L | ∃ c : ℕ, ∀ n, ∃ C : Circuit σ n 1,
     C.Computes I (single (L.slice n)) ∧ C.size ≤ c * (n + 1) ∧ IsSeriesParallel (gateGraph C)}
@@ -114,41 +115,26 @@ theorem mem_linearSize_deMorgan_iff {L : Language Bool} :
   refine exists_congr fun c => forall_congr' fun n => ?_
   exact complexity_le_iff.symm
 
-/-- **Series-parallel linear-size circuits embed into `BoundedTreewidthLinearSize I 2`.** -/
-theorem seriesParallelLinearSize_subset_boundedTreewidthLinearSize {σ : Signature}
+/-- **Duffin-TTSP linear-size circuits embed into `BoundedTreewidthLinearSize I 2`.** -/
+theorem duffinSeriesParallelLinearSize_subset_boundedTreewidthLinearSize {σ : Signature}
     (I : Interpretation σ Bool) :
-    SeriesParallelLinearSize I ⊆ BoundedTreewidthLinearSize I 2 := by
+    DuffinSeriesParallelLinearSize I ⊆ BoundedTreewidthLinearSize I 2 := by
   rintro L ⟨c, hL⟩
   refine ⟨c, fun n => ?_⟩
   obtain ⟨C, hcomp, hsz, hsp⟩ := hL n
   exact ⟨C, hcomp, hsz, hsp.treewidth_le_two⟩
 
-/-- Line-by-line embedding of a De Morgan circuit into `fullSignature 2 Bool` (`B₂`) preserving
-gate count and evaluation. -/
-@[expose] def embedDeMorganLineToFull {n g : ℕ} :
-    Line Boolean.signature n g → Line (fullSignature 2 Bool) n g
-  | ⟨.const b, _⟩ => ⟨.con b, Fin.elim0⟩
-  | ⟨.not, wires⟩ => ⟨.fn fun t => !t 0, fun _ => wires 0⟩
-  | ⟨.and, wires⟩ => ⟨.fn fun t => t 0 && t 1, wires⟩
-  | ⟨.or, wires⟩ => ⟨.fn fun t => t 0 || t 1, wires⟩
-
-/-- `embedDeMorganLineToFull` preserves single-line evaluation under `fullInterpretation`. -/
-theorem eval_embedDeMorganLineToFull {n g : ℕ} (line : Line Boolean.signature n g)
-    (x : Fin n → Bool) (gates : Fin g → Bool) :
-    (embedDeMorganLineToFull line).eval (fullInterpretation (k := 2)) x gates =
-      line.eval Boolean.interpretation x gates := by
-  rcases line with ⟨op, wires⟩
-  cases op <;> rfl
-
 /-- Every De Morgan linear-size language is in `LinearSize (fullInterpretation (k := 2))`. -/
 theorem linearSize_deMorgan_subset_fullBinary :
     LinearSize Boolean.interpretation ⊆ LinearSize (fullInterpretation (k := 2)) := by
+  have hsim : (fullInterpretation (k := 2)).SimulatesWithCost Boolean.interpretation (fun _ => 1) :=
+    fullInterpretation_simulatesWithCost Boolean.interpretation fun op => by
+      cases op <;> simp
   rintro L ⟨c, hL⟩
   refine ⟨c, fun n => ?_⟩
   obtain ⟨C, hcomp, hsz⟩ := hL n
-  refine ⟨C.mapLines embedDeMorganLineToFull, fun x => ?_, hsz⟩
-  rw [C.eval_mapLines eval_embedDeMorganLineToFull]
-  exact hcomp x
+  obtain ⟨D, heval, hDsz⟩ := C.exists_simulation_le hsim
+  exact ⟨D, fun x => (congrFun heval x).trans (hcomp x), hDsz.trans (by simpa using hsz)⟩
 
 /-! ### Backward cones and cut-bounded boundary wire dependencies -/
 
@@ -346,6 +332,7 @@ private example :
   have hsp : IsSeriesParallel (gateGraph C) := by
     refine ⟨.edge, ⟨fun v => ⟨v.val, v.isLt⟩, ?_⟩, fun _ _ h => Fin.ext (congrArg Fin.val h)⟩
     intro u v huv
+    rw [SeriesParallelSpec.toSimpleGraph_edge_adj]
     have hne : u ≠ v := (gateGraph C).ne_of_adj huv
     fin_cases u <;> fin_cases v
     · exact (hne rfl).elim
@@ -362,40 +349,51 @@ private example :
   refine ⟨C, rfl, hadj, hsp, hsp.treewidth_le_two⟩
 
 /-- Non-vacuity witness: the input-reading language `{x : List Bool | x.getD 0 false = true}`
-belongs to `SeriesParallelLinearSize (fullInterpretation (k := 2))`, hence also to
+belongs to `DuffinSeriesParallelLinearSize (fullInterpretation (k := 2))`, hence also to
 `BoundedTreewidthLinearSize _ 2` and `LinearSize _`. -/
 private example :
     {x : List Bool | x.getD 0 false = true} ∈
-      SeriesParallelLinearSize (fullInterpretation (k := 2)) := by
+      DuffinSeriesParallelLinearSize (fullInterpretation (k := 2)) := by
   classical
   have hsp1 : ∀ {k : ℕ} (C : Circuit (fullSignature 2 Bool) k 1), C.size = 1 →
       IsSeriesParallel (gateGraph C) := fun C hsz =>
     ⟨.edge, ⟨fun _ => ⟨0, by decide⟩, fun {u v} h => by
-      have hEq : u = v := Fin.ext (by have := u.isLt; have := v.isLt; omega)
+      have hu := u.isLt
+      have hv := v.isLt
+      have hEq : u = v := Fin.ext (by omega)
       exact ((gateGraph C).loopless.irrefl u (hEq ▸ h)).elim⟩,
-      fun u v _ => Fin.ext (by have := u.isLt; have := v.isLt; omega)⟩
+      fun u v _ =>
+        have hu := u.isLt
+        have hv := v.isLt
+        Fin.ext (by omega)⟩
   refine ⟨1, fun n => ?_⟩
   cases n with
   | zero =>
     let C : Circuit (fullSignature 2 Bool) 0 1 :=
       ⟨.gate .empty ⟨.con false, Fin.elim0⟩, fun _ => .gate 0⟩
-    refine ⟨C, fun x => ?_, by change 1 ≤ 1 * (0 + 1); omega, hsp1 C rfl⟩
-    ext i; fin_cases i
+    refine ⟨C, fun x => ?_, le_rfl, hsp1 C rfl⟩
+    ext i
+    fin_cases i
     change (Program.empty.gate _).eval fullInterpretation x (Fin.last 0) = _
     rw [Program.eval_gate_last]
-    exact (decide_eq_false (by change (List.ofFn x).getD 0 false ≠ true; simp [List.getD])).symm
+    refine (decide_eq_false ?_).symm
+    change (List.ofFn x).getD 0 false ≠ true
+    simp [List.getD]
   | succ m =>
     let C : Circuit (fullSignature 2 Bool) (m + 1) 1 :=
       ⟨.gate .empty ⟨.fn fun t => t 0, fun _ => .input 0⟩, fun _ => .gate 0⟩
     refine ⟨C, fun x => ?_, by change 1 ≤ 1 * (m + 1 + 1); omega, hsp1 C rfl⟩
-    ext i; fin_cases i
+    ext i
+    fin_cases i
     change (Program.empty.gate _).eval fullInterpretation x (Fin.last 0) = _
     rw [Program.eval_gate_last]
     change x 0 = single (Language.slice {x | x.getD 0 false = true} (m + 1)) x 0
     cases hx : x 0
-    · exact (decide_eq_false (by
-        change (List.ofFn x).getD 0 false ≠ true; simp [List.getD_eq_getElem?_getD, hx])).symm
-    · exact (decide_eq_true (by
-        change (List.ofFn x).getD 0 false = true; simp [List.getD_eq_getElem?_getD, hx])).symm
+    · refine (decide_eq_false ?_).symm
+      change (List.ofFn x).getD 0 false ≠ true
+      simp [List.getD_eq_getElem?_getD, hx]
+    · refine (decide_eq_true ?_).symm
+      change (List.ofFn x).getD 0 false = true
+      simp [List.getD_eq_getElem?_getD, hx]
 
 end Cslib.Circuits

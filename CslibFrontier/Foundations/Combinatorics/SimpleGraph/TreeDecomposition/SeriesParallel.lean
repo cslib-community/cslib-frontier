@@ -63,7 +63,7 @@ namespace SeriesParallelSpec
 
 /-- Left embedding for series composition: `0 ↦ 0`, `1 ↦ 2 + left.internalCount`, internal
 vertex `2 + i ↦ 2 + i`. -/
-@[expose] def seriesLeftMap (left right : SeriesParallelSpec) :
+private def seriesLeftMap (left right : SeriesParallelSpec) :
     Fin (left.internalCount + 2) → Fin ((series left right).internalCount + 2) := fun v =>
   if v.val = 0 then ⟨0, by simp [internalCount]⟩
   else if v.val = 1 then ⟨2 + left.internalCount, by simp [internalCount]; omega⟩
@@ -71,20 +71,20 @@ vertex `2 + i ↦ 2 + i`. -/
 
 /-- Right embedding for series composition: `0 ↦ 2 + left.internalCount`, `1 ↦ 1`, internal
 vertex `2 + j ↦ 3 + left.internalCount + j`. -/
-@[expose] def seriesRightMap (left right : SeriesParallelSpec) :
+private def seriesRightMap (left right : SeriesParallelSpec) :
     Fin (right.internalCount + 2) → Fin ((series left right).internalCount + 2) := fun v =>
   if v.val = 0 then ⟨2 + left.internalCount, by simp [internalCount]; omega⟩
   else if v.val = 1 then ⟨1, by simp [internalCount]⟩
   else ⟨left.internalCount + 1 + v.val, by have := v.isLt; simp [internalCount]; omega⟩
 
 /-- Left embedding for parallel composition: `v ↦ v`. -/
-@[expose] def parallelLeftMap (left right : SeriesParallelSpec) :
+private def parallelLeftMap (left right : SeriesParallelSpec) :
     Fin (left.internalCount + 2) → Fin ((parallel left right).internalCount + 2) := fun v =>
   ⟨v.val, by have := v.isLt; simp [internalCount]; omega⟩
 
 /-- Right embedding for parallel composition: `0 ↦ 0`, `1 ↦ 1`, internal vertex
 `2 + j ↦ 2 + left.internalCount + j`. -/
-@[expose] def parallelRightMap (left right : SeriesParallelSpec) :
+private def parallelRightMap (left right : SeriesParallelSpec) :
     Fin (right.internalCount + 2) → Fin ((parallel left right).internalCount + 2) := fun v =>
   if v.val = 0 then ⟨0, by simp [internalCount]⟩
   else if v.val = 1 then ⟨1, by simp [internalCount]⟩
@@ -122,7 +122,7 @@ private theorem parallelRightMap_injective (left right : SeriesParallelSpec) :
   split_ifs at hv <;> simp only [] at hv <;> exact Fin.ext (by omega)
 
 /-- Adjacency relation of a TTSP specification on `Fin (sp.internalCount + 2)`. -/
-@[expose] def toAdj : (sp : SeriesParallelSpec) →
+private def toAdj : (sp : SeriesParallelSpec) →
     Fin (sp.internalCount + 2) → Fin (sp.internalCount + 2) → Prop
   | .edge, u, v => (u.val = 0 ∧ v.val = 1) ∨ (u.val = 1 ∧ v.val = 0)
   | .series left right, u, v =>
@@ -167,11 +167,17 @@ private theorem toAdj_irrefl (sp : SeriesParallelSpec) (u : Fin (sp.internalCoun
 
 /-- Underlying undirected simple graph of a TTSP specification on `Fin (sp.internalCount + 2)`,
 with `0` as source and `1` as sink. -/
-@[expose] def toSimpleGraph (sp : SeriesParallelSpec) :
+def toSimpleGraph (sp : SeriesParallelSpec) :
     SimpleGraph (Fin (sp.internalCount + 2)) where
   Adj := sp.toAdj
-  symm := ⟨fun _ _ h => by exact toAdj_symm sp h⟩
-  loopless := ⟨fun u h => by exact toAdj_irrefl sp u h⟩
+  symm := ⟨fun _ _ h => toAdj_symm sp h⟩
+  loopless := ⟨fun u h => toAdj_irrefl sp u h⟩
+
+/-- Adjacency characterization for the single-edge TTSP graph `.edge`: source `0` and sink `1` are
+adjacent and no other pair is adjacent. -/
+@[simp] theorem toSimpleGraph_edge_adj {u v : Fin (edge.internalCount + 2)} :
+    edge.toSimpleGraph.Adj u v ↔ (u.val = 0 ∧ v.val = 1) ∨ (u.val = 1 ∧ v.val = 0) :=
+  Iff.rfl
 
 /-- Core `NiceTree` for a TTSP graph whose root bag is `{0, 1}` and whose maximum bag size is at
 most `3` (width at most `2`). -/
@@ -329,6 +335,40 @@ private theorem coversFinset_toNiceTreeCore (sp : SeriesParallelSpec)
     · exact Or.inr (Or.inr
         (coversFinset_map_pair (parallelRightMap_injective left right) (ihR hab)))
 
+private theorem seriesLeftMap_val_ne_one (left right : SeriesParallelSpec)
+    (a : Fin (left.internalCount + 2)) : (seriesLeftMap left right a).val ≠ 1 := by
+  have ha := a.isLt
+  simp only [seriesLeftMap]
+  split_ifs <;> simp only [] <;> omega
+
+private theorem seriesRightMap_val_ne_zero (left right : SeriesParallelSpec)
+    (a : Fin (right.internalCount + 2)) : (seriesRightMap left right a).val ≠ 0 := by
+  have ha := a.isLt
+  simp only [seriesRightMap]
+  split_ifs <;> simp only [] <;> omega
+
+private theorem seriesLeftMap_ne_seriesRightMap (left right : SeriesParallelSpec)
+    {a : Fin (left.internalCount + 2)} (ha0 : a.val ≠ 0) (ha1 : a.val ≠ 1)
+    (b : Fin (right.internalCount + 2)) :
+    seriesLeftMap left right a ≠ seriesRightMap left right b := by
+  intro hEq
+  have ha := a.isLt
+  have hb := b.isLt
+  have hv := congrArg Fin.val hEq
+  simp only [seriesLeftMap, ha0, ha1, ↓reduceIte, seriesRightMap] at hv
+  split_ifs at hv <;> simp only [] at hv <;> omega
+
+private theorem parallelLeftMap_ne_parallelRightMap (left right : SeriesParallelSpec)
+    {a : Fin (left.internalCount + 2)} (ha0 : a.val ≠ 0) (ha1 : a.val ≠ 1)
+    (b : Fin (right.internalCount + 2)) :
+    parallelLeftMap left right a ≠ parallelRightMap left right b := by
+  intro hEq
+  have ha := a.isLt
+  have hb := b.isLt
+  have hv := congrArg Fin.val hEq
+  simp only [parallelLeftMap, parallelRightMap] at hv
+  split_ifs at hv <;> simp only [] at hv <;> omega
+
 private theorem localValid_toNiceTreeCore (sp : SeriesParallelSpec) :
     sp.toNiceTreeCore.LocalValid := by
   induction sp with
@@ -349,21 +389,17 @@ private theorem localValid_toNiceTreeCore (sp : SeriesParallelSpec) :
     have hsnk : snk ∉ (left.toNiceTreeCore.map (seriesLeftMap left right)).subtreeVerts := by
       rw [NiceTree.subtreeVerts_map, Finset.mem_image]
       rintro ⟨a, -, ha⟩
-      have ha_lt := a.isLt
-      have hv := congrArg Fin.val ha
-      simp only [seriesLeftMap, snk] at hv
-      split_ifs at hv <;> simp only [] at hv <;> omega
+      exact seriesLeftMap_val_ne_one left right a (congrArg Fin.val ha)
     have hsrc : src ∉ (right.toNiceTreeCore.map (seriesRightMap left right)).subtreeVerts := by
       rw [NiceTree.subtreeVerts_map, Finset.mem_image]
       rintro ⟨a, -, ha⟩
-      have ha_lt := a.isLt
-      have hv := congrArg Fin.val ha
-      simp only [seriesRightMap, src] at hv
-      split_ifs at hv <;> simp only [] at hv <;> omega
+      exact seriesRightMap_val_ne_zero left right a (congrArg Fin.val ha)
     refine ⟨by change mid ∈ (NiceTree.introduce snk _).bag; simp [NiceTree.bag, hbagL], ?_, ?_,
       ⟨hsnk, NiceTree.localValid_map (seriesLeftMap_injective left right) ihL⟩,
       ⟨hsrc, NiceTree.localValid_map (seriesRightMap_injective left right) ihR⟩⟩
-    · ext w; simp only [NiceTree.bag, hbagL, hbagR, Finset.mem_insert, Finset.mem_singleton]; tauto
+    · ext w
+      simp only [NiceTree.bag, hbagL, hbagR, Finset.mem_insert, Finset.mem_singleton]
+      tauto
     · rw [Finset.disjoint_left]
       intro w hwL hwR
       simp only [Finset.mem_sdiff, NiceTree.bag, hbagL, NiceTree.subtreeVerts, Finset.mem_insert,
@@ -372,15 +408,11 @@ private theorem localValid_toNiceTreeCore (sp : SeriesParallelSpec) :
       · exact hwL.2 (Or.inl rfl)
       · rcases hwR with hEq | ⟨b, -, hEq⟩
         · exact hwL.2 (Or.inr (Or.inl hEq))
-        · have ha_lt := a.isLt
-          have hb_lt := b.isLt
-          have hv := congrArg Fin.val hEq
-          have ha0 : a.val ≠ 0 := fun h =>
+        · have ha0 : a.val ≠ 0 := fun h =>
             hwL.2 (Or.inr (Or.inl (Fin.ext (by simp [seriesLeftMap, src, h]))))
           have ha1 : a.val ≠ 1 := fun h =>
             hwL.2 (Or.inr (Or.inr (Fin.ext (by simp [seriesLeftMap, mid, h]))))
-          simp only [seriesLeftMap, ha0, ha1, ↓reduceIte, seriesRightMap] at hv
-          split_ifs at hv <;> simp only [] at hv <;> omega
+          exact seriesLeftMap_ne_seriesRightMap left right ha0 ha1 b hEq.symm
   | parallel left right ihL ihR =>
     have hbagL : (left.toNiceTreeCore.map (parallelLeftMap left right)).bag =
         {⟨0, by simp [internalCount]⟩, ⟨1, by simp [internalCount]⟩} := by
@@ -400,13 +432,8 @@ private theorem localValid_toNiceTreeCore (sp : SeriesParallelSpec) :
       NiceTree.subtreeVerts_map, Finset.mem_image] at hwL hwR
     rcases hwL.1 with ⟨a, -, rfl⟩
     rcases hwR with ⟨b, -, hEq⟩
-    have ha_lt := a.isLt
-    have hb_lt := b.isLt
-    have hv := congrArg Fin.val hEq
-    have ha0 : a.val ≠ 0 := fun h => hwL.2 (Or.inl (Fin.ext h))
-    have ha1 : a.val ≠ 1 := fun h => hwL.2 (Or.inr (Fin.ext h))
-    simp only [parallelLeftMap, parallelRightMap] at hv
-    split_ifs at hv <;> simp only [] at hv <;> omega
+    exact parallelLeftMap_ne_parallelRightMap left right
+      (fun h => hwL.2 (Or.inl (Fin.ext h))) (fun h => hwL.2 (Or.inr (Fin.ext h))) b hEq.symm
 
 /-- **Every two-terminal series-parallel graph has canonical `SimpleGraph.treewidth` at most
 `2`.** -/

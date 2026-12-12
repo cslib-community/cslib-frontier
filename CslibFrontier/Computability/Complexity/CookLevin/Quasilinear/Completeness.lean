@@ -479,12 +479,9 @@ private theorem meaning_switch {inst : ℕ} (hinst : inst < (Λ).count .switch) 
     (Λ).Meaning D (x[·]?) σ .switch inst := by
   simp only [Layout.count] at hinst
   simp only [Layout.Meaning]
-  have hP : 0 < (Λ).P := by unfold Layout.P; omega
-  have hN : 0 < (Λ).N := by have := (Λ).two_le_N; omega
-  have hL : 0 < (Λ).L := by
-    rcases Nat.eq_zero_or_pos (Λ).L with h | h
-    · simp [h] at hinst
-    · exact h
+  have hP : 0 < (Λ).P := (Λ).P_pos
+  have hN : 0 < (Λ).N := (Λ).N_pos
+  have hL : 0 < (Λ).L := (Λ).L_pos
   set b := inst % (Λ).P
   set w := inst / (Λ).P % (Λ).N
   set ℓ := inst / (Λ).P / (Λ).N % (Λ).L

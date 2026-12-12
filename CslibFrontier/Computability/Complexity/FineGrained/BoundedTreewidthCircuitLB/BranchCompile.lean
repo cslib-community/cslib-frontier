@@ -11,18 +11,19 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.CutCNF
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.PackedLayout
 public import CslibFrontier.Computability.Complexity.FineGrained
-import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Finset.Card
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -62,15 +63,6 @@ private theorem ofFn_natToBitString {r u : ℕ} (hu : u < 2 ^ r) :
 theorem binaryValue_ofFn_natToBitString {r u : ℕ} (hu : u < 2 ^ r) :
     BitString.binaryValue (List.ofFn (natToBitString r u)) = u := by
   rw [ofFn_natToBitString hu, BitString.binaryValue_binaryWord]
-
-/-- Two assignments agreeing below `B` evaluate every CNF with variables `< B` identically. -/
-theorem eval_congr_of_vars_lt {φ : CNF ℕ} {B : ℕ}
-    (hB : ∀ cl ∈ φ, ∀ lit ∈ cl, lit.1 < B) {f g : ℕ → Bool} (hfg : ∀ w < B, f w = g w) :
-    φ.eval f = φ.eval g := by
-  rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
-  refine forall₂_congr fun cl hcl => ?_
-  rw [Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
-  exact exists_congr fun lit => and_congr_right fun hlit => by rw [hfg lit.1 (hB cl hcl lit hlit)]
 
 private theorem testBit_partner (e w k : ℕ) :
     (partner e w).testBit k = (w.testBit k ^^ decide (k = e)) := by
@@ -406,7 +398,7 @@ private theorem geUnits_width_vars {K τ a d : ℕ} (hK : 1 ≤ K) (hd : d < τ 
           rw [List.mem_range] at hi; rw [List.mem_singleton] at hlit; subst hlit; omega⟩
 
 private theorem lt_of_high_bit_lt {τ a b d : ℕ} (ha : a < 2 ^ τ) (hb : b < 2 ^ τ)
-    (_hd : d < τ) (had : a.testBit d = false) (hbd : b.testBit d = true)
+    (had : a.testBit d = false) (hbd : b.testBit d = true)
     (hhi : ∀ k, d < k → k < τ → b.testBit k = a.testBit k) : a < b := by
   have hq : a / 2 ^ (d + 1) = b / 2 ^ (d + 1) := by
     refine Nat.eq_of_testBit_eq fun j => ?_
@@ -448,7 +440,7 @@ private theorem eval_geUnits_sound {τ a d t : ℕ} (ha : a < 2 ^ τ) (ht : t < 
   · simp only [CNF.eval_cons, Bool.and_eq_true, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
       Literal.eval_eq_true_iff, CNF.eval_map_eq_true_iff, List.mem_range] at hev
     have hdlt : d < τ := by omega
-    refine (lt_of_high_bit_lt ha ht hdlt (Bool.eq_false_iff.mpr had)
+    refine (lt_of_high_bit_lt ha ht (Bool.eq_false_iff.mpr had)
       (by rw [← hσ d hdlt]; exact hev.1) fun k hdk hkτ => ?_).le
     have hki := hev.2 (k - (d + 1)) (by omega)
     rw [show d + 1 + (k - (d + 1)) = k by omega, hσ k hkτ] at hki
@@ -490,7 +482,7 @@ private theorem exists_eval_geUnits_of_le {τ a t : ℕ} (ha : a < 2 ^ τ) (ht :
           cases ht_d : t.testBit d
           · rfl
           · exact absurd (ha_d.trans ht_d.symm) hd_ne
-        have hta := lt_of_high_bit_lt ht ha hd_lt htd ha_d fun k hdk hkτ => (hhi k hdk hkτ).symm
+        have hta := lt_of_high_bit_lt ht ha htd ha_d fun k hdk hkτ => (hhi k hdk hkτ).symm
         omega
     have htd : t.testBit d = true := by
       cases ht_d : t.testBit d
@@ -533,21 +525,18 @@ private theorem packVar_pay0_of_ge (Λ : Layout) (R : ℕ) {j w b : ℕ} (hj : j
 private def blockClauseIdxAt (Λ : Layout) (R famIdx inst gIdx s : ℕ) : ℕ :=
   4 * Λ.count .switch + (((famIdx * Λ.MAXI + inst) * Λ.G R + gIdx) * 4 + s)
 
-private theorem blockClauseIdxAt_eq (Λ : Layout) (R : ℕ) (fam : Family) (inst gIdx s : ℕ) :
-    blockClauseIdxAt Λ R fam.index inst gIdx s = blockClauseIdx Λ R fam inst gIdx s := rfl
-
 private theorem blockClauseIdx_lt_two_pow_addressBits (Λ : Layout) (R : ℕ) {fam : Family}
     (hsw : fam ≠ .switch) {inst gIdx s : ℕ} (hinst : inst < Λ.count fam) (hg : gIdx < Λ.G R)
     (hs : s < 4) :
     blockClauseIdx Λ R fam inst gIdx s < 2 ^ Λ.addressBits R := by
   have hfi : fam.index < 7 := by cases fam <;> first | decide | exact absurd rfl hsw
   have hM : inst < Λ.MAXI := lt_of_lt_of_le hinst (Λ.count_le_MAXI hsw)
-  have h1 : fam.index * Λ.MAXI + inst < 7 * Λ.MAXI := mul_add_lt_mul' hfi hM
-  have h2 : (fam.index * Λ.MAXI + inst) * Λ.G R + gIdx < 7 * Λ.MAXI * Λ.G R :=
-    mul_add_lt_mul' h1 hg
+  have h1 : fam.index * Λ.MAXI + inst < 7 * Λ.MAXI := by nlinarith
+  have h2 : (fam.index * Λ.MAXI + inst) * Λ.G R + gIdx < 7 * Λ.MAXI * Λ.G R := by nlinarith
   have h28 : 7 * Λ.MAXI * Λ.G R * 4 = 28 * Λ.MAXI * Λ.G R := by ring
   have h3 : blockClauseIdx Λ R fam inst gIdx s < 4 * Λ.count .switch + 28 * Λ.MAXI * Λ.G R := by
-    unfold blockClauseIdx; omega
+    unfold blockClauseIdx
+    omega
   exact h3.trans_le (Nat.le_pow_clog one_lt_two _)
 
 private def fixedClauseBranchCNF (τ r N cutLen : ℕ) (cnfF cnfT : CNF ℕ) (cl : Clause ℕ) : CNF ℕ :=
@@ -732,14 +721,17 @@ private theorem eval_substLitCopy_iff {τ r copyIdx cutLen t mode param high con
     rw [heval]
     refine ⟨fun i => σ (τ + copyIdx * cutLen + i.val), ?_⟩
     rw [substLitCopy, hsrc_eq, eval_substCNFBy] at hsat
-    exact (eval_congr_of_vars_lt hsrc_vars fun w hw =>
-      (wireSubst_eq ht hm σ hσ (fun i => σ (τ + copyIdx * cutLen + i.val))
-        (fun _ => rfl) hw).symm).trans hsat
+    refine (CNF.eval_congr fun w hw => ?_).trans hsat
+    obtain ⟨cl, hcl, s, hws⟩ := CNF.mem_vars.1 hw
+    exact (wireSubst_eq ht hm σ hσ (fun i => σ (τ + copyIdx * cutLen + i.val))
+      (fun _ => rfl) (hsrc_vars cl hcl (w, s) hws)).symm
   · intro hW
     obtain ⟨z, hz⟩ := (heval _ _).mp hW
     refine ⟨z, fun σ hσ hσz => ?_⟩
     rw [substLitCopy, hsrc_eq, eval_substCNFBy]
-    exact (eval_congr_of_vars_lt hsrc_vars fun w hw => wireSubst_eq ht hm σ hσ z hσz hw).trans hz
+    refine (CNF.eval_congr fun w hw => ?_).trans hz
+    obtain ⟨cl, hcl, s, hws⟩ := CNF.mem_vars.1 hw
+    exact wireSubst_eq ht hm σ hσ z hσz (hsrc_vars cl hcl (w, s) hws)
 
 /-- Unified soundness and completeness for any 3-literal branch CNF
 `units ++ copy0 ++ copy1 ++ copy2` at a single `t < 2 ^ τ`. -/
@@ -814,19 +806,31 @@ private theorem switch_packedClauseAt_eq (Λ : Layout) (D : MachineData) (X : �
       else if s = 1 then [(c, false), (a, true), (o, false)]
       else if s = 2 then [(c, true), (bV, false), (o, true)]
       else [(c, true), (bV, true), (o, false)] := by
-  have hN0 := layout_N_pos Λ; have hL0 := layout_L_pos Λ; have hP0 := layout_P_pos Λ
-  set R := D.pairs.length; set e := Λ.expo ℓ
+  have hN0 := Λ.N_pos
+  have hL0 := Λ.L_pos
+  have hP0 := Λ.P_pos
+  set R := D.pairs.length
+  set e := Λ.expo ℓ
   set inst := ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b
-  have hinst_lt : inst < Λ.count .switch :=
-    mul_add_lt_mul' (mul_add_lt_mul' (mul_add_lt_mul' hj hℓ) ht) hb
-  have hi_lt : 4 * inst + s < 4 * Λ.countAt Family.switch.index := by rw [Λ.countAt_index]; omega
+  have hinst_lt : inst < Λ.count .switch := by
+    have h1 : j * Λ.L + ℓ < Λ.k * Λ.L := by nlinarith
+    have h2 : (j * Λ.L + ℓ) * Λ.N + t < Λ.k * Λ.L * Λ.N := by nlinarith
+    change inst < Λ.k * Λ.L * Λ.N * Λ.P
+    dsimp only [inst]
+    nlinarith
+  have hi_lt : 4 * inst + s < 4 * Λ.countAt Family.switch.index := by
+    rw [Λ.countAt_index]
+    omega
   have hdiv4 : (4 * inst + s) / 4 = inst := by
     rw [Nat.mul_add_div (by decide), Nat.div_eq_of_lt hs, add_zero]
-  have hmod4 : (4 * inst + s) % 4 = s := by rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hs]
+  have hmod4 : (4 * inst + s) % 4 = s := by
+    rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hs]
   have hmodP : inst % Λ.P = b := by
-    dsimp only [inst]; rw [Nat.mul_comm _ Λ.P, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
+    dsimp only [inst]
+    rw [Nat.mul_comm _ Λ.P, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
   have hdivP : inst / Λ.P = (j * Λ.L + ℓ) * Λ.N + t := by
-    dsimp only [inst]; rw [Nat.mul_comm _ Λ.P, Nat.mul_add_div hP0, Nat.div_eq_of_lt hb, add_zero]
+    dsimp only [inst]
+    rw [Nat.mul_comm _ Λ.P, Nat.mul_add_div hP0, Nat.div_eq_of_lt hb, add_zero]
   have hmodN : inst / Λ.P % Λ.N = t := by
     rw [hdivP, Nat.mul_comm _ Λ.N, Nat.mul_add_mod, Nat.mod_eq_of_lt ht]
   have hdivN : inst / Λ.P / Λ.N = j * Λ.L + ℓ := by
@@ -870,7 +874,8 @@ private theorem switch_arrAt_wireModeRel (Λ : Layout) (R : ℕ) {j ℓ b t : �
       WireModeRel Λ.τ t aMode e 0 lowVal) ∧
     (∃ lowVal, packVar Λ R (Λ.arrAt j ℓ t b) = lowVal + 2 ^ Λ.τ * bHigh ∧
       WireModeRel Λ.τ t bMode 0 0 lowVal) := by
-  have hN0 := layout_N_pos Λ; have hN_eq : Λ.N = 2 ^ Λ.τ := rfl
+  have hN0 := Λ.N_pos
+  have hN_eq : Λ.N = 2 ^ Λ.τ := rfl
   have he : Λ.expo ℓ < Λ.τ := Λ.expo_lt hℓ
   have hp_lt : partner (Λ.expo ℓ) t < Λ.N := partner_lt he ht
   constructor
@@ -918,6 +923,12 @@ private theorem switchBranchCNF_spec (Λ : Layout) (D : MachineData) (X : ℕ �
     ∀ bBit ∈ (if ℓ = 0 ∧ b < Λ.τ then [false, true] else [false]),
       ¬ (switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit).Satisfiable := by
   have he : Λ.expo ℓ < Λ.τ := Λ.expo_lt hℓ
+  have hsplit (bBit : Bool) : switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit =
+      switchUnits Λ.τ ℓ b bBit ++
+        (switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit).drop
+          (switchUnits Λ.τ ℓ b bBit).length := by
+    unfold switchBranchCNF
+    rw [List.drop_left]
   have hstep (t : ℕ) (ht : t < Λ.N) (bBit : Bool) (hbit : ℓ = 0 ∧ b < Λ.τ → t.testBit b = bBit) :
       let fW : ℕ → Bool := fun v => evalW (natToBitString r v)
       let body := (switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit).drop
@@ -935,7 +946,8 @@ private theorem switchBranchCNF_spec (Λ : Layout) (D : MachineData) (X : ℕ �
       Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl, he⟩)))
     have hcl := switch_packedClauseAt_eq Λ D X hj hℓ hb hs ht
     have hN_eq : Λ.N = 2 ^ Λ.τ := rfl
-    dsimp only [switchBranchCNF]; rw [List.drop_left, hcl]
+    dsimp only [switchBranchCNF]
+    rw [List.drop_left, hcl]
     interval_cases s
     · simpa only [↓reduceIte, hN_eq, haEq] using
         threeCopyBranch_sat_iff hF_vars hT_vars heval ht hcRel haRel hoRel (s0 := false)
@@ -957,20 +969,17 @@ private theorem switchBranchCNF_spec (Λ : Layout) (D : MachineData) (X : ℕ �
     have ht : t < Λ.N := bitsToNat_lt Λ.τ σ
     have hσ_t : ∀ k < Λ.τ, σ k = t.testBit k := fun k hk => by
       rw [testBit_bitsToNat, ite_eq_left hk]
-    have hsplit : switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit =
-        switchUnits Λ.τ ℓ b bBit ++
-          (switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit).drop
-            (switchUnits Λ.τ ℓ b bBit).length := by
-      unfold switchBranchCNF; rw [List.drop_left]
-    rw [hsplit, CNF.eval_append, Bool.and_eq_true] at hσ_sat
+    rw [hsplit bBit, CNF.eval_append, Bool.and_eq_true] at hσ_sat
     have hbit : ℓ = 0 ∧ b < Λ.τ → t.testBit b = bBit := fun h0b => by
       have hu := hσ_sat.1
       simp only [switchUnits, h0b, and_self, ↓reduceIte, CNF.eval_cons, CNF.eval_nil,
         Bool.and_true, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
         Literal.eval_eq_true_iff] at hu
-      rw [← hσ_t b h0b.2]; exact hu
+      rw [← hσ_t b h0b.2]
+      exact hu
     have hf := (hstep t ht bBit hbit).1 σ hσ_t hσ_sat.2
-    rw [hall t ht] at hf; exact Bool.false_ne_true hf.symm
+    rw [hall t ht] at hf
+    exact Bool.false_ne_true hf.symm
   · intro hunsat t ht
     by_contra hne
     set bBit : Bool := if ℓ = 0 ∧ b < Λ.τ then t.testBit b else false
@@ -981,14 +990,10 @@ private theorem switchBranchCNF_spec (Λ : Layout) (D : MachineData) (X : ℕ �
     have hbit : ℓ = 0 ∧ b < Λ.τ → t.testBit b = bBit := fun h0b => by simp [bBit, h0b]
     obtain ⟨z0, z1, z2, hbody⟩ := (hstep t ht bBit hbit).2 (Bool.eq_false_iff.mpr hne)
     apply hunsat bBit hbBit_mem ⟨combineBranchAssign Λ.τ cutLen t z0 z1 z2, ?_⟩
-    have hsplit : switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit =
-        switchUnits Λ.τ ℓ b bBit ++
-          (switchBranchCNF Λ r cutLen cnfF cnfT j ℓ b s bBit).drop
-            (switchUnits Λ.τ ℓ b bBit).length := by
-      unfold switchBranchCNF; rw [List.drop_left]
-    rw [hsplit, CNF.eval_append, Bool.and_eq_true]
+    rw [hsplit bBit, CNF.eval_append, Bool.and_eq_true]
     refine ⟨?_, hbody⟩
-    unfold switchUnits; split_ifs with h0b
+    unfold switchUnits
+    split_ifs with h0b
     · simp [combineBranchAssign_lt z0 z1 z2 h0b.2, hbit h0b]
     · rfl
 
@@ -1040,12 +1045,13 @@ private theorem fixedClauseBranchCNF_spec {τ r cutLen : ℕ} {cnfF cnfT : CNF �
     exact hunsat ⟨combineBranchAssign τ cutLen 0 z0 z1 z2, hsat⟩
 
 private theorem shiftLit_wireModeRel {τ : ℕ} {cl₀ : Clause ℕ} (hlen : cl₀.length = 3)
-    (hlow : ∀ l ∈ cl₀, l.1 % 2 ^ τ ≤ 1) {t p : ℕ} (_ht : t < 2 ^ τ)
+    (hlow : ∀ l ∈ cl₀, l.1 % 2 ^ τ ≤ 1) {t p : ℕ}
     (hcarry : (∃ l ∈ cl₀, (l.1 / 2 ^ τ) % 8 ≠ 0 ∧ l.1 % 2 ^ τ = 1) →
       p < τ ∧ (∀ j < p, t.testBit j = true) ∧ t.testBit p = false)
     {c : ℕ} (hc : c < 3) :
     let l := cl₀.getD c (0, true)
-    let low₀ := l.1 % 2 ^ τ; let high₀ := l.1 / 2 ^ τ
+    let low₀ := l.1 % 2 ^ τ
+    let high₀ := l.1 / 2 ^ τ
     let mode := if high₀ % 8 = 0 then 0 else if low₀ = 0 then 1 else 2
     ∃ lowVal, shiftPacked (2 ^ τ) t l.1 = lowVal + 2 ^ τ * high₀ ∧
       WireModeRel τ t mode p low₀ lowVal := by
@@ -1053,19 +1059,26 @@ private theorem shiftLit_wireModeRel {τ : ℕ} {cl₀ : Clause ℕ} (hlen : cl�
   have hmem : cl₀.getD c (0, true) ∈ cl₀ := List.getD_mem (0, true) (by omega)
   have hle1 : (cl₀.getD c (0, true)).1 % 2 ^ τ ≤ 1 := hlow _ hmem
   set v := (cl₀.getD c (0, true)).1 with hv_def
-  have hv_eq : v % 2 ^ τ + 2 ^ τ * (v / 2 ^ τ) = v := by have := Nat.div_add_mod v (2 ^ τ); omega
+  have hv_eq : v % 2 ^ τ + 2 ^ τ * (v / 2 ^ τ) = v := by
+    have := Nat.div_add_mod v (2 ^ τ)
+    omega
   have hv_rw : (cl₀.getD c (0, true)).1 = v := hv_def.symm
   by_cases htag : (v / 2 ^ τ) % 8 = 0
   · refine ⟨v % 2 ^ τ, ?_, Or.inl ⟨by simp only [hv_rw, htag, ↓reduceIte], rfl, Nat.mod_lt _ hN0⟩⟩
-    unfold shiftPacked; simp only [hv_rw, htag, ↓reduceIte]; exact hv_eq.symm
+    unfold shiftPacked
+    simp only [hv_rw, htag, ↓reduceIte]
+    exact hv_eq.symm
   · by_cases hl0 : v % 2 ^ τ = 0
     · refine ⟨t, ?_, Or.inr (Or.inl ⟨by simp only [hv_rw, htag, hl0, ↓reduceIte], rfl⟩)⟩
-      unfold shiftPacked; simp only [hv_rw, htag, ↓reduceIte, hl0]; omega
+      unfold shiftPacked
+      simp only [hv_rw, htag, ↓reduceIte, hl0]
+      omega
     · have hl1 : v % 2 ^ τ = 1 := by omega
       obtain ⟨hp, hones, hfp⟩ := hcarry ⟨cl₀.getD c (0, true), hmem, htag, hl1⟩
       refine ⟨t + 1, ?_, Or.inr (Or.inr (Or.inl
         ⟨by simp only [hv_rw, htag, hl0, ↓reduceIte], rfl, hp, hones, hfp⟩))⟩
-      unfold shiftPacked; simp only [hv_rw, htag, ↓reduceIte, hl1]
+      unfold shiftPacked
+      simp only [hv_rw, htag, ↓reduceIte, hl1]
 
 /-- Unified soundness and completeness for `shiftedClauseBranchCNF` parameterized by a branch
 family `(B, unitsFn, pFn)` covering both `carryUnits` (`t < 2^τ - 1`) and `geUnits`
@@ -1106,9 +1119,9 @@ private theorem shiftedClauseBranchCNF_spec {τ r cutLen B : ℕ} {cnfF cnfT : C
     have hσ_t : ∀ k < τ, σ k = t.testBit k := fun k hk => by rw [testBit_bitsToNat, ite_eq_left hk]
     simp only [shiftedClauseBranchCNF, CNF.eval_append, Bool.and_eq_true] at hσ_sat
     obtain ⟨hPt, hcarry⟩ := hsound b hb σ hσ_sat.1.1.1
-    obtain ⟨lv0, heq0, hr0⟩ := shiftLit_wireModeRel hlen hlow ht hcarry (by decide : 0 < 3)
-    obtain ⟨lv1, heq1, hr1⟩ := shiftLit_wireModeRel hlen hlow ht hcarry (by decide : 1 < 3)
-    obtain ⟨lv2, heq2, hr2⟩ := shiftLit_wireModeRel hlen hlow ht hcarry (by decide : 2 < 3)
+    obtain ⟨lv0, heq0, hr0⟩ := shiftLit_wireModeRel hlen hlow hcarry (by decide : 0 < 3)
+    obtain ⟨lv1, heq1, hr1⟩ := shiftLit_wireModeRel hlen hlow hcarry (by decide : 1 < 3)
+    obtain ⟨lv2, heq2, hr2⟩ := shiftLit_wireModeRel hlen hlow hcarry (by decide : 2 < 3)
     have hf := (threeCopyBranch_sat_iff hF_vars hT_vars heval ht hr0 hr1 hr2
       (s0 := (cl₀.getD 0 (0, true)).2) (s1 := (cl₀.getD 1 (0, true)).2)
       (s2 := (cl₀.getD 2 (0, true)).2)).1 σ hσ_t (by
@@ -1119,9 +1132,9 @@ private theorem shiftedClauseBranchCNF_spec {τ r cutLen B : ℕ} {cnfF cnfT : C
   · intro hunsat t ht hPt
     by_contra hne
     obtain ⟨b, hb, hcarry, hunits⟩ := hcomp t ht hPt
-    obtain ⟨lv0, heq0, hr0⟩ := shiftLit_wireModeRel hlen hlow ht hcarry (by decide : 0 < 3)
-    obtain ⟨lv1, heq1, hr1⟩ := shiftLit_wireModeRel hlen hlow ht hcarry (by decide : 1 < 3)
-    obtain ⟨lv2, heq2, hr2⟩ := shiftLit_wireModeRel hlen hlow ht hcarry (by decide : 2 < 3)
+    obtain ⟨lv0, heq0, hr0⟩ := shiftLit_wireModeRel hlen hlow hcarry (by decide : 0 < 3)
+    obtain ⟨lv1, heq1, hr1⟩ := shiftLit_wireModeRel hlen hlow hcarry (by decide : 1 < 3)
+    obtain ⟨lv2, heq2, hr2⟩ := shiftLit_wireModeRel hlen hlow hcarry (by decide : 2 < 3)
     rw [hrel_eq t, heq0, heq1, heq2] at hne
     obtain ⟨z0, z1, z2, hsat⟩ := (threeCopyBranch_sat_iff hF_vars hT_vars heval ht hr0 hr1 hr2
       (s0 := (cl₀.getD 0 (0, true)).2) (s1 := (cl₀.getD 1 (0, true)).2)
@@ -1142,7 +1155,9 @@ private theorem allBranchCNFsFromTemplates_width_vars (spec : PackedSpec) (x : L
         lit.1 < packedWidthR (spec.layout x) spec.D.pairs.length + cutLen)) :
     ∀ φ ∈ allBranchCNFsFromTemplates spec x cnfF cnfT cutLen,
       (∀ cl ∈ φ, cl.length ≤ K_chk + 1) ∧ φ.numVars ≤ (spec.layout x).τ + 3 * cutLen := by
-  set Λ := spec.layout x; set R := spec.D.pairs.length; set r := packedWidthR Λ R
+  set Λ := spec.layout x
+  set R := spec.D.pairs.length
+  set r := packedWidthR Λ R
   have hApp {a b : CNF ℕ}
       (ha : (∀ cl ∈ a, cl.length ≤ K_chk + 1) ∧ (∀ cl ∈ a, ∀ lit ∈ cl, lit.1 < Λ.τ + 3 * cutLen))
       (hb : (∀ cl ∈ b, cl.length ≤ K_chk + 1) ∧ (∀ cl ∈ b, ∀ lit ∈ cl, lit.1 < Λ.τ + 3 * cutLen)) :
@@ -1152,25 +1167,7 @@ private theorem allBranchCNFsFromTemplates_width_vars (spec : PackedSpec) (x : L
      fun cl hcl => (List.mem_append.mp hcl).elim (ha.2 cl) (hb.2 cl)⟩
   have hLit {c : ℕ} (hc : c < 3) (mode param high constLow : ℕ) (sign : Bool) :=
     substLitCopy_width_and_vars (τ := Λ.τ) hc hF hT mode param high constLow sign
-  have h3_noU (m0 p0 h0 c0 m1 p1 h1 c1 m2 p2 h2 c2 : ℕ) (s0 s1 s2 : Bool) :
-      let φ := substLitCopy Λ.τ r 0 cutLen cnfF cnfT m0 p0 h0 c0 s0 ++
-        substLitCopy Λ.τ r 1 cutLen cnfF cnfT m1 p1 h1 c1 s1 ++
-        substLitCopy Λ.τ r 2 cutLen cnfF cnfT m2 p2 h2 c2 s2
-      (∀ cl ∈ φ, cl.length ≤ K_chk + 1) ∧ φ.numVars ≤ Λ.τ + 3 * cutLen :=
-    let h := hApp (hApp (hLit (by decide) m0 p0 h0 c0 s0)
-      (hLit (by decide) m1 p1 h1 c1 s1)) (hLit (by decide) m2 p2 h2 c2 s2)
-    ⟨h.1, numVars_le_of_forall_lit_lt h.2⟩
   have h3 {u : CNF ℕ}
-      (hu : (∀ cl ∈ u, cl.length ≤ K_chk + 1) ∧ (∀ cl ∈ u, ∀ lit ∈ cl, lit.1 < Λ.τ + 3 * cutLen))
-      (m0 p0 h0 c0 m1 p1 h1 c1 m2 p2 h2 c2 : ℕ) (s0 s1 s2 : Bool) :
-      let φ := u ++ substLitCopy Λ.τ r 0 cutLen cnfF cnfT m0 p0 h0 c0 s0 ++
-        substLitCopy Λ.τ r 1 cutLen cnfF cnfT m1 p1 h1 c1 s1 ++
-        substLitCopy Λ.τ r 2 cutLen cnfF cnfT m2 p2 h2 c2 s2
-      (∀ cl ∈ φ, cl.length ≤ K_chk + 1) ∧ φ.numVars ≤ Λ.τ + 3 * cutLen :=
-    let h := hApp (hApp (hApp hu (hLit (by decide) m0 p0 h0 c0 s0))
-      (hLit (by decide) m1 p1 h1 c1 s1)) (hLit (by decide) m2 p2 h2 c2 s2)
-    ⟨h.1, numVars_le_of_forall_lit_lt h.2⟩
-  have h3r {u : CNF ℕ}
       (hu : (∀ cl ∈ u, cl.length ≤ K_chk + 1) ∧ (∀ cl ∈ u, ∀ lit ∈ cl, lit.1 < Λ.τ + 3 * cutLen))
       (m0 p0 h0 c0 m1 p1 h1 c1 m2 p2 h2 c2 : ℕ) (s0 s1 s2 : Bool) :
       let φ := u ++ (substLitCopy Λ.τ r 0 cutLen cnfF cnfT m0 p0 h0 c0 s0 ++
@@ -1185,28 +1182,35 @@ private theorem allBranchCNFsFromTemplates_width_vars (spec : PackedSpec) (x : L
     List.mem_range] at hφ
   rcases hφ with (((⟨fi, _, gIdx, _, s, _, rfl⟩ | ⟨fi, _, gIdx, _, s, _, p, hp, rfl⟩) |
       ⟨gIdx, _, s, _, d, hd, rfl⟩) | ⟨j, _, ℓ, _, b, _, s, _, bBit, _, rfl⟩)
-  · unfold fixedClauseBranchCNF; dsimp only
-    exact h3_noU _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-  · unfold shiftedClauseBranchCNF; dsimp only
+  · unfold fixedClauseBranchCNF
+    simpa only [List.nil_append] using h3 (u := [])
+      ⟨(fun _ h => nomatch h), (fun _ h _ _ => nomatch h)⟩ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  · unfold shiftedClauseBranchCNF
     have hu := carryUnits_width_vars (K := K_chk + 1) (by omega) hp
-    exact h3 ⟨hu.1, fun cl hcl lit hlit => (hu.2 cl hcl lit hlit).trans_le (Nat.le_add_right _ _)⟩
-      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-  · unfold shiftedClauseBranchCNF; dsimp only
+    simpa only [List.append_assoc] using
+      h3 ⟨hu.1, fun cl hcl lit hlit => (hu.2 cl hcl lit hlit).trans_le (Nat.le_add_right _ _)⟩
+        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  · unfold shiftedClauseBranchCNF
     have hu := geUnits_width_vars (K := K_chk + 1) (a := x.length) (by omega) hd
-    exact h3 ⟨hu.1, fun cl hcl lit hlit => (hu.2 cl hcl lit hlit).trans_le (Nat.le_add_right _ _)⟩
-      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    simpa only [List.append_assoc] using
+      h3 ⟨hu.1, fun cl hcl lit hlit => (hu.2 cl hcl lit hlit).trans_le (Nat.le_add_right _ _)⟩
+        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
   · have hu : (∀ cl ∈ switchUnits Λ.τ ℓ b bBit, cl.length ≤ K_chk + 1) ∧
         (∀ cl ∈ switchUnits Λ.τ ℓ b bBit, ∀ lit ∈ cl, lit.1 < Λ.τ + 3 * cutLen) := by
-      by_cases h0b : ℓ = 0 ∧ b < Λ.τ
-      · dsimp only [switchUnits]; rw [ite_eq_left h0b]
-        exact ⟨fun cl hcl => by rw [List.mem_singleton] at hcl; subst hcl; simp,
+      unfold switchUnits
+      split_ifs with h0b
+      · exact ⟨fun cl hcl => by rw [List.mem_singleton] at hcl; subst hcl; simp,
           fun cl hcl lit hlit => by
-            rw [List.mem_singleton] at hcl; subst hcl; rw [List.mem_singleton] at hlit; subst hlit
+            rw [List.mem_singleton] at hcl
+            subst hcl
+            rw [List.mem_singleton] at hlit
+            subst hlit
             omega⟩
-      · dsimp only [switchUnits]; rw [ite_eq_right h0b]
-        exact ⟨fun _ h => (by cases h), fun _ h _ _ => (by cases h)⟩
-    unfold switchBranchCNF; dsimp only; split_ifs
-    all_goals exact h3r hu _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      · exact ⟨(fun _ h => nomatch h), (fun _ h _ _ => nomatch h)⟩
+    unfold switchBranchCNF
+    dsimp only
+    split_ifs
+    all_goals exact h3 hu _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 private theorem shifted_carry_iff (Λ : Layout) {r cutLen : ℕ} {cnfF cnfT : CNF ℕ}
     {evalW : BitString r → Bool}
@@ -1265,13 +1269,80 @@ private theorem shifted_ge_iff (Λ : Layout) {n r cutLen : ℕ} (hn : n < Λ.N) 
     (fun d hd σ hsat => ⟨eval_geUnits_sound hn (bitsToNat_lt Λ.τ σ) hd
       (fun k hk => by rw [testBit_bitsToNat, ite_eq_left hk]) hsat, hvac _⟩)
     (fun t ht hle => by
-      obtain ⟨d, hd, _⟩ := exists_eval_geUnits_of_le hn ht hle (σ := fun k => t.testBit k)
+      obtain ⟨d, hd, hge⟩ := exists_eval_geUnits_of_le hn ht hle (σ := fun k => t.testBit k)
         (fun _ _ => rfl)
       exact ⟨d, hd, hvac t, fun σ hσ => by
         have hbd := geUnits_width_vars (K := 1) (a := n) le_rfl hd
-        rwa [eval_congr_of_vars_lt hbd.2 hσ]⟩)
+        refine (CNF.eval_congr fun w hw => ?_).trans hge
+        obtain ⟨cl, hcl, s, hws⟩ := CNF.mem_vars.1 hw
+        exact hσ w (hbd.2 cl hcl (w, s) hws)⟩)
   exact ⟨fun hall => h.mp fun t ht hle => hall t hle ht,
     fun hunsat t hle ht => h.mpr hunsat t ht hle⟩
+
+private theorem shifted_family_carry_iff (spec : PackedSpec) (x : List Bool)
+    {cutLen : ℕ} {cnfF cnfT : CNF ℕ}
+    {evalW : BitString (packedWidthR (spec.layout x) spec.D.pairs.length) → Bool}
+    (hF_vars : ∀ cl ∈ cnfF, ∀ lit ∈ cl,
+      lit.1 < packedWidthR (spec.layout x) spec.D.pairs.length + cutLen)
+    (hT_vars : ∀ cl ∈ cnfT, ∀ lit ∈ cl,
+      lit.1 < packedWidthR (spec.layout x) spec.D.pairs.length + cutLen)
+    (heval : ∀ (y : BitString (packedWidthR (spec.layout x) spec.D.pairs.length)) (target : Bool),
+      evalW y = target ↔
+      ∃ z : Fin cutLen → Bool, (if target then cnfT else cnfF).eval
+        (fun w => if hw : w < packedWidthR (spec.layout x) spec.D.pairs.length then y ⟨w, hw⟩
+          else if hwc : w - packedWidthR (spec.layout x) spec.D.pairs.length < cutLen then
+            z ⟨w - packedWidthR (spec.layout x) spec.D.pairs.length, hwc⟩ else false) = true)
+    {fam : Family} {instOf : ℕ → ℕ} {inst₀ gIdx s : ℕ}
+    (hg : gIdx < (spec.layout x).G spec.D.pairs.length) (hs : s < 4)
+    (htempl : (fam = .step ∧ inst₀ = 0 ∧ instOf = id) ∨
+      (∃ j < (spec.layout x).k, fam = .workMove ∧ inst₀ = j ∧
+        instOf = (· * (spec.layout x).k + j)) ∨
+      (∃ j < (spec.layout x).k, fam = .sorted ∧ inst₀ = j * (spec.layout x).N + 1 ∧
+        instOf = fun t => j * (spec.layout x).N + (t + 1))) :
+    let Λ := spec.layout x
+    let R := spec.D.pairs.length
+    let r := packedWidthR Λ R
+    (∀ t < Λ.N - 1, (packedClauseAt Λ spec.D (x[·]?)
+        (blockClauseIdx Λ R fam (instOf t) gIdx s)).eval (fun v => evalW (natToBitString r v)) =
+        true) ↔
+    ∀ p < Λ.τ, ¬ (shiftedClauseBranchCNF Λ.τ r Λ.N cutLen cnfF cnfT (carryUnits p) p
+        (packedClauseAt Λ spec.D (fun _ => none)
+          (blockClauseIdx Λ R fam inst₀ gIdx s))).Satisfiable := by
+  intro Λ R r
+  have hN := Λ.two_le_N
+  have hlen : (packedClauseAt Λ spec.D (fun _ => none)
+      (blockClauseIdx Λ R fam inst₀ gIdx s)).length = 3 := by
+    simp [packedClauseAt, Clause.relabel, Layout.length_clauseAt]
+  have hlow : ∀ l ∈ packedClauseAt Λ spec.D (fun _ => none) (blockClauseIdx Λ R fam inst₀ gIdx s),
+      l.1 % Λ.N ≤ 1 := fun l hl => by
+    refine (packed_low_le_one_of_template Λ spec.D hg hs ?_ hl).1
+    rcases htempl with ⟨rfl, rfl, _⟩ | ⟨j, hj, rfl, hinst0, _⟩ | ⟨j, hj, rfl, hinst0, _⟩
+    · exact Or.inl ⟨rfl, rfl⟩
+    · exact Or.inr (Or.inr (Or.inl ⟨j, hj, rfl, hinst0⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨j, hj, rfl, hinst0⟩))
+  have hshift : ∀ t < Λ.N - 1,
+      packedClauseAt Λ spec.D (x[·]?) (blockClauseIdx Λ R fam (instOf t) gIdx s) =
+        (packedClauseAt Λ spec.D (fun _ => none)
+          (blockClauseIdx Λ R fam inst₀ gIdx s)).relabel (shiftPacked Λ.N t) := by
+    intro t ht
+    have ht1 : t + 1 < Λ.N := by omega
+    rcases htempl with ⟨rfl, rfl, rfl⟩ | ⟨j, hj, rfl, hinst0, rfl⟩ | ⟨j, hj, rfl, hinst0, rfl⟩
+    · exact packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
+        (fam := .step) (by decide) ht (by change 0 < Λ.N - 1; omega) hg hs
+        (famGates_step_shift Λ spec.D (x[·]?) ht)
+    · rw [hinst0]
+      exact packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
+        (fam := .workMove) (by decide) (by change t * Λ.k + j < (Λ.N - 1) * Λ.k; nlinarith)
+        (hj.trans_le (Nat.le_mul_of_pos_left _ (by omega))) hg hs
+        (famGates_workMove_shift Λ spec.D (x[·]?) ht hj)
+    · rw [hinst0]
+      exact packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
+        (fam := .sorted) (by decide) (by change j * Λ.N + (t + 1) < Λ.k * Λ.N; nlinarith)
+        (by change j * Λ.N + 1 < Λ.k * Λ.N; nlinarith) hg hs
+        (famGates_sorted_succ_shift Λ spec.D (x[·]?) ht hj)
+  refine (forall_congr' fun t => forall_congr' fun ht => ?_).trans
+    (shifted_carry_iff Λ hF_vars hT_vars heval hlen hlow)
+  rw [hshift t ht]
 
 private theorem allBranchCNFs_forward (spec : PackedSpec) (x : List Bool)
     {cutLen : ℕ} {cnfF cnfT : CNF ℕ}
@@ -1291,8 +1362,11 @@ private theorem allBranchCNFs_forward (spec : PackedSpec) (x : List Bool)
         (fun v => evalW (natToBitString (packedWidthR (spec.layout x) spec.D.pairs.length) v)) =
         true) :
     ∀ φ ∈ allBranchCNFsFromTemplates spec x cnfF cnfT cutLen, ¬ φ.Satisfiable := by
-  set Λ := spec.layout x; set R := spec.D.pairs.length; set r := packedWidthR Λ R
-  have hfits := spec.fits x.length; have hN := Λ.two_le_N; have hN0 := layout_N_pos Λ
+  set Λ := spec.layout x
+  set R := spec.D.pairs.length
+  set r := packedWidthR Λ R
+  have hN := Λ.two_le_N
+  have hN0 := Λ.N_pos
   have hx_lt_N : x.length < Λ.N :=
     (show x.length < x.length + spec.κ + 1 by omega).trans (Nat.lt_two_pow_self)
   have hlen_p (X : ℕ → Option Bool) (i : ℕ) : (packedClauseAt Λ spec.D X i).length = 3 := by
@@ -1307,47 +1381,40 @@ private theorem allBranchCNFs_forward (spec : PackedSpec) (x : List Bool)
       List.mem_map, List.mem_range] at hfi
     rcases hfi with ((rfl | rfl | rfl) | ⟨t, ht, rfl⟩) | ⟨j, hj, rfl⟩
     · exact blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .consts) (by decide)
-        (by change 0 < 1; omega) hg hs
+        Nat.zero_lt_one hg hs
     · exact blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .init) (by decide)
-        (by change 0 < 1; omega) hg hs
+        Nat.zero_lt_one hg hs
     · exact blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .final) (by decide)
-        (by change 0 < 1; omega) hg hs
+        Nat.zero_lt_one hg hs
     · exact blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .inSym) (by decide)
-        (by change t < Λ.N; omega) hg hs
+        (ht.trans hx_lt_N) hg hs
     · exact blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .sorted) (by decide)
-        (by change j * Λ.N < Λ.k * Λ.N; exact Nat.mul_lt_mul_of_pos_right hj hN0) hg hs
+        (Nat.mul_lt_mul_of_pos_right hj hN0) hg hs
   · simp only [shiftedInstPairs, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
       List.mem_map, List.mem_range] at hfi
     rcases hfi with (rfl | ⟨j, hj, rfl⟩) | ⟨j, hj, rfl⟩
-    · refine ((shifted_carry_iff Λ hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-        (packed_low_le_one_of_template Λ spec.D hfits hg hs (Or.inl ⟨rfl, rfl⟩) hl).1).mp
-        fun t ht => ?_) p hp
-      rw [← packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
-        (fam := .step) (by decide) ht (by change 0 < Λ.N - 1; omega) hg hs
-        (famGates_step_shift Λ spec.D (x[·]?) ht)]
-      exact hall _ (blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .step) (by decide) ht hg hs)
-    · refine ((shifted_carry_iff Λ hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-        (packed_low_le_one_of_template Λ spec.D hfits hg hs
-          (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl, rfl⟩))) hl).1).mp fun t ht => ?_) p hp
-      have hinst_t : t * Λ.k + j < Λ.count .workMove := mul_add_lt_mul' ht hj
-      have hinst_0 : j < Λ.count .workMove := hj.trans_le (Nat.le_mul_of_pos_left _ (by omega))
-      rw [← packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
-        (fam := .workMove) (by decide) hinst_t hinst_0 hg hs
-        (famGates_workMove_shift Λ spec.D (x[·]?) ht hj)]
+    · exact ((shifted_family_carry_iff spec x hF_vars hT_vars heval hg hs
+        (Or.inl ⟨rfl, rfl, rfl⟩)).mp fun t ht =>
+          hall _ (blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .step) (by decide) ht hg hs))
+        p hp
+    · refine ((shifted_family_carry_iff spec x hF_vars hT_vars heval hg hs
+        (Or.inr (Or.inl ⟨j, hj, rfl, rfl, rfl⟩))).mp fun t ht => ?_) p hp
+      have htk : t * Λ.k + j < Λ.count .workMove := by
+        change t * Λ.k + j < (Λ.N - 1) * Λ.k
+        nlinarith
       exact hall _ (blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .workMove) (by decide)
-        hinst_t hg hs)
-    · refine ((shifted_carry_iff Λ hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-        (packed_low_le_one_of_template Λ spec.D hfits hg hs
-          (Or.inr (Or.inr (Or.inr ⟨j, hj, rfl, rfl⟩))) hl).1).mp fun t ht => ?_) p hp
-      have hinst_t : j * Λ.N + (t + 1) < Λ.count .sorted := mul_add_lt_mul' hj (by omega)
-      have hinst_1 : j * Λ.N + 1 < Λ.count .sorted := mul_add_lt_mul' hj (by omega)
-      rw [← packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
-        (fam := .sorted) (by decide) hinst_t hinst_1 hg hs
-        (famGates_sorted_succ_shift Λ spec.D (x[·]?) ht hj)]
+        htk hg hs)
+    · refine ((shifted_family_carry_iff spec x hF_vars hT_vars heval hg hs
+        (Or.inr (Or.inr ⟨j, hj, rfl, rfl, rfl⟩))).mp fun t ht => ?_) p hp
+      change t < Λ.N - 1 at ht
+      have ht1 : t + 1 < Λ.N := by omega
+      have hjt : j * Λ.N + (t + 1) < Λ.count .sorted := by
+        change j * Λ.N + (t + 1) < Λ.k * Λ.N
+        nlinarith
       exact hall _ (blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .sorted) (by decide)
-        hinst_t hg hs)
+        hjt hg hs)
   · refine ((shifted_ge_iff Λ hx_lt_N hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-      (packed_low_le_one_of_template Λ spec.D hfits hg hs (Or.inr (Or.inl ⟨rfl, rfl⟩)) hl).2 rfl).mp
+      (packed_low_le_one_of_template Λ spec.D hg hs (Or.inr (Or.inl ⟨rfl, rfl⟩)) hl).2 rfl).mp
       fun t hle ht => ?_) d hd
     rw [← packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
       (fam := .inSym) (by decide) ht hN0 hg hs
@@ -1355,8 +1422,11 @@ private theorem allBranchCNFs_forward (spec : PackedSpec) (x : List Bool)
     exact hall _ (blockClauseIdx_lt_two_pow_addressBits Λ R (fam := .inSym) (by decide) ht hg hs)
   · refine ((switchBranchCNF_spec Λ spec.D (x[·]?) hF_vars hT_vars heval hj hℓ hb hs).mp
       fun t ht => hall _ ?_) bBit hbBit
-    have hinst : ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b < Λ.count .switch :=
-      mul_add_lt_mul' (mul_add_lt_mul' (mul_add_lt_mul' hj hℓ) ht) hb
+    have hinst : ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b < Λ.count .switch := by
+      have h1 : j * Λ.L + ℓ < Λ.k * Λ.L := by nlinarith
+      have h2 : (j * Λ.L + ℓ) * Λ.N + t < Λ.k * Λ.L * Λ.N := by nlinarith
+      change _ < Λ.k * Λ.L * Λ.N * Λ.P
+      nlinarith
     exact (by omega : 4 * (((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b) + s <
       4 * Λ.count .switch + 28 * Λ.MAXI * Λ.G R).trans_le (Nat.le_pow_clog one_lt_two _)
 
@@ -1381,8 +1451,11 @@ private theorem allBranchCNFs_backward_block (spec : PackedSpec) (x : List Bool)
       (blockClauseIdx (spec.layout x) spec.D.pairs.length fam inst gIdx s)).eval
       (fun v => evalW (natToBitString (packedWidthR (spec.layout x) spec.D.pairs.length) v)) =
       true := by
-  let Λ := spec.layout x; let R := spec.D.pairs.length; let r := packedWidthR Λ R
-  have hfits := spec.fits x.length; have hN := Λ.two_le_N; have hN0 := layout_N_pos Λ
+  let Λ := spec.layout x
+  let R := spec.D.pairs.length
+  let r := packedWidthR Λ R
+  have hN := Λ.two_le_N
+  have hN0 := Λ.N_pos
   have hx_lt_N : x.length < Λ.N :=
     (show x.length < x.length + spec.κ + 1 by omega).trans (Nat.lt_two_pow_self)
   have hlen_p (X : ℕ → Option Bool) (i : ℕ) : (packedClauseAt Λ spec.D X i).length = 3 := by
@@ -1406,20 +1479,20 @@ private theorem allBranchCNFs_backward_block (spec : PackedSpec) (x : List Bool)
   cases fam with
   | consts =>
     have h0 : inst = 0 := by change inst < 1 at hinst; omega
-    rw [h0]; exact hFixed_mem (0, 0) (by simp [fixedInstPairs])
+    rw [h0]
+    exact hFixed_mem (0, 0) (by simp [fixedInstPairs])
   | init =>
     have h0 : inst = 0 := by change inst < 1 at hinst; omega
-    rw [h0]; exact hFixed_mem (1, 0) (by simp [fixedInstPairs])
+    rw [h0]
+    exact hFixed_mem (1, 0) (by simp [fixedInstPairs])
   | final =>
     have h0 : inst = 0 := by change inst < 1 at hinst; omega
-    rw [h0]; exact hFixed_mem (2, 0) (by simp [fixedInstPairs])
+    rw [h0]
+    exact hFixed_mem (2, 0) (by simp [fixedInstPairs])
   | step =>
-    rw [packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
-      (fam := .step) (by decide) hinst (by change 0 < Λ.N - 1; omega) hg hs
-      (famGates_step_shift Λ spec.D (x[·]?) hinst)]
-    exact ((shifted_carry_iff Λ hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-      (packed_low_le_one_of_template Λ spec.D hfits hg hs (Or.inl ⟨rfl, rfl⟩) hl).1).mpr
-      fun p hp => hShift_mem (3, 0) (by simp [shiftedInstPairs]) p hp) inst hinst
+    exact ((shifted_family_carry_iff spec x hF_vars hT_vars heval hg hs
+      (Or.inl ⟨rfl, rfl, rfl⟩)).mpr fun p hp =>
+        hShift_mem (3, 0) (by simp [shiftedInstPairs]) p hp) inst hinst
   | inSym =>
     by_cases hlt_x : inst < x.length
     · exact hFixed_mem (4, inst) (by simp [fixedInstPairs, hlt_x])
@@ -1428,53 +1501,68 @@ private theorem allBranchCNFs_backward_block (spec : PackedSpec) (x : List Bool)
         (fam := .inSym) (by decide) hinst hN0 hg hs
         (famGates_inSym_shift Λ spec.D (x[·]?) hinst (List.getElem?_eq_none hle_x))]
       refine ((shifted_ge_iff Λ hx_lt_N hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-        (packed_low_le_one_of_template Λ spec.D hfits hg hs
-          (Or.inr (Or.inl ⟨rfl, rfl⟩)) hl).2 rfl).mpr
-        fun d hd => hunsat _ ?_) inst hle_x hinst
+        (packed_low_le_one_of_template Λ spec.D hg hs
+          (Or.inr (Or.inl ⟨rfl, rfl⟩)) hl).2 rfl).mpr fun d hd => hunsat _ ?_) inst hle_x hinst
       simp only [allBranchCNFsFromTemplates, List.mem_append, List.mem_flatMap, List.mem_map,
         List.mem_range]
       exact Or.inl (Or.inr ⟨gIdx, hg, s, hs, d, hd, rfl⟩)
   | workMove =>
     have hk_pos : 0 < Λ.k := Nat.pos_of_ne_zero fun h => by
-      change inst < (Λ.N - 1) * Λ.k at hinst; simp [h] at hinst
-    set j := inst % Λ.k; set t := inst / Λ.k
-    have hj : j < Λ.k := Nat.mod_lt _ hk_pos
-    have ht : t < Λ.N - 1 := (Nat.div_lt_iff_lt_mul hk_pos).2 hinst
-    have hinst_eq : inst = t * Λ.k + j := by
-      have := Nat.div_add_mod inst Λ.k; rw [Nat.mul_comm] at this; exact this.symm
-    have hinst_t : t * Λ.k + j < Λ.count .workMove := hinst_eq ▸ hinst
-    have hinst_0 : j < Λ.count .workMove := hj.trans_le (Nat.le_mul_of_pos_left _ (by omega))
-    rw [hinst_eq, packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
-      (fam := .workMove) (by decide) hinst_t hinst_0 hg hs
-      (famGates_workMove_shift Λ spec.D (x[·]?) ht hj)]
-    exact ((shifted_carry_iff Λ hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-      (packed_low_le_one_of_template Λ spec.D hfits hg hs
-        (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl, rfl⟩))) hl).1).mpr fun p hp =>
-      hShift_mem (5, j) (by simp [shiftedInstPairs, hj]) p hp) t ht
+      change inst < (Λ.N - 1) * Λ.k at hinst
+      simp [h] at hinst
+    have hinst_eq : inst = (inst / Λ.k) * Λ.k + inst % Λ.k := by
+      have := Nat.div_add_mod inst Λ.k
+      rw [Nat.mul_comm] at this
+      exact this.symm
+    have hj : inst % Λ.k < Λ.k := Nat.mod_lt _ hk_pos
+    rw [hinst_eq]
+    exact ((shifted_family_carry_iff spec x hF_vars hT_vars heval hg hs
+      (Or.inr (Or.inl ⟨_, hj, rfl, rfl, rfl⟩))).mpr fun p hp =>
+        hShift_mem (5, inst % Λ.k) (by simp [shiftedInstPairs, hj]) p hp)
+      (inst / Λ.k) ((Nat.div_lt_iff_lt_mul hk_pos).2 hinst)
   | sorted =>
-    set j := inst / Λ.N; set u := inst % Λ.N
-    have hu : u < Λ.N := Nat.mod_lt _ hN0
-    have hj : j < Λ.k := (Nat.div_lt_iff_lt_mul hN0).2 hinst
-    have hinst_eq : inst = j * Λ.N + u := by
-      have := Nat.div_add_mod inst Λ.N; rw [Nat.mul_comm] at this; exact this.symm
-    by_cases hu0 : u = 0
+    have hj : inst / Λ.N < Λ.k := (Nat.div_lt_iff_lt_mul hN0).2 hinst
+    have hu : inst % Λ.N < Λ.N := Nat.mod_lt _ hN0
+    have hinst_eq : inst = (inst / Λ.N) * Λ.N + inst % Λ.N := by
+      have := Nat.div_add_mod inst Λ.N
+      rw [Nat.mul_comm] at this
+      exact this.symm
+    by_cases hu0 : inst % Λ.N = 0
     · rw [hinst_eq, hu0, Nat.add_zero]
-      exact hFixed_mem (6, j * Λ.N) (by
+      exact hFixed_mem (6, (inst / Λ.N) * Λ.N) (by
         simp only [fixedInstPairs, List.mem_append, List.mem_map, List.mem_range]
-        exact Or.inr ⟨j, hj, rfl⟩)
-    · set t := u - 1
-      have ht : t < Λ.N - 1 := by omega
-      have hinst_t : inst = j * Λ.N + (t + 1) := by omega
-      rw [hinst_t, packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
-        (fam := .sorted) (by decide) (hinst_t ▸ hinst) (mul_add_lt_mul' hj (by omega)) hg hs
-        (famGates_sorted_succ_shift Λ spec.D (x[·]?) ht hj)]
-      exact ((shifted_carry_iff Λ hF_vars hT_vars heval (hlen_p _ _) fun l hl =>
-        (packed_low_le_one_of_template Λ spec.D hfits hg hs
-          (Or.inr (Or.inr (Or.inr ⟨j, hj, rfl, rfl⟩))) hl).1).mpr fun p hp =>
-        hShift_mem (6, j * Λ.N + 1) (by
-          simp only [shiftedInstPairs, List.mem_append, List.mem_map, List.mem_range]
-          exact Or.inr ⟨j, hj, rfl⟩) p hp) t ht
+        exact Or.inr ⟨inst / Λ.N, hj, rfl⟩)
+    · rw [show inst = (inst / Λ.N) * Λ.N + ((inst % Λ.N - 1) + 1) by omega]
+      exact ((shifted_family_carry_iff spec x hF_vars hT_vars heval hg hs
+        (Or.inr (Or.inr ⟨_, hj, rfl, rfl, rfl⟩))).mpr fun p hp =>
+          hShift_mem (6, (inst / Λ.N) * Λ.N + 1) (by
+            simp only [shiftedInstPairs, List.mem_append, List.mem_map, List.mem_range]
+            exact Or.inr ⟨inst / Λ.N, hj, rfl⟩) p hp) (inst % Λ.N - 1)
+        (show inst % Λ.N - 1 < Λ.N - 1 by omega)
   | switch => exact absurd rfl hfam_sw
+
+private theorem switch_inst_decomp (Λ : Layout) {inst : ℕ} (hinst : inst < Λ.count .switch) :
+    ∃ j < Λ.k, ∃ ℓ < Λ.L, ∃ t < Λ.N, ∃ b < Λ.P,
+      inst = ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b := by
+  have hP0 := Λ.P_pos
+  have hN0 := Λ.N_pos
+  have hL0 := Λ.L_pos
+  let b := inst % Λ.P
+  let q1 := inst / Λ.P
+  let t := q1 % Λ.N
+  let q2 := q1 / Λ.N
+  let ℓ := q2 % Λ.L
+  let j := q2 / Λ.L
+  refine ⟨j, (Nat.div_lt_iff_lt_mul hL0).2
+    ((Nat.div_lt_iff_lt_mul hN0).2 ((Nat.div_lt_iff_lt_mul hP0).2 hinst)),
+    ℓ, Nat.mod_lt _ hL0, t, Nat.mod_lt _ hN0, b, Nat.mod_lt _ hP0, ?_⟩
+  have e1 := Nat.div_add_mod inst Λ.P
+  have e2 := Nat.div_add_mod q1 Λ.N
+  have e3 := Nat.div_add_mod q2 Λ.L
+  rw [Nat.mul_comm] at e1 e2 e3
+  calc inst = q1 * Λ.P + b := e1.symm
+    _ = (q2 * Λ.N + t) * Λ.P + b := by rw [← e2]
+    _ = ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b := by rw [← e3]
 
 private theorem allBranchCNFsFromTemplates_spec (spec : PackedSpec) (x : List Bool)
     {K_chk cutLen : ℕ} {cnfF cnfT : CNF ℕ}
@@ -1489,7 +1577,9 @@ private theorem allBranchCNFsFromTemplates_spec (spec : PackedSpec) (x : List Bo
         (fun w => if hw : w < packedWidthR (spec.layout x) spec.D.pairs.length then y ⟨w, hw⟩
           else if hwc : w - packedWidthR (spec.layout x) spec.D.pairs.length < cutLen then
             z ⟨w - packedWidthR (spec.layout x) spec.D.pairs.length, hwc⟩ else false) = true) :
-    let Λ := spec.layout x; let R := spec.D.pairs.length; let r := packedWidthR Λ R
+    let Λ := spec.layout x
+    let R := spec.D.pairs.length
+    let r := packedWidthR Λ R
     let cnfs := allBranchCNFsFromTemplates spec x cnfF cnfT cutLen
     (∀ φ ∈ cnfs, (∀ cl ∈ φ, cl.length ≤ K_chk + 1) ∧ φ.numVars ≤ Λ.τ + 3 * cutLen) ∧
     ((packedFormula Λ spec.D (x[·]?)).eval (fun v => evalW (natToBitString r v)) = true ↔
@@ -1502,24 +1592,10 @@ private theorem allBranchCNFsFromTemplates_spec (spec : PackedSpec) (x : List Bo
     simp [packedFormula, CNF.eval_map_eq_true_iff, R]
   rw [hform_iff]
   refine ⟨allBranchCNFs_forward spec x hF.2 hT.2 heval, fun hunsat i _ => ?_⟩
-  have hN0 := layout_N_pos Λ; have hL0 := layout_L_pos Λ; have hP0 := layout_P_pos Λ
   have hG0 : 0 < Λ.G R := by unfold Layout.G; omega
   have hSwitch_ok (inst s : ℕ) (hinst : inst < Λ.count .switch) (hs : s < 4) :
       (packedClauseAt Λ spec.D (x[·]?) (4 * inst + s)).eval fW = true := by
-    set b := inst % Λ.P; set q1 := inst / Λ.P; set t := q1 % Λ.N
-    set q2 := q1 / Λ.N; set ℓ := q2 % Λ.L; set j := q2 / Λ.L
-    have hb : b < Λ.P := Nat.mod_lt _ hP0; have ht : t < Λ.N := Nat.mod_lt _ hN0
-    have hℓ : ℓ < Λ.L := Nat.mod_lt _ hL0
-    have hj : j < Λ.k := (Nat.div_lt_iff_lt_mul hL0).2
-      ((Nat.div_lt_iff_lt_mul hN0).2 ((Nat.div_lt_iff_lt_mul hP0).2 hinst))
-    have hrec : inst = ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b := by
-      have e1 := Nat.div_add_mod inst Λ.P; have e2 := Nat.div_add_mod q1 Λ.N
-      have e3 := Nat.div_add_mod q2 Λ.L
-      rw [Nat.mul_comm] at e1 e2 e3
-      calc inst = q1 * Λ.P + b := e1.symm
-        _ = (q2 * Λ.N + t) * Λ.P + b := by rw [← e2]
-        _ = ((j * Λ.L + ℓ) * Λ.N + t) * Λ.P + b := by rw [← e3]
-    rw [hrec]
+    obtain ⟨j, hj, ℓ, hℓ, t, ht, b, hb, rfl⟩ := switch_inst_decomp Λ hinst
     refine ((switchBranchCNF_spec Λ spec.D (x[·]?) hF.2 hT.2 heval hj hℓ hb hs).mpr
       fun bBit hbBit => hunsat _ ?_) t ht
     simp only [cnfs, allBranchCNFsFromTemplates, List.mem_append, List.mem_flatMap, List.mem_map,
@@ -1530,20 +1606,27 @@ private theorem allBranchCNFsFromTemplates_spec (spec : PackedSpec) (x : List Bo
     rw [show i = 4 * (i / 4) + i % 4 by omega]
     exact hSwitch_ok (i / 4) (i % 4) hinst (Nat.mod_lt i (by decide))
   · set d := i - 4 * Λ.countAt Family.switch.index
-    set s := d % 4; set gIdx := d / 4 % Λ.G R; set q := d / 4 / Λ.G R
-    set famIdx := q / Λ.MAXI; set inst := q % Λ.MAXI
-    have hs : s < 4 := Nat.mod_lt d (by decide); have hg : gIdx < Λ.G R := Nat.mod_lt _ hG0
+    set s := d % 4
+    set gIdx := d / 4 % Λ.G R
+    set q := d / 4 / Λ.G R
+    set famIdx := q / Λ.MAXI
+    set inst := q % Λ.MAXI
+    have hs : s < 4 := Nat.mod_lt d (by decide)
+    have hg : gIdx < Λ.G R := Nat.mod_lt _ hG0
     by_cases hcond : inst < Λ.countAt famIdx ∧
         gIdx < (Λ.famGatesAt spec.D (x[·]?) famIdx inst).length
     · obtain ⟨fam, hfam_idx⟩ := Family.exists_index_eq (Λ.lt_eight_of_lt_countAt hcond.1)
       by_cases hfam_sw : fam = .switch
       · subst hfam_sw
         have hinst_sw : inst < Λ.count .switch := by
-          rw [← hfam_idx, Λ.countAt_index] at hcond; exact hcond.1
+          rw [← hfam_idx, Λ.countAt_index] at hcond
+          exact hcond.1
         have hg0 : gIdx = 0 := by
-          have hgl := hcond.2; rw [← hfam_idx, Λ.famGatesAt_index] at hgl
+          have hgl := hcond.2
+          rw [← hfam_idx, Λ.famGatesAt_index] at hgl
           simp only [Layout.famGates, Layout.famDefs, Layout.famCons, List.nil_append,
-            List.length_singleton] at hgl; omega
+            List.length_singleton] at hgl
+          omega
         have heq_cl : packedClauseAt Λ spec.D (x[·]?) i =
             packedClauseAt Λ spec.D (x[·]?) (4 * inst + s) := by
           unfold packedClauseAt Layout.clauseAt
@@ -1555,493 +1638,404 @@ private theorem allBranchCNFsFromTemplates_spec (spec : PackedSpec) (x : List Bo
             else Layout.tautClause).relabel (packVar Λ R) = _
           rw [ite_eq_left hcond, ← hfam_idx, hg0,
             show (4 * inst + s) / 4 = inst by omega, show (4 * inst + s) % 4 = s by omega]
-        rw [heq_cl]; exact hSwitch_ok inst s hinst_sw hs
+        rw [heq_cl]
+        exact hSwitch_ok inst s hinst_sw hs
       · have hi_eq : i = blockClauseIdx Λ R fam inst gIdx s := by
           have e1 : d = (d / 4) * 4 + s := by omega
           have e2 : d / 4 = q * Λ.G R + gIdx := by
-            have := Nat.div_add_mod (d / 4) (Λ.G R); rw [Nat.mul_comm] at this; exact this.symm
+            have := Nat.div_add_mod (d / 4) (Λ.G R)
+            rw [Nat.mul_comm] at this
+            exact this.symm
           have e3 : q = famIdx * Λ.MAXI + inst := by
-            have := Nat.div_add_mod q Λ.MAXI; rw [Nat.mul_comm] at this; exact this.symm
-          unfold blockClauseIdx; rw [← Λ.countAt_index .switch, hfam_idx]
+            have := Nat.div_add_mod q Λ.MAXI
+            rw [Nat.mul_comm] at this
+            exact this.symm
+          unfold blockClauseIdx
+          rw [← Λ.countAt_index .switch, hfam_idx]
           rw [show i = 4 * Λ.countAt Family.switch.index + d by omega, e1, e2, e3]
         rw [hi_eq]
         exact allBranchCNFs_backward_block spec x hF.2 hT.2 heval hunsat hfam_sw
           (by rw [← hfam_idx, Λ.countAt_index] at hcond; exact hcond.1) hg hs
-    · unfold packedClauseAt Layout.clauseAt; rw [ite_eq_right hsw]; unfold Layout.blockClause
+    · unfold packedClauseAt Layout.clauseAt
+      rw [ite_eq_right hsw]
+      unfold Layout.blockClause
       change ((if inst < Λ.countAt famIdx ∧
           gIdx < (Λ.famGatesAt spec.D (x[·]?) famIdx inst).length then
         ((Λ.famGatesAt spec.D (x[·]?) famIdx inst).getD gIdx default).clause s
         else Layout.tautClause).relabel (packVar Λ R)).eval fW = true
-      rw [ite_eq_right hcond]; exact eval_tautClause_relabel fW (packVar Λ R)
+      rw [ite_eq_right hcond]
+      exact eval_tautClause_relabel fW (packVar Λ R)
 
 /-! ### Polynomial-time certificates for `allBranchCNFsFromTemplates` and `allBranchCNFsOfSpec` -/
 
 section BranchPolyTime
 
-attribute [local irreducible] packedClauseAt
-attribute [local fun_prop] ComputableInPolyTime.binary_testBit_binary
+open Layout
 
-private abbrev SubstPar :=
-  ((((ℕ × ℕ) × (ℕ × ℕ)) × ((ℕ × ℕ) × (ℕ × ℕ))) × (CNF ℕ × CNF ℕ)) × Bool
+attribute [local irreducible] packedClauseAt encUnary encNat encBool Layout.τ Layout.N Layout.W
+  Layout.C Layout.RB Layout.P Layout.L Layout.AUX Layout.MAXI Layout.A Layout.expo
+attribute [local fun_prop] ComputableInPolyTime.binary_testBit_binary Layout.poly_τ Layout.poly_W
+  Layout.poly_RB Layout.poly_P Layout.poly_L Layout.poly_N Layout.poly_MAXI Layout.poly_AUX
+  Layout.poly_A Layout.poly_expo
 
-private abbrev encSubstPar : SubstPar ↪ List Bool :=
-  encProd
-    (encProd
-      (encProd (encProd (encProd encNat encNat) (encProd encNat encNat))
-        (encProd (encProd encNat encNat) (encProd encNat encNat)))
-      (encProd encCNF encCNF))
-    encBool
+private structure SubstPar where
+  τ : ℕ
+  r : ℕ
+  copyIdx : ℕ
+  cutLen : ℕ
+  mode : ℕ
+  param : ℕ
+  high : ℕ
+  constLow : ℕ
+  cnfF : CNF ℕ
+  cnfT : CNF ℕ
+  sign : Bool
 
-private theorem computableInPolyTime_wireIsConst :
-    ComputableInPolyTime
-      (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) => wireIsConst p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) encBool := by
+private enc_structure encSubstPar : SubstPar where
+  τ : encNat, r : encNat, copyIdx : encNat, cutLen : encNat, mode : encNat, param : encNat,
+  high : encNat, constLow : encNat, cnfF : encCNF, cnfT : encCNF, sign : encBool
+
+private structure BranchCtx where
+  x : List Bool
+  cnfF : CNF ℕ
+  cnfT : CNF ℕ
+  cutLen : ℕ
+
+private enc_structure encBranchCtx : BranchCtx where
+  x : encBits, cnfF : encCNF, cnfT : encCNF, cutLen : encUnary
+
+private theorem poly_boolBeq {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → Bool}
+    (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
+    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
+  (ComputableInPolyTime.of_finite (f := fun p : Bool × Bool => p.1 == p.2)
+    (encIn := encProd encBool encBool) (encOut := encBool)).comp (ha.prod hb)
+
+private theorem poly_boolXor {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → Bool}
+    (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
+    ComputableInPolyTime (fun x => a x ^^ b x) encIn encBool :=
+  (ComputableInPolyTime.of_finite (f := fun p : Bool × Bool => p.1 ^^ p.2)
+    (encIn := encProd encBool encBool) (encOut := encBool)).comp (ha.prod hb)
+
+attribute [local fun_prop] poly_boolBeq poly_boolXor
+  Cslib.Tactic.PolyTime.Internal.plain_unary_to_binary
+
+private theorem poly_wireIsConst {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r mode param w : γ → ℕ}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hm : ComputableInPolyTime mode encIn encNat) (hp : ComputableInPolyTime param encIn encNat)
+    (hw : ComputableInPolyTime w encIn encNat) :
+    ComputableInPolyTime (fun a => wireIsConst (τ a) (r a) (mode a) (param a) (w a))
+      encIn encBool := by
   refine (by polytime : ComputableInPolyTime
-    (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) =>
-      let k := p.1.1.1.2 - 1 - p.2
-      decide (p.2 < p.1.1.1.2) &&
-        (decide (p.1.1.1.1 ≤ k) || decide (p.1.1.2 = 0) ||
-          (decide (p.1.1.2 = 2) && decide (k ≤ p.1.2)) ||
-          (decide (p.1.1.2 = 4) && decide (k = p.1.2))))
-    (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) encBool).of_enc_eq
-    fun p => congrArg encBool (by simp [wireIsConst, BEq.beq])
+    (fun a =>
+      let k := r a - 1 - w a
+      decide (w a < r a) &&
+        (decide (τ a ≤ k) || decide (mode a = 0) ||
+          (decide (mode a = 2) && decide (k ≤ param a)) ||
+          (decide (mode a = 4) && decide (k = param a)))) encIn encBool).of_enc_eq
+    fun _ => congrArg encBool (by simp [wireIsConst, BEq.beq])
 
-private theorem computableInPolyTime_wireConstVal :
+private theorem poly_wireConstVal {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r mode param high constLow w : γ → ℕ}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hm : ComputableInPolyTime mode encIn encNat) (hp : ComputableInPolyTime param encIn encNat)
+    (hh : ComputableInPolyTime high encIn encNat) (hc : ComputableInPolyTime constLow encIn encNat)
+    (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime
-      (fun p : ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
-        wireConstVal p.1.1.1.1.1.1 p.1.1.1.1.1.2 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat)
-        encNat) encNat) encBool := by
+      (fun a => wireConstVal (τ a) (r a) (mode a) (param a) (high a) (constLow a) (w a))
+      encIn encBool := by
   refine (by polytime : ComputableInPolyTime
-    (fun p : ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
-      let k := p.1.1.1.1.1.2 - 1 - p.2
-      if p.1.1.1.1.1.1 ≤ k then p.1.1.2.testBit (k - p.1.1.1.1.1.1)
-      else if p.1.1.1.1.2 = 0 then p.1.2.testBit k
-      else if p.1.1.1.1.2 = 2 then decide (k = p.1.1.1.2)
-      else false)
-    (encProd (encProd (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat)
-      encNat) encNat) encBool).of_enc_eq
-    fun p => congrArg encBool (by simp [wireConstVal, BEq.beq])
+    (fun a =>
+      let k := r a - 1 - w a
+      if τ a ≤ k then (high a).testBit (k - τ a)
+      else if mode a = 0 then (constLow a).testBit k
+      else if mode a = 2 then decide (k = param a)
+      else false) encIn encBool).of_enc_eq
+    fun _ => congrArg encBool (by simp [wireConstVal, BEq.beq])
 
-private theorem computableInPolyTime_wireFlip :
-    ComputableInPolyTime
-      (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) => wireFlip p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) encBool := by
+private theorem poly_wireFlip {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r mode param w : γ → ℕ}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hm : ComputableInPolyTime mode encIn encNat) (hp : ComputableInPolyTime param encIn encNat)
+    (hw : ComputableInPolyTime w encIn encNat) :
+    ComputableInPolyTime (fun a => wireFlip (τ a) (r a) (mode a) (param a) (w a))
+      encIn encBool := by
   refine (by polytime : ComputableInPolyTime
-    (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) =>
-      let k := p.1.1.1.2 - 1 - p.2
-      decide (p.2 < p.1.1.1.2) &&
-        (decide (k < p.1.1.1.1) && decide (p.1.1.2 = 3) && decide (k = p.1.2)))
-    (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) encBool).of_enc_eq
-    fun p => congrArg encBool (by simp [wireFlip, BEq.beq])
+    (fun a =>
+      let k := r a - 1 - w a
+      decide (w a < r a) && (decide (k < τ a) && decide (mode a = 3) && decide (k = param a)))
+    encIn encBool).of_enc_eq
+    fun _ => congrArg encBool (by simp [wireFlip, BEq.beq])
 
-private theorem computableInPolyTime_wireVar :
-    ComputableInPolyTime
-      (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) => wireVar p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) encNat := by
+private theorem poly_wireVar {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r copyIdx cutLen w : γ → ℕ}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hc : ComputableInPolyTime copyIdx encIn encNat) (hl : ComputableInPolyTime cutLen encIn encNat)
+    (hw : ComputableInPolyTime w encIn encNat) :
+    ComputableInPolyTime (fun a => wireVar (τ a) (r a) (copyIdx a) (cutLen a) (w a))
+      encIn encNat := by
   polytime [wireVar]
 
+attribute [local fun_prop] poly_wireIsConst poly_wireConstVal poly_wireFlip poly_wireVar
 attribute [local irreducible] wireIsConst wireConstVal wireFlip wireVar
 
-private theorem computableInPolyTime_substLitCopy :
+private theorem poly_substLitCopy {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r copyIdx cutLen mode param high constLow : γ → ℕ}
+    {cnfF cnfT : γ → CNF ℕ} {sign : γ → Bool}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hcopy : ComputableInPolyTime copyIdx encIn encNat)
+    (hcut : ComputableInPolyTime cutLen encIn encNat)
+    (hF : ComputableInPolyTime cnfF encIn encCNF) (hT : ComputableInPolyTime cnfT encIn encCNF)
+    (hm : ComputableInPolyTime mode encIn encNat) (hp : ComputableInPolyTime param encIn encNat)
+    (hh : ComputableInPolyTime high encIn encNat) (hc : ComputableInPolyTime constLow encIn encNat)
+    (hs : ComputableInPolyTime sign encIn encBool) :
     ComputableInPolyTime
-      (fun p : SubstPar =>
-        substLitCopy p.1.1.1.1.1 p.1.1.1.1.2 p.1.1.1.2.1 p.1.1.1.2.2
-          p.1.2.1 p.1.2.2 p.1.1.2.1.1 p.1.1.2.1.2 p.1.1.2.2.1 p.1.1.2.2.2 p.2)
-      encSubstPar encCNF := by
-  let Q := SubstPar × (ℕ × Bool); let encQ := encProd encSubstPar (encProd encNat encBool)
-  have h5_arg : ComputableInPolyTime
-      (fun q : Q => ((((q.1.1.1.1.1.1, q.1.1.1.1.1.2), q.1.1.1.2.1.1), q.1.1.1.2.1.2), q.2.1))
-      encQ (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) := by polytime
-  have h7_arg : ComputableInPolyTime
-      (fun q : Q => ((((((q.1.1.1.1.1.1, q.1.1.1.1.1.2), q.1.1.1.2.1.1), q.1.1.1.2.1.2),
-        q.1.1.1.2.2.1), q.1.1.1.2.2.2), q.2.1))
-      encQ (encProd (encProd (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat)
-        encNat) encNat) encNat) := by clear h5_arg; polytime
-  have hv_arg : ComputableInPolyTime
-      (fun q : Q => ((((q.1.1.1.1.1.1, q.1.1.1.1.1.2), q.1.1.1.1.2.1), q.1.1.1.1.2.2), q.2.1))
-      encQ (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) := by
-    clear h5_arg h7_arg; polytime
-  have hlit_s : ComputableInPolyTime (fun q : Q => q.2.2) encQ encBool :=
-    (ComputableInPolyTime.snd encNat encBool).comp (ComputableInPolyTime.snd encSubstPar _)
-  have hisC : ComputableInPolyTime
-      (fun q : Q => wireIsConst q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2 q.2.1)
-      encQ encBool := (computableInPolyTime_wireIsConst.comp h5_arg).of_enc_eq fun _ => rfl
-  have hcVal : ComputableInPolyTime
-      (fun q : Q => wireConstVal q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2
-        q.1.1.1.2.2.1 q.1.1.1.2.2.2 q.2.1) encQ encBool :=
-    (computableInPolyTime_wireConstVal.comp h7_arg).of_enc_eq fun _ => rfl
-  have hflip : ComputableInPolyTime
-      (fun q : Q => wireFlip q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2 q.2.1)
-      encQ encBool := (computableInPolyTime_wireFlip.comp h5_arg).of_enc_eq fun _ => rfl
-  have hvar : ComputableInPolyTime
-      (fun q : Q => wireVar q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.2.1)
-      encQ encNat := (computableInPolyTime_wireVar.comp hv_arg).of_enc_eq fun _ => rfl
-  have hbeq : ComputableInPolyTime (fun p : Bool × Bool => p.1 == p.2)
-      (encProd encBool encBool) encBool := ComputableInPolyTime.of_finite _
-  have hxorF : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-      (encProd encBool encBool) encBool := ComputableInPolyTime.of_finite _
-  have hsatLit : ComputableInPolyTime
-      (fun q : Q =>
-        wireIsConst q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2 q.2.1 &&
-        (wireConstVal q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2
-          q.1.1.1.2.2.1 q.1.1.1.2.2.2 q.2.1 == q.2.2)) encQ encBool :=
-    ComputableInPolyTime.bool_and' hisC ((hbeq.comp (hcVal.prod hlit_s)).of_enc_eq fun _ => rfl)
-  have hxor : ComputableInPolyTime
-      (fun q : Q => q.2.2 ^^ wireFlip q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2
-        q.2.1) encQ encBool :=
-    (hxorF.comp (hlit_s.prod hflip)).of_enc_eq fun _ => rfl
-  have hlitMap : ComputableInPolyTime
-      (fun q : Q =>
-        if wireIsConst q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2 q.2.1 then []
-        else [(wireVar q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.2.1,
-          q.2.2 ^^ wireFlip q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.1.2.1.1 q.1.1.1.2.1.2 q.2.1)])
-      encQ (encList (encProd encNat encBool)) :=
-    (hisC.ite (ComputableInPolyTime.const [])
-      ((hvar.prod hxor).cons' (ComputableInPolyTime.const []))).of_enc_eq fun _ => rfl
-  have hclBody : ComputableInPolyTime
-      (fun c : SubstPar × Clause ℕ => substClauseBy
-        (wireIsConst c.1.1.1.1.1.1 c.1.1.1.1.1.2 c.1.1.1.2.1.1 c.1.1.1.2.1.2)
-        (wireConstVal c.1.1.1.1.1.1 c.1.1.1.1.1.2 c.1.1.1.2.1.1 c.1.1.1.2.1.2
-          c.1.1.1.2.2.1 c.1.1.1.2.2.2)
-        (wireFlip c.1.1.1.1.1.1 c.1.1.1.1.1.2 c.1.1.1.2.1.1 c.1.1.1.2.1.2)
-        (wireVar c.1.1.1.1.1.1 c.1.1.1.1.1.2 c.1.1.1.1.2.1 c.1.1.1.1.2.2) c.2)
-      (encProd encSubstPar (encClause encNat)) encCNF := by
-    have hany := ComputableInPolyTime.anyWith hsatLit (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.snd _ _)
-    have hflat := ComputableInPolyTime.flatMapWith hlitMap (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.snd _ _)
-    exact (hany.ite (ComputableInPolyTime.const [])
-      (hflat.cons' (ComputableInPolyTime.const []))).of_enc_eq fun _ => rfl
-  have hsrc : ComputableInPolyTime (fun p : SubstPar => if p.2 then p.1.2.1 else p.1.2.2)
-      encSubstPar encCNF :=
-    ((ComputableInPolyTime.snd _ _).ite
-      ((ComputableInPolyTime.fst encCNF encCNF).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)))
-      ((ComputableInPolyTime.snd encCNF encCNF).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)))).of_enc_eq
-      fun _ => rfl
-  exact (ComputableInPolyTime.flatMapWithInput hsrc hclBody).of_enc_eq fun _ => rfl
+      (fun a => substLitCopy (τ a) (r a) (copyIdx a) (cutLen a) (cnfF a) (cnfT a)
+        (mode a) (param a) (high a) (constLow a) (sign a)) encIn encCNF := by
+  have hbase : ComputableInPolyTime
+      (fun p : SubstPar => substLitCopy p.τ p.r p.copyIdx p.cutLen p.cnfF p.cnfT
+        p.mode p.param p.high p.constLow p.sign) encSubstPar encCNF := by
+    let Q := SubstPar × (ℕ × Bool)
+    let encQ := encProd encSubstPar (encProd encNat encBool)
+    have hsatLit : ComputableInPolyTime
+        (fun q : Q =>
+          let lit := q.2
+          wireIsConst q.1.τ q.1.r q.1.mode q.1.param lit.1 &&
+            (wireConstVal q.1.τ q.1.r q.1.mode q.1.param q.1.high q.1.constLow lit.1 == lit.2))
+        encQ encBool := by polytime
+    have hlitMap : ComputableInPolyTime
+        (fun q : Q =>
+          let lit := q.2
+          if wireIsConst q.1.τ q.1.r q.1.mode q.1.param lit.1 then []
+          else [(wireVar q.1.τ q.1.r q.1.copyIdx q.1.cutLen lit.1,
+            lit.2 ^^ wireFlip q.1.τ q.1.r q.1.mode q.1.param lit.1)])
+        encQ (encList (encProd encNat encBool)) := by
+      clear hsatLit
+      polytime
+    have hclBody : ComputableInPolyTime
+        (fun c : SubstPar × Clause ℕ => substClauseBy
+          (wireIsConst c.1.τ c.1.r c.1.mode c.1.param)
+          (wireConstVal c.1.τ c.1.r c.1.mode c.1.param c.1.high c.1.constLow)
+          (wireFlip c.1.τ c.1.r c.1.mode c.1.param)
+          (wireVar c.1.τ c.1.r c.1.copyIdx c.1.cutLen) c.2)
+        (encProd encSubstPar (encClause encNat)) encCNF := by
+      have hany := ComputableInPolyTime.anyWith hsatLit (ComputableInPolyTime.fst _ _)
+        (ComputableInPolyTime.snd _ _)
+      have hflat := ComputableInPolyTime.flatMapWith hlitMap (ComputableInPolyTime.fst _ _)
+        (ComputableInPolyTime.snd _ _)
+      exact (hany.ite (ComputableInPolyTime.const [])
+        (hflat.cons' (ComputableInPolyTime.const []))).of_enc_eq fun _ => rfl
+    have hsrc : ComputableInPolyTime (fun p : SubstPar => if p.sign then p.cnfF else p.cnfT)
+        encSubstPar encCNF := by
+      clear hsatLit hlitMap hclBody
+      polytime
+    exact (ComputableInPolyTime.flatMapWithInput hsrc hclBody).of_enc_eq fun _ => rfl
+  exact hbase.comp (by polytime : ComputableInPolyTime
+    (fun a => SubstPar.mk (τ a) (r a) (copyIdx a) (cutLen a) (mode a) (param a)
+      (high a) (constLow a) (cnfF a) (cnfT a) (sign a)) encIn encSubstPar)
 
-private theorem computableInPolyTime_carryUnits :
-    ComputableInPolyTime carryUnits encUnary encCNF := by
+private theorem poly_carryUnits {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ}
+    (hp : ComputableInPolyTime p encIn encUnary) :
+    ComputableInPolyTime (fun a => carryUnits (p a)) encIn encCNF := by
   polytime [carryUnits]
 
-private theorem computableInPolyTime_geUnits :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => geUnits p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encNat) encUnary) encCNF := by
+private theorem poly_geUnits {γ : Type} {encIn : γ ↪ List Bool} {τ n d : γ → ℕ}
+    (hτ : ComputableInPolyTime τ encIn encUnary) (hn : ComputableInPolyTime n encIn encNat)
+    (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun a => geUnits (τ a) (n a) (d a)) encIn encCNF := by
   polytime [geUnits]
 
+private theorem poly_packedWidthR {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} (hx : ComputableInPolyTime x encIn encBits) :
+    ComputableInPolyTime (fun a => packedWidthR (spec.layout (x a)) spec.D.pairs.length)
+      encIn encUnary :=
+  (computableInPolyTime_packedWidthR spec).comp hx
+
+private theorem poly_layout_G {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} (hx : ComputableInPolyTime x encIn encBits) :
+    ComputableInPolyTime (fun a => (spec.layout (x a)).G spec.D.pairs.length) encIn encUnary :=
+  ((Layout.computableInPolyTime_G spec.k spec.S spec.D.pairs.length).comp
+    (by polytime : ComputableInPolyTime (fun a => (x a).length + spec.κ) encIn encUnary)).of_enc_eq
+    fun _ => rfl
+
+private theorem poly_packedClauseAt_real {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} {i : γ → ℕ}
+    (hx : ComputableInPolyTime x encIn encBits) (hi : ComputableInPolyTime i encIn encNat) :
+    ComputableInPolyTime (fun a => packedClauseAt (spec.layout (x a)) spec.D ((x a)[·]?) (i a))
+      encIn (encClause encNat) :=
+  (computableInPolyTime_packedClauseAt_both spec).1.comp (hx.prod hi)
+
+private theorem poly_packedClauseAt_none {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} {i : γ → ℕ}
+    (hx : ComputableInPolyTime x encIn encBits) (hi : ComputableInPolyTime i encIn encNat) :
+    ComputableInPolyTime
+      (fun a => packedClauseAt (spec.layout (x a)) spec.D (fun _ => none) (i a))
+      encIn (encClause encNat) :=
+  (computableInPolyTime_packedClauseAt_both spec).2.comp (hx.prod hi)
+
+attribute [local fun_prop] poly_substLitCopy poly_carryUnits poly_geUnits
+  computableInPolyTime_specLayout
+  poly_packedWidthR poly_layout_G poly_packedClauseAt_real poly_packedClauseAt_none
 attribute [local irreducible] substLitCopy carryUnits geUnits
 
-private theorem computableInPolyTime_blockClauseIdxAt (spec : PackedSpec) :
-    ComputableInPolyTime
-      (fun b : List Bool × ((ℕ × ℕ) × (ℕ × ℕ)) =>
-        blockClauseIdxAt (spec.layout b.1) spec.D.pairs.length b.2.1.1 b.2.1.2 b.2.2.1 b.2.2.2)
-      (encProd encBits (encProd (encProd encNat encNat) (encProd encUnary encUnary))) encNat := by
-  let B := List Bool × ((ℕ × ℕ) × (ℕ × ℕ))
-  let encB := encProd encBits (encProd (encProd encNat encNat) (encProd encUnary encUnary))
-  have hL : ComputableInPolyTime (fun b : B => (spec.layout b.1).L) encB encUnary :=
-    ((computableInPolyTime_layout_L spec).comp (ComputableInPolyTime.fst _ _)).of_enc_eq
-      fun _ => rfl
-  have hG : ComputableInPolyTime (fun b : B => (spec.layout b.1).G spec.D.pairs.length)
-      encB encUnary :=
-    ((Layout.computableInPolyTime_G spec.k spec.S spec.D.pairs.length).comp
-      (by clear hL; polytime : ComputableInPolyTime (fun b : B => b.1.length + spec.κ)
-        encB encUnary)).of_enc_eq fun _ => rfl
-  have hN : ComputableInPolyTime (fun b : B => (spec.layout b.1).N) encB encNat := by
-    have hτ : ComputableInPolyTime (fun b : B => (spec.layout b.1).τ) encB encUnary := by
-      clear hL hG; simp only [Layout.τ, PackedSpec.layout]; polytime
-    exact (ComputableInPolyTime.binary_two_pow.comp hτ).of_enc_eq fun _ => rfl
-  have hP : ComputableInPolyTime (fun b : B => (spec.layout b.1).P) encB encUnary := by
-    clear hL hG hN; simp only [Layout.P, Layout.W, Layout.τ, PackedSpec.layout]; polytime
-  have h1 : ComputableInPolyTime
-      (fun b : B => 4 * (spec.k * (spec.layout b.1).L * (spec.layout b.1).N * (spec.layout b.1).P))
-      encB encNat := by clear hG; polytime
-  have h2 : ComputableInPolyTime
-      (fun b : B =>
-        ((b.2.1.1 * ((spec.layout b.1).N * (spec.k + 1)) + b.2.1.2) *
-          (spec.layout b.1).G spec.D.pairs.length + b.2.2.1) * 4 + b.2.2.2)
-      encB encNat := by clear hL hP h1; polytime
-  exact (ComputableInPolyTime.binary_add' h1 h2).of_enc_eq fun _ =>
-    congrArg encNat (by unfold blockClauseIdxAt Layout.count Layout.MAXI; rfl)
-
-private theorem computableInPolyTime_fixedClauseBranchCNF (spec : PackedSpec) :
-    ComputableInPolyTime
-      (fun q : ((List Bool × (CNF ℕ × CNF ℕ)) × ℕ) × Clause ℕ =>
-        fixedClauseBranchCNF (spec.layout q.1.1.1).τ
-          (packedWidthR (spec.layout q.1.1.1) spec.D.pairs.length) (spec.layout q.1.1.1).N q.1.2
-          q.1.1.2.1 q.1.1.2.2 q.2)
-      (encProd (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encClause encNat))
-      encCNF := by
-  let ACl := ((List Bool × (CNF ℕ × CNF ℕ)) × ℕ) × Clause ℕ
-  let encACl := encProd (encProd (encProd encBits (encProd encCNF encCNF)) encUnary)
-    (encClause encNat)
-  have hτ : ComputableInPolyTime (fun q : ACl => (spec.layout q.1.1.1).τ) encACl encUnary := by
-    simp only [Layout.τ, PackedSpec.layout]; polytime
-  have hr : ComputableInPolyTime
-      (fun q : ACl => packedWidthR (spec.layout q.1.1.1) spec.D.pairs.length) encACl encUnary :=
-    ((computableInPolyTime_packedWidthR spec).comp
-      (by clear hτ; polytime : ComputableInPolyTime (fun q : ACl => q.1.1.1)
-        encACl encBits)).of_enc_eq fun _ => rfl
-  have hN : ComputableInPolyTime (fun q : ACl => (spec.layout q.1.1.1).N) encACl encNat :=
-    (ComputableInPolyTime.binary_two_pow.comp hτ).of_enc_eq fun _ => rfl
-  have hcopy (c : ℕ) : ComputableInPolyTime
-      (fun q : ACl =>
-        let l := q.2.getD c (0, true)
-        substLitCopy (spec.layout q.1.1.1).τ
-          (packedWidthR (spec.layout q.1.1.1) spec.D.pairs.length) c q.1.2 q.1.1.2.1 q.1.1.2.2
-          0 0 (l.1 / (spec.layout q.1.1.1).N) (l.1 % (spec.layout q.1.1.1).N) l.2)
-      encACl encCNF := by
-    have harg : ComputableInPolyTime
-        (fun q : ACl =>
-          let l := q.2.getD c (0, true)
-          ((((((spec.layout q.1.1.1).τ, packedWidthR (spec.layout q.1.1.1) spec.D.pairs.length),
-              (c, q.1.2)),
-            ((0, 0), (l.1 / (spec.layout q.1.1.1).N, l.1 % (spec.layout q.1.1.1).N))),
-            q.1.1.2), l.2))
-        encACl encSubstPar := by polytime
-    exact (computableInPolyTime_substLitCopy.comp harg).of_enc_eq fun _ => rfl
-  exact (ComputableInPolyTime.listAppend' (ComputableInPolyTime.listAppend' (hcopy 0) (hcopy 1))
-    (hcopy 2)).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_shiftedClauseBranchCNF (spec : PackedSpec) :
-    ComputableInPolyTime
-      (fun q : (((List Bool × (CNF ℕ × CNF ℕ)) × ℕ) × Clause ℕ) × (CNF ℕ × ℕ) =>
-        shiftedClauseBranchCNF (spec.layout q.1.1.1.1).τ
-          (packedWidthR (spec.layout q.1.1.1.1) spec.D.pairs.length) (spec.layout q.1.1.1.1).N
-          q.1.1.2 q.1.1.1.2.1 q.1.1.1.2.2 q.2.1 q.2.2 q.1.2)
-      (encProd
-        (encProd (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encClause encNat))
-        (encProd encCNF encNat))
-      encCNF := by
-  let SBr := (((List Bool × (CNF ℕ × CNF ℕ)) × ℕ) × Clause ℕ) × (CNF ℕ × ℕ)
-  let encSBr := encProd
-    (encProd (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encClause encNat))
-    (encProd encCNF encNat)
-  have hτ : ComputableInPolyTime (fun q : SBr => (spec.layout q.1.1.1.1).τ) encSBr encUnary := by
-    simp only [Layout.τ, PackedSpec.layout]; polytime
-  have hr : ComputableInPolyTime
-      (fun q : SBr => packedWidthR (spec.layout q.1.1.1.1) spec.D.pairs.length) encSBr encUnary :=
-    ((computableInPolyTime_packedWidthR spec).comp
-      (by clear hτ; polytime : ComputableInPolyTime (fun q : SBr => q.1.1.1.1)
-        encSBr encBits)).of_enc_eq fun _ => rfl
-  have hN : ComputableInPolyTime (fun q : SBr => (spec.layout q.1.1.1.1).N) encSBr encNat :=
-    (ComputableInPolyTime.binary_two_pow.comp hτ).of_enc_eq fun _ => rfl
-  have hcopy (c : ℕ) : ComputableInPolyTime
-      (fun q : SBr =>
-        let l := q.1.2.getD c (0, true)
-        let low₀ := l.1 % (spec.layout q.1.1.1.1).N
-        let high₀ := l.1 / (spec.layout q.1.1.1.1).N
-        let mode := if high₀ % 8 = 0 then 0 else if low₀ = 0 then 1 else 2
-        substLitCopy (spec.layout q.1.1.1.1).τ
-          (packedWidthR (spec.layout q.1.1.1.1) spec.D.pairs.length) c q.1.1.2
-          q.1.1.1.2.1 q.1.1.1.2.2 mode q.2.2 high₀ low₀ l.2)
-      encSBr encCNF := by
-    have harg : ComputableInPolyTime
-        (fun q : SBr =>
-          let l := q.1.2.getD c (0, true)
-          let low₀ := l.1 % (spec.layout q.1.1.1.1).N
-          let high₀ := l.1 / (spec.layout q.1.1.1.1).N
-          let mode := if high₀ % 8 = 0 then 0 else if low₀ = 0 then 1 else 2
-          ((((((spec.layout q.1.1.1.1).τ, packedWidthR (spec.layout q.1.1.1.1) spec.D.pairs.length),
-              (c, q.1.1.2)),
-            ((mode, q.2.2), (high₀, low₀))),
-            q.1.1.1.2), l.2))
-        encSBr encSubstPar := by polytime
-    exact (computableInPolyTime_substLitCopy.comp harg).of_enc_eq fun _ => rfl
-  have hunits : ComputableInPolyTime (fun q : SBr => q.2.1) encSBr encCNF :=
-    (ComputableInPolyTime.fst encCNF encNat).comp (ComputableInPolyTime.snd _ _)
-  exact (ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listAppend'
-      (ComputableInPolyTime.listAppend' hunits (hcopy 0)) (hcopy 1))
-    (hcopy 2)).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_pay0Field (spec : PackedSpec) :
-    ComputableInPolyTime
-      (fun p : (List Bool × ℕ) × ℕ => pay0Field (spec.layout p.1.1) p.1.2 p.2)
-      (encProd (encProd encBits encUnary) encUnary) encNat := by
-  let P := (List Bool × ℕ) × ℕ
-  let encP := encProd (encProd encBits encUnary) encUnary
-  have hτ : ComputableInPolyTime (fun p : P => (spec.layout p.1.1).τ) encP encUnary := by
-    simp only [Layout.τ, PackedSpec.layout]; polytime
-  have hW : ComputableInPolyTime (fun p : P => (spec.layout p.1.1).W) encP encUnary := by
-    simp only [Layout.W, Layout.τ, PackedSpec.layout]; polytime
-  have h1 : ComputableInPolyTime
-      (fun p : P => (spec.S + 8 + 8 * spec.k) + (spec.layout p.1.1).W * p.1.2 +
-        (p.2 - (spec.layout p.1.1).τ)) encP encUnary := by polytime
-  have h2 : ComputableInPolyTime
-      (fun p : P => spec.S + 8 + 8 * p.1.2 + (p.2 - ((spec.layout p.1.1).τ +
-        (spec.layout p.1.1).W))) encP encUnary := by clear h1; polytime
-  have h3 : ComputableInPolyTime
-      (fun p : P => spec.S + 8 + 8 * p.1.2 + 6 + (p.2 - ((spec.layout p.1.1).τ +
-        (spec.layout p.1.1).W + 2))) encP encUnary := by clear h1 h2; polytime
-  have hu : ComputableInPolyTime (fun p : P => pay0Field (spec.layout p.1.1) p.1.2 p.2)
-      encP encUnary := by
+private theorem poly_pay0Field {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} {j b : γ → ℕ}
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hj : ComputableInPolyTime j encIn encUnary) (hb : ComputableInPolyTime b encIn encUnary) :
+    ComputableInPolyTime (fun a => pay0Field (spec.layout (x a)) (j a) (b a)) encIn encNat := by
+  have hu : ComputableInPolyTime (fun a => pay0Field (spec.layout (x a)) (j a) (b a))
+      encIn encUnary := by
+    unfold pay0Field Layout.offPos Layout.offTape Layout.C
     change ComputableInPolyTime
-      (fun p : P =>
-        if p.2 < (spec.layout p.1.1).τ + (spec.layout p.1.1).W then
-          (spec.S + 8 + 8 * spec.k) + (spec.layout p.1.1).W * p.1.2 +
-            (p.2 - (spec.layout p.1.1).τ)
-        else if p.2 < (spec.layout p.1.1).τ + (spec.layout p.1.1).W + 2 then
-          spec.S + 8 + 8 * p.1.2 + (p.2 - ((spec.layout p.1.1).τ + (spec.layout p.1.1).W))
-        else spec.S + 8 + 8 * p.1.2 + 6 +
-          (p.2 - ((spec.layout p.1.1).τ + (spec.layout p.1.1).W + 2))) encP encUnary
+      (fun a =>
+        if b a < (spec.layout (x a)).τ + (spec.layout (x a)).W then
+          (spec.S + 8 + 8 * spec.k) + (spec.layout (x a)).W * j a + (b a - (spec.layout (x a)).τ)
+        else if b a < (spec.layout (x a)).τ + (spec.layout (x a)).W + 2 then
+          spec.S + 8 + 8 * j a + (b a - ((spec.layout (x a)).τ + (spec.layout (x a)).W))
+        else spec.S + 8 + 8 * j a + 6 +
+          (b a - ((spec.layout (x a)).τ + (spec.layout (x a)).W + 2))) encIn encUnary
     polytime
   exact ComputableInPolyTime.unary_to_binary.comp hu
 
-attribute [local irreducible] pay0Field
+private theorem poly_blockClauseIdxAt {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} {famIdx inst gIdx s : γ → ℕ}
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hf : ComputableInPolyTime famIdx encIn encNat)
+    (hi : ComputableInPolyTime inst encIn encNat)
+    (hg : ComputableInPolyTime gIdx encIn encUnary)
+    (hs : ComputableInPolyTime s encIn encUnary) :
+    ComputableInPolyTime
+      (fun a => blockClauseIdxAt (spec.layout (x a)) spec.D.pairs.length
+        (famIdx a) (inst a) (gIdx a) (s a)) encIn encNat := by
+  unfold blockClauseIdxAt Layout.count
+  polytime
 
-private abbrev SwitchBranchInput :=
-  ((((((List Bool × (CNF ℕ × CNF ℕ)) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × Bool
+private theorem poly_fixedClauseBranchCNF {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r N cutLen : γ → ℕ} {cnfF cnfT : γ → CNF ℕ} {cl : γ → Clause ℕ}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hN : ComputableInPolyTime N encIn encNat) (hcut : ComputableInPolyTime cutLen encIn encNat)
+    (hF : ComputableInPolyTime cnfF encIn encCNF) (hT : ComputableInPolyTime cnfT encIn encCNF)
+    (hcl : ComputableInPolyTime cl encIn (encClause encNat)) :
+    ComputableInPolyTime
+      (fun a => fixedClauseBranchCNF (τ a) (r a) (N a) (cutLen a) (cnfF a) (cnfT a) (cl a))
+      encIn encCNF := by
+  have hcopy (c : ℕ) : ComputableInPolyTime
+      (fun a =>
+        let l := (cl a).getD c (0, true)
+        substLitCopy (τ a) (r a) c (cutLen a) (cnfF a) (cnfT a) 0 0 (l.1 / N a) (l.1 % N a) l.2)
+      encIn encCNF := by
+    have hl := ComputableInPolyTime.listGetD_binary (encA := encProd encNat encBool) (0, true) hcl
+      (ComputableInPolyTime.const c)
+    have hl1 : ComputableInPolyTime (fun a => ((cl a).getD c (0, true)).1) encIn encNat :=
+      (ComputableInPolyTime.fst encNat encBool).comp hl
+    have hl2 : ComputableInPolyTime (fun a => ((cl a).getD c (0, true)).2) encIn encBool :=
+      (ComputableInPolyTime.snd encNat encBool).comp hl
+    exact poly_substLitCopy hτ hr (ComputableInPolyTime.const c) hcut hF hT
+      (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0)
+      (ComputableInPolyTime.binary_div' hl1 hN) (ComputableInPolyTime.binary_mod' hl1 hN) hl2
+  exact (ComputableInPolyTime.listAppend' (ComputableInPolyTime.listAppend' (hcopy 0) (hcopy 1))
+    (hcopy 2)).of_enc_eq fun _ => rfl
 
-private abbrev encSwitchBranchInput : SwitchBranchInput ↪ List Bool :=
-  encProd (encProd (encProd (encProd (encProd
-    (encProd (encProd encBits (encProd encCNF encCNF)) encUnary)
-    encUnary) encUnary) encUnary) encUnary) encBool
+private theorem poly_shiftedClauseBranchCNF {γ : Type} {encIn : γ ↪ List Bool}
+    {τ r N cutLen p : γ → ℕ} {cnfF cnfT units : γ → CNF ℕ} {cl₀ : γ → Clause ℕ}
+    (hτ : ComputableInPolyTime τ encIn encNat) (hr : ComputableInPolyTime r encIn encNat)
+    (hN : ComputableInPolyTime N encIn encNat) (hcut : ComputableInPolyTime cutLen encIn encNat)
+    (hF : ComputableInPolyTime cnfF encIn encCNF) (hT : ComputableInPolyTime cnfT encIn encCNF)
+    (hu : ComputableInPolyTime units encIn encCNF) (hp : ComputableInPolyTime p encIn encNat)
+    (hcl : ComputableInPolyTime cl₀ encIn (encClause encNat)) :
+    ComputableInPolyTime
+      (fun a => shiftedClauseBranchCNF (τ a) (r a) (N a) (cutLen a) (cnfF a) (cnfT a)
+        (units a) (p a) (cl₀ a)) encIn encCNF := by
+  have hcopy (c : ℕ) : ComputableInPolyTime
+      (fun a =>
+        let l := (cl₀ a).getD c (0, true)
+        let low₀ := l.1 % N a
+        let high₀ := l.1 / N a
+        let mode := if high₀ % 8 = 0 then 0 else if low₀ = 0 then 1 else 2
+        substLitCopy (τ a) (r a) c (cutLen a) (cnfF a) (cnfT a) mode (p a) high₀ low₀ l.2)
+      encIn encCNF := by
+    have hl := ComputableInPolyTime.listGetD_binary (encA := encProd encNat encBool) (0, true) hcl
+      (ComputableInPolyTime.const c)
+    have hl1 : ComputableInPolyTime (fun a => ((cl₀ a).getD c (0, true)).1) encIn encNat :=
+      (ComputableInPolyTime.fst encNat encBool).comp hl
+    have hl2 : ComputableInPolyTime (fun a => ((cl₀ a).getD c (0, true)).2) encIn encBool :=
+      (ComputableInPolyTime.snd encNat encBool).comp hl
+    have hhigh := ComputableInPolyTime.binary_div' hl1 hN
+    have hlow := ComputableInPolyTime.binary_mod' hl1 hN
+    have hmode : ComputableInPolyTime
+        (fun a => if ((cl₀ a).getD c (0, true)).1 / N a % 8 = 0 then 0
+          else if ((cl₀ a).getD c (0, true)).1 % N a = 0 then 1 else 2) encIn encNat := by
+      clear hl hl1 hl2 hτ hr hN hcut hF hT hu hp hcl
+      polytime
+    exact poly_substLitCopy hτ hr (ComputableInPolyTime.const c) hcut hF hT
+      hmode hp hhigh hlow hl2
+  exact (ComputableInPolyTime.listAppend'
+    (ComputableInPolyTime.listAppend'
+      (ComputableInPolyTime.listAppend' hu (hcopy 0)) (hcopy 1))
+    (hcopy 2)).of_enc_eq fun _ => rfl
 
-private theorem computableInPolyTime_switchWireArgs (spec : PackedSpec) :
+attribute [local fun_prop] poly_pay0Field poly_blockClauseIdxAt poly_fixedClauseBranchCNF
+  poly_shiftedClauseBranchCNF
+attribute [local irreducible] pay0Field blockClauseIdxAt fixedClauseBranchCNF
+  shiftedClauseBranchCNF
+
+private theorem poly_switchBranchCNF {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} {cutLen j ℓ b s : γ → ℕ} {cnfF cnfT : γ → CNF ℕ} {bBit : γ → Bool}
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hcut : ComputableInPolyTime cutLen encIn encUnary)
+    (hF : ComputableInPolyTime cnfF encIn encCNF) (hT : ComputableInPolyTime cnfT encIn encCNF)
+    (hj : ComputableInPolyTime j encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary)
+    (hb : ComputableInPolyTime b encIn encUnary) (hs : ComputableInPolyTime s encIn encUnary)
+    (hbBit : ComputableInPolyTime bBit encIn encBool) :
     ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        2 + 8 * ((w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + w.1.1.1.2) *
-          (spec.layout w.1.1.1.1.1.1.1).P + w.1.1.2)) encSwitchBranchInput encNat ∧
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        3 + 8 * (w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + w.1.1.1.2))
-      encSwitchBranchInput encNat ∧
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        if w.1.1.1.2 = 0 ∧ w.1.1.2 < (spec.layout w.1.1.1.1.1.1.1).τ then 0 else 3)
-      encSwitchBranchInput encNat ∧
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        if w.1.1.1.2 = 0 ∧ w.1.1.2 < (spec.layout w.1.1.1.1.1.1.1).τ then
-          if w.2 ^^ decide (w.1.1.2 = (spec.layout w.1.1.1.1.1.1.1).expo w.1.1.1.2) then 0 else 8
-        else if w.1.1.1.2 = 0 then
-          1 + 8 * pay0Field (spec.layout w.1.1.1.1.1.1.1) w.1.1.1.1.2 w.1.1.2
-        else 2 + 8 * ((w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + (w.1.1.1.2 - 1)) *
-          (spec.layout w.1.1.1.1.1.1.1).P + w.1.1.2)) encSwitchBranchInput encNat ∧
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        if w.1.1.1.2 = 0 ∧ w.1.1.2 < (spec.layout w.1.1.1.1.1.1.1).τ then 0 else 1)
-      encSwitchBranchInput encNat ∧
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        if w.1.1.1.2 = 0 ∧ w.1.1.2 < (spec.layout w.1.1.1.1.1.1.1).τ then (if w.2 then 0 else 8)
-        else if w.1.1.1.2 = 0 then
-          1 + 8 * pay0Field (spec.layout w.1.1.1.1.1.1.1) w.1.1.1.1.2 w.1.1.2
-        else 2 + 8 * ((w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + (w.1.1.1.2 - 1)) *
-          (spec.layout w.1.1.1.1.1.1.1).P + w.1.1.2)) encSwitchBranchInput encNat ∧
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput => (spec.layout w.1.1.1.1.1.1.1).expo w.1.1.1.2)
-      encSwitchBranchInput encNat := by
-  let W5 := SwitchBranchInput; let encW5 := encSwitchBranchInput
-  have hx5 : ComputableInPolyTime (fun w : W5 => w.1.1.1.1.1.1.1) encW5 encBits := by polytime
-  have hτ : ComputableInPolyTime (fun w : W5 => (spec.layout w.1.1.1.1.1.1.1).τ)
-      encW5 encUnary := by
-    clear hx5; simp only [Layout.τ, PackedSpec.layout]; polytime
-  have hL : ComputableInPolyTime (fun w : W5 => (spec.layout w.1.1.1.1.1.1.1).L) encW5 encUnary :=
-    ((computableInPolyTime_layout_L spec).comp hx5).of_enc_eq fun _ => rfl
-  have hP : ComputableInPolyTime (fun w : W5 => (spec.layout w.1.1.1.1.1.1.1).P)
-      encW5 encUnary := by
-    clear hx5 hτ hL; simp only [Layout.P, Layout.W, Layout.τ, PackedSpec.layout]; polytime
-  have hsch : ComputableInPolyTime
-      (fun w : W5 => schedule (spec.layout w.1.1.1.1.1.1.1).τ)
-      encW5 (encList (encProd encUnary encUnary)) :=
-    ((computableInPolyTime_layout_schedule spec).comp hx5).of_enc_eq fun _ => rfl
-  have he : ComputableInPolyTime
-      (fun w : W5 => (spec.layout w.1.1.1.1.1.1.1).expo w.1.1.1.2) encW5 encUnary := by
-    clear hx5 hτ hL hP; unfold Layout.expo; polytime
-  have hpay0_arg : ComputableInPolyTime
-      (fun w : W5 => ((w.1.1.1.1.1.1.1, w.1.1.1.1.2), w.1.1.2))
-      encW5 (encProd (encProd encBits encUnary) encUnary) := by
-    clear hx5 hτ hL hP hsch he; polytime
-  have hpay0 : ComputableInPolyTime
-      (fun w : W5 => pay0Field (spec.layout w.1.1.1.1.1.1.1) w.1.1.1.1.2 w.1.1.2) encW5 encNat :=
-    ((computableInPolyTime_pay0Field spec).comp hpay0_arg).of_enc_eq fun _ => rfl
-  have hxorF : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-      (encProd encBool encBool) encBool := ComputableInPolyTime.of_finite _
-  have hxorBE : ComputableInPolyTime
-      (fun w : W5 => w.2 ^^ decide (w.1.1.2 = (spec.layout w.1.1.1.1.1.1.1).expo w.1.1.1.2))
-      encW5 encBool :=
-    (hxorF.comp (by
-      clear hx5 hτ hL hP hsch hpay0_arg hpay0 hxorF; polytime :
-      ComputableInPolyTime
-        (fun w : W5 => (w.2, decide (w.1.1.2 = (spec.layout w.1.1.1.1.1.1.1).expo w.1.1.1.2)))
-        encW5 (encProd encBool encBool))).of_enc_eq fun _ => rfl
-  have hoH : ComputableInPolyTime
-      (fun w : W5 => 2 + 8 * ((w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + w.1.1.1.2) *
-        (spec.layout w.1.1.1.1.1.1.1).P + w.1.1.2)) encW5 encNat := by
-    clear hx5 hτ hsch he hpay0_arg hpay0 hxorF hxorBE; polytime
-  have hcH : ComputableInPolyTime
-      (fun w : W5 => 3 + 8 * (w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + w.1.1.1.2))
-      encW5 encNat := by
-    clear hx5 hτ hP hsch he hpay0_arg hpay0 hxorF hxorBE hoH; polytime
-  have hcond0b : ComputableInPolyTime
-      (fun w : W5 => decide (w.1.1.1.2 = 0 ∧ w.1.1.2 < (spec.layout w.1.1.1.1.1.1.1).τ))
-      encW5 encBool := by
-    clear hx5 hL hP hsch he hpay0_arg hpay0 hxorF hxorBE hoH hcH; polytime
-  have hcond0 : ComputableInPolyTime (fun w : W5 => decide (w.1.1.1.2 = 0)) encW5 encBool := by
-    clear hx5 hτ hL hP hsch he hpay0_arg hpay0 hxorF hxorBE hoH hcH hcond0b; polytime
-  have hbrPay : ComputableInPolyTime
-      (fun w : W5 => 1 + 8 * pay0Field (spec.layout w.1.1.1.1.1.1.1) w.1.1.1.1.2 w.1.1.2)
-      encW5 encNat := by
-    clear hx5 hτ hL hP hsch he hpay0_arg hxorF hxorBE hoH hcH hcond0b hcond0; polytime
-  have hbrPrev : ComputableInPolyTime
-      (fun w : W5 => 2 + 8 * ((w.1.1.1.1.2 * (spec.layout w.1.1.1.1.1.1.1).L + (w.1.1.1.2 - 1)) *
-        (spec.layout w.1.1.1.1.1.1.1).P + w.1.1.2)) encW5 encNat := by
-    clear hx5 hτ hsch he hpay0_arg hpay0 hxorF hxorBE hoH hcH hcond0b hcond0 hbrPay
+      (fun a => switchBranchCNF (spec.layout (x a))
+        (packedWidthR (spec.layout (x a)) spec.D.pairs.length) (cutLen a) (cnfF a) (cnfT a)
+        (j a) (ℓ a) (b a) (s a) (bBit a)) encIn encCNF := by
+  have he : ComputableInPolyTime (fun a => (spec.layout (x a)).expo (ℓ a)) encIn encUnary := by
     polytime
-  have hbrElse := hcond0.ite hbrPay hbrPrev
-  refine ⟨hoH, hcH,
-    (hcond0b.ite (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 3)).of_enc_eq fun _ =>
-      congrArg encNat (by simp only [decide_eq_true_eq]),
-    (hcond0b.ite (hxorBE.ite (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 8))
-      hbrElse).of_enc_eq fun _ => congrArg encNat (by simp only [decide_eq_true_eq]),
-    (hcond0b.ite (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 1)).of_enc_eq fun _ =>
-      congrArg encNat (by simp only [decide_eq_true_eq]),
-    (hcond0b.ite ((ComputableInPolyTime.snd _ encBool).ite (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.const 8)) hbrElse).of_enc_eq fun _ =>
-      congrArg encNat (by simp only [decide_eq_true_eq]),
-    ComputableInPolyTime.unary_to_binary.comp he⟩
-
-private theorem computableInPolyTime_switchBranchCNF (spec : PackedSpec) :
-    ComputableInPolyTime
-      (fun w : SwitchBranchInput =>
-        switchBranchCNF (spec.layout w.1.1.1.1.1.1.1)
-          (packedWidthR (spec.layout w.1.1.1.1.1.1.1) spec.D.pairs.length) w.1.1.1.1.1.2
-          w.1.1.1.1.1.1.2.1 w.1.1.1.1.1.1.2.2 w.1.1.1.1.2 w.1.1.1.2 w.1.1.2 w.1.2 w.2)
-      encSwitchBranchInput encCNF := by
-  let W5 := SwitchBranchInput; let encW5 := encSwitchBranchInput
-  have hx5 : ComputableInPolyTime (fun w : W5 => w.1.1.1.1.1.1.1) encW5 encBits := by polytime
-  have hτ : ComputableInPolyTime (fun w : W5 => (spec.layout w.1.1.1.1.1.1.1).τ)
-      encW5 encUnary := by
-    clear hx5; simp only [Layout.τ, PackedSpec.layout]; polytime
-  have hr : ComputableInPolyTime
-      (fun w : W5 => packedWidthR (spec.layout w.1.1.1.1.1.1.1) spec.D.pairs.length)
-      encW5 encUnary :=
-    ((computableInPolyTime_packedWidthR spec).comp hx5).of_enc_eq fun _ => rfl
-  obtain ⟨hoH, hcH, haM, haH, hbM, hbH, heB⟩ := computableInPolyTime_switchWireArgs spec
-  have hmk (c : ℕ) {mode param high : W5 → ℕ}
-      (hm : ComputableInPolyTime mode encW5 encNat)
-      (hp : ComputableInPolyTime param encW5 encNat)
-      (hh : ComputableInPolyTime high encW5 encNat) (sign : Bool) :
+  have hoH : ComputableInPolyTime
+      (fun a => 2 + 8 * ((j a * (spec.layout (x a)).L + ℓ a) * (spec.layout (x a)).P + b a))
+      encIn encNat := by polytime
+  have hcH : ComputableInPolyTime
+      (fun a => 3 + 8 * (j a * (spec.layout (x a)).L + ℓ a)) encIn encNat := by polytime
+  have haM : ComputableInPolyTime
+      (fun a => if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then 0 else 3) encIn encNat := by polytime
+  have hbM : ComputableInPolyTime
+      (fun a => if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then 0 else 1) encIn encNat := by polytime
+  have hbrElse : ComputableInPolyTime
+      (fun a =>
+        if ℓ a = 0 then 1 + 8 * pay0Field (spec.layout (x a)) (j a) (b a)
+        else 2 + 8 * ((j a * (spec.layout (x a)).L + (ℓ a - 1)) * (spec.layout (x a)).P + b a))
+      encIn encNat := by polytime
+  have haH : ComputableInPolyTime
+      (fun a =>
+        if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then
+          if bBit a ^^ decide (b a = (spec.layout (x a)).expo (ℓ a)) then 0 else 8
+        else if ℓ a = 0 then 1 + 8 * pay0Field (spec.layout (x a)) (j a) (b a)
+        else 2 + 8 * ((j a * (spec.layout (x a)).L + (ℓ a - 1)) * (spec.layout (x a)).P + b a))
+      encIn encNat := by polytime
+  have hbH : ComputableInPolyTime
+      (fun a =>
+        if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then (if bBit a then 0 else 8)
+        else if ℓ a = 0 then 1 + 8 * pay0Field (spec.layout (x a)) (j a) (b a)
+        else 2 + 8 * ((j a * (spec.layout (x a)).L + (ℓ a - 1)) * (spec.layout (x a)).P + b a))
+      encIn encNat := by polytime
+  have hmk (c : ℕ) {mode param high : γ → ℕ}
+      (hm : ComputableInPolyTime mode encIn encNat)
+      (hp : ComputableInPolyTime param encIn encNat)
+      (hh : ComputableInPolyTime high encIn encNat) (sign : Bool) :
       ComputableInPolyTime
-        (fun w : W5 => substLitCopy (spec.layout w.1.1.1.1.1.1.1).τ
-          (packedWidthR (spec.layout w.1.1.1.1.1.1.1) spec.D.pairs.length) c w.1.1.1.1.1.2
-          w.1.1.1.1.1.1.2.1 w.1.1.1.1.1.1.2.2 (mode w) (param w) (high w) 0 sign)
-        encW5 encCNF := by
-    have harg : ComputableInPolyTime
-        (fun w : W5 => ((((((spec.layout w.1.1.1.1.1.1.1).τ,
-            packedWidthR (spec.layout w.1.1.1.1.1.1.1) spec.D.pairs.length),
-            (c, w.1.1.1.1.1.2)), ((mode w, param w), (high w, 0))),
-            w.1.1.1.1.1.1.2), sign)) encW5 encSubstPar := by
-      clear hx5 hoH hcH haM haH hbM hbH heB; polytime
-    exact (computableInPolyTime_substLitCopy.comp harg).of_enc_eq fun _ => rfl
+        (fun a => substLitCopy (spec.layout (x a)).τ
+          (packedWidthR (spec.layout (x a)) spec.D.pairs.length) c (cutLen a) (cnfF a) (cnfT a)
+          (mode a) (param a) (high a) 0 sign) encIn encCNF := by
+    clear he hoH hcH haM hbM hbrElse haH hbH
+    polytime
   have hswU : ComputableInPolyTime
-      (fun w : W5 => switchUnits (spec.layout w.1.1.1.1.1.1.1).τ w.1.1.1.2 w.1.1.2 w.2)
-      encW5 encCNF := by
-    clear hx5 hr hoH hcH haM haH hbM hbH heB hmk; polytime [switchUnits]
+      (fun a => switchUnits (spec.layout (x a)).τ (ℓ a) (b a) (bBit a)) encIn encCNF := by
+    clear he hoH hcH haM hbM hbrElse haH hbH hmk
+    polytime [switchUnits]
+  have heB : ComputableInPolyTime (fun a => (spec.layout (x a)).expo (ℓ a)) encIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp he
   have h0 := ComputableInPolyTime.listAppend'
     (ComputableInPolyTime.listAppend'
       (hmk 0 (ComputableInPolyTime.const 4) heB hcH false) (hmk 1 haM heB haH false))
@@ -2060,287 +2054,128 @@ private theorem computableInPolyTime_switchBranchCNF (spec : PackedSpec) :
       (hmk 0 (ComputableInPolyTime.const 4) heB hcH true)
       (hmk 1 hbM (ComputableInPolyTime.const 0) hbH true))
     (hmk 2 (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0) hoH false)
-  have hsW : ComputableInPolyTime (fun w : W5 => w.1.2) encW5 encUnary :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-  have hbody := ((ComputableInPolyTime.unary_beq hsW (ComputableInPolyTime.const 0)).ite h0
-    ((ComputableInPolyTime.unary_beq hsW (ComputableInPolyTime.const 1)).ite h1
-      ((ComputableInPolyTime.unary_beq hsW (ComputableInPolyTime.const 2)).ite h2 h3)))
-  exact (ComputableInPolyTime.listAppend' hswU hbody).of_enc_eq fun w =>
+  have hbody := (ComputableInPolyTime.unary_beq hs (ComputableInPolyTime.const 0)).ite h0
+    ((ComputableInPolyTime.unary_beq hs (ComputableInPolyTime.const 1)).ite h1
+      ((ComputableInPolyTime.unary_beq hs (ComputableInPolyTime.const 2)).ite h2 h3))
+  exact (ComputableInPolyTime.listAppend' hswU hbody).of_enc_eq fun _ =>
     congrArg encCNF (by simp only [switchBranchCNF, beq_iff_eq])
 
-attribute [local irreducible] blockClauseIdxAt fixedClauseBranchCNF shiftedClauseBranchCNF
-  switchBranchCNF
+private theorem poly_fixedInstPairs {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} (hx : ComputableInPolyTime x encIn encBits) :
+    ComputableInPolyTime (fun a => fixedInstPairs (spec.layout (x a)) (x a).length)
+      encIn (encList (encProd encNat encNat)) := by
+  change ComputableInPolyTime
+    (fun a => [(0, 0), (1, 0), (2, 0)] ++
+      (List.range (x a).length).map (fun t => (4, t)) ++
+      (List.range spec.k).map (fun j => (6, j * (spec.layout (x a)).N)))
+    encIn (encList (encProd encNat encNat))
+  polytime
 
-private theorem computableInPolyTime_fixedCNFs (spec : PackedSpec) :
-    let R := spec.D.pairs.length
+private theorem poly_shiftedInstPairs {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} (hx : ComputableInPolyTime x encIn encBits) :
+    ComputableInPolyTime (fun a => shiftedInstPairs (spec.layout (x a)))
+      encIn (encList (encProd encNat encNat)) := by
+  change ComputableInPolyTime
+    (fun a => [(3, 0)] ++ (List.range spec.k).map (fun j => (5, j)) ++
+      (List.range spec.k).map (fun j => (6, j * (spec.layout (x a)).N + 1)))
+    encIn (encList (encProd encNat encNat))
+  polytime
+
+private theorem poly_switchBitsBranch {γ : Type} {encIn : γ ↪ List Bool} (spec : PackedSpec)
+    {x : γ → List Bool} {cutLen j ℓ b s : γ → ℕ} {cnfF cnfT : γ → CNF ℕ}
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hcut : ComputableInPolyTime cutLen encIn encUnary)
+    (hF : ComputableInPolyTime cnfF encIn encCNF) (hT : ComputableInPolyTime cnfT encIn encCNF)
+    (hj : ComputableInPolyTime j encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary)
+    (hb : ComputableInPolyTime b encIn encUnary) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime
-      (fun a : (List Bool × (CNF ℕ × CNF ℕ)) × ℕ =>
-        (fixedInstPairs (spec.layout a.1.1) a.1.1.length).flatMap fun fi =>
-          (List.range ((spec.layout a.1.1).G R)).flatMap fun gIdx =>
-            (List.range 4).map fun s =>
-              fixedClauseBranchCNF (spec.layout a.1.1).τ (packedWidthR (spec.layout a.1.1) R)
-                (spec.layout a.1.1).N a.2 a.1.2.1 a.1.2.2
-                (packedClauseAt (spec.layout a.1.1) spec.D (a.1.1[·]?)
-                  (blockClauseIdxAt (spec.layout a.1.1) R fi.1 fi.2 gIdx s)))
-      (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encList encCNF) := by
-  intro R
-  let A := (List Bool × (CNF ℕ × CNF ℕ)) × ℕ
-  let encA := encProd (encProd encBits (encProd encCNF encCNF)) encUnary
-  have hpairs : ComputableInPolyTime (fun a : A => fixedInstPairs (spec.layout a.1.1) a.1.1.length)
-      encA (encList (encProd encNat encNat)) := by
-    have hτA : ComputableInPolyTime (fun a : A => (spec.layout a.1.1).τ) encA encUnary := by
-      simp only [Layout.τ, PackedSpec.layout]; polytime
-    have hNA : ComputableInPolyTime (fun a : A => (spec.layout a.1.1).N) encA encNat :=
-      ComputableInPolyTime.binary_two_pow.comp hτA
-    clear hτA
-    change ComputableInPolyTime
-      (fun a : A => [(0, 0), (1, 0), (2, 0)] ++
-        (List.range a.1.1.length).map (fun t => (4, t)) ++
-        (List.range spec.k).map (fun j => (6, j * (spec.layout a.1.1).N)))
-      encA (encList (encProd encNat encNat))
+      (fun a =>
+        (if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then [false, true] else [false]).map fun bBit =>
+          switchBranchCNF (spec.layout (x a)) (packedWidthR (spec.layout (x a)) spec.D.pairs.length)
+            (cutLen a) (cnfF a) (cnfT a) (j a) (ℓ a) (b a) (s a) bBit)
+      encIn (encList encCNF) := by
+  have hF0 := poly_switchBranchCNF spec hx hcut hF hT hj hℓ hb hs (ComputableInPolyTime.const false)
+  have hT1 := poly_switchBranchCNF spec hx hcut hF hT hj hℓ hb hs (ComputableInPolyTime.const true)
+  have hcond : ComputableInPolyTime
+      (fun a => decide (ℓ a = 0 ∧ b a < (spec.layout (x a)).τ)) encIn encBool := by
+    clear hF0 hT1
     polytime
-  let F3 := ((A × (ℕ × ℕ)) × ℕ) × ℕ
-  let encF3 := encProd (encProd (encProd encA (encProd encNat encNat)) encUnary) encUnary
-  have hA3 : ComputableInPolyTime (fun q : F3 => q.1.1.1) encF3 encA :=
-    (ComputableInPolyTime.fst encA _).comp
-      ((ComputableInPolyTime.fst _ encUnary).comp (ComputableInPolyTime.fst _ encUnary))
-  have hx3 : ComputableInPolyTime (fun q : F3 => q.1.1.1.1.1) encF3 encBits :=
-    ((ComputableInPolyTime.fst encBits _).comp (ComputableInPolyTime.fst _ encUnary)).comp hA3
-  have hfi3 : ComputableInPolyTime (fun q : F3 => q.1.1.2) encF3 (encProd encNat encNat) :=
-    (ComputableInPolyTime.snd encA _).comp
-      ((ComputableInPolyTime.fst _ encUnary).comp (ComputableInPolyTime.fst _ encUnary))
-  have hg3 : ComputableInPolyTime (fun q : F3 => q.1.2) encF3 encUnary :=
-    (ComputableInPolyTime.snd _ encUnary).comp (ComputableInPolyTime.fst _ encUnary)
-  have hidx : ComputableInPolyTime
-      (fun q : F3 => blockClauseIdxAt (spec.layout q.1.1.1.1.1) R q.1.1.2.1 q.1.1.2.2 q.1.2 q.2)
-      encF3 encNat :=
-    ((computableInPolyTime_blockClauseIdxAt spec).comp
-      (hx3.prod (hfi3.prod (hg3.prod (ComputableInPolyTime.snd _ encUnary))))).of_enc_eq
-      fun _ => rfl
-  have hcl : ComputableInPolyTime
-      (fun q : F3 => packedClauseAt (spec.layout q.1.1.1.1.1) spec.D (q.1.1.1.1.1[·]?)
-        (blockClauseIdxAt (spec.layout q.1.1.1.1.1) R q.1.1.2.1 q.1.1.2.2 q.1.2 q.2))
-      encF3 (encClause encNat) :=
-    ((computableInPolyTime_packedClauseAt_both spec).1.comp (hx3.prod hidx)).of_enc_eq fun _ => rfl
-  have hf3 : ComputableInPolyTime
-      (fun q : F3 => fixedClauseBranchCNF (spec.layout q.1.1.1.1.1).τ
-        (packedWidthR (spec.layout q.1.1.1.1.1) R) (spec.layout q.1.1.1.1.1).N q.1.1.1.2
-        q.1.1.1.1.2.1 q.1.1.1.1.2.2
-        (packedClauseAt (spec.layout q.1.1.1.1.1) spec.D (q.1.1.1.1.1[·]?)
-          (blockClauseIdxAt (spec.layout q.1.1.1.1.1) R q.1.1.2.1 q.1.1.2.2 q.1.2 q.2)))
-      encF3 encCNF :=
-    ((computableInPolyTime_fixedClauseBranchCNF spec).comp (hA3.prod hcl)).of_enc_eq fun _ => rfl
-  have hG1 : ComputableInPolyTime (fun q : A × (ℕ × ℕ) => (spec.layout q.1.1.1).G R)
-      (encProd encA (encProd encNat encNat)) encUnary :=
-    ((Layout.computableInPolyTime_G spec.k spec.S R).comp
-      (by clear hpairs hA3 hx3 hfi3 hg3 hidx hcl hf3; polytime : ComputableInPolyTime
-        (fun q : A × (ℕ × ℕ) => q.1.1.1.length + spec.κ)
-        (encProd encA (encProd encNat encNat)) encUnary)).of_enc_eq fun _ => rfl
-  exact ComputableInPolyTime.flatMapWithInput hpairs
-    (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hG1)
-      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.const (List.range 4)) hf3))
+  exact (hcond.ite (hF0.cons' (hT1.cons' (ComputableInPolyTime.const [])))
+    (hF0.cons' (ComputableInPolyTime.const []))).of_enc_eq fun a =>
+      congrArg (encList encCNF) (by simp only [decide_eq_true_eq]; split_ifs <;> simp)
 
-private theorem computableInPolyTime_shiftedCNFs (spec : PackedSpec) :
-    let R := spec.D.pairs.length
-    ComputableInPolyTime
-      (fun a : (List Bool × (CNF ℕ × CNF ℕ)) × ℕ =>
-        (shiftedInstPairs (spec.layout a.1.1)).flatMap fun fi =>
-          (List.range ((spec.layout a.1.1).G R)).flatMap fun gIdx =>
-            (List.range 4).flatMap fun s =>
-              let cl₀ := packedClauseAt (spec.layout a.1.1) spec.D (fun _ => none)
-                (blockClauseIdxAt (spec.layout a.1.1) R fi.1 fi.2 gIdx s)
-              (List.range (spec.layout a.1.1).τ).map fun p =>
-                shiftedClauseBranchCNF (spec.layout a.1.1).τ (packedWidthR (spec.layout a.1.1) R)
-                  (spec.layout a.1.1).N a.2 a.1.2.1 a.1.2.2 (carryUnits p) p cl₀)
-      (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encList encCNF) := by
-  intro R
-  let A := (List Bool × (CNF ℕ × CNF ℕ)) × ℕ
-  let encA := encProd (encProd encBits (encProd encCNF encCNF)) encUnary
-  have hpairs : ComputableInPolyTime (fun a : A => shiftedInstPairs (spec.layout a.1.1))
-      encA (encList (encProd encNat encNat)) := by
-    have hτA : ComputableInPolyTime (fun a : A => (spec.layout a.1.1).τ) encA encUnary := by
-      simp only [Layout.τ, PackedSpec.layout]; polytime
-    have hNA : ComputableInPolyTime (fun a : A => (spec.layout a.1.1).N) encA encNat :=
-      ComputableInPolyTime.binary_two_pow.comp hτA
-    clear hτA
-    change ComputableInPolyTime
-      (fun a : A => [(3, 0)] ++ (List.range spec.k).map (fun j => (5, j)) ++
-        (List.range spec.k).map (fun j => (6, j * (spec.layout a.1.1).N + 1)))
-      encA (encList (encProd encNat encNat))
-    polytime
-  let S3 := ((A × (ℕ × ℕ)) × ℕ) × ℕ
-  let encS3 := encProd (encProd (encProd encA (encProd encNat encNat)) encUnary) encUnary
-  let S4 := S3 × ℕ; let encS4 := encProd encS3 encUnary
-  have hS3 : ComputableInPolyTime (fun q : S4 => q.1) encS4 encS3 :=
-    ComputableInPolyTime.fst encS3 encUnary
-  have hA4 : ComputableInPolyTime (fun q : S4 => q.1.1.1.1) encS4 encA :=
-    ((ComputableInPolyTime.fst encA _).comp
-      ((ComputableInPolyTime.fst _ encUnary).comp (ComputableInPolyTime.fst _ encUnary))).comp hS3
-  have hx4 : ComputableInPolyTime (fun q : S4 => q.1.1.1.1.1.1) encS4 encBits :=
-    ((ComputableInPolyTime.fst encBits _).comp (ComputableInPolyTime.fst _ encUnary)).comp hA4
-  have hfi4 : ComputableInPolyTime (fun q : S4 => q.1.1.1.2) encS4 (encProd encNat encNat) :=
-    ((ComputableInPolyTime.snd encA _).comp
-      ((ComputableInPolyTime.fst _ encUnary).comp (ComputableInPolyTime.fst _ encUnary))).comp hS3
-  have hg4 : ComputableInPolyTime (fun q : S4 => q.1.1.2) encS4 encUnary :=
-    ((ComputableInPolyTime.snd _ encUnary).comp (ComputableInPolyTime.fst _ encUnary)).comp hS3
-  have hs4 : ComputableInPolyTime (fun q : S4 => q.1.2) encS4 encUnary :=
-    (ComputableInPolyTime.snd _ encUnary).comp hS3
-  have hp4U : ComputableInPolyTime (fun q : S4 => q.2) encS4 encUnary :=
-    ComputableInPolyTime.snd encS3 encUnary
-  have hidx : ComputableInPolyTime
-      (fun q : S4 => blockClauseIdxAt (spec.layout q.1.1.1.1.1.1) R q.1.1.1.2.1 q.1.1.1.2.2
-        q.1.1.2 q.1.2) encS4 encNat :=
-    ((computableInPolyTime_blockClauseIdxAt spec).comp
-      (hx4.prod (hfi4.prod (hg4.prod hs4)))).of_enc_eq fun _ => rfl
-  have hcl : ComputableInPolyTime
-      (fun q : S4 => packedClauseAt (spec.layout q.1.1.1.1.1.1) spec.D (fun _ => none)
-        (blockClauseIdxAt (spec.layout q.1.1.1.1.1.1) R q.1.1.1.2.1 q.1.1.1.2.2 q.1.1.2 q.1.2))
-      encS4 (encClause encNat) :=
-    ((computableInPolyTime_packedClauseAt_both spec).2.comp (hx4.prod hidx)).of_enc_eq fun _ => rfl
-  have hf4 : ComputableInPolyTime
-      (fun q : S4 => shiftedClauseBranchCNF (spec.layout q.1.1.1.1.1.1).τ
-        (packedWidthR (spec.layout q.1.1.1.1.1.1) R) (spec.layout q.1.1.1.1.1.1).N q.1.1.1.1.2
-        q.1.1.1.1.1.2.1 q.1.1.1.1.1.2.2 (carryUnits q.2) q.2
-        (packedClauseAt (spec.layout q.1.1.1.1.1.1) spec.D (fun _ => none)
-          (blockClauseIdxAt (spec.layout q.1.1.1.1.1.1) R q.1.1.1.2.1 q.1.1.1.2.2 q.1.1.2 q.1.2)))
-      encS4 encCNF :=
-    ((computableInPolyTime_shiftedClauseBranchCNF spec).comp
-      ((hA4.prod hcl).prod
-        ((computableInPolyTime_carryUnits.comp hp4U).prod
-          (ComputableInPolyTime.unary_to_binary.comp hp4U)))).of_enc_eq fun _ => rfl
-  have hG1 : ComputableInPolyTime (fun q : A × (ℕ × ℕ) => (spec.layout q.1.1.1).G R)
-      (encProd encA (encProd encNat encNat)) encUnary :=
-    ((Layout.computableInPolyTime_G spec.k spec.S R).comp
-      (by clear hpairs hS3 hA4 hx4 hfi4 hg4 hs4 hp4U hidx hcl hf4; polytime : ComputableInPolyTime
-        (fun q : A × (ℕ × ℕ) => q.1.1.1.length + spec.κ)
-        (encProd encA (encProd encNat encNat)) encUnary)).of_enc_eq fun _ => rfl
-  have hτ3 : ComputableInPolyTime (fun q : S3 => (spec.layout q.1.1.1.1.1).τ) encS3 encUnary := by
-    clear hpairs hS3 hA4 hx4 hfi4 hg4 hs4 hp4U hidx hcl hf4 hG1
-    simp only [Layout.τ, PackedSpec.layout]; polytime
-  exact ComputableInPolyTime.flatMapWithInput hpairs
-    (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hG1)
-      (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.const (List.range 4))
-        (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hτ3) hf4)))
-
-private theorem computableInPolyTime_inSymGeCNFs (spec : PackedSpec) :
-    let R := spec.D.pairs.length
-    ComputableInPolyTime
-      (fun a : (List Bool × (CNF ℕ × CNF ℕ)) × ℕ =>
-        (List.range ((spec.layout a.1.1).G R)).flatMap fun gIdx =>
-          (List.range 4).flatMap fun s =>
-            let cl₀ := packedClauseAt (spec.layout a.1.1) spec.D (fun _ => none)
-              (blockClauseIdxAt (spec.layout a.1.1) R 4 0 gIdx s)
-            (List.range ((spec.layout a.1.1).τ + 1)).map fun d =>
-              shiftedClauseBranchCNF (spec.layout a.1.1).τ (packedWidthR (spec.layout a.1.1) R)
-                (spec.layout a.1.1).N a.2 a.1.2.1 a.1.2.2
-                (geUnits (spec.layout a.1.1).τ a.1.1.length d) 0 cl₀)
-      (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encList encCNF) := by
-  intro R
-  let A := (List Bool × (CNF ℕ × CNF ℕ)) × ℕ
-  let encA := encProd (encProd encBits (encProd encCNF encCNF)) encUnary
-  let I2 := (A × ℕ) × ℕ; let encI2 := encProd (encProd encA encUnary) encUnary
-  let I3 := I2 × ℕ; let encI3 := encProd encI2 encUnary
-  have hA3 : ComputableInPolyTime (fun q : I3 => q.1.1.1) encI3 encA :=
-    (ComputableInPolyTime.fst encA encUnary).comp
-      ((ComputableInPolyTime.fst _ encUnary).comp (ComputableInPolyTime.fst encI2 encUnary))
-  have hx3 : ComputableInPolyTime (fun q : I3 => q.1.1.1.1.1) encI3 encBits :=
-    ((ComputableInPolyTime.fst encBits _).comp (ComputableInPolyTime.fst _ encUnary)).comp hA3
-  have hg3 : ComputableInPolyTime (fun q : I3 => q.1.1.2) encI3 encUnary :=
-    (ComputableInPolyTime.snd encA encUnary).comp
-      ((ComputableInPolyTime.fst _ encUnary).comp (ComputableInPolyTime.fst encI2 encUnary))
-  have hs3 : ComputableInPolyTime (fun q : I3 => q.1.2) encI3 encUnary :=
-    (ComputableInPolyTime.snd _ encUnary).comp (ComputableInPolyTime.fst encI2 encUnary)
-  have hidx : ComputableInPolyTime
-      (fun q : I3 => blockClauseIdxAt (spec.layout q.1.1.1.1.1) R 4 0 q.1.1.2 q.1.2)
-      encI3 encNat :=
-    ((computableInPolyTime_blockClauseIdxAt spec).comp
-      (hx3.prod ((ComputableInPolyTime.const (4, 0)).prod (hg3.prod hs3)))).of_enc_eq fun _ => rfl
-  have hcl : ComputableInPolyTime
-      (fun q : I3 => packedClauseAt (spec.layout q.1.1.1.1.1) spec.D (fun _ => none)
-        (blockClauseIdxAt (spec.layout q.1.1.1.1.1) R 4 0 q.1.1.2 q.1.2))
-      encI3 (encClause encNat) :=
-    ((computableInPolyTime_packedClauseAt_both spec).2.comp (hx3.prod hidx)).of_enc_eq fun _ => rfl
-  have hge3 : ComputableInPolyTime
-      (fun q : I3 => geUnits (spec.layout q.1.1.1.1.1).τ q.1.1.1.1.1.length q.2)
-      encI3 encCNF := by
-    have hτ3 : ComputableInPolyTime (fun q : I3 => (spec.layout q.1.1.1.1.1).τ) encI3 encUnary := by
-      clear hA3 hx3 hg3 hs3 hidx hcl; simp only [Layout.τ, PackedSpec.layout]; polytime
-    have hlen3 : ComputableInPolyTime (fun q : I3 => q.1.1.1.1.1.length) encI3 encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        (by clear hA3 hx3 hg3 hs3 hidx hcl hτ3; polytime : ComputableInPolyTime
-          (fun q : I3 => q.1.1.1.1.1.length) encI3 encUnary)
-    exact (computableInPolyTime_geUnits.comp
-      ((hτ3.prod hlen3).prod (ComputableInPolyTime.snd encI2 encUnary))).of_enc_eq fun _ => rfl
-  have hf3 : ComputableInPolyTime
-      (fun q : I3 => shiftedClauseBranchCNF (spec.layout q.1.1.1.1.1).τ
-        (packedWidthR (spec.layout q.1.1.1.1.1) R) (spec.layout q.1.1.1.1.1).N q.1.1.1.2
-        q.1.1.1.1.2.1 q.1.1.1.1.2.2
-        (geUnits (spec.layout q.1.1.1.1.1).τ q.1.1.1.1.1.length q.2) 0
-        (packedClauseAt (spec.layout q.1.1.1.1.1) spec.D (fun _ => none)
-          (blockClauseIdxAt (spec.layout q.1.1.1.1.1) R 4 0 q.1.1.2 q.1.2)))
-      encI3 encCNF :=
-    ((computableInPolyTime_shiftedClauseBranchCNF spec).comp
-      ((hA3.prod hcl).prod (hge3.prod (ComputableInPolyTime.const 0)))).of_enc_eq fun _ => rfl
-  have hG0 : ComputableInPolyTime (fun a : A => (spec.layout a.1.1).G R) encA encUnary :=
-    ((Layout.computableInPolyTime_G spec.k spec.S R).comp
-      (by clear hA3 hx3 hg3 hs3 hidx hcl hge3 hf3; polytime : ComputableInPolyTime
-        (fun a : A => a.1.1.length + spec.κ) encA encUnary)).of_enc_eq fun _ => rfl
-  have hτ2 : ComputableInPolyTime (fun q : I2 => (spec.layout q.1.1.1.1).τ + 1)
-      encI2 encUnary := by
-    clear hA3 hx3 hg3 hs3 hidx hcl hge3 hf3 hG0
-    simp only [Layout.τ, PackedSpec.layout]; polytime
-  exact ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hG0)
-    (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.const (List.range 4))
-      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hτ2) hf3))
-
-private theorem computableInPolyTime_switchCNFs (spec : PackedSpec) :
-    let R := spec.D.pairs.length
-    ComputableInPolyTime
-      (fun a : (List Bool × (CNF ℕ × CNF ℕ)) × ℕ =>
-        (List.range (spec.layout a.1.1).k).flatMap fun j =>
-          (List.range (spec.layout a.1.1).L).flatMap fun ℓ =>
-            (List.range (spec.layout a.1.1).P).flatMap fun b =>
-              (List.range 4).flatMap fun s =>
-                (if ℓ = 0 ∧ b < (spec.layout a.1.1).τ then [false, true] else [false]).map
-                  fun bBit =>
-                    switchBranchCNF (spec.layout a.1.1) (packedWidthR (spec.layout a.1.1) R) a.2
-                      a.1.2.1 a.1.2.2 j ℓ b s bBit)
-      (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encList encCNF) := by
-  intro R
-  let A := (List Bool × (CNF ℕ × CNF ℕ)) × ℕ
-  let encA := encProd (encProd encBits (encProd encCNF encCNF)) encUnary
-  let W4 := (((A × ℕ) × ℕ) × ℕ) × ℕ
-  let encW4 := encProd (encProd (encProd (encProd encA encUnary) encUnary) encUnary) encUnary
-  have hbits4 : ComputableInPolyTime
-      (fun w : W4 => if w.1.1.2 = 0 ∧ w.1.2 < (spec.layout w.1.1.1.1.1.1).τ
-        then [false, true] else [false]) encW4 (encList encBool) := by
-    simp only [Layout.τ, PackedSpec.layout]; polytime
-  have hL1 : ComputableInPolyTime (fun w : A × ℕ => (spec.layout w.1.1.1).L)
-      (encProd encA encUnary) encUnary :=
-    ((computableInPolyTime_layout_L spec).comp
-      ((ComputableInPolyTime.fst encBits _).comp
-        ((ComputableInPolyTime.fst _ encUnary).comp
-          (ComputableInPolyTime.fst encA encUnary)))).of_enc_eq fun _ => rfl
-  have hP2 : ComputableInPolyTime (fun w : (A × ℕ) × ℕ => (spec.layout w.1.1.1.1).P)
-      (encProd (encProd encA encUnary) encUnary) encUnary := by
-    clear hbits4 hL1; simp only [Layout.P, Layout.W, Layout.τ, PackedSpec.layout]; polytime
-  exact ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.const (List.range spec.k))
-    (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hL1)
-      (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hP2)
-        (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.const (List.range 4))
-          (ComputableInPolyTime.mapWithInput hbits4 (computableInPolyTime_switchBranchCNF spec)))))
+attribute [local fun_prop] poly_switchBranchCNF poly_switchBitsBranch poly_fixedInstPairs
+  poly_shiftedInstPairs
+attribute [local irreducible] switchBranchCNF fixedInstPairs shiftedInstPairs
 
 private theorem computableInPolyTime_allBranchCNFsFromTemplates (spec : PackedSpec) :
     ComputableInPolyTime
-      (fun a : (List Bool × (CNF ℕ × CNF ℕ)) × ℕ =>
-        allBranchCNFsFromTemplates spec a.1.1 a.1.2.1 a.1.2.2 a.2)
-      (encProd (encProd encBits (encProd encCNF encCNF)) encUnary) (encList encCNF) :=
-  (ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listAppend'
-      (ComputableInPolyTime.listAppend' (computableInPolyTime_fixedCNFs spec)
-        (computableInPolyTime_shiftedCNFs spec))
-      (computableInPolyTime_inSymGeCNFs spec))
-    (computableInPolyTime_switchCNFs spec)).of_enc_eq fun _ => rfl
+      (fun a : BranchCtx => allBranchCNFsFromTemplates spec a.x a.cnfF a.cnfT a.cutLen)
+      encBranchCtx (encList encCNF) := by
+  let R := spec.D.pairs.length
+  have hfixed : ComputableInPolyTime
+      (fun a : BranchCtx =>
+        (fixedInstPairs (spec.layout a.x) a.x.length).flatMap fun fi =>
+          (List.range ((spec.layout a.x).G R)).flatMap fun gIdx =>
+            (List.range 4).map fun s =>
+              fixedClauseBranchCNF (spec.layout a.x).τ (packedWidthR (spec.layout a.x) R)
+                (spec.layout a.x).N a.cutLen a.cnfF a.cnfT
+                (packedClauseAt (spec.layout a.x) spec.D (a.x[·]?)
+                  (blockClauseIdxAt (spec.layout a.x) R fi.1 fi.2 gIdx s)))
+      encBranchCtx (encList encCNF) := by polytime
+  have hshifted : ComputableInPolyTime
+      (fun a : BranchCtx =>
+        (shiftedInstPairs (spec.layout a.x)).flatMap fun fi =>
+          (List.range ((spec.layout a.x).G R)).flatMap fun gIdx =>
+            (List.range 4).flatMap fun s =>
+              let cl₀ := packedClauseAt (spec.layout a.x) spec.D (fun _ => none)
+                (blockClauseIdxAt (spec.layout a.x) R fi.1 fi.2 gIdx s)
+              (List.range (spec.layout a.x).τ).map fun p =>
+                shiftedClauseBranchCNF (spec.layout a.x).τ (packedWidthR (spec.layout a.x) R)
+                  (spec.layout a.x).N a.cutLen a.cnfF a.cnfT (carryUnits p) p cl₀)
+      encBranchCtx (encList encCNF) := by
+    clear hfixed
+    polytime
+  have hinSym : ComputableInPolyTime
+      (fun a : BranchCtx =>
+        (List.range ((spec.layout a.x).G R)).flatMap fun gIdx =>
+          (List.range 4).flatMap fun s =>
+            let cl₀ := packedClauseAt (spec.layout a.x) spec.D (fun _ => none)
+              (blockClauseIdxAt (spec.layout a.x) R 4 0 gIdx s)
+            (List.range ((spec.layout a.x).τ + 1)).map fun d =>
+              shiftedClauseBranchCNF (spec.layout a.x).τ (packedWidthR (spec.layout a.x) R)
+                (spec.layout a.x).N a.cutLen a.cnfF a.cnfT
+                (geUnits (spec.layout a.x).τ a.x.length d) 0 cl₀)
+      encBranchCtx (encList encCNF) := by
+    clear hfixed hshifted
+    polytime
+  have hswitch : ComputableInPolyTime
+      (fun a : BranchCtx =>
+        (List.range (spec.layout a.x).k).flatMap fun j =>
+          (List.range (spec.layout a.x).L).flatMap fun ℓ =>
+            (List.range (spec.layout a.x).P).flatMap fun b =>
+              (List.range 4).flatMap fun s =>
+                (if ℓ = 0 ∧ b < (spec.layout a.x).τ then [false, true] else [false]).map
+                  fun bBit =>
+                    switchBranchCNF (spec.layout a.x) (packedWidthR (spec.layout a.x) R) a.cutLen
+                      a.cnfF a.cnfT j ℓ b s bBit)
+      encBranchCtx (encList encCNF) := by
+    clear hfixed hshifted hinSym
+    change ComputableInPolyTime
+      (fun a : BranchCtx =>
+        (List.range spec.k).flatMap fun j =>
+          (List.range (spec.layout a.x).L).flatMap fun ℓ =>
+            (List.range (spec.layout a.x).P).flatMap fun b =>
+              (List.range 4).flatMap fun s =>
+                (if ℓ = 0 ∧ b < (spec.layout a.x).τ then [false, true] else [false]).map
+                  fun bBit =>
+                    switchBranchCNF (spec.layout a.x) (packedWidthR (spec.layout a.x) R) a.cutLen
+                      a.cnfF a.cnfT j ℓ b s bBit)
+      encBranchCtx (encList encCNF)
+    polytime
+  exact (ComputableInPolyTime.listAppend'
+    (ComputableInPolyTime.listAppend' (ComputableInPolyTime.listAppend' hfixed hshifted) hinSym)
+    hswitch).of_enc_eq fun _ => rfl
 
 /-- Compile all `poly(|x|)` branch CNFs for `(spec, x, code, cut)` using `circuitCutCNF`. -/
 def allBranchCNFsOfSpec (K_dep K_chk : ℕ) (spec : PackedSpec) (x : List Bool)
@@ -2357,7 +2192,9 @@ theorem allBranchCNFsOfSpec_spec (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep) (hK : K
     (cut : List ℕ) (hcut_lt : ∀ c ∈ cut, c < W.size)
     (hok : (buildDepTable K_dep K_chk (packedWidthR (spec.layout x) spec.D.pairs.length)
       W.code.1 cut).1 = true) :
-    let Λ := spec.layout x; let R := spec.D.pairs.length; let r := packedWidthR Λ R
+    let Λ := spec.layout x
+    let R := spec.D.pairs.length
+    let r := packedWidthR Λ R
     let cnfs := allBranchCNFsOfSpec K_dep K_chk spec x W.code cut
     (∀ φ ∈ cnfs, (∀ cl ∈ φ, cl.length ≤ K_chk + 1) ∧ φ.numVars ≤ Λ.τ + 3 * cut.length) ∧
     ((packedFormula Λ spec.D (x[·]?)).eval
@@ -2376,7 +2213,8 @@ theorem allBranchCNFsOfSpec_spec (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep) (hK : K
           else circuitCutCNF K_dep K_chk r W.code cut false).eval
         (fun w => if hw : w < r then y ⟨w, hw⟩
           else if hwc : w - r < cut.length then z ⟨w - r, hwc⟩ else false) = true := by
-    intro y target; cases target
+    intro y target
+    cases target
     · simpa only [Bool.false_eq_true, ↓reduceIte] using
         eval_eq_iff_exists_eval_circuitCutCNF K_dep K_chk hK1 hK W cut hcut_lt hok y false
     · simpa only [↓reduceIte] using
@@ -2387,31 +2225,31 @@ theorem allBranchCNFsOfSpec_spec (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep) (hK : K
     fun hnot φ hφ hsat => hnot φ hφ ⟨(hbd φ hφ).1, hsat⟩⟩⟩
 
 /-- Polynomial-time certificate for `allBranchCNFsOfSpec`. -/
-theorem computableInPolyTime_allBranchCNFsOfSpec (K_dep K_chk : ℕ) (spec : PackedSpec) :
+theorem computableInPolyTime_allBranchCNFsOfSpec {γ : Type} {encIn : γ ↪ List Bool}
+    (K_dep K_chk : ℕ) (spec : PackedSpec)
+    {x : γ → List Bool} {code : γ → FullCode} {cut : γ → List ℕ}
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hcode : ComputableInPolyTime code encIn encFullCode)
+    (hcut : ComputableInPolyTime cut encIn (encList encNat)) :
     ComputableInPolyTime
-      (fun p : (List Bool × FullCode) × List ℕ =>
-        allBranchCNFsOfSpec K_dep K_chk spec p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits encFullCode) (encList encNat)) (encList encCNF) := by
-  let P := (List Bool × FullCode) × List ℕ
-  let encP := encProd (encProd encBits encFullCode) (encList encNat)
-  have hr : ComputableInPolyTime
-      (fun p : P => packedWidthR (spec.layout p.1.1) spec.D.pairs.length) encP encUnary :=
-    ((computableInPolyTime_packedWidthR spec).comp
-      (by polytime : ComputableInPolyTime (fun p : P => p.1.1) encP encBits)).of_enc_eq fun _ => rfl
+      (fun a => allBranchCNFsOfSpec K_dep K_chk spec (x a) (code a) (cut a))
+      encIn (encList encCNF) := by
+  have hr := poly_packedWidthR spec hx
   have hcnf (tgt : Bool) : ComputableInPolyTime
-      (fun p : P =>
-        circuitCutCNF K_dep K_chk (packedWidthR (spec.layout p.1.1) spec.D.pairs.length)
-          p.1.2 p.2 tgt) encP encCNF :=
-    ((computableInPolyTime_circuitCutCNF K_dep K_chk).comp
-      ((hr.prod ((ComputableInPolyTime.snd encBits encFullCode).comp
-        (ComputableInPolyTime.fst _ _))).prod
-        ((ComputableInPolyTime.snd _ _).prod (ComputableInPolyTime.const tgt)))).of_enc_eq
-      fun _ => rfl
-  exact ((computableInPolyTime_allBranchCNFsFromTemplates spec).comp
-    ((((by polytime : ComputableInPolyTime (fun p : P => p.1.1) encP encBits).prod
-      ((hcnf false).prod (hcnf true))).prod
-      (by polytime : ComputableInPolyTime (fun p : P => p.2.length) encP encUnary)))).of_enc_eq
-    fun _ => rfl
+      (fun a => circuitCutCNF K_dep K_chk
+        (packedWidthR (spec.layout (x a)) spec.D.pairs.length) (code a) (cut a) tgt)
+      encIn encCNF :=
+    computableInPolyTime_circuitCutCNF K_dep K_chk hr hcode hcut (ComputableInPolyTime.const tgt)
+  have hF := hcnf false
+  have hT := hcnf true
+  exact (computableInPolyTime_allBranchCNFsFromTemplates spec).comp (by polytime :
+    ComputableInPolyTime
+      (fun a => BranchCtx.mk (x a)
+        (circuitCutCNF K_dep K_chk (packedWidthR (spec.layout (x a)) spec.D.pairs.length)
+          (code a) (cut a) false)
+        (circuitCutCNF K_dep K_chk (packedWidthR (spec.layout (x a)) spec.D.pairs.length)
+          (code a) (cut a) true)
+        (cut a).length) encIn encBranchCtx)
 
 end BranchPolyTime
 
