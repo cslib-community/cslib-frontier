@@ -16,11 +16,11 @@ import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
 
 /-!
-# The Gale–Nikaido–Debreu / Arrow–Block–Hurwicz price-adjustment map
+# The Brouwer simplex price-adjustment map for single-valued excess demand
 
-This module formalizes the classical price-raising Brouwer fixed-point adjustment map on the unit
-price simplex `priceSimplex G` ([ArrowBlockHurwicz1959]; primary PDF unverified, cited via
-[CodenottiVaradarajan2007]):
+This module formalizes the Brouwer simplex price-raising adjustment map on the unit price
+simplex `priceSimplex G` for single-valued excess demand (an intermediate step for #8637
+supporting `CslibFrontier.GameTheory.Market.GaleNikaidoDebreu`):
 
 `gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k, max (z p k) 0)`.
 
@@ -55,7 +55,6 @@ existence theorem historically traces to [Gale1955], [Nikaido1956], and [Debreu1
 
 ## References
 
-* [ArrowBlockHurwicz1959] (primary PDF unverified; cited via [CodenottiVaradarajan2007])
 * Background for the Gale–Nikaido–Debreu theorem: [D. Gale, *The Law of Supply and
   Demand*][Gale1955] (primary PDF unverified), [H. Nikaido, *On the Classical Multilateral
   Exchange Problem*][Nikaido1956] (primary PDF unverified), [G. Debreu, *Market
@@ -72,7 +71,7 @@ section TatonnementMap
 
 variable {G : Type*} [Fintype G]
 
-/-- The **Gale–Nikaido–Debreu / Arrow–Block–Hurwicz price-raising map** on `G → ℝ`:
+/-- The **Brouwer simplex price-raising map** on `G → ℝ` for single-valued excess demand:
 `gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k, max (z p k) 0)`. -/
 noncomputable def gndPriceMap (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g : G) : ℝ :=
   (p g + max (z p g) 0) / (1 + ∑ k : G, max (z p k) 0)

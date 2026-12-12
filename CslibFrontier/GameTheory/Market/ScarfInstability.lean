@@ -14,9 +14,7 @@ public import CslibFrontier.GameTheory.Market.Leontief
 import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Calculus.ContDiff.RCLike
-import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -28,11 +26,14 @@ import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
 
 /-!
-# Scarf's 1960 Tâtonnement Instability Counterexample
+# Scarf's 1960 Tâtonnement Instability Counterexample (intermediate unit-speed step)
 
-This file formalizes Scarf's classic 3-good, 3-consumer Leontief exchange economy ([Scarf1960],
-primary PDF unverified) and proves global non-convergence of continuous Walrasian tâtonnement
-from every non-equal strictly positive initial price vector.
+This module formalizes an **intermediate unit-speed Lean variant of Scarf's 3-good, 3-consumer
+Leontief exchange economy** for #8637 (historically introduced in [Scarf1960]; primary PDF
+unverified and `CslibFrontierResults/` `register_result` pending in #8637). Here continuous
+Walrasian tâtonnement uses unit linear adjustment speeds `dp_j/dt = Z_j(p(t))` rather than
+general sign-preserving adjustment rules `k(Z(p))`, and we prove global non-convergence from every
+non-equal strictly positive initial price vector.
 
 ## Main definitions
 
@@ -52,16 +53,16 @@ from every non-equal strictly positive initial price vector.
   ray is `p 0 = p 1 = p 2 > 0`.
 * `Cslib.GameTheory.Market.scarf_sum_sq_const` and `Cslib.GameTheory.Market.scarf_prod_const`:
   both conserved quantities `∑ j, (p t j)^2 = ∑ j, (p 0 j)^2` and `∏ j, p t j = ∏ j, p 0 j`
-  along positive continuous tâtonnement trajectories.
+  along positive unit-speed continuous tâtonnement trajectories.
 * `Cslib.GameTheory.Market.existsUnique_scarf_tatonnement`: global forward existence and
-  uniqueness on `[0, ∞)` from any `p₀ ∈ posOrthant (Fin 3)`.
+  uniqueness on `[0, ∞)` from any `p₀ ∈ posOrthant (Fin 3)` under unit adjustment speed.
 * `Cslib.GameTheory.Market.scarf_not_tendsto_of_ne` and
-  `Cslib.GameTheory.Market.exists_scarf_tatonnement_not_tendsto`: non-convergence from every
-  non-equal positive initial price vector.
+  `Cslib.GameTheory.Market.exists_scarf_tatonnement_not_tendsto`: intermediate unit-speed
+  non-convergence from every non-equal positive initial price vector.
 
 ## References
 
-* [Scarf1960] (primary PDF unverified)
+* [Scarf1960] (primary PDF unverified; registration tracked in #8637)
 -/
 
 public section
@@ -73,9 +74,9 @@ open scoped Topology
 
 /-! ### Scarf's 3-good, 3-consumer Leontief exchange market -/
 
-/-- **Scarf's 1960 3-good, 3-consumer Leontief exchange economy** ([Scarf1960], primary PDF
-unverified): trader `i : Fin 3` is endowed with one unit of good `i` and has Leontief utility
-`min (x_i, x_{i+1})`. -/
+/-- **Scarf's 3-good, 3-consumer Leontief exchange economy** (intermediate step for #8637;
+[Scarf1960], primary PDF unverified): trader `i : Fin 3` is endowed with one unit of good `i` and
+has Leontief utility `min (x_i, x_{i+1})`. -/
 def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
   endowment i g := if g = i then 1 else 0
   proportion i g := if g = i ∨ g = i + 1 then 1 else 0
@@ -290,14 +291,8 @@ theorem isHomogeneousDegZero_scarfExcessDemand : IsHomogeneousDegZero scarfExces
 theorem satisfiesWalrasLaw_scarfExcessDemand : SatisfiesWalrasLaw scarfExcessDemand := by
   intro p hp
   rw [expenditure_eq_sum, Fin.sum_univ_three]
-  simp only [scarfExcessDemand_apply]
-  have h01_add : (0 : Fin 3) + 1 = 1 := by decide
-  have h01_sub : (0 : Fin 3) - 1 = 2 := by decide
-  have h11_add : (1 : Fin 3) + 1 = 2 := by decide
-  have h11_sub : (1 : Fin 3) - 1 = 0 := by decide
-  have h21_add : (2 : Fin 3) + 1 = 0 := by decide
-  have h21_sub : (2 : Fin 3) - 1 = 1 := by decide
-  rw [h01_add, h01_sub, h11_add, h11_sub, h21_add, h21_sub]
+  simp only [scarfExcessDemand_apply, fin3_zero_add, fin3_zero_sub, fin3_one_add,
+    fin3_one_sub, fin3_two_add, fin3_two_sub]
   have d01 : p 0 + p 1 ≠ 0 := (add_pos (hp 0) (hp 1)).ne'
   have d12 : p 1 + p 2 ≠ 0 := (add_pos (hp 1) (hp 2)).ne'
   have d20 : p 2 + p 0 ≠ 0 := (add_pos (hp 2) (hp 0)).ne'
@@ -325,18 +320,14 @@ theorem isWalrasianEquilibrium_scarfExcessDemand_iff {p : Fin 3 → ℝ} :
   constructor
   · intro heq
     have hz := satisfiesWalrasLaw_scarfExcessDemand.eq_zero_of_isWalrasianEquilibrium heq
-    have h1 := congrFun hz 1
-    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 1, sub_eq_zero, fin3_one_add,
-      fin3_one_sub] at h1
-    have hinv1 : (p 1 + p 2)⁻¹ = (p 0 + p 1)⁻¹ :=
-      mul_left_cancel₀ (heq.1 1).ne' (by simpa only [div_eq_mul_inv] using h1)
-    have hsum1 : p 1 + p 2 = p 0 + p 1 := inv_inj.1 hinv1
-    have h0 := congrFun hz 0
-    rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 0, sub_eq_zero, fin3_zero_add,
-      fin3_zero_sub] at h0
-    have hinv0 : (p 0 + p 1)⁻¹ = (p 2 + p 0)⁻¹ :=
-      mul_left_cancel₀ (heq.1 0).ne' (by simpa only [div_eq_mul_inv] using h0)
-    have hsum0 : p 0 + p 1 = p 2 + p 0 := inv_inj.1 hinv0
+    have hinv : ∀ j : Fin 3, p j + p (j + 1) = p (j - 1) + p j := fun j => by
+      have hj := congrFun hz j
+      rw [Pi.zero_apply, scarfExcessDemand_eq_sub heq.1 j, sub_eq_zero] at hj
+      exact inv_inj.1 (mul_left_cancel₀ (heq.1 j).ne' (by simpa only [div_eq_mul_inv] using hj))
+    have hsum1 := hinv 1
+    have hsum0 := hinv 0
+    rw [fin3_one_add, fin3_one_sub] at hsum1
+    rw [fin3_zero_add, fin3_zero_sub] at hsum0
     exact ⟨heq.1, by linarith, by linarith⟩
   · rintro ⟨hp, h01, h12⟩
     have hall : ∀ k : Fin 3, p k = p 0 := fun k => by
@@ -423,7 +414,7 @@ theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
     (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3)) {t : ℝ} (ht : 0 ≤ t) :
     ∏ j : Fin 3, p t j = ∏ j : Fin 3, p 0 j :=
   scarf_prod_const_on_Icc
-    (fun s hs => (hasDerivAt_pi.2 (hode s hs.1)).hasDerivWithinAt)
+    (hode.isIntegralCurveOn.mono Set.Icc_subset_Ici_self)
     (fun s hs => hp s hs.1) rfl t ⟨ht, le_rfl⟩
 
 private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀)
@@ -516,8 +507,10 @@ private lemma cubic_amgm_eq_zero_iff_eq {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) 
     sq_eq_zero_iff.1 ((mul_eq_zero.1 ht1).resolve_right (by positivity))
   exact ⟨by linarith, by linarith⟩
 
-/-- **Scarf's 1960 instability theorem**: every positive continuous tâtonnement trajectory starting
-off the equilibrium ray `p 0 0 = p 0 1 = p 0 2` fails to converge to any price vector `pStar`. -/
+/-- **Intermediate unit-speed Scarf instability theorem** (for #8637, pending primary-source
+verification and `register_result` for [Scarf1960]): every positive unit-speed continuous
+tâtonnement trajectory starting off the equilibrium ray `p 0 0 = p 0 1 = p 0 2` fails to converge
+to any price vector `pStar`. -/
 theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     (hode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p)
     (hp : ∀ t ≥ 0, p t ∈ posOrthant (Fin 3))
@@ -540,17 +533,10 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
   have hpStar_pos : pStar ∈ posOrthant (Fin 3) := fun j => by
     refine lt_of_le_of_ne (hp_nn j) ?_
     intro hj
-    have hzero : ∏ k : Fin 3, pStar k = 0 := by
-      rw [Fin.prod_univ_three]
-      fin_cases j
-      · rw [show pStar 0 = 0 from hj.symm, zero_mul, zero_mul]
-      · rw [show pStar 1 = 0 from hj.symm, mul_zero, zero_mul]
-      · rw [show pStar 2 = 0 from hj.symm, mul_zero]
+    have hzero : ∏ k : Fin 3, pStar k = 0 := Finset.prod_eq_zero (mem_univ j) hj.symm
     linarith [hprod_lim]
-  have hcurve : IsIntegralCurveOn p (fun _ => scarfExcessDemand) (Set.Ici 0) := fun t ht =>
-    (hasDerivAt_pi.2 (hode t ht)).hasDerivWithinAt
   have hz0 := IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici
-    locallyLipschitzOn_scarfExcessDemand.continuousOn hcurve hp hpStar_pos hlim
+    locallyLipschitzOn_scarfExcessDemand.continuousOn hode.isIntegralCurveOn hp hpStar_pos hlim
   have heq_star : IsWalrasianEquilibrium scarfExcessDemand pStar :=
     ⟨hpStar_pos, fun j => by rw [hz0, Pi.zero_apply]⟩
   obtain ⟨_, h01, h12⟩ := isWalrasianEquilibrium_scarfExcessDemand_iff.1 heq_star

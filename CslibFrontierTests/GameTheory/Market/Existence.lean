@@ -96,7 +96,8 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
     (fun i g => by rw [cd2x2.toExchangeMarket_endowment]; exact hend_pos i g)
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
-      exact (Cslib.GameTheory.Market.continuous_cobbDouglasUtility (hw_pos i)).continuousOn)
+      exact (Cslib.GameTheory.Market.continuous_cobbDouglasUtility
+        (cd2x2.weight_nonneg i)).continuousOn)
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
       exact HasConvexPreferences.of_concaveOn
@@ -384,6 +385,26 @@ private theorem cd2x2_tatonnement_lyapunov_and_convergence :
   have hck : c * k⁻¹ * k = c := by rw [mul_assoc, inv_mul_cancel₀ hk.ne', mul_one]
   rw [hsmul, smul_smul, hck]
   exact hlim
+
+private theorem cobbDouglas_nonneg_continuous_and_hp0_tendsto :
+    Continuous (cobbDouglasUtility (![0, 1] : Fin 2 → ℝ)) ∧
+      ∀ p : ℝ → Fin 2 → ℝ, p 0 = ![1, 1] →
+        IsContinuousTatonnementOn cd2x2.excessDemandFn (fun g z => (1 : ℝ) * z) (Set.Ici 0) p →
+        ∃ c : ℝ, 0 < c ∧ Tendsto p atTop (𝓝 (c • (![7, 10] : Fin 2 → ℝ))) := by
+  refine ⟨continuous_cobbDouglasUtility fun g => by fin_cases g <;> norm_num,
+    fun p hp0 hode => ?_⟩
+  have hend : ∀ i g : Fin 2, 0 < cd2x2.endowment i g := fun i g => by
+    fin_cases i <;> fin_cases g <;> norm_num [cd2x2]
+  have hw : ∀ i g : Fin 2, 0 < cd2x2.weight i g := fun i g => by
+    fin_cases i <;> fin_cases g <;> norm_num [cd2x2]
+  have hp0_orth : p 0 ∈ posOrthant (Fin 2) := fun g => by
+    rw [hp0]
+    fin_cases g <;> norm_num
+  have hGS : IsGrossSubstitutes cd2x2.excessDemandFn :=
+    cd2x2.isGrossSubstitutes_excessDemandFn fun g j _ => ⟨0, hw 0 g, hend 0 j⟩
+  exact exists_tendsto_smul_of_isGrossSubstitutes cd2x2.locallyLipschitzOn_excessDemandFn
+    cd2x2.isHomogeneousDegZero_excessDemandFn cd2x2.satisfiesWalrasLaw_excessDemandFn hGS
+    cd2x2_pHat_eq (α := fun _ => 1) (fun _ => one_pos) hode hp0_orth
 
 /-- Equilibrium ray check: `![2, 2, 2]` is a Walrasian equilibrium and a constant tâtonnement
 solution in Scarf's economy. -/
