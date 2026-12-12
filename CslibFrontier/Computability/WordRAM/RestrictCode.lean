@@ -19,7 +19,8 @@ and exact costs of deterministic executions.
 * `Cslib.WordRAM.Code.UsesOnly` checks the operation symbols in a program.
 * `Cslib.WordRAM.Code.restrict` constructs the program over the sub-basis.
 * `Cslib.WordRAM.Code.mapOp_restrict` recovers the original program under inclusion.
-* `Cslib.WordRAM.Exec.restrict_iff` and `Cslib.WordRAM.ExecWithin.restrict` transport executions.
+* `Cslib.WordRAM.Exec.restrict_iff` and `Cslib.WordRAM.ExecWithin.restrict_iff` preserve
+  deterministic executions.
 -/
 
 namespace Cslib.WordRAM
@@ -37,34 +38,27 @@ conditional and in every loop body. -/
 
 /-- For a decidable operation predicate, basis membership is a decidable check on the code. -/
 instance Code.decidableUsesOnly {P : B.Op → Prop} [DecidablePred P] (c : Code B r) :
-    Decidable (c.UsesOnly P) := by
-  unfold Code.UsesOnly
-  refine @List.decidableBAll _ _ ?_ _
-  intro o
-  cases o with
-  | inr => exact isTrue trivial
-  | inl o =>
-    cases o with
-    | alu f _ _ => exact inferInstanceAs (Decidable (P f))
-    | _ => exact isTrue trivial
-
-private def restrictOp {P : B.Op → Prop} (o : Op B r) (h : (Code.op o).UsesOnly P) :
-    Op (B.restrict P) r :=
-  match o with
-  | .const d v => .const d v
-  | .copy d s => .copy d s
-  | .alu f d args => .alu ⟨f, h (.inl (.alu f d args)) (List.mem_singleton.2 rfl)⟩ d args
-  | .load d a => .load d a
-  | .store a s => .store a s
-
-private theorem mapOp_restrictOp {P : B.Op → Prop} (o : Op B r)
-    (h : (Code.op o).UsesOnly P) : (restrictOp o h).mapOp (B.restrictHom P) = o := by
-  cases o <;> rfl
+    Decidable (c.UsesOnly P) :=
+  @List.decidableBAll (GenericOp B r)
+    (fun
+      | .inl (.alu f _ _) => P f
+      | _ => True)
+    (fun
+      | .inl (.alu f _ _) => inferInstanceAs (Decidable (P f))
+      | .inl (.const ..) | .inl (.copy ..) | .inl (.load ..) | .inl (.store ..) | .inr _ =>
+        isTrue trivial)
+    c.ops
 
 /-- Restrict the primitive operation symbols while retaining the control flow and registers. -/
-def Code.restrict {P : B.Op → Prop} : (c : Code B r) → c.UsesOnly P → Code (B.restrict P) r
+@[expose] def Code.restrict {P : B.Op → Prop} :
+    (c : Code B r) → c.UsesOnly P → Code (B.restrict P) r
   | .skip, _ => .skip
-  | .op o, h => .op (restrictOp o h)
+  | .op (.const d v), _ => .op (.const d v)
+  | .op (.copy d s), _ => .op (.copy d s)
+  | .op (.alu f d args), h =>
+    .op (.alu ⟨f, h (.inl (.alu f d args)) (List.mem_singleton.2 rfl)⟩ d args)
+  | .op (.load d a), _ => .op (.load d a)
+  | .op (.store a s), _ => .op (.store a s)
   | .rand dst src, _ => .rand dst src
   | .seq a b, h =>
     .seq (a.restrict fun o ho => h o (List.mem_append.2 (.inl ho)))
@@ -80,7 +74,7 @@ theorem Code.mapOp_restrict {P : B.Op → Prop} (c : Code B r) (h : c.UsesOnly P
     (c.restrict h).mapOp (B.restrictHom P) = c := by
   induction c using Code.induct with
   | skip | rand _ _ => rfl
-  | op o => exact congrArg Code.op (mapOp_restrictOp o _)
+  | op o => cases o <;> rfl
   | seq _ _ ih₁ ih₂ => exact congrArg₂ Code.seq (ih₁ _) (ih₂ _)
   | branch t _ _ ih₁ ih₂ => exact congrArg₂ (Code.branch t) (ih₁ _) (ih₂ _)
   | loop t _ ih => exact congrArg (Code.loop t) (ih _)
@@ -90,11 +84,9 @@ private theorem Exec.restrictToBasis {P : B.Op → Prop} {w n : ℕ} {c : Code B
     (h : Exec w c x y n) : ∀ allowed : c.UsesOnly P, Exec w (c.restrict allowed) x y n := by
   induction h using Exec.induct with
   | skip => exact fun _ => .skip
-  | op eval =>
+  | @op o _ _ eval =>
     intro allowed
-    apply Exec.op
-    rw [← Op.eval_mapOp (B.restrictHom P), mapOp_restrictOp]
-    exact eval
+    cases o <;> exact Exec.op eval
   | seq _ _ ih₁ ih₂ => exact fun _ => .seq (ih₁ _) (ih₂ _)
   | branch_pos ht _ ih => exact fun _ => .branch_pos ht (ih _)
   | branch_neg ht _ ih => exact fun _ => .branch_neg ht (ih _)
@@ -111,12 +103,16 @@ theorem Exec.restrict_iff {P : B.Op → Prop} {w n : ℕ} {c : Code B r} {x y : 
   refine ⟨fun h => ?_, fun h => h.restrictToBasis allowed⟩
   simpa only [Code.mapOp_restrict] using h.mapOp (B.restrictHom P)
 
-/-- A deterministic execution remains within the same bound over the restricted basis. -/
-theorem ExecWithin.restrict {P : B.Op → Prop} {w T : ℕ} {c : Code B r} {x y : Data r}
-    (h : ExecWithin w c x y T) (allowed : c.UsesOnly P) :
-    ExecWithin w (c.restrict allowed) x y T := by
-  obtain ⟨n, hn, he⟩ := h
-  exact ⟨n, hn, (Exec.restrict_iff allowed).2 he⟩
+/-- Restricting to a sub-basis preserves and reflects execution within the same bound. -/
+theorem ExecWithin.restrict_iff {P : B.Op → Prop} {w T : ℕ} {c : Code B r} {x y : Data r}
+    (allowed : c.UsesOnly P) : ExecWithin w (c.restrict allowed) x y T ↔ ExecWithin w c x y T :=
+  exists_congr fun _ => and_congr_right fun _ => Exec.restrict_iff allowed
+
+private example : (Code.rand 0 0 : Code .exact 1).UsesOnly (fun _ => False) := by decide
+
+private example :
+    ¬(Code.branch (.eq 0 0) .skip (.op (.exactBin .mul 0 0 0)) : Code .exact 1).UsesOnly
+      (fun _ => False) := by decide
 
 end
 
