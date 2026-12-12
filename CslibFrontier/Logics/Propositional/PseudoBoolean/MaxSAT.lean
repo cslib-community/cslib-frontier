@@ -128,8 +128,15 @@ negated literals of the soft unit clauses. -/
 
 /-- The assignment `σ` extended to the relaxation variables: `relaxBase + i` is true iff `σ`
 falsifies the soft clause at index `i`. -/
-@[expose] def extend (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) : Bool :=
+def extend (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) : Bool :=
   if v < φ.relaxBase then σ v else !((φ.soft[v - φ.relaxBase]?).all fun cw => cw.1.eval σ)
+
+/-- Defining equation for `MaxSAT.extend`. -/
+theorem extend_def (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) :
+    φ.extend σ v =
+      if v < φ.relaxBase then σ v
+      else !((φ.soft[v - φ.relaxBase]?).all fun cw => cw.1.eval σ) := by
+  rfl
 
 /-! ### Basic facts -/
 
@@ -153,11 +160,13 @@ private theorem lt_relaxBase_soft {cw : Clause ℕ × ℕ} (hcw : cw ∈ φ.soft
     (hl : l ∈ cw.1) : l.1 < φ.relaxBase :=
   lt_relaxBase (List.mem_append_right _ (List.mem_map_of_mem hcw)) hl
 
-private theorem eval_extend_clause {σ : ℕ → Bool} {c : Clause ℕ}
+/-- Extending `σ` preserves the evaluation of clauses whose variables lie below `relaxBase`. -/
+theorem eval_extend_clause {σ : ℕ → Bool} {c : Clause ℕ}
     (hc : ∀ l ∈ c, l.1 < φ.relaxBase) : c.eval (φ.extend σ) = c.eval σ :=
   Clause.eval_congr fun l hl => by simp [extend, hc l hl]
 
-private theorem extend_relax {σ : ℕ → Bool} {i : ℕ} {cw : Clause ℕ × ℕ}
+/-- On the relaxation variable `relaxBase + i` of soft clause `i`, `extend` negates its value. -/
+theorem extend_relax {σ : ℕ → Bool} {i : ℕ} {cw : Clause ℕ × ℕ}
     (h : φ.soft[i]? = some cw) : φ.extend σ (φ.relaxBase + i) = !(cw.1.eval σ) := by
   simp [extend, h]
 
@@ -385,7 +394,9 @@ can be negative, and then `lb.toNat = 0` and the bound is trivial. -/
 theorem le_optimum_of_checkRed {lb : ℤ} {ub : Option ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
     (hc : P.conclusion = .bounds (some lb) q ub asg) : (lb.toNat : WithTop ℕ) ≤ φ.optimum :=
-  le_optimum_iff.2 fun _ hσ => by have := le_cost_of_checkRed h hc hσ; omega
+  le_optimum_iff.2 fun _ hσ => by
+    have := le_cost_of_checkRed h hc hσ
+    omega
 
 /-- **Soundness for the upper bound, as an optimum bound**: if the checker accepts
 `conclusion BOUNDS lb : q ub` with a finite `ub` for the encoding, then

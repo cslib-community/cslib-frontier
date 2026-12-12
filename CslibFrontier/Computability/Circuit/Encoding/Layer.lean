@@ -24,6 +24,8 @@ as a code of layers has a depth with costs bounded by summing the costs of the l
 
 ## Main results
 
+* `Cslib.Circuits.Program.isCodeFrom_flatMap_range`: well-formedness of a constant-length
+  `flatMap` of gate blocks over `List.range`.
 * `Cslib.Circuits.evalCode_layer`: the values of a layer.
 * `Cslib.Circuits.le_of_mem_evalCode_depth_layer`: depths after a layer.
 * `Cslib.Circuits.Circuit.isCodeFrom_code`, `Cslib.Circuits.Circuit.toNat_outputs_lt`: the code
@@ -54,6 +56,27 @@ theorem Program.isCodeFrom_of_forall {n k : ℕ} {gates : List (σ.Op × List �
   Program.isCodeFrom_of_getElem fun _ hj =>
     let ⟨h₁, h₂⟩ := h _ (List.getElem_mem hj)
     ⟨h₁, fun i hi => (h₂ i hi).trans_le (Nat.le_add_right _ _)⟩
+
+/-- A `flatMap` over `List.range m` of constant-length gate blocks `f i`, each well-formed from
+offset `k + i * K`, is a code from offset `k`. -/
+theorem Program.isCodeFrom_flatMap_range {n m k K : ℕ} {f : ℕ → List (σ.Op × List ℕ)}
+    (hlen : ∀ i < m, (f i).length = K)
+    (hok : ∀ i < m, Program.IsCodeFrom σ n (k + i * K) (f i)) :
+    Program.IsCodeFrom σ n k ((List.range m).flatMap f) := by
+  induction m with
+  | zero =>
+    rw [List.range_zero, List.flatMap_nil]
+    exact Program.isCodeFrom_nil k
+  | succ m ih =>
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Program.isCodeFrom_append]
+    have hpref_len : ((List.range m).flatMap f).length = m * K := by
+      rw [List.length_flatMap,
+        List.map_congr_left fun i hi => hlen i (Nat.lt_succ_of_lt (List.mem_range.mp hi))]
+      simp [List.map_const', List.sum_replicate]
+    refine ⟨ih (fun i hi => hlen i (Nat.lt_succ_of_lt hi))
+      (fun i hi => hok i (Nat.lt_succ_of_lt hi)), ?_⟩
+    rw [hpref_len]
+    exact hok m (Nat.lt_succ_self m)
 
 /-- **Evaluating a layer.** When every gate of `gates` reads only wires below the length of `x`,
 evaluating `gates` from `x` appends the value of each gate on the wires of `x`. -/

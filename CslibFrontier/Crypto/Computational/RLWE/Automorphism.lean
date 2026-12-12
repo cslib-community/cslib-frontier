@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
+public import CslibFrontier.Foundations.Algebra.Negacyclic.Monomial
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial
 public import Mathlib.Data.ZMod.Basic
 
@@ -21,12 +22,11 @@ import Mathlib.RingTheory.ZMod.UnitsCyclic
 Formalizes the negacyclic polynomial-ring automorphisms and Galois trace identities shared by
 RLWE-based homomorphic encryption (BGV, BFV, CKKS) and ring-packing single-server PIR:
 
-1. **Coefficient ring maps and negacyclic monomials** (`negacyclicMonomial`, `negacyclicX`, plus
-   `Cslib.Negacyclic.mapPoly` and `Cslib.Negacyclic.castPoly` re-exported from
-   `CslibFrontier.Foundations.Algebra.Negacyclic.Map`): computable polynomial-ring homomorphisms
-   induced by coefficient maps and negacyclic powers `X^e mod (X^d + 1)` over any commutative
-   ring `R`, together with `ℓ_∞` bound preservation under monomial multiplication
-   (`abs_negacyclicMonomial_mul_le`).
+1. **Coefficient ring maps and negacyclic monomials** (`Cslib.Negacyclic.mapPoly` and
+   `Cslib.Negacyclic.castPoly` re-exported from `CslibFrontier.Foundations.Algebra.Negacyclic.Map`,
+   and `Cslib.Negacyclic.negacyclicMonomial` / `Cslib.Negacyclic.negacyclicX` imported from
+   `CslibFrontier.Foundations.Algebra.Negacyclic.Monomial`): computable polynomial-ring
+   homomorphisms induced by coefficient maps and negacyclic powers `X^e mod (X^d + 1)`.
 2. **Galois automorphisms** (`galoisAutomorph`): for any odd `k : ℕ`, the computable ring
    endomorphism `τ_k : Negacyclic R d →+* Negacyclic R d` sending `X ↦ X^k`, matching
    `AdjoinRoot.lift` along `Cslib.Crypto.negacyclicEquiv` (`negacyclicEquiv_galoisAutomorph`),
@@ -50,8 +50,6 @@ this API.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.negacyclicMonomial`, `Cslib.Crypto.RLWE.negacyclicX`: negacyclic powers
-  `X^e mod (X^d + 1)` and indeterminate `X`.
 * `Cslib.Crypto.RLWE.galoisAutomorph`: computable Galois ring endomorphism `τ_k` for odd `k`.
 * `Cslib.Crypto.RLWE.zmodTwoMulPowUnitsEquiv`: explicit equivalence
   `Fin (2 ^ m / 2) × Fin 2 ≃ (ZMod (2 * 2 ^ m))ˣ` for `1 ≤ m`.
@@ -59,8 +57,6 @@ this API.
 ## Main results
 
 * `Cslib.Crypto.RLWE.castPoly_smul_self`: reduction modulo `q` annihilates `q`-multiples.
-* `Cslib.Crypto.RLWE.abs_negacyclicMonomial_mul_le`: multiplication by `X^e` preserves `ℓ_∞`
-  coefficient bounds (`≤ B`).
 * `Cslib.Crypto.RLWE.galoisAutomorph_comp`, `Cslib.Crypto.RLWE.negacyclicEquiv_galoisAutomorph`:
   composition of `τ_k` and agreement with `AdjoinRoot.lift` along `Cslib.Crypto.negacyclicEquiv`.
 * `Cslib.Crypto.RLWE.coeffs_galoisAutomorph`, `Cslib.Crypto.RLWE.mapPoly_galoisAutomorph`,
@@ -91,9 +87,9 @@ public section
 
 namespace Cslib.Crypto.RLWE
 
-open Cslib
+open Cslib Cslib.Negacyclic
 
-/-! ### Coefficient Ring Maps and Negacyclic Monomials -/
+/-! ### Coefficient Ring Maps -/
 
 export Cslib.Negacyclic (mapPoly coeffs_mapPoly castPoly mapPoly_smul)
 
@@ -102,145 +98,6 @@ theorem castPoly_smul_self {d q : ℕ} (p : Negacyclic ℤ d) :
     castPoly (q := q) ((q : ℤ) • p) = 0 := by
   rw [castPoly, mapPoly_smul]
   simp
-
-/-- The monomial `X^e mod (X^d + 1)` in `Negacyclic R d`: coefficient `(-1)^(e / d)` at degree
-`e % d` and `0` elsewhere. -/
-@[expose] def negacyclicMonomial {R : Type*} [CommRing R] {d : ℕ} (e : ℕ) :
-    Negacyclic R d :=
-  Negacyclic.ofCoeffs fun i => if e % d = i.val then (-1 : R) ^ (e / d) else 0
-
-@[simp] theorem coeffs_negacyclicMonomial {R : Type*} [CommRing R] {d : ℕ}
-    (e : ℕ) (i : Fin d) :
-    (negacyclicMonomial (R := R) (d := d) e).coeffs i =
-      if e % d = i.val then (-1 : R) ^ (e / d) else 0 := rfl
-
-/-- The indeterminate `X mod (X^d + 1)` in `Negacyclic R d`. -/
-@[expose] def negacyclicX {R : Type*} [CommRing R] {d : ℕ} : Negacyclic R d :=
-  negacyclicMonomial 1
-
-@[simp] theorem negacyclicMonomial_zero {R : Type*} [CommRing R] {d : ℕ} :
-    negacyclicMonomial (R := R) (d := d) 0 = 1 := by
-  ext i
-  simp only [coeffs_negacyclicMonomial, Nat.zero_mod, Nat.zero_div, pow_zero,
-    Negacyclic.coeffs_one]
-  by_cases hi : i.val = 0 <;> simp [hi, eq_comm]
-
-private theorem negacyclicMonomial_succ {R : Type*} [CommRing R] {d : ℕ} (e : ℕ) :
-    negacyclicMonomial (R := R) (d := d) (e + 1) = negacyclicMonomial e * negacyclicX := by
-  ext i
-  have hpos : 0 < d := lt_of_le_of_lt (Nat.zero_le _) i.isLt
-  simp only [Negacyclic.coeffs_mul, negacyclicMul, Matrix.mulVec, dotProduct, negacyclicX]
-  by_cases hd1 : d = 1
-  · subst hd1
-    fin_cases i
-    simp [coeffs_negacyclicMonomial, rotMatrix, pow_succ, Nat.mod_one]
-  · have h1lt : 1 < d := by omega
-    let j₀ : Fin d := ⟨1, h1lt⟩
-    rw [Finset.sum_eq_single j₀]
-    · have hm : e % d < d := Nat.mod_lt e hpos
-      have hdiv : (e + 1) / d = e / d + if d ≤ e % d + 1 then 1 else 0 := by
-        simpa [Nat.div_eq_of_lt h1lt, Nat.mod_eq_of_lt h1lt] using
-          Nat.add_div (a := e) (b := 1) hpos
-      simp only [coeffs_negacyclicMonomial, j₀, Nat.mod_eq_of_lt h1lt, Nat.div_eq_of_lt h1lt,
-        pow_zero, ↓reduceIte, mul_one, rotMatrix, Matrix.of_apply]
-      by_cases hwrap : e % d + 1 = d
-      · have hmod : (e + 1) % d = 0 := by
-          rw [Nat.add_mod, Nat.mod_eq_of_lt h1lt, hwrap, Nat.mod_self]
-        rw [hmod, hdiv, ite_eq_left (show d ≤ e % d + 1 by omega)]
-        by_cases h1i : 1 ≤ i.val
-        · rw [dite_eq_left h1i, ite_eq_right (by omega), ite_eq_right (by omega)]
-        · rw [dite_eq_right h1i, ite_eq_left (by omega), ite_eq_left (by omega), pow_succ]
-          ring
-      · have hmod : (e + 1) % d = e % d + 1 := by
-          rw [Nat.add_mod, Nat.mod_eq_of_lt h1lt, Nat.mod_eq_of_lt (by omega)]
-        rw [hmod, hdiv, ite_eq_right (show ¬ d ≤ e % d + 1 by omega), add_zero]
-        by_cases h1i : 1 ≤ i.val
-        · simp only [dite_eq_left h1i, show (e % d + 1 = i.val) ↔ (e % d = i.val - 1) by omega]
-        · rw [dite_eq_right h1i, ite_eq_right (by omega), ite_eq_right (by omega), neg_zero]
-    · intro j _ hj
-      have hne : 1 % d ≠ j.val := by
-        rw [Nat.mod_eq_of_lt h1lt]
-        exact fun h => hj (Fin.ext h.symm)
-      simp [coeffs_negacyclicMonomial, hne]
-    · intro hj
-      exact absurd (Finset.mem_univ j₀) hj
-
-theorem negacyclicMonomial_eq_pow {R : Type*} [CommRing R] {d : ℕ} (e : ℕ) :
-    negacyclicMonomial (R := R) (d := d) e = negacyclicX ^ e := by
-  induction e with
-  | zero => simp [negacyclicMonomial_zero]
-  | succ e ih => rw [negacyclicMonomial_succ, ih, pow_succ]
-
-theorem negacyclicMonomial_add {R : Type*} [CommRing R] {d : ℕ} (e₁ e₂ : ℕ) :
-    negacyclicMonomial (R := R) (d := d) (e₁ + e₂) =
-      negacyclicMonomial e₁ * negacyclicMonomial e₂ := by
-  rw [negacyclicMonomial_eq_pow, negacyclicMonomial_eq_pow, negacyclicMonomial_eq_pow, pow_add]
-
-theorem negacyclicX_pow_d {R : Type*} [CommRing R] {d : ℕ} :
-    negacyclicX (R := R) (d := d) ^ d = -1 := by
-  rw [← negacyclicMonomial_eq_pow]
-  ext i
-  have hpos : 0 < d := lt_of_le_of_lt (Nat.zero_le _) i.isLt
-  simp only [coeffs_negacyclicMonomial, Nat.mod_self, Nat.div_self hpos,
-    pow_one, Negacyclic.coeffs_neg, Pi.neg_apply, Negacyclic.coeffs_one]
-  by_cases hi : i.val = 0 <;> simp [hi, eq_comm]
-
-theorem negacyclicX_pow_two_mul_d {R : Type*} [CommRing R] {d : ℕ} :
-    negacyclicX (R := R) (d := d) ^ (2 * d) = 1 := by
-  rw [mul_comm, pow_mul, negacyclicX_pow_d]
-  ring
-
-theorem negacyclicMonomial_add_d {R : Type*} [CommRing R] {d : ℕ} (e : ℕ) :
-    negacyclicMonomial (R := R) (d := d) (e + d) = -negacyclicMonomial e := by
-  rw [negacyclicMonomial_add, negacyclicMonomial_eq_pow d, negacyclicX_pow_d, mul_neg_one]
-
-theorem negacyclicMonomial_mod_two_mul {R : Type*} [CommRing R] {d : ℕ} (e : ℕ) :
-    negacyclicMonomial (R := R) (d := d) (e % (2 * d)) = negacyclicMonomial e := by
-  conv_rhs => rw [← Nat.div_add_mod e (2 * d)]
-  rw [negacyclicMonomial_eq_pow, negacyclicMonomial_eq_pow, pow_add, pow_mul,
-    negacyclicX_pow_two_mul_d, one_pow, one_mul]
-
-theorem mapPoly_negacyclicMonomial {R S : Type*} [CommRing R] [CommRing S] {d : ℕ}
-    (f : R →+* S) (e : ℕ) :
-    mapPoly f (negacyclicMonomial (d := d) e) = negacyclicMonomial e := by
-  ext i
-  simp only [coeffs_mapPoly, coeffs_negacyclicMonomial]
-  split_ifs <;> simp
-
-theorem eq_sum_coeffs_smul_negacyclicMonomial {R : Type*} [CommRing R] {d : ℕ}
-    (p : Negacyclic R d) :
-    p = ∑ j : Fin d, p.coeffs j • negacyclicMonomial j.val := by
-  ext i
-  simp only [Negacyclic.coeffs_sum, Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
-    coeffs_negacyclicMonomial, smul_eq_mul]
-  rw [Finset.sum_eq_single i]
-  · simp [Nat.mod_eq_of_lt i.isLt, Nat.div_eq_of_lt i.isLt]
-  · intro j _ hji
-    have hne : j.val % d ≠ i.val := by
-      rw [Nat.mod_eq_of_lt j.isLt]
-      exact fun h => hji (Fin.ext h)
-    simp [hne]
-  · intro hi
-    exact absurd (Finset.mem_univ i) hi
-
-/-- Multiplication by any negacyclic monomial `X^e` preserves `ℓ_∞` coefficient bounds over `ℤ`. -/
-theorem abs_negacyclicMonomial_mul_le {d : ℕ} (e : ℕ)
-    {p : Negacyclic ℤ d} {B : ℤ} (hp : ∀ j, |p.coeffs j| ≤ B) (i : Fin d) :
-    |(negacyclicMonomial e * p).coeffs i| ≤ B := by
-  have hpos : 0 < d := lt_of_le_of_lt (Nat.zero_le _) i.isLt
-  rw [mul_comm, Negacyclic.coeffs_mul, negacyclicMul, Matrix.mulVec, dotProduct]
-  let j₀ : Fin d := ⟨e % d, Nat.mod_lt e hpos⟩
-  rw [Finset.sum_eq_single j₀]
-  · simp only [coeffs_negacyclicMonomial, j₀, ↓reduceIte, abs_mul, abs_pow, abs_neg, abs_one,
-      one_pow, mul_one, rotMatrix, Matrix.of_apply]
-    split_ifs
-    · exact hp _
-    · simpa only [abs_neg] using hp _
-  · intro j _ hj
-    have hne : e % d ≠ j.val := fun h => hj (Fin.ext h.symm)
-    simp [coeffs_negacyclicMonomial, hne]
-  · intro hj
-    exact absurd (Finset.mem_univ j₀) hj
 
 /-! ### Galois Automorphisms on `Negacyclic R d` -/
 
