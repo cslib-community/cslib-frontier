@@ -241,14 +241,12 @@ public theorem dirAngle_mem_Ico (d₀ x : ℂ) : dirAngle d₀ x ∈ Set.Ico 0 (
   · have hlt := Complex.neg_pi_lt_arg (x / d₀)
     exact ⟨by linarith, by linarith [not_le.mp h]⟩
 
-/-- Coercion of `dirAngle d₀ x` to `Real.Angle` equals `Complex.arg (x / d₀)`. -/
-public theorem dirAngle_coe_angle (d₀ x : ℂ) :
+private theorem dirAngle_coe_angle (d₀ x : ℂ) :
     ((dirAngle d₀ x : ℝ) : Real.Angle) = (Complex.arg (x / d₀) : Real.Angle) := by
   dsimp only [dirAngle]
   split_ifs <;> simp [Real.Angle.coe_add]
 
-/-- A real number in `(-2π, 2π)` whose `Real.Angle` coercion vanishes is `0`. -/
-public theorem real_eq_zero_of_coe_angle_eq_zero {x : ℝ}
+private theorem real_eq_zero_of_coe_angle_eq_zero {x : ℝ}
     (hcoe : (x : Real.Angle) = 0) (hlo : -(2 * Real.pi) < x) (hhi : x < 2 * Real.pi) :
     x = 0 := by
   rcases Real.Angle.coe_eq_zero_iff.mp hcoe with ⟨k, hk⟩
@@ -608,23 +606,6 @@ public theorem angle_add_angle_eq_of_nonneg_zcross {a b c : ℂ}
     (by linarith [Real.pi_pos]) (by linarith [Real.pi_pos])
   linarith
 
-/-- Two complex numbers with the same `Complex.arg` differ by the positive real ratio of their
-norms. -/
-public theorem complex_eq_scale_of_arg_eq {a b : ℂ} (ha : a ≠ 0)
-    (harg : Complex.arg a = Complex.arg b) :
-    b = ((‖b‖ / ‖a‖ : ℝ) : ℂ) * a := by
-  have ha_norm : (‖a‖ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (norm_ne_zero_iff.mpr ha)
-  have h1 : (‖a‖ : ℂ) * Complex.exp (Complex.arg b * Complex.I) = a :=
-    harg ▸ Complex.norm_mul_exp_arg_mul_I a
-  have h2 : (‖b‖ : ℂ) * Complex.exp (Complex.arg b * Complex.I) = b :=
-    Complex.norm_mul_exp_arg_mul_I b
-  have heq : ((‖b‖ / ‖a‖ : ℝ) : ℂ) * ((‖a‖ : ℂ) * Complex.exp (Complex.arg b * Complex.I)) =
-      (‖b‖ : ℂ) * Complex.exp (Complex.arg b * Complex.I) := by
-    push_cast
-    rw [← mul_assoc, div_mul_cancel₀ _ ha_norm]
-  rw [h1, h2] at heq
-  exact heq.symm
-
 /-! ### Complex open segments -/
 
 /-- Open straight-line segment between two points `a, b : ℂ`. -/
@@ -812,25 +793,7 @@ public theorem neighbor_dirAngle_inj {V : Type*} {H : SimpleGraph V}
   have hp_inj := zpos_inj D.inj
   have hvx : p x - p u ≠ 0 := sub_ne_zero.mpr (fun h => hx.ne' (hp_inj h))
   have hvy : p y - p u ≠ 0 := sub_ne_zero.mpr (fun h => hy.ne' (hp_inj h))
-  have hcoe : ((Complex.arg ((p x - p u) / d₀) -
-      Complex.arg ((p y - p u) / d₀) : ℝ) : Real.Angle) = 0 := by
-    rw [Real.Angle.coe_sub, ← dirAngle_coe_angle, ← dirAngle_coe_angle, heq, sub_self]
-  have hxgt := Complex.neg_pi_lt_arg ((p x - p u) / d₀)
-  have hxle := Complex.arg_le_pi ((p x - p u) / d₀)
-  have hygt := Complex.neg_pi_lt_arg ((p y - p u) / d₀)
-  have hyle := Complex.arg_le_pi ((p y - p u) / d₀)
-  have harg : Complex.arg ((p x - p u) / d₀) = Complex.arg ((p y - p u) / d₀) := by
-    have hz := real_eq_zero_of_coe_angle_eq_zero hcoe (by linarith) (by linarith)
-    linarith
-  let r := ‖(p y - p u) / d₀‖ / ‖(p x - p u) / d₀‖
-  have hr : 0 < r := div_pos
-    (norm_pos_iff.mpr (div_ne_zero hvy hd₀))
-    (norm_pos_iff.mpr (div_ne_zero hvx hd₀))
-  have hvec : p y - p u = (r : ℂ) * (p x - p u) := by
-    have hdiv := complex_eq_scale_of_arg_eq (div_ne_zero hvx hd₀) harg
-    calc p y - p u = ((p y - p u) / d₀) * d₀ := by field_simp [hd₀]
-      _ = ((r : ℂ) * ((p x - p u) / d₀)) * d₀ := by rw [hdiv]
-      _ = (r : ℂ) * (p x - p u) := by field_simp [hd₀]
+  obtain ⟨r, hr, hvec⟩ := exists_pos_scale_of_dirAngle_eq hd₀ hvx hvy heq.symm
   rcases lt_trichotomy r 1 with hrlt | hreq | hrgt
   · have hy_seg : p y ∈ openSegC (p u) (p x) := by
       refine ⟨r, hr, hrlt, ?_⟩

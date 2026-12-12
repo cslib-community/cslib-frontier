@@ -251,23 +251,9 @@ private theorem exists_hullStart [Fintype V] (D : StraightLineDrawing V H)
       have harg_z : dirAngle (1 : ℂ) (p z - p v₀) = dirAngle (1 : ℂ) (p v₁ - p v₀) :=
         le_antisymm (dirAngle_le_of_zcross_nonneg one_ne_zero hdz hd1 (hdir_Ico z hzv).2 hzc0')
           (hv1_dir z hzv)
-      have hzcoe : ((Complex.arg ((p z - p v₀) / (1 : ℂ)) -
-          Complex.arg ((p v₁ - p v₀) / (1 : ℂ)) : ℝ) : Real.Angle) = 0 := by
-        rw [Real.Angle.coe_sub, ← dirAngle_coe_angle, ← dirAngle_coe_angle, harg_z, sub_self]
-      have hargeq : Complex.arg (p z - p v₀) = Complex.arg (p v₁ - p v₀) := by
-        have hx := real_eq_zero_of_coe_angle_eq_zero hzcoe
-          (by linarith [Complex.neg_pi_lt_arg ((p z - p v₀) / 1),
-            Complex.arg_le_pi ((p v₁ - p v₀) / 1)])
-          (by linarith [Complex.arg_le_pi ((p z - p v₀) / 1),
-            Complex.neg_pi_lt_arg ((p v₁ - p v₀) / 1)])
-        simp only [div_one] at hx
-        linarith
-      have hvec := complex_eq_scale_of_arg_eq hd1 hargeq.symm
-      have hdiv : (p z - p v₀) / (p v₁ - p v₀) = (‖p z - p v₀‖ / ‖p v₁ - p v₀‖ : ℝ) := by
-        nth_rw 1 [hvec]
-        exact mul_div_cancel_right₀ _ hd1
-      rw [hdiv, Complex.ofReal_re]
-      exact div_nonneg (norm_nonneg _) (norm_nonneg _)
+      obtain ⟨r, hr, hvec⟩ := exists_pos_scale_of_dirAngle_eq one_ne_zero hd1 hdz harg_z
+      rw [hvec, mul_div_cancel_right₀ _ hd1, Complex.ofReal_re]
+      exact hr.le
     · exact Or.inr him0
   exact ⟨v₀, v₁, hv1_hull, hadj, hrel_lt⟩
 
