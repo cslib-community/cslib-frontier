@@ -29,7 +29,7 @@ two to the maximum degree, are integral.
 
 * `Cslib.BitString.sum_pow_le_of_isChain` gives the certificate-sensitive bound.
 * `Cslib.BitString.card_le_of_isChain_lowDegree` bounds the number of relevant
-  variables across the family by `2 ^ K - 1` for degree at most `K`.
+  variables across the family by `2 ^ K - 1` when the degree cap is K.
 * `Cslib.BitString.exists_isChain_lowDegree` constructs a matching family.
 -/
 
