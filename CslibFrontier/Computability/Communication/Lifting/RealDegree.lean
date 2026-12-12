@@ -36,7 +36,7 @@ namespace Cslib.Communication.Lifting
 
 open Cslib.Logic.PL.StabbingPlanes
 
-variable {ι I : Type*} [Fintype ι] [DecidableEq ι]
+variable {ι I : Type*} [Fintype ι]
 
 /-- Over any field, a gap of `d` between a full-degree polynomial and its local
 representatives forces at least `d / 3072` comparisons. -/
@@ -46,6 +46,7 @@ theorem le_real_depth_of_degree_gap {F : Type*} [Field F] {d : ℕ}
     (hr : ∀ z i, r z i → evalMultilinear c z = evalMultilinear (e i) z)
     (p : RealProtocol (ι → IndexAddress) (ι → IndexAddress → Bool) I)
     (hp : ∀ x y, r (fun j => y j (x j)) (p.run x y)) : d ≤ 3072 * p.depth := by
+  classical
   apply le_mul_of_repeated_bound (n := Fintype.card ι)
   intro k
   obtain ⟨q, hq, hv⟩ := exists_repeated_protocol r p hp k

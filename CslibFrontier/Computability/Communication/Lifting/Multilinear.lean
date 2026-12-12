@@ -23,7 +23,7 @@ public section
 namespace Cslib.Communication.Lifting
 
 /-- Evaluate squarefree coefficients at a Boolean input interpreted as zeros and ones. -/
-@[expose] def evalMultilinear {ι F : Type*} [Fintype ι] [DecidableEq ι] [CommSemiring F]
+@[expose] def evalMultilinear {ι F : Type*} [Fintype ι] [CommSemiring F]
     (c : Finset ι → F) (z : ι → Bool) : F :=
   ∑ S : Finset ι, c S * ∏ j ∈ S, (if z j then (1 : F) else 0)
 

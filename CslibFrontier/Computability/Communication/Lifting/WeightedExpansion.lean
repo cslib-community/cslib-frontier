@@ -48,9 +48,10 @@ theorem sum_expect_mul_chi {X Y : Type*} [Fintype X] [Fintype Y]
 
 /-- Convert a character expansion into squarefree coefficients. The triangle inequality
 on each coefficient bounds the weighted norm at every nonnegative radius. -/
-theorem exists_weighted_expansion [DecidableEq ι] (c : Finset ι → ℝ) {r : ℝ} (hr : 0 ≤ r) :
+theorem exists_weighted_expansion (c : Finset ι → ℝ) {r : ℝ} (hr : 0 ≤ r) :
     ∃ d : Finset ι → ℝ, (∀ z : ι → Bool, evalMultilinear d z = ∑ S, c S * chi ℝ S z) ∧
       ∑ S, |d S| * r ^ #S ≤ ∑ S, |c S| * (1 + 2 * r) ^ #S := by
+  classical
   let D (S T : Finset ι) := if T ∈ S.powerset then c S * (-2) ^ #T else 0
   refine ⟨fun T => ∑ S, D S T, ?_, ?_⟩
   · intro z

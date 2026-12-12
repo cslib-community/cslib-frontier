@@ -97,6 +97,7 @@ private theorem rank_ratio {a s t m k : ℕ}
     _ ≤ 2 * k * (s * 2 ^ (2 * a) * 3) := Nat.mul_le_mul_left _ ht
     _ = 6 * k * (s * 2 ^ (2 * a)) := by ring
 
+omit [DecidableEq ι] in
 /-- An all-field rank witness from a degree gap. The restriction maps may repeat rows and
 columns. In particular any cover of the rank by `k` local rank budgets costs exponentially
 many terms in `d`. -/
@@ -107,6 +108,7 @@ theorem exists_rank_gap {I : Type*} {d : ℕ} (c : Finset ι → F) (e : I → F
       (∀ a b i, evalMultilinear c (fun j => y b j (x a j)) =
         evalMultilinear (e i) (fun j => y b j (x a j)) → M a b = N i a b) ∧
       (∀ i, (N i).rank ≤ r) ∧ ∀ k : ℕ, M.rank ≤ k * r → 2 ^ (d / 4) ≤ 6 * k := by
+  classical
   obtain ⟨H, k, hk, hs, ht⟩ := exists_level_count ι (2 * (d / 4))
   obtain ⟨x, y, L, R, W, L', R', hL, hR, hd, hu⟩ := exists_alternatingTree F H
   let G := fun a b => y b (x a)

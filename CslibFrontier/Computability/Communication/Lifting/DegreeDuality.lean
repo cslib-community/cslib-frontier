@@ -76,6 +76,7 @@ private noncomputable def equations (r : (ι → Bool) → I → Prop) (d : ℕ)
     simp only [truncate, Pi.smul_apply, smul_eq_mul]
     split_ifs <;> simp [mul_assoc]
 
+omit [DecidableEq ι] in
 private theorem separator_notMem
     (h : ¬ ∃ e : I → Finset ι → F, (∀ i S, d ≤ S.card → e i S = 0) ∧
       (∀ z i, ¬ r z i → evalMultilinear (e i) z = 0) ∧
@@ -161,6 +162,7 @@ private theorem column_kernel (z : ι → Bool) (i : I) (hi : r z i) :
     cases hz : z k <;> cases hw : x k <;> simp_all [bit]
   · rfl
 
+omit [DecidableEq ι] in
 /-- If there is no partition of unity by multilinear polynomials of degree strictly below
 `d` supported on their respective answer sets, then a polynomial with nonzero full
 coefficient agrees on each such set with one missing at least `d` variables per monomial.
@@ -172,6 +174,7 @@ theorem exists_degree_gap_of_no_partition
     ∃ (c : Finset ι → F) (e : I → Finset ι → F), c univ ≠ 0 ∧
       (∀ i S, Fintype.card ι < S.card + d → e i S = 0) ∧
       ∀ z i, r z i → evalMultilinear c z = evalMultilinear (e i) z := by
+  classical
   obtain ⟨φ, hφ, hvan⟩ :=
     Submodule.exists_dual_map_eq_bot_of_notMem (separator_notMem h) inferInstance
   let ψ := φ.comp (LinearMap.inl F ((ι → Bool) → F) (I → (ι → Bool) → F))

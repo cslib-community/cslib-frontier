@@ -30,7 +30,7 @@ namespace Cslib.Communication.Lifting
 open Finset Cslib.BitString
 
 /-- Multiplying witnesses on disjoint blocks adds the gaps in their degrees. -/
-theorem exists_degree_gap_power {ι I F : Type*} [Fintype ι] [DecidableEq ι] [Field F]
+theorem exists_degree_gap_power {ι I F : Type*} [Fintype ι] [Field F]
     {d : ℕ} (k : ℕ) (c : Finset ι → F) (e : I → Finset ι → F) (r : (ι → Bool) → I → Prop)
     (hc : c univ ≠ 0) (he : ∀ i S, Fintype.card ι < S.card + d → e i S = 0)
     (hr : ∀ z i, r z i → evalMultilinear c z = evalMultilinear (e i) z) :
@@ -39,6 +39,7 @@ theorem exists_degree_gap_power {ι I F : Type*} [Fintype ι] [DecidableEq ι] [
       (∀ i S, Fintype.card (Fin k × ι) < S.card + k * d → e' i S = 0) ∧
       ∀ z i, (∀ l, r (fun v => z (l, v)) (i l)) →
         evalMultilinear c' z = evalMultilinear (e' i) z := by
+  classical
   let W (f : Fin k → Finset ι → F) (S : Finset (Fin k × ι)) :=
     ∏ l : Fin k, f l (fiberSnd S l)
   have hmul (f : Fin k → Finset ι → F) (z : Fin k × ι → Bool) :

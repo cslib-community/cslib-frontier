@@ -65,7 +65,7 @@ theorem CNF.exists_bitProtocol_of_realIndexSearch [Finite V] (φ : CNF V)
 the Boolean cube over any field. Each summand is supported on assignments falsifying
 its clause. The degree bound refers to the multilinearized summands. -/
 theorem CNF.exists_partition_of_realIndexSearch (F : Type*) [Field F]
-    [Fintype V] [DecidableEq V] (φ : CNF V)
+    [Fintype V] (φ : CNF V)
     (p : RealProtocol (V → IndexAddress) (V → IndexAddress → Bool) (Clause V))
     (hp : ∀ x y, p.run x y ∈ φ ∧ (p.run x y).eval (fun j => y j (x j)) = false) :
     ∃ e : Fin φ.length → Finset V → F,

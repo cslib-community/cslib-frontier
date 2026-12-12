@@ -40,7 +40,7 @@ public section
 
 namespace Cslib.Communication.Lifting
 
-variable {ι I : Type*} [Fintype ι] [DecidableEq ι] [Fintype I]
+variable {ι I : Type*} [Fintype ι] [Fintype I]
 
 /-- A degree lower bound `d` for the Boolean relation forces an exponential
 total rank for tilings of its lift by the sixteen-letter index gadget. Tiles
