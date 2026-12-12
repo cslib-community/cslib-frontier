@@ -8,11 +8,12 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
-import Mathlib.Analysis.SpecialFunctions.Complex.Log
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
+import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.Zify
 import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
@@ -25,6 +26,10 @@ If one sum has exactly `t` representations, then counting at most `t` representa
 at each sum gives a total of at least `t * (a + b - t)`. This is an original result.
 No unit-difference condition is needed. The hypothesis concerns a sum of the two
 sets, not a difference. A level skipped by the representation count need not work.
+
+## Main results
+
+* `Cslib.cyclic_pollard_of_exact` proves the sharp truncated sum bound at an attained level.
 
 ## Determinant argument
 
@@ -63,22 +68,15 @@ private noncomputable def cert (B : Finset K) (a : Fin t ⊕ Fin p → K) :
 private theorem sum_ge_index (f : Fin p → ℕ) (hf : Function.Injective f) :
     ∑ i : Fin p, i.val ≤ ∑ i, f i := by
   let S := univ.image f
-  have hc : #S = p := by
-    unfold S
-    rw [card_image_of_injective _ hf, card_univ, Fintype.card_fin]
+  have hc : #S = p := by simp [S, card_image_of_injective _ hf]
   let e := S.orderEmbOfFin hc
+  have him : univ.image e = S := S.image_orderEmbOfFin_univ hc
   have hsum : ∑ i, f i = ∑ i ∈ S, i := by unfold S; rw [sum_image hf.injOn]
-  rw [hsum]
-  conv_rhs => rw [← S.image_orderEmbOfFin_univ hc]
-  rw [sum_image e.injective.injOn]
+  rw [hsum, ← him, sum_image e.injective.injOn]
   refine sum_le_sum fun i _ => ?_
-  have lower (j : ℕ) (hj : j < p) : j ≤ e ⟨j, hj⟩ := by
-    induction j with
-    | zero => omega
-    | succ j ih =>
-      exact Nat.succ_le_of_lt ((ih (by omega)).trans_lt
-        (e.strictMono (show (⟨j, by omega⟩ : Fin p) < ⟨j + 1, hj⟩ from Nat.lt_succ_self _)))
-  exact lower i.val i.isLt
+  have h : (Iio i).image e ⊆ range (e i) :=
+    image_subset_iff.mpr fun _ hj => mem_range.mpr (e.strictMono (mem_Iio.mp hj))
+  simpa only [card_image_of_injective _ e.injective, Fin.card_Iio, card_range] using card_le_card h
 
 -- In a nonzero term, the new exponents avoid the first t and one another.
 private theorem exponent_bound (b : ℕ) (hb : t ≤ b) (k : Fin p → ℕ) (hk : ∀ i, k i ≤ b)
@@ -86,26 +84,20 @@ private theorem exponent_bound (b : ℕ) (hb : t ≤ b) (k : Fin p → ℕ) (hk 
       (fun i : Fin p => i.val + k i))) : ∑ i, (b - k i) ≤ p * (b - t) := by
   have ht (i : Fin p) : t ≤ i.val + k i := by
     by_contra! h
-    have he : (Sum.inl ⟨_, h⟩ : Fin t ⊕ Fin p) = Sum.inr i := hinj rfl
-    contradiction
+    exact Sum.inl_ne_inr (hinj (a₁ := Sum.inl ⟨_, h⟩) (a₂ := Sum.inr i) rfl)
   let f (i : Fin p) := i.val + k i - t
   have hi : Function.Injective f := by
     intro i j h
-    unfold f at h
-    have he : i.val + k i = j.val + k j := by
-      have := ht i
-      have := ht j
-      omega
-    have he' : (Sum.inr i : Fin t ⊕ Fin p) = Sum.inr j := hinj he
-    exact Sum.inr.inj he'
+    exact Sum.inr.inj (hinj (a₁ := Sum.inr i) (a₂ := Sum.inr j)
+      ((tsub_left_inj (ht i) (ht j)).mp h))
   have h := sum_ge_index f hi
   have eq : ∑ i, (b - k i) + ∑ i, f i = ∑ i : Fin p, (b - t + i.val) := by
     rw [← sum_add_distrib]
-    exact sum_congr rfl fun i _ => by
-      unfold f
-      have := ht i
-      have := hk i
-      omega
+    refine sum_congr rfl fun i _ => ?_
+    have := ht i
+    have := hk i
+    unfold f
+    omega
   rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at eq
   omega
 
@@ -238,53 +230,22 @@ private theorem order_columns (A B : Finset G) (w : G) {t : ℕ}
     (hw : #{x ∈ A | w - x ∈ B} = t) :
     ∃ a : Fin t ⊕ Fin (#A - t) → G, Function.Injective a ∧ univ.image a = A ∧
       ∀ j, w - a j ∈ B ↔ Sum.isLeft j = true := by
-  let S := {x ∈ A | w - x ∈ B}
-  let U := A \ S
-  have hs : S ⊆ A := filter_subset _ _
-  have hu : #U = #A - t := by unfold U; rw [card_sdiff_of_subset hs, hw]
-  let e : Fin t ≃ S := (Finset.equivFinOfCardEq hw).symm
-  let f : Fin (#A - t) ≃ U := (Finset.equivFinOfCardEq hu).symm
-  let a : Fin t ⊕ Fin (#A - t) → G := Sum.elim (fun i => (e i).val) (fun i => (f i).val)
-  have h (j) : a j ∈ A ∧ (w - a j ∈ B ↔ Sum.isLeft j = true) := by
-    cases j with
-    | inl i =>
-      obtain ⟨ha, hb⟩ := mem_filter.mp (e i).property
-      exact ⟨ha, iff_of_true hb rfl⟩
-    | inr i =>
-      obtain ⟨ha, hn⟩ := mem_sdiff.mp (f i).property
-      exact ⟨ha, iff_of_false (fun hb => hn (mem_filter.mpr ⟨ha, hb⟩)) (by simp)⟩
-  have he : univ.image a = A := by
-    ext x
-    constructor
-    · intro hx
-      obtain ⟨j, _, rfl⟩ := mem_image.mp hx
-      exact (h j).1
-    · intro hx
-      by_cases h' : x ∈ S
-      · exact mem_image.mpr ⟨.inl (e.symm ⟨x, h'⟩), mem_univ _, by simp [a]⟩
-      · have h'' : x ∈ U := mem_sdiff.mpr ⟨hx, h'⟩
-        exact mem_image.mpr ⟨.inr (f.symm ⟨x, h''⟩), mem_univ _, by simp [a]⟩
-  refine ⟨a, ?_, he, fun j => (h j).2⟩
-  have ht : t ≤ #A := hw ▸ card_le_card hs
-  have hc : #(univ.image a) = #(univ : Finset (Fin t ⊕ Fin (#A - t))) := by
-    rw [he, card_univ, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
-    omega
-  exact fun i j hij => (card_image_iff.mp hc) (mem_univ i) (mem_univ j) hij
-
-omit [DecidableEq G] [AddCommGroup G] in
-private theorem roots_budget [Fintype G] (χ : G → K) (hi : Function.Injective χ)
-    (P : K[X]) :
-    ∑ z : G, P.rootMultiplicity (χ z) ≤ P.natDegree := by
-  classical
-  have h : ∑ z : G, P.rootMultiplicity (χ z) =
-      ∑ y ∈ univ.image χ, P.roots.count y := by
-    rw [sum_image hi.injOn]
-    simp only [Polynomial.count_roots]
-  rw [h]
-  refine le_trans ?_ (card_roots' P)
-  rw [← Multiset.sum_count_eq_card (s := univ.image χ ∪ P.roots.toFinset)
-    (m := P.roots) (fun _ ha => mem_union_right _ (Multiset.mem_toFinset.mpr ha))]
-  exact sum_le_sum_of_subset_of_nonneg subset_union_left (fun _ _ _ => Nat.zero_le _)
+  let P (x : A) := w - x.val ∈ B
+  let : DecidablePred P := fun _ => inferInstanceAs (Decidable (_ ∈ B))
+  have hc : Fintype.card {x // P x} = t := by
+    rw [Fintype.card_subtype, show (univ : Finset A) = A.attach from rfl,
+      filter_attach (fun x => w - x ∈ B), card_map, card_attach, hw]
+  have hd : Fintype.card {x // ¬ P x} = #A - t := by
+    rw [Fintype.card_subtype_compl, hc, Fintype.card_coe]
+  let e := (Fintype.equivFinOfCardEq hc).symm
+  let f := (Fintype.equivFinOfCardEq hd).symm
+  let g := (Equiv.sumCongr e f).trans (Equiv.sumCompl P)
+  refine ⟨Subtype.val ∘ g, Subtype.val_injective.comp g.injective, ?_, ?_⟩
+  · rw [← image_image, image_univ_equiv, show (univ : Finset A) = A.attach from rfl,
+      attach_image_val]
+  · rintro (i | i)
+    · exact iff_of_true (e i).property rfl
+    · exact iff_of_false (f i).property (by simp)
 
 private theorem total [Fintype G] (A B : Finset G) :
     ∑ z : G, #{x ∈ A | z - x ∈ B} = #A * #B := by
@@ -328,8 +289,10 @@ private theorem estimate [Fintype G] (χ : G → K) (hi : Function.Injective χ)
       (cert D c).det.rootMultiplicity (χ z) := by
     have h := root_bound D c (χ z) hn
     simpa only [← him, filter_image, card_image_of_injective _ ha, mem] using h
-  have h := (sum_le_sum (s := univ) fun z _ => hlow z).trans
-    ((roots_budget χ hi _).trans hdeg)
+  have hroots := ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree
+    (cert D c).det (univ.image χ)
+  rw [sum_image hi.injOn] at hroots
+  have h := (sum_le_sum (s := univ) fun z _ => hlow z).trans (hroots.trans hdeg)
   have he : (∑ z : G, min t #{x ∈ A | z - x ∈ B}) +
       ∑ z : G, (#{x ∈ A | z - x ∈ B} - t) = #A * #B := by
     rw [← total, ← sum_add_distrib]
@@ -346,32 +309,8 @@ namespace Cslib
 /-- Pollard's inequality in a cyclic group at a level attained by the representation count. -/
 public theorem cyclic_pollard_of_exact {N : ℕ} [NeZero N] (A B : Finset (ZMod N))
     (w : ZMod N) (t : ℕ) (hw : #{x ∈ A | w - x ∈ B} = t) :
-    t * (#A + #B - t) ≤ ∑ z : ZMod N, min t #{x ∈ A | z - x ∈ B} := by
-  let χ : ZMod N → ℂ := fun x => Complex.exp (2 * Real.pi * Complex.I * x.val / N)
-  have hm (x y : ZMod N) : χ (x + y) = χ x * χ y := by
-    unfold χ
-    rw [← Complex.exp_add]
-    by_cases h : x.val + y.val < N
-    · rw [ZMod.val_add_of_lt h, Nat.cast_add]
-      ring_nf
-    · have he := ZMod.val_add_val_of_le (le_of_not_gt h)
-      have he' : (x.val : ℂ) + y.val = (x + y).val + (N : ℂ) := by exact_mod_cast he
-      symm
-      apply Complex.exp_eq_exp_iff_exists_int.mpr
-      refine ⟨1, ?_⟩
-      rw [← add_div, ← mul_add, he', Int.cast_one]
-      have hn : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne N)
-      rw [mul_add, add_div, mul_div_cancel_right₀ _ hn, one_mul]
-  have hi : Function.Injective χ := by
-    intro x y h
-    have he : χ (x - y) = 1 := by
-      have hz := hm (x - y) y
-      rw [sub_add_cancel, h] at hz
-      exact mul_right_cancel₀ (Complex.exp_ne_zero _) (hz.symm.trans (one_mul _).symm)
-    have hd := (Complex.exp_two_pi_mul_I_mul_div_eq_one_iff (NeZero.ne N)).mp he
-    have hz := Nat.eq_zero_of_dvd_of_lt hd (ZMod.val_lt (x - y))
-    apply sub_eq_zero.mp
-    simpa using congrArg (Nat.cast : ℕ → ZMod N) hz
-  exact ExactLevel.estimate χ hi hm A B w t hw
+    t * (#A + #B - t) ≤ ∑ z : ZMod N, min t #{x ∈ A | z - x ∈ B} :=
+  ExactLevel.estimate ZMod.stdAddChar ZMod.injective_stdAddChar
+    ZMod.stdAddChar.map_add_eq_mul A B w t hw
 
 end Cslib
