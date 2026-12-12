@@ -280,21 +280,21 @@ theorem card_pendingBiasStates_le_two_pow (p : Program signature n g) (k : ℕ) 
   classical
   simpa [pendingBiasStates] using card_image_le (f := pendingBias p k) (s := univ)
 
+open scoped Classical in
 /-- The shifted coordinate box `∀ i, Fin (1 + ∑ j, (w i j).natAbs)` intersected with the
 translated integer column lattice of `w : ι → κ → ℤ`. Each negative entry `w i j < 0` contributes
 a shift `-w i j` so that the Boolean-cube range of row `i` starts at `0`, while the shared
 column-coefficient witness `z : κ → ℤ` ranges over all integers rather than only `{0, 1}`. -/
-noncomputable def biasLatticeBox {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+noncomputable def biasLatticeBox {ι κ : Type*} [Fintype ι] [Fintype κ]
     (w : ι → κ → ℤ) :
     Finset (∀ i, Fin (1 + ∑ j, (w i j).natAbs)) :=
-  open scoped Classical in
   univ.filter fun v => ∃ z : κ → ℤ, ∀ i,
     ((v i).val : ℤ) = (∑ j, w i j * z j) + ∑ j, if 0 ≤ w i j then 0 else -w i j
 
 /-- Membership in `biasLatticeBox w` means the shifted coordinate vector lies in the translated
 integer column lattice of `w`. -/
 @[simp]
-theorem mem_biasLatticeBox {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+theorem mem_biasLatticeBox {ι κ : Type*} [Fintype ι] [Fintype κ]
     (w : ι → κ → ℤ) (v : ∀ i, Fin (1 + ∑ j, (w i j).natAbs)) :
     v ∈ biasLatticeBox w ↔
       ∃ z : κ → ℤ, ∀ i,
@@ -304,7 +304,7 @@ theorem mem_biasLatticeBox {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintyp
 
 /-- The lattice box `biasLatticeBox w` has at most as many points as its ambient shifted product
 box. -/
-theorem card_biasLatticeBox_le_prod {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+theorem card_biasLatticeBox_le_prod {ι κ : Type*} [Fintype ι] [Fintype κ]
     (w : ι → κ → ℤ) :
     (biasLatticeBox w).card ≤ ∏ i : ι, (1 + ∑ j : κ, (w i j).natAbs) := by
   classical
@@ -312,7 +312,7 @@ theorem card_biasLatticeBox_le_prod {ι κ : Type*} [Fintype ι] [DecidableEq ι
   refine (card_filter_le _ _).trans_eq ?_
   simp [Fintype.card_pi]
 
-private theorem card_image_le_biasLatticeBox {ι κ γ : Type*} [Fintype ι] [DecidableEq ι]
+private theorem card_image_le_biasLatticeBox {ι κ γ : Type*} [Fintype ι]
     [Fintype κ] [DecidableEq κ] [DecidableEq γ] (w : ι → κ → ℤ) (f : (κ → Bool) → γ)
     (hf : ∀ u v : κ → Bool,
       (∀ i, (∑ j : κ, w i j * (u j).toNat) = ∑ j : κ, w i j * (v j).toNat) → f u = f v) :
