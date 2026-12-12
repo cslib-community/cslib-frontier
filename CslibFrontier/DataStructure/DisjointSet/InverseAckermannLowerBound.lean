@@ -662,7 +662,8 @@ inductive IsValidForestExec {K V : ℕ} (pol : AdversaryPolicy K V) :
 
 /-- Refined operational trace tracking link count, query count, total `colorCrossings`, and
 ghost union-by-rank `grk` so every link merges two roots of equal ghost rank (`grk r₁ = grk r₂`),
-hence combining `2 ^ r` initial root tokens at ghost rank `r`. -/
+hence combining `2 ^ r` initial root tokens at ghost rank `r` when initialized at
+`grk₀ = fun _ => 0`. -/
 inductive IsValidRankedForestExec {K V : ℕ} (pol : AdversaryPolicy K V) :
     ColoredPointerForest K V → (Fin V → ℕ) → ColoredPointerForest K V → (Fin V → ℕ) →
     ℕ → ℕ → ℕ → Prop
@@ -2653,8 +2654,10 @@ theorem inverseAckermannTwo_hardParams_le {k q : ℕ} (hk : 1 ≤ k) :
 /-- **Tarjan–van Leeuwen Path-Halving and Path-Splitting `Ω(m · α(m, N))` Lower Bound**
 ([TarjanVanLeeuwen1984]): on the discrete forest of size `N = 2 ^ hardRank k (4 ^ (k - 1) * q)`
 (`k, q ≥ 1`), for **every** root-link tie-breaking rule `firstWins`, both exact path halving and
-exact path splitting give valid `AdversaryPolicy` instances and admit valid executions of `q * N`
-finds whose unpadded color-changing traversals satisfy `k * (q * N) ≤ crossSteps` and
+exact path splitting give valid `AdversaryPolicy` instances and admit valid ranked executions
+(`IsValidRankedForestExec` from initial ghost rank `fun _ => 0`, alongside `IsValidForestExec`)
+performing `N - 1` equal-ghost-rank root links and `q * N` finds whose unpadded color-changing
+traversals satisfy `k * (q * N) ≤ crossSteps` and
 `m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps`. -/
 theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1 ≤ k) (hq : 1 ≤ q) :
     let d := 4 ^ (k - 1) * q
@@ -2662,17 +2665,21 @@ theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1
     let m := (N - 1) + q * N
     let F₀ : ColoredPointerForest N N := ⟨id, id, fun _ => rfl⟩
     (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
+      ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N)
+          (grk₁ : Fin N → ℕ) (crossSteps : ℕ),
         polHalve.firstWins = firstWins ∧
         (∀ F v, (polHalve.rewire F v).parent = pathHalveChain F.parent (rootChain F N v)) ∧
         IsValidForestExec polHalve F₀ F₁ (N - 1) (q * N) crossSteps ∧
+        IsValidRankedForestExec polHalve F₀ (fun _ => 0) F₁ grk₁ (N - 1) (q * N) crossSteps ∧
         k * (q * N) ≤ crossSteps ∧
         m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) ∧
     (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
+      ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N)
+          (grk₁ : Fin N → ℕ) (crossSteps : ℕ),
         polSplit.firstWins = firstWins ∧
         (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
         IsValidForestExec polSplit F₀ F₁ (N - 1) (q * N) crossSteps ∧
+        IsValidRankedForestExec polSplit F₀ (fun _ => 0) F₁ grk₁ (N - 1) (q * N) crossSteps ∧
         k * (q * N) ≤ crossSteps ∧
         m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) := by
   intro d N m F₀
@@ -2697,18 +2704,20 @@ theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1
       ⟨firstWins,
        fun F v => ⟨pathHalveChain F.parent (rootChain F N v), F.col, pathHalveChain_acyclic F v⟩,
        fun F v => ⟨rfl, pathHalveChain_valid_aux F v⟩⟩
-    obtain ⟨F₁h, _, csh, hexh, _, hleh⟩ := exists_validForestExec_hardSchedule hk d polHalve F₀ id
-      (fun _ => rfl) (fun _ => rfl)
-    rw [hM] at hexh hleh
-    exact ⟨polHalve, F₁h, csh, rfl, fun _ _ => rfl, hexh, hleh, hbound csh hleh⟩
+    obtain ⟨F₁h, grk₁h, csh, hexh, hrankh, hleh⟩ :=
+      exists_validForestExec_hardSchedule hk d polHalve F₀ id (fun _ => rfl) (fun _ => rfl)
+    rw [hM] at hexh hrankh hleh
+    exact ⟨polHalve, F₁h, grk₁h, csh, rfl, fun _ _ => rfl, hexh, hrankh, hleh,
+      hbound csh hleh⟩
   · let polSplit : AdversaryPolicy N N :=
       ⟨firstWins,
        fun F v => ⟨pathSplitParent F v, F.col, pathSplitParent_acyclic F v⟩,
        fun F v => ⟨rfl, pathSplitParent_valid_aux F v⟩⟩
-    obtain ⟨F₁s, _, css, hexs, _, hles⟩ := exists_validForestExec_hardSchedule hk d polSplit F₀ id
-      (fun _ => rfl) (fun _ => rfl)
-    rw [hM] at hexs hles
-    exact ⟨polSplit, F₁s, css, rfl, fun _ _ => rfl, hexs, hles, hbound css hles⟩
+    obtain ⟨F₁s, grk₁s, css, hexs, hranks, hles⟩ :=
+      exists_validForestExec_hardSchedule hk d polSplit F₀ id (fun _ => rfl) (fun _ => rfl)
+    rw [hM] at hexs hranks hles
+    exact ⟨polSplit, F₁s, grk₁s, css, rfl, fun _ _ => rfl, hexs, hranks, hles,
+      hbound css hles⟩
 
 private theorem two_mul_add_two_le_pow : ∀ s : ℕ, 6 ≤ s → 2 * s + 2 ≤ 2 ^ (s - 2)
   | 6, _ => by decide
