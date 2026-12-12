@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.State
 public import Mathlib.Topology.Instances.NNReal.Lemmas
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Catalyst
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Character
+import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.RingTheory.Congruence.Defs
@@ -122,17 +123,6 @@ theorem exists_sq_gap_of_not_extends {S : Type*} (hbound : ∀ a : T, ∃ n : �
     sq_pos_of_ne_zero (sub_ne_zero.mpr fun heq => hne (NNReal.eq heq))⟩
 
 end Points
-
-/-- If `x ^ r ≤ C * y ^ r` for every `r`, then `x ≤ y`. -/
-theorem le_of_forall_pow_le_mul_pow {x y : ℝ≥0} {C : ℕ} (h : ∀ r : ℕ, x ^ r ≤ C * y ^ r) :
-    x ≤ y := by
-  rcases eq_or_ne y 0 with rfl | hy
-  · simpa using h 1
-  by_contra! hxy
-  have hy' : 0 < y := pos_iff_ne_zero.mpr hy
-  obtain ⟨r, hr⟩ := pow_unbounded_of_one_lt (C : ℝ≥0) ((one_lt_div hy').mpr hxy)
-  rw [div_pow, lt_div_iff₀ (pow_pos hy' _)] at hr
-  exact hr.not_ge (h r)
 
 section Comparison
 
