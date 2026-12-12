@@ -146,7 +146,7 @@ theorem RunsTo.calls {k : RawProc encP encQ encB encB} {frame : k.Z → φ} {chi
       ((k.view (x, c)).map (fun q => (frame q.1, child q.2)) id, s))
     (hlen₀ : (encF c₀.1).length ≤ W) (hlen : ∀ z q, k.Saves x z q → (encF (frame z)).length ≤ W)
     (hS : ∀ s, Inv s → (encS s).length ≤ W)
-    (AnswerOk : β → Prop := fun _ => True)
+    (AnswerOk : β → Prop)
     (hchild : ∀ z q s, k.Saves x z q → Inv s → Inv (oracle q s).2 ∧
       ∃ n₁, (encF (frame z)).length + 1 + n₁ ≤ n ∧
         Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁ (oracle q s) AnswerOk)
