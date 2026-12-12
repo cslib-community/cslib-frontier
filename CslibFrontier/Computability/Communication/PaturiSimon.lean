@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Communication.SignRank
 public import CslibFrontier.Computability.Communication.UnboundedError
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Communication.Protocol.Depth
@@ -130,6 +129,13 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
     simp only [h, ← sum_mul_sum]
     exact (Matrix.rank_vecMulVec_le (fun x => ∑ s, u x s) fun y => ∑ t, v y t).trans
       Nat.one_le_two_pow
+  have rank_split {d₀ d₁ : ℕ} (M A B : Matrix X Y ℝ) (hd : max d₀ d₁ ≠ 0)
+      (hadd : M = A + B) (h₀ : A.rank ≤ 2 ^ (d₀ - 1)) (h₁ : B.rank ≤ 2 ^ (d₁ - 1)) :
+      M.rank ≤ 2 ^ (max d₀ d₁ + 1 - 1) :=
+    hadd ▸ (Cslib.ForMathlib.Matrix.rank_add_le A B).trans
+      ((Nat.add_le_two_pow_max_succ h₀ h₁).trans_eq (by
+        congr 1
+        omega))
   induction p generalizing wA wB with
   | output z => exact rank_le _ wA (fun y t => wB y t * g z) fun _ _ _ _ => rfl
   | alice send p₀ p₁ ih₀ ih₁ =>
@@ -137,38 +143,27 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
     · obtain ⟨z₀, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₀.depth = 0)
       obtain ⟨z₁, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₁.depth = 0)
       exact rank_le _ (fun x s => wA x s * g (cond (send (α x s)) z₁ z₀)) wB fun _ _ _ _ => by
-        simp only [run_alice, run_output]; ring
-    · let wA₀ : X → S → ℝ := fun x s => if send (α x s) then 0 else wA x s
-      let wA₁ : X → S → ℝ := fun x s => if send (α x s) then wA x s else 0
-      have hsplit : (Matrix.of fun x y =>
-            ∑ s, ∑ t, wA x s * (wB y t * g (run (.alice send p₀ p₁) (α x s) (β y t)))) =
-          (Matrix.of fun x y => ∑ s, ∑ t, wA₀ x s * (wB y t * g (p₀.run (α x s) (β y t)))) +
-            Matrix.of fun x y => ∑ s, ∑ t, wA₁ x s * (wB y t * g (p₁.run (α x s) (β y t))) := by
-        ext x y
-        simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib]
-        refine sum_congr rfl fun s _ => sum_congr rfl fun t _ => ?_
-        cases h : send (α x s) <;> simp [wA₀, wA₁, h]
-      rw [hsplit, depth_alice]
-      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
-        ((Nat.add_le_two_pow_max_succ (ih₀ wA₀ wB) (ih₁ wA₁ wB)).trans_eq (by congr 1; omega))
+        simp only [run_alice, run_output]
+        ring
+    · rw [depth_alice]
+      refine rank_split _ _ _ hd ?_ (ih₀ (fun x s => if send (α x s) then 0 else wA x s) wB)
+        (ih₁ (fun x s => if send (α x s) then wA x s else 0) wB)
+      ext x y
+      simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib]
+      exact sum_congr rfl fun s _ => sum_congr rfl fun t _ => by
+        cases h : send (α x s) <;> simp [h]
   | bob send p₀ p₁ ih₀ ih₁ =>
     by_cases hd : max p₀.depth p₁.depth = 0
     · obtain ⟨z₀, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₀.depth = 0)
       obtain ⟨z₁, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₁.depth = 0)
       exact rank_le _ wA (fun y t => wB y t * g (cond (send (β y t)) z₁ z₀)) fun _ _ _ _ => rfl
-    · let wB₀ : Y → T → ℝ := fun y t => if send (β y t) then 0 else wB y t
-      let wB₁ : Y → T → ℝ := fun y t => if send (β y t) then wB y t else 0
-      have hsplit : (Matrix.of fun x y =>
-            ∑ s, ∑ t, wA x s * (wB y t * g (run (.bob send p₀ p₁) (α x s) (β y t)))) =
-          (Matrix.of fun x y => ∑ s, ∑ t, wA x s * (wB₀ y t * g (p₀.run (α x s) (β y t)))) +
-            Matrix.of fun x y => ∑ s, ∑ t, wA x s * (wB₁ y t * g (p₁.run (α x s) (β y t))) := by
-        ext x y
-        simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib]
-        refine sum_congr rfl fun s _ => sum_congr rfl fun t _ => ?_
-        cases h : send (β y t) <;> simp [wB₀, wB₁, h]
-      rw [hsplit, depth_bob]
-      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
-        ((Nat.add_le_two_pow_max_succ (ih₀ wA wB₀) (ih₁ wA wB₁)).trans_eq (by congr 1; omega))
+    · rw [depth_bob]
+      refine rank_split _ _ _ hd ?_ (ih₀ wA (fun y t => if send (β y t) then 0 else wB y t))
+        (ih₁ wA (fun y t => if send (β y t) then wB y t else 0))
+      ext x y
+      simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib]
+      exact sum_congr rfl fun s _ => sum_congr rfl fun t _ => by
+        cases h : send (β y t) <;> simp [h]
 
 /-- For a leaf-output protocol `p`, finite sets `S` and `T` of random choices, maps `α` and `β`
 into Alice's and Bob's inputs and a relabelling `g` of the outputs, the matrix with entry
@@ -296,17 +291,20 @@ theorem errorProb_lt_half_iff (P : PrivateCoin a b X Y Bool) (f : X → Y → Bo
   rw [mul_pos_iff_of_pos_left this]
   constructor <;> intro h <;> linarith
 
+private theorem signRepresents_vote {f : X → Y → Bool} (P : PrivateCoin a b X Y Bool)
+    (hP : P.SolvesUnbounded (fun x y z => f x y = z) Set.univ Set.univ) :
+    SignRepresents (Matrix.of fun x y => ∑ s, ∑ t, BitString.signVal (P.run (x, s) (y, t))) f :=
+  fun x y => (errorProb_lt_half_iff P f x y).mp (hP x trivial y trivial)
+
 /-- **Paturi–Simon, lower bound (leaf form).** A private-coin protocol computing `f` with
 unbounded error has at least `signRank f` leaves: the signed votes form a matrix that
 sign-represents `f` and has rank at most the number of leaves (`Protocol.rank_sum_comp_run_le`). -/
 theorem signRank_le_leafCount [Finite Y] {f : X → Y → Bool} (P : PrivateCoin a b X Y Bool)
     (hP : P.SolvesUnbounded (fun x y z => f x y = z) Set.univ Set.univ) :
-    signRank f ≤ P.leafCount := by
-  refine (signRank_le_rank (A := Matrix.of fun x y => ∑ s, ∑ t,
-    BitString.signVal (P.run (x, s) (y, t))) fun x y => ?_).trans
+    signRank f ≤ P.leafCount :=
+  (signRank_le_rank (signRepresents_vote P hP)).trans
     (Protocol.rank_sum_comp_run_le (X := X) (Y := Y) (p := P) (fun x s => (x, s))
       (fun y t => (y, t)) BitString.signVal)
-  exact (errorProb_lt_half_iff P f x y).mp (hP x trivial y trivial)
 
 /-- A private-coin protocol computing `f` with unbounded error sends at least
 `⌈log₂ (signRank f)⌉` bits. -/
@@ -330,9 +328,7 @@ theorem clog_signRank_add_one_le_depth [Finite Y] {f : X → Y → Bool}
     (hP : P.SolvesUnbounded (fun x y z => f x y = z) Set.univ Set.univ) (hf : 2 ≤ signRank f) :
     Nat.clog 2 (signRank f) + 1 ≤ P.depth := by
   have hle : signRank f ≤ 2 ^ (P.depth - 1) :=
-    (signRank_le_rank (A := Matrix.of fun x y => ∑ s, ∑ t,
-      BitString.signVal (P.run (x, s) (y, t))) fun x y =>
-        (errorProb_lt_half_iff P f x y).mp (hP x trivial y trivial)).trans
+    (signRank_le_rank (signRepresents_vote P hP)).trans
       (Protocol.rank_sum_comp_run_le_two_pow_sub_one P (fun x s => (x, s))
         (fun y t => (y, t)) BitString.signVal)
   have hd : 1 ≤ P.depth := by
@@ -476,8 +472,7 @@ private theorem not_alice_solvesUnbounded_equality_fin_three {a b : ℕ}
   intro hP
   let V : Fin 3 → Fin 3 → ℝ := fun x y =>
     ∑ s, ∑ t, BitString.signVal ((Protocol.alice send p₀ p₁).run (x, s) (y, t))
-  have hsign : SignRepresents (Matrix.of V) equality := fun x y =>
-    (errorProb_lt_half_iff _ equality x y).mp (hP x trivial y trivial)
+  have hsign : SignRepresents (Matrix.of V) equality := signRepresents_vote _ hP
   have hdiag (x : Fin 3) : V x x < 0 := hsign.neg_of_true (by simp [equality])
   have hoff {x y : Fin 3} (hxy : x ≠ y) : 0 < V x y := hsign.pos_of_false (by simp [equality, hxy])
   have sum_depth_le_one (q : PrivateCoin a b (Fin 3) (Fin 3) Bool) (hq : q.depth ≤ 1) :
