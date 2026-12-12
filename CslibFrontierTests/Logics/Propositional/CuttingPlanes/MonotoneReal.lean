@@ -440,7 +440,7 @@ example :
     omega)
   have hpos : ∀ A ∈ ({E} : Set (Ineq (Fin 2 ⊕ ℕ))), ∀ i : Fin 2, 0 ≤ A.coeff (.inl i) := by
     rintro _ rfl i
-    fin_cases i <;> simp [E, Finsupp.single_apply]
+    fin_cases i <;> simp [E]
   obtain ⟨D, hD, hA, hB⟩ :=
     IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg hsem hpos
   refine ⟨D, by simpa using hD, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩

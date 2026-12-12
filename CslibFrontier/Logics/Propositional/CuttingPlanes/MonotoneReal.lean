@@ -277,7 +277,7 @@ public theorem MonRealPrefix.evalWire_snoc_last {n : ℕ} {V : Type*} [Preorder 
       (P.evalWire_snoc_lt _ x j.val j.isLt)
 
 /-- Truncate the prefix immediately after the selected output. -/
-@[expose] public def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
+public def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
     (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) :
     MonRealDAG n V where
   size := out + 1
@@ -343,7 +343,7 @@ public theorem MonRealPrefix.binCount_snoc {n : ℕ} {V : Type*} [Preorder V]
 public theorem MonRealPrefix.binCount_toDAG_snoc {n : ℕ} {V : Type*} [Preorder V]
     (P : MonRealPrefix n V) (g : MonRealGate n V P.size) :
     ((P.snoc g).toDAG P.size (Nat.lt_succ_self P.size)).binCount =
-      MonRealPrefix.binCount (P.snoc g) :=
+      MonRealPrefix.binCount (P.snoc g) := by
   rfl
 
 /-- Every `MonRealDAG` computes a monotone function with respect to the coordinatewise order on
