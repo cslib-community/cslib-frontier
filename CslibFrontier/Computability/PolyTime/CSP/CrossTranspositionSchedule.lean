@@ -131,24 +131,12 @@ private theorem recover_step (I : State Rel) (j : ℕ) (τ : ℕ → Bool)
         (I.ports.map (fun z => τ (2^e*z))).swap j (j+1) := by
   dsimp only
   by_cases h : j+1<I.ports.length
-  · have hj : j<I.ports.length := by omega
-    let L := I.ports.take j
-    let x := I.ports[j]
-    let y := I.ports[j+1]
-    let R := I.ports.drop (j+2)
-    have hp := List.take_append_drop j I.ports
-    rw [List.drop_eq_getElem_cons hj, List.drop_eq_getElem_cons h] at hp
-    have hL : L.length = j := List.length_take_of_le hj.le
-    have hports : I.ports = L ++ [x,y] ++ R := by
-      simpa only [L, x, y, R, List.append_assoc, List.cons_append, List.nil_append] using hp.symm
-    have hI : (⟨I.body, L ++ [x,y] ++ R, I.rotation⟩ : State Rel) = I := by
-      cases I
-      exact congrArg (fun ps => State.mk _ ps _) hports.symm
+  · obtain ⟨L, x, y, R, hL, hports, hI⟩ := I.exists_split_ports h
     obtain ⟨heval, hmap⟩ : I.body.eval sem (fun z => τ (2*z)) = true ∧
         (transposeAdjacent g w I j).ports.map τ =
           L.map (fun z => τ (2*z)) ++ [τ (2*y),τ (2*x)] ++ R.map (fun z => τ (2*z)) := by
-      simpa only [hI, hL] using recover_transposeAdjacent g w I.body L x y R I.rotation τ
-        (by simpa only [hI, hL] using ht)
+      simpa only [← hI, hL] using recover_transposeAdjacent g w I.body L x y R I.rotation τ
+        (by simpa only [← hI, hL] using ht)
     simp only [h, ↓reduceIte, pow_one]
     refine ⟨heval, hmap.trans ?_⟩
     rw [hports, List.map_append, List.map_append, List.map_cons, List.map_cons,
@@ -197,20 +185,9 @@ private theorem forward_step (I : State Rel) (j : ℕ) (σ : ℕ → Bool)
       (∀ z, τ (2^e*z) = σ z) := by
   dsimp only
   by_cases h : j+1<I.ports.length
-  · have hj : j<I.ports.length := by omega
-    have hp := List.take_append_drop j I.ports
-    rw [List.drop_eq_getElem_cons hj, List.drop_eq_getElem_cons h] at hp
-    let L := I.ports.take j
-    let R := I.ports.drop (j+2)
-    have hL : L.length=j := List.length_take_of_le hj.le
-    obtain ⟨τ, ht, ha, _⟩ := (eval_transposeAdjacent_iff g w I.body L I.ports[j] I.ports[j+1]
-      R I.rotation σ).mp hs
-    refine ⟨τ, ?_, by simpa only [ite_eq_left h, pow_one] using ha⟩
-    have hI : I = (⟨I.body, L ++ [I.ports[j],I.ports[j+1]] ++ R, I.rotation⟩ : State Rel) := by
-      cases I
-      simpa only [L, R, List.append_assoc, List.cons_append, List.nil_append] using
-        congrArg (fun ps => State.mk _ ps _) hp.symm
-    simpa only [← hI, hL] using ht
+  · obtain ⟨L, x, y, R, hL, _, hI⟩ := I.exists_split_ports h
+    obtain ⟨τ, ht, ha, _⟩ := (eval_transposeAdjacent_iff g w I.body L x y R I.rotation σ).mp hs
+    exact ⟨τ, by simpa only [← hI, hL] using ht, by simpa only [ite_eq_left h, pow_one] using ha⟩
   · exact ⟨σ, by rwa [transposeAdjacent_invalid g w I j (by omega)],
       by simp only [h, ↓reduceIte, pow_zero, one_mul, implies_true]⟩
 
@@ -262,22 +239,13 @@ theorem name_width_transposeSchedule_le (I : State Rel) (js : List ℕ) (W : ℕ
     let J := transposeSchedule g w I js
     have hp := (components_transposeSchedule g w I js).2.2.1
     by_cases h : j+1<I.ports.length
-    · have hj : j<J.ports.length := by rw [hp]; omega
-      have hj1 : j+1<J.ports.length := by rw [hp]; exact h
-      have hs := List.take_append_drop j J.ports
-      rw [List.drop_eq_getElem_cons hj, List.drop_eq_getElem_cons hj1] at hs
-      have hlen : (J.ports.take j).length=j := List.length_take_of_le hj.le
-      have hb := name_width_transposeAdjacent_le g w J.body (J.ports.take j)
-        J.ports[j] J.ports[j+1] (J.ports.drop (j+2)) J.rotation _
-        (by simpa only [List.append_assoc, List.cons_append, List.nil_append, hs] using ih)
+    · obtain ⟨L, x, y, R, hL, hports, hJ⟩ := J.exists_split_ports (hp.symm ▸ h)
+      have hb := name_width_transposeAdjacent_le g w J.body L x y R J.rotation _
+        (by simpa only [← hports] using ih)
+      rw [← hJ, hL] at hb
       intro z hz
-      have hps : J.ports = J.ports.take j ++ [J.ports[j], J.ports[j+1]] ++
-          J.ports.drop (j+2) := by
-        simpa only [List.append_assoc, List.cons_append, List.nil_append] using hs.symm
-      rw [← congrArg (fun ps => State.mk J.body ps J.rotation) hps, hlen] at hb
-      have hz' := hb z (by rwa [transposeSchedule_snoc] at hz)
       rw [countP_snoc, ite_eq_left h]
-      exact hz'.trans (by omega)
+      exact (hb z (by rwa [transposeSchedule_snoc] at hz)).trans (by omega)
     · intro z hz
       rw [transposeSchedule_snoc, transposeAdjacent_invalid g w J j (by rw [hp]; omega)] at hz
       rw [countP_snoc, ite_eq_right h, add_zero]
@@ -340,61 +308,46 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (I : State Rel) (js s :
   let S := (encState encRel I).length
   let C := templateBudget g encRel
   let U := S + I.body.occurrences.length + js.length + 1
-  let L := 8*(C+1)*U
-  let k := s.countP (fun j => decide (j+1<I.ports.length))
+  let K := (C + 1) * U
+  let L := 8 * (C + 1) * U
+  let k := s.countP (fun j => decide (j + 1 < I.ports.length))
   let J := transposeSchedule g w I s
   have hb := State.component_size_le_encoding encRel I
   have hk : k ≤ js.length := (List.countP_le_length).trans hs.length_le
-  dsimp only [k] at hk
   have hc := components_transposeSchedule g w I s
   have hC : 8 ≤ C ∧ g.body.length ≤ C ∧ g.body.occurrences.length ≤ C ∧
-      (2*g.numAux+7).size ≤ C ∧
+      (2 * g.numAux + 7).size ≤ C ∧
       ((g.body.map Constraint.rel).map (fun r => (encRel r).length)).sum ≤ C := by
     dsimp only [C, templateBudget]; omega
-  let K := (C+1)*U
+  have hKU : U ≤ K ∧ C ≤ K ∧ 9 ≤ K ∧ L = 8 * K := by
+    dsimp only [K, L, U]
+    exact ⟨by simpa only [Nat.one_mul] using Nat.mul_le_mul_right _ (by omega : 1 ≤ C + 1),
+      by simpa only [Nat.mul_one] using Nat.mul_le_mul (by omega : C ≤ C + 1) (by omega : 1 ≤ _),
+      by simpa only [Nat.mul_one] using Nat.mul_le_mul (by omega : 9 ≤ C + 1) (by omega : 1 ≤ _),
+      by ring⟩
   have hSU : S ≤ U := by dsimp only [U]; omega
-  have hMU : I.body.occurrences.length ≤ U := by dsimp only [U]; omega
-  have hTU : js.length ≤ U := by dsimp only [U]; omega
-  have hkU : k ≤ U := hk.trans hTU
-  have hUK : U ≤ K := by
-    calc U = 1*U := by omega
-         _ ≤ K := Nat.mul_le_mul_right U (by omega)
-  have hCK : C ≤ K := by
-    calc C = C*1 := by omega
-         _ ≤ K := Nat.mul_le_mul (by omega) (by dsimp only [U]; omega)
-  have hK : 9 ≤ K := by
-    calc 9 = 9*1 := by omega
-         _ ≤ K := Nat.mul_le_mul (by omega) (by dsimp only [U]; omega)
-  have hq : J.body.length ≤ K := by
-    rw [hc.1]
-    calc _ ≤ U + U*C := Nat.add_le_add (hb.1.trans hSU)
-           (Nat.mul_le_mul hkU hC.2.1)
-         _ = K := by dsimp only [K]; ring
-  have hm : J.body.occurrences.length ≤ K := by
-    rw [hc.2.1]
-    calc _ ≤ U + U*C := Nat.add_le_add hMU (Nat.mul_le_mul hkU hC.2.2.1)
-         _ = K := by dsimp only [K]; ring
-  have hp : J.ports.length ≤ U := by rw [hc.2.2.1]; exact hb.2.1.trans hSU
-  have hr : symbolMass encRel J.body ≤ K := by
-    rw [prefix_symbol_mass]
-    calc _ ≤ U + U*C := Nat.add_le_add (hb.2.2.2.1.trans hSU)
-           (Nat.mul_le_mul hkU hC.2.2.2.2)
-         _ = K := by dsimp only [K]; ring
-  have hL : L = 8*K := by dsimp only [L, K]; ring
-  have hpad : K ≤ L := by rw [hL]; omega
+  have hkU : k ≤ U := hk.trans (by dsimp only [U]; omega)
+  have hadd {a b : ℕ} (ha : a ≤ U) (hb : b ≤ C) : a + k * b ≤ K :=
+    (Nat.add_le_add ha (Nat.mul_le_mul hkU hb)).trans_eq (by dsimp only [K]; ring)
+  have hq : J.body.length ≤ K := hc.1 ▸ hadd (hb.1.trans hSU) hC.2.1
+  have hm : J.body.occurrences.length ≤ K := hc.2.1 ▸ hadd (by dsimp only [U]; omega) hC.2.2.1
+  have hp : J.ports.length ≤ K := hc.2.2.1 ▸ (hb.2.1.trans hSU).trans hKU.1
+  have hr : symbolMass encRel J.body ≤ K :=
+    (prefix_symbol_mass g w encRel I s) ▸ hadd (hb.2.2.2.1.trans hSU) hC.2.2.2.2
   have hw : ∀ z ∈ J.body.vars ++ J.ports, z.size ≤ L := fun z hz => by
-    have hx : z.size ≤ max S (2*g.numAux+7).size + k :=
+    have hx : z.size ≤ max S (2 * g.numAux + 7).size + k :=
       name_width_transposeSchedule_le g w I s S hb.2.2.2.2 z hz
-    have hmax : max S (2*g.numAux+7).size ≤ K :=
-      max_le (hSU.trans hUK) (hC.2.2.2.1.trans hCK)
-    rw [hL]; omega
+    have hmax : max S (2 * g.numAux + 7).size ≤ K :=
+      max_le (hSU.trans hKU.1) (hC.2.2.2.1.trans hKU.2.1)
+    have hkK : k ≤ K := hkU.trans hKU.1
+    omega
   have hstore := prefix_storage g w I s
-  have hD : J.rotation.successor.length ≤ L ∧
-      ∀ v ∈ J.rotation.successor, v.size ≤ L := by
-    by_cases hzero : k=0
+  have hD : J.rotation.successor.length ≤ L ∧ ∀ v ∈ J.rotation.successor, v.size ≤ L := by
+    by_cases hzero : k = 0
     · dsimp only [J]
       rw [hstore.1 hzero]
-      refine ⟨hb.2.2.1.trans (hSU.trans (hUK.trans hpad)), fun v hv => ?_⟩
+      have hSL : S ≤ L := (hSU.trans hKU.1).trans (by omega)
+      refine ⟨hb.2.2.1.trans hSL, fun v hv => ?_⟩
       have hx := SizedListEncoding.length_elem_le (encA := encNat)
         (encL := encList encNat) I.rotation.successor v hv
       rw [encNat_apply, Nat.size_eq_bits_len] at hx
@@ -402,29 +355,24 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (I : State Rel) (js s :
         dsimp only [S]
         enc_len [encState_apply, encStateFields, Graph.encRotationCertificate_apply,
           Graph.encRotationCertificateFields]
-      exact hx.trans (htab.trans (hSU.trans (hUK.trans hpad)))
-    · obtain ⟨ht1, ht2⟩ := hstore.2 (by omega : 0<k)
+      exact hx.trans (htab.trans hSL)
+    · obtain ⟨ht1, ht2⟩ := hstore.2 (by omega : 0 < k)
       dsimp only [J] at hm ht1 ht2 ⊢
-      have hi : I.ports.length ≤ K := hb.2.1.trans (hSU.trans hUK)
-      refine ⟨by rw [ht1, hL]; omega, fun v hv => ?_⟩
+      have hi : I.ports.length ≤ K := (hb.2.1.trans hSU).trans hKU.1
+      refine ⟨by omega, fun v hv => ?_⟩
       have hx := (ht2 v hv).trans (Nat.size_le_self _)
-      rw [hL]; omega
-  exact State.encoding_length_le encRel J L (hq.trans hpad) (hm.trans hpad)
-    (hp.trans (hUK.trans hpad)) hD.1 (hr.trans hpad) hw hD.2
+      omega
+  exact State.encoding_length_le encRel J L (hq.trans (by omega)) (hm.trans (by omega))
+    (hp.trans (by omega)) hD.1 (hr.trans (by omega)) hw hD.2
 
 
 private theorem budget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p : State Rel × List ℕ =>
       (encProd (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
-  have hm : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
-      (encProd (encState encRel) (encList encNat)) encUnary := by
-    simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp
-        (encState_body_polyTime encRel (.fst _ _))
+  have _ : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
+      (encProd (encState encRel) (encList encNat)) encUnary := by polytime
   unfold scheduleBudget
-  dsimp only
-  growth_poly [ComputableInPolyTime.fst (encState encRel) (encList encNat),
-    (ComputableInPolyTime.length_list encNat).comp (ComputableInPolyTime.snd (encState encRel) _)]
+  growth_poly
 
 
 /-- Execute every raw binary request in plain polynomial time. The actual framed schedule

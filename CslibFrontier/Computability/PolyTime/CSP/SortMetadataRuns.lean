@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Computability.PolyTime.CSP.MetadataRuns
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.SortedCount
-import Mathlib.Data.List.Pairwise
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -143,9 +142,8 @@ theorem body_accepted_sortAndCloseMetadataRuns (I : State Rel) (keys : List ℕ)
     (accepted_sortBoundaryMetadata g w I keys hI)
 
 private theorem index_keys (keys : List ℕ) :
-    let ids := (compute keys).requests.foldl (fun ps j => ps.swap j (j + 1)) (List.range
-      keys.length)
-    ids.map (fun i => keys.getD i 0) = (compute keys).sortedKeys := by
+    (replayIndexSwaps (compute keys).requests keys.length).map (fun i => keys.getD i 0) =
+      (compute keys).sortedKeys := by
   have hp := (indices_payload keys).2.1 (fun i => keys.getD i 0)
   rw [List.map_getD_range] at hp
   have hr := replay_compute id keys
@@ -175,13 +173,13 @@ private theorem equal_key_values (xs : List (ℕ × Bool))
       ((List.mem_cons.mp hym).elim id fun hm => (hvalues.rel_cons hm).symm).symm
 
 private theorem paired_word (I : State Rel) (keys : List ℕ) (σ ν : ℕ → Bool)
-    (hword : (sortBoundaryMetadata g w I keys).ports.map ν = ((compute keys).requests.foldl (fun
-      ps j => ps.swap j (j + 1)) (List.range keys.length)).map
+    (hword : (sortBoundaryMetadata g w I keys).ports.map ν =
+      (replayIndexSwaps (compute keys).requests keys.length).map
         (fun i => (I.ports.map σ).getD i false)) :
-    (compute keys).sortedKeys.zip ((sortBoundaryMetadata g w I keys).ports.map ν) = ((compute
-      keys).requests.foldl (fun ps j => ps.swap j (j + 1)) (List.range keys.length)).map
-        (fun i => (keys.getD i 0,(I.ports.map σ).getD i false)) := by
-  rw [← index_keys keys,hword,List.zip_map']
+    (compute keys).sortedKeys.zip ((sortBoundaryMetadata g w I keys).ports.map ν) =
+      (replayIndexSwaps (compute keys).requests keys.length).map
+        (fun i => (keys.getD i 0, (I.ports.map σ).getD i false)) := by
+  rw [← index_keys keys, hword, List.zip_map']
 
 /-- Pull a satisfying final assignment back along the tagging and run relabeling. The
 recovered values agree at all original positions with equal metadata and give the sorted
@@ -194,12 +192,13 @@ theorem recover_sortAndCloseMetadataRuns (I : State Rel) (keys : List ℕ)
     let sorted := R.sortedKeys
     let relabel := closeMetadataRunsRelabel J sorted
     let ρ := fun z => τ (relabel (2 ^ R.requests.length * z))
-    let ids := R.requests.foldl (fun ps j => ps.swap j (j + 1)) (List.range keys.length)
-    I.body.eval sem ρ = true ∧ J.ports.map (τ ∘ relabel) = ids.map (fun i => (I.ports.map ρ).getD i
-      false) ∧
+    I.body.eval sem ρ = true ∧
+      J.ports.map (τ ∘ relabel) =
+        (replayIndexSwaps R.requests keys.length).map (fun i => (I.ports.map ρ).getD i false) ∧
       ∀ i j, i < keys.length → j < keys.length → keys.getD i 0 = keys.getD j 0 →
         (I.ports.map ρ).getD i false = (I.ports.map ρ).getD j false := by
-  intro R J sorted relabel ρ ids
+  intro R J sorted relabel ρ
+  let ids := replayIndexSwaps R.requests keys.length
   have ha := sortedKeys_length_sortBoundaryMetadata g w I keys hl
   have hlow := recover_closeMetadataRuns sem J sorted ha τ
     (by rwa [← intermediate g w I keys hl])
@@ -231,7 +230,7 @@ theorem forward_sortAndCloseMetadataRuns (I : State Rel) (keys : List ℕ)
     ∃ τ : ℕ → Bool, (sortAndCloseMetadataRuns g w I keys).body.eval sem τ = true ∧
       ∀ z, τ (2^(compute keys).requests.length*z) = σ z := by
   obtain ⟨ν,hν,hagree,hword⟩ := (eval_sortBoundaryMetadata_iff g w I keys hl σ).mp hs
-  let ids := (compute keys).requests.foldl (fun ps j => ps.swap j (j + 1)) (List.range keys.length)
+  let ids := replayIndexSwaps (compute keys).requests keys.length
   let J := sortBoundaryMetadata g w I keys
   have hpairs := paired_word g w I keys σ ν hword
   have hperm : ids.Perm (List.range keys.length) := (indices_payload.{0} keys).1
