@@ -794,22 +794,19 @@ private lemma hasShallowTree_of_cover_subst {V : Type*} [DecidableEq V] {F : DNF
 fraction of random restrictions `ω : V → Fin (2 * M)` under which `F ↾ ρ` fails to have a decision
 tree of depth at most `sbiHeight M k b` is at most `(1 / 2 : ℝ) ^ b`. -/
 theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M) :
-    ∀ (k b : ℕ) (F : DNF V), (∀ t ∈ F, t.length ≤ k) →
+    ∀ (k b : ℕ) (F : DNF V), DNF.termWidth F ≤ k →
       restrictProb M (fun ω => ¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M k b)) ≤
         (1 / 2 : ℝ) ^ b
   | 0, b, F, hk => by
     classical
-    have htw : DNF.termWidth F ≤ 0 :=
-      DNF.termWidth_le_iff.mpr fun t ht => (List.toFinset_card_le t).trans (hk t ht)
     rw [sbiHeight, restrictProb_eq_zero_of_not fun ω =>
-      not_not.mpr (hasShallowTree_zero_of_termWidth_zero htw (decodeRestrict M ω))]
+      not_not.mpr (hasShallowTree_zero_of_termWidth_zero hk (decodeRestrict M ω))]
     positivity
   | k + 1, b, F, hk => by
     classical
     -- Normalize `F` to variable-nodup terms `F'` and dispose of the tautological `[] ∈ F'` case.
     let F' := normalizeDNF F
-    obtain ⟨hF'spec, hF'eval⟩ := normalizeDNF_spec
-      (DNF.termWidth_le_iff.mpr fun t ht => (List.toFinset_card_le t).trans (hk t ht))
+    obtain ⟨hF'spec, hF'eval⟩ := normalizeDNF_spec hk
     rw [restrictProb_eq_of_iff fun ω =>
       not_congr (hasShallowTree_iff_of_eval_eq (fun σ => (hF'eval σ).symm)
         (decodeRestrict M ω) (sbiHeight M (k + 1) b))]
@@ -851,7 +848,8 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
           _ ≤ ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' :=
               Finset.sum_le_sum fun α _ =>
                 sbiSwitching_prob_le hM k b' (substFinset F' S α)
-                  (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α)
+                  (DNF.termWidth_le_iff.mpr fun t' ht' => (List.toFinset_card_le t').trans
+                    (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α t' ht'))
           _ ≤ (1 / 2 : ℝ) ^ b := by
               rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
                 Fintype.card_coe, nsmul_eq_mul]
