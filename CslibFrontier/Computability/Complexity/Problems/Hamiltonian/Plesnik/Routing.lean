@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Batteries.Data.List.Perm
+import CslibFrontier.Foundations.Data.List.IdxOf
+import CslibFrontier.Foundations.Data.List.Swap
 
 /-!
 # Parallel routing of literal occurrences
@@ -41,6 +43,12 @@ variable {A : Type*}
 @[expose] def route (word : List Nat) (xs : List A) : List A :=
   word.foldl (fun row k => row.swap k (k + 1)) xs
 
+/-- Renaming the lane labels commutes with executing a schedule. -/
+theorem map_route {α β : Type*} (f : α → β) (steps : List ℕ) (row : List α) :
+    (route steps row).map f = route steps (row.map f) :=
+  (show route steps (row.map f) = (route steps row).map f from
+    List.foldl_hom (List.map f) fun xs k => (List.map_swap f xs k (k + 1)).symm).symm
+
 /-- Executing adjacent swaps preserves the multiset of lanes. -/
 theorem route_perm (word : List Nat) (xs : List A) : (route word xs).Perm xs := by
   induction word generalizing xs with
@@ -62,6 +70,12 @@ private theorem route_keep (word : List Nat) (x : A) (xs : List A) :
 private def bubble : Nat → List Nat
   | 0 => []
   | k + 1 => (bubble k).map (· + 1) ++ [0]
+
+private theorem bubble_eq_range (n : ℕ) : bubble n = (List.range n).reverse := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [bubble, ih, List.range_succ_eq_map, List.reverse_cons, List.map_reverse]
 
 private theorem bubble_route (before : List A) (a : A) (after : List A) :
     route (bubble before.length) (before ++ a :: after) = a :: (before ++ after) := by
@@ -136,6 +150,30 @@ private def swaps [DecidableEq A] (r : Nat) (xs : List A) : List A → List Swap
   | [] => []
   | y :: ys =>
     (bubble (xs.idxOf y)).map (fun k => ⟨r, r + k⟩) ++ swaps (r + 1) (xs.erase y) ys
+
+/-- Enumerate the insertion swaps as pairs of an item's target rank and the lower
+lane of its swap. Before processing a target item, erase the earlier target items
+from the source list to calculate its relative position. -/
+@[expose] def rankedSwaps [DecidableEq A] (xs ys : List A) : List (ℕ × ℕ) :=
+  ys.zipIdx.flatMap fun (y, i) =>
+    let remaining := (ys.take i).foldl (fun rest z => rest.erase z) xs
+    (List.range (remaining.idxOf y)).reverse.map fun k => (i, i + k)
+
+private theorem swaps_eq_ranked [DecidableEq A] (r : ℕ) (xs ys : List A) :
+    swaps r xs ys = (rankedSwaps xs ys).map (fun s => ⟨r + s.1, r + s.2⟩) := by
+  induction ys generalizing r xs with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [swaps, rankedSwaps, List.zipIdx_cons, List.flatMap_cons, List.map_append,
+      List.map_map, List.take_zero, List.foldl_nil, Nat.zero_add, Nat.add_zero,
+      bubble_eq_range, Function.comp_def]
+    congr 1
+    rw [ih]
+    simp only [rankedSwaps, List.zipIdx_succ, List.flatMap_map, List.map_flatMap,
+      List.map_map, Function.comp_def, List.take_succ_cons, List.foldl_cons]
+    congr 1
+    funext p
+    simp only [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
 
 private theorem swap_lanes [DecidableEq A] (r : Nat) (xs ys : List A) :
     (swaps r xs ys).map Swap.lane = (reorder xs ys).map (r + ·) := by
@@ -218,6 +256,14 @@ private theorem route_swap (ks : List Nat) (i : Nat) (h : ∀ k ∈ ks, i + 1 < 
       (route ks (xs.swap k (k + 1))).swap i (i + 1)
     rw [← swap_disjoint i k (h k (by simp)), ih (fun j hj => h j (by simp [hj]))]
 
+private theorem swaps_map {A B : Type*} [DecidableEq A] [DecidableEq B]
+    (f : A → B) (hf : Function.Injective f) (r : ℕ) (xs ys : List A) :
+    swaps r (xs.map f) (ys.map f) = swaps r xs ys := by
+  induction ys generalizing xs r with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [List.map_cons, swaps, List.idxOf_map_of_injective hf, ← List.map_erase hf, ih]
+
 private def bucket (w t : Nat) (es : List Swap) : List Nat :=
   (es.filter fun a => a.time w == t).map Swap.lane
 
@@ -293,6 +339,22 @@ private theorem compatible [DecidableEq A] {xs ys : List A} (h : xs.Perm ys) :
 lower lane indices in increasing order, and successive indices are at least two apart. -/
 def layers [DecidableEq A] (xs ys : List A) : List (List Nat) :=
   (List.range (2 * xs.length + 1)).map fun t => bucket xs.length t (swaps 0 xs ys)
+
+/-- Bucket the ranked swaps by time and retain each swap's lower lane. -/
+theorem layers_eq_rankedSwaps [DecidableEq A] (xs ys : List A) :
+    layers xs ys = (List.range (2 * xs.length + 1)).map fun t =>
+      ((rankedSwaps xs ys).filter
+        (fun a => 2 * a.1 + (xs.length - a.2) == t)).map Prod.snd := by
+  simp only [layers, swaps_eq_ranked, Nat.zero_add]
+  apply List.map_congr_left
+  intro t _
+  simp [bucket, Swap.time, List.filter_map, List.map_map, Function.comp_def]
+
+/-- Injectively renaming the lane labels preserves the schedule. -/
+theorem layers_map {A B : Type*} [DecidableEq A] [DecidableEq B]
+    (f : A → B) (hf : Function.Injective f) (xs ys : List A) :
+    layers (xs.map f) (ys.map f) = layers xs ys := by
+  simp only [layers, List.length_map, swaps_map f hf]
 
 /-- Executing the layers from left to right realizes the specified permutation. -/
 theorem route_layers [DecidableEq A] {xs ys : List A} (h : xs.Perm ys) :

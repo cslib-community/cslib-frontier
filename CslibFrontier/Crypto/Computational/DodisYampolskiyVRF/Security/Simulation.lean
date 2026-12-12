@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Wor
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
-import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
+public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
+public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bool
@@ -35,7 +35,7 @@ its simulated oracle view and challenge match the uniformized VRF experiment up 
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfToQDBDHIDistinguisher`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfCoreBody`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfCoreUnifAtGuess`
-- `Cslib.Crypto.DodisYampolskiyVRF.qDbdhiCore`
+- `Cslib.Crypto.DodisYampolskiyVRF.Detail.qDbdhiCore`
 
 ## Main results
 
@@ -53,9 +53,11 @@ its simulated oracle view and challenge match the uniformized VRF experiment up 
 - **Oracle bisimulation:** `runState_dyVrfOracle_bisim` factors the comparison between the
   history-recording `dyVrfOracle` and the single-bit aborting `dyVrfSimOracle` through an
   intermediate flag-tracking oracle and `ProbOracleComp.IdenticalUntilBad`.
-- **Encapsulated simulator internals:** The bit-level simulator subroutines (`dyVrfSim*`) stay
-  `private` to this module; `Security.Reduction` interacts with `dyVrfToQDBDHIDistinguisher`
-  solely through `qDbdhiCore`, `eval_dyVrfToQDBDHIDistinguisher`, and `qDbdhiSlice_advantage_le`.
+- **Encapsulated simulator internals:** The bit-level simulator subroutines (`Detail.dyVrfSim*`)
+  and `Detail.qDbdhiCore` carry `@[expose]` inside `Detail` so `dyVrfToQDBDHIDistinguisher`
+  (with `dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds`) and `qDbdhiAtDesc` unfold
+  across `module` boundaries; `Security.Reduction` interacts with `dyVrfToQDBDHIDistinguisher`
+  through `Detail.qDbdhiCore`, `eval_dyVrfToQDBDHIDistinguisher`, and `qDbdhiSlice_advantage_le`.
 -/
 
 public section
@@ -69,7 +71,10 @@ open PairingGroupFamily
 
 /-! ### Explicit `q`-DBDHI distinguisher and strict-PPT certification -/
 
-private noncomputable def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
+namespace Detail
+
+/-- Simulated VRF evaluation oracle reply for query `xq` avoiding `xGuess`. -/
+@[expose] noncomputable def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) (xq : ℕ) : List Bool :=
   let q := P.G₀.order d
   let xqUnary := min B xq
@@ -78,7 +83,8 @@ private noncomputable def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ) (d : 
   let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
   encWordEvalOutput ⟨yWord, piWord⟩
 
-private noncomputable def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
+/-- Simulated VRF evaluation oracle enforcing `xq < B` and aborting on `xq = xGuess`. -/
+@[expose] noncomputable def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) :
     Unit × List Bool → StateT Bool ProbComp (List Bool)
   | (_, reqBits), aborted =>
@@ -91,7 +97,8 @@ private noncomputable def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d :
     else
       pure ([], aborted)
 
-private noncomputable def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
+/-- Degenerate simulation guard triggered when the planted base or `x.leftOne` encodes `0`. -/
+@[expose] noncomputable def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
     (xGuess : ℕ) : Bool :=
   let d := x.groupParameters
   let powersWords := x.powers₀.map (P.G₀.encode d)
@@ -99,7 +106,8 @@ private noncomputable def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ)
   P.G₀.evalPowers (P.G₀.elemLenBound d) d fCoeffs powersWords == P.G₀.encode d 0 ||
     P.G₁.encode d x.leftOne == P.G₁.encode d 0
 
-private noncomputable def dyVrfSimPublicKey (P : PairingGroupFamily) (B : ℕ → ℕ)
+/-- Simulated VRF public key embedded from the `q`-DBDHI challenge tuple `x`. -/
+@[expose] noncomputable def dyVrfSimPublicKey (P : PairingGroupFamily) (B : ℕ → ℕ)
     (x : QDBDHIInput P) (xGuess r : ℕ) : WordPublicKey :=
   let d := x.groupParameters
   let q := P.G₀.order d
@@ -112,7 +120,8 @@ private noncomputable def dyVrfSimPublicKey (P : PairingGroupFamily) (B : ℕ �
     P.G₁.smul (d, (q - xGuess % q) % q, g₁Word))
   ⟨baseWord, pkWord⟩
 
-private noncomputable def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : ℕ → ℕ)
+/-- Simulated VRF target output word constructed from `x.targetChallenge`. -/
+@[expose] noncomputable def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : ℕ → ℕ)
     (x : QDBDHIInput P) (xGuess r : ℕ) : List Bool :=
   let d := x.groupParameters
   let q := P.G₀.order d
@@ -125,7 +134,9 @@ private noncomputable def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : �
   P.GT.add (d, P.GT.smul (d, (r * fCoeffs.headD 0) % q, zWord),
     P.GT.smul (d, r, pairGWord))
 
-private noncomputable def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ → ℕ)
+/-- Post-`choose` simulator check verifying non-abort, `choice.xStar < B x.secParam`, and
+`choice.xStar = xGuess` before invoking `A.guess`. -/
+@[expose] noncomputable def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (x : QDBDHIInput P) (xGuess r : ℕ) (res : WordChoice × Bool) :
     ProbComp Bool :=
   let (choice, aborted) := res
@@ -134,7 +145,9 @@ private noncomputable def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ 
   else
     A.guess x.secParam (dyVrfSimChallengeWord P B x xGuess r) choice.stateWord
 
-private noncomputable def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ → ℕ)
+/-- Execute the simulated `VRFAdversary` experiment at fixed challenge guess `xGuess` and nonzero
+rerandomizer `r`. -/
+@[expose] noncomputable def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (x : QDBDHIInput P) (xGuess r : ℕ) : ProbComp Bool :=
   if dyVrfSimBad P B x xGuess then
     return false
@@ -145,14 +158,20 @@ private noncomputable def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ →
       (dyVrfSimOracle P (B x.secParam) d xGuess r powersWords)).run false
     dyVrfSimAfterChoose P B A x xGuess r res
 
-private noncomputable def dyVrfSimWithGuess (P : PairingGroupFamily) (B : ℕ → ℕ)
+/-- Sample a nonzero rerandomizer `r` (mapping `rRaw = 0 ↦ 1` in `ℕ`) and execute
+`dyVrfSimRunWithR`. -/
+@[expose] noncomputable def dyVrfSimWithGuess (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (x : QDBDHIInput P) (xGuess : ℕ) : ProbComp Bool := do
   let rRaw ← P.G₀.sampleExp x.secParam x.groupParameters
   let r := if rRaw = 0 then 1 else rRaw
   dyVrfSimRunWithR P B A x xGuess r
 
+end Detail
+
+open Detail
+
 /-- Uniform strict PPT `q`-DBDHI distinguisher constructed from an adaptive VRF adversary `A`. -/
-noncomputable def dyVrfToQDBDHIDistinguisher (P : PairingGroupFamily) (B : ℕ → ℕ)
+@[expose] noncomputable def dyVrfToQDBDHIDistinguisher (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) : P.QDBDHIDistinguisher :=
   fun n d powers₀ u₁ z => do
     if !(0 < B n && B n ≤ P.G₀.order d) then
@@ -163,6 +182,18 @@ noncomputable def dyVrfToQDBDHIDistinguisher (P : PairingGroupFamily) (B : ℕ �
         return false
       else
         dyVrfSimWithGuess P B A ⟨n, d, powers₀, u₁, z⟩ xGuess
+
+/-- When `¬ (0 < B n ∧ B n ≤ P.G₀.order d)`, `dyVrfToQDBDHIDistinguisher P B A` returns
+`pure false` on every challenge tuple. -/
+theorem dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds
+    (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary P)
+    (n : ℕ) (d : P.G₀.Desc) (powers₀ : List (P.G₀.Carrier d)) (u₁ : P.G₁.Carrier d)
+    (z : P.GT.Carrier d) (hbad : ¬ (0 < B n ∧ B n ≤ P.G₀.order d)) :
+    dyVrfToQDBDHIDistinguisher P B A n d powers₀ u₁ z = pure false := by
+  have hcf : (0 < B n && B n ≤ P.G₀.order d) = false := by
+    rw [Bool.and_eq_false_iff]
+    simpa [decide_eq_false_iff_not] using not_and_or.mp hbad
+  simp [dyVrfToQDBDHIDistinguisher, hcf]
 
 private structure SimCaller (P : PairingGroupFamily) where
   input : QDBDHIInput P
@@ -409,14 +440,18 @@ descriptor `d` and key exponents `(δ, s)`. -/
     (!(B n ≤ q) || decide (δ = 0) || decide (∃ j ∈ Finset.range (B n), s + (j : ZMod q) = 0))
     δ s
 
-/-- Execution of the simulator inner step `dyVrfSimRunWithR` on the `q`-DBDHI tuple determined by
-`(degree, n, d, isReal, α, β)` and fixed `(xGuess, r)`. -/
-noncomputable def qDbdhiCore (P : PairingGroupFamily) (degree B : ℕ → ℕ)
+namespace Detail
+
+/-- Core fixed-`(xGuess, r)` evaluation of `dyVrfSimRunWithR` on a real or random `q`-DBDHI
+challenge tuple. -/
+@[expose] noncomputable def qDbdhiCore (P : PairingGroupFamily) (degree B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) (xGuess r : ℕ)
     (α β : ZMod (P.G₀.order d)) : Game :=
   let powers₀ := List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d
   let z := if isReal then α⁻¹ • P.GT.generator d else β • P.GT.generator d
   ProbComp.eval (dyVrfSimRunWithR P B A ⟨n, d, powers₀, α • P.G₁.generator d, z⟩ xGuess r)
+
+end Detail
 
 /-- Unfolding `dyVrfToQDBDHIDistinguisher` on a `q`-DBDHI tuple into a `dyadicSize` guess draw,
 an exponent draw `sampleExp`, and `qDbdhiCore`. -/

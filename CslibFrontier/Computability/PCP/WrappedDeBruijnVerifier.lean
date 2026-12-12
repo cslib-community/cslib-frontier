@@ -72,7 +72,7 @@ private theorem packedSize_selectedClock_le (layers k : ℕ) :
     2 ^ ((wrappedDeBruijnClockTail layers).length + k + 2) ≤
       (2 ^ (k + 1) * max layers 2) * 4 := by
   let width := (wrappedDeBruijnClockTail layers).length
-  obtain ⟨_, _, g, _, hfull, _, _, hlt⟩ := wrappedDeBruijnClockTail_spec layers
+  obtain ⟨_, _, g, _, hfull, _, _, hlt, _⟩ := wrappedDeBruijnClockTail_spec layers
   have hpad : 2 ^ width ≤ 2 * max layers 2 := by
     rw [show 2 ^ width = orderOf g + 1 from hfull.symm]
     exact hlt.le

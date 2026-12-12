@@ -23,8 +23,8 @@ import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Families
-import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -184,28 +184,12 @@ private theorem exists_fin_subset_card_and_mul_sum_le {N a : ℕ} (c : Fin N →
     _ ≤ a * (∑ x ∈ S, g x + ∑ y ∈ Sc, g y) := by
         rw [mul_add]; exact Nat.add_le_add_left hcross _
 
-private theorem re_star_dotProduct_self {m K : Type*} [Fintype m] [RCLike K] (v : m → K) :
-    RCLike.re (star v ⬝ᵥ v) = ∑ i : m, ‖v i‖ ^ 2 := by
-  change RCLike.re (∑ i : m, star (v i) * v i) = ∑ i : m, ‖v i‖ ^ 2
-  rw [map_sum]
-  refine sum_congr rfl fun i _ => ?_
-  simp only [RCLike.star_def]
-  rw [RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
-
 private theorem sum_norm_mulVec_sq_of_conjTranspose_mul {K : Type*} [RCLike K] {N : ℕ}
     {H : Matrix (Fin N) (Fin N) K} (hunit : H.conjTranspose * H = (N : K) • 1)
     (w : Fin N → K) :
     ∑ i : Fin N, ‖(H *ᵥ w) i‖ ^ 2 = (N : ℝ) * ∑ j : Fin N, ‖w j‖ ^ 2 := by
-  rw [← re_star_dotProduct_self (H *ᵥ w), ← re_star_dotProduct_self w]
-  have hvec : star (H *ᵥ w) = star w ᵥ* H.conjTranspose := by
-    ext j
-    simp only [Pi.star_apply, mulVec, vecMul, dotProduct, conjTranspose_apply, star_sum, star_mul,
-      mul_comm]
-  have hdot : star (H *ᵥ w) ⬝ᵥ (H *ᵥ w) = (N : K) * (star w ⬝ᵥ w) := by
-    rw [hvec, dotProduct_mulVec, vecMul_vecMul, hunit, vecMul_smul, vecMul_one, smul_dotProduct,
-      smul_eq_mul]
-  rw [hdot, show (N : K) = ((N : ℝ) : K) from (RCLike.ofReal_natCast N).symm,
-    RCLike.mul_re, RCLike.ofReal_re, RCLike.ofReal_im, zero_mul, sub_zero]
+  rw [sum_norm_sq_mulVec_eq_re_dotProduct, hunit, smul_mulVec, one_mulVec, dotProduct_smul,
+    smul_eq_mul, ← RCLike.ofReal_natCast N, RCLike.re_ofReal_mul, re_star_dotProduct_self]
 
 /-- Orthogonal-projection Frobenius energy bound on any `θ`-clean rectangle `U × W` of a flat
 scaled-unitary matrix `H`. -/

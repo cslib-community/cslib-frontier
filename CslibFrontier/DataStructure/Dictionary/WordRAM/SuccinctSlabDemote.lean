@@ -349,20 +349,20 @@ theorem realizes_demoteStepGen :
     obtain ⟨hk_le, htop_lt, h0_lt, hnslabs, hgdel, hglast, happ, htnew, hgtail, hk1_le⟩ :=
       demoteStep_bounds hw h.2
   )
-  · exact fits_of_le_globalMetaLen h.1 h.2.2 hw hnU hU htop_lt.le
+  · exact fits_of_le_globalMetaLen h.1 h.2.2 htop_lt.le
   · exact h.1
   · exact htop_lt
   · exact h0_lt
   · exact hk_le
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (hgdel.le.trans (le_max_left n_max 1))
+  · exact fits_of_le_max_n_one h.1 (hgdel.le.trans (le_max_left n_max 1))
   · exact hgdel
   · exact hnslabs
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (hglast.le.trans (le_max_left n_max 1))
+  · exact fits_of_le_max_n_one h.1 (hglast.le.trans (le_max_left n_max 1))
   · exact hglast
   · exact ⟨h.1, happ⟩
   · exact htnew
   · exact hgtail
-  · exact fits_of_le_max_n_one h.1 hw hnU hU hk1_le
+  · exact fits_of_le_max_n_one h.1 hk1_le
 
 /-! ## Section 2: `DemoteArrInv`, `DemoteLoopInv`, and `demoteSlabProg` -/
 

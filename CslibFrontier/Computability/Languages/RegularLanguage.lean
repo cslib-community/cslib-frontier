@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Automata.NA.Map
 public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Tactic.FinIndex
+import Mathlib.Computability.MyhillNerode
 
 /-!
 # Further closure properties of regular languages
@@ -47,6 +48,9 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
   language is regular.
 * `Cslib.Language.IsRegular.setOf_head`: the words whose first letter satisfies a predicate form
   a regular language.
+* `Cslib.Language.mem_kstar_singleton_iff`: membership in the Kleene star `{u}∗` of a single word.
+* `Cslib.Language.IsRegular.not_of_distinguishing`: Myhill–Nerode fooling-set criterion for
+  non-regularity from an infinite family of pairwise distinguished prefixes.
 
 ## References
 
@@ -247,5 +251,38 @@ theorem IsRegular.setOf_head (p : Symbol → Prop) :
     · rintro ⟨_, _, hcons, ha⟩
       obtain ⟨rfl, rfl⟩ := List.cons.inj hcons
       exact .stepL (Or.inl ⟨rfl, rfl, ha⟩) (htrue t)
+
+open scoped Computability in
+/-- Membership in the Kleene star `{u}∗` of a singleton language is equivalent to being an
+iterated copy `(List.replicate k u).flatten`. -/
+theorem mem_kstar_singleton_iff {u v : List Symbol} :
+    v ∈ ({u} : _root_.Language Symbol)∗ ↔ ∃ k : ℕ, v = (List.replicate k u).flatten := by
+  rw [_root_.Language.mem_kstar]
+  constructor
+  · rintro ⟨L, rfl, hL⟩
+    exact ⟨L.length, congrArg List.flatten
+      (List.eq_replicate_iff.mpr ⟨rfl, fun x hx => Set.mem_singleton_iff.mp (hL x hx)⟩)⟩
+  · rintro ⟨k, rfl⟩
+    exact ⟨List.replicate k u, rfl, fun _ hx =>
+      Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hx)⟩
+
+/-- Myhill–Nerode criterion for non-regularity: if an infinite family of prefixes and suffixes
+`p, z : ι → List Symbol` indexed by a linearly ordered infinite type satisfies `p k ++ z k ∈ L`
+for all `k` and `p j ++ z k ∉ L` whenever `k < j`, then `L` is not regular. -/
+theorem IsRegular.not_of_distinguishing {ι : Type*} [LinearOrder ι] [Infinite ι]
+    {L : _root_.Language Symbol} (p z : ι → List Symbol)
+    (hin : ∀ k, p k ++ z k ∈ L) (hout : ∀ k j, k < j → p j ++ z k ∉ L) : ¬ L.IsRegular := by
+  intro hreg
+  have hinj : Function.Injective fun n => L.leftQuotient (p n) := by
+    intro j k heq
+    dsimp only at heq
+    by_contra hne
+    rcases lt_or_gt_of_ne hne with hjk | hkj
+    · have h1 : z j ∈ L.leftQuotient (p k) := heq ▸ (hin j : z j ∈ L.leftQuotient (p j))
+      exact hout j k hjk h1
+    · have h1 : z k ∈ L.leftQuotient (p j) := heq.symm ▸ (hin k : z k ∈ L.leftQuotient (p k))
+      exact hout k j hkj h1
+  exact Set.infinite_range_of_injective hinj
+    (hreg.finite_range_leftQuotient.subset (Set.range_comp_subset_range p L.leftQuotient))
 
 end Cslib.Language

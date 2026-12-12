@@ -180,7 +180,7 @@ private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : X
       814 * (4 * qH * √δ + (n + 2) * δ) := by
   intro next δ
   let G := H.withDigestRegister s D
-  refine C.cut_bind_gap s G keys i t _ _ (by positivity) fun x dev l rows possible => ?_
+  refine C.cut_bind_gap s G keys i t _ _ fun x dev l rows possible => ?_
   cases x with
   | finished f =>
     simp only [resumeRetries, resumeProgram, next, simulatedAfter, sub_self, abs_zero]; positivity

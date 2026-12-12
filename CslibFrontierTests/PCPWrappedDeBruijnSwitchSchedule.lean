@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 Checked client for static wrapped de Bruijn routing. At width two (`k = 1`), one switch setting
@@ -17,6 +16,8 @@ including after the layers wrap. On five layers that same switch setting and its
 different colorings. On four layers the route still exists, and the wire collides with the
 starting layer. Width one on a single layer is the `(k, m) = (0, 0)` routing boundary.
 The gate-port client routes both inputs of each of two gates to the other gate's output ports.
+The circuit CNF client distinguishes the two inputs of an ordered Boolean gate and rejects a
+valid gate assignment with a false designated output.
 -/
 
 namespace CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule
@@ -179,7 +180,7 @@ private example :
   let swap : ((Fin 1 → ZMod 2) × ZMod 2) ↪ ((Fin 1 → ZMod 2) × ZMod 2) :=
     ((Equiv.addRight (1 : Fin 1 → ZMod 2)).prodCongr (.refl _)).toEmbedding
   obtain ⟨dir, hroute, _⟩ := exists_wrappedDeBruijnRoute_gatePorts
-    (Function.Embedding.refl _) swap
+    (m := 10) (Function.Embedding.refl _) swap (by decide)
   refine ⟨dir, fun p => ?_⟩
   have hin : wrappedDeBruijnSuccessor p.2 (wrappedDeBruijnGateWord 1 p.1, (10 : Fin 11)) =
       (wrappedDeBruijnGateInputWord 1 p, 0) :=
@@ -188,5 +189,49 @@ private example :
       (wrappedDeBruijnGateOutputWord 1 (swap p), 9) := hroute p
   rw [hin, hend]
   exact Prod.ext (wrappedDeBruijnWordStep_gateOutputWord (swap p)) rfl
+
+/-- One gate computes `a && !b` from two free labels on the verifier's padded clock. The same
+CNF admits `true, false` with output `true`, rejects two false inputs with output `true`, and
+rejects the gate-consistent all-false assignment at the designated output. -/
+private example :
+    let m := wrappedDeBruijnClockOrder 18
+    let good : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![0, 0] ∨ w = ![1, 1])
+    let bad : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![1, 1])
+    ∃ clauses : List (WrappedDeBruijnClause 3 m),
+      (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = good w) ∧
+        (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ∧
+      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = bad w) ∧
+        (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ∧
+      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = false) ∧
+        (wrappedDeBruijnCNFOfClauses clauses).eval color = true) := by
+  let gate : (Fin 2 → ZMod 2) → Option (Bool → Bool → Bool) := fun w =>
+    if w = ![1, 1] then some (fun a b => a && !b) else none
+  have hlabel (g : {g // (gate g).isSome}) : g.val = ![1, 1] := by
+    have h := g.property
+    by_contra hne
+    simp [gate, hne] at h
+  let supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin 2 → ZMod 2) × ZMod 2) :=
+    ⟨fun p => (![0, p.2], p.2), fun p q h =>
+      Prod.ext (Subtype.ext ((hlabel p.1).trans (hlabel q.1).symm))
+        (congrArg (fun z : (Fin 2 → ZMod 2) × ZMod 2 => z.2) h)⟩
+  intro m good bad
+  have hm : 17 ≤ m := by
+    obtain ⟨_, _, _, _, _, horder, hlo, _⟩ := wrappedDeBruijnClockTail_spec 18
+    rw [horder] at hlo
+    change 18 ≤ m + 1 at hlo
+    omega
+  obtain ⟨clauses, _, hcolor⟩ := exists_wrappedDeBruijnCNF_gatePorts gate supply ![1, 1] hm
+  refine ⟨clauses, (hcolor _).mpr ⟨?_, by decide⟩, ?_, fun hoff => Bool.false_ne_true
+    ((hcolor (fun _ => false)).mp hoff).2⟩
+  · intro g f hf
+    have hg : g = ![1, 1] := hlabel ⟨g, by simp [hf]⟩
+    subst g
+    have he : (fun a b => a && !b) = f := by simpa [gate] using hf
+    subst f
+    rfl
+  · intro hbad
+    have h := ((hcolor _).mp hbad).1 (![1, 1] : Fin 2 → ZMod 2) (fun a b => a && !b)
+      (by simp [gate])
+    exact Bool.false_ne_true h.symm
 
 end CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule

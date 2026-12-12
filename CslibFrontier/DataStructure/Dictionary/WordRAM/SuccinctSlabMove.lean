@@ -508,10 +508,10 @@ theorem realizes_promoteStepGen :
        first
        | with_reducible assumption
        | exact ⟨hdict, htail', hinv.1, hr1, hbp⟩
-       | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpu.le
-       | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpt.le
-       | exact fits_of_le_max_n_one hdict hw hnU hU (hgslab.le.trans (le_max_left n_max 1))
-       | exact fits_of_le_max_n_one hdict hw hnU hU hk1))
+       | exact fits_of_le_globalMetaLen hdict hbp hpu.le
+       | exact fits_of_le_globalMetaLen hdict hbp hpt.le
+       | exact fits_of_le_max_n_one hdict (hgslab.le.trans (le_max_left n_max 1))
+       | exact fits_of_le_max_n_one hdict hk1))
 
 /-! ## Section 2: `PromoteArrInv`, `PromoteLoopInv`, and `promoteSlabProg` -/
 

@@ -86,7 +86,12 @@ Consequently either `2 ^ (n - n / 2) < 4 * m` or `√(2 ^ (n / 2 - 1)) ≤ 648 *
 ## Main results
 
 * `Cslib.Quantum.subsetPreimageVerifier_isForwardOnly`,
-  `Cslib.Quantum.subsetPreimageVerifier_queryCount`: forward-only 4-query structure.
+  `Cslib.Quantum.subsetPreimageVerifier_query_ctrl_none`,
+  `Cslib.Quantum.subsetPreimageVerifier_queryCount`,
+  `Cslib.Quantum.subsetPreimageVerifier_queryCountAt`,
+  `Cslib.Quantum.subsetPreimageVerifier_width`,
+  `Cslib.Quantum.subsetPreimageVerifier_witnessLength`: forward-only, uncontrolled, 4-query
+  arity/dimension specification.
 * `Cslib.Quantum.subsetPreimageVerifier_completeness`,
   `Cslib.Quantum.subsetPreimageVerifier_soundness`: exact completeness `1` and soundness
   `≤ 81 / 256` against arbitrary entangled `4n`-qubit witnesses.
@@ -418,10 +423,10 @@ private def copyInstructions (n r : ℕ) : UnitaryOracleCircuit :=
   let coin := copyAncBase n r
   let out := copyAncBase n r + 1
   ([ GateCode.mk true coin [] ] ++ copyHalfZeroTestCodes wBase coin out).map
-      (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+      (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
     [ UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩ ] ++
     (hadamardCodes (wBase + n / 2) (n - n / 2) ++ copyZeroTestToOutCodes n r).map
-      (fun g => UnitaryOracleGateCode.gate (false, g))
+      (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)
 
 /-- Classical suffix computing `x.all id ∧ out(0) ∧ out(1) ∧ out(2) ∧ out(3)` into
 `10 * n + 17` and swapping into output qubit `0`. -/
@@ -435,10 +440,10 @@ private def preimageFinalAndCodes (n : ℕ) : List GateCode :=
 
 /-- Full 4-copy forward-only instruction list for input length `n`. -/
 private def preimageVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
     copyInstructions n 0 ++ copyInstructions n 1 ++
     copyInstructions n 2 ++ copyInstructions n 3 ++
-    (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate (false, g))
+    (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)
 
 private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
   if ℓ = 0 then
@@ -446,7 +451,7 @@ private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :
   else if ℓ < 6 then
     { width := ℓ + 1, witnessLength := 0,
       instructions := (GateCode.swapWireCodes 0 ℓ).map fun g =>
-        UnitaryOracleGateCode.gate (false, g) }
+        UnitaryOracleGateCode.gate ⟨false, g⟩ }
   else
     { width := 10 * ℓ + 18, witnessLength := 4 * ℓ,
       instructions := preimageVerifierInstructions ℓ }
@@ -560,11 +565,6 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     ComputableInPolyTime (fun n : ℕ => copyInstructions n r)
       encUnary (encList encUnitaryOracleGateCode) := by
   open scoped UnitaryOracleQueryCode in
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode; fun_prop
-  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by fun_prop
   have hdiv2 : ComputableInPolyTime (fun n : ℕ => n / 2) encUnary encUnary :=
     computableInPolyTime_div_two
   have hsub2 : ComputableInPolyTime (fun n : ℕ => n - n / 2) encUnary encUnary :=
@@ -581,7 +581,7 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
   have hpart1 : ComputableInPolyTime
       (fun n : ℕ => (⟨true, copyAncBase n r, []⟩ ::
         copyHalfZeroTestCodes (n + r * n) (copyAncBase n r) (copyAncBase n r + 1)).map
-          (fun g => UnitaryOracleGateCode.gate (false, g)))
+          (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩))
       encUnary (encList encUnitaryOracleGateCode) := by fun_prop
   have hpart2 : ComputableInPolyTime
       (fun n : ℕ => [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩])
@@ -600,7 +600,7 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     fun_prop
   have hpart3 : ComputableInPolyTime
       (fun n : ℕ => (hadamardCodes (n + r * n + n / 2) (n - n / 2) ++
-        copyZeroTestToOutCodes n r).map (fun g => UnitaryOracleGateCode.gate (false, g)))
+        copyZeroTestToOutCodes n r).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩))
       encUnary (encList encUnitaryOracleGateCode) := by fun_prop
   unfold copyInstructions
   dsimp only
@@ -609,12 +609,6 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
 open scoped UnitaryOracleCircuitDescription in
 private theorem computableInPolyTime_preimageVerifierDesc :
     ComputableInPolyTime preimageVerifierDesc encUnary encUnitaryOracleCircuitDescription := by
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode
-    fun_prop
-  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by fun_prop
   have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (5 * n) n)
       encUnary (encList encGateCode) := by
     unfold GateCode.checkAllTrueCodes
@@ -638,63 +632,130 @@ def subsetPreimageVerifier : UniformUnitaryOracleVerifierFamily where
   computableInPolyTime_description := computableInPolyTime_preimageVerifierDesc
   wellFormed := preimageVerifierDesc_wellFormed
 
-/-- `subsetPreimageVerifier` is strictly forward-only (`inv = false` on every query). -/
-theorem subsetPreimageVerifier_isForwardOnly : subsetPreimageVerifier.IsForwardOnly := by
-  intro ℓ q hq
+private theorem countP_map_gate_eq_zero (p : UnitaryOracleGateCode → Bool)
+    (hp : ∀ c, p (.gate c) = false) (l : List GateCode) :
+    (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩).countP p = 0 := by
+  rw [List.countP_eq_zero]
+  intro g hg
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
+  exact Bool.eq_false_iff.mp (hp _)
+
+private theorem mem_preimageVerifierDesc_query {ℓ : ℕ} {q : UnitaryOracleQueryCode}
+    (hq : UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description ℓ).instructions) :
+    q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := by
   change UnitaryOracleGateCode.query q ∈ (preimageVerifierDesc ℓ).instructions at hq
   have hnot_gate : ∀ l : List GateCode,
-      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate (false, g)) :=
-    fun l h => by obtain ⟨_, _, heq⟩ := List.mem_map.mp h; cases heq
+      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) :=
+    fun l h => by
+      obtain ⟨_, _, heq⟩ := List.mem_map.mp h
+      cases heq
   unfold preimageVerifierDesc at hq
-  split_ifs at hq
+  split_ifs at hq with h0 hlt
   · cases hq
   · exact absurd hq (hnot_gate _)
   · dsimp only at hq
     unfold preimageVerifierInstructions at hq
     simp only [List.mem_append] at hq
-    have hcopy_fwd : ∀ r, UnitaryOracleGateCode.query q ∈ copyInstructions ℓ r →
-        q.inv = false := fun r h => by
+    have hcopy : ∀ r, UnitaryOracleGateCode.query q ∈ copyInstructions ℓ r →
+        q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := fun r h => by
       unfold copyInstructions at h
       simp only [List.mem_append] at h
       rcases h with (h | h) | h
       · exact absurd h (hnot_gate _)
       · have hqeq := List.mem_singleton.mp h
         cases hqeq
-        rfl
+        simp [copyWitnessWires]
       · exact absurd h (hnot_gate _)
     rcases hq with ((((h | h) | h) | h) | h) | h
     · exact absurd h (hnot_gate _)
-    · exact hcopy_fwd 0 h
-    · exact hcopy_fwd 1 h
-    · exact hcopy_fwd 2 h
-    · exact hcopy_fwd 3 h
+    · exact hcopy 0 h
+    · exact hcopy 1 h
+    · exact hcopy 2 h
+    · exact hcopy 3 h
     · exact absurd h (hnot_gate _)
+
+/-- `subsetPreimageVerifier` is strictly forward-only (`inv = false` on every query). -/
+theorem subsetPreimageVerifier_isForwardOnly : subsetPreimageVerifier.IsForwardOnly :=
+  fun _ _ hq => (mem_preimageVerifierDesc_query hq).1
+
+/-- Every oracle query emitted by `subsetPreimageVerifier` is uncontrolled (`q.ctrl = none`). -/
+theorem subsetPreimageVerifier_query_ctrl_none {ℓ : ℕ} {q : UnitaryOracleQueryCode}
+    (hq : UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description ℓ).instructions) :
+    q.ctrl = none :=
+  (mem_preimageVerifierDesc_query hq).2.1
+
+/-- Register width of `subsetPreimageVerifier` at input length `ℓ`. -/
+theorem subsetPreimageVerifier_width (ℓ : ℕ) :
+    (subsetPreimageVerifier.description ℓ).width =
+      if ℓ < 6 then ℓ + 1 else 10 * ℓ + 18 := by
+  change (preimageVerifierDesc ℓ).width = _
+  unfold preimageVerifierDesc
+  by_cases h0 : ℓ = 0
+  · subst h0
+    rfl
+  · by_cases hlt : ℓ < 6 <;> simp [h0, hlt]
+
+/-- Witness length of `subsetPreimageVerifier` at input length `ℓ` (`0` for `ℓ < 6`, `4 * ℓ` for
+`6 ≤ ℓ`). -/
+theorem subsetPreimageVerifier_witnessLength (ℓ : ℕ) :
+    (subsetPreimageVerifier.description ℓ).witnessLength = if ℓ < 6 then 0 else 4 * ℓ := by
+  change (preimageVerifierDesc ℓ).witnessLength = _
+  unfold preimageVerifierDesc
+  by_cases h0 : ℓ = 0
+  · subst h0
+    rfl
+  · by_cases hlt : ℓ < 6 <;> simp [h0, hlt]
 
 /-- `subsetPreimageVerifier` makes `0` queries on inputs of length `< 6` and exactly `4` queries
 on every input of length `≥ 6`. -/
 theorem subsetPreimageVerifier_queryCount (ℓ : ℕ) :
     (subsetPreimageVerifier.description ℓ).instructions.queryCount = if ℓ < 6 then 0 else 4 := by
   change (preimageVerifierDesc ℓ).instructions.queryCount = _
-  have h0a : ∀ l : List GateCode,
-      (l.map fun g => UnitaryOracleGateCode.gate (false, g)).countP
-        UnitaryOracleGateCode.isQuery = 0 := fun l => by
-    rw [List.countP_eq_zero]
-    intro g hg
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
-    simp [UnitaryOracleGateCode.isQuery]
   unfold preimageVerifierDesc
+  have h0a := countP_map_gate_eq_zero UnitaryOracleGateCode.isQuery (fun _ => rfl)
   by_cases h0 : ℓ = 0
-  · subst h0; rfl
+  · subst h0
+    rfl
   · by_cases hlt : ℓ < 6
     · simp only [h0, hlt, ↓reduceIte, UnitaryOracleCircuit.queryCount, h0a]
     · simp only [h0, hlt, ↓reduceIte]
       unfold preimageVerifierInstructions UnitaryOracleCircuit.queryCount
       have hcopy1 (r : ℕ) :
           (copyInstructions ℓ r).countP UnitaryOracleGateCode.isQuery = 1 := by
-        unfold copyInstructions
-        simp only [List.countP_append, h0a, zero_add, add_zero]
+        rw [copyInstructions, List.countP_append, List.countP_append, h0a, h0a,
+          zero_add, add_zero]
         rfl
-      simp only [List.countP_append, h0a, hcopy1, zero_add, add_zero]
+      rw [List.countP_append, List.countP_append, List.countP_append,
+        List.countP_append, List.countP_append, h0a, h0a,
+        hcopy1 0, hcopy1 1, hcopy1 2, hcopy1 3]
+
+/-- Number of arity-`m` oracle queries made by `subsetPreimageVerifier` at input length `ℓ`: `4`
+when `6 ≤ ℓ ∧ m = ℓ`, and `0` otherwise. -/
+theorem subsetPreimageVerifier_queryCountAt (ℓ m : ℕ) :
+    (subsetPreimageVerifier.description ℓ).instructions.queryCountAt m =
+      if 6 ≤ ℓ ∧ m = ℓ then 4 else 0 := by
+  by_cases hm : m = ℓ
+  · subst hm
+    have hcongr : (subsetPreimageVerifier.description m).instructions.queryCountAt m =
+        (subsetPreimageVerifier.description m).instructions.queryCount := by
+      refine List.countP_congr fun g hg => ?_
+      cases g with
+      | gate _ => rfl
+      | query q =>
+        simp [UnitaryOracleGateCode.isQueryAt, UnitaryOracleGateCode.isQuery,
+          (mem_preimageVerifierDesc_query hg).2.2]
+    rw [hcongr, subsetPreimageVerifier_queryCount]
+    by_cases h6 : 6 ≤ m
+    · simp [h6, not_lt.2 h6]
+    · simp [h6, Nat.lt_of_not_le h6]
+  · have hzero : (subsetPreimageVerifier.description ℓ).instructions.queryCountAt m = 0 := by
+      rw [UnitaryOracleCircuit.queryCountAt, List.countP_eq_zero]
+      intro g hg hq
+      cases g with
+      | gate _ => cases hq
+      | query q =>
+        exact hm ((of_decide_eq_true hq).symm.trans (mem_preimageVerifierDesc_query hg).2.2)
+    simp [hzero, hm]
 
 /-! #### Exact semantics of a single copy and 4-copy completeness / soundness -/
 
@@ -1074,7 +1135,7 @@ private theorem copyInstructions_wires_in_block {n r : ℕ} (hn : 6 ≤ n) (_hr 
   set W := 10 * n + 18
   have hgate_mem (l : List GateCode) (pg : PlacedGate W)
       (hpg : pg ∈ UnitaryOracleCircuit.toCircuit W U
-        (l.map fun g => UnitaryOracleGateCode.gate (false, g))) :
+        (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)) :
       ∃ gc ∈ l, gc.toPlacedGate? W = some pg := by
     rw [UnitaryOracleCircuit.toCircuit_map_gateCode, Circuit.ofCodes, List.mem_filterMap] at hpg
     exact hpg
@@ -2453,11 +2514,10 @@ private theorem copyCircuit_preserves_bitProj_zero {n r : ℕ} (hn : 6 ≤ n) (h
       0 := by
   rw [← copyCircuit_comm_bitProj hn hr U q hq b ψ, h0, map_zero]
 
+/-- Witness length of `subsetPreimageVerifier` for input lengths `n ≥ 6` is `4 * n`. -/
 private theorem subsetPreimageVerifier_witnessLength_eq {n : ℕ} (hn : 6 ≤ n) :
     (subsetPreimageVerifier.description n).witnessLength = 4 * n := by
-  change (preimageVerifierDesc n).witnessLength = 4 * n
-  unfold preimageVerifierDesc
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  rw [subsetPreimageVerifier_witnessLength, ite_eq_right (by omega)]
 
 private theorem subsetPreimageVerifier_acceptProb_eq_of_len {n : ℕ} (hn : 6 ≤ n)
     (U : UnitaryOracle) (x : List Bool) (hlen : x.length = n)
@@ -3070,7 +3130,7 @@ private theorem subsetPreimageVerifier_acceptProb_small (U : UnitaryOracle) (x :
   let smallDesc : UnitaryOracleCircuitDescription :=
     { width := x.length + 1, witnessLength := 0,
       instructions := (GateCode.swapWireCodes 0 x.length).map fun g =>
-        UnitaryOracleGateCode.gate (false, g) }
+        UnitaryOracleGateCode.gate ⟨false, g⟩ }
   have hdesc : subsetPreimageVerifier.description x.length = smallDesc := by
     change preimageVerifierDesc x.length = _
     unfold preimageVerifierDesc

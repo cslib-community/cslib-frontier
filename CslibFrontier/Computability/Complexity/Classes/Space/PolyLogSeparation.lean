@@ -884,7 +884,7 @@ private theorem exists_polySpace_expPad (d : ℕ) :
     (f := fun x : List Bool => delimit x ++ List.replicate (2 ^ (x.length ^ d)) true)
     (by space [M, padQueryMachine]) (by space [M, padQueryMachine])
     (by space [M, padQueryMachine]) (by space [M, padQueryMachine])
-    (by space [M, padQueryMachine]) T hhalt hpre (fun x => padQueryMachine_output d x (hpre x))
+    (by space [M, padQueryMachine]) T hhalt (fun x => padQueryMachine_output d x (hpre x))
     (fun x => x.length ^ d + Nat.log2 x.length + 1) (fun x => by simp only [encBits_apply]; omega)
     hsize
 
@@ -1579,7 +1579,7 @@ private theorem computableInLogSpace_rewriteGatesBody :
     (by space [rewriteQueryMachine]) (by space [rewriteQueryMachine])
     (by space [rewriteQueryMachine])
     time (fun p => Nat.log2 (encRewriteInput p).length + 1) rewriteStart_inSpace
-    (fun p => (hfinal p).1) hpre
+    (fun p => (hfinal p).1)
     (fun p => by
       obtain ⟨-, ⟨_, _, _, hst, -⟩, hem, -⟩ := hspec p
       rw [QueryMachine.outputFrom, QueryMachine.output_eq_of_not_halted _ _ (hpre p)]

@@ -46,6 +46,10 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   `L : Language T` over a finite alphabet `T` is context-free if and only if it is the yield of a
   regular tree language over `A.withLeaves T` for some finite ranked alphabet `A`
   [GecsegSteinby1997].
+* **Single-hole context yields** (`Context.leftYield`, `Context.rightYield`,
+  `Context.yield_subst`, `Context.leftYield_comp`, `Context.rightYield_comp`,
+  `Context.yield_iter`): left and right frontier yields of single-hole `ΣX`-contexts, together
+  with substitution, composition, and iteration laws.
 
 ## Main definitions
 
@@ -53,6 +57,8 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   finite frontier alphabet of rank `0`.
 * `Cslib.Automata.Tree.RTree.yield`, `Cslib.Automata.Tree.yieldLanguage`: the frontier word of a
   `ΣX`-tree and the yield language of a tree language.
+* `Cslib.Automata.Tree.Context.leftYield`, `Cslib.Automata.Tree.Context.rightYield`: frontier
+  yields to the left and right of a single-hole `ΣX`-context's hole.
 * `Cslib.Automata.Tree.ruleAlphabet`, `Cslib.Automata.Tree.IsDerivationTree`,
   `Cslib.Automata.Tree.derivationTrees`: production-tree ranked alphabet, inductive derivation-tree
   relation, and derivation-tree language of a Mathlib `ContextFreeGrammar`.
@@ -64,6 +70,9 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
 * `Cslib.Automata.Tree.RTree.yield_nullary`, `Cslib.Automata.Tree.RTree.yield_ne_nil_of_pos_rank`:
   nullary operator symbols yield `[]`, whereas nullary-free ranked alphabets only produce nonempty
   yields.
+* `Cslib.Automata.Tree.Context.yield_subst`, `Cslib.Automata.Tree.Context.leftYield_comp`,
+  `Cslib.Automata.Tree.Context.rightYield_comp`, `Cslib.Automata.Tree.Context.yield_iter`:
+  frontier yield laws for single-hole context substitution, composition, and iteration.
 * `Cslib.Automata.Tree.derives_iff_exists_isDerivationTree`,
   `Cslib.Automata.Tree.yieldLanguage_derivationTrees`,
   `Cslib.Automata.Tree.isRegular_derivationTrees`,
@@ -547,6 +556,105 @@ theorem isContextFree_iff_exists_isRegular_yield {T : Type u} [Fintype T] [Decid
         IsRegular K ∧ yieldLanguage K = L :=
   ⟨exists_isRegular_yieldLanguage_of_isContextFree,
     fun ⟨_, _, hK, hEq⟩ => hEq ▸ hK.isContextFree_yieldLanguage⟩
+
+/-! ### Single-Hole Context Yields -/
+
+private theorem ofFn_split {α : Type*} {n : ℕ} (f : Fin n → α) (idx : Fin n) :
+    List.ofFn f =
+      List.ofFn (fun i : Fin idx.val => f ⟨i.val, Nat.lt_trans i.isLt idx.isLt⟩) ++
+        [f idx] ++
+      List.ofFn (fun i : Fin (n - idx.val - 1) => f ⟨idx.val + 1 + i.val, by omega⟩) := by
+  apply List.ext_getElem
+  · simp only [List.length_ofFn, List.length_append, List.length_singleton]
+    omega
+  · intro k hk₁ hk₂
+    simp only [List.getElem_ofFn]
+    rcases Nat.lt_trichotomy k idx.val with hlt | rfl | hgt
+    · rw [List.getElem_append_left (by simp; omega),
+        List.getElem_append_left (by simp; omega), List.getElem_ofFn]
+    · rw [List.getElem_append_left (by simp), List.getElem_append_right (by simp)]
+      simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton]
+    · rw [List.getElem_append_right (by simp; omega), List.getElem_ofFn]
+      congr 1
+      ext
+      simp only [List.length_append, List.length_ofFn, List.length_singleton]
+      omega
+
+namespace Context
+
+variable {A : RankedAlphabet.{v}} {T : Type u} [Fintype T] [DecidableEq T]
+
+/-- The frontier yield to the left of the unique hole in a single-hole `ΣX`-context `c`. -/
+@[expose] def leftYield : Context (A.withLeaves T) → List T
+  | .hole => []
+  | .node _ idx hc oc =>
+    (List.ofFn fun i : Fin idx.val =>
+      (oc ⟨i.val, Nat.lt_trans i.isLt idx.isLt⟩
+        (by simp [Fin.ext_iff, Nat.ne_of_lt i.isLt])).yield).flatten ++
+      hc.leftYield
+
+/-- The frontier yield to the right of the unique hole in a single-hole `ΣX`-context `c`. -/
+@[expose] def rightYield : Context (A.withLeaves T) → List T
+  | .hole => []
+  | .node f idx hc oc =>
+    hc.rightYield ++
+      (List.ofFn fun i : Fin ((A.withLeaves T).rank f - idx.val - 1) =>
+        (oc ⟨idx.val + 1 + i.val, by omega⟩
+          (by simp only [ne_eq, Fin.ext_iff]; omega)).yield).flatten
+
+@[simp] theorem leftYield_hole : (hole : Context (A.withLeaves T)).leftYield = [] := rfl
+
+@[simp] theorem rightYield_hole : (hole : Context (A.withLeaves T)).rightYield = [] := rfl
+
+/-- Substituting a `ΣX`-tree `t` into a single-hole context `c` inserts `t.yield` between
+`c.leftYield` and `c.rightYield`. -/
+theorem yield_subst (c : Context (A.withLeaves T)) (t : RTree (A.withLeaves T)) :
+    (c.subst t).yield = c.leftYield ++ t.yield ++ c.rightYield := by
+  fun_induction c.subst t with
+  | case1 => simp
+  | case2 s idx hc oc t ih =>
+    cases s with
+    | inr a => exact idx.elim0
+    | inl f =>
+      rw [RTree.yield_node]
+      rw [ofFn_split (fun i => (if h : i = idx then hc.subst t else oc i h).yield) idx]
+      simp only [List.flatten_append, List.flatten_singleton, ↓reduceDIte, ih, leftYield,
+        rightYield, List.append_assoc]
+      have hlt (i : Fin idx.val) (h : i.val < A.rank f) :
+          (⟨i.val, h⟩ : Fin ((A.withLeaves T).rank (.inl f))) ≠ idx :=
+        fun heq => Nat.ne_of_lt i.isLt (congrArg Fin.val heq)
+      have hgt (i : Fin ((A.withLeaves T).rank (.inl f) - idx.val - 1))
+          (h : idx.val + 1 + i.val < A.rank f) :
+          (⟨idx.val + 1 + i.val, h⟩ : Fin ((A.withLeaves T).rank (.inl f))) ≠ idx := by
+        intro heq
+        have : idx.val + 1 + i.val = idx.val := congrArg Fin.val heq
+        omega
+      simp only [hlt, hgt, ↓reduceDIte]
+
+/-- Left frontier yields concatenate in order under context composition. -/
+theorem leftYield_comp (c₁ c₂ : Context (A.withLeaves T)) :
+    (c₁.comp c₂).leftYield = c₁.leftYield ++ c₂.leftYield := by
+  fun_induction c₁.comp c₂ <;> simp_all [leftYield, List.append_assoc]
+
+/-- Right frontier yields concatenate in reverse order under context composition. -/
+theorem rightYield_comp (c₁ c₂ : Context (A.withLeaves T)) :
+    (c₁.comp c₂).rightYield = c₂.rightYield ++ c₁.rightYield := by
+  fun_induction c₁.comp c₂ <;> simp_all [rightYield, List.append_assoc]
+
+/-- Iterating a single-hole `ΣX`-context `n` times around `t` synchronously repeats `c.leftYield`
+on the left and `c.rightYield` on the right of `t.yield`. -/
+theorem yield_iter (c : Context (A.withLeaves T)) (n : ℕ) (t : RTree (A.withLeaves T)) :
+    (c.iter n t).yield =
+      (List.replicate n c.leftYield).flatten ++ t.yield ++
+        (List.replicate n c.rightYield).flatten := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [iter_succ, yield_subst, ih, List.replicate_succ, List.flatten_cons,
+      List.replicate_succ', List.flatten_append, List.flatten_singleton]
+    simp only [List.append_assoc]
+
+end Context
 
 /-! ### Boundary Witnesses -/
 

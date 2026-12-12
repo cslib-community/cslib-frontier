@@ -380,15 +380,15 @@ theorem exists_countingDesign_singletonScope {n : ℕ} (hn : n = 16384) (s : Fin
           (fun _ v => v.val) 2 3 2 (2 ^ (2 * 3)) ((1 / 2 : ℚ) : ℝ)) ∧
       D.h * 2 ^ (2 * 3) ≤ 2 * ∑ f : Fin n, #(singletonScope n f) ∧
       (∀ (f : Fin n) (v : {v : Fin n // v ∈ singletonScope n f}) (i : Fin n),
-        (varReplacementRowScaledInt 3 2 0 2 D.place (scopeVarOf (singletonScope n)) ⟨f, v⟩ i).map
-            (Int.castRingHom ℚ) =
+        (varReplacementRowScaledInt 3 2 0 2 D.place ScopeIncidence.var
+            ⟨f, v.val, v.property⟩ i).map (Int.castRingHom ℚ) =
           (commonDenom 3 2 : ℚ) •
             (D.toCountingDesign s (by decide) (by decide) (by decide)
               (by norm_num) (by norm_num)).row f v i) ∧
       (∀ (f : Fin n) (v : {v : Fin n // v ∈ singletonScope n f}),
         (∑ i : Fin n,
           ((varReplacementRowScaledInt 3 2 0 2 D.place
-            (scopeVarOf (singletonScope n)) ⟨f, v⟩ i).coeffNorm1 : ℤ)) ≤
+            ScopeIncidence.var ⟨f, v.val, v.property⟩ i).coeffNorm1 : ℤ)) ≤
           (commonDenom 3 2 : ℤ) * (1 + (1 + 2 ^ 3) * (2 : ℤ) * (4 * (3 : ℤ)) ^ (2 - 1))) := by
   have hcard : #(measurementIndices 3 2 0 2) = 10 := by
     rw [card_measurementIndices_eq]

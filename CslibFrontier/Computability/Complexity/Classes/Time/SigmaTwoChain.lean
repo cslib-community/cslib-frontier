@@ -106,9 +106,16 @@ private theorem eq_of_delimit_prefix {w X : List Bool}
 /-! ### Counting leading `true`s -/
 
 /-- The number of leading `true`s of a word. -/
-def leadingTrues : List Bool → ℕ
+@[expose] def leadingTrues : List Bool → ℕ
   | true :: v => leadingTrues v + 1
   | _ => 0
+
+@[simp] theorem leadingTrues_nil : leadingTrues [] = 0 := rfl
+
+@[simp] theorem leadingTrues_cons_false (v : List Bool) : leadingTrues (false :: v) = 0 := rfl
+
+@[simp] theorem leadingTrues_cons_true (v : List Bool) :
+    leadingTrues (true :: v) = leadingTrues v + 1 := rfl
 
 /-- The transducer copying the leading `true`s and erasing the rest. -/
 private def leadingTruesT : Transducer Bool Bool where

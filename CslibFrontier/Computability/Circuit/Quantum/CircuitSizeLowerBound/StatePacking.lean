@@ -95,7 +95,8 @@ theorem rootFidelity_pureState {ψ φ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ =
         ext i j
         simp only [conjTranspose_apply, vecMulVec_apply, Pi.star_apply, star_mul', star_star]
         ring
-      rw [hconj, vecMulVec_mul_vecMulVec, EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ,
+      rw [hconj, vecMulVec_mul_vecMulVec,
+        Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ,
         Complex.ofReal_one, one_pow, one_smul]
       ext i j
       simp only [pureState_apply, vecMulVec_apply, Pi.star_apply]
@@ -155,9 +156,9 @@ theorem traceDistance_pureState {ψ φ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ 
   let E₁₂ : Matrix ι ι ℂ := vecMulVec ψ.ofLp (star e₂.ofLp)
   let E₂₁ : Matrix ι ι ℂ := vecMulVec e₂.ofLp (star ψ.ofLp)
   have hdot11 : star ψ.ofLp ⬝ᵥ ψ.ofLp = 1 := by
-    rw [EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ]; norm_num
+    rw [Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ]; norm_num
   have hdot22 : star e₂.ofLp ⬝ᵥ e₂.ofLp = 1 := by
-    rw [EuclideanSpace.star_dotProduct_self_eq_norm_sq, he₂_norm]; norm_num
+    rw [Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, he₂_norm]; norm_num
   have hdot12 : star ψ.ofLp ⬝ᵥ e₂.ofLp = 0 := by
     rw [dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct, hinner_12]
   have hdot21 : star e₂.ofLp ⬝ᵥ ψ.ofLp = 0 := by
