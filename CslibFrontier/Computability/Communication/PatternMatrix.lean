@@ -966,6 +966,40 @@ private theorem patternSpectralMax_le_of_l1_eq_one {n k d : ℕ} (hk : 1 ≤ k)
     rw [Fintype.expect_eq_sum_div_card, hl1]; simp
   rwa [hexp] at h1
 
+/-- **Cardinality-sensitive rectangle sum bound for a pure-high-degree pattern matrix**: if `ψ` is
+orthogonal to degree `< d` and `∑ z, |ψ z| = 1`, then every rectangle `A × B` of
+`patternMatrix n k ψ` (`1 ≤ k`) satisfies
+`|∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y| ≤
+  (√(2 ^ (n * k) * (2 * k) ^ n) * ((1 / 2 ^ n) / √(k ^ d))) * √(#A * #B)`. -/
+theorem abs_sum_rect_patternMatrix_le {n k d : ℕ} (hk : 1 ≤ k)
+    {ψ : (Fin n → Bool) → ℝ} (horth : ∀ S : Finset (Fin n), #S < d → fourierCoeff ψ S = 0)
+    (hl1 : ∑ z, |ψ z| = 1) (A : Finset (Fin n → Fin k → Bool))
+    (B : Finset ((Fin n → Fin k) × (Fin n → Bool))) :
+    |∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y| ≤
+      (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d))) *
+        √((#A : ℝ) * (#B : ℝ)) := by
+  have hspec_max := patternSpectralMax_le_of_l1_eq_one hk horth hl1
+  have hbil := abs_sum_mul_patternMatrix_le hk ψ
+    (fun x => if x ∈ A then 1 else 0) (fun y => if y ∈ B then 1 else 0)
+  have hsum_AB :
+      ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * patternMatrix n k ψ x y *
+          (if y ∈ B then 1 else 0) =
+        ∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y := by
+    simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_ite_irrel, Finset.sum_const_zero]
+  have hA : √(∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) = √(#A : ℝ) := by
+    congr 1; simp
+  have hB : √(∑ y : (Fin n → Fin k) × (Fin n → Bool),
+      (if y ∈ B then (1 : ℝ) else 0) ^ 2) = √(#B : ℝ) := by
+    congr 1; simp
+  rw [hsum_AB, hA, hB] at hbil
+  refine hbil.trans ?_
+  rw [Real.sqrt_mul (Nat.cast_nonneg _), ← mul_assoc]
+  exact mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hspec_max (Real.sqrt_nonneg _)) (Real.sqrt_nonneg _))
+    (Real.sqrt_nonneg _)
+
 /-- **Rectangle sum bound for a pure-high-degree pattern matrix**: if `ψ` is orthogonal to degree
 `< d` and `∑ z, |ψ z| = 1`, then every rectangle `A × B` of `patternMatrix n k ψ` (`1 ≤ k`) has
 signed sum bounded by `((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / √(k ^ d)`. -/
@@ -976,55 +1010,20 @@ theorem abs_sum_rect_patternMatrix_le_of_pure_high_degree {n k d : ℕ} (hk : 1 
     |∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y| ≤
       (1 / √((k : ℝ) ^ d)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
-  have hspec_max := patternSpectralMax_le_of_l1_eq_one hk horth hl1
-  have hbil := abs_sum_mul_patternMatrix_le hk ψ
-    (fun x => if x ∈ A then 1 else 0) (fun y => if y ∈ B then 1 else 0)
-  have hsum_AB :
-      ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * patternMatrix n k ψ x y *
-          (if y ∈ B then 1 else 0) =
-        ∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y := by
-    simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero,
-      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_ite_irrel, Finset.sum_const_zero]
-  have hA_le : √(∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) ≤
-      √((2 : ℝ) ^ (n * k)) := by
-    refine Real.sqrt_le_sqrt ?_
-    have hsum : (∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) = (#A : ℝ) := by
-      simp
-    rw [hsum]
-    have hcard : #A ≤ 2 ^ (n * k) :=
-      (card_le_univ A).trans_eq (by simp [pow_mul'])
-    exact_mod_cast hcard
-  have hB_le : √(∑ y : (Fin n → Fin k) × (Fin n → Bool),
-        (if y ∈ B then (1 : ℝ) else 0) ^ 2) ≤ √((2 * (k : ℝ)) ^ n) := by
-    refine Real.sqrt_le_sqrt ?_
-    have hsum : (∑ y : (Fin n → Fin k) × (Fin n → Bool),
-        (if y ∈ B then (1 : ℝ) else 0) ^ 2) = (#B : ℝ) := by
-      simp
-    rw [hsum]
-    have hcard : #B ≤ (2 * k) ^ n :=
-      (card_le_univ B).trans_eq (by simp [Fintype.card_prod, mul_pow, mul_comm])
-    exact_mod_cast hcard
-  rw [hsum_AB] at hbil
+  have hA_le : (#A : ℝ) ≤ (2 : ℝ) ^ (n * k) := by
+    exact_mod_cast (card_le_univ A).trans_eq (by simp [pow_mul'])
+  have hB_le : (#B : ℝ) ≤ (2 * (k : ℝ)) ^ n := by
+    exact_mod_cast (card_le_univ B).trans_eq (by simp [Fintype.card_prod, mul_pow, mul_comm])
   calc |∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y|
-      ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k ψ) *
-          √(∑ x, (if x ∈ A then (1 : ℝ) else 0) ^ 2) *
-          √(∑ y, (if y ∈ B then (1 : ℝ) else 0) ^ 2) := hbil
-    _ ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-          ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d))) *
-          √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) :=
-        mul_le_mul (mul_le_mul (mul_le_mul_of_nonneg_left hspec_max (Real.sqrt_nonneg _))
-          hA_le (Real.sqrt_nonneg _) (by positivity)) hB_le (Real.sqrt_nonneg _) (by positivity)
+      ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d))) *
+          √((#A : ℝ) * (#B : ℝ)) := abs_sum_rect_patternMatrix_le hk horth hl1 A B
+    _ ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d))) *
+          √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) :=
+        mul_le_mul_of_nonneg_left
+          (Real.sqrt_le_sqrt (mul_le_mul hA_le hB_le (Nat.cast_nonneg _) (by positivity)))
+          (by positivity)
     _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
-        rw [Real.sqrt_mul (by positivity)]
-        calc √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) *
-              ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) *
-              √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n)
-            = (√((2 : ℝ) ^ (n * k)) * √((2 : ℝ) ^ (n * k))) *
-                (√((2 * (k : ℝ)) ^ n) * √((2 * (k : ℝ)) ^ n)) *
-                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by ring
-          _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
-                rw [Real.mul_self_sqrt (by positivity), Real.mul_self_sqrt (by positivity)]
+        rw [mul_right_comm, Real.mul_self_sqrt (by positivity)]
     _ = (1 / √((k : ℝ) ^ d)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by
         rw [mul_pow]
         field_simp

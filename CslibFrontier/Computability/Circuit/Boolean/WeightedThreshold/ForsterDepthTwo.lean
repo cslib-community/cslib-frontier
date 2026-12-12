@@ -662,70 +662,77 @@ theorem majOfMajClass_subset_thrOfPolyThrClass : MajOfMajClass ⊆ ThrOfPolyThrC
       simp [show C.topWeight j = 0 by simpa [supp] using hj],
       ← Finset.sum_coe_sort supp, ← e.sum_comp]
 
+/-- Every literal conjunction `literalTermEval P N` is an integer LTF of `ℓ₁`-weight at most
+`#(P ∪ N)` (hence at most `#P + #N` and at most `n`). -/
+theorem exists_intLtfEval_eq_literalTermEval {n : ℕ} (P N : Finset (Fin n)) :
+    ∃ (w : Fin n → ℤ) (θ : ℤ),
+      (∑ a : Fin n, (w a).natAbs) ≤ (P ∪ N).card ∧
+      ∀ x : BitString n, intLtfEval w θ x = literalTermEval P N x := by
+  classical
+  let w (a : Fin n) : ℤ :=
+    if Disjoint P N then if a ∈ P then 1 else if a ∈ N then -1 else 0 else 0
+  let θ : ℤ := if Disjoint P N then (P.card : ℤ) else 1
+  refine ⟨w, θ, ?_, fun x => ?_⟩
+  · have hzero : ∀ a : Fin n, a ∉ P ∪ N → (w a).natAbs = 0 := fun a ha => by
+      simp only [mem_union, not_or] at ha
+      simp only [w, ha.1, ha.2, ↓reduceIte, ite_self, Int.natAbs_zero]
+    rw [← Finset.sum_subset (subset_univ (P ∪ N)) fun a _ ha => hzero a ha]
+    exact (sum_le_sum (g := fun _ => 1) fun a _ => by dsimp only [w]; split_ifs <;> decide).trans_eq
+      (by simp)
+  · rw [intLtfEval, literalTermEval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+    by_cases hdisj : Disjoint P N
+    · simp only [w, θ, hdisj, ite_true]
+      have hsplit :
+          (∑ a : Fin n, (if a ∈ P then (1 : ℤ) else if a ∈ N then -1 else 0) *
+              ((x a).toNat : ℤ)) =
+            (∑ a ∈ P, ((x a).toNat : ℤ)) - ∑ a ∈ N, ((x a).toNat : ℤ) := by
+        have hpt (a : Fin n) :
+            (if a ∈ P then (1 : ℤ) else if a ∈ N then -1 else 0) * ((x a).toNat : ℤ) =
+              (if a ∈ P then ((x a).toNat : ℤ) else 0) -
+                (if a ∈ N then ((x a).toNat : ℤ) else 0) := by
+          by_cases haP : a ∈ P
+          · simp [haP, Finset.disjoint_left.mp hdisj haP]
+          · by_cases haN : a ∈ N <;> simp [haP, haN]
+        simp only [hpt, sum_sub_distrib, ← Finset.sum_filter, filter_mem_eq_inter, univ_inter]
+      have hP_le : (∑ a ∈ P, ((x a).toNat : ℤ)) ≤ ∑ _a ∈ P, (1 : ℤ) :=
+        sum_le_sum fun a _ => by cases x a <;> norm_num
+      have hN_nn : (0 : ℤ) ≤ ∑ a ∈ N, ((x a).toNat : ℤ) :=
+        sum_nonneg fun a _ => Nat.cast_nonneg _
+      have hcardP : (∑ _a ∈ P, (1 : ℤ)) = (P.card : ℤ) := by simp
+      rw [hsplit]
+      constructor
+      · intro hge
+        have hPeq := (Finset.sum_eq_sum_iff_of_le (s := P)
+          (f := fun a => ((x a).toNat : ℤ)) (g := fun _ => (1 : ℤ)) fun a _ => by
+            cases x a <;> norm_num).mp (by omega)
+        have hNeq := (Finset.sum_eq_zero_iff_of_nonneg (s := N)
+          (f := fun a => ((x a).toNat : ℤ)) fun a _ => Nat.cast_nonneg _).mp (by omega)
+        exact ⟨fun a ha => by have := hPeq a ha; cases hx : x a <;> simp_all,
+          fun a ha => by have := hNeq a ha; cases hx : x a <;> simp_all⟩
+      · rintro ⟨hP, hN⟩
+        have h1 : (∑ a ∈ P, ((x a).toNat : ℤ)) = (P.card : ℤ) :=
+          (sum_congr (g := fun _ => (1 : ℤ)) rfl fun a ha => by simp [hP a ha]).trans (by simp)
+        have h2 : (∑ a ∈ N, ((x a).toNat : ℤ)) = 0 :=
+          sum_eq_zero fun a ha => by simp [hN a ha]
+        omega
+    · simp only [w, θ, hdisj, ite_false, zero_mul, sum_const_zero]
+      refine ⟨fun h => by omega, fun ⟨hP, hN⟩ => ?_⟩
+      obtain ⟨a, haP, haN⟩ := Finset.not_disjoint_iff.mp hdisj
+      have h1 := hP a haP; have h2 := hN a haN; simp_all
+
 /-- **`THR_∞ ∘ AND ⊆ THR_∞ ∘ THR_{poly}`**: every literal conjunction is an integer LTF of
 `ℓ₁`-weight at most `n`. -/
 theorem thrOfAndClass_subset_thrOfPolyThrClass : ThrOfAndClass ⊆ ThrOfPolyThrClass := by
   rintro L ⟨s, hs, hL⟩
   refine ⟨fun n => s n + n, by fun_prop, fun n => ?_⟩
   obtain ⟨C, ht, heval⟩ := hL n
-  let wBot (r : Fin C.termCount) (a : Fin n) : ℤ :=
-    if Disjoint (C.posLits r) (C.negLits r) then
-      if a ∈ C.posLits r then 1 else if a ∈ C.negLits r then -1 else 0
-    else 0
-  let θBot (r : Fin C.termCount) : ℤ :=
-    if Disjoint (C.posLits r) (C.negLits r) then ((C.posLits r).card : ℤ) else 1
+  choose wBot θBot hwBot hterm using
+    fun r : Fin C.termCount => exists_intLtfEval_eq_literalTermEval (C.posLits r) (C.negLits r)
   let C' : ThrOfPolyThrGate n := ⟨C.termCount, C.weight, C.threshold, wBot, θBot⟩
-  have hterm (r : Fin C.termCount) (x : BitString n) :
-      intLtfEval (wBot r) (θBot r) x = literalTermEval (C.posLits r) (C.negLits r) x := by
-    rw [intLtfEval, literalTermEval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-    by_cases hdisj : Disjoint (C.posLits r) (C.negLits r)
-    · simp only [wBot, θBot, hdisj, ite_true]
-      have hsplit :
-          (∑ a : Fin n, (if a ∈ C.posLits r then (1 : ℤ) else if a ∈ C.negLits r then -1 else 0) *
-              ((x a).toNat : ℤ)) =
-            (∑ a ∈ C.posLits r, ((x a).toNat : ℤ)) - ∑ a ∈ C.negLits r, ((x a).toNat : ℤ) := by
-        have hpt (a : Fin n) :
-            (if a ∈ C.posLits r then (1 : ℤ) else if a ∈ C.negLits r then -1 else 0) *
-              ((x a).toNat : ℤ) =
-            (if a ∈ C.posLits r then ((x a).toNat : ℤ) else 0) -
-              (if a ∈ C.negLits r then ((x a).toNat : ℤ) else 0) := by
-          by_cases haP : a ∈ C.posLits r
-          · simp [haP, Finset.disjoint_left.mp hdisj haP]
-          · by_cases haN : a ∈ C.negLits r <;> simp [haP, haN]
-        simp only [hpt, sum_sub_distrib, ← Finset.sum_filter, filter_mem_eq_inter, univ_inter]
-      have hP_le : (∑ a ∈ C.posLits r, ((x a).toNat : ℤ)) ≤ ∑ _a ∈ C.posLits r, (1 : ℤ) :=
-        sum_le_sum fun a _ => by cases x a <;> norm_num
-      have hN_nn : (0 : ℤ) ≤ ∑ a ∈ C.negLits r, ((x a).toNat : ℤ) :=
-        sum_nonneg fun a _ => Nat.cast_nonneg _
-      have hcardP : (∑ _a ∈ C.posLits r, (1 : ℤ)) = ((C.posLits r).card : ℤ) := by simp
-      rw [hsplit]
-      constructor
-      · intro hge
-        have hPeq := (Finset.sum_eq_sum_iff_of_le (s := C.posLits r)
-          (f := fun a => ((x a).toNat : ℤ)) (g := fun _ => (1 : ℤ)) fun a _ => by
-            cases x a <;> norm_num).mp (by omega)
-        have hNeq := (Finset.sum_eq_zero_iff_of_nonneg (s := C.negLits r)
-          (f := fun a => ((x a).toNat : ℤ)) fun a _ => Nat.cast_nonneg _).mp (by omega)
-        exact ⟨fun a ha => by have := hPeq a ha; cases hx : x a <;> simp_all,
-          fun a ha => by have := hNeq a ha; cases hx : x a <;> simp_all⟩
-      · rintro ⟨hP, hN⟩
-        have h1 : (∑ a ∈ C.posLits r, ((x a).toNat : ℤ)) = ((C.posLits r).card : ℤ) :=
-          calc ∑ a ∈ C.posLits r, ((x a).toNat : ℤ)
-              = ∑ _a ∈ C.posLits r, (1 : ℤ) := sum_congr rfl fun a ha => by simp [hP a ha]
-            _ = ((C.posLits r).card : ℤ) := by simp
-        have h2 : (∑ a ∈ C.negLits r, ((x a).toNat : ℤ)) = 0 :=
-          sum_eq_zero fun a ha => by simp [hN a ha]
-        omega
-    · simp only [wBot, θBot, hdisj, ite_false, zero_mul, sum_const_zero]
-      refine ⟨fun h => by omega, fun ⟨hP, hN⟩ => ?_⟩
-      obtain ⟨a, haP, haN⟩ := Finset.not_disjoint_iff.mp hdisj
-      have h1 := hP a haP; have h2 := hN a haN; simp_all
   refine ⟨C', ht.trans (Nat.le_add_right _ _), ?_, fun x => by
     simp only [heval x, C', ThrOfPolyThrGate.eval, ThrOfAndGate.eval, hterm]⟩
-  refine (Finset.sup_le fun r _ => ?_).trans (Nat.le_add_left n (s n))
-  calc (∑ a : Fin n, (wBot r a).natAbs)
-      ≤ ∑ _a : Fin n, 1 := sum_le_sum fun a _ => by dsimp only [wBot]; split_ifs <;> decide
-    _ = n := by simp
+  exact (Finset.sup_le fun r _ => (hwBot r).trans
+    ((card_le_univ _).trans_eq (Fintype.card_fin n))).trans (Nat.le_add_left n (s n))
 
 /-- **`THR_∞ ∘ THR_{poly} ⊆ THR_∞ ∘ SYM`**. -/
 theorem thrOfPolyThrClass_subset_thrOfSymClass : ThrOfPolyThrClass ⊆ ThrOfSymClass := by
