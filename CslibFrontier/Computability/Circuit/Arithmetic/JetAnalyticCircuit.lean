@@ -10,15 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
-import Mathlib.Algebra.Algebra.Rat
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
-import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Nat.Cast.Field
 import Mathlib.RingTheory.Binomial
-import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.RingTheory.PowerSeries.Exp
 import Mathlib.RingTheory.PowerSeries.Log
-import Mathlib.RingTheory.PowerSeries.Substitution
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
