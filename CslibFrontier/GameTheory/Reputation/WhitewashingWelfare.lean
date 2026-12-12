@@ -15,8 +15,6 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Data.Fintype.Basic
-import Mathlib.Topology.Algebra.InfiniteSum.Order
-import Mathlib.Topology.Algebra.InfiniteSum.Ring
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -55,8 +53,10 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
   * **Entry-fee Reputational-Grim (`entryFeeMDP`, `isOptimalPolicy_entryFee_iff`):** optimal over
     all history-dependent whitewashing policies if and only if `1 / 2 ≤ δ ∧ 1 / δ ≤ f`.
   * **Static-model exclusion flaw (`excludePostInitialMDP`,
-    `isOptimalPolicy_excludePostInitial_iff`, §27.3.1, p. 683):** without exogenous arrivals,
-    permanently defecting against post-initial newcomers sustains full welfare `2` for `1 / 2 ≤ δ`.
+    `isOptimalPolicy_excludePostInitial_iff`, `mdpContPayoff_excludePostInitial`, §27.3.1,
+    p. 683):** without exogenous arrivals, permanently defecting against post-initial newcomers
+    is optimal iff `1 / 2 ≤ δ` and yields continuation payoff `1` on the compliant path
+    (`s = true`, welfare `2`) and `0` once excluded (`s = false`).
   * **Dynamic turnover and execution-noise Pay-Your-Dues (`pydDynamicMDP`,
     `isOptimalPolicy_pydDynamic_iff`, §27.3–27.3.1, pp. 682–683):** with stationary newcomer
     fraction `q ∈ [0, 1)` and accidental-defection probability `ε ∈ [0, 1)`, deriving continuation
@@ -81,10 +81,11 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
     `AnonymousNewcomerNorm.socialWelfare_le_of_isWhitewashIC`,
     `AnonymousNewcomerNorm.socialWelfare_eq_bound_iff`,
     `AnonymousNewcomerNorm.partialPYD_attains_welfare_bound`):** every whitewashing-deterrent
-    1-round stationary anonymous-newcomer norm with newcomer fraction `q ∈ (0, 1)` satisfies
-    `W ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ)`, with equality iff `(vet, vet)` and `(new, new)`
-    achieve full cooperation `2`, `(new, vet)` puts zero mass on `(D, C)` and `(D, D)`, and
-    whitewashing IC binds tightly (`N.vetStagePayoff q - N.newStagePayoff q = 1 / δ`).
+    1-round stationary anonymous-newcomer norm (`IsWhitewashIC q δ`, requiring `0 < δ`) with
+    newcomer fraction `q ∈ (0, 1)` satisfies `W ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ)`, with
+    equality iff `(vet, vet)` and `(new, new)` achieve full cooperation `2`, `(new, vet)` puts
+    zero mass on `(D, C)` and `(D, D)`, and whitewashing IC binds tightly
+    (`N.vetStagePayoff q - N.newStagePayoff q = 1 / δ`).
   * **Unique optimality of pure Pay-Your-Dues
     (`PureAnonymousNewcomerNorm.socialWelfare_le_pyd_and_eq_iff`):** for `0 < q < 1` and
     `1 / (2 - q) ≤ δ < 1`, pure PYD uniquely maximizes social welfare among all pure 1-round
@@ -110,9 +111,10 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
   `isOptimalPolicy_persGrim_iff`: random-matching Reputational-Grim (`1 / 2 ≤ δ`) and
   Personalized-Grim (`N / (N + 1) ≤ δ`) SPNE characterizations.
 * `Cslib.GameTheory.Reputation.not_isOptimalPolicy_freeWhitewashGrim`,
-  `isOptimalPolicy_entryFee_iff`, and `mdpContPayoff_excludePostInitial`: free whitewashing
-  breakdown, entry-fee SPNE threshold `1 / 2 ≤ δ ∧ 1 / δ ≤ f`, and full cooperative equilibrium
-  payoff `1` under post-initial exclusion.
+  `isOptimalPolicy_entryFee_iff`, `mdpContPayoff_excludePostInitial`, and
+  `isOptimalPolicy_excludePostInitial_iff`: free whitewashing breakdown, entry-fee SPNE threshold
+  `1 / 2 ≤ δ ∧ 1 / δ ≤ f`, and post-initial exclusion continuation payoff `if s then 1 else 0`
+  (`1` on compliant state `true`) with SPNE threshold `1 / 2 ≤ δ`.
 * `Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_iff`: Pay-Your-Dues SPNE threshold
   `1 ≤ δ * (2 - q - 2 * ε + 2 * q * ε)` with turnover `q` and execution noise `ε`.
 * `Cslib.GameTheory.Reputation.pydDynamicMDP_nextNewcomerProb`,
@@ -352,7 +354,8 @@ theorem abs_expectedStagePayoff_le (π : MDPPolicy S P A) (t : ℕ) (h : List (S
       abs_weighted_sum_le (M.isMixedStrategy_nextDist s p _) fun s' => ih _ s'
 
 /-- Normalized discounted expected continuation payoff from history `h` and state `s`. -/
-noncomputable def mdpContPayoff (δ : ℝ) (π : MDPPolicy S P A) (h : List (S × P)) (s : S) : ℝ :=
+@[expose] noncomputable def mdpContPayoff (δ : ℝ) (π : MDPPolicy S P A)
+    (h : List (S × P)) (s : S) : ℝ :=
   discountedPayoff δ fun t => M.expectedStagePayoff π t h s
 
 theorem abs_mdpContPayoff_le {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (π : MDPPolicy S P A)
@@ -965,16 +968,18 @@ private theorem excludePostInitial_bellman (δ : ℝ) (s : Bool) :
   cases s <;> simp [excludePostInitialMDP, excludePostInitialAct, pdPayoff]
 
 /-- **Equilibrium payoff under post-initial exclusion** ([FriedmanResnickSami2007, §27.3.1,
-p. 683]): starting from compliant state `true` after any finite history `h`, permanent exclusion
-yields full cooperative discounted payoff `1` (welfare `2`). -/
+p. 683]): starting from state `s` after any finite history `h`, permanent exclusion yields
+discounted payoff `1` on the compliant path (`s = true`, welfare `2`) and `0` once excluded
+(`s = false`). -/
 theorem mdpContPayoff_excludePostInitial {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
-    (h : List (Bool × Unit)) :
-    excludePostInitialMDP.mdpContPayoff δ (stationaryPolicy excludePostInitialAct) h true = 1 :=
-  excludePostInitialMDP.mdpContPayoff_stationary_eq hδ₀ hδ₁ (excludePostInitial_bellman δ) h true
+    (h : List (Bool × Unit)) (s : Bool) :
+    excludePostInitialMDP.mdpContPayoff δ (stationaryPolicy excludePostInitialAct) h s =
+      if s then 1 else 0 :=
+  excludePostInitialMDP.mdpContPayoff_stationary_eq hδ₀ hδ₁ (excludePostInitial_bellman δ) h s
 
 /-- **Static-model flaw** ([FriedmanResnickSami2007, §27.3.1, p. 683]): without exogenous
 newcomers, permanent exclusion of post-initial arrivals is optimal over all history-dependent
-whitewashing policies iff `1 / 2 ≤ δ` (with equilibrium payoff `1` proved in
+whitewashing policies iff `1 / 2 ≤ δ` (with equilibrium payoff proved in
 `mdpContPayoff_excludePostInitial`). -/
 theorem isOptimalPolicy_excludePostInitial_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
     excludePostInitialMDP.IsOptimalPolicy δ (stationaryPolicy excludePostInitialAct) ↔

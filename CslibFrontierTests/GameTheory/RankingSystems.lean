@@ -21,7 +21,9 @@ import Mathlib.Tactic.NormNum
 
 * Substochastic PageRank single-entry unsaturated increase vs. row-sum-1 saturation boundary.
 * Whitewashing Pay-Your-Dues welfare optimality (`altNorm` vs. `pyd`), stationary newcomer share,
-  and discount-factor boundaries (`δ = 0`, `δ = -1`, `δ = 4 / 7` vs. `1 / 2`).
+  discount-factor boundaries (`δ = 0`, `δ = -1`, `δ = 4 / 7` vs. `1 / 2`), ordinary-`import`
+  unfolding of `WhitewashingWelfare` MDPs/`mdpContPayoff`/policies, `excludePostInitialMDP`
+  field/payoff checks, and slack vs. binding `socialWelfare_eq_bound_iff` witnesses.
 * Sequential peer prediction: static misreport gain vs. history-conditioned restoration on `Fin 3`
   and ex-post budget-balanced sequential transfer on `Fin 4`.
 -/
@@ -161,7 +163,6 @@ theorem test_isWhitewashIC_discount_boundaries :
 
 /-! ### Ordinary-`import` unfolding checks for MDPs, exclusion payoff, and bound equality -/
 
-open Cslib.GameTheory.Reputation in
 example :
     grimKState 2 [⟨.defect, .cooperate⟩] = 2 ∧
     grimK 2 [⟨.defect, .cooperate⟩] = .defect ∧
@@ -170,8 +171,27 @@ example :
     (persGrimMDP (N := 2) (by decide)).partnerDist true = 1 / 2 ∧
     (entryFeeMDP 1).stagePayoff .entering () ⟨.cooperate, false⟩ = 0 ∧
     entryFeeAct (1 / 2) 4 .bad = (fun () => ⟨.defect, false⟩) ∧
+    excludePostInitialMDP.stagePayoff false () ⟨.defect, false⟩ = 0 ∧
+    excludePostInitialMDP.nextDist true () ⟨.defect, true⟩ false = 1 ∧
+    excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
+      discountedPayoff (2 / 3) (fun t =>
+        excludePostInitialMDP.expectedStagePayoff
+          (stationaryPolicy excludePostInitialAct) t [] true) ∧
+    (pydDynamicMDP (q := 0) (ε := 0) le_rfl zero_le_one le_rfl zero_le_one).expectedStagePayoff
+      (stationaryPolicy pydDynamicAct) 0 [] .newcomer = -1 ∧
+    pydVetValue (4 / 5) (1 / 4) 0 - pydNewValue (4 / 5) (1 / 4) 0 = 7 / 20 := by
+  refine ⟨by decide, by decide, rfl, rfl, by norm_num [persGrimMDP],
+    by simp [entryFeeMDP, pdPayoff], ?_, by simp [excludePostInitialMDP, pdPayoff],
+    by simp [excludePostInitialMDP], rfl, ?_, by norm_num [pydVetValue, pydNewValue]⟩
+  · funext ()
+    norm_num [entryFeeAct]
+  · simp [pydDynamicMDP, StationaryMDP.expectedStagePayoff, stationaryPolicy, pydDynamicAct]
+
+example :
     excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
       1 ∧
+    excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] false =
+      0 ∧
     excludePostInitialMDP.mdpContPayoff (2 / 3) (fun _ _ _ => ⟨.defect, true⟩) [] true ≤
       excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct)
         [] true ∧
@@ -188,12 +208,7 @@ example :
           excludePostInitialMDP.nextDist true ()
             (stationaryPolicy excludePostInitialAct [] true ()) s' *
             excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct)
-              [(true, ())] s') ∧
-    (pydDynamicMDP (q := 0) (ε := 0) le_rfl zero_le_one le_rfl zero_le_one).expectedStagePayoff
-      (stationaryPolicy pydDynamicAct) 0 [] .newcomer = -1 ∧
-    pydVetValue (4 / 5) (1 / 4) 0 - pydNewValue (4 / 5) (1 / 4) 0 = 7 / 20 ∧
-    AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) ≠
-      2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 5)) := by
+              [(true, ())] s') := by
   have hExclOpt :
       excludePostInitialMDP.IsOptimalPolicy (2 / 3) (stationaryPolicy excludePostInitialAct) :=
     (isOptimalPolicy_excludePostInitial_iff (by norm_num) (by norm_num)).2 (by norm_num)
@@ -203,33 +218,42 @@ example :
       hExclOpt
   dsimp only [StationaryMDP.IsOptimalPolicy] at hExclOpt
   dsimp only [StationaryMDP.NoOneShotDevMDP] at hExclDev
-  have hPayoff :
-      excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
-        1 :=
-    mdpContPayoff_excludePostInitial (by norm_num) (by norm_num) []
-  have hic : AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 5) :=
+  exact ⟨(mdpContPayoff_excludePostInitial (by norm_num) (by norm_num) [] true).trans
+      (ite_eq_left rfl),
+    (mdpContPayoff_excludePostInitial (by norm_num) (by norm_num) [] false).trans
+      (ite_eq_right Bool.false_ne_true),
+    hExclOpt [] true _,
+    fun a => hExclDev [] true () a (by simp [excludePostInitialMDP])⟩
+
+example :
+    AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) ≠
+      2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 5)) ∧
+    AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) =
+      2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 7)) := by
+  have hicSlack : AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 5) :=
     AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff.2 ⟨by norm_num, by norm_num⟩
   have hBoundNe :
       AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) ≠
         2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 5)) := by
     intro heq
     have hEq := (AnonymousNewcomerNorm.purePYD.socialWelfare_eq_bound_iff
-      (by norm_num) (by norm_num) hic).mp heq
+      (by norm_num) (by norm_num) hicSlack).mp heq
     simp only [AnonymousNewcomerNorm.purePYD, AnonymousNewcomerNorm.vetStagePayoff,
       AnonymousNewcomerNorm.newStagePayoff, AnonymousNewcomerNorm.vetPayoffNV,
       AnonymousNewcomerNorm.newPayoffNV] at hEq
     norm_num at hEq
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hPayoff, hExclOpt [] true _,
-    fun a => hExclDev [] true () a (by simp [excludePostInitialMDP]), ?_, ?_, hBoundNe⟩
-  · decide
-  · decide
-  · rfl
-  · rfl
-  · norm_num [persGrimMDP]
-  · simp [entryFeeMDP, pdPayoff]
-  · funext p; cases p; simp [entryFeeAct]; norm_num
-  · simp [pydDynamicMDP, StationaryMDP.expectedStagePayoff, stationaryPolicy, pydDynamicAct]
-  · norm_num [pydVetValue, pydNewValue]
+  have hicBind : AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 7) :=
+    AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff.2 ⟨by norm_num, by norm_num⟩
+  have hBoundEq :
+      AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) =
+        2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 7)) := by
+    refine (AnonymousNewcomerNorm.purePYD.socialWelfare_eq_bound_iff
+      (by norm_num) (by norm_num) hicBind).mpr ⟨rfl, rfl, rfl, rfl, ?_⟩
+    simp only [AnonymousNewcomerNorm.purePYD, AnonymousNewcomerNorm.vetStagePayoff,
+      AnonymousNewcomerNorm.newStagePayoff, AnonymousNewcomerNorm.vetPayoffNV,
+      AnonymousNewcomerNorm.newPayoffNV]
+    norm_num
+  exact ⟨hBoundNe, hBoundEq⟩
 
 /-! ### Sequential peer prediction misreport vs. history-conditioned restoration -/
 
