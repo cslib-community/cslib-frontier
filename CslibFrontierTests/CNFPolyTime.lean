@@ -8,12 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Problems.SAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.PolyTime.CNF.GreedyParityContext
 import CslibFrontier.Foundations.Data.BitString.List.Dot
-import CslibFrontier.Logics.Propositional.CNF.Compact
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
@@ -160,6 +156,39 @@ example : ComputableInPolySpace
     (GreedyContext.encGreedyInput encContext) (encList encBits) :=
   GreedyContext.computableInPolySpace_greedy cert
     (NativeCertificate.ofPolyTime_isPolynomial count_polyTime).2
+
+-- External `module` usability of certificate-level `.space`/`.time` bounds without `import all`.
+example :
+    PolyBounded (fun a => (GreedyContext.encInput encContext a).length)
+      (GreedyContext.selectCertificate cert).space ∧
+    PolyBounded (fun a => (GreedyContext.encGreedyInput encContext a).length)
+      (GreedyContext.greedyCertificate cert).space ∧
+    (∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
+      (∀ c m rows,
+        let a := (c, m, 0, rows)
+        (GreedyContext.selectCertificate cert).time a ≤
+          2 * (poly (GreedyContext.encInput encContext a).length +
+            cert.time (c, rows ++ [List.replicate m false]))) ∧
+      (∀ c m rows,
+        let a := (c, 0, m, 0, rows)
+        (GreedyContext.greedyCertificate cert).time a ≤
+          2 * (poly (GreedyContext.encGreedyInput encContext a).length +
+            cert.time (c, rows ++ [List.replicate m false])))) := by
+  have hSp := (NativeCertificate.ofPolyTime_isPolynomial count_polyTime).2
+  obtain ⟨p₁, hp₁, -, hB₁⟩ := GreedyContext.selectCertificate_bounds cert hSp
+  obtain ⟨p₂, hp₂, -, hB₂⟩ := GreedyContext.greedyCertificate_bounds cert hSp
+  have hm0 (m j : ℕ) : materializeTestRow m (decodeTestTuple m 0 j) = List.replicate m false := by
+    simp only [decodeTestTuple_zero_right, materializeTestRow, List.foldl_nil, List.map_const',
+      List.length_range]
+  refine ⟨GreedyContext.polyBounded_selectCertificate_space cert hSp,
+    GreedyContext.polyBounded_greedyCertificate_space cert hSp,
+    fun L => p₁ L + p₂ L, hp₁.add hp₂, fun c m rows => ?_, fun c m rows => ?_⟩
+  · have h := (hB₁ (c, m, 0, rows)).2 (cert.time (c, rows ++ [List.replicate m false]))
+      (fun j _ => by rw [hm0])
+    simp only [candidateTupleCount_zero_right] at h; dsimp only; omega
+  · have h := (hB₂ (c, 0, m, 0, rows)).2 (cert.time (c, rows ++ [List.replicate m false]))
+      (fun i hi j _ => by cases Nat.eq_zero_of_le_zero hi; rw [greedyParityRowsAt_zero, hm0])
+    simp only [candidateTupleCount_zero_right] at h; dsimp only; omega
 
 private def formula (c : Context) : CNF (Fin 1) :=
   if c.1 then [[(0, true), (0, false)]] else [[(0, true)]]

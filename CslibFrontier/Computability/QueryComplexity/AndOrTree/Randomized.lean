@@ -292,6 +292,24 @@ theorem directionalRate_lt_seven_fourths : directionalRate < 7 / 4 := by
 theorem directionalRate_sq_lt_three : directionalRate ^ 2 < 3 := by
   linarith [two_mul_directionalRate_sq, directionalRate_lt_seven_fourths]
 
+/-- `3 / 4 < log₂ α`: the NAND-tree exponent `log₂ ((1 + √33) / 4) ≈ 0.75373` strictly exceeds
+`3 / 4`. -/
+theorem three_quarters_lt_logb_directionalRate :
+    (3 / 4 : ℝ) < Real.logb 2 directionalRate := by
+  have h2 := two_mul_directionalRate_sq
+  have h32 := three_halves_lt_directionalRate
+  have hα_gt : (28 : ℝ) / 17 < directionalRate := by nlinarith
+  have hα4 : (8 : ℝ) < directionalRate ^ 4 := by
+    have h4 : 8 * directionalRate ^ 4 = 17 * directionalRate + 36 := by
+      linear_combination (4 * directionalRate ^ 2 + 2 * directionalRate + 9) * h2
+    linarith
+  have hlog : Real.logb 2 (8 : ℝ) < Real.logb 2 (directionalRate ^ 4) :=
+    Real.logb_lt_logb (by norm_num) (by norm_num) hα4
+  rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num)] at hlog
+  norm_num at hlog
+  linarith
+
 /-- **The sharp bound for the directional algorithm**, after Snir [Snir][Snir1985]: with
 `α = directionalRate`, the expected cost at depth `d` is at most `α ^ d` on value `true` and
 `(α - 1 / 2) α ^ d` on value `false`. With `A = α ^ d`, the induction step needs

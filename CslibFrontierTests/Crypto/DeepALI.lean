@@ -736,4 +736,44 @@ example (adv : DeepALIProver airUnsatGoldilocks) :
     ENNReal.coe_ofNat, ENNReal.coe_one, goldilocksP,
     (by decide : 7 ^ 1 = 7), Nat.cast_ofNat] using ENNReal.coe_lt_coe.mpr hnn
 
+/-! ### 5. External `module` trace-column candidate-list specs (`traceColCandList`) -/
+
+/-- External `module` transparency and membership/cardinality checks for `traceColCandList`. -/
+example :
+    let sys2 : DeepALISystem (ZMod 257) 2 2 2 0 :=
+      { params := airSat257.params
+        maskCol := fun _ => 0
+        maskShift := airSat257.maskShift
+        constraintPoly := airSat257.constraintPoly
+        zerofier := airSat257.zerofier
+        hzerofier_monic := airSat257.hzerofier_monic
+        hquot_deg := airSat257.hquot_deg
+        oodDom := airSat257.oodDom
+        hood_nonempty := airSat257.hood_nonempty
+        hood_coset := airSat257.hood_coset
+        hood_mask := airSat257.hood_mask
+        hood_zerofier := airSat257.hood_zerofier }
+    let T : Fin 2 → Fin (2 ^ airSat257.params.d) → ZMod 257 := fun _ _ => 0
+    (traceColCandList sys2 T 6 0).card ≤ 1 ∧
+    ((0 : (ZMod 257)[X]) ∈ traceColCandList sys2 T 6 0) ∧
+    traceColCandList sys2 T 6 1 = {0} ∧
+    ((0 : (ZMod 257)[X]) ∈ traceColCandList sys2 T 6 1) := by
+  intro sys2 T
+  have hyes : ∃ u : Fin 2, sys2.maskCol u = 0 := ⟨0, rfl⟩
+  have hno : ¬ ∃ u : Fin 2, sys2.maskCol u = 1 := by simp [sys2]
+  have huniq : Fintype.card (Fin (2 ^ sys2.params.d)) + (sys2.params.dim 0 + 1) ≤ 2 * 6 := by
+    decide
+  have hle1 : (traceColCandList sys2 T 6 0).card ≤ 1 :=
+    card_traceColCandList_le sys2 T 0 le_rfl
+      (card_agreePolyList_le_one_of_unique sys2.evalDom_injective huniq (T 0))
+  refine ⟨hle1, ?_, ?_, ?_⟩
+  · simp only [mem_traceColCandList, hyes, ↓reduceIte, mem_agreePolyList]
+    refine ⟨?_, ?_⟩
+    · rw [Polynomial.degree_zero]
+      exact WithBot.bot_lt_coe _
+    · simp only [Polynomial.eval_zero]
+      decide
+  · simp only [traceColCandList, hno, ↓reduceIte]
+  · simp only [mem_traceColCandList, hno, ↓reduceIte]
+
 end CslibFrontierTests.Crypto.DeepALI

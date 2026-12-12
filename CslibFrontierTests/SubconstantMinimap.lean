@@ -138,6 +138,63 @@ theorem sample_matching_bounds (A : Finset (Fin 6)) (hA : A.card ≤ 3)
   ⟨rfl, DynamicMatching.expect_rounds_le hA,
     DynamicMatching.expect_relocDist_replace_le x y hA hrep⟩
 
+/-- Public `DynamicMatching` boundary checks: empty bin set never matches (without
+`A.card ≤ B.card`), `stateAt` stabilizes at `U'`, and `rounds` / `roundsOn` agree with `stateAt`
+emptiness on a concrete single-round scheme. -/
+private theorem dynamicMatching_public_api (h : DynamicMatching.Scheme 2 1)
+    (A : Finset (Fin 2)) (a : Fin 2) :
+    DynamicMatching.matchOptOn h A ∅ a = none ∧
+    DynamicMatching.stateAt h A ∅ 3 = DynamicMatching.stateAt h A ∅ 2 ∧
+    (let h₁ : DynamicMatching.Scheme 1 1 := fun _ => Equiv.refl (Fin 2)
+     DynamicMatching.rounds h₁ ({0} : Finset (Fin 1)) = 1 ∧
+     DynamicMatching.matchOpt h₁ ({0} : Finset (Fin 1)) 0 = some 0 ∧
+     (DynamicMatching.stateAt h₁ ({0} : Finset (Fin 1)) {0} 1).1 = ∅ ∧
+     (0 : Fin 1) ∉ (DynamicMatching.stateAt h₁ ({0} : Finset (Fin 1)) {0} 1).2) := by
+  refine ⟨?_, DynamicMatching.stateAt_succ_of_le h A ∅ le_rfl, ?_⟩
+  · cases hm : DynamicMatching.matchOptOn h A ∅ a with
+    | none => rfl
+    | some b => exact absurd (DynamicMatching.matchOptOn_mem_bins h A ∅ hm).2 (by simp)
+  · dsimp only
+    let h₁ : DynamicMatching.Scheme 1 1 := fun _ => Equiv.refl (Fin 2)
+    have hrm : DynamicMatching.roundMatchOpt (h₁ 0) ({0} : Finset (Fin 1))
+        ({0} : Finset (Fin 1)) 0 = some 0 := by
+      rw [DynamicMatching.roundMatchOpt_eq_some_iff]
+      refine ⟨Finset.mem_singleton_self 0, Finset.mem_singleton_self 0, Or.inl ⟨by decide, ?_⟩⟩
+      rintro z (⟨a', _, rfl⟩ | ⟨b', _, rfl⟩) hlt
+      · obtain rfl : a' = 0 := Subsingleton.elim _ _
+        exact absurd hlt (by simp [h₁])
+      · obtain rfl : b' = 0 := Subsingleton.elim _ _
+        simp [h₁]
+    have hm' : DynamicMatching.matchOptOn h₁ ({0} : Finset (Fin 1)) {0} 0 = some 0 := by
+      refine DynamicMatching.matchOptOn_eq_some_of_roundMatchOpt h₁ {0} {0} Nat.zero_lt_one ?_
+      rw [DynamicMatching.stateAt_zero]
+      exact hrm
+    have hm : DynamicMatching.matchOpt h₁ ({0} : Finset (Fin 1)) 0 = some 0 := by
+      rw [DynamicMatching.matchOpt_eq_matchOptOn,
+        show (Finset.univ : Finset (Fin 1)) = {0} from by ext x; simp [Subsingleton.elim x 0]]
+      exact hm'
+    have hst1 : (DynamicMatching.stateAt h₁ ({0} : Finset (Fin 1)) {0} 1).1 = ∅ := by
+      have hnot : (0 : Fin 1) ∉ (DynamicMatching.stateAt h₁ ({0} : Finset (Fin 1)) {0} 1).1 :=
+        (Finset.mem_sdiff.mp ((DynamicMatching.matchOptOn_isSome_iff_mem_sdiff h₁ {0} {0} 0).mp
+          (by simp [hm']))).2
+      ext x
+      obtain rfl : x = 0 := Subsingleton.elim _ _
+      simp [hnot]
+    have hle : DynamicMatching.rounds h₁ ({0} : Finset (Fin 1)) ≤ 1 := by
+      rw [DynamicMatching.rounds_eq_roundsOn]
+      exact DynamicMatching.roundsOn_le_of_stateAt_balls_eq_empty h₁ hst1
+    have hge : 1 ≤ DynamicMatching.rounds h₁ ({0} : Finset (Fin 1)) := by
+      rw [DynamicMatching.rounds_eq_roundsOn, DynamicMatching.roundsOn_eq_card_filter]
+      have h0 : 0 ∈ (Finset.range 1).filter fun i =>
+          (DynamicMatching.stateAt h₁ ({0} : Finset (Fin 1)) {0} i).1.Nonempty := by
+        simp [DynamicMatching.stateAt_zero]
+      exact (Finset.card_singleton 0).symm.trans_le
+        (Finset.card_le_card (Finset.singleton_subset_iff.mpr h0))
+    have hbin : (0 : Fin 1) ∉ (DynamicMatching.stateAt h₁ ({0} : Finset (Fin 1)) {0} 1).2 :=
+      (Finset.mem_sdiff.mp (DynamicMatching.matchOptOn_eq_some_mem_sdiff h₁ {0} {0} hm')).2
+    exact ⟨Nat.le_antisymm hle hge, hm,
+      DynamicMatching.stateAt_balls_eq_empty_of_roundsOn_le h₁ le_rfl hle, hbin⟩
+
 /-! ## 3. Fixed-Capacity Leaf Minimap (`Minimap`, Lemma 3.7 & Section 5.2) -/
 
 -- Subconstant leaf bit budget on `(U', n', X) = (8, 4, 33)`:

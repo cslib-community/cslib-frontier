@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Foundations.Data.Fin.NeZero
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
 /-!
 # Bar-Ilan–Beaver Multi-Party Field Inversion and Secure Field Division
@@ -50,9 +52,10 @@ with shared multiplication:
   and memoryless world.
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invSchedule`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invProtocol`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invViewOf`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invFunctionality`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invSim`: inversion protocol, functionality, and
-  static-coalition simulator.
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invSim`: inversion protocol, view constructor,
+  functionality, and static-coalition simulator.
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divSchedule`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divCoins`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divFunctionality`,
@@ -62,6 +65,14 @@ with shared multiplication:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.isQueryBounded_invWorld_iff`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.isQueryBounded_run_invWorld`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.isQueryBounded_run_invProtocol`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.isQueryBounded_run_divProtocol`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.isQueryBounded_run_invProtocol_invWorld`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.isQueryBounded_run_divProtocol_invWorld`: closed
+  uniform-sampling and oracle query budgets (`2`/`1` per oracle op, `3` for `invProtocol`, `4` for
+  `divProtocol`).
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.sum_output_invProtocol`: output shares of
   `invProtocol` sum to `(∑ i, x_i)⁻¹` for every `x : Fin m → F`.
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.idealJoint_eq_realJoint_invProtocol`: exact joint
@@ -72,6 +83,15 @@ with shared multiplication:
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.idealJoint_eq_realJoint_divProtocol`: exact joint
   view-and-output equality between `idealJoint` and `realJoint` of `divProtocol` for every proper
   static coalition `I ≠ Finset.univ` when `∑ i, (ab i).2 ≠ 0`.
+
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.outputAt_invProtocol`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.evalWith_invProtocol`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.eval_idealJoint_invSim`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.realJoint_divProtocol_eq`,
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.eval_idealJoint_divSim`: structural evaluation
+  equations for `invProtocol`, `invSim`, `divProtocol`, and `divSim`.
 
 ## Scope
 
@@ -150,6 +170,68 @@ noncomputable def invWorld (F : Type) [Field F] [Fintype F] [DecidableEq F] (m :
     | .sampleMask => sampleUnitMask F m
     | .sharedMul => sharedMulFunctionality m q
 
+/-- Oracle query cost for `invHybridSpec F m`: `2` uniform draws per `.sampleMask` and `1` per
+`.sharedMul`. -/
+@[expose, reducible] def invOpCost : InvOp → ℕ
+  | .sampleMask => 2
+  | .sharedMul => 1
+
+/-- Exact unit-query threshold for `invWorld F m`: `.sampleMask` requires `2 ≤ n` uniform sampling
+calls and `.sharedMul` requires `1 ≤ n`. -/
+theorem isQueryBounded_invWorld_iff (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    (m : ℕ) (op : (invHybridSpec F m).Op)
+    (q : (s : Fin ((invHybridSpec F m).arity op)) → (invHybridSpec F m).Query op s) (n : ℕ) :
+    (invWorld F m op q).IsQueryBounded n ↔ invOpCost op ≤ n := by
+  rw [OracleComp.IsQueryBounded]
+  cases op with
+  | sampleMask =>
+    dsimp only [invWorld, sampleUnitMask, invOpCost]
+    rw [ProbComp.isCostBounded_uniform_bind_iff]
+    have hcont : (∀ r : Fˣ, OracleComp.IsCostBounded (fun _ => 1)
+        (ProbComp.sampleAdditiveShares m (r : F)) (n - 1)) ↔ 1 ≤ n - 1 := by
+      simp_rw [ProbComp.isCostBounded_sampleAdditiveShares_iff]
+      exact ⟨fun h => h 1, fun h _ => h⟩
+    rw [hcont]
+    omega
+  | sharedMul =>
+    dsimp only [invWorld, sharedMulFunctionality, invOpCost]
+    rw [ProbComp.isCostBounded_sampleAdditiveShares_iff]
+
+/-- Running a `ProbOracleComp (invHybridSpec F m).toOracleSpec` program with at most `c` private
+uniform draws and weighted oracle budget `q` (`2` per `.sampleMask`, `1` per `.sharedMul`)
+against `invWorld F m` makes at most `c + q` uniform sampling calls. -/
+theorem isQueryBounded_run_invWorld {F α : Type} [Field F] [Fintype F] [DecidableEq F] {m : ℕ}
+    {program : ProbOracleComp (invHybridSpec F m).toOracleSpec α} {c q : ℕ}
+    (hcoin : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) program c)
+    (hmask : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun r => invOpCost r.1)
+      program q) :
+    (ProbOracleComp.run program fun r => invWorld F m r.1 r.2).IsQueryBounded (c + q) := by
+  have hsum : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) fun r => invOpCost r.1)
+      program (c + q) :=
+    (hcoin.add hmask).of_le fun r => by rcases r with _ | _ <;> simp
+  refine hsum.interpret fun r => ?_
+  cases r with
+  | inl n => exact ProbComp.isQueryBounded_unifFin n
+  | inr req =>
+    rcases req with ⟨op, q⟩
+    exact (isQueryBounded_invWorld_iff F m op q _).mpr le_rfl
+
+private theorem isQueryBounded_run_zeroCoin_protocol_invWorld {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] {m : ℕ} {sc : Schedule m (invHybridSpec F m)}
+    {In Coins Out : Fin m → Type} (proto : Protocol m (invHybridSpec F m) sc In Coins Out)
+    (hcoin : ∀ coinCost i, OracleComp.IsCostBounded coinCost (proto.sampleCoins i) 0)
+    (x : (i : Fin m) → In i) {q : ℕ} (hq : sc.oracleCost invOpCost = q) :
+    (ProbOracleComp.run (proto.run x) fun r => invWorld F m r.1 r.2).IsQueryBounded q := by
+  have hpriv : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
+      (proto.run x) 0 := by
+    simpa only [Nat.mul_zero, Schedule.oracleCost_zero, Nat.add_zero] using
+      proto.isCostBounded_run (fun _ => 1) (cCoin := 0) (hcoin _) x (fun _ => 0)
+  have hmask : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun r => invOpCost r.1)
+      (proto.run x) q := by
+    simpa only [hq, Nat.mul_zero, Nat.zero_add] using
+      proto.isCostBounded_run (fun _ => 0) (cCoin := 0) (hcoin _) x invOpCost
+  simpa only [Nat.zero_add] using isQueryBounded_run_invWorld (c := 0) (q := q) hpriv hmask
+
 /-- Schedule for `invProtocol F m`: two oracle rounds (`.sampleMask`, `.sharedMul`) followed by an
 all-to-all broadcast phase in `F` (`allToAllSchedule` expands that phase to `m²` point-to-point
 rounds including self-pairs). -/
@@ -195,7 +277,9 @@ def invProtocol (F : Type) [Field F] (m : ℕ) :
           (fun i ((_, recvMask), _) msgs =>
             (∑ j : Fin m, msgs j)⁻¹ * recvMask i rfl)))
 
-private def invViewOf {F : Type} {m : ℕ} (i : Fin m) (x_i r_i w_i : F) (msgs : Fin m → F) :
+/-- Assembles party `i`'s concrete `PartyView` in `invProtocol F m` from its input `x_i`,
+`.sampleMask` share `r_i`, `.sharedMul` share `w_i`, and broadcast vector `msgs`. -/
+@[expose] def invViewOf {F : Type} {m : ℕ} (i : Fin m) (x_i r_i w_i : F) (msgs : Fin m → F) :
     PartyView (fun _ => F) (fun _ => Unit) (invSchedule F m) i where
   input := x_i
   coins := ()
@@ -203,21 +287,61 @@ private def invViewOf {F : Type} {m : ℕ} (i : Fin m) (x_i r_i w_i : F) (msgs :
     (Round.receivedOracleRefl (spec := invHybridSpec F m) (op := .sharedMul) i w_i,
      receivedScheduleOfInbox (spec := invHybridSpec F m) i msgs (allPairs m)))
 
-private theorem evalWith_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] {m : ℕ}
+/-- `invProtocol` makes at most `2` external calls to `invHybridSpec F m` (and `0` private
+uniform draws). -/
+theorem isQueryBounded_run_invProtocol (F : Type) [Field F] (m : ℕ) (x : Fin m → F) :
+    ((invProtocol F m).run x).IsQueryBounded 2 := by
+  have h := (invProtocol F m).isCostBounded_run (fun _ => 1) (cCoin := 0)
+    (fun _ => OracleComp.IsCostBounded.pure _ 0) x (fun _ => 1)
+  simp only [invSchedule, Schedule.oracleCost_oracle, allToAllSchedule, oracleCost_msgSchedule,
+    Nat.mul_zero, Nat.zero_add] at h
+  exact h.of_le fun r => by rcases r with _ | _ <;> simp
+
+/-- Running `(invProtocol F m).run x` against `invWorld F m` makes at most `3` uniform sampling
+calls (`2` for `.sampleMask` plus `1` for `.sharedMul`). -/
+theorem isQueryBounded_run_invProtocol_invWorld (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    (m : ℕ) (x : Fin m → F) :
+    (ProbOracleComp.run ((invProtocol F m).run x)
+        fun r => invWorld F m r.1 r.2).IsQueryBounded 3 :=
+  isQueryBounded_run_zeroCoin_protocol_invWorld (invProtocol F m)
+    (fun _ _ => OracleComp.IsCostBounded.pure _ 0) x <| by
+      simp only [invSchedule, Schedule.oracleCost_oracle, allToAllSchedule, oracleCost_msgSchedule,
+        invOpCost]
+
+/-- Output extracted by party `i` in `invProtocol` from a `.sampleMask` share `r_i`, `.sharedMul`
+share `w_i`, and broadcast vector `msgs`. -/
+theorem outputAt_invProtocol {F : Type} [Field F] {m : ℕ} (i : Fin m) (x_i r_i w_i : F)
+    (msgs : Fin m → F) :
+    (invProtocol F m).steps.outputAt i (x_i, ())
+        (Round.receivedOracleRefl (spec := invHybridSpec F m) (op := .sampleMask) i r_i,
+          Round.receivedOracleRefl (spec := invHybridSpec F m) (op := .sharedMul) i w_i,
+          receivedScheduleOfInbox i msgs (allPairs m)) =
+      (∑ j : Fin m, msgs j)⁻¹ * r_i := by
+  dsimp only [invProtocol, Steps.outputAt]
+  rw [outputAt_broadcastSteps]
+  simp only [Round.receivedOracleRefl_apply]
+
+/-- Exact evaluation law for `(invProtocol F m).evalWith (invWorld F m) x`: draws a uniform unit
+`r : Fˣ`, additive shares `rShares` of `(r : F)`, and `sharedMulFunctionality` shares `wShares`
+of `(∑ j, x j) * r`, assembling each party's `invViewOf` and output share
+`(∑ j, wShares j)⁻¹ * rShares i`. -/
+theorem evalWith_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] {m : ℕ}
     (x : Fin m → F) :
     (invProtocol F m).evalWith (invWorld F m) x =
-      (ProbComp.eval (sampleUnitMask F m)).bind fun rShares =>
-        (ProbComp.eval (sharedMulFunctionality m (fun j => (x j, rShares j)))).map
-          fun wShares =>
-            let u : F := ∑ j : Fin m, wShares j
-            (fun i => invViewOf i (x i) (rShares i) (wShares i) wShares,
-             fun i => invLocalShare u (rShares i)) := by
+      (ProbComp.eval (ProbComp.uniform Fˣ)).bind fun r =>
+        (ProbComp.eval (ProbComp.sampleAdditiveShares m (r : F))).bind fun rShares =>
+          (ProbComp.eval (sharedMulFunctionality m (fun j => (x j, rShares j)))).map
+            fun wShares =>
+              (fun i => invViewOf i (x i) (rShares i) (wShares i) wShares,
+               fun i => (∑ j : Fin m, wShares j)⁻¹ * rShares i) := by
   rw [Protocol.evalWith_eq]
   change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
   rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [invProtocol, invWorld, Steps.evalWith_oracle, evalWith_broadcastSteps,
-    PMF.map_bind, PMF.pure_map]
-  refine congrArg (PMF.bind (ProbComp.eval (sampleUnitMask F m))) (funext fun rShares => ?_)
+  simp only [invProtocol, invWorld, sampleUnitMask, Steps.evalWith_oracle,
+    evalWith_broadcastSteps, ProbComp.eval_bind, PMF.bind_bind, PMF.map_bind, PMF.pure_map]
+  refine congrArg (PMF.bind (ProbComp.eval (ProbComp.uniform Fˣ))) (funext fun r => ?_)
+  refine congrArg (PMF.bind (ProbComp.eval (ProbComp.sampleAdditiveShares m (r : F))))
+    (funext fun rShares => ?_)
   have hq :
       (fun s : Fin m =>
         (x (Function.Embedding.refl (Fin m) s),
@@ -235,7 +359,7 @@ private theorem evalWith_invProtocol {F : Type} [Field F] [Fintype F] [Decidable
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
   · exact PartyView.ext rfl rfl (Prod.ext (hmask i) (Prod.ext (hmul i) rfl))
   · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps, hmask, hmul,
-      invLocalShare, Round.receivedOracleRefl_apply]
+      Round.receivedOracleRefl_apply]
 
 /-- Output correctness of `invProtocol`: for every `m` and every `x : Fin m → F` (including zero
 input sum and `m = 0`), every supported execution outputs additive shares summing to
@@ -249,8 +373,7 @@ theorem sum_output_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] 
   by_cases hm : m = 0
   · subst hm; simp
   · have : NeZero m := ⟨hm⟩
-    supp_cases hres [evalWith_invProtocol] with ⟨rShares, hrShares, wShares, hwShares, rfl⟩
-    supp_cases hrShares [sampleUnitMask] with ⟨r, hrShares⟩
+    supp_cases hres [evalWith_invProtocol] with ⟨r, rShares, hrShares, wShares, hwShares, rfl⟩
     have hsumR : ∑ i : Fin m, rShares i = (r : F) :=
       ProbComp.sum_sampleAdditiveShares (r : F) hrShares
     have hsumW : ∑ j : Fin m, wShares j = (∑ i : Fin m, x i) * (r : F) := by
@@ -277,6 +400,19 @@ noncomputable def invSim (F : Type) [Field F] [Fintype F] [DecidableEq F]
     let u ← ProbComp.uniform Fˣ
     let w ← ProbComp.sampleAdditiveShares m (u : F)
     return fun i => invViewOf i.val (xI i) ((u : F) * outI i) (w i.val) w
+
+/-- Expanded joint distribution of `idealJoint (invFunctionality F m) I (invSim F m I) x`. -/
+theorem eval_idealJoint_invSim {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {m : ℕ} (I : Finset (Fin m)) (x : Fin m → F) :
+    ProbComp.eval (idealJoint (invFunctionality F m) I (invSim F m I) x) =
+      (ProbComp.eval (ProbComp.sampleAdditiveShares m (∑ i : Fin m, x i)⁻¹)).bind fun y =>
+        (ProbComp.eval (ProbComp.uniform Fˣ)).bind fun u =>
+          (ProbComp.eval (ProbComp.sampleAdditiveShares m (u : F))).map fun w =>
+            (fun i : I => invViewOf i.val (x i.val) ((u : F) * y i.val) (w i.val) w, y) := by
+  rw [eval_idealJoint]
+  simp only [invFunctionality, invSim, Finset.restrict, pmf_norm, ProbComp.eval_bind,
+    ProbComp.eval_pure]
+  rfl
 
 private theorem completeSharesErase_invLocalShare {F : Type} [Field F] {m : ℕ}
     (jSim : Fin m) (x : Fin m → F) (X r : Fˣ) (hX : (X : F) = ∑ i : Fin m, x i)
@@ -305,8 +441,8 @@ private theorem realJoint_invProtocol_eq {F : Type} [Field F] [Fintype F] [Decid
           (ProbComp.eval (ProbComp.sampleAdditiveShares m (u : F))).map fun w =>
             (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (w i.val) w,
              fun i : Fin m => invLocalShare (u : F) (rShares i)) := by
-  simp only [Protocol.realJoint, evalWith_invProtocol, sampleUnitMask, ProbComp.eval_uniform,
-    pmf_norm, PMF.map_bind, PMF.bind_bind]
+  simp only [Protocol.realJoint, evalWith_invProtocol, ProbComp.eval_uniform,
+    pmf_norm, PMF.map_bind]
   trans (PMF.uniformOfFintype Fˣ).bind fun r =>
       (PMF.uniformOfFintype (↥(Finset.univ.erase jSim) → F)).bind fun rE =>
         let rShares := ProbComp.completeSharesErase jSim (r : F) rE
@@ -560,6 +696,119 @@ noncomputable def divSim (F : Type) [Field F] [Fintype F] [DecidableEq F]
     CoalitionSimulator (divSchedule F m) (fun _ => F × F) (divCoins m) (fun _ => F) I :=
   composeSim (divHybridProtocol F m) (divHybridSim F m I) (divSubSim F m)
 
+private theorem isCostBounded_divProtocol_sampleCoins {F : Type} [Field F] (m : ℕ)
+    (coinCost : ℕ → ℕ) (i : Fin m) :
+    OracleComp.IsCostBounded coinCost ((divProtocol F m).sampleCoins i) 0 := by
+  dsimp only [divProtocol, divHybridProtocol, Protocol.compose, Composition.sampleSubCoins]
+  have h1 := Composition.isCostBounded_sampleSlotCoins (Function.Embedding.refl (Fin m))
+    (fun s => (divSub F m .inv).sampleCoins s) coinCost (cCoin := 0)
+    (fun _ => by dsimp only [divSub, invProtocol]; exact OracleComp.IsCostBounded.pure _ 0) i
+  have h2 := Composition.isCostBounded_sampleSlotCoins (Function.Embedding.refl (Fin m))
+    (fun s => (divSub F m .sharedMul).sampleCoins s) coinCost (cCoin := 0)
+    (fun _ => by
+      dsimp only [divSub, sharedMulOracleProtocol]
+      exact OracleComp.IsCostBounded.pure _ 0) i
+  refine ((OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
+    (h1.bind fun _ =>
+      (h2.bind fun _ => (OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).bind
+        fun _ => OracleComp.IsCostBounded.pure _ 0).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+  omega
+
+/-- `divProtocol` makes at most `3` external calls to `invHybridSpec F m` (and `0` private
+uniform draws). -/
+theorem isQueryBounded_run_divProtocol (F : Type) [Field F] (m : ℕ) (ab : Fin m → F × F) :
+    ((divProtocol F m).run ab).IsQueryBounded 3 := by
+  have h := (divProtocol F m).isCostBounded_run (fun _ => 1) (cCoin := 0)
+    (isCostBounded_divProtocol_sampleCoins m (fun _ => 1)) ab (fun _ => 1)
+  simp only [divSchedule, Schedule.oracleCost_append, Schedule.oracleCost_map_embed, invSchedule,
+    Schedule.oracleCost_oracle, allToAllSchedule, oracleCost_msgSchedule, Schedule.oracleCost_nil,
+    Nat.mul_zero, Nat.zero_add] at h
+  exact h.of_le fun r => by rcases r with _ | _ <;> simp
+
+/-- Running `(divProtocol F m).run ab` against `invWorld F m` makes at most `4` uniform sampling
+calls (`2` for `.sampleMask` plus `1 + 1` for the two `.sharedMul` calls). -/
+theorem isQueryBounded_run_divProtocol_invWorld (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    (m : ℕ) (ab : Fin m → F × F) :
+    (ProbOracleComp.run ((divProtocol F m).run ab) fun r => invWorld F m r.1 r.2).IsQueryBounded
+      4 :=
+  isQueryBounded_run_zeroCoin_protocol_invWorld (divProtocol F m)
+    (fun _ => isCostBounded_divProtocol_sampleCoins m _) ab <| by
+      simp only [divSchedule, Schedule.oracleCost_append, Schedule.oracleCost_map_embed,
+        invSchedule, allToAllSchedule, oracleCost_msgSchedule, Schedule.oracleCost_oracle,
+        Schedule.oracleCost_nil, invOpCost]
+
+/-- Expanded real joint distribution of `divProtocol F m` in `invWorld F m`. -/
+theorem realJoint_divProtocol_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {m : ℕ} (I : Finset (Fin m)) (ab : Fin m → F × F) :
+    (divProtocol F m).realJoint (invWorld F m) I ab =
+      ((invProtocol F m).evalWith (invWorld F m) (fun s => (ab s).2)).bind fun resInv =>
+        (ProbComp.eval (sharedMulFunctionality m (fun s => ((ab s).1, resInv.2 s)))).map
+          fun z =>
+            (fun i : I =>
+              ⟨ab i.val, ((), (fun _ _ => (), (fun _ _ => (), ()))),
+                Schedule.Received.append
+                  (Composition.pushScheduleReceivedRestrict
+                    (Function.Embedding.refl (Fin m)) I (invSchedule F m)
+                    (fun s => (resInv.1 s.val).received) i)
+                  (Composition.pushScheduleReceivedRestrict (Function.Embedding.refl (Fin m)) I
+                    [Round.oracle (spec := invHybridSpec F m) .sharedMul
+                      (Function.Embedding.refl (Fin m))]
+                    (fun s => (Round.receivedOracleRefl (spec := invHybridSpec F m)
+                      (op := .sharedMul) s.val (z s.val), ())) i)⟩,
+             z) := by
+  rw [divProtocol, Protocol.realJoint_compose_eq_kernelRun]
+  dsimp only [Composition.kernelRun, divHybridProtocol, divSub, divSubSchedule]
+  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
+  rw [ProbComp.eval_pi_pure, PMF.pure_bind, Protocol.realJoint, PMF.bind_map, PMF.map_bind]
+  refine congrArg (PMF.bind _) (funext fun resInv => ?_)
+  dsimp only [Function.comp_def, Prod.map, Function.Embedding.refl_apply,
+    Round.deliverOracle_apply]
+  rw [← idealJoint_eq_realJoint_sharedMulOracle, eval_idealJoint]
+  simp only [sharedMulOracleSim, Function.Embedding.refl_apply, pmf_norm, PMF.map_bind,
+    PMF.pure_map]
+  dsimp only [PMF.map, Function.comp_def]
+  refine congrArg (PMF.bind _) (funext fun z => congrArg PMF.pure ?_)
+  refine Prod.ext (funext fun i => PartyView.ext rfl ?_ rfl) rfl
+  exact Subsingleton.elim _ _
+
+/-- Expanded ideal joint distribution of `divProtocol F m` under `divFunctionality` and `divSim`. -/
+theorem eval_idealJoint_divSim {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {m : ℕ} (I : Finset (Fin m)) (ab : Fin m → F × F) :
+    ProbComp.eval (idealJoint (divFunctionality F m) I (divSim F m I) ab) =
+      (ProbComp.eval (divFunctionality F m ab)).bind fun z =>
+        (PMF.uniformOfFintype (I → F)).bind fun yI =>
+          (ProbComp.eval (ProbComp.uniform Fˣ)).bind fun u =>
+            (ProbComp.eval (ProbComp.sampleAdditiveShares m (u : F))).map fun w =>
+              (fun i : I =>
+                ⟨ab i.val, ((), (fun _ _ => (), (fun _ _ => (), ()))),
+                  Schedule.Received.append
+                    (Composition.pushScheduleReceivedRestrict
+                      (Function.Embedding.refl (Fin m)) I (invSchedule F m)
+                      (fun s => (invViewOf s.val (ab s.val).2
+                        ((u : F) * yI ⟨(Function.Embedding.refl (Fin m)) s.val,
+                          Composition.mem_subCoalition.1 s.property⟩)
+                        (w s.val) w).received) i)
+                    (Composition.pushScheduleReceivedRestrict (Function.Embedding.refl (Fin m)) I
+                      [Round.oracle (spec := invHybridSpec F m) .sharedMul
+                        (Function.Embedding.refl (Fin m))]
+                      (fun s => (Round.receivedOracleRefl (spec := invHybridSpec F m)
+                        (op := .sharedMul) s.val (z s.val), ())) i)⟩,
+               z) := by
+  rw [eval_idealJoint]
+  dsimp only [divSim, composeSim, divHybridSim, divHybridProtocol, Composition.expandSimSteps,
+    divSubSim, divSubSchedule, invSim, sharedMulOracleSim]
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm,
+    Finset.restrict]
+  refine congrArg (PMF.bind _) (funext fun z => ?_)
+  refine congrArg (PMF.bind _) (funext fun yI => ?_)
+  refine congrArg (PMF.bind _) (funext fun u => ?_)
+  refine congrArg (PMF.bind _) (funext fun w => ?_)
+  dsimp only [PMF.map, Function.comp_def]
+  refine congrArg PMF.pure (Prod.ext (funext fun i => PartyView.ext rfl ?_ rfl) rfl)
+  exact Subsingleton.elim _ _
+
 /-- Output correctness of `divProtocol`: for every `m` and every `ab : Fin m → F × F` (including
 zero denominator sum and `m = 0`), every supported execution outputs additive shares summing to
 `(∑ i, (ab i).1) / (∑ i, (ab i).2)`. -/
@@ -572,29 +821,17 @@ theorem sum_output_divProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] 
   by_cases hm : m = 0
   · subst hm; simp
   · have : NeZero m := ⟨hm⟩
-    have hrj : ((∅ : Finset (Fin m)).restrict res.1, res.2) ∈
-        ((divProtocol F m).realJoint (invWorld F m) ∅ ab).support := by
+    have hrj : ((Finset.univ : Finset (Fin m)).restrict res.1, res.2) ∈
+        ((divProtocol F m).realJoint (invWorld F m) Finset.univ ab).support := by
       rw [Protocol.realJoint, PMF.mem_support_map_iff]
       exact ⟨res, hres, rfl⟩
-    rw [divProtocol, Protocol.realJoint_compose_eq_kernelRun] at hrj
-    change _ ∈ ((ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind
-      _).support at hrj
-    rw [ProbComp.eval_pi_pure, PMF.pure_bind] at hrj
-    supp_cases hrj [divHybridProtocol, divSub, Composition.kernelRun,
-      Function.Embedding.refl_apply, Round.deliverOracle_apply] with
-        ⟨w1, ⟨⟨_, y⟩, hy, ⟨w2, ⟨⟨_, z⟩, hz, hzEq⟩, hyEq⟩⟩, _, h1⟩
-    have hz_eq : res.2 = z := by
-      have h2 : w2.2 = w1.2 := (Prod.mk.inj hyEq).2
-      have h3 : z = w2.2 := (Prod.mk.inj hzEq).2
-      rw [← h1, ← h2, ← h3]
-    supp_cases hy [Protocol.realJoint, Prod.map] with ⟨resInv, hresInv, _, rfl⟩
+    rw [realJoint_divProtocol_eq] at hrj
+    supp_cases hrj with ⟨resInv, hresInv, z, hz, hEq⟩
+    have hz_eq : res.2 = z := hEq.2.symm
     have hy_sum := sum_output_invProtocol (fun i => (ab i).2) hresInv
-    supp_cases hz [← idealJoint_eq_realJoint_sharedMulOracle, eval_idealJoint] with
-      ⟨z', hz', _, _, _, hz'Eq⟩
-    rw [hz_eq, ← hz'Eq]
     have hmul := ProbComp.sum_sampleAdditiveShares
-      ((∑ i : Fin m, ((ab i).1, resInv.2 i).1) * ∑ i : Fin m, ((ab i).1, resInv.2 i).2) hz'
-    simpa [hy_sum, div_eq_mul_inv] using hmul
+      ((∑ i : Fin m, ((ab i).1, resInv.2 i).1) * ∑ i : Fin m, ((ab i).1, resInv.2 i).2) hz
+    simpa [hz_eq, hy_sum, div_eq_mul_inv] using hmul
 
 /-- Exact joint view-and-output equality for `divProtocol` in `invWorld F m`: for every proper
 static coalition `I ≠ Finset.univ` and every `ab : Fin m → F × F` with nonzero denominator sum

@@ -19,16 +19,18 @@ any `RCLike` scalar field `𝕜` (`ℝ` or `ℂ`).
 
 ## Main results
 
-* `Matrix.l2_opNorm_kronecker_le`: `‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖`.
+* `Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le`: `‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖`.
 * `Matrix.l2_opNorm_one_kronecker_le`: `‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖`.
 -/
 
 public section
 
-namespace Matrix
-
 open Finset
 open scoped BigOperators Kronecker Matrix.Norms.L2Operator
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 private theorem sum_norm_mulVec_sq_le_l2_opNorm {𝕜 X Y : Type*} [RCLike 𝕜]
     [Fintype X] [Fintype Y] [DecidableEq Y] (A : Matrix X Y 𝕜) (v : Y → 𝕜) :
@@ -71,6 +73,10 @@ theorem l2_opNorm_kronecker_le {𝕜 X₁ Y₁ X₂ Y₂ : Type*} [RCLike 𝕜]
     _ ≤ ‖A‖ ^ 2 * (‖B‖ ^ 2 * ‖v‖ ^ 2) := mul_le_mul_of_nonneg_left hstepB (sq_nonneg _)
     _ = (‖A‖ * ‖B‖ * ‖v‖) ^ 2 := by ring
 
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
 /-- Left tensoring by an identity matrix does not increase the `ℓ²` (`L2Operator`) norm:
 `‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖`. -/
 theorem l2_opNorm_one_kronecker_le {𝕜 k m n : Type*} [RCLike 𝕜]
@@ -79,7 +85,7 @@ theorem l2_opNorm_one_kronecker_le {𝕜 k m n : Type*} [RCLike 𝕜]
   have h1 : ‖(1 : Matrix k k 𝕜)‖ ≤ 1 := by
     rw [← Matrix.diagonal_one, Matrix.l2_opNorm_diagonal]
     exact (pi_norm_le_iff_of_nonneg zero_le_one).mpr fun _ => by simp
-  exact (l2_opNorm_kronecker_le (1 : Matrix k k 𝕜) B).trans
+  exact (Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le (1 : Matrix k k 𝕜) B).trans
     ((mul_le_mul_of_nonneg_right h1 (norm_nonneg B)).trans_eq (one_mul _))
 
 end Matrix

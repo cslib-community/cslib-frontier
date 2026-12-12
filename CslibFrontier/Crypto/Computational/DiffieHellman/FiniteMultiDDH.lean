@@ -20,9 +20,8 @@ import Mathlib.Tactic.LinearCombination
 
 Algebraic fixed-first-coordinate DDH rerandomization ([BonehShoup2023], Section 10.11,
 Exercises 10.8 and 10.11, pp. 425–426) formulated directly over an additive `ZMod q`-module
-`G` with base element `g : G`, shared by both `PrimeOrderGroupFamily` Multi-DDH reductions
-(`CslibFrontier/Crypto/Computational/DiffieHellman/MultiDDH.lean`) and fixed-group threshold
-DDH-PRF reductions (`CslibFrontier/Crypto/Protocols/ThresholdPRF.lean`).
+`G` with base element `g : G`, used by `PrimeOrderGroupFamily` Multi-DDH reductions
+(`CslibFrontier/Crypto/Computational/DiffieHellman/MultiDDH.lean`).
 
 ## Main definitions
 
