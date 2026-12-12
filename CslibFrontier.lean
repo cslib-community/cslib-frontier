@@ -3441,6 +3441,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingEndpoin
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Amplify
 public import CslibFrontier.Crypto.Protocols.VOLE.PCG
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
+public import CslibFrontier.Logics.Propositional.Frege.ER
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.LastArgument
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Driver
@@ -5129,6 +5130,7 @@ public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 public import CslibFrontier.Foundations.Combinatorics.Words.MorphicComplexity
 public import CslibFrontier.DataStructure.Linear.Adaptive
+public import CslibFrontier.Logics.Propositional.Frege.CF
 public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson
 public import CslibFrontier.GameTheory.InterdomainRouting.GaoRexford
 public import CslibFrontier.GameTheory.Congestion.AsymmetricScheduling
@@ -6378,6 +6380,7 @@ public import CslibFrontier.Foundations.RingTheory.AffineComponentDimension
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.OfFPRAS
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply
 public import CslibFrontier.GameTheory.Mechanism.MyersonSatterthwaite
+public import CslibFrontier.Logics.Propositional.Frege.EFToCF
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 public import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
@@ -6570,6 +6573,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
 public import CslibFrontier.Foundations.FieldTheory.TensorBasis
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Instances
 public import CslibFrontier.Foundations.Analysis.ODE.Scalar
+public import CslibFrontier.Logics.Propositional.Frege.CFToER
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Estimate
 public import CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
 public import CslibFrontier.Logics.Propositional.CSP.Vars
