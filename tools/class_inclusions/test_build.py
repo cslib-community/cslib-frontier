@@ -361,16 +361,29 @@ class IndexTests(unittest.TestCase):
             psharp = next(e for e in entries if e["title"].startswith("P^#P "))
             self.assertIn("cls=P%5E%23P", psharp["url"])
 
-    def test_cli_strict_references_rejects_missing_full_names(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            t = pathlib.Path(tmp)
-            idx_path = t / "declaration-data.bmp"
-            idx_path.write_text(json.dumps(_base_extra_index()), encoding="utf-8")
-            err = io.StringIO()
-            with contextlib.redirect_stderr(err):
-                rc = ci.main(["--strict-references", "--index", str(idx_path), "--output", str(t / "o")])
-            self.assertEqual(rc, 1)
-            self.assertIn("Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", err.getvalue())
+    def test_cli_strict_references_rejects_missing_or_unusable_full_names(self) -> None:
+        name = "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP"
+        complete = _base_extra_index()
+        for ref in ci.full_name_references():
+            complete["declarations"][ref] = theorem("Complexity/Refs", ref)
+        wrong_kind = json.loads(json.dumps(complete))
+        wrong_kind["declarations"][name]["kind"] = "def"
+        nonlocal_link = json.loads(json.dumps(complete))
+        nonlocal_link["declarations"][name]["docLink"] = "./Mathlib/Foo.html#x"
+        missing = json.loads(json.dumps(complete))
+        del missing["declarations"][name]
+        for label, index, rc_expected in [("complete", complete, 0), ("missing", missing, 1),
+                                          ("def", wrong_kind, 1), ("nonlocal", nonlocal_link, 1)]:
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                t = pathlib.Path(tmp)
+                idx_path = t / "declaration-data.bmp"
+                idx_path.write_text(json.dumps(index), encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = ci.main(["--strict-references", "--index", str(idx_path), "--output", str(t / "o")])
+                self.assertEqual(rc, rc_expected, err.getvalue())
+                if rc_expected:
+                    self.assertIn(name, err.getvalue())
 
     def test_inspector_navigation_follows_the_url(self) -> None:
         node = shutil.which("node")

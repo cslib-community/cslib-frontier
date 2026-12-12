@@ -1826,16 +1826,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=HERE / "_site",
                         help="directory to write index.html, zoo.js and search-index.json into")
     parser.add_argument("--strict-references", action="store_true",
-                        help="fail unless every full-name theorem reference is in the index "
+                        help="fail unless every full-name reference is a local theorem in the index "
                              "(for the real doc-gen4 index; synthetic test indexes omit them)")
     args = parser.parse_args(argv)
     index = json.loads(args.index.read_text(encoding="utf-8"))
     if args.strict_references:
-        decls = index.get("declarations", {})
-        missing = [name for name in full_name_references() if name not in decls]
+        # The same lookup the renderer uses: a local theorem with a doc-gen4 link.
+        usable = load_theorems(index)
+        missing = [name for name in full_name_references() if name not in usable]
         if missing:
-            print(f"class_inclusions: references missing from the index: {', '.join(missing)}",
-                  file=sys.stderr)
+            print("class_inclusions: references that are not local theorems in the index: "
+                  f"{', '.join(missing)}", file=sys.stderr)
             return 1
     try:
         page = render(index)
