@@ -195,8 +195,6 @@ abbrev cnotWires : Fin 2 ↪ Fin N :=
 abbrev advRead : Fin 1 ↪ Fin N :=
   (Function.Embedding.inr.trans (outerWires (OP := Empty) second)).trans Wires.equiv.toEmbedding
 
-theorem cnotWires_apply (i : Fin 2) : cnotWires i = i := rfl
-
 /-- The joint Bell vector `(|00⟩ + |11⟩)/√2`, with a trivial reference. -/
 noncomputable def bellVec : EuclideanSpace ℂ ((Fin N → Bool) × Unit) :=
   c • (ket ((fun _ => false), ()) + ket ((fun _ => true), ()))
@@ -204,20 +202,20 @@ noncomputable def bellVec : EuclideanSpace ℂ ((Fin N → Bool) × Unit) :=
 theorem cnot_zero :
     (place cnotWires Gate.cnot : Matrix (Fin N → Bool) (Fin N → Bool) ℂ).toEuclideanLin
         (ket fun _ => false) = ket fun _ => false := by
-  apply place_ofPerm_ket
-  · intro i
-    fin_cases i <;> rfl
-  · intro j hj
-    exact absurd ⟨j, cnotWires_apply j⟩ hj
+  refine (PlacedGate.eval_ofPerm_ket_of_update _ cnotWires 1 (fun z => z 1 ^^ z 0)
+    (fun _ => rfl) _).trans ?_
+  congr 1
+  funext i
+  fin_cases i <;> rfl
 
 theorem cnot_one :
     (place cnotWires Gate.cnot : Matrix (Fin N → Bool) (Fin N → Bool) ℂ).toEuclideanLin
         (ket (Function.update (fun _ => false) (hadWires 0) true)) = ket fun _ => true := by
-  apply place_ofPerm_ket
-  · intro i
-    fin_cases i <;> rfl
-  · intro j hj
-    exact absurd ⟨j, cnotWires_apply j⟩ hj
+  refine (PlacedGate.eval_ofPerm_ket_of_update _ cnotWires 1 (fun z => z 1 ^^ z 0)
+    (fun _ => rfl) _).trans ?_
+  congr 1
+  funext i
+  fin_cases i <;> rfl
 
 theorem bell_density :
     (((basis (N := N) fun _ => false).evolve (place hadWires Gate.hadamard)).evolve
