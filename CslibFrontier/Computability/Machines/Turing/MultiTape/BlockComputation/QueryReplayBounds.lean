@@ -81,8 +81,8 @@ theorem length_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     have hdist := abs_le.mp
       (M.workTapePos_runFrom_abs_sub_le (embedCfg (input := w) b J v.1 v.2) u h)
     rw [hrep.heads h, hstart.heads h] at hdist
-    have hr := ZMod.val_lt (v.1.2.1 (some h))
-    rw [show (loadView w.length b J v).heads h = b + (v.1.2.1 (some h)).val from rfl] at hdist
+    have hr := ZMod.val_lt (v.1.offsets (some h))
+    rw [show (loadView w.length b J v).heads h = b + (v.1.offsets (some h)).val from rfl] at hdist
     rw [hwidth]
     dsimp only [state]
     omega

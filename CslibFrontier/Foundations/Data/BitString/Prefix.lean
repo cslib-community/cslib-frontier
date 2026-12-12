@@ -38,6 +38,7 @@ widely imported `CslibFrontier/Foundations/Data/BitString/Basic.lean`.
   is `(equivFin q v).val % 2 ^ M`.
 * `Cslib.BitString.val_equivFin_eq_div_mod_of_testBit`: a bit string read off the binary digits
   `s, …, s + d - 1` of a number `N` has value `N / 2 ^ s % 2 ^ d`.
+* `Cslib.BitString.val_equivFin_testBit`: reading the low `d` bits of `m < 2 ^ d` recovers `m`.
 * `Cslib.BitString.val_equivFin_zeroExtend_of_ge`: widening by zeros preserves the unsigned value.
 -/
 
@@ -81,6 +82,13 @@ theorem val_equivFin_eq_div_mod_of_testBit {d s N : ℕ} {z : BitString d}
   · simpa [hi, Nat.add_comm s i] using (testBit_equivFin z ⟨i, hi⟩).trans (hz ⟨i, hi⟩)
   · simpa [hi] using Nat.testBit_lt_two_pow
       ((equivFin d z).isLt.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
+
+/-- Reading the low `d` bits of `m < 2 ^ d` into a `BitString d` recovers `m`. -/
+theorem val_equivFin_testBit {d m : ℕ} (hm : m < 2 ^ d) :
+    (equivFin d (fun i : Fin d => m.testBit i.val) : ℕ) = m := by
+  simpa [Nat.mod_eq_of_lt hm] using
+    val_equivFin_eq_div_mod_of_testBit (d := d) (s := 0) (N := m) (z := fun i => m.testBit i.val)
+      (fun i => by simp)
 
 /-- Taking the first `M ≤ q` bits of `v : BitString q` corresponds to taking its unsigned integer
 value modulo `2 ^ M`. -/

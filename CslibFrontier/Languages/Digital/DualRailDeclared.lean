@@ -92,7 +92,7 @@ theorem continuous_trianglePulse (T : ℝ) : Continuous (trianglePulse T) := by
 /-- **The overlap sum of the triangular pulse** of width `T > 0` is at most its height `2 / T`. -/
 theorem sum_abs_trianglePulse_le {T : ℝ} (hT : 0 < T) (K : ℕ) (t : ℝ) :
     ∑ k ∈ range K, |trianglePulse T (t - k * T)| ≤ 2 / T := by
-  refine sum_abs_comp_sub_mul_le_of_support hT (fun s hs => ?_) (fun s => ?_) K t
+  refine sum_abs_comp_sub_mul_le_of_support (fun s hs => ?_) (fun s => ?_) K t
   · have h1 : 1 ≤ |2 * s / T - 1| := by
       rcases hs with hs | hs
       · have : 2 * s / T < 0 := div_neg_of_neg_of_pos (by linarith) hT
@@ -303,7 +303,7 @@ noncomputable def toDeclared (D : DualRailNetlist) (h : D.isWDDL = true) (C : �
   exists_charge_eq r k := by
     refine ⟨fun j => (D.netlist.signals (r.us k) (D.netlist.run r.us r.x k)).getD D.pairs[j].t
       false, ?_⟩
-    rw [switchingCharge, sum_risingWires h (r.hu k) (stateValid_run h r.hu r.hx k),
+    rw [switchingCharge, sum_risingWires h (r.hu k) (stateValid_run h r.hx k fun j _ => r.hu j),
       ← List.ofFn_getElem_eq_map, List.sum_ofFn]
     refine sum_congr rfl fun j _ => ?_
     simp only [Fin.getElem_fin, ite_mul]
