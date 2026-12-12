@@ -839,23 +839,15 @@ theorem aeval_congr_of_coeff_zero {K : Type*} [Field K] {n : ℕ}
 
 /-- Evaluating a polynomial supported on `S` under a substitution that is constant on `S` yields
 the corresponding constant polynomial. -/
-theorem aeval_eq_C_eval_of_mem_supported {K : Type*} [Field K] {n : ℕ}
-    {S : Set (Fin n)} (pt : Fin n → K) {σ : Fin n → MvPolynomial (Fin n) K}
-    {f : MvPolynomial (Fin n) K} (hsupp : f ∈ MvPolynomial.supported K S)
-    (hσ : ∀ v ∈ S, σ v = C (pt v)) :
-    MvPolynomial.aeval σ f = C (MvPolynomial.eval pt f) := by
-  classical
-  have hagree : MvPolynomial.aeval σ f = MvPolynomial.aeval (fun v => C (pt v)) f :=
-    aeval_congr_of_coeff_zero fun v ⟨m, hm, hmv⟩ =>
-      hσ v (MvPolynomial.mem_supported.mp hsupp (Finset.mem_coe.mpr
-        ((MvPolynomial.mem_vars_iff_mem_support v).mpr
-          ⟨m, mem_support_iff.mpr hm, Finsupp.mem_support_iff.mpr hmv⟩)))
-  rw [hagree]
-  clear hsupp hagree
-  induction f using MvPolynomial.induction_on with
-  | C r => simp
-  | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-  | mul_X p i hp => rw [map_mul, map_mul, map_mul, aeval_X, eval_X, hp]
+theorem aeval_eq_C_eval_of_mem_supported {R σ : Type*} [CommSemiring R]
+    {S : Set σ} (pt : σ → R) {g : σ → MvPolynomial σ R}
+    {f : MvPolynomial σ R} (hsupp : f ∈ MvPolynomial.supported R S)
+    (hg : ∀ v ∈ S, g v = C (pt v)) :
+    MvPolynomial.aeval g f = C (MvPolynomial.eval pt f) := by
+  rw [MvPolynomial.aeval_congr_of_mem_supported hsupp hg, MvPolynomial.eval,
+    MvPolynomial.map_eval₂Hom, RingHom.comp_id, MvPolynomial.aeval_def,
+    MvPolynomial.algebraMap_eq]
+  rfl
 
 /-- Disjoint-support multiplication coefficient factorization: if `p` is supported on `P` and `q`
 is supported outside `P`, then `(p * q).coeff m = p.coeff (m.filter P) * q.coeff (m.filter ¬P)`. -/

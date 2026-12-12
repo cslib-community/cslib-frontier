@@ -14,7 +14,7 @@ public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.RingTheory.AlgebraicIndependent.Basic
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
+import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 import Mathlib.Algebra.Polynomial.FieldDivision
 
 /-!
@@ -385,38 +385,6 @@ theorem svGen_coord_transcendental {E : Type*} [Field E] {n K : ℕ} (hK : 1 ≤
 
 /-! ### §2. Deterministic Simplex-Grid Hitting Lemma -/
 
-private theorem mem_support_X_eq {R σ : Type*} [CommSemiring R] {v : σ} {m : σ →₀ ℕ}
-    (hm : m ∈ (X v : MvPolynomial σ R).support) : m = Finsupp.single v 1 := by
-  classical
-  rw [mem_support_iff, coeff_X] at hm
-  exact (by_contra fun hne => hm (ite_eq_right hne) : Finsupp.single v 1 = m).symm
-
-private theorem degreeOf_X_le_one {R σ : Type*} [CommSemiring R] (u v : σ) :
-    (X v : MvPolynomial σ R).degreeOf u ≤ 1 := by
-  classical
-  by_cases h : u = v
-  · subst h
-    rw [MvPolynomial.degreeOf_eq_sup]
-    refine Finset.sup_le fun m hm => ?_
-    rw [mem_support_X_eq hm, Finsupp.single_eq_same]
-  · rw [MvPolynomial.degreeOf_X_of_ne h]
-    exact Nat.zero_le 1
-
-private theorem natDegree_finSuccEquiv_le {R : Type*} [CommSemiring R] {K : ℕ}
-    (P : MvPolynomial (Fin (K + 1)) R) :
-    (MvPolynomial.finSuccEquiv R K P).natDegree ≤ P.degreeOf 0 := by
-  classical
-  refine Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun k hk => ?_
-  ext s
-  rw [MvPolynomial.finSuccEquiv_coeff_coeff]
-  change P.coeff (Finsupp.cons k s) = 0
-  by_contra hne
-  have hle : (Finsupp.cons k s) 0 ≤ P.degreeOf 0 := by
-    rw [MvPolynomial.degreeOf_eq_sup]
-    exact Finset.le_sup (f := fun m : Fin (K + 1) →₀ ℕ => m 0) (mem_support_iff.2 hne)
-  simp only [Finsupp.cons_zero] at hle
-  omega
-
 private theorem exists_eval_ne_zero_of_image {α R : Type*} [CommRing R] [IsDomain R]
     [DecidableEq R] (q : R[X]) (hq : q ≠ 0) (s : Finset α) (f : α → R)
     (hcard : q.natDegree < (s.image f).card) : ∃ x ∈ s, q.eval (f x) ≠ 0 := by
@@ -432,41 +400,15 @@ private theorem exists_box_eval_ne_zero {R : Type*} [CommRing R] [IsDomain R]
     (hdeg : ∀ j : Fin K, P.degreeOf j ≤ D_y) {A : Finset R} (hA : D_y + 1 ≤ A.card) :
     ∃ a : Fin K → R, (∀ j, a j ∈ A) ∧ MvPolynomial.eval a P ≠ 0 := by
   classical
-  induction K with
-  | zero =>
-    refine ⟨Fin.elim0, fun j => j.elim0, fun hz => hP ?_⟩
-    rw [MvPolynomial.eq_C_of_isEmpty P] at hz ⊢
-    rw [eval_C] at hz
-    rw [hz, map_zero]
-  | succ K ih =>
-    set q : Polynomial (MvPolynomial (Fin K) R) := MvPolynomial.finSuccEquiv R K P
-    have hq_ne : q ≠ 0 := fun h => hP ((MvPolynomial.finSuccEquiv R K).injective
-      (by rw [map_zero]; exact h))
-    have hcard : q.natDegree < (A.image (C : R → MvPolynomial (Fin K) R)).card := by
-      rw [Finset.card_image_of_injective A (C_injective (Fin K) R)]
-      have hq_deg : q.natDegree ≤ D_y := (natDegree_finSuccEquiv_le P).trans (hdeg 0)
-      omega
-    obtain ⟨a₀, ha₀, hqa₀⟩ := exists_eval_ne_zero_of_image q hq_ne A C hcard
-    have hP'_deg : ∀ j : Fin K, (q.eval (C a₀)).degreeOf j ≤ D_y := fun j => by
-      rw [Polynomial.eval_eq_sum_range]
-      refine (MvPolynomial.degreeOf_sum_le j _ _).trans (Finset.sup_le fun k _ =>
-        (MvPolynomial.degreeOf_mul_le j _ _).trans ?_)
-      rw [← map_pow, MvPolynomial.degreeOf_C, add_zero, MvPolynomial.degreeOf_eq_sup]
-      refine (Finset.sup_le fun m hm => ?_).trans (hdeg j.succ)
-      have hm' : Finsupp.cons k m ∈ P.support := by
-        rw [mem_support_iff] at hm ⊢
-        simpa only [q, MvPolynomial.finSuccEquiv_coeff_coeff] using hm
-      rw [MvPolynomial.degreeOf_eq_sup]
-      exact (Finsupp.cons_succ j k m) ▸
-        Finset.le_sup (f := fun s : Fin (K + 1) →₀ ℕ => s j.succ) hm'
-    obtain ⟨a', ha', hPa'⟩ := ih hqa₀ hP'_deg
-    refine ⟨Fin.cons a₀ a', fun j => Fin.cases ha₀ ha' j, ?_⟩
-    have heval : MvPolynomial.eval (Fin.cons a₀ a') P = MvPolynomial.eval a' (q.eval (C a₀)) := by
-      dsimp only [q]
-      rw [MvPolynomial.eval_eq_eval_mv_eval', Polynomial.eval_map, Polynomial.eval_eq_sum_range,
-        Polynomial.eval₂_eq_sum_range, map_sum]
-      exact Finset.sum_congr rfl fun k _ => by simp
-    rwa [heval]
+  have hpos : 0 < ((Fintype.piFinset fun _ : Fin K => A).filter fun z =>
+      MvPolynomial.eval z P ≠ 0).card :=
+    lt_of_lt_of_le
+      (Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun _ _ =>
+        Nat.ne_of_gt (Nat.sub_pos_of_lt (Nat.lt_of_succ_le hA))))
+      (MvPolynomial.card_filter_eval_ne_zero_piFinset_ge A hP hdeg)
+  obtain ⟨a, ha⟩ := Finset.card_pos.mp hpos
+  rw [Finset.mem_filter, Fintype.mem_piFinset] at ha
+  exact ⟨a, ha.1, ha.2⟩
 
 private theorem exists_simplex_z_eval_ne_zero {E : Type*} [CommRing E] [IsDomain E]
     {K D_z : ℕ} {Q : MvPolynomial (Fin K) E} (hQ : Q ≠ 0) (hdeg : Q.totalDegree ≤ D_z)
@@ -583,13 +525,9 @@ theorem exists_simplex_eval_ne_zero {E : Type*} [Field E] {K D_y D_z : ℕ}
           m (Sum.inl i)).degreeOf j
           ≤ m (Sum.inl j) := by
             rw [Finset.sum_eq_single j]
-            · exact (MvPolynomial.degreeOf_pow_le _ _ _).trans
-                ((Nat.mul_le_mul_left _ (degreeOf_X_le_one j j)).trans (by rw [mul_one]))
+            · exact (MvPolynomial.degreeOf_X_self_pow j _).le
             · intro i _ hij
-              have h0 := MvPolynomial.degreeOf_pow_le j
-                (X i : MvPolynomial (Fin K) (MvPolynomial (Fin K) E)) (m (Sum.inl i))
-              rw [MvPolynomial.degreeOf_X_of_ne hij.symm, mul_zero] at h0
-              exact Nat.eq_zero_of_le_zero h0
+              exact MvPolynomial.degreeOf_X_pow_of_ne _ hij.symm
             · intro habs
               exact absurd (Finset.mem_univ j) habs
       _ ≤ P.degreeOf (Sum.inl j) := by
@@ -711,19 +649,18 @@ private theorem svGen_degree_bounds {E : Type*} [Field E] {n K D : ℕ}
     refine (MvPolynomial.degreeOf_mul_le _ _ _).trans ?_
     rw [algebraMap_eq, MvPolynomial.degreeOf_C, zero_add]
     exact (MvPolynomial.degreeOf_pow_le _ _ _).trans
-      ((Nat.mul_le_mul_left r (degreeOf_X_le_one _ _)).trans (by omega))
+      (by rw [MvPolynomial.degreeOf_X]; split_ifs <;> omega)
   have hz_sv : ∀ i : Fin n, zTotalDegree (svGen α K i) ≤ 1 := fun i => by
     rw [svGen]
     refine (zTotalDegree_sum_le _ _).trans
       (Finset.sup_le fun k _ => (zTotalDegree_mul_le _ _).trans ?_)
-    have hx : zTotalDegree (X (Sum.inr k) : MvPolynomial (Fin K ⊕ Fin K) E) ≤ 1 :=
-      Finset.sup_le fun m hm => by
-        rw [mem_support_X_eq hm, Finset.sum_eq_single k]
-        · simp
-        · intro j _ hjk
-          exact Finsupp.single_eq_of_ne (fun h => hjk (Sum.inr.inj h))
-        · intro habs
-          exact absurd (Finset.mem_univ k) habs
+    have hx : zTotalDegree (X (Sum.inr k) : MvPolynomial (Fin K ⊕ Fin K) E) ≤ 1 := by
+      rw [zTotalDegree, MvPolynomial.support_X, Finset.sup_singleton, Finset.sum_eq_single k]
+      · simp
+      · intro j _ hjk
+        exact Finsupp.single_eq_of_ne fun h => hjk (Sum.inr.inj h)
+      · intro habs
+        exact absurd (Finset.mem_univ k) habs
     have hq0 : zTotalDegree (Polynomial.aeval (X (Sum.inl k) : MvPolynomial (Fin K ⊕ Fin K) E)
         (lagrangeBasis α i)) = 0 := by
       rw [Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range]
@@ -731,10 +668,8 @@ private theorem svGen_degree_bounds {E : Type*} [Field E] {n K D : ℕ}
       refine (zTotalDegree_mul_le _ _).trans ?_
       rw [algebraMap_eq, zTotalDegree_C, zero_add]
       refine (zTotalDegree_pow_le _ _).trans ?_
-      have hx0 : zTotalDegree (X (Sum.inl k) : MvPolynomial (Fin K ⊕ Fin K) E) = 0 :=
-        Nat.eq_zero_of_le_zero (Finset.sup_le fun m hm => by
-          rw [mem_support_X_eq hm]
-          simp [Finsupp.single_eq_of_ne])
+      have hx0 : zTotalDegree (X (Sum.inl k) : MvPolynomial (Fin K ⊕ Fin K) E) = 0 := by
+        simp [zTotalDegree, MvPolynomial.support_X, Finsupp.single_eq_of_ne]
       rw [hx0, mul_zero]
     omega
   constructor

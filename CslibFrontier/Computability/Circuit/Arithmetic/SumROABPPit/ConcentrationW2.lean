@@ -31,10 +31,8 @@ division-free factorization `A i₀ j₀ • A = col j₀ ⊗ row i₀` from `Ma
 
 ## Main results
 
-* `invertible_w2_row_conc`, `invertible_w2_col_conc`: strong `1`-concentration of width-2 row and
-  column products over an invertible shifted frozen interval.
-* `isStronglyConcentratedMat_disjoint_outer_w2`: strong `2`-concentration of a disjoint invertible
-  outer product `(UL * col) ⊗ (row * UR)`.
+* `invertible_w2_row_conc`: strong `1`-concentration of width-2 row products over an invertible
+  shifted frozen interval.
 * `strong_four_concentration_interval_w2`: freezing-stable strong `4`-concentration of every
   shifted interval over every field `K`.
 * `strong_four_concentration_of_preservesAllPaddedRanks`: bridge from `PreservesAllPaddedRanks`
@@ -131,12 +129,11 @@ private theorem exists_shifted_pivot {K : Type*} [Field K] {n d : ℕ}
     ∃ i j, MvPolynomial.eval 0 (M i j) ≠ 0 ∧
       M i j • M = Matrix.of fun r s => M r j * M i s := by
   intro M
-  obtain ⟨i, j, h⟩ : ∃ i j, MvPolynomial.eval 0 (M i j) ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    have hne := ((rank_one_iff_two_by_two _).mp he).left
-    rw [← eval_zero_shiftedFrozenInterval P a F₀] at hne
-    exact hne (Matrix.ext fun i j => hall i j)
+  have hne : M.map (MvPolynomial.eval 0) ≠ 0 := by
+    rw [eval_zero_shiftedFrozenInterval]
+    exact Matrix.rank_eq_zero_iff.not.mp (by omega : _ ≠ 0)
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
+  obtain ⟨j, h⟩ := Function.ne_iff.mp hi
   refine ⟨i, j, h, smul_eq_outer_of_det_zero M ?_ i j⟩
   change ((shiftFreeze a F₀).toRingHom.mapMatrix (P.intervalProd t.val (t.val + 1))).det = 0
   rw [← RingHom.map_det, ((genericRank_one_iff_two_by_two _).mp hr).right, map_zero]
@@ -175,43 +172,6 @@ private theorem aeval_shiftedFrozenInterval_eq_self {K : Type*} [Field K] {n d w
   obtain ⟨hnF, h1, h2⟩ := shiftedFrozenInterval_coeff_support P a F₀ p q hm
     (Finsupp.mem_support_iff.mpr hmv)
   exact hσ v hnF h1 h2
-
-private theorem contradict_dual_of_aeval_mul_eq {K : Type*} [Field K] {n a b : ℕ}
-    {Λ : Matrix (Fin a) (Fin b) K →ₗ[K] K} {M : Matrix (Fin a) (Fin b) (MvPolynomial (Fin n) K)}
-    {σ : Fin n → MvPolynomial (Fin n) K} {S₀ : Finset (Fin n)} {q G : MvPolynomial (Fin n) K}
-    {sc : K} {τ₀ : Fin n →₀ ℕ} (hsc : sc ≠ 0) (hτ₀ : G.coeff τ₀ ≠ 0)
-    (hσ : ∀ i ∉ S₀, σ i = 0 ∨ σ i = X i)
-    (heq : q * MvPolynomial.aeval σ (applyDualMat Λ M) = C sc * G)
-    (hΛ : ∀ τ : Fin n →₀ ℕ, τ.support.card ≤ (S₀ ∪ τ₀.support).card → Λ (matCoeff M τ) = 0) :
-    False := by
-  classical
-  let kill := MvPolynomial.aeval (R := K) fun i : Fin n =>
-    if i ∈ τ₀.support then (X i : MvPolynomial (Fin n) K) else 0
-  have hk_ne : kill (MvPolynomial.aeval σ (applyDualMat Λ M)) ≠ 0 := fun hz => by
-    have hk := congrArg kill heq
-    rw [map_mul, map_mul, hz, mul_zero] at hk
-    have hC_ne : kill (C sc) ≠ 0 := by simp [kill, hsc]
-    have hkG : kill G = 0 := (mul_eq_zero.mp hk.symm).resolve_left hC_ne
-    have hc := coeff_kill_outside τ₀.support G Finset.Subset.rfl
-    rw [show MvPolynomial.aeval (fun i => if i ∈ τ₀.support then X i else 0) G = 0 from hkG] at hc
-    exact hτ₀ hc.symm
-  let σ' : Fin n → MvPolynomial (Fin n) K := fun i => kill (σ i)
-  have hcomp : kill (MvPolynomial.aeval σ (applyDualMat Λ M)) =
-      MvPolynomial.aeval σ' (applyDualMat Λ M) := by
-    rw [← AlgHom.comp_apply]
-    exact congrArg (fun f : MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin n) K =>
-      f (applyDualMat Λ M)) (MvPolynomial.algHom_ext fun v => by simp [σ'])
-  rw [hcomp] at hk_ne
-  obtain ⟨τ, hτ_sub, hτ_ne⟩ := exists_support_subset_of_aeval_ne_zero
-    (S := S₀ ∪ τ₀.support) (fun i hi => by
-      have hiS : i ∉ S₀ := fun h => hi (Finset.mem_union_left _ h)
-      have hiT : i ∉ τ₀.support := fun h => hi (Finset.mem_union_right _ h)
-      rcases hσ i hiS with h0 | hX
-      · simp [σ', h0]
-      · dsimp only [σ', kill]
-        rw [hX, aeval_X, ite_eq_right hiT]) hk_ne
-  rw [coeff_applyDualMat] at hτ_ne
-  exact hτ_ne (hΛ τ (Finset.card_le_card hτ_sub))
 
 /-- Over an infinite field `K`, a division-free rank-1 pivot factorization `h • M = μ • Out` with
 `eval 0 h ≠ 0`, `eval 0 μ ≠ 0`, a zero-middle substitution `zKeep` fixing `h` and `Out` and
@@ -256,29 +216,38 @@ private theorem isStronglyConcentratedMat_of_pivot_factorization {K : Type*} [Fi
   let u := MvPolynomial.aeval (R := K) fun v : Fin n => if v ∈ S₀ then C (pt v) else X v
   have hμz_c : u μz = C (MvPolynomial.eval pt μz) :=
     aeval_eq_C_eval_of_mem_supported pt hzμ fun v hv => by simp [Finset.mem_coe.mp hv]
-  have hμv_ne : MvPolynomial.eval pt μz ≠ 0 := left_ne_zero_of_mul hpt
-  have hev_u : ∀ f : MvPolynomial (Fin n) K, MvPolynomial.eval pt (u f) = MvPolynomial.eval pt f :=
-    fun f => by
-      change ((MvPolynomial.eval pt).comp u.toRingHom) f = MvPolynomial.eval pt f
-      congr 1
-      refine MvPolynomial.ringHom_ext (fun r => by simp [u]) fun v => ?_
-      simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, u, aeval_X]
-      split_ifs <;> simp
   have hu_out_ne : applyDualMat Λ (Out.map u) ≠ 0 := fun hz =>
-    right_ne_zero_of_mul hpt (by rw [← hev_u, aeval_applyDualMat, hz, map_zero])
+    right_ne_zero_of_mul hpt (by
+      have hev : MvPolynomial.eval pt (u (applyDualMat Λ Out)) =
+          MvPolynomial.eval pt (applyDualMat Λ Out) := by
+        dsimp only [u]
+        rw [MvPolynomial.aeval_def, MvPolynomial.hom_eval₂, MvPolynomial.eval]
+        exact MvPolynomial.eval₂Hom_congr' (RingHom.ext fun r => by simp [algebraMap_eq])
+          (fun v _ _ => by split_ifs <;> simp) rfl
+      rw [← hev, aeval_applyDualMat, hz, map_zero])
   obtain ⟨τ₀, hτ₀_card, hτ₀_ne⟩ := exists_coeff_applyDualMat_ne_zero (hconc pt) hu_out_ne
-  have hdual_u := congrArg u hdual_z
-  rw [map_mul, map_mul, hμz_c, aeval_applyDualMat Λ _ Out] at hdual_u
-  rw [← AlgHom.comp_apply u (MvPolynomial.aeval zKeep),
-    show u.comp (MvPolynomial.aeval zKeep) = MvPolynomial.aeval (fun i => u (zKeep i)) from
-      MvPolynomial.algHom_ext fun i => by simp] at hdual_u
-  refine contradict_dual_of_aeval_mul_eq (S₀ := S₀) hμv_ne hτ₀_ne (fun i hi => ?_) hdual_u ?_
-  · rcases hz_out i hi with h0 | hX
-    · exact Or.inl (by rw [h0, map_zero])
-    · exact Or.inr (by simp [u, hX, hi])
-  · intro τ hτ
-    have hcard : (S₀ ∪ τ₀.support).card ≤ ℓ := (Finset.card_union_le _ _).trans (by omega)
-    exact hΛ τ (hτ.trans hcard)
+  let kill := MvPolynomial.aeval (R := K) fun i : Fin n =>
+    if i ∈ τ₀.support then (X i : MvPolynomial (Fin n) K) else 0
+  have hk_ne : kill (u (MvPolynomial.aeval zKeep (applyDualMat Λ M))) ≠ 0 := fun hz => by
+    have hk := congrArg (fun p => kill (u p)) hdual_z
+    rw [map_mul, map_mul, map_mul, map_mul, hμz_c, aeval_applyDualMat Λ _ Out, hz, mul_zero] at hk
+    have hkG : kill (applyDualMat Λ (Out.map u)) = 0 :=
+      (mul_eq_zero.mp hk.symm).resolve_left (by simp [kill, left_ne_zero_of_mul hpt])
+    have hc := coeff_kill_outside τ₀.support (applyDualMat Λ (Out.map u)) Finset.Subset.rfl
+    rw [show MvPolynomial.aeval (fun i => if i ∈ τ₀.support then X i else 0) _ = 0 from hkG] at hc
+    exact hτ₀_ne hc.symm
+  rw [MvPolynomial.comp_aeval_apply, MvPolynomial.comp_aeval_apply] at hk_ne
+  obtain ⟨τ, hτ_sub, hτ_ne⟩ := exists_support_subset_of_aeval_ne_zero
+    (S := S₀ ∪ τ₀.support) (fun i hi => by
+      have hiS : i ∉ S₀ := fun h => hi (Finset.mem_union_left _ h)
+      have hiT : i ∉ τ₀.support := fun h => hi (Finset.mem_union_right _ h)
+      rcases hz_out i hiS with h0 | hX
+      · simp [h0]
+      · simp only [kill, hX, aeval_X, ite_eq_right hiS, ite_eq_right hiT])
+    hk_ne
+  rw [coeff_applyDualMat] at hτ_ne
+  exact hτ_ne (hΛ τ ((Finset.card_le_card hτ_sub).trans
+    ((Finset.card_union_le _ _).trans ((Nat.add_le_add_left hτ₀_card S₀.card).trans hℓ))))
 
 /-! ### §2. Invertible Width-2 Row/Column Concentration and Disjoint Outer Pairs -/
 
@@ -298,7 +267,7 @@ theorem invertible_w2_row_conc {K : Type*} [Field K] {n d : ℕ}
 
 /-- Strong `1`-concentration of a width-2 column product over an invertible shifted frozen
 interval (symmetric counterpart to `invertible_w2_row_conc` via transposition). -/
-theorem invertible_w2_col_conc {K : Type*} [Field K] {n d : ℕ}
+private theorem invertible_w2_col_conc {K : Type*} [Field K] {n d : ℕ}
     (P : UnknownOrderROABP K n d 2) (a : Fin n → K) (F₀ : Finset (Fin n))
     {p₀ q₀ : ℕ} (hpq : p₀ ≤ q₀) (hq : q₀ ≤ n)
     (hinv : ∀ t : Fin n, p₀ ≤ t.val → t.val < q₀ →
@@ -339,7 +308,7 @@ theorem invertible_w2_col_conc {K : Type*} [Field K] {n d : ℕ}
 
 /-- The outer product `(UL * col) ⊗ (row * UR)` over disjoint invertible intervals `[p₀, tMin)`
 and `(tMax, q₀)` is strongly `2`-concentrated over `K`. -/
-theorem isStronglyConcentratedMat_disjoint_outer_w2 {K : Type*} [Field K] {n d : ℕ}
+private theorem isStronglyConcentratedMat_disjoint_outer_w2 {K : Type*} [Field K] {n d : ℕ}
     (P : UnknownOrderROABP K n d 2) (a : Fin n → K) (F₀ : Finset (Fin n))
     {p₀ q₀ : ℕ} {tMin tMax : Fin n} (htMin : p₀ ≤ tMin.val) (hmm : tMin.val ≤ tMax.val)
     (hinvL : ∀ t : Fin n, p₀ ≤ t.val → t.val < tMin.val →
@@ -554,11 +523,8 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
     else 0
   have hzMid_fix : ∀ f ∈ MvPolynomial.supported K (S₀ : Set (Fin n)),
       MvPolynomial.aeval zMid f = f := fun f hf =>
-    (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-      have hv : v ∈ S₀ := Finset.mem_coe.mp (MvPolynomial.mem_supported.mp hf (Finset.mem_coe.mpr
-        ((MvPolynomial.mem_vars_iff_mem_support v).mpr
-          ⟨d, mem_support_iff.mpr hd, Finsupp.mem_support_iff.mpr hdv⟩)))
-      simp [zMid, hv]).trans (MvPolynomial.aeval_X_left_apply _)
+    (MvPolynomial.aeval_congr_of_mem_supported hf fun v hv => by
+      simp [zMid, Finset.mem_coe.mp hv]).trans (MvPolynomial.aeval_X_left_apply _)
   have hUL_z : ∀ i j, MvPolynomial.aeval zMid (UL i j) = UL i j :=
     aeval_shiftedFrozenInterval_eq_self P a F₀ fun v hnF _ hlt => by
       dsimp only [zMid]
@@ -618,6 +584,10 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
             hpL_u, hqR_u, hUL_u, hUR_u]
       rw [heq]
       exact isStronglyConcentratedMat_disjoint_outer_w2 P a F₀ htMin_ge hmm hinvL hinvR _ _
+
+private theorem infinite_fracPoly (K : Type*) [Field K] : Infinite (FractionRing K[X]) :=
+  Infinite.of_injective (algebraMap K[X] (FractionRing K[X]))
+    (IsFractionRing.injective K[X] (FractionRing K[X]))
 
 private theorem shiftFreeze_map_algebraMap {K L : Type*} [Field K] [Field L] [Algebra K L]
     {n : ℕ} (a : Fin n → K) (F₀ : Finset (Fin n)) (f : MvPolynomial (Fin n) K) :

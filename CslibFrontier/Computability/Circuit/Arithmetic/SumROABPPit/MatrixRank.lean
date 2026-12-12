@@ -12,16 +12,15 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Model
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
-public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Shared Matrix-Rank, Specialization, and Base-Change Descent Helpers
 
 This module consolidates general-width and width-2 matrix-rank characterizations, specialization
-rank bounds, `FractionRing K[X]` base-change rank preservation, and ROABP interval-product
-rank monotonicity helpers shared across `ConcentrationW2`, `RankPreservationW2`, and
-`RankAndSchur`, reusing `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank`.
+rank bounds, base-change rank preservation, and ROABP interval-product rank monotonicity helpers
+shared across `ConcentrationW2`, `RankPreservationW2`, and `RankAndSchur`, reusing
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank`.
 
 ## Main results
 
@@ -31,15 +30,12 @@ rank monotonicity helpers shared across `ConcentrationW2`, `RankPreservationW2`,
   invariance for `genericRank`.
 * `rank_one_iff_two_by_two`, `genericRank_one_iff_two_by_two`, `smul_eq_outer_of_det_zero`:
   exact rank-1 characterizations and division-free outer-product factorization for `2 × 2` matrices.
-* `infinite_fracPoly`, `rank_eval_eq_genericRank_baseChange`: `FractionRing K[X]` infinitude and
-  exact rank-preservation descent along field extensions.
+* `rank_eval_eq_genericRank_baseChange`: exact rank-preservation descent along field extensions.
 * `genericRank_intervalProd_le_singleton`, `genericRank_paddedIntervalProd_le_sub`,
   `paddedIntervalProd_eq_zero_of_sub`: interval and padded-interval rank monotonicity.
 -/
 
 public section
-
-open scoped Polynomial BigOperators
 
 namespace Cslib.Circuits.Arithmetic.SumROABPPit
 
@@ -66,17 +62,6 @@ theorem rank_eq_full_iff_det_ne_zero {K : Type*} [Field K] {w : ℕ} (A : Matrix
     A.rank = w ↔ A.det ≠ 0 := by
   rw [← isUnit_iff_rank_eq, Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero]
 
-/-- Any `k × k` minor of a matrix of rank `< k` has determinant zero. -/
-theorem det_submatrix_eq_zero_of_rank_lt {K : Type*} [Field K] {m n k : ℕ}
-    {A : Matrix (Fin m) (Fin n) K} (hlt : A.rank < k)
-    (r : Fin k → Fin m) (c : Fin k → Fin n) :
-    (A.submatrix r c).det = 0 := by
-  by_contra hdet
-  have hk : (A.submatrix r c).rank = k := by
-    rw [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin]
-  have hle : (A.submatrix r c).rank ≤ A.rank := Matrix.rank_submatrix_le A r c
-  omega
-
 /-- A polynomial matrix has generic rank zero iff it is the zero matrix. -/
 theorem genericRank_eq_zero_iff {σ F : Type*} [Field F] {m k : ℕ}
     (A : Matrix (Fin m) (Fin k) (MvPolynomial σ F)) : genericRank A = 0 ↔ A = 0 := by
@@ -92,23 +77,21 @@ theorem genericRank_eq_zero_iff {σ F : Type*} [Field F] {m k : ℕ}
     exact Matrix.ext fun _ _ => by simp only [Matrix.map_apply, Matrix.zero_apply, map_zero]
 
 /-- Generic rank of a product is at most the generic rank of the left factor. -/
-theorem genericRank_le_of_mul_left {σ F : Type*} [Field F] {w : ℕ}
-    (A B : Matrix (Fin w) (Fin w) (MvPolynomial σ F)) :
+theorem genericRank_le_of_mul_left {σ F : Type*} [Field F] {m k l : ℕ}
+    (A : Matrix (Fin m) (Fin k) (MvPolynomial σ F))
+    (B : Matrix (Fin k) (Fin l) (MvPolynomial σ F)) :
     genericRank (A * B) ≤ genericRank A := by
   unfold genericRank
-  rw [show (A * B).map (algebraMap (MvPolynomial σ F) (FractionRing (MvPolynomial σ F))) =
-    A.map (algebraMap _ _) * B.map (algebraMap _ _) from
-    map_mul (RingHom.mapMatrix (algebraMap _ _)) A B]
+  rw [Matrix.map_mul]
   exact Matrix.rank_mul_le_left _ _
 
 /-- Generic rank of a product is at most the generic rank of the right factor. -/
-theorem genericRank_le_of_mul_right {σ F : Type*} [Field F] {w : ℕ}
-    (A B : Matrix (Fin w) (Fin w) (MvPolynomial σ F)) :
+theorem genericRank_le_of_mul_right {σ F : Type*} [Field F] {m k l : ℕ}
+    (A : Matrix (Fin m) (Fin k) (MvPolynomial σ F))
+    (B : Matrix (Fin k) (Fin l) (MvPolynomial σ F)) :
     genericRank (A * B) ≤ genericRank B := by
   unfold genericRank
-  rw [show (A * B).map (algebraMap (MvPolynomial σ F) (FractionRing (MvPolynomial σ F))) =
-    A.map (algebraMap _ _) * B.map (algebraMap _ _) from
-    map_mul (RingHom.mapMatrix (algebraMap _ _)) A B]
+  rw [Matrix.map_mul]
   exact Matrix.rank_mul_le_right _ _
 
 /-- The `w × w` identity polynomial matrix has generic rank `w`. -/
@@ -177,13 +160,6 @@ theorem rank_one_iff_two_by_two {K : Type*} [Field K] (A : Matrix (Fin 2) (Fin 2
     have hne2 : A.rank ≠ 2 := fun h => h2.mp h hd
     omega
 
-/-- Every rank-`1` `2 × 2` matrix over a field has a nonzero entry. -/
-theorem exists_ne_zero_of_rank_one {K : Type*} [Field K] {A : Matrix (Fin 2) (Fin 2) K}
-    (h : A.rank = 1) : ∃ i j : Fin 2, A i j ≠ 0 := by
-  by_contra hall
-  push Not at hall
-  exact ((rank_one_iff_two_by_two A).mp h).left (Matrix.ext hall)
-
 /-- A `2 × 2` polynomial matrix has generic rank `1` iff it is nonzero with determinant `0`. -/
 theorem genericRank_one_iff_two_by_two {σ F : Type*} [Field F]
     (A : Matrix (Fin 2) (Fin 2) (MvPolynomial σ F)) :
@@ -222,10 +198,8 @@ theorem rank_map_eq_genericRank_two_by_two {σ F L : Type*} [Field F] [Field L]
     have : genericRank A ≤ 2 := Matrix.rank_le_height _
     omega
   rw [h1]
-  have hne : A ≠ 0 := ((genericRank_one_iff_two_by_two A).mp h1).left
-  obtain ⟨i, j, hij⟩ : ∃ i j : Fin 2, A i j ≠ 0 := by_contra fun hall => by
-    push Not at hall
-    exact hne (Matrix.ext hall)
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp ((genericRank_one_iff_two_by_two A).mp h1).left
+  obtain ⟨j, hij⟩ := Function.ne_iff.mp hi
   have hmne : A.map φ ≠ 0 := fun hz => hent i j hij (congrFun (congrFun hz i) j)
   have hrne : (A.map φ).rank ≠ 0 := fun hz => hmne (Matrix.rank_eq_zero_iff.mp hz)
   omega
@@ -242,12 +216,7 @@ theorem smul_eq_outer_of_det_zero {R : Type*} [CommRing R] (A : Matrix (Fin 2) (
     dsimp only [Fin.zero_eta, Fin.mk_one, Fin.isValue] <;>
     first | (rw [h]; ring) | (rw [← h]; ring) | ring
 
-/-! ### §3. `FractionRing K[X]` Infinitude and Base-Change Rank Descent -/
-
-/-- The rational function field `FractionRing K[X]` over any field `K` is infinite. -/
-theorem infinite_fracPoly (K : Type*) [Field K] : Infinite (FractionRing K[X]) :=
-  Infinite.of_injective (algebraMap K[X] (FractionRing K[X]))
-    (IsFractionRing.injective K[X] (FractionRing K[X]))
+/-! ### §3. Base-Change Rank Descent -/
 
 /-- Evaluating a scalar-extended polynomial matrix at the image of `a : Fin n → K` in an extension
 field `L` preserves both evaluated rank and `genericRank`. -/

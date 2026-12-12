@@ -476,7 +476,7 @@ private theorem extractSubsetCoeff_zero_intervalProd {K : Type*} [Field K] {n d 
 /-- Extracting the `e`-th power of variable `P.order t` from the singleton layer interval
 `P.intervalProd t (t + 1)` recovers the constant scalar matrix coefficient
 `(P.layer t r q).coeff e`. -/
-theorem extractSubsetCoeff_intervalProd_singleton {K : Type*} [Field K] {n d w : ℕ}
+private theorem extractSubsetCoeff_intervalProd_singleton {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (S F₀ : Finset (Fin n)) (t : Fin n) (e : ℕ)
     (htS : P.order t ∈ S) (r q : Fin w) :
     extractSubsetCoeff (S ∪ F₀) (Finsupp.single (P.order t) e)

@@ -18,6 +18,7 @@ public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.ConcentrationW2
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.HittingLemmas
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.MatrixRank
+import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.SumRing
 import Mathlib.RingTheory.MvPolynomial.Tower
@@ -58,10 +59,6 @@ private theorem aeval_svGenFrac_eq {E : Type*} [Field E] {n : ℕ} (α : Fin n �
     (svGen α k) f
 
 /-! ### §1. Elementary `2 × 2` Specialization and Support Helpers -/
-
-private theorem det_map_algHom {R S T : Type*} [CommRing R] [CommRing S] [CommRing T]
-    [Algebra R S] [Algebra R T] (φ : S →ₐ[R] T) {w : ℕ} (A : Matrix (Fin w) (Fin w) S) :
-    (A.map φ).det = φ A.det := (φ.toRingHom.map_det A).symm
 
 private theorem aeval_svGen_ne_zero_of_at_most_two_vars {E : Type*} [Field E] {n : ℕ}
     {α : Fin n → E} (hα : Function.Injective α) {S : Set (Fin n)} {H : MvPolynomial (Fin n) E}
@@ -104,12 +101,8 @@ private theorem aeval_svGen_ne_zero_of_at_most_two_vars {E : Type*} [Field E] {n
             simp only [AlgHom.comp_apply, aeval_X]
             split_ifs <;> simp)
       rw [h1]
-      refine (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨m, hm, hmv⟩ => ?_).trans
-        (MvPolynomial.aeval_X_left_apply H)
-      have hvx : v = x := MvPolynomial.mem_supported.mp hsupp (Finset.mem_coe.mpr
-        ((MvPolynomial.mem_vars_iff_mem_support v).mpr
-          ⟨m, mem_support_iff.mpr hm, Finsupp.mem_support_iff.mpr hmv⟩))
-      simp [hvx]
+      exact (MvPolynomial.aeval_congr_of_mem_supported hsupp fun v hv => by
+        simp [Set.mem_singleton_iff.mp hv]).trans (MvPolynomial.aeval_X_left_apply H)
     have hq_ne : q ≠ 0 := fun hz => hH (by rw [← hq_eq, hz, map_zero])
     have hev : MvPolynomial.aeval (svGen α 1) H = Polynomial.aeval (svGen α 1 x) q := by
       rw [← hq_eq, ← Polynomial.aeval_algHom_apply]
@@ -130,14 +123,10 @@ private theorem aeval_svGen_ne_zero_of_at_most_two_vars {E : Type*} [Field E] {n
             simp only [AlgHom.comp_apply, aeval_X]
             split_ifs <;> simp)
       rw [h1]
-      refine (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨m, hm, hmv⟩ => ?_).trans
-        (MvPolynomial.aeval_X_left_apply H)
-      have hv := MvPolynomial.mem_supported.mp hsupp (Finset.mem_coe.mpr
-        ((MvPolynomial.mem_vars_iff_mem_support v).mpr
-          ⟨m, mem_support_iff.mpr hm, Finsupp.mem_support_iff.mpr hmv⟩))
-      rcases hv with rfl | rfl
-      · simp
-      · simp [hxy.symm]
+      exact (MvPolynomial.aeval_congr_of_mem_supported hsupp fun v hv => by
+        rcases hv with rfl | rfl
+        · simp
+        · simp [hxy.symm]).trans (MvPolynomial.aeval_X_left_apply H)
     have hQ_ne : Q ≠ 0 := fun hz => hH (by rw [← hQ_eq, hz, map_zero])
     have hev : MvPolynomial.aeval (svGen α 1) H =
         MvPolynomial.aeval ![svGen α 1 x, svGen α 1 y] Q := by
@@ -328,28 +317,12 @@ private theorem paddedIntervalProd_isUnit_of_all_rank_two {E : Type*} [Field E] 
         ((paddedLayer_eval_sv2_rank P hα ⟨q + 1, by omega⟩).trans
           (hall ⟨q + 1, by omega⟩ le_rfl le_rfl))
     · rw [← P.paddedIntervalProd_mul (m := q) (by omega) le_rfl,
-        P.paddedIntervalProd_singleton ⟨q + 1, by omega⟩, det_map_algHom, Matrix.det_mul, map_mul]
+        P.paddedIntervalProd_singleton ⟨q + 1, by omega⟩, Matrix.map_mul, Matrix.det_mul]
       have h1 := ih (by omega) fun t h1 h2 => hall t h1 (by omega)
       have h2 := (rank_eq_full_iff_det_ne_zero _).mp
         ((paddedLayer_eval_sv2_rank P hα ⟨q + 1, by omega⟩).trans
           (hall ⟨q + 1, by omega⟩ (by dsimp only; omega) le_rfl))
-      rw [det_map_algHom] at h1 h2
       exact mul_ne_zero h1 h2
-
-private theorem le_getLast_of_pairwise_lt {m : ℕ} :
-    ∀ (l : List (Fin m)) (hne : l ≠ []),
-      l.Pairwise (fun a b => a.val < b.val) →
-      ∀ x ∈ l, x.val ≤ (l.getLast hne).val
-  | [], hne, _, _, _ => absurd rfl hne
-  | [a], _, _, x, hx => by
-    rw [List.mem_singleton.mp hx]
-    exact le_rfl
-  | a :: b :: bs, _, hsort, x, hx => by
-    rcases List.mem_cons.mp hx with rfl | hxs
-    · exact ((List.pairwise_cons.mp hsort).left _
-        (List.getLast_mem (List.cons_ne_nil b bs))).le
-    · exact le_getLast_of_pairwise_lt (b :: bs) (List.cons_ne_nil b bs)
-        (List.pairwise_cons.mp hsort).right x hxs
 
 /-! ### §2. Adjacent Rank-1 Pair Nonvanishing on `svGen α 2` -/
 
@@ -415,8 +388,12 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
   set A₂ : Matrix (Fin 2) (Fin 2) (SVFrac E 1) := M₂.map (MvPolynomial.aeval φ₁)
   have hA1_r1 : A₁.rank = 1 := (paddedLayer_eval_sv1_rank P hα t₁).trans hr1
   have hA2_r1 : A₂.rank = 1 := (paddedLayer_eval_sv1_rank P hα t₂).trans hr2
-  obtain ⟨iL, jL, hA1_piv⟩ := exists_ne_zero_of_rank_one hA1_r1
-  obtain ⟨iR, jR, hA2_piv⟩ := exists_ne_zero_of_rank_one hA2_r1
+  obtain ⟨iL, hiL⟩ :=
+    Function.ne_iff.mp (Matrix.rank_eq_zero_iff.not.mp (by omega : A₁.rank ≠ 0))
+  obtain ⟨jL, hA1_piv⟩ := Function.ne_iff.mp hiL
+  obtain ⟨iR, hiR⟩ :=
+    Function.ne_iff.mp (Matrix.rank_eq_zero_iff.not.mp (by omega : A₂.rank ≠ 0))
+  obtain ⟨jR, hA2_piv⟩ := Function.ne_iff.mp hiR
   have hA1_out := smul_eq_outer_of_det_zero A₁ ((rank_one_iff_two_by_two A₁).mp hA1_r1).right iL jL
   have hA2_out := smul_eq_outer_of_det_zero A₂ ((rank_one_iff_two_by_two A₂).mp hA2_r1).right iR jR
   set PF₁ := P.baseChange (E := SVFrac E 1)
@@ -508,25 +485,18 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
   have hlayer_c : ∀ (t : Fin (n + 2)) (ht : ∀ v ∈ τ.support, (P.order.symm v).val + 1 ≠ t.val)
       (r s : Fin 2), MvPolynomial.aeval φψ (P.paddedLayer t r s) =
         C (MvPolynomial.aeval φ₁ (P.paddedLayer t r s)) := fun t ht r s => by
-    rw [← MvPolynomial.aeval_map_algebraMap (A := SVFrac E 1),
-      aeval_eq_C_eval_of_mem_supported φ₁ (S := paddedLayerVarSet P t)
-        (MvPolynomial.mem_supported.mpr fun v hv => by
-          obtain ⟨e, he, hev⟩ := (MvPolynomial.mem_vars_iff_mem_support v).mp (Finset.mem_coe.mp hv)
-          exact MvPolynomial.mem_supported.mp (paddedLayer_mem_supported P t r s)
-            (Finset.mem_coe.mpr ((MvPolynomial.mem_vars_iff_mem_support v).mpr
-              ⟨e, MvPolynomial.support_map_subset _ _ he, hev⟩)))
-        (fun v hv => by
-          unfold paddedLayerVarSet at hv
-          split_ifs at hv with htr
-          · have hnot : v ∉ τ.support := fun hm => ht v hm (by
-              rw [Set.mem_singleton_iff.mp hv, Equiv.symm_apply_apply]
-              dsimp only
-              omega)
-            simp only [φψ, ite_eq_right hnot, add_zero]
-          · exact absurd hv (Set.notMem_empty v))]
-    congr 1
-    rw [← MvPolynomial.aeval_map_algebraMap (A := SVFrac E 1)]
-    rfl
+    rw [MvPolynomial.aeval_congr_of_mem_supported (g₂ := fun v => C (φ₁ v))
+      (paddedLayer_mem_supported P t r s) (fun v hv => by
+        unfold paddedLayerVarSet at hv
+        split_ifs at hv with htr
+        · have hnot : v ∉ τ.support := fun hm => ht v hm (by
+            rw [Set.mem_singleton_iff.mp hv, Equiv.symm_apply_apply]
+            dsimp only
+            omega)
+          simp only [φψ, ite_eq_right hnot, add_zero]
+        · exact absurd hv (Set.notMem_empty v))]
+    exact MvPolynomial.aeval_algebraMap_apply (R := E) (A := SVFrac E 1)
+      (B := MvPolynomial (Fin n) (SVFrac E 1)) φ₁ (P.paddedLayer t r s)
   let kill := MvPolynomial.aeval (R := SVFrac E 1) fun u : Fin n =>
     if u ∈ τ.support then (X u : MvPolynomial (Fin n) (SVFrac E 1)) else 0
   have hU_k : ∀ a b : Fin 2, MvPolynomial.aeval φψ (U a b) = kill (Ush a b) := fun a b => by
@@ -599,8 +569,8 @@ private theorem prod_rank_one_of_list {E : Type*} [Field E] {n d : ℕ}
       have hlast_eq : ((a :: b :: bs).getLast (List.cons_ne_nil _ _)) =
           (b :: bs).getLast (List.cons_ne_nil _ _) := rfl
       have hble : b.val ≤ ((b :: bs).getLast (List.cons_ne_nil _ _)).val :=
-        le_getLast_of_pairwise_lt (b :: bs) (List.cons_ne_nil _ _) (List.pairwise_cons.mp hs).right
-          b (List.mem_cons_self ..)
+        ((List.pairwise_cons.mp hs).right.imp
+          fun h => le_of_lt h).rel_getLast_of_rel_getLast_getLast (List.mem_cons_self ..) le_rfl
       have hmid_ab : ∀ s : Fin (n + 2), a.val + 1 ≤ s.val → s.val ≤ b.val - 1 →
           genericRank (P.paddedLayer s) = 2 := fun s h1 h2 => hm s (by omega)
         (by rw [hlast_eq]; omega)
@@ -719,8 +689,9 @@ theorem intervalRankPreservation_svGen_two {F E : Type*} [Field F] [Field E] [Al
       have ht0_mem := (hmem_R1 t₀).mp (by rw [hR1]; exact List.mem_cons_self ..)
       set tL := (t₀ :: rest).getLast (List.cons_ne_nil _ _)
       have hlast_mem := (hmem_R1 tL).mp (by rw [hR1]; exact List.getLast_mem _)
-      have ht0L : t₀.val ≤ tL.val := le_getLast_of_pairwise_lt (t₀ :: rest) (List.cons_ne_nil _ _)
-        hsort t₀ (List.mem_cons_self ..)
+      have ht0L : t₀.val ≤ tL.val :=
+        (hsort.imp fun h => le_of_lt h).rel_getLast_of_rel_getLast_getLast
+          (List.mem_cons_self ..) le_rfl
       have hgen_le1 : genericRank (PE.paddedIntervalProd p q) ≤ 1 := by
         have hle := genericRank_paddedIntervalProd_le_sub PE ht0_mem.1 le_rfl ht0_mem.2.1
         rwa [PE.paddedIntervalProd_singleton t₀, ht0_mem.2.2] at hle
@@ -759,7 +730,7 @@ theorem intervalRankPreservation_svGen_two {F E : Type*} [Field F] [Field E] [Al
         · have huR := paddedIntervalProd_isUnit_of_all_rank_two PE hα (p := tL.val + 1) hq
             fun s h1 h2 => hr2_not_R1 s (by omega) h2 fun hmem => by
               rw [hR1] at hmem
-              have := le_getLast_of_pairwise_lt (t₀ :: rest) (List.cons_ne_nil _ _) hsort s hmem
+              have := (hsort.imp fun h => le_of_lt h).rel_getLast_of_rel_getLast_getLast hmem le_rfl
               omega
           rw [← PE.paddedIntervalProd_mul (m := tL.val) (by omega) (by omega), hev_mul,
             Matrix.rank_mul_eq_left_of_isUnit_det _ _ ((Matrix.isUnit_iff_isUnit_det _).mp huR)]

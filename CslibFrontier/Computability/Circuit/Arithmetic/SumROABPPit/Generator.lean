@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.RingTheory.Localization.FractionRing
+import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Tactic.ComputeDegree
@@ -345,36 +346,8 @@ theorem coeff_kill_outside {R : Type*} [CommRing R] {n : ℕ}
     (MvPolynomial.aeval (fun i : Fin n => if i ∈ S then (X i : MvPolynomial (Fin n) R) else 0)
       h).coeff m = h.coeff m := by
   classical
-  have hterm : ∀ d : Fin n →₀ ℕ,
-      (MvPolynomial.aeval (fun i : Fin n => if i ∈ S then (X i : MvPolynomial (Fin n) R) else 0)
-        (monomial d (h.coeff d))).coeff m = if d = m then h.coeff m else 0 := by
-    intro d
-    rw [aeval_monomial, algebraMap_eq]
-    by_cases hdS : d.support ⊆ S
-    · have hp : d.prod (fun i k =>
-          (if i ∈ S then (X i : MvPolynomial (Fin n) R) else 0) ^ k) = monomial d 1 := by
-        rw [monomial_eq, map_one, one_mul, Finsupp.prod, Finsupp.prod]
-        exact Finset.prod_congr rfl fun i hi => by rw [ite_eq_left (hdS hi)]
-      rw [hp, C_mul_monomial, mul_one, coeff_monomial]
-      split_ifs with hdm
-      · subst hdm
-        rfl
-      · rfl
-    · obtain ⟨i, hid, hiS⟩ := Finset.not_subset.1 hdS
-      have hdm : d ≠ m := fun he => hiS (hm (he ▸ hid))
-      have hp : d.prod (fun j k =>
-          (if j ∈ S then (X j : MvPolynomial (Fin n) R) else 0) ^ k) = 0 := by
-        rw [Finsupp.prod]
-        exact Finset.prod_eq_zero hid (by
-          rw [ite_eq_right hiS, zero_pow (Finsupp.mem_support_iff.1 hid)])
-      rw [hp, mul_zero, ite_eq_right hdm]
-      rfl
-  conv_lhs => rw [MvPolynomial.as_sum h, map_sum, coeff_sum]
-  simp_rw [hterm]
-  rw [Finset.sum_ite_eq']
-  split_ifs with hmem
-  · rfl
-  · exact (mem_support_iff.not.1 hmem |> not_not.1).symm
+  simpa only [Finset.mem_coe, ite_eq_left (fun i hi => hm hi)] using
+    MvPolynomial.coeff_aeval_ite_mem_X_zero (S : Set (Fin n)) h m
 
 /-- Evaluating a single Lagrange spike at `(α x, (lagrangeScale α x)⁻¹ * X x)` isolates `X x`. -/
 private theorem lagrange_spike_eval {E K : Type*} [Field E] [Field K] [Algebra E K] {n : ℕ}

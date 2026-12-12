@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Concentration
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Model
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Concentration
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.MatrixRank
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
@@ -602,6 +602,17 @@ theorem exists_sequential_block_normalization {K : Type*} [Field K] {w r s : ℕ
             (by rw [Matrix.zero_mul, botRightBlock_diagBlock])
 
 /-! ### §3. Division-Free Schur-Complement Identity and Chain Telescoping (Lemma 5(2)) -/
+
+/-- Any `k × k` minor of a matrix of rank `< k` has determinant zero. -/
+private theorem det_submatrix_eq_zero_of_rank_lt {K : Type*} [Field K] {m n k : ℕ}
+    {A : Matrix (Fin m) (Fin n) K} (hlt : A.rank < k)
+    (r : Fin k → Fin m) (c : Fin k → Fin n) :
+    (A.submatrix r c).det = 0 := by
+  by_contra hdet
+  have hk : (A.submatrix r c).rank = k := by
+    rw [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin]
+  have hle : (A.submatrix r c).rank ≤ A.rank := Matrix.rank_submatrix_le A r c
+  omega
 
 /-- **Lemma 5(2a) (Polynomial Schur-complement vanishing):** If a polynomial matrix
 `Bhat : Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) K)` has `genericRank Bhat = r ≤ w` and
