@@ -8253,6 +8253,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
 public import CslibFrontier.Foundations.Combinatorics.WeightedTail
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.LinearCount
 public import CslibFrontier.Crypto.Computational.StrongRSA.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
@@ -12922,6 +12923,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingData
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.CASCounter
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.WideClauses
 public import CslibFrontier.Computability.BranchingProgram.Erasure.Peak
 public import CslibFrontier.Probability.Uniform
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
@@ -13623,6 +13625,7 @@ public import CslibFrontier.Computability.PolyTime.BitString.SmallBias
 public import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueAccess
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Protocol
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.NarrowClauses
 public import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Branch
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
