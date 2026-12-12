@@ -149,7 +149,7 @@ theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
     change (if x ∈ N.accepted then (-1 : ℝ) else 1) =
       p.eval ((N.feasibleCutStates L x).ncard : ℝ)
     by_cases hx : x ∈ N.accepted
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       obtain ⟨α, hα⟩ := hx
       have hm : (N.edgeCut L).domRestrict α ∈ N.feasibleCutStates L x := ⟨α, hα, rfl⟩
       exact (hpos _ (hD x ⟨α, hα⟩) (ncard_ne_zero_of_mem hm)).symm
@@ -157,7 +157,7 @@ theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
         ext s
         simp only [feasibleCutStates, mem_ofPred_eq, notMem_empty, iff_false]
         exact fun ⟨α, hα, _⟩ => hx ⟨α, hα⟩
-      rw [if_neg hx, hempty, ncard_empty, Nat.cast_zero, hzero]
+      rw [ite_eq_right hx, hempty, ncard_empty, Nat.cast_zero, hzero]
   refine (sq_correlation_quadForm_mul_le_rank_signMatrix Q N.accepted X).trans ?_
   rw [he]
   exact Nat.cast_le.mpr ((M.rank_map_eval_le_choose p hp).trans
