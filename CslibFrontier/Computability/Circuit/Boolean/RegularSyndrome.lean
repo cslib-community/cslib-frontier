@@ -11,7 +11,6 @@ public import Cslib.Computability.Circuit.Counting
 public import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
 import CslibFrontier.Computability.Circuit.FullCounting
 import CslibFrontier.Foundations.Data.Finset.Density
-import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
