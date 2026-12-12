@@ -11,12 +11,13 @@ public import CslibFrontier.DataStructure.CountMin.Basic
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Sampling
+import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Count-Min fixed-query accuracy
+# Count-Min accuracy for fixed queries and bounded seed leakage
 
 For a fixed insertion-only weighted stream and a fixed queried item, independently sampled
 universal-hash rows give Count-Min its one-sided additive-error guarantee
@@ -31,6 +32,9 @@ uniform row seeds raise its failure bound to the number of rows. In particular, 
 gives failure at most `2⁻ᵈ`.
 
 ## Main results
+
+* `dens_estimate_error_le_of_leakage` allows stream and query selection using independent
+  public coins and a bounded message about the row seeds.
 
 * `Cslib.DataStructure.CountMin.expect_noise_le_of_universal`,
   `Cslib.DataStructure.CountMin.expect_noise_le`: expected single-row collision noise.
@@ -163,6 +167,41 @@ theorem dens_estimate_error_le_of_universal [NeZero d] (hash : Seed → X → Fi
     have hcancel : (mass s : ℝ) * μ.toReal / (ε * mass s) = μ.toReal / ε := by field_simp
     simpa only [hcancel] using
       dens_estimate_gt_le_of_universal (d := d) hash hh hμ s x (mul_pos hε hmpos)
+
+/-- Original bounded-leakage extension. First draw public coins independently of the
+uniform bank of row seeds. The observer sees the coins and an arbitrary message with
+at most `2 ^ b` values about the bank, then chooses both the weighted stream and query.
+The loss accounts for the entire menu without any conditional universality assumption. -/
+theorem dens_estimate_error_le_of_leakage [NeZero d] {Coins : Type*} [Fintype Coins]
+    (coins : PMF Coins) (hash : Seed → X → Fin w) {μ : ℝ≥0∞}
+    (hh : IsUniversalHash (PMF.uniformOfFintype Seed) hash μ) (hμ : μ ≠ ⊤)
+    (b : ℕ) (leak : Coins → (Fin d → Seed) → Fin (2 ^ b))
+    (stream : Coins → Fin (2 ^ b) → List (X × ℕ)) (query : Coins → Fin (2 ^ b) → X)
+    {ε : ℝ} (hε : 0 < ε) :
+    ∑ r, (coins r).toReal * (dens {seeds : Fin d → Seed |
+      let s := stream r (leak r seeds)
+      let x := query r (leak r seeds)
+      (frequency s x : ℝ) + ε * mass s <
+        (estimate (fun i => hash (seeds i)) (run (fun i => hash (seeds i)) s) x : ℝ)} : ℝ) ≤
+      min 1 (2 ^ b * (μ.toReal / ε) ^ d) := by
+  classical
+  refine Probability.PMF.sum_toReal_mul_le_of_support coins fun r _ => ?_
+  let bad (a : Fin (2 ^ b)) : Finset (Fin d → Seed) := {seeds |
+    (frequency (stream r a) (query r a) : ℝ) + ε * mass (stream r a) <
+      (estimate (fun i => hash (seeds i)) (run (fun i => hash (seeds i)) (stream r a))
+        (query r a) : ℝ)}
+  have hbad (a) : (dens (bad a) : ℝ) ≤ (μ.toReal / ε) ^ d :=
+    dens_estimate_error_le_of_universal hash hh hμ (stream r a) (query r a) hε
+  refine le_min (by exact_mod_cast dens_le_one) ?_
+  calc
+    _ ≤ (dens (univ.biUnion bad) : ℝ) := by
+      refine NNRat.cast_le.mpr (dens_le_dens fun seeds hs => ?_)
+      exact mem_biUnion.mpr ⟨leak r seeds, mem_univ _, mem_filter.mpr (mem_filter.mp hs)⟩
+    _ ≤ ∑ a, (dens (bad a) : ℝ) := by
+      simpa only [NNRat.cast_sum] using
+        (NNRat.cast_le (K := ℝ)).mpr (dens_biUnion_le (s := univ) (t := bad))
+    _ ≤ ∑ _a : Fin (2 ^ b), (μ.toReal / ε) ^ d := sum_le_sum fun a _ => hbad a
+    _ = _ := by simp
 
 /-- Whenever `2 * μ.toReal ≤ ε`, each additional independent `μ`-universal row halves the failure
 bound, giving failure probability at most `2⁻ᵈ`. -/
