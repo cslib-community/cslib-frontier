@@ -8,23 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Replication
-import Mathlib.Algebra.Group.Fin.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Directed cubes and layers from constant-weight codes
 
 This file constructs both ingredients of the local cover separation.
 
-* `exists_guard` uses three copies of a Boolean cube. Pairing coordinates gives a cover
+## Main results
+
+* `exists_guard`: uses three copies of a Boolean cube; pairing coordinates gives a cover
   by squares, with enough edges for the incidence count to be tight.
-* `exists_layer_of_code` encodes words as a tree of stages. Along a branch the labels
-  change at only one position per step, so two differences between words suffice for
-  the cheap cover. The tree connects all copies of a word and separates distinct words
-  at the end of a suitable branch. Binary addresses cost logarithmically many slots.
+* `exists_layer_of_code`: encodes words as a tree of stages where labels change at only one
+  position per step, connecting all copies of a word and separating distinct words while
+  keeping the number of labels and cheap witnesses polynomial in the word length.
 
 The number of labels and cheap witnesses grows polynomially in the word length
 even when the code has exponentially many words. This construction is original.

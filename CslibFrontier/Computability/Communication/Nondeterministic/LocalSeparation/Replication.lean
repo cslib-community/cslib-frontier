@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Prod
@@ -26,18 +27,18 @@ one distinct witness to each word in each layer.
 
 ## Main definitions
 
-* `Guard` specifies a directed graph on the layer indices. Its edges have a cover of load `n`,
-  and their density and rectangle bounds make that load unavoidable.
-* `Layer` records two ways of covering a block and a connectivity requirement on the
+* `Guard`: a directed graph on the layer indices whose edges have a cover of load `n`,
+  and whose density and rectangle bounds make that load unavoidable.
+* `Layer`: two ways of covering a block together with a connectivity requirement on the
   entries left after the labels have been used.
-* `edge` puts a copy of that block on each diagonal layer and joins equal labels along
-  the directed edges. These extra rows and columns are called anchors.
+* `edge`: a copy of that block on each diagonal layer, joining equal labels along
+  the directed edges via extra rows and columns called anchors.
 
 ## Main results
 
-* `exists_local_cover` and `exists_small_cover` give the two competing covers.
-* `card_le_of_local_cover` shows that a cover with local budget `n+1` must use that budget
-  and have at least as many witnesses as layer-word pairs.
+* `exists_local_cover`, `exists_small_cover`: the two competing covers.
+* `card_le_of_local_cover`: every cover with local budget `n + 1` must attain that budget
+  and use at least as many witnesses as layer-word pairs.
 
 The key is to count incidences that cannot be reused inside a layer. Each anchor must
 spend `n` of its `n+1` slots on cross-layer edges. Its one remaining witness is forced
@@ -56,45 +57,71 @@ open Classical in
 /-- A directed relation between layers whose off-diagonal edges saturate the load
 of each anchor up to one spare incidence. -/
 structure Guard (L : Type) [Fintype L] (n : ℕ) where
+  /-- Directed cross-layer relation between anchor copies. -/
   edge : L → L → Prop
+  /-- No layer has a cross-layer edge to itself. -/
   loopless : ∀ i, ¬edge i i
+  /-- No two-step directed path closes a 2-cycle or shortcuts along a single edge. -/
   separated : ∀ i j k, edge i j → edge j k → i ≠ k ∧ ¬edge i k
+  /-- Every biclique of cross-layer edges has size bounded by the sum of its sides. -/
   sparse : ∀ (s t : Finset L), (∀ i ∈ s, ∀ j ∈ t, edge i j) →
     s.card * t.card ≤ s.card + t.card
+  /-- Total number of directed cross-layer edges equals `2 * n * |L|`. -/
   mass : ∑ i, (univ.filter fun j => edge i j).card = 2 * n * Fintype.card L
+  /-- Witness type for the local cover of cross-layer edges. -/
   W : Type
   [fw : Fintype W]
+  /-- Outgoing cross-layer witness set assigned to each layer. -/
   left : L → Finset W
+  /-- Incoming cross-layer witness set assigned to each layer. -/
   right : L → Finset W
+  /-- Each layer carries exactly `n` outgoing cross-layer witnesses. -/
   left_card : ∀ i, (left i).card = n
+  /-- Each layer carries exactly `n` incoming cross-layer witnesses. -/
   right_card : ∀ i, (right i).card = n
+  /-- The local witness sets cover exactly the directed relation `edge`. -/
   realizes : ∀ i j, edge i j ↔ ∃ w, w ∈ left i ∧ w ∈ right j
 attribute [instance] Guard.fw
 
 /-- Each layer has labels at main rows and columns and distinguished words. -/
 structure Layer (n : ℕ) where
+  /-- Anchor label alphabet used to force `n` witnesses at each main input. -/
   A : Type
+  /-- Main row and column index type within a single layer. -/
   X : Type
+  /-- Distinguished word type; local covers allocate a distinct witness per layer and word. -/
   S : Type
+  /-- Witness alphabet for the small unrestricted cover of the remaining main edges. -/
   T : Type
   [fa : Fintype A]
   [fx : Fintype X]
   [fs : Fintype S]
   [ft : Fintype T]
+  /-- Anchor labels incident to each main row. -/
   left : X → Finset A
+  /-- Anchor labels incident to each main column. -/
   right : X → Finset A
+  /-- Word associated with each main input. -/
   word : X → S
+  /-- Each main row carries exactly `n` anchor labels. -/
   left_card : ∀ x, (left x).card = n
+  /-- Each main column carries exactly `n` anchor labels. -/
   right_card : ∀ x, (right x).card = n
+  /-- Unrestricted-cover witnesses assigned to each main row. -/
   row : X → Finset T
+  /-- Unrestricted-cover witnesses assigned to each main column. -/
   col : X → Finset T
+  /-- The `row`/`col` witnesses and anchor labels cover the same main edges as `word` and labels. -/
   cheap : ∀ x y, (word x = word y ∨ (∃ a, a ∈ left x ∧ a ∈ right y)) ↔
     ((∃ t, t ∈ row x ∧ t ∈ col y) ∨ (∃ a, a ∈ left x ∧ a ∈ right y))
+  /-- Any pair of functions agreeing on all unlabelled same-word pairs factors through `word`. -/
   path : ∀ {W : Type} (u v : X → W),
     (∀ x y, word x = word y → (¬∃ a, a ∈ left x ∧ a ∈ right y) → u x = v y) →
     ∃ f : S → W, (∀ x, u x = f (word x)) ∧ (∀ y, v y = f (word y))
+  /-- Distinct words admit a pair of inputs sharing no anchor label. -/
   missing : ∀ s t, s ≠ t → ∃ x y, word x = s ∧ word y = t ∧
     ¬∃ a, a ∈ left x ∧ a ∈ right y
+  /-- No main input shares an anchor label between its own row and column lists. -/
   diagonal : ∀ x, ¬∃ a, a ∈ left x ∧ a ∈ right x
 attribute [instance] Layer.fa Layer.fx Layer.fs Layer.ft
 
@@ -201,19 +228,15 @@ private theorem Guard.guard_charge {s t u v : Finset L} (hs : s ⊆ u) (ht : t �
   by_cases hd : Disjoint u v
   · rw [sdiff_eq_self_of_disjoint (hd.mono_left hs),
       sdiff_eq_self_of_disjoint (hd.symm.mono_left ht)]
-    refine (card_filter_le _ _).trans ?_
-    rw [card_product]
-    refine G.sparse _ _ fun i hi j hj => (h i (hs hi) j (ht hj)).resolve_left ?_
-    exact fun hij => disjoint_left.mp hd (hs hi) (hij.symm ▸ ht hj)
+    exact (card_filter_le _ _).trans <| (card_product s t).symm ▸ G.sparse _ _ fun i hi j hj =>
+      (h i (hs hi) j (ht hj)).resolve_left fun hij => disjoint_left.mp hd (hs hi) (hij.symm ▸ ht hj)
   obtain ⟨k, hku, hkv⟩ := not_disjoint_iff.mp hd
   have noLoop : ∀ i j, G.edge i j → i ≠ j := fun i j he hij => G.loopless j (hij ▸ he)
-  rcases G.singleton_side hku hkv h with hu | hv
-  · subst u
-    refine le_trans (b := #({k} ×ˢ (t \ {k}))) (card_le_card ?_) (by simp)
+  rcases G.singleton_side hku hkv h with rfl | rfl
+  · refine (card_le_card (t := {k} ×ˢ (t \ {k})) ?_).trans (by simp)
     simp only [subset_iff, mem_filter, mem_product, mem_sdiff, mem_singleton] at hs ⊢
     grind
-  · subst v
-    refine le_trans (b := #((s \ {k}) ×ˢ {k})) (card_le_card ?_) (by simp)
+  · refine (card_le_card (t := (s \ {k}) ×ˢ {k}) ?_).trans (by simp)
     simp only [subset_iff, mem_filter, mem_product, mem_sdiff, mem_singleton] at ht ⊢
     grind
 
@@ -251,17 +274,15 @@ private theorem Guard.guard_mass_le [Finite W] (U V A B : L → Finset W)
     simp only [edges, ← G.mass, card_filter, sum_product]
   rw [← hcard, sum_add_distrib, ← sum_supportAt_sdiff U B,
     ← sum_supportAt_sdiff V A, ← sum_add_distrib]
-  apply card_le_sum_of_forall_exists (fun w => edges (supportAt U w) (supportAt V w))
-  · rintro ⟨i, j⟩ hij
-    have he := (mem_filter.mp hij).2
-    obtain ⟨w, hu, hv⟩ := hcover i j he
-    exact ⟨w, mem_univ _, mem_filter.mpr
-      ⟨mem_product.mpr ⟨mem_supportAt.mpr hu, mem_supportAt.mpr hv⟩, he⟩⟩
-  · intro w _
-    apply G.guard_charge
-    · exact fun i hi => mem_supportAt.mpr (ha i (mem_supportAt.mp hi))
-    · exact fun j hj => mem_supportAt.mpr (hb j (mem_supportAt.mp hj))
-    · exact fun i hi j hj => hsound i j w (mem_supportAt.mp hi) (mem_supportAt.mp hj)
+  refine card_le_sum_of_forall_exists (fun w => edges (supportAt U w) (supportAt V w)) ?_
+    fun w _ => G.guard_charge
+      (fun i hi => mem_supportAt.mpr (ha i (mem_supportAt.mp hi)))
+      (fun j hj => mem_supportAt.mpr (hb j (mem_supportAt.mp hj)))
+      fun i hi j hj => hsound i j w (mem_supportAt.mp hi) (mem_supportAt.mp hj)
+  rintro ⟨i, j⟩ hij
+  obtain ⟨w, hu, hv⟩ := hcover i j (mem_filter.mp hij).2
+  exact ⟨w, mem_univ _, mem_filter.mpr
+    ⟨mem_product.mpr ⟨mem_supportAt.mpr hu, mem_supportAt.mpr hv⟩, (mem_filter.mp hij).2⟩⟩
 
 -- Exactly one witness per anchor remains for edges inside the layer.
 open Classical in
@@ -275,14 +296,10 @@ private theorem Guard.saturation [Finite W] (U V A B : L → Finset W)
   have bound (j : L) : residual j ≤ 2 * n ∧ (residual j = 2 * n →
       (U j ∩ B j).card ≤ 1 ∧ (V j ∩ A j).card ≤ 1) := by
     obtain ⟨w, hw, hw'⟩ := hcover j j (.inl rfl)
-    have hu' := hu j
-    have hv' := hv j
-    have h₁ := card_pos.mpr (show (U j ∩ B j).Nonempty from ⟨w, mem_inter.mpr ⟨hw, hb _ hw'⟩⟩)
-    have h₂ := card_pos.mpr (show (V j ∩ A j).Nonempty from ⟨w, mem_inter.mpr ⟨hw', ha _ hw⟩⟩)
-    have h₃ := card_sdiff_add_card_inter (U j) (B j)
-    have h₄ := card_sdiff_add_card_inter (V j) (A j)
-    unfold residual
-    omega
+    have h₁ : w ∈ U j ∩ B j := mem_inter.mpr ⟨hw, hb _ hw'⟩
+    have h₂ : w ∈ V j ∩ A j := mem_inter.mpr ⟨hw', ha _ hw⟩
+    dsimp only [residual]
+    finset_card [hu j, hv j, h₁, h₂]
   have hge := G.guard_mass_le U V A B ha hb (fun j k he => hcover j k (.inr he)) hsound
   have hle (j : L) (_ : j ∈ univ) := (bound j).1
   exact (bound i).2 ((sum_eq_sum_iff_of_le hle).mp
@@ -299,11 +316,10 @@ private theorem anchor_forcing [Finite W] (U V : (L × (D.A ⊕ D.X)) → Finset
       (∀ x, a ∈ D.left x → w ∈ U (i, .inr x)) ∧
       (∀ y, a ∈ D.right y → w ∈ V (i, .inr y)) := by
   classical
-  let allW (P : (L × (D.A ⊕ D.X)) → Finset W) (j : L) := univ.biUnion (fun x => P (j, x))
-  have sub (P : (L × (D.A ⊕ D.X)) → Finset W) (j : L) (x : D.A ⊕ D.X) :
-      P (j, x) ⊆ allW P j := subset_biUnion_of_mem (fun y => P (j, y)) (mem_univ x)
-  have sound (j k : L) (w : W) (hj : w ∈ allW U j) (hk : w ∈ allW V k) :
-      j = k ∨ G.edge j k := by
+  let allW (P : (L × (D.A ⊕ D.X)) → Finset W) (j : L) := univ.biUnion fun x => P (j, x)
+  have sub (P : (L × (D.A ⊕ D.X)) → Finset W) (j : L) (x : D.A ⊕ D.X) : P (j, x) ⊆ allW P j :=
+    subset_biUnion_of_mem (fun y => P (j, y)) (mem_univ x)
+  have sound (j k : L) (w : W) (hj : w ∈ allW U j) (hk : w ∈ allW V k) : j = k ∨ G.edge j k := by
     obtain ⟨x, _, hx⟩ := mem_biUnion.mp hj
     obtain ⟨y, _, hy⟩ := mem_biUnion.mp hk
     have h := (hc (j, x) (k, y)).mpr ⟨w, hx, hy⟩
@@ -311,20 +327,16 @@ private theorem anchor_forcing [Finite W] (U V : (L × (D.A ⊕ D.X)) → Finset
   have cv (j k : L) (h : j = k ∨ G.edge j k) :=
     (hc (j, .inl a) (k, .inl a)).mp (by simpa [edge] using h)
   obtain ⟨hp, hq⟩ := G.saturation (fun j => U (j, .inl a)) (fun k => V (k, .inl a))
-    (allW U) (allW V) (fun j => hu _) (fun k => hv _)
-    (fun j => sub U j _) (fun k => sub V k _) cv sound i
+    (allW U) (allW V) (fun _ => hu _) (fun _ => hv _) (fun j => sub U j _)
+    (fun k => sub V k _) cv sound i
   obtain ⟨w, hw, hw'⟩ := cv i i (.inl rfl)
-  refine ⟨w, hw, hw', ?_, ?_⟩
-  · intro x hx
-    obtain ⟨v, h, h'⟩ := (hc (i, .inr x) (i, .inl a)).mp (by simpa [edge] using hx)
-    have hvw := card_le_one_iff.mp hq (mem_inter.mpr ⟨h', sub U i _ h⟩)
-      (mem_inter.mpr ⟨hw', sub U i _ hw⟩)
-    exact hvw ▸ h
-  · intro y hy
-    obtain ⟨v, h, h'⟩ := (hc (i, .inl a) (i, .inr y)).mp (by simpa [edge] using hy)
-    have hvw := card_le_one_iff.mp hp (mem_inter.mpr ⟨h, sub V i _ h'⟩)
-      (mem_inter.mpr ⟨hw, sub V i _ hw'⟩)
-    exact hvw ▸ h'
+  refine ⟨w, hw, hw', fun x hx => ?_, fun y hy => ?_⟩
+  · obtain ⟨v, h, h'⟩ := (hc (i, .inr x) (i, .inl a)).mp (by simpa [edge] using hx)
+    exact card_le_one_iff.mp hq (mem_inter.mpr ⟨h', sub U i _ h⟩)
+      (mem_inter.mpr ⟨hw', sub U i _ hw⟩) ▸ h
+  · obtain ⟨v, h, h'⟩ := (hc (i, .inl a) (i, .inr y)).mp (by simpa [edge] using hy)
+    exact card_le_one_iff.mp hp (mem_inter.mpr ⟨h, sub V i _ h'⟩)
+      (mem_inter.mpr ⟨hw, sub V i _ hw'⟩) ▸ h'
 
 -- The anchor images occupy n places. Any witness outside them therefore
 -- saturates the load and is the unique such witness at this input.
@@ -356,33 +368,22 @@ private theorem word_witness [Finite W] (U V : (L × (D.A ⊕ D.X)) → Finset W
     (∀ x, (U (i, .inr x)).card = n + 1) ∧
     ∃ f : D.S → W, ∀ x, f (D.word x) ∈ U (i, .inr x) ∧ f (D.word x) ∈ V (i, .inr x) := by
   choose a au av al ar using fun b => anchor_forcing G D U V hu hv hc b i
-  have hInjective : Function.Injective a := by
-    intro b c hbc
-    have h := (hc (i, .inl b) (i, .inl c)).mpr ⟨a b, au b, hbc.symm ▸ av c⟩
-    exact (show b = c ∧ _ from h).1
-  have extra (x y : D.X) (h : D.word x = D.word y)
-      (hxy : ¬∃ b, b ∈ D.left x ∧ b ∈ D.right y) :
+  have hInjective : Function.Injective a := fun b c hbc =>
+    ((hc (i, .inl b) (i, .inl c)).mpr ⟨a b, au b, hbc.symm ▸ av c⟩).1
+  have extra (x y : D.X) (h : D.word x = D.word y) (hxy : ¬∃ b, b ∈ D.left x ∧ b ∈ D.right y) :
       ∃ v, v ∈ U (i, .inr x) ∧ v ∈ V (i, .inr y) ∧ ∀ b, v ≠ a b := by
     obtain ⟨w, hw, hw'⟩ := (hc (i, .inr x) (i, .inr y)).mp (by simp [edge, h])
     refine ⟨w, hw, hw', ?_⟩
     rintro b rfl
-    have hx := (hc (i, .inr x) (i, .inl b)).mpr ⟨a b, hw, av b⟩
-    have hy := (hc (i, .inl b) (i, .inr y)).mpr ⟨a b, au b, hw'⟩
-    exact hxy ⟨b, by simpa [edge] using hx, by simpa [edge] using hy⟩
+    exact hxy ⟨b, by simpa [edge] using (hc (i, .inr x) (i, .inl b)).mpr ⟨a b, hw, av b⟩,
+      by simpa [edge] using (hc (i, .inl b) (i, .inr y)).mpr ⟨a b, au b, hw'⟩⟩
   choose t tu tv tsep using fun x => extra x x rfl (D.diagonal x)
-  have hU (x : D.X) := residual_unique (D.left_card x) (hu _) hInjective
-    (fun b hb => al b x hb) (tu x) (tsep x)
-  have hV (y : D.X) := residual_unique (D.right_card y) (hv _) hInjective
-    (fun b hb => ar b y hb) (tv y) (tsep y)
-  refine ⟨fun x => (hU x).1, ?_⟩
-  have hpath (x y : D.X) (h : D.word x = D.word y)
-      (hxy : ¬∃ b, b ∈ D.left x ∧ b ∈ D.right y) : t x = t y := by
+  have hU (x : D.X) := residual_unique (D.left_card x) (hu _) hInjective (al · x) (tu x) (tsep x)
+  have hV (y : D.X) := residual_unique (D.right_card y) (hv _) hInjective (ar · y) (tv y) (tsep y)
+  obtain ⟨f, hf, _⟩ := D.path t t fun x y h hxy => by
     obtain ⟨w, hw, hw', hsep⟩ := extra x y h hxy
     exact ((hU x).2 w hw hsep).symm.trans ((hV y).2 w hw' hsep)
-  obtain ⟨f, hf, _⟩ := D.path t t hpath
-  refine ⟨f, fun x => ?_⟩
-  rw [← hf x]
-  exact ⟨tu x, tv x⟩
+  exact ⟨fun x => (hU x).1, f, fun x => hf x ▸ ⟨tu x, tv x⟩⟩
 
 /-- Every cover of the replicated construction with local load at most `n + 1`
 needs a distinct witness per layer and word, and attains that load on a row. -/
@@ -394,15 +395,14 @@ theorem card_le_of_local_cover [Fintype W] [Nonempty L] [Nonempty D.X]
   have h := word_witness G D U V hu hv hc
   obtain ⟨i₀⟩ := ‹Nonempty L›
   obtain ⟨x₀⟩ := ‹Nonempty D.X›
-  refine ⟨?_, ⟨_, (h i₀).1 x₀⟩⟩
+  refine ⟨?_, _, (h i₀).1 x₀⟩
   choose f hf using fun i => (h i).2
   rw [← Fintype.card_prod]
-  apply Fintype.card_le_of_injective (fun p : L × D.S => f p.1 p.2)
+  refine Fintype.card_le_of_injective (fun p : L × D.S => f p.1 p.2) ?_
   rintro ⟨i, s⟩ ⟨j, t⟩ (hij : f i s = f j t)
   have cross (x y : D.X) (hx : D.word x = s) (hy : D.word y = t) :
-      edge G D (i, .inr x) (j, .inr y) := by
-    rw [← hx, ← hy] at hij
-    exact (hc _ _).mpr ⟨_, (hf i x).1, hij.symm ▸ (hf j y).2⟩
+      edge G D (i, .inr x) (j, .inr y) :=
+    (hc _ _).mpr ⟨f i s, hx ▸ (hf i x).1, hij ▸ hy ▸ (hf j y).2⟩
   by_cases hst : s = t
   · subst t
     obtain ⟨x, hx⟩ : ∃ x, D.word x = s := by
@@ -410,8 +410,7 @@ theorem card_le_of_local_cover [Fintype W] [Nonempty L] [Nonempty D.X]
       · exact ⟨x₀, h₀⟩
       obtain ⟨_, y, _, hy, _⟩ := D.missing _ _ h₀
       exact ⟨y, hy⟩
-    have he : i = j := by simpa [edge] using cross x x hx hx
-    exact Prod.ext he rfl
+    exact Prod.ext (by simpa [edge] using cross x x hx hx) rfl
   · obtain ⟨x, y, hx, hy, hn⟩ := D.missing s t hst
     have he := cross x y hx hy
     simp [edge, hx, hy, hst, hn] at he

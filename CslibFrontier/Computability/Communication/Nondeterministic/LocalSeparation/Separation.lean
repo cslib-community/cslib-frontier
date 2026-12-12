@@ -11,9 +11,6 @@ public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNu
 import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Algebra.Group.Fin.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.Ring
 
@@ -26,9 +23,9 @@ logarithms. Overlap is permitted.
 
 ## Main results
 
-* `exists_local_cover_separation` gives, for every `k ≥ 128`, a finite nonzero Boolean
-  matrix of minimum possible maximum load exactly `k`. Under this constraint the total
-  number of rectangles is at least `4^k / k^16` times the unrestricted minimum.
+* `exists_local_cover_separation`: for every `k ≥ 128`, a finite nonzero Boolean
+  matrix of minimum possible maximum load exactly `k` whose `k`-local covers use at least
+  `4^k / k^16` times the unrestricted minimum number of rectangles.
 
 Take a large residue class of the middle level of a Boolean cube, using the sum of the
 positions modulo the dimension. This rules out a single exchange. Use these words in the
@@ -57,27 +54,23 @@ private theorem exists_constant_weight_code {d : ℕ} (hd : 0 < d) (s : ℕ) :
   let checksum (S : Finset (Fin d)) := ∑ i ∈ S, i
   let code (b : Fin d) := all.filter fun S => checksum S = b
   obtain ⟨b, _, hb⟩ := exists_max_image univ (fun b => (code b).card) univ_nonempty
-  have hw (S) (hS : S ∈ code b) : S.card = s :=
-    (mem_powersetCard.mp (mem_filter.mp hS).1).2
+  have hw (S) (hS : S ∈ code b) : S.card = s := (mem_powersetCard.mp (mem_filter.mp hS).1).2
   refine ⟨code b, ?_, hw, ?_⟩
-  · have bound := card_le_mul_card_image_of_maps_to (s := all) (f := checksum)
-      (fun _ _ => mem_univ _) (code b).card hb
-    simpa [all, Nat.mul_comm (code b).card] using bound
+  · simpa [all, Nat.mul_comm (code b).card] using
+      card_le_mul_card_image_of_maps_to (s := all) (f := checksum)
+        (fun _ _ => mem_univ _) (code b).card hb
   intro S hS T hT hne
   by_contra! hsmall
   have hcard := (hw S hS).trans (hw T hT).symm
-  have hpos : 0 < (S \ T).card :=
-    card_pos.mpr (sdiff_nonempty.mpr fun h => hne (eq_of_subset_of_card_le h hcard.ge))
-  have hone : (S \ T).card = 1 := by omega
+  have hone : (S \ T).card = 1 := le_antisymm (by omega)
+    (card_pos.mpr (sdiff_nonempty.mpr fun h => hne (eq_of_subset_of_card_le h hcard.ge)))
   obtain ⟨i, hi⟩ := card_eq_one.mp hone
   obtain ⟨j, hj⟩ := card_eq_one.mp ((card_sdiff_comm hcard).symm.trans hone)
-  have hsum : checksum S = checksum T := (mem_filter.mp hS).2.trans (mem_filter.mp hT).2.symm
-  have he := (sum_sdiff_eq_sum_sdiff_iff (s := S) (t := T) (f := id)).mpr hsum
-  rw [hi, hj, sum_singleton, sum_singleton] at he
-  change i = j at he
-  subst j
-  have hmem := mem_sdiff.mp (show i ∈ S \ T by rw [hi, mem_singleton])
-  exact hmem.2 (mem_sdiff.mp (show i ∈ T \ S by rw [hj, mem_singleton])).1
+  have he : i = j := by
+    simpa [hi, hj] using (sum_sdiff_eq_sum_sdiff_iff (s := S) (t := T) (f := id)).mpr
+      ((mem_filter.mp hS).2.trans (mem_filter.mp hT).2.symm)
+  subst he
+  exact (mem_sdiff.mp (hi ▸ mem_singleton_self i)).2 (mem_sdiff.mp (hj ▸ mem_singleton_self i)).1
 
 end Cslib.Communication.Nondeterministic.LocalCover
 
@@ -94,31 +87,23 @@ private theorem exists_rate_parameters {k : ℕ} (hk : 128 ≤ k) :
   have hlog := Nat.mul_log_le_add_sq Nat.one_lt_two 8 k
   have hs : 4 ≤ s := by omega
   have heq : s + 2 * ℓ + 1 = k := by omega
-  have hsize : 2 * s * (2 * s + 1) ≤ (2 * k) ^ 2 := by
-    rw [sq]
-    exact Nat.mul_le_mul (by omega) (by omega)
+  have hsize : 2 * s * (2 * s + 1) ≤ (2 * k) ^ 2 :=
+    (Nat.mul_le_mul (by omega) (by omega)).trans_eq (sq _).symm
   have hwidth : 2 ^ ℓ = (2 ^ Nat.log 2 k * 4) ^ 2 := by
     rw [show ℓ = (Nat.log 2 k + 2) * 2 from rfl, Nat.pow_mul, Nat.pow_add]
   refine ⟨s, ℓ, s + 2 * ℓ, heq, by omega, hsize.trans ?_, le_rfl, ?_⟩
-  · have h := Nat.lt_pow_succ_log_self Nat.one_lt_two k
-    rw [Nat.pow_succ] at h
-    rw [hwidth]
-    exact Nat.pow_le_pow_left (by omega) _
-  have hbits : 2 ^ ℓ ≤ (k * 4) ^ 2 := by
-    rw [hwidth]
-    exact Nat.pow_le_pow_left
-      (Nat.mul_le_mul_right 4 (Nat.pow_log_le_self 2 (by omega))) _
+  · have h := Nat.pow_succ 2 (Nat.log 2 k) ▸ Nat.lt_pow_succ_log_self Nat.one_lt_two k
+    exact hwidth ▸ Nat.pow_le_pow_left (by omega) _
+  have hbits : 2 ^ ℓ ≤ (k * 4) ^ 2 :=
+    hwidth ▸ Nat.pow_le_pow_left (Nat.mul_le_mul_right 4 (Nat.pow_log_le_self 2 (by omega))) _
   have hcost : 2 * (2 * (2 * s) + 4 * ℓ + 2 * (s + 2 * ℓ) + 8 * (2 * s * (2 * s + 1))) ≤
       128 * k ^ 2 := by
     have : k ≤ k ^ 2 := Nat.le_self_pow (by decide) _
     rw [Nat.mul_pow] at hsize
     omega
   have hgap : 4 ^ k = 4 ^ s * (2 ^ ℓ) ^ 4 * 4 := by
-    have h : 4 ^ (2 * ℓ) = (2 ^ ℓ) ^ 4 := by
-      rw [show 4 = 2 ^ 2 from rfl, ← Nat.pow_mul, ← Nat.pow_mul]
-      congr 1
-      omega
-    rw [← heq, Nat.pow_succ, Nat.pow_add, h]
+    rw [← heq, Nat.pow_succ, Nat.pow_add, Nat.pow_mul 4 2 ℓ, show 4 ^ 2 = 2 ^ 4 from rfl,
+      ← Nat.pow_mul 2 4 ℓ, Nat.mul_comm 4 ℓ, Nat.pow_mul]
   have hbin : 4 ^ s ≤ k * (2 * s).choose s :=
     (Nat.four_pow_lt_mul_centralBinom s hs).le.trans (Nat.mul_le_mul_right _ (by omega))
   rw [hgap]
@@ -155,14 +140,11 @@ private theorem exists_large_layer {k : ℕ} (hk : 128 ≤ k) :
   obtain ⟨C, hbin, hsize, hdist⟩ := exists_constant_weight_code (show 0 < 2 * s by omega) s
   obtain ⟨D, hDC, hcost⟩ := exists_layer_of_code C hs hsize hdist hℓ hn
   refine ⟨n, D, heq, ?_, ?_⟩
-  · have hpos : 0 < 2 * s * C.card := (Nat.choose_pos (show s ≤ 2 * s by omega)).trans_le hbin
-    have hDS : 0 < Fintype.card D.S := by
-      rw [hDC]
-      exact Nat.pos_of_mul_pos_left hpos
+  · have hDS : 0 < Fintype.card D.S :=
+      hDC ▸ Nat.pos_of_mul_pos_left ((Nat.choose_pos (by omega)).trans_le hbin)
     obtain ⟨z⟩ := Fintype.card_pos_iff.mp hDS
     by_contra h
-    obtain ⟨f, -⟩ := D.path id id (fun x => (h ⟨x⟩).elim)
-    exact h ⟨f z⟩
+    exact h ⟨(D.path id id fun x => (h ⟨x⟩).elim).choose z⟩
   · rw [hDC]
     apply Nat.le_of_mul_le_mul_left _ (show 0 < 2 * s by omega)
     calc
@@ -193,16 +175,11 @@ theorem exists_local_cover_separation (k : ℕ) (hk : 128 ≤ k) :
   obtain ⟨L, _, hL, ⟨G⟩⟩ := exists_guard n
   let f := fun i j => decide (edge G D i j)
   refine ⟨L × (D.A ⊕ D.X), inferInstance, f, ?_, ?_, ?_⟩
-  · obtain ⟨i⟩ := hL
-    obtain ⟨x⟩ := hX
-    exact ⟨(i, .inr x), (i, .inr x), by simp [f, edge]⟩
+  · exact ⟨(hL.some, .inr hX.some), (hL.some, .inr hX.some), by simp [f, edge]⟩
   · obtain ⟨W, _, U, V, hu, hv, hc⟩ := exists_local_cover G D
-    refine ⟨W, inferInstance, fun w => ({i | w ∈ U i}, {j | w ∈ V j}),
-      (isCover_decide_iff (edge G D)).mpr hc, ?_, ?_⟩
-    · intro i
-      simpa using hu i
-    · intro j
-      simpa using hv j
+    exact ⟨W, inferInstance, fun w => ({i | w ∈ U i}, {j | w ∈ V j}),
+      (isCover_decide_iff (edge G D)).mpr hc, fun i => by simpa using hu i,
+      fun j => by simpa using hv j⟩
   intro κ _ C hC hu hv
   obtain ⟨hcard, hfull⟩ := card_le_of_local_cover G D
     (fun i => univ.filter fun w => i ∈ (C w).1)
@@ -210,16 +187,49 @@ theorem exists_local_cover_separation (k : ℕ) (hk : 128 ≤ k) :
     (by simpa using (isCover_decide_iff (edge G D)).mp hC)
   refine ⟨hfull, ?_⟩
   obtain ⟨W, _, U, V, hW, hc⟩ := exists_small_cover G D
-  have hsmall := IsCover.coverNumberFun_le
+  have hsmall := hW ▸ IsCover.coverNumberFun_le
     ((isCover_decide_iff (edge G D) (C := fun w => ({i | w ∈ U i}, {j | w ∈ V j}))).mpr hc)
-  rw [hW] at hsmall
-  have hpos : (0 : ℕ∞) ≤ ↑(4 ^ (n + 1) : ℕ) := zero_le
-  refine (mul_le_mul_of_nonneg_left hsmall hpos).trans ?_
+  refine (mul_le_mul_of_nonneg_left hsmall zero_le).trans ?_
   rw [← Nat.cast_mul, Nat.cast_le]
   calc
     _ = Fintype.card L * (4 ^ (n + 1) * (2 * Fintype.card D.A + Fintype.card D.T)) := by ring
     _ ≤ _ := Nat.mul_le_mul_left _ hrate
     _ = (n + 1) ^ 16 * (Fintype.card L * Fintype.card D.S) := by ring
     _ ≤ _ := Nat.mul_le_mul_left _ hcard
+
+-- Concrete regime non-vacuity check at `k = 128`: a 128-local cover exists, no 127-local cover
+-- exists, `coverNumberFun ≥ 1`, and every 128-local cover pays at least `2 ^ 144 * OPT`.
+open Classical in
+private example :
+    ∃ (X : Type) (_ : Fintype X) (f : X → X → Bool),
+      (∃ (κ : Type) (_ : Fintype κ) (C : κ → Set X × Set X),
+        IsCover true (fun x y b => f x y = b) Set.univ Set.univ C ∧
+        (∀ x, #{w | x ∈ (C w).1} ≤ 128) ∧ (∀ y, #{w | y ∈ (C w).2} ≤ 128)) ∧
+      (1 : ℕ∞) ≤ coverNumberFun true f Set.univ Set.univ ∧
+      (∀ (κ : Type) [Fintype κ] (C : κ → Set X × Set X),
+        IsCover true (fun x y b => f x y = b) Set.univ Set.univ C →
+        (∀ x, #{w | x ∈ (C w).1} ≤ 127) → (∀ y, #{w | y ∈ (C w).2} ≤ 127) → False) ∧
+      (∀ (κ : Type) [Fintype κ] (C : κ → Set X × Set X),
+        IsCover true (fun x y b => f x y = b) Set.univ Set.univ C →
+        (∀ x, #{w | x ∈ (C w).1} ≤ 128) → (∀ y, #{w | y ∈ (C w).2} ≤ 128) →
+        ((2 ^ 144 : ℕ) : ℕ∞) * coverNumberFun true f Set.univ Set.univ ≤ Fintype.card κ) := by
+  obtain ⟨X, _, f, ⟨x, y, hxy⟩, hfeas, hlb⟩ := exists_local_cover_separation 128 (by decide)
+  refine ⟨X, inferInstance, f, hfeas, ?_, ?_, ?_⟩
+  · refine le_coverNumberFun_iff.mpr fun r C hC => ?_
+    obtain ⟨w, _⟩ := (isCover_fun_iff.mp hC).2 x (Set.mem_univ _) y (Set.mem_univ _) hxy
+    exact Nat.cast_le.mpr (Nat.pos_of_ne_zero (Fin.pos w).ne')
+  · intro κ _ C hC hu hv
+    obtain ⟨⟨x, hx⟩, -⟩ := hlb κ C hC (fun z => (hu z).trans (by decide))
+      (fun z => (hv z).trans (by decide))
+    have := hu x
+    omega
+  · intro κ _ C hC hu hv
+    have hmul := (hlb κ C hC hu hv).2
+    rw [show 4 ^ 128 = 128 ^ 16 * 2 ^ 144 by decide, Nat.cast_mul, mul_assoc, Nat.cast_mul] at hmul
+    cases hcov : coverNumberFun true f Set.univ Set.univ with
+    | top => exact absurd (hcov ▸ hC.coverNumberFun_le) (by simp)
+    | coe m =>
+      rw [hcov, ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_mul, Nat.cast_le] at hmul
+      exact Nat.cast_le.mpr (Nat.le_of_mul_le_mul_left hmul (by decide))
 
 end Cslib.Communication.Nondeterministic
