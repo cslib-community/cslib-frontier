@@ -77,18 +77,23 @@ private theorem fits_runTicks_tickTestPgL (i : Fin 13) :
     Fits 12 (WordEncoding.encode (α := PageArenaLayout × ℕ) (tickTestPgL, 2) i) := by
   fin_cases i <;> decide
 
-/-- Ground memory image with `pageSize = 32` and `tailCount false = 88`. -/
+/-- Ground memory image with `pageSize = 32`, `tailCount false = 88`, and nonzero item slots at
+`itemBase` (`500`, `501`). -/
 @[expose] def promoteSeedMem : ℕ → ℕ :=
-  Function.update oneItemMem 5 88
+  Function.update (Function.update (Function.update oneItemMem 5 88) 500 291) 501 74
 
 private theorem wellFormed_promoteSeedMem : Memory.WellFormed 12 ⟨promoteSeedMem, 700⟩ :=
   ⟨by decide, fun a => by
     dsimp only
     unfold promoteSeedMem
-    by_cases h5 : a = 5
-    · simp [Fits, Function.update, h5]
-    · rw [Function.update_of_ne h5]
-      exact wellFormed_oneItemMem.mem_fits a⟩
+    by_cases h501 : a = 501
+    · simp [Fits, Function.update, h501]
+    · by_cases h500 : a = 500
+      · simp [Fits, Function.update, h500]
+      · by_cases h5 : a = 5
+        · simp [Fits, Function.update, h5]
+        · rw [Function.update_of_ne h501, Function.update_of_ne h500, Function.update_of_ne h5]
+          exact wellFormed_oneItemMem.mem_fits a⟩
 
 /-- Native `ExecBounded 12` + `¬Code.ReadsWidth` + `y ≠ x` execution of
 `pageRunTicksBatchProg (tickTestPgL, 2)` launching `.promote false 0` and stepping to
@@ -100,7 +105,8 @@ theorem runTicks_promote_native :
     let res := iterSwaps PagePairState.tick 2 (extractPagePair tickTestPgL s₀.mem)
     extractPageUnperm tickTestPgL s₁.mem = ⟨res.1, 0, 0, 0⟩ ∧
     (extractPagePair tickTestPgL s₁.mem).job = .promote false 1 ∧
-    arenaPairAt tickTestPgL s₁.mem 0 = applySwaps res.2 (arenaPairAt tickTestPgL s₀.mem) 0 ∧
+    (∀ p < tickTestPgL.nCap,
+      arenaPairAt tickTestPgL s₁.mem p = applySwaps res.2 (arenaPairAt tickTestPgL s₀.mem) p) ∧
     ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 13 → Fin r)
       (_out : Fin 0 → Fin r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.mem = s₀.mem ∧ x.regs fr = 700 ∧
@@ -277,7 +283,7 @@ theorem runTicks_promote_native :
         (extractPageUnperm tickTestPgL s₀.mem).cleanOff⟩ := hu1
   have hu1' : extractPageUnperm tickTestPgL s₁.mem = ⟨res.1, 0, 0, 0⟩ := by
     rw [hu1_eq, hclean0.1, hclean0.2.1, hclean0.2.2]
-  refine ⟨hu1', hs1_job, har1 0 (by decide), r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hsrc,
+  refine ⟨hu1', hs1_job, har1, r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hsrc,
     hy, hys1, ?_⟩
   intro heq
   have hjob_eq := congrArg (fun d : Data r => (extractPagePair tickTestPgL d.mem).job) heq
