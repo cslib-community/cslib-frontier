@@ -1053,7 +1053,7 @@ private theorem runProjectedAdaptive_congr {St : Type}
 /-- Peeling unused replacement and backup entries `(x.1, idx)` from uniform tables, combining them
 with `replaceInChunk`, and applying `pianoStepSets x` produces an independent uniform server query
 `q` and refreshed primary table `T'`. -/
-private theorem uniform_bind_pianoStepSets_entry {ε : Type*}
+theorem uniform_bind_pianoStepSets_entry {ε : Type*}
     (x : Chunk × Offset) (idx : Fin M₂)
     (K : (Fin M₁ → Chunk → Offset) × (Chunk → Offset) →
       (Chunk → Fin M₂ → Offset) → (Chunk → Fin M₂ → Chunk → Offset) → PMF ε)
