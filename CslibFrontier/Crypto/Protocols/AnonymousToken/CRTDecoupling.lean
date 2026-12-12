@@ -184,31 +184,6 @@ directly to the raw `H5` value at `badH5Key`. -/
   else
     pure (h5 q, bad)
 
-/-- Defining equation for `g8Handler` when the query hits some `badH5Key`. -/
-theorem g8Handler_of_exists
-    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
-    (ck : CommitKey) (iv : Fin qTok → IV) (d r : Fin qTok → Fin lam → ZMod 2)
-    (cmult : Fin qTok → Fin nMult → Fin nMask → ZMod 2)
-    (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
-    {q : H5Query IV nMult lam} (bad : Bool)
-    (h : ∃ p : Fin qTok × Fin nMult, q = badH5Key setup ck iv d r p.1 p.2) :
-    g8Handler setup ck iv d r cmult h5 q bad =
-      pure (cmult (Classical.choose h).1 (Classical.choose h).2, true) := by
-  classical
-  simp [g8Handler, h]
-
-/-- Defining equation for `g8Handler` when the query avoids every `badH5Key`. -/
-theorem g8Handler_of_not_exists
-    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
-    (ck : CommitKey) (iv : Fin qTok → IV) (d r : Fin qTok → Fin lam → ZMod 2)
-    (cmult : Fin qTok → Fin nMult → Fin nMask → ZMod 2)
-    (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
-    {q : H5Query IV nMult lam} (bad : Bool)
-    (h : ¬ ∃ p : Fin qTok × Fin nMult, q = badH5Key setup ck iv d r p.1 p.2) :
-    g8Handler setup ck iv d r cmult h5 q bad = pure (h5 q, bad) := by
-  classical
-  simp [g8Handler, h]
-
 /-- Decoupled `G8.5` (this library's intermediate hop between FAEST's `G8` and `G9`) `StateT Bool`
 oracle returning `h5 q` uniformly while latching `bad := true` if `isBadH5Query` triggers. -/
 @[expose] noncomputable def g85Handler
@@ -217,16 +192,6 @@ oracle returning `h5 q` uniformly while latching `bad := true` if `isBadH5Query`
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
     (q : H5Query IV nMult lam) (bad : Bool) : PMF ((Fin nMask → ZMod 2) × Bool) :=
   pure (h5 q, bad || isBadH5Query setup ck iv d r q)
-
-/-- Defining equation for `g85Handler`. -/
-theorem g85Handler_apply
-    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
-    (ck : CommitKey) (iv : Fin qTok → IV) (d r : Fin qTok → Fin lam → ZMod 2)
-    (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
-    (q : H5Query IV nMult lam) (bad : Bool) :
-    g85Handler setup ck iv d r h5 q bad =
-      pure (h5 q, bad || isBadH5Query setup ck iv d r q) :=
-  rfl
 
 /-- `ProbComp`-valued variant of `g85Handler` for `ProbOracleComp.runState`. -/
 @[expose] def g85HandlerP (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
