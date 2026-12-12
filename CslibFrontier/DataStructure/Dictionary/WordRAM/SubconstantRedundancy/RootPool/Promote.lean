@@ -29,8 +29,8 @@ directory initialization (`poolInitDirGenProg`) are deferred to `RootPool.Push`.
 
 ## Main definitions
 
-* `RootPoolPtrBounds`: directory-pointer width bounds ensuring root counts, capacities, and tail
-  indices fit in `ptrBits`.
+* `RootPoolPtrBounds`: directory-entry width bounds ensuring `maxRootSlabs e`,
+  `maxPoolSlabs e`, and `tailDirCap e` fit in `ptrBits`.
 * `promoteRootSlabGenProg`, `PromoteRootSlabPre`: parameter-free (`¬ReadsWidth`) slab-promotion
   program and admissibility domain.
 
@@ -57,24 +57,14 @@ open Finset
 
 /-! ## Section 1: Directory Pointer Bounds, Tail Headroom, and Layout Helpers -/
 
-/-- Capacity preconditions ensuring all root-pool directory indices and counts fit in `ptrBits`. -/
+/-- Capacity preconditions ensuring all root-pool directory entries fit in `ptrBits`. -/
 structure RootPoolPtrBounds (e : RootPoolEnv) : Prop where
-  /-- Number of level-1 roots fits in `ptrBits`. -/
-  numRoots_le : e.numRoots ≤ 2 ^ e.ptrBits
-  /-- Per-root capacity upper bound fits strictly in `ptrBits`. -/
-  tableCap1_lt : e.tableCap1 < 2 ^ e.ptrBits
-  /-- Shared pool capacity fits strictly in `ptrBits`. -/
-  poolCap_lt : e.poolCap < 2 ^ e.ptrBits
+  /-- Maximum slabs per root fits in `ptrBits`. -/
+  maxRootSlabs_le : maxRootSlabs e ≤ 2 ^ e.ptrBits
+  /-- Maximum slabs in the shared pool fits in `ptrBits`. -/
+  maxPoolSlabs_le : maxPoolSlabs e ≤ 2 ^ e.ptrBits
   /-- Global tail-directory capacity fits in `ptrBits`. -/
   tailDir_le : tailDirCap e ≤ 2 ^ e.ptrBits
-
-private theorem rootPool_dirFields_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
-    (hv : RootPoolEnvValid w totalBits V e) : poolDirFields e < 2 ^ w := by
-  have hdf : poolDirFields e ≤ poolDirBits e := Nat.le_mul_of_pos_right _ hv.hptr_pos
-  have h1 := hv.hdir_val
-  have h2 := hv.hval_pos
-  have h3 := hv.htotal_pow
-  omega
 
 private structure DirGeomLt (w : ℕ) (e : RootPoolEnv) : Prop where
   mrs_w : e.tableCap1 / e.slabSize + 1 < 2 ^ w
@@ -207,21 +197,6 @@ private theorem DirIdxBounds.tor_lt_too_of {e : RootPoolEnv}
     dirTailOwnerRootIdx e t₁ < dirTailOwnerOrdIdx e t₂ :=
   b₁.tor_lt.trans_le b₂.too_ge
 
-private theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u o₁ o₂ : ℕ}
-    (ho : dirRootTailPosIdx e u o₁ = dirRootTailPosIdx e u o₂) : o₁ = o₂ := by
-  dsimp only [dirRootTailPosIdx] at ho
-  omega
-
-private theorem rootTailPosIdx_ne {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
-    (ho₁ : o₁ < 2 * e.slabSize) (ho₂ : o₂ < 2 * e.slabSize) (hne : ¬(u₁ = u₂ ∧ o₁ = o₂)) :
-    dirRootTailPosIdx e u₁ o₁ ≠ dirRootTailPosIdx e u₂ o₂ := fun heq => by
-  by_cases hu : u₁ = u₂
-  · subst u₁
-    exact hne ⟨rfl, dirRootTailPosIdx_inj heq⟩
-  · dsimp only [dirRootTailPosIdx] at heq
-    rcases lt_or_gt_of_ne hu with h | h <;>
-      have hm := Nat.mul_le_mul_right (2 * e.slabSize) h <;> rw [Nat.succ_mul] at hm <;> omega
-
 private theorem dirTailOwnerOrdIdx_ne {e : RootPoolEnv} {t₁ t₂ : ℕ} (hne : t₁ ≠ t₂) :
     dirTailOwnerOrdIdx e t₁ ≠ dirTailOwnerOrdIdx e t₂ := fun heq => by
   dsimp only [dirTailOwnerOrdIdx] at heq
@@ -286,15 +261,6 @@ private theorem dir_offsets_eq (e : RootPoolEnv) (hs : 0 < e.slabSize) : DirOffs
       tailDirCap]
      rw [hm])
 
-private theorem rootPool_coord_fit {w : ℕ} {β : Type} [WordEncoding β] {e : RootPoolEnv}
-    {rest : β} (hwords : ∀ i, Fits w (WordEncoding.encode (e, rest) i)) (k : Fin 10) :
-    encRootPoolEnv e k < 2 ^ w := by
-  have hk := hwords (Fin.castAdd (WordEncoding.width β) k)
-  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := β)) (e, rest)
-    (Fin.castAdd (WordEncoding.width β) k)) at hk
-  rw [appendWords_castAdd] at hk
-  exact hk
-
 private theorem rootPool_coord_fit_left {w : ℕ} {β γ : Type} [WordEncoding β] [WordEncoding γ]
     {e : RootPoolEnv} {r1 : β} {r2 : γ}
     (hwords : ∀ i, Fits w (WordEncoding.encode ((e, r1), r2) i)) (k : Fin 10) :
@@ -317,10 +283,6 @@ private theorem rootPool_dims_fit_w {w : ℕ} {β : Type} [WordEncoding β] {e :
   rw [encRootPoolEnv_coord_7] at hK
   exact ⟨htc, hpc, hK⟩
 
-private theorem frontier_le_clientState_of {α : Type} {s : Memory.State} {p : Memory.Prog α}
-    {n : ℕ} (h : n ≤ s.frontier) : n ≤ ((Memory.spec 0).clientState s p).frontier :=
-  h.trans (frontier_le_clientState s p)
-
 private theorem rootPool_tail_lt_ptr {e : RootPoolEnv} (hnr : 0 < e.numRoots)
     (hptr : RootPoolPtrBounds e) {j : ℕ} (hj : j < e.slabSize) : j < 2 ^ e.ptrBits := by
   have h1 := Nat.le_mul_of_pos_left e.slabSize (by omega : 0 < 2 * e.numRoots)
@@ -342,7 +304,7 @@ private def PromoteMoveStepPre (w : ℕ) : (RootPoolEnv × (ℕ × ℕ)) × ℕ 
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier ∧
       RootPoolPtrBounds e ∧
       PoolRawTailRep V e (sNew * e.slabSize + i) active tVals s.mem ∧
-      active u₁ i ∧ i < e.slabSize
+      active u₁ i
 
 private theorem promoteMoveStep_cost (x : (RootPoolEnv × (ℕ × ℕ)) × ℕ) (t : Memory.State) :
     1 ≤ memoryCost (promoteMoveStepGenProg x) t := by
@@ -357,7 +319,7 @@ private theorem realizes_promoteMoveStepGen :
   realize [realizes_poolRawTailRemoveGen, realizes_writePoolSlotGen]
   all_goals
     rcases d with ⟨⟨e, ⟨u₁, sNew⟩⟩, i⟩
-    obtain ⟨totalBits, V, active, tVals, hv, hfr, hptr, hraw, hact, hi⟩ := h
+    obtain ⟨totalBits, V, active, tVals, hv, hfr, hptr, hraw, hact⟩ := h
     have hft := poolRawTailRemove_framedTriple hv hmem hfr hptr.tailDir_le hraw hact
     obtain ⟨hft_r, hft_fr, hft_raw, _⟩ := hft.post
     have hfr_rm : ((Memory.spec 0).clientState s (poolRawTailRemoveGenProg (e, (u₁, i)))).frontier =
@@ -475,7 +437,7 @@ private theorem promoteMoveLoop_framed {w totalBits V u₁ sNew fuel : ℕ} {e :
     (hv : RootPoolEnvValid w totalBits V e) (hwf₀ : Memory.WellFormed w s₀)
     (hfr₀ : e.streamBase + packedWords totalBits 1 w ≤ s₀.frontier) (hptr : RootPoolPtrBounds e)
     (hraw₀ : PoolRawTailRep V e (sNew * e.slabSize) active₀ tVals₀ s₀.mem)
-    (hact₀ : ∀ j < fuel, active₀ u₁ j) (hfuel : fuel ≤ e.slabSize) :
+    (hact₀ : ∀ j < fuel, active₀ u₁ j) :
     let S := Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)
     forRangeSafe promoteMoveStepGenProg PromoteMoveStepPre w (e, (u₁, sNew)) fuel s₀ ∧
     Memory.FramedTriple w s₀ (promoteMoveLoopProg ((e, (u₁, sNew)), fuel)) (36 * fuel) S
@@ -519,7 +481,7 @@ private theorem promoteMoveLoop_framed {w totalBits V u₁ sNew fuel : ℕ} {e :
     exact hraw₀
   · intro k hk t ⟨hfr_t, hwf_t, hraw_k, htu_k, hdir_k, hlow_k, hslab_k, hdis_k⟩ _
     exact ⟨⟨totalBits, V, _, tVals₀, hv, hfr_t ▸ hfr₀, hptr, hraw_k,
-        ⟨hact₀ k hk, fun ⟨_, h⟩ => by omega⟩, hk.trans_le hfuel⟩,
+        ⟨hact₀ k hk, fun ⟨_, h⟩ => by omega⟩⟩,
       promoteMoveStep_framed hv hwf_t hfr₀ hptr hfr_t hraw_k (hact₀ k hk) htu_k hdir_k hlow_k
         hslab_k hdis_k⟩
 
@@ -602,9 +564,10 @@ private theorem realizes_promoteShiftOrdStepGen :
       hmrs_mul⟩ := hg
     first
     | exact ⟨totalBits, V, hv, hfr, hbo.rtail⟩
-    | exact ⟨totalBits, V, hv, frontier_le_clientState_of hfr, hbn.rtail,
+    | exact ⟨totalBits, V, hv, hfr.trans (frontier_le_clientState _ _), hbn.rtail,
         htp.trans_le hptr.tailDir_le⟩
-    | exact ⟨totalBits, V, hv, frontier_le_clientState_of (frontier_le_clientState_of hfr),
+    | exact ⟨totalBits, V, hv,
+        (hfr.trans (frontier_le_clientState _ _)).trans (frontier_le_clientState _ _),
         hbo.too, hj_ptr⟩
     | (have h1 := hbo.rtail.trans hpow
        have h2 := hbn.rtail.trans hpow
@@ -643,7 +606,8 @@ private theorem shiftOrd_hd_rt {e : RootPoolEnv} {mem mem' : ℕ → ℕ} {u₁ 
     readDirField e mem' (dirRootTailPosIdx e u o) =
       readDirField e mem (dirRootTailPosIdx e u o) := by
   have hbu := rootPool_dirIdx_bounds_tail hu' ho' htp_tc
-  exact hd_eq _ (rootTailPosIdx_ne ho' (by omega) hne) (hbu.rtail_lt_too_of hbo).ne
+  exact hd_eq _ (fun heq => hne (dirRootTailPosIdx_inj ho' (by omega) heq))
+    (hbu.rtail_lt_too_of hbo).ne
 
 private theorem promoteShiftOrdStep_active_bounds {V lowBound : ℕ} {e : RootPoolEnv} {u₁ k : ℕ}
     {activeBase : ℕ → ℕ → Prop} {uValsNew : ℕ → ℕ} {tValsBase : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
@@ -958,22 +922,26 @@ private theorem promoteFinishHdr_geom {e : RootPoolEnv} (hs : 0 < e.slabSize)
       sNew + 1 ≤ e.poolCap ∧ sNew < 2 ^ e.ptrBits ∧ u₁ < 2 ^ e.ptrBits ∧
       q_b < 2 ^ e.ptrBits ∧ q_b + 1 < 2 ^ e.ptrBits ∧ sNew + 1 < 2 ^ e.ptrBits := by
   have hm : max e.slabSize 1 = e.slabSize := max_eq_left hs
-  have hqb_m : q_b < maxRootSlabs e := by
+  have hqb1_lt : q_b + 1 < maxRootSlabs e := by
     dsimp only [maxRootSlabs]
     rw [hm]
-    have hqK' : q_b * e.slabSize + e.slabSize ≤ e.tableCap1 := Nat.succ_mul q_b e.slabSize ▸ hqK
-    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr ((Nat.le_add_right _ _).trans hqK'))
-  have hs_m : sNew < maxPoolSlabs e := by
+    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr hqK)
+  have hs1_lt : sNew + 1 < maxPoolSlabs e := by
     dsimp only [maxPoolSlabs]
     rw [hm]
-    have hsK' : sNew * e.slabSize + e.slabSize ≤ e.poolCap := Nat.succ_mul sNew e.slabSize ▸ hsK
-    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr ((Nat.le_add_right _ _).trans hsK'))
-  have hq1 := (Nat.le_mul_of_pos_right (q_b + 1) hs).trans hqK
-  have hs1 := (Nat.le_mul_of_pos_right (sNew + 1) hs).trans hsK
-  exact ⟨hqb_m, hs_m, hq1, hs1, Nat.lt_trans ((Nat.lt_succ_self _).trans_le hs1) hptr.poolCap_lt,
-    hu.trans_le hptr.numRoots_le,
-    Nat.lt_trans ((Nat.lt_succ_self _).trans_le hq1) hptr.tableCap1_lt,
-    hq1.trans_lt hptr.tableCap1_lt, hs1.trans_lt hptr.poolCap_lt⟩
+    exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hs).mpr hsK)
+  have hq1_ptr := hqb1_lt.trans_le hptr.maxRootSlabs_le
+  have hs1_ptr := hs1_lt.trans_le hptr.maxPoolSlabs_le
+  have h2nr : e.numRoots ≤ 2 * e.numRoots * e.slabSize :=
+    (Nat.le_mul_of_pos_left e.numRoots zero_lt_two).trans (Nat.le_mul_of_pos_right _ hs)
+  have hu_ptr : u₁ < 2 ^ e.ptrBits := by
+    have := hptr.tailDir_le
+    dsimp only [tailDirCap] at this
+    omega
+  exact ⟨Nat.lt_of_succ_lt hqb1_lt, Nat.lt_of_succ_lt hs1_lt,
+    (Nat.le_mul_of_pos_right (q_b + 1) hs).trans hqK,
+    (Nat.le_mul_of_pos_right (sNew + 1) hs).trans hsK,
+    Nat.lt_of_succ_lt hs1_ptr, hu_ptr, Nat.lt_of_succ_lt hq1_ptr, hq1_ptr, hs1_ptr⟩
 
 private theorem realizes_promoteFinishHdrGen :
     Realizes .exact promoteFinishHdrGenProg WordEncoding.encode WordEncoding.encode
@@ -1002,13 +970,17 @@ private theorem realizes_promoteFinishHdrGen :
       stride_omega
     first
     | exact ⟨totalBits, V, hv, hfr, hmr ▸ hbp.rslab, hs_p⟩
-    | exact ⟨totalBits, V, hv, by repeat (first | exact hfr | apply frontier_le_clientState_of),
+    | exact ⟨totalBits, V, hv,
+        by repeat (first | exact hfr | refine le_trans ?_ (frontier_le_clientState _ _)),
         hbp.sor, hu_p⟩
-    | exact ⟨totalBits, V, hv, by repeat (first | exact hfr | apply frontier_le_clientState_of),
+    | exact ⟨totalBits, V, hv,
+        by repeat (first | exact hfr | refine le_trans ?_ (frontier_le_clientState _ _)),
         hbp.soo, hq_p⟩
-    | exact ⟨totalBits, V, hv, by repeat (first | exact hfr | apply frontier_le_clientState_of),
+    | exact ⟨totalBits, V, hv,
+        by repeat (first | exact hfr | refine le_trans ?_ (frontier_le_clientState _ _)),
         hbp.cnt, hq1_p⟩
-    | exact ⟨totalBits, V, hv, by repeat (first | exact hfr | apply frontier_le_clientState_of),
+    | exact ⟨totalBits, V, hv,
+        by repeat (first | exact hfr | refine le_trans ?_ (frontier_le_clientState _ _)),
         hbp.su, hs1_p⟩
     | (have h1 := hbp.rslab.trans hpow
        have h2 := hbp.sor.trans hpow
@@ -1251,7 +1223,7 @@ theorem promoteRootSlab_framedTriple {w totalBits V u₁ q_b : ℕ} {e : RootPoo
     (Nat.mul_pos zero_lt_two hv.hslab) (Nat.succ_pos _)).su).mono le_rfl
     fun s0 t0 ⟨hs0, ht0⟩ => ?_).bind.frame_mono (Set.empty_union _).subset
   rw [ht0, hs0]
-  refine ((promoteMoveLoop_framed hv hwf hfr hptr hraw hact_m le_rfl).2.mono le_rfl
+  refine ((promoteMoveLoop_framed hv hwf hfr hptr hraw hact_m).2.mono le_rfl
     fun _ s1 ⟨hfr1, hwf1, hraw1, htu1, hdir1, hlow1, hslab1, hdis1⟩ => ?_).bind_same
   refine ((promoteShiftOrdLoop_framed (uValsNew := fun k => uVals (e.slabSize + k)) hv hwf1
     (hfr1 ▸ hfr) hptr hu le_rfl (hbridge1 (by rwa [Nat.add_one_mul]))).2.mono le_rfl
@@ -1304,7 +1276,7 @@ theorem realizes_promoteRootSlabGen :
     obtain ⟨hsK, hact_m, hbridge1, _⟩ := promoteRootSlab_stages hv hraw
     have h0_df := (rootPool_dirIdx_bounds_tail hu (ord := 0) (t := 0)
       (Nat.mul_pos zero_lt_two hv.hslab) (Nat.succ_pos _)).su
-    have hmv := promoteMoveLoop_framed hv hmem hfr hptr hraw hact_m le_rfl
+    have hmv := promoteMoveLoop_framed hv hmem hfr hptr hraw hact_m
     obtain ⟨hmv_fr, hmv_wf, hmv_raw, _⟩ := hmv.2.post
     have hfr1 : ((Memory.spec 0).clientState s (promoteMoveLoopProg
         ((e, (u₁, readDirField e s.mem 0)), e.slabSize))).frontier = s.frontier :=
@@ -1385,7 +1357,7 @@ private example :
     ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       by decide, by decide⟩
   have hfr0 : samplePromoteEnv.streamBase + packedWords 108 1 64 ≤ sEmpty.frontier := by decide
-  have hptr0 : RootPoolPtrBounds samplePromoteEnv := ⟨by decide, by decide, by decide, by decide⟩
+  have hptr0 : RootPoolPtrBounds samplePromoteEnv := ⟨by decide, by decide, by decide⟩
   have hd0 : readDirField samplePromoteEnv sEmpty.mem dirSUsedIdx = 0 := by decide
   have hd1 : readDirField samplePromoteEnv sEmpty.mem dirTUsedIdx = 0 := by decide
   have hraw0 : PoolRawTailRep 16 samplePromoteEnv 2 (fun _ _ => False) (fun _ _ => 0) sEmpty.mem :=
