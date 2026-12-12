@@ -872,7 +872,7 @@ private theorem dens_badLight_le (p : IMZParams) (H : Finset (Fin p.n)) (deg : F
     obtain ⟨j, hj⟩ := (Finset.mem_filter.mp hhs).2
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, j, hj.le⟩
   have hunion := ((NNRat.cast_le (K := ℝ)).mpr (dens_le_dens hsub)).trans
-    (dens_kWise_weightedBucket_le (by omega) hW_pos hh Lvars deg hw hmean
+    (dens_kWise_weightedBucket_le hW_pos hh Lvars deg hw hmean
       (by exact_mod_cast hm_ge) le_rfl hcap)
   refine hunion.trans ?_
   rw [one_div, inv_pow, ← mul_assoc, ← div_eq_mul_inv,

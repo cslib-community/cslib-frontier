@@ -373,7 +373,7 @@ hash family: if weights `w i ≤ W` on `S` have per-bucket mean `(∑ i ∈ S, w
 `μ_mean ≤ μ`, `m ≤ μ`, and `W * (μ_mean + 4 * μ) ≤ cap`, then the fraction of seeds where any
 bucket reaches at least `cap` is at most `r * (2 * (1 / 2) ^ m)`. -/
 theorem dens_kWise_weightedBucket_le {Ω X : Type*} [Fintype Ω]
-    {r m W cap : ℕ} (hm : 1 ≤ m) (hW : 1 ≤ W)
+    {r m W cap : ℕ} (hW : 1 ≤ W)
     {h : Ω → X → Fin r} (hh : IsKWiseIndependentHash (2 * m) h)
     (S : Finset X) (w : X → ℕ) (hw : ∀ i ∈ S, w i ≤ W)
     {μ_mean μ : ℝ} (hmean : (∑ i ∈ S, (w i : ℝ)) / ((W : ℝ) * (r : ℝ)) ≤ μ_mean)
@@ -382,6 +382,13 @@ theorem dens_kWise_weightedBucket_le {Ω X : Type*} [Fintype Ω]
     (dens {hs : Ω | ∃ j : Fin r, cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) ≤
       (r : ℝ) * (2 * ((1 : ℝ) / 2) ^ m) := by
   classical
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · rcases Nat.eq_zero_or_pos r with rfl | hr
+    · simp [dens]
+    · have hd1 : (dens {hs : Ω | ∃ j : Fin r, cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) ≤ 1 := by
+        exact_mod_cast dens_le_one
+      have hr1 : (1 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr
+      simpa only [pow_zero, mul_one] using hd1.trans (by linarith)
   have hW_pos : (0 : ℝ) < (W : ℝ) := by exact_mod_cast hW
   have hμ_pos : (0 : ℝ) < μ := (by exact_mod_cast hm : (0 : ℝ) < (m : ℝ)).trans_le hm_le
   have hbucket (j : Fin r) :

@@ -20,6 +20,7 @@ public import Mathlib.NumberTheory.JacobiSum.Basic
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 public import Mathlib.RingTheory.Trace.Defs
 
+import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
 import CslibFrontier.Foundations.NumberTheory.StepanovCharacterSum
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.Complex.Polynomial.Basic
@@ -154,31 +155,12 @@ private theorem traceAddChar_ne_one (p : ℕ) [Fact p.Prime] (F : Type u) [Field
   change ZMod.stdAddChar ((Algebra.trace (ZMod p) F) x₀) = 1 at hx1
   exact hx₀ (ZMod.injective_stdAddChar (hx1.trans ZMod.stdAddChar.map_zero_eq_one.symm))
 
-private theorem exists_nontrivial_addChar (F : Type u) [Field F] [Finite F] :
-    ∃ ψ : AddChar F ℂ, ψ ≠ 1 := by
-  cases nonempty_fintype F
-  let p := ringChar F
-  have : Fact p.Prime := ⟨CharP.char_is_prime F p⟩
-  have : CharP F p := ringChar.charP F
-  let instAlg : Algebra (ZMod p) F := ZMod.algebra F p
-  exact ⟨traceAddChar p F, traceAddChar_ne_one p F⟩
-
 private theorem sum_addChar_mul_left_eq_zero {F : Type*} [Field F] [Fintype F]
     {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) {c : F} (hc : c ≠ 0) :
     (∑ x : F, ψ (c * x)) = 0 := by
   have h : (∑ x : F, ψ (c * x)) = ∑ x : F, (ψ.mulShift c) x := rfl
   rw [h]
   exact AddChar.sum_eq_zero_of_ne_one ((AddChar.IsPrimitive.of_ne_one hψ) hc)
-
-private theorem sum_addChar_mul_eq {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (w : F) :
-    (∑ a : F, ψ (a * w)) = if w = 0 then (Fintype.card F : ℂ) else 0 := by
-  have hsh : (∑ a : F, ψ (a * w)) = ∑ a : F, (ψ.mulShift w) a :=
-    sum_congr rfl fun a _ => by rw [AddChar.mulShift_apply, mul_comm]
-  rw [hsh]
-  split_ifs with hw0
-  · rw [hw0, AddChar.mulShift_zero, AddChar.sum_eq_card_of_eq_one rfl]
-  · exact AddChar.sum_eq_zero_of_ne_one ((AddChar.IsPrimitive.of_ne_one hψ) hw0)
 
 end PartAHelpers
 
@@ -441,7 +423,7 @@ theorem abs_card_diagonal_hypersurface_sub_le (F : Type u) [Field F] [Fintype F]
           (∏ i ∈ univ.erase j, ((Nat.gcd (d i) (Fintype.card F - 1) - 1 : ℕ) : ℝ)) *
           (Fintype.card F : ℝ) ^ (((n : ℝ) - 2) / 2)) := by
   classical
-  obtain ⟨ψ, hψ⟩ := exists_nontrivial_addChar F
+  obtain ⟨ψ, hψ⟩ := Cslib.Fourier.exists_addChar_ne_one F
   let q := Fintype.card F
   have hq_pos : 0 < q := Fintype.card_pos
   have hq_real_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq_pos
@@ -483,7 +465,7 @@ theorem abs_card_diagonal_hypersurface_sub_le (F : Type u) [Field F] [Fintype F]
           (∑ t : F, ψ (t * ((∑ i : Fin n, a i * x i ^ d i) - target))) =
             if ∑ i : Fin n, a i * x i ^ d i = target then (q : ℂ) else 0 := by
         intro x
-        rw [sum_addChar_mul_eq hψ]
+        rw [AddChar.sum_mulShift _ (AddChar.IsPrimitive.of_ne_one hψ), Nat.cast_ite, Nat.cast_zero]
         exact if_congr sub_eq_zero rfl rfl
       simp_rw [hinner]
       rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, mul_comm]
@@ -847,7 +829,8 @@ theorem kloostermanSum_moments (F : Type u) [Field F] [Fintype F] [DecidableEq F
     rw [sum_comm]
     refine sum_eq_zero fun x _ => ?_
     simp_rw [ψ.map_add_eq_mul, ← sum_mul]
-    rw [sum_addChar_mul_eq hψ (x : F), ite_eq_right x.ne_zero, zero_mul]
+    rw [AddChar.sum_mulShift (x : F) (AddChar.IsPrimitive.of_ne_one hψ), Nat.cast_ite,
+      Nat.cast_zero, ite_eq_right x.ne_zero, zero_mul]
   have hm2 : (∑ a : F, ‖kloostermanSum ψ a b‖ ^ 2) = (q : ℝ) ^ 2 - (q : ℝ) := by
     have hC : (∑ a : F, ((‖kloostermanSum ψ a b‖ ^ 2 : ℝ) : ℂ)) =
         (q : ℂ) ^ 2 - (q : ℂ) := by
@@ -877,7 +860,8 @@ theorem kloostermanSum_moments (F : Type u) [Field F] [Fintype F] [DecidableEq F
         congr 1
         ring
       rw [hswap2]
-      simp_rw [sum_addChar_mul_eq hψ, sub_eq_zero, Units.ext_iff.symm]
+      simp_rw [AddChar.sum_mulShift _ (AddChar.IsPrimitive.of_ne_one hψ), Nat.cast_ite,
+        Nat.cast_zero, sub_eq_zero, Units.ext_iff.symm]
       have hdiag : ∀ x : Fˣ,
           (∑ y : Fˣ, ψ (b * (((x⁻¹ : Fˣ) : F) - ((y⁻¹ : Fˣ) : F))) *
               if x = y then (q : ℂ) else 0) = (q : ℂ) := by
@@ -928,7 +912,8 @@ theorem kloostermanSum_moments (F : Type u) [Field F] [Fintype F] [DecidableEq F
       rw [sum_comm]
       refine sum_congr rfl fun z _ => (mul_sum univ _ _).symm
     rw [hpull_a]
-    simp_rw [sum_addChar_mul_eq hψ]
+    simp_rw [AddChar.sum_mulShift _ (AddChar.IsPrimitive.of_ne_one hψ), Nat.cast_ite,
+      Nat.cast_zero]
     -- Collapse `z : Fˣ` sum: nonzero iff `(x : F) + (y : F) ≠ 0`, at `z = -(x + y)`.
     have hcollapse_z : ∀ x y : Fˣ,
         (∑ z : Fˣ, ψ (b * (((x⁻¹ : Fˣ) : F) + ((y⁻¹ : Fˣ) : F) + ((z⁻¹ : Fˣ) : F))) *
@@ -5687,7 +5672,8 @@ theorem abs_card_inv_mem_interval_sub_le {p : ℕ} [Fact p.Prime] {c : ZMod p} (
               refine sum_congr rfl fun v _ => sum_congr rfl fun t _ => ?_
               rw [← ψ.map_add_eq_mul]; congr 1; ring
     rw [hexpand]
-    simp_rw [sum_addChar_mul_eq hψ, sub_eq_zero, ZMod.card, Finset.sum_ite_eq]
+    simp_rw [AddChar.sum_mulShift _ (AddChar.IsPrimitive.of_ne_one hψ), Nat.cast_ite,
+      Nat.cast_zero, sub_eq_zero, ZMod.card, Finset.sum_ite_eq]
     have hprod_ind : ∀ x : (ZMod p)ˣ,
         (if (x : ZMod p) ∈ I then (p : ℂ) else 0) *
             (if c * ((x⁻¹ : (ZMod p)ˣ) : ZMod p) ∈ J then (p : ℂ) else 0) =
@@ -5719,7 +5705,8 @@ theorem abs_card_inv_mem_interval_sub_le {p : ℕ} [Fact p.Prime] {c : ZMod p} (
         intro u _
         have hneg_eq : (∑ s : ZMod p, ψ (-s * u)) = ∑ s : ZMod p, ψ (s * (-u)) :=
           sum_congr rfl fun s _ => by congr 1; ring
-        simp only [hneg_eq, sum_addChar_mul_eq hψ, neg_eq_zero, ZMod.card]
+        simp only [hneg_eq, AddChar.sum_mulShift _ (AddChar.IsPrimitive.of_ne_one hψ),
+          Nat.cast_ite, Nat.cast_zero, neg_eq_zero, ZMod.card]
       rw [sum_congr rfl h1, Finset.sum_ite_eq']
     have hsplit := add_sum_erase univ
       (fun s : ZMod p => ∑ u ∈ S, ψ (-s * u)) (mem_univ (0 : ZMod p))

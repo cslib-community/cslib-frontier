@@ -16,9 +16,11 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
-import CslibFrontier.Probability.HoeffdingStep
+import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.ComplexExpect
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -36,7 +38,7 @@ This module extends Viola's degree-`d` polynomial fooling theorem from `ZMod 2`
 
 1. **All-finite-field Viola polynomial fooling and TV bounds:** transporting `(ι → F)` along a
    `ZMod (ringChar F)`-linear basis via `isModSmallBias_map_basis` and delegating to
-   `viola_iter_foolsPhase` proves that the sum of `d ≥ 1` independent `ε`-biased distributions
+   `viola_iter_foolsPhase` proves that the sum of `d` independent `ε`-biased distributions
    fools `ψ ∘ P` within `16 * ε ^ ((1 / 2) ^ (d - 1))` for every `P : MvPolynomial ι F` of total
    degree `≤ d` and every `ψ : AddChar F ℂ` (`viola_sum_fools_mvPolynomial_addChar`), yielding
    pointwise residue (`16 * (1 - 1 / |F|) * ε ^ ((1 / 2) ^ (d - 1))`) and Plancherel
@@ -48,8 +50,8 @@ This module extends Viola's degree-`d` polynomial fooling theorem from `ZMod 2`
 3. **Random small-bias spaces and `(d - 1)`-summand impossibility:** establishes probabilistic
    existence of finite-field `ε`-biased spaces (`exists_fieldSmallBias_uniform_map`) and proves
    impossibility for sums of `d - 1` `ε`-biased distributions over every finite field `F`,
-   `d ≥ 2`, and `ε > 0` [BogdanovViola2010; Lovett2009]
-   (`exists_fieldSmallBias_sum_pred_not_fools`).
+   `d ≥ 2`, and `ε > 0`, extending [BogdanovViola2010; Lovett2009] from `𝔽₂` to arbitrary finite
+   fields (`exists_fieldSmallBias_sum_pred_not_fools`).
 
 ## Main definitions
 
@@ -112,25 +114,22 @@ private theorem sum_modSumDist_peel_last_complex {G H : Type*} [Fintype G] [Fint
 /-- All-finite-field sum-of-`d`-small-bias PRG fooling degree-`≤ d` polynomials, extending
 [Viola2009, §1.1, Theorem 2] from `𝔽₂` to arbitrary finite fields. -/
 theorem viola_sum_fools_mvPolynomial_addChar {ι F : Type*} [Fintype ι] [DecidableEq ι]
-    [Field F] [Fintype F] {d : ℕ} (hd : 1 ≤ d) (X : Fin d → PMF (ι → F)) {ε : ℝ} (hε : 0 ≤ ε)
+    [Field F] [Fintype F] {d : ℕ} (X : Fin d → PMF (ι → F)) {ε : ℝ} (hε : 0 ≤ ε)
     (hX : ∀ j : Fin d, IsFieldSmallBias F ε (X j))
     {P : MvPolynomial ι F} (hP : P.totalDegree ≤ d) (ψ : AddChar F ℂ) :
     ‖(∑ x : ι → F, ((modSumDist X x).toReal : ℂ) * ψ (MvPolynomial.eval x P)) -
         (Fintype.card (ι → F) : ℂ)⁻¹ * ∑ u : ι → F, ψ (MvPolynomial.eval u P)‖ ≤
       16 * ε ^ ((1 / 2 : ℝ) ^ (d - 1)) := by
   classical
-  by_cases hε1 : 1 < ε
-  · have h1 := norm_sum_toReal_mul_le (modSumDist X) (fun x => ψ (MvPolynomial.eval x P))
-      fun _ => (AddChar.norm_apply ψ _).le
-    have h2 : ‖(Fintype.card (ι → F) : ℂ)⁻¹ * ∑ u : ι → F, ψ (MvPolynomial.eval u P)‖ ≤ 1 := by
-      rw [← sum_uniformOfFintype_mul_complex]
-      exact norm_sum_toReal_mul_le _ _ fun _ => (AddChar.norm_apply ψ _).le
-    have hrpow : (1 : ℝ) ≤ ε ^ ((1 / 2 : ℝ) ^ (d - 1)) :=
-      Real.one_le_rpow hε1.le (by positivity)
-    linarith [norm_sub_le
-      (∑ x : ι → F, ((modSumDist X x).toReal : ℂ) * ψ (MvPolynomial.eval x P))
-      ((Fintype.card (ι → F) : ℂ)⁻¹ * ∑ u : ι → F, ψ (MvPolynomial.eval u P))]
-  push Not at hε1
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · have hP0 : P = MvPolynomial.C (P.coeff 0) :=
+      MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp (Nat.eq_zero_of_le_zero hP)
+    rw [hP0]
+    simp_rw [MvPolynomial.eval_C]
+    rw [← Finset.sum_mul, sum_toReal_complex, one_mul, sum_const, card_univ, nsmul_eq_mul,
+      inv_mul_cancel_left₀ (Nat.cast_ne_zero (R := ℂ).mpr Fintype.card_ne_zero),
+      sub_self, norm_zero]
+    positivity
   let p := ringChar F
   have : CharP F p := ringChar.charP F
   have hp_ne : p ≠ 0 := CharP.ringChar_ne_zero_of_finite F
@@ -189,8 +188,8 @@ theorem viola_sum_fools_mvPolynomial_addChar {ι F : Type*} [Fintype ι] [Decida
         rw [hQ (y + z), hQ y, Complex.star_def, ← AddChar.map_neg_eq_conj,
           ← AddChar.map_add_eq_mul, eProd.symm.map_add, map_sub, MvPolynomial.eval_shift,
           sub_eq_add_neg]; rfl⟩)
-    ((X (Fin.last k)).map eProd) (fun j : Fin k => (X j.castSucc).map eProd) hε hε1 hY
-    (fun j => isModSmallBias_map_basis eF eProd (fun _ _ _ => rfl) (hX j.castSucc))
+    ((X (Fin.last k)).map eProd) (fun j : Fin k => (X j.castSucc).map eProd) hY
+    (fun j => isModSmallBias_map_basis eF (hX j.castSucc))
     (fun y => ψ (MvPolynomial.eval (eProd.symm y) P)) ⟨P, by simpa using hP, fun _ => rfl⟩
   rw [FoolsPhase] at hmain
   have hpeel := sum_modSumDist_peel_last_complex eProd X
@@ -203,7 +202,7 @@ theorem viola_sum_fools_mvPolynomial_addChar {ι F : Type*} [Fintype ι] [Decida
 
 /-- Residue indicator (`16 * (1 - 1 / |F|)`) and Plancherel TV (`8 * √(|F| - 1)`) bounds. -/
 theorem viola_sum_dist_eval_le {ι F : Type*} [Fintype ι] [DecidableEq ι]
-    [Field F] [Fintype F] [DecidableEq F] {d : ℕ} (hd : 1 ≤ d)
+    [Field F] [Fintype F] [DecidableEq F] {d : ℕ}
     (X : Fin d → PMF (ι → F)) {ε : ℝ} (hε : 0 ≤ ε) (hX : ∀ j, IsFieldSmallBias F ε (X j))
     {P : MvPolynomial ι F} (hP : P.totalDegree ≤ d) :
     (∀ a : F,
@@ -235,7 +234,7 @@ theorem viola_sum_dist_eval_le {ι F : Type*} [Fintype ι] [DecidableEq ι]
       change (∑ a : F, ((p₁ a).toReal : ℂ) * (-χ) a) - ∑ a : F, ((p₂ a).toReal : ℂ) * (-χ) a = _
       rw [sum_map_mul_complex, sum_map_mul_complex, sum_uniformOfFintype_mul_complex]
     rw [hsum]
-    exact viola_sum_fools_mvPolynomial_addChar hd X hε hX hP (-χ)
+    exact viola_sum_fools_mvPolynomial_addChar X hε hX hP (-χ)
   have hcard_erase : #(univ.erase (0 : AddChar F ℂ)) = q - 1 := by
     rw [card_erase_of_mem (mem_univ 0), card_univ, AddChar.card_eq]
   have hcard_erase_R : (#(univ.erase (0 : AddChar F ℂ)) : ℝ) = (q : ℝ) - 1 := by
@@ -306,7 +305,7 @@ open scoped Classical in
 private theorem ite_eq_zero_eq_inv_card_mul_sum_addChar {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (a : F) :
     (if a = 0 then (1 : ℂ) else 0) = (Fintype.card F : ℂ)⁻¹ * ∑ c : F, ψ (c * a) := by
-  rw [sum_addChar_mul_eq_ite hψ a]
+  rw [AddChar.sum_mulShift a (AddChar.IsPrimitive.of_ne_one hψ)]
   split_ifs
   · exact (inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)).symm
   · simp
@@ -464,8 +463,6 @@ theorem innerProdZero_quad_fail (F : Type*) [Field F] [Fintype F] (m : ℕ) :
   have hq_neC : (qN : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   let S : Finset (Fin m ⊕ Fin m → F) :=
     univ.filter fun z : Fin m ⊕ Fin m → F => ∑ i : Fin m, z (.inl i) * z (.inr i) = 0
-  let eSum : (Fin m ⊕ Fin m → F) ≃ (Fin m → F) × (Fin m → F) :=
-    Equiv.sumArrowEquivProdArrow (Fin m) (Fin m) F
   have hleft : ∑ x, ((innerProdZeroPMF F m x).toReal : ℂ) * ψ (MvPolynomial.eval x Q) = 1 := by
     have hterm (x : Fin m ⊕ Fin m → F) :
         ((innerProdZeroPMF F m x).toReal : ℂ) * ψ (MvPolynomial.eval x Q) =
@@ -482,8 +479,9 @@ theorem innerProdZero_quad_fail (F : Type*) [Field F] [Fintype F] (m : ℕ) :
     exact sum_toReal_complex (innerProdZeroPMF F m)
   have hright : (Fintype.card (Fin m ⊕ Fin m → F) : ℂ)⁻¹ * ∑ u, ψ (MvPolynomial.eval u Q) =
       ((1 / (qN : ℝ) ^ m : ℝ) : ℂ) := by
-    rw [Fintype.sum_equiv eSum (fun u => ψ (MvPolynomial.eval u Q))
-        (fun xy => ψ (∑ i, xy.1 i * xy.2 i)) (fun u => by simp [Q, eSum]),
+    rw [Fintype.sum_equiv (Equiv.sumArrowEquivProdArrow (Fin m) (Fin m) F)
+        (fun u => ψ (MvPolynomial.eval u Q))
+        (fun xy => ψ (∑ i, xy.1 i * xy.2 i)) (fun u => by simp [Q]),
       Fintype.sum_prod_type, sum_addChar_innerProd m hψ,
       show Fintype.card (Fin m ⊕ Fin m → F) = qN ^ (2 * m) by simp [qN, two_mul, pow_add]]
     push_cast
@@ -496,59 +494,10 @@ theorem innerProdZero_quad_fail (F : Type*) [Field F] [Fintype F] (m : ℕ) :
 
 /-! ### Section 3: Random Finite-Field Small-Bias Spaces and `(d - 1)`-Summand Impossibility -/
 
-private theorem card_filter_sum_gt_le_exp {F : Type*} [Field F] [Fintype F]
-    {n M : ℕ} {ε : ℝ} (hε : 0 < ε) (h : (Fin n → F) → ℝ)
-    (hh_bnd : ∀ x, h x ∈ Set.Icc (-1 : ℝ) 1)
-    (hh_mean : ∑ x : Fin n → F, ((PMF.uniformOfFintype (Fin n → F) x).toReal) * h x = 0) :
-    (Fintype.card (Fin M → Fin n → F) : ℝ)⁻¹ *
-      (#(univ.filter fun s : Fin M → Fin n → F =>
-        (M : ℝ) * (ε / 2) < ∑ j : Fin M, h (s j)) : ℝ) ≤
-      Real.exp (-(M : ℝ) * ε ^ 2 / 8) := by
-  classical
-  set t : ℝ := ε / 2
-  have h1_mgf : (Fintype.card (Fin n → F) : ℝ)⁻¹ * ∑ x : Fin n → F, Real.exp (t * h x) ≤
-      Real.exp (t ^ 2 / 2) := by
-    have hstep := sum_mul_exp_sub_mean_le (PMF.uniformOfFintype (Fin n → F)) h
-      (fun x _ => hh_bnd x) t
-    rw [hh_mean] at hstep
-    simp only [sub_zero, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      ← Finset.mul_sum] at hstep
-    exact hstep.trans_eq (congrArg Real.exp (by ring))
-  have hM_mgf : (Fintype.card (Fin M → Fin n → F) : ℝ)⁻¹ *
-      ∑ s : Fin M → Fin n → F, Real.exp (t * ∑ j : Fin M, h (s j)) ≤
-      Real.exp ((M : ℝ) * t ^ 2 / 2) := by
-    have hprod : ∑ s : Fin M → Fin n → F, Real.exp (t * ∑ j : Fin M, h (s j)) =
-        (∑ x : Fin n → F, Real.exp (t * h x)) ^ M := by
-      simp_rw [Finset.mul_sum, Real.exp_sum]
-      rw [← Fintype.prod_sum fun (_ : Fin M) (x : Fin n → F) => Real.exp (t * h x)]
-      simp
-    rw [hprod, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, ← inv_pow, ← mul_pow]
-    exact (pow_le_pow_left₀ (by positivity) h1_mgf M).trans_eq
-      (by rw [← Real.exp_natCast_mul]; exact congrArg Real.exp (by ring))
-  have hmarkov : Real.exp (t * ((M : ℝ) * (ε / 2))) *
-      ((Fintype.card (Fin M → Fin n → F) : ℝ)⁻¹ *
-        (#(univ.filter fun s : Fin M → Fin n → F =>
-          (M : ℝ) * (ε / 2) < ∑ j : Fin M, h (s j)) : ℝ)) ≤
-      Real.exp ((M : ℝ) * t ^ 2 / 2) := by
-    rw [mul_left_comm]
-    refine (mul_le_mul_of_nonneg_left ?_ (by positivity)).trans hM_mgf
-    calc Real.exp (t * ((M : ℝ) * (ε / 2))) * _
-        = ∑ _s ∈ univ.filter (fun s : Fin M → Fin n → F =>
-            (M : ℝ) * (ε / 2) < ∑ j : Fin M, h (s j)), Real.exp (t * ((M : ℝ) * (ε / 2))) := by
-          rw [sum_const, nsmul_eq_mul, mul_comm]
-      _ ≤ ∑ s ∈ univ.filter (fun s : Fin M → Fin n → F =>
-            (M : ℝ) * (ε / 2) < ∑ j : Fin M, h (s j)), Real.exp (t * ∑ j : Fin M, h (s j)) :=
-          sum_le_sum fun s hs => Real.exp_le_exp.mpr
-            (mul_le_mul_of_nonneg_left (mem_filter.mp hs).2.le (by positivity))
-      _ ≤ ∑ s : Fin M → Fin n → F, Real.exp (t * ∑ j : Fin M, h (s j)) :=
-          sum_le_univ_sum_of_nonneg fun _ => (Real.exp_pos _).le
-  rw [← le_div_iff₀' (Real.exp_pos _), ← Real.exp_sub] at hmarkov
-  exact hmarkov.trans_eq (congrArg Real.exp (by dsimp only [t]; ring))
-
 /-- Probabilistic existence of an `ε`-biased sample space of size `M` over `Fin n → F` whenever
 `4 * |F| ^ n * exp (-M * ε ^ 2 / 8) < 1`. -/
 theorem exists_fieldSmallBias_uniform_map {F : Type*} [Field F] [Fintype F]
-    {n M : ℕ} [NeZero M] {ε : ℝ} (hε : 0 < ε)
+    {n M : ℕ} [NeZero M] {ε : ℝ} (hε : 0 ≤ ε)
     (hbound : 4 * (Fintype.card F : ℝ) ^ n * Real.exp (-(M : ℝ) * ε ^ 2 / 8) < 1) :
     ∃ s : Fin M → Fin n → F,
       IsFieldSmallBias F ε ((PMF.uniformOfFintype (Fin M)).map s) := by
@@ -559,38 +508,20 @@ theorem exists_fieldSmallBias_uniform_map {F : Type*} [Field F] [Fintype F]
       (hL : ∀ z : ℂ, |L z| ≤ ‖z‖) :
       (Fintype.card (Fin M → Fin n → F) : ℝ)⁻¹ *
         (#(univ.filter fun s : Fin M → Fin n → F =>
-          (M : ℝ) * (ε / 2) < |∑ j : Fin M, L (ψ₀ (∑ i : Fin n, α i * s j i))|) : ℝ) ≤
+          ε / 2 ≤ |(∑ j : Fin M, L (ψ₀ (∑ i : Fin n, α i * s j i))) / (M : ℝ)|) : ℝ) ≤
         2 * Real.exp (-(M : ℝ) * ε ^ 2 / 8) := by
     let g (x : Fin n → F) : ℝ := L (ψ₀ (∑ i : Fin n, α i * x i))
-    have hg_bnd (x : Fin n → F) : g x ∈ Set.Icc (-1 : ℝ) 1 :=
-      abs_le.mp ((hL _).trans_eq (AddChar.norm_apply ψ₀ _))
-    have hg_mean : ∑ x : Fin n → F, (PMF.uniformOfFintype (Fin n → F) x).toReal * g x = 0 := by
-      have hC : ∑ x : Fin n → F, ((PMF.uniformOfFintype (Fin n → F) x).toReal : ℂ) *
-          ψ₀ (∑ i : Fin n, α i * x i) = 0 := by
-        rw [sum_uniformOfFintype_mul_complex, sum_addChar_dotProduct_eq_zero hψ₀ hα, mul_zero]
-      have hLC := congrArg L hC
-      simp only [map_sum, show ∀ (r : ℝ) (z : ℂ), L ((r : ℂ) * z) = r * L z from fun r z => by
-        simpa [Complex.real_smul] using L.map_smul r z, map_zero] at hLC
-      exact hLC
-    have hpos := card_filter_sum_gt_le_exp (M := M) hε g hg_bnd hg_mean
-    have hneg := card_filter_sum_gt_le_exp (M := M) hε (fun x => -g x)
-      (fun x => ⟨by linarith [(hg_bnd x).2], by linarith [(hg_bnd x).1]⟩)
-      (by simp only [mul_neg, sum_neg_distrib, hg_mean, neg_zero])
-    have hsub : (univ.filter fun s : Fin M → Fin n → F =>
-        (M : ℝ) * (ε / 2) < |∑ j : Fin M, g (s j)|) ⊆
-        (univ.filter fun s => (M : ℝ) * (ε / 2) < ∑ j, g (s j)) ∪
-        (univ.filter fun s => (M : ℝ) * (ε / 2) < ∑ j, (-g (s j))) := fun s hs => by
-      simp only [mem_union, mem_filter, mem_univ, true_and, sum_neg_distrib] at hs ⊢
-      exact lt_abs.mp hs
-    have hcard : (#(univ.filter fun s : Fin M → Fin n → F =>
-        (M : ℝ) * (ε / 2) < |∑ j : Fin M, g (s j)|) : ℝ) ≤
-        (#(univ.filter fun s : Fin M → Fin n → F => (M : ℝ) * (ε / 2) < ∑ j, g (s j)) : ℝ) +
-        (#(univ.filter fun s : Fin M → Fin n → F => (M : ℝ) * (ε / 2) < ∑ j, (-g (s j))) : ℝ) := by
-      exact_mod_cast (card_le_card hsub).trans (card_union_le _ _)
-    have hmul := mul_le_mul_of_nonneg_left hcard
-      (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card (Fin M → Fin n → F))))
-    rw [mul_add] at hmul
-    linarith
+    have hg_mean : 𝔼 x : Fin n → F, g x = 0 := by
+      rw [Fintype.expect_eq_sum_div_card]
+      have hsum : ∑ x : Fin n → F, g x = 0 := by
+        simpa only [g, map_sum, map_zero] using congrArg L (sum_addChar_dotProduct_eq_zero hψ₀ hα)
+      simp [hsum]
+    have hhoeff := uniform_abs_sum_div_sub_expect_ge_le (m := M) (NeZero.pos M) g
+      (fun x => (hL _).trans_eq (AddChar.norm_apply ψ₀ _)) (γ := ε / 2) (by positivity)
+    rw [ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) (by positivity),
+      toOuterMeasure_uniformOfFintype_toReal,
+      show -((M : ℝ) * (ε / 2) ^ 2) / 2 = -(M : ℝ) * ε ^ 2 / 8 by ring] at hhoeff
+    simpa only [g, hg_mean, sub_zero, Set.mem_ofPred_eq, div_eq_inv_mul] using hhoeff
   let Bad (α : Fin n → F) : Finset (Fin M → Fin n → F) :=
     univ.filter fun s => ε < ‖(M : ℂ)⁻¹ * ∑ j : Fin M, ψ₀ (∑ i : Fin n, α i * s j i)‖
   have hBad_le (α : Fin n → F) (hα : α ∈ univ.erase (0 : Fin n → F)) :
@@ -598,24 +529,26 @@ theorem exists_fieldSmallBias_uniform_map {F : Type*} [Field F] [Fintype F]
         4 * Real.exp (-(M : ℝ) * ε ^ 2 / 8) := by
     have hsub : Bad α ⊆
         (univ.filter fun s : Fin M → Fin n → F =>
-          (M : ℝ) * (ε / 2) < |∑ j, Complex.reCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))|) ∪
+          ε / 2 ≤ |(∑ j, Complex.reCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))) / (M : ℝ)|) ∪
         (univ.filter fun s : Fin M → Fin n → F =>
-          (M : ℝ) * (ε / 2) < |∑ j, Complex.imCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))|) := by
+          ε / 2 ≤ |(∑ j, Complex.imCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))) / (M : ℝ)|) := by
       intro s hs
       simp only [Bad, mem_union, mem_filter, mem_univ, true_and] at hs ⊢
-      rw [norm_mul, norm_inv, Complex.norm_natCast, inv_mul_eq_div, lt_div_iff₀' hM_pos] at hs
+      rw [norm_mul, norm_inv, Complex.norm_natCast, inv_mul_eq_div] at hs
       have htri := Complex.norm_le_abs_re_add_abs_im (∑ j : Fin M, ψ₀ (∑ i : Fin n, α i * s j i))
       simp only [Complex.re_sum, Complex.im_sum] at htri
       by_contra hnot
       push Not at hnot
-      change |∑ j : Fin M, (ψ₀ (∑ i : Fin n, α i * s j i)).re| ≤ (M : ℝ) * (ε / 2) ∧
-        |∑ j : Fin M, (ψ₀ (∑ i : Fin n, α i * s j i)).im| ≤ (M : ℝ) * (ε / 2) at hnot
+      change |(∑ j : Fin M, (ψ₀ (∑ i : Fin n, α i * s j i)).re) / (M : ℝ)| < ε / 2 ∧
+        |(∑ j : Fin M, (ψ₀ (∑ i : Fin n, α i * s j i)).im) / (M : ℝ)| < ε / 2 at hnot
+      simp only [abs_div, abs_of_pos hM_pos, div_lt_iff₀ hM_pos] at hnot
+      rw [lt_div_iff₀ hM_pos] at hs
       linarith
     have hcard : (#(Bad α) : ℝ) ≤
         (#(univ.filter fun s : Fin M → Fin n → F =>
-          (M : ℝ) * (ε / 2) < |∑ j, Complex.reCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))|) : ℝ) +
+          ε / 2 ≤ |(∑ j, Complex.reCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))) / (M : ℝ)|) : ℝ) +
         (#(univ.filter fun s : Fin M → Fin n → F =>
-          (M : ℝ) * (ε / 2) < |∑ j, Complex.imCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))|) : ℝ) := by
+          ε / 2 ≤ |(∑ j, Complex.imCLM.toLinearMap (ψ₀ (∑ i, α i * s j i))) / (M : ℝ)|) : ℝ) := by
       exact_mod_cast (card_le_card hsub).trans (card_union_le _ _)
     have hmul := mul_le_mul_of_nonneg_left hcard
       (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card (Fin M → Fin n → F))))
@@ -708,11 +641,10 @@ private theorem norm_uniform_multilinear_le {F : Type*} [Field F] [Fintype F]
     ring
   let S' : Finset (Fin m) := univ.filter fun j : Fin m => σ j.succ ∈ S
   have hS'_card : #S' = k := by
-    have hunion : S'.map ⟨Fin.succ, Fin.succ_injective m⟩ ∪ {0} = S.map σ.toEmbedding := by
-      ext i
-      rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩ <;> simp [S', hi₀, σ]
-    have := congrArg Finset.card hunion
-    rw [card_union_of_disjoint (by simp), card_map, card_singleton, card_map, hS] at this
+    have hcard := congrArg Finset.card (show S'.map ⟨Fin.succ, Fin.succ_injective m⟩ ∪ {0} =
+        S.map σ.toEmbedding from Finset.ext fun i => by
+          rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩ <;> simp [S', hi₀, σ])
+    rw [card_union_of_disjoint (by simp), card_map, card_singleton, card_map, hS] at hcard
     omega
   have hQ_supp (t : Fin m →₀ ℕ) (ht : t ∈ Q.support) :
       (∀ j, t j ≤ 1) ∧ (t.sum fun _ e => e) ≤ k := by
@@ -752,33 +684,31 @@ private theorem norm_uniform_multilinear_le {F : Type*} [Field F] [Fintype F]
       Fintype.sum_prod_type_right]
     refine sum_congr rfl fun v _ => by
       by_cases hQv : MvPolynomial.eval v Q = 0 <;>
-        simp [hQv, AddChar.map_add_eq_mul, ← Finset.sum_mul, sum_addChar_mul_eq_ite hψ]
+        simp [hQv, AddChar.map_add_eq_mul, ← Finset.sum_mul,
+          AddChar.sum_mulShift _ (AddChar.IsPrimitive.of_ne_one hψ)]
   set qN := Fintype.card F
   have hq_pos : (0 : ℝ) < (qN : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  let ZeroV : Finset (Fin m → F) := univ.filter fun v => MvPolynomial.eval v Q = 0
-  have hzero_le : (#ZeroV : ℝ) ≤ (qN : ℝ) ^ m - ((qN - 1 : ℕ) : ℝ) ^ k * (qN : ℝ) ^ (m - k) := by
+  let ZeroV := univ.filter fun v : Fin m → F => MvPolynomial.eval v Q = 0
+  have hnorm_sum : ‖∑ v : Fin m → F, if MvPolynomial.eval v Q = 0 then
+      (qN : ℂ) * ψ (MvPolynomial.eval v R) else 0‖ ≤
+      (qN : ℝ) * ((qN : ℝ) ^ m - ((qN - 1 : ℕ) : ℝ) ^ k * (qN : ℝ) ^ (m - k)) := by
     have hcomp : #ZeroV + #(univ.filter fun v : Fin m → F => MvPolynomial.eval v Q ≠ 0) = qN ^ m :=
       (card_filter_add_card_filter_not (s := (univ : Finset (Fin m → F)))
         (p := fun v => MvPolynomial.eval v Q = 0)).trans (by simp [qN])
-    linarith [show (#ZeroV : ℝ) + ((qN - 1 : ℕ) : ℝ) ^ k * (qN : ℝ) ^ (m - k) ≤ (qN : ℝ) ^ m by
-      exact_mod_cast (by omega : #ZeroV + (qN - 1) ^ k * qN ^ (m - k) ≤ qN ^ m)]
+    have hzeroR : (#ZeroV : ℝ) + ((qN - 1 : ℕ) : ℝ) ^ k * (qN : ℝ) ^ (m - k) ≤ (qN : ℝ) ^ m := by
+      exact_mod_cast (by omega : #ZeroV + (qN - 1) ^ k * qN ^ (m - k) ≤ qN ^ m)
+    refine le_trans (b := (qN : ℝ) * (#ZeroV : ℝ)) ((norm_sum_le _ _).trans_eq (by
+      simp_rw [apply_ite norm, norm_mul, Complex.norm_natCast, AddChar.norm_apply, mul_one,
+        norm_zero, sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, mul_comm]
+      rfl)) (mul_le_mul_of_nonneg_left (by linarith) hq_pos.le)
   rw [hsum_split, norm_mul, norm_inv, Complex.norm_natCast, Nat.add_sub_cancel,
     Fintype.card_fun, Fintype.card_fin, pow_succ', Nat.cast_mul, Nat.cast_pow]
-  calc ((qN : ℝ) * (qN : ℝ) ^ m)⁻¹ * _
-      ≤ ((qN : ℝ) * (qN : ℝ) ^ m)⁻¹ * ((qN : ℝ) * (#ZeroV : ℝ)) :=
-        mul_le_mul_of_nonneg_left ((norm_sum_le _ _).trans_eq (by
-          simp_rw [apply_ite norm, norm_mul, Complex.norm_natCast, AddChar.norm_apply, mul_one,
-            norm_zero, sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, mul_comm]
-          rfl)) (by positivity)
-    _ ≤ ((qN : ℝ) ^ m)⁻¹ * ((qN : ℝ) ^ m - ((qN - 1 : ℕ) : ℝ) ^ k * (qN : ℝ) ^ (m - k)) := by
-        rw [mul_inv, mul_comm (qN : ℝ)⁻¹, mul_assoc, inv_mul_cancel_left₀ hq_pos.ne']
-        exact mul_le_mul_of_nonneg_left hzero_le (by positivity)
-    _ = 1 - (((qN - 1 : ℕ) : ℝ) / (qN : ℝ)) ^ k := by
-        rw [div_pow, mul_sub, inv_mul_cancel₀ (pow_pos hq_pos _).ne',
-          show (qN : ℝ) ^ m = (qN : ℝ) ^ k * (qN : ℝ) ^ (m - k) by
-            rw [← pow_add, Nat.add_sub_of_le (Nat.le_of_succ_le_succ
-              (hS.symm.trans_le ((card_le_univ S).trans_eq (Fintype.card_fin _))))]]
-        field_simp [(pow_pos hq_pos _).ne']
+  refine (mul_le_mul_of_nonneg_left hnorm_sum (by positivity)).trans_eq ?_
+  rw [show (qN : ℝ) ^ m = (qN : ℝ) ^ k * (qN : ℝ) ^ (m - k) by
+    rw [← pow_add, Nat.add_sub_of_le (Nat.le_of_succ_le_succ
+      (hS.symm.trans_le ((card_le_univ S).trans_eq (Fintype.card_fin _))))], div_pow]
+  field_simp [hq_pos.ne', (pow_pos hq_pos _).ne']
+  rfl
 
 /-- Linear-algebraic multilinear annihilator: any subset `Supp ⊆ F ^ n` with `#Supp < C(n, d)` is
 annihilated by a nonzero homogeneous degree-`d` multilinear polynomial. -/
@@ -844,7 +774,8 @@ private theorem exists_multilinear_annihilator {F : Type*} [Field F] {n d : ℕ}
     rw [heval]
     exact congrFun (LinearMap.mem_ker.mp hc_ker) ⟨x, hx⟩
 
-/-- All-`(F, d ≥ 2, ε > 0)` `(d - 1)`-summand impossibility [BogdanovViola2010; Lovett2009]. -/
+/-- All-`(F, d ≥ 2, ε > 0)` `(d - 1)`-summand impossibility, extending
+[BogdanovViola2010; Lovett2009] from `𝔽₂` to arbitrary finite fields. -/
 theorem exists_fieldSmallBias_sum_pred_not_fools (F : Type*) [Field F] [Fintype F]
     {d : ℕ} (hd : 2 ≤ d) {ε : ℝ} (hε0 : 0 < ε) {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) :
     ∃ (n : ℕ) (D : PMF (Fin n → F)) (P : MvPolynomial (Fin n) F),
@@ -882,7 +813,7 @@ theorem exists_fieldSmallBias_sum_pred_not_fools (F : Type*) [Field F] [Fintype 
     rw [show -(M : ℝ) * ε ^ 2 / 8 = -((M : ℝ) * ε ^ 2 / 8) by ring, Real.exp_neg,
       ← div_eq_mul_inv, div_lt_one (Real.exp_pos _)]
     exact h45
-  obtain ⟨s, hs_bias⟩ := exists_fieldSmallBias_uniform_map (M := M) hε0 hhoeff
+  obtain ⟨s, hs_bias⟩ := exists_fieldSmallBias_uniform_map (M := M) hε0.le hhoeff
   let D : PMF (Fin n → F) := (PMF.uniformOfFintype (Fin M)).map s
   let Supp : Finset (Fin n → F) :=
     (univ : Finset (Fin (d - 1) → Fin M)).image fun t => ∑ j : Fin (d - 1), s (t j)

@@ -219,20 +219,23 @@ theorem isModSmallBias_smallBiasModGen (p n K : ℕ) [Fact p.Prime] :
     ring
   linarith [htri, hdiff, hdist_seed, hM_div, hbase, hpow_div]
 
-private theorem clog_two_add_one_le {p : ℕ} (hp : 2 ≤ p) : Nat.clog 2 (p + 1) ≤ p := by
+private theorem clog_two_add_one_le {p : ℕ} (hp : 1 ≤ p) : Nat.clog 2 (p + 1) ≤ p := by
   have hle : p + 1 ≤ 2 ^ p := by
     induction p with
     | zero => omega
     | succ k ih =>
-      rcases le_or_gt 2 k with hk | hk
+      rcases le_or_gt 1 k with hk | hk
       · have := ih hk
         rw [pow_succ]
         omega
-      · interval_cases k <;> omega
+      · have hk0 : k = 0 := by omega
+        subst hk0
+        norm_num
   exact Nat.clog_le_of_le_pow hle
 
-/-- Seed-length upper bound `smallBiasModSeedLen p n K ≤ 3 * p * (⌈log₂(n + 1)⌉ + K + 2)`. -/
-theorem smallBiasModSeedLen_le {p : ℕ} (hp : 2 ≤ p) (n K : ℕ) :
+/-- Seed-length upper bound `smallBiasModSeedLen p n K ≤ 3 * p * (⌈log₂(n + 1)⌉ + K + 2)`
+for all `1 ≤ p`. -/
+theorem smallBiasModSeedLen_le {p : ℕ} (hp : 1 ≤ p) (n K : ℕ) :
     smallBiasModSeedLen p n K ≤ 3 * p * (Nat.clog 2 (n + 1) + K + 2) := by
   have hc : Nat.clog 2 (p + 1) ≤ p := clog_two_add_one_le hp
   dsimp only [smallBiasModSeedLen, smallBiasExtDeg]
@@ -295,10 +298,10 @@ theorem modulus_reduction_foolsPhase {m p m' : ℕ} [NeZero m] [NeZero p] [NeZer
       exact congrArg₂ (· - ·) (sum_congr rfl fun _ _ => by ring) rfl
     rw [hpull, norm_mul, AddChar.norm_apply, one_mul]
     exact (hY R hR).trans (by dsimp only [lam]; linarith [show (0 : ℝ) ≤ lam by positivity])
-  have hres := viola_iter_foolsPhase d ℱ hnorm hshift hderiv Y S (by positivity)
-    (pow_le_one₀ (by norm_num) (by norm_num)) hY0 hS _
+  have hres := viola_iter_foolsPhase d ℱ hnorm hshift hderiv Y S hY0 hS _
     ⟨0, by simp, Fin.elim0, 0, funext fun x => by rw [iterAddDeriv_zero, add_zero]⟩
   refine hres.mono (le_of_eq ?_)
+  dsimp only [lam]
   rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
   have hexp : (((K + 4) * 2 ^ d : ℕ) : ℝ) * (1 / 2 : ℝ) ^ d = (K + 4 : ℕ) := by
     push_cast
@@ -512,13 +515,13 @@ private theorem hybrid_truncMod_le {m p r : ℕ} [NeZero m] [NeZero p] [NeZero r
 
 /-- **Domain reduction for PRGs** (original clean-room proof after the abstract of
 [LeeLovettNareddyViola2026]):
-for `m ≥ 2`, `p = m.minFac`, `2 ≤ r < p`, degree `d`, and `K : ℕ`, set
+for `m ≥ 2`, `p = m.minFac`, `1 ≤ r < p`, degree `d`, and `K : ℕ`, set
 `t = p * (2 * m ^ 2 * d + 1)` and `K' = K + 1 + Nat.clog 2 (t + 1)`. If `D` is
 `((1 / 2) ^ (K + 1))`-biased on `ι → ZMod r` and `X` `((1 / 2) ^ K')`-fools
 `e_m(modLowDegree p m ι (d * (p - 1)))`, then `D` plus `t` independent truncated copies of `X`
 `((1 / 2) ^ K)`-fools `e_m(modLowDegree r m ι d)`. -/
 theorem domain_reduction_foolsPhase {m p r : ℕ} [NeZero m] [NeZero p] [NeZero r]
-    (hm : 2 ≤ m) (hp : p = m.minFac) (hr : 2 ≤ r) (hrp : r < p)
+    (hm : 2 ≤ m) (hp : p = m.minFac) (hrp : r < p)
     {ι : Type*} [Fintype ι] [DecidableEq ι] {d K : ℕ}
     {D : PMF (ι → ZMod r)} {X : PMF (ι → ZMod p)}
     (hD : IsModSmallBias r ((1 / 2 : ℝ) ^ (K + 1)) D)
@@ -530,34 +533,39 @@ theorem domain_reduction_foolsPhase {m p r : ℕ} [NeZero m] [NeZero p] [NeZero 
     FoolsPhase (modBindAdd D (modSumDist fun _ : Fin t => X.map fun u i => truncMod p r (u i)))
       ((1 / 2 : ℝ) ^ K) (fun x => ZMod.stdAddChar (P x)) := by
   intro t
-  have hFG : ∀ k, 1 ≤ k →
-      levelL1 (fun x => ZMod.stdAddChar (P x)) k ≤ ((2 : ℝ) ^ (2 * m ^ 2 * d)) ^ k :=
-    fun k _ => levelOneNorm_modLowDegree_le hm hr (hp ▸ hrp.le) hP k
-  have hnoise := smallBias_add_truncNoise_foolsPhase (p := p) (r := r) hrp (by positivity) hD hFG
-  have hhyb := hybrid_truncMod_le (m := m) (p := p) (r := r) hp (by positivity) hX t D P hP
-  have ht_le : (t : ℝ) * (1 / 2 : ℝ) ^ (K + 1 + Nat.clog 2 (t + 1)) ≤ (1 / 2 : ℝ) ^ (K + 1) := by
-    have hclog : (t : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (t + 1) := by
-      exact_mod_cast Nat.le_trans (Nat.le_succ t) (Nat.le_pow_clog (b := 2) (by decide) (t + 1))
-    rw [pow_add, ← mul_assoc, mul_comm (t : ℝ), mul_assoc]
-    refine mul_le_of_le_one_right (by positivity) ?_
-    rw [one_div, inv_pow, mul_inv_le_iff₀ (by positivity), one_mul]
-    exact hclog
-  rw [FoolsPhase] at hnoise ⊢
-  have htri := norm_add_le
-    ((∑ x, ((modBindAdd D (modSumDist fun _ : Fin t =>
-        X.map fun u i => truncMod p r (u i)) x).toReal : ℂ) * ZMod.stdAddChar (P x)) -
-      (∑ x, ((modBindAdd D (modSumDist fun _ : Fin t =>
-        (PMF.uniformOfFintype (ι → ZMod p)).map fun u i => truncMod p r (u i)) x).toReal : ℂ) *
-        ZMod.stdAddChar (P x)))
-    ((∑ x, ((modBindAdd D (modSumDist fun _ : Fin t =>
-        (PMF.uniformOfFintype (ι → ZMod p)).map fun u i => truncMod p r (u i)) x).toReal : ℂ) *
-        ZMod.stdAddChar (P x)) -
-      (Fintype.card (ι → ZMod r) : ℂ)⁻¹ * ∑ x, ZMod.stdAddChar (P x))
-  rw [sub_add_sub_cancel] at htri
-  have hsum_half : (1 / 2 : ℝ) ^ (K + 1) + (1 / 2 : ℝ) ^ (K + 1) = (1 / 2 : ℝ) ^ K := by
-    rw [pow_succ]
-    ring
-  linarith [htri, hhyb, ht_le, hnoise]
+  by_cases hr : 2 ≤ r
+  · have hFG : ∀ k, 1 ≤ k →
+        levelL1 (fun x => ZMod.stdAddChar (P x)) k ≤ ((2 : ℝ) ^ (2 * m ^ 2 * d)) ^ k :=
+      fun k _ => levelOneNorm_modLowDegree_le hm hr (hp ▸ hrp.le) hP k
+    have hnoise := smallBias_add_truncNoise_foolsPhase (p := p) (r := r) hrp (by positivity) hD hFG
+    have hhyb := hybrid_truncMod_le (m := m) (p := p) (r := r) hp (by positivity) hX t D P hP
+    have ht_le : (t : ℝ) * (1 / 2 : ℝ) ^ (K + 1 + Nat.clog 2 (t + 1)) ≤ (1 / 2 : ℝ) ^ (K + 1) := by
+      have hclog : (t : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (t + 1) := by
+        exact_mod_cast Nat.le_trans (Nat.le_succ t) (Nat.le_pow_clog (b := 2) (by decide) (t + 1))
+      rw [pow_add, ← mul_assoc, mul_comm (t : ℝ), mul_assoc]
+      refine mul_le_of_le_one_right (by positivity) ?_
+      rw [one_div, inv_pow, mul_inv_le_iff₀ (by positivity), one_mul]
+      exact hclog
+    rw [FoolsPhase] at hnoise ⊢
+    have htri := norm_add_le
+      ((∑ x, ((modBindAdd D (modSumDist fun _ : Fin t =>
+          X.map fun u i => truncMod p r (u i)) x).toReal : ℂ) * ZMod.stdAddChar (P x)) -
+        (∑ x, ((modBindAdd D (modSumDist fun _ : Fin t =>
+          (PMF.uniformOfFintype (ι → ZMod p)).map fun u i => truncMod p r (u i)) x).toReal : ℂ) *
+          ZMod.stdAddChar (P x)))
+      ((∑ x, ((modBindAdd D (modSumDist fun _ : Fin t =>
+          (PMF.uniformOfFintype (ι → ZMod p)).map fun u i => truncMod p r (u i)) x).toReal : ℂ) *
+          ZMod.stdAddChar (P x)) -
+        (Fintype.card (ι → ZMod r) : ℂ)⁻¹ * ∑ x, ZMod.stdAddChar (P x))
+    rw [sub_add_sub_cancel] at htri
+    have hsum_half : (1 / 2 : ℝ) ^ (K + 1) + (1 / 2 : ℝ) ^ (K + 1) = (1 / 2 : ℝ) ^ K := by
+      rw [pow_succ]
+      ring
+    linarith [htri, hhyb, ht_le, hnoise]
+  · have hr1 : r = 1 := by have := NeZero.one_le (n := r); omega
+    subst hr1
+    simpa only [show ∀ x : ι → ZMod 1, P x = P 0 from fun x => congrArg P (Subsingleton.elim x 0)]
+      using FoolsPhase.const _ (by positivity) (ZMod.stdAddChar (P 0))
 
 /-! ### 4. Binary-seeded recursive PRG and `2 ^ (O(d m ^ 2)) * log(n / ε)` seed length -/
 
@@ -747,7 +755,7 @@ theorem modPolyPRG_foolsPhase (r m d n K : ℕ) (hm : 2 ≤ m) (hrp : r.Prime) (
             truncMod p r (u i) from funext fun _ => by
               rw [PMF.map_comp]
               rfl]
-        exact domain_reduction_foolsPhase (m := m) (p := p) (r := r) hm rfl hrp.two_le hdom
+        exact domain_reduction_foolsPhase (m := m) (p := p) (r := r) hm rfl hdom
           (isModSmallBias_smallBiasModGen r n (K + 1))
           (fun Q hQ => ih (prgMeasure p m) (by
             simp only [← hM, prgMeasure, p, lt_self_iff_false, ↓reduceIte, add_zero, hdom]
@@ -809,12 +817,12 @@ theorem modPolyPRG_foolsPhase (r m d n K : ℕ) (hm : 2 ≤ m) (hrp : r.Prime) (
               split_ifs <;> omega) m.minFac m' (d * (m.minFac - 1)) n K' hm'2 hrp hp_le_m' hR rfl)
             (fun _ => isModSmallBias_smallBiasModGen m.minFac n K') hP
 
-/-- Domain-reduction seed-length step: lifts the `r = m.minFac` bound to any `2 ≤ r ≤ m.minFac`. -/
+/-- Domain-reduction seed-length step: lifts the `r = m.minFac` bound to any `r : ℕ`. -/
 private theorem modPolyPRGSeedLen_domain_step {m : ℕ} (hm : 2 ≤ m)
     (hmin : ∀ d n K,
       modPolyPRGSeedLen m.minFac m d n K ≤
         2 ^ (10 * m * (m / m.minFac) * d) * (Nat.clog 2 (n + 1) + K + 4))
-    {r : ℕ} (hr : 2 ≤ r) (hrp : r ≤ m.minFac) (d n K : ℕ) :
+    (r d n K : ℕ) :
     modPolyPRGSeedLen r m d n K ≤
       2 ^ (10 * m ^ 2 * d) * (Nat.clog 2 (n + 1) + K + 4) := by
   set p := m.minFac
@@ -826,30 +834,34 @@ private theorem modPolyPRGSeedLen_domain_step {m : ℕ} (hm : 2 ≤ m)
   · rw [modPolyPRGSeedLen]
     simp
   · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd0
-    rcases eq_or_lt_of_le hrp with rfl | hr_lt
-    · refine (hmin d n K).trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos ?_))
-      rw [sq, ← mul_assoc 10 m m]
-      exact Nat.mul_le_mul_right d (Nat.mul_le_mul_left (10 * m) (Nat.div_le_self m p))
+    by_cases hr_lt : r < p
     · rw [modPolyPRGSeedLen]
       simp only [show ¬(d = 0 ∨ m < 2) by omega, ↓reduceDIte, show r < m.minFac from hr_lt]
       set t := p * (2 * m ^ 2 * d + 1)
       set K' := K + 1 + Nat.clog 2 (t + 1)
       have hp_le_m : p ≤ m := Nat.minFac_le (by omega)
-      have ht_ge2 : 2 ≤ t := by dsimp only [t]; nlinarith [show 1 ≤ m ^ 2 * d by nlinarith]
+      have ht_ge1 : 1 ≤ t := Nat.mul_pos hp_prime.pos (Nat.succ_pos _)
       have ht_ub : t ≤ 3 * p * m ^ 2 * d := by
         have : 1 ≤ m ^ 2 * d := Nat.mul_pos (by nlinarith) hd1
         dsimp only [t]
         nlinarith
-      have h6r_le_t2 : 6 * r ≤ t ^ 2 := by
-        have ht9 : 3 * 3 ≤ t :=
-          Nat.mul_le_mul (by omega) (by nlinarith [Nat.mul_pos (by nlinarith : 1 ≤ m ^ 2) hd1])
+      have hsb_le_t2 : smallBiasModSeedLen r n (K + 1) ≤
+          t ^ 2 * (Nat.clog 2 (n + 1) + K + 4) := by
+        have ht9 : 9 ≤ t := by
+          have : 1 ≤ m ^ 2 * d := Nat.mul_pos (by nlinarith) hd1
+          dsimp only [t]
+          nlinarith [hp_prime.two_le]
         have hpt : p ≤ t := Nat.le_mul_of_pos_right p (by omega)
-        nlinarith
-      have hsb' : smallBiasModSeedLen r n (K + 1) ≤ 6 * r * (Nat.clog 2 (n + 1) + K + 4) := by
-        have := smallBiasModSeedLen_le hr n (K + 1)
-        nlinarith
+        rcases Nat.eq_zero_or_pos r with rfl | hr1
+        · dsimp only [smallBiasModSeedLen, smallBiasExtDeg]
+          simp only [Nat.clog_one_right, mul_zero, zero_add]
+          have : 1 ≤ t ^ 2 := by nlinarith
+          nlinarith
+        · have := smallBiasModSeedLen_le hr1 n (K + 1)
+          have h6r_le_t2 : 6 * r ≤ t ^ 2 := by nlinarith
+          nlinarith
       have hL_step : Nat.clog 2 (n + 1) + K' + 4 ≤ 2 * t * (Nat.clog 2 (n + 1) + K + 4) := by
-        have := clog_two_add_one_le ht_ge2
+        have := clog_two_add_one_le ht_ge1
         dsimp only [K']
         nlinarith
       have hrec' : t * modPolyPRGSeedLen p m (d * (p - 1)) n K' ≤
@@ -877,11 +889,11 @@ private theorem modPolyPRGSeedLen_domain_step {m : ℕ} (hm : 2 ≤ m)
         calc 10 * m ^ 2 * d = 10 * m * (((p - 1) + 1) * m') * d := by
               rw [sq, ← hp_eq, ← hmp]; ring
           _ = 10 * m * m' * (d * (p - 1)) + 10 * m * m' * d := by ring
-      have h6r_le : 6 * r ≤ t ^ 2 * 2 ^ (10 * m * m' * (d * (p - 1))) :=
-        h6r_le_t2.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
+      have ht2_le : t ^ 2 ≤ t ^ 2 * 2 ^ (10 * m * m' * (d * (p - 1))) :=
+        Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
       calc smallBiasModSeedLen r n (K + 1) + t * modPolyPRGSeedLen p m (d * (p - 1)) n K'
-          ≤ (6 * r + 2 * t ^ 2 * 2 ^ (10 * m * m' * (d * (p - 1)))) *
-              (Nat.clog 2 (n + 1) + K + 4) := by rw [add_mul]; exact Nat.add_le_add hsb' hrec'
+          ≤ (t ^ 2 + 2 * t ^ 2 * 2 ^ (10 * m * m' * (d * (p - 1)))) *
+              (Nat.clog 2 (n + 1) + K + 4) := by rw [add_mul]; exact Nat.add_le_add hsb_le_t2 hrec'
         _ ≤ (3 * t ^ 2 * 2 ^ (10 * m * m' * (d * (p - 1)))) * (Nat.clog 2 (n + 1) + K + 4) :=
             Nat.mul_le_mul_right _ (by linarith)
         _ ≤ (2 ^ (10 * m * m' * d) * 2 ^ (10 * m * m' * (d * (p - 1)))) *
@@ -889,104 +901,114 @@ private theorem modPolyPRGSeedLen_domain_step {m : ℕ} (hm : 2 ≤ m)
             Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h3t2)
         _ = 2 ^ (10 * m ^ 2 * d) * (Nat.clog 2 (n + 1) + K + 4) := by
             rw [← pow_add, add_comm, ← hsplit]
+    · have heq : modPolyPRGSeedLen r m d n K = modPolyPRGSeedLen m.minFac m d n K := by
+        rw [modPolyPRGSeedLen, modPolyPRGSeedLen]
+        simp only [show ¬(d = 0 ∨ m < 2) by omega, ↓reduceDIte, show ¬(r < m.minFac) from hr_lt,
+          lt_irrefl]
+      rw [heq]
+      refine (hmin d n K).trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos ?_))
+      rw [sq, ← mul_assoc 10 m m]
+      exact Nat.mul_le_mul_right d (Nat.mul_le_mul_left (10 * m) (Nat.div_le_self m p))
 
 /-- **Seed-length upper bound at the minimal prime factor (`r = m.minFac`)**:
-for every `m ≥ 2` and `d, n, K : ℕ`,
+for every `m, d, n, K : ℕ`,
 `modPolyPRGSeedLen m.minFac m d n K ≤
   2 ^ (10 * m * (m / m.minFac) * d) * (⌈log₂(n + 1)⌉ + K + 4)`. -/
-theorem modPolyPRGSeedLen_minFac_le {m : ℕ} (hm : 2 ≤ m) (d n K : ℕ) :
+theorem modPolyPRGSeedLen_minFac_le (m d n K : ℕ) :
     modPolyPRGSeedLen m.minFac m d n K ≤
       2 ^ (10 * m * (m / m.minFac) * d) * (Nat.clog 2 (n + 1) + K + 4) := by
   induction m using Nat.strong_induction_on generalizing d n K with
   | ind m ih =>
-    set p := m.minFac
-    have hp_prime : p.Prime := Nat.minFac_prime (by omega)
-    have hp2 : 2 ≤ p := hp_prime.two_le
-    set m' := m / p
-    have hmp : m = p * m' := (Nat.mul_div_cancel' (Nat.minFac_dvd m)).symm
-    have hm'_pos : 1 ≤ m' := Nat.div_pos (Nat.minFac_le (by omega)) hp_prime.pos
-    rw [modPolyPRGSeedLen]
-    by_cases hd : d = 0
-    · simp [hd]
-    · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd
-      simp only [show ¬(d = 0 ∨ m < 2) by omega, ↓reduceDIte,
-        show ¬(p < m.minFac) from lt_irrefl p]
-      set K' := (K + 4) * 2 ^ d
-      have hL_step : Nat.clog 2 (n + 1) + K' + 4 ≤
-          2 ^ (d + 1) * (Nat.clog 2 (n + 1) + K + 4) := by
-        have h2d : 2 ≤ 2 ^ d :=
-          (by norm_num : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right two_pos hd1)
-        dsimp only [K']
-        rw [pow_succ']
-        nlinarith
-      have hsb_term : d * smallBiasModSeedLen p n K' ≤
-          2 ^ (2 * d + p + 3) * (Nat.clog 2 (n + 1) + K + 4) := by
-        have h3dp : 3 * d * p * 2 ^ (d + 1) ≤ 2 ^ (2 * d + p + 3) :=
-          calc 3 * d * p * 2 ^ (d + 1) ≤ 2 ^ 2 * 2 ^ d * 2 ^ p * 2 ^ (d + 1) := by
-                gcongr
-                · norm_num
-                · exact Nat.lt_two_pow_self.le
-                · exact Nat.lt_two_pow_self.le
-            _ = 2 ^ (2 * d + p + 3) := by simp only [← pow_add]; congr 1; omega
-        calc d * smallBiasModSeedLen p n K'
-            ≤ 3 * d * p * (Nat.clog 2 (n + 1) + K' + 4) := by
-              have := smallBiasModSeedLen_le hp2 n K'; nlinarith
-          _ ≤ (3 * d * p * 2 ^ (d + 1)) * (Nat.clog 2 (n + 1) + K + 4) := by
-              have := Nat.mul_le_mul_left (3 * d * p) hL_step; linarith
-          _ ≤ 2 ^ (2 * d + p + 3) * (Nat.clog 2 (n + 1) + K + 4) := Nat.mul_le_mul_right _ h3dp
-      by_cases hm'1 : m / m.minFac ≤ 1
-      · simp only [hm'1, ↓reduceDIte]
-        change m' ≤ 1 at hm'1
-        refine hsb_term.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos ?_))
-        have hm'_eq : m' = 1 := by omega
-        have hpm_eq : m = p := by rw [hmp, hm'_eq, mul_one]
-        rw [hpm_eq, hm'_eq, mul_one]
-        nlinarith
-      · simp only [hm'1, ↓reduceDIte]
-        change ¬m' ≤ 1 at hm'1
-        have hm'2 : 2 ≤ m' := by omega
-        have hp_le_m' : p ≤ m'.minFac :=
-          Nat.minFac_le_of_dvd (Nat.minFac_prime (by omega)).two_le
-            ((Nat.minFac_dvd m').trans (hmp ▸ dvd_mul_left m' p))
-        have hrec := modPolyPRGSeedLen_domain_step hm'2
-          (fun d' n' K'' => ih m' (by nlinarith) hm'2 d' n' K'') hp2 hp_le_m' (d * (p - 1)) n K'
-        have hrec' : modPolyPRGSeedLen p m' (d * (p - 1)) n K' ≤
-            2 ^ (10 * m' ^ 2 * (d * (p - 1)) + (d + 1)) * (Nat.clog 2 (n + 1) + K + 4) :=
-          (hrec.trans (Nat.mul_le_mul_left _ hL_step)).trans_eq (by rw [← mul_assoc, ← pow_add])
-        have hE_pos : 1 ≤ 10 * m * m' * d := Nat.one_le_iff_ne_zero.2 (by positivity)
-        have hp_le_m : p ≤ m := Nat.minFac_le (by omega)
-        have hexp1 : 2 * d + p + 3 ≤ 10 * m * m' * d - 1 := by
-          have hmd : 10 * m * d ≤ 10 * m * m' * d :=
-            Nat.mul_le_mul_right d (Nat.le_mul_of_pos_right (10 * m) hm'_pos)
-          have : 2 * d + p + 4 ≤ 10 * m * m' * d := by nlinarith
-          omega
-        have hexp2 : 10 * m' ^ 2 * (d * (p - 1)) + (d + 1) ≤ 10 * m * m' * d - 1 := by
-          have hsplit : 10 * m * m' * d = 10 * m' ^ 2 * (d * (p - 1)) + 10 * m' ^ 2 * d := by
-            have hp_eq : p = (p - 1) + 1 := by omega
-            calc 10 * m * m' * d = 10 * ((p - 1) + 1) * m' * m' * d := by rw [hmp, ← hp_eq]; ring
-              _ = 10 * m' ^ 2 * (d * (p - 1)) + 10 * m' ^ 2 * d := by ring
-          have : 40 * d ≤ 10 * m' ^ 2 * d := by
-            calc 40 * d = 10 * 4 * d := by ring
-              _ ≤ 10 * m' ^ 2 * d := by gcongr; nlinarith
-          omega
-        calc d * smallBiasModSeedLen p n K' + modPolyPRGSeedLen p m' (d * (p - 1)) n K'
-            ≤ 2 ^ (10 * m * m' * d - 1) * (Nat.clog 2 (n + 1) + K + 4) +
-                2 ^ (10 * m * m' * d - 1) * (Nat.clog 2 (n + 1) + K + 4) :=
-              Nat.add_le_add
-                (hsb_term.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos hexp1)))
-                (hrec'.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos hexp2)))
-          _ = (2 * 2 ^ (10 * m * m' * d - 1)) * (Nat.clog 2 (n + 1) + K + 4) := by ring
-          _ = 2 ^ (10 * m * m' * d) * (Nat.clog 2 (n + 1) + K + 4) := by
-              rw [← pow_succ', Nat.sub_add_cancel hE_pos]
+    by_cases hm : 2 ≤ m
+    · set p := m.minFac
+      have hp_prime : p.Prime := Nat.minFac_prime (by omega)
+      have hp2 : 2 ≤ p := hp_prime.two_le
+      set m' := m / p
+      have hmp : m = p * m' := (Nat.mul_div_cancel' (Nat.minFac_dvd m)).symm
+      have hm'_pos : 1 ≤ m' := Nat.div_pos (Nat.minFac_le (by omega)) hp_prime.pos
+      rw [modPolyPRGSeedLen]
+      by_cases hd : d = 0
+      · simp [hd]
+      · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd
+        simp only [show ¬(d = 0 ∨ m < 2) by omega, ↓reduceDIte,
+          show ¬(p < m.minFac) from lt_irrefl p]
+        set K' := (K + 4) * 2 ^ d
+        have hL_step : Nat.clog 2 (n + 1) + K' + 4 ≤
+            2 ^ (d + 1) * (Nat.clog 2 (n + 1) + K + 4) := by
+          have h2d : 2 ≤ 2 ^ d :=
+            (by norm_num : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right two_pos hd1)
+          dsimp only [K']
+          rw [pow_succ']
+          nlinarith
+        have hsb_term : d * smallBiasModSeedLen p n K' ≤
+            2 ^ (2 * d + p + 3) * (Nat.clog 2 (n + 1) + K + 4) := by
+          have h3dp : 3 * d * p * 2 ^ (d + 1) ≤ 2 ^ (2 * d + p + 3) :=
+            calc 3 * d * p * 2 ^ (d + 1) ≤ 2 ^ 2 * 2 ^ d * 2 ^ p * 2 ^ (d + 1) := by
+                  gcongr
+                  · norm_num
+                  · exact Nat.lt_two_pow_self.le
+                  · exact Nat.lt_two_pow_self.le
+              _ = 2 ^ (2 * d + p + 3) := by simp only [← pow_add]; congr 1; omega
+          calc d * smallBiasModSeedLen p n K'
+              ≤ 3 * d * p * (Nat.clog 2 (n + 1) + K' + 4) := by
+                have := smallBiasModSeedLen_le (by omega : 1 ≤ p) n K'; nlinarith
+            _ ≤ (3 * d * p * 2 ^ (d + 1)) * (Nat.clog 2 (n + 1) + K + 4) := by
+                have := Nat.mul_le_mul_left (3 * d * p) hL_step; linarith
+            _ ≤ 2 ^ (2 * d + p + 3) * (Nat.clog 2 (n + 1) + K + 4) := Nat.mul_le_mul_right _ h3dp
+        by_cases hm'1 : m / m.minFac ≤ 1
+        · simp only [hm'1, ↓reduceDIte]
+          change m' ≤ 1 at hm'1
+          refine hsb_term.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos ?_))
+          have hm'_eq : m' = 1 := by omega
+          have hpm_eq : m = p := by rw [hmp, hm'_eq, mul_one]
+          rw [hpm_eq, hm'_eq, mul_one]
+          nlinarith
+        · simp only [hm'1, ↓reduceDIte]
+          change ¬m' ≤ 1 at hm'1
+          have hm'2 : 2 ≤ m' := by omega
+          have hrec := modPolyPRGSeedLen_domain_step hm'2
+            (fun d' n' K'' => ih m' (by nlinarith) d' n' K'') p (d * (p - 1)) n K'
+          have hrec' : modPolyPRGSeedLen p m' (d * (p - 1)) n K' ≤
+              2 ^ (10 * m' ^ 2 * (d * (p - 1)) + (d + 1)) * (Nat.clog 2 (n + 1) + K + 4) :=
+            (hrec.trans (Nat.mul_le_mul_left _ hL_step)).trans_eq (by rw [← mul_assoc, ← pow_add])
+          have hE_pos : 1 ≤ 10 * m * m' * d := Nat.one_le_iff_ne_zero.2 (by positivity)
+          have hp_le_m : p ≤ m := Nat.minFac_le (by omega)
+          have hexp1 : 2 * d + p + 3 ≤ 10 * m * m' * d - 1 := by
+            have hmd : 10 * m * d ≤ 10 * m * m' * d :=
+              Nat.mul_le_mul_right d (Nat.le_mul_of_pos_right (10 * m) hm'_pos)
+            have : 2 * d + p + 4 ≤ 10 * m * m' * d := by nlinarith
+            omega
+          have hexp2 : 10 * m' ^ 2 * (d * (p - 1)) + (d + 1) ≤ 10 * m * m' * d - 1 := by
+            have hsplit : 10 * m * m' * d = 10 * m' ^ 2 * (d * (p - 1)) + 10 * m' ^ 2 * d := by
+              have hp_eq : p = (p - 1) + 1 := by omega
+              calc 10 * m * m' * d = 10 * ((p - 1) + 1) * m' * m' * d := by rw [hmp, ← hp_eq]; ring
+                _ = 10 * m' ^ 2 * (d * (p - 1)) + 10 * m' ^ 2 * d := by ring
+            have : 40 * d ≤ 10 * m' ^ 2 * d := by
+              calc 40 * d = 10 * 4 * d := by ring
+                _ ≤ 10 * m' ^ 2 * d := by gcongr; nlinarith
+            omega
+          calc d * smallBiasModSeedLen p n K' + modPolyPRGSeedLen p m' (d * (p - 1)) n K'
+              ≤ 2 ^ (10 * m * m' * d - 1) * (Nat.clog 2 (n + 1) + K + 4) +
+                  2 ^ (10 * m * m' * d - 1) * (Nat.clog 2 (n + 1) + K + 4) :=
+                Nat.add_le_add
+                  (hsb_term.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos hexp1)))
+                  (hrec'.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos hexp2)))
+            _ = (2 * 2 ^ (10 * m * m' * d - 1)) * (Nat.clog 2 (n + 1) + K + 4) := by ring
+            _ = 2 ^ (10 * m * m' * d) * (Nat.clog 2 (n + 1) + K + 4) := by
+                rw [← pow_succ', Nat.sub_add_cancel hE_pos]
+    · rw [modPolyPRGSeedLen]
+      simp [show m < 2 by omega]
 
 /-- **Seed-length upper bound (`2 ^ (O(d m ^ 2)) * (log n + K)`)** (original clean-room proof after
 the abstract of [LeeLovettNareddyViola2026]):
-for every `m ≥ 2`, `2 ≤ r ≤ m.minFac`, `d, n, K : ℕ`,
+for every `r, m, d, n, K : ℕ`,
 `modPolyPRGSeedLen r m d n K ≤ 2 ^ (10 * m ^ 2 * d) * (Nat.clog 2 (n + 1) + K + 4)`. -/
-theorem modPolyPRGSeedLen_le {r m : ℕ} (hm : 2 ≤ m) (hr : 2 ≤ r) (hrp : r ≤ m.minFac)
-    (d n K : ℕ) :
+theorem modPolyPRGSeedLen_le (r m d n K : ℕ) :
     modPolyPRGSeedLen r m d n K ≤
-      2 ^ (10 * m ^ 2 * d) * (Nat.clog 2 (n + 1) + K + 4) :=
-  modPolyPRGSeedLen_domain_step hm (modPolyPRGSeedLen_minFac_le hm) hr hrp d n K
+      2 ^ (10 * m ^ 2 * d) * (Nat.clog 2 (n + 1) + K + 4) := by
+  by_cases hm : 2 ≤ m
+  · exact modPolyPRGSeedLen_domain_step hm (modPolyPRGSeedLen_minFac_le m) r d n K
+  · rw [modPolyPRGSeedLen]
+    simp [show m < 2 by omega]
 
 end Cslib.Probability.ModCompositePolyPRG

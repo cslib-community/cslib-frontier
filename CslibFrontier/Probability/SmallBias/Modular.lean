@@ -42,8 +42,7 @@ complex Viola induction shared by `CslibFrontier.Probability.SmallBias.ViolaFini
 
 ## Main results
 
-* `Cslib.Probability.exists_addChar_eq_mulShift`, `Cslib.Probability.sum_addChar_mul_eq_ite`,
-  `Cslib.Probability.sum_addChar_dotProduct_eq_zero`: finite-field additive character helpers.
+* `Cslib.Probability.sum_addChar_dotProduct_eq_zero`: nontrivial linear character sum vanishes.
 * `Cslib.Probability.isFieldSmallBias_of_single_addChar`: single-character sufficiency for
   `IsFieldSmallBias`.
 * `Cslib.Probability.isFieldSmallBias_iff_isModSmallBias`: prime-field equivalence between
@@ -91,7 +90,7 @@ theorem IsModSmallBias.mono {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ}
 
 /-- Every additive character on a finite field is a multiplicative shift of any fixed nontrivial
 character `ψ₀`. -/
-theorem exists_addChar_eq_mulShift {F : Type*} [Field F] [Finite F]
+private theorem exists_addChar_eq_mulShift {F : Type*} [Field F] [Finite F]
     {ψ₀ : AddChar F ℂ} (hψ₀ : ψ₀ ≠ 1) (ψ : AddChar F ℂ) :
     ∃ c : F, ψ = ψ₀.mulShift c := by
   cases nonempty_fintype F
@@ -101,19 +100,6 @@ theorem exists_addChar_eq_mulShift {F : Type*} [Field F] [Finite F]
         (AddChar.card_eq (α := F)).symm⟩
   obtain ⟨c, hc⟩ := hbij.surjective ψ
   exact ⟨c, hc.symm⟩
-
-/-- Character orthogonality sum `∑ c : F, ψ (c * a) = |F|` if `a = 0` and `0` otherwise. -/
-theorem sum_addChar_mul_eq_ite {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (a : F) :
-    ∑ c : F, ψ (c * a) = if a = 0 then (Fintype.card F : ℂ) else 0 := by
-  by_cases ha : a = 0
-  · subst ha
-    simp
-  · simp only [ha, ↓reduceIte]
-    have hmul (c : F) : ψ (c * a) = ψ.mulShift a c := by
-      rw [AddChar.mulShift_apply, mul_comm]
-    simp_rw [hmul]
-    exact AddChar.sum_eq_zero_of_ne_one ((AddChar.IsPrimitive.of_ne_one hψ) ha)
 
 /-- A nontrivial linear character `x ↦ ψ (∑ i, α i * x i)` (`α ≠ 0`) sums to `0` over `ι → F`. -/
 theorem sum_addChar_dotProduct_eq_zero {ι F : Type*} [Fintype ι] [DecidableEq ι]
@@ -169,10 +155,8 @@ equivalence `eF : F ≃ₗ[ZMod p] (Fin s → ZMod p)` yields an `ε`-biased dis
 theorem isModSmallBias_map_basis {ι F : Type*} [Fintype ι] [DecidableEq ι] [Field F] [Fintype F]
     {p s : ℕ} [Fact p.Prime] [Algebra (ZMod p) F]
     (eF : F ≃ₗ[ZMod p] (Fin s → ZMod p))
-    (eProd : (ι → F) ≃+ (ι × Fin s → ZMod p))
-    (heProd : ∀ x i j, eProd x (i, j) = eF (x i) j)
     {ε : ℝ} {D : PMF (ι → F)} (hD : IsFieldSmallBias F ε D) :
-    IsModSmallBias p ε (D.map eProd) := by
+    IsModSmallBias p ε (D.map fun x (ij : ι × Fin s) => eF (x ij.1) ij.2) := by
   classical
   obtain ⟨ψ₀, hψ₀⟩ := exists_addChar_ne_one F
   intro β hβ
@@ -198,8 +182,9 @@ theorem isModSmallBias_map_basis {ι F : Type*} [Fintype ι] [DecidableEq ι] [F
       sum_ite_eq', mem_univ, ↓reduceIte] at hval
     exact hij (ZMod.injective_stdAddChar (by simpa using hval))
   rw [sum_map_mul_complex]
-  have hchi (x : ι → F) : zmodPiChar β (eProd x) = ψ₀ (∑ i : ι, α i * x i) := by
-    simp only [zmodPiChar_apply, Fintype.sum_prod_type, heProd]
+  have hchi (x : ι → F) :
+      zmodPiChar β (fun ij : ι × Fin s => eF (x ij.1) ij.2) = ψ₀ (∑ i : ι, α i * x i) := by
+    simp only [zmodPiChar_apply, Fintype.sum_prod_type]
     rw [Cslib.ForMathlib.AddChar.map_sum_eq_prod, Cslib.ForMathlib.AddChar.map_sum_eq_prod]
     exact prod_congr rfl fun i _ => hα_eq i (x i)
   simp_rw [hchi]
@@ -511,9 +496,18 @@ private theorem viola_combine_complex {γ μ : ℂ} {lam ρ : ℝ} (hlam0 : 0 �
     have hμ2 : ‖μ‖ ^ 2 ≤ (4 * ρ) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) hμ.le 2
     linarith [show ‖γ‖ ≤ 6 * ρ by nlinarith [norm_nonneg γ], norm_sub_le γ μ]
 
+private theorem exists_mem_zero_of_deriv {G : Type*} [AddZeroClass G] :
+    ∀ {d : ℕ} (ℱ : Fin (d + 1) → Set (G → ℂ)),
+      (∀ (t : Fin d) F, F ∈ ℱ t.succ → ∀ y, (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc) →
+      ∀ F ∈ ℱ (Fin.last d), ∃ F₀, F₀ ∈ ℱ 0
+  | 0, _, _, F, hF => ⟨F, hF⟩
+  | d + 1, ℱ, hderiv, F, hF =>
+      exists_mem_zero_of_deriv (fun t => ℱ t.castSucc) (fun t => hderiv t.castSucc)
+        _ (hderiv (Fin.last d) F (by simpa only [Fin.succ_last] using hF) 0)
+
 /-- **Generalized Viola lemma for derivative-graded classes over `ι → ZMod p`**:
-if `Y` `(16 * lam)`-fools `ℱ 0` (`0 ≤ lam ≤ 1`) and `S : Fin d → PMF (ι → ZMod p)` are
-`lam`-biased, then `modBindAdd (modSumDist S) Y` `(16 * lam ^ ((1 / 2) ^ d))`-fools `ℱ d`. -/
+if `Y` `(16 * lam)`-fools `ℱ 0` and `S : Fin d → PMF (ι → ZMod p)` are `lam`-biased, then
+`modBindAdd (modSumDist S) Y` `(16 * lam ^ ((1 / 2) ^ d))`-fools `ℱ d`. -/
 theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p] :
     ∀ (d : ℕ) (ℱ : Fin (d + 1) → Set ((ι → ZMod p) → ℂ)),
       (∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ = 1) →
@@ -521,48 +515,64 @@ theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : �
       (∀ (t : Fin d) (F : (ι → ZMod p) → ℂ), F ∈ ℱ t.succ → ∀ y,
         (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc) →
       ∀ (Y : PMF (ι → ZMod p)) (S : Fin d → PMF (ι → ZMod p)) {lam : ℝ},
-        0 ≤ lam → lam ≤ 1 →
         (∀ F ∈ ℱ 0, FoolsPhase Y (16 * lam) F) →
         (∀ j : Fin d, IsModSmallBias p lam (S j)) →
         ∀ F ∈ ℱ (Fin.last d), FoolsPhase (modBindAdd (modSumDist S) Y)
           (16 * lam ^ ((1 / 2 : ℝ) ^ d)) F
-  | 0, ℱ, _, _, _, Y, S, lam, _, _, hY, _, F, hF => by
+  | 0, ℱ, _, _, _, Y, S, _, hY, _, F, hF => by
     have hbind : modBindAdd (modSumDist S) Y = Y := by
       rw [modSumDist_zero, modBindAdd, PMF.pure_bind]
       simp only [zero_add]
       exact PMF.map_id Y
     rw [hbind, pow_zero, Real.rpow_one]
     exact hY F hF
-  | d + 1, ℱ, hnorm, hshift, hderiv, Y, S, lam, hlam0, hlam1, hY, hS, F, hF => by
-    let Y' : PMF (ι → ZMod p) := modBindAdd (modSumDist fun j => S j.succ) Y
-    have hY' : ∀ G ∈ ℱ (Fin.last d).castSucc, FoolsPhase Y' (16 * lam ^ ((1 / 2 : ℝ) ^ d)) G :=
-      viola_iter_foolsPhase d (fun t => ℱ t.castSucc)
-        (fun t => hnorm t.castSucc) (fun t => hshift t.castSucc)
-        (fun t => hderiv t.castSucc) Y (fun j => S j.succ) hlam0 hlam1 hY (fun j => hS j.succ)
-    rw [modSumDist_succ, ← modBindAdd_assoc]
-    have hD' : ∀ G ∈ ℱ (Fin.last d).castSucc,
-        FoolsPhase (modBindAdd (S 0) Y') (16 * lam ^ ((1 / 2 : ℝ) ^ d)) G :=
-      fun G hG => modBindAdd_foolsPhase_of_shift fun z =>
-        hY' _ (hshift (Fin.last d).castSucc G hG z)
-    have hderiv_pair (z₁ z₂ : ι → ZMod p) :
-        (fun y => F (z₁ + y) * star (F (z₂ + y))) ∈ ℱ (Fin.last d).castSucc := by
-      have h2 := hshift (Fin.last d).castSucc _ (hderiv (Fin.last d) F hF (z₁ - z₂)) z₂
-      convert h2 using 1
-      funext y
-      rw [show z₂ + y + (z₁ - z₂) = z₁ + y by abel]
-    have hsq := viola_sq_autocorrelation_complex (hS 0) (hnorm (Fin.last (d + 1)) F hF)
-      (fun z₁ z₂ => hY' _ (hderiv_pair z₁ z₂))
-    have hprod := viola_random_shift_complex (D := modBindAdd (S 0) Y') (F := F)
-      (fun u => hD' _ (hderiv (Fin.last d) F hF u))
-    let ρ : ℝ := lam ^ ((1 / 2 : ℝ) ^ (d + 1))
-    have hρ2 : ρ ^ 2 = lam ^ ((1 / 2 : ℝ) ^ d) := by
-      dsimp only [ρ]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hlam0, pow_succ]
-      congr 1
-      ring
-    have hlamρ : lam ≤ ρ :=
-      Real.self_le_rpow_of_le_one hlam0 hlam1 (pow_le_one₀ (by norm_num) (by norm_num))
-    rw [← hρ2] at hsq hprod
-    exact viola_combine_complex hlam0 (by positivity) hlamρ hsq hprod
+  | d + 1, ℱ, hnorm, hshift, hderiv, Y, S, lam, hY, hS, F, hF => by
+    obtain ⟨F₀, hF₀⟩ := exists_mem_zero_of_deriv ℱ hderiv F hF
+    have hlam0 : 0 ≤ lam := by
+      have h0 : 0 ≤ 16 * lam := (norm_nonneg _).trans (hY F₀ hF₀)
+      linarith
+    by_cases hlam1 : lam ≤ 1
+    · let Y' : PMF (ι → ZMod p) := modBindAdd (modSumDist fun j => S j.succ) Y
+      have hY' : ∀ G ∈ ℱ (Fin.last d).castSucc, FoolsPhase Y' (16 * lam ^ ((1 / 2 : ℝ) ^ d)) G :=
+        viola_iter_foolsPhase d (fun t => ℱ t.castSucc)
+          (fun t => hnorm t.castSucc) (fun t => hshift t.castSucc)
+          (fun t => hderiv t.castSucc) Y (fun j => S j.succ) hY (fun j => hS j.succ)
+      rw [modSumDist_succ, ← modBindAdd_assoc]
+      have hD' : ∀ G ∈ ℱ (Fin.last d).castSucc,
+          FoolsPhase (modBindAdd (S 0) Y') (16 * lam ^ ((1 / 2 : ℝ) ^ d)) G :=
+        fun G hG => modBindAdd_foolsPhase_of_shift fun z =>
+          hY' _ (hshift (Fin.last d).castSucc G hG z)
+      have hderiv_pair (z₁ z₂ : ι → ZMod p) :
+          (fun y => F (z₁ + y) * star (F (z₂ + y))) ∈ ℱ (Fin.last d).castSucc := by
+        have h2 := hshift (Fin.last d).castSucc _ (hderiv (Fin.last d) F hF (z₁ - z₂)) z₂
+        convert h2 using 1
+        funext y
+        rw [show z₂ + y + (z₁ - z₂) = z₁ + y by abel]
+      have hsq := viola_sq_autocorrelation_complex (hS 0) (hnorm (Fin.last (d + 1)) F hF)
+        (fun z₁ z₂ => hY' _ (hderiv_pair z₁ z₂))
+      have hprod := viola_random_shift_complex (D := modBindAdd (S 0) Y') (F := F)
+        (fun u => hD' _ (hderiv (Fin.last d) F hF u))
+      let ρ : ℝ := lam ^ ((1 / 2 : ℝ) ^ (d + 1))
+      have hρ2 : ρ ^ 2 = lam ^ ((1 / 2 : ℝ) ^ d) := by
+        dsimp only [ρ]
+        rw [← Real.rpow_natCast, ← Real.rpow_mul hlam0, pow_succ]
+        congr 1
+        ring
+      have hlamρ : lam ≤ ρ :=
+        Real.self_le_rpow_of_le_one hlam0 hlam1 (pow_le_one₀ (by norm_num) (by norm_num))
+      rw [← hρ2] at hsq hprod
+      exact viola_combine_complex hlam0 (by positivity) hlamρ hsq hprod
+    · push Not at hlam1
+      have h1 := norm_sum_toReal_mul_le (modBindAdd (modSumDist S) Y) F
+        fun x => (hnorm (Fin.last (d + 1)) F hF x).le
+      have h2 : ‖(Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x : ι → ZMod p, F x‖ ≤ 1 := by
+        rw [← sum_uniformOfFintype_mul_complex]
+        exact norm_sum_toReal_mul_le _ F fun x => (hnorm (Fin.last (d + 1)) F hF x).le
+      have hrpow : (1 : ℝ) ≤ lam ^ ((1 / 2 : ℝ) ^ (d + 1)) :=
+        Real.one_le_rpow hlam1.le (by positivity)
+      rw [FoolsPhase]
+      linarith [norm_sub_le
+        (∑ x : ι → ZMod p, ((modBindAdd (modSumDist S) Y x).toReal : ℂ) * F x)
+        ((Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x : ι → ZMod p, F x)]
 
 end Cslib.Probability
