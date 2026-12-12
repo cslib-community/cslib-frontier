@@ -996,7 +996,9 @@ private lemma computable_validWitness {lenFn : List Bool → ℕ}
           (Primrec.nat_mul.to_comp.comp (Computable.const 3) hN) hq4)
         hstateNorm)
       (Primrec.nat_mul.to_comp.comp (Computable.const 4) (computable_rawScore hlen hsamp hdec))
-  exact (h1.and (h2.and (h3.and h4))).of_eq fun ⟨w, W⟩ => by
+  exact (ForMathlib.ComputablePred.and h1
+      (ForMathlib.ComputablePred.and h2
+        (ForMathlib.ComputablePred.and h3 h4))).of_eq fun ⟨w, W⟩ => by
     simp only [ValidWitness, Function.uncurry]
 
 /-! ### Soundness and completeness of the integer witness -/
@@ -1519,7 +1521,8 @@ theorem MIPStar_subset_isRE {α : Type} (enc : α ↪ List Bool) :
   let P : List Bool → Prop :=
     fun w => ∃ W : StrategyWitness, ValidWitness lenFn sampleBit decBit w W
   have hP : REPred P :=
-    (computable_validWitness hlen_comp hsamp_comp hdec_comp).rePred_exists
+    ForMathlib.ComputablePred.rePred_exists
+      (computable_validWitness hlen_comp hsamp_comp hdec_comp)
   exact isRE_of_rePred_enc P hP fun a => ⟨fun ha =>
       completeness_exists_validWitness V enc hlen_eq hsamp_eq hdec_eq ((hgame a).1 ha),
     fun ⟨W, hW⟩ => by
