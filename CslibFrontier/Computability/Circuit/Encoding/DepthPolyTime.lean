@@ -25,6 +25,14 @@ Computes the depth of any multi-output circuit `c : Σ n, Circuit σ n m` in una
 from `Circuit.encCircuit encOp m c` in polynomial time for *any* circuit signature `σ` and
 operation encoding `encOp : σ.Op ↪ List Bool`, with no finiteness or fan-in restriction on `σ`.
 
+Unlike `Cslib.Circuits.Boolean.wireDepthsCode`
+(`CslibFrontier/Computability/Circuit/Boolean/DepthTime.lean`), which specializes
+`evalCode (depthInterpretation 1)` to fixed-arity `Boolean.signature` gates and ignores surplus
+wires on malformed codes, `rawDepthTable` folds `max` over each gate's listed input wires without
+inspecting `g.1` or assuming `σ.Arity` is fixed or polynomial-time computable from `encOp`. On
+every well-formed circuit (`Program.IsCodeFrom`), `rawDepthTable` agrees with
+`evalCode (depthInterpretation 1)` and `rawDepthCode` computes `Circuit.depth`.
+
 ## Main definitions
 
 * `Cslib.Circuits.Circuit.rawDepthTable`: signature-parametric wire-depth table on raw gate lists.

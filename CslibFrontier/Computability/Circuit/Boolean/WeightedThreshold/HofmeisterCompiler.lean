@@ -36,10 +36,9 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
+import CslibFrontier.Computability.Circuit.Boolean.TC0Wires
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
-import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
@@ -5833,461 +5832,7 @@ section TC0SATBridge
 
 open Cslib.Logic.PL
 
-/-! ### Section A: Wire-bounded `TC⁰` simulation via `multCircuit` and `iteratedAddCircuit` -/
-
-private def majCount (total count : ℕ) : Bool :=
-  decide ((total + 1) / 2 ≤ count)
-
-private theorem majority_eq_majCount (k : ℕ) (x : BitString k) :
-    majority k x = majCount k (BitString.weight x) := by
-  simp only [majority, threshold_apply, majCount]
-
-private noncomputable def smallMajOp {N : ℕ} (mult : Fin N → ℕ) : IntThreshold.Op :=
-  let h := SmallWeights.exists_small_threshold mult (((∑ i, mult i) + 1) / 2)
-  ⟨N, h.choose, h.choose_spec.choose⟩
-
-private theorem smallMajOp_spec {N : ℕ} (mult : Fin N → ℕ) :
-    (∀ i, |(smallMajOp mult).weight i| ≤ SmallWeights.weightBound N) ∧
-    |(smallMajOp mult).bias| ≤ SmallWeights.weightBound N ∧
-    ∀ x, ((∑ i, mult i) + 1) / 2 ≤ Unbounded.multWeight mult x ↔
-      (smallMajOp mult).bias < ∑ i, (smallMajOp mult).weight i * ((x i).toNat : ℤ) :=
-  (SmallWeights.exists_small_threshold mult (((∑ i, mult i) + 1) / 2)).choose_spec.choose_spec
-
-private theorem smallMajOp_sum_add_target_lt {N : ℕ} (mult : Fin N → ℕ) :
-    (∑ i, ((smallMajOp mult).weight i).natAbs) +
-      ((smallMajOp mult).bias +
-        ((∑ i, if (smallMajOp mult).weight i < 0 then
-          ((smallMajOp mult).weight i).natAbs else 0 : ℕ) : ℤ) + 1).toNat <
-      2 ^ ((N + 2) ^ 2) := by
-  obtain ⟨hw, hb, -⟩ := smallMajOp_spec mult
-  set op := smallMajOp mult
-  set B := SmallWeights.weightBound N
-  have habs (i : Fin op.arity) : (op.weight i).natAbs ≤ B := by
-    have h1 := hw i
-    rw [Int.abs_eq_natAbs] at h1
-    exact_mod_cast h1
-  have hsum : ∑ i, (op.weight i).natAbs ≤ N * B := by
-    have hle := Finset.sum_le_card_nsmul (univ : Finset (Fin op.arity))
-      (fun i => (op.weight i).natAbs) B fun i _ => habs i
-    rw [Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hle
-    exact hle
-  have hneg :
-      (∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0) ≤ N * B :=
-    (Finset.sum_le_sum fun i _ => by split_ifs <;> simp).trans hsum
-  have hb' : op.bias ≤ (B : ℤ) := (le_abs_self _).trans hb
-  have htot :
-      (∑ i, (op.weight i).natAbs) +
-        (op.bias + ((∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0 : ℕ) : ℤ) + 1).toNat
-        ≤ (2 * N + 2) * (B + 1) := by
-    have hnegZ :
-        ((∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0 : ℕ) : ℤ) ≤ (N * B : ℕ) := by
-      exact_mod_cast hneg
-    have htarget :
-        (op.bias + ((∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0 : ℕ) : ℤ) + 1).toNat
-          ≤ B + N * B + 1 := by omega
-    nlinarith
-  have hfac : B + 1 ≤ 2 ^ ((N + 1) * (N + 1) + 1) := by
-    have hle1 : (N + 1).factorial ≤ (N + 1) ^ (N + 1) := Nat.factorial_le_pow _
-    have hle2 : (N + 1) ^ (N + 1) ≤ 2 ^ ((N + 1) * (N + 1)) := by
-      rw [pow_mul]
-      exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le _
-    have hpos : 1 ≤ 2 ^ ((N + 1) * (N + 1)) := Nat.one_le_two_pow
-    rw [pow_succ]
-    change (N + 1).factorial + 1 ≤ _
-    omega
-  have hlin : 2 * N + 2 < 2 ^ (N + 2) := by
-    have hlt : N + 1 < 2 ^ (N + 1) := Nat.lt_two_pow_self
-    rw [pow_succ]
-    omega
-  have hprod : (2 * N + 2) * (B + 1) < 2 ^ (N + 2) * 2 ^ ((N + 1) * (N + 1) + 1) :=
-    Nat.mul_lt_mul_of_lt_of_le' hlin hfac (Nat.succ_pos B)
-  refine lt_of_le_of_lt htot (lt_of_lt_of_le hprod ?_)
-  rw [← pow_add]
-  exact Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-
-private def thrConstGate (n : ℕ) : Bool → Circuit Threshold.signature n 1
-  | true => Circuit.oneGate (σ := Threshold.signature) (.threshold 0 0) Fin.elim0
-  | false => Circuit.oneGate (σ := Threshold.signature) (.threshold 0 1) Fin.elim0
-
-private theorem eval_thrConstGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1) :
-    (thrConstGate n b).eval Threshold.interpretation x o = b := by
-  cases b
-  · change Cslib.threshold 0 1 (x ∘ Fin.elim0) = false
-    exact threshold_eq_false_of_lt (by decide) _
-  · change Cslib.threshold 0 0 (x ∘ Fin.elim0) = true
-    exact threshold_zero_right _
-
-private def thrLitLayer (n : ℕ) : Circuit Threshold.signature n (2 + n + n) :=
-  (((thrConstGate n false).append (thrConstGate n true)).append
-    (Circuit.id Threshold.signature n)).append
-    (Circuit.pi fun i : Fin n => Circuit.oneGate (σ := Threshold.signature) .not fun _ => i)
-
-private theorem eval_thrLitLayer (n : ℕ) (x : BitString n) (idx : Fin (2 + n + n)) :
-    (thrLitLayer n).eval Threshold.interpretation x idx =
-      if h0 : idx.val = 0 then false
-      else if h1 : idx.val = 1 then true
-      else if h2 : idx.val < 2 + n then x ⟨idx.val - 2, by omega⟩
-      else !x ⟨idx.val - (2 + n), by omega⟩ := by
-  unfold thrLitLayer
-  simp only [Circuit.eval_append, Circuit.id, Circuit.eval_wiring, Circuit.eval_pi,
-    Circuit.eval_oneGate, Threshold.interpretation_not]
-  rcases idx with ⟨v, hv⟩
-  change Fin.append _ _ ⟨v, hv⟩ = _
-  by_cases h0 : v = 0
-  · subst h0
-    have hidx : (⟨0, hv⟩ : Fin (2 + n + n)) = Fin.castAdd n (Fin.castAdd n (Fin.castAdd 1 0)) := rfl
-    conv_lhs => rw [hidx, Fin.append_left, Fin.append_left, Fin.append_left]
-    simp only [↓reduceDIte]
-    exact eval_thrConstGate n false x 0
-  · by_cases h1 : v = 1
-    · subst h1
-      have hidx : (⟨1, hv⟩ : Fin (2 + n + n)) =
-          Fin.castAdd n (Fin.castAdd n (Fin.natAdd 1 (0 : Fin 1))) := by
-        ext; simp [Fin.natAdd]
-      conv_lhs => rw [hidx, Fin.append_left, Fin.append_left, Fin.append_right]
-      simp only [h0, ↓reduceDIte]
-      exact eval_thrConstGate n true x 0
-    · by_cases h2 : v < 2 + n
-      · have hidx :
-            (⟨v, hv⟩ : Fin (2 + n + n)) = Fin.castAdd n (Fin.natAdd 2 ⟨v - 2, by omega⟩) := by
-          ext; simp [Fin.natAdd]; omega
-        conv_lhs => rw [hidx, Fin.append_left, Fin.append_right]
-        simp only [h0, h1, h2, ↓reduceDIte, Function.comp_id]
-      · have hidx : (⟨v, hv⟩ : Fin (2 + n + n)) = Fin.natAdd (2 + n) ⟨v - (2 + n), by omega⟩ := by
-          ext; simp [Fin.natAdd]; omega
-        conv_lhs => rw [hidx, Fin.append_right]
-        simp only [h0, h1, h2, ↓reduceDIte]
-
-private def intThresholdIterAdd (op : IntThreshold.Op) (W : ℕ) :
-    Circuit Threshold.signature op.arity 1 :=
-  let negMass : ℕ := ∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0
-  let target : ℤ := op.bias + (negMass : ℤ) + 1
-  if target ≤ 0 then
-    thrConstGate op.arity true
-  else
-    let offset := 2 ^ W - target.toNat
-    let maskWire : Fin ((op.arity + 1) * W) → Fin (2 + op.arity + op.arity) := fun p =>
-      let a := p.val / W
-      let b := p.val % W
-      if ha : a < op.arity then
-        if (op.weight ⟨a, ha⟩).natAbs.testBit b then
-          if 0 ≤ op.weight ⟨a, ha⟩ then ⟨2 + a, by omega⟩ else ⟨2 + op.arity + a, by omega⟩
-        else ⟨0, by omega⟩
-      else
-        if offset.testBit b then ⟨1, by omega⟩ else ⟨0, by omega⟩
-    let maskCirc : Circuit Threshold.signature op.arity ((op.arity + 1) * W) :=
-      (Circuit.wiring Threshold.signature maskWire).comp (thrLitLayer op.arity)
-    ((Circuit.wiring Threshold.signature fun _ : Fin 1 => Fin.last W).comp
-      (Threshold.iteratedAddCircuit (op.arity + 1) W (W + 1))).comp maskCirc
-
-private theorem val_equivFin_testBit (W v : ℕ) (hv : v < 2 ^ W) :
-    (BitString.equivFin W (fun b : Fin W => v.testBit b.val) : ℕ) = v := by
-  have hbits : (fun b : Fin W => v.testBit b.val) = BitString.ofList W (BitString.lowBits W v) := by
-    funext b
-    simp [BitString.ofList, BitString.lowBits, List.getD_eq_getElem?_getD, b.isLt]
-  rw [hbits, ← BitString.lsbValue_ofFn, BitString.ofFn_ofList (by simp [BitString.lowBits]),
-    BitString.lsbValue_lowBits hv]
-
-private theorem eval_intThresholdIterAdd (op : IntThreshold.Op) (W : ℕ)
-    (hltW : (∑ i, (op.weight i).natAbs) +
-      (op.bias + ((∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0 : ℕ) : ℤ) + 1).toNat <
-        2 ^ W)
-    (x : BitString op.arity) :
-    (intThresholdIterAdd op W).eval Threshold.interpretation x 0 =
-      IntThreshold.interpretation op x := by
-  set negMass : ℕ := ∑ i, if op.weight i < 0 then (op.weight i).natAbs else 0
-  set target : ℤ := op.bias + (negMass : ℤ) + 1
-  set S : ℕ :=
-    ∑ i : Fin op.arity, (op.weight i).natAbs * (if 0 ≤ op.weight i then x i else !x i).toNat
-  have hsum_eq : ∑ i : Fin op.arity, op.weight i * ((x i).toNat : ℤ) = (S : ℤ) - (negMass : ℤ) := by
-    simp only [S, negMass, Nat.cast_sum, Nat.cast_mul, Nat.cast_ite, Nat.cast_zero,
-      ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    by_cases hw : 0 ≤ op.weight i
-    · simp only [hw, ↓reduceIte, not_lt.mpr hw, Int.natCast_natAbs, abs_of_nonneg hw, sub_zero]
-    · simp only [hw, ↓reduceIte, not_le.mp hw, Int.natCast_natAbs, abs_of_neg (not_le.mp hw)]
-      cases x i <;> simp
-  have hinterp : IntThreshold.interpretation op x = decide (target ≤ (S : ℤ)) := by
-    rw [IntThreshold.interpretation, hsum_eq, decide_eq_decide]
-    dsimp only [target]
-    omega
-  rw [hinterp]
-  unfold intThresholdIterAdd
-  dsimp only
-  split_ifs with ht
-  · rw [eval_thrConstGate]
-    exact (decide_eq_true (by omega)).symm
-  · have hS_le : S ≤ ∑ i, (op.weight i).natAbs := Finset.sum_le_sum fun i _ => by
-      cases (if 0 ≤ op.weight i then x i else !x i) <;> simp
-    have ht_lt : target.toNat < 2 ^ W := by omega
-    have hW_pos : 0 < W := by
-      by_contra h0
-      rw [show W = 0 by omega, pow_zero] at ht_lt
-      omega
-    set offset := 2 ^ W - target.toNat
-    simp only [Circuit.eval_comp, Circuit.eval_wiring, Function.comp_apply,
-      Threshold.eval_iteratedAddCircuit, Fin.val_last]
-    have hdivmod (a : ℕ) (b : Fin W) : (b.val + W * a) / W = a ∧ (b.val + W * a) % W = b.val :=
-      ⟨by
-        rw [Nat.mul_comm, Nat.add_mul_div_right _ _ hW_pos, Nat.div_eq_of_lt b.isLt, Nat.zero_add],
-       by rw [Nat.mul_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt b.isLt]⟩
-    let inp : BitString ((op.arity + 1) * W) := fun p =>
-      (thrLitLayer op.arity).eval Threshold.interpretation x
-        (if ha : p.val / W < op.arity then
-          if (op.weight ⟨p.val / W, ha⟩).natAbs.testBit (p.val % W) then
-            if 0 ≤ op.weight ⟨p.val / W, ha⟩ then ⟨2 + p.val / W, by omega⟩
-            else ⟨2 + op.arity + p.val / W, by omega⟩
-          else ⟨0, by omega⟩
-        else if offset.testBit (p.val % W) then ⟨1, by omega⟩ else ⟨0, by omega⟩)
-    have hval : Threshold.iteratedAddVal (op.arity + 1) W inp = S + offset := by
-      rw [Threshold.iteratedAddVal, Fin.sum_univ_castSucc]
-      congr 1
-      · refine Finset.sum_congr rfl fun a _ => ?_
-        have habs_lt : (op.weight a).natAbs < 2 ^ W :=
-          lt_of_le_of_lt (Finset.single_le_sum (f := fun i => (op.weight i).natAbs)
-            (fun _ _ => Nat.zero_le _) (mem_univ a)) (by omega)
-        have hblk : BitString.block inp a.castSucc = fun b : Fin W =>
-            ((op.weight a).natAbs * (if 0 ≤ op.weight a then x a else !x a).toNat).testBit
-              b.val := by
-          funext b
-          simp only [inp, BitString.block_apply, finProdFinEquiv_apply_val, Fin.val_castSucc,
-            (hdivmod a.val b).1, (hdivmod a.val b).2, a.isLt, ↓reduceDIte]
-          by_cases htb : (op.weight a).natAbs.testBit b.val = true
-          · simp only [htb, ↓reduceIte]
-            by_cases hw : 0 ≤ op.weight a <;>
-            · simp only [hw, ↓reduceIte, eval_thrLitLayer]
-              split_ifs <;> try omega
-              cases hx : x a <;> simp [htb, hx, show 2 + a.val - 2 = a.val by omega,
-                show 2 + op.arity + a.val - (2 + op.arity) = a.val by omega]
-          · simp only [htb, Bool.false_eq_true, ↓reduceIte, eval_thrLitLayer]
-            cases (if 0 ≤ op.weight a then x a else !x a) <;> simp [htb]
-        rw [hblk, val_equivFin_testBit]
-        cases (if 0 ≤ op.weight a then x a else !x a) <;> simp [habs_lt]
-      · have hblk : BitString.block inp (Fin.last op.arity) =
-            fun b : Fin W => offset.testBit b.val := by
-          funext b
-          simp only [inp, BitString.block_apply, finProdFinEquiv_apply_val, Fin.val_last,
-            (hdivmod op.arity b).1, (hdivmod op.arity b).2, lt_irrefl, ↓reduceDIte]
-          cases htb : offset.testBit b.val <;> simp [eval_thrLitLayer]
-        rw [hblk, val_equivFin_testBit W offset (by omega)]
-    change (Threshold.iteratedAddVal (op.arity + 1) W inp).testBit W = _
-    rw [hval, Nat.testBit, Nat.shiftRight_eq_div_pow]
-    have hsum_lt : S + offset < 2 * 2 ^ W := by omega
-    have hdiv : (S + offset) / 2 ^ W = if 2 ^ W ≤ S + offset then 1 else 0 := by
-      split_ifs with hle
-      · have := (Nat.le_div_iff_mul_le (Nat.two_pow_pos W)).2 (by omega : 1 * 2 ^ W ≤ S + offset)
-        have := Nat.div_lt_of_lt_mul (by omega : S + offset < 2 ^ W * 2)
-        omega
-      · exact Nat.div_eq_of_lt (by omega)
-    rw [hdiv]
-    split_ifs <;> simp <;> omega
-
-private theorem bounds_intThresholdIterAdd (op : IntThreshold.Op) (W : ℕ) {K : ℕ}
-    (hk : op.arity ≤ K) (hW : W ≤ (K + 2) ^ 2) :
-    (intThresholdIterAdd op W).depth ≤ 15 ∧
-    (intThresholdIterAdd op W).size ≤
-      200 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 2 + 20 * ((K + 2) ^ 2 + 2) ^ 3 + 100 ∧
-    (intThresholdIterAdd op W).totalFanIn ≤
-      200 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 4 + 20 * ((K + 2) ^ 2 + 2) ^ 3 + 100 := by
-  unfold intThresholdIterAdd
-  dsimp only
-  split_ifs with ht
-  · refine ⟨?_, ?_, ?_⟩
-    · simp only [thrConstGate, Circuit.depth_oneGate]; omega
-    · simp only [thrConstGate, Circuit.size_oneGate]; omega
-    · rw [thrConstGate, Circuit.totalFanIn, Circuit.cost_program_oneGate]; exact Nat.zero_le _
-  · have hlit_d : (thrLitLayer op.arity).depth ≤ 1 := by
-      circuit_bound [thrLitLayer, thrConstGate]
-    have hlit_s : (thrLitLayer op.arity).size = 2 + op.arity := by
-      unfold thrLitLayer thrConstGate
-      simp only [Circuit.size_append, Circuit.size_oneGate, Circuit.id, Circuit.size_wiring,
-        Circuit.size_pi, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one,
-        add_zero]
-    have hlit_w : (thrLitLayer op.arity).totalFanIn = op.arity := by
-      unfold thrLitLayer thrConstGate
-      rw [Circuit.totalFanIn, Circuit.cost_program_append, Circuit.cost_program_append,
-        Circuit.cost_program_append, Circuit.cost_program_oneGate, Circuit.cost_program_oneGate,
-        Circuit.id, Circuit.cost_program_wiring, Circuit.cost_program_pi]
-      simp only [Circuit.cost_program_oneGate, Threshold.signature, Threshold.Op.arity, zero_add,
-        add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-    have hadd_d : (Threshold.iteratedAddCircuit (op.arity + 1) W (W + 1)).depth ≤ 14 :=
-      Threshold.depth_iteratedAddCircuit_le (op.arity + 1) W (W + 1)
-    have hadd_s := Threshold.size_iteratedAddCircuit_le (op.arity + 1) W (W + 1)
-    have hadd_w := Threshold.totalFanIn_iteratedAddCircuit_le (op.arity + 1) W (W + 1)
-    have hW1 : W + 2 * (op.arity + 1) + 2 ≤ (K + 2) ^ 2 + 2 * K + 4 := by omega
-    have hA1 : op.arity + 1 + 1 ≤ K + 2 := by omega
-    have hcube : 20 * (W + 2) ^ 3 ≤ 20 * ((K + 2) ^ 2 + 2) ^ 3 := by gcongr
-    refine ⟨by circuit_bound, ?_, ?_⟩
-    · simp only [Circuit.size_comp, Circuit.size_wiring, hlit_s]
-      have h1 : 30 * (W + 2 * (op.arity + 1) + 2) * (op.arity + 1 + 1) ^ 2 ≤
-          30 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 2 := by gcongr
-      have h3 : 30 * (W + 1) * (op.arity + 1 + 1) ≤
-          30 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 2 := by
-        have hK2 : K + 2 ≤ (K + 2) ^ 2 := Nat.le_self_pow two_ne_zero _
-        nlinarith
-      nlinarith
-    · rw [Circuit.totalFanIn, Circuit.cost_program_comp, Circuit.cost_program_comp,
-        Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_wiring]
-      change (thrLitLayer op.arity).totalFanIn + 0 +
-          ((Threshold.iteratedAddCircuit (op.arity + 1) W (W + 1)).totalFanIn + 0) ≤ _
-      rw [hlit_w]
-      have h1 : 60 * (W + 2 * (op.arity + 1) + 2) * (op.arity + 1 + 1) ^ 4 ≤
-          60 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 4 := by gcongr
-      have hK24 : (K + 2) ^ 2 ≤ (K + 2) ^ 4 := Nat.pow_le_pow_right (by omega) (by omega)
-      have hK14 : K + 2 ≤ (K + 2) ^ 4 := Nat.le_self_pow (by omega) _
-      have h3 : 100 * (W + 1) * (op.arity + 1 + 1) ^ 2 ≤
-          100 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 4 := by
-        have : (op.arity + 1 + 1) ^ 2 ≤ (K + 2) ^ 4 := (Nat.pow_le_pow_left hA1 2).trans hK24
-        exact Nat.mul_le_mul (Nat.mul_le_mul_left 100 (by omega)) this
-      have h4 : 20 * (W + 2) * (op.arity + 1 + 1) ≤
-          20 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 4 :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 20 (by omega)) (hA1.trans hK14)
-      nlinarith
-
-private noncomputable def multToThr : (op : Unbounded.MultOp) →
-    Circuit Threshold.signature op.arity 1
-  | .ac .not => Circuit.oneGate (σ := Threshold.signature) .not id
-  | .ac (.and m) => Circuit.oneGate (σ := Threshold.signature) (.threshold m m) id
-  | .ac (.or m) => Circuit.oneGate (σ := Threshold.signature) (.threshold m 1) id
-  | .gate N mult => intThresholdIterAdd (smallMajOp mult) ((N + 2) ^ 2)
-
-private theorem computes_multToThr (op : Unbounded.MultOp) :
-    (multToThr op).Computes Threshold.interpretation
-      (single (Unbounded.multInterpretation majCount op)) := by
-  intro x
-  funext o
-  rw [Subsingleton.elim o 0]
-  cases op with
-  | ac op =>
-    cases op with
-    | not => rfl
-    | and m => exact Cslib.threshold_self x
-    | or m => exact Cslib.threshold_one_right x
-  | gate N mult =>
-    refine (eval_intThresholdIterAdd (smallMajOp mult) ((N + 2) ^ 2)
-      (smallMajOp_sum_add_target_lt mult) x).trans ?_
-    change IntThreshold.interpretation (smallMajOp mult) x =
-      majCount (∑ i, mult i) (Unbounded.multWeight mult x)
-    unfold IntThreshold.interpretation majCount
-    exact decide_eq_decide.mpr ((smallMajOp_spec mult).2.2 x).symm
-
-private def wireSimBound (K : ℕ) : ℕ :=
-  200 * ((K + 2) ^ 2 + 2 * K + 4) * (K + 2) ^ 4 + 20 * ((K + 2) ^ 2 + 2) ^ 3 + 100
-
-private theorem computableInPolyTime_wireSimBound :
-    ComputableInPolyTime wireSimBound encUnary encUnary := by
-  unfold wireSimBound
-  fun_prop
-
-private theorem totalFanIn_majorityCircuit_le (op : Threshold.Op) :
-    (Threshold.majorityCircuit op).totalFanIn ≤ 2 * op.arity + 2 := by
-  cases op with
-  | not =>
-    rw [Threshold.majorityCircuit, Circuit.totalFanIn, Circuit.cost_program_oneGate]
-    decide
-  | threshold m j =>
-    unfold Threshold.majorityCircuit thresholdCircuitOfMajority padCircuit Unbounded.constCircuit
-    rw [Circuit.totalFanIn, Circuit.cost_program_comp, Circuit.cost_program_oneGate,
-      Circuit.cost_program_append, Circuit.id, Circuit.cost_program_wiring,
-      Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_append]
-    change 0 + ((Program.mapOp Unbounded.toExt
-        (Circuit.oneGate (σ := Unbounded.signature) (.and 0) Fin.elim0).program).cost
-          Unbounded.extSignature.Arity +
-      (Program.mapOp Unbounded.toExt
-        (Circuit.oneGate (σ := Unbounded.signature) (.or 0) Fin.elim0).program).cost
-          Unbounded.extSignature.Arity + 0) + (m + (m + 2)) ≤ 2 * m + 2
-    rw [Program.cost_mapOp, Program.cost_mapOp, Circuit.cost_program_oneGate,
-      Circuit.cost_program_oneGate]
-    change 0 + (0 + 0 + 0) + (m + (m + 2)) ≤ 2 * m + 2
-    omega
-
-private theorem exists_extWires_of_ext {n : ℕ} (C : Circuit Unbounded.extSignature n 1) :
-    ∃ D : Circuit Unbounded.extSignature n 1,
-      D.eval (Unbounded.extInterpretation majority) =
-        C.eval (Unbounded.extInterpretation majority) ∧
-      D.depth ≤ 30 * C.depth ∧
-      D.size ≤ 4 * (C.size * wireSimBound (n + C.size)) ∧
-      D.totalFanIn ≤ 4 * (C.size * wireSimBound (n + C.size)) := by
-  have hS_mono : Monotone wireSimBound := fun a b h => by
-    dsimp only [wireSimBound]
-    gcongr
-  have hop_bnd (op : Unbounded.MultOp) {K : ℕ} (hK : Unbounded.multSignature.Arity op ≤ K) :
-      (multToThr op).depth ≤ 15 ∧ (multToThr op).size ≤ wireSimBound K ∧
-        (multToThr op).totalFanIn ≤ wireSimBound K := by
-    cases op with
-    | ac op =>
-      cases op with
-      | not =>
-        refine ⟨by simp [multToThr], by dsimp only [wireSimBound]; simp [multToThr], ?_⟩
-        rw [multToThr, Circuit.totalFanIn, Circuit.cost_program_oneGate]
-        dsimp only [wireSimBound]
-        change 1 ≤ _
-        omega
-      | and m | or m =>
-        change m ≤ K at hK
-        refine ⟨by simp [multToThr], by dsimp only [wireSimBound]; simp [multToThr], ?_⟩
-        rw [multToThr, Circuit.totalFanIn, Circuit.cost_program_oneGate]
-        change m ≤ wireSimBound K
-        dsimp only [wireSimBound]
-        have h4 : 1 ≤ (K + 2) ^ 4 := Nat.one_le_pow _ _ (by omega)
-        nlinarith
-    | gate N mult =>
-      have hb := bounds_intThresholdIterAdd (smallMajOp mult) ((N + 2) ^ 2) hK
-        (Nat.pow_le_pow_left (Nat.add_le_add_right hK 2) 2)
-      refine ⟨hb.1, hb.2.1.trans ?_, hb.2.2⟩
-      dsimp only [wireSimBound]
-      have : (K + 2) ^ 2 ≤ (K + 2) ^ 4 := Nat.pow_le_pow_right (by omega) (by omega)
-      nlinarith
-  set T : Circuit Threshold.signature n 1 := (Unbounded.multCircuit C).simulate multToThr
-  have hT_eval : T.eval Threshold.interpretation =
-      C.eval (Unbounded.extInterpretation majority) :=
-    (Circuit.eval_simulate (Unbounded.multCircuit C) multToThr computes_multToThr).trans
-      (Unbounded.eval_multCircuit (G := majCount) majority_eq_majCount C)
-  have hT_depth : T.depth ≤ 15 * C.depth :=
-    (Circuit.depth_simulate_le _ _).trans
-      (((Unbounded.multCircuit C).depthWith_le_mul_depth fun _ => (hop_bnd _ le_rfl).1).trans
-        (Nat.mul_le_mul_left 15 (Unbounded.depth_multCircuit_le C)))
-  have hT_cost (f : ∀ {k}, Circuit Threshold.signature k 1 → ℕ)
-      (hf : ∀ op, f (multToThr op) ≤ wireSimBound (Unbounded.multSignature.Arity op)) :
-      (Unbounded.multCircuit C).program.cost (fun op => f (multToThr op)) ≤
-        C.size * wireSimBound (n + C.size) := by
-    rw [Program.cost_eq_sum]
-    have hle : ∑ k : Fin (Unbounded.multCircuit C).size,
-        f (multToThr ((Unbounded.multCircuit C).program.lines k).op) ≤
-        ∑ _k : Fin (Unbounded.multCircuit C).size, wireSimBound (n + C.size) :=
-      Finset.sum_le_sum fun k _ =>
-        (hf _).trans (hS_mono (Unbounded.arity_lines_multCircuit_le C k))
-    refine hle.trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-      Unbounded.size_multCircuit]
-  have hT_size : T.size ≤ C.size * wireSimBound (n + C.size) :=
-    Circuit.size_simulate _ _ ▸ hT_cost (·.size) fun op => (hop_bnd op le_rfl).2.1
-  have hT_wires : T.totalFanIn ≤ C.size * wireSimBound (n + C.size) :=
-    Circuit.totalFanIn_simulate _ _ ▸ hT_cost (·.totalFanIn) fun op => (hop_bnd op le_rfl).2.2
-  set D : Circuit Unbounded.extSignature n 1 := T.simulate Threshold.majorityCircuit
-  refine ⟨D, (T.eval_simulate _ Threshold.computes_majorityCircuit).trans hT_eval, ?_, ?_, ?_⟩
-  · have hD_dep : D.depth ≤ 2 * T.depth :=
-      (T.depth_simulate_le _).trans
-        (T.depthWith_le_mul_depth fun _ => Threshold.depth_majorityCircuit_le _)
-    omega
-  · have hD_sz : D.size ≤ 3 * T.size := by
-      rw [Circuit.size_simulate, Program.cost_eq_sum]
-      simpa [smul_eq_mul, mul_comm] using
-        Finset.sum_le_card_nsmul (univ : Finset (Fin T.size))
-          (fun k => (Threshold.majorityCircuit (T.program.lines k).op).size) 3
-          fun k _ => Threshold.size_majorityCircuit_le _
-    omega
-  · have hD_w : D.totalFanIn ≤ 2 * T.totalFanIn + 2 * T.size := by
-      rw [Circuit.totalFanIn_simulate, Program.cost_eq_sum, Circuit.totalFanIn, Program.cost_eq_sum]
-      calc ∑ k : Fin T.size, (Threshold.majorityCircuit (T.program.lines k).op).totalFanIn
-          ≤ ∑ k : Fin T.size, (2 * (T.program.lines k).op.arity + 2) :=
-            Finset.sum_le_sum fun k _ => totalFanIn_majorityCircuit_le _
-        _ = 2 * (∑ k : Fin T.size, (T.program.lines k).op.arity) + 2 * T.size := by
-            rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-              Fintype.card_fin, smul_eq_mul, mul_comm T.size 2]
-    omega
-
-/-! ### Section B: Basis-parametric Williams Lemma 3.1 gate-consistency + UNSAT verifier -/
+/-! ### Section A: Basis-parametric Williams Lemma 3.1 gate-consistency + UNSAT verifier -/
 
 private def extWire3 (i : Fin 3) : Circuit Unbounded.extSignature 3 1 :=
   Circuit.wiring Unbounded.extSignature fun _ => i
@@ -6606,23 +6151,6 @@ private theorem code_verifyUnsatDeMorganExt {q : ℕ} (Q : Circuit Boolean.signa
   rw [Circuit.code_comp, Circuit.code_comp, Circuit.code_append, Circuit.code_append,
     Circuit.code_comp, Circuit.code_pi, hid, hor2, hors, hout, hmisBlocks, hs]
 
-private theorem extArity_formula (op : Unbounded.ExtOp) :
-    Unbounded.extSignature.Arity op = if op.toNat = 0 then 1 else (op.toNat - 1) / 3 := by
-  rcases op with (_ | m | m) | m
-  · rfl
-  · simp [Unbounded.ExtOp.arity, Unbounded.Op.arity, Unbounded.ExtOp.toNat]
-  · simp [Unbounded.ExtOp.arity, Unbounded.Op.arity, Unbounded.ExtOp.toNat]; omega
-  · simp [Unbounded.ExtOp.arity, Unbounded.ExtOp.toNat]; omega
-
-private theorem cpt_extArity :
-    ComputableInPolyTime Unbounded.extSignature.Arity Unbounded.encExtOp encNat := by
-  have hto : ComputableInPolyTime Unbounded.ExtOp.toNat Unbounded.encExtOp encUnary :=
-    Unbounded.computableInPolyTime_extOp_toNat
-  have h1 : ComputableInPolyTime (fun op : Unbounded.ExtOp =>
-      if op.toNat = 0 then 1 else (op.toNat - 1) / 3) Unbounded.encExtOp encNat := by
-    polytime
-  exact h1.of_enc_eq fun op => congrArg encNat (extArity_formula op)
-
 private theorem cpt_mismatchGadgetCode :
     ComputableInPolyTime (fun op : Boolean.Op => (mismatchGadget op).code)
       Boolean.encOp (Circuit.encCode Unbounded.encExtOp) := by
@@ -6786,7 +6314,8 @@ private theorem computableInPolyTime_tc0VerifyCircuit (dE : ℕ) {q r : List Boo
     have _ : ComputableInPolyTime (fun p => Circuit.encCode Unbounded.encExtOp (code p))
         (encProd encBits encBits) encBits := hEcode.of_enc_eq fun _ => rfl
     polytime
-  have hchk := Cslib.Circuits.computableInPolyTime_codeCheck cpt_extArity hq_p hEcode.fst'
+  have hchk := Cslib.Circuits.computableInPolyTime_codeCheck
+    Unbounded.computableInPolyTime_extArity hq_p hEcode.fst'
   have hdepth := (Circuit.computableInPolyTime_rawDepthCode (σ := Unbounded.extSignature)
     Unbounded.encExtOp).comp (hq_p.prod hEcode)
   have hlen_eq : ComputableInPolyTime (fun p => decide ((code p).2.length = (Q p).code.1.length))
@@ -6878,35 +6407,30 @@ private theorem computableInPolyTime_tc0VerifyCircuit (dE : ℕ) {q r : List Boo
       rfl
   · simp only [hcan_eq, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
-/-! ### Section C: Wire evaluators and `NEXP ⊄ TC⁰`, `E^NP ⊄ TC⁰` from `IntThreshold`-SAT -/
+/-! ### Section B: Wire evaluators and `NEXP ⊄ TC⁰`, `E^NP ⊄ TC⁰` from `IntThreshold`-SAT -/
 
 private theorem exists_wireEvaluator_and_codeLen {d cE kE : ℕ}
     (hEval : ∀ N, ∃ U : Circuit Unbounded.extSignature N 1,
       U.Computes (Unbounded.extInterpretation majority) (single (circuitEvalLanguage.slice N)) ∧
-      U.depth ≤ d ∧ U.size ≤ cE * (N + 1) ^ kE)
+      U.depth ≤ d ∧ U.size ≤ cE * (N + 1) ^ kE ∧ U.totalFanIn ≤ cE * (N + 1) ^ kE)
     {q : ℕ} (Q : Circuit Boolean.signature q 1) :
     ∃ E : Circuit Unbounded.extSignature q Q.size,
       E.eval (Unbounded.extInterpretation majority) = Q.program.eval Boolean.interpretation ∧
-      E.depth ≤ 30 * (d + 1) ∧
+      E.depth ≤ d + 1 ∧
       (Circuit.encCode Unbounded.encExtOp E.code).length ≤
         let S_raw := cE * (q + 124 * (Q.size + 1) * (q + Q.size + 2) + 1) ^ kE + 2
-        let S_one := 4 * (S_raw * wireSimBound (q + S_raw))
-        32 * (Q.size * S_one + 1) * (q + Q.size * S_one + 1) * (Q.size * S_one + Q.size + 1) := by
+        32 * (Q.size * S_raw + 1) * (q + Q.size * S_raw + 1) * (Q.size * S_raw + Q.size + 1) := by
   set S_raw := cE * (q + 124 * (Q.size + 1) * (q + Q.size + 2) + 1) ^ kE + 2
-  set S_one := 4 * (S_raw * wireSimBound (q + S_raw))
-  have hS_mono : Monotone wireSimBound := fun a b h => by
-    dsimp only [wireSimBound]
-    gcongr
   have hgate (k : Fin Q.size) :
       ∃ Ek : Circuit Unbounded.extSignature q 1,
         (∀ x, Ek.eval (Unbounded.extInterpretation majority) x 0 =
           Q.program.eval Boolean.interpretation x k) ∧
-        Ek.depth ≤ 30 * (d + 1) ∧ Ek.size ≤ S_one ∧ Ek.totalFanIn ≤ S_one := by
+        Ek.depth ≤ d + 1 ∧ Ek.size ≤ S_raw ∧ Ek.totalFanIn ≤ S_raw := by
     let Qk : Circuit Boolean.signature q 1 := ⟨Q.program, fun _ => .gate k⟩
     have hpre : (evalPrefix Qk).length + q ≤ q + 124 * (Q.size + 1) * (q + Q.size + 2) := by
       have h1 := length_evalPrefix_le_of_le (m := q) (M := q) (R := Q.size) le_rfl Qk le_rfl
       omega
-    obtain ⟨U, hUc, hUd, hUs⟩ := hEval ((evalPrefix Qk).length + q)
+    obtain ⟨U, hUc, hUd, hUs, hUw⟩ := hEval ((evalPrefix Qk).length + q)
     let Hk := hardwirePrefix Unbounded.toExt (evalPrefix Qk) U
     have hUle : cE * ((evalPrefix Qk).length + q + 1) ^ kE ≤
         cE * (q + 124 * (Q.size + 1) * (q + Q.size + 2) + 1) ^ kE := by gcongr
@@ -6915,18 +6439,15 @@ private theorem exists_wireEvaluator_and_codeLen {d cE kE : ℕ}
     have hHk_sz : Hk.size ≤ S_raw :=
       (size_hardwirePrefix Unbounded.toExt (evalPrefix Qk) U).trans_le
         (by dsimp only [S_raw]; omega)
-    obtain ⟨Ek, hEk_eq, hEk_d, hEk_s, hEk_w⟩ := exists_extWires_of_ext Hk
-    have hmul_le : Hk.size * wireSimBound (q + Hk.size) ≤ S_raw * wireSimBound (q + S_raw) :=
-      Nat.mul_le_mul hHk_sz (hS_mono (Nat.add_le_add_left hHk_sz q))
-    refine ⟨Ek, fun x => ?_, hEk_d.trans (Nat.mul_le_mul_left 30 hHk_dep),
-      hEk_s.trans (Nat.mul_le_mul_left 4 hmul_le),
-      hEk_w.trans (Nat.mul_le_mul_left 4 hmul_le)⟩
+    have hHk_w : Hk.totalFanIn ≤ S_raw :=
+      (totalFanIn_hardwirePrefix Unbounded.toExt (evalPrefix Qk) U).trans_le
+        (by dsimp only [S_raw]; omega)
+    refine ⟨Hk, fun x => ?_, hHk_dep, hHk_sz, hHk_w⟩
     have hlen_app : (evalPrefix Qk ++ List.ofFn x).length = (evalPrefix Qk).length + q := by
       simp [List.length_append, List.length_ofFn]
-    have h1 := congrFun (congrFun hEk_eq x) 0
     have h2 := congrFun (eval_hardwirePrefix (φ := Unbounded.toExt)
       (I := Unbounded.extInterpretation majority) (evalPrefix Qk) U x) 0
-    rw [h1, h2, congrFun (hUc _) 0]
+    rw [h2, congrFun (hUc _) 0]
     simp only [single_apply, Language.slice]
     classical
     rw [Bool.eq_iff_iff, decide_eq_true_eq, BitString.ofFn_ofList hlen_app,
@@ -6934,15 +6455,15 @@ private theorem exists_wireEvaluator_and_codeLen {d cE kE : ℕ}
     rfl
   choose Ek hEk_eval hEk_depth hEk_size hEk_wires using hgate
   let E : Circuit Unbounded.extSignature q Q.size := Circuit.pi Ek
-  have hE_size : E.size ≤ Q.size * S_one := by
+  have hE_size : E.size ≤ Q.size * S_raw := by
     rw [Circuit.size_pi]
-    simpa [smul_eq_mul] using Finset.sum_le_card_nsmul Finset.univ (fun k => (Ek k).size) S_one
+    simpa [smul_eq_mul] using Finset.sum_le_card_nsmul Finset.univ (fun k => (Ek k).size) S_raw
       fun k _ => hEk_size k
-  have hE_wires : E.totalFanIn ≤ Q.size * S_one := by
+  have hE_wires : E.totalFanIn ≤ Q.size * S_raw := by
     rw [Circuit.totalFanIn, Circuit.cost_program_pi]
-    change ∑ k : Fin Q.size, (Ek k).totalFanIn ≤ Q.size * S_one
+    change ∑ k : Fin Q.size, (Ek k).totalFanIn ≤ Q.size * S_raw
     simpa [smul_eq_mul] using Finset.sum_le_card_nsmul Finset.univ (fun k => (Ek k).totalFanIn)
-      S_one fun k _ => hEk_wires k
+      S_raw fun k _ => hEk_wires k
   have harity (k : Fin E.size) :
       Unbounded.extSignature.Arity (E.program.lines k).op ≤ E.totalFanIn := by
     rw [Circuit.totalFanIn, Program.cost_eq_sum]
@@ -7138,14 +6659,14 @@ private theorem mem_NTIME_two_pow_div_pow_of_polyWitness
         (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) = true) :
     H ∈ NTIME encBits (fun n => 2 ^ n / (n + 1) ^ k_t) := by
   classical
-  obtain ⟨dE, sE, hsE, hU_raw⟩ := ConstDepth.mem_iff.1 hEval_tc0
+  obtain ⟨dE, sE, hsE, hU_raw⟩ := TC0_eq_TC0Wires ▸ hEval_tc0
   obtain ⟨cE, kE, hsE_le⟩ := polynomiallyBounded_iff_le.1 hsE
-  let d_ev : ℕ := 30 * (dE + 1)
+  let d_ev : ℕ := dE + 1
   have hEval (N : ℕ) : ∃ U : Circuit Unbounded.extSignature N 1,
       U.Computes (Unbounded.extInterpretation majority) (single (circuitEvalLanguage.slice N)) ∧
-      U.depth ≤ dE ∧ U.size ≤ cE * (N + 1) ^ kE :=
-    let ⟨U, hUc, hUd, hUs⟩ := hU_raw N
-    ⟨U, hUc, hUd, hUs.trans (hsE_le N)⟩
+      U.depth ≤ dE ∧ U.size ≤ cE * (N + 1) ^ kE ∧ U.totalFanIn ≤ cE * (N + 1) ^ kE :=
+    let ⟨U, hUc, hUd, hUs, hUw⟩ := hU_raw N
+    ⟨U, hUc, hUd, hUs.trans (hsE_le N), hUw.trans (hsE_le N)⟩
   obtain ⟨D, hD_pt, hD_eval⟩ := CircuitValue.exists_uniformCircuitFamily
     R.addressBits_polyTime R.clauseBitsWidth_polyTime R.clauseOutputBits_polyTime
   obtain ⟨cD, kD, hDsize_le⟩ :=
@@ -7156,9 +6677,8 @@ private theorem mem_NTIME_two_pow_div_pow_of_polyWitness
   let N_q (n : ℕ) : ℕ := (6 + R.slack) * (n + 1) + 10
   let S_Q (n : ℕ) : ℕ := cD * (n + 1) ^ kD + 3 * (cW * (n + 1) ^ kW) + 17
   let S_raw (n : ℕ) : ℕ := cE * (N_q n + 124 * (S_Q n + 1) * (N_q n + S_Q n + 2) + 1) ^ kE + 2
-  let S_one (n : ℕ) : ℕ := 4 * (S_raw n * wireSimBound (N_q n + S_raw n))
   let L_E (n : ℕ) : ℕ :=
-    32 * (S_Q n * S_one n + 1) * (N_q n + S_Q n * S_one n + 1) * (S_Q n * S_one n + S_Q n + 1)
+    32 * (S_Q n * S_raw n + 1) * (N_q n + S_Q n * S_raw n + 1) * (S_Q n * S_raw n + S_Q n + 1)
   let ℓ : List Bool → ℕ := fun x =>
     Boolean.certLength (R.variableBits x) (s_cap x) + (2 * L_E x.length + 1)
   have hℓ_pt : ComputableInPolyTime ℓ encBits encUnary := by
@@ -7173,10 +6693,7 @@ private theorem mem_NTIME_two_pow_div_pow_of_polyWitness
       unary_add' (unary_mul' (const cE) ((unary_pow kE).comp (unary_add' (unary_add' hNq
         (unary_mul' (unary_mul' (const 124) (unary_add' hSQ (const 1)))
           (unary_add' (unary_add' hNq hSQ) (const 2)))) (const 1)))) (const 2)
-    have hSone : ComputableInPolyTime (fun x : List Bool => S_one x.length) encBits encUnary :=
-      unary_mul' (const 4) (unary_mul' hSraw
-        (computableInPolyTime_wireSimBound.comp (unary_add' hNq hSraw)))
-    have hprod := unary_mul' hSQ hSone
+    have hprod := unary_mul' hSQ hSraw
     have hLE : ComputableInPolyTime (fun x : List Bool => L_E x.length) encBits encUnary :=
       unary_mul' (unary_mul' (unary_mul' (const 32) (unary_add' hprod (const 1)))
         (unary_add' (unary_add' hNq hprod) (const 1)))
@@ -7300,7 +6817,7 @@ private theorem mem_NTIME_two_pow_div_pow_of_polyWitness
             dsimp only [N_q]
             nlinarith
           refine hE_len.trans ?_
-          dsimp only [L_E, S_one, S_raw, wireSimBound]
+          dsimp only [L_E, S_raw]
           gcongr
         let wE_core := delimit (Circuit.encCode Unbounded.encExtOp E.code)
         have hwE_core_le : wE_core.length ≤ 2 * L_E x.length + 1 := by
