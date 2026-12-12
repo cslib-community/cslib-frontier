@@ -128,9 +128,9 @@ private abbrev Point (s : Level) := ModuleSIS.SelfTarget.Point s.params.k 256 83
 
 private def commitmentPoint (s : Level) (bytes : List Byte) (A : PublicMatrix s)
     (f : Forgery) (o : Opening s) : Point s :=
-  (messageRepresentative bytes (formattedMessage f), fun i j =>
+  ⟨messageRepresentative bytes (formattedMessage f), fun i j =>
     ((hintedCommitment s (publicKey s bytes A) o.signature o.challenge i j *
-      (2 * s.params.γ₂ : ℕ) : ℤ) : ZMod 8380417))
+      (2 * s.params.γ₂ : ℕ) : ℤ) : ZMod 8380417)⟩
 
 /-- Key-only byte verification with a classical commitment query. The query contains the
 message representative and the hinted high commitment on its canonical `2γ₂` grid.
@@ -150,17 +150,17 @@ def verify (s : Level) (bytes : List Byte) (A : PublicMatrix s) (f : Forgery) :
 bytes. This is the deterministic oracle used to recover the FIPS byte verifier. -/
 @[expose] def shakeReply (s : Level) (p : ModuleSIS.SelfTarget.Point s.params.k 256 8380417) :
     FixedBytes (digestBytes s) := fun i =>
-  (commitmentDigest s (highBitsVec s.params p.2) p.1).get
+  (commitmentDigest s (highBitsVec s.params p.product) p.msg).get
     (i.cast (length_commitmentDigest s _ _).symm)
 
 private theorem toList_shakeReply (s : Level) (p : Point s) :
-    (shakeReply s p).toList = commitmentDigest s (highBitsVec s.params p.2) p.1 :=
+    (shakeReply s p).toList = commitmentDigest s (highBitsVec s.params p.product) p.msg :=
   List.ext_getElem (by simp)
     fun _ _ _ => by simp [FixedBytes.toList, shakeReply]
 
 private theorem highBits_commitmentPoint (s : Level) (bytes : List Byte) (A : PublicMatrix s)
     (f : Forgery) (o : Opening s) :
-    highBitsVec s.params (commitmentPoint s bytes A f o).2 =
+    highBitsVec s.params (commitmentPoint s bytes A f o).product =
       hintedCommitment s (publicKey s bytes A) o.signature o.challenge := by
   have hq : 4 * s.params.γ₂ < s.params.q := by cases s <;> decide
   funext i j
@@ -206,25 +206,25 @@ theorem verify_shakeReply_iff (s : Level) (bytes : List Byte) (A : PublicMatrix 
 /-- The raw FIPS address of a module product and message representative. Products with
 the same high bits give the same word. -/
 def pointAddress (s : Level) (p : ModuleSIS.SelfTarget.Point s.params.k 256 8380417) : List Bool :=
-  commitmentInput s (highBitsVec s.params p.2) p.1
+  commitmentInput s (highBitsVec s.params p.product) p.msg
 
 private def decodePoint (s : Level) (raw : List Bool) : Point s :=
-  (raw.take 512, fun i j =>
-    ((unpackCommitment s 512 raw i j * (2 * s.params.γ₂ : ℕ) : ℤ) : ZMod 8380417))
+  ⟨raw.take 512, fun i j =>
+    ((unpackCommitment s 512 raw i j * (2 * s.params.γ₂ : ℕ) : ℤ) : ZMod 8380417)⟩
 
 private theorem decodePoint_address {s : Level} {p : Point s}
-    (hm : p.1.length = 512) (hv : OnCommitmentGrid s p.2) :
+    (hm : p.msg.length = 512) (hv : OnCommitmentGrid s p.product) :
     decodePoint s (pointAddress s p) = p := by
-  have hw (i j) : 0 ≤ highBitsVec s.params p.2 i j ∧ highBitsVec s.params p.2 i j <
+  have hw (i j) : 0 ≤ highBitsVec s.params p.product i j ∧ highBitsVec s.params p.product i j <
       (((s.params.q - 1) / (2 * s.params.γ₂) : ℕ) : ℤ) :=
     ⟨highBits_nonneg s.valid.γ₂_pos _, highBits_lt s.valid.γ₂_pos s.valid.two_mul_γ₂_dvd
       s.valid.one_lt_q _⟩
-  apply Prod.ext
+  apply ModuleSIS.SelfTarget.Point.ext
   · change (commitmentInput s _ _).take 512 = _
-    simpa only [hm] using take_commitmentInput s (highBitsVec s.params p.2) p.1
+    simpa only [hm] using take_commitmentInput s (highBitsVec s.params p.product) p.msg
   · funext i j
     change ((unpackCommitment s 512 (pointAddress s p) i j * _ : ℤ) : ZMod 8380417) = _
-    rw [← hm, pointAddress, unpackCommitment_input p.1 hw]
+    rw [← hm, pointAddress, unpackCommitment_input p.msg hw]
     exact (hv i j).symm
 
 /-- Inject arbitrary raw hash words into the algebraic oracle. A canonical FIPS word
@@ -232,9 +232,9 @@ uses its decoded verifier point. Other words use disjoint internal memoization k
 def rawPoint (s : Level) : List Bool ↪ ModuleSIS.SelfTarget.Point s.params.k 256 8380417 :=
   let represent (raw : List Bool) :=
     let p := decodePoint s raw
-    if p.1.length = 512 ∧ pointAddress s p = raw then p
-    else (List.replicate 513 false ++ raw, 0)
-  let recover (p : Point s) := if p.1.length = 512 then pointAddress s p else p.1.drop 513
+    if p.msg.length = 512 ∧ pointAddress s p = raw then p
+    else ⟨List.replicate 513 false ++ raw, 0⟩
+  let recover (p : Point s) := if p.msg.length = 512 then pointAddress s p else p.msg.drop 513
   ⟨represent, Function.LeftInverse.injective (g := recover) (by
     intro raw
     simp only [represent]
@@ -250,7 +250,7 @@ def rawPoint (s : Level) : List Bool ↪ ModuleSIS.SelfTarget.Point s.params.k 2
 
 /-- The raw simulator's address coincides with the algebraic verifier's query. -/
 theorem rawPoint_pointAddress {s : Level} {p : ModuleSIS.SelfTarget.Point s.params.k 256 8380417}
-    (hm : p.1.length = 512) (hv : OnCommitmentGrid s p.2) :
+    (hm : p.msg.length = 512) (hv : OnCommitmentGrid s p.product) :
     rawPoint s (pointAddress s p) = p := by
   simp only [rawPoint, Function.Embedding.coeFn_mk, decodePoint_address hm hv, hm, and_self,
     ite_true]
@@ -272,16 +272,16 @@ abbrev GridPoint (s : Level) := BitString 512 × {v : Fin s.params.k → Poly //
       BitString.ofList_injOn s.commitmentInputBits (len mx x) (len my y) h
     have decode_raw {μ : List Bool} {v : Fin s.params.k → Poly}
         (hμ : μ.length = 512) (hv : OnCommitmentGrid s v) :
-        decodePoint s (commitmentInput s (highBitsVec s.params v) μ) = (μ, v) :=
-      decodePoint_address (p := (μ, v)) hμ hv
-    have hp : (List.ofFn mx, x) = (List.ofFn my, y) := by
+        decodePoint s (commitmentInput s (highBitsVec s.params v) μ) = ⟨μ, v⟩ :=
+      decodePoint_address (p := ⟨μ, v⟩) hμ hv
+    have hp : (⟨List.ofFn mx, x⟩ : Point s) = ⟨List.ofFn my, y⟩ := by
       have hd := congrArg (decodePoint s) he
       rwa [decode_raw List.length_ofFn hx, decode_raw List.length_ofFn hy] at hd
-    obtain ⟨hm, hv⟩ := Prod.mk.inj hp
+    obtain ⟨hm, hv⟩ := ModuleSIS.SelfTarget.Point.mk.inj hp
     exact Prod.ext (List.ofFn_injective hm) (Subtype.ext hv)
 
 private theorem commitmentPoint_onGrid (s : Level) (bytes : List Byte) (A : PublicMatrix s)
-    (f : Forgery) (o : Opening s) : OnCommitmentGrid s (commitmentPoint s bytes A f o).2 := by
+    (f : Forgery) (o : Opening s) : OnCommitmentGrid s (commitmentPoint s bytes A f o).product := by
   rw [OnCommitmentGrid, highBits_commitmentPoint]
   exact fun _ _ => rfl
 
@@ -289,7 +289,7 @@ private theorem commitmentPoint_onGrid (s : Level) (bytes : List Byte) (A : Publ
 theorem interpret_verify_congr {m : Type → Type} [Monad m] [LawfulMonad m] {s : Level}
     (bytes : List Byte) (A : PublicMatrix s) (f : Forgery)
     (R S : ModuleSIS.SelfTarget.Point s.params.k 256 8380417 → m (FixedBytes (digestBytes s)))
-    (agree : ∀ p, p.1.length = 512 → OnCommitmentGrid s p.2 → R p = S p) :
+    (agree : ∀ p, p.msg.length = 512 → OnCommitmentGrid s p.product → R p = S p) :
     interpret R (verify s bytes A f) = interpret S (verify s bytes A f) := by
   by_cases hl : bytes.length = 32 + 320 * s.params.k
   · cases ho : opening s f with
@@ -309,8 +309,8 @@ private theorem product_witness (s : Level) (rho : FixedBytes 32) (A : PublicMat
     (t : Fin s.params.k → Poly) (f : Forgery) (o : Opening s) :
     let bytes := encodePublic s rho.toList t
     let y := witness s ⟨A, t⟩ bytes f o
-    (y.msg, moduleSISMap (systematic s A t) (fun i j => (liftWitness s y i j : ZMod 8380417))) =
-      commitmentPoint s bytes A f o := by
+    (⟨y.msg, moduleSISMap (systematic s A t) (fun i j => (liftWitness s y i j : ZMod 8380417))⟩ :
+      Point s) = commitmentPoint s bytes A f o := by
   dsimp only [witness, SelfTargetCandidate.ofCompressedForgery]
   rw [systematic_liftWitness, selfTargetMap_compressedForgeryLowPart]
   unfold commitmentPoint hintedCommitment compressedVerifierCommitment
@@ -412,7 +412,7 @@ theorem accepts_extract_of_verify {s : Level} (rho : FixedBytes 32) (A : PublicM
     let v := ModuleSIS.SelfTarget.product (systematic s A t) y.2
     (y.1.length = 512 ∧ OnCommitmentGrid s v) ∧
       ModuleSIS.SelfTarget.accepts (expandDigest s) (compressedSelfTargetRadius s.params 13) y.2
-        (reply (y.1, v)) = true := by
+        (reply ⟨y.1, v⟩) = true := by
   cases ho : opening s f with
   | none => simp [verify, ho] at accept
   | some o =>
@@ -424,7 +424,7 @@ theorem accepts_extract_of_verify {s : Level} (rho : FixedBytes 32) (A : PublicM
       exact of_decide_eq_true accept
     simp only [extract, ho, ModuleSIS.SelfTarget.product, hp]
     refine ⟨⟨length_messageRepresentative .., ?_⟩, accepts_digest_of_opening _ _ ho he⟩
-    exact Eq.mpr (congrArg (OnCommitmentGrid s) (congrArg Prod.snd hp))
+    exact Eq.mpr (congrArg (OnCommitmentGrid s) (congrArg ModuleSIS.SelfTarget.Point.product hp))
       (commitmentPoint_onGrid s (encodePublic s rho.toList t) A f o)
 
 /-- Run the byte-key adversary on the original matrix seed and rounded bytes while it

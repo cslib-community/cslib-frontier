@@ -50,13 +50,13 @@ abbrev DigestTable := BitString s.commitmentInputBits → BitString (8 * digestB
 whose message representative has the wrong width is outside the verifier's interface. -/
 def pointReply (H : DigestTable s) (p : ModuleSIS.SelfTarget.Point s.params.k 256 8380417) :
     FixedBytes (digestBytes s) :=
-  if p.1.length = 512 then
+  if p.msg.length = 512 then
     (Keccak.fixedBytesEquivBitsLE _).symm
-      (H (BitString.ofList _ (commitmentInput s (highBitsVec s.params p.2) p.1)))
+      (H (BitString.ofList _ (commitmentInput s (highBitsVec s.params p.product) p.msg)))
   else 0
 
 private theorem pointReply_grid (H : DigestTable s) (p : GridPoint s) :
-    pointReply s H (List.ofFn p.1, p.2.val) =
+    pointReply s H ⟨List.ofFn p.1, p.2.val⟩ =
       (Keccak.fixedBytesEquivBitsLE _).symm (H (gridAddress s p)) := by
   simp only [pointReply, List.length_ofFn, ite_true]
   rfl
@@ -66,7 +66,7 @@ coordinates, each with precisely the pushforward of a uniform digest through Alg
 This computes its joint law including the probability of exhaustion. -/
 theorem expanded_grid_table_law :
     (PMF.uniformOfFintype (DigestTable s)).map (fun (H : DigestTable s) (p : GridPoint s) =>
-      expandDigest s (pointReply s H (List.ofFn p.1, p.2.val))) =
+      expandDigest s (pointReply s H ⟨List.ofFn p.1, p.2.val⟩)) =
         PMF.pi (fun _ : GridPoint s =>
           (PMF.uniformOfFintype (FixedBytes (digestBytes s))).map (expandDigest s)) := by
   classical
@@ -210,7 +210,7 @@ def accepts (H : DigestTable s)
   let v := ModuleSIS.SelfTarget.product M y.2
   decide (y.1.length = 512 ∧ SharedDigest.OnCommitmentGrid s v) &&
     ModuleSIS.SelfTarget.accepts (expandDigest s) (compressedSelfTargetRadius s.params 13)
-      y.2 (pointReply s H (y.1, v))
+      y.2 (pointReply s H ⟨y.1, v⟩)
 
 /-- Run the same controller once, then extract the message and short systematic witness from
 its final word. Quantum registers are discarded only after its final output. -/
