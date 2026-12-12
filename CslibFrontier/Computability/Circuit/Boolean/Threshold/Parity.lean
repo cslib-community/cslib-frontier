@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.Simulation
 public import CslibFrontier.Foundations.Data.BitString.Parity.Weight
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Tactic.Linarith
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -41,6 +43,8 @@ constant depth (`Threshold.parity_mem_constDepth`), and is in TC⁰
 
 * `Cslib.Circuits.Boolean.Threshold.exists_computes_parity`: the parity of `n` bits has a circuit
   of `n + 1` threshold gates and threshold depth two.
+* `Cslib.Circuits.Boolean.Threshold.totalFanIn_parityCircuit_le`: `O(n ^ 2)` wire count bound for
+  `Threshold.parityCircuit`.
 * `Cslib.Circuits.Boolean.Threshold.parity_mem_constDepth`: parity has threshold circuits of
   polynomial size and constant depth.
 
@@ -73,6 +77,10 @@ private theorem cost_program_negIf (b : Bool) : (negIf b).program.cost threshold
 
 /-- The gate count of `negIf b` is `b.toNat`. -/
 @[simp] theorem size_negIf (b : Bool) : (negIf b).size = b.toNat := by
+  cases b <;> rfl
+
+/-- The wire count of `negIf b` is `b.toNat`. -/
+@[simp] theorem totalFanIn_negIf (b : Bool) : (negIf b).totalFanIn = b.toNat := by
   cases b <;> rfl
 
 /-- Under `thresholdCost`, `negIf b` has weighted depth `0`. -/
@@ -161,6 +169,16 @@ theorem depthWith_parityCircuit_le : (parityCircuit n).depthWith thresholdCost �
 /-- The circuit has depth three, counting the negations. -/
 theorem depth_parityCircuit_le : (parityCircuit n).depth ≤ 3 := by
   circuit_bound [parityCircuit, signedLayerGate]
+
+/-- The circuit uses at most `n ^ 2 + 2 * n` wires. -/
+theorem totalFanIn_parityCircuit_le (n : ℕ) : (parityCircuit n).totalFanIn ≤ n ^ 2 + 2 * n := by
+  simp only [parityCircuit, signedLayerGate, Circuit.totalFanIn_comp,
+    Circuit.totalFanIn_oneGate, Circuit.totalFanIn_pi, totalFanIn_negIf, signature, Op.arity]
+  have hsum : ∑ j : Fin n, (n + (decide (j.val % 2 = 1)).toNat) ≤ n * (n + 1) :=
+    (sum_le_sum (g := fun _ => n + 1) fun j _ =>
+      Nat.add_le_add_left (Bool.toNat_le _) n).trans_eq
+      (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
+  nlinarith
 
 /-- **Parity in depth two**: the parity of `n` bits has a circuit of `n + 1` threshold gates and
 threshold depth two, with `n / 2` negations, so of `n + n / 2 + 1` gates and depth three in all.

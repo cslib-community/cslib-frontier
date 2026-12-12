@@ -200,10 +200,7 @@ theorem exists_hardCoreMeasure_of_strictMajority_closed {T : ℕ}
     (hclose : ∀ j, (δ ≤ 1 → 0 < j) → j < T → ∀ gs : Fin j → BooleanFunction n,
       (∀ l, Small (gs l)) → Large fun x => strictMajority j fun l => gs l x)
     (hf : ∀ h : BooleanFunction n, Large h → (#{x | h x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
-    ∃ M : BitString n → ℝ,
-      (∀ x, M x ∈ Set.Icc (0 : ℝ) 1) ∧
-      δ * 2 ^ n ≤ ∑ x, M x ∧
-      ∀ g : BooleanFunction n, Small g → ∑ x with g x = f x, M x ≤ (1 / 2 + ε) * ∑ x, M x := by
+    ∃ M, IsHardCoreMeasureFor f Small δ ε M := by
   by_contra hno
   set rate := ε * δ with hrate_def
   have hrate : 0 < rate := mul_pos hε hδ
@@ -215,7 +212,7 @@ theorem exists_hardCoreMeasure_of_strictMajority_closed {T : ℕ}
     by_cases hd : δ * 2 ^ n ≤ ∑ x, weight rate (N x)
     · by_contra! hall
       exact hno ⟨fun x => weight rate (N x),
-        fun x => weight_mem_Icc rate (N x), hd, fun g hg => (hall g).2 hg⟩
+        ⟨fun x => weight_mem_Icc rate (N x), hd, fun g hg => (hall g).2 hg⟩⟩
     · exact ⟨fun _ => false, fun h => absurd h hd⟩
   choose next hnext using key
   let dense (j : ℕ) : Prop := δ * 2 ^ n ≤ ∑ x, weight rate (margin f next j x)
@@ -287,8 +284,8 @@ theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : �
     (hf : ∀ g : BooleanFunction n,
       complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
-    ∃ M, IsHardCoreMeasure f s δ ε M := by
-  obtain ⟨M, hIcc, hmass, hhard⟩ := exists_hardCoreMeasure_of_strictMajority_closed (f := f)
+    ∃ M, IsHardCoreMeasure f s δ ε M :=
+  exists_hardCoreMeasure_of_strictMajority_closed (f := f)
     (Small := fun g => complexity interpretation (single g) ≤ s)
     (Large := fun h => complexity interpretation (single h) ≤ T * s + (2 + T * (2 * (T + 2))))
     hδ hε hT
@@ -299,7 +296,6 @@ theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : �
       have hjT' := hjT.le
       h.trans (by gcongr))
     hf
-  exact ⟨M, ⟨hIcc, hmass, hhard⟩⟩
 
 /-- **Impagliazzo's hard-core lemma** [Impagliazzo1995] from hardness for a given size. Let
 `0 < δ`, `0 < ε`, let `T` be a number of rounds with `1 ≤ 3 ε² δ² T`, and let

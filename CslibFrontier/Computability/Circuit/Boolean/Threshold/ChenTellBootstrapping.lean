@@ -80,8 +80,6 @@ for the upper-bound bootstrapping theorems, the input hypothesis assumes unweigh
   separation `TC0Wires ⊂ NC 1` from `Ω(n ^ (1 + γ ^ (-D)))` unweighted `Threshold.signature` wire
   lower bounds on `s5WordLanguage` at infinitely many depths `D` (unweighted-`TC0Wires` form of
   [ChenTell2019] Corollary 3).
-* `Cslib.Circuits.Boolean.Threshold.totalFanIn_parityCircuit_le`: `O(n ^ 2)` wire count bound for
-  `Threshold.parityCircuit`.
 * `Cslib.Circuits.Boolean.Threshold.exists_parity_depth_wire_tradeoff`: unconditional
   `O(d * n ^ (1 + 1 / (2 ^ d - 1)))` wire upper bound for depth-`O(d)` unweighted threshold
   circuits computing `parity`.
@@ -1262,34 +1260,6 @@ theorem TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound
 
 section ParityInstantiation
 
-/-- `Threshold.parityCircuit n` uses at most `n ^ 2 + 2 * n` wires. -/
-theorem Threshold.totalFanIn_parityCircuit_le (n : ℕ) :
-    (Threshold.parityCircuit n).totalFanIn ≤ n ^ 2 + 2 * n := by
-  dsimp only [Threshold.parityCircuit, Circuit.totalFanIn]
-  rw [Circuit.cost_program_comp, Circuit.cost_program_oneGate, Circuit.cost_program_pi]
-  have hterm (j : Fin n) :
-      (Threshold.signedLayerGate n j).program.cost Threshold.signature.Arity ≤ n + 1 := by
-    dsimp only [Threshold.signedLayerGate]
-    rw [Circuit.cost_program_comp, Circuit.cost_program_oneGate]
-    have hneg : (Threshold.negIf (decide (j.val % 2 = 1))).program.cost
-        Threshold.signature.Arity ≤ 1 := by
-      cases decide (j.val % 2 = 1)
-      · change (Circuit.id Threshold.signature 1).program.cost Threshold.signature.Arity ≤ 1
-        simp only [Circuit.id, Circuit.cost_program_wiring, zero_le_one]
-      · change (Circuit.oneGate (σ := Threshold.signature) .not id).program.cost
-            Threshold.signature.Arity ≤ 1
-        rw [Circuit.cost_program_oneGate]
-    change n + (Threshold.negIf (decide (j.val % 2 = 1))).program.cost
-        Threshold.signature.Arity ≤ n + 1
-    omega
-  have hsum : ∑ j : Fin n,
-      (Threshold.signedLayerGate n j).program.cost Threshold.signature.Arity ≤ n * (n + 1) := by
-    refine (sum_le_sum (g := fun _ => n + 1) fun j _ => hterm j).trans_eq ?_
-    rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  change (∑ j : Fin n,
-      (Threshold.signedLayerGate n j).program.cost Threshold.signature.Arity) + n ≤ n ^ 2 + 2 * n
-  nlinarith
-
 private theorem exists_zModTwo_quad_threshold_circuit :
     ∀ᶠ m in atTop, ∃ D : Circuit Threshold.signature m 1,
       D.Computes Threshold.interpretation (single ((groupWordLanguage encZModTwo).slice m)) ∧
@@ -1304,13 +1274,9 @@ private theorem exists_zModTwo_quad_threshold_circuit :
   · have := Threshold.depth_parityCircuit_le (n := m)
     circuit_bound [notG]
   · have hw1 : (notG.comp (Threshold.parityCircuit m)).totalFanIn ≤ 4 * m ^ 2 := by
-      dsimp only [Circuit.totalFanIn]
-      rw [Circuit.cost_program_comp]
-      have hnot : notG.program.cost Threshold.signature.Arity = 1 :=
-        Circuit.cost_program_oneGate (σ := Threshold.signature) .not id Threshold.signature.Arity
+      simp only [Circuit.totalFanIn_comp, notG, Circuit.totalFanIn_oneGate, Threshold.signature,
+        Threshold.Op.arity]
       have hp := Threshold.totalFanIn_parityCircuit_le m
-      change (Threshold.parityCircuit m).totalFanIn + _ ≤ _
-      rw [hnot]
       nlinarith
     exact_mod_cast hw1
 
@@ -1338,11 +1304,8 @@ theorem Threshold.exists_parity_depth_wire_tradeoff :
     rw [congrFun (hDc x) 0, single_apply, slice_groupWordLanguage_encZModTwo, Bool.not_not]
   · circuit_bound [notG]
   · have hnot : (notG.comp D).totalFanIn = D.totalFanIn + 1 := by
-      dsimp only [Circuit.totalFanIn]
-      rw [Circuit.cost_program_comp]
-      have : notG.program.cost Threshold.signature.Arity = 1 :=
-        Circuit.cost_program_oneGate (σ := Threshold.signature) .not id Threshold.signature.Arity
-      rw [this]
+      simp only [Circuit.totalFanIn_comp, notG, Circuit.totalFanIn_oneGate, Threshold.signature,
+        Threshold.Op.arity]
     have h1_le_exp : (1 : ℝ) ≤ (d : ℝ) * (n : ℝ) ^ (1 + 1 / ((2 : ℝ) ^ d - 1)) := by
       have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd
       have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn1
