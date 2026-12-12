@@ -18,6 +18,8 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Prime.Defs
 
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Data.Nat.Choose.Dvd
+import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -114,10 +116,32 @@ private theorem richmanInvariant_isHomogeneous (m : ℕ) :
   refine MvPolynomial.IsHomogeneous.prod Finset.univ _ (fun _ => p - 1) fun r _ => ?_
   have hlin : (MvPolynomial.X (richmanY r) +
       MvPolynomial.C t * MvPolynomial.X (richmanX r)).IsHomogeneous 1 :=
-    (MvPolynomial.isHomogeneous_X _ _).add
-      (by simpa only [zero_add] using
-        (MvPolynomial.isHomogeneous_C _ t).mul (MvPolynomial.isHomogeneous_X _ _))
+    (MvPolynomial.isHomogeneous_X _ _).add (MvPolynomial.isHomogeneous_C_mul_X t (richmanX r))
   simpa only [one_mul] using hlin.pow (p - 1)
+
+private theorem zmod_sum_pow (k : ℕ) :
+    (∑ t : ZMod p, t ^ k) = if 1 ≤ k ∧ (p - 1) ∣ k then (-1 : ZMod p) else 0 := by
+  by_cases hk0 : k = 0
+  · subst hk0
+    simp only [pow_zero, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul, mul_one,
+      ZMod.natCast_self]
+    exact (ite_eq_right (fun h => by omega)).symm
+  · have hk1 : 1 ≤ k := by omega
+    have hsplit : (∑ t : ZMod p, t ^ k) = ∑ u : (ZMod p)ˣ, (u : ZMod p) ^ k := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod p)), zero_pow hk0, zero_add]
+      symm
+      refine Finset.sum_bij (fun (u : (ZMod p)ˣ) _ => (u : ZMod p))
+        (fun u _ => Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩)
+        (fun _ _ _ _ h => Units.ext h)
+        (fun x hx => ⟨Units.mk0 x (Finset.mem_erase.mp hx).left, Finset.mem_univ _, rfl⟩)
+        (fun _ _ => rfl)
+    rw [hsplit]
+    have h := FiniteField.sum_pow_units (ZMod p) k
+    rw [ZMod.card] at h
+    rw [h]
+    by_cases hdvd : (p - 1) ∣ k
+    · simp only [hk1, hdvd, and_self, ↓reduceIte]
+    · simp only [hdvd, and_false, ↓reduceIte]
 
 /-- The extremal monomial `x_0^{p-1} y_1^{p-1} ⋯ y_{m-1}^{p-1}` in `Fin (2 * m) →₀ ℕ`. -/
 private noncomputable def richmanTopMonom (m : ℕ) : Fin (2 * m) →₀ ℕ :=
@@ -365,7 +389,8 @@ theorem richman_modular_noether_chasm {m : ℕ} (hm : 3 ≤ m) :
           (fun _ _ => Nat.zero_le _) (Finset.mem_univ ⟨j.val, hlt⟩)
         rw [hxq] at hle
         omega
-      · have hj : j = richmanY ⟨j.val - m, by omega⟩ := eq_richmanY_of_not_lt hlt
+      · have hj : j = richmanY ⟨j.val - m, by omega⟩ :=
+          Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt hlt)).symm
         rw [hj]
         have hle := Finset.single_le_sum (f := fun r => α q (richmanY r))
           (fun _ _ => Nat.zero_le _) (Finset.mem_univ ⟨j.val - m, by omega⟩)
@@ -388,39 +413,6 @@ end RichmanChasm
 
 section CampbellHughesTransition
 
-/-- In `ZMod p` for prime `p`, `C(p - 1, j) ≡ (-1)^j (mod p)` for all `j ≤ p - 1`. -/
-private theorem zmod_choose_pred_prime (p : ℕ) [Fact p.Prime] {j : ℕ} (hj : j ≤ p - 1) :
-    ((p - 1).choose j : ZMod p) = (-1 : ZMod p) ^ j := by
-  have hp : p.Prime := Fact.out
-  have hp2 : 2 ≤ p := hp.two_le
-  induction j with
-  | zero => simp
-  | succ j ih =>
-    have hj1 : j + 1 < p := by omega
-    have hne : ((j + 1 : ℕ) : ZMod p) ≠ 0 := by
-      intro h0
-      have hle := Nat.le_of_dvd (by omega) ((ZMod.natCast_eq_zero_iff (j + 1) p).mp h0)
-      omega
-    have hnat : (j + 1) * (p - 1).choose (j + 1) = (p - 1 - j) * (p - 1).choose j := by
-      have h1 := Nat.choose_succ_right_eq (p - 1) j
-      linarith
-    have hz : ((j + 1 : ℕ) : ZMod p) * ((p - 1).choose (j + 1) : ZMod p) =
-        ((p - 1 - j : ℕ) : ZMod p) * ((p - 1).choose j : ZMod p) := by
-      have h := congrArg (Nat.cast (R := ZMod p)) hnat
-      simpa only [Nat.cast_mul] using h
-    have hsub : ((p - 1 - j : ℕ) : ZMod p) = -((j + 1 : ℕ) : ZMod p) := by
-      have hadd : (p - 1 - j) + (j + 1) = p := by omega
-      have haddz : ((p - 1 - j : ℕ) : ZMod p) + ((j + 1 : ℕ) : ZMod p) = 0 := by
-        have h := congrArg (Nat.cast (R := ZMod p)) hadd
-        simpa only [Nat.cast_add, ZMod.natCast_self] using h
-      exact eq_neg_of_add_eq_zero_left haddz
-    rw [hsub, ih (by omega)] at hz
-    have hz' : ((j + 1 : ℕ) : ZMod p) * ((p - 1).choose (j + 1) : ZMod p) =
-        ((j + 1 : ℕ) : ZMod p) * (-1 : ZMod p) ^ (j + 1) := by
-      rw [hz, pow_succ]
-      ring
-    exact mul_left_cancel₀ hne hz'
-
 /-- Exact `m = 2` transition identity of Campbell and Hughes (1997) across every prime `p`. -/
 theorem richmanInvariant_two_eq (p : ℕ) [Fact p.Prime] :
     richmanInvariant p 2 =
@@ -428,6 +420,19 @@ theorem richmanInvariant_two_eq (p : ℕ) [Fact p.Prime] :
         MvPolynomial.X 0 ^ (p - 1) * MvPolynomial.X 1 ^ (p - 1) := by
   have hp : p.Prime := Fact.out
   have hp2 : 2 ≤ p := hp.two_le
+  -- In `ZMod p`, `C(p - 1, j) = (-1)^j` for `j ≤ p - 1` by Pascal's identity and `p ∣ C(p, j + 1)`.
+  have hchoose : ∀ j ≤ p - 1, ((p - 1).choose j : ZMod p) = (-1 : ZMod p) ^ j := by
+    intro j hj
+    induction j with
+    | zero => simp
+    | succ j ih =>
+      have hpas : (p - 1).choose j + (p - 1).choose (j + 1) = p.choose (j + 1) := by
+        simpa [Nat.sub_add_cancel (by omega : 1 ≤ p)] using (Nat.choose_succ_succ (p - 1) j).symm
+      have h0 : ((p.choose (j + 1) : ℕ) : ZMod p) = 0 :=
+        (ZMod.natCast_eq_zero_iff _ p).mpr (Nat.Prime.dvd_choose_self hp (by omega) (by omega))
+      have hsum : ((p - 1).choose j : ZMod p) + ((p - 1).choose (j + 1) : ZMod p) = 0 := by
+        rw [← Nat.cast_add, hpas, h0]
+      rw [eq_neg_of_add_eq_zero_right hsum, ih (by omega), pow_succ, mul_neg_one]
   -- Expand both factors of `richmanInvariant p 2` using `C(p - 1, j) = (-1)^j` in `ZMod p`.
   have hLHS : richmanInvariant p 2 =
       ∑ t : ZMod p,
@@ -459,7 +464,7 @@ theorem richmanInvariant_two_eq (p : ℕ) [Fact p.Prime] :
       omega
     rw [mul_pow, mul_pow, ← map_pow, ← map_pow, ← MvPolynomial.C_eq_natCast,
       ← MvPolynomial.C_eq_natCast, pow_add, map_mul, map_mul,
-      zmod_choose_pred_prime p hjle, zmod_choose_pred_prime p hkle]
+      hchoose j hjle, hchoose k hkle]
     ring
   simp_rw [hexp]
   have hswap : (∑ t : ZMod p, ∑ j ∈ Finset.range p, ∑ k ∈ Finset.range p,
@@ -492,7 +497,7 @@ theorem richmanInvariant_two_eq (p : ℕ) [Fact p.Prime] :
     have hneg1 : (-1 : MvPolynomial (Fin (2 * 2)) (ZMod p)) = MvPolynomial.C (-1 : ZMod p) := by
       rw [map_neg, map_one]
     rw [neg_eq_neg_one_mul, mul_pow, mul_pow, mul_pow, ← MvPolynomial.C_eq_natCast,
-      zmod_choose_pred_prime p hjle, hneg1, ← map_pow]
+      hchoose j hjle, hneg1, ← map_pow]
     have hpow_combine :
         (MvPolynomial.C ((-1 : ZMod p) ^ (p - 1 - j)) : MvPolynomial (Fin (2 * 2)) (ZMod p)) *
           MvPolynomial.C ((-1 : ZMod p) ^ j) =

@@ -450,29 +450,13 @@ private theorem sub_X_dvd_of_aeval_update_eq_zero {n : ℕ} {i j : Fin n} (hij :
   rw [map_mul, map_sub, hΨ_j, hΨ_ne iS, AlgEquiv.apply_symm_apply]
   exact hq
 
-private theorem X_sub_X_ne_zero {n : ℕ} {a b : Fin n} (hab : a ≠ b) :
-    (MvPolynomial.X a - MvPolynomial.X b : MvPolynomial (Fin n) K) ≠ 0 := by
-  intro h0
-  have hc := congrArg (fun p : MvPolynomial (Fin n) K => p.coeff (Finsupp.single a 1)) h0
-  have hsub := DFunLike.congr_fun
-    (AddMonoidAlgebra.coeff_sub (MvPolynomial.X a : MvPolynomial (Fin n) K) (MvPolynomial.X b))
-    (Finsupp.single a 1)
-  have hne_s : Finsupp.single b (1 : ℕ) ≠ Finsupp.single a 1 := by
-    intro h
-    have h1 := congrArg (fun f : Fin n →₀ ℕ => f b) h
-    simp only [Finsupp.single_apply, ↓reduceIte, ite_eq_right hab] at h1
-    exact one_ne_zero h1
-  rw [hsub, Finsupp.coe_sub, Pi.sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X,
-    ite_eq_left rfl, ite_eq_right hne_s, sub_zero, AddMonoidAlgebra.coeff_zero] at hc
-  exact one_ne_zero hc
-
 private theorem vandermondePoly_ne_zero (K : Type v) [Field K] (n : ℕ) :
     vandermondePoly K n ≠ 0 := by
   rw [vandermondePoly]
   refine Finset.prod_ne_zero_iff.mpr fun i _ =>
     Finset.prod_ne_zero_iff.mpr fun j hj => ?_
   have hij : i < j := (Finset.mem_filter.mp hj).right
-  exact X_sub_X_ne_zero hij.ne.symm
+  exact sub_ne_zero.mpr (MvPolynomial.X_injective.ne hij.ne.symm)
 
 private theorem vandermondePoly_dvd_of_skew (h2 : (2 : K) ≠ 0) {n : ℕ}
     {f : MvPolynomial (Fin n) K}
@@ -575,7 +559,7 @@ private theorem vandermondePoly_dvd_of_skew (h2 : (2 : K) ≠ 0) {n : ℕ}
             omega
           · rw [ite_eq_right h1, ite_eq_right h2']
             exact hqlt.ne.symm
-        exact X_sub_X_ne_zero hune
+        exact sub_ne_zero.mpr (MvPolynomial.X_injective.ne hune)
       have hev_g : ev g = 0 := by
         have hmul0 : ev (∏ q ∈ s, (MvPolynomial.X q.snd - MvPolynomial.X q.fst)) * ev g = 0 := by
           rw [← map_mul, ← hg, hev_f]
@@ -629,13 +613,13 @@ private theorem rename_eq_ite_of_mem_altRep {n : ℕ} {τ : Equiv.Perm (Fin n)}
       rw [Equiv.Perm.mem_alternatingGroup, map_mul, hτ_sign, hm1]
       decide
     have h2' : MvPolynomial.rename τ (MvPolynomial.rename σ f) = f := by
-      rw [← polyAct_permRep_eq_rename, ← polyAct_permRep_eq_rename, ← polyAct_mul,
-        polyAct_permRep_eq_rename]
+      rw [MvPolynomial.rename_rename]
       exact hf_alt (τ * σ) hmem
     calc MvPolynomial.rename σ f
-        = MvPolynomial.rename τ (MvPolynomial.rename τ (MvPolynomial.rename σ f)) := by
-          rw [← polyAct_permRep_eq_rename, ← polyAct_permRep_eq_rename,
-            ← polyAct_permRep_eq_rename, ← polyAct_mul, hτ_sq, polyAct_one]
+        = MvPolynomial.rename (τ * τ) (MvPolynomial.rename σ f) := by
+          rw [hτ_sq, Equiv.Perm.coe_one, MvPolynomial.rename_id, AlgHom.id_apply]
+      _ = MvPolynomial.rename τ (MvPolynomial.rename τ (MvPolynomial.rename σ f)) := by
+          rw [Equiv.Perm.coe_mul, ← MvPolynomial.rename_rename]
       _ = MvPolynomial.rename τ f := by rw [h2']
 
 private theorem altRep_symm_skew_parts_mem {n d : ℕ} {τ : Equiv.Perm (Fin n)}
@@ -643,14 +627,11 @@ private theorem altRep_symm_skew_parts_mem {n d : ℕ} {τ : Equiv.Perm (Fin n)}
     (f : homogInvariants (altRep K n) d) :
     ((2 : K)⁻¹ • (f.val + MvPolynomial.rename τ f.val)) ∈ homogInvariants (permRep K n) d ∧
     ((2 : K)⁻¹ • (f.val - MvPolynomial.rename τ f.val)) ∈ skewHomogSubmodule K n d := by
-  have hτ_hom : (MvPolynomial.rename τ f.val).IsHomogeneous d := by
-    rw [← polyAct_permRep_eq_rename K τ f.val]
-    exact polyAct_isHomogeneous (permRep K n) τ f.property.left
+  have hτ_hom : (MvPolynomial.rename τ f.val).IsHomogeneous d :=
+    f.property.left.rename_isHomogeneous
   have hστf : ∀ σ : Equiv.Perm (Fin n),
-      MvPolynomial.rename σ (MvPolynomial.rename τ f.val) = MvPolynomial.rename (σ * τ) f.val := by
-    intro σ
-    rw [← polyAct_permRep_eq_rename, ← polyAct_permRep_eq_rename, ← polyAct_mul,
-      polyAct_permRep_eq_rename]
+      MvPolynomial.rename σ (MvPolynomial.rename τ f.val) = MvPolynomial.rename (σ * τ) f.val :=
+    fun σ => MvPolynomial.rename_rename τ σ f.val
   have hact_f := rename_eq_ite_of_mem_altRep hτ_sign hτ_sq f.property.right
   refine ⟨⟨?_, fun σ => ?_⟩, ⟨?_, fun σ => ?_⟩⟩
   · rw [SetLike.mem_coe, MvPolynomial.mem_homogeneousSubmodule]
@@ -741,8 +722,11 @@ private theorem exists_symm_mul_vandermonde_eq_of_skew (h2 : (2 : K) ≠ 0) {n d
   have hg_hom : g.IsHomogeneous (d - n.choose 2) := by
     have hcomp : f.val = vandermondePoly K n *
         MvPolynomial.homogeneousComponent (d - n.choose 2) g := by
-      rw [← MvPolynomial.homogeneousComponent_eq_self f.property.left, hg, mul_comm,
-        homogeneousComponent_mul_of_isHomogeneous hd g hv_hom, mul_comm]
+      have hmul : MvPolynomial.homogeneousComponent d (g * vandermondePoly K n) =
+          MvPolynomial.homogeneousComponent (d - n.choose 2) g * vandermondePoly K n :=
+        MvPolynomial.weightedHomogeneousComponent_mul_of_isWeightedHomogeneous_right hv_hom hd
+      rw [← MvPolynomial.homogeneousComponent_eq_self f.property.left, hg, mul_comm, hmul,
+        mul_comm]
     rw [mul_left_cancel₀ hv_ne (hg.symm.trans hcomp)]
     exact MvPolynomial.homogeneousComponent_isHomogeneous _ _
   have hg_inv : g ∈ invariantSubalgebra (permRep K n) := by
@@ -802,7 +786,7 @@ theorem finrank_homogInvariants_altRep (h2 : (2 : K) ≠ 0) (n d : ℕ) :
   by_cases hn2 : 2 ≤ n
   · -- For `n ≥ 2`, split `A_n`-invariants into `S_n`-invariants and skew-symmetric polynomials.
     have hhom_fin : FiniteDimensional K (MvPolynomial.homogeneousSubmodule (Fin n) K d) :=
-      Module.Finite.iff_fg.mpr (fg_homogeneousSubmodule K n d)
+      Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg (Fin n) K d)
     have hSkew_fin : Module.Finite K (skewHomogSubmodule K n d) :=
       @Submodule.finiteDimensional_of_le K (MvPolynomial (Fin n) K) _ _ _
         (skewHomogSubmodule K n d) (MvPolynomial.homogeneousSubmodule (Fin n) K d) hhom_fin

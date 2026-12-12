@@ -122,21 +122,8 @@ private theorem molienDenom_coeff_zero (M : Matrix (Fin n) (Fin n) K) :
 private theorem coeff_sum_C_mul_X_pow {R : Type*} [CommRing R] (s : ℕ → R) (D b : ℕ) :
     (∑ d ∈ Finset.range (D + 1), Polynomial.C (s d) * Polynomial.X ^ d).coeff b =
       if b ≤ D then s b else 0 := by
-  change (Polynomial.lcoeff R b) _ = _
-  rw [map_sum]
-  have hterm : ∀ d ∈ Finset.range (D + 1),
-      (Polynomial.lcoeff R b) (Polynomial.C (s d) * Polynomial.X ^ d) =
-      if d = b then s d else 0 := by
-    intro d _
-    simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-    by_cases hdb : d = b
-    · rw [hdb, ite_eq_left rfl, ite_eq_left rfl, mul_one]
-    · rw [ite_eq_right hdb, ite_eq_right (Ne.symm hdb), mul_zero]
-  rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq']
-  have hiff : b ∈ Finset.range (D + 1) ↔ b ≤ D := by
-    rw [Finset.mem_range]
-    omega
-  exact if_congr hiff rfl rfl
+  rw [Polynomial.finsetSum_coeff]
+  simp_rw [Polynomial.coeff_C_mul_X_pow, Finset.sum_ite_eq, Finset.mem_range, Nat.lt_succ_iff]
 
 private theorem molienSeriesCoeff_succ (M : Matrix (Fin n) (Fin n) K) (d : ℕ) :
     molienSeriesCoeff M (d + 1) =
@@ -381,8 +368,11 @@ private theorem monomBasis_repr_apply (K : Type*) [Field K] (n d : ℕ)
 private noncomputable def homogAct {K : Type*} [Field K] {n : ℕ}
     (M : Matrix (Fin n) (Fin n) K) (d : ℕ) :
     Module.End K (MvPolynomial.homogeneousSubmodule (Fin n) K d) :=
-  (linearSubst M.transpose).toLinearMap.restrict fun _ hf =>
-    aeval_linear_isHomogeneous M.transpose hf
+  (linearSubst M.transpose).toLinearMap.restrict fun _ hf => by
+    simpa only [linearSubst, AlgHom.toLinearMap_apply, MvPolynomial.mem_homogeneousSubmodule,
+      one_mul] using hf.aeval _ fun i =>
+        MvPolynomial.IsHomogeneous.sum _ _ _ fun j _ =>
+          MvPolynomial.isHomogeneous_C_mul_X (M.transpose i j) j
 
 private theorem homogAct_mul {K : Type*} [Field K] {n : ℕ}
     (M N : Matrix (Fin n) (Fin n) K) (d : ℕ) :
@@ -967,7 +957,8 @@ theorem molien_hilbert_series_of_card_ne_zero (ρ : G →* Matrix.GeneralLinearG
       rw [hP_val]
       exact hRey.apply_eq_self hv.right
   -- Compute `trace P` via `IsProj.trace` and via `trace_homogAct_eq_molienSeriesCoeff`.
-  have hVfin : FiniteDimensional K V := Module.Finite.iff_fg.mpr (fg_homogeneousSubmodule K n d)
+  have hVfin : FiniteDimensional K V :=
+    Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg (Fin n) K d)
   have hpfin : Module.Finite K pSub := Module.Finite.of_injective pSub.subtype Subtype.val_injective
   have hkfin : Module.Finite K (LinearMap.ker P) :=
     Module.Finite.of_injective (LinearMap.ker P).subtype Subtype.val_injective

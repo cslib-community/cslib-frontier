@@ -17,7 +17,6 @@ public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 
 import CslibFrontier.Foundations.Combinatorics.InclusionMatrix
 import Mathlib.Data.Nat.Prime.Factorial
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -35,8 +34,6 @@ fiber-count blocks.
 
 - `Cslib.Algebra.InvariantTheory.polyAct_richmanRep_X`: coordinate action `x_r ↦ x_r`,
   `y_r ↦ y_r + t * x_r` of `richmanRep p m`.
-- `Cslib.Algebra.InvariantTheory.zmod_sum_pow`: power-sum evaluation
-  `∑ t : ZMod p, t ^ k = if 1 ≤ k ∧ (p - 1) ∣ k then -1 else 0`.
 - `Cslib.Algebra.InvariantTheory.richman_invariant_ydeg_le_xdeg`: for every
   `richmanRep p m`-invariant `h` and every monomial `α ∈ h.support` with pair degrees `< p` and
   total `x`-degree `< p - 1`, the total `y`-degree satisfies
@@ -92,41 +89,27 @@ theorem richmanMonom_Y {m : ℕ} (c a : Fin m → ℕ) (r : Fin m) :
   have hsub : (⟨m + r.val - m, by omega⟩ : Fin m) = r := Fin.ext (by simp)
   simp only [richmanMonom, richmanY, Finsupp.coe_equivFunOnFinite_symm, hnot, ↓reduceDIte, hsub]
 
-/-- Every index `j : Fin (2 * m)` with `¬ j.val < m` equals `richmanY ⟨j.val - m, _⟩`. -/
-theorem eq_richmanY_of_not_lt {m : ℕ} {j : Fin (2 * m)} (hlt : ¬ j.val < m) :
+private theorem eq_richmanY_of_not_lt {m : ℕ} {j : Fin (2 * m)} (hlt : ¬ j.val < m) :
     j = richmanY ⟨j.val - m, by omega⟩ := by
   apply Fin.ext
   change j.val = m + (j.val - m)
   omega
 
 /-- Equivalence splitting `Fin (2 * m)` into its `x`-coordinates and `y`-coordinates. -/
-def richmanSplitEquiv (m : ℕ) : Fin m ⊕ Fin m ≃ Fin (2 * m) where
-  toFun := Sum.elim richmanX richmanY
-  invFun j :=
-    if hlt : j.val < m then Sum.inl ⟨j.val, hlt⟩ else Sum.inr ⟨j.val - m, by omega⟩
-  left_inv s := by
-    cases s with
-    | inl r => simp only [Sum.elim_inl, richmanX, r.isLt, ↓reduceDIte]
-    | inr r =>
-      have hnot : ¬ (m + r.val < m) := by omega
-      simp only [Sum.elim_inr, richmanY, hnot, ↓reduceDIte]
-      congr 1
-      exact Fin.ext (by simp)
-  right_inv j := by
-    by_cases hlt : j.val < m
-    · simp only [hlt, ↓reduceDIte, Sum.elim_inl, richmanX]
-    · simp only [hlt, ↓reduceDIte, Sum.elim_inr]
-      exact (eq_richmanY_of_not_lt hlt).symm
+def richmanSplitEquiv (m : ℕ) : Fin m ⊕ Fin m ≃ Fin (2 * m) :=
+  finSumFinEquiv.trans (finCongr (Nat.two_mul m).symm)
 
 /-- Action of `richmanSplitEquiv m` on left-half indices. -/
 @[simp]
 theorem richmanSplitEquiv_inl (m : ℕ) (r : Fin m) :
-    richmanSplitEquiv m (Sum.inl r) = richmanX r := by rfl
+    richmanSplitEquiv m (Sum.inl r) = richmanX r :=
+  Fin.ext (by simp [richmanSplitEquiv, richmanX])
 
 /-- Action of `richmanSplitEquiv m` on right-half indices. -/
 @[simp]
 theorem richmanSplitEquiv_inr (m : ℕ) (r : Fin m) :
-    richmanSplitEquiv m (Sum.inr r) = richmanY r := by rfl
+    richmanSplitEquiv m (Sum.inr r) = richmanY r :=
+  Fin.ext (by simp [richmanSplitEquiv, richmanY, add_comm])
 
 end RichmanCoordinates
 
@@ -270,31 +253,6 @@ theorem polyAct_richmanRep_X {m : ℕ} (g : Multiplicative (ZMod p)) (r : Fin m)
   ∑ t : ZMod p, ∏ r : Fin m,
     (MvPolynomial.X (richmanY r) + MvPolynomial.C t * MvPolynomial.X (richmanX r)) ^ (p - 1)
 
-/-- Power-sum identity over `ZMod p` for prime `p`. -/
-theorem zmod_sum_pow (k : ℕ) :
-    (∑ t : ZMod p, t ^ k) = if 1 ≤ k ∧ (p - 1) ∣ k then (-1 : ZMod p) else 0 := by
-  by_cases hk0 : k = 0
-  · subst hk0
-    simp only [pow_zero, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul, mul_one,
-      ZMod.natCast_self]
-    exact (ite_eq_right (fun h => by omega)).symm
-  · have hk1 : 1 ≤ k := by omega
-    have hsplit : (∑ t : ZMod p, t ^ k) = ∑ u : (ZMod p)ˣ, (u : ZMod p) ^ k := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod p)), zero_pow hk0, zero_add]
-      symm
-      refine Finset.sum_bij (fun (u : (ZMod p)ˣ) _ => (u : ZMod p))
-        (fun u _ => Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩)
-        (fun _ _ _ _ h => Units.ext h)
-        (fun x hx => ⟨Units.mk0 x (Finset.mem_erase.mp hx).left, Finset.mem_univ _, rfl⟩)
-        (fun _ _ => rfl)
-    rw [hsplit]
-    have h := FiniteField.sum_pow_units (ZMod p) k
-    rw [ZMod.card] at h
-    rw [h]
-    by_cases hdvd : (p - 1) ∣ k
-    · simp only [hk1, hdvd, and_self, ↓reduceIte]
-    · simp only [hdvd, and_false, ↓reduceIte]
-
 end RichmanRep
 
 section BinomialBlockLift
@@ -313,43 +271,6 @@ private theorem zmod_choose_ne_zero_of_lt {c k : ℕ} (hc : c < p) (hk : k ≤ c
     exact dvd_mul_of_dvd_left (dvd_mul_of_dvd_left hdvd _) _
   have hle := hp.dvd_factorial.mp hdvd_fac
   omega
-
-/-- Summing a function over all `d`-element subsets of a `(d + 1)`-element finset `B` equals
-summing over `B.erase x` for `x ∈ B`. -/
-private theorem sum_powersetCard_pred_eq_sum_erase {α : Type*} [DecidableEq α]
-    {M : Type*} [AddCommMonoid M] {B : Finset α} {d : ℕ} (hBcard : B.card = d + 1)
-    (v : Finset α → M) :
-    ∑ A ∈ B.powersetCard d, v A = ∑ x ∈ B, v (B.erase x) := by
-  symm
-  refine Finset.sum_bij (fun x _ => B.erase x) ?_ ?_ ?_ (fun _ _ => rfl)
-  · intro x hx
-    refine Finset.mem_powersetCard.mpr ⟨Finset.erase_subset x B, ?_⟩
-    rw [Finset.card_erase_of_mem hx, hBcard]
-    omega
-  · intro x₁ hx₁ x₂ _ h
-    by_contra hne
-    have hmem : x₁ ∈ B.erase x₂ := Finset.mem_erase.mpr ⟨hne, hx₁⟩
-    rw [← h] at hmem
-    exact Finset.notMem_erase x₁ B hmem
-  · intro A hA
-    obtain ⟨hAB, hAcard⟩ := Finset.mem_powersetCard.mp hA
-    have hsdiff : (B \ A).card = 1 := by
-      rw [Finset.card_sdiff_of_subset hAB, hBcard, hAcard]
-      omega
-    obtain ⟨x, hx⟩ := Finset.card_eq_one.mp hsdiff
-    have hxB : x ∈ B := (Finset.mem_sdiff.mp (hx ▸ Finset.mem_singleton_self x)).left
-    refine ⟨x, hxB, ?_⟩
-    ext y
-    simp only [Finset.mem_erase]
-    constructor
-    · rintro ⟨hyx, hyB⟩
-      by_contra hyA
-      have hmem : y ∈ B \ A := Finset.mem_sdiff.mpr ⟨hyB, hyA⟩
-      rw [hx, Finset.mem_singleton] at hmem
-      exact hyx hmem
-    · intro hyA
-      refine ⟨fun hyx => ?_, hAB hyA⟩
-      exact (Finset.mem_sdiff.mp (hx ▸ Finset.mem_singleton_self x)).right (hyx ▸ hyA)
 
 /-- Fiber-count vector of a subset `A ⊆ Σ r : Fin m, Fin (c r)`. -/
 private def fiberCount {m : ℕ} (c : Fin m → ℕ) (A : Finset (Σ r : Fin m, Fin (c r)))
@@ -553,7 +474,15 @@ private theorem binomial_block_lift_injective {m dx : ℕ} (c : Fin m → ℕ) (
       ∑ A ∈ B.powersetCard dx, v A = 0 := by
     intro B hB
     have hBcard : B.card = dx + 1 := (Finset.mem_powersetCard.mp hB).right
-    rw [sum_powersetCard_pred_eq_sum_erase hBcard v]
+    have hsplit : ∑ A ∈ B.powersetCard dx, v A = ∑ x ∈ B, v (B.erase x) := by
+      have h1 := Finset.sum_sum_powersetCard_erase v dx B
+      rw [hBcard, Nat.add_sub_cancel_left, one_smul] at h1
+      refine h1.symm.trans (Finset.sum_congr rfl fun x hx => ?_)
+      have hcard : (B.erase x).card = dx := by
+        rw [Finset.card_erase_of_mem hx, hBcard]
+        rfl
+      rw [← hcard, Finset.powersetCard_self, Finset.sum_singleton]
+    rw [hsplit]
     exact binomial_block_weight_step p c hc w hw B hBcard
   -- Apply inclusion-matrix injectivity over `ZMod p`.
   have hcardα : 2 * dx + 1 ≤ Fintype.card α := by

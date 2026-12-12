@@ -117,31 +117,7 @@ private theorem isHomogeneous_esymmAlgEquiv_of_isWeightedHomogeneous {n w : ℕ}
       simp only [MvPolynomial.esymmAlgHom_apply, MvPolynomial.aeval_X]
     rw [map_pow, SubmonoidClass.coe_pow, heX]
     simpa only [mul_comm] using (esymm_isHomogeneous (R := R) n (x.val + 1)).pow (d x)
-  simpa only [zero_add] using
-    (MvPolynomial.isHomogeneous_C (Fin n) (P.coeff d)).mul hprod
-
-private theorem sum_weightedHomogeneousComponent_esymmWeight {n : ℕ}
-    (P : MvPolynomial (Fin n) R) :
-    P = ∑ w ∈ P.support.image (fun m => Finsupp.weight (esymmWeight n) m),
-      MvPolynomial.weightedHomogeneousComponent (esymmWeight n) w P := by
-  ext m
-  rw [MvPolynomial.coeff_sum]
-  simp_rw [MvPolynomial.coeff_weightedHomogeneousComponent]
-  by_cases hm : m ∈ P.support
-  · have hmem : Finsupp.weight (esymmWeight n) m ∈
-        P.support.image (fun m => Finsupp.weight (esymmWeight n) m) :=
-      Finset.mem_image_of_mem _ hm
-    rw [Finset.sum_eq_single (Finsupp.weight (esymmWeight n) m)]
-    · simp only [↓reduceIte]
-    · intro w _ hne
-      simp only [hne.symm, ↓reduceIte]
-    · intro hnot
-      exact absurd hmem hnot
-  · have h0 : P.coeff m = 0 := MvPolynomial.notMem_support_iff.mp hm
-    rw [h0]
-    symm
-    refine Finset.sum_eq_zero fun w _ => ?_
-    split_ifs <;> rfl
+  exact hprod.C_mul (P.coeff d)
 
 /-- A symmetric polynomial is homogeneous of degree `d` iff its representation in elementary
 symmetric polynomials is weighted-homogeneous of weight `d` under `esymmWeight n`. -/
@@ -155,16 +131,23 @@ theorem isHomogeneous_iff_isWeightedHomogeneous_equiv {n d : ℕ}
   · intro hf
     set P := e.symm f with hPdef
     -- Decompose `P` by `esymmWeight` and map each weighted component to a homogeneous summand.
+    have hPsum : P = ∑ w ∈ P.support.image (Finsupp.weight (esymmWeight n)),
+        MvPolynomial.weightedHomogeneousComponent (esymmWeight n) w P :=
+      (MvPolynomial.sum_weightedHomogeneousComponent (esymmWeight n) P).symm.trans <|
+        finsum_eq_sum_of_support_subset _ (s := P.support.image (Finsupp.weight (esymmWeight n)))
+          fun w hw => by
+            by_contra hnot
+            exact hw (MvPolynomial.weightedHomogeneousComponent_eq_zero_of_notMem _ P w hnot)
     have hfval : f.val =
-        ∑ w ∈ P.support.image (fun m => Finsupp.weight (esymmWeight n) m),
+        ∑ w ∈ P.support.image (Finsupp.weight (esymmWeight n)),
           (e (MvPolynomial.weightedHomogeneousComponent (esymmWeight n) w P)).val := by
       have h1 : f = e P := by simp only [hPdef, AlgEquiv.apply_symm_apply]
-      conv_lhs => rw [h1, sum_weightedHomogeneousComponent_esymmWeight P, map_sum]
+      conv_lhs => rw [h1, hPsum, map_sum]
       exact map_sum (MvPolynomial.symmetricSubalgebra (Fin n) R).val _ _
     -- Match the degree-`d` homogeneous component of `f` with the weight-`d` component of `P`.
     have hcomp : MvPolynomial.homogeneousComponent d f.val =
         (e (MvPolynomial.weightedHomogeneousComponent (esymmWeight n) d P)).val := by
-      by_cases hd : d ∈ P.support.image (fun m => Finsupp.weight (esymmWeight n) m)
+      by_cases hd : d ∈ P.support.image (Finsupp.weight (esymmWeight n))
       · rw [hfval, map_sum, Finset.sum_eq_single d]
         · exact MvPolynomial.homogeneousComponent_eq_self
             (isHomogeneous_esymmAlgEquiv_of_isWeightedHomogeneous
@@ -176,13 +159,8 @@ theorem isHomogeneous_iff_isWeightedHomogeneous_equiv {n d : ℕ}
           exact ite_eq_right hne.symm
         · intro hnot
           exact absurd hd hnot
-      · have hzero : MvPolynomial.weightedHomogeneousComponent (esymmWeight n) d P = 0 := by
-          ext m
-          rw [MvPolynomial.coeff_weightedHomogeneousComponent, AddMonoidAlgebra.coeff_zero]
-          split_ifs with hwm
-          · by_contra hne
-            exact hd (Finset.mem_image.mpr ⟨m, MvPolynomial.mem_support_iff.mpr hne, hwm⟩)
-          · rfl
+      · have hzero : MvPolynomial.weightedHomogeneousComponent (esymmWeight n) d P = 0 :=
+          MvPolynomial.weightedHomogeneousComponent_eq_zero_of_notMem _ P d hd
         rw [hzero, map_zero, ZeroMemClass.coe_zero, hfval, map_sum]
         refine Finset.sum_eq_zero fun w hw => ?_
         have hne : w ≠ d := fun h => hd (h ▸ hw)

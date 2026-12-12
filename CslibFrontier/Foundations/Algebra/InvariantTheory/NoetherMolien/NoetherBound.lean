@@ -54,9 +54,8 @@ subalgebra `invariantSubalgebra ρ`, its degree-`d` homogeneous invariant submod
 The proof of Noether's bound avoids the infinite-field Zariski-density shortcut by combining
 `Cslib.Algebra.boolean_cube_polarization` with the orbit elementary symmetric polynomials
 `∏_{g ∈ G} (ℓ - polyAct ρ g ℓ) = 0`, so it applies uniformly to finite and infinite fields alike.
-Shared homogeneity and monomial-factorization lemmas (`aeval_linear_isHomogeneous`,
-`homogeneousComponent_mul_of_isHomogeneous`, `exists_fin_prod_X_eq_monomial`,
-`fg_homogeneousSubmodule`, `homogInvariants`) are exported for the sibling Molien and classical
+Shared homogeneity and monomial-factorization lemmas (`exists_fin_prod_X_eq_monomial`,
+`reynoldsOp_isHomogeneous`, `homogInvariants`) are exported for the sibling Molien and classical
 representation modules.
 -/
 
@@ -76,44 +75,14 @@ section PolynomialAction
 
 variable {G : Type u} {K : Type v} [Group G] [CommRing K] {n : ℕ}
 
-/-- Substituting homogeneous linear forms preserves homogeneity of multivariate polynomials. -/
-theorem aeval_linear_isHomogeneous {d : ℕ} (M : Matrix (Fin n) (Fin n) K)
-    {f : MvPolynomial (Fin n) K} (hf : f.IsHomogeneous d) :
-    (MvPolynomial.aeval
-      (fun i => ∑ j : Fin n, MvPolynomial.C (M i j) * MvPolynomial.X j) f).IsHomogeneous d := by
-  change (linearSubst M f).IsHomogeneous d
-  rw [f.as_sum, map_sum]
-  refine MvPolynomial.IsHomogeneous.sum _ _ _ fun m hm => ?_
-  have hdeg : ∑ i ∈ m.support, m i = d := by
-    have hw := hf (MvPolynomial.mem_support_iff.mp hm)
-    rw [Finsupp.weight_apply, Finsupp.sum] at hw
-    simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
-  rw [MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod]
-  have hC : linearSubst M (MvPolynomial.C (f.coeff m)) = MvPolynomial.C (f.coeff m) :=
-    AlgHom.commutes (linearSubst M) (f.coeff m)
-  rw [hC]
-  have hprod : (∏ x ∈ m.support,
-      linearSubst M (MvPolynomial.X x ^ m x)).IsHomogeneous d := by
-    rw [← hdeg]
-    refine MvPolynomial.IsHomogeneous.prod m.support _ (fun x => m x) fun x _ => ?_
-    rw [map_pow]
-    have hX : (linearSubst M (MvPolynomial.X x)).IsHomogeneous 1 := by
-      simp only [linearSubst, MvPolynomial.aeval_X]
-      refine MvPolynomial.IsHomogeneous.sum _ _ _ fun j _ => ?_
-      simpa only [zero_add] using
-        (MvPolynomial.isHomogeneous_C (Fin n) (M x j)).mul (MvPolynomial.isHomogeneous_X K j)
-    simpa only [one_mul] using hX.pow (m x)
-  simpa only [zero_add] using (MvPolynomial.isHomogeneous_C (Fin n) (f.coeff m)).mul hprod
-
 /-- Left linear action of `g : G` on `MvPolynomial (Fin n) K` induced by a matrix representation
 `ρ : G →* Matrix.GeneralLinearGroup (Fin n) K`. -/
 @[expose] noncomputable def polyAct (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (g : G) :
     MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin n) K :=
   MvPolynomial.aeval fun i => ∑ j : Fin n, MvPolynomial.C ((ρ g).val j i) * MvPolynomial.X j
 
-/-- The identity element acts trivially under `polyAct`. -/
-@[simp]
-theorem polyAct_one (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (f : MvPolynomial (Fin n) K) :
+private theorem polyAct_one (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K)
+    (f : MvPolynomial (Fin n) K) :
     polyAct ρ 1 f = f := by
   change linearSubst (ρ 1).val.transpose f = f
   rw [map_one, Units.val_one, Matrix.transpose_one, linearSubst_one]
@@ -126,10 +95,12 @@ theorem polyAct_mul (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (g h : G)
     linearSubst (ρ g).val.transpose (linearSubst (ρ h).val.transpose f)
   rw [map_mul, Units.val_mul, Matrix.transpose_mul, MvPolynomial.linearSubst_linearSubst]
 
-/-- `polyAct ρ g` preserves homogeneity of degree `d`. -/
-theorem polyAct_isHomogeneous {d : ℕ} (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (g : G)
-    {f : MvPolynomial (Fin n) K} (hf : f.IsHomogeneous d) : (polyAct ρ g f).IsHomogeneous d :=
-  aeval_linear_isHomogeneous (ρ g).val.transpose hf
+private theorem polyAct_isHomogeneous {d : ℕ} (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K)
+    (g : G) {f : MvPolynomial (Fin n) K} (hf : f.IsHomogeneous d) :
+    (polyAct ρ g f).IsHomogeneous d := by
+  simpa only [polyAct, one_mul] using hf.aeval _ fun i =>
+    MvPolynomial.IsHomogeneous.sum _ _ _ fun j _ =>
+      MvPolynomial.isHomogeneous_C_mul_X ((ρ g).val j i) j
 
 /-- The invariant subalgebra `K[X]^G` of polynomials fixed by `polyAct ρ g` for all `g : G`. -/
 @[expose] noncomputable def invariantSubalgebra (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) :
@@ -181,35 +152,6 @@ private theorem homogeneousComponent_mem_invariantSubalgebra {d : ℕ}
     MvPolynomial.homogeneousComponent d f ∈ invariantSubalgebra ρ := by
   intro g
   rw [polyAct_homogeneousComponent, (mem_invariantSubalgebra_iff ρ f).mp hf g]
-
-/-- Multiplying by a degree-`k` homogeneous polynomial shifts homogeneous components by `k`. -/
-theorem homogeneousComponent_mul_of_isHomogeneous {d k : ℕ} (hkd : k ≤ d)
-    (q : MvPolynomial (Fin n) K) {h : MvPolynomial (Fin n) K} (hh : h.IsHomogeneous k) :
-    MvPolynomial.homogeneousComponent d (q * h) =
-      MvPolynomial.homogeneousComponent (d - k) q * h := by
-  conv_lhs => rw [← MvPolynomial.sum_homogeneousComponent q]
-  rw [Finset.sum_mul, map_sum]
-  by_cases hmem : d - k ∈ Finset.range (q.totalDegree + 1)
-  · rw [Finset.sum_eq_single (d - k)]
-    · have hhom : (MvPolynomial.homogeneousComponent (d - k) q * h).IsHomogeneous d := by
-        have h1 := (MvPolynomial.homogeneousComponent_isHomogeneous (d - k) q).mul hh
-        rwa [Nat.sub_add_cancel hkd] at h1
-      exact MvPolynomial.homogeneousComponent_eq_self hhom
-    · intro j _ hne
-      rw [MvPolynomial.homogeneousComponent_of_mem
-        ((MvPolynomial.homogeneousComponent_isHomogeneous j q).mul hh)]
-      exact ite_eq_right (by omega)
-    · intro hnot
-      exact absurd hmem hnot
-  · have hlt : q.totalDegree < d - k := by
-      rw [Finset.mem_range] at hmem
-      omega
-    rw [MvPolynomial.homogeneousComponent_eq_zero (d - k) q hlt, zero_mul]
-    refine Finset.sum_eq_zero fun j hj => ?_
-    have hjlt : j < q.totalDegree + 1 := Finset.mem_range.mp hj
-    rw [MvPolynomial.homogeneousComponent_of_mem
-      ((MvPolynomial.homogeneousComponent_isHomogeneous j q).mul hh)]
-    exact ite_eq_right (by omega)
 
 private theorem exists_finsupp_single_add_of_sum_eq_succ {k : ℕ} (α : Fin n →₀ ℕ)
     (hα : ∑ i : Fin n, α i = k + 1) :
@@ -269,67 +211,6 @@ end PolynomialAction
 
 section GradedSubmodules
 
-/-- Every degree-`d` homogeneous polynomial submodule in `n` variables over a field is finitely
-generated. -/
-theorem fg_homogeneousSubmodule (K : Type v) [Field K] (n d : ℕ) :
-    (MvPolynomial.homogeneousSubmodule (Fin n) K d).FG := by
-  -- Embed degree-`d` exponent tuples into `MvPolynomial (Fin n) K` as unit monomials.
-  let emb : (Fin n → ℕ) ↪ MvPolynomial (Fin n) K :=
-    ⟨fun α => MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm α) (1 : K), by
-      intro α₁ α₂ h
-      have hc := congrArg (fun p => p.coeff (Finsupp.equivFunOnFinite.symm α₁)) h
-      simp only [MvPolynomial.coeff_monomial, ↓reduceIte] at hc
-      by_contra hne
-      have hne' : Finsupp.equivFunOnFinite.symm α₂ ≠ Finsupp.equivFunOnFinite.symm α₁ :=
-        fun heq => hne (Finsupp.equivFunOnFinite.symm.injective heq).symm
-      rw [ite_eq_right hne'] at hc
-      exact one_ne_zero hc⟩
-  let idx : Finset (Fin n → ℕ) :=
-    (Fintype.piFinset fun _ : Fin n => Finset.range (d + 1)).filter
-      fun α => ∑ i : Fin n, α i = d
-  refine ⟨idx.map emb, le_antisymm ?_ ?_⟩
-  · -- Each mapped monomial has degree `d`.
-    rw [Submodule.span_le]
-    intro p hp
-    rcases Finset.mem_map.mp (Finset.mem_coe.mp hp) with ⟨α, hα, rfl⟩
-    have hsum : ∑ i : Fin n, α i = d := (Finset.mem_filter.mp hα).right
-    rw [SetLike.mem_coe, MvPolynomial.mem_homogeneousSubmodule]
-    dsimp only [emb, Function.Embedding.coeFn_mk]
-    refine MvPolynomial.isHomogeneous_monomial (1 : K) ?_
-    change ∑ i ∈ (Finsupp.equivFunOnFinite.symm α).support,
-        (Finsupp.equivFunOnFinite.symm α) i = d
-    rw [Finset.sum_subset (Finset.subset_univ _)
-      (fun i _ hi => Finsupp.notMem_support_iff.mp hi)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm]
-    exact hsum
-  · -- Every degree-`d` homogeneous polynomial is a `K`-linear combination of these monomials.
-    intro p hp
-    rw [MvPolynomial.mem_homogeneousSubmodule] at hp
-    rw [p.as_sum]
-    refine Submodule.sum_mem _ fun m hm => ?_
-    have hdeg : ∑ i : Fin n, m i = d := by
-      have hw := hp (MvPolynomial.mem_support_iff.mp hm)
-      rw [Finsupp.weight_apply] at hw
-      simp only [Pi.one_apply, smul_eq_mul, mul_one] at hw
-      rw [Finsupp.sum_fintype _ _ (fun _ => rfl)] at hw
-      exact hw
-    have hmemS : MvPolynomial.monomial m (1 : K) ∈ idx.map emb := by
-      refine Finset.mem_map.mpr ⟨(m : Fin n → ℕ), Finset.mem_filter.mpr ⟨?_, hdeg⟩, ?_⟩
-      · rw [Fintype.mem_piFinset]
-        intro i
-        rw [Finset.mem_range]
-        have hle : m i ≤ ∑ j : Fin n, m j :=
-          Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-        omega
-      · change MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm
-          (Finsupp.equivFunOnFinite m)) (1 : K) = MvPolynomial.monomial m (1 : K)
-        rw [Finsupp.equivFunOnFinite.symm_apply_apply]
-    have hsmul : MvPolynomial.monomial m (p.coeff m) =
-        p.coeff m • MvPolynomial.monomial m (1 : K) := by
-      rw [MvPolynomial.smul_monomial, smul_eq_mul, mul_one]
-    rw [hsmul]
-    exact Submodule.smul_mem _ _ (Submodule.subset_span hmemS)
-
 /-- The degree-`d` homogeneous component of `invariantSubalgebra ρ`. -/
 @[expose] noncomputable def homogInvariants {G : Type u} {K : Type v} [Group G] [Field K] {n : ℕ}
     (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (d : ℕ) :
@@ -341,7 +222,7 @@ instance instFiniteDimensionalHomogInvariants {G : Type u} {K : Type v} [Group G
     {n : ℕ} (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (d : ℕ) :
     FiniteDimensional K (homogInvariants ρ d) :=
   haveI : FiniteDimensional K (MvPolynomial.homogeneousSubmodule (Fin n) K d) :=
-    Module.Finite.iff_fg.mpr (fg_homogeneousSubmodule K n d)
+    Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg (Fin n) K d)
   Submodule.finiteDimensional_inf_left
     (MvPolynomial.homogeneousSubmodule (Fin n) K d) (invariantSubalgebra ρ).toSubmodule
 
@@ -397,14 +278,8 @@ theorem reynoldsOp_isHomogeneous {d : ℕ} (ρ : G →* Matrix.GeneralLinearGrou
     {f : MvPolynomial (Fin n) K} (hf : f.IsHomogeneous d) :
     (reynoldsOp ρ f).IsHomogeneous d := by
   simp only [reynoldsOp, LinearMap.smul_apply, LinearMap.sum_apply, AlgHom.toLinearMap_apply]
-  have hsum : (∑ g : G, polyAct ρ g f).IsHomogeneous d :=
-    MvPolynomial.IsHomogeneous.sum _ _ _ fun g _ => polyAct_isHomogeneous ρ g hf
-  have hsmul : (Fintype.card G : K)⁻¹ • (∑ g : G, polyAct ρ g f) =
-      MvPolynomial.C (Fintype.card G : K)⁻¹ * ∑ g : G, polyAct ρ g f := by
-    rw [MvPolynomial.C_mul']
-  rw [hsmul]
-  simpa only [zero_add] using
-    (MvPolynomial.isHomogeneous_C (Fin n) (Fintype.card G : K)⁻¹).mul hsum
+  exact (MvPolynomial.homogeneousSubmodule (Fin n) K d).smul_mem _
+    (MvPolynomial.IsHomogeneous.sum _ _ _ fun g _ => polyAct_isHomogeneous ρ g hf)
 
 /-- The `k`-th elementary symmetric sum over the `G`-orbit of a linear form `ℓ` is `G`-invariant
 and homogeneous of degree `k`. -/
@@ -627,13 +502,6 @@ private theorem homogeneous_mem_hilbertIdeal_of_ge {d : ℕ}
   rw [hsmul]
   exact Ideal.mul_mem_left _ _ (hmon d hd m hdeg)
 
-private theorem isHomogeneous_totalDegree_le {R : Type*} [CommSemiring R] {σ : Type*} {d : ℕ}
-    {f : MvPolynomial σ R} (hf : f.IsHomogeneous d) : f.totalDegree ≤ d := by
-  by_cases h0 : f = 0
-  · subst h0
-    simp
-  · exact le_of_eq (hf.totalDegree h0)
-
 /-- **Emmy Noether's (1915) / Benson (1993) degree bound:** whenever `(|G|! : K) ≠ 0`, the
 invariant subalgebra is generated by invariants of total degree at most `|G|`. -/
 theorem invariantSubalgebra_eq_adjoin_totalDegree_le_card
@@ -656,7 +524,7 @@ theorem invariantSubalgebra_eq_adjoin_totalDegree_le_card
     | ind d ih =>
       intro f hf hfd
       by_cases hle : d ≤ N
-      · exact Algebra.subset_adjoin ⟨hf, le_trans (isHomogeneous_totalDegree_le hfd) hle⟩
+      · exact Algebra.subset_adjoin ⟨hf, le_trans hfd.totalDegree_le hle⟩
       · -- Express `f` in the Hilbert ideal, project homogeneous parts, and apply `reynoldsOp`.
         have hfJ := homogeneous_mem_hilbertIdeal_of_ge ρ hchar (by omega) hfd
         rw [hilbertIdeal, Ideal.span, Submodule.mem_span_set] at hfJ
@@ -671,10 +539,13 @@ theorem invariantSubalgebra_eq_adjoin_totalDegree_le_card
         refine Subalgebra.sum_mem B fun h hh => ?_
         rcases hc_supp hh with ⟨hinv, k, hk, hhk⟩
         rw [Finset.mem_Icc] at hk
-        rw [homogeneousComponent_mul_of_isHomogeneous (by omega) (c h) hhk, mul_comm,
-          hRey.mul_left _ hinv]
+        have hmul : MvPolynomial.homogeneousComponent d (c h * h) =
+            MvPolynomial.homogeneousComponent (d - k) (c h) * h :=
+          MvPolynomial.weightedHomogeneousComponent_mul_of_isWeightedHomogeneous_right
+            hhk (by omega)
+        rw [hmul, mul_comm, hRey.mul_left _ hinv]
         refine Subalgebra.mul_mem B ?_ ?_
-        · exact Algebra.subset_adjoin ⟨hinv, le_trans (isHomogeneous_totalDegree_le hhk) hk.right⟩
+        · exact Algebra.subset_adjoin ⟨hinv, le_trans hhk.totalDegree_le hk.right⟩
         · exact ih (d - k) (by omega) _
             (hRey.mem_invariant _)
             (reynoldsOp_isHomogeneous ρ (MvPolynomial.homogeneousComponent_isHomogeneous _ _))
@@ -716,17 +587,8 @@ theorem exists_finset_adjoin_eq_invariantSubalgebra
   let M : Submodule K (MvPolynomial (Fin n) K) :=
     (Finset.range (N + 1)).sup (homogInvariants ρ)
   -- The finite supremum of `homogInvariants ρ k` for `k ≤ N` is finitely generated.
-  have hMfg : M.FG := by
-    have haux : ∀ s : Finset ℕ, (s.sup (homogInvariants ρ)).FG := by
-      intro s
-      induction s using Finset.induction_on with
-      | empty =>
-        rw [Finset.sup_empty]
-        exact Submodule.fg_bot
-      | @insert k s _ ih =>
-        rw [Finset.sup_insert]
-        exact (Module.Finite.iff_fg.mp (instFiniteDimensionalHomogInvariants ρ k)).sup ih
-    exact haux (Finset.range (N + 1))
+  have hMfg : M.FG := Submodule.fg_finset_sup _ _ fun k _ =>
+    Module.Finite.iff_fg.mp (instFiniteDimensionalHomogInvariants ρ k)
   -- Every element of `M` is an invariant of total degree at most `N`.
   have hMle : ∀ f ∈ M, f ∈ invariantSubalgebra ρ ∧ f.totalDegree ≤ N := by
     have haux : ∀ s : Finset ℕ, (∀ k ∈ s, k ≤ N) →
@@ -747,7 +609,7 @@ theorem exists_finset_adjoin_eq_invariantSubalgebra
         have hb_prop := ih (fun j hj => hs j (Finset.mem_insert_of_mem hj)) b hb
         refine ⟨Subalgebra.add_mem _ ha.right hb_prop.left, ?_⟩
         exact le_trans (MvPolynomial.totalDegree_add a b)
-          (max_le (le_trans (isHomogeneous_totalDegree_le ha_hom) hle_k) hb_prop.right)
+          (max_le (le_trans ha_hom.totalDegree_le hle_k) hb_prop.right)
     exact haux (Finset.range (N + 1)) (fun k hk => Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))
   -- A finite spanning set `S` of `M` generates `invariantSubalgebra ρ` by Noether's bound.
   rcases hMfg with ⟨S, hS⟩
