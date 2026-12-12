@@ -109,8 +109,8 @@ private theorem phase_basisState (H : (Fin 2 → Bool) → Fin 1 → Bool)
 private theorem instruction_phase_readout (H : (Fin 2 → Bool) → Fin 1 → Bool)
     (memory address : Bool) :
     (((readoutDevice memory).instruction H
-      (.gate (false, false, if address then 1 else 2, []))).instruction H .query).instruction H
-        (.gate (false, false, if address then 1 else 2, [])) = readoutDevice memory := by
+      (.gate (false, ⟨false, if address then 1 else 2, []⟩))).instruction H .query).instruction H
+        (.gate (false, ⟨false, if address then 1 else 2, []⟩)) = readoutDevice memory := by
   unfold readoutDevice
   rw [pureDevice_instruction H _ _ (decode_flip H address),
     pureDevice_instruction H _ _ (decode_query H),
@@ -129,7 +129,7 @@ private theorem run_round_readout (H : (Fin 2 → Bool) → Fin 1 → Bool)
 
 private theorem instruction_hadamard_readout (H : (Fin 2 → Bool) → Fin 1 → Bool)
     (memory : Bool) :
-    (readoutDevice memory).instruction H (.gate (false, true, 0, [])) =
+    (readoutDevice memory).instruction H (.gate (false, ⟨true, 0, []⟩)) =
       phaseDevice memory := by
   unfold readoutDevice phaseDevice
   rw [pureDevice_instruction H _ hMemory (by rfl)]
@@ -147,12 +147,12 @@ private theorem run_measure_phase (H : (Fin 2 → Bool) → Fin 1 → Bool)
 
 /-- The two-round native program with an additional memory measurement between its rounds.
 The controller discards this extra classical bit; the measurement still changes quantum memory. -/
-@[expose] def interrupted (_input : List Bool) : WordOracleComp PointerWalk.Operation Bool := do
+@[expose] def interrupted (_input : List Bool) : FunctionOracleComp PointerWalk.Operation Bool := do
   PointerWalk.prepare
   let address ← PointerWalk.round false
   let _ ← DeviceProgram.requestBit (.inl .measure) (Turing.MultiTapeTM.encUnary 0)
   let _ ← PointerWalk.round address
-  DeviceProgram.gate (false, true, 0, [])
+  DeviceProgram.gate (false, ⟨true, 0, []⟩)
   DeviceProgram.requestBit (.inl .measure) (Turing.MultiTapeTM.encUnary 0)
 
 /-- The actual intervening measurement destroys the phase relation: the final bit is fair,

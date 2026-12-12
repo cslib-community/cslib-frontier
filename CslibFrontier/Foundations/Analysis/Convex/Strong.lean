@@ -42,7 +42,7 @@ subgradients and the dual norm); here it follows from quadratic growth and the e
 
 * `strongConvexOn_iff_wrt_norm`: equivalence with Mathlib's `StrongConvexOn` for `N = norm`.
 * `StrongConvexOnWrt.smul`, `StrongConvexOnWrt.add_convexOn`, `StrongConvexOnWrt.add_const`,
-  `StrongConvexOn.smul`, `StrongConvexOn.add_convexOn`: closure properties.
+  `StrongConvexOn.smul`, `Cslib.ForMathlib.StrongConvexOn.add_convexOn`: closure properties.
 * `StrongConvexOnWrt.add_le_of_isMinOn`, `StrongConvexOn.add_le_of_isMinOn`: quadratic growth at a
   minimizer.
 * `sub_le_of_quad_growth`, `StrongConvexOnWrt.sub_le_of_isMinOn`,
@@ -182,10 +182,14 @@ theorem StrongConvexOn.smul {c : ℝ} (hc : 0 ≤ c) (hf : StrongConvexOn s m f)
     StrongConvexOn s (c * m) fun x => c • f x :=
   strongConvexOn_iff_wrt_norm.mpr ((strongConvexOn_iff_wrt_norm.mp hf).smul hc)
 
+namespace Cslib.ForMathlib.StrongConvexOn
+
 /-- Adding a convex function to an `m`-strongly convex function keeps it `m`-strongly convex. -/
-theorem StrongConvexOn.add_convexOn (hf : StrongConvexOn s m f) (hg : ConvexOn ℝ s g) :
+theorem add_convexOn (hf : StrongConvexOn s m f) (hg : ConvexOn ℝ s g) :
     StrongConvexOn s m (f + g) := by
   simpa only [StrongConvexOn, add_zero] using UniformConvexOn.add hf hg.uniformConvexOn_zero
+
+end Cslib.ForMathlib.StrongConvexOn
 
 /-- **Quadratic growth at a minimizer.** If `x` minimizes an `m`-strongly convex function `f` on
 `s`, then `f x + m / 2 * ‖y - x‖ ^ 2 ≤ f y` for every `y ∈ s`. -/

@@ -166,7 +166,7 @@ variable {k : ℕ} {Control : Type} (M : _root_.Turing.MultiTapePTM k Bool Contr
 realized by the fair-coin oracle machine `M` under the clock `t` on the input `x`. If the `t` coins
 `r` and the history `e` make the program of `r` accept, then the prover replaying `e` is accepted
 with positive probability (at least `2⁻ᵗ`). -/
-theorem pos_acceptProb_historyProver {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+theorem pos_acceptProb_historyProver {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
         ProbOracleComp.runWith oracle (M.runOracle t x) s)
@@ -187,7 +187,7 @@ theorem pos_acceptProb_historyProver {V : WordOracleComp Unit Bool} {t : ℕ} {x
 the fair-coin oracle machine `M` under the clock `t` on the input `x`. Some prover is accepted
 with positive probability exactly when some `t` coins and some history of at most `t` messages and
 replies, each of at most `t` bits, make the program of the coins accept. -/
-theorem exists_pos_acceptProb_iff {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+theorem exists_pos_acceptProb_iff {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
         ProbOracleComp.runWith oracle (M.runOracle t x) s) :
@@ -240,7 +240,7 @@ oracle PPT. If every member of `A` has a prover accepted with positive probabili
 is accepted with positive probability on a non-member, then `A ∈ NP`. The certificate is a
 transcript of at most `t` messages and replies of at most `t` bits each, together with the `t`
 coins that produced it, where `t = c * (n + 1) ^ d` is the clock of `V`. -/
-theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A : Set α}
+theorem mem_NP_of_exists_pos_acceptProb {V : α → FunctionOracleComp Unit Bool} {A : Set α}
     (hV : IsOraclePPTOn enc encBool V)
     (complete : ∀ a ∈ A, ∃ P : Prover Unit, 0 < acceptProb (V a) P)
     (sound : ∀ a ∉ A, ∀ P : Prover Unit, acceptProb (V a) P = 0) : A ∈ NP enc := by
@@ -277,7 +277,7 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A
 with an interactive proof whose verifier is strict oracle PPT, with any positive completeness `c`
 and soundness error `0` against all randomized stateful provers, is in `NP`. Perfect completeness
 is not needed. -/
-theorem IsInteractiveProof.mem_NP {V : α → WordOracleComp Unit Bool} {A : Set α} {c : ENNReal}
+theorem IsInteractiveProof.mem_NP {V : α → FunctionOracleComp Unit Bool} {A : Set α} {c : ENNReal}
     (hV : IsOraclePPTOn enc encBool V) (h : IsInteractiveProof V A c 0) (hc : 0 < c) :
     A ∈ NP enc :=
   mem_NP_of_exists_pos_acceptProb hV (fun a ha => (h.complete a ha).imp fun _ hP => hc.trans_le hP)

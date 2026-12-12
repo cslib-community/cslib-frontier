@@ -35,7 +35,7 @@ public section
 
 namespace CslibFrontierTests.Menger
 
-open Cslib.Algorithms.Lean.MaxFlow SimpleGraph
+open Cslib.Algorithms.Lean.MaxFlow SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-! ### 1. The 3-cube -/
 
@@ -90,8 +90,8 @@ theorem cube_sep : cube.IsVertexSeparator 0 7 {1, 2, 4} :=
   isVertexSeparator_of_forall_adj (S := {0}) (by decide) (by decide) (by decide) (by decide)
     (by decide)
 
-/-- The bridge between `IsVertexSeparator` and `SimpleGraph.IsSeparator`. -/
-example : cube.IsSeparator {0} {7} ↑({1, 2, 4} : Finset (Fin 8)) :=
+/-- The bridge between `IsVertexSeparator` and `Cslib.ForMathlib.SimpleGraph.IsSeparator`. -/
+example : IsSeparator cube {0} {7} ↑({1, 2, 4} : Finset (Fin 8)) :=
   (isVertexSeparator_iff_isSeparator.mp cube_sep).2.2
 
 /-- Every `0`–`7` separator of the cube has at least three vertices (Menger, from `cubeW`). -/
@@ -146,7 +146,7 @@ theorem cubeABW_disjoint :
   decide
 
 theorem cubeAB_sep :
-    cube.IsSeparator ↑({0, 1, 2} : Finset (Fin 8)) ↑({5, 6, 7} : Finset (Fin 8))
+    IsSeparator cube ↑({0, 1, 2} : Finset (Fin 8)) ↑({5, 6, 7} : Finset (Fin 8))
       ↑({0, 1, 2} : Finset (Fin 8)) :=
   isSeparator_of_subset_left Set.Subset.rfl
 
@@ -155,7 +155,7 @@ example : ∃ (m : ℕ) (a b : Fin m → Fin 8) (W : ∀ i, cube.Walk (a i) (b i
     m = 3 ∧ (∀ i, a i ∈ ({0, 1, 2} : Finset (Fin 8))) ∧
       (∀ i, b i ∈ ({5, 6, 7} : Finset (Fin 8))) ∧ (∀ i, (W i).IsPath) ∧
       (Pairwise fun i j => (W i).support.Disjoint (W j).support) ∧
-      ∃ Y : Finset (Fin 8), cube.IsSeparator ↑({0, 1, 2} : Finset (Fin 8))
+      ∃ Y : Finset (Fin 8), IsSeparator cube ↑({0, 1, 2} : Finset (Fin 8))
         ↑({5, 6, 7} : Finset (Fin 8)) ↑Y ∧ Y.card = m := by
   obtain ⟨m, a, b, W, ha, hb, hW, hdisj, Y, hY, hYm⟩ := exists_disjoint_walk_eq_isSeparator cube
     ↑({0, 1, 2} : Finset (Fin 8)) ↑({5, 6, 7} : Finset (Fin 8))
@@ -252,7 +252,7 @@ def k3Paths {u v : Fin 3} (huv : u ≠ v) : Fin 2 → (⊤ : SimpleGraph (Fin 3)
     have hwv : w ≠ v := by refine Fin.ne_of_val_ne ?_; revert u v huv; decide
     .cons (v := w) huw (.cons hwv .nil)
 
-theorem k3_isVertexConnected : (⊤ : SimpleGraph (Fin 3)).IsVertexConnected 2 := by
+theorem k3_isVertexConnected : IsVertexConnected (⊤ : SimpleGraph (Fin 3)) 2 := by
   rw [isVertexConnected_iff_of_nontrivial]
   intro u v huv
   refine ⟨k3Paths huv, ?_, fun i => Walk.IsPath.mk' ?_, fun i j hij x hxi hxj => ?_⟩
@@ -264,18 +264,18 @@ theorem k3_isVertexConnected : (⊤ : SimpleGraph (Fin 3)).IsVertexConnected 2 :
   · revert u v huv i j hij x hxi hxj
     decide
 
-example : ¬ (⊤ : SimpleGraph (Fin 3)).IsVertexConnected 3 := by
+example : ¬ IsVertexConnected (⊤ : SimpleGraph (Fin 3)) 3 := by
   intro h
   have := h.card_gt
   rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin] at this
   exact absurd this (by decide)
 
 /-- `K₂` is `1`-vertex-connected, NOT `2`-vertex-connected, and NOT `2`-edge-connected. -/
-example : (⊤ : SimpleGraph (Fin 2)).IsVertexConnected 1 := by
+example : IsVertexConnected (⊤ : SimpleGraph (Fin 2)) 1 := by
   rw [isVertexConnected_one]
   exact ⟨inferInstance, SimpleGraph.connected_top⟩
 
-example : ¬ (⊤ : SimpleGraph (Fin 2)).IsVertexConnected 2 := by
+example : ¬ IsVertexConnected (⊤ : SimpleGraph (Fin 2)) 2 := by
   intro h
   have := h.card_gt
   rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin] at this
@@ -284,7 +284,7 @@ example : ¬ (⊤ : SimpleGraph (Fin 2)).IsVertexConnected 2 := by
 example : ¬ ∃ W : Fin 2 → (⊤ : SimpleGraph (Fin 2)).Walk 0 1,
     Function.Injective W ∧ (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W := by
   intro h
-  have hconn : (⊤ : SimpleGraph (Fin 2)).IsVertexConnected 2 :=
+  have hconn : IsVertexConnected (⊤ : SimpleGraph (Fin 2)) 2 :=
     (isVertexConnected_iff_of_nontrivial (⊤ : SimpleGraph (Fin 2)) 2).mpr fun u v huv => by
       rcases (show u = 0 ∨ u = 1 by omega) with rfl | rfl <;>
           rcases (show v = 0 ∨ v = 1 by omega) with rfl | rfl
@@ -312,10 +312,10 @@ example : ¬ (⊤ : SimpleGraph (Fin 2)).IsEdgeConnected 2 := by
     · exact h'.2 rfl
 
 /-- `K₁` is `0`-vertex-connected, but NOT `1`-vertex-connected. -/
-example : (⊤ : SimpleGraph (Fin 1)).IsVertexConnected 0 :=
+example : IsVertexConnected (⊤ : SimpleGraph (Fin 1)) 0 :=
   isVertexConnected_zero.mpr inferInstance
 
-example : ¬ (⊤ : SimpleGraph (Fin 1)).IsVertexConnected 1 := by
+example : ¬ IsVertexConnected (⊤ : SimpleGraph (Fin 1)) 1 := by
   rw [isVertexConnected_one]
   intro ⟨h, _⟩
   exact not_nontrivial (Fin 1) h
@@ -380,7 +380,7 @@ private noncomputable def cubePaths {u v : Fin 8} (huv : u ≠ v) (i : Fin 3) : 
   (Walk.ofSupport (cubeBranch u v i) hne h.2.2.2).copy hhd hlt
 
 /-- The 3-cube is `3`-vertex-connected (and NOT `4`-vertex-connected). -/
-theorem cube_isVertexConnected : cube.IsVertexConnected 3 := by
+theorem cube_isVertexConnected : IsVertexConnected cube 3 := by
   rw [isVertexConnected_iff_of_nontrivial]
   intro u v huv
   refine ⟨cubePaths huv, fun i j hij => ?_, fun i => ?_, fun i j hij x hxi hxj => ?_⟩
@@ -408,7 +408,7 @@ example :
   exact exists_two_disjoint_walk_induce_compl_of_isVertexConnected (Z := {0})
     (by simpa only [Finset.card_singleton] using cube_isVertexConnected) (by decide) (by decide)
 
-example : ¬ cube.IsVertexConnected 4 := by
+example : ¬ IsVertexConnected cube 4 := by
   rw [isVertexConnected_iff_forall_isVertexSeparator]
   rintro ⟨-, hsep⟩
   have h := hsep (by decide : (0 : Fin 8) ≠ 7) {1, 2, 4} cube_sep

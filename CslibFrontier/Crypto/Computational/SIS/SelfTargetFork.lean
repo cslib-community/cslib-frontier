@@ -38,10 +38,20 @@ namespace Cslib.Crypto.ModuleSIS.SelfTarget
 open Probability OracleComp Protocols Protocols.SigmaProtocol
 open scoped ENNReal
 
-variable {d k n q : ℕ} {C Coins : Type} [Fintype C] [Nonempty C]
-
 /-- The oracle receives a message representative and the full module product. -/
-abbrev Point (d n q : ℕ) := List Bool × (Fin d → Fin n → ZMod q)
+@[ext]
+structure Point (d n q : ℕ) where
+  /-- The message representative queried at the random oracle. -/
+  msg : List Bool
+  /-- The full module product queried at the random oracle. -/
+  product : Fin d → Fin n → ZMod q
+
+/-- Equality of oracle query points is decidable. -/
+instance {d n q : ℕ} : DecidableEq (Point d n q) := fun a b =>
+  decidable_of_iff (a.msg = b.msg ∧ a.product = b.product)
+    ⟨fun ⟨hm, hp⟩ => Point.ext hm hp, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+variable {d k n q : ℕ} {C Coins : Type} [Fintype C] [Nonempty C]
 
 /-- A classical self-target solver with saved coins. It receives the public matrix and returns
 a message and an integer vector whose last polynomial must encode the challenge. -/
@@ -68,7 +78,7 @@ the same oracle, including candidates whose point it did not query. -/
     (A : Matrix (Fin d) (Fin (k + 1)) (Fin n → ZMod q)) : PMF Bool := do
   let s ← coins
   let ((msg, y), cache) ← (interpret (ROMSignature.oracle C) (adv A s)).run []
-  let (c, _) ← ROMSignature.oracle C (msg, product A y) cache
+  let (c, _) ← ROMSignature.oracle C ⟨msg, product A y⟩ cache
   return accepts expand radius y c
 
 private def noSigner : ForkingReduction.Signer Empty Unit (Point d n q) C Unit Unit :=
@@ -77,7 +87,7 @@ private def noSigner : ForkingReduction.Signer Empty Unit (Point d n q) C Unit U
 private def check (A : Matrix (Fin d) (Fin (k + 1)) (Fin n → ZMod q))
     (expand : C → Option (Fin n → ZMod q)) (radius : ℕ) :
     ForkingReduction.Check (List Bool) (Vec k n) C Unit (Point d n q) Unit where
-  point msg y := (msg, product A y)
+  point msg y := ⟨msg, product A y⟩
   accepts _ y c _ := accepts expand radius y c
   fresh _ _ _ := true
 
@@ -175,7 +185,7 @@ private theorem oneRun (A : Matrix (Fin d) (Fin (k + 1)) (Fin n → ZMod q))
     ((interpret countingUniform (ForkingReduction.program noSigner (check A expand radius)
       (forger B) [])).run 0).map (fun ((_, out), _) => out.won) =
     ((interpret (ROMSignature.oracle C) B).run []).bind fun ((msg, y), cache) =>
-      (ROMSignature.oracle C (msg, product A y) cache).map
+      (ROMSignature.oracle C ⟨msg, product A y⟩ cache).map
         fun r => accepts expand radius y r.1 := by
   rw [ForkingReduction.map_run_program]
   let aux := withSampleList () (ForkingReduction.gameHandler
@@ -271,7 +281,7 @@ theorem success_le_fork_digest (expand : C → Option (Fin n → ZMod q)) (radiu
           decide_eq_true ⟨hc, by rw [(of_decide_eq_true ha).2]; rfl, hsame⟩
         simp [hbad]
       · simp [Function.comp_def, difference,
-          solution_of_fork A expand hsame (congrArg Prod.snd he) ha hb]
+          solution_of_fork A expand hsame (congrArg Point.product he) ha hb]
   simpa [succ] using h hf (ENNReal.add_ne_top.mpr
     ⟨PMF.apply_ne_top _ _, ne_top_of_le_ne_top ENNReal.one_ne_top
       (Finset.sup_le fun _ _ => PMF.coe_le_one _ _)⟩)

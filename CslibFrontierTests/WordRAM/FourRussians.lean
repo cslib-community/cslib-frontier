@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.WordRAM.FourRussians.Expand
-import CslibFrontier.Computability.WordRAM.FourRussians.Table
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 import CslibFrontier.Init
@@ -323,13 +322,20 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 private theorem bitPacked_write_read_straddling :
     let L : TableLayout := ⟨1, 8, 5, 7⟩
     let s : Memory.State := ⟨fun a => if a = 0 then 91 else if a = 9 then 42 else 0, 10⟩
+    wordOffset 5 7 1 = 0 ∧ bitOffset 5 7 1 = 5 ∧ lowWidth 5 7 1 = 2 ∧ highWidth 5 7 1 = 3 ∧
     Memory.FramedTriple 7 s
       (do
-        StorageBackend.bitPacked.writeProg ((L, 3), 19)
-        StorageBackend.bitPacked.lookupProg (L, 3))
+        StorageBackend.bitPacked.writeProg ((L, 1), 19)
+        StorageBackend.bitPacked.lookupProg (L, 1))
       6 (StorageBackend.bitPacked.region L)
-      fun r t => r = 19 ∧ t.frontier = 10 ∧ t.mem 0 = 91 ∧ t.mem 9 = 42 := by
+      fun r t =>
+        r = 19 ∧ t.frontier = 10 ∧
+          t.mem 1 = 96 ∧ t.mem 2 = 4 ∧ t.mem 3 = 0 ∧
+          t.mem 0 = 91 ∧ t.mem 9 = 42 ∧
+          StorageBackend.bitPacked.read L t.mem 0 = 0 ∧
+          StorageBackend.bitPacked.read L t.mem 2 = 0 := by
   intro L s
+  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
   have hwf : Memory.WellFormed 7 s :=
     ⟨by decide, fun a => by dsimp only [Fits, s]; split_ifs <;> decide⟩
   have hok : L.Ok StorageBackend.bitPacked.toStorageOps s.frontier := by
@@ -337,22 +343,33 @@ private theorem bitPacked_write_read_straddling :
   rw [← show StorageBackend.bitPacked.writeCost + StorageBackend.bitPacked.lookupCost = 6 by
     simp [StorageBackend.bitPacked_writeCost, StorageBackend.bitPacked_lookupCost]]
   refine Memory.FramedTriple.bind_same
-    ((StorageBackend.bitPacked.triple_write (i := 3) (v := 19) hok (by decide) (by decide)
+    ((StorageBackend.bitPacked.triple_write (i := 1) (v := 19) hok (by decide) (by decide)
       hwf).mono le_rfl ?_)
   intro _ t₁ ⟨hfr₁, hwf₁, hmem₁⟩
   have hok₁ : L.Ok StorageBackend.bitPacked.toStorageOps t₁.frontier := hfr₁ ▸ hok
   refine ((StorageBackend.bitPacked.triple_lookup hok₁ (by decide)).frame_mono
     (Set.empty_subset _)).mono le_rfl fun r t₂ ⟨hr, ht₂⟩ => ?_
   subst ht₂
-  refine ⟨?_, hfr₁, ?_, ?_⟩
-  · rw [hr, hmem₁, StorageBackend.bitPacked.read_write_self (by decide) (by decide) (by decide)
-      (by decide)]
-  · rw [hmem₁, StorageBackend.bitPacked_write]
+  rw [StorageBackend.bitPacked_write] at hmem₁
+  refine ⟨?_, hfr₁, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hr, hmem₁, StorageBackend.bitPacked_read]
+    decide
+  · rw [hmem₁]
+    decide
+  · rw [hmem₁]
+    decide
+  · rw [hmem₁]
+    decide
+  · rw [hmem₁]
     exact writePacked_outside (N := 8) (by decide) s.mem (by decide) 19
       (by dsimp only [L]; omega)
-  · rw [hmem₁, StorageBackend.bitPacked_write]
+  · rw [hmem₁]
     refine writePacked_outside (N := 8) (by decide) s.mem (by decide) 19 ?_
     change ¬(1 ≤ 9 ∧ 9 < 1 + packedWords 8 5 7)
+    decide
+  · rw [hmem₁, StorageBackend.bitPacked_read]
+    decide
+  · rw [hmem₁, StorageBackend.bitPacked_read]
     decide
 
 private theorem zero_bit_layout_ok_exceeding_width :

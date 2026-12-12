@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
-import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 
 /-!
@@ -135,7 +134,7 @@ theorem measureReal_crossingEvent_le [Finite E] (hloop : G.Loopless) {d : ℕ} (
   have hu := norm_unitKernelRow (G := G.toSimpleGraph) q R (G.src e)
   have hv := norm_unitKernelRow (G := G.toSimpleGraph) q R (G.tgt e)
   refine (measureReal_mem_uIoc_le (hu.trans hv.symm) t).trans ?_
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
   exact div_le_div_of_nonneg_right (arccos_le_arccos hcorr) pi_pos.le
 
 /-- The limiting crossing probability of an edge under Gaussian vertex scores in maximum degree

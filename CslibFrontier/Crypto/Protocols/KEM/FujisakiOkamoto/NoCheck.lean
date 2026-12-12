@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -166,7 +164,7 @@ variable [DecidableEq M] [DecidableEq CT]
 
 /-- `FO-notbot` decapsulation without the re-encryption check: `H(false, m', c)` whenever
 `Dec(sk, c) = some m'`, and the implicit-rejection key `H(false, s, c)` otherwise. -/
-def decapsNoCheck (S : Scheme PK SK M R CT K) (H : Bool × M × CT → K)
+@[expose] def decapsNoCheck (S : Scheme PK SK M R CT K) (H : Bool × M × CT → K)
     (dk : ImplicitSK PK SK M) (c : CT) : K :=
   match S.pke.dec dk.sk c with
   | some m' => H (false, m', c)
@@ -182,7 +180,7 @@ theorem decapsNoCheck_of_dec_eq_some (S : Scheme PK SK M R CT K) (H : Bool × M 
 /-- The eager oracles of `eagerNoCheckGame` for fixed random functions `G` and `H`, secret key
 `dk` and challenge ciphertext `cStar`: decapsulation queries use `decapsNoCheck` and reject
 `cStar`. -/
-noncomputable def eagerNoCheckOracle (S : Scheme PK SK M R CT K) (G : M → R)
+@[expose] noncomputable def eagerNoCheckOracle (S : Scheme PK SK M R CT K) (G : M → R)
     (H : Bool × M × CT → K) (dk : ImplicitSK PK SK M) (cStar : CT) (q : ROQuery M CT) :
     PMF (ROResp R K q) :=
   ROQuery.dispatch (PMF.pure ∘ G) (PMF.pure ∘ H) (fun c => PMF.pure (some (S.decapsNoCheck H dk c)))
@@ -190,7 +188,7 @@ noncomputable def eagerNoCheckOracle (S : Scheme PK SK M R CT K) (G : M → R)
 
 /-- The eager ROM IND-CCA game of `FO-notbot` with decapsulation `decapsNoCheck`; otherwise as
 `eagerIndCcaGame`. -/
-noncomputable def eagerNoCheckGame [Fintype M] [Finite R] [Fintype CT] [Finite K]
+@[expose] noncomputable def eagerNoCheckGame [Fintype M] [Finite R] [Fintype CT] [Finite K]
     (S : Scheme PK SK M R CT K) (A : ROAdversary PK M R CT K) (b : Bool) : Game := do
   let (pk, dk) ← ProbComp.eval S.keyGenNotBot
   let G ← S.coinTable
@@ -210,7 +208,7 @@ variable {n : ℕ}
 
 /-- Query, for each index `i` in `is`, the decapsulation of `(c, some i)` and the key
 `H(false, 1, (c, some i))`, and record whether they agree. -/
-def leakBits [DecidableEq K] (c : CT) :
+@[expose] def leakBits [DecidableEq K] (c : CT) :
     List (Fin n) → OracleComp (ROResp (M := Fin n → Bool) (CT := CT × Option (Fin n)) R K)
       (List (Fin n × Bool))
   | [] => pure []
@@ -222,7 +220,7 @@ def leakBits [DecidableEq K] (c : CT) :
 
 /-- The bit-recovery adversary: it reads off a candidate message `m̂` bit by bit with
 `leakBits`, then outputs whether `H(false, m̂, c*)` equals the challenge key. -/
-def leakAdv [DecidableEq K] : ROAdversary PK (Fin n → Bool) R (CT × Option (Fin n)) K :=
+@[expose] def leakAdv [DecidableEq K] : ROAdversary PK (Fin n → Bool) R (CT × Option (Fin n)) K :=
   fun ch => do
     let bits ← leakBits (R := R) (K := K) ch.ct.1 (List.finRange n)
     let k ← OracleComp.query (ROQuery.H (false, fun i => (bits.lookup i).getD false, ch.ct))
@@ -261,7 +259,7 @@ theorem roQueryBounds_leakAdv :
 /-- The candidate message that `leakAdv` reads off for the challenge `(c, none)` when `c`
 decrypts to `m`: bit `i` is read as `true` iff `H(false, m i, (c, some i))` agrees with
 `H(false, 1, (c, some i))`, writing `m i` and `1` for constant messages. -/
-def leakGuess (H : Bool × (Fin n → Bool) × (CT × Option (Fin n)) → K)
+@[expose] def leakGuess (H : Bool × (Fin n → Bool) × (CT × Option (Fin n)) → K)
     (m : Fin n → Bool) (c : CT) (i : Fin n) : Bool :=
   decide (H (false, fun _ => m i, (c, some i)) = H (false, fun _ => true, (c, some i)))
 

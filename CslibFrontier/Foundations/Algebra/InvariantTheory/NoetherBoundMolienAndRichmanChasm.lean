@@ -119,7 +119,8 @@ This module develops finite-group polynomial invariant theory strictly over pure
 
 Scope note: public signatures depend only on `CslibFrontier.Init` and pure-algebra Mathlib; the
 internal proofs privately reuse `Cslib.Algebra.boolean_cube_polarization`,
-`Finset.eq_zero_of_sum_powersetCard_eq_zero`, and `MvPolynomial.linearSubst` from `Foundations/`.
+`Finset.eq_zero_of_sum_powersetCard_eq_zero`, and `Cslib.ForMathlib.MvPolynomial.linearSubst`
+from `Foundations/`.
 -/
 
 public section
@@ -130,6 +131,7 @@ assert_not_exists Complex
 namespace Cslib.Algebra.InvariantTheory
 
 open scoped BigOperators
+open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_one)
 
 universe u v
 
@@ -412,7 +414,7 @@ theorem discriminantPoly_mem_symSubalgebra_and_unique_elemSym (R : Type u) [Comm
 
 private theorem linearSubst_isHomogeneous {K : Type*} [CommRing K] {n d : ℕ}
     (M : Matrix (Fin n) (Fin n) K) {f : MvPolynomial (Fin n) K} (hf : f.IsHomogeneous d) :
-    (MvPolynomial.linearSubst M f).IsHomogeneous d := by
+    (linearSubst M f).IsHomogeneous d := by
   rw [f.as_sum, map_sum]
   refine MvPolynomial.IsHomogeneous.sum _ _ _ fun m hm => ?_
   have hdeg : ∑ i ∈ m.support, m i = d := by
@@ -420,16 +422,16 @@ private theorem linearSubst_isHomogeneous {K : Type*} [CommRing K] {n d : ℕ}
     rw [Finsupp.weight_apply, Finsupp.sum] at hw
     simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
   rw [MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod]
-  have hC : MvPolynomial.linearSubst M (MvPolynomial.C (f.coeff m)) = MvPolynomial.C (f.coeff m) :=
-    AlgHom.commutes (MvPolynomial.linearSubst M) (f.coeff m)
+  have hC : linearSubst M (MvPolynomial.C (f.coeff m)) = MvPolynomial.C (f.coeff m) :=
+    AlgHom.commutes (linearSubst M) (f.coeff m)
   rw [hC]
   have hprod : (∏ x ∈ m.support,
-      MvPolynomial.linearSubst M (MvPolynomial.X x ^ m x)).IsHomogeneous d := by
+      linearSubst M (MvPolynomial.X x ^ m x)).IsHomogeneous d := by
     rw [← hdeg]
     refine MvPolynomial.IsHomogeneous.prod m.support _ (fun x => m x) fun x _ => ?_
     rw [map_pow]
-    have hX : (MvPolynomial.linearSubst M (MvPolynomial.X x)).IsHomogeneous 1 := by
-      simp only [MvPolynomial.linearSubst, MvPolynomial.aeval_X]
+    have hX : (linearSubst M (MvPolynomial.X x)).IsHomogeneous 1 := by
+      simp only [linearSubst, MvPolynomial.aeval_X]
       refine MvPolynomial.IsHomogeneous.sum _ _ _ fun j _ => ?_
       simpa only [zero_add] using
         (MvPolynomial.isHomogeneous_C (Fin n) (M x j)).mul (MvPolynomial.isHomogeneous_X K j)
@@ -447,8 +449,8 @@ private theorem linearSubst_isHomogeneous {K : Type*} [CommRing K] {n d : ℕ}
 theorem polyAct_mul {G : Type u} {K : Type v} [Group G] [CommRing K] {n : ℕ}
     (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (g h : G) (f : MvPolynomial (Fin n) K) :
     polyAct ρ (g * h) f = polyAct ρ g (polyAct ρ h f) := by
-  change MvPolynomial.linearSubst (ρ (g * h)).val.transpose f =
-    MvPolynomial.linearSubst (ρ g).val.transpose (MvPolynomial.linearSubst (ρ h).val.transpose f)
+  change linearSubst (ρ (g * h)).val.transpose f =
+    linearSubst (ρ g).val.transpose (linearSubst (ρ h).val.transpose f)
   rw [map_mul, Units.val_mul, Matrix.transpose_mul, MvPolynomial.linearSubst_linearSubst]
 
 /-- The invariant subalgebra `K[X]^G` of polynomials fixed by `polyAct ρ g` for all `g : G`. -/
@@ -507,8 +509,8 @@ theorem reynoldsOp_mem_and_idempotent_and_mul {G : Type u} {K : Type v} [Group G
 private theorem polyAct_one {G : Type u} {K : Type v} [Group G] [CommRing K] {n : ℕ}
     (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (f : MvPolynomial (Fin n) K) :
     polyAct ρ 1 f = f := by
-  change MvPolynomial.linearSubst (ρ 1).val.transpose f = f
-  rw [map_one, Units.val_one, Matrix.transpose_one, MvPolynomial.linearSubst_one]
+  change linearSubst (ρ 1).val.transpose f = f
+  rw [map_one, Units.val_one, Matrix.transpose_one, linearSubst_one]
 
 private theorem polyAct_isHomogeneous {G : Type u} {K : Type v} [Group G] [CommRing K] {n d : ℕ}
     (ρ : G →* Matrix.GeneralLinearGroup (Fin n) K) (g : G) {f : MvPolynomial (Fin n) K}
@@ -2829,7 +2831,7 @@ private theorem monomBasis_repr_apply (K : Type*) [Field K] (n d : ℕ)
 private noncomputable def homogAct {K : Type*} [Field K] {n : ℕ}
     (M : Matrix (Fin n) (Fin n) K) (d : ℕ) :
     Module.End K (MvPolynomial.homogeneousSubmodule (Fin n) K d) :=
-  (MvPolynomial.linearSubst M.transpose).toLinearMap.restrict fun _ hf =>
+  (linearSubst M.transpose).toLinearMap.restrict fun _ hf =>
     linearSubst_isHomogeneous M.transpose hf
 
 private theorem homogAct_mul {K : Type*} [Field K] {n : ℕ}
@@ -2838,8 +2840,8 @@ private theorem homogAct_mul {K : Type*} [Field K] {n : ℕ}
   apply LinearMap.ext
   intro p
   apply Subtype.ext
-  change MvPolynomial.linearSubst (M * N).transpose p.val =
-    MvPolynomial.linearSubst M.transpose (MvPolynomial.linearSubst N.transpose p.val)
+  change linearSubst (M * N).transpose p.val =
+    linearSubst M.transpose (linearSubst N.transpose p.val)
   rw [Matrix.transpose_mul, MvPolynomial.linearSubst_linearSubst]
 
 private theorem homogAct_one {K : Type*} [Field K] {n : ℕ} (d : ℕ) :
@@ -2847,8 +2849,8 @@ private theorem homogAct_one {K : Type*} [Field K] {n : ℕ} (d : ℕ) :
   apply LinearMap.ext
   intro p
   apply Subtype.ext
-  change MvPolynomial.linearSubst (1 : Matrix (Fin n) (Fin n) K).transpose p.val = p.val
-  rw [Matrix.transpose_one, MvPolynomial.linearSubst_one]
+  change linearSubst (1 : Matrix (Fin n) (Fin n) K).transpose p.val = p.val
+  rw [Matrix.transpose_one, linearSubst_one]
 
 private theorem trace_homogAct_conj {K : Type*} [Field K] {n : ℕ}
     (Q : Matrix.GeneralLinearGroup (Fin n) K) (U : Matrix (Fin n) (Fin n) K) (d : ℕ) :
@@ -2937,10 +2939,10 @@ private theorem trace_homogAct_map {K L : Type*} [Field K] [Field L] {n : ℕ}
     (ι : K →+* L) (M : Matrix (Fin n) (Fin n) K) (d : ℕ) :
     ι (LinearMap.trace K _ (homogAct M d)) = LinearMap.trace L _ (homogAct (M.map ι) d) := by
   have hcomm : ∀ f : MvPolynomial (Fin n) K,
-      MvPolynomial.map ι (MvPolynomial.linearSubst M.transpose f) =
-        MvPolynomial.linearSubst (M.map ι).transpose (MvPolynomial.map ι f) := by
-    have hhom : (MvPolynomial.map ι).comp (MvPolynomial.linearSubst M.transpose).toRingHom =
-        (MvPolynomial.linearSubst (M.map ι).transpose).toRingHom.comp (MvPolynomial.map ι) := by
+      MvPolynomial.map ι (linearSubst M.transpose f) =
+        linearSubst (M.map ι).transpose (MvPolynomial.map ι f) := by
+    have hhom : (MvPolynomial.map ι).comp (linearSubst M.transpose).toRingHom =
+        (linearSubst (M.map ι).transpose).toRingHom.comp (MvPolynomial.map ι) := by
       apply MvPolynomial.ringHom_ext
       · intro r
         simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe]
@@ -2949,7 +2951,7 @@ private theorem trace_homogAct_map {K L : Type*} [Field K] [Field L] {n : ℕ}
           MvPolynomial.algebraMap_eq]
       · intro i
         simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
-          MvPolynomial.linearSubst, MvPolynomial.aeval_X, MvPolynomial.map_X, map_sum, map_mul,
+          linearSubst, MvPolynomial.aeval_X, MvPolynomial.map_X, map_sum, map_mul,
           MvPolynomial.map_C, Matrix.transpose_apply, Matrix.map_apply]
     intro f
     exact RingHom.congr_fun hhom f
@@ -2958,9 +2960,9 @@ private theorem trace_homogAct_map {K L : Type*} [Field K] [Field L] {n : ℕ}
     Matrix.trace, Matrix.trace, map_sum]
   refine Finset.sum_congr rfl fun α _ => ?_
   simp only [Matrix.diag_apply, LinearMap.toMatrix_apply, monomBasis_repr_apply]
-  change ι ((MvPolynomial.linearSubst M.transpose (monomBasis K n d α).val).coeff
+  change ι ((linearSubst M.transpose (monomBasis K n d α).val).coeff
       (Finsupp.equivFunOnFinite.symm α.val)) =
-    (MvPolynomial.linearSubst (M.map ι).transpose (monomBasis L n d α).val).coeff
+    (linearSubst (M.map ι).transpose (monomBasis L n d α).val).coeff
       (Finsupp.equivFunOnFinite.symm α.val)
   rw [monomBasis_apply, monomBasis_apply]
   have h1 := congrArg (fun p : MvPolynomial (Fin n) L =>
@@ -3283,7 +3285,7 @@ private theorem trace_homogAct_of_upperTriangular {L : Type*} [Field L] {n : ℕ
   refine Finset.sum_congr rfl fun β _ => ?_
   simp only [Matrix.diag_apply, LinearMap.toMatrix_apply, monomBasis_repr_apply]
   let βf : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm β.val
-  change (MvPolynomial.linearSubst U.transpose (monomBasis L n d β).val).coeff βf = _
+  change (linearSubst U.transpose (monomBasis L n d β).val).coeff βf = _
   rw [monomBasis_apply]
   have hβsum : ∑ i : Fin n, βf i = d := by
     simp only [βf, Finsupp.coe_equivFunOnFinite_symm]
@@ -3291,11 +3293,11 @@ private theorem trace_homogAct_of_upperTriangular {L : Type*} [Field L] {n : ℕ
   obtain ⟨v, hv⟩ := exists_fin_prod_X_eq_monomial (K := L) βf hβsum
   rw [← hv, map_prod]
   have hXact : ∀ r : Fin d,
-      MvPolynomial.linearSubst U.transpose (MvPolynomial.X (v r)) =
+      linearSubst U.transpose (MvPolynomial.X (v r)) =
         ∑ i ∈ Finset.univ.filter (fun i : Fin n => i ≤ v r),
           MvPolynomial.C (U i (v r)) * MvPolynomial.X i := by
     intro r
-    simp only [MvPolynomial.linearSubst, MvPolynomial.aeval_X, Matrix.transpose_apply]
+    simp only [linearSubst, MvPolynomial.aeval_X, Matrix.transpose_apply]
     symm
     refine Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => ?_
     have hgt : v r < i := by

@@ -7,22 +7,15 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Certificates
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -43,10 +36,14 @@ admitted unconditionally alongside every strict-PPT environment via `roCommit_du
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.roCommitReplyCap`: concrete reply-prefix truncation cap
+  `max (saltBits κ) (outBits κ) + 10` covering all reachable real and simulated replies.
 * `Cslib.Crypto.Protocols.UC.roCommitSource`: real-world `Computational.Profile` for
   `roCommitProtocol` over `control` requiring `SteadyAdversaryAdmissible` and `AdversaryCap`.
 * `Cslib.Crypto.Protocols.UC.roCommitTarget`: unrestricted ideal-world `Computational.Profile` for
   `fcom` at `fcomIdealNetPort`.
+* `Cslib.Crypto.Protocols.UC.roCommitRuntimeSource`,
+  `Cslib.Crypto.Protocols.UC.roCommitRuntimeTarget`: `RuntimeBudget`-indexed concrete profiles.
 
 ## Main results
 
@@ -54,10 +51,15 @@ admitted unconditionally alongside every strict-PPT environment via `roCommit_du
   eligible under `roCommitSource roCommitRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.roCommitSource_tests_dummy`: every strict-PPT environment is
   unconditionally admitted when paired with `dummyAdversary`.
+* `Cslib.Crypto.Protocols.UC.roCommit_dummy_concreteWitness`: concrete runtime-aware
+  `Computational.ConcreteWitness` for `dummyAdversary` with explicit error
+  `roCommitConcreteDummyError saltBits outBits κ (2 * b.env.steps)` (requiring no asymptotic growth
+  bound on `saltBits` or `outBits`).
 * `Cslib.Crypto.Protocols.UC.roCommit_admissible_witness`: explicit uniform strict-PPT
   `Computational.Witness` certifying `compSim (roCommitSim saltBits outBits) A` for eligible `A`.
 * `Cslib.Crypto.Protocols.UC.roCommit_dummy_witness`: unconditional dummy-adversary
-  `Computational.Witness` pairing `dummyAdversary` with `roCommitSim`.
+  `Computational.Witness` pairing `dummyAdversary` with `roCommitSim`, derived directly from
+  `roCommit_dummy_concreteWitness` via `Computational.ConcreteWitness.toWitness_runtime`.
 * `Cslib.Crypto.Protocols.UC.roCommit_emulatesOn_admissible`: uniform strict-PPT
   `Computational.EmulatesOn` of `fcom.toProtocol` by `roCommitProtocol saltBits outBits` over
   admissible adversaries (`SteadyAdversaryAdmissible`).
@@ -80,9 +82,6 @@ open scoped NNReal ENNReal
 private abbrev execIface : WordInterface ROExecSpec :=
   WordInterface.exec fcomPartyPort roCommitRealNetPort
 
-private abbrev ROEnv :=
-  Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR
-
 private abbrev RODummy := dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR
 
 private abbrev RealSt :=
@@ -90,7 +89,10 @@ private abbrev RealSt :=
 
 private abbrev rlen (r : ROCommitRoutedR) := (roCommitRealNetPort.reply r).length
 
-private def roReplyCap (sb ob : ℕ → ℕ) (κ : ℕ) : ℕ := max (sb κ) (ob κ) + 10
+/-- Concrete reply-prefix truncation cap covering every reachable encoded reply of both
+`roCommitProtocol saltBits outBits` and `execMachine fcom.toProtocol (roCommitSim saltBits
+outBits)` at security parameter `κ`. -/
+@[expose] def roCommitReplyCap (sb ob : ℕ → ℕ) (κ : ℕ) : ℕ := max (sb κ) (ob κ) + 10
 
 private theorem memoize_dyadic_inv {ob : ℕ → ℕ} {κ : ℕ} {q : ROCommitQuery}
     {ca ca' : List (ROCommitQuery × ℕ)} {v : ℕ} (hca : ∀ e ∈ ca, e.2 < 2 ^ ob κ)
@@ -100,27 +102,27 @@ private theorem memoize_dyadic_inv {ob : ℕ → ℕ} {κ : ℕ} {q : ROCommitQu
     (fun _ y => y < 2 ^ ob κ) q ca hca (fun _ hv => lt_two_pow_dyadic hv) (v, ca') hm
 
 private theorem reply_len_commit {sb ob : ℕ → ℕ} {κ h : ℕ} (hh : h < 2 ^ ob κ) :
-    rlen (.inr (.inl (.commitMsg (some h)))) ≤ roReplyCap sb ob κ := by
+    rlen (.inr (.inl (.commitMsg (some h)))) ≤ roCommitReplyCap sb ob κ := by
   have := length_encNat_le_of_lt_two_pow hh
-  unfold roReplyCap
+  unfold roCommitReplyCap
   change (true :: false :: true :: false :: true :: encNat h).length ≤ _
   simp only [List.length_cons]
   omega
 
 private theorem reply_len_open {sb ob : ℕ → ℕ} {κ : ℕ} {o : ROCommitQuery} (ho : o.2 < 2 ^ sb κ) :
-    rlen (.inr (.inl (.openMsg (some o)))) ≤ roReplyCap sb ob κ := by
+    rlen (.inr (.inl (.openMsg (some o)))) ≤ roCommitReplyCap sb ob κ := by
   have := length_encNat_le_of_lt_two_pow ho
   have := length_encROCommitQuery o
-  unfold roReplyCap
+  unfold roCommitReplyCap
   change (true :: false :: true :: true :: true :: encROCommitQuery o).length ≤ _
   simp only [List.length_cons]
   omega
 
 private theorem reply_len_ro {sb ob : ℕ → ℕ} {κ v : ℕ} (hv : v < 2 ^ ob κ) :
-    rlen (.inr (.inr (.inl (some v)))) ≤ roReplyCap sb ob κ ∧
-      rlen (.inr (.inr (.inr v))) ≤ roReplyCap sb ob κ := by
+    rlen (.inr (.inr (.inl (some v)))) ≤ roCommitReplyCap sb ob κ ∧
+      rlen (.inr (.inr (.inr v))) ≤ roCommitReplyCap sb ob κ := by
   have := length_encNat_le_of_lt_two_pow hv
-  unfold roReplyCap
+  unfold roCommitReplyCap
   change (true :: true :: false :: true :: encNat v).length ≤ _ ∧
     (true :: true :: true :: encNat v).length ≤ _
   simp only [List.length_cons]
@@ -137,8 +139,8 @@ private theorem realStep_plain_pure_inv {sb ob : ℕ → ℕ} {κ : ℕ} {C : Fi
     (hp : ((roCommitHybrid sb κ C).handle (.inr nq)).run st = pure (r, st'))
     (hx : x ∈ (Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
       (.inr (.inr (.inl nq)))).run (st, ro))).support)
-    (hr : rlen (.inr (.inl r)) ≤ roReplyCap sb ob κ) (hi : RealInv sb ob κ (st', ro)) :
-    rlen x.1 ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+    (hr : rlen (.inr (.inl r)) ≤ roCommitReplyCap sb ob κ) (hi : RealInv sb ob κ (st', ro)) :
+    rlen x.1 ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   have hmem := (closeEval_real_plainNet_pure sb ob κ C nq st st' ro r hp) ▸ hx
   supp_cases hmem
   exact ⟨hr, hi⟩
@@ -149,11 +151,11 @@ private theorem realStep_deliverCommit_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C :
     {x : ROCommitRoutedR × RealSt}
     (hx : x ∈ (Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
       (.inr (.inr (.inl (.deliverCommit c))))).run ((comm, recS), ro))).support) :
-    rlen x.1 ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+    rlen x.1 ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
-  have hack : rlen (.inr (.inl .ack)) ≤ roReplyCap sb ob κ := by
+  have hack : rlen (.inr (.inl .ack)) ≤ roCommitReplyCap sb ob κ := by
     change 2 ≤ _
-    unfold roReplyCap
+    unfold roCommitReplyCap
     omega
   have ofAck {st'} (hp : ((roCommitHybrid sb κ C).handle (.inr (.deliverCommit c))).run
       (comm, recS) = pure (.ack, st')) (hi : RealInv sb ob κ (st', ro)) :=
@@ -184,10 +186,10 @@ private theorem realStep_plain_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset 
     {x : ROCommitRoutedR × RealSt}
     (hx : x ∈ (Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
       (.inr (.inr (.inl nq)))).run ((comm, recS), ro))).support) :
-    rlen x.1 ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+    rlen x.1 ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
-  have hcap (k : ℕ) (hk : k ≤ 4) : k ≤ roReplyCap sb ob κ := by
-    unfold roReplyCap
+  have hcap (k : ℕ) (hk : k ≤ 4) : k ≤ roCommitReplyCap sb ob κ := by
+    unfold roCommitReplyCap
     omega
   cases nq with
   | readCommit =>
@@ -231,17 +233,17 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
     (hinv : RealInv sb ob κ ((comm, recS), ro)) {x : Option CommitmentOutput × RealSt}
     (hx : x ∈ (Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
       (.inl (i, inp))).run ((comm, recS), ro))).support) :
-    (fcomPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+    (fcomPartyPort.reply x.1).length ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
-  have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
-    (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
+  have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roCommitReplyCap sb ob κ := fun r =>
+    (length_fcomPartyPort_reply_le r).trans (by unfold roCommitReplyCap; omega)
   by_cases hi : i ∈ C
   · uc_norm [corruptRouter_handle_inl_of_mem _ _ hi] at hx
     supp_cases hx
     exact ⟨hrep _, hsec, hca, hcomm⟩
   have ofInl {st' r} (hp : ((roCommitHybrid sb κ C).handle (.inl (i, inp))).run (comm, recS) =
       pure (r, st')) (hc : RealInv sb ob κ (st', ro)) :
-      (fcomPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+      (fcomPartyPort.reply x.1).length ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
     have hmem := (closeEval_real_inl_pure sb ob κ C hi inp (comm, recS) st' ro r hp) ▸ hx
     supp_cases hmem
     exact ⟨hrep _, hc⟩
@@ -269,21 +271,21 @@ private theorem realStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2
     (q : (Fin 2 × CommitmentInput) ⊕ ROCommitRoutedQ) (st : RealSt) (hinv : RealInv sb ob κ st)
     (x : ROExecSpec q × RealSt) (hx : x ∈ (Machine.closeEval
       (((corruptRouter C (roCommitProtocol sb ob κ C)).handle q).run st)).support) :
-    (execIface.reply q x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
+    (execIface.reply q x.1).length ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   rcases st with ⟨⟨comm, recS⟩, ro⟩
   obtain ⟨hsec, hca, hcomm⟩ := hinv
   rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (nq | (⟨_, _⟩ | _)))
   · exact realStep_inl_inv sb ob κ C i inp comm recS ro ⟨hsec, hca, hcomm⟩ hx
   · have hmem := (closeEval_real_inr_inl sb ob κ C _ _ (comm, recS) ro) ▸ hx
     supp_cases hmem
-    exact ⟨by change 1 ≤ _; unfold roReplyCap; omega, hsec, hca, hcomm⟩
+    exact ⟨by change 1 ≤ _; unfold roCommitReplyCap; omega, hsec, hca, hcomm⟩
   · exact realStep_plain_inv sb ob κ C nq comm recS ro ⟨hsec, hca, hcomm⟩ hx
   · have hmem := (closeEval_real_roParty sb ob κ C _ _ (comm, recS) ro) ▸ hx
     rw [hsec] at hmem
     supp_cases hmem with ⟨-, ⟨v, _⟩, hm, rfl⟩ | ⟨-, rfl⟩
     · obtain ⟨hv, hca'⟩ := memoize_dyadic_inv hca hm
       exact ⟨(reply_len_ro (sb := sb) hv).1, rfl, hca', hcomm⟩
-    · exact ⟨by change 3 ≤ _; unfold roReplyCap; omega, hsec, hca, hcomm⟩
+    · exact ⟨by change 3 ≤ _; unfold roCommitReplyCap; omega, hsec, hca, hcomm⟩
   · have hmem := (closeEval_real_roBackdoor sb ob κ C _ (comm, recS) ro) ▸ hx
     rw [hsec] at hmem
     supp_cases hmem with ⟨⟨v, _⟩, hm, rfl⟩
@@ -328,12 +330,12 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
     (hinv : IdealInv sb ob κ C st) (x : ROExecSpec q × (ROCommitSimState × CommitmentState))
     (hx : x ∈ (Machine.closeEval
       (((execMachine fcom.toProtocol (roCommitSim sb ob) κ C).handle q).run st)).support) :
-    (execIface.reply q x.1).length ≤ roReplyCap sb ob κ ∧ IdealInv sb ob κ C x.2 := by
+    (execIface.reply q x.1).length ≤ roCommitReplyCap sb ob κ ∧ IdealInv sb ob κ C x.2 := by
   rcases st with ⟨s, sF⟩
   obtain ⟨hca, hsc, hso, hrec⟩ := hinv
   rcases q with ⟨i, inp⟩ | nq
-  · have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
-      (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
+  · have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roCommitReplyCap sb ob κ := fun r =>
+      (length_fcomPartyPort_reply_le r).trans (by unfold roCommitReplyCap; omega)
     by_cases hi : i ∈ C
     · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi] at hx
       supp_cases hx
@@ -345,15 +347,15 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
   · have hmem := (Machine.closeEval_comp_handle (liftAdversary (roCommitSim sb ob κ C))
       (corruptRouter C (fcom.toProtocol κ C)) (.inr nq) s sF) ▸ hx
     supp_cases hmem with ⟨⟨⟨r, s'⟩, _⟩, hm, rfl⟩
-    have hack : 2 ≤ roReplyCap sb ob κ := by
-      unfold roReplyCap
+    have hack : 2 ≤ roCommitReplyCap sb ob κ := by
+      unfold roCommitReplyCap
       omega
     rcases roCommitSim_step_cases sb ob κ C nq s (mem_support_of_runFrom_lift _ _ _ hm) with
       ⟨hr, rfl⟩ | ⟨h, hc, rfl, rfl⟩ | ⟨h, _, hh, rfl, rfl⟩ | ⟨o, ho, rfl, rfl⟩ |
       ⟨_, rv, h, _, hrv, hh, rfl, rfl⟩ | ⟨c, _, _, sc', rs', _, hsc', hrs', rfl, rfl⟩ |
       ⟨_, rv, hRec, h0, hrc, _, hrv, rs', hrs', rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ |
       ⟨_, v, _, rs', _, hmo, hrs', hr, rfl⟩
-    · exact ⟨hr.trans (by unfold roReplyCap; omega), hca, hsc, hso, hrec⟩
+    · exact ⟨hr.trans (by unfold roCommitReplyCap; omega), hca, hsc, hso, hrec⟩
     · exact ⟨reply_len_commit (hsc h hc), hca, hsc, hso, hrec⟩
     · exact ⟨reply_len_commit hh, hca, fun _ e => by cases e; exact hh, hso, hrec⟩
     · exact ⟨reply_len_open (hso o ho), hca, hsc, hso, hrec⟩
@@ -377,151 +379,7 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
           (· ▸ (reply_len_ro hv).2)), hca', hsc, hso, fun h0 h eh =>
         hrs'.elim (fun e => hrec h0 h (e ▸ eh)) fun ⟨_, e⟩ => by cases e.symm.trans eh⟩
 
-/-! ### Invariant lowering and `PolyBounded` extraction from `Environment.IsPPT` -/
-
-private theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : Type}
-    (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
-    (hstep : ∀ q s, inv s → ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit ∧ inv x.2)
-    (program : ProbOracleComp E α) (s : σ) (hs : inv s) :
-    ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
-      ProbOracleComp.runWith oracle program s := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.runWith_simulate_eta]
-  have h := ProbOracleComp.runWith_map_state_of_invariant oracle
-    (fun q state => ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) state)
-    id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2) (fun q s hs => ?_) program s hs
-  · simpa only [id_eq, Prod.mk.eta, Probability.PMF.map_id'] using h.symm
-  · uc_norm [runWith_norm, WordInterface.lowerQuery, WordInterface.encodeOracle_eq_wordOracle,
-      WordInterface.toOracleCodec, OracleCodec.wordOracle, I.decodeQuery_request, ↓reduceIte,
-      show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
-    refine (PMF.bind_pure _).symm.trans (PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_)
-    simp only [Function.comp_def, List.take_of_length_le (hstep q s hs (r, s') hm).1,
-      I.decodeReply_reply]
-
-private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [DecidableEq Op]
-    (M : MultiTapePTM k Bool Control Op) {inp : List Bool} (fuel : ℕ)
-    (cfg : MultiTapeMachine.Config k Bool Control Op inp) :
-    OracleComp.IsQueryBounded (M.runFrom (ProbOracleComp.sample (ProbComp.uniform Bool))
-      (fun op w => ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
-      fuel cfg) (2 * fuel) := by
-  induction fuel generalizing cfg with
-  | zero =>
-    rw [MultiTapePTM.runFrom_zero]
-    exact OracleComp.IsCostBounded.pure _ 0
-  | succ f ih =>
-    rw [MultiTapePTM.runFrom_succ]
-    cases cfg.tapes.state with
-    | none => exact OracleComp.IsCostBounded.pure _ _
-    | some ctrl =>
-      refine ((Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform Bool)).bind
-        (m := 1 + 2 * f) fun coin => ?_).mono (by omega)
-      cases M.tr ctrl cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols coin with
-      | step _ _ _ => exact (ih _).mono (by omega)
-      | query _ _ => exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind
-          fun _ => ih _).mono (by omega)
-
-private theorem exists_polyBounded_equiv_of_isPPT {Z : ROEnv}
-    (hZ : Z.IsPPT fcomPartyPort roCommitRealNetPort) {L D : ℕ → ℕ} {cL dL cD dD : ℕ}
-    (hL : ∀ κ, L κ ≤ cL * (κ + 1) ^ dL) (hD : ∀ κ, D κ ≤ cD * (κ + 1) ^ dD) :
-    ∃ (Z' : ROEnv) (pZ : Polynomial ℕ), Z'.PolyBounded pZ ∧ ∀ κ z, z.length ≤ D κ → ∀ {σ : Type}
-        (oracle : (q : (Fin 2 × CommitmentInput) ⊕ ROCommitRoutedQ) → StateT σ PMF (ROExecSpec q))
-        (inv : σ → Prop), (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
-          (execIface.reply q x.1).length ≤ L κ ∧ inv x.2) →
-        ∀ s, inv s → (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
-          (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst := by
-  obtain ⟨_, _, _, _, M, c, d, hM⟩ := hZ
-  let lift (cw : execIface.Channel × List Bool) : ProbOracleComp ROExecSpec (List Bool) :=
-    execIface.reply (execIface.decodeQuery cw.1 cw.2) <$>
-      ProbOracleComp.query (execIface.decodeQuery cw.1 cw.2)
-  let ep (κ : ℕ) (z : List Bool) : EnvParam := ⟨κ, L κ, z.take (D κ)⟩
-  let fuel (κ : ℕ) (z : List Bool) : ℕ := c * ((encEnvParam (ep κ z)).length + 1) ^ d
-  let Z' : ROEnv := fun κ z => Decoder.bool.decode <$>
-    ProbOracleComp.simulate lift (M.runOracle (fuel κ z) (encEnvParam (ep κ z)))
-  let base : Polynomial ℕ := 2 * X + 2 * (C cL * (X + 1) ^ dL) + C cD * (X + 1) ^ dD + 3
-  let pZ : Polynomial ℕ := C (2 * c) * base ^ d
-  refine ⟨Z', pZ, fun κ z => ?_, fun κ z hz σ oracle inv hstep s hs => ?_⟩
-  · have hlen : (encEnvParam (ep κ z)).length + 1 ≤ base.eval κ := by
-      have := List.length_take_le (D κ) z
-      have := hL κ
-      have := hD κ
-      enc_len [encEnvParam_apply, encEnvParamFields, ep, base, eval_add, eval_mul, eval_pow,
-        eval_C, eval_X, eval_ofNat, eval_one]
-    have hfb : 2 * fuel κ z ≤ pZ.eval κ := by
-      simp only [fuel, pZ, eval_mul, eval_pow, eval_C]
-      rw [← mul_assoc]
-      exact Nat.mul_le_mul_left (2 * c) (Nat.pow_le_pow_left hlen d)
-    have hsimB : OracleComp.IsQueryBounded (ProbOracleComp.simulate lift
-        (M.runOracle (fuel κ z) (encEnvParam (ep κ z)))) (2 * fuel κ z) := by
-      rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-      exact (isQueryBounded_ptm_runFrom M _ _).interpret fun
-        | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-        | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hsimB).mono hfb
-  · have he : ep κ z = ⟨κ, L κ, z⟩ := by simp [ep, List.take_of_length_le hz]
-    have hsim : ProbOracleComp.runWith oracle (ProbOracleComp.simulate lift
-        (M.runOracle (fuel κ z) (encEnvParam (ep κ z)))) s =
-        ProbOracleComp.runWith (execIface.encodeOracle oracle)
-          (M.runOracle (fuel κ z) (encEnvParam (ep κ z))) s := by
-      uc_norm [runWith_norm, lift]
-      congr 1
-      funext ⟨ch, w⟩ t
-      exact (execIface.encodeOracle_apply oracle ch w t).symm
-    change PMF.map Prod.fst (ProbOracleComp.runWith oracle (Z κ z) s) =
-      PMF.map Prod.fst (ProbOracleComp.runWith oracle (Decoder.bool.decode <$>
-        ProbOracleComp.simulate lift (M.runOracle (fuel κ z) (encEnvParam (ep κ z)))) s)
-    rw [ProbOracleComp.runWith_map, hsim, ← hM (ep κ z) σ (execIface.encodeOracle oracle) s, he]
-    uc_norm [runWith_norm, runWith_lowerWith_of_inv execIface oracle inv hstep _ s hs]
-
-private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
-    (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ sb κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ ob κ)
-    (C : Finset (Fin 2)) {Z : ROEnv} (hZ : Z.IsPPT fcomPartyPort roCommitRealNetPort) :
-    Computational.Close (exec (roCommitProtocol sb ob) RODummy C Z)
-      (exec fcom.toProtocol (roCommitSim sb ob) C Z) := by
-  intro draw hdraw
-  obtain ⟨cS, dS, hS⟩ := hp.saltBits_poly.polyBounded_length.exists_le
-  obtain ⟨cO, dO, hO⟩ := hp.outBits_poly.polyBounded_length.exists_le
-  obtain ⟨cD, dD, hD⟩ := hdraw.length_le
-  have hL : ∀ κ, roReplyCap sb ob κ ≤ (cS + cO + 10) * (κ + 1) ^ max dS dO := fun κ => by
-    have hp_le {c d} (hd : d ≤ max dS dO) : c * (κ + 1) ^ d ≤ c * (κ + 1) ^ max dS dO :=
-      Nat.mul_le_mul_left c (Nat.pow_le_pow_right (Nat.succ_pos _) hd)
-    have h1 : sb κ ≤ cS * (κ + 1) ^ dS := by simpa using hS κ
-    have h2 : ob κ ≤ cO * (κ + 1) ^ dO := by simpa using hO κ
-    have := hp_le (c := cS) (le_max_left dS dO)
-    have := hp_le (c := cO) (le_max_right dS dO)
-    have : 10 ≤ 10 * (κ + 1) ^ max dS dO :=
-      Nat.le_mul_of_pos_right 10 (Nat.pow_pos (Nat.succ_pos _))
-    unfold roReplyCap
-    simp only [Nat.add_mul]
-    omega
-  obtain ⟨Z', pZ, hZ'bd, heq⟩ :=
-    exists_polyBounded_equiv_of_isPPT hZ hL (D := fun κ => cD * (κ + 1) ^ dD) fun _ => le_rfl
-  have hbound : ∀ κ, Game.advantage
-      (Computational.sampled (exec (roCommitProtocol sb ob) RODummy C Z) draw κ)
-      (Computational.sampled (exec fcom.toProtocol (roCommitSim sb ob) C Z) draw κ) ≤
-      roCommitDummyError sb ob pZ κ := fun κ => Game.closeTo_iff_advantage_le.mp <| by
-    simpa only [Computational.sampled, zero_add] using (CloseTo.refl (draw κ).eval).bind
-      (f := fun z => (exec (roCommitProtocol sb ob) RODummy C Z κ z).eval)
-      (g := fun z => (exec fcom.toProtocol (roCommitSim sb ob) C Z κ z).eval)
-      (δ := (roCommitDummyError sb ob pZ κ : ℝ≥0∞)) fun z hz => by
-        refine Game.closeTo_iff_advantage_le.mpr ?_
-        have hzL : z.length ≤ cD * (κ + 1) ^ dD := by simpa using hD κ z hz
-        have hR : (exec (roCommitProtocol sb ob) RODummy C Z κ z).eval =
-            (exec (roCommitProtocol sb ob) RODummy C Z' κ z).eval := by
-          rw [exec_dummyAdversary, exec_dummyAdversary,
-            SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init sb ob κ C),
-            SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init sb ob κ C)]
-          exact heq κ z hzL _ (RealInv sb ob κ) (realStep_inv sb ob κ C)
-            ((.idle, .waiting), { secParam := κ, cache := [] }) ⟨rfl, by simp, trivial⟩
-        have hI : (exec fcom.toProtocol (roCommitSim sb ob) C Z κ z).eval =
-            (exec fcom.toProtocol (roCommitSim sb ob) C Z' κ z).eval := by
-          rw [exec, exec, SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init sb ob κ C),
-            SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init sb ob κ C)]
-          exact heq κ z hzL _ (IdealInv sb ob κ C) (idealStep_inv sb ob κ C)
-            ({}, .idle) ⟨by simp, by simp, by simp, by simp⟩
-        simpa only [advantage, Game.advantage, hR, hI] using
-          advantage_roCommitSim_le sb ob C hZ'bd κ z
-  exact negligible_of_le (negligible_roCommitDummyError hSalt hOut pZ) hbound
-
-/-! ### Source and target profiles and headline `EmulatesOn` theorems -/
+/-! ### Source and target profiles, concrete runtime witnesses, and headline `EmulatesOn` -/
 
 /-- Real-world `Computational.Profile` for `roCommitProtocol` over `control` (#8377, #5293). -/
 @[expose] def roCommitSource {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
@@ -534,6 +392,22 @@ private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsE
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
       (Option CommitmentOutput) AdvQ AdvR :=
   Computational.Profile.all fcomIdealNetPort
+
+/-- Concrete `RuntimeBudget`-indexed real-world profile for `roCommitProtocol saltBits outBits`
+over `control`, requiring `roCommitReplyCap saltBits outBits κ ≤ b.replyCap`. -/
+@[expose] def roCommitRuntimeSource (saltBits outBits : ℕ → ℕ) {AdvQ AdvR : Type}
+    (control : WordPort AdvQ AdvR) :
+    Computational.ConcreteProfile 2 CommitmentInput CommitmentOutput
+      ROCommitFullNetQ ROCommitFullNetR AdvQ AdvR Computational.RuntimeBudget :=
+  Computational.ConcreteProfile.ofRuntime fcomPartyPort control (roCommitSource control)
+    (roCommitReplyCap saltBits outBits)
+
+/-- Concrete `RuntimeBudget`-indexed ideal-world profile for `fcom` over `control`. -/
+@[expose] def roCommitRuntimeTarget {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
+    Computational.ConcreteProfile 2 CommitmentInput CommitmentOutput
+      CommitmentBackdoor (Option CommitmentOutput) AdvQ AdvR Computational.RuntimeBudget :=
+  Computational.ConcreteProfile.ofRuntime fcomPartyPort control (roCommitTarget AdvQ AdvR)
+    (fun _ => 0)
 
 /-- The dummy adversary is unconditionally eligible under `roCommitSource`. -/
 theorem roCommitSource_eligible_dummy :
@@ -555,11 +429,71 @@ theorem roCommitSource_tests_dummy (C : Finset (Fin 2))
   simpa only [RODummy, dummyAdversary, liftAdversary, Machine.liftRight_id] using
     Machine.isReplyBounded_id (n := 2) execIface
 
+/-- Original library result (no cited source theorem): concrete runtime-aware dummy-adversary
+`Computational.ConcreteWitness` for `roCommitProtocol saltBits outBits` realizing `fcom.toProtocol`
+with `roCommitSim saltBits outBits`, identity cost transformer, and explicit concrete error
+`roCommitConcreteDummyError saltBits outBits κ (2 * b.env.steps)` across all static corruption sets
+`C ⊆ Fin 2` and all `WithinRuntime` tests whose reply cap covers `roCommitReplyCap` (#11047,
+#8377; pull-based local ports, local programmable `froDyadic`, authenticated `0 → 1` channel;
+not ITM UC [Canetti2020]). Requires no asymptotic growth assumption on `saltBits` or `outBits`. -/
+theorem roCommit_dummy_concreteWitness {saltBits outBits : ℕ → ℕ}
+    (hp : ROCommitParamsEfficient saltBits outBits) :
+    Computational.ConcreteWitness
+      (roCommitRuntimeSource saltBits outBits roCommitRealNetPort)
+      (roCommitRuntimeTarget roCommitRealNetPort)
+      (roCommitProtocol saltBits outBits) fcom.toProtocol
+      (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) (roCommitSim saltBits outBits)
+      (fun _ b => b)
+      (fun κ b => roCommitConcreteDummyError saltBits outBits κ (2 * b.env.steps)) := by
+  refine ⟨⟨isPPT_roCommitSim hp, trivial⟩,
+    fun _ _ _ _ _ h => ⟨trivial, Nat.zero_le _, h.2.2⟩,
+    fun κ b C Z draw h => ?_⟩
+  obtain ⟨_, hcap, hEnv, _, hAux⟩ := h
+  obtain ⟨Z', hCalls, _, hEq⟩ :=
+    Computational.exists_queryBounded_equiv_of_withinEnvControlTime hEnv hcap
+  have hZ'bd : Z'.PolyBounded (Polynomial.C (2 * b.env.steps)) := fun κ' z' => by
+    rw [Polynomial.eval_C]
+    exact hCalls κ' z'
+  refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z hz => ?_
+  have hzL : z.length ≤ b.auxLen := hAux z hz
+  have hR : (exec (roCommitProtocol saltBits outBits) RODummy C Z κ z).eval =
+      (exec (roCommitProtocol saltBits outBits) RODummy C Z' κ z).eval := by
+    rw [exec_dummyAdversary, exec_dummyAdversary,
+      SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init saltBits outBits κ C),
+      SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init saltBits outBits κ C)]
+    exact hEq z hzL _ (RealInv saltBits outBits κ) (realStep_inv saltBits outBits κ C)
+      ((.idle, .waiting), { secParam := κ, cache := [] }) ⟨rfl, by simp, trivial⟩
+  have hI : (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval =
+      (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z' κ z).eval := by
+    rw [exec, exec,
+      SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init saltBits outBits κ C),
+      SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init saltBits outBits κ C)]
+    exact hEq z hzL _ (IdealInv saltBits outBits κ C) (idealStep_inv saltBits outBits κ C)
+      ({}, .idle) ⟨by simp, by simp, by simp, by simp⟩
+  have hAdv := advantage_roCommitSim_le saltBits outBits C hZ'bd κ z
+  simpa only [advantage, Game.advantage, roCommitDummyError, roCommitConcreteDummyError,
+    Polynomial.eval_C, hR, hI] using hAdv
+
+private theorem polynomiallyBounded_roCommitReplyCap {sb ob : ℕ → ℕ}
+    (hp : ROCommitParamsEfficient sb ob) : PolynomiallyBounded (roCommitReplyCap sb ob) := by
+  obtain ⟨cS, dS, hS⟩ := hp.saltBits_poly.polyBounded_length.exists_le
+  obtain ⟨cO, dO, hO⟩ := hp.outBits_poly.polyBounded_length.exists_le
+  have hsb : PolynomiallyBounded sb :=
+    PolynomiallyBounded.of_forall_le cS dS fun κ => by
+      simpa only [encUnary_apply, List.length_replicate] using hS κ
+  have hob : PolynomiallyBounded ob :=
+    PolynomiallyBounded.of_forall_le cO dO fun κ => by
+      simpa only [encUnary_apply, List.length_replicate] using hO κ
+  exact ((hsb.add hob).add (.const 10)).mono (Filter.Eventually.of_forall fun κ => by
+    dsimp only [roCommitReplyCap]
+    omega)
+
 /-- Original library result (no cited source theorem): unrestricted dummy-adversary
 `Computational.Witness` pairing `dummyAdversary` with `roCommitSim` across all `C : Finset (Fin 2)`
-and all strict-PPT environments (`roCommitSource_tests_dummy`) (#8377, #5293; pull-based local
-ports, local programmable `froDyadic` rather than global setup [CanettiDPW2007], authenticated
-`0 → 1` channel; not ITM UC [Canetti2020]). -/
+and all strict-PPT environments (`roCommitSource_tests_dummy`), derived directly from
+`roCommit_dummy_concreteWitness` via `Computational.ConcreteWitness.toWitness_runtime` (#11047,
+#8377, #5293; pull-based local ports, local programmable `froDyadic` rather than global setup
+[CanettiDPW2007], authenticated `0 → 1` channel; not ITM UC [Canetti2020]). -/
 theorem roCommit_dummy_witness {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits)
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
@@ -567,9 +501,18 @@ theorem roCommit_dummy_witness {saltBits outBits : ℕ → ℕ}
       (roCommitSource roCommitRealNetPort)
       (roCommitTarget ROCommitRoutedQ ROCommitRoutedR)
       (roCommitProtocol saltBits outBits) fcom.toProtocol
-      (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) (roCommitSim saltBits outBits) :=
-  ⟨⟨isPPT_roCommitSim hp, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C _ hZ => roCommit_close_dummy hp hSalt hOut C hZ.1⟩
+      (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) (roCommitSim saltBits outBits) := by
+  refine (roCommit_dummy_concreteWitness hp).toWitness_runtime
+    (polynomiallyBounded_roCommitReplyCap hp) fun budget hpoly => ?_
+  obtain ⟨d, hle⟩ := (PolynomiallyBounded.const 2).mul hpoly.env_poly.steps_poly
+  let pZ : Polynomial ℕ := X ^ d
+  refine negligible_of_eventually_le (negligible_roCommitDummyError hSalt hOut pZ) ?_
+  filter_upwards [hle] with κ hκ
+  have hq : 2 * (budget κ).env.steps ≤ pZ.eval κ := by
+    simpa only [pZ, eval_pow, eval_X] using hκ
+  exact max_le_max
+    (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le_sub_right hq 1)) zero_le)
+    (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hq)) zero_le)
 
 /-- Original library result (no cited source theorem): explicit uniform strict-PPT
 `Computational.Witness` certifying `compSim (roCommitSim saltBits outBits) A` for admissible

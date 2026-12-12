@@ -2,8 +2,6 @@
 
 Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when one is added or removed.
 
-- **Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): their Theorem 1.3 in full, that is, against `ACC⁰` circuits of size `n^(log^k n)` over a bottom layer of linear threshold gates; the threshold layer is tracked in [#13025](https://github.com/cslib-community/cslib-frontier/issues/13025).
-  Also open there: Williams's exponential size-depth tradeoff for `E^NP`.
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier ([#10777](https://github.com/cslib-community/cslib-frontier/issues/10777)).
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
   For st-connectivity ([#890](https://github.com/cslib-community/cslib-frontier/issues/890)): the directed problem.

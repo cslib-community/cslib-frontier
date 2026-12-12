@@ -18,13 +18,13 @@ import Mathlib.Order.Iterate
 # Zero-`Real` `Ω(m · α(m, n))` Lower Bound and Two-Parameter Pincer for Disjoint Sets
 
 Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` matching inverse-Ackermann lower bound
-complementing the amortized upper bound of [Tarjan1975] and [CLRS2009] across separable
-ancestor-rewiring pointer forests ([Tarjan1979]; [TarjanVanLeeuwen1984]; [Seidel2006]):
+complementing the amortized upper bound of [Tarjan1975], [Seidel2006], and [CLRS2009] across
+separable ancestor-rewiring pointer forests ([Tarjan1977]; [Tarjan1979]; [TarjanVanLeeuwen1984]):
 
 1. **Separable Ancestor-Rewiring Colored Pointer Forests:** explicit full path compression,
    Tarjan–van Leeuwen path halving, and path splitting ([TarjanVanLeeuwen1984]), the
    coarsened-color star-lift lemma, and the primitive-recursive adversarial schedule
-   ([Tarjan1979]; [Seidel2006]) forcing `k * hardFindCount k d` color-changing pointer traversals
+   ([Tarjan1977]; [Tarjan1979]) forcing `k * hardFindCount k d` color-changing pointer traversals
    under every adversarial tie-breaking and path-rewiring policy.
 2. **Exact Two-Parameter `Θ(m · Nat.inverseAckermannTwo m n)` Pincer and Pure-Query Contrast:**
    tight two-sided inverse-Ackermann sandwich `k + 1 ≤ α(m, N) ≤ k + 2`, matching lower bound
@@ -43,7 +43,9 @@ ancestor-rewiring pointer forests ([Tarjan1979]; [TarjanVanLeeuwen1984]; [Seidel
 * `hardRank`: primitive-recursive log-size schedule for the adversarial forest construction.
 * `hardFindCount`: exact find-query count `d * 2 ^ hardRank k d / 4 ^ (k - 1)` at level `(k, d)`.
 * `AdversaryPolicy`: adversarial root-link tie-breaker paired with a valid path rewirer.
-* `IsValidForestExec`: operational trace of root links and find queries tracking color crossings.
+* `IsValidForestExec`: operational trace of root links and find queries tracking link count, query
+  count, and color crossings.
+* `IsValidRankedForestExec`: refined operational trace also tracking equal-ghost-rank linking.
 * `runSameList`: client executing a sequence of pure equivalence queries.
 
 ## Main results
@@ -67,6 +69,7 @@ ancestor-rewiring pointer forests ([Tarjan1979]; [TarjanVanLeeuwen1984]; [Seidel
 * [CLRS2009]
 * [Seidel2006]
 * [Tarjan1975]
+* [Tarjan1977]
 * [Tarjan1979]
 * [TarjanVanLeeuwen1984]
 -/
@@ -626,8 +629,9 @@ theorem colorCrossings_coarse_add_one_le {numBlocks blockSize V : ℕ}
 /-- Memoryless-on-forest-state adversarial policy packaging a root-link tie-breaker (function of
 current parent pointers) and a strict-ancestor find-path rewirer (`IsValidPathRewire`). Compared
 with general separable pointer machines in [Tarjan1979], this restricts restructuring to ancestor
-rewiring without auxiliary state; note the adversarial schedule only links equal-size, equal-rank
-components so rank/size heuristics always encounter ties. -/
+rewiring without auxiliary state; note the adversarial schedule only links roots of equal ghost
+rank `r` (so each merged root combines `2 ^ r` original root tokens, even when a host forest has
+differing pre-existing physical sizes or heights). -/
 structure AdversaryPolicy (K V : ℕ) where
   /-- Tie-breaker given current parent pointers and two distinct component roots. -/
   firstWins : (Fin V → Fin V) → Fin V → Fin V → Bool
@@ -637,23 +641,63 @@ structure AdversaryPolicy (K V : ℕ) where
   valid_rewire : ∀ F v, IsValidPathRewire F (rewire F v) v
 
 /-- Operational trace of root links (governed by `pol.firstWins`) and find queries (governed by
-`pol.rewire`), recording exact query count and total `colorCrossings` traversed. -/
+`pol.rewire`), recording exact link count, query count, and total `colorCrossings` traversed. -/
 inductive IsValidForestExec {K V : ℕ} (pol : AdversaryPolicy K V) :
-    ColoredPointerForest K V → ColoredPointerForest K V → ℕ → ℕ → Prop
-  /-- Empty execution with `0` queries and `0` color crossings. -/
-  | refl (F : ColoredPointerForest K V) : IsValidForestExec pol F F 0 0
+    ColoredPointerForest K V → ColoredPointerForest K V → ℕ → ℕ → ℕ → Prop
+  /-- Empty execution with `0` links, `0` queries, and `0` color crossings. -/
+  | refl (F : ColoredPointerForest K V) : IsValidForestExec pol F F 0 0 0
   /-- Link two distinct current roots according to `pol.firstWins F.parent r₁ r₂`. -/
-  | link {F F₁ F₂ : ColoredPointerForest K V} {r₁ r₂ : Fin V} {q c : ℕ}
+  | link {F F₁ F₂ : ColoredPointerForest K V} {r₁ r₂ : Fin V} {nl q c : ℕ}
       (hr₁ : F.parent r₁ = r₁) (hr₂ : F.parent r₂ = r₂) (hne : r₁ ≠ r₂)
       (hcol : F₁.col = F.col)
       (hpar : F₁.parent = if pol.firstWins F.parent r₁ r₂ then Function.update F.parent r₂ r₁
         else Function.update F.parent r₁ r₂)
-      (hrest : IsValidForestExec pol F₁ F₂ q c) :
-      IsValidForestExec pol F F₂ q c
-  /-- Query `v`, charging `colorCrossings F.col (rootChain F V v)` and rewiring via `pol.rewire`. -/
-  | find {F F₂ : ColoredPointerForest K V} (v : Fin V) {q c : ℕ}
-      (hrest : IsValidForestExec pol (pol.rewire F v) F₂ q c) :
-      IsValidForestExec pol F F₂ (q + 1) (colorCrossings F.col (rootChain F V v) + c)
+      (hrest : IsValidForestExec pol F₁ F₂ nl q c) :
+      IsValidForestExec pol F F₂ (nl + 1) q c
+  /-- Query `v`, charging `colorCrossings F.col (rootChain F V v)` and rewiring via
+  `pol.rewire`. -/
+  | find {F F₂ : ColoredPointerForest K V} (v : Fin V) {nl q c : ℕ}
+      (hrest : IsValidForestExec pol (pol.rewire F v) F₂ nl q c) :
+      IsValidForestExec pol F F₂ nl (q + 1) (colorCrossings F.col (rootChain F V v) + c)
+
+/-- Refined operational trace tracking link count, query count, total `colorCrossings`, and
+ghost union-by-rank `grk` so every link merges two roots of equal ghost rank (`grk r₁ = grk r₂`),
+hence combining `2 ^ r` initial root tokens at ghost rank `r` when initialized at
+`grk₀ = fun _ => 0`. -/
+inductive IsValidRankedForestExec {K V : ℕ} (pol : AdversaryPolicy K V) :
+    ColoredPointerForest K V → (Fin V → ℕ) → ColoredPointerForest K V → (Fin V → ℕ) →
+    ℕ → ℕ → ℕ → Prop
+  /-- Empty execution with `0` links, `0` queries, and `0` color crossings. -/
+  | refl (F : ColoredPointerForest K V) (grk : Fin V → ℕ) :
+      IsValidRankedForestExec pol F grk F grk 0 0 0
+  /-- Link two distinct current roots of equal ghost rank, incrementing the winner's rank. -/
+  | link {F F₁ F₂ : ColoredPointerForest K V} {grk grk₂ : Fin V → ℕ}
+      {r₁ r₂ : Fin V} {nl q c : ℕ}
+      (hr₁ : F.parent r₁ = r₁) (hr₂ : F.parent r₂ = r₂) (hne : r₁ ≠ r₂)
+      (hgrk : grk r₁ = grk r₂) (hcol : F₁.col = F.col)
+      (hpar : F₁.parent = if pol.firstWins F.parent r₁ r₂ then Function.update F.parent r₂ r₁
+        else Function.update F.parent r₁ r₂)
+      (hrest : IsValidRankedForestExec pol F₁
+        (let w := if pol.firstWins F.parent r₁ r₂ then r₁ else r₂
+         Function.update grk w (grk w + 1)) F₂ grk₂ nl q c) :
+      IsValidRankedForestExec pol F grk F₂ grk₂ (nl + 1) q c
+  /-- Query `v`, charging `colorCrossings F.col (rootChain F V v)` and rewiring via
+  `pol.rewire`. -/
+  | find {F F₂ : ColoredPointerForest K V} {grk grk₂ : Fin V → ℕ}
+      (v : Fin V) {nl q c : ℕ}
+      (hrest : IsValidRankedForestExec pol (pol.rewire F v) grk F₂ grk₂ nl q c) :
+      IsValidRankedForestExec pol F grk F₂ grk₂ nl (q + 1)
+        (colorCrossings F.col (rootChain F V v) + c)
+
+/-- Forget ghost ranks from `IsValidRankedForestExec` to recover `IsValidForestExec`. -/
+theorem IsValidRankedForestExec.toExec {K V : ℕ} {pol : AdversaryPolicy K V}
+    {F₀ F₁ : ColoredPointerForest K V} {grk₀ grk₁ : Fin V → ℕ} {nl q c : ℕ}
+    (ht : IsValidRankedForestExec pol F₀ grk₀ F₁ grk₁ nl q c) :
+    IsValidForestExec pol F₀ F₁ nl q c := by
+  induction ht with
+  | refl F => exact .refl F
+  | link hr₁ hr₂ hne _ hcol hpar _ ih => exact .link hr₁ hr₂ hne hcol hpar ih
+  | find v _ ih => exact .find v ih
 
 @[simp] private theorem hardRank_zero (d : ℕ) : hardRank 0 d = 0 := by rw [hardRank]
 
@@ -2345,15 +2389,15 @@ private theorem ForestTrace.toExec_patch {N V : ℕ} {pol : AdversaryPolicy N V}
     (hcl : ∀ u, (∃ c, u = tok c) → ∃ c, G₀.parent u = tok c)
     (hqs : ∀ v ∈ qs, ∃ c, v = tok c) :
     ∃ F₁ : ColoredPointerForest N V,
-      IsValidForestExec pol (patchForest tok F₀ G₀ hcl) F₁ qs.length c := by
+      IsValidRankedForestExec pol (patchForest tok F₀ G₀ hcl) grk₀ F₁ grk₁ nl qs.length c := by
   induction ht with
-  | refl G => exact ⟨patchForest tok F₀ G hcl, .refl _⟩
-  | @link G G_mid _ _ _ r₁ r₂ _ qsl _ hR₁ hR₂ hr₁ hr₂ hne _ hcol hpar _ ih =>
+  | refl G grk => exact ⟨patchForest tok F₀ G hcl, .refl _ grk⟩
+  | @link G G_mid _ grk _ r₁ r₂ _ qsl _ hR₁ hR₂ hr₁ hr₂ hne hgrk hcol hpar _ ih =>
     have hcl_mid : ∀ u, (∃ c, u = tok c) → ∃ c, G_mid.parent u = tok c :=
       linkStep_preserve hpar hR₁ hR₂ hcl
     obtain ⟨F₁, hex⟩ := ih hcl_mid hqs
     refine ⟨F₁, .link (F₁ := patchForest tok F₀ G_mid hcl_mid)
-      ((ite_eq_left hR₁).trans hr₁) ((ite_eq_left hR₂).trans hr₂) hne hcol ?_ hex⟩
+      ((ite_eq_left hR₁).trans hr₁) ((ite_eq_left hR₂).trans hr₂) hne hgrk hcol ?_ hex⟩
     have hpar' : G_mid.parent =
         if pol.firstWins (patchParent tok F₀.parent G.parent) r₁ r₂ then
           Function.update G.parent r₂ r₁
@@ -2393,25 +2437,28 @@ private theorem ForestTrace.toExec_patch {N V : ℕ} {pol : AdversaryPolicy N V}
     exact ⟨F₁, hch ▸ .find v hex⟩
 
 /-- **Universal Separable Ancestor-Rewiring Lower Bound** (in the memoryless-on-forest-state
-strict-ancestor-rewiring model `AdversaryPolicy`, cf. [Tarjan1979]; [Seidel2006]): for all `k ≥ 1`,
+strict-ancestor-rewiring model `AdversaryPolicy`, cf. [Tarjan1977]; [Tarjan1979]): for all `k ≥ 1`,
 `d : ℕ`, every valid multi-token forest `F₀` with one root token per color, and every
-`AdversaryPolicy`, there exists a valid execution (linking only equal-size, equal-rank components)
-issuing `hardFindCount k d` queries and traversing at least `k * hardFindCount k d` color-changing
-parent pointers. -/
+`AdversaryPolicy`, there exists a valid execution performing `2 ^ hardRank k d - 1` equal-ghost-rank
+root links (so each merged root combines `2 ^ r` root tokens at ghost rank `r`, independent of
+pre-existing physical component sizes or heights in `F₀`) and issuing `hardFindCount k d` queries
+traversing at least `k * hardFindCount k d` color-changing parent pointers. -/
 theorem exists_validForestExec_hardSchedule {k : ℕ} (hk : 1 ≤ k) (d : ℕ) {V : ℕ}
     (pol : AdversaryPolicy (2 ^ hardRank k d) V)
     (F₀ : ColoredPointerForest (2 ^ hardRank k d) V)
     (tok : Fin (2 ^ hardRank k d) → Fin V)
     (htok : ∀ c : Fin (2 ^ hardRank k d), F₀.col (tok c) = c)
     (hroot : ∀ c : Fin (2 ^ hardRank k d), F₀.parent (tok c) = tok c) :
-    ∃ (F₁ : ColoredPointerForest (2 ^ hardRank k d) V) (crossSteps : ℕ),
-      IsValidForestExec pol F₀ F₁ (hardFindCount k d) crossSteps ∧
+    ∃ (F₁ : ColoredPointerForest (2 ^ hardRank k d) V) (grk₁ : Fin V → ℕ) (crossSteps : ℕ),
+      IsValidForestExec pol F₀ F₁ (2 ^ hardRank k d - 1) (hardFindCount k d) crossSteps ∧
+      IsValidRankedForestExec pol F₀ (fun _ => 0) F₁ grk₁ (2 ^ hardRank k d - 1)
+        (hardFindCount k d) crossSteps ∧
       k * hardFindCount k d ≤ crossSteps := by
   let G₀ : ColoredPointerForest (2 ^ hardRank k d) V := ⟨id, F₀.col, fun _ => rfl⟩
   have hinit : ScheduleInit (D := 2 * d) 0 G₀ (fun _ => 0) tok (fun c _ => tok c) :=
     ⟨htok, fun _ => rfl, fun _ => rfl, fun c _ => htok c,
       fun _ _ => Function.iterate_id V ▸ rfl, fun _ => rfl⟩
-  obtain ⟨_, _, ps, crossSteps, _, htr, _, hlen, hle, _⟩ :=
+  obtain ⟨_, grk₁, ps, crossSteps, _, htr, _, hlen, hle, _⟩ :=
     hardSchedule_aux k hk d 0 (patchPolicy pol tok F₀) G₀ (fun _ => 0) tok (fun c _ => tok c) hinit
   have hcl₀ : ∀ u, (∃ c, u = tok c) → ∃ c, G₀.parent u = tok c := fun _ h => h
   have hpf₀ : patchForest tok F₀ G₀ hcl₀ = F₀ := by
@@ -2427,7 +2474,7 @@ theorem exists_validForestExec_hardSchedule {k : ℕ} (hk : 1 ≤ k) (d : ℕ) {
     obtain ⟨p, _, rfl⟩ := List.mem_map.mp hv
     exact ⟨p.1, rfl⟩
   rw [hpf₀, List.length_map, hlen] at hexec
-  exact ⟨F₁, crossSteps, hexec, hle⟩
+  exact ⟨F₁, grk₁, crossSteps, hexec.toExec, hexec, hle⟩
 
 /-! ### 3. Two-Sided Inverse-Ackermann Sandwich, `UnionFind.run` Pincer & Pure-Query Contrast -/
 
@@ -2607,8 +2654,10 @@ theorem inverseAckermannTwo_hardParams_le {k q : ℕ} (hk : 1 ≤ k) :
 /-- **Tarjan–van Leeuwen Path-Halving and Path-Splitting `Ω(m · α(m, N))` Lower Bound**
 ([TarjanVanLeeuwen1984]): on the discrete forest of size `N = 2 ^ hardRank k (4 ^ (k - 1) * q)`
 (`k, q ≥ 1`), for **every** root-link tie-breaking rule `firstWins`, both exact path halving and
-exact path splitting give valid `AdversaryPolicy` instances and admit valid executions of `q * N`
-finds whose unpadded color-changing traversals satisfy `k * (q * N) ≤ crossSteps` and
+exact path splitting give valid `AdversaryPolicy` instances and admit valid ranked executions
+(`IsValidRankedForestExec` from initial ghost rank `fun _ => 0`, alongside `IsValidForestExec`)
+performing `N - 1` equal-ghost-rank root links and `q * N` finds whose unpadded color-changing
+traversals satisfy `k * (q * N) ≤ crossSteps` and
 `m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps`. -/
 theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1 ≤ k) (hq : 1 ≤ q) :
     let d := 4 ^ (k - 1) * q
@@ -2616,17 +2665,21 @@ theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1
     let m := (N - 1) + q * N
     let F₀ : ColoredPointerForest N N := ⟨id, id, fun _ => rfl⟩
     (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
+      ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N)
+          (grk₁ : Fin N → ℕ) (crossSteps : ℕ),
         polHalve.firstWins = firstWins ∧
         (∀ F v, (polHalve.rewire F v).parent = pathHalveChain F.parent (rootChain F N v)) ∧
-        IsValidForestExec polHalve F₀ F₁ (q * N) crossSteps ∧
+        IsValidForestExec polHalve F₀ F₁ (N - 1) (q * N) crossSteps ∧
+        IsValidRankedForestExec polHalve F₀ (fun _ => 0) F₁ grk₁ (N - 1) (q * N) crossSteps ∧
         k * (q * N) ≤ crossSteps ∧
         m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) ∧
     (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
+      ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N)
+          (grk₁ : Fin N → ℕ) (crossSteps : ℕ),
         polSplit.firstWins = firstWins ∧
         (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
-        IsValidForestExec polSplit F₀ F₁ (q * N) crossSteps ∧
+        IsValidForestExec polSplit F₀ F₁ (N - 1) (q * N) crossSteps ∧
+        IsValidRankedForestExec polSplit F₀ (fun _ => 0) F₁ grk₁ (N - 1) (q * N) crossSteps ∧
         k * (q * N) ≤ crossSteps ∧
         m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) := by
   intro d N m F₀
@@ -2651,18 +2704,20 @@ theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1
       ⟨firstWins,
        fun F v => ⟨pathHalveChain F.parent (rootChain F N v), F.col, pathHalveChain_acyclic F v⟩,
        fun F v => ⟨rfl, pathHalveChain_valid_aux F v⟩⟩
-    obtain ⟨F₁h, csh, hexh, hleh⟩ := exists_validForestExec_hardSchedule hk d polHalve F₀ id
-      (fun _ => rfl) (fun _ => rfl)
-    rw [hM] at hexh hleh
-    exact ⟨polHalve, F₁h, csh, rfl, fun _ _ => rfl, hexh, hleh, hbound csh hleh⟩
+    obtain ⟨F₁h, grk₁h, csh, hexh, hrankh, hleh⟩ :=
+      exists_validForestExec_hardSchedule hk d polHalve F₀ id (fun _ => rfl) (fun _ => rfl)
+    rw [hM] at hexh hrankh hleh
+    exact ⟨polHalve, F₁h, grk₁h, csh, rfl, fun _ _ => rfl, hexh, hrankh, hleh,
+      hbound csh hleh⟩
   · let polSplit : AdversaryPolicy N N :=
       ⟨firstWins,
        fun F v => ⟨pathSplitParent F v, F.col, pathSplitParent_acyclic F v⟩,
        fun F v => ⟨rfl, pathSplitParent_valid_aux F v⟩⟩
-    obtain ⟨F₁s, css, hexs, hles⟩ := exists_validForestExec_hardSchedule hk d polSplit F₀ id
-      (fun _ => rfl) (fun _ => rfl)
-    rw [hM] at hexs hles
-    exact ⟨polSplit, F₁s, css, rfl, fun _ _ => rfl, hexs, hles, hbound css hles⟩
+    obtain ⟨F₁s, grk₁s, css, hexs, hranks, hles⟩ :=
+      exists_validForestExec_hardSchedule hk d polSplit F₀ id (fun _ => rfl) (fun _ => rfl)
+    rw [hM] at hexs hranks hles
+    exact ⟨polSplit, F₁s, grk₁s, css, rfl, fun _ _ => rfl, hexs, hranks, hles,
+      hbound css hles⟩
 
 private theorem two_mul_add_two_le_pow : ∀ s : ℕ, 6 ≤ s → 2 * s + 2 ≤ 2 ^ (s - 2)
   | 6, _ => by decide

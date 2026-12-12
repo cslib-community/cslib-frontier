@@ -52,7 +52,7 @@ namespace SymmetricCipher
 /-- Forward a CPA encryption request `((), req)` to the encryption channel `(false, req)` of the
 CCA oracle, truncating the reply to `ctBound` bits. -/
 private def cpaToCCAHandler (ctBound : ℕ) (request : Unit × List Bool) :
-    WordOracleComp Bool (List Bool) :=
+    FunctionOracleComp Bool (List Bool) :=
   List.take ctBound <$> ProbOracleComp.query (false, request.2)
 
 /-- The CCA adversary that runs a CPA adversary, answering its encryption queries through the

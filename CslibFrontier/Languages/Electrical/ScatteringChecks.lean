@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.Scattering
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 
 /-!
 # Passivity, gain and reciprocity of scattering data at a point, with witnesses
@@ -87,19 +88,6 @@ section Complex
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
-omit [DecidableEq n] in
-/-- `‖V + z0 I‖² - ‖V - z0 I‖² = 4 z0 Re (Iᴴ V)` for a real `z0`. -/
-private theorem norm_add_sq_sub_norm_sub_sq (z0 : ℝ) (V I : n → ℂ) :
-    ‖WithLp.toLp 2 (V + (z0 : ℂ) • I)‖ ^ 2 - ‖WithLp.toLp 2 (V - (z0 : ℂ) • I)‖ ^ 2 =
-      4 * z0 * (star I ⬝ᵥ V).re := by
-  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, ← Finset.sum_sub_distrib,
-    dotProduct, Complex.re_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, Pi.star_apply,
-    smul_eq_mul, Complex.sq_norm, normSq_apply, add_re, add_im, sub_re, sub_im, mul_re, mul_im,
-    ofReal_re, ofReal_im, star_def, conj_re, conj_im]
-  ring
-
 /-- **Passivity is power absorption.** For a real reference impedance `z0 > 0`,
 `1 - Sᴴ S ⪰ 0` iff every port behaviour `(V, I)` satisfying `S` (currents into the ports)
 absorbs nonnegative power, `Re (Iᴴ V) ≥ 0`. -/
@@ -112,7 +100,7 @@ theorem posSemidef_one_sub_iff_re_nonneg {z0 : ℝ} (hz0 : 0 < z0) (S : Matrix n
   rw [h1]
   constructor
   · intro h V I hS
-    have e := norm_add_sq_sub_norm_sub_sq z0 V I
+    have e := EuclideanSpace.norm_add_smul_sq_sub_norm_sub_smul_sq z0 V I
     rw [SatisfiesScattering] at hS
     rw [hS] at e
     have := h (V + (z0 : ℂ) • I)
@@ -120,7 +108,7 @@ theorem posSemidef_one_sub_iff_re_nonneg {z0 : ℝ} (hz0 : 0 < z0) (S : Matrix n
   · intro h v
     obtain ⟨V, I, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq (ofReal_ne_zero.2 hz0.ne') S v
     have hP := h V I (by rw [SatisfiesScattering, ha, hb])
-    have e := norm_add_sq_sub_norm_sub_sq z0 V I
+    have e := EuclideanSpace.norm_add_smul_sq_sub_norm_sub_smul_sq z0 V I
     rw [ha, hb] at e
     nlinarith
 

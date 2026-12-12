@@ -7,23 +7,27 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Yao's protocol in the plain model: empty coalition and corrupted garbler security
+# Yao's protocol in the plain model: asymptotic security for a uniform circuit family
 
 This module is a step towards the plain-model statement of Theorem 7 of Lindell and Pinkas
 [LindellPinkas2009] (#6045, criterion 2), not the full two-party theorem. It fixes how machines get
 the function descriptions of the plain-model family `Yao.kdfDDHProbFamily Gs F H c`, proves the
-asymptotic statistical bound for a corrupted garbler, and combines it with the uniform strict-PPT
-certificate `Yao.isPPT_kdfDDHProbSim_garbler` (`Simulators.lean`) to establish
-`ProtocolFamily.SemiHonestSecure` for both the empty coalition `∅` and a corrupted garbler `{0}`.
-**Case 2 (corrupted evaluator `{1}`) remains open under #6045**: no reduction PPT certificate is
-proved here and no hardness assumption is applied.
+asymptotic statistical bound and `ProtocolFamily.SemiHonestSecure` for the empty coalition `∅` and
+a corrupted garbler `{0}` (using `Yao.isPPT_kdfDDHProbSim_garbler`), and lifts the
+corrupted-evaluator bound of `DrawnTransfer.lean` to asymptotic negligibility under `F.SecureKDF`,
+`F.DDH`, and `Gs.PrvSimSecure` (and stand-alone `ProtocolFamily.SemiHonestSecure` at `{1}` under
+the novel `Gs.PrvSimSecureUniversal`, using `Yao.isPPT_kdfDDHProbSim_evaluator`).
 
 ## How machines get the circuit
 
@@ -68,28 +72,39 @@ so it is polynomially bounded (`ComputableInPolyTime.polynomiallyBounded`), and 
   `Yao.isPPT_kdfDDHProbSim_garbler`. Security is unconditional (statistical) and requires no
   hardness assumption; the key length `msgLen n` may grow with `n`.
 
+* `Garbling.Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator` (Case 2, corrupted
+  evaluator `{1}`, standard assumptions): under `Gs.PrvSimSecure`, `F.SecureKDF`, and `F.DDH`, for
+  every uniform strict-PPT environment `Z` at `{1}`, there exists a uniform strict-PPT simulator
+  family with negligible distinguishing advantage (`∀ Z ∃ S` quantifier order; `msgLen n` may grow
+  with `n` on the support of `setup n`).
+* `Garbling.Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator` (Case 2,
+  corrupted evaluator `{1}`, universal garbling simulator): under the novel
+  `Gs.PrvSimSecureUniversal` (`manual/programs-crypto-and-probability/assumptions.md`),
+  `F.SecureKDF`, and `F.DDH`, `Yao.kdfDDHProbFamily` satisfies stand-alone
+  `ProtocolFamily.SemiHonestSecure` at `{1}` for `Yao.kdfDDHProbEncoding Gs F H c`.
+
 ## What is not proved
 
-* **Case 2 (corrupted evaluator `{1}`) has no `ProtocolFamily.SemiHonestSecure` theorem yet.**
-  The finite bound `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul`
-  (`DrawnTransfer.lean`) now asks the derived key length `msgLen n` only on the support of
-  `ProbComp.eval (setup n)`, and the composed evaluator simulator is certified PPT in
-  `Yao.isPPT_kdfDDHProbSim_evaluator` (`Simulators.lean`). Turning the finite bound into
-  `ProtocolFamily.SemiHonestSecure` at `{1}` still requires PPT certificates for the three
-  reductions (`Yao.kdfDDHProbEnvToPrvSim`, `PrimeOrderGroupFamily.roundEnvToKDFDistinguisher` and
-  `PrimeOrderGroupFamily.roundEnvToDDHDistinguisher`) and applying `prv.sim`, `F.SecureKDF` and
-  `F.DDH` (#6045).
+* **Full two-party [LindellPinkas2009], Theorem 7 remains open under #6045.** The results here
+  cover stand-alone `ProtocolFamily.SemiHonestSecure` for a uniform deterministic circuit family
+  `c` (not UC security, not randomized circuit setup), and the `{1}` `SemiHonestSecure` (`∃ S ∀ Z`)
+  theorem uses the novel universal-simulator notion `Gs.PrvSimSecureUniversal` (while standard
+  `Gs.PrvSimSecure` gives `∀ Z ∃ S` via `exists_sim_kdfDDHProbFamily_evaluator`).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.Yao.negligible_advantage_kdfDDHProbFamily_garbler`
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_empty`
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_garbler`
+* `Cslib.Crypto.Garbling.Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator`
+* `Cslib.Crypto.Garbling.Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator`
 
 ## References
 
 * [Y. Lindell and B. Pinkas, *A Proof of Security of Yao's Protocol for Two-Party
   Computation*][LindellPinkas2009]
+* [M. Bellare, V. T. Hoang, and P. Rogaway, *Foundations of Garbled
+  Circuits*][BellareHoangRogaway2012]
 -/
 
 public section
@@ -104,8 +119,9 @@ variable {Fn : Type} {Gs : Scheme Fn}
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted garbler, not the full two-party
 theorem (#6045): this lemma proves the statistical bound over arbitrary environments;
 `Yao.kdfDDHProbFamily_semiHonestSecure_garbler` pairs it with `Yao.isPPT_kdfDDHProbSim_garbler` to
-establish `ProtocolFamily.SemiHonestSecure` at `{0}`, while Case 2 (corrupted evaluator `{1}`)
-remains open under #6045.
+establish `ProtocolFamily.SemiHonestSecure` at `{0}` (see
+`Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator` and
+`Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator` for `{1}`).
 
 Let the group description be drawn from any setup law, and let `Z` be **any** environment, efficient
 or not, against the plain-model family `Yao.kdfDDHProbFamily Gs F H c` with a corrupted garbler.
@@ -146,12 +162,12 @@ theorem negligible_advantage_kdfDDHProbFamily_garbler
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
     (hk : PolynomiallyBounded fun n => (c n).evaluatorLen) :
     Negligible fun n => Game.advantage
-      ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n)
-      ((kdfDDHProbFamily Gs F H c).idealGame setup {0}
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
         (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n) := by
   have hle : ∀ᶠ n in Filter.atTop, Game.advantage
-      ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n)
-      ((kdfDDHProbFamily Gs F H c).idealGame setup {0}
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
         (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n) ≤
       ((c n).evaluatorLen : ℝ≥0) * (2 / (2 : ℝ≥0) ^ n) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
@@ -302,7 +318,7 @@ private theorem advantage_maskedOT_empty_nonpos
   rw [hm, Game.advantage_self]
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for the empty coalition `∅`, not the full
-two-party theorem (Case 2, corrupted evaluator `{1}`, remains open under #6045).
+two-party theorem (#6045).
 
 Under any setup law, projective and correct garbling with tokens of length `msgLen n`, and derived
 keys of length `msgLen n` on the support of `setup n`, the plain-model family
@@ -317,12 +333,14 @@ theorem kdfDDHProbFamily_semiHonestSecure_empty
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
     (E : (kdfDDHProbFamily Gs F H c).Encoding) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup ∅ E := by
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) setup ∅ E := by
   refine ProtocolFamily.SemiHonestSecure.empty_of_forall_negligible
     (I := ∅) (S := SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) (fun Z => ?_) E
-  have hzero : ∀ᶠ n in Filter.atTop, ((kdfDDHProbFamily Gs F H c).realGame setup ∅ Z n).advantage
-      ((kdfDDHProbFamily Gs F H c).idealGame setup ∅
-        (SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) Z n) ≤ (0 : ℝ≥0) := by
+  have hzero : ∀ᶠ n in Filter.atTop,
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup ∅ Z n).advantage
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup ∅
+          (SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) Z n) ≤ (0 : ℝ≥0) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, pmf_norm]
     peel_binds d ch
@@ -379,7 +397,8 @@ theorem kdfDDHProbFamily_semiHonestSecure_empty
   negligible eventually hzero
 
 /-- Step towards [LindellPinkas2009], Theorem 7, Case 1 (corrupted garbler `{0}`), not the full
-two-party theorem (Case 2, corrupted evaluator `{1}`, remains open under #6045).
+two-party theorem (#6045; see `Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator` and
+`Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator` for `{1}`).
 
 Under any setup law, a uniform polynomial-time circuit family `c`, a projective and correct
 garbling scheme `Gs` with polynomial-time `inLen` and `coins` and tokens of length `msgLen n`, and
@@ -400,7 +419,8 @@ theorem kdfDDHProbFamily_semiHonestSecure_garbler
     (hH : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n)) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup {0} (kdfDDHProbEncoding Gs F H c) :=
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) setup {0} (kdfDDHProbEncoding Gs F H c) :=
   ⟨kdfDDHProbSim F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F) {0},
     isPPT_kdfDDHProbSim_garbler F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F)
       hc hinLen hcoins
@@ -410,4 +430,239 @@ theorem kdfDDHProbFamily_semiHonestSecure_garbler
       (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl)
       hH hlabel (encParams_evaluatorLen_polyTime hc hinLen).polynomiallyBounded⟩
 
+/-! ### Corrupted evaluator (`{1}`): closed default simulators and asymptotic security -/
+
+/-- Closed default simulator family for `Yao.protocol` equal to `evaluatorSim` at `{1}`. -/
+private noncomputable def evaluatorT₁ {Λ : Type} (c : ℕ → Params Gs) (Φ : SideInfo Fn Λ)
+    (S : ℕ → PrvSimulator Λ) (n : ℕ) (I : Finset (Fin 2)) :
+    CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I :=
+  if h : I = {1} then h ▸ evaluatorSim Gs Φ S n (c n)
+  else garblerT₁ c n I
+
+/-- Closed default simulator family for `maskedOT` equal to `maskedOTReceiverSim` at `{1}`. -/
+private noncomputable def evaluatorSm (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J :=
+  if h : J = {1} then
+    h ▸ maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d) (BitString.sampleList (msgLen n))
+  else garblerSm F n d J
+
+/-- Closed default simulator family for `ddhOTProbProtocol` equal to `F.ddhOTReceiverSimProb` at
+`{1}`. -/
+private noncomputable def evaluatorS₂ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+  if h : J = {1} then h ▸ F.ddhOTReceiverSimProb n d
+  else garblerS₂ F n d J
+
+/-- Combine `advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul` with
+`isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
+`isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`, `F.SecureKDF`, and `F.DDH` given
+negligibility of the `prv.sim` reduction advantage. -/
+private theorem negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim
+    {Λ : Type} {encFn : Fn ↪ List Bool}
+    (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → ProbComp F.Desc)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
+    (c : ℕ → Params Gs) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
+    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f)
+      (encProd encUnary encFn) encUnary)
+    (hgb : ComputableInPolyTime (fun (k, f, coins) => Gs.gb k f coins)
+      (encProd encUnary (encProd encFn encBits)) Scheme.encGarbled)
+    (hevalGarbled : ComputableInPolyTime (fun (F, X) => Gs.evalGarbled F X)
+      (encProd encBits encBits) encBits)
+    (hdecode : ComputableInPolyTime (fun (d, Y) => Gs.decode d Y)
+      (encProd encBits encBits) (encSilentOption encBits))
+    (hH_pt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hKDF : F.SecureKDF (fun n => ProbComp.eval (setup n)) H msgLen)
+    (hDDH : F.DDH (fun n => ProbComp.eval (setup n)))
+    (hH_len : ∀ n, ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
+    (Z : Environment (kdfDDHProbFamily Gs F H c) {1})
+    (hZ : Z.IsPPT (kdfDDHProbEncoding Gs F H c))
+    (hPrvAdv : Negligible fun n =>
+      prvSimAdvantage Gs Φ n (S n)
+        (kdfDDHProbEnvToPrvSim F setup H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z n)) :
+    Negligible fun n =>
+      Game.advantage
+        ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+          (fun n => ProbComp.eval (setup n)) {1} Z n)
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+          (fun n => ProbComp.eval (setup n)) {1}
+          (kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1})
+          Z n) := by
+  let L : ℕ → ℕ := fun n => Nat.log 2 (c n).evaluatorLen + 1
+  have hk_pt : ComputableInPolyTime (fun n => (c n).evaluatorLen) encUnary encUnary :=
+    encParams_evaluatorLen_polyTime hc hinLen
+  have hL_pt : ComputableInPolyTime L encUnary encUnary := by polytime [L]
+  have hL_le (n : ℕ) : (c n).evaluatorLen ≤ 2 ^ L n :=
+    (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (c n).evaluatorLen).le
+  have hL_pb : PolynomiallyBounded fun n => 2 ^ L n := by
+    obtain ⟨d, hd⟩ : PolynomiallyBounded fun n => 2 * (c n).evaluatorLen + 2 :=
+      ((PolynomiallyBounded.const 2).mul hk_pt.polynomiallyBounded).add
+        (PolynomiallyBounded.const 2)
+    refine ⟨d, hd.mono fun n hn => le_trans ?_ hn⟩
+    rcases Nat.eq_zero_or_pos (c n).evaluatorLen with h0 | hpos
+    · simp [L, h0]
+    · have hpow : 2 ^ Nat.log 2 (c n).evaluatorLen ≤ (c n).evaluatorLen :=
+        Nat.pow_log_le_self 2 (Nat.ne_of_gt hpos)
+      calc 2 ^ L n = 2 ^ Nat.log 2 (c n).evaluatorLen * 2 := Nat.pow_succ _ _
+        _ ≤ (c n).evaluatorLen * 2 := Nat.mul_le_mul_right 2 hpow
+        _ ≤ 2 * (c n).evaluatorLen + 2 := by omega
+  have hKDF_neg := hKDF _ (isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv
+    (Sm := evaluatorSm F H msgLen) (S₂ := evaluatorS₂ F) hc hinLen hcoins hgb hevalGarbled hdecode
+    hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) hZ)
+  have hDDH_neg := hDDH _ (isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv
+    (Sm := evaluatorSm F H msgLen) (S₂ := evaluatorS₂ F) hc hinLen hcoins hgb hevalGarbled hdecode
+    hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) hZ)
+  let E := kdfDDHDrawnTransferEnv F H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z L
+  let Dkdf := F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb (evaluatorS₂ F) E)
+  let Dddh := F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb (evaluatorS₂ F) E)
+  have hle : ∀ᶠ n in Filter.atTop,
+      Game.advantage
+          ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+            (fun n => ProbComp.eval (setup n)) {1} Z n)
+          ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+            (fun n => ProbComp.eval (setup n)) {1}
+            (kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1})
+            Z n) ≤
+        prvSimAdvantage Gs Φ n (S n)
+            (kdfDDHProbEnvToPrvSim F setup H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z n) +
+          ((2 ^ L n : ℕ) : ℝ≥0) *
+            (Game.advantage
+                (F.kdfRealGame (fun n => ProbComp.eval (setup n)) H Dkdf n)
+                (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) msgLen Dkdf n) +
+              (Game.advantage
+                  (F.ddhRealGame (fun n => ProbComp.eval (setup n)) Dddh n)
+                  (F.ddhRandomGame (fun n => ProbComp.eval (setup n)) Dddh n) +
+                (18 : ℝ≥0) / (2 : ℝ≥0) ^ n)) := by
+    filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+    rw [Game.advantage_comm, Game.advantage_comm (F.kdfRealGame _ _ _ n)]
+    simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+      advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul hproj hcorrect F setup H
+        msgLen c Φ S (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) Z L hn
+        (dite_eq_left rfl) (fun _ => dite_eq_left rfl) (fun _ => dite_eq_left rfl)
+        (hH_len n) (hlabel n) (hL_le n)
+  negligible eventually hle
+
 end Cslib.Crypto.Protocols.MPC.Yao
+
+namespace Cslib.Crypto.Garbling
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.MPC
+  Cslib.Crypto.Protocols.MPC.Yao Turing.MultiTapeTM
+
+variable {Fn Λ : Type} {Gs : Scheme Fn}
+
+/-- Step towards [LindellPinkas2009], Theorem 7 and [BellareHoangRogaway2012], Theorem 14 for a
+corrupted evaluator in the plain model (#6045, criterion 2), under the **standard** assumptions
+`Gs.PrvSimSecure`, `F.SecureKDF`, and `F.DDH` (quantifier order `∀ Z ∃ S`, not
+`ProtocolFamily.SemiHonestSecure` which requires `∃ S ∀ Z`): for every uniform strict-PPT
+environment `Z` against `Yao.kdfDDHProbFamily Gs F H c` with a corrupted evaluator (`{1}`), there
+exists a uniform strict-PPT simulator family `S_fam` whose ideal-game advantage against `Z` is
+negligible. The key length `msgLen n` may grow with `n` on the support of `setup n`. -/
+theorem Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator
+    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {Φ : SideInfo Fn Λ}
+    (hPrv : Gs.PrvSimSecure Φ encFn encΛ)
+    (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → ProbComp F.Desc)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
+    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f)
+      (encProd encUnary encFn) encUnary)
+    (hgb : ComputableInPolyTime (fun (k, f, coins) => Gs.gb k f coins)
+      (encProd encUnary (encProd encFn encBits)) Scheme.encGarbled)
+    (hevalGarbled : ComputableInPolyTime (fun (F, X) => Gs.evalGarbled F X)
+      (encProd encBits encBits) encBits)
+    (hdecode : ComputableInPolyTime (fun (d, Y) => Gs.decode d Y)
+      (encProd encBits encBits) (encSilentOption encBits))
+    (hev : ComputableInPolyTime (fun (f, x) => Gs.ev f x) (encProd encFn encBits) encBits)
+    (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
+    (hH_pt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hsetup : IsPPTOn encUnary F.encDesc setup)
+    (hKDF : F.SecureKDF (fun n => ProbComp.eval (setup n)) H msgLen)
+    (hDDH : F.DDH (fun n => ProbComp.eval (setup n)))
+    (hH_len : ∀ n, ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
+    (Z : Environment (kdfDDHProbFamily Gs F H c) {1})
+    (hZ : Z.IsPPT (kdfDDHProbEncoding Gs F H c)) :
+    ∃ S_fam : SimulatorFamily (kdfDDHProbFamily Gs F H c) {1},
+      S_fam.IsPPT (kdfDDHProbEncoding Gs F H c) ∧
+      Negligible fun n =>
+        Game.advantage
+          ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+            (fun n => ProbComp.eval (setup n)) {1} Z n)
+          ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+            (fun n => ProbComp.eval (setup n)) {1} S_fam Z n) := by
+  have hAdvPPT := isPPT_kdfDDHProbEnvToPrvSim hc hinLen hev hH_pt hmsgLen hsetup
+    (Sm := evaluatorSm F H msgLen) (S₂ := evaluatorS₂ F)
+    (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) hZ
+  obtain ⟨S, hS_ppt, hPrvAdv⟩ := hPrv (KDFDDHProbPrvSimState F) (encKDFDDHProbPrvSimState F)
+    (kdfDDHProbEnvToPrvSim F setup H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z) hAdvPPT
+  refine ⟨kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1},
+    isPPT_kdfDDHProbSim_evaluator F H msgLen c Φ S (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen)
+      (evaluatorS₂ F) hc hinLen hΦ hS_ppt hH_pt hmsgLen
+      (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl),
+    negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim hproj hcorrect F setup H msgLen c Φ S
+      hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hKDF hDDH hH_len hlabel Z hZ
+      hPrvAdv⟩
+
+/-- Step towards [LindellPinkas2009], Theorem 7 and [BellareHoangRogaway2012], Theorem 14 for a
+corrupted evaluator (`{1}`) in the plain model (#6045, criterion 2), under the **novel** universal
+garbling-simulator assumption `Gs.PrvSimSecureUniversal`
+(`manual/programs-crypto-and-probability/assumptions.md`) together with standard `F.SecureKDF` and
+`F.DDH`: establishes stand-alone `ProtocolFamily.SemiHonestSecure` (`∃ S ∀ Z`) for
+`Yao.kdfDDHProbFamily Gs F H c` at `{1}` with encoding `Yao.kdfDDHProbEncoding Gs F H c`. The key
+length `msgLen n` may grow with `n` on the support of `setup n`. -/
+theorem Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator
+    {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {Φ : SideInfo Fn Λ}
+    (hPrv : Gs.PrvSimSecureUniversal Φ encFn encΛ)
+    (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → ProbComp F.Desc)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
+    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f)
+      (encProd encUnary encFn) encUnary)
+    (hgb : ComputableInPolyTime (fun (k, f, coins) => Gs.gb k f coins)
+      (encProd encUnary (encProd encFn encBits)) Scheme.encGarbled)
+    (hevalGarbled : ComputableInPolyTime (fun (F, X) => Gs.evalGarbled F X)
+      (encProd encBits encBits) encBits)
+    (hdecode : ComputableInPolyTime (fun (d, Y) => Gs.decode d Y)
+      (encProd encBits encBits) (encSilentOption encBits))
+    (hev : ComputableInPolyTime (fun (f, x) => Gs.ev f x) (encProd encFn encBits) encBits)
+    (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
+    (hH_pt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hsetup : IsPPTOn encUnary F.encDesc setup)
+    (hKDF : F.SecureKDF (fun n => ProbComp.eval (setup n)) H msgLen)
+    (hDDH : F.DDH (fun n => ProbComp.eval (setup n)))
+    (hH_len : ∀ n, ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n)) :
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) (fun n => ProbComp.eval (setup n)) {1}
+      (kdfDDHProbEncoding Gs F H c) := by
+  obtain ⟨S, hS_ppt, hS_sec⟩ := hPrv
+  refine ⟨kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1},
+    isPPT_kdfDDHProbSim_evaluator F H msgLen c Φ S (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen)
+      (evaluatorS₂ F) hc hinLen hΦ hS_ppt hH_pt hmsgLen
+      (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl),
+    fun Z hZ => negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim hproj hcorrect F setup H
+      msgLen c Φ S hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hKDF hDDH hH_len hlabel
+      Z hZ (hS_sec (KDFDDHProbPrvSimState F) (encKDFDDHProbPrvSimState F) _
+        (isPPT_kdfDDHProbEnvToPrvSim (Sm := evaluatorSm F H msgLen) (S₂ := evaluatorS₂ F)
+          hc hinLen hev hH_pt hmsgLen hsetup
+          (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) hZ))⟩
+
+end Cslib.Crypto.Garbling

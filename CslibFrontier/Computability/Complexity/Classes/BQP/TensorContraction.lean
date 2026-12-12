@@ -14,14 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ContractionCall
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
 
 /-!
@@ -92,6 +87,8 @@ public section
 
 namespace Cslib.Quantum.PathNetwork
 
+open GateCode (qubits)
+
 open Cslib.Circuits.Frontier Cslib.Complexity.CountingSimulation
 
 /-- The qubits of a well-formed gate code are distinct. -/
@@ -105,7 +102,7 @@ nonempty list of well-formed gate codes and any measured qubits. -/
 theorem explicitAdmissible_network (neg : ℕ) (S : List ℕ) (X : List Bool) {gs : List GateCode}
     (hgs : ∀ g ∈ gs, g.WellFormed X.length) (hne : gs ≠ []) :
     ExplicitAdmissible 6 (4 * (occurrences gs).length) (network neg S X gs) := by
-  have h3 : ∀ g ∈ gs, (qubits g).length ≤ 3 := fun g hg => length_qubits_le_three (hgs g hg)
+  have h3 : ∀ g ∈ gs, (qubits g).length ≤ 3 := fun g hg => (hgs g hg).length_qubits_le
   have hL : 1 ≤ gs.length := List.length_pos_iff.mpr hne
   have hLN := length_le_length_occurrences gs
   have hlog : 1 ≤ Nat.log 2 (4 * (occurrences gs).length) := Nat.log_pos (by norm_num) (by omega)

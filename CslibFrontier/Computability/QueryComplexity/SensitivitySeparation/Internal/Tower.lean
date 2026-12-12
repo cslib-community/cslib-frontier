@@ -7,8 +7,9 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveBlocks
-import Mathlib.Tactic.Bound.Init
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveBlocks
 import Mathlib.Tactic.Ring
 
 /-!
@@ -45,7 +46,7 @@ acceptance after flipping a block propagate up the tower.
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -54,7 +55,7 @@ noncomputable section
 namespace Internal
 
 /-- Coordinate type after the specified number of recursive construction levels. -/
-def TowerCoordinates (k r : ℕ) (I : Type) : ℕ → Type
+@[expose] def TowerCoordinates (k r : ℕ) (I : Type) : ℕ → Type
   | 0 => I
   | n + 1 => (Fin k × Fin r) × TowerCoordinates k r I n
 
@@ -65,6 +66,14 @@ instance towerCoordinatesFintype (k r : ℕ) (I : Type) [Fintype I] :
   | n + 1 =>
     letI := towerCoordinatesFintype k r I n
     inferInstanceAs (Fintype ((Fin k × Fin r) × TowerCoordinates k r I n))
+
+/-- The tower coordinate types have decidable equality whenever the base coordinate type does. -/
+instance towerCoordinatesDecidableEq (k r : ℕ) (I : Type) [DecidableEq I] :
+    (n : ℕ) → DecidableEq (TowerCoordinates k r I n)
+  | 0 => inferInstanceAs (DecidableEq I)
+  | n + 1 =>
+    letI := towerCoordinatesDecidableEq k r I n
+    inferInstanceAs (DecidableEq ((Fin k × Fin r) × TowerCoordinates k r I n))
 
 /-- Index type for the disjoint sensitive blocks after each recursive level. -/
 def TowerBlockIndex (k : ℕ) (K : Type) : ℕ → Type
@@ -85,6 +94,19 @@ def towerFamily {k r : ℕ} {I : Type} (T : Tournament k)
     (n h : ℕ) → Fin h → (TowerCoordinates k r I n → Bool) → Bool
   | 0, h => base h
   | n + 1, h => recursiveFamily T label (towerFamily T label base n (h + 1))
+
+/-- At level `0`, `towerFamily` is `base`. -/
+@[simp] theorem towerFamily_zero_level {k r : ℕ} {I : Type} (T : Tournament k)
+    (label : Fin k → Fin k → Fin r) (base : (h : ℕ) → Fin h → (I → Bool) → Bool) (h : ℕ) :
+    towerFamily T label base 0 h = base h := by
+  rfl
+
+/-- At level `n + 1`, `towerFamily` applies `recursiveFamily` to level `n`. -/
+@[simp] theorem towerFamily_succ {k r : ℕ} {I : Type} (T : Tournament k)
+    (label : Fin k → Fin k → Fin r) (base : (h : ℕ) → Fin h → (I → Bool) → Bool) (n h : ℕ) :
+    towerFamily T label base (n + 1) h =
+      recursiveFamily T label (towerFamily T label base n (h + 1)) := by
+  rfl
 
 /-- Lift the base sensitive blocks through the recursive row products. -/
 def towerBlocks {k r : ℕ} {I K : Type} (blocks : K → Finset I) :
@@ -161,11 +183,10 @@ theorem towerFamily_zero {k r : ℕ} {I : Type} (T : Tournament k)
   | succ n ih =>
     exact recursiveFamily_zero T label _ hr (ih (h + 1) (Nat.add_right_comm h 1 n ▸ hbase))
 
-open scoped Classical in
 /-- If `0 < r` and every predicate of `base (h + n)` rejects the all-false input and accepts it
 after flipping any base block, then every predicate of the `n`-level tower family with `h` indices
 accepts the all-false input flipped on any block `towerBlocks blocks n b`. -/
-theorem towerFamily_blocks {k r : ℕ} {I K : Type} (T : Tournament k)
+theorem towerFamily_blocks {k r : ℕ} {I K : Type} [DecidableEq I] (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (base : (h : ℕ) → Fin h → (I → Bool) → Bool)
     (blocks : K → Finset I) (hr : 0 < r) (n h : ℕ)
     (hzero : ∀ q, base (h + n) q (fun _ => false) = false)
@@ -179,7 +200,7 @@ theorem towerFamily_blocks {k r : ℕ} {I K : Type} (T : Tournament k)
     have hz : ∀ q, base (h + 1 + n) q (fun _ => false) = false :=
       Nat.add_right_comm h 1 n ▸ hzero
     have hb := Nat.add_right_comm h 1 n ▸ hblocks
-    exact BitString.flipOn_congr_decidableEq _ _ ▸ recursiveFamily_rowLift T label _
+    exact recursiveFamily_rowLift T label _
       (towerFamily_zero T label base hr n (h + 1) hz)
       (towerBlocks blocks n b.2) (ih (h + 1) hz hb b.2) b.1 q
 
