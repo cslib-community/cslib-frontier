@@ -155,6 +155,15 @@ structure LigeroColSym (F : Type) (m rRep : ℕ) where
   uWit : Fin m → F
   deriving DecidableEq
 
+/-- `Fintype` instance for `LigeroColSym`. -/
+instance instFintypeLigeroColSym {F : Type} [Fintype F] {m rRep : ℕ} :
+    Fintype (LigeroColSym F m rRep) :=
+  Fintype.ofEquiv (((Fin rRep → F) × (Fin rRep → F)) × ((Fin rRep → F) × (Fin m → F)))
+    { toFun := fun | ((a, b), (c, d)) => ⟨a, b, c, d⟩
+      invFun := fun s => ((s.uLdt, s.uDot), (s.uQuad, s.uWit))
+      left_inv := fun | ((_, _), (_, _)) => rfl
+      right_inv := fun _ => rfl }
+
 /-- Response symbol sent after affine batching challenges: claimed LDT (`< k`), linear/copy dot
 (`< 2*k - 1`), and quadratic (`< 2*k - 1`) codewords for each repetition. -/
 structure LigeroRespSym (F : Type) (n rRep : ℕ) where
@@ -165,6 +174,15 @@ structure LigeroRespSym (F : Type) (n rRep : ℕ) where
   /-- Claimed quadratic-triple codeword for each repetition. -/
   pQuad : Fin rRep → Fin n → F
   deriving DecidableEq
+
+/-- `Fintype` instance for `LigeroRespSym`. -/
+instance instFintypeLigeroRespSym {F : Type} [Fintype F] {n rRep : ℕ} :
+    Fintype (LigeroRespSym F n rRep) :=
+  Fintype.ofEquiv (((Fin rRep → Fin n → F) × (Fin rRep → Fin n → F)) × (Fin rRep → Fin n → F))
+    { toFun := fun | ((a, b), c) => ⟨a, b, c⟩
+      invFun := fun s => ((s.pLdt, s.pDot), s.pQuad)
+      left_inv := fun | ((_, _), _) => rfl
+      right_inv := fun _ => rfl }
 
 /-- Unified oracle symbol alphabet for the 2-round `PublicCoinIOP`. -/
 abbrev LigeroOracleSym (F : Type) (m n rRep : ℕ) : Type :=

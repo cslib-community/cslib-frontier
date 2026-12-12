@@ -51,6 +51,7 @@ import CslibFrontierResults.Entries.GraphicalMarkovCE
 import CslibFrontierResults.Entries.KnapsackSOS
 import CslibFrontierResults.Entries.CuttingPlanesInterpolation
 import CslibFrontierResults.Entries.KellyMechanism
+import CslibFrontierResults.Entries.StabilizerProjective3Design
 import CslibFrontierResults.Entries.NOFMatrixMultiplication
 import CslibFrontierResults.Entries.ODonnellMajorityStability
 import CslibFrontierResults.Entries.IteratedArithmetic
@@ -330,6 +331,7 @@ import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
+import CslibFrontierResults.Entries.ArrowDebreuExistence
 import CslibFrontierResults.Entries.RandomOracleSeparations
 import CslibFrontierResults.Entries.OracleBQP
 import CslibFrontierResults.Entries.CostScalingMinCostFlow
@@ -399,6 +401,7 @@ import CslibFrontierResults.Entries.OreStickelbergerRabin
 import CslibFrontierResults.Entries.SecondSmallest
 import CslibFrontierResults.Entries.KellyMarketClearing
 import CslibFrontierResults.Entries.SelfClosingDoor
+import CslibFrontierResults.Entries.ContextSensitiveLBA
 import CslibFrontierResults.Entries.LangeMcKenzieTapp
 import CslibFrontierResults.Entries.EvolutionaryRoutingDynamics
 import CslibFrontierResults.Entries.AlternatingTimeSpace
@@ -497,6 +500,7 @@ import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CircuitBounds
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
+import CslibFrontierResults.Entries.PushdownStoreLanguage
 import CslibFrontierResults.Entries.OracleQMABarriersAndSeparations
 import CslibFrontierResults.Entries.BarringtonAperiodic
 import CslibFrontierResults.Entries.BoppanaPippengerFischer

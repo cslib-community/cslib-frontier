@@ -89,8 +89,8 @@ about the law `ProbComp.eval`.
   `|E| ≤ 2 ^ m`, then after `m + t + 1` phases the output is a maximal independent set with
   probability at least `1 - 2 ^ (-t)`; `_clog` and `_card` instantiate `m` with `⌈log₂ |E|⌉` and
   `2 ⌈log₂ n⌉`.
-* `toOuterMeasure_not_maximal_lubyMIS_le_inv_pow`: after `(c + 2) ⌈log₂ n⌉ + 1` phases, the
-  output fails to be maximal with probability at most `n ^ (-c)`.
+* `toOuterMeasure_not_maximal_lubyMIS_le_inv_pow`: on nonempty graphs, after `(c + 2) ⌈log₂ n⌉ + 1`
+  phases, the output fails to be maximal with probability at most `n ^ (-c)`.
 
 ## References
 
@@ -565,9 +565,13 @@ theorem one_sub_le_toOuterMeasure_maximal_lubyMIS_card (t : ℕ) :
         {S | Maximal G.IsIndepSet (S : Set V)} :=
   one_sub_le_toOuterMeasure_maximal_lubyMIS G (card_edgeFinset_le_two_pow_two_mul_clog G) t
 
-/-- **With high probability.** After `(c + 2) ⌈log₂ n⌉ + 1` phases, the output fails to be a
-maximal independent set with probability at most `n ^ (-c)`. -/
-theorem toOuterMeasure_not_maximal_lubyMIS_le_inv_pow (c : ℕ) :
+/-- **With high probability.** On a nonempty graph (`[Nonempty V]`), after
+`(c + 2) ⌈log₂ n⌉ + 1` phases, the output fails to be a maximal independent set with probability
+at most `n ^ (-c)`. -/
+-- Nonemptiness excludes the vacuous `V = Empty` (`0⁻¹ = ⊤`) case; the `ℝ≥0∞` bound holds
+-- algebraically without it.
+@[nolint unusedArguments]
+theorem toOuterMeasure_not_maximal_lubyMIS_le_inv_pow [Nonempty V] (c : ℕ) :
     (ProbComp.eval (lubyMIS G ((c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
         {S | ¬ Maximal G.IsIndepSet (S : Set V)} ≤ ((Fintype.card V : ℝ≥0∞) ^ c)⁻¹ := by
   have hk : (c + 2) * Nat.clog 2 (Fintype.card V) + 1 =
