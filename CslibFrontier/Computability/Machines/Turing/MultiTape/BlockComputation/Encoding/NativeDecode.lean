@@ -232,7 +232,7 @@ theorem state_inSpace (e : Q ≃ Fin s) : ComputableInSpace (state e) encNat
   classical
   let tags := List.ofFn fun i : Fin (s + 1) => (stateIndex e).symm i
   have h := dispatch tags none (fun tag _ => tag)
-    (fun tag => budget_const (encB := encFinite (Option Q)) tag)
+    (fun tag _ => budget_const (encB := encFinite (Option Q)) tag)
     (of_inO (ComputableInDegree.id' (enc := encNat)).inO_one)
   refine h.of_enc_eq ?_
   intro n

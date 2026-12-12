@@ -23,6 +23,7 @@ is at most `m · ⌈log_b n⌉` (`Nat.clog_pow_le_mul`), the cost of encoding ea
 * `Nat.clog_le_self`: `⌈log_b n⌉ ≤ n`.
 * `Nat.clog_add_one_le_of_le_div`: `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉` when `t ≤ (n + b - 1) / b`.
 * `Nat.clog_two_eq_size_pred`: `⌈log₂ n⌉ = (n - 1).size`.
+* `Nat.clog_mul_base_pow`: `⌈log_b (n * b ^ k)⌉ = ⌈log_b n⌉ + k` for `1 < b` and `n ≠ 0`.
 -/
 
 public section
@@ -70,5 +71,22 @@ theorem clog_two_eq_size_pred (n : ℕ) : clog 2 n = (n - 1).size := by
 /-- The binary ceiling logarithm of `n + 1` is at most `Nat.log 2 n + 1`. -/
 theorem clog_two_succ_le_log_succ (y : ℕ) : Nat.clog 2 (y + 1) ≤ Nat.log 2 y + 1 :=
   (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two y)
+
+/-- Multiplying a positive natural number by a power of the base shifts its ceiling logarithm
+exactly: `⌈log_b (n * b ^ k)⌉ = ⌈log_b n⌉ + k` for `1 < b` and `n ≠ 0`. -/
+theorem clog_mul_base_pow {b n : ℕ} (hb : 1 < b) (hn : n ≠ 0) (k : ℕ) :
+    clog b (n * b ^ k) = clog b n + k := by
+  rcases (one_le_iff_ne_zero.mpr hn).eq_or_lt with rfl | hn1
+  · simp [clog_pow b k hb]
+  · refine le_antisymm ?_ ?_
+    · refine clog_le_of_le_pow ?_
+      rw [Nat.pow_add]
+      exact Nat.mul_le_mul_right _ (le_pow_clog hb n)
+    · have hpos : 0 < clog b n := clog_pos hb hn1
+      have hlt : b ^ (clog b n - 1 + k) < n * b ^ k := by
+        rw [Nat.pow_add]
+        exact Nat.mul_lt_mul_of_pos_right (pow_pred_clog_lt_self b hn1) (Nat.pow_pos (by omega))
+      have h := (lt_clog_iff_pow_lt hb).mpr hlt
+      omega
 
 end Nat
