@@ -67,9 +67,9 @@ sum `∑ i, if y i then w i else 0` matching `evalMod`/`evalModRange` here rathe
 `Cslib.Circuits.Boolean.IntLTF.eval` (`CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold`,
 which bundles parameters into a structure and carries heavier Turing-machine encoding public
 imports), `WeightedThreshold.intLtfEval`
-(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga`, which uses the
-extensionally equal `.toNat`-product form `∑ i, w i * (x i).toNat` mirroring `ltfEval` and carries
-heavier `Matrix`/`Span` public imports that stay private to this module), `exactIntLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF`, which uses the
+extensionally equal `.toNat`-product form `∑ i, w i * (x i).toNat` mirroring `ltfEval`),
+`exactIntLtfEval`
 (`CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.Discriminators`,
 `.toNat`-product form for algebraic discriminator expansions),
 `Cslib.Circuits.Boolean.IntThreshold.interpretation`
@@ -158,9 +158,8 @@ def evalSym {k : ℕ} (h : Fin (k + 1) → Bool) (y : BitString k) : Bool :=
 
 /-- Integer-weight linear threshold gate `y ↦ decide (θ ≤ ∑ i, if y i then w i else 0)`.
 Extensionally equal to `WeightedThreshold.intLtfEval`
-(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga`, which uses
-`w i * (x i).toNat`); kept in `if`-sum form to match `evalMod`/`evalModRange` and keep `Muroga`
-as a private import. -/
+(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF`, which uses
+`w i * (x i).toNat`); kept in `if`-sum form to match `evalMod`/`evalModRange`. -/
 @[expose]
 def evalLTF {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) (y : BitString f) : Bool :=
   decide (θ ≤ ∑ i : Fin f, if y i then w i else 0)
