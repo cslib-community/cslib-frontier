@@ -308,7 +308,9 @@ private lemma binomCDF_succ_succ (p : ℝ) (t k : ℕ) :
   have hA : ∑ i ∈ Finset.range (k + 1), (Nat.choose t i : ℝ) * p ^ (i + 1) * (1 - p) ^ (t - i) =
       p * ∑ i ∈ Finset.range (k + 1), (Nat.choose t i : ℝ) * p ^ i * (1 - p) ^ (t - i) := by
     rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by rw [pow_succ']; ring
+    exact Finset.sum_congr rfl fun i _ => by
+      rw [pow_succ']
+      ring
   have hB :
       ∑ i ∈ Finset.range (k + 1), (Nat.choose t (i + 1) : ℝ) * p ^ (i + 1) * (1 - p) ^ (t - i) =
       (1 - p) * ∑ i ∈ Finset.range (k + 1),
@@ -330,7 +332,9 @@ private lemma sum_binomTerm (p : ℝ) (t : ℕ) :
   have h := add_pow p (1 - p) t
   rw [add_sub_cancel, one_pow] at h
   rw [h]
-  exact Finset.sum_congr rfl fun r _ => by unfold binomTerm; ring
+  exact Finset.sum_congr rfl fun r _ => by
+    unfold binomTerm
+    ring
 
 private lemma sum_r_mul_binomTerm (p : ℝ) (t : ℕ) :
     ∑ r ∈ Finset.range (t + 1), (r : ℝ) * binomTerm p t r = (t : ℝ) * p := by
@@ -385,12 +389,20 @@ private lemma sum_r_mul_r_sub_one_binomTerm (p : ℝ) (t : ℕ) :
             (i + 2) * (i + 1) * Nat.choose (t + 2) (i + 2) := by
           calc (t + 2) * (t + 1) * Nat.choose t i
               = (t + 2) * ((t + 1) * Nat.choose t i) := by ring
-            _ = (i + 1) * ((t + 2) * Nat.choose (t + 1) (i + 1)) := by rw [hc2]; ring
-            _ = (i + 2) * (i + 1) * Nat.choose (t + 2) (i + 2) := by rw [hc1]; ring
+            _ = (i + 1) * ((t + 2) * Nat.choose (t + 1) (i + 1)) := by
+                  rw [hc2]
+                  ring
+            _ = (i + 2) * (i + 1) * Nat.choose (t + 2) (i + 2) := by
+                  rw [hc1]
+                  ring
         exact_mod_cast hnat
       have hsub : t + 2 - (i + 2) = t - i := by omega
-      have hi1 : ((i + 2 : ℕ) : ℝ) - 1 = ((i + 1 : ℕ) : ℝ) := by push_cast; ring
-      have ht1 : ((t + 2 : ℕ) : ℝ) - 1 = ((t + 1 : ℕ) : ℝ) := by push_cast; ring
+      have hi1 : ((i + 2 : ℕ) : ℝ) - 1 = ((i + 1 : ℕ) : ℝ) := by
+        push_cast
+        ring
+      have ht1 : ((t + 2 : ℕ) : ℝ) - 1 = ((t + 1 : ℕ) : ℝ) := by
+        push_cast
+        ring
       rw [hsub, hi1, ht1, pow_add]
       linear_combination -(p ^ i * p ^ 2 * (1 - p) ^ (t - i)) * hc
     rw [h, sum_binomTerm, mul_one]
@@ -429,7 +441,8 @@ private lemma binomCDF_chebyshev_bound {p : ℝ} {T s : ℕ}
         by_contra hle
         exact hr.2 (by omega) hr.1
       simp [binomTerm, Nat.choose_eq_zero_of_lt hgt]
-    · intros; rfl
+    · intro _ _
+      rfl
   have hcheb : (μ - (s : ℝ)) ^ 2 * binomCDF p T (s - 1) ≤ μ := by
     rw [hcdf_eq, Finset.mul_sum]
     calc
@@ -454,172 +467,108 @@ private lemma binomCDF_chebyshev_bound {p : ℝ} {T s : ℕ}
 
 /-! ## Induction Step for Random Row-Sample Rank CDF -/
 
+open scoped Classical in
 private noncomputable def rankLeProb {m n : ℕ} {F : Type*} [Field F]
-    (M : Matrix (Fin m) (Fin n) F) (X₀ : Finset (Fin n)) (t k : ℕ) : ℝ := by
-  classical
-  exact ((Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ k).card : ℝ) /
-    ((m : ℝ) ^ t)
+    (M : Matrix (Fin m) (Fin n) F) (X₀ : Finset (Fin n)) (t k : ℕ) : ℝ :=
+  ((Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ k).card : ℝ) / ((m : ℝ) ^ t)
 
 private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
-    (hm : 1 ≤ m) (hn : 1 ≤ n) (M : Matrix (Fin m) (Fin n) F)
-    (X₀ : Finset (Fin n)) (hs1 : 1 ≤ X₀.card) (hsd : X₀.card < matroidGirth M) :
+    (hm : 1 ≤ m) (hn : 1 ≤ n) (M : Matrix (Fin m) (Fin n) F) (X₀ : Finset (Fin n)) :
     let p₀ : ℝ := ((matroidGirth M - X₀.card : ℕ) : ℝ) / (m : ℝ)
     ∀ t k : ℕ, k < X₀.card → rankLeProb M X₀ t k ≤ binomCDF p₀ t k := by
   classical
   intro p₀ t
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-  have hd_le : matroidGirth M ≤ m + 1 := matroidGirth_le_add_one hn M
-  have hds_le_m : matroidGirth M - X₀.card ≤ m := by omega
   have hp0_nonneg : 0 ≤ p₀ := by positivity
-  have hp0_le_one : p₀ ≤ 1 := by
-    dsimp [p₀]
-    rw [div_le_one hm_pos]
-    exact_mod_cast hds_le_m
-  have h1mp0 : 1 - p₀ = ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) / (m : ℝ) := by
-    dsimp [p₀]
-    rw [Nat.cast_sub hds_le_m]
-    field_simp [hm_pos.ne']
   induction t with
   | zero =>
     intro k _
     rw [binomCDF_zero_left]
     unfold rankLeProb
     have hcard : (Finset.univ.filter fun y : Fin 0 → Fin m => subRank M X₀ y ≤ k).card ≤ 1 := by
-      calc _ ≤ (Finset.univ : Finset (Fin 0 → Fin m)).card := Finset.card_filter_le _ _
-        _ = 1 := by simp
-    have hcardR :
-        ((Finset.univ.filter fun y : Fin 0 → Fin m => subRank M X₀ y ≤ k).card : ℝ) ≤ 1 := by
-      exact_mod_cast hcard
-    simpa using hcardR
+      simpa using Finset.card_filter_le (Finset.univ : Finset (Fin 0 → Fin m)) _
+    simpa using (Nat.cast_le (α := ℝ).mpr hcard)
   | succ t ih =>
     intro k hk
-    let e : (Fin m × (Fin t → Fin m)) ≃ (Fin (t + 1) → Fin m) :=
-      { toFun := fun p => Fin.cons p.1 p.2
-        invFun := fun y => (y 0, Fin.tail y)
-        left_inv := fun ⟨r, y⟩ => by ext <;> simp [Fin.tail]
-        right_inv := fun y => by
-          ext i
-          refine Fin.cases ?_ ?_ i <;> simp [Fin.tail] }
-    let good_succ : Finset (Fin (t + 1) → Fin m) :=
-      Finset.univ.filter fun y => subRank M X₀ y ≤ k
-    let good_pairs : Finset (Fin m × (Fin t → Fin m)) :=
-      Finset.univ.filter fun p => subRank M X₀ (Fin.cons p.1 p.2) ≤ k
-    have hcard_eq : good_succ.card = good_pairs.card := by
-      refine Finset.card_bij (fun y _ => e.symm y) ?_ (fun _ _ _ _ h => e.symm.injective h) ?_
-      · intro y hy
-        simp only [good_succ, good_pairs, Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-        have heq : Fin.cons (e.symm y).1 (e.symm y).2 = y := e.apply_symm_apply y
-        rwa [heq]
-      · intro p hp
-        refine ⟨e p, ?_, e.symm_apply_apply p⟩
-        simp only [good_succ, good_pairs, Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
-        exact hp
-    have hsum_pairs : good_pairs.card =
+    have hd_le : matroidGirth M ≤ m + 1 := matroidGirth_le_add_one hn M
+    have h1mp0 : 1 - p₀ = ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) / (m : ℝ) := by
+      dsimp only [p₀]
+      rw [Nat.cast_sub (by omega : matroidGirth M - X₀.card ≤ m)]
+      field_simp [hm_pos.ne']
+    have h1mp0_nonneg : 0 ≤ 1 - p₀ := h1mp0 ▸ by positivity
+    let good := Finset.univ.filter fun y : Fin (t + 1) → Fin m => subRank M X₀ y ≤ k
+    let S_lt := Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y < k
+    let S_le := Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ k
+    have hsub : S_lt ⊆ S_le := fun _ hy =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, le_of_lt (Finset.mem_filter.mp hy).2⟩
+    have hcard_succ : good.card =
         ∑ y : Fin t → Fin m,
           (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k).card := by
-      have h1 : good_pairs.card = ∑ p : Fin m × (Fin t → Fin m),
-          if subRank M X₀ (Fin.cons p.1 p.2) ≤ k then 1 else 0 := by
-        simp [good_pairs]
-      rw [h1, Fintype.sum_prod_type_right]
-      exact Finset.sum_congr rfl fun y _ => by simp
-    cases k with
-    | zero =>
-      have hbound : good_pairs.card ≤
-          (m - (matroidGirth M - X₀.card)) *
-            (Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ 0).card := by
-        rw [hsum_pairs, Finset.card_filter, Finset.mul_sum]
-        refine Finset.sum_le_sum fun y _ => ?_
-        by_cases hy0 : subRank M X₀ y ≤ 0
-        · simp only [hy0, ↓reduceIte, mul_one]
-          have hrank0 : subRank M X₀ y = 0 := by omega
-          simpa [hrank0] using rank_submatrix_cons_jump_count M X₀ y (by omega)
-        · simp only [hy0, ↓reduceIte, mul_zero, Nat.le_zero, Finset.card_eq_zero,
-            Finset.filter_eq_empty_iff]
-          intro r _
-          have hge := (rank_submatrix_cons_bounds M X₀ y r).1
-          omega
-      have hP : rankLeProb M X₀ (t + 1) 0 ≤ (1 - p₀) * rankLeProb M X₀ t 0 := by
-        unfold rankLeProb
-        rw [h1mp0]
-        change (good_succ.card : ℝ) / (m : ℝ) ^ (t + 1) ≤ _
-        rw [hcard_eq, pow_succ']
-        have hboundR : (good_pairs.card : ℝ) ≤
-            ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) *
-              ((Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ 0).card : ℝ) := by
-          exact_mod_cast hbound
-        have hdiv := div_le_div_of_nonneg_right hboundR
-          (by positivity : (0 : ℝ) ≤ (m : ℝ) * (m : ℝ) ^ t)
-        refine le_trans hdiv (le_of_eq ?_)
-        ring
-      rw [binomCDF_succ_zero]
-      exact le_trans hP (mul_le_mul_of_nonneg_left (ih 0 hk) (by linarith))
-    | succ k =>
-      let S_lt := Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ k
-      let S_le := Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ k + 1
-      have hsub : S_lt ⊆ S_le := by
+      simp only [good, Finset.card_filter]
+      rw [← Equiv.sum_comp (Fin.consEquiv fun _ : Fin (t + 1) => Fin m),
+        Fintype.sum_prod_type_right]
+      rfl
+    have hnat :
+        good.card ≤ m * S_lt.card + (m - (matroidGirth M - X₀.card)) * (S_le \ S_lt).card := by
+      rw [hcard_succ]
+      have hzero : ∀ y ∉ S_le,
+          (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k).card = 0 := by
         intro y hy
-        simp only [S_lt, S_le, Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
+        simp only [S_le, Finset.mem_filter, Finset.mem_univ, true_and, not_le] at hy
+        rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+        intro r _
+        have := (rank_submatrix_cons_bounds M X₀ y r).1
         omega
-      have hbound : (good_pairs.card : ℝ) ≤
-          (m : ℝ) * (S_lt.card : ℝ) +
-            ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) * ((S_le.card : ℝ) - (S_lt.card : ℝ)) := by
-        have hnat : good_pairs.card ≤
-            m * S_lt.card + (m - (matroidGirth M - X₀.card)) * (S_le \ S_lt).card := by
-          rw [hsum_pairs]
-          have hpart : ∑ y : Fin t → Fin m,
-              (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k + 1).card =
-              ∑ y ∈ S_lt,
-                (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k + 1).card +
-              ∑ y ∈ S_le \ S_lt,
-                (Finset.univ.filter fun r : Fin m =>
-                  subRank M X₀ (Fin.cons r y) ≤ k + 1).card := by
-            have hzero : ∀ y : Fin t → Fin m, y ∉ S_le →
-                (Finset.univ.filter fun r : Fin m =>
-                  subRank M X₀ (Fin.cons r y) ≤ k + 1).card = 0 := by
-              intro y hy
-              simp only [S_le, Finset.mem_filter, Finset.mem_univ, true_and, not_le] at hy
-              rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-              intro r _
-              have hge := (rank_submatrix_cons_bounds M X₀ y r).1
-              omega
-            rw [← Finset.sum_subset (Finset.subset_univ S_le) (fun y _ hy => hzero y hy),
-              ← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hsub]
-          rw [hpart]
-          refine Nat.add_le_add ?_ ?_
-          · calc ∑ y ∈ S_lt,
-                (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k + 1).card
-                ≤ ∑ _y ∈ S_lt, m := Finset.sum_le_sum fun _ _ => by
-                  simpa using Finset.card_filter_le (Finset.univ : Finset (Fin m)) _
-              _ = m * S_lt.card := by simp [mul_comm]
-          · calc ∑ y ∈ S_le \ S_lt,
-                (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k + 1).card
-                ≤ ∑ _y ∈ S_le \ S_lt, (m - (matroidGirth M - X₀.card)) := by
-                  refine Finset.sum_le_sum fun y hy => ?_
-                  simp only [Finset.mem_sdiff, S_le, S_lt, Finset.mem_filter, Finset.mem_univ,
-                    true_and, not_le] at hy
-                  have hrank : subRank M X₀ y = k + 1 := by omega
-                  simpa [hrank] using rank_submatrix_cons_jump_count M X₀ y (by omega)
-              _ = (m - (matroidGirth M - X₀.card)) * (S_le \ S_lt).card := by simp [mul_comm]
-        have hsdiff : ((S_le \ S_lt).card : ℝ) = (S_le.card : ℝ) - (S_lt.card : ℝ) := by
-          rw [Finset.card_sdiff_of_subset hsub, Nat.cast_sub (Finset.card_le_card hsub)]
+      conv_lhs =>
+        rw [← Finset.sum_subset (Finset.subset_univ S_le) fun y _ hy => hzero y hy,
+          ← Finset.union_sdiff_of_subset hsub, Finset.sum_union Finset.disjoint_sdiff]
+      refine Nat.add_le_add ?_ ?_
+      · calc ∑ y ∈ S_lt,
+            (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k).card
+            ≤ ∑ _y ∈ S_lt, m := Finset.sum_le_sum fun _ _ => by
+              simpa using Finset.card_filter_le (Finset.univ : Finset (Fin m)) _
+          _ = m * S_lt.card := by simp [mul_comm]
+      · calc ∑ y ∈ S_le \ S_lt,
+            (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k).card
+            ≤ ∑ _y ∈ S_le \ S_lt, (m - (matroidGirth M - X₀.card)) :=
+              Finset.sum_le_sum fun y hy => by
+                simp only [Finset.mem_sdiff, S_le, S_lt, Finset.mem_filter, Finset.mem_univ,
+                  true_and, not_lt] at hy
+                have hrank : subRank M X₀ y = k := by omega
+                simpa [hrank] using rank_submatrix_cons_jump_count M X₀ y (by omega)
+          _ = (m - (matroidGirth M - X₀.card)) * (S_le \ S_lt).card := by simp [mul_comm]
+    have hstep : rankLeProb M X₀ (t + 1) k ≤
+        p₀ * ((S_lt.card : ℝ) / (m : ℝ) ^ t) + (1 - p₀) * rankLeProb M X₀ t k := by
+      have hsdiff : ((S_le \ S_lt).card : ℝ) = (S_le.card : ℝ) - (S_lt.card : ℝ) := by
+        rw [Finset.card_sdiff_of_subset hsub, Nat.cast_sub (Finset.card_le_card hsub)]
+      have hbound : (good.card : ℝ) ≤ (m : ℝ) * (S_lt.card : ℝ) +
+          ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) * ((S_le.card : ℝ) - (S_lt.card : ℝ)) := by
         rw [← hsdiff]
         exact_mod_cast hnat
-      have hP : rankLeProb M X₀ (t + 1) (k + 1) ≤
-          p₀ * rankLeProb M X₀ t k + (1 - p₀) * rankLeProb M X₀ t (k + 1) := by
-        unfold rankLeProb
-        change (good_succ.card : ℝ) / (m : ℝ) ^ (t + 1) ≤
-          p₀ * ((S_lt.card : ℝ) / (m : ℝ) ^ t) + (1 - p₀) * ((S_le.card : ℝ) / (m : ℝ) ^ t)
-        rw [hcard_eq, pow_succ']
-        have hstep : (good_pairs.card : ℝ) / ((m : ℝ) * (m : ℝ) ^ t) ≤
-            (S_lt.card : ℝ) / (m : ℝ) ^ t +
-              (1 - p₀) * (((S_le.card : ℝ) - (S_lt.card : ℝ)) / (m : ℝ) ^ t) := by
-          rw [h1mp0]
-          have hdiv :=
-            div_le_div_of_nonneg_right hbound (by positivity : (0 : ℝ) ≤ (m : ℝ) * (m : ℝ) ^ t)
-          refine le_trans hdiv (le_of_eq ?_)
-          field_simp [hm_pos.ne']
-        refine le_trans hstep (le_of_eq ?_)
-        ring
+      unfold rankLeProb
+      change (good.card : ℝ) / (m : ℝ) ^ (t + 1) ≤
+        p₀ * ((S_lt.card : ℝ) / (m : ℝ) ^ t) + (1 - p₀) * ((S_le.card : ℝ) / (m : ℝ) ^ t)
+      rw [pow_succ', h1mp0]
+      have hdiv :=
+        div_le_div_of_nonneg_right hbound (by positivity : (0 : ℝ) ≤ (m : ℝ) * (m : ℝ) ^ t)
+      refine le_trans hdiv (le_of_eq ?_)
+      dsimp only [p₀]
+      rw [Nat.cast_sub (by omega : matroidGirth M - X₀.card ≤ m)]
+      field_simp [hm_pos.ne']
+      ring
+    cases k with
+    | zero =>
+      have hlt0 : S_lt = ∅ := by simp [S_lt]
+      rw [hlt0, Finset.card_empty, Nat.cast_zero, zero_div, mul_zero, zero_add] at hstep
+      rw [binomCDF_succ_zero]
+      exact le_trans hstep (mul_le_mul_of_nonneg_left (ih 0 hk) h1mp0_nonneg)
+    | succ k =>
+      have hlt_eq : S_lt = Finset.univ.filter fun y : Fin t → Fin m => subRank M X₀ y ≤ k := by
+        ext y
+        simp only [S_lt, Finset.mem_filter, Finset.mem_univ, true_and, Nat.lt_succ_iff]
+      rw [hlt_eq] at hstep
+      change rankLeProb M X₀ (t + 1) (k + 1) ≤
+        p₀ * rankLeProb M X₀ t k + (1 - p₀) * rankLeProb M X₀ t (k + 1) at hstep
       rw [binomCDF_succ_succ]
       have ih1 := ih k (by omega)
       have ih2 := ih (k + 1) hk
@@ -680,7 +629,7 @@ theorem random_row_sample_rank_lemma {m n : ℕ} {F : Type*} [Field F]
       ((Finset.univ.filter fun y : Fin T → Fin m => subRank M X₀ y < s).card : ℝ) /
         ((m : ℝ) ^ T) ≤ 2 / (s : ℝ) := by
     rw [hfilt_eq]
-    exact le_trans (rankLeProb_le_binomCDF hm hn M X₀ hs1 hsd T (s - 1) (by omega))
+    exact le_trans (rankLeProb_le_binomCDF hm hn M X₀ T (s - 1) (by omega))
       (binomCDF_chebyshev_bound hp0_nonneg hp0_le_one hs1 hμ)
   refine ⟨hprob, ?_⟩
   let S_bad := Finset.univ.filter fun y : Fin T → Fin m => subRank M X₀ y < s

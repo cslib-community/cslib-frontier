@@ -2319,19 +2319,19 @@ private theorem sacEval_validPop (input : List Bool) (start : SacEvalState) :
 
 private theorem sacEvalQuery_inSpace :
     ComputableInSpace sacEvalMachine.query eSacEval encNat fun s => (eSacEval s).length := by
-  refine dispatch (List.range 11) 11 sacPhaseQuery (fun k => ?_) (by space)
-  by_cases hk : k < 11
-  · change ComputableInSpace (fun s => sacPhaseQuery k s) _ _ _
-    interval_cases k <;> simp only [sacPhaseQuery, sacGateBit] <;> space
-  · obtain ⟨m, rfl⟩ : ∃ m, k = m + 11 := ⟨k - 11, by omega⟩
-    exact (by space : ComputableInSpace (fun _ : SacEvalState => 0) eSacEval encNat
-      fun s => (eSacEval s).length).of_enc_eq fun _ => rfl
+  refine dispatch (List.range 11) 11 sacPhaseQuery (fun k hk => ?_) (by space)
+  have hle : k ≤ 11 := by
+    simp only [List.mem_cons, List.mem_range] at hk
+    omega
+  change ComputableInSpace (fun s => sacPhaseQuery k s) _ _ _
+  interval_cases k <;> simp only [sacPhaseQuery, sacGateBit] <;> space
 
-private theorem sacPhaseStep_inSpace (k : ℕ) (top : Option EvalStackSym) (choice : Bool) :
+private theorem sacPhaseStep_inSpace {k : ℕ} (hk : k ≤ 15) (top : Option EvalStackSym)
+    (choice : Bool) :
     ComputableInSpace (fun p : SacEvalState × Option Bool => sacPhaseStep k p.1 p.2 top choice)
       (encProd eSacEval (encOption encBool)) eSacEval
       fun p => (encProd eSacEval (encOption encBool) p).length := by
-  by_cases hk : k < 13
+  by_cases hk13 : k < 13
   · interval_cases k <;> simp only [sacPhaseStep, sacHalt, sacPop] <;> space
   · by_cases hk15 : k < 15
     · interval_cases k <;> cases top with
@@ -2339,11 +2339,9 @@ private theorem sacPhaseStep_inSpace (k : ℕ) (top : Option EvalStackSym) (choi
         simp only [sacPhaseStep, sacHalt]
         space
       | some sym => cases sym <;> simp only [sacPhaseStep, sacHalt] <;> space
-    · obtain ⟨m, rfl⟩ : ∃ m, k = m + 15 := ⟨k - 15, by omega⟩
-      exact (by space [sacHalt] : ComputableInSpace
-        (fun p : SacEvalState × Option Bool => sacHalt p.1 false)
-        (encProd eSacEval (encOption encBool)) eSacEval
-        fun p => (encProd eSacEval (encOption encBool) p).length).of_enc_eq fun _ => rfl
+    · obtain rfl : k = 15 := by omega
+      simp only [sacPhaseStep, sacHalt]
+      space
 
 private theorem sacEvalNext_inSpace (top : Option EvalStackSym) (b : Bool) :
     ComputableInSpace (fun p : SacEvalState × Option Bool => sacEvalMachine.next (p.1, p.2, top, b))
@@ -2351,7 +2349,8 @@ private theorem sacEvalNext_inSpace (top : Option EvalStackSym) (b : Bool) :
       fun p => (encProd eSacEval (encOption encBool) p).length :=
   dispatch (List.range 15) 15
     (fun k (p : SacEvalState × Option Bool) => sacPhaseStep k p.1 p.2 top b)
-    (fun k => sacPhaseStep_inSpace k top b) (by space)
+    (fun _ hk => sacPhaseStep_inSpace (by simp only [List.mem_cons, List.mem_range] at hk; omega)
+      top b) (by space)
 
 private theorem sacEvalStart_inSpace (c : ℕ) :
     ComputableInSpace (sacEvalStart c) encBits eSacEval fun x => Nat.log2 x.length + 1 := by

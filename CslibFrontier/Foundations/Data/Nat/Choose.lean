@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
-public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Choose.Factorization
 public import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -55,7 +53,7 @@ ratio bounds for the dimensions of spaces of homogeneous polynomials in
   size scales the binomial coefficient.
 * `Nat.pow_mul_choose_le_choose_mul_pow`: shrinking the ground set shrinks the binomial
   coefficient by at most a power.
-* `Nat.descFactorial_mul_pow_le`, `Nat.choose_mul_pow_le`, `Nat.choose_div_choose_le_pow`,
+* `Nat.descFactorial_mul_pow_le`, `Nat.choose_mul_pow_le`,
   `Nat.choose_mul_sub_mul_pow_le`, `Nat.two_mul_pred_pow_le`, `Nat.two_pow_mul_choose_sub_le`:
   power comparisons and the block-avoidance binomial estimate.
 * `Nat.choose_le_two_pow_mul_choose_sub`, `Nat.choose_le_two_pow_mul_choose_sub_of_two_mul_le`:
@@ -303,18 +301,6 @@ theorem prod_choose_partition_mul_pow_factorial (F m : ℕ) :
           (m.factorial ^ F * m.factorial)
         = ((F + 1) * m).choose m * m.factorial * (F * m).factorial := by rw [← ih]; ring
       _ = ((F + 1) * m).factorial := hchoose
-
-/-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
-`C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. Derived from `Nat.choose_mul_pow_le`. -/
-theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) (j : ℕ) (hj : j ≤ q) :
-    (M.choose j : ℝ) / (q.choose j : ℝ) ≤ ((M : ℝ) / (q : ℝ)) ^ j := by
-  have hnat : M.choose j * q ^ j ≤ q.choose j * M ^ j := Nat.choose_mul_pow_le hMq j
-  have hreal : (M.choose j : ℝ) * (q : ℝ) ^ j ≤ (q.choose j : ℝ) * (M : ℝ) ^ j := by
-    exact_mod_cast hnat
-  have hqj : (0 : ℝ) < (q.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hj)
-  have hqp : (0 : ℝ) < (q : ℝ) ^ j := pow_pos (Nat.cast_pos.mpr hq) j
-  rw [div_pow, div_le_div_iff₀ hqj hqp]
-  linarith
 
 /-- Binomial expansion `(m + 1) ^ 4 = 1 + 15 * m + 50 * C(m, 2) + 60 * C(m, 3) + 24 * C(m, 4)`. -/
 theorem pow_four_add_one_eq_choose (m : ℕ) :

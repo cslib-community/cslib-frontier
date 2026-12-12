@@ -338,9 +338,9 @@ private theorem predecessor_volume
     rw [hjd, hdj]
     convert he using 1; ring
 
-private theorem rescale {a K v : ℝ} {h t : ℕ} (ha : 0 ≤ a) (hK : 0 ≤ K) (hv : 0 ≤ v)
+private theorem rescale {a K v : ℝ} {h t : ℕ} (ha : 0 ≤ a) (hK : 0 < K)
     (hh : 1 ≤ h) (cost : (h : ℝ) ^ a * (t * (3 * 2 ^ h * h) : ℕ) ≤ 4 * (3 * K) * v) :
-    1 / (32 * (K + 1) * (2 : ℝ) ^ a) * (t * (2 ^ (h + 1) * (2 * (h + 1))) : ℕ) *
+    1 / (32 * K * (2 : ℝ) ^ a) * (t * (2 ^ (h + 1) * (2 * (h + 1))) : ℕ) *
       ((h + 1 : ℕ) : ℝ) ^ a ≤ v := by
   have hp : 0 < (2 : ℝ) ^ a := by positivity
   have hg : ((h + 1 : ℕ) : ℝ) ^ a ≤ (2 : ℝ) ^ a * (h : ℝ) ^ a := calc
@@ -351,19 +351,19 @@ private theorem rescale {a K v : ℝ} {h t : ℕ} (ha : 0 ≤ a) (hK : 0 ≤ K) 
     have hd := Nat.mul_le_mul_left (t * 2 ^ h) (show h + 1 ≤ 2 * h by lia)
     rw [pow_succ]
     nlinarith only [hd]
-  have hc : (t * 2 ^ h * h : ℕ) * (h : ℝ) ^ a ≤ 4 * (K + 1) * v := by
-    cast_nlinarith [cost, hv]
+  have hc : (t * 2 ^ h * h : ℕ) * (h : ℝ) ^ a ≤ 4 * K * v := by
+    cast_nlinarith [cost]
   have htop : (t * (2 ^ (h + 1) * (2 * (h + 1))) : ℕ) * (((h + 1 : ℕ) : ℝ) ^ a) ≤
-      (32 * (K + 1) * (2 : ℝ) ^ a) * v := calc
+      (32 * K * (2 : ℝ) ^ a) * v := calc
     _ ≤ ((8 * (t * 2 ^ h * h) : ℕ) : ℝ) * ((2 : ℝ) ^ a * (h : ℝ) ^ a) :=
       mul_le_mul (Nat.cast_le.mpr hw) hg (by positivity) (by positivity)
     _ = (8 * (2 : ℝ) ^ a) * ((t * 2 ^ h * h : ℕ) * (h : ℝ) ^ a) := by
       push_cast
       ring
-    _ ≤ (8 * (2 : ℝ) ^ a) * (4 * (K + 1) * v) :=
+    _ ≤ (8 * (2 : ℝ) ^ a) * (4 * K * v) :=
       mul_le_mul_of_nonneg_left hc (by positivity)
     _ = _ := by ring
-  have hpos : 0 < 32 * (K + 1) * (2 : ℝ) ^ a := by positivity
+  have hpos : 0 < 32 * K * (2 : ℝ) ^ a := by positivity
   rw [mul_comm _ v] at htop
   simpa only [div_mul_eq_mul_div, one_mul] using (div_le_iff₀ hpos).mpr htop
 
@@ -375,7 +375,7 @@ a factor `Ω(w ^ a)` per exterior bit for all sufficiently large widths `w`. -/
 public theorem eventually_batch_volume_of_hard_verifier_of_compiler
     (R : Type) [CommRing R]
     {g : ℕ → ℕ} (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
-    {a δ ξ K : ℝ} {A C : ℕ} (ha : 0 < a) (hδ : 0 < δ) (hξ : 0 < ξ) (hK : 0 ≤ K)
+    {a δ ξ K : ℝ} {A C : ℕ} (ha : 0 < a) (hδ : 0 < δ) (hξ : 0 < ξ)
     (poly : ∀ᶠ ℓ : ℕ in atTop, ℓ + g ℓ + (ver ℓ).size + 1 ≤ ℓ ^ A)
     (hard : HasHardVerifierBatches R ver δ ξ) (compile : HasExactTaggedCompiler R a K C) :
     ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
@@ -383,16 +383,15 @@ public theorem eventually_batch_volume_of_hard_verifier_of_compiler
         (N : OpenBitNetwork R (Fin t × Fin (2 ^ w * (2 * w))) V E), N.Trivalent →
         (∀ z, N.contraction z = ∏ i : Fin t,
           if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then 1 else 0) →
-        1 / (32 * (3 * K + 2) * (2 : ℝ) ^ a) * (t * (2 ^ w * (2 * w)) : ℕ) *
+        1 / (32 * max (2 * K) 1 * (2 : ℝ) ^ a) * (t * (2 ^ w * (2 * w)) : ℕ) *
           (w : ℝ) ^ a ≤ N.volume := by
-  have hk : 0 ≤ 3 * K + 1 := by positivity
-  have raw := predecessor_volume R ver ha hδ hξ hk poly hard (compile.charged hK)
+  have hk : 0 < max (2 * K) 1 := zero_lt_one.trans_le (le_max_right _ _)
+  have raw := predecessor_volume R ver ha hδ hξ hk.le poly hard compile.charged
   filter_upwards [(tendsto_sub_atTop_nat 1).eventually raw, eventually_ge_atTop 2] with w lower hw
   obtain ⟨h, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by lia : w ≠ 0)
   simp only [Nat.succ_sub_one] at lower
   intro t ht htmax V E _ _ _ N hN hc
-  rw [show 3 * K + 2 = 3 * K + 1 + 1 by ring]
-  exact rescale ha.le hk (Nat.cast_nonneg _) (by lia)
+  exact rescale ha.le hk (by lia)
     (lower t ht (by rwa [pow_succ, Nat.mul_comm] at htmax) V E N hN hc)
 
 end Cslib.Circuits.Boolean.ElementDistinctness

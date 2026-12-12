@@ -465,9 +465,7 @@ private lemma zmod5_one_eval_powers_one (m : ℕ) :
     (primePairing.G₀.generator d5) (m + 1) coeffs hlen, heval]
   rfl
 
-private lemma zmod5_two_ne_zero : (2 : ZMod 5) ≠ 0 := by decide
-
-private lemma simWitness_eval_some_one :
+example :
     let powers₀ : List (primePairing.G₀.Carrier d5) :=
       List.ofFn fun i : Fin 3 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
     let powersWords := powers₀.map (primePairing.G₀.encode d5)
@@ -480,6 +478,7 @@ private lemma simWitness_eval_some_one :
     Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 2) false =
       pure ([], false) := by
   intro powers₀ powersWords
+  have h2ne : (2 : ZMod 5) ≠ 0 := by decide
   have : NeZero (primePairing.G₀.order d5) := ⟨by decide⟩
   have hNone :
       Polynomial.evalCoeffList (1 : ZMod 5) ((shiftedLinearPoly 5 2 0 none).map Nat.cast) = 2 := by
@@ -494,7 +493,7 @@ private lemma simWitness_eval_some_one :
     rw [hNone] at hmul
     have h2 : (1 : ZMod 5) + (((1 : ℕ) : ZMod 5) - ((0 : ℕ) : ZMod 5)) = 2 := by ring
     rw [h2] at hmul
-    exact mul_left_cancel₀ zmod5_two_ne_zero hmul
+    exact mul_left_cancel₀ h2ne hmul
   have hlen : (shiftedLinearPoly 5 2 0 (some (min 2 1))).length ≤ 3 :=
     (length_shiftedLinearPoly_le _ _ _ _).trans (by decide)
   have hSmul := primePairing.G₀.smul_encode d5 1 (1 : ZMod 5)
@@ -520,20 +519,6 @@ private lemma simWitness_eval_some_one :
   · dsimp only [Detail.dyVrfSimOracle]
     rw [show ofBits (encNat 2) = 2 from ofBits_bits 2]
     simp
-
-example :
-    let powers₀ : List (primePairing.G₀.Carrier d5) :=
-      List.ofFn fun i : Fin 3 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
-    let powersWords := powers₀.map (primePairing.G₀.encode d5)
-    Detail.dyVrfSimReply primePairing 2 d5 0 1 powersWords 1 =
-      encWordEvalOutput ⟨Nat.bits 1, Nat.bits 1⟩ ∧
-    Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 1) false =
-      pure (encWordEvalOutput ⟨Nat.bits 1, Nat.bits 1⟩, false) ∧
-    Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 0) false =
-      pure ([], true) ∧
-    Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 2) false =
-      pure ([], false) :=
-  simWitness_eval_some_one
 
 private lemma simWitness_bad_pk {r : ℕ} (hr5 : r < 5) (z : ZMod 5) :
     let powers₀ : List (primePairing.G₀.Carrier d5) :=
@@ -616,16 +601,12 @@ private lemma simWitness_chal {r : ℕ} (hr5 : r < 5) :
   have hs := Polynomial.evalCoeffList_headD_add_tail (1 : ZMod 5)
     (fCoeffs.map (Nat.cast : ℕ → ZMod 5))
   rw [hheadD, htail, one_mul, hf] at hs
-  have hZ :
-      ((r : ZMod 5) * (fCoeffs.headD 0 : ZMod 5) * (1 : ZMod 5)⁻¹ +
-        (r : ZMod 5) * Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.tail.map Nat.cast)) =
-        (r : ZMod 5) := by
-    rw [inv_one, mul_one, ← mul_add, ← hs, mul_one]
-  congr 1
-  simp only [smul_eq_mul, inv_one, mul_one, ZMod.natCast_mod, Nat.cast_mul]
-  rw [show (r : ZMod 5) * (fCoeffs.headD 0 : ZMod 5) +
+  have hZ : (r : ZMod 5) * (fCoeffs.headD 0 : ZMod 5) +
       (r : ZMod 5) * Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.tail.map Nat.cast) =
-      (r : ZMod 5) from by simpa [inv_one, mul_one] using hZ]
+      (r : ZMod 5) := by
+    rw [← mul_add, ← hs, mul_one]
+  congr 1
+  simp only [smul_eq_mul, inv_one, mul_one, ZMod.natCast_mod, Nat.cast_mul, hZ]
   rw [ZMod.val_natCast, Nat.mod_eq_of_lt hr5]
 
 private lemma simWitness_dyVrfSimRunWithR_true {r : ℕ} (hr0 : 0 < r) (hr5 : r < 5) :
@@ -705,71 +686,63 @@ example :
       List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
     ProbComp.eval (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 1) simWitnessAdv 0 d5
       powers₀ ((1 : ZMod 5) • primePairing.G₁.generator d5)
-      ((1 : ZMod 5)⁻¹ • primePairing.GT.generator d5)) true = (1 / 2 : ℝ≥0∞) ∧
-    primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
-      (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 1) simWitnessAdv) 0 ≠
-      PMF.pure false := by
+      ((1 : ZMod 5)⁻¹ • primePairing.GT.generator d5)) true = (1 / 2 : ℝ≥0∞) := by
   intro powers₀
   have hWithGuess := simWitness_withGuess_true
   have hds : dyadicSize (1 - 1) = 2 := by simp [dyadicSize]
-  refine ⟨?_, ?_⟩
-  · rw [dyVrfToQDBDHIDistinguisher]
-    have hc : (0 < (1 : ℕ) && 1 ≤ primePairing.G₀.order d5) = true := by decide
-    simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_apply, tsum_eq_single (0 : Fin (dyadicSize (1 - 1)))]
-    · dsimp only at hWithGuess
-      rw [show powers₀ = List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • (1 : ZMod 5) from rfl]
-      simp only [smul_eq_mul, mul_one] at hWithGuess ⊢
-      have h0 : (!( (0 : Fin (dyadicSize (1 - 1))).val < 1 )) = false := by simp
-      rw [h0]
-      simp only [Bool.false_eq_true, ↓reduceIte, Fin.val_zero]
-      rw [hWithGuess]
-      simp [PMF.uniformOfFintype_apply, hds]
-    · intro a ha
-      simp [ha, ProbComp.eval_pure]
-  · intro hzero
-    have hbind := qDbdhiGame_eq_bind_qDbdhiAtDesc primePairing (fun _ => 1) (fun _ => 1)
-      (fun _ => PMF.pure d5) simWitnessAdv 0 true
-    simp only [↓reduceIte, PMF.pure_bind] at hbind
-    have htrue : (qDbdhiAtDesc primePairing (fun _ => 1) (fun _ => 1) simWitnessAdv 0 d5 true)
-        true = 0 := by
-      have hcf := congrFun (congrArg DFunLike.coe hbind) true
-      rw [hzero] at hcf
-      simpa using hcf.symm
-    dsimp only [qDbdhiAtDesc] at htrue
-    rw [PMF.bind_apply, tsum_eq_zero_iff] at htrue
-    have hα := htrue (1 : ZMod 5)
-    have hα0 : (PMF.uniformOfFintype (ZMod (primePairing.G₀.order d5))) (1 : ZMod 5) ≠ 0 := by
-      rw [PMF.uniformOfFintype_apply]
-      simp [primePairing, primeFields]
-    rw [mul_eq_zero, or_iff_right hα0, PMF.bind_apply, tsum_eq_zero_iff] at hα
-    have hβ := hα (0 : ZMod 5)
-    have hβ0 : (PMF.uniformOfFintype (ZMod (primePairing.G₀.order d5))) (0 : ZMod 5) ≠ 0 := by
-      rw [PMF.uniformOfFintype_apply]
-      simp [primePairing, primeFields]
-    rw [mul_eq_zero, or_iff_right hβ0] at hβ
-    have hc0 : (!(0 < 1 && 1 ≤ primePairing.G₀.order d5)) = false := by decide
-    simp only [hc0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_sampleDyadicIndex,
-      PMF.bind_map, Function.comp_def] at hβ
-    rw [PMF.bind_apply, tsum_eq_zero_iff] at hβ
-    have hx := hβ 0
-    have hx0 : (PMF.uniformOfFintype (Fin (dyadicSize (1 - 1)))) 0 ≠ 0 := by
-      rw [PMF.uniformOfFintype_apply]
-      simp [dyadicSize]
-    rw [mul_eq_zero, or_iff_right hx0] at hx
-    have hxlt : (!(0 < (1 : ℕ))) = false := by decide
-    rw [Fin.val_zero] at hx
-    simp only [hxlt, Bool.false_eq_true, ↓reduceIte, PMF.bind_apply, tsum_eq_zero_iff] at hx
+  rw [dyVrfToQDBDHIDistinguisher]
+  have hc : (0 < (1 : ℕ) && 1 ≤ primePairing.G₀.order d5) = true := by decide
+  simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
+  rw [PMF.bind_apply, tsum_eq_single (0 : Fin (dyadicSize (1 - 1)))]
+  · dsimp only at hWithGuess
+    rw [show powers₀ = List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • (1 : ZMod 5) from rfl]
+    simp only [smul_eq_mul, mul_one] at hWithGuess ⊢
+    have h0 : (!( (0 : Fin (dyadicSize (1 - 1))).val < 1 )) = false := by simp
+    rw [h0]
+    simp only [Bool.false_eq_true, ↓reduceIte, Fin.val_zero]
+    rw [hWithGuess]
+    simp [PMF.uniformOfFintype_apply, hds]
+  · intro a ha
+    simp [ha, ProbComp.eval_pure]
+
+example :
+    primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
+        (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 1) simWitnessAdv) 0 ≠
+      PMF.pure false := by
+  intro hzero
+  have hbind := qDbdhiGame_eq_bind_qDbdhiAtDesc primePairing (fun _ => 1) (fun _ => 1)
+    (fun _ => PMF.pure d5) simWitnessAdv 0 true
+  simp only [↓reduceIte, PMF.pure_bind] at hbind
+  have hmem : true ∈
+      (qDbdhiAtDesc primePairing (fun _ => 1) (fun _ => 1) simWitnessAdv 0 d5 true).support := by
     let μ := ProbComp.eval (primePairing.G₀.sampleExp 0 d5)
     obtain ⟨rRaw, hrRaw⟩ := μ.support_nonempty
-    have hr := hx rRaw
-    rw [mul_eq_zero, or_iff_right (Iff.mp (PMF.mem_support_iff _ _) hrRaw)] at hr
     have hrlt : rRaw < 5 := primePairing.G₀.lt_order_of_mem_support_sampleExp hrRaw
     have hpos : 0 < (if rRaw = 0 then 1 else rRaw) := by split_ifs <;> omega
     have hlt : (if rRaw = 0 then 1 else rRaw) < 5 := by split_ifs <;> omega
-    rw [simWitness_qDbdhiCore_true hpos hlt 0] at hr
-    simp at hr
+    dsimp only [qDbdhiAtDesc]
+    rw [PMF.mem_support_bind_iff]
+    refine ⟨(1 : ZMod 5), ?_, ?_⟩
+    · simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+    · rw [PMF.mem_support_bind_iff]
+      refine ⟨(0 : ZMod 5), ?_, ?_⟩
+      · simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+      · have hc0 : (!(0 < 1 && 1 ≤ primePairing.G₀.order d5)) = false := by decide
+        simp only [hc0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_sampleDyadicIndex,
+          PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff]
+        refine ⟨0, ?_, ?_⟩
+        · simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+        · have hxlt : (!(0 < (1 : ℕ))) = false := by decide
+          rw [Fin.val_zero]
+          simp only [hxlt, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_bind_iff]
+          have hcore : true ∈ (Detail.qDbdhiCore primePairing (fun _ => 1) (fun _ => 1)
+              simWitnessAdv 0 d5 true 0 (if rRaw = 0 then 1 else rRaw) 1 0).support := by
+            rw [simWitness_qDbdhiCore_true hpos hlt 0]
+            simp
+          exact ⟨rRaw, hrRaw, hcore⟩
+  rw [← hbind, hzero, PMF.support_pure] at hmem
+  simp at hmem
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 

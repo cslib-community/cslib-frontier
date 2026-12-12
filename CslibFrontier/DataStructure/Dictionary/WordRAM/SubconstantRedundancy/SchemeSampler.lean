@@ -94,6 +94,7 @@ private theorem fyStepEquiv_apply {m : ℕ} (c : Fin (m + 1)) (σ : Equiv.Perm (
 
 /-- Total `noncomputable` specification extractor recovering `σ` at `(base, bitOff)` whenever
 `IsPermSlice` holds, and returning `1` otherwise. -/
+@[expose]
 noncomputable def extractPerm (base bitOff elemBits w m : ℕ) (mem : ℕ → ℕ) : Equiv.Perm (Fin m) :=
   open Classical in
   if h : ∃ σ : Equiv.Perm (Fin m), IsPermSlice base bitOff elemBits w m σ mem then
@@ -163,7 +164,8 @@ private theorem StreamDomain.mono {w end₁ end₂ : ℕ} {senv : FySchemeEnv} {
   let ⟨tb, h1, h2, h3, h4, h5, h6⟩ := h
   ⟨tb, h1, h2, h3, hle.trans h4, h5, hfr.symm ▸ h6⟩
 
-private def fySwapDetProg : ((FySchemeEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+/-- Inner swap step of the inside-out Fisher–Yates loop at index `i` and sampled offset `j`. -/
+@[expose] def fySwapDetProg : ((FySchemeEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((senv, permBitOff), i), j) => do
     let offI ← pure (permBitOff + i * senv.elemBits)
     if j < i then
@@ -327,7 +329,8 @@ private theorem fySwapMem_wf_and_frame {w totalBits permBitOff i : ℕ} {senv : 
   · exact ⟨fun a => writeBitsAt_lt_two_pow hebw hmem _ a,
       fun a ha => writeBitsAt_outside hw hoffI_lt _ _ ha⟩
 
-private def fyStepGenProg : (FySchemeEnv × ℕ) × ℕ → ProbOracleComp Memory.Op.Result ℕ
+/-- Randomized single step of the Fisher–Yates permutation sampler at index `i`. -/
+@[expose] def fyStepGenProg : (FySchemeEnv × ℕ) × ℕ → ProbOracleComp Memory.Op.Result ℕ
   | (d, i) =>
     (Fin.val <$> ProbOracleComp.sample (ProbComp.unifFin i)) >>= fun j =>
       OracleComp.liftRight (fySwapDetProg ((d, i), j))
@@ -381,7 +384,8 @@ private theorem fyStep_demonicValid {w totalBits permBitOff i : ℕ} {senv : FyS
     (Memory.spec w).demonicValid_iff_validHistory_runClient]
   exact (fySwapDet_framedTriple hw_eq heb hebw hbd hwf₀ hfr₀ c).validHistory
 
-private def samplePermLoop (d : FySchemeEnv × ℕ) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
+/-- Inner loop sampling one uniform permutation of `fuel` elements from index `curIdx`. -/
+@[expose] def samplePermLoop (d : FySchemeEnv × ℕ) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
   | 0, curIdx => pure curIdx
   | n + 1, curIdx => fyStepGenProg (d, curIdx) >>= samplePermLoop d n
 
@@ -535,7 +539,8 @@ private theorem samplePerm_law {w permBitOff m : ℕ} {senv : FySchemeEnv}
           rw [ih (by omega)]
           relabel_uniform ((Equiv.prodComm _ _).trans (fyStepEquiv m))
 
-private def sampleSchemeStepGenProg : FySchemeEnv × ℕ → ProbOracleComp Memory.Op.Result ℕ
+/-- One permutation-sampling iteration advancing the bitstream offset by one permutation block. -/
+@[expose] def sampleSchemeStepGenProg : FySchemeEnv × ℕ → ProbOracleComp Memory.Op.Result ℕ
   | (senv, curOff) =>
     samplePermLoop (senv, curOff) senv.permLen 0 >>= fun _ =>
       pure (curOff + senv.permLen * senv.elemBits)
@@ -565,7 +570,7 @@ private theorem step_bounds {off₀ m L totalBits : ℕ} (hbd : off₀ + (m + 1)
   omega
 
 /-- Runtime-bounded outer loop sampling `fuel` independent permutations starting at `curOff`. -/
-def sampleSchemeLoop (senv : FySchemeEnv) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
+@[expose] def sampleSchemeLoop (senv : FySchemeEnv) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
   | 0, curOff => pure curOff
   | n + 1, curOff => sampleSchemeStepGenProg (senv, curOff) >>= sampleSchemeLoop senv n
 

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
 import CslibFrontier.Foundations.Combinatorics.BitGateProduct
 import CslibFrontier.Foundations.Data.List.Flatten
-import Mathlib.Logic.Equiv.Fin.Rotate
+import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
 # Routing permutations on the wrapped de Bruijn graph
@@ -30,8 +30,13 @@ intermediate step.
 `(k + 1) ^ 2 ≤ m`. The switch setting and the wires depend only on the permutation and the
 starting layer, and every assignment of colors to the source words then extends along them.
 The stricter bound keeps the route's endpoint, at step `(k + 1) ^ 2`, off the starting layer.
-This is a step toward the wiring in [BenSassonSudan2008], §5.2. Gate constraints, a circuit
-drawn as a coloring instance, size bounds and the reduction remain open (#8457).
+
+For circuit wiring, reserve the first and last bits of a gate word. Its two successors can
+serve as input ports, and two chosen predecessors as output ports. Each family of ports is
+injectively indexed by a gate label and a bit. On `(n + 2) ^ 2 + 2` layers the input ports are
+at layer zero, the output ports are one layer before the gates, and the gates are at the last
+layer. Routing carries any matching from input ports to output ports between these layers.
+This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457).
 
 ## Main results
 
@@ -39,6 +44,8 @@ drawn as a coloring instance, size bounds and the reduction remain open (#8457).
   permutation in `(k + 1) ^ 2` steps, and the routes are injective at every step.
 * `Cslib.PCP.exists_color_wrappedDeBruijnRoute_perm`: one switch setting and one wire, fixed by
   the permutation, carry every source coloring when `(k + 1) ^ 2 ≤ m`.
+* `Cslib.PCP.exists_wrappedDeBruijnRoute_gatePorts`: route a matching of ports between the
+  layers immediately after and before the gate layer.
 
 ## References
 
@@ -466,5 +473,85 @@ theorem exists_color_wrappedDeBruijnRoute_perm.{u}
   rw [color_wrappedDeBruijnRoute_eq (fun s hs => hon w s hs)
     (fun s hs => hvalid (wrappedDeBruijnRoute dir (w, ℓ₀) s))]
   exact hsrc w
+
+/-- Place a gate at its label word with a zero bit on each end. -/
+@[expose] def wrappedDeBruijnGateWord (n : ℕ) : (Fin n → ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
+  toFun w := Fin.snoc (Fin.cons 0 w) 0
+  inj' := (Fin.snoc_left_injective 0).comp (Fin.cons_right_injective 0)
+
+/-- Identify each input port by the edge bit from its gate. -/
+@[expose] def wrappedDeBruijnGateInputWord (n : ℕ) :
+    ((Fin n → ZMod 2) × ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
+  toFun p := Fin.cons p.2 (Fin.cons 0 p.1)
+  inj' := by
+    intro p q h
+    obtain ⟨hb, hw⟩ := Fin.cons_injective2 h
+    exact Prod.ext (Fin.cons_right_injective 0 hw) hb
+
+/-- The input port is the successor of its gate along the port's edge bit. -/
+theorem wrappedDeBruijnWordStep_gateWord {n : ℕ} (p : (Fin n → ZMod 2) × ZMod 2) :
+    wrappedDeBruijnWordStep p.2 (wrappedDeBruijnGateWord n p.1) =
+      wrappedDeBruijnGateInputWord n p := by
+  let w : Fin (n + 1) → ZMod 2 := Fin.cons 0 p.1
+  let u : Fin (n + 2) → ZMod 2 := Fin.snoc w 0
+  change (Fin.cons (u (Fin.last _) + p.2) (fun i => u i.castSucc) : Fin (n + 2) → ZMod 2) =
+    Fin.cons p.2 w
+  simp only [u, Fin.snoc_last, Fin.snoc_castSucc, zero_add]
+
+/-- Identify each output port by the edge bit pointing back to its gate. -/
+@[expose] def wrappedDeBruijnGateOutputWord (n : ℕ) :
+    ((Fin n → ZMod 2) × ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
+  toFun p := Fin.snoc (Fin.snoc p.1 0) (-p.2)
+  inj' := by
+    intro p q h
+    obtain ⟨hw, hb⟩ := Fin.snoc_injective2 h
+    exact Prod.ext (Fin.snoc_left_injective 0 hw) (neg_injective hb)
+
+/-- The gate is the successor of its output port along the port's edge bit. -/
+theorem wrappedDeBruijnWordStep_gateOutputWord {n : ℕ} (p : (Fin n → ZMod 2) × ZMod 2) :
+    wrappedDeBruijnWordStep p.2 (wrappedDeBruijnGateOutputWord n p) =
+      wrappedDeBruijnGateWord n p.1 := by
+  let w : Fin (n + 1) → ZMod 2 := Fin.snoc p.1 0
+  let u : Fin (n + 2) → ZMod 2 := Fin.snoc w (-p.2)
+  change (Fin.cons (u (Fin.last _) + p.2) (fun i => u i.castSucc) : Fin (n + 2) → ZMod 2) =
+    Fin.snoc (Fin.cons 0 p.1) 0
+  simp only [u, w, Fin.snoc_last, Fin.snoc_castSucc, neg_add_cancel, Fin.cons_snoc_eq_snoc_cons]
+
+/-- Route a partial matching, given by two embeddings of the same finite wire index type.
+On the graph of word width `n + 2` and `(n + 2) ^ 2 + 2` cyclic layers, start at the chosen
+input ports at layer zero. After `(n + 2) ^ 2` steps reach the chosen output ports at layer
+`(n + 2) ^ 2`, one step before the gate layer. The routes are disjoint at each step. -/
+theorem exists_wrappedDeBruijnRoute_gatePorts {n : ℕ} {ι : Type*} [Finite ι]
+    (input output : ι ↪ ((Fin n → ZMod 2) × ZMod 2)) :
+    ∃ dir : WrappedDeBruijnVertex (n + 1) ((n + 2) ^ 2 + 1) → ZMod 2,
+      (∀ i, wrappedDeBruijnRoute dir (wrappedDeBruijnGateInputWord n (input i), 0)
+        ((n + 2) ^ 2) = (wrappedDeBruijnGateOutputWord n (output i), Fin.ofNat _ ((n + 2) ^ 2))) ∧
+        ∀ s ≤ (n + 2) ^ 2, Function.Injective fun i =>
+          wrappedDeBruijnRoute dir (wrappedDeBruijnGateInputWord n (input i), 0) s := by
+  let src := input.trans (wrappedDeBruijnGateInputWord n)
+  let dst := output.trans (wrappedDeBruijnGateOutputWord n)
+  obtain ⟨π, hπ⟩ := Equiv.Perm.exists_extending_pair src dst src.injective dst.injective
+  obtain ⟨dir, hroute, hinj⟩ := exists_wrappedDeBruijnRoute_perm (k := n + 1)
+    (m := (n + 2) ^ 2 + 1) π 0 (Nat.le_add_right ((n + 2) ^ 2) 2)
+  refine ⟨dir, fun i => Prod.ext ((hroute (src i)).trans (hπ i)) ?_,
+    fun s hs => (hinj s hs).comp src.injective⟩
+  apply Fin.ext
+  rw [val_wrappedDeBruijnRoute_snd, Fin.val_ofNat, Fin.val_zero, Nat.zero_add]
+
+/-- With `n = ⌈log₂ g⌉` label bits, the width-`n + 2` graph with a gate layer and a routing
+segment has room for `g` gate labels. Its total vertex count is at most `8 * max g 1` times
+its number of layers, including at `g = 0`. -/
+theorem wrappedDeBruijnGatePlacement_size (g : ℕ) :
+    let n := Nat.clog 2 g
+    g ≤ Fintype.card (Fin n → ZMod 2) ∧
+      Fintype.card (WrappedDeBruijnVertex (n + 1) ((n + 2) ^ 2 + 1)) ≤
+        8 * max g 1 * ((n + 2) ^ 2 + 2) := by
+  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+  refine ⟨Nat.le_pow_clog Nat.one_lt_two g, Nat.mul_le_mul_right _ ?_⟩
+  rw [pow_add]
+  by_cases hg : g = 0
+  · simp [hg]
+  · have h := Nat.pow_clog_le_mul Nat.one_lt_two hg
+    omega
 
 end Cslib.PCP

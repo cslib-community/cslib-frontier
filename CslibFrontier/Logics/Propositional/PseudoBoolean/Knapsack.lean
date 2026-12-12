@@ -124,7 +124,9 @@ def formula (w : Fin n → ℕ) (B : ℕ) : List PBConstr := [capacity w B]
 private theorem lhs_capacity (w : Fin n → ℕ) (B : ℕ) (σ : ℕ → Bool) :
     lhs σ (capacity w B).terms = ∑ i ∈ (chosen n σ)ᶜ, w i := by
   rw [capacity, lhs, List.map_map, ← Fin.sum_univ_def,
-    show (chosen n σ)ᶜ = Finset.univ.filter fun i : Fin n => σ i.val = false by ext; simp,
+    show (chosen n σ)ᶜ = Finset.univ.filter fun i : Fin n => σ i.val = false by
+      ext
+      simp,
     Finset.sum_filter]
   refine Finset.sum_congr rfl fun i _ => ?_
   cases h : σ i.val <;> simp [termVal, Literal.eval, h]
@@ -188,7 +190,9 @@ theorem isGreatest_of_checkRed_certify {w p : Fin n → ℕ} {B : ℕ}
     (h : checkRed (formula w B) (some (negProfit p)) (certify w p B).proof = true) :
     IsGreatest ((fun S : Finset (Fin n) => ∑ i ∈ S, p i) '' {S | ∑ i ∈ S, w i ≤ B})
       (certify w p B).optimum :=
-  (encodes w p B).isGreatest_natCast_of_checkRed (fun _ => by push_cast; rfl) h rfl
+  (encodes w p B).isGreatest_natCast_of_checkRed (fun _ => by
+    push_cast
+    rfl) h rfl
 
 end Cslib.Logic.PL.VeriPB.Knapsack
 
