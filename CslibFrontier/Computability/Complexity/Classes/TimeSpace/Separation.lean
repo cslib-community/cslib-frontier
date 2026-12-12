@@ -690,7 +690,7 @@ theorem NTIME_id_not_subset_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β)
     (hlin : α + 2 * β < 2) (hquad : α * (α + 2 * β) < 2) :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) := by
-  obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
+  obtain ⟨t, s, p, r, q, ht, hs, _, hlin', hquad', hsub⟩ :=
     exists_nat_bounds_of_rpow hβ hlin hquad
   exact fun hN => NTIME_id_not_subset_TISP_of_mul_add_lt ht hs hlin' hquad' (hN.trans (hsub _))
 
