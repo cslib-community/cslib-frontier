@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic
 public import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
-public import Mathlib.Data.List.Range
+public import CslibFrontier.Foundations.Data.Finset.FirstMissing
 public import Mathlib.Data.Multiset.Sort
 
 /-!
@@ -49,7 +49,7 @@ Three reusable building blocks are provided on `BroadcastProtocol` (and hence al
 
 ## Main definitions
 
-* `Cslib.Distributed.LocalGraph.firstFreeColor`, `greedyStep`, `greedyColorReduction`: smallest
+* `Finset.firstMissing`, `Cslib.Distributed.LocalGraph.greedyStep`, `greedyColorReduction`: smallest
   available color in `{0, …, Δ}` and one-round greedy local-maximum color reduction.
 * `Cslib.Distributed.LocalGraph.kwBound`, `kwCompress`, `kwCompressProtocol`: Kuhn–Wattenhofer
   palette bound `⌈m (Δ + 1) / (Δ + 2)⌉` and one-round disjoint-block compression protocol.
@@ -90,36 +90,11 @@ open Cslib.Distributed.OrientedCycle
 
 /-! ### Smallest unused color and one-round greedy local-maximum reduction -/
 
-/-- The smallest natural number in `{0, …, Δ}` not belonging to `used` (defaulting to `0` when all
-`Δ + 1` values lie in `used`, which never occurs when `used.card ≤ Δ`). -/
-@[expose] def firstFreeColor (Δ : ℕ) (used : Finset ℕ) : ℕ :=
-  ((List.range (Δ + 1)).find? fun c => decide (c ∉ used)).getD 0
-
-/-- `firstFreeColor Δ used` always lies in `{0, …, Δ}`. -/
-theorem firstFreeColor_lt (Δ : ℕ) (used : Finset ℕ) : firstFreeColor Δ used < Δ + 1 := by
-  unfold firstFreeColor
-  cases h : (List.range (Δ + 1)).find? (fun c => decide (c ∉ used)) with
-  | none => exact Nat.succ_pos Δ
-  | some c => exact List.mem_range.1 (List.mem_of_find?_eq_some h)
-
-/-- Whenever at most `Δ` colors are excluded (`used.card ≤ Δ`), `firstFreeColor Δ used` is absent
-from `used`. -/
-theorem firstFreeColor_notMem {Δ : ℕ} {used : Finset ℕ} (hcard : used.card ≤ Δ) :
-    firstFreeColor Δ used ∉ used := by
-  unfold firstFreeColor
-  cases h : (List.range (Δ + 1)).find? (fun c => decide (c ∉ used)) with
-  | none =>
-    have hle := Finset.card_le_card (s := Finset.range (Δ + 1)) fun c hc => by
-      simpa using List.find?_eq_none.1 h c (List.mem_range.2 (Finset.mem_range.1 hc))
-    rw [Finset.card_range] at hle
-    omega
-  | some c => simpa using List.find?_some h
-
 /-- One step of greedy local-maximum color reduction ([Hirvonen and Suomela][HirvonenSuomela2020],
 §4.5, Lemma 4.1, p. 69): a node whose color strictly exceeds every neighbor's color recolors to
-`firstFreeColor Δ nbrs`; all other nodes keep their color. -/
+`Finset.firstMissing Δ nbrs`; all other nodes keep their color. -/
 @[expose] def greedyStep (Δ own : ℕ) (nbrs : Finset ℕ) : ℕ :=
-  if ∀ b ∈ nbrs, b < own then firstFreeColor Δ nbrs else own
+  if ∀ b ∈ nbrs, b < own then Finset.firstMissing Δ nbrs else own
 
 /-- On any graph `H` where every vertex has degree at most `Δ`, applying `greedyStep Δ` to a proper
 coloring `f : V → ℕ` preserves properness. -/
@@ -137,8 +112,8 @@ theorem greedyStep_ne_of_adj {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
   unfold greedyStep
   split_ifs with hau hav
   · exact absurd (hau (f v) hfv_mem) (not_lt_of_gt (hav (f u) hfu_mem))
-  · exact fun heq => firstFreeColor_notMem (hcard u) (heq ▸ hfv_mem)
-  · exact fun heq => firstFreeColor_notMem (hcard v) (heq.symm ▸ hfu_mem)
+  · exact fun heq => Finset.firstMissing_notMem (hcard u) (heq ▸ hfv_mem)
+  · exact fun heq => Finset.firstMissing_notMem (hcard v) (heq.symm ▸ hfu_mem)
   · exact hf u v huv
 
 /-- On any graph `H` where every vertex has degree at most `Δ`, if `f` is proper on `H` and bounded
@@ -148,7 +123,7 @@ theorem greedyStep_lt {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
     greedyStep Δ (f u) ((H.neighborFinset u).image f) < max (q - 1) (Δ + 1) := by
   unfold greedyStep
   split_ifs with hau
-  · exact (firstFreeColor_lt Δ _).trans_le (le_max_right _ _)
+  · exact (Finset.firstMissing_lt Δ _).trans_le (le_max_right _ _)
   · push Not at hau
     obtain ⟨b, hb_mem, hb_le⟩ := hau
     obtain ⟨w, hw_mem, rfl⟩ := Finset.mem_image.1 hb_mem
@@ -239,7 +214,7 @@ color `own ≥ q` with `i = own - q` picks the first color in block
     let i := own - q
     let base := i * (Δ + 1)
     let localUsed := (nbrs.filter fun b => base ≤ b).image fun b => b - base
-    base + firstFreeColor Δ localUsed
+    base + Finset.firstMissing Δ localUsed
 
 /-- Kuhn–Wattenhofer one-round palette compression as a `BroadcastProtocol`. -/
 @[expose] def kwCompressProtocol (Δ m : ℕ) : BroadcastProtocol ℕ ℕ ℕ ℕ :=
@@ -265,10 +240,10 @@ theorem kwCompressProtocol_run {V : Type*} [Fintype V]
     Finset.card_image_le.trans
       ((Finset.card_filter_le _ _).trans
         (Finset.card_image_le.trans ((G.degree_le_maxDegree w).trans hΔ)))
-  have hnot_nbr (w base) (hmem : base + firstFreeColor Δ
+  have hnot_nbr (w base) (hmem : base + Finset.firstMissing Δ
       ((((G.neighborFinset w).image x).filter fun b => base ≤ b).image fun b => b - base) ∈
       (G.neighborFinset w).image x) : False :=
-    firstFreeColor_notMem (hcard_used w base) <| Finset.mem_image.2
+    Finset.firstMissing_notMem (hcard_used w base) <| Finset.mem_image.2
       ⟨_, Finset.mem_filter.2 ⟨hmem, Nat.le_add_right _ _⟩, Nat.add_sub_cancel_left _ _⟩
   refine ⟨fun u v huv => ?_, fun u => ?_⟩
   · rw [hrun u, hrun v]
@@ -284,7 +259,8 @@ theorem kwCompressProtocol_run {V : Type*} [Fintype V]
     · exact fun heq => hnot_nbr u ((x u - kwBound Δ m) * (Δ + 1)) (heq.symm ▸ hxv_in_u)
     · intro heq
       have h := congrArg (· / (Δ + 1)) heq
-      simp [Nat.mul_comm _ (Δ + 1), Nat.mul_add_div, Nat.div_eq_of_lt (firstFreeColor_lt _ _)] at h
+      simp [Nat.mul_comm _ (Δ + 1), Nat.mul_add_div,
+        Nat.div_eq_of_lt (Finset.firstMissing_lt _ _)] at h
       omega
   · rw [hrun u]
     dsimp only [kwCompress]
@@ -292,7 +268,7 @@ theorem kwCompressProtocol_run {V : Type*} [Fintype V]
     · exact hu
     · have hi_lt : x u - kwBound Δ m < kwBound Δ m / (Δ + 1) := by
         have := le_kwBound_add_div Δ m; have := hm u; omega
-      refine (Nat.add_lt_add_left (firstFreeColor_lt _ _) _).trans_le ?_
+      refine (Nat.add_lt_add_left (Finset.firstMissing_lt _ _) _).trans_le ?_
       rw [← Nat.add_one_mul]
       exact (Nat.mul_le_mul_right (Δ + 1) hi_lt).trans (Nat.div_mul_le_self _ _)
 
