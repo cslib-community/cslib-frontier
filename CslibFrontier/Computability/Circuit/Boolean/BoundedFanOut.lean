@@ -73,36 +73,36 @@ theorem exists_boundedFanOut_gateEquations {α : Type u} [Finite α]
       (fun p => if p.2 = 0 then read p.1 else (spare p.1, 0))
   have hread : Function.Injective read := by
     have hp : Function.Injective previousPort := by
-      rintro (a | a) (b | b) h
-      · exact congrArg Sum.inl (Sum.inl.inj (congrArg Prod.fst h))
-      · nomatch (congrArg Prod.fst h : (Sum.inl a : Label) = Sum.inr (b, false))
-      · nomatch (congrArg Prod.fst h : (Sum.inr (a, false) : Label) = Sum.inl b)
-      · exact congrArg Sum.inr (congrArg Prod.fst (Sum.inr.inj (congrArg Prod.fst h)))
+      refine Sum.elim_injective.mpr ⟨?_, ?_, ?_⟩
+      · intro a b h
+        exact old.injective (congrArg Prod.fst h)
+      · intro r s h
+        exact congrArg Prod.fst (Sum.inr.inj (congrArg Prod.fst h))
+      · intro a r h
+        nomatch (congrArg Prod.fst h : (Sum.inl a : Label) = Sum.inr (r, false))
     exact hp.comp (fiberPredecessor_injective source)
+  have hread_spare (r s : Rank) : read r ≠ (spare s, 0) := by
+    cases he : previous r <;> simp [read, previousPort, he, old, copy, spare]
   have hfeed : Function.Injective feed := by
-    rintro (p | ⟨r, i⟩) (q | ⟨s, j⟩) h
-    · have he : rank p = rank q := congrArg Prod.fst (Sum.inr.inj (congrArg Prod.fst h))
-      exact congrArg Sum.inl (rank.injective he)
-    · by_cases hj : j = 0
-      · cases he : previous s <;> simp [feed, hj, read, previousPort, he, old, copy] at h
-      · have he : (copy (rank p), (0 : ZMod 2)) = (spare s, 0) := by
-          simpa only [feed, Sum.elim_inl, Sum.elim_inr, ite_eq_right hj] using h
-        exact (Bool.false_ne_true (congrArg Prod.snd (Sum.inr.inj (congrArg Prod.fst he)))).elim
-    · by_cases hi : i = 0
-      · cases he : previous r <;> simp [feed, hi, read, previousPort, he, old, copy] at h
-      · have he : (copy (rank q), (0 : ZMod 2)) = (spare r, 0) := by
-          simpa only [feed, Sum.elim_inl, Sum.elim_inr, ite_eq_right hi] using h.symm
-        exact (Bool.false_ne_true (congrArg Prod.snd (Sum.inr.inj (congrArg Prod.fst he)))).elim
-    · by_cases hi : i = 0 <;> by_cases hj : j = 0
+    refine Sum.elim_injective.mpr ⟨?_, ?_, ?_⟩
+    · intro p q h
+      exact rank.injective (congrArg Prod.fst (Sum.inr.inj (congrArg Prod.fst h)))
+    · rintro ⟨r, i⟩ ⟨s, j⟩ h
+      by_cases hi : i = 0 <;> by_cases hj : j = 0
       · subst i j
-        exact congrArg (fun r => Sum.inr (r, 0)) (hread h)
-      · cases he : previous r <;> simp [feed, hi, hj, read, previousPort, he, old, copy, spare] at h
-      · cases he : previous s <;> simp [feed, hi, hj, read, previousPort, he, old, copy, spare] at h
+        exact congrArg (fun r => (r, 0)) (hread h)
+      · exact (hread_spare r s (by simpa only [hi, ite_true, ite_eq_right hj] using h)).elim
+      · exact (hread_spare s r (by simpa only [hj, ite_true, ite_eq_right hi] using h.symm)).elim
       · have he : (spare r, (0 : ZMod 2)) = (spare s, 0) := by
-          simpa only [feed, Sum.elim_inr, ite_eq_right hi, ite_eq_right hj] using h
+          simpa only [ite_eq_right hi, ite_eq_right hj] using h
         have hr : r = s := congrArg Prod.fst (Sum.inr.inj (congrArg Prod.fst he))
-        exact congrArg Sum.inr (Prod.ext hr ((ZMod.eq_one_of_ne_zero hi).trans
-          (ZMod.eq_one_of_ne_zero hj).symm))
+        exact Prod.ext hr ((ZMod.eq_one_of_ne_zero hi).trans (ZMod.eq_one_of_ne_zero hj).symm)
+    · rintro p ⟨s, j⟩ h
+      by_cases hj : j = 0
+      · cases he : previous s <;> simp [hj, read, previousPort, he, old, copy] at h
+      · have he : (copy (rank p), (0 : ZMod 2)) = (spare s, 0) := by
+          simpa only [ite_eq_right hj] using h
+        exact Bool.false_ne_true (congrArg Prod.snd (Sum.inr.inj (congrArg Prod.fst he)))
   let key : ({g : Label // (gate' g).isSome} × ZMod 2) → Port ⊕ (Rank × ZMod 2)
     | (⟨.inl a, ha⟩, b) => .inl (⟨a, ha⟩, b)
     | (⟨.inr (r, false), _⟩, b) => .inr (r, b)

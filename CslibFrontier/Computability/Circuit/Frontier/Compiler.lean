@@ -124,11 +124,8 @@ private theorem ncard_slot_le {r : ℕ} (hfan : c.FanInAtMost r) (w : Wire n c.s
 private theorem eq_of_feeder_eq_junction {j₁ j₂ j : Junction c}
     (h₁ : feeder j₁ = .junction j) (h₂ : feeder j₂ = .junction j) : j₁ = j₂ := by
   have he : Function.Injective (Sum.elim (Vertex.signal (c := c)) Vertex.junction) := by
-    rintro (a | a) (b | b) h
-    · exact congrArg Sum.inl (Vertex.signal.inj h)
-    · cases h
-    · cases h
-    · exact congrArg Sum.inr (Vertex.junction.inj h)
+    exact Sum.elim_injective.mpr ⟨fun _ _ => Vertex.signal.inj, fun _ _ => Vertex.junction.inj,
+      fun _ _ h => nomatch h⟩
   exact (he.comp (fiberPredecessor_injective consumed)) (h₁.trans h₂.symm)
 
 /-- **The degrees are bounded.** When the gates have fan-in at most `r ≥ 2`, every vertex has
