@@ -50,10 +50,6 @@ theorem test_le_bktSubWork_tinyU :
       bktSubWork 0 2 testN 25 (zeroTheta 2) Finset.univ :=
   le_bktSubWork 25 (zeroTheta 2) Subset.rfl (by decide)
 
-private theorem two_le_testN : 2 ≤ testN :=
-  (by decide : 2 ≤ 2 ^ 1).trans
-    (Nat.pow_le_pow_right two_pos ((by decide : 1 ≤ 26224640).trans (le_bMinKick 0)))
-
 /-- Non-vacuous expected salt-trial and Zone-1/Zone-2 rebuild work checks at `U = 2 < testN`. -/
 theorem test_updateWork_expect_bounds_tinyU :
     (𝔼 sd : SingleKickSeed 0 2 testN,

@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltConc
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.KWiseIndependent.FallingMoment
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.UpdateSimp
@@ -1327,10 +1325,11 @@ private theorem z2_card_le_of_seed24 {c U n_max : ℕ} (hth : kickThreshold c �
     (t2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max)
       (SuccinctWhp.bCharWhp n_max)) :
     let θ := Function.update θ₀ 24 ⟨α, t1, t2⟩
-    let Z₂ := Z2Of θ₀
     let x := xOf θ₀
+    let Z_fac := (Z2Of θ₀).filter fun u =>
+      (encodeKey c U n_max θ₀ u).fac = (encodeKey c U n_max θ₀ x).fac
     #{u ∈ insert (xOf θ) (Z2Of θ) | z2BucketOf c U n_max θ u = z2BucketOf c U n_max θ (xOf θ)} ≤
-      #{u ∈ (insert x Z₂).attach | (encodeKey c U n_max θ₀ u.val).fac =
+      #{u ∈ (insert x Z_fac).attach | (encodeKey c U n_max θ₀ u.val).fac =
           (encodeKey c U n_max θ₀ x).fac ∧
         ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
@@ -1341,15 +1340,23 @@ private theorem z2_card_le_of_seed24 {c U n_max : ℕ} (hth : kickThreshold c �
           (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α, t1, t2⟩
           (⟨3, hs3⟩, toW0 x)).val &&& (2 ^ z2SubBits n_max - 1))} := by
   classical
-  intro θ Z₂ x
-  have hmem_fn : ∀ v, v ∈ insert (xOf θ) (Z2Of θ) → v ∈ insert x Z₂ := by
+  intro θ x Z_fac
+  have hmem_fn : ∀ v ∈ {u ∈ insert (xOf θ) (Z2Of θ) |
+      z2BucketOf c U n_max θ u = z2BucketOf c U n_max θ (xOf θ)}, v ∈ insert x Z_fac := by
     intro v hv
-    dsimp only [θ, Z₂, x] at hv ⊢
-    rw [hZ2_24 θ₀ _, hx_24 θ₀ _] at hv
-    exact hv
+    obtain ⟨hv_ins, hb⟩ := Finset.mem_filter.mp hv
+    dsimp only [θ, x] at hv_ins hb
+    rw [hZ2_24 θ₀ _, hx_24 θ₀ _] at hv_ins
+    rw [hx_24 θ₀ _] at hb
+    refine (Finset.mem_insert.mp hv_ins).elim
+      (fun h => h ▸ Finset.mem_insert_self _ _) fun hvZ => ?_
+    have hf := (z2BucketOf_eq_imp_fac_and_sub hth _ v x hb).1
+    rw [encodeKey_update_eq (j := 24) (by decide) θ₀ _ v,
+      encodeKey_update_eq (j := 24) (by decide) θ₀ _ x] at hf
+    exact Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨hvZ, hf⟩)
   rw [← Finset.card_attach]
   refine Finset.card_le_card_of_injOn
-    (fun u => (⟨u.val, hmem_fn u.val (Finset.mem_filter.mp u.property).1⟩ : ↥(insert x Z₂)))
+    (fun u => (⟨u.val, hmem_fn u.val u.property⟩ : ↥(insert x Z_fac)))
     (fun u _ => by
       have hu_mem := Finset.mem_filter.mp u.property
       have hb : z2BucketOf c U n_max θ u.val = z2BucketOf c U n_max θ x :=
@@ -1387,13 +1394,9 @@ private theorem z2_fiber_seed24_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
   let W₂₄ := (insert x Z_fac).image (toW0 (U := U))
   have hW₂₄ : #W₂₄ ≤ 8 * n_max := by
     have h12 := slabScale_pow12_le_nMax hth
-    have h2 : 2 ≤ slabScale n_max := (cEff_add_le_slabScale hth).trans' (by omega)
-    have h4 : 4 ≤ (slabScale n_max) ^ 2 := by nlinarith
-    have hpow : 4 * (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 12 := by
-      calc 4 * (slabScale n_max) ^ 10
-          ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 10 := Nat.mul_le_mul_right _ h4
-        _ = (slabScale n_max) ^ 12 := by rw [← pow_add]
-    have hz_fac : #Z_fac ≤ n_max := hfac.trans (hpow.trans h12)
+    have h10_12 : (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 12 :=
+      Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
+    have hz_fac : #Z_fac ≤ 4 * n_max := hfac.trans (Nat.mul_le_mul_left 4 (h10_12.trans h12))
     have hn1 : 1 ≤ n_max := (Nat.two_pow_pos _).trans_le hth
     exact Finset.card_image_le.trans ((Finset.card_insert_le _ _).trans (by omega))
   refine (expect_seed_bad_top_le hth W₂₄ hW₂₄ _ (B_good := 156)
@@ -1415,18 +1418,8 @@ private theorem z2_fiber_seed24_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
   have htoW : ∀ u ∈ insert x Z_fac, toW0 u ∈ W₂₄ := fun u hu => Finset.mem_image_of_mem _ hu
   have hexp := z2_good_cond_expect_le hth Z_fac x (fun u => (encodeKey c U n_max θ₀ u).fac)
     hfac' W₂₄ htoW _ hh_sub
-  refine (expect_ite_mul_pow4_le hexp fun t2 _ => ?_).trans (by norm_num)
-  refine (z2_card_le_of_seed24 hth hs3 hsub_le_b Z2Of hZ2_24 xOf hx_24 θ₀ α t1 t2).trans ?_
-  rw [← Finset.card_image_of_injective _ Subtype.val_injective,
-    ← Finset.card_image_of_injective _ Subtype.val_injective]
-  refine Finset.card_le_card fun u hu => ?_
-  obtain ⟨⟨u', hu'⟩, hflt, rfl⟩ := Finset.mem_image.mp hu
-  obtain ⟨_, hf, heq⟩ := Finset.mem_filter.mp hflt
-  have hu'' : u' ∈ insert x Z_fac := (Finset.mem_insert.mp hu').elim
-    (fun h => by rw [h]; exact Finset.mem_insert_self _ _)
-    (fun h => Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨h, hf⟩))
-  exact Finset.mem_image.mpr ⟨⟨u', hu''⟩,
-    Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, hf, heq⟩, rfl⟩
+  exact (expect_ite_mul_pow4_le hexp fun t2 _ =>
+    z2_card_le_of_seed24 hth hs3 hsub_le_b Z2Of hZ2_24 xOf hx_24 θ₀ α t1 t2).trans (by norm_num)
 
 /-- **Expected Zone-2 bucket-rebuild subset work (`≤ 160`, all `U`)**: for any `(24, 26)`-invariant
 Zone-2 candidate set `Z2Of θ` and target key `xOf θ`, conditioned on facility load
