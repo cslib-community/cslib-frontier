@@ -355,6 +355,25 @@ theorem condMutualInfo_map_eq_add_sum [Fintype δ] [Finite γ] [Finite α] [Fini
   simp only [mutualInfo_map_prodMk_eq_add, mul_add, Finset.sum_add_distrib] at hCA
   linarith
 
+/-- `I(A; B | C) = H(A | C) - H(A | C, B)`. -/
+theorem condMutualInfo_eq_sub [Finite γ] [Finite α] [Finite β] (J : PMF (γ × α × β)) :
+    condMutualInfo J = conditionalEntropy (J.map fun (c, a, _) => (c, a)) -
+      conditionalEntropy (J.map fun (c, a, b) => ((c, b), a)) := by
+  have h1 : (fun t : γ × α × β => (t.1, t.2.1)) = fun (c, a, _) => (c, a) :=
+    funext fun ⟨_, _, _⟩ => rfl
+  have h2 : (fun t : γ × α × β => ((t.1, t.2.2), t.2.1)) = fun (c, a, b) => ((c, b), a) :=
+    funext fun ⟨_, _, _⟩ => rfl
+  rw [← h1, ← h2]
+  have hJ : entropy (J.map fun t => ((t.1, t.2.2), t.2.1)) = entropy J :=
+    entropy_map_of_injective J fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
+      cases h
+      rfl
+  have hmap := condMutualInfo_map J Prod.fst (fun t => t.2.1) (fun t => t.2.2)
+  have hid : (fun t : γ × α × β => (t.1, t.2.1, t.2.2)) = id := rfl
+  rw [hid, PMF.map_id] at hmap
+  simp only [hmap, conditionalEntropy, PMF.map_comp, Function.comp_def, hJ]
+  ring
+
 /-- Independent components carry no mutual information. -/
 theorem mutualInfo_bind_map_prodMk [Finite α] [Finite β] (p : PMF α) (q : PMF β) :
     mutualInfo (p.bind fun a => q.map (a, ·)) = 0 := by

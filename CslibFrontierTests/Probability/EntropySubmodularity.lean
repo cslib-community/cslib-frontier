@@ -7,9 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+public import CslibFrontier.Computability.Communication.KarchmerWigderson.Entropy
 public import CslibFrontier.Foundations.Data.BitString.Parity
+public import CslibFrontier.Probability.Entropy.Quotient
 public import CslibFrontier.Probability.Entropy.Submodularity
+public import CslibFrontier.Probability.Entropy.Sumset
 public import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Probability.Shearer
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.Divergence

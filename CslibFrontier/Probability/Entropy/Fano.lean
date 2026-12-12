@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.Convex.Jensen
 
 /-!
 # Fano's inequality
@@ -112,6 +111,21 @@ theorem entropy_le_binEntropy_add_mul_logb [Fintype α] (q : PMF α) (a : α) :
     ← add_div (Real.negMulLog e + Real.negMulLog (q a).toReal)]
   exact div_le_div_of_nonneg_right (by linarith) hlog.le
 
+/-- The error probability of a deterministic estimator `g` is one minus the average conditional
+probability of guessing right. -/
+theorem errorProb_eq [Fintype β] [Finite α] (joint : PMF (β × α)) (g : β → α) :
+    (joint.toOuterMeasure {z | g z.1 ≠ z.2}).toReal =
+      1 - ∑ y, ((joint.map Prod.fst) y).toReal * (conditionalSnd joint y (g y)).toReal := by
+  classical
+  let := Fintype.ofFinite α
+  have hcorrect : ∑ z : β × α, (if g z.1 = z.2 then (joint z).toReal else 0) =
+      ∑ y, ((joint.map Prod.fst) y).toReal * (conditionalSnd joint y (g y)).toReal := by
+    simp_rw [Fintype.sum_prod_type, Finset.sum_ite_eq, Finset.mem_univ, ite_true,
+      ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
+  rw [toOuterMeasure_apply_toReal, ← hcorrect, ← sum_toReal joint, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun z _ => ?_
+  split_ifs <;> simp_all
+
 /-- **Fano's inequality** [Cover and Thomas, Section 2.10, the corollary to Theorem
 2.10.1][CoverThomas2006]: for a joint law of an observation `Y : β` and a hidden value `X : α`,
 listed observation first, and an estimator `g : β → α` erring with probability `Pe = Pr[g Y ≠ X]`,
@@ -133,16 +147,10 @@ theorem conditionalEntropy_le_binEntropy_add_mul_logb [Finite β] [Fintype α]
     ⟨sub_nonneg.mpr (ENNReal.toReal_le_of_le_ofReal zero_le_one
       (by simpa using (conditionalSnd joint y).coe_le_one (g y))),
       sub_le_self _ ENNReal.toReal_nonneg⟩
-  -- the error probability is the average of the conditional error probabilities
   have hPe' : Pe = ∑ y, w y * ey y := by
-    rw [hPe, toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    have hrow (x) : (joint (y, x)).toReal = w y * (conditionalSnd joint y x).toReal := by
-      rw [hw, ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
-    simp only [Set.mem_ofPred_eq, hrow, hey]
-    rw [← Finset.sum_filter, Finset.filter_ne, ← Finset.mul_sum,
-      eq_sub_of_add_eq' ((Finset.add_sum_erase _ _ (Finset.mem_univ (g y))).trans
-        (sum_toReal (conditionalSnd joint y)))]
+    rw [hPe, errorProb_eq]
+    simp_rw [hey, mul_sub, mul_one, Finset.sum_sub_distrib, hw1]
+    rfl
   rw [conditionalEntropy_eq_sum]
   calc ∑ y, w y * entropy (conditionalSnd joint y)
       ≤ ∑ y, w y * (Real.binEntropy (ey y) / Real.log 2 +

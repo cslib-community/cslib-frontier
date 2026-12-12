@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.MutualInformation.KLBridge
+import CslibFrontier.Probability.SDPI.VectorChannel
+import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -45,5 +47,33 @@ example {Ω α β γ : Type*} [Finite γ] [Finite α] [Finite β]
     (ν : PMF Ω) (A : Ω → α) (B : Ω → β) (C : Ω → γ) (h : CondIndep ν A B C) :
     Cslib.Probability.PMF.condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) = 0 :=
   (condIndep_iff ν A B C).mp h
+
+/-- Heterogeneous vector-channel SDPI bounds noisy mutual information by the squared-bias erasure
+channel. -/
+example (μ : PMF (Bool × (Fin 2 → Bool))) :
+    Cslib.Probability.PMF.mutualInfo
+        (μ.bind fun ux ↦
+          (Cslib.Probability.noisyVecChannel 2 (fun _ ↦ (1 / 2 : ℝ))
+            (fun _ ↦ ⟨by norm_num, by norm_num⟩) ux.2).map (ux.1, ·)) ≤
+      Cslib.Probability.PMF.mutualInfo
+        (μ.bind fun ux ↦
+          (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ ((1 / 2 : ℝ) ^ 2))
+            (Cslib.Probability.vecSq_mem_unit (fun _ ↦ ⟨by norm_num, by norm_num⟩)) ux.2).map
+            (ux.1, ·)) :=
+  Cslib.Probability.mutualInfo_noisyVecChannel_le_erasureVecChannel 2 (fun _ ↦ (1 / 2 : ℝ))
+    (fun _ ↦ ⟨by norm_num, by norm_num⟩) μ
+
+/-- Homogeneous BSC conditional-entropy SDPI witness on `Fin 2 → Bool`. -/
+example (μ : PMF (Fin 2 → Bool)) :
+    let p : unitInterval := ⟨(1 - (1 / 2 : ℝ)) / 2, by norm_num, by norm_num⟩
+    Cslib.Probability.PMF.conditionalEntropy
+        (μ.bind fun x ↦
+          (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (1 / 2 : ℝ) ^ 2)
+            (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩) x).map
+            (·, x 0)) ≤
+      Cslib.Probability.PMF.conditionalEntropy
+        (μ.bind fun x ↦ (Cslib.BitString.bsc p x).map (·, x 0)) :=
+  Cslib.Probability.conditionalEntropy_erasureVecChannel_le_bsc 2 (1 / 2 : ℝ)
+    ⟨by norm_num, by norm_num⟩ (fun x ↦ x 0) μ
 
 end CslibFrontierTests.Probability.MutualInformation
