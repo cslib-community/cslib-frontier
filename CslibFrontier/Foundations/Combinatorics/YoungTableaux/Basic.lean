@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
-public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Combinatorics.Young.SemistandardTableau
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finsupp.Basic
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.List.FinRange
@@ -27,14 +25,11 @@ public import Mathlib.Order.Defs.LinearOrder
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Coeff
 import Mathlib.Data.Finset.Filter
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Range
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.Range
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Canonical Finite-Box Young Tableaux, Mathlib Bridges, and Schur Polynomials
@@ -155,11 +150,6 @@ theorem rowLen_eq_zero_of_colLen_le (lam : YoungDiagram) {i : ℕ} (hi : lam.col
   have hmem : (i, 0) ∈ lam := YoungDiagram.mem_iff_lt_rowLen.mpr (Nat.pos_of_ne_zero hne)
   have hlt : i < lam.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp hmem
   omega
-
-/-- Every row before `lam.colLen 0` has positive length. -/
-theorem rowLen_pos_of_lt_colLen (lam : YoungDiagram) {i : ℕ} (hi : i < lam.colLen 0) :
-    1 ≤ lam.rowLen i :=
-  YoungDiagram.mem_iff_lt_rowLen.mp (YoungDiagram.mem_iff_lt_colLen.mpr hi)
 
 /-- Row lengths match `lam.rowLens.getD i 0`. -/
 theorem rowLen_eq_getD_rowLens (lam : YoungDiagram) (i : ℕ) :
@@ -711,8 +701,7 @@ theorem validTab_tail_eq_nil_of_corner {α : Type*} [LinearOrder α] {strict : B
     simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hlt
     omega
 
-/-- Transitivity of `colRel` across non-adjacent rows of a valid tableau. -/
-theorem validTab_col_lt_of_lt {α : Type*} [LinearOrder α] {strict : Bool}
+private theorem validTab_col_lt_of_lt {α : Type*} [LinearOrder α] {strict : Bool}
     {P : List (List α)} (hP : ValidTab strict P) {i₁ i₂ : ℕ} (hi1 : i₁ < P.length)
     (hi2 : i₂ < P.length) (hlt : i₁ < i₂) {c : ℕ} (hc1 : c < P[i₁].length)
     (hc2 : c < P[i₂].length) :
@@ -1161,8 +1150,7 @@ theorem schurPoly_eq_zero_iff (R : Type u) [CommRing R] [Nontrivial R] (n : ℕ)
     rw [schurPoly_eq_sum_finSSYT]
     refine Finset.sum_eq_zero fun T _ => ?_
     exfalso
-    have hcell : (n, 0) ∈ lam.cells :=
-      YoungDiagram.mem_iff_lt_rowLen.mpr (rowLen_pos_of_lt_colLen lam hlt)
+    have hcell : (n, 0) ∈ lam.cells := YoungDiagram.mem_iff_lt_colLen.mpr hlt
     have hle := finSSYT_row_le_val ((mem_finSSYTFinset_iff _).mp T.prop) ⟨(n, 0), hcell⟩
     have hlt' := (T.val ⟨(n, 0), hcell⟩).isLt
     dsimp only at hle

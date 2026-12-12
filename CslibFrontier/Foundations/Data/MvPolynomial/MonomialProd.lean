@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finsupp.Basic
 public import Mathlib.Data.Fintype.Basic
+
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Data.Finset.Basic
 
 /-!
 # Products of Variables as `MvPolynomial.monomial`

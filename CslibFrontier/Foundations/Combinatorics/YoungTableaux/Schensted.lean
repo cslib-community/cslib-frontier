@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
-public import Mathlib.Data.List.Basic
-public import Mathlib.Data.List.Pairwise
 public import Mathlib.Order.Defs.LinearOrder
+
+import Mathlib.Data.List.Basic
 
 /-!
 # Parametric Schensted Row-Bumping and Reverse-Bumping Engine
@@ -475,25 +475,6 @@ singleton row when `r = Q.length`. -/
   | k + 1, q, [] => [] :: appendAtRow k q []
   | k + 1, q, r :: rest => r :: appendAtRow k q rest
 
-/-- The first projection of `rskInsertStep` agrees with `insertP`. -/
-theorem rskInsertStep_fst {α β : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (Q : List (List β)) (q : β) (p : α) :
-    (rskInsertStep strict P Q q p).fst = insertP strict P p := by
-  induction P generalizing Q p with
-  | nil => rfl
-  | cons rP restP ih =>
-    cases Q with
-    | nil =>
-      simp only [rskInsertStep, insertP]
-      cases hb : (bumpRow strict p rP).snd with
-      | none => rfl
-      | some p' => simp [ih [] p']
-    | cons rQ restQ =>
-      simp only [rskInsertStep, insertP]
-      cases hb : (bumpRow strict p rP).snd with
-      | none => rfl
-      | some p' => simp [ih restQ p']
-
 /-- When `Q.length = P.length`, `rskInsertStep` splits into `insertP` and `appendAtRow`. -/
 theorem rskInsertStep_eq {α β : Type*} [LinearOrder α] (strict : Bool)
     (P : List (List α)) (Q : List (List β)) (hlen : Q.length = P.length) (q : β) (p : α) :
@@ -532,8 +513,7 @@ theorem bumpIdx_le_of_colRel {α : Type*} [LinearOrder α] {strict : Bool}
         have hlt := ih (Nat.lt_of_succ_lt_succ hc) hrel
         omega
 
-/-- Indexing at the pivot of a list split `row = pre ++ x :: suf`. -/
-theorem list_getElem_split_eq {α : Type*} {row pre suf : List α} {x : α}
+private theorem list_getElem_split_eq {α : Type*} {row pre suf : List α} {x : α}
     (h : row = pre ++ x :: suf) {c : ℕ} (hc : c < row.length) (hcp : c = pre.length) :
     row[c]'hc = x := by
   subst h hcp

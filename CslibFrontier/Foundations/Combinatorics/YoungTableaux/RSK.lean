@@ -12,47 +12,34 @@ public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
 public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Schensted
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
-public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.GroupTheory.Perm.Basic
 
 import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Coeff
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Erase
 import Mathlib.Data.Finset.Filter
-import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Insert
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Finset.Range
-import Mathlib.Data.Finset.SDiff
-import Mathlib.Data.Finsupp.Basic
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.List.Dedup
+import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.Pairwise
-import Mathlib.Data.List.Sort
 import Mathlib.Order.Defs.LinearOrder
-import Mathlib.Order.Interval.Finset.Fin
-import Mathlib.Order.Interval.Finset.Nat
 
 /-!
 # Computable Robinson–Schensted–Knuth Bijection, Viennot Symmetry, and Cauchy Identities
@@ -1870,8 +1857,8 @@ private theorem rowPass_shadow_inv {m n : ℕ} (bw : List (Fin m × Fin n))
               omega
             | some y =>
               obtain ⟨pre, suf, heq, _, hplen, hpy, _, _⟩ := hspec_bm.right.right
-              have hy : st.fst[bumpIdx true p.snd st.fst]'hlt_len = y :=
-                list_getElem_split_eq heq hlt_len hplen.symm
+              have hy : st.fst[bumpIdx true p.snd st.fst]'hlt_len = y := by
+                simpa [hplen] using (by simp [heq] : st.fst[pre.length]'(hplen.symm ▸ hlt_len) = y)
               exact not_lt_of_ge (hcol_ge _ hlt_len hlt1) (hy ▸ hpy)
         by_cases hlt : c₀ < st.fst.length
         · have hle1 : bumpIdx true p.snd st.fst ≤ c₀ := bumpIdx_le_of_colRel hlt (hcol_gt hlt)
@@ -1971,7 +1958,7 @@ private theorem rowPass_shadow_inv {m n : ℕ} (bw : List (Fin m × Fin n))
           have hl₀_mem := Finset.max'_mem _ hne0
           have hl₀_lt : l₀ < k := Finset.mem_range.mp (Finset.mem_filter.mp hl₀_mem).left
           have hp'_eq : p' = (bw[l₀]'(lt_trans hl₀_lt hk')).snd :=
-            (list_getElem_split_eq hst_eq hc0_lt (hplen.trans hbm_idx).symm).symm.trans hmax0
+            Eq.trans (by simp [hst_eq, (hplen.trans hbm_idx).symm]) hmax0
           have hpred_some : shadowPred bw k = some l₀ := by
             rw [hpred_k]
             simp [hne0, l₀]
@@ -2000,8 +1987,7 @@ private theorem rowPass_shadow_inv {m n : ℕ} (bw : List (Fin m × Fin n))
                 · exact le_of_lt hmin_lt
                 · exact Finset.min'_le _ l hl'
               refine ⟨hne', ?_, ?_⟩
-              · have h1 : r0'[c]'hc1 = p.snd :=
-                  list_getElem_split_eq hr0'_eq hc1 (hplen.trans hbm_idx).symm
+              · have h1 : r0'[c]'hc1 = p.snd := by simp [hr0'_eq, (hplen.trans hbm_idx).symm]
                 simp only [h1, hmax', p]
               · simp only [hmin']
                 exact hmin0

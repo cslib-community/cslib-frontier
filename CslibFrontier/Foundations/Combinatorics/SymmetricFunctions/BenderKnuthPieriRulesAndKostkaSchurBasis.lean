@@ -227,19 +227,61 @@ private theorem bk_free_cell_info {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr :
     · left; exact ⟨c.prop, hcEq.symm ▸ hTa, hcEq.symm ▸ hnp⟩
     · right; exact ⟨c.prop, hcEq.symm ▸ hTb, hcEq.symm ▸ hnp⟩
 
+private theorem bk_paired_left_of_le {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
+    {T : YoungBox lam → Fin m} (hT : IsFinSSYT T) {c₁ c₂ : YoungBox lam}
+    (hrow : c₁.val.fst = c₂.val.fst) (hcol : c₁.val.snd ≤ c₂.val.snd)
+    (hT1 : T c₁ = ⟨r, Nat.lt_of_succ_lt hr⟩) (hT2 : T c₂ = ⟨r, Nat.lt_of_succ_lt hr⟩)
+    (hp2 : bkIsPaired r hr T c₂ = true) :
+    bkIsPaired r hr T c₁ = true := by
+  obtain ⟨hdown2, hdownB⟩ := (bkIsPaired_a_iff r hr T c₂ hT2).mp hp2
+  have hdown1 : (c₁.val.fst + 1, c₁.val.snd) ∈ lam.cells :=
+    lam.up_left_mem (by omega) hcol hdown2
+  have hgt : (T c₁).val < (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val :=
+    hT.2 c₁ ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ (Nat.lt_succ_self _) rfl
+  have hle' : (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val ≤
+      (T ⟨(c₂.val.fst + 1, c₂.val.snd), hdown2⟩).val :=
+    hT.1 ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ ⟨(c₂.val.fst + 1, c₂.val.snd), hdown2⟩
+      (congrArg (· + 1) hrow) hcol
+  rw [hT1] at hgt
+  rw [hdownB] at hle'
+  dsimp only at hgt hle'
+  exact (bkIsPaired_a_iff r hr T c₁ hT1).mpr
+    ⟨hdown1, Fin.ext (show (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val = r + 1 by omega)⟩
+
+private theorem bk_paired_right_of_le {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
+    {T : YoungBox lam → Fin m} (hT : IsFinSSYT T) {c₁ c₂ : YoungBox lam}
+    (hrow : c₁.val.fst = c₂.val.fst) (hcol : c₁.val.snd ≤ c₂.val.snd)
+    (hT1 : T c₁ = ⟨r + 1, hr⟩) (hT2 : T c₂ = ⟨r + 1, hr⟩)
+    (hp1 : bkIsPaired r hr T c₁ = true) :
+    bkIsPaired r hr T c₂ = true := by
+  obtain ⟨hpos1, hup1, hupA⟩ := (bkIsPaired_b_iff r hr T c₁ hT1).mp hp1
+  have hup2 : (c₂.val.fst - 1, c₂.val.snd) ∈ lam.cells :=
+    lam.up_left_mem (Nat.sub_le _ _) le_rfl c₂.prop
+  have hle' : (T ⟨(c₁.val.fst - 1, c₁.val.snd), hup1⟩).val ≤
+      (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val :=
+    hT.1 ⟨(c₁.val.fst - 1, c₁.val.snd), hup1⟩ ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩
+      (congrArg (· - 1) hrow) hcol
+  have hlt' : (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val < (T c₂).val :=
+    hT.2 ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ c₂
+      (Nat.sub_lt (hrow ▸ hpos1) Nat.zero_lt_one) rfl
+  rw [hupA] at hle'
+  rw [hT2] at hlt'
+  dsimp only at hle' hlt'
+  exact (bkIsPaired_b_iff r hr T c₂ hT2).mpr
+    ⟨hrow ▸ hpos1, hup2,
+      Fin.ext (show (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val = r by omega)⟩
+
 private theorem bk_freeCols_interval {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
     {T : YoungBox lam → Fin m} (hT : IsFinSSYT T) (i j₁ j₂ j : ℕ)
     (h1 : j₁ ∈ bkRowFreeCols r hr T i) (h2 : j₂ ∈ bkRowFreeCols r hr T i)
     (hj1 : j₁ ≤ j) (hj2 : j ≤ j₂) :
     j ∈ bkRowFreeCols r hr T i := by
-  have hc1_mem : (i, j₁) ∈ lam.cells := by
-    rcases Finset.mem_union.mp h1 with h | h
-    · exact ((bk_mem_freeACols_iff r hr T i j₁).mp h).1
-    · exact ((bk_mem_freeBCols_iff r hr T i j₁).mp h).1
-  have hc2_mem : (i, j₂) ∈ lam.cells := by
-    rcases Finset.mem_union.mp h2 with h | h
-    · exact ((bk_mem_freeACols_iff r hr T i j₂).mp h).1
-    · exact ((bk_mem_freeBCols_iff r hr T i j₂).mp h).1
+  have hc1_mem : (i, j₁) ∈ lam.cells := (Finset.mem_union.mp h1).elim
+    (fun h => ((bk_mem_freeACols_iff r hr T i j₁).mp h).1)
+    (fun h => ((bk_mem_freeBCols_iff r hr T i j₁).mp h).1)
+  have hc2_mem : (i, j₂) ∈ lam.cells := (Finset.mem_union.mp h2).elim
+    (fun h => ((bk_mem_freeACols_iff r hr T i j₂).mp h).1)
+    (fun h => ((bk_mem_freeBCols_iff r hr T i j₂).mp h).1)
   have hcj : (i, j) ∈ lam.cells := lam.up_left_mem le_rfl hj2 hc2_mem
   have hinfo1 := (bk_free_cell_info r hr T ⟨(i, j₁), hc1_mem⟩).mp h1
   have hinfo2 := (bk_free_cell_info r hr T ⟨(i, j₂), hc2_mem⟩).mp h2
@@ -255,52 +297,27 @@ private theorem bk_freeCols_interval {lam : YoungDiagram} {m : ℕ} (r : ℕ) (h
   rcases Nat.eq_or_lt_of_le hge with hEqA | hgtA
   · have hTa : T ⟨(i, j), hcj⟩ = ⟨r, Nat.lt_of_succ_lt hr⟩ := Fin.ext hEqA.symm
     refine ⟨Or.inl hTa, Bool.eq_false_iff.mpr fun hp => ?_⟩
-    obtain ⟨hdown, hdownB⟩ := (bkIsPaired_a_iff r hr T ⟨(i, j), hcj⟩ hTa).mp hp
     have hTa1 : T ⟨(i, j₁), hc1_mem⟩ = ⟨r, Nat.lt_of_succ_lt hr⟩ := by
       rcases hinfo1.1 with h | h
       · exact h
       · rw [h, hTa] at hle1
-        dsimp only at hle1
-        omega
-    have hdown1 : (i + 1, j₁) ∈ lam.cells := lam.up_left_mem le_rfl hj1 hdown
-    have hgt : (T ⟨(i, j₁), hc1_mem⟩).val < (T ⟨(i + 1, j₁), hdown1⟩).val :=
-      hT.2 ⟨(i, j₁), hc1_mem⟩ ⟨(i + 1, j₁), hdown1⟩ (Nat.lt_succ_self i) rfl
-    have hle' : (T ⟨(i + 1, j₁), hdown1⟩).val ≤ (T ⟨(i + 1, j), hdown⟩).val :=
-      hT.1 ⟨(i + 1, j₁), hdown1⟩ ⟨(i + 1, j), hdown⟩ rfl hj1
-    rw [hTa1] at hgt
-    rw [hdownB] at hle'
-    dsimp only at hgt hle'
-    have hEq1 : T ⟨(i + 1, j₁), hdown1⟩ = ⟨r + 1, hr⟩ :=
-      Fin.ext (show (T ⟨(i + 1, j₁), hdown1⟩).val = r + 1 by omega)
-    have hp1 : bkIsPaired r hr T ⟨(i, j₁), hc1_mem⟩ = true :=
-      (bkIsPaired_a_iff r hr T ⟨(i, j₁), hc1_mem⟩ hTa1).mpr ⟨hdown1, hEq1⟩
-    rw [hinfo1.2] at hp1
-    exact Bool.noConfusion hp1
+        exact absurd hle1 (by dsimp only; omega)
+    exact Bool.noConfusion
+      (hinfo1.2.symm.trans
+        (bk_paired_left_of_le r hr hT (c₁ := ⟨(i, j₁), hc1_mem⟩) (c₂ := ⟨(i, j), hcj⟩)
+          rfl hj1 hTa1 hTa hp))
   · have hTb : T ⟨(i, j), hcj⟩ = ⟨r + 1, hr⟩ :=
       Fin.ext (show (T ⟨(i, j), hcj⟩).val = r + 1 by omega)
     refine ⟨Or.inr hTb, Bool.eq_false_iff.mpr fun hp => ?_⟩
-    obtain ⟨hpos, hup, hupA⟩ := (bkIsPaired_b_iff r hr T ⟨(i, j), hcj⟩ hTb).mp hp
-    dsimp only at hpos
     have hTb2 : T ⟨(i, j₂), hc2_mem⟩ = ⟨r + 1, hr⟩ := by
       rcases hinfo2.1 with h | h
       · rw [h, hTb] at hle2
-        dsimp only at hle2
-        omega
+        exact absurd hle2 (by dsimp only; omega)
       · exact h
-    have hup2 : (i - 1, j₂) ∈ lam.cells := lam.up_left_mem (Nat.sub_le i 1) le_rfl hc2_mem
-    have hle' : (T ⟨(i - 1, j), hup⟩).val ≤ (T ⟨(i - 1, j₂), hup2⟩).val :=
-      hT.1 ⟨(i - 1, j), hup⟩ ⟨(i - 1, j₂), hup2⟩ rfl hj2
-    have hlt' : (T ⟨(i - 1, j₂), hup2⟩).val < (T ⟨(i, j₂), hc2_mem⟩).val :=
-      hT.2 ⟨(i - 1, j₂), hup2⟩ ⟨(i, j₂), hc2_mem⟩ (Nat.sub_lt hpos Nat.zero_lt_one) rfl
-    rw [hupA] at hle'
-    rw [hTb2] at hlt'
-    dsimp only at hle' hlt'
-    have hEq2 : T ⟨(i - 1, j₂), hup2⟩ = ⟨r, Nat.lt_of_succ_lt hr⟩ :=
-      Fin.ext (show (T ⟨(i - 1, j₂), hup2⟩).val = r by omega)
-    have hp2 : bkIsPaired r hr T ⟨(i, j₂), hc2_mem⟩ = true :=
-      (bkIsPaired_b_iff r hr T ⟨(i, j₂), hc2_mem⟩ hTb2).mpr ⟨hpos, hup2, hEq2⟩
-    rw [hinfo2.2] at hp2
-    exact Bool.noConfusion hp2
+    exact Bool.noConfusion
+      (hinfo2.2.symm.trans
+        (bk_paired_right_of_le r hr hT (c₁ := ⟨(i, j), hcj⟩) (c₂ := ⟨(i, j₂), hc2_mem⟩)
+          rfl hj2 hTb hTb2 hp))
 
 private theorem bk_freeCols_eq_Ico {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
     {T : YoungBox lam → Fin m} (hT : IsFinSSYT T) (i : ℕ)
@@ -431,11 +448,8 @@ private theorem bkSwapFn_isFinSSYT {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr 
     · rw [bkSwapFn_val_of_not_free r hr T c₂ h2]
       have hinfo1 := (bk_free_cell_info r hr T c₁).mp h1
       have hle12 : (T c₁).val ≤ (T c₂).val := hT.1 c₁ c₂ hrow hcol
-      have hT1_ge : r ≤ (T c₁).val := by
-        rcases hinfo1.1 with h | h
-        · rw [h]
-        · rw [h]
-          exact Nat.le_succ r
+      have hT1_ge : r ≤ (T c₁).val :=
+        hinfo1.1.elim (fun h => by rw [h]) (fun h => by rw [h]; exact Nat.le_succ r)
       have hT2_ge : r + 1 ≤ (T c₂).val := by
         by_contra hlt2
         have hT2_eqA : T c₂ = ⟨r, Nat.lt_of_succ_lt hr⟩ := Fin.ext (show (T c₂).val = r by omega)
@@ -443,34 +457,16 @@ private theorem bkSwapFn_isFinSSYT {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr 
         have hp2 : bkIsPaired r hr T c₂ = true := by
           by_contra hnp2
           exact h2 ((bk_free_cell_info r hr T c₂).mpr ⟨Or.inl hT2_eqA, Bool.eq_false_iff.mpr hnp2⟩)
-        obtain ⟨hdown2, hdownB⟩ := (bkIsPaired_a_iff r hr T c₂ hT2_eqA).mp hp2
-        have hdown1 : (c₁.val.fst + 1, c₁.val.snd) ∈ lam.cells :=
-          lam.up_left_mem (by omega) hcol hdown2
-        have hgt : (T c₁).val < (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val :=
-          hT.2 c₁ ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ (Nat.lt_succ_self _) rfl
-        have hle' : (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val ≤
-            (T ⟨(c₂.val.fst + 1, c₂.val.snd), hdown2⟩).val :=
-          hT.1 ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩
-            ⟨(c₂.val.fst + 1, c₂.val.snd), hdown2⟩ (congrArg (· + 1) hrow) hcol
-        rw [hT1_eqA] at hgt
-        rw [hdownB] at hle'
-        dsimp only at hgt hle'
-        have hp1 : bkIsPaired r hr T c₁ = true :=
-          (bkIsPaired_a_iff r hr T c₁ hT1_eqA).mpr
-            ⟨hdown1, Fin.ext (show (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val = r + 1 by omega)⟩
-        rw [hinfo1.2] at hp1
-        exact Bool.noConfusion hp1
+        exact Bool.noConfusion
+          (hinfo1.2.symm.trans (bk_paired_left_of_le r hr hT hrow hcol hT1_eqA hT2_eqA hp2))
       have hbd := (bkSwapFn_mem_ab_bounds r hr T c₁ h1).2
       change (bkSwapFn r hr T c₁).val ≤ (T c₂).val
       omega
     · rw [bkSwapFn_val_of_not_free r hr T c₁ h1]
       have hinfo2 := (bk_free_cell_info r hr T c₂).mp h2
       have hle12 : (T c₁).val ≤ (T c₂).val := hT.1 c₁ c₂ hrow hcol
-      have hT2_le : (T c₂).val ≤ r + 1 := by
-        rcases hinfo2.1 with h | h
-        · rw [h]
-          exact Nat.le_succ r
-        · rw [h]
+      have hT2_le : (T c₂).val ≤ r + 1 :=
+        hinfo2.1.elim (fun h => by rw [h]; exact Nat.le_succ r) (fun h => by rw [h])
       have hT1_le : (T c₁).val ≤ r := by
         by_contra hgt1
         have hT1_eqB : T c₁ = ⟨r + 1, hr⟩ := Fin.ext (show (T c₁).val = r + 1 by omega)
@@ -478,25 +474,8 @@ private theorem bkSwapFn_isFinSSYT {lam : YoungDiagram} {m : ℕ} (r : ℕ) (hr 
         have hp1 : bkIsPaired r hr T c₁ = true := by
           by_contra hnp1
           exact h1 ((bk_free_cell_info r hr T c₁).mpr ⟨Or.inr hT1_eqB, Bool.eq_false_iff.mpr hnp1⟩)
-        obtain ⟨hpos1, hup1, hupA⟩ := (bkIsPaired_b_iff r hr T c₁ hT1_eqB).mp hp1
-        have hup2 : (c₂.val.fst - 1, c₂.val.snd) ∈ lam.cells :=
-          lam.up_left_mem (Nat.sub_le _ _) le_rfl c₂.prop
-        have hle' : (T ⟨(c₁.val.fst - 1, c₁.val.snd), hup1⟩).val ≤
-            (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val :=
-          hT.1 ⟨(c₁.val.fst - 1, c₁.val.snd), hup1⟩
-            ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ (congrArg (· - 1) hrow) hcol
-        have hlt' : (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val < (T c₂).val :=
-          hT.2 ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ c₂
-            (Nat.sub_lt (hrow ▸ hpos1) Nat.zero_lt_one) rfl
-        rw [hupA] at hle'
-        rw [hT2_eqB] at hlt'
-        dsimp only at hle' hlt'
-        have hp2 : bkIsPaired r hr T c₂ = true :=
-          (bkIsPaired_b_iff r hr T c₂ hT2_eqB).mpr
-            ⟨by omega, hup2,
-              Fin.ext (show (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val = r by omega)⟩
-        rw [hinfo2.2] at hp2
-        exact Bool.noConfusion hp2
+        exact Bool.noConfusion
+          (hinfo2.2.symm.trans (bk_paired_right_of_le r hr hT hrow hcol hT1_eqB hT2_eqB hp1))
       have hbd := (bkSwapFn_mem_ab_bounds r hr T c₂ h2).1
       change (T c₁).val ≤ (bkSwapFn r hr T c₂).val
       omega
@@ -983,80 +962,6 @@ private theorem rename_swap_adj_schurPoly (R : Type u) [CommRing R] (m : ℕ)
     · rw [Equiv.swap_apply_of_ne_of_ne hxa hxb]
       exact (hwOther x (fun h => hxa (Fin.ext h)) (fun h => hxb (Fin.ext h))).symm
 
-private theorem rename_swap_schurPoly (R : Type u) [CommRing R] (m : ℕ) (lam : YoungDiagram) :
-    ∀ (i j : Fin m),
-      MvPolynomial.rename (Equiv.swap i j) (schurPoly R m lam) = schurPoly R m lam := by
-  suffices hlt : ∀ d (i j : Fin m), j.val - i.val = d → i.val < j.val →
-      MvPolynomial.rename (Equiv.swap i j) (schurPoly R m lam) = schurPoly R m lam by
-    intro i j
-    rcases lt_trichotomy i.val j.val with h | h | h
-    · exact hlt (j.val - i.val) i j rfl h
-    · have hEq : i = j := Fin.ext h
-      subst hEq
-      simp only [Equiv.swap_self, Equiv.coe_refl, MvPolynomial.rename_id]
-      rfl
-    · rw [Equiv.swap_comm]
-      exact hlt (i.val - j.val) j i rfl h
-  intro d
-  induction d with
-  | zero =>
-    intro i j hd hlt
-    omega
-  | succ k ih =>
-    intro i j hd hlt
-    cases k with
-    | zero =>
-      have hlt_m : i.val + 1 < m := lt_of_le_of_lt (by omega) j.isLt
-      have hjEq : j = ⟨i.val + 1, hlt_m⟩ := Fin.ext (show j.val = i.val + 1 by omega)
-      rw [hjEq]
-      exact rename_swap_adj_schurPoly R m lam i.val hlt_m
-    | succ k' =>
-      have him : i.val < m := i.isLt
-      have hjm : j.val < m := j.isLt
-      let prev : Fin m := ⟨j.val - 1, by omega⟩
-      have h1 : MvPolynomial.rename (Equiv.swap i prev) (schurPoly R m lam) =
-          schurPoly R m lam :=
-        ih i prev (show j.val - 1 - i.val = k' + 1 by omega) (show i.val < j.val - 1 by omega)
-      have h2 : MvPolynomial.rename (Equiv.swap prev j) (schurPoly R m lam) =
-          schurPoly R m lam := by
-        have hpm : prev.val + 1 < m := show j.val - 1 + 1 < m by omega
-        have hjEq : j = ⟨prev.val + 1, hpm⟩ := Fin.ext (show j.val = j.val - 1 + 1 by omega)
-        rw [hjEq]
-        exact rename_swap_adj_schurPoly R m lam prev.val hpm
-      have hcomp : (Equiv.swap i j : Fin m → Fin m) =
-          (Equiv.swap prev j : Fin m → Fin m) ∘ (Equiv.swap i prev : Fin m → Fin m) ∘
-            (Equiv.swap prev j : Fin m → Fin m) := by
-        funext x
-        dsimp only [Function.comp_apply]
-        have hip : i ≠ prev := fun h => by
-          have := congrArg Fin.val h
-          change i.val = j.val - 1 at this
-          omega
-        have hij : i ≠ j := fun h => by
-          have := congrArg Fin.val h
-          omega
-        have hpj : prev ≠ j := fun h => by
-          have := congrArg Fin.val h
-          change j.val - 1 = j.val at this
-          omega
-        by_cases hxi : x = i
-        · subst hxi
-          rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hip hij,
-            Equiv.swap_apply_left, Equiv.swap_apply_left]
-        · by_cases hxj : x = j
-          · subst hxj
-            rw [Equiv.swap_apply_right, Equiv.swap_apply_right,
-              Equiv.swap_apply_right, Equiv.swap_apply_of_ne_of_ne hip hij]
-          · by_cases hxp : x = prev
-            · subst hxp
-              rw [Equiv.swap_apply_of_ne_of_ne (Ne.symm hip) hpj, Equiv.swap_apply_left,
-                Equiv.swap_apply_of_ne_of_ne (Ne.symm hij) (Ne.symm hpj), Equiv.swap_apply_right]
-            · rw [Equiv.swap_apply_of_ne_of_ne hxi hxj,
-                Equiv.swap_apply_of_ne_of_ne hxp hxj,
-                Equiv.swap_apply_of_ne_of_ne hxi hxp,
-                Equiv.swap_apply_of_ne_of_ne hxp hxj]
-      rw [hcomp, ← MvPolynomial.rename_rename, ← MvPolynomial.rename_rename, h2, h1, h2]
-
 end BenderKnuthPrivate
 
 public section
@@ -1268,13 +1173,25 @@ theorem benderKnuthSwap_row_free_count {lam : YoungDiagram} (r : ℕ)
 theorem isSymmetric_schurPoly (R : Type u) [CommRing R] (m : ℕ) (lam : YoungDiagram) :
     (schurPoly R m lam).IsSymmetric := by
   intro σ
-  induction σ using Equiv.Perm.swap_induction_on with
-  | one =>
-    change MvPolynomial.rename id (schurPoly R m lam) = schurPoly R m lam
-    rw [MvPolynomial.rename_id]; rfl
-  | swap_mul τ x y _ ih =>
-    have hcomp : (⇑(Equiv.swap x y * τ) : Fin m → Fin m) = ⇑(Equiv.swap x y) ∘ ⇑τ := rfl
-    rw [hcomp, ← MvPolynomial.rename_rename, ih, rename_swap_schurPoly]
+  cases m with
+  | zero =>
+    have hσ : σ = 1 := Subsingleton.elim σ 1
+    rw [hσ]
+    change MvPolynomial.rename id (schurPoly R 0 lam) = schurPoly R 0 lam
+    exact MvPolynomial.rename_id_apply _
+  | succ n =>
+    have hmem :
+        σ ∈ Submonoid.closure (Set.range fun i : Fin n => Equiv.swap i.castSucc i.succ) := by
+      rw [Equiv.Perm.mclosure_swap_castSucc_succ]
+      trivial
+    refine Submonoid.closure_induction ?_ ?_ ?_ hmem
+    · rintro _ ⟨i, rfl⟩
+      exact rename_swap_adj_schurPoly R (n + 1) lam i.val (Nat.succ_lt_succ i.isLt)
+    · change MvPolynomial.rename id (schurPoly R (n + 1) lam) = schurPoly R (n + 1) lam
+      exact MvPolynomial.rename_id_apply _
+    · intro τ₁ τ₂ _ _ ih₁ ih₂
+      change MvPolynomial.rename (⇑τ₁ ∘ ⇑τ₂) (schurPoly R (n + 1) lam) = schurPoly R (n + 1) lam
+      rw [← MvPolynomial.rename_rename, ih₂, ih₁]
 
 /-! ### 2. Pieri's (1893) horizontal and vertical rules -/
 
@@ -2077,39 +1994,6 @@ private theorem hsymm_eq_sum_monotone (R : Type u) [CommRing R] (m d : ℕ) :
       simp only [List.getElem_map, List.getElem_ofFn]
     rw [Multiset.map_coe, Multiset.prod_coe, hmap, List.prod_ofFn]
 
-private theorem finset_sort_ge_spec {m d : ℕ} (s : Finset (Fin m)) (hs : s.card = d) :
-    let l := s.sort (· ≥ ·)
-    l.length = d ∧ l.Pairwise (· > ·) ∧ ∀ a : Fin m, l.count a = if a ∈ s then 1 else 0 := by
-  let l := s.sort (· ≥ ·)
-  have hlen : l.length = d := by rw [Finset.length_sort, hs]
-  have hnodup : l.Nodup := Finset.sort_nodup s (· ≥ ·)
-  have hpw_ge : l.Pairwise (· ≥ ·) := Finset.pairwise_sort s (· ≥ ·)
-  have hpw_gt : l.Pairwise (· > ·) := by
-    rw [List.pairwise_iff_getElem]
-    intro i j hi hj hij
-    have hge := List.pairwise_iff_getElem.mp hpw_ge i j hi hj hij
-    have hne : l[i]'hi ≠ l[j]'hj :=
-      (List.nodup_iff_injective_getElem.mp hnodup).ne
-        (show (⟨i, hi⟩ : Fin l.length) ≠ ⟨j, hj⟩ from Fin.ne_of_lt hij)
-    exact lt_of_le_of_ne hge (Ne.symm hne)
-  refine ⟨hlen, hpw_gt, fun a => ?_⟩
-  by_cases ha : a ∈ s
-  · dsimp only [l] at hnodup ⊢
-    rw [List.Nodup.count hnodup]
-    simp only [ha, (Finset.mem_sort (· ≥ ·)).mpr ha, ↓reduceIte]
-  · simp only [ha, ↓reduceIte]
-    exact List.count_eq_zero.mpr fun h => ha ((Finset.mem_sort (· ≥ ·)).mp h)
-
-private theorem list_sort_ge_toFinset {m : ℕ} (l : List (Fin m)) (hpw : l.Pairwise (· > ·)) :
-    l.toFinset.sort (· ≥ ·) = l ∧ l.toFinset.card = l.length := by
-  have hnodup : l.Nodup := hpw.imp fun h => ne_of_gt h
-  have hcard : l.toFinset.card = l.length := List.toFinset_card_of_nodup hnodup
-  have hperm : (l.toFinset.sort (· ≥ ·)).Perm l := by
-    rw [List.perm_ext_iff_of_nodup (Finset.sort_nodup _ _) hnodup]
-    intro a; rw [Finset.mem_sort, List.mem_toFinset]
-  exact ⟨hperm.eq_of_pairwise (fun _ _ _ _ h1 h2 => le_antisymm h2 h1)
-    (Finset.pairwise_sort _ _) (hpw.imp le_of_lt), hcard⟩
-
 end PieriPrivate
 
 public section
@@ -2139,13 +2023,7 @@ theorem pieri_horizontal_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungD
   rw [MvPolynomial.prod_X_eq_monomial_count Finset.univ f]
   apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
   ext a
-  change (Finset.univ.filter fun i : Fin d => f i = a).card = (List.ofFn f).count a
-  rw [List.ofFn_eq_map, List.count_eq_countP, List.countP_map, List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup ((List.nodup_finRange d).filter _)]
-  congr 1
-  ext k
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset, List.mem_filter,
-    List.mem_finRange, Function.comp_apply, beq_iff_eq]
+  exact (List.count_ofFn f a).symm
 
 /-- M. Pieri's (1893) vertical rule against Mathlib's `MvPolynomial.esymm` over every
 commutative ring `R`. -/
@@ -2160,17 +2038,20 @@ theorem pieri_vertical_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungDia
     (fun s hs => ?_)
     (fun s₁ _ s₂ _ h => Finset.ext fun a => by
       rw [← Finset.mem_sort (· ≥ ·), ← Finset.mem_sort (· ≥ ·), h])
-    (fun l hl_len hl_pw => by
-      obtain ⟨hsort_eq, hcard_eq⟩ := list_sort_ge_toFinset l hl_pw
-      exact ⟨l.toFinset,
-        Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hcard_eq.trans hl_len⟩, hsort_eq⟩)
-  obtain ⟨hlen, hpw, hcnt⟩ := finset_sort_ge_spec s (Finset.mem_powersetCard.mp hs).2
-  refine ⟨hlen, hpw, ?_⟩
+    (fun l hl_len hl_pw =>
+      ⟨l.toFinset,
+        Finset.mem_powersetCard.mpr
+          ⟨Finset.subset_univ _,
+            (List.toFinset_card_of_nodup hl_pw.sortedGT.nodup).trans hl_len⟩,
+        hl_pw.sortedGT.sort_toFinset⟩)
+  refine ⟨(Finset.length_sort (· ≥ ·)).trans (Finset.mem_powersetCard.mp hs).2,
+    (Finset.sortedGT_sort s).pairwise, ?_⟩
   rw [MvPolynomial.prod_X_eq_monomial_indicator s]
   apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
   ext a
   change (if a ∈ s then 1 else 0) = (s.sort (· ≥ ·)).count a
-  exact (hcnt a).symm
+  rw [(Finset.sort_nodup s (· ≥ ·)).count]
+  simp only [Finset.mem_sort]
 
 /-! ### 3. Kostka (1882) dominance unitriangularity and the free `R`-module Schur basis -/
 
@@ -2433,14 +2314,6 @@ private theorem isSymmetric_monomSymmPoly (R : Type u) [CommRing R] (m : ℕ)
     fun d _ => by
       rw [MvPolynomial.rename_monomial, ← Finsupp.equivMapDomain_eq_mapDomain]; rfl
 
-private theorem rename_coeff_eq {R : Type u} [CommRing R] {m : ℕ}
-    (σ : Equiv.Perm (Fin m)) (f : MvPolynomial (Fin m) R) (d : Fin m →₀ ℕ) :
-    (MvPolynomial.rename σ f).coeff (d.equivMapDomain σ) = f.coeff d := by
-  have hmap : d.equivMapDomain σ = Finsupp.mapDomain σ d := by
-    ext j; rw [Finsupp.mapDomain_equiv_apply, Finsupp.equivMapDomain_apply]
-  rw [hmap]
-  exact MvPolynomial.coeff_rename_mapDomain σ σ.injective f d
-
 private theorem symm_eq_sum_monomSymmPoly {R : Type u} [CommRing R] {m : ℕ}
     {f : MvPolynomial (Fin m) R} (hf : f.IsSymmetric) :
     f = ∑ lam ∈ f.support.image finsuppToBoundedDiagram,
@@ -2450,8 +2323,8 @@ private theorem symm_eq_sum_monomSymmPoly {R : Type u} [CommRing R] {m : ℕ}
   let lam₀ := finsuppToBoundedDiagram d
   have hcoeff_eq : f.coeff (boundedDiagramToFinsupp lam₀) = f.coeff d := by
     obtain ⟨σ, hσ⟩ := exists_perm_equivMapDomain_of_diagram_eq d
-    have h1 := rename_coeff_eq σ f (boundedDiagramToFinsupp lam₀)
-    rw [hσ, hf σ] at h1
+    have h1 := MvPolynomial.coeff_rename_mapDomain σ σ.injective f (boundedDiagramToFinsupp lam₀)
+    rw [← Finsupp.equivMapDomain_eq_mapDomain, hσ, hf σ] at h1
     exact h1.symm
   by_cases hmem : lam₀ ∈ f.support.image finsuppToBoundedDiagram
   · rw [Finset.sum_eq_single lam₀]
@@ -2566,53 +2439,33 @@ private theorem rowLens_lt_of_dominatedBy_ne {mu lam : YoungDiagram}
   have hsum_le := hdom.2 (k + 1)
   rw [Finset.sum_range_succ, Finset.sum_range_succ, hsum_eq] at hsum_le
   have hk_lt : mu.rowLen k < lam.rowLen k := by omega
-  have haux : ∀ (l₁ l₂ : List ℕ) (n : ℕ),
-      (∀ i < n, l₁.getD i 0 = l₂.getD i 0) →
-      l₁.getD n 0 < l₂.getD n 0 →
-      (∀ x ∈ l₁, 1 ≤ x) → (∀ x ∈ l₂, 1 ≤ x) →
-      List.Lex (· < ·) l₁ l₂ := by
-    intro l₁
-    induction l₁ with
-    | nil =>
-      intro l₂ n _ hlt _ _
-      cases l₂ with
-      | nil =>
-        simp only [List.getD_nil] at hlt
-        omega
-      | cons _ _ => exact List.Lex.nil
-    | cons a t₁ ih =>
-      intro l₂ n heq hlt hpos1 hpos2
-      cases l₂ with
-      | nil =>
-        cases n with
-        | zero =>
-          simp only [List.getD_cons_zero, List.getD_nil] at hlt
-          omega
-        | succ n' =>
-          have h0 := heq 0 (Nat.succ_pos n')
-          simp only [List.getD_cons_zero, List.getD_nil] at h0
-          have ha := hpos1 a List.mem_cons_self
-          omega
-      | cons b t₂ =>
-        cases n with
-        | zero =>
-          simp only [List.getD_cons_zero] at hlt
-          exact List.Lex.rel hlt
-        | succ n' =>
-          have h0 := heq 0 (Nat.succ_pos n')
-          simp only [List.getD_cons_zero] at h0
-          subst h0
-          refine List.Lex.cons (ih t₂ n' (fun i hi => ?_) ?_
-            (fun x hx => hpos1 x (List.mem_cons_of_mem a hx))
-            (fun x hx => hpos2 x (List.mem_cons_of_mem a hx)))
-          · simpa only [List.getD_cons_succ] using heq (i + 1) (Nat.succ_lt_succ hi)
-          · simpa only [List.getD_cons_succ] using hlt
-  refine haux mu.rowLens lam.rowLens k (fun i hi => ?_) ?_
-    (rowLens_isPartitionList mu).2 (rowLens_isPartitionList lam).2
-  · rw [← rowLen_eq_getD_rowLens, ← rowLen_eq_getD_rowLens]
-    exact hk_eq i hi
-  · rw [← rowLen_eq_getD_rowLens, ← rowLen_eq_getD_rowLens]
-    exact hk_lt
+  have hk_lam : k < lam.rowLens.length := by
+    rw [YoungDiagram.length_rowLens]
+    exact YoungDiagram.mem_iff_lt_colLen.mp (YoungDiagram.mem_iff_lt_rowLen.mpr (by omega))
+  have hk_mu_le : k ≤ mu.rowLens.length := by
+    by_contra hgt
+    have hi : mu.rowLens.length < k := not_le.mp hgt
+    have h0 : mu.rowLen mu.rowLens.length = 0 :=
+      rowLen_eq_zero_of_colLen_le mu (by rw [YoungDiagram.length_rowLens])
+    have hpos : 0 < lam.rowLen mu.rowLens.length :=
+      YoungDiagram.mem_iff_lt_rowLen.mp (YoungDiagram.mem_iff_lt_colLen.mpr
+        (by rw [← YoungDiagram.length_rowLens]; exact lt_trans hi hk_lam))
+    have := hk_eq mu.rowLens.length hi
+    omega
+  have htake : mu.rowLens.take k = lam.rowLens.take k := by
+    refine List.ext_getElem
+      (by rw [List.length_take, List.length_take, Nat.min_eq_left hk_mu_le,
+        Nat.min_eq_left hk_lam.le]) fun i h1 h2 => ?_
+    simp only [List.getElem_take, YoungDiagram.get_rowLens]
+    exact hk_eq i (by simp only [List.length_take, Nat.min_eq_left hk_mu_le] at h1; exact h1)
+  rw [← List.take_append_drop k mu.rowLens, ← List.take_append_drop k lam.rowLens, htake]
+  refine List.Lex.append_left (· < ·) ?_ _
+  rw [List.drop_eq_getElem_cons hk_lam]
+  by_cases hk_mu : k < mu.rowLens.length
+  · rw [List.drop_eq_getElem_cons hk_mu]
+    exact List.Lex.rel (by simpa only [YoungDiagram.get_rowLens] using hk_lt)
+  · rw [List.drop_eq_nil_of_le (not_lt.mp hk_mu)]
+    exact List.Lex.nil
 
 private def boundedDiagramsOfCard (m d : ℕ) : Finset (BoundedYoungDiagram m) :=
   let F := (youngDiagramsOfCard d).filter fun x : YoungDiagram => x.colLen 0 ≤ m
