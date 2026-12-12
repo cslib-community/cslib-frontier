@@ -20,14 +20,20 @@ Pure-Mathlib, strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`,
 `assert_not_exists Complex`) `strict : Bool`-parameterized Schensted row-bumping and reverse-bumping
 engine shared by `YoungTableaux.RSK` (standard and dual RSK) and
 `SymmetricFunctions.BenderKnuthPieriRulesAndKostkaSchurBasis` (horizontal and vertical Pieri
-bijections):
+bijections).
 
-* **Single-row bumping and unbumping:** `bumpRow`, `unbumpRow`, `bumpIdx`, `bumpRow_spec`.
-* **Multi-row tableau insertion and reverse-bumping:** `insertP`, `insertPos`, `rskInsertStep`,
-  `schenstedP`, `unbumpFromRow`, `insertP_spec`, `insertP_sum_length`, `unbumpFromRow_insertP`,
-  and `unbumpFromRow_spec`.
-* **Path-comparison lemmas (for Pieri and Q-tableau invariants):** `insertPos_path_comparison`
-  (horizontal) and `insertPos_colRel_comparison` (vertical).
+## Main definitions
+
+* `bumpRow`, `unbumpRow`, `bumpIdx`: single-row Schensted bumping, reverse bumping, and bump index.
+* `insertP`, `insertPos`, `rskInsertStep`, `appendAtRow`, `unbumpFromRow`: multi-row tableau
+  insertion, terminal box location, `(P, Q)` insertion step, and reverse bumping.
+
+## Main results
+
+* `bumpRow_spec`, `insertP_spec`, `insertP_sum_length`, `unbumpFromRow_insertP`,
+  `unbumpFromRow_spec`: shape, validity, length, and inverse specifications.
+* `insertPos_path_comparison`, `insertPos_colRel_comparison`: horizontal and vertical bumping-path
+  comparison lemmas used for Pieri rules and Q-tableau invariants.
 
 ## References
 
@@ -89,11 +95,6 @@ leftmost `y ≥ x`). -/
     | some p' =>
       let recRes := rskInsertStep strict restP restQ q p'
       (b.fst :: recRes.fst, rQ :: recRes.snd)
-
-/-- Schensted insertion tableau `P(w)` of a word `w`. -/
-@[expose] def schenstedP {α : Type*} [LinearOrder α] (w : List α) : List (List α) :=
-  (w.foldl (fun (acc : List (List α) × List (List ℕ)) x =>
-    rskInsertStep true acc.fst acc.snd 0 x) ([], [])).fst
 
 /-- Transitivity of `rowRel strict`. -/
 theorem rowRel_trans {α : Type*} [LinearOrder α] {strict : Bool} {a b c : α}

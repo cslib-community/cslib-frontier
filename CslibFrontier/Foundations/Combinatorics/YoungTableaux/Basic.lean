@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.CommRing
-public import Mathlib.Combinatorics.Enumerative.Partition.YoungDiagram
 public import Mathlib.Combinatorics.Young.SemistandardTableau
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Basic
@@ -23,10 +22,10 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Data.List.Pairwise
-public import Mathlib.Data.List.Range
 public import Mathlib.Order.Defs.LinearOrder
 
-import CslibFrontier.Foundations.Algebra.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Coeff
@@ -35,27 +34,40 @@ import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Range
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Nodup
+import Mathlib.Data.List.Range
 
 /-!
 # Canonical Finite-Box Young Tableaux, Mathlib Bridges, and Schur Polynomials
 
 Pure-Mathlib, strictly zero-`Real` and zero-`Complex` foundation unifying Young diagrams,
 semistandard and standard Young tableaux, list-of-lists tableaux, and Schur polynomials across
-RSK, Bender–Knuth / Pieri / Kostka / Schur basis, and Jacobi–Trudi developments:
+RSK, Bender–Knuth / Pieri / Kostka / Schur basis, and Jacobi–Trudi developments.
 
-* **Shapes and bridges:** `IsPartitionList`, `partitionShapes`, `PartitionShape`, `conjShape`,
-  `ofPartitionList`, `ofPartitionShape`, `youngDiagramsOfCard`, and `ofAntitone` connecting
-  weakly decreasing lists and antitone `Fin ℓ → ℕ` tuples directly to Mathlib's `YoungDiagram`
-  and `YoungDiagram.transpose`.
-* **Single canonical finite-box SSYTs and SYTs:** `YoungBox`, `IsFinSSYT`, `finSSYTFinset`,
-  `FinSSYT`, `finSSYTCount`, `boundedSSYTFinset` (bridged to Mathlib's
-  `SemistandardYoungTableau` via `finSSYTToTableau` / `tableauToFinSSYT` / `finSSYTEquivBounded`),
-  `ssyt_row_le_entry`, `finSSYT_eq_canonical_of_weight`, and `IsSYT` / `sytFinset` / `SYT`.
+## Main definitions
+
+* **Shapes and bridges:** `IsPartitionList`, `youngDiagramsOfCard`, `instFintypeYoungDiagramOfCard`,
+  and `ofAntitone` connecting weakly decreasing lists and antitone `Fin ℓ → ℕ` tuples directly to
+  Mathlib's `YoungDiagram` and `YoungDiagram.transpose`.
+* **Finite-box SSYTs and SYTs:** `YoungBox`, `IsFinSSYT`, `finSSYTFinset`, `FinSSYT`,
+  `finSSYTCount`, `boundedSSYTFinset`, `finSSYTToTableau`, `tableauToFinSSYT`,
+  `finSSYTEquivBounded`, `IsSYT`, `sytFinset`, and `SYT`.
 * **List-of-lists tableau bridge:** `rowRel`, `colRel`, `ValidTab`, `rowsToYoungDiagram`,
-  `ssytToRows` / `rowsToSSYT`, and transpose-dual `conjSSYTToRows` / `rowsToConjSSYT`.
-* **Single canonical Schur polynomial:** `schurPoly R n lam` over any `[CommRing R]` on Mathlib's
-  `YoungDiagram`, with monomial/product characterizations (`schurPoly_eq_sum_finSSYT`,
-  `schurPoly_eq_sum_monomial`) and exact vanishing (`schurPoly_eq_zero_iff`).
+  `ssytToRows`, `rowsToSSYT`, `conjSSYTToRows`, and `rowsToConjSSYT`.
+* **Canonical Schur polynomial:** `schurPoly R n lam` over any `[CommRing R]` on Mathlib's
+  `YoungDiagram`.
+
+## Main results
+
+* `mem_youngDiagramsOfCard_iff`, `ofAntitone_rowLen`, `colLen_ofAntitone_eq`: diagram enumeration
+  and antitone-tuple characterizations.
+* `mem_boundedSSYTFinset_iff`, `card_boundedSSYTFinset_eq_card_finSSYT`, `ssyt_row_le_entry`,
+  `finSSYT_eq_canonical_of_weight`, `canonical_finSSYT_exists`: bridges to Mathlib's
+  `SemistandardYoungTableau` and highest-weight tableau uniqueness.
+* `rowsToSSYT_ssytToRows`, `ssytToRows_rowsToSSYT`, `rowsToSSYT_count`,
+  `rowsToConjSSYT_conjSSYTToRows`, `conjSSYTToRows_rowsToConjSSYT`, `rowsToConjSSYT_count`:
+  round-trip and letter-count theorems for list-of-lists tableaux.
+* `schurPoly_eq_sum_finSSYT`, `schurPoly_eq_sum_monomial`, `schurPoly_eq_zero_iff`: monomial and
+  variable-product expansions and exact vanishing criterion for `schurPoly`.
 -/
 
 assert_not_exists Real
@@ -69,7 +81,7 @@ open scoped BigOperators
 
 universe u
 
-/-! ### 1. Partition lists, conjugation, and `YoungDiagram` bridges -/
+/-! ### 1. Partition lists and `YoungDiagram` bridges -/
 
 /-- Weakly decreasing positive-part list predicate for Young shapes. -/
 @[expose] def IsPartitionList (sh : List ℕ) : Prop :=
@@ -77,7 +89,7 @@ universe u
 
 /-- Auxiliary enumerator of weakly decreasing positive integer lists summing to `budget`
 with all parts at most `bound`. -/
-@[expose] def partitionShapesAux : ℕ → ℕ → List (List ℕ)
+private def partitionShapesAux : ℕ → ℕ → List (List ℕ)
   | 0, _ => [[]]
   | k + 1, bound =>
     (List.range (min (k + 1) bound)).flatMap fun d =>
@@ -85,7 +97,7 @@ with all parts at most `bound`. -/
 termination_by budget _ => budget
 
 /-- Finite set of all integer partitions of `N` represented as weakly decreasing positive lists. -/
-@[expose] def partitionShapes (N : ℕ) : Finset (List ℕ) :=
+private def partitionShapes (N : ℕ) : Finset (List ℕ) :=
   (partitionShapesAux N N).toFinset
 
 private theorem mem_partitionShapesAux_iff (budget bound : ℕ) (lam : List ℕ) :
@@ -130,127 +142,11 @@ private theorem mem_partitionShapesAux_iff (budget bound : ℕ) (lam : List ℕ)
           have hx1 := (hbd x (List.mem_cons_of_mem a hx)).left
           omega
 
-/-- Exact membership specification for `partitionShapes N`. -/
-theorem mem_partitionShapes_iff {N : ℕ} {lam : List ℕ} :
+private theorem mem_partitionShapes_iff {N : ℕ} {lam : List ℕ} :
     lam ∈ partitionShapes N ↔ IsPartitionList lam ∧ lam.sum = N := by
   rw [partitionShapes, List.mem_toFinset, mem_partitionShapesAux_iff]
   refine ⟨fun ⟨hpw, hbd, hsum⟩ => ⟨⟨hpw, fun x hx => (hbd x hx).left⟩, hsum⟩,
     fun ⟨⟨hpw, hpos⟩, hsum⟩ => ⟨hpw, fun x hx => ⟨hpos x hx, hsum ▸ List.le_sum_of_mem hx⟩, hsum⟩⟩
-
-/-- Subtype of integer partitions of `N` as weakly decreasing positive lists. -/
-abbrev PartitionShape (N : ℕ) : Type := { lam : List ℕ // lam ∈ partitionShapes N }
-
-/-- Conjugate (transpose) partition shape `λ'` of a list of row lengths. -/
-@[expose] def conjShape (lam : List ℕ) : List ℕ :=
-  (List.range (lam.headD 0)).map fun j => lam.countP (fun r => decide (j < r))
-
-/-- Weakly decreasing lists have antitone indexing. -/
-theorem list_getElem_antitone_of_pairwise {lam : List ℕ}
-    (hpw : lam.Pairwise (fun a b => b ≤ a)) {i₁ i₂ : ℕ} (h1 : i₁ ≤ i₂) (h2 : i₂ < lam.length) :
-    lam[i₂] ≤ lam[i₁] := by
-  rcases eq_or_lt_of_le h1 with rfl | hlt
-  · exact le_rfl
-  · exact List.pairwise_iff_getElem.mp hpw i₁ i₂ (by omega) h2 hlt
-
-/-- Every entry of a weakly decreasing list is at most its head (or `0` if empty). -/
-theorem list_getElem_le_headD {lam : List ℕ}
-    (hpw : lam.Pairwise (fun a b => b ≤ a)) {i : ℕ} (hi : i < lam.length) :
-    lam[i] ≤ lam.headD 0 := by
-  cases lam with
-  | nil => simp at hi
-  | cons a rest =>
-    simpa using list_getElem_antitone_of_pairwise hpw (Nat.zero_le i) hi
-
-private theorem list_countP_eq_card_fin {α : Type*} (l : List α) (p : α → Bool) :
-    l.countP p = (Finset.univ.filter fun i : Fin l.length => p (l.get i) = true).card := by
-  rw [Finset.card_filter]
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.countP_cons, ih]
-    change _ = ∑ i : Fin (rest.length + 1), if p ((a :: rest).get i) = true then 1 else 0
-    rw [Fin.sum_univ_succ]
-    cases hpa : p a <;> simp [hpa, Nat.add_comm]
-
-/-- Cardinality of `{k : Fin m | k.val < b}` equals `b` whenever `b ≤ m`. -/
-theorem card_fin_filter_val_lt {m b : ℕ} (hb : b ≤ m) :
-    (Finset.univ.filter fun k : Fin m => k.val < b).card = b := by
-  have hbij : (Finset.univ.filter fun k : Fin m => k.val < b).card = (Finset.range b).card :=
-    Finset.card_bij (fun k _ => k.val)
-      (fun k hk => Finset.mem_range.mpr (Finset.mem_filter.mp hk).right)
-      (fun _ _ _ _ h => Fin.ext h)
-      (fun t ht => ⟨⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hb⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp ht⟩, rfl⟩)
-  rw [hbij, Finset.card_range]
-
-/-- Length of `conjShape lam`. -/
-theorem conjShape_length (lam : List ℕ) : (conjShape lam).length = lam.headD 0 := by
-  simp [conjShape]
-
-private theorem conjShape_getElem {lam : List ℕ} {j : ℕ} (hj : j < (conjShape lam).length) :
-    (conjShape lam)[j] = lam.countP (fun r => decide (j < r)) := by
-  simp [conjShape]
-
-/-- Cell-transposition characterization for `conjShape`. -/
-theorem lt_conjShape_getD_iff {lam : List ℕ} (hpw : lam.Pairwise (fun a b => b ≤ a))
-    {i j : ℕ} :
-    i < (conjShape lam).getD j 0 ↔ ∃ hi : i < lam.length, j < lam[i] := by
-  by_cases hj : j < lam.headD 0
-  · have hj' : j < (conjShape lam).length := by
-      rw [conjShape_length]
-      exact hj
-    have hget : (conjShape lam).getD j 0 =
-        (Finset.univ.filter fun k : Fin lam.length => j < lam[k.val]).card := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some,
-        conjShape_getElem hj', list_countP_eq_card_fin]
-      exact congrArg Finset.card (Finset.ext fun k => by simp)
-    rw [hget]
-    constructor
-    · intro hi
-      have hle : (Finset.univ.filter fun k : Fin lam.length => j < lam[k.val]).card ≤ lam.length :=
-        (Finset.card_le_univ _).trans_eq (Fintype.card_fin _)
-      have hi_lt : i < lam.length := by omega
-      refine ⟨hi_lt, ?_⟩
-      by_contra hnot
-      have hsub : (Finset.univ.filter fun k : Fin lam.length => j < lam[k.val]) ⊆
-          Finset.univ.filter fun k : Fin lam.length => k.val < i := by
-        intro k hk
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-        by_contra hge
-        have hle_k := list_getElem_antitone_of_pairwise hpw (not_lt.mp hge) k.isLt
-        omega
-      have hcard_le := Finset.card_le_card hsub
-      rw [card_fin_filter_val_lt (le_of_lt hi_lt)] at hcard_le
-      omega
-    · rintro ⟨hi, hji⟩
-      have hsub : (Finset.univ.filter fun k : Fin lam.length => k.val < i + 1) ⊆
-          Finset.univ.filter fun k : Fin lam.length => j < lam[k.val] := by
-        intro k hk
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-        have hle := list_getElem_antitone_of_pairwise hpw (Nat.lt_succ_iff.mp hk) hi
-        omega
-      have hcard_le := Finset.card_le_card hsub
-      rw [card_fin_filter_val_lt hi] at hcard_le
-      omega
-  · have hget : (conjShape lam).getD j 0 = 0 := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (conjShape_length lam ▸ by omega)]
-      rfl
-    rw [hget]
-    refine ⟨fun h => by omega, ?_⟩
-    rintro ⟨hi, hji⟩
-    have := list_getElem_le_headD hpw hi
-    omega
-
-/-- Sum of a `List ℕ` expressed over `Fin l.length`. -/
-theorem list_sum_eq_sum_fin (l : List ℕ) :
-    l.sum = ∑ i : Fin l.length, l[i.val] := by
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.sum_cons, ih]
-    change a + ∑ i : Fin rest.length, rest[i.val] = ∑ i : Fin (rest.length + 1), (a :: rest)[i.val]
-    rw [Fin.sum_univ_succ]
-    rfl
 
 /-- Row length vanishes at or beyond `lam.colLen 0`. -/
 theorem rowLen_eq_zero_of_colLen_le (lam : YoungDiagram) {i : ℕ} (hi : lam.colLen 0 ≤ i) :
@@ -296,7 +192,7 @@ theorem le_iff_forall_rowLen_le {lam mu : YoungDiagram} :
 theorem card_eq_sum_range_rowLen (lam : YoungDiagram) {k : ℕ} (hk : lam.colLen 0 ≤ k) :
     lam.card = ∑ i ∈ Finset.range k, lam.rowLen i := by
   have hlen : lam.card = ∑ i ∈ Finset.range (lam.colLen 0), lam.rowLen i := by
-    rw [← YoungDiagram.sum_rowLens_eq_card, list_sum_eq_sum_fin]
+    rw [← YoungDiagram.sum_rowLens_eq_card, ← Fin.sum_univ_getElem]
     have h1 : (∑ i : Fin lam.rowLens.length, lam.rowLens[i.val]) =
         ∑ i : Fin lam.rowLens.length, lam.rowLen i.val :=
       Finset.sum_congr rfl fun i _ => YoungDiagram.get_rowLens
@@ -310,144 +206,45 @@ theorem card_eq_sum_range_rowLen (lam : YoungDiagram) {k : ℕ} (hk : lam.colLen
 theorem eq_of_rowLen_le_and_card_eq {lam mu : YoungDiagram}
     (hle : ∀ i, lam.rowLen i ≤ mu.rowLen i) (hcard : mu.card = lam.card) :
     mu = lam := by
-  apply ext_rowLen
-  intro i
-  by_contra hne
-  have hgt : lam.rowLen i < mu.rowLen i := lt_of_le_of_ne (hle i) (Ne.symm hne)
-  let N := max (lam.colLen 0) (mu.colLen 0)
-  have hltN : i < N := by
-    by_contra hge
-    have h0 := rowLen_eq_zero_of_colLen_le mu (le_trans (le_max_right _ _) (not_lt.mp hge))
-    omega
-  have hsum_lt : (∑ k ∈ Finset.range N, lam.rowLen k) < ∑ k ∈ Finset.range N, mu.rowLen k :=
-    Finset.sum_lt_sum (fun k _ => hle k) ⟨i, Finset.mem_range.mpr hltN, hgt⟩
-  rw [← card_eq_sum_range_rowLen lam (le_max_left _ _),
-    ← card_eq_sum_range_rowLen mu (le_max_right _ _)] at hsum_lt
-  omega
+  have hcells := Finset.eq_of_subset_of_card_le (le_iff_forall_rowLen_le.mpr hle) hcard.le
+  ext c
+  exact (Finset.ext_iff.mp hcells c).symm
 
 /-- `lam.rowLens` always satisfies `IsPartitionList`. -/
 theorem rowLens_isPartitionList (lam : YoungDiagram) : IsPartitionList lam.rowLens :=
   ⟨lam.rowLens_sorted.pairwise, fun x hx => lam.pos_of_mem_rowLens x hx⟩
 
-/-- Build a `YoungDiagram` from a list satisfying `IsPartitionList`. -/
-@[expose] def ofPartitionList (w : List ℕ) (hw : IsPartitionList w) : YoungDiagram :=
-  YoungDiagram.ofRowLens w hw.left.sortedGE
-
-/-- Recovering `rowLens` from `ofPartitionList`. -/
-@[simp] theorem ofPartitionList_rowLens (w : List ℕ) (hw : IsPartitionList w) :
-    (ofPartitionList w hw).rowLens = w :=
-  YoungDiagram.rowLens_ofRowLens_eq_self fun x hx => hw.right x hx
-
-/-- Cardinality of `ofPartitionList`. -/
-@[simp] theorem ofPartitionList_card (w : List ℕ) (hw : IsPartitionList w) :
-    (ofPartitionList w hw).card = w.sum := by
-  rw [← YoungDiagram.sum_rowLens_eq_card, ofPartitionList_rowLens]
-
-/-- Row count of `ofPartitionList`. -/
-@[simp] theorem ofPartitionList_colLen_zero (w : List ℕ) (hw : IsPartitionList w) :
-    (ofPartitionList w hw).colLen 0 = w.length := by
-  rw [← YoungDiagram.length_rowLens, ofPartitionList_rowLens]
-
-/-- Round-trip `ofPartitionList lam.rowLens = lam`. -/
-@[simp] theorem ofPartitionList_rowLens_self (lam : YoungDiagram) :
-    ofPartitionList lam.rowLens (rowLens_isPartitionList lam) = lam :=
-  YoungDiagram.ofRowLens_to_rowLens_eq_self
-
-/-- `rowLens` of `lam.transpose` equals `conjShape lam.rowLens`. -/
-theorem rowLens_transpose_eq_conjShape (lam : YoungDiagram) :
-    lam.transpose.rowLens = conjShape lam.rowLens := by
-  have hhead : lam.rowLens.headD 0 = lam.rowLen 0 := by
-    rw [rowLen_eq_getD_rowLens]
-    cases lam.rowLens <;> rfl
-  have hlen : lam.transpose.rowLens.length = (conjShape lam.rowLens).length := by
-    rw [YoungDiagram.length_rowLens, YoungDiagram.colLen_transpose, conjShape_length, hhead]
-  refine List.ext_getElem hlen fun j hj1 hj2 => ?_
-  rw [YoungDiagram.get_rowLens, YoungDiagram.rowLen_transpose, conjShape_getElem hj2,
-    list_countP_eq_card_fin, YoungDiagram.colLen_eq_card]
-  refine Finset.card_bij (fun c _ => ⟨c.fst, by
-      rw [YoungDiagram.length_rowLens]
-      exact YoungDiagram.mem_iff_lt_colLen.mp
-        (lam.up_left_mem le_rfl (Nat.zero_le _) (YoungDiagram.mem_col_iff.mp ‹_›).left)⟩)
-    ?_ ?_ ?_
-  · intro c hc
-    rcases c with ⟨ci, cj⟩
-    obtain ⟨hmem, hcol⟩ := YoungDiagram.mem_col_iff.mp hc
-    dsimp only at hcol ⊢
-    subst hcol
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq]
-    rw [List.get_eq_getElem, YoungDiagram.get_rowLens]
-    exact YoungDiagram.mem_iff_lt_rowLen.mp hmem
-  · intro c₁ hc₁ c₂ hc₂ hEq
-    have h1 := (YoungDiagram.mem_col_iff.mp hc₁).right
-    have h2 := (YoungDiagram.mem_col_iff.mp hc₂).right
-    exact Prod.ext (congrArg Fin.val hEq) (h1.trans h2.symm)
-  · intro i hi
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] at hi
-    rw [List.get_eq_getElem, YoungDiagram.get_rowLens] at hi
-    exact ⟨(i.val, j), YoungDiagram.mem_col_iff.mpr ⟨YoungDiagram.mem_iff_lt_rowLen.mpr hi, rfl⟩,
-      Fin.ext rfl⟩
-
-/-- Conjugation maps `PartitionShape N` to `PartitionShape N` and is an involution. -/
-theorem conjShape_mem_and_involutive {N : ℕ} (lam : PartitionShape N) :
-    conjShape lam.val ∈ partitionShapes N ∧ conjShape (conjShape lam.val) = lam.val := by
-  obtain ⟨hpl, hsum⟩ := mem_partitionShapes_iff.mp lam.property
-  let yd := ofPartitionList lam.val hpl
-  have htr : yd.transpose.rowLens = conjShape lam.val := by
-    rw [rowLens_transpose_eq_conjShape, ofPartitionList_rowLens]
-  refine ⟨mem_partitionShapes_iff.mpr ?_, ?_⟩
-  · rw [← htr]
-    exact ⟨rowLens_isPartitionList yd.transpose, by
-      rw [YoungDiagram.sum_rowLens_eq_card, YoungDiagram.card_transpose,
-        ofPartitionList_card, hsum]⟩
-  · rw [← htr, ← rowLens_transpose_eq_conjShape, YoungDiagram.transpose_transpose,
-      ofPartitionList_rowLens]
-
-/-- Convert a `PartitionShape N` to its `YoungDiagram`. -/
-@[expose] def ofPartitionShape {N : ℕ} (lam : PartitionShape N) : YoungDiagram :=
-  ofPartitionList lam.val (mem_partitionShapes_iff.mp lam.property).left
-
-@[simp] theorem ofPartitionShape_rowLens {N : ℕ} (lam : PartitionShape N) :
-    (ofPartitionShape lam).rowLens = lam.val :=
-  ofPartitionList_rowLens lam.val _
-
-@[simp] theorem ofPartitionShape_card {N : ℕ} (lam : PartitionShape N) :
-    (ofPartitionShape lam).card = N := by
-  rw [ofPartitionShape, ofPartitionList_card]
-  exact (mem_partitionShapes_iff.mp lam.property).right
-
-/-- Transposing `ofPartitionShape lam` corresponds to `conjShape lam.val`. -/
-theorem ofPartitionShape_transpose {N : ℕ} (lam : PartitionShape N) :
-    (ofPartitionShape lam).transpose =
-      ofPartitionShape ⟨conjShape lam.val, (conjShape_mem_and_involutive lam).left⟩ := by
-  apply ext_rowLen
-  intro i
-  rw [rowLen_eq_getD_rowLens, rowLen_eq_getD_rowLens, rowLens_transpose_eq_conjShape,
-    ofPartitionShape_rowLens, ofPartitionShape_rowLens]
-
-/-- `ofPartitionShape` is injective. -/
-theorem ofPartitionShape_injective {N : ℕ} : Function.Injective (@ofPartitionShape N) := by
-  intro a b h
-  apply Subtype.ext
-  have := congrArg YoungDiagram.rowLens h
-  simpa only [ofPartitionShape_rowLens] using this
+private def partitionToDiagramEmb (N : ℕ) :
+    { p : List ℕ // p ∈ partitionShapes N } ↪ YoungDiagram where
+  toFun p := YoungDiagram.ofRowLens p.val (mem_partitionShapes_iff.mp p.prop).left.left.sortedGE
+  inj' a b h := Subtype.ext <| by
+    have ha := YoungDiagram.rowLens_ofRowLens_eq_self
+      (hw := (mem_partitionShapes_iff.mp a.prop).left.left.sortedGE)
+      (mem_partitionShapes_iff.mp a.prop).left.right
+    have hb := YoungDiagram.rowLens_ofRowLens_eq_self
+      (hw := (mem_partitionShapes_iff.mp b.prop).left.left.sortedGE)
+      (mem_partitionShapes_iff.mp b.prop).left.right
+    simpa only [ha, hb] using congrArg YoungDiagram.rowLens h
 
 /-- Computable finset of all `YoungDiagram`s of cardinality `N`. -/
-@[expose] def youngDiagramsOfCard (N : ℕ) : Finset YoungDiagram :=
-  (partitionShapes N).attach.map ⟨ofPartitionShape, ofPartitionShape_injective⟩
+def youngDiagramsOfCard (N : ℕ) : Finset YoungDiagram :=
+  (partitionShapes N).attach.map (partitionToDiagramEmb N)
 
 /-- Exact membership specification for `youngDiagramsOfCard N`. -/
 theorem mem_youngDiagramsOfCard_iff {N : ℕ} {lam : YoungDiagram} :
     lam ∈ youngDiagramsOfCard N ↔ lam.card = N := by
-  simp only [youngDiagramsOfCard, Finset.mem_map, Finset.mem_attach, true_and,
-    Function.Embedding.coeFn_mk]
+  simp only [youngDiagramsOfCard, Finset.mem_map, Finset.mem_attach, true_and]
   constructor
   · rintro ⟨p, rfl⟩
-    exact ofPartitionShape_card p
+    have hp := mem_partitionShapes_iff.mp p.prop
+    change (YoungDiagram.ofRowLens p.val hp.left.left.sortedGE).card = N
+    rw [← YoungDiagram.sum_rowLens_eq_card,
+      YoungDiagram.rowLens_ofRowLens_eq_self hp.left.right, hp.right]
   · intro hcard
     have hmem : lam.rowLens ∈ partitionShapes N :=
       mem_partitionShapes_iff.mpr ⟨rowLens_isPartitionList lam, by
         rw [YoungDiagram.sum_rowLens_eq_card, hcard]⟩
-    exact ⟨⟨lam.rowLens, hmem⟩, ofPartitionList_rowLens_self lam⟩
+    exact ⟨⟨lam.rowLens, hmem⟩, YoungDiagram.ofRowLens_to_rowLens_eq_self⟩
 
 /-- Computable `Fintype` instance on `{ lam : YoungDiagram // lam.card = N }`. -/
 instance instFintypeYoungDiagramOfCard (N : ℕ) :
@@ -730,7 +527,7 @@ theorem finSSYT_row_le_val {lam : YoungDiagram} {m : ℕ} {T : YoungBox lam → 
   rwa [finSSYTToTableau_apply_mem ⟨T, (mem_finSSYTFinset_iff T).mpr hT⟩ c.prop] at h
 
 /-- Uniqueness of the canonical (highest-weight) SSYT with weight equal to the shape `lam`. -/
-theorem finSSYT_eq_canonical_of_weight {lam : YoungDiagram} {m : ℕ} (hlen : lam.colLen 0 ≤ m)
+theorem finSSYT_eq_canonical_of_weight {lam : YoungDiagram} {m : ℕ}
     {T : YoungBox lam → Fin m} (hT : IsFinSSYT T)
     (hwt : ∀ a : Fin m, finSSYTCount T a = lam.rowLen a.val) :
     ∀ c : YoungBox lam, (T c).val = c.val.fst := by
@@ -743,15 +540,7 @@ theorem finSSYT_eq_canonical_of_weight {lam : YoungDiagram} {m : ℕ} (hlen : la
       by_cases hlt : c.val.fst < r
       · exact ih c hlt
       · have hEqr : c.val.fst = r := by omega
-        have hrm : r < m := by
-          have hcm : c.val.snd < lam.rowLen r := by
-            rw [← hEqr]
-            exact YoungDiagram.mem_iff_lt_rowLen.mp c.prop
-          have hrlen : r < lam.colLen 0 := by
-            by_contra hge
-            rw [rowLen_eq_zero_of_colLen_le lam (not_lt.mp hge)] at hcm
-            omega
-          omega
+        have hrm : r < m := hEqr ▸ lt_of_le_of_lt (finSSYT_row_le_val hT c) (T c).isLt
         let S_val := Finset.univ.filter fun x : YoungBox lam => T x = ⟨r, hrm⟩
         let S_row := Finset.univ.filter fun x : YoungBox lam => x.val.fst = r
         have hsub : S_val ⊆ S_row := by
@@ -832,14 +621,16 @@ abbrev SYT (lam : YoungDiagram) : Type :=
   if strict then a < b else a ≤ b
 
 instance instDecidableRowRel {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) :
-    Decidable (rowRel strict a b) := by
-  unfold rowRel
-  cases strict <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> infer_instance
+    Decidable (rowRel strict a b) :=
+  match strict with
+  | true => inferInstanceAs (Decidable (a ≤ b))
+  | false => inferInstanceAs (Decidable (a < b))
 
 instance instDecidableColRel {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) :
-    Decidable (colRel strict a b) := by
-  unfold colRel
-  cases strict <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> infer_instance
+    Decidable (colRel strict a b) :=
+  match strict with
+  | true => inferInstanceAs (Decidable (a < b))
+  | false => inferInstanceAs (Decidable (a ≤ b))
 
 /-- Row- and column-monotone list-of-lists Young tableau invariant. -/
 @[expose] def ValidTab {α : Type*} [LinearOrder α] (strict : Bool) (P : List (List α)) : Prop :=
@@ -900,8 +691,10 @@ theorem validTab_cons {α : Type*} [LinearOrder α] {strict : Bool}
 theorem validTab_row_len_ge {α : Type*} [LinearOrder α] {strict : Bool}
     {P : List (List α)} (h : ValidTab strict P) {i j : ℕ} (hij : i ≤ j) (hj : j < P.length) :
     P[j].length ≤ P[i].length := by
-  have := list_getElem_antitone_of_pairwise h.left.left hij (by simp [hj])
-  simpa using this
+  have hle : (P.map List.length)[j]'(by simpa only [List.length_map] using hj) ≤
+      (P.map List.length)[i]'(by simpa only [List.length_map] using lt_of_le_of_lt hij hj) :=
+    h.left.left.sortedGE.getElem_ge_getElem_of_le hij
+  simpa only [List.getElem_map] using hle
 
 /-- If row `0` of a valid tableau has length at most `1` and strictly exceeds row `1` when present,
 the tail is empty. -/
@@ -947,22 +740,22 @@ theorem validTab_col_lt_of_lt {α : Type*} [LinearOrder α] {strict : Bool}
 /-- Young diagram shape of a valid list-of-lists tableau. -/
 @[expose] def rowsToYoungDiagram {α : Type*} [LinearOrder α] {strict : Bool}
     (rows : List (List α)) (h : ValidTab strict rows) : YoungDiagram :=
-  ofPartitionList (rows.map List.length) h.left
+  YoungDiagram.ofRowLens (rows.map List.length) h.left.left.sortedGE
 
 @[simp] theorem rowsToYoungDiagram_rowLens {α : Type*} [LinearOrder α] {strict : Bool}
     (rows : List (List α)) (h : ValidTab strict rows) :
     (rowsToYoungDiagram rows h).rowLens = rows.map List.length :=
-  ofPartitionList_rowLens _ _
+  YoungDiagram.rowLens_ofRowLens_eq_self fun x hx => h.left.right x hx
 
 @[simp] theorem rowsToYoungDiagram_card {α : Type*} [LinearOrder α] {strict : Bool}
     (rows : List (List α)) (h : ValidTab strict rows) :
-    (rowsToYoungDiagram rows h).card = (rows.map List.length).sum :=
-  ofPartitionList_card _ _
+    (rowsToYoungDiagram rows h).card = (rows.map List.length).sum := by
+  rw [← YoungDiagram.sum_rowLens_eq_card, rowsToYoungDiagram_rowLens]
 
 @[simp] theorem rowsToYoungDiagram_colLen_zero {α : Type*} [LinearOrder α] {strict : Bool}
     (rows : List (List α)) (h : ValidTab strict rows) :
     (rowsToYoungDiagram rows h).colLen 0 = rows.length := by
-  rw [rowsToYoungDiagram, ofPartitionList_colLen_zero, List.length_map]
+  rw [← YoungDiagram.length_rowLens, rowsToYoungDiagram_rowLens, List.length_map]
 
 /-- Row lengths of `rowsToYoungDiagram rows h` equal `(rows.getD i []).length`. -/
 theorem rowsToYoungDiagram_rowLen {α : Type*} [LinearOrder α] {strict : Bool}
@@ -1111,7 +904,7 @@ private theorem card_youngBox_rows_eq_sum_count {lam : YoungDiagram} {m : ℕ}
       (rows[c.val.fst]'(youngBox_fst_lt_rows_length hshape c))[c.val.snd]'(
         rowLen_eq_row_length hshape _ ▸ YoungDiagram.mem_iff_lt_rowLen.mp c.prop) = a).card =
       (rows.map (·.count a)).sum := by
-  rw [list_sum_eq_sum_fin]
+  rw [← Fin.sum_univ_getElem]
   have hpart : (Finset.univ.filter fun c : YoungBox lam =>
         (rows[c.val.fst]'(youngBox_fst_lt_rows_length hshape c))[c.val.snd]'(
           rowLen_eq_row_length hshape _ ▸ YoungDiagram.mem_iff_lt_rowLen.mp c.prop) = a) =
@@ -1131,7 +924,8 @@ private theorem card_youngBox_rows_eq_sum_count {lam : YoungDiagram} {m : ℕ}
       (fun j _ => ⟨⟨j.val, by rw [← List.length_map (f := List.count a)]; exact j.isLt⟩,
         Finset.mem_univ _, Fin.ext rfl⟩)
       fun i _ => ?_
-    simp only [List.getElem_map, List.count_eq_countP, list_countP_eq_card_fin]
+    simp only [Fin.getElem_fin, List.getElem_map, List.count_eq_countP,
+      List.countP_eq_card_filter_getElem]
     refine Finset.card_bij
       (fun c hc => ⟨c.val.snd, by
         have hrow := (Finset.mem_filter.mp hc).right.left
@@ -1140,15 +934,14 @@ private theorem card_youngBox_rows_eq_sum_count {lam : YoungDiagram} {m : ℕ}
       ?_ ?_ ?_
     · intro c hc
       obtain ⟨hrow, hval⟩ := (Finset.mem_filter.mp hc).right
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, beq_iff_eq, List.get_eq_getElem]
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, beq_iff_eq]
       simpa [hrow] using hval
     · intro c₁ hc₁ c₂ hc₂ hEq
       have h1 := (Finset.mem_filter.mp hc₁).right.left
       have h2 := (Finset.mem_filter.mp hc₂).right.left
       exact Subtype.ext (Prod.ext (h1.trans h2.symm) (congrArg Fin.val hEq))
     · intro j hj
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, beq_iff_eq,
-        List.get_eq_getElem] at hj
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, beq_iff_eq] at hj
       have hj_lt : j.val < lam.rowLen i.val := (rowLen_eq_row_length hshape i.isLt).symm ▸ j.isLt
       exact ⟨⟨(i.val, j.val), YoungDiagram.mem_iff_lt_rowLen.mpr hj_lt⟩,
         Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl, hj⟩, Fin.ext rfl⟩
@@ -1327,7 +1120,7 @@ theorem schurPoly_eq_sum_monomial (R : Type u) [CommRing R] (n : ℕ) (lam : You
         MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm (finSSYTCount T.val)) (1 : R) := by
   rw [schurPoly_eq_sum_finSSYT]
   refine Finset.sum_congr rfl fun T _ => ?_
-  exact Cslib.MvPolynomial.prod_X_eq_monomial_count Finset.univ T.val
+  exact MvPolynomial.prod_X_eq_monomial_count Finset.univ T.val
 
 /-- Exact vanishing criterion `s_λ(X_0, …, X_{n-1}) = 0 ↔ n < ℓ(λ)` over any nontrivial commutative
 ring `R`. -/
@@ -1357,7 +1150,7 @@ theorem schurPoly_eq_zero_iff (R : Type u) [CommRing R] [Nontrivial R] (n : ℕ)
           funext c
           have hwt : ∀ a : Fin n, finSSYTCount T.val a = lam.rowLen a.val := fun a =>
             congrArg (fun d : Fin n →₀ ℕ => d a) hEq
-          exact Fin.ext ((finSSYT_eq_canonical_of_weight hlen
+          exact Fin.ext ((finSSYT_eq_canonical_of_weight
             ((mem_finSSYTFinset_iff _).mp T.prop) hwt c).trans (hT₀_val c).symm)
         · rfl
       · intro hnot

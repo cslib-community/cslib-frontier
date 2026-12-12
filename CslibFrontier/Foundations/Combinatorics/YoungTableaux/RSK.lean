@@ -17,7 +17,6 @@ public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finsupp.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Perm
@@ -26,14 +25,11 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.List.FinRange
-public import Mathlib.Data.List.Pairwise
-public import Mathlib.Data.List.Range
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.GroupTheory.Perm.Basic
-public import Mathlib.Order.Defs.LinearOrder
 
-import CslibFrontier.Foundations.Algebra.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -47,11 +43,14 @@ import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Finset.Range
 import Mathlib.Data.Finset.SDiff
+import Mathlib.Data.Finsupp.Basic
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.Nodup
+import Mathlib.Data.List.Pairwise
 import Mathlib.Data.List.Sort
+import Mathlib.Order.Defs.LinearOrder
 import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Order.Interval.Finset.Nat
 
@@ -1004,21 +1003,13 @@ private theorem list_eq_of_pairwise_biwordRel_false_of_mem_iff {m n : ℕ}
         exact ⟨fun h => absurd h ha_not_as, fun h => absurd h ha_not_bs⟩
       · simpa only [List.mem_cons, hpa, false_or] using hmem p
 
-private theorem list_sum_map_finRange {m : ℕ} (f : Fin m → ℕ) :
-    ((List.finRange m).map f).sum = ∑ i : Fin m, f i := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.finRange_succ, List.map_cons, List.sum_cons, List.map_map, Fin.sum_univ_succ]
-    exact congrArg (f 0 + ·) (ih (fun i : Fin m => f i.succ))
-
 private theorem matrixBiword_count {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
     (i : Fin m) (j : Fin n) :
     (matrixBiword A).count (i, j) = A i j := by
   unfold matrixBiword
-  rw [List.count_flatMap, list_sum_map_finRange, Finset.sum_eq_single i]
+  rw [List.count_flatMap, ← Fin.sum_univ_def, Finset.sum_eq_single i]
   · dsimp only [Function.comp_def]
-    rw [List.count_flatMap, list_sum_map_finRange, Finset.sum_eq_single j]
+    rw [List.count_flatMap, ← Fin.sum_univ_def, Finset.sum_eq_single j]
     · simp
     · intro j' _ hj'
       have hne : (i, j') ≠ (i, j) := fun h => hj' (Prod.ext_iff.mp h).right
@@ -1026,7 +1017,7 @@ private theorem matrixBiword_count {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
     · exact fun h => absurd (Finset.mem_univ _) h
   · intro i' _ hi'
     dsimp only [Function.comp_def]
-    rw [List.count_flatMap, list_sum_map_finRange]
+    rw [List.count_flatMap, ← Fin.sum_univ_def]
     refine Finset.sum_eq_zero fun j' _ => ?_
     have hne : (i', j') ≠ (i, j) := fun h => hi' (Prod.ext_iff.mp h).left
     simp [List.count_replicate, hne]
@@ -1035,9 +1026,9 @@ private theorem matrixBiword_count {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
 private theorem matrixBiword_length {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ) :
     (matrixBiword A).length = ∑ i : Fin m, ∑ j : Fin n, A i j := by
   unfold matrixBiword
-  rw [List.length_flatMap, list_sum_map_finRange]
+  rw [List.length_flatMap, ← Fin.sum_univ_def]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [List.length_flatMap, list_sum_map_finRange]
+  rw [List.length_flatMap, ← Fin.sum_univ_def]
   refine Finset.sum_congr rfl fun j _ => ?_
   simp
 
@@ -2606,92 +2597,73 @@ theorem rskPermEquiv_eq_foldl_and_inv {n : ℕ} (σ : Equiv.Perm (Fin n)) :
         Fin.cast (rskPermEquiv n τ).fst.property ((rskPermEquiv n τ).snd.snd.val c) =
           (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val ⟨c.val, heq ▸ c.prop⟩ := by
     intro τ hτ
-    have haux : ∀ (m : ℕ) (hm : m = n)
+    have hboth : ∀ (m : ℕ) (hm : m = n) (hsum : ∑ i : Fin n, ∑ j : Fin n, permMatrix τ i j = m)
         (x : Σ lam : { lam : YoungDiagram // lam.card = m },
           { P : FinSSYT lam.val n // finSSYTCount P.val = fun _ => 1 } ×
-          { Q : FinSSYT lam.val n // finSSYTCount Q.val = fun _ => 1 }),
-        (sigmaSSYTOneWeightToSYT hm x).fst.val = x.fst.val ∧
-        ∀ (heq : (sigmaSSYTOneWeightToSYT hm x).fst.val = x.fst.val)
+          { Q : FinSSYT lam.val n // finSSYTCount Q.val = fun _ => 1 })
+        (y : Σ lam : { lam : YoungDiagram // lam.card = m },
+          FinSSYT lam.val n × FinSSYT lam.val n),
+        (⟨x.fst, (x.snd.fst.val, x.snd.snd.val)⟩ : _) = y →
+        y = rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩ →
+        (sigmaSSYTOneWeightToSYT hm x).fst = (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst ∧
+        ∀ (heq : (sigmaSSYTOneWeightToSYT hm x).fst.val =
+            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst.val)
           (c : YoungBox (sigmaSSYTOneWeightToSYT hm x).fst.val),
           Fin.cast (sigmaSSYTOneWeightToSYT hm x).fst.property
             ((sigmaSSYTOneWeightToSYT hm x).snd.fst.val c) =
-            x.snd.fst.val.val ⟨c.val, heq ▸ c.prop⟩ ∧
+            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.fst.val ⟨c.val, heq ▸ c.prop⟩ ∧
           Fin.cast (sigmaSSYTOneWeightToSYT hm x).fst.property
             ((sigmaSSYTOneWeightToSYT hm x).snd.snd.val c) =
-            x.snd.snd.val.val ⟨c.val, heq ▸ c.prop⟩ := by
-      rintro m rfl ⟨lam, ⟨⟨P, hP⟩, ⟨Q, hQ⟩⟩⟩
+            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val ⟨c.val, heq ▸ c.prop⟩ := by
+      rintro m rfl _ ⟨lam, ⟨⟨P, hP⟩, ⟨Q, hQ⟩⟩⟩ _ rfl hy
+      rw [← hy]
       exact ⟨rfl, fun _ _ => ⟨Fin.ext rfl, Fin.ext rfl⟩⟩
-    have hgen : ∀ (m : ℕ) (hm : m = n) (hsum : ∑ i : Fin n, ∑ j : Fin n, permMatrix τ i j = m),
-        (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).fst.val =
-          (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst.val ∧
-        ∀ (hyz : (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).fst.val =
-            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst.val)
-          (c : YoungBox (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).fst.val),
-          (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).snd.fst.val c =
-            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.fst.val
-              ⟨c.val, by rw [← hyz]; exact c.prop⟩ ∧
-          (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).snd.snd.val c =
-            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val
-              ⟨c.val, by rw [← hyz]; exact c.prop⟩ := by
-      rintro m rfl _
-      exact ⟨rfl, fun _ _ => ⟨rfl, rfl⟩⟩
-    have h1 := haux (∑ _ : Fin n, 1) hsum_ones
-      (rskContingencyEquiv (fun _ => 1) (fun _ => 1) (permToContingencyEquiv n τ))
-    have h2 := hgen (∑ _ : Fin n, 1) hsum_ones
-      (Finset.sum_congr rfl fun i _ => permMatrix_rowSum τ i)
-    refine ⟨Subtype.ext (h1.left.trans h2.left), fun heq c => ?_⟩
-    have hc1 := h1.right h1.left c
-    have hc2 := h2.right h2.left ⟨c.val, h1.left ▸ c.prop⟩
-    exact ⟨hc1.left.trans hc2.left, hc1.right.trans hc2.right⟩
+    exact hboth _ hsum_ones (Finset.sum_congr rfl fun i _ => permMatrix_rowSum τ i)
+      (rskContingencyEquiv (fun _ => 1) (fun _ => 1) (permToContingencyEquiv n τ)) _
+      rfl (rskContingencyEquiv_eq_rskMatrixEquiv (fun _ => 1) (fun _ => 1)
+        (permToContingencyEquiv n τ))
   have hσ := hperm_eq_mat σ
   have hfold := rskMatrixEquiv_eq_foldl_insert ⟨permMatrix σ, hsum_perm⟩
   rw [matrixBiword_permMatrix σ] at hfold
   have hinv_eq : rskPermEquiv n σ⁻¹ =
       ⟨(rskPermEquiv n σ).fst, (rskPermEquiv n σ).snd.swap⟩ := by
     have hσi := hperm_eq_mat σ⁻¹
-    have htr := rskMatrixEquiv_transpose (permMatrix σ) hsum_perm
     have htr' : rskMatrixEquiv n n n ⟨permMatrix σ⁻¹, by simp [permMatrix_rowSum]⟩ =
         ⟨(rskMatrixEquiv n n n ⟨permMatrix σ, hsum_perm⟩).fst,
           (rskMatrixEquiv n n n ⟨permMatrix σ, hsum_perm⟩).snd.swap⟩ := by
-      convert htr using 2
+      convert rskMatrixEquiv_transpose (permMatrix σ) hsum_perm using 2
       exact Subtype.ext (permMatrix_transpose σ).symm
-    have hfst_inv : (rskPermEquiv n σ⁻¹).fst = (rskPermEquiv n σ).fst := by
-      rw [hσi.left, congrArg Sigma.fst htr', ← hσ.left]
-    refine Sigma.ext hfst_inv ?_
-    have hSYT_heq : ∀ (lam₁ lam₂ : { lam : YoungDiagram // lam.card = n }) (hl : lam₁ = lam₂)
-        (p₁ : SYT lam₁.val × SYT lam₁.val) (p₂ : SYT lam₂.val × SYT lam₂.val),
-        (∀ c : YoungBox lam₁.val,
-          (p₁.fst.val c).val = (p₂.fst.val ⟨c.val, congrArg Subtype.val hl ▸ c.prop⟩).val) →
-        (∀ c : YoungBox lam₁.val,
-          (p₁.snd.val c).val = (p₂.snd.val ⟨c.val, congrArg Subtype.val hl ▸ c.prop⟩).val) →
-        HEq p₁ p₂ := by
-      rintro _ _ rfl p₁ p₂ h1 h2
-      exact heq_of_eq (Prod.ext (Subtype.ext (funext fun c => Fin.ext (h1 c)))
-        (Subtype.ext (funext fun c => Fin.ext (h2 c))))
-    have hsw : ∀ (x y : Σ lam : { lam : YoungDiagram // lam.card = n },
-          FinSSYT lam.val n × FinSSYT lam.val n)
-        (hxy : x = y) (c₁ : YoungBox x.fst.val) (c₂ : YoungBox y.fst.val),
-        c₁.val = c₂.val →
-        (x.snd.fst.val c₁).val = (y.snd.fst.val c₂).val ∧
-        (x.snd.snd.val c₁).val = (y.snd.snd.val c₂).val := by
-      rintro _ _ rfl c₁ c₂ heq
-      rw [Subtype.ext heq]
-      exact ⟨rfl, rfl⟩
-    refine hSYT_heq _ _ hfst_inv _ _ (fun c => ?_) (fun c => ?_)
-    · dsimp only [Prod.swap]
-      have h1 := congrArg Fin.val (hσi.right (congrArg Subtype.val hσi.left) c).left
-      have h2 := congrArg Fin.val (hσ.right (congrArg Subtype.val hσ.left)
-        ⟨c.val, congrArg Subtype.val hfst_inv ▸ c.prop⟩).right
-      simp only [Fin.val_cast] at h1 h2
-      rw [h1, h2]
-      exact (hsw _ _ htr' _ _ rfl).left
-    · dsimp only [Prod.swap]
-      have h1 := congrArg Fin.val (hσi.right (congrArg Subtype.val hσi.left) c).right
-      have h2 := congrArg Fin.val (hσ.right (congrArg Subtype.val hσ.left)
-        ⟨c.val, congrArg Subtype.val hfst_inv ▸ c.prop⟩).left
-      simp only [Fin.val_cast] at h1 h2
-      rw [h1, h2]
-      exact (hsw _ _ htr' _ _ rfl).right
+    have hfinish : ∀ {x y : Σ lam : { lam : YoungDiagram // lam.card = n },
+          SYT lam.val × SYT lam.val}
+        {mx my : Σ lam : { lam : YoungDiagram // lam.card = n },
+          FinSSYT lam.val n × FinSSYT lam.val n},
+        x.fst = mx.fst → y.fst = my.fst → mx = ⟨my.fst, my.snd.swap⟩ →
+        (∀ (h : x.fst.val = mx.fst.val) (c : YoungBox x.fst.val),
+          Fin.cast x.fst.property (x.snd.fst.val c) = mx.snd.fst.val ⟨c.val, h ▸ c.prop⟩ ∧
+          Fin.cast x.fst.property (x.snd.snd.val c) = mx.snd.snd.val ⟨c.val, h ▸ c.prop⟩) →
+        (∀ (h : y.fst.val = my.fst.val) (c : YoungBox y.fst.val),
+          Fin.cast y.fst.property (y.snd.fst.val c) = my.snd.fst.val ⟨c.val, h ▸ c.prop⟩ ∧
+          Fin.cast y.fst.property (y.snd.snd.val c) = my.snd.snd.val ⟨c.val, h ▸ c.prop⟩) →
+        x = ⟨y.fst, y.snd.swap⟩ := by
+      rintro ⟨lx, px, qx⟩ ⟨ly, py, qy⟩ ⟨lmx, pmx, qmx⟩ ⟨lmy, pmy, qmy⟩ hx hy htr hpx hpy
+      dsimp only at hx hy htr hpx hpy ⊢
+      subst hx
+      subst hy
+      have hlm : lx = ly := congrArg Sigma.fst htr
+      subst hlm
+      obtain ⟨hp, hq⟩ := Prod.ext_iff.mp (eq_of_heq (Sigma.ext_iff.mp htr).right)
+      subst hp
+      subst hq
+      refine Sigma.ext rfl (heq_of_eq (Prod.ext ?_ ?_))
+      · exact Subtype.ext (funext fun c => Fin.ext (by
+          have h1 := congrArg Fin.val (hpx rfl c).left
+          have h2 := congrArg Fin.val (hpy rfl c).right
+          simpa only [Fin.val_cast, Prod.fst_swap] using h1.trans h2.symm))
+      · exact Subtype.ext (funext fun c => Fin.ext (by
+          have h1 := congrArg Fin.val (hpx rfl c).right
+          have h2 := congrArg Fin.val (hpy rfl c).left
+          simpa only [Fin.val_cast, Prod.snd_swap] using h1.trans h2.symm))
+    exact hfinish hσi.left hσ.left htr' hσi.right hσ.right
   refine ⟨(congrArg (fun x : { lam : YoungDiagram // lam.card = n } => x.val.rowLens)
       hσ.left).trans hfold.left, fun c => ?_, hinv_eq, ?_⟩
   · have hc := hσ.right (congrArg Subtype.val hσ.left) c
@@ -2763,8 +2735,8 @@ private theorem rename_schurPoly_mul {R : Type u} [CommRing R] (m n : ℕ)
         ∏ i : Fin m, (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^
           finSSYTCount T₂.val i := by
     intro T₁ T₂
-    rw [Cslib.MvPolynomial.monomial_equivFunOnFinite_eq_prod,
-      Cslib.MvPolynomial.monomial_equivFunOnFinite_eq_prod, map_prod, map_prod]
+    rw [MvPolynomial.monomial_equivFunOnFinite_eq_prod,
+      MvPolynomial.monomial_equivFunOnFinite_eq_prod, map_prod, map_prod]
     congr 1 <;> refine Finset.prod_congr rfl fun _ _ => by rw [map_pow, MvPolynomial.rename_X]
   rw [Finset.sum_congr rfl fun x _ => hterm x.fst x.snd]
   rfl

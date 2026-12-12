@@ -13,7 +13,7 @@ public import Mathlib.Data.Nat.Choose.Multinomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
-import CslibFrontier.Foundations.Algebra.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
@@ -628,7 +628,7 @@ private theorem coeff_prod_linear_eq_ite_bijective {R : Type u} [CommRing R] {n 
       (∏ j : Fin n, (MvPolynomial.C (A j (τ j)) * MvPolynomial.X (τ j))) =
         MvPolynomial.C (∏ j : Fin n, A j (τ j)) *
           MvPolynomial.monomial (∑ j : Fin n, Finsupp.single (τ j) 1) (1 : R) := by
-    rw [Finset.prod_mul_distrib, map_prod, Cslib.MvPolynomial.prod_X_eq_monomial]
+    rw [Finset.prod_mul_distrib, map_prod, MvPolynomial.prod_X_eq_monomial]
   rw [hprod, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_monomial]
   have hiff : (∑ j : Fin n, Finsupp.single (τ j) 1) = d ↔ Function.Bijective τ := by
     constructor
@@ -1123,7 +1123,7 @@ theorem good_dyson_recurrence {n : ℕ} (a : Fin n → ℕ) (hpos : 1 ≤ ∑ i 
     (fun h => absurd (Finset.mem_powerset_self Z) h)]
   rw [Finset.sdiff_self, Finset.prod_empty, mul_one, mul_assoc]
   obtain ⟨hunion, hdisj⟩ := erase_eq_pos_erase_union_zero a hk1
-  rw [← Finset.prod_union hdisj, ← hunion, Cslib.MvPolynomial.prod_X_eq_monomial,
+  rw [← Finset.prod_union hdisj, ← hunion, MvPolynomial.prod_X_eq_monomial,
     dysonTargetExp_eq_update_add a hk1, MvPolynomial.coeff_mul_monomial, mul_one]
 
 private theorem multinomial_pascal_univ {n : ℕ} (a : Fin n → ℕ) (hpos : 1 ≤ ∑ i : Fin n, a i) :

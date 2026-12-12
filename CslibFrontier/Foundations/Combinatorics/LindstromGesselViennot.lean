@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Basic
@@ -25,7 +23,11 @@ public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Data.Finset.Card
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.Nodup
+import Mathlib.Order.Preorder.Finite
 
 /-!
 # All-CommRing Lindström–Gessel–Viennot Lemma on Topologically Ordered Finite DAGs
@@ -41,6 +43,24 @@ Lattice-path applications to Jacobi–Trudi identities, Cauchy's bialternant ide
 dimension formula, binomial total nonnegativity, Catalan Hankel determinants, and MacMahon's
 plane-partition box formula live in
 `CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.JacobiTrudiAndMacMahon`.
+
+## Main definitions
+
+* `Cslib.Combinatorics.LGV.dagPaths`: computable `Finset` of strictly increasing paths in `Fin N`.
+* `Cslib.Combinatorics.LGV.dagPathWeight`, `Cslib.Combinatorics.LGV.dagPathWeightSum`: path
+  weights and all-paths weight sums.
+* `Cslib.Combinatorics.LGV.nonIntersectingPathTuples`: computable `Finset` of pairwise
+  vertex-disjoint path tuples.
+
+## Main results
+
+* `Cslib.Combinatorics.LGV.dagPathWeightSum_eq_geom_sum_and_mul_inv`: nilpotency and geometric
+  resolvent identity `(1 - W) * P = 1`.
+* `Cslib.Combinatorics.LGV.det_dagPathWeightSum_eq_sum_nonIntersecting`: signed all-`CommRing`
+  Lindström–Gessel–Viennot determinant formula.
+* `Cslib.Combinatorics.LGV.det_dagPathWeightSum_eq_nonIntersecting_of_compatible`,
+  `Cslib.Combinatorics.LGV.det_dagPathWeightSum_eq_sum_nonIntersecting_isChain`: unsigned
+  non-crossing LGV specializations.
 
 ## References
 
@@ -427,23 +447,7 @@ theorem dagPathWeightSum_eq_geom_sum_and_mul_inv {R : Type u} [CommRing R] {N : 
       exact ⟨p.length - 1, by omega, hp, by omega⟩
     · rintro ⟨_, _, hp, _⟩; exact hp
   have hinv : (1 - Matrix.of w) * Matrix.of (dagPathWeightSum w) = 1 := by
-    rw [hgeom, sub_mul, one_mul, Finset.mul_sum]
-    have htele : ∀ m : ℕ,
-        (∑ r ∈ Finset.range m, Matrix.of w ^ r) -
-          (∑ r ∈ Finset.range m, Matrix.of w * Matrix.of w ^ r) = 1 - Matrix.of w ^ m := by
-      intro m
-      induction m with
-      | zero => simp
-      | succ m ih =>
-        rw [Finset.sum_range_succ, Finset.sum_range_succ, ← pow_succ']
-        have h1 : (∑ x ∈ Finset.range m, Matrix.of w ^ x) + Matrix.of w ^ m -
-            ((∑ x ∈ Finset.range m, Matrix.of w * Matrix.of w ^ x) + Matrix.of w ^ (m + 1)) =
-            ((∑ x ∈ Finset.range m, Matrix.of w ^ x) -
-              ∑ x ∈ Finset.range m, Matrix.of w * Matrix.of w ^ x) +
-              (Matrix.of w ^ m - Matrix.of w ^ (m + 1)) := by abel
-        rw [h1, ih]
-        abel
-    rw [htele N, hpowN, sub_zero]
+    rw [hgeom, mul_neg_geom_sum, hpowN, sub_zero]
   exact ⟨hpowN, hgeom, hinv⟩
 
 /-- Duplicate source or sink vanishing of `nonIntersectingPathTuples`. -/
@@ -808,10 +812,9 @@ theorem det_dagPathWeightSum_eq_nonIntersecting_of_compatible {R : Type u} [Comm
 
 end LGVProofs
 
-/-! ### 2. Step-restricted (`List.IsChain`) DAG paths and non-intersecting helpers -/
+/-! ### 2. Step-restricted (`List.IsChain`) DAG paths -/
 
-/-- Path weight vanishes when `p` is not a valid `step`-chain and off-step arcs have weight `0`. -/
-theorem dagPathWeight_eq_zero_of_not_isChain {R : Type u} [CommRing R] {N : ℕ}
+private theorem dagPathWeight_eq_zero_of_not_isChain {R : Type u} [CommRing R] {N : ℕ}
     {w : Fin N → Fin N → R} {step : Fin N → Fin N → Prop}
     (hzero : ∀ u v : Fin N, ¬ step u v → w u v = 0) :
     ∀ p : List (Fin N), ¬ p.IsChain step → dagPathWeight w p = 0
@@ -846,43 +849,14 @@ private theorem prod_dagPathWeight_eq_zero_of_not_forall_isChain {R : Type u} [C
   obtain ⟨i, hi⟩ := hnot
   exact Finset.prod_eq_zero (Finset.mem_univ i) (dagPathWeight_eq_zero_of_not_isChain hzero _ hi)
 
-private theorem strictMono_perm_eq_one {k : ℕ} {σ : Equiv.Perm (Fin k)} (h : StrictMono σ) :
-    σ = 1 := by
-  have hall : ∀ m : ℕ, ∀ x : Fin k, x.val < m → σ x = x := by
-    intro m
-    induction m with
-    | zero => intro x hx; omega
-    | succ m ih =>
-      intro x hx
-      by_cases hlt : x.val < m
-      · exact ih x hlt
-      · have hxm : x.val = m := by omega
-        have hge : x ≤ σ x := h.id_le x
-        by_contra hne
-        have hlt_sx : x < σ x := lt_of_le_of_ne hge (Ne.symm hne)
-        have hsym_lt : σ.symm x < x := by
-          by_contra hge2
-          have hlt2 : x < σ.symm x := lt_of_le_of_ne (not_lt.mp hge2) fun heq =>
-            hlt_sx.ne (by simpa using (congrArg σ heq).symm)
-          have h1 := h hlt2
-          rw [Equiv.apply_symm_apply] at h1
-          exact not_lt.mpr hge h1
-        have hval_lt : (σ.symm x).val < m := hxm ▸ hsym_lt
-        have hfix := ih (σ.symm x) hval_lt
-        rw [Equiv.apply_symm_apply] at hfix
-        exact hlt_sx.ne (by simpa using (congrArg σ hfix).symm)
-  ext i
-  exact congrArg Fin.val (hall k i i.isLt)
-
 private theorem exists_inversion_of_perm_ne_one {k : ℕ} {σ : Equiv.Perm (Fin k)} (hσ : σ ≠ 1) :
     ∃ i j : Fin k, i < j ∧ σ j < σ i := by
   by_contra hno
   apply hσ
-  apply strictMono_perm_eq_one
-  intro i j hij
-  by_contra hle
-  have hlt : σ j < σ i := lt_of_le_of_ne (not_lt.mp hle) (σ.injective.ne hij.ne.symm)
-  exact hno ⟨i, j, hij, hlt⟩
+  have hsm : StrictMono σ := fun i j hij => by
+    by_contra hle
+    exact hno ⟨i, j, hij, lt_of_le_of_ne (not_lt.mp hle) (σ.injective.ne hij.ne.symm)⟩
+  exact Equiv.ext fun _ => hsm.apply_eq
 
 /-- Unsigned LGV specialization to `step`-chains ruling out every permutation inversion. -/
 theorem det_dagPathWeightSum_eq_sum_nonIntersecting_isChain
@@ -908,22 +882,5 @@ theorem det_dagPathWeightSum_eq_sum_nonIntersecting_isChain
   intro P hP hnot
   simp only [Finset.mem_filter, hP, true_and] at hnot
   exact prod_dagPathWeight_eq_zero_of_not_forall_isChain hzero hnot
-
-/-- Extracting pairwise disjointness between paths `j` and `i` (`i < j`) from
-`nonIntersectingPathTuples`. -/
-theorem nonIntersecting_disjoint_of_lt {N k : ℕ} {a b : Fin k → Fin N}
-    {P : Fin k → List (Fin N)} (hP : P ∈ nonIntersectingPathTuples N a b)
-    {i j : Fin k} (hij : i < j) {p q : List (Fin N)} (hp : P j = p) (hq : P i = q) :
-    ∀ v : Fin N, v ∈ p → v ∉ q := fun v hv hq' =>
-  (Finset.mem_filter.mp hP).right j i hij.ne' v (hp.symm ▸ hv) (hq.symm ▸ hq')
-
-/-- Symmetry reduction for pairwise vertex disjointness of an ordered `ℓ`-tuple of paths. -/
-theorem nonIntersecting_of_lt {V : Type*} {ℓ : ℕ} {P : Fin ℓ → List V}
-    (hlt : ∀ i₁ i₂ : Fin ℓ, i₁ < i₂ → ∀ v : V, v ∈ P i₁ → v ∉ P i₂) :
-    ∀ i₁ i₂ : Fin ℓ, i₁ ≠ i₂ → ∀ v : V, v ∈ P i₁ → v ∉ P i₂ := by
-  intro i₁ i₂ hne v hv1 hv2
-  rcases lt_or_gt_of_ne hne with h | h
-  · exact hlt i₁ i₂ h v hv1 hv2
-  · exact hlt i₂ i₁ h v hv2 hv1
 
 end Cslib.Combinatorics.LGV

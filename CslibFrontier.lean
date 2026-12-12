@@ -832,6 +832,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Unbo
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingSetup
 public import CslibFrontier.Logics.Propositional.CNF.LRATKernel
+public import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 public import CslibFrontier.GameTheory.Market.EllipsoidWGS
 public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy
 public import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
@@ -13278,7 +13279,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.Computability.Kolmogorov.Incompleteness
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
-public import CslibFrontier.Foundations.Algebra.MvPolynomial.MonomialProd
 public import CslibFrontier.Probability.PMF.RestrictSupport
 public import CslibFrontier.Computability.Communication.SymmetricPatternSignRank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler

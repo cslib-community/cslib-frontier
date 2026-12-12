@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.LindstromGesselViennot
 public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
@@ -16,7 +15,6 @@ public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finsupp.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
@@ -27,18 +25,21 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
-import CslibFrontier.Foundations.Algebra.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.Combinatorics.LindstromGesselViennot
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Finset.OrderGlue
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Coeff
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.Polynomial.Basic
 import Mathlib.Algebra.Polynomial.Eval.Defs
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Finsupp.Basic
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Chain
-import Mathlib.Data.List.Nodup
 import Mathlib.Data.Rat.Defs
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Tactic.Ring
@@ -80,7 +81,7 @@ open YoungTableaux
 
 universe u
 
-/-! ### 2. Symmetric polynomials `h_d`, `e_d`, SSYTs, & Schur polynomials over every `CommRing` -/
+/-! ### 1. Symmetric polynomials `h_d` and `e_d` over every `CommRing` -/
 
 /-- Internal exponent-sum presentation of `MvPolynomial.hsymm (Fin n) R d`. -/
 private noncomputable def completeHomogSym (R : Type u) [CommRing R] (n d : ℕ) :
@@ -178,36 +179,6 @@ private theorem coeff_completeHomogSym (R : Type u) [CommRing R] (n d : ℕ) (μ
       rw [← h]; exact hfsum)
     simp [hne]
 
-private theorem X_pow_eq_monomial (R : Type u) [CommRing R] {n : ℕ} (j : Fin n) (k : ℕ) :
-    (MvPolynomial.X j : MvPolynomial (Fin n) R) ^ k =
-      MvPolynomial.monomial (Finsupp.single j k) 1 := by
-  induction k with
-  | zero => simp [MvPolynomial.monomial_zero']
-  | succ k ih =>
-    rw [pow_succ, ih]
-    have hX : (MvPolynomial.X j : MvPolynomial (Fin n) R) =
-        MvPolynomial.monomial (Finsupp.single j 1) 1 := rfl
-    rw [hX, MvPolynomial.monomial_mul_monomial, one_mul, ← Finsupp.single_add]
-
-private theorem prod_monomial_one {ι σ : Type*} {R : Type u} [CommRing R]
-    (S : Finset ι) (f : ι → σ →₀ ℕ) :
-    (∏ i ∈ S, MvPolynomial.monomial (f i) (1 : R)) =
-      MvPolynomial.monomial (∑ i ∈ S, f i) 1 := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp [MvPolynomial.monomial_zero']
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, ih, MvPolynomial.monomial_mul_monomial, one_mul,
-      Finset.sum_insert ha]
-
-private theorem finsupp_finset_sum_apply {ι σ : Type*} (U : Finset ι) (g : ι → σ →₀ ℕ) (a : σ) :
-    (∑ j ∈ U, g j) a = ∑ j ∈ U, g j a := by
-  classical
-  induction U using Finset.induction_on with
-  | empty => simp
-  | insert b s hb ih => rw [Finset.sum_insert hb, Finsupp.add_apply, ih, Finset.sum_insert hb]
-
-
 private theorem coeff_sum_powersetCard_mul_completeHomogSym (R : Type u) [CommRing R] {n : ℕ}
     (U : Finset (Fin n)) (r k : ℕ) (μ : Fin n →₀ ℕ) :
     ((∑ S ∈ U.powersetCard r, ∏ i ∈ S, (MvPolynomial.X i : MvPolynomial (Fin n) R)) *
@@ -221,7 +192,7 @@ private theorem coeff_sum_powersetCard_mul_completeHomogSym (R : Type u) [CommRi
     fun _ _ => rfl
   have heq : (∑ S ∈ U.powersetCard r, ∏ i ∈ S, (MvPolynomial.X i : MvPolynomial (Fin n) R)) =
       ∑ S ∈ U.powersetCard r, MvPolynomial.monomial (ind S) (1 : R) :=
-    Finset.sum_congr rfl fun S _ => Cslib.MvPolynomial.prod_X_eq_monomial_indicator S
+    Finset.sum_congr rfl fun S _ => MvPolynomial.prod_X_eq_monomial_indicator S
   rw [heq, Finset.sum_mul, MvPolynomial.coeff_sum]
   let S_pos : Finset (Fin n) := U.filter fun i => 0 < μ i
   have hterm : ∀ S ∈ U.powersetCard r,
@@ -348,7 +319,7 @@ private theorem mem_iff_val_lt_card_of_downward {N : ℕ} {S : Finset (Fin N)}
   · intro hi
     have hsub : (Finset.univ.filter fun r : Fin N => r.val < i.val + 1) ⊆ S := fun r hr =>
       hdown r i (Nat.lt_succ_iff.mp (Finset.mem_filter.mp hr).right) hi
-    have hle := (card_fin_filter_val_lt i.isLt) ▸ Finset.card_le_card hsub
+    have hle := (Fin.card_filter_val_lt_of_le i.isLt) ▸ Finset.card_le_card hsub
     omega
   · intro hilt
     by_contra hnot
@@ -357,8 +328,22 @@ private theorem mem_iff_val_lt_card_of_downward {N : ℕ} {S : Finset (Fin N)}
       refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
       by_contra hge
       exact hnot (hdown i r (Nat.le_of_not_lt hge) hr)
-    have hle := (Finset.card_le_card hsub).trans_eq (card_fin_filter_val_lt i.isLt.le)
+    have hle := (Finset.card_le_card hsub).trans_eq (Fin.card_filter_val_lt_of_le i.isLt.le)
     omega
+
+private theorem nonIntersecting_disjoint_of_lt {N k : ℕ} {a b : Fin k → Fin N}
+    {P : Fin k → List (Fin N)} (hP : P ∈ nonIntersectingPathTuples N a b)
+    {i j : Fin k} (hij : i < j) {p q : List (Fin N)} (hp : P j = p) (hq : P i = q) :
+    ∀ v : Fin N, v ∈ p → v ∉ q := fun v hv hq' =>
+  (Finset.mem_filter.mp hP).right j i hij.ne' v (hp.symm ▸ hv) (hq.symm ▸ hq')
+
+private theorem nonIntersecting_of_lt {V : Type*} {ℓ : ℕ} {P : Fin ℓ → List V}
+    (hlt : ∀ i₁ i₂ : Fin ℓ, i₁ < i₂ → ∀ v : V, v ∈ P i₁ → v ∉ P i₂) :
+    ∀ i₁ i₂ : Fin ℓ, i₁ ≠ i₂ → ∀ v : V, v ∈ P i₁ → v ∉ P i₂ := by
+  intro i₁ i₂ hne v hv1 hv2
+  rcases lt_or_gt_of_ne hne with h | h
+  · exact hlt i₁ i₂ h v hv1 hv2
+  · exact hlt i₂ i₁ h v hv2 hv1
 
 
 private theorem rel_of_adj_fin {N : ℕ} {R : Fin N → Fin N → Prop}
@@ -387,7 +372,7 @@ private theorem rel_of_adj_fin {N : ℕ} {R : Fin N → Fin N → Prop}
   exact hgen (b.val - a.val - 1) a b (by have : a.val < b.val := hab; omega)
 
 
-/-! ### 3. First & Second Jacobi–Trudi, Cauchy bialternant, & Weyl `GL_n` dimension formula -/
+/-! ### 2. First & Second Jacobi–Trudi, Cauchy bialternant, & Weyl `GL_n` dimension formula -/
 
 section GridAndJacobiTrudi
 
@@ -481,7 +466,7 @@ private theorem det_jt_eq_sum_nonIntersecting_isChain {R : Type u} [CommRing R] 
   exact det_dagPathWeightSum_eq_sum_nonIntersecting_isChain w step hzero
     (jtSrc W n k hk) (jtSnk W n k part hbound) hno_inv
 
-/-! #### 3A. First Jacobi–Trudi (`schurPoly_eq_det_completeHomogSym`) -/
+/-! #### 2A. First Jacobi–Trudi (`schurPoly_eq_det_completeHomogSym`) -/
 
 private def jt1Step (W n : ℕ) (u v : Fin (W * (n + 1))) : Prop :=
   (u.val / W = v.val / W ∧ u.val / W < n ∧ v.val % W = u.val % W + 1) ∨
@@ -1071,7 +1056,7 @@ private theorem dagPathWeightSum_jt1 (R : Type u) [CommRing R] {W n : ℕ} (hW :
       have hall : Finset.univ.filter (fun j : Fin n => n - n ≤ j.val) = Finset.univ := by
         ext j; simp
       rw [hall]
-      exact ((Cslib.MvPolynomial.monomial_equivFunOnFinite_eq_prod exp).symm).symm
+      exact MvPolynomial.monomial_equivFunOnFinite_eq_prod exp
   · simp only [hle, ↓reduceIte]
     refine Finset.sum_eq_zero fun p hp => ?_
     obtain ⟨exp, hsum, _⟩ := jt1_chain_path_eq hW (Finset.mem_filter.mp hp).left
@@ -1253,26 +1238,29 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
   let W : ℕ := M + ℓ + 1
   have hW : 0 < W := by omega
   have hlam_le : ∀ i : Fin ℓ, lamFun i ≤ M := fun i => Finset.le_sup (Finset.mem_univ i)
+  have hbound : ∀ i : Fin ℓ, ℓ - 1 - i.val + lamFun i < W := fun i => by
+    have := i.isLt
+    have := hlam_le i
+    omega
+  have hbox_row : ∀ cell : YoungBox lam, cell.val.fst < ℓ := fun cell =>
+    lt_of_lt_of_le (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_colLen.mp cell.prop)
+      (lam.colLen_anti 0 cell.val.snd (Nat.zero_le _))) hℓ
   rw [det_jt_eq_sum_nonIntersecting_isChain (jt1Weight R W n) (jt1Step W n)
       (jt1Weight_eq_zero_of_not_step R W n) (completeHomogSym R n) lamFun (by omega)
-      (fun j => by have := j.isLt; have := hlam_le j; omega)
+      (fun j => Nat.add_comm (ℓ - 1 - j.val) (lamFun j) ▸ hbound j)
       (fun x₀ x₁ => dagPathWeightSum_jt1 R hW x₀ x₁) (by
         intro σ i j hij hσji P hP hall
         have hpi := (Fintype.mem_piFinset.mp (Finset.mem_filter.mp hP).left) i
         have hpj := (Fintype.mem_piFinset.mp (Finset.mem_filter.mp hP).left) j
         obtain ⟨exp_i, hsum_i, hPi_eq⟩ := jt1_chain_path_eq hW hpi (hall i)
         obtain ⟨exp_j, hsum_j, hPj_eq⟩ := jt1_chain_path_eq hW hpj (hall j)
-        have hstart : ℓ - 1 - j.val < ℓ - 1 - i.val := by
-          have := i.isLt
-          have := j.isLt
-          have : i.val < j.val := hij
-          omega
+        have hstart : ℓ - 1 - j.val < ℓ - 1 - i.val :=
+          Nat.sub_lt_sub_left (lt_of_lt_of_le hij (Nat.le_sub_one_of_lt j.isLt)) hij
         have hend := (jt1_disjoint_level_bound hstart
           (nonIntersecting_disjoint_of_lt hP hij hPj_eq hPi_eq)).right
         have hlam_mono : lamFun (σ i) ≤ lamFun (σ j) := hlam hσji.le
-        have hσi_lt := (σ i).isLt
-        have hσj_lt := (σ j).isLt
-        have hσ_val : (σ j).val < (σ i).val := hσji
+        have hσ_sub : ℓ - 1 - (σ i).val < ℓ - 1 - (σ j).val :=
+          Nat.sub_lt_sub_left (lt_of_lt_of_le hσji (Nat.le_sub_one_of_lt (σ i).isLt)) hσji
         change ℓ - 1 - j.val + ∑ t, exp_j t = lamFun (σ j) + (ℓ - 1 - (σ j).val) at hsum_j
         change ℓ - 1 - i.val + ∑ t, exp_i t = lamFun (σ i) + (ℓ - 1 - (σ i).val) at hsum_i
         omega)]
@@ -1281,7 +1269,7 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
     T.val ⟨(i.val, c.val), YoungDiagram.mem_iff_lt_rowLen.mpr c.isLt⟩
   let pathOfSSYT (T : FinSSYT lam n) : Fin ℓ → List (Fin (W * (n + 1))) := fun i =>
     jt1PathFrom (ℓ - 1 - i.val) (rowCount (rowEntry T i))
-      (by rw [sum_rowCount]; have := i.isLt; have := hlam_le i; omega) n le_rfl
+      ((sum_rowCount (rowEntry T i)).symm ▸ hbound i) n le_rfl
   refine Finset.sum_bij (fun T _ => pathOfSSYT T) ?_ ?_ ?_ ?_
   · intro T _
     have hT := (mem_finSSYTFinset_iff T.val).mp T.prop
@@ -1289,8 +1277,7 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
       nonIntersecting_of_lt fun i₁ i₂ hlt v hv1 hv2 => ?_⟩,
       fun i => (jt1PathFrom_spec R _ _ _ n le_rfl).left⟩
     · have hsp := jt1PathFrom_spec R (W := W) (ℓ - 1 - i.val)
-        (rowCount (rowEntry T i))
-        (by rw [sum_rowCount]; have := i.isLt; have := hlam_le i; omega) n le_rfl
+        (rowCount (rowEntry T i)) ((sum_rowCount _).symm ▸ hbound i) n le_rfl
       refine mem_dagPaths_iff.mpr
         ⟨List.IsChain.pairwise (hsp.left.imp fun _ _ h => jt1Step_lt hW h), ?_, ?_⟩
       · rw [hsp.right.left]
@@ -1299,14 +1286,13 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
         · simp
       · rw [hsp.right.right.left]
         congr 2
-        apply Fin.ext
+        refine Fin.ext ?_
         dsimp [jtSnk]
         rw [sum_rowCount, Nat.add_comm]
     · have hm1 := (jt1PathFrom_spec R _ _ _ n le_rfl).right.right.right.left v |>.mp hv1
       have hm2 := (jt1PathFrom_spec R _ _ _ n le_rfl).right.right.right.left v |>.mp hv2
-      have hi1 := i₁.isLt
-      have hi2 := i₂.isLt
-      have hij : i₁.val < i₂.val := hlt
+      have hstart : ℓ - 1 - i₂.val < ℓ - 1 - i₁.val :=
+        Nat.sub_lt_sub_left (lt_of_lt_of_le hlt (Nat.le_sub_one_of_lt i₂.isLt)) hlt
       by_cases hvy : v.val / W < n
       · simp only [hvy, ↓reduceIte] at hm1 hm2
         have hstep : jt1EntryX (ℓ - 1 - i₂.val) (rowCount (rowEntry T i₂)) (v.val / W + 1) <
@@ -1316,8 +1302,8 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
           have hcard_le : (Finset.univ.filter fun c : Fin (lamFun i₂) =>
                 (rowEntry T i₂ c).val < v.val / W + 1).card ≤
               (Finset.univ.filter fun c : Fin (lamFun i₁) =>
-                (rowEntry T i₁ c).val < v.val / W).card := by
-            refine Finset.card_le_card_of_injOn
+                (rowEntry T i₁ c).val < v.val / W).card :=
+            Finset.card_le_card_of_injOn
               (fun c : Fin (lamFun i₂) =>
                 (⟨c.val, c.isLt.trans_le (hlam hlt.le)⟩ : Fin (lamFun i₁)))
               (fun c hc => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
@@ -1343,24 +1329,21 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
     have hrow₂ : ∀ i : Fin ℓ, Monotone (rowEntry T₂ i) := fun i c₁ c₂ hc =>
       ((mem_finSSYTFinset_iff T₂.val).mp T₂.prop).left _ _ rfl hc
     apply Subtype.ext
-    funext ⟨⟨r, c⟩, hrc⟩
-    have hr_lt : r < ℓ := lt_of_lt_of_le
-      (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_colLen.mp hrc) (lam.colLen_anti 0 c (Nat.zero_le _)))
-      hℓ
-    have hc_lt : c < lamFun ⟨r, hr_lt⟩ := YoungDiagram.mem_iff_lt_rowLen.mp hrc
-    have hrc_eq := jt1PathFrom_injective_exp (congrFun heq ⟨r, hr_lt⟩)
+    funext cell
+    let i : Fin ℓ := ⟨cell.val.fst, hbox_row cell⟩
+    let c : Fin (lamFun i) := ⟨cell.val.snd, YoungDiagram.mem_iff_lt_rowLen.mp cell.prop⟩
+    have hrc_eq := jt1PathFrom_injective_exp (congrFun heq i)
     exact fin_eq_of_val_lt_iff fun y => by
-      have h1 := monotone_row_lt_iff_val_lt_card (hrow₁ ⟨r, hr_lt⟩) ⟨c, hc_lt⟩ y
-      have h2 := monotone_row_lt_iff_val_lt_card (hrow₂ ⟨r, hr_lt⟩) ⟨c, hc_lt⟩ y
+      have h1 := monotone_row_lt_iff_val_lt_card (hrow₁ i) c y
+      have h2 := monotone_row_lt_iff_val_lt_card (hrow₂ i) c y
       rw [← sum_filter_lt_rowCount, hrc_eq, sum_filter_lt_rowCount] at h1
       exact h1.trans h2.symm
   · intro P hP
-    have hPni := (Finset.mem_filter.mp hP).left
-    have hPch := (Finset.mem_filter.mp hP).right
+    obtain ⟨hPni, hPch⟩ := Finset.mem_filter.mp hP
     have hPpi := Fintype.mem_piFinset.mp (Finset.mem_filter.mp hPni).left
     have hex_row : ∀ i : Fin ℓ, ∃ (r : Fin (lamFun i) → Fin n),
         Monotone r ∧ P i = jt1PathFrom (ℓ - 1 - i.val) (rowCount r)
-          (by rw [sum_rowCount]; have := i.isLt; have := hlam_le i; omega) n le_rfl := by
+          ((sum_rowCount r).symm ▸ hbound i) n le_rfl := by
       intro i
       obtain ⟨exp, hsum, hPi_eq⟩ := jt1_chain_path_eq hW (hPpi i) (hPch i)
       have hsum_lam : ∑ j : Fin n, exp j = lamFun i := by
@@ -1369,36 +1352,25 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
       obtain ⟨r, hrmono, rfl⟩ := exists_monotone_of_sum_eq exp hsum_lam
       exact ⟨r, hrmono, hPi_eq⟩
     choose r hrmono hPeq using hex_row
-    have hbox_row : ∀ cell : YoungBox lam, cell.val.fst < ℓ := fun cell =>
-      lt_of_lt_of_le
-        (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_colLen.mp cell.prop)
-          (lam.colLen_anti 0 cell.val.snd (Nat.zero_le _))) hℓ
     let Tfn : YoungBox lam → Fin n := fun cell =>
       r ⟨cell.val.fst, hbox_row cell⟩
         ⟨cell.val.snd, YoungDiagram.mem_iff_lt_rowLen.mp cell.prop⟩
     have hTmem : Tfn ∈ finSSYTFinset lam n := by
       rw [mem_finSSYTFinset_iff]
-      refine ⟨fun a b hr hc => ?_, ?_⟩
-      · cases a with
-        | mk a ha =>
-          cases b with
-          | mk b hb =>
-            cases a
-            cases b
-            dsimp only at hr hc ⊢
-            subst hr
-            exact hrmono _ hc
+      refine ⟨?_, ?_⟩
+      · rintro ⟨⟨r₁, c₁⟩, h₁⟩ ⟨⟨r₂, c₂⟩, h₂⟩ hr hc
+        dsimp only at hr hc ⊢
+        subst hr
+        exact hrmono _ hc
       · have hadj : ∀ (i : Fin ℓ) (hi : i.val + 1 < ℓ) (c : Fin (lamFun ⟨i.val + 1, hi⟩)),
             r i ⟨c.val, c.isLt.trans_le
-              (hlam (show i ≤ ⟨i.val + 1, hi⟩ by change i.val ≤ i.val + 1; omega))⟩ <
+              (hlam (show i ≤ ⟨i.val + 1, hi⟩ from Nat.le_succ i.val))⟩ <
               r ⟨i.val + 1, hi⟩ c := by
           intro i hi c
           let i' : Fin ℓ := ⟨i.val + 1, hi⟩
-          have hii' : i < i' := by change i.val < i.val + 1; omega
-          have hstart : ℓ - 1 - i'.val < ℓ - 1 - i.val := by
-            have := i.isLt
-            dsimp [i']
-            omega
+          have hii' : i < i' := Nat.lt_succ_self i.val
+          have hstart : ℓ - 1 - i'.val < ℓ - 1 - i.val :=
+            Nat.sub_lt_sub_left (lt_of_lt_of_le hii' (Nat.le_sub_one_of_lt i'.isLt)) hii'
           have hlev := (jt1_disjoint_level_bound hstart
             (nonIntersecting_disjoint_of_lt hPni hii' (hPeq i') (hPeq i))).left
             (r i' c).val (r i' c).isLt
@@ -1406,14 +1378,10 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
           rw [sum_filter_lt_rowCount, sum_filter_lt_rowCount] at hlev
           have hc_lt_i' := (monotone_row_lt_iff_val_lt_card (hrmono i') c ((r i' c).val + 1)).mp
             (Nat.lt_succ_self _)
-          have hc_lt_i : c.val <
-              (Finset.univ.filter fun c' : Fin (lamFun i) =>
-                (r i c').val < (r i' c).val).card := by
-            have := i.isLt
-            dsimp only [i'] at hlev hc_lt_i' ⊢
-            omega
-          exact (monotone_row_lt_iff_val_lt_card (hrmono i)
-            ⟨c.val, c.isLt.trans_le (hlam hii'.le)⟩ (r i' c).val).mpr hc_lt_i
+          refine (monotone_row_lt_iff_val_lt_card (hrmono i)
+            ⟨c.val, c.isLt.trans_le (hlam hii'.le)⟩ (r i' c).val).mpr ?_
+          dsimp only [i'] at hlev hc_lt_i' ⊢
+          omega
         intro a b hr hc
         have hlt_i : (⟨a.val.fst, hbox_row a⟩ : Fin ℓ) < ⟨b.val.fst, hbox_row b⟩ := hr
         have hstep := rel_of_adj_fin
@@ -1432,7 +1400,7 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
             rowCount (rowEntry T i) j := fun i => by
       dsimp only [pathOfSSYT]
       rw [(jt1PathFrom_spec R _ _ _ n le_rfl).right.right.right.right,
-        show Finset.univ.filter (fun j : Fin n => n - n ≤ j.val) = Finset.univ by ext j; simp]
+        Finset.filter_true_of_mem fun _ _ => Nat.sub_self n ▸ Nat.zero_le _]
     simp_rw [hprod_row]
     rw [Finset.prod_comm]
     simp_rw [Finset.prod_pow_eq_pow_sum]
@@ -1446,24 +1414,17 @@ private theorem schurPoly_eq_det_completeHomogSym (R : Type u) [CommRing R] (n :
           YoungBox lam))
         (fun p hp => Finset.mem_filter.mpr
           ⟨Finset.mem_univ _, (Finset.mem_filter.mp (Finset.mem_sigma.mp hp).right).right⟩)
-        (fun p₁ _ p₂ _ h => by
-          have h1 := congrArg (fun x : YoungBox lam => x.val.fst) h
-          have h2 := congrArg (fun x : YoungBox lam => x.val.snd) h
-          cases p₁; cases p₂
-          have hf : _ = _ := Fin.ext h1
-          subst hf
-          exact Sigma.ext rfl (heq_of_eq (Fin.ext h2)))
-        (fun cell hcell => by
-          have hr_lt : cell.val.fst < ℓ := lt_of_lt_of_le
-            (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_colLen.mp cell.prop)
-              (lam.colLen_anti 0 cell.val.snd (Nat.zero_le _))) hℓ
-          exact ⟨⟨⟨cell.val.fst, hr_lt⟩,
-            ⟨cell.val.snd, YoungDiagram.mem_iff_lt_rowLen.mp cell.prop⟩⟩,
-            Finset.mem_sigma.mpr ⟨Finset.mem_univ _,
-              Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hcell).right⟩⟩,
-            Subtype.ext rfl⟩)
+        (fun ⟨i₁, c₁⟩ _ ⟨i₂, c₂⟩ _ h => by
+          obtain rfl : i₁ = i₂ := Fin.ext (congrArg (fun x : YoungBox lam => x.val.fst) h)
+          exact Sigma.ext rfl (heq_of_eq
+            (Fin.ext (congrArg (fun x : YoungBox lam => x.val.snd) h))))
+        (fun cell hcell => ⟨⟨⟨cell.val.fst, hbox_row cell⟩,
+          ⟨cell.val.snd, YoungDiagram.mem_iff_lt_rowLen.mp cell.prop⟩⟩,
+          Finset.mem_sigma.mpr ⟨Finset.mem_univ _,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hcell).right⟩⟩,
+          Subtype.ext rfl⟩)
     simp_rw [hsum_wt]
-    exact Cslib.MvPolynomial.monomial_equivFunOnFinite_eq_prod (finSSYTCount T.val)
+    exact MvPolynomial.monomial_equivFunOnFinite_eq_prod (finSSYTCount T.val)
 
 /-- **First Jacobi–Trudi Identity** over every `[CommRing R]`, stated on `YoungDiagram` and
 Mathlib's `MvPolynomial.hsymm`. -/
@@ -1476,7 +1437,7 @@ theorem schurPoly_eq_det_hsymm (R : Type u) [CommRing R] (n ℓ : ℕ)
         else 0) := by
   simpa only [completeHomogSym_eq_hsymm] using schurPoly_eq_det_completeHomogSym R n lam hℓ
 
-/-! #### 3B. Second Jacobi–Trudi (`schurPoly_eq_det_esymm`) & Diagonal Grid -/
+/-! #### 2B. Second Jacobi–Trudi (`schurPoly_eq_det_esymm`) & Diagonal Grid -/
 
 private def diagStep (W H : ℕ) (u v : Fin (W * (H + 1))) : Prop :=
   v.val / W = u.val / W + 1 ∧ (v.val % W = u.val % W ∨ v.val % W = u.val % W + 1)
@@ -2064,14 +2025,23 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
   have hlam'_le : ∀ j : Fin m, lam' j ≤ ℓ := fun j => lam.colLen_anti 0 j.val (Nat.zero_le _)
   let W : ℕ := ℓ + m + 1
   have hW : 0 < W := by omega
+  have hbound : ∀ j : Fin m, m - 1 - j.val + lam' j < W := fun j => by
+    have := j.isLt
+    have := hlam'_le j
+    omega
+  have hbox_col : ∀ cell : YoungBox lam, cell.val.snd < m := fun cell =>
+    lt_of_lt_of_le (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
+      (lam.rowLen_anti 0 cell.val.fst (Nat.zero_le _))) hm
   let stepWt : Fin n → MvPolynomial (Fin n) R := MvPolynomial.X
   rw [det_jt_eq_sum_nonIntersecting_isChain (diagWeight W n stepWt) (diagStep W n)
       (diagWeight_eq_zero_of_not_step W n stepWt) (MvPolynomial.esymm (Fin n) R) lam' (by omega)
-      (fun j => by have := j.isLt; have := hlam'_le j; omega)
+      (fun j => by
+        have := j.isLt
+        have := hlam'_le j
+        omega)
       (fun x₀ x₁ => by
         rw [dagPathWeightSum_diag hW stepWt x₀ x₁ 0 n (Nat.zero_le n) le_rfl,
-          show (Finset.univ.filter fun k : Fin n => 0 ≤ k.val ∧ k.val < n) = Finset.univ by
-            ext k; simp]
+          Finset.filter_true_of_mem fun k _ => ⟨Nat.zero_le _, k.isLt⟩]
         rfl) (by
         intro σ i j hij hσji P hP hall
         have hpi := (Fintype.mem_piFinset.mp (Finset.mem_filter.mp hP).left) i
@@ -2080,22 +2050,16 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
           diag_chain_path_eq hW (Nat.zero_le n) le_rfl hpi (hall i)
         obtain ⟨Sj, hsum_j, _, hPj_eq⟩ :=
           diag_chain_path_eq hW (Nat.zero_le n) le_rfl hpj (hall j)
-        have hstart : m - 1 - j.val < m - 1 - i.val := by
-          have := i.isLt
-          have := j.isLt
-          have : i.val < j.val := hij
-          omega
+        have hstart : m - 1 - j.val < m - 1 - i.val :=
+          Nat.sub_lt_sub_left (lt_of_lt_of_le hij (Nat.le_sub_one_of_lt j.isLt)) hij
         have hend := diag_disjoint_level_bound hW le_rfl le_rfl (fun k _ => k.isLt)
           (fun k _ => k.isLt) hstart (nonIntersecting_disjoint_of_lt hP hij hPj_eq hPi_eq)
           n (by simp)
-        have hfilt_eq : ∀ S : Finset (Fin n),
-            (S.filter fun k : Fin n => k.val < n) = S := fun S => by
-          ext k
-          simp
-        rw [hfilt_eq, hfilt_eq] at hend
+        rw [Finset.filter_true_of_mem fun k _ => k.isLt,
+          Finset.filter_true_of_mem fun k _ => k.isLt] at hend
         have hlam'_mono : lam' (σ i) ≤ lam' (σ j) := hlam'_ant hσji.le
-        have hσi_lt := (σ i).isLt
-        have hσj_lt := (σ j).isLt
+        have hσi_lt : (σ i).val < m := (σ i).isLt
+        have hσj_lt : (σ j).val < m := (σ j).isLt
         have hσ_val : (σ j).val < (σ i).val := hσji
         change m - 1 - j.val + Sj.card = lam' (σ j) + (m - 1 - (σ j).val) at hsum_j
         change m - 1 - i.val + Si.card = lam' (σ i) + (m - 1 - (σ i).val) at hsum_i
@@ -2104,18 +2068,15 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
   let colFun (T : FinSSYT lam n) (j : Fin m) (r : Fin (lam' j)) : Fin n :=
     T.val ⟨(r.val, j.val), YoungDiagram.mem_iff_lt_colLen.mpr r.isLt⟩
   have hcol_strictMono : ∀ (T : FinSSYT lam n) (j : Fin m), StrictMono (colFun T j) :=
-    fun T j r₁ r₂ hlt =>
-      ((mem_finSSYTFinset_iff T.val).mp T.prop).right _ _ hlt rfl
-  let colSet' (T : FinSSYT lam n) (j : Fin m) : Finset (Fin n) :=
-    Finset.univ.image (colFun T j)
+    fun T j r₁ r₂ hlt => ((mem_finSSYTFinset_iff T.val).mp T.prop).right _ _ hlt rfl
+  let colSet' (T : FinSSYT lam n) (j : Fin m) : Finset (Fin n) := Finset.univ.image (colFun T j)
   have hcolSet_card : ∀ (T : FinSSYT lam n) (j : Fin m), (colSet' T j).card = lam' j :=
     fun T j => (Finset.card_image_of_injective _ (hcol_strictMono T j).injective).trans
       (Finset.card_fin _)
   have hcolSet_filter : ∀ (T : FinSSYT lam n) (j : Fin m) (y : ℕ),
       ((colSet' T j).filter fun a : Fin n => a.val < y).card =
-        (Finset.univ.filter fun r : Fin (lam' j) => (colFun T j r).val < y).card := by
-    intro T j y
-    refine (Finset.card_bij (fun r _ => colFun T j r)
+        (Finset.univ.filter fun r : Fin (lam' j) => (colFun T j r).val < y).card := fun T j y =>
+    (Finset.card_bij (fun r _ => colFun T j r)
       (fun r hr => Finset.mem_filter.mpr
         ⟨Finset.mem_image_of_mem _ (Finset.mem_univ r), (Finset.mem_filter.mp hr).right⟩)
       (fun _ _ _ _ heq => (hcol_strictMono T j).injective heq)
@@ -2124,8 +2085,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
         exact ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ha).right⟩,
           rfl⟩)).symm
   let pathOfSSYT (T : FinSSYT lam n) : Fin m → List (Fin (W * (n + 1))) := fun j =>
-    diagPathOfSet (m - 1 - j.val) (colSet' T j)
-      (by rw [hcolSet_card T j]; have := j.isLt; have := hlam'_le j; omega)
+    diagPathOfSet (m - 1 - j.val) (colSet' T j) ((hcolSet_card T j).symm ▸ hbound j)
       0 n (Nat.zero_le n) le_rfl
   refine Finset.sum_bij (fun T _ => pathOfSSYT T) ?_ ?_ ?_ ?_
   · intro T _
@@ -2135,13 +2095,13 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
       fun j => (diagPathOfSet_spec hW stepWt _ _ _ (Nat.zero_le n) le_rfl
         (fun a _ => ⟨Nat.zero_le _, a.isLt⟩)).left⟩
     · have hsp := diagPathOfSet_spec hW stepWt (m - 1 - j.val) (colSet' T j)
-        (by rw [hcolSet_card T j]; have := j.isLt; have := hlam'_le j; omega)
+        ((hcolSet_card T j).symm ▸ hbound j)
         (Nat.zero_le n) le_rfl (fun a _ => ⟨Nat.zero_le _, a.isLt⟩)
       refine mem_dagPaths_iff.mpr
         ⟨List.IsChain.pairwise (hsp.left.imp fun _ _ h => diagStep_lt hW h), hsp.right.left, ?_⟩
       rw [hsp.right.right.left]
       congr 2
-      apply Fin.ext
+      refine Fin.ext ?_
       dsimp [jtSnk]
       rw [hcolSet_card T j, Nat.add_comm]
     · have hm1 := (diagPathOfSet_spec hW stepWt _ _ _ (Nat.zero_le n) le_rfl
@@ -2153,7 +2113,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
           ((colSet' T j₁).filter fun a : Fin n => 0 ≤ a.val ∧ a.val < v.val / W).card := by
         simp only [Nat.zero_le, true_and]
         rw [hcolSet_filter T j₂, hcolSet_filter T j₁]
-        refine Finset.card_le_card_of_injOn
+        exact Finset.card_le_card_of_injOn
           (fun r : Fin (lam' j₂) =>
             (⟨r.val, r.isLt.trans_le (hlam'_ant hlt.le)⟩ : Fin (lam' j₁)))
           (fun r hr => by
@@ -2163,26 +2123,20 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
             exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
               lt_of_le_of_lt hle_row (Finset.mem_filter.mp hr).right⟩)
           (fun _ _ _ _ h => Fin.ext (by simpa using congrArg Fin.val h))
-      have hj1 := j₁.isLt
-      have hj2 := j₂.isLt
-      have hltv : j₁.val < j₂.val := hlt
+      have hstart : m - 1 - j₂.val < m - 1 - j₁.val :=
+        Nat.sub_lt_sub_left (lt_of_lt_of_le hlt (Nat.le_sub_one_of_lt j₂.isLt)) hlt
       omega
   · intro T₁ _ T₂ _ heq
     have hset_eq : ∀ j : Fin m, colSet' T₁ j = colSet' T₂ j := fun j =>
       diagPathOfSet_injective_set hW (Nat.zero_le n) le_rfl
         (fun a _ => ⟨Nat.zero_le _, a.isLt⟩) (fun a _ => ⟨Nat.zero_le _, a.isLt⟩) (congrFun heq j)
     apply Subtype.ext
-    funext ⟨⟨i, c⟩, hic⟩
-    have hc_lt : c < m := lt_of_lt_of_le
-      (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp hic) (lam.rowLen_anti 0 i (Nat.zero_le _)))
-      hm
-    let j : Fin m := ⟨c, hc_lt⟩
-    have hi_lt : i < lam' j := YoungDiagram.mem_iff_lt_colLen.mp hic
+    funext cell
+    let j : Fin m := ⟨cell.val.snd, hbox_col cell⟩
+    let r : Fin (lam' j) := ⟨cell.val.fst, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
     exact fin_eq_of_val_lt_iff fun y => by
-      have h1 :=
-        monotone_row_lt_iff_val_lt_card (hcol_strictMono T₁ j).monotone ⟨i, hi_lt⟩ y
-      have h2 :=
-        monotone_row_lt_iff_val_lt_card (hcol_strictMono T₂ j).monotone ⟨i, hi_lt⟩ y
+      have h1 := monotone_row_lt_iff_val_lt_card (hcol_strictMono T₁ j).monotone r y
+      have h2 := monotone_row_lt_iff_val_lt_card (hcol_strictMono T₂ j).monotone r y
       rw [← hcolSet_filter T₁ j y, hset_eq j] at h1
       rw [← hcolSet_filter T₂ j y] at h2
       exact h1.trans h2.symm
@@ -2191,8 +2145,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
     have hPch := (Finset.mem_filter.mp hP).right
     have hPpi := Fintype.mem_piFinset.mp (Finset.mem_filter.mp hPni).left
     have hex_set : ∀ j : Fin m, ∃ (S : Finset (Fin n)) (hcard : S.card = lam' j),
-        P j = diagPathOfSet (m - 1 - j.val) S
-          (by rw [hcard]; have := j.isLt; have := hlam'_le j; omega)
+        P j = diagPathOfSet (m - 1 - j.val) S (hcard.symm ▸ hbound j)
           0 n (Nat.zero_le n) le_rfl := by
       intro j
       obtain ⟨S, hsum, _, hPj_eq⟩ := diag_chain_path_eq hW (Nat.zero_le n) le_rfl (hPpi j) (hPch j)
@@ -2202,34 +2155,30 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
       exact ⟨S, hcard, hPj_eq⟩
     choose S hScard hPeq using hex_set
     let colEmb (j : Fin m) : Fin (lam' j) ↪o Fin n := (S j).orderEmbOfFin (hScard j)
-    have hbox_col : ∀ cell : YoungBox lam, cell.val.snd < m := fun cell =>
-      lt_of_lt_of_le
-        (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
-          (lam.rowLen_anti 0 cell.val.fst (Nat.zero_le _))) hm
     let Tfn : YoungBox lam → Fin n := fun cell =>
-      let j : Fin m := ⟨cell.val.snd, hbox_col cell⟩
-      colEmb j ⟨cell.val.fst, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
+      colEmb ⟨cell.val.snd, hbox_col cell⟩
+        ⟨cell.val.fst, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
     have hTmem : Tfn ∈ finSSYTFinset lam n := by
       rw [mem_finSSYTFinset_iff]
-      refine ⟨?_, fun a b hr hc => ?_⟩
+      refine ⟨?_, ?_⟩
       · have hadj_col : ∀ (j : Fin m) (hj : j.val + 1 < m) (r : Fin (lam' ⟨j.val + 1, hj⟩)),
             colEmb j ⟨r.val, r.isLt.trans_le
-              (hlam'_ant (show j ≤ ⟨j.val + 1, hj⟩ by change j.val ≤ j.val + 1; omega))⟩ ≤
+              (hlam'_ant (show j ≤ ⟨j.val + 1, hj⟩ from Nat.le_succ j.val))⟩ ≤
               colEmb ⟨j.val + 1, hj⟩ r := by
           intro j hj r
           let j' : Fin m := ⟨j.val + 1, hj⟩
-          have hjj' : j < j' := by change j.val < j.val + 1; omega
+          have hjj' : j < j' := Nat.lt_succ_self j.val
           have hr_lt_j : r.val < lam' j := r.isLt.trans_le (hlam'_ant hjj'.le)
-          have hstart : m - 1 - j'.val < m - 1 - j.val := by
-            have := j.isLt
-            dsimp [j']
-            omega
+          have hstart : m - 1 - j'.val < m - 1 - j.val :=
+            Nat.sub_lt_sub_left (lt_of_lt_of_le hjj' (Nat.le_sub_one_of_lt j'.isLt)) hjj'
           by_contra hgt
           have hlt : colEmb j' r < colEmb j ⟨r.val, hr_lt_j⟩ := lt_of_not_ge hgt
           let y := (colEmb j ⟨r.val, hr_lt_j⟩).val
           have hlev := diag_disjoint_level_bound hW le_rfl le_rfl (fun k _ => k.isLt)
             (fun k _ => k.isLt) hstart (nonIntersecting_disjoint_of_lt hPni hjj' (hPeq j') (hPeq j))
-            y (by rw [min_self]; exact (colEmb j ⟨r.val, hr_lt_j⟩).isLt.le)
+            y (by
+              simp only [min_self]
+              exact (colEmb j ⟨r.val, hr_lt_j⟩).isLt.le)
           have hcard_j : ((S j).filter fun a : Fin n => a.val < y).card = r.val :=
             Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin (S j) (hScard j) ⟨r.val, hr_lt_j⟩
           have hcard_j' : r.val + 1 ≤ ((S j').filter fun a : Fin n => a.val < y).card := by
@@ -2249,13 +2198,11 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
             have hle := Finset.card_le_card hsub
             rw [Finset.card_insert_of_notMem hnot, hcard_r] at hle
             exact hle
-          have hj_lt := j.isLt
           dsimp only [j'] at hlev hcard_j'
           omega
         intro a b hr hc
         rcases eq_or_lt_of_le hc with hc_eq | hlt
-        · have hab : a = b := Subtype.ext (Prod.ext hr hc_eq)
-          rw [hab]
+        · rw [Subtype.ext (Prod.ext hr hc_eq)]
         · have hstep := rel_of_adj_fin
             (R := fun x y => ∀ (hx : a.val.fst < lam' x) (hy : a.val.fst < lam' y),
               colEmb x ⟨a.val.fst, hx⟩ ≤ colEmb y ⟨a.val.fst, hy⟩)
@@ -2263,17 +2210,12 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
             (fun j hj _ hy => hadj_col j hj ⟨a.val.fst, hy⟩)
             (show (⟨a.val.snd, hbox_col a⟩ : Fin m) < ⟨b.val.snd, hbox_col b⟩ from hlt)
             (YoungDiagram.mem_iff_lt_colLen.mp a.prop)
-            (by rw [hr]; exact YoungDiagram.mem_iff_lt_colLen.mp b.prop)
+            (hr ▸ YoungDiagram.mem_iff_lt_colLen.mp b.prop)
           simpa only [Tfn, hr] using hstep
-      · cases a with
-        | mk a ha =>
-          cases b with
-          | mk b hb =>
-            cases a
-            cases b
-            dsimp only at hr hc ⊢
-            subst hc
-            exact (colEmb _).lt_iff_lt.mpr hr
+      · rintro ⟨⟨r₁, c₁⟩, h₁⟩ ⟨⟨r₂, c₂⟩, h₂⟩ hr hc
+        dsimp only at hr hc ⊢
+        subst hc
+        exact (colEmb _).lt_iff_lt.mpr hr
     refine ⟨⟨Tfn, hTmem⟩, Finset.mem_univ _, funext fun j => ?_⟩
     rw [hPeq j]
     have hcol_eq : colSet' ⟨Tfn, hTmem⟩ j = S j := by
@@ -2292,28 +2234,22 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
           ∏ a ∈ colSet' T j, (MvPolynomial.X a : MvPolynomial (Fin n) R) := fun j =>
       (diagPathOfSet_spec hW stepWt _ _ _ (Nat.zero_le n) le_rfl
         (fun a _ => ⟨Nat.zero_le _, a.isLt⟩)).right.right.right.right
-    simp_rw [hprod_col, Cslib.MvPolynomial.prod_X_eq_monomial_indicator]
-    rw [prod_monomial_one]
+    simp_rw [hprod_col, MvPolynomial.prod_X_eq_monomial_indicator]
+    rw [← MvPolynomial.monomial_sum_one]
     have hwt_eq : (∑ j : Fin m, Finsupp.equivFunOnFinite.symm fun a : Fin n =>
         if a ∈ colSet' T j then 1 else 0) =
         Finsupp.equivFunOnFinite.symm (finSSYTCount T.val) := by
       ext a
-      rw [finsupp_finset_sum_apply]
+      rw [Finset.sum_apply']
       change ∑ j : Fin m, (if a ∈ colSet' T j then 1 else 0) =
         (Finset.univ.filter fun cell : YoungBox lam => T.val cell = a).card
       rw [Finset.sum_boole]
       have hcol := ((mem_finSSYTFinset_iff T.val).mp T.prop).right
       have hbij : (Finset.univ.filter fun j : Fin m => a ∈ colSet' T j).card =
           (Finset.univ.filter fun cell : YoungBox lam => T.val cell = a).card := by
-        refine (Finset.card_bij
-          (fun cell _ => (⟨cell.val.snd, lt_of_lt_of_le
-            (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
-              (lam.rowLen_anti 0 cell.val.fst (Nat.zero_le _))) hm⟩ : Fin m))
+        refine (Finset.card_bij (fun cell _ => (⟨cell.val.snd, hbox_col cell⟩ : Fin m))
           ?_ ?_ ?_).symm
         · intro cell hcell
-          let j : Fin m := ⟨cell.val.snd, lt_of_lt_of_le
-            (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
-              (lam.rowLen_anti 0 cell.val.fst (Nat.zero_le _))) hm⟩
           exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_image.mpr
             ⟨⟨cell.val.fst, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩,
               Finset.mem_univ _, (Finset.mem_filter.mp hcell).right⟩⟩
@@ -2332,12 +2268,12 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
           exact Subtype.ext (Prod.ext hrow_eq hval)
         · intro j hj
           obtain ⟨r, _, hTr⟩ := Finset.mem_image.mp (Finset.mem_filter.mp hj).right
-          let cell : YoungBox lam := ⟨(r.val, j.val), YoungDiagram.mem_iff_lt_colLen.mpr r.isLt⟩
-          exact ⟨cell, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hTr⟩, Fin.ext rfl⟩
+          exact ⟨⟨(r.val, j.val), YoungDiagram.mem_iff_lt_colLen.mpr r.isLt⟩,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hTr⟩, Fin.ext rfl⟩
       exact_mod_cast hbij
     rw [hwt_eq]
 
-/-! #### 3C. Single-row/col, Cauchy Bialternant, & Weyl Dimension -/
+/-! #### 2C. Single-row/col, Cauchy Bialternant, & Weyl Dimension -/
 
 /-- Single-row (`s_{(d)} = h_d`) and single-column (`s_{(1^d)} = e_d`) Schur specializations. -/
 theorem schurPoly_singleRow_and_singleCol (R : Type u) [CommRing R] (n d : ℕ) :
@@ -2372,7 +2308,7 @@ private theorem sum_alt_elemSymOmit_mul_completeHomogSym (R : Type u) [CommRing 
         (if r ≤ M then completeHomogSym R n (M - r) else 0) =
       (MvPolynomial.X j : MvPolynomial (Fin n) R) ^ M := by
   ext μ
-  rw [MvPolynomial.coeff_sum, X_pow_eq_monomial, MvPolynomial.coeff_monomial]
+  rw [MvPolynomial.coeff_sum, MvPolynomial.X_pow_eq_monomial, MvPolynomial.coeff_monomial]
   let S_other : Finset (Fin n) := (Finset.univ.erase j).filter fun i => 0 < μ i
   have hterm : ∀ r ∈ Finset.range n,
       ((-1 : MvPolynomial (Fin n) R) ^ r * elemSymOmit R n j r *
@@ -2565,24 +2501,13 @@ theorem card_boundedSSYTFinset_mul_prod_diff {n : ℕ}
           ((Polynomial.X : Polynomial ℚ) ^ a *
             ∑ u ∈ Finset.range (b - a), (Polynomial.X : Polynomial ℚ) ^ u) := by
     intro a b hab
-    have h1 : ((Polynomial.X : Polynomial ℚ) - 1) *
-        ∑ u ∈ Finset.range (b - a), (Polynomial.X : Polynomial ℚ) ^ u =
-        (Polynomial.X : Polynomial ℚ) ^ (b - a) - 1 := by
-      have htele : ∀ m : ℕ, ((Polynomial.X : Polynomial ℚ) - 1) *
-          ∑ u ∈ Finset.range m, (Polynomial.X : Polynomial ℚ) ^ u =
-          (Polynomial.X : Polynomial ℚ) ^ m - 1 := by
-        intro m
-        induction m with
-        | zero => simp
-        | succ m ihm =>
-          rw [Finset.sum_range_succ, mul_add, ihm, pow_succ]
-          ring
-      exact htele (b - a)
     calc (Polynomial.X : Polynomial ℚ) ^ a - (Polynomial.X : Polynomial ℚ) ^ b
         = -((Polynomial.X : Polynomial ℚ) ^ a * ((Polynomial.X : Polynomial ℚ) ^ (b - a) - 1)) := by
-            rw [mul_sub, mul_one, ← pow_add, Nat.add_sub_cancel' hab]; ring
+            rw [mul_sub, mul_one, ← pow_add, Nat.add_sub_cancel' hab]
+            ring
       _ = -((Polynomial.X : Polynomial ℚ) ^ a * (((Polynomial.X : Polynomial ℚ) - 1) *
-            ∑ u ∈ Finset.range (b - a), (Polynomial.X : Polynomial ℚ) ^ u)) := by rw [h1]
+            ∑ u ∈ Finset.range (b - a), (Polynomial.X : Polynomial ℚ) ^ u)) := by
+            rw [mul_geom_sum]
       _ = (-((Polynomial.X : Polynomial ℚ) - 1)) *
             ((Polynomial.X : Polynomial ℚ) ^ a *
               ∑ u ∈ Finset.range (b - a), (Polynomial.X : Polynomial ℚ) ^ u) := by ring
@@ -2671,7 +2596,7 @@ theorem card_boundedSSYTFinset_mul_prod_diff {n : ℕ}
 
 end GridAndJacobiTrudi
 
-/-! ### 4. Binomial total nonnegativity, Catalan Hankel determinants, & MacMahon box formula -/
+/-! ### 3. Binomial total nonnegativity, Catalan Hankel determinants, & MacMahon box formula -/
 
 section EnumerativeCorollaries
 
@@ -2704,7 +2629,7 @@ theorem det_choose_nonneg {k : ℕ} {a b : Fin k → ℕ} (ha : StrictMono a) (h
     simp only [hleB, ↓reduceIte, hsub, stepWt, Finset.prod_const_one, Finset.sum_const,
       nsmul_eq_mul, mul_one, Finset.card_powersetCard]
     have hcard_a : (Finset.univ.filter fun t : Fin H => 0 ≤ t.val ∧ t.val < a i).card = a i := by
-      simpa using card_fin_filter_val_lt (m := H) (ha_le i)
+      simpa using Fin.card_filter_val_lt_of_le (n := H) (ha_le i)
     rw [hcard_a]
   rw [← Matrix.det_transpose, ← hmat,
     det_dagPathWeightSum_eq_sum_nonIntersecting_isChain (diagWeight W H stepWt) (diagStep W H)
@@ -3200,7 +3125,8 @@ theorem card_planePartitions_macmahon (a b c : ℕ) :
         if j.val ≤ b + i.val then ((b + c).choose (b + i.val - j.val) : ℤ) else 0) := by
     rw [htrans, card_planePartitions_eq_card_ssyt b a c]
     have hhm : (rectDiagram b a).rowLen 0 ≤ a := by
-      rw [rowLen_rectDiagram]; split_ifs <;> omega
+      rw [rowLen_rectDiagram]
+      split_ifs <;> omega
     have hjt2 := schurPoly_eq_det_esymm ℤ (b + c) a (rectDiagram b a) hhm
     have hcol_rect : ∀ i : Fin a, (rectDiagram b a).colLen i.val = b := fun i => by
       simp only [colLen_rectDiagram, i.isLt, ↓reduceIte]
@@ -3240,7 +3166,8 @@ theorem card_planePartitions_macmahon (a b c : ℕ) :
   have hmul_eq : (planePartitions a b c).card * den = num := by
     rw [card_planePartitions_eq_card_ssyt a b c]
     have hcol_le : (rectDiagram a b).colLen 0 ≤ a + c := by
-      rw [colLen_rectDiagram]; split_ifs <;> omega
+      rw [colLen_rectDiagram]
+      split_ifs <;> omega
     have hweyl := card_boundedSSYTFinset_mul_prod_diff (rectDiagram a b) hcol_le
     let fL (s t : Fin (a + c)) : ℕ := t.val - s.val
     let fR (s t : Fin (a + c)) : ℕ :=
@@ -3315,7 +3242,7 @@ theorem card_planePartitions_macmahon (a b c : ℕ) :
           (fun t ht => by
             have hta := (Finset.mem_filter.mp ht).right.right
             exact ⟨⟨t.val - a, by have := t.isLt; omega⟩, Finset.mem_univ _,
-              Fin.ext (by simp; omega)⟩)
+              Fin.ext (Nat.add_sub_of_le hta)⟩)
           (fun _ _ => rfl))).symm
     have hcross_L : (∏ s : Fin (a + c),
           ∏ t ∈ (Finset.Ioi s).filter (fun t => s.val < a ∧ a ≤ t.val), fL s t) =
@@ -3324,15 +3251,12 @@ theorem card_planePartitions_macmahon (a b c : ℕ) :
       refine Finset.prod_congr rfl fun i _ => Finset.prod_congr rfl fun m _ => ?_
       dsimp only [fL]
       simp only [Fin.val_castAdd, Fin.val_natAdd, Fin.val_rev]
-      have := i.isLt
       omega
     have hcross_R : (∏ s : Fin (a + c),
           ∏ t ∈ (Finset.Ioi s).filter (fun t => s.val < a ∧ a ≤ t.val), fR s t) =
         ∏ i : Fin a, ∏ m : Fin c, (i.val + b + m.val + 1) := by
       rw [hcross_reindex fR]
       refine Finset.prod_congr rfl fun i _ => Finset.prod_congr rfl fun m _ => ?_
-      have hi := i.isLt
-      have hm := m.isLt
       have hi_r : (Fin.castAdd c i.rev).val < a := i.rev.isLt
       have hnot_a : ¬ (Fin.natAdd a m).val < a := by
         simp only [Fin.val_natAdd]

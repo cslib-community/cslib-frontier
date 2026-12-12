@@ -13,13 +13,13 @@ public import Mathlib.Combinatorics.Enumerative.Partition.YoungDiagram
 public import Mathlib.Combinatorics.Young.SemistandardTableau
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
-import CslibFrontier.Foundations.Algebra.MvPolynomial.MonomialProd
 import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Schensted
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Data.Nat.Choose.Multinomial
+import Mathlib.Data.List.Lex
 import Mathlib.GroupTheory.Perm.Sign
 import Mathlib.LinearAlgebra.Basis.Basic
-import Mathlib.Tactic.NormNum.GCD
+import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.TypeStar
 
 /-!
@@ -963,8 +963,8 @@ private theorem rename_swap_adj_schurPoly (R : Type u) [CommRing R] (m : ℕ)
   change (∏ c : YoungBox lam,
       (MvPolynomial.X (Equiv.swap a b (T.val c)) : MvPolynomial (Fin m) R)) =
     ∏ c : YoungBox lam, MvPolynomial.X ((bkFinSwap r hr T).val c)
-  rw [Cslib.MvPolynomial.prod_X_eq_monomial_count Finset.univ (fun c => Equiv.swap a b (T.val c)),
-    Cslib.MvPolynomial.prod_X_eq_monomial_count Finset.univ (bkFinSwap r hr T).val]
+  rw [MvPolynomial.prod_X_eq_monomial_count Finset.univ (fun c => Equiv.swap a b (T.val c)),
+    MvPolynomial.prod_X_eq_monomial_count Finset.univ (bkFinSwap r hr T).val]
   apply congrArg (fun d => MvPolynomial.monomial d (1 : R))
   ext x
   change (Finset.univ.filter fun c : YoungBox lam => Equiv.swap a b (T.val c) = x).card =
@@ -1925,25 +1925,6 @@ private theorem pieriUninsert_backward {m : ℕ} (horiz : Bool) (lam : YoungDiag
     rw [pieriInsertList_append, hl'_ins]
     exact hins_prev
 
-private theorem sigma_rowsToSSYT_surj_eq {m : ℕ} {q : Σ mu : YoungDiagram, FinSSYT mu m}
-    {rows' : List (List (Fin m))} (hv' : ValidTab true rows')
-    (hrows_ins : rows' = ssytToRows q.snd) :
-    (⟨rowsToYoungDiagram rows' hv',
-      rowsToSSYT (lam := rowsToYoungDiagram rows' hv') rows' hv'
-        (rowsToYoungDiagram_rowLens rows' hv').symm⟩ :
-      Σ mu : YoungDiagram, FinSSYT mu m) = q := by
-  have hmu_eq : rowsToYoungDiagram rows' hv' = q.fst := by
-    apply ext_rowLen; intro i
-    rw [rowsToYoungDiagram_rowLen, hrows_ins,
-      ← rowsToYoungDiagram_rowLen _ (ssytToRows_valid q.snd), rowsToYoungDiagram_ssytToRows]
-  cases q with
-  | mk mu U =>
-    dsimp only at hmu_eq hrows_ins ⊢
-    subst hmu_eq
-    congr 1
-    rw [← rowsToSSYT_ssytToRows U]
-    congr 1
-
 private theorem schurPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [CommRing R]
     (m : ℕ) (horiz : Bool) (lam : YoungDiagram) (d : ℕ) (S : Finset α)
     (toList : α → List (Fin m)) (monom : α → MvPolynomial (Fin m) R)
@@ -1973,8 +1954,7 @@ private theorem schurPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [CommRi
       have hcard : (rowsToYoungDiagram rows' hv').card = lam.card + d := by
         rw [rowsToYoungDiagram_ssytToRows] at hst
         cases horiz <;> exact hst.2.2
-      let part : Nat.Partition (lam.card + d) := (rowsToYoungDiagram rows' hv').toPartition hcard
-      ⟨part, rowsToSSYT rows' hv' (by
+      ⟨(rowsToYoungDiagram rows' hv').toPartition hcard, rowsToSSYT rows' hv' (by
         rw [YoungDiagram.ofPartition_toPartition hcard, rowsToYoungDiagram_rowLens])⟩)
     ?_ ?_ ?_ ?_
   · intro p hp
@@ -2002,7 +1982,8 @@ private theorem schurPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [CommRi
       (rowsToYoungDiagram_ssytToRows p₁.fst) (rowsToYoungDiagram_ssytToRows p₂.fst)
       hl1 hl2 hpw1 hpw2 hrows_eq
     have hT_eq : p₁.fst = p₂.fst := by
-      rw [← rowsToSSYT_ssytToRows p₁.fst, ← rowsToSSYT_ssytToRows p₂.fst]; congr 1
+      rw [← rowsToSSYT_ssytToRows p₁.fst, ← rowsToSSYT_ssytToRows p₂.fst]
+      congr 1
     exact Sigma.ext hT_eq (heq_of_eq (hinj_list p₁.snd hx₁ p₂.snd hx₂ hl_eq))
   · intro q hq
     simp only [Finset.mem_sigma, Finset.mem_filter, Finset.mem_univ, true_and, and_true] at hq
@@ -2015,68 +1996,47 @@ private theorem schurPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [CommRi
         (congrArg YoungDiagram.rowLens hbase_eq))
     refine ⟨⟨T, x⟩, Finset.mem_sigma.mpr ⟨Finset.mem_univ _, hxS⟩, ?_⟩
     have hrows_ins : pieriInsertList (ssytToRows T) (toList x) = ssytToRows q.snd := by
-      dsimp only [T]; rw [ssytToRows_rowsToSSYT, hx_eq, hl_ins]
-    have hsig := sigma_rowsToSSYT_surj_eq (q := ⟨YoungDiagram.ofPartition q.fst, q.snd⟩)
-      (pieriInsertList_valid (toList x) (ssytToRows_valid T)) hrows_ins
+      dsimp only [T]
+      rw [ssytToRows_rowsToSSYT, hx_eq, hl_ins]
     have hdiag : rowsToYoungDiagram (pieriInsertList (ssytToRows T) (toList x))
         (pieriInsertList_valid (toList x) (ssytToRows_valid T)) =
-        YoungDiagram.ofPartition q.fst :=
-      congrArg Sigma.fst hsig
-    have hcard_x : (rowsToYoungDiagram (pieriInsertList (ssytToRows T) (toList x))
-        (pieriInsertList_valid (toList x) (ssytToRows_valid T))).card = lam.card + d := by
-      rw [hdiag]; exact YoungDiagram.card_ofPartition q.fst
+        YoungDiagram.ofPartition q.fst := by
+      apply ext_rowLen
+      intro i
+      rw [rowsToYoungDiagram_rowLen, hrows_ins,
+        ← rowsToYoungDiagram_rowLen _ (ssytToRows_valid q.snd), rowsToYoungDiagram_ssytToRows]
     have hpart_eq : (rowsToYoungDiagram (pieriInsertList (ssytToRows T) (toList x))
-        (pieriInsertList_valid (toList x) (ssytToRows_valid T))).toPartition hcard_x = q.fst := by
-      apply YoungDiagram.equivPartition.symm.injective
-      apply Subtype.ext
-      change YoungDiagram.ofPartition _ = YoungDiagram.ofPartition q.fst
-      rw [YoungDiagram.ofPartition_toPartition]
-      exact congrArg Sigma.fst hsig
-    cases q with
-    | mk part U =>
-      dsimp only at hpart_eq hrows_ins ⊢
-      refine Sigma.ext hpart_eq ?_
-      have hU : ∀ (p₁ p₂ : Nat.Partition (lam.card + d)) (hp : p₁ = p₂)
-          (A : FinSSYT (YoungDiagram.ofPartition p₁) m)
-          (B : FinSSYT (YoungDiagram.ofPartition p₂) m),
-          ssytToRows A = ssytToRows B → HEq A B := by
-        rintro _ _ rfl A B hEq
-        exact heq_of_eq (by rw [← rowsToSSYT_ssytToRows A, ← rowsToSSYT_ssytToRows B]; congr 1)
-      refine hU _ _ hpart_eq _ _ ?_
-      rw [ssytToRows_rowsToSSYT]
-      exact hrows_ins
+        (pieriInsertList_valid (toList x) (ssytToRows_valid T))).toPartition
+          (hdiag ▸ YoungDiagram.card_ofPartition q.fst) = q.fst :=
+      YoungDiagram.equivPartition.symm.injective (Subtype.ext (by
+        change YoungDiagram.ofPartition _ = YoungDiagram.ofPartition q.fst
+        rw [YoungDiagram.ofPartition_toPartition]
+        exact hdiag))
+    rcases q with ⟨part, U⟩
+    dsimp only at hpart_eq hrows_ins ⊢
+    refine Sigma.ext hpart_eq ?_
+    have hU : ∀ (p₁ p₂ : Nat.Partition (lam.card + d)) (hp : p₁ = p₂)
+        (A : FinSSYT (YoungDiagram.ofPartition p₁) m)
+        (B : FinSSYT (YoungDiagram.ofPartition p₂) m),
+        ssytToRows A = ssytToRows B → HEq A B := by
+      rintro _ _ rfl A B hEq
+      exact heq_of_eq (by
+        rw [← rowsToSSYT_ssytToRows A, ← rowsToSSYT_ssytToRows B]
+        congr 1)
+    refine hU _ _ hpart_eq _ _ ?_
+    rw [ssytToRows_rowsToSSYT]
+    exact hrows_ins
   · intro p hp
     dsimp only
-    have hmonom := (hspec p.snd (Finset.mem_sigma.mp hp).2).2.2
-    rw [Cslib.MvPolynomial.prod_X_eq_monomial_count Finset.univ p.fst.val,
-      Cslib.MvPolynomial.prod_X_eq_monomial_count Finset.univ]
-    calc
-      MvPolynomial.monomial
-          (Finsupp.equivFunOnFinite.symm fun a =>
-            (Finset.univ.filter fun j => p.fst.val j = a).card)
-          (1 : R) * monom p.snd
-        = MvPolynomial.monomial
-            (Finsupp.equivFunOnFinite.symm fun a =>
-              (Finset.univ.filter fun j => p.fst.val j = a).card) (1 : R) *
-            MvPolynomial.monomial
-              (Finsupp.equivFunOnFinite.symm fun a : Fin m => (toList p.snd).count a) 1 := by
-          rw [hmonom]
-      _ = _ := by
-          rw [MvPolynomial.monomial_mul_monomial, one_mul]
-          apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
-          ext a
-          change finSSYTCount p.fst.val a + (toList p.snd).count a = finSSYTCount _ a
-          rw [finSSYTCount_eq_flatten_count p.fst a, finSSYTCount_eq_flatten_count _ a,
-            ssytToRows_rowsToSSYT,
-            pieriInsertList_count (toList p.snd) (ssytToRows_valid p.fst) a]
-
-private theorem list_ofFn_pairwise_le {m d : ℕ} {f : Fin d → Fin m}
-    (hf : ∀ a b : Fin d, a ≤ b → f a ≤ f b) : (List.ofFn f).Pairwise (· ≤ ·) := by
-  rw [List.pairwise_iff_getElem]
-  intro i j hi hj hij
-  simp only [List.getElem_ofFn]
-  exact hf ⟨i, by simpa only [List.length_ofFn] using hi⟩
-    ⟨j, by simpa only [List.length_ofFn] using hj⟩ (le_of_lt hij)
+    rw [MvPolynomial.prod_X_eq_monomial_count Finset.univ p.fst.val,
+      MvPolynomial.prod_X_eq_monomial_count Finset.univ]
+    conv_lhs => rw [(hspec p.snd (Finset.mem_sigma.mp hp).2).2.2]
+    rw [MvPolynomial.monomial_mul_monomial, one_mul]
+    apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
+    ext a
+    change finSSYTCount p.fst.val a + (toList p.snd).count a = finSSYTCount _ a
+    rw [finSSYTCount_eq_flatten_count p.fst a, finSSYTCount_eq_flatten_count _ a,
+      ssytToRows_rowsToSSYT, pieriInsertList_count (toList p.snd) (ssytToRows_valid p.fst) a]
 
 private theorem hsymm_eq_sum_monotone (R : Type u) [CommRing R] (m d : ℕ) :
     MvPolynomial.hsymm (Fin m) R d =
@@ -2092,8 +2052,8 @@ private theorem hsymm_eq_sum_monotone (R : Type u) [CommRing R] (m d : ℕ) :
     have hperm : (List.ofFn f₁).Perm (List.ofFn f₂) :=
       Multiset.coe_eq_coe.mp (congrArg Subtype.val hEq)
     exact List.ofFn_injective (hperm.eq_of_pairwise (fun _ _ _ _ h1 h2 => le_antisymm h1 h2)
-      (list_ofFn_pairwise_le (Finset.mem_filter.mp hf₁).2)
-      (list_ofFn_pairwise_le (Finset.mem_filter.mp hf₂).2))
+      (List.pairwise_ofFn.mpr fun _ _ h => (Finset.mem_filter.mp hf₁).2 _ _ h.le)
+      (List.pairwise_ofFn.mpr fun _ _ h => (Finset.mem_filter.mp hf₂).2 _ _ h.le))
   · intro s _
     let l : List (Fin m) := s.val.sort (· ≤ ·)
     have hlen : l.length = d := by rw [Multiset.length_sort]; exact s.prop
@@ -2174,8 +2134,9 @@ theorem pieri_horizontal_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungD
       rcases eq_or_lt_of_le hab with rfl | hlt
       · exact le_rfl
       · exact List.pairwise_iff_getElem.mp hl_pw a.val b.val _ _ hlt)
-  refine ⟨List.length_ofFn, list_ofFn_pairwise_le (Finset.mem_filter.mp hf).2, ?_⟩
-  rw [Cslib.MvPolynomial.prod_X_eq_monomial_count Finset.univ f]
+  refine ⟨List.length_ofFn,
+    List.pairwise_ofFn.mpr fun _ _ h => (Finset.mem_filter.mp hf).2 _ _ h.le, ?_⟩
+  rw [MvPolynomial.prod_X_eq_monomial_count Finset.univ f]
   apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
   ext a
   change (Finset.univ.filter fun i : Fin d => f i = a).card = (List.ofFn f).count a
@@ -2205,7 +2166,7 @@ theorem pieri_vertical_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungDia
         Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hcard_eq.trans hl_len⟩, hsort_eq⟩)
   obtain ⟨hlen, hpw, hcnt⟩ := finset_sort_ge_spec s (Finset.mem_powersetCard.mp hs).2
   refine ⟨hlen, hpw, ?_⟩
-  rw [Cslib.MvPolynomial.prod_X_eq_monomial_indicator s]
+  rw [MvPolynomial.prod_X_eq_monomial_indicator s]
   apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
   ext a
   change (if a ∈ s then 1 else 0) = (s.sort (· ≥ ·)).count a
@@ -2271,7 +2232,7 @@ theorem kostkaNum_self (lam : YoungDiagram) : kostkaNum lam lam = 1 := by
   refine ⟨T₀.val, Finset.ext fun T => ?_⟩
   rw [Finset.mem_singleton, Finset.mem_filter, mem_finSSYTFinset_iff]
   exact ⟨fun ⟨hT, hwt⟩ => funext fun c =>
-      Fin.ext ((finSSYT_eq_canonical_of_weight le_rfl hT hwt c).trans (hT₀_val c).symm),
+      Fin.ext ((finSSYT_eq_canonical_of_weight hT hwt c).trans (hT₀_val c).symm),
     fun h => h ▸ ⟨(mem_finSSYTFinset_iff _).mp T₀.prop, hT₀_wt⟩⟩
 
 /-- Kostka dominance triangularity: `K_{λ, μ} ≠ 0 → μ ⊴ λ`. -/
@@ -2586,66 +2547,10 @@ private theorem coeff_schurPoly_eq_kostka (R : Type u) [CommRing R] (m : ℕ)
       dsimp only [T_fn] at hval
       omega
 
-private def diagramLexLt (a b : YoungDiagram) : Prop :=
-  List.Lex (· < ·) a.rowLens b.rowLens
-
-private theorem diagramLexLt_irrefl (a : YoungDiagram) : ¬ diagramLexLt a a := by
-  have aux : ∀ l : List ℕ, ¬ List.Lex (· < ·) l l := fun l => by
-    induction l with
-    | nil => intro h; exact nomatch h
-    | cons _ t ih =>
-      intro h; cases h with
-      | rel hlt => exact lt_irrefl _ hlt
-      | cons ht => exact ih ht
-  exact aux a.rowLens
-
-private theorem diagramLexLt_trans {a b c : YoungDiagram}
-    (h1 : diagramLexLt a b) (h2 : diagramLexLt b c) : diagramLexLt a c := by
-  have aux : ∀ l₁ l₂ l₃ : List ℕ,
-      List.Lex (· < ·) l₁ l₂ → List.Lex (· < ·) l₂ l₃ → List.Lex (· < ·) l₁ l₃ := by
-    intro l₁; induction l₁ with
-    | nil => intro l₂ l₃ h12 h23; cases h12; cases h23 <;> exact .nil
-    | cons x t₁ ih =>
-      intro l₂ l₃ h12 h23
-      cases h12 with
-      | rel hxy =>
-        cases h23 with
-        | rel hyz => exact .rel (lt_trans hxy hyz)
-        | cons _ => exact .rel hxy
-      | cons ht12 =>
-        cases h23 with
-        | rel hyz => exact .rel hyz
-        | cons ht23 => exact .cons (ih _ _ ht12 ht23)
-  exact aux a.rowLens b.rowLens c.rowLens h1 h2
-
-private theorem diagramLexLt_trichotomy (a b : YoungDiagram) :
-    diagramLexLt a b ∨ a = b ∨ diagramLexLt b a := by
-  have aux : ∀ l₁ l₂ : List ℕ, List.Lex (· < ·) l₁ l₂ ∨ l₁ = l₂ ∨ List.Lex (· < ·) l₂ l₁ := by
-    intro l₁; induction l₁ with
-    | nil =>
-      intro l₂; cases l₂ with
-      | nil => exact Or.inr (Or.inl rfl)
-      | cons _ _ => exact Or.inl .nil
-    | cons x t₁ ih =>
-      intro l₂; cases l₂ with
-      | nil => exact Or.inr (Or.inr .nil)
-      | cons y t₂ =>
-        rcases lt_trichotomy x y with h | rfl | h
-        · exact Or.inl (.rel h)
-        · rcases ih t₂ with h' | rfl | h'
-          · exact Or.inl (.cons h')
-          · exact Or.inr (Or.inl rfl)
-          · exact Or.inr (Or.inr (.cons h'))
-        · exact Or.inr (Or.inr (.rel h))
-  rcases aux a.rowLens b.rowLens with h | heq | h
-  · exact Or.inl h
-  · exact Or.inr (Or.inl (ext_rowLen fun _ => by
-      rw [rowLen_eq_getD_rowLens, rowLen_eq_getD_rowLens, heq]))
-  · exact Or.inr (Or.inr h)
-
-private theorem diagramLexLt_of_dominatedBy_ne {mu lam : YoungDiagram}
+private theorem rowLens_lt_of_dominatedBy_ne {mu lam : YoungDiagram}
     (hdom : DominatedBy mu lam) (hne : mu ≠ lam) :
-    diagramLexLt mu lam := by
+    mu.rowLens < lam.rowLens := by
+  change List.Lex (· < ·) mu.rowLens lam.rowLens
   have hex : ∃ i, mu.rowLen i ≠ lam.rowLen i := by
     by_contra hno
     push Not at hno
@@ -2752,14 +2657,11 @@ private theorem schurPoly_support_image_subset (R : Type u) [CommRing R] (m : �
 
 private theorem schurPoly_eq_monom_plus_lower (R : Type u) [CommRing R] (m : ℕ)
     (lam : BoundedYoungDiagram m) :
-    letI : DecidablePred (fun mu : BoundedYoungDiagram m => diagramLexLt mu.val lam.val) :=
-      Classical.decPred _
     schurPoly R m lam.val =
       monomSymmPoly R m lam +
         ∑ mu ∈ (boundedDiagramsOfCard m lam.val.card).filter
-            (fun mu => diagramLexLt mu.val lam.val),
+            (fun mu => mu.val.rowLens < lam.val.rowLens),
           (kostkaNum lam.val mu.val : R) • monomSymmPoly R m mu := by
-  classical
   let S := boundedDiagramsOfCard m lam.val.card
   have hexp := symm_eq_sum_monomSymmPoly (isSymmetric_schurPoly R m lam.val)
   have hsupp_sub := schurPoly_support_image_subset R m lam
@@ -2784,16 +2686,16 @@ private theorem schurPoly_eq_monom_plus_lower (R : Type u) [CommRing R] (m : ℕ
   have hlam_mem : lam ∈ S := (mem_boundedDiagramsOfCard_iff lam).mpr rfl
   rw [← Finset.add_sum_erase S _ hlam_mem, kostkaNum_self, Nat.cast_one, one_smul]
   congr 1
-  have hsub_filt : S.filter (fun mu => diagramLexLt mu.val lam.val) ⊆ S.erase lam := by
+  have hsub_filt : S.filter (fun mu => mu.val.rowLens < lam.val.rowLens) ⊆ S.erase lam := by
     intro mu hmu
     simp only [Finset.mem_filter, Finset.mem_erase] at hmu ⊢
-    exact ⟨fun hEq => diagramLexLt_irrefl lam.val (hEq ▸ hmu.2), hmu.1⟩
+    exact ⟨fun hEq => lt_irrefl _ (hEq ▸ hmu.2), hmu.1⟩
   refine (Finset.sum_subset hsub_filt fun mu hmu hnot => ?_).symm
   rw [Finset.mem_erase] at hmu
   simp only [Finset.mem_filter] at hnot
   have hkn0 : kostkaNum lam.val mu.val = 0 := by
     by_contra hnz
-    exact hnot ⟨hmu.2, diagramLexLt_of_dominatedBy_ne (dominatedBy_of_kostkaNum_ne_zero hnz)
+    exact hnot ⟨hmu.2, rowLens_lt_of_dominatedBy_ne (dominatedBy_of_kostkaNum_ne_zero hnz)
       (fun h => hmu.1 (Subtype.ext h))⟩
   rw [hkn0, Nat.cast_zero, zero_smul]
 
@@ -2806,52 +2708,11 @@ private theorem schur_linearIndependent (R : Type u) [CommRing R] (m : ℕ) :
   rw [linearIndependent_iff']
   intro s c hsum lam hlam
   by_contra hnz
-  have hmax : ∀ (F : Finset (BoundedYoungDiagram m)), (∃ x ∈ F, c x ≠ 0) →
-      ∃ u ∈ F, c u ≠ 0 ∧ ∀ v ∈ F, c v ≠ 0 →
-        v.val.card < u.val.card ∨
-          (v.val.card = u.val.card ∧ (v = u ∨ diagramLexLt v.val u.val)) := by
-    intro F
-    induction F using Finset.induction_on with
-    | empty => rintro ⟨_, h, _⟩; exact absurd h (Finset.notMem_empty _)
-    | @insert a t hat ih =>
-      rintro ⟨x, hx, hcx⟩
-      by_cases hct : ∃ y ∈ t, c y ≠ 0
-      · obtain ⟨u, hu, hcu, hmax_u⟩ := ih hct
-        by_cases hca : c a = 0
-        · refine ⟨u, Finset.mem_insert_of_mem hu, hcu, fun v hv hcv => ?_⟩
-          rcases Finset.mem_insert.mp hv with rfl | hvt
-          · exact absurd hca hcv
-          · exact hmax_u v hvt hcv
-        · rcases lt_trichotomy a.val.card u.val.card with hsz | hsz | hsz
-          · refine ⟨u, Finset.mem_insert_of_mem hu, hcu, fun v hv hcv => ?_⟩
-            rcases Finset.mem_insert.mp hv with rfl | hvt
-            · exact Or.inl hsz
-            · exact hmax_u v hvt hcv
-          · rcases diagramLexLt_trichotomy a.val u.val with hlex | heq | hlex
-            · refine ⟨u, Finset.mem_insert_of_mem hu, hcu, fun v hv hcv => ?_⟩
-              rcases Finset.mem_insert.mp hv with rfl | hvt
-              · exact Or.inr ⟨hsz, Or.inr hlex⟩
-              · exact hmax_u v hvt hcv
-            · exact absurd ((Subtype.ext heq : a = u) ▸ hu) hat
-            · refine ⟨a, Finset.mem_insert_self a t, hca, fun v hv hcv => ?_⟩
-              rcases Finset.mem_insert.mp hv with rfl | hvt
-              · exact Or.inr ⟨rfl, Or.inl rfl⟩
-              · rcases hmax_u v hvt hcv with hlt | ⟨hszv, rfl | hlv⟩
-                · exact Or.inl (by omega)
-                · exact Or.inr ⟨hsz.symm, Or.inr hlex⟩
-                · exact Or.inr ⟨hszv.trans hsz.symm, Or.inr (diagramLexLt_trans hlv hlex)⟩
-          · refine ⟨a, Finset.mem_insert_self a t, hca, fun v hv hcv => ?_⟩
-            rcases Finset.mem_insert.mp hv with rfl | hvt
-            · exact Or.inr ⟨rfl, Or.inl rfl⟩
-            · rcases hmax_u v hvt hcv with hlt | ⟨hszv, _⟩ <;> exact Or.inl (by omega)
-      · push Not at hct
-        have hax : x = a := (Finset.mem_insert.mp hx).resolve_right (fun hxt => hcx (hct x hxt))
-        subst hax
-        refine ⟨x, Finset.mem_insert_self x t, hcx, fun v hv hcv => ?_⟩
-        rcases Finset.mem_insert.mp hv with rfl | hvt
-        · exact Or.inr ⟨rfl, Or.inl rfl⟩
-        · exact absurd (hct v hvt) hcv
-  obtain ⟨u, hu_mem, hu_nz, hmax_u⟩ := hmax s ⟨lam, hlam, hnz⟩
+  let snz := s.filter fun x => c x ≠ 0
+  obtain ⟨u, hu_filt, hmax_u⟩ := Finset.exists_max_image snz
+    (fun x : BoundedYoungDiagram m => toLex (x.val.card, x.val.rowLens))
+    ⟨lam, Finset.mem_filter.mpr ⟨hlam, hnz⟩⟩
+  obtain ⟨hu_mem, hu_nz⟩ := Finset.mem_filter.mp hu_filt
   have hval_zero : (∑ x ∈ s, c x • schurPoly R m x.val) = 0 := by
     have h1 := congrArg (MvPolynomial.symmetricSubalgebra (Fin m) R).val hsum
     simpa only [map_sum, map_smul, map_zero, Subalgebra.coe_val] using h1
@@ -2870,13 +2731,15 @@ private theorem schur_linearIndependent (R : Type u) [CommRing R] (m : ℕ) :
         have hkn0 : kostkaNum v.val u.val = 0 := by
           by_contra hkn
           have hdom := dominatedBy_of_kostkaNum_ne_zero hkn
-          rcases hmax_u v hv hcv with hsz_lt | ⟨_, rfl | hlex⟩
-          · exact absurd hdom.1 (by omega)
-          · exact hvu rfl
-          · have hlex' := diagramLexLt_of_dominatedBy_ne hdom (fun h => hvu (Subtype.ext h.symm))
-            exact diagramLexLt_irrefl u.val (diagramLexLt_trans hlex' hlex)
+          have hlex' := rowLens_lt_of_dominatedBy_ne hdom (fun h => hvu (Subtype.ext h.symm))
+          have hle := hmax_u v (Finset.mem_filter.mpr ⟨hv, hcv⟩)
+          have hlt : toLex (u.val.card, u.val.rowLens) < toLex (v.val.card, v.val.rowLens) := by
+            rw [hdom.1]
+            exact Prod.Lex.right _ hlex'
+          exact not_lt_of_ge hle hlt
         rw [hkn0, Nat.cast_zero, smul_zero]
-    · intro hnot; exact absurd hu_mem hnot
+    · intro hnot
+      exact absurd hu_mem hnot
   rw [hsingle] at hcoeff
   exact hu_nz hcoeff
 
@@ -2894,10 +2757,11 @@ private theorem schur_span_top (R : Type u) [CommRing R] (m : ℕ) :
     intro d
     let S : Finset (BoundedYoungDiagram m) := boundedDiagramsOfCard m d
     suffices hrank : ∀ r (lam : BoundedYoungDiagram m), lam.val.card = d →
-        (S.filter fun mu : BoundedYoungDiagram m => diagramLexLt mu.val lam.val).card = r →
+        (S.filter fun mu : BoundedYoungDiagram m => mu.val.rowLens < lam.val.rowLens).card = r →
         (⟨monomSymmPoly R m lam, isSymmetric_monomSymmPoly R m lam⟩ :
           MvPolynomial.symmetricSubalgebra (Fin m) R) ∈ spanSchur by
-      intro lam hsz; exact hrank _ lam hsz rfl
+      intro lam hsz
+      exact hrank _ lam hsz rfl
     intro r
     induction r using Nat.strongRecOn with
     | ind r ih =>
@@ -2907,7 +2771,7 @@ private theorem schur_span_top (R : Type u) [CommRing R] (m : ℕ) :
       let schurEl : MvPolynomial.symmetricSubalgebra (Fin m) R :=
         ⟨schurPoly R m lam.val, isSymmetric_schurPoly R m lam.val⟩
       let lowerSum : MvPolynomial.symmetricSubalgebra (Fin m) R :=
-        ∑ mu ∈ S.filter (fun mu => diagramLexLt mu.val lam.val),
+        ∑ mu ∈ S.filter (fun mu => mu.val.rowLens < lam.val.rowLens),
           (kostkaNum lam.val mu.val : R) •
             (⟨monomSymmPoly R m mu, isSymmetric_monomSymmPoly R m mu⟩ :
               MvPolynomial.symmetricSubalgebra (Fin m) R)
@@ -2922,14 +2786,14 @@ private theorem schur_span_top (R : Type u) [CommRing R] (m : ℕ) :
       refine Submodule.sub_mem _ (Submodule.subset_span ⟨lam, rfl⟩) ?_
       refine Submodule.sum_mem _ fun mu hmu => Submodule.smul_mem _ _ ?_
       simp only [Finset.mem_filter] at hmu
-      have hsub_lt : S.filter (fun nu => diagramLexLt nu.val mu.val) ⊂
-          S.filter (fun nu => diagramLexLt nu.val lam.val) := by
+      have hsub_lt : S.filter (fun nu => nu.val.rowLens < mu.val.rowLens) ⊂
+          S.filter (fun nu => nu.val.rowLens < lam.val.rowLens) := by
         rw [Finset.ssubset_iff_of_subset]
         · exact ⟨mu, Finset.mem_filter.mpr hmu, fun h =>
-            diagramLexLt_irrefl mu.val (Finset.mem_filter.mp h).2⟩
+            lt_irrefl _ (Finset.mem_filter.mp h).2⟩
         · intro nu hnu
           simp only [Finset.mem_filter] at hnu ⊢
-          exact ⟨hnu.1, diagramLexLt_trans hnu.2 hmu.2⟩
+          exact ⟨hnu.1, lt_trans hnu.2 hmu.2⟩
       exact ih _ (hcard ▸ Finset.card_lt_card hsub_lt) mu
         ((mem_boundedDiagramsOfCard_iff mu).mp hmu.1) rfl
   intro f _
