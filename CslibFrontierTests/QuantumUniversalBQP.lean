@@ -44,6 +44,12 @@ example : decodeCircuit 2 2 (encodeCircuit 2 2 notAndHadamard) = notAndHadamard 
 -- Non-vacuity: an empty bitstring is too short to encode one `slotWidth 2` gate slot.
 example : validCircuit 2 1 [] = false := by decide
 
+private theorem acceptProb_nil_cons {w : ℕ} (hw : 0 < w) (b : Bool) :
+    Quantum.acceptProb w [] [b] = if b then 1 else 0 := by
+  unfold Quantum.acceptProb
+  simp [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
+    mem_accepting hw, inputState]
+
 -- Exact single-copy simulation of a NOT gate on qubit `0` starting from `|0⟩` gives `1`.
 example :
     Quantum.acceptProb (singleWidth 1 1 1) (singleCodes 1 1 1)
@@ -52,10 +58,8 @@ example :
     (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed 1) rfl]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
   simp only [List.nil_append] at h
-  rw [h]
-  unfold Quantum.acceptProb
-  simp [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
-    mem_accepting (by decide : 0 < 1), inputState]
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
+  norm_num
 
 -- Exact majority amplification on a circuit accepting with certainty (`1 ≥ 2 / 3`).
 example :
@@ -69,10 +73,7 @@ example :
   rw [decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
   simp only [List.nil_append] at h
-  rw [h]
-  unfold Quantum.acceptProb
-  simp [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
-    mem_accepting (by decide : 0 < 1), inputState]
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
   norm_num
 
 -- Non-vacuity on rejecting inputs: a NOT gate on `|1⟩` accepts with probability `0 ≤ (8 / 9) ^ 2`.
@@ -86,10 +87,7 @@ example :
   rw [decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [true]
   simp only [List.nil_append] at h
-  rw [h]
-  unfold Quantum.acceptProb
-  simp [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
-    mem_accepting (by decide : 0 < 1), inputState]
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) true]
   norm_num
 
 /-! ### 2. `PromiseBQP` and `BoundedUniversalInput` -/
@@ -120,10 +118,7 @@ example :
   rw [decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 2) [] [false]
   simp only [List.nil_append] at h
-  rw [h]
-  unfold Quantum.acceptProb
-  simp [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
-    mem_accepting (by decide : 0 < 2), inputState]
+  rw [h, acceptProb_nil_cons (by decide : 0 < 2) false]
   norm_num
 
 /-! ### 3. `BQP`, `BQP/poly`, and `BQP/qpoly` -/

@@ -265,12 +265,16 @@ private theorem classicalRun_setupCodes_xz {n W S a : ℕ}
   refine ⟨fun i hi => ?_, fun p hp => ?_, hX0_hi⟩
   · have hilt : i < N := by simp only [N, qWidth, qSc0, qHAncOff, qRegOff, qAdvOff]; omega
     rw [readBit_of_lt Xz hilt, glue_of_not _ _ _ (fun j hj => by
-      have hjlt := j.isLt; have := congrArg Fin.val hj; simp [qAdvOff] at this; omega),
+      have hjlt := j.isLt
+      have := congrArg Fin.val hj
+      simp only [blockEmb_apply_val, qAdvOff] at this; omega),
       ← readBit_of_lt X0 hilt, readBit_inputState hlen_xb, List.getD_eq_getElem?_getD,
       List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega)]
   · by_cases hpN : p < N
     · rw [readBit_of_lt Xz hpN, glue_of_not _ _ _ (fun j hj => by
-        have hjlt := j.isLt; have := congrArg Fin.val hj; simp [qRegOff] at hp this; omega),
+        have hjlt := j.isLt
+        have := congrArg Fin.val hj
+        simp only [blockEmb_apply_val, qRegOff] at hp this; omega),
         ← readBit_of_lt X0 hpN]
       exact hX0_hi p (by simp only [qRegOff] at hp; omega)
     · exact readBit_of_le Xz (not_lt.mp hpN)
@@ -307,9 +311,9 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
       have hilt : qAdvOff n W S + j < N := by omega
       rw [hsub, h1, dite_eq_left (by omega), readBit_of_lt Xz hilt,
         show (⟨qAdvOff n W S + j, hilt⟩ : Fin N) =
-          blockEmb (qAdvOff n W S) hqAdv ⟨j, hj⟩ from Fin.ext (by simp),
+          blockEmb (qAdvOff n W S) hqAdv ⟨j, hj⟩ from Fin.ext (by simp [Nat.add_comm]),
         glue_apply_emb, glue_blockEmb_apply, dite_eq_left (by omega)]
-      simp
+      exact congrArg z (Fin.ext (by simp only [qRegOff]; omega))
     · rw [glue_blockEmb_apply]
       by_cases hpn : p - qRegOff n W S a < n
       · have h1 := hcopy.1 (p - qRegOff n W S a) hpn
@@ -320,13 +324,14 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
           ← readBit_fin (inputState W x), readBit_inputState_of_le (by omega)]
     · rw [hcopy.2 p (fun i hi h => hp_reg ⟨by omega, by omega⟩), readBit_of_lt Xz hpN,
         glue_of_not _ _ _ (fun j hj => hp_qAdv ⟨j.val, j.isLt, by
-          simpa using (congrArg Fin.val hj).symm⟩), ← readBit_of_lt X0 hpN]
+          have := (congrArg Fin.val hj).symm
+          simp only [blockEmb_apply_val] at this; omega⟩), ← readBit_of_lt X0 hpN]
   · rw [readBit_of_le _ (not_lt.mp hpN), readBit_of_le _ (not_lt.mp hpN)]
 
 /-- **Quantum-advice universal verifier** for polytime unary parameters `(W, S, a)` with
 `n + a n ≤ W n`: its witness register holds an encoded `W n`-qubit circuit (`S n` slots) followed
 by an `a n`-qubit quantum advice state. -/
-def universalQuantumVerifier (W S a : ℕ → ℕ)
+@[expose] def universalQuantumVerifier (W S a : ℕ → ℕ)
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
     (ha_pt : ComputableInPolyTime a encUnary encUnary)
@@ -408,18 +413,17 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
     by_cases hqa : qAdvOff n (W n) (S n) ≤ p ∧ p < qAdvOff n (W n) (S n) + a n
     · rw [dite_eq_left hqa, dite_eq_left (by simp only [qAdvOff, witLen] at hqa ⊢; omega),
         glue_blockEmb_apply, dite_eq_left (by simp only [qAdvOff] at hqa; omega)]
-      exact congrArg z (Fin.ext (by simp [qAdvOff]; omega))
+      exact congrArg z (Fin.ext (by dsimp only [qAdvOff] at *; omega))
     · rw [dite_eq_right hqa]
       by_cases hwit : n ≤ p ∧ p < n + witLen (W n) (S n) (a n)
       · rw [dite_eq_left hwit, glue_blockEmb_apply,
           dite_eq_right (by simp only [qAdvOff] at hqa; omega),
           ← readBit_fin (inputState _ _), readBit_inputState (by
-            simp [witLen, Universal.length_encodeCircuit]),
+            simp only [witLen, Universal.length_encodeCircuit]; omega),
           ← readBit_of_lt X0 hp, readBit_inputState (hlen_xb.le.trans (by
             simp [N, qWidth, qSc0, qHAncOff, qRegOff]; omega)),
           List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_append_right (by omega)]
-        simp [hx]
+          List.getElem?_append_right (by omega), hx]
       · rw [dite_eq_right hwit, ← readBit_of_lt (inputState N x) hp, ← readBit_of_lt X0 hp,
           readBit_inputState_of_le (by omega), readBit_inputState_of_le (by
             simp only [hlen_xb, qAdvOff, witLen] at hwit ⊢; omega)]
@@ -453,8 +457,8 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
     rw [embedState_eq_sum, embedState_eq_sum, map_sum]
     refine Finset.sum_congr rfl fun z _ => ?_
     rw [map_smul, embedState_ket, Circuit.eval_ofCodes_ket (isClassical_setupCodes (hna n)),
-      classicalRun_setupCodes_glue (hna n) rfl (Universal.length_encodeCircuit _ _ _).le z]
-    simp [embedState_ket]
+      classicalRun_setupCodes_glue (hna n) rfl (Universal.length_encodeCircuit _ _ _).le z,
+      embedState_ket, embedState_ket]
   rw [UniformVerifierFamily.acceptProb]
   change measureProb (Circuit.eval (Circuit.ofCodes N (qSimCodes n (W n) (S n) (a n)))
     (embedState (V.witnessQubits n) (inputState N x)
@@ -465,8 +469,9 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
     (by simp [qRegOff, qAdvOff]) (qLayout n (W n) (S n) (a n)) hlen hgs X0
     (fun i hi => ?_) (fun j hj => ?_) (fun k hk => ?_) _
   · rw [readBit_inputState (hlen_xb.le.trans (by simp [N, qWidth, qSc0, qHAncOff, qRegOff]; omega)),
-      List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega)]
-    simp [n]
+      List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
+      show x.length = n from rfl]
+    simp only [Nat.add_sub_cancel_left]
   · rw [readBit_inputState_of_le (by simp [hlen_xb, qHAncOff, qRegOff, qAdvOff]; omega)]
   · rw [readBit_inputState_of_le (by simp [hlen_xb, qSc0, qHAncOff, qRegOff, qAdvOff]; omega)]
 
@@ -565,8 +570,8 @@ theorem BQPPolyOn_subset_BQPWithClassicalAdvice (enc : α ↪ List Bool) :
   have hS_pt : ComputableInPolyTime S encUnary encUnary := by dsimp [S]; fun_prop
   have hW_pt : ComputableInPolyTime W encUnary encUnary := by
     dsimp [W, S]
-    exact ComputableInPolyTime.unary_max' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
-      |>.unary_add' (by fun_prop)
+    exact (ComputableInPolyTime.unary_max.comp
+        (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const 1))).unary_add' (by fun_prop)
   have hW_le : ∀ n, n ≤ W n := fun n => le_trans (le_max_left n 1) (Nat.le_add_right _ _)
   have hW_pos : ∀ n, 0 < W n := fun n =>
     lt_of_lt_of_le (lt_of_lt_of_le Nat.zero_lt_one (le_max_right n 1)) (Nat.le_add_right _ _)
@@ -628,9 +633,10 @@ private theorem classicalRun_advicePrepCodes {n w W : ℕ} (hnw : n + w ≤ W) (
         exact heq ▸ hj
       rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
         List.getElem?_eq_none (by omega : x.length ≤ p),
-        List.getElem?_append_right (by omega : x.length ≤ p)]
-      simp only [Option.getD_none, Bool.false_xor, hx, List.getElem?_ofFn, hj_lt, ↓reduceDIte,
-        Option.getD_some, decide_eq_true_iff]
+        List.getElem?_append_right (by omega : x.length ≤ p), hx,
+        List.getElem?_eq_getElem (by simp only [List.length_ofFn]; exact hj_lt),
+        List.getElem_ofFn]
+      simp only [Option.getD_none, Option.getD_some, Bool.false_xor, decide_eq_true_iff]
       cases h : adv ⟨p - n, hj_lt⟩ <;> simp [hpin, h]
     · have hpnot : p ∉ S := fun hp => by
         obtain ⟨j, -, hj⟩ := List.mem_map.mp hp
@@ -699,10 +705,10 @@ private theorem measureProb_widen_qAdv {n w₁ w₂ q₁ q₂ : ℕ} (hw₁ : 0 
     · rw [readBit_of_lt _ hp, readBit_of_lt _ hp, glue_blockEmb_apply, glue_blockEmb_apply]
       by_cases hpn : n ≤ p ∧ p < n + q₁
       · rw [dite_eq_left (by omega), glue_blockEmb_apply, dite_eq_left (by omega),
-          dite_eq_left (by omega), glue_blockEmb_apply, dite_eq_left hpn]
-        exact congrArg u (Fin.ext (by simp))
+          dite_eq_left (by omega), glue_blockEmb_apply, Nat.sub_zero, dite_eq_left hpn]
+        exact congrArg u (Fin.ext (by dsimp; omega))
       · by_cases hpw₁ : p < w₁
-        · rw [dite_eq_left (by omega), glue_blockEmb_apply, dite_eq_right hpn]
+        · rw [dite_eq_left (by omega), glue_blockEmb_apply, Nat.sub_zero, dite_eq_right hpn]
           split_ifs with h1
           · rw [glue_blockEmb_apply, dite_eq_right (by omega), ← readBit_fin (inputState w₁ x),
               readBit_inputState_of_le (by omega)]
