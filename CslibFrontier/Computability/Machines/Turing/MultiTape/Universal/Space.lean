@@ -117,7 +117,9 @@ public lemma Tape.Covered.length_le {t : Tape} {V : Finset ℤ} (h : t.Covered V
 
 /-! ### A step on a single work tape -/
 
-lemma getD_applyTapes (ts : List Tape) (as : List TapeAct) {i : ℕ} (hi : i < ts.length) :
+-- vendored: public for single-tape transcript verification
+/-- Applying a list of tape actions updates tape `i` by its corresponding action. -/
+public lemma getD_applyTapes (ts : List Tape) (as : List TapeAct) {i : ℕ} (hi : i < ts.length) :
     (applyTapes ts as).getD i .blank = (ts.getD i .blank).apply (as.getD i (none, 0)) := by
   induction ts generalizing as i with
   | nil => simp at hi

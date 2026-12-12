@@ -77,7 +77,7 @@ private theorem expect_cost_le_of_sum_withFree_le (draw : Y → PartialAssignmen
   rw [← nsmul_eq_mul, ← Finset.sum_const]
   exact sum_congr rfl fun ρ hρ => by rw [PartialAssignment.mem_withFree.mp hρ]
 
-private theorem expect_decode_fiber_eq {Y : Type*} [Fintype Y] [Nonempty Y]
+private theorem expect_decode_fiber_eq {Y : Type*} [Fintype Y]
     (decode : Y → Option Bool) (p q : ℚ≥0)
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = p)
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
@@ -304,7 +304,7 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
     rw [← hcast]
     exact_mod_cast hQ'
   have hR := expect_formulaSize_comp_hashFill_le_of_independent (n := n) hd hh decode
-    (by positivity) hind f
+    hind f
   have hdP_R : (P : ℝ) ^ 3 ≤ (d : ℝ) := by exact_mod_cast hdP
   have hP3_pos : (0 : ℝ) < (P : ℝ) ^ 3 := by exact_mod_cast pow_pos hP 3
   have h8 : (8 : ℝ) / (d : ℝ) ≤ 8 / (P : ℝ) ^ 3 :=

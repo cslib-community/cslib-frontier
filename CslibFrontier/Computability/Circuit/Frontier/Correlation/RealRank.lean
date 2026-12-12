@@ -62,6 +62,10 @@ and the unconditional `2.80108 n` `U₂` correlation bounds are original to this
   quadratic-form correlation bounded by real rank across any cut `X`.
 * `Cslib.Circuits.Frontier.sq_weightedSum_quadForm_mul_le_rank`: the corresponding rank/Frobenius
   bound for an arbitrary real weight function on the Boolean cube.
+* `Cslib.Circuits.Frontier.abs_correlation_quadForm_mul_card_le_of_weightedRank`,
+  `Cslib.Circuits.Frontier.abs_correlation_quadForm_mul_card_le_of_weightedRankSecondMoment`:
+  `L¹`-plus-rank/Frobenius and second-moment correlation bounds for real approximations of the
+  `{-1, 1}` acceptance sign of a target set.
 * `Cslib.Circuits.Frontier.rank_signMatrix_andXorSet`,
   `Cslib.Circuits.Frontier.rank_communicationMatrix_andXorSet`,
   `Cslib.Circuits.Frontier.nonnegRank_communicationMatrix_andXorSet`: `2 < 3 < 4` rank separation.
@@ -187,6 +191,81 @@ theorem sq_weightedSum_quadForm_mul_le_rank
         (M.rank : ℝ) * (∑ x, F x ^ 2) *
           (2 ^ Fintype.card X * 2 ^ Fintype.card ↥Xᶜ) := by ring
     _ = _ := by rw [← pow_add, hn]
+
+open Classical in
+/-- **Rank--Frobenius correlation with approximation error.** For any quadratic form `Q` over `𝔽₂`,
+target set `T ⊆ (ι → Bool)`, coordinate cut `X ⊆ ι`, and real weight function `F : (ι → Bool) → ℝ`,
+approximating the `{-1, 1}` acceptance sign of `T` by `F` bounds the correlation by the `L¹`
+approximation error plus the real-rank/Frobenius term of the cut matrix of `F`. -/
+theorem abs_correlation_quadForm_mul_card_le_of_weightedRank
+    (Q : Matrix ι ι (ZMod 2)) (T : Set (ι → Bool)) (X : Set ι) (F : (ι → Bool) → ℝ) :
+    let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+    let M := Matrix.of fun (p : X → Bool) (q : ↥Xᶜ → Bool) => F (e.symm (p, q))
+    let E₁ := ∑ x, |(if x ∈ T then (1 : ℝ) else -1) - F x|
+    let P := ∑ x, F x ^ 2
+    let C : ℝ := Fintype.card (ι → Bool)
+    |correlation {x | BitString.quadForm Q x} T| * C ≤
+      E₁ + √(M.rank * P * C / 2 ^ (Q + Qᵀ).cutRank X) := by
+  intro e M E₁ P C
+  let W := ∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x
+  have herr : |correlation {x | BitString.quadForm Q x} T * C - W| ≤ E₁ := by
+    rw [correlation_mul_card_eq_sum, ← Finset.sum_sub_distrib]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x _ => ?_)
+    have hsigned :
+        (if x ∈ {x | BitString.quadForm Q x} ↔ x ∈ T then (1 : ℝ) else -1) =
+          (if BitString.quadForm Q x then (1 : ℝ) else -1) *
+            (if x ∈ T then (1 : ℝ) else -1) := by
+      by_cases hq : BitString.quadForm Q x = true <;> by_cases ht : x ∈ T <;> simp [hq, ht]
+    rw [hsigned, ← mul_sub, abs_mul,
+      show |if BitString.quadForm Q x then (1 : ℝ) else -1| = 1 by split_ifs <;> norm_num,
+      one_mul]
+  have hW : |W| ≤ √(M.rank * P * C / 2 ^ (Q + Qᵀ).cutRank X) := by
+    have H := sq_weightedSum_quadForm_mul_le_rank Q X F
+    have hC : (2 : ℝ) ^ Fintype.card ι = C := by simp [C, Fintype.card_bool]
+    rw [hC] at H
+    apply Real.le_sqrt_of_sq_le
+    rw [sq_abs, le_div_iff₀ (by positivity)]
+    exact H
+  simpa only [C, sub_add_cancel, abs_mul, Nat.abs_cast] using
+    (abs_add_le _ _).trans (add_le_add herr hW)
+
+open Classical in
+/-- **Second-moment rank--Frobenius correlation bound.** Bounding each `F x ^ 2` by
+`1 + 2 |s x - F x| + |s x - F x|²` for the `{-1, 1}` acceptance sign `s` of `T` replaces the
+Frobenius mass `∑ x, F x ^ 2` in `abs_correlation_quadForm_mul_card_le_of_weightedRank` by the
+first and second moments of the approximation error. -/
+theorem abs_correlation_quadForm_mul_card_le_of_weightedRankSecondMoment
+    (Q : Matrix ι ι (ZMod 2)) (T : Set (ι → Bool)) (X : Set ι) (F : (ι → Bool) → ℝ) :
+    let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+    let M := Matrix.of fun (p : X → Bool) (q : ↥Xᶜ → Bool) => F (e.symm (p, q))
+    let E₁ := ∑ x, |(if x ∈ T then (1 : ℝ) else -1) - F x|
+    let E₂ := ∑ x, |(if x ∈ T then (1 : ℝ) else -1) - F x| ^ 2
+    let C : ℝ := Fintype.card (ι → Bool)
+    |correlation {x | BitString.quadForm Q x} T| * C ≤
+      E₁ + √(M.rank * (C + 2 * E₁ + E₂) * C / 2 ^ (Q + Qᵀ).cutRank X) := by
+  intro e M E₁ E₂ C
+  have hP : ∑ x, F x ^ 2 ≤ C + 2 * E₁ + E₂ := by
+    calc
+      ∑ x, F x ^ 2 ≤
+          ∑ x, (1 + 2 * |(if x ∈ T then (1 : ℝ) else -1) - F x| +
+            |(if x ∈ T then (1 : ℝ) else -1) - F x| ^ 2) := by
+        refine Finset.sum_le_sum fun x _ => ?_
+        let s : ℝ := if x ∈ T then 1 else -1
+        have hs : |s| = 1 := by simp [s, apply_ite abs]
+        have hF : |F x| ≤ 1 + |s - F x| := by
+          have := abs_sub s (s - F x)
+          rw [sub_sub_cancel, hs] at this
+          exact this
+        calc
+          F x ^ 2 = |F x| ^ 2 := (sq_abs _).symm
+          _ ≤ (1 + |s - F x|) ^ 2 := (sq_le_sq₀ (by positivity) (by positivity)).mpr hF
+          _ = _ := by dsimp only [s]; ring
+      _ = _ := by
+        simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const,
+          Finset.card_univ, nsmul_eq_mul, mul_one]
+        rfl
+  refine (abs_correlation_quadForm_mul_card_le_of_weightedRank Q T X F).trans ?_
+  gcongr
 
 open Classical in
 omit [DecidableEq ι] in

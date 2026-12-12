@@ -100,9 +100,9 @@ private def verifierWireEmb (n w m : ℕ) : Fin m ↪ Fin (m + w) where
 
 private theorem wellFormed_relabel_gateCode {m N : ℕ} (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
     (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : GateCode} (hg : g.WellFormed m) :
-    (PhaseGateCode.relabel ρ (false, g)).WellFormed N := by
+    (PhaseGateCode.relabel ρ ⟨false, g⟩).WellFormed N := by
   rw [← PhaseGateCode.isSome_toPlacedGate?_iff,
-    PhaseGateCode.toPlacedGate?_relabel e ρ hρ (c := (false, g)) hg, Option.isSome_map,
+    PhaseGateCode.toPlacedGate?_relabel e ρ hρ (c := ⟨false, g⟩) hg, Option.isSome_map,
     PhaseGateCode.isSome_toPlacedGate?_iff]
   exact hg
 
@@ -112,9 +112,9 @@ qubit `0` of `V` is a witness qubit, now qubit `V.width 0`, and a final swap ret
 `0`. -/
 private def verifierFinalTurn (V : UniformVerifierFamily) (n : ℕ) : List PhaseGateCode :=
   (V.gates n).map (fun g =>
-    PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g)) ++
+    PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) ⟨false, g⟩) ++
     if (n == 0) && decide (0 < V.witnessLength n) then
-      (GateCode.swapCodes (V.width n)).map fun g => (false, g)
+      (GateCode.swapCodes (V.width n)).map fun g => ⟨false, g⟩
     else []
 
 private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamily) :
@@ -128,7 +128,7 @@ private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamil
   have hrel : ComputableInPolyTime
       (fun p : ℕ × GateCode =>
         PhaseGateCode.relabel
-          (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) (false, p.2))
+          (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) ⟨false, p.2⟩)
       (encProd encUnary encGateCode) encPhaseGateCode := by
     have hpt : ComputableInPolyTime (fun p : ℕ × GateCode => (p.1, p.2.target))
         (encProd encUnary encGateCode) (encProd encUnary encUnary) := by fun_prop
@@ -144,15 +144,15 @@ private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamil
       ComputableInPolyTime.mapWith hwire
         (ComputableInPolyTime.fst encUnary encGateCode) (by fun_prop)
     dsimp only [PhaseGateCode.relabel, GateCode.relabel]
-    exact (ComputableInPolyTime.const false).prod (by fun_prop)
+    fun_prop
   have _ : ComputableInPolyTime
       (fun n => (V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g))
+        PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) ⟨false, g⟩)
       encUnary (encList encPhaseGateCode) :=
     ComputableInPolyTime.mapWithInput hgates hrel
   have _ : ComputableInPolyTime
       (fun n => if (n == 0) && decide (0 < V.witnessLength n) then
-        (GateCode.swapCodes (V.width n)).map fun g => (false, g)
+        (GateCode.swapCodes (V.width n)).map fun g => ⟨false, g⟩
       else [])
       encUnary (encList encPhaseGateCode) := by
     simp only [GateCode.swapCodes, GateCode.swapWireCodes, List.map_cons, List.map_nil]
@@ -428,11 +428,11 @@ private theorem measureProb_verifierFinalTurn (V : UniformVerifierFamily) (x : L
     (embedState (V.witnessQubits n) (inputState m x) ψ)
   have hmain : Circuit.ofPhaseCodes (m + w)
       ((V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n w m) (false, g)) =
+        PhaseGateCode.relabel (verifierWireMap n w m) ⟨false, g⟩) =
       (Circuit.ofCodes m (V.gates n)).mapWires e := by
     have hmap : ((V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n w m) (false, g)) =
-        ((V.gates n).map fun g => (false, g)).map
+        PhaseGateCode.relabel (verifierWireMap n w m) ⟨false, g⟩) =
+        ((V.gates n).map fun g => ⟨false, g⟩).map
           (PhaseGateCode.relabel (verifierWireMap n w m)) := by
       simp [List.map_map, Function.comp_def]
     rw [hmap, Circuit.ofPhaseCodes_map_relabel e (verifierWireMap n w m) (fun _ => rfl)
