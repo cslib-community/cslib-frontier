@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+public import Mathlib.Order.Filter.AtTopBot.Defs
 
 /-!
 # P/poly
@@ -32,6 +33,7 @@ language in `PPoly`.
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.SIZE`: the languages with circuits of size at most `s n` at each length.
+* `Cslib.Circuits.Boolean.SizeAtTop`: the same bound at every sufficiently large length.
 * `Cslib.Circuits.Boolean.PPoly`: the languages over `Bool` with circuits of polynomial size.
 * `Cslib.Circuits.Boolean.PPolyOn`: problems with circuits of polynomial size under an encoding.
 
@@ -51,6 +53,8 @@ language in `PPoly`.
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.1][AroraBarak09]
+* [A. Atserias, M. Müller, *Simple general magnification of circuit lower bounds*,
+  Theorem 12][AtseriasMuller2025]
 -/
 
 @[expose] public section
@@ -66,6 +70,12 @@ def SIZE (s : ℕ → ℕ) : Set (Language Bool) :=
 
 /-- `SIZE` is monotone in the size bound. -/
 theorem SIZE_mono : Monotone SIZE := fun _ _ h _ hL n => (hL n).trans (h n)
+
+/-- The languages over `Bool` with a circuit of size at most `s n` at every sufficiently large
+length `n`. Magnification statements such as [Atserias and Müller, Theorem 12][AtseriasMuller2025]
+bound circuit size for all large lengths, while `SIZE` bounds every length. -/
+def SizeAtTop (s : ℕ → ℕ) : Set (Language Bool) :=
+  {L | ∀ᶠ n in Filter.atTop, complexity interpretation (single (L.slice n)) ≤ s n}
 
 /-- The languages over `Bool` whose slices have circuits of polynomial size. -/
 def PPoly : Set (Language Bool) :=
