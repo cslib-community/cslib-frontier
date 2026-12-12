@@ -22,9 +22,9 @@ indicator of the graph of that function. The size budget counts vertices and ext
 Joining the matching exterior wires of two such networks implements composition. The
 intermediate bits cease to be exterior, so they contribute nothing to the composite size.
 
-The near-linear budget `2 ^ h * (100 + k) ^ d` follows the Lean companion to
-[OpenAI2026MatrixExponentNineFourths], `Coloring/Vector.lean` at revision
-`3344da59991ed94f9ba711217b29c1d760badfa6`.
+The near-linear budget `2 ^ h * (100 + k) ^ d` follows the definition of `Cheap` in
+[the encoded-data module](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Coloring/Vector.lean#L56)
+of the Lean companion to [OpenAI2026MatrixExponentNineFourths].
 The function already acts on named bit assignments. An encoded function can be supplied by
 composing it with its decoding and encoding equivalences.
 -/
