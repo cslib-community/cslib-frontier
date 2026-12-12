@@ -121,15 +121,11 @@ theorem log_two_sq_le_div_sqrt_log_two {n : ℕ} (hn : 2 ≤ n) :
   have := mul_div_le_mul_div_add 8 n (sqrt L)
   omega
 
-/-- **Recursion trees of size `2 ^ O(n / √⌊log₂ n⌋)`**, with the constant `1 + 16 c + E`. From
-`n = 2` on: if a call at depth `j < D` has at most `2 ^ (c ⌊log₂ n⌋ + e j)` children,
-`D ≤ ⌊log₂ n⌋`, and `∑ j < D, e j ≤ E (n / √⌊log₂ n⌋)`, then
-`(D + 1) ∏ j < D, max 1 (b j) ≤ 2 ^ ((1 + 16 c + E) n / √⌊log₂ n⌋)`, which bounds the nodes of the
-recursion tree by `recursionBound_le`. The constant is linear in `E`, so a single clock serves a
-family of excess budgets growing linearly in a parameter. -/
-theorem mul_prod_le_two_pow_div_sqrt_log_two (c E : ℕ) {n D : ℕ} {b e : ℕ → ℕ} (hn : 2 ≤ n)
+/-- Clear the square-root denominator before rounding the total excess budget.
+This allows fractional savings from different depths to accumulate. -/
+theorem mul_prod_le_two_pow_div_sqrt_log_two_scaled (c E : ℕ) {n D : ℕ} {b e : ℕ → ℕ} (hn : 2 ≤ n)
     (hD : D ≤ log 2 n) (hb : ∀ j < D, b j ≤ 2 ^ (c * log 2 n + e j))
-    (he : ∑ j ∈ range D, e j ≤ E * (n / sqrt (log 2 n))) :
+    (he : (∑ j ∈ range D, e j) * sqrt (log 2 n) ≤ E * n) :
     (D + 1) * ∏ j ∈ range D, max 1 (b j) ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt (log 2 n)) := by
   set L := log 2 n
   set S := n / sqrt L
@@ -149,8 +145,29 @@ theorem mul_prod_le_two_pow_div_sqrt_log_two (c E : ℕ) {n D : ℕ} {b e : ℕ 
       ≤ 2 ^ L * 2 ^ (D * (c * L) + ∑ j ∈ range D, e j) :=
         Nat.mul_le_mul ((Nat.add_le_add_right hD 1).trans Nat.lt_two_pow_self) hprod
     _ = 2 ^ (L + (D * (c * L) + ∑ j ∈ range D, e j)) := (pow_add _ _ _).symm
-    _ ≤ 2 ^ ((1 + 16 * c + E) * S) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    _ ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt L) :=
-        Nat.pow_le_pow_right (by norm_num) (mul_div_le_mul_div_assoc _ _ _)
+    _ ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt L) := by
+        apply Nat.pow_le_pow_right (by norm_num)
+        rw [Nat.le_div_iff_mul_le (one_le_sqrt_log_two hn)]
+        have hbase : L + D * (c * L) ≤ (1 + 16 * c) * S := by nlinarith
+        rw [← add_assoc, Nat.add_mul (L + D * (c * L)), Nat.add_mul (1 + 16 * c)]
+        refine Nat.add_le_add ?_ he
+        exact (Nat.mul_le_mul_right _ hbase).trans (by
+          rw [Nat.mul_assoc]
+          exact Nat.mul_le_mul_left _ (Nat.div_mul_le_self _ _))
+
+/-- **Recursion trees of size `2 ^ O(n / √⌊log₂ n⌋)`**, with the constant `1 + 16 c + E`. From
+`n = 2` on: if a call at depth `j < D` has at most `2 ^ (c ⌊log₂ n⌋ + e j)` children,
+`D ≤ ⌊log₂ n⌋`, and `∑ j < D, e j ≤ E (n / √⌊log₂ n⌋)`, then
+`(D + 1) ∏ j < D, max 1 (b j) ≤ 2 ^ ((1 + 16 c + E) n / √⌊log₂ n⌋)`, which bounds the nodes of the
+recursion tree by `recursionBound_le`. The constant is linear in `E`, so a single clock serves a
+family of excess budgets growing linearly in a parameter. -/
+theorem mul_prod_le_two_pow_div_sqrt_log_two (c E : ℕ) {n D : ℕ} {b e : ℕ → ℕ} (hn : 2 ≤ n)
+    (hD : D ≤ log 2 n) (hb : ∀ j < D, b j ≤ 2 ^ (c * log 2 n + e j))
+    (he : ∑ j ∈ range D, e j ≤ E * (n / sqrt (log 2 n))) :
+    (D + 1) * ∏ j ∈ range D, max 1 (b j) ≤ 2 ^ ((1 + 16 * c + E) * n / sqrt (log 2 n)) := by
+  apply mul_prod_le_two_pow_div_sqrt_log_two_scaled c E hn hD hb
+  refine (Nat.mul_le_mul_right _ he).trans ?_
+  rw [Nat.mul_assoc]
+  exact Nat.mul_le_mul_left _ (Nat.div_mul_le_self _ _)
 
 end Nat

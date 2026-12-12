@@ -297,6 +297,21 @@ end OnSchedule
 
 /-- **The derivation of a root on the schedule, with its node count** (§D.4.7, p. 64): once the
 schedule's certificate holds at scale `m ≥ 2`, a root on the schedule at depth `0` has a derivation
+of its tagged value over the reached calls with at most `2 ^ ((70218 C + 37) m / √⌊log₂ m⌋)` nodes
+and `⌊log₂ m⌋` stack levels. -/
+theorem exists_eval_onSchedule_tight (ev : T → List Bool → List ℕ)
+    (hB : ∀ d M p, Active C m d M p → ActiveBounds C m d M p)
+    {x₀ : Call T} (h₀ : OnSchedule C m x₀) (hd : x₀.depth = 0) (hm : 2 ≤ m) :
+    ∃ N H, (scheme ev nativeMk).Eval (reachInv ev nativeMk x₀) x₀ (0, value ev nativeMk x₀) N H ∧
+      N ≤ 2 ^ ((70218 * C + 37) * m / Nat.sqrt (Nat.log 2 m)) ∧ H ≤ Nat.log 2 m := by
+  obtain ⟨N, H, he, hN, hH⟩ := exists_eval_reachInv_count hd (Nat.log 2 m)
+    (fun d => 2 ^ (2 * Nat.log 2 m + branchExponent C m d)) fun x hx ha => by
+      have h := hx.onSchedule hB h₀
+      exact ⟨by have := h.depth_add_two_le hB ha; omega, h.length_children_le hB ha⟩
+  exact ⟨N, H, he, hN.trans (recursionBound_le_two_pow_div_sqrt_log_two_tight C hm le_rfl), hH⟩
+
+/-- **The derivation of a root on the schedule, with its node count** (§D.4.7, p. 64): once the
+schedule's certificate holds at scale `m ≥ 2`, a root on the schedule at depth `0` has a derivation
 of its tagged value over the reached calls with at most `2 ^ ((245760 C + 37) m / √⌊log₂ m⌋)` nodes
 and `⌊log₂ m⌋` stack levels. -/
 theorem exists_eval_onSchedule (ev : T → List Bool → List ℕ)
@@ -304,10 +319,8 @@ theorem exists_eval_onSchedule (ev : T → List Bool → List ℕ)
     {x₀ : Call T} (h₀ : OnSchedule C m x₀) (hd : x₀.depth = 0) (hm : 2 ≤ m) :
     ∃ N H, (scheme ev nativeMk).Eval (reachInv ev nativeMk x₀) x₀ (0, value ev nativeMk x₀) N H ∧
       N ≤ 2 ^ ((245760 * C + 37) * m / Nat.sqrt (Nat.log 2 m)) ∧ H ≤ Nat.log 2 m := by
-  obtain ⟨N, H, he, hN, hH⟩ := exists_eval_reachInv_count hd (Nat.log 2 m)
-    (fun d => 2 ^ (2 * Nat.log 2 m + branchExponent C m d)) fun x hx ha => by
-      have h := hx.onSchedule hB h₀
-      exact ⟨by have := h.depth_add_two_le hB ha; omega, h.length_children_le hB ha⟩
-  exact ⟨N, H, he, hN.trans (recursionBound_le_two_pow_div_sqrt_log_two C hm le_rfl), hH⟩
+  obtain ⟨N, H, he, hN, hH⟩ := exists_eval_onSchedule_tight ev hB h₀ hd hm
+  exact ⟨N, H, he, hN.trans (Nat.pow_le_pow_right (by decide)
+    (Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega)))), hH⟩
 
 end Cslib.Circuits.Frontier.FastContraction
