@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, Gaussian distributions on lattice quotients)
 
-public import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
 public import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
-public import CslibFrontier.Foundations.Probability.Gaussian.Measure
 public import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
+import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
+import CslibFrontier.Foundations.Probability.Gaussian.Measure
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 
 /-!

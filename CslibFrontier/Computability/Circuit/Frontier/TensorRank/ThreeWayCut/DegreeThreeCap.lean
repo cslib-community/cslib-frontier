@@ -11,9 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
-import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
-import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order

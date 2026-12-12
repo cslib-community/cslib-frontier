@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.Complex.Order
 
 /-!
 # Positive semidefiniteness of Hermitian matrices over `ℚ(i)`, with witnesses

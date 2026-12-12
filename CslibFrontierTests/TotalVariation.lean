@@ -10,7 +10,6 @@ module
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Probability.PMF
-import Mathlib.MeasureTheory.Group.AddCircle
 import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
 /-! Full-L1 total-variation map and mixture tests: strict coarsening, unequal masses, mod-1

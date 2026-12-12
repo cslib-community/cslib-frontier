@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Unoriented.Basic
 public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
-import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 

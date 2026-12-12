@@ -14,10 +14,6 @@ import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

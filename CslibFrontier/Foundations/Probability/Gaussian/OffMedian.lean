@@ -7,14 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, `Mathlib/Probability/Distributions/Gaussian/Real.lean`)
 
-public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 public import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
+import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Correlated
 import CslibFrontier.Foundations.Probability.Gaussian.Polar
-import CslibFrontier.Foundations.Probability.Gaussian.Real
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
 
 /-!

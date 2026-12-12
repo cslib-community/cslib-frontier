@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.BranchingProgram
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.Compression
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Data.Nat.IntermediateValue
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

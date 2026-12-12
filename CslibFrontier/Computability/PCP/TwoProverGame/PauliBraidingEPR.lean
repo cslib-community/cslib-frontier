@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
 public import CslibFrontier.Foundations.Quantum.PauliEPR
 import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
-import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import Mathlib.LinearAlgebra.Matrix.Bilinear

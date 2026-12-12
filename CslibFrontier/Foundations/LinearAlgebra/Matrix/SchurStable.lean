@@ -12,14 +12,9 @@ public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Algebra.Spectrum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.CStarAlgebra.Matrix
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.LinearAlgebra.Matrix.Integer
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Module
-import Mathlib.Topology.Instances.Matrix
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Schur-stable matrices and the Stein inequality

@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

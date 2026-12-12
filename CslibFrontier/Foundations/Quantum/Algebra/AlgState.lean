@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal
 public import Mathlib.Analysis.Matrix.Order
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # States on star-ordered algebras

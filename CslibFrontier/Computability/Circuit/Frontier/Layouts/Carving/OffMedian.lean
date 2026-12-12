@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
-public import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
-import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
 
 /-!
 # Off-median straddling probabilities on subcubic and cubic multigraphs

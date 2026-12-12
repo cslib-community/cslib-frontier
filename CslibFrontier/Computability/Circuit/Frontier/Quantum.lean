@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
+import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust

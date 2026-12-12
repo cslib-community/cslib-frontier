@@ -14,7 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Topology.Order.Compact
 import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 

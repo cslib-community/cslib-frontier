@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

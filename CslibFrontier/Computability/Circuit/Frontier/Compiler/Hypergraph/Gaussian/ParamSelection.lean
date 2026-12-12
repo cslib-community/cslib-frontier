@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
-import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

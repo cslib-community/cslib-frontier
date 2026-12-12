@@ -11,13 +11,9 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
 public import CslibFrontier.Foundations.Quantum.Clifford
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
 
 /-!
 # General XOR games, Tsirelson's vector characterization, and the Odd-Cycle game
