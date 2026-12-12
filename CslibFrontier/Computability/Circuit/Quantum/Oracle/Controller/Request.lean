@@ -13,7 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 /-!
 # Requests to a finite quantum device
 
-An existing word-oracle program controls a fixed quantum register through three channels:
+An existing function-oracle program controls a fixed quantum register through three channels:
 elementary gates, coherent oracle queries and single-wire measurements. Classical service
 channels are disjoint. `DeviceRequest.codec` uses the existing phase-code encoding and unary wire
 indices. It accepts exactly their canonical encodings. Malformed words receive the existing
@@ -102,10 +102,10 @@ noncomputable def codec (m : ℕ) (Operation : Type) :
     (codec m Operation).encodeQuery q = q.encode := by rfl
 
 /-- Typed requests cross the word interface without changing their replies. -/
-theorem codec_wordOracle_encode {M : Type → Type} [Monad M]
+theorem codec_functionOracle_encode {M : Type → Type} [Monad M]
     (oracle : DeviceRequest m Operation → M (List Bool)) (q : DeviceRequest m Operation) :
-    (codec m Operation).wordOracle oracle q.encode = id <$> oracle q := by
-  exact OracleCodec.wordOracle_encodeQuery _ _ _
+    (codec m Operation).functionOracle oracle q.encode = id <$> oracle q := by
+  exact OracleCodec.functionOracle_encodeQuery _ _ _
 
 /-- One selected quantum operation costs one; all other operations cost zero. -/
 @[expose] def operationCost (operation : DeviceOperation) :

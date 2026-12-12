@@ -148,7 +148,7 @@ leaf `i` is signed by an external query to the one-time signing oracle, whose re
 to `bound` bits. -/
 def plantedHandler (n : ℕ) (k : List Bool) (keys : List (List Bool × List Bool)) (i bound : ℕ)
     (request : Unit × List Bool) :
-    StateT (List (ℕ × List Bool)) (WordOracleComp Unit) (List Bool) := fun signed =>
+    StateT (List (ℕ × List Bool)) (FunctionOracleComp Unit) (List Bool) := fun signed =>
   let r := IndexedSignatureScheme.requestDecoder.decode request.2
   if r.1 < 2 ^ depth n ∧ r.1 ∉ signed.map Prod.fst then
     if r.1 = i then
@@ -198,7 +198,7 @@ private theorem eval_run_plantedHandler
     {x : List Bool × List Bool} (hk : k.length = n)
     (hbound : ∀ msg, msg.length = n → ∀ σ ∈ (ProbComp.eval (S.sign x.2 msg)).support,
       σ.length ≤ b)
-    {α : Type} (program : WordOracleComp Unit α) :
+    {α : Type} (program : FunctionOracleComp Unit α) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (S.oneTimeSigningOracle n x.2 q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler

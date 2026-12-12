@@ -32,7 +32,9 @@ Sections 22.5 and 22.5.1, pp. 975–977):
    - reconstruction on all three authorized coalitions and `recognizeCoalitionDist = PMF.pure true`
      on `{0, 1, 2}`;
    - uniform unauthorized views (`genericUniform_viewDist_eq`), acceptance probability `1 / 5` on
-     unauthorized `{1, 2, 3}`, and `recognizeCoalitionDist_true_eq_one_iff`.
+     unauthorized `{1, 2, 3}`, and `recognizeCoalitionDist_true_eq_one_iff`, plus empty-coalition
+     view (`s = ∅`), `Unit` secret, and `∅`-authorized `threshold (Fin 2) 0` cardinality boundaries
+     (`card_genericView`, `card_genericKey`).
 4. **Hypothesis probes:**
    - `hempty : ¬ A.authorized ∅`: when `∅` is authorized (`AccessStructure.threshold (Fin 2) 0`),
      no scheme over `ZMod 5` is perfectly correct (`not_perfectlyCorrect_of_authorized_empty`), and
@@ -198,6 +200,16 @@ example (s : Finset (Fin 4)) :
         (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) s true = 1 ↔
       example22_1Access.authorized s :=
   example22_1Scheme.recognizeCoalitionDist_true_eq_one_iff (Set.mem_singleton _) s
+
+/-- Boundary checks on `card_genericView` and `card_genericKey`: empty view (`s = ∅`),
+single-element group (`Unit`), and truncated `0 - 1 = 0` term when `∅` is authorized. -/
+example :
+    Fintype.card ((i : (∅ : Finset (Fin 4))) →
+        GenericShare example22_1Access (ZMod 5) i.val) = 1 ∧
+      Fintype.card (GenericKey example22_1Access Unit) = 1 ∧
+      Fintype.card (GenericKey (AccessStructure.threshold (Fin 2) 0) (ZMod 5)) = 5 := by
+  rw [card_genericView, card_genericKey, card_genericKey, Fintype.card_unit, ZMod.card 5]
+  decide
 
 end CslibFrontierTests.Crypto.MonotoneAccessSecretSharing
 
