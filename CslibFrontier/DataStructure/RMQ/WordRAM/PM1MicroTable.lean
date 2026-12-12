@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListOutput
-public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1Pure
+public import CslibFrontier.DataStructure.RMQ.PM1FourRussians
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
@@ -35,8 +35,8 @@ micro-block lookup table.
   answer decoders.
 * `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1RMQInput`, `encodePM1Input`,
   `pm1BatchAnswers`: canonical batch `±1` RMQ input/output specification.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1IndexMem`, `pm1IndexSpace`, `PM1Regs`:
-  memory layout and register invariants for the Farach-Colton–Bender `±1` RMQ index.
+* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1IndexMem`, `pm1IndexSpace`, `pm1StBase`,
+  `PM1Regs`: memory layout and register invariants for the Farach-Colton–Bender `±1` RMQ index.
 * `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.pm1MicroPreprocCode`: `O(m)` Word-RAM
   preprocessing for block parameters, padded depth copy, `log₂` table, and micro-block table.
 
@@ -51,8 +51,9 @@ micro-block lookup table.
 
 * All Word-RAM modules in this hierarchy share the same 28-register ABI (`0..17` persistent
   constants, base pointers, and metadata; `18..27` scratch/argument registers `w0..w9`).
-* Shared arithmetic bounds (`microIdx_lt`, `microEntry_lt`, `macroTable_lt_paddedLen`) and
-  tape-readback/register-frame helpers (`init_mem_of_pos`, `regs_set_of_lt18`, `regs_set_of_ge15`)
+* Shared arithmetic bounds (`microIdx_lt`, `microEntry_lt`, `macroTable_lt_paddedLen`,
+  `pm1StBase_add_table_eq`), pair-tape readback (`getD_flatMap_pair`), and register-frame
+  helpers (`init_mem_of_pos`, `regs_set_of_lt18`, `regs_set_of_ge15`, `PM1Regs.of_eq_lt12`)
   are factored here to eliminate duplicated inline arithmetic across preprocessing, query, LCA,
   and RMQ proofs.
 -/
@@ -61,7 +62,7 @@ public section
 
 namespace Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
 
-open Cslib.WordRAM
+open Cslib.WordRAM Cslib.DataStructure.RMQ
 
 /-! ### Register layout (`Fin 28`) -/
 
@@ -157,8 +158,9 @@ theorem macroTable_lt_paddedLen {D : ℕ → ℕ} {m k i : ℕ} (hm : 1 ≤ m) (
   have hrmq := isRMQ_macroTable (isPM1_padDepth hm hpm1 (paddedLen m)) k i hi
   have h1 : (i + 2 ^ k) * blockSize m ≤ numBlocks m * blockSize m :=
     Nat.mul_le_mul_right _ hi
+  have hpow : 0 < 2 ^ k := Nat.two_pow_pos k
   have h2 : 1 ≤ (i + 2 ^ k) * blockSize m :=
-    Nat.mul_pos (by have := Nat.two_pow_pos k; omega) (blockSize_pos m)
+    Nat.mul_pos (by omega) (blockSize_pos m)
   have hle := hrmq.le_right
   unfold paddedLen
   omega
@@ -169,6 +171,18 @@ theorem init_mem_of_pos {k : ℕ} (xs : List ℕ) {a : ℕ} (ha : 1 ≤ a) :
   cases a with
   | zero => omega
   | succ n => exact Data.init_mem_succ xs n
+
+/-- Readback of paired query encodings `qs.flatMap fun p => [f p, g p]` at indices `2 * j` and
+`2 * j + 1`. -/
+theorem getD_flatMap_pair {α : Type*} (f g : α → ℕ) (qs : List α) {j : ℕ} (hj : j < qs.length) :
+    (qs.flatMap fun p => [f p, g p]).getD (2 * j) 0 = f qs[j] ∧
+    (qs.flatMap fun p => [f p, g p]).getD (2 * j + 1) 0 = g qs[j] := by
+  induction qs generalizing j with
+  | nil => simp at hj
+  | cons p qs ih =>
+    cases j with
+    | zero => simp
+    | succ j => simpa [Nat.mul_add, Nat.add_assoc] using ih (by simpa using hj)
 
 /-- Any persistent register (`r.val < 18`) is distinct from any working register (`18 ≤ s.val`). -/
 private theorem reg_ne_work {r s : Fin 28} (hr : r.val < 18) (hs : 18 ≤ s.val) : r ≠ s := by
@@ -184,8 +198,11 @@ theorem regs_set_of_lt18 {d : Data 28} {r s : Fin 28} {v : ℕ}
 
 /-- Setting any register below index `15` preserves registers with index `≥ 15`. -/
 theorem regs_set_of_ge15 {d : Data 28} {r s : Fin 28} {v : ℕ}
-    (hr : 15 ≤ r.val) (hs : s.val < 15) : (d.set s v).regs r = d.regs r :=
-  Data.set_regs_of_ne (fun h => by subst h; omega) v
+    (hr : 15 ≤ r.val) (hs : s.val < 15) : (d.set s v).regs r = d.regs r := by
+  refine Data.set_regs_of_ne ?_ v
+  intro h
+  subst h
+  omega
 
 /-- Batch `±1` RMQ input instance: a `±1` array `depth` of length `len ≥ 1` and a list of valid
 closed range queries `(l, r)`. -/
@@ -275,30 +292,40 @@ structure PM1IndexMem (D : ℕ → ℕ) (m base : ℕ) (mem : ℕ → ℕ) : Pro
       numMasks m * (blockSize m * blockSize m) + numBlocks m +
       k * numBlocks m + i) = macroTable (padDepth D m) m k i
 
+/-- Base address of the macro sparse table inside a `PM1IndexMem` starting at `base`. -/
+@[expose] def pm1StBase (base m : ℕ) : ℕ :=
+  base + paddedLen m + (numBlocks m + 1) + blockSize m +
+    numMasks m * (blockSize m * blockSize m) + numBlocks m
+
 /-- Total memory words occupied by the `±1` RMQ index of length `m`. -/
 @[expose] def pm1IndexSpace (m : ℕ) : ℕ :=
   paddedLen m + (numBlocks m + 1) + blockSize m +
     numMasks m * (blockSize m * blockSize m) + numBlocks m +
     (maxLog m + 1) * numBlocks m
 
+/-- The macro sparse table ends at exact address `base + pm1IndexSpace m`. -/
+theorem pm1StBase_add_table_eq (base m : ℕ) :
+    pm1StBase base m + (maxLog m + 1) * numBlocks m = base + pm1IndexSpace m := by
+  unfold pm1StBase pm1IndexSpace
+  omega
+
 /-- `PM1IndexMem` transfers to any memory agreeing with `mem` below `base + pm1IndexSpace m`. -/
 theorem PM1IndexMem.of_eq_lt {D : ℕ → ℕ} {m base : ℕ} {mem mem' : ℕ → ℕ}
     (hmem : PM1IndexMem D m base mem) (h : ∀ a < base + pm1IndexSpace m, mem' a = mem a) :
     PM1IndexMem D m base mem' := by
-  refine ⟨fun i hi => by
-      rw [h _ (by unfold pm1IndexSpace; omega)]
-      exact hmem.pad_eq i hi,
-    fun i hi => by
-      rw [h _ (by unfold pm1IndexSpace; omega)]
-      exact hmem.log_eq i hi,
-    fun mk hmk i hi j' hj' hij' => ?_,
-    fun blk hblk => by
-      rw [h _ (by unfold pm1IndexSpace; omega)]
-      exact hmem.type_eq blk hblk,
-    fun k hk i hi => ?_⟩
+  have hsp : pm1IndexSpace m = paddedLen m + (numBlocks m + 1) + blockSize m +
+      numMasks m * (blockSize m * blockSize m) + numBlocks m + (maxLog m + 1) * numBlocks m := rfl
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun mk hmk i hi j' hj' hij' => ?_,
+    fun blk hblk => ?_, fun k hk i hi => ?_⟩
+  · rw [h _ (by omega)]
+    exact hmem.pad_eq i hi
+  · rw [h _ (by omega)]
+    exact hmem.log_eq i hi
   · have hlt_msz := microIdx_lt hmk hi hj'
-    rw [h _ (by unfold pm1IndexSpace; omega)]
+    rw [h _ (by omega)]
     exact hmem.micro_eq mk hmk i hi j' hj' hij'
+  · rw [h _ (by omega)]
+    exact hmem.type_eq blk hblk
   · have h1 : k * numBlocks m + i < (maxLog m + 1) * numBlocks m := by
       have ha : (k + 1) * numBlocks m ≤ (maxLog m + 1) * numBlocks m :=
         Nat.mul_le_mul_right _ (by omega)
@@ -306,7 +333,7 @@ theorem PM1IndexMem.of_eq_lt {D : ℕ → ℕ} {m base : ℕ} {mem mem' : ℕ �
         have := Nat.two_pow_pos k
         omega
       nlinarith
-    rw [h _ (by unfold pm1IndexSpace; omega)]
+    rw [h _ (by omega)]
     exact hmem.st_eq k hk i hi
 
 /-- Linear space bound: for every `m ≥ 1`, `pm1IndexSpace m ≤ 10 * m + 1`. -/
@@ -347,6 +374,23 @@ structure PM1Regs (m base : ℕ) (regs : Fin 28 → ℕ) : Prop where
   /-- `stBase = typeBase + numBlocks m`. -/
   hst : regs stBase = base + paddedLen m + (numBlocks m + 1) + blockSize m +
     numMasks m * (blockSize m * blockSize m) + numBlocks m
+
+/-- `PM1Regs` transfers across any register file agreeing on indices `< 12`. -/
+theorem PM1Regs.of_eq_lt12 {m base : ℕ} {r₁ r₂ : Fin 28 → ℕ}
+    (h : PM1Regs m base r₁) (heq : ∀ reg : Fin 28, reg.val < 12 → r₂ reg = r₁ reg) :
+    PM1Regs m base r₂ where
+  h0 := (heq zero (by decide)).trans h.h0
+  h1 := (heq one (by decide)).trans h.h1
+  h2 := (heq two (by decide)).trans h.h2
+  hm := (heq mLen (by decide)).trans h.hm
+  hb := (heq blkSize (by decide)).trans h.hb
+  hbSq := (heq blkSq (by decide)).trans h.hbSq
+  hnb := (heq numBlk (by decide)).trans h.hnb
+  hpad := (heq padBase (by decide)).trans h.hpad
+  hlog := (heq logBase (by decide)).trans h.hlog
+  hmicro := (heq microBase (by decide)).trans h.hmicro
+  htype := (heq typeBase (by decide)).trans h.htype
+  hst := (heq stBase (by decide)).trans h.hst
 
 /-! ### Word-RAM `±1` RMQ Micro-Table Preprocessing Subprograms -/
 
@@ -509,7 +553,6 @@ private theorem pm1BlockParamsCode_spec {w m depthBase base : ℕ} (hm : 1 ≤ m
   have hnb_le : numBlocks m ≤ m := numBlocks_le hm
   have hmp_lt : paddedLen m < 2 * m := paddedLen_lt_two_mul hm
   wram_exec * [pm1BlockParamsCode, h0, h1, h2, hm_reg, hw0, hw1]
-  -- Loop computing `⌊log₂ m⌋` by repeated right-shift.
   wram_loop_invariant
     (fun z => z.mem = x.mem ∧ 1 ≤ z.regs w3 ∧ z.regs w3 ≤ m ∧
       z.regs w4 + Nat.log 2 (z.regs w3) = Nat.log 2 m)
@@ -522,88 +565,67 @@ private theorem pm1BlockParamsCode_spec {w m depthBase base : ℕ} (hm : 1 ≤ m
     have hlog_step : Nat.log 2 (vr w3) = Nat.log 2 (vr w3 / 2) + 1 :=
       Nat.log_of_one_lt_of_le (by decide) (by omega)
     wram_exec * [h1, hshr]
-    exact ⟨⟨by wram_simp [hsm], by wram_simp; omega, by wram_simp; omega, by wram_simp; omega⟩,
-      by wram_simp; omega⟩
-  · -- Straight-line computation of `b`, `b^2`, `numBlocks m`, `paddedLen m`, and base pointers.
-    intro vr mem ⟨hzm, hz3_ge, _, hz_sum⟩ hnc
+    exact ⟨⟨by wram_simp [hsm],
+        by
+          wram_simp
+          omega,
+        by
+          wram_simp
+          omega,
+        by
+          wram_simp
+          omega⟩,
+      by
+        wram_simp
+        omega⟩
+  · intro vr mem ⟨hzm, hz3_ge, _, hz_sum⟩ hnc
     have hz3_eq : vr w3 = 1 := by
       wram_simp [h1] at hnc
       omega
     have hzw4 : vr w4 = Nat.log 2 m := by
       rw [hz3_eq, Nat.log_one_right, add_zero] at hz_sum
       exact hz_sum
+    have hpres : ∀ r : Fin 28, r.val < 4 ∨ (12 ≤ r.val ∧ r.val < 18) →
+        Code.Preserves r
+          ((Code.op (Op.bin BinOp.shiftRight w3 w3 one)).seq
+            (Code.op (Op.bin BinOp.add w4 w4 one))) ∧
+        r ≠ w3 ∧ r ≠ w4 ∧ r ≠ blkSize ∧ r ≠ blkSq ∧ r ≠ numBlk ∧ r ≠ padBase ∧ r ≠ logBase := by
+      intro r hr
+      revert r hr
+      decide +kernel
+    have hblk_params : ∀ b' : ℕ, b' = blockSize m →
+        b' * b' = blockSize m * blockSize m ∧
+        (m + b' - 1) / b' = numBlocks m ∧
+        (m + b' - 1) / b' * b' = paddedLen m := fun b' hb' => by
+      subst hb'
+      exact ⟨rfl, rfl, rfl⟩
     wram_exec * [hzw4, h0, h1, h2, hm_reg, hw0, hw1]
-    · have hb1 : blockSize m = 1 := by
+    · have hb1 : 1 = blockSize m := by
         unfold blockSize
         omega
-      have hnb_eq : m / 1 = numBlocks m := by
-        unfold numBlocks
-        rw [hb1]
-        simp
-      have hmp_eq : m / 1 * 1 = paddedLen m := by
-        unfold paddedLen numBlocks
-        rw [hb1]
-        simp
+      obtain ⟨_, hnb_eq, hmp_eq⟩ := hblk_params 1 hb1
+      simp only [Nat.add_sub_cancel] at hnb_eq hmp_eq
       refine ⟨by wram_simp [hzm], fun r hr => ?_, by wram_simp [hw0],
-        by wram_simp [hb1], by wram_simp [hb1], by wram_simp [hnb_eq],
+        by wram_simp [hb1], by wram_simp [← hb1], by wram_simp [hnb_eq],
         by wram_simp [hmp_eq], by wram_simp, by wram_simp [hmp_eq]⟩
-      have hpres : Code.Preserves r
-          ((Code.op (Op.bin BinOp.shiftRight w3 w3 one)).seq
-            (Code.op (Op.bin BinOp.add w4 w4 one))) := by
-        revert r hr
-        decide +kernel
-      obtain ⟨hw3, hw4, hblk, hblkSq, hnb, hpad, hlog⟩ :
-          r ≠ w3 ∧ r ≠ w4 ∧ r ≠ blkSize ∧ r ≠ blkSq ∧ r ≠ numBlk ∧ r ≠ padBase ∧ r ≠ logBase := by
-        revert r hr
-        decide +kernel
-      wram_simp [hw3, hw4, hblk, hblkSq, hnb, hpad, hlog, Data.havoc_regs_of_preserves hpres]
+      obtain ⟨hp, hw3, hw4, hblk, hblkSq, hnb, hpad, hlog⟩ := hpres r hr
+      wram_simp [hw3, hw4, hblk, hblkSq, hnb, hpad, hlog, Data.havoc_regs_of_preserves hp]
     · have hb_eq : Nat.log 2 m / 2 = blockSize m := by
         unfold blockSize
         omega
-      have hnb_eq : (m + Nat.log 2 m / 2 - 1) / (Nat.log 2 m / 2) = numBlocks m := by
-        unfold numBlocks
-        rw [hb_eq]
-      have hmp_eq : (m + Nat.log 2 m / 2 - 1) / (Nat.log 2 m / 2) * (Nat.log 2 m / 2) =
-          paddedLen m := by
-        unfold paddedLen numBlocks
-        rw [hb_eq]
-      have hbsq_eq : (Nat.log 2 m / 2) * (Nat.log 2 m / 2) = blockSize m * blockSize m := by
-        rw [hb_eq]
+      obtain ⟨hbsq_eq, hnb_eq, hmp_eq⟩ := hblk_params (Nat.log 2 m / 2) hb_eq
       refine ⟨by wram_simp [hzm], fun r hr => ?_, by wram_simp [hw0],
         by wram_simp [hb_eq], by wram_simp [hbsq_eq], by wram_simp [hnb_eq],
         by wram_simp [hmp_eq], by wram_simp, by wram_simp [hmp_eq]⟩
-      have hpres : Code.Preserves r
-          ((Code.op (Op.bin BinOp.shiftRight w3 w3 one)).seq
-            (Code.op (Op.bin BinOp.add w4 w4 one))) := by
-        revert r hr
-        decide +kernel
-      obtain ⟨hw3, hw4, hblk, hblkSq, hnb, hpad, hlog⟩ :
-          r ≠ w3 ∧ r ≠ w4 ∧ r ≠ blkSize ∧ r ≠ blkSq ∧ r ≠ numBlk ∧ r ≠ padBase ∧ r ≠ logBase := by
-        revert r hr
-        decide +kernel
-      wram_simp [hw3, hw4, hblk, hblkSq, hnb, hpad, hlog, Data.havoc_regs_of_preserves hpres]
-    · have hb_eq : Nat.log 2 m / 2 = blockSize m := by
+      obtain ⟨hp, hw3, hw4, hblk, hblkSq, hnb, hpad, hlog⟩ := hpres r hr
+      wram_simp [hw3, hw4, hblk, hblkSq, hnb, hpad, hlog, Data.havoc_regs_of_preserves hp]
+    all_goals
+      have hb_eq : Nat.log 2 m / 2 = blockSize m := by
         unfold blockSize
         omega
-      rw [hb_eq]
-      fits
-    · have hb_eq : Nat.log 2 m / 2 = blockSize m := by
-        unfold blockSize
-        omega
-      have hmp_eq : (m + Nat.log 2 m / 2 - 1) / (Nat.log 2 m / 2) * (Nat.log 2 m / 2) =
-          paddedLen m := by
-        unfold paddedLen numBlocks
-        rw [hb_eq]
-      rw [hmp_eq]
-      fits
-    · have hb_eq : Nat.log 2 m / 2 = blockSize m := by
-        unfold blockSize
-        omega
-      have hmp_eq : (m + Nat.log 2 m / 2 - 1) / (Nat.log 2 m / 2) * (Nat.log 2 m / 2) =
-          paddedLen m := by
-        unfold paddedLen numBlocks
-        rw [hb_eq]
-      rw [hmp_eq]
+      obtain ⟨_, _, hmp_eq⟩ := hblk_params (Nat.log 2 m / 2) hb_eq
+      try rw [hmp_eq]
+      try rw [hb_eq]
       fits
 
 private theorem pm1PadCopyCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
@@ -628,7 +650,6 @@ private theorem pm1PadCopyCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
       Nat.div_mul_le_self _ _
     omega
   wram_exec * [pm1PadCopyCode, h0, h1, hm_reg, hw0, hpad, hw4]
-  -- First loop: copy `D[0..m-1]` to `padBase[0..m-1]`.
   wram_loop_count
     (fun j z => (∀ i < j, z.mem (base + i) = D i) ∧
       (∀ a, ¬(base ≤ a ∧ a < base + j) → z.mem a = x.mem a))
@@ -642,8 +663,7 @@ private theorem pm1PadCopyCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
     exact ⟨by wram_simp [hj],
       by simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem] using hm',
       by simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem] using hout'⟩
-  · -- Second loop: pad `[m..paddedLen m - 1]` with `+1` steps from `D (m - 1)`.
-    intro vr₁ mem₁ hw3₁ ⟨hz1m, hz1out⟩
+  · intro vr₁ mem₁ hw3₁ ⟨hz1m, hz1out⟩
     have hmem_last : mem₁ (base + m - 1) = D (m - 1) := by
       have heq : base + m - 1 = base + (m - 1) := by omega
       rw [heq]
@@ -732,7 +752,9 @@ private theorem pm1LogTableCode_spec {w m base : ℕ} (hm : 1 ≤ m)
     obtain ⟨hw3, hw4⟩ : r ≠ w3 ∧ r ≠ w4 := by
       revert r hr
       decide +kernel
-    rw [Data.havoc_regs_of_preserves (by revert r hr; decide +kernel)]
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hr
+      decide +kernel)]
     wram_simp [hw3, hw4]
 
 private theorem pm1RelFillCode_spec {w b relBase mk : ℕ} (hb : 1 ≤ b)
@@ -741,7 +763,7 @@ private theorem pm1RelFillCode_spec {w b relBase mk : ℕ} (hb : 1 ≤ b)
     (hz0 : z.regs zero = 0) (hz1 : z.regs one = 1) (hzb : z.regs blkSize = b)
     (hzw0 : z.regs w0 = relBase) (hzw2 : z.regs w2 = mk) :
     ∃ s, ExecWithin w pm1RelFillCode z s (11 * (b - 1) + 6) ∧
-      (∀ r : Fin 28, r ≠ w3 → r ≠ w4 → r ≠ w5 → r ≠ w6 → s.regs r = z.regs r) ∧
+      (∀ r : Fin 28, r.val < 21 → s.regs r = z.regs r) ∧
       (∀ u < b, s.mem (relBase + u) = relDepth b mk u) ∧
       (∀ a, ¬(relBase ≤ a ∧ a < relBase + b) → s.mem a = z.mem a) := by
   wram_exec * [pm1RelFillCode, hz0, hz1, hzb, hzw0, hzw2]
@@ -799,9 +821,14 @@ private theorem pm1RelFillCode_spec {w b relBase mk : ℕ} (hb : 1 ≤ b)
       · update_simp
         exact hsout a (by omega)
   · intro vr mem _ ⟨_, _, hsm, hsout⟩
-    refine ⟨by omega, fun r hr3 hr4 hr5 hr6 => ?_, fun u hu => hsm u (by omega),
+    refine ⟨by omega, fun r hr => ?_, fun u hu => hsm u (by omega),
       fun a ha => hsout a (by omega)⟩
-    rw [Data.havoc_regs_of_preserves (by revert r hr3 hr4 hr5 hr6; decide +kernel)]
+    obtain ⟨hr3, hr4, hr6⟩ : r ≠ w3 ∧ r ≠ w4 ∧ r ≠ w6 := by
+      revert r hr
+      decide +kernel
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hr
+      decide +kernel)]
     wram_simp [hr3, hr4, hr6]
 
 private theorem pm1MicroJLoop_spec {w b relBase rowBase mk ii : ℕ}
@@ -812,7 +839,7 @@ private theorem pm1MicroJLoop_spec {w b relBase rowBase mk ii : ℕ}
     (hsw0 : s.regs w0 = relBase) (hsw3 : s.regs w3 = ii) (hsw7 : s.regs w7 = rowBase)
     (hsrel : ∀ u < b, s.mem (relBase + u) = relDepth b mk u) :
     ∃ t, ExecWithin w pm1MicroJLoop s t (14 * b + 6) ∧
-      (∀ r : Fin 28, r ≠ w4 → r ≠ w5 → r ≠ w6 → r ≠ w8 → r ≠ w9 → t.regs r = s.regs r) ∧
+      (∀ r : Fin 28, r.val < 22 ∨ r = w7 → t.regs r = s.regs r) ∧
       (∀ j' < b, ii ≤ j' → t.mem (rowBase + j') = microEntry b mk ii j') ∧
       (∀ a, ¬(rowBase + ii ≤ a ∧ a < rowBase + b) → t.mem a = s.mem a) := by
   have hmem_ii : s.mem (relBase + ii) = relDepth b mk ii := hsrel ii hii
@@ -846,9 +873,13 @@ private theorem pm1MicroJLoop_spec {w b relBase rowBase mk ii : ℕ}
         rw [hjj_eq]
     wram_exec * [hs1, hsw0, hsw7, hjj, hmem_jj]
     · have hme : jj = microEntry b mk ii jj := by simpa only [hc, ↓reduceIte] using hstep_val
-      refine ⟨by wram_simp [hjj], by omega, by omega,
-        fun _ => ⟨by wram_simp; exact hme, by wram_simp; rw [← hme]⟩,
-        fun _ => by omega, fun j' hj'1 hj'2 => ?_, fun a ha => ?_⟩
+      refine ⟨by wram_simp [hjj], by omega, by omega, fun _ => ?_, fun _ => by omega,
+        fun j' hj'1 hj'2 => ?_, fun a ha => ?_⟩
+      · constructor
+        · wram_simp
+          exact hme
+        · wram_simp
+          rw [← hme]
       · by_cases hje : j' = jj
         · subst hje
           update_simp
@@ -876,8 +907,13 @@ private theorem pm1MicroJLoop_spec {w b relBase rowBase mk ii : ℕ}
       · update_simp
         exact htout a (by omega)
   · intro vr mem _ ⟨_, _, _, _, htmic, htout⟩
-    refine ⟨by omega, fun r hr4 hr5 hr6 hr8 hr9 => ?_, htmic, htout⟩
-    rw [Data.havoc_regs_of_preserves (by revert r hr4 hr5 hr6 hr8 hr9; decide +kernel)]
+    refine ⟨by omega, fun r hr => ?_, htmic, htout⟩
+    obtain ⟨hr4, hr5, hr6, hr8⟩ : r ≠ w4 ∧ r ≠ w5 ∧ r ≠ w6 ∧ r ≠ w8 := by
+      revert r hr
+      decide +kernel
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hr
+      decide +kernel)]
     wram_simp [hr4, hr5, hr6, hr8]
 
 private theorem pm1MicroILoop_spec {w b relBase mb mk : ℕ} (hb : 1 ≤ b)
@@ -917,18 +953,11 @@ private theorem pm1MicroILoop_spec {w b relBase mb mk : ℕ} (hb : 1 ≤ b)
         hii_lt (by omega) (by fits) (by wram_simp [hs1]) (by wram_simp [hsb])
         (by wram_simp [hsw0]) (by wram_simp [hii]) (by wram_simp [hsw7])
         (by simpa only [Data.havoc_mem] using hsrel')) with t ⟨htf, htmic, htout⟩
-    have ht1 : t.regs one = 1 :=
-      (htf one (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-        (by wram_simp [hs1])
-    have htb : t.regs blkSize = b :=
-      (htf blkSize (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-        (by wram_simp [hsb])
-    have htw3 : t.regs w3 = ii :=
-      (htf w3 (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-        (by wram_simp [hii])
+    have ht1 : t.regs one = 1 := (htf one (by decide)).trans (by wram_simp [hs1])
+    have htb : t.regs blkSize = b := (htf blkSize (by decide)).trans (by wram_simp [hsb])
+    have htw3 : t.regs w3 = ii := (htf w3 (by decide)).trans (by wram_simp [hii])
     have htw7 : t.regs w7 = mb + (mk * b + ii) * b :=
-      (htf w7 (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-        (by wram_simp [hsw7])
+      (htf w7 (Or.inr rfl)).trans (by wram_simp [hsw7])
     wram_exec * [ht1, htb, htw3, htw7]
     refine ⟨by wram_simp, by omega, by wram_simp [hrow_next],
       fun u hu => by wram_simp [htout (relBase + u) (by omega), hsrel' u hu],
@@ -947,17 +976,22 @@ private theorem pm1MicroILoop_spec {w b relBase mb mk : ℕ} (hb : 1 ≤ b)
         have : mk * b * b = mk * (b * b) := by ring
         have : mk * b * b ≤ (mk * b + ii) * b := Nat.mul_le_mul_right b (by omega)
         omega
-      rw [htout a (by rw [← hrow_next] at ha; omega), Data.havoc_mem]
+      have ha_out : ¬(mb + (mk * b + ii) * b + ii ≤ a ∧ a < mb + (mk * b + ii) * b + b) := by
+        rw [← hrow_next] at ha
+        omega
+      rw [htout a ha_out, Data.havoc_mem]
       exact hsout a (by
         have hstep : (mk * b + ii) * b + b = (mk * b + (ii + 1)) * b := by ring
         omega)
   · intro vr mem _ ⟨_, _, _, hs2mic, hs2out⟩
     have hmul : (mk * b + b) * b = (mk + 1) * (b * b) := by ring
-    refine ⟨by nlinarith, fun r hr => ?_, hs2mic, fun a ha => hs2out a (by rw [hmul]; exact ha)⟩
+    refine ⟨by nlinarith, fun r hr => ?_, hs2mic, fun a ha => hs2out a (hmul ▸ ha)⟩
     obtain ⟨hw3, hw7⟩ : r ≠ w3 ∧ r ≠ w7 := by
       revert r hr
       decide +kernel
-    rw [Data.havoc_regs_of_preserves (by revert r hr; decide +kernel)]
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hr
+      decide +kernel)]
     wram_simp [hw3, hw7]
 
 private theorem pm1MicroTableCode_spec {w m base : ℕ} (hm : 1 ≤ m)
@@ -995,7 +1029,6 @@ private theorem pm1MicroTableCode_spec {w m base : ℕ} (hm : 1 ≤ m)
     rw [Nat.shiftLeft_eq, one_mul]
     rfl
   wram_exec * [pm1MicroTableCode, h0, h1, hb, hbSq, hnb, hlog, hshl]
-  -- Iterate over every `(b - 1)`-bit mask `mk < 2^(b - 1)`, filling `rel` then `microTab[mk]`.
   wram_loop_count
     (fun msk z =>
       (∀ mk < msk, ∀ i < b, ∀ j < b, i ≤ j →
@@ -1007,27 +1040,25 @@ private theorem pm1MicroTableCode_spec {w m base : ℕ} (hm : 1 ≤ m)
     wram_call (pm1RelFillCode_spec (relBase := relBase) (mk := mk)
         hb_pos (by fits) (by fits) (by fits)
         (by wram_simp [h0]) (by wram_simp [h1]) (by wram_simp [hb])
-        (by wram_simp [relBase]; omega) (by wram_simp [hmk])) with s1 ⟨hs1f, hs1m, hs1out⟩
-    have hs1_0 : s1.regs zero = 0 :=
-      (hs1f zero (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [h0])
-    have hs1_1 : s1.regs one = 1 :=
-      (hs1f one (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [h1])
-    have hs1_b : s1.regs blkSize = b :=
-      (hs1f blkSize (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hb])
-    have hs1_bSq : s1.regs blkSq = b * b :=
-      (hs1f blkSq (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hbSq])
+        (by
+          wram_simp [relBase]
+          omega)
+        (by wram_simp [hmk])) with s1 ⟨hs1f, hs1m, hs1out⟩
+    have hs1_0 : s1.regs zero = 0 := (hs1f zero (by decide)).trans (by wram_simp [h0])
+    have hs1_1 : s1.regs one = 1 := (hs1f one (by decide)).trans (by wram_simp [h1])
     have hs1_mb : s1.regs microBase = mb :=
-      (hs1f microBase (by decide) (by decide) (by decide) (by decide)).trans (by
+      (hs1f microBase (by decide)).trans (by
         wram_simp [mb, relBase]
         omega)
     have hs1_w0 : s1.regs w0 = relBase :=
-      (hs1f w0 (by decide) (by decide) (by decide) (by decide)).trans (by
+      (hs1f w0 (by decide)).trans (by
         wram_simp [relBase]
         omega)
-    have hs1_w2 : s1.regs w2 = mk :=
-      (hs1f w2 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hmk])
+    have hs1_w2 : s1.regs w2 = mk := (hs1f w2 (by decide)).trans (by wram_simp [hmk])
     wram_call (pm1MicroILoop_spec hb_pos (by omega) (by fits)
-        hs1_0 hs1_1 hs1_b hs1_bSq hs1_mb hs1_w0 hs1_w2 hs1m) with s2 ⟨hs2f, hs2mic, hs2out⟩
+        hs1_0 hs1_1 ((hs1f blkSize (by decide)).trans (by wram_simp [hb]))
+        ((hs1f blkSq (by decide)).trans (by wram_simp [hbSq]))
+        hs1_mb hs1_w0 hs1_w2 hs1m) with s2 ⟨hs2f, hs2mic, hs2out⟩
     have hs2_1 : s2.regs one = 1 := (hs2f one (by decide)).trans hs1_1
     have hs2_w2 : s2.regs w2 = mk := (hs2f w2 (by decide)).trans hs1_w2
     wram_exec * [hs2_1, hs2_w2]
@@ -1052,7 +1083,12 @@ private theorem pm1MicroTableCode_spec {w m base : ℕ} (hm : 1 ≤ m)
       have h1 : nm ≤ nm * (b * b) := Nat.le_mul_of_pos_right nm (Nat.mul_pos hb_pos hb_pos)
       nlinarith
     refine ⟨by omega, hymic, hyout, fun r hrm hrt hr18 => ?_,
-      by wram_simp [mb, relBase]; omega, by wram_simp [tb, mb, relBase]; omega⟩
+      by
+        wram_simp [mb, relBase]
+        omega,
+      by
+        wram_simp [tb, mb, relBase]
+        omega⟩
     have hpres : Code.Preserves r
         (pm1RelFillCode.seq (pm1MicroILoop.seq (Code.op (Op.bin BinOp.add w2 w2 one)))) := by
       revert r hrm hrt hr18
@@ -1111,11 +1147,8 @@ theorem pm1MicroPreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
   have hkeep : ∀ r : Fin 28, r ≠ microBase → r ≠ typeBase → r.val < 18 →
       y4.regs r = y1.regs r := fun r hrm hrt hr18 =>
     (hr4 r hrm hrt hr18).trans ((hr3 r hr18).trans (hr2 r hr18))
-  refine ⟨y4, (he1.seq (he2.seq (he3.seq he4))).mono (by omega),
-    fun i hi => by rw [hout4 _ (by omega), hout3 _ (by omega)]; exact hpad2 i hi,
-    fun i hi => by rw [hout4 _ (by omega)]; exact hlog3 i hi,
-    hmic4,
-    fun a ha => by rw [hout4 a (by omega), hout3 a (by omega), hout2 a (by omega), hm1],
+  refine ⟨y4, (he1.seq (he2.seq (he3.seq he4))).mono (by omega), fun i hi => ?_, fun i hi => ?_,
+    hmic4, fun a ha => ?_,
     (hkeep zero (by decide) (by decide) (by decide)).trans hr1_0,
     (hkeep one (by decide) (by decide) (by decide)).trans hr1_1,
     (hkeep two (by decide) (by decide) (by decide)).trans hr1_2,
@@ -1125,10 +1158,20 @@ theorem pm1MicroPreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
     (hkeep numBlk (by decide) (by decide) (by decide)).trans hnb1,
     (hkeep padBase (by decide) (by decide) (by decide)).trans hpad1,
     (hkeep logBase (by decide) (by decide) (by decide)).trans hlog1,
-    hmb4, htb4,
-    fun r hr12 hr18 =>
-      (hkeep r (fun h => by subst h; dsimp [microBase] at hr12; omega)
-        (fun h => by subst h; dsimp [typeBase] at hr12; omega) hr18).trans
-        (hr1 r (Or.inr ⟨hr12, hr18⟩))⟩
+    hmb4, htb4, fun r hr12 hr18 => ?_⟩
+  · rw [hout4 _ (by omega), hout3 _ (by omega)]
+    exact hpad2 i hi
+  · rw [hout4 _ (by omega)]
+    exact hlog3 i hi
+  · rw [hout4 a (by omega), hout3 a (by omega), hout2 a (by omega), hm1]
+  · have hrm : r ≠ microBase := fun h => by
+      subst h
+      dsimp [microBase] at hr12
+      omega
+    have hrt : r ≠ typeBase := fun h => by
+      subst h
+      dsimp [typeBase] at hr12
+      omega
+    exact (hkeep r hrm hrt hr18).trans (hr1 r (Or.inr ⟨hr12, hr18⟩))
 
 end Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender

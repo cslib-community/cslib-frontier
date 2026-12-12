@@ -34,6 +34,7 @@ public section
 namespace CslibFrontierTests.DataStructure.RMQ.WordRAM.FarachColtonBender
 
 open Cslib.WordRAM
+open Cslib.DataStructure.RMQ
 open Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
 
 /-! ### 1. Concrete `±1` RMQ Witness (`m = 16`, `blockSize = 2`, Multi-Block Sparse Table) -/
