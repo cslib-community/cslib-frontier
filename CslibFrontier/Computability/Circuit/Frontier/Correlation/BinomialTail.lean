@@ -29,6 +29,8 @@ the error in the correlation and the total mass of intersections used by the est
 * `Network.abs_correlation_le_of_binomialTail` applies this estimate to the feasible states
   at a cut of a Boolean constraint network. If the first moment is at most `δ`, the
   correlation penalty is at most `2 δ` in addition to a term determined by width and rank.
+* `binomialSignWeight` gives the degree-`j` coefficient of the truncated inclusion--exclusion
+  sign polynomial.
 * `abs_correlation_quadForm_le_of_binomialTailL2` instead applies the real-rank Lindsey bound to
   the whole truncated sign matrix. Its Frobenius norm is the exact second moment of the
   polynomial, and `abs_correlation_quadForm_le_of_binomialTailSecondMoment` bounds it by the
@@ -135,6 +137,22 @@ private theorem sum_subsets [Fintype κ] [DecidableEq κ] (d : ℕ) (f : ℕ →
 
 variable [Fintype ι] [DecidableEq ι] [Fintype κ]
 
+open Classical in
+private theorem sum_weighted_signedCount [DecidableEq κ] (S : Set (ι → Bool))
+    (A : (ι → Bool) → Finset κ) (d : ℕ) :
+    ∑ t ∈ smallSubsets κ d, binomialSignWeight t.card * signedCount S {x | t ⊆ A x} =
+      ∑ x, (∑ t ∈ smallSubsets κ d, if t ⊆ A x then binomialSignWeight t.card else 0) *
+        (if x ∈ S then (1 : ℝ) else -1) := by
+  have hsc (t : Finset κ) :
+      binomialSignWeight t.card * signedCount S {x | t ⊆ A x} =
+        ∑ x, (if t ⊆ A x then binomialSignWeight t.card else 0) *
+          (if x ∈ S then (1 : ℝ) else -1) := by
+    rw [signedCount_eq_sum, Finset.sum_filter, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun x _ => by by_cases ht : t ⊆ A x <;> simp [ht]
+  simp_rw [hsc]
+  rw [Finset.sum_comm (s := smallSubsets κ d)]
+  simp_rw [Finset.sum_mul]
+
 private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
     (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0) {d : ℕ} (hd : 0 < d) :
     |correlation S T * Fintype.card (ι → Bool) -
@@ -142,19 +160,13 @@ private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Fi
         2 * ∑ x, (((A x).card - 1).choose d : ℝ) := by
   classical
   let s (x : ι → Bool) : ℝ := if x ∈ S then 1 else -1
-  have hsc (t : Finset κ) :
-      binomialSignWeight t.card * signedCount S {x | t ⊆ A x} =
-        ∑ x, (if t ⊆ A x then binomialSignWeight t.card else 0) * s x := by
-    rw [signedCount_eq_sum, Finset.sum_filter, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun x _ => by by_cases ht : t ⊆ A x <;> simp [s, ht]
-  simp_rw [hsc]
-  rw [correlation_mul_card_eq_sum, Finset.sum_comm (s := smallSubsets κ d),
-    ← Finset.sum_sub_distrib, Finset.mul_sum]
+  rw [correlation_mul_card_eq_sum, sum_weighted_signedCount, ← Finset.sum_sub_distrib,
+    Finset.mul_sum]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x _ => ?_)
   have he : (if x ∈ S ↔ x ∈ T then (1 : ℝ) else -1) =
       (if (A x).card = 0 then (-1 : ℝ) else 1) * s x := by
     by_cases hs : x ∈ S <;> by_cases ha : (A x).card = 0 <;> simp [s, hs, hT, ha]
-  rw [he, ← Finset.sum_mul, ← sub_mul, abs_mul,
+  rw [he, ← sub_mul, abs_mul,
     show |s x| = 1 by simp [s, apply_ite abs], mul_one, sum_subsets, weight_error _ _ hd]
 
 private theorem weighted_rank_frobenius [DecidableEq κ] (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
@@ -189,40 +201,26 @@ private theorem weighted_rank_frobenius [DecidableEq κ] (Q : Matrix ι ι (ZMod
     simpa [rectangle, hp, hq] using h
   have hM : M = ∑ t ∈ D, Matrix.of fun p q => L t p * R t q := by
     ext p q
-    simp only [M, F, Matrix.of_apply]
-    simp only [Matrix.sum_apply, Matrix.of_apply]
+    simp only [M, F, Matrix.of_apply, Matrix.sum_apply]
     refine Finset.sum_congr rfl fun t _ => ?_
     simp only [hmem t p q]
     by_cases hp : p ∈ U t <;> by_cases hq : q ∈ V t <;> simp [L, R, hp, hq]
   have hrank : M.rank ≤ D.card := by
     rw [hM]
-    refine (Matrix.rank_finset_sum_le D fun t =>
-      Matrix.of fun p q => L t p * R t q).trans ((Finset.sum_le_sum fun t _ =>
-        Matrix.rank_outer_le_one (L t) (R t)).trans ?_)
-    simp
+    refine (Matrix.rank_finset_sum_le D _).trans
+      ((Finset.sum_le_sum fun t _ => Matrix.rank_outer_le_one (L t) (R t)).trans (by simp))
   have hmain : (∑ t ∈ D, binomialSignWeight t.card * signedCount S {x | t ⊆ A x}) =
       ∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x := by
-    simp_rw [signedCount_eq_sum, Finset.mul_sum, Finset.sum_filter]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    change (∑ t ∈ D, if t ⊆ A x then
-      binomialSignWeight t.card * (if x ∈ S then (1 : ℝ) else -1) else 0) =
-        (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    by_cases ht : t ⊆ A x <;> simp [S, ht]
+    rw [sum_weighted_signedCount]
+    refine Finset.sum_congr rfl fun x _ => by
+      by_cases hx : BitString.quadForm Q x = true <;> simp [S, F, D, hx, mul_comm]
   have H := sq_weightedSum_quadForm_mul_le_rank Q X F
   dsimp only at H
-  have hsq : (∑ x, F x ^ 2) = P := rfl
-  change (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) ^ 2 *
-    2 ^ (Q + Qᵀ).cutRank X ≤ (M.rank : ℝ) * (∑ x, F x ^ 2) * 2 ^ Fintype.card ι at H
   have hn : (2 : ℝ) ^ Fintype.card ι = N := by simp [N, Fintype.card_bool]
-  rw [← hmain, hsq, hn] at H
-  have hK : 0 < (2 : ℝ) ^ (Q + Qᵀ).cutRank X := by positivity
+  rw [← hmain, hn] at H
   apply Real.le_sqrt_of_sq_le
-  rw [sq_abs, le_div_iff₀ hK]
-  exact H.trans (mul_le_mul_of_nonneg_right
-    (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hrank) (by positivity)) (by positivity))
+  rw [sq_abs, le_div_iff₀ (by positivity)]
+  exact H.trans (by dsimp only [B, P]; gcongr)
 
 private theorem sum_mass (A : (ι → Bool) → Finset κ) (d : ℕ) :
     ∑ t ∈ smallSubsets κ d, ({x | t ⊆ A x}.ncard : ℝ) ≤
@@ -345,11 +343,8 @@ theorem abs_correlation_quadForm_le_of_binomialTailL2
   have hmain := weighted_rank_frobenius Q X A (subset_rectangles_of_singletons X A hr) d
   dsimp only at hmain
   rw [hB, hP] at hmain
-  have hn : 0 ≤ N := Nat.cast_nonneg _
-  rw [← abs_of_nonneg hn, ← abs_mul, abs_of_nonneg hn]
-  have aux {x y a b : ℝ} (hx : |x - y| ≤ a) (hy : |y| ≤ b) : |x| ≤ a + b := by
-    simpa only [sub_add_cancel] using (abs_add_le (x - y) y).trans (add_le_add hx hy)
-  exact aux (signed_error _ T A hT hd) hmain
+  simpa only [sub_add_cancel, abs_mul, Nat.abs_cast] using
+    (abs_add_le _ _).trans (add_le_add (signed_error {x | BitString.quadForm Q x} T A hT hd) hmain)
 
 /-- Control the Frobenius term by the first and second moments of the binomial approximation
 error. The degree-`d` sign polynomial has squared value at most `1 + 4e + 4e²` on an input
@@ -474,63 +469,13 @@ theorem Network.abs_correlation_le_of_binomialTail (N : Network Bool ι V E) (L 
     hr ?_ (by positivity) ht (by positivity) hgap H
   exact_mod_cast choose_sum_width (N.edgeCut L).ncard d
 
-/-- **Frobenius/second-moment feasible-state bound.** In addition to the first moment `δ` of
-the binomial error, assume that the truncated sign polynomial has root-mean-square at most `p`.
-The cut-rank gap then pays only for the number of degree-at-most-`d` intersections; the
-`d + 3` loss in `Network.abs_correlation_le_of_binomialTail` is absent. -/
-theorem Network.abs_correlation_le_of_binomialTailL2
-    (N : Network Bool ι V E) (L : Set V) (Q : Matrix ι ι (ZMod 2))
-    {d : ℕ} (hd : 0 < d) {δ p r : ℝ} (hp : 0 ≤ p) (hr : 0 ≤ r)
-    (ht : (∑ x, (((N.feasibleCutStates L x).ncard - 1).choose d : ℝ)) ≤
-      δ * 2 ^ Fintype.card ι)
-    (hP : (∑ x, (∑ j ∈ Finset.range (d + 1),
-      binomialSignWeight j * (((N.feasibleCutStates L x).ncard.choose j : ℕ) : ℝ)) ^ 2) ≤
-        p ^ 2 * 2 ^ Fintype.card ι)
-    (hgap : (2 : ℝ) ^ (((N.edgeCut L).ncard + 1) * d) ≤
-      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank (N.readIn L)) :
-    |correlation {x | BitString.quadForm Q x} N.accepted| ≤ 2 * δ + p * r := by
-  classical
-  let := Fintype.ofFinite ↥(N.edgeCut L)
-  obtain ⟨A, ha, he, hrect⟩ := N.exists_feasibleCutStateData L
-  have H := abs_correlation_quadForm_le_of_binomialTailL2
-    Q (N.readIn L) N.accepted A he hrect hd
-  simp only [ha, Fintype.card_fun, Fintype.card_bool, Set.fintypeCard_eq_ncard,
-    Nat.cast_pow, Nat.cast_ofNat] at H
-  let NR : ℝ := 2 ^ Fintype.card ι
-  let K : ℝ := 2 ^ (Q + Qᵀ).cutRank (N.readIn L)
-  let B : ℝ := ∑ j ∈ Finset.range (d + 1), ((2 ^ (N.edgeCut L).ncard).choose j : ℕ)
-  let T : ℝ := ∑ x, (((N.feasibleCutStates L x).ncard - 1).choose d : ℝ)
-  let P : ℝ := ∑ x, (∑ j ∈ Finset.range (d + 1),
-    binomialSignWeight j * (((N.feasibleCutStates L x).ncard.choose j : ℕ) : ℝ)) ^ 2
-  have hn : 0 < NR := by positivity
-  have hk : 0 < K := by positivity
-  have hB : B ≤ 2 ^ (((N.edgeCut L).ncard + 1) * d) := by
-    dsimp only [B]
-    exact_mod_cast choose_sum_width (N.edgeCut L).ncard d
-  have hmain : √(B * P * NR / K) ≤ p * r * NR := by
-    apply Real.sqrt_le_iff.mpr
-    refine ⟨by positivity, (div_le_iff₀ hk).mpr ?_⟩
-    calc
-      B * P * NR ≤
-          2 ^ (((N.edgeCut L).ncard + 1) * d) * (p ^ 2 * NR) * NR := by
-        gcongr
-      _ ≤ (r ^ 2 * K) * (p ^ 2 * NR) * NR := by gcongr
-      _ = (p * r * NR) ^ 2 * K := by ring
-  apply le_of_mul_le_mul_right _ hn
-  change |correlation {x | BitString.quadForm Q x} N.accepted| * NR ≤
-    (2 * δ + p * r) * NR
-  change |correlation {x | BitString.quadForm Q x} N.accepted| * NR ≤
-    2 * T + √(B * P * NR / K) at H
-  calc
-    _ ≤ 2 * T + √(B * P * NR / K) := H
-    _ ≤ 2 * (δ * NR) + p * r * NR := add_le_add
-      (mul_le_mul_of_nonneg_left ht (by norm_num)) hmain
-    _ = _ := by ring
-
-/-- A direct first/second-moment form of
-`Network.abs_correlation_le_of_binomialTailL2`. If the normalized first moment is at most
-`δ` and the normalized second moment is at most `τ²`, the Frobenius multiplier is
-`√(1 + 4δ + 4τ²)`. It equals one when the ambiguity tail vanishes. -/
+/-- **Frobenius/second-moment feasible-state bound.** Specializes
+`abs_correlation_quadForm_le_of_binomialTailSecondMoment` (via
+`abs_correlation_quadForm_le_of_binomialTailL2`) to the feasible cut states of a network. If the
+normalized first moment of the binomial error is at most `δ` and the normalized second moment is
+at most `τ²`, the Frobenius multiplier is `√(1 + 4δ + 4τ²)` (equal to `1` when the ambiguity tail
+vanishes), without the additive `d + 3` rank-gap loss in
+`Network.abs_correlation_le_of_binomialTail`. -/
 theorem Network.abs_correlation_le_of_binomialTailSecondMoment
     (N : Network Bool ι V E) (L : Set V) (Q : Matrix ι ι (ZMod 2))
     {d : ℕ} (hd : 0 < d) {δ τ r : ℝ} (hr : 0 ≤ r)

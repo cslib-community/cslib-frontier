@@ -78,16 +78,10 @@ example : ComputableInLogSpace
       exact Nat.mul_le_mul (Nat.le_max_right c 1) (Nat.succ_le_succ (Nat.zero_le (space w)))
   refine executor.computableInSpaceFrom (encS := encBool)
     (of_finite _) (of_finite _) (of_finite _) (of_finite _) (of_finite _)
-    time space hstart ?_ ?_ ?_ (fun _ => le_rfl) ⟨1, ?_⟩
+    time space hstart ?_ ?_ (fun _ => le_rfl) ⟨1, ?_⟩
   · intro w
     cases hs : start w <;>
       simp [time, hs, executor, echoOnce, QueryMachine.runFrom_succ, QueryMachine.step]
-  · intro w i hi
-    have hiZero : i = 0 := by
-      cases hs : start w <;> simp [time, hs] at hi
-      omega
-    subst i
-    cases hs : start w <;> simp [time, hs, executor, echoOnce] at hi ⊢
   · intro w
     change encBits (if start w then [false] else [w[1]?.getD false, false]) =
       executor.outputFrom (encBits w) (start w) (time w)

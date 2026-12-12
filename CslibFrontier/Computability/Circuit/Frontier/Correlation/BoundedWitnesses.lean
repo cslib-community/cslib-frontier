@@ -231,7 +231,8 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
     rw [mul_comm]
     exact div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0)
   filter_upwards [eventually_narrow_layout hd hγ hγd,
-    isLittleO_hardDeficiency.eventually_le_mul (show 0 < γ / 100 by positivity),
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul isLittleO_hardDeficiency
+      (show 0 < γ / 100 by positivity),
     eventually_const_le_mul 20 hγ] with n hlayout he hn
   intro k σ I Acc c hfan hsize δ ht
   let N := Compiler.hiddenNetwork c I fun _ => Acc
