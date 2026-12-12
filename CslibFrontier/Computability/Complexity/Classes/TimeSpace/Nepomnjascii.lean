@@ -1733,31 +1733,21 @@ theorem TISP_subset_SigmaKTIME_linear_of_sublinear_space (k : ℕ) {ε : ℝ} (h
     ∃ c : ℕ,
       TISP encBits (fun n => (n + 1) ^ k) (fun n => ⌊(n : ℝ) ^ (1 - ε)⌋₊) ⊆
         SigmaKTIME c encBits id := by
-  by_cases h1 : 1 ≤ ε
-  · refine ⟨2 * (2 * 1 * k + 2 * 1 + 2), ?_⟩
-    refine TISP_subset_SigmaKTIME_linear_of_rpow (C := 1) (k := k) (r := 0) (q := 1)
-      Nat.one_pos (fun n => by simp) (fun n => ?_)
-    simpa only [pow_one, pow_zero, mul_one] using
-      floor_rpow_le_one_of_nonpos (show 1 - ε ≤ 0 by linarith) n
-  · push Not at h1
-    obtain ⟨q, hqR⟩ := exists_nat_gt (1 / ε)
-    have hq_pos : 0 < q := by
-      have : (0 : ℝ) < q := lt_trans (one_div_pos.mpr hε) hqR
-      exact_mod_cast this
-    have hq_ge2 : 2 ≤ q := by
-      have : (1 : ℝ) < q := lt_trans ((one_lt_div hε).mpr h1) hqR
-      exact_mod_cast this
-    let r : ℕ := q - 1
-    have hrq : r < q := by dsimp only [r]; omega
-    have hexp_le : (1 - ε) * (q : ℝ) ≤ (r : ℝ) := by
-      have h1' : 1 < (q : ℝ) * ε := (div_lt_iff₀ hε).mp hqR
-      have hr_cast : (r : ℝ) = (q : ℝ) - 1 := by
-        dsimp only [r]; rw [Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_one]
-      rw [hr_cast]; nlinarith
-    refine ⟨2 * (2 * q * k + 2 * q + 2), ?_⟩
-    refine TISP_subset_SigmaKTIME_linear_of_rpow (C := 1) (k := k) (r := r) (q := q)
-      hrq (fun n => by simp) (fun n => ?_)
-    simpa only [one_mul] using floor_rpow_pow_le_succ_pow hexp_le n
+  obtain ⟨q, hqR⟩ := exists_nat_gt (1 / ε)
+  have hq_pos : 0 < q := by
+    have : (0 : ℝ) < q := lt_trans (one_div_pos.mpr hε) hqR
+    exact_mod_cast this
+  let r : ℕ := q - 1
+  have hrq : r < q := by dsimp only [r]; omega
+  have hexp_le : (1 - ε) * (q : ℝ) ≤ (r : ℝ) := by
+    have h1' : 1 < (q : ℝ) * ε := (div_lt_iff₀ hε).mp hqR
+    have hr_cast : (r : ℝ) = (q : ℝ) - 1 := by
+      dsimp only [r]; rw [Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_one]
+    rw [hr_cast]; nlinarith
+  refine ⟨2 * (2 * q * k + 2 * q + 2), ?_⟩
+  refine TISP_subset_SigmaKTIME_linear_of_rpow (C := 1) (k := k) (r := r) (q := q)
+    hrq (fun n => by simp) (fun n => ?_)
+  simpa only [one_mul] using floor_rpow_pow_le_succ_pow hexp_le n
 
 /-- **Nepomnjascii's theorem into native alternating linear time (`ATIME`):**
 for every `k : ℕ` and real `ε > 0`,

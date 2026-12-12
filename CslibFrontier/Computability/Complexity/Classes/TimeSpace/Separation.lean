@@ -19,16 +19,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -653,14 +648,6 @@ theorem TISP_polylog_subset_rpow {α : Type} {enc : α ↪ List Bool} {t : ℕ �
     have hpow := Nat.pow_le_pow_left (by omega : Nat.log2 n + 1 ≤ Nat.log2 N₀ + 1) d
     dsimp only [C]; omega
 
-/-- For `α ≤ 0`, `NTIME encBits id ⊄ TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) s`. -/
-private lemma NTIME_id_not_subset_TISP_rpow_of_nonpos {α : ℝ} (hα : α ≤ 0) (s : ℕ → ℕ) :
-    ¬ NTIME encBits id ⊆ TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) s := fun hN =>
-  NTIME_id_not_subset_TISP_of_mul_add_lt (p := 0) (r := 0) (q := 1) (C := 1)
-    (fun _ => by simp) (fun _ => by simp) (by decide) (by decide)
-    ((hN.trans (TISP_subset_DTIME.trans (DTIME_mono (floor_rpow_le_one_of_nonpos hα)))).trans
-      DTIME_subset_TISP)
-
 /-- Real exponents of the region reduce to rational ones: time `n ^ α` with space `n ^ β` lies
 within bounds `t`, `s` whose exponents `p / q`, `r / q` are rationals of the same region. -/
 theorem exists_nat_bounds_of_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 * β < 2)
@@ -717,10 +704,8 @@ theorem NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub {ε : ℝ} (h�
     ∃ δ : ℝ, 0 < δ ∧
       ¬ NTIME encBits id ⊆
         TISP encBits (fun n => ⌊(n : ℝ) ^ (Real.sqrt 2 - ε)⌋₊) (fun n => ⌊(n : ℝ) ^ δ⌋₊) := by
-  by_cases hα : Real.sqrt 2 - ε ≤ 0
-  · exact ⟨1 / 4, by norm_num, NTIME_id_not_subset_TISP_rpow_of_nonpos hα _⟩
-  · obtain ⟨δ, hδ, hlin, hquad⟩ := exists_delta_sqrt_two_sub hε
-    exact ⟨δ, hδ, NTIME_id_not_subset_TISP_rpow hδ.le hlin hquad⟩
+  obtain ⟨δ, hδ, hlin, hquad⟩ := exists_delta_sqrt_two_sub hε
+  exact ⟨δ, hδ, NTIME_id_not_subset_TISP_rpow hδ.le hlin hquad⟩
 
 /-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
 [LiptonViglas1999] (which remains open in #2896). Because `Cslib.Complexity.TISP` models
