@@ -335,7 +335,7 @@ end Primrec
 /-- **Finite satisfiability is r.e.** ([Libkin2004], Chapter 9): search for a universe size `n + 1`
 satisfying `SatOnFin n φ`. -/
 theorem rePred_finSat : REPred FinSat :=
-  (ComputablePred.rePred_exists (p := fun φ n => SatOnFin n φ)
+  (ForMathlib.ComputablePred.rePred_exists (p := fun φ n => SatOnFin n φ)
     primrecRel_satOnFin.swap.computablePred).of_eq fun φ =>
     (finSat_iff_exists_satOnFin φ).symm
 

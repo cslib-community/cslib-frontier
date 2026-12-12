@@ -131,7 +131,7 @@ private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
 
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
-  simpa only [h, Nat.add_sub_cancel_left] using (Fin.card_filter_le_val (n := n) a)
+  simpa only [h, Nat.add_sub_cancel_left] using (Cslib.ForMathlib.Fin.card_filter_le_val (n := n) a)
 
 private theorem mem_zipIdx_getElem {α : Type*} (l : List α) {j : ℕ} (hj : j < l.length) :
     (l[j], j) ∈ l.zipIdx := by

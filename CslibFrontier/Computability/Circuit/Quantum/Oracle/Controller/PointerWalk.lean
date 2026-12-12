@@ -27,8 +27,8 @@ oracle response. The oracle signature is two input bits and one response bit. Pr
 produces `|+⟩|0⟩|−⟩`; a final Hadamard and measurement read the phase memory. Quantum correctness
 is a property of the device handler, separate from the native certificate proved here.
 
-The controller is an existing `WordOracleComp`, and its single native certificate covers every
-number of adaptive rounds and every stateful word oracle. No density matrix occurs in its
+The controller is an existing `FunctionOracleComp`, and its single native certificate covers every
+number of adaptive rounds and every stateful function oracle. No density matrix occurs in its
 classically encoded state. This is original formalization infrastructure.
 
 ## Main definitions
@@ -58,7 +58,7 @@ abbrev Operation := DeviceOperation ⊕ Unit
 
 /-- Select the classical address, query, then restore it. For a false address the two NOT gates
 act on the response wire instead, giving the same operation count. -/
-@[expose] def phase (address : Bool) : WordOracleComp Operation Bool := do
+@[expose] def phase (address : Bool) : FunctionOracleComp Operation Bool := do
   let target := if address then 1 else 2
   gate (false, false, target, [])
   command (.inl .query) []
@@ -67,23 +67,23 @@ act on the response wire instead, giving the same operation count. -/
 
 /-- The classical service's reply selects the address used by the quantum query and by the next
 service request. -/
-@[expose] def round (address : Bool) : WordOracleComp Operation Bool := do
+@[expose] def round (address : Bool) : FunctionOracleComp Operation Bool := do
   let next ← requestBit (.inr ()) [address]
   phase next
 
 /-- Execute the adaptive round `count` times, beginning at address false. -/
-@[expose] def walk (count : ℕ) : WordOracleComp Operation Bool :=
+@[expose] def walk (count : ℕ) : FunctionOracleComp Operation Bool :=
   OracleComp.iterate count round false
 
 /-- Prepare phase memory and the negative response eigenstate from the all-zero register. -/
-@[expose] def prepare : WordOracleComp Operation Unit := do
+@[expose] def prepare : FunctionOracleComp Operation Unit := do
   gate (false, false, 2, [])
   gate (false, true, 2, [])
   gate (false, true, 0, [])
 
 /-- A single native controller, parameterized by the number of adaptive rounds. The auxiliary
 classical word is unused; the device keeps all three qubits throughout the run. -/
-@[expose] def program (count : ℕ) (_input : List Bool) : WordOracleComp Operation Bool := do
+@[expose] def program (count : ℕ) (_input : List Bool) : FunctionOracleComp Operation Bool := do
   prepare
   let _ ← walk count
   gate (false, true, 0, [])
@@ -110,7 +110,7 @@ theorem isOraclePPTOn_walk : IsOraclePPTOn encUnary encBool walk := by
 attribute [local fun_prop] isOraclePPTOn_walk
 
 /-- A native certificate for preparation, all adaptive rounds and terminal measurement. It
-quantifies over arbitrary stateful word oracles, not only the intended quantum handler. -/
+quantifies over arbitrary stateful function oracles, not only the intended quantum handler. -/
 theorem isOraclePPT_program : IsOraclePPT encBool program := by
   have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, false, 2, [])
   have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, true, 2, [])

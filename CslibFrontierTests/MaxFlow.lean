@@ -47,6 +47,7 @@ namespace CslibFrontierTests.MaxFlow
 
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.MaxFlow
+open Cslib.ForMathlib.SimpleGraph (IsSeparator)
 
 /-! ### 1. CLRS 6-vertex network (max flow = min cut = 23) -/
 
@@ -427,7 +428,7 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
   obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_minSeparator_program
   obtain ⟨y, steps, res, out, hruns, hhalt, htime, _, _, hsep, hmin, _, hsideA, hsideB,
     hres, hout_mem, hside_mem⟩ := hprog (w := 12) hourglassGraph Z A B (by decide)
-  have hY2 : hourglassGraph.IsSeparator {v | vget A v = true} {v | vget B v = true}
+  have hY2 : IsSeparator hourglassGraph {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑({(2 : Fin 5)} : Finset (Fin 5))) := by
     refine SimpleGraph.isSeparator_of_forall_adj (fun v : Fin 5 => decide (v.val < 2)) ?_ ?_ ?_
     · intro u v huv hu hv

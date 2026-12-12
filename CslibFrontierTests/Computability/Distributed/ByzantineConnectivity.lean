@@ -36,7 +36,7 @@ def silentEmpty : GraphProtocol (⊥ : SimpleGraph (Fin 2)) Bool Empty where
 -- `silentEmpty` fails even fault-free (`t = 0`) agreement on `Fin 2`.
 example : ¬ silentEmpty.SolvesByzantineAgreement 0 5 :=
   silentEmpty.not_solvesByzantineAgreement_of_not_isVertexConnected (by decide) fun hconn => by
-    obtain ⟨_, hc⟩ := SimpleGraph.isVertexConnected_one.mp hconn
+    obtain ⟨_, hc⟩ := Cslib.ForMathlib.SimpleGraph.isVertexConnected_one.mp hconn
     obtain ⟨w⟩ := hc.preconnected 0 1
     cases w with
     | cons hadj _ => exact hadj
@@ -162,7 +162,8 @@ private theorem bowtie_reachable_two (u : Fin 5) : bowtie.Reachable 2 u :=
 -- Yet `bowtie` IS connected (`1`-vertex-connected), so fault-free (`t = 0`) agreement is solvable.
 example : ∃ (S M : Type) (π : GraphProtocol bowtie S M), π.SolvesByzantineAgreement 0 4 := by
   rw [exists_solvesByzantineAgreement_of_le_iff bowtie 0 (by decide)]
-  refine Or.inr ⟨by decide, SimpleGraph.isVertexConnected_one.mpr ⟨inferInstance, ?_⟩⟩
+  refine Or.inr
+    ⟨by decide, Cslib.ForMathlib.SimpleGraph.isVertexConnected_one.mpr ⟨inferInstance, ?_⟩⟩
   exact ⟨fun u v => (bowtie_reachable_two u).symm.trans (bowtie_reachable_two v)⟩
 
 /-! ### Cycle `C₆` on `Fin 6`: `n = 6 > 3`, `κ = 2 < 3` (impossible for `t = 1`) -/
@@ -272,7 +273,7 @@ def k5MinusRoutes : DisjointPaths k5Minus 3 where
 example : (purifiedOM 1 k5MinusRoutes).SolvesByzantineAgreement 1 8 :=
   solvesByzantineAgreement_purifiedOM 1 k5MinusRoutes (by simp) (by simp [epochLen])
 
-example : k5Minus.IsVertexConnected 3 :=
+example : Cslib.ForMathlib.SimpleGraph.IsVertexConnected k5Minus 3 :=
   (isVertexConnected_iff_card_gt_and_nonempty_disjointPaths k5Minus 3).mpr
     ⟨by simp, ⟨k5MinusRoutes⟩⟩
 

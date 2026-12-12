@@ -711,10 +711,11 @@ file is a `module` with ordinary imports, so it sees what a client of the librar
 
 Checked with no hypothesis:
 
-* the encodings `encCRSTriple`, `encCRSCommitMsg`, `encCRSOpenMsg` and the ports `fcomPartyPort`,
-  `crsCommitRealNetPort`, `fcomIdealNetPort` on explicit words: the layouts, the round trips
-  through the total decoders, what the decoders return on words that encode nothing, and the
-  `Computational.outerNetPort` layout;
+* the encodings `encCRSTriple`, `encCRSCommitMsg`, `encCRSOpenMsg`, `encCRSSimCommit`,
+  `encCRSSimRec`, `encCRSSimState`, the simulator state codec `crsSimWordCodec`, and the ports
+  `fcomPartyPort`, `crsCommitRealNetPort`, `fcomIdealNetPort` on explicit words: the layouts, the
+  round trips through the total decoders, what the decoders return on words that encode nothing,
+  the `Computational.outerNetPort` layout, and polynomial-time `CRSSimRec` construction/elimination;
 * a concrete strict-PPT environment `Z` end to end (admitted tester for every corruption set,
   `isPPT_fixedCRSRun` directly on `schnorrGroups` with no decoder hypothesis, and
   `crsCommitDummyWitness_of_ddh`);
@@ -812,6 +813,57 @@ example :
 commitment channel, and the party port and the backdoor of the CRS functionality. -/
 example : crsCommitRealNetPort = Computational.outerNetPort fcomPartyPort crsCommitRawNetPort
     (crsPartyPort 2 crsTripleDecoder) (crsBackPort crsTripleDecoder) := rfl
+
+/-- Simulator state codec transparency from an external `module`: `encCRSSimRec` and
+`crsSimWordCodec.decode` reduce definitionally (`rfl`), `encCRSSimRec` simplifies by `simp` on
+every constructor, and `crsSimRecDecoder`, `crsSimCommitDecoder`, and `crsSimWordCodec.decode`
+evaluate on both canonical and malformed words without `import all`. -/
+example : encCRSSimRec .waiting = [false, false] ∧ crsSimWordCodec.decode [] = {} :=
+  ⟨rfl, rfl⟩
+
+example :
+    encCRSSimRec .waiting = [false, false] ∧
+      encCRSSimRec .opened = [false, true] ∧
+      encCRSSimRec (.committed none) = [true] ∧
+      encCRSSimRec (.committed (some { c₁ := [true], c₂ := [false] })) =
+        [true, true, true, true, false, false] ∧
+      crsSimRecDecoder.decode [false, false] = .waiting ∧
+      crsSimRecDecoder.decode [false, true] = .opened ∧
+      crsSimRecDecoder.decode [true] = .committed none ∧
+      crsSimRecDecoder.decode [true, true, true, true, false, false] =
+        .committed (some { c₁ := [true], c₂ := [false] }) ∧
+      crsSimRecDecoder.decode [] = .waiting ∧
+      crsSimRecDecoder.decode [false] = .waiting ∧
+      crsSimCommitDecoder.decode
+          (encCRSSimCommit { msg := { c₁ := [true], c₂ := [] }, rand := 5 }) =
+        { msg := { c₁ := [true], c₂ := [] }, rand := 5 } ∧
+      crsSimWordCodec.decode [] = {} ∧
+      crsSimWordCodec.enc {} ≠ [] := by
+  decide
+
+example (c : CRSCommitMsg) :
+    encCRSSimRec .waiting = [false, false] ∧
+      encCRSSimRec .opened = [false, true] ∧
+      encCRSSimRec (.committed none) = [true] ∧
+      encCRSSimRec (.committed (some c)) = true :: true :: encCRSCommitMsg c := by
+  simp
+
+example :
+    let st : CRSSimState :=
+      { x := 3, s := 5, wh := [true], wu := [false], wv := [true, false], wDelta := [],
+        simCommit := some { msg := { c₁ := [true], c₂ := [false] }, rand := 2 },
+        recState := .committed (some { c₁ := [], c₂ := [true] }),
+        extracted := some true }
+    crsSimWordCodec.decode (crsSimWordCodec.enc st) = st := by
+  decide
+
+/-- External callers can construct (`CRSSimRec.committed`) and eliminate (`CRSSimRec.equivSum`)
+`CRSSimRec` in `ComputableInPolyTime` via `fun_prop` without `import all`. -/
+example :
+    ComputableInPolyTime CRSSimRec.committed (encSilentOption encCRSCommitMsg) encCRSSimRec ∧
+      ComputableInPolyTime CRSSimRec.equivSum encCRSSimRec
+        (encSum encBool (encSilentOption encCRSCommitMsg)) := by
+  exact ⟨by fun_prop, by fun_prop⟩
 
 /-! ### Concrete tester, end to end -/
 

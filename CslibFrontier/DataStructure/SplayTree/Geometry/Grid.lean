@@ -50,7 +50,8 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
   `Cslib.DataStructure.SplayTree.Geometry.accessColAt_eq_fst_of_mem_initialGrid`,
   `Cslib.DataStructure.SplayTree.Geometry.accessColAt_mem_initialGrid`: reflection
   equivariance and initial-grid correspondence for `accessColAt`.
-* `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`: every access grid
+* `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`,
+  `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_initialGrid`: every access grid
   `initialGrid X` is weakly visible with empty `strictlyVisible` set.
 * `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_row_pos`,
   `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_strictRecord`: positive-row and strict

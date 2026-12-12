@@ -39,7 +39,7 @@ open scoped NNReal ENNReal
 /-! ### Helper lemmas -/
 
 private theorem eval_run_const_eq_zkRealView (reply : List Bool)
-    (prog : WordOracleComp Unit (List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval (prog.run (fun _ => pure reply)) = zkRealView (Prover.const reply) prog := by
   have hresp : (Prover.const (Operation := Unit) reply).respond =
       fun _ s => (PMF.pure reply).map (·, s) := by
@@ -113,7 +113,7 @@ noncomputable def leakWitnessProver : ℕ → List Bool → List Bool → Prover
   fun _ _ w => Prover.const w
 
 /-- One-query malicious verifier: asks the prover one empty message and reads the first bit. -/
-noncomputable def askWitness : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool) :=
+noncomputable def askWitness : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool) :=
   fun _ _ _ => List.take 1 <$> ProbOracleComp.query ((), [])
 
 theorem isOraclePPTOn_askWitness :

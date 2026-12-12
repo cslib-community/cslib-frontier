@@ -777,15 +777,12 @@ private theorem cf_derive_iff_self {Γ : List (Frege.Formula V)} {cs : List (CF.
     c1, c2, c3, c4, c5, c6, c7, c8, CF.dagToCircuit_gateCount, w11, Fin.val_last]
   omega
 
-private theorem prop_size_pos {W : Type*} (φ : Frege.Formula W) : 0 < φ.size := by
-  cases φ <;> simp only [Proposition.size] <;> omega
-
 private theorem length_le_proofSize {W : Type*} (L : List (Frege.Formula W)) :
     L.length ≤ Frege.proofSize L := by
   induction L with
   | nil => exact le_rfl
   | cons φ L ih =>
-    have hφ := prop_size_pos φ
+    have hφ := Frege.Formula.one_le_size φ
     simp only [List.length_cons, Frege.proofSize_cons]
     omega
 
@@ -823,7 +820,7 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
           fun h => let ⟨C', hC'm, hC'f⟩ := hmem χ h; ⟨C', List.mem_cons_of_mem _ hC'm, hC'f⟩, ?_⟩
       simp only [CF.dagSize, List.map_cons, List.sum_cons, Frege.proofSize_cons,
         List.length_cons] at hsz ⊢
-      nlinarith [prop_size_pos ψ]
+      nlinarith [Frege.Formula.one_le_size ψ]
     induction hL' with
     | nil =>
       refine ⟨0, CF.emptyDag, fun _ => none, [], le_rfl, fun γ hγ => ?_, .nil,

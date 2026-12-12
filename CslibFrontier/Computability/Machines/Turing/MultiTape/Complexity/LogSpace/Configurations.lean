@@ -73,8 +73,8 @@ theorem spaceUsed_workTapes_le (hs : ntm.RunsInSpace input s) {finite : FiniteCf
   have hle : RunPath.spaceUsedByTape p.toRunPath tape ≤ s :=
     (Finset.single_le_sum (f := fun i => RunPath.spaceUsedByTape p.toRunPath i)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ tape)).trans (hs p)
-  obtain ⟨hhead, hcells⟩ := RunPath.natAbs_lt_spaceUsedByTape p.toRunPath
-    (fun i z => by rw [p.head_eq]; rfl) (fun i => by rw [p.head_eq]; rfl) tape
+  obtain ⟨hhead, hcells⟩ := RunPath.natAbs_lt_spaceUsedByTape p.toRunPath tape
+    (fun z => by rw [p.head_eq]; rfl) (by rw [p.head_eq]; rfl)
   exact (hrep.workTapes tape).spaceUsed_le (hhead.trans_le hle)
     fun z hz => (hcells z hz).trans_le hle
 
