@@ -748,22 +748,15 @@ theorem minTreeSize_ne_top_iff {V : Type*} [DecidableEq V] {φ : CNF V} :
     minTreeSize φ ≠ ⊤ ↔ Nonempty (φ.Derivation []) :=
   ENat.iInf_natCast_ne_top
 
-theorem minTreeSize_eq_top_iff {V : Type*} [DecidableEq V] {φ : CNF V} :
-    minTreeSize φ = ⊤ ↔ IsEmpty (φ.Derivation []) := by
-  rw [← not_ne_iff, minTreeSize_ne_top_iff, not_nonempty_iff]
-
 theorem exists_derivation_size_eq_minTreeSize {V : Type*} [DecidableEq V] {φ : CNF V}
     (hne : Nonempty (φ.Derivation [])) : ∃ d : φ.Derivation [], (d.size : ℕ∞) = minTreeSize φ :=
   ENat.exists_eq_iInf (fun d : φ.Derivation [] => (d.size : ℕ∞))
 
-theorem minTreeSize_eq_top_of_satisfiable {V : Type*} [DecidableEq V] {φ : CNF V}
-    (hsat : φ.Satisfiable) : minTreeSize φ = ⊤ :=
-  minTreeSize_eq_top_iff.2 ⟨fun d => by
-    obtain ⟨σ, hσ⟩ := hsat
-    have ⟨hmem, hev⟩ := d.findsFalsifiedClause_toDecisionTree σ
-    have htrue := (eval_eq_true_iff σ _).1 hσ _ hmem
-    rw [htrue] at hev
-    exact Bool.noConfusion hev⟩
+/-- `minTreeSize φ = ⊤` if and only if `φ` is satisfiable. -/
+theorem minTreeSize_eq_top_iff_satisfiable {V : Type*} [DecidableEq V] {φ : CNF V} :
+    minTreeSize φ = ⊤ ↔ φ.Satisfiable := by
+  rw [← not_ne_iff, minTreeSize_ne_top_iff, ← derives_iff_nonempty_derivation,
+    derives_nil_iff_not_satisfiable, not_not]
 
 /-- **Functionality clauses do not reduce tree-like resolution size**: for all `m, n : ℕ`, the
 minimum tree-like resolution refutation size (`ℕ∞`) of `FPHP^m_n` equals that of `PHP^m_n`
@@ -981,8 +974,8 @@ private theorem tendsto_logb_minTreeSize_div_aux {f : ℕ → ℕ}
 
 /-- **Exact `2 ^ ((1 + o(1)) n log₂ n)` asymptotic tree-like resolution size of `PHP^m_n`**
 [DantchevRiis2001][BeyersdorffGalesiLauria2010]: for any pigeon-count family `m : ℕ → ℕ` with
-`∀ n, n < m n`, `minTreeSize (pigeonhole (m n) n)` is finite (`minTreeSize_ne_top_iff`) and
-`log₂ ((minTreeSize (pigeonhole (m n) n)).toNat) / (n * log₂ n) → 1` as `n → ∞`. -/
+`∀ n, n < m n`, `log₂ ((minTreeSize (pigeonhole (m n) n)).toNat) / (n * log₂ n) → 1` as `n → ∞`
+(where `minTreeSize (pigeonhole (m n) n)` is finite by `minTreeSize_ne_top_iff`). -/
 theorem tendsto_logb_minTreeSize_div_pigeonhole {m : ℕ → ℕ} (hm : ∀ n, n < m n) :
     Filter.Tendsto
       (fun n : ℕ =>
@@ -1006,8 +999,9 @@ theorem tendsto_logb_minTreeSize_div_pigeonhole {m : ℕ → ℕ} (hm : ∀ n, n
 
 /-- **Exact `2 ^ ((1 + o(1)) n log₂ n)` asymptotic tree-like resolution size of `FPHP^m_n`**
 [DantchevRiis2001][BeyersdorffGalesiLauria2010]: for any pigeon-count family `m : ℕ → ℕ` with
-`∀ n, n < m n`, `minTreeSize (functionalPigeonhole (m n) n)` is finite and
-`log₂ ((minTreeSize (functionalPigeonhole (m n) n)).toNat) / (n * log₂ n) → 1` as `n → ∞`. -/
+`∀ n, n < m n`,
+`log₂ ((minTreeSize (functionalPigeonhole (m n) n)).toNat) / (n * log₂ n) → 1` as `n → ∞`
+(where `minTreeSize (functionalPigeonhole (m n) n)` is finite by `minTreeSize_ne_top_iff`). -/
 theorem tendsto_logb_minTreeSize_div_functionalPigeonhole {m : ℕ → ℕ} (hm : ∀ n, n < m n) :
     Filter.Tendsto
       (fun n : ℕ =>

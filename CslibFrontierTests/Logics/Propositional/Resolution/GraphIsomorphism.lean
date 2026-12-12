@@ -1058,10 +1058,10 @@ example :
       minTreeSize (functionalPigeonhole 2 2) = ⊤ ∧
       minTreeSize ([[]] : CNF (Fin 1)) = 1 ∧
       minTreeSize (pigeonhole 2 1) ≠ ⊤ := by
-  refine ⟨minTreeSize_eq_top_of_satisfiable ⟨fun _ => false, rfl⟩,
-    minTreeSize_eq_top_of_satisfiable (satisfiable_orderingExt_iff.2 rfl),
-    minTreeSize_eq_top_of_satisfiable (satisfiable_pigeonhole_iff.2 (by decide)),
-    minTreeSize_eq_top_of_satisfiable (satisfiable_functionalPigeonhole_iff.2 (by decide)),
+  refine ⟨minTreeSize_eq_top_iff_satisfiable.2 ⟨fun _ => false, rfl⟩,
+    minTreeSize_eq_top_iff_satisfiable.2 (satisfiable_orderingExt_iff.2 rfl),
+    minTreeSize_eq_top_iff_satisfiable.2 (satisfiable_pigeonhole_iff.2 (by decide)),
+    minTreeSize_eq_top_iff_satisfiable.2 (satisfiable_functionalPigeonhole_iff.2 (by decide)),
     le_antisymm (minTreeSize_le_size (.mem List.mem_cons_self))
       (le_minTreeSize_of_forall fun d => ENat.natCast_le_natCast.2 d.size_pos), ?_⟩
   obtain ⟨d, -⟩ := Derivation.exists_size_le_pow_pigeonhole (m := 2) (n := 1) (by decide)
