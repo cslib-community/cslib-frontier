@@ -72,6 +72,19 @@ theorem moveInputPos_zero_len_inj (p₁ p₂ : Fin 2)
     ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
     ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩ heq
 
+/-- Boundary witness for `moveInputPos_clampInputMove` at `n = 0`. -/
+example (pos : Fin 2) (d : SignType) :
+    moveInputPos pos (clampInputMove (posBd pos) d) = moveInputPos pos d :=
+  moveInputPos_clampInputMove pos d
+
+/-- Boundary witness for `posBd_after_checkBd` at `dAct = .zero`. -/
+example {input : List Bool} (pos : Fin (input.length + 2)) (hbd1 : posBd pos = 1) :
+    (match inputAt input (moveInputPos pos .zero).val with
+      | some _ => (1 : Fin 3)
+      | none => if decide ((SignType.zero : SignType) = .pos) then 2 else 0) =
+    posBd (moveInputPos pos .zero) :=
+  posBd_after_checkBd pos .zero hbd1
+
 /-- Concrete non-vacuity and clean-halting witness for `bennett73TM_isReversible` and
 `bennett73TM_spec` on every input (including `input = []` and `input = [false]`). -/
 private theorem bennett73TM_clean_witness (input : List Bool) :

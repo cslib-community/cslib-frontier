@@ -51,10 +51,10 @@ separation).
 
 ## Boundary normal form and Bennett (1973)
 
-* `Turing.MultiTapeTM.normalizeBoundaryTM`: compiles any `MultiTapeTM` and empty-input fallback
-  `emptyAns` into a boundary-tracking single-emit normal form with a fresh zero-in-degree initial
-  state, `NoInputClamp` along every reachable configuration from `initCfg input`, and a single
-  output emission upon halting; when `M.ComputesInTimeAndSpace input [b] t s` and
+* `Turing.MultiTapeTM.normalizeBoundaryTM`: compiles any binary `MultiTapeTM` and empty-input
+  fallback `emptyAns` into a boundary-tracking single-emit normal form with a fresh zero-in-degree
+  initial state, `NoInputClamp` along every reachable configuration from `initCfg input`, and a
+  single output emission upon halting; when `M.ComputesInTimeAndSpace input [b] t s` and
   `input = [] → emptyAns = b`, it computes `[b]` on `input` within time `2 * t + 3` and space `s`.
 * `Turing.MultiTapeTM.bennett73TM`: compiles any halting decider via a binary history tape and
   clean reverse uncomputation into an `IsReversible` machine running in time `O(t)` and space
@@ -371,12 +371,13 @@ private noncomputable def normalizeBoundaryTMImpl {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) : MultiTapeTM k Bool (BdStateImpl State) :=
   ofTr .init (normalizeBoundaryTr M emptyAns)
 
-/-- Boundary-aware single-emit normal form of a `MultiTapeTM` `M` parameterized by an empty-input
-output bit `emptyAns`. Preserves the number of work tapes `k`, enforces `NoInputClamp` on every
-configuration reachable from `initCfg input`, and emits a single bit on halting (`[emptyAns]` on
-`input = []`, or `[decide (decOutTag out = 1)]` when simulating `M` on non-empty inputs). When
-`M.ComputesInTimeAndSpace input [b] t s` and `input = [] → emptyAns = b`, it computes `[b]` on
-`input` within time `2 * t + 3` and space `s` (`normalizeBoundaryTM_spec`). -/
+/-- Boundary-aware single-emit normal form of a binary `MultiTapeTM` `M` parameterized by an
+empty-input output bit `emptyAns`. Preserves the number of work tapes `k`, enforces
+`NoInputClamp` on every configuration reachable from `initCfg input`, and emits a single bit on
+halting (`[emptyAns]` on `input = []`, or `[decide (decOutTag out = 1)]` when `M` halts with
+output `out` on a non-empty input). When `M.ComputesInTimeAndSpace input [b] t s` and
+`input = [] → emptyAns = b`, it computes `[b]` on `input` within time `2 * t + 3` and space `s`
+(`normalizeBoundaryTM_spec`). -/
 noncomputable def normalizeBoundaryTM {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) : MultiTapeTM k Bool (BdState State) :=
   normalizeBoundaryTMImpl M emptyAns
@@ -471,9 +472,8 @@ private theorem bdInv_of_run_state {k : ℕ} {State : Type*} {input : List Bool}
   · exact ⟨by omega, by simp [h2], by omega⟩
   · exact ⟨by omega, by omega, by omega⟩
 
-/-- Clamping an input move according to `posBd pos` preserves `moveInputPos pos` when `1 ≤ n`. -/
-theorem moveInputPos_clampInputMove {n : ℕ} (pos : Fin (n + 2)) (d : SignType)
-    (hne : 1 ≤ n) :
+/-- Clamping an input move according to `posBd pos` preserves `moveInputPos pos`. -/
+theorem moveInputPos_clampInputMove {n : ℕ} (pos : Fin (n + 2)) (d : SignType) :
     moveInputPos pos (clampInputMove (posBd pos) d) = moveInputPos pos d := by
   have hlt := pos.isLt
   unfold clampInputMove posBd
@@ -503,8 +503,7 @@ theorem moveInputPos_clampInputMove {n : ℕ} (pos : Fin (n + 2)) (d : SignType)
 /-- Boundary zone computed after stepping off the interior (`posBd pos = 1`) and inspecting the
 new input symbol. -/
 theorem posBd_after_checkBd {input : List Bool}
-    (pos : Fin (input.length + 2)) (dAct : SignType) (hbd1 : posBd pos = 1)
-    (hdir : dAct = .neg ∨ dAct = .pos) :
+    (pos : Fin (input.length + 2)) (dAct : SignType) (hbd1 : posBd pos = 1) :
     (match inputAt input (moveInputPos pos dAct).val with
       | some _ => (1 : Fin 3)
       | none => if decide (dAct = .pos) then 2 else 0) =
@@ -520,10 +519,13 @@ theorem posBd_after_checkBd {input : List Bool}
   | none =>
     have hor := (inputAt_eq_none_iff input (moveInputPos pos dAct).val).mp hsym
     have hval := val_moveInputPos_eq pos dAct
-    rcases hdir with rfl | rfl
-    · have h0 : (moveInputPos pos .neg).val = 0 := by simp only [SignType.cast] at hval; omega
+    cases dAct with
+    | zero => simp only [SignType.cast] at hval; omega
+    | neg =>
+      have h0 : (moveInputPos pos .neg).val = 0 := by simp only [SignType.cast] at hval; omega
       rw [posBd_eq, h0]; simp
-    · have h2 : (moveInputPos pos .pos).val = input.length + 1 := by
+    | pos =>
+      have h2 : (moveInputPos pos .pos).val = input.length + 1 := by
         simp only [SignType.cast] at hval; omega
       rw [posBd_eq, h2]; simp
 
@@ -667,7 +669,7 @@ private theorem normalizeBoundaryTM_step0_nonempty {k : ℕ} {State : Type*}
   apply Cfg.ext <;> rfl
 
 private theorem normalizeBoundaryTM_sim_step1 {k : ℕ} {State : Type*}
-    (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length)
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool}
     {cm : Cfg k Bool State input} {cb : Cfg k Bool (BdStateImpl State) input} {q : State}
     (hcm_st : cm.state = some q)
     (hcb_st : cb.state = some (.run q (posBd cm.inputPos) (decOutTag cm.output)))
@@ -699,7 +701,7 @@ private theorem normalizeBoundaryTM_sim_step1 {k : ℕ} {State : Type*}
     rw [show M.tr q cm.inputSymbol cm.workTapeSymbols = act from rfl]
     cases act.state <;>
       simpa only [Action.apply_inputPos, hin_pos] using
-        moveInputPos_clampInputMove cm.inputPos act.inputTape hne
+        moveInputPos_clampInputMove cm.inputPos act.inputTape
   · rw [hcb1, hcm_step]
     dsimp only [normalizeBoundaryTr]
     cases act.state <;>
@@ -719,11 +721,6 @@ private theorem normalizeBoundaryTM_sim_checkBd {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool}
     {cm : Cfg k Bool State input} {cb1 : Cfg k Bool (BdStateImpl State) input}
     {q q' : State} (hcm_st : cm.state = some q) (hbd1 : posBd cm.inputPos = 1)
-    (hdir :
-      clampInputMove (posBd cm.inputPos) (M.tr q cm.inputSymbol cm.workTapeSymbols).inputTape =
-        .neg ∨
-      clampInputMove (posBd cm.inputPos) (M.tr q cm.inputSymbol cm.workTapeSymbols).inputTape =
-        .pos)
     (hcb1_st : cb1.state = some (.checkBd q'
       (decide (clampInputMove (posBd cm.inputPos)
         (M.tr q cm.inputSymbol cm.workTapeSymbols).inputTape = .pos))
@@ -763,7 +760,7 @@ private theorem normalizeBoundaryTM_sim_checkBd {k : ℕ} {State : Type*}
   simp only [normalizeBoundaryTr, Action.apply_state, Option.some.injEq]
   rw [Cfg.inputSymbol_eq_inputAt, hcb1_ip, hcm_step, Action.apply_inputPos, hd_eq_act]
   exact congrArg (fun b => BdStateImpl.run q' b out')
-    (posBd_after_checkBd cm.inputPos act.inputTape hbd1 (hd_eq_act ▸ hdir))
+    (posBd_after_checkBd cm.inputPos act.inputTape hbd1)
 
 private theorem normalizeBoundaryTM_sim_live_step_checkBd {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length)
@@ -804,7 +801,7 @@ private theorem normalizeBoundaryTM_sim_live_step_checkBd {k : ℕ} {State : Typ
     rcases hdir with hd | hd <;>
       simp [show clampInputMove 1 act.inputTape = d from by rw [← hbd1], hd, out']
   obtain ⟨h2_ip, h2_wt, h2_wp, h2_out, h2_st⟩ :=
-    normalizeBoundaryTM_sim_checkBd M emptyAns hcm_st hbd1 hdir
+    normalizeBoundaryTM_sim_checkBd M emptyAns hcm_st hbd1
       hcb1_st hcb1_ip hcb1_wt hcb1_wp hcb1_out
   have hrun1 : Mbd.runFrom cb 1 = Mbd.step cb := by rw [runFrom, Function.iterate_one]
   have hrun2 : Mbd.runFrom cb 2 = Mbd.step (Mbd.step cb) := by
@@ -843,7 +840,7 @@ private theorem normalizeBoundaryTM_sim_live_step {k : ℕ} {State : Type*}
   set act := M.tr q cm.inputSymbol cm.workTapeSymbols
   have hcm_step : M.step cm = act.apply cm := step_of_state hcm_st
   obtain ⟨hcb1, hcb1_ip, hcb1_wt, hcb1_wp, hcb1_out⟩ :=
-    normalizeBoundaryTM_sim_step1 M emptyAns hne hcm_st hcb_st hin_pos hwt hwp hout
+    normalizeBoundaryTM_sim_step1 M emptyAns hcm_st hcb_st hin_pos hwt hwp hout
   have hrun1 : Mbd.runFrom cb 1 = Mbd.step cb := by rw [runFrom, Function.iterate_one]
   cases hact_st : act.state with
   | none =>
@@ -2379,7 +2376,7 @@ private theorem bdInvStrong_step_run {k : ℕ} {State : Type*} (M : MultiTapeTM 
       exact (congrArg (fun st => BdInvStrong
           (Cfg.mk (some st) (moveInputPos c.inputPos d) c.workTapes c.workTapePos c.output))
         hnext).mpr
-        (congrArg posBd (moveInputPos_clampInputMove c.inputPos act.inputTape hne).symm)
+        (congrArg posBd (moveInputPos_clampInputMove c.inputPos act.inputTape).symm)
 
 private theorem bdInvStrong_step {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length)
