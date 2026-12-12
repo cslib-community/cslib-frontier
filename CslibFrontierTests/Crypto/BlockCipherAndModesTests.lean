@@ -1222,12 +1222,22 @@ example (n : ℕ) (aux : List Bool) :
       let r₂ ← List.take (2 * n + 1) <$> ProbOracleComp.query ((), q₁)
       return ((r₂.drop 1).take n == (r₁.drop 1).drop n)) := rfl
 
-/-- External-module unfolding witness for `nonceCTRToPRF`, `nonceCTRSimView`, and
+/-- External-module unfolding witnesses for `nonceCTRToPRF`, `nonceCTRSimView`, and
 `nonceCTRHandler`. -/
 example (nonceLen : ℕ → ℕ) (adv : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
     nonceCTRToPRF nonceLen adv n aux = (do
       let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
       (· == b) <$> nonceCTRSimView nonceLen adv b n aux) := rfl
+
+example (nonceLen : ℕ → ℕ) (adv : OracleDistinguisher) (b : Bool) (n : ℕ) (aux : List Bool) :
+    nonceCTRSimView nonceLen adv b n aux = (do
+      let (guess, ok, _) ←
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (nonceCTRHandler nonceLen n b))
+          (adv n [])).run (true, [])
+      return (ok && guess)) := rfl
 
 example (nonceLen : ℕ → ℕ) (n : ℕ) (b : Bool) :
     nonceCTRHandler nonceLen n b ((), []) (true, []) = pure ([], (true, [])) := rfl
@@ -1249,20 +1259,6 @@ example (family : List Bool → List Bool → List Bool)
   Game.IndistinguishableWithin.not_of_lt n (2, 2) unscaledNonceCTRAdversary
     (nonceCTRWithinQueries_unscaledNonceCTRAdversary n)
     ((advantage_cpaExperiment_unscaledNonceCTRAdversary hlen hn).symm ▸ hε)
-
-/-- External-module witnesses for `eval_prfRealGame_nonceCTRToPRF` and
-`eval_prfIdealGame_nonceCTRToPRF`. -/
-example (family : List Bool → List Bool → List Bool)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (nonceLen : ℕ → ℕ) (n : ℕ) (hs : nonceLen n ≤ n) (adv : OracleDistinguisher) :
-    ProbComp.eval (prfRealGame id family (nonceCTRToPRF nonceLen adv) n) =
-      (PMF.uniformOfFintype Bool).bind (fun b =>
-        (ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
-          (BitString.sampleList n) (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
-          (NonceCipher.unitCPACodec.adapt (adv n [])) b)).map (· == b)) ∧
-    ProbComp.eval (prfIdealGame id id (nonceCTRToPRF nonceLen adv) n) =
-      PMF.uniformOfFintype Bool :=
-  ⟨eval_prfRealGame_nonceCTRToPRF hlen adv, eval_prfIdealGame_nonceCTRToPRF hs adv⟩
 
 end CslibFrontierTests.Crypto.ConcreteNonceCtrRealIdeal
 

@@ -94,27 +94,18 @@ at most `2` CPA queries, each with a `2 * n`-bit left message (`≤ 2` blocks of
 theorem nonceCTRWithinQueries_unscaledNonceCTRAdversary (n : ℕ) :
     NonceCTRWithinQueries n (2, 2) unscaledNonceCTRAdversary := by
   refine ⟨isQueryBounded_unscaledNonceCTRAdversary n [], ?_⟩
-  have hdiv : (2 * n) / n ≤ 2 := by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp
-    · simp [Nat.mul_div_left 2 hn]
   dsimp only [unscaledNonceCTRAdversary]
   refine OracleComp.QueriesSatisfy.bind
     ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query ?_))
     fun _ => OracleComp.QueriesSatisfy.bind
       ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query ?_))
       fun _ => .pure _
-  · intro pair d nonce h
+  all_goals
+    intro pair d nonce h
     change NonceCipher.unitCPACodec.decodeQuery
       (NonceCipher.unitCPACodec.encodeQuery (⟨_, _⟩, (), _)) = some (pair, d, nonce) at h
     rw [OracleCodec.decodeQuery_encodeQuery] at h
     cases h
-    simpa only [List.length_replicate] using hdiv
-  · intro pair d nonce h
-    change NonceCipher.unitCPACodec.decodeQuery
-      (NonceCipher.unitCPACodec.encodeQuery (⟨_, _⟩, (), _)) = some (pair, d, nonce) at h
-    rw [OracleCodec.decodeQuery_encodeQuery] at h
-    cases h
-    simpa only [List.length_replicate] using hdiv
+    simpa only [List.length_replicate] using Nat.div_le_of_le_mul (Nat.mul_comm 2 n).le
 
 end Cslib.Crypto

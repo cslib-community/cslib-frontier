@@ -88,8 +88,9 @@ and differ only in the nonce-to-initial-counter map `toIV`:
   the nonce-to-counter map, and its scaled (`x := N · ℓ`) and unscaled (`x := N`) specializations.
 * `Cslib.Crypto.nonceCTRValid`, `Cslib.Crypto.nonceCTRValidNonce`: whole-block message-pair
   predicate (`blocks ≤ 2 ^ (n - nonceLen n)`) and `nonceLen n`-bit nonce predicate.
-* `Cslib.Crypto.nonceCTRToPRF`: single-distinguisher PRF wrapper adapting the Theorem 5.3 reduction
-  to Theorem 5.6.
+* `Cslib.Crypto.nonceCTRHandler`, `Cslib.Crypto.nonceCTRSimView`, `Cslib.Crypto.nonceCTRToPRF`:
+  stateful CPA word-oracle handler, fixed-bit simulated view, and single-distinguisher PRF wrapper
+  adapting the Theorem 5.3 reduction to Theorem 5.6.
 * `Cslib.Crypto.unscaledNonceCTRAdversary`: concrete 2-query counter-overlap distinguisher.
 
 ## Main results
@@ -923,13 +924,9 @@ theorem isOraclePPT_unscaledNonceCTRAdversary :
 
 /-- `unscaledNonceCTRAdversary` makes at most `2` CPA oracle queries on every input. -/
 theorem isQueryBounded_unscaledNonceCTRAdversary (n : ℕ) (aux : List Bool) :
-    (unscaledNonceCTRAdversary n aux).IsQueryBounded 2 := by
-  dsimp only [unscaledNonceCTRAdversary]
-  exact OracleComp.IsCostBounded.bind (n := 1) (m := 1)
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-    fun _ => OracleComp.IsCostBounded.bind (n := 1) (m := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-      fun _ => .pure _ 0
+    (unscaledNonceCTRAdversary n aux).IsQueryBounded 2 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ =>
+    ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem zipWith_xor_replicate_true_ne :
     ∀ w : List Bool, w ≠ [] → List.zipWith Bool.xor (List.replicate w.length true) w ≠ w
