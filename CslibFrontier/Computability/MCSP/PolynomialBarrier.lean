@@ -62,6 +62,11 @@ the cubic witness `monomial3` rejected by `isDeg 2` (`isDeg_monomial3_false`).
 
 ## Main results
 
+* `Cslib.MCSP.PolynomialBarrier.complexity_isDeg_lt_mul`,
+  `Cslib.MCSP.PolynomialBarrier.mcspBound_lt_card_accepting_isDeg`,
+  `Cslib.MCSP.PolynomialBarrier.log_log_degree_bounds`: uniform gate estimates
+  and failure of the description-count sparsity bound beyond degree two.
+
 * `Cslib.MCSP.PolynomialBarrier.isDegFn_eq_true_iff_mem_reedMuller`,
   `Cslib.MCSP.PolynomialBarrier.isDeg_eq_true_iff_mem_reedMuller`: equivalence between the
   computable cofactor test and `Cslib.Code.reedMuller (ZMod 2) m d`.
@@ -680,6 +685,46 @@ theorem card_accepting_isDeg2_le_mcspBound (m : ℕ) :
   rw [card_accepting_isDeg]
   exact Nat.pow_le_pow_right (by decide) (rmDim_two_le_descriptionBitBound m)
 
+/-- Original cutoff for the description-count sparsity test. For large arities it
+excludes every degree at least three, including the doubly logarithmic regime. -/
+theorem mcspBound_lt_card_accepting_isDeg {d m : ℕ} (hd : 3 ≤ d) (hm : 1024 ≤ m) :
+    2 ^ descriptionBitBound m < (acceptingTables (isDeg d m)).card := by
+  have cubic (k : ℕ) : k ^ 3 ≤ 6 * rmDim 3 k := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      have htwo : k ^ 2 = 2 * k.choose 2 + k := by
+        cases k with
+        | zero => simp
+        | succ k =>
+          have h := Nat.add_one_mul_choose_eq k 1
+          rw [Nat.choose_one_right] at h
+          nlinarith
+      rw [rmDim_succ_succ 2 k, rmDim_two]
+      nlinarith
+  have grow (a : ℕ) (ha : 64 ≤ a) : (16 * (a + 1)) ^ 2 ≤ 2 ^ a := by
+    induction a, ha using Nat.le_induction with
+    | base => decide
+    | succ a ha ih =>
+      rw [pow_succ 2 a]
+      nlinarith
+  have hlog : 16 * Nat.clog 2 (m + m ^ 2 + 1) ≤ m := by
+    apply (Nat.mul_le_mul_left 16 (show Nat.clog 2 (m + m ^ 2 + 1) ≤ m / 16 from
+      Nat.clog_le_of_le_pow ?_)).trans (Nat.mul_div_le m 16)
+    calc
+      m + m ^ 2 + 1 ≤ (m + 1) ^ 2 := by nlinarith
+      _ ≤ (16 * (m / 16 + 1)) ^ 2 := Nat.pow_le_pow_left (by omega) _
+      _ ≤ 2 ^ (m / 16) := grow _ (by omega)
+  have hdim : rmDim 3 m ≤ rmDim d m := by
+    rw [rmDim_eq_sum_choose, rmDim_eq_sum_choose]
+    exact Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.succ_le_succ hd))
+  have hs : 6 * descriptionBitBound m < m ^ 3 := by
+    unfold descriptionBitBound computableFunctionsLogBound
+    nlinarith only [Nat.mul_le_mul_left (m ^ 2 + 1) hlog, hm,
+      Nat.mul_le_mul_right m hm, Nat.mul_le_mul_right (m ^ 2) hm]
+  rw [card_accepting_isDeg]
+  exact Nat.pow_lt_pow_right (by decide) (by have := cubic m; omega)
+
 /-! ### Explicit linear-size De Morgan circuit upper bound -/
 
 private def circBound : ℕ → ℕ → ℕ
@@ -899,6 +944,38 @@ theorem complexity_isDeg_le (d m : ℕ) :
 theorem complexity_isDeg2_le (m : ℕ) :
     complexity interpretation (single (isDeg 2 m)) ≤ 10 * 2 ^ m + m ^ 2 :=
   (complexity_isDeg_le_circBound 2 m).trans (circBound_two_le m)
+
+/-- Original uniform synthesis estimate, absorbing the cofactor tests at every degree
+into one additional gate per truth-table entry. -/
+theorem complexity_isDeg_lt_mul (d m : ℕ) :
+    complexity interpretation (single (isDeg d m)) < (4 * d + 3) * 2 ^ m := by
+  apply (complexity_isDeg_le_circBound d m).trans_lt
+  induction m generalizing d with
+  | zero =>
+    cases d with
+    | zero => decide
+    | succ d =>
+      rw [circBound, pow_zero, Nat.mul_one]
+      omega
+  | succ m ih =>
+    cases d with
+    | zero =>
+      rw [circBound_zero]
+      have := Nat.two_pow_pos (m + 1)
+      omega
+    | succ d =>
+      rw [circBound, pow_succ 2 m]
+      nlinarith only [ih d, ih (d + 1)]
+
+/-- At degree `⌊log₂ log₂ m⌋` the same test has a small circuit, but its accepting set
+already exceeds the entire quadratic MCSP description budget once `m ≥ 1024`. -/
+theorem log_log_degree_bounds {m : ℕ} (hm : 1024 ≤ m) :
+    let d := Nat.log 2 (Nat.log 2 m)
+    complexity interpretation (single (isDeg d m)) < (4 * d + 3) * 2 ^ m ∧
+      2 ^ descriptionBitBound m < (acceptingTables (isDeg d m)).card := by
+  refine ⟨complexity_isDeg_lt_mul _ _, mcspBound_lt_card_accepting_isDeg ?_ hm⟩
+  exact Nat.le_log_of_pow_le (by decide) (Nat.le_log_of_pow_le (by decide)
+    (le_trans (by decide : 2 ^ 2 ^ 3 ≤ 1024) hm))
 
 /-! ### Explicit linear-size De Morgan formula leaf-size upper bound -/
 
