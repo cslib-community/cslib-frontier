@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter.Semantics
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter.DeclaredCertificate
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 

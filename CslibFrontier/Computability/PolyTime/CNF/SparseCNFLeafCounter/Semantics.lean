@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallb
 public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch
 public import CslibFrontier.Computability.PolyTime.CNF.GreedyParityContext
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
-public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
+public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
 import Mathlib.Data.List.GetD
 
@@ -40,8 +40,6 @@ proves their structural invariants, output caps, and exactness against `CNF.mode
 
 * `Cslib.Complexity.SparseCNFLeafCounter.hasEmptyClause_eq_true_iff`,
   `Cslib.Complexity.SparseCNFLeafCounter.entersSparseFastPath_eq_true_iff`: guard specs.
-* `Cslib.Complexity.SparseCNFLeafCounter.greedyRowListLength_le_initialRowWeightBound`:
-  greedy candidate row weight is bounded by `initialRowWeightBound`.
 * `Cslib.Complexity.SparseCNFLeafCounter.isCompiledSparseSystem_compileParitySystemBounded`,
   `Cslib.Complexity.SparseCNFLeafCounter.commonZeroCount_compileParitySystemBounded_eq_numPassing`:
   structural invariant and semantic bridge to `equationToFinset` and `CNF.parityRowSystem`.
@@ -144,13 +142,6 @@ theorem one_le_of_validDeclaredInput {k N : ℕ} {ψ : CNF ℕ}
   · have hlt := Finset.mem_range.mp (hsub (List.mem_toFinset.mpr
       (CNF.mem_vars.mpr ⟨l :: ls, List.mem_cons_self, l.2, List.mem_cons_self⟩)))
     exact ⟨by omega, by simp⟩
-
-/-- The greedy candidate row weight `greedyRowListLength B m` is bounded by
-`initialRowWeightBound B m`. -/
-theorem greedyRowListLength_le_initialRowWeightBound (B m : ℕ) :
-    greedyRowListLength B m ≤ initialRowWeightBound B m :=
-  Nat.mul_le_mul (Nat.mul_le_mul_right _ (by decide))
-    (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide))
 
 private theorem greedyRowListLength_pos {B m : ℕ} (hB : 1 ≤ B) : 1 ≤ greedyRowListLength B m :=
   Nat.mul_pos (Nat.mul_pos (by decide) (Nat.one_le_pow 2 B hB))

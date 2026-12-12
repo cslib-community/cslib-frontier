@@ -146,16 +146,16 @@ private theorem compiled_system_incidence_bounds (k C_B β_B : ℕ) :
         (by dsimp only [C_inc]; ring))
   exact ⟨hb0_le, hw_le⟩
 
-/-- For `N ≥ 16384` and a top-feasible paper sparse input `inp = mkPaperSparseInput N k sys`,
+/-- For `N ≥ 3` and a top-feasible paper sparse input `inp = mkPaperSparseInput N k sys`,
 its branching divisor is at least `2` and its heavy-variable list has length at most
 `N / (Nat.clog 2 N).sqrt`. -/
 theorem heavyVarList_length_le_div_sqrt_clog {N k N₀_top : ℕ} {sys : List (List (List ℕ))}
-    (hN16 : 16384 ≤ N) (htop : checkTopFeasible N₀_top (mkPaperSparseInput N k sys) = true) :
+    (hN : 3 ≤ N) (htop : checkTopFeasible N₀_top (mkPaperSparseInput N k sys) = true) :
     2 ≤ (mkPaperSparseInput N k sys).params.branchDiv ∧
       (HeavyBranchFold.heavyVarList N (mkPaperSparseInput N k sys).params.heavyThreshold
         sys).length ≤ N / (Nat.clog 2 N).sqrt := by
   set lam := Nat.clog 2 N
-  have hlam14 : 14 ≤ lam := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 13 < N)
+  have hlam2 : 2 ≤ lam := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 1 < N)
   have hs_eq : (mkPaperSparseInput N k sys).params.branchDiv = (lam - 1).sqrt + 1 := by
     change max 1 (ParameterCheck.heavyIncidenceCutoff 1 N) = _
     rw [ParameterCheck.heavyIncidenceCutoff, ite_eq_right (by omega), Nat.add_sub_cancel_left,
@@ -268,9 +268,10 @@ theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : ℕ)
   obtain ⟨C_B, hCB⟩ := exists_leafDensityRatio_le_mul_clog_pow k
   set β_B := 2 * (max 2 k - 1)
   obtain ⟨C_inc, hCinc12, hInc⟩ := compiled_system_incidence_bounds k C_B β_B
-  set α_inc := 2 * β_B + 4; set β₀ := 2 * α_inc + 1
+  set α_inc := 2 * β_B + 4
+  set β₀ := 2 * α_inc + 1
   obtain ⟨N₁, _, hBranchOk⟩ :=
-    exists_threshold_checkBranchFeasible_eq_true N₀_branch (β₀ := β₀) (by omega)
+    exists_threshold_checkBranchFeasible_eq_true N₀_branch (β₀ := β₀) (Nat.succ_pos _)
   obtain ⟨N₀_br, C_br, d_br, A_br, hBrT⟩ := hbr_time k (2 * α_inc) C_inc
   obtain ⟨C_g, d_g, hGuardT⟩ := exists_guardedBranchCertificate_time_le N₀_branch 0 cBranch
   obtain ⟨C_ov, d_ov, hFeasT⟩ :=
@@ -280,18 +281,24 @@ theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : ℕ)
   set N_sys := max (max 16384 N₀_top) (max (2 * max N₁ N₀_br) (2 * 2 ^ C_inc))
   set d_br_all := max d_br d_g
   set d_in := max (d_ml * d_ov) (max (d_bl * d_br_all) d_mk)
-  set C_p1 := C_ov * (C_ml + 1) ^ d_ov; set C_p2 := (C_br + C_g) * (C_bl + 1) ^ d_br_all
-  refine ⟨N_sys, C_mk + 2 * (C_p1 + C_p2 + 1), d_in, A_br + 32, by omega,
-    fun {N m sys} hN hm hsys => ?_⟩
-  have hN16 : 16384 ≤ N := by omega
+  set C_p1 := C_ov * (C_ml + 1) ^ d_ov
+  set C_p2 := (C_br + C_g) * (C_bl + 1) ^ d_br_all
+  refine ⟨N_sys, C_mk + 2 * (C_p1 + C_p2 + 1), d_in, A_br + 32,
+    (le_max_left 16384 N₀_top).trans (le_max_left _ _), fun {N m sys} hN hm hsys => ?_⟩
+  have hN16 : 16384 ≤ N := ((le_max_left 16384 N₀_top).trans (le_max_left _ _)).trans hN
+  have hN2 : 2 ≤ N := (by decide : 2 ≤ 16384).trans hN16
   set inp := mkPaperSparseInput N k sys
-  have hinp1 : inp.numVars = N := rfl; have hinp_sys : inp.equations = sys := rfl
+  have hinp1 : inp.numVars = N := rfl
+  have hinp_sys : inp.equations = sys := rfl
   have htop : checkTopFeasible N₀_top inp = true :=
-    checkTopFeasible_mkPaperSparseInput_of_le (by omega) (fun eq heq => (hsys.2 eq heq).1)
+    checkTopFeasible_mkPaperSparseInput_of_le
+      (max_le (((le_max_right 16384 N₀_top).trans (le_max_left _ _)).trans hN) hN2)
+      (fun eq heq => (hsys.2 eq heq).1)
       (fun eq heq mon hmon v hv => ((hsys.2 eq heq).2.2 mon hmon).2 v hv)
       (fun eq heq mon hmon => ((hsys.2 eq heq).2.2 mon hmon).1)
-  obtain ⟨hb0_inc, hw_inc⟩ := hInc (by omega : 2 ≤ N) (hCB N (by omega)) hm hsys
-  obtain ⟨hs2, hS_le_sqrt⟩ := heavyVarList_length_le_div_sqrt_clog hN16 htop
+  obtain ⟨hb0_inc, hw_inc⟩ := hInc hN2 (hCB N hN2) hm hsys
+  obtain ⟨hs2, hS_le_sqrt⟩ := heavyVarList_length_le_div_sqrt_clog
+    ((by decide : 3 ≤ 16384).trans hN16) htop
   obtain ⟨hcert_t, hMkLen, hBrLen⟩ := hPolyCert (N, sys)
   set Ly := (encProd encUnary encSparseSystem (N, sys)).length
   have hrho_nn : 0 ≤ interpolationScale N := interpolationScale_nonneg N
@@ -310,21 +317,28 @@ theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : ℕ)
     obtain ⟨hn'_eq, hN_2n', hcan', hvars', hdeg', hb', hw'⟩ :=
       reduced_branch_invariants htop hs2 hred
     rw [hinp1] at hn'_eq hN_2n'
+    have hn'_max : max N₁ N₀_br ≤ n' := Nat.le_of_mul_le_mul_left
+      ((((le_max_left _ _).trans (le_max_right _ _)).trans hN).trans hN_2n') two_pos
     have hCinc_le_clog : C_inc ≤ Nat.clog 2 n' :=
-      (Nat.clog_pow 2 C_inc Nat.one_lt_two).symm.le.trans (Nat.clog_mono_right 2 (by omega))
-    have hclog_tr := clog_pow_le_clog_pow_two_mul (by omega : 4 ≤ n') hN_2n' α_inc
+      (Nat.clog_pow 2 C_inc Nat.one_lt_two).symm.le.trans (Nat.clog_mono_right 2
+        (Nat.le_of_mul_le_mul_left
+          ((((le_max_right _ _).trans (le_max_right _ _)).trans hN).trans hN_2n') two_pos))
+    have hclog_tr := clog_pow_le_clog_pow_two_mul
+      (Nat.le_of_mul_le_mul_left (((by decide : 2 * 4 ≤ 16384).trans hN16).trans hN_2n') two_pos)
+      hN_2n' α_inc
     have hb_2a := hb'.trans (hb0_inc.trans (Nat.mul_le_mul_left C_inc hclog_tr))
     have hw_2a := hw'.trans (hw_inc.trans (Nat.mul_le_mul_left C_inc hclog_tr))
     have hβ₀ {f : ℕ} (h : f ≤ C_inc * Nat.clog 2 n' ^ (2 * α_inc)) : f ≤ Nat.clog 2 n' ^ β₀ :=
-      (h.trans (Nat.mul_le_mul_right _ hCinc_le_clog)).trans_eq (by dsimp only [β₀]; rw [pow_succ'])
+      (h.trans (Nat.mul_le_mul_right _ hCinc_le_clog)).trans_eq (pow_succ' _ _).symm
     have hlen_sys' : sys'.length ≤ C_inc * n' := by
       obtain ⟨_, _, _, hsys'_eq⟩ := HeavyBranchFold.prepareBranch_eq_reduced_iff.mp hred
       have hle6 : sys'.length ≤ 6 * N := by
         rw [hsys'_eq, List.length_map]
         exact (List.length_filter_le _ _).trans (by rw [List.length_map, hinp_sys]; exact hsys.1)
-      exact (hle6.trans (by omega : 6 * N ≤ 12 * n')).trans (Nat.mul_le_mul_right n' hCinc12)
+      exact (hle6.trans ((Nat.mul_le_mul_left 6 hN_2n').trans_eq (by ring))).trans
+        (Nat.mul_le_mul_right n' hCinc12)
     have hchk : checkBranchFeasible N₀_branch (n', sys') = true :=
-      (hBranchOk (by omega) hcan' hvars' (hβ₀ hb_2a) (hβ₀ hw_2a)).2.2
+      (hBranchOk ((le_max_left N₁ N₀_br).trans hn'_max) hcan' hvars' (hβ₀ hb_2a) (hβ₀ hw_2a)).2.2
     have hgt := hGuardT (n', sys') (by simp only [hchk, Bool.true_eq_false, IsEmpty.forall_iff])
     simp only [hchk, ↓reduceIte] at hgt
     have hlen_red := (Nat.add_le_add_right (HeavyBranchFold.length_enc_reduced_le hred) 1).trans
@@ -332,21 +346,23 @@ theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : ℕ)
     have ht1 : (cBranch.time (prepareBranchEvalInput (n', sys')) : ℝ) ≤
         ((C_br * (C_bl + 1) ^ d_br_all : ℕ) : ℝ) * (Ly + 1 : ℝ) ^ (d_bl * d_br_all) *
           (2 : ℝ) ^ ((A_br : ℝ) * interpolationScale N) :=
-      (hBrT n' sys' hchk (by omega) (sysMaxDegree_le_iff.mpr hdeg') hlen_sys' hb_2a hw_2a).trans <|
+      (hBrT n' sys' hchk ((le_max_right N₁ N₀_br).trans hn'_max) (sysMaxDegree_le_iff.mpr hdeg')
+        hlen_sys' hb_2a hw_2a).trans <|
         mul_le_mul
-          (by exact_mod_cast comp_nat_poly_le (C := C_br) hlen_red (by omega))
+          (by exact_mod_cast comp_nat_poly_le (C := C_br) hlen_red (le_max_left d_br d_g))
           (Real.rpow_le_rpow_of_exponent_le one_le_two
             (mul_le_mul_of_nonneg_left
               (interpolationScale_mono (hn'_eq.symm ▸ Nat.sub_le N _)) (Nat.cast_nonneg A_br)))
           (by positivity) (by positivity)
     exact Nat.cast_le.mp ((((Nat.cast_le.mpr hgt).trans_eq (Nat.cast_add _ _)).trans
       (subexp_add_le (C := C_p2) ht1
-        (nat_poly_le_subexp (comp_nat_poly_le (C := C_g) hlen_red (by omega))
+        (nat_poly_le_subexp (comp_nat_poly_le (C := C_g) hlen_red (le_max_right d_br d_g))
           le_rfl (Nat.cast_nonneg A_br) hrho_nn)
-        (by dsimp only [C_p2]; rw [Nat.add_mul]))).trans (Nat.le_ceil _))
+        (Nat.add_mul C_br C_g _).symm.le)).trans (Nat.le_ceil _))
   have hinner_r := add_ceil_subexp_le (C₂ := C_p2)
-    (comp_nat_poly_le (C := C_ov) (add_one_le_succ_mul_pow hMkLen) le_rfl)
-    (by omega : d_ml * d_ov ≤ d_in) (by omega : d_bl * d_br_all ≤ d_in)
+    (comp_nat_poly_le (C := C_ov) (add_one_le_succ_mul_pow hMkLen) (le_rfl : d_ov ≤ d_ov))
+    (le_max_left _ _ : d_ml * d_ov ≤ d_in)
+    ((le_max_left _ _).trans (le_max_right _ _) : d_bl * d_br_all ≤ d_in)
     (Nat.cast_nonneg A_br) hrho_nn
   have hS_pow_r :
       ((2 ^ (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
@@ -361,9 +377,11 @@ theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : ℕ)
       ((2 * (C_p1 + C_p2 + 1) : ℕ) : ℝ) * (Ly + 1 : ℝ) ^ d_in *
         (2 : ℝ) ^ (((A_br + 32 : ℕ) : ℝ) * interpolationScale N) :=
     ((Nat.cast_le.mpr (hFeasT inp R_branch htop hper_branch)).trans_eq (Nat.cast_mul _ _)).trans
-      (subexp_mul_rpow hS_pow_r hinner_r (by push_cast; ring) (by positivity))
+      (subexp_mul_rpow hS_pow_r hinner_r (by simp only [Nat.cast_add, Nat.cast_ofNat, add_comm])
+        (by positivity))
   have hmk_r := nat_poly_le_subexp (t := C_mk * (Ly + 1) ^ d_mk) le_rfl
-    (by omega : d_mk ≤ d_in) (Nat.cast_nonneg (A_br + 32)) hrho_nn
+    ((le_max_right _ _).trans (le_max_right _ _) : d_mk ≤ d_in)
+    (Nat.cast_nonneg (A_br + 32)) hrho_nn
   exact ((Nat.cast_le.mpr hcert_t).trans_eq (Nat.cast_add _ _)).trans
     (subexp_add_le hmk_r hsp_r le_rfl)
 

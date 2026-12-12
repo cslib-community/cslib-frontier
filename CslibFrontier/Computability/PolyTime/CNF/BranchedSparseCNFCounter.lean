@@ -223,12 +223,13 @@ private theorem initTests_time_le_subexp {C_B β_B C_qi d_qi N_init N m B L d_t 
     (mul_le_mul_of_nonneg_right h1_dt (by positivity))) (by positivity))).trans_eq (by ring)
 
 private theorem greedy_query_overhead_le {C_B β_B N m B : ℕ}
-    (hN2 : 2 ≤ N) (hm1 : 1 ≤ m) (hmB : m ≤ B * N) (hB : B ≤ C_B * Nat.clog 2 N ^ β_B)
+    (hm1 : 1 ≤ m) (hmB : m ≤ B * N) (hB : B ≤ C_B * Nat.clog 2 N ^ β_B)
     (hNq : ∀ m' B' P' : ℕ, m' ≤ B' * N → B' ≤ C_B * Nat.clog 2 N ^ β_B →
       P' ≤ 20000 * B' ^ 2 * Nat.clog 2 (2 * m' + 4) ^ 2 →
       3 * (N : ℝ) * (2 * (m' : ℝ) + 2) ^ P' + 1 ≤ (2 : ℝ) ^ (1 * interpolationScale N)) :
     (((3 * N + 1) * (candidateTupleCount m (greedyRowListLength B m) + 1) : ℕ) : ℝ) ≤
       3 * (2 : ℝ) ^ (1 * interpolationScale N) := by
+  have hN1 : 1 ≤ N := Nat.pos_of_mul_pos_left (Nat.lt_of_lt_of_le Nat.zero_lt_one (hm1.trans hmB))
   set P := greedyRowListLength B m
   have hlt_clog : Nat.log 2 m < Nat.clog 2 (2 * m + 4) := by
     rw [Nat.lt_clog_iff_pow_lt Nat.one_lt_two]
@@ -237,8 +238,12 @@ private theorem greedy_query_overhead_le {C_B β_B N m B : ℕ}
     Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2)
   have hcand_le : candidateTupleCount m P ≤ (2 * m + 2) ^ P := Nat.pow_le_pow_left (by omega) P
   have hp_pos : 1 ≤ (2 * m + 2) ^ P := Nat.one_le_pow P _ (by omega)
-  have hnat : (3 * N + 1) * (candidateTupleCount m P + 1) ≤ 3 * (3 * N * (2 * m + 2) ^ P + 1) := by
-    nlinarith
+  have hnat : (3 * N + 1) * (candidateTupleCount m P + 1) ≤ 3 * (3 * N * (2 * m + 2) ^ P + 1) :=
+    (Nat.mul_le_mul (by omega : 3 * N + 1 ≤ 4 * N)
+      (by omega : candidateTupleCount m P + 1 ≤ 2 * (2 * m + 2) ^ P)).trans
+      (calc (4 * N) * (2 * (2 * m + 2) ^ P) = 8 * (N * (2 * m + 2) ^ P) := by ring
+        _ ≤ 9 * (N * (2 * m + 2) ^ P) + 3 := by omega
+        _ = 3 * (3 * N * (2 * m + 2) ^ P + 1) := by ring)
   exact (by exact_mod_cast hnat : _ ≤ 3 * (3 * (N : ℝ) * (2 * (m : ℝ) + 2) ^ P + 1)).trans
     (mul_le_mul_of_nonneg_left (hNq m B P hmB hB hP_le) zero_le_three)
 
@@ -268,11 +273,12 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
                 (2 : ℝ) ^ ((A_t : ℝ) * interpolationScale N) := by
   obtain ⟨N_sys, C_sys, d_sys, A_sys, hNsys16, hSysT⟩ :=
     polySys_time_bound_of_branchPolylog k N₀_top N₀_branch cBranch hbound hbr_time
-  obtain ⟨C_B, hCB⟩ := exists_leafDensityRatio_le_mul_clog_pow k; set β_B := 2 * (max 2 k - 1)
+  obtain ⟨C_B, hCB⟩ := exists_leafDensityRatio_le_mul_clog_pow k
+  set β_B := 2 * (max 2 k - 1)
   obtain ⟨N_q, hNq⟩ := Filter.eventually_atTop.mp
     (SparseCountingScale.eventually_query_overhead_poly_le C_B β_B 20000 2 2 one_pos)
   set N_min := max N_sys N_q
-  refine ⟨N_min, by omega, fun N₀_leaf hN₀ => ?_⟩
+  refine ⟨N_min, hNsys16.trans (le_max_left _ _), fun N₀_leaf hN₀ => ?_⟩
   obtain ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, _, hInnerDeclT⟩ :=
     exists_sparseCNFDeclaredCertificate_bounds k (max 1 N₀_leaf)
       (ComputableInPolyTime.snd encUnit encUnary) (computableInPolyTime_leafDensityRatio k)
@@ -290,7 +296,8 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
   obtain ⟨N_init, hNinit⟩ := Filter.eventually_atTop.mp
     (SparseCountingScale.eventually_two_pow_clog_pow_le (C_i : ℝ) d_i one_pos)
   set PowE := 2 ^ (C_i * Nat.clog 2 N_init ^ d_i)
-  set C_R0 := C_sys * (C_ps + 1) ^ d_sys; set d_R0 := d_ps * d_sys
+  set C_R0 := C_sys * (C_ps + 1) ^ d_sys
+  set d_R0 := d_ps * d_sys
   let R (x : (Unit × ℕ) × CNF ℕ) : ℕ :=
     ⌈((C_R0 : ℕ) : ℝ) * ((encLeafInput x).length + 1 : ℝ) ^ d_R0 *
       (2 : ℝ) ^ ((A_sys : ℝ) * interpolationScale x.1.2)⌉₊
@@ -299,7 +306,8 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
       (branchedPolyCertificate k N₀_top N₀_branch cBranch hbound) polySys R := by
     intro x hfast sys hsys hlen
     obtain ⟨_, _, _, hge, hmB⟩ := entersSparseFastPath_eq_true_iff.mp hfast
-    have ht := hSysT (by omega) hmB hsys
+    have ht := hSysT ((le_max_left _ _).trans (hN₀.trans ((le_max_right 1 N₀_leaf).trans hge)))
+      hmB hsys
     have hp :
         (C_sys : ℝ) * ((encProd encUnary encSparseSystem (x.1.2, sys)).length + 1 : ℝ) ^ d_sys ≤
           (C_R0 : ℝ) * ((encLeafInput x).length + 1 : ℝ) ^ d_R0 := by
@@ -307,49 +315,58 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
       exact_mod_cast comp_nat_poly_le (add_one_le_succ_mul_pow (hlen.trans (hPs _))) le_rfl
     exact Nat.cast_le.mp ((ht.trans (mul_le_mul_of_nonneg_right hp (by positivity))).trans
       (Nat.le_ceil _))
-  set A_t := A_sys + 1; set d_t := max (max d_dg d_ex0) (max d_pol (max d_R0 d_nm))
+  set A_t := A_sys + 1
+  set d_t := max (max d_dg d_ex0) (max d_pol (max d_R0 d_nm))
   set C_decl := C_dg + 2 * C_ex0 + 2 * (C_pol + PowE + 3 * (C_pol + C_R0 + 1) + 1)
   refine ⟨C_decl + C_nm, d_t, A_t, Nat.succ_pos _, fun x hlen_x => ?_⟩
-  set L := (encLeafInput x).length; set N := x.1.2
+  set L := (encLeafInput x).length
+  set N := x.1.2
   have hrho_nn : 0 ≤ interpolationScale N := interpolationScale_nonneg N
-  have hdg_r := nat_poly_le_subexp (t := C_dg * (L + 1) ^ d_dg) le_rfl (by omega : d_dg ≤ d_t)
-    (Nat.cast_nonneg A_t) hrho_nn
+  have hd_pol : d_pol ≤ d_t := (le_max_left _ _).trans (le_max_right _ _)
+  have hdg_r := nat_poly_le_subexp (t := C_dg * (L + 1) ^ d_dg) le_rfl
+    ((le_max_left _ _).trans (le_max_left _ _) : d_dg ≤ d_t) (Nat.cast_nonneg A_t) hrho_nn
   have hdecl_bound :
       ((branchedSparseCNFDeclaredCertificate k N₀_leaf N₀_top N₀_branch
           cBranch hbound).time x : ℝ) ≤
         (C_decl : ℝ) * (L + 1 : ℝ) ^ d_t * (2 : ℝ) ^ ((A_t : ℝ) * interpolationScale N) := by
     refine ((Nat.cast_le.mpr (hDeclT x)).trans_eq (Nat.cast_add _ _)).trans ?_
     split_ifs with hd
-    · have hgt_dense : leafDensityRatio k N * N < x.2.length := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.2
+    · have hgt_dense : leafDensityRatio k N * N < x.2.length :=
+        of_decide_eq_true (Bool.and_eq_true_iff.mp hd).2
       have hN0 : N = 0 := Nat.eq_zero_of_not_pos fun hpos =>
         (leafOccBound_mul_succ_le_leafDensityRatio_mul hpos).not_gt (hgt_dense.trans_le hlen_x)
       have hex_nat : (2 ^ N + 1) * (C_ex0 * (L + 1) ^ d_ex0) ≤ (2 * C_ex0) * (L + 1) ^ d_ex0 := by
-        rw [hN0]; simp only [pow_zero, Nat.reduceAdd, mul_assoc, le_rfl]
+        simp only [hN0, pow_zero, Nat.reduceAdd, mul_assoc, le_rfl]
       exact subexp_add_le hdg_r
-        (nat_poly_le_subexp hex_nat (by omega : d_ex0 ≤ d_t) (Nat.cast_nonneg A_t) hrho_nn)
-        (by dsimp only [C_decl]; clear_value PowE C_R0; omega)
+        (nat_poly_le_subexp hex_nat ((le_max_right _ _).trans (le_max_left _ _))
+          (Nat.cast_nonneg A_t) hrho_nn)
+        (Nat.le_add_right _ _)
     · have hinner_t := hInnerDeclT R hValidR x
-      unfold sparseCNFTimeBound at hinner_t; dsimp only at hinner_t
+      dsimp only [sparseCNFTimeBound] at hinner_t
       cases hfast : entersSparseFastPath k (max 1 N₀_leaf) x.1.2 (leafDensityRatio k x.1.2) x.2
       · simp only [hfast, Bool.false_eq_true, ↓reduceIte] at hinner_t
         have hpol_r := nat_poly_le_subexp
           (hinner_t.trans ((Nat.mul_le_mul_left 2 (add_one_le_succ_mul_pow (hPol L))).trans_eq
-            (Nat.mul_assoc 2 _ _).symm)) (by omega : d_pol ≤ d_t) (Nat.cast_nonneg A_t) hrho_nn
-        exact subexp_add_le hdg_r hpol_r (by dsimp only [C_decl]; clear_value PowE C_R0; omega)
+            (Nat.mul_assoc 2 _ _).symm)) hd_pol (Nat.cast_nonneg A_t) hrho_nn
+        exact subexp_add_le hdg_r hpol_r
+          (Nat.add_le_add (Nat.le_add_right _ _)
+            (Nat.mul_le_mul_left 2
+              (Nat.add_le_add ((Nat.le_add_right C_pol PowE).trans (Nat.le_add_right _ _)) le_rfl)))
       · simp only [hfast, ↓reduceIte] at hinner_t
         obtain ⟨_, he, _, hge, hmB⟩ := entersSparseFastPath_eq_true_iff.mp hfast
-        have hN2 : 2 ≤ N := by omega
+        have hN_min : N_min ≤ N := hN₀.trans ((le_max_right 1 N₀_leaf).trans hge)
+        have hN2 : 2 ≤ N := ((by decide : 2 ≤ 16384).trans (hNsys16.trans (le_max_left _ _))).trans
+          hN_min
         have hm1 : 1 ≤ x.2.length := List.length_pos_iff.mpr (List.isEmpty_eq_false_iff.mp he)
-        have hpol_At := nat_poly_le_subexp (hPol L) (by omega : d_pol ≤ d_t)
-          (Nat.cast_nonneg A_t) hrho_nn
+        have hpol_At := nat_poly_le_subexp (hPol L) hd_pol (Nat.cast_nonneg A_t) hrho_nn
         have hqinit_r := initTests_time_le_subexp (L := L) (d_t := d_t) (A_t := A_t)
           hN2 hmB (hCB N hN2) (Nat.succ_pos A_sys) (hQi _) hNinit
         have hprod_r := subexp_mul_rpow (A := (A_t : ℝ))
-          (greedy_query_overhead_le hN2 hm1 hmB (hCB N hN2) (hNq N (by omega)))
-          (add_ceil_subexp_le (C₂ := C_R0) (hPol L) (by omega : d_pol ≤ d_t)
-            (by omega : d_R0 ≤ d_t) (Nat.cast_nonneg A_sys) hrho_nn)
-          (by dsimp only [A_t]; push_cast; ring) (by positivity)
+          (greedy_query_overhead_le hm1 hmB (hCB N hN2) (hNq N ((le_max_right _ _).trans hN_min)))
+          (add_ceil_subexp_le (C₂ := C_R0) (hPol L) hd_pol
+            ((le_max_left _ _).trans ((le_max_right _ _).trans (le_max_right _ _)))
+            (Nat.cast_nonneg A_sys) hrho_nn)
+          (by simp only [A_t, Nat.cast_add, Nat.cast_one, add_comm]) (by positivity)
         have hsum_r : _ ≤ ((C_pol + PowE + 3 * (C_pol + C_R0 + 1) + 1 : ℕ) : ℝ) *
             (L + 1 : ℝ) ^ d_t * (2 : ℝ) ^ ((A_t : ℝ) * interpolationScale N) :=
           subexp_add_le
@@ -360,16 +377,18 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
             le_rfl
         refine subexp_add_le hdg_r (C₂ := 2 * (C_pol + PowE + 3 * (C_pol + C_R0 + 1) + 1))
           ((Nat.cast_le.mpr hinner_t).trans ?_)
-          (by dsimp only [C_decl]; clear_value PowE C_R0; omega)
+          (Nat.add_le_add_right (Nat.le_add_right _ _) _)
         conv_lhs =>
           rw [Nat.cast_mul, Nat.cast_add, Nat.cast_add, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-        exact (mul_le_mul_of_nonneg_left hsum_r zero_le_two).trans_eq (by push_cast; ring)
+        exact (mul_le_mul_of_nonneg_left hsum_r zero_le_two).trans_eq
+          (by rw [Nat.cast_mul, Nat.cast_ofNat, ← mul_assoc, ← mul_assoc])
   refine ⟨hdecl_bound.trans (mul_le_mul_of_nonneg_right
     (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_add_right _ _)) (by positivity))
     (by positivity)), ?_⟩
   exact (Nat.cast_le.mpr (hLeafT x)).trans
     ((Nat.cast_add _ _).le.trans (subexp_add_le hdecl_bound
-      (nat_poly_le_subexp le_rfl (by omega : d_nm ≤ d_t) (Nat.cast_nonneg A_t) hrho_nn) le_rfl))
+      (nat_poly_le_subexp le_rfl ((le_max_right _ _).trans ((le_max_right _ _).trans
+        (le_max_right _ _))) (Nat.cast_nonneg A_t) hrho_nn) le_rfl))
 
 /-- **Existential fast-regime `2 ^ {O_k(interpolationScale N)}` runtime bound
 (§5.5, §6.3 eq. (6.4), §6.4 Proposition 6.4)**:

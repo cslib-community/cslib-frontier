@@ -15,9 +15,10 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter
-public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime -- shake: keep
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
+import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
@@ -229,7 +230,7 @@ theorem computableInPolyTime_leafDensityRatio (k : ℕ) :
     ComputableInPolyTime (fun p : Unit × ℕ => leafDensityRatio k p.2)
       (encProd encUnit encUnary) encUnary := by
   obtain ⟨C_u, d_u, hCu⟩ := exists_leafDensityRatio_le_poly k
-  have _ := computableInPolyTime_leafDensityRatio_binary k
+  have := computableInPolyTime_leafDensityRatio_binary k
   exact (ComputableInPolyTime.binary_min_unary'
     (by polytime : ComputableInPolyTime (fun p : Unit × ℕ => C_u * (p.2 + 1) ^ d_u) _ encUnary)
     (by polytime)).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
@@ -303,9 +304,9 @@ private def denseFallbackGuard (k : ℕ) (x : (Unit × ℕ) × CNF ℕ) : Bool :
 
 private theorem computableInPolyTime_denseFallbackGuard (k : ℕ) :
     ComputableInPolyTime (denseFallbackGuard k) encLeafInput encBool := by
-  have _ := (computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF)
-  have _ := computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary)
-  have _ := SAT.computableInPolyTime_length (.snd encLeafCtx encCNF)
+  have := (computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF)
+  have := computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary)
+  have := SAT.computableInPolyTime_length (.snd encLeafCtx encCNF)
   unfold denseFallbackGuard
   exact ComputableInPolyTime.bool_and' (by polytime)
     (ComputableInPolyTime.binary_lt' (by polytime) (by polytime))
