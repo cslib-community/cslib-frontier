@@ -39,10 +39,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -201,13 +203,6 @@ private theorem exists_pow_of_poly_at_ge_one {f : ℕ → ℕ} (hf : Polynomiall
         Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by omega) C.size)
     _ = (m + 1) ^ (C.size + e) := (pow_add _ _ _).symm
 
-private theorem depth_prefixCircuit_le {n m : ℕ} (pref : List Bool)
-    (C : Circuit Boolean.signature (pref.length + n) m) :
-    (Boolean.prefixCircuit pref C).depth ≤ C.depth + 1 := by
-  have h2 := depth_substituteCircuit_le (prefixInputs pref n)
-  change (C.comp (substituteCircuit (prefixInputs pref n))).depth ≤ _
-  circuit_bound
-
 private theorem eval_prefixCircuit_slice {L : Language Bool} {m : ℕ} (pref : List Bool)
     {C : Circuit Boolean.signature (pref.length + m) 1}
     (hC : C.Computes Boolean.interpretation (single (L.slice (pref.length + m))))
@@ -308,20 +303,16 @@ private theorem exists_poly_witness_of_NEXP_subset_PPolyOn
       !decide (ci < 2 ^ q p.1) || (cl (p, ci)).eval fun v => p.2.getD v false
   have hverify_pt : ComputableInPolyTime verify (encProd encBits encBits) encBool := by
     let encU := encProd (encProd encBits encBits) encUnary
-    have hcl : ComputableInPolyTime cl encU (encList (encProd encNat encBool)) :=
+    have hcl : ComputableInPolyTime cl encU (encClause encNat) :=
       computableInPolyTime_clauseOfOutputs (by polytime)
         (ComputableInPolyTime.bitsToList.comp (computableInPolyTime_evalCircuitOutputs (by polytime)
           (ComputableInPolyTime.bitsLow (by polytime)
             (ComputableInPolyTime.unary_to_binary.comp (by polytime)))))
-    have hlitGet : ComputableInPolyTime (fun v : List Bool × (ℕ × Bool) => v.1.getD v.2.1 false)
-        (encProd encBits (encProd encNat encBool)) encBool :=
-      ComputableInPolyTime.listGetD_binary false (by polytime) (by polytime)
     have hclauseOK : ComputableInPolyTime
         (fun u : (List Bool × List Bool) × ℕ => (cl u).eval fun v => u.1.2.getD v false)
         encU encBool :=
-      (ComputableInPolyTime.anyWith (by polytime : ComputableInPolyTime
-          (fun v : List Bool × (ℕ × Bool) => (v.1.getD v.2.1 false == v.2.2)) _ encBool)
-        (by polytime) hcl).of_enc_eq fun _ => rfl
+      Clause.computableInPolyTime_eval hcl
+        (ComputableInPolyTime.listGetD_binary false (by polytime) (by polytime))
     have hlt := ComputableInPolyTime.unary_lt_two_pow' (encIn := encU)
       (by polytime : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.2) _ _)
       (by polytime : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => q u.1.1) _ _)
@@ -419,9 +410,8 @@ theorem exists_poly_NC_witness_of_NEXP_subset_NC {k : ℕ}
     mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k (h L hL))
   obtain ⟨s₀, hs₀⟩ :=
     exists_poly_witness_of_NEXP_subset_PPolyOn hNEXP_PPoly D hq_pt hr_pt hD_pt hA_sat
-  obtain ⟨cE, sE_raw, hsE_poly, hU⟩ :=
-    h circuitEvalLanguage (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
-  obtain ⟨CE, dE, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
+  obtain ⟨cE, CE, dE, hsE_mono, -, hU⟩ := exists_monotone_eval_NC
+    (h circuitEvalLanguage (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P))))
   obtain ⟨Cr, dr, hCr⟩ := hr_pt.polyBounded.exists_le
   obtain ⟨Cs, ds, hCs⟩ := polynomiallyBounded_iff_le.mp (PolynomiallyBounded.polynomial_eval s₀)
   let N_bd (n : ℕ) : ℕ :=
@@ -439,23 +429,17 @@ theorem exists_poly_NC_witness_of_NEXP_subset_NC {k : ℕ}
   have hrx : r x ≤ Cr * (x.length + 1) ^ dr := by simpa only [encBits_apply] using hCr x
   have hWsz : W₀.size ≤ Cs * (x.length + 1) ^ ds := hW₀_sz.trans (hCs x.length)
   have hpref : pref.length + r x ≤ N_bd x.length := by
-    have hlog : Nat.log 2 (r x + W₀.size + 1) + 1 ≤ r x + W₀.size + 2 :=
-      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-    have h2 := (length_evalPrefix_le W₀).trans (Nat.mul_le_mul_left _ hlog)
-    have h3 : 124 * (W₀.size + 1) * (r x + W₀.size + 2) ≤
-        124 * (Cs * (x.length + 1) ^ ds + 1) *
-          (Cr * (x.length + 1) ^ dr + Cs * (x.length + 1) ^ ds + 2) := by gcongr
+    have h2 := length_evalPrefix_le_of_le hrx W₀ hWsz
     dsimp only [pref, N_bd]; omega
-  obtain ⟨U, hUc, hUd, hUs⟩ := hU (pref.length + r x)
+  obtain ⟨U, hUc, hUs, hUd⟩ := hU (pref.length + r x)
   let W := Boolean.prefixCircuit pref U
   have hW_eval (y : BitString (r x)) : W.eval Boolean.interpretation y 0 = f y := by
     rw [Bool.eq_iff_iff, eval_prefixCircuit_slice pref hUc y, mem_circuitEvalLanguage_evalPrefix,
       Circuit.computes_single_iff.mp hW₀_comp]
   refine ⟨W, (congrArg (SuccinctVerifier.toCNF (D x)).eval (funext hW_eval)).trans hf_sat, ?_, ?_⟩
   · rw [Boolean.size_prefixCircuit]
-    have := ((hUs.trans (hsE_le _)).trans
-      (Nat.mul_le_mul_left CE (Nat.pow_le_pow_left (Nat.add_le_add_right hpref 1) dE))).trans
-      (Nat.mul_le_mul_left CE (Nat.pow_le_pow_left (Nat.add_le_add_right (hCN x.length) 1) dE))
+    have : U.size ≤ CE * (CN * (x.length + 1) ^ dN + 1) ^ dE :=
+      hUs.trans (hsE_mono (hpref.trans (hCN x.length)))
     simp only [s_out, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow,
       Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one]; omega
   · have hd1 := (depth_prefixCircuit_le pref U).trans (Nat.add_le_add_right hUd 1)
@@ -463,25 +447,12 @@ theorem exists_poly_NC_witness_of_NEXP_subset_NC {k : ℕ}
       ((Nat.add_le_add_right (Nat.log_mono_right hpref) 1).trans (heN x.length)).trans
         (Nat.mul_le_mul_left eN
           (Nat.add_le_add_right (Nat.log_mono_right (Nat.le_add_right _ 2)) 1))
-    have hmul : cE * (Nat.log 2 (pref.length + r x) + 1) ^ k ≤
-        cE * eN ^ k * (Nat.log 2 (x.length + 2) + 1) ^ k := by
-      rw [Nat.mul_assoc, ← Nat.mul_pow]
-      exact Nat.mul_le_mul_left cE (Nat.pow_le_pow_left hlog1 k)
-    dsimp only [W] at hd1 ⊢
-    rw [Nat.add_mul, one_mul]; omega
+    exact hd1.trans
+      ((polylog_mul_add_one_le (k := k) (cE := cE) hlog1).trans (Nat.le_add_right _ _))
 
 /-! ### 3. Polynomial padding transfers for `P/poly` and `NCᵏ` -/
 
 section PaddingTransfers
-
-private def paddingSubstitution (n L : ℕ) : Fin (2 * n + 1 + L) → Fin n ⊕ Bool := fun j =>
-  (frameWiring n L j).elim (appendInputs fun _ => true) .inr
-
-private theorem ofFn_substitute_paddingSubstitution (n L : ℕ) (x : Fin n → Bool) :
-    List.ofFn (substitute (paddingSubstitution n L) x) =
-      delimit (List.ofFn x) ++ List.replicate L true := by
-  unfold paddingSubstitution
-  rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
 
 /-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ P/poly` (`t ≥ 1`) implies `NEXP ⊆ P/poly`. -/
 theorem NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly {t : ℕ} (ht : 1 ≤ t)
@@ -1455,8 +1426,7 @@ theorem exists_mem_NEXP_notMem_PPoly_of_forall_subexp_CAPP
       simpa only [mkCirc, undelimit_delimit_append] using hCp x.length
     have hnr : 2 ^ Nat.nthRoot (d_p + 2) (mkCirc (x, y)).1 ≤
         2 ^ Nat.nthRoot (d_p + 2) (C_p * (x.length + 1) ^ d_p) :=
-      Nat.pow_le_pow_right two_pos ((Nat.le_nthRoot_iff (by omega)).mpr
-        ((Nat.pow_nthRoot_le (Or.inl (by omega))).trans hq_le))
+      Nat.pow_le_pow_right two_pos (Nat.nthRoot_mono (by omega) hq_le)
     nlinarith only [hT, hnr]
 
 /-- **PCP-free IKW-regime subexponential `NCᵏ`-`CAPP` implies `NEXP ⊄ NCᵏ`** (`k ≥ 1`;
@@ -1513,8 +1483,8 @@ theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ} (hk : 1 ≤
         (hd_s x.length (q_u (x, w)) (by omega)))
       (hdep.trans (hdep_comb x.length (q_u (x, w)) _ (by omega) (hB_sz x w)))
     exact ⟨congrArg ((2 : ℚ) ^ ·) hq ▸ hspec.1, hspec.2.trans (Nat.add_le_add_right
-      (Nat.mul_le_mul_left C_est (Nat.pow_le_pow_right two_pos ((Nat.le_nthRoot_iff (by omega)).mpr
-        ((Nat.pow_nthRoot_le (Or.inl (by omega))).trans (hq.le.trans (hCp x.length)))))) C_est)⟩
+      (Nat.mul_le_mul_left C_est (Nat.pow_le_pow_right two_pos
+        (Nat.nthRoot_mono (by omega) (hq.le.trans (hCp x.length))))) C_est)⟩
   have hbad_ok (x w : List Bool) := hEst x w (badCirc (x, w)).2
     ((size_verifyCircuitBM_le _ _ _ _).trans
       (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_left 8 (hB_sz x w)) _) (by decide)))

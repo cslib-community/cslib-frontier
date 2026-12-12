@@ -441,11 +441,8 @@ theorem exists_wireEvaluatorBM_of_evalCircuits {sE dE : ℕ → ℕ}
       Ek.size ≤ sE N_max + 2 ∧ Ek.depth ≤ dE N_max + 1 := by
     let Bk : Circuit Boolean.signature q 1 := ⟨B.program, fun _ => Wire.gate k⟩
     let pref := evalPrefix Bk
-    have hpref : pref.length ≤ 124 * (B.size + 1) * (q + B.size + 2) := by
-      have h1 := length_evalPrefix_le Bk
-      have hlog : Nat.log 2 (q + B.size + 1) + 1 ≤ q + B.size + 2 :=
-        Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-      exact h1.trans (Nat.mul_le_mul_left _ hlog)
+    have hpref : pref.length ≤ 124 * (B.size + 1) * (q + B.size + 2) :=
+      length_evalPrefix_le_of_le le_rfl Bk le_rfl
     have hN : pref.length + q ≤ N_max := by dsimp only [N_max]; omega
     obtain ⟨U, hUc, hUs, hUd⟩ := hEval (pref.length + q)
     refine ⟨prefixCircuit pref U, fun idx => ?_, ?_, ?_⟩
@@ -456,10 +453,7 @@ theorem exists_wireEvaluatorBM_of_evalCircuits {sE dE : ℕ → ℕ}
     · rw [size_prefixCircuit]
       have := hUs.trans (hsE hN)
       omega
-    · have h2 := depth_substituteCircuit_le (prefixInputs pref q)
-      have h3 := hUd.trans (hdE hN)
-      change (U.comp (substituteCircuit (prefixInputs pref q))).depth ≤ _
-      circuit_bound
+    · exact (depth_prefixCircuit_le pref U).trans (Nat.add_le_add_right (hUd.trans (hdE hN)) 1)
   choose Ek hEk_eval hEk_size hEk_depth using hgate
   let E : Circuit Boolean.signature q B.size := Circuit.pi Ek
   have hE_size : E.size ≤ S_E := by
