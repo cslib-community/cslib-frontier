@@ -13,18 +13,12 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHP
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Trace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.InputBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Tactic.Space
 
@@ -42,7 +36,7 @@ the primitive operations used when lowering `Cslib.WordRAM.HPV.evalHPV` (`#15039
   `logWidth_inSpace`, `twoPowLogWidth_inSpace`, `hpvBudgetMax_inSpace`: space-bounded primitives.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.HPV
 
@@ -76,30 +70,30 @@ enc_structure encWriteInfo : WriteInfo where
   val : encNat
 
 /-- Default non-faulted, non-halted dummy CPU state with empty registers. -/
-def TMCPU.defaultCPU : TMCPU := ⟨false, false, 0, []⟩
+@[expose] def TMCPU.defaultCPU : TMCPU := ⟨false, false, 0, []⟩
 
 /-- Convert a `TMCPU` back to `CPUState r`. -/
-def TMCPU.toCPU (r : ℕ) (s : TMCPU) : CPUState r :=
+@[expose] def TMCPU.toCPU (r : ℕ) (s : TMCPU) : CPUState r :=
   if s.faulted then .faulted
   else if s.halted then .halted s.pc
   else .running s.pc (fun i => s.regs.getD i.val 0)
 
 /-- Convert `CPUState r` into `TMCPU`. -/
-def CPUState.toTM {r : ℕ} : CPUState r → TMCPU
+@[expose] def CPUState.toTM {r : ℕ} : CPUState r → TMCPU
   | .running pc regs => ⟨false, false, pc, List.ofFn regs⟩
   | .halted out => ⟨true, false, out, []⟩
   | .faulted => ⟨false, true, 0, []⟩
 
 /-- Running invariant: whenever `s` is in running mode, its register list has length `r`. -/
-def TMCPU.ValidRegs (r : ℕ) (s : TMCPU) : Prop :=
+@[expose] def TMCPU.ValidRegs (r : ℕ) (s : TMCPU) : Prop :=
   s.faulted = false → s.halted = false → s.regs.length = r
 
 /-- Word-width bound on a `TMCPU`: all words are `< 2 ^ w` and running `pc ≤ pcBound`. -/
-def TMCPU.WordsLt (w pcBound : ℕ) (s : TMCPU) : Prop :=
+@[expose] def TMCPU.WordsLt (w pcBound : ℕ) (s : TMCPU) : Prop :=
   (if s.halted then s.pc < 2 ^ w else s.pc ≤ pcBound) ∧ ∀ v ∈ s.regs, v < 2 ^ w
 
 /-- Word-width bound on a `WriteInfo`. -/
-def WriteInfo.WordsLt (w : ℕ) (wr : WriteInfo) : Prop :=
+@[expose] def WriteInfo.WordsLt (w : ℕ) (wr : WriteInfo) : Prop :=
   wr.addr < 2 ^ w ∧ wr.val < 2 ^ w
 
 theorem TMCPU.toCPU_toTM {r : ℕ} (σ : CPUState r) : σ.toTM.toCPU r = σ := by
@@ -124,10 +118,6 @@ theorem CPUState.toTM_validRegs {r : ℕ} (σ : CPUState r) : σ.toTM.ValidRegs 
     intro _ _
     simp [CPUState.toTM]
 
-theorem TMCPU.validRegs_defaultCPU : TMCPU.defaultCPU.ValidRegs 0 := by
-  intro _ _
-  rfl
-
 theorem CPUState.initCPU_wordsLt {r w pcBound : ℕ} :
     (initCPU r).toTM.WordsLt w pcBound := by
   refine ⟨by simp [initCPU, CPUState.toTM], fun v hv => ?_⟩
@@ -138,7 +128,7 @@ theorem CPUState.initCPU_wordsLt {r w pcBound : ℕ} :
 theorem WriteInfo.none_wordsLt (w : ℕ) : WriteInfo.none.WordsLt w :=
   ⟨Nat.two_pow_pos w, Nat.two_pow_pos w⟩
 
-theorem length_encBool (b : Bool) : (encBool b).length = 1 := rfl
+private lemma length_encBool (b : Bool) : (encBool b).length = 1 := rfl
 
 /-- Length bound on `encTMCPU s` under `WordsLt w pcBound` and `s.regs.length ≤ r`. -/
 theorem length_encTMCPU_le {r w pcBound : ℕ} {s : TMCPU} (hw : s.WordsLt w pcBound)
@@ -180,8 +170,7 @@ theorem length_encWriteInfo_le {w : ℕ} {wr : WriteInfo} (hw : wr.WordsLt w) :
 
 /-! ### Generic list dispatch within arbitrary budget -/
 
-/-- Dispatch on `l.getD (i a) d` within an arbitrary workspace budget `S`. -/
-theorem budget_dispatch {κ α β : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
+private lemma budget_dispatch {κ α β : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {S : α → ℕ} (l : List κ) (d : κ) (F : κ → α → β)
     (hF : ∀ x, ComputableInSpace (F x) encIn encB S)
     {i : α → ℕ} (hi : ComputableInSpace i encIn encNat S) :
@@ -197,7 +186,7 @@ theorem budget_dispatch {κ α β : Type} {encIn : α ↪ List Bool} {encB : β 
 /-! ### Single-step Word-RAM query and advance on `TMCPU` -/
 
 /-- Extract the memory address queried by instruction `ins` on `TMCPU` state `s`, if any. -/
-def stepQueryInstr {B : Basis} {r : ℕ} (ins : Option (Instr B r)) (s : TMCPU) :
+@[expose] def stepQueryInstr {B : Basis} {r : ℕ} (ins : Option (Instr B r)) (s : TMCPU) :
     Option ℕ :=
   match ins with
   | some (.op (.load _ a)) => some (s.regs.getD a.val 0)
@@ -207,7 +196,14 @@ def stepQueryInstr {B : Basis} {r : ℕ} (ins : Option (Instr B r)) (s : TMCPU) 
 def stepQueryTM {B : Basis} {r : ℕ} (p : Program B r) (s : TMCPU) : Option ℕ :=
   if s.faulted || s.halted then none else stepQueryInstr ((p.map some).getD s.pc none) s
 
-private lemma getD_map_some_eq {α : Type*} (l : List α) (i : ℕ) :
+/-- Definitional unfolding of `stepQueryTM` in terms of `stepQueryInstr`. -/
+theorem stepQueryTM_eq_instr {B : Basis} {r : ℕ} (p : Program B r) (s : TMCPU) :
+    stepQueryTM p s =
+      if s.faulted || s.halted then none else stepQueryInstr ((p.map some).getD s.pc none) s :=
+  rfl
+
+/-- Relating `(l.map some).getD i none` to `l[i]?`. -/
+theorem getD_map_some_eq {α : Type*} (l : List α) (i : ℕ) :
     (l.map some).getD i none = l[i]? := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases l[i]? <;> rfl
@@ -273,15 +269,16 @@ theorem stepQueryTM_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
   exact (budget_ite hfh (budget_const none) hdisp).of_enc_eq fun _ => rfl
 
 /-- Jump target PC of `ins` (`0` for non-jump instructions). -/
-def instrJumpTarget {B : Basis} {r : ℕ} : Instr B r → ℕ
+@[expose] def instrJumpTarget {B : Basis} {r : ℕ} : Instr B r → ℕ
   | .jump t | .branch _ t => t
   | _ => 0
 
 /-- Program-counter upper bound for a fixed program `p`. -/
-def programPCBound {B : Basis} {r : ℕ} (p : Program B r) : ℕ :=
+@[expose] def programPCBound {B : Basis} {r : ℕ} (p : Program B r) : ℕ :=
   p.length + (p.map instrJumpTarget).sum
 
-private lemma pcBound_of_getElem? {B : Basis} {r : ℕ} {p : Program B r} {pc : ℕ} {ins : Instr B r}
+/-- Valid instruction index gives program-counter and jump-target bounds via `programPCBound p`. -/
+theorem pcBound_of_getElem? {B : Basis} {r : ℕ} {p : Program B r} {pc : ℕ} {ins : Instr B r}
     (hp : p[pc]? = some ins) :
     pc + 1 ≤ programPCBound p ∧ instrJumpTarget ins ≤ programPCBound p := by
   have hlt : pc < p.length := by
@@ -295,12 +292,12 @@ private lemma pcBound_of_getElem? {B : Basis} {r : ℕ} {p : Program B r} {pc : 
   exact hle.trans (Nat.le_add_left _ _)
 
 /-- Read the argument words of basis operation `f` at register indices `args` from `regs`. -/
-def readArgs {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B.Arity f) → Fin r)
+@[expose] def readArgs {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B.Arity f) → Fin r)
     (regs : List ℕ) : List ℕ :=
   (List.finRange (B.Arity f)).map fun k => regs.getD (args k).val 0
 
 /-- Execute one Word-RAM instruction `ins` on `TMCPU` state `s` with word width `w`. -/
-def stepInstrTM {B : Basis} {r : ℕ} (ins : Option (Instr B r)) :
+@[expose] def stepInstrTM {B : Basis} {r : ℕ} (ins : Option (Instr B r)) :
     (ℕ × ℕ) × TMCPU × ℕ → TMCPU × WriteInfo
   | ((w, twoPowW), (s, lv)) =>
     match ins with
@@ -333,6 +330,14 @@ def stepAdvanceTM {B : Basis} {r : ℕ} (p : Program B r) :
   | ((w, twoPowW), (s, lv)) =>
     if s.faulted || s.halted then (s, WriteInfo.none)
     else stepInstrTM ((p.map some).getD s.pc none) ((w, twoPowW), s, lv)
+
+/-- Definitional unfolding of `stepAdvanceTM` in terms of `stepInstrTM`. -/
+theorem stepAdvanceTM_eq_stepInstr {B : Basis} {r : ℕ} (p : Program B r) (w twoPowW : ℕ)
+    (s : TMCPU) (lv : ℕ) :
+    stepAdvanceTM p ((w, twoPowW), s, lv) =
+      if s.faulted || s.halted then (s, WriteInfo.none)
+      else stepInstrTM ((p.map some).getD s.pc none) ((w, twoPowW), s, lv) :=
+  rfl
 
 private lemma regs_set_toCPU {r : ℕ} (regs : List ℕ) (hlen : regs.length = r) (d : Fin r)
     (v : ℕ) :
@@ -811,10 +816,6 @@ private def codeLookupStep (st : CodeLookupSt) : CodeLookupSt :=
 private def codeLookupDone (st : CodeLookupSt) : Bool :=
   if st.remM = 0 then true else st.res.isSome
 
-private lemma length_encNat_mono {a b : ℕ} (h : a ≤ b) : (encNat a).length ≤ (encNat b).length := by
-  rw [length_encNat_eq_size, length_encNat_eq_size]
-  exact Nat.size_le_size h
-
 private lemma codeLookupStep_iterate (hi V tau : ℕ) :
     ∀ M code, ∃ n ≤ M,
       codeLookupDone ((codeLookupStep^[n] ⟨hi * V, V, tau, M, code, none⟩)) = true ∧
@@ -848,7 +849,7 @@ private lemma codeLookupStep_iterate (hi V tau : ℕ) :
         by simp [hst1, codeLookup, hhit], fun j hj => ?_⟩
       rcases eq_or_lt_of_le hj with rfl | hj0
       · have hmod :=
-          length_encNat_mono (b := code) ((Nat.mod_le _ V).trans (Nat.mod_le code (hi * V)))
+          length_encNat_mono (n := code) ((Nat.mod_le _ V).trans (Nat.mod_le code (hi * V)))
         simp only [Function.iterate_one, hst1, encCodeLookupSt_apply, encCodeLookupStFields,
           length_encProd, encSilentOption_some, List.length_cons]
         omega
