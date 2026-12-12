@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime
 public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Tactic.PolyTime
 
 /-!

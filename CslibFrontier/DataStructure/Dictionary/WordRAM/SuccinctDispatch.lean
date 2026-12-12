@@ -1164,7 +1164,7 @@ private theorem exec_opCode_query {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) u := by
   rcases harg with ⟨htag, hu_reg⟩
   obtain ⟨x₃, hex_pre, hzero₃, hs₃⟩ := exec_opPrefix hwf hV_fit hfit θ u hrep hu_reg
@@ -1229,7 +1229,7 @@ private theorem exec_opCode_insert {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) u := by
   rcases harg with ⟨htag, hu_reg, hv_reg⟩
   obtain ⟨x₄, hex_pre, hone₄, hs₄⟩ :=
@@ -1344,7 +1344,7 @@ private theorem exec_opCode_delete {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) u := by
   rcases harg with ⟨htag, hu_reg⟩
   obtain ⟨x₄, hex_pre, hone₄, hs₄⟩ :=
@@ -1443,7 +1443,7 @@ theorem exec_opCode {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) (opKey o) := by
   cases o with
   | query u => exact exec_opCode_query hwf hV_fit hfit θ s_abs u hrep harg

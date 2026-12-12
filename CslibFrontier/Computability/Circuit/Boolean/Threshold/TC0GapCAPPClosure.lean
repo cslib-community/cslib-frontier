@@ -22,15 +22,14 @@ public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
-import CslibFrontier.Computability.Circuit.Boolean.TC0Wires
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded.DeMorganVerify
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
+import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerifyExt
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
@@ -96,8 +95,8 @@ dramatically stronger premise (and its conditional lower-bound closure is weaker
    `BPP enc ⊆ NSUBEXP enc`, and `MA enc ⊆ NSUBEXP enc` ([Williams2014], Section 5). The verifier
    guesses a polynomial-size `TC⁰` wire-evaluator circuit `E` for the hardwired De Morgan query
    circuit, checks gate-by-gate consistency via an `OR_16`-amplified mismatch circuit
-   (`orAmp 16 (Unbounded.verifyDeMorganExt Q E)`), and evaluates `E`'s output wire using the
-   gap-CAPP decider.
+   (`orAmp 16 (verifyDeMorganExt Q E)`), and evaluates `E`'s output wire using the gap-CAPP
+   decider.
 3. **Conditional lower-bound closure from CAPP hypotheses:**
    `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP` combines the win-win
    with `NEXP_eq_MA_of_NEXP_subset_PPoly` ([ImpagliazzoKabanetsWigderson2002], Theorem 1.1), the
@@ -317,23 +316,11 @@ private theorem computableInPolyTime_extArity_code :
   exact ⟨by change ComputableInPolyTime (fun c => (pair c).1) _ _; polytime,
     by change ComputableInPolyTime (fun c => (pair c).2) _ _; polytime⟩
 
-private theorem length_encCode_ext_le_of_totalFanIn {n k : ℕ}
-    (C : Circuit Unbounded.extSignature n k) :
-    (Circuit.encCode Unbounded.encExtOp C.code).length ≤
-      32 * (C.size + k + 1) * (C.totalFanIn + 1) * (n + C.size + 2) := by
-  have h := Unbounded.length_encCode_le_of_arity_le C
-    (Program.fanInAtMost_iff.1 (Circuit.fanInAtMost_totalFanIn C))
-  calc (Circuit.encCode Unbounded.encExtOp C.code).length
-      ≤ 32 * (C.totalFanIn + 1) * (n + C.size + 1) * (C.size + k + 1) := h
-    _ = 32 * (C.size + k + 1) * (C.totalFanIn + 1) * (n + C.size + 1) := by ring
-    _ ≤ 32 * (C.size + k + 1) * (C.totalFanIn + 1) * (n + C.size + 2) :=
-        Nat.mul_le_mul_left _ (by omega)
-
 private theorem length_encExtCircuit_le
     (c : (n : ℕ) × Circuit Unbounded.extSignature n 1) :
     (Unbounded.encExtCircuit 1 c).length ≤
       35 * (c.2.size + 2) * (c.2.totalFanIn + 1) * (c.1 + c.2.size + 2) := by
-  have h := length_encCode_ext_le_of_totalFanIn c.2
+  have h := Unbounded.length_encCode_le_of_totalFanIn c.2
   rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply]
   have hlen : (encProd encUnary (Circuit.encCode Unbounded.encExtOp) (c.1, c.2.code)).length =
       2 * c.1 + 1 + (Circuit.encCode Unbounded.encExtOp c.2.code).length := by
@@ -801,6 +788,8 @@ end SubexpErrorSparseTC0CAPP
 /-! ### `OR_t` amplification, query circuits, and gap-CAPP closure -/
 
 section GapCAPPClosure
+
+open Cslib.Complexity.AlgorithmsToLowerBounds
 
 private abbrev orAmp {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
     Circuit Unbounded.extSignature (t * n) 1 :=
@@ -1274,28 +1263,28 @@ private theorem subexp_no_soundness_of_gapCAPP {m : ℕ}
       c₂.eval (Unbounded.extInterpretation majority) r' 0 =
         Q_real.eval Boolean.interpretation r' 0)
     (hno_y : 16 * Q_real.satCount Boolean.interpretation ≤ 2 ^ m)
-    (hc1_lt : 3 * (orAmp 16 (Unbounded.verifyDeMorganExt Q_real E)).satCount
+    (hc1_lt : 3 * (orAmp 16 (verifyDeMorganExt Q_real E)).satCount
         (Unbounded.extInterpretation majority) < 2 * 2 ^ (16 * m))
     (hc2_gt : 2 ^ m < 3 * c₂.satCount (Unbounded.extInterpretation majority)) :
     False := by
-  have hdm_lt : 12 * (Unbounded.verifyDeMorganExt Q_real E).satCount
+  have hdm_lt : 12 * (verifyDeMorganExt Q_real E).satCount
       (Unbounded.extInterpretation majority) < 2 ^ m := by
     by_contra hge
     have hcheat := satCount_orAmp_cheating majority
-      (C := Unbounded.verifyDeMorganExt Q_real E) (by omega)
+      (C := verifyDeMorganExt Q_real E) (by omega)
     omega
   have hc2_sub : c₂.satCount (Unbounded.extInterpretation majority) ≤
       Q_real.satCount Boolean.interpretation +
-        (Unbounded.verifyDeMorganExt Q_real E).satCount (Unbounded.extInterpretation majority) := by
+        (verifyDeMorganExt Q_real E).satCount (Unbounded.extInterpretation majority) := by
     unfold Circuit.satCount
     refine (Finset.card_le_card fun r' hr' => ?_).trans (Finset.card_union_le _ _)
     simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] at hr' ⊢
-    cases hdm : (Unbounded.verifyDeMorganExt Q_real E).eval
+    cases hdm : (verifyDeMorganExt Q_real E).eval
         (Unbounded.extInterpretation majority) r' 0 with
     | true => exact Or.inr rfl
     | false =>
       left
-      have hE_r := (Unbounded.eval_verifyDeMorganExt_eq_false_iff majority Q_real E r').1 hdm
+      have hE_r := (eval_verifyDeMorganExt_eq_false_iff majority Q_real E r').1 hdm
       rw [← hc2_agree r' hE_r]
       exact hr'
   omega
@@ -1420,7 +1409,7 @@ private def gLast {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
 private def c1Body {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
     (ctx : SubexpCompilerCtx enc q p) (z : α × List Bool) :
     Circuit Unbounded.extSignature (mLen p (enc z.1).length) 1 :=
-  if hok : ctx.ok z = true then Unbounded.verifyDeMorganExt (ctx.qReal z) (ctx.evalCircOf hok)
+  if hok : ctx.ok z = true then verifyDeMorganExt (ctx.qReal z) (ctx.evalCircOf hok)
   else Circuit.wiring Unbounded.extSignature fun _ => ⟨0, one_le_mLen p (enc z.1).length⟩
 
 private def c1Circ {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
@@ -1430,7 +1419,7 @@ private def c1Circ {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
 
 private theorem c1Circ_of_ok {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
     (ctx : SubexpCompilerCtx enc q p) {z : α × List Bool} (hok : ctx.ok z = true) :
-    ctx.c1Circ z = orAmp 16 (Unbounded.verifyDeMorganExt (ctx.qReal z) (ctx.evalCircOf hok)) := by
+    ctx.c1Circ z = orAmp 16 (verifyDeMorganExt (ctx.qReal z) (ctx.evalCircOf hok)) := by
   dsimp only [c1Circ, c1Body]
   rw [dite_eq_left hok]
 
@@ -1558,10 +1547,9 @@ private theorem computableInPolyTime_c1_c2 {α : Type} {enc : α ↪ List Bool} 
   have hok_poly := ctx.computableInPolyTime_ok hcircuits_poly hLE_u
   constructor
   · have hdm : ComputableInPolyTime
-        (fun z =>
-          Unbounded.verifyDeMorganExtCode (mLen p (enc z.1).length) (ctx.qCode z).1 (eCode z.2))
+        (fun z => verifyDeMorganExtCode (mLen p (enc z.1).length) (ctx.qCode z).1 (eCode z.2))
         (encProd enc encBits) encExtC :=
-      Unbounded.computableInPolyTime_verifyDeMorganExtCode.comp
+      computableInPolyTime_verifyDeMorganExtCode.comp
         (hm.prod (((ComputableInPolyTime.fst _ _).comp hqCode).prod heCode))
     have hc1Body : ComputableInPolyTime (fun z => (ctx.c1Body z).code)
         (encProd enc encBits) encExtC := by
@@ -1570,7 +1558,7 @@ private theorem computableInPolyTime_c1_c2 {α : Type} {enc : α ↪ List Bool} 
           List (Unbounded.ExtOp × List ℕ) × List ℕ))).of_enc_eq fun z => congrArg encExtC ?_
       by_cases hok : ctx.ok z = true
       · dsimp only [c1Body]
-        rw [dite_eq_left hok, ite_eq_left hok, Unbounded.code_verifyDeMorganExt, ctx.qReal_code,
+        rw [dite_eq_left hok, ite_eq_left hok, code_verifyDeMorganExt, ctx.qReal_code,
           ctx.evalCircOf_code hok]
       · dsimp only [c1Body]
         rw [dite_eq_right hok, ite_eq_right hok, Circuit.code_wiring]
@@ -1629,14 +1617,12 @@ private theorem c1_c2_bounds {α : Type} {enc : α ↪ List Bool} {q p : Polynom
         have hQ_sz_eq : (ctx.qReal z).size = s_Q := by
           dsimp only [qReal, s_Q]
           rw [size_queryCircuit, hpref_len]
-        have hc1_dep :=
-          (Unbounded.depth_verifyDeMorganExt_le (ctx.qReal z) (ctx.evalCircOf hok)).trans
-            (by omega : (ctx.evalCircOf hok).depth + 4 ≤ ctx.d₀ + 5)
-        have hc1_sz :=
-          (Unbounded.size_verifyDeMorganExt_le (ctx.qReal z) (ctx.evalCircOf hok)).trans_eq
-            (congrArg (fun k => (ctx.evalCircOf hok).size + 8 * k + 1) hQ_sz_eq)
+        have hc1_dep := (depth_verifyDeMorganExt_le (ctx.qReal z) (ctx.evalCircOf hok)).trans
+          (by omega : (ctx.evalCircOf hok).depth + 4 ≤ ctx.d₀ + 5)
+        have hc1_sz := (size_verifyDeMorganExt_le (ctx.qReal z) (ctx.evalCircOf hok)).trans_eq
+          (congrArg (fun k => (ctx.evalCircOf hok).size + 8 * k + 1) hQ_sz_eq)
         have hc1_fi :=
-          (Unbounded.totalFanIn_verifyDeMorganExt_le (ctx.qReal z) (ctx.evalCircOf hok)).trans_eq
+          (totalFanIn_verifyDeMorganExt_le (ctx.qReal z) (ctx.evalCircOf hok)).trans_eq
             (congrArg (fun k => (ctx.evalCircOf hok).totalFanIn + 17 * k) hQ_sz_eq)
         dsimp only [c1Body]
         rw [dite_eq_left hok]
@@ -1801,11 +1787,11 @@ private theorem subexp_yes_witness_accepts {α : Type} (enc : α ↪ List Bool) 
       (ctx.qReal (a, w)).program.eval Boolean.interpretation := by
     rw [Circuit.code_injective ((ctx.evalCircOf_code hok_w).trans hE₁c)]
     exact hE₁ev
-  have hdm_zero : (Unbounded.verifyDeMorganExt (ctx.qReal (a, w)) (ctx.evalCircOf hok_w)).satCount
+  have hdm_zero : (verifyDeMorganExt (ctx.qReal (a, w)) (ctx.evalCircOf hok_w)).satCount
       (Unbounded.extInterpretation majority) = 0 := by
     rw [Circuit.satCount, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     exact fun r' _ => by
-      simp [(Unbounded.eval_verifyDeMorganExt_eq_false_iff majority _ _ r').2 (congrFun hE'_ev r')]
+      simp [(eval_verifyDeMorganExt_eq_false_iff majority _ _ r').2 (congrFun hE'_ev r')]
   have hdec1_false : dec₁ ⟨16 * m, ctx.c1Circ (a, w)⟩ = false := hdec₁_no (a, w) <| by
     rw [ctx.c1Circ_of_ok hok_w, satCount_orAmp_zero majority 16 hdm_zero]
     exact Nat.zero_le _
@@ -1855,7 +1841,7 @@ private theorem subexp_no_witness_rejects {α : Type} (enc : α ↪ List Bool) (
   have hno_y : 16 * (ctx.qReal (a, w)).satCount Boolean.interpretation ≤ 2 ^ m := by
     simpa only [Bool.false_eq_true, ↓reduceIte, m, n] using
       ctx.qReal_satCount_bound_of_errorExponentAt hcircuits_ev hy_unf (hno y)
-  have hc1_lt : 3 * (orAmp 16 (Unbounded.verifyDeMorganExt (ctx.qReal (a, w))
+  have hc1_lt : 3 * (orAmp 16 (verifyDeMorganExt (ctx.qReal (a, w))
       (ctx.evalCircOf hok))).satCount (Unbounded.extInterpretation majority) <
         2 * 2 ^ (16 * m) := by
     by_contra hge
@@ -1886,9 +1872,8 @@ private theorem exists_mem_NTIME_subexp_of_errorExponent_and_P_subset_TC0
   let m_len : ℕ → ℕ := SubexpCompilerCtx.mLen p
   obtain ⟨circuits, hcircuits_poly, hcircuits_ev, hcirc_sz_poly⟩ :=
     exists_uniformQueryCircuits enc q p hV
-  obtain ⟨d₀, cE, kE, hWE⟩ :=
-    exists_wireEvaluator_of_circuitEvalLanguage_mem_TC0
-      (hP circuitEvalLanguage circuitEvalLanguage_mem_P)
+  obtain ⟨d₀, cE, kE, hWE⟩ := exists_wireEvaluatorExt_of_circuitEval_mem_TC0
+    (hP circuitEvalLanguage circuitEvalLanguage_mem_P)
   let L_pref : ℕ → ℕ := fun n => 2 * n + 1 + q.eval n
   let s_Q : ℕ → ℕ := fun n => 2 + (circuits (L_pref n + m_len n)).size + 1
   let L_E : ℕ → ℕ := fun n => cE * (m_len n + s_Q n + 1) ^ kE
@@ -1937,7 +1922,7 @@ private theorem exists_mem_NTIME_subexp_of_errorExponent_and_P_subset_TC0
     obtain ⟨y, hy⟩ := hyes a ha
     let Q_y := queryCircuit
       (circuits ((delimit (enc a) ++ List.ofFn y).length + m_len (enc a).length))
-    obtain ⟨E, hE_ev, hE_dep, hE_len⟩ := hWE Q_y
+    obtain ⟨E, hE_ev, hE_dep, -, -, hE_len⟩ := hWE Q_y
     have hQy_sz : Q_y.size = s_Q (enc a).length := by
       dsimp only [Q_y, s_Q, L_pref]
       rw [size_queryCircuit, List.length_append, length_delimit, List.length_ofFn]

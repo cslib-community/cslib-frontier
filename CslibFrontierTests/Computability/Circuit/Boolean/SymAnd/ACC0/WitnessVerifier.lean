@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 
 /-!
 # Tests for fine `NTIME` hierarchy, Lemma 5.1 universal simulation, and `ACC⁰` witness verifier

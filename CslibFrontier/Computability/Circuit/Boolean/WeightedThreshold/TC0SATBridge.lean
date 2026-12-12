@@ -13,13 +13,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofm
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Computability.Circuit.Boolean.TC0Wires
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded.DeMorganVerify
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FramedDecode
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
+import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerifyExt
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
@@ -29,7 +28,6 @@ import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLangu
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.CircuitBound
@@ -51,12 +49,12 @@ Discharging the assumed superpolynomial-savings `TC⁰`-SAT hypotheses remains o
 `TC⁰` lower bound or `register_result` entry is claimed.
 
 1. **Gate-consistency + UNSAT verifier (`verifyUnsatDeMorganExt`)**: composes
-   `Unbounded.verifyDeMorganExt` with the output wire of a De Morgan verifier circuit `Q` via a
-   binary `OR`, yielding an `Unbounded.extSignature` circuit of depth `≤ E.depth + 5` that is
+   `AlgorithmsToLowerBounds.verifyDeMorganExt` with `AlgorithmsToLowerBounds.extractOutput0Ext` via
+   a binary `OR`, yielding an `Unbounded.extSignature` circuit of depth `≤ E.depth + 5` that is
    unsatisfiable iff `E` evaluates every gate of `Q` faithfully and `Q` is unsatisfiable.
 2. **Conditional `TC⁰`-SAT to `NEXP ⊄ TC⁰` and `E^NP ⊄ TC⁰`**: combines
-   `exists_wireEvaluator_of_circuitEvalLanguage_mem_TC0`, `Unbounded.decodeExtCircuit`,
-   `Unbounded.padTo`, `setOf_exists_mem_NTIME_of_eventually`,
+   `AlgorithmsToLowerBounds.exists_wireEvaluatorExt_of_circuitEval_mem_TC0`,
+   `Unbounded.decodeExtCircuit`, `Unbounded.padTo`, `setOf_exists_mem_NTIME_of_eventually`,
    `exists_NTIME_two_pow_div_pow_ssubset`, and `EasyWitness` / `E^NP` witness circuits
    (`exists_mem_NEXP_notMem_TC0_of_extMajSAT`, `exists_mem_ENP_notMem_TC0_of_extMajSAT`).
 3. **Pullback from constant-depth `IntThreshold`-SAT**: pulls back directly through the
@@ -88,21 +86,19 @@ namespace Cslib.Circuits.Boolean.WeightedThreshold
 
 open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL
 
-/-! ### 1. Constant-depth UNSAT verifier built on `Unbounded.verifyDeMorganExt` -/
+/-! ### 1. Constant-depth UNSAT verifier built on `AlgorithmsToLowerBounds.verifyDeMorganExt` -/
 
 private def verifyUnsatDeMorganExt {q : ℕ} (Q : Circuit Boolean.signature q 1)
     (E : Circuit Unbounded.extSignature q Q.size) : Circuit Unbounded.extSignature q 1 :=
-  let out : Circuit Unbounded.extSignature q 1 :=
-    (Circuit.wiring Unbounded.extSignature fun _ : Fin 1 =>
-      Wire.equivFin q Q.size (Q.outputs 0)).comp
-      ((Circuit.wiring Unbounded.extSignature id).append E)
   (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or 2)) id).comp
-    ((Unbounded.verifyDeMorganExt Q E).append out)
+    ((AlgorithmsToLowerBounds.verifyDeMorganExt Q E).append
+      (AlgorithmsToLowerBounds.extractOutput0Ext Q E))
 
 private theorem depth_verifyUnsatDeMorganExt_le {q : ℕ} (Q : Circuit Boolean.signature q 1)
     (E : Circuit Unbounded.extSignature q Q.size) :
     (verifyUnsatDeMorganExt Q E).depth ≤ E.depth + 5 := by
-  have := Unbounded.depth_verifyDeMorganExt_le Q E
+  have := AlgorithmsToLowerBounds.depth_verifyDeMorganExt_le Q E
+  have := AlgorithmsToLowerBounds.depth_extractOutput0Ext_le Q E
   circuit_bound [verifyUnsatDeMorganExt]
 
 private theorem not_mem_SignatureCircuitSAT_verifyUnsatDeMorganExt_iff (g : ∀ k, BooleanFunction k)
@@ -111,22 +107,19 @@ private theorem not_mem_SignatureCircuitSAT_verifyUnsatDeMorganExt_iff (g : ∀ 
       E.eval (Unbounded.extInterpretation g) = Q.program.eval Boolean.interpretation ∧
       ⟨q, Q⟩ ∉ CircuitSAT := by
   set I := Unbounded.extInterpretation g
-  have hwire (x : BitString q) :
-      Fin.append x (E.eval I x) (Wire.equivFin q Q.size (Q.outputs 0)) =
-        Wire.elim x (E.eval I x) (Q.outputs 0) := by
-    cases Q.outputs 0 <;> simp
   have h1 : (⟨q, verifyUnsatDeMorganExt Q E⟩ ∉ SignatureCircuitSAT I) ↔
-      (∀ x : BitString q, (Unbounded.verifyDeMorganExt Q E).eval I x 0 = false) ∧
+      (∀ x : BitString q, (AlgorithmsToLowerBounds.verifyDeMorganExt Q E).eval I x 0 = false) ∧
       (∀ x : BitString q, Wire.elim x (E.eval I x) (Q.outputs 0) = false) := by
     simp only [I, mem_SignatureCircuitSAT, verifyUnsatDeMorganExt, Circuit.eval_comp,
-      Circuit.eval_oneGate, Circuit.eval_append, Circuit.eval_wiring,
+      Circuit.eval_oneGate, Circuit.eval_append,
       Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Fin.exists_fin_two,
-      decide_eq_true_eq, not_exists, not_or, Bool.not_eq_true, forall_and, Function.comp_id, id_eq]
+      decide_eq_true_eq, not_exists, not_or, Bool.not_eq_true, forall_and, id_eq]
     refine and_congr (forall_congr' fun x => Iff.rfl) (forall_congr' fun x => ?_)
-    change Fin.append ((Unbounded.verifyDeMorganExt Q E).eval I x) _ (Fin.natAdd 1 0) = false ↔ _
-    rw [Fin.append_right]
-    exact Iff.of_eq (congrArg (· = false) (hwire x))
-  rw [h1, forall_congr' (fun x => Unbounded.eval_verifyDeMorganExt_eq_false_iff g Q E x),
+    change Fin.append ((AlgorithmsToLowerBounds.verifyDeMorganExt Q E).eval I x)
+      ((AlgorithmsToLowerBounds.extractOutput0Ext Q E).eval I x) (Fin.natAdd 1 0) = false ↔ _
+    rw [Fin.append_right, AlgorithmsToLowerBounds.eval_extractOutput0Ext g Q E x]
+  rw [h1, forall_congr' (fun x =>
+      AlgorithmsToLowerBounds.eval_verifyDeMorganExt_eq_false_iff g Q E x),
     ← funext_iff]
   refine and_congr_right fun heq => ?_
   simp only [mem_CircuitSAT, not_exists, Bool.not_eq_true]
@@ -136,10 +129,10 @@ private theorem not_mem_SignatureCircuitSAT_verifyUnsatDeMorganExt_iff (g : ∀ 
 private def verifyUnsatDeMorganExtCode (q : ℕ) (Qcode : List (Boolean.Op × List ℕ) × List ℕ)
     (Ecode : List (Unbounded.ExtOp × List ℕ) × List ℕ) :
     List (Unbounded.ExtOp × List ℕ) × List ℕ :=
-  let out := Circuit.compCode q ([], [Qcode.2.getD 0 0])
-    (Circuit.appendCode q ([], List.range q) Ecode)
   Circuit.compCode q ([(.ac (.or 2), [0, 1])], [2])
-    (Circuit.appendCode q (Unbounded.verifyDeMorganExtCode q Qcode.1 Ecode) out)
+    (Circuit.appendCode q
+      (AlgorithmsToLowerBounds.verifyDeMorganExtCode q Qcode.1 Ecode)
+      (AlgorithmsToLowerBounds.extractOutput0ExtCode q Qcode.2 Ecode))
 
 private theorem code_verifyUnsatDeMorganExt {q : ℕ} (Q : Circuit Boolean.signature q 1)
     (E : Circuit Unbounded.extSignature q Q.size) :
@@ -147,14 +140,9 @@ private theorem code_verifyUnsatDeMorganExt {q : ℕ} (Q : Circuit Boolean.signa
   have hor2 : (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or 2)) id).code =
       ([(.ac (.or 2), [0, 1])], [2]) := by
     rw [Circuit.code_oneGate]; simp [List.ofFn_succ]
-  have hout : (Circuit.wiring Unbounded.extSignature
-      fun _ : Fin 1 => Wire.equivFin q Q.size (Q.outputs 0)).code = ([], [Q.code.2.getD 0 0]) := by
-    simp only [Circuit.code, Circuit.wiring, List.ofFn_succ, List.ofFn_zero,
-      List.getD_cons_zero, Wire.toNat]
-    rfl
   unfold verifyUnsatDeMorganExt verifyUnsatDeMorganExtCode
-  rw [Circuit.code_comp, Circuit.code_append, Unbounded.code_verifyDeMorganExt, Circuit.code_comp,
-    Circuit.code_append, Circuit.code_wiring_id, hor2, hout]
+  rw [Circuit.code_comp, Circuit.code_append, AlgorithmsToLowerBounds.code_verifyDeMorganExt,
+    AlgorithmsToLowerBounds.code_extractOutput0Ext, hor2]
 
 private theorem cpt_verifyUnsatDeMorganExtCode {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {Qcode : α → List (Boolean.Op × List ℕ) × List ℕ}
@@ -166,13 +154,10 @@ private theorem cpt_verifyUnsatDeMorganExtCode {α : Type} {enc : α ↪ List Bo
       enc (Circuit.encCode Unbounded.encExtOp) := by
   open ComputableInPolyTime in
   have hq_bin : ComputableInPolyTime q enc encNat := by polytime
-  have hdm := Unbounded.computableInPolyTime_verifyDeMorganExtCode.comp
+  have hdm := AlgorithmsToLowerBounds.computableInPolyTime_verifyDeMorganExtCode.comp
     (hq.prod (hQ.fst'.prod hE))
-  have hallW := Circuit.computableInPolyTime_appendCode hq_bin
-    ((const ([] : List (Unbounded.ExtOp × List ℕ))).prod (range_binary.comp hq)) hE
-  have hout := Circuit.computableInPolyTime_compCode hq_bin
-    ((const ([] : List (Unbounded.ExtOp × List ℕ))).prod
-      ((listGetD_binary (encA := encNat) 0 hQ.snd' (const 0)).cons' (const []))) hallW
+  have hout := AlgorithmsToLowerBounds.computableInPolyTime_extractOutput0ExtCode.comp
+    (hq.prod (hQ.snd'.prod hE))
   exact Circuit.computableInPolyTime_compCode hq_bin
     (const ([(Unbounded.ExtOp.ac (.or 2), [0, 1])], [2]))
     (Circuit.computableInPolyTime_appendCode hq_bin hdm hout)
@@ -477,7 +462,8 @@ private theorem mem_NTIME_two_pow_div_pow_of_polyWitness
         (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) = true) :
     H ∈ NTIME encBits (fun n => 2 ^ n / (n + 1) ^ k_t) := by
   classical
-  obtain ⟨dE, cE, kE, hWE⟩ := exists_wireEvaluator_of_circuitEvalLanguage_mem_TC0 hEval_tc0
+  obtain ⟨dE, cE, kE, hWE⟩ :=
+    AlgorithmsToLowerBounds.exists_wireEvaluatorExt_of_circuitEval_mem_TC0 hEval_tc0
   obtain ⟨D, hD_pt, hD_eval⟩ := CircuitValue.exists_uniformCircuitFamily
     R.addressBits_polyTime R.clauseBitsWidth_polyTime R.clauseOutputBits_polyTime
   obtain ⟨cD, kD, hDsize_le⟩ :=
@@ -507,7 +493,7 @@ private theorem mem_NTIME_two_pow_div_pow_of_polyWitness
         simpa [encUnary_apply] using hDsize_le x
       (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left (by dsimp only [s_cap]; omega) kE)).trans
         (hLE_poly x.length))
-      hWE hW_poly)
+      (fun Q => let ⟨E, h1, h2, _, _, h5⟩ := hWE Q; ⟨E, h1, h2, h5⟩) hW_poly)
 
 /-! ### 3. `NEXP ⊄ TC⁰` and `E^NP ⊄ TC⁰` from constant-depth `majority` / `IntThreshold`-SAT -/
 

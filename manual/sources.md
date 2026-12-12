@@ -8748,6 +8748,18 @@ The Lean predicate takes Laurent-series coefficients over the coefficient ring o
 It counts nodes via `ComputedWithin`, while the source counts binary arithmetic gates.
 [Degree-component border model](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L51).
 
+<a id="openai-degree-restoration26"></a>
+## openai-degree-restoration26
+
+OpenAI.
+*Euclidean Geometry in the Asymptotic Spectrum of Tensors*, “Restoring the degree” in the compressor construction.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026EuclideanSpectrum`.
+[PortRefreshRouting.lean](../CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/PortRefreshRouting.lean) defines the permutation on external, expander, and padding slots after splitting off the port coordinate.
+It proves the restored degree, the loop-free criterion, and compatibility with translations of the remaining lane.
+[Splitting the lane and bundling the external arcs](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/compressor.tex#L451-L464).
+[Padding and translation compatibility](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/compressor.tex#L500-L506).
+
 <a id="openai-diagonal26"></a>
 ## openai-diagonal26
 
@@ -10102,7 +10114,7 @@ The iteration is formalized from the presentation of Chattopadhyay and Liao (202
 Hans Samelson, Robert M. Thrall and Oscar Wesler.
 "A Partition Theorem for Euclidean n-Space."
 *Proceedings of the American Mathematical Society* 9(5), 805–807, 1958 (bibliography key `SamelsonThrallWesler1958`). https://doi.org/10.2307/2033091 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any ordered commutative ring in `lcp_unique_of_unitUpperTriangular`).
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any linearly strictly ordered ring in `lcp_unique_of_unitUpperTriangular`).
 
 <a id="santha1995"></a>
 ## santha1995

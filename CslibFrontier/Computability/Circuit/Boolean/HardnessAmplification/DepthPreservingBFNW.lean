@@ -169,19 +169,6 @@ private theorem length_encBooleanCircuit_le {n : ℕ} (c : Circuit Boolean.signa
     rw [Boolean.encCircuit_apply, length_encProd, encUnary_apply, List.length_replicate]
   nlinarith
 
-/-- Canonical encoding length of an `Unbounded.extSignature` circuit with bounded fan-in. -/
-private theorem length_encExtCircuit_le_of_fanInAtMost {n K : ℕ}
-    (c : Circuit Unbounded.extSignature n 1) (hfan : c.FanInAtMost K) :
-    (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤
-      2 * n + 1 + 32 * (K + 1) * (n + c.size + 1) * (c.size + 2) := by
-  have h1 := Unbounded.length_encCode_le_of_arity_le c (Program.fanInAtMost_iff.1 hfan)
-  have hpair : (Unbounded.encExtCircuit 1 ⟨n, c⟩).length =
-      2 * n + 1 + (Circuit.encCode Unbounded.encExtOp c.code).length := by
-    rw [Circuit.encCircuit_apply, length_encProd, encUnary_apply, List.length_replicate]
-  simpa only [show c.size + 1 + 1 = c.size + 2 by omega] using
-    (show (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤
-        2 * n + 1 + 32 * (K + 1) * (n + c.size + 1) * (c.size + 1 + 1) by omega)
-
 /-- Shared polynomial encoding-length bound from the standard linear-in-size/fan-in envelope. -/
 private theorem length_encCircuit_le_poly {m d k s K L : ℕ}
     (hsz : s ≤ (m + 1) ^ d) (hK : K ≤ 2 * (m + 1) ^ k)
@@ -222,7 +209,7 @@ private theorem length_encExtCircuit_le_poly {m d : ℕ} (c : Circuit Unbounded.
     (Unbounded.encExtCircuit 1 ⟨m, c⟩).length ≤ 600 * (m + 1) ^ (3 * d + 2) := by
   simpa only [show 2 * d + d + 2 = 3 * d + 2 by omega] using
     length_encCircuit_le_poly (k := d) hsz (by omega)
-      (length_encExtCircuit_le_of_fanInAtMost c hfan)
+      (Unbounded.length_encExtCircuit_le_of_fanInAtMost c hfan)
 
 /-! ### 2. Basis-Independent Combinatorial Reconstruction Core -/
 
