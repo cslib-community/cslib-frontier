@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
-import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS
 meta import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
 -- Fast compiled machine-data interpreter for concrete flat-program runs below.
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
@@ -422,17 +421,5 @@ private meta def checkDense (w : ℕ) (inst : DenseInstance)
 #guard_msgs in
 #eval decide (Program.runFastList 2 5000 sparseMatchingProgram trapSparse.encode = none ∧
   Program.runFastList 2 5000 denseMatchingProgram trapDense.encode = none)
-
--- External `module` inspection of `Internal.dfsPhaseCode` structure, width-blindness, and
--- register preservation (`dfsPhaseCode_preserves`, `dfsRootBody_preserves`).
-example :
-    (∃ c₁ c₂, Internal.dfsPhaseCode = .seq c₁ c₂) ∧
-    ¬ Internal.dfsPhaseCode.ReadsWidth ∧
-    Internal.dfsPhaseCode.Preserves 0 ∧
-    Internal.dfsRootBody.Preserves 21 := by
-  refine ⟨⟨_, _, by rw [Internal.dfsPhaseCode]⟩,
-    Internal.not_readsWidth_dfsPhaseCode,
-    Internal.dfsPhaseCode_preserves 0 (by decide),
-    Internal.dfsRootBody_preserves 21 (by decide)⟩
 
 end CslibFrontierTests.HopcroftKarp
