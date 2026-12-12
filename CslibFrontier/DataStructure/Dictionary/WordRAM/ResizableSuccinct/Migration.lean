@@ -1824,8 +1824,8 @@ private theorem resizableAddressSpaceOpCode_step_pointwise {U V w : ℕ}
           ((resizableBaseCharge + 9 : ℕ) : ℝ≥0∞) +
           (12 * inEpochFactor : ℝ≥0∞) *
             (if 0 < n then
-              (probeExcess st.cap (qStage1 U st.cap (ls.seedAt st.cap).1)
-                (polyStage2 U st.cap) (ls.seedAt st.cap).2 (Dictionary.dom st.dict)
+              (probeExcess st.cap (qStage1 U st.cap (ls.seedAt st.cap).top)
+                (polyStage2 U st.cap) (ls.seedAt st.cap).bot (Dictionary.dom st.dict)
                 (opKey o) : ℝ≥0∞)
             else 0) := by
   intro n st' n' inp
