@@ -766,7 +766,7 @@ noncomputable def atomicDiagramFormula {L : Language.{u, v}}
 theorem isQF_atomicDiagramFormula {L : Language.{u, v}}
     [Finite (Σ l, L.Relations l)] [Finite L.Constants] {k : ℕ}
     (T : Set (AtomFact L k)) : (atomicDiagramFormula T).IsQF := by
-  refine BoundedFormula.IsQF.iInf _ fun a => ?_
+  refine ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.iInf _ fun a => ?_
   split_ifs
   · exact a.isAtomic.isQF
   · exact a.isAtomic.isQF.not

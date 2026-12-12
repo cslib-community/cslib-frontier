@@ -1208,7 +1208,7 @@ which that module imports publicly). These are correctness identities under expl
 divisor, inverse and range hypotheses; there is no executable Pohlig–Hellman solver, subgroup
 discrete-log solver or running-time bound. Import
 [`Factoring/PollardRho.lean`](../../CslibFrontier/Crypto/Computational/Factoring/PollardRho.lean) for
-`rhoFactorLoop N F B x y`, a `B`-step Floyd loop over a caller-supplied walk on `(ZMod N)ˣ`. Every
+`rhoFactorLoop N F B x y`, a `B`-step Floyd loop over a caller-supplied walk on `ZMod N`. Every
 `some d` output is a nontrivial factor (`isNontrivialFactor_of_rhoFactorLoop_eq_some`), `none` is
 characterized exactly (`rhoFactorLoop_start_eq_none_iff`), and `floyd_cycle_modEq` turns a
 modulo-`p` collision into a tortoise-and-hare meeting modulo `p`. That meeting need not give a

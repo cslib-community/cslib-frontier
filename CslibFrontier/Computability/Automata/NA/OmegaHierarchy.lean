@@ -15,12 +15,6 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Nondeterministic ω-Automata Acceptance Hierarchy, Co-Büchi Separation, and Lasso Emptiness
@@ -65,7 +59,7 @@ namespace Cslib.ωSequence
 
 /-- Over a finite type, an ω-sequence visits `F` infinitely often iff `ss.infOcc ∩ F` is
 nonempty. -/
-private theorem frequently_mem_iff_infOcc_inter {State : Type*} [Finite State]
+theorem frequently_mem_iff_infOcc_inter {State : Type*} [Finite State]
     (ss : ωSequence State) (F : Set State) :
     (∃ᶠ k in atTop, ss k ∈ F) ↔ (ss.infOcc ∩ F).Nonempty := by
   rw [ωSequence.frequently_in_finite_type]

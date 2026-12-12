@@ -18,7 +18,7 @@ Concrete checked witnesses exercising:
 * Van der Waerden's bound (`Matrix.factorial_div_pow_le_permanent`) and its equality case
   (`Matrix.permanent_uniform_eq_factorial_div_pow`) for `n = 0, 2, 3`, a strict inequality for a
   non-uniform `2 × 2` doubly stochastic matrix and an asymmetric `3 × 3` doubly stochastic matrix,
-  and a positive/negative witness for `MvPolynomial.IsRealStable`.
+  and a positive/negative witness for `Cslib.ForMathlib.MvPolynomial.IsRealStable`.
 * Soules's upper bound (`Matrix.permanent_le_prod_sum_sortDesc_mul_soulesDelta`) on nonnegative
   real matrices (both symmetric and asymmetric, with unsorted rows) and its recovery of Brégman's
   bound on 0/1 rows (`Matrix.sum_sortDesc_mul_soulesDelta_of_zero_or_one`).
@@ -98,17 +98,22 @@ example : D₃ ≠ D₃ᵀ := by
   have := congrFun (congrFun h 0) 1
   norm_num [D₃] at this
 
-/-- Positive witness for `MvPolynomial.IsRealStable`: `X 0 + X 1` is real-stable. -/
+/-- Positive witness for `Cslib.ForMathlib.MvPolynomial.IsRealStable`: `X 0 + X 1` is
+real-stable. -/
 example :
-    (MvPolynomial.X (0 : Fin 2) + MvPolynomial.X 1 : MvPolynomial (Fin 2) ℝ).IsRealStable := by
+    Cslib.ForMathlib.MvPolynomial.IsRealStable
+      (MvPolynomial.X (0 : Fin 2) + MvPolynomial.X 1 : MvPolynomial (Fin 2) ℝ) := by
   refine Or.inr fun z hz h0 => ?_
   have him : 0 < (z 0 + z 1).im := by simp only [Complex.add_im]; linarith [hz 0, hz 1]
   simp only [map_add, MvPolynomial.aeval_X] at h0
   rw [h0, Complex.zero_im] at him
   exact lt_irrefl 0 him
 
-/-- Negative witness for `MvPolynomial.IsRealStable`: `X 0 ^ 2 + 1` vanishes at `Complex.I`. -/
-example : ¬ (MvPolynomial.X (0 : Fin 1) ^ 2 + 1 : MvPolynomial (Fin 1) ℝ).IsRealStable := by
+/-- Negative witness for `Cslib.ForMathlib.MvPolynomial.IsRealStable`: `X 0 ^ 2 + 1` vanishes at
+`Complex.I`. -/
+example :
+    ¬ Cslib.ForMathlib.MvPolynomial.IsRealStable
+      (MvPolynomial.X (0 : Fin 1) ^ 2 + 1 : MvPolynomial (Fin 1) ℝ) := by
   rintro (h0 | hrs)
   · have := congrArg (MvPolynomial.eval fun _ => (0 : ℝ)) h0
     norm_num at this

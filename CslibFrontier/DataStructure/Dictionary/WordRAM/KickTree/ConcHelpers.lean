@@ -534,7 +534,7 @@ theorem evalSalted_goodTop_kWise {c U n_max kDeg : ℕ}
         (p : Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W) =>
         BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
+          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α, t1, t2⟩
           (p.1, p.2.val)) := by
   have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
       cTabKick c * SuccinctWhp.bCharWhp n_max :=
@@ -574,7 +574,7 @@ theorem toOuterMeasure_singleSeed_of_bot_dens_le {c U n_max kDeg sOut : ℕ} {α
   exact hbot (fun t2 p => maskLowBits sOut
     (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α₀, (t1, t2))
+      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α₀, t1, t2⟩
       (saltMap p.1, p.2.val)))
     (hh_raw.maskLowBits hsOut)
 
