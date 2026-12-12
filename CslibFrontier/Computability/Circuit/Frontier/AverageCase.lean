@@ -173,6 +173,29 @@ theorem correlation_mul_card_slice {α κ : Type*} [Finite ι] [Finite U] [Nonem
 
 end Correlation
 
+/-- Express `agreement` of two Boolean functions as the fraction of inputs on which they agree. -/
+theorem agreement_eq_card_div {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | g x = true} =
+      (#{x : ι → Bool | g x = f x} : ℝ) / (2 : ℝ) ^ Fintype.card ι := by
+  unfold agreement
+  have hset : {x : ι → Bool | x ∈ {x | f x = true} ↔ x ∈ {x | g x = true}} =
+      {x : ι → Bool | g x = f x} := by
+    ext x
+    simp only [mem_ofPred_eq]
+    cases f x <;> cases g x <;> simp
+  rw [hset, ncard_eq_toFinset_card', Set.toFinset_ofPred, Nat.card_eq_fintype_card,
+    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- Negating the right Boolean function complements its `agreement` with `f`. -/
+theorem agreement_not_right {ι : Type*} [Finite ι] (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | (!g x) = true} =
+      1 - agreement {x | f x = true} {x | g x = true} := by
+  have hcompl : {x : ι → Bool | (!g x) = true} = {x : ι → Bool | g x = true}ᶜ := by
+    ext x; simp
+  rw [hcompl]
+  linarith [agreement_add_agreement_compl {x | f x = true} {x | g x = true}]
+
 /-- **Agreement from bias.** If `S` has bias at most `β` on `T` and on its complement, up to the
 residuals `R₁` and `R₂`, then membership in `S` and in `T` agree on at most a
 `(1 + β)/2 + (R₁ + R₂)/(2 N)` fraction of the `N` inputs. -/

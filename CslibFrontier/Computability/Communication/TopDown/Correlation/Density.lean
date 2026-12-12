@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Communication.TopDown.Majority
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -41,10 +40,6 @@ agreement via `Cslib.Circuits.Frontier.agreement`:
   (`RoundProtocol.agreement_strictMajority_lt_of_triangular`,
   `RoundProtocol.agreement_majority_lt_of_triangular`).
 
-The Boolean-function `agreement` bridges (`agreement_eq_card_div`, `agreement_eq_expect`,
-`agreement_not_right`, `agreement_reindex`) are also consumed by
-`CslibFrontier.Computability.Communication.TopDown.Correlation.Parity`.
-
 ## Main results
 
 * `Cslib.Communication.RoundProtocol.agreement_parity_lt_of_triangular`,
@@ -67,60 +62,12 @@ namespace Cslib.Communication
 open Cslib.BitString Cslib.Circuits.Frontier Finset
 open scoped BigOperators
 
-/-! ### Section 1: Boolean-function bridges for `Frontier.agreement` -/
-
-section Agreement
-
-/-- Express `agreement` of two Boolean functions as the fraction of inputs on which they agree. -/
-theorem agreement_eq_card_div {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f g : (ι → Bool) → Bool) :
-    agreement {x | f x = true} {x | g x = true} =
-      (#{x : ι → Bool | g x = f x} : ℝ) / (2 : ℝ) ^ Fintype.card ι := by
-  unfold agreement
-  have hset : {x : ι → Bool | x ∈ {x | f x = true} ↔ x ∈ {x | g x = true}} =
-      {x : ι → Bool | g x = f x} := by
-    ext x
-    simp only [Set.mem_ofPred_eq]
-    cases f x <;> cases g x <;> simp
-  rw [hset, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, Nat.card_eq_fintype_card,
-    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-
-/-- Express `agreement` of two Boolean functions as a uniform expectation of an indicator. -/
-theorem agreement_eq_expect {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f g : (ι → Bool) → Bool) :
-    agreement {x | f x = true} {x | g x = true} =
-      𝔼 x : ι → Bool, if g x = f x then (1 : ℝ) else 0 := by
-  rw [agreement_eq_card_div]
-  simp [Fintype.expect_eq_sum_div_card]
-
-/-- Negating the right Boolean function complements its `agreement` with `f`. -/
-theorem agreement_not_right {ι : Type*} [Finite ι] (f g : (ι → Bool) → Bool) :
-    agreement {x | f x = true} {x | (!g x) = true} =
-      1 - agreement {x | f x = true} {x | g x = true} := by
-  have hcompl : {x : ι → Bool | (!g x) = true} = {x : ι → Bool | g x = true}ᶜ := by
-    ext x; simp
-  rw [hcompl]
-  linarith [agreement_add_agreement_compl {x | f x = true} {x | g x = true}]
-
-/-- Reindexing input coordinates by an equivalence `e : ι ≃ κ` preserves `agreement`. -/
-theorem agreement_reindex {ι κ : Type*} [Finite ι] [Finite κ] (e : ι ≃ κ)
-    (f g : (κ → Bool) → Bool) :
-    agreement {x | f (x ∘ e.symm) = true} {x | g (x ∘ e.symm) = true} =
-      agreement {x | f x = true} {x | g x = true} := by
-  classical
-  have : Fintype ι := Fintype.ofFinite ι
-  have : Fintype κ := Fintype.ofFinite κ
-  rw [agreement_eq_expect, agreement_eq_expect]
-  exact Fintype.expect_equiv (Equiv.arrowCongr e (Equiv.refl Bool)) _ _ fun _ => rfl
-
 private theorem mul_div_le_quarter {A c n : ℝ} (hn : 0 < n) (h : 4 * c * A ≤ n) :
     A * (c / n) ≤ 1 / 4 := by
   rw [← mul_div_assoc, div_le_iff₀ hn]
   linarith
 
-end Agreement
-
-/-! ### Section 2: Purely top-down constant-error hardness for parity -/
+/-! ### Section 1: Purely top-down constant-error hardness for parity -/
 
 section ParityNearAgreement
 
@@ -384,7 +331,7 @@ end RoundProtocol
 
 end ParityNearAgreement
 
-/-! ### Section 3: Purely top-down middle-layer error-tolerant hardness for majority -/
+/-! ### Section 2: Purely top-down middle-layer error-tolerant hardness for majority -/
 
 section MajorityNearAgreement
 
@@ -734,13 +681,14 @@ theorem agreement_majority_lt_of_triangular {n d : ℕ}
     hsol' hM hm hsize
   have heq : agreement {x | majority n x = true} {x | g x = true} =
       agreement {x | strictMajority n x = true} {x | g' x = true} := by
-    rw [agreement_eq_expect, agreement_eq_expect]
+    rw [agreement_eq_card_div, agreement_eq_card_div]
+    congr 1
     let eCompl : BitString n ≃ BitString n :=
       ⟨compl, compl, fun x => compl_compl x, fun x => compl_compl x⟩
-    refine (Fintype.expect_equiv eCompl _ _ fun x => ?_).symm
-    have hsm : strictMajority n x = !majority n xᶜ := by simpa using strictMajority_not xᶜ
-    simp only [g', eCompl, Equiv.coe_fn_mk, hsm]
-    cases g xᶜ <;> cases majority n xᶜ <;> rfl
+    exact_mod_cast (card_equiv eCompl fun x => by
+      have hsm : strictMajority n x = !majority n xᶜ := by simpa using strictMajority_not xᶜ
+      simp only [mem_filter, mem_univ, true_and, g', eCompl, Equiv.coe_fn_mk, hsm]
+      cases g xᶜ <;> cases majority n xᶜ <;> simp).symm
   rwa [heq]
 
 end RoundProtocol

@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
-public import CslibFrontier.Computability.Communication.TopDown.Correlation.Density
+public import CslibFrontier.Computability.Communication.RoundProtocol
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Computability.Circuit.Boolean.HardCore
 import CslibFrontier.Computability.Circuit.Boolean.XorLemma
+import CslibFrontier.Computability.Communication.TopDown.Correlation.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -209,6 +210,23 @@ theorem strictMajorityProtocol_solvesKW {m T d : ℕ} (hT : 0 < T)
 end RoundProtocol
 
 section HardCoreAndXor
+
+private theorem agreement_eq_expect {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | g x = true} =
+      𝔼 x : ι → Bool, if g x = f x then (1 : ℝ) else 0 := by
+  rw [agreement_eq_card_div]
+  simp [Fintype.expect_eq_sum_div_card]
+
+private theorem agreement_reindex {ι κ : Type*} [Finite ι] [Finite κ] (e : ι ≃ κ)
+    (f g : (κ → Bool) → Bool) :
+    agreement {x | f (x ∘ e.symm) = true} {x | g (x ∘ e.symm) = true} =
+      agreement {x | f x = true} {x | g x = true} := by
+  classical
+  have : Fintype ι := Fintype.ofFinite ι
+  have : Fintype κ := Fintype.ofFinite κ
+  rw [agreement_eq_expect, agreement_eq_expect]
+  exact Fintype.expect_equiv (Equiv.arrowCongr e (Equiv.refl Bool)) _ _ fun _ => rfl
 
 /-- **Impagliazzo's hard-core lemma for `KWRoundProtocol`s** [Impagliazzo1995]: if every Boolean
 function admitting a `(d + 2)`-round KW protocol over `(Fin T → Bool) ⊕ Fin T ⊕ M` agrees with `f`
