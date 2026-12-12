@@ -51,7 +51,8 @@ driver of `references.bib`, `sourcesmd` driver of `manual/sources.md`, `assumpti
 `manual/programs-crypto-and-probability/assumptions.md`, `witnessesjson` driver of
 `scripts/reduction_witnesses_baseline.json`, and `leanagg` driver of the aggregates as this
 checkout's `scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
-`scripts/restack_mechanical.py`, and `scripts/resolve_aggregate_conflict.py`, makes every other
+`scripts/resolve_assumptions_conflict.py`, `scripts/resolve_witnesses_conflict.py`, and
+`scripts/resolve_aggregate_conflict.py`, makes every other
 configured merge driver report a conflict, and refuses a configured driver that would shadow a
 built-in one (`text`, `binary`, `union`). History is read without replace refs, grafts or the
 commit-graph file, `GIT_TEST_*` variables are dropped, and a shallow repository is refused.
@@ -115,8 +116,9 @@ SOURCES_RESOLVER = ROOT / "scripts" / "resolve_sources_conflict.py"
 AGGREGATE_DRIVER = "leanagg"
 AGGREGATE_RESOLVER = ROOT / "scripts" / "resolve_aggregate_conflict.py"
 ASSUMPTIONS_DRIVER = "assumptionsmd"
+ASSUMPTIONS_RESOLVER = ROOT / "scripts" / "resolve_assumptions_conflict.py"
 WITNESSES_DRIVER = "witnessesjson"
-RESTACK_RESOLVER = ROOT / "scripts" / "restack_mechanical.py"
+WITNESSES_RESOLVER = ROOT / "scripts" / "resolve_witnesses_conflict.py"
 CONFLICT_MARKER = re.compile(rb"^(<{7}|={7}|>{7})( |$)")
 # What `scripts/MkAll.lean` writes before the `public import` lines of a module-style aggregate.
 MODULE_PREAMBLE = b"module  -- shake: keep-all --deprecated_module: ignore\n\n"
@@ -206,17 +208,19 @@ def driver_config(root: Path, scripts: Path | None = None) -> list[str]:
         raise GitError("a configured merge driver name contains `=` or a newline, so the replay "
                        "cannot disable it; run the check in another clone")
     # Git expands `%` in a driver command, so a literal `%` in a path is doubled.
-    resolvers = (BIB_RESOLVER, SOURCES_RESOLVER, AGGREGATE_RESOLVER, RESTACK_RESOLVER)
+    resolvers = (BIB_RESOLVER, SOURCES_RESOLVER, AGGREGATE_RESOLVER, ASSUMPTIONS_RESOLVER,
+                 WITNESSES_RESOLVER)
     if scripts:
         resolvers = tuple(scripts / resolver.name for resolver in resolvers)
-    python, bib, sources, aggregate, restack = (shlex.quote(str(p)).replace("%", "%%")
-                                                for p in (sys.executable, *resolvers))
+    python, bib, sources, aggregate, assumptions, witnesses = (
+        shlex.quote(str(p)).replace("%", "%%") for p in (sys.executable, *resolvers)
+    )
     options = [
         "-c", f"merge.{BIB_DRIVER}.driver={python} {bib} --driver %O %A %B",
         "-c", f"merge.{SOURCES_DRIVER}.driver={python} {sources} --driver %O %A %B",
         "-c", f"merge.{AGGREGATE_DRIVER}.driver={python} {aggregate} %O %A %B",
-        "-c", f"merge.{ASSUMPTIONS_DRIVER}.driver={python} {restack} --driver-assumptions %O %A %B",
-        "-c", f"merge.{WITNESSES_DRIVER}.driver={python} {restack} --driver-witnesses %O %A %B",
+        "-c", f"merge.{ASSUMPTIONS_DRIVER}.driver={python} {assumptions} --driver %O %A %B",
+        "-c", f"merge.{WITNESSES_DRIVER}.driver={python} {witnesses} --driver %O %A %B",
     ]
     for name in sorted(names):
         options += ["-c", f"merge.{name}.driver=exit 1"]
