@@ -109,6 +109,50 @@ example :
     by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv]; decide,
     by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv]; decide⟩
 
+/-- External `module` verification for the exposed `BeaverSquaring` core definitions
+(`sampleSquareShares`, `squareTripleFunctionality`, `squareTripleWorld`,
+`sharedSquareFunctionality`, `beaverSquareProtocol`, and `beaverSquareSim`), including `[CommRing]`
+support over `ZMod 8` and the full-coalition `I = Finset.univ` boundary on `beaverSquareSim`. -/
+example :
+    (let msgs : Fin 3 → ZMod 7 :=
+       fun j => localMaskedSquareOpening (sampleInput7 j) (sampleSqPair7 j)
+     (fun i => oracleBroadcastView (spec := squareTripleSpec 7 3) () i (sampleInput7 i)
+         (sampleSqPair7 i) msgs,
+       fun i => beaverSquareShare i (∑ j : Fin 3, msgs j) (sampleSqPair7 i)) ∈
+         ((beaverSquareProtocol 7 3).evalWith (squareTripleWorld 7 3) sampleInput7).support) ∧
+    (![(5 : ZMod 8), 3, 0] ∈
+      (ProbComp.eval (sharedSquareFunctionality 3 (R := ZMod 8) ![2, 4, 2])).support) ∧
+    ((ProbComp.eval (squareTripleWorld 7 3 () fun _ => ())).map (fun t i => (t i).r) =
+      PMF.uniformOfFintype (Fin 3 → ZMod 7)) ∧
+    (∀ v ∈ (ProbComp.eval
+        (beaverSquareSim 7 3 Finset.univ (fun i => sampleInput7 i.val) (fun _ => 0))).support,
+      (∀ i, (v i).input = sampleInput7 i.val) ∧
+      (let t : Fin 3 → SquareShare (ZMod 7) :=
+         fun j => (v ⟨j, Finset.mem_univ j⟩).received.1 j rfl
+       let d := ∑ j : Fin 3, localMaskedSquareOpening (sampleInput7 j) (t j)
+       ∀ i : Fin 3, beaverSquareShare i d (t i) = 0)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [beaverSquareProtocol, evalWith_oracleBroadcastProtocol, squareTripleWorld,
+      squareTripleFunctionality, PMF.mem_support_map_iff]
+    refine ⟨sampleSqPair7, ?_, rfl⟩
+    rw [mem_support_sampleSquareShares_iff]
+    decide
+  · rw [sharedSquareFunctionality, ProbComp.mem_support_sampleAdditiveShares_iff]
+    decide
+  · simp only [squareTripleWorld, squareTripleFunctionality, sampleSquareShares, bind_pure_comp,
+      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp,
+      Function.comp_def]
+    exact (congrArg ((PMF.uniformOfFintype (Fin 3 → ZMod 7)).bind)
+      (funext fun a => PMF.map_const _ a)).trans (PMF.bind_pure _)
+  · intro v hv
+    simp only [beaverSquareSim, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
+    obtain ⟨rI, _, msgsCompl, _, rfl⟩ := hv
+    refine ⟨fun _ => rfl, fun i => ?_⟩
+    dsimp only [oracleBroadcastView, Round.receivedOracleRefl]
+    simp only [localMaskedSquareOpening, beaverSquareShare, Finset.mem_univ, ↓reduceDIte]
+    ring
+
 /-! ### 2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`) -/
 
 private def params3 : Params (ZMod 7) (Fin 3) where
