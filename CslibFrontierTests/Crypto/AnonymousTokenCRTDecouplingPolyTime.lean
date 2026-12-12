@@ -7,9 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
--- `import all`: inspects lazy `H5` cache transitions (`lazyH5HandlerWord`) and unexposed
--- word-reduction definitions (`badH5HidingReductionWord`, `badH5BindingReductionWord`) directly.
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime
+import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Tactic.PPT
