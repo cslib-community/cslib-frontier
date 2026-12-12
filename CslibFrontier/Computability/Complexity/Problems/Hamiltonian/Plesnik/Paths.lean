@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Batteries.Data.List.Perm
 
 /-!
 # Checked enumeration of paths through a finite gadget

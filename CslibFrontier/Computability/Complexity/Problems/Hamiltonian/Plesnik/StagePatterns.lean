@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Stations
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Gadgets
-import Mathlib.Data.List.Nodup
 
 /-!
 # Slot selections on variable and clause stations
@@ -101,10 +100,8 @@ theorem path_of_pick {p : Fin 24 → Bool} (h : clauseStation.Uses p) :
   change (0 :: xs).Nodup at nd
   change ∀ v, v ∈ 0 :: xs at cov
   have perm : (0 :: xs).Perm (List.finRange 24) := by
-    apply List.perm_iff_count.mpr
-    intro a
-    rw [List.count_eq_one_of_mem nd (cov a),
-      List.count_eq_one_of_mem (List.nodup_finRange 24) (List.mem_finRange a)]
+    exact (List.perm_ext_iff_of_nodup nd (List.nodup_finRange 24)).mpr
+      (fun a => iff_of_true (cov a) (List.mem_finRange a))
   refine ⟨0 :: xs, ⟨extract en r nd [] (by simp), perm⟩, fun i => ?_⟩
   rcases (by decide : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2) i with rfl|rfl|rfl
   · exact scan r 0 (cov _)
