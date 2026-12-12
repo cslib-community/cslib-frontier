@@ -7,9 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Nondeterministic.Functions
-public import CslibFrontier.Probability.KLocality.Triple
-import Mathlib.Data.Fin.VecNotation
+public import CslibFrontier.Computability.Communication.Functions
+public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
+public import CslibFrontier.Probability.KLocality
+import CslibFrontier.Computability.Communication.Nondeterministic.Functions
+import CslibFrontier.Probability.KLocality.DirectProduct
+import CslibFrontier.Probability.KLocality.Triple
 
 /-!
 # Nondeterministic communication bounds for pairwise localization
@@ -57,7 +60,6 @@ theorem ecomplexityFun_le_localizationComplexity [Finite ι] [Finite κ]
     (f : (ι → Bool) → (κ → Bool) → Bool) {p : PMF (Unit ⊕ ι ⊕ κ → Bool)}
     (hp : ∀ w, w ∈ p.support ↔ controlled f w = true) :
     ecomplexityFun true f Set.univ Set.univ ≤ localizationComplexity 2 p := by
-  classical
   by_cases ht : localizationComplexity 2 p = ⊤
   · rw [ht]
     exact le_top
@@ -93,20 +95,17 @@ private theorem controlled_product (hA : A.Nonempty)
     (r : Bool → Bool → Prop) (hr : ∀ x y, f x y = true ↔ ∀ i, r (x i) (y i))
     (hc : Nondeterministic.ecomplexityFun true f Set.univ Set.univ = n) :
     localizationComplexity 2 (uniformOfFinset A hA) = n := by
-  classical
   refine le_antisymm ?_ ?_
   · let g (i : Fin n) : Fin 3 → Unit ⊕ Fin n ⊕ Fin n :=
       ![.inl (), .inr (.inl i), .inr (.inr i)]
     let S : Set (BitString 3) := {x | x 0 = true ∨ r (x 1) (x 2)}
-    let H := Finset.univ.filter (fun _ : Fin n => HasParityHole S)
     have hs (w) : w ∈ A ↔ ∀ i, w ∘ g i ∈ S := by
       rw [ha, controlled, Bool.or_eq_true, hr]
       change _ ↔ ∀ i, w (.inl ()) = true ∨ r (w (.inr (.inl i))) (w (.inr (.inr i)))
       exact forall_or_left.symm
-    refine (localizationComplexity_uniform_ternary_le A hA g (fun _ => S) hs H
-      (fun i => by simp only [H, Finset.mem_filter, Finset.mem_univ, true_and])).trans
-        (Nat.cast_le.mpr ?_)
-    simpa using Finset.card_le_univ H
+    simpa only [Finset.card_univ, Fintype.card_fin] using
+      localizationComplexity_uniform_ternary_le A hA g (fun _ => S) hs Finset.univ
+        (fun _ _ => Finset.mem_univ _)
   · rw [← hc]
     exact Nondeterministic.ecomplexityFun_le_localizationComplexity f fun w =>
       (mem_support_uniformOfFinset_iff hA w).trans (ha w)
