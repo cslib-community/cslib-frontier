@@ -5991,6 +5991,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoon
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 public import CslibFrontier.Foundations.Probability.WeightedSecondMoment
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv.Mul
+public import CslibFrontier.Computability.Automata.Weighted.KleeneSchutzenberger
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Meaning
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CharpolyCoeffNorm
@@ -6666,6 +6667,7 @@ public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkLoop
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 public import CslibFrontier.Foundations.Quantum.StoquasticHamiltonian
+public import CslibFrontier.Computability.Automata.Weighted.PowerSeries
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.InputLength
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowBudget
