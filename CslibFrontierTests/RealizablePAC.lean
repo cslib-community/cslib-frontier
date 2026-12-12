@@ -101,9 +101,9 @@ theorem isPACLearnerFor_constants_three : IsPACLearnerFor 3 half half
   linarith [Real.log_two_lt_d9]
 
 /-- Boundary witness for the `H.Nonempty` hypothesis: with `α = Unit`, `β = Empty`, `H = ∅`, and
-`m = 0`, no learner exists (`Learner Unit Empty 0` is empty), so empty classes cannot be learned
-from zero examples even though `Real.log 0 = -∞` mathematically. -/
-theorem not_isPACLearnerFor_empty_zero :
+`m = 0`, no learner exists (`Learner Unit Empty 0` is empty), so empty classes cannot in general be
+learned from zero examples even though `Real.log 0 = -∞` mathematically. -/
+example :
     ¬ IsPACLearnerFor 0 half half (∅ : Set (Unit → Empty))
       (realizableDistributions (∅ : Set (Unit → Empty))) := by
   rintro ⟨A, -⟩
@@ -291,8 +291,10 @@ example (μ : Measure ℕ) [IsProbabilityMeasure μ] {ε δ : ℝ} (hε : 0 < ε
 example : IsPACLearnable thresholds (realizableDistributions thresholds) :=
   isPACLearnable_realizableDistributions_of_hasFiniteVCDim hasFiniteVCDim_thresholds
 
-/-- The empty class realizes no distribution, so zero examples learn it and its realizable sample
-complexity is `0`; this is why the VC and Occam corollaries need no nonemptiness hypothesis. -/
+/-- For an inhabited label type (`Bool`), the empty class realizes no distribution, so zero
+examples learn it and its realizable sample complexity is `0`; this is why the binary VC
+corollaries need no nonemptiness hypothesis (unlike the general-`β` Occam corollaries, which
+require `H.Nonempty`). -/
 example : sampleComplexity IsPACLearnerFor (∅ : ConceptClass ℕ Bool) half half
     (realizableDistributions ∅) = 0 :=
   Nat.eq_zero_of_le_zero
