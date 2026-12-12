@@ -239,6 +239,41 @@ private theorem epochTickStage2Swap_spec {c U V n_max b : ℕ} {θ : SeedWhp c U
       rfl rfl (hu_ne _ _) rfl rfl (hu_ne _ _) (hu_ne _ _) (hu_ne _ _) (hu_ne _ _)
       (Function.update_of_ne hne_om2 _ _)
 
+private theorem epochTickStage2_reset_step {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
+    {fs s0 : FastState} {dict : State U} (dIdx1 salt1 : ℕ) (sl0 : BTreeSlice)
+    (hc0 : CoreFastInv c U V n_max θ s0 dict)
+    (hom0 : ∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s0 b')
+    (hs2_0 : s0.rebStage = 2) (hclk0 : s0.epochClock = fs.epochClock)
+    (hd1' : s0.dirtyCount ≤ 2 * sMaxWhp c n_max) (hd2' : dIdx1 < s0.dirtyCount)
+    (hd3' : ∀ j < s0.dirtyCount, s0.dirtyBuckets j < numBucketsWhp n_max)
+    (hd4' : ∀ j₁ < s0.dirtyCount, ∀ j₂ < s0.dirtyCount,
+      s0.dirtyBuckets j₁ = s0.dirtyBuckets j₂ → j₁ = j₂)
+    (hd5' : ∀ j < s0.dirtyCount,
+      (j < dIdx1 → s0.rebDoneFlag (s0.dirtyBuckets j) = 1) ∧
+      (dIdx1 ≤ j → s0.rebDoneFlag (s0.dirtyBuckets j) = 0))
+    (hd6' : ∀ b' < numBucketsWhp n_max, ∀ loc < s0.bktCount b',
+      s0.locState b' loc = 2 + s0.oldEp → ∃ j < s0.dirtyCount, s0.dirtyBuckets j = b') :
+    let s1 : FastState :=
+      { s0 with
+        dirtyIdx := dIdx1
+        slices := Function.update s0.slices (s0.rebSliceIdx (s0.dirtyBuckets dIdx1))
+          (resetBTreeSlice sl0)
+        rebScanCursor := 0, rebInsCount := 0, rebCandSalt := salt1, rebCollision := 0 }
+    CoreFastInv c U V n_max θ s1 dict ∧
+    (∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s1 b') ∧
+    ValidEpochStage c U n_max θ s1 ∧ s1.epochClock = fs.epochClock := by
+  intro s1
+  obtain ⟨_, hne_live, hne_om⟩ := rebSlice_disjoint hc0 (hd3' dIdx1 hd2')
+  refine step_of_inLiveTree_eq hc0 hom0 hc0.epochClock_lt hc0.rebStage_le rfl rfl
+    (fun b' hb' => Function.update_of_ne (hne_live b' hb') _ _)
+    (fun b' hb' => Function.update_of_ne (hne_om b' hb') _ _)
+    (fun _ _ _ _ => rfl) hc0.bufOld_valid ?_ hclk0
+  dsimp only [ValidEpochStage, s1, FastState.rebSliceIdx, FastState.rebRole, FastState.oldEp]
+  simp only [hs2_0, Nat.reduceEqDiff, ↓reduceIte, Function.update_self, Nat.min_zero]
+  exact ⟨hd1', hd2', hd3', hd4', hd5', hd6', fun _ => ⟨Or.inl ⟨trivial, trivial⟩,
+    fun _ hl => absurd hl (Nat.not_lt_zero _), fun _ => none, validWhpSlice_zero _ 0 _,
+    SliceMapRel.empty_of_not _ _ 0 fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
+
 /-- Stage-2 tick scans 16 coordinates under `rebCandSalt` and swaps collision-free slices. -/
 theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U}
@@ -254,40 +289,8 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
   simp only [ValidEpochStagePreTick, hs2, Nat.reduceEqDiff, ↓reduceIte] at hpre
   rcases hpre with ⟨hd1, hd2, hd3, hd4, hd5, hd6, hreb⟩
-  have reset_step {s0 : FastState} (dIdx1 salt1 : ℕ) (sl0 : BTreeSlice)
-      (hc0 : CoreFastInv c U V n_max θ s0 dict)
-      (hom0 : ∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s0 b')
-      (hs2_0 : s0.rebStage = 2) (hclk0 : s0.epochClock = fs.epochClock)
-      (hd1' : s0.dirtyCount ≤ 2 * sMaxWhp c n_max) (hd2' : dIdx1 < s0.dirtyCount)
-      (hd3' : ∀ j < s0.dirtyCount, s0.dirtyBuckets j < numBucketsWhp n_max)
-      (hd4' : ∀ j₁ < s0.dirtyCount, ∀ j₂ < s0.dirtyCount,
-        s0.dirtyBuckets j₁ = s0.dirtyBuckets j₂ → j₁ = j₂)
-      (hd5' : ∀ j < s0.dirtyCount,
-        (j < dIdx1 → s0.rebDoneFlag (s0.dirtyBuckets j) = 1) ∧
-        (dIdx1 ≤ j → s0.rebDoneFlag (s0.dirtyBuckets j) = 0))
-      (hd6' : ∀ b' < numBucketsWhp n_max, ∀ loc < s0.bktCount b',
-        s0.locState b' loc = 2 + s0.oldEp → ∃ j < s0.dirtyCount, s0.dirtyBuckets j = b') :
-      let s1 : FastState :=
-        { s0 with
-          dirtyIdx := dIdx1
-          slices := Function.update s0.slices (s0.rebSliceIdx (s0.dirtyBuckets dIdx1))
-            (resetBTreeSlice sl0)
-          rebScanCursor := 0, rebInsCount := 0, rebCandSalt := salt1, rebCollision := 0 }
-      CoreFastInv c U V n_max θ s1 dict ∧
-      (∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s1 b') ∧
-      ValidEpochStage c U n_max θ s1 ∧ s1.epochClock = fs.epochClock := by
-    intro s1
-    obtain ⟨_, hne_live, hne_om⟩ := rebSlice_disjoint hc0 (hd3' dIdx1 hd2')
-    refine step_of_inLiveTree_eq hc0 hom0 hc0.epochClock_lt hc0.rebStage_le rfl rfl
-      (fun b' hb' => Function.update_of_ne (hne_live b' hb') _ _)
-      (fun b' hb' => Function.update_of_ne (hne_om b' hb') _ _)
-      (fun _ _ _ _ => rfl) hc0.bufOld_valid ?_ hclk0
-    dsimp only [ValidEpochStage, s1, FastState.rebSliceIdx, FastState.rebRole, FastState.oldEp]
-    simp only [hs2_0, Nat.reduceEqDiff, ↓reduceIte, Function.update_self, Nat.min_zero]
-    exact ⟨hd1', hd2', hd3', hd4', hd5', hd6', fun _ => ⟨Or.inl ⟨trivial, trivial⟩,
-      fun _ hl => absurd hl (Nat.not_lt_zero _), fun _ => none, validWhpSlice_zero _ 0 _,
-      SliceMapRel.empty_of_not _ _ 0 fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
-  unfold epochTickStage2 epochTickStage2PostScan; dsimp only
+  unfold epochTickStage2 epochTickStage2PostScan
+  dsimp only
   rw [ite_eq_left hd2]
   set b := fs.dirtyBuckets fs.dirtyIdx
   have hb : b < numBucketsWhp n_max := hd3 _ hd2
@@ -307,8 +310,8 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       dsimp only [FastState.rebSliceIdx, FastState.rebRole, rIdx, b]
       rw [ite_eq_left (by decide)]
       simpa only [Function.update_idem, Function.update_self, FastState.rebSliceIdx,
-        FastState.rebRole] using
-        reset_step fs.dirtyIdx (fs.rebCandSalt + 1) sl_c hc hom hs2 rfl hd1 hd2 hd3 hd4 hd5 hd6
+        FastState.rebRole] using epochTickStage2_reset_step fs.dirtyIdx (fs.rebCandSalt + 1) sl_c
+          hc hom hs2 rfl hd1 hd2 hd3 hd4 hd5 hd6
     · rw [hscan_ok]
       dsimp only
       rw [ite_eq_right (not_not.mpr hc.rebCollision_zero)]
@@ -366,7 +369,7 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
           simp only [ValidEpochStage, Nat.reduceEqDiff, ↓reduceIte]
           exact ⟨Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
         · rw [ite_eq_right hall_done]
-          exact reset_step (fs.dirtyIdx + 1) 0
+          exact epochTickStage2_reset_step (fs.dirtyIdx + 1) 0
             (fsSw.slices (fsSw.rebSliceIdx (fsSw.dirtyBuckets (fs.dirtyIdx + 1))))
             hSw_core hSw_om hs2 rfl hd1 (Nat.lt_of_not_le hall_done) hd3 hd4 hd5_Sw hd6
       · rw [ite_eq_right hdone_b]

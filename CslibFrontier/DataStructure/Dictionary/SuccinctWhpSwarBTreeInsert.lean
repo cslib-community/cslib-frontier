@@ -28,6 +28,9 @@ specialized to `SuccinctWhp` parameters.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.splitFullChild_spec`:
+  top-down splitting of a full child inside a non-full branch preserves `ValidSubtree` and height
+  while dropping excess-key split potential by at least `tMin - 2`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.descendSplitToLeaf_alloc_le`:
   monotonicity of `sl.alloc` across `descendSplitToLeaf`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.btreeInsert_subtree_spec`:
@@ -220,6 +223,134 @@ private theorem lift_branch_child_insert {isRoot : Bool} {fpBits W_val tMin idx 
           (fun v hv => hfr v (hlt i v hv) (disjoint_left.mp (hdisj i r_b hi) hv))
           fun q' h1 h2 => Function.update_of_ne (hother_b i (Fin.val_ne_of_ne hi) q' h1 h2) _ _⟩
 
+/-- Splitting a full child `cs r` of a non-full valid branch `.branch idx cnt cs` produces a valid
+branch with `cnt + 1` separators on the slice extended by one fresh node at `sl.alloc`, decreasing
+the excess-key split potential by at least `tMin - 2` while preserving subtree height and frame
+outside the branch's node set. -/
+theorem splitFullChild_spec {isRoot : Bool} {fpBits W_val tMin idx cnt lo hi : ℕ}
+    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {cs : Fin (cnt + 1) → BTreeTree}
+    (r : Fin (cnt + 1)) (ht3 : 3 ≤ tMin) (hhi : hi < 2 ^ fpBits)
+    (hv : ValidSubtree isRoot fpBits W_val tMin sl.alloc sl.nodes lo hi mapFn
+      (.branch idx cnt cs))
+    (hnonfull : cnt < 2 * tMin - 1)
+    (hfull_c : metaCount (sl.nodes (cs r).rootIdx).metaWord = 2 * tMin - 1)
+    (halloc_val : sl.alloc < 2 ^ W_val) :
+    let res := splitFullNode fpBits W_val tMin (sl.nodes (cs r).rootIdx)
+    let sl_mid : BTreeSlice := { sl with
+      alloc := sl.alloc + 1
+      nodes := Function.update (Function.update (Function.update sl.nodes (cs r).rootIdx
+        res.left) sl.alloc res.right) idx ⟨mkNodeMeta false (cnt + 1),
+          wordInsertAt (fpBits + 2) r res.sep (sl.nodes idx).keysWord,
+          wordInsertAt W_val (r + 1) sl.alloc (sl.nodes idx).valsWord⟩ }
+    ∃ (leftT rightT : BTreeTree) (cs_mid : Fin (cnt + 2) → BTreeTree),
+      cs_mid r.succ = rightT ∧
+      (∀ k : Fin (cnt + 1), cs_mid (r.succ.succAbove k) = Function.update cs r leftT k) ∧
+      leftT.rootIdx = (cs r).rootIdx ∧
+      rightT.rootIdx = sl.alloc ∧
+      metaCount (sl_mid.nodes (cs r).rootIdx).metaWord < 2 * tMin - 1 ∧
+      metaCount (sl_mid.nodes sl.alloc).metaWord < 2 * tMin - 1 ∧
+      res.sep < 2 ^ (fpBits + 2) ∧
+      (∀ i : Fin (cnt + 2), (cs_mid i).height = (cs ⟨0, Nat.succ_pos cnt⟩).height) ∧
+      (BTreeTree.branch idx (cnt + 1) cs_mid).nodeSet ⊆
+        insert sl.alloc (BTreeTree.branch idx cnt cs).nodeSet ∧
+      (∀ v, v < sl.alloc → v ∉ (BTreeTree.branch idx cnt cs).nodeSet →
+        sl_mid.nodes v = sl.nodes v) ∧
+      2 * (BTreeTree.branch idx (cnt + 1) cs_mid).potential tMin + (tMin - 2) ≤
+        2 * (BTreeTree.branch idx cnt cs).potential tMin ∧
+      ValidSubtree isRoot fpBits W_val tMin sl_mid.alloc sl_mid.nodes lo hi mapFn
+        (.branch idx (cnt + 1) cs_mid) := by
+  intro res sl_mid
+  obtain ⟨hidx, -, hdeg, -, hkw, hvw, hlo0, hhi_last, hmono, hnot, hdisj, hht, hcs⟩ := hv
+  have hlt : ∀ k, ∀ v ∈ (cs k).nodeSet, v < sl.alloc := fun k =>
+    (hcs k).2.leafCount_le_card_nodeSet.1
+  have hmem : ∀ k, (cs k).nodeSet ⊆ (BTreeTree.branch idx cnt cs).nodeSet := fun k v hv =>
+    mem_insert_of_mem (mem_biUnion.mpr ⟨k, mem_univ k, hv⟩)
+  have hmid_nodes : ∀ v, v ≠ idx → v ≠ sl.alloc → v ≠ (cs r).rootIdx →
+      sl_mid.nodes v = sl.nodes v := fun v h1 h2 h3 => by
+    simp only [sl_mid, Function.update_of_ne h1, Function.update_of_ne h2,
+      Function.update_of_ne h3]
+  have hchild_lt : (cs r).rootIdx < sl.alloc := hlt r _ (cs r).rootIdx_mem_nodeSet
+  have hchild_ne : (cs r).rootIdx ≠ idx := fun h => hnot r (h ▸ (cs r).rootIdx_mem_nodeSet)
+  obtain ⟨leftT, rightT, hrtL, hrtR, hcntL, hcntR, hhtL, hhtR, hsubL, hsubR, hdisjLR,
+    (hclo_sep : _ ≤ res.sep), (hsep_chi : res.sep < _), hpotLR, hvL, hvR⟩ :=
+    splitFullNode_spec (alloc' := sl_mid.alloc) (nodes' := sl_mid.nodes)
+      (leftIdx := (cs r).rootIdx) (rightIdx := sl.alloc) (by omega) (hcs r).2 hfull_c
+      (Nat.le_succ _) (Nat.lt_succ_of_lt hchild_lt) (Nat.lt_succ_self _) hchild_lt.ne
+      (by simp [sl_mid, res, Function.update_of_ne, hchild_ne, hchild_lt.ne])
+      (by simp [sl_mid, res, Function.update_of_ne, hidx.ne'])
+      fun v hv => have ⟨hne, hm⟩ := mem_erase.mp hv
+        ⟨hmid_nodes v (fun h => hnot r (h ▸ hm)) (hlt r v hm).ne hne, hne, (hlt r v hm).ne⟩
+  have hsep_lt_W : res.sep < 2 ^ (fpBits + 2) :=
+    ((hsep_chi.trans_le (childHi_le hhi_last.le hmono)).trans hhi).trans
+      (Nat.pow_lt_pow_right (by decide) (by omega))
+  have hsubL_c : leftT.nodeSet ⊆ (cs r).nodeSet :=
+    hsubL.trans (insert_subset (cs r).rootIdx_mem_nodeSet (erase_subset _ _))
+  have hsubR_c : rightT.nodeSet ⊆ insert sl.alloc (cs r).nodeSet :=
+    hsubR.trans (insert_subset_insert _ (erase_subset _ _))
+  let cs_mid : Fin (cnt + 2) → BTreeTree :=
+    r.succ.insertNth (α := fun _ => BTreeTree) rightT (Function.update cs r leftT)
+  have hmidR : cs_mid r.succ = rightT := Fin.insertNth_apply_same _ _ _
+  have hmidS (k : Fin (cnt + 1)) :
+      cs_mid (r.succ.succAbove k) = Function.update cs r leftT k :=
+    Fin.insertNth_apply_succAbove _ _ _ _
+  have everyChild {P : BTreeTree → Prop} (hl : P leftT) (hr : P rightT)
+      (hs : ∀ k, k ≠ r → P (cs k)) : ∀ i, P (cs_mid i) :=
+    (Fin.forall_iff_succAbove r.succ).2 ⟨hmidR ▸ hr, fun k => hmidS k ▸
+      (Function.forall_update_iff cs fun _ t => P t).2 ⟨hl, hs⟩ k⟩
+  have heightOld : ∀ i, (cs_mid i).height = (cs ⟨0, Nat.succ_pos cnt⟩).height :=
+    everyChild (P := fun t => t.height = _) (hhtL.trans (hht r)) (hhtR.trans (hht r))
+      fun k _ => hht k
+  refine ⟨leftT, rightT, cs_mid, hmidR, hmidS, hrtL, hrtR, by omega, by omega, hsep_lt_W,
+    heightOld, insert_subset (mem_insert_of_mem (mem_insert_self _ _))
+      (biUnion_subset.2 fun i _ => everyChild (P := fun t => t.nodeSet ⊆ _)
+        ((hsubL_c.trans (hmem r)).trans (subset_insert _ _))
+        (hsubR_c.trans (insert_subset_insert _ (hmem r)))
+        (fun k _ => (hmem k).trans (subset_insert _ _)) i),
+    fun v hv_lt hv_not => hmid_nodes v (fun h => hv_not (h ▸ mem_insert_self _ _)) hv_lt.ne
+      fun h => hv_not (h ▸ hmem r (cs r).rootIdx_mem_nodeSet), ?_, ?_⟩
+  · have hsum := sum_potential_update_add cs r leftT tMin
+    simp only [BTreeTree.potential, Fin.sum_univ_succAbove _ r.succ, hmidR, hmidS]
+    omega
+  · obtain ⟨h7, h8, h9⟩ :=
+      wordInsertAt_sorted hsep_lt_W r.is_le hlo0 hhi_last hmono hclo_sep hsep_chi
+    simp only [ValidSubtree, sl_mid, Function.update_self]
+    refine ⟨by omega, trivial, by split_ifs at hdeg ⊢ <;> omega, by omega,
+      wordInsertAt_lt r.is_le hsep_lt_W hkw, wordInsertAt_lt (by omega) halloc_val hvw,
+      h7, h8, h9,
+      everyChild (P := fun t => idx ∉ t.nodeSet) (fun h => hnot r (hsubL_c h))
+        (fun h => (mem_insert.mp (hsubR_c h)).elim hidx.ne (hnot r)) fun k _ => hnot k,
+      ?_, fun i => (heightOld i).trans (heightOld _).symm, ?_⟩
+    · have hsub : ∀ k, (Function.update cs r leftT k).nodeSet ⊆ (cs k).nodeSet :=
+        (Function.forall_update_iff cs fun k t => t.nodeSet ⊆ (cs k).nodeSet).2
+          ⟨hsubL_c, fun _ _ => subset_rfl⟩
+      have hright : ∀ k, Disjoint (Function.update cs r leftT k).nodeSet rightT.nodeSet :=
+        (Function.forall_update_iff cs fun _ t => Disjoint t.nodeSet rightT.nodeSet).2
+          ⟨hdisjLR, fun k hk => (disjoint_insert_right.2
+            ⟨fun h => (hlt k _ h).false, hdisj k r hk⟩).mono_right hsubR_c⟩
+      intro i j hij
+      rcases r.succ.eq_self_or_eq_succAbove i with rfl | ⟨k, rfl⟩ <;>
+        rcases r.succ.eq_self_or_eq_succAbove j with rfl | ⟨l, rfl⟩
+      · exact (hij rfl).elim
+      · rw [hmidR, hmidS]
+        exact (hright l).symm
+      · rw [hmidR, hmidS]
+        exact hright k
+      · rw [hmidS, hmidS]
+        exact (hdisj k l fun h => hij (congrArg _ h)).mono (hsub k) (hsub l)
+    · refine (Fin.forall_iff_succAbove r.succ).2 ⟨?_, fun k => ?_⟩
+      · rw [hmidR, childLo_wordInsertAt_succ hsep_lt_W, childHi_wordInsertAt_succ hsep_lt_W]
+        exact ⟨by simp [laneGet_wordInsertAt halloc_val, hrtR], hvR⟩
+      · rw [hmidS, laneGet_wordInsertAt_succAbove halloc_val,
+          childLo_wordInsertAt_succAbove hsep_lt_W, childHi_wordInsertAt_succAbove hsep_lt_W]
+        rcases eq_or_ne k r with rfl | hk
+        · rw [Function.update_self, ite_eq_left rfl]
+          exact ⟨(hcs k).1.trans hrtL.symm, hvL⟩
+        · rw [Function.update_of_ne hk, ite_eq_right hk]
+          exact ⟨(hcs k).1, (hcs k).2.frame (Nat.le_succ _) (fun v hv =>
+            hmid_nodes v (fun h => hnot k (h ▸ hv)) (hlt k v hv).ne fun h =>
+              disjoint_left.mp (hdisj k r hk) hv (h ▸ (cs r).rootIdx_mem_nodeSet))
+            fun _ _ _ => rfl⟩
+
 /-- Full inductive specification of `descendSplitToLeaf` followed by `finishLeafInsert` on any
 non-full valid subtree `T`. -/
 private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
@@ -245,7 +376,6 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
           (Function.update mapFn q (some val)) T' := by
   induction fuel generalizing T isRoot sl lo hi <;> rcases T with ⟨idx, cnt⟩ | ⟨idx, cnt, cs⟩
   case zero.leaf | succ.leaf =>
-    -- A leaf: no descent, `finishLeafInsert` acts on `idx` itself.
     have hdesc : ∀ f, descendSplitToLeaf fpBits W_val tMin f sl idx q = (sl, idx) := fun f => by
       cases f <;> simp [descendSplitToLeaf, hv.2.1]
     rw [BTreeTree.rootIdx, hv.2.1, metaCount_mkNodeMeta] at hnonfull
@@ -264,16 +394,10 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
     lift swarRank fpBits (2 * tMin) cnt q (sl.nodes idx).keysWord to Fin (cnt + 1)
       using Nat.lt_succ_of_le hr_le with r hr
     have hvT := hv
-    obtain ⟨hidx, hmeta, hdeg, -, hkw, hvw, hlo0, hhi_last, hmono, hnot, hdisj, hht, hcs⟩ := hv
+    obtain ⟨-, hmeta, -, -, -, -, -, hhi_last, hmono, -, -, hht, hcs⟩ := hv
     dsimp only [BTreeTree.rootIdx] at hnonfull ⊢
     rw [hmeta, metaCount_mkNodeMeta] at hnonfull
     rw [BTreeTree.height_branch_of_eq hht] at hfuel halloc_val
-    have hchi_le : childHi (fpBits + 2) hi cnt (sl.nodes idx).keysWord r ≤ hi :=
-      childHi_le hhi_last.le hmono
-    have hlt : ∀ k, ∀ v ∈ (cs k).nodeSet, v < sl.alloc := fun k =>
-      (hcs k).2.leafCount_le_card_nodeSet.1
-    have hmem : ∀ k, (cs k).nodeSet ⊆ (BTreeTree.branch idx cnt cs).nodeSet := fun k v hv =>
-      mem_insert_of_mem (mem_biUnion.mpr ⟨k, mem_univ k, hv⟩)
     rcases ne_or_eq (metaCount (sl.nodes (cs r).rootIdx).metaWord) (2 * tMin - 1) with
       hfull_c | hfull_c
     · -- Subcase A: child `cs r` is not full; descend into it.
@@ -283,111 +407,27 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
       have hcnt_c := (hcs r).2.metaCount_rootIdx_le
       rw [hstep]
       exact lift_branch_child_insert hvT hother
-        (ih (hchi_le.trans_lt hhi) hclo_q hq_chi (hcs r).2 (by omega) (by rw [hht r]; omega)
-          (by rw [hht r]; omega))
-    · -- Subcase B: child `cs r` is full; split it into `(leftT, sep, rightT)` first.
+        (ih ((childHi_le hhi_last.le hmono).trans_lt hhi) hclo_q hq_chi (hcs r).2 (by omega)
+          (by rw [hht r]; omega) (by rw [hht r]; omega))
+    · -- Subcase B: child `cs r` is full; split it first, then descend into the chosen half.
       let res := splitFullNode fpBits W_val tMin (sl.nodes (cs r).rootIdx)
-      let sep := res.sep
       let sl_mid : BTreeSlice := { sl with
         alloc := sl.alloc + 1
         nodes := Function.update (Function.update (Function.update sl.nodes (cs r).rootIdx
           res.left) sl.alloc res.right) idx ⟨mkNodeMeta false (cnt + 1),
-            wordInsertAt (fpBits + 2) r sep (sl.nodes idx).keysWord,
+            wordInsertAt (fpBits + 2) r res.sep (sl.nodes idx).keysWord,
             wordInsertAt W_val (r + 1) sl.alloc (sl.nodes idx).valsWord⟩ }
-      have hmid_alloc : sl_mid.alloc = sl.alloc + 1 := rfl
-      -- `sl_mid` differs from `sl` only at `idx`, the split child and the fresh node `sl.alloc`.
-      have hmid_nodes : ∀ v, v ≠ idx → v ≠ sl.alloc → v ≠ (cs r).rootIdx →
-          sl_mid.nodes v = sl.nodes v := fun v h1 h2 h3 => by
-        simp only [sl_mid, Function.update_of_ne h1, Function.update_of_ne h2,
-          Function.update_of_ne h3]
-      have hchild_lt : (cs r).rootIdx < sl.alloc := hlt r _ (cs r).rootIdx_mem_nodeSet
-      have hchild_ne : (cs r).rootIdx ≠ idx := fun h => hnot r (h ▸ (cs r).rootIdx_mem_nodeSet)
-      obtain ⟨leftT, rightT, hrtL, hrtR, hcntL, hcntR, hhtL, hhtR, hsubL, hsubR, hdisjLR,
-        (hclo_sep : _ ≤ sep), (hsep_chi : sep < _), hpotLR, hvL, hvR⟩ :=
-        splitFullNode_spec (alloc' := sl_mid.alloc) (nodes' := sl_mid.nodes)
-          (leftIdx := (cs r).rootIdx) (rightIdx := sl.alloc) (by omega) (hcs r).2 hfull_c
-          (Nat.le_succ _) (Nat.lt_succ_of_lt hchild_lt) (Nat.lt_succ_self _) hchild_lt.ne
-          (by simp [sl_mid, res, Function.update_of_ne, hchild_ne, hchild_lt.ne])
-          (by simp [sl_mid, res, Function.update_of_ne, hidx.ne'])
-          fun v hv => have ⟨hne, hm⟩ := mem_erase.mp hv
-            ⟨hmid_nodes v (fun h => hnot r (h ▸ hm)) (hlt r v hm).ne hne, hne, (hlt r v hm).ne⟩
-      have hsep_lt_W : sep < 2 ^ (fpBits + 2) :=
-        ((hsep_chi.trans_le hchi_le).trans hhi).trans
-          (Nat.pow_lt_pow_right (by decide) (by omega))
-      have hright_lt : sl.alloc < 2 ^ W_val := by omega
-      have hsubL_c : leftT.nodeSet ⊆ (cs r).nodeSet :=
-        hsubL.trans (insert_subset (cs r).rootIdx_mem_nodeSet (erase_subset _ _))
-      have hsubR_c : rightT.nodeSet ⊆ insert sl.alloc (cs r).nodeSet :=
-        hsubR.trans (insert_subset_insert _ (erase_subset _ _))
-      -- The intermediate valid branch `T_mid` on `sl_mid` with `cnt + 1` separators.
-      let cs_mid : Fin (cnt + 2) → BTreeTree :=
-        r.succ.insertNth (α := fun _ => BTreeTree) rightT (Function.update cs r leftT)
-      have hmidR : cs_mid r.succ = rightT := Fin.insertNth_apply_same _ _ _
-      have hmidS (k : Fin (cnt + 1)) :
-          cs_mid (r.succ.succAbove k) = Function.update cs r leftT k :=
-        Fin.insertNth_apply_succAbove _ _ _ _
-      have everyChild {P : BTreeTree → Prop} (hl : P leftT) (hr : P rightT)
-          (hs : ∀ k, k ≠ r → P (cs k)) : ∀ i, P (cs_mid i) :=
-        (Fin.forall_iff_succAbove r.succ).2 ⟨hmidR ▸ hr, fun k => hmidS k ▸
-          (Function.forall_update_iff cs fun _ t => P t).2 ⟨hl, hs⟩ k⟩
-      have heightOld : ∀ i, (cs_mid i).height = (cs ⟨0, Nat.succ_pos cnt⟩).height :=
-        everyChild (P := fun t => t.height = _) (hhtL.trans (hht r)) (hhtR.trans (hht r))
-          fun k _ => hht k
-      have hv_mid : ValidSubtree isRoot fpBits W_val tMin sl_mid.alloc sl_mid.nodes lo hi
-          mapFn (.branch idx (cnt + 1) cs_mid) := by
-        obtain ⟨h7, h8, h9⟩ :=
-          wordInsertAt_sorted hsep_lt_W r.is_le hlo0 hhi_last hmono hclo_sep hsep_chi
-        simp only [ValidSubtree, sl_mid, Function.update_self]
-        refine ⟨by omega, trivial, by split_ifs at hdeg ⊢ <;> omega, by omega,
-          wordInsertAt_lt r.is_le hsep_lt_W hkw, wordInsertAt_lt (by omega) hright_lt hvw,
-          h7, h8, h9, ?_, ?_, fun i => (heightOld i).trans (heightOld _).symm, ?_⟩
-        · -- `idx` is in no child
-          exact everyChild (P := fun t => idx ∉ t.nodeSet) (fun h => hnot r (hsubL_c h))
-            (fun h => (mem_insert.mp (hsubR_c h)).elim hidx.ne (hnot r)) fun k _ => hnot k
-        · -- the children are pairwise disjoint
-          have hsub : ∀ k, (Function.update cs r leftT k).nodeSet ⊆ (cs k).nodeSet :=
-            (Function.forall_update_iff cs fun k t => t.nodeSet ⊆ (cs k).nodeSet).2
-              ⟨hsubL_c, fun _ _ => subset_rfl⟩
-          have hright : ∀ k, Disjoint (Function.update cs r leftT k).nodeSet rightT.nodeSet :=
-            (Function.forall_update_iff cs fun _ t => Disjoint t.nodeSet rightT.nodeSet).2
-              ⟨hdisjLR, fun k hk => (disjoint_insert_right.2
-                ⟨fun h => (hlt k _ h).false, hdisj k r hk⟩).mono_right hsubR_c⟩
-          intro i j hij
-          rcases r.succ.eq_self_or_eq_succAbove i with rfl | ⟨k, rfl⟩ <;>
-            rcases r.succ.eq_self_or_eq_succAbove j with rfl | ⟨l, rfl⟩
-          · exact (hij rfl).elim
-          · rw [hmidR, hmidS]
-            exact (hright l).symm
-          · rw [hmidR, hmidS]
-            exact hright k
-          · rw [hmidS, hmidS]
-            exact (hdisj k l fun h => hij (congrArg _ h)).mono (hsub k) (hsub l)
-        · -- each child is rooted at its value lane and valid on its interval
-          refine (Fin.forall_iff_succAbove r.succ).2 ⟨?_, fun k => ?_⟩
-          · rw [hmidR, childLo_wordInsertAt_succ hsep_lt_W, childHi_wordInsertAt_succ hsep_lt_W]
-            exact ⟨by simp [laneGet_wordInsertAt hright_lt, hrtR], hvR⟩
-          · rw [hmidS, laneGet_wordInsertAt_succAbove hright_lt,
-              childLo_wordInsertAt_succAbove hsep_lt_W, childHi_wordInsertAt_succAbove hsep_lt_W]
-            rcases eq_or_ne k r with rfl | hk
-            · rw [Function.update_self, ite_eq_left rfl]
-              exact ⟨(hcs k).1.trans hrtL.symm, hvL⟩
-            · rw [Function.update_of_ne hk, ite_eq_right hk]
-              exact ⟨(hcs k).1, (hcs k).2.frame (Nat.le_succ _) (fun v hv =>
-                hmid_nodes v (fun h => hnot k (h ▸ hv)) (hlt k v hv).ne fun h =>
-                  disjoint_left.mp (hdisj k r hk) hv (h ▸ (cs r).rootIdx_mem_nodeSet))
-                fun _ _ _ => rfl⟩
-      -- Potential drop from `T` to `T_mid`.
-      have hpot_mid : 2 * (BTreeTree.branch idx (cnt + 1) cs_mid).potential tMin + (tMin - 2) ≤
-          2 * (BTreeTree.branch idx cnt cs).potential tMin := by
-        have hsum := sum_potential_update_add cs r leftT tMin
-        simp only [BTreeTree.potential, Fin.sum_univ_succAbove _ r.succ, hmidR, hmidS]
-        omega
-      -- Route `q` in `T_mid`: it goes to the right half exactly when `sep < q`.
+      obtain ⟨leftT, rightT, cs_mid, hmidR, hmidS, hrtL, hrtR, hcntL, hcntR, hsep_lt_W,
+        heightOld, hsub_mid, hfr_split, hpot_mid, hv_mid⟩ :=
+        splitFullChild_spec r ht3 hhi hvT hnonfull hfull_c (by omega)
+      change ValidSubtree _ _ _ _ sl_mid.alloc sl_mid.nodes _ _ _ _ at hv_mid
+      change ∀ v, v < sl.alloc → v ∉ _ → sl_mid.nodes v = sl.nodes v at hfr_split
+      change res.sep < 2 ^ (fpBits + 2) at hsep_lt_W
       obtain ⟨hr'_le, hclo'_q, hq_chi', hother'⟩ :=
         branch_child_routing (by omega) hcap hv_mid hhi hqlo hqhi
       lift swarRank fpBits (2 * tMin) (cnt + 1) q (sl_mid.nodes idx).keysWord to Fin (cnt + 2)
         using Nat.lt_succ_of_le hr'_le with r'
-      have hr'_eq : r' = if sep < q then r.succ else r.succ.succAbove r := by
+      have hr'_eq : r' = if res.sep < q then r.succ else r.succ.succAbove r := by
         by_contra hne
         refine hother' _ (fun h => hne (Fin.ext h).symm) q ?_ ?_ rfl <;>
           simp only [sl_mid, Function.update_self] <;> split_ifs <;>
@@ -395,7 +435,7 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
             childLo_wordInsertAt_succAbove hsep_lt_W, childHi_wordInsertAt_succAbove hsep_lt_W,
             ite_true] <;> omega
       obtain ⟨hnext_rt, hnext_nf⟩ :
-          (if sep < q then sl.alloc else (cs r).rootIdx) = (cs_mid r').rootIdx ∧
+          (if res.sep < q then sl.alloc else (cs r).rootIdx) = (cs_mid r').rootIdx ∧
             metaCount (sl_mid.nodes (cs_mid r').rootIdx).metaWord < 2 * tMin - 1 := by
         rw [hr'_eq]
         split_ifs <;> simp only [hmidR, hmidS, Function.update_self, hrtL, hrtR] <;>
@@ -406,27 +446,20 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
         simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta, ← hr,
           (hcs r).1, hfull_c, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
         rfl
-      -- Descend into the non-full child `cs_mid r'` of `T_mid` and lift the result twice.
+      have hht_b := BTreeTree.height_branch_of_eq (idx := idx) hht
+      have hsm_alloc : sl_mid.alloc = sl.alloc + 1 := rfl
       have hv_mid' := hv_mid
       obtain ⟨-, -, -, -, -, -, -, hhi_m, hmono_m, -, -, -, hcs_m⟩ := hv_mid'
       obtain ⟨halloc_rec, hrt_rec, hfr_mid, T', hrt_T', hht_T', hns_T', hpot_T', hv_T'⟩ :=
         lift_branch_child_insert hv_mid hother'
           (ih ((childHi_le hhi_m.le hmono_m).trans_lt hhi) hclo'_q hq_chi' (hcs_m r').2 hnext_nf
             (by rw [heightOld]; omega) (by rw [heightOld]; omega))
-      have hsub_mid : (BTreeTree.branch idx (cnt + 1) cs_mid).nodeSet ⊆
-          insert sl.alloc (BTreeTree.branch idx cnt cs).nodeSet :=
-        insert_subset (mem_insert_of_mem (mem_insert_self _ _)) (biUnion_subset.2 fun i _ =>
-          everyChild (P := fun t => t.nodeSet ⊆ _)
-            ((hsubL_c.trans (hmem r)).trans (subset_insert _ _))
-            (hsubR_c.trans (insert_subset_insert _ (hmem r)))
-            (fun k _ => (hmem k).trans (subset_insert _ _)) i)
       rw [hstep]
       refine ⟨(Nat.le_succ _).trans halloc_rec, hrt_rec, fun v hv_lt hv_not => ?_, T', hrt_T',
         hht_T'.trans ?_, fun v hv_in => ?_, ?_, hv_T'⟩
       · rw [hfr_mid v (Nat.lt_succ_of_lt hv_lt) fun hvm =>
           (mem_insert.mp (hsub_mid hvm)).elim hv_lt.ne hv_not]
-        exact hmid_nodes v (fun h => hv_not (h ▸ mem_insert_self _ _)) hv_lt.ne fun h =>
-          hv_not (h ▸ hmem r (cs r).rootIdx_mem_nodeSet)
+        exact hfr_split v hv_lt hv_not
       · rw [BTreeTree.height_branch_of_eq fun i => (heightOld i).trans (heightOld _).symm,
           BTreeTree.height_branch_of_eq hht, heightOld]
       · rcases hns_T' v hv_in with hvm | hv_ge

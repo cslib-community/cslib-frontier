@@ -1225,6 +1225,111 @@ private theorem bufOld_valid_after_delete {c U V n_max b loc_del loc_last : ℕ}
               exact ⟨hno', hbo.2.1, hbo.2.2.1, hbo.2.2.2⟩,
       fun h => absurd h hs3⟩
 
+/-- Core post-delete invariant (`CoreFastInv`) assembled from `FastDeleteFrame` and the updated
+live slice of the deleted key's bucket `b`. -/
+theorem fastDelete_coreFastInv {c U V n_max b loc_del loc_last : ℕ}
+    {θ : SeedWhp c U n_max} {fs fs' : FastState} {dict : State U} {u : Fin U}
+    (hv : ValidFastState c U V n_max θ fs dict)
+    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b)
+    (hcnt : fs.bktCount b = loc_last + 1) (hld_lt : loc_del < fs.bktCount b)
+    (hq_del : fs.quotArr (fs.physSlot n_max b loc_del) = keyQuotient (bWhp n_max) u.val)
+    (hframe : FastDeleteFrame c U V n_max θ fs fs' u b loc_del loc_last)
+    (hlive_b : ∃ liveMap',
+      ValidWhpSlice n_max (fs'.liveInsCount b) (fs'.slices (fs'.liveSliceIdx b)) liveMap' ∧
+      SliceMapRel (fs'.fpAt c U n_max θ (fs'.bktSalt b) b)
+        (fun loc => inLiveTree fs'.rebStage fs'.oldEp (fs'.rebDoneFlag b) (fs'.locState b loc) =
+          true) (fs'.bktCount b) liveMap') :
+    CoreFastInv c U V n_max θ fs' (Function.update dict u none) := by
+  have hb : b < numBucketsWhp n_max := hb_eq ▸ feistelBucket_lt _ _ _
+  have hld_succ : loc_del < loc_last + 1 := hcnt ▸ hld_lt
+  have hold : fs'.oldEp = fs.oldEp := congrArg (1 - ·) hframe.curEp
+  have hphys : fs'.physSlot n_max = fs.physSlot n_max := by
+    funext b' loc
+    simp only [FastState.physSlot, hframe.backPtr]
+  have hcnt'_other {b' : ℕ} (hbb : b' ≠ b) : fs'.bktCount b' = fs.bktCount b' :=
+    hframe.bktCount ▸ Function.update_of_ne hbb _ _
+  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u :=
+    (hb_eq ▸ keyHashes_of_quotient_match (θ := θ) (hb_eq.symm ▸ hq_del)).1
+  have hother_loc {b' loc} (hb' : b' < numBucketsWhp n_max) (hbb : b' ≠ b)
+      (hloc : loc < fs.bktCount b') :=
+    hframe.orig_of_ne hb' (hcnt'_other hbb ▸ hloc) fun h => hbb h.1
+  obtain ⟨hpt_le, hbp_v, hfs_lt, hbp_i, hfs_i, hbf_d, hpc⟩ :=
+    pool_release_last hv.toCore hb hcnt hframe
+  obtain ⟨hq_inj, hdict_map⟩ := dict_map_after_delete hv.toCore hb_eq hcnt hld_succ hq_del hframe
+  obtain ⟨hbufOld', _⟩ := bufOld_valid_after_delete hv.toCore hb hcnt hld_succ hrk_del hframe
+  have hlive' : ∀ b' < numBucketsWhp n_max, ∃ liveMap,
+      ValidWhpSlice n_max (fs'.liveInsCount b') (fs'.slices (fs'.liveSliceIdx b')) liveMap ∧
+      SliceMapRel (fs'.fpAt c U n_max θ (fs'.bktSalt b') b')
+        (fun loc => inLiveTree fs'.rebStage fs'.oldEp (fs'.rebDoneFlag b') (fs'.locState b' loc) =
+          true) (fs'.bktCount b') liveMap := fun b' hb' => by
+    rcases eq_or_ne b' b with rfl | hbb
+    · exact hlive_b
+    · obtain ⟨lm, hvl, hrl⟩ := hv.live_valid b' hb'
+      refine ⟨lm, ?_, ?_⟩
+      · dsimp only [FastState.liveSliceIdx]
+        rw [hframe.liveInsCount, hframe.liveRole,
+          hframe.slices_other b' hb' hbb _ (hv.roles_valid b' hb').1]
+        exact hvl
+      · rw [hcnt'_other hbb, hframe.bktSalt, hframe.rebStage, hold, hframe.rebDoneFlag]
+        exact hrl.congr (fun loc hloc => (hother_loc hb' hbb hloc).2 _)
+          (fun loc hloc => by rw [(hother_loc hb' hbb hloc).1])
+  exact
+    { hth := hv.hth
+      curEp_or := hframe.curEp ▸ hv.curEp_or
+      epochClock_lt := hframe.epochClock ▸ hv.epochClock_lt
+      rebStage_le := hframe.rebStage ▸ hv.rebStage_le
+      rebCollision_zero := hframe.rebCollision ▸ hv.rebCollision_zero
+      qv_global := hframe.qv_global
+      bktCount_le := fun b' hb' => by
+        rcases eq_or_ne b' b with rfl | hbb
+        · rw [hframe.bktCount_self]
+          have := hv.bktCount_le b' hb
+          omega
+        · rw [hcnt'_other hbb]
+          exact hv.bktCount_le b' hb'
+      bktCount_ge_zero := fun b' hge =>
+        hcnt'_other (hb.trans_le hge).ne' ▸ hv.bktCount_ge_zero b' hge
+      locState_active := fun b' hb' loc hloc =>
+        (hframe.orig b' hb' loc hloc).1.symm ▸
+          hv.locState_active b' hb' _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hloc))
+      locState_inactive := hframe.locState_inactive
+      active_item := fun b' hb' loc hloc => by
+        obtain ⟨_, hq, hv'⟩ := hframe.orig b' hb' loc hloc
+        dsimp only
+        rw [hframe.keyValAt_orig hb' hloc, hphys, hq, hv']
+        exact hv.active_item b' hb' _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hloc))
+      quot_inj := hq_inj
+      dict_map := hdict_map
+      poolFreeTop_le := hpt_le
+      backPtr_valid := hbp_v
+      freeStack_lt := hfs_lt
+      backPtr_inj := hbp_i
+      freeStack_inj := hfs_i
+      back_free_disj := hbf_d
+      pool_conservation := hpc
+      roles_valid := by rw [hframe.liveRole, hframe.overmarsRole]; exact hv.roles_valid
+      bktSalt_lt := hframe.bktSalt ▸ hv.bktSalt_lt
+      live_fp_inj := fun b' hb' _ hl₁ _ hl₂ hin₁ hin₂ hfeq =>
+        let ⟨_, _, hrl⟩ := hlive' b' hb'
+        hrl.inj hl₁ hl₂ hin₁ hin₂ hfeq
+      live_valid := hlive'
+      rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ hst₁ hst₂ hrkeq => by
+        rw [(hframe.orig b₁ hb₁ l₁ hl₁).1] at hst₁
+        rw [(hframe.orig b₂ hb₂ l₂ hl₂).1] at hst₂
+        simp only [FastState.rKeyAt, hframe.keyValAt_orig hb₁ hl₁,
+          hframe.keyValAt_orig hb₂ hl₂] at hrkeq
+        obtain ⟨rfl, heq_o⟩ := hv.rKey_buf_inj b₁ hb₁ _
+          (deleteOrig_lt hcnt (hframe.bktCount ▸ hl₁))
+          b₂ hb₂ _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hl₂)) hst₁ hst₂ hrkeq
+        exact ⟨rfl, deleteOrig_inj (hframe.bktCount ▸ hl₁) (hframe.bktCount ▸ hl₂) heq_o⟩
+      bufCur_valid := by
+        obtain ⟨hia_eq, hna_eq, hmap_cur, _⟩ :=
+          buf_valid_after_delete hv.toCore hb hcnt hld_succ hrk_del hv.curEp_or hv.bufCur_valid
+            hframe
+        rw [hframe.curEp]
+        exact ⟨hia_eq ▸ hv.bufCur_valid.1, hna_eq ▸ hia_eq ▸ hv.bufCur_valid.2.1, hmap_cur⟩
+      bufOld_valid := hbufOld' }
+
 /-- Shared post-delete invariant assembly across both `fastDelete` branches (`loc_del = loc_last`
 and `loc_del < loc_last`), unified via `FastDeleteFrame`: establishes `CoreFastInv`, off-bucket
 `OvermarsBucketInv`, `PreOvermarsBucketInv` on `b` (given the `overmarsActive b = 1` branch), and
@@ -1285,9 +1390,6 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
   have hb : b < numBucketsWhp n_max := hb_eq ▸ feistelBucket_lt _ _ _
   have hld_succ : loc_del < loc_last + 1 := hcnt ▸ hld_lt
   have hold : fs'.oldEp = fs.oldEp := congrArg (1 - ·) hframe.curEp
-  have hphys : fs'.physSlot n_max = fs.physSlot n_max := by
-    funext b' loc
-    simp only [FastState.physSlot, hframe.backPtr]
   have hcnt'_other {b' : ℕ} (hbb : b' ≠ b) : fs'.bktCount b' = fs.bktCount b' :=
     hframe.bktCount ▸ Function.update_of_ne hbb _ _
   have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u :=
@@ -1295,80 +1397,9 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
   have hother_loc {b' loc} (hb' : b' < numBucketsWhp n_max) (hbb : b' ≠ b)
       (hloc : loc < fs.bktCount b') :=
     hframe.orig_of_ne hb' (hcnt'_other hbb ▸ hloc) fun h => hbb h.1
-  obtain ⟨hpt_le, hbp_v, hfs_lt, hbp_i, hfs_i, hbf_d, hpc⟩ :=
-    pool_release_last hv.toCore hb hcnt hframe
-  obtain ⟨hq_inj, hdict_map⟩ := dict_map_after_delete hv.toCore hb_eq hcnt hld_succ hq_del hframe
-  obtain ⟨hbufOld', hold_props⟩ :=
+  obtain ⟨_, hold_props⟩ :=
     bufOld_valid_after_delete hv.toCore hb hcnt hld_succ hrk_del hframe
-  have hlive' : ∀ b' < numBucketsWhp n_max, ∃ liveMap,
-      ValidWhpSlice n_max (fs'.liveInsCount b') (fs'.slices (fs'.liveSliceIdx b')) liveMap ∧
-      SliceMapRel (fs'.fpAt c U n_max θ (fs'.bktSalt b') b')
-        (fun loc => inLiveTree fs'.rebStage fs'.oldEp (fs'.rebDoneFlag b') (fs'.locState b' loc) =
-          true) (fs'.bktCount b') liveMap := fun b' hb' => by
-    rcases eq_or_ne b' b with rfl | hbb
-    · exact hlive_b
-    · obtain ⟨lm, hvl, hrl⟩ := hv.live_valid b' hb'
-      refine ⟨lm, ?_, ?_⟩
-      · dsimp only [FastState.liveSliceIdx]
-        rw [hframe.liveInsCount, hframe.liveRole,
-          hframe.slices_other b' hb' hbb _ (hv.roles_valid b' hb').1]
-        exact hvl
-      · rw [hcnt'_other hbb, hframe.bktSalt, hframe.rebStage, hold, hframe.rebDoneFlag]
-        exact hrl.congr (fun loc hloc => (hother_loc hb' hbb hloc).2 _)
-          (fun loc hloc => by rw [(hother_loc hb' hbb hloc).1])
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · refine
-      { hth := hv.hth
-        curEp_or := hframe.curEp ▸ hv.curEp_or
-        epochClock_lt := hframe.epochClock ▸ hv.epochClock_lt
-        rebStage_le := hframe.rebStage ▸ hv.rebStage_le
-        rebCollision_zero := hframe.rebCollision ▸ hv.rebCollision_zero
-        qv_global := hframe.qv_global
-        bktCount_le := fun b' hb' => by
-          rcases eq_or_ne b' b with rfl | hbb
-          · rw [hframe.bktCount_self]; have := hv.bktCount_le b' hb; omega
-          · rw [hcnt'_other hbb]; exact hv.bktCount_le b' hb'
-        bktCount_ge_zero := fun b' hge =>
-          hcnt'_other (hb.trans_le hge).ne' ▸ hv.bktCount_ge_zero b' hge
-        locState_active := fun b' hb' loc hloc =>
-          (hframe.orig b' hb' loc hloc).1.symm ▸
-            hv.locState_active b' hb' _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hloc))
-        locState_inactive := hframe.locState_inactive
-        active_item := fun b' hb' loc hloc => by
-          obtain ⟨_, hq, hv'⟩ := hframe.orig b' hb' loc hloc
-          dsimp only
-          rw [hframe.keyValAt_orig hb' hloc, hphys, hq, hv']
-          exact hv.active_item b' hb' _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hloc))
-        quot_inj := hq_inj
-        dict_map := hdict_map
-        poolFreeTop_le := hpt_le
-        backPtr_valid := hbp_v
-        freeStack_lt := hfs_lt
-        backPtr_inj := hbp_i
-        freeStack_inj := hfs_i
-        back_free_disj := hbf_d
-        pool_conservation := hpc
-        roles_valid := by rw [hframe.liveRole, hframe.overmarsRole]; exact hv.roles_valid
-        bktSalt_lt := hframe.bktSalt ▸ hv.bktSalt_lt
-        live_fp_inj := fun b' hb' _ hl₁ _ hl₂ hin₁ hin₂ hfeq =>
-          let ⟨_, _, hrl⟩ := hlive' b' hb'; hrl.inj hl₁ hl₂ hin₁ hin₂ hfeq
-        live_valid := hlive'
-        rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ hst₁ hst₂ hrkeq => by
-          rw [(hframe.orig b₁ hb₁ l₁ hl₁).1] at hst₁
-          rw [(hframe.orig b₂ hb₂ l₂ hl₂).1] at hst₂
-          simp only [FastState.rKeyAt, hframe.keyValAt_orig hb₁ hl₁,
-            hframe.keyValAt_orig hb₂ hl₂] at hrkeq
-          obtain ⟨rfl, heq_o⟩ := hv.rKey_buf_inj b₁ hb₁ _
-            (deleteOrig_lt hcnt (hframe.bktCount ▸ hl₁))
-            b₂ hb₂ _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hl₂)) hst₁ hst₂ hrkeq
-          exact ⟨rfl, deleteOrig_inj (hframe.bktCount ▸ hl₁) (hframe.bktCount ▸ hl₂) heq_o⟩
-        bufCur_valid := by
-          obtain ⟨hia_eq, hna_eq, hmap_cur, _⟩ :=
-            buf_valid_after_delete hv.toCore hb hcnt hld_succ hrk_del hv.curEp_or hv.bufCur_valid
-              hframe
-          rw [hframe.curEp]
-          exact ⟨hia_eq ▸ hv.bufCur_valid.1, hna_eq ▸ hia_eq ▸ hv.bufCur_valid.2.1, hmap_cur⟩
-        bufOld_valid := hbufOld' }
+  refine ⟨fastDelete_coreFastInv hv hb_eq hcnt hld_lt hq_del hframe hlive_b, ?_, ?_, ?_⟩
   · intro b' hb' hbb
     refine OvermarsBucketInv.of_eq_lt (hv.overmars_valid b' hb') (congrFun hframe.bktSalt b')
       (fun loc hloc => (hother_loc hb' hbb hloc).2 _)

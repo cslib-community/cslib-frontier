@@ -15,7 +15,6 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1040,6 +1039,129 @@ theorem ltMask_mul_swarOnes_lt_two_pow {fpBits capLanes m q keysWord : ℕ} (hm 
         congr 2
         omega
 
+/-- Small-regime case of `fits_mkWhpParams`. -/
+theorem fits_mkWhpParams_small {base c U V w n_max : ℕ}
+    (hw : 0 < w) (hsm : n_max < whpThreshold c) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
+    (hfit : Fits w (base + whpSpace c U V w n_max)) :
+    (∀ i : Fin 68, Fits w (mkWhpCoreParams c U V w n_max i)) ∧
+    (∀ j : Fin 16, Fits w (wpHash1 (mkWhpParams c U V w n_max) j) ∧
+      Fits w (wpHash2 (mkWhpParams c U V w n_max) j)) := by
+  have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
+  have hn_lt : n_max < 2 ^ w := hnU.trans_lt hU
+  rw [whpSpace, ite_eq_left hsm] at hfit
+  have hend := smallOffsets_eq U V w n_max
+  dsimp only [offSmallVals, offSmallKeys, offSmallPres] at hend
+  refine ⟨fun i => ?_, fun j => ?_⟩
+  · dsimp only [mkWhpCoreParams]
+    rw [ite_eq_left hsm]
+    split
+    · exact Nat.one_lt_two_pow hw.ne'
+    · exact hw_lt
+    · exact hn_lt
+    · exact hU
+    · exact hV
+    · exact (keyBits_le_w hU).trans_lt hw_lt
+    · exact (valBits_le_w hV).trans_lt hw_lt
+    all_goals wram_omega
+  · rw [mkWhpParams, ite_eq_left hsm]
+    exact ⟨Nat.two_pow_pos w, Nat.two_pow_pos w⟩
+
+/-- Large-regime case of `fits_mkWhpParams`. -/
+theorem fits_mkWhpParams_large {base c U V w n_max : ℕ}
+    (hw : 0 < w) (hth : whpThreshold c ≤ n_max) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
+    (hfit : Fits w (base + whpSpace c U V w n_max)) :
+    (∀ i : Fin 68, Fits w (mkWhpCoreParams c U V w n_max i)) ∧
+    (∀ j : Fin 16, Fits w (wpHash1 (mkWhpParams c U V w n_max) j) ∧
+      Fits w (wpHash2 (mkWhpParams c U V w n_max) j)) := by
+  have hsm : ¬n_max < whpThreshold c := Nat.not_lt.mpr hth
+  have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
+  have hn_lt : n_max < 2 ^ w := hnU.trans_lt hU
+  have h0_fit : Fits w 0 := Nat.two_pow_pos w
+  obtain ⟨henv1, henv2⟩ := hashEnvs_of_large hw hth hnU hU hfit
+  rw [whpSpace, ite_eq_right hsm] at hfit
+  have hend := largeOffsets_eq c U V w n_max
+  have hlog_w := log_n_max_lt_w hth hnU hU
+  have hlog_ge := log_ge_mul_ell hth
+  have hell := one_le_logLogFactor n_max
+  obtain ⟨hM_ge, hns_lt, htl_lt, h8L_lt, hsMax_lt, hmt_lt, hq_lt, hpbc_lt⟩ :=
+    large_bounds_lt_n_max hth
+  obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
+  have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
+    (Nat.le_mul_of_pos_right _ (globalPtrBits_pos_of_large hth)).trans htc_le
+  have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
+  have hkw_log := keysWordBitsWhp_lt_log hth
+  have hvw_log := valsWordBitsWhp_lt_log hth
+  have hM_le_n : numBucketsWhp n_max ≤ n_max :=
+    numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
+  have hch := largeOffsetChain c U V w n_max
+  have hfp_w : fpBitsWhp n_max < w := by wram_omega
+  have hkw_w : keysWordBitsWhp n_max < w := by omega
+  have hkl_w : keyLaneBitsWhp n_max < w := by omega
+  have hvl_w : valLaneBitsWhp n_max < w := by omega
+  have h2t_w : 2 * tMinWhp n_max < w := (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans_lt hkw_w
+  refine ⟨fun i => ?_, fun j => ?_⟩
+  · dsimp only [mkWhpCoreParams]
+    rw [ite_eq_right hsm]
+    split
+    · exact h0_fit
+    · exact hw_lt
+    · exact hn_lt
+    · exact hU
+    · exact hV
+    · exact (keyBits_le_w hU).trans_lt hw_lt
+    · exact (valBits_le_w hV).trans_lt hw_lt
+    · exact h0_fit
+    · exact h0_fit
+    · exact h0_fit
+    · exact ((Nat.sub_le _ _).trans_lt hlog_w).trans hw_lt
+    · exact hM_le_n.trans_lt hn_lt
+    · exact (Nat.sub_le _ _).trans_lt (hM_le_n.trans_lt hn_lt)
+    · exact ((Nat.sub_le _ _).trans (keyBits_le_w hU)).trans_lt hw_lt
+    · exact hfp_w.trans hw_lt
+    · exact Nat.pow_lt_pow_right (by decide) hfp_w
+    · exact ((Nat.div_le_self _ 4).trans_lt hlog_w).trans hw_lt
+    · exact hpbc_lt.trans hn_lt
+    · exact (Nat.sub_le _ _).trans_lt (hpbc_lt.trans hn_lt)
+    · have hq_pos : 1 ≤ qEpochWhp n_max := Nat.one_le_pow 18 _ (slabScale_pos n_max)
+      have : cTabWhp c < maxTrieNodesWhp c n_max := by
+        calc cTabWhp c ≤ (cTabWhp c + 1) * 1 := by omega
+          _ ≤ (cTabWhp c + 1) * qEpochWhp n_max := Nat.mul_le_mul_left _ hq_pos
+          _ < maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
+      exact (this.trans hmt_lt).trans hn_lt
+    · exact hsMax_lt.trans hn_lt
+    · exact (hrc_lt.trans hq_lt).trans hn_lt
+    · exact hq_lt.trans hn_lt
+    · exact (Nat.div_le_self _ _).trans_lt hn_lt
+    · exact ((Nat.sub_le _ _).trans (Nat.div_le_self _ _)).trans_lt hn_lt
+    · exact ((Nat.le_add_left _ _).trans_lt htl_lt).trans hn_lt
+    · exact htl_lt.trans hn_lt
+    · exact ((Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)).trans_lt hn_lt
+    · exact (Nat.sub_le _ _).trans_lt hn_lt
+    · exact (Nat.mul_le_mul_right _ (by decide : 5 ≤ 8)).trans_lt (h8L_lt.trans hn_lt)
+    · exact (globalPtrBits_le_w hnU hU).trans_lt hw_lt
+    · exact (by omega : 12 * logLogFactor n_max + 4 < w).trans hw_lt
+    · exact htc_n.trans_lt hn_lt
+    · exact hmt_lt.trans hn_lt
+    · rw [hMaxBTree_eq]
+      exact (by omega : 42 < 1024).trans (hM_ge.trans_lt (hM_le_n.trans_lt hn_lt))
+    · have ht : tMinWhp n_max ≤ Nat.log 2 n_max := max_le (by omega) (Nat.div_le_self _ _)
+      exact (ht.trans_lt hlog_w).trans hw_lt
+    · exact h2t_w.trans hw_lt
+    · exact ((Nat.sub_le _ _).trans_lt h2t_w).trans hw_lt
+    · exact hkl_w.trans hw_lt
+    · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hkl_w)
+    · exact (swarOnes_lt _ _).trans (Nat.pow_lt_pow_right (by decide) hkw_w)
+    · exact (by omega : valsWordBitsWhp n_max < w).trans hw_lt
+    · exact hkw_w.trans hw_lt
+    · exact hvl_w.trans hw_lt
+    · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hvl_w)
+    · exact (by unfold nodeMetaBitsWhp; omega : nodeMetaBitsWhp n_max < w).trans hw_lt
+    · exact hns_lt.trans hn_lt
+    all_goals wram_omega
+  · rw [mkWhpParams, ite_eq_right hsm]
+    exact ⟨BitPackedDoubleTabulation.fits_mkHashParams henv1 j,
+      BitPackedDoubleTabulation.fits_mkHashParams henv2 j⟩
+
 /-- Every word in the 100-word `WordEncoding.encode (mkWhpParams c U V w n_max)` vector fits in `w`
 bits under standard dictionary parameter admissibility. -/
 theorem fits_mkWhpParams {base c U V w n_max : ℕ}
@@ -1047,118 +1169,10 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
     (hfit : Fits w (base + whpSpace c U V w n_max)) :
     (∀ i : Fin 68, Fits w (mkWhpCoreParams c U V w n_max i)) ∧
     (∀ j : Fin 16, Fits w (wpHash1 (mkWhpParams c U V w n_max) j) ∧
-      Fits w (wpHash2 (mkWhpParams c U V w n_max) j)) := by
-  have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
-  have hn_lt : n_max < 2 ^ w := hnU.trans_lt hU
-  have h0_fit : Fits w 0 := Nat.two_pow_pos w
-  have h1_fit : Fits w 1 := Nat.one_lt_two_pow hw.ne'
-  by_cases hsm : n_max < whpThreshold c
-  · rw [whpSpace, ite_eq_left hsm] at hfit
-    have hend := smallOffsets_eq U V w n_max
-    dsimp only [offSmallVals, offSmallKeys, offSmallPres] at hend
-    refine ⟨fun i => ?_, fun j => ?_⟩
-    · dsimp only [mkWhpCoreParams]
-      rw [ite_eq_left hsm]
-      split
-      · exact h1_fit
-      · exact hw_lt
-      · exact hn_lt
-      · exact hU
-      · exact hV
-      · exact (keyBits_le_w hU).trans_lt hw_lt
-      · exact (valBits_le_w hV).trans_lt hw_lt
-      all_goals wram_omega
-    · rw [mkWhpParams, ite_eq_left hsm]
-      exact ⟨h0_fit, h0_fit⟩
-  · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
-    obtain ⟨henv1, henv2⟩ := hashEnvs_of_large hw hth hnU hU hfit
-    rw [whpSpace, ite_eq_right hsm] at hfit
-    have hend := largeOffsets_eq c U V w n_max
-    have hlog_w := log_n_max_lt_w hth hnU hU
-    have hlog_ge := log_ge_mul_ell hth
-    have hell := one_le_logLogFactor n_max
-    obtain ⟨hM_ge, hns_lt, htl_lt, h8L_lt, hsMax_lt, hmt_lt, hq_lt, hpbc_lt⟩ :=
-      large_bounds_lt_n_max hth
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
-    have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
-    have hkw_log := keysWordBitsWhp_lt_log hth
-    have hvw_log := valsWordBitsWhp_lt_log hth
-    have hM_le_n : numBucketsWhp n_max ≤ n_max :=
-      numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
-    have hch := largeOffsetChain c U V w n_max
-    have hkl_pos : 0 < keyLaneBitsWhp n_max := Nat.succ_pos _
-    have hfp_w : fpBitsWhp n_max < w := by wram_omega
-    have hkw_w : keysWordBitsWhp n_max < w := by omega
-    have hkl_w : keyLaneBitsWhp n_max < w := by omega
-    have hvl_w : valLaneBitsWhp n_max < w := by omega
-    have h2t_w : 2 * tMinWhp n_max < w := (Nat.le_mul_of_pos_right _ hkl_pos).trans_lt hkw_w
-    refine ⟨fun i => ?_, fun j => ?_⟩
-    · dsimp only [mkWhpCoreParams]
-      rw [ite_eq_right hsm]
-      split
-      · exact h0_fit
-      · exact hw_lt
-      · exact hn_lt
-      · exact hU
-      · exact hV
-      · exact (keyBits_le_w hU).trans_lt hw_lt
-      · exact (valBits_le_w hV).trans_lt hw_lt
-      · exact h0_fit
-      · exact h0_fit
-      · exact h0_fit
-      · exact ((Nat.sub_le _ _).trans_lt hlog_w).trans hw_lt
-      · exact hM_le_n.trans_lt hn_lt
-      · exact (Nat.sub_le _ _).trans_lt (hM_le_n.trans_lt hn_lt)
-      · exact ((Nat.sub_le _ _).trans (keyBits_le_w hU)).trans_lt hw_lt
-      · exact hfp_w.trans hw_lt
-      · exact Nat.pow_lt_pow_right (by decide) hfp_w
-      · exact ((Nat.div_le_self _ 4).trans_lt hlog_w).trans hw_lt
-      · exact hpbc_lt.trans hn_lt
-      · exact (Nat.sub_le _ _).trans_lt (hpbc_lt.trans hn_lt)
-      · have hq_pos : 1 ≤ qEpochWhp n_max := Nat.one_le_pow 18 _ (slabScale_pos n_max)
-        have : cTabWhp c < maxTrieNodesWhp c n_max := by
-          calc cTabWhp c ≤ (cTabWhp c + 1) * 1 := by omega
-            _ ≤ (cTabWhp c + 1) * qEpochWhp n_max := Nat.mul_le_mul_left _ hq_pos
-            _ < maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
-        exact (this.trans hmt_lt).trans hn_lt
-      · exact hsMax_lt.trans hn_lt
-      · exact (hrc_lt.trans hq_lt).trans hn_lt
-      · exact hq_lt.trans hn_lt
-      · exact (Nat.div_le_self _ _).trans_lt hn_lt
-      · exact ((Nat.sub_le _ _).trans (Nat.div_le_self _ _)).trans_lt hn_lt
-      · exact ((Nat.le_add_left _ _).trans_lt htl_lt).trans hn_lt
-      · exact htl_lt.trans hn_lt
-      · exact ((Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)).trans_lt hn_lt
-      · exact (Nat.sub_le _ _).trans_lt hn_lt
-      · exact (Nat.mul_le_mul_right _ (by decide : 5 ≤ 8)).trans_lt (h8L_lt.trans hn_lt)
-      · exact (globalPtrBits_le_w hnU hU).trans_lt hw_lt
-      · exact (by omega : 12 * logLogFactor n_max + 4 < w).trans hw_lt
-      · exact htc_n.trans_lt hn_lt
-      · exact hmt_lt.trans hn_lt
-      · rw [hMaxBTree_eq]
-        exact (by omega : 42 < 1024).trans (hM_ge.trans_lt (hM_le_n.trans_lt hn_lt))
-      · have ht : tMinWhp n_max ≤ Nat.log 2 n_max := by
-          unfold tMinWhp
-          exact max_le (by omega) (Nat.div_le_self _ _)
-        exact (ht.trans_lt hlog_w).trans hw_lt
-      · exact h2t_w.trans hw_lt
-      · exact ((Nat.sub_le _ _).trans_lt h2t_w).trans hw_lt
-      · exact hkl_w.trans hw_lt
-      · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hkl_w)
-      · exact (swarOnes_lt _ _).trans (Nat.pow_lt_pow_right (by decide) hkw_w)
-      · exact (by omega : valsWordBitsWhp n_max < w).trans hw_lt
-      · exact hkw_w.trans hw_lt
-      · exact hvl_w.trans hw_lt
-      · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hvl_w)
-      · exact (by unfold nodeMetaBitsWhp; omega : nodeMetaBitsWhp n_max < w).trans hw_lt
-      · exact hns_lt.trans hn_lt
-      all_goals wram_omega
-    · rw [mkWhpParams, ite_eq_right hsm]
-      exact ⟨BitPackedDoubleTabulation.fits_mkHashParams henv1 j,
-        BitPackedDoubleTabulation.fits_mkHashParams henv2 j⟩
+      Fits w (wpHash2 (mkWhpParams c U V w n_max) j)) :=
+  (lt_or_ge n_max (whpThreshold c)).elim
+    (fun hsm => fits_mkWhpParams_small hw hsm hnU hU hV hfit)
+    (fun hth => fits_mkWhpParams_large hw hth hnU hU hV hfit)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
