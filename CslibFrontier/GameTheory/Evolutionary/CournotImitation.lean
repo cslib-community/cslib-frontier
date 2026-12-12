@@ -13,8 +13,6 @@ public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Data.Fintype.Sets
-import Mathlib.Order.Interval.Set.ProjIcc
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
