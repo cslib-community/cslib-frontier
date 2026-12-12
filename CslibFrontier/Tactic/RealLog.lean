@@ -447,6 +447,8 @@ private def mkCastOfNatEq (rc : RealCache) (n : Nat) : MetaM Expr :=
 
 /-- Fast local-context index + per-goal side-condition memoization. -/
 private structure SideState where
+  rootNumIndices : Nat := 0
+  rootDeclsSize : Nat := 0
   posMap : Std.HashMap Expr Expr := {}
   nonnegMap : Std.HashMap Expr Expr := {}
   neZeroMap : Std.HashMap Expr Expr := {}
@@ -466,9 +468,14 @@ private structure SideState where
 
 private abbrev SideCache := IO.Ref SideState
 
+private def isRootLCtx (sc : SideCache) : MetaM Bool := do
+  let st ← sc.get
+  let lctx ← getLCtx
+  return lctx.numIndices == st.rootNumIndices && lctx.decls.size == st.rootDeclsSize
+
 private def buildSideCache (rc : RealCache) : MetaM SideCache := do
   let lctx ← getLCtx
-  let mut st : SideState := {}
+  let mut st : SideState := { rootNumIndices := lctx.numIndices, rootDeclsSize := lctx.decls.size }
   let mut ltEdges : Array (Expr × Expr × Expr) := #[]
   let mut leEdges : Array (Expr × Expr × Expr) := #[]
   let mut natLtEdges : Array (Expr × Expr × Expr) := #[]
@@ -693,9 +700,12 @@ mutual
 private partial def provePosStruct? (rc : RealCache) (sc : SideCache) (e : Expr) :
     MetaM (Option Expr) := do
   let e ← instantiateMVars e
-  if let some res := (← sc.get).posMemo.get? e then return res
+  let atRoot ← isRootLCtx sc
+  if atRoot then
+    if let some res := (← sc.get).posMemo.get? e then return res
   let res ← go e
-  sc.modify fun s => { s with posMemo := s.posMemo.insert e res }
+  if atRoot then
+    sc.modify fun s => { s with posMemo := s.posMemo.insert e res }
   return res
 where
   go (e : Expr) : MetaM (Option Expr) := do
@@ -794,9 +804,12 @@ where
 private partial def proveNonnegStruct? (rc : RealCache) (sc : SideCache) (e : Expr) :
     MetaM (Option Expr) := do
   let e ← instantiateMVars e
-  if let some res := (← sc.get).nonnegMemo.get? e then return res
+  let atRoot ← isRootLCtx sc
+  if atRoot then
+    if let some res := (← sc.get).nonnegMemo.get? e then return res
   let res ← go e
-  sc.modify fun s => { s with nonnegMemo := s.nonnegMemo.insert e res }
+  if atRoot then
+    sc.modify fun s => { s with nonnegMemo := s.nonnegMemo.insert e res }
   return res
 where
   go (e : Expr) : MetaM (Option Expr) := do
@@ -855,9 +868,12 @@ where
 private partial def proveGtOneStruct? (rc : RealCache) (sc : SideCache) (e : Expr) :
     MetaM (Option Expr) := do
   let e ← instantiateMVars e
-  if let some res := (← sc.get).gtOneMemo.get? e then return res
+  let atRoot ← isRootLCtx sc
+  if atRoot then
+    if let some res := (← sc.get).gtOneMemo.get? e then return res
   let res ← go e
-  sc.modify fun s => { s with gtOneMemo := s.gtOneMemo.insert e res }
+  if atRoot then
+    sc.modify fun s => { s with gtOneMemo := s.gtOneMemo.insert e res }
   return res
 where
   go (e : Expr) : MetaM (Option Expr) := do
@@ -887,9 +903,12 @@ where
 private partial def proveGeOneStruct? (rc : RealCache) (sc : SideCache) (e : Expr) :
     MetaM (Option Expr) := do
   let e ← instantiateMVars e
-  if let some res := (← sc.get).geOneMemo.get? e then return res
+  let atRoot ← isRootLCtx sc
+  if atRoot then
+    if let some res := (← sc.get).geOneMemo.get? e then return res
   let res ← go e
-  sc.modify fun s => { s with geOneMemo := s.geOneMemo.insert e res }
+  if atRoot then
+    sc.modify fun s => { s with geOneMemo := s.geOneMemo.insert e res }
   return res
 where
   go (e : Expr) : MetaM (Option Expr) := do
@@ -939,9 +958,12 @@ end
 private partial def proveNeZeroStruct? (rc : RealCache) (sc : SideCache) (e : Expr) :
     MetaM (Option Expr) := do
   let e ← instantiateMVars e
-  if let some res := (← sc.get).neZeroMemo.get? e then return res
+  let atRoot ← isRootLCtx sc
+  if atRoot then
+    if let some res := (← sc.get).neZeroMemo.get? e then return res
   let res ← go e
-  sc.modify fun s => { s with neZeroMemo := s.neZeroMemo.insert e res }
+  if atRoot then
+    sc.modify fun s => { s with neZeroMemo := s.neZeroMemo.insert e res }
   return res
 where
   go (e : Expr) : MetaM (Option Expr) := do
@@ -1123,7 +1145,8 @@ private def tryProveSide (rc : RealCache) (sc : SideCache) (ty : Expr)
     (tactics? : Option (Array (TSyntax `tactic)) := none) :
     MetaM (Option Expr) := do
   let ty ← instantiateMVars ty
-  if tactics?.isNone then
+  let useMemo ← if tactics?.isNone then isRootLCtx sc else pure false
+  if useMemo then
     if let some res := (← sc.get).sideMemo.get? ty then return res
   let res ← withDefault do
     let t := ty.cleanupAnnotations
@@ -1191,7 +1214,7 @@ private def tryProveSide (rc : RealCache) (sc : SideCache) (ty : Expr)
       if let some pf ← tryPositivityDirect ty then return some pf
       if ← closesLinarithFast g #[] false (some ty) then return ← checkProofType m ty
       return none
-  if tactics?.isNone then
+  if useMemo then
     sc.modify fun s => { s with sideMemo := s.sideMemo.insert ty res }
   return res
 
@@ -1417,7 +1440,8 @@ private def addLogSignFacts (rc : RealCache) (sc : SideCache) (g : MVarId)
             return some (mkApp2 (mkConst ``Real.log_nonneg) b hGe')
         tryBound geTy ``Real.log_nonneg
       if let some pf := res? then
-        let (fv, gNext) ← (← gCur.assert (← mkFreshUserName `hlog_sign)
+        let signName ← gCur.withContext (mkFreshUserName `hlog_sign)
+        let (fv, gNext) ← (← gCur.assert signName
           (← gCur.withContext (inferType pf)) pf).intro1P
         gCur := gNext
         scCur ← gCur.withContext (buildSideCache rc)
@@ -1520,10 +1544,12 @@ private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftL
         if let some (logPf, rPos?) := logPf? then
           didLift := true
           if let some rPos := rPos? then
-            let (_, gPos) ← (← gTmp.assert (← mkFreshUserName `hlog_rpos)
+            let rPosName ← gTmp.withContext (mkFreshUserName `hlog_rpos)
+            let (_, gPos) ← (← gTmp.assert rPosName
               (← gTmp.withContext (inferType rPos)) rPos).intro1P
             gTmp := gPos
-          let (fvLog, g2) ← (← gTmp.assert (← mkFreshUserName `hlog_img)
+          let imgName ← gTmp.withContext (mkFreshUserName `hlog_img)
+          let (fvLog, g2) ← (← gTmp.assert imgName
             (← gTmp.withContext (inferType logPf)) logPf).intro1P
           let (g3, fvLog') ← expandLogsAtFVar rc ctx factorLogs factoredRef? g2 fvLog
           gTmp := g3; outDirect := outDirect.push fvLog'; outLift := outLift.push fvLog'
@@ -1594,12 +1620,14 @@ private def anyInGoalAndNames (pred : Expr → Bool) (g : MVarId) (names : Array
 private def closeAfterFieldSimp (g : MVarId) (rk : RelKind) (added : Array FVarId)
     (names : Array Name) (nlin : Bool) : MetaM Bool :=
   tryMeta do
+    let addedNames ← getFVarNames g added
     let g1 ← tryFieldSimpHyps g names
     let some rem ← runMetaTactic g1 (← `(tactic| try field_simp)) | return false
     for sub in rem do
       if rk == .eq && !nlin then
         if ← closesRingDirect sub then continue
-      if !(← closesLinarithFast sub added nlin) then return false
+      let addedSub ← resolveFVarNames sub addedNames
+      if !(← closesLinarithFast sub addedSub nlin) then return false
     return true
 
 private def tryCloseFast (rk : RelKind) (added : Array FVarId) (names : Array Name)

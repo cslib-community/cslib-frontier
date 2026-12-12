@@ -117,6 +117,17 @@ example (x y : ℝ) (hxy : x ≤ y) :
     x * Real.log (3 - 2 : ℝ) ≤ y * Real.log (3 - 2 : ℝ) := by real_log
 example (x : ℝ) : let L := Real.log 4; L ≤ x → Real.log 4 ≤ x := by
   intro L h; real_log
+example (a : ℝ) (f : (0 < a → ℝ) → ℝ) :
+    Real.log 2 + f (fun _ : 0 < a => Real.log (a * 2)) + f (fun _ : 0 < a => Real.log (a * 3)) =
+    Real.log 2 + f (fun _ : 0 < a => Real.log a + Real.log 2) +
+      f (fun _ : 0 < a => Real.log a + Real.log 3) := by real_log
+example (a : ℝ) (f : (0 < a → ℝ) → ℝ) :
+    Real.log (a * 2) + f (fun _ : 0 < a => Real.log (a * 3)) =
+    Real.log (a * 2) + f (fun _ : 0 < a => Real.log a + Real.log 3) := by real_log
+example (a b x y : ℝ) (ha : 1 < a) (hb : 1 < b) (hxy : x < y) :
+    x * (Real.log a + Real.log b) < y * (Real.log a + Real.log b) := by real_log
+example (a b c : ℝ) (hc : 1 < c) (h : Real.log a / Real.log c ≤ Real.log b / Real.log c) :
+    Real.log a ≤ Real.log b := by real_log [h]
 
 -- Outer metavariable isolation:
 -- (1) `clearMVarPropHyps` clears contradictory mvar hyps so `linarith` cannot depend on `?c`
