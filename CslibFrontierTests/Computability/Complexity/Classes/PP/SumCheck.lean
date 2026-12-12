@@ -32,18 +32,20 @@ namespace CslibFrontierTests.Computability.Complexity.Classes.PP.SumCheck
 /-! ### 1. Concrete prime supply and divisibility bounds -/
 
 example :
-    7 ∈ SumCheck.primeList 5 3 ∧ 3 ≤ (SumCheck.primeList 5 3).length :=
+    7 ∈ SumCheck.primeList 5 3 ∧
+    3 ≤ (SumCheck.primeList 5 3).length ∧
+    (SumCheck.primeList 5 3).Pairwise (· < ·) :=
   ⟨SumCheck.mem_primeList.2 ⟨by norm_num, by omega, by unfold SumCheck.primeSearchBound; omega⟩,
-    SumCheck.le_length_primeList 5 3⟩
+    SumCheck.le_length_primeList 5 3, SumCheck.pairwise_lt_primeList 5 3⟩
 
+-- Divisibility bound holds for `k = 6 > [2, 3, 5, 7].length`, as out-of-range `0`s fail `∣ 6`.
 example :
-    (Finset.univ.filter fun i : Fin 4 => [2, 3, 5, 7].getD i.val 0 ∣ 6).card ≤ 3 :=
+    (Finset.univ.filter fun i : Fin 6 => [2, 3, 5, 7].getD i.val 0 ∣ 6).card ≤ 3 :=
   SumCheck.card_prime_dvd_le_of_le_two_pow
     (by decide : [2, 3, 5, 7].Nodup)
     (fun p hp => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl | rfl <;> norm_num)
-    (by decide : 4 ≤ [2, 3, 5, 7].length)
     (by omega : 0 < 6)
     (by decide : 6 ≤ 2 ^ 3)
 
@@ -156,12 +158,16 @@ example (oracle : List ℕ → ℕ → ℕ) :
       have := (ZMod.natCast_eq_natCast_iff' 2 3 7).1 h
       omega) oracle
 
-/-- Modular evaluation and Lagrange interpolation range bounds at `p = 7`. -/
+/-- Modular evaluation and Lagrange interpolation range bounds and kernel evaluation at `p = 7`. -/
 example :
     SumCheck.evalMod 7 orTwoCNF [1, 0] < 7 ∧
-    SumCheck.lagrangeEvalMod 7 2 3 [1, 2, 3] < 7 :=
+    SumCheck.lagrangeEvalMod 7 2 3 [1, 2, 3] < 7 ∧
+    SumCheck.evalMod 7 orTwoCNF [1, 0] = 1 ∧
+    SumCheck.evalMod 7 orTwoCNF [0, 0] = 0 ∧
+    SumCheck.sumCheckVerify emptyCNF 7 1 (fun _ _ => 0) [] = true :=
   ⟨SumCheck.evalMod_lt (by omega) orTwoCNF [1, 0],
-    SumCheck.lagrangeEvalMod_lt (by omega) 2 3 [1, 2, 3]⟩
+    SumCheck.lagrangeEvalMod_lt (by omega) 2 3 [1, 2, 3],
+    rfl, rfl, rfl⟩
 
 /-- Polynomial-time certificate instantiation for `sumCheckVerify` with a constant zero oracle. -/
 example :
