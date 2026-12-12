@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Discharge
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Size
@@ -129,16 +130,10 @@ theorem isEpsOptimal_init_zero_pi {n : ℕ} (M : CostNetwork (Fin n) ℤ)
     IsEpsOptimal (scaledNetwork M) f₀Sc (fun _ => 0) ((2 ^ (maxScaledCost M).size : ℕ) : ℤ) := by
   have hlt_pow : maxScaledCost M < 2 ^ (maxScaledCost M).size := Nat.lt_size_self _
   intro a _
-  have ha_le : ((scaledNetwork M).resCost a).natAbs ≤ maxScaledCost M := by
-    unfold maxScaledCost
-    rcases a with ⟨u, v, b⟩
-    cases b
-    · simpa [CostNetwork.resCost, Int.natAbs_neg] using
-        Finset.le_sup (f := fun p : Fin n × Fin n => ((scaledNetwork M).cost p.fst p.snd).natAbs)
-          (Finset.mem_univ (v, u))
-    · simpa [CostNetwork.resCost] using
-        Finset.le_sup (f := fun p : Fin n × Fin n => ((scaledNetwork M).cost p.fst p.snd).natAbs)
-          (Finset.mem_univ (u, v))
+  have ha_le : ((scaledNetwork M).resCost a).natAbs ≤ maxScaledCost M :=
+    resCost_natAbs_le (scaledNetwork M) (fun u v =>
+      Finset.le_sup (f := fun p : Fin n × Fin n => ((scaledNetwork M).cost p.fst p.snd).natAbs)
+        (Finset.mem_univ (u, v))) a
   have h1 : -(maxScaledCost M : ℤ) ≤ (scaledNetwork M).resCost a := by
     rcases Int.natAbs_eq ((scaledNetwork M).resCost a) with hc | hc <;> omega
   simp only [resReducedCost, add_zero, sub_zero]
@@ -220,22 +215,18 @@ theorem balanceCheck_of_flow (inst : CostFlowInstance) (f : inst.toCostNetwork.F
     balanceCheck inst = true := by
   unfold balanceCheck
   rw [decide_eq_true_eq]
-  refine ⟨?_, fun v => ?_⟩
-  · have h : (∑ v : Fin inst.n, inst.balance v) =
-        ∑ v : Fin inst.n, ((∑ w : Fin inst.n, (f v w : ℤ)) - ∑ u : Fin inst.n, (f u v : ℤ)) :=
-      Finset.sum_congr rfl fun v _ => (f.balance_eq v).symm
-    rw [h, Finset.sum_sub_distrib, Finset.sum_comm, sub_self]
-  · have hbal := f.balance_eq v
-    simp only [CostFlowInstance.toCostNetwork] at hbal
-    have hout_le : (∑ w : Fin inst.n, (f v w : ℤ)) ≤ ∑ w : Fin inst.n, (inst.cap v w : ℤ) :=
-      Finset.sum_le_sum fun w _ => Int.ofNat_le.mpr (f.le_cap v w)
-    have hin_le : (∑ u : Fin inst.n, (f u v : ℤ)) ≤ ∑ u : Fin inst.n, (inst.cap u v : ℤ) :=
-      Finset.sum_le_sum fun u _ => Int.ofNat_le.mpr (f.le_cap u v)
-    have hout_nn : (0 : ℤ) ≤ ∑ w : Fin inst.n, (f v w : ℤ) :=
-      Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-    have hin_nn : (0 : ℤ) ≤ ∑ u : Fin inst.n, (f u v : ℤ) :=
-      Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-    exact ⟨fun _ => by omega, fun _ => by omega⟩
+  refine ⟨sum_balance_eq_zero_of_flow f, fun v => ?_⟩
+  have hbal := f.balance_eq v
+  simp only [CostFlowInstance.toCostNetwork] at hbal
+  have hout_le : (∑ w : Fin inst.n, (f v w : ℤ)) ≤ ∑ w : Fin inst.n, (inst.cap v w : ℤ) :=
+    Finset.sum_le_sum fun w _ => Int.ofNat_le.mpr (f.le_cap v w)
+  have hin_le : (∑ u : Fin inst.n, (f u v : ℤ)) ≤ ∑ u : Fin inst.n, (inst.cap u v : ℤ) :=
+    Finset.sum_le_sum fun u _ => Int.ofNat_le.mpr (f.le_cap u v)
+  have hout_nn : (0 : ℤ) ≤ ∑ w : Fin inst.n, (f v w : ℤ) :=
+    Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
+  have hin_nn : (0 : ℤ) ≤ ∑ u : Fin inst.n, (f u v : ℤ) :=
+    Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
+  exact ⟨fun _ => by omega, fun _ => by omega⟩
 
 private theorem phase1_totalCost_eq (inst : CostFlowInstance) (g : (phase1Network inst).Flow) :
     g.totalCost =
@@ -387,35 +378,45 @@ private theorem extendFlowToPhase1_balance_eq (inst : CostFlowInstance)
 private def extendFlowToPhase1 (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow) :
     (phase1Network inst).Flow where
   toFun := extendFlowToPhase1Fn inst f
-  le_cap := by exact extendFlowToPhase1_le_cap inst f
-  balance_eq := by exact extendFlowToPhase1_balance_eq inst f
+  le_cap := extendFlowToPhase1_le_cap inst f
+  balance_eq := extendFlowToPhase1_balance_eq inst f
+
+/-- Zero circulation on `phase1Network inst` (the starting flow for Phase I). -/
+@[expose] def phase1WitnessFlow (inst : CostFlowInstance) : (phase1Network inst).Flow :=
+  CostNetwork.Flow.zero (phase1Network inst) fun _ => rfl
+
+theorem restrictPhase1_le_cap (inst : CostFlowInstance)
+    {g : Fin (inst.n + 1) → Fin (inst.n + 1) → ℕ}
+    (hle : ∀ u v, g u v ≤ (phase1Network inst).cap u v) (u v : Fin inst.n) :
+    g u.castSucc v.castSucc ≤ inst.toCostNetwork.cap u v := by
+  simpa [phase1Network, CostFlowInstance.toCostNetwork, u.isLt, v.isLt] using
+    hle u.castSucc v.castSucc
+
+theorem restrictPhase1Flow_balance_eq (inst : CostFlowInstance) (g : (phase1Network inst).Flow)
+    (hsat : Phase1Saturated inst g.toFun) (v : Fin inst.n) :
+    (∑ w : Fin inst.n, (g v.castSucc w.castSucc : ℤ)) -
+      (∑ u : Fin inst.n, (g u.castSucc v.castSucc : ℤ)) = inst.toCostNetwork.balance v := by
+  have hgb := g.balance_eq v.castSucc
+  rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc] at hgb
+  obtain ⟨hrv, hvr⟩ := hsat v
+  rw [hrv, hvr, phase1Network_cap_last_castSucc, phase1Network_cap_castSucc_last] at hgb
+  simp only [phase1Network, CostFlowInstance.toCostNetwork] at hgb ⊢
+  split_ifs at hgb <;> omega
 
 /-- Restrict a pseudoflow on `phase1Network inst` to the original `Fin inst.n` vertices. -/
 @[expose] def restrictPhase1Pseudoflow (inst : CostFlowInstance)
     (f₁ : Pseudoflow (phase1Network inst)) :
     Pseudoflow inst.toCostNetwork where
   toFun u v := f₁.toFun u.castSucc v.castSucc
-  le_cap u v := by
-    have h := f₁.le_cap u.castSucc v.castSucc
-    simpa [phase1Network, CostFlowInstance.toCostNetwork, u.isLt, v.isLt] using h
+  le_cap := restrictPhase1_le_cap inst f₁.le_cap
 
 /-- Restrict a saturating circulation on `phase1Network inst` to a feasible flow on
 `inst.toCostNetwork`. -/
 @[expose] def restrictPhase1Flow (inst : CostFlowInstance) (g : (phase1Network inst).Flow)
     (hsat : Phase1Saturated inst g.toFun) : inst.toCostNetwork.Flow where
   toFun u v := g u.castSucc v.castSucc
-  le_cap u v := by
-    have h := g.le_cap u.castSucc v.castSucc
-    simpa [phase1Network, CostFlowInstance.toCostNetwork, u.isLt, v.isLt] using h
-  balance_eq v := by
-    have hgb := g.balance_eq v.castSucc
-    rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc] at hgb
-    obtain ⟨hrv, hvr⟩ := hsat v
-    rw [hrv, hvr, phase1Network_cap_last_castSucc, phase1Network_cap_castSucc_last] at hgb
-    simp only [phase1Network, CostFlowInstance.toCostNetwork] at hgb ⊢
-    change (∑ w : Fin inst.n, (g v.castSucc w.castSucc : ℤ)) -
-      (∑ u : Fin inst.n, (g u.castSucc v.castSucc : ℤ)) = inst.balance v
-    split_ifs at hgb <;> omega
+  le_cap := restrictPhase1_le_cap inst g.le_cap
+  balance_eq := restrictPhase1Flow_balance_eq inst g hsat
 
 /-- If `inst.toCostNetwork` is feasible, then every minimum-cost circulation on
 `phase1Network inst` saturates all artificial arcs incident to `Fin.last inst.n`. -/

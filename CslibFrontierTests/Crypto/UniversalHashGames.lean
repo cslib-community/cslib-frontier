@@ -345,4 +345,12 @@ example : ProbComp.eval
       (fun _ => xpolyPrediction le_rfl) :=
   ⟨eval_predictionExperiment_xpolyHash le_rfl, isPPT_xpolyPrediction le_rfl⟩
 
+/-- External-module transparency witness for exposed `collisionPairToBatch`: preserves order
+`[pair.first, pair.second]` rather than reversing `[0, 1]` to `[1, 0]`. -/
+example {M : Type} (guess : ProbComp (CollisionGuess M)) :
+    collisionPairToBatch guess = ((fun pair => [pair.first, pair.second]) <$> guess) ∧
+      ProbComp.eval (collisionPairToBatch (pure (⟨0, 1⟩ : CollisionGuess ℕ))) =
+        PMF.pure [0, 1] :=
+  ⟨rfl, by simp [collisionPairToBatch, ProbComp.eval_pure]⟩
+
 end Cslib.Crypto.UHF.Tests

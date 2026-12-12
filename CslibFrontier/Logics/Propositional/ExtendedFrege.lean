@@ -186,6 +186,33 @@ theorem RefutableInSize.not_exists_eval {Γ : List (Formula V)} {s : ℕ} (h : R
   have := hL.eval hbot hσ
   simp at this
 
+/-- **Injective atom relabelling for Extended Frege**: mapping an injective `f : α → β` across
+hypotheses, target, and proof lines preserves `EF.IsProof`. -/
+theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injective f)
+    {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L) :
+    IsProof (Γ.map (Proposition.subst (var ∘ f))) (φ.subst (var ∘ f))
+      (L.map (Proposition.subst (var ∘ f))) := by
+  have hmem : ∀ (ψ : Formula α) (v : α),
+      f v ∈ (ψ.subst (var ∘ f)).atoms → v ∈ ψ.atoms := by
+    intro ψ v hv
+    obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
+    simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
+    exact hf hva ▸ ha
+  induction h with
+  | nil => exact .nil
+  | hyp _ hψ ih => exact ih.hyp (List.mem_map_of_mem hψ)
+  | ax _ hax ih => exact ih.ax (hax.subst _)
+  | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
+  | @ext L₀ v ψ _ hvψ hvΓ hvφ hvL ih =>
+    simp only [List.map_cons, Frege.subst_iff]
+    refine ih.ext (fun hv => hvψ (hmem ψ v hv)) ?_ (fun hv => hvφ (hmem φ v hv)) ?_
+    · intro γ' hγ' hv
+      obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hγ'
+      exact hvΓ γ hγ (hmem γ v hv)
+    · intro χ' hχ' hv
+      obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
+      exact hvL χ hχ (hmem χ v hv)
+
 end EF
 
 /-! ### Embedding Frege into Extended Frege, completeness, and CNF refutations -/
