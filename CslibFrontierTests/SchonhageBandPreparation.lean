@@ -20,7 +20,7 @@ open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
 open BandPreparation
 
 private def leafAt {L : ℕ} (i : Fin (10 ^ L)) : Leaf L :=
-  fun ℓ => Encoding.termAt (finFunctionFinEquiv.symm i ℓ)
+  fun ℓ => DigitCodes.termAt (finFunctionFinEquiv.symm i ℓ)
 
 private def expected {L m N : ℕ} (hm : m ≤ L)
     (X : Matrix (Fin N) (Fin (D m)) ℤ) (Y : Matrix (Fin (D m)) (Fin N) ℤ) : List ℤ :=

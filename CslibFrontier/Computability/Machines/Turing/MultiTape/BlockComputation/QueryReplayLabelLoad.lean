@@ -52,10 +52,11 @@ enc_structure encArgs : Args where
 /-- Validate the serialized block label and initialize a replay only from accepted data. -/
 @[expose] noncomputable def load (e : Q ≃ Fin s) (a : Args) : Option (Config k Q) :=
   (Encoding.NativeChecked.parse e (a.blockWidth, a.word)).map fun raw =>
-    QueryReplay.Load.load (a.inputLength, a.blockWidth, a.origins, raw)
+    QueryReplay.Load.load ⟨a.inputLength, a.blockWidth, ⟨a.origins.1, a.origins.2⟩, raw⟩
 
 variable [Finite Q]
 
+open scoped QueryReplay.Load in
 /-- Parsing, validation and replay initialization all use native space linear in the actual
 encoded arguments. The certificate is uniform in all numeric metadata and label contents. -/
 theorem load_inSpace (e : Q ≃ Fin s) :
@@ -67,8 +68,9 @@ theorem load_inSpace (e : Q ≃ Fin s) :
   have := QueryReplay.Load.load_inSpace (k := k) (Q := Q)
   refine (by space : ComputableInSpace (fun a : Args =>
       let p := Encoding.NativeChecked.parse e (a.blockWidth, a.word)
-      if p.isSome then some (QueryReplay.Load.load (a.inputLength, a.blockWidth, a.origins,
-        p.getD empty)) else none) encArgs (encSilentOption (encConfig (k := k) (Q := Q)))
+      if p.isSome then some (QueryReplay.Load.load ⟨a.inputLength, a.blockWidth,
+        ⟨a.origins.1, a.origins.2⟩, p.getD empty⟩) else none)
+      encArgs (encSilentOption (encConfig (k := k) (Q := Q)))
       fun a => (encArgs a).length).of_enc_eq ?_
   rintro ⟨N, b, origins, word⟩
   cases h : Encoding.NativeChecked.parse (k := k) e (b, word) <;>

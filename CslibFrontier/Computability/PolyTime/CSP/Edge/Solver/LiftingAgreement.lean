@@ -40,13 +40,13 @@ theorem restore_code {F : CSP Table ℕ} (f : OccurrenceLabeling F Bool)
     (vs : List ℕ) (fallback : Occurrence F) (o : Occurrence (Blossom.contract f vs)) :
     restore ⟨F, (incidenceList F).map f⟩ vs (occurrenceIndex fallback) (occurrenceIndex o) =
       occurrenceIndex (Blossom.restorePortOr f vs fallback o) := by
-  have hp : (fun p : Occurrence F => !vs.contains p.record.2.2 &&
+  have hp : (fun p : Occurrence F => !vs.contains p.record.var &&
       oldRecord F vs p.record == o.record) =
       (fun p => if h : p.var ∈ vs then false else Blossom.oldPort f vs p h == o) := by
     funext p
     by_cases h : p.var ∈ vs
     · simp [h, Occurrence.record]
-    · simp [show p.record.2.2 = p.var from rfl, h, oldRecord_record f vs p h,
+    · simp [show p.record.var = p.var from rfl, h, oldRecord_record f vs p h,
         Occurrence.record_injective.eq_iff]
   rw [restore, Contraction.contract_eq, EdgeAugmenting.labeling_map, EdgeAugmenting.recordAt_index]
   simp only [occurrences_eq_map_incidenceList, List.find?_map, Option.map_map, Function.comp_def]
@@ -161,14 +161,14 @@ theorem liftWalk_code {F : CSP Table ℕ} (f : OccurrenceLabeling F Bool) (w : W
       Contraction.connectors_eq, Contraction.contract_eq, EdgeAugmenting.labeling_map]
     have hall : (NativeWalk.edges (EdgeAugmenting.code p)).all
         (fun i => !(Blossom.connectors F (Blossom.internal w)).contains
-          (EdgeAugmenting.recordAt (Blossom.contract f (Blossom.internal w)) i).2.2) =
+          (EdgeAugmenting.recordAt (Blossom.contract f (Blossom.internal w)) i).var) =
         p.edges.all (fun o => !(Blossom.connectors F (Blossom.internal w)).contains o.var) := by
       simp [NativeWalk.edges_code, List.all_map, Function.comp_def, EdgeAugmenting.recordAt_index,
         Occurrence.record]
     have hboundary :
         (EdgeAugmenting.code p).steps.findIdx (fun pair =>
           (Blossom.connectors F (Blossom.internal w)).contains
-            (EdgeAugmenting.recordAt (Blossom.contract f (Blossom.internal w)) pair.2).2.2) =
+            (EdgeAugmenting.recordAt (Blossom.contract f (Blossom.internal w)) pair.2).var) =
         p.boundaryIndex (Blossom.connectors F (Blossom.internal w)) := by
       simp [EdgeAugmenting.code, List.findIdx_map, Walk.boundaryIndex, Function.comp_def,
         EdgeAugmenting.recordAt_index, Occurrence.record]

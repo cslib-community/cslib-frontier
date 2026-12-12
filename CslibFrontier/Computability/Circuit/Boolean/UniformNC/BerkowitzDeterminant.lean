@@ -3235,9 +3235,9 @@ private theorem reachesOut_eqB_branch {P : CounterProgram} {w : List Bool} {B pc
     {rs rs' : List ℕ} {e₁ e₂ : Expr} {out : List Bool} {p : Prop}
     (hinstr : P.instr pc = lt (Expr.const 0) (eqB e₁ e₂) lT lF)
     (hb : ∀ x ∈ rs, x ≤ B) (hp : e₁.eval rs = e₂.eval rs ↔ p)
-    (hT : p → P.ReachesOut w (P.Active B) (lT, rs) (pc', rs') out)
-    (hF : ¬ p → P.ReachesOut w (P.Active B) (lF, rs) (pc', rs') out) :
-    P.ReachesOut w (P.Active B) (pc, rs) (pc', rs') out := by
+    (hT : p → P.ReachesOut w (P.Active B) ⟨lT, rs⟩ ⟨pc', rs'⟩ out)
+    (hF : ¬ p → P.ReachesOut w (P.Active B) ⟨lF, rs⟩ ⟨pc', rs'⟩ out) :
+    P.ReachesOut w (P.Active B) ⟨pc, rs⟩ ⟨pc', rs'⟩ out := by
   apply ReachesOut.lt hinstr hb
   have hiff : (Expr.const 0).eval rs < (eqB e₁ e₂).eval rs ↔ p := by
     rw [← hp]; simp only [eval_const, eval_eqB]
@@ -3249,17 +3249,17 @@ private theorem reachesOut_eqB_branch {P : CounterProgram} {w : List Bool} {B pc
 private theorem stconToDetProgram_bit (I : STCONInstance) {B r c l : ℕ}
     (hB : I.n * I.n + 1 ≤ B) (hr : r < I.n * I.n) (hc : c < I.n * I.n) (hl : l < I.n * I.n + 1) :
     stconToDetProgram.ReachesOut I.encode (stconToDetProgram.Active B)
-      (15, [I.n, I.s, I.t, r, c, l]) (14, [I.n, I.s, I.t, r, c, l]) [stconDetBit I r c l] := by
+      ⟨15, [I.n, I.s, I.t, r, c, l]⟩ ⟨14, [I.n, I.s, I.t, r, c, l]⟩ [stconDetBit I r c l] := by
   let rs : List ℕ := [I.n, I.s, I.t, r, c, l]
   have hb : ∀ x ∈ rs, x ≤ B := stconDetRegs_le I hB hr.le hc.le hl.le
   have hfalse : stconToDetProgram.ReachesOut I.encode (stconToDetProgram.Active B)
-      (22, rs) (14, rs) [false] :=
+      ⟨22, rs⟩ ⟨14, rs⟩ [false] :=
     ReachesOut.emit (show stconToDetProgram.instr 22 = _ from rfl) hb (ReachesOut.refl _)
   have htrue : stconToDetProgram.ReachesOut I.encode (stconToDetProgram.Active B)
-      (23, rs) (14, rs) [true] :=
+      ⟨23, rs⟩ ⟨14, rs⟩ [true] :=
     ReachesOut.emit (show stconToDetProgram.instr 23 = _ from rfl) hb (ReachesOut.refl _)
   have hl0 : stconToDetProgram.ReachesOut I.encode (stconToDetProgram.Active B)
-      (17, rs) (14, rs) [decide (l = 0)] :=
+      ⟨17, rs⟩ ⟨14, rs⟩ [decide (l = 0)] :=
     reachesOut_eqB_branch (p := l = 0) (show stconToDetProgram.instr 17 = _ from rfl) hb Iff.rfl
       (fun h => by
         rw [decide_eq_true h]
@@ -3371,7 +3371,7 @@ theorem computableInLogSpace_stconToDetBits :
         le_rfl, hl₁⟩)
     [I.n, I.s, I.t, 0, 0, 0] (stconDetRegs_le I hB (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _))
     ⟨0, 0, by simp, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
-  refine ⟨(24, [I.n, I.s, I.t, N, c_end, l_end]), _, [], (h1.trans hloop).of_eq rfl, rfl, ?_,
+  refine ⟨⟨24, [I.n, I.s, I.t, N, c_end, l_end]⟩, _, [], (h1.trans hloop).of_eq rfl, rfl, ?_,
     stconDetRegs_le I hB le_rfl hc_end hl_end⟩
   simp [encBits_apply, stconToDetBits, N]
 

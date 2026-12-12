@@ -2976,18 +2976,14 @@ private theorem exists_expander_tseitin_duplicatorStrategy (n : ℕ) (hn : 25000
   obtain ⟨m, hm_le, ends, χ, hdeg, hconn, hcut, hlen, hclen, hcw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   let φ := CNF.tseitinFormula ends χ
-  let cut := Multigraph.minBalancedCut ends
-  have hm_cut : cut ≤ m := by
-    obtain ⟨S_cut, _, _, hcard⟩ :=
-      Multigraph.exists_card_edgeCut_eq_minBalancedCut ends (by simpa using (by omega : 2 ≤ n))
-    dsimp only [cut]
-    rw [← hcard]
-    exact (card_le_univ (Multigraph.edgeCut ends S_cut)).trans_eq (Fintype.card_fin m)
+  have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
+  obtain ⟨S_cut, _, _, hcard⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+  let cut := (Multigraph.edgeCut ends S_cut).card
+  have hm_cut : cut ≤ m :=
+    (card_le_univ (Multigraph.edgeCut ends S_cut)).trans_eq (Fintype.card_fin m)
   have hn_cut : n ≤ 18000 * cut := by
-    have hR : (n : ℝ) ≤ 18000 * (cut : ℝ) := by
-      rw [div_le_iff₀ (by norm_num)] at hcut
-      linarith
-    exact_mod_cast hR
+    rw [← hcard] at hcut
+    exact_mod_cast hcut
   have hcut_pos : 1 ≤ cut := by omega
   let w₀ := cut - 1
   have hw_eq : w₀ + 1 = cut := Nat.sub_add_cancel hcut_pos
@@ -2998,7 +2994,9 @@ private theorem exists_expander_tseitin_duplicatorStrategy (n : ℕ) (hn : 25000
     have hw := hcw c hc
     omega
   have hnref : ¬ φ.RefutableInWidth w₀ := fun href => by
-    have hle := Tseitin.minBalancedCut_le_of_refutableInWidth hconn href
+    have hle := Tseitin.minBalancedCut_le_of_refutableInWidth hconn hV href
+    rw [← hcard] at hle
+    have hnat : cut ≤ w₀ := Nat.cast_le.1 hle
     omega
   refine ⟨m, hm_le, ends, χ, w₀, by omega, hdeg, hlen, hclen, hcw, hunsat, by omega,
     by omega, hdc, ⟨CNF.DuplicatorStrategy.ofNotRefutableInWidth hc_ne hnref⟩⟩

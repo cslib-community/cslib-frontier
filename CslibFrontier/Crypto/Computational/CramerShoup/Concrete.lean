@@ -229,7 +229,7 @@ theorem indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
           (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H (F.isElemWithKey isElem) n r
           adversary.toADUnit)
       (cramerShoupConcreteBound
-        (fun n B => εDDH n (ddhSampleKeyControlProfile kGlue sGlue c dGlue B)) εCR m) := by
+        (fun n B => εDDH n (samplePrepareControlProfile kGlue sGlue c dGlue B)) εCR m) := by
   obtain ⟨kGlue, sGlue, c, dGlue, -, -, hwithKey⟩ := ddhWithKey_controlWithin hDDH hkeyLen
   exact ⟨kGlue, sGlue, c, dGlue,
     F.indcca2ControlWithin_cramerShoup_of_reduction_le hmem d keyLen hwithKey hCR hm0 hm⟩

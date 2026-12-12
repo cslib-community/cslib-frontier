@@ -100,7 +100,7 @@ remainder. -/
 theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
     decodeControlData e b (controlEquiv e c) = controlData c := by
   obtain ⟨st, off, tr⟩ := c
-  set x := controlEquiv e (st, off, tr)
+  set x := controlEquiv e ⟨st, off, tr⟩
   have hx : (x : ℕ) = (finProdFinEquiv (((Equiv.optionCongr e).trans (finSuccEquiv s).symm) st,
       finProdFinEquiv (finFunctionFinEquiv fun c => zmodEquiv b (off (finSuccEquiv k c)),
         OutputSummary.equivFin tr)) : ℕ) := rfl
@@ -192,7 +192,7 @@ theorem acceptWeight_decodeLetter (n : ℕ) :
     acceptWeight (decodeLetter (k := k) e b n) = acceptNum k s b n := by
   unfold decodeLetter acceptNum
   by_cases h : n < controlCount k s b
-  · have htr : (decodeControlData (k := k) e b n).2.2 = ((controlEquiv e).symm ⟨n, h⟩).2.2 := by
+  · have htr : (decodeControlData (k := k) e b n).2.2 = ((controlEquiv e).symm ⟨n, h⟩).track := by
       simpa only [Equiv.apply_symm_apply, controlData] using
         congrArg (·.2.2) (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
     simp only [h, ↓reduceDIte, acceptWeight, ← htr, decodeControlData, equivFin_symm_eq_accept_iff,

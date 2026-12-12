@@ -115,8 +115,8 @@ private theorem length_input (a b : ℕ) :
 /-- The header reads `a` into register `0` and `b` into register `1`. -/
 private theorem reachesOut_header' {P : CounterProgram} (hP : P.CodeAt 0 headerCode)
     (hB : 2 * a + 1 + b ≤ B) :
-    P.ReachesOut (encProd encUnary encUnary (a, b)) (P.Active B) (0, [0, 0, 0, 0])
-      (4, [a, b, 0, 0]) [] := by
+    P.ReachesOut (encProd encUnary encUnary (a, b)) (P.Active B) ⟨0, [0, 0, 0, 0]⟩
+      ⟨4, [a, b, 0, 0]⟩ [] := by
   have h := reachesOut_header (w := List.replicate a true) (k := b) hP (by simpa using hB)
   rw [List.length_replicate] at h
   exact h
@@ -124,11 +124,11 @@ private theorem reachesOut_header' {P : CounterProgram} (hP : P.CodeAt 0 headerC
 private theorem reachesOut_unaryProgram (e : Expr) {v : ℕ} (hv : e.eval [a, b, 0, 0] = v)
     (hB : 2 * a + 1 + b ≤ B) (hvB : v ≤ B) :
     ∃ regs, (unaryProgram e).ReachesOut (encProd encUnary encUnary (a, b))
-      ((unaryProgram e).Active B) (unaryProgram e).init (9, regs)
+      ((unaryProgram e).Active B) (unaryProgram e).init ⟨9, regs⟩
       ((List.range v).flatMap fun _ => [true]) ∧ ∀ r ∈ regs, r ≤ B := by
   have hhead := reachesOut_header' (P := unaryProgram e) (codeAt_of_prefix ⟨_, rfl⟩) hB
   have hset : (unaryProgram e).ReachesOut (encProd encUnary encUnary (a, b))
-      ((unaryProgram e).Active B) (4, [a, b, 0, 0]) (5, [a, b, 0, v]) [] :=
+      ((unaryProgram e).Active B) ⟨4, [a, b, 0, 0]⟩ ⟨5, [a, b, 0, v]⟩ [] :=
     ReachesOut.assign (show (unaryProgram e).instr 4 = _ from rfl)
       (forall_mem_four_le (by omega) (by omega) (by omega) (by omega))
       (by simpa [hv] using ReachesOut.refl _)
@@ -158,7 +158,7 @@ below its size. -/
 private theorem reachesOut_binaryLoop (e : Expr) {v : ℕ} (hB : 2 * a + 1 + b ≤ B)
     (hvB : 2 * v + 1 ≤ B) :
     ∀ i ≤ v.size, (binaryProgram e).ReachesOut (encProd encUnary encUnary (a, b))
-      ((binaryProgram e).Active B) (6, [a, b, 2 ^ i, v]) (11, [a, b, 2 ^ v.size, v])
+      ((binaryProgram e).Active B) ⟨6, [a, b, 2 ^ i, v]⟩ ⟨11, [a, b, 2 ^ v.size, v]⟩
       ((List.range' i (v.size - i)).map v.testBit) := by
   have hsize := Nat.two_pow_size_le v
   intro i hi
@@ -180,7 +180,7 @@ private theorem reachesOut_binaryLoop (e : Expr) {v : ℕ} (hB : 2 * a + 1 + b �
       ↓reduceIte]
     refine ReachesOut.lt (show (binaryProgram e).instr 7 = _ from rfl) hb ?_
     have hrest : (binaryProgram e).ReachesOut (encProd encUnary encUnary (a, b))
-        ((binaryProgram e).Active B) (10, [a, b, 2 ^ i, v]) (11, [a, b, 2 ^ v.size, v])
+        ((binaryProgram e).Active B) ⟨10, [a, b, 2 ^ i, v]⟩ ⟨11, [a, b, 2 ^ v.size, v]⟩
         ((List.range' (i + 1) n).map v.testBit) := by
       refine ReachesOut.assign (show (binaryProgram e).instr 10 = _ from rfl) hb ?_
       have := ih (i + 1) (by omega) (by omega)
@@ -196,10 +196,10 @@ private theorem reachesOut_binaryLoop (e : Expr) {v : ℕ} (hB : 2 * a + 1 + b �
 private theorem reachesOut_binaryProgram (e : Expr) {v : ℕ} (hv : e.eval [a, b, 0, 0] = v)
     (hB : 2 * a + 1 + b ≤ B) (hvB : 2 * v + 1 ≤ B) :
     (binaryProgram e).ReachesOut (encProd encUnary encUnary (a, b))
-      ((binaryProgram e).Active B) (binaryProgram e).init (11, [a, b, 2 ^ v.size, v]) v.bits := by
+      ((binaryProgram e).Active B) (binaryProgram e).init ⟨11, [a, b, 2 ^ v.size, v]⟩ v.bits := by
   have hhead := reachesOut_header' (P := binaryProgram e) (codeAt_of_prefix ⟨_, rfl⟩) hB
   have hset : (binaryProgram e).ReachesOut (encProd encUnary encUnary (a, b))
-      ((binaryProgram e).Active B) (4, [a, b, 0, 0]) (6, [a, b, 2 ^ 0, v]) [] := by
+      ((binaryProgram e).Active B) ⟨4, [a, b, 0, 0]⟩ ⟨6, [a, b, 2 ^ 0, v]⟩ [] := by
     refine ReachesOut.assign (show (binaryProgram e).instr 4 = _ from rfl)
       (forall_mem_four_le (by omega) (by omega) (by omega) (by omega)) ?_
     refine ReachesOut.assign (show (binaryProgram e).instr 5 = _ from rfl)
@@ -293,7 +293,7 @@ theorem computableInLogSpace_unary (e : Expr) (he : ∀ a b, e.eval [a, b, 0, 0]
   obtain ⟨h₁, h₂⟩ := hd a b
   have hv : F a b ≤ (2 * a + 1 + b + 1) ^ d := by have := he a b; omega
   obtain ⟨regs, h, hregs⟩ := reachesOut_unaryProgram e (he a b) (by omega) hv
-  refine ⟨(9, regs), _, [], h, rfl, ?_, hregs⟩
+  refine ⟨⟨9, regs⟩, _, [], h, rfl, ?_, hregs⟩
   rw [List.flatMap_def, List.map_const', List.length_range, List.flatten_replicate_singleton,
     List.append_nil]
   rfl
@@ -325,12 +325,12 @@ theorem computableInLogSpace_lt (e₁ e₂ : Expr) (h₁ : ∀ a b, e₁.eval [a
   have hb := forall_mem_four_le (B := 2 * a + 1 + b + 1) (a₀ := a) (a₁ := b) (a₂ := 0) (a₃ := 0)
     (by omega) (by omega) (by omega) (by omega)
   by_cases h : F₁ a b < F₂ a b
-  · refine ⟨(5, [a, b, 0, 0]), [] ++ [], [true],
+  · refine ⟨⟨5, [a, b, 0, 0]⟩, [] ++ [], [true],
       hhead.trans (ReachesOut.lt (show (ltProgram e₁ e₂).instr 4 = _ from rfl) hb ?_), rfl,
       by simp [h], hb⟩
     simp only [h₁, h₂, h, ↓reduceIte]
     exact ReachesOut.refl _
-  · refine ⟨(6, [a, b, 0, 0]), [] ++ [], [false],
+  · refine ⟨⟨6, [a, b, 0, 0]⟩, [] ++ [], [false],
       hhead.trans (ReachesOut.lt (show (ltProgram e₁ e₂).instr 4 = _ from rfl) hb ?_), rfl,
       by simp [h], hb⟩
     simp only [h₁, h₂, h, ↓reduceIte]

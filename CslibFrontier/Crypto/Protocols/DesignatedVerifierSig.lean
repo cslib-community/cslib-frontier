@@ -22,8 +22,9 @@ This module formalizes the compact four-scalar Fiat–Shamir Schnorr OR-proof fo
 **designated-verifier signature (DVS)** over an additive `ZMod q`-module `G` with generator
 `g : G` and explicit challenge function `H : G → G → G → G → M → ZMod q`. It contains the
 definitions, completeness, unconditional perfect non-transferability
-(`signDist_eq_simSignDist`) and algebraic two-fork extraction. It does not prove unforgeability
-(EUF-CMA) or any other computational security property.
+(`signDist_eq_simSignDist`) and algebraic two-fork extraction (game-level non-transferability
+lives in `CslibFrontier/Crypto/Protocols/DesignatedVerifierSig/Concrete.lean`). It does not prove
+unforgeability (EUF-CMA) or any other computational security property (tracked under #5293).
 
 Designated-verifier proofs were introduced by Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996),
 who build them from the OR-proofs of [CramerDamgardSchoenmakers1994] and give a non-interactive
@@ -67,7 +68,7 @@ construction with commitment recovery and direct `H`-binding.
 * No section or theorem numbers of Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996) are cited.
 * Strong designated-verifier signatures (SDVS, hiding signatures from third parties via
   verifier-keyed verification), computational EUF-CMA unforgeability, random-oracle rewinding /
-  forking lemmas, and PPT word-level encodings are outside the scope of this module.
+  forking lemmas, and PPT word-level encodings are outside the scope of this module (#5293).
 
 ## Main definitions
 

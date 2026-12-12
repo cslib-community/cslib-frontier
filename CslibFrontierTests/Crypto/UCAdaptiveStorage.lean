@@ -6,7 +6,9 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorageConcrete
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
 import CslibFrontier.Probability.PMF.Expect
@@ -956,5 +958,55 @@ theorem ephemeralCoin_of_writeOnce_instantiation
       AdaptiveEmulates .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing)
         (F_ephemeral.toAdaptive ephemeralReveal) :=
   ⟨AdaptiveEmulates.of_writeOnce h, AdaptiveEmulates.erasing_of_writeOnce h⟩
+
+/-! ### 5. Exact query budget and concrete refutation for `otpReal` -/
+
+example
+    (S : AdaptiveAdversary 2 Bool Bool Unit Unit (WriteOnceView Bool Bool Unit)
+      (AdaptiveNetQ 2 Bool Unit) (AdaptiveNetR Bool Unit (WriteOnceView Bool Bool Unit))) :
+    ¬ AdaptiveEnvWithin 0 3 ⟨otpSepEnv, []⟩ ∧
+    Game.failProbability (adaptiveWorld .adaptive (otpReal.withWriteOnce .nonErasing)
+      (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) ⟨otpSepEnv, []⟩ 0) = 0 ∧
+    1 / 2 ≤ Game.failProbability
+      (adaptiveWorld .adaptive (otpIdeal.withWriteOnce .nonErasing) S ⟨otpSepEnv, []⟩ 0) ∧
+    ¬ Game.IndistinguishableWithin
+      (adaptiveWorld .adaptive (otpReal.withWriteOnce .nonErasing)
+        (adaptiveDummyAdversary (fun _ => ∅) Unit Unit))
+      (adaptiveWorld .adaptive (otpIdeal.withWriteOnce .nonErasing) S)
+      AdaptiveEnvWithin (fun _ _ => 1 / 3) := by
+  have hsumReal := Game.succProbability_add_failProbability
+    (adaptiveWorld .adaptive (otpReal.withWriteOnce .nonErasing)
+      (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) ⟨otpSepEnv, []⟩ 0)
+  have hsumIdeal := Game.succProbability_add_failProbability
+    (adaptiveWorld .adaptive (otpIdeal.withWriteOnce .nonErasing) S ⟨otpSepEnv, []⟩ 0)
+  refine ⟨?_, ?_, ?_,
+    Game.IndistinguishableWithin.not_of_lt 0 4 ⟨otpSepEnv, []⟩
+      (otpSepEnv_isQueryBounded (κ := 0) (z := []) (le_refl 4))
+      (lt_of_lt_of_le (by norm_num) (advantage_otpSep_ge_half 0 [] S))⟩
+  · intro h
+    dsimp only [AdaptiveEnvWithin, otpSepEnv, ProbOracleComp.query] at h
+    obtain ⟨_, h1⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
+    obtain ⟨_, h2⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h1 none)
+    obtain ⟨_, h3⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h2 none)
+    obtain ⟨h4, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h3 (.corrupt none))
+    simp at h4
+  · have hreal : Game.succProbability (adaptiveWorld .adaptive (otpReal.withWriteOnce .nonErasing)
+        (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) ⟨otpSepEnv, []⟩ 0) = 1 :=
+      succProbability_otpSep_real_eq_one 0 []
+    rw [hreal] at hsumReal
+    have hsumR := congrArg ((↑) : ℝ≥0 → ℝ) hsumReal
+    simp only [NNReal.coe_add, NNReal.coe_one] at hsumR
+    exact NNReal.coe_injective (by simp only [NNReal.coe_zero]; linarith)
+  · have hle : (Game.succProbability (adaptiveWorld .adaptive
+        (otpIdeal.withWriteOnce .nonErasing) S ⟨otpSepEnv, []⟩ 0) : ℝ) ≤ 1 / 2 := by
+      have hideal : Game.succProbability (adaptiveWorld .adaptive
+          (otpIdeal.withWriteOnce .nonErasing) S ⟨otpSepEnv, []⟩ 0) ≤ 1 / 2 :=
+        succProbability_otpSep_ideal_le_half 0 [] S
+      simpa using NNReal.coe_le_coe.mpr hideal
+    have hsumR := congrArg ((↑) : ℝ≥0 → ℝ) hsumIdeal
+    simp only [NNReal.coe_add, NNReal.coe_one] at hsumR
+    rw [← NNReal.coe_le_coe]
+    simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
+    linarith
 
 end CslibFrontierTests.Crypto.UCAdaptiveStorage

@@ -84,12 +84,12 @@ private theorem foldl_child_eq {k q : ℕ} (σ : ℕ) (path : List (Fin (k * 3 +
 
 /-- Walking the stored numeric path is exactly walking the existing descending tree's path. -/
 theorem walk_eq {k q : ℕ} (σ : ℕ) (path : List (Fin (k * 3 + 1))) :
-    walk k (σ, q, path.map Fin.val) =
+    walk k ⟨σ, q, path.map Fin.val⟩ =
       path.foldl (BlockComputation.child (scheduleOfNat k q σ)) q :=
   foldl_child_eq σ path q
 
 /-- A walked interval stays within its initial horizon. -/
-theorem walk_le (k σ q : ℕ) (path : List ℕ) : walk k (σ, q, path) ≤ q := by
+theorem walk_le (k σ q : ℕ) (path : List ℕ) : walk k ⟨σ, q, path⟩ ≤ q := by
   unfold walk
   have hfold (path : List ℕ) (n : ℕ) :
       path.foldl (fun index j => child k ⟨σ, q, index, j⟩) n ≤ n := by

@@ -83,7 +83,7 @@ def bump : Code .standard 4 := ram[ b ← #5; c ← b + c ]
 
 /-- An execution is a frame of the registers its code does not write. -/
 example (w : ℕ) (x y z : Data 4) (n : ℕ) (hx : x.regs a = n) (he : ExecWithin w bump x y 2)
-    (he' : Exec w bump y z 1) : z.regs a = n := by
+    (he' : Exec w bump y z 2) : z.regs a = n := by
   regs_frame
 
 /-- The generic execution relation exposes the same frame through an until-loop and a draw. -/

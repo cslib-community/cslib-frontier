@@ -15,14 +15,12 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
+import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -40,14 +38,15 @@ boosting of Barak, Hardt, and Kale (after [BarakHardtKale2009], Theorems 1.1 and
 
 Compared to Impagliazzo's `O(1 / (ε² δ²))`-round boosting in
 `CslibFrontier.Computability.Circuit.Boolean.HardCore`, maintaining distributions in the smooth
-polytope `{ p | 0 ≤ p x ≤ 1 / (δ' 2 ^ n) ∧ ∑ x, p x = 1 }` via exact capped-scaling KL
+polytope `{ p | (∀ x, 0 ≤ p x ∧ δ' 2 ^ n p x ≤ 1) ∧ ∑ x, p x = 1 }` via exact capped-scaling KL
 projections `bregmanProject δ' w x = min (1 / (δ' 2 ^ n)) (c * w x)` yields:
 
 1. **Exponentially fewer rounds (`O(log(1 / δ) / ε²)`):** `2 log(1 / (2 δ)) ≤ ε² T` suffices for
    a `2 δ`-dense hard-core measure (`exists_isHardCoreMeasure_two_mul`), cutting the boosting round
    complexity from `1 / (ε² δ²)` to `log(1 / δ) / ε²`.
 2. **Factor-of-`2` optimal density:** a `δ`-hard function against circuits of size
-   `T s + 2 + 2 T (T + 2)` yields a hard-core measure of density `2 δ` (`IsHardCoreMeasure`) and,
+   `T s + min (2(T+1)²) (476(T+1))` yields a hard-core measure of density `2 δ`
+   (`IsHardCoreMeasure`) and,
    via `CslibFrontier/Computability/Circuit/Boolean/HardCore/Set.lean`, a hard-core `Finset` of
    density `2 δ` (`exists_isHardCoreSet_two_mul`), as well as a `(1 - 2 δ) ^ k` Yao XOR lemma
    (`card_eq_xorPower_div_le_two_mul`).
@@ -74,7 +73,7 @@ formalized here.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.IsSmoothDist`: distributions bounded above by `1 / (δ' 2 ^ n)`.
+* `Cslib.Circuits.Boolean.IsSmoothDist`: distributions satisfying `δ' 2 ^ n p x ≤ 1`.
 * `Cslib.Circuits.Boolean.klDiv`: Kullback–Leibler divergence on `BitString n`.
 * `Cslib.Circuits.Boolean.bregmanProject`: exact KL-Bregman projection onto `IsSmoothDist δ'`.
 * `Cslib.Circuits.Boolean.bregmanBoostDist`, `Cslib.Circuits.Boolean.bregmanBoostMeasure`,
@@ -119,20 +118,20 @@ variable {n : ℕ}
 
 /-! ### Smooth distributions and exact KL-Bregman projections -/
 
-/-- A probability distribution `p` on `BitString n` is `δ'`-smooth when every input carries mass
-at most `1 / (δ' 2 ^ n)`, matching a `δ'`-dense `[0, 1]`-valued measure `M = δ' 2 ^ n · p`
-[BarakHardtKale2009]. -/
+/-- A probability distribution `p` on `BitString n` is `δ'`-smooth when `δ' * 2 ^ n * p x ≤ 1`
+for every input `x`, matching a `δ'`-dense `[0, 1]`-valued measure `M = δ' 2 ^ n · p`
+[BarakHardtKale2009]. Stated without division so `δ' = 0` holds for every distribution rather than
+collapsing via `1 / 0 = 0`; for `0 < δ'` this is equivalent to `p x ≤ 1 / (δ' * 2 ^ n)`. -/
 @[expose] def IsSmoothDist (δ' : ℝ) (p : BitString n → ℝ) : Prop :=
-  (∀ x, 0 ≤ p x ∧ p x ≤ 1 / (δ' * 2 ^ n)) ∧ ∑ x, p x = 1
+  (∀ x, 0 ≤ p x ∧ δ' * 2 ^ n * p x ≤ 1) ∧ ∑ x, p x = 1
 
-/-- The uniform distribution on `BitString n` is `δ'`-smooth whenever `0 < δ' ≤ 1`. -/
-theorem isSmoothDist_uniform {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1) :
+/-- The uniform distribution on `BitString n` is `δ'`-smooth whenever `δ' ≤ 1`. -/
+theorem isSmoothDist_uniform {δ' : ℝ} (hδ1 : δ' ≤ 1) :
     IsSmoothDist (n := n) δ' fun _ => 1 / (2 ^ n : ℝ) := by
   have hN : (0 : ℝ) < 2 ^ n := by positivity
   refine ⟨fun _ => ⟨by positivity, ?_⟩, ?_⟩
   · dsimp only
-    rw [one_div, one_div, inv_le_inv₀ hN (mul_pos hδ0 hN)]
-    exact mul_le_of_le_one_left hN.le hδ1
+    rwa [mul_assoc, mul_one_div_cancel hN.ne', mul_one]
   · simp only [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
     field_simp [hN.ne']
 
@@ -144,9 +143,10 @@ theorem isSmoothDist_div_sum {δ' : ℝ} {M : BitString n → ℝ} (hδ0 : 0 < �
   have hN : (0 : ℝ) < 2 ^ n := by positivity
   have hS : 0 < ∑ y, M y := lt_of_lt_of_le (mul_pos hδ0 hN) hMmass
   refine ⟨fun x => ⟨div_nonneg (hM01 x).1 hS.le, ?_⟩, ?_⟩
-  · calc M x / ∑ y, M y
-        ≤ 1 / ∑ y, M y := div_le_div_of_nonneg_right (hM01 x).2 hS.le
-      _ ≤ 1 / (δ' * 2 ^ n) := one_div_le_one_div_of_le (mul_pos hδ0 hN) hMmass
+  · rw [mul_div_assoc', div_le_one hS]
+    calc δ' * 2 ^ n * M x ≤ δ' * 2 ^ n * 1 :=
+          mul_le_mul_of_nonneg_left (hM01 x).2 (by positivity)
+      _ ≤ ∑ y, M y := by rwa [mul_one]
   · rw [← sum_div, div_self hS.ne']
 
 /-- Kullback–Leibler divergence `KL(p ‖ q) = ∑ x, p x * log (p x / q x)` on `BitString n`,
@@ -192,10 +192,8 @@ theorem klDiv_uniform_le {δ' : ℝ} {p : BitString n → ℝ} (hδ0 : 0 < δ')
     · simp [hx]
     · have hpx : 0 < p x := lt_of_le_of_ne (hp.1 x).1 (Ne.symm hx)
       have hratio : p x / (1 / (2 ^ n : ℝ)) ≤ 1 / δ' := by
-        rw [div_eq_mul_inv, one_div, inv_inv]
-        calc p x * 2 ^ n ≤ (1 / (δ' * 2 ^ n)) * 2 ^ n :=
-              mul_le_mul_of_nonneg_right (hp.1 x).2 hN.le
-          _ = 1 / δ' := by field_simp [hN.ne', hδ0.ne']
+        rw [div_eq_mul_inv, one_div, inv_inv, le_div_iff₀' hδ0, mul_comm (p x), ← mul_assoc]
+        exact (hp.1 x).2
       exact mul_le_mul_of_nonneg_left
         (Real.log_le_log (div_pos hpx (by positivity)) hratio) hpx.le
   calc klDiv p (fun _ => 1 / (2 ^ n : ℝ))
@@ -290,9 +288,10 @@ theorem bregmanProject_pos {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
 theorem bregmanProject_isSmoothDist {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     {w : BitString n → ℝ} (hw : ∀ x, 0 < w x) :
     IsSmoothDist δ' (bregmanProject δ' w) := by
+  have hN : (0 : ℝ) < δ' * 2 ^ n := by positivity
   refine ⟨fun x => ⟨(bregmanProject_pos hδ0 hδ1 hw x).le, ?_⟩, ?_⟩
   · rw [bregmanProject_eq hδ0 hδ1 hw]
-    exact min_le_left _ _
+    exact (mul_le_mul_of_nonneg_left (min_le_left _ _) hN.le).trans_eq (mul_one_div_cancel hN.ne')
   · simp_rw [bregmanProject_eq hδ0 hδ1 hw]
     exact bregmanScale_sum hδ0 hδ1 hw
 
@@ -334,8 +333,8 @@ theorem klDiv_pythagorean {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
           field_simp [hZ.ne', (hq x).ne']
         rw [hratio, sub_self, mul_zero]
       · have hpx_eq : p x = 1 / (δ' * 2 ^ n) := hp_eq.trans (min_eq_left hge)
-        have hp_le : pStar x - p x ≤ 0 := by
-          linarith [(hpStar.1 x).2, hpx_eq]
+        have hp_le : pStar x - p x ≤ 0 :=
+          sub_nonpos.mpr <| hpx_eq ▸ (le_div_iff₀' (by positivity)).mpr (hpStar.1 x).2
         have hratio : p x / r x ≤ c * ∑ y, q y := by
           dsimp only [r]
           rw [hpx_eq, div_div_eq_mul_div, div_le_iff₀ (hq x)]
@@ -431,7 +430,7 @@ theorem bregmanBoostDist_pos (f : BooleanFunction n)
 theorem bregmanBoostDist_isSmoothDist (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     (η : ℝ) : ∀ t, IsSmoothDist δ' (bregmanBoostDist f next δ' η t)
-  | 0 => isSmoothDist_uniform hδ0 hδ1
+  | 0 => isSmoothDist_uniform hδ1
   | t + 1 => by
     refine bregmanProject_isSmoothDist hδ0 hδ1 fun y => ?_
     exact mul_pos (bregmanBoostDist_pos f next hδ0 hδ1 η t y) (Real.exp_pos _)
@@ -442,11 +441,7 @@ theorem bregmanBoostMeasure_mem_Icc (f : BooleanFunction n)
     (η : ℝ) (t : ℕ) (x : BitString n) :
     bregmanBoostMeasure f next δ' η t x ∈ Set.Icc (0 : ℝ) 1 := by
   have hp := (bregmanBoostDist_isSmoothDist f next hδ0 hδ1 η t).1 x
-  have hN : (0 : ℝ) < δ' * 2 ^ n := by positivity
-  refine ⟨mul_nonneg hN.le hp.1, ?_⟩
-  calc δ' * 2 ^ n * bregmanBoostDist f next δ' η t x
-      ≤ δ' * 2 ^ n * (1 / (δ' * 2 ^ n)) := mul_le_mul_of_nonneg_left hp.2 hN.le
-    _ = 1 := mul_one_div_cancel hN.ne'
+  exact ⟨mul_nonneg (by positivity) hp.1, hp.2⟩
 
 /-- Every round measure `bregmanBoostMeasure` has exact total mass `δ' * 2 ^ n`. -/
 theorem sum_bregmanBoostMeasure (f : BooleanFunction n)
@@ -1030,8 +1025,8 @@ theorem one_le_bregmanRounds (δ' ε : ℝ) : 1 ≤ bregmanRounds δ' ε :=
   Nat.le_add_left 1 _
 
 /-- `bregmanRounds δ' ε` satisfies the strict smooth-boosting round condition
-`2 log (1 / δ') < ε ^ 2 * T`. -/
-theorem two_mul_log_lt_sq_mul_bregmanRounds {δ' ε : ℝ} (hε : 0 < ε) :
+`2 log (1 / δ') < ε ^ 2 * T` for `0 < δ'` and `0 < ε`. -/
+theorem two_mul_log_lt_sq_mul_bregmanRounds {δ' ε : ℝ} (_hδ0 : 0 < δ') (hε : 0 < ε) :
     2 * Real.log (1 / δ') < ε ^ 2 * bregmanRounds δ' ε := by
   have hceil : 2 * Real.log (1 / δ') / ε ^ 2 ≤ Nat.ceil (2 * Real.log (1 / δ') / ε ^ 2) :=
     Nat.le_ceil _
@@ -1046,12 +1041,13 @@ theorem two_mul_log_lt_sq_mul_bregmanRounds {δ' ε : ℝ} (hε : 0 < ε) :
   rw [div_lt_iff₀ (sq_pos_of_pos hε)] at hlt
   linarith
 
-/-- Quantitative upper bound `bregmanRounds δ' ε ≤ 2 log (1 / δ') / ε ^ 2 + 2`. -/
-theorem bregmanRounds_le {δ' ε : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1) :
+/-- Quantitative upper bound `bregmanRounds δ' ε ≤ 2 log (1 / δ') / ε ^ 2 + 2` for `0 < δ' ≤ 1`
+and `0 < ε`. -/
+theorem bregmanRounds_le {δ' ε : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1) (hε : 0 < ε) :
     (bregmanRounds δ' ε : ℝ) ≤ 2 * Real.log (1 / δ') / ε ^ 2 + 2 := by
   have hlog0 : 0 ≤ 2 * Real.log (1 / δ') :=
     mul_nonneg zero_le_two (Real.log_nonneg ((one_le_div hδ0).mpr hδ1))
-  have hlt := Nat.ceil_lt_add_one (div_nonneg hlog0 (sq_nonneg ε))
+  have hlt := Nat.ceil_lt_add_one (div_nonneg hlog0 (sq_pos_of_pos hε).le)
   have hcast :
       (bregmanRounds δ' ε : ℝ) = (Nat.ceil (2 * Real.log (1 / δ') / ε ^ 2) : ℝ) + 1 := by
     dsimp only [bregmanRounds]
@@ -1086,7 +1082,7 @@ theorem le_card_eq_bregmanBoostBestThreshold (f : BooleanFunction n) {T : ℕ}
     (nonempty_range_iff.2 (by omega))).2 j (mem_range.mpr (by omega))
 
 /-- Core boosting step combining per-round strict-advantage predictors into a threshold predictor
-with complexity `≤ T s + (2 + T (2 (T + 2)))` beating `1 - δ` overall. -/
+with complexity `≤ T s + min (2(T+1)²) (476(T+1))` beating `1 - δ` overall. -/
 private theorem bregmanBoost_threshold_of_round_spec (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {s T : ℕ} {δ ε : ℝ} (hδ0 : 0 < δ)
     (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hT0 : 1 ≤ T) (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
@@ -1099,7 +1095,8 @@ private theorem bregmanBoost_threshold_of_round_spec (f : BooleanFunction n)
       (fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val)
     let g : BooleanFunction n := fun x =>
       threshold T j fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val x
-    j ≤ T + 1 ∧ complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) ∧
+    j ≤ T + 1 ∧
+      complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) ∧
       1 - δ < (#{x | g x = f x} : ℝ) / 2 ^ n := by
   have hδ'0 : 0 < 2 * δ := by positivity
   have hδ'1 : 2 * δ ≤ 1 := by linarith
@@ -1111,20 +1108,20 @@ private theorem bregmanBoost_threshold_of_round_spec (f : BooleanFunction n)
   let j := bregmanBoostBestThreshold f hvec
   let g : BooleanFunction n := fun x => threshold T j fun l => hvec l x
   exact ⟨bregmanBoostBestThreshold_le f hvec,
-    complexity_threshold_pi_le_of_le hvec fun l => (hround l.val l.isLt).1,
+    complexity_threshold_pi_le_min_of_le hvec fun l => (hround l.val l.isLt).1,
     lt_of_lt_of_le hgt₀ (div_le_div_of_nonneg_right
       (Nat.cast_le.mpr (le_card_eq_bregmanBoostBestThreshold f hvec hj₀)) (by positivity))⟩
 
 /-- **Holenstein's optimal-density hard-core lemma** ([Holenstein2005], Lemma 2.1;
 [BarakHardtKale2009]), measure form: let `0 < δ ≤ 1 / 2`, `0 < ε`, and `1 ≤ T` with
 `2 log (1 / (2 δ)) ≤ ε ^ 2 * T`. If every De Morgan circuit of complexity at most
-`T s + (2 + T (2 (T + 2)))` agrees with `f` on at most a `1 - δ` fraction of the inputs, then `f`
+`T s + min (2(T+1)²) (476(T+1))` agrees with `f` on at most a `1 - δ` fraction of inputs, then `f`
 has a hard-core measure of **optimal density `2 δ`** against circuits of size `s` with advantage
 `ε`. -/
 theorem exists_isHardCoreMeasure_two_mul {f : BooleanFunction n} {s T : ℕ} {δ ε : ℝ} (hδ : 0 < δ)
     (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hT0 : 1 ≤ T) (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
     ∃ M, IsHardCoreMeasure f s (2 * δ) ε M := by
   by_contra hno
@@ -1153,7 +1150,7 @@ theorem exists_isHardCoreSet_two_mul {f : BooleanFunction n} {s T : ℕ} {δ ε 
     (hδ1 : δ < 1 / 2) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
     (hcount : ((computableFunctions n s).ncard + 1) *
       Real.exp (-2 * (γ * (2 * δ) * (1 - 2 * δ)) ^ 2 * 2 ^ n) < 1) :
@@ -1177,7 +1174,8 @@ theorem card_eq_xorPower_div_le_two_mul {f : BooleanFunction n} {s T : ℕ} {δ 
     (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hε' : ε ≤ 1 / 2) (hT0 : 1 ≤ T)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * (s + 3) + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤
+        T * (s + 3) + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
     (k : ℕ) {g : BooleanFunction (k * n)} (hg : complexity interpretation (single g) ≤ s) :
     (#{x | g x = xorPower f k x} : ℝ) / 2 ^ (k * n) ≤
@@ -1191,7 +1189,8 @@ theorem isAverageCaseHard_xorPower_two_mul {f : BooleanFunction n} {s T : ℕ} {
     (hδ : 0 < δ) (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hε' : ε ≤ 1 / 2) (hT0 : 1 ≤ T)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * (s + 3) + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤
+        T * (s + 3) + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
     {k : ℕ} (hk : (ε + (1 / 2 - ε) * (1 - 2 * δ) ^ k) * s ≤ 1) :
     IsAverageCaseHard (xorPower f k) s := fun _ hg => by
@@ -1329,7 +1328,7 @@ theorem bregmanBoost_exists_threshold_agree_gt (f : BooleanFunction n)
 complexity at most `s` beating `1 / 2 + ε` on `M`, the first `T` round measures of
 Bregman-projected smooth boosting (`2 log (1 / (2 δ)) ≤ ε ^ 2 * T`) either include a `2 δ`-dense
 `IsHardCoreMeasure`, or the threshold of the `T` round predictors at the index
-`bregmanBoostBestThreshold` has complexity at most `T s + (2 + T (2 (T + 2)))` and beats `1 - δ`
+`bregmanBoostBestThreshold` costs at most `T s + min (2(T+1)²) (476(T+1))` and beats `1 - δ`
 overall. -/
 theorem exists_isHardCoreMeasure_or_bregmanBoost (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {s T : ℕ} {δ ε : ℝ} (hδ0 : 0 < δ)
@@ -1343,7 +1342,8 @@ theorem exists_isHardCoreMeasure_or_bregmanBoost (f : BooleanFunction n)
         (fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val)
       let g : BooleanFunction n := fun x =>
         threshold T j fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val x
-      j ≤ T + 1 ∧ complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) ∧
+      j ≤ T + 1 ∧
+        complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) ∧
         1 - δ < (#{x | g x = f x} : ℝ) / 2 ^ n := by
   by_cases hhc : ∃ t < T, IsHardCoreMeasure f s (2 * δ) ε (bregmanBoostMeasure f next (2 * δ) ε t)
   · exact Or.inl hhc

@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Distributed.LocalGraph.Coloring
+import CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring
 import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
 
 /-! Synchronous general-graph `LOCAL` model, covering-map impossibility, deterministic
@@ -28,7 +28,13 @@ import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
   variants: 2-round-per-phase `priorityProtocol` / `localPriorityMIS` and `1 + 2 = 3`-round
   `liveDegreeProtocol` / `coinResolveProtocol` / `coinLubyMIS` (including `d_H = 0` isolated live
   vertices, asymmetric `(d_H, uid)` tie-breaking between equal-degree marked neighbors, concrete
-  `isGoodVertex` witnesses, edge-contraction bounds, and `|V| ^ (-c)` tail bounds). -/
+  `isGoodVertex` witnesses, edge-contraction bounds, and `|V| ^ (-c)` tail bounds).
+* `decide`-checked evaluations and boundary/sharpness witnesses for `LinialColoring`
+  (`linialDeg`, `linialPrimeOf`, `linialNextPalette`, `linialEval`, `linialStepColor`,
+  `linialRounds`, `kwCompressRounds`, `kwPhaseRounds`, `kwDeltaPlusOneRounds`, `kwStep`, 1-round
+  `linialStepProtocol` on `C₅` and non-injective `C₄`, iterated `linialColoring` and
+  `kwDeltaPlusOneColoring` on `C₄`, `Δ = 0` / `C = 0` boundaries, and a `K₂` improper initial
+  coloring witness). -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.LocalGraph
@@ -357,5 +363,103 @@ example :
     inv_two_mul_card_le_prob_live_lt (cycleGraph 3) (by decide) Fin.val,
     seventyTwo_mul_expect_liveEdges_coinPhase_le (cycleGraph 3) Fin.val_injective LubyMIS.init,
     toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow (cycleGraph 3) Fin.val_injective 1⟩
+
+/-! ### 5. Linial `O(Δ²)` and Kuhn–Wattenhofer `(Δ + 1)`-coloring boundaries -/
+
+-- Concrete `decide` evaluations and 1-round / iterated runs on `C₅` and non-injective `C₄`
+-- (`C = 2 < 4 = |V|`).
+example :
+    linialDeg 2 5 = 4 ∧
+    linialDeg 1 3126 = 12 ∧
+    linialPrimeOf 2 5 = 11 ∧
+    linialNextPalette 2 5 = 121 ∧
+    linialPrimeOf 1 3126 = 13 ∧
+    linialNextPalette 1 3126 = 169 ∧
+    linialEval 11 4 3 2 = 3 ∧
+    linialStepColor 2 5 11 {0, 1} = 24 ∧
+    kwStep false 2 2 6 ({ color := 3, palette := 5 } : KWColoringState) ∅ =
+      { color := 3, palette := 5 } ∧
+    (List.finRange 5).map
+        ((linialStepProtocol 2 55).run (cycleGraph 5) (fun i : Fin 5 => 11 * i.val) 1) =
+      [11, 12, 13, 14, 15] ∧
+    (List.finRange 4).map
+        ((linialStepProtocol 2 2).run (cycleGraph 4) (fun i : Fin 4 => i.val % 2) 1) =
+      [0, 1, 0, 1] ∧
+    linialRounds 2 = 6 ∧
+    (List.finRange 4).map
+        ((linialColoring 2 2).run (cycleGraph 4) (fun i : Fin 4 => i.val % 2) 6) =
+      [0, 1, 0, 1] ∧
+    ((linialColoring 2 2).state (cycleGraph 4) (fun i : Fin 4 => i.val % 2) 6 0).palette = 121 ∧
+    kwCompressRounds 2 256 = 24 ∧
+    kwPhaseRounds 2 = 24 ∧
+    kwDeltaPlusOneRounds 2 2 = 30 := by
+  decide
+
+-- Non-injectivity of the proper 2-coloring on `C₄` (`C = 2 < 4 = |V|`).
+example : ¬ Function.Injective (fun i : Fin 4 => i.val % 2) :=
+  fun hinj => absurd (hinj (by decide : ((0 : Fin 4).val % 2) = (2 : Fin 4).val % 2)) (by decide)
+
+-- Boundary cases: `Δ = 0` (`linialNextPalette 0 5 = 1`, edgeless `⊥ : SimpleGraph (Fin 3)` with
+-- non-injective constant `0` coloring) and `C = 0` on `Empty`.
+example :
+    linialNextPalette 0 5 = 1 ∧
+    kwDeltaPlusOneRounds 0 1 = 4 ∧
+    (List.finRange 3).map
+        ((linialColoring 0 1).run (⊥ : SimpleGraph (Fin 3)) (fun _ => 0) 4) =
+      [0, 0, 0] ∧
+    (⊥ : SimpleGraph (Fin 3)).IsProperColoring
+      ((kwDeltaPlusOneColoring 0 1).run (⊥ : SimpleGraph (Fin 3)) (fun _ => 0) 4) := by
+  decide
+
+example :
+    (⊥ : SimpleGraph Empty).IsProperColoring
+      ((kwDeltaPlusOneColoring 0 0).run (⊥ : SimpleGraph Empty) Empty.elim
+        (kwDeltaPlusOneRounds 0 0)) :=
+  (⊥ : SimpleGraph Empty).isProperColoring_iff.2 fun u => u.elim
+
+-- Sharpness witness: on `K₂` (`completeGraph (Fin 2)`), improper initial colors `fun _ => 0`
+-- keep both adjacent vertices identical in every round and break properness.
+example :
+    (∃ u v, (completeGraph (Fin 2)).Adj u v) ∧
+    (∀ u v, (completeGraph (Fin 2)).Adj u v →
+      (linialColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0) (linialRounds 2) u =
+        (linialColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0) (linialRounds 2) v) ∧
+    ¬ (completeGraph (Fin 2)).IsProperColoring
+      ((kwDeltaPlusOneColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0)
+        (kwDeltaPlusOneRounds 1 2)) := by
+  have hadj : (completeGraph (Fin 2)).Adj 0 1 := by decide
+  have hst : ∀ (useKW : Bool) (r : ℕ),
+      (BroadcastProtocol.fullInfo (fun uid => ({ color := uid, palette := 2 } : KWColoringState))
+        (kwStep useKW 1 2) KWColoringState.color).state
+          (completeGraph (Fin 2)) (fun _ => 0) r 0 =
+      (BroadcastProtocol.fullInfo (fun uid => ({ color := uid, palette := 2 } : KWColoringState))
+        (kwStep useKW 1 2) KWColoringState.color).state
+          (completeGraph (Fin 2)) (fun _ => 0) r 1 := by
+    intro useKW r
+    induction r with
+    | zero => rfl
+    | succ r ih =>
+      have h0 : (completeGraph (Fin 2)).neighborFinset 0 = {1} := by decide
+      have h1 : (completeGraph (Fin 2)).neighborFinset 1 = {0} := by decide
+      simp only [BroadcastProtocol.fullInfo] at ih
+      simp only [BroadcastProtocol.state_succ, BroadcastProtocol.fullInfo, h0, h1,
+        Finset.singleton_val, Multiset.map_singleton]
+      rw [ih]
+  refine ⟨⟨0, 1, hadj⟩, fun u v huv => ?_, fun hprop => ?_⟩
+  · have hcol : (linialColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0) (linialRounds 2) 0 =
+        (linialColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0) (linialRounds 2) 1 := by
+      rw [linialColoring, BroadcastProtocol.run, BroadcastProtocol.run, hst false (linialRounds 2)]
+    fin_cases u <;> fin_cases v
+    · exact absurd huv (by decide)
+    · exact hcol
+    · exact hcol.symm
+    · exact absurd huv (by decide)
+  · have hrun : (kwDeltaPlusOneColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0)
+        (kwDeltaPlusOneRounds 1 2) 0 =
+        (kwDeltaPlusOneColoring 1 2).run (completeGraph (Fin 2)) (fun _ => 0)
+          (kwDeltaPlusOneRounds 1 2) 1 := by
+      rw [kwDeltaPlusOneColoring, BroadcastProtocol.mapOutput_run, BroadcastProtocol.mapOutput_run,
+        BroadcastProtocol.run, BroadcastProtocol.run, hst true (kwDeltaPlusOneRounds 1 2)]
+    exact ((completeGraph (Fin 2)).isProperColoring_iff.1 hprop 0 1 hadj) hrun
 
 end CslibFrontierTests.Distributed.LocalGraph

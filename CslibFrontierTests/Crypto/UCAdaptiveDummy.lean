@@ -8,19 +8,23 @@ Authors: Karn Seth
 
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversaryConcrete
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation
+import Mathlib.Tactic.NormNum
 -- Non-module test import: reuses the shared `P_coin`/`F_coin`/`corruptAdv` fixture from
 -- `UCAdaptive`; ordinary `module`-mode clients of the public API live in
 -- `UCAdaptiveOTPChannelSep.lean`.
 import CslibFrontierTests.Crypto.UCAdaptive
 
 /-!
-# Tests for `AdaptiveToStatic` and `AdaptiveDummyAdversary`
+# Tests for `AdaptiveToStatic`, `AdaptiveDummyAdversary`, and `AdaptiveDummyAdversaryConcrete`
 
 Exercises `AdaptiveAdversary.clampStatic`, `adaptiveDummyAdversary`, `Z_star`, the erasing-party
 `adaptiveEmulates_erasing_witness` (holds by reflexivity via `P_coin_erasing_eq_F_coin`), and the
 headline bridge/dummy witnesses (`AdaptiveEmulatesWithin.static_of_adaptive`,
 `AdaptiveEmulates.static_of_adaptive`, `emulatesDummyWithin`,
-`adaptiveEmulates_iff_adaptiveEmulatesDummy`).
+`adaptiveEmulates_iff_adaptiveEmulatesDummy`), together with the concrete call-budget attainment
+and zero-call adaptive lower-bound witnesses for `AdaptiveDummyAdversaryConcrete`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCAdaptiveDummy
@@ -116,7 +120,7 @@ def Z_star :
 
 theorem Z_star_polyBounded : Z_star.PolyBounded 5 := fun κ z => by
   simp only [Polynomial.eval_ofNat]
-  change (Z_star κ z).IsQueryBounded 5
+  change OracleComp.IsQueryBounded (Z_star κ z) 5
   unfold Z_star
   refine (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
     OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
@@ -292,5 +296,90 @@ theorem erasing_adaptiveEmulatesDummy :
     AdaptiveEmulatesDummy .adaptive (P_coin .erasing) (F_coin.toAdaptive coinReveal) :=
   (adaptiveEmulates_iff_adaptiveEmulatesDummy .adaptive
     (P_coin .erasing) (F_coin.toAdaptive coinReveal)).mp erasing_adaptiveEmulates
+
+/-! ### Concrete call budgets and corruption-probe boundary (`AdaptiveDummyAdversaryConcrete`) -/
+
+private abbrev NetQ1 : Type := AdaptiveNetQ 1 Unit Unit
+
+private abbrev NetR1 : Type := AdaptiveNetR Unit Unit Bool
+
+private abbrev dummy1 : AdaptiveAdversary 1 Unit Unit Unit Unit Bool NetQ1 NetR1 :=
+  adaptiveDummyAdversary (fun _ => ∅) Unit Unit
+
+private abbrev dummy1Corrupt0 : AdaptiveAdversary 1 Unit Unit Unit Unit Bool NetQ1 NetR1 :=
+  adaptiveDummyAdversary (fun _ => {0}) Unit Unit
+
+private def nullSim : AdaptiveAdversary 1 Unit Unit Unit Unit Bool NetQ1 NetR1 where
+  initial _ := ∅
+  machine _ := {
+    State := Unit
+    init := pure ()
+    handle
+      | .party _ _, s => pure (.party none, s)
+      | .corrupt _, s => pure (.corrupt none, s)
+      | .net _, s => pure (.net (), s) }
+
+private def preCorruptNullSim : AdaptiveAdversary 1 Unit Unit Unit Unit Bool NetQ1 NetR1 :=
+  { nullSim with initial := fun _ => {0} }
+
+private theorem nullSim_isBounded (κ : ℕ) : (nullSim.machine κ).IsBounded 0 := by
+  refine ⟨OracleComp.IsCostBounded.pure () 0, fun q _ => ?_⟩
+  cases q <;> exact OracleComp.IsCostBounded.pure _ 0
+
+private instance : Nonempty NetQ1 := ⟨.corrupt 0⟩
+
+private theorem dummy1_isBounded (κ : ℕ) : (dummy1.machine κ).IsBounded 1 :=
+  (adaptiveDummyAdversary_isBounded_iff _ κ 1).mpr le_rfl
+
+/-- Boundary and attainment checks for `adaptiveDummyAdversary_isBounded_iff`,
+`adaptiveCompSimBound`, and `adaptiveAbsorbBound`: `dummy1` is not `0`-bounded, the `qD = 0` vs
+`qD > 0` transition matches `ucCompSimBound`, and `(qD, qA) = (1, 2)` / `(qZ, qA) = (3, 2)`
+refute smaller call budgets (`2` and `7`). -/
+private theorem adaptive_dummy_budget_bounds_and_attained (κ : ℕ) :
+    ¬ (dummy1.machine κ).IsBounded 0 ∧
+      adaptiveCompSimBound 1 1 < ucCompSimBound 1 1 ∧
+      ¬ adaptiveCompSimBound 0 1 < ucCompSimBound 0 1 ∧
+      adaptiveAbsorbBound 3 1 < ucAbsorbBound 3 1 ∧
+      (∃ (S_D : AdaptiveAdversary 1 Unit Unit Unit Unit Unit (AdaptiveNetQ 1 Unit Unit)
+          (AdaptiveNetR Unit Unit Unit))
+        (A : AdaptiveAdversary 1 Unit Unit Unit Unit Unit Unit Unit),
+        (∀ κ', (S_D.machine κ').IsBounded 1) ∧ (∀ κ', (A.machine κ').IsBounded 2) ∧
+          ∀ κ', ¬ ((compAdaptiveSim S_D A).machine κ').IsBounded 2) ∧
+      ∃ (A : AdaptiveAdversary 1 Unit Unit Unit Unit Unit Unit Unit)
+        (Z : AdaptiveEnvironment 1 Unit Unit Unit Unit),
+        (∀ κ', (A.machine κ').IsBounded 2) ∧ (∀ κ' z, OracleComp.IsQueryBounded (Z κ' z) 3) ∧
+          ∀ κ' z, ¬ OracleComp.IsQueryBounded (absorbAdaptiveAdversary A Z κ' z) 7 := by
+  obtain ⟨S_D, A, hS, hA, hComp⟩ := compAdaptiveSim_isBounded_sharp 1 2
+  obtain ⟨A', Z, hA', hZ, hAbs⟩ := absorbAdaptiveAdversary_isQueryBounded_sharp 3 2
+  exact ⟨fun h => absurd ((adaptiveDummyAdversary_isBounded_iff _ κ 0).mp h) (by decide),
+    (adaptiveCompSimBound_lt_ucCompSimBound_iff 1 1).mpr (by decide),
+    fun h => absurd ((adaptiveCompSimBound_lt_ucCompSimBound_iff 0 1).mp h) (by decide),
+    adaptiveAbsorbBound_lt_ucAbsorbBound 3 1,
+    ⟨S_D, A, hS, hA, fun κ' hb => absurd ((hComp κ' 2).mp hb) (by decide)⟩,
+    ⟨A', Z, hA', hZ, fun κ' z hb => absurd ((hAbs κ' z 7).mp hb) (by decide)⟩⟩
+
+/-- Concrete `1 / 2`-indistinguishability refutation for zero-call simulators (`nullSim` on
+`staticVsAdaptReal` vs itself, and pre-corrupting `preCorruptNullSim` against `staticVsAdaptIdeal`)
+alongside `.static` and initially-corrupt `C₀ = {0}` boundary checks where the `3`-call
+`corruptProbeEnv` has advantage `0`. -/
+private theorem adaptive_dummy_corruptProbe_boundary (κ : ℕ) (z : List Bool) :
+    ¬ Game.IndistinguishableWithin (adaptiveWorld .adaptive staticVsAdaptReal dummy1)
+        (adaptiveWorld .adaptive staticVsAdaptReal nullSim) AdaptiveEnvWithin
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin (adaptiveWorld .adaptive staticVsAdaptReal dummy1)
+        (adaptiveWorld .adaptive staticVsAdaptIdeal preCorruptNullSim) AdaptiveEnvWithin
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      adaptiveAdvantage .static staticVsAdaptReal staticVsAdaptIdeal dummy1 nullSim
+        (corruptProbeEnv 0 Unit Unit Bool) κ z = 0 ∧
+      adaptiveAdvantage .adaptive staticVsAdaptReal staticVsAdaptIdeal dummy1Corrupt0 nullSim
+        (corruptProbeEnv 0 Unit Unit Bool) κ z = 0 :=
+  ⟨not_indistinguishableWithin_adaptiveDummy_of_isBounded_zero (κ := κ) (Finset.notMem_empty 0)
+      (nullSim_isBounded κ) (by norm_num),
+    not_indistinguishableWithin_adaptiveDummy_of_isBounded_zero (κ := κ) (Finset.notMem_empty 0)
+      (nullSim_isBounded κ : (preCorruptNullSim.machine κ).IsBounded 0) (by norm_num),
+    by simp [adaptiveAdvantage_corruptProbe_of_isBounded_zero _ _ _ _ nullSim 0
+      (nullSim_isBounded κ)],
+    by simp [adaptiveAdvantage_corruptProbe_of_isBounded_zero _ _ _ _ nullSim 0
+      (nullSim_isBounded κ)]⟩
 
 end CslibFrontierTests.Crypto.UCAdaptiveDummy

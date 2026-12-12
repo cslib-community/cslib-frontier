@@ -36,6 +36,8 @@ security. They are original infrastructure; no protocol security result is asser
 
 * `Cslib.Crypto.Game.Indistinguishable.of_uniformOracleCircuits`: concrete-to-asymptotic transfer.
 * `Cslib.Crypto.Game.Indistinguishable.of_succ_uniformOracleCircuits`: the one-sided version.
+* `Cslib.Crypto.Game.coe_advantage_measureDensity_eq`: `Game.advantage` of two-outcome POVM
+  readouts expressed as `|M.densityProb ρ true - M.densityProb σ true|`.
 * `Cslib.Crypto.Game.advantage_measureDensity_le_traceDistance`: every two-outcome POVM has
   `Game.advantage` bounded above by the trace distance.
 * `Cslib.Crypto.Game.advantage_measureDensity_helstromPOVM`: `helstromPOVM` attains `Game.advantage`
@@ -101,7 +103,9 @@ theorem Indistinguishable.of_succ_uniformOracleCircuits {inputLength : ℕ → �
     Indistinguishable game (fun _ _ => PMF.pure false) (fun _ => True) :=
   of_uniformOracleCircuits hinput ((indistinguishableWithin_pure_false_iff _ _ _).mpr h) hneg
 
-private theorem coe_advantage_measureDensity_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- Expresses the `Game.advantage` of measuring two density matrices with a two-outcome POVM
+as the probability gap on outcome `true`. -/
+theorem coe_advantage_measureDensity_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : POVM Bool ι) {ρ σ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
     (advantage (M.measureDensity ρ hρ) (M.measureDensity σ hσ) : ℝ) =
       |M.densityProb ρ true - M.densityProb σ true| := by

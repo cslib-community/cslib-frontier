@@ -26,10 +26,11 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FinCases
 
 /-!
-# Alon–Tarsi List Coloring, ERT Bipartite Separations, Galvin–Dinitz, and Thomassen Induction
+# Alon–Tarsi List Coloring, ERT Bipartite Separations, Galvin–Dinitz, and Thomassen's Inductive Step
 
 Purely algebraic and combinatorial formalization (zero `Real` dependency, checked by
-`assert_not_exists Real`) of four classical graph choosability results:
+`assert_not_exists Real`) of three classical graph choosability results together with an inductive
+list-coloring step after Thomassen:
 
 1. **Alon–Tarsi orientation list coloring (`[AlonTarsi1992]`):** proves the all-`CommRing`
    coefficient identity `[∏_v X_v ^ arcOutdeg v] orientationPoly R D = #EE(D) - #EO(D)`
@@ -53,13 +54,17 @@ Purely algebraic and combinatorial formalization (zero `Real` dependency, checke
    `galvin_simpleGraph_edgeChoosable_maxDegree`, deriving the stable-matching kernel from
    `Cslib.Algorithms.Lean.StableMatching.IncompleteInstance.exists_isStable`), and Dinitz's
    `n × n` list Latin square theorem (`dinitz_list_latin_square`).
-4. **Thomassen's `(1, 1, 3, 5)` list-coloring induction (`[Thomassen1994]`):** defines the
-   inductive chord-gluing and outer-vertex-deletion closure `IsThomassenReducible` capturing
-   Thomassen's reduction steps (planarity itself is not formalized here, and no theorem claiming
-   that every finite planar graph lies in `IsThomassenReducible` is proved), proves
-   `thomassen_reducible_list_colorable` and `isChoosable_five_and_outerplanar_three`, and
-   instantiates `5`-choosability via explicit reduction trees on wheels `W_n`, `K_{2, m}`, the
-   `4`-regular octahedron, and the `5`-regular icosahedron (`planar_families_choosable`).
+4. **Inductive `(1, 1, 3, 5)` list-coloring step after `[Thomassen1994]`:** this section is an
+   inductive coloring step, not Thomassen's planar `5`-choosability or outerplanar
+   `3`-choosability theorem. Neither graph planarity nor outerplanarity is defined or connected
+   to `IsThomassenReducible` here (#13864). Instead, `IsThomassenReducible` packages Thomassen's
+   chord-gluing and outer-vertex-deletion reductions as an inductive predicate,
+   `thomassen_reducible_list_colorable` and
+   `isChoosable_five_and_boundary_three_of_isThomassenReducible` establish the list-coloring
+   step given a caller-supplied `IsThomassenReducible` witness, and
+   `wheel_completeBipartite_octahedron_icosahedron_choosable` records concrete `5`-choosability
+   witnesses for wheels `W_n` (`3 ≤ n`), `K_{2, m}`, the `4`-regular octahedron, and the
+   `5`-regular icosahedron.
 
 ## Main definitions
 
@@ -72,10 +77,11 @@ Purely algebraic and combinatorial formalization (zero `Real` dependency, checke
 * `Cslib.Combinatorics.Choosability.GraphOrientation.IsKernel`, `IsKernelPerfect`: digraph kernels
   and kernel-perfect orientations.
 * `Cslib.Combinatorics.Choosability.bipMaxDegree`: maximum degree of a finite bipartite edge set.
-* `Cslib.Combinatorics.Choosability.IsThomassenReducible`: inductive closure of Thomassen's
-  chord-gluing and outer-vertex-deletion reductions.
+* `Cslib.Combinatorics.Choosability.IsThomassenReducible`: inductive closure of the
+  chord-gluing and outer-vertex-deletion reductions used as the caller-supplied witness for the
+  `(1, 1, 3, 5)` list-coloring step (not a formalization of planarity or outerplanarity; #13864).
 * `Cslib.Combinatorics.Choosability.wheelGraph`, `octahedronGraph`, `icosahedronGraph`: explicit
-  graph families used to instantiate `IsThomassenReducible`.
+  concrete graphs used to instantiate `IsThomassenReducible`.
 
 ## Main results
 
@@ -98,8 +104,12 @@ Purely algebraic and combinatorial formalization (zero `Real` dependency, checke
   `galvin_simpleGraph_edgeChoosable_maxDegree`, `dinitz_list_latin_square`: Galvin's bipartite
   list edge-coloring theorem and Dinitz's list Latin square theorem.
 * `Cslib.Combinatorics.Choosability.thomassen_reducible_list_colorable`,
-  `isChoosable_five_and_outerplanar_three`, `planar_families_choosable`: Thomassen's `(1, 1, 3, 5)`
-  induction step and explicit `5`-choosability instantiations.
+  `isChoosable_five_and_boundary_three_of_isThomassenReducible`: inductive `(1, 1, 3, 5)`
+  list-coloring step after `[Thomassen1994]` given a caller-supplied `IsThomassenReducible`
+  witness (not Thomassen's planar `5`-choosability or outerplanar `3`-choosability theorem).
+* `Cslib.Combinatorics.Choosability.wheel_completeBipartite_octahedron_icosahedron_choosable`:
+  concrete `5`-choosability witnesses for wheels `W_n` (`3 ≤ n`), `K_{2, m}`, the `4`-regular
+  octahedron, and the `5`-regular icosahedron.
 
 ## References
 
@@ -1950,14 +1960,16 @@ theorem dinitz_list_latin_square {α : Type*} (n : ℕ)
       fun i₁ i₂ j hne => hcprop (i₁, j) (Finset.mem_univ _) (i₂, j) (Finset.mem_univ _)
         (fun h => hne (congrArg Prod.fst h)) (Or.inr rfl)⟩
 
-/-! ### 4. Thomassen `(1, 1, 3, 5)` list-coloring induction & concrete families -/
+/-! ### 4. Inductive `(1, 1, 3, 5)` list-coloring step after Thomassen & concrete witnesses -/
 
-/-- Inductive chord-gluing and outer-vertex-deletion closure capturing Thomassen's
-`(1, 1, 3, 5)` list-coloring reduction steps (`[Thomassen1994]`) on a vertex set `W` with boundary
-list `C`. Planarity is not formalized in this module, and no containment theorem for all finite
-planar graphs is claimed here; both `thomassen_reducible_list_colorable` and
-`isChoosable_five_and_outerplanar_three` apply to any graph exhibiting an `IsThomassenReducible`
-derivation. -/
+/-- Intermediate inductive predicate for the `(1, 1, 3, 5)` list-coloring step after
+`[Thomassen1994]`, closing a vertex set `W` with boundary list `C` under triangle base cases,
+chord gluing, and outer-vertex deletion. This is not a definition of planarity or outerplanarity:
+neither topological notion is formalized here, and no theorem proves that every planar or
+outerplanar graph satisfies `IsThomassenReducible` (#13864). The downstream step theorems
+`thomassen_reducible_list_colorable` and
+`isChoosable_five_and_boundary_three_of_isThomassenReducible` take an `IsThomassenReducible`
+derivation as an explicit caller-supplied witness. -/
 inductive IsThomassenReducible {V : Type u} [DecidableEq V] (G : SimpleGraph V) :
     Finset V → List V → Prop
   | triangle (v₀ v₁ v₂ : V) (h₀₁ : v₀ ≠ v₁) (h₀₂ : v₀ ≠ v₂) (h₁₂ : v₁ ≠ v₂) :
@@ -2220,9 +2232,10 @@ private lemma thomassen_vertexDelete_extend {V : Type u} [DecidableEq V] {G : Si
       have hwW' : w ∈ W' := (Finset.mem_insert.1 hw).resolve_left hwv
       simpa [c, huv, hwv] using hc'_adj u huW' w hwW' huw
 
-/-- Thomassen's `(1, 1, 3, 5)` list-coloring induction step (`[Thomassen1994]`) on any graph with
-an `IsThomassenReducible` derivation. This formalizes the inductive coloring argument rather than
-the topological embedding theorem that every finite planar graph admits such a derivation. -/
+/-- Intermediate inductive `(1, 1, 3, 5)` list-coloring step after `[Thomassen1994]` for a graph
+with a caller-supplied `IsThomassenReducible` witness; this is not Thomassen's planar
+`5`-choosability theorem, as neither planarity nor the existence of an `IsThomassenReducible`
+derivation for planar graphs is formalized here (#13864). -/
 theorem thomassen_reducible_list_colorable {V : Type u} [DecidableEq V]
     {G : SimpleGraph V} {W : Finset V} {v₀ v₁ : V} {rest : List V}
     (hNT : IsThomassenReducible G W (v₀ :: v₁ :: rest))
@@ -2272,10 +2285,13 @@ theorem thomassen_reducible_list_colorable {V : Type u} [DecidableEq V]
       (Finset.mem_erase.1 hcb_er0).left (Finset.mem_erase.1 hcb).left
       (Finset.mem_erase.1 hcb_er0).right hc'_a hc'_b hc'_mem hc'_adj
 
-/-- Every spanning subgraph of a Thomassen-reducible graph (`IsThomassenReducible G' univ C`) is
-`5`-choosable, and `3`-choosable when every vertex lies on the boundary list `C`
-(`[Thomassen1994]`). -/
-theorem isChoosable_five_and_outerplanar_three {V : Type u} [Fintype V] [DecidableEq V]
+/-- Intermediate step after `[Thomassen1994]`, not Thomassen's planar `5`-choosability or
+outerplanar `3`-choosability theorem: given a caller-supplied witness
+`IsThomassenReducible G' Finset.univ C`, every spanning subgraph `G ≤ G'` is `5`-choosable, and
+is `3`-choosable when every vertex lies on the boundary list `C`. Neither planarity nor
+outerplanarity is defined or proved to imply `IsThomassenReducible` here (#13864). -/
+theorem isChoosable_five_and_boundary_three_of_isThomassenReducible
+    {V : Type u} [Fintype V] [DecidableEq V]
     {G G' : SimpleGraph V} (hle : G ≤ G') {C : List V}
     (hNT : IsThomassenReducible G' Finset.univ C) :
     IsChoosable G 5 ∧ ((∀ w : V, w ∈ C) → IsChoosable G 3) := by
@@ -2636,7 +2652,7 @@ private lemma wheelGraph_isChoosable_five (n : ℕ) (hn : 3 ≤ n) :
     · intro w _ hadj
       rw [wheelMkMid_getLast hn]
       exact wheelGraph_adj_vLast hn hadj
-  exact (isChoosable_five_and_outerplanar_three le_rfl hNT_wheel).left
+  exact (isChoosable_five_and_boundary_three_of_isThomassenReducible le_rfl hNT_wheel).left
 
 private lemma thomassen_glueTri {V : Type u} [DecidableEq V] {G : SimpleGraph V}
     {W W₂ : Finset V} {vᵢ vⱼ : V} {rest₂ : List V}
@@ -2676,10 +2692,12 @@ private lemma thomassen_delVert {V : Type u} [DecidableEq V] {G : SimpleGraph V}
   rw [← hW]
   exact IsThomassenReducible.vertexDelete hsub hv hC hU hUsub hUdisj hNbh
 
-/-- Concrete `5`-choosability instantiations on wheels `W_n` (`3 ≤ n`), `K_{2, m}`, the
-`4`-regular octahedron, and the `5`-regular icosahedron via explicit `IsThomassenReducible`
-derivations (`[Thomassen1994]`). -/
-theorem planar_families_choosable :
+/-- Concrete `5`-choosability witnesses for four specific graphs and families, not a general
+planar `5`-choosability theorem: wheels `W_n` (`3 ≤ n`), the `4`-regular octahedron, and the
+`5`-regular icosahedron via explicit `IsThomassenReducible` derivations (after `[Thomassen1994]`),
+together with `K_{2, m}` directly from its `3`-choosability. Planarity is not defined or used
+here (#13864). -/
+theorem wheel_completeBipartite_octahedron_icosahedron_choosable :
     (∀ n : ℕ, 3 ≤ n → IsChoosable (wheelGraph n) 5) ∧
     (∀ m : ℕ, IsChoosable (completeBipartiteGraph (Fin 2) (Fin m)) 5) ∧
     IsChoosable octahedronGraph 5 ∧
@@ -2690,7 +2708,7 @@ theorem planar_families_choosable :
       have := hL v
       dsimp only at this ⊢
       omega
-  · exact (isChoosable_five_and_outerplanar_three le_rfl (show
+  · exact (isChoosable_five_and_boundary_three_of_isThomassenReducible le_rfl (show
       IsThomassenReducible octahedronGraph Finset.univ [0, 1, 2] from
       thomassen_delVert (2 : Fin 6) [] [4, 3]
         (thomassen_delVert (W := ({0, 1, 3, 4, 5} : Finset (Fin 6))) 4 [3] [5]
@@ -2700,7 +2718,7 @@ theorem planar_families_choosable :
           (by repeat first | refine ⟨by decide, ?_⟩ | decide))
         (by repeat first | refine ⟨by decide, ?_⟩ | decide))).left
   · decide
-  · exact (isChoosable_five_and_outerplanar_three le_rfl (show
+  · exact (isChoosable_five_and_boundary_three_of_isThomassenReducible le_rfl (show
       IsThomassenReducible icosahedronGraph Finset.univ [0, 1, 2] from
       thomassen_delVert (2 : Fin 12) [] [3, 7, 6]
         (thomassen_delVert (W := ({0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11} : Finset (Fin 12)))

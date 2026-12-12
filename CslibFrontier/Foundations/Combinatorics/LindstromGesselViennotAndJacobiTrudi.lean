@@ -3138,7 +3138,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n : ℕ) {ℓ m : ℕ}
           (fun k _ => k.isLt) hstart (nonIntersecting_disjoint_of_lt hPni hjj' (hPeq j') (hPeq j))
           y (by rw [min_self]; exact (colEmb j ⟨r.val, hr_lt_j⟩).isLt.le)
         have hcard_j : ((S j).filter fun a : Fin n => a.val < y).card = r.val :=
-          Finset.card_filter_lt_orderEmbOfFin (S j) (hScard j) ⟨r.val, hr_lt_j⟩
+          Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin (S j) (hScard j) ⟨r.val, hr_lt_j⟩
         have hcard_j' : r.val + 1 ≤ ((S j').filter fun a : Fin n => a.val < y).card := by
           have hsub : insert (colEmb j' r)
               ((S j').filter fun a : Fin n => a.val < (colEmb j' r).val) ⊆
@@ -3151,7 +3151,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n : ℕ) {ℓ m : ℕ}
           have hnot : colEmb j' r ∉ (S j').filter fun a : Fin n => a.val < (colEmb j' r).val := by
             simp
           have hcard_r : ((S j').filter fun a : Fin n => a.val < (colEmb j' r).val).card = r.val :=
-            Finset.card_filter_lt_orderEmbOfFin (S j') (hScard j') r
+            Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin (S j') (hScard j') r
           have hle := Finset.card_le_card hsub
           rw [Finset.card_insert_of_notMem hnot, hcard_r] at hle
           exact hle

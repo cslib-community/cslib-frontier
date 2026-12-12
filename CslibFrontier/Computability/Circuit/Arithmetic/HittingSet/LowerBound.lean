@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
-import Mathlib.RingTheory.MvPolynomial.Basic
 
 /-!
 # Hitting sets give lower bounds
