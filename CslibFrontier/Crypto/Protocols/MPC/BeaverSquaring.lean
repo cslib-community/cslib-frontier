@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.ENNRealToReal
