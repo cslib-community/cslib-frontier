@@ -285,6 +285,13 @@ theorem length_step_le (lines : ℕ) (p : VectorPrefixContext) (q : VectorPrefix
 noncomputable def operandPlan (walk : ℕ) (p : VectorPrefixContext) : Option VecGroupDigitPlan :=
   vectorOperandPlan p.clock walk p.slack p.place p.pending
 
+/-- An admitted operand uses a bounded walk and spends at least the group's slack. -/
+theorem operandPlan_bounds (walk : ℕ) {p : VectorPrefixContext} {plan : VecGroupDigitPlan}
+    (h : p.operandPlan walk = some plan) :
+    plan.digit.walk.clock + p.slack ≤ p.clock ∧
+      plan.digit.walk.word.length ≤ 4 * walk * p.slack :=
+  vectorOperandPlan_bounds p.clock walk p.slack p.place p.pending h
+
 /-- The unary table clock pays for decoding the group word, even on an arbitrary stack. -/
 theorem budget_operandPlan {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {p : α → VectorPrefixContext} (walk : ℕ)
@@ -385,7 +392,7 @@ theorem detectorRankAddress_clock_add_slack_le (walk scale : ℕ)
     q.score.clock + p.slack ≤ p.clock := by
   obtain ⟨_, plan, hp, hq⟩ := (detectorRankAddress_eq_some_iff walk scale).mp h
   rw [DetectorRankCall.clock_ofLine hq, VecGroupDigitPlan.target_clock]
-  exact vectorOperandPlan_clock_add_slack_le p.clock walk p.slack p.place p.pending hp
+  exact (operandPlan_bounds walk hp).1
 
 section
 variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}

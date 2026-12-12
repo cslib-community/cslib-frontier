@@ -283,12 +283,12 @@ theorem budget_vectorOperandPlan {α : Type} {enc : α ↪ List Bool} {S M d t :
     obtain ⟨i, j⟩ := ij
     simp [vectorOperandPlan, h]
 
-/-- The reconstructed earlier task pays at least the group's slack in table budget. -/
-theorem vectorOperandPlan_clock_add_slack_le (M walk d t : ℕ) (q : Option IndexedDigitOffset)
+/-- The decoded operand pays the group slack and uses a bounded wrapped word. -/
+theorem vectorOperandPlan_bounds (M walk d t : ℕ) (q : Option IndexedDigitOffset)
     {p : VecGroupDigitPlan} (h : vectorOperandPlan M walk d t q = some p) :
-    p.digit.walk.clock + d ≤ M := by
-  obtain ⟨⟨i, j⟩, -, hplan⟩ := Option.bind_eq_some_iff.mp h
-  exact vecGroupDigitPlan_clock_add_slack_le M walk d i j hplan
+    p.digit.walk.clock + d ≤ M ∧ p.digit.walk.word.length ≤ 4 * walk * d := by
+  obtain ⟨⟨i, j⟩, _, hplan⟩ := Option.bind_eq_some_iff.mp h
+  exact vecGroupDigitPlan_bounds M walk d i j hplan
 
 private noncomputable def prefixSumProc : Proc encNat encIndexedDigitRequest encDig encDig :=
   (sumProc encDig vectorSum_some_space).comap (fun t => (t, 1, 1, 2))

@@ -1661,9 +1661,10 @@ example :
       ∃ address,
         ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus = some address ∧
         ∃ plan, ctx.operandPlan 1 = some plan ∧
+          let saved := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
           detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
-            some ⟨address.place, some (detectorScopeCall expr 1 1 ⟨site, plan.digit.walk⟩)⟩ ∧
-          (invoke (.row .enter, [(.detectorScope ⟨site, plan.digit.walk⟩, none)])).context =
+            some ⟨address.place, some (detectorScopeCall expr 1 1 saved)⟩ ∧
+          (invoke (.row .enter, [(.detectorScope saved, none)])).context =
             {parent with row := some (Row.ofCall address.score)} ∧
           (invoke (.row .enter, [])).context = parent := by
   intro frame σ owner row parent ctx expr invoke terminal site
@@ -1682,10 +1683,11 @@ example :
     exact ctx.slack_pos
   have rank := RankTallyParams.replayDetector_of_walk 1 2 3 3 site
     (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting slack found
-  obtain ⟨plan, hp, scope⟩ :=
+  obtain ⟨plan, hp, scope, _⟩ :=
     RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 rank
   have entry : detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
-      some ⟨address.place, some (detectorScopeCall expr 1 1 ⟨site, plan.digit.walk⟩)⟩ := by
+      some ⟨address.place, some (detectorScopeCall expr 1 1
+        (DetectorScope.ofWalk parent.rowBudget site plan.digit.walk))⟩ := by
     simp only [detectorRankEntry, rank, hp]
     rfl
   exact ⟨address, found, plan, hp, entry, scope, rfl⟩
@@ -1703,12 +1705,14 @@ example :
   decide +kernel
 
 open ForwardTerminal in
--- A fabricated scope drops the clock but fails to spend the enclosing group's slack.
+-- Replay rejects both an undersized drop and a drop beyond the parent clock.
 example :
     let root : Context 3 := ⟨11, 27,
       some ⟨⟨⟨0, 1, 1, 1, 1, [], []⟩, 1, .score 0, false⟩, env, ⟨9, 0, 0⟩⟩⟩
-    let scope : DetectorScope := ⟨⟨false, 2⟩, ⟨4, []⟩⟩
-    (root.step params 3 2 (.detectorScope scope : Request 1)).row.isNone := by
+    let scope : DetectorScope := ⟨⟨false, 2⟩, 5, []⟩
+    let run (scope : DetectorScope) := root.step params 3 2 (.detectorScope scope : Request 1)
+    (run scope).row.isNone ∧ (run {scope with clockDrop := 9}).row.isSome ∧
+      (run {scope with clockDrop := 10}).row.isNone := by
   decide +kernel
 
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in

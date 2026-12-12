@@ -178,16 +178,18 @@ noncomputable def plan (q : VecWalkTerm) (M walk d : ℕ) : Option VecWalkPlan :
     some ⟨q.clock M d, wordOfNat 3 n q.word⟩
   else none
 
-/-- For an admitted plan, the earlier clock leaves the group's slack available. -/
-theorem plan_clock_add_slack_le (q : VecWalkTerm) (M walk d : ℕ) {p : VecWalkPlan}
-    (h : q.plan M walk d = some p) : p.clock + d ≤ M := by
+/-- An admitted walk leaves the group slack available and has bounded word length. -/
+theorem plan_bounds (q : VecWalkTerm) (M walk d : ℕ) {p : VecWalkPlan}
+    (h : q.plan M walk d = some p) : p.clock + d ≤ M ∧ p.word.length ≤ 4 * walk * d := by
   unfold plan at h
   dsimp only at h
   split at h
   · rename_i htest
     rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at htest
     obtain rfl := Option.some.inj h
-    exact q.clock_add_slack_le htest.1
+    refine ⟨q.clock_add_slack_le htest.1, ?_⟩
+    rw [length_wordOfNat]
+    exact Nat.min_le_right ..
   · cases h
 
 /-- Interpret the planned walk at the current cursor. -/
@@ -220,7 +222,7 @@ theorem visit_clock_add_slack_le (q : VecWalkTerm) (a b : VecCallData) (P m walk
   unfold VecCallData.walkCall at hb
   split at hb
   · obtain rfl := Option.some.inj hb
-    exact q.plan_clock_add_slack_le a.clock walk d hp
+    exact (q.plan_bounds a.clock walk d hp).1
   · cases hb
 
 section Space

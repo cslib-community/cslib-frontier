@@ -165,11 +165,12 @@ theorem budget_vecGroupDigitPlan {α : Type} {enc : α ↪ List Bool} {S M d i t
   cases h : slot.term.digitPlan (M y) walk (d y) (t y) <;>
     dsimp only [slot] at h <;> simp [vecGroupDigitPlan, h]
 
-/-- The selected line's clock drops by at least the group's slack. -/
-theorem vecGroupDigitPlan_clock_add_slack_le (M walk d i t : ℕ) {p : VecGroupDigitPlan}
-    (h : vecGroupDigitPlan M walk d i t = some p) : p.digit.walk.clock + d ≤ M := by
-  obtain ⟨q, hplan, rfl⟩ := Option.map_eq_some_iff.mp h
-  exact VecWalkTerm.digitPlan_clock_add_slack_le _ M walk d t hplan
+/-- The selected line descends by the group slack and uses a bounded wrapped word. -/
+theorem vecGroupDigitPlan_bounds (M walk d i t : ℕ) {p : VecGroupDigitPlan}
+    (h : vecGroupDigitPlan M walk d i t = some p) :
+    p.digit.walk.clock + d ≤ M ∧ p.digit.walk.word.length ≤ 4 * walk * d := by
+  obtain ⟨digit, hplan, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact VecWalkTerm.digitPlan_bounds _ M walk d t hplan
 
 /-- Apply the cursor test to the reconstructed group operand. -/
 def VecGroupDigitPlan.resolve (p : VecGroupDigitPlan) (a : VecCallData) (P m x : ℕ) :

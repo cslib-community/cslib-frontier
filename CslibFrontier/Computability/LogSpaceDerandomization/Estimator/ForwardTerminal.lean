@@ -227,17 +227,41 @@ theorem OrdinalRequest.replay_slack (r : OrdinalRequest) (q : KeptVisitInput) :
 
 end TerminalFrame
 
-/-- The selected endpoint detector and its earlier walked task. Replay recovers
-the task's environment from the enclosing row. -/
+/-- The selected endpoint detector, its clock drop from the enclosing row, and its walk. -/
 structure DetectorScope where
   /-- The endpoint and index within the enclosing row. -/
   site : DetectorSite
-  /-- The earlier binary clock and the word of the selected walk. -/
-  walk : VecWalkPlan
+  /-- The number of clock steps between the enclosing row and the child. -/
+  clockDrop : ℕ
+  /-- The wrapped steps that determine the child's moved environment. -/
+  word : List (Letter 3)
 
-/-- Frame the detector selector before the binary clock and encoded walk word. -/
+/-- Frame the detector selector before the binary clock drop and encoded walk word. -/
 enc_structure encDetectorScope : DetectorScope where
-  site : encDetectorSite, walk : encVecWalkPlan
+  site : encDetectorSite, clockDrop : encNat, word : (encWord 3)
+
+/-- Express a scheduled walk relative to its enclosing row clock. -/
+@[expose] def DetectorScope.ofWalk (clock : ℕ) (site : DetectorSite)
+    (walk : VecWalkPlan) : DetectorScope :=
+  ⟨site, clock - walk.clock, walk.word⟩
+
+/-- The stored scope charges its clock drop and the length of the scheduled walk. -/
+theorem DetectorScope.ofWalk_length_le (clock rounds : ℕ) (site : DetectorSite)
+    (walk : VecWalkPlan) (hi : site.index ≤ rounds) :
+    (encDetectorScope (ofWalk clock site walk)).length ≤
+      2 * rounds + 2 * (clock - walk.clock) +
+        walk.word.length * (2 * Nat.card (Letter 3) + 1) + 8 := by
+  have index := (length_encNat_le_self site.index).trans hi
+  have drop := length_encNat_le_self (clock - walk.clock)
+  have letters := length_encList_le (encLetter 3) walk.word
+    (fun letter _ => (length_encFinite_lt letter).le)
+  have tag : (encBool site.terminal).length = 1 := rfl
+  change (encWord 3 walk.word).length ≤ _ at letters
+  rw [ofWalk, encDetectorScope_apply, length_encPair, length_encPair,
+    encDetectorSite_apply, length_encPair, tag]
+  change 2 * (3 + (encNat site.index).length) + 1 +
+    (2 * (encNat (clock - walk.clock)).length + 1 + (encWord 3 walk.word).length) ≤ _
+  omega
 
 /-- Requests shared by retained-list selection and recursive descriptor controllers. -/
 inductive Request (K : ℕ) where
@@ -1263,20 +1287,25 @@ theorem OrdinalRequest.groupContext_row {req : OrdinalRequest} {owner : Context 
 
 end TerminalFrame
 
+private def DetectorScope.clock (scope : DetectorScope) (r : Row m) : ℕ :=
+  r.query.budget - scope.clockDrop
+
 private def DetectorScope.score (scope : DetectorScope) (P : ℕ) (r : Row m) : RowCallData m :=
-  ((scope.site.vector r.portCall).walkTarget P scope.walk.clock scope.walk.word).scoreCall
+  ((scope.site.vector r.portCall).walkTarget P (scope.clock r) scope.word).scoreCall
     scope.site.index 0
 
 private def DetectorScope.fits (scope : DetectorScope) (rounds : ℕ) (r : Row m) : Bool :=
   decide (scope.site.index ≤ rounds) &&
-    (decide (scope.walk.clock < (scope.site.vector r.portCall).clock) &&
-      decide (scope.walk.clock + r.slack ≤ r.query.budget))
+    decide (scope.clockDrop ≤ r.query.budget) &&
+    (decide ((scope.clock r) < (scope.site.vector r.portCall).clock) &&
+      decide ((scope.clock r) + r.slack ≤ r.query.budget))
 
 private theorem DetectorScope.fits_iff {scope : DetectorScope} {rounds : ℕ} {r : Row m} :
     scope.fits rounds r = true ↔
-      scope.site.index ≤ rounds ∧ scope.walk.clock < (scope.site.vector r.portCall).clock ∧
-        scope.walk.clock + r.slack ≤ r.query.budget := by
-  simp only [fits, Bool.and_eq_true, decide_eq_true_eq]
+      scope.site.index ≤ rounds ∧ scope.clockDrop ≤ r.query.budget ∧
+        (scope.clock r) < (scope.site.vector r.portCall).clock ∧
+        (scope.clock r) + r.slack ≤ r.query.budget := by
+  simp only [fits, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 private def DetectorScope.context (scope : DetectorScope) (rounds : ℕ)
     (owner : Context m) : Context m :=
@@ -1298,8 +1327,8 @@ private theorem DetectorScope.context_row_iff {scope : DetectorScope} {rounds : 
     simp only [context, hparent, Option.bind_some, ite_eq_left fits]
 
 private theorem DetectorScope.clock_lt {scope : DetectorScope} {rounds : ℕ} {r : Row m}
-    (h : scope.fits rounds r = true) : scope.walk.clock < r.query.budget := by
-  obtain ⟨_, clock, _⟩ := DetectorScope.fits_iff.mp h
+    (h : scope.fits rounds r = true) : (scope.clock r) < r.query.budget := by
+  obtain ⟨_, _, clock, _⟩ := DetectorScope.fits_iff.mp h
   unfold DetectorSite.vector at clock
   split at clock
   · exact clock.trans_le (Nat.sub_le ..)
@@ -1324,20 +1353,55 @@ A rejected scope clears the row. -/
 def Context.step (p : EstimatorParams) (rounds N : ℕ) (c : Context m) (q : Request K) : Context m :=
   c.replay p rounds N q.onReplay
 
+/-- The active row's table budget, or zero when replay has cleared the row. -/
+def Context.rowBudget (c : Context m) : ℕ :=
+  (c.row.map fun r => r.query.budget).getD 0
+
+/-- The active budget is the clock of the row in the context. -/
+theorem Context.rowBudget_eq {c : Context m} {r : Row m} (hr : c.row = some r) :
+    c.rowBudget = r.query.budget := by
+  simp only [rowBudget, hr, Option.map_some, Option.getD_some]
+
+/-- The active budget agrees with the clock of the replayed call. -/
+theorem Context.rowBudget_ofCall (c : Context m) (call : RowCallData m)
+    (h : c.row = some (Row.ofCall call)) : c.rowBudget = call.clock := by
+  exact Context.rowBudget_eq h
+
+/-- Read the active row budget in unary within the reconstructed context budget. -/
+theorem rowBudget_inSpace (m : ℕ) :
+    ComputableInSpace (Context.rowBudget (m := m)) encContext encUnary
+      fun c => (encContext c).length := by
+  let row := budget_id (enc := encRow (m := m)) (.refl _)
+  let clock := optionElim 0 (encKeptVisitInput_budget_budget (encRow_query_budget row))
+  refine (budget_comp_linear clock
+    (encContext_row_budget (budget_id (enc := encContext (m := m)) (.refl _)))).of_enc_eq ?_
+  intro c
+  cases h : c.row <;> simp only [Context.rowBudget, h, Option.elim_none, Option.elim_some,
+    Option.map_none, Option.map_some, Option.getD_none, Option.getD_some]
+
 /-- The detector scope frame gives descendants the selected endpoint's earlier
 score row at port zero. Replay starts at that row's last producing group. -/
 theorem Context.step_detectorScope (p : EstimatorParams) (rounds N K : ℕ)
-    {c : Context m} {r : Row m} (scope : DetectorScope) (hr : c.row = some r)
-    (hi : scope.site.index ≤ rounds)
-    (hclock : scope.walk.clock < (scope.site.vector r.portCall).clock)
-    (hslack : scope.walk.clock + r.slack ≤ r.query.budget) :
-    c.step p rounds N (.detectorScope scope : Request K) =
-      let target := (scope.site.vector r.portCall).walkTarget c.modulus
-        scope.walk.clock scope.walk.word
-      {c with row := some (Row.ofCall (target.scoreCall scope.site.index 0))} := by
-  have fits : scope.fits rounds r = true := DetectorScope.fits_iff.mpr ⟨hi, hclock, hslack⟩
+    {c : Context m} {r : Row m} (site : DetectorSite) (walk : VecWalkPlan)
+    (hr : c.row = some r) (hi : site.index ≤ rounds)
+    (hclock : walk.clock < (site.vector r.portCall).clock)
+    (hslack : walk.clock + r.slack ≤ r.query.budget) :
+    c.step p rounds N (.detectorScope (DetectorScope.ofWalk
+      c.rowBudget site walk) : Request K) =
+      let target := (site.vector r.portCall).walkTarget c.modulus walk.clock walk.word
+      {c with row := some (Row.ofCall (target.scoreCall site.index 0))} := by
+  let scope := DetectorScope.ofWalk r.query.budget site walk
+  have clock : scope.clock r = walk.clock := by
+    change r.query.budget - (r.query.budget - walk.clock) = walk.clock
+    omega
+  have bounded : scope.clockDrop ≤ r.query.budget := Nat.sub_le ..
+  have fits : scope.fits rounds r = true :=
+    DetectorScope.fits_iff.mpr ⟨hi, bounded, clock.symm ▸ hclock, clock.symm ▸ hslack⟩
+  simp only [Context.rowBudget, hr, Option.map_some, Option.getD_some]
+  change c.step p rounds N (.detectorScope scope : Request K) = _
   simp only [step, Request.onReplay, replay, DetectorScope.context, hr, Option.bind_some,
-    ite_eq_left fits, DetectorScope.score]
+    ite_eq_left fits, DetectorScope.score, clock]
+  rfl
 
 /-- Reading the idle row after pushing an ordinary scope frame applies the
 row step for that request. The idle entry and frame representation belong
@@ -1395,26 +1459,6 @@ private theorem Context.childRow_drop (p : EstimatorParams) (rounds N : ℕ)
   rcases c.childRow_cases p rounds N q ha with h | ⟨read, h, rfl⟩
   · exact c.firstRead_drop p rounds N hr h
   · exact c.terminalRead_drop p rounds N q hr h
-
-/-- The active row's table budget, or zero when replay has cleared the row. -/
-def Context.rowBudget (c : Context m) : ℕ :=
-  (c.row.map fun r => r.query.budget).getD 0
-
-/-- The active budget agrees with the clock of the replayed call. -/
-theorem Context.rowBudget_ofCall (c : Context m) (call : RowCallData m)
-    (h : c.row = some (Row.ofCall call)) : c.rowBudget = call.clock := by
-  simp only [rowBudget, h, Option.map_some, Option.getD_some, Row.ofCall]
-
-private theorem rowBudget_inSpace (m : ℕ) :
-    ComputableInSpace (Context.rowBudget (m := m)) encContext encUnary
-      fun c => (encContext c).length := by
-  let row := budget_id (enc := encRow (m := m)) (.refl _)
-  let clock := optionElim 0 (encKeptVisitInput_budget_budget (encRow_query_budget row))
-  refine (budget_comp_linear clock
-    (encContext_row_budget (budget_id (enc := encContext (m := m)) (.refl _)))).of_enc_eq ?_
-  intro c
-  cases h : c.row <;> simp only [Context.rowBudget, h, Option.elim_none, Option.elim_some,
-    Option.map_none, Option.map_some, Option.getD_none, Option.getD_some]
 
 private def Row.frameAllowance (r : Row m) : ℕ :=
   r.task.frameCost + RowTaskData.frameRate m * r.query.budget
@@ -1672,7 +1716,7 @@ theorem Context.validEnvironment_step (p : EstimatorParams) (rounds N : ℕ)
       unfold v DetectorSite.vector
       split <;> rfl
     change ∃ moved : Environment c.modulus 3,
-      v.task.frame.move c.modulus 0 scope.walk.word v.environment = ofEnv moved
+      v.task.frame.move c.modulus 0 scope.word v.environment = ofEnv moved
     rw [sameEnv, env, RowFrameData.move_ofEnv]
     exact ⟨_, rfl⟩
   | ordinalGroup req => exact req.groupContext_validEnvironment hc
@@ -5152,17 +5196,19 @@ private theorem DetectorScope.context_inSpace (rounds : ℕ) :
   let haveRow := fst e (encRow (m := m))
   let row := snd e (encRow (m := m))
   let chosen := encDetectorScope_site_budget haveRow.snd'
-  let walk := encDetectorScope_walk_budget haveRow.snd'
+  let drop := encDetectorScope_clockDrop_budget haveRow.snd'
+  let word := encDetectorScope_word_budget haveRow.snd'
   let index := encDetectorSite_index_budget chosen
-  let binaryClock := encVecWalkPlan_clock_budget walk
   let vector := DetectorSite.budget_vector chosen (Row.budget_portCall row)
-  let earlier := VecCallData.budget_walkTarget vector
-    (encContext_modulus_budget haveRow.fst') binaryClock (encVecWalkPlan_word_budget walk)
-  let score := VecCallData.budget_scoreCall (m := m) earlier index (budget_const 0)
   let query := encRow_query_budget row
   let rowClock := budget_unaryToNat (encKeptVisitInput_budget_budget query)
+  let binaryClock := budget_natSub rowClock drop
+  let earlier := VecCallData.budget_walkTarget vector
+    (encContext_modulus_budget haveRow.fst') binaryClock word
+  let score := VecCallData.budget_scoreCall (m := m) earlier index (budget_const 0)
   let slack := budget_comp_linear KeptVisitInput.slack_space query
-  let fits := budget_boolAnd (budget_natLe index (budget_const rounds))
+  let fits := budget_boolAnd
+    (budget_boolAnd (budget_natLe index (budget_const rounds)) (budget_natLe drop rowClock))
     (budget_boolAnd (budget_natLt binaryClock (encVecCallData_clock_budget vector))
       (budget_natLe (budget_natAdd binaryClock slack) rowClock))
   let branch := budget_ite fits (budget_optionSome score) (budget_const none)
@@ -6935,7 +6981,7 @@ private theorem Context.step_rowLocation {c : Context m} {r target : Row m}
     obtain ⟨parent, hp, fits, rfl⟩ := h
     have same := Option.some.inj (hr.symm.trans hp)
     subst parent
-    exact .inr (DetectorScope.fits_iff.mp fits).2.2
+    exact .inr (DetectorScope.fits_iff.mp fits).2.2.2
   | ordinalGroup addr =>
     simp only [step, he, replay, TerminalFrame.OrdinalRequest.groupContext, hr,
       Option.bind_some] at ht

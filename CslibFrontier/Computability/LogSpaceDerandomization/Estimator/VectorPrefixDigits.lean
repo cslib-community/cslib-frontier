@@ -85,15 +85,16 @@ theorem VecWalkTerm.budget_digitPlan {α : Type} {enc : α ↪ List Bool} {S : �
   intro x
   cases h : (q x).plan (M x) walk (d x) <;> simp [digitPlan, h]
 
-/-- The prepared digit plan descends by the group's slack, before any cursor test. -/
-theorem VecWalkTerm.digitPlan_clock_add_slack_le (q : VecWalkTerm) (M walk d t : ℕ)
-    {p : VecWalkDigitPlan} (h : q.digitPlan M walk d t = some p) : p.walk.clock + d ≤ M := by
+/-- Before any cursor test, the digit plan descends by the group slack with a bounded walk. -/
+theorem VecWalkTerm.digitPlan_bounds (q : VecWalkTerm) (M walk d t : ℕ)
+    {p : VecWalkDigitPlan} (h : q.digitPlan M walk d t = some p) :
+    p.walk.clock + d ≤ M ∧ p.walk.word.length ≤ 4 * walk * d := by
   unfold digitPlan at h
   dsimp only at h
   split at h
   · cases h
   · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact q.plan_clock_add_slack_le M walk d hw
+    exact q.plan_bounds M walk d hw
 
 /-- Test the walk at the shared cursor and return its earlier digit request. -/
 @[expose] def VecWalkDigitPlan.resolve (p : VecWalkDigitPlan) (a : VecCallData) (P m x : ℕ) :
@@ -160,7 +161,7 @@ theorem VecWalkTerm.digitRequest_clock_add_slack_le (q : VecWalkTerm) (a : VecCa
   split at hc
   · obtain rfl := Option.some.inj hc
     simpa only [VecCallData.walkTarget_clock] using
-      q.digitPlan_clock_add_slack_le a.clock walk d t hp
+      (q.digitPlan_bounds a.clock walk d t hp).1
   · cases hc
 
 /-- The vector walk digit is the earlier digit with its walk sign, or zero without a request. -/

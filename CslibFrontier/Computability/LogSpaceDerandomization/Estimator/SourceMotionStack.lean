@@ -19039,14 +19039,17 @@ theorem RankTallyParams.replayDetector_of_walk (walk scale rounds precisionRoof 
     (i := site.index) hr hprime hi henv hwaiting haddress
 
 /-- The selected detector operand supplies an ordinary replay frame. Its row is
-exactly the guarded owner used to read the rank, at any precision roof. -/
+exactly the guarded owner used to read the rank. Its encoding is charged to
+the clock drop, including the scheduled word. -/
 theorem RankTallyParams.replayDetector_scope (p : EstimatorParams)
     (walk scale rounds N K precisionRoof : ℕ) {site : DetectorSite}
     {parent : Context m} {waiting : VectorPrefixContext} {params : RankTallyParams m}
     (found : replayDetector walk scale rounds precisionRoof parent site waiting = some params) :
     ∃ plan, waiting.operandPlan walk = some plan ∧
-      parent.step p rounds N
-        (.detectorScope ⟨site, plan.digit.walk⟩ : ForwardTerminal.Request K) = params.owner := by
+      let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
+      parent.step p rounds N (.detectorScope scope : ForwardTerminal.Request K) = params.owner ∧
+        (encDetectorScope scope).length ≤ 2 * rounds + 2 * scope.clockDrop +
+          (4 * walk * scope.clockDrop) * (2 * Nat.card (Letter 3) + 1) + 8 := by
   unfold replayDetector at found
   obtain ⟨row, hrow, ready⟩ := Option.bind_eq_some_iff.mp found
   let vector := site.vector row.portCall
@@ -19066,9 +19069,8 @@ theorem RankTallyParams.replayDetector_scope (p : EstimatorParams)
       split <;> rfl
     have hj : site.index = j := VecKind.detector.inj (hkind.symm.trans detectorKind)
     subst j
-    have budget := VectorPrefixContext.detectorRankAddress_clock_add_slack_le walk scale haddress
+    obtain ⟨budget, words⟩ := VectorPrefixContext.operandPlan_bounds walk hplan
     have positive := waiting.slack_pos
-    change plan.digit.walk.clock + waiting.slack ≤ waiting.clock at budget
     have earlier : plan.digit.walk.clock < vector.clock := by omega
     have hvector_clock : vector.clock ≤ row.query.budget := by
       unfold vector DetectorSite.vector
@@ -19079,8 +19081,18 @@ theorem RankTallyParams.replayDetector_scope (p : EstimatorParams)
     unfold enterDetector at admitted
     obtain ⟨owner, entered, rfl⟩ := Option.map_eq_some_iff.mp admitted
     have ownerEq := ((enterScopedRow_eq_some_iff rounds).mp entered).1
-    refine ⟨plan, hplan, ?_⟩
-    exact (Context.step_detectorScope p rounds N K _ hrow hi earlier charge).trans ownerEq.symm
+    refine ⟨plan, hplan, ?_, ?_⟩
+    · exact (Context.step_detectorScope p rounds N K site plan.digit.walk
+        hrow hi earlier charge).trans ownerEq.symm
+    · have parentBudget := Context.rowBudget_eq hrow
+      have hdrop : waiting.slack ≤ parent.rowBudget - plan.digit.walk.clock := by omega
+      have hsize := words.trans (Nat.mul_le_mul_left (4 * walk) hdrop)
+      have hletters := Nat.mul_le_mul_right (2 * Nat.card (Letter 3) + 1) hsize
+      have hbits := DetectorScope.ofWalk_length_le parent.rowBudget rounds site plan.digit.walk hi
+      change _ ≤ 2 * rounds + 2 * (parent.rowBudget - plan.digit.walk.clock) +
+        (4 * walk * (parent.rowBudget - plan.digit.walk.clock)) *
+          (2 * Nat.card (Letter 3) + 1) + 8
+      omega
   · cases ready
 
 open ScoreStack.BucketRank in
@@ -19123,7 +19135,8 @@ def detectorRankEntry (e : NumExpr RowOutputInput) (K capacity walk scale rounds
     Option (RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)) := do
   let params ← RankTallyParams.replayDetector walk scale rounds roof parent site waiting
   let plan ← waiting.operandPlan walk
-  return ⟨params.requested, some (detectorScopeCall e K capacity ⟨site, plan.digit.walk⟩)⟩
+  let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
+  return ⟨params.requested, some (detectorScopeCall e K capacity scope)⟩
 
 open ScoreStack.BucketRank in
 /-- Reconstruct the outgoing rank request within the waiting vector's register budget. -/
@@ -19137,29 +19150,35 @@ theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput) (K capacity walk 
   let base := RankTallyParams.encDetectorReplay m
   let encParam := encRankTallyParams (m := m)
   let encPlan := encVecGroupDigitPlan
-  let values := encPair encDetectorSite encParam
+  let selector := encPair encNat encDetectorSite
+  let values := encPair selector encParam
   let encTerminal := encTerminalCall (ScoreStack.encRequest e K capacity) K
-  let tail := (snd encUnary (encPair (encContext (m := m))
-    (encPair encDetectorSite encVectorPrefixContext))).snd'
+  let registers := snd encUnary (encPair (encContext (m := m))
+    (encPair encDetectorSite encVectorPrefixContext))
+  let clock := budget_unaryToNat
+    (budget_comp_linear (rowBudget_inSpace m) registers.fst')
+  let tail := registers.snd'
   let params := RankTallyParams.replayDetector_inSpace (m := m) walk scale rounds
   let plan := VectorPrefixContext.budget_operandPlan walk tail.snd'
   let args := fst values encPlan
   let digit := encVecGroupDigitPlan_digit_budget (snd values encPlan)
   let wordPlan := encVecWalkDigitPlan_walk_budget digit
-  let scope := encDetectorScope_mk_budget args.fst' wordPlan
+  let drop := budget_natSub args.fst'.fst' (encVecWalkPlan_clock_budget wordPlan)
+  let scope := encDetectorScope_mk_budget args.fst'.snd' drop (encVecWalkPlan_word_budget wordPlan)
   let marker := budget_detectorScopeCall e K capacity scope
   let entry := encRankEntry_mk_budget encTerminal
     (encRankTallyParams_requested_budget args.snd') (budget_optionSome marker)
   let build := optionElimSnd (budget_const none) (budget_optionSome entry)
   let withPlan := budget_comp_linear build
-    (budget_prod (budget_prod (fst (encPair encDetectorSite (encOption encPlan)) encParam).fst'
-        (snd (encPair encDetectorSite (encOption encPlan)) encParam))
-      (fst (encPair encDetectorSite (encOption encPlan)) encParam).snd')
+    (budget_prod (budget_prod (fst (encPair selector (encOption encPlan)) encParam).fst'
+        (snd (encPair selector (encOption encPlan)) encParam))
+      (fst (encPair selector (encOption encPlan)) encParam).snd')
   refine (budget_comp_linear (optionElimSnd (budget_const none) withPlan)
-    (budget_prod (budget_prod tail.fst' plan) params)).of_enc_eq ?_
+    (budget_prod (budget_prod (budget_prod clock tail.fst') plan) params)).of_enc_eq ?_
   rintro ⟨roof, parent, site, waiting⟩
   cases h : RankTallyParams.replayDetector walk scale rounds roof parent site waiting <;>
-    cases hp : waiting.operandPlan walk <;> simp [detectorRankEntry, h, hp, encTerminal]
+    cases hp : waiting.operandPlan walk <;>
+      simp [detectorRankEntry, h, hp, encTerminal, DetectorScope.ofWalk]
 
 open ScoreStack.BucketRank in
 /-- A ready detector digit calls the rank controller once. The suspended vector
@@ -19238,19 +19257,72 @@ theorem detectorRankEntry_scope (e : NumExpr RowOutputInput) (p : EstimatorParam
     ∃ params plan,
       RankTallyParams.replayDetector walk scale rounds roof parent site waiting = some params ∧
       waiting.operandPlan walk = some plan ∧
-      entry = ⟨params.requested, some (detectorScopeCall e K capacity ⟨site, plan.digit.walk⟩)⟩ ∧
-      parent.step p rounds N
-        (.detectorScope ⟨site, plan.digit.walk⟩ : ForwardTerminal.Request capacity) =
-          params.owner := by
+      let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
+      entry = ⟨params.requested, some (detectorScopeCall e K capacity scope)⟩ ∧
+      parent.step p rounds N (.detectorScope scope : ForwardTerminal.Request capacity) =
+          params.owner ∧
+        (encDetectorScope scope).length ≤ 2 * rounds + 2 * scope.clockDrop +
+          (4 * walk * scope.clockDrop) * (2 * Nat.card (Letter 3) + 1) + 8 := by
   unfold detectorRankEntry at found
   obtain ⟨params, rank, forwarded⟩ := Option.bind_eq_some_iff.mp found
   obtain ⟨plan, planned, sameEntry⟩ := Option.bind_eq_some_iff.mp forwarded
   obtain rfl := Option.some.inj sameEntry
-  obtain ⟨expected, hplan, scope⟩ :=
+  obtain ⟨expected, hplan, scope, charge⟩ :=
     RankTallyParams.replayDetector_scope p walk scale rounds N capacity roof rank
   have same := Option.some.inj (hplan.symm.trans planned)
   subst expected
-  exact ⟨params, plan, rank, planned, rfl, scope⟩
+  exact ⟨params, plan, rank, planned, rfl, scope, charge⟩
+
+open ScoreStack.BucketRank in
+/-- The walked scope in an admitted rank request costs linear space in the row clock
+drop. The binary rank precision is charged separately. -/
+theorem detectorRankEntry_length_le (e : NumExpr RowOutputInput) (p : EstimatorParams)
+    (K capacity walk scale rounds N : ℕ) :
+    let eq := encTerminalCall (ScoreStack.encRequest e K capacity) K
+    ∃ C : ℕ, ∀ {roof : ℕ} {parent : Context m} {site : DetectorSite}
+      {waiting : VectorPrefixContext}
+      {entry : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)},
+      detectorRankEntry e K capacity walk scale rounds roof parent site waiting = some entry →
+      ∃ plan, waiting.operandPlan walk = some plan ∧
+        (encRankEntry eq entry).length ≤ 2 * (encNat entry.place).length +
+          C * (parent.rowBudget - plan.digit.walk.clock + 1) := by
+  intro eq
+  have route := budget_detectorScopeCall e K capacity
+    (budget_id (enc := encDetectorScope) (.refl _))
+  obtain ⟨A, hA⟩ := route.length_le
+  let L := 2 + 4 * walk * (2 * Nat.card (Letter 3) + 1)
+  let B := 2 * rounds + 9
+  refine ⟨A * (L + B) + 2, ?_⟩
+  intro roof parent site waiting entry found
+  obtain ⟨child, plan, _, planned, rfl, _, hbits⟩ :=
+    detectorRankEntry_scope e p K capacity walk scale rounds N roof found
+  let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
+  refine ⟨plan, planned, ?_⟩
+  have hscope : (encDetectorScope scope).length + 1 ≤ (L + B) * (scope.clockDrop + 1) := by
+    change (encDetectorScope scope).length ≤ 2 * rounds + 2 * scope.clockDrop +
+      (4 * walk * scope.clockDrop) * (2 * Nat.card (Letter 3) + 1) + 8 at hbits
+    have hlinear : (encDetectorScope scope).length + 1 ≤ L * scope.clockDrop + B := by
+      unfold L B
+      have rearrange : (4 * walk * scope.clockDrop) * (2 * Nat.card (Letter 3) + 1) =
+          (4 * walk * (2 * Nat.card (Letter 3) + 1)) * scope.clockDrop := by ac_rfl
+      rw [rearrange] at hbits
+      rw [Nat.add_mul]
+      omega
+    rw [Nat.add_mul, Nat.mul_add, Nat.mul_one]
+    exact hlinear.trans (Nat.add_le_add (Nat.le_add_right ..)
+      (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
+  have hsize := (hA scope).trans (Nat.mul_le_mul_left A hscope)
+  change (eq (detectorScopeCall e K capacity scope)).length ≤ _ at hsize
+  change (encRankEntry eq
+    ⟨child.requested, some (detectorScopeCall e K capacity scope)⟩).length ≤ _
+  simp only [encRankEntry_apply, length_encPair, encOption_some, List.length_cons]
+  change 2 * (encNat child.requested).length + 1 +
+    ((eq (detectorScopeCall e K capacity scope)).length + 1) ≤
+    2 * (encNat child.requested).length + (A * (L + B) + 2) * (scope.clockDrop + 1)
+  rw [Nat.add_mul, Nat.mul_assoc]
+  have htag : 2 ≤ 2 * (scope.clockDrop + 1) :=
+    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  omega
 
 /-- Instantiate the native source tally with the replayed row and the capped rank
 precision. The cap for the count is the requested order statistic. -/
