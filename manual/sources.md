@@ -10738,6 +10738,7 @@ John Talbot.
 Preprint, 2003 (bibliography key `Talbot2003`). https://arxiv.org/abs/math/0306119 . Checked Theorem 3 on p. 2 of [the preprint](https://arxiv.org/pdf/math/0306119) for Tuza’s upper bound on the number of singleton intersections in a uniform intersecting family.
 [`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) explains the reduction for a uniform cap on both certificate sizes.
 The Lean proof treats a total size budget directly using the two-families inequality.
+Checked the construction after Theorem 3 on p. 3 for the related four-point arrangement shared across complementary addresses.
 
 <a id="tamo2024"></a>
 ## tamo2024
@@ -11402,6 +11403,8 @@ Jake Wellens.
 *Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2), Theorem 3.15 on p. 11 and §5 on p. 17.
 [`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) bounds the number of relevant variables using one short pair of certificates per coordinate, and deduces the monotone sensitivity case.
 The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
+[`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
+Its formula for sensitivity and the resulting four-bit example are derived here.
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986

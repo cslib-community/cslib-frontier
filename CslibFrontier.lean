@@ -8726,6 +8726,7 @@ public import CslibFrontier.Algorithms.PlantedClique.PowerSearch
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.PolygonalGerms
 public import CslibFrontier.Computability.Complexity.Classes.Time.TwoPow
 public import CslibFrontier.Probability.MarkovChain.PortObstruction
+public import CslibFrontier.Computability.QueryComplexity.AddressComposition
 public import CslibFrontier.Foundations.Data.BitString.ParityInterpolation
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Onto

@@ -24,7 +24,7 @@ import Mathlib.Tactic.Ring
 
 Suppose every left set meets every right set, and the diagonal intersections are distinct
 singletons. How many pairs of total size at most k can there be? The theorem below gives
-a constant times the size of the middle layer of the k-cube. The proof uses the two-families inequality
+a constant times the middle layer of the k-cube. The proof uses the two-families inequality
 [Bollobas1965]. It bounds the number of variables witnessed by small certificates in
 Boolean functions. The two side lengths may trade off differently at every index.
 
@@ -85,11 +85,7 @@ private def score (D : α → Finset α) (I : Finset α) : ℚ :=
 private theorem erase_gain (d I : Finset α) (z : α) :
     2 * (3 + bonus #(d ∩ I)) + (if z ∈ d ∩ I then charge #(d ∩ I) else 0) =
       2 * (3 + bonus #(d ∩ I.erase z)) := by
-  have he : d ∩ I.erase z = (d ∩ I).erase z := by
-    ext x
-    simp only [mem_inter, mem_erase]
-    tauto
-  rw [he]
+  rw [inter_erase]
   split
   next h =>
     have hp := card_pos.mpr ⟨z, h⟩
@@ -159,7 +155,7 @@ private theorem card_meeting_le {D : α → Finset α} {I t : Finset α} {i : α
     obtain ⟨hj', hd⟩ := mem_filter.mp hj
     obtain ⟨z, hzi, hzj⟩ := not_disjoint_iff.mp hd
     apply (hmin j hj').trans
-    simpa only [L, if_pos hzj] using
+    simpa only [L, ite_eq_left hzj] using
       (single_le_sum (f := fun x => L x j) (fun x _ => hL x j) hzi)
   have hb (z) (hz : z ∈ D i) : ∑ j ∈ N, L z j ≤ 15 :=
     (sum_le_sum_of_subset_of_nonneg ((filter_subset _ _).trans ht)
@@ -224,7 +220,8 @@ private theorem middle_step (n : ℕ) (hn : 1 ≤ n) :
   have hid := Nat.add_one_mul_choose_eq n (n / 2)
   apply Nat.le_of_mul_le_mul_left _ (Nat.succ_pos (n / 2))
   calc
-    _ = (3 * (n / 2 + 1)) * n.choose (n / 2) := by ring
+    _ = (3 * (n / 2 + 1)) * n.choose (n / 2) := by
+      exact (mul_left_comm _ _ _).trans (mul_assoc _ _ _).symm
     _ ≤ (2 * (n + 1)) * n.choose (n / 2) := Nat.mul_le_mul_right _ ha
     _ = (n / 2 + 1) * (2 * (n + 1).choose (n / 2 + 1)) := by
       rw [mul_assoc, hid]
@@ -288,13 +285,10 @@ theorem card_le_choose_of_singleton_inter {s : Finset α} {A B : α → Finset �
       (mem_inter.mpr ⟨mem_union_left _ ha, hz⟩) (mem_inter.mpr ⟨mem_union_right _ hb, hz⟩)
     exact not_disjoint_iff.mpr ⟨z, mem_sdiff.mpr ⟨ha, hz⟩, mem_sdiff.mpr ⟨hb, hz⟩⟩
   have hsize (i) (hi : i ∈ u) : #(A i \ I) + #(B i \ I) + #(T i) + 1 ≤ k := by
-    have he : (A i \ I) ∪ (B i \ I) = D i \ I := by
-      ext z
-      simp only [D, mem_union, mem_sdiff]
-      tauto
     have hone : #(A i ∩ B i) = 1 := by rw [hd i (hI (hu hi)), card_singleton]
-    unfold T
-    rw [← card_union_of_disjoint (hd' i hi), he, card_sdiff_add_card_inter, ← hone]
+    unfold T D
+    rw [← card_union_of_disjoint (hd' i hi), ← union_sdiff_distrib,
+      card_sdiff_add_card_inter, ← hone]
     exact (card_union_add_card_inter (A i) (B i)).trans_le (hk i (hI (hu hi)))
   have hpay : (∑ i ∈ u, (3 / 2 : ℚ) ^ #(T i)) ≤ k.choose (k / 2) := by
     have h := sum_inv_choose_le_one_of_disjoint (K := ℚ) hd' hc'

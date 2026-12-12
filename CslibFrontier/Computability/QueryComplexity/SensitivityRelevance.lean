@@ -21,7 +21,7 @@ edge there is exactly one conflicting variable, namely the label of the edge. Th
 a set-pair system with distinct singleton intersections, even for nonmonotone functions.
 
 The local bound below implies an order improvement over [Wellens2022], Theorem 3.15, and
-answers the sensitivity and certificate cases of the conjecture in §5. In particular
+answers the monotone sensitivity question in §5. In particular
 the number of relevant variables is O(4^s / √s) for monotone functions of sensitivity s.
 Wegener's monotone address function as described there gives the matching order of growth.
 The constants are not optimized.
