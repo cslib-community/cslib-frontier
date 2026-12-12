@@ -3529,28 +3529,29 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
     let rank (t : ℕ) : ScoreStack.BucketRank.RankEntry
         (Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3 3) 3) :=
       ⟨t, some (Stack.ActiveTrail.detectorScopeCall e 3 3 scope)⟩
+    let mode : Option e.ScheduledNode := some ⟨.main e, e.main_mem_nodes⟩
     let read (t : ℕ) (previous : Bool) :=
       (Stack.ActiveTrail.nativeScoredRankPassParams encBool e F row
         (fun _ => (default : Context 3)) (budget_const default) forward params
         0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
-        (fun _ : Unit => 3) (budget_const 3) (rank t) previous () []).place
+        (fun _ : Unit => 3) (budget_const 3) mode (rank t) previous () []).place
     let callers := Stack.ActiveTrail.nativeScoredRankRowWaiting encBool e F row
       (fun _ => (default : Context 3)) (budget_const default) forward params
       0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
-      (fun _ : Unit => 3) (budget_const 3) [(.inr (.inl (rank 9)), none)]
+      (fun _ : Unit => 3) (budget_const 3) mode [(.inr (.inl (rank 9)), none)]
     read 9 false = 3 ∧ read 9 true = 2 ∧ read 0 true = 0 ∧
       callers.map Prod.fst = [.inl (.inr (.inr (.inl (.inl (.detectorScope scope)))))] := by
-  intro scope rank read callers
+  intro scope rank mode read callers
   have selected (t : ℕ) (previous : Bool) :
       read t previous = (if previous then min t 3 - 1 else min t 3) :=
     (Stack.ActiveTrail.nativeScoredRankPassParams_replay encBool e F row
       (fun _ => (default : Context 3)) (budget_const default) forward params
       0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
-      (fun _ : Unit => 3) (budget_const 3) (rank t) previous () []).1
+      (fun _ : Unit => 3) (budget_const 3) mode (rank t) previous () []).1
   have scopedRows := Stack.ActiveTrail.nativeScoredRankRowWaiting_detector encBool e F row
     (fun _ => (default : Context 3)) (budget_const default) forward params
     0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
-    (fun _ : Unit => 3) (budget_const 3) 9 scope []
+    (fun _ : Unit => 3) (budget_const 3) mode 9 scope []
   exact ⟨selected 9 false, selected 9 true, selected 0 true, congrArg (List.map Prod.fst) scopedRows⟩
 
 open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM Matrix.FourthRootHierarchyParams in

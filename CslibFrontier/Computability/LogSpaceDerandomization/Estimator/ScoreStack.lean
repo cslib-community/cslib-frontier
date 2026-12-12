@@ -640,6 +640,37 @@ theorem withUnitScore_body_of_otherKind (a : α) (q : StackRequest e K capacity)
     erw [step]
     rfl
 
+include ownerSpace in
+/-- An inactive dispatcher kind keeps the same oracle when a score node is selected. -/
+theorem withOptionalUnitScore_runsTo_of_inactive (node : Option e.ScheduledNode)
+    {k : P.κ} (inactive : reader k = false) {params}
+    {oracle : StackRequest e K capacity → ℕ × S → _} {state : ℕ × S} {out}
+    (run : (P.proc k).RunsTo params oracle ((P.proc k).start params, none) state out) :
+    let selected := withOptionalUnitScore P reader owner ownerSpace node
+    (selected.proc k).RunsTo params oracle ((selected.proc k).start params, none) state out := by
+  cases node with
+  | none => exact run
+  | some value =>
+    apply withUnitScore_runsTo P reader value owner ownerSpace
+    have route : (fun q => oracle (unitScoreAsk P reader value owner k (params, q))) = oracle :=
+      funext fun q => congrArg oracle (unitScoreAsk_of_otherKind P reader value owner inactive _ q)
+    rw [route]
+    exact run
+
+include ownerSpace in
+/-- The selected evaluator saves the original request in inactive kinds. -/
+theorem withOptionalUnitScore_save_of_inactive (node : Option e.ScheduledNode)
+    {k : P.κ} (inactive : reader k = false) {params q} {z : (P.proc k).Z}
+    (hselected : ((withOptionalUnitScore P reader owner ownerSpace node).proc k).Saves params z q) :
+    (P.proc k).Saves params z q := by
+  cases node with
+  | none => exact hselected
+  | some value =>
+    obtain ⟨r, hr, eq, _⟩ :=
+      withUnitScore_saves P reader value owner ownerSpace hselected
+    rw [unitScoreAsk_of_otherKind P reader value owner inactive] at eq
+    exact eq.symm ▸ hr
+
 end UnitScore
 
 local notation "sys" => system tally row walk N classify θ b precision rowContext place
