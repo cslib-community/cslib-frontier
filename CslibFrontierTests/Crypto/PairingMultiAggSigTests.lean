@@ -1144,28 +1144,27 @@ example :
       (ComputableInPolyTime.const d7) (ComputableInPolyTime.const 4)
       isOraclePPT_sampleKoskWordForger⟩
 
-/-- External `module`-boundary instantiation of both headline theorems `CoCDH.wordKoskEufCma_bgls`
-and `CoCDH.wordDistinctEufCma_bgls` on `biDecodablePrimePairing` (with `ψ = LinearMap.id`,
-`ψEncoded = Prod.snd`) applied to the non-constant adaptive input-reading `IsOraclePPT` forgers. -/
-example (description : ℕ → biDecodablePrimePairing.G₀.Desc)
-    [∀ n, Fintype (biDecodablePrimePairing.G₀.Carrier (description n))]
-    (hCoCDH : biDecodablePrimePairing.G₀.CoCDH biDecodablePrimePairing.G₁
-      fun n => PMF.pure (description n))
-    (hdesc : ComputableInPolyTime description encUnary biDecodablePrimePairing.G₀.encDesc) :
+/-- External `module`-boundary instantiation of both asymptotic BGLS steps
+`CoCDH.wordKoskEufCma_bgls` and `CoCDH.wordDistinctEufCma_bgls` over an arbitrary
+`BiDecodablePairingGroupFamily` and computable homomorphism `ψ : G₁ →ₗ[ZMod q] G₀`, applied to
+the non-constant adaptive input-reading `IsOraclePPT` forgers. -/
+example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    [∀ n, Fintype (P.G₀.Carrier (description n))]
+    (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
+    (hψ : ∀ d, ψ d (P.G₁.generator d) = P.G₀.generator d)
+    (ψEncoded : P.G₀.Desc × List Bool → List Bool)
+    (hψEncoded : ∀ d (u : P.G₁.Carrier d),
+      ψEncoded (d, P.G₁.encode d u) = P.G₀.encode d (ψ d u))
+    (hψPoly : ComputableInPolyTime ψEncoded (encProd P.G₀.encDesc encBits) encBits)
+    (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
+    (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
     Negligible (fun n => Game.succProbability (wordKoskGame
-        biDecodablePrimePairing.toDecodablePairingGroupFamily n (description n)
-        (sampleKoskWordForger n))) ∧
+        P.toDecodablePairingGroupFamily n (description n) (sampleKoskWordForger n))) ∧
       Negligible (fun n => Game.succProbability (wordDistinctGame
-        biDecodablePrimePairing n (description n) (sampleDistinctWordForger n))) := by
-  have hdescPB : PolynomiallyBounded
-      fun n => (biDecodablePrimePairing.G₀.encDesc (description n)).length :=
-    polynomiallyBounded_iff_le.mpr (by
-      simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le)
-  have hKosk := CoCDH.wordKoskEufCma_bgls biDecodablePrimePairing.toDecodablePairingGroupFamily
-    hCoCDH hdesc
-  have hDist := CoCDH.wordDistinctEufCma_bgls biDecodablePrimePairing
-    (fun _ => LinearMap.id) (fun _ => rfl) Prod.snd (fun _ _ => rfl) (by realize_ppt)
-    hCoCDH hdescPB
+        P n (description n) (sampleDistinctWordForger n))) := by
+  have hKosk := CoCDH.wordKoskEufCma_bgls P.toDecodablePairingGroupFamily hCoCDH hdesc
+  have hDist := CoCDH.wordDistinctEufCma_bgls P ψ hψ ψEncoded hψEncoded hψPoly hCoCDH hdescription
   exact ⟨Game.Indistinguishable.negligible_succProbability hKosk
       sampleKoskWordForger isOraclePPT_sampleKoskWordForger,
     Game.Indistinguishable.negligible_succProbability hDist

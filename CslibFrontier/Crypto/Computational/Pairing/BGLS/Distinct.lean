@@ -47,6 +47,7 @@ asymptotic distinct-message EUF-CMA theorem `CoCDH.wordDistinctEufCma_bgls` in
 ## Main results
 
 * `Cslib.Crypto.BGLS.succProbability_distinctGame_le_of_banked`,
+  `Cslib.Crypto.BGLS.succProbability_distinctGame_le_of_expLaw`,
   `Cslib.Crypto.BGLS.succProbability_distinctGame_le_coCdh`: intermediate fixed-group typed ROM
   Coron co-CDH bounds for distinct-message BGLS (no KOSK, assuming `ψ : G₁ →ₗ[ZMod q] G₀` with
   `ψ g₁ = g₀`).

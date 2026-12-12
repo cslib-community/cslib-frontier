@@ -71,14 +71,18 @@ certify their native realization or the complete forking reduction.
   `Cslib.Crypto.Protocols.ROMSignature.runWith_savedWordReplay`: interpreting or running a native
   guarded replay drops the unused private-sampling branch and runs the raw-call replay directly.
 * `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedRawWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.length_of_mem_support_savedRawWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.callBounded_savedCoinForger`: every key and tape obey the
-  parameter-only call budget, and the signing and hash budgets.
-* `Cslib.Crypto.Protocols.ROMSignature.exists_savedCoinForger`: a polynomial length bound on the
-  supported public keys and an actual oracle-PPT forger give a joint-state-preserving adapter.
-* `Cslib.Crypto.Protocols.ROMSignature.exists_eufCmaGame_savedCoinForger`,
-  `Cslib.Crypto.Protocols.ROMSignature.exists_sufCmaGame_savedCoinForger`: equality of each native
-  word game and its explicit-coin typed game.
+  parameter-only call and output-length budgets, and the signing and hash budgets.
+* `Cslib.Crypto.Protocols.ROMSignature.exists_savedRawWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.exists_savedCoinForger`: a polynomial length bound on the
+  supported public keys and an actual oracle-PPT forger give a joint-state-preserving saved-coin
+  replay adapter (for arbitrary `Decoder`-equipped output types and for pairs).
+* `Cslib.Crypto.Protocols.ROMSignature.wordEufCmaGame_eq_handler_bind`,
+  `Cslib.Crypto.Protocols.ROMSignature.exists_eufCmaGame_savedCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.exists_sufCmaGame_savedCoinForger`: handler-bind unfolding
+  and equality of each native word game and its explicit-coin typed game.
 * `Cslib.Crypto.Protocols.ROMSignature.capRawWord`,
   `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_capRawWord`,
   `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_runCoins`,
@@ -381,6 +385,23 @@ theorem isQueryBounded_savedRawWordReplay {k : ℕ} {Control Query : Type} {spec
       (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
   · exact .pure _ _
 
+/-- Every output word in the support of a guarded raw saved-coin replay on a key within the
+polynomial key-length bound has length at most `savedCoinBudget c d keyC keyD n`. -/
+theorem length_of_mem_support_savedRawWordReplay {k : ℕ} {Control Store : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (oracle : Bool × List Bool → StateT Store PMF (List Bool))
+    (c d keyC keyD n : ℕ) {pk coins w : List Bool} {s s' : Store}
+    (hpk : pk.length ≤ keyC * (n + 1) ^ keyD)
+    (h : (w, s') ∈ ((OracleComp.interpret oracle
+      (savedRawWordReplay machine
+        (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+        c d keyC keyD (n, pk, coins))).run s).support) :
+    w.length ≤ savedCoinBudget c d keyC keyD n := by
+  dsimp only [savedRawWordReplay] at h
+  rw [ite_eq_left hpk] at h
+  exact (machine.length_output_runCoins_le _ oracle _ _ w s s' h).trans
+    ((List.length_take_le _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk))
+
 /-- Guard the public input, truncate the saved tape, and decode the output, with the original
 external channels supplied explicitly. Malformed output uses the existing total pair decoder. -/
 def savedWordReplay {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
@@ -500,24 +521,65 @@ theorem callBounded_savedCoinForger {k : ℕ} {Control : Type}
   exact ⟨htotal.of_le (fun q => by cases q <;> simp [signingCost]),
     htotal.of_le (fun q => by cases q <;> simp [hashCost])⟩
 
-private theorem run_interpret_decode_mixture (digestEncoding : Digest ↪ List Bool)
-    (program : FunctionOracleComp Bool (List Bool × List Bool)) (coins : PMF (List Bool))
+private theorem run_interpret_decode_mixture {β : Type} {enc : β ↪ List Bool} (dec : Decoder enc)
+    (digestEncoding : Digest ↪ List Bool)
+    (program : FunctionOracleComp Bool β) (coins : PMF (List Bool))
     (replay : List Bool → FunctionOracleComp Bool (List Bool))
     (h : ∀ (Store : Type)
       (handler : Bool × List Bool → StateT Store PMF (List Bool)) s,
-      ProbOracleComp.runWith handler (encProd encBits encBits <$> program) s =
+      ProbOracleComp.runWith handler (enc <$> program) s =
         coins.bind (fun r => ProbOracleComp.runWith handler (replay r) s))
     (Store : Type) (handler : (q : List Bool ⊕ List Bool) →
       StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) Digest q)) (s : Store) :
     ProbOracleComp.runWith handler (routeWordProgram digestEncoding program) s =
       coins.bind (fun r => ProbOracleComp.runWith handler
-        ((Decoder.bits.pair Decoder.bits).decode <$>
-          routeWordProgram digestEncoding (replay r)) s) := by
-  have heq := congrArg (PMF.map (Prod.map (Decoder.bits.pair Decoder.bits).decode id))
+        (dec.decode <$> routeWordProgram digestEncoding (replay r)) s) := by
+  have heq := congrArg (PMF.map (Prod.map dec.decode id))
     (h Store (fun request => interpret handler (wordQuery digestEncoding request.1 request.2)) s)
-  simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map, Decoder.decode_enc,
+  simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map, dec.decode_enc,
     id_map'] at heq
   simpa only [ProbOracleComp.runWith_map, run_interpret_routeWordProgram] using heq
+
+/-- An actual uniform native oracle-PPT program returning any `Decoder`-equipped type `β` has a
+key-independent guarded raw-word replay `savedRawWordReplay` with parameter-only coin budget
+`savedCoinBudget c d keyC keyD n`, retaining full typed signing/hash handler state for every key
+with `pk.length ≤ keyC * (n + 1) ^ keyD`. -/
+theorem exists_savedRawWordReplay {β : Type} {enc : β ↪ List Bool} (dec : Decoder enc)
+    (keyC keyD : ℕ) {program : ℕ → List Bool → FunctionOracleComp Bool β}
+    (hprogram : IsOraclePPT enc program) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
+      IsOraclePPTOn encReplayInput encBits
+        (savedRawWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+          c d keyC keyD) ∧
+      ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+        ∀ (Digest : Type) (digestEncoding : Digest ↪ List Bool) (Store : Type)
+          (handler : (q : List Bool ⊕ List Bool) →
+            StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) Digest q)) s,
+          ProbOracleComp.runWith handler (routeWordProgram digestEncoding (program n pk)) s =
+            (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind fun coins =>
+              (OracleComp.interpret handler
+                (dec.decode <$>
+                  OracleComp.interpret (fun req => wordQuery digestEncoding req.1 req.2)
+                    (savedRawWordReplay machine
+                      (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+                      c d keyC keyD (n, pk, coins)))).run s := by
+  obtain ⟨k, Control, hfinite, machine, c, d, _, _, hrun⟩ :=
+    hprogram.exists_savedCoins_of_length_le keyC keyD
+  refine ⟨k, Control, hfinite, machine, c, d,
+    isOraclePPTOn_savedRawWordReplay machine c d keyC keyD,
+    fun n pk hpk Digest digestEncoding Store handler s => ?_⟩
+  rw [run_interpret_decode_mixture dec digestEncoding (program n pk) _ _
+    (hrun n pk hpk) Store handler s]
+  refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+  have hroute := congrArg (fun p => ProbOracleComp.runWith handler (dec.decode <$> p) s)
+    (routeWordProgram_runCoins machine digestEncoding
+      (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+      (encProd encUnary encBits (n, pk)))
+  simp only [savedRawWordReplay, ite_eq_left hpk, interpret_runCoins]
+  simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_eq_run_interpret,
+    liftOracleForger, interpret_map, StateT.run_map, interpret_interpret,
+    OracleComp.sumHandler, ProbOracleComp.interpret_query, OracleComp.interpret_query] using hroute
 
 /-- An actual uniform native forger has a key-independent saved-coin adapter. The key-size guard
 is a polynomial bound `keyC * (n + 1) ^ keyD` on the supported public keys, which a strict-PPT key
@@ -543,16 +605,39 @@ theorem exists_savedCoinForger
             (liftOracleForger
               ((savedCoinForger machine digestEncoding c d keyC keyD n).forge
                 keys.1 coins)) s) := by
-  obtain ⟨k, Control, hfinite, machine, c, d, _, _, hrun⟩ :=
-    hprogram.exists_savedCoins_of_length_le keyC keyD
+  obtain ⟨k, Control, hfinite, machine, c, d, _, hrun⟩ :=
+    exists_savedRawWordReplay (Decoder.bits.pair Decoder.bits) keyC keyD hprogram
   refine ⟨k, Control, hfinite, machine, c, d,
     isOraclePPTOn_savedWordReplay machine c d keyC keyD,
     fun n keys hkeys Digest digestEncoding Store handler s => ?_⟩
-  have hpk := hgen n keys hkeys
-  simpa only [savedCoinForger, savedWordReplay, savedRawWordReplay, savedCoinBudget,
-    ite_eq_left hpk, routeWordProgram_runCoins, liftOracleForger, interpret_map] using
-    run_interpret_decode_mixture digestEncoding (program n keys.1) _ _
-      (hrun n keys.1 hpk) Store handler s
+  rw [hrun n keys.1 (hgen n keys hkeys) Digest digestEncoding Store handler s]
+  refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+  dsimp only [savedCoinForger, savedWordReplay]
+  rw [savedRawWordReplay_eq_interpret machine (wordQuery digestEncoding)]
+  simp only [ProbOracleComp.runWith_eq_run_interpret, liftOracleForger, interpret_map,
+    interpret_interpret, ProbOracleComp.interpret_query]
+
+/-- Unfolding `wordEufCmaGame` into `ROMSignature.handler` execution followed by verification and
+message-freshness check. -/
+theorem wordEufCmaGame_eq_handler_bind {Digest SK : Type}
+    [Fintype Digest] [Nonempty Digest]
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
+    wordEufCmaGame digestEncoding scheme forger = do
+      let (pk, sk) ← scheme.keyGen
+      let ⟨⟨m, sig⟩, cache, signed⟩ ← ProbOracleComp.runWith (ROMSignature.handler scheme sk)
+        (routeWordProgram digestEncoding (forger pk)) ([], [])
+      let (ok, _) ← (OracleComp.interpret (ROMSignature.oracle Digest)
+        (scheme.verify pk m sig)).run cache
+      return ok && !signed.contains m := by
+  unfold wordEufCmaGame worldGame
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
+  dsimp only
+  rw [eval_world_worldRealize, ← runWith_world_runLoggedForger]
+  simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨m, sig⟩, pairs⟩, cache⟩ _ =>
+    PMF.bind_congr_on_support _ _ _ fun ⟨ok, _⟩ _ => by simp
 
 /-- The native private-random word forger and its explicit-coin adapter give exactly the same
 EUF-CMA game: `wordEufCmaGame` of the forger is `eufCmaGame` of the adapter. Signing, hash queries,

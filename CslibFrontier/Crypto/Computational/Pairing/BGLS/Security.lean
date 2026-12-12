@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -33,32 +32,32 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Asymptotic word-level security of BGLS aggregate signatures from co-CDH
+# Word-level PPT reductions and asymptotic security steps for BGLS aggregate signatures
 
 This module certifies word-level polynomial-time reductions for the two fixed-group typed ROM BGLS
 aggregate signature reductions (`BGLS.koskToSingleForger` in
 `CslibFrontier.Crypto.Computational.Pairing.BGLS` and `BGLS.bankedReduction` in
-`CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct`), proving asymptotic unforgeability in
-the random-oracle model against uniform strict oracle-PPT word forgers under the standard
-co-Computational Diffie–Hellman assumption `PrimeOrderGroupFamily.CoCDH`
-([BonehShoup2023], Attack Game 15.1 and Definition 15.3, p. 628):
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct`), proving intermediate asymptotic
+unforgeability steps in the random-oracle model against uniform strict oracle-PPT word forgers
+under the standard co-Computational Diffie–Hellman assumption `PrimeOrderGroupFamily.CoCDH`
+([BonehShoup2023], Attack Game 15.1 and Definition 15.3, p. 628; tracking `#5293` and `#5739`).
+Neither theorem is registered as a cited endpoint result:
 
-1. **Generalized KOSK aggregate unforgeability (`WordKoskEUFCMA`, `CoCDH.wordKoskEufCma_bgls`):**
+1. **Generalized KOSK step (`WordKoskEUFCMA`, `CoCDH.wordKoskEufCma_bgls`):**
    over any `DecodablePairingGroupFamily` (asymmetric Type-3 pairing, no homomorphism `ψ`) and any
-   polynomial-time computable group schedule `description : ℕ → P.G₀.Desc`, certifies the direct
-   uniform strict oracle-PPT reduction `wordKoskToSingleForger`
+   polynomial-time computable deterministic group schedule `description : ℕ → P.G₀.Desc`, certifies
+   the direct uniform strict oracle-PPT reduction `wordKoskToSingleForger`
    (`isOraclePPT_wordKoskToSingleForger`) to native single-signer BLS
    (`DecodablePairingGroupFamily.blsNativeROMScheme`) and connects it by exact `PMF` law equality
    to `BGLS.koskToSingleForger`, applying `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`.
-2. **Distinct-message aggregate unforgeability without KOSK (`WordDistinctEUFCMA`,
-   `CoCDH.wordDistinctEufCma_bgls`):** over any `BiDecodablePairingGroupFamily` equipped with an
-   efficiently computable `ZMod q`-linear pairing homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` satisfying
-   `ψ g₁ = g₀` (generalizing symmetric Type-1 pairings `G₁ = G₀` with `ψ = LinearMap.id`) and any
-   polynomially bounded schedule `description`, certifies the uniform strict-PPT banked Coron
-   co-CDH reduction `bglsDistinctBankedCoCDHAdversary` (`isPPT_bglsDistinctBankedCoCDHAdversary`)
-   reusing the shared banked-step machinery of
-   `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity` and connects it by exact `PMF` law
-   equality to `BGLS.bankedReduction`.
+2. **Distinct-message step without KOSK (`WordDistinctEUFCMA`, `CoCDH.wordDistinctEufCma_bgls`):**
+   over any `BiDecodablePairingGroupFamily` equipped with an efficiently computable `ZMod q`-linear
+   pairing homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` satisfying `ψ g₁ = g₀` (generalizing symmetric
+   Type-1 pairings `G₁ = G₀` with `ψ = LinearMap.id`) and any polynomially bounded deterministic
+   schedule `description`, certifies the uniform strict-PPT banked Coron co-CDH reduction
+   `bglsDistinctBankedCoCDHAdversary` (`isPPT_bglsDistinctBankedCoCDHAdversary`) reusing the shared
+   banked-step machinery of `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity` and connects
+   it by exact `PMF` law equality to `BGLS.bankedReduction`.
 
 ## Model scope and deviations
 
@@ -99,12 +98,14 @@ co-Computational Diffie–Hellman assumption `PrimeOrderGroupFamily.CoCDH`
 
 * `Cslib.Crypto.BGLS.isOraclePPT_wordKoskToSingleForger`: efficiency certificate for
   `wordKoskToSingleForger`.
-* `Cslib.Crypto.BGLS.CoCDH.wordKoskEufCma_bgls`: asymptotic generalized KOSK BGLS unforgeability
-  under `PrimeOrderGroupFamily.CoCDH`.
+* `Cslib.Crypto.BGLS.CoCDH.wordKoskEufCma_bgls`: intermediate asymptotic generalized KOSK BGLS
+  unforgeability step under `PrimeOrderGroupFamily.CoCDH` (deterministic schedule, KOSK without
+  proof-of-possession).
 * `Cslib.Crypto.BGLS.isPPT_bglsDistinctBankedCoCDHAdversary`: efficiency certificate for
   `bglsDistinctBankedCoCDHAdversary`.
-* `Cslib.Crypto.BGLS.CoCDH.wordDistinctEufCma_bgls`: asymptotic distinct-message BGLS
-  unforgeability under `PrimeOrderGroupFamily.CoCDH` with an efficient homomorphism `ψ : G₁ → G₀`.
+* `Cslib.Crypto.BGLS.CoCDH.wordDistinctEufCma_bgls`: intermediate asymptotic distinct-message BGLS
+  unforgeability step under `PrimeOrderGroupFamily.CoCDH` (deterministic schedule, computable
+  homomorphism `ψ : G₁ → G₀`).
 
 ## References
 
@@ -196,99 +197,6 @@ private theorem frames_length_le (w : List Bool) : (frames w).length ≤ w.lengt
     have ih := frames_length_le (dropDelimited w)
     omega
 termination_by w.length
-
-private theorem length_output_runConfigFromCoins_le {k : ℕ} {Control Query : Type}
-    {spec : OracleSpec Query} {OracleState : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool Control Bool)
-    (query : Bool → List Bool → OracleComp spec (List Bool))
-    (oracle : (q : Query) → StateT OracleState PMF (spec q))
-    (coins : List Bool) (cfg final : MultiTapeMachine.Config k Bool Control Bool input)
-    (s s' : OracleState)
-    (h : (final, s') ∈
-      ((OracleComp.interpret oracle (machine.runConfigFromCoins query coins cfg)).run s).support) :
-    final.tapes.output.length ≤ cfg.tapes.output.length + coins.length := by
-  induction coins generalizing cfg s with
-  | nil =>
-    supp_cases h [runConfigFromCoins, List.foldlM_nil, interp_norm, pmf_norm]
-    simp
-  | cons bit coins ih =>
-    supp_cases h [runConfigFromCoins_cons, interp_norm, pmf_norm] with ⟨⟨mid, smid⟩, h1, h2⟩
-    have hstep := MultiTapeMachine.length_output_runConfigFrom_le machine
-      (fun choices => choices <$> pure bit) query oracle 1 cfg mid s smid h1
-    have hrest := ih mid smid h2
-    simp only [List.length_cons]
-    omega
-
-private theorem length_output_runCoins_le {k : ℕ} {Control Query : Type}
-    {spec : OracleSpec Query} {OracleState : Type}
-    (machine : MultiTapePTM k Bool Control Bool)
-    (query : Bool → List Bool → OracleComp spec (List Bool))
-    (oracle : (q : Query) → StateT OracleState PMF (spec q))
-    (coins input w : List Bool) (s s' : OracleState)
-    (h : (w, s') ∈
-      ((OracleComp.interpret oracle (machine.runCoins query coins input)).run s).support) :
-    w.length ≤ coins.length := by
-  supp_cases h [runCoins, runFromCoins, interp_norm, pmf_norm] with ⟨⟨final, smid⟩, hf, heq⟩
-  rcases heq with ⟨rfl, rfl⟩
-  simpa [MultiTapeMachine.initialConfig] using
-    length_output_runConfigFromCoins_le machine query oracle coins
-      (machine.initialConfig input) final s smid hf
-
-private theorem exists_savedRawWordReplay {β : Type} {enc : β ↪ List Bool} (dec : Decoder enc)
-    (keyC keyD : ℕ) {program : ℕ → List Bool → FunctionOracleComp Bool β}
-    (hprogram : IsOraclePPT enc program) :
-    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-      (machine : MultiTapePTM k Bool Control Bool) (c e : ℕ),
-      ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-        ∀ (Digest : Type) (digestEncoding : Digest ↪ List Bool) (Store : Type)
-          (handler : (q : List Bool ⊕ List Bool) →
-            StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) Digest q)) s,
-          ProbOracleComp.runWith handler (routeWordProgram digestEncoding (program n pk)) s =
-            (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-              (OracleComp.interpret handler
-                (dec.decode <$>
-                  OracleComp.interpret (fun req => wordQuery digestEncoding req.1 req.2)
-                    (savedRawWordReplay machine
-                      (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-                      c e keyC keyD (n, pk, coins)))).run s := by
-  obtain ⟨k, Control, hfinite, machine, c, e, _, _, hrun⟩ :=
-    hprogram.exists_savedCoins_of_length_le keyC keyD
-  refine ⟨k, Control, hfinite, machine, c, e,
-    fun n pk hpk Digest digestEncoding Store handler s => ?_⟩
-  have heq := congrArg (PMF.map (Prod.map dec.decode id))
-    (hrun n pk hpk Store
-      (fun req => OracleComp.interpret handler (wordQuery digestEncoding req.1 req.2)) s)
-  simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map, dec.decode_enc,
-    id_map'] at heq
-  rw [run_interpret_routeWordProgram, heq]
-  refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-  dsimp only [savedRawWordReplay]
-  rw [ite_eq_left hpk]
-  have hroute := congrArg (fun p => ProbOracleComp.runWith handler (dec.decode <$> p) s)
-    (routeWordProgram_runCoins machine digestEncoding
-      (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
-      (encProd encUnary encBits (n, pk)))
-  rw [ProbOracleComp.runWith_map, run_interpret_routeWordProgram,
-    ← ProbOracleComp.runWith_map] at hroute
-  rw [MultiTapePTM.interpret_runCoins]
-  simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_eq_run_interpret,
-    liftOracleForger, OracleComp.interpret_map, StateT.run_map, OracleComp.interpret_interpret,
-    OracleComp.sumHandler, ProbOracleComp.interpret_query, OracleComp.interpret_query] using hroute
-
-private theorem length_of_mem_support_savedRawWordReplay {k : ℕ} {Control Store : Type}
-    (machine : MultiTapePTM k Bool Control Bool)
-    (oracle : Bool × List Bool → StateT Store PMF (List Bool))
-    (c e keyC keyD n : ℕ) {pk coins w : List Bool} {s s' : Store}
-    (hpk : pk.length ≤ keyC * (n + 1) ^ keyD)
-    (h : (w, s') ∈ ((OracleComp.interpret oracle
-      (savedRawWordReplay machine
-        (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-        c e keyC keyD (n, pk, coins))).run s).support) :
-    w.length ≤ savedCoinBudget c e keyC keyD n := by
-  dsimp only [savedRawWordReplay] at h
-  rw [ite_eq_left hpk] at h
-  exact (length_output_runCoins_le machine _ oracle _ _ w s s' h).trans
-    ((List.length_take_le _ _).trans (clock_le_savedCoinBudget c e keyC keyD n hpk))
 
 private theorem succProbability_wordAggGame_le_typed {WordF TypedF : Type}
     {encW : WordF ↪ List Bool} (dec : Decoder encW)
@@ -675,20 +583,20 @@ private theorem isOraclePPTOn_koskLogRun
     (encList (encProd encBits encBits))
   have hhand : IsOraclePPTOn encH (encProd encBits (encList (encProd encBits encBits)))
       (fun ⟨inp, req, log⟩ => wordLogSignHandler (replyLimit inp.1) req log) := by
-    have _ : ComputableInPolyTime (fun p : HIn => p.2.1.1) encH encBool :=
+    have _ : ComputableInPolyTime (fun ⟨_, ⟨op, _⟩, _⟩ => op : HIn → Bool) encH encBool :=
       (ComputableInPolyTime.of_finite (encIn := encFinEnum Bool) (encOut := encBool) id).comp
         (by realize_ppt [encH, encHandlerCall])
     have _ : IsOraclePPTOn encH encBits
-        (fun p : HIn => List.take (replyLimit p.1.1) <$>
-          ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) p.2.1) :=
+        (fun ⟨⟨n, _⟩, req, _⟩ => List.take (replyLimit n) <$>
+          ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) req) :=
       IsOraclePPTOn.query_take_with (opEncoding := encFinEnum Bool)
-        (op := fun p : HIn => p.2.1.1) (request := fun p : HIn => p.2.1.2)
-        (limit := fun p : HIn => replyLimit p.1.1)
+        (op := fun (⟨_, ⟨op, _⟩, _⟩ : HIn) => op) (request := fun (⟨_, ⟨_, msg⟩, _⟩ : HIn) => msg)
+        (limit := fun (⟨⟨n, _⟩, _, _⟩ : HIn) => replyLimit n)
         (by realize_ppt [encH, encHandlerCall]) (by realize_ppt [encH, encHandlerCall])
         (by realize_ppt [encH, encHandlerCall])
     realize_ppt [encH, wordLogSignHandler, encHandlerCall]
   have hbound : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => 2 * p.2.length + replyLimit p.1.1 + 4)
+      (fun ⟨⟨n, _⟩, w⟩ => 2 * w.length + replyLimit n + 4 : (ℕ × List Bool) × List Bool → ℕ)
       (encProd (encProd encUnary encBits) encBits) encUnary := by realize_ppt
   refine hA.on.run_interpret_preprocess_open_of_cons_le
     (input := encProd encUnary encBits) (operationEncoding := encFinEnum Bool)
@@ -881,21 +789,11 @@ private theorem countP_findIdx_decodeKoskEntries (P : PairingGroupFamily) (d : P
       simp only [List.length_map, List.length_zip, hl, lt_min_iff] at h1
       exact h1.1
     exact and_congr_left' (hiff i hi (by omega))
-  have hcnt : ∀ {α : Type} (l : List α) (f : α → Bool), l.countP f = (l.map f).count true := by
-    intro α l f
-    induction l with
-    | nil => rfl
-    | cons a l ih => cases h : f a <;> simp [h, ih]
-  have hidx : ∀ {α : Type} (l : List α) (f : α → Bool), l.findIdx f = (l.map f).findIdx id := by
-    intro α l f
-    induction l with
-    | nil => rfl
-    | cons a l ih =>
-      cases h : f a
-      · simp only [List.findIdx_cons, List.map_cons, id_eq, h, ih, Bool.false_eq_true, ↓reduceIte]
-      · simp only [List.findIdx_cons, List.map_cons, id_eq, h, ↓reduceIte]
-  exact ⟨by rw [hcnt (pksT.zip ms), hcnt (pks.zip ms), hmap],
-    by rw [hidx (pksT.zip ms), hidx (pks.zip ms), hmap]⟩
+  refine ⟨?_, ?_⟩
+  · simpa only [List.count_eq_countP, List.countP_map, Function.comp_def, beq_true] using
+      congrArg (List.count true) hmap
+  · simpa only [List.findIdx_map, Function.comp_def, id_eq] using
+      congrArg (List.findIdx id) hmap
 
 private theorem wordKoskAdmissible_iff (P : PairingGroupFamily) (d : P.G₀.Desc)
     (pk : P.G₁.Carrier d) (pks ms signed : List (List Bool)) (sks : List (Option ℕ)) :
@@ -994,11 +892,12 @@ private noncomputable def typedLogSignHandler (P : DecodablePairingGroupFamily) 
     (q : List Bool ⊕ List Bool) →
       StateT (List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d) ×
         List (List Bool)) PMF (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d) q)
-  | .inl m, st => (ROMSignature.oracle (P.G₀.Carrier d) m st.2.1).bind fun hc =>
-      let sig := P.G₀.encode d (αs • hc.1)
-      PMF.pure (sig, ((m, sig) :: st.1, (hc.2, m :: st.2.2)))
-  | .inr x, st => (ROMSignature.oracle (P.G₀.Carrier d) x st.2.1).bind fun hc =>
-      PMF.pure (hc.1, (st.1, (hc.2, st.2.2)))
+  | .inl m, (pairsW, cache, signed) => (ROMSignature.oracle (P.G₀.Carrier d) m cache).bind
+      fun ⟨h, cache'⟩ =>
+        let sig := P.G₀.encode d (αs • h)
+        PMF.pure (sig, ((m, sig) :: pairsW, (cache', m :: signed)))
+  | .inr x, (pairsW, cache, signed) => (ROMSignature.oracle (P.G₀.Carrier d) x cache).bind
+      fun ⟨h, cache'⟩ => PMF.pure (h, (pairsW, (cache', signed)))
 
 private theorem run_wordLogSign_eq_logSign {α : Type}
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
@@ -1021,27 +920,18 @@ private theorem run_wordLogSign_eq_logSign {α : Type}
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
     rcases q with ⟨op, word⟩
-    cases op with
-    | false =>
-      simp only [interp_norm, wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, logSignHandler,
-        PairingGroupFamily.blsTypedROMScheme, StateT.run_bind, StateT.run_map, pmf_norm]
-      dsimp only [StateT.run]
-      simp only [typedLogSignHandler, ROMSignature.handler, interp_norm, StateT.run_map,
-        PMF.bind_const, pmf_norm]
-      dsimp only [StateT.run, Functor.map, StateT.map]
-      simp only [pmf_norm]
-      exact PMF.bind_congr_on_support _ _ _ fun hc _ => by
-        simpa only [StateT.run, Functor.map, blsEncodeSignRoute, wordQuery,
-          PairingGroupFamily.blsTypedROMScheme, List.map_cons] using
-          ih (P.G₀.encode d (αs • hc.1)) ((word, αs • hc.1) :: pairsT) hc.2 (word :: signed)
-    | true =>
+    cases op <;> (
       simp only [interp_norm, wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, logSignHandler,
         PairingGroupFamily.blsTypedROMScheme, StateT.run_bind, StateT.run_map, pmf_norm]
       dsimp only [StateT.run]
       simp only [typedLogSignHandler, ROMSignature.handler, interp_norm, pmf_norm]
       dsimp only [StateT.run, Functor.map, StateT.map]
-      simp only [pmf_norm]
-      exact PMF.bind_congr_on_support _ _ _ fun hc _ => by
+      simp only [pmf_norm])
+    · exact PMF.bind_congr_on_support _ _ _ fun hc _ => by
+        simpa only [StateT.run, Functor.map, blsEncodeSignRoute, wordQuery,
+          PairingGroupFamily.blsTypedROMScheme, List.map_cons] using
+          ih (P.G₀.encode d (αs • hc.1)) ((word, αs • hc.1) :: pairsT) hc.2 (word :: signed)
+    · exact PMF.bind_congr_on_support _ _ _ fun hc _ => by
         simpa only [StateT.run, Functor.map, blsEncodeSignRoute, wordQuery,
           PairingGroupFamily.blsTypedROMScheme, digestEnc, Function.Embedding.coeFn_mk] using
           ih (P.G₀.encode d hc.1) pairsT hc.2 signed
@@ -1081,26 +971,6 @@ private theorem run_mapM_hash_take_eq
       Function.Embedding.coeFn_mk, pmf_norm, List.map_cons] using
       congrArg (PMF.map fun r : List (List Bool) × _ => (P.G₀.encode d hc.1 :: r.1, r.2))
         (ih hc.2 signed)
-
-private theorem wordEufCmaGame_eq_handler_bind {Digest SK : Type}
-    [Fintype Digest] [Nonempty Digest]
-    (digestEncoding : Digest ↪ List Bool)
-    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
-    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
-    wordEufCmaGame digestEncoding scheme forger = do
-      let (pk, sk) ← scheme.keyGen
-      let ⟨⟨m, sig⟩, cache, signed⟩ ← ProbOracleComp.runWith (ROMSignature.handler scheme sk)
-        (routeWordProgram digestEncoding (forger pk)) ([], [])
-      let (ok, _) ← (OracleComp.interpret (ROMSignature.oracle Digest)
-        (scheme.verify pk m sig)).run cache
-      return ok && !signed.contains m := by
-  unfold wordEufCmaGame worldGame
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
-  dsimp only
-  rw [eval_world_worldRealize, ← runWith_world_runLoggedForger]
-  simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨m, sig⟩, pairs⟩, cache⟩ _ =>
-    PMF.bind_congr_on_support _ _ _ fun ⟨ok, _⟩ _ => by simp
 
 private theorem run_wordLogSign_stage1 (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (limit : ℕ)
@@ -1324,23 +1194,32 @@ private theorem succProbability_wordKoskGame_le_koskGame
           simpa only [decodeWordKoskForgery, wordKoskAdmissible_iff] using hwin.1
         obtain ⟨⟨⟨hlen1, hlen2⟩, _⟩, hcert⟩ := by
           simpa only [wordKoskAdmissible, Bool.and_eq_true, decide_eq_true_eq] using hwin.1
-        have hspec := decodeKoskEntries_spec P.toPairingGroupFamily d pk forged.pks forged.sks
+        obtain ⟨hl1, _, _, hcertSpec⟩ := decodeKoskEntries_spec P.toPairingGroupFamily d pk
+          forged.pks forged.sks
         have hpksLen : (decodeWordKoskForgery P d pk forged).pks.length ≤
             savedCoinBudget c e keyC keyD n := by
-          simpa only [decodeWordKoskForgery, hspec.1, hlen1] using
+          simpa only [decodeWordKoskForgery, hl1, hlen1] using
             (decWordKoskForgery_ms_length_le w).trans hwLen
         have hv := hwin.2
-        rw [← (hspec.2.2.2 hlen2).2 hcert, wordAggregateVerify_encode_iff] at hv
+        rw [← (hcertSpec hlen2).2 hcert, wordAggregateVerify_encode_iff] at hv
         exact ⟨⟨decide_eq_true hpksLen, hadmT⟩, decide_eq_true hv.2⟩
 
-/-- **Asymptotic generalized KOSK unforgeability of word-level BGLS aggregate signatures from
-co-CDH** (after [BonehGentryLynnShacham2003]; [BonehShoup2023], Sections 15.5.1–15.5.2): if
-`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a polynomial-time computable group
-schedule `description`, then `WordKoskEUFCMA P description` holds against every uniform strict
-oracle-PPT word forger over any asymmetric `DecodablePairingGroupFamily` (no homomorphism `ψ`).
-Proved via the certified reduction `wordKoskToSingleForger` (`isOraclePPT_wordKoskToSingleForger`),
-exact `PMF` law equality with `BGLS.koskToSingleForger`, `BGLS.succProbability_koskGame_le_single`,
-and `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`. -/
+/-- Intermediate asymptotic step toward generalized KOSK BGLS aggregate unforgeability from co-CDH
+(unregistered step after [BonehGentryLynnShacham2003] and [BonehShoup2023], Sections 15.5.1–15.5.2;
+**not** a registered cited endpoint theorem, tracking `#5293` and `#5739`): if
+`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a polynomial-time computable
+deterministic group schedule `description`, then `WordKoskEUFCMA P description` holds against
+every uniform strict oracle-PPT word forger over any asymmetric `DecodablePairingGroupFamily` (no
+homomorphism `ψ`). Proved via the certified reduction `wordKoskToSingleForger`
+(`isOraclePPT_wordKoskToSingleForger`), exact `PMF` law equality with `BGLS.koskToSingleForger`,
+`BGLS.succProbability_koskGame_le_single`, and
+`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`.
+
+Scope relative to full cited BGLS aggregate security:
+1. **KOSK model without proof-of-possession:** the forger certifies non-challenge public keys by
+   outputting scalar secret keys directly rather than through a PoP protocol.
+2. **Deterministic description schedule:** fixes `PMF.pure (description n)` rather than a
+   randomized group-generation setup. -/
 theorem CoCDH.wordKoskEufCma_bgls (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -1354,7 +1233,7 @@ theorem CoCDH.wordKoskEufCma_bgls (P : DecodablePairingGroupFamily)
   let replyLimit (n : ℕ) : ℕ := P.G₀.elemLenBound (description n)
   obtain ⟨keyC, keyD, hkey⟩ := exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescPB
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
-  obtain ⟨k, Control, _, machine, c, e, hreplay⟩ :=
+  obtain ⟨k, Control, _, machine, c, e, _, hreplay⟩ :=
     exists_savedRawWordReplay decWordKoskForgery keyC keyD hA
   have hnegBls := hEuf.negligible (wordKoskToSingleForger P description replyLimit A)
     (isOraclePPT_wordKoskToSingleForger P hdesc (P.G₀.computableInPolyTime_elemLenBound hdesc) hA)
@@ -1770,16 +1649,8 @@ private theorem bglsBankWordFinish_foldl_eq (P : BiDecodablePairingGroupFamily) 
         if (blsBankLookupEntry tabW m).isSome then tabW else ⟨m, sW.coin, sW.exponent⟩ :: tabW,
         samples.drop (count + 1)⟩ : BGLSFinishState) _).accWord = _
     rw [hterm, P.G₀.add_encode]
-    cases hfl : tabT.lookup m with
-    | some entry =>
-      have hsT' : sT = entry.1 := by simp [sT, hfl]
-      have his' : (blsBankLookupEntry tabW m).isSome = true := by simp [hisSome, hfl]
-      simpa only [his', ↓reduceIte, hsT', List.zipWith_cons_cons, List.sum_cons, add_assoc] using
-        bglsBankWordFinish_foldl_eq P d ψ ψEncoded hψEncoded u₀ samples ms pksW
-          (acc + if entry.1.1 then entry.1.2 • u₀ else entry.1.2 • ψ ((P.decode₁ d pkW).getD 0))
-          tabW tabT (count + 1) htab
-    | none =>
-      have hsT' : sT = samplesT.getD count (false, 0) := by simp [sT, hfl]
+    rcases hfl : tabT.lookup m with _ | ⟨⟨b, r⟩, _⟩
+    · have hsT' : sT = samplesT.getD count (false, 0) := by simp [sT, hfl]
       have his' : (blsBankLookupEntry tabW m).isSome = false := by simp [hisSome, hfl]
       have htab' :
           ((⟨m, sW.coin, sW.exponent⟩ :: tabW).map
@@ -1794,6 +1665,12 @@ private theorem bglsBankWordFinish_foldl_eq (P : BiDecodablePairingGroupFamily) 
           else (samplesT.getD count (false, 0)).2 • ψ ((P.decode₁ d pkW).getD 0))
           (⟨m, sW.coin, sW.exponent⟩ :: tabW)
           ((m, (samplesT.getD count (false, 0), count)) :: tabT) (count + 1) htab'
+    · have hsT' : sT = (b, r) := by simp [sT, hfl]
+      have his' : (blsBankLookupEntry tabW m).isSome = true := by simp [hisSome, hfl]
+      simpa only [his', ↓reduceIte, hsT', List.zipWith_cons_cons, List.sum_cons, add_assoc] using
+        bglsBankWordFinish_foldl_eq P d ψ ψEncoded hψEncoded u₀ samples ms pksW
+          (acc + if b then r • u₀ else r • ψ ((P.decode₁ d pkW).getD 0))
+          tabW tabT (count + 1) htab
 
 private theorem bglsBankWordFinish_eq (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (ψ : P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
@@ -1963,15 +1840,23 @@ private theorem succProbability_wordDistinctGame_le_distinctGame
         exact ⟨⟨⟨by simpa [decodeWordForgery] using (decWordForgery_pks_length_le w).trans hwLen,
           hnd⟩, hfreshT⟩, hver.2⟩
 
-/-- **Asymptotic distinct-message unforgeability of word-level BGLS aggregate signatures from co-CDH
-(no KOSK)** (after [BonehGentryLynnShacham2003], Section 3.2; [BonehShoup2023], Section 15.5.2):
-over any `BiDecodablePairingGroupFamily` with an efficiently computable `ZMod q`-linear pairing
-homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` satisfying `ψ g₁ = g₀`, if
-`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a sequence of group descriptions
+/-- Intermediate asymptotic step toward distinct-message BGLS aggregate unforgeability from co-CDH
+without KOSK (unregistered step after [BonehGentryLynnShacham2003], Section 3.2, and
+[BonehShoup2023], Section 15.5.2; **not** a registered cited endpoint theorem, tracking `#5293`
+and `#5739`): over any `BiDecodablePairingGroupFamily` equipped with an efficiently computable
+`ZMod q`-linear pairing homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` satisfying `ψ g₁ = g₀`, if
+`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a deterministic group schedule
 with polynomially bounded encoding lengths, then `WordDistinctEUFCMA P description` holds against
 every uniform strict oracle-PPT word forger. Proved via the certified banked Coron co-CDH reduction
 `bglsDistinctBankedCoCDHAdversary` (`isPPT_bglsDistinctBankedCoCDHAdversary`), exact `PMF` law
-equality with `BGLS.bankedReduction`, and `BGLS.succProbability_distinctGame_le_of_expLaw`. -/
+equality with `BGLS.bankedReduction`, and `BGLS.succProbability_distinctGame_le_of_expLaw`.
+
+Scope relative to full cited BGLS distinct-message aggregate security:
+1. **Deterministic description schedule:** fixes `PMF.pure (description n)` rather than a
+   randomized group-generation setup.
+2. **Explicit computable homomorphism `ψ`:** requires an efficiently computable word realization
+   `ψEncoded` of `ψ : G₁ →ₗ[ZMod q] G₀` with `ψ g₁ = g₀` (specializing to `LinearMap.id` on
+   symmetric Type-1 pairings). -/
 theorem CoCDH.wordDistinctEufCma_bgls (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -1986,7 +1871,7 @@ theorem CoCDH.wordDistinctEufCma_bgls (P : BiDecodablePairingGroupFamily)
     WordDistinctEUFCMA P description := by
   obtain ⟨keyC, keyD, hkey⟩ := exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescription
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
-  obtain ⟨k, Control, _, machine, c, e, hreplay⟩ :=
+  obtain ⟨k, Control, _, machine, c, e, _, hreplay⟩ :=
     exists_savedRawWordReplay decWordForgery keyC keyD hA
   let adv := bglsDistinctBankedCoCDHAdversary P ψEncoded machine c e keyC keyD
   have hbreak : Negligible fun n =>
