@@ -32,7 +32,7 @@ in `Data.Rat.LimitDenominator`.
 
 ## Main results
 
-* `exists_nat_div_nat_btwn`: a fraction of naturals between two distinct nonnegative values.
+* `exists_nat_div_nat_btwn`: a fraction of naturals between two values `a < b` with `0 < b`.
 * `Nat.mul_add_mul_le_mul_iff_div_mul_le_sub`: a natural comparison for a rational threshold.
 * `Rat.add_le_den_of_lt_of_lt`: a rational strictly between unimodular fractions `a / b < c / d`
   has denominator at least `b + d`.
@@ -43,9 +43,14 @@ in `Data.Rat.LimitDenominator`.
 * `Rat.eq_of_den_le_of_abs_sub_lt`, `Rat.eq_of_den_lt_of_abs_sub_le`: uniqueness of a rational
   approximation with denominator `≤ N` (or `< N`) within `1 / (2 N ^ 2)` of any real `α`
   ([Arora and Barak][AroraBarak07], Chapter 20, Exercise 7).
-* `Rat.eq_of_coprime_of_abs_div_sub_lt`, `Rat.eq_of_coprime_of_abs_sub_div_lt`: uniqueness of a
-  coprime pair `(j, r)` with `0 < r ≤ N` within `1 / (2 N ^ 2)` of any real `α`
-  ([Arora and Barak][AroraBarak07], Chapter 20, Exercises 7 and 11).
+* `Rat.eq_of_coprime_of_abs_div_sub_lt`: separation lemma proving pairwise uniqueness of two
+  coprime pairs `(j₁, r₁)`, `(j₂, r₂)` with `0 < r₁, r₂ ≤ N` from
+  `|j₁ / r₁ - j₂ / r₂| < 1 / N ^ 2`, used in the setting of [Arora and Barak][AroraBarak07],
+  Chapter 20, Exercise 11 (which asks for polynomial-time recovery of a coprime pair with
+  numerator and denominator at most `N` from a bit prefix).
+* `Rat.eq_of_coprime_of_abs_sub_div_lt`: uniqueness of a coprime pair `(j, r)` with `0 < r ≤ N`
+  within `1 / (2 N ^ 2)` of any real `α` (the uniqueness part of
+  [Arora and Barak][AroraBarak07], Chapter 20, Exercises 7 and 11).
 
 ## References
 
@@ -55,16 +60,23 @@ in `Data.Rat.LimitDenominator`.
 
 public section
 
-/-- If `0 ≤ a < b`, there is a fraction of natural numbers strictly between `a` and `b`. -/
+/-- If `a < b` and `0 < b`, there is a fraction of natural numbers strictly between `a` and
+`b`. -/
 theorem exists_nat_div_nat_btwn {K : Type*} [Field K] [LinearOrder K]
-    [IsStrictOrderedRing K] [Archimedean K] {a b : K} (ha : 0 ≤ a) (hab : a < b) :
+    [IsStrictOrderedRing K] [Archimedean K] {a b : K} (hb : 0 < b) (hab : a < b) :
     ∃ p q : ℕ, 0 < q ∧ a < (p : K) / q ∧ (p : K) / q < b := by
-  obtain ⟨r, har, hrb⟩ := exists_rat_btwn hab
-  have hr : 0 ≤ r := Rat.cast_nonneg.mp (ha.trans har.le)
-  have he : (r : K) = (r.num.toNat : K) / r.den := by
-    conv_lhs => rw [Rat.cast_def, ← Int.toNat_of_nonneg (Rat.num_nonneg.mpr hr), Int.cast_natCast]
-  rw [he] at har hrb
-  exact ⟨r.num.toNat, r.den, r.den_pos, har, hrb⟩
+  by_cases ha : 0 ≤ a
+  · obtain ⟨r, har, hrb⟩ := exists_rat_btwn hab
+    have hr : 0 ≤ r := Rat.cast_nonneg.mp (ha.trans har.le)
+    have he : (r : K) = (r.num.toNat : K) / r.den := by
+      conv_lhs => rw [Rat.cast_def, ← Int.toNat_of_nonneg (Rat.num_nonneg.mpr hr), Int.cast_natCast]
+    rw [he] at har hrb
+    exact ⟨r.num.toNat, r.den, r.den_pos, har, hrb⟩
+  · refine ⟨0, 1, Nat.one_pos, ?_, ?_⟩
+    · rw [Nat.cast_zero, zero_div]
+      exact not_le.mp ha
+    · rw [Nat.cast_zero, zero_div]
+      exact hb
 
 /-- A threshold comparison with a positive natural denominator can be decided on naturals
 by clearing the denominator and moving the subtracted term to the left. -/
@@ -151,10 +163,12 @@ theorem eq_of_den_lt_of_abs_sub_le {α : ℝ} {q r : ℚ} {N : ℕ} (hq : q.den 
   have hsum : 1 / (2 * (N : ℝ) ^ 2) + 1 / (2 * (N : ℝ) ^ 2) = 1 / (N : ℝ) ^ 2 := by ring
   linarith
 
-/-- **Uniqueness of coprime fractions with denominators at most `N`**
-([Arora and Barak][AroraBarak07], Chapter 20, Exercise 11): if `(j₁, r₁)` and `(j₂, r₂)` are
-coprime pairs of natural numbers with `0 < r₁ ≤ N`, `0 < r₂ ≤ N`, and
-`|j₁ / r₁ - j₂ / r₂| < 1 / N ^ 2`, then `j₁ = j₂` and `r₁ = r₂`. -/
+/-- **Separation lemma for coprime fractions with denominators at most `N`**: if `(j₁, r₁)` and
+`(j₂, r₂)` are coprime pairs of natural numbers with `0 < r₁ ≤ N`, `0 < r₂ ≤ N`, and
+`|j₁ / r₁ - j₂ / r₂| < 1 / N ^ 2`, then `j₁ = j₂` and `r₁ = r₂`. This proves pairwise uniqueness
+from a distance bound, used in the setting of [Arora and Barak][AroraBarak07], Chapter 20,
+Exercise 11 (which asks for polynomial-time recovery of a coprime pair with numerator and
+denominator at most `N` from a bit prefix). -/
 theorem eq_of_coprime_of_abs_div_sub_lt {j₁ r₁ j₂ r₂ N : ℕ} (hr₁0 : 0 < r₁) (hr₁ : r₁ ≤ N)
     (hr₂0 : 0 < r₂) (hr₂ : r₂ ≤ N) (hcop₁ : Nat.Coprime j₁ r₁) (hcop₂ : Nat.Coprime j₂ r₂)
     (hdist : |(j₁ : ℝ) / r₁ - (j₂ : ℝ) / r₂| < 1 / (N : ℝ) ^ 2) : j₁ = j₂ ∧ r₁ = r₂ := by

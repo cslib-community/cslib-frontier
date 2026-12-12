@@ -23,8 +23,8 @@ of the pulled-back weight multiplied by `‖deriv f z‖ₑ ^ 2` over `s`.
 
 ## Main results
 
-* `ContinuousLinearMap.det_restrictScalars_smulRight_one`: the real determinant of multiplication
-  by `c : ℂ` is `‖c‖ ^ 2`.
+* `Cslib.ForMathlib.ContinuousLinearMap.det_restrictScalars_smulRight_one`: the real determinant
+  of multiplication by `c : ℂ` is `‖c‖ ^ 2`.
 * `Complex.lintegral_image_eq_lintegral_enorm_deriv_sq_mul`: weighted change of variables for a
   complex differentiable injection.
 
@@ -43,7 +43,9 @@ public section
 open MeasureTheory Set
 open scoped ENNReal
 
-namespace ContinuousLinearMap
+namespace Cslib.ForMathlib.ContinuousLinearMap
+
+open _root_.ContinuousLinearMap
 
 /-- **The Jacobian of a complex dilation-rotation.** Multiplication by `c : ℂ`, read as an
 `ℝ`-linear map of the plane, has determinant `‖c‖ ^ 2`. -/
@@ -53,7 +55,7 @@ theorem det_restrictScalars_smulRight_one (c : ℂ) :
     det_smulRight, Algebra.norm_complex_apply, Complex.normSq_eq_norm_sq]
   simp
 
-end ContinuousLinearMap
+end Cslib.ForMathlib.ContinuousLinearMap
 
 namespace Complex
 
@@ -70,8 +72,8 @@ private theorem hasFDerivWithinAt_smulRight_deriv (hf : ∀ z ∈ s, Differentia
 private theorem ofReal_abs_det_smulRight_one (c : ℂ) :
     ENNReal.ofReal
         |((ContinuousLinearMap.smulRight (1 : ℂ →L[ℂ] ℂ) c).restrictScalars ℝ).det| = ‖c‖ₑ ^ 2 := by
-  rw [ContinuousLinearMap.det_restrictScalars_smulRight_one, abs_of_nonneg (by positivity),
-    ← ofReal_norm, ENNReal.ofReal_pow (norm_nonneg _)]
+  rw [Cslib.ForMathlib.ContinuousLinearMap.det_restrictScalars_smulRight_one,
+    abs_of_nonneg (by positivity), ← ofReal_norm, ENNReal.ofReal_pow (norm_nonneg _)]
 
 /-- **Change of variables for a holomorphic injection.** Integrating over the image `f '' s` is
 integrating the pulled-back weight against the area distortion `‖deriv f z‖ ^ 2` over `s`. -/

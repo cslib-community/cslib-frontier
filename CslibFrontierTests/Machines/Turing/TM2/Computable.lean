@@ -29,3 +29,13 @@ example : halt [4] ∈ TM2.Cfg.mapLabel Subtype.val <$>
 /-- A native transducer certificate for the binary successor gives Mathlib computability. -/
 example : Computable Nat.succ :=
   isComputable_iff_computable.1 computableInTimeAndSpace_succ.isComputable
+
+/-- A concrete Ackermann-defined set is natively recursively enumerable via `isRE_iff_rePred`,
+and `Set.univ : Set ℕ` has an `REPred` characteristic predicate in the converse direction. -/
+example :
+    IsRE {n : ℕ | ack n n = 7} ((Encodable.encode' ℕ).trans encNat) ∧
+    REPred (fun n : ℕ => n ∈ (Set.univ : Set ℕ)) :=
+  ⟨isRE_iff_rePred.mpr
+      (Primrec.eq.decide.to_comp.comp (computable₂_ack.comp .id .id)
+        (Computable.const 7)).computablePred.to_re,
+    isRE_iff_rePred.mp (IsRE.univ _)⟩

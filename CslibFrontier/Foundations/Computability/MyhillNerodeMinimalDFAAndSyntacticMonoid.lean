@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.MyhillNerode
 public import Mathlib.Data.Finset.Prod
 
+import CslibFrontier.Foundations.Order.FiniteFixedPoint
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Order.Iterate
 
 /-!
 # Computable Moore–Myhill–Nerode Minimal DFAs and Syntactic Monoids
@@ -216,41 +218,6 @@ theorem finsetClosure_eq_iterate {β : Type v} [DecidableEq β]
     · exact (Function.iterate_fixed hfix (n + 1)).symm
     · rw [ih (f S), ← Function.iterate_succ_apply]
 
-private theorem iterate_fixed_of_card_le {β : Type v}
-    (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S)
-    (S₀ : Finset β) (n : ℕ) (hbound : ∀ k, (f^[k] S₀).card ≤ n) :
-    f (f^[n] S₀) = f^[n] S₀ := by
-  by_contra hne
-  have hstep : ∀ k ≤ n, f (f^[k] S₀) ≠ f^[k] S₀ := by
-    intro k hk hfix
-    have h1 : f^[n] S₀ = f^[k] S₀ := by
-      have hsub : n = (n - k) + k := by omega
-      rw [hsub, Function.iterate_add_apply, Function.iterate_fixed hfix]
-    exact hne (by rw [h1, hfix])
-  have hgrow : ∀ k ≤ n + 1, k ≤ (f^[k] S₀).card := by
-    intro k hk
-    induction k with
-    | zero => exact Nat.zero_le _
-    | succ k ih =>
-      have hlt : (f^[k] S₀).card < (f^[k + 1] S₀).card := by
-        rw [Function.iterate_succ_apply']
-        exact Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr ⟨hf _, (hstep k (by omega)).symm⟩)
-      have hih := ih (by omega)
-      omega
-  have h1 := hgrow (n + 1) (le_refl _)
-  have h2 := hbound (n + 1)
-  omega
-
-private theorem subset_iterate_of_extensive {β : Type v}
-    (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S) (n : ℕ) (S : Finset β) :
-    S ⊆ f^[n] S := by
-  induction n with
-  | zero => exact Finset.Subset.rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.trans (hf _)
-
 /-- An element lies in the step-expansion `finsetClosure` from `{x₀}` with cardinality bound `n`
 iff it is reached from `x₀` by folding `step` along some finite word `w : List α`. -/
 theorem mem_finsetClosure_step_iff {α : Type u} {β : Type v}
@@ -287,11 +254,11 @@ theorem mem_finsetClosure_step_iff {α : Type u} {β : Type v}
   · rintro ⟨w, rfl⟩
     have hFix : stepFn (finsetClosure stepFn n {x₀}) = finsetClosure stepFn n {x₀} := by
       rw [hEq]
-      exact iterate_fixed_of_card_le stepFn hExt {x₀} n (fun k => hcard _ (hSound k))
+      exact Finset.iterate_fixed_of_card_le hExt (hcard _ (hSound _))
     induction w using List.reverseRecOn with
     | nil =>
       rw [List.foldl_nil, hEq]
-      exact subset_iterate_of_extensive stepFn hExt n {x₀} (Finset.mem_singleton_self x₀)
+      exact Function.id_le_iterate_of_id_le hExt n {x₀} (Finset.mem_singleton_self x₀)
     | append_singleton u a ih =>
       rw [List.foldl_append, List.foldl_cons, List.foldl_nil, ← hFix]
       simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,

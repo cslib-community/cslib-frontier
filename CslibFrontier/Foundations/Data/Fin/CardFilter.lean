@@ -9,14 +9,22 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Fin
+public import Mathlib.Data.Fintype.Prod
+public import Mathlib.Data.Nat.Choose.Basic
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.Nat.Choose.Sum
 
 /-!
-# Counting the indices of `Fin n` above a threshold
+# Counting the indices of `Fin n` in thresholds, intervals, and strictly ordered pairs
 
 Mathlib's `Fin.card_filter_val_lt` counts the indices of `Fin n` below a threshold `m` as
 `min n m`; `Fin.card_filter_val_lt_of_le` simplifies this to `m` when `m ≤ n`.
 `Cslib.ForMathlib.Fin.card_filter_le_val` is the complementary count, `n - m`, in truncated
 subtraction, so it needs no hypothesis relating `m` and `n`.
+`Fin.card_filter_val_Ico` counts the half-open interval `{i : Fin n | a ≤ (i : ℕ) ∧ (i : ℕ) < b}`
+as `b - a` when `b ≤ n`.
+`Fin.card_lt_pairs_eq_choose_two` counts strictly increasing pairs `(a, b) : Fin m × Fin m` as
+`Nat.choose m 2`.
 -/
 
 public section
@@ -39,5 +47,36 @@ namespace Fin
 theorem card_filter_val_lt_of_le {n m : ℕ} (hmn : m ≤ n) :
     #{i : Fin n | (i : ℕ) < m} = m := by
   rw [card_filter_val_lt, min_eq_right hmn]
+
+/-- The indices of `Fin n` in the half-open interval `[a, b)` with `b ≤ n` number `b - a`. -/
+theorem card_filter_val_Ico {n a b : ℕ} (hbn : b ≤ n) :
+    #{i : Fin n | a ≤ (i : ℕ) ∧ (i : ℕ) < b} = b - a := by
+  have h : #{i : Fin n | (i : ℕ) < b} =
+      #{i : Fin n | a ≤ (i : ℕ) ∧ (i : ℕ) < b} + #{i : Fin n | (i : ℕ) < min a b} := by
+    rw [← card_union_of_disjoint]
+    · congr 1
+      ext i
+      simp only [mem_filter, mem_univ, true_and, mem_union, lt_min_iff]
+      omega
+    · rw [disjoint_filter]
+      intro i _ h1 h2
+      simp only [lt_min_iff] at h2
+      omega
+  rw [card_filter_val_lt, card_filter_val_lt] at h
+  omega
+
+/-- The number of strictly increasing pairs `(a, b) : Fin m × Fin m` is `Nat.choose m 2`. -/
+theorem card_lt_pairs_eq_choose_two (m : ℕ) :
+    #{p : Fin m × Fin m | p.1 < p.2} = Nat.choose m 2 := by
+  have hcard : #{p : Fin m × Fin m | p.1 < p.2} = ∑ j : Fin m, (Finset.Iio j).card := by
+    rw [Finset.card_filter, Fintype.sum_prod_type_right]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    simp only [← Finset.card_filter]
+    congr 1
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio]
+  rw [hcard]
+  simp only [Fin.card_Iio, Fin.sum_univ_eq_sum_range (fun k => k) m, Finset.sum_range_id,
+    Nat.choose_two_right]
 
 end Fin

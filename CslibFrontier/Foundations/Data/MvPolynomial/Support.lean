@@ -36,6 +36,11 @@ theorem card_support_monomial_le_one (m : V →₀ ℕ) (a : R) :
     (monomial m a).support.card ≤ 1 :=
   (Finset.card_le_card support_monomial_subset).trans_eq (Finset.card_singleton _)
 
+/-- A single variable has at most one support element (zero in the trivial semiring). -/
+theorem card_support_X_le_one (v : V) :
+    (X v : MvPolynomial V R).support.card ≤ 1 :=
+  card_support_monomial_le_one (Finsupp.single v 1) 1
+
 /-- A product has at most as many supported monomials as pairs from the two supports. -/
 theorem card_support_mul_le (p q : MvPolynomial V R) :
     (p * q).support.card ≤ p.support.card * q.support.card := by

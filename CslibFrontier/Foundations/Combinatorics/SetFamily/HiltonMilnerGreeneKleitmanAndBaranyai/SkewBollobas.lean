@@ -21,6 +21,7 @@ public import Mathlib.Data.Rat.Defs
 public import Mathlib.Order.Defs.LinearOrder
 
 import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.LeftShifting
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.FinsetCard
@@ -681,7 +682,7 @@ theorem skew_bollobas_alon_furedi_corollaries :
       let R : Finset (Fin (a + b - t)) := univ \ T
       have hT_card : T.card = t := by
         simpa only [Nat.zero_le, true_and, Nat.sub_zero] using
-          card_filter_fin_val_Ico (n := a + b - t) (a := 0) (b := t) (by omega)
+          Fin.card_filter_val_Ico (n := a + b - t) (a := 0) (b := t) (by omega)
       have hR_card : R.card = a + b - 2 * t := by
         rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin, hT_card]
         omega

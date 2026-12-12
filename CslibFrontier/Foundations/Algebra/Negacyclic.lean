@@ -55,7 +55,8 @@ becomes the dot product `⬝ᵥ` over `Negacyclic R n` (`Negacyclic.ofCoeffs_inn
 * `Cslib.negacyclicMul_comm`, `Cslib.rotMatrix_negacyclicMul`, `Cslib.negacyclicMul_assoc`:
   commutativity, multiplicativity of `rotMatrix` and associativity over a commutative ring.
 * `Cslib.abs_negacyclicMul_le`, `Cslib.abs_negacyclicMul_le_sum_abs_mul`,
-  `Cslib.abs_innerPoly_le`: `ℓ_∞` and `ℓ₁`-`ℓ_∞` coefficient bounds over `ℤ`.
+  `Cslib.sum_sq_negacyclicMul_le`, `Cslib.abs_innerPoly_le`: `ℓ_∞`, `ℓ₁`-`ℓ_∞`, and `ℓ₁`-`ℓ₂`
+  coefficient bounds over `ℤ`.
 * `Cslib.Negacyclic.instCommRing`, `Cslib.Negacyclic.instAlgebra`: the commutative `R`-algebra
   structure, with `Negacyclic.coeffs_mul` and `Negacyclic.coeffs_one`.
 * `Cslib.Negacyclic.ofCoeffs_innerPoly`: `innerPoly` is the dot product over `Negacyclic R n`.
@@ -379,6 +380,58 @@ theorem abs_negacyclicMul_le_sum_abs_mul {n β : ℕ} {a b : Fin n → ℤ} (hb 
       rw [abs_mul]
       exact mul_le_mul_of_nonneg_left (hb j) (abs_nonneg _)
     _ = (∑ j, |a j|) * β := by rw [← Finset.sum_mul, sum_abs_rotMatrix_apply]
+
+/-- **`ℓ₁`-`ℓ₂` squared-norm bound for negacyclic multiplication**:
+`‖negacyclicMul a b‖₂² ≤ ‖a‖₁² · ‖b‖₂²` over `ℤ`. -/
+theorem sum_sq_negacyclicMul_le {n : ℕ} (a b : Fin n → ℤ) :
+    (∑ i : Fin n, negacyclicMul a b i ^ 2) ≤ (∑ j, |a j|) ^ 2 * ∑ j, b j ^ 2 := by
+  have hcol (j : Fin n) : ∑ i : Fin n, |rotMatrix a i j| = ∑ k, |a k| :=
+    calc ∑ i : Fin n, |rotMatrix a i j|
+        = ∑ i : Fin n, |a ((cyclicShiftEquiv j).symm i)| :=
+          Finset.sum_congr rfl fun i _ => by
+            rw [rotMatrix_apply_eq_cyclicSub]
+            split_ifs <;> simp only [abs_neg, cyclicShiftEquiv, Equiv.coe_fn_symm_mk]
+      _ = ∑ k, |a k| := (cyclicShiftEquiv j).symm.sum_comp fun k => |a k|
+  have hrow (i : Fin n) :
+      negacyclicMul a b i ^ 2 ≤ (∑ k, |a k|) * ∑ j, |rotMatrix a i j| * b j ^ 2 := by
+    have habs : |negacyclicMul a b i| ≤ ∑ j, |rotMatrix a i j| * |b j| :=
+      calc |negacyclicMul a b i|
+          = |∑ j : Fin n, rotMatrix a i j * b j| := rfl
+        _ ≤ ∑ j : Fin n, |rotMatrix a i j * b j| := Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ j : Fin n, |rotMatrix a i j| * |b j| :=
+            Finset.sum_congr rfl fun j _ => abs_mul _ _
+    have hsq : negacyclicMul a b i ^ 2 ≤ (∑ j, |rotMatrix a i j| * |b j|) ^ 2 := by
+      rw [← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) habs 2
+    have hcs : 0 ≤ ∑ j : Fin n, ∑ k : Fin n,
+        |rotMatrix a i j| * |rotMatrix a i k| * (|b j| - |b k|) ^ 2 :=
+      Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by positivity
+    have hterm (j k : Fin n) :
+        |rotMatrix a i j| * |rotMatrix a i k| * (|b j| - |b k|) ^ 2 =
+          (|rotMatrix a i j| * b j ^ 2) * |rotMatrix a i k| +
+          |rotMatrix a i j| * (|rotMatrix a i k| * b k ^ 2) -
+          (2 * (|rotMatrix a i j| * |b j|)) * (|rotMatrix a i k| * |b k|) := by
+      rw [sub_sq, sq_abs, sq_abs]
+      ring
+    have hexp :
+        (∑ j : Fin n, ∑ k : Fin n,
+          |rotMatrix a i j| * |rotMatrix a i k| * (|b j| - |b k|) ^ 2) =
+        2 * ((∑ j, |rotMatrix a i j|) * (∑ j, |rotMatrix a i j| * b j ^ 2) -
+          (∑ j, |rotMatrix a i j| * |b j|) ^ 2) := by
+      simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
+        ← Finset.sum_mul, ← Finset.mul_sum]
+      ring
+    rw [sum_abs_rotMatrix_apply] at hexp
+    omega
+  calc ∑ i : Fin n, negacyclicMul a b i ^ 2
+      ≤ ∑ i : Fin n, (∑ k, |a k|) * ∑ j, |rotMatrix a i j| * b j ^ 2 :=
+        Finset.sum_le_sum fun i _ => hrow i
+    _ = (∑ k, |a k|) * ∑ j, (∑ i, |rotMatrix a i j|) * b j ^ 2 := by
+        rw [← Finset.mul_sum, Finset.sum_comm]
+        simp_rw [Finset.sum_mul]
+    _ = (∑ k, |a k|) ^ 2 * ∑ j, b j ^ 2 := by
+        simp_rw [hcol, ← Finset.mul_sum]
+        ring
 
 /-! ### Inner products of coefficient-vector tuples -/
 

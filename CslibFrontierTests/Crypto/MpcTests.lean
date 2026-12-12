@@ -7,10 +7,10 @@ Authors: Karn Seth, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete
 import CslibFrontier.Crypto.Protocols.MPC.BGW
 import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
@@ -29,9 +29,9 @@ import Mathlib.Data.ZMod.Basic
 /-!
 # MPC protocol, OT combiner, daBit, Beaver squaring, and malicious security tests
 
-Consolidated concrete checks and non-vacuity refutations for BGW, Beaver triples, broadcast,
-OT combiners, daBit/edaBit, Beaver squaring, malicious MPC, malicious GMW hybrid compiler, Yao
-composition, and OT triples.
+Consolidated concrete checks and non-vacuity refutations for BGW, Beaver triples, broadcast
+and all-to-all channels, OT combiners, daBit/edaBit, Beaver squaring, malicious MPC,
+malicious GMW hybrid compiler, Yao composition, and OT triples.
 -/
 
 set_option linter.privateModule false
@@ -361,6 +361,21 @@ example : ∀ x : ZMod 5,
 example (x : ZMod 5) :
     ProbComp.eval (tamperedOpeningReal 5 x) = PMF.pure x :=
   eval_tamperedOpeningReal 5 x
+
+-- Non-vacuous `m = 0` check exercising all four `[NeZero m]`-free Beaver theorems.
+example (t : Fin 0 → TripleShare (ZMod 5)) (xy : Fin 0 → ZMod 5 × ZMod 5) :
+    t ∈ (ProbComp.eval (beaverTripleFunctionality 5 0 (fun _ => ()))).support ∧
+    (∑ i : Fin 0, (t i).c) = (∑ i : Fin 0, (t i).a) * (∑ i : Fin 0, (t i).b) ∧
+    (∑ i : Fin 0, beaverMulShare i (∑ j : Fin 0, localMaskedOpening (xy j) (t j)) (t i)) =
+      (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) ∧
+    ∀ res ∈ ((beaverMulProtocol 5 0).evalWith (beaverTripleWorld 5 0) xy).support,
+      (∑ i : Fin 0, res.2 i) = (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) :=
+  ⟨(mem_support_beaverTripleFunctionality_iff (p := 5) (m := 0) (fun _ => ()) t).mpr (by simp),
+   sum_c_of_mem_support_beaverTripleFunctionality
+     ((mem_support_beaverTripleFunctionality_iff (p := 5) (m := 0) (fun _ => ()) t).mpr
+       (by simp)),
+   sum_beaverMulShare_eq_mul xy t (by simp),
+   fun _ hres => sum_output_beaverMulProtocol xy hres⟩
 
 example :
     (1 : ℝ≥0) ≤
@@ -1649,3 +1664,129 @@ example :
 end CslibFrontierTests.Crypto.LowerScheduleCostAndJointLift
 
 end LowerScheduleCostAndJointLiftSection
+
+/-! ## All-to-All and Broadcast Concrete Security -/
+
+section AllToAllConcreteSection
+
+namespace CslibFrontierTests.Crypto.AllToAllConcrete
+
+open Cslib Cslib.Crypto Cslib.Probability Cslib.Crypto.Protocols.MPC
+open scoped ENNReal NNReal
+
+/-! ### 1. Coalition `{0}` non-interference vs `{1}` separation and broadcast check -/
+
+example (W₁ W₂ : MultiOracleWorld noOracleSpec) :
+    let send₁ : (i : Fin 2) → Unit → Fin 2 → ℕ := fun s () r => s.val + 5 * r.val
+    let send₂ : (i : Fin 2) → Unit → Fin 2 → ℕ := fun s () _ => s.val
+    (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith W₁
+      (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict =
+     ((allToAllStepsWith 2 (spec := noOracleSpec) send₂ (fun _ _ _ => ())).evalWith W₂
+      (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict) ∧
+    (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith W₁
+      (fun _ => ())).map ({(1 : Fin 2)} : Finset (Fin 2)).restrict ≠
+     ((allToAllStepsWith 2 (spec := noOracleSpec) send₂ (fun _ _ _ => ())).evalWith W₂
+      (fun _ => ())).map ({(1 : Fin 2)} : Finset (Fin 2)).restrict) ∧
+    (¬ ∃ payload : (i : Fin 3) → Unit → ZMod 7,
+      (allToAllStepsWith 3 (spec := noOracleSpec)
+          (fun s () r => (s.val : ZMod 7) + r.val) (fun _ _ _ => ())).evalWith W₁
+        (fun _ => ()) =
+        (broadcastSteps 3 payload (fun _ _ _ => ())).evalWith W₁ (fun _ => ())) := by
+  intro send₁ send₂
+  refine ⟨allToAllStepsWith_restrict_evalWith_eq_of_eq_on _ _ _ _ W₁ W₂ _ _ ?_, ?_, ?_⟩
+  · intro s r hr
+    obtain rfl := Finset.mem_singleton.mp hr
+    simp [send₁, send₂]
+  · intro heq
+    rw [evalWith_allToAllStepsWith, evalWith_allToAllStepsWith, PMF.pure_map, PMF.pure_map] at heq
+    have hfun := Set.singleton_eq_singleton_iff.mp
+      (by simpa only [PMF.support_pure] using congrArg PMF.support heq)
+    have h1 := ((receivedScheduleOfInbox_eq_iff (spec := noOracleSpec) 1 _ _ (allPairs 2)).mp
+      (congrFun hfun ⟨1, Finset.mem_singleton.mpr rfl⟩)) (0, 1) (mem_allPairs (0, 1)) rfl
+    exact absurd h1 (by decide)
+  · intro h
+    exact absurd ((exists_broadcastSteps_evalWith_eq_iff _ _ W₁ (fun _ => ())).mp h 1 0 2)
+      (by decide)
+
+/-! ### 2. Exact `oracleBroadcastProtocol` oracle-cost threshold -/
+
+example :
+    let coinSpec : MultiOracleSpec :=
+      { Op := Unit, arity := fun _ => 2, Query := fun _ _ => Unit, Answer := fun _ _ => Fin 2 }
+    let proto := oracleBroadcastProtocol (spec := coinSpec) () (fun _ _ => ())
+      (fun _ _ a => a) (fun _ msgs _ => msgs 0 + msgs 1)
+    let cost : (ℕ ⊕ Σ op' : coinSpec.Op, (s : Fin (coinSpec.arity op')) → coinSpec.Query op' s) →
+        ℕ :=
+      Sum.elim (fun _ => 1) (fun _ => 5)
+    OracleComp.IsCostBounded cost (proto.run (fun _ => ())) 5 ∧
+      ¬ OracleComp.IsCostBounded cost (proto.run (fun _ => ())) 4 := by
+  intro coinSpec proto cost
+  rw [isCostBounded_oracleBroadcastProtocol_run, isCostBounded_oracleBroadcastProtocol_run]
+  decide
+
+/-! ### 3. `CloseTo` world stability and tight `1 / 2` `semiHonestAdvantage` bound -/
+
+example :
+    let bitSpec : MultiOracleSpec :=
+      { Op := Unit, arity := fun _ => 1, Query := fun _ _ => Unit, Answer := fun _ _ => Bool }
+    let proto := oracleBroadcastProtocol (spec := bitSpec) () (fun _ _ => ())
+      (fun _ _ a => a) (fun _ msgs _ => msgs 0)
+    let W₁ : MultiOracleWorld bitSpec := fun _ _ => pure fun _ => false
+    let W₂ : MultiOracleWorld bitSpec := fun _ _ => do
+      let b ← ProbComp.uniform Bool
+      pure fun _ => b
+    let f : Functionality 1 (fun _ => Unit) (fun _ => Bool) := fun _ => pure fun _ => false
+    let S : CoalitionSimulator _ (fun _ => Unit) (fun _ => Unit) (fun _ => Bool)
+        ({(0 : Fin 1)} : Finset (Fin 1)) := fun _ _ =>
+      pure fun i => oracleBroadcastView (spec := bitSpec) () i.val () false (fun _ => false)
+    CloseTo (proto.evalWith W₁ (fun _ => ())) (proto.evalWith W₂ (fun _ => ()))
+        ((1 / 2 : ℝ≥0) : ℝ≥0∞) ∧
+      semiHonestAdvantage proto W₂ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) ≤
+        semiHonestAdvantage proto W₁ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) +
+          (1 / 2 : ℝ≥0) ∧
+      ¬ (semiHonestAdvantage proto W₂ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) ≤
+        (1 / 4 : ℝ≥0)) := by
+  intro bitSpec proto W₁ W₂ f S
+  have hw : CloseTo (ProbComp.eval (W₁ () fun _ => ())) (ProbComp.eval (W₂ () fun _ => ()))
+      ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+    refine CloseTo.symm (closeTo_pure_iff.mpr ?_)
+    have hmap : ProbComp.eval (W₂ () fun _ => ()) =
+        (ProbComp.eval (ProbComp.uniform Bool)).map (fun b (_ : Fin 1) => b) := by
+      simp only [W₂, pmf_norm, PMF.map]
+      rfl
+    rw [hmap, PMF.toOuterMeasure_map_apply]
+    have hpre : ((fun b (_ : Fin 1) => b) ⁻¹' {fun _ => false}ᶜ) = {true} := by
+      ext b
+      cases b
+      · simp
+      · simp [funext_iff]
+    rw [hpre, PMF.toOuterMeasure_apply_singleton, ProbComp.eval_uniform,
+      PMF.uniformOfFintype_apply]
+    norm_num
+  have hev := oracleBroadcastProtocol_evalWith_closeTo () (fun _ _ => ())
+    (fun _ _ a => a) (fun _ msgs _ => msgs 0) W₁ W₂ (fun _ => ()) hw
+  have hle := semiHonestAdvantage_le_add_of_closeTo proto W₁ W₂ f {0} S (fun _ => ())
+    (fun r => pure (r.2 0)) hev
+  refine ⟨hev, hle, ?_⟩
+  have hid :
+      ProbComp.eval (idealJoint f {0} S (fun _ => ()) >>= fun r => pure (r.2 0)) =
+        PMF.pure false := by
+    simp [idealJoint, f, S, pmf_norm]
+  have hr2 :
+      ((proto.realJoint W₂ {0} fun _ => ()).bind fun r => ProbComp.eval (pure (r.2 0))) =
+        ProbComp.eval (ProbComp.uniform Bool) := by
+    simp [Protocol.realJoint, evalWith_oracleBroadcastProtocol, W₂, proto, pmf_norm]
+  have hadv :
+      semiHonestAdvantage proto W₂ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) =
+        (1 / 2 : ℝ≥0) := by
+    rw [semiHonestAdvantage, hid, hr2, Game.advantage]
+    rw [Game.succProbability, Game.succProbability, PMF.pure_apply, ProbComp.eval_uniform,
+      PMF.uniformOfFintype_apply]
+    simp only [Fintype.card_bool, Nat.cast_ofNat, one_div]
+    norm_num [ENNReal.toNNReal_ofNat]
+  rw [hadv]
+  norm_num
+
+end CslibFrontierTests.Crypto.AllToAllConcrete
+
+end AllToAllConcreteSection
