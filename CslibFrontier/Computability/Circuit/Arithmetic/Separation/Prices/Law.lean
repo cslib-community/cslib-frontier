@@ -161,13 +161,14 @@ end Bits
 variable {I : Type} [Fintype I] [DecidableEq I]
 
 /-- The product of the wires of dimensions `2 ^ width e` over the parties. -/
-abbrev binaryWireProduct (K : Type) [CommSemiring K] {E : Type} [Fintype E] [DecidableEq E]
+abbrev binaryWireProduct (K : Type*) [CommSemiring K] {E : Type} [Fintype E] [DecidableEq E]
     (src dst : E → I) (width : E → ℕ) : PartyTensor K I :=
   wires K src dst fun e => 2 ^ width e
 
 omit [Fintype I] in
 /-- Binary wire dimensions are positive, so the all-zero index has nonzero entry. -/
-theorem binaryWireProduct_ne_zero (K : Type) [Field K] {E : Type} [Fintype E] [DecidableEq E]
+theorem binaryWireProduct_ne_zero (K : Type*) [CommSemiring K] [Nontrivial K]
+    {E : Type} [Fintype E] [DecidableEq E]
     (src dst : E → I) (w : E → ℕ) :
     ∃ x, (binaryWireProduct K src dst w).entry x ≠ 0 := by
   refine ⟨fun _ e _ => ⟨0, by positivity⟩, ?_⟩

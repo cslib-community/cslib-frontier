@@ -29,26 +29,27 @@ open Finset Cslib.PartyTensor Cslib.Circuits.Arithmetic.Separation.Prices
 
 variable {I : Type} [Fintype I] [DecidableEq I]
 
-/-- Grouping a product of supplies by its total bit widths costs at most the square of its
-number of factors times the single-factor energy budget. -/
-private theorem sum_width_energy {S ι : Type*} [Fintype S] {q : S → ℝ}
-    (hq : ∀ e, 0 < q e) [Fintype ι] (w : ι → S → ℕ) (v : ι → ℕ)
-    {B : ℝ} (hw : ∀ i, ∑ e, (w i e : ℝ) ^ 2 / q e ≤ B) :
-    ∑ e, (∑ i, (v i : ℝ) * w i e) ^ 2 / q e ≤ (∑ i, (v i : ℝ)) ^ 2 * B := by
-  let n := ∑ i, (v i : ℝ)
-  have hn : 0 ≤ n := sum_nonneg fun _ _ => Nat.cast_nonneg _
+/-- A nonnegative weighted sum of width vectors has energy at most the common energy
+budget times the square of the total weight. -/
+theorem sum_width_energy {S ι : Type*} [Fintype S] {q : S → ℝ}
+    (hq : ∀ e, 0 < q e) [Fintype ι] (w : ι → S → ℝ) (v : ι → ℝ)
+    (hv : ∀ i, 0 ≤ v i)
+    {B : ℝ} (hw : ∀ i, ∑ e, (w i e) ^ 2 / q e ≤ B) :
+    ∑ e, (∑ i, v i * w i e) ^ 2 / q e ≤ (∑ i, v i) ^ 2 * B := by
+  let n := ∑ i, v i
+  have hn : 0 ≤ n := sum_nonneg fun i _ => hv i
   calc
-    _ ≤ ∑ e, (n * ∑ i, (v i : ℝ) * (w i e : ℝ) ^ 2) / q e := by
+    _ ≤ ∑ e, (n * ∑ i, v i * (w i e) ^ 2) / q e := by
       refine sum_le_sum fun e _ => div_le_div_of_nonneg_right ?_ (hq e).le
-      exact sum_sq_le_sum_mul_sum_of_sq_le_mul univ (fun i _ => Nat.cast_nonneg (v i))
-        (fun i _ => mul_nonneg (Nat.cast_nonneg (v i)) (sq_nonneg (w i e : ℝ)))
+      exact sum_sq_le_sum_mul_sum_of_sq_le_mul univ (fun i _ => hv i)
+        (fun i _ => mul_nonneg (hv i) (sq_nonneg (w i e)))
         fun _ _ => le_of_eq (by ring)
-    _ = n * ∑ i, (v i : ℝ) * ∑ e, (w i e : ℝ) ^ 2 / q e := by
+    _ = n * ∑ i, v i * ∑ e, (w i e) ^ 2 / q e := by
       simp only [mul_div_assoc, sum_div, mul_sum]
       rw [sum_comm]
-    _ ≤ n * ∑ i, (v i : ℝ) * B := by
+    _ ≤ n * ∑ i, v i * B := by
       exact mul_le_mul_of_nonneg_left (sum_le_sum fun i _ =>
-        mul_le_mul_of_nonneg_left (hw i) (Nat.cast_nonneg _)) hn
+        mul_le_mul_of_nonneg_left (hw i) (hv i)) hn
     _ = _ := by rw [← sum_mul, sq, mul_assoc]
 
 /-- Any finite motif whose supply widths can meet every spectral price within a fixed
@@ -105,7 +106,8 @@ theorem exists_width_cover {K : Type} [Field K]
   refine ⟨N, fun n hn => ?_⟩
   obtain ⟨m, v, hm, hv, hcov⟩ := hN n hn
   refine ⟨m, v, hm, hv, fun i => ?_, hcov⟩
-  have he := sum_width_energy hq (fun w : W => w.val) (v i)
+  have he := sum_width_energy hq (fun (w : W) e => (w.val e : ℝ)) (fun w => (v i w : ℝ))
+    (fun _ => Nat.cast_nonneg _)
     (B := B) (fun w => (hmem _).mp w.property)
   simpa only [← Nat.cast_sum, hv i] using he
 
