@@ -92,7 +92,8 @@ private theorem update_piSplitAt_symm_eq [DecidableEq ι] (x : ι)
     simp only [Function.update_self, piSplitAt_symm_apply_self]
   · simp only [Function.update_of_ne h, Equiv.piSplitAt_symm_apply, h, ↓reduceDIte]
 
-private theorem norm_projOutcomes_le {α : Type*} [Fintype α] (p : α → Prop) [DecidablePred p]
+/-- Projecting onto a predicate `p` cannot increase norm. -/
+theorem norm_projOutcomes_le {α : Type*} [Fintype α] (p : α → Prop) [DecidablePred p]
     (φ : EuclideanSpace ℂ α) : ‖projOutcomes p φ‖ ≤ ‖φ‖ := by
   refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
   rw [norm_projOutcomes_sq, ← measureProb_univ]
@@ -443,16 +444,15 @@ theorem measureProb_stdJointRun_eq_expect [Fintype ι] [DecidableEq ι] [Fintype
       Real.sq_sqrt hpos_pow, hcard]
   · simp only [hiff, hE, ↓reduceIte, mul_zero]
 
-private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [Fintype Y]
-    [DecidableEq Y] [Fintype W] [AddCommGroup Y] (ψ : JointState ι Y W) (t : ℕ)
-    (hψ : ∀ a D, (dbSupport D).card > t → ψ.ofLp (a, D) = 0)
-    (x : ι) (y : Y) (w : W) (D : OracleDB ι Y) (hcard : (dbSupport D).card > t + 1) :
+/-- Locality vanishing for `compJointOracle`: if `ψ` vanishes on every database update at slot `x`
+and every query-response register value `y'`, then `compJointOracle ψ` vanishes at `((x, y, w), D)`.
+-/
+theorem compJointOracle_ofLp_eq_zero_of_update [Fintype ι] [DecidableEq ι] [Fintype Y]
+    [DecidableEq Y] [Fintype W] [AddCommGroup Y] (ψ : JointState ι Y W)
+    (x : ι) (y : Y) (w : W) (D : OracleDB ι Y)
+    (h0 : ∀ (d : Option Y) (y' : Y), ψ.ofLp ((x, y', w), Function.update D x d) = 0) :
     (compJointOracle ψ).ofLp ((x, y, w), D) = 0 := by
   rw [compJointOracle_apply_eq_local, decompSlot_apply]
-  have hD_big (d : Option Y) : (dbSupport (Function.update D x d)).card > t := by
-    have hle := card_dbSupport_update_le (Function.update D x d) x (D x)
-    rw [Function.update_idem, Function.update_eq_self] at hle
-    omega
   have hslice_zero :
       (WithLp.toLp 2 fun d : Option Y =>
         (stdJointOracle (decompSlot x ψ)).ofLp ((x, y, w), Function.update D x d)) = 0 := by
@@ -464,7 +464,7 @@ private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [F
         ext d'
         change ψ.ofLp ((x, y', w), Function.update (Function.update D x d) x d') = 0
         rw [Function.update_idem]
-        exact hψ (x, y', w) (Function.update D x d') (hD_big d')
+        exact h0 d' y'
       rw [hv, map_zero]
       rfl
     cases d with
@@ -476,6 +476,16 @@ private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [F
       exact hinner (y - h)
   rw [hslice_zero, map_zero]
   rfl
+
+private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [Fintype Y]
+    [DecidableEq Y] [Fintype W] [AddCommGroup Y] (ψ : JointState ι Y W) (t : ℕ)
+    (hψ : ∀ a D, (dbSupport D).card > t → ψ.ofLp (a, D) = 0)
+    (x : ι) (y : Y) (w : W) (D : OracleDB ι Y) (hcard : (dbSupport D).card > t + 1) :
+    (compJointOracle ψ).ofLp ((x, y, w), D) = 0 :=
+  compJointOracle_ofLp_eq_zero_of_update ψ x y w D fun d y' => by
+    have hle := card_dbSupport_update_le (Function.update D x d) x (D x)
+    rw [Function.update_idem, Function.update_eq_self] at hle
+    exact hψ (x, y', w) (Function.update D x d) (by omega)
 
 /-- **Database-Size Invariant (`compJointRun_support_card_le`)**:
 After `t` compressed-oracle queries, every basis state `(a, D)` with nonzero amplitude in
