@@ -5873,6 +5873,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Low
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Completeness
 public import CslibFrontier.Crypto.Game.TwoStageControl
+public import CslibFrontier.Foundations.Quantum.SymplecticCliffordNormalForm
 public import CslibFrontier.Computability.Communication.HiddenMatching.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData2
 public import CslibFrontier.Foundations.BooleanAnalysis.BucketWeight
