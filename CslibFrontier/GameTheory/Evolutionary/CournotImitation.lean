@@ -707,7 +707,7 @@ private theorem tendsto_imitate_linear (p q : ℝ) :
   have hcont : Continuous (fun ε : ℝ => (1 - ε) * p + ε * q) :=
     ((continuous_const.sub continuous_id).mul continuous_const).add
       (continuous_id.mul continuous_const)
-  simpa using hcont.continuousAt.tendsto.mono_left nhdsWithin_le_nhds
+  simpa using (hcont.continuousAt (x := (0 : ℝ))).tendsto.mono_left nhdsWithin_le_nhds
 
 private theorem isRegularPerturbation_tendsto_zero (G : CournotOligopoly) (inertia : ℝ)
     (h0 : 0 < inertia) (h1 : inertia < 1) (s s' : G.State) :
@@ -792,11 +792,8 @@ theorem mem_walrasianBasin_iff (G : CournotOligopoly) (qW : ℝ) (s : G.State)
     s ∈ G.walrasianBasin qW ↔
       G.numFirms - 1 ≤ (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW).card := by
   unfold walrasianBasin
-  have heq : (open Classical in Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW) =
-      Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  simp only [Set.mem_setOf_eq, heq]
+  simp only [Set.mem_ofPred_eq]
+  convert Iff.rfl
 
 private theorem eq_walrasian_of_mem_bestFirms_of_basin (G : CournotOligopoly) {qW : ℝ}
     (hW : G.IsWalrasianOutput qW) {u : G.State} (hu : u ∈ G.walrasianBasin qW)
@@ -945,7 +942,8 @@ private theorem one_le_pathResistance_of_basin_exit (G : CournotOligopoly) {qW :
   | y :: ys, u, hu, hlast => by
     classical
     by_cases hy : y ∈ G.walrasianBasin qW
-    · exact (one_le_pathResistance_of_basin_exit G hW ys y hy hlast).trans
+    · exact (one_le_pathResistance_of_basin_exit G hW ys y hy
+          (by simpa only [List.getLastD_cons] using hlast)).trans
         (by simp [pathResistance_cons])
     · have h1 : (1 : ℕ∞) ≤ G.mutCost u y := by
         rw [mutCost, show (1 : ℕ∞) = ((1 : ℕ) : ℕ∞) from rfl, ENat.natCast_le_natCast]
@@ -991,7 +989,8 @@ theorem two_le_radius_monomorphic (G : CournotOligopoly) {qW : ℝ} (hW : G.IsWa
   | cons y ys ih =>
     rcases eq_or_ne y w with rfl | hyw
     · rw [pathResistance_cons]
-      exact (ih hlast).trans (le_add_of_nonneg_left zero_le)
+      exact (ih (by simpa only [List.getLastD_cons] using hlast)).trans
+        (le_add_of_nonneg_left zero_le)
     · by_cases hyB : y ∈ G.walrasianBasin qW
       · have hne_i : ∃ i : Fin G.numFirms, y i ≠ ⟨qW, hW.1⟩ := by
           by_contra hall
@@ -1003,7 +1002,8 @@ theorem two_le_radius_monomorphic (G : CournotOligopoly) {qW : ℝ} (hW : G.IsWa
             G.mutCount_monomorphic]
           exact Finset.card_pos.2 ⟨i₁, Finset.mem_filter.2 ⟨Finset.mem_univ i₁, hi₁⟩⟩
         have htail : 1 ≤ pathResistance G.mutCost y ys :=
-          one_le_pathResistance_of_basin_exit G hW ys y hyB hlast
+          one_le_pathResistance_of_basin_exit G hW ys y hyB
+            (by simpa only [List.getLastD_cons] using hlast)
         calc (2 : ℕ∞) = 1 + 1 := by norm_num
           _ ≤ G.mutCost w y + pathResistance G.mutCost y ys := add_le_add hstep1 htail
           _ = pathResistance G.mutCost w (y :: ys) := rfl
