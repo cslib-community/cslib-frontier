@@ -311,8 +311,8 @@ structure AlgLanguage (K : Type u) : Type u where
 
 /-- Index-parameterized polynomial-depth algebraic decision tree class `ADT_poly`: languages
 whose input dimension is polynomially bounded and that are decided by `AlgTree`s of depth
-`T.depth ≤ d n` (so leaf count is at most `2 ^ (d n)`, while total node count and field
-constants remain unrestricted). -/
+`T.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+polynomial bound on tree size or restriction on hardcoded field constants). -/
 @[expose, nolint defsWithUnderscore] def ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (AlgLanguage K) :=
   {L | PolynomiallyBounded L.inputDim ∧
@@ -2156,8 +2156,8 @@ or `β = PosBranch` for ordered `FP_R^≤`). -/
 
 /-- Index-parameterized polynomial-depth algebraic computation tree function class
 `FP_ADT_poly`: families of polynomially bounded input dimension computed by `AlgTree`s of depth
-`T.depth ≤ d n` (with leaf count at most `2 ^ (d n)`, while total node count and constants remain
-unrestricted). -/
+`T.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+polynomial bound on tree size or restriction on hardcoded field constants). -/
 @[expose, nolint defsWithUnderscore] def FP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
@@ -2181,7 +2181,8 @@ Boolean-sum analogue of `#P`, distinct from Meer's discrete root-counting `#P_K`
 
 /-- Index-parameterized polynomial-depth algebraic tree Boolean-sum class `SumFP_ADT_poly`:
 families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for `AlgTree`s `T_n` of depth
-`T_n.depth ≤ d n` (unrestricted total node count and constants). -/
+`T_n.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+polynomial bound on tree size or restriction on hardcoded field constants). -/
 @[expose, nolint defsWithUnderscore] def SumFP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧

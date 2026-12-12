@@ -61,7 +61,7 @@ example :
     norm_num [Function.update]
   exact ⟨hrun, M.evalArg_unroll_of_halted hrun, M.depth_unroll_le 1 5⟩
 
-/-- Unbounded-size polynomial-depth tree collapse (`ADT_poly`): every Boolean-slice predicate
+/-- Exponential-size polynomial-depth tree collapse (`ADT_poly`): every Boolean-slice predicate
 family over `ℚ` lies in `ADT_poly ℚ` via depth-`≤ 3 * n` `AlgTree`s. -/
 example :
     ∀ S : ∀ n, (Fin n → Bool) → Prop,
