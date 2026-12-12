@@ -30,6 +30,10 @@ execution, invariant-preservation, potential-change, and memory-frame certificat
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.edcs_edge_op_potMaint_eq`: maintenance-potential
+  difference identity shared by `allocAndLinkGCode` and `unlinkAndFreeGCode`.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.memGraph_update_of_memHandleEdge_update`: derives
+  a point update of `memGraph` from a single-handle update of `memHandleEdge`.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_allocAndLinkGCode`: execution, invariant,
   semantic update (`memHandleEdge`, `memGraph`, `memMatching`), exact potential increment
   `+ P.kFlip * (P.beta + P.betaScan)`, and memory-frame certificate for `allocAndLinkGCode`.

@@ -40,7 +40,7 @@ with two reusable Word-RAM data-structure primitives shared by `EDCS.Core` and `
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.lt_of_injOn_range_not_mem`: pigeonhole capacity
   bound for duplicate-free bounded arrays omitting an element.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.sum_update_inc_sq`, `sum_update_dec_sq`,
-  `sum_update_at`: exact finite-sum update identities used in potential accounting.
+  `sum_eq_of_eq_except`: exact finite-sum update identities used in potential accounting.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.StackInv.of_eq`: transport `StackInv` across
   equal length, active-prefix stack entries, and membership flags.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.ActInv.cnt_lt_of_pos_zero`: strict capacity bound
@@ -126,33 +126,19 @@ theorem sum_update_dec_sq (hpos : 1 ≤ f k) :
     ring
   omega
 
-/-- Replacing one coordinate `f k` by `v` updates `∑ i, f i` according to
-`(∑ i, update f k v i) + f k = (∑ i, f i) + v`. -/
-theorem sum_update_at (v : ℕ) :
-    (∑ i : Fin n, if i = k then v else f i) + f k = (∑ i : Fin n, f i) + v := by
-  have h1 := Finset.add_sum_erase Finset.univ (fun i : Fin n => if i = k then v else f i)
-    (Finset.mem_univ k)
-  have h2 := Finset.add_sum_erase Finset.univ f (Finset.mem_univ k)
-  have hcongr : ∑ i ∈ Finset.univ.erase k, (if i = k then v else f i) =
-      ∑ i ∈ Finset.univ.erase k, f i :=
-    Finset.sum_congr rfl fun i hi => by
-      simp only [(Finset.mem_erase.mp hi).1, ↓reduceIte]
-  simp only [↓reduceIte] at h1
-  omega
+end SumUpdateAlgebra
 
 /-- If `g` agrees with `f` at every coordinate except `k`, then
 `(∑ i, g i) + f k = (∑ i, f i) + g k`. -/
-theorem sum_eq_of_eq_except (g : Fin n → ℕ) (hg : ∀ i ≠ k, g i = f i) :
-    (∑ i : Fin n, g i) + f k = (∑ i : Fin n, f i) + g k := by
-  have heq : ∑ i : Fin n, g i = ∑ i : Fin n, if i = k then g k else f i :=
-    Finset.sum_congr rfl fun i _ => by
-      by_cases h : i = k
-      · subst h
-        simp
-      · simp [h, hg i h]
-  rw [heq, sum_update_at f k (g k)]
-
-end SumUpdateAlgebra
+theorem sum_eq_of_eq_except {ι M : Type*} [Fintype ι] [AddCommMonoid M]
+    (f : ι → M) (k : ι) (g : ι → M) (hg : ∀ i ≠ k, g i = f i) :
+    (∑ i : ι, g i) + f k = (∑ i : ι, f i) + g k := by
+  classical
+  have h1 := Finset.add_sum_erase Finset.univ g (Finset.mem_univ k)
+  have h2 := Finset.add_sum_erase Finset.univ f (Finset.mem_univ k)
+  have hcongr : ∑ i ∈ Finset.univ.erase k, g i = ∑ i ∈ Finset.univ.erase k, f i :=
+    Finset.sum_congr rfl fun i hi => hg i (Finset.mem_erase.mp hi).1
+  rw [← h1, ← h2, hcongr, add_comm (g k), add_right_comm, add_comm _ (f k)]
 
 /-! ## Guarded `Nodup` Work Stack -/
 

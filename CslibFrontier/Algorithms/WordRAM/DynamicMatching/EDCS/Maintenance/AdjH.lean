@@ -212,17 +212,6 @@ def maybePushScCode (scanPtr degPtr flagPtr stackPtr lenSlot : ℕ)
           (pushStackCode flagPtr stackPtr lenSlot vReg)
           (ram[ rVal ← rVal ]))))
 
-/-- Two-instruction multiply-and-add stride index step `dst1 ← vReg * rBetaScan;
-dst2 ← dst1 + offReg`. -/
-theorem exec_mulAdd_step {w v bs off : ℕ} {vReg offReg dst1 dst2 : Fin 48} {x : Data 48}
-    (hv : x.regs vReg = v) (hbs : x.regs rBetaScan = bs) (hoff : x.regs offReg = off)
-    (hne : offReg ≠ dst1) (hf1 : Fits w (v * bs)) (hf2 : Fits w (v * bs + off)) :
-    ExecWithin w (ram[ dst1 ← vReg * rBetaScan; dst2 ← dst1 + offReg ] : Code .standard 48) x
-      ((x.set dst1 (v * bs)).set dst2 (v * bs + off)) 2 := by
-  refine WP.execWithin ?_
-  wram_exec [hv, hbs, hoff, hne, hf1, hf2]
-  rfl
-
 private theorem AdjMemSpec.eq_of_frame3 {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
     scanPtr cap maxE betaScan dB pB adjB aB apB scB v slot k0 : ℕ} {m0 m1 : ℕ → ℕ}
     (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
@@ -410,11 +399,13 @@ private theorem AdjSideInv.update_slot (isAdd : Bool) {cap maxE betaScan v h kNe
     AdjSideInv cap maxE betaScan adj1 pos1 deg1 sc1 endSelf
       (Function.update inH0 h (if isAdd then 1 else 0)) := by
   have hd_le_b : deg0 v ≤ betaScan := hadj_old.deg_le v hv_lt
+  have hp_rem (hr : isAdd = false) :
+      v < cap ∧ pos0 h < deg0 v ∧ adj0 (v * betaScan + pos0 h) = h + 1 :=
+    hend_h ▸ hadj_old.pos_valid h hh_lt ((ite_eq_right Bool.false_ne_true).mp (hr ▸ hmode)).2.2.2.1
   have hq0_lt_b : q0 < betaScan := by
     cases isAdd
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hmode
-      have hp := hadj_old.pos_valid h hh_lt hmode.2.2.2.1
-      rw [hend_h] at hp
+    · have := hp_rem rfl
+      simp only [Bool.false_eq_true, ↓reduceIte] at hmode
       omega
     · simp only [↓reduceIte] at hmode
       omega
@@ -497,8 +488,7 @@ private theorem AdjSideInv.update_slot (isAdd : Bool) {cap maxE betaScan v h kNe
             subst hkl
             rw [heq, Function.update_self] at hin_k
             exact absurd hin_k (by decide)
-          have hp := hadj_old.pos_valid h hh_lt hmode.2.2.2.1
-          rw [hend_h] at hp
+          have hp := hp_rem rfl
           by_contra hge
           have hpeq : pos0 h = dNew := by omega
           have : kNew + 1 = h + 1 := by rw [← hmode.2.2.2.2.2.1, ← hpeq, hp.2.2]
@@ -518,9 +508,7 @@ private theorem AdjSideInv.update_slot (isAdd : Bool) {cap maxE betaScan v h kNe
         have hidx_ne : endSelf k * betaScan + pos0 k ≠ v * betaScan + q0 := fun heq => by
           cases isAdd
           · simp only [Bool.false_eq_true, ↓reduceIte] at hmode
-            have hp := hadj_old.pos_valid h hh_lt hmode.2.2.2.1
-            rw [hend_h] at hp
-            have : k + 1 = h + 1 := by rw [← hadj_k, heq, hmode.2.2.1, hp.2.2]
+            have : k + 1 = h + 1 := by rw [← hadj_k, heq, hmode.2.2.1, (hp_rem rfl).2.2]
             exact hk_ne_h (by omega)
           · simp only [↓reduceIte] at hmode
             have ⟨hev, hpeq⟩ := Nat.mul_add_inj_right (lt_of_lt_of_le hp_lt hdeg_e) hq0_lt_b heq

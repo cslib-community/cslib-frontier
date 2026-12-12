@@ -372,7 +372,7 @@ theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
       EDCSMaintInv P base y.mem ∧
       T + 35 + memPotMaint P base y.mem ≤ memPotMaint P base x.mem := by
   have hfk := fits_aHK hw
-  obtain ⟨x1, e1, hregs1, _, hv_lt, hmf1, hsub1, hpot1, _, hp1', hl1, hl2⟩ :=
+  obtain ⟨x1, e1, hregs1, hv_lt, hmf1, hsub1, hpot1, hp1', hl1, hl2⟩ :=
     exec_edcs_popWorkStack false isLeft hw hregs hhdr hp hs hmaint hpos
   simp only [Bool.false_eq_true, ↓reduceIte] at e1 hpot1
   set xV := x1.regs rTmp2

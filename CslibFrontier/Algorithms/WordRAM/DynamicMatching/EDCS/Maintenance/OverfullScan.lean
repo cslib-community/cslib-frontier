@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invaria
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.EdgeUpdate
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.ScanStack
 
-import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.AdjH
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
@@ -355,7 +354,7 @@ theorem exec_overfullScanSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
       EDCSMaintInv P base y.mem ∧
       T + 35 + memPotMaint P base y.mem ≤ memPotMaint P base x.mem := by
   have hfk := fits_aHK hw
-  obtain ⟨x1, e1, hregs1, _, hv_lt, hmf1, hsub1, hpot1, _, hp1, hl1, hl2⟩ :=
+  obtain ⟨x1, e1, hregs1, hv_lt, hmf1, hsub1, hpot1, hp1, hl1, hl2⟩ :=
     exec_edcs_popWorkStack true isLeft hw hregs hhdr hp hs hmaint hpos
   simp only [↓reduceIte] at e1 hpot1
   have hinv1 : overfullLoopInv isLeft P base (x1.regs rTmp2) 0 x1.mem :=

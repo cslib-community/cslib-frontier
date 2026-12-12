@@ -31,8 +31,8 @@ the EDCS work-stack pop wrapper (`exec_edcs_popWorkStack`) shared by both `Overf
   loops.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.popStackCode`: pops the top element of a guarded
   work stack and clears its membership flag.
-* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.stackLenSlot`, `stackFlagBase`: slot and flag-base
-  selectors for the four EDCS work stacks.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.stackLenSlot`: header length-slot selector for
+  the four EDCS work stacks.
 
 ## Main results
 
@@ -105,7 +105,7 @@ def popStackCode (flagPtr stackPtr lenSlot : ℕ) (dst : Fin 48) : Code .standar
   | false, false => sScRLen
 
 /-- Membership-flag array base address for each of the four EDCS work stacks. -/
-@[expose] def stackFlagBase (P : Params) (base : ℕ) (isOv isLeft : Bool) : ℕ :=
+private def stackFlagBase (P : Params) (base : ℕ) (isOv isLeft : Bool) : ℕ :=
   match isOv, isLeft with
   | true, true => aInOvL P base
   | true, false => aInOvR P base
@@ -532,13 +532,10 @@ theorem exec_edcs_popWorkStack (isOv isLeft : Bool) {P : Params} {w base : ℕ}
           else (if isLeft then pScStackL else pScStackR))
         (stackLenSlot isOv isLeft) rTmp2) x x1 18 ∧
       MaintRegs P base x1 ∧
-      (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rTmp2 → x1.regs i = x.regs i) ∧
       x1.regs rTmp2 < (if isLeft then P.nL else P.nR) ∧
       MaintFrame P base x.mem x1.mem ∧
       SubgraphInv P base x1.mem ∧
       memPotMaint P base x1.mem + (if isOv then P.cOv else 80) = memPotMaint P base x.mem ∧
-      (∀ a, a ≠ base + stackLenSlot isOv isLeft →
-        a ≠ stackFlagBase P base isOv isLeft + x1.regs rTmp2 → x1.mem a = x.mem a) ∧
       (∀ h : Fin P.maxEdges, x1.mem (aAlive P base + h.val) = 1 →
         x1.mem (aInH P base + h.val) = 1 →
         P.beta < x1.mem (aDegHL P base + x1.mem (aUEnd P base + h.val)) +
@@ -594,9 +591,9 @@ theorem exec_edcs_popWorkStack (isOv isLeft : Bool) {P : Params} {w base : ℕ}
     hregs.of_eq b1 fun i hi => rr1 i (by rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
       (by rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
       (by rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide),
-    rr1, hv_lt, hmf1,
+    hv_lt, hmf1,
     subgraphInv_stackPop isOv isLeft hp hs hv_lt fm1 (hlen_eq.symm ▸ hflag_eq.symm ▸ hst1),
-    memPotMaint_stackPop isOv isLeft hv_lt hpos (hlen_eq.symm ▸ hlen1) fm1, fm1,
+    memPotMaint_stackPop isOv isLeft hv_lt hpos (hlen_eq.symm ▸ hlen1) fm1,
     fun h hal hin hgt => ?_, fun sideLeft u hne hu => ?_,
     edcs_l2_scan_stackPop isOv isLeft hp hmaint hv_lt fm1⟩
   · obtain ⟨hu', hv', hu0, hv0, hp1⟩ :=

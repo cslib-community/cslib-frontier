@@ -943,22 +943,20 @@ theorem SubgraphInv.of_eq
     fun v => hR_arr _ (by edcs_addr) (by edcs_addr) v.val v.isLt
   have hadjL := hR_adj (aAdjHL P base) P.nL (by edcs_addr) (by edcs_addr)
   have hadjR := hR_adj (aAdjHR P base) P.nR (by edcs_addr) (by edcs_addr)
-  have hact {cap lo hi cnt cnt' : ℕ} (aBase pBase dBase : ℕ)
-      (harr : ∀ off, lo ≤ off → off + cap ≤ hi → ∀ i < cap, mem' (off + i) = mem (off + i))
-      (h : ActFieldsInv cap cnt (fun i => mem (aBase + i))
-        (fun u => mem (pBase + u)) (fun u => mem (dBase + u)))
-      (hc : cnt' = cnt) (ha1 : lo ≤ aBase) (ha2 : aBase + cap ≤ hi)
-      (hp1 : lo ≤ pBase) (hp2 : pBase + cap ≤ hi)
-      (hd : ∀ u : Fin cap, mem' (dBase + u.val) = mem (dBase + u.val)) :=
-    actFields_of_eq (act' := fun i => mem' (aBase + i)) (pos' := fun u => mem' (pBase + u))
-      (deg' := fun u => mem' (dBase + u)) h hc (harr _ ha1 ha2)
-      (fun u => harr _ hp1 hp2 u.val u.isLt) hd
-  have hactL := hact (aActL P base) (aActLPos P base) (aDegHL P base) hL_arr
+  have hact {cap cnt cnt' : ℕ} (aB pB dB : ℕ)
+      (h : ActFieldsInv cap cnt (fun i => mem (aB + i)) (fun u => mem (pB + u))
+        (fun u => mem (dB + u)))
+      (hc : cnt' = cnt) (ha' : ∀ i < cap, mem' (aB + i) = mem (aB + i))
+      (hp' : ∀ u < cap, mem' (pB + u) = mem (pB + u))
+      (hd : ∀ u : Fin cap, mem' (dB + u.val) = mem (dB + u.val)) :=
+    actFields_of_eq (act' := fun i => mem' (aB + i)) (pos' := fun u => mem' (pB + u))
+      (deg' := fun u => mem' (dB + u)) h hc ha' (fun u => hp' u.val u.isLt) hd
+  have hactL := hact (aActL P base) (aActLPos P base) (aDegHL P base)
     ⟨hs.actLCnt_le, hs.actL_valid, hs.actLPos_valid⟩ hactLC
-    (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) hdL
-  have hactR := hact (aActR P base) (aActRPos P base) (aDegHR P base) hR_arr
+    (hL_arr _ (by edcs_addr) (by edcs_addr)) (hL_arr _ (by edcs_addr) (by edcs_addr)) hdL
+  have hactR := hact (aActR P base) (aActRPos P base) (aDegHR P base)
     ⟨hs.actRCnt_le, hs.actR_valid, hs.actRPos_valid⟩ hactRC
-    (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) hdR
+    (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr)) hdR
   have hst {cap len len' : ℕ} {s s' f f' : ℕ → ℕ} (h : StackInv cap len s f) (hl : len' = len)
       (hs' : ∀ i < cap, s' i = s i) (hf' : ∀ v < cap, f' v = f v) :=
     h.of_eq hl (fun i hi => hs' i (lt_of_lt_of_le hi h.len_le)) hf'
@@ -976,9 +974,7 @@ theorem SubgraphInv.of_eq
       exact hal.trans (hs.inH_alive h ((hinH h).symm.trans hh)),
     by
       rw [hnumH, hs.numH_eq]
-      congr 1
-      ext h
-      simp [hinH h],
+      exact congrArg Finset.card (Finset.filter_congr fun h _ => by rw [hinH h]),
     fun u => (hdL u).symm ▸ hs.degHL_le u, fun v => (hdR v).symm ▸ hs.degHR_le v,
     fun u => (hdL u).symm ▸ (hsL u).symm ▸ hs.scanDegL_ge u,
     fun u => (hsL u).symm ▸ hs.scanDegL_le u,
