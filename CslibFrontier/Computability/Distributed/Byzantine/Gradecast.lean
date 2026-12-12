@@ -119,6 +119,8 @@ downstream Graded Verifiable Secret Sharing consumer (`GradedSV` / `GradedR`, §
 
 ## Main results
 
+* `Cslib.Distributed.Byzantine.Gradecast.uniqueAboveJoin_eq_some_iff`: threshold characterization of
+  `(uniqueAboveOn ... thr msgs).join = some v`, reused by `GradecastPolyTime`.
 * `Cslib.Distributed.Byzantine.Gradecast.validity`: honest-dealer validity (property 3 in the proof
   of Theorem 1, [FeldmanMicali1997] §5.2, pp. 893–894; step toward `#11037`).
 * `Cslib.Distributed.Byzantine.Gradecast.agreement_of_pos_grade`: positive-grade agreement
@@ -176,12 +178,15 @@ private theorem filter_isSome_filter_eq {P Val : Type*} [Fintype P] [DecidableEq
   ext j
   simp +contextual
 
-private theorem uniqueAboveJoin_eq_some_iff {P Val : Type*} [Fintype P] [DecidableEq Val]
+/-- Characterization of `(uniqueAboveOn ... thr msgs).join = some v` for `1 ≤ thr`: `v` is the
+unique value occurring as `some v` at least `thr` times in `msgs`. -/
+theorem uniqueAboveJoin_eq_some_iff {P Val : Type*} [Fintype P] [DecidableEq Val]
     {thr : ℕ} (hthr : 1 ≤ thr) {msgs : P → Option Val} {v : Val} :
     (uniqueAboveOn (Finset.univ.filter fun j => (msgs j).isSome) thr msgs).join = some v ↔
-      thr ≤ countSome msgs v ∧ ∀ w, thr ≤ countSome msgs w → w = v := by
+      thr ≤ (Finset.univ.filter fun j => msgs j = some v).card ∧
+        ∀ w, thr ≤ (Finset.univ.filter fun j => msgs j = some w).card → w = v := by
   rw [Option.join_eq_some_iff, uniqueAboveOn_eq_some_iff hthr]
-  simp only [countSome, filter_isSome_filter_eq]
+  simp only [filter_isSome_filter_eq]
   constructor
   · rintro ⟨hv, huniq⟩
     exact ⟨hv, fun w hw => Option.some.inj (huniq (some w) (filter_isSome_filter_eq msgs w ▸ hw))⟩
@@ -565,9 +570,7 @@ private theorem option_map_take_id {k : ℕ} {m : Option (List Bool)}
       simp only [Option.map_some, Option.some.injEq]
       exact List.take_of_length_le (hlen bs rfl)
 
-/-- Every honest round-2 echo has bit-length at most `k`, unconditionally (even when the dealer is
-faulty and injects messages longer than `k`). -/
-theorem boundedRound2Sent_length_le {P : Type*} [DecidableEq P] (k : ℕ) {F : Finset P}
+private theorem boundedRound2Sent_length_le {P : Type*} [DecidableEq P] (k : ℕ) {F : Finset P}
     (dealer : P) (sched : GradecastSchedule P (List Bool)) {s : P} (hs : s ∉ F) (i : P)
     {v : List Bool} (hv : boundedRound2Sent k F dealer sched s i = some v) :
     v.length ≤ k := by
@@ -585,8 +588,7 @@ private theorem mem_image_of_uniqueAboveOn_eq_some {P V : Type*} [DecidableEq V]
   rw [h] at hv
   exact Finset.mem_image.mp (Finset.mem_filter.mp hv).1
 
-/-- Every honest round-3 vote has bit-length at most `k`, unconditionally. -/
-theorem boundedRound3HonestVote_length_le {P : Type*} [Fintype P] [DecidableEq P] (k : ℕ)
+private theorem boundedRound3HonestVote_length_le {P : Type*} [Fintype P] [DecidableEq P] (k : ℕ)
     (F : Finset P) (dealer : P) (t : ℕ) (sched : GradecastSchedule P (List Bool)) (s : P)
     {v : List Bool} (hv : boundedRound3HonestVote k F dealer t sched s = some v) :
     v.length ≤ k := by
@@ -594,10 +596,10 @@ theorem boundedRound3HonestVote_length_le {P : Type*} [Fintype P] [DecidableEq P
   obtain ⟨j, _, hj⟩ := mem_image_of_uniqueAboveOn_eq_some hv
   exact option_map_take_length_le hj
 
-/-- **Claim T1-1** ([Feldman and Micali][FeldmanMicali1997], §5.2, p. 893): in any execution of
-message-bounded Gradecast with message bound `k` where an honest dealer's input has bit-length at
-most `k`, no honest party `s ∉ F` sends a message of bit-length greater than `k` in round 1, 2,
-or 3. -/
+/-- Static-fault intermediate step toward Claim T1-1 ([Feldman and Micali][FeldmanMicali1997],
+§5.2, p. 893; `#11037`): in any execution of message-bounded Gradecast with message bound `k`
+where an honest dealer's input has bit-length at most `k`, no honest party `s ∉ F` sends a message
+of bit-length greater than `k` in round 1, 2, or 3. -/
 theorem claim_T1_1 {P : Type*} [Fintype P] [DecidableEq P] (k : ℕ) {F : Finset P} {dealer : P}
     (t : ℕ) (sched : GradecastSchedule P (List Bool))
     (hdealerLen : dealer ∉ F → ∀ v, sched.dealerInput = some v → v.length ≤ k)
@@ -697,10 +699,7 @@ private theorem boundedRound2Inbox_eq_truncate {P : Type*} [DecidableEq P] (k : 
         (fun _ hv => option_map_take_length_le hv),
       boundedRound1Inbox_eq_truncate]
 
-/-- By Claim T1-1, honest messages already fit within `k` bits, so per-round receiver truncation on
-`sched` produces the exact same honest round-3 vote as un-truncated Gradecast on
-`sched.truncate k`. -/
-theorem boundedRound3HonestVote_eq_truncate {P : Type*} [Fintype P] [DecidableEq P] (k : ℕ)
+private theorem boundedRound3HonestVote_eq_truncate {P : Type*} [Fintype P] [DecidableEq P] (k : ℕ)
     (F : Finset P) (dealer : P) (t : ℕ) (sched : GradecastSchedule P (List Bool)) (s : P) :
     boundedRound3HonestVote k F dealer t sched s =
       round3HonestVote F dealer t (sched.truncate k) s := by

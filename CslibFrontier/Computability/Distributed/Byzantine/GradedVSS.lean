@@ -10,28 +10,37 @@ module
 public import CslibFrontier.Computability.Distributed.Byzantine.Gradecast
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Uniform
-public import Mathlib.LinearAlgebra.Lagrange
+public import Mathlib.Algebra.Field.Defs
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Feldman–Micali Graded Verifiable Secret Sharing (`GradedVSS`)
 
-This module formalizes Protocol `GradedVSS = (GradedSV, GradedR)` of
-[Feldman and Micali][FeldmanMicali1997] (§6.2–6.3, Definition 12–13, Lemma 2, Protocols
-`GradedSV` and `GradedR`, and Theorem 2, printed pp. 896–905) directly on top of
-`Cslib.Distributed.Byzantine.Gradecast`, as the primary downstream consumer of `Gradecast` for
-`#11037`.
+This module formalizes **static-fault intermediate steps** toward Protocol
+`GradedVSS = (GradedSV, GradedR)` and Theorem 2 of [Feldman and Micali][FeldmanMicali1997]
+(§6.2–6.3, Definitions 12–13, Lemma 2, Protocols `GradedSV` and `GradedR`, and Theorem 2, printed
+pp. 896–909) directly on top of `Cslib.Distributed.Byzantine.Gradecast`, as a downstream consumer
+of `Gradecast` for `#11037`. Adaptive mid-execution corruption, the expected-polynomial-time clause
+of Theorem 2 (`gradedROutput` is `noncomputable`), and results-inventory registration remain open
+under `#11037`.
 
 ## Source-to-Lean mapping
 
-* **Bivariate polynomials (`BivarPoly K t`, Lemma 2, p. 900):** Degree-`(t, t)` asymmetric
-  bivariate polynomials `f(X, Y) = ∑ i ≤ t, ∑ j ≤ t, coeff i j X^i Y^j` over a field `K` with
-  non-zero injective party evaluation points `α : P ↪ K` (`∀ i, α i ≠ 0`). `rowVec` and `colVec`
-  extract the degree-`≤ t` row and column share polynomials `P_i(Y) = f(α i, Y)` and
-  `Q_i(X) = f(X, α i)`; `bivarInterpolate` and `existsUnique_bivarPoly_of_consistent` formalize
-  Lemma 2's unique interpolation from `t + 1` rows.
+* **Bivariate polynomials (`BivarPoly K t`, Lemma 2, pp. 899–900, and Claim T2-1, p. 903):**
+  Degree-`(t, t)` asymmetric bivariate polynomials
+  `f(X, Y) = ∑ i ≤ t, ∑ j ≤ t, coeff i j X^i Y^j` over a field `K` with non-zero injective party
+  evaluation points `α : P ↪ K` (`∀ i, α i ≠ 0`). `rowVec` and `colVec` extract the degree-`≤ t`
+  row and column share polynomials `P_i(Y) = f(α i, Y)` and `Q_i(X) = f(X, α i)`;
+  `bivarInterpolate` and `existsUnique_bivarPoly_of_consistent` combine Lemma 2 (pp. 899–900) with
+  Claim T2-1 (p. 903) for unique interpolation from `t + 1` pairwise-consistent rows and columns.
+  Unlike `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly`
+  (`CslibFrontier/Crypto/Protocols/SecretSharing/Shamir/Bivariate.lean`), which enforces
+  `coeff i j = coeff j i` by construction for symmetric BGW bivariate sharing (one univariate
+  sub-share `rowPoly (α i)` per party), Feldman–Micali's `GradedSV` requires asymmetric
+  degree-`(t, t)` bivariate polynomials with `(t + 1)^2 - 1` independent non-secret coefficients
+  and distinct row/column shares `(P_i, Q_i)`.
 * **Protocol `GradedSV` (p. 901):** Given a static faulty set `F : Finset P` (`F.card ≤ t`,
   `3 * t < Fintype.card P`), dealer `dealer : P`, and schedule `sched : GradedSVSchedule P K t`:
   - Step 2 (`step2Share`): honest dealer distributes `⟨f.rowVec (α i), f.colVec (α i)⟩`; faulty
@@ -59,15 +68,17 @@ This module formalizes Protocol `GradedVSS = (GradedSV, GradedR)` of
   Step 6 and heard the dealer in Step 7 (`finalShareView`), count pairwise consistencies
   (`recoverCount`), interpolate from any `t + 1` parties with `recoverCount ≥ |P| - t`, and output
   `F(0, 0)` (`gradedROutput`).
-* **All four properties of Definition 13 / Theorem 2 (pp. 896–897, 900–905):**
-  1. `gradedSV_semiunanimity` (Semiunanimity)
-  2. `gradedSV_acceptance` (Acceptance of good secrets)
-  3. `gradedVSS_verifiability` (Verifiability: secret fixed at end of `GradedSV` across all
-     `GradedR` schedules, equaling `dealerPoly.secret` when `dealer ∉ F`)
-  4. `gradedSVAdvView_dist_eq` and `gradedSV_unpredictability` (Unpredictability: exact
-     `1 / Fintype.card K` adversarial guessing probability under uniform secret and uniform
-     polynomial randomness, even when Steps 3–9 Byzantine tables adapt to the adversary's Step-2
-     shares).
+* **Static-fault intermediate steps for Definition 13 / Theorem 2 (pp. 896–897, 900–909):**
+  1. `gradedSV_semiunanimity` (Semiunanimity, pp. 896, 900, 902)
+  2. `gradedSV_acceptance` (Acceptance of good secrets, pp. 897, 900–902)
+  3. `finalShareView_eq_of_satisfied` (Claim T2-3, pp. 903–904),
+     `gradedR_output_eq_of_honest_finalShareView` (Claim T2-4, p. 904), and
+     `gradedVSS_verifiability` (Verifiability, pp. 897, 900, 902–905: secret fixed at end of
+     `GradedSV` across all `GradedR` schedules, equaling `dealerPoly.secret` when `dealer ∉ F`)
+  4. `gradedSVAdvView_dist_eq` and `gradedSV_unpredictability` (Unpredictability, Definition 13(4)
+     and Claims T2-5–T2-7, pp. 897, 900, 905–909: exact `1 / Fintype.card K` adversarial guessing
+     probability under uniform secret and uniform polynomial randomness, even when Steps 3–9
+     Byzantine tables adapt to the adversary's Step-2 shares).
 
 ## Deviations from [FeldmanMicali1997] §6.2–6.3
 
@@ -96,12 +107,21 @@ This module formalizes Protocol `GradedVSS = (GradedSV, GradedR)` of
 ## Main results
 
 * `Cslib.Distributed.Byzantine.GradedVSS.existsUnique_bivarPoly_of_consistent`: bivariate
-  interpolation and uniqueness (Lemma 2, [FeldmanMicali1997], p. 900).
-* `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_semiunanimity`: Definition 13(1) (p. 896).
-* `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_acceptance`: Definition 13(2) (p. 897).
-* `Cslib.Distributed.Byzantine.GradedVSS.gradedVSS_verifiability`: Definition 13(3) (p. 897).
+  interpolation and uniqueness (combining Lemma 2, [FeldmanMicali1997], pp. 899–900, with
+  Claim T2-1, p. 903).
+* `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_semiunanimity`: static-fault intermediate step
+  toward Definition 13(1) / Theorem 2 (pp. 896, 900, 902; `#11037`).
+* `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_acceptance`: static-fault intermediate step
+  toward Definition 13(2) / Theorem 2 (pp. 897, 900–902; `#11037`).
+* `Cslib.Distributed.Byzantine.GradedVSS.finalShareView_eq_of_satisfied`,
+  `Cslib.Distributed.Byzantine.GradedVSS.gradedR_output_eq_of_honest_finalShareView`,
+  `Cslib.Distributed.Byzantine.GradedVSS.gradedVSS_verifiability`: static-fault intermediate steps
+  toward Claim T2-3, Claim T2-4, and Definition 13(3) / Theorem 2 (pp. 897, 900, 902–905;
+  `#11037`).
 * `Cslib.Distributed.Byzantine.GradedVSS.gradedSVAdvView_dist_eq`,
-  `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_unpredictability`: Definition 13(4) (p. 897).
+  `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_unpredictability`: static-fault intermediate
+  steps toward Definition 13(4)/(4') and Theorem 2 Unpredictability (Claims T2-5–T2-7, pp. 897,
+  900, 905–909; `#11037`).
 
 ## References
 
@@ -121,8 +141,8 @@ open Cslib.Distributed.Byzantine Cslib.Distributed.Byzantine.Gradecast Finset
 @[expose] def polyEval {K : Type*} [Semiring K] {t : ℕ} (c : Fin (t + 1) → K) (x : K) : K :=
   ∑ d : Fin (t + 1), c d * x ^ d.val
 
-/-- Convert a degree-`≤ t` coefficient vector into a `Polynomial K`. -/
-noncomputable def toPoly {K : Type*} [Semiring K] {t : ℕ} (c : Fin (t + 1) → K) : Polynomial K :=
+private noncomputable def toPoly {K : Type*} [Semiring K] {t : ℕ} (c : Fin (t + 1) → K) :
+    Polynomial K :=
   ∑ d : Fin (t + 1), Polynomial.C (c d) * Polynomial.X ^ d.val
 
 private theorem eval_toPoly {K : Type*} [CommSemiring K] {t : ℕ} (c : Fin (t + 1) → K) (x : K) :
@@ -250,7 +270,7 @@ private theorem colVec_smul {K : Type*} [CommSemiring K] {t : ℕ} (c : K) (f : 
 end BivarPoly
 
 /-- Lagrange-interpolated degree-`(t, t)` bivariate polynomial matching `rows k` at `X = α k`
-for all `k ∈ S` when `S.card = t + 1` ([FeldmanMicali1997], Lemma 2, p. 900). -/
+for all `k ∈ S` when `S.card = t + 1` ([FeldmanMicali1997], Lemma 2, pp. 899–900). -/
 noncomputable def bivarInterpolate {P K : Type*} [DecidableEq P] [Field K] {t : ℕ}
     (S : Finset P) (α : P ↪ K) (rows : P → Fin (t + 1) → K) : BivarPoly K t where
   coeff a b := ∑ k ∈ S, (Lagrange.basis S α k).coeff a.val * rows k b
@@ -292,7 +312,7 @@ theorem rowVec_bivarInterpolate {P K : Type*} [DecidableEq P] [Field K] {t : ℕ
         · intro h; exact absurd hk h
 
 /-- Uniqueness of a degree-`(t, t)` bivariate polynomial from `t + 1` row polynomials
-([FeldmanMicali1997], Lemma 2, p. 900). -/
+([FeldmanMicali1997], Lemma 2, pp. 899–900). -/
 theorem bivarPoly_eq_of_rowVec_eq_on {P K : Type*} [Field K] {t : ℕ}
     {S : Finset P} (hS : t + 1 ≤ S.card) (α : P ↪ K) {f₁ f₂ : BivarPoly K t}
     (heq : ∀ k ∈ S, f₁.rowVec (α k) = f₂.rowVec (α k)) :
@@ -304,9 +324,10 @@ theorem bivarPoly_eq_of_rowVec_eq_on {P K : Type*} [Field K] {t : ℕ}
       simpa [polyEval, BivarPoly.rowVec] using hk'
   exact congrFun hcol a
 
-/-- **Lemma 2** ([Feldman and Micali][FeldmanMicali1997], §6.3, p. 900): any pairwise-consistent
-family of row and column degree-`≤ t` polynomials on `G` with `t + 1 ≤ G.card` uniquely determines
-a bivariate polynomial `f : BivarPoly K t` matching all rows and columns on `G`. -/
+/-- Algebraic building block combining Lemma 2 ([Feldman and Micali][FeldmanMicali1997], §6.3,
+pp. 899–900) with Claim T2-1 (p. 903): any pairwise-consistent family of row and column
+degree-`≤ t` polynomials on `G` with `t + 1 ≤ G.card` uniquely determines a bivariate polynomial
+`f : BivarPoly K t` matching all rows and columns on `G`. -/
 theorem existsUnique_bivarPoly_of_consistent {P K : Type*} [Field K] {t : ℕ}
     {G : Finset P} (hG : t + 1 ≤ G.card) (α : P ↪ K)
     (rows cols : P → Fin (t + 1) → K)
@@ -329,6 +350,7 @@ theorem existsUnique_bivarPoly_of_consistent {P K : Type*} [Field K] {t : ℕ}
 /-! ### 2. Protocol `GradedSV` and `GradedR` Definitions (§6.3, pp. 901–902) -/
 
 /-- Pair `(P_i, Q_i)` of row and column degree-`≤ t` share polynomials over `K`. -/
+@[ext]
 structure SharePair (K : Type*) (t : ℕ) where
   /-- Row share polynomial `P_i(Y) = f(α i, Y)`. -/
   row : Fin (t + 1) → K
@@ -555,11 +577,60 @@ noncomputable def gradedROutput {t : ℕ} (α : P ↪ K) (F : Finset P) (dealer 
       (finalShareView α F dealer sched rsched i k).elim 0 SharePair.row).secret
   else 0
 
-/-! ### 3. Properties 1–3 of Definition 13 / Theorem 2 (pp. 896–905) -/
+/-! ### 3. Static-Fault Intermediate Steps for Properties 1–3 of Theorem 2 (pp. 896–897, 900–905) -/
 
-/-- **Property 1 (Semiunanimity)** ([Feldman and Micali][FeldmanMicali1997], Definition 13(1) and
-Theorem 2, pp. 896–900): if `3 * t < Fintype.card P`, `F.card ≤ t`, and any party `i` outputs
-verification grade `2`, then every party `j` outputs verification grade at least `1`. -/
+private theorem gradecast_heard_of_acc {Val : Type*} [DecidableEq Val] [Inhabited Val]
+    {t : ℕ} (h3t : 3 * t < Fintype.card P) {F : Finset P} (hF : F.card ≤ t)
+    {d : P} {sched : GradecastSchedule P Val} {i j : P}
+    (h2 : (gradecastOutput F d t sched i).grade = 2) :
+    1 ≤ (gradecastOutput F d t sched j).grade.val := by
+  have hgap := grade_gap_le_one h3t hF d sched i j
+  rw [h2] at hgap
+  change 2 ≤ _ at hgap
+  omega
+
+private theorem gradecast_ne_two_of_none {Val : Type*} [DecidableEq Val] [Inhabited Val]
+    {t : ℕ} (h3t : 3 * t < Fintype.card P) {F : Finset P} (hF : F.card ≤ t)
+    {d : P} (hd : d ∉ F) {sched : GradecastSchedule P Val}
+    (hnone : sched.dealerInput = none) (i : P) :
+    (gradecastOutput F d t sched i).grade ≠ 2 := by
+  rw [gradecastOutput_eq_zero_of_none h3t hF hd sched hnone i]
+  simp
+
+private theorem gradecast_not_pos_of_none {Val : Type*} [DecidableEq Val] [Inhabited Val]
+    {t : ℕ} (h3t : 3 * t < Fintype.card P) {F : Finset P} (hF : F.card ≤ t)
+    {d : P} (hd : d ∉ F) {sched : GradecastSchedule P Val}
+    (hnone : sched.dealerInput = none) (i : P) :
+    ¬ 1 ≤ (gradecastOutput F d t sched i).grade.val := by
+  rw [gradecastOutput_eq_zero_of_none h3t hF hd sched hnone i]
+  simp
+
+private theorem gradecastOutput_congr_of_notMem {Val : Type*} [DecidableEq Val] [Inhabited Val]
+    {F : Finset P} (d : P) (t : ℕ) (tbl : ByzGradecastTable P Val)
+    {inp₁ inp₂ : Option Val} (h : d ∉ F → inp₁ = inp₂) (i : P) :
+    gradecastOutput F d t (tbl.toSchedule inp₁) i =
+      gradecastOutput F d t (tbl.toSchedule inp₂) i := by
+  have h1 : round1Inbox F d (tbl.toSchedule inp₁) = round1Inbox F d (tbl.toSchedule inp₂) := by
+    funext u
+    simp only [round1Inbox, ByzGradecastTable.toSchedule]
+    split_ifs with hd
+    · rfl
+    · exact h hd
+  have h2 : ∀ u, round2Inbox F d (tbl.toSchedule inp₁) u =
+      round2Inbox F d (tbl.toSchedule inp₂) u := fun u => funext fun v => by
+    simp only [round2Inbox, congrFun h1 v]
+    rfl
+  have h3 : round3Inbox F d t (tbl.toSchedule inp₁) i =
+      round3Inbox F d t (tbl.toSchedule inp₂) i := funext fun u => by
+    simp only [round3Inbox, round3HonestVote, h2 u]
+    rfl
+  simp only [gradecastOutput, h3]
+
+/-- Static-fault intermediate step toward Property 1 (Semiunanimity) of Theorem 2
+([Feldman and Micali][FeldmanMicali1997], Definition 13(1) and Theorem 2, pp. 896, 900, 902;
+adaptive corruption and expected polynomial time remain open under `#11037`): if
+`3 * t < Fintype.card P`, `F.card ≤ t`, and any party `i` outputs verification grade `2`, then
+every party `j` outputs verification grade at least `1`. -/
 theorem gradedSV_semiunanimity {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
     {i : P} (hi : gradedSVOutput α F dealer sched i = 2) (j : P) :
@@ -587,21 +658,15 @@ theorem gradedSV_semiunanimity {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P 
 
 private theorem honestDealer_step6_none {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) {dealer : P} (hd : dealer ∉ F)
-    (sched : GradedSVSchedule P K t) {i : P} (hi : i ∉ F) :
+    (sched : GradedSVSchedule P K t) (i : P) :
     step6BadshareInput α F dealer sched i = none := by
   let _ : Inhabited K := ⟨0⟩
   unfold step6BadshareInput
   rw [ite_eq_right]
   rintro ⟨k, j, h4acc, hfail⟩
   exfalso
-  have h4heard : 1 ≤ (step4Out α F dealer sched k j dealer).grade.val := by
-    have hgap : (step4Out α F dealer sched k j i).grade.val ≤
-        (step4Out α F dealer sched k j dealer).grade.val + 1 :=
-      grade_gap_le_one h3t hF k
-        ((sched.byz.byzStep4 k j).toSchedule (step4DisagreeInput α F dealer sched k j)) i dealer
-    rw [h4acc] at hgap
-    change 2 ≤ _ at hgap
-    omega
+  have h4heard : 1 ≤ (step4Out α F dealer sched k j dealer).grade.val :=
+    gradecast_heard_of_acc h3t hF h4acc
   have h5inp : step5DealerInput α F dealer sched k j =
       some (polyEval (sched.dealerPoly.colVec (α j)) (α k)) := by
     simp [step5DealerInput, h4heard]
@@ -618,20 +683,13 @@ private theorem honestDealer_step6_none {t : ℕ} (h3t : 3 * t < Fintype.card P)
 
 private theorem honestDealer_step8_false {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) {dealer : P} (hd : dealer ∉ F)
-    (sched : GradedSVSchedule P K t) {i : P} (hi : i ∉ F) :
+    (sched : GradedSVSchedule P K t) (i : P) :
     step8BadshareHonest α F dealer sched i = false := by
-  have h6none : ∀ g ∉ F, step6BadshareInput α F dealer sched g = none :=
-    fun g hg => honestDealer_step6_none h3t α hF hd sched hg
-  have h6sub : (Finset.univ.filter fun j : P => (step6Out α F dealer sched j i).grade = 2) ⊆ F := by
-    intro j hj
-    by_contra hjF
-    have h0 : step6Out α F dealer sched j i = ⟨(), 0⟩ :=
-      gradecastOutput_eq_zero_of_none h3t hF hjF
-        ((sched.byz.byzStep6 j).toSchedule (step6BadshareInput α F dealer sched j))
-        (h6none j hjF) i
-    have h2 := (Finset.mem_filter.mp hj).2
-    rw [h0] at h2
-    simp at h2
+  have h6none : ∀ g, step6BadshareInput α F dealer sched g = none :=
+    honestDealer_step6_none h3t α hF hd sched
+  have h6sub : (Finset.univ.filter fun j : P => (step6Out α F dealer sched j i).grade = 2) ⊆ F :=
+    fun j hj => by_contra fun hjF =>
+      gradecast_ne_two_of_none h3t hF hjF (h6none j) i (Finset.mem_filter.mp hj).2
   have h6card : ¬ t < (Finset.univ.filter fun j : P =>
       (step6Out α F dealer sched j i).grade = 2).card := by
     have := (Finset.card_le_card h6sub).trans hF
@@ -645,14 +703,8 @@ private theorem honestDealer_step8_false {t : ℕ} (h3t : 3 * t < Fintype.card P
               polyEval sp.row (α j) ≠ polyEval (step7Out α F dealer sched j i).val.col (α i))) =
          true) := by
     rintro ⟨j, h6acc, hbad⟩
-    have h6heard : 1 ≤ (step6Out α F dealer sched j dealer).grade.val := by
-      have hgap : (step6Out α F dealer sched j i).grade.val ≤
-          (step6Out α F dealer sched j dealer).grade.val + 1 :=
-        grade_gap_le_one h3t hF j
-          ((sched.byz.byzStep6 j).toSchedule (step6BadshareInput α F dealer sched j)) i dealer
-      rw [h6acc] at hgap
-      change 2 ≤ _ at hgap
-      omega
+    have h6heard : 1 ≤ (step6Out α F dealer sched j dealer).grade.val :=
+      gradecast_heard_of_acc h3t hF h6acc
     have h7inp : step7DealerInput α F dealer sched j =
         some ⟨sched.dealerPoly.rowVec (α j), sched.dealerPoly.colVec (α j)⟩ := by
       simp [step7DealerInput, h6heard]
@@ -666,24 +718,26 @@ private theorem honestDealer_step8_false {t : ℕ} (h3t : 3 * t < Fintype.card P
       rcases hne with hne₁ | hne₂
       · exact hne₁ (sched.dealerPoly.polyEval_rowVec_eq_colVec (α j) (α i)).symm
       · exact hne₂ (sched.dealerPoly.polyEval_rowVec_eq_colVec (α i) (α j))
-  simp only [step8BadshareHonest, h6none i hi, Option.isSome_none, h6card, decide_false,
+  simp only [step8BadshareHonest, h6none i, Option.isSome_none, h6card, decide_false,
     Bool.false_or, h7ok]
 
-/-- **Property 2 (Acceptance of good secrets)** ([Feldman and Micali][FeldmanMicali1997],
-Definition 13(2) and Theorem 2, pp. 897, 900–902): when `3 * t < Fintype.card P`, `F.card ≤ t`,
-and the dealer is honest (`dealer ∉ F`), every party `i` outputs verification grade `2`. -/
+/-- Static-fault intermediate step toward Property 2 (Acceptance of good secrets) of Theorem 2
+([Feldman and Micali][FeldmanMicali1997], Definition 13(2) and Theorem 2, pp. 897, 900–902;
+adaptive corruption and expected polynomial time remain open under `#11037`): when
+`3 * t < Fintype.card P`, `F.card ≤ t`, and the dealer is honest (`dealer ∉ F`), every party `i`
+outputs verification grade `2`. -/
 theorem gradedSV_acceptance {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) {dealer : P} (hd : dealer ∉ F)
     (sched : GradedSVSchedule P K t) (i : P) :
     gradedSVOutput α F dealer sched i = 2 := by
   have h9hon : ∀ s ∉ F, step9RecoverableHonest α F dealer sched s = true := by
-    intro s hs
+    intro s _
     simp only [step9RecoverableHonest, decide_eq_true_eq]
     have hsub : (Finset.univ.filter fun u : P => step8Inbox α F dealer sched s u = true) ⊆ F := by
       intro u hu
       by_contra huF
       have hm := (Finset.mem_filter.mp hu).2
-      simp [step8Inbox, huF, honestDealer_step8_false h3t α hF hd sched huF] at hm
+      simp [step8Inbox, huF, honestDealer_step8_false h3t α hF hd sched u] at hm
     exact (Finset.card_le_card hsub).trans hF
   have hcnt : Fintype.card P - t ≤
       (Finset.univ.filter fun s : P => step9Inbox α F dealer sched i s = true).card := by
@@ -712,55 +766,33 @@ private theorem step2Share_isSome_of_step6_none {t : ℕ} (h3t : 3 * t < Fintype
       rw [h6] at h6some
       cases h6some
 
-private theorem step6_badshare_of_disagree {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
-    {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
+private theorem step2Share_consistent_of_step6_none {t : ℕ} (h3t : 3 * t < Fintype.card P)
+    (α : P ↪ K) {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
     {i j : P} (hi : i ∉ F) (hj : j ∉ F)
+    (h6i : step6BadshareInput α F dealer sched i = none)
+    (h6j : step6BadshareInput α F dealer sched j = none)
     {spi spj : SharePair K t}
     (h2i : step2Share α F dealer sched i = some spi)
-    (h2j : step2Share α F dealer sched j = some spj)
-    (hneq : polyEval spi.row (α j) ≠ polyEval spj.col (α i)) :
-    step6BadshareInput α F dealer sched i = some () ∨
-      step6BadshareInput α F dealer sched j = some () := by
+    (h2j : step2Share α F dealer sched j = some spj) :
+    polyEval spi.row (α j) = polyEval spj.col (α i) := by
   let _ : Inhabited K := ⟨0⟩
-  have h3 : step3Val α F dealer sched i j = some (polyEval spj.col (α i)) := by
-    simp [step3Val, hj, h2j]
+  by_contra hneq
   have h4inp : step4DisagreeInput α F dealer sched i j = some () := by
-    simp [step4DisagreeInput, h2i, h3, hneq]
-  have h4i : (step4Out α F dealer sched i j i).grade = 2 :=
-    congrArg GradecastOutput.grade (validity h3t hF hi _ h4inp i)
-  have h4j : (step4Out α F dealer sched i j j).grade = 2 :=
-    congrArg GradecastOutput.grade (validity h3t hF hi _ h4inp j)
-  by_contra hboth
-  push Not at hboth
-  have h6i : step6BadshareInput α F dealer sched i = none := by
-    cases h : step6BadshareInput α F dealer sched i with
-    | none => rfl
-    | some u => cases u; exact absurd h hboth.1
-  have h6j : step6BadshareInput α F dealer sched j = none := by
-    cases h : step6BadshareInput α F dealer sched j with
-    | none => rfl
-    | some u => cases u; exact absurd h hboth.2
-  have h5i : (step5Out α F dealer sched i j i).grade = 2 ∧
-      polyEval spi.row (α j) = (step5Out α F dealer sched i j i).val := by
-    dsimp only [step6BadshareInput] at h6i
-    split_ifs at h6i with hex
-    push Not at hex
-    obtain ⟨h5g, h5v, _⟩ := hex i j h4i
-    exact ⟨h5g, by simpa [h2i] using h5v rfl⟩
-  have h5j : (step5Out α F dealer sched i j j).grade = 2 ∧
-      polyEval spj.col (α i) = (step5Out α F dealer sched i j j).val := by
-    dsimp only [step6BadshareInput] at h6j
-    split_ifs at h6j with hex
-    push Not at hex
-    obtain ⟨h5g, _, h5v⟩ := hex i j h4j
-    exact ⟨h5g, by simpa [h2j] using h5v rfl⟩
-  have hagree : (step5Out α F dealer sched i j i).val =
-      (step5Out α F dealer sched i j j).val :=
-    agreement_of_pos_grade h3t hF dealer
-      ((sched.byz.byzStep5 i j).toSchedule (step5DealerInput α F dealer sched i j))
-      (show 1 ≤ (step5Out α F dealer sched i j i).grade.val by rw [h5i.1]; decide)
-      (show 1 ≤ (step5Out α F dealer sched i j j).grade.val by rw [h5j.1]; decide)
-  exact hneq (h5i.2.trans (hagree.trans h5j.2.symm))
+    simp [step4DisagreeInput, step3Val, hj, h2i, h2j, hneq]
+  have h4 : ∀ p, (step4Out α F dealer sched i j p).grade = 2 :=
+    fun p => congrArg GradecastOutput.grade (validity h3t hF hi _ h4inp p)
+  simp only [step6BadshareInput, ite_eq_right_iff, reduceCtorEq, imp_false, not_exists, not_and,
+    not_or, not_not] at h6i h6j
+  obtain ⟨h5ig, h5iv, _⟩ := h6i i j (h4 i)
+  obtain ⟨h5jg, _, h5jv⟩ := h6j i j (h4 j)
+  have h5i : polyEval spi.row (α j) = (step5Out α F dealer sched i j i).val := by
+    simpa [h2i] using h5iv rfl
+  have h5j : polyEval spj.col (α i) = (step5Out α F dealer sched i j j).val := by
+    simpa [h2j] using h5jv rfl
+  have hagree : (step5Out α F dealer sched i j i).val = (step5Out α F dealer sched i j j).val :=
+    agreement_of_pos_grade h3t hF dealer _
+      (gradecast_heard_of_acc h3t hF h5ig) (gradecast_heard_of_acc h3t hF h5jg)
+  exact hneq (h5i.trans (hagree.trans h5j.symm))
 
 private theorem step6_forces_reset_of_satisfied {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
@@ -768,21 +800,23 @@ private theorem step6_forces_reset_of_satisfied {t : ℕ} (h3t : 3 * t < Fintype
     (hiSat : step8BadshareHonest α F dealer sched i = false) :
     (step6Out α F dealer sched g G).grade = 2 ∧
       1 ≤ (step7Out α F dealer sched g G).grade.val := by
-  have h6G : (step6Out α F dealer sched g G).grade = 2 :=
-    congrArg GradecastOutput.grade (validity h3t hF hg _ h6g G)
-  have h6i : (step6Out α F dealer sched g i).grade = 2 :=
-    congrArg GradecastOutput.grade (validity h3t hF hg _ h6g i)
-  have h7i : (step7Out α F dealer sched g i).grade = 2 := by
-    simp only [step8BadshareHonest, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hiSat
-    by_contra hne
-    exact hiSat.2 ⟨g, h6i, Or.inl hne⟩
-  have hgap : (step7Out α F dealer sched g i).grade.val ≤
-      (step7Out α F dealer sched g G).grade.val + 1 :=
-    grade_gap_le_one h3t hF dealer
-      ((sched.byz.byzStep7 g).toSchedule (step7DealerInput α F dealer sched g)) i G
-  rw [h7i] at hgap
-  change 2 ≤ _ at hgap
-  exact ⟨h6G, by omega⟩
+  have h6 : ∀ p, (step6Out α F dealer sched g p).grade = 2 :=
+    fun p => congrArg GradecastOutput.grade (validity h3t hF hg _ h6g p)
+  simp only [step8BadshareHonest, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hiSat
+  have h7i : (step7Out α F dealer sched g i).grade = 2 :=
+    by_contra fun hne => hiSat.2 ⟨g, h6 i, Or.inl hne⟩
+  exact ⟨h6 G, gradecast_heard_of_acc h3t hF h7i⟩
+
+omit [Fintype P] [DecidableEq P] [DecidableEq K] in
+private theorem sharePair_eq_bivarPoly_of_eval_eq {t : ℕ} (α : P ↪ K)
+    {S : Finset P} (hS : t + 1 ≤ S.card) {f : BivarPoly K t} {g : P} {sp : SharePair K t}
+    (hrow : ∀ i ∈ S, polyEval sp.row (α i) = polyEval (f.colVec (α i)) (α g))
+    (hcol : ∀ i ∈ S, polyEval sp.col (α i) = polyEval (f.rowVec (α i)) (α g)) :
+    sp.row = f.rowVec (α g) ∧ sp.col = f.colVec (α g) :=
+  ⟨polyVec_eq_of_eval_eq_on hS α fun i hi =>
+      (hrow i hi).trans (f.polyEval_rowVec_eq_colVec (α g) (α i)).symm,
+   polyVec_eq_of_eval_eq_on hS α fun i hi =>
+      (hcol i hi).trans (f.polyEval_rowVec_eq_colVec (α i) (α g))⟩
 
 private theorem satisfied_card_ge {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
@@ -792,237 +826,194 @@ private theorem satisfied_card_ge {t : ℕ} (h3t : 3 * t < Fintype.card P) (α :
   have h9cnt : t + 1 ≤
       (Finset.univ.filter fun s : P => step9Inbox α F dealer sched i₀ s = true).card := by
     dsimp only [gradedSVOutput] at hver
-    split_ifs at hver with h₂ h₁
-    · omega
-    · exact h₁
-    · simp at hver
-  have hrec : ∃ h₀ ∈ Finset.univ.filter (fun s => step9Inbox α F dealer sched i₀ s = true),
-      h₀ ∉ F := by
+    split_ifs at hver <;> omega
+  obtain ⟨h₀, hh₀Mem, hh₀Hon⟩ : ∃ h₀ ∈ Finset.univ.filter
+      (fun s => step9Inbox α F dealer sched i₀ s = true), h₀ ∉ F := by
     finset_card
-  obtain ⟨h₀, hh₀Mem, hh₀Hon⟩ := hrec
-  have hh₀Rec : step9RecoverableHonest α F dealer sched h₀ = true := by
-    have hm := (Finset.mem_filter.mp hh₀Mem).2
-    simpa [step9Inbox, hh₀Hon] using hm
   have h8le : (Finset.univ.filter fun s => step8Inbox α F dealer sched h₀ s = true).card ≤ t := by
-    simpa [step9RecoverableHonest] using hh₀Rec
+    have hm := (Finset.mem_filter.mp hh₀Mem).2
+    simpa [step9Inbox, hh₀Hon, step9RecoverableHonest] using hm
   have hbad_le : ((Finset.univ \ F).filter fun g =>
-      step8BadshareHonest α F dealer sched g = true).card ≤ t := by
-    refine le_trans (Finset.card_le_card fun g hg => ?_) h8le
-    obtain ⟨hgS, hgB⟩ := Finset.mem_filter.mp hg
-    simp [step8Inbox, (Finset.mem_sdiff.mp hgS).2, hgB]
+      step8BadshareHonest α F dealer sched g = true).card ≤ t :=
+    (Finset.card_le_card fun g hg => by
+      obtain ⟨hgS, hgB⟩ := Finset.mem_filter.mp hg
+      simp [step8Inbox, (Finset.mem_sdiff.mp hgS).2, hgB]).trans h8le
   have hpart := Finset.card_filter_add_card_filter_not (s := Finset.univ \ F)
     (p := fun g => step8BadshareHonest α F dealer sched g = true)
   have hH : Fintype.card P - t ≤ (Finset.univ \ F).card := by finset_card
-  have hneg : ((Finset.univ \ F).filter fun g =>
-      ¬ step8BadshareHonest α F dealer sched g = true) =
-      (Finset.univ \ F).filter fun g => step8BadshareHonest α F dealer sched g = false := by
-    ext g; simp
-  rw [hneg] at hpart
+  simp only [Bool.not_eq_true] at hpart
   omega
 
-/-- **Property 3 (Verifiability)** ([Feldman and Micali][FeldmanMicali1997], Definition 13(3) and
-Theorem 2, pp. 897, 902–905): whenever `3 * t < Fintype.card P`, `F.card ≤ t`, and some party `i₀`
-outputs verification grade `≥ 1` at the end of `GradedSV`, there exists a secret `a : K`
-**determined solely by `GradedSV`** such that for **every** `GradedR` schedule `rsched` and every
-honest party `G ∉ F`, `gradedROutput ... rsched G = a`; moreover, if the dealer is honest
-(`dealer ∉ F`), `a = sched.dealerPoly.secret`. -/
+private theorem step6_none_of_step8_false {t : ℕ} (α : P ↪ K) {F : Finset P} (dealer : P)
+    (sched : GradedSVSchedule P K t) {g : P}
+    (h8 : step8BadshareHonest α F dealer sched g = false) :
+    step6BadshareInput α F dealer sched g = none := by
+  simp only [step8BadshareHonest, Bool.or_eq_false_iff, Option.isSome_eq_false_iff,
+    Option.isNone_iff_eq_none] at h8
+  exact h8.1.1
+
+/-- Static-fault intermediate step for Claim T2-3 ([Feldman and Micali][FeldmanMicali1997], §6.3,
+pp. 903–904; `#11037`): if at least `t + 1` honest parties are satisfied at Step 8 and `FS` fits
+every satisfied honest party's Step-2 share, then under any `GradedR` schedule `rsched`, every
+party `G`'s `finalShareView` of every honest party `g ∉ F` equals
+`some ⟨FS.rowVec (α g), FS.colVec (α g)⟩`. -/
+theorem finalShareView_eq_of_satisfied {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
+    {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
+    {FS : BivarPoly K t}
+    (hSatCard : t + 1 ≤ ((Finset.univ \ F).filter fun g =>
+      step8BadshareHonest α F dealer sched g = false).card)
+    (hFSfit : ∀ i ∈ (Finset.univ \ F).filter
+        (fun g => step8BadshareHonest α F dealer sched g = false),
+      FS.rowVec (α i) = (step2Share α F dealer sched i).elim 0 SharePair.row ∧
+      FS.colVec (α i) = (step2Share α F dealer sched i).elim 0 SharePair.col)
+    (rsched : GradedRSchedule P K t) (G : P) {g : P} (hgF : g ∉ F) :
+    finalShareView α F dealer sched rsched G g = some ⟨FS.rowVec (α g), FS.colVec (α g)⟩ := by
+  let Sat := (Finset.univ \ F).filter fun g => step8BadshareHonest α F dealer sched g = false
+  have hSat6 : ∀ i ∈ Sat, step6BadshareInput α F dealer sched i = none := fun i hi =>
+    step6_none_of_step8_false α dealer sched (Finset.mem_filter.mp hi).2
+  have hSat2 : ∀ i ∈ Sat, ∃ sp, step2Share α F dealer sched i = some sp := fun i hi =>
+    step2Share_isSome_of_step6_none h3t α hF dealer sched
+      (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2 (hSat6 i hi)
+  by_cases hreset : (step6Out α F dealer sched g G).grade = 2 ∧
+      1 ≤ (step7Out α F dealer sched g G).grade.val
+  · have h6g : step6BadshareInput α F dealer sched g = some () := by
+      rcases h6 : step6BadshareInput α F dealer sched g with _ | ⟨⟩
+      · exact absurd hreset.1 (gradecast_ne_two_of_none h3t hF hgF h6 G)
+      · rfl
+    let spg := (step7Out α F dealer sched g G).val
+    have h7sat : ∀ i ∈ Sat, ∀ spi, step2Share α F dealer sched i = some spi →
+        polyEval spg.row (α i) = polyEval spi.col (α g) ∧
+        polyEval spg.col (α i) = polyEval spi.row (α g) := fun i hi spi h2i => by
+      have h6i : (step6Out α F dealer sched g i).grade = 2 :=
+        congrArg GradecastOutput.grade (validity h3t hF hgF _ h6g i)
+      have hiSat := (Finset.mem_filter.mp hi).2
+      simp only [step8BadshareHonest, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hiSat
+      have h7g : (step7Out α F dealer sched g i).grade = 2 :=
+        by_contra fun hne => hiSat.2 ⟨g, h6i, Or.inl hne⟩
+      have h7eq : (step7Out α F dealer sched g i).val = spg :=
+        agreement_of_pos_grade h3t hF dealer _ (gradecast_heard_of_acc h3t hF h7g) hreset.2
+      have hcons : ¬ (polyEval spi.col (α g) ≠ polyEval spg.row (α i) ∨
+          polyEval spi.row (α g) ≠ polyEval spg.col (α i)) := fun hbad =>
+        hiSat.2 ⟨g, h6i, Or.inr (by simpa [h2i, h7eq] using hbad)⟩
+      push Not at hcons
+      exact ⟨hcons.1.symm, hcons.2.symm⟩
+    have ⟨hrow, hcol⟩ := sharePair_eq_bivarPoly_of_eval_eq α hSatCard (f := FS) (g := g) (sp := spg)
+      (fun i hi => by
+        obtain ⟨spi, h2i⟩ := hSat2 i hi
+        simpa [h2i, (hFSfit i hi).2] using (h7sat i hi spi h2i).1)
+      (fun i hi => by
+        obtain ⟨spi, h2i⟩ := hSat2 i hi
+        simpa [h2i, (hFSfit i hi).1] using (h7sat i hi spi h2i).2)
+    simpa [finalShareView, hreset, spg] using congrArg some (SharePair.ext hrow hcol)
+  · obtain ⟨i₁, hi₁⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_le (Nat.succ_pos t) hSatCard)
+    have h6gNone : step6BadshareInput α F dealer sched g = none := by
+      rcases h6 : step6BadshareInput α F dealer sched g with _ | ⟨⟩
+      · rfl
+      · exact absurd (step6_forces_reset_of_satisfied h3t α hF dealer sched hgF h6
+          (Finset.mem_filter.mp hi₁).2) hreset
+    obtain ⟨spg, h2g⟩ := step2Share_isSome_of_step6_none h3t α hF dealer sched hgF h6gNone
+    have ⟨hrow, hcol⟩ := sharePair_eq_bivarPoly_of_eval_eq α hSatCard (f := FS) (g := g) (sp := spg)
+      (fun i hi => by
+        obtain ⟨spi, h2i⟩ := hSat2 i hi
+        simpa [h2i, (hFSfit i hi).2] using step2Share_consistent_of_step6_none h3t α hF
+          dealer sched hgF (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2
+          h6gNone (hSat6 i hi) h2g h2i)
+      (fun i hi => by
+        obtain ⟨spi, h2i⟩ := hSat2 i hi
+        simpa [h2i, (hFSfit i hi).1] using (step2Share_consistent_of_step6_none h3t α hF
+          dealer sched (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2 hgF
+          (hSat6 i hi) h6gNone h2i h2g).symm)
+    simpa [finalShareView, hreset, hgF, h2g] using congrArg some (SharePair.ext hrow hcol)
+
+/-- Static-fault intermediate step for Claim T2-4 and `GradedR` recovery
+([Feldman and Micali][FeldmanMicali1997], §6.3, p. 904; `#11037`): if every honest party's
+`finalShareView` in party `G`'s view lies on `FS`, then every `k ∈ recoverCandidates ... G` has
+row polynomial `FS.rowVec (α k)`, every honest party lies in `recoverCandidates`, and
+`gradedROutput ... G = FS.secret`. -/
+theorem gradedR_output_eq_of_honest_finalShareView {t : ℕ} (h3t : 3 * t < Fintype.card P)
+    (α : P ↪ K) {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
+    (rsched : GradedRSchedule P K t) (G : P) {FS : BivarPoly K t}
+    (hT23 : ∀ g ∉ F,
+      finalShareView α F dealer sched rsched G g = some ⟨FS.rowVec (α g), FS.colVec (α g)⟩) :
+    gradedROutput α F dealer sched rsched G = FS.secret := by
+  have hT24 : ∀ k ∈ recoverCandidates α F dealer sched rsched G,
+      (finalShareView α F dealer sched rsched G k).elim 0 SharePair.row = FS.rowVec (α k) := by
+    intro k hk
+    let M := Finset.univ.filter fun j : P =>
+      (match finalShareView α F dealer sched rsched G k,
+          finalShareView α F dealer sched rsched G j with
+      | some spk, some spj => decide (polyEval spk.row (α j) = polyEval spj.col (α k))
+      | _, _ => false) = true
+    have hMcard : Fintype.card P - t ≤ M.card := (Finset.mem_filter.mp hk).2
+    have hMH : t + 1 ≤ (M \ F).card := by finset_card
+    obtain ⟨j₀, hj₀⟩ := Finset.card_pos.mp (by omega : 0 < (M \ F).card)
+    have hj₀M := (Finset.mem_filter.mp (Finset.mem_sdiff.mp hj₀).1).2
+    cases hvk : finalShareView α F dealer sched rsched G k with
+    | none => simp [hvk] at hj₀M
+    | some spk =>
+        simp only [Option.elim_some]
+        refine polyVec_eq_of_eval_eq_on hMH α fun j hj => ?_
+        obtain ⟨hjM, hjF⟩ := Finset.mem_sdiff.mp hj
+        have hmatch := (Finset.mem_filter.mp hjM).2
+        simp only [hvk, hT23 j hjF, decide_eq_true_eq] at hmatch
+        exact hmatch.trans (FS.polyEval_rowVec_eq_colVec (α k) (α j)).symm
+  have hHcard : Fintype.card P - t ≤ (Finset.univ \ F).card := by finset_card
+  have hHsub : Finset.univ \ F ⊆ recoverCandidates α F dealer sched rsched G := fun g hg => by
+    have hgF := (Finset.mem_sdiff.mp hg).2
+    rw [recoverCandidates, Finset.mem_filter]
+    refine ⟨Finset.mem_univ g, hHcard.trans (Finset.card_le_card fun j hj => ?_)⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hT23 g hgF,
+      hT23 j (Finset.mem_sdiff.mp hj).2, decide_eq_true_eq]
+    exact FS.polyEval_rowVec_eq_colVec (α g) (α j)
+  have hCands : t + 1 ≤ (recoverCandidates α F dealer sched rsched G).card := by
+    have := Finset.card_le_card hHsub
+    omega
+  unfold gradedROutput
+  simp only [hCands, ↓reduceDIte]
+  set S := (Finset.exists_subset_card_eq hCands).choose
+  have hSspec := (Finset.exists_subset_card_eq hCands).choose_spec
+  exact congrArg BivarPoly.secret (bivarPoly_eq_of_rowVec_eq_on (le_of_eq hSspec.2.symm) α
+    fun k hk => by rw [rowVec_bivarInterpolate hSspec.2 α _ hk, hT24 k (hSspec.1 hk)])
+
+/-- Static-fault intermediate step toward Property 3 (Verifiability) of Theorem 2
+([Feldman and Micali][FeldmanMicali1997], Definition 13(3) and Theorem 2, pp. 897, 900, 902–905;
+adaptive corruption and expected polynomial time remain open under `#11037`): whenever
+`3 * t < Fintype.card P`, `F.card ≤ t`, and some party `i₀` outputs verification grade `≥ 1` at the
+end of `GradedSV`, there exists a secret `a : K` determined solely by `GradedSV` such that for
+every `GradedR` schedule `rsched` and every party `G : P` (in particular every honest party
+`G ∉ F`), `gradedROutput ... rsched G = a`; moreover, if the dealer is honest (`dealer ∉ F`),
+`a = sched.dealerPoly.secret`. -/
 theorem gradedVSS_verifiability {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (dealer : P) (sched : GradedSVSchedule P K t)
     {i₀ : P} (hver : 1 ≤ (gradedSVOutput α F dealer sched i₀).val) :
     ∃ a : K,
-      (∀ (rsched : GradedRSchedule P K t) (G : P), G ∉ F →
+      (∀ (rsched : GradedRSchedule P K t) (G : P),
         gradedROutput α F dealer sched rsched G = a) ∧
       (dealer ∉ F → a = sched.dealerPoly.secret) := by
   let Sat : Finset P := (Finset.univ \ F).filter fun g =>
     step8BadshareHonest α F dealer sched g = false
   have hSatCard : t + 1 ≤ Sat.card := satisfied_card_ge h3t α hF dealer sched hver
-  have hSat6 : ∀ g ∈ Sat, step6BadshareInput α F dealer sched g = none := by
-    intro g hg
-    have h8 := (Finset.mem_filter.mp hg).2
-    simp only [step8BadshareHonest, Bool.or_eq_false_iff, Option.isSome_eq_false_iff,
-      Option.isNone_iff_eq_none] at h8
-    exact h8.1.1
+  have hSat6 : ∀ g ∈ Sat, step6BadshareInput α F dealer sched g = none := fun g hg =>
+    step6_none_of_step8_false α dealer sched (Finset.mem_filter.mp hg).2
   have hSat2 : ∀ g ∈ Sat, ∃ sp, step2Share α F dealer sched g = some sp := fun g hg =>
     step2Share_isSome_of_step6_none h3t α hF dealer sched
       (Finset.mem_sdiff.mp (Finset.mem_filter.mp hg).1).2 (hSat6 g hg)
-  have hSatCons : ∀ i ∈ Sat, ∀ j ∈ Sat,
-      polyEval ((step2Share α F dealer sched i).elim 0 SharePair.row) (α j) =
-        polyEval ((step2Share α F dealer sched j).elim 0 SharePair.col) (α i) := by
-    intro i hi j hj
-    obtain ⟨spi, h2i⟩ := hSat2 i hi
-    obtain ⟨spj, h2j⟩ := hSat2 j hj
-    simp only [h2i, h2j, Option.elim_some]
-    by_contra hneq
-    rcases step6_badshare_of_disagree h3t α hF dealer sched
-        (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2
-        (Finset.mem_sdiff.mp (Finset.mem_filter.mp hj).1).2 h2i h2j hneq with h6i | h6j
-    · rw [hSat6 i hi] at h6i
-      cases h6i
-    · rw [hSat6 j hj] at h6j
-      cases h6j
   obtain ⟨FS, hFSfit, hFSuniq⟩ := existsUnique_bivarPoly_of_consistent hSatCard α
     (fun i => (step2Share α F dealer sched i).elim 0 SharePair.row)
     (fun i => (step2Share α F dealer sched i).elim 0 SharePair.col)
-    hSatCons
-  refine ⟨FS.secret, fun rsched G hGF => ?_, fun hd => ?_⟩
-  · -- Claim T2-3: for every good `g ∉ F`, `G`'s final share view of `g` lies on `FS`.
-    have hT23 : ∀ g ∉ F, ∃ spg, finalShareView α F dealer sched rsched G g = some spg ∧
-        spg.row = FS.rowVec (α g) ∧ spg.col = FS.colVec (α g) := by
-      intro g hgF
-      by_cases hreset : (step6Out α F dealer sched g G).grade = 2 ∧
-          1 ≤ (step7Out α F dealer sched g G).grade.val
-      · -- Case (b): `G` resets `g`'s shares from the dealer's Step-7 gradecast.
-        have h6g : step6BadshareInput α F dealer sched g = some () := by
-          cases h6 : step6BadshareInput α F dealer sched g with
-          | some u =>
-              cases u
-              rfl
-          | none =>
-              have h0 : step6Out α F dealer sched g G = ⟨(), 0⟩ :=
-                gradecastOutput_eq_zero_of_none h3t hF hgF
-                  ((sched.byz.byzStep6 g).toSchedule (step6BadshareInput α F dealer sched g)) h6 G
-              have h2 := hreset.1
-              rw [h0] at h2
-              simp at h2
-        let spg := (step7Out α F dealer sched g G).val
-        have h7sat : ∀ i ∈ Sat,
-            (step7Out α F dealer sched g i).val = spg ∧
-            (∀ spi, step2Share α F dealer sched i = some spi →
-              polyEval spi.col (α g) = polyEval spg.row (α i) ∧
-              polyEval spi.row (α g) = polyEval spg.col (α i)) := by
-          intro i hi
-          have h6i : (step6Out α F dealer sched g i).grade = 2 :=
-            congrArg GradecastOutput.grade (validity h3t hF hgF _ h6g i)
-          have hiSat := (Finset.mem_filter.mp hi).2
-          simp only [step8BadshareHonest, Bool.or_eq_false_iff,
-            decide_eq_false_iff_not] at hiSat
-          have h7g : (step7Out α F dealer sched g i).grade = 2 := by
-            by_contra hne
-            exact hiSat.2 ⟨g, h6i, Or.inl hne⟩
-          have h7pos : 1 ≤ (step7Out α F dealer sched g i).grade.val := by
-            rw [h7g]
-            decide
-          have h7eq : (step7Out α F dealer sched g i).val = spg :=
-            agreement_of_pos_grade h3t hF dealer
-              ((sched.byz.byzStep7 g).toSchedule (step7DealerInput α F dealer sched g))
-              h7pos hreset.2
-          refine ⟨h7eq, fun spi h2i => ?_⟩
-          by_contra hbad
-          apply hiSat.2
-          refine ⟨g, h6i, Or.inr ?_⟩
-          simp only [h2i, decide_eq_true_eq, h7eq]
-          exact not_and_or.mp hbad
-        have hrow : spg.row = FS.rowVec (α g) :=
-          polyVec_eq_of_eval_eq_on hSatCard α fun i hi => by
-            obtain ⟨spi, h2i⟩ := hSat2 i hi
-            have hcol := (hFSfit i hi).2
-            simp only [h2i, Option.elim_some] at hcol
-            rw [← ((h7sat i hi).2 spi h2i).1, ← hcol, FS.polyEval_rowVec_eq_colVec]
-        have hcol : spg.col = FS.colVec (α g) :=
-          polyVec_eq_of_eval_eq_on hSatCard α fun i hi => by
-            obtain ⟨spi, h2i⟩ := hSat2 i hi
-            have hrowi := (hFSfit i hi).1
-            simp only [h2i, Option.elim_some] at hrowi
-            rw [← ((h7sat i hi).2 spi h2i).2, ← hrowi, ← FS.polyEval_rowVec_eq_colVec]
-        exact ⟨spg, by simp [finalShareView, hreset, spg], hrow, hcol⟩
-      · -- Case (a): `G` uses `g`'s Step-2 share directly.
-        obtain ⟨i₁, hi₁⟩ := Finset.card_pos.mp (by omega : 0 < Sat.card)
-        have h6gNone : step6BadshareInput α F dealer sched g = none := by
-          cases h6 : step6BadshareInput α F dealer sched g with
-          | none => rfl
-          | some u =>
-              cases u
-              exact absurd (step6_forces_reset_of_satisfied h3t α hF dealer sched hgF h6
-                (Finset.mem_filter.mp hi₁).2) hreset
-        obtain ⟨spg, h2g⟩ := step2Share_isSome_of_step6_none h3t α hF dealer sched hgF h6gNone
-        have hrow : spg.row = FS.rowVec (α g) :=
-          polyVec_eq_of_eval_eq_on hSatCard α fun i hi => by
-            obtain ⟨spi, h2i⟩ := hSat2 i hi
-            rw [FS.polyEval_rowVec_eq_colVec]
-            have hcoli := (hFSfit i hi).2
-            simp only [h2i, Option.elim_some] at hcoli
-            rw [hcoli]
-            by_contra hneq
-            rcases step6_badshare_of_disagree h3t α hF dealer sched hgF
-                (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2 h2g h2i hneq with h6g | h6i
-            · rw [h6gNone] at h6g
-              cases h6g
-            · rw [hSat6 i hi] at h6i
-              cases h6i
-        have hcol : spg.col = FS.colVec (α g) :=
-          polyVec_eq_of_eval_eq_on hSatCard α fun i hi => by
-            obtain ⟨spi, h2i⟩ := hSat2 i hi
-            rw [← FS.polyEval_rowVec_eq_colVec]
-            have hrowi := (hFSfit i hi).1
-            simp only [h2i, Option.elim_some] at hrowi
-            rw [hrowi]
-            by_contra hneq
-            rcases step6_badshare_of_disagree h3t α hF dealer sched
-                (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2 hgF h2i h2g
-                (Ne.symm hneq) with h6i | h6g
-            · rw [hSat6 i hi] at h6i
-              cases h6i
-            · rw [h6gNone] at h6g
-              cases h6g
-        exact ⟨spg, by simp [finalShareView, hreset, hgF, h2g], hrow, hcol⟩
-    -- Claim T2-4: every candidate `k` with `recoverCount ≥ |P| - t` has `row = FS.rowVec (α k)`.
-    have hT24 : ∀ k ∈ recoverCandidates α F dealer sched rsched G,
-        (finalShareView α F dealer sched rsched G k).elim 0 SharePair.row = FS.rowVec (α k) := by
-      intro k hk
-      have hcnt : Fintype.card P - t ≤ recoverCount α F dealer sched rsched G k :=
-        (Finset.mem_filter.mp hk).2
-      let M := Finset.univ.filter fun j : P =>
-        (match finalShareView α F dealer sched rsched G k,
-            finalShareView α F dealer sched rsched G j with
-        | some spk, some spj => decide (polyEval spk.row (α j) = polyEval spj.col (α k))
-        | _, _ => false) = true
-      have hMcard : Fintype.card P - t ≤ M.card := hcnt
-      have hMH : t + 1 ≤ (M \ F).card := by finset_card
-      obtain ⟨j₀, hj₀⟩ := Finset.card_pos.mp (by omega : 0 < (M \ F).card)
-      have hj₀M := (Finset.mem_filter.mp (Finset.mem_sdiff.mp hj₀).1).2
-      cases hvk : finalShareView α F dealer sched rsched G k with
-      | none => simp [hvk] at hj₀M
-      | some spk =>
-          simp only [Option.elim_some]
-          refine polyVec_eq_of_eval_eq_on hMH α fun j hj => ?_
-          obtain ⟨hjM, hjF⟩ := Finset.mem_sdiff.mp hj
-          obtain ⟨spj, hvj, _, hcolj⟩ := hT23 j hjF
-          have hmatch := (Finset.mem_filter.mp hjM).2
-          simp only [hvk, hvj, decide_eq_true_eq] at hmatch
-          rw [hmatch, hcolj, FS.polyEval_rowVec_eq_colVec]
-    -- Every honest party lies in `recoverCandidates`, so at least `t + 1` candidates exist.
-    have hHsub : Finset.univ \ F ⊆ recoverCandidates α F dealer sched rsched G := by
-      intro g hg
-      have hgF := (Finset.mem_sdiff.mp hg).2
-      obtain ⟨spg, hvg, hrowg, _⟩ := hT23 g hgF
-      rw [recoverCandidates, Finset.mem_filter]
-      refine ⟨Finset.mem_univ g, ?_⟩
-      rw [recoverCount]
-      have hHcard : Fintype.card P - t ≤ (Finset.univ \ F).card := by finset_card
-      refine hHcard.trans (Finset.card_le_card fun j hj => ?_)
-      have hjF := (Finset.mem_sdiff.mp hj).2
-      obtain ⟨spj, hvj, _, hcolj⟩ := hT23 j hjF
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hvg, hvj, decide_eq_true_eq]
-      rw [hrowg, hcolj, FS.polyEval_rowVec_eq_colVec]
-    have hCands : t + 1 ≤ (recoverCandidates α F dealer sched rsched G).card := by
-      have hHcard : Fintype.card P - t ≤ (Finset.univ \ F).card := by finset_card
-      have := Finset.card_le_card hHsub
-      omega
-    unfold gradedROutput
-    simp only [hCands, ↓reduceDIte]
-    set S := (Finset.exists_subset_card_eq hCands).choose
-    have hSspec := (Finset.exists_subset_card_eq hCands).choose_spec
-    have hEq : bivarInterpolate S α
-        (fun k => (finalShareView α F dealer sched rsched G k).elim 0 SharePair.row) = FS :=
-      bivarPoly_eq_of_rowVec_eq_on (le_of_eq hSspec.2.symm) α fun k hk => by
-        rw [rowVec_bivarInterpolate hSspec.2 α _ hk, hT24 k (hSspec.1 hk)]
-    exact congrArg BivarPoly.secret hEq
-  · -- When the dealer is honest, `FS = sched.dealerPoly`.
-    have hEq : sched.dealerPoly = FS := hFSuniq sched.dealerPoly fun i hi => by
-      simp [step2Share, hd]
-    exact congrArg BivarPoly.secret hEq.symm
+    fun i hi j hj => by
+      obtain ⟨spi, h2i⟩ := hSat2 i hi
+      obtain ⟨spj, h2j⟩ := hSat2 j hj
+      simpa [h2i, h2j] using step2Share_consistent_of_step6_none h3t α hF dealer sched
+        (Finset.mem_sdiff.mp (Finset.mem_filter.mp hi).1).2
+        (Finset.mem_sdiff.mp (Finset.mem_filter.mp hj).1).2 (hSat6 i hi) (hSat6 j hj) h2i h2j
+  refine ⟨FS.secret, fun rsched G =>
+    gradedR_output_eq_of_honest_finalShareView h3t α hF dealer sched rsched G fun g hg =>
+      finalShareView_eq_of_satisfied h3t α hF dealer sched hSatCard hFSfit rsched G hg,
+    fun hd => congrArg BivarPoly.secret (hFSuniq sched.dealerPoly fun i _ => by
+      simp [step2Share, hd]).symm⟩
 
-/-! ### 4. Property 4 (Unpredictability / Exact Privacy, p. 897) -/
+/-! ### 4. Static-Fault Intermediate Steps for Property 4 (Unpredictability, pp. 897, 905–909) -/
 
 /-- Non-secret coefficient index `(i, j) ≠ (0, 0)` of a degree-`(t, t)` bivariate polynomial. -/
 abbrev BivarRandomIndex (t : ℕ) := { p : Fin (t + 1) × Fin (t + 1) // p ≠ (0, 0) }
@@ -1134,24 +1125,6 @@ structure GradedSVAdvView (P K : Type*) (t : ℕ) (F : Finset P) where
   step8Honest s := if s ∈ F then false else step8BadshareHonest α F dealer sched s
   step9Honest s := if s ∈ F then false else step9RecoverableHonest α F dealer sched s
 
-private theorem gradecastOutput_eq_of_faulty_dealer {Val : Type*} [DecidableEq Val] [Inhabited Val]
-    {F : Finset P} {d : P} (hd : d ∈ F) (t : ℕ) (tbl : ByzGradecastTable P Val)
-    (inp₁ inp₂ : Option Val) (i : P) :
-    gradecastOutput F d t (tbl.toSchedule inp₁) i =
-      gradecastOutput F d t (tbl.toSchedule inp₂) i := by
-  have h1 : round1Inbox F d (tbl.toSchedule inp₁) = round1Inbox F d (tbl.toSchedule inp₂) := by
-    funext u; simp [round1Inbox, ByzGradecastTable.toSchedule, hd]
-  have h2 : ∀ u, round2Inbox F d (tbl.toSchedule inp₁) u =
-      round2Inbox F d (tbl.toSchedule inp₂) u := by
-    intro u; funext v; simp only [round2Inbox, congrFun h1 v]; rfl
-  have h3v : round3HonestVote F d t (tbl.toSchedule inp₁) =
-      round3HonestVote F d t (tbl.toSchedule inp₂) := by
-    funext u; simp only [round3HonestVote, h2 u]
-  have h3 : round3Inbox F d t (tbl.toSchedule inp₁) i =
-      round3Inbox F d t (tbl.toSchedule inp₂) i := by
-    funext u; simp only [round3Inbox, congrFun h3v u]; rfl
-  simp only [gradecastOutput, h3]
-
 private theorem gradedSVAdvView_eq_of_shares_eq {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) {F : Finset P} (hF : F.card ≤ t) {dealer : P} (hd : dealer ∉ F)
     {f₁ f₂ : BivarPoly K t}
@@ -1161,118 +1134,66 @@ private theorem gradedSVAdvView_eq_of_shares_eq {t : ℕ} (h3t : 3 * t < Fintype
     gradedSVAdvView α F dealer ⟨f₁, byz⟩ = gradedSVAdvView α F dealer ⟨f₂, byz⟩ := by
   let s₁ : GradedSVSchedule P K t := ⟨f₁, byz⟩
   let s₂ : GradedSVSchedule P K t := ⟨f₂, byz⟩
-  change gradedSVAdvView α F dealer s₁ = gradedSVAdvView α F dealer s₂
-  have hstep2 : ∀ b ∈ F, step2Share α F dealer s₁ b = step2Share α F dealer s₂ b := fun b hb => by
-    simp [step2Share, hd, s₁, s₂, hrow b hb, hcol b hb]
-  have hstep3 : ∀ b ∈ F, ∀ j, step3Val α F dealer s₁ b j = step3Val α F dealer s₂ b j := by
-    intro b hb j
-    simp only [step3Val, step2Share, hd, ↓reduceIte, s₁, s₂]
-    split_ifs with hj
-    · rfl
-    · simp only [Option.map_some, Option.some.injEq]
-      rw [← f₁.polyEval_rowVec_eq_colVec, ← f₂.polyEval_rowVec_eq_colVec, hrow b hb]
   have hstep4 : ∀ k ∉ F, ∀ j,
-      step4DisagreeInput α F dealer s₁ k j = step4DisagreeInput α F dealer s₂ k j := by
-    intro k hk j
+      step4DisagreeInput α F dealer s₁ k j = step4DisagreeInput α F dealer s₂ k j := fun k _ j => by
     simp only [step4DisagreeInput, step2Share, step3Val, hd, ↓reduceIte, s₁, s₂]
-    by_cases hj : j ∈ F
-    · simp only [hj, ↓reduceIte]
-      cases hbj : byz.byzStep3 j k with
+    split_ifs with hj
+    · cases byz.byzStep3 j k with
       | none => rfl
-      | some v =>
-          dsimp only
-          rw [f₁.polyEval_rowVec_eq_colVec, f₂.polyEval_rowVec_eq_colVec, hcol j hj]
-    · simp only [hj, ↓reduceIte, Option.map_some,
-        f₁.polyEval_rowVec_eq_colVec, f₂.polyEval_rowVec_eq_colVec, ↓reduceIte]
-  have hstep4Out : ∀ k j i,
-      step4Out α F dealer s₁ k j i = step4Out α F dealer s₂ k j i := by
-    intro k j i
-    by_cases hk : k ∈ F
-    · exact gradecastOutput_eq_of_faulty_dealer hk t (byz.byzStep4 k j) _ _ i
-    · dsimp only [step4Out]
-      change gradecastOutput F k t
-          ((byz.byzStep4 k j).toSchedule (step4DisagreeInput α F dealer s₁ k j)) i =
-        gradecastOutput F k t
-          ((byz.byzStep4 k j).toSchedule (step4DisagreeInput α F dealer s₂ k j)) i
-      rw [hstep4 k hk j]
-  have hstep5 : ∀ k j, step5DealerInput α F dealer s₁ k j = step5DealerInput α F dealer s₂ k j := by
-    intro k j
+      | some v => simp [f₁.polyEval_rowVec_eq_colVec, f₂.polyEval_rowVec_eq_colVec, hcol j hj]
+    · simp [f₁.polyEval_rowVec_eq_colVec, f₂.polyEval_rowVec_eq_colVec]
+  have hstep5 : ∀ k j,
+      step5DealerInput α F dealer s₁ k j = step5DealerInput α F dealer s₂ k j := fun k j => by
+    have h4out : step4Out α F dealer s₁ k j dealer = step4Out α F dealer s₂ k j dealer :=
+      gradecastOutput_congr_of_notMem k t (byz.byzStep4 k j) (fun hk => hstep4 k hk j) dealer
     dsimp only [step5DealerInput]
-    rw [hstep4Out k j dealer]
+    rw [h4out]
     split_ifs with hheard
     · by_cases hj : j ∈ F
       · simp [s₁, s₂, hcol j hj]
       · by_cases hk : k ∈ F
-        · simp only [s₁, s₂, ← f₁.polyEval_rowVec_eq_colVec,
-            ← f₂.polyEval_rowVec_eq_colVec, hrow k hk]
-        · exfalso
-          have h4none : step4DisagreeInput α F dealer s₂ k j = none := by
-            simp [step4DisagreeInput, step2Share, step3Val, hd, hj, s₂,
-              f₂.polyEval_rowVec_eq_colVec]
-          have h0 : step4Out α F dealer s₂ k j dealer = ⟨(), 0⟩ :=
-            gradecastOutput_eq_zero_of_none h3t hF hk
-              ((byz.byzStep4 k j).toSchedule (step4DisagreeInput α F dealer s₂ k j)) h4none dealer
-          rw [h0] at hheard
-          simp at hheard
+        · simp [s₁, s₂, ← f₁.polyEval_rowVec_eq_colVec, ← f₂.polyEval_rowVec_eq_colVec, hrow k hk]
+        · refine absurd hheard (gradecast_not_pos_of_none h3t hF hk ?_ dealer)
+          simp [ByzGradecastTable.toSchedule, step4DisagreeInput, step2Share, step3Val, hd, hj, s₂,
+            f₂.polyEval_rowVec_eq_colVec]
     · rfl
-  have hstep6 : ∀ s ∉ F, step6BadshareInput α F dealer s₁ s = none ∧
-      step6BadshareInput α F dealer s₂ s = none := fun s hs =>
-    ⟨honestDealer_step6_none h3t α hF hd s₁ hs, honestDealer_step6_none h3t α hF hd s₂ hs⟩
-  have hstep6Out : ∀ s i, step6Out α F dealer s₁ s i = step6Out α F dealer s₂ s i := by
-    intro s i
-    by_cases hs : s ∈ F
-    · exact gradecastOutput_eq_of_faulty_dealer hs t (byz.byzStep6 s) _ _ i
-    · dsimp only [step6Out]
-      change gradecastOutput F s t
-          ((byz.byzStep6 s).toSchedule (step6BadshareInput α F dealer s₁ s)) i =
-        gradecastOutput F s t
-          ((byz.byzStep6 s).toSchedule (step6BadshareInput α F dealer s₂ s)) i
-      rw [(hstep6 s hs).1, (hstep6 s hs).2]
-  have hstep7 : ∀ s, step7DealerInput α F dealer s₁ s = step7DealerInput α F dealer s₂ s := by
-    intro s
+  have hstep7 : ∀ s,
+      step7DealerInput α F dealer s₁ s = step7DealerInput α F dealer s₂ s := fun s => by
+    have h6out : step6Out α F dealer s₁ s dealer = step6Out α F dealer s₂ s dealer :=
+      gradecastOutput_congr_of_notMem s t (byz.byzStep6 s)
+        (fun _ => by simp [honestDealer_step6_none h3t α hF hd]) dealer
     dsimp only [step7DealerInput]
-    rw [hstep6Out s dealer]
+    rw [h6out]
     split_ifs with hheard
     · by_cases hs : s ∈ F
       · simp [s₁, s₂, hrow s hs, hcol s hs]
-      · exfalso
-        have h0 : step6Out α F dealer s₂ s dealer = ⟨(), 0⟩ :=
-          gradecastOutput_eq_zero_of_none h3t hF hs
-            ((byz.byzStep6 s).toSchedule (step6BadshareInput α F dealer s₂ s))
-            (hstep6 s hs).2 dealer
-        rw [h0] at hheard
-        simp at hheard
+      · exact absurd hheard
+          (gradecast_not_pos_of_none h3t hF hs (honestDealer_step6_none h3t α hF hd s₂ s) dealer)
     · rfl
-  have hstep8 : ∀ s ∉ F, step8BadshareHonest α F dealer s₁ s = false ∧
-      step8BadshareHonest α F dealer s₂ s = false := fun s hs =>
-    ⟨honestDealer_step8_false h3t α hF hd s₁ hs, honestDealer_step8_false h3t α hF hd s₂ hs⟩
-  have hstep9 : ∀ s ∉ F,
-      step9RecoverableHonest α F dealer s₁ s = step9RecoverableHonest α F dealer s₂ s := by
-    intro s hs
-    have hin : step8Inbox α F dealer s₁ s = step8Inbox α F dealer s₂ s := by
-      funext u
-      dsimp only [step8Inbox]
-      split_ifs with hu
-      · rfl
-      · exact (hstep8 u hu).1.trans (hstep8 u hu).2.symm
-    dsimp only [step9RecoverableHonest]
-    rw [hin]
-  refine GradedSVAdvView.ext (funext fun b => hstep2 b.val b.property)
-    (funext fun b => funext fun j => hstep3 b.val b.property j)
-    (funext fun k => funext fun j => ite_congr rfl (fun _ => rfl) (fun hk => hstep4 k hk j))
-    (funext fun k => funext fun j => ite_congr rfl (fun _ => rfl) (fun _ => hstep5 k j))
-    (funext fun s => ite_congr rfl (fun _ => rfl)
-      (fun hs => (hstep6 s hs).1.trans (hstep6 s hs).2.symm))
-    (funext fun s => ite_congr rfl (fun _ => rfl) (fun _ => hstep7 s))
-    (funext fun s => ite_congr rfl (fun _ => rfl)
-      (fun hs => (hstep8 s hs).1.trans (hstep8 s hs).2.symm))
-    (funext fun s => ite_congr rfl (fun _ => rfl) (fun hs => hstep9 s hs))
+  refine GradedSVAdvView.ext (funext fun b => ?_) (funext fun b => funext fun j => ?_)
+    (funext fun k => funext fun j => ?_) (funext fun k => funext fun j => ?_)
+    (funext fun s => ?_) (funext fun s => ?_) (funext fun s => ?_) (funext fun s => ?_)
+  · simp [gradedSVAdvView, step2Share, hd, hrow b.val b.property, hcol b.val b.property]
+  · simp only [gradedSVAdvView, step3Val, step2Share, hd, ↓reduceIte]
+    split_ifs
+    · rfl
+    · simp [← f₁.polyEval_rowVec_eq_colVec, ← f₂.polyEval_rowVec_eq_colVec, hrow b.val b.property]
+  · exact ite_congr rfl (fun _ => rfl) fun hk => hstep4 k hk j
+  · simpa [gradedSVAdvView, hd] using hstep5 k j
+  · simp [gradedSVAdvView, honestDealer_step6_none h3t α hF hd]
+  · simpa [gradedSVAdvView, hd] using hstep7 s
+  · simp [gradedSVAdvView, honestDealer_step8_false h3t α hF hd]
+  · simp [gradedSVAdvView, step9RecoverableHonest, step8Inbox,
+      honestDealer_step8_false h3t α hF hd]
 
-/-- **Exact view invariance (Definition 13(4'), p. 897):** when `3 * t < Fintype.card P`,
-`F.card ≤ t`, `dealer ∉ F`, and `[Fintype K]`, for any two secrets `s₁, s₂ : K` and any adaptive
-Byzantine message strategy `advByz : (F → SharePair K t) → GradedSVByz P K t` choosing Steps 3–9
-Byzantine messages from the adversary's Step-2 shares, the `PMF` distribution of the entire
-adversarial observable view `gradedSVAdvView` is identical under `s₁` and `s₂`. -/
+/-- Static-fault intermediate step toward exact view invariance (Definition 13(4') and Theorem 2
+Unpredictability, Claims T2-5–T2-7, [Feldman and Micali][FeldmanMicali1997], pp. 897, 900,
+905–909; adaptive corruption and expected polynomial time remain open under `#11037`): when
+`3 * t < Fintype.card P`, `F.card ≤ t`, `dealer ∉ F`, and `[Fintype K]`, for any two secrets
+`s₁, s₂ : K` and any adaptive Byzantine message strategy
+`advByz : (F → SharePair K t) → GradedSVByz P K t` choosing Steps 3–9 Byzantine messages from the
+adversary's Step-2 shares, the `PMF` distribution of the entire adversarial observable view
+`gradedSVAdvView` is identical under `s₁` and `s₂`. -/
 theorem gradedSVAdvView_dist_eq [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
     {dealer : P} (hd : dealer ∉ F)
@@ -1289,6 +1210,11 @@ theorem gradedSVAdvView_dist_eq [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.car
             ⟨f, advByz fun b => ⟨f.rowVec (α b.val), f.colVec (α b.val)⟩⟩) := by
   let Δ : BivarPoly K t := (s₂ - s₁) • vanishBivar t α F
   let rΔ : BivarRandomness K t := fun idx => Δ.coeff idx.val.1 idx.val.2
+  have hΔeq : BivarPoly.ofSecret (s₂ - s₁) rΔ = Δ := by
+    have hΔsec : Δ.secret = s₂ - s₁ := by
+      change (s₂ - s₁) * (vanishBivar t α F).secret = s₂ - s₁
+      rw [secret_vanishBivar t α hα₀ F, mul_one]
+    simpa [← hΔsec] using BivarPoly.ofSecret_self Δ
   have hshift :
       (fun r =>
         let f := BivarPoly.ofSecret s₂ (r + rΔ)
@@ -1297,47 +1223,33 @@ theorem gradedSVAdvView_dist_eq [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.car
       (fun r =>
         let f := BivarPoly.ofSecret s₁ r
         gradedSVAdvView α F dealer
-          ⟨f, advByz fun b => ⟨f.rowVec (α b.val), f.colVec (α b.val)⟩⟩) := by
-    funext r
+          ⟨f, advByz fun b => ⟨f.rowVec (α b.val), f.colVec (α b.val)⟩⟩) := funext fun r => by
     have hpoly : BivarPoly.ofSecret s₂ (r + rΔ) = BivarPoly.ofSecret s₁ r + Δ := by
-      have hsec : s₂ = s₁ + (s₂ - s₁) := (add_sub_cancel s₁ s₂).symm
-      have hΔeq : BivarPoly.ofSecret (s₂ - s₁) rΔ = Δ := by
-        have hΔsec : Δ.secret = s₂ - s₁ := by
-          change (s₂ - s₁) * (vanishBivar t α F).secret = s₂ - s₁
-          rw [secret_vanishBivar t α hα₀ F, mul_one]
-        simpa [← hΔsec] using BivarPoly.ofSecret_self Δ
-      conv_lhs => rw [hsec, BivarPoly.ofSecret_add, hΔeq]
+      conv_lhs => rw [(add_sub_cancel s₁ s₂).symm, BivarPoly.ofSecret_add, hΔeq]
     have hrow : ∀ b ∈ F, (BivarPoly.ofSecret s₂ (r + rΔ)).rowVec (α b) =
-        (BivarPoly.ofSecret s₁ r).rowVec (α b) := by
-      intro b hb
-      rw [hpoly, BivarPoly.rowVec_add]
-      funext j
-      simp [Δ, BivarPoly.rowVec_smul, rowVec_vanishBivar α hF hb]
+        (BivarPoly.ofSecret s₁ r).rowVec (α b) := fun b hb => funext fun j => by
+      simp [hpoly, BivarPoly.rowVec_add, Δ, BivarPoly.rowVec_smul, rowVec_vanishBivar α hF hb]
     have hcol : ∀ b ∈ F, (BivarPoly.ofSecret s₂ (r + rΔ)).colVec (α b) =
-        (BivarPoly.ofSecret s₁ r).colVec (α b) := by
-      intro b hb
-      rw [hpoly, BivarPoly.colVec_add]
-      funext i
-      simp [Δ, BivarPoly.colVec_smul, colVec_vanishBivar α hF hb]
+        (BivarPoly.ofSecret s₁ r).colVec (α b) := fun b hb => funext fun i => by
+      simp [hpoly, BivarPoly.colVec_add, Δ, BivarPoly.colVec_smul, colVec_vanishBivar α hF hb]
     have hshares : (fun b : F =>
           SharePair.mk ((BivarPoly.ofSecret s₂ (r + rΔ)).rowVec (α b.val))
             ((BivarPoly.ofSecret s₂ (r + rΔ)).colVec (α b.val))) =
         (fun b : F =>
           SharePair.mk ((BivarPoly.ofSecret s₁ r).rowVec (α b.val))
-            ((BivarPoly.ofSecret s₁ r).colVec (α b.val))) := by
-      funext b
-      simp only [hrow b.val b.property, hcol b.val b.property]
-    simp only [hshares]
-    exact gradedSVAdvView_eq_of_shares_eq h3t α hF hd hrow hcol _
+            ((BivarPoly.ofSecret s₁ r).colVec (α b.val))) :=
+      funext fun b => SharePair.ext (hrow b.val b.property) (hcol b.val b.property)
+    simpa only [hshares] using gradedSVAdvView_eq_of_shares_eq h3t α hF hd hrow hcol _
   rw [← hshift]
   relabel_uniform (Equiv.addRight rΔ)
 
-/-- **Property 4 (Unpredictability)** ([Feldman and Micali][FeldmanMicali1997], Definition 13(4)
-and Theorem 2, p. 897): when a secret `s` is chosen uniformly in `K` and shared via `GradedSV` with
-an honest dealer (`dealer ∉ F`) and at most `t` corrupted parties (`F.card ≤ t`,
-`3 * t < Fintype.card P`), any adversarial predictor `guess` (even after an adaptive Step 3–9
-strategy `advByz` depending on `F`'s Step-2 shares) guesses `s` with probability exactly
-`(Fintype.card K : ENNReal)⁻¹`. -/
+/-- Static-fault intermediate step toward Property 4 (Unpredictability) of Theorem 2
+([Feldman and Micali][FeldmanMicali1997], Definition 13(4) and Theorem 2, pp. 897, 900, 905–909;
+adaptive corruption and expected polynomial time remain open under `#11037`): when a secret `s` is
+chosen uniformly in `K` and shared via `GradedSV` with an honest dealer (`dealer ∉ F`) and at most
+`t` corrupted parties (`F.card ≤ t`, `3 * t < Fintype.card P`), any adversarial predictor `guess`
+(even after an adaptive Step 3–9 strategy `advByz` depending on `F`'s Step-2 shares) guesses `s`
+with probability exactly `(Fintype.card K : ENNReal)⁻¹`. -/
 theorem gradedSV_unpredictability [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
     {dealer : P} (hd : dealer ∉ F)

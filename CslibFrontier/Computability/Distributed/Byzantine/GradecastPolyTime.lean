@@ -14,8 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Multi-Tape Turing-Machine Polynomial Time for Message-Bounded Gradecast
@@ -34,7 +33,6 @@ and `Turing.MultiTapeTM.MultiTapeTM.ComputesInTimeAndSpace`).
   encoded in unary (`encUnary`) and `inbox` encoded as a framed list of silently encoded optional
   bitstrings (`encInbox := encList (encSilentOption encBits)`).
 * **Executable local steps:**
-  - `truncateInboxList`: maps `Option.map (List.take k)` across an incoming message list.
   - `uniqueAboveSomeList`: scans a list inbox to extract the unique `some v` with multiplicity at
     least `thr` (agreeing with `uniqueAboveOn` on `List.ofFn msgs` via `uniqueAboveSomeList_ofFn`).
   - `round3VoteStep` and `decideOutputStep`: local round-3 voting and round-4 decision procedures
@@ -54,12 +52,10 @@ and `Turing.MultiTapeTM.MultiTapeTM.ComputesInTimeAndSpace`).
   round-3 or round-4 Gradecast transition.
 * `Cslib.Distributed.Byzantine.Gradecast.encOptBits`,
   `Cslib.Distributed.Byzantine.Gradecast.encInbox`,
-  `Cslib.Distributed.Byzantine.Gradecast.encTruncateInput`,
   `Cslib.Distributed.Byzantine.Gradecast.encGradecastStepInput`,
   `Cslib.Distributed.Byzantine.Gradecast.encGradecastOutput`: binary encodings of messages,
   inboxes, local inputs, and outputs.
-* `Cslib.Distributed.Byzantine.Gradecast.truncateInboxList`,
-  `Cslib.Distributed.Byzantine.Gradecast.uniqueAboveSomeList`,
+* `Cslib.Distributed.Byzantine.Gradecast.uniqueAboveSomeList`,
   `Cslib.Distributed.Byzantine.Gradecast.round3VoteStep`,
   `Cslib.Distributed.Byzantine.Gradecast.decideOutputStep`: executable list-based local transitions.
 
@@ -68,8 +64,7 @@ and `Turing.MultiTapeTM.MultiTapeTM.ComputesInTimeAndSpace`).
 * `Cslib.Distributed.Byzantine.Gradecast.round3VoteStep_eq_boundedRound3HonestVote`,
   `Cslib.Distributed.Byzantine.Gradecast.decideOutputStep_eq_boundedGradecastOutput`: exact
   semantic equivalence with `Gradecast.lean`'s round-3 vote and round-4 decision.
-* `Cslib.Distributed.Byzantine.Gradecast.computableInPolyTime_truncateInboxList`,
-  `Cslib.Distributed.Byzantine.Gradecast.computableInPolyTime_round3VoteStep`,
+* `Cslib.Distributed.Byzantine.Gradecast.computableInPolyTime_round3VoteStep`,
   `Cslib.Distributed.Byzantine.Gradecast.computableInPolyTime_decideOutputStep`: multi-tape
   Turing-machine polynomial-time certificates.
 * `Cslib.Distributed.Byzantine.Gradecast.boundedGradecast_polyTime_in_n_add_k`: uniform
@@ -109,10 +104,6 @@ abbrev encOptBits : Option (List Bool) ↪ List Bool :=
 abbrev encInbox : List (Option (List Bool)) ↪ List Bool :=
   encList encOptBits
 
-/-- Framed pair of a unary message bound `k` and a framed inbox of optional bitstrings. -/
-abbrev encTruncateInput : ℕ × List (Option (List Bool)) ↪ List Bool :=
-  encProd encUnary encInbox
-
 /-- Framed encoding of `GradecastStepInput`: unary `n` (framed), unary `t` (framed), and framed
 inbox `encInbox`. -/
 enc_structure encGradecastStepInput : GradecastStepInput where
@@ -128,11 +119,6 @@ enc_structure encGradecastOutput : GradecastOutput (List Bool) where
   val : encBits, grade : encGrade
 
 /-! ### 2. Executable List-Based Local Steps and Semantic Equivalence -/
-
-/-- Truncate every optional bitstring message in a list inbox to its `k`-bit prefix. -/
-@[expose] def truncateInboxList (k : ℕ) (msgs : List (Option (List Bool))) :
-    List (Option (List Bool)) :=
-  msgs.map (Option.map (List.take k))
 
 /-- Extract the unique non-`none` message `some v` appearing at least `thr` times in `msgs`
 (for `thr ≥ 1`), returning `none` if zero or multiple distinct non-`none` values meet `thr`. -/
@@ -156,33 +142,15 @@ enc_structure encGradecastOutput : GradecastOutput (List Bool) where
     ((uniqueAboveSomeList (inp.t + 1) inp.inbox).elim ⟨[], 0⟩ (fun v => ⟨v, 1⟩))
     (fun v => ⟨v, 2⟩)
 
-private theorem count_ofFn_eq_card_filter {n : ℕ} {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
-    (f : Fin n → α) (a : α) :
-    (List.ofFn f).count a = (Finset.univ.filter fun j : Fin n => f j = a).card := by
-  have h1 : (List.ofFn f).count a = (List.finRange n).countP (fun j => decide (f j = a)) := by
-    rw [List.count_eq_countP, List.ofFn_eq_map, List.countP_map]
-    congr 1; funext j; exact Bool.eq_iff_iff.mpr (by simp)
-  rw [h1, List.countP_eq_length_filter]
-  have hnodup : ((List.finRange n).filter fun j => decide (f j = a)).Nodup :=
-    (List.nodup_finRange n).filter _
-  rw [← List.toFinset_card_of_nodup hnodup]
-  congr 1
-  ext j
-  simp
-
 private theorem uniqueAboveSomeList_eq_some_iff {thr : ℕ} (hthr : 1 ≤ thr)
     {msgs : List (Option (List Bool))} {v : List Bool} :
     uniqueAboveSomeList thr msgs = some v ↔
       thr ≤ msgs.count (some v) ∧ ∀ w, thr ≤ msgs.count (some w) → w = v := by
   have hne0 : thr ≠ 0 := by omega
   let hits := msgs.filter fun m => m.isSome && decide (thr ≤ msgs.count m)
-  have hmem_hits : ∀ m, m ∈ hits ↔ m.isSome ∧ thr ≤ msgs.count m := by
-    intro m
+  have hmem : ∀ m, m ∈ hits ↔ m.isSome ∧ thr ≤ msgs.count m := fun m => by
     simp only [hits, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
-    constructor
-    · exact fun h => h.2
-    · rintro ⟨hs, hc⟩
-      exact ⟨List.count_pos_iff.mp (by omega), hs, hc⟩
+    exact ⟨And.right, fun ⟨hs, hc⟩ => ⟨List.count_pos_iff.mp (by omega), hs, hc⟩⟩
   have hdef : uniqueAboveSomeList thr msgs =
       if hits.isEmpty then none
       else if hits.all (fun w => decide (w = hits.headD none)) then hits.headD none else none := by
@@ -197,81 +165,35 @@ private theorem uniqueAboveSomeList_eq_some_iff {thr : ℕ} (hthr : 1 ≤ thr)
           List.headD_cons] at h
         split_ifs at h with hall
         subst h
-        have hm : some v ∈ hits := hhits ▸ List.mem_cons_self
-        refine ⟨(hmem_hits (some v)).mp hm |>.2, fun w hw => ?_⟩
-        have hw_mem : some w ∈ some v :: rest :=
-          hhits ▸ (hmem_hits (some w)).mpr ⟨rfl, hw⟩
-        have hall' := List.all_eq_true.mp hall (some w) hw_mem
-        exact Option.some.inj (of_decide_eq_true hall')
+        refine ⟨((hmem (some v)).mp (hhits ▸ List.mem_cons_self)).2, fun w hw => ?_⟩
+        have hw_mem : some w ∈ some v :: rest := hhits ▸ (hmem (some w)).mpr ⟨rfl, hw⟩
+        exact Option.some.inj (of_decide_eq_true (List.all_eq_true.mp hall (some w) hw_mem))
   · rintro ⟨hv, huniq⟩
-    have hv_mem : some v ∈ hits := (hmem_hits (some v)).mpr ⟨rfl, hv⟩
+    have hv_mem : some v ∈ hits := (hmem (some v)).mpr ⟨rfl, hv⟩
     cases hhits : hits with
     | nil => simp [hhits] at hv_mem
     | cons m rest =>
-        have hm_mem : m ∈ hits := hhits ▸ List.mem_cons_self
-        obtain ⟨hm_some, hm_cnt⟩ := (hmem_hits m).mp hm_mem
-        cases m with
-        | none => simp at hm_some
-        | some u =>
-            have huv : u = v := huniq u hm_cnt
-            subst huv
-            have hall : (some u :: rest).all (fun w => decide (w = some u)) = true := by
-              rw [List.all_eq_true]
-              intro w hw
-              have hw_mem : w ∈ hits := hhits ▸ hw
-              obtain ⟨hw_some, hw_cnt⟩ := (hmem_hits w).mp hw_mem
-              cases w with
-              | none => simp at hw_some
-              | some w' =>
-                  simp only [decide_eq_true_eq, Option.some.injEq]
-                  exact huniq w' hw_cnt
-            simp [hall]
+        obtain ⟨hm_some, hm_cnt⟩ := (hmem m).mp (hhits ▸ List.mem_cons_self)
+        rcases Option.isSome_iff_exists.mp hm_some with ⟨u, rfl⟩
+        obtain rfl : u = v := huniq u hm_cnt
+        have hall : (some u :: rest).all (fun w => decide (w = some u)) = true := by
+          refine List.all_eq_true.mpr fun w hw => ?_
+          obtain ⟨hw_some, hw_cnt⟩ := (hmem w).mp (hhits ▸ hw)
+          rcases Option.isSome_iff_exists.mp hw_some with ⟨w', rfl⟩
+          simp [huniq w' hw_cnt]
+        simp [hall]
 
 /-- `uniqueAboveSomeList` on `List.ofFn msgs` agrees identically with `uniqueAboveOn` joined over
 non-`none` senders for every positive threshold `thr ≥ 1`. -/
 theorem uniqueAboveSomeList_ofFn {n thr : ℕ} (hthr : 1 ≤ thr) (msgs : Fin n → Option (List Bool)) :
     uniqueAboveSomeList thr (List.ofFn msgs) =
       (uniqueAboveOn (Finset.univ.filter fun j => (msgs j).isSome) thr msgs).join := by
-  have hiff : ∀ v : List Bool,
-      uniqueAboveSomeList thr (List.ofFn msgs) = some v ↔
-        (uniqueAboveOn (Finset.univ.filter fun j => (msgs j).isSome) thr msgs).join = some v := by
-    intro v
-    rw [uniqueAboveSomeList_eq_some_iff hthr, Option.join_eq_some_iff,
-      uniqueAboveOn_eq_some_iff hthr]
-    have hfilt : ∀ w : List Bool,
-        ((Finset.univ.filter fun j : Fin n => (msgs j).isSome).filter fun j =>
-          msgs j = some w) = Finset.univ.filter fun j => msgs j = some w := by
-      intro w; ext j; simp +contextual
-    have hcnt (w : List Bool) :
-        (List.ofFn msgs).count (some w) =
-          (Finset.univ.filter fun j : Fin n => msgs j = some w).card :=
-      count_ofFn_eq_card_filter msgs (some w)
-    constructor
-    · rintro ⟨hv, huniq⟩
-      rw [hfilt v, ← hcnt v]
-      refine ⟨hv, fun w hw => ?_⟩
-      cases w with
-      | none =>
-          have h0 : ((Finset.univ.filter fun j : Fin n => (msgs j).isSome).filter fun j =>
-              msgs j = none).card = 0 :=
-            Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun j hj hn => by
-              simp [hn] at hj)
-          omega
-      | some w =>
-          rw [hfilt w, ← hcnt w] at hw
-          exact congrArg some (huniq w hw)
-    · rintro ⟨hv, huniq⟩
-      rw [hfilt v, ← hcnt v] at hv
-      exact ⟨hv, fun w hw => Option.some.inj (huniq (some w) (by rw [hfilt w, ← hcnt w]; exact hw))⟩
-  cases hL : uniqueAboveSomeList thr (List.ofFn msgs) with
-  | some v => exact ((hiff v).mp hL).symm
-  | none =>
-      cases hR : (uniqueAboveOn (Finset.univ.filter fun j => (msgs j).isSome) thr msgs).join with
-      | none => rfl
-      | some v =>
-          have := (hiff v).mpr hR
-          rw [hL] at this
-          cases this
+  have hcnt (w : List Bool) : (List.ofFn msgs).count (some w) =
+      (Finset.univ.filter fun j : Fin n => msgs j = some w).card := by
+    rw [List.count_eq_countP, List.countP_ofFn]
+    simp
+  refine Option.ext fun v => ?_
+  simp only [uniqueAboveSomeList_eq_some_iff hthr, uniqueAboveJoin_eq_some_iff hthr, hcnt]
 
 /-- `round3VoteStep` computes `boundedRound3HonestVote` on `List.ofFn` whenever `t < n`. -/
 theorem round3VoteStep_eq_boundedRound3HonestVote {n t : ℕ} (ht : t < n) (k : ℕ)
@@ -306,123 +228,25 @@ theorem decideOutputStep_eq_boundedGradecastOutput {n t : ℕ} (ht : t < n) (k :
 
 /-! ### 3. Multi-Tape Turing-Machine Polynomial-Time Certificates -/
 
-/-- Per-round message-bound prefix truncation (`truncateInboxList`) is computable in polynomial
-time on a multi-tape Turing machine with unary bound `k`. -/
-theorem computableInPolyTime_truncateInboxList :
-    ComputableInPolyTime
-      (fun p : ℕ × List (Option (List Bool)) => truncateInboxList p.1 p.2)
-      encTruncateInput encInbox := by
-  unfold truncateInboxList
-  have hopt : ComputableInPolyTime
-      (fun p : (ℕ × List (Option (List Bool))) × Option (List Bool) =>
-        p.2.map (List.take p.1.1))
-      (encProd encTruncateInput encOptBits) encOptBits := by
-    refine ComputableInPolyTime.optionMapWithInput
-      (ComputableInPolyTime.snd encTruncateInput encOptBits) ?_
-    fun_prop
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd encUnary encInbox) hopt
-
 private theorem computableInPolyTime_uniqueAboveSomeList :
     ComputableInPolyTime
       (fun p : ℕ × List (Option (List Bool)) => uniqueAboveSomeList p.1 p.2)
       (encProd encUnary encInbox) encOptBits := by
-  unfold uniqueAboveSomeList
-  let hitsFn : ℕ × List (Option (List Bool)) → List (Option (List Bool)) :=
-    fun p => p.2.filter fun m => m.isSome && decide (p.1 ≤ p.2.count m)
-  have hhits : ComputableInPolyTime hitsFn (encProd encUnary encInbox) encInbox := by
-    refine ComputableInPolyTime.filterWithInput (ComputableInPolyTime.snd encUnary encInbox) ?_
-    have h1 : ComputableInPolyTime
-        (fun q : (ℕ × List (Option (List Bool))) × Option (List Bool) => q.2.isSome)
-        (encProd (encProd encUnary encInbox) encOptBits) encBool := by fun_prop
-    have h2 : ComputableInPolyTime
-        (fun q : (ℕ × List (Option (List Bool))) × Option (List Bool) =>
-          decide (q.1.1 ≤ q.1.2.count q.2))
-        (encProd (encProd encUnary encInbox) encOptBits) encBool := by fun_prop
-    exact ComputableInPolyTime.bool_and.comp (h1.prod h2)
-  have hhead : ComputableInPolyTime (fun p => (hitsFn p).headD none)
-      (encProd encUnary encInbox) encOptBits := by
-    exact ComputableInPolyTime.listHeadDWithInput hhits (ComputableInPolyTime.const none)
-  have hall : ComputableInPolyTime
-      (fun p => (hitsFn p).all fun w => decide (w = (hitsFn p).headD none))
-      (encProd encUnary encInbox) encBool := by
-    refine ComputableInPolyTime.allWithInput hhits ?_
-    have hl : ComputableInPolyTime
-        (fun q : (ℕ × List (Option (List Bool))) × Option (List Bool) => q.2)
-        (encProd (encProd encUnary encInbox) encOptBits) encOptBits := by fun_prop
-    have hr : ComputableInPolyTime
-        (fun q : (ℕ × List (Option (List Bool))) × Option (List Bool) =>
-          (hitsFn q.1).headD none)
-        (encProd (encProd encUnary encInbox) encOptBits) encOptBits :=
-      hhead.comp (ComputableInPolyTime.fst _ _)
-    exact hl.decide_eq' hr
-  have hinner : ComputableInPolyTime
-      (fun p => if (hitsFn p).all fun w => decide (w = (hitsFn p).headD none)
-        then (hitsFn p).headD none else none)
-      (encProd encUnary encInbox) encOptBits :=
-    ComputableInPolyTime.ite hall hhead (ComputableInPolyTime.const none)
-  have hnonempty : ComputableInPolyTime
-      (fun p => if (hitsFn p).isEmpty then none
-        else if (hitsFn p).all fun w => decide (w = (hitsFn p).headD none)
-          then (hitsFn p).headD none else none)
-      (encProd encUnary encInbox) encOptBits :=
-    ComputableInPolyTime.ite
-      ((ComputableInPolyTime.listIsEmpty' encOptBits).comp hhits)
-      (ComputableInPolyTime.const none)
-      hinner
-  have hzero : ComputableInPolyTime (fun p : ℕ × List (Option (List Bool)) => decide (p.1 = 0))
-      (encProd encUnary encInbox) encBool := by fun_prop
-  simpa [hitsFn] using
-    ComputableInPolyTime.ite_decide hzero (ComputableInPolyTime.const none) hnonempty
+  polytime [uniqueAboveSomeList]
 
 /-- Local round-3 voting (`round3VoteStep`) is computable in polynomial time on a multi-tape
 Turing machine. -/
 theorem computableInPolyTime_round3VoteStep :
     ComputableInPolyTime round3VoteStep encGradecastStepInput encOptBits := by
-  have hpair : ComputableInPolyTime
-      (fun inp : GradecastStepInput => (inp.n - inp.t, inp.inbox))
-      encGradecastStepInput (encProd encUnary encInbox) := by
-    have hsub : ComputableInPolyTime (fun inp : GradecastStepInput => inp.n - inp.t)
-        encGradecastStepInput encUnary := by fun_prop
-    have hinb : ComputableInPolyTime (fun inp : GradecastStepInput => inp.inbox)
-        encGradecastStepInput encInbox := by fun_prop
-    exact hsub.prod hinb
-  exact computableInPolyTime_uniqueAboveSomeList.comp hpair
+  have h := computableInPolyTime_uniqueAboveSomeList
+  polytime [round3VoteStep]
 
 /-- Local round-4 decision (`decideOutputStep`) is computable in polynomial time on a multi-tape
 Turing machine. -/
 theorem computableInPolyTime_decideOutputStep :
     ComputableInPolyTime decideOutputStep encGradecastStepInput encGradecastOutput := by
-  unfold decideOutputStep
-  have hvote2 : ComputableInPolyTime
-      (fun inp : GradecastStepInput => uniqueAboveSomeList (inp.n - inp.t) inp.inbox)
-      encGradecastStepInput encOptBits :=
-    computableInPolyTime_round3VoteStep
-  have hvote1 : ComputableInPolyTime
-      (fun inp : GradecastStepInput => uniqueAboveSomeList (inp.t + 1) inp.inbox)
-      encGradecastStepInput encOptBits := by
-    have hpair : ComputableInPolyTime
-        (fun inp : GradecastStepInput => (inp.t + 1, inp.inbox))
-        encGradecastStepInput (encProd encUnary encInbox) := by
-      have hadd : ComputableInPolyTime (fun inp : GradecastStepInput => inp.t + 1)
-          encGradecastStepInput encUnary := by fun_prop
-      have hinb : ComputableInPolyTime (fun inp : GradecastStepInput => inp.inbox)
-          encGradecastStepInput encInbox := by fun_prop
-      exact hadd.prod hinb
-    exact computableInPolyTime_uniqueAboveSomeList.comp hpair
-  have hbranch2 : ComputableInPolyTime
-      (fun p : GradecastStepInput × List Bool => (⟨p.2, 2⟩ : GradecastOutput (List Bool)))
-      (encProd encGradecastStepInput encBits) encGradecastOutput := by fun_prop
-  have hbranch1 : ComputableInPolyTime
-      (fun p : GradecastStepInput × List Bool => (⟨p.2, 1⟩ : GradecastOutput (List Bool)))
-      (encProd encGradecastStepInput encBits) encGradecastOutput := by fun_prop
-  have hfallback : ComputableInPolyTime
-      (fun inp : GradecastStepInput =>
-        (uniqueAboveSomeList (inp.t + 1) inp.inbox).elim
-          (⟨[], 0⟩ : GradecastOutput (List Bool)) (fun v => ⟨v, 1⟩))
-      encGradecastStepInput encGradecastOutput :=
-    ComputableInPolyTime.optionElimWithInput hvote1
-      (ComputableInPolyTime.const (⟨[], 0⟩ : GradecastOutput (List Bool))) hbranch1
-  exact ComputableInPolyTime.optionElimWithInput hvote2 hfallback hbranch2
+  have h := computableInPolyTime_uniqueAboveSomeList
+  polytime [decideOutputStep]
 
 /-! ### 4. Adversary-Length-Independent Polynomial Time Bound in `n + k` -/
 
@@ -454,8 +278,9 @@ private theorem inbox_ofFn_take_length_le {n k : ℕ} {f : Fin n → Option (Lis
       subst hv
       exact List.length_take_le k bs
 
-/-- **Polynomial-time half of Theorem 1** ([Feldman and Micali][FeldmanMicali1997], Definition 10,
-pp. 888–889; §5.2, Theorem 1, pp. 893–894; step toward `#11037`): there exist fixed binary
+/-- Static-fault intermediate step toward the polynomial-time half of Theorem 1
+([Feldman and Micali][FeldmanMicali1997], Definition 10, pp. 888–889; §5.2, Theorem 1,
+pp. 893–894; `#11037`): there exist fixed binary
 multi-tape Turing machines `tm₃` and `tm₄` and a single polynomially bounded function `Q : ℕ → ℕ`
 such that for **every** `n`, `t < n`, message bound `k`, faulty set `F`, dealer `dealer`, raw
 Byzantine schedule `sched` (whose adversarial strings may be arbitrarily long before `k`-bit

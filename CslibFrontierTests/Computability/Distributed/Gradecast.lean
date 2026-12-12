@@ -18,8 +18,8 @@ Concrete execution witnesses (`n = 4, t = 1` honest-dealer `none`, mixed `(2, 1,
 schedules), `n = 6, t = 1` tie-handling witness for `decideOutput`, `n = 7, t = 1` threshold
 difference witness (`t + 1 = 2 < ⌈7 / 3⌉ = 3`), `n = 3, t = 1` agreement and grade-gap-2
 counterexamples, message-bound `k` truncation boundary witnesses (`v.length ≤ k` vs.
-`v.length > k`), executable list-step witnesses (`truncateInboxList`, `round3VoteStep`,
-`decideOutputStep`), and `GradedVSS` positive and negative verification witnesses over `ZMod 5`.
+`v.length > k`), executable list-step witnesses (`round3VoteStep`, `decideOutputStep`), and
+`GradedVSS` positive and negative verification witnesses over `ZMod 5`.
 -/
 
 set_option linter.privateModule false
@@ -138,12 +138,10 @@ example :
       boundedGradecastOutput 2 F 0 1 sched 0 ≠ ⟨[true, false, true], 2⟩ := by
   decide
 
--- Executable multi-tape TM target functions (`truncateInboxList`, `round3VoteStep`,
--- `decideOutputStep`) on multi-bit inputs and tie-breaking boundaries.
+-- Executable multi-tape TM target functions (`round3VoteStep`, `decideOutputStep`) on multi-bit
+-- inputs and tie-breaking boundaries.
 example :
-    truncateInboxList 2 [some [true, false, true], none, some [false]] =
-        [some [true, false], none, some [false]] ∧
-      round3VoteStep ⟨4, 1, [some [true, false], some [true, false], some [true, false], none]⟩ =
+    round3VoteStep ⟨4, 1, [some [true, false], some [true, false], some [true, false], none]⟩ =
         some [true, false] ∧
       decideOutputStep ⟨4, 1, [some [true, false], some [true, false], none, none]⟩ =
         ⟨[true, false], 1⟩ ∧
@@ -165,13 +163,13 @@ private def emptyByzGradecast {Val : Type*} : ByzGradecastTable (Fin 4) Val wher
   byzR3 _ _ := none
 
 -- Positive witness: an honest dealer sharing secret `3 : ZMod 5` achieves verification grade `2`
--- and every honest party recovers `3` across arbitrary `GradedR` schedules.
+-- and every party recovers `3` across arbitrary `GradedR` schedules.
 example (byz : GradedSVByz (Fin 4) (ZMod 5) 1) (rsched : GradedRSchedule (Fin 4) (ZMod 5) 1) :
     let F : Finset (Fin 4) := {3}
     let f : BivarPoly (ZMod 5) 1 := ⟨fun i j => if i = 0 ∧ j = 0 then 3 else 1⟩
     let sched : GradedSVSchedule (Fin 4) (ZMod 5) 1 := ⟨f, byz⟩
     (∀ i : Fin 4, gradedSVOutput evalPtsFour F 0 sched i = 2) ∧
-      (∀ i ∉ F, gradedROutput evalPtsFour F 0 sched rsched i = 3) := by
+      (∀ i : Fin 4, gradedROutput evalPtsFour F 0 sched rsched i = 3) := by
   intro F f sched
   have h3t : 3 * 1 < Fintype.card (Fin 4) := by decide
   have hF : F.card ≤ 1 := by decide
@@ -181,7 +179,7 @@ example (byz : GradedSVByz (Fin 4) (ZMod 5) 1) (rsched : GradedRSchedule (Fin 4)
   obtain ⟨a, hrec, hsec⟩ := gradedVSS_verifiability h3t evalPtsFour hF 0 sched
     (show 1 ≤ (gradedSVOutput evalPtsFour F 0 sched 0).val by rw [hacc 0]; decide)
   have ha : a = 3 := (hsec hd).trans (by simp [sched, f, BivarPoly.secret])
-  exact ⟨hacc, fun i hi => (hrec rsched i hi).trans ha⟩
+  exact ⟨hacc, fun i => (hrec rsched i).trans ha⟩
 
 -- Negative boundary witness: a faulty dealer sending no Step-2 shares yields verification grade `0`
 -- at every party (`gradedSVOutput` is not vacuously `2`).
