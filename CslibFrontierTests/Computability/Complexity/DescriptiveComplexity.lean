@@ -77,6 +77,96 @@ example :
     (realize_onPFPSentence ltF relF (by decide : 2 ≤ 2) hr hrel φLFP.val).mpr
       ⟨0, 1, by simp [Operator.Formula.Realize]⟩⟩
 
+-- External-`module` transparency checks: `eqvF`, `bitF`, `onFormula` (all 6 constructors),
+-- `onLFPSentence`, and `onPFPSentence` unfold definitionally through ordinary public imports
+-- (no `import all`).
+example {L L' : Language.{0, 0}} [L'.IsRelational] {k : ℕ}
+    (ltF : LFP.Formula L [] (Fin k ⊕ Fin k))
+    (relF : ∀ {r : ℕ}, L'.Relations r → LFP.Formula L [] (Fin r × Fin k))
+    {Γ : List ℕ} {α : Type}
+    (φFO : (Ordered.language L').Formula α)
+    {r : ℕ} (b : Operator.RelVar Γ r) (ts : Fin r → (Ordered.language L').Term α)
+    (φ ψ : LFP.RawFormula (Ordered.language L') Γ α)
+    (χ : LFP.RawFormula (Ordered.language L') Γ (Option α))
+    (body : Fin 1 → LFP.RawFormula (Ordered.language L') (r :: Γ) (α ⊕ Fin r))
+    (sentLFP : LFP.Formula (Ordered.language L') [] Empty)
+    (sentPFP : PFP.Formula (Ordered.language L') [] Empty) :
+    (eqvF ltF).val =
+        .conj (.neg ltF.val) (.neg (ltF.val.relabel (Sum.elim Sum.inr Sum.inl))) ∧
+      (bitF ltF).val =
+        LFP.lfp ((bitBody ltF).relabel (Sum.map Empty.elim id))
+          (pairTuple (fun i => .var (.inl i)) (fun i => .var (.inr i))) ∧
+      onFormula ltF relF (.ofFO (Γ := Γ) φFO) =
+        liftNil (Γ.map (· * k))
+          ((onBoundedFormula ltF relF φFO).relabel
+            fun p => (Sum.elim id Fin.elim0 p.1, p.2)) ∧
+      onFormula ltF relF (.rel b ts) =
+        withTerms ltF ts (.rel (b.scale k) (fun i => .var (.inr i))) ∧
+      onFormula ltF relF (.neg φ) = .neg (onFormula ltF relF φ) ∧
+      onFormula ltF relF (.conj φ ψ) =
+        .conj (onFormula ltF relF φ) (onFormula ltF relF ψ) ∧
+      onFormula ltF relF (.ex χ) = Operator.Tuple.exBlock (onFormula ltF relF χ) ∧
+      onFormula ltF relF (.op r body ts) =
+        withTerms ltF ts (LFP.lfp
+          (((onFormula ltF relF (body 0)).relabel Operator.Tuple.scopeMap).relabel
+            (Sum.map Sum.inl id))
+          (fun i => .var (.inr i))) ∧
+      (onLFPSentence ltF relF sentLFP).val = onPFPSentence ltF relF sentLFP.val ∧
+      onPFPSentence ltF relF sentPFP = (onFormula ltF relF sentPFP).relabel Prod.fst :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Concrete 1-element witness (`Fin 1`, where `2 ≤ q` fails and `ltF` is identically false):
+through ordinary `module` imports, `onFormula`, `onLFPSentence`, and `onPFPSentence` evaluate
+`(.ofFO ⊤)` to `True` and `eqvF` evaluates to `True`, ruling out spurious conjuncts guarded by
+`∃ u v, ltF u v`. -/
+example :
+    let ltLang : Language.{0, 0} :=
+      { Functions := fun _ => Empty
+        Relations := fun | 2 => Unit | _ => Empty }
+    letI : ltLang.Structure (Fin 1) :=
+      { funMap := fun f => Empty.elim f
+        RelMap := fun {n} R v =>
+          match n, R with
+          | 2, () => v 0 < v 1 }
+    let ltF : LFP.Formula ltLang [] (Fin 1 ⊕ Fin 1) :=
+      ⟨.ofFO (Relations.formula₂ (L := ltLang) () (.var (.inl 0)) (.var (.inr 0))), rfl⟩
+    let relF : ∀ {r}, Language.empty.Relations r → LFP.Formula ltLang [] (Fin r × Fin 1) :=
+      fun R => Empty.elim R
+    let topLFP : LFP.Formula (Ordered.language Language.empty) [] Empty := ⟨.ofFO ⊤, rfl⟩
+    (onFormula ltF relF (.ofFO (Γ := []) (α := Empty) ⊤)).Realize
+        (M := Fin 1) LFP.interpretation ScopedEnv.empty (Empty.elim ∘ Prod.fst) ∧
+      (onLFPSentence ltF relF topLFP).Realize (M := Fin 1) ScopedEnv.empty Empty.elim ∧
+      (onPFPSentence ltF relF (.ofFO ⊤)).Realize (M := Fin 1)
+        PFP.interpretation ScopedEnv.empty Empty.elim ∧
+      (eqvF ltF).Realize (M := Fin 1) ScopedEnv.empty
+        (Sum.elim (fun _ => (0 : Fin 1)) (fun _ => 0)) := by
+  intro ltLang
+  let _ : ltLang.Structure (Fin 1) :=
+    { funMap := fun f => Empty.elim f
+      RelMap := fun {n} R v =>
+        match n, R with
+        | 2, () => v 0 < v 1 }
+  intro ltF relF topLFP
+  have htop : ∀ (I : Operator.Interpretation LFP.shape (Fin 1)),
+      (onFormula ltF relF (.ofFO (Γ := []) (α := Empty) ⊤)).Realize
+        I ScopedEnv.empty (Empty.elim ∘ Prod.fst) := fun I => by
+    change (liftNil [] ((onBoundedFormula ltF relF
+      (BoundedFormula.falsum.imp BoundedFormula.falsum)).relabel _)).Realize
+      I ScopedEnv.empty (Empty.elim ∘ Prod.fst)
+    simp only [liftNil, onBoundedFormula, Operator.Formula.realize_relabelRel,
+      Operator.Formula.realize_relabel, Operator.Formula.realize_disj,
+      Operator.Formula.realize_neg, Operator.Formula.realize_ofFO,
+      FirstOrder.Language.Formula.realize_bot, not_false_eq_true, or_false]
+  refine ⟨htop LFP.interpretation, ?_, ?_, ?_⟩
+  · simpa only [onLFPSentence, LFP.Formula.Realize, Operator.Formula.realize_relabel] using
+      htop LFP.interpretation
+  · simpa only [onPFPSentence, Operator.Formula.realize_relabel] using
+      htop PFP.interpretation
+  · simp only [eqvF, app2, ltF, LFP.Formula.Realize, Operator.Formula.realize_conj,
+      Operator.Formula.realize_neg, Operator.Formula.realize_relabel]
+    change ¬ ((0 : Fin 1) < 0) ∧ ¬ ((0 : Fin 1) < 0)
+    decide
+
 end Cslib.Logic.FO.Unordered.Pullback.Tests
 
 end

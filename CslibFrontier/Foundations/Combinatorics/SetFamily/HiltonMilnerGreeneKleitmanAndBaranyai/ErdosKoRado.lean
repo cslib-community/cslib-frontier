@@ -70,6 +70,12 @@ private def permArc {n : ℕ} (k : ℕ) (hn : 0 < n) (σ : Equiv.Perm (Fin n)) (
     Finset (Fin n) :=
   (baseArc k hn r).image σ
 
+private lemma mod_eq_ite_of_lt_two_mul {n x : ℕ} (hx : x < 2 * n) :
+    x % n = if x < n then x else x - n := by
+  split_ifs with hlt
+  · exact Nat.mod_eq_of_lt hlt
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+
 private lemma card_baseArc {n k : ℕ} (hn : 0 < n) (hkn : k ≤ n) (r : Fin n) :
     (baseArc k hn r).card = k := by
   refine (Finset.card_image_of_injOn fun t₁ h₁ t₂ h₂ h => ?_).trans (Finset.card_range k)
@@ -77,11 +83,7 @@ private lemma card_baseArc {n k : ℕ} (hn : 0 < n) (hkn : k ≤ n) (r : Fin n) 
   have ht2 := Finset.mem_range.mp h₂
   have hmod : (r.val + t₁) % n = (r.val + t₂) % n := congrArg Fin.val h
   have hr := r.isLt
-  have hmod_lt : ∀ x, x < 2 * n → x % n = if x < n then x else x - n := fun x hx => by
-    split_ifs with hlt
-    · exact Nat.mod_eq_of_lt hlt
-    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-  rw [hmod_lt _ (by omega), hmod_lt _ (by omega)] at hmod
+  rw [mod_eq_ite_of_lt_two_mul (by omega), mod_eq_ite_of_lt_two_mul (by omega)] at hmod
   split_ifs at hmod <;> omega
 
 /-- In a cyclic ordering `σ`, at most `k` arcs of length `k` lie in a `1`-intersecting family
@@ -90,17 +92,28 @@ private lemma card_permArc_mem_le {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) 
     {ℱ : Finset (Finset (Fin n))} (hinter : IsTIntersecting 1 ℱ) (σ : Equiv.Perm (Fin n)) :
     (univ.filter fun r : Fin n => permArc k hn_pos σ r ∈ ℱ).card ≤ k := by
   let S := univ.filter fun r : Fin n => permArc k hn_pos σ r ∈ ℱ
-  by_cases hemp : S = ∅
+  rcases S.eq_empty_or_nonempty with hemp | ⟨r₀, hr₀⟩
   · change S.card ≤ k
-    rw [hemp, Finset.card_empty]
-    exact Nat.zero_le k
-  · obtain ⟨r₀, hr₀⟩ := Finset.ne_empty_iff_nonempty.mp hemp
-    have hr₀_mem : permArc k hn_pos σ r₀ ∈ ℱ := (Finset.mem_filter.mp hr₀).right
+    simp [hemp]
+  · have hr₀_mem : permArc k hn_pos σ r₀ ∈ ℱ := (Finset.mem_filter.mp hr₀).right
+    have hmod_cancel {a b c : ℕ} (h : (a + b) % n = (a + c) % n) : b % n = c % n := by
+      have ha := Nat.mod_lt a hn_pos
+      have hb := Nat.mod_lt b hn_pos
+      have hc := Nat.mod_lt c hn_pos
+      rw [Nat.add_mod a b, Nat.add_mod a c,
+        mod_eq_ite_of_lt_two_mul (x := a % n + b % n) (by omega),
+        mod_eq_ite_of_lt_two_mul (x := a % n + c % n) (by omega)] at h
+      split_ifs at h <;> omega
+    have hbase_inter {r₁ r₂ : Fin n} (h₁ : r₁ ∈ S) (h₂ : r₂ ∈ S) :
+        (baseArc k hn_pos r₁ ∩ baseArc k hn_pos r₂).Nonempty := by
+      have h := hinter _ (Finset.mem_filter.mp h₁).right _ (Finset.mem_filter.mp h₂).right
+      rw [permArc, permArc, ← Finset.image_inter _ _ σ.injective,
+        Finset.card_image_of_injective _ σ.injective] at h
+      exact Finset.card_pos.mp (by omega)
     -- Phase 1: Opposite offset arcs at `r₀ + t` and `r₀ + n - k + t` are disjoint.
-    have hdisj_pair : ∀ t : ℕ, 1 ≤ t → t < k →
+    have hdisj_pair {t : ℕ} (ht1 : 1 ≤ t) (htk : t < k) :
         Disjoint (baseArc k hn_pos ⟨(r₀.val + t) % n, Nat.mod_lt _ hn_pos⟩)
           (baseArc k hn_pos ⟨(r₀.val + n - k + t) % n, Nat.mod_lt _ hn_pos⟩) := by
-      intro t ht1 htk
       refine Finset.disjoint_left.mpr fun x hx₁ hx₂ => ?_
       obtain ⟨u₁, hu₁, rfl⟩ := Finset.mem_image.mp hx₁
       obtain ⟨u₂, hu₂, hEq⟩ := Finset.mem_image.mp hx₂
@@ -108,123 +121,74 @@ private lemma card_permArc_mem_le {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) 
       have h2 := Finset.mem_range.mp hu₂
       have hval : ((r₀.val + n - k + t) % n + u₂) % n = ((r₀.val + t) % n + u₁) % n :=
         congrArg Fin.val hEq
-      rw [Nat.mod_add_mod, Nat.mod_add_mod] at hval
-      have hsub : (r₀.val + t + (n - k + u₂)) % n = (r₀.val + t + u₁) % n := by
-        have hrearr : r₀.val + n - k + t + u₂ = r₀.val + t + (n - k + u₂) := by omega
-        rwa [← hrearr]
-      have hmod_eq : (n - k + u₂) % n = u₁ % n := by
-        have h1' := congrArg (fun a => (a + (n - (r₀.val + t) % n)) % n) hsub
-        have hcancel : ∀ m : ℕ, ((r₀.val + t + m) % n + (n - (r₀.val + t) % n)) % n = m % n := by
-          intro m
-          rw [Nat.mod_add_mod]
-          have hle : (r₀.val + t) % n < n := Nat.mod_lt _ hn_pos
-          have h1'' : r₀.val + t + m + (n - (r₀.val + t) % n) =
-              ((r₀.val + t) / n + 1) * n + m := by
-            have hdiv := Nat.div_add_mod (r₀.val + t) n
-            have hmul : ((r₀.val + t) / n + 1) * n = n * ((r₀.val + t) / n) + n := by ring
-            omega
-          rw [h1'', Nat.mul_add_mod_self_right]
-        rwa [hcancel, hcancel] at h1'
-      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod_eq
+      rw [Nat.mod_add_mod, Nat.mod_add_mod,
+        show r₀.val + n - k + t + u₂ = r₀.val + t + (n - k + u₂) by omega] at hval
+      have hmod := hmod_cancel hval
+      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
       omega
     -- Phase 2: Every `r ∈ S` lies at cyclic offset `< k` or `> n - k` from `r₀`.
-    have hoff : ∀ r ∈ S,
-        let d := (r.val + n - r₀.val) % n
-        d < k ∨ n - k < d := by
-      intro r hr d
-      have hr_mem : permArc k hn_pos σ r ∈ ℱ := (Finset.mem_filter.mp hr).right
-      have hcard_pos : 0 < (baseArc k hn_pos r₀ ∩ baseArc k hn_pos r).card := by
-        have h := hinter _ hr₀_mem _ hr_mem
-        rw [permArc, permArc, ← Finset.image_inter _ _ σ.injective,
-          Finset.card_image_of_injective _ σ.injective] at h
-        omega
-      obtain ⟨y, hy⟩ := Finset.card_pos.mp hcard_pos
-      obtain ⟨hy1, hy2⟩ := Finset.mem_inter.mp hy
-      obtain ⟨u₁, hu₁, rfl⟩ := Finset.mem_image.mp hy1
-      obtain ⟨u₂, hu₂, hEq⟩ := Finset.mem_image.mp hy2
+    let dist (r : Fin n) : ℕ := (r.val + n - r₀.val) % n
+    have hoff {r : Fin n} (hr : r ∈ S) : dist r < k ∨ n - k < dist r := by
+      obtain ⟨y, hy⟩ := hbase_inter hr₀ hr
+      obtain ⟨u₁, hu₁, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hy).left
+      obtain ⟨u₂, hu₂, hEq⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hy).right
       have h1 := Finset.mem_range.mp hu₁
       have h2 := Finset.mem_range.mp hu₂
+      have hr_lt := r.isLt
+      have hr0_lt := r₀.isLt
       have hval : (r.val + u₂) % n = (r₀.val + u₁) % n := congrArg Fin.val hEq
-      have hd_add : (d + u₂) % n = u₁ % n := by
-        have hr_lt := r.isLt
-        have hr0_lt := r₀.isLt
-        have h1' : (d + u₂) % n = ((r.val + u₂) + (n - r₀.val)) % n := by
-          dsimp only [d]
-          rw [Nat.mod_add_mod]
+      have hd_add : (dist r + u₂) % n = u₁ := by
+        have h1' : (dist r + u₂) % n = ((r.val + u₂) % n + (n - r₀.val)) % n := by
+          rw [Nat.mod_add_mod, Nat.mod_add_mod]
           congr 1
           omega
-        rw [h1', ← Nat.mod_add_mod, hval, Nat.mod_add_mod]
-        have h2' : r₀.val + u₁ + (n - r₀.val) = n + u₁ := by omega
-        rw [h2', Nat.add_mod_left]
-      have hd_lt : d < n := Nat.mod_lt _ hn_pos
-      have hu1_lt : u₁ < n := by omega
-      rw [Nat.mod_eq_of_lt hu1_lt] at hd_add
-      by_cases hsum : d + u₂ < n
-      · rw [Nat.mod_eq_of_lt hsum] at hd_add
-        left
-        omega
-      · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at hd_add
-        right
-        omega
+        rw [h1', hval, Nat.mod_add_mod, show r₀.val + u₁ + (n - r₀.val) = n + u₁ by omega,
+          Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
+      have hd_lt : dist r < n := Nat.mod_lt _ hn_pos
+      rw [mod_eq_ite_of_lt_two_mul (by omega)] at hd_add
+      split_ifs at hd_add <;> omega
     -- Phase 3: Inject `S` into `Fin k` by folding opposite offset pairs into the same bucket.
     let bucket (r : Fin n) : Fin k :=
-      let d := (r.val + n - r₀.val) % n
-      if h1 : d < k then ⟨d, h1⟩
-      else if h2 : n - k < d then
-        ⟨d + k - n, Nat.sub_lt_left_of_lt_add (by omega)
-          (Nat.add_lt_add_right (Nat.mod_lt (r.val + n - r₀.val) hn_pos) k)⟩
+      if h1 : dist r < k then ⟨dist r, h1⟩
+      else if h2 : n - k < dist r then
+        ⟨dist r + k - n, Nat.sub_lt_left_of_lt_add (by omega)
+          (Nat.add_lt_add_right (Nat.mod_lt _ hn_pos) k)⟩
       else ⟨0, hk⟩
-    have hinj : Set.InjOn bucket S := by
-      have hreq : ∀ r : Fin n, r.val = (r₀.val + (r.val + n - r₀.val) % n) % n := fun r => by
-        have hr := r.isLt
-        have hr0 := r₀.isLt
-        have hadd : r₀.val + (r.val + n - r₀.val) = n + r.val := by omega
-        rw [Nat.add_mod_mod, hadd, Nat.add_mod_left, Nat.mod_eq_of_lt hr]
-      have hcross : ∀ {r₁ r₂ : Fin n}, r₁ ∈ S → r₂ ∈ S →
-          let d₁ := (r₁.val + n - r₀.val) % n
-          let d₂ := (r₂.val + n - r₀.val) % n
-          d₁ < k → n - k < d₂ → d₁ = d₂ + k - n → False := by
-        intro r₁ r₂ h₁ h₂ d₁ d₂ hlt1 hgt2 hb
-        have hd2_lt : d₂ < n := Nat.mod_lt _ hn_pos
-        have hdisj := hdisj_pair d₁ (by omega) hlt1
-        have hr1_eq : r₁ = ⟨(r₀.val + d₁) % n, Nat.mod_lt _ hn_pos⟩ := Fin.ext (hreq r₁)
-        have hadd2 : r₀.val + n - k + d₁ = r₀.val + d₂ := by omega
-        have hr2_eq : r₂ = ⟨(r₀.val + n - k + d₁) % n, Nat.mod_lt _ hn_pos⟩ :=
-          Fin.ext ((hreq r₂).trans (by rw [hadd2]))
-        have h := hinter _ (Finset.mem_filter.mp h₁).right _ (Finset.mem_filter.mp h₂).right
-        rw [permArc, permArc, ← Finset.image_inter _ _ σ.injective,
-          Finset.card_image_of_injective _ σ.injective] at h
-        obtain ⟨x, hx⟩ := Finset.card_pos.mp
-          (by omega : 0 < (baseArc k hn_pos r₁ ∩ baseArc k hn_pos r₂).card)
-        obtain ⟨hx1, hx2⟩ := Finset.mem_inter.mp hx
-        exact Finset.disjoint_left.mp hdisj (hr1_eq ▸ hx1) (hr2_eq ▸ hx2)
-      intro r₁ h₁ r₂ h₂ hbeq
-      have ho1 := hoff r₁ h₁
-      have ho2 := hoff r₂ h₂
-      set d₁ := (r₁.val + n - r₀.val) % n
-      set d₂ := (r₂.val + n - r₀.val) % n
-      have hd1_lt : d₁ < n := Nat.mod_lt _ hn_pos
-      have hd2_lt : d₂ < n := Nat.mod_lt _ hn_pos
-      have heq_of_d : d₁ = d₂ → r₁ = r₂ := fun hd => Fin.ext <| by
-        rw [hreq r₁, hreq r₂]
-        change (r₀.val + d₁) % n = (r₀.val + d₂) % n
-        rw [hd]
-      by_cases hlt1 : d₁ < k <;> by_cases hlt2 : d₂ < k
-      · exact heq_of_d (by simpa [bucket, d₁, d₂, hlt1, hlt2] using congrArg Fin.val hbeq)
-      · have hgt2 : n - k < d₂ := ho2.resolve_left hlt2
-        exact (hcross h₁ h₂ hlt1 hgt2
-          (by simpa [bucket, d₁, d₂, hlt1, hlt2, hgt2] using congrArg Fin.val hbeq)).elim
-      · have hgt1 : n - k < d₁ := ho1.resolve_left hlt1
-        exact (hcross h₂ h₁ hlt2 hgt1
-          (by simpa [bucket, d₁, d₂, hlt1, hlt2, hgt1] using (congrArg Fin.val hbeq).symm)).elim
-      · have hgt1 : n - k < d₁ := ho1.resolve_left hlt1
-        have hgt2 : n - k < d₂ := ho2.resolve_left hlt2
-        have hb : d₁ + k - n = d₂ + k - n := by
-          simpa [bucket, d₁, d₂, hlt1, hlt2, hgt1, hgt2] using congrArg Fin.val hbeq
+    have hreq (r : Fin n) : r.val = (r₀.val + dist r) % n := by
+      have hr := r.isLt
+      have hr0 := r₀.isLt
+      rw [Nat.add_mod_mod, show r₀.val + (r.val + n - r₀.val) = n + r.val by omega,
+        Nat.add_mod_left, Nat.mod_eq_of_lt hr]
+    have hcross {r₁ r₂ : Fin n} (h₁ : r₁ ∈ S) (h₂ : r₂ ∈ S)
+        (hlt1 : dist r₁ < k) (hgt2 : n - k < dist r₂) (hb : dist r₁ = dist r₂ + k - n) : False := by
+      have hd2_lt : dist r₂ < n := Nat.mod_lt _ hn_pos
+      have hr1 : r₁ = ⟨(r₀.val + dist r₁) % n, Nat.mod_lt _ hn_pos⟩ := Fin.ext (hreq r₁)
+      have hr2 : r₂ = ⟨(r₀.val + n - k + dist r₁) % n, Nat.mod_lt _ hn_pos⟩ :=
+        Fin.ext ((hreq r₂).trans
+          (by rw [show r₀.val + n - k + dist r₁ = r₀.val + dist r₂ by omega]))
+      obtain ⟨x, hx⟩ := hbase_inter h₁ h₂
+      exact Finset.disjoint_left.mp (hdisj_pair (by omega) hlt1)
+        (hr1 ▸ (Finset.mem_inter.mp hx).left) (hr2 ▸ (Finset.mem_inter.mp hx).right)
+    have hinj : Set.InjOn bucket S := fun r₁ h₁ r₂ h₂ hbeq => by
+      have hd1_lt : dist r₁ < n := Nat.mod_lt _ hn_pos
+      have hd2_lt : dist r₂ < n := Nat.mod_lt _ hn_pos
+      have heq_of_d (hd : dist r₁ = dist r₂) : r₁ = r₂ :=
+        Fin.ext ((hreq r₁).trans ((congrArg (fun d => (r₀.val + d) % n) hd).trans (hreq r₂).symm))
+      by_cases hlt1 : dist r₁ < k <;> by_cases hlt2 : dist r₂ < k
+      · exact heq_of_d (by simpa [bucket, hlt1, hlt2] using congrArg Fin.val hbeq)
+      · exact (hcross h₁ h₂ hlt1 ((hoff h₂).resolve_left hlt2)
+          (by simpa [bucket, hlt1, hlt2, (hoff h₂).resolve_left hlt2] using
+            congrArg Fin.val hbeq)).elim
+      · exact (hcross h₂ h₁ hlt2 ((hoff h₁).resolve_left hlt1)
+          (by simpa [bucket, hlt1, hlt2, (hoff h₁).resolve_left hlt1] using
+            (congrArg Fin.val hbeq).symm)).elim
+      · have hgt1 := (hoff h₁).resolve_left hlt1
+        have hgt2 := (hoff h₂).resolve_left hlt2
+        have hb : dist r₁ + k - n = dist r₂ + k - n := by
+          simpa [bucket, hlt1, hlt2, hgt1, hgt2] using congrArg Fin.val hbeq
         exact heq_of_d (by omega)
-    calc S.card ≤ (univ : Finset (Fin k)).card :=
-          Finset.card_le_card_of_injOn bucket (fun _ _ => Finset.mem_univ _) hinj
-      _ = k := Finset.card_fin k
+    exact (Finset.card_le_card_of_injOn bucket (fun _ _ => Finset.mem_univ _) hinj).trans_eq
+      (Finset.card_fin k)
 
 /-- For a fixed `k`-subset `A` of `Fin n` and fixed starting position `r`, exactly
 `k! * (n - k)!` permutations send `baseArc k hn_pos r` onto `A`. -/
