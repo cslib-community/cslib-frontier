@@ -389,19 +389,16 @@ theorem norm_combinedQAdv {W S a : ℕ} (gs : List GateCode) {φ : Qubits a} (h�
   simpa only [combinedQAdv, LinearIsometry.norm_map] using hφ
 
 private theorem embedState_combinedQAdv {n W S a : ℕ}
-    (V : UniformVerifierFamily) (hVw : ∀ m, V.width m = qWidth m (W m) (S m) (a m))
-    (hVwit : ∀ m, V.witnessLength m = witLen (W m) (S m) (a m))
-    {x : List Bool} (hx : x.length = n) (gs : List GateCode) (φ : Qubits (a n)) :
-    let N := qWidth n (W n) (S n) (a n)
-    let X0 := inputState N (x ++ Universal.encodeCircuit (W n) (S n) gs)
-    let hqAdv : qAdvOff n (W n) (S n) + a n ≤ N := by
+    (h : n + witLen W S a ≤ qWidth n W S a)
+    {x : List Bool} (hx : x.length = n) (gs : List GateCode) (φ : Qubits a) :
+    let N := qWidth n W S a
+    let X0 := inputState N (x ++ Universal.encodeCircuit W S gs)
+    let hqAdv : qAdvOff n W S + a ≤ N := by
       simp only [N, qWidth, qSc0, qHAncOff, qRegOff]; omega
-    embedState (blockEmb n (by rw [hVwit, hVw]; simp only [qWidth, qSc0, qHAncOff, qRegOff,
-        qAdvOff, witLen]; omega))
-        (inputState N x) (combinedQAdv (W n) (S n) (a n) gs φ) =
-      embedState (blockEmb (qAdvOff n (W n) (S n)) hqAdv) X0 φ := by
+    embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
+      embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ := by
   intro N X0 hqAdv
-  have hlen_xb : (x ++ Universal.encodeCircuit (W n) (S n) gs).length = qAdvOff n (W n) (S n) := by
+  have hlen_xb : (x ++ Universal.encodeCircuit W S gs).length = qAdvOff n W S := by
     simp [qAdvOff, Universal.length_encodeCircuit, hx]
   rw [combinedQAdv, embedState_eq_sum, embedState_eq_sum, map_sum]
   refine Finset.sum_congr rfl fun z _ => congrArg (φ.ofLp z • ·) ?_
@@ -410,12 +407,12 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
   refine funext_readBit fun p => ?_
   by_cases hp : p < N
   · rw [readBit_of_lt _ hp, readBit_of_lt _ hp, glue_blockEmb_apply, glue_blockEmb_apply]
-    by_cases hqa : qAdvOff n (W n) (S n) ≤ p ∧ p < qAdvOff n (W n) (S n) + a n
+    by_cases hqa : qAdvOff n W S ≤ p ∧ p < qAdvOff n W S + a
     · rw [dite_eq_left hqa, dite_eq_left (by simp only [qAdvOff, witLen] at hqa ⊢; omega),
         glue_blockEmb_apply, dite_eq_left (by simp only [qAdvOff] at hqa; omega)]
       exact congrArg z (Fin.ext (by dsimp only [qAdvOff] at *; omega))
     · rw [dite_eq_right hqa]
-      by_cases hwit : n ≤ p ∧ p < n + witLen (W n) (S n) (a n)
+      by_cases hwit : n ≤ p ∧ p < n + witLen W S a
       · rw [dite_eq_left hwit, glue_blockEmb_apply,
           dite_eq_right (by simp only [qAdvOff] at hqa; omega),
           ← readBit_fin (inputState _ _), readBit_inputState (by
@@ -449,7 +446,9 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
   set X0 := inputState N (x ++ Universal.encodeCircuit (W n) (S n) gs)
   have hlen_xb : (x ++ Universal.encodeCircuit (W n) (S n) gs).length = qAdvOff n (W n) (S n) := by
     simp [qAdvOff, Universal.length_encodeCircuit, n]
-  have hemb_eq := embedState_combinedQAdv V (fun _ => rfl) (fun _ => rfl) (x := x) rfl gs φ
+  have hVw : V.width n = N := rfl
+  have hVg : V.gates n = qSimCodes n (W n) (S n) (a n) := rfl
+  have hemb_eq := embedState_combinedQAdv (V.add_witnessLength_le n) rfl gs φ
   have hsetup : Circuit.eval (Circuit.ofCodes N (setupCodes n (W n) (S n) (a n)))
       (embedState (blockEmb (qAdvOff n (W n) (S n)) _) X0 φ) =
       embedState (blockEmb (qRegOff n (W n) (S n) (a n)) (qLayout n (W n) (S n) (a n)).reg_end) X0
@@ -459,12 +458,10 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
     rw [map_smul, embedState_ket, Circuit.eval_ofCodes_ket (isClassical_setupCodes (hna n)),
       classicalRun_setupCodes_glue (hna n) rfl (Universal.length_encodeCircuit _ _ _).le z,
       embedState_ket, embedState_ket]
-  rw [UniformVerifierFamily.acceptProb]
-  change measureProb (Circuit.eval (Circuit.ofCodes N (qSimCodes n (W n) (S n) (a n)))
-    (embedState (V.witnessQubits n) (inputState N x)
-      (combinedQAdv (W n) (S n) (a n) gs φ))) (accepting N) = _
-  rw [show V.witnessQubits n = blockEmb n _ from rfl, hemb_eq, qSimCodes, List.append_assoc,
-    Circuit.ofCodes_append, Circuit.eval_append, hsetup]
+  unfold UniformVerifierFamily.acceptProb
+  rw [show x.length = n from rfl, hVw, hVg]
+  dsimp only [UniformVerifierFamily.witnessQubits]
+  rw [hemb_eq, qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append, hsetup]
   refine UniversalSim.measureProb_codes_embedState_swap_encodeCircuit (hW_pos n)
     (by simp [qRegOff, qAdvOff]) (qLayout n (W n) (S n) (a n)) hlen hgs X0
     (fun i hi => ?_) (fun j hj => ?_) (fun k hk => ?_) _
@@ -645,6 +642,18 @@ private theorem classicalRun_advicePrepCodes {n w W : ℕ} (hnw : n + w ≤ W) (
         List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp [hx]; omega)]
       simp [hpnot]
 
+private theorem acceptProb_advicePrep_eq (V : UniformVerifierFamily)
+    (adv : ∀ n, Fin (V.witnessLength n) → Bool) (n : ℕ) {x : List Bool} (hx : x.length = n) :
+    Quantum.acceptProb (V.width n) (advicePrepCodes n (adv n) ++ V.gates n) x =
+      V.acceptProb x (ket (adv x.length)) := by
+  subst hx
+  unfold Quantum.acceptProb
+  rw [Circuit.ofCodes_append, Circuit.run, Circuit.eval_append,
+    Circuit.eval_ofCodes_ket (isClassical_advicePrepCodes (V.add_witnessLength_le _) _),
+    classicalRun_advicePrepCodes (V.add_witnessLength_le _) _ rfl,
+    ← V.acceptProb_ket x (adv x.length)]
+  rfl
+
 /-- **`BQP/poly = BQPWithClassicalAdvice encBits`**: non-uniform polynomial-size quantum circuits
 over `{H, NOT, CNOT, Toffoli}` coincide with uniform quantum verifiers receiving polynomial-length
 classical advice. -/
@@ -665,15 +674,7 @@ theorem BQPWithClassicalAdvice_encBits_eq_BQPPoly :
   · rcases List.mem_append.mp hg with hg | hg
     · exact (isClassical_advicePrepCodes (V.add_witnessLength_le n) (adv n) g hg).2
     · exact V.wellFormed n g hg
-  · have hprob : Quantum.acceptProb (V.width n) (advicePrepCodes n (adv n) ++ V.gates n) x =
-        V.acceptProb x (ket (adv n)) := by
-      unfold Quantum.acceptProb
-      rw [Circuit.ofCodes_append, Circuit.run, Circuit.eval_append,
-        Circuit.eval_ofCodes_ket (isClassical_advicePrepCodes (V.add_witnessLength_le n) (adv n)),
-        classicalRun_advicePrepCodes (V.add_witnessLength_le n) (adv n) hx]
-      simpa [hx] using (V.acceptProb_ket x (adv hx.symm)).symm
-    subst hx
-    rw [hprob]
+  · rw [acceptProb_advicePrep_eq V adv n hx]
     exact hV x
 
 /-! ### 6. Equivalence of `BQPQCircuitPoly` and `BQPQPoly` via `Universal` -/
@@ -1032,7 +1033,8 @@ private theorem acceptProb_amplify_tensorAdvice_le (V : UniformVerifierFamily)
     fun u _ _ => Finset.prod_nonneg fun j _ => hq0 _) hbad
   rw [Finset.mem_filter] at hu ⊢
   refine ⟨Finset.mem_univ _, ?_⟩
-  have hcard := Finset.card_filter_not (Finset.univ : Finset (Fin (2 * r x.length)))
+  have hcard := Finset.card_filter_add_card_filter_not
+    (s := (Finset.univ : Finset (Fin (2 * r x.length))))
     (fun j => u j ∈ accepting (V.width x.length))
   simp only [← Finset.mem_compl, Finset.card_univ, Fintype.card_fin] at hcard
   omega
