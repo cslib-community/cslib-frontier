@@ -4811,11 +4811,12 @@ private theorem dcl_buildField_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
     · have h5 := dcl_emitSc_delim_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) hv call idx hidx
         pre ({ ts with pW := 0, tSc := tapeBits v.bits.length v, pSc := 0 })
         (st0 := st0 + 1 + (W + 1) + (W - v.bits.length + 1) + (v.bits.length + 1))
-        rfl rfl rfl rfl htIn hpIn htBnd hpBnd
+        htW rfl rfl rfl htIn hpIn htBnd hpBnd
       have h6 := dcl_eraseSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) hv call idx
         ({ ts with
-            tIn := wordTape (pre ++ chunk), pIn := 1 + ((pre ++ chunk).length : ℤ),
-            pBnd := 1 + ((pre ++ chunk).length : ℤ) })
+            tIn := wordTape (pre ++ delimit v.bits),
+            pIn := 1 + ((pre ++ delimit v.bits).length : ℤ),
+            pBnd := 1 + ((pre ++ delimit v.bits).length : ℤ) })
         (st0 := st0 + 1 + (W + 1) + (W - v.bits.length + 1) + (v.bits.length + 1) +
           (2 * v.bits.length + 1)) htW hpW htSc hpSc
       refine ⟨1 + (W + 1) + (W - v.bits.length + 1) + (v.bits.length + 1) +
@@ -4828,8 +4829,8 @@ private theorem dcl_buildField_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
         rfl rfl rfl htIn hpIn hpBnd
       have h6 := dcl_eraseSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) hv call idx
         ({ ts with
-            tIn := wordTape (pre ++ chunk), pIn := 1 + ((pre ++ chunk).length : ℤ),
-            pBnd := 1 + ((pre ++ chunk).length : ℤ) })
+            tIn := wordTape (pre ++ v.bits), pIn := 1 + ((pre ++ v.bits).length : ℤ),
+            pBnd := 1 + ((pre ++ v.bits).length : ℤ) })
         (st0 := st0 + 1 + (W + 1) + (W - v.bits.length + 1) + (v.bits.length + 1) +
           (v.bits.length + 1)) htW hpW htSc hpSc
       refine ⟨1 + (W + 1) + (W - v.bits.length + 1) + (v.bits.length + 1) +
@@ -5070,7 +5071,7 @@ private theorem dcl_buildInput_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
             tIn := wordTape enc, pIn := 1 + (enc.length : ℤ),
             tBnd := bndTape, pBnd := 1 + (enc.length : ℤ) } : TapeState kTM).toCfg
         (.inr (.inr (.inr (call, .finishIn)))) (st0 + 1 + S0 + S1 + S2 + S3 + S4)) := by
-    simpa only [dclNextField, h44, h45, ↓reduceIte, ↓reduceDIte, henc_eq, mkPre] using d4
+    simpa only [dclNextField, h44, h45, ↓reduceIte, ↓reduceDIte, q, henc_eq, mkPre] using d4
   have hchain := ((((((hinit.trans d0' (hk_eq _)).trans d1' (hk_eq _)).trans d2'
     (hk_eq _)).trans d3' (hk_eq _)).trans d4' (hk_eq _)).trans hfin (hk_eq _)).trans hrew
     (hk_eq _)
@@ -6989,7 +6990,7 @@ private theorem eval_kind_dcl {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
       ⟨false, 1, .tapeG, a, .const0, cont⟩
       ts rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
       (fun _ => rfl) rfl rfl ⟨rfl, rfl⟩ ha' trivial
-    simpa only [hev, Fin.val_one] using hrun
+    simpa only [ArgSrc.eval, hev, Fin.val_one] using hrun
   have h2lt : 2 < 2 ^ W :=
     lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hW)
   fin_cases k
@@ -7195,8 +7196,8 @@ private theorem eval_input_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
     (by omega : 0 < W) hu hn r neg ts rfl rfl rfl rfl rfl rfl
   simp only [Wire.toNat_input, i.isLt, ↓reduceIte] at hcmp
   have hread := eval_copyIdx_readIdx_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w)
-    (st0 := st0 + (1 + W + 1 + W + 1)) hu i.isLt r neg ts rfl rfl rfl rfl rfl rfl
-  simp only [Wire.toNat_input] at hread
+    (st0 := st0 + (1 + W + 1 + W + 1)) (u := i.val) (lt_trans i.isLt hn) i.isLt r neg ts
+    rfl rfl rfl rfl rfl rfl
   have hdr := hcmp.trans hread rfl
   cases hbe : (w[i.val] == !neg)
   · have hsub_if :
@@ -7659,7 +7660,14 @@ private theorem ac0Machine_decides {L : Set (List Bool)} (hL : L ∈ DLOGTIMEUni
         List.ext_getElem (by simp) (fun i _ _ => by simp)
       have hcomp := congrFun ((hC w.length).1 (fun i => w[i.val])) 0
       simp only [Circuit.eval, Function.comp_apply, single_apply] at hcomp
-      rw [hcomp, Language.slice_eq_true_iff, hof]
+      have hslice :
+          w ∈ (L : Language Bool) ↔
+            Language.slice (L : Language Bool) w.length (fun i : Fin w.length => w[i.val]) =
+              true :=
+        ⟨fun hw => Language.slice_eq_true_iff.mpr (by simpa only [hof] using hw),
+          fun hs => by simpa only [hof] using Language.slice_eq_true_iff.mp hs⟩
+      rw [hcomp]
+      exact hslice
 
 /-- **`DLOGTIME`-uniform `AC⁰ ⊆ LH`**: every language decided by a `DLOGTIME`-uniform
 constant-depth polynomial-size Boolean circuit family lies in the logarithmic-time hierarchy
