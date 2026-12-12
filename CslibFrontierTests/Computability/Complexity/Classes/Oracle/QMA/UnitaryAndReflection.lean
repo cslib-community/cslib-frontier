@@ -70,12 +70,12 @@ example :
 
 example :
     UnitaryOracleCircuit.queryCount
-      [.gate (false, (false, 0, [])), .query ⟨false, none, [0, 1]⟩] = 1 := by
+      [.gate (false, ⟨false, 0, []⟩), .query ⟨false, none, [0, 1]⟩] = 1 := by
   decide
 
 example :
     UnitaryOracleCircuit.maxQueryArity
-      [.gate (false, (false, 0, [])), .query ⟨true, some 2, [0, 1]⟩] = 2 := by
+      [.gate (false, ⟨false, 0, []⟩), .query ⟨true, some 2, [0, 1]⟩] = 2 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -88,25 +88,24 @@ def trivialVerifier : UniformUnitaryOracleVerifierFamily where
 
 example : (trivialVerifier.description 3).width = 4 := rfl
 
--- Ordinary-import `decide` checks for exposed `Decidable` well-formedness instances and
--- `decohereWitness` width / query-count preservation lemmas.
+-- Ordinary-import `decide` checks for `Decidable` well-formedness instances and
+-- `decohereWitness` width / query-count preservation `@[simp]` lemmas.
 example :
     (⟨false, none, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 2 ∧
-    (⟨false, some 0, [1, 2]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
-    ¬(⟨false, some 1, [1, 2]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    (⟨true, some 2, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    ¬(⟨false, some 0, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
     (UnitaryOracleGateCode.query ⟨false, none, [0, 1]⟩).WellFormed 2 ∧
-    (UnitaryOracleGateCode.gate (false, (false, 0, []))).WellFormed 2 ∧
-    ¬(UnitaryOracleGateCode.gate (false, (false, 2, []))).WellFormed 2 := by
+    ¬(UnitaryOracleGateCode.query ⟨false, none, [0, 0]⟩).WellFormed 2 ∧
+    (UnitaryOracleGateCode.gate (false, ⟨false, 0, []⟩)).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.gate (false, ⟨false, 2, []⟩)).WellFormed 2 := by
   decide
 
-example (V : UniformUnitaryOracleVerifierFamily) (n ℓ : ℕ) :
-    (V.decohereWitness.description ℓ).width =
-      (V.description ℓ).width + (V.description ℓ).witnessLength ∧
-    (V.decohereWitness.description ℓ).instructions.queryCount =
-      (V.description ℓ).instructions.queryCount ∧
-    (V.decohereWitness.description ℓ).instructions.queryCountAt n =
-      (V.description ℓ).instructions.queryCountAt n :=
-  ⟨V.width_decohereWitness ℓ, V.queryCount_decohereWitness ℓ, V.queryCountAt_decohereWitness n ℓ⟩
+example (n ℓ : ℕ) :
+    (trivialVerifier.decohereWitness.description ℓ).width = ℓ + 1 ∧
+    (trivialVerifier.decohereWitness.description ℓ).instructions.queryCount = 0 ∧
+    (trivialVerifier.decohereWitness.description ℓ).instructions.queryCountAt n = 0 := by
+  simp
+  simp [trivialVerifier, UnitaryOracleCircuit.queryCount, UnitaryOracleCircuit.queryCountAt]
 
 end CslibFrontierTests.OracleQMAUnitaryOracle
 
@@ -288,8 +287,8 @@ example : realHadamardCount [] = 0 := rfl
 
 example :
     realHadamardCount
-      [.gate (true, (false, 0, [])), .gate (false, (true, 0, [])),
-       .gate (false, (false, 0, [])), .query ⟨false, none, [0]⟩] = 3 := by
+      [.gate (true, ⟨false, 0, []⟩), .gate (false, ⟨true, 0, []⟩),
+       .gate (false, ⟨false, 0, []⟩), .query ⟨false, none, [0]⟩] = 3 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -356,7 +355,7 @@ example (x : List Bool) (d : ℕ) :
     (fun _ s => (s, false)) (fun _ _ => rfl) idOracle_eval x d
 
 example :
-    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate (true, (true, 0, [1]))] = 2 := by
+    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate (true, ⟨true, 0, [1]⟩)] = 2 := by
   decide
 
 example (A : Set (List Bool)) (enc : ℕ ↪ List Bool) :
