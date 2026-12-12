@@ -8869,6 +8869,7 @@ public import CslibFrontier.Computability.MCSP.ZeroErrorAverageCase
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueCoeffNorm
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
+public import CslibFrontier.Computability.Automata.Omega.LAR
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioning
@@ -9219,6 +9220,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initia
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations.Degree
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocol
+public import CslibFrontier.Computability.Automata.Tree.Infinite
 public import CslibFrontier.Foundations.Data.Finset.Quantile
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Incidence
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK
