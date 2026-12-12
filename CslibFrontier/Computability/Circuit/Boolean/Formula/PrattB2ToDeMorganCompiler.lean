@@ -17,8 +17,6 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomR
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
 import CslibFrontier.Computability.Communication.XorPeriodAndMuxSensitivityKRW
-import CslibFrontier.Probability.MinEntropy.ChainRule
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -59,12 +57,12 @@ registration rather than claiming finished registered cited endpoints.
   regime, not their full `c · n` `#SAT`/shrinkage theorem): every `B₂` formula `F` on `n` bits is
   constant on a nonempty `𝔽₂`-affine subspace of dimension at least `n - (F.leafSize + 1) / 2`
   (`exists_monochromatic_injective_affine_of_b2Formula`,
-  `exists_monochromatic_affineSubspace_of_b2Formula`), yielding the `2 * (n - d) + 1` `B₂`
-  formula lower bound for `(n, d)`-affine dispersers
-  (`two_mul_sub_add_one_le_b2FormulaSize_of_isAffineDisperser`) and tightness of the greedy
+  `exists_monochromatic_affineSubspace_of_b2Formula`), yielding the subtraction-free
+  `2 * n + 1 ≤ b2FormulaSize f + 2 * d` lower bound for `(n, d)`-affine dispersers
+  (`two_mul_add_one_le_b2FormulaSize_add_of_isAffineDisperser`) and tightness of the greedy
   affine-twig codimension `(L + 1) / 2` bound at `L = 2 * m` on
   `AffineDisperser.Li.splitDotProduct (2 * m)` (`b2FormulaSize_splitDotProduct_even_le`,
-  `isAffineDisperser_splitDotProduct_even`).
+  paired with `AffineDisperser.Li.isAffineDisperser_splitDotProduct_even`).
 * No primary-source theorem, section, or page locators in Pratt (1975), Chockler and Zwick (2001),
   or Seto and Tamaki (2013) are claimed here, and no endpoint is registered in
   `CslibFrontierResults/`.
@@ -100,10 +98,9 @@ registration rather than claiming finished registered cited endpoints.
   `R_p`.
 * `Cslib.Circuits.Boolean.exists_monochromatic_injective_affine_of_b2Formula`,
   `Cslib.Circuits.Boolean.exists_monochromatic_affineSubspace_of_b2Formula`,
-  `Cslib.Circuits.Boolean.two_mul_sub_add_one_le_b2FormulaSize_of_isAffineDisperser`,
-  `Cslib.Circuits.Boolean.b2FormulaSize_splitDotProduct_even_le`,
-  `Cslib.Circuits.Boolean.isAffineDisperser_splitDotProduct_even`: greedy `L < 2n` affine-twig
-  monochromatic subspace bound, disperser lower bound, and `splitDotProduct` tightness.
+  `Cslib.Circuits.Boolean.two_mul_add_one_le_b2FormulaSize_add_of_isAffineDisperser`,
+  `Cslib.Circuits.Boolean.b2FormulaSize_splitDotProduct_even_le`: greedy `L < 2n` affine-twig
+  monochromatic subspace bound, disperser lower bound, and `splitDotProduct` upper bound.
 
 ## References
 
@@ -780,45 +777,41 @@ theorem formulaSize_le_leafSize_of_allUnateB2 {f : BooleanFunction n}
     (leafSize_unateB2ToDeMorgan_le F)
 
 /-- Restrict a `B₂` formula by replacing each fixed coordinate of `ρ` with a constant gate. -/
-@[expose] def b2Restrict (ρ : PartialAssignment (Fin n)) :
-    Formula (fullSignature 2 Bool) n → Formula (fullSignature 2 Bool) n
-  | .input i =>
-    match ρ i with
-    | none => .input i
-    | some b => Formula.gate (σ := fullSignature 2 Bool) (FullOp.con b) fun j => Fin.elim0 j
-  | .gate op args => .gate op fun j => b2Restrict ρ (args j)
+@[expose] def b2Restrict (ρ : PartialAssignment (Fin n))
+    (F : Formula (fullSignature 2 Bool) n) : Formula (fullSignature 2 Bool) n :=
+  F.bind fun i => (ρ i).elim (.input i) fun b =>
+    Formula.gate (σ := fullSignature 2 Bool) (FullOp.con b) Fin.elim0
 
 /-- `b2Restrict ρ F` evaluates to `F` composed with `ρ.fill`. -/
 theorem eval_b2Restrict (ρ : PartialAssignment (Fin n)) (F : Formula (fullSignature 2 Bool) n)
     (x : BitString n) :
     (b2Restrict ρ F).eval fullInterpretation x = F.eval fullInterpretation (ρ.fill x) := by
-  induction F with
-  | input i =>
-    dsimp only [b2Restrict]
-    cases h : ρ i with
-    | none => simp only [Formula.eval_input, PartialAssignment.fill, h, Option.getD_none]
-    | some b => simp only [Formula.eval_input, PartialAssignment.fill, h, Option.getD_some]; rfl
-  | gate op args ih =>
-    simp only [b2Restrict, Formula.eval_gate]
-    congr 1; funext j; exact ih j
+  rw [b2Restrict, Formula.eval_bind]
+  congr 1 with i
+  cases h : ρ i with
+  | none => simp [PartialAssignment.fill, h]
+  | some b =>
+    simp only [Option.elim_some, PartialAssignment.fill, h, Option.getD_some]
+    rfl
 
 /-- `b2Restrict ρ F` keeps exactly the leaves of `F` reading free coordinates of `ρ`. -/
 theorem leafSize_b2Restrict (ρ : PartialAssignment (Fin n)) (F : Formula (fullSignature 2 Bool) n) :
     (b2Restrict ρ F).leafSize = F.leafSizeIn ρ.free := by
   induction F with
   | input i =>
-    dsimp only [b2Restrict]
     cases h : ρ i with
     | none =>
       have hmem : i ∈ ρ.free := by simp [PartialAssignment.free, h]
-      simp [Formula.leafSizeIn, hmem]
+      simp [b2Restrict, h, Formula.leafSizeIn, hmem]
     | some b =>
       have hnot : i ∉ ρ.free := by simp [PartialAssignment.free, h]
-      simp only [Formula.leafSizeIn, hnot, ↓reduceIte]
+      simp only [b2Restrict, Formula.input_bind, h, Option.elim_some, Formula.leafSizeIn, hnot,
+        ↓reduceIte]
       exact (Formula.leafSize_gate (σ := fullSignature 2 Bool) (FullOp.con b) _).trans
         (Finset.sum_eq_zero fun j _ => Fin.elim0 j)
   | gate op args ih =>
-    simp only [b2Restrict, Formula.leafSize_gate, Formula.leafSizeIn_gate]
+    simp only [b2Restrict, Formula.gate_bind, Formula.leafSize_gate,
+      Formula.leafSizeIn_gate] at ih ⊢
     exact Finset.sum_congr rfl fun j _ => ih j
 
 private theorem one_le_leafSizeIn_singleton_of_flip {f : BooleanFunction n}
@@ -1062,9 +1055,7 @@ private theorem exists_monochromatic_injective_affine_res :
     intro n d res hclean hL hdn
     cases d with
     | zero =>
-      refine ⟨fun _ => 0,
-        isAffine_const (fun b : BitString n => funext fun k => BooleanRing.add_self (b k))
-          (0 : BitString n),
+      refine ⟨fun _ => 0, isAffine_const BitString.add_self (0 : BitString n),
         fun u v _ => Subsingleton.elim u v, resEval res 0, fun u => by rw [Subsingleton.elim u 0]⟩
     | succ d' =>
       cases res with
@@ -1143,9 +1134,7 @@ theorem exists_monochromatic_affineSubspace_of_b2Formula (F : Formula (fullSigna
     · rw [(hg.finrank_direction_map_top hinj).trans (Module.finrank_fin_fun Bool)]
       omega
   · let g : BitString 0 → BitString n := fun _ => 0
-    have hg : IsAffine g :=
-      isAffine_const (fun b : BitString n => funext fun k => BooleanRing.add_self (b k))
-        (0 : BitString n)
+    have hg : IsAffine g := isAffine_const BitString.add_self (0 : BitString n)
     have hinj : Function.Injective g := fun u v _ => Subsingleton.elim u v
     refine ⟨(⊤ : AffineSubspace Bool (BitString 0)).map hg.toAffineMap,
       ⟨g 0, AffineSubspace.mem_map.2 ⟨0, trivial, rfl⟩⟩,
@@ -1153,12 +1142,13 @@ theorem exists_monochromatic_affineSubspace_of_b2Formula (F : Formula (fullSigna
     obtain ⟨u, -, rfl⟩ := AffineSubspace.mem_map.1 hx
     rfl
 
-/-- Every `(n, d)`-affine disperser (`d ≤ n`) requires `B₂` formula leaf size at least
-`2 * (n - d) + 1`. -/
-theorem two_mul_sub_add_one_le_b2FormulaSize_of_isAffineDisperser {d : ℕ} (hd : d ≤ n)
+/-- Every `(n, d)`-affine disperser requires `B₂` formula leaf size at least `2 * (n - d) + 1`,
+stated without `ℕ` subtraction as `2 * n + 1 ≤ b2FormulaSize f + 2 * d`. -/
+theorem two_mul_add_one_le_b2FormulaSize_add_of_isAffineDisperser {d : ℕ}
     {f : BooleanFunction n} (hf : IsAffineDisperser f d) :
-    2 * (n - d) + 1 ≤ b2FormulaSize f := by
-  refine le_b2FormulaSize_iff.mpr fun F hF => ?_
+    2 * n + 1 ≤ b2FormulaSize f + 2 * d := by
+  obtain ⟨F, hF, hL⟩ := exists_computes_b2_leafSize_eq f
+  rw [← hL]
   by_contra hlt
   have hdn : d + (F.leafSize + 1) / 2 ≤ n := by omega
   obtain ⟨g, hg, hinj, c, hc⟩ := exists_monochromatic_injective_affine_of_b2Formula F hdn
@@ -1226,70 +1216,16 @@ theorem b2FormulaSize_splitDotProduct_even_le (m : ℕ) :
     congr 2; ext; simp only [finCongr_apply, Fin.val_cast]; omega
   exact (b2FormulaSize_le hcomp).trans_eq (leafSize_b2SplitDot m m le_rfl)
 
-/-- `splitDotProduct (2 * m)` is an affine disperser for dimension `m + 1`, showing tightness of
-the greedy affine-twig codimension `(L + 1) / 2` bound at `L = 2 * m`. -/
-theorem isAffineDisperser_splitDotProduct_even (m : ℕ) :
-    IsAffineDisperser (AffineDisperser.Li.splitDotProduct (2 * m)) (m + 1) := by
-  intro g hg hinj
-  by_contra hconst
-  push Not at hconst
-  let c : Bool := AffineDisperser.Li.splitDotProduct (2 * m) (g 0)
-  have hval : ∀ u : BitString (m + 1), AffineDisperser.Li.splitDotProduct (2 * m) (g u) = c :=
-    fun u => hconst u 0
-  let A : PMF (BitString (2 * m)) := (Probability.PMF.uniformOfFintype (BitString (m + 1))).map g
-  let B : PMF (BitString (2 * m)) :=
-    (Probability.PMF.uniformOfFintype (BitString (m + 1))).map hg.linearMap
-  have hlog : Real.logb 2 (Fintype.card (BitString (m + 1))) = ((m + 1 : ℕ) : ℝ) := by
-    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
-      Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
-  have hminA : ((m + 1 : ℕ) : ℝ) ≤ Probability.PMF.minEntropy A :=
-    Probability.PMF.le_minEntropy_map_of_injOn _ hinj.injOn
-      (Probability.PMF.minEntropy_uniformOfFintype.trans hlog).ge
-  have hminB : ((m + 1 : ℕ) : ℝ) ≤ Probability.PMF.minEntropy B :=
-    Probability.PMF.le_minEntropy_map_of_injOn _ (hg.linearMap_injective hinj).injOn
-      (Probability.PMF.minEntropy_uniformOfFintype.trans hlog).ge
-  have hsum_const : ∀ u v : BitString (m + 1),
-      AffineDisperser.Li.splitDotProduct (2 * m) (g u + hg.linearMap v) = c := by
-    intro u v
-    have hadd : g u + hg.linearMap v = g (u + v) := by
-      have h := hg u v 0
-      rw [add_zero] at h
-      rw [hg.linearMap_apply, ← add_assoc, h]
-    rw [hadd, hval]
-  have hlaw : ((A.bind fun a => B.map fun b => a + b).map
-      fun x : BitString (2 * m) => fun _ : Fin 1 =>
-        AffineDisperser.Li.splitDotProduct (2 * m) x) = PMF.pure (fun _ : Fin 1 => c) := by
-    simp only [A, B, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, hsum_const]
-    have hinner : (Probability.PMF.uniformOfFintype (BitString (m + 1))).map
-        (Function.const (BitString (m + 1)) (fun _ : Fin 1 => c)) =
-        PMF.pure (fun _ : Fin 1 => c) := PMF.map_const ..
-    change ((Probability.PMF.uniformOfFintype (BitString (m + 1))).bind fun _ =>
-      (Probability.PMF.uniformOfFintype (BitString (m + 1))).map
-        (Function.const (BitString (m + 1)) (fun _ : Fin 1 => c))) = _
-    rw [hinner, PMF.bind_const]
-  have hdist := AffineDisperser.Li.isSumsetExtractor_splitDotProduct (2 * m) (m + 1) (m + 1)
-    A B hminA hminB
-  rw [hlaw] at hdist
-  let e : BitString 1 ≃ Bool := Equiv.funUnique (Fin 1) Bool
-  have h1 := Probability.PMF.dist_map_le (PMF.pure (fun _ : Fin 1 => c))
-    (Probability.PMF.uniformOfFintype (BitString 1)) e
-  have hpure_map : (PMF.pure (fun _ : Fin 1 => c)).map e = PMF.pure c := by
-    simp [PMF.map, e]
-  rw [hpure_map, Probability.PMF.uniformOfFintype_map_equiv e,
-    Probability.PMF.dist_uniformOfFintype_bool] at h1
-  have hmod : (2 * m) % 2 = 0 := by omega
-  have hexp : (((2 * m + (2 * m) % 2 : ℕ) - ((m + 1 : ℕ) : ℝ) - ((m + 1 : ℕ) : ℝ)) / 2) =
-      (-1 : ℝ) := by
-    rw [hmod]; push_cast; ring
-  rw [hexp] at hdist
-  have hquarter : (2 : ℝ) ^ (-1 : ℝ) / 2 = 1 / 4 := by norm_num
-  rw [hquarter] at hdist
-  rcases Bool.eq_false_or_eq_true c with hc | hc
-  · rw [hc] at h1 hdist
-    simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one] at h1
-    norm_num at h1; linarith
-  · rw [hc] at h1 hdist
-    simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero] at h1
-    norm_num at h1; linarith
+-- Non-vacuity and tightness witness pairing
+-- `two_mul_add_one_le_b2FormulaSize_add_of_isAffineDisperser` with
+-- `AffineDisperser.Li.isAffineDisperser_splitDotProduct_even` and
+-- `b2FormulaSize_splitDotProduct_even_le`.
+private example (m : ℕ) :
+    2 * m ≤ b2FormulaSize (AffineDisperser.Li.splitDotProduct (2 * m)) + 1 ∧
+      b2FormulaSize (AffineDisperser.Li.splitDotProduct (2 * m)) ≤ 2 * m :=
+  ⟨by have h := two_mul_add_one_le_b2FormulaSize_add_of_isAffineDisperser
+        (AffineDisperser.Li.isAffineDisperser_splitDotProduct_even m)
+      omega,
+    b2FormulaSize_splitDotProduct_even_le m⟩
 
 end Cslib.Circuits.Boolean

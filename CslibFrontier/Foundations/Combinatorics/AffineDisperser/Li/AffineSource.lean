@@ -548,22 +548,63 @@ theorem exists_independent_affine_sum_of_isAffineSource {n k k₁ k₂ : ℕ}
   rw [AffineSubspace.direction_mk', hV₂_dim]
   exact_mod_cast (by omega : k₂ ≤ k - k₁)
 
-/-- A `(k₁, k₂, ε)` sumset extractor is a `(k, ε)` affine extractor whenever `k₁ + k₂ ≤ k`
-([Li2023, Cor. 7.14]). -/
+/-- Every affine source `X = x₀ + V` satisfies `X = X + (0 + V)` for an independent copy of its
+direction subspace `V`. -/
+private theorem uniformAffine_eq_bind_add_direction {n : ℕ}
+    (A : AffineSubspace Bool (BitString n)) {x₀ : BitString n} (hx₀ : x₀ ∈ A) :
+    uniformAffine A ⟨x₀, hx₀⟩ =
+      (uniformAffine A ⟨x₀, hx₀⟩).bind fun a =>
+        (uniformAffine (AffineSubspace.mk' 0 A.direction)
+          ⟨0, AffineSubspace.self_mem_mk' 0 A.direction⟩).map fun b => a + b := by
+  classical
+  have hstep (v : A.direction) :
+      (uniformAffine (AffineSubspace.mk' 0 A.direction)
+        ⟨0, AffineSubspace.self_mem_mk' 0 A.direction⟩).map (fun b => (x₀ + v.val) + b) =
+      uniformAffine A ⟨x₀, hx₀⟩ := by
+    rw [uniformAffine_mk'_eq_map 0 A.direction, uniformAffine_eq_map_direction A hx₀,
+      PMF.map_comp]
+    relabel_uniform (Equiv.addLeft v) with w
+    change x₀ + v.val + (0 + w.val) = x₀ + (v.val + w.val)
+    rw [zero_add, add_assoc]
+  conv_rhs => rw [uniformAffine_eq_map_direction A hx₀, PMF.bind_map]
+  rw [show ((fun a =>
+      (uniformAffine (AffineSubspace.mk' 0 A.direction)
+        ⟨0, AffineSubspace.self_mem_mk' 0 A.direction⟩).map fun b => a + b) ∘
+      fun v : A.direction => x₀ + v.val) =
+      Function.const A.direction (uniformAffine A ⟨x₀, hx₀⟩) from
+    funext hstep]
+  exact (PMF.bind_const _ _).symm
+
+/-- A `(k₁, k₂, ε)` sumset extractor is a `(k, ε)` affine extractor whenever `k₁ ≤ k` and `k₂ ≤ k`
+([Li2023, Cor. 7.14]), since every affine source `X = x₀ + V` satisfies `X = X + (0 + V)` with
+both independent summands having min-entropy `k`. -/
 theorem isAffineExtractor_of_isSumsetExtractor {n m k k₁ k₂ : ℕ} {ε : ℝ}
-    {ext : BitString n → BitString m} (hk : k₁ + k₂ ≤ k)
+    {ext : BitString n → BitString m} (hk₁ : k₁ ≤ k) (hk₂ : k₂ ≤ k)
     (hext : IsSumsetExtractor ext k₁ k₂ ε) :
     IsAffineExtractor ext k ε := fun _ hX => by
-  obtain ⟨A, B, hA, _, hkB, rfl⟩ := exists_independent_affine_sum_of_isAffineSource hX hk
-  exact hext A B (minEntropy_of_isAffineSource hA).ge hkB
+  rcases hX with ⟨A, ⟨x₀, hx₀⟩, hdim, rfl⟩
+  have hminA : (k₁ : ℝ) ≤ minEntropy (uniformAffine A ⟨x₀, hx₀⟩) :=
+    le_trans (by
+      rw [hdim]
+      exact_mod_cast hk₁) (minEntropy_uniformAffine A ⟨x₀, hx₀⟩).ge
+  have hminB : (k₂ : ℝ) ≤ minEntropy
+      (uniformAffine (AffineSubspace.mk' 0 A.direction)
+        ⟨0, AffineSubspace.self_mem_mk' 0 A.direction⟩) :=
+    le_trans (by
+      rw [AffineSubspace.direction_mk', hdim]
+      exact_mod_cast hk₂) (minEntropy_uniformAffine _ _).ge
+  rw [uniformAffine_eq_bind_add_direction A hx₀]
+  exact hext _ _ hminA hminB
 
 /-- A `(k₁, k₂, ε)` sumset extractor outputting at least one bit with `ε < 1 / 2` yields an
-`IsAffineDisperser` for dimension `k ≥ k₁ + k₂` ([Li2023, Cor. 7.14]). -/
+`IsAffineDisperser` for dimension `k` whenever `k₁ ≤ k` and `k₂ ≤ k` ([Li2023, Cor. 7.14]). -/
 theorem isAffineDisperser_of_isSumsetExtractor {n m k k₁ k₂ : ℕ} {ε : ℝ}
-    {ext : BitString n → BitString m} (hm : 0 < m) (hε : ε < 1 / 2) (hk : k₁ + k₂ ≤ k)
+    {ext : BitString n → BitString m} (hm : 0 < m) (hε : ε < 1 / 2)
+    (hk₁ : k₁ ≤ k) (hk₂ : k₂ ≤ k)
     (hext : IsSumsetExtractor ext k₁ k₂ ε) :
     IsAffineDisperser (fun x => ext x ⟨0, hm⟩) k :=
-  isAffineDisperser_of_isAffineExtractor hm hε (isAffineExtractor_of_isSumsetExtractor hk hext)
+  isAffineDisperser_of_isAffineExtractor hm hε
+    (isAffineExtractor_of_isSumsetExtractor hk₁ hk₂ hext)
 
 end AffineSource
 
