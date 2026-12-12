@@ -46,32 +46,25 @@ private theorem sum_choose_mass (m d : ℕ) :
   induction d generalizing m with
   | zero => simp
   | succ d ih =>
-    rcases m with _ | m
+    rcases m with _ | _ | m
     · simpa [Finset.sum_range_succ'] using (Nat.one_le_two_pow (n := d + 1))
-    have he : (∑ j ∈ Finset.range (d + 1 + 1), (m + 1).choose j) =
-        2 * (∑ j ∈ Finset.range (d + 1), m.choose j) + m.choose (d + 1) := by
-      rw [Finset.sum_range_succ']
-      simp only [Nat.choose_succ_succ, Finset.sum_add_distrib, Nat.choose_zero_right]
-      have hx := Finset.sum_range_succ' (m.choose) (d + 1)
-      rw [Finset.sum_range_succ, Nat.choose_zero_right] at hx
-      simp only [Nat.succ_eq_add_one] at *
+    · simpa [Finset.sum_range_succ', Nat.choose_succ_succ, pow_succ] using
+        Nat.mul_le_mul_right 2 (Nat.one_le_two_pow (n := d))
+    · have hx := (Finset.sum_range_succ' (m + 1).choose (d + 1)).symm.trans
+        (Finset.sum_range_succ _ _)
+      rw [Nat.choose_zero_right] at hx
+      rw [Finset.sum_range_succ', Nat.choose_zero_right]
+      simp_rw [Nat.choose_succ_succ (m + 1), Nat.succ_eq_add_one]
+      rw [Finset.sum_add_distrib, Nat.add_sub_cancel]
+      have hh : m.choose d ≤ (m + 1).choose (d + 1) := by rw [Nat.choose_succ_succ]; omega
+      have h := (ih (m + 1)).trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ hh) _)
+      have he' : 2 ^ (d + 2) - 1 = 2 * (2 ^ (d + 1) - 1) + 1 := by
+        have := Nat.one_le_two_pow (n := d + 1)
+        rw [pow_succ]
+        omega
+      rw [he', add_mul, one_mul, mul_assoc]
+      have := pow_succ 2 d
       omega
-    rw [he, Nat.add_sub_cancel]
-    by_cases hm : m = 0
-    · subst m
-      simpa [Finset.sum_range_succ', pow_succ] using (Nat.one_le_two_pow (n := d))
-    have hh : (m - 1).choose d ≤ m.choose (d + 1) := by
-      obtain ⟨i, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hm
-      rw [Nat.succ_sub_one, Nat.choose_succ_succ]
-      omega
-    have h := (ih m).trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ hh) _)
-    have he' : 2 ^ (d + 1 + 1) - 1 = 2 * (2 ^ (d + 1) - 1) + 1 := by
-      rw [pow_succ]
-      have : 0 < 2 ^ (d + 1) := by positivity
-      omega
-    rw [he', add_mul, one_mul, mul_assoc, pow_succ]
-    rw [pow_succ] at h
-    omega
 
 private def weight (j : ℕ) : ℝ :=
   (if j = 0 then 1 else 0) - 2 * (-1) ^ j
@@ -93,32 +86,23 @@ private theorem weight_error (m d : ℕ) (hd : 0 < d) :
     rw [he, ite_eq_right (Nat.succ_ne_zero m), sub_sub_cancel, abs_mul, abs_mul]
     simp
 
-private theorem sum_subsets [Fintype κ] [DecidableEq κ] (d : ℕ) (f : ℕ → ℝ)
-    (A : Finset κ) :
-    ∑ t ∈ (Finset.univ : Finset (Finset κ)).filter (fun t => t.card ≤ d),
-      (if t ⊆ A then f t.card else 0) =
-      ∑ j ∈ Finset.range (d + 1), f j * A.card.choose j := by
-  rw [← Finset.sum_filter, ← Finset.sum_fiberwise_of_maps_to (g := Finset.card)
-    (t := Finset.range (d + 1)) (fun t ht =>
-      Finset.mem_range.mpr (Nat.lt_succ_of_le
-        (Finset.mem_filter.mp (Finset.mem_filter.mp ht).1).2))]
-  refine Finset.sum_congr rfl fun j hj => ?_
-  have hle := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
-  have he : (((Finset.univ : Finset (Finset κ)).filter (fun t => t.card ≤ d)).filter
-      (fun t => t ⊆ A)).filter (fun t => t.card = j) = A.powersetCard j := by
-    ext t
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_powersetCard]
-    exact ⟨fun h => ⟨h.1.2, h.2⟩, fun h => ⟨⟨h.2.le.trans hle, h.1⟩, h.2⟩⟩
-  rw [he]
-  calc
-    _ = ∑ _t ∈ A.powersetCard j, f j := Finset.sum_congr rfl fun t ht =>
-      congrArg f (Finset.mem_powersetCard.mp ht).2
-    _ = _ := by rw [Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul, mul_comm]
-
-variable [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
-
-private def smallSubsets (κ : Type*) [Fintype κ] [DecidableEq κ] (d : ℕ) :=
+private def smallSubsets (κ : Type*) [Fintype κ] (d : ℕ) :=
   (Finset.univ : Finset (Finset κ)).filter (fun t => t.card ≤ d)
+
+private theorem sum_subsets [Fintype κ] [DecidableEq κ] (d : ℕ) (f : ℕ → ℝ) (A : Finset κ) :
+    ∑ t ∈ smallSubsets κ d, (if t ⊆ A then f t.card else 0) =
+      ∑ j ∈ Finset.range (d + 1), f j * A.card.choose j := by
+  have he : (smallSubsets κ d).filter (· ⊆ A) = (Finset.range (d + 1)).biUnion A.powersetCard := by
+    ext t
+    simp [smallSubsets, and_comm]
+  rw [← Finset.sum_filter, he, Finset.sum_biUnion fun i _ j _ hij =>
+    Finset.disjoint_left.mpr fun t hi hj =>
+      hij ((Finset.mem_powersetCard.mp hi).2.symm.trans (Finset.mem_powersetCard.mp hj).2)]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [Finset.sum_congr rfl fun t ht => congrArg f (Finset.mem_powersetCard.mp ht).2,
+    Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul, mul_comm]
+
+variable [Fintype ι] [DecidableEq ι] [Fintype κ]
 
 private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
     (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0) {d : ℕ} (hd : 0 < d) :
@@ -131,40 +115,32 @@ private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Fi
       weight t.card * signedCount S {x | t ⊆ A x} =
         ∑ x, (if t ⊆ A x then weight t.card else 0) * s x := by
     rw [signedCount_eq_sum, Finset.sum_filter, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    by_cases ht : t ⊆ A x <;> simp [s, ht]
+    exact Finset.sum_congr rfl fun x _ => by by_cases ht : t ⊆ A x <;> simp [s, ht]
   simp_rw [hsc]
   rw [correlation_mul_card_eq_sum, Finset.sum_comm (s := smallSubsets κ d),
     ← Finset.sum_sub_distrib, Finset.mul_sum]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  refine Finset.sum_le_sum fun x _ => ?_
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x _ => ?_)
   have he : (if x ∈ S ↔ x ∈ T then (1 : ℝ) else -1) =
       (if (A x).card = 0 then (-1 : ℝ) else 1) * s x := by
     by_cases hs : x ∈ S <;> by_cases ha : (A x).card = 0 <;> simp [s, hs, hT, ha]
-  have hs : |s x| = 1 := by simp [s, apply_ite abs]
-  rw [he, ← Finset.sum_mul, ← sub_mul, abs_mul, hs, mul_one, smallSubsets, sum_subsets,
-    weight_error _ _ hd]
+  rw [he, ← Finset.sum_mul, ← sub_mul, abs_mul,
+    show |s x| = 1 by simp [s, apply_ite abs], mul_one, sum_subsets, weight_error _ _ hd]
 
 private theorem sum_mass (A : (ι → Bool) → Finset κ) (d : ℕ) :
     ∑ t ∈ smallSubsets κ d, ({x | t ⊆ A x}.ncard : ℝ) ≤
       Fintype.card (ι → Bool) * (2 : ℝ) ^ d +
         (2 ^ (d + 1) - 1) * ∑ x, (((A x).card - 1).choose d : ℝ) := by
   classical
-  have hcard (t : Finset κ) : ({x | t ⊆ A x}.ncard : ℝ) =
-      ∑ x, if t ⊆ A x then 1 else 0 := by
-    rw [Finset.sum_boole, Set.ncard_eq_toFinset_card']
-    congr 2
-    ext
-    simp
+  have hcard (t : Finset κ) : ({x | t ⊆ A x}.ncard : ℝ) = ∑ x, if t ⊆ A x then 1 else 0 := by
+    rw [Finset.sum_boole, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   simp_rw [hcard]
   rw [Finset.sum_comm, Finset.mul_sum, ← nsmul_eq_mul, ← Finset.card_univ,
     ← Finset.sum_const, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun x _ => ?_
-  rw [smallSubsets, sum_subsets d (fun _ => 1) (A x)]
+  rw [sum_subsets d (fun _ => 1) (A x)]
   simp only [one_mul]
-  have h := sum_choose_mass (A x).card d
   have hp : 1 ≤ 2 ^ (d + 1) := Nat.one_le_two_pow
-  exact_mod_cast h
+  exact_mod_cast sum_choose_mass (A x).card d
 
 private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
     (A : (ι → Bool) → Finset κ)
@@ -178,22 +154,16 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
       2 * √(B * M * N / 2 ^ (Q + Qᵀ).cutRank X) := by
   classical
   intro S N B M
-  let R (t : Finset κ) := {x | t ⊆ A x}
   let D := smallSubsets κ d
-  let K := (2 : ℝ) ^ (Q + Qᵀ).cutRank X
-  have hK : 0 < K := by
-    unfold K
-    positivity
+  have hK : (0 : ℝ) < 2 ^ (Q + Qᵀ).cutRank X := by positivity
   have hn : N = 2 ^ Fintype.card ι := by simp [N, Fintype.card_bool]
   have hc : (D.card : ℝ) = B := by
-    simpa [D, smallSubsets, B] using sum_subsets d (fun _ => 1) (Finset.univ : Finset κ)
+    simpa [D, B] using sum_subsets d (fun _ => 1) (Finset.univ : Finset κ)
   have hw (j : ℕ) : |weight j| ≤ 2 := by
-    by_cases hj : j = 0
-    · norm_num [hj, weight]
-    · rw [weight, ite_eq_right hj, zero_sub, abs_neg, abs_mul]
-      simp
+    unfold weight
+    split_ifs with hj <;> norm_num [hj, abs_mul, abs_pow]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (le_trans
-    (b := 2 * ∑ t ∈ D, |signedCount S (R t)|) ?_ ?_)
+    (b := 2 * ∑ t ∈ D, |signedCount S {x | t ⊆ A x}|) ?_ ?_)
   · rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun t _ => ?_
     rw [abs_mul]
@@ -201,17 +171,17 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
   refine mul_le_mul_of_nonneg_left (Real.le_sqrt_of_sq_le ?_) (by norm_num)
   rw [le_div_iff₀ hK]
   refine (mul_le_mul_of_nonneg_right
-    (sq_sum_le_card_mul_sum_sq (s := D) (f := fun t => |signedCount S (R t)|)) hK.le).trans ?_
+    (sq_sum_le_card_mul_sum_sq (s := D) (f := fun t => |signedCount S {x | t ⊆ A x}|))
+    hK.le).trans ?_
   rw [← hc, mul_assoc, mul_assoc, Finset.sum_mul]
   refine mul_le_mul_of_nonneg_left ?_ (by positivity)
   refine le_trans ?_ (mul_le_mul_of_nonneg_right (sum_mass A d) (Nat.cast_nonneg _))
   rw [Finset.sum_mul]
   refine Finset.sum_le_sum fun t _ => ?_
   obtain ⟨U, V, he⟩ := hr t
-  rw [sq_abs, hn, show R t = _ from he, he]
+  rw [sq_abs, hn, he]
   exact sq_signedCount_quadForm_rectangle_mul_le Q X U V
 
-omit [DecidableEq κ] in
 /-- Count the rectangles containing each input. The only error term is the sum of
 the binomial tail on inputs lying in more than `d` rectangles. -/
 theorem abs_correlation_quadForm_le_of_binomialTail (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
@@ -235,11 +205,10 @@ theorem abs_correlation_quadForm_le_of_binomialTail (Q : Matrix ι ι (ZMod 2)) 
     have h (i : κ) : i ∈ A x ↔ X.domRestrict x ∈ U i ∧ Xᶜ.domRestrict x ∈ V i :=
       Set.ext_iff.mp (huv i) x
     simp only [Set.mem_ofPred_eq, Finset.subset_iff, h, rectangle, mem_iInter, forall_and]
-  have hn : 0 ≤ N := Nat.cast_nonneg _
-  rw [← abs_of_nonneg hn, ← abs_mul, abs_of_nonneg hn]
-  have aux {x y a b : ℝ} (hx : |x - y| ≤ a) (hy : |y| ≤ b) : |x| ≤ a + b := by
-    simpa only [sub_add_cancel] using (abs_add_le (x - y) y).trans (add_le_add hx hy)
-  exact aux (signed_error _ T A hT hd) (weighted_rectangles Q X A hR d)
+  simpa only [sub_add_cancel, abs_mul, Nat.abs_cast] using
+    (abs_add_le _ _).trans
+      (add_le_add (signed_error {x | BitString.quadForm Q x} T A hT hd)
+        (weighted_rectangles Q X A hR d))
 
 variable {V E : Type*} [Finite E]
 
@@ -269,11 +238,8 @@ private theorem tail_of_gap {a N K B r δ T : ℝ} {d w : ℕ}
     unfold M
     rw [pow_succ]
     linarith only [ht, mul_le_mul_of_nonneg_left h2 (by positivity : (0 : ℝ) ≤ 2 ^ d)]
-  have hs : 2 * √(B * M * N / K) ≤ r * N := by
-    apply le_of_mul_le_mul_left _ (by norm_num : (0 : ℝ) < 2⁻¹)
-    rw [← mul_assoc, inv_mul_cancel₀ (by norm_num : (2 : ℝ) ≠ 0), one_mul]
-    apply Real.sqrt_le_iff.mpr
-    refine ⟨by positivity, (div_le_iff₀ hk).mpr ?_⟩
+  have hs : √(B * M * N / K) ≤ r * N / 2 := by
+    refine Real.sqrt_le_iff.mpr ⟨by positivity, (div_le_iff₀ hk).mpr ?_⟩
     calc
       B * M * N ≤ (2 ^ ((w + 1) * d) * (2 ^ (d + 1) * N)) * N := by
         apply mul_le_mul_of_nonneg_right _ hn.le
@@ -285,8 +251,7 @@ private theorem tail_of_gap {a N K B r δ T : ℝ} {d w : ℕ}
       _ ≤ r ^ 2 * K * (N ^ 2 / 4) := mul_le_mul_of_nonneg_right hgap (by positivity)
       _ = _ := by ring
   apply le_of_mul_le_mul_right _ hn
-  rw [add_mul, mul_assoc]
-  exact hc.trans (add_le_add (mul_le_mul_of_nonneg_left hT (by norm_num)) hs)
+  linarith [mul_le_mul_of_nonneg_left hT (by norm_num : (0 : ℝ) ≤ 2)]
 
 /-- Charge only the average binomial tail beyond degree `d` of feasible state counts. -/
 theorem Network.abs_correlation_le_of_binomialTail (N : Network Bool ι V E) (L : Set V)
@@ -302,8 +267,7 @@ theorem Network.abs_correlation_le_of_binomialTail (N : Network Bool ι V E) (L 
   have ha (x) : (A x).card = (N.feasibleCutStates L x).ncard := by
     rw [ncard_eq_toFinset_card']
   have he (x) : x ∈ N.accepted ↔ (A x).card ≠ 0 := by
-    rw [ha, ← Nat.pos_iff_ne_zero, Set.ncard_pos]
-    exact ⟨fun ⟨α, hα⟩ => ⟨_, α, hα, rfl⟩, fun ⟨_, α, hα, _⟩ => ⟨α, hα⟩⟩
+    rw [ha, ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
   have hrect (s : N.edgeCut L → Bool) :
       ∃ (U : Set (N.readIn L → Bool)) (V : Set (↥(N.readIn L)ᶜ → Bool)),
         {x | s ∈ A x} = rectangle (N.readIn L) U V := by

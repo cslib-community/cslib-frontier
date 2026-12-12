@@ -81,17 +81,17 @@ theorem sq_correlation_quadForm_mul_le_of_boundedWitnesses
       ((2 ^ ((Compiler.graph c).edgeCut L).ncard + d).choose d : ℕ) := by
   let N := Compiler.hiddenNetwork c I fun _ => Acc
   have hc : (Finset.Icc 1 d).card = d := by simp
-  have hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ Finset.Icc 1 d := by
-    rintro x ⟨α, hα⟩
-    refine Finset.mem_Icc.mpr ⟨?_, (ncard_feasibleCutStates_le_witnesses c I Acc L x).trans (h x)⟩
-    exact (ncard_pos (toFinite _)).mpr ⟨_, α, hα, rfl⟩
+  have hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ Finset.Icc 1 d := fun x hx =>
+    Finset.mem_Icc.mpr
+      ⟨(ncard_pos (toFinite _)).mpr ((N.nonempty_feasibleCutStates_iff L x).mpr hx),
+        (ncard_feasibleCutStates_le_witnesses c I Acc L x).trans (h x)⟩
   have H := N.sq_correlation_quadForm_mul_le_of_cutMultiplicity L Q _ hD
   rw [hc] at H
   exact H
 
 /-- A circuit can have arbitrarily many witnesses on some inputs. The average
 of the binomial tail on visible inputs pays for all excess feasible cut states. -/
-theorem abs_correlation_quadForm_le_of_witnessTail {σ : Signature} {n k d : ℕ}
+theorem abs_correlation_quadForm_le_of_witnessTail
     (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
     (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
     (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
@@ -181,7 +181,7 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
     ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
       (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 90001 / 50000 * n →
-      ∀ δ : ℝ, 0 ≤ δ →
+      ∀ δ : ℝ,
       (∑ x : Fin n → Bool,
         (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
           δ * 2 ^ n →
@@ -197,7 +197,7 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
   filter_upwards [eventually_narrow_layout hd hγ hγd,
     isLittleO_hardDeficiency.eventually_le_mul (show 0 < γ / 100 by positivity),
     eventually_const_le_mul 20 hγ] with n hlayout he hn
-  intro k σ I Acc c hfan hsize δ hδ ht
+  intro k σ I Acc c hfan hsize δ ht
   let N := Compiler.hiddenNetwork c I fun _ => Acc
   have hacc : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
     simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
@@ -205,7 +205,9 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
       ((n / 2 : ℕ) : ℝ) ≤ (hardMatrix n + (hardMatrix n)ᵀ).cutRank U + γ / 100 * n :=
     (half_le_cutRank_hardMatrix_add n U hU).trans (add_le_add_right he _)
   by_cases hm : 21 / 10 * γ * n ≤ ((min N.readᶜ.ncard (n / 2) : ℕ) : ℝ)
-  · rw [← hacc]
+  · have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
+      ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
+    rw [← hacc]
     exact (small_of_unread N hn hQ hm).trans (le_add_of_nonneg_left (by positivity))
   have hhalf : 21 / 10 * γ * n ≤ ((n / 2 : ℕ) : ℝ) := by
     have hh : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
@@ -266,6 +268,6 @@ theorem eventually_abs_correlation_hardForm_le_of_boundedWitnesses (hd : 1 ≤ d
       omega)
   have hs : (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 90001 / 50000 * n := by
     linarith [Nat.cast_nonneg (α := ℝ) n]
-  simpa using hn k σ I Acc c hfan hs 0 le_rfl (by simp [ht])
+  simpa using hn k σ I Acc c hfan hs 0 (by simp [ht])
 
 end Cslib.Circuits.Frontier
