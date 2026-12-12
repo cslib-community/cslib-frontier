@@ -11,14 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Data.Int.Interval
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Finset.Prod
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Algebra.Order.Ring.Int
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
