@@ -20924,12 +20924,13 @@ noncomputable def scoredTerminalSharedWithOperands :=
 
 /-- The scored evaluator with the restoring copy parent controller and both
 copy arithmetic variants installed. Row value requests reuse its native
-numeric controller. The supplied route addresses source-detector reads. -/
+numeric controller. The supplied route receives the copy scope and source-detector index. -/
 noncomputable def scoredTerminalSharedWithCopies
-    (detector : VecCallData × ℕ → RowOutputStack.ValueOperand.Call SharedGraphCall)
-    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat)
+    (detector : RowOutputStack.ValueOperand.ScopedPort × ℕ →
+      RowOutputStack.ValueOperand.Call SharedGraphCall)
+    (detectorSpace : ComputableInSpace detector RowOutputStack.ValueOperand.encCopyDetectorAddress
       (RowOutputStack.ValueOperand.encCall sharedGraphEnc)
-      fun x => (encPair encVecCallData encNat x).length) :=
+      fun x => (RowOutputStack.ValueOperand.encCopyDetectorAddress x).length) :=
   let out := encOption encDig
   let extract : CopyParentRead.Answer Dig → Option Dig := Sum.elim (fun _ => none) some
   let extractSpace : ComputableInSpace extract (encFinite (CopyParentRead.Answer Dig)) out

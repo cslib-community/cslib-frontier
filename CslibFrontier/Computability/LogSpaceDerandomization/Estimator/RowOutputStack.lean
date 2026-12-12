@@ -2071,6 +2071,9 @@ theorem ScopedPort.budget_copy {γ : Type} {e : γ ↪ List Bool} {V : γ → �
   encScopedPort_mk_budget hd hi
     (IndexedDigitOffset.budget_ofRequest hb (budget_optionSome (budget_prod (budget_const 1) hp)))
 
+/-- Frame the relative copy scope before the binary source-detector index. -/
+abbrev encCopyDetectorAddress := encPair encScopedPort encNat
+
 /-- The copy request pays for its addresses and displacement. The absolute
 digit place is reconstructed from the caller's saved request. -/
 theorem ScopedPort.length_copy (descriptor ordinal base place gap : ℕ)
@@ -3088,14 +3091,14 @@ theorem budget_copyReadReplay (primary : Bool) (rounds : ℕ)
 place from a replayed leaf. A malformed trace or internal node has no leaf. -/
 noncomputable def copyReadLeaf (primary : Bool) (rounds : ℕ)
     (state : Option (RowCallData m × (copyWeightedExpr primary rounds).ScheduleContext)) :
-    Option ((RowCallData m ⊕ VecCallData) × ℕ) :=
+    Option ((RowCallData m ⊕ ℕ) × ℕ) :=
   state.bind fun (row, ctx) =>
     (ctx.node.bind fun node => node.val.leaf?).map fun input =>
-      (input.lowerCall row, ctx.place)
+      (input.lowerAddress row, ctx.place)
 
 /-- Frame the lower row or source-detector call before its binary digit place. -/
 abbrev encCopyReadAddress (m : ℕ) :=
-  encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat
+  encPair (encSum (encRowCallData (m := m)) encNat) encNat
 
 /-- An empty request or the framed lower read address. -/
 abbrev encCopyReadLeaf (m : ℕ) := encOption (encCopyReadAddress m)
@@ -3110,7 +3113,7 @@ theorem copyReadLeaf_space (m : ℕ) (primary : Bool) (rounds : ℕ) :
   let er := encRowCallData (m := m)
   let ec := encScheduleContext e
   let eb := encCopyReadLeaf m
-  let el := encSum er encVecCallData
+  let el := encSum er encNat
   let en := encFinite e.ScheduledNode
   let ep := encPair er encNat
   have context := snd er ec
@@ -3120,7 +3123,7 @@ theorem copyReadLeaf_space (m : ℕ) (primary : Bool) (rounds : ℕ) :
   have args := budget_prod (budget_prod row place) root
   have rowArg := (fst ep en).fst'
   have placeArg := (fst ep en).snd'
-  have call := budget_copyWeightedLeafCall primary rounds rowArg (snd ep en)
+  have call := budget_copyWeightedLeafAddress primary rounds rowArg (snd ep en)
   have attach := optionElimSnd (budget_const (encIn := encNat) (encB := eb) none)
     (budget_optionSome (budget_prod (snd encNat el) (fst encNat el)))
   have leaf := budget_comp_linear attach (budget_prod placeArg call)
@@ -3314,7 +3317,7 @@ variable
   (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
   (encode : Dig → B)
   (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
-  (lower : Par × ((RowCallData m ⊕ VecCallData) × ℕ) → Q)
+  (lower : Par × ((RowCallData m ⊕ ℕ) × ℕ) → Q)
   (lowerSpace : ComputableInSpace lower
     (encPair ep (encCopyReadAddress m)) eq
     fun x => (encPair ep (encCopyReadAddress m) x).length)
@@ -3377,7 +3380,7 @@ private theorem leaf_runsTo
     (n : (expr).ScheduledNode) (isLeaf : n.val.leaf?.isSome = true)
     (args : Par × Option (RowCallData m × (expr).ScheduleContext))
     (hnode : (nodeArgs primary rounds args).2.node = some n)
-    (address : (RowCallData m ⊕ VecCallData) × ℕ)
+    (address : (RowCallData m ⊕ ℕ) × ℕ)
     (selected : copyReadLeaf primary rounds args.2 = some address)
     (oracle : Req → S → B × S) (s : S) :
     let k := controller primary rounds P idle decode decodeSpace encode encodeSpace
@@ -3511,7 +3514,7 @@ theorem withSchedule_leaf_runsTo
     (n : (expr).ScheduledNode) (isLeaf : n.val.leaf?.isSome = true)
     (args : Par × Option (RowCallData m × (expr).ScheduleContext))
     (hnode : args.2.bind (fun x => x.2.node) = some n)
-    (address : (RowCallData m ⊕ VecCallData) × ℕ)
+    (address : (RowCallData m ⊕ ℕ) × ℕ)
     (selected : copyReadLeaf primary rounds args.2 = some address)
     (oracle : Req → S → B × S) (s : S) :
     let installed := withSchedule primary rounds entry entrySpace P idle decode decodeSpace encode
@@ -3548,21 +3551,22 @@ private theorem isNumericRoot_space (primary : Bool) :
 
 private def copyLowerIdle : Call Q := .inr (.inl (.inl false))
 
-private noncomputable def copyLowerRoute (detector : VecCallData × ℕ → Call Q)
-    (arg : (Par × Decision) × ((RowCallData m ⊕ VecCallData) × ℕ)) : Call Q :=
+private noncomputable def copyLowerRoute (detector : ScopedPort × ℕ → Call Q)
+    (arg : (Par × Decision) × ((RowCallData m ⊕ ℕ) × ℕ)) : Call Q :=
   let (params, addr) := arg
   let q := arithmetic params.1
   let (task, place) := addr
-  task.elim (fun row =>
-    let route := q.call.bind fun origin => (q.copyValueRead p rounds l N rate).map fun read =>
-      .inr (.inr (ScopedPort.copy origin.descriptor row.port read.place place))
-    route.getD copyLowerIdle)
-    (fun vec => detector (vec, place))
+  let route := q.call.bind fun origin => (q.copyValueRead p rounds l N rate).bind fun read =>
+    task.elim
+      (fun row => some (.inr (.inr (ScopedPort.copy origin.descriptor row.port read.place place))))
+      (fun index => some (detector
+        (ScopedPort.copy origin.descriptor read.child.port read.place place, index)))
+  route.getD copyLowerIdle
 
 include hArithmetic in
-private theorem copyLowerRoute_space (detector : VecCallData × ℕ → Call Q)
-    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
-      fun x => (encPair encVecCallData encNat x).length) :
+private theorem copyLowerRoute_space (detector : ScopedPort × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector encCopyDetectorAddress (encCall eq)
+      fun x => (encCopyDetectorAddress x).length) :
     ComputableInSpace (copyLowerRoute (m := m) p rounds l N rate arithmetic detector)
       (encPair (encParameters ep) (encCopyReadAddress m))
       (encCall eq) fun x =>
@@ -3590,33 +3594,49 @@ private theorem copyLowerRoute_space (detector : VecCallData × ℕ → Call Q)
     budget_sumInr (budget_sumInr (ScopedPort.budget_copy which port root requested))
   have row := budget_ite (budget_boolAnd (budget_optionIsSome owner) (budget_optionIsSome base))
     yes (budget_const (encB := encCall eq) copyLowerIdle)
-  have vec := budget_comp_linear detectorSpace
-    (budget_prod (snd (encPair ec encNat) encVecCallData)
-      (fst (encPair ec encNat) encVecCallData).snd')
-  let el := encPair (encSum er encVecCallData) encNat
+  let host := fst (encPair ec encNat) encNat
+  let index := snd (encPair ec encNat) encNat
+  let params := host.fst'
+  let selected := budget_comp_linear (Parameters.copyValueRead_inSpace p m K rounds l N rate)
+    params
+  let read := budget_id (enc := encCopyValueRead m) (.refl _)
+  let childPort := budget_comp_linear (optionElim 0
+    (encRowCallData_port_budget (encCopyValueRead_child_budget m read))) selected
+  let rootPlace := budget_comp_linear
+    (optionElim 0 (encCopyValueRead_place_budget m read)) selected
+  let owner := encParameters_call_budget m K params
+  let descriptor := encCall_descriptor_budget
+    (budget_optionGetD (⟨0, 0, 0⟩ : ContributionStack.Call) owner)
+  let scope := ScopedPort.budget_copy descriptor childPort rootPlace host.snd'
+  let detectorCall := budget_comp_linear detectorSpace
+    (budget_prod scope index)
+  let runDetector := budget_ite
+    (budget_boolAnd (budget_optionIsSome owner)
+      (budget_optionIsSome selected))
+    detectorCall (budget_const (encB := encCall eq) copyLowerIdle)
+  let el := encPair (encSum er encNat) encNat
   let par := (fst (encParameters ep) el).fst'
   let address := snd (encParameters ep) el
   let projected := budget_prod (budget_prod (budget_comp_linear hArithmetic par) address.snd')
     address.fst'
-  refine (budget_comp_linear (sumElimSnd row vec) projected).of_enc_eq ?_
-  rintro ⟨⟨args, _⟩, ⟨row | vec, place⟩⟩
-  · cases h : (arithmetic args).call <;>
-      cases hr : (arithmetic args).copyValueRead p rounds l N rate <;>
-        simp [copyLowerRoute, h, hr]
-  · rfl
+  refine (budget_comp_linear (sumElimSnd row runDetector) projected).of_enc_eq ?_
+  rintro ⟨⟨args, _⟩, ⟨row | index, place⟩⟩ <;>
+    cases h : (arithmetic args).call <;>
+    cases hr : (arithmetic args).copyValueRead p rounds l N rate <;>
+    simp [copyLowerRoute, h, hr]
 
 /-- Add one copy expression to the value-operand evaluator. A row digit
 enters the ordinary numeric controller under a compact copy scope. The detector
-route supplies the source-detector reads used by the weighted expression. -/
+route receives the compact copy scope and the source-detector index. -/
 noncomputable def withCopySchedule (primary : Bool) (cap : α → ℕ)
     (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
     (decode : B → Option Dig)
     (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
     (encode : Dig → B)
     (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
-    (detector : VecCallData × ℕ → Call Q)
-    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
-      fun x => (encPair encVecCallData encNat x).length) :=
+    (detector : ScopedPort × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector encCopyDetectorAddress (encCall eq)
+      fun x => (encCopyDetectorAddress x).length) :=
   CopySchedule.withSchedule primary rounds (isNumericRoot primary) (isNumericRoot_space primary)
     (sys) copyLowerIdle decode decodeSpace encode encodeSpace
     (copyLowerRoute p rounds l N rate arithmetic detector)
@@ -3624,23 +3644,23 @@ noncomputable def withCopySchedule (primary : Bool) (cap : α → ℕ)
     (copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic primary cap)
     (copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic primary cap capSpace)
 
-/-- A scheduled copy value leaf issues the relative child-row request on the
-same stack. Its digit and live state are those returned by that request. -/
-theorem withCopySchedule_row_leaf_runsTo (primary : Bool) (cap : α → ℕ)
+/-- A scheduled copy leaf issues the callback under its copied row's compact
+address. The value leaf selects the row port, and a detector leaf adds its index. -/
+theorem withCopySchedule_leaf_runsTo (primary : Bool) (cap : α → ℕ)
     (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
     (decode : B → Option Dig)
     (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
     (encode : Dig → B)
     (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
-    (detector : VecCallData × ℕ → Call Q)
-    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
-      fun x => (encPair encVecCallData encNat x).length)
+    (detector : ScopedPort × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector encCopyDetectorAddress (encCall eq)
+      fun x => (encCopyDetectorAddress x).length)
     (n : (copyWeightedExpr primary rounds).ScheduledNode) (isLeaf : n.val.leaf?.isSome = true)
     (params : Par × Decision)
     (state : Option (RowCallData m × (copyWeightedExpr primary rounds).ScheduleContext))
     (hnode : state.bind (fun x => x.2.node) = some n)
-    (row : RowCallData m) (place : ℕ)
-    (selected : copyReadLeaf primary rounds state = some (.inl row, place))
+    (target : RowCallData m ⊕ ℕ) (place : ℕ)
+    (selected : copyReadLeaf primary rounds state = some (target, place))
     {origin : ContributionStack.Call} {read : CopyValueRead m}
     (howner : (arithmetic params.1).call = some origin)
     (hread : (arithmetic params.1).copyValueRead p rounds l N rate = some read)
@@ -3654,17 +3674,19 @@ theorem withCopySchedule_row_leaf_runsTo (primary : Bool) (cap : α → ℕ)
         installed.kind (.inr (some r)) = some k) ∧
       let proc := installed.proc k
       let args := (params, state)
-      let addr := ScopedPort.copy origin.descriptor row.port read.place place
-      proc.RunsTo args oracle (proc.start args, none) s (oracle (.inl (.inr (.inr addr))) s) := by
+      let ask := target.elim
+        (fun row => .inr (.inr (ScopedPort.copy origin.descriptor row.port read.place place)))
+        (fun i => detector (ScopedPort.copy origin.descriptor read.child.port read.place place, i))
+      proc.RunsTo args oracle (proc.start args, none) s (oracle (.inl ask) s) := by
   have ran := CopySchedule.withSchedule_leaf_runsTo primary rounds (isNumericRoot primary)
     (isNumericRoot_space primary) (sys) copyLowerIdle decode decodeSpace encode encodeSpace
     (copyLowerRoute p rounds l N rate arithmetic detector)
     (copyLowerRoute_space p rounds l N rate arithmetic hArithmetic detector detectorSpace)
     (copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic primary cap)
     (copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic primary cap capSpace)
-    n isLeaf (params, state) hnode (.inl row, place) selected oracle s
-  simpa only [withCopySchedule, copyLowerRoute, howner, hread, Sum.elim_inl,
-    Option.bind_some, Option.map_some, Option.getD_some] using ran
+    n isLeaf (params, state) hnode (target, place) selected oracle s
+  cases target <;> simpa only [withCopySchedule, copyLowerRoute, howner, hread,
+    Option.bind_some, Option.getD_some, Sum.elim_inl, Sum.elim_inr] using ran
 
 /-- Use separate arithmetic tags for the primary and weighted expressions on
 one evaluator. Both issue ordinary lower calls. When an inner copy starts, its
@@ -3679,9 +3701,9 @@ noncomputable def withCopySchedules (cap : α → ℕ)
     (decodeParent : B → CopyParentRead.Answer Dig)
     (parentSpace : ComputableInSpace decodeParent eb (encFinite (CopyParentRead.Answer Dig))
       fun x => (eb x).length)
-    (detector : VecCallData × ℕ → Call Q)
-    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
-      fun x => (encPair encVecCallData encNat x).length)
+    (detector : ScopedPort × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector encCopyDetectorAddress (encCall eq)
+      fun x => (encCopyDetectorAddress x).length)
     (copyMotion : CopyMotion es eb) := by
   let host := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic
     (copyEnabled := true) (motion := some copyMotion)

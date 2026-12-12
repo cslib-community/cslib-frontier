@@ -3634,6 +3634,27 @@ example :
       move (request true none) true 1 = (false, 1) := by
   decide +kernel
 
+open ForwardTerminal ForwardTerminal.ContributionStack RowOutputStack.ValueOperand in
+-- A detector leaf keeps the moved copy's source suffix and reduced clock.
+-- Its address still recovers the requested place from the waiting copy.
+example :
+    let number := copyActionDescriptor.toNat 2 2
+    let ctx : Context 3 := ⟨11, copyActionParams.roof,
+      some ⟨copyActionTask, env, ⟨3, 0, number⟩⟩⟩
+    let invocation : Invocation 3 3 := ⟨ctx, .row .enter, none, .test, [], 3⟩
+    let request : Parameters 3 3 :=
+      ⟨invocation, operandRoute 9 true 7, some ⟨0, number, 9⟩, none⟩
+    ((request.copyValueRead copyActionParams 3 0 2 32).map fun read =>
+      let address := ScopedPort.copy number read.child.port read.place 9
+      let replayed := (copyValueScope (K := 3) address.descriptor address.ordinal).foldr
+        (fun q c => c.step copyActionParams 3 2 q) ctx
+      let call := (CopyWeightedInput.detector 2).lowerCall read.child
+      (address.placeAt read.place, replayed.query.map (·.budget),
+        replayed.row.map (·.task.frame.ss),
+        call.elim (fun _ => []) (·.task.ss))) =
+      some (some 9, some 1, some [1], [1]) := by
+  decide +kernel
+
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   ForwardTerminal ForwardTerminal.ContributionStack in
 -- A selected numbered copy uses the same dispatcher as ordinary value operands.
@@ -3889,8 +3910,8 @@ example :
         leaf_space := budget_prod (budget_const _) (snd _ encNat |> fun h =>
           budget_comp_linear h (budget_registers (.refl _))) }
     let entry : Bool → Bool := id
-    let encAddress := encPair (encSum (encRowCallData (m := 3)) encVecCallData) encNat
-    let lower (x : Bool × ((RowCallData 3 ⊕ VecCallData) × ℕ)) := x.2.2 != 9
+    let encAddress := RowOutputStack.ValueOperand.encCopyReadAddress 3
+    let lower (x : Bool × ((RowCallData 3 ⊕ ℕ) × ℕ)) := x.2.2 != 9
     let lowerSpace : ComputableInSpace lower (encPair encBool encAddress) encBool
         (fun x => (encPair encBool encAddress x).length) :=
       budget_boolNot (budget_natEq (snd encBool encAddress).snd' (budget_const 9))
