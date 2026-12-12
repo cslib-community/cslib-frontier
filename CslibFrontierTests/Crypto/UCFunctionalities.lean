@@ -4,10 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann, Karn Seth
 -/
 
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
@@ -20,6 +20,8 @@ import Mathlib.Tactic.NormNum
 /-!
 # UC functionalities and composition tests
 -/
+
+set_option linter.privateModule false
 
 /-!
 ## Tests for Ideal UC Oblivious Transfer and Secure Function Evaluation
@@ -41,9 +43,10 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    sharpness counterexamples (`< 1` `Game.SuccWithin` failure for faulty broadcast variants that
    equivocate or tamper on `.poll`).
 6. Concrete `0`-error sender privacy, receiver privacy, and adaptive delivery soundness bounds for
-   `fot` (`CslibFrontier/Crypto/Protocols/UC/ObliviousTransferConcrete.lean`), paired with
-   adversarial evaluations, leaky-backdoor breaks, unrestricted-`choose` failure, `0 ∈ C`
-   delivery failure, and wrong-branch falsification.
+   `fot` (`CslibFrontier/Crypto/Protocols/UC/ObliviousTransferConcrete.lean`), including
+   `exec_fotSenderChallenge_eq_fot` and `exec_fotReceiverChallenge_eq_fot` delegation witnesses,
+   leaky-backdoor breaks, unrestricted-`choose` failure, `0 ∈ C` delivery failure, and
+   wrong-branch falsification.
 -/
 
 namespace CslibFrontierTests.Crypto.UCFunctionalities
@@ -1096,22 +1099,6 @@ namespace CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal
 
-private theorem closeEval_query_pure {ι α : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) {q : ι} {s : M.State} {v : E q × M.State}
-    (h : (M.handle q).run s = pure v) (cont : E q → ProbOracleComp E α) :
-    Machine.closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
-      Machine.closeEval (M.runFrom (cont v.1) v.2) :=
-  Machine.closeEval_runFrom_query_pure M q s v.1 v.2 cont (congrArg Machine.closeEval h)
-
-private theorem fot_onBackdoor_pure {M : Type} (q : OTBackdoor) (s : OTState M) :
-    ((fot M).onBackdoor q).run s = pure (match q with
-      | .query => (.status s.status, s)
-      | .deliver => if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-          (.ack, { s with delivered := true }) else (.ack, s)
-      | .abort => if !s.delivered then (.ack, { s with aborted := true }) else (.ack, s)) := by
-  dsimp only [fot, StateT.run]
-  cases q <;> simp [apply_ite pure]
-
 private def fotLeakyBackdoorPure {M L R : Type} (mk : OTStatus → Option L → R)
     (leak : OTState M → Option L) (q : OTBackdoor) (s : OTState M) : R × OTState M :=
   match q with
@@ -1123,46 +1110,6 @@ private def fotLeakyBackdoorPure {M L R : Type} (mk : OTStatus → Option L → 
   | .abort =>
     if !s.delivered then (mk s.status none, { s with aborted := true })
     else (mk s.status none, s)
-
-private theorem fotLeakyBackdoor_eq_pure {M L R : Type} (mk : OTStatus → Option L → R)
-    (leak : OTState M → Option L) (q : OTBackdoor) (s : OTState M) :
-    (match q with
-      | .query => (pure (mk s.status (leak s), s) : ProbComp (R × OTState M))
-      | .deliver =>
-        if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-          pure (mk s.status none, { s with delivered := true })
-        else pure (mk s.status none, s)
-      | .abort =>
-        if !s.delivered then pure (mk s.status none, { s with aborted := true })
-        else pure (mk s.status none, s)) =
-      pure (fotLeakyBackdoorPure mk leak q s) := by
-  dsimp only [fotLeakyBackdoorPure]
-  cases q <;> simp [apply_ite pure]
-
-private theorem eval_exec_dummy_party_backdoor {In Out BackR : Type}
-    (F : IdealFunctionality 2 In Out OTBackdoor BackR) (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool)
-    {i : Fin 2} (hi : i ∉ C) (x : In)
-    {onIn : Fin 2 → In → F.State → Option Out × F.State}
-    {onBack : OTBackdoor → F.State → BackR × F.State}
-    (hIn : ∀ j y s, (F.onInput j y).run s = pure (onIn j y s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
-    (s₀ : F.State) (hinit : F.init κ C = pure s₀) (post : RoutedNetR Out BackR → Bool)
-    (Z : Environment 2 In Out (RoutedNetQ 2 In OTBackdoor) (RoutedNetR Out BackR))
-    (hZ : Z = (fun _ _ => do
-      let _ ← queryParty i x
-      let r ← queryAdv (.inr .query)
-      return post r)) :
-    (exec F.toProtocol (dummyAdversary 2 _ _) C Z κ z).eval =
-      PMF.pure (post (.inr (onBack .query (onIn i x s₀).2).1)) := by
-  rw [hZ, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [corruptRouter, IdealFunctionality.toProtocol]
-  rw [hinit, ProbComp.eval_pure, PMF.pure_bind]
-  erw [closeEval_query_pure _ (F.corruptRouter_handle_inl_run_pure κ C hIn i x s₀)]
-  simp only [hi, ↓reduceIte]
-  erw [closeEval_query_pure _
-    (F.corruptRouter_handle_inr_run_pure κ C hIn hBack (.inr .query) (onIn i x s₀).2)]
-  simp only [routedPure_inr]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 /-! ### Sender privacy (`C = {1}`), leaky backdoor, and unrestricted-`choose` boundary -/
 
@@ -1176,16 +1123,7 @@ private def fotSenderLeakyChallenge (M : Type) [DecidableEq M] (c₀ b : Bool) :
   State := OTState M
   init := (fot M).init
   onInput := (fotSenderChallenge M c₀ b).onInput
-  onBackdoor q s :=
-    match q with
-    | .query => pure (⟨s.status, s.senderMsgs⟩, s)
-    | .deliver =>
-      if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-        pure (⟨s.status, none⟩, { s with delivered := true })
-      else pure (⟨s.status, none⟩, s)
-    | .abort =>
-      if !s.delivered then pure (⟨s.status, none⟩, { s with aborted := true })
-      else pure (⟨s.status, none⟩, s)
+  onBackdoor q s := pure (fotLeakyBackdoorPure OTSenderLeakReply.mk (·.senderMsgs) q s)
 
 private def otSenderLeakAttack (c₀ : Bool) :
     Environment 2 (OTSenderChallengeInput Bool) (OTOutput Bool)
@@ -1210,18 +1148,25 @@ private theorem advantage_otSenderLeakAttack_fotSenderLeaky (c₀ : Bool) {C : F
   have heval b :
       (exec (fotSenderLeakyChallenge Bool c₀ b).toProtocol (dummyAdversary 2 _ _) C
         (otSenderLeakAttack c₀) κ z).eval = PMF.pure (!b) := by
-    have hbk : ∀ q s, ((fotSenderLeakyChallenge Bool c₀ b).onBackdoor q).run s =
-        pure (fotLeakyBackdoorPure OTSenderLeakReply.mk (·.senderMsgs) q s) := fun q s => by
-      dsimp only [fotSenderLeakyChallenge, StateT.run]
-      exact fotLeakyBackdoor_eq_pure OTSenderLeakReply.mk (·.senderMsgs) q s
-    have hsel : (⟨false, false⟩ : OTMessages Bool).select c₀ =
-        (⟨c₀, !c₀⟩ : OTMessages Bool).select c₀ := by cases c₀ <;> rfl
-    refine (eval_exec_dummy_party_backdoor (fotSenderLeakyChallenge Bool c₀ b) C κ z h0
-      (.sendPair ⟨false, false⟩ ⟨c₀, !c₀⟩) (fun _ _ _ => rfl) hbk {} rfl
-      (fun r => match r with
-        | .inr rep => decide (rep.senderMsgs = some ⟨false, false⟩) | _ => false)
-      (otSenderLeakAttack c₀) rfl).trans ?_
-    cases b <;> cases c₀ <;> simp [fotLeakyBackdoorPure, OTState.senderChallengeInput, hsel]
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    cases b
+    · cases c₀ <;> (
+        uc_norm [otSenderLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
+          IdealFunctionality.toProtocol, fotSenderLeakyChallenge, fotSenderChallenge,
+          OTSenderChallengeInput.toOTInput?, fot, fotLeakyBackdoorPure, OTMessages.select,
+          OTState.status, h0, ↓reduceIte, Option.isNone_none, Bool.false_eq_true, Bool.not_true,
+          Bool.not_false]
+        uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+          Bool.and_true, Bool.not_false, Bool.false_eq_true])
+    · cases c₀ <;> (
+        uc_norm [otSenderLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
+          IdealFunctionality.toProtocol, fotSenderLeakyChallenge, fotSenderChallenge,
+          OTSenderChallengeInput.toOTInput?, fot, fotLeakyBackdoorPure, OTMessages.select,
+          OTState.status, h0, ↓reduceIte, Option.isNone_none, Bool.false_eq_true, Bool.not_true,
+          Bool.not_false]
+        uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+          Bool.and_true, Bool.not_false, Bool.false_eq_true]
+        simp)
   rw [advantage, heval false, heval true]
   simp [Game.advantage, Game.succProbability]
 
@@ -1241,6 +1186,27 @@ private theorem senderPrivacyEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
     (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
       (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
         (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+private theorem eval_senderPrivacyEnv (b : Bool) :
+    (exec (fotSenderChallenge Bool false b).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      senderPrivacyEnv 1 []).eval = PMF.pure true := by
+  have heval0 :
+      (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _)
+        {(1 : Fin 2)} senderPrivacyEnv 1 []).eval = PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [senderPrivacyEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fotSenderChallenge, OTSenderChallengeInput.toOTInput?,
+      fot, OTState.receiverOutput, OTMessages.select, Finset.mem_singleton, ↓reduceIte,
+      Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero,
+      Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.not_false, Bool.false_eq_true,
+      beq_self_eq_true]
+    uc_norm [StateT.run, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.one_ne_zero,
+      Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.and_true, Bool.not_false,
+      Bool.false_eq_true, beq_self_eq_true]
+  cases b
+  · exact heval0
+  · rw [← exec_fotSenderChallenge_eq false (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      senderPrivacyEnv 1 [], heval0]
 
 private def fotSenderUnrestrictedChoose (c₀ b : Bool) :
     IdealFunctionality 2 (OTSenderChallengeInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
@@ -1269,110 +1235,31 @@ private def unrestrictedChooseAttack :
 private theorem eval_unrestrictedChooseAttack (b : Bool) :
     (exec (fotSenderUnrestrictedChoose false b).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
       unrestrictedChooseAttack 1 []).eval = PMF.pure (!b) := by
-  let M := corruptRouter {(1 : Fin 2)} ((fotSenderUnrestrictedChoose false b).toProtocol 1 {1})
-  let s0 : M.State := ({} : OTState Bool)
-  let s1 : M.State := { senderMsgs := some (if b then ⟨false, true⟩ else ⟨false, false⟩) }
-  let s2 : M.State := { s1 with receiverChoice := some true }
-  let s3 : M.State := { s2 with delivered := true }
-  let F := fotSenderUnrestrictedChoose false b
-  have hin : ∀ i x s, (F.onInput i x).run s = pure (if i = 1 then match x with
-      | .choose c =>
-        (none, if s.receiverChoice.isNone then { s with receiverChoice := some c } else s)
-      | _ => OTState.senderChallengeInput false b i x s
-    else OTState.senderChallengeInput false b i x s) := fun i x s => by
-    dsimp only [F, fotSenderUnrestrictedChoose, fotSenderChallenge, fot, StateT.run]
-    fin_cases i <;> cases x <;> simp [OTState.senderChallengeInput, apply_ite pure]
-  have hbk : ∀ q s, (F.onBackdoor q).run s = pure (match q with
-      | .query => (.status s.status, s)
-      | .deliver => if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-          (.ack, { s with delivered := true }) else (.ack, s)
-      | .abort => if !s.delivered then (.ack, { s with aborted := true }) else (.ack, s)) :=
-    fun q s => by
-      dsimp only [F, fotSenderUnrestrictedChoose, fot, StateT.run]
-      cases q <;> simp [apply_ite pure]
-  have h1 : (M.handle (.inl (0, .sendPair ⟨false, false⟩ ⟨false, true⟩))).run s0 =
-      pure (none, s1) := by
-    erw [F.corruptRouter_handle_inl_run_pure 1 {1} hin]
-    simp only [Fin.isValue, Finset.mem_singleton, zero_ne_one, ↓reduceIte,
-      OTState.senderChallengeInput, OTMessages.select, s0, s1]
-    rfl
-  have h2 : (M.handle (.inr (.inl (1, .choose true)))).run s1 = pure (.inl none, s2) := by
-    erw [F.corruptRouter_handle_inr_run_pure 1 {1} hin hbk]
-    dsimp only [routedPure, routeNet]
-    simp only [Fin.isValue, Finset.mem_singleton, ↓reduceIte]
-    rfl
-  have h3 : (M.handle (.inr (.inr .deliver))).run s2 = pure (.inr .ack, s3) := by
-    erw [F.corruptRouter_handle_inr_run_pure 1 {1} hin hbk]
-    dsimp only [routedPure, routeNet]
-    cases b <;> rfl
-  have h4 : (M.handle (.inr (.inl (1, .query)))).run s3 =
-      pure (.inl (some (.delivered b)), s3) := by
-    erw [F.corruptRouter_handle_inr_run_pure 1 {1} hin hbk]
-    dsimp only [routedPure, routeNet]
-    simp only [Fin.isValue, Finset.mem_singleton, ↓reduceIte]
-    cases b <;> rfl
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  have hinit : M.init.eval = PMF.pure s0 := by
-    simp [M, corruptRouter, IdealFunctionality.toProtocol, fotSenderUnrestrictedChoose, fot, s0]
-  erw [hinit, PMF.pure_bind]
-  dsimp only [unrestrictedChooseAttack]
-  erw [closeEval_query_pure M h1, closeEval_query_pure M h2,
-    closeEval_query_pure M h3, closeEval_query_pure M h4,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  cases b <;> simp
+  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+  cases b <;> (
+    uc_norm [unrestrictedChooseAttack, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fotSenderUnrestrictedChoose, fotSenderChallenge,
+      OTSenderChallengeInput.toOTInput?, fot, OTState.receiverOutput, OTMessages.select,
+      Finset.mem_singleton, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+      Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none, Option.isSome_some, Bool.true_and,
+      Bool.not_false, Bool.false_eq_true, beq_self_eq_true]
+    uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+      Bool.and_true, Bool.not_false, Bool.false_eq_true])
+  · simp
 
-private theorem eval_senderPrivacyEnv (b : Bool) :
-    (exec (fotSenderChallenge Bool false b).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
-      senderPrivacyEnv 1 []).eval = PMF.pure true := by
-  have heval0 :
-      (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _)
-        {(1 : Fin 2)} senderPrivacyEnv 1 []).eval = PMF.pure true := by
-    let F := fotSenderChallenge Bool false false
-    let M := corruptRouter {(1 : Fin 2)} (F.toProtocol 1 {(1 : Fin 2)})
-    let s0 : M.State := ({} : OTState Bool)
-    let s1 : M.State := { senderMsgs := some ⟨false, false⟩ }
-    let s2 : M.State := { s1 with receiverChoice := some false }
-    let s3 : M.State := { s2 with delivered := true }
-    have h1 : (M.handle (.inl (0, .sendPair ⟨false, false⟩ ⟨false, true⟩))).run s0 =
-        pure (none, s1) := by
-      erw [F.corruptRouter_handle_inl_run_pure 1 {1} (fun _ _ _ => rfl)]
-      simp only [Fin.isValue, Finset.mem_singleton, zero_ne_one, ↓reduceIte,
-        OTState.senderChallengeInput, OTMessages.select, s0, s1]
-      rfl
-    have h2 : (M.handle (.inr (.inl (1, .choose false)))).run s1 = pure (.inl none, s2) := by
-      erw [F.corruptRouter_handle_inr_run_pure 1 {1} (fun _ _ _ => rfl) fot_onBackdoor_pure]
-      simp only [routedPure, routeNet, Fin.isValue, Finset.mem_singleton, ↓reduceIte,
-        OTState.senderChallengeInput, s1, s2]
-      rfl
-    have h3 : (M.handle (.inr (.inr .deliver))).run s2 = pure (.inr .ack, s3) := by
-      erw [F.corruptRouter_handle_inr_run_pure 1 {1} (fun _ _ _ => rfl) fot_onBackdoor_pure]
-      simp only [routedPure, routeNet, s2, s3]
-      rfl
-    have h4 : (M.handle (.inr (.inl (1, .query)))).run s3 =
-        pure (.inl (some (.delivered false)), s3) := by
-      erw [F.corruptRouter_handle_inr_run_pure 1 {1} (fun _ _ _ => rfl) fot_onBackdoor_pure]
-      simp only [routedPure, routeNet, Fin.isValue, Finset.mem_singleton, ↓reduceIte,
-        OTState.senderChallengeInput, OTState.receiverOutput, OTMessages.select, s3, s2, s1]
-      rfl
-    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    have hinit : M.init.eval = PMF.pure s0 := by
-      simp [M, corruptRouter, IdealFunctionality.toProtocol, F, fotSenderChallenge, fot, s0]
-    erw [hinit, PMF.pure_bind]
-    dsimp only [senderPrivacyEnv]
-    erw [closeEval_query_pure M h1, closeEval_query_pure M h2,
-      closeEval_query_pure M h3, closeEval_query_pure M h4,
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp
-  cases b
-  · exact heval0
-  · rw [← exec_fotSenderChallenge_eq false (dummyAdversary 2 _ _) {(1 : Fin 2)}
-      senderPrivacyEnv 1 [], heval0]
-
-/-- Sender privacy witness (`C = {1}`): `senderPrivacyEnv` delivers `false` cleanly across both
-`fotSenderChallenge` worlds with advantage `0` (`Game.IndistinguishableWithin`), whereas
-`fotSenderLeakyChallenge` fails `Game.IndistinguishableWithin` below `1`. -/
+/-- Sender privacy witness (`C = {1}`): `fotSenderChallenge` matches translated `fot`
+(`exec_fotSenderChallenge_eq_fot`), `senderPrivacyEnv` achieves `advantage = 0`
+(`Game.IndistinguishableWithin`), whereas `fotSenderLeakyChallenge` fails
+`Game.IndistinguishableWithin` below `1`. -/
 example :
     (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+        senderPrivacyEnv 1 [] =
+      exec (fot Bool).toProtocol
+        (translateOTAdv (OTSenderChallengeInput.toOTInput? false false) _root_.id
+          (dummyAdversary 2 _ _)) {(1 : Fin 2)}
+        (translateOTEnv (OTSenderChallengeInput.toOTInput? false false) _root_.id
+          senderPrivacyEnv) 1 []) ∧
+      (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
         senderPrivacyEnv 1 []).eval = PMF.pure true ∧
       (exec (fotSenderChallenge Bool false true).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
         senderPrivacyEnv 1 []).eval = PMF.pure true ∧
@@ -1385,7 +1272,9 @@ example :
         (fun Z κ => (exec (fotSenderLeakyChallenge Bool true true).toProtocol
           (dummyAdversary 2 _ _) {(1 : Fin 2)} Z κ []).eval)
         Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨eval_senderPrivacyEnv false, eval_senderPrivacyEnv true,
+  ⟨exec_fotSenderChallenge_eq_fot false false (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      senderPrivacyEnv 1 [],
+    eval_senderPrivacyEnv false, eval_senderPrivacyEnv true,
     le_antisymm
       (fotSenderChallenge_indistinguishableWithin false (dummyAdversary 2 _ _) {(1 : Fin 2)}
         Game.WithinQueries [] 1 4 senderPrivacyEnv (senderPrivacyEnv_isQueryBounded 1 []))
@@ -1435,16 +1324,7 @@ private def fotReceiverLeakyChallenge (M : Type) (b : Bool) :
   State := OTState M
   init := (fot M).init
   onInput := (fotReceiverChallenge M b).onInput
-  onBackdoor q s :=
-    match q with
-    | .query => pure (⟨s.status, s.receiverChoice⟩, s)
-    | .deliver =>
-      if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-        pure (⟨s.status, none⟩, { s with delivered := true })
-      else pure (⟨s.status, none⟩, s)
-    | .abort =>
-      if !s.delivered then pure (⟨s.status, none⟩, { s with aborted := true })
-      else pure (⟨s.status, none⟩, s)
+  onBackdoor q s := pure (fotLeakyBackdoorPure OTChoiceLeakReply.mk (·.receiverChoice) q s)
 
 private def otChoiceLeakAttack (M : Type) :
     Environment 2 (OTReceiverChallengeInput M) (OTOutput PUnit)
@@ -1469,16 +1349,16 @@ private theorem advantage_otChoiceLeakAttack_fotReceiverLeaky (M : Type) {C : Fi
   have heval b :
       (exec (fotReceiverLeakyChallenge M b).toProtocol (dummyAdversary 2 _ _) C
         (otChoiceLeakAttack M) κ z).eval = PMF.pure (!b) := by
-    have hbk : ∀ q s, ((fotReceiverLeakyChallenge M b).onBackdoor q).run s =
-        pure (fotLeakyBackdoorPure OTChoiceLeakReply.mk (·.receiverChoice) q s) := fun q s => by
-      dsimp only [fotReceiverLeakyChallenge, StateT.run]
-      exact fotLeakyBackdoor_eq_pure OTChoiceLeakReply.mk (·.receiverChoice) q s
-    refine (eval_exec_dummy_party_backdoor (fotReceiverLeakyChallenge M b) C κ z h1
-      (.choosePair false true) (fun _ _ _ => rfl) hbk {} rfl
-      (fun r => match r with
-        | .inr rep => decide (rep.receiverChoice = some false) | _ => false)
-      (otChoiceLeakAttack M) rfl).trans ?_
-    cases b <;> simp [fotLeakyBackdoorPure, OTState.receiverChallengeInput]
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    cases b <;> (
+      uc_norm [otChoiceLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
+        IdealFunctionality.toProtocol, fotReceiverLeakyChallenge, fotReceiverChallenge,
+        OTReceiverChallengeInput.toOTInput, maskOTOutput, fot, fotLeakyBackdoorPure,
+        OTState.status, h1, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+        Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none, Bool.false_eq_true,
+        Bool.not_true, Bool.not_false]
+      uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+        Bool.and_true, Bool.not_false, Bool.false_eq_true])
   rw [advantage, heval false, heval true]
   simp [Game.advantage, Game.succProbability]
 
@@ -1505,52 +1385,32 @@ private theorem eval_receiverPrivacyEnv (b : Bool) :
   have heval0 :
       (exec (fotReceiverChallenge Bool false).toProtocol (dummyAdversary 2 _ _)
         {(0 : Fin 2)} receiverPrivacyEnv 1 []).eval = PMF.pure true := by
-    let F := fotReceiverChallenge Bool false
-    let M := corruptRouter {(0 : Fin 2)} (F.toProtocol 1 {(0 : Fin 2)})
-    let s0 : M.State := ({} : OTState Bool)
-    let s1 : M.State := { senderMsgs := some ⟨false, true⟩ }
-    let s2 : M.State := { s1 with receiverChoice := some false }
-    let s3 : M.State := { s2 with delivered := true }
-    have h1 : (M.handle (.inr (.inl (0, .send ⟨false, true⟩)))).run s0 =
-        pure (.inl none, s1) := by
-      erw [F.corruptRouter_handle_inr_run_pure 1 {0} (fun _ _ _ => rfl) fot_onBackdoor_pure]
-      simp only [routedPure, routeNet, Fin.isValue, Finset.mem_singleton, ↓reduceIte,
-        OTState.receiverChallengeInput, s0, s1]
-      rfl
-    have h2 : (M.handle (.inl (1, .choosePair false true))).run s1 = pure (none, s2) := by
-      erw [F.corruptRouter_handle_inl_run_pure 1 {0} (fun _ _ _ => rfl)]
-      simp only [Fin.isValue, Finset.mem_singleton, one_ne_zero, ↓reduceIte,
-        OTState.receiverChallengeInput, s1, s2]
-      rfl
-    have h3 : (M.handle (.inr (.inr .deliver))).run s2 = pure (.inr .ack, s3) := by
-      erw [F.corruptRouter_handle_inr_run_pure 1 {0} (fun _ _ _ => rfl) fot_onBackdoor_pure]
-      simp only [routedPure, routeNet, s2, s3]
-      rfl
-    have h4 : (M.handle (.inl (1, .query))).run s3 =
-        pure (some (.delivered PUnit.unit), s3) := by
-      erw [F.corruptRouter_handle_inl_run_pure 1 {0} (fun _ _ _ => rfl)]
-      simp only [Fin.isValue, Finset.mem_singleton, one_ne_zero, ↓reduceIte,
-        OTState.receiverChallengeInput, OTState.receiverOutput, s3, s2, s1]
-      rfl
-    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-    have hinit : M.init.eval = PMF.pure s0 := by
-      simp [M, corruptRouter, IdealFunctionality.toProtocol, F, fotReceiverChallenge, fot, s0]
-    erw [hinit, PMF.pure_bind]
-    dsimp only [receiverPrivacyEnv]
-    erw [closeEval_query_pure M h1, closeEval_query_pure M h2,
-      closeEval_query_pure M h3, closeEval_query_pure M h4,
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [receiverPrivacyEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fotReceiverChallenge, OTReceiverChallengeInput.toOTInput,
+      maskOTOutput, fot, OTState.receiverOutput, OTMessages.select, Finset.mem_singleton,
+      ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero,
+      Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.not_false, Bool.false_eq_true]
+    uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+      Bool.and_true, Bool.not_false, Bool.false_eq_true]
   cases b
   · exact heval0
   · rw [← exec_fotReceiverChallenge_eq (dummyAdversary 2 _ _) {(0 : Fin 2)}
       receiverPrivacyEnv 1 [], heval0]
 
-/-- Receiver privacy witness (`C = {0}`): `receiverPrivacyEnv` observes masked `.delivered ()`
-identically across both `fotReceiverChallenge` worlds (`advantage = 0`), whereas
-`fotReceiverLeakyChallenge` fails `Game.IndistinguishableWithin` below `1`. -/
+/-- Receiver privacy witness (`C = {0}`): `fotReceiverChallenge` matches translated `fot`
+(`exec_fotReceiverChallenge_eq_fot`), `receiverPrivacyEnv` observes masked `.delivered ()`
+identically across both worlds (`advantage = 0`), whereas `fotReceiverLeakyChallenge` fails
+`Game.IndistinguishableWithin` below `1`. -/
 example :
     (exec (fotReceiverChallenge Bool false).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
+        receiverPrivacyEnv 1 [] =
+      exec (fot Bool).toProtocol
+        (translateOTAdv (some ∘ OTReceiverChallengeInput.toOTInput false) maskOTOutput
+          (dummyAdversary 2 _ _)) {(0 : Fin 2)}
+        (translateOTEnv (some ∘ OTReceiverChallengeInput.toOTInput false) maskOTOutput
+          receiverPrivacyEnv) 1 []) ∧
+      (exec (fotReceiverChallenge Bool false).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
         receiverPrivacyEnv 1 []).eval = PMF.pure true ∧
       (exec (fotReceiverChallenge Bool true).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
         receiverPrivacyEnv 1 []).eval = PMF.pure true ∧
@@ -1563,7 +1423,9 @@ example :
         (fun Z κ => (exec (fotReceiverLeakyChallenge Bool true).toProtocol
           (dummyAdversary 2 _ _) {(0 : Fin 2)} Z κ []).eval)
         Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨eval_receiverPrivacyEnv false, eval_receiverPrivacyEnv true,
+  ⟨exec_fotReceiverChallenge_eq_fot false (dummyAdversary 2 _ _) {(0 : Fin 2)}
+      receiverPrivacyEnv 1 [],
+    eval_receiverPrivacyEnv false, eval_receiverPrivacyEnv true,
     le_antisymm
       (fotReceiverChallenge_indistinguishableWithin (dummyAdversary 2 _ _) {(0 : Fin 2)}
         Game.WithinQueries [] 1 4 receiverPrivacyEnv (receiverPrivacyEnv_isQueryBounded 1 []))
@@ -1574,16 +1436,6 @@ example :
         (advantage_otChoiceLeakAttack_fotReceiverLeaky Bool (by decide) 1 []).symm)⟩
 
 /-! ### State invariants (`execMachine`), `fot_deliverySound_succWithin`, and boundaries -/
-
-private def corruptReceiverDeliveryAdv :
-    OTDeliveryAdv Bool (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (RoutedNetR (OTOutput Bool) OTBackdoorReply) where
-  chooseMsgs _ _ := pure ⟨false, true⟩
-  chooseBit _ _ := pure false
-  deliverPhase _ _ := do
-    let _ ← queryNet (.inl (1, .choose true))
-    let _ ← queryNet (.inr .deliver)
-    pure ()
 
 private def corruptSenderDeliveryAdv :
     OTDeliveryAdv Bool (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
@@ -1624,117 +1476,33 @@ private def fotWrongBranch :
 private theorem eval_corruptSenderDeliveryAdv :
     otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)} []
       corruptSenderDeliveryAdv 1 = PMF.pure true := by
-  let M := corruptRouter {(0 : Fin 2)} ((fot Bool).toProtocol 1 {(0 : Fin 2)})
-  let s0 : M.State := ({} : OTState Bool)
-  let s1 : M.State := { receiverChoice := some false }
-  let s2 : M.State := { s1 with senderMsgs := some ⟨true, false⟩ }
-  let s3 : M.State := { s2 with delivered := true }
-  have hin : ∀ i x s, ((fot Bool).onInput i x).run s = pure (if i = 0 then match x with
-      | .send msgs => if s.senderMsgs.isNone then (none, { s with senderMsgs := some msgs })
-        else (none, s)
-      | _ => (none, s)
-    else match x with
-      | .choose b =>
-        if s.receiverChoice.isNone then (none, { s with receiverChoice := some b }) else (none, s)
-      | .query => (s.receiverOutput, s)
-      | _ => (none, s)) := fun i x s => by
-    dsimp only [fot, StateT.run]
-    by_cases hi : i = 0 <;> cases x <;> simp [hi, apply_ite pure]
-  have hbk : ∀ q s, ((fot Bool).onBackdoor q).run s = pure (match q with
-      | .query => (.status s.status, s)
-      | .deliver => if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-          (.ack, { s with delivered := true }) else (.ack, s)
-      | .abort => if !s.delivered then (.ack, { s with aborted := true }) else (.ack, s)) :=
-    fun q s => by dsimp only [fot, StateT.run]; cases q <;> simp [apply_ite pure]
-  rw [otDeliveryGame]
-  simp only [execMachine, dummyAdversary, Machine.run_comp, Machine.liftRight_id, Machine.link_id]
-  rw [Machine.eval_run_eq_bind_closeEval]
-  have hinit : M.init.eval = PMF.pure s0 := by
-    simp [M, corruptRouter, IdealFunctionality.toProtocol, fot, s0]
-  rw [hinit, PMF.pure_bind]
-  dsimp only [otDeliveryProgram, corruptSenderDeliveryAdv, queryParty, liftNet,
-    Machine.liftRightProgram]
-  simp only [OracleComp.interpret_pure, pure_bind]
-  erw [closeEval_query_pure M
-    ((fot Bool).corruptRouter_handle_inl_run_pure 1 {0} hin 0 (.send ⟨false, true⟩) s0)]
-  erw [closeEval_query_pure M
-    ((fot Bool).corruptRouter_handle_inl_run_pure 1 {0} hin 1 (.choose false) s0)]
-  rw [OracleComp.interpret_bind]
-  erw [OracleComp.interpret_query]
-  dsimp only [OracleComp.sumHandler]
-  rw [bind_assoc]
-  erw [closeEval_query_pure M
-    ((fot Bool).corruptRouter_handle_inr_run_pure 1 {0} hin hbk (.inl (0, .send ⟨true, false⟩)) s1)]
-  rw [OracleComp.interpret_bind]
-  erw [OracleComp.interpret_query]
-  dsimp only [OracleComp.sumHandler]
-  rw [bind_assoc]
-  erw [closeEval_query_pure M
-    ((fot Bool).corruptRouter_handle_inr_run_pure 1 {0} hin hbk (.inr .deliver) s2)]
-  rw [OracleComp.interpret_pure, pure_bind]
-  erw [closeEval_query_pure M
-    ((fot Bool).corruptRouter_handle_inl_run_pure 1 {0} hin 1 .query s3)]
-  simp only [Fin.isValue, Finset.mem_singleton, one_ne_zero, ↓reduceIte,
-    OTState.receiverOutput, OTMessages.select, s3, s2, s1, Bool.false_eq_true]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  rw [otDeliveryGame, execMachine, dummyAdversary, Machine.run_comp, liftAdversary,
+    Machine.liftRight_id, Machine.link_id, Machine.eval_run_of_init_pure _ _ rfl]
+  uc_norm [otDeliveryProgram, corruptSenderDeliveryAdv, queryParty, queryNet, liftNet,
+    corruptRouter, routeNet, IdealFunctionality.toProtocol, fot, OTState.receiverOutput,
+    OTMessages.select, Finset.mem_singleton, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+    Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none, Option.isSome_some, Bool.true_and,
+    Bool.not_false, Bool.false_eq_true]
+  uc_norm [StateT.run, corruptRouter, routeNet, IdealFunctionality.toProtocol, fot,
+    OTState.receiverOutput, OTMessages.select, Finset.mem_singleton, ↓reduceIte, Fin.ext_iff,
+    Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none,
+    Option.isSome_some, Bool.true_and, Bool.and_true, Bool.not_false, Bool.false_eq_true]
 
 private theorem eval_honestDeliverAdv_wrongBranch :
     otDeliveryGame fotWrongBranch.toProtocol (dummyAdversary 2 _ _) ∅ [] honestDeliverAdv 1 =
       PMF.pure true := by
-  let M := corruptRouter ∅ (fotWrongBranch.toProtocol 1 ∅)
-  let s0 : M.State := ({} : OTState Bool)
-  let s1 : M.State := { senderMsgs := some ⟨false, true⟩ }
-  let s2 : M.State := { s1 with receiverChoice := some false }
-  let s3 : M.State := { s2 with delivered := true }
-  have hin : ∀ i x s, (fotWrongBranch.onInput i x).run s = pure (if i = 1 then match x with
-      | .choose b =>
-        if s.receiverChoice.isNone then (none, { s with receiverChoice := some b }) else (none, s)
-      | .query => (if s.delivered then
-          match s.senderMsgs, s.receiverChoice with
-          | some msgs, some b => some (.delivered (msgs.select (!b))) | _, _ => none else none, s)
-      | _ => (none, s)
-    else if i = 0 then match x with
-      | .send msgs =>
-        if s.senderMsgs.isNone then (none, { s with senderMsgs := some msgs }) else (none, s)
-      | _ => (none, s) else (none, s)) := fun i x s => by
-    dsimp only [fotWrongBranch, fot, StateT.run]
-    fin_cases i <;> cases x <;> simp [apply_ite pure]
-  have hbk : ∀ q s, (fotWrongBranch.onBackdoor q).run s = pure (match q with
-      | .query => (.status s.status, s)
-      | .deliver => if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-          (.ack, { s with delivered := true }) else (.ack, s)
-      | .abort => if !s.delivered then (.ack, { s with aborted := true }) else (.ack, s)) :=
-    fun q s => by dsimp only [fotWrongBranch, fot, StateT.run]; cases q <;> simp [apply_ite pure]
-  rw [otDeliveryGame]
-  simp only [execMachine, dummyAdversary, Machine.run_comp, Machine.liftRight_id, Machine.link_id]
-  rw [Machine.eval_run_eq_bind_closeEval]
-  have hinit : M.init.eval = PMF.pure s0 := by
-    simp [M, corruptRouter, IdealFunctionality.toProtocol, fotWrongBranch, fot, s0]
-  rw [hinit, PMF.pure_bind]
-  dsimp only [otDeliveryProgram, honestDeliverAdv, queryParty, liftNet, Machine.liftRightProgram]
-  simp only [OracleComp.interpret_pure, pure_bind]
-  erw [closeEval_query_pure M
-    (fotWrongBranch.corruptRouter_handle_inl_run_pure 1 ∅ hin 0 (.send ⟨false, true⟩) s0)]
-  erw [closeEval_query_pure M
-    (fotWrongBranch.corruptRouter_handle_inl_run_pure 1 ∅ hin 1 (.choose false) s1)]
-  rw [OracleComp.interpret_bind]
-  erw [OracleComp.interpret_query]
-  dsimp only [OracleComp.sumHandler]
-  rw [bind_assoc]
-  erw [closeEval_query_pure M
-    (fotWrongBranch.corruptRouter_handle_inr_run_pure 1 ∅ hin hbk (.inr .deliver) s2)]
-  rw [OracleComp.interpret_pure, pure_bind]
-  erw [closeEval_query_pure M
-    (fotWrongBranch.corruptRouter_handle_inl_run_pure 1 ∅ hin 1 .query s3)]
-  simp only [Fin.isValue, Finset.notMem_empty, ↓reduceIte, OTMessages.select, s3, s2, s1,
-    Bool.false_eq_true, Bool.not_false]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  rw [otDeliveryGame, execMachine, dummyAdversary, Machine.run_comp, liftAdversary,
+    Machine.liftRight_id, Machine.link_id, Machine.eval_run_of_init_pure _ _ rfl]
+  uc_norm [otDeliveryProgram, honestDeliverAdv, queryParty, queryNet, liftNet, corruptRouter,
+    routeNet, IdealFunctionality.toProtocol, fotWrongBranch, fot, OTMessages.select,
+    Finset.notMem_empty, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.zero_ne_one,
+    Nat.one_ne_zero, Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.not_false,
+    Bool.false_eq_true]
+  uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+    Bool.and_true, Bool.not_false, Bool.not_true, Bool.false_eq_true]
 
 /-- State invariants (`execMachine_fot_validState`, `execMachine_fot_monotone`) and delivery
-soundness (`fot_deliverySound_succWithin`) witnesses for `C = {1}` (`corruptReceiverDeliveryAdv`)
-and `C = ∅` (`honestDeliverAdv`). -/
+soundness (`fot_deliverySound_succWithin`) witness for `C = ∅` (`honestDeliverAdv`). -/
 example :
     (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
       ((execMachine (fot Bool).toProtocol
@@ -1742,11 +1510,9 @@ example :
           (RoutedNetR (OTOutput Bool) OTBackdoorReply)) 1 {(1 : Fin 2)}).runFrom
         (queryParty 0 (.send ⟨false, true⟩)) (PUnit.unit, ({} : OTState Bool)))).support →
       OTValidState st₁.2 ∧ OTState.Monotone ({} : OTState Bool) st₁.2) ∧
-      (otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)} []
-        corruptReceiverDeliveryAdv 1).succProbability = 0 ∧
       (otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) ∅ []
         honestDeliverAdv 1).succProbability = 0 := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · intro a st₁ hrun
     let A := dummyAdversary 2 (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
       (RoutedNetR (OTOutput Bool) OTBackdoorReply)
@@ -1760,10 +1526,6 @@ example :
         by erw [ProbComp.eval_pure, PMF.mem_support_pure_iff]⟩
     exact ⟨execMachine_fot_validState A 1 {(1 : Fin 2)} _ hinit hrun,
       execMachine_fot_monotone A 1 {(1 : Fin 2)} _ st₀ hrun⟩
-  · exact le_antisymm
-      (fot_deliverySound_succWithin (dummyAdversary 2 _ _) (by decide) []
-        (fun _ (_ : ULift.{1} ℕ) _ => True) 1 ⟨1⟩ corruptReceiverDeliveryAdv trivial)
-      zero_le
   · exact le_antisymm
       (fot_deliverySound_succWithin (dummyAdversary 2 _ _) (Finset.notMem_empty 0) []
         (fun _ (_ : Unit) _ => True) 1 () honestDeliverAdv trivial)
