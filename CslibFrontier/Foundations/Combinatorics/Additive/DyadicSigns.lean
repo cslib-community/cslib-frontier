@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.Order.Ring.Defs
 import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -17,8 +18,9 @@ import Mathlib.Tactic.Abel
 /-!
 # A four-function bound on a dyadic cyclic group
 
-For a power of two `D`, each of four players assigns an integer between `-1` and `1`
-to each residue modulo `2 * D`. Only the first player must give opposite values to
+For a power of two `D`, each of four players assigns a value in `[-1, 1]`
+in a linearly ordered commutative ring to each residue modulo `2 * D`.
+Only the first player must give opposite values to
 antipodal residues. They score the product on a uniform quadruple summing to zero.
 
 In the four-player modular parity game, every player uses signs, recording the answer
@@ -260,10 +262,12 @@ private theorem four_sum_eq (f g h k : G → ℤ) :
   simp only [Equiv.trans_apply, Equiv.coe_addLeft, Equiv.neg_apply, neg_neg,
     show -(x + -(x + y)) = y by abel, add_comm z (x + y), mul_assoc]
 
-private def four (f g h k : G → ℤ) :=
+variable {R : Type*} [CommRing R]
+
+private def four (f g h k : G → R) :=
   ∑ x, ∑ y, ∑ z, f x * g y * h z * k (-(x + y + z))
 
-private theorem rotate_four (f g h k : G → ℤ) : four f g h k = four g h k f := by
+private theorem rotate_four (f g h k : G → R) : four f g h k = four g h k f := by
   unfold four
   rw [sum_comm]
   refine sum_congr rfl fun y _ => ?_
@@ -274,11 +278,13 @@ private theorem rotate_four (f g h k : G → ℤ) : four f g h k = four g h k f 
     show -(y + (z + -(x + (y + z)))) = x by abel]
   ring
 
+variable [LinearOrder R] [IsOrderedRing R]
+
 -- Optimize one argument against an antipodal coefficient. On a tie, give
 -- opposite answers to the two points of the same half-period class.
-private theorem best_response (f c : ZMod (2 * n) → ℤ) (hf : ∀ x, |f x| ≤ 1)
+private theorem best_response (f c : ZMod (2 * n) → R) (hf : ∀ x, |f x| ≤ 1)
     (hc : ∀ x, c (x + ↑n) = -c x) :
-    ∃ u, anti u ∧ (∑ x, f x * c x) ≤ ∑ x, u x * c x := by
+    ∃ u, anti u ∧ (∑ x, f x * c x) ≤ ∑ x, (u x : R) * c x := by
   let u := fun x => if 0 < c x then (1 : ℤ) else if c x < 0 then -1 else
     if x.val < n then 1 else -1
   refine ⟨u, fun x => ⟨?_, ?_⟩, sum_le_sum fun x _ => ?_⟩
@@ -294,14 +300,22 @@ private theorem best_response (f c : ZMod (2 * n) → ℤ) (hf : ∀ x, |f x| �
       · have := ZMod.val_add_val_of_le (a := x) (b := (n : ZMod (2 * n))) (by omega)
         omega
     simp only [u, hc, h]
-    split_ifs <;> omega
+    simp only [neg_pos, neg_lt_zero]
+    rcases lt_trichotomy (c x) 0 with h | h | h
+    · simp [h, h.not_gt]
+    · by_cases hx : x.val < n
+      · simp [h, hx, not_le.mpr hx]
+      · simp [h, hx, le_of_not_gt hx]
+    · simp [h, h.not_gt]
   · have he := abs_le.mp (hf x)
-    unfold u
-    split_ifs <;> nlinarith
+    rcases lt_trichotomy (c x) 0 with hl | hz | hr
+    · simpa [u, hl, hl.not_gt] using mul_le_mul_of_nonpos_right he.1 hl.le
+    · simp [hz]
+    · simpa [u, hr] using mul_le_mul_of_nonneg_right he.2 hr.le
 
-private theorem improve_four (f g h k : ZMod (2 * n) → ℤ) (hf : ∀ x, |f x| ≤ 1)
+private theorem improve_four (f g h k : ZMod (2 * n) → R) (hf : ∀ x, |f x| ≤ 1)
     (hk : ∀ x, k (x + ↑n) = -k x) :
-    ∃ u, anti u ∧ four f g h k ≤ four g h k u := by
+    ∃ u, anti u ∧ four f g h k ≤ four g h k (fun x => (u x : R)) := by
   let c := fun x => ∑ y, ∑ z, g y * h z * k (-(x + y + z))
   have hc (x) : c (x + ↑n) = -c x := by
     have he : -(n : ZMod (2 * n)) = ↑n := by
@@ -312,19 +326,27 @@ private theorem improve_four (f g h k : ZMod (2 * n) → ℤ) (hf : ∀ x, |f x|
     simp only [c, ht, hk, mul_neg, sum_neg_distrib]
   obtain ⟨u, hu, hle⟩ := best_response f c hf hc
   refine ⟨u, hu, ?_⟩
-  rw [← rotate_four u]
+  rw [← rotate_four (fun x => (u x : R))]
   simpa only [four, c, mul_sum, mul_assoc] using hle
 
-private theorem bounded_four (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → ℤ)
+private theorem bounded_four (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → R)
     (hf : ∀ x, |f x| ≤ 1) (ha : ∀ x, f (x + ↑(2 ^ d : ℕ)) = -f x)
     (hg : ∀ x, |g x| ≤ 1) (hh : ∀ x, |h x| ≤ 1) (hk : ∀ x, |k x| ≤ 1) :
-    3 * four f g h k ≤ (2 * (2 : ℤ) ^ d) ^ 3 + 16 * 2 ^ d := by
+    3 * four f g h k ≤ (2 * (2 : R) ^ d) ^ 3 + 16 * 2 ^ d := by
   obtain ⟨b, hb, h₁⟩ := improve_four g h k f hg ha
-  obtain ⟨c, hc, h₂⟩ := improve_four h k f b hh fun x => (hb x).2
-  obtain ⟨e, he, h₃⟩ := improve_four k f b c hk fun x => (hc x).2
-  obtain ⟨a, ha', h₄⟩ := improve_four f b c e hf fun x => (he x).2
+  obtain ⟨c, hc, h₂⟩ := improve_four h k f (fun x => (b x : R)) hh
+    fun x => by rw [(hb x).2, Int.cast_neg]
+  obtain ⟨e, he, h₃⟩ := improve_four k f (fun x => (b x : R)) (fun x => (c x : R)) hk
+    fun x => by rw [(hc x).2, Int.cast_neg]
+  obtain ⟨a, ha', h₄⟩ := improve_four f
+    (fun x => (b x : R)) (fun x => (c x : R)) (fun x => (e x : R)) hf
+    fun x => by rw [(he x).2, Int.cast_neg]
   rw [rotate_four]
-  refine le_trans (mul_le_mul_of_nonneg_left (h₁.trans (h₂.trans (h₃.trans h₄))) (by decide)) ?_
+  have hle := h₁.trans (h₂.trans (h₃.trans h₄))
+  refine le_trans (mul_le_mul_of_nonneg_left hle (by norm_num)) ?_
+  suffices h : 3 * four b c e a ≤ (2 * (2 : ℤ) ^ d) ^ 3 + 16 * 2 ^ d by
+    simpa only [four, Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_add, Int.cast_ofNat]
+      using (Int.cast_mono (R := R) h)
   unfold four
   rw [four_sum_eq]
   apply sum_product_bound
@@ -334,18 +356,19 @@ private theorem bounded_four (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → ℤ)
     congr 1
     exact Fintype.sum_equiv (Equiv.neg _) _ _ fun _ => rfl
 
-/-- The absolute signed sum on zero-sum quadruples for four bounded integer
-functions, of which only the first must negate on antipodal points. -/
-public theorem four_sign_bound (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → ℤ)
+/-- The absolute signed sum on zero-sum quadruples for four bounded functions
+into a linearly ordered commutative ring. Only the first must negate on antipodal points. -/
+public theorem four_sign_bound (d : ℕ) (f g h k : ZMod (2 * 2 ^ d) → R)
     (hf : ∀ x, |f x| ≤ 1) (ha : ∀ x, f (x + ↑(2 ^ d : ℕ)) = -f x)
     (hg : ∀ x, |g x| ≤ 1) (hh : ∀ x, |h x| ≤ 1) (hk : ∀ x, |k x| ≤ 1) :
     3 * |∑ x, ∑ y, ∑ z, f x * g y * h z * k (-(x + y + z))| ≤
-      (2 * (2 : ℤ) ^ d) ^ 3 + 16 * 2 ^ d := by
+      (2 * (2 : R) ^ d) ^ 3 + 16 * 2 ^ d := by
   have hp := bounded_four d f g h k hf ha hg hh hk
   have hn := bounded_four d (fun x => -f x) g h k
     (fun x => by simpa using hf x) (fun x => by rw [ha]) hg hh hk
   simp only [four, neg_mul, sum_neg_distrib] at hn hp
   rw [abs_eq_max_neg]
-  omega
+  rw [mul_max_of_nonneg _ _ (by norm_num)]
+  exact max_le hp hn
 
 end Cslib
