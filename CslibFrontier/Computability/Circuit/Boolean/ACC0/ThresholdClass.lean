@@ -357,15 +357,10 @@ theorem mem_ACC0Thr_of_polynomialPadded_mem {A : Language Bool} {k : ℕ}
   obtain ⟨m, hm, hM⟩ := mem_ACC0Thr_iff.1 h
   refine mem_ACC0Thr_iff.2 ⟨m, hm, mem_AC0ModThr_of_substitute
     (M := fun n => 2 * n + 1 + (n + 1) ^ k) (by fun_prop)
-    (fun n j => (frameWiring n ((n + 1) ^ k) j).elim (appendInputs fun _ => true) .inr)
-    (fun n x => ?_) hM⟩
+    (fun n => paddingSubstitution n ((n + 1) ^ k)) (fun n x => ?_) hM⟩
   rw [Bool.eq_iff_iff]
   refine Language.slice_eq_true_iff.trans (Iff.trans ?_ Language.slice_eq_true_iff.symm)
-  have hof : List.ofFn (substitute
-      (fun j => (frameWiring n ((n + 1) ^ k) j).elim (appendInputs fun _ => true) .inr) x) =
-      delimit (List.ofFn x) ++ List.replicate ((n + 1) ^ k) true := by
-    rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
-  rw [hof]
+  rw [ofFn_substitute_paddingSubstitution]
   exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
 
 /-- **Unconditional root-exponential polynomial padding transfer for `ACC⁰ ∘ THR`**
