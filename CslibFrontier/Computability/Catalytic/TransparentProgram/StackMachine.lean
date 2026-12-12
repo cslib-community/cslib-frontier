@@ -379,4 +379,10 @@ theorem encodeMatPowFrame_mod_9 (f : MatPowFrame) : encodeMatPowFrame f % 9 = f.
   unfold encodeMatPowFrame
   cases f.whichTarget <;> cases f.sign <;> simp <;> omega
 
+theorem encodeMatPowStack_le_bound {stk : List MatPowFrame} {d B : ℕ}
+    (hlen : stk.length ≤ d + 1) (h37 : 37 ^ (d + 1) ≤ B) :
+    encodeMatPowStack stk ≤ B :=
+  ((encodeStackBase_lt_pow (fun f => Nat.succ_lt_succ (encodeMatPowFrame_lt f)) stk).le.trans
+    (Nat.pow_le_pow_right (by decide) hlen)).trans h37
+
 end Cslib.Catalytic

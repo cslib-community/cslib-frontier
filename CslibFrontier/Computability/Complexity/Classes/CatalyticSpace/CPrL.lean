@@ -354,22 +354,12 @@ private theorem catalyticAcceptCoins_biasAcceptPTM {k : ℕ} {State : Type}
     simp [hstep, Cfg.Halted, Cfg.mapState]
   rw [hF, MultiTapePTM.acceptCoinsFrom_of_halted _ rfl, ite_eq_left rfl, hT]
 
-private theorem isBinaryCatalytic_catalyticTape {τ : List Bool} {c : ℕ} (h : τ.length = c) :
-    IsBinaryCatalytic c (catalyticTape τ) 0 := by
-  refine ⟨by omega, by omega, fun z => ?_⟩
-  by_cases hz : 0 ≤ z ∧ z < c
-  · simp only [hz, and_self, ↓reduceIte, catalyticTape]
-    simp [List.getElem?_eq_getElem (show z.toNat < τ.length by omega)]
-  · simp only [hz, ↓reduceIte, catalyticTape]
-    split_ifs with h0
-    · exact List.getElem?_eq_none (by omega)
-    · rfl
-
 private theorem valid_biasAcceptPTM {k : ℕ} {State : Type}
     {M : MultiTapePTM (k + 1) Bool State} {w τ : List Bool} {s c T : ℕ}
-    (hlen : τ.length = c) (hval : CatalyticPTMValid M w τ s c T) :
+    (hval : CatalyticPTMValid M w τ s c T) :
     CatalyticPTMValid (biasAcceptPTM M) w τ s c (T + 1) := by
-  have hinitBin := isBinaryCatalytic_catalyticTape hlen
+  have hinitBin : IsBinaryCatalytic c (catalyticTape τ) 0 := by
+    simpa [MultiTapePTM.stepCoins_nil, catalyticInitNTM] using (hval.1 []).2
   refine ⟨fun coins => ?_, fun coins hge => ?_, fun coins hh => ?_⟩
   · rcases coins with _ | ⟨_ | _, rest⟩
     · exact ⟨fun _ => by simp [catalyticInitNTM], by simpa [catalyticInitNTM] using hinitBin⟩
@@ -447,7 +437,7 @@ theorem CNSPACE_subset_CPrSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ 
     biasAcceptPTM ntm.choiceTable, fun a τ hlen => ?_⟩
   obtain ⟨hwin, hns, ⟨T, htime⟩, hrest, hacc⟩ := hdec a τ hlen
   have hvalidM := choiceTable_catalyticValid ntm hwin hns htime hrest
-  refine ⟨B * T + 1, valid_biasAcceptPTM hlen hvalidM, fun ha => ?_, fun ha => ?_⟩
+  refine ⟨B * T + 1, valid_biasAcceptPTM hvalidM, fun ha => ?_, fun ha => ?_⟩
   · rw [catalyticAcceptCoins_biasAcceptPTM]
     obtain ⟨p, hp0, hpH, hpOut⟩ := hacc.mp ha
     have hshort : ∃ p' : ntm.RunPath (enc a), p'.head = catalyticInitNTM ntm (enc a) τ ∧

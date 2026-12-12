@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Fintype.Prod
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 
 /-!
 # Local catalytic functional forests and reversible Euler-tour compression
@@ -25,7 +22,7 @@ Formalizes the finite-graph Euler-tour and compress-or-compute combinatorics of
 `LocalCatForest W c` on clean states `Fin W` and `c`-bit catalytic tapes `Fin c → Bool`, where
 each parent transition inspects and flips at most one catalytic cell (`catCell w`):
 
-- **Tree disjointness and Markov counting** (`treeFinset_disjoint`, `sum_treeFinset_card_le`,
+- **Tree disjointness and Markov counting** (`sum_treeFinset_card_le`,
   `exists_treeFinset_card_lt`): distinct roots `(none, τ)` induce pairwise disjoint in-trees
   `treeFinset τ`, so `∑ τ, |treeFinset τ| ≤ (W + 1) * 2 ^ c`, guaranteeing a small tree
   `|treeFinset τ| < K` whenever `W + 1 < K`.
@@ -33,8 +30,8 @@ each parent transition inspects and flips at most one catalytic cell (`catCell w
   `tourNext_tourPrev`): on all vertices `(Option (Fin W) × (Fin c → Bool)) × Bool` (even outside
   trees), `tourNext` and `tourPrev` are exact mutual inverses, each touching at most two catalytic
   cells via `parentWithIdx` / `firstChildFrom` / `lastChildBelow`.
-- **Subtree Euler-tour bijection & discovery-rank compression** (`tourNext_subtree_spec`,
-  `tourNext_tree_spec`, `existsUnique_tourStep_of_rank`, `tour_unwind_spec`): on any rooted tree
+- **Subtree Euler-tour bijection & discovery-rank compression** (`tourNext_tree_spec`,
+  `existsUnique_tourStep_of_rank`, `tour_unwind_spec`): on any rooted tree
   `treeFinset τ` of size `N`,
   `tourNext` visits every `(v, true)` and `(v, false)` for `v ∈ treeFinset τ` exactly once in
   `2 * N` steps, giving a pre-order rank bijection `Fin N ≃ treeFinset τ` with exact round-trip
@@ -173,85 +170,63 @@ private theorem map_flipBitAt_self (σ : Fin c → Bool) (cell : Option (Fin c))
   | none => rfl
   | some p => simp [flipBitAt_apply_eq]
 
-private theorem parentWithIdx_eq_some_mp {u v : Vertex W c} {idx : Fin (2 * W)}
-    (h : F.parentWithIdx u = some (v, idx)) :
-    F.isChild v idx = true ∧ F.childVertex v idx = u := by
-  rcases u with ⟨_ | w, σ⟩
-  · simp [parentWithIdx] at h
-  · dsimp only [parentWithIdx] at h
-    cases hst : F.step w ((F.catCell w).map σ) with
-    | none => simp [hst] at h
-    | some p =>
-      rcases p with ⟨next, flip⟩
-      simp only [hst, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      have hbd : 2 * w.val + flip.toNat < 2 * W := by
-        cases flip <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-      have hw : (⟨(2 * w.val + flip.toNat) / 2, by omega⟩ : Fin W) = w :=
-        Fin.ext (by cases flip <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega)
-      have hfl : decide ((2 * w.val + flip.toNat) % 2 = 1) = flip := by
-        cases flip <;> simp
-      have hσ : (if flip then flipBitAt (if flip then flipBitAt σ (F.catCell w) else σ)
-          (F.catCell w) else (if flip then flipBitAt σ (F.catCell w) else σ)) = σ := by
-        cases flip <;> simp
-      have hcv : F.childVertex (next, if flip then flipBitAt σ (F.catCell w) else σ)
-          ⟨2 * w.val + flip.toNat, hbd⟩ = (some w, σ) := by
-        simp only [childVertex, hw, hfl, hσ]
-      refine ⟨?_, hcv⟩
-      simp only [isChild, hw, hfl]
-      have hnotbad : (flip && !(F.catCell w).isSome) = false := by
-        cases flip
-        · rfl
-        · simp [F.flip_valid w _ next hst]
-      simp only [hnotbad, Bool.false_eq_true, ↓reduceIte, ← map_flipBitAt_self, hσ, hst,
-        decide_true]
-
-private theorem parentWithIdx_eq_some_mpr {v : Vertex W c} {idx : Fin (2 * W)}
-    (hch : F.isChild v idx = true) :
-    F.parentWithIdx (F.childVertex v idx) = some (v, idx) := by
-  let w : Fin W := ⟨idx.val / 2, by omega⟩
-  let flip : Bool := decide (idx.val % 2 = 1)
-  have hch' : (if flip && !(F.catCell w).isSome then false
-      else decide (F.step w (((F.catCell w).map v.2).map (fun b => b ^^ flip)) =
-        some (v.1, flip))) = true := hch
-  have hst : F.step w (((F.catCell w).map v.2).map (fun b => b ^^ flip)) =
-      some (v.1, flip) := by
-    cases hbad : flip && !(F.catCell w).isSome
-    · simp only [hbad, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq] at hch'
-      exact hch'
-    · simp only [hbad, ↓reduceIte, Bool.false_eq_true] at hch'
-  dsimp only [childVertex, parentWithIdx]
-  change (match F.step w
-      ((F.catCell w).map (if flip then flipBitAt v.2 (F.catCell w) else v.2)) with
-    | none => none
-    | some (next, flip') =>
-      some ((next, if flip' then flipBitAt (if flip then flipBitAt v.2 (F.catCell w) else v.2)
-        (F.catCell w) else (if flip then flipBitAt v.2 (F.catCell w) else v.2)),
-        ⟨2 * w.val + flip'.toNat, _⟩)) = some (v, idx)
-  rw [map_flipBitAt_self, hst]
-  have hσ : (if flip then flipBitAt (if flip then flipBitAt v.2 (F.catCell w) else v.2)
-      (F.catCell w) else (if flip then flipBitAt v.2 (F.catCell w) else v.2)) = v.2 := by
-    cases flip <;> simp
-  have hbd : 2 * w.val + flip.toNat < 2 * W := by
-    cases flip <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-  have hidx : (⟨2 * w.val + flip.toNat, hbd⟩ : Fin (2 * W)) = idx := by
-    refine Fin.ext ?_
-    change 2 * (idx.val / 2) + (decide (idx.val % 2 = 1)).toNat = idx.val
-    rcases Nat.mod_two_eq_zero_or_one idx.val with h0 | h1
-    · rw [h0]
-      change 2 * (idx.val / 2) + 0 = idx.val
-      omega
-    · rw [h1]
-      change 2 * (idx.val / 2) + 1 = idx.val
-      omega
-  simp [hσ, hidx]
-
 /-- Exact characterization of `parentWithIdx` in terms of `isChild` and `childVertex`. -/
-theorem parentWithIdx_eq_some_iff {u v : Vertex W c} {idx : Fin (2 * W)} :
-    F.parentWithIdx u = some (v, idx) ↔ F.isChild v idx = true ∧ F.childVertex v idx = u :=
-  ⟨F.parentWithIdx_eq_some_mp, fun ⟨hch, hu⟩ => hu ▸ F.parentWithIdx_eq_some_mpr hch⟩
+private theorem parentWithIdx_eq_some_iff {u v : Vertex W c} {idx : Fin (2 * W)} :
+    F.parentWithIdx u = some (v, idx) ↔ F.isChild v idx = true ∧ F.childVertex v idx = u := by
+  constructor
+  · intro h
+    rcases u with ⟨_ | w, σ⟩
+    · simp [parentWithIdx] at h
+    · dsimp only [parentWithIdx] at h
+      cases hst : F.step w ((F.catCell w).map σ) with
+      | none => simp [hst] at h
+      | some p =>
+        rcases p with ⟨next, flip⟩
+        simp only [hst, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        have hw : (⟨(2 * w.val + flip.toNat) / 2, by
+            cases flip <;> (simp only [Bool.toNat_false, Bool.toNat_true]; omega)⟩ : Fin W) = w :=
+          Fin.ext (by cases flip <;> (simp only [Bool.toNat_false, Bool.toNat_true]; omega))
+        have hfl : decide ((2 * w.val + flip.toNat) % 2 = 1) = flip := by cases flip <;> simp
+        have hσ : (if flip then flipBitAt (if flip then flipBitAt σ (F.catCell w) else σ)
+            (F.catCell w) else (if flip then flipBitAt σ (F.catCell w) else σ)) = σ := by
+          cases flip <;> simp
+        have hnotbad : (flip && !(F.catCell w).isSome) = false := by
+          cases flip
+          · rfl
+          · simp [F.flip_valid w _ next hst]
+        refine ⟨?_, by simp only [childVertex, hw, hfl, hσ]⟩
+        simp only [isChild, hw, hfl, hnotbad, Bool.false_eq_true, ↓reduceIte,
+          ← map_flipBitAt_self, hσ, hst, decide_true]
+  · rintro ⟨hch, rfl⟩
+    let w : Fin W := ⟨idx.val / 2, by omega⟩
+    let flip : Bool := decide (idx.val % 2 = 1)
+    have hst : F.step w (((F.catCell w).map v.2).map (fun b => b ^^ flip)) = some (v.1, flip) := by
+      unfold isChild at hch
+      dsimp only at hch
+      split_ifs at hch
+      exact decide_eq_true_eq.mp hch
+    have hσ : (if flip then flipBitAt (if flip then flipBitAt v.2 (F.catCell w) else v.2)
+        (F.catCell w) else (if flip then flipBitAt v.2 (F.catCell w) else v.2)) = v.2 := by
+      cases flip <;> simp
+    have hidx : (⟨2 * w.val + flip.toNat, by
+        cases flip <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩ : Fin (2 * W)) =
+        idx := by
+      refine Fin.ext ?_
+      rcases Nat.mod_two_eq_zero_or_one idx.val with h | h <;> simp [w, flip, h] <;> omega
+    dsimp only [childVertex, parentWithIdx]
+    change (match F.step w
+        ((F.catCell w).map (if flip then flipBitAt v.2 (F.catCell w) else v.2)) with
+      | none => none
+      | some (next, flip') =>
+        some ((next, if flip' then flipBitAt (if flip then flipBitAt v.2 (F.catCell w) else v.2)
+          (F.catCell w) else (if flip then flipBitAt v.2 (F.catCell w) else v.2)),
+          ⟨2 * w.val + flip'.toNat, _⟩)) = some (v, idx)
+    rw [map_flipBitAt_self, hst]
+    simp [hσ, hidx]
 
-theorem parent_childVertex {v : Vertex W c} {idx : Fin (2 * W)} (h : F.isChild v idx = true) :
+private theorem parent_childVertex {v : Vertex W c} {idx : Fin (2 * W)}
+    (h : F.isChild v idx = true) :
     F.parent (F.childVertex v idx) = some v := by
   rw [parent, (F.parentWithIdx_eq_some_iff).mpr ⟨h, rfl⟩]
   rfl
@@ -267,11 +242,11 @@ private theorem childVertex_inj_on_isChild {v : Vertex W c} {i j : Fin (2 * W)}
 /-! ### Reversible Euler tour (`tourNext` and `tourPrev`) -/
 
 /-- Least valid child index `idx ≥ lo` of `v`. -/
-@[expose] def firstChildFrom (v : Vertex W c) (lo : ℕ) : Option (Fin (2 * W)) :=
+def firstChildFrom (v : Vertex W c) (lo : ℕ) : Option (Fin (2 * W)) :=
   (List.finRange (2 * W)).find? fun idx => decide (lo ≤ idx.val) && F.isChild v idx
 
 /-- Greatest valid child index `idx < hi` of `v`. -/
-@[expose] def lastChildBelow (v : Vertex W c) (hi : ℕ) : Option (Fin (2 * W)) :=
+def lastChildBelow (v : Vertex W c) (hi : ℕ) : Option (Fin (2 * W)) :=
   (List.finRange (2 * W)).reverse.find? fun idx => decide (idx.val < hi) && F.isChild v idx
 
 theorem firstChildFrom_eq_some_iff {v : Vertex W c} {lo : ℕ} {idx : Fin (2 * W)} :
@@ -467,11 +442,11 @@ theorem tourNext_iterate_tourPrev (t : ℕ) (x : Vertex W c × Bool) :
 /-! ### In-trees, disjointness, and Markov existence of a small tree -/
 
 /-- Iterate `F.parent` `d` times from `v`. -/
-@[expose] def parentIter (F : LocalCatForest W c) : ℕ → Vertex W c → Option (Vertex W c)
+private def parentIter (F : LocalCatForest W c) : ℕ → Vertex W c → Option (Vertex W c)
   | 0, v => some v
   | d + 1, v => (parentIter F d v).bind F.parent
 
-theorem parentIter_add (d₁ d₂ : ℕ) (v : Vertex W c) :
+private theorem parentIter_add (d₁ d₂ : ℕ) (v : Vertex W c) :
     F.parentIter (d₁ + d₂) v = (F.parentIter d₁ v).bind (F.parentIter d₂) := by
   induction d₂ with
   | zero => cases F.parentIter d₁ v <;> rfl
@@ -479,7 +454,7 @@ theorem parentIter_add (d₁ d₂ : ℕ) (v : Vertex W c) :
     rw [← Nat.add_assoc, parentIter, ih]
     cases F.parentIter d₁ v <;> rfl
 
-theorem parentIter_succ_left (d : ℕ) (v : Vertex W c) :
+private theorem parentIter_succ_left (d : ℕ) (v : Vertex W c) :
     F.parentIter (d + 1) v = (F.parent v).bind (F.parentIter d) := by
   rw [Nat.add_comm, F.parentIter_add]
   rfl
@@ -491,7 +466,7 @@ private theorem parentIter_root_eq_none (τ : Fin c → Bool) {d : ℕ} (hd : 0 
   | succ d => rw [F.parentIter_succ_left]; rfl
 
 /-- `v` belongs to the in-tree rooted at `(none, τ)` if iterating `parent` reaches `(none, τ)`. -/
-@[expose] def InTree (τ : Fin c → Bool) (v : Vertex W c) : Prop :=
+def InTree (τ : Fin c → Bool) (v : Vertex W c) : Prop :=
   ∃ d, F.parentIter d v = some (none, τ)
 
 theorem root_inTree (τ : Fin c → Bool) : F.InTree τ (none, τ) := ⟨0, rfl⟩
@@ -503,29 +478,28 @@ theorem inTree_of_parent {τ : Fin c → Bool} {u v : Vertex W c}
 
 /-- **Disjointness of rooted trees**: distinct roots `(none, τ₁)` and `(none, τ₂)`
 have disjoint in-trees. -/
-theorem inTree_disjoint {τ₁ τ₂ : Fin c → Bool} {v : Vertex W c}
+private theorem inTree_disjoint {τ₁ τ₂ : Fin c → Bool} {v : Vertex W c}
     (h1 : F.InTree τ₁ v) (h2 : F.InTree τ₂ v) : τ₁ = τ₂ := by
   obtain ⟨d₁, hd₁⟩ := h1
   obtain ⟨d₂, hd₂⟩ := h2
-  rcases lt_trichotomy d₁ d₂ with hlt | rfl | hgt
+  wlog hle : d₁ ≤ d₂ generalizing τ₁ τ₂ d₁ d₂ with H
+  · exact (H d₂ hd₂ d₁ hd₁ (by omega)).symm
+  rcases eq_or_lt_of_le hle with rfl | hlt
+  · rw [hd₁] at hd₂
+    exact (Prod.mk.inj (Option.some.inj hd₂)).2
   · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hlt
     rw [hk, show d₁ + k + 1 = d₁ + (k + 1) by omega, F.parentIter_add, hd₁] at hd₂
     simp [F.parentIter_root_eq_none τ₁ (Nat.succ_pos k)] at hd₂
-  · rw [hd₁] at hd₂
-    exact (Prod.mk.inj (Option.some.inj hd₂)).2
-  · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hgt
-    rw [hk, show d₂ + k + 1 = d₂ + (k + 1) by omega, F.parentIter_add, hd₂] at hd₁
-    simp [F.parentIter_root_eq_none τ₂ (Nat.succ_pos k)] at hd₁
 
 /-- The finite set of all vertices in the in-tree rooted at `(none, τ)`. -/
-@[expose] noncomputable def treeFinset (τ : Fin c → Bool) : Finset (Vertex W c) :=
+noncomputable def treeFinset (τ : Fin c → Bool) : Finset (Vertex W c) :=
   open scoped Classical in Finset.univ.filter fun v => F.InTree τ v
 
 theorem mem_treeFinset {τ : Fin c → Bool} {v : Vertex W c} :
     v ∈ F.treeFinset τ ↔ F.InTree τ v := by
   classical simp [treeFinset]
 
-theorem treeFinset_disjoint {τ₁ τ₂ : Fin c → Bool} (h : τ₁ ≠ τ₂) :
+private theorem treeFinset_disjoint {τ₁ τ₂ : Fin c → Bool} (h : τ₁ ≠ τ₂) :
     Disjoint (F.treeFinset τ₁) (F.treeFinset τ₂) :=
   Finset.disjoint_left.mpr fun _ h1 h2 =>
     h (F.inTree_disjoint (F.mem_treeFinset.mp h1) (F.mem_treeFinset.mp h2))
@@ -585,7 +559,8 @@ private theorem parentIter_ne_self_of_inTree {τ : Fin c → Bool} {v : Vertex W
       rw [Nat.succ_mul, F.parentIter_add, ih]
       exact heq
   have hbig : F.parentIter ((m + 1) * d) v = some v := hloop (m + 1)
-  have hge : m < (m + 1) * d := by nlinarith
+  have hge : m < (m + 1) * d :=
+    Nat.lt_of_lt_of_le (Nat.lt_succ_self m) (Nat.le_mul_of_pos_right _ hd)
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hge
   rw [hk, show m + k + 1 = m + (k + 1) by omega, F.parentIter_add, hm] at hbig
   simp [F.parentIter_root_eq_none τ (Nat.succ_pos k)] at hbig
@@ -597,22 +572,17 @@ private theorem subtreeFinset_child_disjoint {τ : Fin c → Bool} {v : Vertex W
   refine Finset.disjoint_left.mpr fun u hu1 hu2 => ?_
   obtain ⟨d₁, hd₁⟩ := F.mem_subtreeFinset.mp hu1
   obtain ⟨d₂, hd₂⟩ := F.mem_subtreeFinset.mp hu2
-  rcases lt_trichotomy d₁ d₂ with hlt | rfl | hgt
+  wlog hle : d₁ ≤ d₂ generalizing i j d₁ d₂
+  · exact this hj hi hne.symm hu2 hu1 d₂ hd₂ d₁ hd₁ (by omega)
+  rcases eq_or_lt_of_le hle with rfl | hlt
+  · rw [hd₁] at hd₂
+    exact hne (F.childVertex_inj_on_isChild hi hj (Option.some.inj hd₂))
   · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hlt
     rw [hk, show d₁ + k + 1 = d₁ + (k + 1) by omega, F.parentIter_add, hd₁, Option.bind_some,
       F.parentIter_succ_left, F.parent_childVertex hi, Option.bind_some] at hd₂
     have hcycle : F.parentIter (k + 1) v = some v := by
       rw [parentIter, hd₂]
       exact F.parent_childVertex hj
-    exact F.parentIter_ne_self_of_inTree hv (Nat.succ_pos k) hcycle
-  · rw [hd₁] at hd₂
-    exact hne (F.childVertex_inj_on_isChild hi hj (Option.some.inj hd₂))
-  · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hgt
-    rw [hk, show d₂ + k + 1 = d₂ + (k + 1) by omega, F.parentIter_add, hd₂, Option.bind_some,
-      F.parentIter_succ_left, F.parent_childVertex hj, Option.bind_some] at hd₁
-    have hcycle : F.parentIter (k + 1) v = some v := by
-      rw [parentIter, hd₁]
-      exact F.parent_childVertex hi
     exact F.parentIter_ne_self_of_inTree hv (Nat.succ_pos k) hcycle
 
 private theorem self_notMem_subtreeFinset_child {τ : Fin c → Bool} {v : Vertex W c}
@@ -671,139 +641,137 @@ private theorem iterate_sub_of_eq {α : Type*} {f : α → α} {x y : α} {k t :
   conv_lhs => rw [show t = (t - k) + k by omega]
   rw [Function.iterate_add_apply, hk]
 
-private theorem le_getLast_of_pairwise_lt {n : ℕ} :
-    ∀ (l : List (Fin n)) (hne : l ≠ []),
-      l.Pairwise (fun x y => x.val < y.val) → ∀ x ∈ l, x.val ≤ (l.getLast hne).val
-  | [], hne, _, _, _ => absurd rfl hne
-  | [hd], _, _, x, hx => by
-    obtain rfl : x = hd := by simpa using hx
-    simp
-  | hd :: hd2 :: tl, _, hpl, x, hx => by
-    have hpc := List.pairwise_cons.mp hpl
-    rcases List.mem_cons.mp hx with rfl | hxtl
-    · exact le_of_lt (hpc.1 _ (List.getLast_mem _))
-    · simpa using le_getLast_of_pairwise_lt (hd2 :: tl) (by simp) hpc.2 x hxtl
+/-- Euler-tour segment property: starting at `x`, `T` steps of `tourNext` end at `y` (at step
+`T - 1`), stay within `S`, visit every `(w, dir)` with `w ∈ S`, and enter before leaving. -/
+private def TourSegmentProp (x : Vertex W c × Bool) (T : ℕ) (S : Finset (Vertex W c))
+    (y : Vertex W c × Bool) : Prop :=
+  F.tourNext^[T - 1] x = y ∧
+  (∀ t < T, (F.tourNext^[t] x).1 ∈ S) ∧
+  (∀ w ∈ S, ∀ dir : Bool, ∃ t < T, F.tourNext^[t] x = (w, dir)) ∧
+  (∀ t < T, (F.tourNext^[t] x).2 = false →
+    ∃ t' < t, F.tourNext^[t'] x = ((F.tourNext^[t] x).1, true))
+
+/-- Concatenate two adjacent Euler-tour segments linked by `F.tourNext y₁ = x₂`. -/
+private theorem tourSegment_append {x₁ y₁ x₂ y₂ : Vertex W c × Bool} {T₁ T₂ : ℕ}
+    {S₁ S₂ : Finset (Vertex W c)} (hT₁ : 0 < T₁) (hT₂ : 0 < T₂) (hlink : F.tourNext y₁ = x₂)
+    (h1 : F.TourSegmentProp x₁ T₁ S₁ y₁) (h2 : F.TourSegmentProp x₂ T₂ S₂ y₂) :
+    F.TourSegmentProp x₁ (T₁ + T₂) (S₁ ∪ S₂) y₂ := by
+  classical
+  obtain ⟨h1_end, h1_in, h1_cov, h1_ord⟩ := h1
+  obtain ⟨h2_end, h2_in, h2_cov, h2_ord⟩ := h2
+  have hstart : F.tourNext^[T₁] x₁ = x₂ := by
+    rw [show T₁ = (T₁ - 1) + 1 by omega, Function.iterate_succ_apply', h1_end, hlink]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [show T₁ + T₂ - 1 = (T₂ - 1) + T₁ by omega, Function.iterate_add_apply, hstart, h2_end]
+  · intro t ht
+    by_cases hlt : t < T₁
+    · exact Finset.mem_union_left _ (h1_in t hlt)
+    · rw [iterate_sub_of_eq hstart (by omega)]
+      exact Finset.mem_union_right _ (h2_in (t - T₁) (by omega))
+  · intro w hw dir
+    rcases Finset.mem_union.mp hw with hw1 | hw2
+    · obtain ⟨t, ht, hteq⟩ := h1_cov w hw1 dir
+      exact ⟨t, by omega, hteq⟩
+    · obtain ⟨t, ht, hteq⟩ := h2_cov w hw2 dir
+      exact ⟨t + T₁, by omega, by rw [Function.iterate_add_apply, hstart, hteq]⟩
+  · intro t ht hdir
+    by_cases hlt : t < T₁
+    · exact h1_ord t hlt hdir
+    · rw [iterate_sub_of_eq hstart (by omega)] at hdir ⊢
+      obtain ⟨t', ht', ht'eq⟩ := h2_ord (t - T₁) (by omega) hdir
+      exact ⟨t' + T₁, by omega, by rw [Function.iterate_add_apply, hstart, ht'eq]⟩
+
+/-- Wrap a children-chain segment `x → y` with entering `(v, true)` at step `0` and leaving
+`(v, false)` at step `T + 1`. -/
+private theorem tourSegment_wrap {v : Vertex W c} {x y : Vertex W c × Bool} {T : ℕ}
+    {S : Finset (Vertex W c)} (hT : 0 < T) (h0 : F.tourNext (v, true) = x)
+    (hend : F.tourNext y = (v, false)) (hseg : F.TourSegmentProp x T S y) :
+    F.TourSegmentProp (v, true) (T + 2) (insert v S) (v, false) := by
+  obtain ⟨hseg_end, hseg_in, hseg_cov, hseg_ord⟩ := hseg
+  have hfin : F.tourNext^[T + 1] (v, true) = (v, false) := by
+    rw [show T + 1 = 1 + (T - 1) + 1 by omega, Function.iterate_add_apply, Function.iterate_one,
+      Function.iterate_add_apply, Function.iterate_one, h0, hseg_end, hend]
+  refine ⟨hfin, fun t ht => ?_, fun u hu dir => ?_, fun t ht hdir => ?_⟩
+  · rcases eq_or_ne t 0 with rfl | ht0
+    · exact Finset.mem_insert_self _ _
+    · by_cases hlt : t ≤ T
+      · rw [iterate_sub_of_eq (k := 1) (by simpa using h0) (by omega)]
+        exact Finset.mem_insert_of_mem (hseg_in (t - 1) (by omega))
+      · rw [show t = T + 1 by omega, hfin]
+        exact Finset.mem_insert_self _ _
+  · rcases Finset.mem_insert.mp hu with rfl | huS
+    · cases dir
+      · exact ⟨T + 1, by omega, hfin⟩
+      · exact ⟨0, by omega, rfl⟩
+    · obtain ⟨t, ht, hteq⟩ := hseg_cov u huS dir
+      exact ⟨t + 1, by omega, by rw [Function.iterate_add_apply, Function.iterate_one, h0, hteq]⟩
+  · rcases eq_or_ne t 0 with rfl | ht0
+    · exact absurd hdir.symm Bool.false_ne_true
+    · by_cases hlt : t ≤ T
+      · rw [iterate_sub_of_eq (k := 1) (by simpa using h0) (by omega)] at hdir ⊢
+        obtain ⟨t', ht', ht'eq⟩ := hseg_ord (t - 1) (by omega) hdir
+        exact ⟨t' + 1, by omega,
+          by rw [Function.iterate_add_apply, Function.iterate_one, h0, ht'eq]⟩
+      · exact ⟨0, by omega, by rw [show t = T + 1 by omega, hfin]; rfl⟩
 
 /-- Euler-tour specification bundled for a single subtree rooted at `u`. -/
-private def SubtreeTourProp (u : Vertex W c) : Prop :=
-  let S := (F.subtreeFinset u).card
-  F.tourNext^[2 * S - 1] (u, true) = (u, false) ∧
-  (∀ t < 2 * S, (F.tourNext^[t] (u, true)).1 ∈ F.subtreeFinset u) ∧
-  (∀ w ∈ F.subtreeFinset u, ∀ dir : Bool,
-    ∃ t < 2 * S, F.tourNext^[t] (u, true) = (w, dir)) ∧
-  (∀ t < 2 * S, (F.tourNext^[t] (u, true)).2 = false →
-    ∃ t' < t, F.tourNext^[t'] (u, true) = ((F.tourNext^[t] (u, true)).1, true))
+private abbrev SubtreeTourProp (u : Vertex W c) : Prop :=
+  F.TourSegmentProp (u, true) (2 * (F.subtreeFinset u).card) (F.subtreeFinset u) (u, false)
 
-/-- Step from leaving child `a` to entering its immediate successor `b` in a suffix of children. -/
-private theorem tourNext_sibling_step {v : Vertex W c} {a b : Fin (2 * W)}
-    {rest2 : List (Fin (2 * W))}
-    (ha_ch : F.isChild v a = true) (hb_ch : F.isChild v b = true)
-    (hpw : (a :: b :: rest2).Pairwise (fun x y => x.val < y.val))
-    (htail : ∀ j : Fin (2 * W), F.isChild v j = true →
-      ∀ x ∈ a :: b :: rest2, x.val < j.val → j ∈ a :: b :: rest2) :
-    F.tourNext (F.childVertex v a, false) = (F.childVertex v b, true) := by
-  have hpw_cons := List.pairwise_cons.mp hpw
-  have hab : a.val < b.val := hpw_cons.1 b (by simp)
-  have hnext_ab : F.firstChildFrom v (a.val + 1) = some b := by
-    refine (F.firstChildFrom_eq_some_iff).mpr ⟨by omega, hb_ch, fun j hj1 hj2 => ?_⟩
-    by_contra hne
-    have hjch : F.isChild v j = true := Bool.eq_true_of_not_eq_false hne
-    have hjmem : j ∈ a :: b :: rest2 := htail j hjch a (by simp) (by omega)
-    rcases List.mem_cons.mp hjmem with rfl | hjrest
-    · omega
-    · rcases List.mem_cons.mp hjrest with rfl | hjr2
-      · omega
-      · have := (List.pairwise_cons.mp hpw_cons.2).1 j hjr2
-        omega
-  have hp : F.parentWithIdx (F.childVertex v a) = some (v, a) :=
-    (F.parentWithIdx_eq_some_iff).mpr ⟨ha_ch, rfl⟩
-  simp [tourNext, hp, hnext_ab]
-
-/-- Induction on the children list of `v` threading `tourNext` across consecutive subtrees. -/
+/-- Induction on a nonempty suffix of `F.childrenList v` threading `tourNext` across consecutive
+subtrees via `tourSegment_append`. -/
 private theorem tourNext_children_chain {v : Vertex W c}
     (hsub : ∀ i ∈ F.childrenList v, F.SubtreeTourProp (F.childVertex v i)) :
-    ∀ (cs : List (Fin (2 * W))),
-      (∀ i ∈ cs, i ∈ F.childrenList v) →
-      cs.Pairwise (fun a b => a.val < b.val) →
+    ∀ (a : Fin (2 * W)) (rest : List (Fin (2 * W))),
+      (∀ i ∈ a :: rest, i ∈ F.childrenList v) →
+      (a :: rest).Pairwise (fun x y => x.val < y.val) →
       (∀ j : Fin (2 * W), F.isChild v j = true →
-        ∀ a ∈ cs, a.val < j.val → j ∈ cs) →
-      ∀ (a : Fin (2 * W)) (rest : List (Fin (2 * W))), cs = a :: rest →
-      let T := 2 * (rest.map fun i => (F.subtreeFinset (F.childVertex v i)).card).sum +
-          2 * (F.subtreeFinset (F.childVertex v a)).card
-      F.tourNext^[T - 1] (F.childVertex v a, true) =
-        (F.childVertex v ((a :: rest).getLast (by simp)), false) ∧
-      (∀ t < T, ∃ i ∈ cs, (F.tourNext^[t] (F.childVertex v a, true)).1 ∈
-        F.subtreeFinset (F.childVertex v i)) ∧
-      (∀ i ∈ cs, ∀ u ∈ F.subtreeFinset (F.childVertex v i), ∀ dir : Bool,
-        ∃ t < T, F.tourNext^[t] (F.childVertex v a, true) = (u, dir)) ∧
-      (∀ t < T, (F.tourNext^[t] (F.childVertex v a, true)).2 = false →
-        ∃ t' < t, F.tourNext^[t'] (F.childVertex v a, true) =
-          ((F.tourNext^[t] (F.childVertex v a, true)).1, true)) := by
-  intro cs
-  induction cs with
-  | nil => intro _ _ _ _ _ h; cases h
-  | cons a rest ih =>
-    intro hmem hpw htail a' rest' heq
-    obtain ⟨rfl, rfl⟩ := List.cons.inj heq
-    have ha_mem : a ∈ F.childrenList v := hmem a (by simp)
-    obtain ⟨ha_end, ha_in, ha_cov, ha_ord⟩ := hsub a ha_mem
-    set Sa := (F.subtreeFinset (F.childVertex v a)).card
-    have hSa_pos : 0 < Sa := Finset.card_pos.mpr ⟨_, F.mem_subtreeFinset.mpr ⟨0, rfl⟩⟩
-    cases rest with
-    | nil =>
-      refine ⟨by simpa [Sa] using ha_end,
-        fun t ht => ⟨a, by simp, ha_in t (by simpa [Sa] using ht)⟩,
-        fun i hi u hu dir => ?_, fun t ht hdir => ha_ord t (by simpa [Sa] using ht) hdir⟩
-      obtain rfl : i = a := by simpa using hi
-      obtain ⟨t, ht, hteq⟩ := ha_cov u hu dir
-      exact ⟨t, by simpa [Sa] using ht, hteq⟩
-    | cons b rest2 =>
-      have hpw_cons := List.pairwise_cons.mp hpw
-      have hstep_ab := F.tourNext_sibling_step
-        (F.mem_childrenList.mp ha_mem) (F.mem_childrenList.mp (hmem b (by simp))) hpw htail
-      have htail' : ∀ j : Fin (2 * W), F.isChild v j = true →
-          ∀ x ∈ b :: rest2, x.val < j.val → j ∈ b :: rest2 := by
-        intro j hj x hx hxj
-        rcases List.mem_cons.mp (htail j hj x (List.mem_cons_of_mem _ hx) hxj) with hja | hrest
-        · have := hpw_cons.1 x hx
-          rw [hja] at hxj
+        ∀ x ∈ a :: rest, x.val < j.val → j ∈ a :: rest) →
+      F.TourSegmentProp (F.childVertex v a, true)
+        (2 * ((a :: rest).map fun i => (F.subtreeFinset (F.childVertex v i)).card).sum)
+        ((a :: rest).toFinset.biUnion fun i => F.subtreeFinset (F.childVertex v i))
+        (F.childVertex v ((a :: rest).getLast (by simp)), false)
+  | a, [], hmem, _, _ => by
+    simpa using hsub a (hmem a (by simp))
+  | a, b :: rest2, hmem, hpw, htail => by
+    have ha_mem := hmem a (by simp)
+    have hb_mem := hmem b (by simp)
+    have hpw_cons := List.pairwise_cons.mp hpw
+    have hnext_ab : F.firstChildFrom v (a.val + 1) = some b := by
+      refine (F.firstChildFrom_eq_some_iff).mpr
+        ⟨by have := hpw_cons.1 b (by simp); omega, F.mem_childrenList.mp hb_mem, fun j h1 h2 => ?_⟩
+      by_contra hne
+      have hjmem := htail j (Bool.eq_true_of_not_eq_false hne) a (by simp) (by omega)
+      rcases List.mem_cons.mp hjmem with rfl | hjr
+      · omega
+      · rcases List.mem_cons.mp hjr with rfl | hjr2
+        · omega
+        · have := (List.pairwise_cons.mp hpw_cons.2).1 j hjr2
           omega
-        · exact hrest
-      obtain ⟨hr_end, hr_in, hr_cov, hr_ord⟩ :=
-        ih (fun i hi => hmem i (List.mem_cons_of_mem _ hi)) hpw_cons.2 htail' b rest2 rfl
-      set Sr := ((b :: rest2).map fun i => (F.subtreeFinset (F.childVertex v i)).card).sum
-      have hSr_eq : Sr = (F.subtreeFinset (F.childVertex v b)).card +
-          (rest2.map fun i => (F.subtreeFinset (F.childVertex v i)).card).sum := by
-        simp [Sr]
-      have hSr_pos : 0 < Sr := by
-        have hSb : 0 < (F.subtreeFinset (F.childVertex v b)).card :=
-          Finset.card_pos.mpr ⟨_, F.mem_subtreeFinset.mpr ⟨0, rfl⟩⟩
+    have hstep_ab : F.tourNext (F.childVertex v a, false) = (F.childVertex v b, true) := by
+      simp [tourNext, (F.parentWithIdx_eq_some_iff).mpr ⟨F.mem_childrenList.mp ha_mem, rfl⟩,
+        hnext_ab]
+    have htail' : ∀ j : Fin (2 * W), F.isChild v j = true →
+        ∀ x ∈ b :: rest2, x.val < j.val → j ∈ b :: rest2 := fun j hj x hx hxj =>
+      (List.mem_cons.mp (htail j hj x (List.mem_cons_of_mem _ hx) hxj)).resolve_left fun hja => by
+        have := hpw_cons.1 x hx
         omega
-      have hstart_b : F.tourNext^[2 * Sa] (F.childVertex v a, true) =
-          (F.childVertex v b, true) := by
-        rw [show 2 * Sa = (2 * Sa - 1) + 1 by omega, Function.iterate_succ_apply', ha_end, hstep_ab]
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [show 2 * Sr + 2 * Sa - 1 = (2 * Sr - 1) + 2 * Sa by omega,
-          Function.iterate_add_apply, hstart_b]
-        simpa [hSr_eq, Nat.mul_add, Nat.add_comm] using hr_end
-      · intro t ht
-        by_cases hlt : t < 2 * Sa
-        · exact ⟨a, by simp, ha_in t hlt⟩
-        · rw [iterate_sub_of_eq hstart_b (by omega)]
-          obtain ⟨i, hi, hu⟩ := hr_in (t - 2 * Sa) (by omega)
-          exact ⟨i, List.mem_cons_of_mem _ hi, hu⟩
-      · intro i hi u hu dir
-        rcases List.mem_cons.mp hi with rfl | hi'
-        · obtain ⟨t, ht, hteq⟩ := ha_cov u hu dir
-          exact ⟨t, by omega, hteq⟩
-        · obtain ⟨t, ht, hteq⟩ := hr_cov i hi' u hu dir
-          exact ⟨t + 2 * Sa, by omega, by rw [Function.iterate_add_apply, hstart_b, hteq]⟩
-      · intro t ht hdir
-        by_cases hlt : t < 2 * Sa
-        · exact ha_ord t hlt hdir
-        · rw [iterate_sub_of_eq hstart_b (by omega)] at hdir ⊢
-          obtain ⟨t', ht', ht'eq⟩ := hr_ord (t - 2 * Sa) (by omega) hdir
-          exact ⟨t' + 2 * Sa, by omega, by rw [Function.iterate_add_apply, hstart_b, ht'eq]⟩
+    have hrec := tourNext_children_chain hsub b rest2
+      (fun i hi => hmem i (List.mem_cons_of_mem _ hi)) hpw_cons.2 htail'
+    have hpos_a : 0 < 2 * (F.subtreeFinset (F.childVertex v a)).card := by
+      have := Finset.card_pos.mpr ⟨F.childVertex v a, F.mem_subtreeFinset.mpr ⟨0, rfl⟩⟩
+      omega
+    have hpos_r : 0 < 2 * ((b :: rest2).map fun i =>
+        (F.subtreeFinset (F.childVertex v i)).card).sum := by
+      have := Finset.card_pos.mpr ⟨F.childVertex v b, F.mem_subtreeFinset.mpr ⟨0, rfl⟩⟩
+      simp only [List.map_cons, List.sum_cons]
+      omega
+    have happ := F.tourSegment_append hpos_a hpos_r hstep_ab (hsub a ha_mem) hrec
+    have hset : F.subtreeFinset (F.childVertex v a) ∪
+        ((b :: rest2).toFinset.biUnion fun i => F.subtreeFinset (F.childVertex v i)) =
+        ((a :: b :: rest2).toFinset.biUnion fun i => F.subtreeFinset (F.childVertex v i)) := by
+      simp [Finset.biUnion_insert]
+    simpa [List.map_cons, List.sum_cons, Nat.mul_add, hset] using happ
 
 private theorem subtreeFinset_card_eq {τ : Fin c → Bool} {v : Vertex W c} (hv : F.InTree τ v) :
     (F.subtreeFinset v).card =
@@ -819,81 +787,6 @@ private theorem subtreeFinset_card_eq {τ : Fin c → Bool} {v : Vertex W c} (hv
     exact fun i hi => F.self_notMem_subtreeFinset_child hv hi
   rw [F.subtreeFinset_eq_insert_biUnion, Finset.card_insert_of_notMem hnotmem,
     Finset.card_biUnion hdisj, List.sum_toFinset _ (F.childrenList_nodup v), Nat.add_comm]
-
-private theorem tourNext_subtree_cons {v : Vertex W c} {a : Fin (2 * W)}
-    {rest : List (Fin (2 * W))} (hcs : F.childrenList v = a :: rest)
-    (hcard : (F.subtreeFinset v).card =
-      1 + ((F.childrenList v).map fun i => (F.subtreeFinset (F.childVertex v i)).card).sum)
-    (hsub : ∀ i ∈ F.childrenList v, F.SubtreeTourProp (F.childVertex v i)) :
-    F.SubtreeTourProp v := by
-  have ha_ch : F.isChild v a = true := F.mem_childrenList.mp (by simp [hcs])
-  have hpw := hcs ▸ F.childrenList_sorted v
-  have hfc : F.firstChildFrom v 0 = some a := by
-    refine (F.firstChildFrom_eq_some_iff).mpr ⟨Nat.zero_le _, ha_ch, fun j _ hj => ?_⟩
-    by_contra hne
-    have hjm : j ∈ a :: rest := hcs ▸ F.mem_childrenList.mpr (Bool.eq_true_of_not_eq_false hne)
-    rcases List.mem_cons.mp hjm with rfl | hjr
-    · omega
-    · have := (List.pairwise_cons.mp hpw).1 j hjr
-      omega
-  have hstep0 : F.tourNext (v, true) = (F.childVertex v a, true) := by simp [tourNext, hfc]
-  obtain ⟨hch_end, hch_in, hch_cov, hch_ord⟩ :=
-    F.tourNext_children_chain hsub (a :: rest) (fun i hi => by rw [hcs]; exact hi) hpw
-      (fun j hj _ _ _ => hcs ▸ F.mem_childrenList.mpr hj) a rest rfl
-  set S := (F.subtreeFinset v).card
-  set T := 2 * (rest.map fun i => (F.subtreeFinset (F.childVertex v i)).card).sum +
-      2 * (F.subtreeFinset (F.childVertex v a)).card
-  have hS_T : 2 * S = T + 2 := by
-    simp only [hcs, List.map_cons, List.sum_cons] at hcard
-    omega
-  set lastC := (a :: rest).getLast (by simp)
-  have hno_after : F.firstChildFrom v (lastC.val + 1) = none := by
-    refine (F.firstChildFrom_eq_none_iff).mpr fun j hj => ?_
-    by_contra hne
-    have hjm : j ∈ a :: rest := hcs ▸ F.mem_childrenList.mpr (Bool.eq_true_of_not_eq_false hne)
-    have := le_getLast_of_pairwise_lt (a :: rest) (by simp) hpw j hjm
-    omega
-  have hstep_end : F.tourNext (F.childVertex v lastC, false) = (v, false) := by
-    have hlast_ch : F.isChild v lastC = true := F.mem_childrenList.mp (hcs ▸ List.getLast_mem _)
-    have hp := (F.parentWithIdx_eq_some_iff).mpr ⟨hlast_ch, rfl⟩
-    simp [tourNext, hp, hno_after]
-  have hT_pos : 0 < T := by
-    have : 0 < (F.subtreeFinset (F.childVertex v a)).card :=
-      Finset.card_pos.mpr ⟨_, F.mem_subtreeFinset.mpr ⟨0, rfl⟩⟩
-    omega
-  have hfin : F.tourNext^[2 * S - 1] (v, true) = (v, false) := by
-    rw [show 2 * S - 1 = 1 + (T - 1) + 1 by omega, Function.iterate_add_apply,
-      Function.iterate_one, Function.iterate_add_apply, Function.iterate_one, hstep0, hch_end,
-      hstep_end]
-  refine ⟨hfin, fun t ht => ?_, fun u hu dir => ?_, fun t ht hdir => ?_⟩
-  · rcases eq_or_ne t 0 with rfl | ht0
-    · exact F.mem_subtreeFinset.mpr ⟨0, rfl⟩
-    · by_cases hlt : t ≤ T
-      · rw [iterate_sub_of_eq (k := 1) (by simpa using hstep0) (by omega)]
-        obtain ⟨i, hi, hu⟩ := hch_in (t - 1) (by omega)
-        rw [F.subtreeFinset_eq_insert_biUnion]
-        exact Finset.mem_insert_of_mem
-          (Finset.mem_biUnion.mpr ⟨i, List.mem_toFinset.mpr (hcs ▸ hi), hu⟩)
-      · rw [show t = 2 * S - 1 by omega, hfin]
-        exact F.mem_subtreeFinset.mpr ⟨0, rfl⟩
-  · rw [F.subtreeFinset_eq_insert_biUnion, hcs] at hu
-    rcases Finset.mem_insert.mp hu with rfl | hbi
-    · cases dir
-      · exact ⟨2 * S - 1, by omega, hfin⟩
-      · exact ⟨0, by omega, rfl⟩
-    · simp only [Finset.mem_biUnion, List.mem_toFinset] at hbi
-      obtain ⟨i, hi, hui⟩ := hbi
-      obtain ⟨t, ht, hteq⟩ := hch_cov i hi u hui dir
-      refine ⟨t + 1, by omega, ?_⟩
-      rw [Function.iterate_add_apply, Function.iterate_one, hstep0, hteq]
-  · rcases eq_or_ne t 0 with rfl | ht0
-    · exact absurd hdir.symm Bool.false_ne_true
-    · by_cases hlt : t ≤ T
-      · rw [iterate_sub_of_eq (k := 1) (by simpa using hstep0) (by omega)] at hdir ⊢
-        obtain ⟨t', ht', ht'eq⟩ := hch_ord (t - 1) (by omega) hdir
-        exact ⟨t' + 1, by omega,
-          by rw [Function.iterate_add_apply, Function.iterate_one, hstep0, ht'eq]⟩
-      · exact ⟨0, by omega, by rw [show t = 2 * S - 1 by omega, hfin]; rfl⟩
 
 /-- **Subtree Euler-tour traversal**: starting at `(v, true)` for any `v ∈ treeFinset τ` with
 subtree size `S = |subtreeFinset v|`, `tourNext` reaches `(v, false)` in `2 * S - 1` steps,
@@ -926,12 +819,50 @@ private theorem tourNext_subtree_spec {τ : Fin c → Bool} (v : Vertex W c) (hv
         · exact absurd hdir.symm Bool.false_ne_true
         · exact ⟨0, by omega, by rw [Function.iterate_one, hstep]; rfl⟩
     | cons a rest =>
-      refine F.tourNext_subtree_cons hcs hcard_eq fun i hi => ?_
-      have hle : (F.subtreeFinset (F.childVertex v i)).card ≤
-          ((F.childrenList v).map fun j => (F.subtreeFinset (F.childVertex v j)).card).sum :=
-        List.le_sum_of_mem (List.mem_map.mpr ⟨i, hi, rfl⟩)
-      exact ih _ (by omega) (F.childVertex v i)
-        (F.inTree_of_parent (F.parent_childVertex (F.mem_childrenList.mp hi)) hv) rfl
+      have hsub : ∀ i ∈ F.childrenList v, F.SubtreeTourProp (F.childVertex v i) := fun i hi => by
+        have hle : (F.subtreeFinset (F.childVertex v i)).card ≤
+            ((F.childrenList v).map fun j => (F.subtreeFinset (F.childVertex v j)).card).sum :=
+          List.le_sum_of_mem (List.mem_map.mpr ⟨i, hi, rfl⟩)
+        exact ih _ (by omega) (F.childVertex v i)
+          (F.inTree_of_parent (F.parent_childVertex (F.mem_childrenList.mp hi)) hv) rfl
+      have hpw := hcs ▸ F.childrenList_sorted v
+      have hfc : F.firstChildFrom v 0 = some a := by
+        refine (F.firstChildFrom_eq_some_iff).mpr
+          ⟨Nat.zero_le _, F.mem_childrenList.mp (by simp [hcs]), fun j _ hj => ?_⟩
+        by_contra hne
+        have hjm : j ∈ a :: rest := hcs ▸ F.mem_childrenList.mpr (Bool.eq_true_of_not_eq_false hne)
+        rcases List.mem_cons.mp hjm with rfl | hjr
+        · omega
+        · have := (List.pairwise_cons.mp hpw).1 j hjr
+          omega
+      set lastC := (a :: rest).getLast (by simp)
+      have hno_after : F.firstChildFrom v (lastC.val + 1) = none := by
+        refine (F.firstChildFrom_eq_none_iff).mpr fun j hj => ?_
+        by_contra hne
+        have hjm : j ∈ a :: rest := hcs ▸ F.mem_childrenList.mpr (Bool.eq_true_of_not_eq_false hne)
+        have hle : j ≤ lastC :=
+          (hpw.imp fun {x y} (h : x.val < y.val) => show x ≤ y from le_of_lt h).rel_getLast hjm
+        exact Nat.not_lt_of_ge hle hj
+      have hstep_end : F.tourNext (F.childVertex v lastC, false) = (v, false) := by
+        have hlc : F.isChild v lastC = true :=
+          F.mem_childrenList.mp (by rw [hcs]; exact List.getLast_mem _)
+        simp [tourNext, (F.parentWithIdx_eq_some_iff).mpr ⟨hlc, rfl⟩, hno_after]
+      have hchain := F.tourNext_children_chain hsub a rest (fun i hi => by rw [hcs]; exact hi) hpw
+        (fun j hj _ _ _ => hcs ▸ F.mem_childrenList.mpr hj)
+      have hpos : 0 < 2 * ((a :: rest).map fun i =>
+          (F.subtreeFinset (F.childVertex v i)).card).sum := by
+        have := Finset.card_pos.mpr ⟨F.childVertex v a, F.mem_subtreeFinset.mpr ⟨0, rfl⟩⟩
+        simp only [List.map_cons, List.sum_cons]
+        omega
+      have hwrap := F.tourSegment_wrap hpos (by simp [tourNext, hfc]) hstep_end hchain
+      have hT : 2 * ((a :: rest).map fun i =>
+          (F.subtreeFinset (F.childVertex v i)).card).sum + 2 = 2 * (F.subtreeFinset v).card := by
+        rw [hcard_eq, hcs]
+        omega
+      have hset : insert v ((a :: rest).toFinset.biUnion fun i =>
+            F.subtreeFinset (F.childVertex v i)) = F.subtreeFinset v := by
+        rw [← hcs, ← F.subtreeFinset_eq_insert_biUnion]
+      rwa [SubtreeTourProp, ← hT, ← hset]
 
 /-- **Full-tree Euler-tour bijection**: starting at `x₀ = ((none, τ), true)` with
 `N = |treeFinset τ|`, `tourNext` visits `(treeFinset τ) × Bool` bijectively in `2 * N` steps and
@@ -1255,25 +1186,6 @@ theorem exists_rank_of_mem_treeFinset {τ : Fin c → Bool} {v : Vertex W c}
     rw [F.enterCount_full_tree] at hle
     omega
   exact ⟨F.enterCount ((none, τ), true) t, hlt, t, ht, hteq, rfl⟩
-
-/-- **Tree-size test via bounded Euler tour**: for every `K : ℕ`, `|treeFinset τ| < K` holds iff
-walking `tourNext` from `((none, τ), true)` returns to a root-entering state at some step
-`1 ≤ t < 2 * K` (in which case the earliest return is at `t = 2 * |treeFinset τ|`, restoring
-`((none, τ), true)` identically). -/
-theorem treeFinset_card_lt_iff_return (τ : Fin c → Bool) (K : ℕ) :
-    (F.treeFinset τ).card < K ↔
-      ∃ t, 0 < t ∧ t < 2 * K ∧
-        tourCode (F.tourNext^[t] ((none, τ), true)) = none ∧
-        (F.tourNext^[t] ((none, τ), true)).2 = true := by
-  have hNpos : 0 < (F.treeFinset τ).card :=
-    Finset.card_pos.mpr ⟨_, F.mem_treeFinset.mpr (F.root_inTree τ)⟩
-  constructor
-  · intro hlt
-    exact ⟨2 * (F.treeFinset τ).card, by omega, by omega,
-      by rw [(F.tourNext_tree_spec τ).1]; rfl, by rw [(F.tourNext_tree_spec τ).1]⟩
-  · rintro ⟨t, ht0, htK, hnone, hdir⟩
-    by_contra hge
-    exact F.tourNext_ne_root_true ht0 (by omega) ⟨hnone, hdir⟩
 
 end LocalCatForest
 

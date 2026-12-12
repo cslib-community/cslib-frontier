@@ -16,19 +16,18 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPS
 Establishes compositional `KMPSReaches` theorems for the global reversible Euler tour and its four
 bounded-loop drivers (`kmpsStepTour`, `kmpsStepTourLoops`, modes `5..13`):
 
-- Single reversible Euler-tour step (`reaches_tourStep`, modes `5..8`) unifying upward/downward
-  child scans (`reaches_tourScan`) and parent-and-sibling transitions (`reaches_tourStep_parent`).
+- Single reversible Euler-tour step (`modes 5..8`) unifying upward/downward child scans and
+  parent-and-sibling transitions.
 - Fixed-length walk (`reaches_tourWalkN`, mode `9`).
 - Tree-size test (`reaches_sizeTest`, mode `10`).
 - Pre-order discovery-rank finder (`reaches_findRank`, modes `11..12`).
 - Bounded backward unwind (`reaches_unwindBounded`, mode `13`).
 
-Also provides the shared forest-cell helpers (`inputSymAt_eq_inputAt`, `simCat_eq_catCell_map`,
-`flipBitList_active_slice`, `tourCell_bounds`) reused by `KMPSQuery.lean`.
+Also provides the shared forest-cell helpers (`tourCell_info`, `flipBitList_active_slice`,
+`tourState_eta`) reused by `KMPSQuery.lean`.
 
 ## Main results
 
-* `Cslib.Complexity.CatalyticStep.reaches_tourStep`: single exact `F.tourNext`/`F.tourPrev` step.
 * `Cslib.Complexity.CatalyticStep.reaches_tourWalkN`: exact `goal - steps`-step tour walk.
 * `Cslib.Complexity.CatalyticStep.reaches_sizeTest`: bounded tree-size test restoring `cat` on
   small trees.
@@ -43,27 +42,19 @@ namespace Cslib.Complexity.CatalyticStep
 open Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 
-/-! ### Shared forest-cell, input-lookup, and aligned-step helpers -/
+/-! ### Shared forest-cell, tour-state eta, and aligned-step helpers -/
 
-private theorem ptmFlatNext_eq_proj (r : Bool × ℕ × Bool) : ptmFlatNext r = r.2.1 := rfl
-
-private theorem ptmFlatFlip_eq_proj (r : Bool × ℕ × Bool) : ptmFlatFlip r = r.2.2 := rfl
-
-/-- `StepMachine.inputSymAt` agrees with `Turing.inputAt` at `p.val`. -/
-theorem inputSymAt_eq_inputAt (w : List Bool) (p : Fin (w.length + 2)) :
-    inputSymAt w p = Turing.inputAt w p.val := by
-  unfold inputSymAt Turing.inputAt
-  by_cases h : 1 ≤ p.val ∧ p.val ≤ w.length
-  · have h0 : p.val ≠ 0 := by omega
-    simp only [h, and_self, ↓reduceDIte, h0, ↓reduceIte,
-      List.getElem?_eq_getElem (show p.val - 1 < w.length by omega)]
-  · rw [dite_eq_right h]
-    by_cases h0 : p.val = 0
-    · simp only [h0, ↓reduceIte]
-    · have h1 : w.length ≤ p.val - 1 := by
-        have := p.isLt
-        omega
-      simp only [h0, ↓reduceIte, List.getElem?_eq_none h1]
+/-- Reconstruct a `LocalCatForest` tour state `x` from its encoded `node`, `catSlice`, and `dir`. -/
+theorem tourState_eta {W c : ℕ} {x : LocalCatForest.Vertex W c × Bool} {n : ℕ}
+    (hn : n ≤ W) (hnd : n = valOf (LocalCatForest.tourCode x))
+    {cat : List Bool} {off : ℕ} (hslice : catSlice cat off c = LocalCatForest.tourTape x)
+    {d : Bool} (hd : d = x.2) :
+    ((nodeOf W n hn, catSlice cat off c), d) = x := by
+  rcases x with ⟨⟨c0, τ0⟩, d0⟩
+  simp only [LocalCatForest.tourCode_mk, LocalCatForest.tourTape_mk] at hnd hslice
+  refine Prod.ext (Prod.ext ?_ hslice) hd
+  have h1 : nodeOf W n hn = nodeOf W (valOf c0) (valOf_le c0) := by congr 1
+  exact h1.trans (nodeOf_valOf c0)
 
 private theorem catSlice_flipBitList_inside {cat : List Bool} {off c : ℕ} {j : Fin c}
     (hbound : off + c ≤ cat.length) :
@@ -103,7 +94,7 @@ private theorem ptmForest_catCell_onCell {k : ℕ} {State : Type} [Fintype State
     · simp [hst, hrg]
     · simp [hst, hrg]
 
-theorem simCat_eq_catCell_map {k : ℕ} {State : Type} [Fintype State]
+private theorem simCat_eq_catCell_map {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (w : List Bool) (s c actOff cTot : ℕ) (cat : List Bool) (hlenCat : cat.length = cTot)
     (hoff : actOff + c ≤ cTot)
@@ -173,8 +164,7 @@ theorem flipBitList_active_slice {k : ℕ} {State : Type} [Fintype State]
         omega
       simp [hne]
 
-/-- Bounds on the input position and catalytic target cell computed from a forest node code. -/
-theorem tourCell_bounds {cardS n c actOff cNeed cTot B wVal fallback : ℕ}
+private theorem tourCell_bounds {cardS n c actOff cNeed cTot B wVal fallback : ℕ}
     (hn2B : n + 2 ≤ B) (hoff : actOff + c ≤ cNeed) (hcNeedB : cNeed ≤ B) (hcTot : cNeed ≤ cTot)
     (hfbB : fallback ≤ B) (hfbC : fallback ≤ cTot) :
     let ip := wInPos cardS n wVal
@@ -195,6 +185,50 @@ theorem tourCell_bounds {cardS n c actOff cNeed cTot B wVal fallback : ℕ}
     · simp only [onCell, decide_eq_true_eq] at h
       omega
     · exact hfbC
+
+/-- Whether vertex code `wVal` has its catalytic head on a live catalytic cell. -/
+abbrev tourOnCell (cardState n c wVal : ℕ) : Bool :=
+  decide (wState cardState wVal ≠ 0 ∧ 1 ≤ wCatPos cardState n c wVal ∧
+    wCatPos cardState n c wVal ≤ c)
+
+/-- Catalytic target cell for vertex code `wVal`, falling back to `fallback` off-tape. -/
+abbrev tourCellAddr (cardState n c actOff fallback wVal : ℕ) : ℕ :=
+  if tourOnCell cardState n c wVal then actOff + (wCatPos cardState n c wVal - 1) else fallback
+
+/-- Bundled forest-cell target bounds and simulated catalytic symbol equation for a vertex
+`wCode : Fin W` under `st.params = kmpsParams M eS dM pM w`. -/
+theorem tourCell_info {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot : ℕ}
+    (hcTot : kmpsCNeed k (Fintype.card State) dM pM w.length ≤ cTot)
+    (st : KMPSState) (cat : List Bool) (hlenCat : cat.length = cTot)
+    (hp : st.params = kmpsParams M eS dM pM w)
+    (hoff : st.comp.actOff + st.params.c ≤ kmpsCNeed k (Fintype.card State) dM pM w.length)
+    (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
+    (htgtCat : st.head.tgtCat ≤ cTot)
+    (wCode : Fin (ptmWCard k (Fintype.card State) w.length
+      (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c)) :
+    let p := kmpsParams M eS dM pM w
+    let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+    let ip := wInPos (Fintype.card State) p.n wCode.val
+    let cp := wCatPos (Fintype.card State) p.n p.c wCode.val
+    let onCell := decide (wState (Fintype.card State) wCode.val ≠ 0 ∧ 1 ≤ cp ∧ cp ≤ p.c)
+    let tc := if onCell then st.comp.actOff + (cp - 1) else st.head.tgtCat
+    ip < w.length + 2 ∧ ip ≤ B ∧ tc ≤ B ∧ tc ≤ cTot ∧
+    (if onCell then catalyticTape cat (tc : ℤ) else none) =
+      ((ptmForest M eS w p.s p.c).catCell wCode).map (catSlice cat st.comp.actOff p.c) := by
+  intro p B ip cp onCell tc
+  obtain ⟨hn2B, _, _, hcNeed_B, _⟩ := kmpsParams_bounds M eS dM pM w
+  have hoff' : st.comp.actOff + p.c ≤ kmpsCNeed k (Fintype.card State) dM pM w.length :=
+    congrArg KMPSParams.c hp ▸ hoff
+  obtain ⟨hip, hipB, htcB, htcC⟩ :=
+    tourCell_bounds (cardS := Fintype.card State) (n := p.n) (c := p.c)
+      (actOff := st.comp.actOff) (cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length)
+      (cTot := cTot) (B := B) (wVal := wCode.val) (fallback := st.head.tgtCat)
+      hn2B hoff' hcNeed_B hcTot hB.head_le.2.2.2.2 htgtCat
+  exact ⟨hip, hipB, htcB, htcC,
+    simCat_eq_catCell_map M eS w p.s p.c st.comp.actOff cTot cat hlenCat (by omega) wCode
+      st.head.tgtCat⟩
 
 private theorem kmpsStep_aligned_tour {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -288,33 +322,58 @@ private theorem kmpsSingle_tourLoops {k : ℕ} {State : Type} [Fintype State]
 
 private theorem ptmStepFlat_forest_spec {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (w : List Bool) (s c : ℕ)
-    (v : Fin (ptmWCard k (Fintype.card State) w.length s c)) (sym : Option Bool) :
-    match (ptmForest M eS w s c).step v sym with
+    (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool)
+    (v : Fin (ptmWCard k (Fintype.card State) w.length
+      (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c))
+    (hip : wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n v.val < w.length + 2)
+    (sym : Option Bool) :
+    match (ptmForest M eS w (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c).step v sym with
     | none =>
-      ((ptmStepFlat M eS w.length s c (pow3Window s) true false v.val
-          (Turing.inputAt w (wInPos (Fintype.card State) w.length v.val)) sym).1 &&
-        decide ((ptmStepFlat M eS w.length s c (pow3Window s) true false v.val
-          (Turing.inputAt w (wInPos (Fintype.card State) w.length v.val)) sym).2.1 ≤
-          ptmWCard k (Fintype.card State) w.length s c)) = false
+      ((ptmStepFlat M eS (kmpsParams M eS dM pM w).n (kmpsParams M eS dM pM w).s
+          (kmpsParams M eS dM pM w).c (kmpsParams M eS dM pM w).pow3 true false v.val
+          (inputSymAt w ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n v.val, hip⟩)
+          sym).ok &&
+        decide ((ptmStepFlat M eS (kmpsParams M eS dM pM w).n (kmpsParams M eS dM pM w).s
+          (kmpsParams M eS dM pM w).c (kmpsParams M eS dM pM w).pow3 true false v.val
+          (inputSymAt w ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n v.val, hip⟩)
+          sym).nextNode ≤ (kmpsParams M eS dM pM w).wCard)) = false
     | some (nx, fl) =>
-      ptmStepFlat M eS w.length s c (pow3Window s) true false v.val
-          (Turing.inputAt w (wInPos (Fintype.card State) w.length v.val)) sym =
-        (true, valOf nx, fl) ∧
-      (ptmStepFlat M eS w.length s c (pow3Window s) true false v.val
-          (Turing.inputAt w (wInPos (Fintype.card State) w.length v.val)) sym).2.1 ≤
-        ptmWCard k (Fintype.card State) w.length s c := by
+      ptmStepFlat M eS (kmpsParams M eS dM pM w).n (kmpsParams M eS dM pM w).s
+          (kmpsParams M eS dM pM w).c (kmpsParams M eS dM pM w).pow3 true false v.val
+          (inputSymAt w ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n v.val, hip⟩) sym =
+        ⟨true, valOf nx, fl⟩ ∧
+      (ptmStepFlat M eS (kmpsParams M eS dM pM w).n (kmpsParams M eS dM pM w).s
+          (kmpsParams M eS dM pM w).c (kmpsParams M eS dM pM w).pow3 true false v.val
+          (inputSymAt w ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n v.val, hip⟩)
+          sym).nextNode ≤ (kmpsParams M eS dM pM w).wCard := by
+  have hinEq : inputSymAt w
+      ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n v.val, hip⟩ =
+      Turing.inputAt w (wInPos (Fintype.card State) w.length v.val) :=
+    inputSymAt_eq_inputSymbolAt w _
+  rw [hinEq]
+  have hpn : (kmpsParams M eS dM pM w).n = w.length := rfl
+  have hpp : (kmpsParams M eS dM pM w).pow3 = pow3Window (kmpsParams M eS dM pM w).s := rfl
+  have hpw : (kmpsParams M eS dM pM w).wCard =
+      ptmWCard k (Fintype.card State) w.length
+        (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c := rfl
+  rw [hpn, hpp, hpw]
   unfold ptmForest ptmStepFlat
   dsimp only
-  cases hs : ptmStepCode M eS w.length s c (pow3Window s) true false v.val
+  cases hs : ptmStepCode M eS w.length (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c
+      (pow3Window (kmpsParams M eS dM pM w).s) true false v.val
       (Turing.inputAt w (wInPos (Fintype.card State) w.length v.val)) sym with
   | none => rfl
   | some q =>
     rcases q with ⟨_ | nx, fl⟩
     · simp [valOf]
-    · by_cases hlt : nx < ptmWCard k (Fintype.card State) w.length s c
-      · simp [hlt, valOf, show nx + 1 ≤ ptmWCard k (Fintype.card State) w.length s c by omega]
-      · simp [hlt, show ¬ nx + 1 ≤ ptmWCard k (Fintype.card State) w.length s c by omega]
+    · by_cases hlt : nx < ptmWCard k (Fintype.card State) w.length
+          (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c
+      · have hle : nx + 1 ≤ ptmWCard k (Fintype.card State) w.length
+            (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c := by omega
+        simp [hlt, valOf, hle]
+      · have hgt : ¬ nx + 1 ≤ ptmWCard k (Fintype.card State) w.length
+            (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c := by omega
+        simp [hlt, hgt]
 
 /-! ### Unified child-scan loop (`modes 7..8`) and single Euler-tour step (`modes 5..8`) -/
 
@@ -384,24 +443,10 @@ private theorem reaches_tourScan_step {k : ℕ} {State : Type} [Fintype State]
     exact h2WB'
   obtain ⟨_, _, htiB, _, htcB⟩ := hB.head_le
   obtain ⟨htnB, htsiB, htrB, htsB, htc2B, htgB, htlrB⟩ := hB.tour_le
-  let wCode : Fin W := ⟨wVal, by
-    have hlt : curN < 2 * W := curIdx.isLt
-    dsimp only [wVal]
-    omega⟩
+  let wCode : Fin W := ⟨wVal, by have := curIdx.isLt; dsimp only [wVal, curIdx] at *; omega⟩
   let fl := decide (curN % 2 = 1)
-  have hoff' : st.comp.actOff + p.c ≤ kmpsCNeed k (Fintype.card State) dM pM w.length := by
-    rw [show p = st.params from hp.symm]
-    exact hoff
-  obtain ⟨hip0, hipB, htcB', htcC⟩ :=
-    tourCell_bounds (cardS := Fintype.card State) (n := p.n) (c := p.c)
-      (actOff := st.comp.actOff) (cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length)
-      (cTot := cTot) (B := B) (wVal := wVal) (fallback := st.head.tgtCat)
-      hn2B hoff' hcNeed_B hcTot htcB htgtCat
-  have hip : ip < w.length + 2 := hip0
-  have hpn : st.params.n = p.n := by rw [hp]
-  have hpc : st.params.c = p.c := by rw [hp]
-  have hps : st.params.s = p.s := by rw [hp]
-  have hpp3 : st.params.pow3 = p.pow3 := by rw [hp]
+  obtain ⟨hip, hipB, htcB', htcC, hsimCat⟩ :=
+    tourCell_info M eS dM pM hcTot st cat hlenCat hp hoff hB htgtCat wCode
   let st8a : KMPSState :=
     { st with head := { st.head with
       mode := 8, inPos := st.head.tgtIn, tgtIn := ip, catPos := st.head.tgtCat, tgtCat := tc } }
@@ -411,24 +456,20 @@ private theorem reaches_tourScan_step {k : ℕ} {State : Type} [Fintype State]
     (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
     (by
       unfold kmpsStepTour
-      simp [hmode, hactive, st8a, hpn, hpc, curN, wVal, ip, cp, onCell, tc]) rfl rfl
+      simp only [hmode, hactive, show ¬(7 = 5) by decide, show ¬(7 = 6) by decide, ↓reduceIte,
+        congrArg KMPSParams.n hp, congrArg KMPSParams.c hp]
+      simp [st8a, curN, wVal, ip, cp, onCell, tc, p])
+    rfl rfl
   have hcc := ptmForest_catCell_onCell M eS w p.s p.c wCode v.2
-  have hsimCat : (if onCell then catalyticTape cat (tc : ℤ) else none) =
-      (F.catCell wCode).map v.2 :=
-    simCat_eq_catCell_map M eS w p.s p.c st.comp.actOff cTot cat hlenCat (by omega) wCode
-      st.head.tgtCat
-  have hresSpec := ptmStepFlat_forest_spec M eS w p.s p.c wCode
+  have hresSpec := ptmStepFlat_forest_spec M eS dM pM w wCode hip
     (((F.catCell wCode).map v.2).map fun b => b ^^ fl)
-  have hhitEq : (!(fl && !onCell) &&
-      (ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val (inputSymAt w ⟨ip, hip⟩)
-        ((if onCell then catalyticTape cat (tc : ℤ) else none).map fun b => b ^^ fl)).1 &&
-      decide ((ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val (inputSymAt w ⟨ip, hip⟩)
-        ((if onCell then catalyticTape cat (tc : ℤ) else none).map fun b => b ^^ fl)).2.1 =
-          st.tour.node) &&
-      decide ((ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val (inputSymAt w ⟨ip, hip⟩)
-        ((if onCell then catalyticTape cat (tc : ℤ) else none).map fun b => b ^^ fl)).2.2 = fl)) =
-      F.isChild v curIdx := by
-    rw [hsimCat, inputSymAt_eq_inputAt]
+  have hhitEq :
+      let r := ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val (inputSymAt w ⟨ip, hip⟩)
+        ((if onCell then catalyticTape cat (tc : ℤ) else none).map fun b => b ^^ fl)
+      (!(fl && !onCell) && r.ok && decide (r.nextNode = st.tour.node) && decide (r.flip = fl)) =
+        F.isChild v curIdx := by
+    dsimp only
+    rw [hsimCat]
     have hcc1 : (F.catCell wCode).isSome = onCell := hcc.1
     have hwEq : (⟨curIdx.val / 2, by have := curIdx.isLt; omega⟩ : Fin W) = wCode := Fin.ext rfl
     dsimp only [LocalCatForest.isChild]
@@ -439,107 +480,96 @@ private theorem reaches_tourScan_step {k : ℕ} {State : Type} [Fintype State]
       have hmod : decide (curIdx.val % 2 = 1) = fl := rfl
       rw [hmod]
       simp only [hbad, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-      have hnw : st.tour.node ≤ W := by
-        rw [show W = st.params.wCard by rw [hp]; rfl]
-        exact hnode
-      cases hst : F.step wCode (((F.catCell wCode).map v.2).map fun b => b ^^ fl) with
+      have hnw : st.tour.node ≤ W := le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)
+      dsimp only [F, v, ip, p] at hresSpec ⊢
+      let r0 := ptmStepFlat M eS (kmpsParams M eS dM pM w).n (kmpsParams M eS dM pM w).s
+        (kmpsParams M eS dM pM w).c (kmpsParams M eS dM pM w).pow3 true false wCode.val
+        (inputSymAt w ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n wCode.val, hip⟩)
+        ((((ptmForest M eS w (kmpsParams M eS dM pM w).s
+          (kmpsParams M eS dM pM w).c).catCell wCode).map
+          (catSlice cat st.comp.actOff (kmpsParams M eS dM pM w).c)).map fun b => b ^^ fl)
+      change (r0.ok && decide (r0.nextNode = st.tour.node) && decide (r0.flip = fl)) = _
+      cases hst : (ptmForest M eS w (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c).step
+          wCode ((((ptmForest M eS w (kmpsParams M eS dM pM w).s
+            (kmpsParams M eS dM pM w).c).catCell wCode).map
+            (catSlice cat st.comp.actOff (kmpsParams M eS dM pM w).c)).map fun b => b ^^ fl) with
       | none =>
         rw [hst] at hresSpec
+        change (r0.ok &&
+          decide (r0.nextNode ≤ (kmpsParams M eS dM pM w).wCard)) = false at hresSpec
         simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hresSpec
-        have hres' : (ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-              (Turing.inputAt w ip) (((F.catCell wCode).map v.2).map fun b => b ^^ fl)).1 = false ∨
-            ¬ (ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-              (Turing.inputAt w ip) (((F.catCell wCode).map v.2).map fun b => b ^^ fl)).2.1 ≤ W :=
-          hresSpec
-        rcases hres' with hf | hgt
-        · simp only [hf, Bool.false_and]
-          rfl
-        · have hne : (ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-              (Turing.inputAt w ip)
-              (((F.catCell wCode).map v.2).map fun b => b ^^ fl)).2.1 ≠ st.tour.node := by omega
-          simp only [hne, decide_false, Bool.and_false, Bool.false_and]
-          rfl
+        rcases hresSpec with hf | hgt
+        · simp [hf]
+        · have hne : r0.nextNode ≠ st.tour.node := by
+            have hle' : st.tour.node ≤ (kmpsParams M eS dM pM w).wCard := hnw
+            omega
+          simp [hne]
       | some q =>
         rcases q with ⟨nx, fl'⟩
         rw [hst] at hresSpec
-        have hres' : ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-            (Turing.inputAt w ip) (((F.catCell wCode).map v.2).map fun b => b ^^ fl) =
-          (true, valOf nx, fl') := hresSpec.1
-        rw [hres']
-        have hnode_eq : (valOf nx = st.tour.node) ↔ (nx = v.1) := by
-          constructor
-          · intro heq
-            rw [← nodeOf_valOf nx]
-            dsimp only [v]
-            simp only [heq]
-            rfl
-          · intro heq
-            rw [heq]
-            exact valOf_nodeOf hnw
+        change r0 = ⟨true, valOf nx, fl'⟩ ∧ _ at hresSpec
+        rw [hresSpec.1]
+        have hnode_eq : (valOf nx = st.tour.node) ↔ (nx = nodeOf W st.tour.node hnw) :=
+          ⟨fun heq => by rw [← nodeOf_valOf nx]; simp only [heq]; rfl,
+            fun heq => heq ▸ valOf_nodeOf hnw⟩
         simp [hnode_eq]
+  let stHit : KMPSState :=
+    { st with
+      head := { st.head with
+        mode := st.tour.ret, inPos := ip, tgtIn := ip, catPos := tc, tgtCat := tc },
+      tour := { st.tour with node := wVal + 1, dir := st.tour.scanUp } }
+  let stMiss : KMPSState :=
+    { st with
+      head := { st.head with mode := 7, inPos := ip, tgtIn := ip, catPos := tc, tgtCat := tc },
+      tour := { st.tour with
+        scanIdx := if st.tour.scanUp then st.tour.scanIdx + 1 else st.tour.scanIdx - 1 } }
+  have hstep8 : kmpsStepTour M eS
+      ⟨{ st8a with
+          head := { st8a.head with inPos := st8a.head.tgtIn, catPos := st8a.head.tgtCat } },
+        inputSymAt w ⟨st8a.head.tgtIn, hip⟩, catalyticTape cat (st8a.head.tgtCat : ℤ)⟩ =
+      if F.isChild v curIdx then .cont stHit .stay fl .stay
+      else .cont stMiss .stay false .stay := by
+    unfold kmpsStepTour
+    simp only [st8a, show ¬(8 = 5) by decide, show ¬(8 = 6) by decide, show ¬(8 = 7) by decide,
+      ↓reduceIte, congrArg KMPSParams.n hp, congrArg KMPSParams.s hp,
+      congrArg KMPSParams.c hp, congrArg KMPSParams.pow3 hp]
+    dsimp only [curN, wCode, fl, ip, cp, onCell, tc, p] at hhitEq ⊢
+    rw [hhitEq]
   refine ⟨hip, htcC, htcB', ?_⟩
   by_cases hchild : F.isChild v curIdx = true
   · simp only [hchild, ↓reduceIte]
-    let cat' := if fl then flipBitList cat tc else cat
-    let stOut : KMPSState :=
-      { st with
-        head := { st.head with
-          mode := st.tour.ret, inPos := ip, tgtIn := ip, catPos := tc, tgtCat := tc },
-        tour := { st.tour with node := wVal + 1, dir := st.tour.scanUp } }
-    have hr8 := reaches_align_tour M eS dM pM (w := w) (st := st8a) (st' := stOut)
+    have hr8 := reaches_align_tour M eS dM pM (w := w) (st := st8a) (st' := stHit)
       (hin := htgtIn) (htgtIn := hip) (cat := cat) (fl := fl)
       (by dsimp only [st8a]; omega) (by dsimp only [st8a]; omega) hB8a htgtCat htcC
-      (by
-        unfold kmpsStepTour
-        simp only [st8a, show ¬(8 = 5) by decide, show ¬(8 = 6) by decide,
-          show ¬(8 = 7) by decide, ↓reduceIte, hpn, hps, hpc, hpp3,
-          ptmFlatNext_eq_proj, ptmFlatFlip_eq_proj]
-        have hhitTrue : _ = true := hhitEq.trans hchild
-        dsimp only [curN, wCode, fl, ip, cp, onCell, tc, p] at hhitTrue ⊢
-        rw [hhitTrue]
-        simp [stOut, curN, wVal, ip, cp, onCell, tc, p]) rfl rfl
+      (by simpa only [hchild, ↓reduceIte] using hstep8) rfl rfl
     have hfl_on : fl = true → onCell = true := fun hfl => by
       by_contra hon
       simp only [Bool.not_eq_true] at hon
-      have hcc1 : (F.catCell wCode).isSome = onCell := hcc.1
-      have hwEq : (⟨curIdx.val / 2, by have := curIdx.isLt; omega⟩ : Fin W) = wCode := Fin.ext rfl
       have hfalse : F.isChild v curIdx = false := by
+        have hcc1 : (F.catCell wCode).isSome = onCell := hcc.1
         dsimp only [LocalCatForest.isChild]
-        rw [hwEq, hcc1]
-        simp [curIdx, curN, fl, hfl, hon]
+        rw [show (⟨curIdx.val / 2, by have := curIdx.isLt; omega⟩ : Fin W) = wCode from Fin.ext rfl,
+          hcc1, show decide (curIdx.val % 2 = 1) = fl from rfl]
+        simp [hfl, hon]
       rw [hfalse] at hchild
       cases hchild
     obtain ⟨hslice, hout⟩ := flipBitList_active_slice M eS w p.s p.c st.comp.actOff cTot cat
-      hlenCat (by omega) wCode st.head.tgtCat fl hfl_on
-    have hBOut : stOut.Bounded B :=
+      hlenCat ((congrArg KMPSParams.c hp ▸ hoff).trans hcTot) wCode st.head.tgtCat fl hfl_on
+    have hBOut : stHit.Bounded B :=
       (hB.with_head htrB hipB hipB htcB' htcB').with_tour
         (by have hlt : wVal < W := wCode.isLt; omega) htsiB htrB htsB htc2B htgB htlrB
     exact ⟨by rw [length_ite_flipBitList, hlenCat], hslice, hout, hr7.trans hr8, hBOut⟩
   · simp only [hchild, Bool.false_eq_true, ↓reduceIte]
-    let stOut : KMPSState :=
-      { st with
-        head := { st.head with mode := 7, inPos := ip, tgtIn := ip, catPos := tc, tgtCat := tc },
-        tour := { st.tour with
-          scanIdx := if st.tour.scanUp then st.tour.scanIdx + 1 else st.tour.scanIdx - 1 } }
-    have hr8 := reaches_align_tour_noflip M eS dM pM (w := w) (st := st8a) (st' := stOut)
+    have hr8 := reaches_align_tour_noflip M eS dM pM (w := w) (st := st8a) (st' := stMiss)
       (hin := htgtIn) (htgtIn := hip) (cat := cat)
       (by dsimp only [st8a]; omega) (by dsimp only [st8a]; omega) hB8a htgtCat htcC
-      (by
-        unfold kmpsStepTour
-        simp only [st8a, show ¬(8 = 5) by decide, show ¬(8 = 6) by decide,
-          show ¬(8 = 7) by decide, ↓reduceIte, hpn, hps, hpc, hpp3,
-          ptmFlatNext_eq_proj, ptmFlatFlip_eq_proj]
-        have hhitFalse : _ = false := hhitEq.trans (Bool.eq_false_iff.mpr hchild)
-        dsimp only [curN, wCode, fl, ip, cp, onCell, tc, p] at hhitFalse ⊢
-        rw [hhitFalse]
-        simp [stOut, curN, wVal, ip, cp, onCell, tc, p]) rfl rfl
+      (by simpa only [hchild, Bool.false_eq_true, ↓reduceIte] using hstep8) rfl rfl
     have hscanB : (if st.tour.scanUp then st.tour.scanIdx + 1 else st.tour.scanIdx - 1) ≤ B := by
-      rw [hp] at hactive hidx_le
-      rw [hpW] at hactive hidx_le
+      rw [hp, hpW] at hactive hidx_le
       cases hsu : st.tour.scanUp <;> simp only [hsu, ↓reduceIte, Bool.false_eq_true,
         Bool.true_and, Bool.false_and, Bool.not_false, Bool.not_true, Bool.or_false,
         Bool.false_or, decide_eq_true_eq] at hactive ⊢ <;> omega
-    have hBOut : stOut.Bounded B :=
+    have hBOut : stMiss.Bounded B :=
       (hB.with_head ((by decide : 7 ≤ 64).trans h64) hipB hipB htcB' htcB').with_tour
         htnB hscanB htrB htsB htc2B htgB htlrB
     exact ⟨hr7.trans hr8, hBOut⟩
@@ -821,66 +851,70 @@ private theorem reaches_tourStep_parent {k : ℕ} {State : Type} [Fintype State]
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
         st'.Bounded B := by
   intro p B W F x x'
-  obtain ⟨hn2B, h2WB', _, hcNeed_B, h64⟩ := kmpsParams_bounds M eS dM pM w
+  obtain ⟨_, h2WB', _, _, h64⟩ := kmpsParams_bounds M eS dM pM w
   have hpW : p.wCard = W := rfl
-  have h2WB : 2 * W ≤ B := by
-    rw [← hpW]
-    exact h2WB'
+  have h2WB : 2 * W ≤ B := hpW ▸ h2WB'
   obtain ⟨_, _, htiB, _, htcB⟩ := hB.head_le
-  obtain ⟨htnB, htsiB, htrB, htsB, htc2B, htgB, htlrB⟩ := hB.tour_le
+  obtain ⟨_, _, htrB, htsB, htc2B, htgB, htlrB⟩ := hB.tour_le
+  have hnw : st.tour.node ≤ W := le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)
   have hbranch : (st.tour.fwd && st.tour.dir) = false ∧ (!st.tour.fwd && !st.tour.dir) = false := by
     cases h : st.tour.fwd <;> simp [hdiff, h]
-  by_cases hn0 : st.tour.node = 0
-  · let stOut : KMPSState :=
-      { st with
+  have hflipExit {inP' catP' : ℕ} (hin' : inP' < w.length + 2) (hcatP' : catP' ≤ cTot)
+      (hx' : x' = (x.1, !st.tour.dir))
+      (hreach : KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat)
+        (kmpsCfg w { st with
+          head := { st.head with
+            mode := st.tour.ret, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+          tour := { st.tour with dir := !st.tour.dir } } hin' cat))
+      (hBOut : ({ st with
+          head := { st.head with
+            mode := st.tour.ret, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+          tour := { st.tour with dir := !st.tour.dir } } : KMPSState).Bounded B) :
+      ∃ (cat' : List Bool) (inP' catP' scanI' : ℕ) (scanU' : Bool) (hin' : inP' < w.length + 2),
+        cat'.length = cTot ∧ catP' ≤ cTot ∧
+        catSlice cat' st.comp.actOff p.c = LocalCatForest.tourTape x' ∧
+        (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
+          cat'.getD j false = cat.getD j false) ∧
+        let st' : KMPSState :=
+          { st with
+            head := { st.head with
+              mode := st.tour.ret, inPos := inP', tgtIn := inP',
+              catPos := catP', tgtCat := catP' },
+            tour := { st.tour with
+              node := valOf (LocalCatForest.tourCode x'), dir := x'.2,
+              scanUp := scanU', scanIdx := scanI' } }
+        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
+          st'.Bounded B := by
+    have hstEq : ({ st with
         head := { st.head with
-          mode := st.tour.ret, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-          catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        tour := { st.tour with dir := !st.tour.dir } }
-    have hr5 := reaches_align_tour_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        unfold kmpsStepTour
-        simp [hmode, hbranch.1, hbranch.2, hn0, stOut]) rfl rfl
-    have hx' : x' = ((none, catSlice cat st.comp.actOff p.c), !st.tour.dir) := by
-      have hx0 : x = ((none, catSlice cat st.comp.actOff p.c), st.tour.dir) := by
-        simp [x, nodeOf, hn0]
-      dsimp only [x']
-      rw [hx0]
-      cases h : st.tour.fwd <;>
-        simp [h, hdiff, LocalCatForest.tourNext, LocalCatForest.tourPrev,
-          LocalCatForest.parentWithIdx]
-    have hstEq : stOut = { st with
+          mode := st.tour.ret, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+        tour := { st.tour with dir := !st.tour.dir } } : KMPSState) = { st with
         head := { st.head with
-          mode := st.tour.ret, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-          catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
+          mode := st.tour.ret, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
         tour := { st.tour with
           node := valOf (LocalCatForest.tourCode x'), dir := x'.2,
           scanUp := st.tour.scanUp, scanIdx := st.tour.scanIdx } } := by
-      simp [stOut, hx', hn0, valOf]
-    have hBOut : stOut.Bounded B := hB.with_head_align.with_head_mode htrB
-    refine ⟨cat, st.head.tgtIn, st.head.tgtCat, st.tour.scanIdx, st.tour.scanUp, htgtIn,
-      hlenCat, htgtCat, by simp [hx'], fun _ _ _ => rfl, ?_, ?_⟩
-    · simpa only [← hstEq] using hr5
-    · simpa only [← hstEq] using hBOut
-  · have hnw : st.tour.node ≤ W := le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)
-    let wCode : Fin W := ⟨st.tour.node - 1, by omega⟩
+      simp [hx', x, valOf_nodeOf hnw]
+    exact ⟨cat, inP', catP', st.tour.scanIdx, st.tour.scanUp, hin', hlenCat, hcatP',
+      by simp [hx', x], fun _ _ _ => rfl, by simpa only [kmpsCfg, hstEq] using hreach,
+      hstEq ▸ hBOut⟩
+  by_cases hn0 : st.tour.node = 0
+  · refine hflipExit htgtIn htgtCat ?_
+      (reaches_align_tour_noflip M eS dM pM (w := w) (st := st) (hin := hin) (htgtIn := htgtIn)
+        (cat := cat) (by omega) (by omega) hB hcat htgtCat
+        (by unfold kmpsStepTour; simp [hmode, hbranch.1, hbranch.2, hn0]) rfl rfl)
+      (hB.with_head_align.with_head_mode htrB)
+    have hx0 : x = ((none, catSlice cat st.comp.actOff p.c), st.tour.dir) := by
+      simp [x, nodeOf, hn0]
+    dsimp only [x']; rw [hx0]
+    cases h : st.tour.fwd <;>
+      simp [h, hdiff, LocalCatForest.tourNext, LocalCatForest.tourPrev,
+        LocalCatForest.parentWithIdx]
+  · let wCode : Fin W := ⟨st.tour.node - 1, by omega⟩
     let ip := wInPos (Fintype.card State) p.n wCode.val
-    let cp := wCatPos (Fintype.card State) p.n p.c wCode.val
-    let onCell := decide (wState (Fintype.card State) wCode.val ≠ 0 ∧ 1 ≤ cp ∧ cp ≤ p.c)
-    let tc := if onCell then st.comp.actOff + (cp - 1) else st.head.tgtCat
-    have hoff' : st.comp.actOff + p.c ≤ kmpsCNeed k (Fintype.card State) dM pM w.length := by
-      rw [show p = st.params from hp.symm]
-      exact hoff
-    obtain ⟨hip, hipB, htcB', htcC⟩ :=
-      tourCell_bounds (cardS := Fintype.card State) (n := p.n) (c := p.c)
-        (actOff := st.comp.actOff) (cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length)
-        (cTot := cTot) (B := B) (wVal := wCode.val) (fallback := st.head.tgtCat)
-        hn2B hoff' hcNeed_B hcTot htcB htgtCat
-    have hst_n : st.params.n = p.n := by rw [hp]
-    have hst_c : st.params.c = p.c := by rw [hp]
-    have hst_s : st.params.s = p.s := by rw [hp]
-    have hst_p3 : st.params.pow3 = p.pow3 := by rw [hp]
+    let tc := tourCellAddr (Fintype.card State) p.n p.c st.comp.actOff st.head.tgtCat wCode.val
+    obtain ⟨hip, hipB, htcB', htcC, hsimCat⟩ :=
+      tourCell_info M eS dM pM hcTot st cat hlenCat hp hoff hB htgtCat wCode
     have hst_w : st.params.wCard = W := congrArg KMPSParams.wCard hp
     let st6a : KMPSState :=
       { st with head := { st.head with
@@ -891,60 +925,50 @@ private theorem reaches_tourStep_parent {k : ℕ} {State : Type} [Fintype State]
       (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
       (by
         unfold kmpsStepTour
-        simp [hmode, hbranch.1, hbranch.2, hn0, hst_n, hst_c, st6a, wCode, ip, cp, onCell, tc])
+        simp only [hmode, hbranch.1, hbranch.2, hn0, ↓reduceIte,
+          congrArg KMPSParams.n hp, congrArg KMPSParams.c hp]
+        simp [st6a, wCode, ip, tc, tourCellAddr, tourOnCell, p])
       rfl rfl
     have hcc := ptmForest_catCell_onCell M eS w p.s p.c wCode (LocalCatForest.tourTape x)
-    have hsimCat : (if onCell then catalyticTape cat (tc : ℤ) else none) =
-        (F.catCell wCode).map (LocalCatForest.tourTape x) :=
-      simCat_eq_catCell_map M eS w p.s p.c st.comp.actOff cTot cat hlenCat (by omega) wCode
-        st.head.tgtCat
-    have hresSpec := ptmStepFlat_forest_spec M eS w p.s p.c wCode
+    have hresSpec := ptmStepFlat_forest_spec M eS dM pM w wCode hip
       ((F.catCell wCode).map (LocalCatForest.tourTape x))
     have hv_eq : nodeOf W st.tour.node hnw = some wCode := by simp [nodeOf, hn0, wCode]
     cases hst : F.step wCode ((F.catCell wCode).map (LocalCatForest.tourTape x)) with
     | none =>
       rw [hst] at hresSpec
-      let stOut : KMPSState :=
+      let stNone : KMPSState :=
         { st with
           head := { st.head with
             mode := st.tour.ret, inPos := ip, tgtIn := ip, catPos := tc, tgtCat := tc },
           tour := { st.tour with dir := !st.tour.dir } }
-      have hr6 := reaches_align_tour_noflip M eS dM pM (w := w) (st := st6a) (st' := stOut)
+      have hr6 := reaches_align_tour_noflip M eS dM pM (w := w) (st := st6a) (st' := stNone)
         (hin := htgtIn) (htgtIn := hip) (cat := cat) (show 5 ≤ 6 by decide) (show 6 ≤ 13 by decide)
         hB6a htgtCat htcC
         (by
           unfold kmpsStepTour
-          simp only [st6a, show ¬(6 = 5) by decide, ↓reduceIte, hst_n, hst_s, hst_c, hst_p3,
-            hst_w, inputSymAt_eq_inputAt, ptmFlatNext_eq_proj, ptmFlatFlip_eq_proj]
-          have hres' :
-              ((ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-                (Turing.inputAt w ip) ((F.catCell wCode).map (LocalCatForest.tourTape x))).1 &&
-              decide ((ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-                (Turing.inputAt w ip) ((F.catCell wCode).map (LocalCatForest.tourTape x))).2.1 ≤
-                W)) = false := hresSpec
-          dsimp only [onCell, cp, wCode, ip, tc, p] at hsimCat hres' ⊢
-          rw [hsimCat, hres']
-          simp [stOut, ip, cp, onCell, tc, wCode, p]) rfl rfl
-      have hx' : x' = (x.1, !st.tour.dir) := by
-        dsimp only [x']
-        have hx0 : x = ((some wCode, LocalCatForest.tourTape x), st.tour.dir) :=
-          Prod.ext (Prod.ext hv_eq rfl) rfl
-        rw [hx0]
-        cases h : st.tour.fwd <;>
-          simp [h, hdiff, LocalCatForest.tourNext, LocalCatForest.tourPrev,
-            LocalCatForest.parentWithIdx, hst]
-      have hstEq : stOut = { st with
-          head := { st.head with
-            mode := st.tour.ret, inPos := ip, tgtIn := ip, catPos := tc, tgtCat := tc },
-          tour := { st.tour with
-            node := valOf (LocalCatForest.tourCode x'), dir := x'.2,
-            scanUp := st.tour.scanUp, scanIdx := st.tour.scanIdx } } := by
-        simp [stOut, hx', x, valOf_nodeOf hnw]
-      have hBOut : stOut.Bounded B := hB6a.with_head_align.with_head_mode htrB
-      refine ⟨cat, ip, tc, st.tour.scanIdx, st.tour.scanUp, hip, hlenCat, htcC,
-        by simp [hx', x], fun _ _ _ => rfl, ?_, ?_⟩
-      · simpa only [← hstEq] using hr5.trans hr6
-      · simpa only [← hstEq] using hBOut
+          simp only [st6a, show ¬(6 = 5) by decide, ↓reduceIte, congrArg KMPSParams.n hp,
+            congrArg KMPSParams.s hp, congrArg KMPSParams.c hp, congrArg KMPSParams.pow3 hp, hst_w]
+          dsimp only [wCode, ip, tc, tourCellAddr, tourOnCell, p, F, x, LocalCatForest.tourTape]
+            at hsimCat hresSpec ⊢
+          rw [hsimCat]
+          let r0 := ptmStepFlat M eS (kmpsParams M eS dM pM w).n (kmpsParams M eS dM pM w).s
+            (kmpsParams M eS dM pM w).c (kmpsParams M eS dM pM w).pow3 true false (st.tour.node - 1)
+            (inputSymAt w
+              ⟨wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n (st.tour.node - 1), hip⟩)
+            (Option.map (catSlice cat st.comp.actOff (kmpsParams M eS dM pM w).c)
+              ((ptmForest M eS w (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c).catCell
+                ⟨st.tour.node - 1, wCode.isLt⟩))
+          have hff : (r0.ok && decide (r0.nextNode ≤ W)) = false := hresSpec
+          change (if (r0.ok && decide (r0.nextNode ≤ W)) = true then _ else _) = _
+          rw [hff]
+          simp [stNone, ip, tc, tourCellAddr, tourOnCell, wCode, p]) rfl rfl
+      refine hflipExit hip htcC ?_ (hr5.trans hr6) (hB6a.with_head_align.with_head_mode htrB)
+      have hx0 : x = ((some wCode, LocalCatForest.tourTape x), st.tour.dir) :=
+        Prod.ext (Prod.ext hv_eq rfl) rfl
+      dsimp only [x']; rw [hx0]
+      cases h : st.tour.fwd <;>
+        simp [h, hdiff, LocalCatForest.tourNext, LocalCatForest.tourPrev,
+          LocalCatForest.parentWithIdx, hst]
     | some q =>
       rcases q with ⟨nx, fl⟩
       rw [hst] at hresSpec
@@ -960,36 +984,24 @@ private theorem reaches_tourStep_parent {k : ℕ} {State : Type} [Fintype State]
         (show 5 ≤ 6 by decide) (show 6 ≤ 13 by decide) hB6a htgtCat htcC
         (by
           unfold kmpsStepTour
-          simp only [st6a, show ¬(6 = 5) by decide, ↓reduceIte, hst_n, hst_s, hst_c, hst_p3,
-            hst_w, inputSymAt_eq_inputAt, ptmFlatNext_eq_proj, ptmFlatFlip_eq_proj]
-          have hres' :
-              ptmStepFlat M eS p.n p.s p.c p.pow3 true false wCode.val
-                (Turing.inputAt w ip) ((F.catCell wCode).map (LocalCatForest.tourTape x)) =
-              (true, valOf nx, fl) := hresSpec.1
-          dsimp only [onCell, cp, wCode, ip, tc, p] at hsimCat hres' ⊢
-          rw [hsimCat, hres']
-          have hcond : (true && decide (valOf nx ≤ W)) = true := by
-            rw [decide_eq_true (valOf_le nx)]
-            rfl
-          rw [hcond]
-          simp [st7, scan0, idx, wCode, ip, cp, onCell, tc, p]) rfl rfl
+          simp only [st6a, show ¬(6 = 5) by decide, ↓reduceIte, congrArg KMPSParams.n hp,
+            congrArg KMPSParams.s hp, congrArg KMPSParams.c hp, congrArg KMPSParams.pow3 hp, hst_w]
+          dsimp only [wCode, ip, tc, tourCellAddr, tourOnCell, p, F, x, LocalCatForest.tourTape]
+            at hsimCat hresSpec ⊢
+          rw [hsimCat, hresSpec.1]
+          have hvle : valOf nx ≤ W := valOf_le nx
+          simp [st7, scan0, idx, wCode, ip, tc, tourCellAddr, tourOnCell, p, hvle]) rfl rfl
       have hscan0_le : scan0 ≤ 2 * W := by
-        dsimp only [scan0, idx]
-        have hwlt : wCode.val < W := wCode.isLt
-        cases st.tour.fwd <;> cases fl
-        all_goals
-          simp only [Bool.toNat_false, Bool.toNat_true, ↓reduceIte, Bool.false_eq_true]
-          omega
-      have hnxB : valOf nx ≤ B := (valOf_le nx).trans (by omega)
+        dsimp only [scan0, idx]; have := wCode.isLt
+        cases st.tour.fwd <;> cases fl <;> simp
+        omega
       have hB7 : st7.Bounded B :=
         (hB6a.with_head_align.with_head_mode ((by decide : 7 ≤ 64).trans h64)).with_tour
-          hnxB (by omega) htrB htsB htc2B htgB htlrB
-      have hfl_on : fl = true → onCell = true := fun hfl => by
-        have hcc1 : (F.catCell wCode).isSome = onCell := hcc.1
-        rw [← hcc1]
-        exact F.flip_valid wCode _ nx (hfl ▸ hst)
+          ((valOf_le nx).trans (by omega)) (by omega) htrB htsB htc2B htgB htlrB
+      have hfl_on : fl = true → tourOnCell (Fintype.card State) p.n p.c wCode.val = true :=
+        fun hfl => hcc.1.symm.trans (F.flip_valid wCode _ nx (hfl ▸ hst))
       obtain ⟨hslice1, hout1⟩ := flipBitList_active_slice M eS w p.s p.c st.comp.actOff cTot cat
-        hlenCat (by omega) wCode st.head.tgtCat fl hfl_on
+        hlenCat ((congrArg KMPSParams.c hp ▸ hoff).trans hcTot) wCode st.head.tgtCat fl hfl_on
       obtain ⟨cat', inP', catP', scanI', hin', hlen', hcatP', hslice', hout', hreach7, hB'⟩ :=
         reaches_tourScan M eS dM pM hcTot st7 cat1
           (by rw [length_ite_flipBitList, hlenCat]) hp rfl
@@ -997,10 +1009,8 @@ private theorem reaches_tourStep_parent {k : ℕ} {State : Type} [Fintype State]
           hoff hB7 hip hip htcC htcC
       have hx' : x' = scanResult F (nx, catSlice cat1 st.comp.actOff p.c) st.tour.fwd scan0 := by
         dsimp only [x', scanResult, scan0, idx]
-        have hx0 : x = ((some wCode, LocalCatForest.tourTape x), !st.tour.fwd) := by
-          refine Prod.ext (Prod.ext hv_eq rfl) ?_
-          exact hdiff
-        rw [hx0]
+        rw [show x = ((some wCode, LocalCatForest.tourTape x), !st.tour.fwd) from
+          Prod.ext (Prod.ext hv_eq rfl) hdiff]
         have hfl_eq : (if fl then flipBitAt (LocalCatForest.tourTape x) (F.catCell wCode)
             else LocalCatForest.tourTape x) = catSlice cat1 st.comp.actOff p.c := hslice1.symm
         cases hfwd : st.tour.fwd
@@ -1015,14 +1025,13 @@ private theorem reaches_tourStep_parent {k : ℕ} {State : Type} [Fintype State]
       refine ⟨cat', inP', catP', scanI', st.tour.fwd, hin', hlen', hcatP', ?_,
         fun j hj hout => (hout' j hj hout).trans (hout1 j hj hout), ?_, ?_⟩
       · simpa only [hx', st7, nodeOf_valOf] using hslice'
-      · have htot := (hr5.trans hr6).trans hreach7
-        simpa only [hx', st7, nodeOf_valOf] using htot
+      · simpa only [hx', st7, nodeOf_valOf] using (hr5.trans hr6).trans hreach7
       · simpa only [hx', st7, nodeOf_valOf] using hB'
 
 /-- Complete single reversible Euler-tour step (`modes 5..8`): from `mode = 5`, computes exact
 `F.tourNext` (when `fwd = true`) or `F.tourPrev` (when `fwd = false`) on slice `[actOff..+c)`,
 leaving all bits outside `[actOff..+c)` unchanged and returning to `mode = tour.ret`. -/
-theorem reaches_tourStep {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_tourStep {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot : ℕ}
     (hcTot : kmpsCNeed k (Fintype.card State) dM pM w.length ≤ cTot)
@@ -1151,17 +1160,7 @@ private theorem reaches_tourStep_of_state {k : ℕ} {State : Type} [Fintype Stat
   have hnode : st5.tour.node ≤ st5.params.wCard := by
     rw [hpw, hnd]
     exact valOf_le _
-  have hxEq : ((nodeOf (ptmWCard k (Fintype.card State) w.length p.s p.c) st5.tour.node
-      (hpw ▸ hnode), catSlice cat st5.comp.actOff p.c), st5.tour.dir) = x := by
-    rcases x with ⟨⟨c0, τ0⟩, d0⟩
-    simp only [LocalCatForest.tourCode_mk, LocalCatForest.tourTape_mk] at hnd hslice
-    dsimp only at hdir
-    refine Prod.ext (Prod.ext ?_ hslice) hdir
-    have h1 : nodeOf (ptmWCard k (Fintype.card State) w.length p.s p.c) st5.tour.node
-        (hpw ▸ hnode) =
-        nodeOf (ptmWCard k (Fintype.card State) w.length p.s p.c) (valOf c0) (valOf_le c0) := by
-      congr 1
-    exact h1.trans (nodeOf_valOf c0)
+  have hxEq := tourState_eta (hpw ▸ hnode) hnd hslice hdir
   dsimp only [p, B, F] at hxEq ⊢
   simpa only [hxEq] using
     reaches_tourStep M eS dM pM hcTot st5 cat hlenCat hp hmode hnode hoff hB hin htgtIn hcat htgtCat
@@ -1284,13 +1283,8 @@ theorem reaches_tourWalkN {k : ℕ} {State : Type} [Fintype State]
       ih st9_next cat1 hlen1 hp rfl hnode_next
         (by dsimp only [st9_next, st5]; omega) hoff hB1 hin1 hin1 hcatP1 hcatP1
         (by dsimp only [st9_next, st5]; omega)
-    have hx1_eta : ((nodeOf W st9_next.tour.node (hW_eq ▸ hnode_next),
-        catSlice cat1 st9_next.comp.actOff p.c), st9_next.tour.dir) = x1 := by
-      have hslice1' : catSlice cat1 st.comp.actOff p.c = LocalCatForest.tourTape x1 := by
-        simpa only [st5] using hslice1
-      rcases x1 with ⟨⟨c1, τ1⟩, d1⟩
-      simp only [LocalCatForest.tourTape_mk] at hslice1'
-      exact Prod.ext (Prod.ext (nodeOf_valOf c1) hslice1') rfl
+    have hx1_eta := tourState_eta (hW_eq ▸ hnode_next) rfl
+      (by simpa only [st5] using hslice1) rfl
     dsimp only [st9_next, st5] at hx1_eta hslice' hreach2 hB2
     refine ⟨cat', inP', catP', scanI', ret', scanU', hin', hlen', hcatP', ?_,
       fun j hj hout => (hout' j hj hout).trans (hout1 j hj hout), ?_, ?_⟩
@@ -1391,6 +1385,89 @@ private theorem reaches_tourLoop_step {k : ℕ} {State : Type} [Fintype State]
   · simpa only [st5, hfwd, ↓reduceIte] using hrIn.trans hreach5
   · simpa only [st5, hfwd, ↓reduceIte] using hB1
 
+/-- Shared forward Euler-tour prefix induction used by both `reaches_sizeTest` (`mode 10`) and
+`reaches_findRank` (`mode 11`). -/
+private theorem reaches_fwdTour_prefix {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot : ℕ}
+    (st : KMPSState) (cat : List Bool) (hlenCat : cat.length = cTot)
+    (mode : ℕ) (hmode : st.head.mode = mode) (hmode0 : mode ≠ 0)
+    (hn0 : st.tour.node = 0) (hd0 : st.tour.dir = true) (hs0 : st.tour.steps = 0)
+    (cntFn : ℕ → ℕ) (hc0 : st.tour.cnt = cntFn 0)
+    (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
+    (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
+    (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
+    (T : ℕ)
+    (hstep : ∀ r < T,
+      let p := kmpsParams M eS dM pM w
+      let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+      let F := ptmForest M eS w p.s p.c
+      let σ := catSlice cat st.comp.actOff p.c
+      let xR := F.tourNext^[r] ((none, σ), true)
+      let xNext := F.tourNext^[r + 1] ((none, σ), true)
+      ∀ (catR : List Bool) (inR catRPos scanI retR : ℕ) (scanU : Bool) (hinR : inR < w.length + 2),
+        catR.length = cTot → catRPos ≤ cTot →
+        catSlice catR st.comp.actOff p.c = LocalCatForest.tourTape xR →
+        let stR : KMPSState :=
+          { st with
+            head := { st.head with
+              mode := mode, inPos := inR, tgtIn := inR, catPos := catRPos, tgtCat := catRPos },
+            tour := { st.tour with
+              node := valOf (LocalCatForest.tourCode xR), dir := xR.2, scanUp := scanU,
+              scanIdx := scanI, ret := retR, steps := r, cnt := cntFn r } }
+        stR.Bounded B →
+        ∃ (cat1 : List Bool) (in1 cat1Pos scanI1 ret1 : ℕ) (scanU1 : Bool)
+          (hin1 : in1 < w.length + 2),
+          cat1.length = cTot ∧ cat1Pos ≤ cTot ∧
+          catSlice cat1 st.comp.actOff p.c = LocalCatForest.tourTape xNext ∧
+          (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
+            cat1.getD j false = catR.getD j false) ∧
+          let stNext : KMPSState :=
+            { st with
+              head := { st.head with
+                mode := mode, inPos := in1, tgtIn := in1, catPos := cat1Pos, tgtCat := cat1Pos },
+              tour := { st.tour with
+                node := valOf (LocalCatForest.tourCode xNext), dir := xNext.2, scanUp := scanU1,
+                scanIdx := scanI1, ret := ret1, steps := r + 1, cnt := cntFn (r + 1) } }
+          KMPSReaches M eS dM pM w B cTot (kmpsCfg w stR hinR catR) (kmpsCfg w stNext hin1 cat1) ∧
+            stNext.Bounded B) :
+    let p := kmpsParams M eS dM pM w
+    let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+    let F := ptmForest M eS w p.s p.c
+    let σ := catSlice cat st.comp.actOff p.c
+    let xT := F.tourNext^[T] ((none, σ), true)
+    ∃ (cat' : List Bool) (inP' catP' scanI' ret' : ℕ) (scanU' : Bool) (hin' : inP' < w.length + 2),
+      cat'.length = cTot ∧ catP' ≤ cTot ∧
+      catSlice cat' st.comp.actOff p.c = LocalCatForest.tourTape xT ∧
+      (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
+        cat'.getD j false = cat.getD j false) ∧
+      let stT : KMPSState :=
+        { st with
+          head := { st.head with
+            mode := mode, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+          tour := { st.tour with
+            node := valOf (LocalCatForest.tourCode xT), dir := xT.2, scanUp := scanU',
+            scanIdx := scanI', ret := ret', steps := T, cnt := cntFn T } }
+      KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w stT hin' cat') ∧
+        stT.Bounded B := by
+  induction T with
+  | zero =>
+    have hal := reaches_align M eS dM pM st cat (by omega) hB hin htgtIn hcat htgtCat
+    have hstEq := kmpsState_align_tour_zero st mode (cntFn 0) hmode hn0 hd0 hs0 hc0
+    refine ⟨cat, st.head.tgtIn, st.head.tgtCat, st.tour.scanIdx, st.tour.ret, st.tour.scanUp,
+      htgtIn, hlenCat, htgtCat, rfl, fun _ _ _ => rfl, ?_, ?_⟩
+    · simpa only [Function.iterate_zero_apply, LocalCatForest.tourCode_mk, valOf, ← hstEq] using hal
+    · simpa only [Function.iterate_zero_apply, LocalCatForest.tourCode_mk, valOf, ← hstEq] using
+        hB.with_head_align
+  | succ r ih =>
+    obtain ⟨catR, inR, catRPos, scanI, retR, scanU, hinR, hlenR, hcatR, hsliceR, houtR,
+      hreachR, hBR⟩ := ih fun j hj => hstep j (by omega)
+    obtain ⟨cat1, in1, cat1Pos, scanI1, ret1, scanU1, hin1, hlen1, hcat1, hslice1, hout1,
+      hreachS, hB1⟩ := hstep r (Nat.lt_succ_self r) catR inR catRPos scanI retR scanU hinR
+      hlenR hcatR hsliceR hBR
+    exact ⟨cat1, in1, cat1Pos, scanI1, ret1, scanU1, hin1, hlen1, hcat1, hslice1,
+      fun j hj hout => (hout1 j hj hout).trans (houtR j hj hout), hreachR.trans hreachS, hB1⟩
+
 /-- Tree-size test (`mode 10`): walks forward from `((none, σ), true)` up to `2 * K` steps;
 if `|treeFinset σ| < K`, stops at `steps = 2 * |treeFinset σ| < 2 * K` restoring `cat` bit-for-bit;
 otherwise stops at `steps = 2 * K` at `F.tourNext^[2 * K] ((none, σ), true)`. -/
@@ -1430,82 +1507,38 @@ theorem reaches_sizeTest {k : ℕ} {State : Type} [Fintype State]
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
         st'.Bounded B := by
   intro p B F σ T x'
-  obtain ⟨_, _, _, _, h64⟩ := kmpsParams_bounds M eS dM pM w
   have hNpos : 0 < (F.treeFinset σ).card :=
     Finset.card_pos.mpr ⟨_, F.mem_treeFinset.mpr (F.root_inTree σ)⟩
-  have hloop : ∀ r ≤ T,
-      let xR := F.tourNext^[r] ((none, σ), true)
-      ∃ (catR : List Bool) (inR catRPos scanI retR : ℕ) (scanU : Bool) (hinR : inR < w.length + 2),
-        catR.length = cTot ∧ catRPos ≤ cTot ∧
-        catSlice catR st.comp.actOff p.c = LocalCatForest.tourTape xR ∧
-        (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
-          catR.getD j false = cat.getD j false) ∧
-        let stR : KMPSState :=
-          { st with
-            head := { st.head with
-              mode := 10, inPos := inR, tgtIn := inR, catPos := catRPos, tgtCat := catRPos },
-            tour := { st.tour with
-              node := valOf (LocalCatForest.tourCode xR), dir := xR.2, scanUp := scanU,
-              scanIdx := scanI, ret := retR, steps := r } }
-        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w stR hinR catR) ∧
-          stR.Bounded B := by
-    intro r
-    induction r with
-    | zero =>
-      intro _
-      have hal := reaches_align M eS dM pM st cat (by omega) hB hin htgtIn hcat htgtCat
-      have hstEq := kmpsState_align_tour_zero st 10 st.tour.cnt hmode hn0 hd0 hs0 rfl
-      refine ⟨cat, st.head.tgtIn, st.head.tgtCat, st.tour.scanIdx, st.tour.ret, st.tour.scanUp,
-        htgtIn, hlenCat, htgtCat, rfl, fun _ _ _ => rfl, ?_, ?_⟩
-      · simpa only [Function.iterate_zero_apply, LocalCatForest.tourCode_mk, valOf, ← hstEq] using
-          hal
-      · simpa only [Function.iterate_zero_apply, LocalCatForest.tourCode_mk, valOf, ← hstEq] using
-          hB.with_head_align
-    | succ r ih =>
-      intro hr
-      obtain ⟨catR, inR, catRPos, scanI, retR, scanU, hinR, hlenR, hcatR, hsliceR, houtR,
-        hreachR, hBR⟩ := ih (by omega)
-      set xR := F.tourNext^[r] ((none, σ), true)
-      let stR : KMPSState :=
-        { st with
-          head := { st.head with
-            mode := 10, inPos := inR, tgtIn := inR, catPos := catRPos, tgtCat := catRPos },
-          tour := { st.tour with
-            node := valOf (LocalCatForest.tourCode xR), dir := xR.2, scanUp := scanU,
-            scanIdx := scanI, ret := retR, steps := r } }
-      have hnotRet : (decide (0 < r) && decide (valOf (LocalCatForest.tourCode xR) = 0) &&
-          xR.2) = false := by
-        by_cases hr0 : r = 0
-        · simp [hr0]
-        · have hne := F.tourNext_ne_root_true (τ := σ) (show 0 < r by omega)
-            (show r < 2 * (F.treeFinset σ).card by dsimp only [T] at hr; omega)
-          cases hc : LocalCatForest.tourCode xR with
-          | none =>
-            have hd : xR.2 = false := Bool.eq_false_iff.mpr fun h => hne ⟨hc, h⟩
-            simp [hd]
-          | some _ => simp [valOf]
-      have hltGoal : r < st.tour.goal := by
-        rw [hgoal, hp]
-        dsimp only [T, p] at hr ⊢
-        omega
-      obtain ⟨_, _, _, _, _, htgB, _⟩ := hBR.tour_le
-      obtain ⟨cat1, in1, cat1Pos, scanI1, scanU1, hin1, hlen1, hcat1, hslice1, hout1,
-        hreachS, hB1⟩ := reaches_tourLoop_step M eS dM pM hcTot stR catR hlenR hp
-          (show 9 ≤ 10 by decide) (show 10 ≤ 13 by decide) rfl rfl hfwd 10 (by decide)
-          (by
-            dsimp only [stR] at htgB ⊢
-            omega) hinR hcatR
-          (by simp [kmpsStepTourLoops, stR, hnotRet, hltGoal]) xR rfl rfl hsliceR hoff hBR
-      have hnext : F.tourNext xR = F.tourNext^[r + 1] ((none, σ), true) :=
-        (Function.iterate_succ_apply' F.tourNext r _).symm
-      dsimp only [F, p] at hnext
-      refine ⟨cat1, in1, cat1Pos, scanI1, 10, scanU1, hin1, hlen1, hcat1, ?_,
-        fun j hj hout => (hout1 j hj hout).trans (houtR j hj hout), ?_, ?_⟩
-      · simpa only [stR, hnext] using hslice1
-      · simpa only [stR, hnext] using hreachR.trans hreachS
-      · simpa only [stR, hnext] using hB1
   obtain ⟨cat', inP', catP', scanI', ret', scanU', hin', hlen', hcatP', hslice', hout',
-    hreachT, hBT⟩ := hloop T le_rfl
+    hreachT, hBT⟩ := reaches_fwdTour_prefix M eS dM pM st cat hlenCat 10 hmode (by decide)
+    hn0 hd0 hs0 (fun _ => st.tour.cnt) rfl hB hin htgtIn hcat htgtCat T fun r hr => by
+    intro _ _ _ _ xR xNext catR inR catRPos scanI retR scanU hinR hlenR hcatR hsliceR stR hBR
+    have hnotRet : (decide (0 < r) && decide (valOf (LocalCatForest.tourCode xR) = 0) &&
+        xR.2) = false := by
+      by_cases hr0 : r = 0
+      · simp [hr0]
+      · have hne := F.tourNext_ne_root_true (τ := σ) (show 0 < r by omega)
+          (show r < 2 * (F.treeFinset σ).card from lt_of_lt_of_le hr (Nat.min_le_left _ _))
+        cases hc : LocalCatForest.tourCode xR with
+        | none =>
+          exact Bool.eq_false_iff.mpr fun h => by
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+            exact hne ⟨hc, h.2⟩
+        | some _ => simp [valOf]
+    have hltGoal : r < st.tour.goal :=
+      (lt_of_lt_of_le hr (Nat.min_le_right _ _)).trans_eq (by rw [hgoal, hp])
+    obtain ⟨_, _, _, _, _, htgB, _⟩ := hBR.tour_le
+    obtain ⟨cat1, in1, cat1Pos, scanI1, scanU1, hin1, hlen1, hcat1, hslice1, hout1,
+      hreachS, hB1⟩ := reaches_tourLoop_step M eS dM pM hcTot stR catR hlenR hp
+        (show 9 ≤ 10 by decide) (show 10 ≤ 13 by decide) rfl rfl hfwd 10 (by decide)
+        (le_trans hltGoal htgB) hinR hcatR
+        (by simp [kmpsStepTourLoops, stR, hnotRet, hltGoal]) xR rfl rfl hsliceR hoff hBR
+    have hnext : F.tourNext xR = xNext :=
+      (Function.iterate_succ_apply' F.tourNext r _).symm
+    exact ⟨cat1, in1, cat1Pos, scanI1, 10, scanU1, hin1, hlen1, hcat1,
+      by simpa only [stR, hnext, F, p] using hslice1, hout1,
+      by simpa only [stR, hnext, F, p, B] using hreachS,
+      by simpa only [stR, hnext, F, p, B] using hB1⟩
   let stT : KMPSState :=
     { st with
       head := { st.head with
@@ -1514,40 +1547,30 @@ theorem reaches_sizeTest {k : ℕ} {State : Type} [Fintype State]
         node := valOf (LocalCatForest.tourCode x'), dir := x'.2, scanUp := scanU',
         scanIdx := scanI', ret := ret', steps := T } }
   let stOut : KMPSState := { stT with head := { stT.head with mode := st.tour.loopRet } }
-  have hstop : (decide (0 < T) && decide (valOf (LocalCatForest.tourCode x') = 0) && x'.2) = true ∨
-      ¬ T < st.tour.goal := by
-    by_cases hsm : (F.treeFinset σ).card < p.kThr
-    · left
-      have hTeq : T = 2 * (F.treeFinset σ).card := by
-        dsimp only [T]
-        omega
-      have hx_eq : x' = ((none, σ), true) := by
-        dsimp only [x']
-        rw [hTeq]
-        exact (F.tourNext_tree_spec σ).1
-      simp [hx_eq, valOf, hTeq, hNpos]
-    · right
-      rw [hgoal, hp]
-      dsimp only [T, p] at hsm ⊢
-      omega
+  have hsmall_spec : (F.treeFinset σ).card < p.kThr →
+      T = 2 * (F.treeFinset σ).card ∧ x' = ((none, σ), true) := fun hsm => by
+    have hTeq : T = 2 * (F.treeFinset σ).card := Nat.min_eq_left (by omega)
+    refine ⟨hTeq, ?_⟩
+    dsimp only [x']
+    rw [hTeq]
+    exact (F.tourNext_tree_spec σ).1
   have hrEnd := kmpsSingle_tourLoops M eS dM pM (w := w) (st := stT) (st' := stOut)
-    (hin := hin') (cat := cat') (by dsimp only [stT]; omega) (by dsimp only [stT]; omega)
-    rfl rfl
+    (hin := hin') (cat := cat') (show 9 ≤ 10 by decide) (show 10 ≤ 13 by decide) rfl rfl
     (by
-      rcases hstop with h1 | h2
-      · simp [kmpsStepTourLoops, stT, stOut, h1]
-      · simp [kmpsStepTourLoops, stT, stOut, h2])
+      by_cases hsm : (F.treeFinset σ).card < p.kThr
+      · obtain ⟨hTeq, hx_eq⟩ := hsmall_spec hsm
+        simp [kmpsStepTourLoops, stT, stOut, hx_eq, valOf, hTeq, hNpos]
+      · have hge : ¬ T < st.tour.goal := by
+          rw [hgoal, hp]
+          exact not_lt_of_ge (le_min (by dsimp only [p] at hsm; omega) le_rfl)
+        simp [kmpsStepTourLoops, stT, stOut, hge])
     hBT hcatP' rfl rfl
-  have hrest : (F.treeFinset σ).card < p.kThr → cat' = cat := fun hsm => by
-    have hTeq : T = 2 * (F.treeFinset σ).card := by
-      dsimp only [T]
-      omega
-    have hx_eq : x' = ((none, σ), true) := by
-      dsimp only [x']
-      rw [hTeq]
-      exact (F.tourNext_tree_spec σ).1
-    exact list_eq_of_slice_and_outside hlenCat hlen'
-      (by rw [hslice']; dsimp only [x'] at hx_eq; rw [hx_eq]; rfl) hout'
+  have hrest : (F.treeFinset σ).card < p.kThr → cat' = cat := fun hsm =>
+    list_eq_of_slice_and_outside hlenCat hlen'
+      (by
+        dsimp only [x'] at hsmall_spec
+        rw [hslice', (hsmall_spec hsm).2]
+        rfl) hout'
   exact ⟨cat', inP', catP', scanI', ret', scanU', hin', hlen', hcatP', hslice', hout', hrest,
     hreachT.trans hrEnd, hBT.with_head_mode hB.tour_le.2.2.2.2.2.2⟩
 
@@ -1636,82 +1659,38 @@ theorem reaches_findRank {k : ℕ} {State : Type} [Fintype State]
   obtain ⟨_, _, h2kB, _, h64⟩ := kmpsParams_bounds M eS dM pM w
   have hNpos : 0 < (F.treeFinset σ).card :=
     Finset.card_pos.mpr ⟨_, F.mem_treeFinset.mpr (F.root_inTree σ)⟩
-  have hgoal' : st.tour.goal ≤ p.kThr := by
-    rw [hp] at hgoal
-    exact hgoal
-  have hsmallOrLt' : st.tour.goal < (F.treeFinset σ).card ∨ (F.treeFinset σ).card < p.kThr := by
-    rw [hp] at hsmallOrLt
-    exact hsmallOrLt
-  obtain ⟨T, hT2K, _, hnotStop, hstopSpec⟩ :=
-    findRank_stop_exists F σ (goal := st.tour.goal) (K := p.kThr) hgoal' hsmallOrLt'
-  have hTB : T ≤ B := by
-    dsimp only [p, B] at hT2K h2kB ⊢
-    omega
-  have hloop : ∀ r ≤ T,
-      let xR := F.tourNext^[r] ((none, σ), true)
-      ∃ (catR : List Bool) (inR catRPos scanI retR : ℕ) (scanU : Bool) (hinR : inR < w.length + 2),
-        catR.length = cTot ∧ catRPos ≤ cTot ∧
-        catSlice catR st.comp.actOff p.c = LocalCatForest.tourTape xR ∧
-        (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
-          catR.getD j false = cat.getD j false) ∧
-        let stR : KMPSState :=
-          { st with
-            head := { st.head with
-              mode := 11, inPos := inR, tgtIn := inR, catPos := catRPos, tgtCat := catRPos },
-            tour := { st.tour with
-              node := valOf (LocalCatForest.tourCode xR), dir := xR.2, scanUp := scanU,
-              scanIdx := scanI, ret := retR, steps := r, cnt := F.enterCount ((none, σ), true) r } }
-        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w stR hinR catR) ∧
-          stR.Bounded B := by
-    intro r
-    induction r with
-    | zero =>
-      intro _
-      have hal := reaches_align M eS dM pM st cat (by omega) hB hin htgtIn hcat htgtCat
-      have hstEq := kmpsState_align_tour_zero st 11 0 hmode hn0 hd0 hs0 hc0
-      refine ⟨cat, st.head.tgtIn, st.head.tgtCat, st.tour.scanIdx, st.tour.ret, st.tour.scanUp,
-        htgtIn, hlenCat, htgtCat, rfl, fun _ _ _ => rfl, ?_, ?_⟩
-      · simpa only [Function.iterate_zero_apply, LocalCatForest.enterCount,
-          LocalCatForest.tourCode_mk, valOf, ← hstEq] using hal
-      · simpa only [Function.iterate_zero_apply, LocalCatForest.enterCount,
-          LocalCatForest.tourCode_mk, valOf, ← hstEq] using hB.with_head_align
-    | succ r ih =>
-      intro hr
-      obtain ⟨catR, inR, catRPos, scanI, retR, scanU, hinR, hlenR, hcatR, hsliceR, houtR,
-        hreachR, hBR⟩ := ih (by omega)
-      set xR := F.tourNext^[r] ((none, σ), true)
-      let stR : KMPSState :=
-        { st with
-          head := { st.head with
-            mode := 11, inPos := inR, tgtIn := inR, catPos := catRPos, tgtCat := catRPos },
-          tour := { st.tour with
-            node := valOf (LocalCatForest.tourCode xR), dir := xR.2, scanUp := scanU,
-            scanIdx := scanI, ret := retR, steps := r, cnt := F.enterCount ((none, σ), true) r } }
-      obtain ⟨hns1, hns2⟩ := hnotStop r (by omega)
-      have hc1 : (xR.2 && decide (F.enterCount ((none, σ), true) r = st.tour.goal)) = false := by
-        by_contra h
-        simp only [Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at h
-        exact hns1 h
+  obtain ⟨T, hT2K, _, hnotStop, hstopSpec⟩ := findRank_stop_exists F σ
+    (goal := st.tour.goal) (K := p.kThr)
+    (by
+      dsimp only [p]
+      rwa [← hp])
+    (by
+      dsimp only [p, F, σ]
+      rwa [← hp])
+  have hTB : T ≤ B := hT2K.trans h2kB
+  obtain ⟨cat', inP', catP', scanI', ret', scanU', hin', hlen', hcatP', hslice', hout',
+    hreachT, hBT⟩ := reaches_fwdTour_prefix M eS dM pM st cat hlenCat 11 hmode (by decide)
+    hn0 hd0 hs0 (fun r => F.enterCount ((none, σ), true) r) hc0 hB hin htgtIn hcat htgtCat T
+    fun r hr => by
+      intro _ _ _ _ xR xNext catR inR catRPos scanI retR scanU hinR hlenR hcatR hsliceR stR hBR
+      obtain ⟨hns1, hns2⟩ := hnotStop r hr
+      have hc1 : (xR.2 && decide (F.enterCount ((none, σ), true) r = st.tour.goal)) = false :=
+        Bool.eq_false_iff.mpr fun h => by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+          exact hns1 h
       have hc2 : (decide (0 < r) && decide (valOf (LocalCatForest.tourCode xR) = 0) &&
-          xR.2) = false := by
-        by_contra h
-        simp only [Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at h
-        have hn : LocalCatForest.tourCode xR = none := by
+          xR.2) = false :=
+        Bool.eq_false_iff.mpr fun h => by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at h
           cases hx : LocalCatForest.tourCode xR with
-          | none => rfl
+          | none => exact hns2 ⟨h.1.1, hx, h.2⟩
           | some _ => simp [hx, valOf] at h
-        exact hns2 ⟨h.1.1, hn, h.2⟩
       obtain ⟨cat1, in1, cat1Pos, scanI1, scanU1, hin1, hlen1, hcat1, hslice1, hout1,
         hreachS, hB1⟩ := reaches_tourLoop_step M eS dM pM hcTot stR catR hlenR hp
           (show 9 ≤ 11 by decide) (show 11 ≤ 13 by decide) rfl rfl hfwd 12 (by decide)
-          (by
-            dsimp only [stR, B] at hTB ⊢
-            omega) hinR hcatR
+          (le_trans hr hTB) hinR hcatR
           (by simp [kmpsStepTourLoops, stR, hc1, hc2]) xR rfl rfl hsliceR hoff hBR
-      have hnext : F.tourNext xR = F.tourNext^[r + 1] ((none, σ), true) :=
-        (Function.iterate_succ_apply' F.tourNext r _).symm
-      set xNext := F.tourNext^[r + 1] ((none, σ), true)
-      dsimp only [F, p] at hnext
+      have hnext : F.tourNext xR = xNext := (Function.iterate_succ_apply' F.tourNext r _).symm
       let st12 : KMPSState :=
         { st with
           head := { st.head with
@@ -1724,27 +1703,24 @@ theorem reaches_findRank {k : ℕ} {State : Type} [Fintype State]
         { st12 with
           head := { st12.head with mode := 11 },
           tour := { st12.tour with cnt := F.enterCount ((none, σ), true) (r + 1) } }
-      have hB12 : st12.Bounded B := by
-        simpa only [st12, stR, hnext] using hB1
+      have hB12 : st12.Bounded B := by simpa only [st12, stR, hnext, F, p, B] using hB1
       have hr12 := kmpsSingle_tourLoops M eS dM pM (w := w) (st := st12) (st' := stNext)
         (hin := hin1) (cat := cat1) (show 9 ≤ 12 by decide) (show 12 ≤ 13 by decide)
-        rfl rfl (by simp [kmpsStepTourLoops, st12, stNext, LocalCatForest.enterCount, xNext])
+        rfl rfl
+        (by
+          simp only [kmpsStepTourLoops, st12, stNext, LocalCatForest.enterCount, xNext, F, σ, p,
+            show ¬(12 = 9) by decide, show ¬(12 = 10) by decide, show ¬(12 = 11) by decide,
+            ↓reduceIte]
+          rfl)
         hB12 hcat1 rfl rfl
-      have hcnt_le : F.enterCount ((none, σ), true) (r + 1) ≤ B :=
-        (F.enterCount_le_step ((none, σ), true) (r + 1)).trans (by omega)
       obtain ⟨htn12, htsi12, htr12, hts12, _, htg12, htlr12⟩ := hB12.tour_le
       have hBNext : stNext.Bounded B :=
         (hB12.with_head_mode ((by decide : 11 ≤ 64).trans h64)).with_tour htn12 htsi12 htr12 hts12
-          hcnt_le htg12 htlr12
-      refine ⟨cat1, in1, cat1Pos, scanI1, 12, scanU1, hin1, hlen1, hcat1,
-        by simpa only [stR, hnext] using hslice1,
-        fun j hj hout => (hout1 j hj hout).trans (houtR j hj hout), ?_, hBNext⟩
-      have hrS' : KMPSReaches M eS dM pM w B cTot (kmpsCfg w stR hinR catR)
-          (kmpsCfg w st12 hin1 cat1) := by
-        simpa only [st12, stR, hnext] using hreachS
-      exact (hreachR.trans hrS').trans hr12
-  obtain ⟨cat', inP', catP', scanI', ret', scanU', hin', hlen', hcatP', hslice', hout',
-    hreachT, hBT⟩ := hloop T le_rfl
+          ((F.enterCount_le_step ((none, σ), true) (r + 1)).trans (by omega)) htg12 htlr12
+      have hreachS' : KMPSReaches M eS dM pM w B cTot (kmpsCfg w stR hinR catR)
+          (kmpsCfg w st12 hin1 cat1) := by simpa only [st12, stR, hnext, F, p, B] using hreachS
+      exact ⟨cat1, in1, cat1Pos, scanI1, 12, scanU1, hin1, hlen1, hcat1,
+        by simpa only [stR, hnext, F, p] using hslice1, hout1, hreachS'.trans hr12, hBNext⟩
   set x' := F.tourNext^[T] ((none, σ), true)
   let stT : KMPSState :=
     { st with
@@ -1755,7 +1731,7 @@ theorem reaches_findRank {k : ℕ} {State : Type} [Fintype State]
         scanIdx := scanI', ret := ret', steps := T, cnt := F.enterCount ((none, σ), true) T } }
   let stOut : KMPSState := { stT with head := { stT.head with mode := st.tour.loopRet } }
   have hrEnd := kmpsSingle_tourLoops M eS dM pM (w := w) (st := stT) (st' := stOut)
-    (hin := hin') (cat := cat') (by dsimp only [stT]; omega) (by dsimp only [stT]; omega) rfl rfl
+    (hin := hin') (cat := cat') (show 9 ≤ 11 by decide) (show 11 ≤ 13 by decide) rfl rfl
     (by
       rcases hstopSpec with ⟨_, _, hdT, hcT⟩ | ⟨_, hTeq⟩
       · simp [kmpsStepTourLoops, stT, stOut, hdT, hcT]
@@ -1764,8 +1740,7 @@ theorem reaches_findRank {k : ℕ} {State : Type} [Fintype State]
           rw [hTeq]
           exact (F.tourNext_tree_spec σ).1
         have h2 : (decide (0 < T) && decide (valOf (LocalCatForest.tourCode x') = 0) &&
-            x'.2) = true := by
-          simp [hx_eq, valOf, hTeq, hNpos]
+            x'.2) = true := by simp [hx_eq, valOf, hTeq, hNpos]
         by_cases h1 : (x'.2 && decide (F.enterCount ((none, σ), true) T = st.tour.goal)) = true <;>
           simp [kmpsStepTourLoops, stT, stOut, h1, h2]) hBT hcatP' rfl rfl
   refine ⟨T, F.enterCount ((none, σ), true) T, cat', inP', catP', scanI', ret', scanU', hin',
@@ -1783,7 +1758,82 @@ theorem reaches_findRank {k : ℕ} {State : Type} [Fintype State]
         rw [hTeq]
         exact (F.tourNext_tree_spec σ).1
       exact ⟨hx_eq, list_eq_of_slice_and_outside hlenCat hlen'
-        (by rw [hslice', hx_eq]; rfl) hout'⟩
+        (by
+          rw [hslice', hx_eq]
+          rfl) hout'⟩
+
+/-- Base/early-exit case of `reaches_unwindBounded`: when `mode = 13` terminates immediately. -/
+private theorem reaches_unwindBounded_exit {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot : ℕ}
+    (st : KMPSState) (cat : List Bool) (rem : ℕ) (hlenCat : cat.length = cTot)
+    (hp : st.params = kmpsParams M eS dM pM w) (hmode : st.head.mode = 13)
+    (hnode : st.tour.node ≤ st.params.wCard)
+    (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
+    (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
+    (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
+    (hstop : (st.tour.node = 0 ∧ st.tour.dir = true) ∨ st.tour.steps = st.tour.goal)
+    (hbr :
+      let p := kmpsParams M eS dM pM w
+      let W := ptmWCard k (Fintype.card State) w.length p.s p.c
+      let F := ptmForest M eS w p.s p.c
+      let x : LocalCatForest.Vertex W p.c × Bool :=
+        ((nodeOf W st.tour.node (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)),
+          catSlice cat st.comp.actOff p.c), st.tour.dir)
+      (if (LocalCatForest.tourCode x).isNone && x.2 then some st.tour.cnt else none) =
+        boundedRankAux F rem x st.tour.cnt) :
+    let p := kmpsParams M eS dM pM w
+    let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+    let W := ptmWCard k (Fintype.card State) w.length p.s p.c
+    let F := ptmForest M eS w p.s p.c
+    let x : LocalCatForest.Vertex W p.c × Bool :=
+      ((nodeOf W st.tour.node (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)),
+        catSlice cat st.comp.actOff p.c), st.tour.dir)
+    ∃ (s cnt' : ℕ) (cat' : List Bool) (inP' catP' scanI' ret' : ℕ) (fwd' scanU' : Bool)
+      (hin' : inP' < w.length + 2),
+      let x' := F.tourPrev^[s] x
+      s ≤ rem ∧ cat'.length = cTot ∧ catP' ≤ cTot ∧
+      catSlice cat' st.comp.actOff p.c = LocalCatForest.tourTape x' ∧
+      (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
+        cat'.getD j false = cat.getD j false) ∧
+      ((if (LocalCatForest.tourCode x').isNone && x'.2 then some cnt' else none) =
+        boundedRankAux F rem x st.tour.cnt) ∧
+      let st' : KMPSState :=
+        { st with
+          head := { st.head with
+            mode := st.tour.loopRet, inPos := inP', tgtIn := inP',
+            catPos := catP', tgtCat := catP' },
+          tour := { st.tour with
+            fwd := fwd', node := valOf (LocalCatForest.tourCode x'), dir := x'.2,
+            scanUp := scanU', scanIdx := scanI', ret := ret', steps := st.tour.steps + s,
+            cnt := cnt' } }
+      KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
+        st'.Bounded B := by
+  intro p B W F x
+  have hnw : st.tour.node ≤ W := le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)
+  let stOut : KMPSState :=
+    { st with head := { st.head with
+      mode := st.tour.loopRet, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
+      catPos := st.head.tgtCat, tgtCat := st.head.tgtCat } }
+  have hr13 := reaches_align_tourLoops M eS dM pM (w := w) (st := st) (st' := stOut)
+    (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
+    (by
+      rcases hstop with ⟨h1, h2⟩ | h3
+      · simp [kmpsStepTourLoops, hmode, h1, h2, stOut]
+      · simp [kmpsStepTourLoops, hmode, h3, stOut]) rfl rfl
+  have hstEq : stOut = { st with
+      head := { st.head with
+        mode := st.tour.loopRet, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
+        catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
+      tour := { st.tour with
+        node := valOf (nodeOf W st.tour.node hnw), steps := st.tour.steps + 0 } } := by
+    simp [stOut, valOf_nodeOf hnw]
+  exact ⟨0, st.tour.cnt, cat, st.head.tgtIn, st.head.tgtCat, st.tour.scanIdx, st.tour.ret,
+    st.tour.fwd, st.tour.scanUp, htgtIn, Nat.zero_le _, hlenCat, htgtCat, rfl, fun _ _ _ => rfl,
+    hbr,
+    by simpa only [Function.iterate_zero_apply, x, LocalCatForest.tourCode_mk, ← hstEq] using hr13,
+    by simpa only [Function.iterate_zero_apply, x, LocalCatForest.tourCode_mk, ← hstEq] using
+      hB.with_head_align.with_head_mode hB.tour_le.2.2.2.2.2.2⟩
 
 /-- Bounded backward unwind (`mode 13`): tracks `boundedRankAux F (goal - steps) x cnt` step-by-step
 using `tourPrev`, returning to `mode = loopRet` with exact `steps ≤ goal` and `cnt`. -/
@@ -1831,78 +1881,17 @@ theorem reaches_unwindBounded {k : ℕ} {State : Type} [Fintype State]
   intro p B W F
   obtain ⟨_, _, _, _, h64⟩ := kmpsParams_bounds M eS dM pM w
   generalize hrem : st.tour.goal - st.tour.steps = rem
-  have hexit : ∀ (st : KMPSState) (cat : List Bool) (rem : ℕ)
-      (hlenCat : cat.length = cTot) (hp : st.params = p) (hmode : st.head.mode = 13)
-      (hnode : st.tour.node ≤ st.params.wCard) (hB : st.Bounded B)
-      (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
-      (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
-      (hstop : (st.tour.node = 0 ∧ st.tour.dir = true) ∨ st.tour.steps = st.tour.goal)
-      (hbr : (if (nodeOf W st.tour.node
-            (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp))).isNone &&
-          st.tour.dir then some st.tour.cnt else none) =
-        boundedRankAux F rem
-          ((nodeOf W st.tour.node (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)),
-            catSlice cat st.comp.actOff p.c), st.tour.dir) st.tour.cnt),
-      let x : LocalCatForest.Vertex W p.c × Bool :=
-        ((nodeOf W st.tour.node (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)),
-          catSlice cat st.comp.actOff p.c), st.tour.dir)
-      ∃ (s cnt' : ℕ) (cat' : List Bool) (inP' catP' scanI' ret' : ℕ) (fwd' scanU' : Bool)
-        (hin' : inP' < w.length + 2),
-        let x' := F.tourPrev^[s] x
-        s ≤ rem ∧ cat'.length = cTot ∧ catP' ≤ cTot ∧
-        catSlice cat' st.comp.actOff p.c = LocalCatForest.tourTape x' ∧
-        (∀ j < cTot, (j < st.comp.actOff ∨ st.comp.actOff + p.c ≤ j) →
-          cat'.getD j false = cat.getD j false) ∧
-        ((if (LocalCatForest.tourCode x').isNone && x'.2 then some cnt' else none) =
-          boundedRankAux F rem x st.tour.cnt) ∧
-        let st' : KMPSState :=
-          { st with
-            head := { st.head with
-              mode := st.tour.loopRet, inPos := inP', tgtIn := inP',
-              catPos := catP', tgtCat := catP' },
-            tour := { st.tour with
-              fwd := fwd', node := valOf (LocalCatForest.tourCode x'), dir := x'.2,
-              scanUp := scanU', scanIdx := scanI', ret := ret', steps := st.tour.steps + s,
-              cnt := cnt' } }
-        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
-          st'.Bounded B := by
-    intro st cat rem hlenCat hp hmode hnode hB hin htgtIn hcat htgtCat hstop hbr
-    have hnw : st.tour.node ≤ W := le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)
-    let stOut : KMPSState :=
-      { st with head := { st.head with
-        mode := st.tour.loopRet, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-        catPos := st.head.tgtCat, tgtCat := st.head.tgtCat } }
-    have hr13 := reaches_align_tourLoops M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rcases hstop with ⟨h1, h2⟩ | h3
-        · simp [kmpsStepTourLoops, hmode, h1, h2, stOut]
-        · simp [kmpsStepTourLoops, hmode, h3, stOut])
-      rfl rfl
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := st.tour.loopRet, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-          catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        tour := { st.tour with
-          node := valOf (nodeOf W st.tour.node hnw), steps := st.tour.steps + 0 } } := by
-      simp [stOut, valOf_nodeOf hnw]
-    exact ⟨0, st.tour.cnt, cat, st.head.tgtIn, st.head.tgtCat, st.tour.scanIdx, st.tour.ret,
-      st.tour.fwd, st.tour.scanUp, htgtIn, Nat.zero_le _, hlenCat, htgtCat, rfl, fun _ _ _ => rfl,
-      hbr,
-      by simpa only [Function.iterate_zero_apply, LocalCatForest.tourCode_mk, ← hstEq] using hr13,
-      by simpa only [Function.iterate_zero_apply, LocalCatForest.tourCode_mk, ← hstEq] using
-        hB.with_head_align.with_head_mode hB.tour_le.2.2.2.2.2.2⟩
   induction rem generalizing st cat hin htgtIn hcat htgtCat with
   | zero =>
-    refine hexit st cat 0 hlenCat hp hmode hnode hB hin htgtIn hcat htgtCat (Or.inr (by omega)) ?_
+    refine reaches_unwindBounded_exit M eS dM pM st cat 0 hlenCat hp hmode hnode hB
+      hin htgtIn hcat htgtCat (Or.inr (by omega)) ?_
     simp only [boundedRankAux]
     cases nodeOf W st.tour.node _ <;> cases st.tour.dir <;> simp
   | succ r ih =>
     have hnw : st.tour.node ≤ W := le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp)
     by_cases hrt : st.tour.node = 0 ∧ st.tour.dir = true
-    · have hnd : nodeOf W st.tour.node hnw = none := by simp [nodeOf, hrt.1]
-      exact hexit st cat (r + 1) hlenCat hp hmode hnode hB hin htgtIn hcat htgtCat (Or.inl hrt)
-        (by simp [boundedRankAux, hnd, hrt.2])
+    · exact reaches_unwindBounded_exit M eS dM pM st cat (r + 1) hlenCat hp hmode hnode hB
+        hin htgtIn hcat htgtCat (Or.inl hrt) (by simp [boundedRankAux, nodeOf, hrt.1, hrt.2])
     · have hcond : ((decide (st.tour.node = 0) && st.tour.dir) ||
           decide (st.tour.steps = st.tour.goal)) = false := by
         by_contra h
@@ -1925,12 +1914,10 @@ theorem reaches_unwindBounded {k : ℕ} {State : Type} [Fintype State]
         (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
         (by simp [kmpsStepTourLoops, hmode, hcond, cnt1, st5]) rfl rfl
       obtain ⟨htnB, htsiB, _, _, _, htgB, htlrB⟩ := hB.tour_le
-      have hcnt1_le : cnt1 ≤ B := by
-        dsimp only [cnt1]
-        split_ifs <;> omega
       have hB5 : st5.Bounded B :=
         (hB.with_head_align.with_head_mode ((by decide : 5 ≤ 64).trans h64)).with_tour htnB htsiB
-          ((by decide : 13 ≤ 64).trans h64) (by omega) hcnt1_le htgB htlrB
+          ((by decide : 13 ≤ 64).trans h64) (by omega)
+          (by dsimp only [cnt1]; split_ifs <;> omega) htgB htlrB
       obtain ⟨cat1, in1, cat1Pos, scanI1, scanU1, hin1, hlen1, hcat1, hslice1, hout1,
         hreach5, hB1⟩ := reaches_tourStep_of_state M eS dM pM hcTot st5 cat hlenCat hp rfl x0
           (by simp [st5, x0, valOf_nodeOf hnw]) rfl rfl hoff hB5 htgtIn htgtIn htgtCat htgtCat
@@ -1948,47 +1935,36 @@ theorem reaches_unwindBounded {k : ℕ} {State : Type} [Fintype State]
         simpa only [st13_next, xPrev, st5, Bool.false_eq_true, ↓reduceIte] using hreach5
       have hnode_next : st13_next.tour.node ≤ st13_next.params.wCard :=
         (congrArg KMPSParams.wCard hp).symm ▸ valOf_le (LocalCatForest.tourCode xPrev)
-      have hsteps_next : st13_next.tour.steps ≤ st13_next.tour.goal := by
-        dsimp only [st13_next, st5]
-        omega
-      have hrem_next : st13_next.tour.goal - st13_next.tour.steps = r := by
-        dsimp only [st13_next, st5]
-        omega
-      have hgoal_next : st13_next.tour.cnt + (st13_next.tour.goal - st13_next.tour.steps) ≤ B := by
-        dsimp only [st13_next, st5, cnt1]
-        split_ifs <;> omega
       obtain ⟨s, cnt', cat', inP', catP', scanI', ret', fwd', scanU', hin', hs_le, hlen', hcatP',
         hslice', hout', hbr', hreach2, hB2⟩ :=
-        ih st13_next cat1 hlen1 hp rfl hnode_next hsteps_next hgoal_next
-          hoff hB1' hin1 hin1 hcat1 hcat1 hrem_next
+        ih st13_next cat1 hlen1 hp rfl hnode_next (by dsimp only [st13_next, st5]; omega)
+          (by dsimp only [st13_next, st5, cnt1]; split_ifs <;> omega)
+          hoff hB1' hin1 hin1 hcat1 hcat1 (by dsimp only [st13_next, st5]; omega)
       have hbr_step : boundedRankAux F (r + 1) x0 st.tour.cnt = boundedRankAux F r xPrev cnt1 := by
         have hnr : ¬(nodeOf W st.tour.node hnw = none ∧ st.tour.dir = true) := fun ⟨hn, hd⟩ =>
           hrt ⟨(valOf_nodeOf hnw).symm.trans (congrArg valOf hn), hd⟩
         simp only [boundedRankAux, x0, hnr, ↓reduceIte, cnt1, xPrev]
       have hsteps_eq : st.tour.steps + 1 + s = st.tour.steps + (s + 1) := by omega
-      have hst13x : ((nodeOf W st13_next.tour.node
-          (le_of_le_of_eq hnode_next (congrArg KMPSParams.wCard hp)),
-          catSlice cat1 st13_next.comp.actOff p.c), st13_next.tour.dir) = xPrev := by
-        have hslice1' : catSlice cat1 st.comp.actOff p.c = LocalCatForest.tourTape xPrev := by
-          simpa only [st5, Bool.false_eq_true, ↓reduceIte] using hslice1
-        rcases xPrev with ⟨⟨c1, τ1⟩, d1⟩
-        simp only [LocalCatForest.tourTape_mk] at hslice1'
-        exact Prod.ext (Prod.ext (nodeOf_valOf c1) hslice1') rfl
+      have hst13x : ((nodeOf W (valOf (LocalCatForest.tourCode xPrev))
+            (valOf_le (LocalCatForest.tourCode xPrev)), catSlice cat1 st.comp.actOff p.c),
+          xPrev.2) = xPrev :=
+        tourState_eta (x := xPrev) (valOf_le _) rfl
+          (by simpa only [st5, Bool.false_eq_true, ↓reduceIte, p, F, xPrev] using hslice1) rfl
       refine ⟨s + 1, cnt', cat', inP', catP', scanI', ret', fwd', scanU', hin', by omega,
         hlen', hcatP', ?_,
         fun j hj hout => (hout' j hj hout).trans (hout1 j hj hout), ?_, ?_, ?_⟩
       · rw [show ((nodeOf W st.tour.node _, catSlice cat st.comp.actOff p.c), st.tour.dir) = x0
           from rfl, Function.iterate_succ_apply]
-        simpa only [st13_next, st5, hst13x] using hslice'
+        simpa only [st13_next, st5, hst13x, xPrev] using hslice'
       · rw [show ((nodeOf W st.tour.node _, catSlice cat st.comp.actOff p.c), st.tour.dir) = x0
           from rfl, hbr_step, Function.iterate_succ_apply]
-        simpa only [st13_next, st5, hst13x] using hbr'
+        simpa only [st13_next, st5, hst13x, xPrev] using hbr'
       · dsimp only
         rw [show ((nodeOf W st.tour.node _, catSlice cat st.comp.actOff p.c), st.tour.dir) = x0
           from rfl, Function.iterate_succ_apply]
-        simpa only [st13_next, st5, hst13x, hsteps_eq] using (hr13.trans hr5').trans hreach2
+        simpa only [st13_next, st5, hst13x, xPrev, hsteps_eq] using (hr13.trans hr5').trans hreach2
       · rw [show ((nodeOf W st.tour.node _, catSlice cat st.comp.actOff p.c), st.tour.dir) = x0
           from rfl, Function.iterate_succ_apply]
-        simpa only [st13_next, st5, hst13x, hsteps_eq] using hB2
+        simpa only [st13_next, st5, hst13x, xPrev, hsteps_eq] using hB2
 
 end Cslib.Complexity.CatalyticStep

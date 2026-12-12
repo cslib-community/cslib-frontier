@@ -235,12 +235,8 @@ private theorem toMatrix_pow_lt_two_pow_bitWidth (u v : Fin I.n) :
   have hLpos : 1 ≤ L := Nat.one_le_pow _ _ (by decide)
   have hnle : I.n ≤ 2 ^ Nat.clog 2 I.n := Nat.le_pow_clog (by decide) I.n
   have hle2 : ∀ a b, I.toMatrix ℕ a b ≤ 2 := fun a b => Nat.le_of_lt_succ (I.entry a b).isLt
-  have hpow : ∀ (M : Matrix (Fin I.n) (Fin I.n) ℕ), (∀ a b, M a b ≤ 2) →
-      ∀ (r : ℕ) (_ : 1 ≤ r) (a b : Fin I.n), (M ^ r) a b ≤ 2 ^ r * I.n ^ (r - 1) := by
-    intro M hM r hr a b
-    exact Cslib.Complexity.natMatrix_pow_le M hM r hr a b
   calc (I.toMatrix ℕ ^ L) u v
-      ≤ 2 ^ L * I.n ^ (L - 1) := hpow (I.toMatrix ℕ) hle2 L hLpos u v
+      ≤ 2 ^ L * I.n ^ (L - 1) := Cslib.Complexity.natMatrix_pow_le (I.toMatrix ℕ) hle2 L hLpos u v
     _ ≤ 2 ^ L * I.n ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right I.n_pos (by omega))
     _ ≤ 2 ^ L * (2 ^ Nat.clog 2 I.n) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnle L)
     _ = 2 ^ (L * (Nat.clog 2 I.n + 1)) := by
@@ -285,72 +281,17 @@ end MatPowThresholdInstance
 
 /-! ### Bit-level layout of `2 * d + 1` catalytic `n × n` matrices over `ZMod (2 ^ m)` -/
 
-/-- Flat bit offset `((r * n + u) * n + v) * m + b` on the catalytic tape. -/
-private def flatAddr (n m r u v b : ℕ) : ℕ :=
-  ((r * n + u) * n + v) * m + b
+private abbrev flatAddr : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ := flatMatAddr 0
 
 private def addrExpr (r u v b : Expr) : Expr :=
   add (mul (add (mul (add (mul r (reg 0)) u) (reg 0)) v) (reg 8)) b
 
-private theorem flatAddr_lt {n d m r u v b : ℕ}
-    (hr : r < 2 * d + 1) (hu : u < n) (hv : v < n) (hb : b < m) :
-    flatAddr n m r u v b < (2 * d + 1) * n * n * m := by
-  unfold flatAddr
-  have h1 : r * n + u < (2 * d + 1) * n := by nlinarith
-  have h2 : (r * n + u) * n + v < (2 * d + 1) * n * n := by nlinarith
-  nlinarith
+private abbrev entryBits (n m : ℕ) (cat : List Bool) (r u v : ℕ) : Fin m → Bool :=
+  flatMatEntryBits 0 n m cat r u v
 
-private theorem flatAddr_inj {n m r₁ u₁ v₁ b₁ r₂ u₂ v₂ b₂ : ℕ}
-    (hu₁ : u₁ < n) (hv₁ : v₁ < n) (hb₁ : b₁ < m)
-    (hu₂ : u₂ < n) (hv₂ : v₂ < n) (hb₂ : b₂ < m)
-    (h : flatAddr n m r₁ u₁ v₁ b₁ = flatAddr n m r₂ u₂ v₂ b₂) :
-    r₁ = r₂ ∧ u₁ = u₂ ∧ v₁ = v₂ ∧ b₁ = b₂ := by
-  have split {a b c d k : ℕ} (hb : b < k) (hd : d < k) (heq : a * k + b = c * k + d) :
-      a = c ∧ b = d :=
-    have hq : a = c := by nlinarith
-    ⟨hq, by rw [hq] at heq; omega⟩
-  obtain ⟨h1, hb⟩ := split hb₁ hb₂ h
-  obtain ⟨h2, hv⟩ := split hv₁ hv₂ h1
-  obtain ⟨hr, hu⟩ := split hu₁ hu₂ h2
-  exact ⟨hr, hu, hv, hb⟩
-
-private def entryBits (n m : ℕ) (cat : List Bool) (r u v : ℕ) : Fin m → Bool :=
-  fun b => cat.getD (flatAddr n m r u v b.val) false
-
-private def decodeMats (n d m : ℕ) (cat : List Bool) :
+private abbrev decodeMats (n d m : ℕ) (cat : List Bool) :
     Fin (2 * d + 1) → Matrix (Fin n) (Fin n) (ZMod (2 ^ m)) :=
-  fun r => Matrix.of fun u v => ofBits (entryBits n m cat r.val u.val v.val)
-
-private theorem cat_eq_of_decodeMats_eq {n d m : ℕ} (hn : 0 < n) (hm : 0 < m)
-    {cat₁ cat₂ : List Bool} (hlen : cat₁.length = cat₂.length)
-    (hmat : decodeMats n d m cat₁ = decodeMats n d m cat₂)
-    (htail : ∀ idx, (2 * d + 1) * n * n * m ≤ idx → cat₁.getD idx false = cat₂.getD idx false) :
-    cat₁ = cat₂ := by
-  refine List.ext_getElem hlen fun idx h1 h2 => ?_
-  have hgetD : cat₁.getD idx false = cat₂.getD idx false := by
-    by_cases hlt : idx < (2 * d + 1) * n * n * m
-    · let b := idx % m
-      let q1 := idx / m
-      let v := q1 % n
-      let q2 := q1 / n
-      let u := q2 % n
-      let r := q2 / n
-      have hq1_lt : q1 < (2 * d + 1) * n * n :=
-        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hlt (Nat.mul_comm _ m))
-      have hq2_lt : q2 < (2 * d + 1) * n :=
-        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq1_lt (Nat.mul_comm _ n))
-      have hr : r < 2 * d + 1 :=
-        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq2_lt (Nat.mul_comm _ n))
-      have hidx : flatAddr n m r u v b = idx := by
-        unfold flatAddr
-        rw [Nat.mul_comm r n, Nat.div_add_mod q2 n, Nat.mul_comm q2 n, Nat.div_add_mod q1 n,
-          Nat.mul_comm q1 m, Nat.div_add_mod idx m]
-      have hme := congrFun (congrFun (congrFun hmat ⟨r, hr⟩) ⟨u, Nat.mod_lt _ hn⟩)
-        ⟨v, Nat.mod_lt _ hn⟩
-      have hbits := ofBits_injective (by simpa [decodeMats] using hme)
-      simpa [entryBits, hidx] using congrFun hbits ⟨b, Nat.mod_lt _ hm⟩
-    · exact htail idx (by omega)
-  simpa [List.getD_eq_getElem?_getD, h1, h2] using hgetD
+  decodeMatRegFile 0 n d m cat
 
 /-! ### The 117-instruction, 28-register catalytic counter program for `MatPowThreshold` -/
 
@@ -615,14 +556,14 @@ private theorem entryBits_flip_self {n m : ℕ} {cat : List Bool} {r u v p : ℕ
       Function.update (entryBits n m cat r u v) ⟨p, hp⟩
         (!(entryBits n m cat r u v ⟨p, hp⟩)) := by
   funext b
-  simp only [entryBits, getD_flipBitList hidx]
+  simp only [entryBits, flatMatEntryBits, getD_flipBitList hidx]
   by_cases hb : b.val = p
   · obtain rfl : b = ⟨p, hp⟩ := Fin.ext hb
     simp
   · have hne : flatAddr n m r u v b.val ≠ flatAddr n m r u v p := fun heq =>
       hb (Nat.add_left_cancel heq)
     have hbe : b ≠ ⟨p, hp⟩ := fun h => hb (congrArg Fin.val h)
-    simp [entryBits, hne, hbe, -List.getD_eq_getElem?_getD]
+    simp [flatMatEntryBits, hne, hbe, -List.getD_eq_getElem?_getD]
 
 private abbrev OnlyDstEntry (n m dst u v : ℕ) (ct ct' : List Bool) : Prop :=
   ∀ idx, (∀ b < m, idx ≠ flatAddr n m dst u v b) → ct'.getD idx false = ct.getD idx false
@@ -633,7 +574,7 @@ private theorem entryBits_pres_of_onlyDst {n m dst u v r' u' v' : ℕ} {ct ct' :
     entryBits n m ct' r' u' v' = entryBits n m ct r' u' v' := by
   funext b
   exact hoth _ fun b' hb' heq => by
-    obtain ⟨hr, _, _, _⟩ := flatAddr_inj hu' hv' b.isLt hu hv hb' heq
+    obtain ⟨hr, _, _, _⟩ := flatMatAddr_inj hu' hv' b.isLt hu hv hb' heq
     exact hne hr
 
 /-- Counted loop over `k : Fin bound` whose body preserves all non-`(dst, u, v)` catalytic bits and
@@ -701,13 +642,13 @@ private theorem mp_catRead_entryBit {w : List Bool} {B n d m dst regX u v r c b 
     matPowThresholdCatProgram.Reaches w (matPowThresholdCatProgram.Running B)
       ⟨l, rg, ct0⟩ ⟨if entryBits n m ct regX r c ⟨b, hb⟩ then lT else lF, rg, ct0⟩ := by
   have hlt : flatAddr n m regX r c b < ct0.length :=
-    (flatAddr_lt hregX hr hc hb).trans_le hclen
+    (flatMatAddr_lt hregX hr hc hb).trans_le hclen
   have hbitEq : entryBits n m ct0 regX r c ⟨b, hb⟩ = entryBits n m ct regX r c ⟨b, hb⟩ :=
     congrFun (entryBits_pres_of_onlyDst hu hv hr hc hne hoth) ⟨b, hb⟩
   have hs := Reaches.catRead (P := matPowThresholdCatProgram) (w := w) (cat := ct0) hB hlen hi
   have hget : ct0[flatAddr n m regX r c b]? = some (entryBits n m ct regX r c ⟨b, hb⟩) := by
     rw [← hbitEq]
-    simp [entryBits, List.getD_eq_getElem?_getD, hlt]
+    simp [entryBits, flatMatEntryBits, List.getD_eq_getElem?_getD, hlt]
   rw [he, hget] at hs
   cases h : entryBits n m ct regX r c ⟨b, hb⟩ <;>
     simpa only [h, Bool.false_eq_true, ↓reduceIte] using hs
@@ -754,20 +695,21 @@ private theorem reaches_rippleBlock {w : List Bool} {B base ret n d m dst u v : 
     intro p regs cat hp hB hlen h0 h8 h18 h21 h22 h23 h27 hclen
     have hpm : p < m := by omega
     have haddr_lt : flatAddr n m dst u v p < cat.length :=
-      (flatAddr_lt hdst hu hv hpm).trans_le hclen
+      (flatMatAddr_lt hdst hu hv hpm).trans_le hclen
     let oldBit := entryBits n m cat dst u v ⟨p, hpm⟩
     let cat1 := flipBitList cat (flatAddr n m dst u v p)
     have hcat1_other : OnlyDstEntry n m dst u v cat cat1 := fun idx hidx => by
       simp [cat1, -List.getD_eq_getElem?_getD, getD_flipBitList haddr_lt, hidx p hpm]
     have ha : a.eval regs = flatAddr n m dst u v p := by
-      simp only [a, addrExpr, flatAddr, eval_add, eval_mul, eval_reg, h18, h22, h23, h27, h0, h8]
+      simp only [a, addrExpr, flatAddr, flatMatAddr, eval_add, eval_mul, eval_reg, Nat.add_zero,
+        h18, h22, h23, h27, h0, h8]
     have hs0 := mp_lt (w := w) (cat := cat) hB hlen
       (show matPowThresholdCatProgram.instr base = _ from hcode 0 (by simp [rippleBlock]))
       (dst := base + 1) (by simp only [eval_reg, h27, h8, hpm, ↓reduceIte])
     have hs1 := Reaches.catRead (P := matPowThresholdCatProgram) (w := w) (cat := cat) hB hlen
       (hcode 1 (by simp [rippleBlock]))
     rw [ha, show cat[flatAddr n m dst u v p]? = some oldBit by
-      simp [oldBit, entryBits, List.getD_eq_getElem?_getD, haddr_lt]] at hs1
+      simp [oldBit, flatMatEntryBits, List.getD_eq_getElem?_getD, haddr_lt]] at hs1
     have hstep : matPowThresholdCatProgram.Reaches w (matPowThresholdCatProgram.Running B)
         ⟨base, regs, cat⟩ ⟨if oldBit = sgn then base + 6 else ret, regs, cat1⟩ := by
       have hfl {k lT lF : ℕ}
@@ -789,13 +731,8 @@ private theorem reaches_rippleBlock {w : List Bool} {B base ret n d m dst u v : 
             (entryBits n m cat1 dst u v)
         else entryBits n m cat1 dst u v := by
       rw [entryBits_flip_self hpm haddr_lt]
-      cases sgn
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        conv_lhs => rw [rippleSubBit_eq]
-        cases h : oldBit <;> simp [hpm, h, oldBit]
-      · simp only [↓reduceIte]
-        conv_lhs => rw [rippleAddBit_eq]
-        cases h : oldBit <;> simp [hpm, h, oldBit]
+      have hrip := rippleAddSub_step_eq hpm sgn (entryBits n m cat dst u v)
+      cases sgn <;> simpa using hrip
     by_cases hcont : oldBit = sgn
     · simp only [hcont, ↓reduceIte] at hstep
       have hmB : m ≤ B := h8 ▸ List.getD_le_of_forall_le hB 8
@@ -997,19 +934,19 @@ private theorem reaches_matrixAddLoop {w : List Bool}
               refine ⟨rg2, ct2, hent, hB2, hlen2, fun i hi => hlt24 i (by omega),
                 hcl2.trans hclV, fun r' u' v' => ?_, fun idx hidx =>
                   (hoth2 idx fun b hb =>
-                    ne_of_gt ((flatAddr_lt hdst hu hv hb).trans_le hidx)).trans (hothV idx hidx)⟩
+                    ne_of_gt ((flatMatAddr_lt hdst hu hv hb).trans_le hidx)).trans (hothV idx hidx)⟩
               by_cases hmeq : r'.val = dst ∧ u'.val = u ∧ v'.val = v
               · rcases hmeq with ⟨hr', hu', hv'⟩
                 obtain rfl : u' = ⟨u, hu⟩ := Fin.ext hu'
                 obtain rfl : v' = ⟨v, hv⟩ := Fin.ext hv'
                 have hcur := hmatV r' ⟨u, hu⟩ ⟨v, hv⟩
-                simp only [decodeMats, Matrix.of_apply, hr', lt_irrefl, false_or, and_false,
-                  ↓reduceIte, add_zero] at hcur
-                simpa only [decodeMats, Matrix.of_apply, hr', lt_irrefl, Nat.lt_succ_self,
-                  and_self, false_or, ↓reduceIte, ← hcur] using hof2
+                simp only [decodeMats, decodeMatRegFile, Matrix.of_apply, hr', lt_irrefl, false_or,
+                  and_false, ↓reduceIte, add_zero] at hcur
+                simpa only [decodeMats, decodeMatRegFile, Matrix.of_apply, hr', lt_irrefl,
+                  Nat.lt_succ_self, and_self, false_or, ↓reduceIte, ← hcur] using hof2
               · have hct2 : decodeMats n d m ct2 r' u' v' = decodeMats n d m ctV r' u' v' :=
                   congrArg ofBits (funext fun b => hoth2 _ fun b' hb' heq =>
-                    let ⟨h1, h2, h3, _⟩ := flatAddr_inj u'.isLt v'.isLt b.isLt hu hv hb' heq
+                    let ⟨h1, h2, h3, _⟩ := flatMatAddr_inj u'.isLt v'.isLt b.isLt hu hv hb' heq
                     hmeq ⟨h1, h2, h3⟩)
                 rw [hct2, hmatV r' u' v']
                 exact congrArg _ (if_congr (by omega) rfl rfl))
@@ -1092,7 +1029,7 @@ private theorem reaches_addMul_loopBJ {w : List Bool} {B n d m dst regB u v wk b
     rg ct hB hlen h8 fun bj hbjm rg0 ct0 hB0 hlen0 hlt26 h26 hcl0 hoth0 => by
       have hs107 := mp_catRead_entryBit (w := w) hb hwk hv hbjm hu hv hdb.symm hB0 hlen0
         (show matPowThresholdCatProgram.instr 107 = _ from rfl)
-        (by simp only [addrExpr, flatAddr, eval_add, eval_mul, eval_reg,
+        (by simp only [addrExpr, flatAddr, flatMatAddr, eval_add, eval_mul, eval_reg, Nat.add_zero,
           (hlt26 0 (by decide)).trans h0, (hlt26 8 (by decide)).trans h8,
           (hlt26 20 (by decide)).trans h20, (hlt26 23 (by decide)).trans h23,
           (hlt26 24 (by decide)).trans h24, h26]) (hcl0.symm ▸ hclen) hoth0
@@ -1163,8 +1100,8 @@ private theorem reaches_addMul_loopBI {w : List Bool} {B n d m dst regA regB u v
       rg ct hB hlen h8 fun bi hbim rg0 ct0 hB0 hlen0 hlt25 h25 hcl0 hoth0 => by
         have hs100 := mp_catRead_entryBit (w := w) ha hu hwk hbim hu hv hda.symm hB0 hlen0
           (show matPowThresholdCatProgram.instr 100 = _ from rfl)
-          (by simp only [addrExpr, flatAddr, eval_add, eval_mul, eval_reg,
-            (hlt25 0 (by decide)).trans h0, (hlt25 8 (by decide)).trans h8,
+          (by simp only [addrExpr, flatAddr, flatMatAddr, eval_add, eval_mul, eval_reg,
+            Nat.add_zero, (hlt25 0 (by decide)).trans h0, (hlt25 8 (by decide)).trans h8,
             (hlt25 19 (by decide)).trans h19, (hlt25 22 (by decide)).trans h22,
             (hlt25 24 (by decide)).trans h24, h25]) (hcl0.symm ▸ hclen) hoth0
         cases hab : entryBits n m ct regA u wk ⟨bi, hbim⟩
@@ -1287,14 +1224,6 @@ private theorem reaches_addMulBlock {w : List Bool} {B n d m dst regA regB : ℕ
 
 /-! ### Iterative `matPowIterStep` dispatcher (`46 → 27`) -/
 
-private theorem encodeStack_push_le {B d : ℕ} {f : MatPowFrame} {rest : List MatPowFrame}
-    (h37B : 37 ^ (d + 1) ≤ B) (hlen : rest.length ≤ d) :
-    encodeMatPowStack (f :: rest) ≤ B := by
-  have h1 := encodeStackBase_lt_pow (B := 37) (enc := encodeMatPowFrame)
-    (fun g => Nat.succ_lt_succ (encodeMatPowFrame_lt g)) (f :: rest)
-  rw [List.length_cons] at h1
-  exact (h1.le.trans (Nat.pow_le_pow_right (by omega) (by omega))).trans h37B
-
 private theorem encodeStack_push_next (wT sgn : Bool) {ph : ℕ} (hph : ph < 8)
     (rest : List MatPowFrame) :
     encodeMatPowStack rest * 37 + (encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ + 2) =
@@ -1372,7 +1301,7 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
     (by simp only [eval_add, eval_mul, eval_reg, eval_const, List.getD_set_ne (show 21 ≠ 15 by
       decide), List.getD_set_ne (show 21 ≠ 17 by decide), h58_15, h58_17,
       encodeStack_push_next wT sgn hph8 rest])
-    (encodeStack_push_le hMB.pow37_le (by omega))
+    (encodeMatPowStack_le_bound (by simp; omega) hMB.pow37_le)
   obtain ⟨regs', cat', hmul, hB', hlen', hreg', hcl', hmat', hoth'⟩ :=
     reaches_addMulBlock (w := I.encode) dstFin.isLt (by omega) (by omega) hdisj.1 hdisj.2
       hMB.two_bitWidth_le opSgn _ cat hB92 hlen92
@@ -1418,11 +1347,11 @@ private theorem reaches_matPow_succ_odd {w : List Bool} {B d : ℕ}
     (show matPowThresholdCatProgram.instr 64 = _ from rfl)
     (by simp only [eval_add, eval_mul, eval_reg, eval_const, h58_15, h58_17,
       encodeStack_push_next wT sgn hph8 rest, s1])
-    (encodeStack_push_le h37B (by omega))
+    (encodeMatPowStack_le_bound (by simp; omega) h37B)
   let r65 := r58.set 15 s1
   let s2 := encodeMatPowStack (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)
   have h65_ph : r65.getD 17 0 % 9 = ph := by rw [hne65 17 (by decide), h58_17, hph_m]
-  have hs2_le : s2 ≤ B := encodeStack_push_le h37B (by simp only [List.length_cons]; omega)
+  have hs2_le : s2 ≤ B := encodeMatPowStack_le_bound (by simp; omega) h37B
   have hto72 : matPowThresholdCatProgram.Reaches w (matPowThresholdCatProgram.Running B)
       ⟨65, r65, cat⟩ ⟨72, r65.set 15 s2, cat⟩ := by
     have hbr (l lT lF k : ℕ)
@@ -1890,7 +1819,7 @@ private theorem reaches_matPow_call (I : MatPowThresholdInstance) {B l0 c15 c14 
   intro d m
   obtain ⟨hs01, hBB, hlenB, hB_ne, hB_15, hB_16⟩ := Reaches.assign_pair (w := I.encode)
     (cat := ctIn) (v₁ := c15) (v₂ := 0) hBIn hlenIn hi0 hi1 rfl
-    (hc15 ▸ encodeStack_push_le hMB.pow37_le (Nat.zero_le _)) rfl (Nat.zero_le _)
+    (hc15 ▸ encodeMatPowStack_le_bound (by simp) hMB.pow37_le) rfl (Nat.zero_le _)
   obtain ⟨hs2, hBC, hlenC, hC_ne, hC_14⟩ := Reaches.assign_bound
     (P := matPowThresholdCatProgram) (w := I.encode) (cat := ctIn) (v := c14)
     hBB hlenB hi2 rfl hc14B
@@ -2065,8 +1994,8 @@ private theorem reaches_outerBit_extract (I : MatPowThresholdInstance) {B bitIdx
     (by simp only [eval_const, eval_reg, h14, Nat.lt_irrefl, ↓reduceIte])
   obtain ⟨h28_31, hB31, hlen31, h31_ne, h31_25⟩ := reaches_catRead_toReg (w := I.encode)
     (show matPowThresholdCatProgram.instr 28 = _ from rfl) rfl rfl h1B hB27a hlen27a
-    (by simp only [addrExpr, flatAddr, eval_add, eval_mul, eval_reg, eval_const,
-      hI.r0, hI.r1, hI.r2, hI.r8, h9]) haddr_lt
+    (by simp only [addrExpr, flatAddr, flatMatAddr, eval_add, eval_mul, eval_reg, eval_const,
+      Nat.add_zero, hI.r0, hI.r1, hI.r2, hI.r8, h9]) haddr_lt
   have hxf : (after.toNat + snap.toNat + carryCur.toNat) % 2 = xBit.toNat := by
     rw [show xBit = (after ^^ snap ^^ carryCur) by
       simp only [xBit, extractBit, after, hsnap, carryCur, hafter]]
@@ -2122,9 +2051,12 @@ private theorem reaches_outerBit_restore (I : MatPowThresholdInstance) {B bitIdx
     reaches_matPow_call I (l0 := 39) (c15 := 1) (c14 := 1) hMB false rfl rfl rfl (by decide)
       hMB.one_le rg39 catPlus hB39 hlen39 hI (hcl_plus.symm ▸ hcat_fits)
   have hcat_eq : catRest = τ := by
-    refine cat_eq_of_decodeMats_eq I.n_pos hm_pos (hcl_rest.trans hcl_plus) ?_
-      fun idx hidx => (hoth_rest idx hidx).trans (hoth_plus idx hidx)
+    refine cat_eq_of_decodeMatRegFile_eq (base := 0) (d := Nat.clog 2 I.steps) I.n_pos hm_pos
+      (hcl_rest.trans hcl_plus) ?_ fun idx _ hidx =>
+        (hoth_rest idx (by omega)).trans (hoth_plus idx (by omega))
     funext r
+    change decodeMats I.n (Nat.clog 2 I.steps) I.bitWidth catRest r =
+      decodeMats I.n (Nat.clog 2 I.steps) I.bitWidth τ r
     rw [hmat_rest, hmat_plus]
     by_cases hr : r = ⟨0, by omega⟩
     · subst hr
@@ -2178,16 +2110,16 @@ private theorem reaches_outerBit (I : MatPowThresholdInstance) {B : ℕ}
         (hv : decodeMats I.n d m ct ⟨0, by omega⟩ I.s I.t = v) :
         ct.getD (flatAddr I.n m 0 I.s I.t bitIdx) false = v.val.testBit bitIdx := by
       have htb := congrFun (toBits_ofBits (entryBits I.n m ct 0 I.s I.t)) ⟨bitIdx, hbit⟩
-      simpa [← hv, decodeMats, entryBits, toBits] using htb.symm
+      simpa [← hv, decodeMats, decodeMatRegFile, entryBits, flatMatEntryBits, toBits] using htb.symm
     have haddr_lt : flatAddr I.n m 0 I.s I.t bitIdx < τ.length :=
-      (flatAddr_lt (by omega) I.s.isLt I.t.isLt hbit).trans_le hcat_fits
+      (flatMatAddr_lt (by omega) I.s.isLt I.t.isLt hbit).trans_le hcat_fits
     have hs20 := mp_lt (w := I.encode) (cat := τ) hB_ hlen_
       (show matPowThresholdCatProgram.instr 20 = _ from rfl) (dst := 21)
       (by simp only [eval_reg, h9_, hI_.r8, m, hbit, ↓reduceIte])
     obtain ⟨h21_24, hB24, hlen24, h24_ne, h24_10⟩ := reaches_catRead_toReg (w := I.encode)
       (show matPowThresholdCatProgram.instr 21 = _ from rfl) rfl rfl hMB.one_le hB_ hlen_
-      (by simp only [addrExpr, flatAddr, eval_add, eval_mul, eval_reg, eval_const,
-        hI_.r0, hI_.r1, hI_.r2, hI_.r8, h9_, m]) haddr_lt
+      (by simp only [addrExpr, flatAddr, flatMatAddr, eval_add, eval_mul, eval_reg, eval_const,
+        Nat.add_zero, hI_.r0, hI_.r1, hI_.r2, hI_.r8, h9_, m]) haddr_lt
     obtain ⟨rg27a, catPlus, hmp_plus, hB27a, hlen27a, hreg27a, h27a_14, hcl_plus, hmat_plus,
         hoth_plus⟩ :=
       reaches_matPow_call I (l0 := 24) (c15 := 10) (c14 := 0) hMB true rfl rfl rfl (by decide)

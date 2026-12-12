@@ -394,7 +394,8 @@ structure CatalyticStepCfg (σ : Type*) (w : List Bool) : Type _ where
 
 /-! ### Compositional `MultiTapeTM` compiler for `CatalyticStepMachine` -/
 
-private theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
+/-- `inputSymAt` agrees with `Turing.inputSymbolAt` (and hence `Turing.inputAt`). -/
+theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
     inputSymAt w p = inputSymbolAt w p := by
   dsimp only [inputSymAt, inputSymbolAt]
   by_cases h0 : p.val = 0

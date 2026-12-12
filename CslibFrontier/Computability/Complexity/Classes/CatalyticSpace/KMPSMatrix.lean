@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.TransparentProgram.ZModBitwise
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSReach
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
 import CslibFrontier.Computability.Catalytic.TransparentProgram.StackMachine
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -125,8 +125,8 @@ private theorem kmpsStepMat_mode26 (x : StepInput KMPSState) (h : x.state.head.m
 private theorem kmpsStepMat_mode27 (x : StepInput KMPSState) (h : x.state.head.mode = 27) :
     kmpsStepMat x =
       if 0 < x.state.query.val then
-        let base := matBitAddr x.state.params.extraBase x.state.params.kThr x.state.params.bitW
-          x.state.pow.dst x.state.pow.u x.state.pow.v 0
+        let base := flatMatAddr x.state.params.extraBase (x.state.params.kThr + 1)
+          x.state.params.bitW x.state.pow.dst x.state.pow.u x.state.pow.v 0
         .cont { x.state with
           head := { x.state.head with mode := 25 },
           query := { x.state.query with val := x.state.query.val - 1 },
@@ -169,8 +169,8 @@ private theorem kmpsStepMat_mode29 (x : StepInput KMPSState) (h : x.state.head.m
         .cont { x.state with pow := { x.state.pow with bi := x.state.pow.bi + 1, bj := 0 } }
           .stay false .stay
       else
-        let addrA := matBitAddr x.state.params.extraBase x.state.params.kThr x.state.params.bitW
-          x.state.pow.regA x.state.pow.u x.state.pow.w x.state.pow.bi
+        let addrA := flatMatAddr x.state.params.extraBase (x.state.params.kThr + 1)
+          x.state.params.bitW x.state.pow.regA x.state.pow.u x.state.pow.w x.state.pow.bi
         .cont { x.state with head := { x.state.head with mode := 30, tgtCat := addrA } }
           .stay false .stay := by
   unfold kmpsStepMat
@@ -180,8 +180,8 @@ private theorem kmpsStepMat_mode29 (x : StepInput KMPSState) (h : x.state.head.m
 private theorem kmpsStepMat_mode30 (x : StepInput KMPSState) (h : x.state.head.mode = 30) :
     kmpsStepMat x =
       if x.catSym.getD false then
-        let addrB := matBitAddr x.state.params.extraBase x.state.params.kThr x.state.params.bitW
-          x.state.pow.regB x.state.pow.w x.state.pow.v x.state.pow.bj
+        let addrB := flatMatAddr x.state.params.extraBase (x.state.params.kThr + 1)
+          x.state.params.bitW x.state.pow.regB x.state.pow.w x.state.pow.v x.state.pow.bj
         .cont { x.state with head := { x.state.head with mode := 31, tgtCat := addrB } }
           .stay false .stay
       else
@@ -195,8 +195,8 @@ private theorem kmpsStepMat_mode30 (x : StepInput KMPSState) (h : x.state.head.m
 private theorem kmpsStepMat_mode31 (x : StepInput KMPSState) (h : x.state.head.mode = 31) :
     kmpsStepMat x =
       if x.catSym.getD false then
-        let base := matBitAddr x.state.params.extraBase x.state.params.kThr x.state.params.bitW
-          x.state.pow.dst x.state.pow.u x.state.pow.v 0
+        let base := flatMatAddr x.state.params.extraBase (x.state.params.kThr + 1)
+          x.state.params.bitW x.state.pow.dst x.state.pow.u x.state.pow.v 0
         .cont { x.state with
           head := { x.state.head with mode := 25 },
           pow := { x.state.pow with bj := x.state.pow.bj + 1 },
@@ -217,67 +217,45 @@ private theorem kmpsStepMat_mode32 (x : StepInput KMPSState) (h : x.state.head.m
     show ¬(32 = 28) by decide, show ¬(32 = 29) by decide, show ¬(32 = 30) by decide,
     show ¬(32 = 31) by decide, ↓reduceIte]
 
-private theorem matBitAddr_add (extraBase kThr bitW reg u v j : ℕ) :
-    matBitAddr extraBase kThr bitW reg u v 0 + j = matBitAddr extraBase kThr bitW reg u v j := by
-  unfold matBitAddr
-  omega
-
-private theorem matBitAddr_ge (extraBase kThr bitW reg u v j : ℕ) :
-    extraBase ≤ matBitAddr extraBase kThr bitW reg u v j := by
-  unfold matBitAddr
-  omega
-
-private theorem matBitAddr_le_end {extraBase kThr dPow bitW reg u v : ℕ}
+private theorem flatMatAddr_le_cNeed {extraBase kThr dPow bitW reg u v : ℕ}
     (hr : reg < 2 * dPow + 1) (hu : u < kThr + 1) (hv : v < kThr + 1) :
-    matBitAddr extraBase kThr bitW reg u v 0 + bitW ≤
+    flatMatAddr extraBase (kThr + 1) bitW reg u v 0 + bitW ≤
       extraBase + (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW := by
-  unfold matBitAddr
-  have h1 : reg * (kThr + 1) + u + 1 ≤ (2 * dPow + 1) * (kThr + 1) := by nlinarith
-  have h2 : (reg * (kThr + 1) + u) * (kThr + 1) + v + 1 ≤ (2 * dPow + 1) * (kThr + 1) ^ 2 := by
-    nlinarith [sq (kThr + 1)]
-  nlinarith
-
-theorem matBitAddr_lt {extraBase kThr dPow bitW reg u v j : ℕ}
-    (hr : reg < 2 * dPow + 1) (hu : u < kThr + 1) (hv : v < kThr + 1) (hj : j < bitW) :
-    matBitAddr extraBase kThr bitW reg u v j <
-      extraBase + (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW := by
-  have hle := matBitAddr_le_end (extraBase := extraBase) (dPow := dPow) (bitW := bitW) hr hu hv
-  rw [← matBitAddr_add]
+  have h := flatMatAddr_le_end (base := extraBase) (n := kThr + 1) (d := dPow) (m := bitW) hr hu hv
+  have hsq : (2 * dPow + 1) * (kThr + 1) * (kThr + 1) * bitW + extraBase =
+      extraBase + (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW := by ring
   omega
 
-private theorem matBitAddr_inj {extraBase kThr bitW r₁ u₁ v₁ j₁ r₂ u₂ v₂ j₂ : ℕ}
-    (hu₁ : u₁ < kThr + 1) (hv₁ : v₁ < kThr + 1) (hj₁ : j₁ < bitW)
-    (hu₂ : u₂ < kThr + 1) (hv₂ : v₂ < kThr + 1) (hj₂ : j₂ < bitW)
-    (h : matBitAddr extraBase kThr bitW r₁ u₁ v₁ j₁ =
-      matBitAddr extraBase kThr bitW r₂ u₂ v₂ j₂) :
-    r₁ = r₂ ∧ u₁ = u₂ ∧ v₁ = v₂ ∧ j₁ = j₂ := by
-  have split {a b c d m : ℕ} (hb : b < m) (hd : d < m) (heq : a * m + b = c * m + d) :
-      a = c ∧ b = d :=
-    have hq : a = c := by nlinarith
-    ⟨hq, by rw [hq] at heq; omega⟩
-  unfold matBitAddr at h
-  have hsub : ((r₁ * (kThr + 1) + u₁) * (kThr + 1) + v₁) * bitW + j₁ =
-      ((r₂ * (kThr + 1) + u₂) * (kThr + 1) + v₂) * bitW + j₂ := by omega
-  obtain ⟨h1, hj⟩ := split hj₁ hj₂ hsub
-  obtain ⟨h2, hv⟩ := split hv₁ hv₂ h1
-  obtain ⟨hr, hu⟩ := split hu₁ hu₂ h2
-  exact ⟨hr, hu, hv, hj⟩
+/-- Strict region-`C` upper bound for `flatMatAddr` with `n = kThr + 1`. -/
+theorem flatMatAddr_lt_cNeed {extraBase kThr dPow bitW reg u v j : ℕ}
+    (hr : reg < 2 * dPow + 1) (hu : u < kThr + 1) (hv : v < kThr + 1) (hj : j < bitW) :
+    flatMatAddr extraBase (kThr + 1) bitW reg u v j <
+      extraBase + (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW := by
+  have hle := flatMatAddr_le_cNeed (extraBase := extraBase) (dPow := dPow) (bitW := bitW) hr hu hv
+  change flatMatAddr extraBase (kThr + 1) bitW reg u v 0 + j < _
+  omega
 
-/-- Bit vector of entry `(reg, u, v)` inside catalytic region `C`. -/
-@[expose] def matEntryBits (extraBase kThr bitW : ℕ) (cat : List Bool) (reg u v : ℕ) :
-    Fin bitW → Bool :=
-  fun j => cat.getD (matBitAddr extraBase kThr bitW reg u v j.val) false
-
-/-- Decoded `(2 * dPow + 1)`-register matrix file over `ZMod (2 ^ bitW)` stored in region `C`. -/
-@[expose] def matRegFile (extraBase kThr dPow bitW : ℕ) (cat : List Bool) :
-    Fin (2 * dPow + 1) → Matrix (Fin (kThr + 1)) (Fin (kThr + 1)) (ZMod (2 ^ bitW)) :=
-  fun r => Matrix.of fun u v => ofBits (matEntryBits extraBase kThr bitW cat r.val u.val v.val)
+private theorem flatMatAddr_not_in_entry_range {base n m r₁ u₁ v₁ j₁ r₂ u₂ v₂ : ℕ}
+    (hu₁ : u₁ < n) (hv₁ : v₁ < n) (hj₁ : j₁ < m) (hu₂ : u₂ < n) (hv₂ : v₂ < n)
+    (hne : ¬(r₁ = r₂ ∧ u₁ = u₂ ∧ v₁ = v₂)) :
+    flatMatAddr base n m r₁ u₁ v₁ j₁ < flatMatAddr base n m r₂ u₂ v₂ 0 ∨
+    flatMatAddr base n m r₂ u₂ v₂ 0 + m ≤ flatMatAddr base n m r₁ u₁ v₁ j₁ := by
+  by_contra hmid
+  push Not at hmid
+  have hdiff : flatMatAddr base n m r₁ u₁ v₁ j₁ - flatMatAddr base n m r₂ u₂ v₂ 0 < m := by omega
+  have heq : flatMatAddr base n m r₁ u₁ v₁ j₁ =
+      flatMatAddr base n m r₂ u₂ v₂
+        (flatMatAddr base n m r₁ u₁ v₁ j₁ - flatMatAddr base n m r₂ u₂ v₂ 0) := by
+    change _ = flatMatAddr base n m r₂ u₂ v₂ 0 + _
+    omega
+  obtain ⟨hr, hu, hv, _⟩ := flatMatAddr_inj hu₁ hv₁ hj₁ hu₂ hv₂ hdiff heq
+  exact hne ⟨hr, hu, hv⟩
 
 /-- Agreement of two catalytic tapes everywhere outside region `C = [extraBase .. cNeed)`. -/
 @[expose] def SameOutsideRegionC (extraBase cNeed cTot : ℕ) (cat₁ cat₂ : List Bool) : Prop :=
   ∀ j < cTot, (j < extraBase ∨ cNeed ≤ j) → cat₁.getD j false = cat₂.getD j false
 
-theorem SameOutsideRegionC.refl {extraBase cNeed cTot : ℕ} (cat : List Bool) :
+private theorem SameOutsideRegionC.refl {extraBase cNeed cTot : ℕ} (cat : List Bool) :
     SameOutsideRegionC extraBase cNeed cTot cat cat :=
   fun _ _ _ => rfl
 
@@ -294,43 +272,7 @@ theorem SameOutsideRegionC.catSlice_eq {extraBase cNeed cTot off c : ℕ}
   funext i
   exact h (off + i.val) (by omega) (Or.inl (by omega))
 
-theorem cat_eq_of_matRegFile_eq {extraBase kThr dPow bitW cTot : ℕ} (hbw : 0 < bitW)
-    {cat₁ cat₂ : List Bool} (hlen₁ : cat₁.length = cTot) (hlen₂ : cat₂.length = cTot)
-    (hmat : matRegFile extraBase kThr dPow bitW cat₁ = matRegFile extraBase kThr dPow bitW cat₂)
-    (hout : SameOutsideRegionC extraBase
-      (extraBase + (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW) cTot cat₁ cat₂) :
-    cat₁ = cat₂ := by
-  refine list_eq_of_length_and_getD (hlen₁.trans hlen₂.symm) fun idx hidx => ?_
-  rw [hlen₁] at hidx
-  by_cases hin : extraBase ≤ idx ∧ idx < extraBase + (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW
-  · let off := idx - extraBase
-    let j := off % bitW
-    let q1 := off / bitW
-    let v := q1 % (kThr + 1)
-    let q2 := q1 / (kThr + 1)
-    let u := q2 % (kThr + 1)
-    let r := q2 / (kThr + 1)
-    have hoff_lt : off < (2 * dPow + 1) * (kThr + 1) ^ 2 * bitW := by omega
-    have hq1_lt : q1 < (2 * dPow + 1) * (kThr + 1) ^ 2 :=
-      Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hoff_lt (Nat.mul_comm _ bitW))
-    have hq2_lt : q2 < (2 * dPow + 1) * (kThr + 1) := by
-      have hsq : (2 * dPow + 1) * (kThr + 1) ^ 2 =
-          (kThr + 1) * ((2 * dPow + 1) * (kThr + 1)) := by ring
-      exact Nat.div_lt_of_lt_mul (hsq ▸ hq1_lt)
-    have hr : r < 2 * dPow + 1 :=
-      Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq2_lt (Nat.mul_comm _ (kThr + 1)))
-    have hidx_eq : matBitAddr extraBase kThr bitW r u v j = idx := by
-      unfold matBitAddr
-      rw [Nat.mul_comm r (kThr + 1), Nat.div_add_mod q2 (kThr + 1),
-        Nat.mul_comm q2 (kThr + 1), Nat.div_add_mod q1 (kThr + 1),
-        Nat.mul_comm q1 bitW, Nat.add_assoc, Nat.div_add_mod off bitW]
-      dsimp only [off]
-      omega
-    have hme := congrFun (congrFun (congrFun hmat ⟨r, hr⟩) ⟨u, Nat.mod_lt _ (Nat.succ_pos _)⟩)
-      ⟨v, Nat.mod_lt _ (Nat.succ_pos _)⟩
-    have hbits := ofBits_injective (by simpa [matRegFile] using hme)
-    simpa [matEntryBits, hidx_eq] using congrFun hbits ⟨j, Nat.mod_lt _ hbw⟩
-  · exact hout idx hidx (by omega)
+attribute [local irreducible] kmpsParams
 
 /-- Derived parameter inequalities for matrix arithmetic and streaming phases. -/
 theorem kmpsParams_mat_bounds {k : ℕ} {State : Type} [Fintype State]
@@ -350,7 +292,10 @@ theorem kmpsParams_mat_bounds {k : ℕ} {State : Type} [Fintype State]
     kmpsParams_props M eS dM pM w
   have hbw_def : (kmpsParams M eS dM pM w).bitW =
       (kmpsParams M eS dM pM w).lPow * ((kmpsParams M eS dM pM w).dPow + 1) +
-        (kmpsParams M eS dM pM w).lPow + 2 := rfl
+        (kmpsParams M eS dM pM w).lPow + 2 := by
+    rw [kmpsParams_bitW_eq, ptmBitWidth]
+    dsimp only
+    rw [← kmpsParams_dPow_eq, ← kmpsParams_lPow_eq]
   have hd_lt : (kmpsParams M eS dM pM w).dPow < 37 ^ (kmpsParams M eS dM pM w).dPow :=
     Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_left (by decide) _)
   have h37_pos : 1 ≤ 37 ^ (kmpsParams M eS dM pM w).dPow := Nat.one_le_pow _ _ (by decide)
@@ -359,41 +304,11 @@ theorem kmpsParams_mat_bounds {k : ℕ} {State : Type} [Fintype State]
   have hm_le : (kmpsParams M eS dM pM w).mSteps ≤
       (kmpsParams M eS dM pM w).mSteps * (kmpsParams M eS dM pM w).b :=
     Nat.le_mul_of_pos_right _ hb1
-  have hex_def : (kmpsParams M eS dM pM w).extraBase =
-      (kmpsParams M eS dM pM w).c +
-        (kmpsParams M eS dM pM w).mSteps * (kmpsParams M eS dM pM w).b := rfl
+  have hex_def := kmpsParams_extraBase_eq M eS dM pM w
   refine ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
     by omega, by omega⟩
 
-private theorem kmpsParams_lPow_eq {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).lPow = 2 ^ (kmpsParams M eS dM pM w).dPow := rfl
-
-attribute [local irreducible] kmpsParams
-
 /-! ### Ripple-carry / ripple-borrow arithmetic (`modes 25..26`) -/
-
-private theorem ripple_step_eq {m p : ℕ} (hp : p < m) (sign : Bool) (bits : Fin m → Bool) :
-    let b := bits ⟨p, hp⟩
-    let bits' := Function.update bits ⟨p, hp⟩ (!b)
-    (if sign then rippleAddBit m p bits else rippleSubBit m p bits) =
-      if (if sign then b else !b) then
-        (if sign then rippleAddBit m (p + 1) bits' else rippleSubBit m (p + 1) bits')
-      else bits' := by
-  cases sign <;> cases hb : bits ⟨p, hp⟩
-  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false]
-    rw [rippleSubBit_eq, dite_eq_left hp]
-    simp [hb]
-  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true]
-    rw [rippleSubBit_eq, dite_eq_left hp]
-    simp [hb]
-  · simp only [↓reduceIte, Bool.false_eq_true]
-    rw [rippleAddBit_eq, dite_eq_left hp]
-    simp [hb]
-  · simp only [↓reduceIte]
-    rw [rippleAddBit_eq, dite_eq_left hp]
-    simp [hb]
 
 private theorem reaches_ripple_step {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -530,18 +445,25 @@ private theorem reaches_ripple {k : ℕ} {State : Type} [Fintype State]
         dsimp only [addr]
         omega
       simp [hne]
-    have hstep_rip := ripple_step_eq hlt st.rip.sign
+    have hstep_rip := rippleAddSub_step_eq hlt st.rip.sign
       (fun i : Fin bitW => cat.getD (st.rip.base + i.val) false)
     dsimp only at hstep_rip
     rw [← hcat1_in] at hstep_rip
+    have hcr_eq : (cat.getD addr false == st.rip.sign) = contRip := by
+      dsimp only [contRip, bit]
+      cases st.rip.sign <;> cases cat.getD addr false <;> rfl
+    have hcr_iff : (cat.getD addr false = st.rip.sign) ↔ contRip = true := by
+      rw [← hcr_eq, beq_iff_eq]
     cases hcr : contRip
-    · dsimp only [contRip, bit, addr] at hcr
+    · have hneq : ¬ (cat.getD addr false = st.rip.sign) := by rw [hcr_iff, hcr]; decide
+      dsimp only [contRip, bit, addr] at hcr
       refine ⟨cat1, st.rip.pos + 1, addr, by simp [cat1, hlenCat], haddr_lt.le, fun j => ?_,
         hcat1_out, by simpa only [hcr, Bool.false_eq_true, ↓reduceIte] using hreach1,
         by simpa only [hcr, Bool.false_eq_true, ↓reduceIte] using hB1⟩
       have hsr := congrFun hstep_rip j
-      simpa only [hcr, Bool.false_eq_true, ↓reduceIte] using hsr.symm
-    · dsimp only [contRip, bit, addr] at hcr
+      simpa only [addr, hneq, ↓reduceIte] using hsr.symm
+    · have heq : cat.getD addr false = st.rip.sign := hcr_iff.mpr hcr
+      dsimp only [contRip, bit, addr] at hcr
       let st1 : KMPSState :=
         { st with
           head := { st.head with
@@ -558,7 +480,7 @@ private theorem reaches_ripple {k : ℕ} {State : Type} [Fintype State]
         fun j hj hout => (hout' j hj hout).trans (hcat1_out j hj hout),
         hreach1'.trans hreach2, hB2⟩
       have hsr := congrFun hstep_rip j
-      simp only [hcr, ↓reduceIte] at hsr
+      simp only [addr, heq, ↓reduceIte] at hsr
       dsimp only [st1] at hin'
       exact (hin' j).trans hsr.symm
 
@@ -571,8 +493,8 @@ private theorem reaches_ripple_matEntry {k : ℕ} {State : Type} [Fintype State]
     (hdst : dst < 2 * (kmpsParams M eS dM pM w).dPow + 1)
     (hu : u < (kmpsParams M eS dM pM w).kThr + 1)
     (hv : v < (kmpsParams M eS dM pM w).kThr + 1)
-    (hbase : st.rip.base = matBitAddr (kmpsParams M eS dM pM w).extraBase
-      (kmpsParams M eS dM pM w).kThr (kmpsParams M eS dM pM w).bitW dst u v 0)
+    (hbase : st.rip.base = flatMatAddr (kmpsParams M eS dM pM w).extraBase
+      ((kmpsParams M eS dM pM w).kThr + 1) (kmpsParams M eS dM pM w).bitW dst u v 0)
     (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
     (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
     (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot) :
@@ -583,8 +505,8 @@ private theorem reaches_ripple_matEntry {k : ℕ} {State : Type} [Fintype State]
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
             if r.val = dst ∧ u'.val = u ∧ v'.val = v then
               signedOne st.rip.sign * (2 ^ st.rip.pos : ZMod (2 ^ p.bitW))
             else 0) ∧
@@ -602,13 +524,13 @@ private theorem reaches_ripple_matEntry {k : ℕ} {State : Type} [Fintype State]
     rw [hbase]
     dsimp only [p, cNeed]
     rw [← hcNeed_eq]
-    exact matBitAddr_le_end hdst hu hv
+    exact flatMatAddr_le_cNeed hdst hu hv
   obtain ⟨cat', pos', tc', hlen', htc', hin', hout', hreach', hB'⟩ :=
     reaches_ripple M eS dM pM st cat hlenCat hmode (by rw [hp]) (hend.trans hcTot)
       (hend.trans hcNeed_B) hB h64 hin htgtIn hcat htgtCat
   refine ⟨cat', pos', tc', hlen', htc', fun j hj hout => hout' j hj ?_, fun r u' v' => ?_,
     hreach', hB'⟩
-  · have hge := matBitAddr_ge p.extraBase p.kThr p.bitW dst u v 0
+  · have hge := flatMatAddr_ge p.extraBase (p.kThr + 1) p.bitW dst u v 0
     rcases hout with h1 | h2
     · left
       dsimp only [p] at hge h1
@@ -620,53 +542,45 @@ private theorem reaches_ripple_matEntry {k : ℕ} {State : Type} [Fintype State]
   · by_cases hEq : r.val = dst ∧ u'.val = u ∧ v'.val = v
     · rcases hEq with ⟨hr, hu', hv'⟩
       have h0 : (fun i : Fin p.bitW => cat.getD (st.rip.base + i.val) false) =
-          matEntryBits p.extraBase p.kThr p.bitW cat dst u v := by
+          flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat dst u v := by
         funext i
-        rw [hbase, matBitAddr_add]
+        rw [hbase]
         rfl
-      have hbits : matEntryBits p.extraBase p.kThr p.bitW cat' r.val u'.val v'.val =
+      have hbits : flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat' r.val u'.val v'.val =
           if st.rip.sign then
-            rippleAddBit p.bitW st.rip.pos (matEntryBits p.extraBase p.kThr p.bitW cat dst u v)
+            rippleAddBit p.bitW st.rip.pos
+              (flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat dst u v)
           else
             rippleSubBit p.bitW st.rip.pos
-              (matEntryBits p.extraBase p.kThr p.bitW cat dst u v) := by
+              (flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat dst u v) := by
         funext j
         have h1 := hin' j
         rw [h0] at h1
-        dsimp only [matEntryBits]
-        rw [hr, hu', hv', ← matBitAddr_add, ← hbase]
+        have haddrj : flatMatAddr p.extraBase (p.kThr + 1) p.bitW dst u v 0 + j.val =
+            flatMatAddr p.extraBase (p.kThr + 1) p.bitW dst u v j.val := by
+          simp [flatMatAddr]
+        dsimp only [flatMatEntryBits]
+        rw [hr, hu', hv', ← haddrj, ← hbase]
         exact h1
-      simp only [matRegFile, Matrix.of_apply]
+      simp only [decodeMatRegFile, Matrix.of_apply]
       rw [hbits]
       simp only [hr, hu', hv', and_self, ↓reduceIte]
       cases st.rip.sign
       · simp only [Bool.false_eq_true, ↓reduceIte, ofBits_rippleSubBit, signedOne_false, neg_mul,
           one_mul, sub_eq_add_neg]
       · simp only [↓reduceIte, ofBits_rippleAddBit, signedOne_true, one_mul]
-    · have hbits : matEntryBits p.extraBase p.kThr p.bitW cat' r.val u'.val v'.val =
-          matEntryBits p.extraBase p.kThr p.bitW cat r.val u'.val v'.val := by
+    · have hbits : flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat' r.val u'.val v'.val =
+          flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat r.val u'.val v'.val := by
         funext j
         refine hout' _ (lt_of_lt_of_le
-          (by dsimp only [p]; rw [← hcNeed_eq]; exact matBitAddr_lt r.isLt u'.isLt v'.isLt j.isLt)
+          (by
+            dsimp only [p]
+            rw [← hcNeed_eq]
+            exact flatMatAddr_lt_cNeed r.isLt u'.isLt v'.isLt j.isLt)
           hcTot) ?_
-        by_contra hmid
-        push Not at hmid
-        rw [hbase] at hmid
-        dsimp only [p] at hmid
-        have hlt_sub : matBitAddr p.extraBase p.kThr p.bitW r.val u'.val v'.val j.val -
-            matBitAddr p.extraBase p.kThr p.bitW dst u v 0 < p.bitW := by
-          dsimp only [p]
-          omega
-        have haddr_eq : matBitAddr p.extraBase p.kThr p.bitW r.val u'.val v'.val j.val =
-            matBitAddr p.extraBase p.kThr p.bitW dst u v
-              (matBitAddr p.extraBase p.kThr p.bitW r.val u'.val v'.val j.val -
-                matBitAddr p.extraBase p.kThr p.bitW dst u v 0) := by
-          dsimp only [p]
-          conv_rhs => rw [← matBitAddr_add]
-          omega
-        have heq := matBitAddr_inj u'.isLt v'.isLt j.isLt hu hv hlt_sub haddr_eq
-        exact hEq ⟨heq.1, heq.2.1, heq.2.2.1⟩
-      simp [matRegFile, hbits, hEq]
+        rw [hbase]
+        exact flatMatAddr_not_in_entry_range u'.isLt v'.isLt j.isLt hu hv hEq
+      simp [decodeMatRegFile, hbits, hEq]
 
 /-! ### Shared pointwise-to-`Function.update` helpers for matrix register file -/
 
@@ -707,6 +621,39 @@ private theorem fin_sum_ge_succ {n : ℕ} {α : Type*} [AddCommMonoid α]
   · simp [hle, show k + 1 ≤ j.val by omega]
   · simp [hle, show ¬ k + 1 ≤ j.val by omega]
 
+private theorem ite_step_add_tail {α : Type*} [AddCommMonoid α] (P : Prop) [Decidable P]
+    (i k : ℕ) (f : α) :
+    (if P ∧ i = k then f else 0) + (if P ∧ k + 1 ≤ i then f else 0) =
+      if P ∧ k ≤ i then f else 0 := by
+  by_cases hP : P
+  · by_cases hik : i = k
+    · simp [hP, hik]
+    · by_cases hle : k ≤ i
+      · simp [hP, hik, hle, show k + 1 ≤ i by omega]
+      · simp [hP, hik, hle, show ¬ k + 1 ≤ i by omega]
+  · simp [hP]
+
+private theorem decodeMatRegFile_pres_at {base n d m : ℕ} {cat cat' : List Bool}
+    {P : Fin (2 * d + 1) → Fin n → Fin n → Prop} [∀ r u v, Decidable (P r u v)]
+    {δ : Fin (2 * d + 1) → Fin n → Fin n → ZMod (2 ^ m)}
+    (hmat : ∀ r u v, decodeMatRegFile base n d m cat' r u v =
+      decodeMatRegFile base n d m cat r u v + if P r u v then δ r u v else 0)
+    (r : Fin (2 * d + 1)) (hP : ∀ u v, ¬ P r u v) :
+    decodeMatRegFile base n d m cat' r = decodeMatRegFile base n d m cat r := by
+  ext u v
+  simpa only [hP u v, ↓reduceIte, add_zero] using hmat r u v
+
+private theorem flatMatEntryBits_pres_at {base n d m : ℕ} {cat cat' : List Bool}
+    {P : Fin (2 * d + 1) → Fin n → Fin n → Prop} [∀ r u v, Decidable (P r u v)]
+    {δ : Fin (2 * d + 1) → Fin n → Fin n → ZMod (2 ^ m)}
+    (hmat : ∀ r u v, decodeMatRegFile base n d m cat' r u v =
+      decodeMatRegFile base n d m cat r u v + if P r u v then δ r u v else 0)
+    {r : Fin (2 * d + 1)} (hP : ∀ u v, ¬ P r u v) (u v : Fin n) :
+    flatMatEntryBits base n m cat' r.val u.val v.val =
+      flatMatEntryBits base n m cat r.val u.val v.val := by
+  have h := congrFun (congrFun (decodeMatRegFile_pres_at hmat r hP) u) v
+  simpa only [decodeMatRegFile, Matrix.of_apply] using ofBits_injective h
+
 /-! ### On-the-fly matrix addition (`modes 27..28`) -/
 
 private theorem reaches_matAdd_cell {k : ℕ} {State : Type} [Fintype State]
@@ -728,8 +675,8 @@ private theorem reaches_matAdd_cell {k : ℕ} {State : Type} [Fintype State]
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
             if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v then
               signedOne st.pow.sign * (st.query.val : ZMod (2 ^ p.bitW))
             else 0) ∧
@@ -775,7 +722,7 @@ private theorem reaches_matAdd_cell {k : ℕ} {State : Type} [Fintype State]
     refine ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
       fun r u' v' => by simp, by simpa only [← hstEq] using hr27, hstEq ▸ hBOut⟩
   | succ m ih =>
-    let base := matBitAddr p.extraBase p.kThr p.bitW st.pow.dst st.pow.u st.pow.v 0
+    let base := flatMatAddr p.extraBase (p.kThr + 1) p.bitW st.pow.dst st.pow.u st.pow.v 0
     let st25 : KMPSState :=
       { st with
         head := { st.head with
@@ -791,7 +738,7 @@ private theorem reaches_matAdd_cell {k : ℕ} {State : Type} [Fintype State]
         have hpb : st.params.bitW = p.bitW := by rw [hp]
         simp [st25, hval, hpe, hpk, hpb, base]) rfl rfl
     have hbaseB : base ≤ B := by
-      have h1 := matBitAddr_le_end (extraBase := p.extraBase) (dPow := p.dPow) (bitW := p.bitW)
+      have h1 := flatMatAddr_le_cNeed (extraBase := p.extraBase) (dPow := p.dPow) (bitW := p.bitW)
         hdst hu hv
       dsimp only [base, p, B] at h1 ⊢
       omega
@@ -845,9 +792,9 @@ private theorem reaches_matAdd_row {k : ℕ} {State : Type} [Fintype State]
       cat'.length = cTot ∧ catP' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
-            if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ st.pow.v ≤ v'.val then
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
+            if (r.val = st.pow.dst ∧ u'.val = st.pow.u) ∧ st.pow.v ≤ v'.val then
               signedOne st.pow.sign * A u' v'
             else 0) ∧
       let st' : KMPSState :=
@@ -864,45 +811,33 @@ private theorem reaches_matAdd_row {k : ℕ} {State : Type} [Fintype State]
   generalize hrem : (kmpsParams M eS dM pM w).kThr + 1 - st.pow.v = rem
   induction rem generalizing st cat hin htgtIn hcat htgtCat with
   | zero =>
-    have hge : ¬ st.pow.v < p.kThr + 1 := by
-      dsimp only [p]
-      omega
+    have hge : ¬ st.pow.v < p.kThr + 1 := by dsimp only [p]; omega
     have hpk : st.params.kThr = p.kThr := by rw [hp]
     have hu' : st.pow.u < p.kThr + 1 := hu
     let stOut : KMPSState :=
       { st with
-        head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat },
+        head := { st.head with mode := 28, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
         pow := { st.pow with u := st.pow.u + 1, v := 0 } }
     have hr28 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
       (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
       (by
         rw [kmpsStepMat_mode28 _ hmode]
-        simp only [stOut, hpk, hu', hge, ↓reduceIte]) rfl rfl
+        simp only [hpk, hu', hge, ↓reduceIte]
+        congr 1
+        rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr, pw, rp⟩
+        dsimp only at hmode
+        subst hmode
+        rfl) rfl rfl
     obtain ⟨h1, h2, h3, h4, h5, _, _, h8, h9, h10⟩ := hB.pow_le
-    have hBOut : stOut.Bounded B :=
-      hB.with_head_align.with_pow h1 h2 h3 h4 h5 (by omega) (Nat.zero_le _) h8 h9 h10
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 28, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-          catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        tour := st.tour, query := st.query,
-        pow := { st.pow with u := st.pow.u + 1, v := 0 }, rip := st.rip } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr, pw, rp⟩
-      dsimp only at hmode
-      subst hmode
-      rfl
     refine ⟨cat, st.head.tgtIn, st.head.tgtCat, st.query, st.tour, st.rip, htgtIn, hlenCat,
-      htgtCat, SameOutsideRegionC.refl cat, fun r u' v' => ?_,
-      by simpa only [← hstEq] using hr28, hstEq ▸ hBOut⟩
-    have hvnot : ¬ st.pow.v ≤ v'.val := by
-      have := v'.isLt
-      omega
-    simp [hvnot]
+      htgtCat, SameOutsideRegionC.refl cat, fun r u' v' => ?_, hr28,
+      (hB.with_head_align.with_head_mode ((by decide : 28 ≤ 64).trans h64)).with_pow h1 h2 h3 h4 h5
+        (by omega) (Nat.zero_le _) h8 h9 h10⟩
+    have := v'.isLt
+    simp [show ¬ st.pow.v ≤ v'.val by omega]
   | succ rem' ih =>
     have hvLt : st.pow.v < (kmpsParams M eS dM pM w).kThr + 1 := by omega
     have hpk : st.params.kThr = p.kThr := by rw [hp]
-    have hu' : st.pow.u < p.kThr + 1 := hu
-    have hvLt' : st.pow.v < p.kThr + 1 := hvLt
     let st18 : KMPSState :=
       { st with
         head := { st.head with mode := 18, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
@@ -911,7 +846,8 @@ private theorem reaches_matAdd_row {k : ℕ} {State : Type} [Fintype State]
       (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
       (by
         rw [kmpsStepMat_mode28 _ hmode]
-        simp only [st18, hpk, hu', hvLt', ↓reduceIte]) rfl rfl
+        simp only [st18, hpk, show st.pow.u < p.kThr + 1 from hu,
+          show st.pow.v < p.kThr + 1 from hvLt, ↓reduceIte]) rfl rfl
     obtain ⟨_, _, hqva, hsn, hss, hsc⟩ := hB.query_le
     have hB18 : st18.Bounded B :=
       (hB.with_head_align.with_head_mode ((by decide : 18 ≤ 64).trans h64)).with_query
@@ -943,26 +879,22 @@ private theorem reaches_matAdd_row {k : ℕ} {State : Type} [Fintype State]
       fun r u' v' => ?_, ((hr28.trans hreach18).trans hreach27).trans hreach_rest, hB3⟩
     rw [hmat2 r u' v', hmat1 r u' v']
     dsimp only [st28_next, st27, st18, p, σ, A] at hq1 hslice1 ⊢
-    rw [hslice1, hq1]
-    by_cases hEq : r.val = st.pow.dst ∧ u'.val = st.pow.u
-    · rcases hEq with ⟨hr, hu'⟩
-      by_cases hv_eq : v'.val = st.pow.v
-      · have huFin : (⟨st.pow.u, hu⟩ : Fin (p.kThr + 1)) = u' := Fin.ext hu'.symm
-        have hvFin : (⟨st.pow.v, hvLt⟩ : Fin (p.kThr + 1)) = v' := Fin.ext hv_eq.symm
-        simp only [hr, hu', hv_eq, Nat.not_succ_le_self, le_rfl, and_self, and_false,
-          ↓reduceIte, add_zero, Matrix.map_apply, huFin, hvFin]
-      · by_cases hle : st.pow.v ≤ v'.val
-        · simp only [hr, hu', hv_eq, hle, show st.pow.v + 1 ≤ v'.val by omega, and_self,
-            and_false, ↓reduceIte, add_zero]
-        · simp only [hr, hu', hv_eq, hle, show ¬ st.pow.v + 1 ≤ v'.val by omega, and_false,
-            ↓reduceIte, add_zero]
-    · have h1 : ¬ (r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ st.pow.v + 1 ≤ v'.val) :=
-        fun h => hEq ⟨h.1, h.2.1⟩
-      have h2 : ¬ (r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v) :=
-        fun h => hEq ⟨h.1, h.2.1⟩
-      have h3 : ¬ (r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ st.pow.v ≤ v'.val) :=
-        fun h => hEq ⟨h.1, h.2.1⟩
-      simp only [h1, h2, h3, ↓reduceIte, add_zero]
+    rw [hslice1, hq1, add_assoc]
+    congr 1
+    by_cases h1 : r.val = st.pow.dst ∧ u'.val = st.pow.u
+    · by_cases h2 : v'.val = st.pow.v
+      · have huF : (⟨st.pow.u, hu⟩ : Fin (p.kThr + 1)) = u' := Fin.ext h1.2.symm
+        have hvF : (⟨st.pow.v, hvLt⟩ : Fin (p.kThr + 1)) = v' := Fin.ext h2.symm
+        simp only [h1.1, h1.2, h2, and_self, show ¬ st.pow.v + 1 ≤ st.pow.v by omega, and_false,
+          ↓reduceIte, Nat.le_refl, add_zero, Matrix.map_apply, huF, hvF]
+      · by_cases h3 : st.pow.v + 1 ≤ v'.val
+        · simp only [h1.1, h1.2, h2, h3, show st.pow.v ≤ v'.val by omega, and_self, and_false,
+            ↓reduceIte, zero_add]
+        · simp only [h1.1, h1.2, h2, h3, show ¬ st.pow.v ≤ v'.val by omega, and_false, ↓reduceIte,
+            add_zero]
+    · have hne : ¬(r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v) :=
+        fun h => h1 ⟨h.1, h.2.1⟩
+      simp only [h1, hne, false_and, ↓reduceIte, add_zero]
 
 private theorem reaches_matAdd_rows {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -990,8 +922,8 @@ private theorem reaches_matAdd_rows {k : ℕ} {State : Type} [Fintype State]
       cat'.length = cTot ∧ catP' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
             if r.val = st.pow.dst ∧ st.pow.u ≤ u'.val then
               signedOne st.pow.sign * A u' v'
             else 0) ∧
@@ -1009,37 +941,29 @@ private theorem reaches_matAdd_rows {k : ℕ} {State : Type} [Fintype State]
   generalize hrem : (kmpsParams M eS dM pM w).kThr + 1 - st.pow.u = rem
   induction rem generalizing st cat hin htgtIn hcat htgtCat with
   | zero =>
-    have huEq : st.pow.u = p.kThr + 1 := by
-      dsimp only [p]
-      omega
+    have huEq : st.pow.u = p.kThr + 1 := by dsimp only [p]; omega
     have hpk : st.params.kThr = p.kThr := by rw [hp]
     let stOut : KMPSState :=
-      { st with head := { st.head with
-        mode := 32, inPos := st.head.tgtIn, catPos := st.head.tgtCat } }
-    have hr28 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rw [kmpsStepMat_mode28 _ hmode]
-        simp [stOut, hpk, huEq]) rfl rfl
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 32, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-          catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        tour := st.tour, query := st.query,
-        pow := { st.pow with u := p.kThr + 1, v := 0 }, rip := st.rip } := by
+      { st with
+        head := { st.head with mode := 32, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
+        pow := { st.pow with u := p.kThr + 1, v := 0 } }
+    have hpwEq : { st.pow with u := p.kThr + 1, v := 0 } = st.pow := by
       rcases st with ⟨hd, pr, co, tr, bs, q, sr, ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
       dsimp only at huEq hv0
       subst huEq
       subst hv0
       rfl
+    have hr28 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
+      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
+      (by
+        rw [kmpsStepMat_mode28 _ hmode]
+        simp [stOut, hpk, huEq, hpwEq]) rfl rfl
     refine ⟨cat, st.head.tgtIn, st.head.tgtCat, st.query, st.tour, st.rip, htgtIn, hlenCat,
-      htgtCat, SameOutsideRegionC.refl cat, fun r u' v' => ?_,
-      by simpa only [← hstEq] using hr28,
-      hstEq ▸ hB.with_head_align.with_head_mode ((by decide : 32 ≤ 64).trans h64)⟩
-    have huNot : ¬ st.pow.u ≤ u'.val := by
-      have := u'.isLt
-      omega
-    simp [huNot]
+      htgtCat, SameOutsideRegionC.refl cat, fun r u' v' => ?_, hr28,
+      by simpa only [stOut, hpwEq] using
+        hB.with_head_align.with_head_mode ((by decide : 32 ≤ 64).trans h64)⟩
+    have := u'.isLt
+    simp [show ¬ st.pow.u ≤ u'.val by omega]
   | succ rem' ih =>
     have huLt : st.pow.u < (kmpsParams M eS dM pM w).kThr + 1 := by omega
     obtain ⟨cat1, in1, cat1Pos, q1, tr1, rp1, hin1, hlen1, hcat1, hout1, hmat1, hreach1, hB1⟩ :=
@@ -1060,17 +984,10 @@ private theorem reaches_matAdd_rows {k : ℕ} {State : Type} [Fintype State]
       fun r u' v' => ?_, hreach1.trans hreach2, hB2⟩
     rw [hmat2 r u' v', hmat1 r u' v']
     dsimp only [stNext, p, σ, A] at hslice1 ⊢
-    rw [hslice1, hv0]
-    by_cases hr : r.val = st.pow.dst
-    · by_cases hueq : u'.val = st.pow.u
-      · simp only [hr, hueq, Nat.zero_le, Nat.not_succ_le_self, le_rfl, and_self, and_false,
-          ↓reduceIte, add_zero]
-      · by_cases hle : st.pow.u ≤ u'.val
-        · simp only [hr, hueq, hle, show st.pow.u + 1 ≤ u'.val by omega, and_self, and_false,
-            false_and, ↓reduceIte, add_zero]
-        · simp only [hr, hueq, hle, show ¬ st.pow.u + 1 ≤ u'.val by omega, and_false, false_and,
-            ↓reduceIte, add_zero]
-    · simp only [hr, false_and, ↓reduceIte, add_zero]
+    rw [hslice1, hv0, add_assoc]
+    simpa only [Nat.zero_le, and_true] using
+      congrArg (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' + ·)
+        (ite_step_add_tail (r.val = st.pow.dst) u'.val st.pow.u (signedOne st.pow.sign * A u' v'))
 
 private theorem reaches_matAdd {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1093,12 +1010,12 @@ private theorem reaches_matAdd {k : ℕ} {State : Type} [Fintype State]
     let σ := catSlice cat st.comp.actOff p.c
     let A : Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW)) :=
       (ptmTreeMatrix M eS w p.s p.c σ p.kThr).map Nat.cast
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     ∃ (cat' : List Bool) (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (rp' : KMPSRip)
       (hin' : inP' < w.length + 2),
       cat'.length = cTot ∧ catP' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-      matRegFile p.extraBase p.kThr p.dPow p.bitW cat' =
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' =
         Function.update S ⟨st.pow.dst, hdst⟩
           (S ⟨st.pow.dst, hdst⟩ + signedOne st.pow.sign * A) ∧
       let st' : KMPSState :=
@@ -1132,6 +1049,115 @@ private theorem ofBits_mul_sum {m : ℕ} (a b : Fin m → Bool) :
     refine Finset.sum_congr rfl fun j _ => ?_
     cases b j <;> simp [pow_add]
 
+/-- Generic counted loop in `mode = 29` accumulating pointwise `delta` into region `C` and exiting
+via a single aligned step into `exitMode` with `exitPow st.pow`. -/
+private theorem reaches_matMul_loop {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot : ℕ}
+    (lim exitMode : ℕ) (idx : KMPSPow → ℕ)
+    (stepPow exitPow : KMPSPow → KMPSPow)
+    (hidx_step : ∀ pw, idx (stepPow pw) = idx pw + 1)
+    (hexit_step : ∀ pw, exitPow (stepPow pw) = exitPow pw)
+    (Inv : KMPSState → List Bool → Prop)
+    (delta : List Bool → KMPSPow → Fin (2 * (kmpsParams M eS dM pM w).dPow + 1) →
+      Fin ((kmpsParams M eS dM pM w).kThr + 1) →
+      Fin ((kmpsParams M eS dM pM w).kThr + 1) →
+      ZMod (2 ^ (kmpsParams M eS dM pM w).bitW))
+    (hExit : ∀ (st : KMPSState) (cat : List Bool) (_ : st.head.inPos < w.length + 2)
+        (htgtIn : st.head.tgtIn < w.length + 2),
+      cat.length = cTot → st.params = kmpsParams M eS dM pM w → st.head.mode = 29 →
+      idx st.pow = lim → Inv st cat →
+      st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length) →
+      st.head.catPos ≤ cTot → st.head.tgtCat ≤ cTot →
+      let stOut : KMPSState :=
+        { st with
+          head := { st.head with
+            mode := exitMode, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
+          pow := exitPow st.pow }
+      kmpsStepMat ⟨{ st with head := { st.head with
+          inPos := st.head.tgtIn, catPos := st.head.tgtCat } },
+        inputSymAt w ⟨st.head.tgtIn, htgtIn⟩,
+        catalyticTape cat (st.head.tgtCat : ℤ)⟩ = .cont stOut .stay false .stay ∧
+      stOut.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length) ∧
+      (∀ r u' v', delta cat st.pow r u' v' = 0))
+    (hBody : ∀ (st : KMPSState) (cat : List Bool) (hin : st.head.inPos < w.length + 2)
+        (htgtIn : st.head.tgtIn < w.length + 2),
+      cat.length = cTot → st.params = kmpsParams M eS dM pM w → st.head.mode = 29 →
+      idx st.pow < lim → Inv st cat →
+      st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length) →
+      st.head.catPos ≤ cTot → st.head.tgtCat ≤ cTot →
+      let p := kmpsParams M eS dM pM w
+      let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
+      let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+      ∃ (cat1 : List Bool) (tc1 : ℕ) (rp1 : KMPSRip),
+        let st1 : KMPSState :=
+          { st with
+            head := { st.head with
+              mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
+            pow := stepPow st.pow, rip := rp1 }
+        cat1.length = cTot ∧ tc1 ≤ cTot ∧
+        SameOutsideRegionC p.extraBase cNeed cTot cat1 cat ∧
+        Inv st1 cat1 ∧
+        (∀ r u' v',
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat1 r u' v' +
+            delta cat1 (stepPow st.pow) r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
+            delta cat st.pow r u' v') ∧
+        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st1 htgtIn cat1) ∧
+        st1.Bounded B) :
+    ∀ (st : KMPSState) (cat : List Bool) (hin : st.head.inPos < w.length + 2)
+        (htgtIn : st.head.tgtIn < w.length + 2),
+      cat.length = cTot → st.params = kmpsParams M eS dM pM w → st.head.mode = 29 →
+      idx st.pow ≤ lim → Inv st cat →
+      st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length) →
+      st.head.catPos ≤ cTot → st.head.tgtCat ≤ cTot →
+      let p := kmpsParams M eS dM pM w
+      let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
+      let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+      ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
+        cat'.length = cTot ∧ tc' ≤ cTot ∧
+        SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
+        (∀ r u' v',
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+            decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
+              delta cat st.pow r u' v') ∧
+        let st' : KMPSState :=
+          { st with
+            head := { st.head with
+              mode := exitMode, inPos := st.head.tgtIn, catPos := tc', tgtCat := tc' },
+            pow := exitPow st.pow, rip := rp' }
+        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
+          st'.Bounded B := by
+  intro st cat hin htgtIn hlenCat hp hmode hle hInv hB hcat htgtCat
+  generalize hrem : lim - idx st.pow = rem
+  induction rem generalizing st cat hin htgtIn hcat htgtCat with
+  | zero =>
+    obtain ⟨hstep, hBOut, hδ0⟩ :=
+      hExit st cat hin htgtIn hlenCat hp hmode (by omega) hInv hB hcat htgtCat
+    have hr := reaches_align_mat_noflip M eS dM pM (w := w) (st := st)
+      (st' := { st with
+        head := { st.head with
+          mode := exitMode, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
+        pow := exitPow st.pow })
+      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
+      hstep rfl rfl
+    exact ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
+      fun r u' v' => by rw [hδ0 r u' v', add_zero], hr, hBOut⟩
+  | succ rem' ih =>
+    obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hInv1, hcomb, hreach1, hB1⟩ :=
+      hBody st cat hin htgtIn hlenCat hp hmode (by omega) hInv hB hcat htgtCat
+    let st1 : KMPSState :=
+      { st with
+        head := { st.head with mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
+        pow := stepPow st.pow, rip := rp1 }
+    obtain ⟨cat', tc', rp', hlen', htc', hout2, hmat2, hreach2, hB2⟩ :=
+      ih st1 cat1 htgtIn htgtIn hlen1 hp rfl (by dsimp only [st1]; rw [hidx_step]; omega) hInv1
+        hB1 htc1 htc1 (by dsimp only [st1]; rw [hidx_step]; omega)
+    exact ⟨cat', tc', rp', hlen', htc', hout2.trans hout1,
+      fun r u' v' => (hmat2 r u' v').trans (hcomb r u' v'),
+      by simpa only [st1, hexit_step] using hreach1.trans hreach2,
+      by simpa only [st1, hexit_step] using hB2⟩
+
 /-- Shared `mode 29 → mode 30` entry alignment to read bit `(regA, u, w, bi)`. -/
 private theorem reaches_matMul_readA {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1151,7 +1177,7 @@ private theorem reaches_matMul_readA {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let addrA := matBitAddr p.extraBase p.kThr p.bitW st.pow.regA st.pow.u st.pow.w st.pow.bi
+    let addrA := flatMatAddr p.extraBase (p.kThr + 1) p.bitW st.pow.regA st.pow.u st.pow.w st.pow.bi
     let st30b : KMPSState :=
       { st with head := { st.head with
         mode := 30, inPos := st.head.tgtIn, catPos := addrA, tgtCat := addrA } }
@@ -1165,7 +1191,7 @@ private theorem reaches_matMul_readA {k : ℕ} {State : Type} [Fintype State]
   have haddrA_lt : addrA < cNeed := by
     dsimp only [addrA, p, cNeed]
     rw [← hcNeed_eq]
-    exact matBitAddr_lt hrA hu hw hbi
+    exact flatMatAddr_lt_cNeed hrA hu hw hbi
   let st30a : KMPSState :=
     { st with head := { st.head with
       mode := 30, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := addrA } }
@@ -1198,22 +1224,23 @@ private theorem reaches_matMul_bj_step {k : ℕ} {State : Type} [Fintype State]
     (hw : st.pow.w < (kmpsParams M eS dM pM w).kThr + 1)
     (hbi : st.pow.bi < (kmpsParams M eS dM pM w).bitW)
     (hbj : st.pow.bj < (kmpsParams M eS dM pM w).bitW)
-    (haBit : matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-      (kmpsParams M eS dM pM w).bitW cat st.pow.regA st.pow.u st.pow.w ⟨st.pow.bi, hbi⟩ = true)
+    (haBit : flatMatEntryBits (kmpsParams M eS dM pM w).extraBase
+      ((kmpsParams M eS dM pM w).kThr + 1) (kmpsParams M eS dM pM w).bitW cat
+      st.pow.regA st.pow.u st.pow.w ⟨st.pow.bi, hbi⟩ = true)
     (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
     (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
     (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot) :
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let bBit := matEntryBits p.extraBase p.kThr p.bitW cat st.pow.regB st.pow.w st.pow.v
+    let bBit := flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat st.pow.regB st.pow.w st.pow.v
       ⟨st.pow.bj, hbj⟩
     ∃ (cat1 : List Bool) (tc1 : ℕ) (rp1 : KMPSRip),
       cat1.length = cTot ∧ tc1 ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat1 cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat1 r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
             if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v then
               if bBit then signedOne st.pow.sign * (2 ^ (st.pow.bi + st.pow.bj) : ZMod (2 ^ p.bitW))
               else 0
@@ -1234,12 +1261,12 @@ private theorem reaches_matMul_bj_step {k : ℕ} {State : Type} [Fintype State]
   obtain ⟨haddrA_lt, hr_to_30b, hB30b⟩ :=
     reaches_matMul_readA M eS dM pM hcTot st cat hp hmode hrA hu hv hw hbi hbj hB hin htgtIn
       hcat htgtCat
-  let addrA := matBitAddr p.extraBase p.kThr p.bitW st.pow.regA st.pow.u st.pow.w st.pow.bi
-  let addrB := matBitAddr p.extraBase p.kThr p.bitW st.pow.regB st.pow.w st.pow.v st.pow.bj
+  let addrA := flatMatAddr p.extraBase (p.kThr + 1) p.bitW st.pow.regA st.pow.u st.pow.w st.pow.bi
+  let addrB := flatMatAddr p.extraBase (p.kThr + 1) p.bitW st.pow.regB st.pow.w st.pow.v st.pow.bj
   have haddrB_lt : addrB < cNeed := by
     dsimp only [addrB, p, cNeed]
     rw [← hcNeed_eq]
-    exact matBitAddr_lt hrB hw hv hbj
+    exact flatMatAddr_lt_cNeed hrB hw hv hbj
   let st30b : KMPSState :=
     { st with head := { st.head with
       mode := 30, inPos := st.head.tgtIn, catPos := addrA, tgtCat := addrA } }
@@ -1284,7 +1311,7 @@ private theorem reaches_matMul_bj_step {k : ℕ} {State : Type} [Fintype State]
       fun r u' v' => by simp, hr_to_31b.trans hr31,
       (hB31b.with_head_mode ((by decide : 29 ≤ 64).trans h64)).with_pow h1 h2 h3 h4 h5
         h6 h7 h8 h9 (by omega)⟩
-  · let base := matBitAddr p.extraBase p.kThr p.bitW st.pow.dst st.pow.u st.pow.v 0
+  · let base := flatMatAddr p.extraBase (p.kThr + 1) p.bitW st.pow.dst st.pow.u st.pow.v 0
     let st25 : KMPSState :=
       { st31b with
         head := { st31b.head with mode := 25 }, pow := { st.pow with bj := st.pow.bj + 1 },
@@ -1300,7 +1327,7 @@ private theorem reaches_matMul_bj_step {k : ℕ} {State : Type} [Fintype State]
           hb', hpe, hpk, hpb, base, ↓reduceIte])
       hB31b (haddrB_lt.le.trans hcTot) rfl rfl
     have hbaseB : base ≤ B := by
-      have hle := matBitAddr_le_end (extraBase := p.extraBase) (dPow := p.dPow) (bitW := p.bitW)
+      have hle := flatMatAddr_le_cNeed (extraBase := p.extraBase) (dPow := p.dPow) (bitW := p.bitW)
         hdst hu hv
       dsimp only [base, p, B] at hle ⊢
       omega
@@ -1333,21 +1360,22 @@ private theorem reaches_matMul_bj {k : ℕ} {State : Type} [Fintype State]
     (hw : st.pow.w < (kmpsParams M eS dM pM w).kThr + 1)
     (hbi : st.pow.bi < (kmpsParams M eS dM pM w).bitW)
     (hbj : st.pow.bj ≤ (kmpsParams M eS dM pM w).bitW)
-    (haBit : matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-      (kmpsParams M eS dM pM w).bitW cat st.pow.regA st.pow.u st.pow.w ⟨st.pow.bi, hbi⟩ = true)
+    (haBit : flatMatEntryBits (kmpsParams M eS dM pM w).extraBase
+      ((kmpsParams M eS dM pM w).kThr + 1) (kmpsParams M eS dM pM w).bitW cat
+      st.pow.regA st.pow.u st.pow.w ⟨st.pow.bi, hbi⟩ = true)
     (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
     (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
     (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot) :
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let bBits := matEntryBits p.extraBase p.kThr p.bitW cat st.pow.regB st.pow.w st.pow.v
+    let bBits := flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat st.pow.regB st.pow.w st.pow.v
     ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
             if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v then
               ∑ j : Fin p.bitW, if st.pow.bj ≤ j.val ∧ bBits j then
                 signedOne st.pow.sign * (2 ^ (st.pow.bi + j.val) : ZMod (2 ^ p.bitW))
@@ -1360,85 +1388,70 @@ private theorem reaches_matMul_bj {k : ℕ} {State : Type} [Fintype State]
           pow := { st.pow with bi := st.pow.bi + 1, bj := 0 }, rip := rp' }
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
         st'.Bounded B := by
-  intro p cNeed B bBits
+  let p := kmpsParams M eS dM pM w
+  obtain ⟨_, _, _, _, _, _, _, h64, _, _, _, _, _, _, _⟩ := kmpsParams_props M eS dM pM w
   obtain ⟨_, _, hbwB, _, _, _, _, _, _, _⟩ := kmpsParams_mat_bounds M eS dM pM w
-  generalize hrem : (kmpsParams M eS dM pM w).bitW - st.pow.bj = rem
-  induction rem generalizing st cat hin htgtIn hcat htgtCat with
-  | zero =>
-    have hbjEq : st.pow.bj = p.bitW := by
-      dsimp only [p]
-      omega
-    have hpk : st.params.kThr = p.kThr := by rw [hp]
-    have hpb : st.params.bitW = p.bitW := by rw [hp]
-    let stOut : KMPSState :=
-      { st with
-        head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat },
-        pow := { st.pow with bi := st.pow.bi + 1, bj := 0 } }
-    have hr29 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rw [kmpsStepMat_mode29 _ hmode]
-        simp only [stOut, hpk, hpb, p, Nat.ne_of_lt hu, Nat.ne_of_lt hv, Nat.ne_of_lt hw,
-          Nat.ne_of_lt hbi, hbjEq, ↓reduceIte]) rfl rfl
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, _, _⟩ := hB.pow_le
-    have hBOut : stOut.Bounded B :=
-      hB.with_head_align.with_pow h1 h2 h3 h4 h5 h6 h7 h8 (by omega) (Nat.zero_le _)
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 29, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        pow := { st.pow with bi := st.pow.bi + 1, bj := 0 }, rip := st.rip } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr, pw, rp⟩
-      dsimp only at hmode
-      subst hmode
-      rfl
-    refine ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
-      fun r u' v' => ?_, by simpa only [← hstEq] using hr29, hstEq ▸ hBOut⟩
-    have hsum0 : (∑ j : Fin p.bitW, if st.pow.bj ≤ j.val ∧ bBits j then
-        signedOne st.pow.sign * (2 ^ (st.pow.bi + j.val) : ZMod (2 ^ p.bitW)) else 0) = 0 :=
-      Finset.sum_eq_zero fun j _ => by
-        have := j.isLt
-        simp [show ¬ st.pow.bj ≤ j.val by omega]
-    simp [hsum0]
-  | succ rem' ih =>
-    have hbjLt : st.pow.bj < (kmpsParams M eS dM pM w).bitW := by omega
-    obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
-      reaches_matMul_bj_step M eS dM pM hcTot st cat hlenCat hp hmode hdst hrA hrB hu hv hw
-        hbi hbjLt haBit hB hin htgtIn hcat htgtCat
-    let stNext : KMPSState :=
-      { st with
-        head := { st.head with mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
-        pow := { st.pow with bj := st.pow.bj + 1 }, rip := rp1 }
-    have hregA_eq : matEntryBits p.extraBase p.kThr p.bitW cat1 st.pow.regA st.pow.u st.pow.w =
-        matEntryBits p.extraBase p.kThr p.bitW cat st.pow.regA st.pow.u st.pow.w := by
-      have h := hmat1 ⟨st.pow.regA, hrA⟩ ⟨st.pow.u, hu⟩ ⟨st.pow.w, hw⟩
-      simp only [hneA.symm, false_and, ↓reduceIte, add_zero, matRegFile, Matrix.of_apply] at h
-      exact ofBits_injective h
-    have hregB_eq : matEntryBits p.extraBase p.kThr p.bitW cat1 st.pow.regB st.pow.w st.pow.v =
-        bBits := by
-      have h := hmat1 ⟨st.pow.regB, hrB⟩ ⟨st.pow.w, hw⟩ ⟨st.pow.v, hv⟩
-      simp only [hneB.symm, false_and, ↓reduceIte, add_zero, matRegFile, Matrix.of_apply] at h
-      exact ofBits_injective h
-    obtain ⟨cat', tc', rp', hlen', htc', hout2, hmat2, hreach2, hB2⟩ :=
-      ih stNext cat1 hlen1 hp rfl hdst hrA hrB hneA hneB hu hv hw hbi
-        (by dsimp only [stNext]; omega) (by dsimp only [stNext]; rw [hregA_eq]; exact haBit)
-        hB1 htgtIn htgtIn htc1 htc1 (by dsimp only [stNext]; omega)
-    refine ⟨cat', tc', rp', hlen', htc', hout2.trans hout1, fun r u' v' => ?_,
-      hreach1.trans hreach2, hB2⟩
-    rw [hmat2 r u' v', hmat1 r u' v']
-    dsimp only [stNext, p, bBits] at hregB_eq ⊢
-    rw [hregB_eq]
-    by_cases hEq : r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v
-    · simp only [hEq, and_self, ↓reduceIte, add_assoc]
-      congr 1
-      have hs := fin_sum_ge_succ st.pow.bj hbjLt
-        (fun j : Fin (kmpsParams M eS dM pM w).bitW =>
-          if matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-            (kmpsParams M eS dM pM w).bitW cat st.pow.regB st.pow.w st.pow.v j then
-            signedOne st.pow.sign *
-              (2 ^ (st.pow.bi + j.val) : ZMod (2 ^ (kmpsParams M eS dM pM w).bitW))
-          else 0)
-      simpa only [ite_and] using hs
-    · simp only [hEq, ↓reduceIte, add_zero]
+  refine reaches_matMul_loop M eS dM pM p.bitW 29 (·.bj)
+    (fun pw => { pw with bj := pw.bj + 1 }) (fun pw => { pw with bi := pw.bi + 1, bj := 0 })
+    (fun _ => rfl) (fun _ => rfl)
+    (fun s ct => s.pow.dst < 2 * p.dPow + 1 ∧ s.pow.regA < 2 * p.dPow + 1 ∧
+      s.pow.regB < 2 * p.dPow + 1 ∧ s.pow.dst ≠ s.pow.regA ∧ s.pow.dst ≠ s.pow.regB ∧
+      s.pow.u < p.kThr + 1 ∧ s.pow.v < p.kThr + 1 ∧ s.pow.w < p.kThr + 1 ∧
+      ∃ hbi' : s.pow.bi < p.bitW,
+        flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w
+          ⟨s.pow.bi, hbi'⟩ = true)
+    (fun ct pw r u' v' =>
+      if r.val = pw.dst ∧ u'.val = pw.u ∧ v'.val = pw.v then
+        ∑ j : Fin p.bitW,
+          if pw.bj ≤ j.val ∧
+              flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct pw.regB pw.w pw.v j then
+            signedOne pw.sign * (2 ^ (pw.bi + j.val) : ZMod (2 ^ p.bitW)) else 0
+      else 0)
+    (fun s ct _ _ _ hps hm hlim ⟨_, _, _, _, _, hu', hv', hw', hbi', _⟩ hBs _ _ => by
+      have hpk : s.params.kThr = p.kThr := by rw [hps]
+      have hpb : s.params.bitW = p.bitW := by rw [hps]
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, _, _⟩ := hBs.pow_le
+      refine ⟨?_, (hBs.with_head_align.with_head_mode ((by decide : 29 ≤ 64).trans h64)).with_pow
+          h1 h2 h3 h4 h5 h6 h7 h8 (by omega) (Nat.zero_le _), fun r u' v' => ?_⟩
+      · rw [kmpsStepMat_mode29 _ hm]
+        simp only [hpk, hpb, Nat.ne_of_lt hu', Nat.ne_of_lt hv', Nat.ne_of_lt hw',
+          Nat.ne_of_lt hbi', hlim, ↓reduceIte]
+        congr 1
+        rcases s with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr, pw, rp⟩
+        dsimp only at hm
+        subst hm
+        rfl
+      · suffices h0 : (∑ j : Fin p.bitW,
+            if s.pow.bj ≤ j.val ∧
+                flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+            then signedOne s.pow.sign * (2 ^ (s.pow.bi + j.val) : ZMod (2 ^ p.bitW)) else 0) = 0 by
+          simp [h0]
+        exact Finset.sum_eq_zero fun j _ => by
+          have := j.isLt
+          simp [show ¬ s.pow.bj ≤ j.val by omega])
+    (fun s ct hinS htgtInS hlenS hps hm hlt ⟨hd', hrA', hrB', hneA', hneB', hu', hv', hw', hbi',
+        haB'⟩ hBs hcatS htgtCatS => by
+      obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
+        reaches_matMul_bj_step M eS dM pM hcTot s ct hlenS hps hm hd' hrA' hrB' hu' hv' hw'
+          hbi' hlt haB' hBs hinS htgtInS hcatS htgtCatS
+      have hregA_eq := flatMatEntryBits_pres_at hmat1 (r := ⟨s.pow.regA, hrA'⟩)
+        (fun _ _ h => hneA' h.1.symm) ⟨s.pow.u, hu'⟩ ⟨s.pow.w, hw'⟩
+      have hregB_eq := flatMatEntryBits_pres_at hmat1 (r := ⟨s.pow.regB, hrB'⟩)
+        (fun _ _ h => hneB' h.1.symm) ⟨s.pow.w, hw'⟩ ⟨s.pow.v, hv'⟩
+      refine ⟨cat1, tc1, rp1, hlen1, htc1, hout1,
+        ⟨hd', hrA', hrB', hneA', hneB', hu', hv', hw', hbi', hregA_eq.symm ▸ haB'⟩,
+        fun r u' v' => ?_, hreach1, hB1⟩
+      rw [hmat1 r u' v', hregB_eq, add_assoc]
+      by_cases hEq : r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v
+      · simp only [hEq, and_self, ↓reduceIte]
+        congr 1
+        simpa only [ite_and] using fin_sum_ge_succ s.pow.bj hlt
+          (fun j : Fin p.bitW =>
+            if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+            then signedOne s.pow.sign * (2 ^ (s.pow.bi + j.val) : ZMod (2 ^ p.bitW)) else 0)
+      · simp only [hEq, ↓reduceIte, add_zero])
+    st cat hin htgtIn hlenCat hp hmode hbj
+    ⟨hdst, hrA, hrB, hneA, hneB, hu, hv, hw, hbi, haBit⟩ hB hcat htgtCat
 
 private theorem reaches_matMul_bi {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1460,14 +1473,14 @@ private theorem reaches_matMul_bi {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let aBits := matEntryBits p.extraBase p.kThr p.bitW cat st.pow.regA st.pow.u st.pow.w
-    let bBits := matEntryBits p.extraBase p.kThr p.bitW cat st.pow.regB st.pow.w st.pow.v
+    let aBits := flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat st.pow.regA st.pow.u st.pow.w
+    let bBits := flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW cat st.pow.regB st.pow.w st.pow.v
     ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
-          matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
+          decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat r u' v' +
             if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v then
               ∑ i : Fin p.bitW, if st.pow.bi ≤ i.val ∧ aBits i then
                 ∑ j : Fin p.bitW, if bBits j then
@@ -1482,146 +1495,118 @@ private theorem reaches_matMul_bi {k : ℕ} {State : Type} [Fintype State]
           pow := { st.pow with w := st.pow.w + 1, bi := 0, bj := 0 }, rip := rp' }
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
         st'.Bounded B := by
-  intro p cNeed B aBits bBits
+  let p := kmpsParams M eS dM pM w
+  let B := kmpsRegBound k (Fintype.card State) dM pM w.length
   obtain ⟨_, _, _, _, _, _, _, h64, _, _, _, _, _, _, _⟩ := kmpsParams_props M eS dM pM w
   obtain ⟨hbwPos, hk1B, hbwB, _, _, _, _, _, _, _⟩ := kmpsParams_mat_bounds M eS dM pM w
-  generalize hrem : (kmpsParams M eS dM pM w).bitW - st.pow.bi = rem
-  induction rem generalizing st cat hin htgtIn hcat htgtCat with
-  | zero =>
-    have hbiEq : st.pow.bi = p.bitW := by
-      dsimp only [p]
-      omega
-    have hpk : st.params.kThr = p.kThr := by rw [hp]
-    have hpb : st.params.bitW = p.bitW := by rw [hp]
-    let stOut : KMPSState :=
-      { st with
-        head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat },
-        pow := { st.pow with w := st.pow.w + 1, bi := 0 } }
-    have hr29 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rw [kmpsStepMat_mode29 _ hmode]
-        simp only [stOut, hpk, hpb, p, Nat.ne_of_lt hu, Nat.ne_of_lt hv, Nat.ne_of_lt hw, hbiEq,
-          ↓reduceIte]) rfl rfl
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, _, _, h10⟩ := hB.pow_le
-    have hBOut : stOut.Bounded B :=
-      hB.with_head_align.with_pow h1 h2 h3 h4 h5 h6 h7 (by omega) (Nat.zero_le _) h10
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 29, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        pow := { st.pow with w := st.pow.w + 1, bi := 0, bj := 0 }, rip := st.rip } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr,
-        ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
-      dsimp only at hmode hbj0
-      subst hmode
-      subst hbj0
-      rfl
-    refine ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
-      fun r u' v' => ?_, by simpa only [← hstEq] using hr29, hstEq ▸ hBOut⟩
-    have hsum0 : (∑ i : Fin p.bitW, if st.pow.bi ≤ i.val ∧ aBits i then
-        ∑ j : Fin p.bitW, if bBits j then
-          signedOne st.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0 else 0) = 0 :=
-      Finset.sum_eq_zero fun i _ => by
-        have := i.isLt
-        simp [show ¬ st.pow.bi ≤ i.val by omega]
-    simp [hsum0]
-  | succ rem' ih =>
-    have hbiLt : st.pow.bi < (kmpsParams M eS dM pM w).bitW := by omega
-    have hstep_bi :
-        ∃ (cat1 : List Bool) (tc1 : ℕ) (rp1 : KMPSRip),
-          cat1.length = cTot ∧ tc1 ≤ cTot ∧
-          SameOutsideRegionC p.extraBase cNeed cTot cat1 cat ∧
-          (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-            matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 r u' v' =
-              matRegFile p.extraBase p.kThr p.dPow p.bitW cat r u' v' +
-                if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v then
-                  if aBits ⟨st.pow.bi, hbiLt⟩ then
-                    ∑ j : Fin p.bitW, if bBits j then
-                      signedOne st.pow.sign * (2 ^ (st.pow.bi + j.val) : ZMod (2 ^ p.bitW))
-                    else 0
-                  else 0
-                else 0) ∧
-          let st1 : KMPSState :=
-            { st with
-              head := { st.head with
-                mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
-              pow := { st.pow with bi := st.pow.bi + 1, bj := 0 }, rip := rp1 }
-          KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st1 htgtIn cat1) ∧
-            st1.Bounded B := by
-      cases ha : aBits ⟨st.pow.bi, hbiLt⟩
-      · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, _, _⟩ := hB.pow_le
+  refine reaches_matMul_loop M eS dM pM p.bitW 29 (·.bi)
+    (fun pw => { pw with bi := pw.bi + 1, bj := 0 })
+    (fun pw => { pw with w := pw.w + 1, bi := 0, bj := 0 })
+    (fun _ => rfl) (fun _ => rfl)
+    (fun s _ => s.pow.dst < 2 * p.dPow + 1 ∧ s.pow.regA < 2 * p.dPow + 1 ∧
+      s.pow.regB < 2 * p.dPow + 1 ∧ s.pow.dst ≠ s.pow.regA ∧ s.pow.dst ≠ s.pow.regB ∧
+      s.pow.u < p.kThr + 1 ∧ s.pow.v < p.kThr + 1 ∧ s.pow.w < p.kThr + 1 ∧ s.pow.bj = 0)
+    (fun ct pw r u' v' =>
+      if r.val = pw.dst ∧ u'.val = pw.u ∧ v'.val = pw.v then
+        ∑ i : Fin p.bitW,
+          if pw.bi ≤ i.val ∧
+              flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct pw.regA pw.u pw.w i then
+            ∑ j : Fin p.bitW,
+              if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct pw.regB pw.w pw.v j then
+                signedOne pw.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
+          else 0
+      else 0)
+    (fun s ct _ _ _ hps hm hlim ⟨_, _, _, _, _, hu', hv', hw', hbj'⟩ hBs _ _ => by
+      have hpk : s.params.kThr = p.kThr := by rw [hps]
+      have hpb : s.params.bitW = p.bitW := by rw [hps]
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, _, _, _⟩ := hBs.pow_le
+      refine ⟨?_, (hBs.with_head_align.with_head_mode ((by decide : 29 ≤ 64).trans h64)).with_pow
+          h1 h2 h3 h4 h5 h6 h7 (by dsimp only [p] at hw'; omega) (Nat.zero_le _) (Nat.zero_le _),
+          fun r u' v' => ?_⟩
+      · rw [kmpsStepMat_mode29 _ hm]
+        simp only [hpk, hpb, Nat.ne_of_lt hu', Nat.ne_of_lt hv', Nat.ne_of_lt hw', hlim, ↓reduceIte]
+        congr 1
+        rcases s with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr,
+          ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
+        dsimp only at hm hbj'
+        subst hm
+        subst hbj'
+        rfl
+      · suffices h0 : (∑ i : Fin p.bitW,
+            if s.pow.bi ≤ i.val ∧
+                flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i
+            then ∑ j : Fin p.bitW,
+              if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+              then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
+            else 0) = 0 by simp [h0]
+        exact Finset.sum_eq_zero fun i _ => by
+          have := i.isLt
+          simp [show ¬ s.pow.bi ≤ i.val by omega])
+    (fun s ct hinS htgtInS hlenS hps hm hlt ⟨hd', hrA', hrB', hneA', hneB', hu', hv', hw', hbj'⟩
+        hBs hcatS htgtCatS => by
+      cases ha : flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w
+          ⟨s.pow.bi, hlt⟩
+      · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, _, _⟩ := hBs.pow_le
         obtain ⟨haddrA_lt, hr_to_30b, hB30b⟩ :=
-          reaches_matMul_readA M eS dM pM hcTot st cat hp hmode hrA hu hv hw hbiLt
-            (by omega) hB hin htgtIn hcat htgtCat
-        let addrA := matBitAddr p.extraBase p.kThr p.bitW st.pow.regA st.pow.u st.pow.w st.pow.bi
+          reaches_matMul_readA M eS dM pM hcTot s ct hps hm hrA' hu' hv' hw' hlt (by omega)
+            hBs hinS htgtInS hcatS htgtCatS
+        let addrA := flatMatAddr p.extraBase (p.kThr + 1) p.bitW s.pow.regA s.pow.u s.pow.w s.pow.bi
         let st30b : KMPSState :=
-          { st with head := { st.head with
-            mode := 30, inPos := st.head.tgtIn, catPos := addrA, tgtCat := addrA } }
+          { s with head := { s.head with
+            mode := 30, inPos := s.head.tgtIn, catPos := addrA, tgtCat := addrA } }
         let st1 : KMPSState :=
           { st30b with
             head := { st30b.head with mode := 29 },
-            pow := { st.pow with bi := st.pow.bi + 1, bj := 0 } }
+            pow := { s.pow with bi := s.pow.bi + 1, bj := 0 } }
         have hr30 := kmpsSingle_mat_noflip M eS dM pM (w := w) (st := st30b) (st' := st1)
-          (hin := htgtIn) (cat := cat) (by dsimp only [st30b]; omega)
-          (by dsimp only [st30b]; omega) rfl rfl
+          (hin := htgtInS) (cat := ct) (by dsimp only [st30b]; omega) (by dsimp only [st30b]; omega)
+          rfl rfl
           (by
             rw [kmpsStepMat_mode30 _ rfl]
-            have ha' : cat.getD addrA false = false := ha
-            have haddrA_cat : addrA < cat.length := hlenCat.symm ▸ (haddrA_lt.trans_le hcTot)
-            simp only [st30b, st1, catalyticTape_at_nat haddrA_cat, Option.getD_some, ha',
+            have ha' : ct.getD addrA false = false := ha
+            have haddrA_ct : addrA < ct.length := hlenS.symm ▸ (haddrA_lt.trans_le hcTot)
+            simp only [st30b, st1, catalyticTape_at_nat haddrA_ct, Option.getD_some, ha',
               Bool.false_eq_true, ↓reduceIte])
           hB30b (haddrA_lt.le.trans hcTot) rfl rfl
-        exact ⟨cat, addrA, st.rip, hlenCat, haddrA_lt.le.trans hcTot, SameOutsideRegionC.refl cat,
-          fun r u' v' => by simp, hr_to_30b.trans hr30,
+        refine ⟨ct, addrA, s.rip, hlenS, haddrA_lt.le.trans hcTot, SameOutsideRegionC.refl ct,
+          ⟨hd', hrA', hrB', hneA', hneB', hu', hv', hw', rfl⟩, fun r u' v' => ?_,
+          hr_to_30b.trans hr30,
           (hB30b.with_head_mode ((by decide : 29 ≤ 64).trans h64)).with_pow h1 h2 h3 h4 h5
-            h6 h7 h8 (by omega) (Nat.zero_le _)⟩
+            h6 h7 h8 (by dsimp only [p] at hlt; omega) (Nat.zero_le _)⟩
+        by_cases hEq : r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v
+        · simp only [hEq, and_self, ↓reduceIte]
+          congr 1
+          have hs := fin_sum_ge_succ s.pow.bi hlt (fun i : Fin p.bitW =>
+            if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i then
+              ∑ j : Fin p.bitW,
+                if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+                then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
+            else 0)
+          simpa only [ha, Bool.false_eq_true, ↓reduceIte, zero_add, ite_and] using hs
+        · simp only [hEq, ↓reduceIte, add_zero]
       · obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
-          reaches_matMul_bj M eS dM pM hcTot st cat hlenCat hp hmode hdst hrA hrB hneA hneB
-            hu hv hw hbiLt (by omega) ha hB hin htgtIn hcat htgtCat
-        exact ⟨cat1, tc1, rp1, hlen1, htc1, hout1,
-          fun r u' v' => by
-            simpa only [hbj0, Nat.zero_le, true_and, ↓reduceIte] using hmat1 r u' v',
-          hreach1, hB1⟩
-    obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ := hstep_bi
-    let stNext : KMPSState :=
-      { st with
-        head := { st.head with mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
-        pow := { st.pow with bi := st.pow.bi + 1, bj := 0 }, rip := rp1 }
-    have hregA_eq : matEntryBits p.extraBase p.kThr p.bitW cat1 st.pow.regA st.pow.u st.pow.w =
-        aBits := by
-      have h := hmat1 ⟨st.pow.regA, hrA⟩ ⟨st.pow.u, hu⟩ ⟨st.pow.w, hw⟩
-      simp only [hneA.symm, false_and, ↓reduceIte, add_zero, matRegFile, Matrix.of_apply] at h
-      exact ofBits_injective h
-    have hregB_eq : matEntryBits p.extraBase p.kThr p.bitW cat1 st.pow.regB st.pow.w st.pow.v =
-        bBits := by
-      have h := hmat1 ⟨st.pow.regB, hrB⟩ ⟨st.pow.w, hw⟩ ⟨st.pow.v, hv⟩
-      simp only [hneB.symm, false_and, ↓reduceIte, add_zero, matRegFile, Matrix.of_apply] at h
-      exact ofBits_injective h
-    obtain ⟨cat', tc', rp', hlen', htc', hout2, hmat2, hreach2, hB2⟩ :=
-      ih stNext cat1 hlen1 hp rfl hdst hrA hrB hneA hneB hu hv hw
-        (by dsimp only [stNext]; omega) rfl hB1 htgtIn htgtIn htc1 htc1
-        (by dsimp only [stNext]; omega)
-    refine ⟨cat', tc', rp', hlen', htc', hout2.trans hout1, fun r u' v' => ?_,
-      hreach1.trans hreach2, hB2⟩
-    rw [hmat2 r u' v', hmat1 r u' v']
-    dsimp only [stNext, p, aBits, bBits] at hregA_eq hregB_eq ⊢
-    rw [hregA_eq, hregB_eq]
-    by_cases hEq : r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v
-    · simp only [hEq, and_self, ↓reduceIte, add_assoc]
-      congr 1
-      have hs := fin_sum_ge_succ st.pow.bi hbiLt
-        (fun i : Fin (kmpsParams M eS dM pM w).bitW =>
-          if matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-            (kmpsParams M eS dM pM w).bitW cat st.pow.regA st.pow.u st.pow.w i then
-            ∑ j : Fin (kmpsParams M eS dM pM w).bitW,
-              if matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-                (kmpsParams M eS dM pM w).bitW cat st.pow.regB st.pow.w st.pow.v j then
-                signedOne st.pow.sign *
-                  (2 ^ (i.val + j.val) : ZMod (2 ^ (kmpsParams M eS dM pM w).bitW))
-              else 0
-          else 0)
-      simpa only [ite_and] using hs
-    · simp only [hEq, ↓reduceIte, add_zero]
+          reaches_matMul_bj M eS dM pM hcTot s ct hlenS hps hm hd' hrA' hrB' hneA' hneB'
+            hu' hv' hw' hlt (by omega) ha hBs hinS htgtInS hcatS htgtCatS
+        have hregA_eq := flatMatEntryBits_pres_at hmat1 (r := ⟨s.pow.regA, hrA'⟩)
+          (fun _ _ h => hneA' h.1.symm) ⟨s.pow.u, hu'⟩ ⟨s.pow.w, hw'⟩
+        have hregB_eq := flatMatEntryBits_pres_at hmat1 (r := ⟨s.pow.regB, hrB'⟩)
+          (fun _ _ h => hneB' h.1.symm) ⟨s.pow.w, hw'⟩ ⟨s.pow.v, hv'⟩
+        refine ⟨cat1, tc1, rp1, hlen1, htc1, hout1,
+          ⟨hd', hrA', hrB', hneA', hneB', hu', hv', hw', rfl⟩, fun r u' v' => ?_, hreach1, hB1⟩
+        rw [hmat1 r u' v', hregA_eq, hregB_eq, add_assoc]
+        by_cases hEq : r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v
+        · simp only [hEq, and_self, ↓reduceIte, hbj', Nat.zero_le, true_and]
+          congr 1
+          have hs := fin_sum_ge_succ s.pow.bi hlt (fun i : Fin p.bitW =>
+            if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i then
+              ∑ j : Fin p.bitW,
+                if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+                then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
+            else 0)
+          simpa only [ha, ↓reduceIte, ite_and] using hs
+        · simp only [hEq, ↓reduceIte, add_zero])
+    st cat hin htgtIn hlenCat hp hmode hbi
+    ⟨hdst, hrA, hrB, hneA, hneB, hu, hv, hw, hbj0⟩ hB hcat htgtCat
 
 private theorem reaches_matMul_w {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1643,12 +1628,12 @@ private theorem reaches_matMul_w {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
           S r u' v' +
             if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v then
               ∑ wk : Fin (p.kThr + 1), if st.pow.w ≤ wk.val then
@@ -1662,111 +1647,92 @@ private theorem reaches_matMul_w {k : ℕ} {State : Type} [Fintype State]
           pow := { st.pow with v := st.pow.v + 1, w := 0, bi := 0, bj := 0 }, rip := rp' }
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
         st'.Bounded B := by
-  intro p cNeed B S
+  let p := kmpsParams M eS dM pM w
+  obtain ⟨_, _, _, _, _, _, _, h64, _, _, _, _, _, _, _⟩ := kmpsParams_props M eS dM pM w
   obtain ⟨_, hk1B, _, _, _, _, _, _, _, _⟩ := kmpsParams_mat_bounds M eS dM pM w
-  generalize hrem : (kmpsParams M eS dM pM w).kThr + 1 - st.pow.w = rem
-  induction rem generalizing st cat hin htgtIn hcat htgtCat with
-  | zero =>
-    have hwEq : st.pow.w = p.kThr + 1 := by
-      dsimp only [p]
-      omega
-    have hpk : st.params.kThr = p.kThr := by rw [hp]
-    let stOut : KMPSState :=
-      { st with
-        head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat },
-        pow := { st.pow with v := st.pow.v + 1, w := 0 } }
-    have hr29 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rw [kmpsStepMat_mode29 _ hmode]
-        simp only [stOut, hpk, p, Nat.ne_of_lt hu, Nat.ne_of_lt hv, hwEq, ↓reduceIte]) rfl rfl
-    obtain ⟨h1, h2, h3, h4, h5, h6, _, _, h9, h10⟩ := hB.pow_le
-    have hBOut : stOut.Bounded B :=
-      hB.with_head_align.with_pow h1 h2 h3 h4 h5 h6 (by omega) (Nat.zero_le _) h9 h10
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 29, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        pow := { st.pow with v := st.pow.v + 1, w := 0, bi := 0, bj := 0 }, rip := st.rip } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr,
-        ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
-      dsimp only at hmode hbi0 hbj0
-      subst hmode
-      subst hbi0
-      subst hbj0
-      rfl
-    refine ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
-      fun r u' v' => ?_, by simpa only [← hstEq] using hr29, hstEq ▸ hBOut⟩
-    have hsum0 : (∑ wk : Fin (p.kThr + 1), if st.pow.w ≤ wk.val then
-        signedOne st.pow.sign * (S ⟨st.pow.regA, hrA⟩ u' wk * S ⟨st.pow.regB, hrB⟩ wk v')
-        else 0) = 0 :=
-      Finset.sum_eq_zero fun wk _ => by
-        have := wk.isLt
-        simp [show ¬ st.pow.w ≤ wk.val by omega]
-    simp [hsum0, S]
-  | succ rem' ih =>
-    have hwLt : st.pow.w < (kmpsParams M eS dM pM w).kThr + 1 := by omega
-    obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
-      reaches_matMul_bi M eS dM pM hcTot st cat hlenCat hp hmode hdst hrA hrB hneA hneB
-        hu hv hwLt (by omega) hbj0 hB hin htgtIn hcat htgtCat
-    let stNext : KMPSState :=
-      { st with
-        head := { st.head with mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
-        pow := { st.pow with w := st.pow.w + 1, bi := 0, bj := 0 }, rip := rp1 }
-    have hSA : matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 ⟨st.pow.regA, hrA⟩ =
-        S ⟨st.pow.regA, hrA⟩ := by
-      ext u' v'
-      simpa [hneA.symm] using hmat1 ⟨st.pow.regA, hrA⟩ u' v'
-    have hSB : matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 ⟨st.pow.regB, hrB⟩ =
-        S ⟨st.pow.regB, hrB⟩ := by
-      ext u' v'
-      simpa [hneB.symm] using hmat1 ⟨st.pow.regB, hrB⟩ u' v'
-    obtain ⟨cat', tc', rp', hlen', htc', hout2, hmat2, hreach2, hB2⟩ :=
-      ih stNext cat1 hlen1 hp rfl hdst hrA hrB hneA hneB hu hv (by dsimp only [stNext]; omega)
-        rfl rfl hB1 htgtIn htgtIn htc1 htc1 (by dsimp only [stNext]; omega)
-    refine ⟨cat', tc', rp', hlen', htc', hout2.trans hout1, fun r u' v' => ?_,
-      hreach1.trans hreach2, hB2⟩
-    rw [hmat2 r u' v', hmat1 r u' v']
-    dsimp only [stNext, p, S] at hSA hSB ⊢
-    rw [hSA, hSB]
-    by_cases hEq : r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v
-    · rcases hEq with ⟨hr, hu', hv'⟩
-      simp only [hr, hu', hv', and_self, ↓reduceIte, hbi0, Nat.zero_le, true_and, add_assoc]
-      congr 1
-      have hterm : (∑ i : Fin (kmpsParams M eS dM pM w).bitW,
-            if matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-              (kmpsParams M eS dM pM w).bitW cat st.pow.regA st.pow.u st.pow.w i then
-            ∑ j : Fin (kmpsParams M eS dM pM w).bitW,
-              if matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-                (kmpsParams M eS dM pM w).bitW cat st.pow.regB st.pow.w st.pow.v j then
-              signedOne st.pow.sign *
-                (2 ^ (i.val + j.val) : ZMod (2 ^ (kmpsParams M eS dM pM w).bitW)) else 0 else 0) =
-          signedOne st.pow.sign *
-            (matRegFile (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-                (kmpsParams M eS dM pM w).dPow (kmpsParams M eS dM pM w).bitW cat
-                ⟨st.pow.regA, hrA⟩ u' ⟨st.pow.w, hwLt⟩ *
-              matRegFile (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-                (kmpsParams M eS dM pM w).dPow (kmpsParams M eS dM pM w).bitW cat
-                ⟨st.pow.regB, hrB⟩ ⟨st.pow.w, hwLt⟩ v') := by
-        simp only [matRegFile, Matrix.of_apply, hu', hv', ofBits_mul_sum, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        cases matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-          (kmpsParams M eS dM pM w).bitW cat st.pow.regA st.pow.u st.pow.w i
-        · simp
-        · simp only [↓reduceIte, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          cases matEntryBits (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-            (kmpsParams M eS dM pM w).bitW cat st.pow.regB st.pow.w st.pow.v j <;> simp
-      rw [hterm]
-      exact fin_sum_ge_succ st.pow.w hwLt
-        (fun wk : Fin ((kmpsParams M eS dM pM w).kThr + 1) =>
-          signedOne st.pow.sign *
-            (matRegFile (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-                (kmpsParams M eS dM pM w).dPow (kmpsParams M eS dM pM w).bitW cat
-                ⟨st.pow.regA, hrA⟩ u' wk *
-              matRegFile (kmpsParams M eS dM pM w).extraBase (kmpsParams M eS dM pM w).kThr
-                (kmpsParams M eS dM pM w).dPow (kmpsParams M eS dM pM w).bitW cat
-                ⟨st.pow.regB, hrB⟩ wk v'))
-    · simp only [hEq, ↓reduceIte, add_zero]
+  refine reaches_matMul_loop M eS dM pM (p.kThr + 1) 29 (·.w)
+    (fun pw => { pw with w := pw.w + 1, bi := 0, bj := 0 })
+    (fun pw => { pw with v := pw.v + 1, w := 0, bi := 0, bj := 0 })
+    (fun _ => rfl) (fun _ => rfl)
+    (fun s _ => s.pow.dst < 2 * p.dPow + 1 ∧ s.pow.regA = st.pow.regA ∧ s.pow.regB = st.pow.regB ∧
+      s.pow.dst ≠ st.pow.regA ∧ s.pow.dst ≠ st.pow.regB ∧ s.pow.u < p.kThr + 1 ∧
+      s.pow.v < p.kThr + 1 ∧ s.pow.bi = 0 ∧ s.pow.bj = 0)
+    (fun ct pw r u' v' =>
+      if r.val = pw.dst ∧ u'.val = pw.u ∧ v'.val = pw.v then
+        ∑ wk : Fin (p.kThr + 1), if pw.w ≤ wk.val then
+          signedOne pw.sign *
+            (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ u' wk *
+              decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regB, hrB⟩ wk v')
+        else 0
+      else 0)
+    (fun s ct _ _ _ hps hm hlim ⟨_, _, _, _, _, hu', hv', hbi', hbj'⟩ hBs _ _ => by
+      have hpk : s.params.kThr = p.kThr := by rw [hps]
+      obtain ⟨h1, h2, h3, h4, h5, h6, _, _, _, _⟩ := hBs.pow_le
+      refine ⟨?_, (hBs.with_head_align.with_head_mode ((by decide : 29 ≤ 64).trans h64)).with_pow
+          h1 h2 h3 h4 h5 h6 (by omega) (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _),
+          fun r u' v' => ?_⟩
+      · rw [kmpsStepMat_mode29 _ hm]
+        simp only [hpk, Nat.ne_of_lt hu', Nat.ne_of_lt hv', hlim, ↓reduceIte]
+        congr 1
+        rcases s with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr,
+          ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
+        dsimp only at hm hbi' hbj'
+        subst hm
+        subst hbi'
+        subst hbj'
+        rfl
+      · suffices h0 : (∑ wk : Fin (p.kThr + 1), if s.pow.w ≤ wk.val then
+            signedOne s.pow.sign *
+              (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ u' wk *
+                decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regB, hrB⟩ wk v')
+            else 0) = 0 by simp [h0]
+        exact Finset.sum_eq_zero fun wk _ => by
+          have := wk.isLt
+          simp [show ¬ s.pow.w ≤ wk.val by omega])
+    (fun s ct hinS htgtInS hlenS hps hm hlt ⟨hd', hrAeq, hrBeq, hneA', hneB', hu', hv', hbi', hbj'⟩
+        hBs hcatS htgtCatS => by
+      obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
+        reaches_matMul_bi M eS dM pM hcTot s ct hlenS hps hm hd' (hrAeq ▸ hrA) (hrBeq ▸ hrB)
+          (hrAeq ▸ hneA') (hrBeq ▸ hneB') hu' hv' hlt (by omega) hbj' hBs hinS htgtInS hcatS
+          htgtCatS
+      have hSA := decodeMatRegFile_pres_at hmat1 ⟨st.pow.regA, hrA⟩ (fun _ _ h => hneA' h.1.symm)
+      have hSB := decodeMatRegFile_pres_at hmat1 ⟨st.pow.regB, hrB⟩ (fun _ _ h => hneB' h.1.symm)
+      refine ⟨cat1, tc1, rp1, hlen1, htc1, hout1,
+        ⟨hd', hrAeq, hrBeq, hneA', hneB', hu', hv', rfl, rfl⟩, fun r u' v' => ?_, hreach1, hB1⟩
+      rw [hmat1 r u' v', hSA, hSB, add_assoc]
+      by_cases hEq : r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v
+      · rcases hEq with ⟨hr, hu'e, hv'e⟩
+        simp only [hr, hu'e, hv'e, and_self, ↓reduceIte, hbi', Nat.zero_le, true_and]
+        congr 1
+        have hterm : (∑ i : Fin p.bitW,
+              if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i
+              then ∑ j : Fin p.bitW,
+                if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+                then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
+              else 0) =
+            signedOne s.pow.sign *
+              (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct
+                  ⟨st.pow.regA, hrA⟩ u' ⟨s.pow.w, hlt⟩ *
+                decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct
+                  ⟨st.pow.regB, hrB⟩ ⟨s.pow.w, hlt⟩ v') := by
+          simp only [decodeMatRegFile, Matrix.of_apply, hrAeq, hrBeq, hu'e, hv'e, ofBits_mul_sum,
+            Finset.mul_sum]
+          refine Finset.sum_congr rfl fun i _ => ?_
+          cases flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct st.pow.regA s.pow.u s.pow.w i
+          · simp
+          · simp only [↓reduceIte, Finset.mul_sum]
+            refine Finset.sum_congr rfl fun j _ => ?_
+            cases flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct st.pow.regB s.pow.w s.pow.v j
+            · simp
+            · simp
+        rw [hterm]
+        exact fin_sum_ge_succ s.pow.w hlt (fun wk : Fin (p.kThr + 1) =>
+          signedOne s.pow.sign *
+            (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ u' wk *
+              decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regB, hrB⟩ wk v'))
+      · simp only [hEq, ↓reduceIte, add_zero])
+    st cat hin htgtIn hlenCat hp hmode hw
+    ⟨hdst, rfl, rfl, hneA, hneB, hu, hv, hbi0, hbj0⟩ hB hcat htgtCat
 
 private theorem reaches_matMul_v {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1787,14 +1753,14 @@ private theorem reaches_matMul_v {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
           S r u' v' +
-            if r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ st.pow.v ≤ v'.val then
+            if (r.val = st.pow.dst ∧ u'.val = st.pow.u) ∧ st.pow.v ≤ v'.val then
               signedOne st.pow.sign * (S ⟨st.pow.regA, hrA⟩ * S ⟨st.pow.regB, hrB⟩) u' v'
             else 0) ∧
       let st' : KMPSState :=
@@ -1804,88 +1770,74 @@ private theorem reaches_matMul_v {k : ℕ} {State : Type} [Fintype State]
           pow := { st.pow with u := st.pow.u + 1, v := 0, w := 0, bi := 0, bj := 0 }, rip := rp' }
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
         st'.Bounded B := by
-  intro p cNeed B S
+  let p := kmpsParams M eS dM pM w
+  obtain ⟨_, _, _, _, _, _, _, h64, _, _, _, _, _, _, _⟩ := kmpsParams_props M eS dM pM w
   obtain ⟨_, hk1B, _, _, _, _, _, _, _, _⟩ := kmpsParams_mat_bounds M eS dM pM w
-  generalize hrem : (kmpsParams M eS dM pM w).kThr + 1 - st.pow.v = rem
-  induction rem generalizing st cat hin htgtIn hcat htgtCat with
-  | zero =>
-    have hvEq : st.pow.v = p.kThr + 1 := by
-      dsimp only [p]
-      omega
-    have hpk : st.params.kThr = p.kThr := by rw [hp]
-    let stOut : KMPSState :=
-      { st with
-        head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat },
-        pow := { st.pow with u := st.pow.u + 1, v := 0 } }
-    have hr29 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rw [kmpsStepMat_mode29 _ hmode]
-        simp only [stOut, hpk, p, Nat.ne_of_lt hu, hvEq, ↓reduceIte]) rfl rfl
-    obtain ⟨h1, h2, h3, h4, h5, _, _, h8, h9, h10⟩ := hB.pow_le
-    have hBOut : stOut.Bounded B :=
-      hB.with_head_align.with_pow h1 h2 h3 h4 h5 (by omega) (Nat.zero_le _) h8 h9 h10
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 29, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        pow := { st.pow with u := st.pow.u + 1, v := 0, w := 0, bi := 0, bj := 0 },
-        rip := st.rip } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr,
-        ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
-      dsimp only at hmode hw0 hbi0 hbj0
-      subst hmode
-      subst hw0
-      subst hbi0
-      subst hbj0
-      rfl
-    refine ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
-      fun r u' v' => ?_, by simpa only [← hstEq] using hr29, hstEq ▸ hBOut⟩
-    have hvNot : ¬ st.pow.v ≤ v'.val := by
-      have := v'.isLt
-      omega
-    simp [S, hvNot]
-  | succ rem' ih =>
-    have hvLt : st.pow.v < (kmpsParams M eS dM pM w).kThr + 1 := by omega
-    obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
-      reaches_matMul_w M eS dM pM hcTot st cat hlenCat hp hmode hdst hrA hrB hneA hneB
-        hu hvLt (by omega) hbi0 hbj0 hB hin htgtIn hcat htgtCat
-    let stNext : KMPSState :=
-      { st with
-        head := { st.head with mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
-        pow := { st.pow with v := st.pow.v + 1, w := 0, bi := 0, bj := 0 }, rip := rp1 }
-    have hSA : matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 ⟨st.pow.regA, hrA⟩ =
-        S ⟨st.pow.regA, hrA⟩ := by
-      ext u' v'
-      simpa [hneA.symm] using hmat1 ⟨st.pow.regA, hrA⟩ u' v'
-    have hSB : matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 ⟨st.pow.regB, hrB⟩ =
-        S ⟨st.pow.regB, hrB⟩ := by
-      ext u' v'
-      simpa [hneB.symm] using hmat1 ⟨st.pow.regB, hrB⟩ u' v'
-    obtain ⟨cat', tc', rp', hlen', htc', hout2, hmat2, hreach2, hB2⟩ :=
-      ih stNext cat1 hlen1 hp rfl hdst hrA hrB hneA hneB hu (by dsimp only [stNext]; omega)
-        rfl rfl rfl hB1 htgtIn htgtIn htc1 htc1 (by dsimp only [stNext]; omega)
-    refine ⟨cat', tc', rp', hlen', htc', hout2.trans hout1, fun r u' v' => ?_,
-      hreach1.trans hreach2, hB2⟩
-    rw [hmat2 r u' v', hmat1 r u' v']
-    dsimp only [stNext, p, S] at hSA hSB ⊢
-    rw [hSA, hSB, hw0]
-    by_cases hEq : r.val = st.pow.dst ∧ u'.val = st.pow.u
-    · rcases hEq with ⟨hr, hu'⟩
-      by_cases hv_eq : v'.val = st.pow.v
-      · simp only [hr, hu', hv_eq, Nat.not_succ_le_self, le_rfl, Nat.zero_le, and_self, and_false,
-          ↓reduceIte, add_zero, Matrix.mul_apply, Finset.mul_sum]
-      · by_cases hle : st.pow.v ≤ v'.val
-        · simp only [hr, hu', hv_eq, hle, show st.pow.v + 1 ≤ v'.val by omega, and_self, and_false,
-            ↓reduceIte, add_zero]
-        · simp only [hr, hu', hv_eq, hle, show ¬ st.pow.v + 1 ≤ v'.val by omega, and_false,
-            ↓reduceIte, add_zero]
-    · have h1 : ¬ (r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ st.pow.v + 1 ≤ v'.val) :=
-        fun h => hEq ⟨h.1, h.2.1⟩
-      have h2 : ¬ (r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ v'.val = st.pow.v) :=
-        fun h => hEq ⟨h.1, h.2.1⟩
-      have h3 : ¬ (r.val = st.pow.dst ∧ u'.val = st.pow.u ∧ st.pow.v ≤ v'.val) :=
-        fun h => hEq ⟨h.1, h.2.1⟩
-      simp only [h1, h2, h3, ↓reduceIte, add_zero]
+  refine reaches_matMul_loop M eS dM pM (p.kThr + 1) 29 (·.v)
+    (fun pw => { pw with v := pw.v + 1, w := 0, bi := 0, bj := 0 })
+    (fun pw => { pw with u := pw.u + 1, v := 0, w := 0, bi := 0, bj := 0 })
+    (fun _ => rfl) (fun _ => rfl)
+    (fun s _ => s.pow.dst < 2 * p.dPow + 1 ∧ s.pow.regA = st.pow.regA ∧ s.pow.regB = st.pow.regB ∧
+      s.pow.dst ≠ st.pow.regA ∧ s.pow.dst ≠ st.pow.regB ∧ s.pow.u < p.kThr + 1 ∧
+      s.pow.w = 0 ∧ s.pow.bi = 0 ∧ s.pow.bj = 0)
+    (fun ct pw r u' v' =>
+      if (r.val = pw.dst ∧ u'.val = pw.u) ∧ pw.v ≤ v'.val then
+        signedOne pw.sign *
+          (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ *
+            decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regB, hrB⟩) u' v'
+      else 0)
+    (fun s ct _ _ _ hps hm hlim ⟨_, _, _, _, _, hu', hw', hbi', hbj'⟩ hBs _ _ => by
+      have hpk : s.params.kThr = p.kThr := by rw [hps]
+      obtain ⟨h1, h2, h3, h4, h5, _, _, _, _, _⟩ := hBs.pow_le
+      refine ⟨?_, (hBs.with_head_align.with_head_mode ((by decide : 29 ≤ 64).trans h64)).with_pow
+          h1 h2 h3 h4 h5 (by omega) (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _),
+          fun r u' v' => ?_⟩
+      · rw [kmpsStepMat_mode29 _ hm]
+        simp only [hpk, Nat.ne_of_lt hu', hlim, ↓reduceIte]
+        congr 1
+        rcases s with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr,
+          ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
+        dsimp only at hm hw' hbi' hbj'
+        subst hm
+        subst hw'
+        subst hbi'
+        subst hbj'
+        rfl
+      · have := v'.isLt
+        dsimp only [p] at hlim
+        simp [show ¬ s.pow.v ≤ v'.val by omega])
+    (fun s ct hinS htgtInS hlenS hps hm hlt ⟨hd', hrAeq, hrBeq, hneA', hneB', hu', hw', hbi', hbj'⟩
+        hBs hcatS htgtCatS => by
+      obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
+        reaches_matMul_w M eS dM pM hcTot s ct hlenS hps hm hd' (hrAeq ▸ hrA) (hrBeq ▸ hrB)
+          (hrAeq ▸ hneA') (hrBeq ▸ hneB') hu' hlt (by omega) hbi' hbj' hBs hinS htgtInS hcatS
+          htgtCatS
+      have hSA := decodeMatRegFile_pres_at hmat1 ⟨st.pow.regA, hrA⟩ (fun _ _ h => hneA' h.1.symm)
+      have hSB := decodeMatRegFile_pres_at hmat1 ⟨st.pow.regB, hrB⟩ (fun _ _ h => hneB' h.1.symm)
+      refine ⟨cat1, tc1, rp1, hlen1, htc1, hout1,
+        ⟨hd', hrAeq, hrBeq, hneA', hneB', hu', rfl, rfl, rfl⟩, fun r u' v' => ?_, hreach1, hB1⟩
+      rw [hmat1 r u' v', hSA, hSB, add_assoc]
+      have hmul : (if r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v then
+            ∑ wk : Fin (p.kThr + 1), if s.pow.w ≤ wk.val then
+              signedOne s.pow.sign *
+                (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct
+                    ⟨s.pow.regA, hrAeq ▸ hrA⟩ u' wk *
+                  decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct
+                    ⟨s.pow.regB, hrBeq ▸ hrB⟩ wk v')
+            else 0 else 0) =
+          if (r.val = s.pow.dst ∧ u'.val = s.pow.u) ∧ v'.val = s.pow.v then
+            signedOne s.pow.sign *
+              (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ *
+                decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regB, hrB⟩) u' v'
+          else 0 := by
+        simp only [hw', Nat.zero_le, ↓reduceIte, Matrix.mul_apply, Finset.mul_sum, and_assoc]
+        congr 1
+        · congr 1
+          ext wk
+          simp only [hrAeq, hrBeq]
+      rw [hmul, ite_step_add_tail])
+    st cat hin htgtIn hlenCat hp hmode hv
+    ⟨hdst, rfl, rfl, hneA, hneB, hu, hw0, hbi0, hbj0⟩ hB hcat htgtCat
 
 private theorem reaches_matMul_u {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1905,12 +1857,12 @@ private theorem reaches_matMul_u {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
       (∀ (r : Fin (2 * p.dPow + 1)) (u' v' : Fin (p.kThr + 1)),
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' r u' v' =
+        decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' r u' v' =
           S r u' v' +
             if r.val = st.pow.dst ∧ st.pow.u ≤ u'.val then
               signedOne st.pow.sign * (S ⟨st.pow.regA, hrA⟩ * S ⟨st.pow.regB, hrB⟩) u' v'
@@ -1922,79 +1874,64 @@ private theorem reaches_matMul_u {k : ℕ} {State : Type} [Fintype State]
           pow := { st.pow with u := p.kThr + 1, v := 0, w := 0, bi := 0, bj := 0 }, rip := rp' }
       KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
         st'.Bounded B := by
-  intro p cNeed B S
+  let p := kmpsParams M eS dM pM w
   obtain ⟨_, _, _, _, _, _, _, h64, _, _, _, _, _, _, _⟩ := kmpsParams_props M eS dM pM w
-  generalize hrem : (kmpsParams M eS dM pM w).kThr + 1 - st.pow.u = rem
-  induction rem generalizing st cat hin htgtIn hcat htgtCat with
-  | zero =>
-    have huEq : st.pow.u = p.kThr + 1 := by
-      dsimp only [p]
-      omega
-    have hpk : st.params.kThr = p.kThr := by rw [hp]
-    let stOut : KMPSState :=
-      { st with head := { st.head with
-        mode := 32, inPos := st.head.tgtIn, catPos := st.head.tgtCat } }
-    have hr29 := reaches_align_mat_noflip M eS dM pM (w := w) (st := st) (st' := stOut)
-      (hin := hin) (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-      (by
-        rw [kmpsStepMat_mode29 _ hmode]
-        simp [stOut, hpk, huEq]) rfl rfl
-    have hstEq : stOut = { st with
-        head := { st.head with
-          mode := 32, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-        pow := { st.pow with u := p.kThr + 1, v := 0, w := 0, bi := 0, bj := 0 },
-        rip := st.rip } := by
-      rcases st with ⟨hd, pr, co, tr, bs, q, sr,
-        ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
-      dsimp only at huEq hv0 hw0 hbi0 hbj0
-      subst huEq
-      subst hv0
-      subst hw0
-      subst hbi0
-      subst hbj0
-      rfl
-    refine ⟨cat, st.head.tgtCat, st.rip, hlenCat, htgtCat, SameOutsideRegionC.refl cat,
-      fun r u' v' => ?_, by simpa only [← hstEq] using hr29,
-      hstEq ▸ hB.with_head_align.with_head_mode ((by decide : 32 ≤ 64).trans h64)⟩
-    have huNot : ¬ st.pow.u ≤ u'.val := by
-      have := u'.isLt
-      omega
-    simp [S, huNot]
-  | succ rem' ih =>
-    have huLt : st.pow.u < (kmpsParams M eS dM pM w).kThr + 1 := by omega
-    obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
-      reaches_matMul_v M eS dM pM hcTot st cat hlenCat hp hmode hdst hrA hrB hneA hneB
-        huLt (by omega) hw0 hbi0 hbj0 hB hin htgtIn hcat htgtCat
-    let stNext : KMPSState :=
-      { st with
-        head := { st.head with mode := 29, inPos := st.head.tgtIn, catPos := tc1, tgtCat := tc1 },
-        pow := { st.pow with u := st.pow.u + 1, v := 0, w := 0, bi := 0, bj := 0 }, rip := rp1 }
-    have hSA : matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 ⟨st.pow.regA, hrA⟩ =
-        S ⟨st.pow.regA, hrA⟩ := by
-      ext u' v'
-      simpa [hneA.symm] using hmat1 ⟨st.pow.regA, hrA⟩ u' v'
-    have hSB : matRegFile p.extraBase p.kThr p.dPow p.bitW cat1 ⟨st.pow.regB, hrB⟩ =
-        S ⟨st.pow.regB, hrB⟩ := by
-      ext u' v'
-      simpa [hneB.symm] using hmat1 ⟨st.pow.regB, hrB⟩ u' v'
-    obtain ⟨cat', tc', rp', hlen', htc', hout2, hmat2, hreach2, hB2⟩ :=
-      ih stNext cat1 hlen1 hp rfl hdst hrA hrB hneA hneB (by dsimp only [stNext]; omega)
-        rfl rfl rfl rfl hB1 htgtIn htgtIn htc1 htc1 (by dsimp only [stNext]; omega)
-    refine ⟨cat', tc', rp', hlen', htc', hout2.trans hout1, fun r u' v' => ?_,
-      hreach1.trans hreach2, hB2⟩
-    rw [hmat2 r u' v', hmat1 r u' v']
-    dsimp only [stNext, p, S] at hSA hSB ⊢
-    rw [hSA, hSB, hv0]
-    by_cases hr : r.val = st.pow.dst
-    · by_cases hueq : u'.val = st.pow.u
-      · simp only [hr, hueq, Nat.zero_le, Nat.not_succ_le_self, le_rfl, and_self, and_false,
-          ↓reduceIte, add_zero]
-      · by_cases hle : st.pow.u ≤ u'.val
-        · simp only [hr, hueq, hle, show st.pow.u + 1 ≤ u'.val by omega, and_self, and_false,
-            false_and, ↓reduceIte, add_zero]
-        · simp only [hr, hueq, hle, show ¬ st.pow.u + 1 ≤ u'.val by omega, and_false, false_and,
-            ↓reduceIte, add_zero]
-    · simp only [hr, false_and, ↓reduceIte, add_zero]
+  refine reaches_matMul_loop M eS dM pM (p.kThr + 1) 32 (·.u)
+    (fun pw => { pw with u := pw.u + 1, v := 0, w := 0, bi := 0, bj := 0 })
+    (fun pw => { pw with u := p.kThr + 1, v := 0, w := 0, bi := 0, bj := 0 })
+    (fun _ => rfl) (fun _ => rfl)
+    (fun s _ => s.pow.dst < 2 * p.dPow + 1 ∧ s.pow.regA = st.pow.regA ∧ s.pow.regB = st.pow.regB ∧
+      s.pow.dst ≠ st.pow.regA ∧ s.pow.dst ≠ st.pow.regB ∧ s.pow.v = 0 ∧ s.pow.w = 0 ∧
+      s.pow.bi = 0 ∧ s.pow.bj = 0)
+    (fun ct pw r u' v' =>
+      if r.val = pw.dst ∧ pw.u ≤ u'.val then
+        signedOne pw.sign *
+          (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ *
+            decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regB, hrB⟩) u' v'
+      else 0)
+    (fun s ct _ _ _ hps hm hlim ⟨_, _, _, _, _, hv', hw', hbi', hbj'⟩ hBs _ _ => by
+      have hpk : s.params.kThr = p.kThr := by rw [hps]
+      have hpwEq : { s.pow with u := p.kThr + 1, v := 0, w := 0, bi := 0, bj := 0 } = s.pow := by
+        rcases s with ⟨hd, pr, co, tr, bs, q, sr, ⟨sk, sl, ds, rA, rB, sg, pu, pv, pw, bi, bj⟩, rp⟩
+        dsimp only at hlim hv' hw' hbi' hbj'
+        subst hlim
+        subst hv'
+        subst hw'
+        subst hbi'
+        subst hbj'
+        rfl
+      refine ⟨?_, by simpa only [hpwEq] using
+          hBs.with_head_align.with_head_mode ((by decide : 32 ≤ 64).trans h64),
+          fun r u' v' => ?_⟩
+      · rw [kmpsStepMat_mode29 _ hm]
+        simp [hpk, hlim, hpwEq]
+      · have := u'.isLt
+        dsimp only [p] at hlim
+        simp [show ¬ s.pow.u ≤ u'.val by omega])
+    (fun s ct hinS htgtInS hlenS hps hm hlt ⟨hd', hrAeq, hrBeq, hneA', hneB', hv', hw', hbi', hbj'⟩
+        hBs hcatS htgtCatS => by
+      obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
+        reaches_matMul_v M eS dM pM hcTot s ct hlenS hps hm hd' (hrAeq ▸ hrA) (hrBeq ▸ hrB)
+          (hrAeq ▸ hneA') (hrBeq ▸ hneB') hlt (by omega) hw' hbi' hbj' hBs hinS htgtInS hcatS
+          htgtCatS
+      have hSA := decodeMatRegFile_pres_at hmat1 ⟨st.pow.regA, hrA⟩ (fun _ _ h => hneA' h.1.1.symm)
+      have hSB := decodeMatRegFile_pres_at hmat1 ⟨st.pow.regB, hrB⟩ (fun _ _ h => hneB' h.1.1.symm)
+      refine ⟨cat1, tc1, rp1, hlen1, htc1, hout1,
+        ⟨hd', hrAeq, hrBeq, hneA', hneB', rfl, rfl, rfl, rfl⟩, fun r u' v' => ?_, hreach1, hB1⟩
+      rw [hmat1 r u' v', hSA, hSB, hv', add_assoc]
+      have hfin : (⟨s.pow.regA, hrAeq ▸ hrA⟩ : Fin (2 * p.dPow + 1)) = ⟨st.pow.regA, hrA⟩ ∧
+          (⟨s.pow.regB, hrBeq ▸ hrB⟩ : Fin (2 * p.dPow + 1)) = ⟨st.pow.regB, hrB⟩ :=
+        ⟨Fin.ext hrAeq, Fin.ext hrBeq⟩
+      rw [hfin.1, hfin.2]
+      simpa only [Nat.zero_le, and_true] using
+        congrArg (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct r u' v' + ·)
+          (ite_step_add_tail (r.val = s.pow.dst) u'.val s.pow.u
+            (signedOne s.pow.sign *
+              (decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct ⟨st.pow.regA, hrA⟩ *
+                decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW ct
+                  ⟨st.pow.regB, hrB⟩) u' v')))
+    st cat hin htgtIn hlenCat hp hmode hu
+    ⟨hdst, rfl, rfl, hneA, hneB, hv0, hw0, hbi0, hbj0⟩ hB hcat htgtCat
 
 private theorem reaches_matMul {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -2014,11 +1951,11 @@ private theorem reaches_matMul {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     ∃ (cat' : List Bool) (tc' : ℕ) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-      matRegFile p.extraBase p.kThr p.dPow p.bitW cat' =
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' =
         Function.update S ⟨st.pow.dst, hdst⟩
           (S ⟨st.pow.dst, hdst⟩ +
             signedOne st.pow.sign * (S ⟨st.pow.regA, hrA⟩ * S ⟨st.pow.regB, hrB⟩)) ∧
@@ -2075,12 +2012,6 @@ private theorem matPowStack_unpack {stk stkLen : ℕ} {f : MatPowFrame} {rest : 
   · rw [encodeMatPowFrame_div_9_mod_2]
     cases f.sign <;> decide
 
-private theorem encodeMatPowStack_le_bound {stk : List MatPowFrame} {d B : ℕ}
-    (hlen : stk.length ≤ d + 1) (h37 : 37 ^ (d + 1) ≤ B) :
-    encodeMatPowStack stk ≤ B :=
-  ((encodeStackBase_lt_pow (fun f => Nat.succ_lt_succ (encodeMatPowFrame_lt f)) stk).le.trans
-    (Nat.pow_le_pow_right (by decide) hlen)).trans h37
-
 private theorem reaches_matPowStep_mul {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot k' : ℕ}
@@ -2099,14 +2030,14 @@ private theorem reaches_matPowStep_mul {k : ℕ} {State : Type} [Fintype State]
     let p := kmpsParams M eS dM pM w
     let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     let f' : MatPowFrame := { f with phase := ⟨f.phase.val + 1, by omega⟩ }
     let mulSign := if f.phase.val = 0 ∨ f.phase.val = 4 then f.sign else !f.sign
     let dst := matPowTarget p.dPow rest.length f.whichTarget
     ∃ (cat' : List Bool) (tc' : ℕ) (pw' : KMPSPow) (rp' : KMPSRip),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-      matRegFile p.extraBase p.kThr p.dPow p.bitW cat' =
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' =
         Function.update S dst
           (S dst + signedOne mulSign *
             (S ⟨2 * k' + 1, by dsimp only [p]; omega⟩ *
@@ -2263,13 +2194,13 @@ private theorem reaches_matPowStep {k : ℕ} {State : Type} [Fintype State]
     let σ := catSlice cat st.comp.actOff p.c
     let A : Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW)) :=
       (ptmTreeMatrix M eS w p.s p.c σ p.kThr).map Nat.cast
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     let stepRes := matPowIterStep A p.dPow (f :: rest, S)
     ∃ (cat' : List Bool) (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (pw' : KMPSPow)
       (rp' : KMPSRip) (hin' : inP' < w.length + 2),
       cat'.length = cTot ∧ catP' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-      matRegFile p.extraBase p.kThr p.dPow p.bitW cat' = stepRes.2 ∧
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' = stepRes.2 ∧
       pw'.stk = encodeMatPowStack stepRes.1 ∧ pw'.stkLen = stepRes.1.length ∧
       let st' : KMPSState :=
         { st with
@@ -2385,6 +2316,58 @@ private theorem reaches_matPowStep {k : ℕ} {State : Type} [Fintype State]
           hlenCat, htgtCat, SameOutsideRegionC.refl cat, hstepRes.symm ▸ rfl,
           hstepRes.symm ▸ hstk', hstepRes.symm ▸ hlen', hreach', hB'⟩
 
+private theorem reaches_matPowIter_noop {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot t : ℕ}
+    (st : KMPSState) (cat : List Bool) (stk0 : List MatPowFrame)
+    (hlenCat : cat.length = cTot) (hmode : st.head.mode = 32)
+    (hstk : st.pow.stk = encodeMatPowStack stk0) (hstkLen : st.pow.stkLen = stk0.length)
+    (hB : st.Bounded (kmpsRegBound k (Fintype.card State) dM pM w.length))
+    (hin : st.head.inPos < w.length + 2) (htgtIn : st.head.tgtIn < w.length + 2)
+    (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
+    (hfix :
+      let p := kmpsParams M eS dM pM w
+      let A : Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW)) :=
+        (ptmTreeMatrix M eS w p.s p.c (catSlice cat st.comp.actOff p.c) p.kThr).map Nat.cast
+      let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
+      (matPowIterStep A p.dPow)^[t] (stk0, S) = (stk0, S)) :
+    let p := kmpsParams M eS dM pM w
+    let cNeed := kmpsCNeed k (Fintype.card State) dM pM w.length
+    let B := kmpsRegBound k (Fintype.card State) dM pM w.length
+    let A : Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW)) :=
+      (ptmTreeMatrix M eS w p.s p.c (catSlice cat st.comp.actOff p.c) p.kThr).map Nat.cast
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
+    let res := (matPowIterStep A p.dPow)^[t] (stk0, S)
+    ∃ (cat' : List Bool) (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (pw' : KMPSPow)
+      (rp' : KMPSRip) (hin' : inP' < w.length + 2),
+      cat'.length = cTot ∧ catP' ≤ cTot ∧
+      SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' = res.2 ∧
+      pw'.stk = encodeMatPowStack res.1 ∧ pw'.stkLen = res.1.length ∧
+      let st' : KMPSState :=
+        { st with
+          head := { st.head with
+            mode := 32, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+          tour := tr', query := q', pow := pw', rip := rp' }
+      KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
+        st'.Bounded B := by
+  have hal := reaches_align M eS dM pM st cat (by omega) hB hin htgtIn hcat htgtCat
+  have hstEq :
+      { st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } } =
+      { st with
+        head := { st.head with
+          mode := 32, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
+          catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
+        tour := st.tour, query := st.query, pow := st.pow, rip := st.rip } := by
+    rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr, pw, rp⟩
+    dsimp only at hmode
+    subst hmode
+    rfl
+  exact ⟨cat, st.head.tgtIn, st.head.tgtCat, st.query, st.tour, st.pow, st.rip, htgtIn,
+    hlenCat, htgtCat, SameOutsideRegionC.refl cat, by rw [hfix],
+    by rw [hfix]; exact hstk, by rw [hfix]; exact hstkLen,
+    by simpa only [← hstEq] using hal, hstEq ▸ hB.with_head_align⟩
+
 private theorem reaches_matPowIter {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {cTot : ℕ}
@@ -2406,13 +2389,13 @@ private theorem reaches_matPowIter {k : ℕ} {State : Type} [Fintype State]
     let σ := catSlice cat st.comp.actOff p.c
     let A : Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW)) :=
       (ptmTreeMatrix M eS w p.s p.c σ p.kThr).map Nat.cast
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     let res := (matPowIterStep A p.dPow)^[t] (stk0, S)
     ∃ (cat' : List Bool) (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (pw' : KMPSPow)
       (rp' : KMPSRip) (hin' : inP' < w.length + 2),
       cat'.length = cTot ∧ catP' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-      matRegFile p.extraBase p.kThr p.dPow p.bitW cat' = res.2 ∧
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' = res.2 ∧
       pw'.stk = encodeMatPowStack res.1 ∧ pw'.stkLen = res.1.length ∧
       let st' : KMPSState :=
         { st with
@@ -2423,61 +2406,20 @@ private theorem reaches_matPowIter {k : ℕ} {State : Type} [Fintype State]
         st'.Bounded B := by
   intro p cNeed B σ A S
   obtain ⟨_, _, _, _, _, _, _, _, hex_le, _⟩ := kmpsParams_mat_bounds M eS dM pM w
-  have hnoop : ∀ (st : KMPSState) (cat : List Bool) (stk0 : List MatPowFrame) (t : ℕ)
-      (hlenCat : cat.length = cTot) (hmode : st.head.mode = 32)
-      (hstk : st.pow.stk = encodeMatPowStack stk0) (hstkLen : st.pow.stkLen = stk0.length)
-      (hB : st.Bounded B) (hin : st.head.inPos < w.length + 2)
-      (htgtIn : st.head.tgtIn < w.length + 2)
-      (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
-      (hfix : (matPowIterStep ((ptmTreeMatrix M eS w p.s p.c
-          (catSlice cat st.comp.actOff p.c) p.kThr).map Nat.cast :
-            Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW))) p.dPow)^[t]
-        (stk0, matRegFile p.extraBase p.kThr p.dPow p.bitW cat) =
-          (stk0, matRegFile p.extraBase p.kThr p.dPow p.bitW cat)),
-      let res := (matPowIterStep ((ptmTreeMatrix M eS w p.s p.c
-          (catSlice cat st.comp.actOff p.c) p.kThr).map Nat.cast :
-            Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW))) p.dPow)^[t]
-        (stk0, matRegFile p.extraBase p.kThr p.dPow p.bitW cat)
-      ∃ (cat' : List Bool) (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (pw' : KMPSPow)
-        (rp' : KMPSRip) (hin' : inP' < w.length + 2),
-        cat'.length = cTot ∧ catP' ≤ cTot ∧
-        SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-        matRegFile p.extraBase p.kThr p.dPow p.bitW cat' = res.2 ∧
-        pw'.stk = encodeMatPowStack res.1 ∧ pw'.stkLen = res.1.length ∧
-        let st' : KMPSState :=
-          { st with
-            head := { st.head with
-              mode := 32, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
-            tour := tr', query := q', pow := pw', rip := rp' }
-        KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' hin' cat') ∧
-          st'.Bounded B := by
-    intro st cat stk0 t hlenCat hmode hstk hstkLen hB hin htgtIn hcat htgtCat hfix
-    have hal := reaches_align M eS dM pM st cat (by omega) hB hin htgtIn hcat htgtCat
-    have hstEq :
-        { st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } } =
-        { st with
-          head := { st.head with
-            mode := 32, inPos := st.head.tgtIn, tgtIn := st.head.tgtIn,
-            catPos := st.head.tgtCat, tgtCat := st.head.tgtCat },
-          tour := st.tour, query := st.query, pow := st.pow, rip := st.rip } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, co, tr, bs, q, sr, pw, rp⟩
-      dsimp only at hmode
-      subst hmode
-      rfl
-    exact ⟨cat, st.head.tgtIn, st.head.tgtCat, st.query, st.tour, st.pow, st.rip, htgtIn,
-      hlenCat, htgtCat, SameOutsideRegionC.refl cat, by rw [hfix],
-      by rw [hfix]; exact hstk, by rw [hfix]; exact hstkLen,
-      by simpa only [← hstEq] using hal, hstEq ▸ hB.with_head_align⟩
   induction t generalizing st cat stk0 hin htgtIn hcat htgtCat with
-  | zero => exact hnoop st cat stk0 0 hlenCat hmode hstk hstkLen hB hin htgtIn hcat htgtCat rfl
+  | zero =>
+    exact reaches_matPowIter_noop M eS dM pM st cat stk0 hlenCat hmode hstk hstkLen hB hin htgtIn
+      hcat htgtCat rfl
   | succ t ih =>
     cases stk0 with
     | nil =>
-      refine hnoop st cat [] (t + 1) hlenCat hmode hstk hstkLen hB hin htgtIn hcat htgtCat ?_
+      refine reaches_matPowIter_noop M eS dM pM st cat [] hlenCat hmode hstk hstkLen hB hin htgtIn
+        hcat htgtCat ?_
       clear ih
       induction t with
       | zero => rfl
       | succ n ihn =>
+        dsimp only at ihn ⊢
         rw [Function.iterate_succ_apply]
         exact ihn
     | cons f rest =>
@@ -2536,12 +2478,12 @@ theorem reaches_matPowPass {k : ℕ} {State : Type} [Fintype State]
     let σ := catSlice cat st.comp.actOff p.c
     let A : Matrix (Fin (p.kThr + 1)) (Fin (p.kThr + 1)) (ZMod (2 ^ p.bitW)) :=
       (ptmTreeMatrix M eS w p.s p.c σ p.kThr).map Nat.cast
-    let S := matRegFile p.extraBase p.kThr p.dPow p.bitW cat
+    let S := decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat
     ∃ (cat' : List Bool) (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (pw' : KMPSPow)
       (rp' : KMPSRip) (hin' : inP' < w.length + 2),
       cat'.length = cTot ∧ catP' ≤ cTot ∧
       SameOutsideRegionC p.extraBase cNeed cTot cat' cat ∧
-      matRegFile p.extraBase p.kThr p.dPow p.bitW cat' =
+      decodeMatRegFile p.extraBase (p.kThr + 1) p.dPow p.bitW cat' =
         Function.update S (0 : Fin (2 * p.dPow + 1))
           (S 0 + signedOne st.stream.passSign * A ^ p.lPow) ∧
       let st' : KMPSState :=
