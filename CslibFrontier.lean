@@ -9702,6 +9702,7 @@ public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Scheme
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
+public import CslibFrontier.Crypto.Protocols.HessIBS.Security
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage01
@@ -15810,6 +15811,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Un
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputFlag
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds
+public import CslibFrontier.Crypto.Protocols.HessIBS.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Step
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.WordRAM
 public import CslibFrontier.Foundations.Probability.Gaussian.Polar
