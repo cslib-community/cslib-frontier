@@ -19872,6 +19872,75 @@ theorem nativeScoredRank_calls_of_tallies (replyBudget : α → ℕ) :
   rw [readPlace] at child
   exact child
 
+open ScoreStack.BucketRank in
+/-- Evaluate a detector's scoped rank from tallies of its walked score row.
+Both precision passes use that owner, including its clock and environment, and
+restore the original cursor and catalytic state. -/
+theorem nativeScoredRank_calls_of_detector_tallies (replyBudget : α → ℕ) :
+    let terminal := nativeTerminal
+    let protocol := scoredTerminalRankProtocol e K capacity
+    let ranked := nativeRanked
+    let encReply := encTerminalReply (ScoreStack.encReply K capacity) K
+    let request := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e K capacity) K)
+    ∃ R D : ℕ, ∀ (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K))
+      (a : α) (waiting : List ranked.Frame)
+      (scale roof : ℕ) (parent : Context m) (site : DetectorSite) (current : VectorPrefixContext)
+      (lower : RankTallyParams m) (count : Context m → ℕ → ℕ → ℕ)
+      (s : ℕ × C) (W W' n fuel : ℕ),
+      let u := min rank.place (cap a)
+      let entry : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K) :=
+        .inr (.inl rank)
+      let factor := 2 * Nat.card ranked.κ + 5
+      let pass (previous : Bool) := routedPassFrame protocol terminal k cap hcap previous
+      let passCharge := max (ranked.encFrame (pass false)).length
+        (ranked.encFrame (pass true)).length
+      let history (previous : Bool) :=
+        routedPassHistory protocol terminal k cap hcap rank previous a waiting
+      Context.ScopeReplay p rounds N
+        (fun frames a => replayRow (row.par ((.inl (.inr (.inl none)), frames), a)))
+        (fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)) →
+      replayRow (row.par ((.inl (.inr (.inl none)), nativeRows waiting), a)) = parent →
+      detectorRankEntry e K capacity p.walk scale rounds roof parent site current = some rank →
+      RankTallyParams.replayDetector p.walk scale rounds roof parent site current = some lower →
+      factor * (W + 1) ≤ W' →
+      passCharge ≤ W' →
+      2 * (request entry).length + R + 1 ≤ W' →
+      2 * (request entry).length + R + (passCharge + 1 + factor * n) ≤ fuel →
+      (encMotionState ec (2 ^ u, s)).length ≤ W' →
+      (∀ previous q, q ≤ 2 ^ u →
+        let v := if previous then u - 1 else u
+        let actual := nativeScoredRankPassParams ec e F row replayRow hcontext forward
+          p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
+        actual.owner = lower.owner → actual.place = v →
+        Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec)
+          a W (history previous) (((protocol.tally, none), none), q, s) n
+          (.inl (.inl (.inl (.inl (some (.inl (min k (count lower.owner v q))))))), q, s)
+          (fun v => (encReply v).length ≤ replyBudget a)) →
+      Calls ranked.body ranked.encFrame (encMotionState ec) a W' waiting
+        (((entry, none), none), 0, s) fuel
+        (.inl (scoreBucketRankDigit (fun v q => min k (count lower.owner v q)) k u), 0, s)
+        (fun v => (encRoutedReply encReply k v).length ≤ replyBudget a + D) := by
+  intro terminal protocol ranked encReply request
+  obtain ⟨R, D, run⟩ := nativeScoredRank_calls_of_tallies ec e F row replayRow hcontext forward
+    p rounds N depth hN hdepth classify θ b precision k cap hcap replyBudget
+  refine ⟨R, D, ?_⟩
+  intro rank a waiting scale roof parent site current lower count s W W' n fuel
+    u entry factor pass passCharge history replay owner found selected
+    width passRoom entryRoom cost live tally
+  obtain ⟨walked, replayed, _, both⟩ := nativeScoredRankPassParams_detector
+    ec e F row replayRow hcontext forward p rounds N depth hN hdepth classify θ b precision
+    k cap hcap scale roof parent site current a waiting replay owner found
+  have same := Option.some.inj (replayed.symm.trans selected)
+  subst walked
+  refine run rank a waiting (count lower.owner) s W W' n fuel
+    width passRoom entryRoom cost live ?_
+  intro previous q hq
+  have place := (both previous).1
+  have ownerEq := (both previous).2
+  have child := tally previous q hq ownerEq place
+  rw [place]
+  exact child
+
 end NativeRankTally
 
 section ScoredOrdinalCalls
