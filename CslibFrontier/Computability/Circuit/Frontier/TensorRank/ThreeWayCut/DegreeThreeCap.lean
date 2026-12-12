@@ -253,7 +253,8 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
     exact measureReal_pi_prod_convex_zero_le (norm_unitKernelRow q R B).le
       (hcap_vec e₀ (by simp [s])) (hcap_vec e₁ (by simp [s])) (hcap_vec e₂ (by simp [s]))
       (hunit e₀).le (hunit e₁).le (hunit e₂).le
-  rw [hint_rhs_eq] at hint_ineq; rw [capAt]; linarith only [hint_ineq, hpart1, hpart2]
+  rw [capAt]
+  linarith only [hint_rhs_eq, hint_ineq, hpart1, hpart2]
 
 end DegreeThreeCap
 
