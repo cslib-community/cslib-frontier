@@ -13,8 +13,6 @@ public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sets
 import Mathlib.Order.Interval.Set.ProjIcc
 import Mathlib.Tactic.FieldSimp
@@ -300,10 +298,10 @@ end LinearDemand
 
 section RelativeProfit
 
-/-- **Vega-Redondo's Relative-Profit Lemma** ([VegaRedondo1997]; [Schaffer1989], primary-source
+/-- Intermediate step for `#8639` (after [VegaRedondo1997] and [Schaffer1989], primary-source
 locators unverified): in any two-output state where at least one firm `i₀` plays a Walrasian output
 `qW`, at least one firm `j₀` plays `q ≠ qW`, and every firm plays either `qW` or `q`, the Walrasian
-firm `i₀` earns **strictly higher profit** than the non-Walrasian firm `j₀`. -/
+firm `i₀` earns strictly higher profit than the non-Walrasian firm `j₀`. -/
 theorem profit_lt_walrasian_of_two_output (G : CournotOligopoly) {qW : ℝ}
     (hW : G.IsWalrasianOutput qW) {s : G.State} {q : ℝ} (hqne : q ≠ qW)
     (htwo : ∀ i : Fin G.numFirms, (s i : ℝ) = qW ∨ (s i : ℝ) = q)
@@ -1041,11 +1039,11 @@ private theorem vegaRedondo_radius_coradius_hypotheses (G : CournotOligopoly) {q
       (lt_of_lt_of_le (by norm_num : (1 : ℕ∞) < 2) (G.two_le_radius_monomorphic hW))
   exact ⟨habs, hbasin, hlt⟩
 
-/-- **Vega-Redondo's Theorem (limiting stationary mass `1`)** (step for `#8639`;
-[VegaRedondo1997], primary-source locators unverified): under perturbed imitate-the-best dynamics
-with inertia `inertia ∈ (0, 1)`, uniform tie-breaking over `bestFirms`, and uniform independent
-mutation at rate `ε → 0⁺`, any eventually stationary distribution family `π ε` concentrates mass
-`1` on the monomorphic Walrasian profile `(q^W, …, q^W)`. -/
+/-- Intermediate step for `#8639` (after [VegaRedondo1997], primary-source locators unverified):
+under perturbed imitate-the-best dynamics with inertia `inertia ∈ (0, 1)`, uniform tie-breaking
+over `bestFirms`, and uniform independent mutation at rate `ε → 0⁺`, any eventually stationary
+distribution family `π ε` concentrates mass `1` on the monomorphic Walrasian profile
+`(q^W, …, q^W)`. -/
 theorem vegaRedondo_tendsto_stationary_one (G : CournotOligopoly) {qW : ℝ}
     (hW : G.IsWalrasianOutput qW) (inertia : ℝ) (h0 : 0 < inertia) (h1 : inertia < 1)
     {π : ℝ → PMF G.State}
@@ -1057,9 +1055,9 @@ theorem vegaRedondo_tendsto_stationary_one (G : CournotOligopoly) {qW : ℝ}
   exact tendsto_stationary_one_of_coradius_lt_radius
     (G.isRegularPerturbation_perturbedChain inertia h0 h1) hstat habs hbasin hlt
 
-/-- **Vega-Redondo's Theorem (unique stochastic stability)** (step for `#8639`; [VegaRedondo1997],
-primary-source locators unverified): the monomorphic Walrasian profile `(q^W, …, q^W)` is the
-unique stochastically stable state of the perturbed imitate-the-best dynamics. -/
+/-- Intermediate step for `#8639` (after [VegaRedondo1997], primary-source locators unverified):
+the monomorphic Walrasian profile `(q^W, …, q^W)` is the unique stochastically stable state of the
+perturbed imitate-the-best dynamics. -/
 theorem vegaRedondo_isStochasticallyStable_iff (G : CournotOligopoly) {qW : ℝ}
     (hW : G.IsWalrasianOutput qW) (inertia : ℝ) (h0 : 0 < inertia) (h1 : inertia < 1)
     {π : ℝ → PMF G.State}
@@ -1071,10 +1069,10 @@ theorem vegaRedondo_isStochasticallyStable_iff (G : CournotOligopoly) {qW : ℝ}
   exact isStochasticallyStable_iff_eq_of_coradius_lt_radius
     (G.isRegularPerturbation_perturbedChain inertia h0 h1) hstat habs hbasin hlt s
 
-/-- Unconditional form of **Vega-Redondo's Theorem** (step for `#8639`; [VegaRedondo1997],
-primary-source locators unverified): there exists a family `π ε` which is the **unique**
-stationary distribution of `G.perturbedChain inertia h0 h1 ε` for every `ε ∈ (0, 1)`, and its
-unique stochastically stable state is `(q^W, …, q^W)`. -/
+/-- Intermediate step for `#8639` (after [VegaRedondo1997], primary-source locators unverified):
+there exists a family `π ε` which is the unique stationary distribution of
+`G.perturbedChain inertia h0 h1 ε` for every `ε ∈ (0, 1)`, and its unique stochastically stable
+state is `(q^W, …, q^W)`. -/
 theorem exists_unique_stationary_vegaRedondo (G : CournotOligopoly) {qW : ℝ}
     (hW : G.IsWalrasianOutput qW) (inertia : ℝ) (h0 : 0 < inertia) (h1 : inertia < 1) :
     ∃ π : ℝ → PMF G.State,

@@ -10,7 +10,6 @@ module
 import CslibFrontier.GameTheory.Evolutionary.Basic
 import CslibFrontier.GameTheory.Evolutionary.CournotImitation
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -27,9 +26,9 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Evolutionary.Basic` exerci
 * Model boundaries: asymmetric game (`G.B ≠ G.Aᵀ`) where `IsESS` holds while `¬ IsNash`,
   empty strategy set (`Empty`, no ESS), and singleton strategy set (`Fin 1`, unique ESS).
 * Vega-Redondo (1997) Cournot imitation (`CslibFrontier.GameTheory.Evolutionary.CournotImitation`):
-  linear duopoly (`n = 2`, `q^W = 3 ≠ 2 = q^CN`) and triopoly (`n = 3`, `q^W = 4 ≠ 3 = q^CN`),
-  relative-profit advantage, absorbing / minimal closed monomorphic classes, almost-sure absorption,
-  and unique stochastic stability of the monomorphic Walrasian profile.
+  linear duopoly (`linDuopoly`, `n = 2`, `q^W = 3 ≠ 2 = q^CN`), relative-profit advantage,
+  non-absorbing non-monomorphic dynamics, `mutCount = 1`, almost-sure absorption, and unique
+  stochastic stability of `(3, 3)`.
 -/
 
 set_option linter.privateModule false
@@ -206,8 +205,8 @@ private theorem linDuopoly_s23_relProfit :
   · exact Or.inr rfl
 
 /-- In `linDuopoly` (`P(Q) = 8 - Q`, `C(q) = 2 q`, `Γ = {0, 1, 2, 3, 4}`), `q^W = 3` is Walrasian,
-`q^CN = 2` is symmetric Cournot–Nash, `q^CN < q^W`, and at `(3, 2)` and `(3, 4)` the Walrasian firm
-earns strictly higher profit than its competitor. -/
+`q^CN = 2` is symmetric Cournot–Nash, `q^CN < q^W`, and at `(3, 4)` the Walrasian firm earns
+strictly higher profit than its competitor. -/
 example :
     let q3 : linDuopoly.Output := ⟨3, three_mem_duopolyGrid⟩
     let q4 : linDuopoly.Output := ⟨4, four_mem_duopolyGrid⟩

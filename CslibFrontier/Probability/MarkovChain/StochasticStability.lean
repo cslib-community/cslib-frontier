@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.MarkovChain.Basic
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Topology.Instances.Real.Lemmas
 public import Mathlib.Topology.Order.LeftRightNhds
+import CslibFrontier.Foundations.Data.List.Last
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.Probability.MarkovChain.HittingTime
 import CslibFrontier.Probability.PMF.Simplex
@@ -140,17 +141,11 @@ theorem minResistance_le_cost (cost : S → S → ℕ∞) (x y : S) :
   refine (minResistance_le_of_path (xs := [y]) (by simp)).trans_eq ?_
   simp
 
-private theorem getLastD_append {α : Type*} (xs ys : List α) (x : α) :
-    (xs ++ ys).getLastD x = ys.getLastD (xs.getLastD x) := by
-  induction xs generalizing x with
-  | nil => simp
-  | cons y zs ih => simp only [List.cons_append, List.getLastD_cons, ih]
-
 theorem minResistance_triangle (cost : S → S → ℕ∞) (x y z : S) :
     minResistance cost x z ≤ minResistance cost x y + minResistance cost y z := by
   simp only [minResistance, ENat.iInf₂_add, ENat.add_iInf₂]
   refine le_iInf₂ fun ys hys => le_iInf₂ fun xs hxs => ?_
-  refine (iInf₂_le (xs ++ ys) (by rw [getLastD_append, hxs, hys])).trans_eq ?_
+  refine (iInf₂_le (xs ++ ys) (by rw [List.getLastD_append, hxs, hys])).trans_eq ?_
   rw [pathResistance_append, hxs]
 
 /-- Ellison's **coradius** of state `w`: the worst-case minimum resistance from any state `x` to
@@ -189,7 +184,7 @@ theorem radius_le_add_radius (cost : S → S → ℕ∞) (B : Set S) (x : S) (xs
   simp only [radius, ENat.add_iInf₂]
   refine le_iInf₂ fun ys hys => ?_
   refine (iInf₂_le (xs ++ ys) (by
-    rw [getLastD_append]
+    rw [List.getLastD_append]
     exact hys)).trans_eq ?_
   rw [pathResistance_append]
 
@@ -841,11 +836,11 @@ private theorem tendsto_inv_one_add_mul (C : ℝ) :
     (continuousAt_const.add (continuousAt_const.mul continuousAt_id)).inv₀ (by norm_num)
   simpa only [mul_zero, add_zero, inv_one] using hcont.tendsto.mono_left nhdsWithin_le_nhds
 
-/-- **Absorbing-singleton Radius–Coradius Theorem (limiting mass `1`)** (step for `#8639`;
-[Ellison2000], primary-source locators unverified): if `P ε` is an integer-resistance regular
-perturbation of `P0`, `w` is `P0`-absorbing (`∀ y ≠ w, P0 w y = 0`), every state in `B` reaches
-`w` along a zero-resistance path inside `B`, and `coradius cost w < radius cost B w`, then for any
-family `π ε` eventually stationary for `P ε`, `(π ε w).toReal → 1` as `ε → 0⁺`. -/
+/-- Intermediate step for `#8639` (after [Ellison2000], absorbing-singleton case, primary-source
+locators unverified): if `P ε` is an integer-resistance regular perturbation of `P0`, `w` is
+`P0`-absorbing (`∀ y ≠ w, P0 w y = 0`), every state in `B` reaches `w` along a zero-resistance path
+inside `B`, and `coradius cost w < radius cost B w`, then for any family `π ε` eventually
+stationary for `P ε`, `(π ε w).toReal → 1` as `ε → 0⁺`. -/
 theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}
     (hreg : IsRegularPerturbation P P0 cost) {π : ℝ → PMF S}
@@ -932,9 +927,9 @@ theorem tendsto_stationary_zero_of_ne {S : Type*} [Finite S] {π : ℝ → PMF S
   exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hupper
     (fun _ => ENNReal.toReal_nonneg) hle
 
-/-- **Unique stochastic stability for an absorbing singleton** (step for `#8639`; [Ellison2000],
-primary-source locators unverified): under the absorbing-singleton Radius–Coradius hypotheses for
-`w`, `w` is the unique stochastically stable state. -/
+/-- Intermediate step for `#8639` (after [Ellison2000], absorbing-singleton case, primary-source
+locators unverified): under the absorbing-singleton Radius–Coradius hypotheses for `w`, `w` is the
+unique stochastically stable state. -/
 theorem isStochasticallyStable_iff_eq_of_coradius_lt_radius {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}
     (hreg : IsRegularPerturbation P P0 cost) {π : ℝ → PMF S}
