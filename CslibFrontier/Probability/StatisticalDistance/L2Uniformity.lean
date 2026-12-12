@@ -14,7 +14,6 @@ import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
