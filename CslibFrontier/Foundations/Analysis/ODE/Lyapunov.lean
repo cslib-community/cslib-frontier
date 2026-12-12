@@ -19,7 +19,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Topology.ContinuousOn
 import Mathlib.Topology.Order.IntermediateValue
-import Mathlib.Topology.Order.MonotoneConvergence
 import Mathlib.Topology.Sequences
 
 /-!
@@ -29,7 +28,7 @@ This module develops autonomous vector fields `v : E → E` that are locally Lip
 (`LocallyLipschitzOn`) on an open domain `U : Set E`:
 
 * `IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: if a forward solution in `U` converges to
-  `e ∈ U` as `t → ∞` and `v` is continuous at `e` within `U`, then `v e = 0`.
+  `e` as `t → ∞` and `v` is continuous at `e` within `U`, then `v e = 0`.
 * `IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
   `IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: solutions inside `U` with a shared value
   agree on `[a, b]` and `[t₀, ∞)`.
@@ -70,17 +69,17 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 section LimitEquilibrium
 
-/-- The limit `e ∈ U` of a convergent forward solution of `ẋ = v x` in `U` is an equilibrium
-(`v e = 0`) whenever `v` is continuous on `U`. -/
+/-- The limit `e` of a convergent forward solution of `ẋ = v x` in `U` is an equilibrium
+(`v e = 0`) whenever `v` is continuous at `e` within `U`. -/
 theorem IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici {v : E → E} {x : ℝ → E} {U : Set E}
-    (hv : ContinuousOn v U) (hx : IsIntegralCurveOn x (fun _ => v) (Ici 0))
-    (hxU : ∀ t ≥ 0, x t ∈ U) {e : E} (heU : e ∈ U) (he : Tendsto x atTop (𝓝 e)) :
+    {e : E} (hv : ContinuousWithinAt v U e) (hx : IsIntegralCurveOn x (fun _ => v) (Ici 0))
+    (hxU : ∀ t ≥ 0, x t ∈ U) (he : Tendsto x atTop (𝓝 e)) :
     v e = 0 := by
   have hxe : Tendsto x atTop (𝓝[U] e) :=
     tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ he
       ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => hxU t ht)
   have hve : Tendsto (fun t => v (x t) - v e) atTop (𝓝 0) := by
-    have h1 := ((hv e heU).tendsto.comp hxe).sub_const (v e)
+    have h1 := (hv.tendsto.comp hxe).sub_const (v e)
     rw [sub_self] at h1
     exact h1
   have hdiff : Tendsto (fun t => x (t + 1) - x t) atTop (𝓝 0) := by
@@ -575,11 +574,11 @@ private lemma tendsto_shift_of_tendsto_subseq {v : E → E} {x γ : ℝ → E} {
   simpa only [zero_mul] using h0.mul_const (Real.exp ((K_v : ℝ) * ε))
 
 /-- **LaSalle cluster-point equilibrium lemma**: if `x` solves `ẋ = v x` on `[0, ∞)` inside a
-compact set `K ⊆ U`, `V` is continuous on `U` and nonincreasing along `x`, and `V` strictly
+closed set `K ⊆ U`, `V` is continuous on `U` and nonincreasing along `x`, and `V` strictly
 decreases along local solutions starting at any non-equilibrium point `y ∈ K`, then every
 subsequential limit `y` of `x(φ n)` (`φ n → ∞`) is an equilibrium (`v y = 0`). -/
 theorem eq_zero_of_tendsto_subseq_of_lyapunov {v : E → E} {U K : Set E} {V : E → ℝ} {x : ℝ → E}
-    (hU : IsOpen U) (hv : LocallyLipschitzOn U v) (hK : IsCompact K) (hKU : K ⊆ U)
+    (hU : IsOpen U) (hv : LocallyLipschitzOn U v) (hK : IsClosed K) (hKU : K ⊆ U)
     (hx : IsIntegralCurveOn x (fun _ => v) (Ici 0)) (hxK : ∀ t ≥ 0, x t ∈ K)
     (hV_cont : ContinuousOn V U) (hV_anti : AntitoneOn (V ∘ x) (Ici 0))
     (hV_dec : ∀ y ∈ K, v y ≠ 0 → ∃ ε₀ > (0 : ℝ), ∀ ε ∈ Ioc 0 ε₀, ∀ γ : ℝ → E,
@@ -590,7 +589,7 @@ theorem eq_zero_of_tendsto_subseq_of_lyapunov {v : E → E} {U K : Set E} {V : E
     v y = 0 := by
   by_contra hvy
   have hφ_ev : ∀ᶠ n in atTop, 0 ≤ φ n := hφ_top (eventually_ge_atTop (0 : ℝ))
-  have hyK : y ∈ K := hK.isClosed.mem_of_tendsto hlim (hφ_ev.mono fun n hn => hxK (φ n) hn)
+  have hyK : y ∈ K := hK.mem_of_tendsto hlim (hφ_ev.mono fun n hn => hxK (φ n) hn)
   obtain ⟨ε₀, hε₀, hdec⟩ := hV_dec y hyK hvy
   obtain ⟨r, hr, ε₁, hε₁, K_v, L_v, hsubU, hlip, hnorm, hpl⟩ :=
     exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn hU hv (hKU hyK) 0
@@ -602,19 +601,6 @@ theorem eq_zero_of_tendsto_subseq_of_lyapunov {v : E → E} {U K : Set E} {V : E
     fun s hs => ⟨by linarith [hs.1, hε₁], by linarith [hs.2, hε_le₁]⟩
   have hV_lt : V (γ ε) < V y := hdec ε ⟨hε, min_le_left _ _⟩ γ hγ0 (hγd.mono hγ_sub)
     fun s hs => hsubU (hγball s (hγ_sub hs))
-  let g : ℝ → ℝ := fun t => V (x (max t 0))
-  have hg_anti : Antitone g := fun a b hab =>
-    hV_anti (le_max_right _ _) (le_max_right _ _) (max_le_max hab le_rfl)
-  have hg_bdd : BddBelow (range g) := (hK.bddBelow_image (hV_cont.mono hKU)).mono
-    (by rintro _ ⟨t, rfl⟩; exact mem_image_of_mem V (hxK _ (le_max_right _ _)))
-  set L : ℝ := ⨅ t : ℝ, g t
-  have hVx_lim : Tendsto (V ∘ x) atTop (𝓝 L) := (tendsto_atTop_ciInf hg_anti hg_bdd).congr'
-    (Filter.eventually_of_mem (eventually_ge_atTop (0 : ℝ)) fun t ht => by
-      simp only [g, Function.comp_apply, max_eq_left ht])
-  have hVy_eq : V y = L := tendsto_nhds_unique
-    ((hV_cont y (hKU hyK)).tendsto.comp (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
-      hlim (hφ_ev.mono fun n hn => hKU (hxK (φ n) hn))))
-    (hVx_lim.comp hφ_top)
   have hLε_lt : (L_v : ℝ) * (ε - 0) < r - r / 4 := by
     have h1 : (L_v : ℝ) * (ε - 0) ≤ (L_v : ℝ) * ((r / 4) / ((L_v : ℝ) + 1)) := by
       rw [sub_zero]
@@ -623,12 +609,18 @@ theorem eq_zero_of_tendsto_subseq_of_lyapunov {v : E → E} {U K : Set E} {V : E
     linarith [h1, mul_div_add_one_lt L_v.coe_nonneg (by positivity : 0 < r / 4)]
   have hdist_lim := tendsto_shift_of_tendsto_subseq hε hr hx hlip hnorm hLε_lt hγ0
     (hγd.mono hγ_sub) (fun s hs => hγball s (hγ_sub hs)) hφ_ev hlim
-  have hV_lim_eps : Tendsto (fun n => V (x (φ n + ε))) atTop (𝓝 (V (γ ε))) :=
+  have hV_eps : Tendsto (fun n => V (x (φ n + ε))) atTop (𝓝 (V (γ ε))) :=
     (hV_cont (γ ε) (hsubU (hγball ε (hγ_sub ⟨hε.le, le_rfl⟩)))).tendsto.comp
       (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hdist_lim
         (hφ_ev.mono fun n hn => hKU (hxK (φ n + ε) (add_nonneg hn hε.le))))
-  linarith [tendsto_nhds_unique hV_lim_eps
-    (hVx_lim.comp (tendsto_atTop_add_const_right _ ε hφ_top))]
+  have hV_phi : Tendsto (fun n => V (x (φ n))) atTop (𝓝 (V y)) :=
+    (hV_cont y (hKU hyK)).tendsto.comp (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+      hlim (hφ_ev.mono fun n hn => hKU (hxK (φ n) hn)))
+  obtain ⟨n₀, hn₀_nn, hn₀_lt⟩ := (hφ_ev.and (hV_eps.eventually (Iio_mem_nhds hV_lt))).exists
+  have hV_le : V y ≤ V (x (φ n₀ + ε)) := le_of_tendsto hV_phi
+    ((hφ_top (eventually_ge_atTop (φ n₀ + ε))).mono fun n hn =>
+      hV_anti (add_nonneg hn₀_nn hε.le) (le_trans (add_nonneg hn₀_nn hε.le) hn) hn)
+  linarith
 
 /-- **Lyapunov convergence from a family of nonincreasing Lyapunov functions**: if `x` stays in
 a compact set `K ⊆ U`, `V₀` is a strict Lyapunov function on `K` (yielding equilibrium cluster
@@ -652,8 +644,8 @@ theorem exists_tendsto_of_lyapunov_family {v : E → E} {U K : Set E} {V₀ : E 
     hK.tendsto_subseq fun n : ℕ => hxK (n : ℝ) (Nat.cast_nonneg n)
   have hφ_top : Tendsto (fun n : ℕ => (φ n : ℝ)) atTop atTop :=
     tendsto_natCast_atTop_atTop.comp hφ_mono.tendsto_atTop
-  have hve : v e = 0 := eq_zero_of_tendsto_subseq_of_lyapunov hU hv hK hKU hx hxK hV_cont hV_anti
-    hV_dec hφ_top hlim
+  have hve : v e = 0 := eq_zero_of_tendsto_subseq_of_lyapunov hU hv hK.isClosed hKU hx hxK hV_cont
+    hV_anti hV_dec hφ_top hlim
   have hanti := hW_anti e heK hve
   have hW_lim : Tendsto (fun n => W e (x (φ n : ℝ))) atTop (𝓝 0) :=
     (hW_tendsto e heK hve).comp (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hlim

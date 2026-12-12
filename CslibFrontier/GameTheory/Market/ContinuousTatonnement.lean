@@ -244,21 +244,21 @@ omit [Fintype G] in
 /-- **Radial scaling invariance** from degree-`0` homogeneity: if `p` solves continuous
 tâtonnement on `s` in `posOrthant G`, then for any `c > 0`, `t ↦ c • p (t / c)` solves
 continuous tâtonnement on `{t | t / c ∈ s}`. -/
-theorem IsContinuousTatonnementOn.smul_comp_div {Z : (G → ℝ) → G → ℝ} {α : G → ℝ}
+theorem IsContinuousTatonnementOn.smul_comp_div {Z : (G → ℝ) → G → ℝ} {Gfn : G → ℝ → ℝ}
     {s : Set ℝ} {p : ℝ → G → ℝ} (hH : IsHomogeneousDegZero Z)
-    (hode : IsContinuousTatonnementOn Z (fun g z => α g * z) s p)
+    (hode : IsContinuousTatonnementOn Z Gfn s p)
     (hp : ∀ t ∈ s, p t ∈ posOrthant G) {c : ℝ} (hc : 0 < c) :
-    IsContinuousTatonnementOn Z (fun g z => α g * z) {t | t / c ∈ s}
+    IsContinuousTatonnementOn Z Gfn {t | t / c ∈ s}
       (fun t => c • p (t / c)) := by
   intro t ht g
   have hdiv : HasDerivAt (fun τ : ℝ => τ / c) (1 / c) t := by
     simpa only [one_div] using (hasDerivAt_id' t).div_const c
-  have hcomp : HasDerivAt (fun τ => p (τ / c) g) ((1 / c) * (α g * Z (p (t / c)) g)) t := by
+  have hcomp : HasDerivAt (fun τ => p (τ / c) g) ((1 / c) * Gfn g (Z (p (t / c)) g)) t := by
     simpa only [Function.comp_def, smul_eq_mul] using (hode (t / c) ht g).scomp t hdiv
   have hmul := hcomp.const_mul c
   have hH_eq : Z (c • p (t / c)) g = Z (p (t / c)) g := by
     rw [hH hc (hp (t / c) ht)]
-  have hderiv_eq : c * ((1 / c) * (α g * Z (p (t / c)) g)) = α g * Z (c • p (t / c)) g := by
+  have hderiv_eq : c * ((1 / c) * Gfn g (Z (p (t / c)) g)) = Gfn g (Z (c • p (t / c)) g) := by
     rw [hH_eq]
     field_simp [hc.ne']
   simpa only [Pi.smul_apply, smul_eq_mul, hderiv_eq] using hmul
@@ -736,31 +736,33 @@ theorem CobbDouglasExchangeMarket.locallyLipschitzOn_excessDemandFn
     (contDiffOn_const.mul (hexp i)).div (hcoord g) fun p hp => (hp g).ne').sub contDiffOn_const
 
 /-- In any Cobb–Douglas exchange economy with strictly positive endowments and expenditure weights,
-every competitive equilibrium price vector in `priceSimplex G` is strictly positive. -/
+every competitive equilibrium price vector is strictly positive. -/
 theorem cobbDouglas_eq_price_pos [Nonempty I]
     (E : CobbDouglasExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g) (hw : ∀ i g, 0 < E.weight i g)
-    {x : I → G → ℝ} {p : G → ℝ} (hp : p ∈ priceSimplex G)
+    {x : I → G → ℝ} {p : G → ℝ}
     (heq : E.toExchangeMarket.IsCompetitiveEquilibrium x p) : ∀ g : G, 0 < p g := by
   classical
   intro g
-  refine lt_of_le_of_ne (hp.1 g) fun hg0 => ?_
+  refine lt_of_le_of_ne (heq.1 g) fun hg0 => ?_
   obtain ⟨i₀⟩ := ‹Nonempty I›
-  obtain ⟨g₁, hpg₁⟩ : ∃ g₁ : G, 0 < p g₁ := by
-    by_contra! hall
-    linarith [hp.2, sum_eq_zero (s := univ) fun k _ => le_antisymm (hall k) (hp.1 k)]
+  have hdem0 := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i₀)
+  have hlns : IsLocallyNonsatiated (E.toExchangeMarket.utility i₀) := by
+    rw [E.toExchangeMarket_utility]
+    exact isLocallyNonsatiated_cobbDouglasUtility (E.weight_nonneg i₀) ⟨g, hw i₀ g⟩
+  obtain ⟨g₁, hpg₁⟩ := hlns.exists_price_pos_of_mem_demandSet heq.1 hdem0
+  have hsum_nn : 0 ≤ ∑ k : G, p k := sum_nonneg fun k _ => heq.1 k
   have hinc_pos : 0 < E.toExchangeMarket.income p i₀ := by
     rw [E.toExchangeMarket.income_eq, expenditure_eq_sum, E.toExchangeMarket_endowment]
-    exact sum_pos' (fun k _ => mul_nonneg (hp.1 k) (E.endowment_nonneg i₀ k))
+    exact sum_pos' (fun k _ => mul_nonneg (heq.1 k) (E.endowment_nonneg i₀ k))
       ⟨g₁, mem_univ g₁, mul_pos hpg₁ (hend i₀ g₁)⟩
   let M : ℝ := E.toExchangeMarket.income p i₀
   let b₀ : G → ℝ := fun _ => M / (∑ k : G, p k + 1)
-  have hb₀_pos : ∀ k, 0 < b₀ k := fun k => div_pos hinc_pos (by linarith [hp.2])
+  have hb₀_pos : ∀ k, 0 < b₀ k := fun k => div_pos hinc_pos (by linarith)
   have hb₀_feas : E.toExchangeMarket.IsBudgetFeasible p i₀ b₀ := by
     refine ⟨fun k => (hb₀_pos k).le, ?_⟩
     rw [expenditure_eq_sum, ← sum_mul, mul_div_left_comm]
-    exact mul_le_of_le_one_right hinc_pos.le ((div_le_one (by linarith [hp.2])).2 (by linarith))
-  have hdem0 := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i₀)
+    exact mul_le_of_le_one_right hinc_pos.le ((div_le_one (by linarith)).2 (by linarith))
   rw [mem_demandSet, E.toExchangeMarket_utility] at hdem0
   have hb₀_u : 0 < cobbDouglasUtility (E.weight i₀) b₀ := by
     rw [cobbDouglasUtility_eq_prod]
@@ -813,11 +815,12 @@ theorem CobbDouglasExchangeMarket.exists_isWalrasianEquilibrium [Nonempty I] [No
     (fun i => by
       rw [E.toExchangeMarket_utility]
       exact HasConvexPreferences.of_concaveOn
-        (concaveOn_cobbDouglasUtility (hw i) (E.sum_weight i)))
+        (concaveOn_cobbDouglasUtility (E.weight_nonneg i) (E.sum_weight i)))
     (fun i => by
       rw [E.toExchangeMarket_utility]
-      exact isLocallyNonsatiated_cobbDouglasUtility (hw i))
-  have hp_pos : ∀ g : G, 0 < p g := cobbDouglas_eq_price_pos E hend hw hp heq
+      exact isLocallyNonsatiated_cobbDouglasUtility (E.weight_nonneg i)
+        ⟨Classical.arbitrary G, hw i _⟩)
+  have hp_pos : ∀ g : G, 0 < p g := cobbDouglas_eq_price_pos E hend hw heq
   have hx_eq : ∀ i, x i = cobbDouglasDemand (E.weight i) p (E.toExchangeMarket.income p i) := by
     intro i
     have hmem := (E.toExchangeMarket.mem_demandSet).1 (heq.2.1 i)

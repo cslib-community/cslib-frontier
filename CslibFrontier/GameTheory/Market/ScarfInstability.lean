@@ -544,7 +544,8 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     have hzero : ∏ k : Fin 3, pStar k = 0 := Finset.prod_eq_zero (mem_univ j) hj.symm
     linarith [hprod_lim]
   have hz0 := IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici
-    locallyLipschitzOn_scarfExcessDemand.continuousOn hode.isIntegralCurveOn hp hpStar_pos hlim
+    (locallyLipschitzOn_scarfExcessDemand.continuousOn pStar hpStar_pos)
+    hode.isIntegralCurveOn hp hlim
   have heq_star : IsWalrasianEquilibrium scarfExcessDemand pStar :=
     ⟨hpStar_pos, fun j => by rw [hz0, Pi.zero_apply]⟩
   obtain ⟨_, h01, h12⟩ := isWalrasianEquilibrium_scarfExcessDemand_iff.1 heq_star

@@ -101,11 +101,13 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
       exact HasConvexPreferences.of_concaveOn
-        (Cslib.GameTheory.Market.concaveOn_cobbDouglasUtility (hw_pos i) (cd2x2.sum_weight i)))
+        (Cslib.GameTheory.Market.concaveOn_cobbDouglasUtility
+          (cd2x2.weight_nonneg i) (cd2x2.sum_weight i)))
     (fun i => by
       rw [cd2x2.toExchangeMarket_utility]
-      exact Cslib.GameTheory.Market.isLocallyNonsatiated_cobbDouglasUtility (hw_pos i))
-  have hp_pos : ∀ g : Fin 2, 0 < p g := cobbDouglas_eq_price_pos cd2x2 hend_pos hw_pos hp heq
+      exact Cslib.GameTheory.Market.isLocallyNonsatiated_cobbDouglasUtility
+        (cd2x2.weight_nonneg i) ⟨0, hw_pos i 0⟩)
+  have hp_pos : ∀ g : Fin 2, 0 < p g := cobbDouglas_eq_price_pos cd2x2 hend_pos hw_pos heq
   have hx_cd :
       ∀ i, x i = cobbDouglasDemand (cd2x2.weight i) p (cd2x2.toExchangeMarket.income p i) := by
     intro i
@@ -388,10 +390,15 @@ private theorem cd2x2_tatonnement_lyapunov_and_convergence :
 
 private theorem cobbDouglas_nonneg_continuous_and_hp0_tendsto :
     Continuous (cobbDouglasUtility (![0, 1] : Fin 2 → ℝ)) ∧
+      ConcaveOn ℝ {b : Fin 2 → ℝ | ∀ g, 0 ≤ b g} (cobbDouglasUtility (![0, 1] : Fin 2 → ℝ)) ∧
+      IsLocallyNonsatiated (cobbDouglasUtility (![0, 1] : Fin 2 → ℝ)) ∧
       ∀ p : ℝ → Fin 2 → ℝ, p 0 = ![1, 1] →
         IsContinuousTatonnementOn cd2x2.excessDemandFn (fun _ z => (1 : ℝ) * z) (Set.Ici 0) p →
         ∃ c : ℝ, 0 < c ∧ Tendsto p atTop (𝓝 (c • (![7, 10] : Fin 2 → ℝ))) := by
   refine ⟨continuous_cobbDouglasUtility fun g => by fin_cases g <;> norm_num,
+    concaveOn_cobbDouglasUtility (fun g => by fin_cases g <;> norm_num)
+      (by rw [Fin.sum_univ_two]; norm_num),
+    isLocallyNonsatiated_cobbDouglasUtility (fun g => by fin_cases g <;> norm_num) ⟨1, by norm_num⟩,
     fun p hp0 hode => ?_⟩
   have hend : ∀ i g : Fin 2, 0 < cd2x2.endowment i g := fun i g => by
     fin_cases i <;> fin_cases g <;> norm_num [cd2x2]
