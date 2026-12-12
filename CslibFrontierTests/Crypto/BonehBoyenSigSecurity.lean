@@ -10,9 +10,11 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
+import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Tests and nonvacuity witness for Weak Boneh–Boyen `WeakCMA` security
@@ -133,5 +135,26 @@ private theorem not_qsdhHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
   have hneg := hQSDH (fun _ => 0) (PolynomiallyBounded.const 0) (guessGen P) (guessGen_isPPT P)
   simp only [succProbability_qsdhGame_guessGen] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
+
+-- Concrete ordinary-import checks for exposed `ModPoly` definitions and clamping lemmas:
+example :
+    PrimeOrderGroupFamily.polyMulLinear 5 2 [] = [0] ∧
+      PrimeOrderGroupFamily.polyMulLinear 5 2 [1, 3] = [2, 2, 3] := by
+  decide
+
+example :
+    let d5 : CslibFrontierTests.Crypto.PrimeFieldGroups.PrimeDesc := ⟨5, by decide⟩
+    let pWords := [CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.encode d5 (2 : ZMod 5)]
+    CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.evalPowers 10 d5 [] pWords =
+        CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.encode d5 0 ∧
+      CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.evalPowers 1 d5 [2] pWords = [] ∧
+      (CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.evalPowers 1 d5 [2] pWords).length ≤
+        max (CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.encode d5 0).length 1 := by
+  refine ⟨PrimeOrderGroupFamily.evalPowers_nil _ 10 _ _, ?_,
+    PrimeOrderGroupFamily.length_evalPowers_le _ 1 _ [2] _⟩
+  unfold PrimeOrderGroupFamily.evalPowers
+  rw [List.zip_cons_cons, List.foldl_cons, List.zip_nil_left, List.foldl_nil,
+    PrimeOrderGroupFamily.smul_encode, PrimeOrderGroupFamily.add_encode]
+  decide
 
 end CslibFrontierTests.Crypto.BonehBoyenSigSecurity
