@@ -74,6 +74,9 @@ forcing `(pendingBiasStates p k).card` to be at least the number of distinct row
 `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_le_card_pendingBiasStates_of_phased_dotProduct`:
   Section 9 phased-access cut lower bounds.
 
+* `Cslib.Circuits.Boolean.WeightedThreshold.card_pendingBiasStates_le_latticeBox`
+  counts only lattice points of the shifted projected bias box.
+
 ## References
 
 * [*Threshold Circuits as Decision Trees and Finite-State Programs*, Sections 6 and 9]
@@ -276,6 +279,47 @@ theorem card_pendingBiasStates_le_two_pow (p : Program signature n g) (k : ℕ) 
   classical
   simpa [pendingBiasStates] using card_image_le (f := pendingBias p k) (s := univ)
 
+open scoped Classical in
+/-- The shifted box of possible row sums intersected with the translated column lattice.
+A negative entry `z` contributes a shift `-z`, so the coordinate interval starts at zero.
+The integer witness is shared by every row and need not be Boolean. -/
+noncomputable def biasLatticeBox {ι : Type*} [Fintype ι] {k : ℕ} (w : ι → Fin k → ℤ) :
+    Finset (∀ i, Fin (1 + ∑ j, (w i j).natAbs)) :=
+  univ.filter fun v => ∃ z : Fin k → ℤ, ∀ i,
+    ((v i).val : ℤ) = ∑ j, (w i j * z j + if 0 ≤ w i j then 0 else -w i j)
+
+/-- Original projected lattice bound. For determining integer rows the number of states
+is at most the number of lattice points in their shifted coordinate box. Singular row
+families are allowed since membership uses the image of the integer column map. -/
+theorem card_pendingBiasStates_le_latticeBox (p : Program signature n g) (k : ℕ)
+    (rows : Finset (Fin (g - k)))
+    (hrows : ∀ u v : Fin k → Bool,
+      (∀ i ∈ rows, pendingBias p k u i = pendingBias p k v i) →
+        pendingBias p k u = pendingBias p k v)
+    (w : Fin (g - k) → Fin k → ℤ)
+    (hw : ∀ i ∈ rows, ∀ j : Fin k,
+      gateWeight p ⟨k + i.val, by omega⟩ ⟨j.val, by have := i.isLt; omega⟩ = w i j) :
+    (pendingBiasStates p k).card ≤ (biasLatticeBox fun i : rows => w i.val).card := by
+  classical
+  let W := fun i : rows => w i.val
+  have mem (u : Fin k → Bool) : (fun i => shiftedIntSum (W i) u) ∈ biasLatticeBox W := by
+    unfold biasLatticeBox
+    refine mem_filter.mpr ⟨mem_univ _, fun j => ((u j).toNat : ℤ), fun i => ?_⟩
+    simp only [shiftedIntSum, Nat.cast_sum, coe_shiftedIntTerm]
+  rw [← Fintype.card_coe (biasLatticeBox W)]
+  unfold pendingBiasStates
+  refine card_image_le_of_factorsThrough (pendingBias p k)
+    (fun u => (⟨_, mem u⟩ : biasLatticeBox W)) fun u v huv => ?_
+  have he := congrArg Subtype.val huv
+  refine hrows u v fun i hi => ?_
+  have hrow (x : Fin k → Bool) :
+      pendingBias p k x i = (∑ j : Fin k, w i j * (x j).toNat : ℤ) := by
+    unfold pendingBias
+    push_cast
+    exact sum_congr rfl fun j _ => by rw [hw i hi j]
+  rw [hrow u, hrow v]
+  exact_mod_cast sum_int_eq_of_shiftedIntSum_eq (w i) (congrFun he ⟨i, hi⟩)
+
 /-- **Section 6.1 (Integer-weight box bound for pending-bias states).** If a subset `rows` of
 remaining gates determines the entire pending-bias vector at cut `k`, and the internal weights into
 `rows` from the first `k` gates are integers `w i j`, then the number of pending-bias states is at
@@ -290,18 +334,11 @@ theorem card_pendingBiasStates_le_prod_intWeight (p : Program signature n g) (k 
       gateWeight p ⟨k + i.val, by omega⟩ ⟨j.val, by have := i.isLt; omega⟩ = w i j) :
     (pendingBiasStates p k).card ≤ ∏ i ∈ rows, (1 + ∑ j : Fin k, (w i j).natAbs) := by
   classical
-  have hle := card_image_le_of_factorsThrough (pendingBias p k)
-    (fun (u : Fin k → Bool) (i : rows) => shiftedIntSum (w i.val) u) fun u v huv =>
-    hrows u v fun i hi => by
-      have hrow (x : Fin k → Bool) :
-          pendingBias p k x i = (∑ j : Fin k, w i j * (x j).toNat : ℤ) := by
-        unfold pendingBias
-        push_cast
-        exact sum_congr rfl fun j _ => by rw [hw i hi j]
-      rw [hrow u, hrow v]
-      exact_mod_cast sum_int_eq_of_shiftedIntSum_eq (w i) (congrFun huv ⟨i, hi⟩)
-  simp only [Fintype.card_pi, Fintype.card_fin] at hle
-  rwa [← prod_attach rows (fun i => 1 + ∑ j : Fin k, (w i j).natAbs)]
+  refine (card_pendingBiasStates_le_latticeBox p k rows hrows w hw).trans ?_
+  unfold biasLatticeBox
+  refine (card_filter_le _ _).trans_eq ?_
+  rw [card_univ, Fintype.card_pi, ← prod_attach rows (fun i => 1 + ∑ j, (w i j).natAbs)]
+  simp only [Fintype.card_fin]
 
 /-- **Section 6.1, equation (9) (Rank-precision bound for pending-bias states).** Under the
 hypotheses of `card_pendingBiasStates_le_prod_intWeight`, if every selected integer internal weight
