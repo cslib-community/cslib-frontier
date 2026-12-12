@@ -101,7 +101,7 @@ register_result "suffix-automaton-suffix-links-and-online-split" where
   topic := "automata theory"
   sources := [
     { paper := CrochemoreHancart1997, theorem := unverified,
-      locator := "Volume 2, Chapter 9, §7.2, pp. 399–462" },
+      locator := "Volume 2, Chapter 9, §7, pp. 399–462" },
     { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
       locator := "pp. 31–55" }
   ]
@@ -119,8 +119,9 @@ register_result "suffix-automaton-suffix-links-and-online-split" where
     matches Mathlib Language.leftQuotient for suffixLang w, each active class is a contiguous \
     suffix interval of longestWord w q down to minLen w q, the partial suffix link is the unique \
     strict inclusion cover with maxLen + 1 = minLen, accepting states of suffixDFA w are exactly \
-    the suffix-link chain from fullState w to rootState w, every finite DFA recognizing \
-    suffixLang w has at least Fintype.card (EndposState w) co-accessible states, and appending one \
+    the suffix-link chain from fullState w to rootState w, every DFA recognizing suffixLang w \
+    with finitely many co-accessible states has at least Fintype.card (EndposState w) \
+    co-accessible states, and appending one \
     letter splits at most one endpos class with exact recurrence \
     |endposClasses (w ++ [a])| = |endposClasses w| + 1 + |splitStates w a|. Does not claim \
     executable linear-time online construction. Primary papers not locally inspected."

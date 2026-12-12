@@ -14,11 +14,11 @@ public import Mathlib.Data.Finset.Max
 /-!
 # Suffix-Link Tree, Trim Minimality, and Online State Splitting for Suffix Automata
 
-This module layers the structural suffix-link tree (`§7.2.1`–`§7.2.2`), trim (co-accessible)
+This module layers the structural suffix-link tree, trim (co-accessible)
 minimality without alphabet nonemptiness, and the online single-character state-splitting
-recurrence (`§7.2.3`–`§7.2.4`) directly onto
+recurrence directly onto
 `CslibFrontier.Algorithms.Lean.SuffixAutomaton.Basic`
-(`[CrochemoreHancart1997]`, §7.2; `[BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985]`).
+(`[CrochemoreHancart1997]`, §7; `[BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985]`).
 
 Every definition is completely computable (`0 noncomputable`) and universe-polymorphic over an
 arbitrary alphabet with `[DecidableEq α]`.
@@ -28,37 +28,37 @@ arbitrary alphabet with `[DecidableEq α]`.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.fullState`: the active state `endpos w w = {w.length}`
   of the full word `w`.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.maxLen`, `minLen`: maximum and minimum word lengths in
-  an `endpos` equivalence class (`§7.2.1`).
+  an `endpos` equivalence class.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.suffixLink`: partial suffix function on `EndposState w`,
-  returning `none` precisely at `rootState w` (`§7.2.2`).
+  returning `none` precisely at `rootState w`.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.suffixLinkChain`: chain of states obtained by iterating
-  `suffixLink` from `q` to `rootState w` (`§7.2.2`).
+  `suffixLink` from `q` to `rootState w`.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.splitStates`: active `endpos` classes of `w` that split
-  into two distinct classes upon appending a single symbol `a` (`§7.2.3`).
+  into two distinct classes upon appending a single symbol `a`.
 
 ## Main results
 
 * `Cslib.Algorithms.Lean.SuffixAutomaton.endpos_eq_iff_leftQuotient_eq`: exact bridge between
-  `endpos` equivalence and Mathlib's `Language.leftQuotient` for `suffixLang w` (`§7.2.1`).
+  `endpos` equivalence and Mathlib's `Language.leftQuotient` for `suffixLang w`.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.endpos_eq_state_iff`: contiguous suffix-interval
-  characterization of each `endpos` equivalence class (`§7.2.1`).
+  characterization of each `endpos` equivalence class.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.eq_suffixLink_iff`, `maxLen_suffixLink_add_one`,
   `maxLen_suffixLink_lt`, `rootState_mem_suffixLinkChain`, `mem_suffixLinkChain_fullState_iff`:
   unique strict-inclusion cover characterization of suffix links, exact `maxLen + 1 = minLen`
-  length drop, root reachability, and accepting-state chain characterization (`§7.2.2`).
+  length drop, root reachability, and accepting-state chain characterization.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.coaccessible_suffixDFA_iff`,
   `card_endposState_le_coaccessible`: co-accessible state characterization and universal trim
   lower bound valid over both empty and nonempty alphabets.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.card_splitStates_le_one`,
   `card_endposClasses_append_singleton`: at most one state splits on single-character extension,
   yielding the exact recurrence
-  `|(endposClasses (w ++ [a]))| = |(endposClasses w)| + 1 + |(splitStates w a)|` (`§7.2.3`).
+  `|(endposClasses (w ++ [a]))| = |(endposClasses w)| + 1 + |(splitStates w a)|`.
 
 ## References
 
 * [A. Blumer, J. Blumer, D. Haussler, A. Ehrenfeucht, M.-T. Chen, and J. Seiferas, *The smallest
   automaton recognizing the subwords of a text*][BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985].
-* [M. Crochemore and C. Hancart, *Automata for Matching Patterns*][CrochemoreHancart1997], §7.2.
+* [M. Crochemore and C. Hancart, *Automata for Matching Patterns*][CrochemoreHancart1997], §7.
 -/
 
 public section
@@ -69,9 +69,9 @@ namespace Cslib.Algorithms.Lean.SuffixAutomaton
 
 variable {α : Type*} [DecidableEq α]
 
-/-! ## Left-quotient bridge and contiguous suffix-interval characterization (§7.2.1) -/
+/-! ## Left-quotient bridge and contiguous suffix-interval characterization -/
 
-/-- **Myhill–Nerode left-quotient characterization** (`[CrochemoreHancart1997]`, §7.2.1): two words
+/-- **Myhill–Nerode left-quotient characterization** (`[CrochemoreHancart1997]`, §7): two words
 have equal `endpos` sets in `w` iff they have equal Mathlib left quotients for `suffixLang w`. -/
 theorem endpos_eq_iff_leftQuotient_eq (w u v : List α) :
     endpos w u = endpos w v ↔
@@ -98,12 +98,12 @@ theorem endpos_self (w : List α) : endpos w w = {w.length} := by
   ⟨endpos w w, endpos_mem_endposClasses w List.infix_rfl⟩
 
 /-- Maximum length of a factor in the `endpos` equivalence class `q`
-(`[CrochemoreHancart1997]`, §7.2.1). -/
+(`[CrochemoreHancart1997]`, §7). -/
 @[expose] def maxLen (w : List α) (q : EndposState w) : ℕ :=
   (longestWord w q).length
 
 /-- Minimum length of a factor in the `endpos` equivalence class `q`
-(`[CrochemoreHancart1997]`, §7.2.1). -/
+(`[CrochemoreHancart1997]`, §7). -/
 @[expose] def minLen (w : List α) (q : EndposState w) : ℕ :=
   ((w.factors.filter fun u => endpos w u = q.val).image List.length).min'
     ⟨(longestWord w q).length, Finset.mem_image.mpr
@@ -165,7 +165,7 @@ private theorem minLen_pos {w : List α} {q : EndposState w} (hq : q ≠ rootSta
   rw [← (shortestWord_spec w q).2]
   exact List.length_pos_iff.mpr (shortestWord_ne_nil hq)
 
-/-- **Contiguous suffix-interval characterization** (`[CrochemoreHancart1997]`, §7.2.1): a word `u`
+/-- **Contiguous suffix-interval characterization** (`[CrochemoreHancart1997]`, §7): a word `u`
 belongs to the `endpos` equivalence class `q` iff `u` is a suffix of `longestWord w q` of length
 at least `minLen w q`. -/
 theorem endpos_eq_state_iff {w : List α} {q : EndposState w} {u : List α} :
@@ -178,7 +178,7 @@ theorem endpos_eq_state_iff {w : List α} {q : EndposState w} {u : List α} :
     (hs_end ▸ endpos_subset_of_suffix hs_suf)
     (endpos_longestWord w q ▸ endpos_subset_of_suffix hsuf)
 
-/-! ## Suffix links and accepting-state chain (§7.2.2) -/
+/-! ## Suffix links and accepting-state chain -/
 
 private theorem endposState_subset_rootState {w : List α} (q : EndposState w) :
     q.val ⊆ (rootState w).val := by
@@ -201,7 +201,7 @@ private theorem length_lt_of_ssubset {w : List α} {q r : EndposState w} (hqr : 
   exact hqr.not_subset (hu ▸ hv ▸ endpos_subset_of_suffix hsuf)
 
 /-- The partial suffix function (suffix link) on active DAWG states (`[CrochemoreHancart1997]`,
-§7.2.2): returns `none` at `rootState w` and otherwise maps `q` to the class of the longest proper
+§7): returns `none` at `rootState w` and otherwise maps `q` to the class of the longest proper
 suffix of its shortest factor. -/
 @[expose] def suffixLink (w : List α) (q : EndposState w) : Option (EndposState w) :=
   if q = rootState w then none
@@ -231,7 +231,8 @@ private theorem suffixLink_eq_some_iff {w : List α} {q r : EndposState w} :
     exact ⟨fun hr => congrArg Subtype.val hr, fun hv => Subtype.ext hv⟩
 
 /-- Every suffix link strictly enlarges the `endpos` set. -/
-theorem suffixLink_ssubset {w : List α} {q r : EndposState w} (hr : suffixLink w q = some r) :
+private theorem suffixLink_ssubset {w : List α} {q r : EndposState w}
+    (hr : suffixLink w q = some r) :
     q.val ⊂ r.val := by
   obtain ⟨hq, hrv⟩ := suffixLink_eq_some_iff.mp hr
   obtain ⟨hs_end, hs_len⟩ := shortestWord_spec w q
@@ -258,7 +259,7 @@ private theorem suffixLink_subset_of_ssubset {w : List α} {q r s : EndposState 
     exact (List.suffix_cons_iff.mp hsuf).resolve_left fun heq => lt_irrefl _ (heq ▸ hlt)
   exact hrv ▸ endpos_longestWord w s ▸ endpos_subset_of_suffix htail
 
-/-- **Order-theoretic characterization of suffix links** (`[CrochemoreHancart1997]`, §7.2.2):
+/-- **Order-theoretic characterization of suffix links** (`[CrochemoreHancart1997]`, §7):
 `suffixLink w q = some r` iff `r` is the unique inclusion-smallest active state strictly
 containing `q`. -/
 theorem eq_suffixLink_iff {w : List α} {q r : EndposState w} :
@@ -272,7 +273,7 @@ theorem eq_suffixLink_iff {w : List α} {q r : EndposState w} :
     (hmin r' (suffixLink_ssubset hr')) (suffixLink_subset_of_ssubset hr' hqr))
   exact hrr' ▸ hr'
 
-/-- **Exact length drop across suffix links** (`[CrochemoreHancart1997]`, §7.2.2): whenever
+/-- **Exact length drop across suffix links** (`[CrochemoreHancart1997]`, §7): whenever
 `suffixLink w q = some r`, the maximum word length of `r` is `minLen w q - 1`. -/
 theorem maxLen_suffixLink_add_one {w : List α} {q r : EndposState w}
     (hr : suffixLink w q = some r) : maxLen w r + 1 = minLen w q := by
@@ -293,7 +294,7 @@ theorem maxLen_suffixLink_lt {w : List α} {q r : EndposState w}
   omega
 
 /-- The chain of active states obtained by iterating `suffixLink` from `q` up to `rootState w`
-(`[CrochemoreHancart1997]`, §7.2.2). -/
+(`[CrochemoreHancart1997]`, §7). -/
 def suffixLinkChain (w : List α) (q : EndposState w) : List (EndposState w) :=
   match _h : suffixLink w q with
   | none => [q]
@@ -337,7 +338,7 @@ theorem rootState_mem_suffixLinkChain (w : List α) (q : EndposState w) :
     rootState w ∈ suffixLinkChain w q :=
   mem_suffixLinkChain_iff.mpr (endposState_subset_rootState q)
 
-/-- **Accepting-state characterization** (`[CrochemoreHancart1997]`, §7.2.2): an active state `r`
+/-- **Accepting-state characterization** (`[CrochemoreHancart1997]`, §7): an active state `r`
 is accepting in `suffixDFA w` iff it lies on the suffix-link chain from `fullState w` to
 `rootState w`. -/
 theorem mem_suffixLinkChain_fullState_iff {w : List α} {r : EndposState w} :
@@ -379,13 +380,13 @@ theorem coaccessible_suffixDFA_iff (w : List α) (q : Option (EndposState w)) :
       rw [List.length_drop, show w.length - (w.length - i) = i by omega, endpos_longestWord]
       exact hi⟩⟩
 
-/-- **Universal trim state minimality** (`[CrochemoreHancart1997]`, §7.2.1): over any alphabet
-(empty or nonempty), every finite DFA recognizing `suffixLang w` has at least
-`Fintype.card (EndposState w)` co-accessible states. Complements `card_le_of_accepts_suffixLang`
-(which counts the reachable sink state under `[Nonempty α]`). -/
-theorem card_endposState_le_coaccessible {Q : Type*} [Fintype Q] (w : List α) (D : DFA α Q)
+/-- **Universal trim state minimality** (`[CrochemoreHancart1997]`, §7): over any alphabet
+(empty or nonempty), every DFA recognizing `suffixLang w` with finitely many co-accessible states
+has at least `Fintype.card (EndposState w)` co-accessible states. Complements
+`card_le_of_accepts_suffixLang` (which counts the reachable sink state under `[Nonempty α]`). -/
+theorem card_endposState_le_coaccessible {Q : Type*} (w : List α) (D : DFA α Q)
     (hAcc : D.accepts = suffixLang w)
-    [DecidablePred fun q : Q => (D.acceptsFrom q).Nonempty] :
+    [Fintype { q : Q // (D.acceptsFrom q).Nonempty }] :
     Fintype.card (EndposState w) ≤ Fintype.card { q : Q // (D.acceptsFrom q).Nonempty } := by
   let f : EndposState w → { q : Q // (D.acceptsFrom q).Nonempty } := fun t =>
     ⟨D.eval (longestWord w t), by
@@ -400,7 +401,7 @@ theorem card_endposState_le_coaccessible {Q : Type*} [Fintype Q] (w : List α) (
   exact Subtype.ext ((endpos_longestWord w t₁).symm.trans
     (((endpos_eq_iff_leftQuotient_eq w _ _).mpr hq).trans (endpos_longestWord w t₂)))
 
-/-! ## Online single-character extension and state-splitting recurrence (§7.2.3–§7.2.4) -/
+/-! ## Online single-character extension and state-splitting recurrence -/
 
 /-- Extending `w` by a single symbol `a` inserts `w.length + 1` into `endpos w u` iff
 `u <:+ w ++ [a]`. -/
@@ -440,12 +441,12 @@ private theorem erase_endpos_append_singleton_right (w u : List α) (a : α) :
   · exact Finset.erase_eq_of_notMem hnotmem
 
 /-- The active `endpos` classes of `w` that split into two distinct classes (`E` and
-`insert (w.length + 1) E`) upon extending `w` to `w ++ [a]` (`[CrochemoreHancart1997]`, §7.2.3). -/
+`insert (w.length + 1) E`) upon extending `w` to `w ++ [a]` (`[CrochemoreHancart1997]`, §7). -/
 @[expose] def splitStates (w : List α) (a : α) : Finset (Finset ℕ) :=
   (endposClasses w).filter fun E =>
     E ∈ endposClasses (w ++ [a]) ∧ insert (w.length + 1) E ∈ endposClasses (w ++ [a])
 
-/-- **State-splitting characterization** (`[CrochemoreHancart1997]`, §7.2.3): a set `E` splits upon
+/-- **State-splitting characterization** (`[CrochemoreHancart1997]`, §7): a set `E` splits upon
 appending `a` to `w` iff `E` is a nonempty `endpos` class of `w` containing both a suffix and a
 non-suffix of `w ++ [a]`. -/
 theorem mem_splitStates_iff {w : List α} {a : α} {E : Finset ℕ} :
@@ -483,7 +484,7 @@ theorem mem_splitStates_iff {w : List α} {a : α} {E : Finset ℕ} :
     · have h := endpos_mem_endposClasses (w ++ [a]) hu_suf.isInfix
       rwa [endpos_append_singleton_right, ite_eq_left hu_suf, huE] at h
 
-/-- **Unique state-splitting theorem** (`[CrochemoreHancart1997]`, §7.2.3): extending `w` to
+/-- **Unique state-splitting theorem** (`[CrochemoreHancart1997]`, §7): extending `w` to
 `w ++ [a]` splits at most one `endpos` equivalence class of `w`. -/
 theorem card_splitStates_le_one (w : List α) (a : α) : (splitStates w a).card ≤ 1 := by
   refine Finset.card_le_one.mpr fun F₁ hF₁ F₂ hF₂ => ?_
@@ -508,7 +509,7 @@ theorem card_splitStates_le_one (w : List α) (a : α) : (splitStates w a).card 
   · exact hEq hne₂ hu₁ hv₁ hu₂ hsuf₁ hnsuf₁ hsuf₂ hle
   · exact (hEq hne₁ hu₂ hv₂ hu₁ hsuf₂ hnsuf₂ hsuf₁ hle).symm
 
-/-- **Exact online state-count recurrence** (`[CrochemoreHancart1997]`, §7.2.3–§7.2.4): appending
+/-- **Exact online state-count recurrence** (`[CrochemoreHancart1997]`, §7): appending
 a single symbol `a` to `w` adds the new full-word class `{w.length + 1}` plus one class for each
 split class in `splitStates w a`. -/
 theorem card_endposClasses_append_singleton (w : List α) (a : α) :
