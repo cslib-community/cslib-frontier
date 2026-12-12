@@ -556,26 +556,14 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     fun j hj => ⟨h_ras_fin.readPacked_eq hw hj (hpool_ras j hj).1,
       h_ras_fin.readPacked_eq hw hj (hpool_ras j hj).2⟩,
     fun sIdx hsIdx => ?_,
-    BufRt.memRep_empty (rt := mkBufRt c U V w n_max base 0)
-      (by
-        dsimp only [mkBufRt]
-        unfold maxTrieNodesWhp
-        omega)
-      hm12 hm13
+    BufRt.memRep_empty (rt := mkBufRt c U V w n_max base 0) (Nat.succ_pos _) hm12 hm13
       (show ∀ idx < trieChildEntriesWhp c n_max,
           readPacked (base + offTrieChild0 c U V w n_max) (globalPtrBits n_max) w _ idx = 0 from
-        fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).1)
-      htm0_2,
-    BufRt.memRep_empty (rt := mkBufRt c U V w n_max base 1)
-      (by
-        dsimp only [mkBufRt]
-        unfold maxTrieNodesWhp
-        omega)
-      hm14 hm15
+        fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).1) htm0_2,
+    BufRt.memRep_empty (rt := mkBufRt c U V w n_max base 1) (Nat.succ_pos _) hm14 hm15
       (show ∀ idx < trieChildEntriesWhp c n_max,
           readPacked (base + offTrieChild1 c U V w n_max) (globalPtrBits n_max) w _ idx = 0 from
-        fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).2)
-      htm1_2,
+        fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).2) htm1_2,
     fun _ h => absurd h (Nat.not_lt_zero _)⟩
   · have hs_b := (hffm_keep (16 * b + 1) (by omega) (Or.inl (by omega))).trans (hbab_salts b hb)
     obtain ⟨_, _, _, _, _, _, _, _, _⟩ := hffm_bm b hb

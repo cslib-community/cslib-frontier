@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Lookup
 import CslibFrontier.Tactic.Realize
 
@@ -172,9 +173,9 @@ structure Valid : Prop where
 variable {L}
 
 /-- Each projected buffer-trie copy ends at or before `L.endAddr`. -/
-theorem toBufRt_endAddr_le (hi0 : L.offItems0 + L.itemsWords ≤ L.offItems1) (role : ℕ) :
+theorem toBufRt_endAddr_le (hi0 : L.offItems0 ≤ L.offItems1) (role : ℕ) :
     (L.toBufRt role).endAddr ≤ L.endAddr := by
-  dsimp only [BufRt.endAddr, BufRt.itemsEntries, toBufRt, endAddr, itemsWords] at hi0 ⊢
+  dsimp only [BufRt.endAddr, BufRt.itemsEntries, toBufRt, endAddr, itemsWords]
   split_ifs <;> omega
 
 /-- Each projected buffer-trie copy satisfies `SuccinctWhp.BufRt.Valid L.w`. -/
@@ -186,11 +187,8 @@ theorem toBufRt_valid (hv : L.Valid) (role : ℕ) : (L.toBufRt role).Valid L.w :
   obtain ⟨_, _, _, _, _, hmt_lt, hq_lt, hpow_bc⟩ := large_bounds_lt_n_max hv.hth
   have hbc_le : bCharWhp L.N ≤ globalPtrBits L.N :=
     Nat.le_of_lt ((Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (hpow_bc.trans hpow_g))
-  have hmn_pos : 1 ≤ maxTrieNodesWhp L.c L.N := by
-    unfold maxTrieNodesWhp
-    omega
   have hfit_end : Fits L.w (L.toBufRt role).endAddr :=
-    hv.hfitEnd.of_le (toBufRt_endAddr_le hv.hi0_le_i1 role)
+    hv.hfitEnd.of_le (toBufRt_endAddr_le (Nat.le_of_add_right_le hv.hi0_le_i1) role)
   have hnd := hv.hhdrNodup
   have hlt := hv.hhdrLt
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or,
@@ -203,17 +201,12 @@ theorem toBufRt_valid (hv : L.Valid) (role : ℕ) : (L.toBufRt role).Valid L.w :
       L.offMeta0 + L.metaWords ≤ L.offMeta1 ∧ L.offMeta1 + L.metaWords ≤ L.offItems0 ∧
       L.offItems0 + L.itemsWords ≤ L.offItems1)
   dsimp only [childWords, metaWords, itemsWords] at hc0 hc1 hm0 hm1 hi0
-  by_cases hr : role = 0
-  · refine ⟨rfl, hptr_w, hbc_le, rfl, rfl, hmn_pos, hmt_lt.trans hpow_g, hq_lt.trans hpow_g,
+  by_cases hr : role = 0 <;>
+    refine ⟨rfl, hptr_w, hbc_le, rfl, rfl, Nat.succ_pos _, hmt_lt.trans hpow_g, hq_lt.trans hpow_g,
       hv.hN.of_le htc_le, ?_, ?_, ?_, ?_, ?_, hfit_end⟩ <;>
-      (dsimp only [toBufRt, BufRt.childEntries, BufRt.metaEntries]
-       simp only [hr, ↓reduceIte]
-       omega)
-  · refine ⟨rfl, hptr_w, hbc_le, rfl, rfl, hmn_pos, hmt_lt.trans hpow_g, hq_lt.trans hpow_g,
-      hv.hN.of_le htc_le, ?_, ?_, ?_, ?_, ?_, hfit_end⟩ <;>
-      (dsimp only [toBufRt, BufRt.childEntries, BufRt.metaEntries]
-       simp only [hr, ↓reduceIte]
-       omega)
+    (dsimp only [toBufRt, BufRt.childEntries, BufRt.metaEntries]
+     simp only [hr, ↓reduceIte]
+     omega)
 
 /-- The role-`0` and role-`1` buffer-trie projections own disjoint sets of word addresses. -/
 theorem toBufRt_disjoint (hv : L.Valid) {r₁ r₂ : ℕ} (hr₁ : r₁ < 2) (hr₂ : r₂ < 2)
@@ -371,7 +364,7 @@ private example :
           omega)
         Nat.lt_two_pow_self }
   exact ⟨L, hv, EpochTrieLayout.toBufRt_valid hv 0, EpochTrieLayout.toBufRt_valid hv 1,
-    EpochTrieLayout.toBufRt_endAddr_le hv.hi0_le_i1 0,
+    EpochTrieLayout.toBufRt_endAddr_le (Nat.le_of_add_right_le hv.hi0_le_i1) 0,
     EpochTrieLayout.toBufRt_disjoint hv (by decide) (by decide) (by decide)⟩
 
 private example :
