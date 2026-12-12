@@ -6563,16 +6563,6 @@ private theorem program_wireDepths_lines_wires {σ : Signature} {n g : ℕ} (p :
         Program.wireDepths_gate_castSucc, Program.depths_gate_castSucc]
       exact ih k
 
-private theorem program_arity_le_of_fanInAtMost {σ : Signature} {n g r : ℕ} {p : Program σ n g}
-    (hp : p.FanInAtMost r) (k : Fin g) : σ.Arity (p.lines k).op ≤ r := by
-  induction p with
-  | empty => exact Fin.elim0 k
-  | @gate g p line ih =>
-    rcases hp with ⟨hp', hline⟩
-    refine Fin.lastCases ?_ (fun k => ?_) k
-    · simpa only [Program.lines_gate_last, Line.mapWires_op] using hline
-    · simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using ih hp' k
-
 private theorem DetRun.finish_halt {k : ℕ} {State : Type} {isUniv : Bool}
     {M : RandomAccessAltMachine k State} {w : List Bool} {S T : ℕ}
     {c₁ c₂ : RandomAccessAltCfg k State} {P : Prop}
@@ -7642,7 +7632,7 @@ private theorem eval_circuit_level_gate_step {kTM : ℕ} {StateTM : Type}
       (eval_andOr_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm (w := w) (W := W)
         (st0 := st0 + (1 + W + 1 + W + 1) + (W + 1 + W + 1))
         (Tchild := (r + 1) * (14 * W + 17 + 4 * Ddcl))
-        hW hn hsz g (lt_of_le_of_lt (program_arity_le_of_fanInAtMost hFan g) hsW)
+        hW hn hsz g (lt_of_le_of_lt (Program.fanInAtMost_iff.mp hFan g) hsW)
         ⟨r, hr⟩ neg hnot_kind ih hdep_child)
     exact ⟨fun coins hc => ⟨(hseq.1 coins hc).1, by
       have ha := (hseq.1 coins hc).2
