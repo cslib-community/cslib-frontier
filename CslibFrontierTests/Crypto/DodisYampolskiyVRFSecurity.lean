@@ -12,7 +12,11 @@ import Mathlib.Algebra.Algebra.Bilinear
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
@@ -386,16 +390,25 @@ private theorem not_qDbdhi_const (P : PairingGroupFamily) (degree : ℕ → ℕ)
 /-- Adaptive VRF adversary making one evaluation oracle query on `0`, adapting `xStar ∈ {1, 2}`
 from the oracle reply, threading `pk.baseWord` and oracle response bits into `stateWord`, and
 reading `(yStarWord, stateWord)` in `guess`. -/
-private def queryVrfAdversary (P : PairingGroupFamily) : VRFAdversary P where
+private def queryVrfAdversaryOf (P : PairingGroupFamily) : VRFAdversary P where
   choose _ _ pk := do
     let resp ← List.take 1 <$> ProbOracleComp.query ((), [])
     return ⟨if resp.headD false then 2 else 1, List.take 1 pk.baseWord ++ resp⟩
   guess _ yStarWord stateWord := pure (yStarWord.headD false == stateWord.headD false)
 
-private theorem queryVrfAdversary_isPPT (P : PairingGroupFamily) :
-    (queryVrfAdversary P).IsPPT := by
+private theorem queryVrfAdversaryOf_isPPT (P : PairingGroupFamily) :
+    (queryVrfAdversaryOf P).IsPPT := by
   have _ := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
-  exact ⟨by realize_ppt [queryVrfAdversary], by realize_ppt [queryVrfAdversary]⟩
+  exact ⟨by realize_ppt [queryVrfAdversaryOf], by realize_ppt [queryVrfAdversaryOf]⟩
+
+/-- Zero-argument specialization of `queryVrfAdversaryOf` to `primePairing`. -/
+private def queryVrfAdversary : VRFAdversary primePairing :=
+  queryVrfAdversaryOf primePairing
+
+private theorem queryVrfAdversary_isPPT : queryVrfAdversary.IsPPT :=
+  queryVrfAdversaryOf_isPPT primePairing
+
+example : queryVrfAdversary.IsPPT := queryVrfAdversary_isPPT
 
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
@@ -421,7 +434,6 @@ private theorem primePairingDbdhiBreaker_isPPT : primePairingDbdhiBreaker.IsPPT 
 /-- `primePairing` violates `QDBDHI` even with exponentially growing `bertrandPrime n > 2 ^ n`. -/
 example : ¬ primePairing.QDBDHI (fun n => n + 1) fun n => PMF.pure (bertrandPrime n) := by
   intro hQDBDHI
-  have hneg := hQDBDHI primePairingDbdhiBreaker primePairingDbdhiBreaker_isPPT
   have hev : ∀ᶠ n in Filter.atTop, (3 / 5 : ℝ≥0) ≤ Game.advantage
       (primePairing.qDbdhiRealGame (fun n => n + 1)
         (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n)
@@ -429,96 +441,63 @@ example : ¬ primePairing.QDBDHI (fun n => n + 1) fun n => PMF.pure (bertrandPri
         (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) := by
     filter_upwards [Filter.eventually_ge_atTop 2] with n hn
     set d := bertrandPrime n
-    have hp4 : 4 < d.val := lt_of_le_of_lt
-      (Nat.pow_le_pow_right (by decide : 0 < 2) hn) (exists_bertrandPrime n).choose_spec.2.1
+    have hd : bertrandPrime n = d := rfl
+    set realG := primePairing.qDbdhiRealGame (fun n => n + 1)
+      (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n
+    set randG := primePairing.qDbdhiRandomGame (fun n => n + 1)
+      (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n
+    have hd5 : (5 : ℝ≥0) ≤ d.val := by
+      exact_mod_cast (Nat.succ_le_of_lt <| lt_of_le_of_lt
+        (Nat.pow_le_pow_right (by decide : 0 < 2) hn) (exists_bertrandPrime n).choose_spec.2.1)
     have : Fact d.val.Prime := ⟨d.property⟩
     have : NeZero d.val := ⟨d.property.ne_zero⟩
-    have hmul_eq : ∀ α β : ZMod d.val,
-        (primePairEncoded (d, (β • (1 : ZMod d.val)).val.bits,
+    have hmul_eq (α β : ZMod d.val) : (primePairEncoded (d, (β • (1 : ZMod d.val)).val.bits,
           (α • (1 : ZMod d.val)).val.bits) == [true]) = decide (β * α = 1) := by
-      intro α β
       simp only [primePairEncoded, smul_eq_mul, mul_one, ofBits_bits, ← ZMod.val_mul]
-      change (Nat.bits (β * α).val == Nat.bits 1) = decide (β * α = 1)
-      rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
-      exact ⟨fun h =>
-          ZMod.val_injective d.val ((encNat.injective h).trans (ZMod.val_one d.val).symm),
-        fun h => by rw [h, ZMod.val_one d.val]⟩
-    have hreal : Game.succProbability (primePairing.qDbdhiRealGame (fun n => n + 1)
-        (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) =
-        ((d.val - 1 : ℕ) : ℝ≥0) * (d.val : ℝ≥0)⁻¹ := by
-      have h : (primePairing.qDbdhiRealGame (fun n => n + 1)
-          (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) true =
-          ((d.val - 1 : ℕ) : ℝ≥0∞) * (d.val : ℝ≥0∞)⁻¹ := by
-        simp only [PairingGroupFamily.qDbdhiRealGame, d, PMF.monad_bind_eq_bind, PMF.pure_bind,
-          primePairingDbdhiBreaker, primePairing, primeFields, self, ProbComp.eval_pure, hmul_eq]
-        rw [PMF.bind_apply, tsum_fintype,
-          ← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod d.val))]
-        have h0 : PMF.uniformOfFintype (ZMod d.val) 0 *
-            (PMF.pure (decide ((0 : ZMod d.val)⁻¹ * 0 = 1))) true = 0 := by simp
-        have hsum : (∑ α ∈ Finset.univ.erase (0 : ZMod d.val),
-            PMF.uniformOfFintype (ZMod d.val) α * (PMF.pure (decide (α⁻¹ * α = 1))) true) =
-            ∑ _α ∈ Finset.univ.erase (0 : ZMod d.val), (d.val : ℝ≥0∞)⁻¹ := by
-          refine Finset.sum_congr rfl fun α hα => ?_
-          simp [PMF.uniformOfFintype_apply, ZMod.card, inv_mul_cancel₀ (Finset.ne_of_mem_erase hα)]
-        rw [h0, zero_add, hsum, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _),
-          Finset.card_univ, ZMod.card, nsmul_eq_mul]
-      simp [Game.succProbability, h]
-    have hrand : Game.succProbability (primePairing.qDbdhiRandomGame (fun n => n + 1)
-        (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) ≤
-        (d.val : ℝ≥0)⁻¹ := by
-      have h : (primePairing.qDbdhiRandomGame (fun n => n + 1)
-          (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) true ≤
-          (d.val : ℝ≥0∞)⁻¹ := by
-        simp only [PairingGroupFamily.qDbdhiRandomGame, d, PMF.monad_bind_eq_bind, PMF.pure_bind,
-          primePairingDbdhiBreaker, primePairing, primeFields, self, ProbComp.eval_pure, hmul_eq]
-        rw [PMF.bind_apply, tsum_fintype]
-        refine (Finset.sum_le_sum (g := fun _ => (d.val : ℝ≥0∞)⁻¹ * (d.val : ℝ≥0∞)⁻¹)
-          fun α _ => ?_).trans_eq ?_
-        · rw [PMF.uniformOfFintype_apply, ZMod.card]
-          refine mul_le_mul_of_nonneg_left ?_ zero_le
-          rw [PMF.bind_apply, tsum_fintype]
-          by_cases hα : α = 0
-          · simp [hα]
-          · refine le_of_eq <| (Finset.sum_eq_single α⁻¹ ?_ (by simp)).trans ?_
-            · intro β _ hβ
-              have hne : β * α ≠ 1 := fun h => hβ (eq_inv_of_mul_eq_one_left h)
-              simp [hne]
-            · simp [PMF.uniformOfFintype_apply, ZMod.card, inv_mul_cancel₀ hα, d]
-        · simp only [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul, ← mul_assoc]
-          rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr d.property.ne_zero)
-            (ENNReal.natCast_ne_top _), one_mul]
-      simpa using ENNReal.toNNReal_mono (by simp [d.property.ne_zero]) h
-    rw [← NNReal.coe_le_coe, Game.coe_advantage]
-    have hsub : (3 / 5 : ℝ) ≤ ((d.val : ℝ) - 1) * (d.val : ℝ)⁻¹ - (d.val : ℝ)⁻¹ := by
-      rw [← sub_one_mul, le_mul_inv_iff₀ (Nat.cast_pos.mpr d.property.pos)]
-      have hd5 : (5 : ℝ) ≤ d.val := by exact_mod_cast (by omega : 5 ≤ d.val)
-      linarith
-    have hrand_r : (Game.succProbability (primePairing.qDbdhiRandomGame (fun n => n + 1)
-        (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) : ℝ) ≤ (d.val : ℝ)⁻¹ := by
-      exact_mod_cast hrand
-    have hreal_r : (Game.succProbability (primePairing.qDbdhiRealGame (fun n => n + 1)
-        (fun n => PMF.pure (bertrandPrime n)) primePairingDbdhiBreaker n) : ℝ) =
-        ((d.val : ℝ) - 1) * (d.val : ℝ)⁻¹ := by
-      have hcoe := congrArg (fun x : ℝ≥0 => (x : ℝ)) hreal
-      rwa [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_natCast,
-        Nat.cast_sub (by omega : 1 ≤ d.val), Nat.cast_one] at hcoe
-    exact hsub.trans ((sub_le_sub (le_of_eq hreal_r.symm) hrand_r).trans (le_abs_self _))
-  exact absurd
-    (le_of_tendsto_of_tendsto tendsto_const_nhds (by simpa using hneg 0) hev) (by norm_num)
+      change (encNat (β * α).val == encNat 1) = _
+      simp [Bool.beq_eq_decide_eq, ← ZMod.val_one d.val, (ZMod.val_injective d.val).eq_iff]
+    have hreal : (1 : ℝ≥0) - (d.val : ℝ≥0)⁻¹ ≤ realG.succProbability := by
+      rw [Game.le_succProbability_iff_le_apply_true]
+      simp only [realG, PairingGroupFamily.qDbdhiRealGame, hd, PMF.monad_bind_eq_bind,
+        PMF.pure_bind, primePairingDbdhiBreaker, ProbComp.eval_pure, hmul_eq]
+      have hmap : ((PMF.uniformOfFintype (ZMod d.val)).bind fun α =>
+            PMF.pure (decide (α⁻¹ * α = 1))) =
+          (PMF.uniformOfFintype (ZMod d.val)).map fun α => !decide (α = 0) :=
+        congrArg _ (funext fun α => by by_cases hα : α = 0 <;> simp [hα])
+      rw [hmap, PMF.map_not_true, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
+        ZMod.card, ENNReal.coe_sub, ENNReal.coe_one,
+        ENNReal.coe_inv (Nat.cast_ne_zero.mpr d.property.ne_zero), ENNReal.coe_natCast]
+    have hrand : randG.succProbability ≤ (d.val : ℝ≥0)⁻¹ := by
+      rw [Game.succProbability_le_iff_apply_true_le]
+      simp only [randG, PairingGroupFamily.qDbdhiRandomGame, hd, PMF.monad_bind_eq_bind,
+        PMF.pure_bind, primePairingDbdhiBreaker, ProbComp.eval_pure, hmul_eq]
+      refine PMF.bind_apply_le_on_support _ fun α _ =>
+        (PMF.uniformOfFintype_bind_pure_apply_true_le fun β₁ h₁ β₂ h₂ =>
+          (eq_inv_of_mul_eq_one_left (by simpa using h₁)).trans
+            (eq_inv_of_mul_eq_one_left (by simpa using h₂)).symm).trans_eq ?_
+      rw [ZMod.card, ENNReal.coe_inv (Nat.cast_ne_zero.mpr d.property.ne_zero), ENNReal.coe_natCast]
+    have hinv : (d.val : ℝ≥0)⁻¹ ≤ 1 / 5 := (inv_anti₀ (by norm_num) hd5).trans_eq (by norm_num)
+    refine (le_tsub_of_add_le_right <| le_tsub_of_add_le_right ?_).trans
+      (Game.tsub_le_advantage_of_le hreal hrand)
+    calc (3 / 5 : ℝ≥0) + (d.val : ℝ≥0)⁻¹ + (d.val : ℝ≥0)⁻¹
+        ≤ 3 / 5 + 1 / 5 + 1 / 5 := by gcongr
+      _ = 1 := by norm_num
+  exact not_negligible_const (by norm_num) <| negligible_of_eventually_le
+    (hQDBDHI primePairingDbdhiBreaker primePairingDbdhiBreaker_isPPT) hev
 
--- Asymptotic VRF security instantiation for `queryVrfAdversary` over an arbitrary
+-- Asymptotic VRF security instantiation for `queryVrfAdversaryOf` over an arbitrary
 -- `PairingGroupFamily` and parameter law `setup` satisfying `P.QDBDHI`.
 example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hQDBDHI : P.QDBDHI (fun n => n + 1) setup) :
     Negligible fun n => Game.advantage
-      (dyVrfRealGame P (fun n => n + 1) setup (queryVrfAdversary P) n)
-      (dyVrfIdealGame P (fun n => n + 1) setup (queryVrfAdversary P) n) := by
+      (dyVrfRealGame P (fun n => n + 1) setup (queryVrfAdversaryOf P) n)
+      (dyVrfIdealGame P (fun n => n + 1) setup (queryVrfAdversaryOf P) n) := by
   have hB : ComputableInPolyTime (fun n : ℕ => n + 1) encUnary encUnary :=
     ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (.const 1)
   have hdeg : ∀ᶠ n in Filter.atTop, n + 1 ≤ n + 1 :=
     Filter.Eventually.of_forall fun _ => le_rfl
   exact QDBDHI.dyVrfPreChallengeSecure P hB hdeg hQDBDHI
-    (queryVrfAdversary P) (queryVrfAdversary_isPPT P)
+    (queryVrfAdversaryOf P) (queryVrfAdversaryOf_isPPT P)
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 
