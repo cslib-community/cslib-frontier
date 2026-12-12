@@ -537,14 +537,13 @@ below `m`, and any control qubit is below `m` and disjoint from the target wires
 @[expose] def WellFormed (m : ℕ) (q : UnitaryOracleQueryCode) : Prop :=
   q.wires.Nodup ∧ (∀ w ∈ q.wires, w < m) ∧ ∀ c, q.ctrl = some c → c < m ∧ c ∉ q.wires
 
-instance (m : ℕ) (q : UnitaryOracleQueryCode) : Decidable (q.WellFormed m) := by
-  unfold WellFormed
-  cases h : q.ctrl with
+instance (m : ℕ) (q : UnitaryOracleQueryCode) : Decidable (q.WellFormed m) :=
+  match h : q.ctrl with
   | none =>
-    exact decidable_of_iff (q.wires.Nodup ∧ ∀ w ∈ q.wires, w < m) (by simp)
+    decidable_of_iff (q.wires.Nodup ∧ ∀ w ∈ q.wires, w < m) (by simp [WellFormed, h])
   | some c =>
-    exact decidable_of_iff (q.wires.Nodup ∧ (∀ w ∈ q.wires, w < m) ∧ c < m ∧ c ∉ q.wires)
-      (by simp)
+    decidable_of_iff (q.wires.Nodup ∧ (∀ w ∈ q.wires, w < m) ∧ c < m ∧ c ∉ q.wires)
+      (by simp [WellFormed, h])
 
 /-- Target wire embedding of a well-formed query. -/
 @[expose] def targetEmb {m : ℕ} {q : UnitaryOracleQueryCode} (hq : q.WellFormed m) :
@@ -878,10 +877,14 @@ theorem exists_poly_bound :
 
 /-! ### Witness decoherence (`QCMA^U ⊆ QMA^U`) via CNOT copying to fresh ancillas -/
 
-private def copyWitnessGateCodes (ℓ w m : ℕ) : List GateCode :=
+/-- Classical CNOT gate list copying `m` witness qubits starting at `ℓ` into fresh ancillas
+starting at `w`. -/
+@[expose] def copyWitnessGateCodes (ℓ w m : ℕ) : List GateCode :=
   (List.range m).map fun i => (false, w + i, [ℓ + i])
 
-private def copyWitnessCodes (ℓ w m : ℕ) : UnitaryOracleCircuit :=
+/-- Unitary-oracle circuit copying `m` witness qubits starting at `ℓ` into fresh ancillas starting
+at `w`. -/
+@[expose] def copyWitnessCodes (ℓ w m : ℕ) : UnitaryOracleCircuit :=
   (copyWitnessGateCodes ℓ w m).map fun g => UnitaryOracleGateCode.gate (false, g)
 
 private theorem isClassical_copyWitnessGateCodes {ℓ w m : ℕ} (hℓ : ℓ + m ≤ w) :
@@ -1008,7 +1011,9 @@ private theorem toCircuit_embed_larger {m N : ℕ} (h : m ≤ N) (U : UnitaryOra
         simp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.mapWires]
         congr 1
 
-private abbrev decohereWitnessDesc (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+/-- Circuit description obtained by prepending CNOT witness-copy gates (`copyWitnessCodes`)
+to `V.description ℓ` over `(V.description ℓ).witnessLength` additional ancillas. -/
+abbrev decohereWitnessDesc (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
     UnitaryOracleCircuitDescription :=
   { width := (V.description ℓ).width + (V.description ℓ).witnessLength
     witnessLength := (V.description ℓ).witnessLength
@@ -1025,7 +1030,8 @@ private theorem computableInPolyTime_unphasedGate :
     fun_prop
   fun_prop
 
-private theorem decohereWitness_computableInPolyTime (V : UniformUnitaryOracleVerifierFamily) :
+/-- Polynomial-time uniformity of `decohereWitnessDesc V` in unary input length `ℓ`. -/
+theorem decohereWitness_computableInPolyTime (V : UniformUnitaryOracleVerifierFamily) :
     ComputableInPolyTime (decohereWitnessDesc V) encUnary encUnitaryOracleCircuitDescription := by
   open scoped UnitaryOracleCircuitDescription in
   have hd := V.computableInPolyTime_description
@@ -1042,7 +1048,8 @@ private theorem decohereWitness_computableInPolyTime (V : UniformUnitaryOracleVe
     fun_prop
   fun_prop
 
-private theorem decohereWitness_wellFormed (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+/-- Well-formedness of `decohereWitnessDesc V ℓ` on `ℓ` input qubits. -/
+theorem decohereWitness_wellFormed (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
     (decohereWitnessDesc V ℓ).WellFormed ℓ := by
   have hwf := V.wellFormed ℓ
   have hpos := hwf.width_pos
@@ -1074,15 +1081,48 @@ private theorem decohereWitness_wellFormed (V : UniformUnitaryOracleVerifierFami
 /-- Decoherence wrapper around a uniform unitary-oracle verifier family `V`: prepends CNOT gates
 copying each of the `m` witness qubits to fresh ancillas before running `V`, effectively measuring
 the witness in the computational basis without adding any oracle queries. -/
-def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
+@[expose] def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
     UniformUnitaryOracleVerifierFamily where
   description := decohereWitnessDesc V
   computableInPolyTime_description := decohereWitness_computableInPolyTime V
   wellFormed := decohereWitness_wellFormed V
 
+/-- Register width of `V.decohereWitness` equals `width + witnessLength`. -/
+@[simp] theorem width_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).width =
+      (V.description ℓ).width + (V.description ℓ).witnessLength :=
+  rfl
+
 @[simp] theorem witnessLength_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
-    (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength := by
-  unfold decohereWitness
+    (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength :=
+  rfl
+
+private theorem countP_copyWitnessCodes {ℓ w m : ℕ} (p : UnitaryOracleGateCode → Bool)
+    (hp : ∀ c, p (.gate c) = false) :
+    (copyWitnessCodes ℓ w m).countP p = 0 := by
+  rw [List.countP_eq_zero]
+  intro g hg
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
+  simp [hp]
+
+/-- `V.decohereWitness` preserves total oracle query count (`queryCount`). -/
+@[simp] theorem queryCount_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).instructions.queryCount =
+      (V.description ℓ).instructions.queryCount := by
+  change (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+      (V.description ℓ).instructions).queryCount = _
+  rw [UnitaryOracleCircuit.queryCount, List.countP_append,
+    countP_copyWitnessCodes _ (fun _ => rfl), zero_add]
+  rfl
+
+/-- `V.decohereWitness` preserves oracle query count at every arity `n` (`queryCountAt n`). -/
+@[simp] theorem queryCountAt_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (n ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).instructions.queryCountAt n =
+      (V.description ℓ).instructions.queryCountAt n := by
+  change (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+      (V.description ℓ).instructions).queryCountAt n = _
+  rw [UnitaryOracleCircuit.queryCountAt, List.countP_append,
+    countP_copyWitnessCodes _ (fun _ => rfl), zero_add]
   rfl
 
 /-- Every oracle query instruction in `V.decohereWitness` already occurs in `V`. -/

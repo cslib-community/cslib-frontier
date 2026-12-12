@@ -88,6 +88,26 @@ def trivialVerifier : UniformUnitaryOracleVerifierFamily where
 
 example : (trivialVerifier.description 3).width = 4 := rfl
 
+-- Ordinary-import `decide` checks for exposed `Decidable` well-formedness instances and
+-- `decohereWitness` width / query-count preservation lemmas.
+example :
+    (⟨false, none, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 2 ∧
+    (⟨false, some 0, [1, 2]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    ¬(⟨false, some 1, [1, 2]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    (UnitaryOracleGateCode.query ⟨false, none, [0, 1]⟩).WellFormed 2 ∧
+    (UnitaryOracleGateCode.gate (false, (false, 0, []))).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.gate (false, (false, 2, []))).WellFormed 2 := by
+  decide
+
+example (V : UniformUnitaryOracleVerifierFamily) (n ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).width =
+      (V.description ℓ).width + (V.description ℓ).witnessLength ∧
+    (V.decohereWitness.description ℓ).instructions.queryCount =
+      (V.description ℓ).instructions.queryCount ∧
+    (V.decohereWitness.description ℓ).instructions.queryCountAt n =
+      (V.description ℓ).instructions.queryCountAt n :=
+  ⟨V.width_decohereWitness ℓ, V.queryCount_decohereWitness ℓ, V.queryCountAt_decohereWitness n ℓ⟩
+
 end CslibFrontierTests.OracleQMAUnitaryOracle
 
 namespace CslibFrontierTests.OracleQMAReflection
