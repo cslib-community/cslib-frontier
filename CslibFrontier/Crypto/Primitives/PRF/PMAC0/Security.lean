@@ -1643,10 +1643,8 @@ private theorem exists_negligible_pmac0SetupError_bound_of_isPPTOn {α : Type} {
     (hp : ∀ n input, input ∈ (setup n).eval.support → modulusFloor n ≤ p (n, input))
     (hd : ∀ n input, input ∈ (setup n).eval.support →
       digestFloor n ≤ Fintype.card (BitString (digestWidth (n, input)))) :
-    ∃ (Q L : ℕ → ℕ) (error : ℕ → ℝ≥0),
-      PolynomiallyBounded Q ∧ PolynomiallyBounded L ∧ Negligible error ∧
+    ∃ (Q : ℕ → ℕ) (error : ℕ → ℝ≥0), Negligible error ∧
       (∀ n input, input ∈ (setup n).eval.support → (A (n, input)).IsQueryBounded (Q n)) ∧
-      (∀ n input, input ∈ (setup n).eval.support → ℓ (n, input) ≤ L n) ∧
       ∀ n, (∑' input, (setup n).eval input *
         ((((Q n * ℓ (n, input)).choose 2 : ℕ) : ℝ≥0∞) / p (n, input) + 1 / 2 ^ n)) +
         (∑' input, (setup n).eval input * (((Q n).choose 2 : ℕ) /
@@ -1672,8 +1670,7 @@ private theorem exists_negligible_pmac0SetupError_bound_of_isPPTOn {α : Type} {
     (fun n => (setup n).eval) (fun n input => p (n, input)) (fun n input => ℓ (n, input))
     (fun n input => digestWidth (n, input)) Q L modulusFloor digestFloor
     hQ hL hpPos hdPos hpNeg hdNeg hblock hp hd
-  exact ⟨Q, L, error, hQ, hL, herror,
-    fun n input hs => (hqueries (n, input) (hinputLen n input hs)).1, hblock, hbound⟩
+  exact ⟨Q, error, herror, fun n input hs => (hqueries (n, input) (hinputLen n input hs)).1, hbound⟩
 
 /-- A randomized-setup word-model step toward [BonehShoup2023], v0.6, Theorem 6.11.
 The component PRF assumptions are over joint games with strict setup sampling. Each sampled
@@ -1682,8 +1679,8 @@ the descriptor, a key and a query. The inner domain is the fixed-width encoding 
 and its replies supply at least the declared digest prefix. The two PRF keys are independent
 uniform `n`-bit words.
 The real PMAC0 game uses the bounded fair-bit mask sampler. The lower bounds on modulus and
-digest size hold throughout the setup support. The modulus eventually dominates the polynomial
-block cap. The test receives the framed unary level followed by the descriptor encoding.
+digest size hold throughout the setup support. The test receives the framed unary level
+followed by the descriptor encoding.
 The complete real and ideal experiments have strict-PPT certificates in
 `isPPTOn_pmac0RealWordGame_withSetup` and `isPPTOn_pmac0IdealWordGame_withSetup`. The real
 certificate also takes a polynomial-time certificate for the inner keyed evaluator. -/
@@ -1739,30 +1736,18 @@ theorem pmac0Word_indistinguishable_withSetup_of_componentPRF {α : Type}
           (fun _ _ => A (n, input)) (n, []))
       (IsOraclePPTOn (encProd encUnary enc) encBool) := by
   intro A hA
-  obtain ⟨Q, L, error, _, hL, herror, hQ, hblock, hstat⟩ :=
+  obtain ⟨Q, error, herror, hQ, hstat⟩ :=
     exists_negligible_pmac0SetupError_bound_of_isPPTOn
     hsetup hA hℓ modulusFloor digestFloor hpPos hdPos hpNeg hdNeg hpFloor hdFloor
   have hB := isOraclePPTOn_pmac0InnerReductionOn (ComputableInPolyTime.fst encUnary enc)
     hp hℓ hw hd ho houter hA
   have hC := isOraclePPTOn_pmac0OuterReductionOn hp hℓ hw hd ho hA
-  obtain ⟨N, hsmall⟩ := (negligible_iff _).mp (Negligible.polynomiallyBounded_div hL hpNeg)
-    0 1 zero_lt_one
-  refine negligible_of_eventually_le (((hInnerPRF _ hB).add (hOuterPRF _ hC)).add herror)
-    (Filter.eventually_atTop.mpr ⟨N, fun n hn => ?_⟩)
-  have hratio : (L n : ℝ≥0) / (modulusFloor n : ℝ≥0) < 1 := by
-    simpa only [pow_zero, one_mul] using hsmall n hn
-  have hfloor : L n ≤ modulusFloor n := by
-    have hpos : (0 : ℝ≥0) < modulusFloor n := Nat.cast_pos.mpr (hpPos n)
-    have hlt : (L n : ℝ≥0) < modulusFloor n := by
-      simpa only [one_mul] using (div_lt_iff₀ hpos).mp hratio
-    exact (Nat.cast_lt.mp hlt).le
-  have hcap (input : α) (hs : input ∈ (setup n).eval.support) : ℓ (n, input) ≤ p (n, input) :=
-    (hblock n input hs).trans (hfloor.trans (hpFloor n input hs))
+  refine negligible_of_le (((hInnerPRF _ hB).add (hOuterPRF _ hC)).add herror) fun n => ?_
   have hbound := advantage_withSetup_pmac0RealWordGame_le (setup n).eval n
     (fun input => p (n, input)) (fun input => ℓ (n, input)) (fun input => width (n, input))
     (fun input => digestWidth (n, input)) (fun input => outWidth (n, input)) (fun _ => Q n)
     (fun input => inner (n, input)) (fun input => outer (n, input)) (fun input => A (n, input))
-    (hprime n) hcap (hfit n)
+    (hprime n) (hfit n)
     (fun input hs key query hk hw' hp' =>
       hreplies n input hs key query hk (by simp [pmac0ResidueWordValid, hw', hp'])) (hQ n)
   apply ENNReal.coe_le_coe.mp
