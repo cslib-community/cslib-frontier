@@ -167,20 +167,8 @@ theorem exp_neg_mul_sq_div_two_le_one_sub_mul_one_sub_cos {p u : ℝ} (hp0 : 0 �
 private theorem integrableOn_expect {α : Type*} [Fintype α] (g : α → ℝ → ℝ)
     (hg : ∀ a, MeasureTheory.IntegrableOn (g a) (Set.Ioi 0)) :
     MeasureTheory.IntegrableOn (fun t => 𝔼 a : α, g a t) (Set.Ioi 0) := by
-  have hsum : ∀ s : Finset α, MeasureTheory.IntegrableOn (fun t => ∑ a ∈ s, g a t) (Set.Ioi 0) := by
-    intro s
-    classical
-    induction s using Finset.induction with
-    | empty =>
-      simp only [sum_empty]
-      exact MeasureTheory.integrable_zero ..
-    | insert a s ha ih =>
-      simp only [sum_insert ha]
-      exact (hg a).add ih
-  have heq : (fun t => 𝔼 a : α, g a t) = fun t => (∑ a : α, g a t) / (Fintype.card α : ℝ) :=
-    funext fun _ => Fintype.expect_eq_sum_div_card _
-  rw [heq]
-  exact (hsum Finset.univ).div_const _
+  simp only [Fintype.expect_eq_sum_div_card]
+  exact (MeasureTheory.integrable_finsetSum Finset.univ fun a _ => hg a).div_const _
 
 private theorem integral_expect_comm {α : Type*} [Fintype α] (g : α → ℝ → ℝ)
     (hg : ∀ a, MeasureTheory.IntegrableOn (g a) (Set.Ioi 0)) :
@@ -194,11 +182,6 @@ private theorem expect2_integral_comm {α β : Type*} [Fintype α] [Fintype β] 
       ∫ t in Set.Ioi (0 : ℝ), 𝔼 a : α, 𝔼 b : β, g a b t := by
   rw [expect_congr rfl fun a _ => integral_expect_comm (g a) (hg a),
     integral_expect_comm _ fun a => integrableOn_expect (g a) (hg a)]
-
-private theorem one_sub_cos_le_sq_div_two (u : ℝ) : 1 - Real.cos u ≤ u ^ 2 / 2 := by
-  linarith [exp_neg_mul_sq_div_two_le_one_sub_mul_one_sub_cos
-      (p := 1 / 3) (u := u) (by norm_num) le_rfl,
-    Real.add_one_le_exp (-(1 / 3 * u ^ 2 / 2))]
 
 private theorem integrableOn_one_div_one_add_sq_Ioi :
     MeasureTheory.IntegrableOn (fun s : ℝ => 1 / (1 + s ^ 2)) (Set.Ioi 0) :=
@@ -231,7 +214,7 @@ private theorem integrableOn_one_sub_cos_div_sq_Ioi (x : ℝ) :
       (continuous_pow 2).continuousOn fun _ ht => pow_ne_zero 2 (Set.mem_Ioi.mp ht).ne')
     (fun t _ => div_nonneg (by linarith [Real.cos_le_one (t * x)]) (sq_nonneg t))
     (fun t ht _ => (div_le_iff₀ (sq_pos_of_pos ht)).mpr <|
-      (one_sub_cos_le_sq_div_two (t * x)).trans_eq (by ring))
+      (sub_le_comm.mp (Real.one_sub_sq_div_two_le_cos (x := t * x))).trans_eq (by ring))
     (fun t _ =>
       div_le_div_of_nonneg_right (by linarith [Real.neg_one_le_cos (t * x)]) (sq_nonneg t))
 

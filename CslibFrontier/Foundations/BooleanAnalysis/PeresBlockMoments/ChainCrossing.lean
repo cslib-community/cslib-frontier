@@ -166,18 +166,6 @@ private theorem signVal_decide_neg_mul (x : ℝ) : signVal (decide (x < 0)) * x 
     ring
   · rw [decide_eq_false hx, signVal_false, abs_of_nonneg (not_lt.mp hx), one_mul]
 
-private theorem Icc_one_eq_image_range (m : ℕ) :
-    Finset.Icc 1 m = (Finset.range m).image (· + 1) := by
-  ext k
-  simp only [mem_Icc, mem_image, mem_range]
-  exact ⟨fun ⟨h1, h2⟩ => ⟨k - 1, by omega, by omega⟩, fun ⟨j, hj, h⟩ => by omega⟩
-
-private theorem Icc_succ_right_eq_insert {p q : ℕ} (hpq : p ≤ q + 1) :
-    Finset.Icc p (q + 1) = insert (q + 1) (Finset.Icc p q) := by
-  ext k
-  simp only [mem_Icc, mem_insert]
-  omega
-
 private theorem totalInfluence_comp_add_right {m : ℕ} (g : (Fin m → Bool) → Bool)
     (s : Fin m → Bool) :
     totalInfluence (fun w => signVal (g (w + s))) = totalInfluence (fun w => signVal (g w)) := by
@@ -204,8 +192,8 @@ private theorem sum_choose_mul_sub_eq_sum_binomWeight {m : ℕ} (hm : 1 ≤ m) (
   -- Reindex the target Abel sum onto `range m` and split into forward and shifted sums.
   have hIcc : (∑ k ∈ Finset.Icc 1 m, binomWeight m k * ((F k - F (k - 1)) / 2)) =
       ∑ j ∈ Finset.range m, binomWeight m (j + 1) * ((F (j + 1) - F j) / 2) := by
-    rw [Icc_one_eq_image_range, Finset.sum_image (fun _ _ _ _ h => by omega)]
-    exact sum_congr rfl fun _ _ => by simp only [Nat.add_sub_cancel]
+    rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Nat.add_sub_cancel]
+    exact sum_congr rfl fun j _ => by simp only [Nat.add_comm 1 j, Nat.add_sub_cancel]
   have hA : (∑ k ∈ Finset.range (m + 1), (if 1 ≤ k then binomWeight m k / 2 else 0) * F k) =
       ∑ j ∈ Finset.range m, (binomWeight m (j + 1) / 2) * F (j + 1) := by
     rw [Finset.sum_range_succ']
@@ -268,14 +256,7 @@ private theorem sum_crossing_antitone {b : ℕ → Bool} (hb : Antitone b) {p q 
     | zero =>
       rw [add_zero, Finset.Icc_eq_empty (by omega), sum_empty, sub_self, zero_div]
     | succ d ih =>
-      have hIcc : Finset.Icc (p + 1) (p + (d + 1)) =
-          insert (p + d + 1) (Finset.Icc (p + 1) (p + d)) := by
-        rw [← add_assoc]
-        exact Icc_succ_right_eq_insert (by omega)
-      have hnot : p + d + 1 ∉ Finset.Icc (p + 1) (p + d) := by
-        simp only [mem_Icc]
-        omega
-      rw [hIcc, sum_insert hnot, ih, Nat.add_sub_cancel, ← add_assoc]
+      rw [← add_assoc, Finset.sum_Icc_succ_top (by omega), ih, Nat.add_sub_cancel]
       ring
   rw [hsum]
   have hle : b q ≤ b p := hb hpq
@@ -316,10 +297,7 @@ private theorem binomWeight_eq_abel_sum {m k : ℕ} (hk1 : 1 ≤ k) (hkm : k ≤
   | zero =>
     rw [Finset.Icc_eq_empty (by omega), sum_empty, add_zero]
   | succ t ih =>
-    have hnot : t + 1 ∉ Finset.Icc 1 t := by
-      simp only [mem_Icc]
-      omega
-    rw [Icc_succ_right_eq_insert (by omega), sum_insert hnot]
+    rw [Finset.sum_Icc_succ_top (by omega)]
     linarith
 
 /-- Any Boolean vector `w : Fin m → Bool` can be permuted so that its `false` entries occupy
