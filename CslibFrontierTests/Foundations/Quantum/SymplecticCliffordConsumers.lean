@@ -90,7 +90,7 @@ theorem hyperbolic_two_qubit_magic_witness :
         rw [hermPauliOp_mul_comm_iff, (hcomm i j hij).2, ite_eq_left rfl, one_smul]
       have h21 : hermPauliOp (P₂ i) * hermPauliOp (P₁ j) =
           hermPauliOp (P₁ j) * hermPauliOp (P₂ i) := by
-        rw [hermPauliOp_mul_comm_iff, pauliSymp_comm, (hcomm j i hij.symm).2, ite_eq_left rfl,
+        rw [hermPauliOp_mul_comm_iff, pauliSymp_comm, (hcomm j i (Ne.symm hij)).2, ite_eq_left rfl,
           one_smul]
       have h22 : hermPauliOp (P₂ i) * hermPauliOp (P₂ j) =
           hermPauliOp (P₂ j) * hermPauliOp (P₂ i) := by
@@ -172,17 +172,21 @@ theorem non_css_31_clifford_encoder_witness :
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp g₀ (![1, 0, 0], 0) = 1 := by decide
         have h1 : pauliSymp g₁ (![1, 0, 0], 0) = 0 := by decide
-        rw [h0, h1, mul_one, mul_zero, add_zero] at h; exact h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_one, mul_zero, add_zero] at h
+        exact h
       have hc1 : c 1 = 0 := by
         have h := congrArg (fun p => pauliSymp p (0, ![0, 0, 1])) hc
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp g₀ (0, ![0, 0, 1]) = 0 := by decide
         have h1 : pauliSymp g₁ (0, ![0, 0, 1]) = 1 := by decide
-        rw [h0, h1, mul_zero, mul_one, zero_add] at h; exact h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_zero, mul_one, zero_add] at h
+        exact h
       intro i; fin_cases i <;> assumption
   have hrange : Set.range ![g₀, g₁] = {g₀, g₁} := by
-    ext p; simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+    ext p
+    simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one,
       Set.mem_insert_iff, Set.mem_singleton_iff]
+    exact or_congr eq_comm eq_comm
   have hdim_stab : Module.finrank (ZMod 2) C.stab = 2 := by
     change Module.finrank (ZMod 2) (Submodule.span (ZMod 2) {g₀, g₁}) = 2
     rw [← hrange, finrank_span_eq_card hli, Fintype.card_fin]
@@ -191,7 +195,8 @@ theorem non_css_31_clifford_encoder_witness :
     rw [hdim_stab]
   obtain ⟨E⟩ := exists_stabilizerCode_cliffordEncoder C
   have hnotS (i : Fin C.logicalDim) : E.logicalX i ∉ C.stab := fun hmem => by
-    have hz : pauliSymp (E.logicalX i) (E.logicalZ i) = 0 := (E.logicalZ_mem_centralizer i) _ hmem
+    have hz : pauliSymp (E.logicalX i) (E.logicalZ i) = 0 := by
+      rw [pauliSymp_comm]; exact (E.logicalZ_mem_centralizer i) _ hmem
     rw [E.logical_symp i] at hz
     exact one_ne_zero hz
   have hZ : ∀ j : Fin (Module.finrank (ZMod 2) C.stab),
@@ -209,8 +214,9 @@ theorem non_css_31_clifford_encoder_witness :
     by_cases hy : y = fun _ => false
     · subst hy
       have hdot : Pi.single j' true ⬝ᵥ (fun _ : Fin 3 => false) = false := dotProduct_zero _
-      rw [ite_eq_left rfl, ite_eq_left rfl, hdot, signVal_false, Complex.ofReal_one, mul_one]
-    · rw [ite_eq_right hy, ite_eq_right hy, zero_mul]
+      rw [ite_eq_left rfl, ite_eq_left rfl, hdot, signVal_false, Complex.ofReal_one, mul_one,
+        ket_apply, ite_eq_left rfl]
+    · rw [ite_eq_right hy, zero_mul, ket_apply, ite_eq_right hy]
   have hne0 : (ket (fun _ : Fin 3 => false) : Qubits 3) ≠ 0 := fun h => by
     have := congrArg norm h; rw [norm_ket, norm_zero] at this; exact one_ne_zero this
   exact ⟨hk, E, E.isClifford, E.encodeUnitary_isClifford,
@@ -222,16 +228,16 @@ mapped to one another by an explicit Clifford unitary. -/
 theorem clifford_transitive_one_qubit_witness :
     let SX : Submodule (ZMod 2) (PauliVec 1) := Submodule.span (ZMod 2) {(![1], 0)}
     let SY : Submodule (ZMod 2) (PauliVec 1) := Submodule.span (ZMod 2) {(![1], ![1])}
-    have hSX_iso : IsIsotropic SX := fun p hp q hq => by
+    have _hSX_iso : IsIsotropic SX := fun p hp q hq => by
       rcases Submodule.mem_span_singleton.mp hp with ⟨a, rfl⟩
       rcases Submodule.mem_span_singleton.mp hq with ⟨b, rfl⟩
       rw [pauliSymp_smul_left, pauliSymp_smul_right, pauliSymp_self, mul_zero, mul_zero]
-    have hSY_iso : IsIsotropic SY := fun p hp q hq => by
+    have _hSY_iso : IsIsotropic SY := fun p hp q hq => by
       rcases Submodule.mem_span_singleton.mp hp with ⟨a, rfl⟩
       rcases Submodule.mem_span_singleton.mp hq with ⟨b, rfl⟩
       rw [pauliSymp_smul_left, pauliSymp_smul_right, pauliSymp_self, mul_zero, mul_zero]
-    have hSX_dim : Module.finrank (ZMod 2) SX = 1 := finrank_span_singleton (by decide)
-    have hSY_dim : Module.finrank (ZMod 2) SY = 1 := finrank_span_singleton (by decide)
+    have _hSX_dim : Module.finrank (ZMod 2) SX = 1 := finrank_span_singleton (by decide)
+    have _hSY_dim : Module.finrank (ZMod 2) SY = 1 := finrank_span_singleton (by decide)
     ∃ (L₁ L₂ : UnitStabilizerLabel 1),
       stabilizerProjector L₁ ≠ stabilizerProjector L₂ ∧
       ∃ U : unitaryGroup (Fin 1 → Bool) ℂ, IsCliffordUnitary U ∧
@@ -247,7 +253,9 @@ theorem clifford_transitive_one_qubit_witness :
     have hmem : ((![1], 0) : PauliVec 1) ∈ L₂.lagrangian.carrier := by
       rw [← heq]; exact Submodule.mem_span_singleton_self _
     rcases Submodule.mem_span_singleton.mp hmem with ⟨c, hc⟩
-    fin_cases c <;> simp only [zero_smul, one_smul] at hc <;> revert hc <;> decide
+    fin_cases c
+    · simp only [zero_smul] at hc; revert hc; decide
+    · simp only [one_smul] at hc; revert hc; decide
   exact ⟨L₁, L₂, hne, clifford_transitive_stabilizerVec L₁ L₂⟩
 
 private lemma span_bell_finrank :
@@ -261,18 +269,22 @@ private lemma span_bell_finrank :
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp ((![1, 1], 0) : PauliVec 2) (0, ![1, 0]) = 1 := by decide
         have h1 : pauliSymp ((0, ![1, 1]) : PauliVec 2) (0, ![1, 0]) = 0 := by decide
-        rw [h0, h1, mul_one, mul_zero, add_zero] at h; exact h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_one, mul_zero, add_zero] at h
+        exact h
       have hc1 : c 1 = 0 := by
         have h := congrArg (fun p => pauliSymp p (![1, 0], 0)) hc
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp ((![1, 1], 0) : PauliVec 2) (![1, 0], 0) = 0 := by decide
         have h1 : pauliSymp ((0, ![1, 1]) : PauliVec 2) (![1, 0], 0) = 1 := by decide
-        rw [h0, h1, mul_zero, mul_one, zero_add] at h; exact h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_zero, mul_one, zero_add] at h
+        exact h
       intro i; fin_cases i <;> assumption
   have hr : Set.range ![((![1, 1], 0) : PauliVec 2), (0, ![1, 1])] =
       {(![1, 1], 0), (0, ![1, 1])} := by
-    ext p; simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero,
+    ext p
+    simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero,
       Matrix.cons_val_one, Set.mem_insert_iff, Set.mem_singleton_iff]
+    exact or_congr eq_comm eq_comm
   rw [← hr, finrank_span_eq_card hli, Fintype.card_fin]
 
 /-- Result 3 witness (2 qubits): a 2-qubit Bell stabilizer state is mapped by a Clifford unitary
@@ -301,7 +313,7 @@ theorem clifford_transitive_bell_witness :
   have hne : stabilizerProjector L_bell ≠ stabilizerProjector L₀ := fun h => by
     let p : PauliVec 2 := (![1, 1], 0)
     have hp : p ∈ L_bell.lagrangian.carrier :=
-      Submodule.mem_span_pair.mpr ⟨1, 0, by simp only [one_smul, zero_smul, add_zero]⟩
+      Submodule.mem_span_pair.mpr ⟨1, 0, by simp only [one_smul, zero_smul, add_zero]; rfl⟩
     have hX := hermPauliOp_mul_stabilizerProjector L_bell hp
     rw [h, hL₀] at hX
     have hent := congrFun (congrFun hX (fun _ => true)) (fun _ => false)
@@ -334,7 +346,8 @@ theorem zero_qubit_boundary_witness :
       (magicLocalHamiltonian 0).energy (C.outputSystemState 0 0) = 0) ∧
     Nonempty (StabilizerCodeCliffordEncoder
       ({ stab := ⊥,
-         isotropic := fun _ hp _ _ => by rw [Submodule.mem_bot.mp hp, pauliSymp_zero_left] } :
+         isotropic := fun _ hp _ _ => by
+           rw [Submodule.mem_bot] at hp; rw [hp, pauliSymp_zero_left] } :
         StabilizerCode 0)) ∧
     (∀ L₁ L₂ : UnitStabilizerLabel 0,
       ∃ U : unitaryGroup (Fin 0 → Bool) ℂ, IsCliffordUnitary U ∧
