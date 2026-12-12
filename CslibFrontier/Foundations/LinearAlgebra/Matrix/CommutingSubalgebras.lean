@@ -13,17 +13,16 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.FrobeniusRCF
-import Mathlib.Data.Fintype.Sigma
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
-import Mathlib.LinearAlgebra.Eigenspace.Charpoly
-import Mathlib.LinearAlgebra.Matrix.Block
+import Mathlib.LinearAlgebra.Eigenspace.Triangularizable
+import Mathlib.LinearAlgebra.LinearIndependent.BaseChange
 import Mathlib.LinearAlgebra.Matrix.Charpoly.LinearMap
+import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.RingTheory.Adjoin.Polynomial.Basic
 import Mathlib.RingTheory.Jacobson.Ideal
 import Mathlib.RingTheory.Nakayama
-import Mathlib.RingTheory.Nilpotent.Basic
-import Mathlib.RingTheory.Polynomial.Basic
+import Mathlib.RingTheory.Nilpotent.Lemmas
 
 /-!
 # Commuting Matrix Subalgebras: Gerstenhaber and Schur–Jacobson Theorems
@@ -39,8 +38,8 @@ together with exact sharpness and the failure of Gerstenhaber's bound at `4` gen
    `CslibFrontier.Foundations.LinearAlgebra.Matrix.FrobeniusRCF`.
 2. **Schur–Jacobson bound** (`schur_jacobson_commutative_finrank_le`) [Schur1905; Jacobson1944]:
    every commutative unital `F`-subalgebra of `Matrix (Fin n) (Fin n) F` has dimension at most
-   `⌊n² / 4⌋ + 1`, proved via algebraic-closure descent, coprime primary splitting, and Nakayama's
-   lemma in the local nilpotent case.
+   `⌊n² / 4⌋ + 1`, proved via algebraic-closure descent, generalized-eigenspace primary splitting
+   on `Module.End K V`, and Nakayama's lemma in the local nilpotent case.
 3. **Exact sharpness and `4`-generator counterexample**: `schurExtremalSubalgebra` attains
    `⌊n² / 4⌋ + 1` for every `n ≥ 1` (`schurExtremalSubalgebra_comm_and_finrank`), and at `n = 4`
    four commuting matrices generate a `5 > 4`-dimensional subalgebra
@@ -68,21 +67,9 @@ public section
 namespace Cslib.Matrix.CommutingSubalgebras
 
 open Cslib.Matrix.FrobeniusRCF
+open scoped IsMulCommutative
 
 universe u v
-
-/-! ### Shared commutative-subalgebra helpers -/
-
-private lemma adjoin_comm {F : Type*} [Field F] {A : Type*} [Ring A] [Algebra F A]
-    {s : Set A} (hcomm : ∀ X ∈ s, ∀ Y ∈ s, X * Y = Y * X) :
-    ∀ X ∈ Algebra.adjoin F s, ∀ Y ∈ Algebra.adjoin F s, X * Y = Y * X := by
-  have h := Algebra.isMulCommutative_adjoin F (s := s) fun X hX Y hY _ => hcomm X hX Y hY
-  exact fun X hX Y hY => congrArg Subtype.val (h.is_comm.comm ⟨X, hX⟩ ⟨Y, hY⟩)
-
-private abbrev commRingOfComm {F : Type*} [Field F] {A : Type*} [Ring A] [Algebra F A]
-    {S : Subalgebra F A} (hcomm : ∀ X ∈ S, ∀ Y ∈ S, X * Y = Y * X) : CommRing S :=
-  { (inferInstance : Ring S) with
-    mul_comm := fun X Y => Subtype.ext (hcomm X.val X.property Y.val Y.property) }
 
 /-! ### 1. Gerstenhaber's theorem via Wadsworth's invariant-factor proof -/
 
@@ -97,108 +84,6 @@ private lemma blockDiagonal'_mulVec_single {F : Type u} [Field F] {o : Type*} [D
     rw [Matrix.blockDiagonal'_apply_eq, Matrix.mulVec_single_one, Matrix.col_apply]
   · exact Matrix.blockDiagonal'_apply_ne M _ _ h
 
-private lemma wadsworth_charpoly_annihilates {F : Type u} [Field F] {ι : Type*} [Fintype ι]
-    [DecidableEq ι] {s : ℕ} {A B : Matrix ι ι F} (hcomm : A * B = B * A)
-    {g : Fin s → Polynomial F} (hg_dvd : ∀ k₁ k₂ : Fin s, k₁ ≤ k₂ → g k₂ ∣ g k₁)
-    {v : Fin s → (ι → F)} (hv_ann : ∀ k : Fin s, (Polynomial.aeval A (g k)).mulVec (v k) = 0)
-    (hv_gen : ∀ u : ι → F, ∃ p : Fin s → Polynomial F,
-      u = ∑ k : Fin s, (Polynomial.aeval A (p k)).mulVec (v k))
-    (rmat : Fin s → Fin s → Algebra.adjoin F ({A} : Set (Matrix ι ι F)))
-    (hrmat : ∀ j : Fin s, B.mulVec (v j) = ∑ i : Fin s, (rmat j i).val.mulVec (v i))
-    (m : ℕ) (hm : m ≤ s) :
-    let R := Algebra.adjoin F ({A} : Set (Matrix ι ι F))
-    let S := Algebra.adjoin F ({A, B} : Set (Matrix ι ι F))
-    let hR_le_S : R ≤ S := Algebra.adjoin_mono (Set.singleton_subset_iff.mpr (Set.mem_insert A _))
-    let : CommRing R := commRingOfComm (adjoin_comm fun _ hX _ hY =>
-      (Set.mem_singleton_iff.mp hX).symm ▸ (Set.mem_singleton_iff.mp hY).symm ▸ rfl)
-    let : CommRing S := commRingOfComm (adjoin_comm fun _ hX _ hY => by
-      rcases hX with rfl | rfl <;> rcases hY with rfl | rfl <;>
-        first | rfl | exact hcomm | exact hcomm.symm)
-    let ev : Polynomial R →+* S := Polynomial.eval₂RingHom (Subalgebra.inclusion hR_le_S).toRingHom
-      (⟨B, Algebra.subset_adjoin (Set.mem_insert_of_mem A rfl)⟩ : S)
-    let fm : Polynomial F := if h : m < s then g ⟨m, h⟩ else 1
-    let Mmat : Matrix (Fin m) (Fin m) (Polynomial R) :=
-      Matrix.charmatrix (Matrix.of fun j i : Fin m => rmat (j.castLE hm) (i.castLE hm))
-    Polynomial.aeval A fm * (ev Mmat.det).val = 0 := by
-  intro R S hR_le_S _ _ ev fm Mmat
-  have hS_comm : ∀ X ∈ S, ∀ Y ∈ S, X * Y = Y * X := adjoin_comm fun _ hX _ hY => by
-    rcases hX with rfl | rfl <;> rcases hY with rfl | rfl <;>
-      first | rfl | exact hcomm | exact hcomm.symm
-  have hB_mem : B ∈ S := Algebra.subset_adjoin (Set.mem_insert_of_mem A rfl)
-  let Afm : Matrix ι ι F := Polynomial.aeval A fm
-  have hAfm_mem : Afm ∈ R := Polynomial.aeval_mem_adjoin_singleton F A
-  let w : Fin s → (ι → F) := fun j => Afm.mulVec (v j)
-  have hw_zero : ∀ i : Fin s, m ≤ i.val → w i = 0 := fun i hi => by
-    have hm_lt : m < s := lt_of_le_of_lt hi i.isLt
-    obtain ⟨q, hq⟩ := hg_dvd ⟨m, hm_lt⟩ i hi
-    change (Polynomial.aeval A fm).mulVec (v i) = 0
-    rw [show fm = g ⟨m, hm_lt⟩ by simp only [fm, hm_lt, ↓reduceDIte], hq, mul_comm, map_mul,
-      ← Matrix.mulVec_mulVec, hv_ann i, Matrix.mulVec_zero]
-  let φ : Polynomial R →+* Matrix ι ι F := S.val.toRingHom.comp ev
-  have hsys : ∀ j : Fin m, ∑ i : Fin m, (φ (Mmat j i)).mulVec (w (i.castLE hm)) = 0 := fun j => by
-    have hBw : B.mulVec (w (j.castLE hm)) =
-        ∑ i : Fin m, (rmat (j.castLE hm) (i.castLE hm)).val.mulVec (w (i.castLE hm)) := by
-      have hfull : B.mulVec (w (j.castLE hm)) =
-          ∑ i : Fin s, (rmat (j.castLE hm) i).val.mulVec (w i) := by
-        rw [Matrix.mulVec_mulVec, hS_comm B hB_mem Afm (hR_le_S hAfm_mem),
-          ← Matrix.mulVec_mulVec, hrmat (j.castLE hm), Matrix.mulVec_sum]
-        exact Finset.sum_congr rfl fun i _ => by
-          rw [Matrix.mulVec_mulVec,
-            hS_comm Afm (hR_le_S hAfm_mem) _ (hR_le_S (rmat (j.castLE hm) i).property),
-            ← Matrix.mulVec_mulVec]
-      rw [hfull]
-      refine (Finset.sum_of_injOn (Fin.castLE hm) (Fin.castLE_injective hm).injOn
-        (fun _ _ => Finset.mem_univ _) (fun i _ hi => ?_) (fun _ _ => rfl)).symm
-      rw [hw_zero i (not_lt.mp fun h => hi ⟨⟨i.val, h⟩, Finset.mem_univ _, rfl⟩),
-        Matrix.mulVec_zero]
-    have hterm : ∀ i : Fin m, φ (Mmat j i) =
-        (if j = i then B else 0) - (rmat (j.castLE hm) (i.castLE hm)).val := fun i => by
-      by_cases hji : j = i
-      · subst hji
-        simp [φ, ev, Mmat, Matrix.charmatrix_apply_eq]
-      · simp [φ, ev, Mmat, hji]
-    simp_rw [hterm, Matrix.sub_mulVec]
-    rw [Finset.sum_sub_distrib, Finset.sum_eq_single_of_mem j (Finset.mem_univ _)]
-    · simp only [↓reduceIte, hBw, sub_self]
-    · intro i _ hij
-      simp only [Ne.symm hij, ↓reduceIte, Matrix.zero_mulVec]
-  have hkill_w : ∀ l : Fin s, (ev Mmat.det).val.mulVec (w l) = 0 := fun l => by
-    by_cases hl : l.val < m
-    · let l₀ : Fin m := ⟨l.val, hl⟩
-      have hzero_sum : ∑ j : Fin m, (φ (Mmat.adjugate l₀ j)).mulVec
-          (∑ i : Fin m, (φ (Mmat j i)).mulVec (w (i.castLE hm))) = 0 :=
-        Finset.sum_eq_zero fun j _ => by rw [hsys j, Matrix.mulVec_zero]
-      simp_rw [Matrix.mulVec_sum, Matrix.mulVec_mulVec] at hzero_sum
-      rw [Finset.sum_comm] at hzero_sum
-      have hcollapse : ∀ i : Fin m,
-          ∑ j : Fin m, (φ (Mmat.adjugate l₀ j) * φ (Mmat j i)).mulVec (w (i.castLE hm)) =
-          (φ ((Mmat.adjugate * Mmat) l₀ i)).mulVec (w (i.castLE hm)) := fun i => by
-        rw [← Matrix.sum_mulVec]
-        congr 1
-        change (Mmat.adjugate.map φ * Mmat.map φ) l₀ i = ((Mmat.adjugate * Mmat).map φ) l₀ i
-        rw [Matrix.map_mul]
-      simp_rw [hcollapse, Matrix.adjugate_mul] at hzero_sum
-      rw [Finset.sum_eq_single_of_mem l₀ (Finset.mem_univ _)] at hzero_sum
-      · simp only [Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one, l₀,
-          Fin.castLE_mk] at hzero_sum
-        exact hzero_sum
-      · intro i _ hil
-        simp only [Matrix.smul_apply, Matrix.one_apply_ne (Ne.symm hil), smul_eq_mul, mul_zero,
-          map_zero, Matrix.zero_mulVec]
-    · rw [hw_zero l (not_lt.mp hl), Matrix.mulVec_zero]
-  set T := Afm * (ev Mmat.det).val
-  have hT_mem : T ∈ S := Subalgebra.mul_mem S (hR_le_S hAfm_mem) (ev Mmat.det).property
-  apply Matrix.mulVecLin_injective
-  refine LinearMap.ext fun u => ?_
-  obtain ⟨p, rfl⟩ := hv_gen u
-  rw [Matrix.mulVecLin_apply, Matrix.mulVecLin_apply, Matrix.zero_mulVec, Matrix.mulVec_sum]
-  refine Finset.sum_eq_zero fun k _ => ?_
-  rw [Matrix.mulVec_mulVec,
-    hS_comm T hT_mem _ (hR_le_S (Polynomial.aeval_mem_adjoin_singleton F A)),
-    ← Matrix.mulVec_mulVec, show T = (ev Mmat.det).val * Afm from
-      hS_comm Afm (hR_le_S hAfm_mem) _ (ev Mmat.det).property,
-    ← Matrix.mulVec_mulVec, hkill_w k, Matrix.mulVec_zero]
-
 private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
     (fs : List (Polynomial F)) (hmonic : ∀ f ∈ fs, f.Monic)
     (hdeg : ∀ f ∈ fs, 1 ≤ f.natDegree) (hchain : fs.IsChain (· ∣ ·)) :
@@ -212,10 +97,6 @@ private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
   intro d ι A B hcomm
   classical
   let s := fs.length
-  have hcard_ι : Fintype.card ι = (fs.map Polynomial.natDegree).sum := by
-    rw [Fintype.card_sigma]
-    simp only [Fintype.card_fin, d, ← List.sum_ofFn]
-    exact congrArg List.sum (List.ext_getElem (by simp) fun i _ _ => by simp)
   by_cases hι : IsEmpty ι
   · rw [Module.finrank_zero_of_subsingleton]
     exact Nat.zero_le _
@@ -227,64 +108,107 @@ private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
   have hg_dvd : ∀ k₁ k₂ : Fin s, k₁ ≤ k₂ → g k₂ ∣ g k₁ := fun k₁ k₂ hle =>
     hle.eq_or_lt.elim (fun h => h ▸ dvd_refl _) fun hlt =>
       List.pairwise_iff_getElem.mp hchain.pairwise _ _ _ _ (Fin.rev_lt_rev.mpr hlt)
+  let R := Algebra.adjoin F ({A} : Set (Matrix ι ι F))
+  let S := Algebra.adjoin F ({A, B} : Set (Matrix ι ι F))
+  have hR_le_S : R ≤ S := Algebra.adjoin_mono (Set.singleton_subset_iff.mpr (Set.mem_insert A _))
+  have : IsMulCommutative S :=
+    Algebra.isMulCommutative_adjoin F (Set.pairwise_pair.mpr fun _ => ⟨hcomm, hcomm.symm⟩)
+  have : Nontrivial R := ⟨⟨0, 1, fun h => zero_ne_one (congrArg Subtype.val h)⟩⟩
+  let : Algebra R S := (Subalgebra.inclusion hR_le_S).toRingHom.toAlgebra
+  have : IsScalarTower R S (ι → F) := IsScalarTower.of_algebraMap_smul fun _ _ => rfl
+  have : SMulCommClass R S (ι → F) :=
+    ⟨fun r x u => by rw [← algebraMap_smul S r, smul_smul, mul_comm, ← smul_smul, algebraMap_smul]⟩
+  let A_R : R := ⟨A, Algebra.subset_adjoin rfl⟩
+  let A_S : S := algebraMap R S A_R
+  let B_S : S := ⟨B, Algebra.subset_adjoin (Set.mem_insert_of_mem A rfl)⟩
+  let ev : Polynomial R →ₐ[R] S := Polynomial.aeval B_S
+  have hAR : ∀ f : Polynomial F, (Polynomial.aeval A_R f).val = Polynomial.aeval A f := fun f =>
+    (Polynomial.aeval_algHom_apply R.val A_R f).symm
   let v : Fin s → (ι → F) := fun k => Pi.single ⟨eRev k, ⟨0, hg_deg k⟩⟩ 1
-  have hv_ann : ∀ k : Fin s, (Polynomial.aeval A (g k)).mulVec (v k) = 0 := fun k =>
+  have hv_ann : ∀ k : Fin s, Polynomial.aeval A_R (g k) • v k = 0 := fun k =>
     funext fun ⟨l, i⟩ => by
-      rw [aeval_blockDiagonal', blockDiagonal'_mulVec_single, Pi.zero_apply]
+      change (Polynomial.aeval A_R (g k)).val.mulVec (v k) ⟨l, i⟩ = 0
+      rw [hAR, aeval_blockDiagonal', blockDiagonal'_mulVec_single]
       split_ifs with h
       · rw [← (charpoly_and_minpoly_companionMat (hg_monic k) rfl).2, minpoly.aeval,
           Matrix.zero_mulVec]
         rfl
       · rfl
-  have hv_gen : ∀ u : ι → F, ∃ p : Fin s → Polynomial F,
-      u = ∑ k : Fin s, (Polynomial.aeval A (p k)).mulVec (v k) := fun u => by
-    refine ⟨fun k => ((Polynomial.degreeLTEquiv F (d (eRev k))).symm fun j => u ⟨eRev k, j⟩).val,
-      ?_⟩
-    ext ⟨l, i⟩
-    obtain ⟨k₀, rfl⟩ := eRev.surjective l
-    rw [Finset.sum_apply, Finset.sum_eq_single_of_mem k₀ (Finset.mem_univ _)]
-    · rw [aeval_blockDiagonal', blockDiagonal'_mulVec_single,
-        dite_eq_left_of_eq_true (eq_true rfl),
-        aeval_companionMat_mulVec_single_zero (hg_deg k₀) _ (Submodule.coe_mem _)]
-      exact (congrFun ((Polynomial.degreeLTEquiv F (d (eRev k₀))).apply_symm_apply
-        fun j => u ⟨eRev k₀, j⟩) i).symm
-    · intro k _ hkk₀
-      rw [aeval_blockDiagonal', blockDiagonal'_mulVec_single,
-        dite_eq_right_iff.mpr fun h => absurd h (eRev.injective.ne hkk₀.symm)]
-  let R := Algebra.adjoin F ({A} : Set (Matrix ι ι F))
-  let S := Algebra.adjoin F ({A, B} : Set (Matrix ι ι F))
-  have hR_le_S : R ≤ S := Algebra.adjoin_mono (Set.singleton_subset_iff.mpr (Set.mem_insert A _))
-  let : CommRing R := commRingOfComm (adjoin_comm fun _ hX _ hY =>
-    (Set.mem_singleton_iff.mp hX).symm ▸ (Set.mem_singleton_iff.mp hY).symm ▸ rfl)
-  let : CommRing S := commRingOfComm (adjoin_comm fun _ hX _ hY => by
-    rcases hX with rfl | rfl <;> rcases hY with rfl | rfl <;>
-      first | rfl | exact hcomm | exact hcomm.symm)
-  have : Nontrivial R := ⟨⟨0, 1, fun h => zero_ne_one (congrArg Subtype.val h)⟩⟩
-  let inc : R →+* S := (Subalgebra.inclusion hR_le_S).toRingHom
-  let ev : Polynomial R →+* S :=
-    Polynomial.eval₂RingHom inc ⟨B, Algebra.subset_adjoin (Set.mem_insert_of_mem A rfl)⟩
+  have hv_span : Submodule.span R (Set.range v) = ⊤ := eq_top_iff.mpr fun u _ => by
+    let p : Fin s → Polynomial F :=
+      fun k => ((Polynomial.degreeLTEquiv F (d (eRev k))).symm fun j => u ⟨eRev k, j⟩).val
+    have hu : u = ∑ k : Fin s, Polynomial.aeval A_R (p k) • v k := by
+      ext ⟨l, i⟩
+      obtain ⟨k₀, rfl⟩ := eRev.surjective l
+      rw [Finset.sum_apply, Finset.sum_eq_single_of_mem k₀ (Finset.mem_univ _)]
+      · change u ⟨eRev k₀, i⟩ = (Polynomial.aeval A_R (p k₀)).val.mulVec (v k₀) ⟨eRev k₀, i⟩
+        rw [hAR, aeval_blockDiagonal', blockDiagonal'_mulVec_single,
+          dite_eq_left_of_eq_true (eq_true rfl),
+          aeval_companionMat_mulVec_single_zero (hg_deg k₀) _ (Submodule.coe_mem _)]
+        exact (congrFun ((Polynomial.degreeLTEquiv F (d (eRev k₀))).apply_symm_apply
+          fun j => u ⟨eRev k₀, j⟩) i).symm
+      · intro k _ hkk₀
+        change (Polynomial.aeval A_R (p k)).val.mulVec (v k) ⟨eRev k₀, i⟩ = 0
+        rw [hAR, aeval_blockDiagonal', blockDiagonal'_mulVec_single,
+          dite_eq_right_iff.mpr fun h => absurd h (eRev.injective.ne hkk₀.symm)]
+    exact hu ▸ Submodule.sum_mem _ fun k _ =>
+      Submodule.smul_mem _ _ (Submodule.subset_span ⟨k, rfl⟩)
   have hev_surj : Function.Surjective ev := fun ⟨X, hX⟩ =>
     Algebra.adjoin_induction
-      (by
-        rintro _ (rfl | rfl)
-        · exact ⟨Polynomial.C ⟨A, Algebra.subset_adjoin rfl⟩, Subtype.ext (by simp [ev, inc])⟩
-        · exact ⟨Polynomial.X, Polynomial.eval₂_X inc _⟩)
-      (fun c => ⟨Polynomial.C ⟨algebraMap F _ c, Subalgebra.algebraMap_mem R c⟩,
-        Subtype.ext (by simp [ev, inc])⟩)
+      (by rintro _ (rfl | rfl)
+          · exact ⟨Polynomial.C A_R, Subtype.ext (by rw [Polynomial.aeval_C]; rfl)⟩
+          · exact ⟨Polynomial.X, Polynomial.aeval_X B_S⟩)
+      (fun c => ⟨Polynomial.C (algebraMap F R c), Subtype.ext (by rw [Polynomial.aeval_C]; rfl)⟩)
       (fun _ _ _ _ ⟨Q₁, h₁⟩ ⟨Q₂, h₂⟩ => ⟨Q₁ + Q₂, by simp [h₁, h₂]⟩)
       (fun _ _ _ _ ⟨Q₁, h₁⟩ ⟨Q₂, h₂⟩ => ⟨Q₁ * Q₂, by simp [h₁, h₂]⟩) hX
-  choose rmat hrmat using (fun j : Fin s => by
-    obtain ⟨p, hp⟩ := hv_gen (B.mulVec (v j))
-    exact ⟨fun i => ⟨Polynomial.aeval A (p i), Polynomial.aeval_mem_adjoin_singleton F A⟩, hp⟩ :
-      ∀ j : Fin s, ∃ r : Fin s → R, B.mulVec (v j) = ∑ i : Fin s, (r i).val.mulVec (v i))
-  let Dpoly : ∀ (m : ℕ) (_ : m ≤ s), Polynomial R := fun m hm =>
-    (Matrix.charmatrix (Matrix.of fun j i : Fin m => rmat (j.castLE hm) (i.castLE hm))).det
-  have hD_deg : ∀ (m : ℕ) (hm : m ≤ s), (Dpoly m hm).natDegree = m := fun m hm => by
-    change (Matrix.charpoly _).natDegree = m
-    rw [Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin]
-  have hkey := wadsworth_charpoly_annihilates hcomm hg_dvd hv_ann hv_gen rmat hrmat
+  let fm (m : ℕ) : Polynomial F := if h : m < s then g ⟨m, h⟩ else 1
+  have hD_exists : ∀ (m : ℕ) (_ : m ≤ s), ∃ D : Polynomial R,
+      D.Monic ∧ D.natDegree = m ∧ Polynomial.aeval A_S (fm m) * ev D = 0 := fun m hm => by
+    let Afm : R := Polynomial.aeval A_R (fm m)
+    have hAfm_S : algebraMap R S Afm = Polynomial.aeval A_S (fm m) :=
+      (Polynomial.aeval_algHom_apply (Subalgebra.inclusion hR_le_S) A_R (fm m)).symm
+    let W : Submodule S (ι → F) := LinearMap.range (Algebra.lsmul S S (ι → F) (algebraMap R S Afm))
+    let WR : Submodule R (ι → F) := W.restrictScalars R
+    have hW_span : WR = Submodule.span R (Set.range fun i : Fin m => Afm • v (i.castLE hm)) := by
+      refine le_antisymm ?_ (Submodule.span_le.mpr fun _ ⟨i, hi⟩ => hi ▸ ⟨v (i.castLE hm), rfl⟩)
+      have hmap : WR = Submodule.map (Algebra.lsmul R R (ι → F) (algebraMap R S Afm)) ⊤ := by
+        rw [← LinearMap.range_eq_map]
+        exact Submodule.ext fun _ => Iff.rfl
+      rw [hmap, ← hv_span, Submodule.map_span, Submodule.span_le]
+      rintro _ ⟨_, ⟨k, rfl⟩, rfl⟩
+      by_cases hkm : k.val < m
+      · exact Submodule.subset_span ⟨⟨k.val, hkm⟩, rfl⟩
+      · have hm_lt : m < s := lt_of_le_of_lt (not_lt.mp hkm) k.isLt
+        obtain ⟨q, hq⟩ := hg_dvd ⟨m, hm_lt⟩ k (not_lt.mp hkm)
+        suffices Afm • v k = 0 from show Afm • v k ∈ _ from this ▸ Submodule.zero_mem _
+        simp only [Afm, fm, hm_lt, ↓reduceDIte]
+        rw [hq, mul_comm, map_mul, mul_smul, hv_ann k, smul_zero]
+    have : Module.Finite R WR :=
+      Module.Finite.iff_fg.mpr (hW_span ▸ Submodule.fg_span (Set.finite_range _))
+    have hrank : (⊤ : Submodule R WR).spanFinrank ≤ m := by
+      rw [Submodule.spanFinrank_top, hW_span]
+      refine (Submodule.spanFinrank_span_le_ncard_of_finite (Set.finite_range _)).trans ?_
+      rw [Set.ncard_eq_toFinset_card', Set.toFinset_range]
+      exact Finset.card_image_le.trans (by simp only [Finset.card_univ, Fintype.card_fin, le_rfl])
+    obtain ⟨p, hp_monic, hp_deg, hp_zero⟩ :=
+      LinearMap.exists_monic_and_natDegree_eq_and_aeval_eq_zero R (M := WR)
+        (Algebra.lsmul R R WR B_S)
+    let D := p * Polynomial.X ^ (m - p.natDegree)
+    refine ⟨D, hp_monic.mul (Polynomial.monic_X_pow _),
+      by rw [hp_monic.natDegree_mul (Polynomial.monic_X_pow _), Polynomial.natDegree_X_pow]; omega,
+      ?_⟩
+    have hact0 : Algebra.lsmul R R WR (ev D) = 0 := by
+      dsimp only [ev]
+      rw [← Polynomial.aeval_algHom_apply, map_mul, hp_zero, zero_mul]
+    rw [← hAfm_S]
+    refine Subtype.ext (Matrix.mulVecLin_injective (LinearMap.ext fun u => ?_))
+    have h1 := congrArg Subtype.val (LinearMap.congr_fun hact0 ⟨Afm • u, ⟨u, rfl⟩⟩)
+    rw [Matrix.mulVecLin_apply, Matrix.mulVecLin_apply, ZeroMemClass.coe_zero, Matrix.zero_mulVec,
+      mul_comm]
+    exact (mul_smul (ev D) (algebraMap R S Afm) u).trans h1
+  choose D hD_monic hD_deg hD_ann using hD_exists
   let gen : ((k : Fin s) × Fin (g k).natDegree) → S := fun ⟨k, j⟩ =>
-    ⟨A, hR_le_S (Algebra.subset_adjoin rfl)⟩ ^ j.val * ev (Dpoly k.val (Nat.le_of_lt k.isLt))
+    A_S ^ j.val * ev (D k.val (Nat.le_of_lt k.isLt))
   let L : Submodule F S := Submodule.span F (Set.range gen)
   have hspan_ev : ∀ (k : ℕ) (hk : k ≤ s) (Q : Polynomial R),
       (∀ t : ℕ, k ≤ t → Q.coeff t = 0) → ev Q ∈ L := fun k => by
@@ -296,34 +220,30 @@ private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
       exact Submodule.zero_mem L
     | succ k ih =>
       intro hk Q hQ
-      let Dk := Dpoly k (Nat.le_of_lt hk)
+      let Dk := D k (Nat.le_of_lt hk)
       have hQ'_lt : ∀ t : ℕ, k ≤ t → (Q - Polynomial.C (Q.coeff k) * Dk).coeff t = 0 :=
         fun t ht => by
           rw [Polynomial.coeff_sub, Polynomial.coeff_C_mul]
           rcases ht.eq_or_lt with rfl | hgt
           · rw [show Dk.coeff k = 1 from
-              hD_deg k (Nat.le_of_lt hk) ▸ (Matrix.charpoly_monic _).leadingCoeff,
+              hD_deg k (Nat.le_of_lt hk) ▸ (hD_monic k (Nat.le_of_lt hk)).leadingCoeff,
               mul_one, sub_self]
           · rw [hQ t hgt, Polynomial.coeff_eq_zero_of_natDegree_lt (p := Dk)
               ((hD_deg k (Nat.le_of_lt hk)).symm ▸ hgt), mul_zero, sub_zero]
-      have hc_mem : inc (Q.coeff k) * ev Dk ∈ L := by
-        obtain ⟨q, hq⟩ : (Q.coeff k).val ∈ (Polynomial.aeval (R := F) A).range := by
-          rw [← Algebra.adjoin_singleton_eq_range_aeval]
-          exact (Q.coeff k).property
+      have hc_mem : algebraMap R S (Q.coeff k) * ev Dk ∈ L := by
+        obtain ⟨q, hq⟩ : (Q.coeff k).val ∈ (Polynomial.aeval (R := F) A).range :=
+          Algebra.adjoin_singleton_eq_range_aeval F A ▸ (Q.coeff k).property
         let gk := g ⟨k, hk⟩
-        have hrem : inc (Q.coeff k) * ev Dk =
-            Polynomial.aeval (⟨A, hR_le_S (Algebra.subset_adjoin rfl)⟩ : S) (q %ₘ gk) *
-              ev Dk := by
-          apply Subtype.ext
+        have hrem : algebraMap R S (Q.coeff k) * ev Dk =
+            Polynomial.aeval A_S (q %ₘ gk) * ev Dk := by
           have hk_lt : k < s := hk
-          have hkey_k : Polynomial.aeval A gk * (ev Dk).val = 0 := by
-            simpa only [hk_lt, ↓reduceDIte] using hkey k (Nat.le_of_lt hk)
-          change (Q.coeff k).val * (ev Dk).val = _
-          rw [show (Q.coeff k).val = Polynomial.aeval A q from hq.symm, Subalgebra.coe_mul,
-            ← Subalgebra.coe_val, ← Polynomial.aeval_algHom_apply, Subalgebra.coe_val]
+          have hkey_k : Polynomial.aeval A_S gk * ev Dk = 0 := by
+            simpa only [fm, gk, hk_lt, ↓reduceDIte] using hD_ann k (Nat.le_of_lt hk)
+          have hq_eq : algebraMap R S (Q.coeff k) = Polynomial.aeval A_S q :=
+            Subtype.ext (hq.symm.trans (Polynomial.aeval_algHom_apply S.val A_S q))
+          rw [hq_eq]
           conv_lhs => rw [← Polynomial.modByMonic_add_div q gk]
-          rw [mul_comm gk, map_add, map_mul, Matrix.add_mul, Matrix.mul_assoc, hkey_k,
-            Matrix.mul_zero, add_zero]
+          rw [mul_comm gk, map_add, map_mul, add_mul, mul_assoc, hkey_k, mul_zero, add_zero]
         have hr_lt : (q %ₘ gk).natDegree < gk.natDegree :=
           Polynomial.natDegree_modByMonic_lt q (hg_monic ⟨k, hk⟩) fun h =>
             Nat.not_succ_le_zero 0 (by
@@ -334,23 +254,21 @@ private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
           smul_mul_assoc]
         exact Submodule.smul_mem L _
           (Submodule.subset_span ⟨⟨⟨k, hk⟩, ⟨j, Finset.mem_range.mp hj⟩⟩, rfl⟩)
-      have hsplit : ev Q = ev (Q - Polynomial.C (Q.coeff k) * Dk) + inc (Q.coeff k) * ev Dk := by
-        rw [← show ev (Polynomial.C (Q.coeff k)) = inc (Q.coeff k) from Polynomial.eval₂_C inc _,
-          ← map_mul, ← map_add, sub_add_cancel]
+      have hsplit : ev Q =
+          ev (Q - Polynomial.C (Q.coeff k) * Dk) + algebraMap R S (Q.coeff k) * ev Dk := by
+        rw [← Polynomial.aeval_C B_S (Q.coeff k), ← map_mul, ← map_add, sub_add_cancel]
       exact hsplit ▸ Submodule.add_mem L (ih (Nat.le_of_lt hk) _ hQ'_lt) hc_mem
   have hL_top : L = ⊤ := eq_top_iff.mpr fun x _ => by
     obtain ⟨Q, rfl⟩ := hev_surj x
-    have hDs0 : ev (Dpoly s le_rfl) = 0 := Subtype.ext <| by
-      change (ev (Dpoly s le_rfl)).val = 0
-      simpa only [lt_irrefl, ↓reduceDIte, map_one, Matrix.one_mul] using hkey s le_rfl
-    have hrem : ev Q = ev (Q %ₘ Dpoly s le_rfl) := by
+    have hDs0 : ev (D s le_rfl) = 0 := by
+      simpa only [fm, lt_irrefl, ↓reduceDIte, map_one, one_mul] using hD_ann s le_rfl
+    have hrem : ev Q = ev (Q %ₘ D s le_rfl) := by
       simpa only [map_add, map_mul, hDs0, zero_mul, add_zero] using
-        (congrArg ev (Polynomial.modByMonic_add_div Q (Dpoly s le_rfl))).symm
-    have hDs_monic : (Dpoly s le_rfl).Monic := Matrix.charpoly_monic _
+        (congrArg ev (Polynomial.modByMonic_add_div Q (D s le_rfl))).symm
     rw [hrem]
     exact hspan_ev s le_rfl _ fun t ht => Polynomial.coeff_eq_zero_of_degree_lt <|
-      (Polynomial.degree_modByMonic_lt Q hDs_monic).trans_le <| by
-        rw [Polynomial.degree_eq_natDegree hDs_monic.ne_zero, hD_deg s le_rfl]
+      (Polynomial.degree_modByMonic_lt Q (hD_monic s le_rfl)).trans_le <| by
+        rw [Polynomial.degree_eq_natDegree (hD_monic s le_rfl).ne_zero, hD_deg s le_rfl]
         exact_mod_cast ht
   calc Module.finrank F S
       = Module.finrank F L := by rw [hL_top, finrank_top]
@@ -358,8 +276,8 @@ private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
     _ ≤ Fintype.card ((k : Fin s) × Fin (g k).natDegree) :=
         Set.toFinset_range gen ▸ Finset.card_image_le
     _ = (fs.map Polynomial.natDegree).sum := by
-        rw [Fintype.card_sigma, Fintype.sum_equiv eRev _ (fun k => Fintype.card (Fin (d k)))
-          (fun _ => rfl), ← Fintype.card_sigma, hcard_ι]
+        rw [Fintype.card_sigma, Fintype.sum_equiv eRev _ (fun k => (fs[k.val]'(k.isLt)).natDegree)
+          (fun _ => Fintype.card_fin _), ← List.sum_ofFn, List.ofFn_getElem_eq_map]
 
 /-- Gerstenhaber's commuting-matrices theorem [Gerstenhaber1961; Wadsworth1990] over every field
 `F` (finite or infinite, arbitrary characteristic, including `n = 0`): any two commuting `n × n`
@@ -380,43 +298,22 @@ theorem gerstenhaber_commuting_finrank_le (F : Type u) [Field F] {n : ℕ}
 
 /-! ### 2. Schur–Jacobson bound via algebraic-closure descent and Nakayama's lemma -/
 
-private lemma schur_local_nilpotent_finrank_le {K : Type*} [Field K] {n : ℕ} (hn : 1 ≤ n)
-    (𝒜 : Subalgebra K (Matrix (Fin n) (Fin n) K))
-    (hcomm : ∀ X ∈ 𝒜, ∀ Y ∈ 𝒜, X * Y = Y * X)
-    (hnilp_char : ∀ A ∈ 𝒜, ∃ r : K, (A - r • (1 : Matrix (Fin n) (Fin n) K)) ^ n = 0) :
-    Module.finrank K 𝒜 ≤ n ^ 2 / 4 + 1 := by
-  let : CommRing 𝒜 := commRingOfComm hcomm
-  have : Module.Finite 𝒜 (Fin n → K) := Module.Finite.of_restrictScalars_finite K 𝒜 (Fin n → K)
-  let 𝒩 : Ideal 𝒜 :=
-    { carrier := {N : 𝒜 | N.val ^ n = 0}
-      zero_mem' := zero_pow (by omega)
-      add_mem' := fun {N₁ N₂} h₁ h₂ => by
-        obtain ⟨r, hr⟩ := hnilp_char (N₁ + N₂).val (N₁ + N₂).property
-        obtain ⟨k, hk⟩ : IsNilpotent (r • (1 : Matrix (Fin n) (Fin n) K)) := by
-          have h := Commute.isNilpotent_sub (hcomm _ (N₁ + N₂).property _
-            (Subalgebra.sub_mem 𝒜 (N₁ + N₂).property
-              (Subalgebra.smul_mem 𝒜 (Subalgebra.one_mem 𝒜) r)))
-            (Commute.isNilpotent_add (hcomm _ N₁.property _ N₂.property) ⟨n, h₁⟩ ⟨n, h₂⟩) ⟨n, hr⟩
-          rwa [sub_sub_cancel] at h
-        have hr0 : r = 0 := by
-          rw [← Algebra.algebraMap_eq_smul_one, ← map_pow, Algebra.algebraMap_eq_smul_one] at hk
-          exact eq_zero_of_pow_eq_zero (by simpa using congrFun (congrFun hk ⟨0, hn⟩) ⟨0, hn⟩)
-        rw [hr0, zero_smul, sub_zero] at hr
-        exact hr
-      smul_mem' := fun A {N} hN => by
-        change (A.val * N.val) ^ n = 0
-        rw [Commute.mul_pow (hcomm A.val A.property N.val N.property), hN, Matrix.mul_zero] }
-  have h𝒩_jac : 𝒩 ≤ Ring.jacobson 𝒜 := fun N hN => Ring.mem_jacobson_iff.mpr fun Y => by
-    rw [add_comm]
-    refine IsNilpotent.isUnit_one_add ⟨n, Subtype.ext ?_⟩
-    rw [SubmonoidClass.coe_pow, Subalgebra.coe_mul,
-      Commute.mul_pow (hcomm N.val N.property Y.val Y.property), hN, Matrix.zero_mul,
-      ZeroMemClass.coe_zero]
+private lemma schur_local_nilpotent_finrank_le {K : Type u} {V : Type v} [Field K]
+    [AddCommGroup V] [Module K V] [FiniteDimensional K V]
+    (𝒜 : Subalgebra K (Module.End K V)) [IsMulCommutative 𝒜]
+    (hlocal : ∀ A : 𝒜, ∃ r : K, IsNilpotent (A - algebraMap K 𝒜 r)) :
+    Module.finrank K 𝒜 ≤ Module.finrank K V ^ 2 / 4 + 1 := by
+  have : Module.Finite 𝒜 V := Module.Finite.of_restrictScalars_finite K 𝒜 V
+  let 𝒩 : Ideal 𝒜 := nilradical 𝒜
+  have h𝒩_jac : 𝒩 ≤ Ring.jacobson 𝒜 :=
+    Ideal.jacobson_bot (R := 𝒜) ▸ Ideal.radical_le_jacobson (I := (⊥ : Ideal 𝒜))
   have hdim_𝒜_le : Module.finrank K 𝒜 ≤ 1 + Module.finrank K (𝒩.restrictScalars K) := by
     have htop : Submodule.span K {(1 : 𝒜)} ⊔ 𝒩.restrictScalars K = ⊤ := eq_top_iff.mpr fun A _ => by
-      obtain ⟨r, hr⟩ := hnilp_char A.val A.property
-      rw [show A = r • (1 : 𝒜) + (A - r • (1 : 𝒜)) from (add_sub_cancel _ _).symm]
-      exact Submodule.add_mem_sup (Submodule.smul_mem _ r (Submodule.subset_span rfl)) hr
+      obtain ⟨r, hr⟩ := hlocal A
+      simpa only [Algebra.algebraMap_eq_smul_one, add_sub_cancel] using
+        Submodule.add_mem_sup
+          (Submodule.smul_mem _ r (Submodule.subset_span (Set.mem_singleton (1 : 𝒜))))
+          (show A - algebraMap K 𝒜 r ∈ 𝒩.restrictScalars K from mem_nilradical.mpr hr)
     have hsup := Submodule.finrank_sup_add_finrank_inf_eq
       (Submodule.span K {(1 : 𝒜)}) (𝒩.restrictScalars K)
     rw [htop, finrank_top] at hsup
@@ -424,21 +321,21 @@ private lemma schur_local_nilpotent_finrank_le {K : Type*} [Field K] {n : ℕ} (
       simpa only [Set.toFinset_singleton, Finset.card_singleton] using
         finrank_span_le_card ({(1 : 𝒜)} : Set 𝒜)
     omega
-  let W : Submodule 𝒜 (Fin n → K) := 𝒩 • (⊤ : Submodule 𝒜 (Fin n → K))
-  let WK : Submodule K (Fin n → K) := W.restrictScalars K
+  let W : Submodule 𝒜 V := 𝒩 • (⊤ : Submodule 𝒜 V)
+  let WK : Submodule K V := W.restrictScalars K
+  set n := Module.finrank K V
   set q := Module.finrank K WK
-  have hq_le : q ≤ n := (Submodule.finrank_le WK).trans_eq (Module.finrank_fin_fun K)
+  have hq_le : q ≤ n := Submodule.finrank_le WK
   set p := n - q
-  have hquot_dim : Module.finrank K ((Fin n → K) ⧸ WK) = p := by
-    have h := Submodule.finrank_quotient_add_finrank WK
-    rw [Module.finrank_fin_fun] at h
+  have hquot_dim : Module.finrank K (V ⧸ WK) = p := by
+    have := Submodule.finrank_quotient_add_finrank WK
     omega
-  let bQ := (Module.finBasis K ((Fin n → K) ⧸ WK)).reindex (finCongr hquot_dim)
+  let bQ := (Module.finBasis K (V ⧸ WK)).reindex (finCongr hquot_dim)
   choose v hv using fun i : Fin p => Submodule.Quotient.mk_surjective WK (bQ i)
-  let V𝒜 : Submodule 𝒜 (Fin n → K) := Submodule.span 𝒜 (Set.range v)
-  have hV𝒜_top : (⊤ : Submodule 𝒜 (Fin n → K)) ≤ V𝒜 :=
+  let V𝒜 : Submodule 𝒜 V := Submodule.span 𝒜 (Set.range v)
+  have hV𝒜_top : (⊤ : Submodule 𝒜 V) ≤ V𝒜 :=
     Submodule.le_of_le_smul_of_le_jacobson Module.Finite.fg_top h𝒩_jac fun x _ => by
-      let u : Fin n → K := ∑ i : Fin p, (bQ.repr (Submodule.Quotient.mk x) i) • v i
+      let u : V := ∑ i : Fin p, (bQ.repr (Submodule.Quotient.mk x) i) • v i
       have hu : u ∈ V𝒜 := Submodule.sum_mem _ fun i _ => by
         rw [← algebraMap_smul 𝒜]
         exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
@@ -447,21 +344,23 @@ private lemma schur_local_nilpotent_finrank_le {K : Type*} [Field K] {n : ℕ} (
         rw [map_sub, sub_eq_zero, map_sum]
         exact (bQ.sum_repr (Submodule.mkQ WK x)).symm.trans (Finset.sum_congr rfl fun i _ =>
           (map_smul (Submodule.mkQ WK) _ _).symm ▸ congrArg (_ • ·) (hv i).symm)
-      rw [show x = u + (x - u) from (add_sub_cancel u x).symm]
-      exact Submodule.add_mem_sup hu hdiff
+      simpa only [add_sub_cancel] using Submodule.add_mem_sup hu hdiff
   let Φ : 𝒩.restrictScalars K →ₗ[K] (Fin p → WK) :=
     { toFun := fun N i =>
         ⟨N.val • v i, Submodule.smul_mem_smul (I := 𝒩) N.property Submodule.mem_top⟩
       map_add' := fun _ _ => funext fun _ => Subtype.ext (add_smul ..)
       map_smul' := fun _ _ => funext fun _ => Subtype.ext (smul_assoc ..) }
-  have hΦ_inj : Function.Injective Φ := (injective_iff_map_eq_zero Φ).mpr fun N hN => by
-    refine Subtype.ext (Subtype.ext (Matrix.mulVecLin_injective (LinearMap.ext fun x => ?_)))
-    simp only [Matrix.mulVecLin_apply, ZeroMemClass.coe_zero, Matrix.zero_mulVec]
-    change N.val • x = 0
-    refine Submodule.span_induction (p := fun y _ => N.val • y = 0)
-      (fun _ h => Exists.elim h fun i hi => hi ▸ congrArg Subtype.val (congrFun hN i))
-      (smul_zero _) (fun _ _ _ _ ha hb => by rw [smul_add, ha, hb, add_zero])
-      (fun A _ _ ha => by rw [smul_comm, ha, smul_zero]) (hV𝒜_top Submodule.mem_top)
+  have hΦ_inj : Function.Injective Φ :=
+    LinearMap.ker_eq_bot.mp <| eq_bot_iff.mpr fun (N : 𝒩.restrictScalars K) hN => by
+      rw [Submodule.mem_bot]
+      have hN0 : N.val.val = 0 := LinearMap.ext fun x => by
+        change N.val • x = 0
+        refine Submodule.span_induction (p := fun y _ => N.val • y = 0)
+          (fun _ h => Exists.elim h fun i hi =>
+            hi ▸ congrArg Subtype.val (congrFun (LinearMap.mem_ker.mp hN) i))
+          (smul_zero _) (fun _ _ _ _ ha hb => by rw [smul_add, ha, hb, add_zero])
+          (fun A _ _ ha => by rw [smul_comm, ha, smul_zero]) (hV𝒜_top Submodule.mem_top)
+      exact Subtype.ext (Subtype.ext hN0)
   have hdim_𝒩_le : Module.finrank K (𝒩.restrictScalars K) ≤ p * q := by
     have hle := LinearMap.finrank_le_finrank_of_injective hΦ_inj
     rwa [Module.finrank_pi_fintype, Finset.sum_const, Finset.card_fin, smul_eq_mul] at hle
@@ -471,186 +370,104 @@ private lemma schur_local_nilpotent_finrank_le {K : Type*} [Field K] {n : ℕ} (
       nlinarith [sq_nonneg ((p : ℤ) - (q : ℤ))])
   omega
 
-private lemma schur_coprime_charpoly_split {K : Type*} [Field K] {n : ℕ}
-    (𝒜 : Subalgebra K (Matrix (Fin n) (Fin n) K))
-    (hcomm : ∀ X ∈ 𝒜, ∀ Y ∈ 𝒜, X * Y = Y * X)
-    {A : Matrix (Fin n) (Fin n) K} (hA : A ∈ 𝒜) {f₁ g : Polynomial K} {r₁ r₂ : K}
-    (hfac : A.charpoly = f₁ * g) (hcop : IsCoprime f₁ g)
-    (hr₁ : f₁.IsRoot r₁) (hr₂ : g.IsRoot r₂) :
-    ∃ (a b : ℕ) (𝒜₁ : Subalgebra K (Matrix (Fin a) (Fin a) K))
-      (𝒜₂ : Subalgebra K (Matrix (Fin b) (Fin b) K)),
-      1 ≤ a ∧ 1 ≤ b ∧ a + b = n ∧
-      (∀ X ∈ 𝒜₁, ∀ Y ∈ 𝒜₁, X * Y = Y * X) ∧
-      (∀ X ∈ 𝒜₂, ∀ Y ∈ 𝒜₂, X * Y = Y * X) ∧
-      Module.finrank K 𝒜 ≤ Module.finrank K 𝒜₁ + Module.finrank K 𝒜₂ := by
-  let : CommRing 𝒜 := commRingOfComm hcomm
-  rcases hcop with ⟨u, v, huv⟩
-  let V₁ := LinearMap.ker (Polynomial.aeval A f₁).mulVecLin
-  let V₂ := LinearMap.ker (Polynomial.aeval A g).mulVecLin
-  have hinf : V₁ ⊓ V₂ = ⊥ := eq_bot_iff.mpr fun x ⟨hx₁, hx₂⟩ => (Submodule.mem_bot K).mpr <| by
-    have h1 : (Polynomial.aeval A (u * f₁ + v * g)).mulVec x = x := by
-      rw [huv, map_one, Matrix.one_mulVec]
-    rw [map_add, map_mul, map_mul, Matrix.add_mulVec, ← Matrix.mulVec_mulVec,
-      ← Matrix.mulVec_mulVec, show (Polynomial.aeval A f₁).mulVec x = 0 from hx₁,
-      show (Polynomial.aeval A g).mulVec x = 0 from hx₂, Matrix.mulVec_zero,
-      Matrix.mulVec_zero, add_zero] at h1
-    exact h1.symm
-  have hsup : V₁ ⊔ V₂ = ⊤ := eq_top_iff.mpr fun x _ => by
-    rw [show x = (Polynomial.aeval A (v * g)).mulVec x + (Polynomial.aeval A (u * f₁)).mulVec x
-      by rw [← Matrix.add_mulVec, ← map_add, add_comm, huv, map_one, Matrix.one_mulVec]]
-    refine Submodule.add_mem_sup ?_ ?_
-    · rw [LinearMap.mem_ker, Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, ← map_mul,
-        show f₁ * (v * g) = v * (f₁ * g) by ring, ← hfac, map_mul,
-        Matrix.aeval_self_charpoly A, Matrix.mul_zero, Matrix.zero_mulVec]
-    · rw [LinearMap.mem_ker, Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, ← map_mul,
-        show g * (u * f₁) = u * (f₁ * g) by ring, ← hfac, map_mul,
-        Matrix.aeval_self_charpoly A, Matrix.mul_zero, Matrix.zero_mulVec]
-  have hpos : ∀ {p : Polynomial K} {r : K}, p.IsRoot r → A.charpoly.IsRoot r →
-      1 ≤ Module.finrank K (LinearMap.ker (Polynomial.aeval A p).mulVecLin) := fun {p r} hp hc => by
-    obtain ⟨x, hx⟩ := ((Module.End.hasEigenvalue_iff_isRoot_charpoly A.mulVecLin r).mpr
-      (by rwa [Matrix.charpoly_mulVecLin])).exists_hasEigenvector
-    obtain ⟨q, hq⟩ := Polynomial.dvd_iff_isRoot.mpr hp
-    have hxV : x ∈ LinearMap.ker (Polynomial.aeval A p).mulVecLin := by
-      rw [LinearMap.mem_ker, Matrix.mulVecLin_apply, hq, mul_comm, map_mul, map_sub,
-        Polynomial.aeval_X, Polynomial.aeval_C, Algebra.algebraMap_eq_smul_one,
-        ← Matrix.mulVec_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
-        show A.mulVec x = r • x from hx.apply_eq_smul, sub_self, Matrix.mulVec_zero]
-    by_contra h0
-    have hbot : LinearMap.ker (Polynomial.aeval A p).mulVecLin = ⊥ :=
-      Submodule.finrank_eq_zero.mp (by omega)
-    exact hx.right (by rwa [hbot, Submodule.mem_bot] at hxV)
-  have hV₁_pos := hpos hr₁ (by rw [Polynomial.IsRoot, hfac, Polynomial.eval_mul, hr₁, zero_mul])
-  have hV₂_pos := hpos hr₂ (by rw [Polynomial.IsRoot, hfac, Polynomial.eval_mul, hr₂, mul_zero])
-  have hab_sum : Module.finrank K V₁ + Module.finrank K V₂ = n := by
-    have h := Submodule.finrank_sup_add_finrank_inf_eq V₁ V₂
-    rw [hsup, hinf, finrank_top, finrank_bot, add_zero, Module.finrank_fin_fun] at h
-    exact h.symm
-  let restrict : ∀ (p : Polynomial K),
-      𝒜 →ₐ[K] Module.End K (LinearMap.ker (Polynomial.aeval A p).mulVecLin) := fun p =>
-    { toFun := fun B =>
-        { toFun := fun x => ⟨B.val.mulVec x.val, by
-            have hp_mem : Polynomial.aeval A p ∈ 𝒜 :=
-              Algebra.adjoin_le (Set.singleton_subset_iff.mpr hA)
-                (Polynomial.aeval_mem_adjoin_singleton K A)
-            rw [LinearMap.mem_ker, Matrix.mulVecLin_apply, Matrix.mulVec_mulVec,
-              hcomm _ hp_mem B.val B.property, ← Matrix.mulVec_mulVec,
-              show (Polynomial.aeval A p).mulVec x.val = 0 from x.property, Matrix.mulVec_zero]⟩
-          map_add' := fun x y => Subtype.ext (Matrix.mulVec_add B.val x.val y.val)
-          map_smul' := fun c x => Subtype.ext (Matrix.mulVec_smul B.val c x.val) }
-      map_one' := LinearMap.ext fun x => Subtype.ext (Matrix.one_mulVec x.val)
-      map_mul' := fun B₁ B₂ => LinearMap.ext fun x =>
-        Subtype.ext (Matrix.mulVec_mulVec x.val B₁.val B₂.val).symm
-      map_zero' := LinearMap.ext fun x => Subtype.ext (Matrix.zero_mulVec x.val)
-      map_add' := fun B₁ B₂ => LinearMap.ext fun x =>
-        Subtype.ext (Matrix.add_mulVec B₁.val B₂.val x.val)
-      commutes' := fun c => LinearMap.ext fun x =>
-        Subtype.ext (by
-          change ((algebraMap K 𝒜 c).val).mulVec x.val = c • x.val
-          simp [Algebra.algebraMap_eq_smul_one, Matrix.smul_mulVec, Matrix.one_mulVec]) }
-  let b₁ := Module.finBasis K V₁
-  let b₂ := Module.finBasis K V₂
-  let ρ₁ := (LinearMap.toMatrixAlgEquiv b₁).toAlgHom.comp (restrict f₁)
-  let ρ₂ := (LinearMap.toMatrixAlgEquiv b₂).toAlgHom.comp (restrict g)
-  let pairMap : 𝒜 →ₗ[K] (ρ₁.range × ρ₂.range) :=
-    { toFun := fun B => (⟨ρ₁ B, ⟨B, rfl⟩⟩, ⟨ρ₂ B, ⟨B, rfl⟩⟩)
-      map_add' := fun B₁ B₂ =>
-        Prod.ext (Subtype.ext (map_add _ B₁ B₂)) (Subtype.ext (map_add _ B₁ B₂))
-      map_smul' := fun c B =>
-        Prod.ext (Subtype.ext (map_smul _ c B)) (Subtype.ext (map_smul _ c B)) }
-  have hpair_inj : Function.Injective pairMap :=
-    (injective_iff_map_eq_zero pairMap).mpr fun B hB => by
-      refine Subtype.ext (Matrix.mulVecLin_injective (LinearMap.ext fun x => ?_))
-      rcases Submodule.mem_sup.mp (hsup.symm ▸ Submodule.mem_top (x := x)) with
-        ⟨x₁, hx₁, x₂, hx₂, rfl⟩
-      have hk₁ : B.val.mulVec x₁ = 0 := congrArg Subtype.val (LinearMap.congr_fun
-        ((LinearMap.toMatrixAlgEquiv b₁).injective
-          ((congrArg (fun q => q.fst.val) hB).trans (map_zero _).symm)) ⟨x₁, hx₁⟩)
-      have hk₂ : B.val.mulVec x₂ = 0 := congrArg Subtype.val (LinearMap.congr_fun
-        ((LinearMap.toMatrixAlgEquiv b₂).injective
-          ((congrArg (fun q => q.snd.val) hB).trans (map_zero _).symm)) ⟨x₂, hx₂⟩)
-      simp [Matrix.mulVec_add, hk₁, hk₂]
-  refine ⟨_, _, ρ₁.range, ρ₂.range, hV₁_pos, hV₂_pos, hab_sum,
-    fun _ ⟨x, hx⟩ _ ⟨y, hy⟩ => hx ▸ hy ▸ by rw [← map_mul, ← map_mul, mul_comm],
-    fun _ ⟨x, hx⟩ _ ⟨y, hy⟩ => hx ▸ hy ▸ by rw [← map_mul, ← map_mul, mul_comm], ?_⟩
-  simpa only [Module.finrank_prod] using LinearMap.finrank_le_finrank_of_injective hpair_inj
-
-private lemma schur_jacobson_isAlgClosed (K : Type v) [Field K] [IsAlgClosed K] :
-    ∀ (n : ℕ) (𝒜 : Subalgebra K (Matrix (Fin n) (Fin n) K)),
-      (∀ X ∈ 𝒜, ∀ Y ∈ 𝒜, X * Y = Y * X) →
-      Module.finrank K 𝒜 ≤ n ^ 2 / 4 + 1 := fun n => by
+private lemma schur_jacobson_isAlgClosed {K : Type u} [Field K] [IsAlgClosed K] :
+    ∀ (n : ℕ) {V : Type v} [AddCommGroup V] [Module K V] [FiniteDimensional K V],
+      Module.finrank K V = n →
+      ∀ (𝒜 : Subalgebra K (Module.End K V)) [IsMulCommutative 𝒜],
+        Module.finrank K 𝒜 ≤ n ^ 2 / 4 + 1 := fun n => by
   induction n using Nat.strong_induction_on with
   | ind n ih =>
-    intro 𝒜 hcomm
+    intro V _ _ _ hn 𝒜 _
     by_cases hn0 : n = 0
-    · subst hn0
+    · have : Subsingleton V := Module.finrank_zero_iff.mp (hn0 ▸ hn)
       rw [Module.finrank_zero_of_subsingleton]
       exact Nat.zero_le _
-    by_cases hn1 : n = 1
-    · subst hn1
-      have hle := Submodule.finrank_le 𝒜.toSubmodule
-      rw [Module.finrank_matrix, Fintype.card_fin, Module.finrank_self] at hle
-      omega
-    by_cases hlocal : ∀ A ∈ 𝒜, ∃ r : K, A.charpoly = (Polynomial.X - Polynomial.C r) ^ n
-    · refine schur_local_nilpotent_finrank_le (by omega) 𝒜 hcomm fun A hA => ?_
-      obtain ⟨r, hr⟩ := hlocal A hA
-      have hch := Matrix.aeval_self_charpoly A
-      rw [hr, map_pow, map_sub, Polynomial.aeval_X, Polynomial.aeval_C,
-        Algebra.algebraMap_eq_smul_one] at hch
-      exact ⟨r, hch⟩
+    by_cases hlocal : ∀ A : 𝒜, ∃ r : K, IsNilpotent (A - algebraMap K 𝒜 r)
+    · exact hn ▸ schur_local_nilpotent_finrank_le 𝒜 hlocal
     · push Not at hlocal
-      rcases hlocal with ⟨A, hA, hnotpow⟩
-      obtain ⟨r, hr_root⟩ := IsAlgClosed.exists_root A.charpoly (by
-        rw [Polynomial.degree_eq_natDegree (Matrix.charpoly_monic A).ne_zero,
-          Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin]
-        exact fun h => hn0 (Nat.cast_inj.mp h))
-      obtain ⟨g, hfac, hg_ndvd⟩ := Polynomial.exists_eq_pow_rootMultiplicity_mul_and_not_dvd
-        A.charpoly (Matrix.charpoly_monic A).ne_zero r
-      set m := Polynomial.rootMultiplicity r A.charpoly
-      have hm1 : 1 ≤ m :=
-        (Polynomial.rootMultiplicity_pos (Matrix.charpoly_monic A).ne_zero).mpr hr_root
-      have hg_ne : g ≠ 0 := fun h0 => (Matrix.charpoly_monic A).ne_zero (by rw [hfac, h0, mul_zero])
-      have hpow_monic : ((Polynomial.X - Polynomial.C r) ^ m).Monic :=
-        (Polynomial.monic_X_sub_C r).pow m
-      have hdeg_sum : m + g.natDegree = n := by
-        have h1 := congrArg Polynomial.natDegree hfac
-        rw [Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin, hpow_monic.natDegree_mul' hg_ne,
-          Polynomial.natDegree_pow, Polynomial.natDegree_X_sub_C, mul_one] at h1
-        exact h1.symm
-      have hg_pos : 1 ≤ g.natDegree := by
-        by_contra hg0
-        have hg_monic : g.Monic := by
-          have hlc := congrArg Polynomial.leadingCoeff hfac
-          rw [(Matrix.charpoly_monic A).leadingCoeff, Polynomial.leadingCoeff_mul,
-            hpow_monic.leadingCoeff, one_mul] at hlc
-          exact hlc.symm
-        have hg1 := Polynomial.eq_one_of_monic_natDegree_zero hg_monic (by omega)
-        rw [hg1, mul_one, show m = n by omega] at hfac
-        exact hnotpow r hfac
-      obtain ⟨s, hs_root⟩ := IsAlgClosed.exists_root g (by
-        rw [Polynomial.degree_eq_natDegree hg_ne]
-        exact fun h => absurd (Nat.cast_inj.mp h : g.natDegree = 0) (by omega))
-      have hf₁_root : ((Polynomial.X - Polynomial.C r) ^ m).IsRoot r := by
-        rw [Polynomial.IsRoot, Polynomial.eval_pow, Polynomial.eval_sub, Polynomial.eval_X,
-          Polynomial.eval_C, sub_self, zero_pow (by omega)]
-      have hcop : IsCoprime ((Polynomial.X - Polynomial.C r) ^ m) g :=
-        ((Polynomial.irreducible_X_sub_C r).coprime_iff_not_dvd.mpr hg_ndvd).pow_left
-      obtain ⟨a, b, 𝒜₁, 𝒜₂, ha1, hb1, hab, hcomm₁, hcomm₂, hdim_le⟩ :=
-        schur_coprime_charpoly_split 𝒜 hcomm hA hfac hcop hf₁_root hs_root
-      have hsplit : (a ^ 2 / 4 + 1) + (b ^ 2 / 4 + 1) ≤ (a + b) ^ 2 / 4 + 1 := by
-        have hsq : 4 * (a ^ 2 / 4) + 4 * (b ^ 2 / 4) + 4 ≤ (a + b) ^ 2 := by
-          have := Nat.mul_div_le (a ^ 2) 4
-          have := Nat.mul_div_le (b ^ 2) 4
-          by_cases h11 : a = 1 ∧ b = 1
-          · rcases h11 with ⟨rfl, rfl⟩
-            decide
-          · rcases (show 2 ≤ a ∨ 2 ≤ b by omega) with h2 | h2 <;> nlinarith
-        have := Nat.div_le_div_right (c := 4) hsq
+      obtain ⟨A, hA_not_nilp⟩ := hlocal
+      have : Nontrivial V := Module.finrank_pos_iff (R := K).mp (by omega)
+      obtain ⟨μ, hμ⟩ := Module.End.exists_eigenvalue A.val
+      let ES := A.val.genEigenspace μ (Module.finrank K V)
+      let ER := A.val.genEigenrange μ (Module.finrank K V)
+      have hES_pos : 0 < Module.finrank K ES :=
+        Module.End.pos_finrank_genEigenspace_of_hasEigenvalue hμ (by omega)
+      have h_add : Module.finrank K ER + Module.finrank K ES = n := by
+        rw [← hn]
+        dsimp +instances only [ER, ES]
+        rw [Module.End.genEigenspace_nat, Module.End.genEigenrange_nat]
+        exact LinearMap.finrank_range_add_finrank_ker _
+      have h_top : ER ⊔ ES = ⊤ :=
+        Submodule.eq_top_of_disjoint ER ES (by omega)
+          (Module.End.generalized_eigenvec_disjoint_range_ker A.val μ)
+      have hER_pos : 0 < Module.finrank K ER := by
+        by_contra h0
+        have hES_top : ES = ⊤ := Submodule.eq_top_of_finrank_eq (by omega)
+        rw [show ES = LinearMap.ker ((A.val - μ • 1) ^ Module.finrank K V) from
+          Module.End.genEigenspace_nat, LinearMap.ker_eq_top] at hES_top
+        exact hA_not_nilp μ ⟨Module.finrank K V, Subtype.ext (by
+          simpa only [SubmonoidClass.coe_pow, Subalgebra.coe_sub, Algebra.algebraMap_eq_smul_one,
+            Subalgebra.coe_smul, OneMemClass.coe_one, ZeroMemClass.coe_zero] using hES_top)⟩
+      have hES_inv : ∀ B : 𝒜, ∀ x ∈ ES, B.val x ∈ ES := fun B =>
+        Module.End.mapsTo_genEigenspace_of_comm
+          (congrArg Subtype.val (mul_comm A B)) μ (Module.finrank K V)
+      have hER_inv : ∀ B : 𝒜, ∀ x ∈ ER, B.val x ∈ ER := fun B x hx => by
+        dsimp only [ER] at hx ⊢
+        rw [Module.End.genEigenrange_nat, LinearMap.mem_range] at hx ⊢
+        rcases hx with ⟨y, rfl⟩
+        exact ⟨B.val y, LinearMap.congr_fun ((Commute.sub_left
+          (congrArg Subtype.val (mul_comm A B))
+          (Algebra.commute_algebraMap_left μ B.val)).pow_left _).eq y⟩
+      let restrict (W : Submodule K V) (hW : ∀ B : 𝒜, ∀ x ∈ W, B.val x ∈ W) :
+          𝒜 →ₐ[K] Module.End K W :=
+        { toFun := fun B => B.val.restrict (hW B), map_one' := rfl, map_mul' := fun _ _ => rfl,
+          map_zero' := rfl, map_add' := fun _ _ => rfl, commutes' := fun _ => rfl }
+      have hbound : ∀ (W : Submodule K V) (hW : ∀ B : 𝒜, ∀ x ∈ W, B.val x ∈ W),
+          Module.finrank K W < n →
+          Module.finrank K (LinearMap.range (restrict W hW).toLinearMap) ≤
+            Module.finrank K W ^ 2 / 4 + 1 := fun W hW hW_lt => by
+        have : IsMulCommutative (restrict W hW).range :=
+          ⟨⟨fun ⟨_, x, rfl⟩ ⟨_, y, rfl⟩ => Subtype.ext (by
+            simpa only [Subalgebra.coe_mul, ← map_mul] using
+              congrArg (restrict W hW).toRingHom (mul_comm x y))⟩⟩
+        exact ih (Module.finrank K W) hW_lt rfl (restrict W hW).range
+      let ρ₁ := restrict ER hER_inv
+      let ρ₂ := restrict ES hES_inv
+      have hker_inf : LinearMap.ker ρ₁.toLinearMap ⊓ LinearMap.ker ρ₂.toLinearMap = ⊥ :=
+        eq_bot_iff.mpr fun B ⟨hB₁, hB₂⟩ => (Submodule.mem_bot K).mpr <|
+          Subtype.ext (LinearMap.ext fun x => by
+            rcases Submodule.mem_sup.mp (h_top.symm ▸ Submodule.mem_top (x := x)) with
+              ⟨x₁, hx₁, x₂, hx₂, rfl⟩
+            have h1 : B.val x₁ = 0 := congrArg Subtype.val
+              (LinearMap.congr_fun (LinearMap.mem_ker.mp hB₁) ⟨x₁, hx₁⟩)
+            have h2 : B.val x₂ = 0 := congrArg Subtype.val
+              (LinearMap.congr_fun (LinearMap.mem_ker.mp hB₂) ⟨x₂, hx₂⟩)
+            simp only [map_add, h1, h2, add_zero, ZeroMemClass.coe_zero, LinearMap.zero_apply])
+      set a := Module.finrank K ER
+      set b := Module.finrank K ES
+      have hdim_le : Module.finrank K 𝒜 ≤ (a ^ 2 / 4 + 1) + (b ^ 2 / 4 + 1) := by
+        have h1 := LinearMap.finrank_range_add_finrank_ker ρ₁.toLinearMap
+        have h2 := LinearMap.finrank_range_add_finrank_ker ρ₂.toLinearMap
+        have h3 := Submodule.finrank_sup_add_finrank_inf_eq
+          (LinearMap.ker ρ₁.toLinearMap) (LinearMap.ker ρ₂.toLinearMap)
+        rw [hker_inf, finrank_bot, add_zero] at h3
+        have h4 := Submodule.finrank_le
+          (LinearMap.ker ρ₁.toLinearMap ⊔ LinearMap.ker ρ₂.toLinearMap)
+        have ha : Module.finrank K (LinearMap.range ρ₁.toLinearMap) ≤ a ^ 2 / 4 + 1 :=
+          hbound ER hER_inv (by omega)
+        have hb : Module.finrank K (LinearMap.range ρ₂.toLinearMap) ≤ b ^ 2 / 4 + 1 :=
+          hbound ES hES_inv (by omega)
         omega
-      calc Module.finrank K 𝒜 ≤ Module.finrank K 𝒜₁ + Module.finrank K 𝒜₂ := hdim_le
-        _ ≤ (a ^ 2 / 4 + 1) + (b ^ 2 / 4 + 1) :=
-          Nat.add_le_add (ih a (by omega) 𝒜₁ hcomm₁) (ih b (by omega) 𝒜₂ hcomm₂)
-        _ ≤ (a + b) ^ 2 / 4 + 1 := hsplit
-        _ = n ^ 2 / 4 + 1 := by rw [hab]
+      have hsplit : (a ^ 2 / 4 + 1) + (b ^ 2 / 4 + 1) ≤ (a + b) ^ 2 / 4 + 1 := by
+        by_cases h11 : a = 1 ∧ b = 1
+        · rw [h11.1, h11.2]
+          decide
+        · have : 2 ≤ a * b := by
+            rcases (show 2 ≤ a ∨ 2 ≤ b by omega) with h | h <;> nlinarith
+          have : 4 * (a ^ 2 / 4 + b ^ 2 / 4 + 1) ≤ (a + b) ^ 2 := by
+            nlinarith [Nat.mul_div_le (a ^ 2) 4, Nat.mul_div_le (b ^ 2) 4]
+          omega
+      exact (hdim_le.trans hsplit).trans_eq (by rw [h_add])
 
 /-- Schur–Jacobson maximum commutative subalgebra bound [Schur1905; Jacobson1944] over every field
 `F` (including finite fields and `char F = 2`): every commutative unital `F`-subalgebra of
@@ -663,59 +480,49 @@ theorem schur_jacobson_commutative_finrank_le (F : Type u) [Field F] {n : ℕ}
   let φ : F →+* K := algebraMap F K
   let 𝒜K : Subalgebra K (Matrix (Fin n) (Fin n) K) :=
     Algebra.adjoin K ((fun M : Matrix (Fin n) (Fin n) F => M.map φ) '' (𝒜 : Set _))
-  have hcommK : ∀ X ∈ 𝒜K, ∀ Y ∈ 𝒜K, X * Y = Y * X :=
-    adjoin_comm fun _ ⟨M, hM, hM'⟩ _ ⟨N, hN, hN'⟩ =>
-      hM' ▸ hN' ▸ by rw [← Matrix.map_mul, ← Matrix.map_mul, hcomm M hM N hN]
+  have : IsMulCommutative 𝒜K := Algebra.isMulCommutative_adjoin K (by
+    rintro _ ⟨M, hM, rfl⟩ _ ⟨N, hN, rfl⟩ _
+    change M.map φ * N.map φ = N.map φ * M.map φ
+    rw [← Matrix.map_mul, ← Matrix.map_mul, hcomm M hM N hN])
   have hle_K : Module.finrank F 𝒜 ≤ Module.finrank K 𝒜K := by
-    set d := Module.finrank F 𝒜
     let b := Module.finBasis F 𝒜
-    let Bmat : Matrix (Fin n × Fin n) (Fin d) F := Matrix.of fun p i => (b i).val p.fst p.snd
-    have hB_inj : LinearMap.ker Bmat.mulVecLin = ⊥ := eq_bot_iff.mpr fun c hc => by
-      have hcomb : ∑ i : Fin d, c i • b i = 0 := Subtype.ext (Matrix.ext fun r s => by
-        rw [show (∑ i : Fin d, c i • b i).val = ∑ i : Fin d, (c i • b i).val from
-          map_sum 𝒜.val _ _, Matrix.sum_apply]
-        simpa only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Bmat, Matrix.of_apply,
-          Pi.zero_apply, Matrix.zero_apply, ZeroMemClass.coe_zero, Subalgebra.coe_smul,
-          Matrix.smul_apply, smul_eq_mul, mul_comm] using
-          congrFun (LinearMap.mem_ker.mp hc) (r, s))
-      exact (Submodule.mem_bot F).mpr (funext (Fintype.linearIndependent_iff.mp
-        b.linearIndependent c hcomb))
-    obtain ⟨L, hLB⟩ := LinearMap.exists_leftInverse_of_injective Bmat.mulVecLin hB_inj
-    have hmat_id : LinearMap.toMatrix' L * Bmat = 1 := Matrix.mulVecLin_injective (by
-      rwa [Matrix.mulVecLin_mul, Matrix.mulVecLin_one, LinearMap.mulVecLin_toMatrix'])
-    let v : Fin d → 𝒜K := fun i =>
+    let flatF : 𝒜 →ₗ[F] (Fin n × Fin n → F) :=
+      { toFun := fun M p => M.val p.1 p.2, map_add' := fun _ _ => rfl, map_smul' := fun _ _ => rfl }
+    have hvF : LinearIndependent F (flatF ∘ b) :=
+      b.linearIndependent.map' flatF (LinearMap.ker_eq_bot.mpr fun _ _ h =>
+        Subtype.ext (Matrix.ext fun r s => congrFun h (r, s)))
+    have hvK : LinearIndependent K (fun i => algebraMap F K ∘ (flatF ∘ b) i) :=
+      (linearIndependent_algebraMap_comp_iff (R := F) (S := K)).mpr hvF
+    let flatK : 𝒜K →ₗ[K] (Fin n × Fin n → K) :=
+      { toFun := fun M p => M.val p.1 p.2, map_add' := fun _ _ => rfl, map_smul' := fun _ _ => rfl }
+    let w : Fin (Module.finrank F 𝒜) → 𝒜K := fun i =>
       ⟨(b i).val.map φ, Algebra.subset_adjoin ⟨(b i).val, (b i).property, rfl⟩⟩
-    have hv_li : LinearIndependent K v := Fintype.linearIndependent_iff.mpr fun c hc => by
-      have hmul : (Bmat.map φ).mulVec c = 0 := funext fun ⟨r, s⟩ => by
-        have hE := congrFun (congrFun (congrArg Subtype.val hc) r) s
-        rw [show (∑ i : Fin d, c i • v i).val = ∑ i : Fin d, (c i • v i).val from
-          map_sum 𝒜K.val _ _, Matrix.sum_apply] at hE
-        simpa only [Matrix.mulVec, dotProduct, Bmat, Matrix.map_apply, Matrix.of_apply,
-          Pi.zero_apply, Matrix.zero_apply, ZeroMemClass.coe_zero, Subalgebra.coe_smul,
-          Matrix.smul_apply, smul_eq_mul, v, mul_comm] using hE
-      have hc0 : c = 0 := by
-        calc c = ((LinearMap.toMatrix' L * Bmat).map φ).mulVec c := by
-              rw [hmat_id, Matrix.map_one φ (map_zero _) (map_one _), Matrix.one_mulVec]
-          _ = ((LinearMap.toMatrix' L).map φ).mulVec ((Bmat.map φ).mulVec c) := by
-              rw [Matrix.map_mul, ← Matrix.mulVec_mulVec]
-          _ = 0 := by rw [hmul, Matrix.mulVec_zero]
-      exact congrFun hc0
-    simpa only [Fintype.card_fin] using hv_li.fintype_card_le_finrank
-  exact hle_K.trans (schur_jacobson_isAlgClosed K n 𝒜K hcommK)
+    have hw : LinearIndependent K w := hvK.of_comp flatK
+    simpa only [Fintype.card_fin] using hw.fintype_card_le_finrank
+  let e : Matrix (Fin n) (Fin n) K ≃ₐ[K] Module.End K (Fin n → K) := Matrix.toLinAlgEquiv'
+  let 𝒜End : Subalgebra K (Module.End K (Fin n → K)) := 𝒜K.map e.toAlgHom
+  have : IsMulCommutative 𝒜End :=
+    ⟨⟨fun ⟨_, X, hX, rfl⟩ ⟨_, Y, hY, rfl⟩ => Subtype.ext (by
+      change e X * e Y = e Y * e X
+      rw [← map_mul, ← map_mul, show X * Y = Y * X from
+        congrArg Subtype.val (mul_comm (⟨X, hX⟩ : 𝒜K) ⟨Y, hY⟩)])⟩⟩
+  have hfin : Module.finrank K 𝒜K = Module.finrank K 𝒜End :=
+    (Subalgebra.equivMapOfInjective 𝒜K e.toAlgHom e.injective).toLinearEquiv.finrank_eq
+  exact hle_K.trans (hfin ▸ schur_jacobson_isAlgClosed n (Module.finrank_fin_fun K) 𝒜End)
 
 /-! ### 3. Sharpness of Schur–Jacobson and the 4-generator counterexample -/
 
-/-- Explicit Schur extremal commutative `F`-subalgebra `{c • 1 + [[0, X], [0, 0]]}` of rectangular
-top-right `(n / 2) × (n - n / 2)` square-zero matrices plus scalars [Schur1905; Jacobson1944]. -/
-def schurExtremalSubalgebra (F : Type u) [Field F] (n : ℕ) :
-    Subalgebra F (Matrix (Fin n) (Fin n) F) where
-  carrier := {M : Matrix (Fin n) (Fin n) F |
-    ∃ c : F, ∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → M i j = if i = j then c else 0}
-  add_mem' := fun {M₁ M₂} ⟨c₁, h₁⟩ ⟨c₂, h₂⟩ => ⟨c₁ + c₂, fun i j hij => by
-    simp only [Matrix.add_apply, h₁ i j hij, h₂ i j hij]
-    split_ifs <;> simp only [add_zero]⟩
-  mul_mem' := fun {M₁ M₂} ⟨c₁, h₁⟩ ⟨c₂, h₂⟩ => ⟨c₁ * c₂, fun i j hij => by
-    rw [Matrix.mul_apply]
+private lemma schurExtremal_mul_apply {R : Type u} [CommSemiring R] {n : ℕ}
+    {M₁ M₂ : Matrix (Fin n) (Fin n) R} {c₁ c₂ : R}
+    (h₁ : ∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → M₁ i j = if i = j then c₁ else 0)
+    (h₂ : ∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → M₂ i j = if i = j then c₂ else 0)
+    (i j : Fin n) :
+    (M₁ * M₂) i j =
+      if n / 2 ≤ i.val ∨ j.val < n / 2 then if i = j then c₁ * c₂ else 0
+      else c₁ * M₂ i j + M₁ i j * c₂ := by
+  rw [Matrix.mul_apply]
+  by_cases hij : n / 2 ≤ i.val ∨ j.val < n / 2
+  · simp only [hij, ↓reduceIte]
     rcases hij with hi | hj
     · rw [Finset.sum_eq_single_of_mem i (Finset.mem_univ _), h₁ i i (Or.inl hi), h₂ i j (Or.inl hi)]
       · simp only [↓reduceIte, mul_ite, mul_zero]
@@ -726,16 +533,37 @@ def schurExtremalSubalgebra (F : Type u) [Field F] (n : ℕ) :
       · simp only [↓reduceIte, ite_mul, zero_mul]
       · intro k _ hkj
         rw [h₂ k j (Or.inr hj)]
-        simp only [hkj, ↓reduceIte, mul_zero]⟩
+        simp only [hkj, ↓reduceIte, mul_zero]
+  · simp only [hij, ↓reduceIte]
+    have hij_ne : i ≠ j := fun h => hij (by subst h; omega)
+    rw [Finset.sum_eq_add i j hij_ne (fun k _ ⟨hki, hkj⟩ => by
+      by_cases hk : k.val < n / 2
+      · simp only [h₁ i k (Or.inr hk), Ne.symm hki, ↓reduceIte, zero_mul]
+      · simp only [h₂ k j (Or.inl (not_lt.mp hk)), hkj, ↓reduceIte, mul_zero])
+      (fun h => absurd (Finset.mem_univ i) h) (fun h => absurd (Finset.mem_univ j) h),
+      h₁ i i (Or.inr (by omega)), h₂ j j (Or.inl (by omega))]
+    simp only [↓reduceIte]
+
+/-- Explicit Schur extremal commutative `R`-subalgebra `{c • 1 + [[0, X], [0, 0]]}` of rectangular
+top-right `(n / 2) × (n - n / 2)` square-zero matrices plus scalars [Schur1905; Jacobson1944]. -/
+def schurExtremalSubalgebra (R : Type u) [CommSemiring R] (n : ℕ) :
+    Subalgebra R (Matrix (Fin n) (Fin n) R) where
+  carrier := {M : Matrix (Fin n) (Fin n) R |
+    ∃ c : R, ∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → M i j = if i = j then c else 0}
+  add_mem' := fun {M₁ M₂} ⟨c₁, h₁⟩ ⟨c₂, h₂⟩ => ⟨c₁ + c₂, fun i j hij => by
+    simp only [Matrix.add_apply, h₁ i j hij, h₂ i j hij]
+    split_ifs <;> simp only [add_zero]⟩
+  mul_mem' := fun {M₁ M₂} ⟨c₁, h₁⟩ ⟨c₂, h₂⟩ => ⟨c₁ * c₂, fun i j hij => by
+    simp only [schurExtremal_mul_apply h₁ h₂ i j, hij, ↓reduceIte]⟩
   algebraMap_mem' := fun r => ⟨r, fun i j _ => by
     simp only [Algebra.algebraMap_eq_smul_one, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
       mul_ite, mul_one, mul_zero]⟩
 
-/-- Exact carrier characterization of `schurExtremalSubalgebra F n`. -/
-@[simp] theorem mem_schurExtremalSubalgebra_iff (F : Type u) [Field F] (n : ℕ)
-    (M : Matrix (Fin n) (Fin n) F) :
-    M ∈ schurExtremalSubalgebra F n ↔
-      ∃ c : F, ∀ i j : Fin n,
+/-- Exact carrier characterization of `schurExtremalSubalgebra R n`. -/
+@[simp] theorem mem_schurExtremalSubalgebra_iff (R : Type u) [CommSemiring R] (n : ℕ)
+    (M : Matrix (Fin n) (Fin n) R) :
+    M ∈ schurExtremalSubalgebra R n ↔
+      ∃ c : R, ∀ i j : Fin n,
         (n / 2 ≤ i.val ∨ j.val < n / 2) → M i j = if i = j then c else 0 :=
   Iff.rfl
 
@@ -746,27 +574,9 @@ theorem schurExtremalSubalgebra_comm_and_finrank (F : Type u) [Field F] {n : ℕ
     Module.finrank F (schurExtremalSubalgebra F n) = n ^ 2 / 4 + 1 := by
   constructor
   · rintro X ⟨c₁, h₁⟩ Y ⟨c₂, h₂⟩
-    have hN_mul : ∀ (A B : Matrix (Fin n) (Fin n) F),
-        (∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → A i j = 0) →
-        (∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → B i j = 0) →
-        A * B = 0 := fun A B hA hB => Matrix.ext fun i j => by
-      rw [Matrix.mul_apply, Matrix.zero_apply]
-      refine Finset.sum_eq_zero fun k _ => ?_
-      by_cases hk : k.val < n / 2
-      · rw [hA i k (Or.inr hk), zero_mul]
-      · rw [hB k j (Or.inl (not_lt.mp hk)), mul_zero]
-    have hN : ∀ {M : Matrix (Fin n) (Fin n) F} {c : F},
-        (∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → M i j = if i = j then c else 0) →
-        ∀ i j : Fin n, (n / 2 ≤ i.val ∨ j.val < n / 2) → (M - c • 1) i j = 0 := fun h i j hij => by
-      simp only [Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, mul_ite,
-        mul_one, mul_zero, h i j hij, sub_self]
-    rw [show X = c₁ • 1 + (X - c₁ • 1) from (add_sub_cancel ..).symm,
-      show Y = c₂ • 1 + (Y - c₂ • 1) from (add_sub_cancel ..).symm,
-      Matrix.add_mul, Matrix.mul_add, Matrix.mul_add, Matrix.add_mul, Matrix.mul_add,
-      Matrix.mul_add, hN_mul _ _ (hN h₁) (hN h₂), hN_mul _ _ (hN h₂) (hN h₁)]
-    simp only [Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul, Matrix.mul_one, smul_smul,
-      add_zero]
-    rw [mul_comm c₁ c₂, add_assoc, add_comm (c₁ • (Y - c₂ • 1)), ← add_assoc]
+    ext i j
+    rw [schurExtremal_mul_apply h₁ h₂, schurExtremal_mul_apply h₂ h₁]
+    split_ifs <;> ring
   · set p := n / 2
     set q := n - p
     let e : schurExtremalSubalgebra F n ≃ₗ[F] (F × (Fin p → Fin q → F)) :=
