@@ -159,6 +159,78 @@ theorem test_isWhitewashIC_discount_boundaries :
   rw [AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff]
   norm_num
 
+/-! ### Ordinary-`import` unfolding checks for MDPs, exclusion payoff, and bound equality -/
+
+open Cslib.GameTheory.Reputation in
+example :
+    grimKState 2 [⟨.defect, .cooperate⟩] = 2 ∧
+    grimK 2 [⟨.defect, .cooperate⟩] = .defect ∧
+    stationaryPolicy excludePostInitialAct [] true () = ⟨.cooperate, false⟩ ∧
+    repGrimMDP.stagePayoff true () .cooperate = 1 ∧
+    (persGrimMDP (N := 2) (by decide)).partnerDist true = 1 / 2 ∧
+    (entryFeeMDP 1).stagePayoff .entering () ⟨.cooperate, false⟩ = 0 ∧
+    entryFeeAct (1 / 2) 4 .bad = (fun () => ⟨.defect, false⟩) ∧
+    excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
+      1 ∧
+    excludePostInitialMDP.mdpContPayoff (2 / 3) (fun _ _ _ => ⟨.defect, true⟩) [] true ≤
+      excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct)
+        [] true ∧
+    (∀ a : WhitewashAction,
+      (1 - (2 / 3 : ℝ)) * excludePostInitialMDP.stagePayoff true () a +
+        (2 / 3) * ∑ s' : Bool,
+          excludePostInitialMDP.nextDist true () a s' *
+            excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct)
+              [(true, ())] s' ≤
+      (1 - (2 / 3 : ℝ)) *
+          excludePostInitialMDP.stagePayoff true ()
+            (stationaryPolicy excludePostInitialAct [] true ()) +
+        (2 / 3) * ∑ s' : Bool,
+          excludePostInitialMDP.nextDist true ()
+            (stationaryPolicy excludePostInitialAct [] true ()) s' *
+            excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct)
+              [(true, ())] s') ∧
+    (pydDynamicMDP (q := 0) (ε := 0) le_rfl zero_le_one le_rfl zero_le_one).expectedStagePayoff
+      (stationaryPolicy pydDynamicAct) 0 [] .newcomer = -1 ∧
+    pydVetValue (4 / 5) (1 / 4) 0 - pydNewValue (4 / 5) (1 / 4) 0 = 7 / 20 ∧
+    AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) ≠
+      2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 5)) := by
+  have hExclOpt :
+      excludePostInitialMDP.IsOptimalPolicy (2 / 3) (stationaryPolicy excludePostInitialAct) :=
+    (isOptimalPolicy_excludePostInitial_iff (by norm_num) (by norm_num)).2 (by norm_num)
+  have hExclDev :
+      excludePostInitialMDP.NoOneShotDevMDP (2 / 3) (stationaryPolicy excludePostInitialAct) :=
+    (excludePostInitialMDP.isOptimalPolicy_iff_noOneShotDev (by norm_num) (by norm_num) _).mp
+      hExclOpt
+  dsimp only [StationaryMDP.IsOptimalPolicy] at hExclOpt
+  dsimp only [StationaryMDP.NoOneShotDevMDP] at hExclDev
+  have hPayoff :
+      excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
+        1 :=
+    mdpContPayoff_excludePostInitial (by norm_num) (by norm_num) []
+  have hic : AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 5) :=
+    AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff.2 ⟨by norm_num, by norm_num⟩
+  have hBoundNe :
+      AnonymousNewcomerNorm.purePYD.socialWelfare (1 / 4) ≠
+        2 - 2 * (1 / 4) * (1 - 1 / 4) / ((2 - 1 / 4) * (4 / 5)) := by
+    intro heq
+    have hEq := (AnonymousNewcomerNorm.purePYD.socialWelfare_eq_bound_iff
+      (by norm_num) (by norm_num) hic).mp heq
+    simp only [AnonymousNewcomerNorm.purePYD, AnonymousNewcomerNorm.vetStagePayoff,
+      AnonymousNewcomerNorm.newStagePayoff, AnonymousNewcomerNorm.vetPayoffNV,
+      AnonymousNewcomerNorm.newPayoffNV] at hEq
+    norm_num at hEq
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hPayoff, hExclOpt [] true _,
+    fun a => hExclDev [] true () a (by simp [excludePostInitialMDP]), ?_, ?_, hBoundNe⟩
+  · decide
+  · decide
+  · rfl
+  · rfl
+  · norm_num [persGrimMDP]
+  · simp [entryFeeMDP, pdPayoff]
+  · funext p; cases p; simp [entryFeeAct]; norm_num
+  · simp [pydDynamicMDP, StationaryMDP.expectedStagePayoff, stationaryPolicy, pydDynamicAct]
+  · norm_num [pydVetValue, pydNewValue]
+
 /-! ### Sequential peer prediction misreport vs. history-conditioned restoration -/
 
 section SequentialPeerPrediction
