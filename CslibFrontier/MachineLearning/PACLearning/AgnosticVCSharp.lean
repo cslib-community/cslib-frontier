@@ -123,16 +123,18 @@ private theorem card_filter_exists_le_sum_mul_signVal_le {ι : Type*} {m : ℕ} 
                 · exact hb j i
                 · cases c <;> cases c' <;> norm_num [signVal]
             _ = 2 := one_mul 2) hbdd
-  have hmc := card_filter_expect_add_le_le hF (t := m * ε / 4) (by positivity)
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp only [Nat.cast_zero, zero_mul, pow_zero, zero_div, neg_zero, Real.exp_zero, mul_one]
+    exact_mod_cast (Finset.card_le_univ _).trans_eq (by simp)
   have hsum : ∑ _i : Fin m, (2 : ℝ) ^ 2 = m * 4 := by
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     norm_num
+  have hsum_pos : 0 < ∑ _i : Fin m, (2 : ℝ) ^ 2 := by rw [hsum]; positivity
+  have hmc := card_filter_expect_add_le_le hF hsum_pos (t := m * ε / 4) (by positivity)
   have hexp : 2 * ((m : ℝ) * ε / 4) ^ 2 / (m * 4) = m * ε ^ 2 / 32 := by
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp
-    · have : (0 : ℝ) < m := Nat.cast_pos.2 hm
-      field_simp
-      ring
+    have : (0 : ℝ) < m := Nat.cast_pos.2 hm
+    field_simp
+    ring
   rw [hsum, Fintype.card_fin, hexp] at hmc
   refine (Nat.cast_le.2 (Finset.card_le_card fun σ hσ => ?_)).trans hmc
   simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢

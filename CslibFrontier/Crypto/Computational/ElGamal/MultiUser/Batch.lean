@@ -189,7 +189,7 @@ private theorem elemGuard_eq_encode (F : DecodablePrimeOrderGroupFamily) (d : F.
 
 /-- Decoded/raw view of a `PrimeOrderGroupFamily.MultiDDHInput` with encoded group-element
 blocks. -/
-private structure RawMultiDDHInput (F : PrimeOrderGroupFamily) where
+structure RawMultiDDHInput (F : PrimeOrderGroupFamily) where
   /-- Unary security parameter `n`. -/
   secParam : ℕ
   /-- Group parameters `d`. -/
@@ -200,7 +200,7 @@ private structure RawMultiDDHInput (F : PrimeOrderGroupFamily) where
 /-- Bit-for-bit encoding of `RawMultiDDHInput F` matching `encProd encUnary (encProd F.encDesc
 (encList (encProd encBits (encList (encProd encBits encBits)))))`: framed unary `secParam`, framed
 `F.encDesc` `groupParameters`, then `rawBlocks`. -/
-private enc_structure encRawMultiDDHInput (F : PrimeOrderGroupFamily) :
+enc_structure encRawMultiDDHInput (F : PrimeOrderGroupFamily) :
     RawMultiDDHInput F where
   secParam : encUnary,
   groupParameters : F.encDesc,
@@ -240,17 +240,20 @@ private enc_structure encBatchQueryStepIn (F : PrimeOrderGroupFamily) :
   query : encMultiUserChallengeQuery,
   queryIdx : encUnary
 
-private def encodeMultiDDHBlocks (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+/-- Encode every group element in a list of Multi-DDH user blocks under `F.encode d`. -/
+@[expose] def encodeMultiDDHBlocks (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (blocks : List (F.Carrier d × List (F.Carrier d × F.Carrier d))) :
     List (List Bool × List (List Bool × List Bool)) :=
   blocks.map fun b =>
     (F.encode d b.1, b.2.map fun pr => (F.encode d pr.1, F.encode d pr.2))
 
-private def rawMultiDDHInput (F : DecodablePrimeOrderGroupFamily) (x : F.MultiDDHInput) :
+/-- Project a `F.MultiDDHInput` to its bitstring-encoded `RawMultiDDHInput` view. -/
+@[expose] def rawMultiDDHInput (F : DecodablePrimeOrderGroupFamily) (x : F.MultiDDHInput) :
     RawMultiDDHInput F.toPrimeOrderGroupFamily :=
   ⟨x.secParam, x.groupParameters, encodeMultiDDHBlocks F x.groupParameters x.blocks⟩
 
-private theorem computableInPolyTime_rawMultiDDHInput (F : DecodablePrimeOrderGroupFamily) :
+/-- Projecting `F.MultiDDHInput` to `RawMultiDDHInput` is bit-for-bit identical in polytime. -/
+theorem computableInPolyTime_rawMultiDDHInput (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (rawMultiDDHInput F) F.encMultiDDHInput
       (encRawMultiDDHInput F.toPrimeOrderGroupFamily) :=
   ComputableInPolyTime.of_eq fun x => by
@@ -259,11 +262,12 @@ private theorem computableInPolyTime_rawMultiDDHInput (F : DecodablePrimeOrderGr
       F.encList_encMultiDDHBlock]
 
 /-- Extract the `MultiUserPKInput` view from a `F.MultiDDHInput`. -/
-private def multiDDHPKInput (F : DecodablePrimeOrderGroupFamily) (x : F.MultiDDHInput) :
+@[expose] def multiDDHPKInput (F : DecodablePrimeOrderGroupFamily) (x : F.MultiDDHInput) :
     MultiUserPKInput F.toPrimeOrderGroupFamily :=
   ⟨x.secParam, x.groupParameters, x.blocks.map Prod.fst⟩
 
-private theorem computableInPolyTime_multiDDHPKInput (F : DecodablePrimeOrderGroupFamily) :
+/-- Extracting `multiDDHPKInput` from `F.MultiDDHInput` runs in polynomial time. -/
+theorem computableInPolyTime_multiDDHPKInput (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (multiDDHPKInput F) F.encMultiDDHInput
       (encMultiUserPKInput F.toPrimeOrderGroupFamily) :=
   ((by polytime : ComputableInPolyTime
@@ -411,8 +415,6 @@ section BatchReductions
 variable {F : DecodablePrimeOrderGroupFamily}
 
 attribute [local fun_prop]
-  encRawMultiDDHInput_secParam_polyTime encRawMultiDDHInput_groupParameters_polyTime
-  encRawMultiDDHInput_rawBlocks_polyTime
   encRawBatchPostIn_raw_polyTime encRawBatchPostIn_choice_polyTime encRawBatchPostIn_mk_polyTime
   encBatchQueryStepIn_post_polyTime encBatchQueryStepIn_query_polyTime
   encBatchQueryStepIn_queryIdx_polyTime
@@ -511,7 +513,9 @@ theorem MultiUserBatchAdversary.isPPT_batchToMultiDDH
     (fun ans => q.1 && ans) <$> A.guess q.2.secParam q.2.advState q.2.ciphertexts) hpost).congr
     fun x => by simp [batchToMultiDDH, rawMultiDDHInput, bind_pure_comp]
 
-private theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
+/-- Decompose `u` i.i.d. real Multi-DDH user blocks into uniform secret keys `α` and a uniform
+2D table `β : Fin u × Fin q → ZMod (F.order d)` of challenge exponents. -/
+theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
     PMF.iid (F.multiDDHRealBlockLaw d q) u =
       (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
         (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun β i =>
@@ -531,7 +535,10 @@ private theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
   congr 1; funext α
   relabel_uniform (Equiv.curry (Fin u) (Fin q) (ZMod (F.order d))).symm
 
-private theorem iid_multiDDHRandomBlockLaw_eq (d : F.Desc) (u q : ℕ) :
+/-- Decompose `u` i.i.d. random Multi-DDH user blocks into uniform public keys `α` and an
+independent uniform table `B : Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d)` of exponent
+pairs. -/
+theorem iid_multiDDHRandomBlockLaw_eq (d : F.Desc) (u q : ℕ) :
     PMF.iid (F.multiDDHRandomBlockLaw d q) u =
       (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
         (PMF.uniformOfFintype (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d))).map fun B i =>
@@ -829,6 +836,27 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
   simpa only [encQry, PMF.bind_map, Function.comp_def] using
     Game.advantage_bind_le_of_closeTo hclose k
 
+/-- Sampling `u` user exponents via `F.sampleExp` and mapping to public keys is within `u / 2 ^ n`
+of drawing `u` independent exact-uniform exponents under any game continuation `k`. -/
+theorem advantage_bind_replicate_sampleExp_pks_le (n : ℕ) (d : F.Desc) (u : ℕ)
+    (k : List (F.Carrier d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (OracleComp.replicate u (F.sampleExp n d))).bind fun α =>
+        k (α.map fun a => (a : ZMod (F.order d)) • F.generator d))
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
+        k (List.ofFn fun i => α i • F.generator d)) ≤
+      (u : ℝ≥0) / 2 ^ n := by
+  refine le_of_eq_of_le (congrArg (Game.advantage · _) ?_)
+    (F.advantage_bind_iid_sampleExp_le n d u fun α =>
+      k (List.ofFn fun i => α i • F.generator d))
+  simp only [ProbComp.eval_replicate_iid, PMF.bind_map, Function.comp_def]
+  congr 1; funext x
+  have hdo : (do let a ← List.ofFn x; pure (↑a : ZMod (F.order d))) =
+      List.ofFn fun i => (x i : ZMod (F.order d)) := by
+    simpa [List.map_eq_flatMap] using (show List.map (Nat.cast : ℕ → ZMod (F.order d))
+      (List.ofFn x) = List.ofFn fun i => (x i : ZMod (F.order d)) from List.map_ofFn)
+  simp only [hdo, List.map_ofFn, Function.comp_def]
+
 private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
@@ -836,8 +864,7 @@ private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ 
         (ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n))
         (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A bit n) ≤
       (users n + challenges n : ℝ≥0) / 2 ^ n := by
-  let k_α : List (ZMod (F.order (d n))) → Game := fun α =>
-    let pks := α.map fun a => a • F.generator (d n)
+  let k_pks : List (F.Carrier (d n)) → Game := fun pks =>
     (ProbComp.eval (A.choose n (d n) pks)).bind fun out =>
       if F.batchQueriesValid (users n) (challenges n) (d n) out.queries then
         (ProbComp.eval (out.queries.mapM fun qry =>
@@ -848,26 +875,19 @@ private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ 
       else PMF.pure false
   have hrep : Game.advantage (ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n))
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
-        k_α (List.ofFn α)) ≤ (users n : ℝ≥0) / 2 ^ n := by
-    refine le_of_eq_of_le (congrArg (Game.advantage · _) ?_)
-      (F.advantage_bind_iid_sampleExp_le n (d n) (users n) fun α => k_α (List.ofFn α))
-    simp only [multiUserBatchProbGame, k_α, ProbComp.eval_bind, ProbComp.eval_replicate_iid,
-      PMF.bind_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_pure]
-    congr 1; funext x
-    have hdo : (do let a ← List.ofFn x; pure (↑a : ZMod (F.order (d n)))) =
-        List.ofFn fun i => (x i : ZMod (F.order (d n))) := by
-      simpa [List.map_eq_flatMap] using (show List.map (Nat.cast : ℕ → ZMod (F.order (d n)))
-        (List.ofFn x) = List.ofFn fun i => (x i : ZMod (F.order (d n))) from List.map_ofFn)
-    rw [hdo]
+        k_pks (List.ofFn fun i => α i • F.generator (d n))) ≤ (users n : ℝ≥0) / 2 ^ n := by
+    simpa only [multiUserBatchProbGame, k_pks, ProbComp.eval_bind, apply_ite ProbComp.eval,
+      ProbComp.eval_pure] using
+      F.advantage_bind_replicate_sampleExp_pks_le n (d n) (users n) k_pks
   have hq : Game.advantage
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
-        k_α (List.ofFn α))
+        k_pks (List.ofFn fun i => α i • F.generator (d n)))
       (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A bit n) ≤
       (challenges n : ℝ≥0) / 2 ^ n := by
     unfold multiUserBatchGame
     simp only [Function.comp_def, PMF.monad_bind_eq_bind, PMF.pure_bind]
     peel_binds α
-    dsimp only [k_α]; simp only [List.map_ofFn, Function.comp_def]
+    dsimp only [k_pks]
     peel_binds out
     by_cases hval : F.batchQueriesValid (users n) (challenges n) (d n) out.queries = true
     · have hval' := Bool.and_eq_true_iff.mp hval

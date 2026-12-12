@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -530,7 +531,7 @@ example : Game.advantage
 `PMF.pure false`. -/
 example :
     runFinderOracle id (fun r => r == [true]) id
-      ((query (Sum.inr ((), [false])) >>= pure) : WordOracleComp Unit (List Bool))
+      ((query (Sum.inr ((), [false])) >>= pure) : FunctionOracleComp Unit (List Bool))
       none (fun w => w == [true]) = PMF.pure false := by
   rw [runFinderOracle_query_inr]
   simp [runFinderOracle_pure]
@@ -539,7 +540,7 @@ example :
 `PMF.pure true`. -/
 example :
     runFinderOracle id (fun r => r == [true]) id
-      ((query (Sum.inr ((), [true])) >>= pure) : WordOracleComp Unit (List Bool))
+      ((query (Sum.inr ((), [true])) >>= pure) : FunctionOracleComp Unit (List Bool))
       none (fun w => w == [true]) = PMF.pure true := by
   rw [runFinderOracle_query_inr]
   simp [runFinderOracle_pure]

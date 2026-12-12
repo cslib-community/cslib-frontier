@@ -59,10 +59,13 @@ them.
   multi-session bounds sharing a global package `G` (using `isBounded_globalReduction` and
   `isQueryBounded_globalDistinguisher` from `CslibFrontier.Crypto.Protocols.SSP.Hybrid`).
 * `Cslib.Crypto.Protocols.SSP.advantage_parFinLazy_le_of_isQueryBounded`,
-  `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_indistinguishableWithin_queries`,
-  `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_fin_indistinguishableWithin_queries`: concrete lazy
+  `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_indistinguishableWithin_queries`: concrete lazy
   first-touch parallel composition scaling as `(b + 1) * ε` in query budget `b`, independent of
   `|SID|`.
+* `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_fin_indistinguishableWithin_queries`: finite-family
+  (`Fin m`) lazy parallel composition with summed error bound
+  `fun κ qA => ∑ j : Fin m, ε j κ (m * t κ + 1 + qA * (m * t κ + 2))`, scaling with the component
+  count `m` rather than `(b + 1) * ε` independent of `|SID|`.
 -/
 
 public section

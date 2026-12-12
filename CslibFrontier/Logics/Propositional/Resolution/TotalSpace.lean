@@ -1045,19 +1045,20 @@ variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
 
 /-- **Variable-space lower bound for Tseitin formulas on multigraphs**. -/
 theorem minBalancedCut_le_of_refutableInVarSpace (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
+    (hV : 2 ≤ Fintype.card V) {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     (h : (CNF.tseitinFormula ends χ).RefutableInVarSpace s) :
-    Multigraph.minBalancedCut ends ≤ max (s - 1) k :=
-  minBalancedCut_le_of_refutableInWidth hG <| h.refutableInWidth fun _ hc =>
+    Multigraph.minBalancedCut ends ≤ ↑(max (s - 1) k) :=
+  minBalancedCut_le_of_refutableInWidth hG hV <| h.refutableInWidth fun _ hc =>
     (List.toFinset_card_le _).trans (CNF.length_le_of_mem_tseitinFormula hk hc)
 
-/-- **Total-space lower bound for Tseitin formulas on multigraphs**: on a connected multigraph
-with max non-loop vertex incidence `k`, `minBalancedCut ends ≤ 2 * k + Nat.sqrt (8 * t)`. -/
+/-- **Total-space lower bound for Tseitin formulas on multigraphs**: on a connected multigraph with
+at least two vertices and max non-loop vertex incidence `k`,
+`minBalancedCut ends ≤ 2 * k + Nat.sqrt (8 * t)`. -/
 theorem minBalancedCut_le_of_refutableInTotalSpace (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {k t : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
+    (hV : 2 ≤ Fintype.card V) {k t : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     (h : (CNF.tseitinFormula ends χ).RefutableInTotalSpace t) :
-    Multigraph.minBalancedCut ends ≤ 2 * k + Nat.sqrt (8 * t) :=
-  minBalancedCut_le_of_refutableInWidth hG <| h.refutableInWidth fun _ hc =>
+    Multigraph.minBalancedCut ends ≤ ↑(2 * k + Nat.sqrt (8 * t)) :=
+  minBalancedCut_le_of_refutableInWidth hG hV <| h.refutableInWidth fun _ hc =>
     (List.toFinset_card_le _).trans (CNF.length_le_of_mem_tseitinFormula hk hc)
 
 end Multigraph
@@ -1079,10 +1080,11 @@ theorem exists_forall_refutableInVarSpace_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun s hs => ?_⟩
-  have he' : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-    exact_mod_cast (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by linarith)
-  have hcut := Tseitin.minBalancedCut_le_of_refutableInVarSpace hG hdeg hs
-  have hpos : 244 ≤ Multigraph.minBalancedCut ends := by omega
+  have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
+  have hcut := Tseitin.minBalancedCut_le_of_refutableInVarSpace hG hV hdeg hs
+  have hle : n ≤ 18000 * max (s - 1) 120 := by
+    have := he.trans (mul_le_mul_right hcut 18000)
+    exact_mod_cast this
   omega
 
 /-- **Expander Tseitin formulas need `Ω(n²)` total space** [Bonacina][Bonacina2016]
@@ -1098,19 +1100,23 @@ theorem exists_forall_refutableInTotalSpace_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun t ht => ?_⟩
-  have he' : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-    exact_mod_cast (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by linarith)
-  have hm_ge : 480 ≤ Multigraph.minBalancedCut ends := by omega
-  have hnow : ¬ (tseitinFormula ends χ).RefutableInWidth (Multigraph.minBalancedCut ends - 1) := by
+  have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+  have he' : n ≤ 18000 * #(Multigraph.edgeCut ends S) := by
+    rw [← hS] at he
+    exact_mod_cast he
+  have hm_ge : 480 ≤ #(Multigraph.edgeCut ends S) := by omega
+  have hnow : ¬ (tseitinFormula ends χ).RefutableInWidth (#(Multigraph.edgeCut ends S) - 1) := by
     intro hw'
-    have hmc := Tseitin.minBalancedCut_le_of_refutableInWidth hG hw'
+    have hmc : #(Multigraph.edgeCut ends S) ≤ #(Multigraph.edgeCut ends S) - 1 :=
+      ENat.natCast_le_natCast.mp
+        (hS.trans_le (Tseitin.minBalancedCut_le_of_refutableInWidth hG hV hw'))
     omega
   have htsq := ht.sq_le_eight_mul_of_not_refutableInWidth hw (by omega) hnow
-  have hmc_eq : Multigraph.minBalancedCut ends - 1 + 1 = Multigraph.minBalancedCut ends := by
-    omega
+  have hmc_eq : #(Multigraph.edgeCut ends S) - 1 + 1 = #(Multigraph.edgeCut ends S) := by omega
   rw [hmc_eq] at htsq
-  calc n ^ 2 ≤ (18000 * Multigraph.minBalancedCut ends) ^ 2 := Nat.pow_le_pow_left he' 2
-    _ = 18000 ^ 2 * (Multigraph.minBalancedCut ends) ^ 2 := by ring
+  calc n ^ 2 ≤ (18000 * #(Multigraph.edgeCut ends S)) ^ 2 := Nat.pow_le_pow_left he' 2
+    _ = 18000 ^ 2 * (#(Multigraph.edgeCut ends S)) ^ 2 := by ring
     _ ≤ 18000 ^ 2 * (8 * t) := Nat.mul_le_mul_left _ htsq
     _ = 2592000000 * t := by ring
 

@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Star.Real
@@ -120,16 +121,12 @@ private theorem dotProduct_vecMulVec_mulVec [Fintype ι] (v x : ι → ℝ) :
     x ⬝ᵥ (vecMulVec v v *ᵥ x) = (v ⬝ᵥ x) ^ 2 := by
   rw [Matrix.vecMulVec_mulVec, dotProduct_smul, op_smul_eq_mul, dotProduct_comm x v, sq]
 
-private theorem trace_mul_vecMulVec [Fintype ι] (M : Matrix ι ι ℝ) (v : ι → ℝ) :
-    (M * vecMulVec v v).trace = v ⬝ᵥ (M *ᵥ v) := by
-  rw [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
-
 private theorem sum_dotProduct_mulVec_of_isotropic [Fintype ι] [DecidableEq ι] {m : ℕ}
     {v : Fin m → (ι → ℝ)} (hv : ∑ i : Fin m, vecMulVec (v i) (v i) = 1) (B : Matrix ι ι ℝ) :
     ∑ i : Fin m, v i ⬝ᵥ (B *ᵥ v i) = B.trace := by
   calc ∑ i : Fin m, v i ⬝ᵥ (B *ᵥ v i)
       = ∑ i : Fin m, (B * vecMulVec (v i) (v i)).trace :=
-        Finset.sum_congr rfl fun i _ => (trace_mul_vecMulVec B (v i)).symm
+        Finset.sum_congr rfl fun i _ => (trace_mul_vecMulVec_self B (v i)).symm
     _ = (B * ∑ i : Fin m, vecMulVec (v i) (v i)).trace := by
         rw [Matrix.mul_sum, Matrix.trace_sum]
     _ = B.trace := by rw [hv, mul_one]
@@ -1337,15 +1334,17 @@ theorem sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix [DecidableEq V] (G
   rw [Matrix.sum_apply, Matrix.mul_apply]
   simp only [Matrix.smul_apply, smul_eq_mul, mul_diagonal, map_apply, transpose_apply]
   have hcast (x : V) (e : G.edgeSet) :
-      (G.orientedIncMatrix x e : ℝ) =
+      (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G x e : ℝ) =
         ((Pi.single (e : Sym2 V).out.1 (1 : ℝ) -
           Pi.single (e : Sym2 V).out.2 (1 : ℝ) : V → ℝ) x) := by
-    simp [SimpleGraph.orientedIncMatrix_apply, Pi.single_apply]
+    simp [Cslib.ForMathlib.SimpleGraph.orientedIncMatrix_apply, Pi.single_apply]
   have hentry (e : G.edgeSet) :
       w e * edgeLaplacian (e : Sym2 V) u v =
-        (G.orientedIncMatrix u e : ℝ) * w e * (G.orientedIncMatrix v e : ℝ) := by
+        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e : ℝ) * w e *
+          (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e : ℝ) := by
     have hedge : edgeLaplacian (e : Sym2 V) u v =
-        (G.orientedIncMatrix u e : ℝ) * (G.orientedIncMatrix v e : ℝ) := by
+        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e : ℝ) *
+          (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e : ℝ) := by
       conv_lhs => rw [← Sym2.mk_fst_out_snd_out (e : Sym2 V), edgeLaplacian_mk]
       simp only [vecMulVec_apply, hcast]
     rw [hedge]

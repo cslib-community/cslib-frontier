@@ -144,8 +144,14 @@ theorem evalBucketProd_valid {w : ℕ} {args : BucketProdArgs}
   unfold bucketProdBody
   valid_prog [hev] with [evalScopeIdx_state] <;> omega
 
+/-- Under the pure `Memory.spec 0` semantics, `evalBucketProd` multiplies the factor entries in
+`bucket` at the assignment decoded from `args.idx` with `args.x ↦ args.a`.
+
+Requires `hd : 0 < args.dom` (matching the Word-RAM hardware precondition in
+`evalBucketProd_realizes`), which is forwarded to `evalScopeIdx_result` for each factor in
+`bucket`. -/
 theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
-    {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
+    {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State} (hd : 0 < args.dom)
     (hout : Block.HoldsList args.outPtr outScope s.mem) (hout_len : outScope.length = args.outLen)
     (hb : HoldsFactorList args.bucketPtr bucket s) (hlen : bucket.length = args.bucketLen) :
     (Memory.spec 0).clientResult s (evalBucketProd args) =
@@ -164,7 +170,7 @@ theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
       obtain ⟨_, hsl, hel, hsc, hent⟩ := hb.getElem hk'
       rw [bucketProdBody_state, bucketProdBody_result]
       dsimp only
-      rw [evalScopeIdx_result hout hout_len hsc.2 hsl.symm, hprod, List.take_add_one,
+      rw [evalScopeIdx_result hd hout hout_len hsc.2 hsl.symm, hprod, List.take_add_one,
         List.getElem?_eq_getElem hk', Option.toList_some, List.map_append, List.prod_append,
         List.map_singleton, List.prod_singleton]
       dsimp only

@@ -15,16 +15,17 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 # Norms of matrix-vector products on `EuclideanSpace ℂ ι`
 
 The squared norm of `ψ : EuclideanSpace ℂ ι` is the quadratic form `ψ† ψ`
-(`EuclideanSpace.star_dotProduct_self_eq_norm_sq`). Hence a matrix `M` with `Mᴴ M ≤ 1`, that is
-with `1 - Mᴴ M` positive semidefinite, does not increase norms
+(`Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq`). Hence a matrix `M` with
+`Mᴴ M ≤ 1`, that is with `1 - Mᴴ M` positive semidefinite, does not increase norms
 (`Matrix.norm_toLp_mulVec_le_of_posSemidef`).
 
 ## Main results
 
-* `EuclideanSpace.star_dotProduct_self_eq_norm_sq`: `ψ† ψ = ‖ψ‖²`.
+* `Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq`: `ψ† ψ = ‖ψ‖²`.
 * `Matrix.norm_toLp_mulVec_le_of_posSemidef`: a matrix `M` with `Mᴴ M ≤ 1` does not increase
   norms.
-* `Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self`: an isometry, `Kᴴ K = 1`, preserves norms.
+* `Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self`: an isometry, `Kᴴ K = 1`,
+  preserves norms.
 -/
 
 public section
@@ -34,11 +35,15 @@ open scoped ComplexOrder
 
 variable {ι : Type*} [Fintype ι]
 
+namespace Cslib.ForMathlib.EuclideanSpace
+
 /-- The squared norm of a vector as a quadratic form: `ψ† ψ = ‖ψ‖²`. -/
-theorem EuclideanSpace.star_dotProduct_self_eq_norm_sq (ψ : EuclideanSpace ℂ ι) :
+theorem star_dotProduct_self_eq_norm_sq (ψ : EuclideanSpace ℂ ι) :
     star ψ.ofLp ⬝ᵥ ψ.ofLp = (‖ψ‖ : ℂ) ^ 2 := by
   rw [dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct, inner_self_eq_norm_sq_to_K]
   rfl
+
+end Cslib.ForMathlib.EuclideanSpace
 
 /-- The squared norm of the image of a vector is the real quadratic form of the Gram matrix. -/
 theorem Matrix.norm_toLp_mulVec_sq_eq {m n : Type*} [Fintype m] [Fintype n]
@@ -46,7 +51,7 @@ theorem Matrix.norm_toLp_mulVec_sq_eq {m n : Type*} [Fintype m] [Fintype n]
     ‖(WithLp.toLp 2 (A *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ ^ 2 =
       (star ψ.ofLp ⬝ᵥ ((Aᴴ * A) *ᵥ ψ.ofLp)).re := by
   rw [← mulVec_mulVec, dotProduct_mulVec, ← star_mulVec]
-  have h := EuclideanSpace.star_dotProduct_self_eq_norm_sq
+  have h := Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq
     (WithLp.toLp 2 (A *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)
   rw [WithLp.ofLp_toLp, ← Complex.ofReal_pow] at h
   rw [h, Complex.ofReal_re]
@@ -57,14 +62,34 @@ theorem Matrix.norm_toLp_mulVec_le_of_posSemidef [DecidableEq ι] {M : Matrix ι
     ‖(WithLp.toLp 2 (M *ᵥ ψ.ofLp) : EuclideanSpace ℂ ι)‖ ≤ ‖ψ‖ := by
   have h0 := (Complex.nonneg_iff.mp (hM.dotProduct_mulVec_nonneg ψ.ofLp)).1
   rw [sub_mulVec, one_mulVec, dotProduct_sub, Complex.sub_re,
-    ← Matrix.norm_toLp_mulVec_sq_eq, EuclideanSpace.star_dotProduct_self_eq_norm_sq,
+    ← Matrix.norm_toLp_mulVec_sq_eq,
+    Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
     ← Complex.ofReal_pow, Complex.ofReal_re] at h0
   exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp (by linarith)
 
+namespace Cslib.ForMathlib.Matrix
+
 /-- An isometry preserves the norm of vectors. -/
-theorem Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self {m n : Type*} [Fintype m] [Fintype n]
+theorem norm_toLp_mulVec_of_conjTranspose_mul_self {m n : Type*} [Fintype m] [Fintype n]
     [DecidableEq n] {K : Matrix m n ℂ} (hK : Kᴴ * K = 1) (ψ : EuclideanSpace ℂ n) :
     ‖(WithLp.toLp 2 (K *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ = ‖ψ‖ := by
   apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
   rw [Matrix.norm_toLp_mulVec_sq_eq, hK, one_mulVec,
-    EuclideanSpace.star_dotProduct_self_eq_norm_sq, ← Complex.ofReal_pow, Complex.ofReal_re]
+    Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, ← Complex.ofReal_pow,
+    Complex.ofReal_re]
+
+end Cslib.ForMathlib.Matrix
+
+/-- `‖V + z₀ I‖² - ‖V - z₀ I‖² = 4 z₀ Re (Iᴴ V)` for a real `z₀`: the polarization identity behind
+the power absorbed at ports with reference impedance `z₀`. -/
+theorem EuclideanSpace.norm_add_smul_sq_sub_norm_sub_smul_sq (z0 : ℝ) (V I : ι → ℂ) :
+    ‖WithLp.toLp 2 (V + (z0 : ℂ) • I)‖ ^ 2 - ‖WithLp.toLp 2 (V - (z0 : ℂ) • I)‖ ^ 2 =
+      4 * z0 * (star I ⬝ᵥ V).re := by
+  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, ← Finset.sum_sub_distrib,
+    dotProduct, Complex.re_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, Pi.star_apply, smul_eq_mul,
+    Complex.sq_norm, Complex.normSq_apply, Complex.add_re, Complex.add_im, Complex.sub_re,
+    Complex.sub_im, Complex.mul_re, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
+    Complex.star_def, Complex.conj_re, Complex.conj_im]
+  ring

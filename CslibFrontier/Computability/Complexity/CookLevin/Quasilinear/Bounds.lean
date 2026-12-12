@@ -69,10 +69,8 @@ theorem vFlag_lt_AUX {j ℓ w : ℕ} (hj : j < Λ.k) (hℓ : ℓ < Λ.L) (hw : w
 private theorem pay0_lt_AUX {j t b : ℕ} (hj : j < Λ.k) (ht : t < Λ.N) (hb : b < Λ.P) :
     Λ.pay0 j t b < Λ.AUX := by
   have hpos : Λ.offPos j + (Λ.W - 1) < Λ.RB := by
-    have : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hj
-    unfold offPos RB
+    have := Λ.offPos_add_W_le_RB hj
     have : 0 < Λ.W := by unfold W; omega
-    rw [Nat.mul_comm Λ.k] at *
     omega
   have htape : Λ.offTape j + 7 < Λ.RB := by
     unfold offTape RB C

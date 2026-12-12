@@ -159,8 +159,7 @@ theorem restore_inO :
       (fun p => (p.2.1.tapes.length + 1) * ((encProd encUnary (encProd eWin eWin) p).length + 1))
       (fun p =>
         (p.2.1.tapes.length + 1) * ((encProd encUnary (encProd eWin eWin) p).length + 1)) := by
-  have hzip := ComputableInO.zipFold pasteOne_inO 2 fun q i => by
-    obtain ⟨r, o, w⟩ := q
+  have hzip := ComputableInO.zipFold pasteOne_inO 2 fun r o w i => by
     have h₁ := length_encList_zipWith_le (length_eTape_paste_le r) (o.take i) w
     have h₂ := length_encList_take_le eTape o i
     rw [zipFold_pasteOne]

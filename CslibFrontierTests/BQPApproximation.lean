@@ -190,7 +190,7 @@ example : acceptProb (2 + xorGates.length + 1) (Reversible.circuitCodes 2 (xorGa
   exact (Reversible.acceptProb_circuitCodes (n := 2) (xorGates, [5]) rfl).trans (ite_eq_right h)
 
 example : OracleCircuit.Within
-    ((Reversible.circuitCodes 2 (xorGates, [5])).map fun g => OracleGateCode.gate (false, g))
+    ((Reversible.circuitCodes 2 (xorGates, [5])).map fun g => OracleGateCode.gate ⟨false, g⟩)
     7 (encList encGateCode (Reversible.circuitCodes 2 (xorGates, [5]))).length
     ⟨7, 15, 0, (encList encGateCode (Reversible.circuitCodes 2 (xorGates, [5]))).length⟩ :=
   Reversible.within_circuitCodes 2 (xorGates, [5])
@@ -202,24 +202,24 @@ end Classical
 section Counting
 
 example :
-    pathRun [(false, 2, [0, 1])] [true, true, false] [] = ([true, true, true], false) ∧
-    pathRun [(false, 2, [0, 1])] [true, false, false] [] = ([true, false, false], false) ∧
-    pathRun [(true, 0, [])] [true] [true] = ([true], true) ∧
-    pathRun [(true, 0, [])] [true] [false] = ([false], false) ∧
-    pathGap [(true, 0, [])] [true] [false] = 1 ∧
-    pathGap [(true, 0, [])] [true] [true] = -1 ∧
-    acceptGap [(true, 0, [])] [false] = 1 ∧
-    acceptGap [(true, 0, []), (true, 0, [])] [false] = 0 ∧
-    acceptGap [(true, 0, []), (true, 0, [])] [true] = 4 ∧
-    onesPairGap [0] [(true, 0, [])] [false] [true] = -1 ∧
-    onesPairGap [0] [(true, 0, [])] [true] [true] = 1 ∧
-    onesPairGap [0] [(true, 0, [])] [false] [false] = acceptGap [(true, 0, [])] [false] ∧
-    onesPairGap [] [(true, 0, [])] [false] [true] = 0 := by decide
+    pathRun [⟨false, 2, [0, 1]⟩] [true, true, false] [] = ([true, true, true], false) ∧
+    pathRun [⟨false, 2, [0, 1]⟩] [true, false, false] [] = ([true, false, false], false) ∧
+    pathRun [⟨true, 0, []⟩] [true] [true] = ([true], true) ∧
+    pathRun [⟨true, 0, []⟩] [true] [false] = ([false], false) ∧
+    pathGap [⟨true, 0, []⟩] [true] [false] = 1 ∧
+    pathGap [⟨true, 0, []⟩] [true] [true] = -1 ∧
+    acceptGap [⟨true, 0, []⟩] [false] = 1 ∧
+    acceptGap [⟨true, 0, []⟩, ⟨true, 0, []⟩] [false] = 0 ∧
+    acceptGap [⟨true, 0, []⟩, ⟨true, 0, []⟩] [true] = 4 ∧
+    onesPairGap [0] [⟨true, 0, []⟩] [false] [true] = -1 ∧
+    onesPairGap [0] [⟨true, 0, []⟩] [true] [true] = 1 ∧
+    onesPairGap [0] [⟨true, 0, []⟩] [false] [false] = acceptGap [⟨true, 0, []⟩] [false] ∧
+    onesPairGap [] [⟨true, 0, []⟩] [false] [true] = 0 := by decide
 
-example : acceptProb 1 [(true, 0, [])] [] = 1 / 2 := by
+example : acceptProb 1 [⟨true, 0, []⟩] [] = 1 / 2 := by
   rw [acceptProb_eq_acceptGap _ (by decide)]
   have : List.ofFn (inputState 1 []) = [false] := by decide
-  rw [this, show acceptGap [(true, 0, [])] [false] = 1 by decide]
+  rw [this, show acceptGap [⟨true, 0, []⟩] [false] = 1 by decide]
   norm_num
 
 end Counting

@@ -40,7 +40,7 @@ theorem exists_runFrom_root {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fact p.Pr
     (S : Cslib.TreeEval.Ary.State (ZMod p) (k * 3 + 1) r) (c : ZMod p)
     (target : Fin (k * 3 + 1 + 1)) :
     let ctx : ConcreteSupplier.Context :=
-      (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r))
+      ⟨w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r)⟩
     let encode := fun bits j => ((Packed.packBits hb bits j).val : ZMod p)
     let extend := Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
     let tree := encodedTree (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ) e
@@ -72,7 +72,7 @@ theorem exists_runFrom_decode_root {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
     (S : Cslib.TreeEval.Ary.State (ZMod p) (k * 3 + 1) r)
     (target : Fin (k * 3 + 1 + 1)) (hzero : S target = 0) :
     let ctx : ConcreteSupplier.Context :=
-      (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r))
+      ⟨w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r)⟩
     let tree := encodedTree (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ) e
     let initial : State k Q :=
       .inl ⟨ctx, ⟨p, k * 3 + 1, r⟩, RawController.ofCfg (Iter.initialCfg S 1 target)⟩

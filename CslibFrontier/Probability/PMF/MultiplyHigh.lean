@@ -38,18 +38,21 @@ private theorem density_factor_cancel {d M q : ℕ} (hd : 0 < d) :
 
 /-- The floor and ceiling fibre counts give multiplicative density bounds. The upper bound
 deliberately permits one extra preimage even when `d` divides `M`. -/
-theorem uniformOfFintype_mul_div_bounds {M d : ℕ} (hM : 0 < M) (hd : 0 < d)
+theorem uniformOfFintype_mul_div_bounds {M d : ℕ}
     [NeZero M] [NeZero d] (k : Fin d) :
     (((M / d * d : ℕ) : ℝ≥0∞) / M) * uniformOfFintype (Fin d) k ≤
       ((uniformOfFintype (Fin M)).map
-        (fun u => (⟨u.val * d / M, Nat.mul_div_lt_of_lt hM hd u.isLt⟩ : Fin d))) k ∧
+        (fun u => (⟨u.val * d / M,
+          Nat.mul_div_lt_of_lt (Nat.pos_of_ne_zero (NeZero.ne d)) u.isLt⟩ : Fin d))) k ∧
     ((uniformOfFintype (Fin M)).map
-        (fun u => (⟨u.val * d / M, Nat.mul_div_lt_of_lt hM hd u.isLt⟩ : Fin d))) k ≤
+        (fun u => (⟨u.val * d / M,
+          Nat.mul_div_lt_of_lt (Nat.pos_of_ne_zero (NeZero.ne d)) u.isLt⟩ : Fin d))) k ≤
       ((((M / d + 1) * d : ℕ) : ℝ≥0∞) / M) * uniformOfFintype (Fin d) k := by
+  have hd : 0 < d := Nat.pos_of_ne_zero (NeZero.ne d)
   rw [uniformOfFintype_map_apply]
   simp only [Fin.ext_iff, Fintype.card_fin, uniformOfFintype_apply]
   rw [density_factor_cancel hd, density_factor_cancel hd]
-  obtain ⟨hl, hu⟩ := Nat.card_mul_div_fiber_bounds hM hd k
+  obtain ⟨hl, hu⟩ := Nat.card_mul_div_fiber_bounds k
   constructor
   · exact ENNReal.div_le_div_right (by exact_mod_cast hl) _
   · exact ENNReal.div_le_div_right (by exact_mod_cast hu) _

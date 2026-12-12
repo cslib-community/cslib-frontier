@@ -1,17 +1,29 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Daniel M. Borkhus. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, Daniel M. Borkhus
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+meta import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 
-/-! Boundary checks for wrapped de Bruijn clock selection, vertex packing and affine shifts. -/
+/-!
+# Wrapped de Bruijn PCP tests
 
-open Cslib.PCP
+Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts, and
+vertex-term evaluation.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.PCPWrappedDeBruijn
+
+open Cslib Cslib.BinaryField Cslib.PCP
+
+/-! ### Clock selection, vertex packing, and affine shifts -/
 
 -- A zero request uses two layers, and three requested layers round up to four.
 set_option linter.hashCommand false in
@@ -82,3 +94,24 @@ set_option linter.hashCommand false in
     [true, true, true, true] &&
   wrappedDeBruijnNeighborWord [true, true] 3 3 [true, true, false, true] false ==
     [false, false, true, false]
+
+/-! ### Vertex terms over GF(4) on both layers of the two-layer clock -/
+
+meta def vertexAccepts (layer : ℕ) (payload : List Bool) (colors : Fin 3 → ℕ) : Bool :=
+  !(layer == 1 && payload == [true] && colors 1 == 1 && colors 2 == 0)
+
+meta def evalVertexSlice (layer : ℕ) (bit : Bool) (oneSlot : ℕ) : List Bool :=
+  let packed := wrappedDeBruijnVertexWord [true] layer [bit]
+  let terms := wrappedDeBruijnVertexTerms [true] [true, true] 1 [[], [true]] packed vertexAccepts
+  evalPolynomialWords (powerMulTable [true, true, true]) terms
+    ((List.range 18).map fun i => if i == oneSlot then [true] else [])
+
+-- At layer one and payload one, slots 17 and 13 hold the zero and one successors.
+set_option linter.hashCommand false in
+#guard evalVertexSlice 1 true 17 == [true, false] && evalVertexSlice 1 true 13 == [false, false]
+
+-- With the same colors in successor order, changing either the layer or payload accepts.
+set_option linter.hashCommand false in
+#guard evalVertexSlice 0 true 15 == [false, false] && evalVertexSlice 1 false 5 == [false, false]
+
+end CslibFrontierTests.PCPWrappedDeBruijn

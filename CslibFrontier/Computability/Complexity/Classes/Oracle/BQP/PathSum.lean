@@ -62,9 +62,9 @@ open Finset Matrix Turing.MultiTapeTM
 /-! ### Real simulation of oracle circuits -/
 
 /-- Interpret `Option GateCode` as an `OracleGateCode`: `some g` is the real elementary gate
-`(false, g)` and `none` is `.query`. -/
+`⟨false, g⟩` and `none` is `.query`. -/
 @[expose] def realInstToOracleGate : Option GateCode → OracleGateCode
-  | some g => .gate (false, g)
+  | some g => .gate ⟨false, g⟩
   | none => .query
 
 /-- Realify an `OracleCircuit` on `m` qubits using encoding qubit `r = m`: each phase gate becomes
@@ -197,13 +197,13 @@ theorem OracleCircuit.computableInPolyTime_toRealOracleCodes {γ : Type} {encIn 
 /-- Number of Hadamard gates in a realified oracle-circuit instruction list. -/
 @[expose] def oracleHadamardCount : List (Option GateCode) → ℕ
   | [] => 0
-  | some (true, _, _) :: gs => oracleHadamardCount gs + 1
-  | some (false, _, _) :: gs => oracleHadamardCount gs
+  | some ⟨true, _, _⟩ :: gs => oracleHadamardCount gs + 1
+  | some ⟨false, _, _⟩ :: gs => oracleHadamardCount gs
   | none :: gs => oracleHadamardCount gs
 
 theorem oracleHadamardCount_eq_countP (gs : List (Option GateCode)) :
     oracleHadamardCount gs =
-      gs.countP fun inst => inst.elim false fun g => g.1 := by
+      gs.countP fun inst => inst.elim false fun g => g.isHadamard := by
   induction gs with
   | nil => rfl
   | cons inst gs ih =>

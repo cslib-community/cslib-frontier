@@ -266,7 +266,7 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
       ∃ fbFn, HoldsTrie w₃.mem (qWorkStart + d + 2 * H_q) d (w₃.mem (base + k)) fbFn ∧
         ∀ Y, #Y < s → #Y ≤ s → fbFn (setMask Y) = Signed.encode (G k Y) :=
     let ⟨fbFn, htr, heq⟩ := h k hk.le
-    ⟨fbFn, ((htr.congr_below hw₃_ob).mono_bound (by omega)).congr_root
+    ⟨fbFn, ((htr.congr_below fun _ _ => hw₃_ob _).mono_bound (by omega)).congr_root
       (hw₃_ob _ (by omega)), fun Y _ => heq Y⟩
   obtain ⟨w₄, -, -, qHs, qEndFree, he_qtr, -, -, hw₄_ro, -, -, hqef_hi, -, -, hqHs_lt, -, -, -,
       ⟨qOutFn, hqOut_tr, hqOut_eq⟩, hw₄_fr, hw₄_regs⟩ :=
@@ -276,8 +276,8 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
       (by omega) hhigh_nd (by rwa [hw₃_mem]) (by omega)
       (fun X hX coord _ => ⟨fun h => (hhigh_mem _).mpr
         ⟨(erase_subset _ _).trans ((hhigh_mem X).mp hX).1, h⟩, le_of_lt⟩)
-      ((htrieF.congr_below hw₃_bf).mono_bound (by omega))
-      ((htrieG.congr_below hw₃_bf).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
+      ((htrieF.congr_below fun _ _ => hw₃_bf _).mono_bound (by omega))
+      ((htrieG.congr_below fun _ _ => hw₃_bf _).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
       (fun _ => ⟨by omega, by omega, by omega, hfb hpFs_lt hpreF_st,
         hfb hpGs_lt hpreG_st, hfb hpHs_lt hpreH_st⟩)
       hfit_val (by rw [hhigh_len]; fits)
@@ -382,7 +382,7 @@ theorem exec_queryStep {w d s baseFree outBase rootF rootG qPtr preFs preGs preH
         wram_simp [hu₁_ob _ hpHs_lt]
       obtain ⟨v₁, he_get, hv₁_val, hv₁_mem, -⟩ :=
         exec_trieGet (w := w) v₀ (by regs_frame) (by regs_frame) (by regs_frame) hv₀_root
-          (by regs_frame) (hv₀_mem ▸ hpreOut_tr.congr_below hu₁_ob)
+          (by regs_frame) (hv₀_mem ▸ hpreOut_tr.congr_below fun _ _ => hu₁_ob _)
           (by fits) (by fits) (by fits [setMask_lt C])
       rw [hpreOut_eq C (by omega)] at hv₁_val
       obtain ⟨n_b, hn_b, hex_b⟩ := he_ld.seq he_get

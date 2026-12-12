@@ -35,8 +35,9 @@ the message.
 
 **Chou–Orlandi.** For this protocol the module gives the algebraic and exact-`PMF` core: key
 agreement, correctness, the algebra of the sender's keys, and receiver privacy; the computational
-privacy of the sender's messages is not proved. The sender picks `a` and sends `A = a • g`. The
-receiver with choice `c` and secret `k` sends `B = c • A + k • g` (`coReceiverMsg`). For each index
+privacy of the sender's messages is not proved (tracked under #5293). The sender picks `a` and
+sends `A = a • g`. The receiver with choice `c` and secret `k` sends `B = c • A + k • g`
+(`coReceiverMsg`). For each index
 `j` the sender derives a key from `a • (B - j • A)` (`coSenderKey`), and the receiver derives its
 key from `k • A`. The choice is a scalar, so this is one-out-of-`n` transfer for `n ≤ q`, with
 `c ∈ {0, 1}` the one-out-of-two case.
@@ -88,7 +89,9 @@ paper. The results are algebraic identities and exact equalities of distribution
 receiver's uniform secret. They hold against a sender with unbounded computing power and concern
 one message of one execution.
 
-The privacy of the sender's messages is **not** proved, for either protocol. It is computational:
+The privacy of the sender's messages is **not** proved, for either protocol (tracked under #5293;
+see `CslibFrontier/Crypto/Protocols/MPC/DDHOT.lean` for the Bellare–Micali encryption and
+receiver-privacy module). It is computational:
 the module shows only which group element a cheating receiver would have to compute, the discrete
 logarithm of `u` or the value `a • A`. There is no hardness assumption, no reduction, no random
 oracle, and no simulation-based or composable security statement. The key-derivation function `H`

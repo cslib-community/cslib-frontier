@@ -97,9 +97,26 @@ private theorem RowAgreement.digest {s : Level} {v : SecretExpansionViews s} {L 
   apply h.read <;> rw [commitmentInput_length s w hm] <;> cases s <;> decide
 
 /-- Apply the exact recorded prefix writes in chronological order to a second raw oracle. -/
-def TerminalSigningWrite.replay {s : Level} (H : Xofs) (writes : List (TerminalSigningWrite s)) :
-    Xofs :=
+@[expose] def TerminalSigningWrite.replay {s : Level} (H : Xofs)
+    (writes : List (TerminalSigningWrite s)) : Xofs :=
   writes.foldl (fun G w => G.writeCommitment w.address w.digest.toList) H
+
+/-- Replaying an empty write list preserves the oracle state. -/
+@[simp] theorem TerminalSigningWrite.replay_nil {s : Level} (H : Xofs) :
+    TerminalSigningWrite.replay (s := s) H [] = H := rfl
+
+/-- Replaying a list starting with `w` is equivalent to replaying `ws` on the updated oracle. -/
+@[simp] theorem TerminalSigningWrite.replay_cons {s : Level} (H : Xofs)
+    (w : TerminalSigningWrite s) (ws : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay H (w :: ws) =
+      TerminalSigningWrite.replay (H.writeCommitment w.address w.digest.toList) ws := rfl
+
+/-- Replaying the concatenation of two write lists is equivalent to sequential replay. -/
+@[simp] theorem TerminalSigningWrite.replay_append {s : Level} (H : Xofs)
+    (ws1 ws2 : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay H (ws1 ++ ws2) =
+      TerminalSigningWrite.replay (TerminalSigningWrite.replay H ws1) ws2 := by
+  simp only [TerminalSigningWrite.replay, List.foldl_append]
 
 private theorem RowAgreement.replay {s : Level} {v : SecretExpansionViews s} {L R : Xofs}
     (h : RowAgreement v L R) (ws : List (TerminalSigningWrite s)) :
@@ -351,7 +368,8 @@ private theorem hit_of_change (C : QuantumSigningForger) {s : Level} {v : Secret
     hitsExpansionInput s v.keySeed v.secretSeed (Xofs.shake256QueryInput o.2) = true := by
   obtain ⟨ws, addr⟩ := o
   have agree := h.replay ws
-  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne agree.1 diff
+  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne
+    (fun y _ => congrArg (fun h => h.read y C.responseBytes) agree.1) diff
   simp only [hx, hitsExpansionInput, Option.any_some, decide_eq_true_eq]
   by_contra! miss
   exact ne (read_eq_of_byteAt_eq fun i _ => agree.2 x miss.1 miss.2 i)

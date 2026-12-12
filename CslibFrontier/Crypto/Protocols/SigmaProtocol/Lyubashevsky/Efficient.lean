@@ -27,7 +27,6 @@ import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Game.CloseTo.IntBox
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.DotProduct
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -594,10 +593,12 @@ def lyubashevskyVerifyEqList (n m k q : ℕ) (A T : List (List ℤ)) (w z : List
     decide (zmodReduce q (ListMatrix.dotProduct m (A.getD i []) z) =
       zmodReduce q (w.getD i 0 + ListMatrix.dotProduct k (T.getD i []) (challengeIntList k c)))
 
-/-- List-level verifier for Lyubashevsky's identification protocol. -/
+/-- List-level verifier for Lyubashevsky's identification protocol. Rejects unconditionally when
+`γ < β`. -/
 def lyubashevskyVerifyList (n m k q γ β : ℕ) (A T : List (List ℤ)) (w : List ℤ)
     (c : List Bool) (oz : Option (List ℤ)) : Bool :=
-  oz.isSome &&
+  decide (β ≤ γ) &&
+    oz.isSome &&
     inBoxList m (γ - β) (oz.getD []) &&
     lyubashevskyVerifyEqList n m k q A T w (oz.getD []) c
 
@@ -699,11 +700,11 @@ theorem verifierRealizedBy_lyubashevskyVerifyWord :
     decode_encZModVec, decode_encIntVecOption, encBitString_apply]
   cases oz with
   | none =>
-    rfl
+    simp [lyubashevskyVerifyList, lyubashevskyFamily, lyubashevsky]
   | some z =>
     simp only [Option.map_some, lyubashevskyVerifyList, Option.isSome_some, Option.getD_some,
-      Bool.true_and, inBoxList_ofFn, lyubashevskyVerifyEqList_ofFn, lyubashevskyFamily,
-      lyubashevsky, Bool.decide_and]
+      Bool.and_true, inBoxList_ofFn, lyubashevskyVerifyEqList_ofFn, lyubashevskyFamily,
+      lyubashevsky, Bool.decide_and, Bool.and_assoc]
 
 /-- **Lyubashevsky's identification protocol has an efficient polynomial-time verifier.** -/
 theorem efficientVerifier_lyubashevsky :
@@ -741,13 +742,13 @@ theorem lyubashevskySimCommitList_ofFn (n m k q : ℕ)
   rfl
 
 /-- Deterministic postprocessing of a candidate response list `z : List ℤ` in Lyubashevsky's
-simulator: check `z ∈ [-(γ - β), γ - β]^m` and, if so, return the encoded commitment
+simulator: check `β ≤ γ` and `z ∈ [-(γ - β), γ - β]^m` and, if so, return the encoded commitment
 `w = A z - T ĉ` and encoded response `some z`. -/
 def lyubashevskySimulatePostprocess
     (inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ) :
     Option (List Bool × List Bool) :=
   let ((p, yw, cw), z) := inp
-  if inBoxList p.m (p.γ - p.β) z then
+  if decide (p.β ≤ p.γ) && inBoxList p.m (p.γ - p.β) z then
     some (
       encList encIntBin
         (lyubashevskySimCommitList p.n p.m p.k p.q
@@ -833,7 +834,7 @@ theorem lyubashevskySimulatePostprocess_ofFn (p : LyubashevskyParams)
     lyubashevskySimulatePostprocess
       ((p, lyubashevskyEncoding.statement p y, lyubashevskyEncoding.challenge p c),
         List.ofFn z) =
-      if z ∈ intBox (Fin p.m) (p.γ - p.β) then
+      if p.β ≤ p.γ ∧ z ∈ intBox (Fin p.m) (p.γ - p.β) then
         some (lyubashevskyEncoding.commitment p
             (y.1 *ᵥ (Int.cast ∘ z) - y.2 *ᵥ (Int.cast ∘ lyubashevskyChallenge c)),
           lyubashevskyEncoding.response p (some z))
@@ -842,18 +843,19 @@ theorem lyubashevskySimulatePostprocess_ofFn (p : LyubashevskyParams)
   dsimp only [lyubashevskySimulatePostprocess, lyubashevskyEncoding]
   rw [undelimit_encProd, dropDelimited_encProd, decode_encZModMatrix, decode_encZModMatrix,
     encBitString_apply, inBoxList_ofFn, lyubashevskySimCommitList_ofFn]
-  simp only [decide_eq_true_eq]
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
   split_ifs <;> rfl
 
 /-- Lyubashevsky's simulator with fair coins: sample `z` from the fair-bit integer box
-`sampleIntBoxVec γ m width`, keep it only inside `[-(γ - β), γ - β]^m`, and solve the verification
-equation for the commitment `w = A z - T ĉ`. It approximates `lyubashevskySimulate`, which samples
-`[-γ, γ]^m` exactly (`simulatorRealizedBy_lyubashevskySimulator`). -/
+`sampleIntBoxVec γ m width`, keep it only when `β ≤ γ` and `z ∈ [-(γ - β), γ - β]^m`, and solve
+the verification equation for the commitment `w = A z - T ĉ`. It approximates
+`lyubashevskySimulate`, which samples `[-γ, γ]^m` exactly
+(`simulatorRealizedBy_lyubashevskySimulator`). -/
 noncomputable def lyubashevskySimulator :
     NonAbortSimulator LyubashevskyParams
       (fun p => Matrix (Fin p.n) (Fin p.m) (ZMod p.q) × Matrix (Fin p.n) (Fin p.k) (ZMod p.q))
       (fun p => Fin p.n → ZMod p.q) (fun p => BitString p.k) (fun p => Fin p.m → ℤ) :=
-  fun p y c => (fun z => if z ∈ intBox (Fin p.m) (p.γ - p.β) then
+  fun p y c => (fun z => if p.β ≤ p.γ ∧ z ∈ intBox (Fin p.m) (p.γ - p.β) then
       some (y.1 *ᵥ (Int.cast ∘ z) - y.2 *ᵥ (Int.cast ∘ lyubashevskyChallenge c), z)
     else none) <$> sampleIntBoxVec p.γ p.m p.width
 
@@ -890,7 +892,10 @@ theorem simulatorRealizedBy_lyubashevskySimulator :
   convert (closeTo_uniform_intBox_sampleIntBoxVec p.γ p.m p.width).map _ using 2
   congr 1 with z : 1
   simp only [Function.comp_apply, add_zero]
-  split_ifs <;> rfl
+  by_cases hβ : p.β ≤ p.γ
+  · simp only [hβ, ↓reduceIte, true_and]
+    split_ifs <;> rfl
+  · simp [hβ]
 
 /-- Witness-statement relation for `lyubashevskyFamily` at norm bound `η p`, bundling the
 rejection-sampling parameter conditions `p.β ≤ p.γ` and `p.k * η p ≤ p.β` required for perfect
@@ -921,7 +926,8 @@ theorem lyubashevskyFamily_nonAbortSpecialHVZK (η : LyubashevskyParams → ℕ)
       simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hsome
       obtain ⟨rfl, rfl⟩ := hsome
       rw [lyubashevskyFamily, lyubashevsky_accepts_some_iff]
-      exact ⟨mem_intBox_of_some_mem_support_boxReject hoz, (sub_add_cancel _ _).symm⟩
+      exact ⟨le_of_some_mem_support_boxReject hoz, mem_intBox_of_some_mem_support_boxReject hoz,
+        (sub_add_cancel _ _).symm⟩
   acceptedTranscript_eq S y hSy c :=
     (lyubashevsky_nonAbortSpecialHVZK hSy.1 hSy.2.1).acceptedTranscript_eq S y hSy.2.2 c
 

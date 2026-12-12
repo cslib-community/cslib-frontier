@@ -1262,7 +1262,7 @@ private theorem card_bad_cylinder_le {k n : ℕ} {X : Fin k → Finset (Fin n)}
         field_simp
       rw [hlhs]
       exact div_le_div_of_nonneg_left (sq_nonneg t) (by positivity) (by linarith)
-    have hhoeff := Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le a ht.le
+    have hhoeff := Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le a hsq_pos ht.le
     have hcard_fn : (2 : ℝ) ^ Fintype.card Ω = Fintype.card (Ω → Bool) := by simp
     change ((Finset.univ.filter fun f : Ω → Bool =>
       t ≤ |∑ y ∈ C, ((PMF.uniformOfFintype Y) y).toReal *

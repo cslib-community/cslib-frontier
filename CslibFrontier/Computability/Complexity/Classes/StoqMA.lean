@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.Reversible.Circuit
-import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QMA.NP
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
@@ -121,7 +120,7 @@ acceptance (`y 0 = true`) measures qubit `0` in `|+⟩`. -/
   width := V.width
   gates n :=
     hadamardCodes (n + V.witnessLength n) (V.plusAncillas n) ++ V.gates n ++
-      [(true, 0, []), (false, 0, [])]
+      [⟨true, 0, []⟩, ⟨false, 0, []⟩]
   computableInPolyTime_width := V.computableInPolyTime_width
   computableInPolyTime_gates := by
     have hw := V.computableInPolyTime_witnessLength
@@ -237,7 +236,7 @@ private theorem eq_update_false_iff {W : ℕ} (hW : 0 < W) {y z : Fin W → Bool
 
 /-- Amplitude of `H_0 φ` at a basis string `y` with `y 0 = false`. -/
 private theorem eval_hadamard_zero_apply_false {W : ℕ} (hW : 0 < W) {gH : PlacedGate W}
-    (hgH : toPlacedGate? W (true, 0, []) = some gH) (φ : Qubits W)
+    (hgH : toPlacedGate? W ⟨true, 0, []⟩ = some gH) (φ : Qubits W)
     {y : Fin W → Bool} (hy0 : y ⟨0, hW⟩ = false) :
     (gH.eval φ).ofLp y = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp y + φ.ofLp (flipQ0 hW y)) := by
   let q0 : Fin W := ⟨0, hW⟩
@@ -311,16 +310,16 @@ private theorem sum_accepting_add_flipQ0 {W : ℕ} (hW : 0 < W) (f : (Fin W → 
 in state `1`: this is the `X`-basis `|+⟩` measurement probability
 `(1 / 2) ‖φ‖² + (1 / 2) ∑_y Re (star (φ y) * φ (flip0 y))`. -/
 private theorem measureProb_hadamard_not_zero {W : ℕ} (hW : 0 < W) (φ : Qubits W) :
-    measureProb (Circuit.eval (Circuit.ofCodes W [(true, 0, []), (false, 0, [])]) φ)
+    measureProb (Circuit.eval (Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩]) φ)
         (accepting W) =
       (1 / 2 : ℝ) * ‖φ‖ ^ 2 +
         (1 / 2 : ℝ) * ∑ y : Fin W → Bool,
           (star (φ.ofLp y) * φ.ofLp (Function.update y ⟨0, hW⟩ (!y ⟨0, hW⟩))).re := by
-  obtain ⟨gH, hgH⟩ : ∃ g, toPlacedGate? W (true, 0, []) = some g :=
+  obtain ⟨gH, hgH⟩ : ∃ g, toPlacedGate? W ⟨true, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr ⟨hW, rfl⟩)
-  obtain ⟨gX, hgX⟩ : ∃ g, toPlacedGate? W (false, 0, []) = some g :=
+  obtain ⟨gX, hgX⟩ : ∃ g, toPlacedGate? W ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr (by simp [WellFormed, hW]))
-  have hC : Circuit.ofCodes W [(true, 0, []), (false, 0, [])] = [gH, gX] := by
+  have hC : Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩] = [gH, gX] := by
     simp [Circuit.ofCodes, hgH, hgX]
   have hgX_ket (z : Fin W → Bool) : gX.eval (ket z) = ket (flipQ0 hW z) := by
     simpa only [List.all_nil, Bool.xor_true, flipQ0] using eval_toPlacedGate_ket hgX hW z
@@ -370,7 +369,7 @@ theorem acceptProb_eq_sum_pairs (x : List Bool) (ψ : Qubits (V.witnessLength x.
   have hrun :
       Circuit.eval (Circuit.ofCodes (V.width x.length) (V.toUniformVerifierFamily.gates x.length))
         (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ) =
-      Circuit.eval (Circuit.ofCodes (V.width x.length) [(true, 0, []), (false, 0, [])])
+      Circuit.eval (Circuit.ofCodes (V.width x.length) [⟨true, 0, []⟩, ⟨false, 0, []⟩])
         (V.finalClassicalState x ψ) := by
     simp only [toUniformVerifierFamily, Circuit.ofCodes_append, Circuit.eval_append,
       finalClassicalState, plusInitState]
@@ -574,10 +573,10 @@ section QMAShiftAndAmplify
 `W, W+1, W+2`, output ancilla `W+3`, and scratch ancilla `W+4`, sets qubit `0` to
 `(y₀ ∧ c₀) ⊕ (¬c₀ ∧ c₁ ∧ c₂)`. -/
 private def shiftPostCodes (W : ℕ) : List GateCode :=
-  [(false, W + 3, [0, W]),
-   (false, W, []),
-   (false, W + 4, [W + 1, W + 2]),
-   (false, W + 3, [W, W + 4])] ++ swapCodes (W + 3)
+  [⟨false, W + 3, [0, W]⟩,
+   ⟨false, W, []⟩,
+   ⟨false, W + 4, [W + 1, W + 2]⟩,
+   ⟨false, W + 3, [W, W + 4]⟩] ++ swapCodes (W + 3)
 
 private theorem isClassical_shiftPostCodes {W : ℕ} (hW : 0 < W) :
     GateCode.IsClassical (W + 5) (shiftPostCodes W) := by
@@ -600,7 +599,7 @@ private theorem readBit_classicalRun_shiftPostCodes {W : ℕ} (hW : 0 < W)
         (!readBit X W && (readBit X (W + 1) && readBit X (W + 2)))) := by
   unfold shiftPostCodes
   rw [classicalRun_append, readBit_classicalRun_swapCodes (by omega) (by omega)]
-  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk, controls_mk,
+  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep,
     List.all_cons, List.all_nil, Bool.and_true, h3, h4, Bool.false_xor]
   have hltW : W < W + 5 := by omega
   have hlt3 : W + 3 < W + 5 := by omega
@@ -1155,7 +1154,7 @@ section MASimulation
 open UniformStoqVerifierFamily
 
 private def maStoqEntangle (o qp qz : ℕ) : List GateCode :=
-  [(false, o, []), (false, qz, [o, qp]), (false, o, [])]
+  [⟨false, o, []⟩, ⟨false, qz, [o, qp]⟩, ⟨false, o, []⟩]
 
 private def maStoqSwapIfPos (qp : ℕ) : List GateCode :=
   if qp = 0 then [] else swapCodes qp
@@ -1193,13 +1192,11 @@ private theorem isClassical_shift {W o m : ℕ} {gs : List GateCode}
 private theorem computableInPolyTime_maStoqGates (F : UniformCircuitFamily) (q p : Polynomial ℕ) :
     ComputableInPolyTime (maStoqGates F q p) encUnary (encList encGateCode) := by
   have hFg := F.computableInPolyTime_gates
-  have hshift (o : ℕ) :
-      GateCode.shift o = fun g => (g.fst, g.snd.fst + o, g.snd.snd.map (· + o)) := rfl
   have hfc := NPVerifier.computableInPolyTime_frameCodes (enc := encUnary)
     (n := fun n => n) (p := fun n => q.eval n + p.eval n)
     (o := fun n => n + q.eval n + p.eval n + 2) (by fun_prop) (by fun_prop) (by fun_prop)
   unfold maStoqGates maStoqEntangle maStoqSwapIfPos swapCodes swapWireCodes
-  simp only [hshift]
+    GateCode.shift GateCode.relabel
   fun_prop
 
 private theorem isClassical_maStoqGates
@@ -1355,8 +1352,8 @@ private theorem maStage1_frameCodes {W WF w r : ℕ} (x : List Bool)
       refine forall_congr' fun u => imp_congr_right fun hu => ?_
       rcases NPVerifier.mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩
       · simp at hu
-      · simp only [controls_mk, List.mem_singleton] at hu; subst hu; rw [hX0_lt u (by omega)]
-      · simp only [controls_mk, List.mem_singleton] at hu; subst hu
+      · simp only [List.mem_singleton] at hu; subst hu; rw [hX0_lt u (by omega)]
+      · simp only [List.mem_singleton] at hu; subst hu
         rw [hX0_lt (x.length + j) (by omega)]
     funext i
     rw [Function.comp_apply, ← readBit_fin (classicalRun gs1 (maX0 W x (y, c, bp))),
@@ -1449,7 +1446,7 @@ private theorem readBit_maStoqEntangle {W o qp qz : ℕ} (ho : o < W) (hqz : qz 
     readBit (classicalRun (maStoqEntangle o qp qz) S2) k =
       if k = qz then ((!readBit S2 o) && readBit S2 qp) else readBit S2 k := by
   simp only [maStoqEntangle, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-    target_mk, controls_mk, List.all_nil, List.all_cons, Bool.and_true, ho, hqz, and_true]
+    List.all_nil, List.all_cons, Bool.and_true, ho, hqz, and_true]
   by_cases hkz : k = qz
   · subst hkz
     simp only [↓reduceIte, hne_o_qz.symm, decide_false, Bool.xor_false, decide_true,
@@ -1465,7 +1462,7 @@ private theorem readBit_swapCodes_self {W qp : ℕ} (hW : 0 < W) (hqp0 : qp ≠ 
     (S : Fin W → Bool) :
     readBit (classicalRun (swapCodes qp) S) qp = readBit S 0 := by
   simp only [swapCodes, swapWireCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-    target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true, hW, hqp, and_true, hqp0,
+    List.all_cons, List.all_nil, Bool.and_true, hW, hqp, and_true, hqp0,
     decide_true, decide_false, Bool.false_and, Bool.true_and, Bool.xor_false]
   cases readBit S 0 <;> cases readBit S qp <;> rfl
 

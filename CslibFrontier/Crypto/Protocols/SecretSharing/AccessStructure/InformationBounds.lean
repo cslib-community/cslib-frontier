@@ -56,6 +56,19 @@ for secret sharing:
      prove a share-ratio lower bound exceeding `n` ([Csirmaz1997]; statement consulted via
      [CsirmazMatusPadro2024], Section 1, p. 2).
 
+## Implementation notes
+
+* **Coordinate layout:** The secret sits at `secretIdx n = Fin.last n`, and participant coalitions
+  `X : Finset (Fin n)` embed via `liftPart X = X.map Fin.castSuccEmb` with left inverse `projPart`.
+  Normalization to unit secret entropy rescales `h` by `(h {secretIdx n})⁻¹`.
+* **Polymatroidal ideality:** `IsIdealSecretSharing` is modeled as a `Prop`-valued `structure`
+  bundling `IsSecretSharingPolymatroid` and `shareRatio hn h = 1`.
+* **Csirmaz lower bound vs. Shannon ceiling:** `csirmazAccess d` orders subsets of the `d`-element
+  core `U` in reverse binary order (`csirmazMaskSub`) so a monotone prefix chain `csirmazPrefixB`
+  telescopes submodularity into `(2 ^ d - 1) * H(S) ≤ H(U)`. Conversely, `boVec c Γ` combines the
+  subspace-rank pair-sum vector `pairSumVec n` with the monotone access indicator `deltaAccessVec Γ`
+  to absorb every non-comparable submodularity deficit of `deltaAccessVec Γ` at cost `c * n`.
+
 ## References
 
 * [L. Csirmaz, *The Size of a Share Must Be Large*][Csirmaz1997] (paywalled; asymptotic lower bound
@@ -80,78 +93,80 @@ section PolymatroidFramework
 /-- Index of the secret random variable in `Fin (n + 1)` (`Fin.last n`). -/
 @[expose] def secretIdx (n : ℕ) : Fin (n + 1) := Fin.last n
 
+variable {n : ℕ}
+
 /-- Embed a participant coalition `X : Finset (Fin n)` into `Finset (Fin (n + 1))` via
 `Fin.castSucc`. -/
-@[expose] def liftPart {n : ℕ} (X : Finset (Fin n)) : Finset (Fin (n + 1)) :=
+@[expose] def liftPart (X : Finset (Fin n)) : Finset (Fin (n + 1)) :=
   X.map Fin.castSuccEmb
 
 /-- Project a subset `S : Finset (Fin (n + 1))` onto participants `Fin n` by dropping
 `secretIdx n`. -/
-@[expose] def projPart {n : ℕ} (S : Finset (Fin (n + 1))) : Finset (Fin n) :=
+@[expose] def projPart (S : Finset (Fin (n + 1))) : Finset (Fin n) :=
   Finset.univ.filter fun i : Fin n => i.castSucc ∈ S
 
-theorem castSucc_ne_secretIdx {n : ℕ} (i : Fin n) : i.castSucc ≠ secretIdx n :=
+theorem castSucc_ne_secretIdx (i : Fin n) : i.castSucc ≠ secretIdx n :=
   (Fin.castSucc_lt_last i).ne
 
-theorem secretIdx_notMem_liftPart {n : ℕ} (X : Finset (Fin n)) :
+theorem secretIdx_notMem_liftPart (X : Finset (Fin n)) :
     secretIdx n ∉ liftPart X := by
   simp only [liftPart, Finset.mem_map, Fin.castSuccEmb_apply, not_exists, not_and]
   exact fun i _ h => castSucc_ne_secretIdx i h
 
 @[simp]
-theorem castSucc_mem_liftPart {n : ℕ} (X : Finset (Fin n)) (i : Fin n) :
+theorem castSucc_mem_liftPart (X : Finset (Fin n)) (i : Fin n) :
     i.castSucc ∈ liftPart X ↔ i ∈ X := by
   simp [liftPart]
 
 @[simp]
-theorem mem_projPart {n : ℕ} (S : Finset (Fin (n + 1))) (i : Fin n) :
+theorem mem_projPart (S : Finset (Fin (n + 1))) (i : Fin n) :
     i ∈ projPart S ↔ i.castSucc ∈ S := by
   simp [projPart]
 
 @[simp]
-theorem projPart_liftPart {n : ℕ} (X : Finset (Fin n)) : projPart (liftPart X) = X := by
+theorem projPart_liftPart (X : Finset (Fin n)) : projPart (liftPart X) = X := by
   ext i
   simp [projPart, liftPart]
 
-theorem projPart_liftPart_union_secret {n : ℕ} (X : Finset (Fin n)) :
+theorem projPart_liftPart_union_secret (X : Finset (Fin n)) :
     projPart (liftPart X ∪ {secretIdx n}) = X := by
   ext i
   simp [projPart, liftPart, castSucc_ne_secretIdx i]
 
-theorem projPart_mono {n : ℕ} {S T : Finset (Fin (n + 1))} (h : S ⊆ T) :
+theorem projPart_mono {S T : Finset (Fin (n + 1))} (h : S ⊆ T) :
     projPart S ⊆ projPart T :=
   fun i hi => (mem_projPart T i).mpr (h ((mem_projPart S i).mp hi))
 
-theorem projPart_union {n : ℕ} (S T : Finset (Fin (n + 1))) :
+theorem projPart_union (S T : Finset (Fin (n + 1))) :
     projPart (S ∪ T) = projPart S ∪ projPart T := by
   ext i
   simp [projPart, Finset.mem_union]
 
-theorem projPart_inter {n : ℕ} (S T : Finset (Fin (n + 1))) :
+theorem projPart_inter (S T : Finset (Fin (n + 1))) :
     projPart (S ∩ T) = projPart S ∩ projPart T := by
   ext i
   simp [projPart, Finset.mem_inter]
 
 @[simp]
-theorem liftPart_union {n : ℕ} (X Y : Finset (Fin n)) :
+theorem liftPart_union (X Y : Finset (Fin n)) :
     liftPart (X ∪ Y) = liftPart X ∪ liftPart Y :=
   Finset.map_union _ _
 
 @[simp]
-theorem liftPart_inter {n : ℕ} (X Y : Finset (Fin n)) :
+theorem liftPart_inter (X Y : Finset (Fin n)) :
     liftPart (X ∩ Y) = liftPart X ∩ liftPart Y :=
   Finset.map_inter _ _
 
 @[simp]
-theorem liftPart_empty {n : ℕ} : liftPart (∅ : Finset (Fin n)) = ∅ :=
+theorem liftPart_empty : liftPart (∅ : Finset (Fin n)) = ∅ :=
   Finset.map_empty _
 
 @[simp]
-theorem liftPart_singleton {n : ℕ} (i : Fin n) :
+theorem liftPart_singleton (i : Fin n) :
     liftPart ({i} : Finset (Fin n)) = {i.castSucc} :=
   Finset.map_singleton _ _
 
-theorem liftPart_insert {n : ℕ} (i : Fin n) (X : Finset (Fin n)) :
+theorem liftPart_insert (i : Fin n) (X : Finset (Fin n)) :
     liftPart (insert i X) = liftPart X ∪ {i.castSucc} := by
   ext x
   simp [liftPart]
@@ -159,7 +174,7 @@ theorem liftPart_insert {n : ℕ} (i : Fin n) (X : Finset (Fin n)) :
 /-- A Shannon polymatroid `h : Finset (Fin (n + 1)) → ℝ` realizing a monotone access structure
 `Γ : AccessStructure (Fin n)` with positive secret entropy `0 < h {secretIdx n}`, perfect
 reconstruction on authorized coalitions, and perfect secrecy on unauthorized coalitions. -/
-structure IsSecretSharingPolymatroid {n : ℕ} (Γ : AccessStructure (Fin n))
+structure IsSecretSharingPolymatroid (Γ : AccessStructure (Fin n))
     (h : Finset (Fin (n + 1)) → ℝ) : Prop where
   /-- Underlying Shannon polymatroid condition. -/
   isPolymatroid : IsPolymatroid h
@@ -173,7 +188,7 @@ structure IsSecretSharingPolymatroid {n : ℕ} (Γ : AccessStructure (Fin n))
     h (liftPart X ∪ {secretIdx n}) = h (liftPart X) + h {secretIdx n}
 
 /-- Any access structure realized by a secret-sharing polymatroid leaves `∅` unauthorized. -/
-theorem IsSecretSharingPolymatroid.not_authorized_empty {n : ℕ} {Γ : AccessStructure (Fin n)}
+theorem IsSecretSharingPolymatroid.not_authorized_empty {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h) :
     ¬ Γ.authorized ∅ := by
   intro hempty
@@ -182,16 +197,16 @@ theorem IsSecretSharingPolymatroid.not_authorized_empty {n : ℕ} {Γ : AccessSt
   linarith [hss.secret_pos]
 
 /-- Maximum individual participant share entropy `max_{i ∈ Fin n} h {i.castSucc}`. -/
-@[expose] noncomputable def maxShare {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
+@[expose] noncomputable def maxShare (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
   (Finset.univ : Finset (Fin n)).sup' ⟨⟨0, hn⟩, Finset.mem_univ _⟩ (fun i => h {i.castSucc})
 
 /-- Every participant's share entropy is at most `maxShare hn h`. -/
-theorem single_le_maxShare {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) (i : Fin n) :
+theorem single_le_maxShare (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) (i : Fin n) :
     h {i.castSucc} ≤ maxShare hn h :=
   Finset.le_sup' (f := fun j : Fin n => h {j.castSucc}) (Finset.mem_univ i)
 
 /-- `maxShare hn h ≤ B` iff every participant's share entropy is at most `B`. -/
-theorem maxShare_le_iff {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) {B : ℝ} :
+theorem maxShare_le_iff (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) {B : ℝ} :
     maxShare hn h ≤ B ↔ ∀ i : Fin n, h {i.castSucc} ≤ B := by
   unfold maxShare
   constructor
@@ -201,42 +216,37 @@ theorem maxShare_le_iff {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ
     exact Finset.sup'_le _ _ fun i _ => hall i
 
 /-- There exists a participant achieving `maxShare hn h`. -/
-theorem exists_eq_maxShare {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) :
+theorem exists_eq_maxShare (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) :
     ∃ i : Fin n, h {i.castSucc} = maxShare hn h := by
   obtain ⟨i, _, hi⟩ := Finset.exists_mem_eq_sup'
     (s := (Finset.univ : Finset (Fin n))) ⟨⟨0, hn⟩, Finset.mem_univ _⟩ (fun j => h {j.castSucc})
   exact ⟨i, hi.symm⟩
 
 /-- Share ratio (information ratio / complexity) `σ = max_i H(S_i) / H(S)`. -/
-@[expose] noncomputable def shareRatio {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
+@[expose] noncomputable def shareRatio (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
   maxShare hn h / h {secretIdx n}
 
 /-- Information rate `ρ = H(S) / max_i H(S_i) = σ⁻¹`. -/
-@[expose] noncomputable def infoRate {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
+@[expose] noncomputable def infoRate (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
   h {secretIdx n} / maxShare hn h
 
 /-- Exact reciprocal identity `infoRate hn h = (shareRatio hn h)⁻¹`. -/
-theorem infoRate_eq_inv_shareRatio {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) :
+theorem infoRate_eq_inv_shareRatio (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) :
     infoRate hn h = (shareRatio hn h)⁻¹ := by
   unfold infoRate shareRatio
   rw [inv_div]
 
 /-- Equivalence between share-ratio lower bounds `r ≤ σ` and information-rate upper bounds
 `ρ ≤ r⁻¹`. -/
-theorem infoRate_le_iff_le_shareRatio {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ)
+theorem infoRate_le_iff_le_shareRatio (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ)
     (hs : 0 < h {secretIdx n}) (hm : 0 < maxShare hn h) {r : ℝ} (hr : 0 < r) :
     infoRate hn h ≤ r⁻¹ ↔ r ≤ shareRatio hn h := by
   rw [infoRate_eq_inv_shareRatio]
   exact inv_le_inv₀ (div_pos hm hs) hr
 
-/-- A participant `i` is *relevant* (essential) in `Γ` if adding `i` turns some unauthorized
-coalition `X` into an authorized coalition `insert i X`. -/
-@[expose] def AccessStructure.IsRelevant {Party : Type*} [DecidableEq Party]
-    (Γ : AccessStructure Party) (i : Party) : Prop :=
-  ∃ X : Finset Party, ¬ Γ.authorized X ∧ Γ.authorized (insert i X)
-
-/-- Every relevant participant holds a share at least as large as the secret. -/
-theorem secret_le_share_of_relevant {n : ℕ} {Γ : AccessStructure (Fin n)}
+/-- Every relevant participant holds a share at least as large as the secret (entropic form
+of the classical share-size bound `AccessScheme.card_le_share_of_essential_party`). -/
+theorem secret_le_share_of_relevant {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h)
     {i : Fin n} (hrel : Γ.IsRelevant i) :
     h {secretIdx n} ≤ h {i.castSucc} := by
@@ -253,7 +263,7 @@ theorem secret_le_share_of_relevant {n : ℕ} {Γ : AccessStructure (Fin n)}
 
 /-- Whenever `Γ` has a relevant participant, every secret-sharing polymatroid satisfies
 `1 ≤ shareRatio hn h`, `0 < maxShare hn h`, and `infoRate hn h ≤ 1`. -/
-theorem shareRatio_ge_one_of_relevant {n : ℕ} (hn : 0 < n) {Γ : AccessStructure (Fin n)}
+theorem shareRatio_ge_one_of_relevant (hn : 0 < n) {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h)
     {i : Fin n} (hrel : Γ.IsRelevant i) :
     1 ≤ shareRatio hn h ∧ 0 < maxShare hn h ∧ infoRate hn h ≤ 1 := by
@@ -268,7 +278,7 @@ theorem shareRatio_ge_one_of_relevant {n : ℕ} (hn : 0 < n) {Γ : AccessStructu
 
 /-- Positive scalar rescaling `α • h` (`0 < α`) preserves `IsSecretSharingPolymatroid`,
 `shareRatio`, and `infoRate`. -/
-theorem scale_secretSharingPolymatroid {n : ℕ} (hn : 0 < n) {Γ : AccessStructure (Fin n)}
+theorem scale_secretSharingPolymatroid (hn : 0 < n) {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h) {α : ℝ} (hα : 0 < α) :
     IsSecretSharingPolymatroid Γ (α • h) ∧
       shareRatio hn (α • h) = shareRatio hn h ∧
@@ -297,26 +307,28 @@ theorem scale_secretSharingPolymatroid {n : ℕ} (hn : 0 < n) {Γ : AccessStruct
 
 /-- Normalize a secret-sharing polymatroid to unit secret entropy `(h {secretIdx n})⁻¹ • h`,
 preserving membership in `AlmostEntropicCone (n + 1)`. -/
-theorem normalize_secretSharing {n : ℕ} (hn : 0 < n) {Γ : AccessStructure (Fin n)}
+theorem normalize_secretSharing (hn : 0 < n) {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h) :
-    let h' : Finset (Fin (n + 1)) → ℝ := (h {secretIdx n})⁻¹ • h
-    IsSecretSharingPolymatroid Γ h' ∧ h' {secretIdx n} = 1 ∧
-      shareRatio hn h' = shareRatio hn h ∧ infoRate hn h' = infoRate hn h ∧
-      (∀ i : Fin n, h' {i.castSucc} ≤ shareRatio hn h) ∧
-      (h ∈ AlmostEntropicCone (n + 1) → h' ∈ AlmostEntropicCone (n + 1)) := by
+    IsSecretSharingPolymatroid Γ ((h {secretIdx n})⁻¹ • h) ∧
+      ((h {secretIdx n})⁻¹ • h) {secretIdx n} = 1 ∧
+      shareRatio hn ((h {secretIdx n})⁻¹ • h) = shareRatio hn h ∧
+      infoRate hn ((h {secretIdx n})⁻¹ • h) = infoRate hn h ∧
+      (∀ i : Fin n, ((h {secretIdx n})⁻¹ • h) {i.castSucc} ≤ shareRatio hn h) ∧
+      (h ∈ AlmostEntropicCone (n + 1) →
+        (h {secretIdx n})⁻¹ • h ∈ AlmostEntropicCone (n + 1)) := by
   have hα : 0 < (h {secretIdx n})⁻¹ := inv_pos.mpr hss.secret_pos
-  have hsc := scale_secretSharingPolymatroid hn hss hα
+  obtain ⟨hss', hsr, hir⟩ := scale_secretSharingPolymatroid hn hss hα
   have hs1 : ((h {secretIdx n})⁻¹ • h) {secretIdx n} = 1 :=
     inv_mul_cancel₀ hss.secret_pos.ne'
-  refine ⟨hsc.1, hs1, hsc.2.1, hsc.2.2, ?_, fun halm => almostEntropicCone_smul_mem hα.le halm⟩
+  refine ⟨hss', hs1, hsr, hir, ?_, fun halm => almostEntropicCone_smul_mem hα.le halm⟩
   intro i
   have hi := single_le_maxShare hn ((h {secretIdx n})⁻¹ • h) i
-  rw [← hsc.2.1]
+  rw [← hsr]
   unfold shareRatio
   rwa [hs1, div_one]
 
 /-- Subadditivity of a polymatroid over `liftPart X` in terms of `maxShare`. -/
-private theorem polymatroid_liftPart_le_card_mul_maxShare {n : ℕ} (hn : 0 < n)
+private theorem polymatroid_liftPart_le_card_mul_maxShare (hn : 0 < n)
     {h : Finset (Fin (n + 1)) → ℝ} (hpm : IsPolymatroid h) (X : Finset (Fin n)) :
     h (liftPart X) ≤ (X.card : ℝ) * maxShare hn h := by
   induction X using Finset.induction_on with
@@ -336,14 +348,15 @@ end PolymatroidFramework
 
 section AccessSchemeBridge
 
+variable {n : ℕ} {Secret : Type u} {Key : Type v} {Share : Fin n → Type u}
+
 /-- Combined `(n + 1)`-coordinate type family placing participant `i`'s share at `i.castSucc`
 and the secret at `secretIdx n = Fin.last n`. -/
-abbrev AccessScheme.varType {n : ℕ} (Secret : Type u) (Share : Fin n → Type u) :
+abbrev AccessScheme.varType (Secret : Type u) (Share : Fin n → Type u) :
     Fin (n + 1) → Type u :=
   Fin.lastCases Secret Share
 
-instance AccessScheme.instFiniteVarType {n : ℕ} {Secret : Type u} {Share : Fin n → Type u}
-    [Finite Secret] [∀ i, Finite (Share i)] :
+instance AccessScheme.instFiniteVarType [Finite Secret] [∀ i, Finite (Share i)] :
     ∀ r : Fin (n + 1), Finite (AccessScheme.varType Secret Share r) :=
   Fin.lastCases (motive := fun r => Finite (AccessScheme.varType Secret Share r))
     (by simpa [AccessScheme.varType] using (inferInstance : Finite Secret))
@@ -351,8 +364,7 @@ instance AccessScheme.instFiniteVarType {n : ℕ} {Secret : Type u} {Share : Fin
 
 /-- Joint distribution of all `n` participant shares together with the secret under key source `P`
 and secret prior `secretDist`. -/
-@[expose] noncomputable def AccessScheme.jointShareSecretDist {n : ℕ} {Secret : Type u}
-    {Key : Type v} {Share : Fin n → Type u}
+@[expose] noncomputable def AccessScheme.jointShareSecretDist
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) :
     PMF (∀ r : Fin (n + 1), AccessScheme.varType Secret Share r) :=
@@ -364,15 +376,13 @@ and secret prior `secretDist`. -/
 
 /-- The `(n + 1)`-variable Shannon entropy vector induced by an `AccessScheme` under key source `P`
 and secret prior `secretDist`. -/
-@[expose] noncomputable def AccessScheme.entVec {n : ℕ} {Secret : Type u} {Key : Type v}
-    {Share : Fin n → Type u} [Finite Secret] [∀ i, Finite (Share i)]
+@[expose] noncomputable def AccessScheme.entVec [Finite Secret] [∀ i, Finite (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) : Finset (Fin (n + 1)) → ℝ :=
   Cslib.Probability.PMF.entVec (scheme.jointShareSecretDist P secretDist)
 
 /-- Every finite-alphabet `AccessScheme` induces an entropy vector in `EntropicRegion (n + 1)`. -/
-theorem AccessScheme.entVec_mem_entropicRegion {n : ℕ} {Secret : Type u} {Key : Type v}
-    {Share : Fin n → Type u} [Finite Secret] [∀ i, Finite (Share i)]
+theorem AccessScheme.entVec_mem_entropicRegion [Finite Secret] [∀ i, Finite (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) :
     scheme.entVec P secretDist ∈ EntropicRegion (n + 1) :=
@@ -380,8 +390,7 @@ theorem AccessScheme.entVec_mem_entropicRegion {n : ℕ} {Secret : Type u} {Key 
 
 /-- The secret coordinate of `scheme.entVec P secretDist` has entropy `entropy secretDist`. -/
 @[simp]
-theorem AccessScheme.entVec_secret {n : ℕ} {Secret : Type u} {Key : Type v}
-    {Share : Fin n → Type u} [Finite Secret] [∀ i, Finite (Share i)]
+theorem AccessScheme.entVec_secret [Finite Secret] [∀ i, Finite (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) :
     scheme.entVec P secretDist {secretIdx n} = entropy secretDist := by
@@ -400,8 +409,7 @@ theorem AccessScheme.entVec_secret {n : ℕ} {Secret : Type u} {Key : Type v}
   rw [hmap]
 
 /-- Each participant's share entropy is bounded by `Real.logb 2 (Fintype.card (Share i))`. -/
-theorem AccessScheme.entVec_share_le_log_card {n : ℕ} {Secret : Type u} {Key : Type v}
-    {Share : Fin n → Type u} [Finite Secret] [∀ i, Fintype (Share i)]
+theorem AccessScheme.entVec_share_le_log_card [Finite Secret] [∀ i, Fintype (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) (i : Fin n) :
     scheme.entVec P secretDist {i.castSucc} ≤ Real.logb 2 (Fintype.card (Share i)) := by
@@ -411,8 +419,7 @@ theorem AccessScheme.entVec_share_le_log_card {n : ℕ} {Secret : Type u} {Key :
   rw [entVec_singleton, ← entropy_map_of_injective _ e.injective]
   exact entropy_le_log_card _
 
-private theorem AccessScheme.entVec_liftPart_eq {n : ℕ} {Secret : Type u} {Key : Type v}
-    {Share : Fin n → Type u} [Finite Secret] [∀ i, Finite (Share i)]
+private theorem AccessScheme.entVec_liftPart_eq [Finite Secret] [∀ i, Finite (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) (X : Finset (Fin n)) :
     scheme.entVec P secretDist (liftPart X) =
@@ -428,14 +435,14 @@ private theorem AccessScheme.entVec_liftPart_eq {n : ℕ} {Secret : Type u} {Key
       (congrFun hyz ⟨i, hi⟩)
   have hmap : ν.map (e ∘ (liftPart X).restrict) =
       (jointSecretView P scheme.share X secretDist).map Prod.snd := by
-    simp [ν, e, AccessScheme.jointShareSecretDist, jointSecretView, AccessStructure.viewDistOf,
-      PMF.map_bind, PMF.map_comp, Function.comp_def]
+    unfold ν e AccessScheme.jointShareSecretDist jointSecretView AccessStructure.viewDistOf
+    simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
   unfold AccessScheme.entVec Cslib.Probability.PMF.entVec
   rw [← hmap, ← PMF.map_comp]
   exact (entropy_map_of_injective _ he).symm
 
-private theorem AccessScheme.entVec_liftPart_union_secret_eq {n : ℕ} {Secret : Type u}
-    {Key : Type v} {Share : Fin n → Type u} [Finite Secret] [∀ i, Finite (Share i)]
+private theorem AccessScheme.entVec_liftPart_union_secret_eq [Finite Secret]
+    [∀ i, Finite (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     (P : PMF Key) (secretDist : PMF Secret) (X : Finset (Fin n)) :
     scheme.entVec P secretDist (liftPart X ∪ {secretIdx n}) =
@@ -458,8 +465,9 @@ private theorem AccessScheme.entVec_liftPart_union_secret_eq {n : ℕ} {Secret :
         (congrArg Prod.fst hyz)
   have hmap : ν.map (e ∘ (liftPart X ∪ {secretIdx n}).restrict) =
       jointSecretView P scheme.share X secretDist := by
-    simp [ν, e, AccessScheme.jointShareSecretDist, jointSecretView, AccessStructure.viewDistOf,
-      secretIdx, PMF.map_bind, PMF.map_comp, Function.comp_def, cast_cast]
+    unfold ν e AccessScheme.jointShareSecretDist jointSecretView AccessStructure.viewDistOf
+      secretIdx
+    simp [PMF.map_bind, PMF.map_comp, Function.comp_def, cast_cast]
   unfold AccessScheme.entVec Cslib.Probability.PMF.entVec
   rw [← hmap, ← PMF.map_comp]
   exact (entropy_map_of_injective _ he).symm
@@ -468,8 +476,7 @@ private theorem AccessScheme.entVec_liftPart_union_secret_eq {n : ℕ} {Secret :
 Every finite-alphabet `AccessScheme` paired with a key source `P ∈ scheme.sources` and a
 positive-entropy secret prior `secretDist` induces a secret-sharing polymatroid
 `scheme.entVec P secretDist` for `scheme.access` inside `EntropicRegion (n + 1)`. -/
-theorem AccessScheme.entVec_isSecretSharingPolymatroid {n : ℕ} {Secret : Type u} {Key : Type v}
-    {Share : Fin n → Type u} [Finite Secret] [∀ i, Finite (Share i)]
+theorem AccessScheme.entVec_isSecretSharingPolymatroid [Finite Secret] [∀ i, Finite (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share)
     {P : PMF Key} (hP : P ∈ scheme.sources)
     {secretDist : PMF Secret} (hpos : 0 < entropy secretDist) :
@@ -500,8 +507,8 @@ theorem AccessScheme.entVec_isSecretSharingPolymatroid {n : ℕ} {Secret : Type 
 /-- Concrete share-alphabet upper bound on `maxShare`: for any `AccessScheme` over finite
 `Fintype` share alphabets, `maxShare` is bounded above by the maximum bit-length
 `max_i Real.logb 2 (Fintype.card (Share i))`. -/
-theorem AccessScheme.maxShare_le_max_log_card {n : ℕ} (hn : 0 < n) {Secret : Type u}
-    {Key : Type v} {Share : Fin n → Type u} [Finite Secret] [∀ i, Fintype (Share i)]
+theorem AccessScheme.maxShare_le_max_log_card (hn : 0 < n) [Finite Secret]
+    [∀ i, Fintype (Share i)]
     (scheme : AccessScheme Secret Key (Fin n) Share) (P : PMF Key) (secretDist : PMF Secret) :
     maxShare hn (scheme.entVec P secretDist) ≤
       (Finset.univ : Finset (Fin n)).sup' ⟨⟨0, hn⟩, Finset.mem_univ _⟩
@@ -522,37 +529,39 @@ section PolymatroidalIdeal
 `shareRatio hn h = 1`. Note that this is polymatroidal ideality (in the sense of
 [CsirmazMatusPadro2024], Section 1, p. 2), which is weaker than entropic ideality when `h` is not
 required to lie in `EntropicRegion (n + 1)`. -/
-@[expose] def IsIdealSecretSharing {n : ℕ} (hn : 0 < n) (Γ : AccessStructure (Fin n))
-    (h : Finset (Fin (n + 1)) → ℝ) : Prop :=
-  IsSecretSharingPolymatroid Γ h ∧ shareRatio hn h = 1
+structure IsIdealSecretSharing {n : ℕ} (hn : 0 < n) (Γ : AccessStructure (Fin n))
+    (h : Finset (Fin (n + 1)) → ℝ) : Prop where
+  /-- Underlying secret-sharing polymatroid realization of `Γ`. -/
+  isSecretSharing : IsSecretSharingPolymatroid Γ h
+  /-- Unit share ratio `max_i H(S_i) / H(S) = 1`. -/
+  shareRatio_eq_one : shareRatio hn h = 1
+
+variable {n : ℕ} {hn : 0 < n} {Γ : AccessStructure (Fin n)} {h : Finset (Fin (n + 1)) → ℝ}
+
+private theorem IsIdealSecretSharing.maxShare_eq_secret (hideal : IsIdealSecretSharing hn Γ h) :
+    maxShare hn h = h {secretIdx n} :=
+  (div_eq_one_iff_eq hideal.isSecretSharing.secret_pos.ne').mp hideal.shareRatio_eq_one
 
 /-- In a polymatroidally ideal secret-sharing polymatroid, every relevant participant holds exact
 unit share entropy `h {i.castSucc} = h {secretIdx n}`. -/
-theorem IsIdealSecretSharing.share_eq_secret_of_relevant {n : ℕ} {hn : 0 < n}
-    {Γ : AccessStructure (Fin n)} {h : Finset (Fin (n + 1)) → ℝ}
-    (hideal : IsIdealSecretSharing hn Γ h) {i : Fin n} (hrel : Γ.IsRelevant i) :
-    h {i.castSucc} = h {secretIdx n} := by
-  have hmax : maxShare hn h = h {secretIdx n} :=
-    (div_eq_one_iff_eq hideal.1.secret_pos.ne').mp hideal.2
-  exact le_antisymm (hmax ▸ single_le_maxShare hn h i)
-    (secret_le_share_of_relevant hideal.1 hrel)
+theorem IsIdealSecretSharing.share_eq_secret_of_relevant (hideal : IsIdealSecretSharing hn Γ h)
+    {i : Fin n} (hrel : Γ.IsRelevant i) :
+    h {i.castSucc} = h {secretIdx n} :=
+  le_antisymm (hideal.maxShare_eq_secret ▸ single_le_maxShare hn h i)
+    (secret_le_share_of_relevant hideal.isSecretSharing hrel)
 
 /-- Every polymatroidally ideal secret-sharing polymatroid has unit information rate. -/
-theorem IsIdealSecretSharing.infoRate_eq_one {n : ℕ} {hn : 0 < n}
-    {Γ : AccessStructure (Fin n)} {h : Finset (Fin (n + 1)) → ℝ}
-    (hideal : IsIdealSecretSharing hn Γ h) :
+theorem IsIdealSecretSharing.infoRate_eq_one (hideal : IsIdealSecretSharing hn Γ h) :
     infoRate hn h = 1 := by
-  rw [infoRate_eq_inv_shareRatio, hideal.2, inv_one]
+  rw [infoRate_eq_inv_shareRatio, hideal.shareRatio_eq_one, inv_one]
 
 /-- In a polymatroidally ideal secret-sharing polymatroid, every coalition `X` has entropy at most
 `(X.card : ℝ) * h {secretIdx n}`. -/
-theorem IsIdealSecretSharing.liftPart_le_card_mul_secret {n : ℕ} {hn : 0 < n}
-    {Γ : AccessStructure (Fin n)} {h : Finset (Fin (n + 1)) → ℝ}
-    (hideal : IsIdealSecretSharing hn Γ h) (X : Finset (Fin n)) :
+theorem IsIdealSecretSharing.liftPart_le_card_mul_secret (hideal : IsIdealSecretSharing hn Γ h)
+    (X : Finset (Fin n)) :
     h (liftPart X) ≤ (X.card : ℝ) * h {secretIdx n} := by
-  have hmax : maxShare hn h = h {secretIdx n} :=
-    (div_eq_one_iff_eq hideal.1.secret_pos.ne').mp hideal.2
-  simpa [hmax] using polymatroid_liftPart_le_card_mul_maxShare hn hideal.1.isPolymatroid X
+  simpa [hideal.maxShare_eq_secret] using
+    polymatroid_liftPart_le_card_mul_maxShare hn hideal.isSecretSharing.isPolymatroid X
 
 end PolymatroidalIdeal
 
@@ -601,45 +610,32 @@ private theorem csirmazUIdx_ne_BIdx (d : ℕ) (r : Fin d) (j : Fin (2 ^ d)) :
 private theorem csirmazUIdx_inj (d : ℕ) : Function.Injective (csirmazUIdx d) :=
   fun _ _ h => Fin.ext (by simpa [csirmazUIdx] using congrArg Fin.val h)
 
-private theorem csirmazBIdx_inj (d : ℕ) : Function.Injective (csirmazBIdx d) :=
-  fun _ _ h => Fin.ext (by have := congrArg Fin.val h; dsimp [csirmazBIdx] at this; omega)
+private theorem csirmazBIdx_inj (d : ℕ) : Function.Injective (csirmazBIdx d) := by
+  intro j₁ j₂ h
+  have hval := congrArg Fin.val h
+  dsimp [csirmazBIdx] at hval
+  exact Fin.ext (by omega)
 
-private theorem nat_le_of_bits_le : ∀ (d m₁ m₂ : ℕ), m₁ < 2 ^ d → m₂ < 2 ^ d →
-    (∀ r : ℕ, r < d → (m₁ / 2 ^ r) % 2 = 1 → (m₂ / 2 ^ r) % 2 = 1) → m₁ ≤ m₂ := by
-  intro d
-  induction d with
-  | zero => intro m₁ m₂ h1 h2 _; omega
-  | succ k ih =>
-      intro m₁ m₂ h1 h2 hbits
-      have hq1 : m₁ / 2 < 2 ^ k := by rw [pow_succ'] at h1; omega
-      have hq2 : m₂ / 2 < 2 ^ k := by rw [pow_succ'] at h2; omega
-      have hq_le : m₁ / 2 ≤ m₂ / 2 := ih (m₁ / 2) (m₂ / 2) hq1 hq2 fun r hr hbit => by
-        have hrew (m : ℕ) : (m / 2) / 2 ^ r = m / 2 ^ (r + 1) := by
-          rw [Nat.div_div_eq_div_mul, pow_succ']
-        rw [hrew] at hbit ⊢
-        exact hbits (r + 1) (by omega) hbit
-      have hbit0 : m₁ % 2 = 1 → m₂ % 2 = 1 := fun h0 => by
-        have h := hbits 0 (by omega)
-        simp only [pow_zero, Nat.div_one] at h
-        exact h h0
+private theorem nat_le_of_bits_le : ∀ {d m₁ m₂ : ℕ}, m₁ < 2 ^ d → m₂ < 2 ^ d →
+    (∀ r < d, (m₁ / 2 ^ r) % 2 = 1 → (m₂ / 2 ^ r) % 2 = 1) → m₁ ≤ m₂
+  | 0, _, _, h1, h2, _ => by omega
+  | k + 1, m₁, m₂, h1, h2, hbits => by
+      have hq : m₁ / 2 ≤ m₂ / 2 := nat_le_of_bits_le
+        (Nat.div_lt_of_lt_mul (pow_succ' 2 k ▸ h1))
+        (Nat.div_lt_of_lt_mul (pow_succ' 2 k ▸ h2)) fun r hr hb => by
+          rw [Nat.div_div_eq_div_mul, ← pow_succ'] at hb
+          simpa [Nat.div_div_eq_div_mul, ← pow_succ'] using hbits (r + 1) (by omega) hb
+      have h0 : m₁ % 2 = 1 → m₂ % 2 = 1 := by simpa using hbits 0 (Nat.zero_lt_succ k)
       omega
 
 private theorem csirmazMaskSub_not_subset {d : ℕ} {j₁ j₂ : Fin (2 ^ d)} (hlt : j₁.val < j₂.val) :
     ¬ csirmazMaskSub d j₁ ⊆ csirmazMaskSub d j₂ := by
   intro hsub
-  have hpow : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  have h1 : 2 ^ d - 1 - j₁.val < 2 ^ d := by omega
-  have h2 : 2 ^ d - 1 - j₂.val < 2 ^ d := by omega
   have hle : 2 ^ d - 1 - j₁.val ≤ 2 ^ d - 1 - j₂.val :=
-    nat_le_of_bits_le d _ _ h1 h2 fun r hr hbit => by
-      have hmem1 : csirmazUIdx d ⟨r, hr⟩ ∈ csirmazMaskSub d j₁ := by
-        unfold csirmazMaskSub
-        rw [Finset.mem_image]
-        exact ⟨⟨r, hr⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbit⟩, rfl⟩
-      have hmem2 := hsub hmem1
-      unfold csirmazMaskSub at hmem2
-      rw [Finset.mem_image] at hmem2
-      rcases hmem2 with ⟨r', hr', heq⟩
+    nat_le_of_bits_le (d := d) (by omega) (by omega) fun r hr hbit => by
+      have hmem := hsub (Finset.mem_image_of_mem _
+        (Finset.mem_filter.mpr ⟨Finset.mem_univ ⟨r, hr⟩, hbit⟩))
+      rcases Finset.mem_image.mp hmem with ⟨r', hr', heq⟩
       obtain rfl := csirmazUIdx_inj d heq
       exact (Finset.mem_filter.mp hr').2
   omega
@@ -669,34 +665,30 @@ private theorem csirmazMaskSub_subset_U (d : ℕ) (j : Fin (2 ^ d)) :
 private theorem csirmazPrefixB_union_mask_not_authorized {d k : ℕ} (hk : k < 2 ^ d) :
     ¬ (csirmazAccess d).authorized (csirmazPrefixB d k ∪ csirmazMaskSub d ⟨k, hk⟩) := by
   rintro ⟨j, hj, hsub⟩
-  have hUk_sub := csirmazMaskSub_subset_U d ⟨k, hk⟩
-  have hjB : csirmazBIdx d j ∈ csirmazPrefixB d k := by
-    rcases Finset.mem_union.mp hj with hB | hU
-    · exact hB
-    · exfalso
-      rcases Finset.mem_image.mp (hUk_sub hU) with ⟨r, _, hEq⟩
-      exact csirmazUIdx_ne_BIdx d r j hEq
+  have hB_notU : csirmazBIdx d j ∉ csirmazU d := by
+    simp [csirmazU, csirmazUIdx_ne_BIdx]
+  have hjB : csirmazBIdx d j ∈ csirmazPrefixB d k :=
+    (Finset.mem_union.mp hj).resolve_right fun h => hB_notU (csirmazMaskSub_subset_U d _ h)
   rcases Finset.mem_image.mp hjB with ⟨j', hj', hEq⟩
   obtain rfl := csirmazBIdx_inj d hEq
-  have hsub_Uk : csirmazMaskSub d j' ⊆ csirmazMaskSub d ⟨k, hk⟩ := fun x hx => by
-    rcases Finset.mem_union.mp (hsub hx) with hB | hU
-    · exfalso
-      rcases Finset.mem_image.mp hB with ⟨j'', _, rfl⟩
-      rcases Finset.mem_image.mp hx with ⟨r, _, hEq'⟩
-      exact csirmazUIdx_ne_BIdx d r j'' hEq'
-    · exact hU
-  exact csirmazMaskSub_not_subset (j₁ := j') (j₂ := ⟨k, hk⟩) (Finset.mem_filter.mp hj').2 hsub_Uk
+  have hdisj : Disjoint (csirmazMaskSub d j') (csirmazPrefixB d k) :=
+    (csirmazPrefixB_disjoint_U d k).symm.mono_left (csirmazMaskSub_subset_U d j')
+  exact csirmazMaskSub_not_subset (Finset.mem_filter.mp hj').2
+    fun x hx => (Finset.mem_union.mp (hsub hx)).resolve_left (Finset.disjoint_left.mp hdisj hx)
 
 private theorem csirmaz_step_submod_sets {d k : ℕ} (hk : k < 2 ^ d) :
-    let Bk := csirmazPrefixB d k
-    let Bk1 := csirmazPrefixB d (k + 1)
-    let Uk := csirmazMaskSub d ⟨k, hk⟩
-    let U := csirmazU d
-    let s := secretIdx (d + 2 ^ d)
-    liftPart Bk1 ∪ liftPart (Bk ∪ Uk) = liftPart (Bk1 ∪ Uk) ∧
-    liftPart Bk1 ∩ liftPart (Bk ∪ Uk) = liftPart Bk ∧
-    (liftPart (Bk1 ∪ Uk) ∪ {s}) ∪ (liftPart (Bk ∪ U) ∪ {s}) = liftPart (Bk1 ∪ U) ∪ {s} ∧
-    (liftPart (Bk1 ∪ Uk) ∪ {s}) ∩ (liftPart (Bk ∪ U) ∪ {s}) = liftPart (Bk ∪ Uk) ∪ {s} := by
+    liftPart (csirmazPrefixB d (k + 1)) ∪
+        liftPart (csirmazPrefixB d k ∪ csirmazMaskSub d ⟨k, hk⟩) =
+      liftPart (csirmazPrefixB d (k + 1) ∪ csirmazMaskSub d ⟨k, hk⟩) ∧
+    liftPart (csirmazPrefixB d (k + 1)) ∩
+        liftPart (csirmazPrefixB d k ∪ csirmazMaskSub d ⟨k, hk⟩) =
+      liftPart (csirmazPrefixB d k) ∧
+    (liftPart (csirmazPrefixB d (k + 1) ∪ csirmazMaskSub d ⟨k, hk⟩) ∪ {secretIdx (d + 2 ^ d)}) ∪
+        (liftPart (csirmazPrefixB d k ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)}) =
+      liftPart (csirmazPrefixB d (k + 1) ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)} ∧
+    (liftPart (csirmazPrefixB d (k + 1) ∪ csirmazMaskSub d ⟨k, hk⟩) ∪ {secretIdx (d + 2 ^ d)}) ∩
+        (liftPart (csirmazPrefixB d k ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)}) =
+      liftPart (csirmazPrefixB d k ∪ csirmazMaskSub d ⟨k, hk⟩) ∪ {secretIdx (d + 2 ^ d)} := by
   have hBk := csirmazPrefixB_mono d k
   have hUk := csirmazMaskSub_subset_U d ⟨k, hk⟩
   have hdisj := csirmazPrefixB_disjoint_U d (k + 1)
@@ -709,20 +701,14 @@ private theorem csirmaz_step_submod_sets {d k : ℕ} (hk : k < 2 ^ d) :
       Finset.disjoint_iff_inter_eq_empty.mp (hdisj.mono_right hUk), Finset.union_empty]
   have h3 : (csirmazPrefixB d (k + 1) ∪ csirmazMaskSub d ⟨k, hk⟩) ∪
       (csirmazPrefixB d k ∪ csirmazU d) = csirmazPrefixB d (k + 1) ∪ csirmazU d := by
-    ext x
-    simp only [Finset.mem_union]
-    tauto
+    rw [Finset.union_union_union_comm, Finset.union_eq_left.mpr hBk, Finset.union_eq_right.mpr hUk]
   have h4 : (csirmazPrefixB d (k + 1) ∪ csirmazMaskSub d ⟨k, hk⟩) ∩
       (csirmazPrefixB d k ∪ csirmazU d) = csirmazPrefixB d k ∪ csirmazMaskSub d ⟨k, hk⟩ := by
-    ext x
-    simp only [Finset.mem_inter, Finset.mem_union]
-    refine ⟨?_, fun hx => hx.elim (fun h => ⟨Or.inl (hBk h), Or.inl h⟩)
-      (fun h => ⟨Or.inr h, Or.inr (hUk h)⟩)⟩
-    rintro ⟨hx1 | hxU, hx2 | hxU'⟩
-    · exact Or.inl hx2
-    · exact absurd hxU' (Finset.disjoint_left.mp hdisj hx1)
-    · exact Or.inr hxU
-    · exact Or.inr hxU
+    rw [Finset.union_inter_distrib_right, Finset.inter_union_distrib_left,
+      Finset.inter_union_distrib_left, Finset.inter_eq_right.mpr hBk,
+      Finset.disjoint_iff_inter_eq_empty.mp hdisj,
+      Finset.disjoint_iff_inter_eq_empty.mp (hdisj.symm.mono hUk hBk),
+      Finset.inter_eq_left.mpr hUk, Finset.union_empty, Finset.empty_union]
   refine ⟨by rw [← liftPart_union, h1], by rw [← liftPart_inter, h2], ?_, ?_⟩
   · rw [Finset.union_union_union_comm, Finset.union_self, ← liftPart_union, h3]
   · rw [← Finset.inter_union_distrib_right, ← liftPart_inter, h4]
@@ -730,10 +716,10 @@ private theorem csirmaz_step_submod_sets {d k : ℕ} (hk : k < 2 ^ d) :
 private theorem csirmaz_telescope_step {d k : ℕ} (hk : k < 2 ^ d)
     {h : Finset (Fin (d + 2 ^ d + 1)) → ℝ}
     (hss : IsSecretSharingPolymatroid (csirmazAccess d) h) :
-    let s := secretIdx (d + 2 ^ d)
-    h {s} ≤ (h (liftPart (csirmazPrefixB d (k + 1))) - h (liftPart (csirmazPrefixB d k))) -
-      (h (liftPart (csirmazPrefixB d (k + 1) ∪ csirmazU d) ∪ {s}) -
-        h (liftPart (csirmazPrefixB d k ∪ csirmazU d) ∪ {s})) := by
+    h {secretIdx (d + 2 ^ d)} ≤
+      (h (liftPart (csirmazPrefixB d (k + 1))) - h (liftPart (csirmazPrefixB d k))) -
+      (h (liftPart (csirmazPrefixB d (k + 1) ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)}) -
+        h (liftPart (csirmazPrefixB d k ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)})) := by
   let jk : Fin (2 ^ d) := ⟨k, hk⟩
   have hmem : csirmazBIdx d jk ∈ csirmazPrefixB d (k + 1) :=
     Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.lt_succ_self k⟩)
@@ -755,11 +741,11 @@ private theorem csirmaz_core_entropy_lower_bound (d : ℕ)
     {h : Finset (Fin (d + 2 ^ d + 1)) → ℝ}
     (hss : IsSecretSharingPolymatroid (csirmazAccess d) h) :
     ((2 ^ d - 1 : ℕ) : ℝ) * h {secretIdx (d + 2 ^ d)} ≤ h (liftPart (csirmazU d)) := by
-  let s := secretIdx (d + 2 ^ d)
   have htel : ∀ m : ℕ, m ≤ 2 ^ d →
-      (m : ℝ) * h {s} ≤ (h (liftPart (csirmazPrefixB d m)) - h (liftPart (csirmazPrefixB d 0))) -
-        (h (liftPart (csirmazPrefixB d m ∪ csirmazU d) ∪ {s}) -
-          h (liftPart (csirmazPrefixB d 0 ∪ csirmazU d) ∪ {s})) := by
+      (m : ℝ) * h {secretIdx (d + 2 ^ d)} ≤
+        (h (liftPart (csirmazPrefixB d m)) - h (liftPart (csirmazPrefixB d 0))) -
+        (h (liftPart (csirmazPrefixB d m ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)}) -
+          h (liftPart (csirmazPrefixB d 0 ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)})) := by
     intro m hm
     induction m with
     | zero => simp
@@ -769,20 +755,16 @@ private theorem csirmaz_core_entropy_lower_bound (d : ℕ)
         rw [Nat.cast_add, Nat.cast_one]
         linarith
   have hfull := htel (2 ^ d) le_rfl
-  have hB0 : csirmazPrefixB d 0 = ∅ := by ext x; simp [csirmazPrefixB]
-  have hU_no : ¬ (csirmazAccess d).authorized (csirmazU d) := by
-    rintro ⟨j, hj, _⟩
+  have hB0 : csirmazPrefixB d 0 = ∅ := by simp [csirmazPrefixB]
+  have hU_sec := hss.secrecy (csirmazU d) fun ⟨j, hj, _⟩ => by
     rcases Finset.mem_image.mp hj with ⟨r, _, hEq⟩
     exact csirmazUIdx_ne_BIdx d r j hEq
-  have hU_sec := hss.secrecy (csirmazU d) hU_no
   have hmono_top := hss.isPolymatroid.mono
     (show liftPart (csirmazPrefixB d (2 ^ d)) ⊆
-        liftPart (csirmazPrefixB d (2 ^ d) ∪ csirmazU d) ∪ {s} from
+        liftPart (csirmazPrefixB d (2 ^ d) ∪ csirmazU d) ∪ {secretIdx (d + 2 ^ d)} from
       (Finset.map_subset_map.mpr Finset.subset_union_left).trans Finset.subset_union_left)
   rw [hB0, liftPart_empty, hss.isPolymatroid.empty_eq, Finset.empty_union, hU_sec] at hfull
-  have hcast : ((2 ^ d - 1 : ℕ) : ℝ) = ((2 ^ d : ℕ) : ℝ) - 1 := by
-    rw [Nat.cast_sub Nat.one_le_two_pow, Nat.cast_one]
-  rw [hcast]
+  rw [Nat.cast_sub Nat.one_le_two_pow, Nat.cast_one]
   linarith
 
 /-- **Csirmaz (`'97`) $\Omega(n / \log n)$ Secret-Sharing Lower Bound:**
@@ -794,34 +776,33 @@ theorem csirmaz_shareRatio_lower_bound {d : ℕ} (hd : 1 ≤ d)
     {h : Finset (Fin (d + 2 ^ d + 1)) → ℝ}
     (hss : IsSecretSharingPolymatroid (csirmazAccess d) h) :
     ((2 ^ d - 1 : ℕ) : ℝ) / (d : ℝ) ≤
-        shareRatio (by have := Nat.one_le_two_pow (n := d); omega) h ∧
-      infoRate (by have := Nat.one_le_two_pow (n := d); omega) h ≤
+        shareRatio (Nat.add_pos_right d (Nat.two_pow_pos d)) h ∧
+      infoRate (Nat.add_pos_right d (Nat.two_pow_pos d)) h ≤
         (d : ℝ) / ((2 ^ d - 1 : ℕ) : ℝ) := by
-  have hn : 0 < d + 2 ^ d := by have := Nat.one_le_two_pow (n := d); omega
+  have hn : 0 < d + 2 ^ d := Nat.add_pos_right d (Nat.two_pow_pos d)
+  -- Compare the telescoping core lower bound against subadditivity over the `d`-element core `U`.
   have hU_lb := csirmaz_core_entropy_lower_bound d hss
   have hU_card : (csirmazU d).card = d := by
-    unfold csirmazU
-    rw [Finset.card_image_of_injective _ (csirmazUIdx_inj d), Finset.card_univ, Fintype.card_fin]
+    rw [csirmazU, Finset.card_image_of_injective _ (csirmazUIdx_inj d), Finset.card_univ,
+      Fintype.card_fin]
   have hU_ub : h (liftPart (csirmazU d)) ≤ (d : ℝ) * maxShare hn h := by
     simpa [hU_card] using
       polymatroid_liftPart_le_card_mul_maxShare hn hss.isPolymatroid (csirmazU d)
   have hd_pos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast hd
   have h2d_sub_pos : (0 : ℝ) < ((2 ^ d - 1 : ℕ) : ℝ) := by
-    have h2 : 2 ≤ 2 ^ d := by
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ d := Nat.pow_le_pow_right (by norm_num) hd
+    have h2 : 2 ≤ 2 ^ d := Nat.le_self_pow (by omega) 2
     exact_mod_cast (show 0 < 2 ^ d - 1 by omega)
   have hratio : ((2 ^ d - 1 : ℕ) : ℝ) / (d : ℝ) ≤ shareRatio hn h := by
     unfold shareRatio
     rw [div_le_div_iff₀ hd_pos hss.secret_pos]
     linarith
+  -- Deduce the reciprocal information-rate upper bound from `hratio`.
   have hmax_pos : 0 < maxShare hn h := by
     have : (0 : ℝ) < ((2 ^ d - 1 : ℕ) : ℝ) * h {secretIdx (d + 2 ^ d)} :=
       mul_pos h2d_sub_pos hss.secret_pos
     nlinarith
   have hrate : infoRate hn h ≤ (d : ℝ) / ((2 ^ d - 1 : ℕ) : ℝ) := by
-    rw [show (d : ℝ) / ((2 ^ d - 1 : ℕ) : ℝ) = (((2 ^ d - 1 : ℕ) : ℝ) / (d : ℝ))⁻¹ from
-      (inv_div _ _).symm]
+    rw [← inv_div]
     exact (infoRate_le_iff_le_shareRatio hn h hss.secret_pos hmax_pos
       (div_pos h2d_sub_pos hd_pos)).mpr hratio
   exact ⟨hratio, hrate⟩
@@ -839,7 +820,7 @@ theorem AccessScheme.csirmaz_exists_large_share {d : ℕ} (hd : 1 ≤ d) {Secret
     ∃ i : Fin (d + 2 ^ d),
       ((2 ^ d - 1 : ℕ) : ℝ) / (d : ℝ) * entropy secretDist ≤
         Real.logb 2 (Fintype.card (Share i)) := by
-  have hn : 0 < d + 2 ^ d := by have := Nat.one_le_two_pow (n := d); omega
+  have hn : 0 < d + 2 ^ d := Nat.add_pos_right d (Nat.two_pow_pos d)
   have hss : IsSecretSharingPolymatroid (csirmazAccess d) (scheme.entVec P secretDist) :=
     hacc ▸ scheme.entVec_isSecretSharingPolymatroid hP hpos
   have hratio := (csirmaz_shareRatio_lower_bound hd hss).1
@@ -922,6 +903,7 @@ theorem pairSumVec_singleton (n : ℕ) (i : Fin n) :
   simp only [Finset.mem_singleton, Fin.castSucc_inj]
   rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one]
   let F := (pairsLT n).filter fun p : Fin n × Fin n => p.1 = i ∨ p.2 = i
+  -- Biject ordered pairs incident to `i` with the `n - 1` other participants `univ.erase i`.
   have hcard : F.card = (Finset.univ.erase i).card := by
     refine Finset.card_bij (fun p _ => if p.1 = i then p.2 else p.1) ?_ ?_ ?_
     · intro p hp
@@ -949,14 +931,16 @@ theorem pairSumVec_singleton (n : ℕ) (i : Fin n) :
   change (F.card : ℝ) = ((n - 1 : ℕ) : ℝ)
   rw [hcard, Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin]
 
+variable {n : ℕ}
+
 open Classical in
 /-- Access-structure indicator `δ_Γ(S) := 1` if `secretIdx n ∈ S ∨ Γ.authorized (projPart S)`,
 else `0`. -/
-@[expose] noncomputable def deltaAccessVec {n : ℕ} (Γ : AccessStructure (Fin n)) :
+@[expose] noncomputable def deltaAccessVec (Γ : AccessStructure (Fin n)) :
     Finset (Fin (n + 1)) → ℝ :=
   fun S => if secretIdx n ∈ S ∨ Γ.authorized (projPart S) then 1 else 0
 
-theorem deltaAccessVec_mono {n : ℕ} (Γ : AccessStructure (Fin n)) {S T : Finset (Fin (n + 1))}
+theorem deltaAccessVec_mono (Γ : AccessStructure (Fin n)) {S T : Finset (Fin (n + 1))}
     (hST : S ⊆ T) : deltaAccessVec Γ S ≤ deltaAccessVec Γ T := by
   classical
   unfold deltaAccessVec
@@ -968,13 +952,13 @@ theorem deltaAccessVec_mono {n : ℕ} (Γ : AccessStructure (Fin n)) {S T : Fins
   · norm_num
   · exact le_rfl
 
-theorem deltaAccessVec_bounds {n : ℕ} (Γ : AccessStructure (Fin n)) (S : Finset (Fin (n + 1))) :
+theorem deltaAccessVec_bounds (Γ : AccessStructure (Fin n)) (S : Finset (Fin (n + 1))) :
     0 ≤ deltaAccessVec Γ S ∧ deltaAccessVec Γ S ≤ 1 := by
   classical
   unfold deltaAccessVec
   split_ifs <;> norm_num
 
-private theorem deltaAccessVec_submod_of_subset {n : ℕ} (Γ : AccessStructure (Fin n))
+private theorem deltaAccessVec_submod_of_subset (Γ : AccessStructure (Fin n))
     {S T : Finset (Fin (n + 1))} (hST : projPart S ⊆ projPart T) :
     deltaAccessVec Γ (S ∪ T) + deltaAccessVec Γ (S ∩ T) ≤
       deltaAccessVec Γ S + deltaAccessVec Γ T := by
@@ -983,21 +967,19 @@ private theorem deltaAccessVec_submod_of_subset {n : ℕ} (Γ : AccessStructure 
   rw [projPart_union, projPart_inter, Finset.union_eq_right.mpr hST, Finset.inter_eq_left.mpr hST]
   by_cases hsS : secretIdx n ∈ S <;> by_cases hsT : secretIdx n ∈ T
   · simp [hsS, hsT]
-  · simp only [Finset.mem_union, Finset.mem_inter, hsS, hsT, true_or, and_false, false_or,
-      ↓reduceIte]
-    split_ifs with h1 h2
-    · norm_num
-    · exact absurd (Γ.mono hST h1) h2
-    · norm_num
-    · norm_num
+  · by_cases hS : Γ.authorized (projPart S)
+    · have hT : Γ.authorized (projPart T) := Γ.mono hST hS
+      simp [hsS, hsT, hS, hT]
+    · by_cases hT : Γ.authorized (projPart T) <;> simp [hsS, hsT, hS, hT]
   · simp [hsS, hsT]
     linarith
   · simp only [Finset.mem_union, Finset.mem_inter, hsS, hsT, or_self, and_self, false_or]
     linarith
 
-private theorem pairSumVec_submod_gap_of_incomp {n : ℕ} {S T : Finset (Fin (n + 1))}
+private theorem pairSumVec_submod_gap_of_incomp {S T : Finset (Fin (n + 1))}
     (hST : ¬ projPart S ⊆ projPart T) (hTS : ¬ projPart T ⊆ projPart S) :
     pairSumVec n (S ∪ T) + pairSumVec n (S ∩ T) + 1 ≤ pairSumVec n S + pairSumVec n T := by
+  -- Extract witnesses `i ∈ projPart S \ projPart T` and `j ∈ projPart T \ projPart S`.
   rw [Finset.not_subset] at hST hTS
   rcases hST with ⟨i, hiS, hiT⟩
   rcases hTS with ⟨j, hjT, hjS⟩
@@ -1010,6 +992,7 @@ private theorem pairSumVec_submod_gap_of_incomp {n : ℕ} {S T : Finset (Fin (n 
     rcases lt_or_gt_of_ne hij_ne with hlt | hgt
     · simp [hlt]
     · simp [not_lt.mpr hgt.le, hgt]
+  -- The separating pair `p₀` contributes strict submodularity slack `+1`.
   have hp₀_gap : pairBit p₀.1 p₀.2 (S ∪ T) + pairBit p₀.1 p₀.2 (S ∩ T) + 1 =
       pairBit p₀.1 p₀.2 S + pairBit p₀.1 p₀.2 T := by
     have hiS' : i.castSucc ∈ S := (mem_projPart S i).mp hiS
@@ -1018,6 +1001,7 @@ private theorem pairSumVec_submod_gap_of_incomp {n : ℕ} {S T : Finset (Fin (n 
     have hjS' : j.castSucc ∉ S := fun h => hjS ((mem_projPart S j).mpr h)
     unfold p₀ pairBit
     split_ifs <;> simp_all
+  -- All remaining pairs in `pairsLT n` are submodular; sum them with `p₀`.
   have hterm : ∀ p ∈ pairsLT n,
       pairBit p.1 p.2 (S ∪ T) + pairBit p.1 p.2 (S ∩ T) ≤
         pairBit p.1 p.2 S + pairBit p.1 p.2 T := fun p _ =>
@@ -1038,13 +1022,13 @@ private theorem pairSumVec_submod_gap_of_incomp {n : ℕ} {S T : Finset (Fin (n 
 /-- Csirmaz / Beimel–Orlov linear-share polymatroid family `c • pairSumVec n + deltaAccessVec Γ`.
 For any `c ≥ 1` and any access structure `Γ` with `¬ Γ.authorized ∅`, it realizes `Γ` with
 `shareRatio ≤ c * n`. -/
-@[expose] noncomputable def boVec {n : ℕ} (c : ℝ) (Γ : AccessStructure (Fin n)) :
+@[expose] noncomputable def boVec (c : ℝ) (Γ : AccessStructure (Fin n)) :
     Finset (Fin (n + 1)) → ℝ :=
   fun S => c * pairSumVec n S + deltaAccessVec Γ S
 
 /-- Evaluating `boVec c Γ` on the secret singleton always yields `1`. -/
 @[simp]
-theorem boVec_secret {n : ℕ} (c : ℝ) (Γ : AccessStructure (Fin n)) :
+theorem boVec_secret (c : ℝ) (Γ : AccessStructure (Fin n)) :
     boVec c Γ {secretIdx n} = 1 := by
   unfold boVec deltaAccessVec
   rw [pairSumVec_secret, mul_zero, zero_add]
@@ -1052,39 +1036,38 @@ theorem boVec_secret {n : ℕ} (c : ℝ) (Γ : AccessStructure (Fin n)) :
 
 /-- For every `c ≥ 1` and every `Γ` with `¬ Γ.authorized ∅`, `boVec c Γ` is a secret-sharing
 polymatroid for `Γ`. -/
-theorem boVec_isSecretSharingPolymatroid {n : ℕ} {c : ℝ} (hc : 1 ≤ c)
+theorem boVec_isSecretSharingPolymatroid {c : ℝ} (hc : 1 ≤ c)
     {Γ : AccessStructure (Fin n)} (hempty : ¬ Γ.authorized ∅) :
     IsSecretSharingPolymatroid Γ (boVec c Γ) := by
   classical
   have hpmW := pairSumVec_isPolymatroid n
-  have hpm : IsPolymatroid (boVec c Γ) :=
-    { empty_eq := by
-        unfold boVec deltaAccessVec
-        have hpe : projPart (∅ : Finset (Fin (n + 1))) = ∅ := by ext i; simp [projPart]
-        rw [hpmW.empty_eq, mul_zero, zero_add, hpe]
-        simp [hempty]
-      mono := fun {S T} hST => by
-        unfold boVec
-        linarith [mul_le_mul_of_nonneg_left (hpmW.mono hST) (by linarith : 0 ≤ c),
-          deltaAccessVec_mono Γ hST]
-      submod := fun S T => by
-        unfold boVec
-        by_cases hST : projPart S ⊆ projPart T
-        · linarith [mul_le_mul_of_nonneg_left (hpmW.submod S T) (by linarith : 0 ≤ c),
-            deltaAccessVec_submod_of_subset Γ hST]
-        · by_cases hTS : projPart T ⊆ projPart S
-          · have hd := deltaAccessVec_submod_of_subset Γ hTS
-            rw [Finset.union_comm, Finset.inter_comm] at hd
-            linarith [mul_le_mul_of_nonneg_left (hpmW.submod S T) (by linarith : 0 ≤ c)]
-          · have hW := pairSumVec_submod_gap_of_incomp hST hTS
-            have hd : deltaAccessVec Γ (S ∪ T) + deltaAccessVec Γ (S ∩ T) ≤
-                deltaAccessVec Γ S + deltaAccessVec Γ T + 1 := by
-              linarith [(deltaAccessVec_bounds Γ (S ∪ T)).2, (deltaAccessVec_bounds Γ T).1,
-                deltaAccessVec_mono Γ (Finset.inter_subset_left (s₁ := S) (s₂ := T))]
-            nlinarith }
-  exact
-    { isPolymatroid := hpm
-      secret_pos := by rw [boVec_secret]; norm_num
+  have hc0 : 0 ≤ c := by linarith
+  refine
+    { isPolymatroid :=
+        { empty_eq := by
+            unfold boVec deltaAccessVec
+            rw [hpmW.empty_eq, mul_zero, zero_add]
+            simp [projPart, hempty]
+          mono := fun {S T} hST => by
+            unfold boVec
+            linarith [mul_le_mul_of_nonneg_left (hpmW.mono hST) hc0, deltaAccessVec_mono Γ hST]
+          submod := fun S T => by
+            unfold boVec
+            by_cases hST : projPart S ⊆ projPart T
+            · linarith [mul_le_mul_of_nonneg_left (hpmW.submod S T) hc0,
+                deltaAccessVec_submod_of_subset Γ hST]
+            · by_cases hTS : projPart T ⊆ projPart S
+              · have hd := deltaAccessVec_submod_of_subset Γ hTS
+                rw [Finset.union_comm, Finset.inter_comm] at hd
+                linarith [mul_le_mul_of_nonneg_left (hpmW.submod S T) hc0]
+              · -- Non-comparable projections: `pairSumVec` contributes slack ≥ 1, absorbing `δ_Γ`.
+                have hW := pairSumVec_submod_gap_of_incomp hST hTS
+                have hd : deltaAccessVec Γ (S ∪ T) + deltaAccessVec Γ (S ∩ T) ≤
+                    deltaAccessVec Γ S + deltaAccessVec Γ T + 1 := by
+                  linarith [(deltaAccessVec_bounds Γ (S ∪ T)).2, (deltaAccessVec_bounds Γ T).1,
+                    deltaAccessVec_mono Γ (Finset.inter_subset_left (s₁ := S) (s₂ := T))]
+                nlinarith }
+      secret_pos := boVec_secret c Γ ▸ zero_lt_one
       reconstruct := fun X hX => by
         unfold boVec deltaAccessVec
         rw [pairSumVec_insert_secret, projPart_liftPart_union_secret, projPart_liftPart]
@@ -1097,7 +1080,7 @@ theorem boVec_isSecretSharingPolymatroid {n : ℕ} {c : ℝ} (hc : 1 ≤ c)
 
 /-- Explicit linear share-ratio upper bound and reciprocal information-rate lower bound for
 `boVec c Γ`. -/
-theorem boVec_shareRatio_le {n : ℕ} (hn : 0 < n) {c : ℝ} (hc : 1 ≤ c)
+theorem boVec_shareRatio_le (hn : 0 < n) {c : ℝ} (hc : 1 ≤ c)
     {Γ : AccessStructure (Fin n)} (huniv : Γ.authorized Finset.univ) :
     shareRatio hn (boVec c Γ) ≤ c * (n : ℝ) ∧
       (1 : ℝ) / (c * (n : ℝ)) ≤ infoRate hn (boVec c Γ) := by
@@ -1111,39 +1094,36 @@ theorem boVec_shareRatio_le {n : ℕ} (hn : 0 < n) {c : ℝ} (hc : 1 ≤ c)
   have hsr : shareRatio hn (boVec c Γ) ≤ c * (n : ℝ) := by
     unfold shareRatio
     rwa [boVec_secret, div_one]
+  refine ⟨hsr, ?_⟩
   have hcn_pos : 0 < c * (n : ℝ) := mul_pos (by linarith) (by exact_mod_cast hn)
-  have hmax_pos : 0 < maxShare hn (boVec c Γ) := by
+  have hsr_pos : 0 < shareRatio hn (boVec c Γ) := by
+    unfold shareRatio
+    rw [boVec_secret, div_one]
     have hi : c * pairSumVec n {(⟨0, hn⟩ : Fin n).castSucc} +
         deltaAccessVec Γ {(⟨0, hn⟩ : Fin n).castSucc} ≤ maxShare hn (boVec c Γ) :=
       single_le_maxShare hn (boVec c Γ) ⟨0, hn⟩
     rw [pairSumVec_singleton n ⟨0, hn⟩] at hi
     have hd0 := (deltaAccessVec_bounds Γ {(⟨0, hn⟩ : Fin n).castSucc}).1
     rcases eq_or_lt_of_le (show 1 ≤ n by omega) with rfl | hn2
-    · have huniv0 : ({(⟨0, hn⟩ : Fin 1)} : Finset (Fin 1)) = Finset.univ := by
+    · have hproj : projPart ({(⟨0, hn⟩ : Fin 1).castSucc} : Finset (Fin 2)) = Finset.univ := by
         ext x
         fin_cases x
         simp
-      have hd1 : deltaAccessVec Γ {(⟨0, hn⟩ : Fin 1).castSucc} = 1 := by
-        unfold deltaAccessVec
-        have hproj : projPart ({(⟨0, hn⟩ : Fin 1).castSucc} : Finset (Fin 2)) = Finset.univ := by
-          rw [← liftPart_singleton, projPart_liftPart, huniv0]
-        simp only [hproj, huniv, or_true, ↓reduceIte]
-      rw [hd1] at hi
-      simp at hi
+      unfold deltaAccessVec at hi
+      simp only [hproj, huniv, or_true, ↓reduceIte] at hi
+      rw [Nat.sub_self, Nat.cast_zero, mul_zero, zero_add] at hi
       linarith
-    · have hpos1 : (1 : ℝ) ≤ ((n - 1 : ℕ) : ℝ) := by exact_mod_cast (show 1 ≤ n - 1 by omega)
+    · have hpos1 : (1 : ℝ) ≤ ((n - 1 : ℕ) : ℝ) := Nat.one_le_cast.mpr (by omega)
       nlinarith
-  have hrate : (1 : ℝ) / (c * (n : ℝ)) ≤ infoRate hn (boVec c Γ) := by
-    rw [infoRate_eq_inv_shareRatio, one_div]
-    exact (inv_le_inv₀ hcn_pos (by unfold shareRatio; rwa [boVec_secret, div_one])).mpr hsr
-  exact ⟨hsr, hrate⟩
+  rw [infoRate_eq_inv_shareRatio, one_div]
+  exact (inv_le_inv₀ hcn_pos hsr_pos).mpr hsr
 
 /-- **Csirmaz (`'97`) Universal Shannon Ceiling:**
 For every `n ≥ 1` and every nontrivial `Γ : AccessStructure (Fin n)`, there exists a Shannon
 polymatroid `h` realizing `Γ` with `shareRatio hn h ≤ n` and `1 / n ≤ infoRate hn h`, proving that
 Shannon inequalities alone can never yield a lower bound exceeding `n` ([Csirmaz1997], consulted
 via [CsirmazMatusPadro2024], Section 1, p. 2). -/
-theorem csirmaz_shannon_upper_bound {n : ℕ} (hn : 0 < n) {Γ : AccessStructure (Fin n)}
+theorem csirmaz_shannon_upper_bound (hn : 0 < n) {Γ : AccessStructure (Fin n)}
     (hnt : Γ.IsNontrivial) :
     ∃ h : Finset (Fin (n + 1)) → ℝ, IsSecretSharingPolymatroid Γ h ∧
       shareRatio hn h ≤ (n : ℝ) ∧ (1 : ℝ) / (n : ℝ) ≤ infoRate hn h := by

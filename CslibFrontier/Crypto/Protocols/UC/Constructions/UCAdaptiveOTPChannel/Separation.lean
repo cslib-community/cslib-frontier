@@ -46,8 +46,6 @@ and every simulator `S`, `(A, B, c)` is independent of `m` while `corrupted = �
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.bhExtractFirstCoin`: extracts the first logged `ProbComp.unifFin`
-  exponent draw from a write-once party tape.
 * `Cslib.Crypto.Protocols.UC.bhSepCheckElem`: generalized verification predicate checked by
   `bhWriteOnceSepEnvGen` for an arbitrary group message `mElem`.
 * `Cslib.Crypto.Protocols.UC.bhSepCheck`: Boolean specialization of `bhSepCheckElem` checked by
@@ -109,24 +107,13 @@ private structure BHWordTriple : Type where
 
 /-! ### Separating environment and call budget -/
 
-/-- Extract the natural-number value of the first `ProbComp.unifFin` draw recorded in the first
-activation record of a write-once party tape. -/
-@[expose] def bhExtractFirstCoin
-    (tape : Option (List (PartyActivationRecord SmtInput (List Bool) BHView))) : Option ℕ :=
-  match tape with
-  | some (rec_ :: _) =>
-    match rec_.coins with
-    | ⟨_, r⟩ :: _ => some r.val
-    | [] => none
-  | _ => none
-
 /-- Verification predicate evaluated by `bhWriteOnceSepEnvGen` on a known group message `mElem`,
 transcript words `(wA, wB, wC)`, and receiver `1`'s write-once corruption report `rep`. -/
 abbrev bhSepCheckElem (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (mElem : F.Carrier desc) (wA wB wC : List Bool)
     (rep : CorruptionReport (WriteOnceView SmtInput (List Bool) BHView)) : Bool :=
   match F.decode desc wA, F.decode desc wB, F.decode desc wC,
-      bhExtractFirstCoin rep.current.tape with
+      firstLoggedCoin rep.current.tape with
   | some aElem, some bElem, some cElem, some b =>
     let bZ : ZMod (F.order desc) := (b : ZMod (F.order desc))
     decide (bZ • F.generator desc = bElem ∧ mElem + bZ • aElem = cElem)
@@ -216,6 +203,59 @@ def bhWriteOnceSepEnvGen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Des
     let k ← ProbOracleComp.sample (ProbComp.unifFin M.natPred)
     bhSepProgElem F (d κ) ((k.val : ZMod (F.order (d κ))) • F.generator (d κ))
 
+/-- Public defining equation for `bhWriteOnceSepEnvGen`, unfolding its private phase helpers
+into the explicit coin sample, `10` oracle queries, and `bhSepCheckElem` check. -/
+theorem bhWriteOnceSepEnvGen_apply (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (M : ℕ+) (κ : ℕ) (z : List Bool) :
+    bhWriteOnceSepEnvGen F d M κ z = do
+      let k ← ProbOracleComp.sample (ProbComp.unifFin M.natPred)
+      let spec := adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR
+        (WriteOnceView SmtInput (List Bool) BHView)
+      let mElem : F.Carrier (d κ) := (k.val : ZMod (F.order (d κ))) • F.generator (d κ)
+      let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 0 (.send (F.encode (d κ) mElem))))
+      let rA ← ProbOracleComp.query (spec := spec) (.inr (.net .leakA))
+      match rA with
+      | .net (.leak (some wA)) =>
+        let _ ← ProbOracleComp.query (spec := spec) (.inr (.net (.deliverA wA)))
+        let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 1 .recv))
+        let rB ← ProbOracleComp.query (spec := spec) (.inr (.net .leakB))
+        match rB with
+        | .net (.leak (some wB)) =>
+          let _ ← ProbOracleComp.query (spec := spec) (.inr (.net (.deliverB wB)))
+          let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 0 .recv))
+          let rC ← ProbOracleComp.query (spec := spec) (.inr (.net .leakC))
+          match rC with
+          | .net (.leak (some wC)) =>
+            let cPre : Finset (Fin 2) ← ProbOracleComp.query (spec := spec) (.inl .status)
+            if decide (cPre = ∅) then
+              let rCor ← ProbOracleComp.query (spec := spec) (.inr (.corrupt 1))
+              match rCor with
+              | .corrupt (some rep) => return bhSepCheckElem F (d κ) mElem wA wB wC rep
+              | _ => return false
+            else return false
+          | _ => return false
+        | _ => return false
+      | _ => return false := by
+  dsimp only [bhWriteOnceSepEnvGen, bhSepProgElem, bhSepPrefix, bhSepPhase1, bhSepPhase2,
+    bhSepPhase2Body, bhSepTailCheckElem, bhLeakWord, bhCorruptReport, isEmptyCorrupt]
+  refine congrArg (ProbOracleComp.sample (spec := BHWriteOnceSpec) (ProbComp.unifFin M.natPred)
+    >>= ·) (funext fun k => ?_)
+  simp only [bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rA => ?_))
+  rcases rA with _ | _ | ((_ | wA) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ =>
+    congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rB => ?_)))
+  rcases rB with _ | _ | ((_ | wB) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ =>
+    congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rC => ?_)))
+  rcases rC with _ | _ | ((_ | wC) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun cPre => ?_)
+  split_ifs with hc
+  · simp only [hc, ↓reduceIte]
+    refine congrArg (_ >>= ·) (funext fun rCor => ?_)
+    rcases rCor with _ | (_ | rep) | _ <;> rfl
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+
 /-- Explicit adaptive environment (1 coin draw and 10 oracle queries, budget `Polynomial.C 11`)
 separating `(bhOTPChannel F d).withWriteOnce .nonErasing` from
 `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`: runs one honest session on a uniform
@@ -228,7 +268,8 @@ def bhWriteOnceSepEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) 
     let bitFin ← ProbOracleComp.sample (ProbComp.unifFin 1)
     bhSepBitProg F (d κ) (decide (bitFin.val = 1))
 
-private theorem bhWriteOnceSepEnv_eq_gen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+/-- `bhWriteOnceSepEnv` coincides with the `M = 2` instantiation of `bhWriteOnceSepEnvGen`. -/
+theorem bhWriteOnceSepEnv_eq_gen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     bhWriteOnceSepEnv F d = bhWriteOnceSepEnvGen F d 2 := by
   funext κ _
   refine congrArg (ProbOracleComp.sample (spec := BHWriteOnceSpec) (ProbComp.unifFin 1) >>= ·)
@@ -327,7 +368,7 @@ theorem bhWriteOnceSepEnv_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (d
 private theorem bhSepPhase2Elem_real_pure (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (mElem : F.Carrier (d κ)) (a b : ℕ)
     (tapes : Fin 2 → List (PartyActivationRecord SmtInput (List Bool) BHView))
-    (ht1 : bhExtractFirstCoin (some (tapes 1)) = some b) (tr : Fin 2 → List BHWOView) :
+    (ht1 : firstLoggedCoin (some (tapes 1)) = some b) (tr : Fin 2 → List BHWOView) :
     let q := F.order (d κ); let g := F.generator (d κ)
     let wA := F.encode (d κ) ((a : ZMod q) • g)
     let wB := F.encode (d κ) ((b : ZMod q) • g)
@@ -345,7 +386,7 @@ private theorem bhSepPhase2Elem_real_pure (F : DecodablePrimeOrderGroupFamily) (
   simp only [↓reduceIte, bhSenderStep_honest_finish, recordCoins, recordCoinsFrom_pure,
     closeEval_pure, PMF.pure_bind]
   generalize hT : (fun j : Fin 2 => if j = 0 then tapes 0 ++ _ else tapes j) = tapes₁
-  have ht1' : bhExtractFirstCoin (some (tapes₁ 1)) = some b := by simpa [← hT, hne] using ht1
+  have ht1' : firstLoggedCoin (some (tapes₁ 1)) = some b := by simpa [← hT, hne] using ht1
   clear hT
   refine (bhWriteOnce_step_net F d κ .leakC _ _ _).trans ?_
   rw [bhNetStep, closeEval_pure, PMF.pure_bind]
@@ -388,8 +429,8 @@ private theorem bhSepProgElem_real_pure (F : DecodablePrimeOrderGroupFamily) (d 
   refine (PMF.bind_congr_on_support _ _ _ fun bFin _ => ?_).trans (PMF.bind_const _ _)
   rw [recordCoinsFrom_pure, closeEval_pure, PMF.pure_bind]; dsimp only
   generalize hT₂ : (fun j : Fin 2 => if j = 1 then tapes₁ 1 ++ _ else tapes₁ j) = tapes₂
-  have ht1' : bhExtractFirstCoin (some (tapes₂ 1)) = some bFin.val := by
-    simp [← hT₂, ht1, bhExtractFirstCoin]
+  have ht1' : firstLoggedCoin (some (tapes₂ 1)) = some bFin.val := by
+    simp [← hT₂, ht1, firstLoggedCoin]
   clear hT₂
   refine (bhWriteOnce_step_net F d κ .leakB _ _ _).trans ?_
   rw [bhNetStep, closeEval_pure, PMF.pure_bind]
@@ -456,7 +497,7 @@ private theorem bhSepGoodElem_of_check {F : DecodablePrimeOrderGroupFamily} {des
   cases hA : F.decode desc t.wA <;> simp only [hA, Bool.false_eq_true] at h
   cases hB : F.decode desc t.wB <;> simp only [hB, Bool.false_eq_true] at h
   cases hC : F.decode desc t.wC <;> simp only [hC, Bool.false_eq_true] at h
-  cases hb : bhExtractFirstCoin rep.current.tape <;> simp only [hb, Bool.false_eq_true] at h
+  cases hb : firstLoggedCoin rep.current.tape <;> simp only [hb, Bool.false_eq_true] at h
   obtain ⟨h1, h2⟩ := of_decide_eq_true h
   exact ⟨_, _, _, _, hA, hB, hC, h1, h2⟩
 
