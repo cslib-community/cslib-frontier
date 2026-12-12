@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Measurement
+import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 import Mathlib.Algebra.Ring.Identities
 import Mathlib.Analysis.Real.Sqrt
 
@@ -27,6 +28,8 @@ distance between the states (`Cslib.Quantum.abs_measureProb_sub_le_norm_sub`).
 
 * `Cslib.Quantum.norm_inner_sq_add_sq_measureProb_sub_le_one`: `|⟨ψ, φ⟩|² + (p - q)² ≤ 1`.
 * `Cslib.Quantum.abs_measureProb_sub_le_norm_sub`: `|P_ψ(S) - P_φ(S)| ≤ ‖ψ - φ‖` for unit states.
+* `Cslib.Quantum.abs_sqrt_measureProb_sub_le_norm_sub`:
+  `|√(measureProb ψ S) - √(measureProb φ S)| ≤ ‖ψ - φ‖` for arbitrary (not necessarily unit) states.
 * `Cslib.Quantum.norm_inner_le_two_mul_sqrt_of_measureProb`: `|⟨ψ, φ⟩| ≤ 2√(ε(1-ε))` when a
   measurement accepts `ψ` with probability at least `1 - ε` and `φ` with probability at most
   `ε ≤ 1/2`.
@@ -104,6 +107,26 @@ theorem abs_measureProb_sub_le_norm_sub {ι : Type*} [Fintype ι]
     linarith [sq_nonneg (1 - ‖inner ℂ ψ φ‖),
       show (1 - ‖inner ℂ ψ φ‖) ^ 2 = 1 - 2 * ‖inner ℂ ψ φ‖ + ‖inner ℂ ψ φ‖ ^ 2 by ring]
   exact abs_le_of_sq_le_sq hsq (norm_nonneg _)
+
+/-- **Square-root measurement-probability continuity**: for any two states `ψ` and `φ` (not
+necessarily unit) and any set `S` of outcomes, `|√(measureProb ψ S) - √(measureProb φ S)| ≤
+‖ψ - φ‖`. -/
+theorem abs_sqrt_measureProb_sub_le_norm_sub {ι : Type*} [Fintype ι]
+    (ψ φ : EuclideanSpace ℂ ι) (S : Finset ι) :
+    |√(measureProb ψ S) - √(measureProb φ S)| ≤ ‖ψ - φ‖ := by
+  have h1 : √(measureProb ψ S) = ‖restrictOutcomes S ψ‖ := by
+    rw [← norm_restrictOutcomes_sq, Real.sqrt_sq (norm_nonneg _)]
+  have h2 : √(measureProb φ S) = ‖restrictOutcomes S φ‖ := by
+    rw [← norm_restrictOutcomes_sq, Real.sqrt_sq (norm_nonneg _)]
+  rw [h1, h2]
+  calc
+    |‖restrictOutcomes S ψ‖ - ‖restrictOutcomes S φ‖|
+        ≤ ‖restrictOutcomes S ψ - restrictOutcomes S φ‖ := abs_norm_sub_norm_le _ _
+    _ = ‖restrictOutcomes S (ψ - φ)‖ := by rw [← map_sub]
+    _ ≤ ‖ψ - φ‖ := by
+      refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
+      rw [norm_restrictOutcomes_sq, ← measureProb_univ]
+      exact measureProb_le_measureProb_univ (ψ - φ) S
 
 /-- **Distinguishable states have small overlap** [Ambainis2002], Lemma 1: if a measurement
 accepts the unit state `ψ` with probability at least `1 - ε` and the unit state `φ` with

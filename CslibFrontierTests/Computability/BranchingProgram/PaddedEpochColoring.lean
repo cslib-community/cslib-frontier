@@ -30,7 +30,7 @@ zero `sorry`) covering:
 * Concrete nonempty-`W` witness at `k = 1, m = 128` (`s' = 3`) exercising
   `exists_balancedRectangle_of_runsInTime_two_pow` and retaining `0 < R.toSet.ncard`;
 * Nontrivial-regime check at `k = 1, m = 5280` (`L = 128`, `5280 / 40 = 132 > 131`) for
-  `cauchyQuadForm_timeSpace_space_lower_bound_two_pow` verifying joint satisfiability of all 5
+  `cauchyQuadForm_timeSpace_space_lower_bound_two_pow` verifying joint satisfiability of all 3
   numeric hypotheses and forcing `1 ≤ S` and `1 ≤ Nat.log 2 P.size`;
 * Concrete `BranchingProgram (Fin 1) (ZMod 5)` witness computing `quadFormZMod (cauchyMatrix 5 1)`
   and nontrivial-regime corollary at `m = 2 ^ 25` (`25 * m > 23 * m`, ruling out `P.size ≤ 1` /
@@ -123,13 +123,15 @@ example :
     exact List.count_le_length
   exact P.exists_balancedRectangle_cover_of_isReadK_two_pow (k := 1) (by decide) hread (by decide)
 
-/-- Non-vacuity and nontrivial-regime check at `k = 1, m = 120` with an odd prime
-`p ≥ 10 ^ 12 ≥ 4 * 120 ^ 4`: `cauchyQuadForm_timeSpace_lower_bound_four_pow` yields a genuinely
-`p`-dependent `p ^ 2` lower bound (forcing `2 ≤ P.size`), and
-`exists_balancedRectangle_of_runsInTime_four_pow` instantiated on the nonempty accepting set
+/-- Non-vacuity and nontrivial-regime check at `k = 1, m = 120` with a prime
+`p ≥ 10 ^ 12 ≥ 4 * 120 ^ 4`: the underflow witness `(k = 2, m = 128)` satisfies `64 * 2 ≤ 128`
+but fails `10 * 4 ^ 2 ≤ 128`, while `cauchyQuadForm_timeSpace_lower_bound_four_pow` at
+`(k = 1, m = 120)` yields a genuinely `p`-dependent `p ^ 2` lower bound (forcing `2 ≤ P.size`),
+and `exists_balancedRectangle_of_runsInTime_four_pow` instantiated on the nonempty accepting set
 `W = {fun _ => 0}` produces a `width-3` balanced rectangle with `0 < R.toSet.ncard` and
 `blockRank ≥ 3` (whereas `TimeSpace.lean`'s `256 ^ k` tier yields `⌊120 / 4096⌋ = 0`). -/
 example :
+    (64 * 2 ≤ 128 ∧ ¬ (10 * 4 ^ 2 ≤ 128)) ∧
     ∃ p : ℕ, ∃ _ : Fact p.Prime,
       p ≠ 2 ∧ 4 * 120 ^ 4 ≤ p ∧
       120 / (10 * 4 ^ 1) = 3 ∧
@@ -153,10 +155,10 @@ example :
   have hp_odd : p ≠ 2 := by omega
   have hmp4 : 4 * 120 ^ 4 ≤ p := by omega
   have hmp2 : 2 * 120 ≤ p := by omega
-  refine ⟨p, ⟨hp⟩, hp_odd, hmp4, by decide, by decide, ?_, ?_⟩
+  refine ⟨⟨by decide, by decide⟩, p, ⟨hp⟩, hp_odd, hmp4, by decide, by decide, ?_, ?_⟩
   · intro P T hrun hT hP
     have hbd := cauchyQuadForm_timeSpace_lower_bound_four_pow (p := p) (m := 120) (T := T)
-      (k := 1) hp_odd hmp2 (by decide) (by decide) P hrun hT hP
+      (k := 1) hmp2 (by decide) (by decide) P hrun hT hP
     have hbd' : p ^ 2 ≤ 8 * (Nat.choose 120 3 * Nat.choose 117 3) * (P.size ^ 33 * 2 ^ 32) := by
       simpa only [show 120 / (10 * 4 ^ 1) = 3 by decide, show 3 - 1 = 2 by decide,
         show 120 - 3 = 117 by decide, show 32 * 1 ^ 2 + 1 = 33 by decide,
@@ -246,13 +248,13 @@ example :
   exact ⟨R, hRsub, hRpos, hRcard'⟩
 
 /-- Nontrivial-regime witness for `cauchyQuadForm_timeSpace_space_lower_bound_two_pow` at
-`k = 1, m = 5280` (`L = 128`, `5280 / 40 = 132 > 131 = 129 * 0 + 131`): all 5 numeric hypotheses
-(`hp_odd`, `4 * m ^ 4 ≤ p`, `1 ≤ k`, `8 * k * (k + 3) ^ 2 ≤ m`, `10 * (k + 3) * 2 ^ k ≤ m`) are
-jointly satisfiable and force `1 ≤ S` (and `1 ≤ Nat.log 2 P.size`) for every `BranchingProgram`
-computing `quadFormZMod (cauchyMatrix p 5280)` in time `5280`. -/
+`k = 1, m = 5280` (`L = 128`, `5280 / 40 = 132 > 131 = 129 * 0 + 131`): all 3 numeric hypotheses
+(`4 * m ^ 4 ≤ p`, `8 * k * (k + 3) ^ 2 ≤ m`, `10 * (k + 3) * 2 ^ k ≤ m`) are jointly satisfiable
+and force `1 ≤ S` (and `1 ≤ Nat.log 2 P.size`) for every `BranchingProgram` computing
+`quadFormZMod (cauchyMatrix p 5280)` in time `5280`. -/
 example :
     ∃ p : ℕ, ∃ _ : Fact p.Prime,
-      p ≠ 2 ∧ 4 * 5280 ^ 4 ≤ p ∧ 1 ≤ 1 ∧ 8 * 1 * (1 + 3) ^ 2 ≤ 5280 ∧
+      4 * 5280 ^ 4 ≤ p ∧ 8 * 1 * (1 + 3) ^ 2 ≤ 5280 ∧
       10 * (1 + 3) * 2 ^ 1 ≤ 5280 ∧
       (∀ (P : BranchingProgram (Fin 5280) (ZMod p)) (S : ℕ),
         P.RunsInTime 5280 → P.size ≤ 2 ^ S →
@@ -262,11 +264,10 @@ example :
         (∀ x, P.eval x = quadFormZMod (cauchyMatrix p 5280) x) → 1 ≤ Nat.log 2 P.size) := by
   obtain ⟨p, hp_ge, hp⟩ := Nat.exists_infinite_primes (4 * 5280 ^ 4)
   have : Fact p.Prime := ⟨hp⟩
-  have hp_odd : p ≠ 2 := by omega
-  refine ⟨p, ⟨hp⟩, hp_odd, hp_ge, by decide, by decide, by decide, ?_, ?_⟩
+  refine ⟨p, ⟨hp⟩, hp_ge, by decide, by decide, ?_, ?_⟩
   · intro P S hrun hS hP
     have hbd := cauchyQuadForm_timeSpace_space_lower_bound_two_pow (p := p) (m := 5280)
-      (T := 5280) (k := 1) (S := S) hp_odd hp_ge (by decide) (by decide) (by decide)
+      (T := 5280) (k := 1) (S := S) hp_ge (by decide) (by decide)
       P hrun (by decide) hS hP
     dsimp only at hbd
     omega
@@ -278,7 +279,7 @@ example :
     rw [hlog0] at hlt
     have hS0 : P.size ≤ 2 ^ 0 := by omega
     have hbd := cauchyQuadForm_timeSpace_space_lower_bound_two_pow (p := p) (m := 5280)
-      (T := 5280) (k := 1) (S := 0) hp_odd hp_ge (by decide) (by decide) (by decide)
+      (T := 5280) (k := 1) (S := 0) hp_ge (by decide) (by decide)
       P hrun (by decide) hS0 hP
     dsimp only at hbd
     omega
@@ -330,7 +331,7 @@ example :
       fin_cases a <;> rfl
     exact ⟨h5, P, by decide, by decide, hrun, hS, hP,
       cauchyQuadForm_timeSpace_sharp_log_lower_bound (p := 5) (m := 1) (T := 1) (S := 2)
-        (by decide) (by decide) P hrun hS hP⟩
+        (by decide) P hrun hS hP⟩
   · rw [Nat.div_self (by norm_num : 0 < 2 ^ 25), show (1 : ℕ) + 4 = 5 by decide, hlog5]
     norm_num
   · obtain ⟨p, hp_ge, hp⟩ := Nat.exists_infinite_primes (4 * (2 ^ 25) ^ 4)
@@ -343,7 +344,7 @@ example :
       by_contra hle
       have hS0 : P.size ≤ 2 ^ 0 := by omega
       have hbd := cauchyQuadForm_timeSpace_sharp_log_lower_bound (p := p) (m := 2 ^ 25)
-        (T := 2 ^ 25) (S := 0) hp_odd hp_ge P hrun hS0 hP
+        (T := 2 ^ 25) (S := 0) hp_ge P hrun hS0 hP
       rw [show (0 : ℕ) + 1 = 1 by decide, Nat.div_one, Nat.log_pow (by omega : 1 < 2),
         Nat.div_self (by norm_num : 0 < 2 ^ 25), show (1 : ℕ) + 4 = 5 by decide, hlog5] at hbd
       have h25pos : 0 < 2 ^ 25 := by norm_num

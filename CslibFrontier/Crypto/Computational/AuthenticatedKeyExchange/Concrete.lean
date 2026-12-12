@@ -919,15 +919,15 @@ theorem withinQueries_singleDeliverAdv (prefixLen : ℕ → ℕ)
   unfold Game.WithinQueries singleDeliverAdv
   have q1 : (List.take 0 <$>
       (ProbOracleComp.query (.registerHonest, user) :
-        WordOracleComp Op (List Bool))).IsQueryBounded 1 :=
+        FunctionOracleComp Op (List Bool))).IsQueryBounded 1 :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   have q2 : (List.take 0 <$>
       (ProbOracleComp.query (.init .left, user) :
-        WordOracleComp Op (List Bool))).IsQueryBounded 1 :=
+        FunctionOracleComp Op (List Bool))).IsQueryBounded 1 :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   have q3 : (List.take (prefixLen n) <$>
       (ProbOracleComp.query (.deliver, encProd encBits encBits ([], msg)) :
-        WordOracleComp Op (List Bool))).IsQueryBounded 1 :=
+        FunctionOracleComp Op (List Bool))).IsQueryBounded 1 :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   exact q1.bind fun _ => q2.bind fun _ => q3.bind fun _ => OracleComp.IsCostBounded.pure _ 0
 

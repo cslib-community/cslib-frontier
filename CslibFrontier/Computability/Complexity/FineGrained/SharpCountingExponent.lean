@@ -26,8 +26,8 @@ For `n ≥ 20` the two differ by a constant factor, which the `O_k` of that boun
 of Lemma D.2 (p. 56) that `s / √log s = O(n ν / √λ)` is `O(n log log n / √log n)`, for
 `s = n ν`, `λ = ⌈log₂ n⌉` and `ν = ⌈log₂ λ⌉`. This module does not construct a counter.
 `ContractionCounting.exists_modelCounter` already gives the fixed-density half on `CNF.numVars`.
-What remains for Theorem 1.1 is the declared-variable linear-density lift and one machine
-that meets both halves.
+The declared-variable linear-density lift and one machine that meets both halves are
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`, which proves Theorem 1.1.
 
 ## Main definitions
 
