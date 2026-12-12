@@ -34,7 +34,6 @@ edges in each tail, so the width is at most `h · cubicBoundOfMean μ T ε M`
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.Gaussian.vecScore`: Gaussian edge score for arbitrary edge vectors.
-* `Cslib.Circuits.Frontier.Gaussian.edgeScoreEvent`: an event about the score of one edge.
 * `Cslib.Circuits.Frontier.Gaussian.cubicBound`,
   `Cslib.Circuits.Frontier.Gaussian.cubicBoundOfMean`: the width per vertex of the median layout
   of a good sample.
@@ -68,30 +67,17 @@ inner product at least `ρ₀`. -/
 noncomputable def cubicBound (ρ₀ T ε : ℝ) (M : ℕ) : ℝ :=
   cubicBoundOfMean (straddleBound ρ₀) T ε M
 
-variable {V E : Type*} [Fintype V] (G : Multigraph V E)
+variable {V E : Type*} [Fintype V] {G : Multigraph V E} {q : ℝ}
 
 /-- Gaussian edge score attached to an edge-vector family `vec : E → EuclideanSpace ℝ V`. -/
 noncomputable def vecScore (vec : E → EuclideanSpace ℝ V) (ω : V → ℝ) (e : E) : ℝ :=
   ⟪vec e, WithLp.toLp 2 ω⟫
-
-/-- The event that the score of `e` satisfies `p`. -/
-def edgeScoreEvent (q : ℝ) (R : ℕ) (p : ℝ → Prop) (e : E) : Set (V → ℝ) :=
-  {ω | p (edgeScore G q R ω e)}
-
-variable {G} {q : ℝ} {R : ℕ}
 
 /-- The Gaussian score `vecScore vec · e` is a measurable function of the sample. -/
 theorem measurable_vecScore (vec : E → EuclideanSpace ℝ V) (e : E) :
     Measurable fun ω => vecScore vec ω e := by
   unfold vecScore
   fun_prop
-
-/-- An event about the score of `e` depends only on the coordinates of the sample in the closed
-ball of radius `R + 1` around the source of `e`. -/
-theorem dependsOn_edgeScoreEvent (q : ℝ) (R : ℕ) (p : ℝ → Prop) (e : E) :
-    DependsOn (· ∈ edgeScoreEvent G q R p e) (closedBall G.toSimpleGraph (G.src e) (R + 1)) := by
-  intro ω ω' hω
-  simp only [edgeScoreEvent, mem_ofPred_eq, edgeScore_congr (Or.inl rfl) hω]
 
 /-- The handshake lemma for a loopless multigraph whose vertices have three edges:
 `|E| = 3 |V| / 2`. -/
