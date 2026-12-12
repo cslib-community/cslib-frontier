@@ -67,8 +67,8 @@ theorem regs_le {r c : ℕ} (hn : I.n ≤ B) (hr : r ≤ B) (hc : c ≤ B) :
 most `B`. -/
 theorem reachesOut_headerCode {b : ℕ} (hP : P.CodeAt b (headerCode b)) {rest : List ℕ}
     (hB : I.n ≤ B) (hrest : ∀ r ∈ rest, r ≤ B) :
-    P.ReachesOut I.encode (P.Active B) (b, 0 :: 0 :: 0 :: rest)
-      (b + 6, I.n :: I.s :: I.t :: rest) [] := by
+    P.ReachesOut I.encode (P.Active B) ⟨b, 0 :: 0 :: 0 :: rest⟩
+      ⟨b + 6, I.n :: I.s :: I.t :: rest⟩ [] := by
   have hs := I.s.isLt
   have ht := I.t.isLt
   have hi (i : ℕ) (h : i < 6) := hP i (by simpa [headerCode] using h)

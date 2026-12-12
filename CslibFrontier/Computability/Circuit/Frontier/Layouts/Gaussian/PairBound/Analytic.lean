@@ -532,7 +532,8 @@ private theorem starStraddleCost_le_sheppard {u : Fin 3 → E} (hu : ∀ i, ‖u
     integral_indicator_one (hDm 0 2), integral_indicator_one (hDm 1 2)] at hint
   have hsh (i j : Fin 3) : μ.real (D i j) ≤ arccos ⟪u i, u j⟫ / π :=
     (measureReal_stdGaussian_mem_uIoc_le_angle ((hu i).trans (hu j).symm) t).trans_eq (by
-      rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hu i) (hu j)])
+      rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+        (hu i) (hu j)])
   have hdiv : arccos ⟪u 0, u 1⟫ / π + arccos ⟪u 0, u 2⟫ / π + arccos ⟪u 1, u 2⟫ / π =
       2 * ((arccos ⟪u 0, u 1⟫ + arccos ⟪u 0, u 2⟫ + arccos ⟪u 1, u 2⟫) / (2 * π)) := by ring
   change 2 * starStraddleCost u t ≤ _ at hint
@@ -2188,8 +2189,10 @@ theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1
   obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, hx2_nn,
     h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
     PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
-  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs
-  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs
+  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM :=
+    pairCxMax_nonneg hu2_nn hvy_nn hx2_abs hx1_abs.ne hdetM.ne'
+  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM :=
+    pairCxMax_nonneg hu1_nn hvx_nn hx1_abs hx2_abs.ne hdetM.ne'
   have hcAB_nn : 0 ≤ pairCAB x1 x2 P detM := by
     have h1 : 0 < 1 - x1 ^ 2 := by nlinarith only [hx1_nn, h1mx1]
     have h2 : 0 < 1 - x2 ^ 2 := by nlinarith only [hx2_nn, h1mx2]
@@ -2285,8 +2288,8 @@ theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     div_nonneg (mul_nonneg (mul_nonneg hu2_nn hvy_nn) h1mx2.le) hdetM2'.le
   have hk1_nn : 0 ≤ k1 :=
     div_nonneg (mul_nonneg (mul_nonneg hu1_nn hvx_nn) h1mx1.le) hdetM2'.le
-  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs
-  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs
+  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs hx1_abs.ne hdetM.ne'
+  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs hx2_abs.ne hdetM.ne'
   have htail_nn {a b c k : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) (hk : 0 ≤ k) :
       0 ≤ a + max 0 b * k + c * k ^ 2 :=
     add_nonneg (add_nonneg ha (mul_nonneg (le_max_left _ _) hk)) (mul_nonneg hc (sq_nonneg _))

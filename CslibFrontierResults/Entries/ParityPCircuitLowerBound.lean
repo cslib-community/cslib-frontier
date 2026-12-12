@@ -19,18 +19,19 @@ register_result "klivans-van-melkebeek-parityp-circuit-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := KlivansVanMelkebeek2002,
-      theorem := "Theorems 3.10–3.12, Theorem 4.2, and Theorem 5.8 (relativized NW \
-        derandomization and E-hardness implies PH ⊆ ⊕P)",
-      locator := "ECCC TR98-075 (1998), Section 3.2, printed p. 6 / PDF p. 7; Section 4, printed \
-        p. 7 / PDF p. 8; Section 5.1, printed p. 9 / PDF p. 10" },
+      theorem := "Section 5.1 Theorem 5.8 (non-uniformly simulated instance: E-hardness and \
+        ⊕P ⊆ P/poly imply PH ⊆ ⊕P)",
+      locator := "SICOMP 2002 author manuscript r-gni-sicomp.ps (2002-02-26), §5.1 printed \
+        p. 16 (PDF p. 17)" },
     { paper := Vadhan2012,
-      theorem := "Theorem 7.19, Theorem 7.62, and Theorem 7.63 (worst-case to average-case \
-        hardness amplification in E and Nisan–Wigderson PRG)",
-      locator := "Foundations and Trends in TCS 7(1–3), 2012, Chapter 7, printed pp. 232 & 259 / \
-        PDF pp. 235 & 262" },
+      theorem := "Section 7.4.2 Corollary 7.20(1) (derandomization from exponential \
+        average-case hardness in E, generalized to bounded-error P/poly relations)",
+      locator := "Foundations and Trends in TCS 7(1–3), 2012, §7.4.2 printed p. 233 \
+        (PDF p. 236)" },
     { paper := AroraBarak07,
-      theorem := "Theorem 7.17 (Adleman), Theorem 9.11 (Toda), and Chapter 6 Exercise 1 (Kannan)",
-      locator := "Web draft 2007-01-08, printed pp. 113, 126 & 179 / PDF pp. 129, 142 & 195" }
+      theorem := "Section 7.6 Theorem 7.17 (Adleman, generalized to BP·(P/poly) ⊆ P/poly)",
+      locator := "Web draft 2007-01-08 (SHA-256 da0881782a35bde6), §7.6 printed pp. 126–127 \
+        (PDF pp. 142–143)" }
   ]
   theorems := [
     Cslib.Complexity.BPOp_PPolyOn_subset_PPolyOn,
@@ -40,7 +41,20 @@ register_result "klivans-van-melkebeek-parityp-circuit-lower-bound" where
     Cslib.Complexity.exists_mem_ParityP_notMem_SIZE_of_isAverageCaseHard,
     Cslib.Complexity.exists_mem_ParityP_notMem_SIZE_of_eventually_two_pow_le_complexity
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
+    opened definitions (IsAverageCaseHard, DecidesWithBoundedError, ParityP, PH, SIZE) and all 6 \
+    registered theorems in ParityP/CircuitLowerBound.lean against open-access \
+    KlivansVanMelkebeek2002 SICOMP 2002 author manuscript \
+    (https://pages.cs.wisc.edu/~dieter/Papers/r-gni-sicomp.ps, 2002-02-26, SHA-256 \
+    9629a724169c29be, §5.1 Thm. 5.8 printed p. 16 / PDF p. 17; also §3–§4 Thms. 3.2–3.3, 3.13, \
+    4.4 & Lem. 4.2 printed pp. 7, 10, 13–14), Vadhan2012 author PDF (\
+    https://people.seas.harvard.edu/~salil/pseudorandomness/pseudorandomness-published-Dec12.pdf, \
+    SHA-256 bf2ce542208824eb, §7.4.2 Cor. 7.20(1) p. 233; upstream Thms. 7.19 & 7.62–7.63 \
+    pp. 232–233, 259), and AroraBarak07 web draft \
+    (https://theory.cs.princeton.edu/complexity/book.pdf, SHA-256 da0881782a35bde6, §7.6 \
+    Thm. 7.17 pp. 126–127; imported Toda §9.3 Thm. 9.11 / §9.3.2 Lem. 9.18 pp. 179, 181 & \
+    Kannan Ch. 6 Ex. 1 p. 113); agent review is not human review."
   scope := "Native multi-tape E encBits, ParityP, PH, PWithOracle, and De Morgan gate-count \
     complexity interpretation / SIZE (fun n => c' * (n + 1) ^ k). Proves Adleman's theorem for \
     BP·(P/poly) ⊆ P/poly and ⊕P ⊆ P/poly → PH ⊆ P/poly; proves Nisan–Wigderson oracle \

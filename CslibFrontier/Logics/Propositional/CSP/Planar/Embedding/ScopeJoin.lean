@@ -97,9 +97,9 @@ theorem record_scopeJoinSourceEquiv (F H : CSP Rel V) (r : Rel)
     (a : (F.Occurrence ⊕ Fin m) ⊕ (H.Occurrence ⊕ Fin n)) :
     (scopeJoinSourceEquiv F H r x y a).record = match a with
       | Sum.inl (Sum.inl o) => o.record
-      | Sum.inl (Sum.inr i) => (F.length, i.val, x i)
-      | Sum.inr (Sum.inl o) => (F.length + 1 + o.1.val, o.2.val, o.var)
-      | Sum.inr (Sum.inr i) => (F.length + 1 + H.length, i.val, y i) := by
+      | Sum.inl (Sum.inr i) => ⟨F.length, i.val, x i⟩
+      | Sum.inr (Sum.inl o) => ⟨F.length + 1 + o.1.val, o.2.val, o.var⟩
+      | Sum.inr (Sum.inr i) => ⟨F.length + 1 + H.length, i.val, y i⟩ := by
   rcases a with (o | i) | (o | i)
   · rw [source_left, record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inl]
   · rw [source_left, record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inr]
@@ -116,9 +116,9 @@ theorem record_scopeJoinTargetEquiv (F H : CSP Rel V) (r : Rel)
     (a : (F.Occurrence ⊕ Fin m) ⊕ (H.Occurrence ⊕ Fin n)) :
     (scopeJoinTargetEquiv F H r x y a).record = match a with
       | Sum.inl (Sum.inl o) => o.record
-      | Sum.inl (Sum.inr i) => (F.length + H.length, n + i.val, x i)
-      | Sum.inr (Sum.inl o) => (F.length + o.1.val, o.2.val, o.var)
-      | Sum.inr (Sum.inr i) => (F.length + H.length, i.val, y i) := by
+      | Sum.inl (Sum.inr i) => ⟨F.length + H.length, n + i.val, x i⟩
+      | Sum.inr (Sum.inl o) => ⟨F.length + o.1.val, o.2.val, o.var⟩
+      | Sum.inr (Sum.inr i) => ⟨F.length + H.length, i.val, y i⟩ := by
   rcases a with (o | i) | (o | i)
   · rw [target_body_left, record_appendOfFnOccurrenceEquiv_inl, record_appendOccurrenceEquiv_inl]
   · rw [target_probe_left, record_appendOfFnOccurrenceEquiv_inr]
@@ -134,8 +134,8 @@ theorem var_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
     (scopeJoinOccurrenceEquiv F H r x y o).var = o.var := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
-  have hs := congrArg (fun record => record.2.2) (record_scopeJoinSourceEquiv F H r x y a)
-  have ht := congrArg (fun record => record.2.2) (record_scopeJoinTargetEquiv F H r x y a)
+  have hs := congrArg CSP.OccurrenceRecord.var (record_scopeJoinSourceEquiv F H r x y a)
+  have ht := congrArg CSP.OccurrenceRecord.var (record_scopeJoinTargetEquiv F H r x y a)
   simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply]
   rcases a with (o | i) | (o | i) <;> exact ht.trans hs.symm
 
@@ -150,12 +150,12 @@ theorem constraint_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
         Function.update id (F.length + 1 + H.length) F.length p.1.val := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
   obtain ⟨b, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective p
-  have hsa := congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y a)
-  have hsb := congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y b)
-  have hta := congrArg Prod.fst (record_scopeJoinTargetEquiv F H r x y a)
-  have htb := congrArg Prod.fst (record_scopeJoinTargetEquiv F H r x y b)
+  have hsa := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y a)
+  have hsb := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y b)
+  have hta := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinTargetEquiv F H r x y a)
+  have htb := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinTargetEquiv F H r x y b)
   simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply, Fin.ext_iff]
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases a with (a | i) | (a | i) <;> rcases b with (b | j) | (b | j) <;>
     simp only [CSP.Occurrence.record] at hsa hsb hta htb <;>
     try { have := a.1.isLt; have := b.1.isLt; omega } <;>
@@ -236,7 +236,8 @@ private theorem source_probe_left_vertex (F H : CSP Rel V) (r : Rel)
         F.length := by
   rw [vertex_incidenceDart]
   exact congrArg (_ + ·)
-    (congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr i))))
+    (congrArg CSP.OccurrenceRecord.constraint
+      (record_scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr i))))
 
 private theorem source_probe_right_vertex (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V) (i : Fin n) :
@@ -246,7 +247,8 @@ private theorem source_probe_right_vertex (F H : CSP Rel V) (r : Rel)
         (F.length + 1 + H.length) := by
   rw [vertex_incidenceDart]
   exact congrArg (_ + ·)
-    (congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y (Sum.inr (Sum.inr i))))
+    (congrArg CSP.OccurrenceRecord.constraint
+      (record_scopeJoinSourceEquiv F H r x y (Sum.inr (Sum.inr i))))
 
 /-- Join the two actual probe centers at their last outgoing corners. Both probe scopes
 are nonempty, so their actual constraint darts supply the corners even for empty bodies. -/

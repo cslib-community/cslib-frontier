@@ -28,7 +28,7 @@ sequences and all answers it may receive; a non-adaptive verifier examines at mo
 Goldreich's adaptive verifier is a probabilistic oracle machine that may choose each query from
 its private coins and the answers to earlier queries. In this library's adaptive proof-oracle
 model (`CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean`), a verifier on encoded
-instances `enc : α ↪ List Bool` is a family `V : α → WordOracleComp Unit Bool` interacting with
+instances `enc : α ↪ List Bool` is a family `V : α → FunctionOracleComp Unit Bool` interacting with
 a bit-valued proof `π : List Bool → Bool` through `Prover.ofProof π`. When `V a` draws at most
 `r (enc a).length` fair coins (`unifSpec 1`) and makes at most `q (enc a).length` external queries
 (in any adaptively interleaved order), `Cslib.Complexity.exists_proofLocations_adaptive` produces
@@ -75,12 +75,12 @@ variable {α : Type} {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifi
 
 /-- **The effective length of adaptive PCP proofs**
 [Goldreich, Exercise 9.15][Goldreich2007DraftR5]: an adaptive proof-oracle verifier
-`V : α → WordOracleComp Unit Bool` using at most `r n` fair coins (`unifSpec 1`) and `q n`
+`V : α → FunctionOracleComp Unit Bool` using at most `r n` fair coins (`unifSpec 1`) and `q n`
 queries on an instance `a` of encoded length `n = (enc a).length` examines, over all its coin
 sequences and all bit-valued proof oracles `Prover.ofProof π`, at most
 `(2 ^ q(n) - 1) * 2 ^ r(n)` distinct locations (and in particular at most `2 ^ (q(n) + r(n))`),
 and its acceptance probability depends only on the proof's values on that finite set. -/
-theorem exists_proofLocations_adaptive (V : α → WordOracleComp Unit Bool) (a : α)
+theorem exists_proofLocations_adaptive (V : α → FunctionOracleComp Unit Bool) (a : α)
     (hcoins : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
       (V a) (r (enc a).length))
     (hbinary : OracleComp.QueriesSatisfy (Sum.elim (· = 1) (fun _ => True)) (V a))

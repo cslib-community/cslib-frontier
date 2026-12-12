@@ -30,13 +30,18 @@ converting the coefficient words at the input and extracting low bits at the out
 The same conversion allows Horner evaluation directly on the interpolator's output.
 
 * `Cslib.BinaryField.eval_interpolateWords` gives agreement at distinct decoded nodes.
-* `Cslib.BinaryField.encodedLength_interpolateWords` counts the bits of the framed coefficients.
+* `Cslib.BinaryField.length_of_mem_interpolateWords` and
+  `Cslib.BinaryField.encodedLength_interpolateWords` give the coefficient word width and total
+  framed bit length of the interpolant.
 * `Cslib.BinaryField.degree_interpolateWords_lt` puts the degree strictly below the node count.
 * `Cslib.BinaryField.computableInPolyTime_interpolateWords` certifies the executable
   coefficient-list interpolator.
-* `Cslib.BinaryField.fieldOfBits_evalCoefficientWords` identifies the decoded Horner evaluation.
-* `Cslib.BinaryField.ofCoeffList_nodalWords` identifies the product of linear factors from a node
-  list.
+* `Cslib.BinaryField.length_evalCoefficientWords` and
+  `Cslib.BinaryField.fieldOfBits_evalCoefficientWords` identify the length and decoded value of
+  Horner evaluation.
+* `Cslib.BinaryField.length_nodalWords`, `Cslib.BinaryField.length_of_mem_nodalWords`, and
+  `Cslib.BinaryField.ofCoeffList_nodalWords` identify the coefficient count, word width, and
+  product of linear factors from a node list.
 -/
 
 public section
@@ -133,6 +138,13 @@ def evalCoefficientWords (tail : List Bool) (coefficients : List (List Bool)) (p
   (GaloisRingArith.peval 1 (tail.map Bool.toNat) (coefficients.map (List.map Bool.toNat))
     (point.map Bool.toNat)).map (·.testBit 0)
 
+/-- Horner evaluation returns one bit per coordinate of the modulus tail. -/
+theorem length_evalCoefficientWords (tail : List Bool) (coefficients : List (List Bool))
+    (point : List Bool) :
+    (evalCoefficientWords tail coefficients point).length = tail.length := by
+  rw [evalCoefficientWords, List.length_map, GaloisRingArith.peval, FieldOps.peval]
+  cases coefficients <;> simp [GaloisRingArith.galoisOps]
+
 /-- Decoding the Horner output gives evaluation of the coefficient-list polynomial at the
 decoded point. The quotient law also holds for reducible moduli. -/
 theorem fieldOfBits_evalCoefficientWords (tail : List Bool) (coefficients : List (List Bool))
@@ -180,6 +192,36 @@ words, with multiplicity. Nodes use the same modulus-width coordinates as interp
 def nodalWords (tail : List Bool) (nodes : List (List Bool)) : List (List Bool) :=
   let v := nodes.map (List.map Bool.toNat)
   (GaloisRingArith.basisNum 1 (tail.map Bool.toNat) v v.length).map (List.map (·.testBit 0))
+
+/-- The nodal polynomial has one more coefficient word than there are input nodes. -/
+theorem length_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
+    (nodalWords tail nodes).length = nodes.length + 1 := by
+  simp [nodalWords, GaloisRingArith.basisNum, FieldOps.length_basisNum]
+
+/-- Every coefficient word of `nodalWords` has one bit per coordinate of the modulus tail. -/
+theorem length_of_mem_nodalWords {tail : List Bool} {nodes : List (List Bool)} {word : List Bool}
+    (hword : word ∈ nodalWords tail nodes) : word.length = tail.length := by
+  simp only [nodalWords, List.mem_map] at hword
+  obtain ⟨c, hc, rfl⟩ := hword
+  rw [List.length_map]
+  let fl := tail.map Bool.toNat
+  have hmem : ∀ w ∈ GaloisRingArith.basisNum 1 fl (nodes.map (List.map Bool.toNat))
+      (nodes.map (List.map Bool.toNat)).length, w.length = fl.length := by
+    unfold GaloisRingArith.basisNum FieldOps.basisNum
+    refine (List.range _).foldlRecOn
+      (motive := fun P : List (List ℕ) => ∀ w ∈ P, w.length = fl.length) _ ?_ ?_
+    · intro w hw
+      rw [List.mem_singleton] at hw
+      subst hw
+      simp [GaloisRingArith.galoisOps, GaloisRingArith.one]
+    · intro P hP j _
+      split_ifs
+      · exact hP
+      · intro w hw
+        simp only [FieldOps.pmulLinear, GaloisRingArith.galoisOps, List.mem_map] at hw
+        obtain ⟨_, _, rfl⟩ := hw
+        exact GaloisRingArith.length_add ..
+  simpa [fl] using hmem c hc
 
 /-- The decoded coefficient list is the product of one linear factor per node. -/
 theorem ofCoeffList_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
@@ -237,6 +279,15 @@ theorem length_interpolateWords (tail : List Bool) (nodes values : List (List Bo
     (interpolateWords tail nodes values).length = nodes.length := by
   simp only [interpolateWords, List.length_map, GaloisRingArith.length_interp]
 
+/-- Every coefficient word returned by interpolation has one bit per coordinate of the
+modulus tail. -/
+theorem length_of_mem_interpolateWords {tail : List Bool} {nodes values : List (List Bool)}
+    {word : List Bool} (hword : word ∈ interpolateWords tail nodes values) :
+    word.length = tail.length := by
+  simp only [interpolateWords, List.mem_map] at hword
+  obtain ⟨c, hc, rfl⟩ := hword
+  simpa only [List.length_map] using GaloisRingArith.length_of_mem_interp _ _ hc
+
 open Turing.MultiTapeTM in
 /-- The framed output has one delimiter overhead and twice the field width per coefficient. -/
 theorem encodedLength_interpolateWords (tail : List Bool) (nodes values : List (List Bool)) :
@@ -244,9 +295,7 @@ theorem encodedLength_interpolateWords (tail : List Bool) (nodes values : List (
       nodes.length * (2 * tail.length + 1) := by
   rw [length_encList_of_forall encBits, length_interpolateWords]
   intro c hc
-  simp only [interpolateWords, List.mem_map] at hc
-  obtain ⟨c', hc', rfl⟩ := hc
-  simpa only [encBits_apply, List.length_map] using GaloisRingArith.length_of_mem_interp _ _ hc'
+  simp only [encBits_apply, length_of_mem_interpolateWords hc]
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The coefficient-list interpolator runs in polynomial time in the modulus and the explicit

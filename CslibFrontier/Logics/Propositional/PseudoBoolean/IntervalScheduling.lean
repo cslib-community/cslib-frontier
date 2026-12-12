@@ -86,7 +86,9 @@ they are disjoint, `min (f i) (f j) ≤ max (a i) (a j)`. -/
 @[expose]
 def compat (a f : Fin n → ℕ) : SimpleGraph (Fin n) where
   Adj i j := i ≠ j ∧ min (f i) (f j) ≤ max (a i) (a j)
-  symm := ⟨fun _ _ h => ⟨h.1.symm, by rw [min_comm, max_comm]; exact h.2⟩⟩
+  symm := ⟨fun _ _ h => ⟨h.1.symm, by
+    rw [min_comm, max_comm]
+    exact h.2⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
 instance (a f : Fin n → ℕ) : DecidableRel (compat a f).Adj :=
@@ -106,42 +108,47 @@ theorem encodes (a f v : Fin n → ℕ) :
 /-! ### The proof-logging dynamic program -/
 
 /-- The intervals `i` and `j` overlap. -/
-private def overlaps (a f : Fin n → ℕ) (i j : Fin n) : Bool :=
+@[expose] def overlaps (a f : Fin n → ℕ) (i j : Fin n) : Bool :=
   decide (max (a i) (a j) < min (f i) (f j))
 
 /-- Insert `x` into a list sorted by `key`, preserving order on ties. -/
-private def insertBy (key : Fin n → ℕ) (x : Fin n) : List (Fin n) → List (Fin n)
+@[expose] def insertBy (key : Fin n → ℕ) (x : Fin n) : List (Fin n) → List (Fin n)
   | [] => [x]
   | y :: ys => if key x ≤ key y then x :: y :: ys else y :: insertBy key x ys
 
 /-- The order of the dynamic program: by finishing time, empty intervals first. -/
-private def order (a f : Fin n → ℕ) : List (Fin n) :=
+@[expose] def order (a f : Fin n → ℕ) : List (Fin n) :=
   (List.finRange n).foldr (insertBy fun i => if a i < f i then f i else 0) []
 
 /-- A prefix of the order: its optimum, an optimal selection, and the numbers of the forward and
 backward halves of its reified bound `P` and of the unit `P`. -/
-private structure Pref where
+structure Pref where
+  /-- The optimum of the prefix. -/
   opt : ℕ
+  /-- An optimal selection of interval indices. -/
   sel : List ℕ
+  /-- The constraint number of the forward reification half. -/
   fwd : ℕ
+  /-- The constraint number of the backward reification half. -/
   bwd : ℕ
+  /-- The constraint number of the derived unit `P`. -/
   unit : ℕ
 
 /-- A placeholder prefix, never reached. -/
-private def noPref : Pref := ⟨0, [], 0, 0, 0⟩
+@[expose] def noPref : Pref := ⟨0, [], 0, 0, 0⟩
 
 /-- The bound `∑ vᵢ xᵢ ≤ O` on the intervals `is`, as `∑ vᵢ ¬xᵢ ≥ ∑ vᵢ - O`, without zero
 coefficients. -/
-private def bound (v : Fin n → ℕ) (is : List (Fin n)) (O : ℕ) : PBConstr :=
+@[expose] def bound (v : Fin n → ℕ) (is : List (Fin n)) (O : ℕ) : PBConstr :=
   ⟨(is.filter (v · ≠ 0)).map fun i => (v i, (i.val, false)), (is.map v).sum - O⟩
 
 /-- The number of the clause `¬xᵢ ∨ ¬xⱼ` in the formula `F`. -/
-private def clauseId (F : List PBConstr) (i j : Fin n) : ℕ :=
+@[expose] def clauseId (F : List PBConstr) (i j : Fin n) : ℕ :=
   F.idxOf ⟨[(1, ((min i j).val, false)), (1, ((max i j).val, false))], 1⟩ + 1
 
 /-- One step of the dynamic program, for the next interval `i` of the order `ord`: reify the bound
 of the prefix ending at `i` and derive it as a unit. -/
-private def step (a f v : Fin n → ℕ) (F : List PBConstr) (ord : List (Fin n))
+@[expose] def step (a f v : Fin n → ℕ) (F : List PBConstr) (ord : List (Fin n))
     (X : ProofLog × List Pref) (i : Fin n) : ProofLog × List Pref :=
   let (e, Ps) := X
   let k := Ps.length
@@ -164,7 +171,7 @@ the clique encoding of the compatibility graph and the negated value. No theorem
 checker accepts the proof or that the claimed optimum is right; when
 `Cslib.Logic.PL.VeriPB.checkRed` accepts the proof on an instance, the claimed optimum is the
 optimum there (`Cslib.Logic.PL.VeriPB.IntervalScheduling.isGreatest_of_checkRed_certify`). -/
-def certify (a f v : Fin n → ℕ) : Certificate ℕ :=
+@[expose] def certify (a f v : Fin n → ℕ) : Certificate ℕ :=
   let F := cliqueConstraints (compat a f)
   let ord := order a f
   -- The solution is logged first, so its improving constraint is `F.length + 1`.
@@ -186,7 +193,9 @@ theorem isGreatest_of_checkRed_certify {a f v : Fin n → ℕ}
       {S : Finset (Fin n) |
         (S : Set (Fin n)).Pairwise fun i j => min (f i) (f j) ≤ max (a i) (a j)})
       (certify a f v).optimum :=
-  (encodes a f v).isGreatest_natCast_of_checkRed (fun _ => by push_cast; rfl) h rfl
+  (encodes a f v).isGreatest_natCast_of_checkRed (fun _ => by
+    push_cast
+    rfl) h rfl
 
 end Cslib.Logic.PL.VeriPB.IntervalScheduling
 

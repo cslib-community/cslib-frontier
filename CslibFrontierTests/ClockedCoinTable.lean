@@ -130,7 +130,7 @@ private theorem table_bits (different : Bool) :
 private theorem initialized_run (different : Bool) :
     ∃ regs out, (clockedCoinTableProgram (machine different) 1 0).ReachesOut (delimit [])
       ((clockedCoinTableProgram (machine different) 1 0).Active 24)
-      (0, [0, 0, 0, 0]) (22, regs) out ∧
+      ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
       out.length = 1152 ∧ out.getD address false = true ∧
       out.getD (address + 1) false = !different := by
   obtain ⟨regs, hr, _⟩ := reachesOut_clockedCoinTableProgram (machine different) 1 0 []
@@ -141,14 +141,14 @@ private theorem initialized_run (different : Bool) :
 -- One accepting successor at a source in clock one, with no preloaded length or IDs.
 example : ∃ regs out, (clockedCoinTableProgram (machine true) 1 0).ReachesOut (delimit [])
     ((clockedCoinTableProgram (machine true) 1 0).Active 24)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
     out.length = 1152 ∧ out.getD address false = true ∧
     out.getD (address + 1) false = false := initialized_run true
 
 -- Coincident successors retain count two at the same clocked entry.
 example : ∃ regs out, (clockedCoinTableProgram (machine false) 1 0).ReachesOut (delimit [])
     ((clockedCoinTableProgram (machine false) 1 0).Active 24)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
     out.length = 1152 ∧ out.getD address false = true ∧
     out.getD (address + 1) false = true := initialized_run false
 

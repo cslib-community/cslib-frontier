@@ -371,6 +371,7 @@ theorem rademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ} (hm : 0 
   have hmean : ∑ S, (P S).toReal * Φ S ≤ 2 * rademacherComplexity D F m :=
     sum_pi_mul_ciSup_sub_le_two_mul_rademacherComplexity D hm hB
   have htail := (hasBoundedDifferences_ciSup_sub D hm hab.le hF).pi_ge_mean_add (fun _ => D)
+    ((sum_div_sq hm (b - a)).symm ▸ div_pos (sq_pos_of_pos (sub_pos.2 hab)) (Nat.cast_pos.2 hm))
     (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
   rw [sum_div_sq hm] at htail
   have hsub : {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <
@@ -407,7 +408,9 @@ theorem empiricalRademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ}
     simpa only [one_div_div] using exp_neg_two_mul_sq_le hm hab (half_pos hδ)
   -- McDiarmid's lower tail for `R̂_S(F)` at confidence `δ / 2`.
   have htail := (hasBoundedDifferences_empiricalRademacherComplexity (m := m) hab.le
-    hF).pi_le_mean_sub (fun _ => D) (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
+    hF).pi_le_mean_sub (fun _ => D)
+    ((sum_div_sq hm (b - a)).symm ▸ div_pos (sq_pos_of_pos (sub_pos.2 hab)) (Nat.cast_pos.2 hm))
+    (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
   rw [sum_div_sq hm, ← rademacherComplexity_def] at htail
   refine (Probability.PMF.toOuterMeasure_toReal_le_add P
     (s := {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <

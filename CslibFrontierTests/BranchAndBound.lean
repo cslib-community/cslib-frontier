@@ -13,14 +13,19 @@ import Mathlib.Tactic.Linarith
 /-!
 # Branch-and-Bound Certificate Tree Smoke Tests
 
-Module-encapsulated ordinary-import regression tests on `{x : Fin 1 → ℝ | x 0 = 1 / 2}`:
-* constructs an explicit 3-node split-disjunction tree certifying integer-infeasibility and
-  separating `fun _ => 1 / 2` (upper bound `≤ 3`);
-* instantiates `helly_infeas_leaf_lower_bound` on `C_P = D = {{x | x 0 ≤ 1 / 2}, {x | 1 / 2 ≤ x 0}}`
-  to prove the matching lower bound `3 ≤ t.size` for every infeasibility certificate tree `t`,
-  witnessing non-vacuity and establishing exact values `BBhardness halfSingleton = 3`,
+Module-encapsulated ordinary-import regression tests covering both bounded finite instances and
+unbounded/infeasible `⊤` boundaries:
+* on `{x : Fin 1 → ℝ | x 0 = 1 / 2}`, constructs an explicit 3-node split-disjunction tree
+  certifying integer-infeasibility and separating `fun _ => 1 / 2` (upper bound `≤ 3`), and
+  instantiates `helly_infeas_leaf_lower_bound` on `C_P = D = {{x | x 0 ≤ 1 / 2}, {x | 1 / 2 ≤ x 0}}`
+  to establish exact finite `ℕ∞` values `BBhardness halfSingleton = 3`,
   `BBminSize halfSingleton c = 3`, `BBdepth (fun _ => 1 / 2) halfSingleton = 3`, and
-  `BBrank halfSingleton = 3`.
+  `BBrank halfSingleton = 3`;
+* on `∅ : Set (Fin 1 → ℝ)`, checks `BBrank ∅ = 0` and `BBhardness ∅ = 1`;
+* on `Set.univ : Set (Fin 1 → ℝ)`, proves `BBminSize Set.univ 0 = 1`,
+  `BBminSize Set.univ ![1] = ⊤`, `BBhardness Set.univ = ⊤`, and `BBdepth 0 Set.univ = ⊤`,
+  confirming that infeasible objectives and unbounded sets return `⊤` rather than collapsing to
+  `0` or `1`.
 -/
 
 set_option linter.privateModule false
@@ -73,10 +78,6 @@ private theorem halfSingleton_eq_singleton : halfSingleton = {halfPoint} := by
   · intro hx
     rw [Set.mem_singleton_iff.1 hx]
     rfl
-
-private theorem halfSingleton_isBounded : Bornology.IsBounded halfSingleton := by
-  rw [halfSingleton_eq_singleton]
-  exact Bornology.isBounded_singleton
 
 private theorem halfSingleton_size_ge_three {t : BBTree 1}
     (ht : t.CertifiesInfeas halfSingleton) : 3 ≤ t.size := by
@@ -153,21 +154,18 @@ example : splitZero.size = 3 := by simp [splitZero, BBTree.size]
 
 example : BBhardness halfSingleton = 3 := by
   apply le_antisymm
-  · exact BBhardness_le_of_infeas halfSingleton_infeas splitZero_certifiesInfeas
-  · exact le_BBhardness_of_infeas halfSingleton_isBounded halfSingleton_infeas
-      (fun _ ht => halfSingleton_size_ge_three ht)
+  · exact BBhardness_le_of_infeas splitZero_certifiesInfeas
+  · exact le_BBhardness_of_infeas halfSingleton_infeas
+      (fun _ ht => Nat.cast_le.2 (halfSingleton_size_ge_three ht))
 
 example (c : Fin 1 → ℝ) : BBminSize halfSingleton c = 3 := by
   apply le_antisymm
   · exact BBminSize_le_of_solves
       ((BBTree.solves_iff_certifiesInfeas_of_infeas splitZero halfSingleton_infeas c).2
         splitZero_certifiesInfeas)
-  · refine le_BBminSize_of_forall_solves (fun t ht => ?_) ?_
-    · exact halfSingleton_size_ge_three
-        ((BBTree.solves_iff_certifiesInfeas_of_infeas t halfSingleton_infeas c).1 ht)
-    · exact ⟨splitZero,
-        (BBTree.solves_iff_certifiesInfeas_of_infeas splitZero halfSingleton_infeas c).2
-          splitZero_certifiesInfeas⟩
+  · exact le_BBminSize_of_forall_solves fun t ht =>
+      Nat.cast_le.2 (halfSingleton_size_ge_three
+        ((BBTree.solves_iff_certifiesInfeas_of_infeas t halfSingleton_infeas c).1 ht))
 
 private theorem halfPoint_BBdepth_eq_three : BBdepth halfPoint halfSingleton = 3 := by
   have hsepZero : splitZero.Separates halfSingleton halfPoint := by
@@ -176,8 +174,7 @@ private theorem halfPoint_BBdepth_eq_three : BBdepth halfPoint halfSingleton = 3
     exact Set.notMem_empty _
   apply le_antisymm
   · exact BBdepth_le_of_separates hsepZero
-  · refine le_BBdepth_of_forall_separates (fun t ht => ?_) ⟨splitZero, hsepZero⟩
-    apply halfSingleton_size_ge_three
+  · refine le_BBdepth_of_forall_separates fun t ht => Nat.cast_le.2 (halfSingleton_size_ge_three ?_)
     ext x
     simp only [Set.mem_empty_iff_false, iff_false]
     intro hx
@@ -192,6 +189,72 @@ example : BBrank halfSingleton = 3 := by
   have hPI : integerHull halfSingleton = ∅ := by simp [integerHull, halfSingleton_infeas]
   have hdiff : halfSingleton \ integerHull halfSingleton = {halfPoint} := by
     rw [hPI, Set.sdiff_empty, halfSingleton_eq_singleton]
-  rw [BBrank, hdiff, Set.image_singleton, csSup_singleton, halfPoint_BBdepth_eq_three]
+  rw [BBrank, hdiff, iSup_singleton, halfPoint_BBdepth_eq_three]
+
+example : BBrank (∅ : Set (Fin 1 → ℝ)) = 0 := by
+  simp [BBrank]
+
+example : BBhardness (∅ : Set (Fin 1 → ℝ)) = 1 := by
+  have hinf : {x ∈ (∅ : Set (Fin 1 → ℝ)) | IsIntegerPoint x} = ∅ := by simp
+  have hleaf : (BBTree.leaf : BBTree 1).CertifiesInfeas ∅ := by
+    simp [BBTree.CertifiesInfeas, BBTree.eval]
+  apply le_antisymm
+  · exact BBhardness_le_of_infeas hleaf
+  · exact le_BBhardness_of_infeas hinf fun t _ => Nat.cast_le.2 t.size_pos
+
+private theorem univ_no_solves_one (t : BBTree 1) :
+    ¬ t.Solves (Set.univ : Set (Fin 1 → ℝ)) ![1] := by
+  intro ht
+  have hleaf_bdd : ∀ C ∈ t.leafConstraintSets, ∃ B : ℝ, ∀ x ∈ C, x 0 ≤ B := by
+    intro C hC
+    rcases ht C hC with hEmp | ⟨z, _, hzmax⟩
+    · refine ⟨0, fun x hx => ?_⟩
+      have hmem : x ∈ (Set.univ : Set (Fin 1 → ℝ)) ∩ C := ⟨Set.mem_univ x, hx⟩
+      rw [hEmp] at hmem
+      exact hmem.elim
+    · refine ⟨z 0, fun x hx => ?_⟩
+      have hdot := hzmax x ⟨Set.mem_univ x, hx⟩
+      simpa [dotProduct] using hdot
+  have hlist_bdd : ∀ L : List (Set (Fin 1 → ℝ)),
+      (∀ C ∈ L, ∃ B : ℝ, ∀ x ∈ C, x 0 ≤ B) →
+      ∃ B : ℝ, ∀ C ∈ L, ∀ x ∈ C, x 0 ≤ B := by
+    intro L
+    induction L with
+    | nil => intro _; exact ⟨0, by simp⟩
+    | cons C rest ih =>
+      intro hL
+      obtain ⟨B₁, hB₁⟩ := hL C List.mem_cons_self
+      obtain ⟨B₂, hB₂⟩ := ih fun C' hC' => hL C' (List.mem_cons_of_mem _ hC')
+      refine ⟨max B₁ B₂, fun C' hC' x hx => ?_⟩
+      rcases List.mem_cons.1 hC' with rfl | hrest
+      · exact (hB₁ x hx).trans (le_max_left B₁ B₂)
+      · exact (hB₂ C' hrest x hx).trans (le_max_right B₁ B₂)
+  obtain ⟨B, hB⟩ := hlist_bdd t.leafConstraintSets hleaf_bdd
+  let y : Fin 1 → ℝ := fun _ => ((Int.floor B + 1 : ℤ) : ℝ)
+  have hyZ : IsIntegerPoint y := fun _ => ⟨Int.floor B + 1, rfl⟩
+  obtain ⟨C, hC, hyC⟩ := t.exists_leafConstraintSet_mem_of_isInteger hyZ
+  have hle : y 0 ≤ B := hB C hC y hyC
+  have hlt : B < y 0 := by simp [y]
+  linarith
+
+example :
+    BBminSize (Set.univ : Set (Fin 1 → ℝ)) ![1] = ⊤ ∧
+      BBhardness (Set.univ : Set (Fin 1 → ℝ)) = ⊤ := by
+  have hmin : BBminSize (Set.univ : Set (Fin 1 → ℝ)) ![1] = ⊤ :=
+    top_le_iff.1 (le_BBminSize_of_forall_solves fun t ht => (univ_no_solves_one t ht).elim)
+  exact ⟨hmin, top_le_iff.1 (hmin ▸ BBminSize_le_BBhardness Set.univ ![1])⟩
+
+example : BBminSize (Set.univ : Set (Fin 1 → ℝ)) 0 = 1 := by
+  apply le_antisymm
+  · refine BBminSize_le_of_solves (t := .leaf) fun C _ => Or.inr ⟨0, ?_, fun x _ => by simp⟩
+    exact subset_convexHull ℝ _ ⟨Set.mem_univ _, fun _ => ⟨0, by simp⟩⟩
+  · exact le_BBminSize_of_forall_solves fun t _ => Nat.cast_le.2 t.size_pos
+
+example : BBdepth (0 : Fin 1 → ℝ) Set.univ = ⊤ := by
+  refine top_le_iff.1 (le_BBdepth_of_forall_separates fun t ht => ?_)
+  have h0Z : IsIntegerPoint (0 : Fin 1 → ℝ) := fun _ => ⟨0, by simp⟩
+  have h0eval : (0 : Fin 1 → ℝ) ∈ t.eval Set.univ :=
+    t.integer_subset_eval Set.univ ⟨Set.mem_univ _, h0Z⟩
+  exact (ht (subset_convexHull ℝ _ h0eval)).elim
 
 end CslibFrontierTests.BranchAndBound

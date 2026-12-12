@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Probability.MutualInformation
@@ -394,6 +395,42 @@ end Main
 /-! ### Deterministic protocols -/
 
 namespace Protocol
+
+/-- For any protocol `p` on player views `(U, V)` whose joint law factors as
+`ν (u, v) = w (fx u) (fy v) * α u * β v`, the internal information cost of the leaf transcript
+relative to `(fx u, fy v)` is at most its external information cost. -/
+theorem internalInfoCost_le_externalInfoCost_of_productForm {U V : Type*}
+    [Finite U] [Finite V] [Finite X] [Finite Y]
+    (fx : U → X) (fy : V → Y) (p : Protocol U V Z) (ν : PMF (U × V))
+    (w : X → Y → ℝ≥0∞) (α : U → ℝ≥0∞) (β : V → ℝ≥0∞)
+    (hν : ∀ u v, ν (u, v) = w (fx u) (fy v) * α u * β v) :
+    internalInfoCost (ν.map fun ω => (fx ω.1, fy ω.2, p.leaf ω.1 ω.2)) ≤
+      externalInfoCost (ν.map fun ω => (fx ω.1, fy ω.2, p.leaf ω.1 ω.2)) :=
+  internalInfoCost_le_externalInfoCost_aux fx fy p ν ⟨w, α, β, hν⟩
+
+/-- Input reindexing preserves the integer index of the leaf reached by a protocol. -/
+theorem leaf_comap_val {X' Y' : Type*} (f : X' → X) (g : Y' → Y) (p : Protocol X Y Z)
+    (x : X') (y : Y') : ((p.comap f g).leaf x y).val = (p.leaf (f x) (g y)).val := by
+  induction p with
+  | output _ => rfl
+  | alice send p₀ p₁ ih₀ ih₁ =>
+    simp only [Protocol.comap, Protocol.leaf_alice]
+    cases send (f x) <;> simp [ih₀, ih₁, Protocol.leafCount_comap]
+  | bob send p₀ p₁ ih₀ ih₁ =>
+    simp only [Protocol.comap, Protocol.leaf_bob]
+    cases send (g y) <;> simp [ih₀, ih₁, Protocol.leafCount_comap]
+
+/-- Relabelling outputs preserves the integer index of the leaf reached by a protocol. -/
+theorem leaf_map_val {Z' : Type*} (g : Z → Z') (p : Protocol X Y Z) (x : X) (y : Y) :
+    ((p.map g).leaf x y).val = (p.leaf x y).val := by
+  induction p with
+  | output _ => rfl
+  | alice send p₀ p₁ ih₀ ih₁ =>
+    simp only [Protocol.map, Protocol.leaf_alice]
+    cases send x <;> simp [ih₀, ih₁]
+  | bob send p₀ p₁ ih₀ ih₁ =>
+    simp only [Protocol.map, Protocol.leaf_bob]
+    cases send y <;> simp [ih₀, ih₁]
 
 /-- `log₂` of the number of leaves is at most the depth. -/
 theorem logb_leafCount_le_depth (p : Protocol X Y Z) : Real.logb 2 p.leafCount ≤ p.depth :=

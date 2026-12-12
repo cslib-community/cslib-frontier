@@ -6,10 +6,15 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Karn Seth
 
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import Mathlib.Tactic.NormNum
 
 /-!
 # UC functionalities and composition tests
@@ -619,6 +624,177 @@ example (C : Finset (Fin 1)) (b : Bool) :
   ⟨compose_polyBounded relay_polyBounded (bitFunc_polyBounded b),
     absorbHybrid_polyBounded C relay_polyBounded askParty_polyBounded, fun κ => by simp⟩
 
+/-!
+### Concrete UC composition and sharpness witnesses
+-/
+
+section ConcreteComposition
+
+private abbrev NQ₁ := RoutedNetQ 1 Unit Unit
+private abbrev NR₁ := RoutedNetR Bool Unit
+private abbrev NQ₂ := RoutedNetQ 1 Unit (Unit ⊕ NQ₁)
+private abbrev NR₂ := RoutedNetR Bool (Unit ⊕ NR₁)
+
+private theorem dummy₁_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
+    (dummyAdversary 1 NQ₁ NR₁ κ C).IsBounded 1 :=
+  Machine.isBounded_id _
+
+private theorem dummy₂_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
+    (dummyAdversary 1 NQ₂ NR₂ κ C).IsBounded 1 :=
+  Machine.isBounded_id _
+
+/-- At `k = 2` and `L = 5`, `compose_indistinguishableWithin` certifies a simulator of call
+budget `ucCompSimBound (1 + 1) 1 = 5` and, for one outer call, the error
+`ucAbsorbBound (ucAbsorbBound 1 1) 2 / 2 ^ 5 = 23 / 32 < 1`. The exact advantage against that
+simulator is `1 - (1 - 1 / 32) ^ 2 = 63 / 1024`, above the single-call subroutine error `1 / 32`
+and below the certified bound. -/
+example (κ : ℕ) :
+    let S := compSim (hybridSim (dummyAdversary 1 NQ₁ NR₁)) (dummyAdversary 1 NQ₂ NR₂)
+    let adv := Game.advantage
+      (ucDummyGame (compose (orRepeatHybrid 2) (bernStepProto 5)) ⟨∅, askOnceEnv, []⟩ κ)
+      (ucGame (compose (orRepeatHybrid 2) falseStepProto) S ⟨∅, askOnceEnv, []⟩ κ)
+    (S κ ∅).IsBounded 5 ∧ adv ≤ (23 : ℝ≥0) / 32 ∧ (23 : ℝ≥0) / 32 < 1 ∧
+      adv = (63 : ℝ≥0) / 1024 ∧ (1 : ℝ≥0) / 32 < adv := by
+  intro S adv
+  have hSub : Game.IndistinguishableWithin (ucDummyGame (bernStepProto 5))
+      (ucGame falseStepProto (dummyAdversary 1 NQ₁ NR₁)) ucWithinCalls
+      (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5)) :=
+    bernStepProto_dummy_indistinguishableWithin 5
+  have hComp := compose_indistinguishableWithin (orRepeatHybrid_isBounded 2) dummy₁_isBounded
+    hSub (dummyAdversary 1 NQ₂ NR₂) dummy₂_isBounded
+  have hexact : adv = (63 : ℝ≥0) / 1024 := by
+    rw [show adv = _ from advantage_compose_bernStep_eq 2 5 S κ, ← NNReal.coe_inj,
+      NNReal.coe_sub (pow_le_one₀ zero_le tsub_le_self), NNReal.coe_pow,
+      NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ one_le_two))]
+    norm_num
+  have hbound : adv ≤ (23 : ℝ≥0) / 32 := by
+    have h := hComp.2 κ 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls κ)
+    rw [← ucDummyGame] at h
+    dsimp only [adv, S, NQ₁, NR₁, NQ₂, NR₂] at h ⊢
+    exact h.trans_eq (by norm_num [ucAbsorbBound])
+  exact ⟨hComp.1 κ ∅, hbound, by norm_num, hexact, by
+    rw [hexact]
+    norm_num⟩
+
+/-- The transfers for an arbitrary admission predicate, with a resource `Bool × ℕ` that is not a
+call count and an admission that requires an empty corruption set in addition to a call budget.
+The corruption condition passes through both absorbed tests unchanged, and the call budget
+through `ucWithinCalls_ucAbsorbTest` and `ucWithinCalls_ucAbsorbHybridTest`. -/
+example :
+    Game.IndistinguishableWithin
+      (ucGame (compose (orRepeatHybrid 2) (bernStepProto 5)) (dummyAdversary 1 NQ₂ NR₂))
+      (ucGame (compose (orRepeatHybrid 2) falseStepProto)
+        (compSim (hybridSim (dummyAdversary 1 NQ₁ NR₁)) (dummyAdversary 1 NQ₂ NR₂)))
+      (fun κ (r : Bool × ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ r.2 test)
+      (fun _ r => ((ucAbsorbBound (ucAbsorbBound r.2 1) 2 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5)) := by
+  have hSub : Game.IndistinguishableWithin (ucDummyGame (bernStepProto 5))
+      (ucGame falseStepProto (dummyAdversary 1 NQ₁ NR₁))
+      (fun κ (q : ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ q test)
+      (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5)) :=
+    fun κ q test h => bernStepProto_dummy_indistinguishableWithin 5 κ q test h.2
+  have htr : ∀ κ (r : Bool × ℕ) (test : UCTest 1 Unit Bool NQ₂ NR₂),
+      (test.corrupted = ∅ ∧ ucWithinCalls κ r.2 test) →
+      ((ucAbsorbHybridTest (orRepeatHybrid 2)
+          (ucAbsorbTest (dummyAdversary 1 NQ₂ NR₂) test)).corrupted = ∅ ∧
+        ucWithinCalls κ (ucAbsorbBound (ucAbsorbBound r.2 1) 2)
+          (ucAbsorbHybridTest (orRepeatHybrid 2)
+            (ucAbsorbTest (dummyAdversary 1 NQ₂ NR₂) test))) := by
+    intro κ r test h
+    refine ⟨h.1, ?_⟩
+    have h1 := ucWithinCalls_ucAbsorbTest (A := dummyAdversary 1 NQ₂ NR₂) (test := test)
+        (dummy₂_isBounded κ _) h.2
+    exact ucWithinCalls_ucAbsorbHybridTest (ρ := orRepeatHybrid 2)
+      (orRepeatHybrid_isBounded 2 κ _) h1
+  exact compose_indistinguishableWithin_of_transfer (ρ := orRepeatHybrid 2)
+    (WithinOut := fun κ (r : Bool × ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ r.2 test)
+    (WithinSub := fun κ (q : ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ q test)
+    (mapRes := fun _ r => ucAbsorbBound (ucAbsorbBound r.2 1) 2)
+    (ε := fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5))
+    (dummyAdversary 1 NQ₂ NR₂) htr hSub
+
+/-- A two-hop chain through three distinct protocols: `bernStepProto 5` to `bernStepProto 6`
+(error `qZ / 32 + qZ / 64`, through `falseStepProto`) and `bernStepProto 6` to `falseStepProto`
+(error `qZ / 64`). Chaining `compSim_indistinguishableWithin` with
+`Game.IndistinguishableWithin.trans` for the dummy adversary gives a simulator of call budget
+`ucCompSimBound 1 (ucCompSimBound 1 1) = 7`. For one call the first error is charged at
+`ucAbsorbBound 1 1 = 5` calls and the second at the intermediate simulator's
+`ucAbsorbBound 1 3 = 9` calls, for a total of `5 / 32 + 5 / 64 + 9 / 64 = 3 / 8 < 1`. -/
+example (κ : ℕ) :
+    let S := compSim (dummyAdversary 1 NQ₁ NR₁)
+      (compSim (dummyAdversary 1 NQ₁ NR₁) (dummyAdversary 1 NQ₁ NR₁))
+    (S κ ∅).IsBounded 7 ∧
+      Game.advantage
+        (ucGame (bernStepProto 5) (dummyAdversary 1 NQ₁ NR₁) ⟨∅, askOnceEnv, []⟩ κ)
+        (ucGame falseStepProto S ⟨∅, askOnceEnv, []⟩ κ) ≤ (3 : ℝ≥0) / 8 := by
+  intro S
+  have h₁₂ : Game.IndistinguishableWithin (ucDummyGame (bernStepProto 5))
+      (ucGame (bernStepProto 6) (dummyAdversary 1 NQ₁ NR₁)) ucWithinCalls
+      (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5) + (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 6)) :=
+    (bernStepProto_dummy_indistinguishableWithin 5).trans
+      (bernStepProto_dummy_indistinguishableWithin 6).symm
+  have ⟨hB₁, hG₁⟩ := compSim_indistinguishableWithin dummy₁_isBounded h₁₂
+    (dummyAdversary 1 NQ₁ NR₁) dummy₁_isBounded
+  have ⟨hB₂, hG₂⟩ := compSim_indistinguishableWithin dummy₁_isBounded
+    (bernStepProto_dummy_indistinguishableWithin 6) _ hB₁
+  refine ⟨hB₂ κ ∅, ?_⟩
+  exact ((hG₁.trans hG₂) κ 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls κ)).trans_eq
+    (by norm_num [ucAbsorbBound, ucCompSimBound])
+
+/-- At `k = 2` and `L = 1` the exact advantage of one outer call is
+`1 - (1 - 1 / 2) ^ 2 = 3 / 4` against every simulator `S`: strictly above the single-call
+subroutine error `1 / 2`, so the factor `1` fails, and strictly below the union bound
+`2 * (1 / 2) = 1`. By `not_compose_factor_lt`, no composition bound with factor `3 / 2` in place
+of `2` holds for all coin parameters `L`, whatever simulators are used. -/
+example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂) (κ : ℕ) :
+    let adv := Game.advantage
+      (ucDummyGame (compose (orRepeatHybrid 2) (bernStepProto 1)) ⟨∅, askOnceEnv, []⟩ κ)
+      (ucGame (compose (orRepeatHybrid 2) falseStepProto) S ⟨∅, askOnceEnv, []⟩ κ)
+    adv = (3 : ℝ≥0) / 4 ∧ (1 : ℝ≥0) / 2 ^ 1 < adv ∧ adv < 2 * ((1 : ℝ≥0) / 2 ^ 1) ∧
+      ¬ ∀ L : ℕ, ∃ S' : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂,
+        Game.IndistinguishableWithin
+          (ucDummyGame (compose (orRepeatHybrid 2) (bernStepProto L)))
+          (ucGame (compose (orRepeatHybrid 2) falseStepProto) S') ucWithinCalls
+          (fun _ qZ => (qZ : ℝ≥0) * ((3 / 2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L))) := by
+  intro adv
+  have hexact : adv = (3 : ℝ≥0) / 4 := by
+    rw [show adv = _ from advantage_compose_bernStep_eq 2 1 S κ, ← NNReal.coe_inj,
+      NNReal.coe_sub (pow_le_one₀ zero_le tsub_le_self), NNReal.coe_pow,
+      NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ one_le_two))]
+    norm_num
+  refine ⟨hexact, by
+      rw [hexact]
+      norm_num,
+    by
+      rw [hexact]
+      norm_num,
+    fun hall => ?_⟩
+  obtain ⟨L, -, hno⟩ := not_compose_factor_lt 2 (c := 3 / 2) (by norm_num)
+  obtain ⟨S', hS'⟩ := hall L
+  exact hno S' _ (by simp) hS'
+
+/-- `thresholdProto 2` has error `0` against `falseCountProto` for one call
+(`if qZ < 2 then 0 else 1` at `qZ = 1`). Composed with `orRepeatHybrid 2`, that error function
+used without absorbing the hybrid fails for every simulator `S`. By contrast, for
+`thresholdProto 8` (above the absorbed budget `ucAbsorbBound 1 2 = 7`),
+`compose_dummy_indistinguishableWithin` certifies error `0 < 1` at one outer call. -/
+example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂) :
+    (¬ Game.IndistinguishableWithin
+        (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 2)))
+        (ucGame (compose (orRepeatHybrid 2) falseCountProto) S)
+        ucWithinCalls (fun _ qZ => if qZ < 2 then 0 else 1)) ∧
+      ((if ucAbsorbBound 1 2 < 8 then (0 : ℝ≥0) else 1) < 1 ∧
+        Game.IndistinguishableWithin
+          (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 8)))
+          (ucGame (compose (orRepeatHybrid 2) falseCountProto)
+            (hybridSim (dummyAdversary 1 NQ₁ NR₁)))
+          ucWithinCalls (fun _ qZ => if ucAbsorbBound qZ 2 < 8 then 0 else 1)) :=
+  ⟨not_compose_threshold_of_budget_lt (qSub := fun qZ _ => qZ) (by decide) S,
+    ⟨by norm_num [ucAbsorbBound],
+      compose_dummy_indistinguishableWithin (orRepeatHybrid_isBounded 2)
+        (thresholdProto_dummy_indistinguishableWithin 8)⟩⟩
+
+end ConcreteComposition
+
 end CslibFrontierTests.Crypto.UCComposition
 
 /-! ## Concrete `0`-error UC broadcast checks and sharpness -/
@@ -842,3 +1018,231 @@ example (κ : ℕ) :
       (by rw [succProbability_tampering_tamperAttack]; norm_num)⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcBroadcast
+
+/-!
+## Concrete zero-error bounds and sharpness witnesses for `fsig`
+
+Checks on `CslibFrontier/Crypto/Protocols/UC/Functionality/SignatureConcrete.lean`:
+* `exec_fsigMonitor_eq` identifies `fsigMonitor` with `fsig` on a seven-query honest signing and
+  verification trace where completeness overrides `deliverVerify false` to `some (.verified true)`;
+* a broken variant `fsigMonitorAcceptAll` (omitting Rule 2 unforgeability) allows the five-query
+  environment `sigForgeAttack` to forge at `C = ∅` with probability `1` (refuting `< 1 / 2` under
+  `Game.WithinQueries` via `Game.SuccWithin.not_of_lt`), while `sigForgeAttack` scores `0` against
+  honest `fsigMonitor` under `fsig_unforgeable_succWithin`;
+* a five-query corrupted-signer environment achieves forgery probability `1` against honest
+  `fsigMonitor` once `0 ∈ C` (via `sigEventGame_dummyAdversary`), refuting `< 3 / 4` under
+  `Game.WithinQueries` and showing `0 ∉ C` in `fsig_unforgeable_succWithin` cannot be dropped;
+* `fsig_consistent_succWithin` and `fsig_complete_succWithin` hold with error `0` even when `0 ∈ C`
+  on an active eleven-query Rule 2 -> Rule 3 consistency and corrupted-signer completeness trace.
+-/
+
+namespace CslibFrontierTests.Crypto.ConcreteUcSignature
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+private def sigAcceptAllBackdoor (q : SigBackQ) (s : SigMonitorState) :
+    SigBackR × SigMonitorState :=
+  match q with
+  | .deliverVerify ok =>
+    match s.sig.pendingVerify with
+    | some (pk, msg, sig) =>
+      let sig' := { s.sig with
+        pendingVerify := none
+        verifyOut := some ok
+        verifyTable := (ok, pk, msg, sig) :: s.sig.verifyTable }
+      (.ack, { s with sig := sig', lastVerify := some (pk, msg, sig) })
+    | none => (.ack, s)
+  | q => SigMonitorState.backdoor q s
+
+private def fsigMonitorAcceptAll :
+    IdealFunctionality 2 SigInput SigOutput SigBackQ SigBackR where
+  State := SigMonitorState
+  init _ C := pure { sig := { signerCorrupt := decide ((0 : Fin 2) ∈ C) } }
+  onInput i x s := pure (SigMonitorState.input i x s)
+  onBackdoor q s := pure (sigAcceptAllBackdoor q s)
+
+private noncomputable def sigAcceptAllDummyGame (ev : SigSecurityEvent)
+    (C : Finset (Fin 2)) (z : List Bool)
+    (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+      (RoutedNetR SigOutput SigBackR)) (κ : ℕ) : Game :=
+  (Machine.closeEval ((corruptRouter C (fsigMonitorAcceptAll.toProtocol κ C)).runFrom
+    (Z κ z) { sig := { signerCorrupt := decide ((0 : Fin 2) ∈ C) } })).map
+    fun res => res.2.event ev
+
+private def sigForgeAttack :
+    Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+      (RoutedNetR SigOutput SigBackR) :=
+  fun _ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (.deliverKeyGen [false]))
+    let _ ← queryParty 1 (.verify [false] [true] [])
+    let _ ← queryAdv (.inr (.deliverVerify true))
+    let _ ← queryParty 1 .pollVerify
+    pure true
+
+private theorem sigForgeAttack_isQueryBounded (κ : ℕ) (z : List Bool) :
+    (sigForgeAttack κ z).IsQueryBounded 5 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+          (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+/-- On a seven-query honest signing and verification trace where the simulator proposes `false`,
+`fsigMonitor` and `fsig` both evaluate to `PMF.pure true` (completeness overrides the verdict to
+`.verified true`), matching `exec_fsigMonitor_eq`. -/
+example (κ : ℕ) (z : List Bool) :
+    let honestEnv :
+        Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+          (RoutedNetR SigOutput SigBackR) := fun _ _ => do
+      let _ ← queryParty 0 .keyGen
+      let _ ← queryAdv (.inr (.deliverKeyGen [false]))
+      let _ ← queryParty 0 (.sign [true])
+      let _ ← queryAdv (.inr (.deliverSign [true, false]))
+      let _ ← queryParty 1 (.verify [false] [true] [true, false])
+      let _ ← queryAdv (.inr (.deliverVerify false))
+      let r ← queryParty 1 .pollVerify
+      pure (r == some (.verified true))
+    (exec fsigMonitor.toProtocol (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval =
+        PMF.pure true ∧
+      (exec fsig.toProtocol (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval = PMF.pure true := by
+  intro honestEnv
+  have hM : (exec fsigMonitor.toProtocol (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval =
+      PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [honestEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fsigMonitor, SigMonitorState.input, SigMonitorState.backdoor,
+      fsigOnInput, SigSlots.onInput, SigSlots.onSigner, SigSlots.onVerifier, fsigOnBackdoor,
+      SigState.acceptsKey, SigState.acceptsSig, SigState.verdict, hasSignedPair, hasSignedMsg,
+      hasAcceptedPk, lookupVerify, Finset.notMem_empty, ↓reduceIte, StateT.run]
+  exact ⟨hM, by rw [← exec_fsigMonitor_eq (dummyAdversary 2 _ _) ∅ honestEnv κ z, hM]⟩
+
+/-- Against the unsound variant `fsigMonitorAcceptAll` (omitting Rule 2 unforgeability at `C = ∅`),
+`sigForgeAttack` makes `5` queries, achieves forgery probability `1`, and refutes any `< 1 / 2`
+unforgeability bound under `Game.WithinQueries`. -/
+example (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (sigForgeAttack κ z) 5 ∧
+      Game.succProbability (sigAcceptAllDummyGame .forgery ∅ z sigForgeAttack κ) = 1 ∧
+      ¬ Game.SuccWithin (sigAcceptAllDummyGame .forgery ∅ [])
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hprob : ∀ κ' z',
+      Game.succProbability (sigAcceptAllDummyGame .forgery ∅ z' sigForgeAttack κ') = 1 := by
+    intro κ' z'
+    rw [Game.succProbability_eq_one_iff]
+    uc_norm [sigAcceptAllDummyGame, sigForgeAttack, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fsigMonitorAcceptAll, SigMonitorState.input,
+      sigAcceptAllBackdoor, SigMonitorState.backdoor, SigMonitorState.event, fsigOnInput,
+      SigSlots.onInput, SigSlots.onSigner, SigSlots.onVerifier, fsigOnBackdoor,
+      SigState.acceptsKey, hasAcceptedPk, hasSignedMsg, Finset.notMem_empty, ↓reduceIte,
+      StateT.run]
+  exact ⟨sigForgeAttack_isQueryBounded κ z, hprob κ z,
+    Game.SuccWithin.not_of_lt 0 5 sigForgeAttack (sigForgeAttack_isQueryBounded 0 [])
+      (lt_of_lt_of_eq (by norm_num) (hprob 0 []).symm)⟩
+
+/-- Against honest `fsigMonitor` (`0 ∉ C`), `sigForgeAttack` has forgery probability `0`, while the
+`5`-query budget `WithinExact5` still yields `Game.SuccWithin` error `0` via
+`fsig_unforgeable_succWithin`. -/
+example (κ : ℕ) :
+    let WithinExact5 : ℕ → ℕ →
+        Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+          (RoutedNetR SigOutput SigBackR) → Prop :=
+      fun κ q Z => (Z κ []).IsQueryBounded q
+    sigEventGame .forgery (dummyAdversary 2 _ _) ∅ [] sigForgeAttack κ = PMF.pure false ∧
+      Game.succProbability
+          (sigEventGame .forgery (dummyAdversary 2 _ _) ∅ [] sigForgeAttack κ) = 0 ∧
+      WithinExact5 0 5 sigForgeAttack ∧
+      Game.SuccWithin (sigEventGame .forgery (dummyAdversary 2 _ _) ∅ [])
+        WithinExact5 (fun _ _ => 0) :=
+  ⟨sigEventGame_eq_pure_false .forgery (dummyAdversary 2 _ _) (by simp) [] sigForgeAttack κ,
+    by simp [sigEventGame_eq_pure_false, Game.succProbability],
+    sigForgeAttack_isQueryBounded 0 [],
+    fsig_unforgeable_succWithin (dummyAdversary 2 _ _) (by simp) [] _⟩
+
+/-- When signer `0` is corrupted (`0 ∈ C`), routing `0`'s key generation through the adversary
+triggers `.forgery` against honest `fsigMonitor` in `5` queries with probability `1`, refuting any
+`< 3 / 4` bound under `Game.WithinQueries` and showing `0 ∉ C` in `fsig_unforgeable_succWithin`
+cannot be dropped. -/
+example (κ : ℕ) :
+    let forgedEnv :
+        Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+          (RoutedNetR SigOutput SigBackR) := fun _ _ => do
+      let _ ← queryAdv (.inl (0, .keyGen))
+      let _ ← queryAdv (.inr (.deliverKeyGen [false]))
+      let _ ← queryParty 1 (.verify [false] [true] [])
+      let _ ← queryAdv (.inr (.deliverVerify true))
+      let _ ← queryParty 1 .pollVerify
+      pure true
+    Game.succProbability
+        (sigEventGame .forgery (dummyAdversary 2 _ _) {0} [] forgedEnv κ) = 1 ∧
+      ¬ Game.SuccWithin (sigEventGame .forgery (dummyAdversary 2 _ _) {0} [])
+        Game.WithinQueries (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  intro forgedEnv
+  have hprob : Game.succProbability
+      (sigEventGame .forgery (dummyAdversary 2 _ _) {0} [] forgedEnv κ) = 1 := by
+    rw [Game.succProbability_eq_one_iff, sigEventGame_dummyAdversary]
+    uc_norm [forgedEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fsigMonitor, SigMonitorState.input, SigMonitorState.backdoor,
+      SigMonitorState.event, fsigOnInput, SigSlots.onInput, SigSlots.onSigner, SigSlots.onVerifier,
+      fsigOnBackdoor, SigState.acceptsKey, hasAcceptedPk, SigState.verdict, hasSignedPair,
+      hasSignedMsg, lookupVerify, Finset.mem_singleton, Finset.notMem_empty, ↓reduceIte,
+      StateT.run_map, StateT.run_pure, StateT.run_bind, Prod.map, Fin.ext_iff,
+      Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero]
+    uc_norm [StateT.run]
+  have hqb : (forgedEnv κ []).IsQueryBounded 5 :=
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+          (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+            (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+  exact ⟨hprob,
+    Game.SuccWithin.not_of_lt κ 5 forgedEnv hqb (lt_of_lt_of_eq (by norm_num) hprob.symm)⟩
+
+/-- Consistency and completeness hold with error `0` even when `0 ∈ C`: rejecting a triple before
+signing locks later re-verification to `false` despite `deliverVerify true`, and a signed pair
+under `0 ∈ C` verifies `true` despite `deliverVerify false`, with `.inconsistency` and
+`.incompleteness` remaining false under `fsig_consistent_succWithin` and
+`fsig_complete_succWithin`. -/
+example (κ : ℕ) :
+    let traceEnv :
+        Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+          (RoutedNetR SigOutput SigBackR) := fun _ _ => do
+      let _ ← queryAdv (.inl (0, .keyGen))
+      let _ ← queryAdv (.inr (.deliverKeyGen [false]))
+      let _ ← queryParty 1 (.verify [false] [true] [false])
+      let _ ← queryAdv (.inr (.deliverVerify false))
+      let r₁ ← queryParty 1 .pollVerify
+      let _ ← queryAdv (.inl (0, .sign [true]))
+      let _ ← queryAdv (.inr (.deliverSign [true]))
+      let _ ← queryParty 1 (.verify [false] [true] [false])
+      let _ ← queryAdv (.inr (.deliverVerify true))
+      let r₂ ← queryParty 1 .pollVerify
+      let _ ← queryParty 1 (.verify [false] [true] [true])
+      let _ ← queryAdv (.inr (.deliverVerify false))
+      let r₃ ← queryParty 1 .pollVerify
+      pure (r₁ == some (.verified false) && r₂ == some (.verified false) &&
+        r₃ == some (.verified true))
+    (exec fsigMonitor.toProtocol (dummyAdversary 2 _ _) {0} traceEnv κ []).eval =
+        PMF.pure true ∧
+      Game.SuccWithin (sigEventGame .inconsistency (dummyAdversary 2 _ _) {0} [])
+        Game.WithinQueries (fun _ _ => 0) ∧
+      Game.SuccWithin (sigEventGame .incompleteness (dummyAdversary 2 _ _) {0} [])
+        Game.WithinQueries (fun _ _ => 0) := by
+  intro traceEnv
+  have htrace :
+      (exec fsigMonitor.toProtocol (dummyAdversary 2 _ _) {0} traceEnv κ []).eval =
+        PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [traceEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fsigMonitor, SigMonitorState.input, SigMonitorState.backdoor,
+      fsigOnInput, SigSlots.onInput, SigSlots.onSigner, SigSlots.onVerifier, fsigOnBackdoor,
+      SigState.acceptsKey, hasAcceptedPk, SigState.acceptsSig, SigState.verdict, hasSignedPair,
+      hasSignedMsg, lookupVerify, Finset.mem_singleton, ↓reduceIte, StateT.run_map,
+      StateT.run_pure, StateT.run_bind, Prod.map, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+      Nat.zero_ne_one, Nat.one_ne_zero]
+    uc_norm [StateT.run]
+  exact ⟨htrace,
+    fsig_consistent_succWithin (dummyAdversary 2 _ _) {0} [] Game.WithinQueries,
+    fsig_complete_succWithin (dummyAdversary 2 _ _) {0} [] Game.WithinQueries⟩
+
+end CslibFrontierTests.Crypto.ConcreteUcSignature

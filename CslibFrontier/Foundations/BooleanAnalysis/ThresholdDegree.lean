@@ -14,19 +14,13 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Group.Pointwise
 
 /-!
 # Boolean threshold degree, dual polynomials, and orbit symmetrization
@@ -256,11 +250,8 @@ theorem thresholdDegree_piecewise_le (f : (ι → Bool) → Bool) (J : Finset ι
     thresholdDegree (fun x => f (J.piecewise x z)) ≤ thresholdDegree f := by
   obtain ⟨p, hpdeg, hpsign⟩ := isPTF_iff.1 (isPTF_thresholdDegree f)
   have hmem : (fun x => p (J.piecewise x z)) ∈ lowDegree ℝ ι (thresholdDegree f) := by
-    refine comp_mem_lowDegree (fun j => ?_) (mem_lowDegree_iff_fourierCoeff_eq_zero.2 hpdeg)
-    by_cases hj : j ∈ J
-    · simpa only [Finset.piecewise_eq_of_mem _ _ _ hj] using bitVal_mem_lowDegree (R := ℝ) j
-    · simpa only [Finset.piecewise_eq_of_notMem _ _ _ hj] using
-        const_mem_lowDegree (R := ℝ) (ι := ι) 1 (bitVal ℝ (z j))
+    simpa only [piecewise_compl] using
+      piecewise_mem_lowDegree (mem_lowDegree_iff_fourierCoeff_eq_zero.2 hpdeg) Jᶜ z
   exact thresholdDegree_le_of_isPTF (isPTF_iff.2 ⟨fun x => p (J.piecewise x z),
     mem_lowDegree_iff_fourierCoeff_eq_zero.1 hmem, fun x => hpsign _⟩)
 

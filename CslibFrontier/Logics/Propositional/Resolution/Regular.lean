@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -70,8 +71,10 @@ falsified-clause search problem `Search(φ)`, and establishes the strict superpo
   `Cslib.Logic.PL.DecisionDAG.IsReadOnce`, `Cslib.Logic.PL.DecisionDAG.FindsFalsifiedClause`:
   decision DAGs and read-once search DAGs solving `Search(φ)`.
 * `Cslib.Logic.PL.XorDagVertex`, `Cslib.Logic.PL.xorPreds`, `Cslib.Logic.PL.xorSink`,
-  `Cslib.Logic.PL.stoneBits`, `Cslib.Logic.PL.StoneVar`,
-  `Cslib.Logic.PL.binaryStoneCNF`: the XOR-grid-tree DAG and its binary Stone CNF formula family.
+  `Cslib.Logic.PL.stoneBits`, `Cslib.Logic.PL.StoneVar`, `Cslib.Logic.PL.stoneNeq`,
+  `Cslib.Logic.PL.stoneSourceClause`, `Cslib.Logic.PL.stoneInternalClause`,
+  `Cslib.Logic.PL.stoneSinkClause`, `Cslib.Logic.PL.binaryStoneCNF`: the XOR-grid-tree DAG and
+  its binary Stone CNF formula family.
 
 ## Main results
 
@@ -85,8 +88,11 @@ falsified-clause search problem `Search(φ)`, and establishes the strict superpo
 * `Cslib.Logic.PL.treeLike_ssubset_regular`: strict superpolynomial separation
   `Tree-Like ⊊ Regular` via XOR-pebbling formulas on pyramids (quantitative `2 ^ ((h - 5) / 4)`
   lower bound in `two_pow_le_size_add_one_xorPebbling_pyramid`).
-* `Cslib.Logic.PL.refutableInSize_binaryStoneCNF_xorDag`: `8 * V ^ 4` General Resolution upper
-  bound on `binaryStoneCNF`.
+* `Cslib.Logic.PL.mem_binaryStoneCNF_iff`, `Cslib.Logic.PL.binaryStoneCNF_length_le`,
+  `Cslib.Logic.PL.length_le_of_mem_binaryStoneCNF`,
+  `Cslib.Logic.PL.refutableInSize_binaryStoneCNF_of_height`,
+  `Cslib.Logic.PL.refutableInSize_binaryStoneCNF_xorDag`: membership, clause-count/width bounds,
+  and `8 * V ^ 4` General Resolution upper bound on `binaryStoneCNF`.
 * `Cslib.Logic.PL.two_pow_le_size_decisionDAG_binaryStoneCNF`,
   `Cslib.Logic.PL.two_pow_le_regularRefutableInSize_binaryStoneCNF`: `2 ^ 2 ^ (r - 7)` Regular
   Resolution lower bound on `binaryStoneCNF`.
@@ -337,10 +343,11 @@ private theorem prefixProof_spec (P : ResolutionDAG φ) :
     ∀ (k : ℕ) (hk : k ≤ P.size),
       φ.IsProof (prefixProof P k hk) ∧
       (prefixProof P k hk).length = k ∧
-      ∀ (j : Fin P.size), j.val < k → P.clause j ∈ prefixProof P k hk
-  | 0, _ => ⟨.nil, rfl, fun _ hj => by omega⟩
+      (∀ (j : Fin P.size), j.val < k → P.clause j ∈ prefixProof P k hk) ∧
+      (∀ c ∈ prefixProof P k hk, ∃ j : Fin P.size, P.clause j = c)
+  | 0, _ => ⟨.nil, rfl, fun _ hj => by omega, fun _ hc => by simp [prefixProof] at hc⟩
   | k + 1, hk => by
-    obtain ⟨hproof, hlen, hmem⟩ := prefixProof_spec P k (Nat.le_of_lt hk)
+    obtain ⟨hproof, hlen, hmem, hsub⟩ := prefixProof_spec P k (Nat.le_of_lt hk)
     let ik : Fin P.size := ⟨k, hk⟩
     have hproof' : φ.IsProof (P.clause ik :: prefixProof P k (Nat.le_of_lt hk)) := by
       have hvalid := P.valid ik
@@ -354,20 +361,33 @@ private theorem prefixProof_spec (P : ResolutionDAG φ) :
         rw [ResolutionDAG.clause, dagClause_resolve P.step hstep]
         exact hproof.resolvent v (hmem ⟨l.val, Nat.lt_trans l.isLt hk⟩ l.isLt)
           (hmem ⟨r.val, Nat.lt_trans r.isLt hk⟩ r.isLt) hvalid.1 hvalid.2
-    refine ⟨hproof', by simp [prefixProof, hlen], fun j hj => ?_⟩
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hjlt | hjeq
-    · exact List.mem_cons_of_mem _ (hmem j hjlt)
-    · have hij : j = ik := Fin.ext hjeq
-      rw [hij]
-      exact List.mem_cons_self
+    refine ⟨hproof', by simp [prefixProof, hlen], fun j hj => ?_, fun c hc => ?_⟩
+    · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hjlt | hjeq
+      · exact List.mem_cons_of_mem _ (hmem j hjlt)
+      · have hij : j = ik := Fin.ext hjeq
+        rw [hij]
+        exact List.mem_cons_self
+    · rcases List.mem_cons.1 hc with rfl | hc'
+      · exact ⟨ik, rfl⟩
+      · exact hsub c hc'
 
 /-- Every Resolution DAG refutation of `φ` yields a general Resolution refutation (`IsProof`) of
 size `P.size`. -/
 theorem refutableInSize (P : ResolutionDAG φ) : φ.RefutableInSize P.size := by
-  obtain ⟨hproof, hlen, hmem⟩ := prefixProof_spec P P.size le_rfl
+  obtain ⟨hproof, hlen, hmem, -⟩ := prefixProof_spec P P.size le_rfl
   refine ⟨prefixProof P P.size le_rfl, hproof, ?_, le_of_eq hlen⟩
   rw [← P.root_eq_nil]
   exact hmem P.root P.root.isLt
+
+/-- Every Resolution DAG refutation of `φ` whose derived clauses all have width at most `w` yields
+a width-`w` general Resolution refutation (`RefutableInWidth`). -/
+theorem refutableInWidth (P : ResolutionDAG φ) {w : ℕ}
+    (hw : ∀ i : Fin P.size, (P.clause i).width ≤ w) : φ.RefutableInWidth w := by
+  obtain ⟨hproof, -, hmem, hsub⟩ := prefixProof_spec P P.size le_rfl
+  refine ⟨prefixProof P P.size le_rfl, hproof, P.root_eq_nil ▸ hmem P.root P.root.isLt,
+    fun c hc => ?_⟩
+  obtain ⟨j, rfl⟩ := hsub c hc
+  exact hw j
 
 end ResolutionDAG
 
@@ -2397,28 +2417,28 @@ abbrev StoneVar (V : Type*) (q : ℕ) : Type _ :=
   (V × Fin q) ⊕ Fin (2 ^ q)
 
 /-- Disjunction forcing the stone on `v` not to equal `s`. -/
-private def stoneNeq {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) : Clause (StoneVar V q) :=
+@[expose] def stoneNeq {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) : Clause (StoneVar V q) :=
   List.ofFn fun j : Fin q => (.inl (v, j), !(s.val.testBit j.val))
 
 /-- Source clause `b_v = s → r_s`. -/
-private def stoneSourceClause {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
+@[expose] def stoneSourceClause {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q v s ++ [(.inr s, true)]
 
 /-- Internal propagation clause
 `b_v = s₃ ∧ b_{u₁} = s₁ ∧ b_{u₂} = s₂ ∧ r_{s₁} ∧ r_{s₂} → r_{s₃}`. -/
-private def stoneInternalClause {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
+@[expose] def stoneInternalClause {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q v s₃ ++ stoneNeq q u₁ s₁ ++ stoneNeq q u₂ s₂ ++
     [(.inr s₁, false), (.inr s₂, false), (.inr s₃, true)]
 
 /-- Sink clause `b_t = s → ¬ r_s`. -/
-private def stoneSinkClause {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
+@[expose] def stoneSinkClause {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q t s ++ [(.inr s, false)]
 
 /-- The binary Stone CNF formula for a DAG `(preds, sink)` with `2 ^ q` stones. -/
-noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
+@[expose] noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
     (preds : V → Option (V × V)) (sink : V) (q : ℕ) : CNF (StoneVar V q) :=
   let verts := (Finset.univ : Finset V).toList
   let stones := List.finRange (2 ^ q)
@@ -2436,7 +2456,8 @@ noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
   let sinkClauses := stones.map fun s => stoneSinkClause q sink s
   sourceClauses ++ internalClauses ++ sinkClauses
 
-private theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
+/-- Every source vertex yields `stoneSourceClause q v s` in `binaryStoneCNF`. -/
+theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
     {preds : V → Option (V × V)} {sink : V} {q : ℕ} {v : V} (hv : preds v = none)
     (s : Fin (2 ^ q)) : stoneSourceClause q v s ∈ binaryStoneCNF preds sink q := by
   simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
@@ -2444,7 +2465,8 @@ private theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
   left; left
   exact ⟨v, hv ▸ rfl, s, rfl⟩
 
-private theorem stoneInternalClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
+/-- Every internal vertex yields `stoneInternalClause q v u₁ u₂ s₃ s₁ s₂` in `binaryStoneCNF`. -/
+theorem stoneInternalClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
     {preds : V → Option (V × V)} {sink : V} {q : ℕ} {v u₁ u₂ : V}
     (hv : preds v = some (u₁, u₂)) (s₃ s₁ s₂ : Fin (2 ^ q)) :
     stoneInternalClause q v u₁ u₂ s₃ s₁ s₂ ∈ binaryStoneCNF preds sink q := by
@@ -2456,14 +2478,76 @@ private theorem stoneInternalClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
   simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and]
   exact ⟨s₃, s₁, s₂, rfl⟩
 
-private theorem stoneSinkClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
+/-- Every stone yields `stoneSinkClause q sink s` in `binaryStoneCNF`. -/
+theorem stoneSinkClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
     (preds : V → Option (V × V)) (sink : V) (q : ℕ) (s : Fin (2 ^ q)) :
     stoneSinkClause q sink s ∈ binaryStoneCNF preds sink q := by
   simp only [binaryStoneCNF, List.mem_append, List.mem_map, List.mem_finRange, true_and]
   right
   exact ⟨s, rfl⟩
 
-private theorem stoneNeq_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
+/-- Complete clause-membership characterization for `binaryStoneCNF`. -/
+theorem mem_binaryStoneCNF_iff {V : Type*} [Fintype V] {preds : V → Option (V × V)}
+    {sink : V} {q : ℕ} {c : Clause (StoneVar V q)} :
+    c ∈ binaryStoneCNF preds sink q ↔
+      (∃ v, preds v = none ∧ ∃ s : Fin (2 ^ q), c = stoneSourceClause q v s) ∨
+      (∃ v u₁ u₂, preds v = some (u₁, u₂) ∧
+        ∃ s₃ s₁ s₂ : Fin (2 ^ q), c = stoneInternalClause q v u₁ u₂ s₃ s₁ s₂) ∨
+      (∃ s : Fin (2 ^ q), c = stoneSinkClause q sink s) := by
+  simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
+    Finset.mem_toList, Finset.mem_univ, List.mem_finRange, true_and]
+  constructor
+  · rintro ((⟨v, hv, s, rfl⟩ | ⟨v, hv⟩) | ⟨s, rfl⟩)
+    · exact Or.inl ⟨v, by simpa using hv, s, rfl⟩
+    · cases hpv : preds v with
+      | none => simp [hpv] at hv
+      | some p =>
+        rcases p with ⟨u₁, u₂⟩
+        simp only [hpv, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hv
+        rcases hv with ⟨s₃, s₁, s₂, rfl⟩
+        exact Or.inr (Or.inl ⟨v, u₁, u₂, hpv, s₃, s₁, s₂, rfl⟩)
+    · exact Or.inr (Or.inr ⟨s, rfl⟩)
+  · rintro (⟨v, hv, s, rfl⟩ | ⟨v, u₁, u₂, hpv, s₃, s₁, s₂, rfl⟩ | ⟨s, rfl⟩)
+    · exact Or.inl (Or.inl ⟨v, by simp [hv], s, rfl⟩)
+    · exact Or.inl (Or.inr ⟨v, by simp [hpv]⟩)
+    · exact Or.inr ⟨s, rfl⟩
+
+/-- Every clause of `binaryStoneCNF preds sink q` has length (and hence width) at most
+`3 * q + 3`. -/
+theorem length_le_of_mem_binaryStoneCNF {V : Type*} [Fintype V]
+    {preds : V → Option (V × V)} {sink : V} {q : ℕ} {c : Clause (StoneVar V q)}
+    (hc : c ∈ binaryStoneCNF preds sink q) : c.length ≤ 3 * q + 3 := by
+  rcases mem_binaryStoneCNF_iff.1 hc with
+    ⟨v, _, s, rfl⟩ | ⟨v, u₁, u₂, _, s₃, s₁, s₂, rfl⟩ | ⟨s, rfl⟩
+  · simp [stoneSourceClause, stoneNeq]; omega
+  · simp [stoneInternalClause, stoneNeq]; omega
+  · simp [stoneSinkClause, stoneNeq]; omega
+
+/-- Polynomial clause-count upper bound on `binaryStoneCNF`: at most
+`#V * 2 ^ q + #V * (2 ^ q) ^ 3 + 2 ^ q` clauses. -/
+theorem binaryStoneCNF_length_le {V : Type*} [Fintype V]
+    (preds : V → Option (V × V)) (sink : V) (q : ℕ) :
+    (binaryStoneCNF preds sink q).length ≤
+      Fintype.card V * 2 ^ q + Fintype.card V * (2 ^ q) ^ 3 + 2 ^ q := by
+  unfold binaryStoneCNF
+  simp only [List.length_append]
+  have hverts : ((Finset.univ : Finset V).toList).length = Fintype.card V :=
+    Finset.length_toList _
+  refine Nat.add_le_add (Nat.add_le_add ?_ ?_) (by simp)
+  · refine (List.length_flatMap_le (k := 2 ^ q) fun _ _ => by simp).trans ?_
+    exact (Nat.mul_le_mul_right _ (List.length_filter_le _ _)).trans_eq (by rw [hverts])
+  · refine (List.length_flatMap_le (k := (2 ^ q) ^ 3) fun v _ => ?_).trans (by rw [hverts])
+    cases hpv : preds v with
+    | none => simp
+    | some p =>
+      rcases p with ⟨u₁, u₂⟩
+      refine (List.length_flatMap_le (k := (2 ^ q) ^ 2) fun _ _ => ?_).trans ?_
+      · exact (List.length_flatMap_le (k := 2 ^ q) fun _ _ => by simp).trans (by simp [sq])
+      · simp only [List.length_finRange]; ring_nf; exact le_rfl
+
+/-- The stone-assignment negation clause `stoneNeq q v s` is falsified iff `v` carries stone `s`
+in binary. -/
+theorem stoneNeq_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
     {σ : StoneVar V q → Bool} :
     (stoneNeq q v s).eval σ = false ↔ ∀ j : Fin q, σ (.inl (v, j)) = s.val.testBit j.val := by
   rw [Clause.eval_eq_false_iff]
@@ -2894,7 +2978,9 @@ private theorem strip_sink_stones
           fun l hl => (hcb l hl).elim id (fun h => absurd (h ▸ hl) hmem)⟩
       · exact hcov₁ s' hs'
 
-private theorem refutableInSize_binaryStoneCNF_of_height
+/-- A DAG of height-bounded predecessors has a polynomial-size General Resolution refutation
+of `binaryStoneCNF preds sink q` of size at most `8 * #V * (2 ^ q) ^ 3`. -/
+theorem refutableInSize_binaryStoneCNF_of_height
     {V : Type*} [Fintype V] [DecidableEq V]
     (preds : V → Option (V × V)) (height : V → ℕ) (sink : V) (q : ℕ)
     (hheight : ∀ {v u₁ u₂}, preds v = some (u₁, u₂) →
@@ -3535,12 +3621,6 @@ private theorem PrefixPath.snoc_one {V α : Type*} {D : DecisionDAG V α}
   | refl _ => exact .step_one hj (.refl _)
   | step_zero h _ ih => exact .step_zero h (ih hj)
   | step_one h _ ih => exact .step_one h (ih hj)
-
-private theorem PrefixPath.nodup {V α : Type*} {D : DecisionDAG V α}
-    (hro : D.IsReadOnce) {u : Fin D.size} {pvars : List V}
-    (hp : PrefixPath D D.start u pvars) : pvars.Nodup := by
-  obtain ⟨svars, hs⟩ := exists_path_from D u
-  exact (List.nodup_append.1 (hro _ (hp.append_path hs))).1
 
 private theorem PrefixPath.not_isLiveVar {V α : Type*} {D : DecisionDAG V α}
     (hro : D.IsReadOnce) {u : Fin D.size} {pvars : List V}
