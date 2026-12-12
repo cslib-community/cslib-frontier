@@ -396,6 +396,18 @@ end Main
 
 namespace Protocol
 
+/-- For any protocol `p` on player views `(U, V)` whose joint law factors as
+`ν (u, v) = w (fx u) (fy v) * α u * β v`, the internal information cost of the leaf transcript
+relative to `(fx u, fy v)` is at most its external information cost. -/
+theorem internalInfoCost_le_externalInfoCost_of_productForm {U V : Type*}
+    [Finite U] [Finite V] [Finite X] [Finite Y]
+    (fx : U → X) (fy : V → Y) (p : Protocol U V Z) (ν : PMF (U × V))
+    (w : X → Y → ℝ≥0∞) (α : U → ℝ≥0∞) (β : V → ℝ≥0∞)
+    (hν : ∀ u v, ν (u, v) = w (fx u) (fy v) * α u * β v) :
+    internalInfoCost (ν.map fun ω => (fx ω.1, fy ω.2, p.leaf ω.1 ω.2)) ≤
+      externalInfoCost (ν.map fun ω => (fx ω.1, fy ω.2, p.leaf ω.1 ω.2)) :=
+  internalInfoCost_le_externalInfoCost_aux fx fy p ν ⟨w, α, β, hν⟩
+
 /-- Input reindexing preserves the integer index of the leaf reached by a protocol. -/
 theorem leaf_comap_val {X' Y' : Type*} (f : X' → X) (g : Y' → Y) (p : Protocol X Y Z)
     (x : X') (y : Y') : ((p.comap f g).leaf x y).val = (p.leaf (f x) (g y)).val := by
