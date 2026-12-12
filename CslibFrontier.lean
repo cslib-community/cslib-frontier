@@ -8887,6 +8887,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueCoeffNorm
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Security
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioning
 public import CslibFrontier.Algorithms.Lean.Arborescence.ChuLiuEdmonds
@@ -12125,6 +12126,7 @@ public import CslibFrontier.GameTheory.SocialChoice.StochasticDominance
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxRound
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Isometry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative.Resources
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR
 public import CslibFrontier.Crypto.Computational.Encryption.HierarchicalIdentityBased
 public import CslibFrontier.Computability.WordRAM.Dynamic
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutines
