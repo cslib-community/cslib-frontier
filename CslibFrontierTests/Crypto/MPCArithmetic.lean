@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Crypto.Protocols.MPC.DaBit
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
 import Mathlib.Algebra.Field.ZMod
@@ -166,6 +167,71 @@ example :
     have hbits : badEdaBit.bits = r4Bits := hebits
     rw [EdaBit.Consistent, bitsToZMod_eq_sum, hbits]
     simp only [EdaBit.arithSecret, badEdaBit, r4Bits, Fin.sum_univ_three, Fin.sum_univ_four]; decide
+
+/-- Joint secret-independence quantitative checks for `sampleDaBit` (`1 / 2312` per secret bit and
+2-party share tuple) and `sampleEdaBit` (`1 / 4352` per 4-bit string and 1-party share tuple),
+plus concrete external `module` execution checks of `b2aProtocol`, `daBitWorld`, and `b2aSim`. -/
+example :
+    ((ProbComp.eval (sampleDaBit 17 3)).map
+        (fun d => (d.bit, ({0, 1} : Finset (Fin 3)).restrict d.arithShares,
+          ({0, 1} : Finset (Fin 3)).restrict d.boolShares))
+        (true, (fun _ => 5), (fun _ => 1)) = (1 : ENNReal) / 2312) ∧
+    ((ProbComp.eval (sampleDaBit 17 3)).map
+        (fun d => (d.bit, ({0, 1} : Finset (Fin 3)).restrict d.arithShares,
+          ({0, 1} : Finset (Fin 3)).restrict d.boolShares))
+        (false, (fun _ => 5), (fun _ => 1)) = (1 : ENNReal) / 2312) ∧
+    ((ProbComp.eval (sampleEdaBit 17 4 3)).map
+        (fun e => (e.bits, ({0} : Finset (Fin 3)).restrict e.arithShares,
+          fun j => ({0} : Finset (Fin 3)).restrict (e.bitShares j)))
+        (r4Bits, (fun _ => 5), (fun _ _ => 1)) = (1 : ENNReal) / 4352) ∧
+    (∃ res ∈ ((b2aProtocol 17 3).evalWith (daBitWorld 17 3) ![1, 0, 0]).support,
+      res.snd = d17.arithShares) ∧
+    (∃ v ∈ (ProbComp.eval (b2aSim 17 3 ({0, 1} : Finset (Fin 3))
+        (fun i => if i.val = 0 then 1 else 0) (fun i => d17.arithShares i.val))).support,
+      v ⟨0, by decide⟩ = oracleBroadcastView (spec := daBitSpec 17 3) () 0 1
+        (d17.arithShares 0, d17.boolShares 0) ![0, 1, 1]) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hcard : Fintype.card { x : Fin 3 // x = 0 ∨ x = 1 } = 2 := by decide
+    rw [eval_bit_restrict_sampleDaBit _ (by decide), PMF.uniformOfFintype_apply]
+    simp [Fintype.card_prod, Fintype.card_pi, ZMod.card, hcard]
+  · have hcard : Fintype.card { x : Fin 3 // x = 0 ∨ x = 1 } = 2 := by decide
+    rw [eval_bit_restrict_sampleDaBit _ (by decide), PMF.uniformOfFintype_apply]
+    simp [Fintype.card_prod, Fintype.card_pi, ZMod.card, hcard]
+  · rw [eval_bits_restrict_sampleEdaBit _ (by decide), PMF.uniformOfFintype_apply]
+    simp [BitString, Fintype.card_prod, Fintype.card_pi, ZMod.card]
+  · rw [evalWith_b2aProtocol]
+    refine ⟨(fun d =>
+        (fun i => oracleBroadcastView (spec := daBitSpec 17 3) () i (![1, 0, 0] i)
+          (d.arithShares i, d.boolShares i) (fun j => ![1, 0, 0] j + d.boolShares j),
+         fun i => b2aLocalShare (bitEquiv (∑ j : Fin 3, (![1, 0, 0] j + d.boolShares j)))
+           i (d.arithShares i))) d17, ?_, ?_⟩
+    · simp only [PMF.mem_support_map_iff]
+      refine ⟨d17, (mem_support_sampleDaBit_iff d17).mpr ?_, rfl⟩
+      exact ⟨true,
+        by simp only [DaBit.arithSecret, d17, Fin.sum_univ_three]; decide,
+        by simp only [DaBit.boolSecret, d17, Fin.sum_univ_three]; decide⟩
+    · funext i
+      have hc : (bitEquiv (∑ j : Fin 3, (![1, 0, 0] j + d17.boolShares j))) = false := by
+        simp only [d17, Fin.sum_univ_three]; decide
+      simp [hc, b2aLocalShare]
+  · have hIc : (({0, 1} : Finset (Fin 3))ᶜ : Finset (Fin 3)).Nonempty := ⟨2, by decide⟩
+    let cE : (k : (Finset.univ.erase hIc.choose : Finset (Fin 3))) → ZMod 2 :=
+      (Finset.univ.erase hIc.choose).restrict ![0, 1, 1]
+    rw [eval_b2aSim _ hIc]
+    refine ⟨fun i => oracleBroadcastView (spec := daBitSpec 17 3) () i.val
+        (if i.val = 0 then 1 else 0)
+        (b2aLocalShare false i.val (d17.arithShares i.val),
+          ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE i.val +
+            if i.val = 0 then 1 else 0)
+        (ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE), ?_, ?_⟩
+    · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
+      exact ⟨false, Cslib.Probability.PMF.mem_support_uniformOfFintype false,
+        ⟨cE, Cslib.Probability.PMF.mem_support_uniformOfFintype cE, rfl⟩⟩
+    · have hmsgs : ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE = ![0, 1, 1] :=
+        ProbComp.completeSharesErase_restrict_erase hIc.choose (by decide)
+      dsimp only
+      rw [hmsgs]
+      simp [b2aLocalShare, d17]
 
 /-! ### 5. Bar-Ilan–Beaver zero-sum, zero-denominator, and empty-party boundaries -/
 
