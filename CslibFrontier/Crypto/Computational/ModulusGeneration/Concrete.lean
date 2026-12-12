@@ -183,11 +183,8 @@ theorem succProbability_genModulusInvalidGame_le (n : ℕ) :
 `(6 * n ^ 2 + 2) / 2 ^ n`. -/
 theorem succProbability_genModulusInvalidGame_le_inv_two_pow (n : ℕ) :
     Game.succProbability (genModulusInvalidGame n) ≤ (6 * n ^ 2 + 2 : ℝ≥0) / 2 ^ n := by
-  rcases lt_or_ge 1 n with hn | hn
-  · ennreal_to_nnreal [← coe_succProbability_genModulusInvalidGame, div_eq_mul_inv] using
-      toOuterMeasure_genModulus_invalid_le_inv_two_pow hn
-  · refine (Game.succProbability_le_one _).trans ?_
-    interval_cases n <;> norm_num
+  ennreal_to_nnreal [← coe_succProbability_genModulusInvalidGame, div_eq_mul_inv] using
+    toOuterMeasure_genModulus_invalid_le_inv_two_pow n
 
 end EventGames
 
@@ -411,16 +408,16 @@ theorem nonPrimeRate_three : nonPrimeRate 3 = (2 : ℝ≥0)⁻¹ := by
         · exact (hp_not (by decide)).elim
       · rintro (rfl | rfl)
         · refine ⟨by decide, (PMF.mem_support_iff _ _).2 ?_⟩
-          rw [eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num)]
+          rw [eval_primeCandidate_apply (by norm_num) (by norm_num)]
           simp
         · refine ⟨by decide, (PMF.mem_support_iff _ _).2 ?_⟩
-          rw [eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num)]
+          rw [eval_primeCandidate_apply (by norm_num) (by norm_num)]
           simp
     rw [← PMF.toOuterMeasure_apply_inter_support, hset,
       show ({4, 6} : Set ℕ) = ↑({4, 6} : Finset ℕ) by simp,
       PMF.toOuterMeasure_apply_finset, Finset.sum_pair (by decide),
-      eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num),
-      eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num)]
+      eval_primeCandidate_apply (by norm_num) (by norm_num),
+      eval_primeCandidate_apply (by norm_num) (by norm_num)]
     norm_num
     rw [← two_mul, show (4 : ℝ≥0∞) = 2 * 2 by norm_num,
       ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), ← mul_assoc,
