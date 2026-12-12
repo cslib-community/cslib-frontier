@@ -105,13 +105,6 @@ theorem prod_filter_mem_eq_prod_filter_notMem {M : Type*} [CommMonoid M] [Fintyp
 
 end Finset
 
-/-- The uniform average of square roots is bounded by the square root of the average. -/
-theorem Fintype.expect_sqrt_le_sqrt_expect {ι : Type*} [Fintype ι]
-    (f : ι → ℝ) (hf : ∀ i, 0 ≤ f i) : (𝔼 i, √(f i)) ≤ √(𝔼 i, f i) := by
-  apply Real.le_sqrt_of_sq_le
-  simpa only [Real.sq_sqrt (hf _)] using Finset.sq_expect_le_expect_sq Finset.univ
-    (fun i => √(f i))
-
 
 namespace Real
 
@@ -166,11 +159,47 @@ theorem expect_comp_fst_snd_fst [Nonempty γ] (f : α × β → M) :
   rw [expect_prod_type, expect_prod_type f]
   exact expect_congr rfl fun a _ ↦ expect_comp_fst fun b ↦ f (a, b)
 
-/-- **Translation invariance**: adding a fixed element permutes a finite additive group, so the
-uniform average is unchanged. -/
+/-- **Translation invariance**: adding a fixed element on the left permutes a finite additive
+group, so the uniform average is unchanged. -/
 theorem expect_add_left {G : Type*} [AddGroup G] [Fintype G] (f : G → M) (x : G) :
     𝔼 y, f (x + y) = 𝔼 y, f y :=
   Fintype.expect_equiv (Equiv.addLeft x) _ _ fun _ ↦ rfl
+
+/-- **Translation invariance**: adding a fixed element on the right permutes a finite additive
+group, so the uniform average is unchanged. -/
+theorem expect_add_right {G : Type*} [AddGroup G] [Fintype G] (f : G → M) (x : G) :
+    𝔼 y, f (y + x) = 𝔼 y, f y :=
+  Fintype.expect_equiv (Equiv.addRight x) _ _ fun _ ↦ rfl
+
+/-- Shifting the first coordinate by a function of the second preserves the double average. -/
+theorem expect_expect_add_right {G ι : Type*} [AddGroup G] [Fintype G] [Fintype ι]
+    (shift : ι → G) (f : G → ι → M) :
+    (𝔼 u : G, 𝔼 v : ι, f (u + shift v) v) = 𝔼 u : G, 𝔼 v : ι, f u v := by
+  rw [expect_comm univ univ, expect_comm (f := f) univ univ]
+  exact expect_congr rfl fun v _ => expect_add_right (fun u => f u v) (shift v)
+
+/-- The uniform average of square roots is bounded by the square root of the average. -/
+theorem expect_sqrt_le_sqrt_expect {ι : Type*} [Fintype ι]
+    (f : ι → ℝ) (hf : ∀ i, 0 ≤ f i) : (𝔼 i, √(f i)) ≤ √(𝔼 i, f i) := by
+  apply Real.le_sqrt_of_sq_le
+  simpa only [Real.sq_sqrt (hf _)] using Finset.sq_expect_le_expect_sq Finset.univ
+    (fun i => √(f i))
+
+/-- The double uniform average of square roots is bounded by the square root of the double
+average. -/
+theorem expect_expect_sqrt_le_sqrt_expect {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (f : ι → κ → ℝ) (hf : ∀ i j, 0 ≤ f i j) :
+    (𝔼 i, 𝔼 j, √(f i j)) ≤ √(𝔼 i, 𝔼 j, f i j) := by
+  simpa only [expect_prod_type] using
+    expect_sqrt_le_sqrt_expect (fun p : ι × κ => f p.1 p.2) fun p => hf p.1 p.2
+
+/-- If `|f x| ≤ √(defect x)` pointwise and `𝔼 x, defect x ≤ ε`, then `|𝔼 x, f x| ≤ √ε`. -/
+theorem abs_expect_le_sqrt_of_expect_le {ι : Type*} [Fintype ι]
+    (f defect : ι → ℝ) (hdefect : ∀ i, 0 ≤ defect i)
+    (h : ∀ i, |f i| ≤ √(defect i)) {ε : ℝ} (hε : (𝔼 i, defect i) ≤ ε) :
+    |𝔼 i, f i| ≤ √ε :=
+  ((Finset.abs_expect_le _ _).trans (Finset.expect_le_expect fun i _ => h i)).trans
+    ((expect_sqrt_le_sqrt_expect _ hdefect).trans (Real.sqrt_le_sqrt hε))
 
 /-- **Complementing every bit** permutes the cube `ι → Bool`, so the uniform average is
 unchanged. -/

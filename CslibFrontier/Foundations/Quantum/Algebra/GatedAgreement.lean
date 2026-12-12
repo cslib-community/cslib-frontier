@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
+public import Mathlib.Algebra.BigOperators.Expect
 
 /-!
 # Agreement restricted to successful outcomes
@@ -247,5 +248,184 @@ theorem AlgState.abs_sum_failure_mul_le {ι : Type*} [Fintype ι] (φ : AlgState
   simpa only [X, ← mul_assoc] using
     (φ.abs_sum_re_star_mul_le_of_normalized K (fun i => X i * H i) hnormK).trans
       (Real.sqrt_le_sqrt hnorm)
+
+namespace Measurement
+
+variable {α : Type*} [Fintype α]
+
+/-- Replacing a sandwiched successful effect by an arbitrary family `C` changes the bilinear
+sum by at most the root summed squared state norm of the difference. -/
+theorem abs_sum_sandwich_replace_le (φ : AlgState A)
+    (P N : Measurement (Option α) A) (hp : P.IsProjective) (C : α → A) :
+    |(∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) *
+      P.effect (some a) * N.effect (some b))).re) -
+      (∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) *
+        P.effect (some a) * C b)).re)| ≤
+      √(∑ b : α, φ.norm (N.effect (some b) - C b) ^ 2) := by
+  simpa only [mul_sub, map_sub, Complex.sub_re, sum_sub_distrib] using
+    abs_sum_successful_sandwich_mul_le φ P N hp (fun b => N.effect (some b) - C b)
+
+/-- Replacing a sandwiched effect by a gated commuting measurement `B` and dropping the inner
+`P` projection costs at most the gated state distance of `P` to `B`. -/
+theorem abs_sum_matching_replace_le (φ : AlgState A)
+    (P N : Measurement (Option α) A) (hp : P.IsProjective)
+    (B C : Measurement α A)
+    (hPC : ∀ a b, Commute (P.effect a) (C.effect b))
+    (hNC : ∀ a b, Commute (N.effect a) (C.effect b)) :
+    |(∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) *
+      P.effect (some a) * C.effect b)).re) -
+      (∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) *
+        P.successfulEffect * (C.effect b * B.effect a))).re)| ≤
+      √(∑ a : α, φ.norm (P.effect (some a) - P.successfulEffect * B.effect a) ^ 2) := by
+  let J := ∑ b : α, N.effect (some b) * C.effect b
+  have hJ := sum_successful_matching_mem_Icc N C fun b => hNC _ b
+  have hGC (b : α) : Commute P.successfulEffect (C.effect b) :=
+    Commute.sum_left _ _ _ fun a _ => hPC _ b
+  have h := φ.abs_sum_re_star_mul_le_of_normalized
+    (fun a => J * P.effect (some a)) (fun a => P.effect (some a) - P.successfulEffect * B.effect a)
+    (sum_norm_mul_some_effect_sq_le_one φ P hp J hJ)
+  have hs (a : α) : star (J * P.effect (some a)) = P.effect (some a) * J := by
+    rw [star_mul, (P.nonneg (some a)).isSelfAdjoint.star_eq, hJ.1.isSelfAdjoint.star_eq]
+  simp only [hs, mul_sub, map_sub, Complex.sub_re, sum_sub_distrib] at h
+  simp only [J, mul_sum, sum_mul, map_sum, Complex.re_sum] at h
+  simpa only [mul_assoc, (hPC _ _).eq, (hGC _).symm.left_comm] using h
+
+/-- Dropping the matching `B` factor from a product of two measurements costs at most the gated
+state distance of `P` to `B`. -/
+theorem abs_sum_matching_drop_le (φ : AlgState A)
+    (P N : Measurement (Option α) A) (hp : P.IsProjective)
+    (B C : Measurement α A)
+    (hPB : ∀ a b, Commute (P.effect a) (B.effect b))
+    (hNB : ∀ a b, Commute (N.effect a) (B.effect b))
+    (hNC : ∀ a b, Commute (N.effect a) (C.effect b)) :
+    |(∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) *
+      (B.effect a * C.effect b))).re) -
+      (∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) * C.effect b)).re)| ≤
+      √(∑ a : α, φ.norm (P.effect (some a) - P.successfulEffect * B.effect a) ^ 2) := by
+  let J := ∑ b : α, N.effect (some b) * C.effect b
+  have hJ := sum_successful_matching_mem_Icc N C fun b => hNC _ b
+  have h := φ.abs_sum_re_star_mul_le_of_normalized_right
+    (fun a => P.effect (some a) - P.successfulEffect * B.effect a) (fun a => P.effect (some a) * J)
+    (sum_norm_some_effect_mul_sq_le_one φ P hp J hJ)
+  have hsa (a : α) :
+      star (P.effect (some a) - P.successfulEffect * B.effect a) *
+        P.effect (some a) = P.effect (some a) - P.effect (some a) * B.effect a := by
+    rw [star_sub, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
+      P.successfulEffect_mem_Icc.1.isSelfAdjoint.star_eq, (B.nonneg _).isSelfAdjoint.star_eq,
+      sub_mul, hp, mul_assoc, hp.successfulEffect_mul_some, ← (hPB _ _).eq]
+  simp only [← mul_assoc, hsa, sub_mul, map_sub, Complex.sub_re, sum_sub_distrib, J, mul_sum,
+    map_sum, Complex.re_sum] at h
+  rw [abs_sub_comm]
+  simpa only [mul_assoc, (hNB _ _).symm.left_comm] using h
+
+/-- Dropping the right measurement factor `C` costs at most the gated state distance of `N` to `C`.
+-/
+theorem abs_sum_right_drop_le (φ : AlgState A)
+    (P N : Measurement (Option α) A) (hn : N.IsProjective) (C : Measurement α A) :
+    |(∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b) * C.effect b)).re) -
+      (∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b))).re)| ≤
+      √(∑ b : α, φ.norm (N.effect (some b) - N.successfulEffect * C.effect b) ^ 2) := by
+  have h := φ.abs_sum_re_star_mul_le_of_normalized
+    (fun b => N.effect (some b) * P.successfulEffect)
+    (fun b => N.effect (some b) - N.successfulEffect * C.effect b)
+    (sum_norm_some_effect_mul_sq_le_one φ N hn _
+      P.successfulEffect_mem_Icc)
+  have hnG (b : α) : N.effect (some b) * N.successfulEffect = N.effect (some b) :=
+    (Commute.sum_left _ _ _ fun a _ => hn.commute_effect (some a) (some b)).symm.eq.trans
+      (hn.successfulEffect_mul_some N b)
+  have he (b : α) : star (N.effect (some b) * P.successfulEffect) *
+      (N.effect (some b) - N.successfulEffect * C.effect b) =
+      P.successfulEffect * N.effect (some b) -
+        P.successfulEffect * (N.effect (some b) * C.effect b) := by
+    rw [star_mul, (N.nonneg (some b)).isSelfAdjoint.star_eq,
+      P.successfulEffect_mem_Icc.1.isSelfAdjoint.star_eq, mul_sub, mul_assoc,
+      hn (some b), mul_assoc, ← mul_assoc (N.effect (some b)), hnG]
+  rw [abs_sub_comm, sum_comm (f := fun a b : α =>
+    (φ (P.effect (some a) * N.effect (some b) * C.effect b)).re),
+    sum_comm (f := fun a b : α => (φ (P.effect (some a) * N.effect (some b))).re)]
+  simp only [he, map_sub, Complex.sub_re, sum_sub_distrib] at h
+  simpa only [successfulEffect, sum_mul, map_sum, Complex.re_sum, mul_assoc] using h
+
+/-- Replacing `N` on the left by a commuting copy `R` allows moving `N` across `P` at cost
+`2 √(successfulCopyDefect φ N R)`. -/
+theorem abs_sum_sandwich_copy_le (φ : AlgState A)
+    (P N R : Measurement (Option α) A) (hn : N.IsProjective)
+    (hPR : ∀ a b, Commute (P.effect a) (R.effect b))
+    (hNR : ∀ a b, Commute (N.effect a) (R.effect b)) :
+    |(∑ a : α, ∑ b : α, (φ (P.effect (some a) * N.effect (some b))).re) -
+      (∑ a : α, ∑ b : α, (φ (N.effect (some b) * P.effect (some a) * N.effect (some b))).re)| ≤
+      2 * √(successfulCopyDefect φ N R) := by
+  let G := P.successfulEffect
+  let q (b : α) := N.effect (some b)
+  let r (b : α) := R.effect (some b)
+  have hG := P.successfulEffect_mem_Icc
+  have hqr (b : α) : Commute (G * q b) (r b) :=
+    (Commute.sum_left _ _ _ fun a _ => hPR (some a) (some b)).mul_left (hNR (some b) (some b))
+  have hd (b : α) : star (q b - r b) = q b - r b := by
+    simp only [q, r, star_sub, (N.nonneg _).isSelfAdjoint.star_eq,
+      (R.nonneg _).isSelfAdjoint.star_eq]
+  have h1 : |(∑ b : α, (φ (G * q b)).re) - ∑ b : α, (φ (r b * (G * q b))).re| ≤
+      √(successfulCopyDefect φ N R) := by
+    have h := φ.abs_sum_re_star_mul_le_of_normalized (fun b => q b * G)
+      (fun b => q b - r b) (sum_norm_some_effect_mul_sq_le_one φ N hn G hG)
+    have hterm (b : α) : star (q b * G) * (q b - r b) = G * q b - r b * (G * q b) := by
+      rw [star_mul, hG.1.isSelfAdjoint.star_eq, (N.nonneg (some b)).isSelfAdjoint.star_eq,
+        mul_sub, mul_assoc G (q b) (q b), show q b * q b = q b from hn _, (hqr b).eq]
+    simpa only [hterm, map_sub, Complex.sub_re, sum_sub_distrib,
+      successfulCopyDefect, q, r] using h
+  have h2 : |(∑ b : α, (φ (r b * (G * q b))).re) - ∑ b : α, (φ (q b * (G * q b))).re| ≤
+      √(successfulCopyDefect φ N R) := by
+    have h := φ.abs_sum_re_star_mul_le_of_normalized_right
+      (fun b => q b - r b) (fun b => G * q b)
+      (sum_norm_mul_some_effect_sq_le_one φ N hn G hG)
+    rw [abs_sub_comm]
+    simpa only [hd, sub_mul, map_sub, Complex.sub_re, sum_sub_distrib,
+      successfulCopyDefect, q, r] using h
+  have hh := (abs_sub_le (∑ b, (φ (G * q b)).re)
+    (∑ b, (φ (r b * (G * q b))).re) (∑ b, (φ (q b * (G * q b))).re)).trans
+      ((add_le_add h1 h2).trans_eq (two_mul _).symm)
+  rw [sum_comm (f := fun a b : α => (φ (P.effect (some a) * N.effect (some b))).re),
+    sum_comm (f := fun a b : α =>
+      (φ (N.effect (some b) * P.effect (some a) * N.effect (some b))).re)]
+  simpa only [G, q, successfulEffect, mul_sum, sum_mul, map_sum,
+    Complex.re_sum, mul_assoc] using hh
+
+/-- Expansion of the mean successful pair commutator defect across a family of projective
+completed measurements. -/
+theorem mean_successfulPairDefect_eq {X : Type*} [Fintype X]
+    (φ : AlgState A) (P : X → Measurement (Option α) A) (hP : ∀ u, (P u).IsProjective) :
+    (𝔼 u, 𝔼 v, successfulPairDefect φ (P u) (P v)) =
+      2 * ((𝔼 u, 𝔼 v, ∑ a : α, ∑ b : α, (φ
+        ((P v).effect (some b) * (P u).effect (some a) * (P v).effect (some b))).re) -
+       (𝔼 u, 𝔼 v, ∑ a : α, ∑ b : α, (φ
+        ((P u).effect (some a) * (P v).effect (some b) *
+          (P u).effect (some a) * (P v).effect (some b))).re)) := by
+  let p (u : X) (a : α) := (P u).effect (some a)
+  have hterm (u v : X) (a b : α) :
+      φ.norm (p u a * p v b - p v b * p u a) ^ 2 =
+        (φ (p v b * p u a * p v b)).re + (φ (p u a * p v b * p u a)).re -
+          ((φ (p u a * p v b * p u a * p v b)).re +
+            (φ (p v b * p u a * p v b * p u a)).re) := by
+    have hs (w : X) (c : α) : star (p w c) = p w c :=
+      ((P w).nonneg _).isSelfAdjoint.star_eq
+    have hp (w : X) (c : α) : p w c * p w c = p w c := hP w _
+    rw [AlgState.norm_sq, star_sub, star_mul, star_mul, hs, hs, sub_mul, mul_sub, mul_sub]
+    simp only [mul_assoc, ← mul_assoc (p u a) (p u a), ← mul_assoc (p v b) (p v b),
+      hp, map_sub, Complex.sub_re]
+    simp only [← mul_assoc]
+    ring
+  let mean (f : X → X → α → α → ℝ) := 𝔼 u, 𝔼 v, ∑ a : α, ∑ b : α, f u v a b
+  have hswap (f : X → X → α → α → ℝ) :
+      mean (fun u v a b => f v u b a) = mean f :=
+    (expect_comm univ univ _).trans
+      (expect_congr rfl fun _ _ => expect_congr rfl fun _ _ => sum_comm)
+  change mean (fun u v a b => φ.norm (p u a * p v b - p v b * p u a) ^ 2) = _
+  have hs1 := hswap fun u v a b => (φ (p v b * p u a * p v b)).re
+  have hs2 := hswap fun u v a b => (φ (p u a * p v b * p u a * p v b)).re
+  simp only [hterm, mean, sum_add_distrib, sum_sub_distrib, expect_add_distrib,
+    expect_sub_distrib] at hs1 hs2 ⊢
+  linarith
+
+end Measurement
 
 end Cslib.Quantum

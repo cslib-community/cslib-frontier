@@ -61,6 +61,13 @@ noncomputable def sliceTranscript (x : ι → F) (p : BoundedPolynomial F (m + 1
     (success : ι → Bool) (j : ι) : Option (BoundedPolynomial F m d) :=
   if success j then some (p.specialize (x j)) else none
 
+/-- Evaluating `sliceTranscript` selects `some (p.specialize (x j))` when `success j` holds
+and `none` otherwise. -/
+theorem sliceTranscript_apply (x : ι → F) (p : BoundedPolynomial F (m + 1) d)
+    (success : ι → Bool) (j : ι) :
+    sliceTranscript x p success j = if success j then some (p.specialize (x j)) else none := by
+  rw [sliceTranscript]
+
 variable [Fintype ι]
 
 /-- The indices whose slice measurement returned a polynomial. -/
@@ -187,14 +194,15 @@ distinct slices uniformly, perform their measurements and apply the polynomial r
   Measurement.mixture (Cslib.Probability.PMF.uniformOfFintype (Fin k ↪ F))
     (fun x => pasteProjectiveSlices x M hM)
 
-theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)]
+theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)] [inst : Fintype (Fin k ↪ F)]
     (M : F → Measurement (Option (BoundedPolynomial F m d)) A)
     (hM : ∀ t, (M t).IsProjective) (a : Option (BoundedPolynomial F (m + 1) d)) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (pasteSlices k M hM).effect a = ∑ x,
       (Cslib.Probability.PMF.uniformOfFintype (Fin k ↪ F) x).toReal •
         (pasteProjectiveSlices x M hM).effect a := by
+  classical
   unfold pasteSlices
+  obtain rfl := Subsingleton.elim inst (Fintype.ofFinite (Fin k ↪ F))
   let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
   exact Measurement.mixture_effect _ _ _
 

@@ -163,4 +163,18 @@ theorem sum_norm_sub_sq_map_le_of_agreement {β : Type*} [Fintype β] [Decidable
   simp only [fun b => φ.norm_sub_comm ((R.map f).effect b) ((L.map f).effect b)] at htri
   linarith only [hR, hP, htri]
 
+/-- Two measurements close to an agreeing pair of measurements still agree up to the
+square-root distance bounds. -/
+theorem one_sub_agreement_le_of_close (φ : AlgState A) (L R PL PR : Measurement α A)
+    (hPL : ∀ a, Commute (L.effect a) (PR.effect a))
+    (hP : ∀ a, Commute (PL.effect a) (PR.effect a))
+    {δ ρL ρR : ℝ} (hLR : 1 - δ ≤ agreement φ L R)
+    (hdistL : (∑ a, φ.norm (L.effect a - PL.effect a) ^ 2) ≤ ρL)
+    (hdistR : (∑ a, φ.norm (R.effect a - PR.effect a) ^ 2) ≤ ρR) :
+    1 - (δ + √ρR + √ρL) ≤ agreement φ PL PR := by
+  have hright := (abs_agreement_sub_right_le φ L R PR).trans (Real.sqrt_le_sqrt hdistR)
+  have hleft := (abs_agreement_sub_right_le φ PR L PL).trans (Real.sqrt_le_sqrt hdistL)
+  rw [← agreement_comm φ L PR hPL, ← agreement_comm φ PL PR hP] at hleft
+  linarith only [hLR, (abs_le.mp hright).2, (abs_le.mp hleft).2]
+
 end Cslib.Quantum.Measurement
