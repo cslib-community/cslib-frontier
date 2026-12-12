@@ -318,20 +318,6 @@ private theorem subWin_lift_of_trap {V : Type*} (G : ParityGame V) {U B W : Set 
     have hstay := hcl.stay (h0 ▸ hv₀) hUπ hσπ (fun _ => id)
     hσ.forces v₀ hv₀ π h0 (fun k => ⟨hσ.closed.subset (hstay k), (hUπ k).2⟩) hσπ⟩
 
-private theorem winsPlay_of_inf_bound {V : Type*} (G : ParityGame V) {U : Set V} {d : ℕ}
-    (hd : ∀ u ∈ U, G.prio u ≤ d) {π : ℕ → V}
-    (hUπ : ∀ k : ℕ, π k ∈ U ∧ G.adj (π k) (π (k + 1)))
-    (hinf : ∀ N : ℕ, ∃ k ≥ N, G.prio (π k) = d) :
-    G.WinsPlay (decide (d % 2 = 0)) π := by
-  have hbd : ∃ N, ∀ k ≥ N, G.prio (π k) ≤ d := ⟨0, fun k _ => hd (π k) (hUπ k).1⟩
-  by_cases hplr : decide (d % 2 = 0) = true
-  · simp only [WinsPlay, hplr, ↓reduceIte, EvenWinsPlay]
-    exact ⟨d, Nat.even_iff.mpr (of_decide_eq_true hplr), hinf, hbd⟩
-  · have hplrF : decide (d % 2 = 0) = false := Bool.eq_false_iff.mpr hplr
-    simp only [WinsPlay, hplrF, Bool.false_eq_true, ↓reduceIte, OddWinsPlay]
-    have hne : d % 2 ≠ 0 := decide_eq_false_iff_not.mp hplrF
-    exact ⟨d, Nat.odd_iff.mpr (by omega), hinf, hbd⟩
-
 private theorem subWin_combine_union {V : Type*} (G : ParityGame V)
     {U A W_opp W₂ : Set V} {plr : Bool} {τ₁ τ₂ : PosStrategy V}
     (hW₁ : G.SubWin U (!plr) τ₁ W_opp)
@@ -341,61 +327,43 @@ private theorem subWin_combine_union {V : Type*} (G : ParityGame V)
     ∃ τ : PosStrategy V, G.SubWin U (!plr) τ (W_opp ∪ W₂) := by
   classical
   let τ : PosStrategy V := fun u => if u ∈ W_opp then τ₁ u else τ₂ u
-  refine ⟨τ, ⟨Set.union_subset hW₁.closed.subset (Set.Subset.trans hW₂.closed.subset
-    (Set.Subset.trans Set.sdiff_subset Set.sdiff_subset)), ?_, ?_⟩, ?_⟩
-  · intro u ⟨hu, _⟩ ho
-    by_cases hu1 : u ∈ W_opp
-    · simp only [τ, hu1, ↓reduceIte]
-      obtain ⟨hadj, hm⟩ := hW₁.closed.closed_own u ⟨hu1, id⟩ ho
-      exact ⟨hadj, Or.inl hm⟩
-    · simp only [τ, hu1, ↓reduceIte]
-      obtain ⟨hadj, hm⟩ := hW₂.closed.closed_own u ⟨hu.resolve_left hu1, id⟩ ho
-      exact ⟨hadj, Or.inr hm⟩
-  · intro u ⟨hu, _⟩ ho v hvU hadj
-    by_cases hu1 : u ∈ W_opp
-    · exact Or.inl (hW₁.closed.closed_opp u ⟨hu1, id⟩ ho v hvU hadj)
-    · by_cases hv1 : v ∈ W_opp
-      · exact Or.inl hv1
-      · have ho' : G.owner u = plr := by
-          have := Bool.eq_not_of_ne ho
-          rwa [Bool.not_not] at this
-        have hvUA := hUA_trap u (hW₂.closed.subset (hu.resolve_left hu1)) ho' v ⟨hvU, hv1⟩ hadj
-        exact Or.inr (hW₂.closed.closed_opp u ⟨hu.resolve_left hu1, id⟩ ho v hvUA hadj)
-  · intro v₀ hv₀ π h0 hUπ hτπ
-    by_cases hev : ∃ k : ℕ, π k ∈ W_opp
-    · obtain ⟨k₀, hk₀⟩ := hev
-      have hstay1 : ∀ j, π (k₀ + j) ∈ W_opp :=
-        hW₁.closed.stay (by simpa only [Nat.add_zero] using hk₀) (fun j => hUπ (k₀ + j))
-          (fun j ⟨hj1, _⟩ ho => by
-            rw [show k₀ + (j + 1) = (k₀ + j) + 1 by omega, hτπ (k₀ + j) ⟨Or.inl hj1, id⟩ ho]
-            simp only [τ, hj1, ↓reduceIte])
-          (fun _ => id)
-      rw [← G.winsPlay_shift_iff (!plr) π k₀]
-      refine hW₁.forces (π k₀) hk₀ (fun j => π (k₀ + j)) rfl (fun j => hUπ (k₀ + j))
-        fun j ⟨hj1, _⟩ ho => ?_
-      rw [show k₀ + (j + 1) = (k₀ + j) + 1 by omega, hτπ (k₀ + j) ⟨Or.inl (hstay1 j), id⟩ ho]
-      simp only [τ, hstay1 j, ↓reduceIte]
-    · push Not at hev
-      have hv₀2 : v₀ ∈ W₂ := hv₀.resolve_left (h0 ▸ hev 0)
-      have hstay2 : ∀ k, π k ∈ W₂ := by
-        intro k
-        induction k with
-        | zero => exact h0 ▸ hv₀2
-        | succ k ih =>
-          by_cases ho : G.owner (π k) = !plr
-          · rw [hτπ k ⟨Or.inr ih, id⟩ ho]
-            simp only [τ, hev k, ↓reduceIte]
-            exact (hW₂.closed.closed_own _ ⟨ih, id⟩ ho).2
-          · have ho' : G.owner (π k) = plr := by
-              have := Bool.eq_not_of_ne ho
-              rwa [Bool.not_not] at this
-            have hvUA := hUA_trap _ (hW₂.closed.subset ih) ho' _
-              ⟨(hUπ (k + 1)).1, hev (k + 1)⟩ (hUπ k).2
-            exact hW₂.closed.closed_opp _ ⟨ih, id⟩ ho _ hvUA (hUπ k).2
-      refine hW₂.forces v₀ hv₀2 π h0 (fun k => ⟨hW₂.closed.subset (hstay2 k), (hUπ k).2⟩)
-        fun k ⟨hk2, _⟩ ho => ?_
-      rw [hτπ k ⟨Or.inr hk2, id⟩ ho]
-      simp only [τ, hev k, ↓reduceIte]
+  have hcl : G.ClosedOutside U (!plr) ∅ τ (W_opp ∪ W₂) := by
+    refine ⟨Set.union_subset hW₁.closed.subset (Set.Subset.trans hW₂.closed.subset
+      (Set.Subset.trans Set.sdiff_subset Set.sdiff_subset)), ?_, ?_⟩
+    · intro u ⟨hu, _⟩ ho
+      by_cases hu1 : u ∈ W_opp
+      · simp only [τ, hu1, ↓reduceIte]
+        obtain ⟨hadj, hm⟩ := hW₁.closed.closed_own u ⟨hu1, id⟩ ho
+        exact ⟨hadj, Or.inl hm⟩
+      · simp only [τ, hu1, ↓reduceIte]
+        obtain ⟨hadj, hm⟩ := hW₂.closed.closed_own u ⟨hu.resolve_left hu1, id⟩ ho
+        exact ⟨hadj, Or.inr hm⟩
+    · intro u ⟨hu, _⟩ ho v hvU hadj
+      by_cases hu1 : u ∈ W_opp
+      · exact Or.inl (hW₁.closed.closed_opp u ⟨hu1, id⟩ ho v hvU hadj)
+      · by_cases hv1 : v ∈ W_opp
+        · exact Or.inl hv1
+        · have ho' : G.owner u = plr := by
+            have := Bool.eq_not_of_ne ho
+            rwa [Bool.not_not] at this
+          have hvUA := hUA_trap u (hW₂.closed.subset (hu.resolve_left hu1)) ho' v ⟨hvU, hv1⟩ hadj
+          exact Or.inr (hW₂.closed.closed_opp u ⟨hu.resolve_left hu1, id⟩ ho v hvUA hadj)
+  refine ⟨τ, hcl, fun v₀ hv₀ π h0 hUπ hτπ => ?_⟩
+  by_cases hev : ∃ k : ℕ, π k ∈ W_opp
+  · obtain ⟨k₀, hk₀⟩ := hev
+    rw [← G.winsPlay_shift_iff (!plr) π k₀]
+    refine hW₁.forces (π k₀) hk₀ (fun j => π (k₀ + j)) rfl (fun j => hUπ (k₀ + j))
+      fun j ⟨hj1, _⟩ ho => ?_
+    rw [show k₀ + (j + 1) = (k₀ + j) + 1 by omega, hτπ (k₀ + j) ⟨Or.inl hj1, id⟩ ho]
+    simp only [τ, hj1, ↓reduceIte]
+  · push Not at hev
+    have hv₀2 : v₀ ∈ W₂ := hv₀.resolve_left (h0 ▸ hev 0)
+    have hstay2 : ∀ k, π k ∈ W₂ :=
+      fun k => (hcl.stay (h0 ▸ hv₀) hUπ hτπ (fun _ => id) k).resolve_left (hev k)
+    refine hW₂.forces v₀ hv₀2 π h0 (fun k => ⟨hW₂.closed.subset (hstay2 k), (hUπ k).2⟩)
+      fun k ⟨hk2, _⟩ ho => ?_
+    rw [hτπ k ⟨Or.inr hk2, id⟩ ho]
+    simp only [τ, hev k, ↓reduceIte]
 
 private theorem subWin_full_of_attractor_and_rest {V : Type*} (G : ParityGame V)
     {U' A : Set V} {d : ℕ} (hU'_sub : G.IsSubarena U') (hd : ∀ u ∈ U', G.prio u ≤ d)
@@ -425,7 +393,7 @@ private theorem subWin_full_of_attractor_and_rest {V : Type*} (G : ParityGame V)
       · simp only [σ, huUA, huAPd, ↓reduceIte]
         exact ⟨(hfU u hu).2, (hfU u hu).1⟩
   · by_cases hinf : ∀ N : ℕ, ∃ k ≥ N, G.prio (π k) = d
-    · exact G.winsPlay_of_inf_bound hd hUπ hinf
+    · exact G.winsPlay_of_inf_and_le hinf ⟨0, fun k _ => hd (π k) (hUπ k).1⟩
     · push Not at hinf
       obtain ⟨N, hN⟩ := hinf
       have hstayUA : ∀ k ≥ N, π k ∈ U' \ A := fun k hk => ⟨(hUπ k).1, fun hkA => by
@@ -525,14 +493,10 @@ private theorem extend_subWin_strategy {V : Type*} (G : ParityGame V) {plr : Boo
       exact (hW.closed.closed_own u ⟨hu, id⟩ ho).1
     · simp only [σ', hu, ↓reduceIte]
       exact hf_any u
-  refine ⟨σ', hleg, fun v₀ hv₀ π h0 hadj hπ => ?_⟩
-  have hstay : ∀ k, π k ∈ W :=
-    hW.closed.stay (h0 ▸ hv₀) (fun k => ⟨trivial, hadj k⟩)
-      (fun k ⟨hkW, _⟩ ho => by rw [hπ k ho]; simp only [σ', hkW, ↓reduceIte])
-      (fun _ => id)
-  refine hW.forces v₀ hv₀ π h0 (fun k => ⟨trivial, hadj k⟩) fun k _ ho => ?_
-  rw [hπ k ho]
-  simp only [σ', hstay k, ↓reduceIte]
+  refine ⟨σ', hleg, fun v₀ hv₀ π h0 hadj hπ =>
+    hW.forces v₀ hv₀ π h0 (fun k => ⟨trivial, hadj k⟩) fun k ⟨hkW, _⟩ ho => by
+      rw [hπ k ho]
+      simp only [σ', hkW, ↓reduceIte]⟩
 
 /-- **Uniform positional determinacy of bounded-priority parity games on arbitrary arenas**
 ([EmersonJutla1991], [Mostowski1991], [Zielonka1998], [Thomas1997]): for any sink-free parity

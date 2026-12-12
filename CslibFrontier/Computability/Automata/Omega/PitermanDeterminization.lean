@@ -1449,15 +1449,16 @@ private theorem pitermanDetParity_complete {n : ℕ} {Symbol : Type u} (A : NA.B
         exact ⟨⟨c', hlt', hpar', hlbl'⟩, hle, fun heq i hic => hsurv' heq i (heq.symm ▸ hic)⟩
       let cSeq : (d : ℕ) → ChildAt d :=
         Nat.rec (Classical.choice hspawn) fun d prev => Classical.choose (hadvance d prev)
-      obtain ⟨d₀, hd₀⟩ := nat_antitone_eventually_const (f := fun d => (cSeq d).val.val)
-        (fun d => (Classical.choose_spec (hadvance d (cSeq d))).1)
+      obtain ⟨d₀, hd₀⟩ := WellFoundedLT.antitone_chain_condition
+        (antitone_nat_of_succ_le (f := fun d => (cSeq d).val.val)
+          fun d => (Classical.choose_spec (hadvance d (cSeq d))).1)
       let v' : Fin n := (cSeq d₀).val
       have hv_lt_v' := (rawRun_inv A w (t₁ + 1 + d₀)).parent_lt v' v (cSeq d₀).property.2.1
       refine ih (n - v'.val) (by have := v'.isLt; omega) v' rfl (t₁ + 1 + d₀) fun t ht => ?_
       let d := t - (t₁ + 1)
-      have hcd_eq : (cSeq d).val = v' := Fin.ext (hd₀ d (by omega))
+      have hcd_eq : (cSeq d).val = v' := Fin.ext (hd₀ d (by omega)).symm
       have hcd1_eq : (cSeq (d + 1)).val.val = (cSeq d).val.val := by
-        rw [hd₀ (d + 1) (by omega), hd₀ d (by omega)]
+        rw [← hd₀ (d + 1) (by omega), ← hd₀ d (by omega)]
       rw [show t = t₁ + 1 + d by omega]
       exact ⟨hcd_eq ▸ (cSeq d).property.1, hcd_eq ▸ (cSeq d).property.2.2, fun i hi =>
         (Classical.choose_spec (hadvance d (cSeq d))).2 hcd1_eq i (hcd_eq.symm ▸ hi)⟩

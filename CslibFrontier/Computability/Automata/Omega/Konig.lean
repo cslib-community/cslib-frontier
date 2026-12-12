@@ -9,17 +9,14 @@ module
 
 public import Cslib.Computability.Automata.NA.Basic
 public import CslibFrontier.Init
-import Cslib.Computability.Languages.OmegaRegularLanguage
 import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 
 /-!
 # Finite-Width König's Lemma and Büchi Run-Segment Stitching
 
 Shared combinatorial lemmas for ω-automata determinization and complementation
-(`McNaughton`, `KupfermanVardiAndMichel`, `PitermanDeterminization`):
+(`McNaughton`, `PitermanDeterminization`):
 
-* `Cslib.Automata.Omega.nat_antitone_eventually_const`: every nonincreasing sequence `ℕ → ℕ` is
-  eventually constant.
 * `Cslib.Automata.Omega.exists_inf_chain`: finite-width König's lemma — an infinite sequence of
   nonempty subsets of a finite type `Q` with backward predecessors admits an infinite forward chain.
 * `Cslib.Automata.Omega.HasRunSeg`, `Cslib.Automata.Omega.HasAccSeg`, and
@@ -34,17 +31,6 @@ public section
 open Filter Set Cslib Cslib.ωSequence Cslib.Automata Cslib.Automata.ωAcceptor
 
 namespace Cslib.Automata.Omega
-
-/-- Every nonincreasing sequence `f : ℕ → ℕ` is eventually constant. -/
-theorem nat_antitone_eventually_const {f : ℕ → ℕ} (hf : ∀ k, f (k + 1) ≤ f k) :
-    ∃ k₀ : ℕ, ∀ k ≥ k₀, f k = f k₀ := by
-  classical
-  have hle : Antitone f := antitone_nat_of_succ_le hf
-  have hex : ∃ m : ℕ, ∃ k : ℕ, f k = m := ⟨f 0, 0, rfl⟩
-  obtain ⟨k₀, hk₀⟩ := Nat.find_spec hex
-  refine ⟨k₀, fun k hk => le_antisymm (hle hk) ?_⟩
-  by_contra hlt
-  exact Nat.find_min hex (hk₀ ▸ not_le.mp hlt) ⟨k, rfl⟩
 
 /-- **Finite-width König's lemma**: an infinite sequence of nonempty subsets `L j ⊆ Q` of a finite
 type `Q` where every element of `L (j + 1)` has an `E j`-predecessor in `L j` admits an infinite

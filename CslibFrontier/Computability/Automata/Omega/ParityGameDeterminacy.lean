@@ -536,6 +536,18 @@ theorem winsPlay_shift_iff {V : Type*} (G : ParityGame V) (plr : Bool) (π : ℕ
   · exact G.oddWinsPlay_shift_iff π d
   · exact G.evenWinsPlay_shift_iff π d
 
+/-- If priority `d` occurs infinitely often along `π` and every priority along `π` is eventually
+`≤ d`, then `π` is won by player `decide (d % 2 = 0)`. -/
+theorem winsPlay_of_inf_and_le {V : Type*} (G : ParityGame V) {d : ℕ} {π : ℕ → V}
+    (hinf : ∀ N : ℕ, ∃ k ≥ N, G.prio (π k) = d)
+    (hbd : ∃ N : ℕ, ∀ k ≥ N, G.prio (π k) ≤ d) :
+    G.WinsPlay (decide (d % 2 = 0)) π := by
+  by_cases h : d % 2 = 0
+  · simp only [WinsPlay, h, decide_true, ↓reduceIte, EvenWinsPlay]
+    exact ⟨d, Nat.even_iff.mpr h, hinf, hbd⟩
+  · simp only [WinsPlay, h, decide_false, Bool.false_eq_true, ↓reduceIte, OddWinsPlay]
+    exact ⟨d, Nat.odd_iff.mpr (by omega), hinf, hbd⟩
+
 private structure SubWin {V : Type*} (G : ParityGame V) (U : Finset V) (plr : Bool)
     (σ : PosStrategy V) (W : Finset V) : Prop where
   subset : W ⊆ U
@@ -815,24 +827,6 @@ private theorem subWin_combine_attractor {V : Type*} [DecidableEq V] (G : Parity
   · intro _ hv₀ _ h0 hUπ hτπ
     exact G.subWin_combine_attractor_wins hW₁_sub hW₁_closed_opp hτ₁ hτ₂ hσB_reach hv₀ h0 hUπ hτπ
 
-private theorem winsPlay_of_inf_max_prio {V : Type*} (G : ParityGame V) {U : Finset V}
-    {π : ℕ → V} (hUπ : ∀ k : ℕ, π k ∈ U ∧ G.adj (π k) (π (k + 1)))
-    (hinf : ∀ N : ℕ, ∃ k ≥ N, π k ∈ U.filter fun u => G.prio u = U.sup G.prio) :
-    G.WinsPlay (decide (U.sup G.prio % 2 = 0)) π := by
-  set d := U.sup G.prio
-  have hprio_inf : ∀ N : ℕ, ∃ k ≥ N, G.prio (π k) = d := fun N => by
-    obtain ⟨k, hkN, hkPd⟩ := hinf N
-    exact ⟨k, hkN, (mem_filter.mp hkPd).2⟩
-  have hprio_bd : ∃ N : ℕ, ∀ k ≥ N, G.prio (π k) ≤ d :=
-    ⟨0, fun k _ => le_sup (f := G.prio) (hUπ k).1⟩
-  by_cases hplr : decide (d % 2 = 0) = true
-  · simp only [WinsPlay, hplr, ↓reduceIte, EvenWinsPlay]
-    exact ⟨d, Nat.even_iff.mpr (of_decide_eq_true hplr), hprio_inf, hprio_bd⟩
-  · have hplrF : decide (d % 2 = 0) = false := Bool.eq_false_iff.mpr hplr
-    simp only [WinsPlay, hplrF, Bool.false_eq_true, ↓reduceIte, OddWinsPlay]
-    have hne : d % 2 ≠ 0 := decide_eq_false_iff_not.mp hplrF
-    exact ⟨d, Nat.odd_iff.mpr (by omega), hprio_inf, hprio_bd⟩
-
 private theorem subWin_full_of_empty_opp {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] {U : Finset V} (hU_sub : G.IsSubarena U) {σ₁ : PosStrategy V}
     (hσ₁ : G.SubWin (U \ G.finAttractor U (decide (U.sup G.prio % 2 = 0))
@@ -869,7 +863,9 @@ private theorem subWin_full_of_empty_opp {V : Type*} [DecidableEq V] (G : Parity
       · simp only [σ, huUA, huAPd, ↓reduceIte]
         exact ⟨(hfU u hu).2, (hfU u hu).1⟩
   · by_cases hinf : ∀ N : ℕ, ∃ k ≥ N, π k ∈ Pd
-    · exact G.winsPlay_of_inf_max_prio hUπ hinf
+    · exact G.winsPlay_of_inf_and_le
+        (fun N => (hinf N).imp fun _ ⟨hkN, hkPd⟩ => ⟨hkN, (mem_filter.mp hkPd).2⟩)
+        ⟨0, fun k _ => le_sup (f := G.prio) (hUπ k).1⟩
     · push Not at hinf
       obtain ⟨N, hN⟩ := hinf
       have hstayUA : ∀ k ≥ N, π k ∈ U \ A := by
