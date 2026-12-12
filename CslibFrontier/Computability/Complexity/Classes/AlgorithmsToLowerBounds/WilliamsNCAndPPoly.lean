@@ -21,6 +21,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.NthRoot.Defs
+import CslibFrontier.Computability.Circuit.Boolean.ACC0
 import CslibFrontier.Computability.Circuit.Boolean.NCCollapse
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
@@ -67,18 +68,18 @@ This module formalizes two PCP-free algorithm-to-lower-bound bridges on canonica
      `2 ^ n / n ^ ω(1)` deterministic `MultiTapeTM` `CircuitSAT` on polynomial-size De Morgan
      circuits implies **`E^NP ⊄ P/poly`**, **`NEXP ⊄ P/poly`**, and
      **`NTIME(2^{n^{1/t}}) ⊄ P/poly`** (`t ≥ 1`).
-   - For fixed `k ≥ 1`, combining `verifyAndOutputCertBM` (`DeMorganVerify.lean`) with universal
-     wire-evaluator simulation (`exists_wireEvaluatorBM_of_evalCircuits`) proves that fast
-     `NCᵏ`-`CircuitSAT` implies superpolynomial witness-circuit hardness under
-     `circuitEvalLanguage ∈ NC k` ([Williams2010], Theorem 3.2; [Williams2014], Theorem 3.2),
-     **`E^NP ⊄ NC k`**, **`NEXP ⊄ NC k`**, **`NTIME(2^{n^{1/t}}) ⊄ NC k`**, and
-     **`NEXP ⊄ ⋃ k, NC k`** across all `k ≥ 1`.
+   - For any `k : ℕ`, combining `verifyAndOutputCertBM` (`DeMorganVerify.lean`) with universal
+     wire-evaluator simulation (`exists_wireEvaluatorBM_of_evalCircuits`) for `k ≥ 1` (and
+     `P ⊄ AC⁰` at `k = 0`) proves that fast `NCᵏ`-`CircuitSAT` implies superpolynomial
+     witness-circuit hardness under `circuitEvalLanguage ∈ NC k` ([Williams2010], Theorem 3.2;
+     [Williams2014], Theorem 3.2), **`E^NP ⊄ NC k`**, **`NEXP ⊄ NC k`**,
+     **`NTIME(2^{n^{1/t}}) ⊄ NC k`**, and **`NEXP ⊄ ⋃ k, NC k`** across all `k ≥ 1`.
    - Companion (`exists_poly_NC_witness_of_NEXP_subset_NC`): `NEXP ⊆ NC k` yields polynomial-size,
      depth-`O((log n)^k)` witness circuits for any polynomial-time De Morgan succinct 3-CNF decoder.
 2. **IKW subexponential white-box `CAPP` regime (`∀ r ≥ 1`, `O(2 ^ Nat.nthRoot r m)`)**
    ([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Lemma 3.1 & Theorem 5.2):
-   - Without PCPs, deterministic `MultiTapeTM` `±(1/6)`-error white-box `CAPP` in time and space
-     `O(2 ^ Nat.nthRoot r m)` for all `r ≥ 1` on polynomial-size De Morgan (resp. `NC k`, `k ≥ 1`)
+   - Without PCPs, deterministic `MultiTapeTM` `±(1/6)`-error white-box `CAPP` in time
+     `O(2 ^ Nat.nthRoot r m)` for all `r ≥ 1` on polynomial-size De Morgan (resp. `NC k`)
      circuits implies **`NEXP ⊄ P/poly`** (resp. **`NEXP ⊄ NC k`**, and **`NEXP ⊄ ⋃ k, NC k`**).
    - Under `NEXP ⊆ P/poly` (resp. `NC k`), `NEXP_eq_MA_of_NEXP_subset_PPoly`
      ([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Theorem 5.2) places
@@ -113,7 +114,7 @@ This module formalizes two PCP-free algorithm-to-lower-bound bridges on canonica
   `exists_mem_NEXP_notMem_NC_of_fast_NC_SAT`,
   `exists_mem_NTIME_two_pow_nthRoot_notMem_NC_of_fast_NC_SAT`,
   `exists_mem_NEXP_notMem_iUnion_NC_of_fast_NC_SAT`:
-  Williams exact-SAT lower bounds against `NC k` (`k ≥ 1`) and `⋃ k, NC k`.
+  Williams exact-SAT lower bounds against `NC k` and `⋃ k, NC k`.
 * `exists_mem_NEXP_notMem_PPoly_of_forall_subexp_CAPP`,
   `exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP`,
   `exists_mem_NEXP_notMem_iUnion_NC_of_forall_subexp_NC_CAPP`:
@@ -162,12 +163,11 @@ polynomial-size, depth-`O((log n) ^ k)` (`NCᵏ`) De Morgan circuits. -/
       c.2.depth ≤ c_d * (Nat.log 2 c.1 + 1) ^ k → T c ≤ 2 ^ c.1 / (c.1 + 1) ^ a
 
 /-- Subexponential (`∀ r ≥ 1`, `O(2 ^ Nat.nthRoot r n)`) deterministic `MultiTapeTM` white-box
-`±(1 / 6)`-error `CAPP` for polynomial-size De Morgan circuits (IKW regime; time and space both
-bounded by `T` so rational output bit length is `O(T)`). -/
+`±(1 / 6)`-error `CAPP` for polynomial-size De Morgan circuits (IKW regime). -/
 @[expose] def HasForallSubexpDeMorganCAPP : Prop :=
   ∀ d_s r_exp : ℕ, 1 ≤ r_exp → ∃ (est : (Σ n, Circuit Boolean.signature n 1) → ℚ)
-      (T : (Σ n, Circuit Boolean.signature n 1) → ℕ) (C : ℕ),
-    ComputableInO est (Boolean.encCircuit 1) encRat T T ∧
+      (T S : (Σ n, Circuit Boolean.signature n 1) → ℕ) (C : ℕ),
+    ComputableInO est (Boolean.encCircuit 1) encRat T S ∧
     ∀ c, c.2.size ≤ (c.1 + 1) ^ d_s →
       |est c - (c.2.satCount Boolean.interpretation : ℚ) / (2 : ℚ) ^ c.1| ≤ 1 / 6 ∧
       T c ≤ C * 2 ^ Nat.nthRoot r_exp c.1 + C
@@ -177,8 +177,8 @@ bounded by `T` so rational output bit length is `O(T)`). -/
 (IKW regime). -/
 @[expose] def HasForallSubexpNCCAPP (k : ℕ) : Prop :=
   ∀ d_s c_d r_exp : ℕ, 1 ≤ r_exp → ∃ (est : (Σ n, Circuit Boolean.signature n 1) → ℚ)
-      (T : (Σ n, Circuit Boolean.signature n 1) → ℕ) (C : ℕ),
-    ComputableInO est (Boolean.encCircuit 1) encRat T T ∧
+      (T S : (Σ n, Circuit Boolean.signature n 1) → ℕ) (C : ℕ),
+    ComputableInO est (Boolean.encCircuit 1) encRat T S ∧
     ∀ c, c.2.size ≤ (c.1 + 1) ^ d_s → c.2.depth ≤ c_d * (Nat.log 2 c.1 + 1) ^ k →
       |est c - (c.2.satCount Boolean.interpretation : ℚ) / (2 : ℚ) ^ c.1| ≤ 1 / 6 ∧
       T c ≤ C * 2 ^ Nat.nthRoot r_exp c.1 + C
@@ -1050,12 +1050,17 @@ private theorem mem_NTIME_div_pow_of_poly_witness_of_fast_NC_SAT
     hTℓ hTq hLO hqO hsatO hq_le (fun _ _ => rfl)
     (fun x w hMs => hM_sat _ hMs (hq_size x w) (hq_depth x w)) hlang
 
-/-- **Williams's Theorem 3.2 witness-circuit hardness for `NCᵏ` (`k ≥ 1`)** ([Williams2010],
+private theorem exists_mem_P_notMem_NC_zero :
+    ∃ L : Language Bool, (L : Set (List Bool)) ∈ P encBits ∧ L ∉ NC 0 :=
+  let ⟨L, hLP, hLnot⟩ := exists_mem_P_notMem_AC0
+  ⟨L, hLP, fun h => hLnot (AC_zero ▸ NC_subset_AC 0 h)⟩
+
+/-- **Williams's Theorem 3.2 witness-circuit hardness for `NCᵏ`** ([Williams2010],
 Theorem 3.2; [Williams2014], Theorem 3.2): if `circuitEvalLanguage ∈ NC k` and
 `HasSuperpolySavingsNCSAT k`, some `H ∈ NTIME(2 ^ n)` has a quasilinear succinct 3-CNF decoder
 whose witnesses require superpolynomial De Morgan circuits. -/
 theorem exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT
-    {k : ℕ} (hk : 1 ≤ k) (hEval_NC : circuitEvalLanguage ∈ NC k)
+    {k : ℕ} (hEval_NC : circuitEvalLanguage ∈ NC k)
     (hSAT : HasSuperpolySavingsNCSAT k) :
     ∃ (H : Set (List Bool)) (q r : List Bool → ℕ)
       (D : ∀ x : List Bool, Circuit Boolean.signature (q x) (3 * (r x + 1))),
@@ -1067,6 +1072,10 @@ theorem exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT
       ∀ s : Polynomial ℕ, ∃ x ∈ H,
         ∀ f : BitString (r x) → Bool, (SuccinctVerifier.toCNF (D x)).eval f = true →
           s.eval x.length < complexity Boolean.interpretation (single f) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · obtain ⟨L, hLP, hLnot⟩ := exists_mem_P_notMem_NC_zero
+    exact False.elim (hLnot ((PPoly_eq_NC_of_circuitEvalLanguage_mem_NC hEval_NC).1 ▸
+      mem_PPolyOn_encBits_iff.mp (P_subset_PPolyOn hLP)))
   obtain ⟨e, H, q, r, D, c, hH_mem, hH_not, hq, hr, hD, hq_le, hr_le, hD_sz, hred, -⟩ :=
     exists_hard_NTIME_quasilinear
   refine ⟨H, q, r, D, hH_mem, hq, hr, hD, hred, fun s => ?_⟩
@@ -1079,10 +1088,13 @@ theorem exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT
   exact ⟨W, hW_sz, (congrArg (SuccinctVerifier.toCNF (D x)).eval
     (funext (Circuit.computes_single_iff.mp hW_comp))).trans hf_sat⟩
 
-/-- **Williams's `E^NP ⊄ NCᵏ` from fast `NCᵏ`-`CircuitSAT`** (`k ≥ 1`). -/
-theorem exists_mem_ENP_notMem_NC_of_fast_NC_SAT {k : ℕ} (hk : 1 ≤ k)
+/-- **Williams's `E^NP ⊄ NCᵏ` from fast `NCᵏ`-`CircuitSAT`**. -/
+theorem exists_mem_ENP_notMem_NC_of_fast_NC_SAT {k : ℕ}
     (hSAT : HasSuperpolySavingsNCSAT k) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits ∧ L ∉ NC k := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · obtain ⟨L, hLP, hLnot⟩ := exists_mem_P_notMem_NC_zero
+    exact ⟨L, E_subset_ENP encBits (P_subset_E hLP), hLnot⟩
   by_contra hAll; push Not at hAll
   have hEval_NC : circuitEvalLanguage ∈ NC k :=
     hAll circuitEvalLanguage (E_subset_ENP encBits (P_subset_E circuitEvalLanguage_mem_P))
@@ -1094,8 +1106,8 @@ theorem exists_mem_ENP_notMem_NC_of_fast_NC_SAT {k : ℕ} (hk : 1 ≤ k)
   exact hH_not (mem_NTIME_div_pow_of_poly_witness_of_fast_NC_SAT hk hEval_NC hSAT e D c hq hr hD
     hq_le hr_le hD_sz hred hs_pb hs_wit)
 
-/-- **Williams's `NEXP ⊄ NCᵏ` from fast `NCᵏ`-`CircuitSAT`** (`k ≥ 1`; covers `NC¹` at `k = 1`). -/
-theorem exists_mem_NEXP_notMem_NC_of_fast_NC_SAT {k : ℕ} (hk : 1 ≤ k)
+/-- **Williams's `NEXP ⊄ NCᵏ` from fast `NCᵏ`-`CircuitSAT`** (covers `NC¹` at `k = 1`). -/
+theorem exists_mem_NEXP_notMem_NC_of_fast_NC_SAT {k : ℕ}
     (hSAT : HasSuperpolySavingsNCSAT k) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k := by
   by_contra hAll; push Not at hAll
@@ -1103,20 +1115,20 @@ theorem exists_mem_NEXP_notMem_NC_of_fast_NC_SAT {k : ℕ} (hk : 1 ≤ k)
   have hNEXP_PPoly : NEXP encBits ⊆ PPolyOn encBits := fun L hL =>
     mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k (hAll L hL))
   obtain ⟨H, q, r, D, _, hq, hr, hD, hred, hhard⟩ :=
-    exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT hk hEval_NC hSAT
+    exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT hEval_NC hSAT
   obtain ⟨s, hs⟩ := exists_poly_witness_of_NEXP_subset_PPolyOn hNEXP_PPoly D hq hr hD hred
   obtain ⟨x, hxH, hgt⟩ := hhard s
   obtain ⟨f, hf_sat, hf_le⟩ := hs x hxH
   exact (not_lt_of_ge hf_le) (hgt f hf_sat)
 
-/-- Subexponential strengthening: for `k ≥ 1` and `t ≥ 1`, `HasSuperpolySavingsNCSAT k` implies
+/-- Subexponential strengthening: for `t ≥ 1`, `HasSuperpolySavingsNCSAT k` implies
 **`NTIME(2 ^ Nat.nthRoot t n) ⊄ NC k`**. -/
-theorem exists_mem_NTIME_two_pow_nthRoot_notMem_NC_of_fast_NC_SAT {k t : ℕ} (hk : 1 ≤ k)
+theorem exists_mem_NTIME_two_pow_nthRoot_notMem_NC_of_fast_NC_SAT {k t : ℕ}
     (ht : 1 ≤ t) (hSAT : HasSuperpolySavingsNCSAT k) :
     ∃ L : Language Bool,
       (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) ∧ L ∉ NC k := by
   by_contra hAll; push Not at hAll
-  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT hk hSAT
+  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT hSAT
   exact hnot (NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC ht hAll L hL)
 
 private theorem exists_NEXP_subset_NC_of_NEXP_subset_iUnion_NC
@@ -1136,7 +1148,7 @@ theorem exists_mem_NEXP_notMem_iUnion_NC_of_fast_NC_SAT
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ ⋃ k, NC k := by
   by_contra hAll; push Not at hAll
   obtain ⟨k₁, hk₁, hNC⟩ := exists_NEXP_subset_NC_of_NEXP_subset_iUnion_NC hAll
-  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT hk₁ (hSAT k₁ hk₁)
+  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT (hSAT k₁ hk₁)
   exact hnot (hNC L hL)
 
 end ExactSATBridges
@@ -1289,7 +1301,7 @@ private theorem exists_amplified_MA_env (hNEXP_PPoly : NEXP encBits ⊆ PPolyOn 
 
 /-- Contradicts `expLazyDiagonal 1 ∉ NTIME(2 ^ n)` given a nondeterministic verifier
 `chk ∘ est ∘ mk` whose witness length, circuit builder `mk`, and checker `chk` are polynomial-time
-and whose estimator `est` runs in time `O(2 ^ Nat.nthRoot (d_p + 2) (C_p * (n + 1) ^ d_p))` plus
+and whose estimator `est` runs in time `O(2 ^ Nat.nthRoot (d_p + 1) (C_p * (n + 1) ^ d_p))` plus
 linear overhead in the encoded query length. -/
 private theorem false_of_expLazyDiagonal_subexp_verifier
     {mid res : Type} {encMid : mid ↪ List Bool} {encRes : res ↪ List Bool}
@@ -1304,7 +1316,7 @@ private theorem false_of_expLazyDiagonal_subexp_verifier
       chk (est (mk (x, w))) = true} = expLazyDiagonal 1)
     (hT_est : ∀ x w : List Bool, w.length = ℓ_len x.length →
       T_est (mk (x, w)) ≤
-        K_t * (2 ^ Nat.nthRoot (d_p + 2) (C_p * (x.length + 1) ^ d_p) + 1) +
+        K_t * (2 ^ Nat.nthRoot (d_p + 1) (C_p * (x.length + 1) ^ d_p) + 1) +
           K_m * ((encMid (mk (x, w))).length + 1)) :
     False := by
   obtain ⟨Tℓ, Sℓ, hTℓ, _, hLO⟩ := hℓ_pt.exists_computableInO
@@ -1323,14 +1335,15 @@ private theorem false_of_expLazyDiagonal_subexp_verifier
   let K_sub : ℕ := K_t + Cc * 2 ^ dc * (C_el * K_t) ^ dc
   have hev1 : ∀ᶠ n : ℕ in atTop, 2 * p_pre n < 2 ^ n :=
     PolynomiallyBounded.eventually_lt_two_pow (by dsimp only [p_pre, p_out, p_mid, p_tm]; fun_prop)
-  have hev2 := Nat.eventually_poly_two_pow_nthRoot_le_two_pow C_p d_p K_sub (max dc 1)
+  have hev2 :=
+    Nat.eventually_poly_two_pow_nthRoot_le_two_pow (Nat.lt_succ_self d_p) C_p K_sub (max dc 1)
   obtain ⟨M₀, hM₀⟩ := eventually_atTop.mp (hev1.and hev2)
   have hH_in : expLazyDiagonal 1 ∈ NTIME encBits (fun n => 2 ^ n) := by
     rw [← hlang]
     refine setOf_exists_mem_NTIME_of_eventually (ℓ_len := ℓ_len) (M₀ := M₀) (C₀ := 2) hLO
       (hchkO.comp (hestO.comp hmkO)) fun x w hbig hw => ?_
     obtain ⟨hpre_lt, hsub_le⟩ := hM₀ x.length hbig
-    set A := 2 ^ Nat.nthRoot (d_p + 2) (C_p * (x.length + 1) ^ d_p)
+    set A := 2 ^ Nat.nthRoot (d_p + 1) (C_p * (x.length + 1) ^ d_p)
     have h1 : Tℓ x ≤ Cℓ * (x.length + 1) ^ dℓ := by simpa only [encBits_apply] using hCℓ x
     have h2 : Tm (x, w) ≤ p_tm x.length :=
       (hCm (x, w)).trans (Nat.mul_le_mul_left Cm (Nat.pow_le_pow_left (by
@@ -1374,7 +1387,7 @@ private theorem false_of_expLazyDiagonal_subexp_verifier
   exact expLazyDiagonal_notMem_NTIME 1 (by simpa only [one_mul] using hH_in)
 
 /-- **PCP-free IKW-regime subexponential white-box `CAPP` implies `NEXP ⊄ P/poly`**
-([ImpagliazzoKabanetsWigderson2002]): `±(1 / 6)`-error white-box `CAPP` in time and space
+([ImpagliazzoKabanetsWigderson2002]): `±(1 / 6)`-error white-box `CAPP` in time
 `O(2 ^ Nat.nthRoot r_exp n)` for all `d_s` and `r_exp ≥ 1` implies `NEXP ⊄ P/poly`. -/
 theorem exists_mem_NEXP_notMem_PPoly_of_forall_subexp_CAPP
     (hCAPP : HasForallSubexpDeMorganCAPP) :
@@ -1385,7 +1398,7 @@ theorem exists_mem_NEXP_notMem_PPoly_of_forall_subexp_CAPP
     exists_amplified_MA_env (fun L hL => mem_PPolyOn_encBits_iff.mpr (hAll L hL))
   obtain ⟨d_s, hd_s⟩ := exists_pow_of_poly_at_ge_one
     (f := fun n => C_v * (2 * n + 1 + C_q * (n + 1) ^ d_q + 1) ^ C_v + C_v) (by fun_prop)
-  obtain ⟨est, T_est, C_est, hestO, hest_spec⟩ := hCAPP d_s (d_p + 2) (by omega)
+  obtain ⟨est, T_est, _, C_est, hestO, hest_spec⟩ := hCAPP d_s (d_p + 1) (Nat.succ_pos d_p)
   let mkCirc (p : List Bool × List Bool) : Σ n, Circuit Boolean.signature n 1 :=
     let u := delimit p.1 ++ p.2
     ⟨p_ma.eval (undelimit u).length + (undelimit u).length + 1, C_ma u⟩
@@ -1424,31 +1437,33 @@ theorem exists_mem_NEXP_notMem_PPoly_of_forall_subexp_CAPP
     have hT := (hest_spec (mkCirc (x, y)) (hsz_ok x y hy)).2
     have hq_le : (mkCirc (x, y)).1 ≤ C_p * (x.length + 1) ^ d_p := by
       simpa only [mkCirc, undelimit_delimit_append] using hCp x.length
-    have hnr : 2 ^ Nat.nthRoot (d_p + 2) (mkCirc (x, y)).1 ≤
-        2 ^ Nat.nthRoot (d_p + 2) (C_p * (x.length + 1) ^ d_p) :=
-      Nat.pow_le_pow_right two_pos (Nat.nthRoot_mono (by omega) hq_le)
+    have hnr : 2 ^ Nat.nthRoot (d_p + 1) (mkCirc (x, y)).1 ≤
+        2 ^ Nat.nthRoot (d_p + 1) (C_p * (x.length + 1) ^ d_p) :=
+      Nat.pow_le_pow_right two_pos (Nat.nthRoot_mono (Nat.succ_ne_zero d_p) hq_le)
     nlinarith only [hT, hnr]
 
-/-- **PCP-free IKW-regime subexponential `NCᵏ`-`CAPP` implies `NEXP ⊄ NCᵏ`** (`k ≥ 1`;
-[ImpagliazzoKabanetsWigderson2002]; [Williams2014], Lemma 3.1): `±(1 / 6)`-error white-box
-`NCᵏ`-`CAPP` in time and space `O(2 ^ Nat.nthRoot r_exp n)` for all `d_s`, `c_d`, and `r_exp ≥ 1`
+/-- **PCP-free IKW-regime subexponential `NCᵏ`-`CAPP` implies `NEXP ⊄ NCᵏ`**
+([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Lemma 3.1): `±(1 / 6)`-error white-box
+`NCᵏ`-`CAPP` in time `O(2 ^ Nat.nthRoot r_exp n)` for all `d_s`, `c_d`, and `r_exp ≥ 1`
 implies `NEXP ⊄ NC k`. -/
-theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ} (hk : 1 ≤ k)
+theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ}
     (hCAPP : HasForallSubexpNCCAPP k) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · obtain ⟨L, hLP, hLnot⟩ := exists_mem_P_notMem_NC_zero
+    exact ⟨L, EXP_subset_NEXP (E_subset_EXP (P_subset_E hLP)), hLnot⟩
   classical
   by_contra! hAll
-  have hEval_NC := hAll _ (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
   obtain ⟨q_ma, p_ma, C_ma, C_v, C_p, d_p, C_q, d_q, hC_code, hCp, _, hC_sz_d, hC_gap⟩ :=
     exists_amplified_MA_env fun L hL => mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k (hAll L hL))
-  let P_bd (n : ℕ) : ℕ := C_p * (n + 1) ^ d_p
   let S_B (n : ℕ) : ℕ := C_v * (2 * n + 1 + C_q * (n + 1) ^ d_q + 1) ^ C_v + C_v
   obtain ⟨sE_bd, dE_bd, L_E, d_s, c_d, hLE_pb, hsE_x_pt, hdE_x_pt, hLE_x_pt, hd_s, hdep_comb,
-      hEnv_eval⟩ := exists_ncWireEvalEnv hk hEval_NC P_bd S_B
-    (by polytime [P_bd]) (by polytime [S_B])
-  obtain ⟨est, T_est, C_est, hestO, hest_spec⟩ := hCAPP d_s c_d (d_p + 2) (by omega)
+      hEnv_eval⟩ := exists_ncWireEvalEnv hk
+    (hAll _ (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P))))
+    (fun n => C_p * (n + 1) ^ d_p) S_B (by polytime) (by polytime [S_B])
+  obtain ⟨est, T_est, _, C_est, hestO, hest_spec⟩ := hCAPP d_s c_d (d_p + 1) (Nat.succ_pos d_p)
   let pairU (p : List Bool × List Bool) := delimit p.1 ++ p.2.take (q_ma.eval p.1.length)
-  let q_u (p : List Bool × List Bool) : ℕ :=
+  let q_u (p : List Bool × List Bool) :=
     p_ma.eval (undelimit (pairU p)).length + (undelimit (pairU p)).length + 1
   let B_fn (p : List Bool × List Bool) : Circuit Boolean.signature (q_u p) 1 := C_ma (pairU p)
   let tailW (p : List Bool × List Bool) := p.2.drop (q_ma.eval p.1.length)
@@ -1475,7 +1490,7 @@ theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ} (hk : 1 ≤
       (hdep : C.depth ≤ dE_bd x.length + Nat.clog 2 (B_fn (x, w)).size + 5) :
       |est ⟨_, C⟩ - (C.satCount Boolean.interpretation : ℚ) /
         (2 : ℚ) ^ (p_ma.eval x.length + x.length + 1)| ≤ 1 / 6 ∧
-      T_est ⟨_, C⟩ ≤ C_est * 2 ^ Nat.nthRoot (d_p + 2) (C_p * (x.length + 1) ^ d_p) + C_est := by
+      T_est ⟨_, C⟩ ≤ C_est * 2 ^ Nat.nthRoot (d_p + 1) (C_p * (x.length + 1) ^ d_p) + C_est := by
     have hq : q_u (x, w) = p_ma.eval x.length + x.length + 1 := by
       simp only [q_u, pairU, undelimit_delimit_append]
     have hspec := hest_spec ⟨_, C⟩
@@ -1484,7 +1499,7 @@ theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ} (hk : 1 ≤
       (hdep.trans (hdep_comb x.length (q_u (x, w)) _ (by omega) (hB_sz x w)))
     exact ⟨congrArg ((2 : ℚ) ^ ·) hq ▸ hspec.1, hspec.2.trans (Nat.add_le_add_right
       (Nat.mul_le_mul_left C_est (Nat.pow_le_pow_right two_pos
-        (Nat.nthRoot_mono (by omega) (hq.le.trans (hCp x.length))))) C_est)⟩
+        (Nat.nthRoot_mono (Nat.succ_ne_zero d_p) (hq.le.trans (hCp x.length))))) C_est)⟩
   have hbad_ok (x w : List Bool) := hEst x w (badCirc (x, w)).2
     ((size_verifyCircuitBM_le _ _ _ _).trans
       (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_left 8 (hB_sz x w)) _) (by decide)))
@@ -1506,36 +1521,34 @@ theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ} (hk : 1 ≤
         ((congrArg (· / _) (Nat.cast_add _ _)).trans (add_div _ _ _))
       linarith [(abs_le.mp (hbad_ok x w).1).1, (abs_le.mp (hout_ok x w).1).2]
     · obtain ⟨y, hy_len, hgap⟩ := (hC_gap x).1 hxH
-      let B := C_ma (delimit x ++ y)
       obtain ⟨E, hE_eval, hE_sz', hE_dep', hE_len'⟩ :=
-        hEnv_eval x.length _ B (by simpa only [P_bd, undelimit_delimit_append] using hCp x.length)
-          (hC_sz_d x y hy_len.le)
+        hEnv_eval x.length _ (C_ma (delimit x ++ y))
+          (by simpa only [undelimit_delimit_append] using hCp x.length) (hC_sz_d x y hy_len.le)
       let uE := delimit (Boolean.encCode E.code)
       let pad := List.replicate (L_E x.length - uE.length) false
       set w := y ++ (uE ++ pad)
       have hBO : (badCirc (x, w)).2.satCount Boolean.interpretation = 0 ∧
           (outCirc (x, w)).2.satCount Boolean.interpretation =
-            B.satCount Boolean.interpretation := by
+            (C_ma (delimit x ++ y)).satCount Boolean.interpretation := by
         have hdec := decodeWireEvalBM_frame_append E hE_sz' hE_dep' pad
         dsimp only [badCirc, outCirc, B_fn, q_u, tailW]
         have hu : pairU (x, w) = delimit x ++ y := by simp only [pairU, w, ← hy_len, List.take_left]
         rw [show w.drop (q_ma.eval x.length) = uE ++ pad by simp only [w, ← hy_len, List.drop_left]]
         generalize pairU (x, w) = u at hu ⊢
         subst hu
-        exact ⟨satCount_verifyCircuitBM_eq_zero_of_decode B hdec hE_eval,
-          satCount_outputCircuitBM_eq_of_decode B hdec hE_eval⟩
+        exact ⟨satCount_verifyCircuitBM_eq_zero_of_decode _ hdec hE_eval,
+          satCount_outputCircuitBM_eq_of_decode _ hdec hE_eval⟩
       exact ⟨w, by simp only [w, pad, uE, List.length_append, hy_len, List.length_replicate,
           Nat.add_sub_of_le hE_len'],
-        by simpa only [hBO.1, Nat.cast_zero, zero_div, sub_zero] using
-          (abs_le.mp (hbad_ok x w).1).2,
+        by simpa [hBO.1] using (abs_le.mp (hbad_ok x w).1).2,
         by linarith [(abs_le.mp (hBO.2 ▸ (hout_ok x w).1)).1]⟩
   exact false_of_expLazyDiagonal_subexp_verifier (ℓ_len := fun n => q_ma.eval n + L_E n)
     (chk := pairCheck) (by fun_prop) (ComputableInPolyTime.unary_add' (by polytime) hLE_x_pt)
     hbad_out_pt ((hestO.comp (ComputableInO.fst _ _)).prod (hestO.comp (ComputableInO.snd _ _)))
     (by polytime [pairCheck]) hlang (C_p := C_p) (d_p := d_p) (K_t := 2 * C_est) (K_m := 2)
     fun x w _ => by
-    dsimp only [Function.comp_apply]
-    nlinarith only [(hbad_ok x w).2, (hout_ok x w).2]
+      dsimp only [Function.comp_apply]
+      nlinarith only [(hbad_ok x w).2, (hout_ok x w).2]
 
 /-- **PCP-free IKW-regime subexponential `NCᵏ`-`CAPP` for all `k ≥ 1` implies
 `NEXP ⊄ ⋃ k, NC k`**. -/
@@ -1544,7 +1557,7 @@ theorem exists_mem_NEXP_notMem_iUnion_NC_of_forall_subexp_NC_CAPP
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ ⋃ k, NC k := by
   by_contra hAll; push Not at hAll
   obtain ⟨k₁, hk₁, hNC⟩ := exists_NEXP_subset_NC_of_NEXP_subset_iUnion_NC hAll
-  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP hk₁ (hCAPP k₁ hk₁)
+  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP (hCAPP k₁ hk₁)
   exact hnot (hNC L hL)
 
 end SubexpCAPPBridges

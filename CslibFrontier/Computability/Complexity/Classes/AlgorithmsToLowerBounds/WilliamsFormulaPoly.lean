@@ -544,7 +544,7 @@ theorem exists_mem_ENP_notMem_FormulaPoly_of_fast_FormulaSAT
     (hSat : HasSuperpolySavingsFormulaSAT) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits ∧ L ∉ FormulaPoly := by
   obtain ⟨L, hL, hnot⟩ :=
-    exists_mem_ENP_notMem_NC_of_fast_NC_SAT (k := 1) le_rfl
+    exists_mem_ENP_notMem_NC_of_fast_NC_SAT (k := 1)
       (hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT hSat)
   exact ⟨L, hL, by rwa [FormulaPoly_eq_NC_one]⟩
 
@@ -555,22 +555,9 @@ theorem exists_mem_NEXP_notMem_FormulaPoly_of_fast_FormulaSAT
     (hSat : HasSuperpolySavingsFormulaSAT) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ FormulaPoly := by
   obtain ⟨L, hL, hnot⟩ :=
-    exists_mem_NEXP_notMem_NC_of_fast_NC_SAT (k := 1) le_rfl
+    exists_mem_NEXP_notMem_NC_of_fast_NC_SAT (k := 1)
       (hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT hSat)
   exact ⟨L, hL, by rwa [FormulaPoly_eq_NC_one]⟩
-
-private theorem computableInO_space_le_time {α β : Type*} {f : α → β}
-    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {T S : α → ℕ}
-    (h : ComputableInO f encIn encOut T S) :
-    ComputableInO f encIn encOut T T := by
-  obtain ⟨c, hts⟩ := h.computableInBigO
-  obtain ⟨k, hlin⟩ := hts.exists_space_linear
-  refine ComputableInO.of_bounds hlin ((k + 1) * c + k + 1)
-    (fun a => Nat.mul_le_mul_right _ (by nlinarith))
-    (fun a => by
-      have : k * (c * (T a + 1)) + k ≤ (k * c + k) * (T a + 1) := by nlinarith
-      exact this.trans (Nat.mul_le_mul_right _ (by nlinarith)))
-    fun a => (hlin.length_le a).trans (Nat.mul_le_mul_right _ (by nlinarith))
 
 /-- **Polynomial-time bounded unfolding reduction from `Formula-CAPP` to `NC¹`-`CAPP`:**
 subexponential deterministic white-box `Formula-CAPP` on polynomial-size De Morgan formulas implies
@@ -596,8 +583,8 @@ theorem hasForallSubexpNCCAPP_one_of_forall_subexp_FormulaCAPP
     (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le (by omega : 0 < r_exp)
       (by omega : r_exp < 2 * r_exp) Cq dq 1)
   let C_fin : ℕ := Cq * (N₀ + 1) ^ dq * 2 ^ N₀ + 1
-  refine ⟨approx ∘ unfoldBounded c_d, fun c => T_u c + T_a (unfoldBounded c_d c), C_fin,
-    computableInO_space_le_time (hO_a.comp hO_u), fun c hsz hdep => ?_⟩
+  refine ⟨approx ∘ unfoldBounded c_d, fun c => T_u c + T_a (unfoldBounded c_d c), _, C_fin,
+    hO_a.comp hO_u, fun c hsz hdep => ?_⟩
   rw [pow_one] at hdep
   have hunf : (unfoldBounded c_d c).2 = c.2.toFormula 0 :=
     wireFormulaBounded_eq_wireFormula c.2.program _ _ ((c.2.outputDepths_le_depth 0).trans hdep)
@@ -652,7 +639,7 @@ theorem exists_mem_NEXP_notMem_FormulaPoly_of_forall_subexp_FormulaCAPP
     (hCapp : HasForallSubexpFormulaCAPP) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ FormulaPoly := by
   obtain ⟨L, hL, hnot⟩ :=
-    exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP (k := 1) le_rfl
+    exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP (k := 1)
       (hasForallSubexpNCCAPP_one_of_forall_subexp_FormulaCAPP hCapp)
   exact ⟨L, hL, by rwa [FormulaPoly_eq_NC_one]⟩
 

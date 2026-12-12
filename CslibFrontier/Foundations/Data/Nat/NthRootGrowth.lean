@@ -36,8 +36,8 @@ a hub such as `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure`.
 * `Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot`: for `0 < r`, if `V` is polynomially
   bounded and `S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`, then
   `2 ^ (c₀ * (log₂ (V + S) + 1) ^ k₀)` is eventually at most `2 ^ Nat.nthRoot r n`.
-* `Nat.eventually_poly_two_pow_nthRoot_le_two_pow`: stretched-exponential domination
-  `K * (2 ^ Nat.nthRoot (d_p + 2) (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n`.
+* `Nat.eventually_poly_two_pow_nthRoot_le_two_pow`: for `d_p < r`, stretched-exponential
+  domination `K * (2 ^ Nat.nthRoot r (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n`.
 -/
 
 public section
@@ -142,31 +142,32 @@ theorem Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
     _ = t ^ ((k₀ + 1) * r) := by rw [← pow_mul]
     _ ≤ n := htn
 
-/-- **Stretched-exponential domination by `2 ^ n`**: for any fixed `C_p, d_p, K, d_o`,
-`K * (2 ^ Nat.nthRoot (d_p + 2) (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n` for all
+/-- **Stretched-exponential domination by `2 ^ n`**: for any `d_p < r` and `C_p, K, d_o`,
+`K * (2 ^ Nat.nthRoot r (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n` for all
 sufficiently large `n`. -/
-theorem Nat.eventually_poly_two_pow_nthRoot_le_two_pow (C_p d_p K d_o : ℕ) :
+theorem Nat.eventually_poly_two_pow_nthRoot_le_two_pow {d_p r : ℕ} (hr : d_p < r)
+    (C_p K d_o : ℕ) :
     ∀ᶠ n : ℕ in atTop,
-      K * (2 ^ Nat.nthRoot (d_p + 2) (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n := by
+      K * (2 ^ Nat.nthRoot r (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n := by
   let D : ℕ := max d_o 1
   filter_upwards [eventually_ge_atTop
-    (max (2 * (K.size + d_o) + 2) ((2 * D) ^ (d_p + 2) * C_p * 2 ^ d_p + 1))] with n hn
+    (max (2 * (K.size + d_o) + 2) ((2 * D) ^ r * C_p * 2 ^ d_p + 1))] with n hn
   have hB : 2 * (K.size + d_o) + 2 ≤ n := (le_max_left _ _).trans hn
-  have hC : (2 * D) ^ (d_p + 2) * C_p * 2 ^ d_p + 1 ≤ n := (le_max_right _ _).trans hn
-  set a := Nat.nthRoot (d_p + 2) (C_p * (n + 1) ^ d_p)
-  have hpow_le : (2 * D * a) ^ (d_p + 2) ≤ n ^ (d_p + 2) := by
-    have ha : a ^ (d_p + 2) ≤ C_p * (n + 1) ^ d_p :=
-      Nat.pow_nthRoot_le (n := d_p + 2) (a := C_p * (n + 1) ^ d_p) (Or.inl (by omega))
+  have hC : (2 * D) ^ r * C_p * 2 ^ d_p + 1 ≤ n := (le_max_right _ _).trans hn
+  set a := Nat.nthRoot r (C_p * (n + 1) ^ d_p)
+  have hpow_le : (2 * D * a) ^ r ≤ n ^ r := by
+    have ha : a ^ r ≤ C_p * (n + 1) ^ d_p :=
+      Nat.pow_nthRoot_le (n := r) (a := C_p * (n + 1) ^ d_p) (Or.inl (by omega))
     have h2n : (n + 1) ^ d_p ≤ 2 ^ d_p * n ^ d_p := by
       rw [← mul_pow]; exact Nat.pow_le_pow_left (by omega) d_p
-    calc (2 * D * a) ^ (d_p + 2) = (2 * D) ^ (d_p + 2) * a ^ (d_p + 2) := mul_pow _ _ _
-      _ ≤ (2 * D) ^ (d_p + 2) * (C_p * (2 ^ d_p * n ^ d_p)) :=
+    calc (2 * D * a) ^ r = (2 * D) ^ r * a ^ r := mul_pow _ _ _
+      _ ≤ (2 * D) ^ r * (C_p * (2 ^ d_p * n ^ d_p)) :=
           Nat.mul_le_mul_left _ (ha.trans (Nat.mul_le_mul_left C_p h2n))
-      _ = ((2 * D) ^ (d_p + 2) * C_p * 2 ^ d_p) * n ^ d_p := by ring
+      _ = ((2 * D) ^ r * C_p * 2 ^ d_p) * n ^ d_p := by ring
       _ ≤ n * n ^ d_p := Nat.mul_le_mul_right _ (by omega)
-      _ ≤ n ^ 2 * n ^ d_p := Nat.mul_le_mul_right _ (by rw [sq]; exact Nat.le_mul_self n)
-      _ = n ^ (d_p + 2) := by rw [← pow_add, Nat.add_comm]
-  have h2Da : 2 * D * a ≤ n := (Nat.pow_le_pow_iff_left (by omega : d_p + 2 ≠ 0)).mp hpow_le
+      _ = n ^ (d_p + 1) := by rw [pow_succ']
+      _ ≤ n ^ r := Nat.pow_le_pow_right (by omega) hr
+  have h2Da : 2 * D * a ≤ n := (Nat.pow_le_pow_iff_left (by omega : r ≠ 0)).mp hpow_le
   have h1 : K * (2 ^ a + 1) ^ d_o ≤ 2 ^ (K.size + d_o * (a + 1)) := by
     rw [pow_add]
     refine Nat.mul_le_mul (Nat.lt_size_self K).le ?_
