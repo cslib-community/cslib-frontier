@@ -7,12 +7,9 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
-import Mathlib.Algebra.Algebra.Bilinear
-import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
@@ -240,6 +237,13 @@ example (xStar : ℕ) (stateWord : List Bool) :
 example (n : ℕ) (yStarWord stateWord : List Bool) :
     encWordGuessInput ⟨n, yStarWord, stateWord⟩ =
       encProd encUnary (encProd encBits encBits) (n, (yStarWord, stateWord)) := rfl
+
+example (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    (baseWord pkWord yStarWord : List Bool) :
+    encWordSelectiveInput P ⟨n, d, ⟨baseWord, pkWord⟩, yStarWord⟩ =
+      encProd encUnary
+        (encProd P.G₀.encDesc (encProd (encProd encBits encBits) encBits))
+        (n, (d, ((baseWord, pkWord), yStarWord))) := rfl
 
 example (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) encWordKeyPair
@@ -821,6 +825,159 @@ example :
           exact ⟨rRaw, hrRaw, hcore⟩
   rw [← hbind, hzero, PMF.support_pure] at hmem
   simp at hmem
+
+/- ### External `module` non-vacuity and game-unfolding checks for `TwoStageSecurity` -/
+
+/-- Concrete selective word-level VRF adversary reading `pk.baseWord`, querying the evaluation
+oracle at `0`, and combining the reply with `yStarWord`. -/
+private def selectiveQueryVrfAdversary (P : PairingGroupFamily) : SelectiveWordVRFAdversary P :=
+  fun _ _ pk yStarWord => do
+    let resp ← List.take 1 <$> ProbOracleComp.query ((), [])
+    return ((pk.baseWord.headD false == yStarWord.headD false) && resp.headD false)
+
+private theorem selectiveQueryVrfAdversary_isPPT (P : PairingGroupFamily) :
+    (selectiveQueryVrfAdversary P).IsPPT := by
+  have _ := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
+  unfold SelectiveWordVRFAdversary.IsPPT selectiveQueryVrfAdversary
+  realize_ppt
+
+/-- Concrete full two-stage adaptive word-level VRF adversary making a pre-challenge oracle query
+at `0` in `phase1`, adapting `xStar ∈ {1, 2}`, and making a **post-challenge** oracle query at `3`
+in `phase2`. -/
+private def twoStageQueryVrfAdversary (P : PairingGroupFamily) : TwoStageWordVRFAdversary P where
+  phase1 _ _ pk := do
+    let resp ← List.take 1 <$> ProbOracleComp.query ((), [])
+    return ⟨if resp.headD false then 2 else 1, List.take 1 pk.baseWord ++ resp⟩
+  phase2 _ yStarWord stateWord := do
+    let resp₂ ← List.take 1 <$> ProbOracleComp.query ((), [true, true])
+    return ((yStarWord.headD false == stateWord.headD false) && resp₂.headD false)
+
+private theorem twoStageQueryVrfAdversary_isPPT (P : PairingGroupFamily) :
+    (twoStageQueryVrfAdversary P).IsPPT := by
+  have _ := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
+  exact ⟨by realize_ppt [twoStageQueryVrfAdversary], by realize_ppt [twoStageQueryVrfAdversary]⟩
+
+-- External `module` efficiency certificate checks for both certified reductions on `primePairing`.
+example :
+    (dyWordSelectiveToQDBDHI primePairing (fun n => n + 2) (fun _ => 1)
+      (selectiveQueryVrfAdversary primePairing)).IsPPT :=
+  isPPT_dyWordSelectiveToQDBDHI primePairing (by realize_ppt) (by realize_ppt)
+    (selectiveQueryVrfAdversary_isPPT primePairing)
+
+example :
+    (dyWordAdaptiveToQDBDHI primePairing (fun n => n + 2)
+      (twoStageQueryVrfAdversary primePairing)).IsPPT :=
+  isPPT_dyWordAdaptiveToQDBDHI primePairing (by realize_ppt)
+    (twoStageQueryVrfAdversary_isPPT primePairing)
+
+-- Concrete unconditional advantage-bound checks on `primePairing` (no `QDBDHI` premise needed).
+example :
+    Game.advantage
+      (dyWordSelectiveGame primePairing (fun n => n + 2) (fun _ => 1) false
+        (fun _ => PMF.pure d5) (selectiveQueryVrfAdversary primePairing) 0)
+      (dyWordSelectiveGame primePairing (fun n => n + 2) (fun _ => 1) true
+        (fun _ => PMF.pure d5) (selectiveQueryVrfAdversary primePairing) 0) ≤
+      Game.advantage
+        (primePairing.qDbdhiRealGame (fun n => n + 1) (fun _ => PMF.pure d5)
+          (dyWordSelectiveToQDBDHI primePairing (fun n => n + 2) (fun _ => 1)
+            (selectiveQueryVrfAdversary primePairing)) 0)
+        (primePairing.qDbdhiRandomGame (fun n => n + 1) (fun _ => PMF.pure d5)
+          (dyWordSelectiveToQDBDHI primePairing (fun n => n + 2) (fun _ => 1)
+            (selectiveQueryVrfAdversary primePairing)) 0) +
+        6 / 2 ^ 0 + (4 * ((0 + 2 : ℕ) : ℝ≥0) + 2) *
+          (∑' d, (PMF.pure d5) d * (primePairing.G₀.order d : ℝ≥0∞)⁻¹).toNNReal :=
+  dyWordSelective_advantage_le primePairing (fun _ => PMF.pure d5)
+    (selectiveQueryVrfAdversary primePairing) 0 (by omega)
+
+example :
+    Game.advantage
+      (dyWordAdaptiveGame primePairing (fun n => n + 2) false
+        (fun _ => PMF.pure d5) (twoStageQueryVrfAdversary primePairing) 0)
+      (dyWordAdaptiveGame primePairing (fun n => n + 2) true
+        (fun _ => PMF.pure d5) (twoStageQueryVrfAdversary primePairing) 0) ≤
+      4 / 2 ^ 0 + (2 * ((0 + 2 : ℕ) : ℝ≥0) + 2) *
+          (∑' d, (PMF.pure d5) d * (primePairing.G₀.order d : ℝ≥0∞)⁻¹).toNNReal +
+        ((0 + 2 : ℕ) : ℝ≥0) * (2 / 2 ^ 0 + 2 * ((0 + 2 : ℕ) : ℝ≥0) *
+          (∑' d, (PMF.pure d5) d * (primePairing.G₀.order d : ℝ≥0∞)⁻¹).toNNReal) +
+        (dyadicSize (0 + 2 - 1) : ℝ≥0) *
+          Game.advantage
+            (primePairing.qDbdhiRealGame (fun n => n + 1) (fun _ => PMF.pure d5)
+              (dyWordAdaptiveToQDBDHI primePairing (fun n => n + 2)
+                (twoStageQueryVrfAdversary primePairing)) 0)
+            (primePairing.qDbdhiRandomGame (fun n => n + 1) (fun _ => PMF.pure d5)
+              (dyWordAdaptiveToQDBDHI primePairing (fun n => n + 2)
+                (twoStageQueryVrfAdversary primePairing)) 0) :=
+  dyWordAdaptive_advantage_le primePairing (fun _ => PMF.pure d5)
+    (twoStageQueryVrfAdversary primePairing) 0 (by omega)
+
+-- External `module` unfolding checks on `dyWordSelectiveGame` and `dyWordAdaptiveGame`:
+-- out-of-domain selective target, in-domain forbidden target query (`xStar = 0` queried by
+-- `selectiveQueryVrfAdversary`), and empty adaptive domain all evaluate to `PMF.pure false`.
+example (isRandom : Bool) (n : ℕ) :
+    dyWordSelectiveGame primePairing (fun _ => 2) (fun _ => 2) isRandom
+      (fun _ => PMF.pure d5) (selectiveQueryVrfAdversary primePairing) n = PMF.pure false := by
+  simp [dyWordSelectiveGame, Game.withSetup, dyWordSelectiveExperiment]
+
+example (isRandom : Bool) (n : ℕ) :
+    dyWordSelectiveGame primePairing (fun _ => 1) (fun _ => 0) isRandom
+      (fun _ => PMF.pure d5) (selectiveQueryVrfAdversary primePairing) n = PMF.pure false := by
+  simp only [dyWordSelectiveGame, Game.withSetup, dyWordSelectiveExperiment, Nat.zero_lt_one,
+    decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, ProbComp.eval_bind]
+  refine (congrArg _ (funext fun kp => ?_)).trans (PMF.bind_const _ _)
+  cases h : dyWordEvalWithProof primePairing d5 kp.sk kp.pk 0 with
+  | none => exact ProbComp.eval_pure false
+  | some out =>
+    have hq (yStarWord : List Bool) :
+        ProbComp.eval (((selectiveQueryVrfAdversary primePairing n d5 kp.pk yStarWord).runState
+          (dyVrfOracle primePairing 1 d5 kp.sk kp.pk)).run [] >>=
+          fun (b, queried) => pure (b && decide (0 ∉ queried))) = PMF.pure false := by
+      simp only [selectiveQueryVrfAdversary, ProbOracleComp.runState_bind,
+        ProbOracleComp.runState_map, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+        StateT.run_bind, StateT.run_map, StateT.run_pure]
+      dsimp only [StateT.run, dyVrfOracle]
+      simp [ofBits, h]
+    cases isRandom
+    · simp only [Bool.false_eq_true, ↓reduceIte, pure_bind, hq]
+    · simp only [↓reduceIte, pure_bind, ProbComp.eval_bind, hq, PMF.bind_const]
+
+example (isRandom : Bool) (n : ℕ) :
+    dyWordAdaptiveGame primePairing (fun _ => 0) isRandom
+      (fun _ => PMF.pure d5) (twoStageQueryVrfAdversary primePairing) n = PMF.pure false := by
+  simp [dyWordAdaptiveGame, Game.withSetup, dyWordAdaptiveExperiment,
+    PMF.map, Function.comp_def, PMF.bind_const]
+
+-- External `module` instantiations of `QDBDHI.dyWordSelectiveSecure` and
+-- `QDBDHI.dyWordAdaptiveSecure` parameterized over an arbitrary pairing group family `P` and
+-- setup distribution `setup` (avoiding the false `primePairing.QDBDHI` premise, since
+-- `not_qDbdhi_const` shows `QDBDHI` fails on the additive `ZMod p` fixture; `B n = n + 2`,
+-- `xStar _ = 1`, `degree n = n + 1` ensures `selectiveQueryVrfAdversary P`, which queries `0`,
+-- never self-aborts).
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (hQDBDHI : P.QDBDHI (fun n => n + 1) setup) :
+    Negligible fun n => Game.advantage
+      (dyWordSelectiveGame P (fun n => n + 2) (fun _ => 1) false
+        setup (selectiveQueryVrfAdversary P) n)
+      (dyWordSelectiveGame P (fun n => n + 2) (fun _ => 1) true
+        setup (selectiveQueryVrfAdversary P) n) := by
+  have hB : ComputableInPolyTime (fun n : ℕ => n + 2) encUnary encUnary := by realize_ppt
+  have hx : ComputableInPolyTime (fun _ : ℕ => (1 : ℕ)) encUnary encNat := by realize_ppt
+  have hdeg : ∀ᶠ n in Filter.atTop, n + 2 ≤ (n + 1) + 1 :=
+    Filter.Eventually.of_forall fun _ => le_rfl
+  exact QDBDHI.dyWordSelectiveSecure P hB hx hdeg hQDBDHI
+    (selectiveQueryVrfAdversary P) (selectiveQueryVrfAdversary_isPPT P)
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (hQDBDHI : P.QDBDHI (fun n => n + 1) setup) :
+    Negligible fun n => Game.advantage
+      (dyWordAdaptiveGame P (fun n => n + 2) false
+        setup (twoStageQueryVrfAdversary P) n)
+      (dyWordAdaptiveGame P (fun n => n + 2) true
+        setup (twoStageQueryVrfAdversary P) n) := by
+  have hB : ComputableInPolyTime (fun n : ℕ => n + 2) encUnary encUnary := by realize_ppt
+  have hdeg : ∀ᶠ n in Filter.atTop, n + 2 ≤ (n + 1) + 1 :=
+    Filter.Eventually.of_forall fun _ => le_rfl
+  exact QDBDHI.dyWordAdaptiveSecure P hB hdeg hQDBDHI
+    (twoStageQueryVrfAdversary P) (twoStageQueryVrfAdversary_isPPT P)
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 
