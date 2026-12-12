@@ -25,6 +25,7 @@ accepted iff `target = e₁` lies in the `F`-linear span of all rows of `{matrix
 ## Main definitions
 
 * `Cslib.Circuits.MonotoneSpanProgram`: a monotone span program over field `F` and `Party`.
+* `Cslib.Circuits.MonotoneSpanProgram.size`: total row count `∑ i, P.rowDim i`.
 * `Cslib.Circuits.MonotoneSpanProgram.target`: the unit row vector `e₁ = Pi.single 0 1`.
 * `Cslib.Circuits.MonotoneSpanProgram.rowSpan`: the row span of `{P.matrix i}_{i ∈ s}`.
 * `Cslib.Circuits.MonotoneSpanProgram.Accepts`: acceptance predicate `P.target ∈ P.rowSpan s`.
@@ -64,6 +65,11 @@ structure MonotoneSpanProgram (F Party : Type*) where
   matrix : (i : Party) → Matrix (Fin (rowDim i)) (Fin (tailDim + 1)) F
 
 namespace MonotoneSpanProgram
+
+/-- The size of a monotone span program `P` over a finite party set: the total number of matrix
+rows `∑ i, P.rowDim i`. -/
+@[expose] def size {F Party : Type*} [Fintype Party] (P : MonotoneSpanProgram F Party) : ℕ :=
+  ∑ i : Party, P.rowDim i
 
 section Span
 

@@ -23,6 +23,7 @@ and to maintained pages are not checked, because edits elsewhere would break the
 from __future__ import annotations
 
 import argparse
+from functools import cache
 import html
 import importlib.util
 import json
@@ -389,10 +390,9 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     repo = repo.resolve()
     manual = (manual or repo / "manual").resolve()
     errors: list[str] = []
-    documents = sorted(p for p in manual.rglob("*.md")
-                       if not EXCLUDED.intersection(p.relative_to(manual).parts))
-    document_set = set(documents)
-    edges = {p: set() for p in documents}
+    edges = {p: set() for p in sorted(manual.rglob("*.md"))
+             if not EXCLUDED.intersection(p.relative_to(manual).parts)}
+    heading_ids = cache(lambda path: anchors(path.read_text()))
     link_count = 0
     allowed_stale: set[tuple[str, int]] = set()
     sources: dict[Path, dict[str, list[tuple[int, int]]]] = {}
@@ -402,7 +402,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     def is_frozen(path: Path) -> bool:
         return within(path, manual) and frozen(path.relative_to(manual).as_posix())
 
-    for doc in documents:
+    for doc in edges:
         doc_frozen = is_frozen(doc)
         try:
             for key, value in check_markup(doc.read_text()).items():
@@ -440,12 +440,12 @@ def check(repo: Path, manual: Path | None = None) -> dict:
                 if not unchecked:
                     errors.append(f"{doc.relative_to(manual)}: missing local link: {url}")
                 continue
-            if target in document_set:
+            if target in edges:
                 edges[doc].add(target)
             fragment = unquote(parsed.fragment)
             if unchecked:
                 continue
-            if fragment and target.suffix == ".md" and fragment not in anchors(target.read_text()):
+            if fragment and target.suffix == ".md" and fragment not in heading_ids(target):
                 errors.append(f"{doc.relative_to(manual)}: missing Markdown anchor: {url}")
             elif fragment and target.suffix == ".lean" and re.fullmatch(r"L\d+(?:-L\d+)?", fragment):
                 problem = source_anchor_error(fragment, target.read_text().splitlines())
@@ -478,14 +478,14 @@ def check(repo: Path, manual: Path | None = None) -> dict:
                 errors.append(f"{doc.relative_to(manual)}: {MISNAMED_SOURCE_ANCHOR} (declared at "
                               f"{', '.join(f'L{n}' for n in starts)}): {url}")
     start = manual / "README.md"
-    if start not in document_set:
+    if start not in edges:
         errors.append("Missing manual/README.md entry page")
-    if manual / "AGENT_OPERATORS.md" not in document_set:
+    if manual / "AGENT_OPERATORS.md" not in edges:
         errors.append("Missing manual/AGENT_OPERATORS.md human driver manual")
     # Manuals without the builder (test fixtures) skip the chapter-list check; the builder's
     # check also requires AGENT_OPERATORS.md, which is reported above when absent.
     book_checked = ((manual / "data/build_manual.py").is_file()
-                    and manual / "AGENT_OPERATORS.md" in document_set)
+                    and manual / "AGENT_OPERATORS.md" in edges)
     if book_checked:
         errors.extend(book_input_errors(repo, manual))
     pending, reachable = [start], set()
@@ -496,7 +496,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
         reachable.add(path)
         pending.extend(edges.get(path, set()) - reachable)
     errors.extend(f"Unreachable manual page: {p.relative_to(manual)}"
-                  for p in sorted(document_set - reachable))
+                  for p in sorted(edges.keys() - reachable))
 
     rows = []
     for manifest in sorted((manual / "workflows/data").glob("*-excerpts.json")):
@@ -557,8 +557,8 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     errors.extend(f"Excerpt marker absent from manifests: {key}" for key in sorted(set(observed) - ids))
     if not rows:
         errors.append("No contextual Lean excerpts registered")
-    return {"status": "fail" if errors else "pass", "manual_documents": len(documents),
-            "frozen_documents": sum(map(is_frozen, documents)),
+    return {"status": "fail" if errors else "pass", "manual_documents": len(edges),
+            "frozen_documents": sum(map(is_frozen, edges)),
             "local_links_checked": link_count, "excerpts_checked": len(excerpt_results),
             "book_inputs_checked": book_checked, **visual_counts,
             "allowed_stale_source_anchors": sorted(f"{path}#L{line}" for path, line in allowed_stale),

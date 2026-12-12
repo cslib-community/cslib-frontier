@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
@@ -74,7 +74,7 @@ reifications and close by RUP.
   Algorithms*][DemirovicMcCreeshMcIlreeNordstromOertelSidorov2024]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL
 
@@ -86,7 +86,7 @@ namespace PBConstr
 
 /-- **The implication `⋀ R ⇒ c`** (§2.1 of the paper): each literal `ℓ` of `R` adds the term
 `d ¬ℓ`, for the degree `d` of `c`. A false literal of `R` satisfies it on its own. -/
-def impl (R : List (Literal ℕ)) (c : PBConstr) : PBConstr :=
+@[expose] def impl (R : List (Literal ℕ)) (c : PBConstr) : PBConstr :=
   ⟨R.map (fun l => (c.degree, Std.Sat.Literal.negate l)) ++ c.terms, c.degree⟩
 
 theorem holds_impl (σ : ℕ → Bool) (R : List (Literal ℕ)) (c : PBConstr) :
@@ -133,10 +133,12 @@ private theorem sing_insertCoeff (v : ℕ) (a : ℤ) (L : List (ℕ × ℤ)) :
   | cons e L ih =>
     obtain ⟨u, b⟩ := e
     by_cases h : u = v
-    · subst h; simp only [sing, insertCoeff, ↓reduceIte, List.map_cons, List.sum_cons,
-        Finsupp.single_add]; abel
+    · subst h
+      simp only [sing, insertCoeff, ↓reduceIte, List.map_cons, List.sum_cons, Finsupp.single_add]
+      abel
     · simp only [sing, insertCoeff, h, ↓reduceIte, List.map_cons, List.sum_cons] at ih ⊢
-      rw [ih]; abel
+      rw [ih]
+      abel
 
 private theorem sing_subLinear (L : List (ℕ × ℤ)) :
     ∀ L' : List (ℕ × ℤ), sing (VeriPB.subLinear L L') = sing L - sing L'
@@ -206,7 +208,8 @@ theorem not_mem_vars_negate {z : ℕ} {c : PBConstr} (h : z ∉ c.vars) : z ∉ 
 private theorem find_single (z : ℕ) (w : VeriPB.WVal) (v : ℕ) :
     VeriPB.Witness.find [(z, w)] v = if v = z then some w else none := by
   by_cases h : v = z
-  · subst h; simp [VeriPB.Witness.find]
+  · subst h
+    simp [VeriPB.Witness.find]
   · have hb : (z == v) = false := by simp [Ne.symm h]
     simp [VeriPB.Witness.find, List.find?, hb, h]
 
@@ -325,7 +328,9 @@ private theorem cf_add' (c d : PBConstr) : cf (c.add d).terms = cf c.terms + cf 
 private theorem bnd_add (c d : PBConstr) :
     bnd (c.add d) = max (bnd c + bnd d) (-(nP (cf c.terms + cf d.terms) : ℤ)) := by
   rw [add, bnd_normalize, cf_append]
-  simp only [bnd, negSum_append]; push_cast; ring_nf
+  simp only [bnd, negSum_append]
+  push_cast
+  ring_nf
 
 private theorem cf_mul' (k : ℕ) (c : PBConstr) : cf (c.mul k).terms = (k : ℤ) • cf c.terms := by
   rw [mul, cf_normalize, cf_map_mul]
@@ -333,24 +338,29 @@ private theorem cf_mul' (k : ℕ) (c : PBConstr) : cf (c.mul k).terms = (k : ℤ
 private theorem bnd_mul (k : ℕ) (c : PBConstr) :
     bnd (c.mul k) = max (k * bnd c) (-(nP ((k : ℤ) • cf c.terms) : ℤ)) := by
   rw [mul, bnd_normalize, cf_map_mul]
-  simp only [bnd, negSum_map_mul]; push_cast; ring_nf
+  simp only [bnd, negSum_map_mul]
+  push_cast
+  ring_nf
 
 /-- The negated-guard term of `⋀ R ⇒ c` on the literal `l`, as a coefficient. -/
 private theorem termCoeff_guard (a : ℕ) (l : Literal ℕ) :
     termCoeff (a, Std.Sat.Literal.negate l) = if l.2 then -(a : ℤ) else a := by
-  obtain ⟨v, b⟩ := l; cases b <;> simp [termCoeff, Std.Sat.Literal.negate]
+  obtain ⟨v, b⟩ := l
+  cases b <;> simp [termCoeff, Std.Sat.Literal.negate]
 
 private theorem cf_impl_single (l : Literal ℕ) (c : PBConstr) :
     cf (impl [l] c).terms =
       cf c.terms + Finsupp.single l.1 (if l.2 then -(c.degree : ℤ) else c.degree) := by
   rw [show (impl [l] c).terms = (c.degree, Std.Sat.Literal.negate l) :: c.terms from rfl, cf_cons,
     termCoeff_guard, add_comm]
-  obtain ⟨v, b⟩ := l; rfl
+  obtain ⟨v, b⟩ := l
+  rfl
 
 private theorem bnd_impl_single (l : Literal ℕ) (c : PBConstr) :
     bnd (impl [l] c) = bnd c - (if l.2 then (c.degree : ℤ) else 0) := by
   simp only [bnd, impl, List.map_cons, List.map_nil, List.singleton_append, negSum_cons]
-  obtain ⟨v, b⟩ := l; cases b <;> simp [Std.Sat.Literal.negate]
+  obtain ⟨v, b⟩ := l
+  cases b <;> simp [Std.Sat.Literal.negate]
 
 private theorem nP_impl_single {l : Literal ℕ} {c : PBConstr} (h : l.1 ∉ c.vars) :
     nP (cf (impl [l] c).terms) = nP (cf c.terms) + (if l.2 then c.degree else 0) := by
@@ -373,7 +383,8 @@ private theorem zpart {z : ℕ} :
         Bool.false_eq_true, cf_cons, Finsupp.add_apply, Finsupp.single_eq_same, ih₂]
       refine ⟨?_, by rw [Finsupp.single_add]⟩
       push_cast [ih₁]
-      simp [termCoeff, hp]; ring
+      simp [termCoeff, hp]
+      ring
     · have hz : (Finsupp.single (termVar t) (termCoeff t)) z = 0 :=
         Finsupp.single_eq_of_ne (Ne.symm ht)
       simp only [List.filter_cons, beq_iff_eq, ht, ↓reduceIte, cf_cons, Finsupp.add_apply, hz,
@@ -447,7 +458,8 @@ private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
     simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, zero_add] at hcoef
     cases hp : termPos t
     · rfl
-    · simp only [termCoeff, hp, ↓reduceIte] at hcoef; omega
+    · simp only [termCoeff, hp, ↓reduceIte] at hcoef
+      omega
   obtain ⟨hzs, hzc⟩ := zpart X.normalize.terms hneg
   have hfc := cf_filter_add (fun t => termVar t != z) X.normalize.terms
   have hfs := negSum_filter_add (fun t => termVar t != z) X.normalize.terms
@@ -456,7 +468,8 @@ private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
   simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, zero_add] at hzc hzs
   rw [substC_one hneg]
   have hGcf : cf (X.normalize.terms.filter (termVar · != z)) = γ := by
-    rw [hzc] at hfc; exact add_right_cancel hfc
+    rw [hzc] at hfc
+    exact add_right_cancel hfc
   have hGbnd : bnd ⟨X.normalize.terms.filter (termVar · != z), X.normalize.degree⟩ =
       bnd c.normalize := by
     have h1 := bnd_normalize X
@@ -491,7 +504,8 @@ private theorem toPB_pair {l : Literal ℕ} {z : ℕ} (h : l.1 ≠ z) :
   have : [l, (z, true)].Nodup := by
     simp only [List.nodup_cons, List.mem_singleton, List.not_mem_nil, not_false_eq_true,
       List.nodup_nil, and_true]
-    rintro rfl; exact h rfl
+    rintro rfl
+    exact h rfl
   simp [Clause.toPB, List.dedup_eq_self.2 this]
 
 /-- The common computation of guard resolution: `z ⇒ C` plus `deg C` times a constraint `d` of
@@ -508,13 +522,17 @@ private theorem toIneq_add_mul_of {z u : ℕ} {a : ℤ} {c d : PBConstr} (hz : z
       cf c.terms + Finsupp.single u (c.degree * a) := by
     rw [cf_impl_single, hδ, smul_add, Finsupp.smul_single, Finsupp.smul_single]
     simp only [↓reduceIte, smul_eq_mul, mul_one]
-    abel_nf; simp
+    abel_nf
+    simp
   have hnsum : nP (cf c.terms + Finsupp.single u (c.degree * a)) =
       nP (cf c.terms) + (-(c.degree * a)).toNat := nP_add_single _ hγu
-  have hdn : nP (cf d.terms) = (-a).toNat := by rw [hδ, nP_pair (Ne.symm huz)]; simp
+  have hdn : nP (cf d.terms) = (-a).toNat := by
+    rw [hδ, nP_pair (Ne.symm huz)]
+    simp
   have hmn : nP ((c.degree : ℤ) • cf d.terms) = (-(c.degree * a)).toNat := by
     rw [hδ, smul_add, Finsupp.smul_single, Finsupp.smul_single, nP_pair (Ne.symm huz)]
-    simp only [smul_eq_mul, mul_one]; omega
+    simp only [smul_eq_mul, mul_one]
+    omega
   have h1 := bnd_normalize (impl [(z, true)] c)
   have h2 := bnd_normalize d
   have h3 := bnd_mul c.degree d.normalize
@@ -553,7 +571,10 @@ theorem toIneq_resolveGuard_clause {z : ℕ} {s : Literal ℕ} {c : PBConstr} (h
   congr 1
   · cases b <;> simp
   · simp only [bnd] at *
-    cases b <;> simp; omega
+    cases b
+    · simp
+    · simp
+      omega
 
 /-- **Unwrapping by guard resolution, exactly**: `z ⇒ C` plus `deg C` times the unit clause `z`,
 both normalized, has the linear form of `C`, normalized, for `z` not in `C`. -/
@@ -563,8 +584,10 @@ theorem toIneq_resolveGuard_unit {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars) :
       c.normalize.toIneq := by
   obtain ⟨u, hu, huz⟩ : ∃ u, u ∉ c.vars ∧ u ≠ z := by
     refine ⟨(z :: c.vars).sum + 1, fun h => ?_, fun h => ?_⟩
-    · have := List.le_sum_of_mem (List.mem_cons_of_mem z h); omega
-    · have := List.le_sum_of_mem (List.mem_cons_self (a := z) (l := c.vars)); omega
+    · have := List.le_sum_of_mem (List.mem_cons_of_mem z h)
+      omega
+    · have := List.le_sum_of_mem (List.mem_cons_self (a := z) (l := c.vars))
+      omega
   rw [toIneq_add_mul_of (u := u) (a := 0) hz hu huz (by simp) (by simp [termCoeff])
     (by simp [bnd, negSum]), toIneq_eq' c.normalize, cf_normalize, bnd_normalize]
   simp
@@ -609,25 +632,25 @@ theorem stepTop_red_of_covered {F : List PBConstr} {obj : Option Objective} {s :
 /-! ### Reification -/
 
 /-- `z` is not a variable of the objective, the preserved set or the loaded order of `s`. -/
-def State.avoidsVar (s : State) (z : ℕ) : Bool :=
+@[expose] def State.avoidsVar (s : State) (z : ℕ) : Bool :=
   s.obj.all (fun f => !(f.lin.map (·.1)).contains z) && s.pres.all (fun P => !P.contains z) &&
     s.order.all (fun L => !(L.lits.map (·.1)).contains z)
 
 /-- `z` is **fresh** in `s`: it occurs in no constraint of the database or the core set, and
 `s.avoidsVar z`. -/
-def State.fresh (s : State) (z : ℕ) : Bool :=
+@[expose] def State.fresh (s : State) (z : ℕ) : Bool :=
   (s.db ++ s.core).all (fun e => !e.2.vars.contains z) && s.avoidsVar z
 
 /-- `red z ⇒ C : z ↦ 0`: introduce half of the reification of `C` by `z`. -/
-def reifyFwd (z : ℕ) (c : PBConstr) : TopStep :=
+@[expose] def reifyFwd (z : ℕ) (c : PBConstr) : TopStep :=
   .red (impl [(z, true)] c) [(z, .zero)] (some []) none
 
 /-- `red C ⇒ z : z ↦ 1`, with `C ⇒ z` written `¬z ⇒ ¬C`: the other half. -/
-def reifyBwd (z : ℕ) (c : PBConstr) : TopStep :=
+@[expose] def reifyBwd (z : ℕ) (c : PBConstr) : TopStep :=
   .red (impl [(z, false)] c.negate) [(z, .one)] (some []) none
 
 /-- **The reification `z ⇔ C`** (§2.2 of the paper): `z ⇒ C`, then `C ⇒ z`. -/
-def reify (z : ℕ) (c : PBConstr) : List TopStep := [reifyFwd z c, reifyBwd z c]
+@[expose] def reify (z : ℕ) (c : PBConstr) : List TopStep := [reifyFwd z c, reifyBwd z c]
 
 private theorem avoidsVar_parts {s : State} {z : ℕ} {w : WVal} (h : s.avoidsVar z = true) :
     presFree s.pres [(z, w)] = true ∧ (∀ L, s.order = some L → L.untouched [(z, w)] = true) ∧
@@ -679,7 +702,8 @@ theorem stepTop_reifyBwd {F : List PBConstr} {obj : Option Objective} {s : State
     fun e he => ?_
   have he' : e ∈ s.db ++ s.core := by split at he <;> simp [he]
   by_cases hz : z ∈ e.2.vars
-  · rw [hdb e he' hz]; exact Or.inr (weakImplies_reify hc hnc)
+  · rw [hdb e he' hz]
+    exact Or.inr (weakImplies_reify hc hnc)
   · exact Or.inl (touchedTrue_of_not_mem hz)
 
 /-- **The reification `z ⇔ C` is accepted** for a fresh `z` not in `C`, and `C` not a
@@ -711,7 +735,7 @@ theorem runTop_reify {F : List PBConstr} {obj : Option Objective} {s : State} {z
 /-- **Resolving a guard**: `pol a b K * +`, the constraint `a` plus `K` times the constraint `b`.
 For `a` the implication `r ⇒ C` with reification coefficient `K` and `b` the clause `¬s ∨ r`
 (`s ⇒ r`), it derives `s ⇒ C`; for `b` the unit clause `r`, it unwraps `C` (§2.2 of the paper). -/
-def resolveGuard (a b K : ℕ) : Step := .pol [.id a, .id b, .mul K, .add]
+@[expose] def resolveGuard (a b K : ℕ) : Step := .pol [.id a, .id b, .mul K, .add]
 
 /-- **A guard resolution is accepted** when both constraints exist and `K` is positive: it adds
 `c₁ + K c₂`, normalized, at the next number. -/

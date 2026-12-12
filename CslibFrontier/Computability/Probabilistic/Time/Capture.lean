@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
-import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 
 /-!
 # Keeping the input word across an explicit-time halting computation
