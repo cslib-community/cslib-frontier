@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Basic
 public import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 /-!
@@ -46,25 +45,27 @@ open Finset Matrix
 
 namespace Cslib.SubspaceExpr
 
-variable {K J : Type} [Field K]
+variable {K J : Type*} [Field K]
 
 namespace PPExpr
 
-variable {e : Type} [Fintype e]
+variable {e : Type*} [Fintype e]
 
 /-- The direct sum of `n` copies of an expression. -/
 @[expose, reducible] def pow (T : PPExpr K J e) (n : ℕ) : PPExpr K J (Σ _ : Fin n, e) :=
   dsum fun _ => T
 
 omit [Fintype e] in
-private theorem mem_eval_pow {M : Type} [AddCommGroup M] [Module K M] (T : PPExpr K J e) (n : ℕ)
+private theorem mem_eval_pow {M : Type*} [AddCommGroup M] [Module K M] (T : PPExpr K J e) (n : ℕ)
     (S : J → Submodule K M) (v : (Σ _ : Fin n, e) → M) :
     v ∈ (T.pow n).eval S ↔ ∀ l, (fun c => v ⟨l, c⟩) ∈ T.eval S :=
   mem_eval_dsum _ S v
 
 end PPExpr
 
-variable {e m : Type} [Fintype e] [Fintype m]
+section LowerMatrix
+
+variable {e m : Type*} [Fintype e] [Fintype m]
 
 /-- The block lower-triangular matrix `L_{k l} = B_{k - l}` for `l ≤ k < n`: the first `n`
 coefficients of `B(t) p(t)` from the first `n` coefficients of `p`. -/
@@ -74,7 +75,7 @@ coefficients of `B(t) p(t)` from the first `n` coefficients of `p`. -/
 
 section MatMapLower
 
-variable {M : Type} [AddCommGroup M] [Module K M]
+variable {M : Type*} [AddCommGroup M] [Module K M]
 
 omit [Fintype m] in
 private theorem matMap_lowerMat (B : ℕ → Matrix m e K) {n : ℕ} (v :
@@ -87,6 +88,10 @@ private theorem matMap_lowerMat (B : ℕ → Matrix m e K) {n : ℕ} (v :
   split_ifs <;> simp [matMap_apply]
 
 end MatMapLower
+
+end LowerMatrix
+
+variable {e m : Type} [Fintype e] [Fintype m]
 
 namespace DimCalculus
 
@@ -127,7 +132,7 @@ private theorem unshift_mul_shift (n : ℕ) :
 
 section Maps
 
-variable {M : Type} [AddCommGroup M] [Module K M]
+variable {M : Type*} [AddCommGroup M] [Module K M]
 
 omit [DecidableEq e] in
 private theorem matMap_proj0 {n : ℕ} (u : (Σ _ : Fin (n + 1), m) → M) (r : m) :
@@ -245,7 +250,7 @@ theorem dim_lower (B : ℕ → Matrix m e K) (T : PPExpr K J e) (n : ℕ) :
 /-! ### Interpolation -/
 
 /-- The value `B(a) = ∑_{j ≤ b} a^j B_j` of a polynomial matrix. -/
-@[expose] def evalPoly (B : ℕ → Matrix m e K) (b : ℕ) (a : K) : Matrix m e K :=
+@[expose] def evalPoly {e m : Type*} (B : ℕ → Matrix m e K) (b : ℕ) (a : K) : Matrix m e K :=
   ∑ j ∈ range (b + 1), a ^ j • B j
 
 /-- The coefficients of `B(t) p(t)` of degree less than `q` from those of `p` of degree less than
