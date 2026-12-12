@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.MachineLearning.Replicable.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -29,8 +26,9 @@ algorithms:
   marginal output distribution and the disagreement probability.
 * **Two-stage adaptive composition** (`Algorithm.seqPair`, `Algorithm.seqBind`): running `A₁` on
   the first `m₁` samples with seed `r₁`, then choosing a second algorithm `run₂ a` from its output
-  and running it on `m₂` fresh samples with an independent shared seed `r₂ ~ seed₂`, sums the
-  replicability parameters (`ρ₁ + ρ₂`).
+  and running it on `m₂` fresh samples with an independent shared seed `r₂ ~ seed₂`, satisfies the
+  exact diagonal-weighted disagreement identity (`Algorithm.disagreeProb_seqPair_eq`) and sums
+  uniform replicability parameters (`ρ₁ + ρ₂`).
 * **`k`-fold block composition** (`Algorithm.pi`, `Algorithm.replicate`): running `k` replicable
   algorithms on disjoint blocks of `m` samples with independent shared seeds sums their
   replicability parameters (`∑ j, ρ j`, or `k * ρ` for `replicate`), and its marginal is the
@@ -47,9 +45,6 @@ algorithms:
 
 ## Main results
 
-* `Algorithm.disagreeProb_seqPair_eq` gives the exact recursive disagreement law, weighting
-  each continuation by the mass of the corresponding common first answer.
-
 * `Cslib.MachineLearning.Replicable.iid_map_splitSample`,
   `Cslib.MachineLearning.Replicable.iid_bind_splitSample`,
   `Cslib.MachineLearning.Replicable.iid_map_block`,
@@ -57,9 +52,10 @@ algorithms:
   `iid`.
 * `Cslib.MachineLearning.Replicable.IsReplicableFor.pad`,
   `Cslib.MachineLearning.Replicable.IsAccurateFor.pad`: padding invariance.
-* `Cslib.MachineLearning.Replicable.IsReplicableFor.seqPair`,
-  `Cslib.MachineLearning.Replicable.IsReplicableFor.seqBind`: additive replicability under
-  two-stage adaptive composition.
+* `Cslib.MachineLearning.Replicable.Algorithm.disagreeProb_seqPair_eq`,
+  `Cslib.MachineLearning.Replicable.IsReplicableFor.seqPair`,
+  `Cslib.MachineLearning.Replicable.IsReplicableFor.seqBind`: exact diagonal-weighted
+  disagreement law and additive replicability under two-stage adaptive composition.
 * `Cslib.MachineLearning.Replicable.Algorithm.marginal_replicate`: the marginal of `k` independent
   repetitions is `Probability.PMF.iid (A.marginal D) k`.
 * `Cslib.MachineLearning.Replicable.IsReplicableFor.pi`,
@@ -254,10 +250,13 @@ private theorem pairedOutput_seqPair {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
   simp_rw [hS₁, hS₂]
   pmf_swap
 
-/-- Original exact disagreement law for a transcript. The second-stage seed is shared
-between the two executions but fresh relative to the first seed and both first samples.
-Each continuation can itself be a sequential transcript on fresh blocks, so the identity
-can be applied recursively without normalizing a zero-probability diagonal entry. -/
+/-- Original exact disagreement law for two-stage adaptive composition (`seqPair`): the
+disagreement probability equals the first-stage disagreement probability plus the sum over common
+first-stage outputs `a` of the diagonal paired-output mass `(A₁.pairedOutput D (a, a)).toReal`
+weighted by the continuation's disagreement probability. The second-stage seed is shared between
+the two executions and independent of the first seed and both first samples. Because zero-mass
+diagonal entries contribute zero without conditioning, the identity holds over arbitrary output
+types and applies recursively to nested `seqPair` transcripts. -/
 theorem disagreeProb_seqPair_eq {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
     (A₁ : Algorithm X Ω₁ α m₁) (seed₂ : PMF Ω₂)
     (run₂ : α → (Fin m₂ → X) → Ω₂ → PMF γ) (D : PMF X) :
@@ -270,19 +269,14 @@ theorem disagreeProb_seqPair_eq {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
   let err (a : α) := ((Algorithm.mk seed₂ (run₂ a)).pairedOutput D).toOuterMeasure {u | u.1 ≠ u.2}
   let extra (u : α × α) := if u.1 = u.2 then p u * err u.1 else 0
   have hdiag : (∑' u, extra u) = ∑' a, p (a, a) * err a := by
-    rw [ENNReal.tsum_prod']
-    refine tsum_congr fun a => ?_
-    rw [tsum_eq_single a]
-    · simp [extra]
-    · intro b hb
-      simp [extra, Ne.symm hb]
+    rw [tsum_prod']
+    exact tsum_congr fun a => tsum_ite_eq' a fun b => p (a, b) * err a
   have hmass : q.toOuterMeasure {u | u.1 ≠ u.2} =
       p.toOuterMeasure {u | u.1 ≠ u.2} + ∑' a, p (a, a) * err a := by
     dsimp only [q]
     rw [pairedOutput_seqPair, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply,
-      ← hdiag, ← ENNReal.tsum_add]
-    apply tsum_congr
-    rintro ⟨a, b⟩
+      ← hdiag, ← tsum_add]
+    refine tsum_congr fun ⟨a, b⟩ => ?_
     rw [PMF.toOuterMeasure_map_apply]
     by_cases h : a = b
     · subst b
@@ -293,12 +287,8 @@ theorem disagreeProb_seqPair_eq {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
   have hfin : (∑' a, p (a, a) * err a) ≠ ⊤ :=
     ne_top_of_le_ne_top (Probability.PMF.toOuterMeasure_ne_top q {u | u.1 ≠ u.2})
       (le_add_self.trans_eq hmass.symm)
-  change (q.toOuterMeasure {u | u.1 ≠ u.2}).toReal = _
-  rw [hmass, ENNReal.toReal_add (Probability.PMF.toOuterMeasure_ne_top _ _) hfin,
-    ENNReal.tsum_toReal_eq (f := fun a => p (a, a) * err a)
-      (fun a => ENNReal.mul_ne_top (PMF.apply_ne_top p (a, a))
-      (Probability.PMF.toOuterMeasure_ne_top _ _))]
-  simp only [ENNReal.toReal_mul, err, p, disagreeProb]
+  ennreal_to_real at hmass
+  exact hmass
 
 theorem disagreeProb_seqPair_le {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
     (A₁ : Algorithm X Ω₁ α m₁) (seed₂ : PMF Ω₂)
