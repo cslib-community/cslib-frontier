@@ -35,8 +35,9 @@ on `ShrinkageTree.chooseFreeSet` and `Canonicalizer`.
   binary-tape encodings.
 * `branchWeightedStep`, `branchWeightedPass`, `bruteForceWeighted`, `varDegToks`,
   `splitHeavyNode`, `heavyBranchStep`, `heavyBranchPass`, `heavyStage`, `fixBranchStep`,
-  `fixBranchPass`, `decompAndChoose`, `fixStage`, `roundHdr`, `roundStopFlag`, `roundBadNext`,
-  `roundWork`, `shrinkRoundElse`, `shrinkRound`, `talFinalUniq`, `talFinalStage`, `talSharpSAT`:
+  `fixBranchPass`, `decompAndChoose`, `fixStage`, `roundHdr`, `roundStopFlag`, `roundBX`,
+  `roundReassembled`, `roundBadNext`, `roundWork`, `shrinkRoundElse`, `shrinkRound`,
+  `talFinalUniq`, `talFinalStage`, `talInitState`, `talSharpSAT`:
   executable stages of the deterministic subcubic `#FormulaSAT` algorithm.
 
 ## Main results
@@ -478,13 +479,13 @@ enc_structure encHeavyNode : HeavyNode where
   lightVars : (encList encNat),
   toks : encNnfToks
 
-/-- Binary-tape encoding of `MinNnfEntry`. -/
+/-- Binary-tape encoding of `MinNnfEntry` (unary `leafSz`, bit-list `tt`, NNF tokens `toks`). -/
 enc_structure encMinNnfEntry : MinNnfEntry where
   tt : encBits,
   leafSz : encUnary,
   toks : encNnfToks
 
-/-- Binary-tape encoding of `MacroTok`. -/
+/-- Binary-tape encoding of `MacroTok` (unary `tag`, NNF token list `comp`). -/
 enc_structure encMacroTok : MacroTok where
   tag : encUnary,
   comp : encNnfToks
@@ -517,7 +518,7 @@ structure RoundEnv where
   table : List MinNnfEntry
   deriving DecidableEq
 
-/-- Binary-tape encoding of `RoundEnv`. -/
+/-- Binary-tape encoding of `RoundEnv` (unary variable count `n`, table list `table`). -/
 enc_structure encRoundEnv : RoundEnv where
   n : encUnary,
   table : (encList encMinNnfEntry)
@@ -536,7 +537,8 @@ structure RoundState where
   bad : ℕ
   deriving DecidableEq
 
-/-- Binary-tape encoding of `RoundState`. -/
+/-- Binary-tape encoding of `RoundState` (unary `nCur`/`lCur`, binary `bad`, `encRoundEnv` `env`).
+-/
 enc_structure encRoundState : RoundState where
   env : encRoundEnv,
   nCur : encUnary,
@@ -605,7 +607,7 @@ structure HeavyStageIn where
   nodes : List FormulaNode
   deriving DecidableEq
 
-/-- Binary-tape encoding of `HeavyStageIn`. -/
+/-- Binary-tape encoding of `HeavyStageIn` (unary `hCnt`/`dMax`, node list `nodes`). -/
 enc_structure encHeavyStageIn : HeavyStageIn where
   hCnt : encUnary,
   dMax : encUnary,
@@ -629,7 +631,7 @@ structure FixParam where
   fCnt : ℕ
   deriving DecidableEq
 
-/-- Binary-tape encoding of `FixParam`. -/
+/-- Binary-tape encoding of `FixParam` (unary `mLo`/`fCnt`, binary `bX`, `encRoundEnv` `env`). -/
 enc_structure encFixParam : FixParam where
   env : encRoundEnv,
   bX : encNat,
@@ -644,7 +646,7 @@ structure FixStageIn where
   nodes : List FormulaNode
   deriving DecidableEq
 
-/-- Binary-tape encoding of `FixStageIn`. -/
+/-- Binary-tape encoding of `FixStageIn` (`encFixParam` with unary `n`/`mLo`/`fCnt`, node list). -/
 enc_structure encFixStageIn : FixStageIn where
   param : encFixParam,
   nodes : (encList encFormulaNode)
@@ -668,7 +670,7 @@ structure RoundHdr where
   lCur : ℕ
   deriving DecidableEq
 
-/-- Binary-tape encoding of `RoundHdr`. -/
+/-- Binary-tape encoding of `RoundHdr` (unary `nCur`/`lCur`, `encRoundEnv` `env`). -/
 enc_structure encRoundHdr : RoundHdr where
   env : encRoundEnv,
   nCur : encUnary,
@@ -683,23 +685,31 @@ def roundHdr (st : RoundState) : RoundHdr := ⟨st.env, st.nCur, st.lCur⟩
 def roundStopFlag (q : ℕ) (h : RoundHdr) : Bool :=
   decide (h.nCur < 8 * 2 ^ talA h.env.n * talStop q h.env.n) || decide (h.nCur < 20)
 
+/-- Expected post-restriction leaf-size threshold `bX` for an active `shrinkRound` step. -/
+@[expose]
+def roundBX (q C_nat : ℕ) (h : RoundHdr) : ℕ :=
+  let a := talA h.env.n
+  (3 * C_nat * h.lCur) / 2 ^ (2 * a - (a / (2 * q) + 1)) + 16
+
+/-- Active-round reassembled node list produced by `heavyStage` followed by `fixStage`. -/
+@[expose]
+def roundReassembled (q C_nat : ℕ) (st : RoundState) : List FormulaNode :=
+  let a := talA st.env.n
+  let hCnt := st.nCur / 10
+  let n' := st.nCur - hCnt
+  let mLo := n' / (2 * 2 ^ a)
+  let fCnt := n' - mLo
+  let dMax := 10 * st.lCur / st.nCur
+  let bX := roundBX q C_nat (roundHdr st)
+  fixStage ⟨⟨st.env, bX, mLo, fCnt⟩, heavyStage ⟨hCnt, dMax, st.good⟩⟩
+
 /-- Bad nodes produced in one active step of `shrinkRound`. -/
 @[expose]
 def roundBadNext (q C_nat : ℕ) (st : RoundState) : List FormulaNode :=
   if roundStopFlag q (roundHdr st) then []
   else
-    let a := talA st.env.n
-    let hCnt := st.nCur / 10
-    let n' := st.nCur - hCnt
-    let mLo := n' / (2 * 2 ^ a)
-    let fCnt := n' - mLo
-    let dMax := 10 * st.lCur / st.nCur
-    let eShrink := 2 * a - (a / (2 * q) + 1)
-    let bX := (3 * C_nat * st.lCur) / 2 ^ eShrink + 16
-    let lNext := 2 * bX
-    let lightNodes := heavyStage ⟨hCnt, dMax, st.good⟩
-    let reassembled := fixStage ⟨⟨st.env, bX, mLo, fCnt⟩, lightNodes⟩
-    reassembled.filter fun p => decide (lNext < leafCountToks p.toks)
+    let lNext := 2 * roundBX q C_nat (roundHdr st)
+    (roundReassembled q C_nat st).filter fun p => decide (lNext < leafCountToks p.toks)
 
 /-- Work-budget parameter measuring branching volume in one `shrinkRound` call. -/
 @[expose]
@@ -712,17 +722,9 @@ def roundWork (q C_nat : ℕ) (st : RoundState) : ℕ :=
 /-- Active (non-halting) branch body of `shrinkRound`. -/
 @[expose]
 def shrinkRoundElse (q C_nat : ℕ) (st : RoundState) : RoundState :=
-  let a := talA st.env.n
-  let hCnt := st.nCur / 10
-  let n' := st.nCur - hCnt
-  let mLo := n' / (2 * 2 ^ a)
-  let fCnt := n' - mLo
-  let dMax := 10 * st.lCur / st.nCur
-  let eShrink := 2 * a - (a / (2 * q) + 1)
-  let bX := (3 * C_nat * st.lCur) / 2 ^ eShrink + 16
-  let lNext := 2 * bX
-  let lightNodes := heavyStage ⟨hCnt, dMax, st.good⟩
-  let reassembled := fixStage ⟨⟨st.env, bX, mLo, fCnt⟩, lightNodes⟩
+  let mLo := (st.nCur - st.nCur / 10) / (2 * 2 ^ talA st.env.n)
+  let lNext := 2 * roundBX q C_nat (roundHdr st)
+  let reassembled := roundReassembled q C_nat st
   let goodNext := reassembled.filter fun p => decide (leafCountToks p.toks ≤ lNext)
   let badNext := reassembled.filter fun p => decide (lNext < leafCountToks p.toks)
   let badSat := bruteForceWeighted mLo (badNext.map fun p => ⟨p.vars, p.toks, 1⟩)
@@ -763,11 +765,18 @@ structure FinalIn where
   state : RoundState
   deriving DecidableEq
 
-/-- Binary-tape encoding of `FinalIn`. -/
+/-- Binary-tape encoding of `FinalIn` (unary `m`/`bKey`, `encRoundState` `state`). -/
 enc_structure encFinalIn : FinalIn where
   m : encUnary,
   bKey : encUnary,
   state : encRoundState
+
+/-- Initial round state built from a De Morgan formula `x`. -/
+@[expose]
+def talInitState (x : Σ n, Formula signature n) : RoundState :=
+  let initToks := simplifyNnfToks (formulaTokensToNnf x.2.tokens)
+  ⟨⟨x.1, buildMinNnfTable (2 * talK x.1) (x.1 + 64)⟩,
+    x.1, leafCountToks initToks, [⟨List.range x.1, initToks⟩], 0⟩
 
 /-- Deterministic subexponential-savings exact `#FormulaSAT` algorithm on
 `(Σ n, Formula signature n)`. Returns `0` when the guarded subcubic leaf-size promise checked by
@@ -783,12 +792,18 @@ def talSharpSAT (q C_nat N₀ : ℕ) (x : Σ n, Formula signature n) : ℕ :=
     if n < N₀ then
       bruteForceWeighted n [⟨List.range n, initToks, 1⟩]
     else
-      let table := buildMinNnfTable (2 * talK n) (n + 64)
-      let l0 := leafCountToks initToks
-      let st0 : RoundState := ⟨⟨n, table⟩, n, l0, [⟨List.range n, initToks⟩], 0⟩
+      let st0 := talInitState x
       let stT := (shrinkRound q C_nat)^[Nat.log 2 (n + 4)] st0
       let m := talM q n
-      let bKey := (2 * (l0 + 64) + 1) * (2 * (n.size + 11) + 1) + 2
+      let bKey := (2 * (st0.lCur + 64) + 1) * (2 * (n.size + 11) + 1) + 2
       talFinalStage m bKey stT
+
+/-! ### Concrete guard-boundary and executability checks -/
+
+private example : talGuardBool 16 ⟨1, .input 0⟩ = false := by decide
+private example : talGuardBool 17 ⟨1, .input 0⟩ = true := by decide
+private example : formulaTokensToNnf (Formula.input (0 : Fin 1)).tokens = [⟨1, 0⟩] := rfl
+private example : talSharpSAT 16 1 10 ⟨1, .input 0⟩ = 0 := by decide
+private example : talSharpSAT 17 1 10 ⟨1, .input 0⟩ = 1 := by decide
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT

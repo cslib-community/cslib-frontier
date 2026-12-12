@@ -393,6 +393,15 @@ theorem occ_nnfRestrict_eq_zero {n : ℕ} (ρ : PartialAssignment (Fin n))
     · cases hρ : ρ j <;> simp [nnfRestrict, hρ, hji]
   | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, ihA, ihB]
 
+/-- Syntactic restriction never increases the occurrence count of any variable. -/
+theorem occ_nnfRestrict_le {n : ℕ} (ρ : PartialAssignment (Fin n))
+    (i : Fin n) (G : DMFormula n) :
+    (nnfRestrict ρ G).occ i ≤ G.occ i := by
+  induction G with
+  | const _ => simp [nnfRestrict, DMFormula.occ]
+  | lit j p => cases h : ρ j <;> simp [nnfRestrict, h, DMFormula.occ]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, DMFormula.occ]; omega
+
 private theorem map_substTok_nnfToTokens {n : ℕ} (ρ : PartialAssignment (Fin n))
     (rho : List (ℕ × Bool))
     (hrho : ∀ i : Fin n, (rho.find? fun p => decide (p.1 = i.val)).map Prod.snd = ρ i)
@@ -654,23 +663,59 @@ private theorem nnfTokCode_inj_on_valid {v : ℕ} {t₁ t₂ : NnfTok}
     (heq : nnfTokCode v t₁ = nnfTokCode v t₂) : t₁ = t₂ := by
   rw [← decodeNnfTokCode_nnfTokCode h₁, ← decodeNnfTokCode_nnfTokCode h₂, heq]
 
-private theorem mem_nnfToTokens_valid {v : ℕ} (G : DMFormula v) {t : NnfTok}
+/-- Every token appearing in `nnfToTokens G` is either a positive/negative literal for a variable
+occurring in `G` (`G.occ i ≠ 0`, `varIdx = i.val < v`) or one of the four constant/connective
+tokens `⟨2, 0⟩`, `⟨3, 0⟩`, `⟨4, 0⟩`, `⟨5, 0⟩`. -/
+theorem mem_nnfToTokens_valid {v : ℕ} (G : DMFormula v) {t : NnfTok}
     (ht : t ∈ nnfToTokens G) :
-    (t.tag = 0 ∧ t.varIdx < v) ∨ (t.tag = 1 ∧ t.varIdx < v) ∨
+    (∃ i : Fin v, G.occ i ≠ 0 ∧ (t.tag = 0 ∨ t.tag = 1) ∧ t.varIdx = i.val) ∨
       t = ⟨2, 0⟩ ∨ t = ⟨3, 0⟩ ∨ t = ⟨4, 0⟩ ∨ t = ⟨5, 0⟩ := by
   induction G with
   | const c =>
     cases c <;> simp only [nnfToTokens, List.mem_singleton] at ht <;> subst ht <;> simp
   | lit i p =>
-    cases p <;> simp only [nnfToTokens, List.mem_singleton] at ht <;> subst ht
-    · exact Or.inr (Or.inl ⟨rfl, i.isLt⟩)
-    · exact Or.inl ⟨rfl, i.isLt⟩
+    cases p <;> simp only [nnfToTokens, List.mem_singleton] at ht <;> subst ht <;>
+      exact Or.inl ⟨i, by simp [DMFormula.occ], by simp, rfl⟩
   | and _ _ ihA ihB | or _ _ ihA ihB =>
     simp only [nnfToTokens, List.cons_append, List.mem_cons, List.mem_append] at ht
     rcases ht with rfl | hA | hB
     · simp
-    · exact ihA hA
-    · exact ihB hB
+    · rcases ihA hA with ⟨i, hi, h1, h2⟩ | h
+      · exact Or.inl ⟨i, by simp [DMFormula.occ]; omega, h1, h2⟩
+      · exact Or.inr h
+    · rcases ihB hB with ⟨i, hi, h1, h2⟩ | h
+      · exact Or.inl ⟨i, by simp [DMFormula.occ]; omega, h1, h2⟩
+      · exact Or.inr h
+
+/-- Pigeonhole cardinality bound: any list `l` mapping injectively into `List NnfTok` streams of
+length at most `2 * L + 1` over valid `v`-variable NNF tokens has length at most
+`(2 * v + 5) ^ (2 * L + 1)`. -/
+theorem length_le_pow_of_valid_nnfToks_inj {α : Type*} {v L : ℕ} (l : List α)
+    (f : Fin l.length → List NnfTok)
+    (hlen : ∀ i, (f i).length ≤ 2 * L + 1)
+    (hval : ∀ i, ∀ t ∈ f i,
+      (t.tag = 0 ∧ t.varIdx < v) ∨ (t.tag = 1 ∧ t.varIdx < v) ∨
+        t = ⟨2, 0⟩ ∨ t = ⟨3, 0⟩ ∨ t = ⟨4, 0⟩ ∨ t = ⟨5, 0⟩)
+    (hinj : ∀ i₁ i₂, f i₁ = f i₂ → i₁ = i₂) :
+    l.length ≤ (2 * v + 5) ^ (2 * L + 1) := by
+  classical
+  let enc : Fin l.length → Fin (2 * L + 1) → Option (Fin (2 * v + 4)) := fun i j =>
+    (f i)[j.val]?.map (nnfTokCode v)
+  have henc_inj : Function.Injective enc := fun i₁ i₂ heq => hinj i₁ i₂ <|
+    List.ext_getElem? fun j => by
+      by_cases hj : j < 2 * L + 1
+      · have h := congrFun heq ⟨j, hj⟩
+        dsimp only [enc] at h
+        cases h1 : (f i₁)[j]? <;> cases h2 : (f i₂)[j]? <;>
+          simp only [h1, h2, Option.map_none, Option.map_some, reduceCtorEq,
+            Option.some.injEq] at h ⊢
+        exact nnfTokCode_inj_on_valid
+          (hval i₁ _ (List.mem_of_getElem? h1))
+          (hval i₂ _ (List.mem_of_getElem? h2)) h
+      · have := hlen i₁; have := hlen i₂
+        rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+  simpa [Fintype.card_fun, Fintype.card_option, Fintype.card_fin] using
+    Fintype.card_le_of_injective enc henc_inj
 
 /-- Pigeonhole cardinality bound: any list of distinct truth tables realized by constant or
 constant-free `DMFormula v` of leaf size `≤ L` has length at most `(2 * v + 5) ^ (2 * L + 1)`. -/
@@ -687,28 +732,16 @@ private theorem length_le_pow_of_nodup_valid {v L : ℕ} {l : List MinNnfEntry}
     · cases c <;> simp [nnfToTokens]
     · have := length_nnfToTokens_of_noConst hcf; omega
   choose G hGtt hGlen using hcode
-  let enc : Fin l.length → Fin (2 * L + 1) → Option (Fin (2 * v + 4)) := fun i j =>
-    (nnfToTokens (G i))[j.val]?.map (nnfTokCode v)
-  have hinj : Function.Injective enc := fun i₁ i₂ heq => by
-    have htoks : nnfToTokens (G i₁) = nnfToTokens (G i₂) := by
-      refine List.ext_getElem? fun j => ?_
-      by_cases hj : j < 2 * L + 1
-      · have h := congrFun heq ⟨j, hj⟩
-        dsimp only [enc] at h
-        cases h1 : (nnfToTokens (G i₁))[j]? <;> cases h2 : (nnfToTokens (G i₂))[j]? <;>
-          simp only [h1, h2, Option.map_none, Option.map_some, reduceCtorEq,
-            Option.some.injEq] at h ⊢
-        exact nnfTokCode_inj_on_valid
-          (mem_nnfToTokens_valid (G i₁) (List.mem_of_getElem? h1))
-          (mem_nnfToTokens_valid (G i₂) (List.mem_of_getElem? h2)) h
-      · have := hGlen i₁; have := hGlen i₂
-        rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-    have htt_eq : l[i₁.val].tt = l[i₂.val].tt := by rw [hGtt i₁, hGtt i₂, htoks]
+  refine length_le_pow_of_valid_nnfToks_inj l (fun i => nnfToTokens (G i)) hGlen (fun i t ht => ?_)
+    fun i₁ i₂ htoks => ?_
+  · rcases mem_nnfToTokens_valid (G i) ht with ⟨k, _, h0 | h1, hv⟩ | h
+    · exact Or.inl ⟨h0, hv ▸ k.isLt⟩
+    · exact Or.inr (Or.inl ⟨h1, hv ▸ k.isLt⟩)
+    · exact Or.inr (Or.inr h)
+  · have htt_eq : l[i₁.val].tt = l[i₂.val].tt := by rw [hGtt i₁, hGtt i₂, htoks]
     exact Fin.ext <| congrArg (fun k : Fin (l.map (·.tt)).length => k.val) <|
       List.nodup_iff_injective_getElem.1 hnd
         (a₁ := ⟨i₁.val, by simp⟩) (a₂ := ⟨i₂.val, by simp⟩) (by simpa using htt_eq)
-  simpa [Fintype.card_fun, Fintype.card_option, Fintype.card_fin] using
-    Fintype.card_le_of_injective enc hinj
 
 private theorem nodup_map_tt_minNnfStep {cap ℓ : ℕ} {seen : List MinNnfEntry}
     (hnd : (seen.map (·.tt)).Nodup) :
@@ -1018,7 +1051,8 @@ private theorem find?_buildMinNnfTable_eq_some {v cap : ℕ} {e : MinNnfEntry} {
           (a₁ := ⟨i₁, by simp [hi₁]⟩) (a₂ := ⟨i₂, by simp [hi₂]⟩) (by simpa using he'_tt)
     subst hi; rfl
 
-private theorem nnfToTokens_rename_eq {n m : ℕ} (σ : Fin n → Fin m) (F : DMFormula n)
+/-- Token-level variable renaming along `f` agrees with `nnfToTokens (nnfRename σ F)`. -/
+theorem nnfToTokens_rename_eq {n m : ℕ} (σ : Fin n → Fin m) (F : DMFormula n)
     (f : ℕ → ℕ) (hf : ∀ i : Fin n, F.occ i ≠ 0 → f i.val = (σ i).val) :
     (nnfToTokens F).map (fun t => if t.tag = 0 || t.tag = 1 then ⟨t.tag, f t.varIdx⟩ else t) =
       nnfToTokens (nnfRename σ F) := by
@@ -1054,7 +1088,8 @@ theorem occ_eq_zero_of_not_mem_vars {n : ℕ} {F : DMFormula n} {i : Fin n}
     simp only [DMFormula.occ_and, DMFormula.occ_or, ihA (hsub fun _ h => Or.inl h),
       ihB (hsub fun _ h => Or.inr h)]
 
-private theorem formulaSize_eval_le_dm {n : ℕ} (F : DMFormula n) :
+/-- The Boolean formula size of `F.eval` is bounded by `F.leafSize`. -/
+theorem formulaSize_eval_le_dm {n : ℕ} (F : DMFormula n) :
     Boolean.formulaSize F.eval ≤ F.leafSize := by
   rw [← DMFormula.leafSize_toFormula F]
   exact formulaSize_le fun x => DMFormula.eval_toFormula F x
