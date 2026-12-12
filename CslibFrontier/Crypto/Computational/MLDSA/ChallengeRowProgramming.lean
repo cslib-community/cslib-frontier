@@ -385,6 +385,7 @@ theorem exchangeSampleInBall_involutive (s : Level) :
   exchange_involutive s
 
 /-- The inverse of `exchangeSampleInBall s` is `exchangeSampleInBall s` itself. -/
+@[simp]
 theorem exchangeSampleInBall_symm (s : Level) :
     (exchangeSampleInBall s).symm = exchangeSampleInBall s := by
   rfl
@@ -400,8 +401,7 @@ bytes (`some b`) at their original offsets. An exhausted row has no successful p
 `none`. -/
 theorem retainedCandidates_eq_none_iff (s : Level) (row : FixedBytes 221) :
     retainedCandidates s row = none ↔ sampleInBallBytes s row.toList = none := by
-  simp only [retainedCandidates, sampleInBallBytes, Option.map_eq_none_iff, Option.bind_eq_bind,
-    Option.bind_eq_none_iff, Option.pure_def, reduceCtorEq, imp_false]
+  simp only [retainedCandidates, sampleInBallBytes]
   cases parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) <;> simp
 
 /-- On an exhausted row, programming changes no bytes and returns the still unused challenge. -/

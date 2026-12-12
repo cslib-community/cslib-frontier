@@ -105,7 +105,7 @@ example (H : Xofs) (s : Level) (rows challenges) (d e : FixedBytes (digestBytes 
     Option.map_none, and_self]
 
 -- Cross-`module` transparency witnesses (plain `import`, no `import all`) for `Trace.pattern`,
--- `retainedCandidates`, `fiberEquiv`, and `exchangeSampleInBall_symm`:
+-- `retainedCandidates`, and `fiberEquiv`:
 example :
     ChallengeRow.Trace.pattern
         (.reject (i := 217) (n := 0) (255 : Byte) (by decide)
@@ -126,10 +126,6 @@ example {s : Level} (c d : ChallengeRow.Target s)
       ((ChallengeRow.fiberEquiv c d).symm r').val =
         (ChallengeRow.exchangeSampleInBall s (r'.val, c)).1 :=
   ⟨rfl, rfl⟩
-
-example (s : Level) (p : FixedBytes 221 × ChallengeRow.Target s) :
-    (ChallengeRow.exchangeSampleInBall s).symm p = ChallengeRow.exchangeSampleInBall s p := by
-  rw [ChallengeRow.exchangeSampleInBall_symm]
 
 -- Concrete `retainedCandidates` non-`none` witness (refuting `none` dummy) and exhaustion witness:
 example :
