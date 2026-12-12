@@ -14,11 +14,10 @@ import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Multicast Cost Sharing: Randomized Communication, Message, and Round Lower Bounds
+# Multicast Cost Sharing: Randomized Communication, Cut-Link, and Round Lower Bounds
 
 This module completes the distributed complexity lower bounds for multicast cost sharing from
 [FeigenbaumPapadimitriouShenker2001] and [FeigenbaumSchapiraShenker2007], Chapter 14
@@ -65,11 +64,13 @@ This module completes the distributed complexity lower bounds for multicast cost
   reducing `Cslib.Communication.disjointness` to `shMechanism` across `m` bridge cuts.
 * `Cslib.GameTheory.RootedTree.toSimpleGraph`, `Cslib.GameTheory.RootedTree.ReachableWithin`:
   undirected tree graph and `r`-hop ball relation.
+* `Cslib.GameTheory.twoLinkMC`: `3`-vertex two-link multicast instance demonstrating cut-link bid
+  dependence for `mcMechanism`.
 * `Cslib.GameTheory.SyncTreeProtocol`: synchronous neighbor-only message-passing protocol on a
   rooted tree.
 * `Cslib.GameTheory.VBranchNode`, `Cslib.GameTheory.vBranchTree`,
-  `Cslib.GameTheory.vBranchMulticast`: two-branch multicast instance with hop diameter `2 d`
-  (`vBranchTree_reachableWithin_two_mul`, `vBranchTree_not_reachableWithin_leaves`).
+  `Cslib.GameTheory.vBranchMulticast`: two-branch multicast instance with hop diameter `2 d` for
+  `d ≥ 1` (`vBranchTree_reachableWithin_two_mul`, `vBranchTree_not_reachableWithin_leaves`).
 
 ## Main results
 
@@ -87,7 +88,8 @@ This module completes the distributed complexity lower bounds for multicast cost
   for `SH`.
 * `Cslib.GameTheory.mc_requires_upward_info`, `Cslib.GameTheory.mc_requires_downward_info`:
   marginal `MC` service-bit dependence on the remote receiver's bid across cut link `(1, 2)` of
-  `twoLinkMC` (**Theorem 14.2** motivation).
+  `twoLinkMC` (cut-link dependence steps motivating **Theorem 14.2**; an asynchronous
+  two-message protocol model is not formalized).
 * `Cslib.GameTheory.SyncTreeProtocol.runOutput_eq_of_eq_on_ball`,
   `Cslib.GameTheory.vBranchTree_reachableWithin_two_mul`,
   `Cslib.GameTheory.vBranchTree_not_reachableWithin_leaves`,
@@ -523,7 +525,7 @@ theorem Protocol.le_ecomplexityFun_disjointnessMulticast_shServiced {n m : ℕ} 
 
 end ShapleyDisjointness
 
-/-! ## 2. Theorem 14.2: Bidirectional `2`-message and `Ω(diam(T))`-round lower bounds for `MC` -/
+/-! ## 2. Theorem 14.2: Cut-link bid dependence and `Ω(diam(T))`-round lower bound for `MC` -/
 
 section MarginalCostLowerBounds
 
@@ -622,9 +624,11 @@ private theorem bool_unitCost_mc_flip {V : Type*} [Fintype V] [DecidableEq V]
         linarith
     exact (M.isGreatest_isWelfareMaximizingSet_mcReceivers b₁).2 huniv (Finset.mem_univ _)
 
-/-- **Cut-link upward bid dependence (Theorem 14.2)**: across cut link `(1, 2)` of `twoLinkMC`,
-the upstream receiver `false` (at node `1`) has fixed bid `1 / 2`, yet its `MC` membership bit
-depends strictly on the downstream bid at node `2` (`0` vs. `1`). -/
+/-- **Cut-link upward bid dependence**: a single-link marginal bid-dependence step (motivating
+Theorem 14.2's two-message discussion, without formalizing a two-message asynchronous protocol
+bound): across cut link `(1, 2)` of `twoLinkMC`, the upstream receiver `false` (at node `1`) has
+fixed bid `1 / 2`, yet its `MC` membership bit depends strictly on the downstream bid at node `2`
+(`0` vs. `1`). -/
 theorem mc_requires_upward_info :
     let b₀ : Bool → ℝ := fun j => if j = false then 1 / 2 else 0
     let b₁ : Bool → ℝ := fun j => if j = false then 1 / 2 else 1
@@ -633,9 +637,11 @@ theorem mc_requires_upward_info :
     false ∈ twoLinkMC.mcMechanism.serviced b₁ :=
   bool_unitCost_mc_flip twoLinkMC twoLinkMC_cost false
 
-/-- **Cut-link downward bid dependence (Theorem 14.2)**: across cut link `(1, 2)` of `twoLinkMC`,
-the downstream receiver `true` (at node `2`) has fixed bid `1 / 2`, yet its `MC` membership bit
-depends strictly on the upstream bid at node `1` (`0` vs. `1`). -/
+/-- **Cut-link downward bid dependence**: a single-link marginal bid-dependence step (motivating
+Theorem 14.2's two-message discussion, without formalizing a two-message asynchronous protocol
+bound): across cut link `(1, 2)` of `twoLinkMC`, the downstream receiver `true` (at node `2`) has
+fixed bid `1 / 2`, yet its `MC` membership bit depends strictly on the upstream bid at node `1`
+(`0` vs. `1`). -/
 theorem mc_requires_downward_info :
     let b₀ : Bool → ℝ := fun j => if j = true then 1 / 2 else 0
     let b₁ : Bool → ℝ := fun j => if j = true then 1 / 2 else 1
@@ -710,7 +716,8 @@ variable {V In State Msg Out : Type*} {T : RootedTree V}
 
 /-- Successor round of `runState`: node `u` updates from `P.runState inp r` using neighbor
 messages along `T.toSimpleGraph.Adj u`. -/
-theorem runState_succ (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (r : ℕ) (u : V) :
+@[simp] theorem runState_succ (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (r : ℕ)
+    (u : V) :
     P.runState inp (r + 1) u =
       letI := Classical.propDecidable
       let prev := P.runState inp r
@@ -722,12 +729,6 @@ theorem runState_succ (P : SyncTreeProtocol T In State Msg Out) (inp : V → In)
 @[expose] noncomputable def runOutput (P : SyncTreeProtocol T In State Msg Out) (inp : V → In)
     (r : ℕ) (u : V) : Out :=
   P.output u (P.runState inp r u)
-
-/-- Unfolding of `runOutput` in terms of `runState`. -/
-theorem runOutput_apply (P : SyncTreeProtocol T In State Msg Out) (inp : V → In)
-    (r : ℕ) (u : V) :
-    P.runOutput inp r u = P.output u (P.runState inp r u) :=
-  rfl
 
 /-- Round-`0` output of `runOutput`: `P.output u (P.init u (inp u))`. -/
 @[simp] theorem runOutput_zero (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (u : V) :
@@ -770,7 +771,7 @@ theorem runOutput_eq_of_eq_on_ball (P : SyncTreeProtocol T In State Msg Out)
 
 end SyncTreeProtocol
 
-/-- Vertices of the two-branch rooted tree of depth `d + 1` (hop upper bound `2 d`):
+/-- Vertices of the two-branch rooted tree of depth `d + 1` (hop upper bound `2 d` for `d ≥ 1`):
 `root`, `trunk` (child of `root`, link cost `1`), and two zero-cost branches `branch false k` and
 `branch true k` of length `d` hanging off `trunk`. -/
 inductive VBranchNode (d : ℕ)
@@ -812,9 +813,9 @@ theorem vBranchParent_iter_branch {d : ℕ} (side : Bool) :
     rw [hstep]
     exact vBranchParent_iter_branch side k (by omega)
 
-/-- Rooted two-branch tree `vBranchTree d` with hop upper bound `2 d`
+/-- Rooted two-branch tree `vBranchTree d` with hop upper bound `2 d` for `d ≥ 1`
 (`vBranchTree_reachableWithin_two_mul`) and opposite-leaf distance `≥ 2 d`
-(`vBranchTree_not_reachableWithin_leaves`, for `d ≥ 1`). -/
+(`vBranchTree_not_reachableWithin_leaves`, when `d ≥ 1`). -/
 @[expose] def vBranchTree (d : ℕ) : RootedTree (VBranchNode d) where
   root := .root
   parent := vBranchParent
@@ -944,12 +945,13 @@ theorem vBranchTree_reachableWithin_two_mul {d : ℕ} (hd : 1 ≤ d) (u v : VBra
   have h2 := hsymm (hto_trunk v)
   simpa only [two_mul] using htrans h1 h2
 
-/-- The two opposite leaves of `vBranchTree d` (`1 ≤ d`) are not reachable within fewer than
-`2 * d` hops, matching the `2 * d` hop upper bound of `vBranchTree_reachableWithin_two_mul`. -/
-theorem vBranchTree_not_reachableWithin_leaves {d r : ℕ} (hd : 1 ≤ d) (hr : r < 2 * d) :
+/-- The two opposite leaves of `vBranchTree d` are not reachable within fewer than `2 * d` hops,
+matching the `2 * d` hop upper bound of `vBranchTree_reachableWithin_two_mul`. -/
+theorem vBranchTree_not_reachableWithin_leaves {d r : ℕ} (hr : r < 2 * d) :
     ¬ (vBranchTree d).ReachableWithin r
       (.branch false ⟨d - 1, by omega⟩) (.branch true ⟨d - 1, by omega⟩) := by
   intro hreach
+  have hd : 1 ≤ d := by omega
   have hcoord := abs_vBranchCoord_sub_le_of_reachableWithin r hreach
   have hL :
       vBranchCoord (VBranchNode.branch (d := d) false ⟨d - 1, Nat.sub_lt hd Nat.one_pos⟩) =
@@ -1025,7 +1027,7 @@ theorem mc_syncRounds_ge_diam {d : ℕ} (hd : 1 ≤ d) {State Msg : Type*}
   let inp₁ : VBranchNode d → ℝ := fun v =>
     if v = uL then b₁ false else if v = uR then b₁ true else 0
   have hnot_reach : ¬ (vBranchTree d).ReachableWithin r uL uR :=
-    vBranchTree_not_reachableWithin_leaves hd (by omega)
+    vBranchTree_not_reachableWithin_leaves (by omega)
   have heq_ball : ∀ w, (vBranchTree d).ReachableWithin r uL w → inp₀ w = inp₁ w := by
     intro w hw
     have hwR : w ≠ uR := fun h => hnot_reach (h ▸ hw)
