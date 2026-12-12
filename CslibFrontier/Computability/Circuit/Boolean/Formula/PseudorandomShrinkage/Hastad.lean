@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -177,12 +176,10 @@ theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fin
     (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
       ((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k)) * formulaSize f + 2 := by
   have : Nonempty Y := by
-    by_contra hne
-    rw [not_nonempty_iff] at hne
-    have h0 : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = 0 := by
-      rw [Fintype.expect_eq_sum_div_card, Fintype.card_eq_zero, Nat.cast_zero, div_zero]
-    rw [h0] at hp
-    exact absurd hp.symm (inv_ne_zero (pow_ne_zero k (by norm_num)))
+    rcases (Finset.univ : Finset Y).eq_empty_or_nonempty with hemp | ⟨y, _⟩
+    · rw [hemp, Finset.expect_empty] at hp
+      exact absurd hp.symm (inv_ne_zero (pow_ne_zero k (by norm_num)))
+    · exact ⟨y⟩
   have h1d : 1 ≤ d := (Nat.one_le_pow _ 2 (by decide)).trans hd
   have hind := expect_formulaSize_comp_hashFill_le_of_independent (n := n) h1d hh decode
     (by positivity) (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f

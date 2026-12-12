@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence
 import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
 import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition
-import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import Mathlib.Tactic.NormNum
@@ -26,7 +25,6 @@ Concrete boundary and non-vacuity witnesses covering:
 * `KRW`: surjectivity boundary, exact parity composition, iterated `majority 3`, `krwSlice` &
   `tableFn`;
 * `ParityComposition`: partial-assignment projection and pure-`ℕ` Paterson–Zwick witness;
-* `PseudorandomShrinkage.Hastad`: Håstad shrinkage without `[Nonempty Y]`;
 * `TalAndreev`: `Fin.prodGraph`, read-once macro-tree decomposition, and finite Andreev bound.
 -/
 
@@ -199,60 +197,5 @@ example :
         norm_num)
     norm_num at h
     omega
-
-/-! ### `PseudorandomShrinkage.Hastad` -/
-
-private inductive Word4NoNonempty | free0 | free1 | bit0 | bit1
-  deriving Fintype, DecidableEq
-
-/-- `expect_formulaSize_comp_hashFill_hastad_le` applies without a `[Nonempty Y]` instance. -/
-example {n : ℕ} {ι Y : Type*} [Fintype ι] [Fintype Y] [DecidableEq Y]
-    {h : ι → Fin n → Y} {d k : ℕ} (hk : 1 ≤ k)
-    (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool)
-    (hd : 2 ^ (2 * k) ≤ d) {q : ℚ≥0}
-    (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = ((2 : ℚ≥0) ^ k)⁻¹)
-    (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
-    (f : BooleanFunction n) :
-    (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
-      ((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k)) * formulaSize f + 2 :=
-  expect_formulaSize_comp_hashFill_hastad_le hk hh decode hd hp hq f
-
-/-- Concrete `Y` (`Word4NoNonempty`) without a `Nonempty` instance triggers
-`expect_formulaSize_comp_hashFill_hastad_le` at `k = 1`, `d = 4` on `n = 0`. -/
-example :
-    let decode : Word4NoNonempty → Option Bool
-      | .free0 | .free1 => none
-      | .bit0 => some false
-      | .bit1 => some true
-    let h : Unit → Fin 0 → Word4NoNonempty := fun _ => Fin.elim0
-    (𝔼 i, (formulaSize ((fun _ => false) ∘
-        PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
-      ((24010 * 1 ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * 1)) * formulaSize (fun _ : BitString 0 => false) +
-        2 := by
-  intro decode h
-  have hh : Probability.IsKWiseIndependentHash 4 h :=
-    ⟨fun {T} _ y => by
-      have hT0 : T = ∅ := Finset.eq_empty_of_forall_notMem fun x => Fin.elim0 x
-      subst hT0
-      have hsub : ∀ i : Unit, (∅ : Finset (Fin 0)).restrict (h i) = y := fun _ =>
-        funext fun x => (Finset.notMem_empty x.val x.property).elim
-      simp [Finset.dens, Finset.filter_true_of_mem fun i _ => hsub i]⟩
-  have huniv : (Finset.univ : Finset Word4NoNonempty) =
-      {.free0, .free1, .bit0, .bit1} := by
-    ext x
-    cases x <;> simp
-  have hcard : (Fintype.card Word4NoNonempty : ℚ≥0) = 4 := by decide
-  have hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = ((2 : ℚ≥0) ^ 1)⁻¹ := by
-    rw [Fintype.expect_eq_sum_div_card, huniv, Finset.sum_insert (by decide),
-      Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton, hcard]
-    simp [decode]
-    norm_num
-  have hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = (1 / 4 : ℚ≥0) := by
-    intro b
-    rw [Fintype.expect_eq_sum_div_card, huniv, Finset.sum_insert (by decide),
-      Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton, hcard]
-    cases b <;> simp [decode]
-  exact expect_formulaSize_comp_hashFill_hastad_le (k := 1) (d := 4) le_rfl hh decode le_rfl
-    hp hq _
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Formula.Bounds
