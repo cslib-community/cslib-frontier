@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Chernoff
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.EmbeddingPerm
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -77,10 +76,11 @@ section AdaptivePrimaryMiss
 variable {M₁ M₂ : ℕ} {Chunk Offset : Type}
   [Fintype Chunk] [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
 
-/-- **Exact adaptive single-step primary-hint miss probability** (corollary of Lemma C.2): after `k`
-adaptive steps against any malicious server `adv` on any database `db`, when `adv.chooseQuery`
-selects the `(k + 1)`-th query `x` adaptively from its view `st`, no primary hint contains `x` with
-exact probability `((|Offset| - 1) / |Offset|) ^ M₁`. -/
+/-- Exact ideal-random-set adaptive single-step primary-hint miss probability (corollary of
+[Zhou, Park, Zheng and Shi, Lemma C.2][ZhouParkZhengShi2024], pp. 24–26; PRF-generated tables
+remain open under #6041): after `k` adaptive steps against any malicious server `adv` on any
+database `db`, when `adv.chooseQuery` selects the `(k + 1)`-th query `x` adaptively from its view
+`st`, no primary hint contains `x` with exact probability `((|Offset| - 1) / |Offset|) ^ M₁`. -/
 theorem toOuterMeasure_adaptive_noHint_pianoIdealScheme_eq {St : Type}
     (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
     (db : Chunk × Offset → Bool) (k : ℕ) (st₀ : St) :
@@ -120,134 +120,6 @@ theorem toOuterMeasure_adaptive_noHint_pianoIdealScheme_eq {St : Type}
 end AdaptivePrimaryMiss
 
 section WithoutReplacementFailure
-
-/-- Any two injections `e₀, e : T ↪ α` on a finite type `α` are related by a permutation of `α`. -/
-private lemma exists_perm_trans_eq {T α : Type*} [Finite T] [Finite α] (e₀ e : T ↪ α) :
-    ∃ τ : Equiv.Perm α, e₀.trans τ.toEmbedding = e := by
-  classical
-  cases nonempty_fintype T
-  cases nonempty_fintype α
-  have hcard : Fintype.card {y : α // y ∉ Set.range e₀} =
-      Fintype.card {y : α // y ∉ Set.range e} := by
-    have h1 := Fintype.card_subtype_compl (fun y : α => y ∈ Set.range e₀)
-    have h2 := Fintype.card_subtype_compl (fun y : α => y ∈ Set.range e)
-    have hr1 : Fintype.card {y : α // y ∈ Set.range e₀} = Fintype.card T :=
-      (Fintype.card_congr (Equiv.ofInjective e₀ e₀.injective)).symm
-    have hr2 : Fintype.card {y : α // y ∈ Set.range e} = Fintype.card T :=
-      (Fintype.card_congr (Equiv.ofInjective e e.injective)).symm
-    omega
-  let eRange : {y : α // y ∈ Set.range e₀} ≃ {y : α // y ∈ Set.range e} :=
-    (Equiv.ofInjective e₀ e₀.injective).symm.trans (Equiv.ofInjective e e.injective)
-  let eCompl : {y : α // y ∉ Set.range e₀} ≃ {y : α // y ∉ Set.range e} :=
-    Fintype.equivOfCardEq hcard
-  let τ : Equiv.Perm α :=
-    ((Equiv.sumCompl (· ∈ Set.range e₀)).symm.trans (Equiv.sumCongr eRange eCompl)).trans
-      (Equiv.sumCompl (· ∈ Set.range e))
-  refine ⟨τ, ?_⟩
-  ext x
-  simp [τ, eRange, Equiv.sumCompl_symm_apply_of_pos (Set.mem_range_self x)]
-
-/-- Applying a uniform permutation of `α` to any fixed injection `e₀ : T ↪ α` yields the uniform
-distribution on `T ↪ α`. -/
-private theorem uniformOfFintype_perm_map_comp {T α : Type*} [Finite T] [Finite α]
-    [Fintype (T ↪ α)] [Fintype (Equiv.Perm α)] (e₀ : T ↪ α) :
-    haveI : Nonempty (T ↪ α) := ⟨e₀⟩
-    (PMF.uniformOfFintype (Equiv.Perm α)).map (fun π => e₀.trans π.toEmbedding) =
-      PMF.uniformOfFintype (T ↪ α) := by
-  classical
-  have : Nonempty (T ↪ α) := ⟨e₀⟩
-  let p := (PMF.uniformOfFintype (Equiv.Perm α)).map (fun π => e₀.trans π.toEmbedding)
-  have hconst : ∀ e : T ↪ α, p e = p e₀ := fun e => by
-    obtain ⟨τ, hτ⟩ := exists_perm_trans_eq e₀ e
-    simp only [p, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-    refine Fintype.sum_equiv (Equiv.mulLeft τ⁻¹) _ _ fun π => ?_
-    have hiff : e = e₀.trans π.toEmbedding ↔
-        e₀ = e₀.trans ((Equiv.mulLeft τ⁻¹) π).toEmbedding := by
-      constructor
-      · intro h
-        ext x
-        have hx : e x = π (e₀ x) := congrFun (congrArg DFunLike.coe h) x
-        have hτx : τ (e₀ x) = e x := congrFun (congrArg DFunLike.coe hτ) x
-        change e₀ x = τ.symm (π (e₀ x))
-        rw [← hx, ← hτx, Equiv.symm_apply_apply]
-      · intro h
-        ext x
-        have hx : e₀ x = τ.symm (π (e₀ x)) := congrFun (congrArg DFunLike.coe h) x
-        have hτx : τ (e₀ x) = e x := congrFun (congrArg DFunLike.coe hτ) x
-        change e x = π (e₀ x)
-        calc e x = τ (e₀ x) := hτx.symm
-          _ = τ (τ.symm (π (e₀ x))) := congrArg τ hx
-          _ = π (e₀ x) := τ.apply_symm_apply _
-    simp only [hiff]
-  have hmul := (tsum_fintype p).symm.trans p.tsum_coe
-  simp_rw [hconst, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hmul
-  have hne0 : (Fintype.card (T ↪ α) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  ext e
-  change p e = _
-  rw [hconst e, PMF.uniformOfFintype_apply, ← one_mul (p e₀),
-    ← ENNReal.inv_mul_cancel hne0 (ENNReal.natCast_ne_top _), mul_assoc, hmul, mul_one]
-
-/-- Every `Q`-element subset `U : Finset α` has `Q!` injections `Fin Q ↪ α` with image `U`. -/
-private noncomputable def embeddingImageFiberEquiv {α : Type*} {Q : ℕ} (U : Finset α) :
-    {e : Fin Q ↪ α // Finset.univ.map e = U} ≃ (Fin Q ≃ U) where
-  toFun := fun ⟨e, he⟩ => Equiv.ofBijective
-    (fun i => ⟨e i, by
-      rw [← he]
-      exact Finset.mem_map_of_mem e (Finset.mem_univ i)⟩)
-    ⟨fun _ _ h => e.injective (congrArg Subtype.val h),
-     fun ⟨y, hy⟩ => by
-       rw [← he, Finset.mem_map] at hy
-       obtain ⟨i, _, hi⟩ := hy
-       exact ⟨i, Subtype.ext hi⟩⟩
-  invFun g := ⟨⟨fun i => (g i).val, fun _ _ h => g.injective (Subtype.ext h)⟩, by
-    ext y
-    simp only [Finset.mem_map, Finset.mem_univ, true_and]
-    exact ⟨fun ⟨i, hi⟩ => hi ▸ (g i).property,
-      fun hy => ⟨g.symm ⟨y, hy⟩, congrArg Subtype.val (g.apply_symm_apply ⟨y, hy⟩)⟩⟩⟩
-  left_inv _ := Subtype.ext (DFunLike.ext _ _ fun _ => rfl)
-  right_inv _ := Equiv.ext fun _ => Subtype.ext rfl
-
-/-- The image of a uniform injection `Fin Q ↪ α` matches the uniform `Q`-subset count in
-`(Finset.univ : Finset α).powersetCard Q`. -/
-private theorem toOuterMeasure_embedding_map_image {α : Type*} [Fintype α]
-    {Q : ℕ} (hQ : Q ≤ Fintype.card α) (P : Finset α → Prop) [DecidablePred P] :
-    haveI : Nonempty (Fin Q ↪ α) := Function.Embedding.nonempty_of_card_le (by simpa using hQ)
-    ((PMF.uniformOfFintype (Fin Q ↪ α)).toOuterMeasure {e | P (Finset.univ.map e)}).toReal =
-      ((((Finset.univ : Finset α).powersetCard Q).filter P).card : ℝ) /
-        ((Fintype.card α).choose Q : ℝ) := by
-  classical
-  have : Nonempty (Fin Q ↪ α) := Function.Embedding.nonempty_of_card_le (by simpa using hQ)
-  have hcard : #(Finset.univ.filter fun e : Fin Q ↪ α => P (Finset.univ.map e)) =
-      #(((Finset.univ : Finset α).powersetCard Q).filter P) * Q.factorial := by
-    rw [Finset.card_eq_sum_card_fiberwise
-      (f := fun e : Fin Q ↪ α => Finset.univ.map e)
-      (t := ((Finset.univ : Finset α).powersetCard Q).filter P)
-      (fun e he => Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr
-        ⟨Finset.subset_univ _, by simp⟩, (Finset.mem_filter.mp he).2⟩)]
-    have hfib : ∀ U ∈ ((Finset.univ : Finset α).powersetCard Q).filter P,
-        #((Finset.univ.filter fun e : Fin Q ↪ α => P (Finset.univ.map e)).filter
-          fun e => Finset.univ.map e = U) = Q.factorial := fun U hU => by
-      obtain ⟨hUcard, hPU⟩ := Finset.mem_filter.mp hU
-      have hUc : #U = Q := (Finset.mem_powersetCard.mp hUcard).2
-      have hset : ((Finset.univ.filter fun e : Fin Q ↪ α => P (Finset.univ.map e)).filter
-            fun e => Finset.univ.map e = U) =
-          Finset.univ.filter fun e : Fin Q ↪ α => Finset.univ.map e = U := by
-        ext e
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun h => h.2, fun h => ⟨h ▸ hPU, h⟩⟩
-      rw [hset, ← Fintype.card_subtype, Fintype.card_congr (embeddingImageFiberEquiv U),
-        Fintype.card_equiv (Fintype.equivOfCardEq (by simp [hUc])), Fintype.card_fin]
-    rw [Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul]
-  rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
-  have hfilt :
-      (Finset.univ.filter fun x : Fin Q ↪ α => x ∈ {e : Fin Q ↪ α | P (Finset.univ.map e)}) =
-        Finset.univ.filter fun e : Fin Q ↪ α => P (Finset.univ.map e) := by
-    ext e
-    simp
-  rw [hfilt, hcard, Fintype.card_embedding_eq, Fintype.card_fin,
-    Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul, Nat.cast_mul,
-    mul_comm (Q.factorial : ℝ)]
-  exact mul_div_mul_right _ _ (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero Q))
 
 variable {Chunk Offset : Type} [Fintype Chunk] [DecidableEq Chunk] [Nonempty Chunk]
   [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
@@ -331,7 +203,7 @@ private theorem toOuterMeasure_embedding_countP_gt_le (Q M₂ : ℕ)
     exact ⟨fun h => by exact_mod_cast (Nat.succ_le_of_lt h), fun h => by
       have h' : M₂ + 1 ≤ (List.ofFn e).countP (fun x => decide (x.1 = j)) := by exact_mod_cast h
       omega⟩
-  rw [hev, toOuterMeasure_embedding_map_image hQ P]
+  rw [hev, PMF.toOuterMeasure_uniformOfFintype_embedding_map_image hQ P]
   have hch := Cslib.Hypergeometric.without_replacement_chernoff S Fintype.card_pos hQ hδ_nn
   have hprob :
       ((((Finset.univ : Finset (Chunk × Offset)).powersetCard Q).filter P).card : ℝ) /
@@ -347,7 +219,7 @@ private theorem toOuterMeasure_embedding_countP_gt_le (Q M₂ : ℕ)
           rw [hmean, mul_comm]
   exact hprob.trans_eq (congrArg (fun x => Real.exp (-x)) (chernoff_ratio_exponent_eq hμ_pos))
 
-/-- **Without-replacement distinct-index failure bound for `pianoIdealScheme`** (ideal-random-set
+/-- Without-replacement distinct-index failure bound for `pianoIdealScheme` (ideal-random-set
 step for [Zhou, Park, Zheng and Shi, Theorem 3.3 & Theorem C.3][ZhouParkZhengShi2024], pp. 26–27;
 PRF/PRP instantiation remains open under #6041): for `Q ≤ |Chunk × Offset|` distinct queries
 sampled uniformly without replacement (`e ← ProbComp.uniform (Fin Q ↪ Chunk × Offset)`) with
@@ -390,12 +262,13 @@ theorem toOuterMeasure_runQueries_embedding_pianoIdealScheme_ne_le
   rcases hsupp with ⟨e, -, rfl⟩
   exact List.length_ofFn
 
-/-- **Random-permutation distinct-index failure bound for `pianoIdealScheme`** (ideal-random-set
+/-- Random-permutation distinct-index failure bound for `pianoIdealScheme` (ideal-random-set
 random-permutation hybrid of [Zhou, Park, Zheng and Shi, Theorem C.3][ZhouParkZhengShi2024],
-pp. 26–27; PRF/PRP instantiation remains open under #6041): for any fixed `Q` distinct queries
-`e₀ : Fin Q ↪ Chunk × Offset` subjected to a uniformly random permutation
-`π ← ProbComp.uniform (Equiv.Perm (Chunk × Offset))`, when `Q / |Chunk| ≤ M₂ + 1`,
-`pianoIdealScheme` fails with probability at most
+pp. 26–27; PRF/PRP instantiation remains open under #6041): for any database `db` and any fixed `Q`
+distinct logical queries `e₀ : Fin Q ↪ Chunk × Offset`, under a uniformly random database-index
+permutation `π ← ProbComp.uniform (Equiv.Perm (Chunk × Offset))` running `pianoIdealScheme` on the
+permuted database `db ∘ π.symm` at physical indices `π (e₀ i)`, when `Q / |Chunk| ≤ M₂ + 1` the
+reconstructed answers disagree with `(List.ofFn e₀).map db` with probability at most
 `Q * ((|Offset| - 1) / |Offset|) ^ M₁ +`
 `|Chunk| * exp (-((M₂ + 1 - Q / |Chunk|) ^ 2 / (M₂ + 1 + Q / |Chunk|)))`. -/
 theorem toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le
@@ -404,39 +277,78 @@ theorem toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le
     ((ProbComp.eval (do
       let π ← ProbComp.uniform (Equiv.Perm (Chunk × Offset))
       let xs := List.ofFn (e₀.trans π.toEmbedding)
-      let βs ← (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs
-      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map db}).toReal ≤
+      (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries (db ∘ π.symm) xs)).toOuterMeasure
+        {βs | βs ≠ (List.ofFn e₀).map db}).toReal ≤
       Q * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ +
         Fintype.card Chunk *
           Real.exp (-(((M₂ : ℝ) + 1 - Q / Fintype.card Chunk) ^ 2 /
             ((M₂ : ℝ) + 1 + Q / Fintype.card Chunk))) := by
+  classical
   have hQ : Q ≤ Fintype.card (Chunk × Offset) := by
     simpa only [Fintype.card_fin] using Fintype.card_le_of_injective e₀ e₀.injective
   have : Nonempty (Fin Q ↪ Chunk × Offset) := ⟨e₀⟩
-  have heq :
-      ProbComp.eval (do
+  let μ := PMF.uniformOfFintype (Equiv.Perm (Chunk × Offset))
+  let err : ℝ := Q * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁
+  let tail : ℝ := Real.exp (-(((M₂ : ℝ) + 1 - Q / Fintype.card Chunk) ^ 2 /
+    ((M₂ : ℝ) + 1 + Q / Fintype.card Chunk)))
+  have herr_nn : 0 ≤ err := mul_nonneg (Nat.cast_nonneg Q)
+    (pow_nonneg (div_nonneg (sub_nonneg.mpr (by exact_mod_cast Fintype.card_pos (α := Offset)))
+      (Nat.cast_nonneg _)) M₁)
+  let over (j : Chunk) : Set (Equiv.Perm (Chunk × Offset)) :=
+    {π | M₂ < (List.ofFn (e₀.trans π.toEmbedding)).countP (fun x => decide (x.1 = j))}
+  have hbound :
+      (ProbComp.eval (do
         let π ← ProbComp.uniform (Equiv.Perm (Chunk × Offset))
         let xs := List.ofFn (e₀.trans π.toEmbedding)
-        let βs ← (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs
-        pure (xs, βs)) =
-      ProbComp.eval (do
-        let e ← ProbComp.uniform (Fin Q ↪ Chunk × Offset)
-        let xs := List.ofFn e
-        let βs ← (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs
-        pure (xs, βs)) := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [← uniformOfFintype_perm_map_comp e₀, PMF.bind_map]
-    rfl
-  rw [heq]
-  exact toOuterMeasure_runQueries_embedding_pianoIdealScheme_ne_le db Q M₁ M₂ hQ hM₂
+        (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries (db ∘ π.symm) xs)).toOuterMeasure
+          {βs | βs ≠ (List.ofFn e₀).map db} ≤
+        ENNReal.ofReal err + μ.toOuterMeasure (⋃ j : Chunk, over j) := by
+    rw [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.toOuterMeasure_bind_apply,
+      PMF.toOuterMeasure_apply]
+    refine (tsum_le_tsum (g := fun π => μ π * ENNReal.ofReal err +
+      (⋃ j : Chunk, over j).indicator μ π) fun π => ?_).trans (by
+      rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+    by_cases hπ : π ∈ ⋃ j : Chunk, over j
+    · simp only [Set.indicator_of_mem hπ]
+      exact (mul_le_of_le_one_right zero_le (PMF.toOuterMeasure_le_one _ _)).trans le_add_self
+    · simp only [Set.indicator_of_notMem hπ, add_zero]
+      refine mul_le_mul_of_nonneg_left ?_ zero_le
+      have hne := toOuterMeasure_runQueries_pianoIdealScheme_ne_le (M₁ := M₁) (M₂ := M₂)
+        (db ∘ π.symm) (List.ofFn (e₀.trans π.toEmbedding)) fun j =>
+          not_lt.mp fun h => hπ (Set.mem_iUnion.mpr ⟨j, h⟩)
+      rw [show (List.ofFn (e₀.trans π.toEmbedding)).map (db ∘ π.symm) = (List.ofFn e₀).map db by
+        simp [List.map_ofFn, Function.comp_def], List.length_ofFn] at hne
+      exact (ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)).symm.trans_le
+        (ENNReal.ofReal_le_ofReal hne)
+  have hover (j : Chunk) : (μ.toOuterMeasure (over j)).toReal ≤ tail := by
+    have heq : μ.toOuterMeasure (over j) =
+        (ProbComp.eval ((fun e : Fin Q ↪ Chunk × Offset => List.ofFn e) <$>
+          ProbComp.uniform (Fin Q ↪ Chunk × Offset))).toOuterMeasure
+            {xs | M₂ < xs.countP (fun x => decide (x.1 = j))} := by
+      rw [ProbComp.eval_map, ProbComp.eval_uniform, ← PMF.uniformOfFintype_perm_map_trans e₀,
+        PMF.map_comp, PMF.toOuterMeasure_map_apply]
+      rfl
+    exact heq ▸ toOuterMeasure_embedding_countP_gt_le Q M₂ hQ j hM₂
+  have hany : (μ.toOuterMeasure (⋃ j : Chunk, over j)).toReal ≤ Fintype.card Chunk * tail := by
+    have hunion := MeasureTheory.measure_iUnion_le (μ := μ.toOuterMeasure) over
+    rw [tsum_fintype] at hunion
+    have h1 := ENNReal.toReal_mono
+      (ENNReal.sum_ne_top.mpr fun j _ => PMF.toOuterMeasure_ne_top _ _) hunion
+    rw [ENNReal.toReal_sum fun j _ => PMF.toOuterMeasure_ne_top _ _] at h1
+    exact h1.trans ((Finset.sum_le_sum fun j _ => hover j).trans (by
+      simp [Finset.sum_const, nsmul_eq_mul]))
+  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr
+    ⟨ENNReal.ofReal_ne_top, PMF.toOuterMeasure_ne_top _ _⟩) hbound
+  ennreal_to_real at hreal
+  exact hreal.trans (add_le_add le_rfl hany)
 
 /-- Explicit exponential threshold instantiation of
 `toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le` (ideal-random-set random-permutation
 hybrid of [Zhou, Park, Zheng and Shi, Theorem C.3][ZhouParkZhengShi2024], pp. 26–27; PRF/PRP
-instantiation remains open under #6041): for any `κ ≥ 0` and any fixed `Q` distinct queries
-`e₀ : Fin Q ↪ Chunk × Offset`, whenever `M₁ ≥ |Offset| * (κ + log (Q + |Chunk|))` and
+instantiation remains open under #6041): for any `κ ≥ 0` and any fixed `Q` distinct logical
+queries `e₀ : Fin Q ↪ Chunk × Offset`, whenever `M₁ ≥ |Offset| * (κ + log (Q + |Chunk|))` and
 `M₂ + 1 ≥ Q / |Chunk| + κ + log (Q + |Chunk|) + √(2 * (Q / |Chunk|) * (κ + log (Q + |Chunk|)))`,
-the without-replacement failure probability under a uniform random permutation is at most
+the without-replacement failure probability under a uniform random permutation of `db` is at most
 `Real.exp (-κ)`. -/
 theorem toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le_exp
     (db : Chunk × Offset → Bool) {Q M₁ M₂ : ℕ} (e₀ : Fin Q ↪ Chunk × Offset) {κ : ℝ} (hκ : 0 ≤ κ)
@@ -447,8 +359,8 @@ theorem toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le_exp
     ((ProbComp.eval (do
       let π ← ProbComp.uniform (Equiv.Perm (Chunk × Offset))
       let xs := List.ofFn (e₀.trans π.toEmbedding)
-      let βs ← (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs
-      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map db}).toReal ≤
+      (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries (db ∘ π.symm) xs)).toOuterMeasure
+        {βs | βs ≠ (List.ofFn e₀).map db}).toReal ≤
       Real.exp (-κ) :=
   piano_joint_failure_le_exp_of_bound (Chunk := Chunk) (Offset := Offset) hκ hM₁ hM₂
     (toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le db e₀ M₁ M₂)

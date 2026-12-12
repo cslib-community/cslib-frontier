@@ -1132,7 +1132,7 @@ private theorem uniform_runProjectedAdaptive_eq_prod {St : Type}
       pmf_swap with q sa
       exact ih u sa.1
 
-/-- **Adaptive primary-table uniformity conditional on seen server messages** (ideal-random-set
+/-- Adaptive primary-table uniformity conditional on seen server messages (ideal-random-set
 step for [Zhou, Park, Zheng and Shi, Lemma C.2][ZhouParkZhengShi2024], pp. 24–26; PRF-generated
 tables remain open under #6041): after `k` adaptive queries against any malicious server `adv` on
 any database `db`, the client's refreshed primary hint table `h.primarySets` is uniformly
@@ -1169,22 +1169,8 @@ theorem eval_realAdaptiveWithPrimarySets_apply {St : Type}
     ProbComp.eval (realAdaptiveWithPrimarySets (M₁ := M₁) (M₂ := M₂) adv db k st₀) (T, st) =
       PMF.uniformOfFintype (Fin M₁ → Chunk → Offset) T *
         ProbComp.eval (idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st₀) st := by
-  classical
-  rw [eval_realAdaptiveWithPrimarySets_pianoIdealScheme, PMF.bind_apply]
-  simp only [PMF.map_apply, Prod.mk.injEq]
-  have hterm (T' : Fin M₁ → Chunk → Offset) :
-      (∑' st', if T = T' ∧ st = st' then
-          ProbComp.eval (idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st₀) st'
-        else 0) =
-        if T' = T then
-          ProbComp.eval (idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st₀) st
-        else 0 := by
-    by_cases hT : T' = T
-    · subst hT
-      simp
-    · simp [Ne.symm hT, hT]
-  simp_rw [hterm]
-  simp [mul_ite]
+  rw [eval_realAdaptiveWithPrimarySets_pianoIdealScheme]
+  exact Probability.PMF.bind_map_prodMk_apply _ _ (T, st)
 
 /-- Ideal-random-set multi-query adaptive perfect privacy step for `pianoIdealScheme` (after
 [Zhou, Park, Zheng and Shi, Definition 3.1 & Theorem C.1 `Real*`][ZhouParkZhengShi2024]); this is
