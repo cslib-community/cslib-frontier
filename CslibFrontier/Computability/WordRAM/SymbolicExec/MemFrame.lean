@@ -512,15 +512,14 @@ avoiding synchronous kernel rejection and rollback when a program provably write
 private meta partial def quickHasStore? (env : Environment) (c : Expr) (fuel : ℕ := 256) : Bool :=
   if fuel == 0 then false else
   let c := c.cleanupAnnotations
-  if c.isAppOf ``Op.store then true
-  else if c.isAppOfArity ``Cslib.Program.Code.op 3 then
+  if c.isAppOfArity ``Cslib.Program.Code.op 3 || c.isAppOfArity ``Code.op 3 then
     opIsStore (c.getArg! 2)
-  else if c.isAppOfArity ``Cslib.Program.Code.seq 4 then
+  else if c.isAppOfArity ``Cslib.Program.Code.seq 4 || c.isAppOfArity ``Code.seq 4 then
     quickHasStore? env (c.getArg! 2) (fuel - 1) || quickHasStore? env (c.getArg! 3) (fuel - 1)
-  else if c.isAppOfArity ``Cslib.Program.Code.branch 5 then
+  else if c.isAppOfArity ``Cslib.Program.Code.branch 5 || c.isAppOfArity ``Code.branch 5 then
     quickHasStore? env (c.getArg! 3) (fuel - 1) || quickHasStore? env (c.getArg! 4) (fuel - 1)
-  else if c.isAppOfArity ``Cslib.Program.Code.loop 4 ||
-      c.isAppOfArity ``Cslib.Program.Code.loopUntil 4 then
+  else if c.isAppOfArity ``Cslib.Program.Code.loop 4 || c.isAppOfArity ``Code.loop 4 ||
+      c.isAppOfArity ``Cslib.Program.Code.loopUntil 4 || c.isAppOfArity ``Code.loopUntil 4 then
     quickHasStore? env (c.getArg! 3) (fuel - 1)
   else if c.isAppOfArity ``Code.rename 5 then
     quickHasStore? env (c.getArg! 4) (fuel - 1)
@@ -643,23 +642,39 @@ private meta def isCanonicalNatSetMem (memInst : Expr) : MetaM Bool := do
     return true
   isDefEq m (mkApp (mkConst ``Set.instMembership [.zero]) (mkConst ``Nat))
 
+/-- Canonical `Membership ℕ (Finset ℕ)` instance expression. -/
+private meta def canonicalNatFinsetMemExpr : Expr :=
+  let nat := mkConst ``Nat
+  let finsetNat := mkApp (mkConst ``Finset [.zero]) nat
+  mkApp3 (mkConst ``SetLike.instMembership [.zero, .zero]) finsetNat nat
+    (mkApp (mkConst ``Finset.instSetLike [.zero]) nat)
+
+/-- Whether `memInst` is the canonical `Membership ℕ (Finset ℕ)` instance. -/
+private meta def isCanonicalNatFinsetMem (memInst : Expr) : MetaM Bool := do
+  let m := memInst.cleanupAnnotations
+  if m == canonicalNatFinsetMemExpr then return true
+  withTransparency .instances (isDefEq m canonicalNatFinsetMemExpr)
+
 /-- Match `Finset.Ico lo hi` over `ℕ` with canonical `Preorder ℕ` (unfolding local `let`
-bindings) without requiring `Finset.Ico` to be imported here. -/
-private meta def finsetIcoNat? (s : Expr) : MetaM (Option (Expr × Expr)) := do
+bindings) without requiring `Finset.Ico` to be imported here, returning
+`(preInst, lfoInst, lo, hi)`. -/
+private meta def finsetIcoNat? (s : Expr) : MetaM (Option (Expr × Expr × Expr × Expr)) := do
   let mut s := s.cleanupAnnotations
   if let .fvar fv := s then
     if let some val ← fv.getValue? then
       s := (← instantiateMVars val).cleanupAnnotations
   if s.isAppOfArity `Finset.Ico 5 then
-    if ← isCanonicalNatPreorder (s.getArg! 0) (s.getArg! 1) then
-      return some (s.getArg! 3, s.getArg! 4)
+    let preInst := s.getArg! 1
+    if ← isCanonicalNatPreorder (s.getArg! 0) preInst then
+      return some (preInst, s.getArg! 2, s.getArg! 3, s.getArg! 4)
   return none
 
-/-- Build `Finset.mem_Ico` over `ℕ` when `Finset.mem_Ico` is in the environment. -/
-private meta def mkFinsetMemIco? (lo hi a : Expr) : MetaM (Option Expr) := do
+/-- Build `Finset.mem_Ico` over `ℕ` using the interval's own `Preorder`/`LocallyFiniteOrder`
+instances when `Finset.mem_Ico` is in the environment. -/
+private meta def mkFinsetMemIco? (preInst lfoInst lo hi a : Expr) : MetaM (Option Expr) := do
   unless (← getEnv).contains `Finset.mem_Ico do return none
-  return some (← mkAppOptM `Finset.mem_Ico
-    #[some (mkConst ``Nat), none, none, some lo, some hi, some a])
+  return some (mkAppN (mkConst `Finset.mem_Ico [.zero])
+    #[mkConst ``Nat, preInst, lfoInst, lo, hi, a])
 
 /-- Instantiate an `Iff` theorem `lem` against `lhs ↔ rhs`, synthesizing any typeclass binders. -/
 private meta def mkIffByConst (lem : Name) (lhs rhs : Expr) : MetaM Expr := do
@@ -680,43 +695,50 @@ private meta def mkIffByConst (lem : Name) (lhs rhs : Expr) : MetaM Expr := do
 `∪`, `{b}`) using Mathlib / `Heap` `Iff` lemmas directly. -/
 private meta partial def unpackNotMem (h inner : Expr) (out : Array Expr) : MetaM (Array Expr) := do
   let inner := inner.cleanupAnnotations
-  let_expr Membership.mem _ _ _ fp a := inner | return out
+  let_expr Membership.mem _ _ memInst fp a := inner | return out
   let fp := fp.cleanupAnnotations
   if let some (f₁, f₂) := unionParts? fp then
-    if (← inferType f₁).isAppOfArity ``Finset 1 then
-      let m₁ ← mkAppM ``Membership.mem #[f₁, a]
-      let m₂ ← mkAppM ``Membership.mem #[f₂, a]
-      let notM₁ := mkNot m₁
-      let notM₂ := mkNot m₂
-      let conjTy := mkAnd notM₁ notM₂
-      let iffU ← mkIffByConst ``Finset.notMem_union (mkNot inner) conjTy
-      let conj := mkApp4 (mkConst ``Iff.mp) (mkNot inner) conjTy iffU h
-      let h₁ := mkApp3 (mkConst ``And.left) notM₁ notM₂ conj
-      let h₂ := mkApp3 (mkConst ``And.right) notM₁ notM₂ conj
-      let out ← unpackNotMem h₁ m₁ out
-      return ← unpackNotMem h₂ m₂ out
+    if (← inferType f₁).cleanupAnnotations.isAppOfArity ``Finset 1 then
+      if let some (h₁, m₁, h₂, m₂) ← tryMeta? (do
+          let m₁ ← mkAppM ``Membership.mem #[f₁, a]
+          let m₂ ← mkAppM ``Membership.mem #[f₂, a]
+          let notM₁ := mkNot m₁
+          let notM₂ := mkNot m₂
+          let conjTy := mkAnd notM₁ notM₂
+          let iffU ← mkIffByConst ``Finset.notMem_union (mkNot inner) conjTy
+          let conj := mkApp4 (mkConst ``Iff.mp) (mkNot inner) conjTy iffU h
+          let h₁ := mkApp3 (mkConst ``And.left) notM₁ notM₂ conj
+          let h₂ := mkApp3 (mkConst ``And.right) notM₁ notM₂ conj
+          return (h₁, m₁, h₂, m₂)) then
+        let out ← unpackNotMem h₁ m₁ out
+        return ← unpackNotMem h₂ m₂ out
     return out
-  if let some (lo, hi) ← finsetIcoNat? fp then
-    if let some iffIco ← mkFinsetMemIco? lo hi a then
-      let icoProp := mkNatIcoProp lo hi a
-      let mpr := mkApp3 (mkConst ``Iff.mpr) inner icoProp iffIco
-      let pf := mkApp4 (mkConst ``mt) icoProp inner mpr h
-      return out.push pf
+  if let some (preInst, lfoInst, lo, hi) ← finsetIcoNat? fp then
+    if ← isCanonicalNatFinsetMem memInst then
+      if let some iffIco ← mkFinsetMemIco? preInst lfoInst lo hi a then
+        let icoProp := mkNatIcoProp lo hi a
+        let mpr := mkApp3 (mkConst ``Iff.mpr) inner icoProp iffIco
+        let pf := mkApp4 (mkConst ``mt) icoProp inner mpr h
+        return out.push pf
     return out
   match_expr fp with
   | Block.footprint b =>
-    let iffFp := mkBlockMemFootprint b a
-    let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
-    let ownsProp := mkNatIcoProp (mkBlockBase b) hi a
-    let mpr := mkApp3 (mkConst ``Iff.mpr) inner ownsProp iffFp
-    let pf := mkApp4 (mkConst ``mt) ownsProp inner mpr h
-    return out.push pf
+    if ← isCanonicalNatFinsetMem memInst then
+      let iffFp := mkBlockMemFootprint b a
+      let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
+      let ownsProp := mkNatIcoProp (mkBlockBase b) hi a
+      let mpr := mkApp3 (mkConst ``Iff.mpr) inner ownsProp iffFp
+      let pf := mkApp4 (mkConst ``mt) ownsProp inner mpr h
+      return out.push pf
+    return out
   | Singleton.singleton _ _ _ b =>
     let fpTy := (← inferType fp).cleanupAnnotations
     if fpTy.isAppOfArity ``Finset 1 && (fpTy.getArg! 0).cleanupAnnotations.isConstOf ``Nat then
       let neProp := mkNatNe a b
-      let iffS ← mkIffByConst ``Finset.notMem_singleton (mkNot inner) neProp
-      return out.push (mkApp4 (mkConst ``Iff.mp) (mkNot inner) neProp iffS h)
+      if let some pf ← tryMeta? (do
+          let iffS ← mkIffByConst ``Finset.notMem_singleton (mkNot inner) neProp
+          return mkApp4 (mkConst ``Iff.mp) (mkNot inner) neProp iffS h) then
+        return out.push pf
     return out
   | _ => return out
 
@@ -736,16 +758,18 @@ private meta def collectDerivedArith : MetaM (Array Expr) := do
       out ← unpackNotMem d.toExpr inner out
     | Membership.mem _ _ memInst s a =>
       let s := s.cleanupAnnotations
-      if let some (lo, hi) ← finsetIcoNat? s then
-        if let some iffIco ← mkFinsetMemIco? lo hi a then
-          let icoProp := mkNatIcoProp lo hi a
-          out := out.push (mkApp4 (mkConst ``Iff.mp) ty icoProp iffIco d.toExpr)
+      if let some (preInst, lfoInst, lo, hi) ← finsetIcoNat? s then
+        if ← isCanonicalNatFinsetMem memInst then
+          if let some iffIco ← mkFinsetMemIco? preInst lfoInst lo hi a then
+            let icoProp := mkNatIcoProp lo hi a
+            out := out.push (mkApp4 (mkConst ``Iff.mp) ty icoProp iffIco d.toExpr)
       match_expr s with
       | Block.footprint b =>
-        let iffFp := mkBlockMemFootprint b a
-        let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
-        let ownsProp := mkNatIcoProp (mkBlockBase b) hi a
-        out := out.push (mkApp4 (mkConst ``Iff.mp) ty ownsProp iffFp d.toExpr)
+        if ← isCanonicalNatFinsetMem memInst then
+          let iffFp := mkBlockMemFootprint b a
+          let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
+          let ownsProp := mkNatIcoProp (mkBlockBase b) hi a
+          out := out.push (mkApp4 (mkConst ``Iff.mp) ty ownsProp iffFp d.toExpr)
       | Set.Ico α inst lo hi =>
         if ← isCanonicalNatPreorder α inst then
           if ← isCanonicalNatSetMem memInst then
@@ -794,8 +818,10 @@ private meta partial def looksArith (tagged : NameMap Cslib.Tactic.WramOmega.Kin
 
 /-- Whether `ty` is an arithmetic proposition that `Omega.omega` can consume (skipping quantifiers,
 memory/state equalities, and non-arithmetic structures like `ExecWithin`, `Stored`, `Modifies`,
-`FibInv`). -/
-private meta partial def isOmegaArithProp (allowRegs : Bool) (ty : Expr) : Bool :=
+`FibInv`), unfolding reducible `abbrev` wrappers inside connectives and eta-reduced predicates. -/
+private meta partial def isOmegaArithProp (allowRegs : Bool) (ty : Expr) (fuel : ℕ := 8) :
+    MetaM Bool := do
+  if fuel == 0 then return false
   let ty := ty.cleanupAnnotations
   let isArithTy (α : Expr) : Bool :=
     let α := α.cleanupAnnotations
@@ -805,43 +831,63 @@ private meta partial def isOmegaArithProp (allowRegs : Bool) (ty : Expr) : Bool 
       α.isConstOf ``Int16 || α.isConstOf ``Int32 || α.isConstOf ``Int64 ||
       α.isConstOf ``ISize || α.isAppOfArity ``Fin 1 || α.isAppOfArity ``BitVec 1 ||
       α == mkSort .zero
+  let checkPred (α body : Expr) : MetaM Bool := do
+    match body.cleanupAnnotations with
+    | .lam n d b bi =>
+      if !b.hasLooseBVars then
+        isOmegaArithProp allowRegs b (fuel - 1)
+      else
+        withLocalDecl n bi d fun fv =>
+          isOmegaArithProp allowRegs (b.instantiate1 fv) (fuel - 1)
+    | pred =>
+      withLocalDeclD `_ α fun fv =>
+        isOmegaArithProp allowRegs (mkApp pred fv) (fuel - 1)
   match ty with
   | .forallE _ d b _ =>
     if !b.hasLooseBVars then
-      isOmegaArithProp allowRegs d && isOmegaArithProp allowRegs b
-    else false
+      if ← isOmegaArithProp allowRegs d (fuel - 1) then
+        isOmegaArithProp allowRegs b (fuel - 1)
+      else return false
+    else return false
   | _ => match_expr ty with
     | Eq α lhs rhs =>
-      isArithTy α &&
-      (allowRegs || (!lhs.cleanupAnnotations.isAppOf ``Data.regs &&
-        !rhs.cleanupAnnotations.isAppOf ``Data.regs))
-    | Ne α _ _ => isArithTy α
-    | LE.le α _ _ _ => isArithTy α
-    | LT.lt α _ _ _ => isArithTy α
-    | GE.ge α _ _ _ => isArithTy α
-    | GT.gt α _ _ _ => isArithTy α
-    | Nat.le _ _ => true
-    | Nat.lt _ _ => true
+      return isArithTy α &&
+        (allowRegs || (!lhs.cleanupAnnotations.isAppOf ``Data.regs &&
+          !rhs.cleanupAnnotations.isAppOf ``Data.regs))
+    | Ne α _ _ => return isArithTy α
+    | LE.le α _ _ _ => return isArithTy α
+    | LT.lt α _ _ _ => return isArithTy α
+    | GE.ge α _ _ _ => return isArithTy α
+    | GT.gt α _ _ _ => return isArithTy α
+    | Nat.le _ _ => return true
+    | Nat.lt _ _ => return true
     | Dvd.dvd α _ _ _ =>
       let α := α.cleanupAnnotations
-      α.isConstOf ``Nat || α.isConstOf ``Int
+      return α.isConstOf ``Nat || α.isConstOf ``Int
     | Not q =>
       let qc := q.cleanupAnnotations
-      if qc.eq?.isSome then isOmegaArithProp true qc else isOmegaArithProp allowRegs qc
-    | And q r => isOmegaArithProp allowRegs q || isOmegaArithProp allowRegs r
-    | Or q r => isOmegaArithProp allowRegs q || isOmegaArithProp allowRegs r
-    | Iff q r => isOmegaArithProp allowRegs q || isOmegaArithProp allowRegs r
-    | Exists _ body =>
-      match body.cleanupAnnotations with
-      | .lam _ _ b _ => isOmegaArithProp allowRegs b
-      | _ => false
-    | Subtype _ body =>
-      match body.cleanupAnnotations with
-      | .lam _ _ b _ => isOmegaArithProp allowRegs b
-      | _ => false
-    | Prod.Lex _ _ _ _ _ _ => true
-    | False => true
-    | _ => false
+      if qc.eq?.isSome then isOmegaArithProp true qc (fuel - 1)
+      else isOmegaArithProp allowRegs qc (fuel - 1)
+    | And q r =>
+      if ← isOmegaArithProp allowRegs q (fuel - 1) then return true
+      isOmegaArithProp allowRegs r (fuel - 1)
+    | Or q r =>
+      if ← isOmegaArithProp allowRegs q (fuel - 1) then return true
+      isOmegaArithProp allowRegs r (fuel - 1)
+    | Iff q r =>
+      if ← isOmegaArithProp allowRegs q (fuel - 1) then return true
+      isOmegaArithProp allowRegs r (fuel - 1)
+    | Exists α body => checkPred α body
+    | Subtype α body => checkPred α body
+    | Prod.Lex _ _ _ _ _ _ => return true
+    | False => return true
+    | _ =>
+      if let .const n _ := ty.getAppFn then
+        if getReducibilityStatusCore (← getEnv) n == .reducible then
+          let ty' ← whnfR ty
+          if ty' != ty then
+            return ← isOmegaArithProp allowRegs ty' (fuel - 1)
+      return false
 
 /-- Collect all `FVarId`s in `e`, expanding local `let`-bindings up to `depth` levels. -/
 private meta partial def collectFVarsExpand (lctx : LocalContext) (e : Expr)
@@ -883,24 +929,20 @@ private meta def filterOmegaFacts (goalType : Expr) (negDecl? : Option LocalDecl
       continue
     let ty := (← instantiateMVars d.type).cleanupAnnotations
     if ty.isForall && ty.bindingBody!.hasLooseBVars then continue
-    let keep ← if isOmegaArithProp allowRegs ty then pure true
-      else if let .const n _ := ty.getAppFn then
-        if ← isReducible n then pure (isOmegaArithProp allowRegs (← whnfR ty))
-        else pure false
-      else pure false
-    if keep then
+    if ← isOmegaArithProp allowRegs ty then
       candidates := candidates.push (d.toExpr, (Lean.collectFVars {} ty).fvarSet)
-    else if !allowRegs && isOmegaArithProp true ty then
-      let fvs := (Lean.collectFVars {} ty).fvarSet
-      let trig := match ty.eq? with
-        | some (_, lhs, rhs) =>
-          let lhsC := lhs.cleanupAnnotations
-          let rhsC := rhs.cleanupAnnotations
-          let s1 := if lhsC.isAppOf ``Data.regs then {} else (Lean.collectFVars {} lhsC).fvarSet
-          if rhsC.isAppOf ``Data.regs then s1
-          else (Lean.collectFVars {} rhsC).fvarSet.foldl (init := s1) fun a fv => a.insert fv
-        | none => fvs
-      regEqCands := regEqCands.push (d.toExpr, fvs, trig)
+    else if !allowRegs then
+      if ← isOmegaArithProp true ty then
+        let fvs := (Lean.collectFVars {} ty).fvarSet
+        let trig := match ty.eq? with
+          | some (_, lhs, rhs) =>
+            let lhsC := lhs.cleanupAnnotations
+            let rhsC := rhs.cleanupAnnotations
+            let s1 := if lhsC.isAppOf ``Data.regs then {} else (Lean.collectFVars {} lhsC).fvarSet
+            if rhsC.isAppOf ``Data.regs then s1
+            else (Lean.collectFVars {} rhsC).fvarSet.foldl (init := s1) fun a fv => a.insert fv
+          | none => fvs
+        regEqCands := regEqCands.push (d.toExpr, fvs, trig)
   for h in extra do
     let ty ← instantiateMVars (← inferType h)
     candidates := candidates.push (h, (Lean.collectFVars {} ty).fvarSet)
@@ -954,8 +996,9 @@ private meta def filterOmegaFacts (goalType : Expr) (negDecl? : Option LocalDecl
       allArith := allArith.push regEqCands[i]!.1
   return (focused, connected, allArith)
 
-/-- Close the goal `g` with `Omega.omega`, trying focused (Tier 0) then FVar-connected (Tier 1)
-then all arithmetic hypotheses (Tier 2). -/
+/-- Close the goal `g` with `Omega.omega`, trying focused (Tier 0), FVar-connected (Tier 1),
+all arithmetic hypotheses (Tier 2), and finally unfiltered local hypotheses (Tier 3) when
+`tryAllFallback` is enabled. -/
 private meta def runOmegaWith (g : MVarId) (extra : Array Expr) (useAux : Bool := true)
     (tryAllFallback : Bool := true) : MetaM Bool := do
   let saved ← saveState
@@ -981,8 +1024,15 @@ private meta def runOmegaWith (g : MVarId) (extra : Array Expr) (useAux : Bool :
           match pf1? with
           | some pf => pure (some pf)
           | none =>
-            if tryAllFallback && allArith.size > connected.size then tryRun allArith
-            else pure none
+            let pf2? ← if tryAllFallback && allArith.size > connected.size then tryRun allArith
+              else pure none
+            match pf2? with
+            | some pf => pure (some pf)
+            | none =>
+              if tryAllFallback then
+                let allFull := (← getLocalHyps) ++ extra
+                if allFull.size > allArith.size then tryRun allFull else pure none
+              else pure none
       let some pf := pf? | throwError "omega failed"
       if useAux then
         g.assign (← mkAuxTheorem type pf (zetaDelta := true))
@@ -1106,41 +1156,47 @@ private meta partial def discharge (F : Facts) (cache : IO.Ref Cache) (p : Expr)
   match_expr key with
   | Not inner =>
     let inner := inner.cleanupAnnotations
-    if let some (b, a) := (do
-      let_expr Membership.mem _ _ _ fp a := inner | none
+    if let some (memInst, b, a) := (do
+      let_expr Membership.mem _ _ memInst fp a := inner | none
       let_expr Block.footprint b := fp.cleanupAnnotations | none
-      return (b, a)) then
-      let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
-      let arithGoal := mkNot (mkNatIcoProp (mkBlockBase b) hi a)
-      if let some h ← discharge F cache arithGoal then
-        let ownsProp := mkNatIcoProp (mkBlockBase b) hi a
-        let iffFp := mkBlockMemFootprint b a
-        let mp := mkApp3 (mkConst ``Iff.mp) inner ownsProp iffFp
-        let pf := mkApp4 (mkConst ``mt) inner ownsProp mp h
-        return ← save (some (← mkExpectedTypeHint pf p))
-    if let some (lo, hi, a) ← (do
-      let_expr Membership.mem _ _ _ fp a := inner | return none
-      let some (lo, hi) ← finsetIcoNat? fp | return none
-      return some (lo, hi, a)) then
-      let icoProp := mkNatIcoProp lo hi a
-      let arithGoal := mkNot icoProp
-      if let some h ← discharge F cache arithGoal then
-        if let some iffIco ← mkFinsetMemIco? lo hi a then
-          let mp := mkApp3 (mkConst ``Iff.mp) inner icoProp iffIco
-          let pf := mkApp4 (mkConst ``mt) inner icoProp mp h
+      return (memInst, b, a)) then
+      if ← isCanonicalNatFinsetMem memInst then
+        let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
+        let arithGoal := mkNot (mkNatIcoProp (mkBlockBase b) hi a)
+        if let some h ← discharge F cache arithGoal then
+          let ownsProp := mkNatIcoProp (mkBlockBase b) hi a
+          let iffFp := mkBlockMemFootprint b a
+          let mp := mkApp3 (mkConst ``Iff.mp) inner ownsProp iffFp
+          let pf := mkApp4 (mkConst ``mt) inner ownsProp mp h
           return ← save (some (← mkExpectedTypeHint pf p))
+    if let some (memInst, preInst, lfoInst, lo, hi, a) ← (do
+      let_expr Membership.mem _ _ memInst fp a := inner | return none
+      let some (preInst, lfoInst, lo, hi) ← finsetIcoNat? fp | return none
+      return some (memInst, preInst, lfoInst, lo, hi, a)) then
+      if ← isCanonicalNatFinsetMem memInst then
+        let icoProp := mkNatIcoProp lo hi a
+        let arithGoal := mkNot icoProp
+        if let some h ← discharge F cache arithGoal then
+          if let some iffIco ← mkFinsetMemIco? preInst lfoInst lo hi a then
+            let mp := mkApp3 (mkConst ``Iff.mp) inner icoProp iffIco
+            let pf := mkApp4 (mkConst ``mt) inner icoProp mp h
+            return ← save (some (← mkExpectedTypeHint pf p))
     if let some (s, t, a) := (do
       let_expr Membership.mem _ _ _ u a := inner | none
       let (s, t) ← unionParts? u
       return (s, t, a)) then
       if (← inferType s).cleanupAnnotations.isAppOfArity ``Finset 1 then
-        let p1 := mkNot (← mkAppM ``Membership.mem #[s, a])
-        let p2 := mkNot (← mkAppM ``Membership.mem #[t, a])
-        if let (some h1, some h2) := (← discharge F cache p1, ← discharge F cache p2) then
-          let conjTy := mkAnd p1 p2
-          let iffU ← mkIffByConst ``Finset.notMem_union key conjTy
-          let pf := mkApp4 (mkConst ``Iff.mpr) key conjTy iffU (mkAndIntro p1 p2 h1 h2)
-          return ← save (some (← mkExpectedTypeHint pf p))
+        if let some (p1, p2) ← tryMeta? (do
+            return (mkNot (← mkAppM ``Membership.mem #[s, a]),
+              mkNot (← mkAppM ``Membership.mem #[t, a]))) then
+          if let some h1 ← discharge F cache p1 then
+            if let some h2 ← discharge F cache p2 then
+              let conjTy := mkAnd p1 p2
+              if let some pf ← tryMeta? (do
+                  let iffU ← mkIffByConst ``Finset.notMem_union key conjTy
+                  mkExpectedTypeHint
+                    (mkApp4 (mkConst ``Iff.mpr) key conjTy iffU (mkAndIntro p1 p2 h1 h2)) p) then
+                return ← save (some pf)
     if let some (fp, x, a) := (do
       let_expr Membership.mem _ _ _ fp a := inner | none
       let_expr Singleton.singleton _ _ _ x := fp.cleanupAnnotations | none
@@ -1155,27 +1211,30 @@ private meta partial def discharge (F : Facts) (cache : IO.Ref Cache) (p : Expr)
             return ← save (some pf)
   | Membership.mem _ _ memInst s a =>
     let s := s.cleanupAnnotations
-    if let some (lo, hi) ← finsetIcoNat? s then
-      let arithGoal := mkNatIcoProp lo hi a
-      if let some h ← discharge F cache arithGoal then
-        if let some iffIco ← mkFinsetMemIco? lo hi a then
-          let pf := mkApp4 (mkConst ``Iff.mpr) key arithGoal iffIco h
-          return ← save (some (← mkExpectedTypeHint pf p))
+    if let some (preInst, lfoInst, lo, hi) ← finsetIcoNat? s then
+      if ← isCanonicalNatFinsetMem memInst then
+        let arithGoal := mkNatIcoProp lo hi a
+        if let some h ← discharge F cache arithGoal then
+          if let some iffIco ← mkFinsetMemIco? preInst lfoInst lo hi a then
+            let pf := mkApp4 (mkConst ``Iff.mpr) key arithGoal iffIco h
+            return ← save (some (← mkExpectedTypeHint pf p))
     match_expr s with
     | Block.footprint b =>
-      let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
-      let arithGoal := mkNatIcoProp (mkBlockBase b) hi a
-      if let some h ← discharge F cache arithGoal then
-        let iffFp := mkBlockMemFootprint b a
-        let pf := mkApp4 (mkConst ``Iff.mpr) key arithGoal iffFp h
-        return ← save (some (← mkExpectedTypeHint pf p))
+      if ← isCanonicalNatFinsetMem memInst then
+        let hi := mkNatAdd (mkBlockBase b) (mkBlockLen b)
+        let arithGoal := mkNatIcoProp (mkBlockBase b) hi a
+        if let some h ← discharge F cache arithGoal then
+          let iffFp := mkBlockMemFootprint b a
+          let pf := mkApp4 (mkConst ``Iff.mpr) key arithGoal iffFp h
+          return ← save (some (← mkExpectedTypeHint pf p))
     | Set.Ico α inst lo hi =>
       if ← isCanonicalNatPreorder α inst then
         if ← isCanonicalNatSetMem memInst then
           let p1 := mkNatLe lo a
           let p2 := mkNatLt a hi
-          if let (some h1, some h2) := (← discharge F cache p1, ← discharge F cache p2) then
-            return ← save (some (← mkExpectedTypeHint (mkAndIntro p1 p2 h1 h2) p))
+          if let some h1 ← discharge F cache p1 then
+            if let some h2 ← discharge F cache p2 then
+              return ← save (some (← mkExpectedTypeHint (mkAndIntro p1 p2 h1 h2) p))
     | Set.Iio α inst hi =>
       if ← isCanonicalNatPreorder α inst then
         if ← isCanonicalNatSetMem memInst then
@@ -1195,8 +1254,9 @@ private meta partial def discharge (F : Facts) (cache : IO.Ref Cache) (p : Expr)
           return ← save (some (← mkExpectedTypeHint h p))
     | _ => pure ()
   | And q r =>
-    if let (some hq, some hr) := (← discharge F cache q, ← discharge F cache r) then
-      return ← save (some (mkAndIntro q r hq hr))
+    if let some hq ← discharge F cache q then
+      if let some hr ← discharge F cache r then
+        return ← save (some (mkAndIntro q r hq hr))
   | _ => pure ()
   let extra := (← getDerivedArith cache) ++ F.arithHints
   if let some h ← tryWramOmega key extra then
@@ -1278,6 +1338,21 @@ private meta def dataEqParts? (ty : Expr) : Option (Expr × Expr × Expr) := do
   guard (α.isAppOfArity ``Data 1)
   return (α.appArg!, lhs.cleanupAnnotations, rhs.cleanupAnnotations)
 
+/-- Strip outer `forallE` and `letE` binders (and annotations) to reach the inner body. -/
+private meta partial def stripForallsAndLets (e : Expr) : Expr :=
+  match e.cleanupAnnotations with
+  | .forallE _ _ b _ => stripForallsAndLets b
+  | .letE _ _ _ b _ => stripForallsAndLets b
+  | e => e
+
+/-- Whether `α` is syntactically `ℕ → ℕ` (safe on expressions containing loose `bvar`s). -/
+private meta def isSyntacticMemTy (α : Expr) : Bool :=
+  match α.cleanupAnnotations with
+  | .forallE _ d b _ =>
+    !b.hasLooseBVars && d.cleanupAnnotations.isConstOf ``Nat &&
+      b.cleanupAnnotations.isConstOf ``Nat
+  | _ => false
+
 /-- Whether a `Prop`-valued structure `c` can yield any memory fact directly or via nested
 `Prop` structures (cached per `scan` keyed by `(c, depth)` so depth cutoffs never poison shallower
 lookups), skipping unrelated structures like `CodeOK` or `RowLt`. -/
@@ -1300,19 +1375,24 @@ private meta partial def structMayHaveMemField (env : Environment) (unfoldDefs :
     let hasMemConst := (fTy.find? fun e =>
       match e.constName? with
       | some n =>
-        n == ``Data || n == ``Data.mem || n == ``Modifies || n == ``Set.EqOn ||
-        n == ``ExecWithin || n == ``Cslib.Program.Exec || n == ``And ||
+        n == ``Data || n == ``Data.mem || n == ``Function.update || n == ``Modifies ||
+        n == ``Set.EqOn || n == ``ExecWithin || n == ``Cslib.Program.Exec || n == ``And ||
         unfoldDefs.contains n || env.contains (n ++ `mem_eq) || isMatcherCore env n
       | none => false).isSome
     if hasMemConst then
       relevant := true; break
-    -- Also check equations whose LHS applies a parameter (`bvar`) to an argument (e.g. `mem a = v`
-    -- inside `Stored L P z.mem`).
-    let body := fTy.getForallBody.cleanupAnnotations
-    if let some (_, lhs, _) := body.eq? then
-      if lhs.cleanupAnnotations.getAppFn.isBVar then
+    -- Strip `forallE` and `letE` binders inside the field type.
+    let body := stripForallsAndLets fTy
+    -- Parameter-headed proposition field (e.g. `structure Wrap (P : Prop) where hp : P`).
+    if body.getAppFn.isBVar then
+      relevant := true; break
+    -- Equations involving a parameter on either side (e.g. `mem a = v` or `(fun _ => 0) = mem`)
+    -- or whole-memory (`ℕ → ℕ`) equations.
+    if let some (α, lhs, rhs) := body.eq? then
+      if lhs.cleanupAnnotations.getAppFn.isBVar || rhs.cleanupAnnotations.getAppFn.isBVar ||
+          isSyntacticMemTy α then
         relevant := true; break
-    if let .const sub _ := fTy.cleanupAnnotations.getAppFn then
+    if let .const sub _ := body.getAppFn then
       if sub != c then
         if ← structMayHaveMemField env unfoldDefs memo sub (depth + 1) then
           relevant := true; break
@@ -1472,7 +1552,7 @@ private meta partial def addFact (structMemo : IO.Ref (Std.HashMap (Name × ℕ)
       return
   let env ← getEnv
   unless depth < 3 do return
-  unless ← structMayHaveMemField env (← get).unfoldDefs structMemo c do return
+  unless ← structMayHaveMemField env (← get).unfoldDefs structMemo c depth do return
   let tyArgs := ty.getAppArgs
   for field in getStructureFields env c do
     let some proj := getProjFnForField? env c field | continue
@@ -1515,9 +1595,11 @@ private meta def declMayProvideStoreFree (ty : Expr) : MetaM Bool := do
   return false
 
 /-- Two-pass scan over the local context plus explicit hints, optionally extending an already
-scanned parent `Facts` (skipping local declarations in `skipFVars`). Also returns whether any
-newly scanned local declaration could supply a `StoreFree` assumption. -/
-private meta def scan (unfoldDefs : NameSet) (hints : Array (Expr × MessageData × Bool))
+scanned parent `Facts` (skipping local declarations in `skipFVars`). Falls back to a full scan
+whenever newly introduced declarations register a new memory in `knownMems` so older cell/slice
+equations over that memory are never missed. Also returns whether any newly scanned local
+declaration could supply a `StoreFree` assumption. -/
+private meta partial def scan (unfoldDefs : NameSet) (hints : Array (Expr × MessageData × Bool))
     (base? : Option (Facts × FVarIdSet × IO.Ref (Std.HashMap (Name × ℕ) Bool)) := none) :
     MetaM (Facts × FVarIdSet × IO.Ref (Std.HashMap (Name × ℕ) Bool) × Bool) := do
   let (F0, skipFVars, structMemo) ← match base? with
@@ -1526,6 +1608,7 @@ private meta def scan (unfoldDefs : NameSet) (hints : Array (Expr × MessageData
       pure (({ unfoldDefs } : Facts), ({} : FVarIdSet),
         ← IO.mkRef ({} : Std.HashMap (Name × ℕ) Bool))
   let mut F := F0
+  let prevKnownSize := F0.knownMems.size
   let mut newDecls : Array LocalDecl := #[]
   let mut allFVars := skipFVars
   let mut hasNewSF := false
@@ -1548,6 +1631,9 @@ private meta def scan (unfoldDefs : NameSet) (hints : Array (Expr × MessageData
     let ty ← instantiateMVars d.type
     if isNonMemScanHead ty then continue
     (_, F) ← (addFact structMemo d.toExpr ty m!"{d.toExpr}").run F
+  if base?.isSome && F.knownMems.size > prevKnownSize then
+    let (Ffull, allFull, memoFull, _) ← scan unfoldDefs hints none
+    return (Ffull, allFull, memoFull, hasNewSF)
   if base?.isNone then
     let mut arithHints : Array Expr := #[]
     for (h, nm, isHint) in hints do
@@ -1657,8 +1743,9 @@ private meta def applyExecFrame (F : Facts) (cache : IO.Ref Cache) (ef : ExecFra
     if !body.hasLooseBVars && !p.hasLooseBVars then
       if let some (α, _, rhs) := body.cleanupAnnotations.eq? then
         if ← isMemType α then
-          let some h ← discharge F cache p | return .error (some p)
-          return .ok (rhs, mkApp ef.proof h)
+          if ← isProp p then
+            let some h ← discharge F cache p | return .error (some p)
+            return .ok (rhs, mkApp ef.proof h)
   | _ =>
     if let some (α, _, rhs) := ef.type.cleanupAnnotations.eq? then
       if ← isMemType α then
@@ -1677,11 +1764,25 @@ private meta def applyExecFrame (F : Facts) (cache : IO.Ref Cache) (ef : ExecFra
     let pf ← instantiateMVars (mkAppN ef.proof xs)
     return .ok (← instantiateMVars rhs, pf)
 
-/-- Record a stuck read and the failed frame premises for error reporting. -/
+/-- Record a stuck read and the failed frame/slice premises for error reporting, upgrading any
+existing empty-failure entry when a later deferred pass discovers missing premises. -/
 private meta def recordStuck (cache : IO.Ref Cache) (e : Expr)
     (failed : Array (MessageData × Expr)) : MetaM Unit :=
   cache.modify fun st =>
-    if st.stuck.any (·.1 == e) then st else { st with stuck := st.stuck.push (e, failed) }
+    match st.stuck.findIdx? (·.1 == e) with
+    | none => { st with stuck := st.stuck.push (e, failed) }
+    | some idx =>
+      if failed.isEmpty then st
+      else
+        let (_, prev) := st.stuck[idx]!
+        let merged := failed.foldl (init := prev) fun acc item =>
+          if acc.any (·.2 == item.2) then acc else acc.push item
+        { st with stuck := st.stuck.set! idx (e, merged) }
+
+/-- Clear an empty stuck marker for `e` once a deferred slice/cell edge advances past `e`. -/
+private meta def clearEmptyStuck (cache : IO.Ref Cache) (e : Expr) : MetaM Unit :=
+  cache.modify fun st =>
+    { st with stuck := st.stuck.filter fun (ex, failed) => !(ex == e && failed.isEmpty) }
 
 /-- Try to connect two whole memory expressions `m₁ m₂ : ℕ → ℕ` using `Data.set`, `Data.comap`,
 `Data.extend`, `Data.havoc`, `let`-bindings, `unfoldDefs`, `WholeEq`, and `ExecFrame` (`J.mem_eq`).
@@ -1884,65 +1985,23 @@ private meta def matchingSliceVals (F : Facts) (cache : IO.Ref Cache) (m a : Exp
     | .error none => pure ()
   return (hits, failed)
 
-/-- Deferred pass over `reach.readList`: first quantified `SliceVal` equations `∀ xs, m pat = v`,
-then `CellVal` equations whose address requires arithmetic (`a = cv.addr`). Kept separate from the
-fast frame/whole-memory BFS so frame-only goals `y.mem a = x.mem a` avoid discharging unrelated
-slice invariants. -/
-private meta def expandDeferredVals (F : Facts) (cache : IO.Ref Cache) (start : Expr)
-    (reach : Reach) (target? : Option Expr := none) : MetaM (Option Expr × Reach) := do
-  let mut reach := reach
-  let checkTarget (e pf : Expr) : MetaM (Option Expr) := do
-    let some tgt := target? | return none
-    if ← withReducible (isDefEq e tgt) then
-      return some (← mkExpectedTypeHint pf (mkNatEq start tgt))
-    return none
-  let baseReads := reach.readList
-  for (m, a, cur, pCur) in baseReads do
-    let mCanon := canonMem m
-    let (sliceHits, sliceFailed) ← matchingSliceVals F cache mCanon a
-    for (v, step) in sliceHits do
-      let step' ← mkExpectedTypeHint step (mkNatEq cur v)
-      let pTotal ← mkEqTrans pCur step'
-      if let some hit ← checkTarget v pTotal then return (some hit, reach)
-      reach := { reach with values := reach.values.push (v, pTotal) }
-    if sliceHits.isEmpty && !sliceFailed.isEmpty then
-      recordStuck cache cur sliceFailed
-  for (m, a, cur, pCur) in baseReads do
-    let mCanon := canonMem m
-    for (v, step) in ← matchingCellVals F cache mCanon a true do
-      let step' ← mkExpectedTypeHint step (mkNatEq cur v)
-      let pTotal ← mkEqTrans pCur step'
-      if let some hit ← checkTarget v pTotal then return (some hit, reach)
-      reach := { reach with values := reach.values.push (v, pTotal) }
-  return (none, reach)
-
-/-- Explore memory reads reachable from `start = m₀ a₀` with bounded BFS. Zero-arithmetic edges
-(`CellVal` exact match, `Data.havoc`, `WholeEq`, `stepStateDef?`) run before `stepWrite?`,
-pointwise `Frame`s, and `ExecFrame`s, and already-reached target memories are skipped before
-discharging frame premises or `Code.StoreFree`. -/
-private meta def exploreRead (F : Facts) (cache : IO.Ref Cache) (m₀ a₀ : Expr)
-    (target? : Option Expr := none) (maxReads : ℕ := 64) (runDeferred : Bool := true) :
+/-- Core two-phase BFS loop over `reach.readList` starting from index `startIdx`: exhausts cheap
+edges (`CellVal` exact match, `Data.havoc`, `WholeEq`, `stepStateDef?`, `stepWrite?`) before
+pointwise `Frame`s, `ExecFrame`s, and polymorphic pattern frames. -/
+private meta def runReadBFS (F : Facts) (cache : IO.Ref Cache) (start : Expr)
+    (target? : Option Expr) (maxReads : ℕ) (reach : Reach) (startIdx : ℕ) :
     MetaM (Option Expr × Reach) := do
-  let start := mkApp m₀ a₀
-  let initPf ← mkEqRefl start
-  let mut reach : Reach := {}
+  let mut reach := reach
   let keyOf (m a : Expr) : Expr := mkApp (memKey m) a.cleanupAnnotations
-  let k0 := keyOf m₀ a₀
-  reach := { reach with
-    reads := reach.reads.insert k0 (start, initPf)
-    readList := #[(m₀, a₀, start, initPf)] }
   let checkTarget (e pf : Expr) : MetaM (Option Expr) := do
     let some tgt := target? | return none
     if ← withReducible (isDefEq e tgt) then
       return some (← mkExpectedTypeHint pf (mkNatEq start tgt))
     return none
-  -- Two-phase BFS: exhaust cheap edges (`CellVal` exact, `havoc`, `WholeEq`, `stepStateDef?`,
-  -- `stepWrite?`) across all queued nodes before firing expensive `Frame`/`ExecFrame`/pattern
-  -- edges. Whenever a `Frame`/`ExecFrame` enqueues a new read, cheap edges run on it immediately.
-  let mut cheapIdx := 0
-  let mut frameIdx := 0
-  let mut advancedArr : Array Bool := #[false]
-  let mut failedArr : Array (Array (MessageData × Expr)) := #[#[]]
+  let mut cheapIdx := startIdx
+  let mut frameIdx := startIdx
+  let mut advancedArr : Array Bool := Array.replicate reach.readList.size false
+  let mut failedArr : Array (Array (MessageData × Expr)) := Array.replicate reach.readList.size #[]
   let enqueueVal (pCur v stepPf : Expr) (r : Reach)
       (advA : Array Bool) (failA : Array (Array (MessageData × Expr))) :
       MetaM (Option Expr × Reach × Array Bool × Array (Array (MessageData × Expr))) := do
@@ -2102,8 +2161,85 @@ private meta def exploreRead (F : Facts) (cache : IO.Ref Cache) (m₀ a₀ : Exp
         recordStuck cache cur failed
       else if !failed.isEmpty && reach.readList.size == frameIdx && reach.values.isEmpty then
         recordStuck cache cur failed
+  return (none, reach)
+
+/-- Deferred pass over `reach.readList`: first quantified `SliceVal` equations `∀ xs, m pat = v`,
+then `CellVal` equations whose address requires arithmetic (`a = cv.addr`). Whenever a slice or
+arithmetic cell equation yields another tracked memory read (e.g. a shifted copy chain
+`y.mem (dst + i) = x.mem (src + i)`), it enqueues that read and resumes two-phase BFS up to
+`maxReads`. Kept separate from the fast frame/whole-memory BFS so frame-only goals avoid
+discharging unrelated slice invariants. -/
+private meta def expandDeferredVals (F : Facts) (cache : IO.Ref Cache) (start : Expr)
+    (reach : Reach) (target? : Option Expr := none) (maxReads : ℕ := 64) :
+    MetaM (Option Expr × Reach) := do
+  let mut reach := reach
+  let keyOf (m a : Expr) : Expr := mkApp (memKey m) a.cleanupAnnotations
+  let checkTarget (e pf : Expr) : MetaM (Option Expr) := do
+    let some tgt := target? | return none
+    if ← withReducible (isDefEq e tgt) then
+      return some (← mkExpectedTypeHint pf (mkNatEq start tgt))
+    return none
+  let pushValOrRead (pCur v step' : Expr) (r : Reach) : MetaM (Option Expr × Reach) := do
+    let pTotal ← mkEqTrans pCur step'
+    if let some hit ← checkTarget v pTotal then return (some hit, r)
+    if let some (m', a') := readMem? F v then
+      let k := keyOf m' a'
+      if r.reads.contains k then return (none, r)
+      return (none, { r with
+        reads := r.reads.insert k (v, pTotal)
+        readList := r.readList.push (m', a', v, pTotal) })
+    return (none, { r with values := r.values.push (v, pTotal) })
+  let mut defIdx := 0
+  while defIdx < reach.readList.size && reach.readList.size ≤ maxReads do
+    let curSize := reach.readList.size
+    for i in [defIdx:curSize] do
+      let (m, a, cur, pCur) := reach.readList[i]!
+      let mCanon := canonMem m
+      let (sliceHits, sliceFailed) ← matchingSliceVals F cache mCanon a
+      for (v, step) in sliceHits do
+        let step' ← mkExpectedTypeHint step (mkNatEq cur v)
+        let (hit?, r') ← pushValOrRead pCur v step' reach
+        reach := r'
+        if hit?.isSome then return (hit?, reach)
+      if !sliceHits.isEmpty then
+        clearEmptyStuck cache cur
+      else if !sliceFailed.isEmpty then
+        recordStuck cache cur sliceFailed
+    for i in [defIdx:curSize] do
+      let (m, a, cur, pCur) := reach.readList[i]!
+      let mCanon := canonMem m
+      let cellHits ← matchingCellVals F cache mCanon a true
+      for (v, step) in cellHits do
+        let step' ← mkExpectedTypeHint step (mkNatEq cur v)
+        let (hit?, r') ← pushValOrRead pCur v step' reach
+        reach := r'
+        if hit?.isSome then return (hit?, reach)
+      if !cellHits.isEmpty then
+        clearEmptyStuck cache cur
+    defIdx := curSize
+    if reach.readList.size > curSize then
+      let (hit?, r') ← runReadBFS F cache start target? maxReads reach curSize
+      reach := r'
+      if hit?.isSome then return (hit?, reach)
+  return (none, reach)
+
+/-- Explore memory reads reachable from `start = m₀ a₀` with bounded BFS. Zero-arithmetic edges
+(`CellVal` exact match, `Data.havoc`, `WholeEq`, `stepStateDef?`) run before `stepWrite?`,
+pointwise `Frame`s, and `ExecFrame`s, and already-reached target memories are skipped before
+discharging frame premises or `Code.StoreFree`. -/
+private meta def exploreRead (F : Facts) (cache : IO.Ref Cache) (m₀ a₀ : Expr)
+    (target? : Option Expr := none) (maxReads : ℕ := 64) (runDeferred : Bool := true) :
+    MetaM (Option Expr × Reach) := do
+  let start := mkApp m₀ a₀
+  let initPf ← mkEqRefl start
+  let keyOf (m a : Expr) : Expr := mkApp (memKey m) a.cleanupAnnotations
+  let initReach : Reach := {
+    reads := ({} : Std.HashMap Expr (Expr × Expr)).insert (keyOf m₀ a₀) (start, initPf)
+    readList := #[(m₀, a₀, start, initPf)] }
+  let (hit?, reach) ← runReadBFS F cache start target? maxReads initReach 0
+  if hit?.isSome then return (hit?, reach)
   if runDeferred then
-    return ← expandDeferredVals F cache start reach target?
+    return ← expandDeferredVals F cache start reach target? maxReads
   return (none, reach)
 
 /-- Try to connect two Nat expressions `lhs` and `rhs` when at least one is a memory read. -/
@@ -2118,6 +2254,46 @@ private meta def solveNatEq? (F : Facts) (cache : IO.Ref Cache) (lhs rhs : Expr)
   if !lhs.hasExprMVar && !rhs.hasExprMVar then
     if ← isDefEq lhs rhs then
       return ← finish (← mkEqRefl lhs)
+  let meetReads (rL rR : Reach) : MetaM (Option Expr) := do
+    let tryAddrMatch (m1 a1 p1 a2 p2 : Expr) : MetaM (Option Expr) := do
+      let sameAddr ← if a1 == a2 then pure true else withReducible (isDefEq a1 a2)
+      if sameAddr then
+        let p1' ← mkExpectedTypeHint p1 (mkNatEq lhs (mkApp m1 a1))
+        let p2' ← mkExpectedTypeHint p2 (mkNatEq rhs (mkApp m1 a1))
+        return some (← mkEqTrans p1' (← mkEqSymm p2'))
+      let eqProp := mkNatEq a1 a2
+      if let some ha ← discharge F cache eqProp then
+        let mid ← mkCongrArg (canonMem m1) ha
+        let p1' ← mkExpectedTypeHint p1 (mkNatEq lhs (mkApp (canonMem m1) a1))
+        let p2' ← mkExpectedTypeHint p2 (mkNatEq rhs (mkApp (canonMem m1) a2))
+        return some (← mkEqTrans p1' (← mkEqTrans mid (← mkEqSymm p2')))
+      return none
+    -- Pass 1: exact / concrete memory pairs (never mutating metavariables).
+    for (m1, a1, _, p1) in rL.readList do
+      for (m2, a2, _, p2) in rR.readList do
+        let eqMem ← if memKey m1 == memKey m2 then pure true
+          else if !m1.hasExprMVar && !m2.hasExprMVar then
+            withReducible (isDefEq (canonMem m1) (canonMem m2))
+          else pure false
+        if eqMem then
+          if let some pf ← tryAddrMatch m1 a1 p1 a2 p2 then
+            return some pf
+    -- Pass 2: structured metavariable patterns (e.g. `Data.havoc _ _ v₁ _`), transactionally
+    -- rolled back unless the pair closes the goal completely (zero mvar leaks on failure).
+    if lhs.hasExprMVar || rhs.hasExprMVar then
+      for (m1, a1, _, p1) in rL.readList do
+        for (m2, a2, _, p2) in rR.readList do
+          if (m1.hasExprMVar || m2.hasExprMVar) && !(m1.hasExprMVar && m2.hasExprMVar) &&
+              !m1.cleanupAnnotations.isMVar && !m2.cleanupAnnotations.isMVar then
+            let sPair ← saveState
+            if ← withReducible (isDefEq (canonMem m1) (canonMem m2)) then
+              let m1' ← instantiateMVars m1
+              let a1' ← instantiateMVars a1
+              let a2' ← instantiateMVars a2
+              if let some pf ← tryAddrMatch m1' a1' p1 a2' p2 then
+                return some pf
+            sPair.restore
+    return none
   let lRead? := readMem? F lhs
   let rRead? := readMem? F rhs
   match lRead?, rRead? with
@@ -2128,35 +2304,20 @@ private meta def solveNatEq? (F : Facts) (cache : IO.Ref Cache) (lhs rhs : Expr)
     let tgtL? := if lhs.hasExprMVar then none else some lhs
     let (hitR?, rR) ← exploreRead F cache mR aR (target? := tgtL?) (runDeferred := false)
     if let some pf := hitR? then return ← finish (← mkEqSymm pf)
-    for (m1, a1, _, p1) in rL.readList do
-      for (m2, a2, _, p2) in rR.readList do
-        let eqMem ← if memKey m1 == memKey m2 then pure true
-          else if !(m1.hasExprMVar && m2.hasExprMVar) &&
-              !m1.cleanupAnnotations.isMVar && !m2.cleanupAnnotations.isMVar then
-            withReducible (isDefEq (canonMem m1) (canonMem m2))
-          else pure false
-        if eqMem then
-          let sameAddr ← if a1 == a2 then pure true else withReducible (isDefEq a1 a2)
-          if sameAddr then
-            let p1' ← mkExpectedTypeHint p1 (mkNatEq lhs (mkApp m1 a1))
-            let p2' ← mkExpectedTypeHint p2 (mkNatEq rhs (mkApp m1 a1))
-            return ← finish (← mkEqTrans p1' (← mkEqSymm p2'))
-          else
-            let eqProp := mkNatEq a1 a2
-            if let some ha ← discharge F cache eqProp then
-              let mid ← mkCongrArg (canonMem m1) ha
-              let p1' ← mkExpectedTypeHint p1 (mkNatEq lhs (mkApp (canonMem m1) a1))
-              let p2' ← mkExpectedTypeHint p2 (mkNatEq rhs (mkApp (canonMem m1) a2))
-              return ← finish (← mkEqTrans p1' (← mkEqTrans mid (← mkEqSymm p2')))
+    if let some pf ← meetReads rL rR then return ← finish pf
     for (v1, p1) in rL.values do
       for (v2, p2) in rR.values do
         if !v1.hasExprMVar && !v2.hasExprMVar then
           if ← isDefEq v1 v2 then
             return ← finish (← mkEqTrans p1 (← mkEqSymm p2))
+    let nL := rL.readList.size
+    let nR := rR.readList.size
     let (hitL2?, rL) ← expandDeferredVals F cache (mkApp mL aL) rL (target? := tgtR?)
     if let some pf := hitL2? then return ← finish pf
     let (hitR2?, rR) ← expandDeferredVals F cache (mkApp mR aR) rR (target? := tgtL?)
     if let some pf := hitR2? then return ← finish (← mkEqSymm pf)
+    if rL.readList.size > nL || rR.readList.size > nR then
+      if let some pf ← meetReads rL rR then return ← finish pf
     for (v1, p1) in rL.values do
       for (v2, p2) in rR.values do
         if !v1.hasExprMVar && !v2.hasExprMVar then
@@ -2205,6 +2366,9 @@ private meta def solveNatEq? (F : Facts) (cache : IO.Ref Cache) (lhs rhs : Expr)
       for (v, p) in rR.values do
         if let some hv ← discharge F cache (mkNatEq lhs v) then
           return ← finish (← mkEqTrans hv (← mkEqSymm p))
+      for (_, _, e, p) in rR.readList do
+        if ← isDefEq e lhs then
+          return ← finish (← mkEqSymm (← mkExpectedTypeHint p (mkNatEq rhs lhs)))
     return none
   | none, none => return none
 
