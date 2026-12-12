@@ -380,7 +380,7 @@ private theorem sum_mul_update_two_sub [DecidableEq G] (w b : G → ℝ) {g g' :
   simp only [hsplit, Finset.sum_add_distrib, sum_mul_update_sub, u, Function.update_of_ne hgg']
   ring
 
-theorem linearUtility_eq_bangPerBuck_mul {v p b : G → ℝ} {α : ℝ}
+private theorem linearUtility_eq_bangPerBuck_mul {v p b : G → ℝ} {α : ℝ}
     (hb : ∀ g, 0 ≤ b g) (hp : ∀ g, p g ≠ 0) (h : ∀ g, 0 < b g → v g / p g = α) :
     linearUtility v b = α * expenditure p b := by
   rw [linearUtility, expenditure, Finset.mul_sum]
@@ -410,7 +410,7 @@ theorem mem_demandSet_linearUtility_iff {v p : G → ℝ} {m : ℝ} {b : G → �
         rcases eq_or_ne k g' with rfl | hkg'
         · simpa [b'] using
             add_nonneg (hb.1.1 _) (div_nonneg (mul_nonneg (hp g).le hbg.le) (hp _).le)
-        · exact (eq_or_ne k g).elim (fun hk => by subst hk; simp [b', hkg'])
+        · exact (eq_or_ne k g).elim (fun hk => by simp [b', hk, hgg'.symm])
             (fun hkg => by simp [b', hkg', hkg, hb.1.1])
       have hb'_exp : expenditure p b' = expenditure p b := by
         simp [← sub_eq_zero, b', expenditure, ← Finset.sum_sub_distrib, ← mul_sub,

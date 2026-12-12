@@ -262,6 +262,8 @@ theorem eisenbergGaleDualPrice_of_nonempty [Fintype I] [Fintype G] [Nonempty I]
         (fun i : I => M.budget i * M.utility i g / M.buyerUtility x i) := by
   simp [eisenbergGaleDualPrice]
 
+/-- Each buyer's normalized dual ratio `budget i * utility i g / buyerUtility x i` is at most
+`eisenbergGaleDualPrice x g`. -/
 theorem le_eisenbergGaleDualPrice [Fintype I] [Fintype G]
     (M : LinearFisherMarket I G) (x : I → G → ℝ) (i : I) (g : G) :
     M.budget i * M.utility i g / M.buyerUtility x i ≤ M.eisenbergGaleDualPrice x g := by
@@ -270,7 +272,7 @@ theorem le_eisenbergGaleDualPrice [Fintype I] [Fintype G]
   exact Finset.le_sup' (fun k => M.budget k * M.utility k g / M.buyerUtility x k)
     (Finset.mem_univ i)
 
-theorem eisenbergGaleDualPrice_nonneg [Fintype I] [Fintype G]
+private theorem eisenbergGaleDualPrice_nonneg [Fintype I] [Fintype G]
     {M : LinearFisherMarket I G} {x : I → G → ℝ} (hx : ∀ i, 0 < M.buyerUtility x i)
     (g : G) : 0 ≤ M.eisenbergGaleDualPrice x g := by
   classical
@@ -693,17 +695,22 @@ theorem isEisenbergGaleKKT_eisenbergGaleDualPrice_of_isMaxOn {M : LinearFisherMa
     have hd0 : ∀ i, i ≠ i₁ ∧ i ≠ i₂ → d i = 0 := fun i hi => by simp [hd, hi.1, hi.2]
     have h := eisenbergGaleObjective_perturb_le_zero M hx hmax g d
       (fun i => by
-        simp only [hd]; split_ifs with h1 h2
-        · subst h1; linarith
+        simp only [hd]
+        split_ifs with h1 h2
+        · subst h1
+          linarith
         · linarith [hx.1.1 i g, hε_pos]
         · simpa using hx.1.1 i g)
       (by
         rw [Fintype.sum_eq_add (f := d) i₁ i₂ hne hd0]
         simpa [hd, hne.symm] using hx.1.2 g)
       (fun i => by
-        simp only [hd]; split_ifs with h1 h2
-        · subst h1; linarith
-        · subst h2; linarith
+        simp only [hd]
+        split_ifs with h1 h2
+        · subst h1
+          linarith
+        · subst h2
+          linarith
         · simpa using hx.2 i)
     rw [Fintype.sum_eq_add i₁ i₂ hne fun i hi => by simp [hd0 i hi]] at h
     simp only [hd, ↓reduceIte, hne.symm, mul_neg, ← sub_eq_add_neg] at h

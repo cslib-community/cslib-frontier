@@ -183,9 +183,6 @@ segment's spending lies in `[0, segCap]` and total spending is at most `M.budget
 noncomputable def spendingUtility (p : G → ℝ) (i : I) (s : M.Seg i → ℝ) : ℝ :=
   ∑ seg : M.Seg i, M.segBpb p i seg * s seg
 
-theorem spendingUtility_eq (p : G → ℝ) (i : I) (s : M.Seg i → ℝ) :
-    M.spendingUtility p i s = ∑ seg : M.Seg i, M.segBpb p i seg * s seg := by rfl
-
 /-- Segment spending `s` is **optimal** for buyer `i` at prices `p` if it is budget-feasible and
 maximizes `spendingUtility p i` over all budget-feasible segment spendings. -/
 @[expose] def IsOptimalSpending (p : G → ℝ) (i : I) (s : M.Seg i → ℝ) : Prop :=
@@ -575,7 +572,7 @@ inductive SpendingFlowVertex (I G : Type*) where
   deriving DecidableEq
 
 /-- Canonical equivalence between `SpendingFlowVertex I G` and `(Unit ⊕ G) ⊕ (I ⊕ Unit)`. -/
-def spendingFlowVertexEquiv (I G : Type*) :
+@[expose] def spendingFlowVertexEquiv (I G : Type*) :
     SpendingFlowVertex I G ≃ (Unit ⊕ G) ⊕ (I ⊕ Unit) where
   toFun
     | .source => .inl (.inl ())
@@ -623,16 +620,9 @@ noncomputable def equalityCap (p : G → ℝ) (i : I) (g : G) : ℝ :=
   ∑ k : Fin (M.segments i g).length,
     if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then M.segCap i ⟨g, k⟩ else 0
 
-theorem equalityCap_eq (p : G → ℝ) (i : I) (g : G) :
-    M.equalityCap p i g = open scoped Classical in ∑ k : Fin (M.segments i g).length,
-      if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then M.segCap i ⟨g, k⟩ else 0 := by rfl
-
 /-- Remaining flexible budget of buyer `i` after deducting forced spending. -/
 noncomputable def remBudget (p : G → ℝ) (i : I) : ℝ :=
   M.budget i - ∑ g : G, M.forcedSpend p i g
-
-theorem remBudget_eq (p : G → ℝ) (i : I) :
-    M.remBudget p i = M.budget i - ∑ g : G, M.forcedSpend p i g := by rfl
 
 /-- Remaining unsold revenue of good `g` after deducting all buyers' forced spending on `g`. -/
 noncomputable def remGoodRevenue [Fintype I] (p : G → ℝ) (g : G) : ℝ :=

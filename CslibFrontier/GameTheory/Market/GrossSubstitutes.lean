@@ -977,14 +977,14 @@ theorem cesUtility_nonneg {α b : G → ℝ} (hα : ∀ g, 0 ≤ α g) (ρ : ℝ
 
 /-- Normalization denominator `∑ k, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))`
 in `cesDemand`. -/
-noncomputable def cesDemandDenom (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) : ℝ :=
+private noncomputable def cesDemandDenom (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) : ℝ :=
   ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))
 
-theorem cesDemandDenom_eq (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) :
+private theorem cesDemandDenom_eq (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) :
     cesDemandDenom α ρ p = ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ)) := by
   rfl
 
-theorem cesDemandDenom_pos [Nonempty G] {α p : G → ℝ} (ρ : ℝ)
+private theorem cesDemandDenom_pos [Nonempty G] {α p : G → ℝ} (ρ : ℝ)
     (hα : ∀ g, 0 < α g) (hp : ∀ g, 0 < p g) : 0 < cesDemandDenom α ρ p :=
   sum_pos (fun k _ => mul_pos (Real.rpow_pos_of_pos (hα k) _) (Real.rpow_pos_of_pos (hp k) _))
     univ_nonempty
@@ -1001,7 +1001,7 @@ noncomputable def cesDemand (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) (m : ℝ
       ((α g) ^ (1 / (1 - ρ)) / (p g) ^ (1 / (1 - ρ))) *
         (m / ∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (- ρ / (1 - ρ))) := by rfl
 
-theorem cesDemand_apply_denom (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) (m : ℝ) (g : G) :
+private theorem cesDemand_apply_denom (α : G → ℝ) (ρ : ℝ) (p : G → ℝ) (m : ℝ) (g : G) :
     cesDemand α ρ p m g =
       ((α g) ^ (1 / (1 - ρ)) / (p g) ^ (1 / (1 - ρ))) * (m / cesDemandDenom α ρ p) := by
   rw [cesDemand_apply, cesDemandDenom_eq]
@@ -1034,7 +1034,7 @@ theorem expenditure_cesDemand [Nonempty G] {α p : G → ℝ} {ρ : ℝ}
 
 /-- Exact CES indirect utility `cesUtility α ρ (cesDemand α ρ p m) = m * D ^ ((1 - ρ) / ρ)`
 for `0 < α`, `ρ < 1`, `ρ ≠ 0`, `0 < p`, and `0 < m` (`D = cesDemandDenom α ρ p`). -/
-theorem cesUtility_cesDemand [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
+private theorem cesUtility_cesDemand [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
     (hα : ∀ g, 0 < α g) (hρ_lt : ρ < 1) (hρ_ne : ρ ≠ 0) (hp : ∀ g, 0 < p g) (hm : 0 < m) :
     cesUtility α ρ (cesDemand α ρ p m) = m * (cesDemandDenom α ρ p) ^ ((1 - ρ) / ρ) := by
   set D : ℝ := cesDemandDenom α ρ p

@@ -451,6 +451,8 @@ theorem tatonnementBox_subset_outerBox {η : ℝ} (hη : 0 ≤ η) :
   have : 0 ≤ η / (4 * (Fintype.card G : ℝ)) := by positivity
   exact ⟨hquarter_le_half.trans (hp g).1, (hp g).2.trans (by linarith)⟩
 
+/-- Every coordinate of a price vector in `tatonnementOuterBox G η` is strictly positive when
+`0 < η`. -/
 theorem pos_of_mem_tatonnementOuterBox [Nonempty G] {η : ℝ} (hη0 : 0 < η)
     {p : G → ℝ} (hp : p ∈ tatonnementOuterBox G η) (g : G) : 0 < p g := by
   have : (0 : ℝ) < Fintype.card G := Nat.cast_pos.2 Fintype.card_pos
@@ -784,7 +786,7 @@ theorem neg_one_le_of_totalSupply_eq_one {E : ExchangeMarket I G}
 
 /-- Any Walrasian equilibrium `pHat` of `phantomExcessDemand Z' η` lifts to an exact competitive
 equilibrium `(xHat, pHat)` of `E.withPhantomTrader η hη0.le`. -/
-theorem isCompetitiveEquilibrium_withPhantomTrader_of_isWalrasianEquilibrium [Nonempty G]
+private theorem isCompetitiveEquilibrium_withPhantomTrader_of_isWalrasianEquilibrium [Nonempty G]
     {E : ExchangeMarket I G} {d : I → (G → ℝ) → G → ℝ} {Z' : (G → ℝ) → G → ℝ}
     (hd : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d i q ∈ E.demandSet q i)
     (hZ'_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g, Z' q g = (∑ i : I, d i q g) - E.totalSupply g)
@@ -818,7 +820,7 @@ theorem isCompetitiveEquilibrium_withPhantomTrader_of_isWalrasianEquilibrium [No
 
 /-- Between a price vector `p` and `pHat` with a `(1 + ε / 3)` ratio spread, some adjacent pair in
 the `sortedPriceRatioEquiv` ordering jumps by at least `1 + ε / (6 * |G|)`. -/
-theorem exists_priceRatio_gap_of_spread [Nonempty G]
+private theorem exists_priceRatio_gap_of_spread [Nonempty G]
     {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) {pHat p : G → ℝ}
     (hpHat_pos : ∀ g, 0 < pHat g) (hp_pos : ∀ g, 0 < p g)
     (hspread : ∃ g₁ g₂ : G, (1 + ε / 3) * (p g₁ / pHat g₁) < p g₂ / pHat g₂) :
@@ -873,7 +875,7 @@ theorem exists_priceRatio_gap_of_spread [Nonempty G]
 
 /-- Lower bound on the constant-`η` expenditure increment across a sorted price-ratio gap
 `(1 + ε / (6 * |G|)) * α s ≤ α s'`. -/
-theorem expenditure_hybridPrice_gap_ge [Nonempty G]
+private theorem expenditure_hybridPrice_gap_ge [Nonempty G]
     {η ε : ℝ} (hη0 : 0 < η) (hε0 : 0 < ε)
     {pHat p : G → ℝ} (hpHat_pos : ∀ g, 0 < pHat g)
     (hpHat_box : pHat ∈ tatonnementBox G η) (kGap : Fin (Fintype.card G - 1))
@@ -920,7 +922,7 @@ theorem expenditure_hybridPrice_gap_ge [Nonempty G]
 
 /-- Core Lyapunov separation bound from a `(1 + ε / 3)` price-ratio spread between `p` and
 Walrasian equilibrium `pHat`. -/
-theorem expenditure_phantomExcessDemand_ge_delta_of_ratio_spread [Nonempty G]
+private theorem expenditure_phantomExcessDemand_ge_delta_of_ratio_spread [Nonempty G]
     {Z' : (G → ℝ) → G → ℝ} (hH' : IsHomogeneousDegZero Z') (hW' : SatisfiesWalrasLaw Z')
     (hWGS' : IsWeakGrossSubstitutes Z') {η ε : ℝ} (hη0 : 0 < η) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     {pHat p : G → ℝ} (hpHat_box : pHat ∈ tatonnementBox G η)
@@ -1117,7 +1119,7 @@ theorem tatonnementIter_succ (Z : (G → ℝ) → G → ℝ) (η δ : ℝ) (p₀
 /-- Clamping an out-of-box vector `p ∉ tatonnementOuterBox G η` onto `tatonnementBox G η` drops
 squared Euclidean distance to any reference point `pStar ∈ tatonnementBox G η` by at least
 `(η / (4 |G|))^2`. -/
-theorem projectTatonnementBox_sq_dist_le [Nonempty G] {η : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1)
+private theorem projectTatonnementBox_sq_dist_le [Nonempty G] {η : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1)
     {pStar p : G → ℝ} (hpStar : pStar ∈ tatonnementBox G η) (hp_not : p ∉ tatonnementOuterBox G η) :
     (η / (4 * (Fintype.card G : ℝ))) ^ 2 ≤
       ∑ g : G, (pStar g - p g) ^ 2 - ∑ g : G, (pStar g - projectTatonnementBox η p g) ^ 2 := by

@@ -112,10 +112,6 @@ equilibrium `pHat` and speed weights `α`. -/
 noncomputable def tatonnementLyapunov [Fintype G] (α pHat p : G → ℝ) : ℝ :=
   (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g
 
-theorem tatonnementLyapunov_eq [Fintype G] (α pHat p : G → ℝ) :
-    tatonnementLyapunov α pHat p = (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g := by
-  rfl
-
 /-- **Exact Lyapunov time-derivative along continuous linear tâtonnement**
 ([CodenottiVaradarajan2007], Section 6.1.2, Eq. `(6.1)`, p. 137; Section 6.3.1, p. 143):
 for positive speeds `α g > 0` and Walras's law `hW`,
@@ -206,11 +202,6 @@ Section 6.7, p. 156). -/
 noncomputable def wgsEllipsoidRadius (n : ℕ) (ε η : ℝ) : ℝ :=
   min (tatonnementDelta n ε η / (2 * tatonnementBoundL n η)) (ε * η / (20 * (n : ℝ)))
 
-theorem wgsEllipsoidRadius_eq (n : ℕ) (ε η : ℝ) :
-    wgsEllipsoidRadius n ε η =
-      min (tatonnementDelta n ε η / (2 * tatonnementBoundL n η)) (ε * η / (20 * (n : ℝ))) := by
-  rfl
-
 theorem wgsEllipsoidRadius_pos {n : ℕ} (hn : 0 < n) {ε η : ℝ} (hε : 0 < ε) (hη : 0 < η) :
     0 < wgsEllipsoidRadius n ε η := by
   have hnr : (0 : ℝ) < n := Nat.cast_pos.2 hn
@@ -262,7 +253,7 @@ noncomputable def wgsEllipsoidOracle (Z' : (G → ℝ) → G → ℝ) (η : ℝ)
   else
     some (-phantomExcessDemand Z' η p)
 
-theorem wgsEllipsoidOracle_eq_none_iff (Z' : (G → ℝ) → G → ℝ) (η : ℝ) (p : G → ℝ) :
+private theorem wgsEllipsoidOracle_eq_none_iff (Z' : (G → ℝ) → G → ℝ) (η : ℝ) (p : G → ℝ) :
     wgsEllipsoidOracle Z' η p = none ↔
       p ∈ tatonnementOuterBox G η ∧ phantomExcessDemand Z' η p = 0 := by
   classical
@@ -279,11 +270,6 @@ theorem wgsEllipsoidOracle_eq_none_iff (Z' : (G → ℝ) → G → ℝ) (η : �
   · exact ⟨fun _ => ⟨mem_tatonnementOuterBox.2 fun g =>
       ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩, hZ0⟩, fun _ => rfl⟩
   · simp [hZ0]
-
-theorem wgsEllipsoidOracle_mem_tatonnementOuterBox_of_eq_none {Z' : (G → ℝ) → G → ℝ}
-    {η : ℝ} {p : G → ℝ} (hz : wgsEllipsoidOracle Z' η p = none) :
-    p ∈ tatonnementOuterBox G η :=
-  ((wgsEllipsoidOracle_eq_none_iff Z' η p).1 hz).1
 
 omit [DecidableEq G] in
 /-- Cauchy–Schwarz inequality on `G → ℝ` in dot-product form:
@@ -311,7 +297,7 @@ private theorem coord_dist_le_of_dotProduct_le {pStar x : G → ℝ} {r : ℝ}
 omit [DecidableEq G] in
 /-- Excess-demand separating hyperplane when `wgsEllipsoidOracle` takes the `PhantomExcessDemand`
 branch inside `tatonnementOuterBox`. -/
-theorem wgsEllipsoidOracle_excess_cut_lt [Nonempty G]
+private theorem wgsEllipsoidOracle_excess_cut_lt [Nonempty G]
     {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
     {d : I → (G → ℝ) → G → ℝ}
@@ -379,7 +365,7 @@ private theorem wgsEllipsoidRadius_lt_quarter {n : ℕ} (hn : 0 < n) {ε η : �
 
 /-- Whenever `wgsEllipsoidOracle` emits a cutting vector `a` at `z`,
 `a ⬝ᵥ x < a ⬝ᵥ z` strictly separates the inner ball around `pStar` from `z`. -/
-theorem wgsEllipsoidOracle_separates_ball [Nonempty G]
+private theorem wgsEllipsoidOracle_separates_ball [Nonempty G]
     {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
     {d : I → (G → ℝ) → G → ℝ}
