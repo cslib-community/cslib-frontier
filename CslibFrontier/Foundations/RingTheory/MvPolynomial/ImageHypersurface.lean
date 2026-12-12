@@ -31,13 +31,13 @@ of degree at most `N`. Letting `N` grow bounds the ratio of the two leading coef
 Over an infinite field, a height-one relation ideal is principal, so the Zariski closure of the
 image of `Y` is the zero set of one equation of degree at most `d ^ h`
 (`MvPolynomial.exists_image_hypersurface_of_height_one`). Composing with an affine projection gives
-an equation of the same degree that vanishes on the image and not at a given point
+an equation of no greater degree that vanishes on the image and separates the given point
 (`MvPolynomial.exists_separator_of_hypersurface_projection`).
 
 ## Main results
 
-* `MvPolynomial.degree_mul_choose_le_finrank_of_dvd_ker`: a linear map on polynomials whose kernel
-  is divisible by `F` has image of dimension at least `deg F * (N + h).choose h`.
+* `MvPolynomial.degree_mul_choose_le_finrank_of_dvd_ker`: if `F` divides every kernel element
+  then the target has dimension at least `deg F * (N + h).choose h`.
 * `MvPolynomial.le_pow_of_shifted_choose_bound`: comparison of leading coefficients of the two
   degree filtrations.
 * `MvPolynomial.totalDegree_le_pow_of_dvd_relations`: a common divisor of the relations has degree
