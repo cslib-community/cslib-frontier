@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Tactic.CircuitBound
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.Ring
 
 /-!
@@ -46,8 +45,8 @@ namespace Cslib.Logic.PL.PCR
 
 open Algebraic MvPolynomial
 
-attribute [local circuit_bound] card_support_add_le totalDegree_add totalDegree_mul
-  totalDegree_X_le
+attribute [local circuit_bound] card_support_add_le card_support_X_le_one totalDegree_add
+  totalDegree_mul totalDegree_X_le
 
 variable {ι V R : Type*} [CommRing R]
 
@@ -95,9 +94,6 @@ end
     (p - q).support.card ≤ p.support.card + q.support.card := by
   simpa only [sub_eq_add_neg, support_neg] using card_support_add_le p (-q)
 
-@[circuit_bound] private theorem card_X (u : V) : (X u : MvPolynomial V R).support.card ≤ 1 :=
-  card_support_monomial_le_one (Finsupp.single u 1) 1
-
 private noncomputable abbrev negProd (s : Finset ι) (v : ι → V) : MvPolynomial (Literal V) R :=
   ∏ j ∈ s, X (v j, false)
 
@@ -135,7 +131,7 @@ private theorem derives_correction (u v : V) (hc : complementAxiom v ∈ F)
     (totalDegree_complementAxiom_le v)
   have hmul := hcomp.mulVar (u, true) (card_support_complementAxiom_le v)
   have hpair : Bounded F (X (u, true) * X (v, true)) 1 2 := Bounded.input hp
-    (by simpa only [support_X_mul, Finset.card_map] using card_X (R := R) (v, true))
+    (by simpa only [support_X_mul, Finset.card_map] using card_support_X_le_one (R := R) (v, true))
     (totalDegree_X_mul_X_le _ _)
   apply hpair.linear hmul (w := 2) 1 (-1)
   · simp only [map_one, map_neg, one_mul, neg_one_mul, complementAxiom]

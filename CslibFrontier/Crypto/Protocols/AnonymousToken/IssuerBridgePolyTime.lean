@@ -193,7 +193,7 @@ abbrev encDraftQuery :
 
 /-- A word-level extracted draft-style VOLE-ACT adversary querying encoded `DraftQuery` words
 and returning a target context bit string. -/
-abbrev WordDraftAdversary := ℕ → List Bool → WordOracleComp Unit (List Bool)
+abbrev WordDraftAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Interpret `A : WordDraftAdversary` as a typed `DraftAdversary` at `(n, ck)` using the total
 decoder `draftQueryDecoder`. -/
@@ -257,14 +257,14 @@ private abbrev BridgeState (PolicyState : Type) :=
 private abbrev WordReq :=
   Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
 
-/-- Query the external `Conservation` word oracle on `creq` with `1 + sigBound n tgt.length`
+/-- Query the external `Conservation` function oracle on `creq` with `1 + sigBound n tgt.length`
 reply-prefix truncation, returning `(noneReply, rejSt)` on `none` and `commit sig` on `some sig`.
 -/
 private def certifyWordQuery {PolicyState : Type}
     (sigBound : ℕ → ℕ → ℕ) (n : ℕ) (tgt : List Bool) (creq : WordReq)
     (noneReply : List Bool) (rejSt : BridgeState PolicyState)
     (commit : List Bool → List Bool × BridgeState PolicyState) :
-    WordOracleComp Unit (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Unit (List Bool × BridgeState PolicyState) :=
   (fun raw =>
     match (Decoder.option Decoder.bits).decode raw with
     | none => (noneReply, rejSt)
@@ -279,7 +279,7 @@ private def issueBranchHandler {PolicyState : Type}
     (bound : ℕ → ℕ) (n : ℕ) (ck : List Bool)
     (ireq : DraftIssueRequest (List Bool) (List Bool) (List Bool))
     (st : BridgeState PolicyState) :
-    WordOracleComp Unit (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Unit (List Bool × BridgeState PolicyState) :=
   match acceptDraftIssue (com n ck) (bound n) ireq st with
   | none => pure (encSilentOption encBits none, st)
   | some creq =>
@@ -296,7 +296,7 @@ private def spendBranchHandler {PolicyState : Type} {encP : PolicyState ↪ List
     (n : ℕ) (spk ck : List Bool)
     (sreq : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (st : BridgeState PolicyState) :
-    WordOracleComp Unit (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Unit (List Bool × BridgeState PolicyState) :=
   if acceptDraftSpendPre (com n ck) Prod.mk (Conservation.pairScheme S tag n) (bound n) spk st sreq
   then do
     let res ← ProbOracleComp.sample
@@ -319,7 +319,7 @@ private def spendBranchHandler {PolicyState : Type} {encP : PolicyState ↪ List
 
 /-- Stateful handler for `bridgeAdversaryWord`: executes policy state, ticket checks, `(V4)`
 `< bound n` checks, and forwards accepted `.issue` / `.spend` requests to the external
-`Conservation` word oracle with `1 + sigBound n tgt.length` prefix truncation. -/
+`Conservation` function oracle with `1 + sigBound n tgt.length` prefix truncation. -/
 def bridgeHandlerWord {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (sigBound : ℕ → ℕ → ℕ)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
@@ -327,7 +327,7 @@ def bridgeHandlerWord {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
     (n : ℕ) (keys : List Bool) (req : Unit × List Bool)
     (st : IssuerState (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) PolicyState) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (List Bool ×
         IssuerState (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) PolicyState) :=
   let (spk, ck) := wordPairDecoder.decode keys
@@ -408,12 +408,12 @@ private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
     {q : Caller →
       DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     (hq : ComputableInPolyTime q encIn encDraftQuery)
-    {onAgree : Caller → List Bool → List Bool → WordOracleComp Unit β}
+    {onAgree : Caller → List Bool → List Bool → FunctionOracleComp Unit β}
     {onIssue : Caller → DraftIssueRequest (List Bool) (List Bool) (List Bool) →
-      WordOracleComp Unit β}
+      FunctionOracleComp Unit β}
     {onSpend : Caller →
       DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-      WordOracleComp Unit β}
+      FunctionOracleComp Unit β}
     (hAgree : IsOraclePPTOn (encProd encIn (encProd encBits encBits)) encOut
       (fun p => onAgree p.1 p.2.1 p.2.2))
     (hIssue : IsOraclePPTOn (encProd encIn encDraftIssueRequest) encOut (fun p => onIssue p.1 p.2))

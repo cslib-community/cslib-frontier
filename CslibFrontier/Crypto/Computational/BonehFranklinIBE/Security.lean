@@ -490,7 +490,7 @@ private theorem computableInPolyTime_simResources (P : PairingGroupFamily) {α :
 `simROMOracle` parameterized by a DBDH input and target identity extracted in polynomial time. -/
 private theorem isPPTOn_simOracleRun (P : PairingGroupFamily) {Caller α β : Type}
     {encC : Caller ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {prog : α → WordOracleComp Bool β} (hprog : IsOraclePPTOn encA encB prog)
+    {prog : α → FunctionOracleComp Bool β} (hprog : IsOraclePPTOn encA encB prog)
     {toIn : Caller → P.DBDHInput} (htoIn : ComputableInPolyTime toIn encC P.encDBDHInput)
     {toId : Caller → List Bool} (htoId : ComputableInPolyTime toId encC encBits)
     {prep : Caller → α} (hprep : ComputableInPolyTime prep encC encA)
@@ -746,11 +746,11 @@ private theorem closeTo_simROMOracle_idealSimOracle (P : PairingGroupFamily) (n 
     rw [hmap]
     exact hcloseMemo.map post
 
-/-- Running a `Q`-query `WordOracleComp Bool` against `simROMOracle` commutes with `castSimState`
-to `idealSimOracle` within `Q / 2 ^ n`. -/
+/-- Running a `Q`-query `FunctionOracleComp Bool` against `simROMOracle` commutes with
+`castSimState` to `idealSimOracle` within `Q / 2 ^ n`. -/
 private theorem closeTo_runState_sim_ideal (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (u₁ w₁ : P.G₁.Carrier d) (idStar : List Bool) {α : Type}
-    (prog : WordOracleComp Bool α) {Q : ℕ} (hQ : prog.IsQueryBounded Q) (state : SimState) :
+    (prog : FunctionOracleComp Bool α) {Q : ℕ} (hQ : prog.IsQueryBounded Q) (state : SimState) :
     CloseTo
       ((ProbComp.eval ((ProbOracleComp.runState prog
           (simROMOracle P n d (P.G₁.encode d u₁) (P.G₁.encode d w₁) idStar)).run state)).map
@@ -789,10 +789,10 @@ private theorem preloadTarget_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     simpa only [realROMOracle, preloadTarget, outFun, b', hreq, ↓reduceIte, Bool.false_eq_true,
       PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def] using hcomm
 
-/-- Running any `WordOracleComp` against `realROMOracle` commutes with `preloadTarget`. -/
+/-- Running any `FunctionOracleComp` against `realROMOracle` commutes with `preloadTarget`. -/
 private theorem runWith_preloadTarget (P : PairingGroupFamily) (d : P.G₀.Desc)
     (s : ZMod (P.G₀.order d)) (idStar : List Bool) {α : Type}
-    (prog : WordOracleComp Bool α) (st : RealROMState P d) :
+    (prog : FunctionOracleComp Bool α) (st : RealROMState P d) :
     ((ProbOracleComp.runWith (realROMOracle P d s idStar) prog st).bind fun x =>
         (preloadTarget P d idStar x.2).map (x.1, ·)) =
       (preloadTarget P d idStar st).bind fun st' =>
@@ -933,11 +933,11 @@ private theorem realROMOracle_bad_absorb (P : PairingGroupFamily) (d : P.G₀.De
     simp only [↓reduceIte, Bool.false_eq_true, Prod.mk.injEq] at hres <;>
     obtain ⟨_, rfl⟩ := hres <;> simp [hst]
 
-/-- Any `WordOracleComp Bool Bool` masked by `!extractedTarget` has identical distributions under
-`idealSimOracle` and `realROMOracle` (via `embedSimState`). -/
+/-- Any `FunctionOracleComp Bool Bool` masked by `!extractedTarget` has identical distributions
+under `idealSimOracle` and `realROMOracle` (via `embedSimState`). -/
 private theorem idealSim_prog_eq_realROM_prog (P : PairingGroupFamily) (d : P.G₀.Desc)
     (α : ZMod (P.G₀.order d)) (w₁ : P.G₁.Carrier d) (idStar : List Bool)
-    (prog : WordOracleComp Bool Bool) :
+    (prog : FunctionOracleComp Bool Bool) :
     ∀ s : IdealSimState P d,
       (ProbOracleComp.runWith (idealSimOracle P d (α • P.G₁.generator d) w₁ idStar) prog s).map
         (fun x => x.1 && !x.2.extractedTarget) =
@@ -1031,7 +1031,7 @@ private theorem idealSim_eq_idealReal (P : PairingGroupFamily)
     simp only [u₀, w₁, z, P.pair_smul_generator_smul_generator, smul_smul]
     congr 1; ring
   rw [hpair_eq]
-  let combined : WordOracleComp Bool Bool := do
+  let combined : FunctionOracleComp Bool Bool := do
     let out₁ ← adversary.choose n st₀ mpk
     if cm.isElem d out₁.1.1 && cm.isElem d out₁.1.2 then
       let ct := encProd encBits encBits
@@ -1206,7 +1206,7 @@ private noncomputable def idealDBDHGame (P : PairingGroupFamily)
 /-- `realROMOracle` never overwrites an existing entry in the `H₁` cache. -/
 private theorem realROMOracle_preserves_entry (P : PairingGroupFamily) (d : P.G₀.Desc)
     (α : ZMod (P.G₀.order d)) (idStar : List Bool) (qStar : P.G₁.Carrier d)
-    {β' : Type} (prog : WordOracleComp Bool β') :
+    {β' : Type} (prog : FunctionOracleComp Bool β') :
     ∀ (st : RealROMState P d), st.1 idStar = some qStar →
       ∀ out ∈ (ProbOracleComp.runWith (realROMOracle P d α idStar) prog st).support,
         out.2.1 idStar = some qStar := by

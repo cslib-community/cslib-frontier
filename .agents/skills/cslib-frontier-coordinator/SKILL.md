@@ -59,10 +59,9 @@ and window so they can advance without repeatedly scanning the same unchanged re
   For proposed changes, compare proof-body lines across touched files and comparable
   elaboration evidence where applicable. Identify what gets easier to read and any tradeoff.
 
-Ask each scanner for the revision, location, concrete evidence, and a candidate disposition.
-Treat textual matches and unverified source comparisons as leads. Route confirmed in-scope
-findings back to the PR worker. For existing code, search issues and check ownership before
-commissioning a separate change. A scanner's report does not supply the PR verdict.
+Scanners report evidence privately. Route PR findings to their workers and assign confirmed
+`main` defects for validated repairs after checking ownership. Use an issue for larger work that
+needs coordination. If a fix is as easy as filing an issue, open only the repair PR.
 
 ## Prevent a repeat
 

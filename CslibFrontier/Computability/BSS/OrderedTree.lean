@@ -44,8 +44,9 @@ ring-hom-parameterized symbolic trace `lexTraceMod`, rational extraction
   unified ring-hom-parameterized symbolic rational trace along the lexicographic-sign path.
 * `Cslib.BSS.BSSMachine.toOrdBSSMachine`: 5-slot compilation of equality-branching `BSSMachine`s
   into `OrdBSSMachine`s.
-* `Cslib.BSS.FP_OrdBSS`, `Cslib.BSS.FP_OrdBSS_poly`, `Cslib.BSS.SumFP_OrdBSS`,
-  `Cslib.BSS.SumFP_OrdBSS_poly`: ordered specializations (`PosBranch`) of `FP_BSS` and `SumFP_BSS`.
+* `Cslib.BSS.FP_OrdBSS`, `Cslib.BSS.FP_OrdADT_poly`, `Cslib.BSS.SumFP_OrdBSS`,
+  `Cslib.BSS.SumFP_OrdADT_poly`: ordered specializations (`PosBranch`) of uniform BSS and
+  polynomial-depth algebraic tree classes.
 
 ## Main results
 
@@ -1036,20 +1037,20 @@ Burgisser2000], specialization of `FP_BSS R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev FP_OrdBSS (R : Type u) [Field R] [LinearOrder R] :=
   FP_BSS R PosBranch
 
-/-- Nonuniform ordered polynomial-time BSS function class `FP_R^≤/poly` (specialization of
-`FP_BSS_poly R PosBranch`). -/
-@[nolint defsWithUnderscore] abbrev FP_OrdBSS_poly (R : Type u) [Field R] [LinearOrder R] :=
-  FP_BSS_poly R PosBranch
+/-- Ordered polynomial-depth algebraic tree function class `FP_OrdADT_poly` (specialization
+of `FP_ADT_poly R PosBranch`). -/
+@[nolint defsWithUnderscore] abbrev FP_OrdADT_poly (R : Type u) [Field R] [LinearOrder R] :=
+  FP_ADT_poly R PosBranch
 
 /-- Bürgisser's ordered uniform Boolean-sum counting class `∑·FP_R^≤` ([Burgisser2000],
 specialization of `SumFP_BSS R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev SumFP_OrdBSS (R : Type u) [Field R] [LinearOrder R] :=
   SumFP_BSS R PosBranch
 
-/-- Nonuniform ordered Boolean-sum counting class `∑·FP_R^≤/poly` (specialization of
-`SumFP_BSS_poly R PosBranch`). -/
-@[nolint defsWithUnderscore] abbrev SumFP_OrdBSS_poly (R : Type u) [Field R] [LinearOrder R] :=
-  SumFP_BSS_poly R PosBranch
+/-- Ordered polynomial-depth algebraic tree Boolean-sum class `SumFP_OrdADT_poly`
+(specialization of `SumFP_ADT_poly R PosBranch`). -/
+@[nolint defsWithUnderscore] abbrev SumFP_OrdADT_poly (R : Type u) [Field R] [LinearOrder R] :=
+  SumFP_ADT_poly R PosBranch
 
 section OrderedClassInclusions
 

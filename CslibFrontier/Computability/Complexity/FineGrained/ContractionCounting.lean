@@ -39,11 +39,12 @@ size `s` and the contraction takes `2 ^ O(s / √log s)` steps; since `n + 2 ≤
 exponent is `O_k(m / √log n)`. Formulas that are empty, have an empty clause or have a clause
 longer than `k` are answered directly.
 
-This does not prove the arbitrary-density bound `2 ^ O_k(n log log n / √log n)` of Theorem 1.1,
-which Appendix D.3 obtains from Theorem D.1 with truncation order `ℓ = n + 1`; the contraction
-algorithm here has `ℓ = 1`. For dense formulas the exponent above exceeds `n`; the
-interpolation-scale counter `CountingNativeEndpoint.exists_modelCounter` remains the bound for
-them.
+This module is the contraction at truncation `ℓ = 1`, not Theorem 1.1. Appendix D.3 obtains
+the arbitrary-density bound from Theorem D.1 at truncation `ℓ = n + 1`. The declared-variable
+statement of Theorem 1.1 (both the arbitrary- and bounded-density bounds) is
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`. For dense formulas the
+exponent above exceeds `n`; the interpolation-scale counter
+`CountingNativeEndpoint.exists_modelCounter` remains a bound for occurring variables.
 
 ## Main results
 

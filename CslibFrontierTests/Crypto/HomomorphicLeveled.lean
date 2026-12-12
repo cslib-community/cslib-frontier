@@ -13,8 +13,7 @@ import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
 import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Correctness
 import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Correctness
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!

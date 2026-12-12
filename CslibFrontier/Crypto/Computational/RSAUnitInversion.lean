@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.RealizePPT
 
@@ -111,6 +112,35 @@ theorem rsaUnitInversionGame_eq (gen : RSAGen) (inverter : RSAInverter) (n : ℕ
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.bind_map, Function.comp_def]
   rfl
+
+/-- Changing variables `y = x ^ e` on `(ZMod N)ˣ` (a bijection by `rsaEval_bijective_units`):
+`rsaUnitInversionGame` equivalently draws a uniform unit challenge `y` and checks whether the
+inverter's output `x'` satisfies `rsaEval N e x' = y`. -/
+theorem rsaUnitInversionGame_eq_uniform_challenge (gen : RSAGen) (inverter : RSAInverter)
+    (n : ℕ) :
+    rsaUnitInversionGame gen inverter n = (do
+      let desc ← gen n
+      let y ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
+      let x' ← ProbComp.eval (inverter n desc.publicKey (desc.unitResidue y))
+      return decide (rsaEval desc.modulus desc.e x' = (y : ZMod desc.modulus).val)) := by
+  rw [rsaUnitInversionGame_eq]
+  refine congrArg (Bind.bind (gen n)) (funext fun desc => ?_)
+  have hchal (x : (ZMod desc.modulus)ˣ) :
+      desc.publicKey.eval (desc.unitResidue x) = desc.unitResidue (x ^ desc.e) := by
+    ext
+    simp only [RSAPublicKey.val_eval, RSADesc.unitResidue, rsaEval, Units.val_pow_eq_pow_val,
+      ← ZMod.val_natCast, Nat.cast_pow, ZMod.natCast_zmod_val]
+  have hwin (x : (ZMod desc.modulus)ˣ) (r : Fin desc.modulus) :
+      r = desc.unitResidue x ↔
+        rsaEval desc.modulus desc.e r =
+          ((x ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
+    rw [← (rsaEval_bijective_fin desc).injective.eq_iff, hchal, Fin.ext_iff, RSAPublicKey.val_eval]
+    rfl
+  refine PMF.uniformOfFintype_bind_bijective (rsaEval_bijective_units desc) fun x => ?_
+  simp only [hchal]
+  congr 1
+  funext x'
+  exact congrArg PMF.pure (decide_eq_decide.mpr (hwin x x'))
 
 /-- The RSA assumption with a uniform unit preimage for `gen` ([BonehShoup2023], §10.6.2, p. 416,
 the variant of Attack Game 10.3 that draws `x` from `ℤₙ*`, read with Definition 10.5, p. 405):

@@ -1915,8 +1915,8 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           refine ⟨fun i => SimpleGraph.fromEdgeSet (B i),
             fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hB i).1, (hB i).2⟩, fun i j hij => ?_⟩
           dsimp only
-          rw [SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB i).1,
-            SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB j).1]
+          rw [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB i).1,
+            Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB j).1]
           exact hDisjB hij
       rw [htree_iff_bases, exists_disjoint_isBase_iff G.cycleMatroid (Set.toFinite _),
         G.cycleMatroid_ground, heRank]
@@ -2290,11 +2290,12 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
       refine ⟨fun i => SimpleGraph.fromEdgeSet (I i : Set (Sym2 V)),
         fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hI i).1, (hI i).2⟩, fun i j hij => ?_, ?_⟩
       · dsimp only
-        rw [SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI i).1,
-          SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI j).1]
+        rw [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI i).1,
+          Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI j).1]
         exact Finset.disjoint_coe.mpr (hDisjI hij)
       · ext z
-        simp only [Set.mem_iUnion, SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI _).1,
+        simp only [Set.mem_iUnion,
+          Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI _).1,
           Finset.mem_coe, ← SimpleGraph.mem_edgeFinset, ← hUnionI, Finset.mem_biUnion,
           Finset.mem_univ, true_and]
   rw [hforest_iff_mat, exists_partition_indep_const_iff G.cycleMatroid k G.edgeFinset]

@@ -327,7 +327,7 @@ private theorem exists_computableInO_pairPost {α β γ : Type}
   let P (a : α) : ℕ := p a + q a + ((eα a).length + cG.time (a, f a)) + cOut.space a
   have hP : PolyBounded (fun a => (eα a).length) P := by
     have hGt : PolyBounded (fun a => (eα a).length) (fun a => cG.time (a, f a)) :=
-      hcG.1.comp (polyBounded_length_of_hasPolySpace hspP)
+      hcG.1.comp (NativeCertificate.polyBounded_length_of_space hspP)
     have hOs : PolyBounded (fun a => (eα a).length) cOut.space := hasPolySpace_comp hcG.2 hspP
     growth_poly [hGt, hOs]
   refine ⟨P, hP, cOut.computes.mono_le (fun a => ?_) fun _ => Nat.le_add_left _ _⟩
@@ -365,8 +365,8 @@ private def mkMeasCtx (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) : MeasS
     indE := dc.1.indE, indU := dc.1.indU, groupEqLists := dc.2.groupEqLists }
 
 private def evalSignedMeasJet (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) : JetRows :=
-  let measJet := (MeasurementFold.run measurementStepBody (dc.2.measCount, dc.2.entryCap)
-    (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)).2.2.2
+  let measJet := (MeasurementFold.run measurementStepBody ⟨dc.2.measCount, dc.2.entryCap⟩
+    (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)).2.acc.2
   if dc.1.negSign then smulJet dc.2.jetOrder dc.2.precision (-1) measJet else measJet
 
 private theorem subsetPairStepBody_eq
@@ -380,17 +380,18 @@ private theorem computableInPolyTime_mkMeasCtx :
 
 private theorem measFold_run_eq (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) (j : ℕ) :
     (IndexFold.run (MeasurementFold.visit measurementStepBody) j
-      ((dc.2.measCount, dc.2.entryCap),
-        (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision))).2 =
-    ((dc.2.measCount, dc.2.entryCap), (mkMeasCtx dc, (List.range j).foldl
+      ⟨⟨dc.2.measCount, dc.2.entryCap⟩,
+        (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)⟩).2 =
+    ⟨⟨dc.2.measCount, dc.2.entryCap⟩, (mkMeasCtx dc, (List.range j).foldl
       (fun acc i => (evalMeasPayload
         (Cslib.Radix.measurementValues dc.2.measCount dc.2.entryCap i, mkMeasCtx dc)).elim acc
         (fun y => addJet dc.2.jetOrder dc.2.precision acc y))
-      (zeroJet dc.2.jetOrder dc.2.precision))) := by
-  refine Prod.ext (MeasurementFold.prefix_parameters _ _ _ _) ?_
-  change (MeasurementFold.runPrefix measurementStepBody (dc.2.measCount, dc.2.entryCap) j
-    (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)).2.2 = _
-  rw [MeasurementFold.prefix_accumulator]; simp only [measurementStepBody_eq]
+      (zeroJet dc.2.jetOrder dc.2.precision))⟩ := by
+  refine MeasurementFold.StreamAcc.ext (MeasurementFold.prefix_parameters _ _ _ _) ?_
+  change (MeasurementFold.runPrefix measurementStepBody ⟨dc.2.measCount, dc.2.entryCap⟩ j
+    (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)).2.acc = _
+  rw [MeasurementFold.prefix_accumulator]
+  simp only [measurementStepBody_eq]
   refine Eq.trans ?_ (List.foldl_keep_fst
     (fun (m : MeasStepCtx) (acc : JetRows) (i : ℕ) =>
       (evalMeasPayload (Cslib.Radix.measurementValues dc.2.measCount dc.2.entryCap i, m)).elim acc
@@ -403,37 +404,38 @@ private theorem exists_measVisit_cert
       (encSilentOption encIntTable))
     (hcPay_sp : HasPolySpace cPay) :
     let eAcc := encProd encMeasStepCtx encIntTable
-    let eOut := encProd (encProd encUnary encNat) eAcc
-    let eSt := encProd encNat eOut
+    let eOut := MeasurementFold.encStreamAcc eAcc
+    let eSt := MeasurementFold.encStreamState eAcc
     ∃ (cVisit : Cert (MeasurementFold.visit measurementStepBody) eSt eOut) (cv dv : ℕ),
       HasPolySpace cVisit ∧
-      ∀ st : ℕ × ((ℕ × ℕ) × (MeasStepCtx × JetRows)),
+      ∀ st : ℕ × MeasurementFold.StreamAcc (MeasStepCtx × JetRows),
         cVisit.time st ≤
-          2 * cPay.time (Cslib.Radix.measurementValues st.2.1.1 st.2.1.2 st.1, st.2.2.1) +
+          2 * cPay.time (Cslib.Radix.measurementValues st.2.dim st.2.radius st.1, st.2.acc.1) +
             cv * ((eSt st).length + 1) ^ dv := by
+  open scoped MeasurementFold in
   let eWC := encProd (encList encIntBin) encMeasStepCtx
   let eAcc := encProd encMeasStepCtx encIntTable
-  let eMIn := encProd (encProd (encProd encUnary encNat) (encList encIntBin)) eAcc
+  let eMIn := MeasurementFold.encCallbackInput eAcc
   have hprojWC : PolyT
-      (fun inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows) => (inp.1.2, inp.2.1)) eMIn eWC :=
-    (fst _ eAcc).snd'.prod (snd _ eAcc).fst'
+      (fun inp : MeasurementFold.CallbackInput (MeasStepCtx × JetRows) =>
+        (inp.values, inp.acc.1)) eMIn eWC := by fun_prop
+  have hacc := MeasurementFold.encCallbackInput_acc_polyTime eAcc (fst eMIn encIntTable)
   have haddM : PolyT
-      (fun q : (((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) × JetRows =>
-        (q.1.2.1, addJet q.1.2.1.jetOrder q.1.2.1.precision q.1.2.2 q.2))
+      (fun q : MeasurementFold.CallbackInput (MeasStepCtx × JetRows) × JetRows =>
+        (q.1.acc.1, addJet q.1.acc.1.jetOrder q.1.acc.1.precision q.1.acc.2 q.2))
       (encProd eMIn encIntTable) eAcc :=
-    computableInPolyTime_ctxAddJet (J := fun c : MeasStepCtx => c.jetOrder)
-      (ℓ := fun c : MeasStepCtx => c.precision) (by fun_prop) (by fun_prop)
+    hacc.fst'.prod (computableInPolyTime_addJet (by fun_prop) (by fun_prop)
+      hacc.snd' (snd eMIn encIntTable))
   obtain ⟨cProjWC, hcProjWC⟩ := NativeCertificate.exists_polynomial hprojWC
   obtain ⟨cAddM, hcAddM⟩ := NativeCertificate.exists_polynomial haddM
-  let cNoM := NativeCertificate.snd
-    (NativeCertificate.linear (ei := eMIn) (ComputableInO.of_eq fun _ => rfl))
+  let cNoM := NativeCertificate.linear (MeasurementFold.encCallbackInput_acc_inO eAcc)
   let cValM := cPay.comp cProjWC; let cbM₀ := NativeCertificate.option cValM cNoM cAddM
   have hcValM_sp : HasPolySpace cValM := hasPolySpace_comp hcPay_sp hcProjWC.2
   have hcbM_sp : HasPolySpace cbM₀ := by
     dsimp only [HasPolySpace, cbM₀, cValM, cNoM, NativeCertificate.option, NativeCertificate.comp,
-      NativeCertificate.snd, NativeCertificate.post, NativeCertificate.linear, Function.comp_apply]
+      NativeCertificate.linear, Function.comp_apply]
     growth_poly [NativeCertificate.polyBounded_optionElim
-      (polyBounded_length_of_hasPolySpace hcValM_sp) PolyBounded.self hcAddM.2]
+      (NativeCertificate.polyBounded_length_of_space hcValM_sp) PolyBounded.self hcAddM.2]
   let cbM : Cert measurementStepBody eMIn eAcc :=
     ⟨cbM₀.time, cbM₀.space,
       cbM₀.computes.of_enc_eq fun inp => congrArg eAcc (measurementStepBody_eq inp)⟩
@@ -442,17 +444,17 @@ private theorem exists_measVisit_cert
   have hcPrep : cPrep.IsPolynomial := NativeCertificate.ofPolyTime_isPolynomial hprep
   have hovM_pb : PolyBounded (fun inp => (eMIn inp).length)
       (fun inp => 2 * cProjWC.time inp + (eMIn inp).length +
-        (evalMeasPayload (inp.1.2, inp.2.1)).elim (eMIn inp).length
+        (evalMeasPayload (inp.values, inp.acc.1)).elim (eMIn inp).length
           (fun b => cAddM.time (inp, b))) := by
     growth_poly [NativeCertificate.polyBounded_optionElim
-      (polyBounded_length_of_hasPolySpace hcValM_sp) PolyBounded.self hcAddM.1]
+      (NativeCertificate.polyBounded_length_of_space hcValM_sp) PolyBounded.self hcAddM.1]
   obtain ⟨cv, dv, hv_le⟩ := ((PolyBounded.self.add hcPrep.1).add
     (hovM_pb.comp hprep.polyBounded_length)).exists_le
   refine ⟨MeasurementFold.visitCertificate cbM, cv, dv,
     hasPolySpace_prod (by exact .self) (hasPolySpace_comp hcbM_sp hcPrep.2), fun st => ?_⟩
   have hov := hv_le st
   simp only [MeasurementFold.visitCertificate, cbM, cbM₀, cValM, cNoM, cPrep,
-    NativeCertificate.prod_time, NativeCertificate.comp_time, NativeCertificate.snd_time,
+    NativeCertificate.post_time, NativeCertificate.prod_time, NativeCertificate.comp_time,
     NativeCertificate.linear_time, NativeCertificate.option_time, Function.comp_apply] at hov ⊢
   exact (le_of_eq (by ring)).trans (Nat.add_le_add_left hov _)
 
@@ -496,20 +498,21 @@ private theorem measFold_encJet_bound
       (encSilentOption encIntTable (evalMeasPayload wc)).length ≤
         co1 * ((encProd (encList encIntBin) encMeasStepCtx wc).length + 1) ^ do1)
     (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) {j : ℕ}
-    (hj : j ≤ MeasurementFold.count (dc.2.measCount, dc.2.entryCap)) :
+    (hj : j ≤ MeasurementFold.count ⟨dc.2.measCount, dc.2.entryCap⟩) :
     let L_wc := 2 * (dc.2.measCount * (2 * (dc.2.entryCap.size + 1) + 1)) +
       2 * (encMeasStepCtx (mkMeasCtx dc)).length + 1
     let B_jet := jetFoldBound dc.2.jetOrder dc.2.precision
       (dc.2.measCount * (dc.2.entryCap.size + 1) + 1) (co1 * (L_wc + 1) ^ do1)
-    (encProd (encProd encUnary encNat) (encProd encMeasStepCtx encIntTable)
+    (MeasurementFold.encStreamAcc (encProd encMeasStepCtx encIntTable)
       (IndexFold.run (MeasurementFold.visit measurementStepBody) j
-        ((dc.2.measCount, dc.2.entryCap),
-          (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision))).2).length ≤
-      2 * (encProd encUnary encNat (dc.2.measCount, dc.2.entryCap)).length +
+        ⟨⟨dc.2.measCount, dc.2.entryCap⟩,
+          (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)⟩).2).length ≤
+      2 * (MeasurementFold.encParams ⟨dc.2.measCount, dc.2.entryCap⟩).length +
         2 * (2 * (encMeasStepCtx (mkMeasCtx dc)).length + 2 * B_jet + 1) + 1 := by
   intro L_wc B_jet; rw [measFold_run_eq dc j]
   have hf_le := length_encJetRows_foldl_optAddJet_le (J := dc.2.jetOrder) (ℓ := dc.2.precision)
-    (N := MeasurementFold.count (dc.2.measCount, dc.2.entryCap)) (M := 2 ^ (co1 * (L_wc + 1) ^ do1))
+    (N := MeasurementFold.count ⟨dc.2.measCount, dc.2.entryCap⟩)
+    (M := 2 ^ (co1 * (L_wc + 1) ^ do1))
     (f := fun i => evalMeasPayload
       (Cslib.Radix.measurementValues dc.2.measCount dc.2.entryCap i, mkMeasCtx dc))
     hj fun i _ y hy j' _ u' _ => by
@@ -523,15 +526,14 @@ private theorem measFold_encJet_bound
       simp only [encSilentOption_some, List.length_cons] at hopt
       exact (Nat.size_le.mp ((CommonCountingAccum.size_natAbs_rowEntry_le_length_encJetRows y j'
         u').trans (by omega : (encIntTable y).length ≤ co1 * (L_wc + 1) ^ do1))).le
-  have hN_sz : (MeasurementFold.count (dc.2.measCount, dc.2.entryCap)).size ≤
+  have hN_sz : (MeasurementFold.count ⟨dc.2.measCount, dc.2.entryCap⟩).size ≤
       dc.2.measCount * (dc.2.entryCap.size + 1) + 1 := by
-    rw [← Nat.size_eq_bits_len, ← encNat_apply]; exact MeasurementFold.length_count_le _ _
-  have hjet := hf_le.trans (jetFoldl_bound_mono hN_sz)
-  rw [length_encProd (enc₁ := encProd encUnary encNat), length_encProd (enc₁ := encMeasStepCtx)]
+    rw [← Nat.size_eq_bits_len, ← encNat_apply]; exact MeasurementFold.length_count_le _
+  have hjet : _ ≤ B_jet := hf_le.trans (jetFoldl_bound_mono hN_sz)
+  rw [MeasurementFold.encStreamAcc_apply, MeasurementFold.encStreamAccFields,
+    length_encProd (enc₁ := MeasurementFold.encParams), length_encProd (enc₁ := encMeasStepCtx)]
   dsimp only
-  calc _ ≤ 2 * (encProd encUnary encNat (dc.2.measCount, dc.2.entryCap)).length + 1 +
-      (2 * (encMeasStepCtx (mkMeasCtx dc)).length + 1 + B_jet) := by gcongr
-    _ ≤ _ := by omega
+  exact (Nat.add_le_add_left (Nat.add_le_add_left hjet _) _).trans (by omega)
 
 private theorem exists_computableInO_signedMeasJet :
     ∃ P : SubsetPairFold.DecodedPair × SubsetStepCtx → ℕ,
@@ -548,25 +550,27 @@ private theorem exists_computableInO_signedMeasJet :
   let eAcc := encProd encMeasStepCtx encIntTable
   obtain ⟨cVisit, cv, dv, hcVisit_sp, hvisit_t⟩ := exists_measVisit_cert cPay hP₁_pb
   let eDC := encProd SubsetPairFold.encDecodedPair encSubsetStepCtx
-  have hparDC : PolyT (fun dc : _ × SubsetStepCtx => (dc.2.measCount, dc.2.entryCap)) eDC
-      (encProd encUnary encNat) := by fun_prop
+  open scoped MeasurementFold in
+  have hparDC : PolyT (fun dc : _ × SubsetStepCtx => MeasurementFold.Params.mk dc.2.measCount
+      dc.2.entryCap) eDC MeasurementFold.encParams := by fun_prop
   have hJ_dc : PolyT (fun dc : _ × SubsetStepCtx => dc.2.jetOrder) eDC encUnary := by fun_prop
   have hℓ_dc : PolyT (fun dc : _ × SubsetStepCtx => dc.2.precision) eDC encUnary := by fun_prop
-  have hinitDC := hparDC.prod (computableInPolyTime_mkMeasCtx.prod
-    (computableInPolyTime_zeroJet hJ_dc hℓ_dc))
-  have hc_pb := ((fst encUnary encNat).comp hparDC).polyBounded
+  have hinitDC := MeasurementFold.encStreamAcc_mk_polyTime eAcc hparDC
+    (computableInPolyTime_mkMeasCtx.prod (computableInPolyTime_zeroJet hJ_dc hℓ_dc))
+  have hc_pb := (MeasurementFold.encParams_dim_polyTime hparDC).polyBounded
   have hDsz_pb : PolyBounded (fun dc => (eDC dc).length) (fun dc => dc.2.entryCap.size) :=
-    (((snd encUnary encNat).comp hparDC).polyBounded_length).mono
-      fun dc => by simp only [Function.comp_apply, encNat_apply, Nat.size_eq_bits_len]; exact le_rfl
+    (MeasurementFold.encParams_radius_polyTime hparDC).polyBounded_length.mono
+      fun dc => by simp only [encNat_apply, Nat.size_eq_bits_len]; exact le_rfl
   obtain ⟨cp1, dp1, hp1_le⟩ := hP₁_pb.exists_le
-  obtain ⟨co1, do1, ho1_le⟩ := (polyBounded_length_of_hasPolySpace (c := cPay) hP₁_pb).exists_le
+  obtain ⟨co1, do1, ho1_le⟩ :=
+    (NativeCertificate.polyBounded_length_of_space (c := cPay) hP₁_pb).exists_le
   have hmk_pb := computableInPolyTime_mkMeasCtx.polyBounded_length
   let L_wc (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) :=
     2 * (dc.2.measCount * (2 * (dc.2.entryCap.size + 1) + 1)) +
       2 * (encMeasStepCtx (mkMeasCtx dc)).length + 1
   let P_pay (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) := cp1 * (L_wc dc + 1) ^ dp1
   let B_outer (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) :=
-    2 * (encProd encUnary encNat (dc.2.measCount, dc.2.entryCap)).length +
+    2 * (MeasurementFold.encParams ⟨dc.2.measCount, dc.2.entryCap⟩).length +
       2 * (2 * (encMeasStepCtx (mkMeasCtx dc)).length +
         2 * jetFoldBound dc.2.jetOrder dc.2.precision
           (dc.2.measCount * (dc.2.entryCap.size + 1) + 1) (co1 * (L_wc dc + 1) ^ do1) + 1) + 1
@@ -574,21 +578,17 @@ private theorem exists_computableInO_signedMeasJet :
   let cCnt := MeasurementFold.clock.comp (.ofPolyTime hparDC)
   have hcCnt := NativeCertificate.comp_isPolynomial _ _ MeasurementFold.clock_isPolynomial
     (NativeCertificate.ofPolyTime_isPolynomial hparDC)
-  let P_cb (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) :=
-    cv * (2 * (encNat (MeasurementFold.count (dc.2.measCount, dc.2.entryCap))).length + 1 +
-      B_outer dc + 1) ^ dv
-  have hPcb_pb : PolyBounded (fun dc => (eDC dc).length) P_cb := by growth_poly
-  obtain ⟨P_loop, hPloop_pb, hloop⟩ := computableInO_snd_indexFold cCnt (.ofPolyTime hinitDC)
-    cVisit hcCnt (NativeCertificate.ofPolyTime_isPolynomial hinitDC) hcVisit_sp hBout_pb
-    (fun dc _ hj => measFold_encJet_bound co1 do1 ho1_le dc hj)
+  obtain ⟨P_loop, hPloop_pb, hloop⟩ := computableInO_snd_indexFold_polyOverhead cCnt
+    (.ofPolyTime hinitDC) cVisit hcCnt (NativeCertificate.ofPolyTime_isPolynomial hinitDC)
+    hcVisit_sp hBout_pb (fun dc _ hj => measFold_encJet_bound co1 do1 ho1_le dc hj)
     (fun dc =>
       (dc.2.numGroups * (2 ^ maxGroupDim dc.2.numVars dc.2.numGroups dc.2.varGroups + 1) + 1) *
-        (2 * P_pay dc)) P_cb hPcb_pb fun dc j _ hst_len => by
+        (2 * P_pay dc)) cv dv fun dc j _ => by
       set st := IndexFold.run (MeasurementFold.visit measurementStepBody) j
-        ((dc.2.measCount, dc.2.entryCap),
-          (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision))
+        ⟨⟨dc.2.measCount, dc.2.entryCap⟩,
+          (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)⟩
       have hw_len := MeasurementFold.length_values_le dc.2.measCount dc.2.entryCap j
-      have hwc_eq : (Cslib.Radix.measurementValues st.2.1.1 st.2.1.2 st.1, st.2.2.1) =
+      have hwc_eq : (Cslib.Radix.measurementValues st.2.dim st.2.radius st.1, st.2.acc.1) =
           (Cslib.Radix.measurementValues dc.2.measCount dc.2.entryCap j, mkMeasCtx dc) := by
         rw [IndexFold.run_index, measFold_run_eq dc j]
       have hwc_len : (eWC (Cslib.Radix.measurementValues dc.2.measCount dc.2.entryCap j,
@@ -599,10 +599,10 @@ private theorem exists_computableInO_signedMeasJet :
             (2 * P_pay dc) :=
         (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ (poly_apply_le hp1_le hwc_len))).trans_eq
           (Nat.mul_left_comm _ _ _)
-      exact (hvisit_t st).trans
-        (Nat.add_le_add (hwc_eq ▸ hpay_t) (poly_apply_le (fun _ => le_rfl) hst_len))
-  let cMeasJet := NativeCertificate.snd (NativeCertificate.snd
-    (⟨_, _, hloop⟩ : Cert _ eDC (encProd (encProd encUnary encNat) eAcc)))
+      exact (hvisit_t st).trans (Nat.add_le_add_right (hwc_eq ▸ hpay_t) _)
+  let cMeasJet := NativeCertificate.snd
+    ((⟨_, _, hloop⟩ : Cert _ eDC (MeasurementFold.encStreamAcc eAcc)).post
+      (MeasurementFold.encStreamAcc_acc_inO eAcc))
   have hsign : PolyT
       (fun p : (SubsetPairFold.DecodedPair × SubsetStepCtx) × JetRows =>
         if p.1.1.negSign then smulJet p.1.2.jetOrder p.1.2.precision (-1) p.2 else p.2)
@@ -627,7 +627,7 @@ private theorem length_unrankSubsetPair_le (n q i : ℕ) :
 
 private theorem subsetPairFold_runPrefix_eq (qs : ℕ × SubsetStepCtx) (j : ℕ) :
     (SubsetPairFold.runPrefix subsetPairStepBody qs.2.numVars qs.1 j
-      (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.2 =
+      (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.acc =
     (qs.2, (List.range j).foldl (fun acc i =>
       addJet qs.2.jetOrder qs.2.precision acc
         (evalSignedMeasJet (SubsetPairFold.unrankSubsetPair qs.2.numVars qs.1 i, qs.2)))
@@ -667,7 +667,7 @@ private theorem exists_subsetPairStep_cert
   have hspSubP : HasPolySpace (cIdSub.prod (cSignM.comp cProjDC)) :=
     hasPolySpace_prod .self (hasPolySpace_comp hcSignM_sp hcProjDC.2)
   obtain ⟨co, do_, ho_le⟩ := ((PolyBounded.self.add hcProjDC.1).add
-    (hcAddSub.1.comp (polyBounded_length_of_hasPolySpace hspSubP))).exists_le
+    (hcAddSub.1.comp (NativeCertificate.polyBounded_length_of_space hspSubP))).exists_le
   obtain ⟨cs, ds, hs_le⟩ := (hasPolySpace_comp hcAddSub.2 hspSubP).exists_le
   refine ⟨⟨cbSub₀.time, cbSub₀.space,
     cbSub₀.computes.of_enc_eq fun inp => congrArg eSubAcc (subsetPairStepBody_eq inp)⟩,
@@ -683,7 +683,7 @@ private theorem subsetPairFold_encJet_bound (qs : ℕ × SubsetStepCtx) {M j : �
       (rowEntry (evalSignedMeasJet (SubsetPairFold.unrankSubsetPair qs.2.numVars qs.1 i,
         qs.2)) j' u').natAbs ≤ 2 ^ M) :
     (encProd encSubsetStepCtx encIntTable (SubsetPairFold.runPrefix subsetPairStepBody
-      qs.2.numVars qs.1 j (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.2).length ≤
+      qs.2.numVars qs.1 j (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.acc).length ≤
       2 * (encSubsetStepCtx qs.2).length +
         2 * jetFoldBound qs.2.jetOrder qs.2.precision (2 * qs.2.numVars + 1) M + 1 := by
   rw [subsetPairFold_runPrefix_eq qs j]
@@ -729,7 +729,7 @@ private theorem exists_computableInO_nodeJet :
     2 * (6 * qs.2.numVars + 7) + 2 * (encSubsetStepCtx qs.2).length + 1
   have hLdc_pb : PolyBounded (fun qs => (eQS qs).length) L_dc := by growth_poly
   obtain ⟨M_entry, hM_pb, hM_le⟩ := exists_natAbs_rowEntry_le_two_pow
-    (polyBounded_length_of_hasPolySpace (c := cSignM) hP₂_pb) hLdc_pb
+    (NativeCertificate.polyBounded_length_of_space (c := cSignM) hP₂_pb) hLdc_pb
   obtain ⟨cp2, dp2, hp2_le⟩ := hP₂_pb.exists_le
   let P_sm (qs : ℕ × SubsetStepCtx) := cp2 * (L_dc qs + 1) ^ dp2
   let B_sub (qs : ℕ × SubsetStepCtx) := 2 * (encSubsetStepCtx qs.2).length +
@@ -742,7 +742,7 @@ private theorem exists_computableInO_nodeJet :
   have hB (qs : ℕ × SubsetStepCtx) (j : ℕ)
       (hj : j ≤ SubsetPairFold.subsetPairCount qs.2.numVars qs.1) :
       (encProd encSubsetStepCtx encIntTable (SubsetPairFold.runPrefix subsetPairStepBody
-        qs.2.numVars qs.1 j (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.2).length ≤
+        qs.2.numVars qs.1 j (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.acc).length ≤
         B_sub qs :=
     subsetPairFold_encJet_bound qs hj fun i _ j' u' => hM_le qs _ (hdp_len qs i) j' u'
   let L_sub (qs : ℕ × SubsetStepCtx) := 2 * (6 * qs.2.numVars + 7) + 2 * B_sub qs + 1
@@ -760,14 +760,14 @@ private theorem exists_computableInO_nodeJet :
       (encProd SubsetPairFold.encDecodedPair (encProd encSubsetStepCtx encIntTable)
         (SubsetPairFold.unrankSubsetPair qs.2.numVars qs.1 j,
           (SubsetPairFold.runPrefix subsetPairStepBody qs.2.numVars qs.1 j
-            (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.2)).length ≤ L_sub qs := by
+            (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2.acc)).length ≤ L_sub qs := by
     have hdp := length_unrankSubsetPair_le qs.2.numVars qs.1 j; have hb := hB qs j hj
     dsimp only [L_sub]; rw [length_encProd]; dsimp only; omega
   have hsp_run := SubsetPairFold.computableInO cn cq ci cbSub R_sub Q_sub B_sub
     (fun qs j hj => by
       refine (hcb_t _).trans
         (Nat.add_le_add ?_ (poly_apply_le (fun _ => le_rfl) (hinp_len qs j hj)))
-      dsimp only [cSignM, SubsetPairFold.LoopState.payload]
+      dsimp only [cSignM]
       rw [congrArg Prod.fst (subsetPairFold_runPrefix_eq qs j)]
       exact Nat.mul_le_mul_left _ (poly_apply_le hp2_le (hdp_len qs j)))
     (fun qs j hj => (hcb_s _).trans (poly_apply_le (fun _ => le_rfl) (hinp_len qs j hj))) hB
@@ -1084,7 +1084,8 @@ private theorem exists_boundedIncidenceBranch_cert :
   have hP12_pb : PolyBounded (fun inp => (encBranchEvalInput inp).length) P12 := by
     have h2sp : HasPolySpace c12 :=
       hasPolySpace_comp (hPstg2_pb : HasPolySpace cStg2) (hPstg1_pb : HasPolySpace cStg1)
-    growth_poly [hPstg2_pb.comp (polyBounded_length_of_hasPolySpace (c := cStg1) hPstg1_pb), h2sp]
+    growth_poly
+      [hPstg2_pb.comp (NativeCertificate.polyBounded_length_of_space (c := cStg1) hPstg1_pb), h2sp]
   have hcomp12 : ComputableInO (fun inp => evalDesignStage (mkDesignPair inp)) encBranchEvalInput
       encNat (fun inp => K inp * P12 inp) P12 :=
     c12.computes.mono_le (fun inp => by

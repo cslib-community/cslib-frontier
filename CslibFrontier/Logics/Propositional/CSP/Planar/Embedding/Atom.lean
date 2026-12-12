@@ -49,9 +49,9 @@ private theorem numVars_finBody (r : Rel) (n : ℕ) : (finBody r n).numVars = n 
   rw [← length_distinctVars, distinctVars_finBody, List.length_finRange]
 
 private theorem occurrences_finBody (r : Rel) (n : ℕ) :
-    (finBody r n).occurrences = (List.finRange n).map (fun i => (0, i.val, i)) := by
-  have h : (List.finRange n).zipIdx.map (fun x => (0, x.2, x.1)) =
-      (List.finRange n).map (fun i => (0, i.val, i)) := by
+    (finBody r n).occurrences = (List.finRange n).map (fun i => ⟨0, i.val, i⟩) := by
+  have h : (List.finRange n).zipIdx.map (fun x => CSP.OccurrenceRecord.mk 0 x.2 x.1) =
+      (List.finRange n).map (fun i => ⟨0, i.val, i⟩) := by
     apply List.ext_getElem
     · simp
     · intro i hi hj
@@ -76,9 +76,10 @@ private theorem incidenceEdgeIndex_finBody (r : Rel) (n : ℕ) (o : (finBody r n
   have hi : o.1.val = 0 := Nat.lt_one_iff.mp o.1.isLt
   let j : Fin n := ⟨o.2.val, by simpa [finBody, hi] using o.2.isLt⟩
   rw [incidenceEdgeIndex, occurrences_finBody,
-    show o.record = (0, j.val, j) by simp [CSP.Occurrence.record, CSP.Occurrence.var, finBody, j],
-    List.idxOf_map_injOn (List.finRange n) (fun i => (0, i.val, i))
-      (fun _ _ _ _ h => congrArg (·.2.2) h) (List.mem_finRange j), List.idxOf_finRange]
+    show o.record = ⟨0, j.val, j⟩ by simp [CSP.Occurrence.record, CSP.Occurrence.var, finBody, j],
+    List.idxOf_map_injOn (List.finRange n) (fun i => CSP.OccurrenceRecord.mk 0 i.val i)
+      (fun _ _ _ _ h => congrArg CSP.OccurrenceRecord.var h) (List.mem_finRange j),
+    List.idxOf_finRange]
 
 private theorem argumentNextIndex_finBody (r : Rel) (n : ℕ) (i : Fin n) :
     argumentNextIndex (finBody r n) 0 i.val = (finRotate n i).val := by

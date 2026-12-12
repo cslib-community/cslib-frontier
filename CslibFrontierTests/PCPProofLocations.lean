@@ -47,10 +47,10 @@ example {α : Type} {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifie
     (V.queryTable a).toFinset.card ≤ 2 ^ r (enc a).length * q (enc a).length :=
   h.card_toFinset_queryTable_le a
 
-/-- Adaptive `WordOracleComp Unit Bool` verifier with `r = 1` fair coin and `q = 2` adaptive
+/-- Adaptive `FunctionOracleComp Unit Bool` verifier with `r = 1` fair coin and `q = 2` adaptive
 queries: flips a coin `c`, queries `[c == 1]`, then adaptively queries `[c == 1, reply₁, true]`
 depending on both the coin and the first proof reply. -/
-def adaptiveWordVerifier (_ : Bool) : Probability.WordOracleComp Unit Bool := do
+def adaptiveWordVerifier (_ : Bool) : Probability.FunctionOracleComp Unit Bool := do
   let c ← ProbOracleComp.sample (ProbComp.unifFin 1)
   let r₁ ← ProbOracleComp.query ((), [c == 1])
   let r₂ ← ProbOracleComp.query ((), [c == 1, r₁.headD false, true])
@@ -144,8 +144,9 @@ proof-location cover (`S = ∅`, `(2 ^ 0 - 1) * 2 ^ 1 = 0`). -/
 example :
     ∃ S : Finset (List Bool), S = ∅ ∧
       (∀ π₁ π₂ : List Bool → Bool, (∀ addr ∈ S, π₁ addr = π₂ addr) →
-        acceptProb (pure true : Probability.WordOracleComp Unit Bool) (Prover.ofProof π₁) =
-          acceptProb (pure true : Probability.WordOracleComp Unit Bool) (Prover.ofProof π₂)) := by
+        acceptProb (pure true : Probability.FunctionOracleComp Unit Bool) (Prover.ofProof π₁) =
+          acceptProb (pure true : Probability.FunctionOracleComp Unit Bool)
+              (Prover.ofProof π₂)) := by
   obtain ⟨S, hcard, _, hacc⟩ := exists_proofLocations_adaptive (enc := Turing.MultiTapeTM.encBool)
     (r := fun _ => 1) (q := fun _ => 0) (fun _ => pure true) true
     (.pure true 1) (OracleComp.QueriesSatisfy.pure true) (.pure true 0)

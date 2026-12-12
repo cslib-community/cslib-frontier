@@ -962,7 +962,7 @@ theorem exists_computableInO_pmToOV :
   obtain ⟨D₅, hmap_q⟩ := computableInO_streamMapWith _ computableInPolyTime_pmEmbedQuery
   have hout_db := hmap_db.comp (hdim_raw.prod encPartialMatchInstance_db_inO)
   have hout_q := hmap_q.comp (hdim_raw.prod encPartialMatchInstance_queries_inO)
-  have hfull := (hout_db.prod hout_q).of_enc_eq (g := pmToOV) fun _ => rfl
+  have hfull := encOV_mk_inO hout_db hout_q
   let E := D₁ + D₂ + D₃ + D₄ + D₅ + 1
   let K := 20 + (2 * 5 ^ D₂ + 2 * 4 ^ D₃ + 2 ^ D₄ + 6 ^ D₅)
   refine ⟨E, hfull.mono K (pmToOV_bound_common D₁ D₂ D₃ D₄ D₅) fun I => ?_⟩
