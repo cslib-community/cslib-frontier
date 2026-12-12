@@ -51,6 +51,10 @@ sees nothing.
 
 ## Main results
 
+* `Cslib.Communication.NOF.sum_powerset_prod_piecewise_apply`,
+  `Cslib.Communication.NOF.expect_prod_coord_eq_pow`,
+  `Cslib.Communication.NOF.expect_bitVal_prod`: distributive cube-corner identity and coordinatewise
+  expectation factorization helpers shared with `NOF.BNSChung`.
 * `Cslib.Communication.NOF.cubeExpectation_gip`, `Cslib.Communication.NOF.expect_signVal_gip`: the
   cube expectation of the generalized inner product is its bias `(1 - 2 / 2 ^ k) ^ n`.
 * `Cslib.Communication.NOF.discrepancy_gip_pow_le`: `disc(GIP) ^ (2 ^ k) ≤ (1 - 2 / 2 ^ k) ^ n`.
@@ -68,7 +72,7 @@ sees nothing.
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.NOF
 
@@ -82,7 +86,7 @@ variable {ι : Type u} [Fintype ι]
 /-- The *generalized inner product* of `k` strings of `n` bits held by the players `ι`: the parity
 of the number of positions `r` at which every string has a `1`, `⊕_r ∧_i x i r`, computed in the
 two-element Boolean ring. -/
-def gip {n : ℕ} (x : ι → BitString n) : Bool :=
+@[expose] def gip {n : ℕ} (x : ι → BitString n) : Bool :=
   ∑ r, ∏ i, x i r
 
 /-- With two players, the generalized inner product is the inner product modulo two. -/
@@ -98,6 +102,49 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
+omit [Fintype ι] in
+/-- Distributive expansion of a product of Boolean sums over a finite player set `T`:
+summing `∏ i ∈ T, S.piecewise b a i r` over all subsets `S ⊆ T` yields
+`∏ i ∈ T, (b i r + a i r)`. -/
+theorem sum_powerset_prod_piecewise_apply {α : Type*} (T : Finset ι) (a b : ι → α → Bool)
+    (r : α) :
+    ∑ S ∈ T.powerset, ∏ i ∈ T, S.piecewise b a i r = ∏ i ∈ T, (b i r + a i r) := by
+  rw [Finset.prod_add]
+  refine sum_congr rfl fun S hS => ?_
+  rw [← Finset.prod_sdiff (mem_powerset.mp hS), mul_comm]
+  exact congrArg₂ (· * ·)
+    (prod_congr rfl fun i hi => by rw [piecewise_eq_of_mem _ _ _ hi])
+    (prod_congr rfl fun i hi => by rw [piecewise_eq_of_notMem _ _ _ (mem_sdiff.mp hi).2])
+
+/-- Independent coordinates factor an expectation of a coordinatewise product into an `n`-th
+power: `𝔼 c : ι → BitString n, ∏ r, f (fun i => c i r) = (𝔼 v : ι → Bool, f v) ^ n`. -/
+theorem expect_prod_coord_eq_pow (n : ℕ) (f : (ι → Bool) → ℝ) :
+    𝔼 c : ι → BitString n, ∏ r : Fin n, f (fun i => c i r) = (𝔼 v : ι → Bool, f v) ^ n := by
+  rw [Fintype.expect_equiv (Equiv.piComm fun (_ : ι) (_ : Fin n) => Bool)
+    (fun c : ι → Fin n → Bool => ∏ r : Fin n, f (fun i => c i r))
+    (fun c' : Fin n → ι → Bool => ∏ r : Fin n, f (c' r)) fun _ => rfl,
+    ← Fintype.prod_expect (fun (_ : Fin n) (v : ι → Bool) => f v), prod_const, card_univ,
+    Fintype.card_fin]
+
+/-- Under a uniform Boolean vector `v : ι → Bool`, the probability that all coordinates in `T` are
+`true` is `(1 / 2) ^ #T`. -/
+theorem expect_bitVal_prod (T : Finset ι) :
+    𝔼 v : ι → Bool, bitVal ℝ (∏ i ∈ T, v i) = (1 / 2 : ℝ) ^ #T := by
+  have hrew (v : ι → Bool) :
+      bitVal ℝ (∏ i ∈ T, v i) = ∏ i, if i ∈ T then bitVal ℝ (v i) else 1 := by
+    rw [bitVal_prod, prod_ite, prod_const_one, mul_one]
+    exact prod_congr (by ext i; simp) fun _ _ => rfl
+  simp_rw [hrew]
+  rw [← Fintype.prod_expect (fun (i : ι) (b : Bool) => if i ∈ T then bitVal ℝ b else 1)]
+  have hcoord (i : ι) :
+      (𝔼 b : Bool, if i ∈ T then bitVal ℝ b else 1) = if i ∈ T then (1 / 2 : ℝ) else 1 := by
+    by_cases hi : i ∈ T
+    · simp only [hi, ↓reduceIte, Fintype.expect_bool, bitVal_false, bitVal_true]
+      norm_num
+    · simp only [hi, ↓reduceIte, Fintype.expect_const]
+  simp_rw [hcoord, prod_ite, prod_const_one, mul_one, prod_const]
+  rw [show (univ.filter (· ∈ T)) = T by ext i; simp]
+
 /-- **The cube expectation of the generalized inner product is its bias**: over the corners of a
 cube, the generalized inner product adds up to its value at `a + b`, by the distributive law
 `∏ i, (b i + a i) = ∑ S, ∏_{i ∈ S} b i ∏_{i ∉ S} a i` in the Boolean ring, and `a + b` is
@@ -112,11 +159,7 @@ theorem cubeExpectation_gip (n : ℕ) :
     simp only [gip, Pi.add_apply]
     rw [Finset.sum_comm]
     refine sum_congr rfl fun r _ => ?_
-    rw [Fintype.prod_add]
-    refine sum_congr rfl fun S _ => ?_
-    rw [← prod_mul_prod_compl S]
-    exact congrArg₂ (· * ·) (prod_congr rfl fun i hi => by rw [piecewise_eq_of_mem _ _ _ hi])
-      (prod_congr rfl fun i hi => by rw [piecewise_eq_of_notMem _ _ _ (mem_compl.mp hi)])
+    simpa only [powerset_univ] using sum_powerset_prod_piecewise_apply (univ : Finset ι) a b r
   unfold cubeExpectation
   refine (Finset.expect_congr rfl fun a _ => Finset.expect_congr rfl fun b _ => key a b).trans ?_
   rw [Finset.expect_congr rfl fun a _ =>
@@ -129,17 +172,11 @@ theorem cubeExpectation_gip (n : ℕ) :
 theorem expect_signVal_gip (n : ℕ) :
     𝔼 c : ι → BitString n, signVal (gip c) = (1 - 2 / 2 ^ Fintype.card ι) ^ n := by
   simp only [gip, signVal_sum]
-  rw [Fintype.expect_equiv (Equiv.piComm fun (_ : ι) (_ : Fin n) => Bool)
-    (fun c : ι → Fin n → Bool => ∏ r, signVal (∏ i, c i r))
-    (fun c' : Fin n → ι → Bool => ∏ r, signVal (∏ i, c' r i)) fun _ => rfl,
-    ← Fintype.prod_expect (fun (_ : Fin n) (v : ι → Bool) => signVal (∏ i, v i)), prod_const,
-    card_univ, Fintype.card_fin]
+  rw [expect_prod_coord_eq_pow n fun v => signVal (∏ i, v i)]
   congr 1
-  simp only [signVal_eq_one_sub_two_mul_bitVal, bitVal_prod]
+  simp only [signVal_eq_one_sub_two_mul_bitVal]
   rw [Finset.expect_sub_distrib, Fintype.expect_const, ← Finset.mul_expect,
-    ← Fintype.prod_expect (fun (_ : ι) (b : Bool) => bitVal ℝ b)]
-  simp only [Fintype.expect_bool, bitVal_false, bitVal_true, prod_const, card_univ]
-  rw [zero_add, div_pow, one_pow, mul_one_div]
+    expect_bitVal_prod (univ : Finset ι), card_univ, one_div, inv_pow, ← div_eq_mul_inv]
 
 /-- **The discrepancy of the generalized inner product** under the uniform distribution:
 `disc(GIP) ^ (2 ^ k) ≤ (1 - 2 / 2 ^ k) ^ n` for `k ≥ 1` players holding `n` bits each, by the cube
@@ -182,6 +219,15 @@ theorem two_mul_le_of_pow_le {k n c : ℕ} (hk : k ≠ 0) {A m : ℝ} (hA : 0 < 
     norm_num
   rw [h4]
   linarith
+
+/-- Elementary numerical bound `(2 * (1 / 6))⁻¹ = 3 ≤ exp (3 / 2)`, used to convert `1 / 3`-error
+BNS–Chung discrepancy bounds into explicit additive-constant communication lower bounds. -/
+theorem two_mul_one_sixth_inv_le_exp_three_halves :
+    (2 * (1 / 6 : ℝ))⁻¹ ≤ Real.exp (3 / 2) := by
+  have h34 : (7 / 4 : ℝ) ≤ Real.exp (3 / 4) := by linarith [Real.add_one_le_exp (3 / 4)]
+  rw [show (2 * (1 / 6 : ℝ))⁻¹ = 3 by norm_num, show (3 / 2 : ℝ) = 3 / 4 + 3 / 4 by norm_num,
+    Real.exp_add]
+  nlinarith
 
 /-- Deterministic cube-discrepancy trade-off: from `1 ≤ 2 ^ c * D` and
 `D ^ (2 ^ k) ≤ (1 - 2 / 2 ^ k) ^ n` (`k ≠ 0`), deduce `2 * n ≤ 4 ^ k * c`. -/
@@ -226,12 +272,8 @@ theorem PublicCoin.two_mul_lt_four_pow_mul_of_ecomplexityFun_gip_le [Nonempty ι
     2 * n < 4 ^ Fintype.card ι * (c + 2) := by
   have hp := PublicCoin.pow_le_of_ecomplexityFun_gip_le (γ := 1 / 6) (by norm_num)
     (by rwa [show (1 : ℝ) / 2 - 1 / 6 = 1 / 3 by norm_num])
-  have hm : (2 * (1 / 6 : ℝ))⁻¹ ≤ Real.exp (3 / 2) := by
-    have h34 : (7 / 4 : ℝ) ≤ Real.exp (3 / 4) := by linarith [Real.add_one_le_exp (3 / 4)]
-    rw [show (2 * (1 / 6 : ℝ))⁻¹ = 3 by norm_num, show (3 / 2 : ℝ) = 3 / 4 + 3 / 4 by norm_num,
-      Real.exp_add]
-    nlinarith
-  have := two_mul_le_of_pow_le Fintype.card_ne_zero (by norm_num) hm hp
+  have := two_mul_le_of_pow_le Fintype.card_ne_zero (by norm_num)
+    two_mul_one_sixth_inv_le_exp_three_halves hp
   have hk : (0 : ℝ) < 4 ^ Fintype.card ι := by positivity
   exact_mod_cast (by nlinarith : 2 * (n : ℝ) < 4 ^ Fintype.card ι * (c + 2))
 
