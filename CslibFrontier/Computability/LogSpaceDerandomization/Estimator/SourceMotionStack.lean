@@ -16486,6 +16486,28 @@ private theorem scoreTerminal_root_context (waiting : List (scoreTerminal).Frame
       rowContext (base.par ((scoreCall (.inr (.inl none)), scoreBaseWaiting root), a)) :=
   rfl
 
+/-- The scored motion adapter inherits the row committed by the tally frame. A first
+ordinary frame absorbs any active selector scope, which the adapter must retain. -/
+theorem scoredTerminal_root_under_motionFrame (req tallyReq : ScoreStack.TourCall K)
+    (frame tallyFrame : (scoreTerminal).Frame) (waiting : List (scoreTerminal).Frame) (a : α)
+    (tag : frame.1 = .inl (.inl (.inl req)))
+    (tallyTag : tallyFrame.1 = .inl (.inl (.inl tallyReq)))
+    (ignore : ∀ (frames : List base.Frame),
+      rowContext (base.par ((scoreCall (.inr (.inl none)), (.inl req, none) :: frames), a)) =
+        rowContext (base.par ((scoreCall (.inr (.inl none)), frames), a))) :
+    let idle : TerminalCall (ScoreStack.StackRequest e K capacity) K := .inr (.inl .idle)
+    ((scoreTerminal).par ((idle, frame :: tallyFrame :: waiting), a)).contour.1 =
+      ((scoreTerminal).par ((idle, tallyFrame :: waiting), a)).contour.1 := by
+  intro idle
+  have withFrame := scoreTerminal_root_context ec e F base rowContext hcontext forward
+    p rounds N depth hN hdepth classify θ b precision (frame :: tallyFrame :: waiting) a
+  have without := scoreTerminal_root_context ec e F base rowContext hcontext forward
+    p rounds N depth hN hdepth classify θ b precision (tallyFrame :: waiting) a
+  rw [withFrame, without]
+  simp only [terminalProjection, List.map_cons, tag, tallyTag, List.foldr_cons, terminalReplayStep,
+    List.nil_append]
+  exact ignore _
+
 /-- A selector's ordinal subcall sees the owner of the entered or inverse-recovered trail. -/
 private theorem scoredTerminal_selector_owner (request : TerminalRequest K) (k : State K)
     (selector : (scoreTerminal).Frame) (waiting : List (scoreTerminal).Frame) (a : α)
@@ -17157,25 +17179,6 @@ theorem scoredTerminal_rank_pass_precision (k t : ℕ) (cap : α → ℕ)
   intro frame mem
   exact routedWaiting_avoids protocol rowTerminal k cap hcap waiting
     (.inl (.inl (.inl (.inl (some u))))) rfl frame mem
-
-/-- The scored motion adapter inherits the row committed by the tally frame. A first
-ordinary frame absorbs any active selector scope, which the adapter must retain. -/
-theorem scoredTerminal_root_under_motionFrame (req tallyReq : ScoreStack.TourCall K)
-    (frame tallyFrame : (rowTerminal).Frame) (waiting : List (rowTerminal).Frame) (a : α)
-    (tag : frame.1 = .inl (.inl (.inl req)))
-    (tallyTag : tallyFrame.1 = .inl (.inl (.inl tallyReq))) :
-    let idle : TerminalCall (ScoreStack.StackRequest e K capacity) K := .inr (.inl .idle)
-    ((rowTerminal).par ((idle, frame :: tallyFrame :: waiting), a)).contour.1 =
-      ((rowTerminal).par ((idle, tallyFrame :: waiting), a)).contour.1 := by
-  intro idle
-  have withFrame := scoreTerminal_root_context ec e F rowBase rootContext rootSpace forward
-    p rounds N depth hN hdepth classify θ b precision (frame :: tallyFrame :: waiting) a
-  have without := scoreTerminal_root_context ec e F rowBase rootContext rootSpace forward
-    p rounds N depth hN hdepth classify θ b precision (tallyFrame :: waiting) a
-  rw [withFrame, without]
-  simp only [terminalProjection, List.map_cons, tag, tallyTag, List.foldr_cons, terminalReplayStep,
-    List.nil_append]
-  rfl
 
 local notation "rowLift" =>
   scoredTerminalBaseFrame ec e F rowBase rootContext rootSpace forward
@@ -18810,10 +18813,10 @@ theorem scoredTerminal_bucketTally_calls {ι : Type} (hθ : 0 ≤ θ) :
       let frame := scoredTerminalMotionFrame ec e F scoping readContext contextSpace forwardProc
         p rounds N depth hN hdepth classify θ b precision
         (.inl (.inr (.inl q))) (suspend z :: waiting) a
-      have rootMotion := scoredTerminal_root_under_motionFrame (tourScope := tallyScope) ec e F
-        dispatcher row replayRow
-        (place ∘ Prod.fst) hcontext placeSpace forwardProc p rounds N depth hN hdepth
+      have rootMotion := scoredTerminal_root_under_motionFrame ec e F
+        scoping readContext contextSpace forwardProc p rounds N depth hN hdepth
         classify θ b precision (.inr (.inl q)) (.inl none) frame (suspend z) waiting a rfl rfl
+        (fun _ => rfl)
       have rootTally : rootAt (suspend z :: waiting) = tallyRoot := by
         rw [← committed]
         change (terminal.par ((idle, suspend z :: waiting), a)).contour.1 =
@@ -19836,10 +19839,49 @@ noncomputable def nativeScoredRankPassParams
   params.1
 
 open ScoreStack.BucketRank in
+private theorem nativeScoredRankPass_motion_context
+    (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K))
+    (previous : Bool) (a : α) (waiting : List (nativeRanked).Frame)
+    (z : (nativeTally).Z) (q : ScoreTerminalTour.Request (Node K) (Candidate K)) :
+    let history := routedPassHistory (scoredTerminalRankProtocol e K capacity) nativeTerminal
+      k cap hcap rank previous a waiting
+    let params := nativeScoredRankPassParams ec e F row replayRow hcontext forward
+      p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
+    let suspended := (nativeScoredRank_tallyFrames ec e F row replayRow hcontext forward
+      p rounds N depth hN hdepth classify θ b precision k cap hcap z q).1
+    let frame := scoredTerminalMotionFrame ec e F nativeRow nativeRoot nativeRootSpace
+      forward p rounds N depth hN hdepth classify θ b precision
+      (.inl (.inr (.inl q))) (suspended :: history) a
+    ((nativeTerminal).par ((.inr (.inl .idle), frame :: suspended :: history), a)).contour.1 =
+      params.owner := by
+  intro history params suspended frame
+  have inherited := scoredTerminal_root_under_motionFrame ec e F
+    nativeRow nativeRoot nativeRootSpace forward p rounds N depth hN hdepth
+    classify θ b precision (.inr (.inl q)) (.inl none) frame suspended history a rfl rfl
+    (fun _ => rfl)
+  refine inherited.trans ?_
+  rw [scoreTerminal_root_context ec e F nativeRow nativeRoot nativeRootSpace forward
+    p rounds N depth hN hdepth classify θ b precision (suspended :: history) a]
+  let projected := scoredTerminalRowWaiting ec e F nativeRow nativeRoot nativeRootSpace
+    forward p rounds N depth hN hdepth classify θ b precision history
+  let loaded := (nativeRow).par ((.inl (.inl none), projected), a)
+  have gathered := scoredTallyRowSystem_tally_params ec e row replayRow hcontext
+    RankTallyParams.place RankTallyParams.place_space p N classify θ b precision nativeTally
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place_bound
+    RankTallyParams.scope projected a
+  change _ = (loaded.1.1).owner
+  have ownerEq := congrArg (fun (args : RankTallyParams m × _) => args.1.owner) gathered
+  change (loaded.1.1).owner = nativeRoot loaded at ownerEq
+  rw [ownerEq]
+  rfl
+
+open ScoreStack.BucketRank in
 /-- Execute one retained-source bucket on its physical rank-pass history.
 The retained walk supplies the raw run at the controller's actual parameters.
 Queries that need neither a digit read nor motion are answered locally.
-Digit reads and guarded motion use the actual saved tally and motion frames. -/
+Digit reads and guarded motion use the actual saved tally and motion frames.
+The motion callback receives the replayed owner and the predecessor's legality. -/
 theorem nativeScoredRankPass_calls_of_retained
     (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K))
     (previous : Bool) (a : α) (waiting : List (nativeRanked).Frame)
@@ -19853,6 +19895,8 @@ theorem nativeScoredRankPass_calls_of_retained
     let params := nativeScoredRankPassParams ec e F row replayRow hcontext forward
       p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
     let owner := replayRoot rounds depth params.owner
+    let graph := SourceTour.graph p rounds N owner moves.left moves.back F a
+    let guarded := graph.guardSteps (exposedSourceGuard p rounds N owner ordinal exposed)
     let retained := (retainedGraph p rounds N owner moves.left moves.back F a ordinal).guardMarks
       exposed
     let height := 2 * TerminalFrame.stackClock p rounds N owner [] + 3 +
@@ -19885,8 +19929,13 @@ theorem nativeScoredRankPass_calls_of_retained
             forward p rounds N depth hN hdepth classify θ b precision
             (.inl (.inr (.inl q))) (suspended :: history) a
           let (scoreWord, source, catalyst) := live
-          let moved := transitionReply retained r source
+          let moved := transitionReply guarded r source
           let target := (scoreWord, moved.2, catalyst)
+          r.Normalized →
+          (∀ node i, r = .pre node (.motion i) → Legal p rounds N F.dIn owner node ∧
+            Candidate.motion i ∈ graph.cands node) →
+          ((terminal.par ((.inr (.inl .idle), frame :: suspended :: history), a)).contour.1 =
+            params.owner) →
           ∃ cost, (terminal.encFrame suspended).length + 1 +
                 ((terminal.encFrame frame).length + 1 + cost) ≤ fuel ∧
             Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec) a W
@@ -19897,7 +19946,8 @@ theorem nativeScoredRankPass_calls_of_retained
     Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec) a W history
       (((protocol.tally, none), none), word, cursor, memory) fuel
       (output, word, cursor, memory) AnswerOk := by
-  intro terminal protocol history params owner retained height scored sink count model output
+  intro terminal protocol history params owner graph guarded retained height scored sink count
+    model output
     frameSpace fuelFits stateSpace children valid good
   have ⟨control, rawRun⟩ := nativeRankTally_retained_runsTo m F a p rounds N K depth k hN hdepth
     params moves read ordinal exposed word cursor memory
@@ -19925,7 +19975,16 @@ theorem nativeScoredRankPass_calls_of_retained
     let frame := scoredTerminalMotionFrame ec e F nativeRow nativeRoot nativeRootSpace
       forward p rounds N depth hN hdepth classify θ b precision
       (.inl (.inr (.inl q))) (suspended :: history) a
-    obtain ⟨childFuel, paid, child⟩ := motionRun r motion
+    obtain ⟨_, bounds⟩ := nativeRankTally_saved_bounds m F p rounds N K depth k hN hdepth
+    obtain ⟨_, _, legal, _⟩ := (bounds params).2 a moves read ordinal exposed save
+      (Prod.fst live) (Prod.fst (Prod.snd live))
+    obtain ⟨normalized, predecessor⟩ := legal motion
+    have replay := nativeScoredRankPass_motion_context ec e F row replayRow hcontext forward
+      p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting z q
+    obtain ⟨childFuel, paid, child⟩ := motionRun r motion normalized predecessor replay
+    have guardedEq : guarded = retained :=
+      (retainedGraph_guardMarks p rounds N owner moves.left moves.back F a ordinal exposed).symm
+    rw [guardedEq] at child
     let moved := move r live.2
     let target := (live.1, moved.2)
     have modelEq : model q live = (scoredMotionAnswer moved.1, target) := by
