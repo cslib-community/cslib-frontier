@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.KLocality.Exposure
 import CslibFrontier.Foundations.BooleanAnalysis.LocalExtrema
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Probability.KLocality.Energy
 import Mathlib.Algebra.Group.Fin.Basic
 
 /-!
