@@ -225,12 +225,12 @@ example :
   · simp [subsetPreimageVerifier_width]
   · simp [subsetPreimageVerifier_witnessLength]
   · simp [subsetPreimageVerifier_witnessLength]
-  · simpa using subsetPreimageVerifier_witnessLength_eq (n := 6) le_rfl
+  · simp [subsetPreimageVerifier_witnessLength]
   · simp [subsetPreimageVerifier_queryCountAt]
   · simp [subsetPreimageVerifier_queryCountAt]
   · simp [subsetPreimageVerifier_queryCountAt]
   · intro q hq
-    exact subsetPreimageVerifier_query_ctrl_none 6 hq
+    exact subsetPreimageVerifier_query_ctrl_none hq
 
 end CslibFrontierTests.OracleQMASubsetVerification
 
