@@ -327,7 +327,7 @@ challenge public key `pk`, and simulates every honest partial-signing query `(i,
 `ThresholdPRF.simShareInExp` using one call to the single-signer BLS signing oracle on `m`. Its
 query budget, per-key execution law, and exact game equivalence are given by
 `callBounded_threshToSingleBLSForger`, `run_threshToSingleBLSForger_eq`, and
-`run_threshToSingleBLSForger_eq`, and `threshBLSEufCmaGame_eq_single`. -/
+`threshBLSEufCmaGame_eq_single`. -/
 noncomputable def threshToSingleBLSForger {J : Finset Party} (hIJ : I ⊆ J)
     (A : ThreshBLSForger P d params I)
     (shareLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
