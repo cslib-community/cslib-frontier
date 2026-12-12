@@ -23,9 +23,13 @@ static crash-fault sets `F : Set P` (toward #7297, after [BirmanSchiperStephenso
 
 ## Main definitions
 
-* Re-exported from `Causal.Defs`: `Packet`, `vtWeight`, `Deliverable`, `NetMsg`, `BSSProcState`,
-  `BSSState`, `BSSAction`, `bssInit`, `bssStep`, `bssLTS`, `BroadcastIn`, `CausalStep`,
-  `CausalPrec`.
+* `Cslib.Distributed.CausalBroadcast.Packet`, `Cslib.Distributed.CausalBroadcast.vtWeight`,
+  `Cslib.Distributed.CausalBroadcast.Deliverable`, `Cslib.Distributed.CausalBroadcast.NetMsg`,
+  `Cslib.Distributed.CausalBroadcast.BSSProcState`, `Cslib.Distributed.CausalBroadcast.BSSState`,
+  `Cslib.Distributed.CausalBroadcast.BSSAction`, `Cslib.Distributed.CausalBroadcast.bssInit`,
+  `Cslib.Distributed.CausalBroadcast.bssStep`, `Cslib.Distributed.CausalBroadcast.bssLTS`,
+  `Cslib.Distributed.CausalBroadcast.BroadcastIn`, `Cslib.Distributed.CausalBroadcast.CausalStep`,
+  `Cslib.Distributed.CausalBroadcast.CausalPrec`: re-exported from `Causal.Defs`.
 * `Cslib.Distributed.CausalBroadcast.BSSFair`,
   `Cslib.Distributed.CausalBroadcast.PacketSentTo`,
   `Cslib.Distributed.CausalBroadcast.OmegaCausalPrec`,
@@ -36,8 +40,12 @@ static crash-fault sets `F : Set P` (toward #7297, after [BirmanSchiperStephenso
 
 ## Main results
 
-* Re-exported from `Causal.Defs` / `Causal.Safety`: `sup_ts_eq_update_of_deliverable`,
-  `bss_integrity`, `bss_no_duplicates`, `bss_causalPrec_iff_ts_lt`, `bss_causal_delivery`.
+* `Cslib.Distributed.CausalBroadcast.sup_ts_eq_update_of_deliverable`,
+  `Cslib.Distributed.CausalBroadcast.bss_integrity`,
+  `Cslib.Distributed.CausalBroadcast.bss_no_duplicates`,
+  `Cslib.Distributed.CausalBroadcast.bss_causalPrec_iff_ts_lt`,
+  `Cslib.Distributed.CausalBroadcast.bss_causal_delivery`: re-exported from `Causal.Defs` and
+  `Causal.Safety`.
 * `Cslib.Distributed.CausalBroadcast.bss_omega_delivered_mono`,
   `Cslib.Distributed.CausalBroadcast.deliverable_stable_until_delivered`: monotonicity of delivery
   logs and persistence of buffered deliverable packets.

@@ -38,9 +38,14 @@ and establishes:
 
 ## Main definitions
 
-* Re-exported from `TotalOrder.Model`, `TotalOrder.FLPReduction`, and `TotalOrder.Sequencer`:
-  `BcastMsg`, `NetEnvelope`, `BcastEvent`, `BcastProcState`, `BcastState`,
-  `TotalOrderBroadcastAlg`, `consensusOfTotalOrderBroadcast`, `zeroFaultTotalOrderAlg`.
+* `Cslib.Distributed.CausalBroadcast.BcastMsg`, `Cslib.Distributed.CausalBroadcast.NetEnvelope`,
+  `Cslib.Distributed.CausalBroadcast.BcastEvent`,
+  `Cslib.Distributed.CausalBroadcast.BcastProcState`,
+  `Cslib.Distributed.CausalBroadcast.BcastState`,
+  `Cslib.Distributed.CausalBroadcast.TotalOrderBroadcastAlg`,
+  `Cslib.Distributed.CausalBroadcast.consensusOfTotalOrderBroadcast`,
+  `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg`: re-exported from `TotalOrder.Model`,
+  `TotalOrder.FLPReduction`, and `TotalOrder.Sequencer`.
 * `Cslib.Distributed.CausalBroadcast.canonicalBatch`,
   `Cslib.Distributed.CausalBroadcast.runConsensusSlots`: executable canonical `[LinearOrder Msg]`
   batch-delivery engine for sequential consensus slots.
@@ -49,9 +54,11 @@ and establishes:
 
 ## Main results
 
-* Re-exported from `TotalOrder.FLPReduction` / `TotalOrder.Sequencer`:
-  `consensusOfTotalOrderBroadcast_consensus`, `uniformTotalOrder_of_solvesTotalOrderBroadcast`,
-  `not_exists_oneShotTotalOrderBroadcast_ge_one`, `zeroFaultTotalOrderAlg_solves`.
+* `Cslib.Distributed.CausalBroadcast.consensusOfTotalOrderBroadcast_consensus`,
+  `Cslib.Distributed.CausalBroadcast.uniformTotalOrder_of_solvesTotalOrderBroadcast`,
+  `Cslib.Distributed.CausalBroadcast.not_exists_oneShotTotalOrderBroadcast_ge_one`,
+  `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg_solves`: re-exported from
+  `TotalOrder.FLPReduction` and `TotalOrder.Sequencer`.
 * `Cslib.Distributed.CausalBroadcast.exists_oneShotTotalOrderBroadcast_iff_eq_zero`: exact `t = 0`
   solvability characterization for `2 ≤ Fintype.card P`.
 * `Cslib.Distributed.CausalBroadcast.canonicalBatch_ext`,

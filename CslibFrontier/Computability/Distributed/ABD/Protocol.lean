@@ -26,13 +26,18 @@ downstream clients.
 
 ## Main definitions
 
-* Re-exported from `ABD.Defs`: `Tag`, `initTag`, `nextWriteTag`, `ABDMsg`, `ClientPhase`,
-  `ABDState`, `abdInit`, `abdOnInvoke`, `abdOnRecv`, `abdProtocol`.
+* `Cslib.Distributed.ABD.Tag`, `Cslib.Distributed.ABD.initTag`,
+  `Cslib.Distributed.ABD.nextWriteTag`, `Cslib.Distributed.ABD.ABDMsg`,
+  `Cslib.Distributed.ABD.ClientPhase`, `Cslib.Distributed.ABD.ABDState`,
+  `Cslib.Distributed.ABD.abdInit`, `Cslib.Distributed.ABD.abdOnInvoke`,
+  `Cslib.Distributed.ABD.abdOnRecv`, `Cslib.Distributed.ABD.abdProtocol`: re-exported from
+  `ABD.Defs`.
 
 ## Main results
 
-* Re-exported from `ABD.Defs` / `ABD.Liveness`: `quorum_inter_nonempty`, `quorum_inter_notMem`,
-  `tr_repTag_mono`, `mTr_repTag_mono`, `abd_terminates`.
+* `Cslib.Distributed.ABD.quorum_inter_nonempty`, `Cslib.Distributed.ABD.quorum_inter_notMem`,
+  `Cslib.Distributed.ABD.tr_repTag_mono`, `Cslib.Distributed.ABD.mTr_repTag_mono`,
+  `Cslib.Distributed.ABD.abd_terminates`: re-exported from `ABD.Defs` and `ABD.Liveness`.
 * `Cslib.Distributed.ABD.abd_linearizable`: every reachable state of `abdProtocol` has a
   linearizable execution history when `2 * t < Fintype.card P`.
 * `Cslib.Distributed.ABD.implementsAtomicRegister_abd`: `abdProtocol` implements a `t`-resilient
