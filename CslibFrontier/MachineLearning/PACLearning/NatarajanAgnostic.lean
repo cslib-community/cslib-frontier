@@ -10,7 +10,6 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProperty
-public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
 import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 import CslibFrontier.Tactic.LinarithCast
@@ -171,12 +170,11 @@ theorem IsERM.measure_pi_lt_error_le_exp_of_natarajan (D : Measure (α × β))
     (hA : IsERM A C) {ε : ℝ} (hε : 0 ≤ ε)
     (hm : 393216 * d * (Real.log (Fintype.card β) + 1) ≤ m * ε ^ 2) :
     Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal (4 * Real.exp (-(m * ε ^ 2 / 128))) := by
-  refine (measure_mono fun S hS => ?_).trans
+      ENNReal.ofReal (4 * Real.exp (-(m * ε ^ 2 / 128))) :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
     ((measure_pi_not_isRepresentative_le_exp_of_natarajan D hC (ε := ε / 2) (by positivity)
       (by rw [show (m : ℝ) * (ε / 2) ^ 2 = m * ε ^ 2 / 4 by ring]; linarith)).trans_eq
       (by rw [show (m : ℝ) * (ε / 2) ^ 2 / 32 = m * ε ^ 2 / 128 by ring]))
-  exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 
 /-- Countable-domain agnostic ERM sample-size bound (step toward [ShalevShwartzBenDavid2014,
 Theorem 29.3], #5084): if every finite set N-shattered by `C` has at most `d` points and
@@ -189,11 +187,10 @@ theorem IsERM.measure_pi_lt_error_le_of_natarajanAgnosticSampleSize_le (D : Meas
     (hA : IsERM A C) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hm : natarajanAgnosticSampleSize d (Fintype.card β) (ε / 2) δ ≤ m) :
     Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal δ := by
-  refine (measure_mono fun S hS => ?_).trans
+      ENNReal.ofReal δ :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
     (measure_pi_not_isRepresentative_le_of_natarajanAgnosticSampleSize_le D hC
       (by positivity) hδ hm)
-  exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 
 end Decidable
 

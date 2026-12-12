@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import Cslib.MachineLearning.PACLearning.VCDimension
-public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.ENat.Lattice
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Basic facts about the VC dimension
@@ -18,7 +18,9 @@ The VC dimension is the supremum of shattered cardinalities in `ℕ∞`
 [ShalevShwartzBenDavid2014, Definition 6.5]. The definition `evcDim` and its order bounds
 come from [cslib#966](https://github.com/leanprover/cslib/pull/966) at `18e0d4fc`.
 On a class of finite VC dimension, `natCast_vcDim` identifies the natural number in the
-pinned cslib API with this supremum.
+pinned cslib API with this supremum. This module also collects the `iSup`-attainment lemmas for
+finite shattered sets and precomposition transfer (`SetShatters.injOn_of_comp`,
+`SetShatters.image_of_comp`, `SetShatters.card_le_of_comp`).
 -/
 
 public section
@@ -110,5 +112,46 @@ theorem exists_setShatters_card_eq_vcDim {C : ConceptClass α Bool}
       omega
   obtain ⟨W, hWcard, hW⟩ := Nat.sSup_mem hne hbdd
   exact ⟨W, hWcard, hW⟩
+
+section Comp
+
+variable {ι κ : Type*}
+
+/-- If the precomposed class `{g ∘ φ | g ∈ G}` shatters `W`, then `φ` is injective on `W`: two
+points of `W` with the same image receive the same label from every concept of the class, so no
+concept separates them. -/
+theorem SetShatters.injOn_of_comp {G : ConceptClass κ Bool} {φ : ι → κ} {W : Set ι}
+    (hW : SetShatters ((fun g => g ∘ φ) '' G) W) : Set.InjOn φ W := by
+  intro i hi j hj hij
+  by_contra hne
+  obtain ⟨_, ⟨g, -, rfl⟩, hg⟩ := hW {i} (Set.singleton_subset_iff.2 hi)
+  have hgi : g (φ i) = true := by
+    have : i ∈ (g ∘ φ) ⁻¹' {true} ∩ W := hg ▸ Set.mem_singleton i
+    exact this.1
+  have hgj : j ∈ (g ∘ φ) ⁻¹' {true} ∩ W := ⟨show g (φ j) = true from hij ▸ hgi, hj⟩
+  exact hne (hg ▸ hgj : j ∈ ({i} : Set ι)).symm
+
+/-- If the precomposed class `{g ∘ φ | g ∈ G}` shatters `W`, then `G` shatters `φ '' W`. -/
+theorem SetShatters.image_of_comp {G : ConceptClass κ Bool} {φ : ι → κ} {W : Set ι}
+    (hW : SetShatters ((fun g => g ∘ φ) '' G) W) : SetShatters G (φ '' W) := by
+  intro V hV
+  obtain ⟨_, ⟨g, hg, rfl⟩, hgW⟩ := hW (W ∩ φ ⁻¹' V) Set.inter_subset_left
+  have key (i : ι) : g (φ i) = true ∧ i ∈ W ↔ i ∈ W ∧ φ i ∈ V := Set.ext_iff.1 hgW i
+  refine ⟨g, hg, Set.ext fun k => ⟨?_, fun hk => ?_⟩⟩
+  · rintro ⟨hgk, i, hi, rfl⟩
+    exact ((key i).1 ⟨hgk, hi⟩).2
+  · obtain ⟨i, hi, rfl⟩ := hV hk
+    exact ⟨((key i).2 ⟨hi, hk⟩).1, i, hi, rfl⟩
+
+/-- A bound on the finite sets shattered by `G` bounds the finite sets shattered by the precomposed
+class `{g ∘ φ | g ∈ G}`. -/
+theorem SetShatters.card_le_of_comp {G : ConceptClass κ Bool} {d : ℕ}
+    (hG : ∀ V : Finset κ, SetShatters G ↑V → V.card ≤ d) {φ : ι → κ} {W : Finset ι}
+    (hW : SetShatters ((fun g => g ∘ φ) '' G) ↑W) : W.card ≤ d := by
+  classical
+  rw [← Finset.card_image_of_injOn hW.injOn_of_comp]
+  exact hG _ (by simpa only [Finset.coe_image] using hW.image_of_comp)
+
+end Comp
 
 end Cslib.MachineLearning.PACLearning

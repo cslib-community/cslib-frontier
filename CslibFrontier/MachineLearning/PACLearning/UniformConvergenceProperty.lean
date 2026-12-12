@@ -84,13 +84,8 @@ theorem HasUniformConvergence.isERMLearnable {C : ConceptClass α β} {𝒟 : Se
   obtain ⟨m₀, hm₀⟩ := h (ε / 2) δ (by cast_linarith) (by cast_linarith)
     (by exact_mod_cast hδ0) (by exact_mod_cast hδ1)
   refine ⟨m₀, fun m hm A hA D _ hD => ?_⟩
-  calc Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ↑ε < error D (A S)}
-      ≤ Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε / 2) S} := by
-        refine measure_mono fun S hS hrep => ?_
-        have := hrep.error_le_optimalError_add hA
-        rw [ENNReal.ofReal_coe_nnreal] at this
-        exact (not_le.2 hS) this
-    _ ≤ ↑δ := by simpa only [ENNReal.ofReal_coe_nnreal] using hm₀ m hm D hD
+  simpa only [ENNReal.ofReal_coe_nnreal] using
+    (hA.measure_pi_lt_error_le_not_isRepresentative D (ε : ℝ)).trans (hm₀ m hm D hD)
 
 /-- **Learnability by every ERM implies PAC learnability**: at the threshold sample size, an ERM
 exists when `C` is nonempty, and any learner works when `C` is empty, because the optimal error of

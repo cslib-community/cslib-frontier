@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.PACLearning.VCUniformConvergence
-public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
+public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
+public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
+public import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
+import CslibFrontier.MachineLearning.PACLearning.VCUniformConvergence
 import CslibFrontier.MachineLearning.Rademacher.Chaining
 import CslibFrontier.Tactic.LinarithCast
 
@@ -49,7 +51,8 @@ The proof is double-sample symmetrization with a different swap step.
   `32 √(m d) ≤ m ε / 4`. The same holds for `-a_g`.
 
 Through the loss class, whose shattered sets are no larger than those of `C`
-(`card_le_of_setShatters_lossClass` in `VCUpperBound.lean`), this gives the classification results.
+(`card_le_of_setShatters_lossClass` in `GrowthFunction.lean`), this gives the classification
+results.
 The domain is countable with measurable singletons, as in `VCUniformConvergence.lean`; uncountable
 domains need a measurability hypothesis on the class. The constants are far from optimal: at
 `ε = δ = 1 / 10` and `d = 1` the explicit size is about `6.6 · 10⁶`, against `97600` from
@@ -142,6 +145,57 @@ private theorem card_filter_exists_le_sum_mul_signVal_le {ι : Type*} {m : ℕ} 
   linarith [le_ciSup (hbdd σ) j]
 
 open Classical in
+open Classical in
+/-- One-sided swap-count bound by chaining: for `s ∈ {-1, 1}`, at most an `exp (-m ε² / 32)`
+fraction of swaps yield a hypothesis in `G` with signed count difference at least `m ε / 2`. -/
+private theorem card_filter_exists_mul_diff_signVal_le {Z : Type*} {G : ConceptClass Z Bool} {d : ℕ}
+    (hG : ∀ W : Finset Z, SetShatters G ↑W → W.card ≤ d) {m : ℕ} {ε : ℝ} (hε : 0 ≤ ε)
+    (hm : 16384 * d ≤ m * ε ^ 2) (z : (Fin m → Z) × (Fin m → Z)) {s : ℝ} (hs : s ^ 2 = 1) :
+    (#{σ : Fin m → Bool | ∃ g : G, m * ε / 2 ≤
+        ∑ i, s * (((g.val (z.1 i)).toNat : ℝ) - (g.val (z.2 i)).toNat) * signVal (σ i)} : ℝ) ≤
+      2 ^ m * Real.exp (-(m * ε ^ 2 / 32)) := by
+  set x : Fin (m + m) → Z := Fin.append z.1 z.2
+  set a : (Z → Bool) → Fin m → ℝ := fun g i => ((g (z.1 i)).toNat : ℝ) - (g (z.2 i)).toNat
+  have hham (g g' : Z → Bool) : (hammingDist (fun j => g (x j)) (fun j => g' (x j)) : ℝ) =
+      ∑ i, ((if g (z.1 i) ≠ g' (z.1 i) then 1 else 0 : ℝ) +
+        if g (z.2 i) ≠ g' (z.2 i) then 1 else 0) := by
+    rw [hammingDist, Finset.card_filter]; push_cast; rw [Fin.sum_univ_add, ← Finset.sum_add_distrib]
+    simp only [x, Fin.append_left, Fin.append_right]
+  have hb (g : G) (i : Fin m) : |s * a g i| ≤ 1 := (sq_le_one_iff_abs_le_one _).1 <| by
+    rw [mul_pow, hs, one_mul]; simp only [a]
+    cases g.val (z.1 i) <;> cases g.val (z.2 i) <;> norm_num
+  have hnorm (g : G) : ∑ i, (s * a g i) ^ 2 ≤ √m ^ 2 := by
+    rw [Real.sq_sqrt (Nat.cast_nonneg m)]
+    calc ∑ i, (s * a g i) ^ 2 ≤ ∑ _i : Fin m, (1 : ℝ) :=
+          Finset.sum_le_sum fun i _ => (sq_le_one_iff_abs_le_one _).2 (hb g i)
+      _ = m := by simp
+  have hdist (g g' : G) : ∑ i, (s * a g i - s * a g' i) ^ 2 ≤
+      4 * √m ^ 2 / ((m + m : ℕ) : ℝ) *
+        hammingDist (fun j => g.val (x j)) (fun j => g'.val (x j)) := by
+    rcases Nat.eq_zero_or_pos m with rfl | hm'
+    · simp
+    have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm'
+    have h4 : 4 * (m : ℝ) / ((m + m : ℕ) : ℝ) = 2 := by push_cast; field_simp; ring
+    rw [Real.sq_sqrt hmR.le, h4, hham, Finset.mul_sum]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [← mul_sub, mul_pow, hs, one_mul]; simp only [a]
+    cases g.val (z.1 i) <;> cases g'.val (z.1 i) <;>
+      cases g.val (z.2 i) <;> cases g'.val (z.2 i) <;> norm_num
+  have hE : 𝔼 σ : Fin m → Bool, ⨆ g : G, ∑ i, s * a g i * signVal (σ i) ≤ m * ε / 4 := by
+    refine (expect_ciSup_sum_mul_signVal_le_of_hammingDist hG x (fun (g : G) j => g.val (x j))
+      (fun g => mem_restriction.2 ⟨g.val, g.property, fun _ => rfl⟩) (fun g i => s * a g i)
+      (r := √m) (Real.sqrt_nonneg _) hnorm hdist).trans ?_
+    have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
+    have h1 : 128 * √d ≤ √m * ε := by
+      rw [← Real.sqrt_sq hε, ← Real.sqrt_mul hm0, show (128 : ℝ) = √(128 ^ 2) by
+        rw [Real.sqrt_sq (by norm_num)], ← Real.sqrt_mul (show (0 : ℝ) ≤ 128 ^ 2 by norm_num) d]
+      exact Real.sqrt_le_sqrt (by norm_num; linarith)
+    calc 32 * √m * √d = √m * (128 * √d) / 4 := by ring
+      _ ≤ √m * (√m * ε) / 4 := by gcongr
+      _ = m * ε / 4 := by rw [← mul_assoc, Real.mul_self_sqrt hm0]
+  exact card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => s * a g i) hb hε hE
+
+open Classical in
 /-- **Counting bad swaps by chaining**: if every finite set shattered by `G` has at most `d` points
 and `16384 d ≤ m ε²`, then for every double sample `z`, at most a `2 exp (-m ε² / 32)` fraction of
 the swaps `σ` give some `g ∈ G` counts on the two swapped samples that differ by at least
@@ -153,74 +207,9 @@ theorem card_filter_swapSamples_exists_le_abs_le {Z : Type*} {G : ConceptClass Z
         |((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card|} : ℝ) ≤
       2 ^ m * (2 * Real.exp (-(m * ε ^ 2 / 32))) := by
-  set x : Fin (m + m) → Z := Fin.append z.1 z.2 with hx
   set a : (Z → Bool) → Fin m → ℝ := fun g i => ((g (z.1 i)).toNat : ℝ) - (g (z.2 i)).toNat
-    with ha
-  -- After the swap `σ`, the count difference of `g` is the correlation of `a g` with the signs.
-  have hkey (g : Z → Bool) (σ : Fin m → Bool) :
-      ((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
-          (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card =
-        ∑ i, a g i * signVal (σ i) := by
-    simp only [← Finset.sum_boole, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [a, fst_swapSamples_apply, snd_swapSamples_apply]
-    cases hσ : σ i <;> cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;>
-      simp [signVal, h1, h2]
-  -- The Hamming distance of two labelings of the double sample, split over its halves.
-  have hham (g g' : Z → Bool) : (hammingDist (fun j => g (x j)) (fun j => g' (x j)) : ℝ) =
-      ∑ i, ((if g (z.1 i) ≠ g' (z.1 i) then 1 else 0 : ℝ) +
-        if g (z.2 i) ≠ g' (z.2 i) then 1 else 0) := by
-    rw [hammingDist, Finset.card_filter]
-    push_cast
-    rw [Fin.sum_univ_add, ← Finset.sum_add_distrib]
-    simp only [x, Fin.append_left, Fin.append_right]
-  have hb (s : ℝ) (hs : s ^ 2 = 1) (g : G) (i : Fin m) : |s * a g i| ≤ 1 :=
-    (sq_le_one_iff_abs_le_one _).1 <| by
-      rw [mul_pow, hs, one_mul]
-      simp only [a]
-      cases g.val (z.1 i) <;> cases g.val (z.2 i) <;> norm_num
-  have hnorm (s : ℝ) (hs : s ^ 2 = 1) (g : G) : ∑ i, (s * a g i) ^ 2 ≤ √m ^ 2 := by
-    rw [Real.sq_sqrt (Nat.cast_nonneg m)]
-    calc ∑ i, (s * a g i) ^ 2 ≤ ∑ _i : Fin m, (1 : ℝ) :=
-          Finset.sum_le_sum fun i _ => (sq_le_one_iff_abs_le_one _).2 (hb s hs g i)
-      _ = m := by simp
-  have hdist (s : ℝ) (hs : s ^ 2 = 1) (g g' : G) :
-      ∑ i, (s * a g i - s * a g' i) ^ 2 ≤
-        4 * √m ^ 2 / ((m + m : ℕ) : ℝ) *
-          hammingDist (fun j => g.val (x j)) (fun j => g'.val (x j)) := by
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp
-    have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
-    have h4 : 4 * (m : ℝ) / ((m + m : ℕ) : ℝ) = 2 := by
-      push_cast
-      field_simp
-      ring
-    rw [Real.sq_sqrt hmR.le, h4, hham, Finset.mul_sum]
-    refine Finset.sum_le_sum fun i _ => ?_
-    rw [← mul_sub, mul_pow, hs, one_mul]
-    simp only [a]
-    cases g.val (z.1 i) <;> cases g'.val (z.1 i) <;>
-      cases g.val (z.2 i) <;> cases g'.val (z.2 i) <;>
-      norm_num
-  -- Chaining: the expected maximal correlation is at most `32 √(m d) ≤ m ε / 4`.
-  have hE (s : ℝ) (hs : s ^ 2 = 1) :
-      𝔼 σ : Fin m → Bool, ⨆ g : G, ∑ i, s * a g i * signVal (σ i) ≤ m * ε / 4 := by
-    refine (expect_ciSup_sum_mul_signVal_le_of_hammingDist hG x (fun (g : G) j => g.val (x j))
-      (fun g => mem_restriction.2 ⟨g.val, g.property, fun _ => rfl⟩) (fun g i => s * a g i)
-      (r := √m) (Real.sqrt_nonneg _) (hnorm s hs) (hdist s hs)).trans ?_
-    have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-    have h1 : 128 * √d ≤ √m * ε := by
-      rw [← Real.sqrt_sq hε, ← Real.sqrt_mul hm0, show (128 : ℝ) = √(128 ^ 2) by
-        rw [Real.sqrt_sq (by norm_num)], ← Real.sqrt_mul (show (0 : ℝ) ≤ 128 ^ 2 by norm_num) d]
-      exact Real.sqrt_le_sqrt (by norm_num; linarith)
-    calc 32 * √m * √d = √m * (128 * √d) / 4 := by ring
-      _ ≤ √m * (√m * ε) / 4 := by gcongr
-      _ = m * ε / 4 := by rw [← mul_assoc, Real.mul_self_sqrt hm0]
-  -- McDiarmid for `a` and for `-a`.
-  have h1 := card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => 1 * a g i)
-    (hb 1 (by norm_num)) hε (hE 1 (by norm_num))
-  have h2 := card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => -1 * a g i)
-    (hb (-1) (by norm_num)) hε (hE (-1) (by norm_num))
+  have h1 := card_filter_exists_mul_diff_signVal_le hG hε hm z (s := 1) (by norm_num)
+  have h2 := card_filter_exists_mul_diff_signVal_le hG hε hm z (s := -1) (by norm_num)
   have hsub : (Finset.univ.filter fun σ : Fin m → Bool => ∃ g ∈ G, m * ε / 2 ≤
         |((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card|) ⊆
@@ -230,7 +219,9 @@ theorem card_filter_swapSamples_exists_le_abs_le {Z : Type*} {G : ConceptClass Z
         ∃ g : G, m * ε / 2 ≤ ∑ i, -1 * a g i * signVal (σ i) := fun σ hσ => by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hσ ⊢
     obtain ⟨g, hg, hgap⟩ := hσ
-    rw [hkey] at hgap
+    have hite (b : Bool) [Decidable (b = true)] : (if b then (-1 : ℝ) else 1) = signVal b := by
+      cases b <;> simp [signVal_false, signVal_true]
+    simp only [card_filter_fst_swapSamples_sub_snd, hite] at hgap
     exact (le_abs.1 hgap).imp (fun h => ⟨⟨g, hg⟩, by simpa only [one_mul] using h⟩)
       (fun h => ⟨⟨g, hg⟩, by simpa only [neg_mul, one_mul, Finset.sum_neg_distrib] using h⟩)
   cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le _ _)]
@@ -346,12 +337,11 @@ theorem IsERM.measure_pi_lt_error_le_exp (D : Measure (α × Bool)) [IsProbabili
     {m : ℕ} {A : Learner α Bool m} (hA : IsERM A C) {ε : ℝ} (hε : 0 ≤ ε)
     (hm : 65536 * d ≤ m * ε ^ 2) :
     Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal (4 * Real.exp (-(m * ε ^ 2 / 128))) := by
-  refine (measure_mono fun S hS => ?_).trans
+      ENNReal.ofReal (4 * Real.exp (-(m * ε ^ 2 / 128))) :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
     ((measure_pi_not_isRepresentative_le_exp D hC (ε := ε / 2) (by positivity)
       (by rw [show (m : ℝ) * (ε / 2) ^ 2 = m * ε ^ 2 / 4 by ring]; linarith)).trans_eq
       (by rw [show (m : ℝ) * (ε / 2) ^ 2 / 32 = m * ε ^ 2 / 128 by ring]))
-  exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 
 /-- **Agnostic learning by ERM with the chaining sample size** on a countable domain: if every
 finite set shattered by `C` has at most `d` points and
@@ -364,10 +354,9 @@ theorem IsERM.measure_pi_lt_error_le_of_chainingSampleSize_le (D : Measure (α �
     (hA : IsERM A C) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hm : chainingSampleSize d (ε / 2) δ ≤ m) :
     Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal δ := by
-  refine (measure_mono fun S hS => ?_).trans
+      ENNReal.ofReal δ :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
     (measure_pi_not_isRepresentative_le_of_chainingSampleSize_le D hC (by positivity) hδ hm)
-  exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 
 /-- **The sharp agnostic sample size** [ShalevShwartzBenDavid2014, Theorem 6.8] on a countable
 domain: a class whose shattered finite sets have at most `d` points is `(ε, δ)`-PAC learnable over

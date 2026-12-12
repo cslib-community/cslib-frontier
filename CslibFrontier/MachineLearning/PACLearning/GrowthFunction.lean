@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
+import Mathlib.Data.Fintype.EquivFin
 
 /-! # The growth function and Sauer's lemma
 
@@ -38,6 +39,7 @@ follow (`growthFunction_le_sum_choose_vcDim`).
 
 - `restriction C x`: the labelings of the points `x : Fin m → α` realized by concepts of `C`.
 - `growthFunction C m`: the maximum number of labelings of `m` points realized by `C`.
+- `lossClass C`: the class of misclassification indicators of the concepts of `C`.
 
 ## Main results
 
@@ -48,6 +50,9 @@ follow (`growthFunction_le_sum_choose_vcDim`).
 - `growthFunction_le_add_one_pow`, `growthFunction_le_exp_one_mul_div_pow`: polynomial forms.
 - `growthFunction_le_exp_mul_pow`: the form `exp (m / T) * T ^ d`, used for sample sizes.
 - `growthFunction_le_sum_choose_vcDim`: Sauer's lemma in terms of `vcDim`.
+- `mem_lossClass`: membership in the loss class.
+- `growthFunction_lossClass_le`: the loss class has at most the growth function of `C`.
+- `card_le_of_setShatters_lossClass`: the loss class shatters no larger finite sets than `C`.
 
 ## References
 
@@ -164,41 +169,19 @@ theorem ncard_restriction_le_sum_choose {C : ConceptClass α Bool} {d : ℕ}
   have hcard : (restriction C x).ncard = #𝒜 := by
     rw [Finset.card_image_of_injective _ hsupp, hP, Set.ncard_eq_toFinset_card _ (Set.toFinite _)]
   -- A set of indices shattered by `𝒜` is mapped injectively by `x` to a set shattered by `C`.
-  have hsh : ∀ s ∈ 𝒜.shatterer, #s ≤ d := by
-    intro s hs
-    rw [Finset.mem_shatterer] at hs
-    have h𝒜 : ∀ u ∈ 𝒜, ∃ c ∈ C, ∀ i, i ∈ u ↔ c (x i) = true := by
-      intro u hu
-      obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hu
-      rw [hP, Set.Finite.mem_toFinset, mem_restriction] at hv
-      obtain ⟨c, hc, hcv⟩ := hv
-      exact ⟨c, hc, fun i => by simp [supp, hcv]⟩
-    have hinj : Set.InjOn x s := by
-      intro i hi j hj hij
-      obtain ⟨u, hu, hsu⟩ := hs (Finset.singleton_subset_iff.2 hi)
-      obtain ⟨c, hc, hcu⟩ := h𝒜 u hu
-      have hiu : i ∈ u := (Finset.mem_inter.1 (hsu.symm ▸ Finset.mem_singleton_self i)).2
-      have hju : j ∈ u := (hcu j).2 (hij ▸ (hcu i).1 hiu)
-      rw [eq_comm, ← Finset.mem_singleton, ← hsu]
-      exact Finset.mem_inter.2 ⟨hj, hju⟩
-    have hW : SetShatters C ↑(s.image x) := by
-      intro W' hW'
-      obtain ⟨u, hu, hsu⟩ := hs (Finset.filter_subset (fun i => x i ∈ W') s)
-      obtain ⟨c, hc, hcu⟩ := h𝒜 u hu
-      refine ⟨c, hc, ?_⟩
-      ext y
-      simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, Finset.coe_image,
-        Set.mem_image, Finset.mem_coe]
-      constructor
-      · rintro ⟨hcy, i, hi, rfl⟩
-        have : i ∈ s.filter (fun i => x i ∈ W') := hsu ▸ Finset.mem_inter.2 ⟨hi, (hcu i).2 hcy⟩
-        exact (Finset.mem_filter.1 this).2
-      · intro hy
-        obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 (Finset.mem_coe.1 (hW' hy))
-        have hit : i ∈ s ∩ u := hsu ▸ Finset.mem_filter.2 ⟨hi, hy⟩
-        exact ⟨(hcu i).1 (Finset.mem_inter.1 hit).2, i, hi, rfl⟩
-    calc #s = #(s.image x) := (Finset.card_image_of_injOn hinj).symm
-      _ ≤ d := hC _ hW
+  have hsh : ∀ s ∈ 𝒜.shatterer, #s ≤ d := fun s hs => by
+    refine SetShatters.card_le_of_comp hC (φ := x) (W := s) fun T hT => ?_
+    obtain ⟨u, hu, hsu⟩ := Finset.mem_shatterer.1 hs (Finset.filter_subset (· ∈ T) s)
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hu
+    rw [hP, Set.Finite.mem_toFinset, mem_restriction] at hv
+    obtain ⟨c, hc, hcv⟩ := hv
+    refine ⟨c ∘ x, ⟨c, hc, rfl⟩, Set.ext fun i => ?_⟩
+    have hi := Finset.ext_iff.1 hsu i
+    simp only [Finset.mem_inter, Finset.mem_filter, supp, Finset.mem_univ, true_and, hcv,
+      Function.comp_apply, Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff,
+      Finset.mem_coe] at hi ⊢
+    exact ⟨fun ⟨hci, his⟩ => (hi.1 ⟨his, hci⟩).2,
+      fun hiT => ⟨(hi.2 ⟨hT hiT, hiT⟩).2, hT hiT⟩⟩
   have hsub : 𝒜.shatterer ⊆ (Finset.univ : Finset (Finset (Fin m))).filter fun s => #s ≤ d :=
     fun s hs => Finset.mem_filter.2 ⟨Finset.mem_univ _, hsh s hs⟩
   -- Mathlib's Sauer–Shelah lemma: a family has at most as many members as shattered sets.
@@ -246,5 +229,87 @@ theorem growthFunction_le_exp_mul_pow {C : ConceptClass α Bool} {d : ℕ}
 theorem growthFunction_le_sum_choose_vcDim {C : ConceptClass α Bool} (hC : HasFiniteVCDim C)
     (m : ℕ) : growthFunction C m ≤ ∑ i ∈ Finset.range (vcDim C + 1), m.choose i :=
   growthFunction_le_sum_choose (fun _ hW => hW.card_le_vcDim hC) m
+
+/-! ### The loss class -/
+
+section LossClass
+
+variable {β : Type*}
+
+/-- The *loss class* of a concept class `C` with decidable label equality: for each `h ∈ C`, the
+indicator of the labeled examples `(x, y)` that `h` misclassifies. -/
+def lossClass [DecidableEq β] (C : ConceptClass α β) : ConceptClass (α × β) Bool :=
+  (fun h p => decide (h p.1 ≠ p.2)) '' C
+
+theorem mem_lossClass [DecidableEq β] {C : ConceptClass α β} {f : α × β → Bool} :
+    f ∈ lossClass C ↔ ∃ h ∈ C, (fun p : α × β => decide (h p.1 ≠ p.2)) = f := by
+  rw [lossClass, Set.mem_image]
+
+/-- Passing to the loss class does not increase the growth function: the misclassification
+pattern on labeled points is determined by the labeling of their domain points. -/
+theorem growthFunction_lossClass_le (C : ConceptClass α Bool) (m : ℕ) :
+    growthFunction (lossClass C) m ≤ growthFunction C m := by
+  refine growthFunction_le fun x => ?_
+  have hsub : restriction (lossClass C) x ⊆
+      (fun v i => decide (v i ≠ (x i).2)) '' restriction C (fun i => (x i).1) := by
+    intro w hw
+    obtain ⟨_, ⟨h, hh, rfl⟩, hw⟩ := mem_restriction.1 hw
+    exact ⟨fun i => h (x i).1, mem_restriction.2 ⟨h, hh, fun _ => rfl⟩, funext hw⟩
+  calc (restriction (lossClass C) x).ncard
+      ≤ ((fun v i => decide (v i ≠ (x i).2)) '' restriction C (fun i => (x i).1)).ncard :=
+        Set.ncard_le_ncard hsub (Set.toFinite _)
+    _ ≤ (restriction C (fun i => (x i).1)).ncard := Set.ncard_image_le (Set.toFinite _)
+    _ ≤ growthFunction C m := ncard_restriction_le_growthFunction C _
+
+/-- The loss class shatters no larger finite sets than `C`: two labeled points of a set shattered
+by `lossClass C` have distinct domain points, and their domain points are shattered by `C`. -/
+theorem card_le_of_setShatters_lossClass {C : ConceptClass α Bool} {d : ℕ}
+    (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) (W : Finset (α × Bool))
+    (hW : SetShatters (lossClass C) ↑W) : W.card ≤ d := by
+  classical
+  -- Two points of `W` with the same domain point would have to be misclassified together.
+  have hinj : Set.InjOn Prod.fst (W : Set (α × Bool)) := by
+    rintro ⟨x, y⟩ hp ⟨x', y'⟩ hq (rfl : x = x')
+    by_contra hne
+    have hyy : y ≠ y' := fun h => hne (by rw [h])
+    obtain ⟨f, hf, hfW⟩ := hW {(x, y), (x, y')}
+      (Set.insert_subset_iff.2 ⟨hp, Set.singleton_subset_iff.2 hq⟩)
+    obtain ⟨h, -, rfl⟩ := mem_lossClass.1 hf
+    have h1 : (x, y) ∈ ({(x, y), (x, y')} : Set (α × Bool)) := Set.mem_insert _ _
+    have h2 : (x, y') ∈ ({(x, y), (x, y')} : Set (α × Bool)) := Set.mem_insert_of_mem _ rfl
+    rw [← hfW] at h1 h2
+    simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff,
+      decide_eq_true_eq] at h1 h2
+    have ha : h x ≠ y := h1.1
+    have hb : h x ≠ y' := h2.1
+    cases hx : h x <;> cases y <;> cases y' <;> simp_all
+  -- The domain points of `W` are shattered by `C`.
+  have hsh : SetShatters C ↑(W.image Prod.fst) := by
+    intro U hU
+    obtain ⟨f, hf, hfW⟩ := hW {p | p ∈ W ∧ decide (p.1 ∈ U) ≠ p.2} fun p hp => hp.1
+    obtain ⟨h, hh, rfl⟩ := mem_lossClass.1 hf
+    have hlab : ∀ p ∈ W, h p.1 = decide (p.1 ∈ U) := by
+      rintro ⟨a, y⟩ hp
+      have key : h a ≠ y ↔ decide (a ∈ U) ≠ y := by
+        have := congrArg ((a, y) ∈ ·) hfW
+        simp only [eq_iff_iff, Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff,
+          decide_eq_true_eq, Finset.mem_coe, Set.mem_ofPred_eq] at this
+        simpa [hp] using this
+      revert key
+      cases h a <;> cases y <;> cases decide (a ∈ U) <;> simp
+    refine ⟨h, hh, ?_⟩
+    ext a
+    simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, Finset.coe_image,
+      Set.mem_image, Finset.mem_coe]
+    constructor
+    · rintro ⟨hha, p, hp, rfl⟩
+      rwa [hlab p hp, decide_eq_true_eq] at hha
+    · intro ha
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.1 (Finset.mem_coe.1 (hU ha))
+      exact ⟨by rw [hlab p hp, decide_eq_true_eq]; exact ha, p, hp, rfl⟩
+  calc W.card = (W.image Prod.fst).card := (Finset.card_image_of_injOn hinj).symm
+    _ ≤ d := hC _ hsh
+
+end LossClass
 
 end Cslib.MachineLearning.PACLearning

@@ -72,12 +72,10 @@ theorem IsERM.measure_pi_lt_error_le_growthFunction (D : Measure (α × Bool))
     [IsProbabilityMeasure D] {C : ConceptClass α Bool} {m : ℕ} {A : Learner α Bool m}
     (hA : IsERM A C) {ε : ℝ} (hε : 0 ≤ ε) :
     Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal (4 * growthFunction C (m + m) * Real.exp (-(m * ε ^ 2 / 32))) := by
-  refine (measure_mono fun S hS => ?_).trans
+      ENNReal.ofReal (4 * growthFunction C (m + m) * Real.exp (-(m * ε ^ 2 / 32))) :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
     ((measure_pi_not_isRepresentative_le_growthFunction D C m (ε := ε / 2) (by positivity)).trans_eq
-      ?_)
-  · exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
-  · rw [show (m : ℝ) * (ε / 2) ^ 2 / 8 = m * ε ^ 2 / 32 by ring]
+      (by rw [show (m : ℝ) * (ε / 2) ^ 2 / 8 = m * ε ^ 2 / 32 by ring]))
 
 /-- **Agnostic learning of a class of finite VC dimension by ERM** on a countable domain: if every
 finite set shattered by `C` has at most `d` points and
@@ -89,11 +87,10 @@ theorem IsERM.measure_pi_lt_error_le_of_uniformConvergenceSampleSize_le (D : Mea
     (hA : IsERM A C) {ε δ : ℝ} (hε : 0 < ε) (hε20 : ε ≤ 20) (hδ : 0 < δ)
     (hm : uniformConvergenceSampleSize d (ε / 2) δ ≤ m) :
     Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal δ := by
-  refine (measure_mono fun S hS => ?_).trans
+      ENNReal.ofReal δ :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
     (measure_pi_not_isRepresentative_le_of_uniformConvergenceSampleSize_le D hC (by positivity)
       (by linarith) hδ hm)
-  exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 
 /-- **Agnostic PAC learning of classes of finite VC dimension** for the 0-1 loss on a countable
 domain: a class whose shattered finite sets have at most `d` points is `(ε, δ)`-PAC learnable over

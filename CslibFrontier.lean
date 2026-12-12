@@ -9831,6 +9831,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.
 public import CslibFrontier.DataStructure.BPlusTree.Erase.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.PCP.Approximation.KCenter
+public import CslibFrontier.MachineLearning.PACLearning.Nonuniform.Learnability
 public import CslibFrontier.Crypto.Computational.Encryption.ECB.Concrete
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport

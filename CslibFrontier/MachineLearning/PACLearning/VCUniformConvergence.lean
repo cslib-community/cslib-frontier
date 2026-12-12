@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
-import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 import CslibFrontier.Tactic.RealLog
 
 /-! # Uniform convergence from the growth function on countable domains
@@ -142,11 +141,10 @@ private theorem card_filter_swapSamples_mem_gapEvent_le {Z : Type*} (G : Concept
       ((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card =
         ∑ i, w (fun j => g (x j)) i * (((σ i).toNat : ℝ) - 1 / 2) := fun g σ => by
-    simp only [← Finset.sum_boole, ← Finset.sum_sub_distrib]
+    rw [card_filter_fst_swapSamples_sub_snd]
     refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [w, x, Fin.append_left, Fin.append_right, fst_swapSamples_apply,
-      snd_swapSamples_apply]
-    cases hσ : σ i <;> cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;> norm_num [h1, h2]
+    simp only [w, x, Fin.append_left, Fin.append_right]
+    cases σ i <;> simp <;> ring
   -- Each swap in the event is caught by the labeling of one realized pattern.
   have hcover : (Finset.univ.filter fun σ : Fin m → Bool => swapSamples σ z ∈ gapEvent G m ε) ⊆
       R.biUnion fun v => Finset.univ.filter fun σ : Fin m → Bool =>

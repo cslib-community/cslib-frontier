@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.PACLearning.ERM
-public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 public import CslibFrontier.MachineLearning.Rademacher.Generalization
 public import CslibFrontier.MachineLearning.Rademacher.GrowthFunction
 import CslibFrontier.Probability.PMF.Expect

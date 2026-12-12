@@ -25,10 +25,8 @@ class has fewer than `2 ^ (d + 1)` members. Mathlib proves this for finite set f
 (`Finset.exists_shatters_of_dualFamily_shatters`). It traces the concepts of a shattered family on
 a finite set of witness points, one for each subfamily.
 
-The dual class enters the Moran–Yehudayoff compression scheme through classes of the form
-`{g ∘ φ | g ∈ G}`, which test a learned hypothesis `φ r` at a point. A set shattered by such a class
-is mapped injectively by `φ` onto a set shattered by `G` (`SetShatters.injOn_of_comp`,
-`SetShatters.image_of_comp`), so the size bounds of `G` transfer (`SetShatters.card_le_of_comp`).
+The precomposed shattering lemmas (`SetShatters.card_le_of_comp` etc.) live in
+`VCDimension.lean`; this module focuses on `dualClass` and Assouad's dual VC bound.
 
 ## Main definitions
 
@@ -36,8 +34,6 @@ is mapped injectively by `φ` onto a set shattered by `G` (`SetShatters.injOn_of
 
 ## Main results
 
-- `SetShatters.card_le_of_comp`: a bound on the shattered finite sets of `G` bounds those of
-  `{g ∘ φ | g ∈ G}`.
 - `card_le_of_setShatters_dualClass`: **Assouad's dual VC bound**. If the shattered finite sets of
   `C` have at most `d` points, those of `dualClass C` have at most `2 ^ (d + 1) - 1`.
 - `hasFiniteVCDim_dualClass`, `vcDim_dualClass_le`: the same bound for `vcDim`.
@@ -54,44 +50,7 @@ open Set
 
 namespace Cslib.MachineLearning.PACLearning
 
-variable {ι κ α : Type*}
-
-/-! ### Shattering through a map -/
-
-/-- If the precomposed class `{g ∘ φ | g ∈ G}` shatters `W`, then `φ` is injective on `W`: two
-points of `W` with the same image receive the same label from every concept of the class, so no
-concept separates them. -/
-theorem SetShatters.injOn_of_comp {G : ConceptClass κ Bool} {φ : ι → κ} {W : Set ι}
-    (hW : SetShatters ((fun g => g ∘ φ) '' G) W) : InjOn φ W := by
-  intro i hi j hj hij
-  by_contra hne
-  obtain ⟨_, ⟨g, -, rfl⟩, hg⟩ := hW {i} (singleton_subset_iff.2 hi)
-  have hgi : g (φ i) = true := by
-    have : i ∈ (g ∘ φ) ⁻¹' {true} ∩ W := hg ▸ mem_singleton i
-    exact this.1
-  have hgj : j ∈ (g ∘ φ) ⁻¹' {true} ∩ W := ⟨show g (φ j) = true from hij ▸ hgi, hj⟩
-  exact hne (hg ▸ hgj : j ∈ ({i} : Set ι)).symm
-
-/-- If the precomposed class `{g ∘ φ | g ∈ G}` shatters `W`, then `G` shatters `φ '' W`. -/
-theorem SetShatters.image_of_comp {G : ConceptClass κ Bool} {φ : ι → κ} {W : Set ι}
-    (hW : SetShatters ((fun g => g ∘ φ) '' G) W) : SetShatters G (φ '' W) := by
-  intro V hV
-  obtain ⟨_, ⟨g, hg, rfl⟩, hgW⟩ := hW (W ∩ φ ⁻¹' V) inter_subset_left
-  have key (i : ι) : g (φ i) = true ∧ i ∈ W ↔ i ∈ W ∧ φ i ∈ V := Set.ext_iff.1 hgW i
-  refine ⟨g, hg, Set.ext fun k => ⟨?_, fun hk => ?_⟩⟩
-  · rintro ⟨hgk, i, hi, rfl⟩
-    exact ((key i).1 ⟨hgk, hi⟩).2
-  · obtain ⟨i, hi, rfl⟩ := hV hk
-    exact ⟨((key i).2 ⟨hi, hk⟩).1, i, hi, rfl⟩
-
-/-- A bound on the finite sets shattered by `G` bounds the finite sets shattered by the precomposed
-class `{g ∘ φ | g ∈ G}`. -/
-theorem SetShatters.card_le_of_comp {G : ConceptClass κ Bool} {d : ℕ}
-    (hG : ∀ V : Finset κ, SetShatters G ↑V → V.card ≤ d) {φ : ι → κ} {W : Finset ι}
-    (hW : SetShatters ((fun g => g ∘ φ) '' G) ↑W) : W.card ≤ d := by
-  classical
-  rw [← Finset.card_image_of_injOn hW.injOn_of_comp]
-  exact hG _ (by simpa only [Finset.coe_image] using hW.image_of_comp)
+variable {α : Type*}
 
 /-! ### The dual class -/
 

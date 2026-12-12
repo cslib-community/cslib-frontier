@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.MachineLearning.PACLearning.ERM
 
 /-! # Finite concept classes are PAC learnable in the realizable setting
@@ -126,11 +127,10 @@ private theorem natCast_mul_exp_neg_le {n m : ℕ} {ε δ : ℝ} (hδ : 0 < δ)
     (hm : Real.log n + Real.log δ⁻¹ ≤ ε * m) : n * Real.exp (-(ε * m)) ≤ δ := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simpa using hδ.le
-  rw [Real.log_inv] at hm
-  calc (n : ℝ) * Real.exp (-(ε * m)) = Real.exp (Real.log n + -(ε * m)) := by
-        rw [Real.exp_add, Real.exp_log (mod_cast hn)]
-    _ ≤ Real.exp (Real.log δ) := Real.exp_le_exp.2 (by linarith)
-    _ = δ := Real.exp_log hδ
+  · simpa using Real.mul_exp_neg_le_of_log (n := ε * m) (a := 1)
+      le_rfl (Nat.cast_pos.2 hn) one_pos hδ
+      (by rwa [div_one, Real.log_div (Nat.cast_pos.2 hn).ne' hδ.ne', sub_eq_add_neg,
+        ← Real.log_inv])
 
 /-- `(1 - ε) ^ m ≤ exp (-(ε m))` in `ℝ≥0∞`. -/
 private theorem one_sub_ofReal_pow_le (ε : ℝ) (hε : 0 ≤ ε) (m : ℕ) :

@@ -175,19 +175,33 @@ theorem measure_prod_le_of_card_filter_swapSamples_mem_le (μ : Measure Z) [IsPr
   exact (ENNReal.mul_le_mul_iff_right (pow_ne_zero _ two_ne_zero)
     (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)).1 key
 
+/-- After a coordinate swap `σ`, the difference in counts of `{g = true}` on the two halves of a
+double sample `z` equals the weighted sum of `((g (z.1 i)).toNat : ℝ) - (g (z.2 i)).toNat` with
+weights `if σ i then -1 else 1`. -/
+theorem card_filter_fst_swapSamples_sub_snd {Z : Type*} {m : ℕ} (g : Z → Bool)
+    (σ : Fin m → Bool) (z : (Fin m → Z) × (Fin m → Z)) :
+    ((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
+        (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card =
+      ∑ i, (((g (z.1 i)).toNat : ℝ) - (g (z.2 i)).toNat) * (if σ i then -1 else 1) := by
+  classical
+  simp only [← Finset.sum_boole, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  cases hσ : σ i <;>
+    simp only [fst_swapSamples_apply, snd_swapSamples_apply, hσ, ↓reduceIte] <;>
+    cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;> simp [h1, h2]
+
 end Swap
 
 /-! ### The ghost sample -/
 
 section Ghost
 
-variable {Z : Type*} [MeasurableSpace Z]
-
 /-- **Ghost-sample bound**: if `J` is measurable and every sample `S ∈ B` extends to a double
 sample in `J` with probability at least `c` over an independent second sample from `ν'`, then
 `c ν B ≤ (ν × ν') J`. -/
-theorem mul_measure_le_measure_prod {m : ℕ} (ν ν' : Measure (Fin m → Z)) [SFinite ν']
-    (B : Set (Fin m → Z)) {J : Set ((Fin m → Z) × (Fin m → Z))} (hJ : MeasurableSet J)
+theorem mul_measure_le_measure_prod {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
+    (ν : Measure X) (ν' : Measure Y) [SFinite ν']
+    (B : Set X) {J : Set (X × Y)} (hJ : MeasurableSet J)
     (c : ℝ≥0∞) (hfib : ∀ S ∈ B, c ≤ ν' (Prod.mk S ⁻¹' J)) : c * ν B ≤ ν.prod ν' J := by
   rw [Measure.prod_apply hJ]
   calc c * ν B = ∫⁻ _S in B, c ∂ν := by rw [setLIntegral_const]
@@ -196,8 +210,9 @@ theorem mul_measure_le_measure_prod {m : ℕ} (ν ν' : Measure (Fin m → Z)) [
     _ ≤ ∫⁻ S, ν' (Prod.mk S ⁻¹' J) ∂ν := setLIntegral_le_lintegral _ _
 
 /-- The ghost-sample bound at `c = 1 / 2`: `ν B ≤ 2 (ν × ν') J`. -/
-theorem measure_le_two_mul_measure_prod {m : ℕ} (ν ν' : Measure (Fin m → Z)) [SFinite ν']
-    (B : Set (Fin m → Z)) {J : Set ((Fin m → Z) × (Fin m → Z))} (hJ : MeasurableSet J)
+theorem measure_le_two_mul_measure_prod {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
+    (ν : Measure X) (ν' : Measure Y) [SFinite ν']
+    (B : Set X) {J : Set (X × Y)} (hJ : MeasurableSet J)
     (hfib : ∀ S ∈ B, 1 / 2 ≤ ν' (Prod.mk S ⁻¹' J)) : ν B ≤ 2 * ν.prod ν' J := by
   calc ν B = 2 * (1 / 2 * ν B) := by
         rw [← mul_assoc, ENNReal.mul_div_cancel two_ne_zero ENNReal.ofNat_ne_top, one_mul]

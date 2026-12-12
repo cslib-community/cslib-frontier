@@ -64,11 +64,10 @@ theorem IsERM.measure_pi_lt_error_le (D : Measure (α × β)) [IsProbabilityMeas
     {A : Learner α β m} (hA : IsERM A (H : Set (α → β))) {ε : ℝ} (hε : 0 ≤ ε) :
     Measure.pi (fun _ : Fin m => D)
         {S | optimalError D (H : Set (α → β)) + ENNReal.ofReal ε < error D (A S)} ≤
-      H.card * ENNReal.ofReal (2 * Real.exp (-m * ε ^ 2 / 2)) := by
-  refine (measure_mono fun S hS => ?_).trans
-    ((measure_pi_not_isRepresentative_le D hH m (ε := ε / 2) (by positivity)).trans_eq ?_)
-  · exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
-  · rw [show -2 * (m : ℝ) * (ε / 2) ^ 2 = -m * ε ^ 2 / 2 by ring]
+      H.card * ENNReal.ofReal (2 * Real.exp (-m * ε ^ 2 / 2)) :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
+    ((measure_pi_not_isRepresentative_le D hH m (ε := ε / 2) (by positivity)).trans_eq
+      (by rw [show -2 * (m : ℝ) * (ε / 2) ^ 2 = -m * ε ^ 2 / 2 by ring]))
 
 /-- **Finite classes are agnostically PAC learnable by ERM** for the 0-1 loss
 [ShalevShwartzBenDavid2014, Corollary 4.6]: under every distribution `D`, if
@@ -80,12 +79,10 @@ theorem IsERM.measure_pi_lt_error_le_of_log_le (D : Measure (α × β)) [IsProba
     (hm : 2 * Real.log (2 * H.card / δ) ≤ ε ^ 2 * m) :
     Measure.pi (fun _ : Fin m => D)
         {S | optimalError D (H : Set (α → β)) + ENNReal.ofReal ε < error D (A S)} ≤
-      ENNReal.ofReal δ := by
-  refine (measure_mono fun S hS => ?_).trans
-    (measure_pi_not_isRepresentative_le_of_log_le D hH (ε := ε / 2) (by positivity) hδ ?_)
-  · exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
-  · rw [show 2 * (m : ℝ) * (ε / 2) ^ 2 = ε ^ 2 * m / 2 by ring]
-    linarith
+      ENNReal.ofReal δ :=
+  (hA.measure_pi_lt_error_le_not_isRepresentative D ε).trans
+    (measure_pi_not_isRepresentative_le_of_log_le D hH (ε := ε / 2) (by positivity) hδ
+      (by rw [show 2 * (m : ℝ) * (ε / 2) ^ 2 = ε ^ 2 * m / 2 by ring]; linarith))
 
 end ERM
 

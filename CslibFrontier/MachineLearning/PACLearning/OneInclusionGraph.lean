@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
-import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 import CslibFrontier.MachineLearning.PACLearning.HypercubeEdgeDensity
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Fintype.Pi

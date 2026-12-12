@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.PACLearning.ERM
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.MapMeasure
@@ -185,14 +186,9 @@ theorem measure_pi_not_isRepresentative_le_of_log_le (D : Measure (α × β))
   rcases Nat.eq_zero_or_pos H.card with h0 | hn
   · rw [h0, Nat.cast_zero, zero_mul]
     exact hδ.le
-  have hn' : (0 : ℝ) < 2 * H.card := by positivity
-  rw [Real.log_div hn'.ne' hδ.ne'] at hm
-  calc (H.card : ℝ) * (2 * Real.exp (-2 * m * ε ^ 2)) =
-        Real.exp (Real.log (2 * H.card) + -(2 * m * ε ^ 2)) := by
-        rw [Real.exp_add, Real.exp_log hn', show -(2 * (m : ℝ) * ε ^ 2) = -2 * m * ε ^ 2 by ring]
-        ring
-    _ ≤ Real.exp (Real.log δ) := Real.exp_le_exp.2 (by linarith)
-    _ = δ := Real.exp_log hδ
+  rw [show (H.card : ℝ) * (2 * Real.exp (-2 * m * ε ^ 2)) =
+      (2 * H.card : ℝ) * Real.exp (-(1 * (2 * m * ε ^ 2))) by ring_nf]
+  exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) one_pos hδ (by rwa [div_one])
 
 /-- **ERM on a representative sample** [ShalevShwartzBenDavid2014, Lemma 4.2]: on an
 `ε / 2`-representative sample for `C`, every empirical risk minimizer for `C` outputs a hypothesis
@@ -216,5 +212,37 @@ theorem IsRepresentative.error_le_optimalError_add {D : Measure (α × β)} [IsP
 theorem IsRepresentative.mono {D : Measure (α × β)} {C : ConceptClass α β} {ε ε' : ℝ} {m : ℕ}
     {S : LabeledSample α β m} (hS : IsRepresentative D C ε S) (hε : ε ≤ ε') :
     IsRepresentative D C ε' S := fun h hh => (hS h hh).trans hε
+
+/-- Every sample of length `m > 0` is `1`-representative for any concept class under any
+probability measure. -/
+theorem isRepresentative_one {D : Measure (α × β)} [IsProbabilityMeasure D]
+    (C : ConceptClass α β) {m : ℕ} (hm : 0 < m) (S : LabeledSample α β m) :
+    IsRepresentative D C 1 S := fun h _ => by
+  have hmis : (empiricalMiscount h S : ℝ) / m ≤ 1 := (div_le_one (by exact_mod_cast hm)).2
+    (by exact_mod_cast (Finset.card_filter_le _ _).trans_eq (Finset.card_fin m))
+  have herr : (error D h).toReal ≤ 1 := by
+    simpa only [error, ENNReal.toReal_one] using
+      ENNReal.toReal_mono ENNReal.one_ne_top (prob_le_one (μ := D))
+  exact abs_sub_le_iff.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := error D h)],
+    by linarith [show (0 : ℝ) ≤ (empiricalMiscount h S : ℝ) / m by positivity]⟩
+
+/-- An ERM learner whose output has error exceeding `optimalError D C + ε` cannot have received an
+`ε / 2`-representative sample. -/
+theorem IsERM.not_isRepresentative_of_lt_error {D : Measure (α × β)} [IsProbabilityMeasure D]
+    {C : ConceptClass α β} {m : ℕ} {A : Learner α β m} (hA : IsERM A C)
+    {S : LabeledSample α β m} {ε : ℝ}
+    (hS : optimalError D C + ENNReal.ofReal ε < error D (A S)) :
+    ¬ IsRepresentative D C (ε / 2) S :=
+  fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
+
+/-- Probability bound form of `IsERM.not_isRepresentative_of_lt_error`: the failure probability
+of an ERM exceeding `optimalError D C + ε` is at most the failure probability of
+`ε / 2`-representativeness. -/
+theorem IsERM.measure_pi_lt_error_le_not_isRepresentative (D : Measure (α × β))
+    [IsProbabilityMeasure D] {C : ConceptClass α β} {m : ℕ} {A : Learner α β m}
+    (hA : IsERM A C) (ε : ℝ) :
+    Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ENNReal.ofReal ε < error D (A S)} ≤
+      Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε / 2) S} :=
+  measure_mono fun _ => hA.not_isRepresentative_of_lt_error
 
 end Cslib.MachineLearning.PACLearning

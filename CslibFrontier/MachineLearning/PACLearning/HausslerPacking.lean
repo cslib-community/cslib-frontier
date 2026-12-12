@@ -10,7 +10,6 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import CslibFrontier.MachineLearning.PACLearning.HypercubeEdgeDensity
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 import CslibFrontier.MachineLearning.PACLearning.Packing
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
