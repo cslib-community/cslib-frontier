@@ -1355,6 +1355,8 @@ theorem spanningTreeFamily_nonempty {G : SimpleGraph V} [Fintype G.edgeSet] (hco
   rw [SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph hTG]
   exact ⟨hTG, hT⟩
 
+/-- A connected graph's spanning-tree family is monopoly-free if and only if `G` is bridgeless
+(equivalently `G.IsEdgeConnected 2`). -/
 theorem isMonopolyFree_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (hconn : G.Connected) :
     IsMonopolyFree (spanningTreeFamily G) ↔ ∀ e, ¬ G.IsBridge e := by
