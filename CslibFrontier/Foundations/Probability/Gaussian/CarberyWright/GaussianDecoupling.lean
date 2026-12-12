@@ -51,9 +51,8 @@ of the rotation-induction proof of multivariate Carbery–Wright anticoncentrati
 * `ProbabilityTheory.CarberyWright.two_mul_inv_sqrt_two_mul_pi`: `2 * (√(2 * π))⁻¹ = √(2 / π)`.
 * `ProbabilityTheory.CarberyWright.gaussianDecoupling_lb`: Gaussian decoupling lower bound under
   conditioning on `|v ⬝ᵥ z| ≤ ε` for `‖v‖₂ ≤ ε`.
-* `ProbabilityTheory.CarberyWright.measurePreserving_tail_pi_gaussianReal` and
-  `ProbabilityTheory.CarberyWright.update_zero_eq_cons`: coordinate-0 splitting helpers for
-  `N(0, I)`.
+* `ProbabilityTheory.CarberyWright.measurePreserving_tail_pi_gaussianReal`: coordinate-0
+  projection preserves `N(0, I)`.
 
 ## Implementation notes
 
@@ -447,21 +446,6 @@ theorem measurePreserving_tail_pi_gaussianReal (k : ℕ) :
   rw [heq]
   exact h2
 
-/-- Updating coordinate `0` of `x : Fin (k + 1) → ℝ` equals `Fin.cons t (Fin.tail x)`. -/
-theorem update_zero_eq_cons {k : ℕ} (x : Fin (k + 1) → ℝ) (t : ℝ) :
-    Function.update x 0 t = Fin.cons t (Fin.tail x) := by
-  ext j
-  refine Fin.cases ?_ ?_ j
-  · simp
-  · intro i
-    simp [Fin.tail, Fin.succ_ne_zero]
-
-/-- Updating coordinate `0` leaves `Fin.tail` unchanged. -/
-private theorem tail_update_zero {k : ℕ} (x : Fin (k + 1) → ℝ) (t : ℝ) :
-    Fin.tail (Function.update x 0 t) = Fin.tail x := by
-  ext i
-  simp [Fin.tail, Fin.succ_ne_zero]
-
 private theorem sqrt_two_div_pi_div_four_le_inv_sqrt_three :
     √(2 / π) / 4 ≤ (√3)⁻¹ := by
   have hpi : 3 * (2 / π) ≤ 16 := by
@@ -529,11 +513,6 @@ private theorem inner_eq_unit_add_orthBasis {d : ℕ} {vHat : EuclideanSpace ℝ
   congr 1
   exact Finset.sum_congr rfl fun k _ => real_inner_smul_left _ _ _
 
-private theorem norm_toLp_eq_sqrt_sum_sq {k : ℕ} (a : Fin k → ℝ) :
-    ‖(WithLp.toLp 2 a : EuclideanSpace ℝ (Fin k))‖ = √(∑ i : Fin k, a i ^ 2) := by
-  rw [← sqrt_dotProduct_self_eq_norm]
-  simp [dotProduct, sq]
-
 /-- Orthogonal change of variables aligning a nonzero vector `v : Fin m → ℝ` with coordinate `0`
 under `N(0, Iₘ)`, splitting `A z` into its `v`-parallel and `vᗮ` components. -/
 private theorem gaussianDecoupling_orthonormal_decomp {v : Fin m → ℝ} (hv0 : v ≠ 0)
@@ -545,7 +524,10 @@ private theorem gaussianDecoupling_orthonormal_decomp {v : Fin m → ℝ} (hv0 :
   have hvLp_ne : vLp ≠ 0 := fun h => hv0 (congrArg WithLp.ofLp h)
   let r : ℝ := ‖vLp‖
   have hr_pos : 0 < r := norm_pos_iff.mpr hvLp_ne
-  have hr_eq : r = √(∑ j : Fin m, v j ^ 2) := norm_toLp_eq_sqrt_sum_sq v
+  have hr_eq : r = √(∑ j : Fin m, v j ^ 2) := by
+    change ‖(WithLp.toLp 2 v : EuclideanSpace ℝ (Fin m))‖ = _
+    rw [EuclideanSpace.norm_eq]
+    simp
   let vHat : E := r⁻¹ • vLp
   have hvHat_norm : ‖vHat‖ = 1 := by
     dsimp only [vHat]
@@ -593,7 +575,7 @@ private theorem gaussianDecoupling_orthonormal_decomp {v : Fin m → ℝ} (hv0 :
   rw [← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   have hnormA : ∑ j : Fin m, A i j ^ 2 = ‖WithLp.toLp 2 (A i)‖ ^ 2 := by
-    rw [norm_toLp_eq_sqrt_sum_sq, Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
+    simp [EuclideanSpace.norm_sq_eq]
   rw [hnormA, ← real_inner_self_eq_norm_sq, inner_eq_unit_add_orthBasis hvHat_norm b]
   simp only [sq]
 
@@ -606,11 +588,6 @@ private structure GaussianSliceBounds (c w : Fin n → ℝ) (q1 p1 : ℝ) : Prop
   parallel_le : q1 * √(∑ i : Fin n, c i ^ 2) ≤ ∫ t, gaussianSlice c w t ∂gaussianReal 0 1
   orth_le : p1 * √(∑ i : Fin n, w i ^ 2) ≤ ∫ t, gaussianSlice c w t ∂gaussianReal 0 1
 
-private theorem mem_Icc_neg_one_one_neg_iff (t : ℝ) :
-    -t ∈ Set.Icc (-1 : ℝ) 1 ↔ t ∈ Set.Icc (-1 : ℝ) 1 := by
-  simp only [Set.mem_Icc]
-  constructor <;> intro ⟨h1, h2⟩ <;> exact ⟨by linarith, by linarith⟩
-
 private theorem gaussianSlice_eq_indicator_norm (c w : Fin n → ℝ) (t : ℝ) :
     gaussianSlice c w t = (Set.Icc (-1 : ℝ) 1).indicator
       (fun s => ‖s • (WithLp.toLp 2 c : EuclideanSpace ℝ (Fin n)) + WithLp.toLp 2 w‖) t := by
@@ -620,8 +597,8 @@ private theorem gaussianSlice_eq_indicator_norm (c w : Fin n → ℝ) (t : ℝ) 
     simp only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul]
     ring
   dsimp only [gaussianSlice]
-  rw [Set.indicator_apply, hadd, norm_toLp_eq_sqrt_sum_sq]
-  simp only [Set.mem_Icc, abs_le]
+  rw [Set.indicator_apply, hadd, EuclideanSpace.norm_eq]
+  simp only [Set.mem_Icc, abs_le, Real.norm_eq_abs, sq_abs]
 
 private theorem integrable_gaussianSlice (c w : Fin n → ℝ) :
     Integrable (gaussianSlice c w) (gaussianReal 0 1) := by
@@ -671,7 +648,7 @@ private theorem gaussianDecoupling_slice_bounds (c w : Fin n → ℝ) {q1 p1 : �
   have hneg_slice (t : ℝ) :
       gaussianSlice c w (-t) = (Set.Icc (-1 : ℝ) 1).indicator (fun s => g (-s)) t := by
     rw [hslice_eq, Set.indicator_apply, Set.indicator_apply]
-    simp only [mem_Icc_neg_one_one_neg_iff]
+    simp only [Set.mem_Icc, ← abs_le, abs_neg]
   have hdom_slice (c₀ : ℝ) {u : ℝ → ℝ}
       (hu : Integrable ((Set.Icc (-1 : ℝ) 1).indicator u) (gaussianReal 0 1))
       (hpt : ∀ t ∈ Set.Icc (-1 : ℝ) 1, c₀ * u t ≤ g t + g (-t)) :
@@ -705,7 +682,8 @@ private theorem gaussianDecoupling_slice_bounds (c w : Fin n → ℝ) {q1 p1 : �
       rw [hsub, norm_smul, Real.norm_eq_abs, abs_mul,
         abs_of_pos (by norm_num : (0 : ℝ) < 2)] at h1
       linarith
-    rw [hq1_eq, norm_toLp_eq_sqrt_sum_sq] at h_int
+    rw [hq1_eq, EuclideanSpace.norm_eq] at h_int
+    simp only [cLp, Real.norm_eq_abs, sq_abs] at h_int
     linarith
   · have h_int := hdom_slice (2 * ‖wLp‖) ((integrable_const (1 : ℝ)).indicator measurableSet_Icc)
       fun t _ => by
@@ -716,7 +694,8 @@ private theorem gaussianDecoupling_slice_bounds (c w : Fin n → ℝ) {q1 p1 : �
         have h1 := norm_add_le (t • cLp + wLp) ((-t) • cLp + wLp)
         rw [hadd, norm_smul, Real.norm_eq_abs, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at h1
         linarith
-    rw [norm_toLp_eq_sqrt_sum_sq] at h_int
+    rw [EuclideanSpace.norm_eq] at h_int
+    simp only [wLp, Real.norm_eq_abs, sq_abs] at h_int
     have hp1_mul := mul_le_mul_of_nonneg_left hp1_le (by positivity : 0 ≤ 2 * √(∑ i, w i ^ 2))
     linarith
 
@@ -793,7 +772,7 @@ theorem gaussianDecoupling_lb (v : Fin m → ℝ) (A : Fin n → Fin m → ℝ)
     -- Bound coordinate-0 (`∑ c_i²`) and tail (`∑ B_{ik}²`) contributions via 1D slice bounds.
     have hH_upd (y : Fin (d + 1) → ℝ) (t : ℝ) :
         H (Function.update y 0 t) = gaussianSlice c (fun i => B i ⬝ᵥ Fin.tail y) t := by
-      simp only [H, gaussianSlice, hA'_dot, Function.update_self, tail_update_zero]
+      simp only [H, gaussianSlice, hA'_dot, Function.update_self, Fin.tail_update_zero]
     have hslice (y : Fin (d + 1) → ℝ) :
         GaussianSliceBounds c (fun i => B i ⬝ᵥ Fin.tail y) q1Const p1Const :=
       gaussianDecoupling_slice_bounds c (fun i => B i ⬝ᵥ Fin.tail y)

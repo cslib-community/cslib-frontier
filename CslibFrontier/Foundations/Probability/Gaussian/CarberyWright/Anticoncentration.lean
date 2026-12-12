@@ -23,6 +23,7 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Topology.Algebra.MvPolynomial
 
 /-!
 # Multivariate Gaussian Carbery–Wright anticoncentration
@@ -371,7 +372,7 @@ private theorem vec_norm_le_of_pos_deg_one (P : Fin m → MvPolynomial (Fin n) �
   have hM'pos : 0 < M' := lt_of_lt_of_le hP'.var_pos (sum_var_le_integral_frobDPSq P')
   let E : Set (Fin n → ℝ) := {x | √(∑ j : Fin m, MvPolynomial.eval x (P' j) ^ 2) ≤ ε}
   have hEm : MeasurableSet E := (isClosed_le (Real.continuous_sqrt.comp
-    (continuous_finsetSum Finset.univ fun j _ => (continuous_mvEval (P' j)).pow 2))
+    (continuous_finsetSum Finset.univ fun j _ => (MvPolynomial.continuous_eval (P' j)).pow 2))
     continuous_const).measurableSet
   have hS_eq : ∫⁻ x, (if √(∑ j : Fin m, MvPolynomial.eval x (P' j) ^ 2) ≤ ε
       then ENNReal.ofReal √(frobDPSq P' x) else 0) ∂gaussMeasure n =
@@ -465,7 +466,7 @@ private theorem vec_norm_le_of_pos :
     have hE₂ : (gaussMeasure n).real E₂ ≤ b / γ := by
       have hE₂m : MeasurableSet E₂ :=
         (isClosed_le (Real.continuous_sqrt.comp (continuous_finsetSum Finset.univ fun j _ =>
-            (continuous_mvEval (P' j)).pow 2)) continuous_const).measurableSet.inter
+            (MvPolynomial.continuous_eval (P' j)).pow 2)) continuous_const).measurableSet.inter
           (isOpen_lt continuous_const (Real.continuous_sqrt.comp
             (continuous_frobDPSq_comp continuous_id P'))).measurableSet
       have hle_S : ENNReal.ofReal γ * (gaussMeasure n) E₂ ≤ ENNReal.ofReal b := by
@@ -591,7 +592,7 @@ theorem measureReal_pi_gaussianReal_abs_eval_le
   have hmeas_set : MeasurableSet {y | √(∑ j : Fin 1, (MvPolynomial.eval y (P j)) ^ 2) ≤
       ε * √(∫ z, ∑ j : Fin 1, (MvPolynomial.eval z (P j)) ^ 2 ∂gaussMeasure (Fintype.card ι))} :=
     (isClosed_le (Real.continuous_sqrt.comp (continuous_finsetSum Finset.univ fun j _ =>
-      (continuous_mvEval (P j)).pow 2)) continuous_const).measurableSet
+      (MvPolynomial.continuous_eval (P j)).pow 2)) continuous_const).measurableSet
   rw [hpre, hmp.measureReal_preimage hmeas_set.nullMeasurableSet]
   exact hmain
 
@@ -765,17 +766,16 @@ theorem carberyWright_gaussian_anticoncentration_deg_one
     pi_gaussianReal_map_dotProduct w]
   have hv_ne : ‖WithLp.toLp 2 w‖₊ ^ 2 ≠ 0 :=
     pow_ne_zero 2 (nnNorm_ne_zero_iff.2 (norm_pos_iff.1 hnorm_pos))
-  have hle := gaussianReal_le_ofReal_mul_volume 0 hv_ne (Set.Icc (t - c₀ - r) (t - c₀ + r))
+  have hle : gaussianReal 0 (‖WithLp.toLp 2 w‖₊ ^ 2) (Set.Icc (t - c₀ - r) (t - c₀ + r)) ≤
+      ENNReal.ofReal ((√(2 * π * (‖WithLp.toLp 2 w‖₊ ^ 2 : ℝ≥0)))⁻¹ *
+        ((t - c₀ + r) - (t - c₀ - r))) := by
+    refine (gaussianReal_le_ofReal_mul_volume 0 hv_ne _).trans_eq ?_
+    rw [Real.volume_Icc, ← ENNReal.ofReal_mul (by positivity)]
   have hreal : (gaussianReal 0 (‖WithLp.toLp 2 w‖₊ ^ 2)).real (Set.Icc (t - c₀ - r) (t - c₀ + r)) ≤
-      (√(2 * π * (‖WithLp.toLp 2 w‖₊ ^ 2 : ℝ≥0)))⁻¹ *
-        volume.real (Set.Icc (t - c₀ - r) (t - c₀ + r)) := by
-    rw [measureReal_def, measureReal_def]
-    refine (ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.ofReal_ne_top
-      (measure_Icc_lt_top.ne)) hle).trans ?_
-    rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (by positivity)]
+      (√(2 * π * (‖WithLp.toLp 2 w‖₊ ^ 2 : ℝ≥0)))⁻¹ * ((t - c₀ + r) - (t - c₀ - r)) :=
+    ENNReal.toReal_le_of_le_ofReal (mul_nonneg (by positivity) (by linarith)) hle
   refine hreal.trans_eq ?_
-  rw [Real.volume_real_Icc_of_le (by linarith), NNReal.coe_pow, coe_nnNorm,
-    Real.sqrt_mul (by positivity), Real.sqrt_sq (norm_nonneg _)]
+  rw [NNReal.coe_pow, coe_nnNorm, Real.sqrt_mul (by positivity), Real.sqrt_sq (norm_nonneg _)]
   dsimp only [r]
   calc (√(2 * π) * ‖WithLp.toLp 2 w‖)⁻¹ * (t - c₀ + ε * ‖WithLp.toLp 2 w‖ -
           (t - c₀ - ε * ‖WithLp.toLp 2 w‖))

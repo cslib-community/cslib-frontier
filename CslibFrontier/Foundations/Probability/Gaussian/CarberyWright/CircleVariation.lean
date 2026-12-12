@@ -16,7 +16,9 @@ import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
+import Mathlib.Topology.Algebra.MvPolynomial
 
 /-!
 # Circular Gaussian rotation invariance and 1D polynomial variation bounds
@@ -74,22 +76,12 @@ open scoped BigOperators ENNReal NNReal RealInnerProductSpace
 noncomputable section
 
 /-- First rotated vector `x * cos θ + y * sin θ`. -/
-def rotU {n : ℕ} (θ : ℝ) (x y : Fin n → ℝ) : Fin n → ℝ :=
+@[expose] def rotU {n : ℕ} (θ : ℝ) (x y : Fin n → ℝ) : Fin n → ℝ :=
   fun i => x i * Real.cos θ + y i * Real.sin θ
 
-/-- Coordinate formula for `rotU`. -/
-theorem rotU_apply {n : ℕ} (θ : ℝ) (x y : Fin n → ℝ) (i : Fin n) :
-    rotU θ x y i = x i * Real.cos θ + y i * Real.sin θ := by
-  rfl
-
 /-- Second rotated vector `-x * sin θ + y * cos θ`. -/
-def rotV {n : ℕ} (θ : ℝ) (x y : Fin n → ℝ) : Fin n → ℝ :=
+@[expose] def rotV {n : ℕ} (θ : ℝ) (x y : Fin n → ℝ) : Fin n → ℝ :=
   fun i => -x i * Real.sin θ + y i * Real.cos θ
-
-/-- Coordinate formula for `rotV`. -/
-theorem rotV_apply {n : ℕ} (θ : ℝ) (x y : Fin n → ℝ) (i : Fin n) :
-    rotV θ x y i = -x i * Real.sin θ + y i * Real.cos θ := by
-  rfl
 
 /-- Continuity of `p ↦ rotU (θ p) (x p) (y p)`. -/
 @[fun_prop]
@@ -248,18 +240,6 @@ theorem hasDerivAt_eval_rotU (x y : Fin n → ℝ) (p : MvPolynomial (Fin n) ℝ
       · intro hj
         exact absurd (Finset.mem_univ j) hj
 
-private theorem continuous_eval_rotU (x y : Fin n → ℝ) (p : MvPolynomial (Fin n) ℝ) :
-    Continuous fun θ => MvPolynomial.eval (rotU θ x y) p := by
-  induction p using MvPolynomial.induction_on with
-  | C a => simpa using continuous_const
-  | add p q hp hq =>
-    simpa only [map_add] using hp.fun_add hq
-  | mul_X p i hp =>
-    have hi : Continuous fun θ => rotU θ x y i := by
-      unfold rotU
-      fun_prop
-    simpa only [map_mul, MvPolynomial.eval_X] using hp.fun_mul hi
-
 /-- `rotU` is `2π`-periodic in the rotation angle. -/
 theorem rotU_add_two_pi (θ : ℝ) (x y : Fin n → ℝ) :
     rotU (θ + 2 * π) x y = rotU θ x y := by
@@ -297,7 +277,8 @@ theorem circleLinCombSmooth (x y : Fin n → ℝ) (z : Fin m → ℝ)
     have hv : Continuous fun θ => rotV θ x y i := by
       unfold rotV
       fun_prop
-    exact (continuous_eval_rotU x y (MvPolynomial.pderiv i (P j))).fun_mul hv
+    exact ((MvPolynomial.continuous_eval (MvPolynomial.pderiv i (P j))).comp
+      (continuous_rotU_comp continuous_id continuous_const continuous_const)).fun_mul hv
 
 end CircleCalculus
 
@@ -439,8 +420,7 @@ private theorem exists_poly_mul_eq_deriv_rotU {d : ℕ}
       ∑ i : Fin n, Q j i * vPoly i
     refine ⟨R, ?_, fun θ => ?_⟩
     · refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-      refine Polynomial.natDegree_mul_le.trans ?_
-      rw [Polynomial.natDegree_C, zero_add]
+      refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
       refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
       refine Polynomial.natDegree_mul_le.trans ?_
       have h1 := hQdeg j i
@@ -452,28 +432,6 @@ private theorem exists_poly_mul_eq_deriv_rotU {d : ℕ}
       conv_rhs => rw [hd_eq, pow_succ]
       sum_ring [map_sum, map_mul, Polynomial.coe_evalRingHom, Polynomial.eval_C,
         Complex.ofReal_sum, Complex.ofReal_mul, hQeval, hv_eval]
-
-private theorem injOn_exp_mul_I_Ico (θ₀ : ℝ) :
-    Set.InjOn (fun θ : ℝ => Complex.exp (θ * Complex.I)) (Set.Ico θ₀ (θ₀ + 2 * π)) := by
-  intro θ₁ h₁ θ₂ h₂ heq
-  rw [Complex.exp_eq_exp_iff_exists_int] at heq
-  obtain ⟨k, hk⟩ := heq
-  have hk1 : (θ₁ : ℂ) = (θ₂ : ℂ) + 2 * k * π := by
-    apply mul_right_cancel₀ Complex.I_ne_zero
-    linear_combination hk
-  have hk2 : θ₁ = θ₂ + 2 * k * π := by simpa using congr_arg Complex.re hk1
-  have hk_gt : (-1 : ℝ) < (k : ℝ) := by
-    have : -(2 * π) < (k : ℝ) * (2 * π) := by linarith [h₁.1, h₂.2]
-    nlinarith [Real.two_pi_pos]
-  have hk_lt : (k : ℝ) < 1 := by
-    have : (k : ℝ) * (2 * π) < 2 * π := by linarith [h₁.2, h₂.1]
-    nlinarith [Real.two_pi_pos]
-  have hk_int : k = 0 := by
-    have h1 : (-1 : ℤ) < k := by exact_mod_cast hk_gt
-    have h2 : k < (1 : ℤ) := by exact_mod_cast hk_lt
-    omega
-  subst hk_int
-  simpa using hk2
 
 end TrigLift
 
@@ -673,7 +631,10 @@ private theorem intervalIntegral_abs_deriv_rotU_le {d : ℕ}
     rw [hshift]
     -- Count the remaining zeros of `h'` in `(θ₀, θ₀ + 2π)` via roots of `R`.
     let S₀ : Set ℝ := {θ ∈ Set.Ico θ₀ (θ₀ + 2 * π) | h' θ = 0}
-    have hinj := injOn_exp_mul_I_Ico θ₀
+    have hinj : Set.InjOn (fun θ : ℝ => Complex.exp (θ * Complex.I)) (Set.Ico θ₀ (θ₀ + 2 * π)) :=
+      fun θ₁ h₁ θ₂ h₂ heq =>
+        Circle.exp_injOn_Ico (by linarith) h₁ h₂
+          (Subtype.ext (by simpa [Circle.coe_exp] using heq))
     have hS0_img : (fun θ : ℝ => Complex.exp (θ * Complex.I)) '' S₀ ⊆
         (R.roots.toFinset : Set ℂ) := by
       rintro w ⟨θ, ⟨_, h0⟩, rfl⟩

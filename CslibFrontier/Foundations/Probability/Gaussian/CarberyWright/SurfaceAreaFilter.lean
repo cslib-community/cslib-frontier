@@ -22,6 +22,7 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
+import Mathlib.Topology.Algebra.MvPolynomial
 
 /-!
 # Filtered Gaussian surface-area integral and periodic Sobolev filter
@@ -55,9 +56,8 @@ rotation-induction proof of Carbery–Wright anticoncentration
 
 ## Main results
 
-* `ProbabilityTheory.CarberyWright.continuous_mvEval` and
-  `ProbabilityTheory.CarberyWright.continuous_frobDPSq_comp`: continuity of multivariate polynomial
-  evaluations and Jacobian Frobenius norms.
+* `ProbabilityTheory.CarberyWright.continuous_frobDPSq_comp`: continuity of the Jacobian Frobenius
+  norm composed with a continuous map.
 * `ProbabilityTheory.CarberyWright.sum_var_le_integral_frobDPSq`: vector Gaussian Poincaré bound
   `∑ Var[P_j] ≤ E[‖DP‖_F²]`.
 * `ProbabilityTheory.CarberyWright.surface_area_star`: the combined star surface-area estimate
@@ -116,26 +116,11 @@ private def sobolevFilter (Q : Fin m → MvPolynomial (Fin n) ℝ) (x y : Fin n 
   (2 * π)⁻¹ * (∫ s in (0 : ℝ)..(2 * π), ∑ j : Fin m, MvPolynomial.eval (rotU s x y) (Q j) ^ 2) +
     ∫ s in (0 : ℝ)..(2 * π), |wVec Q (rotU s x y) ⬝ᵥ rotV s x y|
 
-/-- Evaluation of any multivariate real polynomial is continuous. -/
-theorem continuous_mvEval {ι : Type*} (q : MvPolynomial ι ℝ) :
-    Continuous (fun x : ι → ℝ => MvPolynomial.eval x q) := by
-  classical
-  induction q using MvPolynomial.induction_on with
-  | C a =>
-    simp only [MvPolynomial.eval_C]
-    exact continuous_const
-  | add p q hp hq =>
-    simp only [map_add]
-    exact hp.add hq
-  | mul_X p k hp =>
-    simp only [map_mul, MvPolynomial.eval_X]
-    exact hp.mul (continuous_apply k)
-
 @[fun_prop]
 private theorem continuous_mvEval_comp {X : Type*} [TopologicalSpace X]
     {f : X → Fin n → ℝ} (hf : Continuous f) (q : MvPolynomial (Fin n) ℝ) :
     Continuous (fun x => MvPolynomial.eval (f x) q) :=
-  (continuous_mvEval q).comp hf
+  (MvPolynomial.continuous_eval q).comp hf
 
 @[fun_prop]
 private theorem continuous_wVec_comp {X : Type*} [TopologicalSpace X]
@@ -827,23 +812,6 @@ theorem sum_var_le_integral_frobDPSq (P : Fin m → MvPolynomial (Fin n) ℝ) :
   rw [hM'eq]
   exact Finset.sum_le_sum fun j _ => poincare_gaussian_mv (P j)
 
-private theorem sqrt_sum_add_le (a b : Fin m → ℝ) :
-    √(∑ j : Fin m, (a j + b j) ^ 2) ≤ √(∑ j : Fin m, a j ^ 2) + √(∑ j : Fin m, b j ^ 2) := by
-  have ha : 0 ≤ ∑ j : Fin m, a j ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-  have hb : 0 ≤ ∑ j : Fin m, b j ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-  rw [Real.sqrt_le_iff]
-  refine ⟨by positivity, ?_⟩
-  have hcs : (∑ j : Fin m, a j * b j) ^ 2 ≤ (∑ j : Fin m, a j ^ 2) * (∑ j : Fin m, b j ^ 2) :=
-    Finset.sum_mul_sq_le_sq_mul_sq Finset.univ a b
-  have hcs' : ∑ j : Fin m, a j * b j ≤ √(∑ j : Fin m, a j ^ 2) * √(∑ j : Fin m, b j ^ 2) := by
-    rw [← Real.sqrt_mul ha]
-    exact Real.le_sqrt_of_sq_le hcs
-  have hexp : ∑ j : Fin m, (a j + b j) ^ 2 =
-      (∑ j : Fin m, a j ^ 2) + 2 * (∑ j : Fin m, a j * b j) + ∑ j : Fin m, b j ^ 2 := by
-    sum_ring
-  rw [hexp, add_sq, Real.sq_sqrt ha, Real.sq_sqrt hb]
-  linarith
-
 /-- Normalization specification for a degree-`d` vector polynomial
 `P : Fin m → MvPolynomial (Fin n) ℝ` in the core Carbery–Wright induction step: coordinate degrees
 `≤ d`, unit mean squared norm `E[‖P(G)‖₂²] = 1`, and positive total variance
@@ -913,18 +881,21 @@ theorem surface_area_star {d : ℕ}
       have hφ1 : ∀ x y : Fin n → ℝ, ∀ θ ∈ Set.Icc 0 (2 * π),
           √(∑ j : Fin m, MvPolynomial.eval (rotU θ x y) (P j) ^ 2) ≤ ε → 1 ≤ φ (x, y) := by
         intro x y θ hθ hPθ
-        have hμ_sq (j : Fin m) : μ j ^ 2 =
-            (MvPolynomial.eval (rotU θ x y) (P j) +
-              (-MvPolynomial.eval (rotU θ x y) (Q j))) ^ 2 := by
-          rw [hQeval]
-          ring
         have htri : √(∑ j : Fin m, μ j ^ 2) ≤
             √(∑ j : Fin m, MvPolynomial.eval (rotU θ x y) (P j) ^ 2) +
             √(∑ j : Fin m, MvPolynomial.eval (rotU θ x y) (Q j) ^ 2) := by
-          simp_rw [hμ_sq]
-          simpa [neg_sq] using sqrt_sum_add_le
-            (fun j => MvPolynomial.eval (rotU θ x y) (P j))
-            (fun j => -MvPolynomial.eval (rotU θ x y) (Q j))
+          have h := norm_sub_le
+            (WithLp.toLp 2 (fun j => MvPolynomial.eval (rotU θ x y) (P j)) :
+              EuclideanSpace ℝ (Fin m))
+            (WithLp.toLp 2 fun j => MvPolynomial.eval (rotU θ x y) (Q j))
+          have hsub : (WithLp.toLp 2 (fun j => MvPolynomial.eval (rotU θ x y) (P j)) :
+              EuclideanSpace ℝ (Fin m)) -
+              WithLp.toLp 2 (fun j => MvPolynomial.eval (rotU θ x y) (Q j)) =
+              WithLp.toLp 2 μ := by
+            ext j
+            simp [hQeval]
+          rw [hsub] at h
+          simpa [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs] using h
         have hQ_lb : δ₀ ≤ √(∑ j : Fin m, MvPolynomial.eval (rotU θ x y) (Q j) ^ 2) := by
           dsimp only [δ₀]
           linarith

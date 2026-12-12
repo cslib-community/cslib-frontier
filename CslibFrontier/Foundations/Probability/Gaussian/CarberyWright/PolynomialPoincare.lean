@@ -40,8 +40,6 @@ the Carbery–Wright anticoncentration proof ([CarberyWright2001]; [O'Donnell, �
 
 * `ProbabilityTheory.CarberyWright.poincare_gaussian_mv`: multivariate Gaussian Poincaré inequality
   for real polynomials `Var[p(G)] ≤ ∑ i, E[(∂ᵢ p)(G)²]`.
-* `ProbabilityTheory.CarberyWright.integrable_eval_pi_gaussianReal`: Gaussian integrability of
-  multivariate polynomial evaluations.
 * `ProbabilityTheory.CarberyWright.integral_sq_sub_mean_add_sq`: Gaussian bias–variance identity
   `E[(p(G) - t)²] = Var[p(G)] + (E[p(G)] - t)²`.
 
@@ -76,44 +74,33 @@ section UnivariateHermitePoincare
 private abbrev hermiteR (k : ℕ) : ℝ[X] :=
   (Polynomial.hermite k).map (algebraMap ℤ ℝ)
 
-private theorem hermiteR_monic (k : ℕ) : (hermiteR k).Monic :=
-  (Polynomial.hermite_monic k).map (algebraMap ℤ ℝ)
-
-private theorem hermiteR_natDegree (k : ℕ) : (hermiteR k).natDegree = k := by
-  rw [hermiteR, (Polynomial.hermite_monic k).natDegree_map, Polynomial.natDegree_hermite]
-
-private theorem hermiteR_zero : hermiteR 0 = 1 := by
-  simp only [hermiteR, Polynomial.hermite_zero, Polynomial.C_1, Polynomial.map_one]
-
-private theorem derivative_hermiteR_succ (k : ℕ) :
-    Polynomial.derivative (hermiteR (k + 1)) = C ((k : ℝ) + 1) * hermiteR k := by
-  rw [hermiteR, hermiteR, Polynomial.derivative_map,
-    Cslib.ForMathlib.Polynomial.derivative_hermite_succ]
-  simp only [Polynomial.map_mul, Polynomial.map_add, Polynomial.map_natCast,
-    Polynomial.map_one, map_add, map_natCast, map_one]
-
 private theorem exists_eq_sum_hermiteR :
     ∀ (d : ℕ) (p : ℝ[X]), p.natDegree ≤ d →
       ∃ a : ℕ → ℝ, p = ∑ k ∈ Finset.range (d + 1), C (a k) * hermiteR k
   | 0, p, hp => by
     refine ⟨fun _ => p.coeff 0, ?_⟩
-    rw [Finset.range_one, Finset.sum_singleton, hermiteR_zero, mul_one]
+    rw [Finset.range_one, Finset.sum_singleton, hermiteR, Polynomial.hermite_zero, Polynomial.C_1,
+      Polynomial.map_one, mul_one]
     exact Polynomial.eq_C_of_natDegree_le_zero hp
   | d + 1, p, hp => by
     set c : ℝ := p.coeff (d + 1)
     set q : ℝ[X] := p - C c * hermiteR (d + 1)
+    have hmonic : (hermiteR (d + 1)).Monic :=
+      (Polynomial.hermite_monic (d + 1)).map (algebraMap ℤ ℝ)
+    have hdeg : (hermiteR (d + 1)).natDegree = d + 1 := by
+      rw [hermiteR, (Polynomial.hermite_monic (d + 1)).natDegree_map, Polynomial.natDegree_hermite]
     have hq_deg : q.natDegree ≤ d := by
       rw [Polynomial.natDegree_le_iff_coeff_eq_zero]
       intro k hk
       rw [Polynomial.coeff_sub, Polynomial.coeff_C_mul]
       rcases eq_or_lt_of_le (Nat.succ_le_of_lt hk) with rfl | hgt
       · have hlead : (hermiteR (d + 1)).coeff (d + 1) = 1 := by
-          nth_rw 2 [← hermiteR_natDegree (d + 1)]
-          exact (hermiteR_monic (d + 1)).leadingCoeff
+          nth_rw 2 [← hdeg]
+          exact hmonic.leadingCoeff
         rw [hlead, mul_one, sub_self]
       · have hp0 : p.coeff k = 0 := Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt hgt)
         have hh0 : (hermiteR (d + 1)).coeff k = 0 :=
-          Polynomial.coeff_eq_zero_of_natDegree_lt ((hermiteR_natDegree (d + 1)).symm ▸ hgt)
+          Polynomial.coeff_eq_zero_of_natDegree_lt (hdeg.symm ▸ hgt)
         rw [hp0, hh0, mul_zero, sub_zero]
     obtain ⟨a, ha⟩ := exists_eq_sum_hermiteR d q hq_deg
     refine ⟨fun k => if k = d + 1 then c else a k, ?_⟩
@@ -137,9 +124,13 @@ private theorem derivative_sum_hermiteR (d : ℕ) (a : ℕ → ℝ) :
     Polynomial.derivative (∑ k ∈ Finset.range (d + 1), C (a k) * hermiteR k) =
       ∑ k ∈ Finset.range d, C (a (k + 1) * ((k : ℝ) + 1)) * hermiteR k := by
   rw [Finset.sum_range_succ', derivative_add, derivative_mul, derivative_C, zero_mul, zero_add,
-    hermiteR_zero, derivative_one, mul_zero, add_zero, derivative_sum]
+    hermiteR, Polynomial.hermite_zero, Polynomial.C_1, Polynomial.map_one, derivative_one,
+    mul_zero, add_zero, derivative_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
-  rw [derivative_mul, derivative_C, zero_mul, zero_add, derivative_hermiteR_succ, C_mul]
+  rw [derivative_mul, derivative_C, zero_mul, zero_add, hermiteR, Polynomial.derivative_map,
+    Cslib.ForMathlib.Polynomial.derivative_hermite_succ]
+  simp only [Polynomial.map_mul, Polynomial.map_add, Polynomial.map_natCast,
+    Polynomial.map_one, map_add, map_natCast, map_one, C_mul]
   ring
 
 private theorem integral_sum_mul_normalizedHermite_sq (s : Finset ℕ) (b : ℕ → ℝ)
@@ -278,7 +269,10 @@ private theorem integral_update_zero_pi_gaussianReal {n : ℕ} {f : (Fin (n + 1)
     ∫ x, (∫ t, f (Fin.cons t (Fin.tail x)) ∂gaussianReal 0 1) ∂gaussMeasure (n + 1) =
       ∫ x, f x ∂gaussMeasure (n + 1) := by
   have h := integral_integral_update (fun _ : Fin (n + 1) => gaussianReal 0 1) hf 0
-  simpa only [update_zero_eq_cons] using h
+  refine Eq.trans ?_ h
+  congr 1 with x
+  congr 1 with t
+  rw [← Fin.cons_self_tail x, Fin.update_cons_zero, Fin.tail_cons]
 
 private theorem integrable_integral_update_zero_pi_gaussianReal {n : ℕ} {f : (Fin (n + 1) → ℝ) → ℝ}
     (hf : Integrable f (gaussMeasure (n + 1))) :
@@ -286,7 +280,10 @@ private theorem integrable_integral_update_zero_pi_gaussianReal {n : ℕ} {f : (
       (gaussMeasure (n + 1)) := by
   have h := ((measurePreserving_update (fun _ : Fin (n + 1) => gaussianReal 0 1)
     0).integrable_comp_of_integrable hf).integral_prod_left
-  simpa only [update_zero_eq_cons, Function.comp_apply] using h
+  refine h.congr (ae_of_all _ fun x => ?_)
+  dsimp only [Function.comp_apply]
+  congr 1 with t
+  rw [← Fin.cons_self_tail x, Fin.update_cons_zero, Fin.tail_cons]
 
 private theorem integral_tail_pi_gaussianReal {n : ℕ} {g : (Fin n → ℝ) → ℝ}
     (hg : AEStronglyMeasurable g (gaussMeasure n)) :
@@ -519,17 +516,11 @@ theorem poincare_gaussian_mv : ∀ {n : ℕ} (p : MvPolynomial (Fin n) ℝ),
 
 end MultivariatePoincare
 
-/-! ### Gaussian polynomial integrability and bias–variance decomposition -/
+/-! ### Gaussian bias–variance decomposition -/
 
 section BiasVariance
 
 variable {ι : Type*} [Fintype ι]
-
-/-- Every multivariate polynomial is integrable under the standard product Gaussian measure. -/
-theorem integrable_eval_pi_gaussianReal (p : MvPolynomial ι ℝ) :
-    Integrable (fun x : ι → ℝ => MvPolynomial.eval x p)
-      (Measure.pi fun _ : ι => gaussianReal 0 1) :=
-  (memLp_eval_pi_gaussianReal p).integrable one_le_two
 
 /-- Gaussian bias–variance decomposition for multivariate polynomials:
 `E[(p(G) - t)²] = Var[p(G)] + (E[p(G)] - t)²`. -/
@@ -541,7 +532,8 @@ theorem integral_sq_sub_mean_add_sq (p : MvPolynomial ι ℝ) (t : ℝ) :
       ((∫ y, MvPolynomial.eval y p ∂Measure.pi fun _ : ι => gaussianReal 0 1) - t) ^ 2 := by
   let γ := Measure.pi fun _ : ι => gaussianReal 0 1
   let μ := ∫ y, MvPolynomial.eval y p ∂γ
-  have hp1 : Integrable (fun x => MvPolynomial.eval x p) γ := integrable_eval_pi_gaussianReal p
+  have hp1 : Integrable (fun x => MvPolynomial.eval x p) γ :=
+    (memLp_eval_pi_gaussianReal p).integrable one_le_two
   have hp2 : Integrable (fun x => MvPolynomial.eval x p ^ 2) γ :=
     (memLp_eval_pi_gaussianReal p).integrable_sq
   have hexp (c : ℝ) : ∫ x, (MvPolynomial.eval x p - c) ^ 2 ∂γ =

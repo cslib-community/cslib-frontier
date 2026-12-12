@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Invariance
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.Anticoncentration
-import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.PolynomialPoincare
+import CslibFrontier.Foundations.Probability.Gaussian.PolynomialDense
 import CslibFrontier.Foundations.Probability.LevyDistance
 
 /-!
@@ -67,7 +67,7 @@ public section
 
 namespace ProbabilityTheory
 
-open MeasureTheory ProbabilityTheory ProbabilityTheory.CarberyWright Finset Real
+open MeasureTheory ProbabilityTheory Finset Real
 open scoped BigOperators ENNReal NNReal
 
 noncomputable section
@@ -107,8 +107,8 @@ private theorem integral_multilinearEval_gaussian (c : Finset ι → ℝ) :
   let γ := Measure.pi fun _ : ι => gaussianReal 0 1
   simp only [multilinearEval_def]
   rw [integral_finsetSum Finset.univ fun S _ => by
-    have h1 := integrable_eval_pi_gaussianReal
-      (MvPolynomial.C (c S) * ∏ i ∈ S, MvPolynomial.X i)
+    have h1 := (memLp_eval_pi_gaussianReal
+      (MvPolynomial.C (c S) * ∏ i ∈ S, MvPolynomial.X i)).integrable one_le_two
     simpa [map_mul, map_prod, MvPolynomial.eval_C, MvPolynomial.eval_X] using h1]
   rw [Finset.sum_eq_single ∅]
   · simp [probReal_univ]
