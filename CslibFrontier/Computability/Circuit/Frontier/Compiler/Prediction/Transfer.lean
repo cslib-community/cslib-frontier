@@ -12,10 +12,9 @@ public import Cslib.Computability.Circuit.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Circuit
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Weighted
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Weighted
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
 import CslibFrontier.Computability.Circuit.InnerSize
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # From partial Boolean predictions to joint trivalent volume
@@ -35,15 +34,16 @@ namespace Cslib.Circuits.Frontier.Compiler.Prediction
 
 variable {n k d L r : ℕ}
 
-/-- Upper bound for one transition. The three terms charge public and private inputs,
-the predictor and register gates, and the payload and acceptance outputs. -/
+/-- Upper bound for one transition, after capping the `2 * k` private choice bits and the
+acceptance output. The terms charge public and private inputs, the predictor and register
+gates, and the exposed payload outputs. -/
 @[expose] public def transitionBound (n k d L size : ℕ) : ℕ :=
-  2 * (n + k * 2) + 8 * (size + (d + 1 + d * L) * (1 + k * 7)) + 6 * (d * L + 1)
+  2 * n + 2 * k + 8 * (size + (d + 1 + d * L) * (1 + k * 7)) + 6 * (d * L) + 5
 
-private def sign (R : Type) [CommRing R] (i : Fin k × Bool) (b : Bool) : R :=
+private def sign (R : Type*) [CommRing R] (i : Fin k × Bool) (b : Bool) : R :=
   if i.2 && b then -1 else 1
 
-private theorem register_sum (R : Type) [CommRing R] (f : (Fin L → Bool) → Bool)
+private theorem register_sum (R : Type*) [CommRing R] (f : (Fin L → Bool) → Bool)
     (pad : Fin L → Bool) (hf : f pad = true) (x : Fin k → Fin L → Bool) (p : Fin k → Bool)
     (hp : hammingDist (f ∘ x) p ≤ d) :
     (∑ g : Fin k × Bool → Bool, (∏ i, sign R i (g i)) *
@@ -59,7 +59,7 @@ private theorem register_sum (R : Type) [CommRing R] (f : (Fin L → Bool) → B
 /-- Compile one predictor to a trivalent transition. Contracting its output with the
 exact product on `d` slots gives the full exact product. No realization of the transition
 or certificate of the errors is required as input. -/
-public theorem exists_prediction_network (R : Type) [CommRing R]
+public theorem exists_prediction_network (R : Type*) [CommRing R]
     (c : Circuit (fullSignature 2 Bool) n k) (d : ℕ) (index : Fin k → Fin L → Fin n)
     (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
     (hp : ∀ x, hammingDist (fun j => f (x ∘ index j)) (c.eval fullInterpretation x) ≤ d) :
@@ -82,7 +82,8 @@ public theorem exists_prediction_network (R : Type) [CommRing R]
     simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl, Sum.elim_inr] at h
     exact h
   obtain ⟨_, _, _, _, _, N, hn, hvol, hc⟩ :=
-    exists_weighted_output_network v input output (sign R) payload accept hs
+    exists_weighted_output_network v fullInterpretation v.fanInAtMost_fullSignature
+      input output (sign R) payload accept hs
   refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, ?_, fun x => ?_⟩
   · simp only [Fintype.card_sum, Fintype.card_fin, Fintype.card_prod, Fintype.card_bool,
       Fintype.card_unit, transitionBound] at hv hvol ⊢
@@ -96,7 +97,7 @@ arbitrary orderings of both the predictor's outputs and its input wires. -/
     (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n) (j : Fin k) (i : Fin L) : Fin n :=
   layout (Equiv.sumProdDistrib _ _ _ (order j, i))
 
-private theorem split_product (R : Type) [CommRing R] (f : (Fin L → Bool) → Bool)
+private theorem split_product (R : Type*) [CommRing R] (f : (Fin L → Bool) → Bool)
     (order : Fin k ≃ Fin d ⊕ Fin r) (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n)
     (v : Fin d × Fin L → Bool) (x : Fin r × Fin L → Bool) :
     (∏ j, if f ((Sum.elim v x ∘ layout.symm) ∘ blockIndex order layout j)
@@ -112,7 +113,7 @@ private theorem split_product (R : Type) [CommRing R] (f : (Fin L → Bool) → 
   rw [order.prod_comp (fun j => if f (row j) then (1 : R) else 0), Fintype.prod_sum_type]
   rfl
 
-private theorem terminal (R : Type) [CommRing R] (d : ℕ) (f : (Fin L → Bool) → Bool)
+private theorem terminal (R : Type*) [CommRing R] (d : ℕ) (f : (Fin L → Bool) → Bool)
     (b : Circuit (fullSignature 2 Bool) L 1) (hb : ∀ x, b.eval fullInterpretation x 0 = f x) :
     ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
       (B : OpenBitNetwork R (Fin d × Fin L) W F), B.Trivalent ∧
@@ -125,11 +126,51 @@ private theorem terminal (R : Type) [CommRing R] (d : ℕ) (f : (Fin L → Bool)
     hv.trans (Nat.mul_le_mul_left _ hvol), fun v => ?_⟩
   simp only [he, hc, hb]
 
+/-- Joint trivalent tensor-power realization from an actual predictor and one exact circuit.
+A predictor on `d + r` blocks may err on any `d` of them. Each transition consumes `r` fresh
+blocks, and only the last state needs the exact circuit on its `d` slots. -/
+public theorem exists_tensorPower_of_predictor (R : Type*) [CommRing R]
+    (c : Circuit (fullSignature 2 Bool) n k) (order : Fin k ≃ Fin d ⊕ Fin r)
+    (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n)
+    (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
+    (hp : ∀ x, hammingDist (fun j => f (x ∘ blockIndex order layout j))
+      (c.eval fullInterpretation x) ≤ d)
+    (b : Circuit (fullSignature 2 Bool) L 1) (hb : ∀ x, b.eval fullInterpretation x 0 = f x)
+    (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × Fin r × Fin L) U G), N.Trivalent ∧
+        N.volume + (t + 1) * (d * L) ≤
+          t * transitionBound n k d L c.size + d * (2 * L + 8 * b.size + 5) ∧
+        ∀ u, N.contraction u =
+          ∏ a, ∏ j, if f (fun i => u (a, j, i)) then (1 : R) else 0 := by
+  obtain ⟨_, _, _, _, _, N, hn, hv, hc⟩ :=
+    exists_prediction_network R c d (blockIndex order layout) f pad hf hp
+  let e := Equiv.sumCongr (Equiv.refl (Fin d × Fin L)) layout
+  obtain ⟨A, ha, va, ea⟩ := N.exists_reindex hn e
+  obtain ⟨_, _, _, _, _, B, ht, vb, eb⟩ := terminal R d f b hb
+  obtain ⟨_, _, _, _, _, M, hm, hvol, hM⟩ :=
+    OpenBitNetwork.exists_tensorPower_of_state_transfer A B ha ht
+      (fun x => ∏ j, if f (fun i => x (j, i)) then (1 : R) else 0)
+      (by
+        intro v x
+        have h (y) : Sum.elim y (Sum.elim v x) ∘ e.symm =
+            Sum.elim y (Sum.elim v x ∘ layout.symm) := by
+          funext i
+          cases i <;> rfl
+        simp only [ea, h, eb]
+        rw [hc, split_product])
+      (fun z => pad z.2) (by simp [eb, hf]) t
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance, M, hm, ?_, hM⟩
+  rw [show Nat.card (Fin d × Fin L) = d * L by simp] at hvol
+  rw [← va] at hv
+  have := Nat.add_le_add (Nat.mul_le_mul_left t hv) vb
+  lia
+
 /-- Joint volume bound from an actual predictor and one exact circuit. A predictor
 on `d + r` blocks may err on any `d` of them. Each transition consumes `r` fresh
 blocks, and only the last state needs the exact circuit on its `d` slots. The minimum
 on the left permits arbitrary sharing among all `t * r` instances. -/
-public theorem minTrivalentVolume_le_of_predictor (R : Type) [CommRing R]
+public theorem minTrivalentVolume_le_of_predictor (R : Type*) [CommRing R]
     (c : Circuit (fullSignature 2 Bool) n k) (order : Fin k ≃ Fin d ⊕ Fin r)
     (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n)
     (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
@@ -140,23 +181,9 @@ public theorem minTrivalentVolume_le_of_predictor (R : Type) [CommRing R]
     OpenBitNetwork.minTrivalentVolume (fun u : Fin t × Fin r × Fin L → Bool =>
       ∏ a, ∏ j, if f (fun i => u (a, j, i)) then (1 : R) else 0) + (t + 1) * (d * L) ≤
         t * transitionBound n k d L c.size + d * (2 * L + 8 * b.size + 5) := by
-  obtain ⟨_, _, _, _, _, N, hn, hv, hc⟩ :=
-    exists_prediction_network R c d (blockIndex order layout) f pad hf hp
-  let e := Equiv.sumCongr (Equiv.refl (Fin d × Fin L)) layout
-  obtain ⟨A, ha, va, ea⟩ := N.exists_reindex hn e
-  obtain ⟨_, _, _, _, _, B, ht, vb, eb⟩ := terminal R d f b hb
-  rw [← va] at hv
-  refine le_trans ?_ (Nat.add_le_add (Nat.mul_le_mul_left t hv) vb)
-  rw [show d * L = Nat.card (Fin d × Fin L) by simp]
-  refine OpenBitNetwork.minTrivalentVolume_le_of_state_transfer A B ha ht
-    (fun x => ∏ j, if f (fun i => x (j, i)) then (1 : R) else 0) ?_ (fun z => pad z.2) ?_ t
-  · intro v x
-    have h (y) : Sum.elim y (Sum.elim v x) ∘ e.symm =
-        Sum.elim y (Sum.elim v x ∘ layout.symm) := by
-      funext i
-      cases i <;> rfl
-    simp only [ea, h, eb]
-    rw [hc, split_product]
-  · simp [eb, hf]
+  obtain ⟨_, _, _, _, _, N, hn, hv, hN⟩ :=
+    exists_tensorPower_of_predictor R c order layout f pad hf hp b hb t
+  have hmin := OpenBitNetwork.minTrivalentVolume_le _ N hn hN
+  lia
 
 end Cslib.Circuits.Frontier.Compiler.Prediction

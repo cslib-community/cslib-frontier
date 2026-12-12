@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
-import Mathlib.Order.Lattice.Nat
 
 /-!
 # Minimum volume of a trivalent realization
@@ -52,7 +51,7 @@ public theorem exists_volume_eq_minTrivalentVolume :
     ⟨N'.volume, V', E', inferInstance, inferInstance, inferInstance, N', hN, htable, rfl⟩
 
 /-- Disjoint realizations give a tensor power of at most the sum of their volumes. -/
-public theorem exists_tensorPower {R J V E : Type} [CommSemiring R] [Finite J] [Fintype V]
+public theorem exists_tensorPower {R : Type*} {J V E : Type} [CommSemiring R] [Finite J] [Fintype V]
     [Fintype E] [DecidableEq E] (N : OpenBitNetwork R J V E) (hN : N.Trivalent) (j : ℕ) :
     ∃ (V' E' : Type) (_ : Fintype V') (_ : Fintype E') (_ : DecidableEq E')
       (M : OpenBitNetwork R (Fin j × J) V' E'), M.Trivalent ∧ M.volume ≤ j * N.volume ∧

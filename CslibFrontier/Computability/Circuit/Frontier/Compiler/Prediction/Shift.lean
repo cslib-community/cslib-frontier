@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Signed choices for a bounded number of prediction errors
@@ -28,7 +26,7 @@ the target function.
 
 namespace Cslib.Circuits.Frontier.Compiler.Prediction
 
-variable {X : Type} {k : ℕ}
+variable {X : Type*} {k : ℕ}
 
 /-- Accept if each requested prediction is true, the negative bit is used only
 for a difference, and the number of differences fits the specified capacity. -/
@@ -69,10 +67,16 @@ private theorem sum_head (hf : f pad = true) (x : Fin (k + 1) → X)
       ((if f (x 0) then (1 : R) else 0) - (if p 0 then 1 else 0)) *
         (if d = 0 then 0 else term f pad R (Fin.tail x) (Fin.tail p) g (d - 1)) := by
   rw [← (Equiv.boolArrowEquivProd Bool).symm.sum_comp, Fintype.sum_prod_type]
-  cases d <;> cases hp : p 0 <;> cases hx : f (x 0) <;>
-    simp [ite_mul, term, fits, slot, Fin.prod_univ_succ, Equiv.boolArrowEquivProd,
-      hp, hx, hf, sub_eq_add_neg, add_comm, add_assoc]
-  all_goals split_ifs <;> simp_all
+  cases d with
+  | zero =>
+    cases hp : p 0 <;>
+      simp [term, fits, Fin.prod_univ_succ, Equiv.boolArrowEquivProd, hp]
+  | succ d =>
+    cases hp : p 0 <;> cases hx : f (x 0) <;> cases h1 : fits (Fin.tail p) g d <;>
+      cases h2 : fits (Fin.tail p) g (d + 1) <;> cases h3 : f (slot pad (Fin.tail x) g 0) <;>
+      simp [term, fits, slot, Fin.prod_univ_succ, Equiv.boolArrowEquivProd,
+        hp, hx, hf, h1, h2, h3]
+    ring
 
 private theorem errors_succ (x : Fin (k + 1) → X) (p : Fin (k + 1) → Bool) :
     hammingDist (f ∘ x) p = (if f (x 0) ≠ p 0 then 1 else 0) +

@@ -6524,6 +6524,7 @@ public import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 public import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Weighted
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Projection
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.Construction
@@ -12938,7 +12939,6 @@ public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 public import CslibFrontier.Probability.DDGTree
-public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Weighted
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ColumnSupportMatrix
 public import CslibFrontier.Foundations.Computability.RecursiveInSmn
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
