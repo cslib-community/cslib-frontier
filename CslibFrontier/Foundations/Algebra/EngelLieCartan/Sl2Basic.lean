@@ -35,15 +35,15 @@ Casimir operator machinery over every characteristic-zero field.
 * `Cslib.Algebra.LieAndSl2.sl2StdRep`, `Cslib.Algebra.LieAndSl2.sl2StdRep_irred_and_weights`:
   the standard `(m + 1)`-dimensional irreducible representation `V(m)` with exact weight spaces.
 * `Cslib.Algebra.LieAndSl2.sl2_exists_highest_weight_subrep`, `Cslib.Algebra.LieAndSl2.sl2Casimir`,
-  `Cslib.Algebra.LieAndSl2.sl2Casimir_intertwine`: existence of cyclic highest-weight
+  `Cslib.Algebra.LieAndSl2.sl2Casimir_eq_smul_of_stdRep_equiv`: existence of cyclic highest-weight
   subrepresentations over any `[CharZero K]` field (via descent from `AlgebraicClosure K`) and the
-  central, equivariance-intertwined Casimir operator `2(EF + FE) + H²`.
+  central Casimir operator `2(EF + FE) + H²` acting as `m(m + 2)` on copies of `V(m)`.
 
 ## Implementation notes
 
 * `Sl2Rep.IsSubrep` is defined as a `Prop`-valued `structure` with named fields `map_E`, `map_F`,
   `map_H` for direct field projection without nested conjunction destructuring.
-* The Casimir operator `sl2Casimir` (with `sl2Casimir_intertwine` and
+* The Casimir operator `sl2Casimir` (with `sl2Casimir_comm_{E,F,H}` and
   `sl2Casimir_eq_smul_of_stdRep_equiv`), weight-raising map `Sl2Rep.weightShiftE`, diagonal
   weight-space dimension helper `finrank_weightSpace_of_diag_H`, standard basis actions
   `sl2StdRep_{E,H}_single` / `sl2StdRep_weightSpace_eq_span`, ladder commutation lemmas, and
@@ -998,7 +998,7 @@ lemma sl2Casimir_comm_H (ρ : Sl2Rep K V) (v : V) :
   module
 
 /-- Any `sl_2`-equivariant linear map intertwines the Casimir operators. -/
-lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
+private lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
     {ρ₁ : Sl2Rep K V} {ρ₂ : Sl2Rep K W} (f : V →ₗ[K] W)
     (hE : ∀ x, f (ρ₁.E x) = ρ₂.E (f x))
     (hF : ∀ x, f (ρ₁.F x) = ρ₂.F (f x))
@@ -1008,7 +1008,7 @@ lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
     map_add, map_smul, hE, hF, hH]
 
 /-- The Casimir operator acts on `sl2StdRep K m` as the scalar `m(m + 2)`. -/
-lemma sl2Casimir_stdRep (K : Type u) [Field K] (m : ℕ) (x : Fin (m + 1) → K) :
+private lemma sl2Casimir_stdRep (K : Type u) [Field K] (m : ℕ) (x : Fin (m + 1) → K) :
     sl2Casimir (sl2StdRep K m) x = (((m * (m + 2) : ℕ) : K)) • x := by
   have hEF := sl2_E_F_apply (sl2StdRep K m) x
   have hC : sl2Casimir (sl2StdRep K m) x =

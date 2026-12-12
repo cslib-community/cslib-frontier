@@ -302,14 +302,6 @@ private lemma card_subsets_zero (m d : ℕ) :
     rw [Finset.card_eq_zero.mp hc, Finset.sum_empty] at hs
     exact hd0 hs.symm
 
-private lemma tri_succ (k : ℕ) : (k + 1) * (k + 1 - 1) / 2 = k * (k - 1) / 2 + k := by
-  have h1 : (∑ i : Fin (k + 1), i.val) = (k + 1) * (k + 1 - 1) / 2 := by
-    rw [Fin.sum_univ_eq_sum_range (fun m => m) (k + 1), Finset.sum_range_id]
-  rw [Fin.sum_univ_castSucc] at h1
-  simp only [Fin.val_castSucc, Fin.val_last] at h1
-  rw [Fin.sum_univ_eq_sum_range (fun m => m) k, Finset.sum_range_id] at h1
-  exact h1.symm
-
 /-- The number of `k`-element subsets of `Fin n` with element sum `d + k(k - 1)/2` equals
 `qBinomCoeff n k d` whenever `k ≤ n`. -/
 private lemma card_subsets_eq_qBinomCoeff :
@@ -376,7 +368,7 @@ private lemma card_subsets_eq_qBinomCoeff :
             refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩,
               Finset.mem_insert_self _ _⟩
             · rw [Finset.card_insert_of_notMem hnot, Finset.card_map, hcard]
-            · rw [Finset.sum_insert hnot, hsum_map, Fin.val_last, hsum, tri_succ k]
+            · rw [Finset.sum_insert hnot, hsum_map, Fin.val_last, hsum, Nat.triangle_succ k]
               omega
           · ext i
             have hne : i.castSucc ≠ Fin.last n := Fin.castSucc_ne_last i
@@ -395,7 +387,7 @@ private lemma card_subsets_eq_qBinomCoeff :
               exact h1.trans (by omega)
             · have h1 := Finset.sum_erase_add S (fun s : Fin (n + 1) => s.val) hlast
               rw [show S.erase (Fin.last n) = T.map Fin.castSuccEmb from hTmap.symm, hsum_map,
-                hsum, Fin.val_last, tri_succ k] at h1
+                hsum, Fin.val_last, Nat.triangle_succ k] at h1
               omega
         · rw [ite_eq_right hle, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
           intro S hSA hlast
@@ -405,7 +397,7 @@ private lemma card_subsets_eq_qBinomCoeff :
             omega
           have hge := sum_finset_ge_min hcard'
           have h1 := Finset.sum_erase_add S (fun s : Fin (n + 1) => s.val) hlast
-          rw [hsum, Fin.val_last, tri_succ k] at h1
+          rw [hsum, Fin.val_last, Nat.triangle_succ k] at h1
           omega
 
 end Combinatorics
@@ -419,10 +411,8 @@ variable {n k : ℕ}
 private lemma proctorSwap_card (T : {S : Finset (Fin n) // S.card = k})
     (a b : Fin n) (ha : a ∈ T.val) (hb : b ∉ T.val) :
     (insert b (T.val.erase a)).card = k := by
-  have hnot : b ∉ T.val.erase a := fun h => hb (Finset.mem_of_mem_erase h)
-  have hpos : 0 < k := T.property ▸ Finset.card_pos.mpr ⟨a, ha⟩
-  rw [Finset.card_insert_of_notMem hnot, Finset.card_erase_of_mem ha, T.property]
-  omega
+  rw [Finset.card_insert_of_notMem fun h => hb (Finset.mem_of_mem_erase h),
+    Finset.card_erase_add_one ha, T.property]
 
 private def proctorSwap (T : {S : Finset (Fin n) // S.card = k})
     (a b : Fin n) (ha : a ∈ T.val) (hb : b ∉ T.val) :
@@ -706,6 +696,27 @@ private lemma edgeHi_ne_edgeLo {n : ℕ} (r : Fin (n - 1)) :
   dsimp only [edgeHi, edgeLo] at hval
   omega
 
+private lemma proctorEdgeOp_comp (n k : ℕ)
+    (src₁ dst₁ src₂ dst₂ : Fin (n - 1) → Fin n) (wt₁ wt₂ : Fin (n - 1) → ℚ)
+    (f : {S : Finset (Fin n) // S.card = k} → ℚ)
+    (T : {S : Finset (Fin n) // S.card = k}) :
+    proctorEdgeOp n k src₁ dst₁ wt₁ (proctorEdgeOp n k src₂ dst₂ wt₂ f) T =
+      ∑ i : Fin (n - 1), ∑ j : Fin (n - 1),
+        proctorStepTerm (src₁ i) (dst₁ i) (src₂ j) (dst₂ j) (wt₁ i * wt₂ j) f T := by
+  dsimp only [proctorEdgeOp, LinearMap.coe_mk, AddHom.coe_mk]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  by_cases hi : src₁ i ∈ T.val ∧ dst₁ i ∉ T.val
+  · rw [dite_eq_left hi, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    dsimp only [proctorStepTerm]
+    rw [dite_eq_left hi]
+    split_ifs <;> ring
+  · rw [dite_eq_right hi]
+    symm
+    refine Finset.sum_eq_zero fun j _ => ?_
+    dsimp only [proctorStepTerm]
+    exact dite_eq_right hi
+
 private lemma proctor_comm_E_F (n k : ℕ) :
     (proctorE n k).comp (proctorF n k) - (proctorF n k).comp (proctorE n k) =
       proctorH n k := by
@@ -716,35 +727,13 @@ private lemma proctor_comm_E_F (n k : ℕ) :
   have hEF : proctorE n k (proctorF n k f) T =
       ∑ r : Fin (n - 1), ∑ q : Fin (n - 1),
         proctorStepTerm (edgeHi r) (edgeLo r) (edgeLo q) (edgeHi q) (edgeWt n r) f T := by
-    dsimp only [proctorE, proctorF, proctorEdgeOp, LinearMap.coe_mk, AddHom.coe_mk]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    by_cases hr : edgeHi r ∈ T.val ∧ edgeLo r ∉ T.val
-    · rw [dite_eq_left hr, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun q _ => ?_
-      dsimp only [proctorStepTerm]
-      rw [dite_eq_left hr]
-      split_ifs <;> simp
-    · rw [dite_eq_right hr]
-      symm
-      refine Finset.sum_eq_zero fun q _ => ?_
-      dsimp only [proctorStepTerm]
-      exact dite_eq_right hr
+    simpa only [proctorE, proctorF, mul_one] using
+      proctorEdgeOp_comp n k edgeHi edgeLo edgeLo edgeHi (edgeWt n) (fun _ => 1) f T
   have hFE : proctorF n k (proctorE n k f) T =
       ∑ r : Fin (n - 1), ∑ q : Fin (n - 1),
         proctorStepTerm (edgeLo q) (edgeHi q) (edgeHi r) (edgeLo r) (edgeWt n r) f T := by
-    dsimp only [proctorE, proctorF, proctorEdgeOp, LinearMap.coe_mk, AddHom.coe_mk]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    by_cases hq : edgeLo q ∈ T.val ∧ edgeHi q ∉ T.val
-    · rw [dite_eq_left hq, one_mul]
-      refine Finset.sum_congr rfl fun r _ => ?_
-      dsimp only [proctorStepTerm]
-      rw [dite_eq_left hq]
-    · rw [dite_eq_right hq]
-      symm
-      refine Finset.sum_eq_zero fun r _ => ?_
-      dsimp only [proctorStepTerm]
-      exact dite_eq_right hq
+    rw [proctorE, proctorF, proctorEdgeOp_comp, Finset.sum_comm]
+    simp only [one_mul]
   rw [hEF, hFE, ← Finset.sum_sub_distrib]
   have hdiag : ∀ r : Fin (n - 1),
       (∑ q : Fin (n - 1),

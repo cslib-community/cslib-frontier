@@ -33,7 +33,7 @@ This module constructs the Leibniz tensor product `V(m) ⊗ V(n)` of standard ir
   `m + n - 2 j` and `m + n - 2 j + 2` yields a nonzero highest-weight vector generating a copy of
   `V(m + n - 2 j)`.
 * Independence of the summands `S j` follows immediately from distinctness of their Casimir
-  eigenvalues `(m + n - 2 j)(m + n - 2 j + 2)` via `sl2Casimir_intertwine` and
+  eigenvalues `(m + n - 2 j)(m + n - 2 j + 2)` via `sl2Casimir_eq_smul_of_stdRep_equiv` and
   `Module.End.eigenspaces_iSupIndep`, and equality with `⊤` follows by summing dimensions.
 -/
 

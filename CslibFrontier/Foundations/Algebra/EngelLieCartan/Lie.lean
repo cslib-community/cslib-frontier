@@ -46,8 +46,8 @@ that Lie's theorem fails in every prime characteristic `p` (even over algebraica
   eigenvector into column `0` via `exists_gl_col0_eq`, projecting onto the trailing
   `(n - 1) × (n - 1)` block via `submatrixSuccLieHom`, and preserving solvability along the
   surjective homomorphism.
-* `upperTriSubmodule`, `conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one`, and
-  `lie_mem_of_mem_span` are exposed for reuse in Cartan's trace solvability criterion.
+* `conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one` and `lie_mem_of_mem_span` are
+  exposed for reuse in Cartan's trace solvability criterion.
 -/
 
 public section
@@ -68,7 +68,7 @@ variable {K : Type u} [Field K]
 /-! ### Upper-triangular matrices and Lie's theorem -/
 
 /-- Upper-triangular `n × n` matrices over `K`. -/
-@[expose] def upperTriSubmodule (K : Type u) [Field K] (n : ℕ) :
+private def upperTriSubmodule (K : Type u) [Field K] (n : ℕ) :
     Submodule K (Matrix (Fin n) (Fin n) K) where
   carrier := {X | ∀ i j : Fin n, j < i → X i j = 0}
   add_mem' hx hy i j hij := by simp only [Matrix.add_apply, hx i j hij, hy i j hij, add_zero]

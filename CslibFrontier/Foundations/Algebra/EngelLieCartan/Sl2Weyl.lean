@@ -159,16 +159,9 @@ then `IsCompl W (LinearMap.ker f)`. -/
 private lemma isCompl_ker_of_scalar_on_submodule {V : Type v} [AddCommGroup V] [Module K V]
     {W : Submodule K V} (f : V →ₗ[K] W) {c : K} (hc : c ≠ 0)
     (hf : ∀ w : W, f w.val = c • w) : IsCompl W (LinearMap.ker f) := by
-  refine ⟨Submodule.disjoint_def.mpr fun w hwW hwU => ?_,
-    codisjoint_iff.mpr (eq_top_iff.mpr fun v _ => Submodule.mem_sup.mpr
-      ⟨c⁻¹ • (f v).val, W.smul_mem _ (f v).property, v - c⁻¹ • (f v).val, ?_,
-        add_sub_cancel _ _⟩)⟩
-  · rw [LinearMap.mem_ker] at hwU
-    have h1 := hf ⟨w, hwW⟩
-    rw [hwU] at h1
-    exact congrArg Subtype.val ((smul_eq_zero.mp h1.symm).resolve_left hc)
-  · rw [LinearMap.mem_ker, map_sub, map_smul, hf (f v), smul_smul, inv_mul_cancel₀ hc,
-      one_smul, sub_self]
+  rw [← LinearMap.ker_smul f c⁻¹ (inv_ne_zero hc)]
+  exact LinearMap.isCompl_of_proj fun w => by
+    rw [LinearMap.smul_apply, hf w, smul_smul, inv_mul_cancel₀ hc, one_smul]
 
 /-- Every `1`-dimensional `sl_2(K)`-representation over `[CharZero K]` is trivial
 (`E = F = H = 0`). -/

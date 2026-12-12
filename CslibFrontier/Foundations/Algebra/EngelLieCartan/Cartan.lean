@@ -698,16 +698,6 @@ private lemma sl2_isSimple (K : Type u) [Field K] [CharZero K] :
           rw [h10, h00, zero_smul, zero_smul, add_zero, add_zero]
         exact hgen_E (hmem_of_smul h01 (hvE ▸ hvJ))
 
-private lemma matrix_single_mul_trace {F : Type u} [Field F] {n : ℕ}
-    (a b : Fin n) (M : Matrix (Fin n) (Fin n) F) :
-    (Matrix.single a b (1 : F) * M).trace = M b a := by
-  rw [Matrix.trace, Finset.sum_eq_single a]
-  · simp only [Matrix.diag_apply, Matrix.single_mul_apply_same, one_mul]
-  · intro i _ hia
-    simp only [Matrix.diag_apply, Matrix.single_mul_apply_of_ne (1 : F) a b i i hia M]
-  · intro ha
-    exact absurd (Finset.mem_univ a) ha
-
 private lemma cartan_sl2_witness (K : Type u) [Field K] [CharZero K] :
     (Matrix.of fun i j =>
       killingForm K (LieAlgebra.SpecialLinear.sl (Fin 2) K)
@@ -720,12 +710,13 @@ private lemma cartan_sl2_witness (K : Type u) [Field K] [CharZero K] :
   have hE_val : (sl2BasisE K).val = Matrix.single 0 1 1 := rfl
   have hF_val : (sl2BasisF K).val = Matrix.single 1 0 1 := rfl
   have hH_val : (sl2BasisH K).val = Matrix.single 0 0 1 - Matrix.single 1 1 1 := rfl
-  have htrE : ∀ x : L, ((sl2BasisE K).val * x.val).trace = x.val 1 0 := fun x =>
-    matrix_single_mul_trace 0 1 x.val
-  have htrF : ∀ x : L, ((sl2BasisF K).val * x.val).trace = x.val 0 1 := fun x =>
-    matrix_single_mul_trace 1 0 x.val
+  have htrE : ∀ x : L, ((sl2BasisE K).val * x.val).trace = x.val 1 0 := fun x => by
+    rw [hE_val, Matrix.trace_single_mul, one_smul]
+  have htrF : ∀ x : L, ((sl2BasisF K).val * x.val).trace = x.val 0 1 := fun x => by
+    rw [hF_val, Matrix.trace_single_mul, one_smul]
   have htrH : ∀ x : L, ((sl2BasisH K).val * x.val).trace = x.val 0 0 - x.val 1 1 := fun x => by
-    rw [hH_val, Matrix.sub_mul, Matrix.trace_sub, matrix_single_mul_trace, matrix_single_mul_trace]
+    rw [hH_val, Matrix.sub_mul, Matrix.trace_sub, Matrix.trace_single_mul,
+      Matrix.trace_single_mul, one_smul, one_smul]
   have hdet : (Matrix.of fun i j =>
       killingForm K L (![sl2BasisE K, sl2BasisF K, sl2BasisH K] i)
         (![sl2BasisE K, sl2BasisF K, sl2BasisH K] j)).det = -128 := by
