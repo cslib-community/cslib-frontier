@@ -326,7 +326,27 @@ theorem witness_resK_hierarchy :
         (ResKHierarchy.resKUpperConst 2 * n ^ 3) ∧
       ¬ ResK.RefutableInSize 2 (ResKHierarchy.resKHierarchyCNF 2 n) (n ^ 3)) :=
   ⟨ResKHierarchy.resolution_vs_res2_exponential_separation (n := 650) (by omega),
-   ResKHierarchy.resK_strict_hierarchy_superpolynomial (k := 2) (by omega) 3⟩
+   ResKHierarchy.resK_strict_hierarchy_superpolynomial (k := 2) 3⟩
+
+-- Concrete boundary checks for `1 ≤ n < 8` (`n = 1`), `xorLiftClause` length via `@[expose]`,
+-- `xorHeight_le`, and duplicate-literal `width ≤ w` in `width_le_of_mem_restrictBy_xorLiftCNF`.
+example :
+    (ResKHierarchy.xorLiftClause 1 [((0 : Fin 1), true)]).length = 2 ∧
+    ResKHierarchy.xorHeight 1 1 1 ≤ 1 * ResKHierarchy.xorHeightConst 1 ∧
+    Fintype.card (ResKHierarchy.BlockSample 1) = 8 ∧
+    (∀ c ∈ ResKHierarchy.resKHierarchyCNF 1 1, c.width ≤ 6) ∧
+    (∀ s, ResK.RefutableInSize 1 (ResKHierarchy.resKHierarchyCNF 1 1) s → 1 ≤ s) ∧
+    ∀ (ω : Fin 1 → ResKHierarchy.BlockSample 1) {c' : Clause (Fin 1 × Fin 2)},
+      c' ∈ (ResKHierarchy.xorLiftCNF 1 [[((0 : Fin 1), true), ((0 : Fin 1), true)]]).restrictBy
+        (ResKHierarchy.blockRestrict ω) → c'.width ≤ 1 := by
+  refine ⟨by decide, ResKHierarchy.xorHeight_le 1 1, by simp [ResKHierarchy.card_blockSample],
+    (ResKHierarchy.resK_strict_hierarchy_exponential (k := 1) (n := 1) le_rfl).2.1,
+    fun s hs => by
+      simpa using
+        (ResKHierarchy.resK_strict_hierarchy_exponential (k := 1) (n := 1) le_rfl).2.2.2 s hs,
+    fun ω c' hc' => ResKHierarchy.width_le_of_mem_restrictBy_xorLiftCNF
+      (φ := [[((0 : Fin 1), true), ((0 : Fin 1), true)]]) (w := 1)
+      (fun c hc => by simp only [List.mem_singleton] at hc; subst hc; decide) ω hc'⟩
 
 end CslibFrontierTests.Logics.Propositional.Resolution.ResKHierarchy
 end
