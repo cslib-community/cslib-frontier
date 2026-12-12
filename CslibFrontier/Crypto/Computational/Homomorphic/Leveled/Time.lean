@@ -678,9 +678,9 @@ public theorem exists_zeroLinkArtifact_time_bound
       (∀ a, ∀ row ∈ BitString.listRows (depth a) (keyCoins a)
         ((tape a).take (depth a * keyCoins a)),
         (encProd encBits encBits (evaluateKey (n a) row)).length ≤ K a) →
-      (∀ a rest, ∀ pair ∈
-        ((challengePk a, (rest.headD ([], [])).2) :: rest).zip rest,
-        pair.1.2.length ≤ W a rest) →
+      (∀ a rest, ∀ pk sk next, ((pk, sk), next) ∈
+        ((challengePk a, (rest.headD ([], [])).2) :: rest).zip rest →
+        sk.length ≤ W a rest) →
       (∀ a rest, ∀ call ∈ keyLinkEncryptionCalls (n a) (encCoins a) (capacity a) true
         ((challengePk a, (rest.headD ([], [])).2) :: rest)
         (((tape a).drop (depth a * keyCoins a)).take (depth a * capacity a * encCoins a)),
@@ -736,7 +736,8 @@ public theorem exists_zeroLinkArtifact_time_bound
   have hfirst := (ComputableInO.of_eq (encIn := input) (f := id) (fun _ => rfl)).prod hkeys'
   have hlinks' := hlinks evaluateEncrypt TE SE hevaluateEncrypt
     (fun p => RE p.1 p.2) (fun p => QE p.1 p.2) (fun p => L p.1 p.2) (fun p => W p.1 p.2)
-    (fun p => hwidth p.1 p.2) (fun p => hetime p.1 p.2)
+    (fun p adjacent hadj => hwidth p.1 p.2 adjacent.1.1 adjacent.1.2 adjacent.2 hadj)
+    (fun p => hetime p.1 p.2)
     (fun p => hespace p.1 p.2) (fun p => helength p.1 p.2)
   have hsecond := hpublic'.fst'.prod (hpublic'.snd'.prod hlinks')
   have hresult := hsecond.comp hfirst

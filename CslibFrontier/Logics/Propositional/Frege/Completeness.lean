@@ -211,11 +211,84 @@ theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
   cases b <;> cases h : φ.eval v <;> simp [Formula.signed, Proposition.neg, h]
 
 /-- Substituting the identity `Formula.var` leaves every proposition unchanged. -/
-private theorem subst_var (T : Formula V) : T.subst Formula.var = T := by
+theorem subst_var (T : Formula V) : T.subst Formula.var = T := by
   induction T with
   | atom _ | falsum => rfl
   | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
     simp only [subst_and, subst_or, subst_imp, ihA, ihB]
+
+/-- An atom occurs in `Formula.iff φ ψ` iff it occurs in `φ` or in `ψ`. -/
+theorem Formula.mem_atoms_iff {φ ψ : Formula V} {v : V} :
+    v ∈ (Formula.iff φ ψ).atoms ↔ v ∈ φ.atoms ∨ v ∈ ψ.atoms := by
+  simp only [Formula.iff, Proposition.atoms, List.mem_append]
+  tauto
+
+/-- Substitution distributes over iterated implication `imps`. -/
+theorem subst_imps {α : Type*} (σ : α → Formula V) (Δ : List (Formula α)) (φ : Formula α) :
+    (imps Δ φ).subst σ = imps (Δ.map (Proposition.subst σ)) (φ.subst σ) := by
+  induction Δ with
+  | nil => rfl
+  | cons a Δ ih => exact congrArg (Proposition.imp (a.subst σ)) ih
+
+/-- Two substitutions agreeing on every atom occurring in `φ` produce the same formula. -/
+theorem subst_congr {α : Type*} {ρ₁ ρ₂ : α → Formula V} {φ : Formula α}
+    (h : ∀ a ∈ φ.atoms, ρ₁ a = ρ₂ a) : φ.subst ρ₁ = φ.subst ρ₂ := by
+  induction φ with
+  | atom a => exact h a List.mem_cons_self
+  | falsum => rfl
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp,
+      ihA fun a ha => h a (List.mem_append_left _ ha),
+      ihB fun a ha => h a (List.mem_append_right _ ha)]
+
+/-- An atom occurs in `φ.subst σ` iff it occurs in `σ a` for some atom `a` of `φ`. -/
+theorem mem_atoms_subst_iff {α : Type*} (σ : α → Formula V) (φ : Formula α) (v : V) :
+    v ∈ (φ.subst σ).atoms ↔ ∃ a ∈ φ.atoms, v ∈ (σ a).atoms := by
+  induction φ with
+  | atom a => simp [Proposition.subst, Proposition.atoms]
+  | falsum => simp [Proposition.subst, Proposition.atoms]
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, Proposition.atoms, List.mem_append, ihA, ihB]
+    exact ⟨by rintro (⟨a, ha, hv⟩ | ⟨a, ha, hv⟩) <;> exact ⟨a, by tauto, hv⟩,
+      fun ⟨a, hab, hv⟩ => hab.elim (fun ha => .inl ⟨a, ha, hv⟩) (fun hb => .inr ⟨a, hb, hv⟩)⟩
+
+/-- Variable renaming preserves formula symbol size. -/
+theorem size_subst_var_eq {α : Type*} (f : α → V) (φ : Formula α) :
+    (φ.subst (var ∘ f)).size = φ.size := by
+  induction φ with
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, Proposition.size, ihA, ihB]
+
+/-- Variable renaming preserves total proof symbol size (`proofSize`). -/
+theorem proofSize_map_var {α : Type*} (f : α → V) (L : List (Formula α)) :
+    proofSize (L.map (Proposition.subst (var ∘ f))) = proofSize L := by
+  induction L with
+  | nil => rfl
+  | cons φ L ih => simp only [List.map_cons, proofSize_cons, size_subst_var_eq, ih]
+
+/-- Substituting into any canonical Frege axiom instance yields a Frege axiom instance. -/
+theorem IsAxiom.subst {α : Type*} (σ : α → Formula V) {φ : Formula α} (h : IsAxiom φ) :
+    IsAxiom (φ.subst σ) := by
+  cases h with
+  | k A B => exact .k (A.subst σ) (B.subst σ)
+  | s A B C => exact .s (A.subst σ) (B.subst σ) (C.subst σ)
+  | dne A => exact .dne (A.subst σ)
+  | andElimL A B => exact .andElimL (A.subst σ) (B.subst σ)
+  | andElimR A B => exact .andElimR (A.subst σ) (B.subst σ)
+  | andIntro A B => exact .andIntro (A.subst σ) (B.subst σ)
+  | orIntroL A B => exact .orIntroL (A.subst σ) (B.subst σ)
+  | orIntroR A B => exact .orIntroR (A.subst σ) (B.subst σ)
+  | orElim A B C => exact .orElim (A.subst σ) (B.subst σ) (C.subst σ)
+
+/-- Applying any substitution `σ` across hypotheses and lines preserves `Frege.IsProof`. -/
+theorem IsProof.subst {α : Type*} (σ : α → Formula V) {Γ L : List (Formula α)}
+    (h : IsProof Γ L) : IsProof (Γ.map (Proposition.subst σ)) (L.map (Proposition.subst σ)) := by
+  induction h with
+  | nil => exact .nil
+  | hyp _ hψ ih => exact ih.hyp (List.mem_map_of_mem hψ)
+  | ax _ hax ih => exact ih.ax (hax.subst σ)
+  | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
 
 /-- Evaluation of `imps Δ φ` in `Bool`. -/
 private theorem eval_imps (v : V → Bool) (Δ : List (Formula V)) (φ : Formula V) :
