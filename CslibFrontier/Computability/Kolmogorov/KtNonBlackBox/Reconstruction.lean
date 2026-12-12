@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.Conditional
+public import CslibFrontier.Computability.Kolmogorov.ConditionalPartrec
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Codec
-public import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Foundations.Data.BitString.List.Binary.Bits
 import CslibFrontier.Foundations.Data.Nat.BinarySize
@@ -86,8 +87,6 @@ structure PolyTimeNWScheme where
   L : ℕ → ℕ
   /-- `m r` is positive at every scale. -/
   hm_pos : ∀ r, 0 < m r
-  /-- `L r` is positive at every scale. -/
-  hL_pos : ∀ r, 0 < L r
   /-- Polynomial bound on `r` in terms of `m r`. -/
   scaleBound : Polynomial ℕ
   /-- Every scale `r` is bounded by `scaleBound.eval (m r)`. -/

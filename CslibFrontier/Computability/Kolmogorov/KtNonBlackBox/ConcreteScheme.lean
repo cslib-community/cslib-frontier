@@ -722,11 +722,6 @@ noncomputable def sudanHadamardNWScheme : PolyTimeNWScheme where
   m := schemeM
   L := schemeL
   hm_pos r := lt_of_lt_of_le (Nat.pow_pos (by omega : 0 < r + 2000)) (schemeM_bounds r).1
-  hL_pos r := by
-    have hm : 0 < schemeM r :=
-      lt_of_lt_of_le (Nat.pow_pos (by omega : 0 < r + 2000)) (schemeM_bounds r).1
-    dsimp only [schemeL, schemeDecM]
-    positivity
   scaleBound := Polynomial.X
   le_scaleBound r := by
     have hm := (schemeM_bounds r).1

@@ -8,15 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Distinguisher
-public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.PaddedKt
-public import CslibFrontier.Computability.Kolmogorov.MKtP
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.PaddedKt
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Reconstruction
+public import CslibFrontier.Computability.Kolmogorov.MINKT
+public import CslibFrontier.Computability.Kolmogorov.MKtP
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
+import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Distinguisher
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.Log
@@ -218,58 +219,54 @@ private theorem decSmallMKtP_polyTime (N₀ : ℕ) (s₁ : ℕ → ℕ) :
   exact Finset.mem_coe.mpr (BitString.mem_shortWords.mpr (Nat.le_of_lt hx.1))
 
 private theorem card_filter_threeSeeds_le {ℓ : ℕ} (bad : (Fin ℓ → Bool) → Bool)
-    (p_len : ℕ) (hp : 3 * ℓ ≤ p_len)
+    {p_len : ℕ} (hp : 3 * ℓ ≤ p_len)
     (hdetect : (1 / 4 : ℝ) ≤ Finset.dens {z : Fin ℓ → Bool | bad z = true}) :
     2 ^ p_len ≤ 2 * (Finset.univ.filter fun r : Fin p_len → Bool =>
-      (!(bad (BitString.ofList ℓ (((List.ofFn r).drop (0 * ℓ)).take ℓ)) ||
-        bad (BitString.ofList ℓ (((List.ofFn r).drop (1 * ℓ)).take ℓ)) ||
-        bad (BitString.ofList ℓ (((List.ofFn r).drop (2 * ℓ)).take ℓ)))) = false).card := by
-  let S : Finset (Fin ℓ → Bool) := Finset.univ.filter fun z => bad z = true
-  have hcard3 : 2 ^ (3 * ℓ) ≤ 2 * #{ω : Fin 3 → Fin ℓ → Bool | ∃ j, ω j ∈ S} := by
-    have h3 := Fintype.one_sub_pow_le_dens_filter_exists_apply_mem (ι := Fin 3) (s := S) hdetect
-    rw [Fintype.card_fin, Finset.dens_eq_card_div_card] at h3
-    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, ← pow_mul, mul_comm ℓ 3,
-      NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_pow, NNRat.cast_ofNat, Nat.cast_pow,
-      Nat.cast_ofNat] at h3
-    have hdens : (1 / 2 : ℝ) ≤ (#{ω : Fin 3 → Fin ℓ → Bool | ∃ j, ω j ∈ S} : ℝ) / 2 ^ (3 * ℓ) :=
-      le_trans (by norm_num) h3
-    rw [div_le_div_iff₀ (by norm_num) (by positivity), one_mul, mul_comm _ (2 : ℝ)] at hdens
-    exact_mod_cast hdens
-  let g (w : List Bool) : Prop :=
-    ∃ j : Fin 3, bad (BitString.ofList ℓ ((w.drop (j.val * ℓ)).take ℓ)) = true
-  have htake : #{r : Fin p_len → Bool |
-      (!(bad (BitString.ofList ℓ (((List.ofFn r).drop (0 * ℓ)).take ℓ)) ||
-        bad (BitString.ofList ℓ (((List.ofFn r).drop (1 * ℓ)).take ℓ)) ||
-        bad (BitString.ofList ℓ (((List.ofFn r).drop (2 * ℓ)).take ℓ)))) = false} =
-      #{r : Fin p_len → Bool | g ((List.ofFn r).take (3 * ℓ))} := by
-    refine congrArg Finset.card (Finset.ext fun r => ?_)
-    have hslice (j : ℕ) (hj : (j + 1) * ℓ ≤ 3 * ℓ) :
-        (((List.ofFn r).take (3 * ℓ)).drop (j * ℓ)).take ℓ =
-          ((List.ofFn r).drop (j * ℓ)).take ℓ := by
-      rw [List.drop_take, List.take_take, Nat.min_eq_left (Nat.le_sub_of_add_le (by linarith))]
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.not_eq_false',
-      Bool.or_eq_true, g, Fin.exists_fin_succ, Fin.isValue, Fin.val_zero, Fin.val_succ,
-      IsEmpty.exists_iff, or_false, or_assoc,
-      hslice 0 (by omega), hslice 1 (by omega), hslice 2 (by omega)]
-  let e : BitString (3 * ℓ) ≃ (Fin 3 → Fin ℓ → Bool) :=
-    { toFun := BitString.block
-      invFun := fun f idx => f (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2
-      left_inv := fun u => funext fun idx => congrArg u (finProdFinEquiv.apply_symm_apply idx)
-      right_inv := fun f => funext fun j => funext fun k => by simp [BitString.block] }
-  have he_eq (u : BitString (3 * ℓ)) (j : Fin 3) :
-      BitString.ofList ℓ (((List.ofFn u).drop (j.val * ℓ)).take ℓ) = e u j := by
-    ext k
-    have hk : j.val * ℓ + k.val < 3 * ℓ := by nlinarith [j.isLt, k.isLt]
-    simp only [e, Equiv.coe_fn_mk, BitString.ofList, BitString.block, List.getD_eq_getElem?_getD,
-      List.getElem?_take, List.getElem?_drop, List.getElem?_ofFn, hk, k.isLt, ↓reduceIte,
-      ↓reduceDIte, Option.getD_some, finProdFinEquiv]
-    exact congrArg u (Fin.ext (by ring))
-  have hbij : #{u : BitString (3 * ℓ) | g (List.ofFn u)} =
-      #{ω : Fin 3 → Fin ℓ → Bool | ∃ j, ω j ∈ S} :=
-    Finset.card_equiv e fun u => by simp [g, S, he_eq]
-  rw [htake, BitString.card_filter_take hp g, hbij]
-  exact (by rw [← pow_add, Nat.sub_add_cancel hp] : 2 ^ p_len = 2 ^ (p_len - 3 * ℓ) * 2 ^ (3 * ℓ)
-    ).le.trans ((Nat.mul_le_mul_left _ hcard3).trans_eq (by ring))
+      (!(bad (BitString.ofList ℓ (BitString.listBlock ℓ (List.ofFn r) 0)) ||
+        bad (BitString.ofList ℓ (BitString.listBlock ℓ (List.ofFn r) 1)) ||
+        bad (BitString.ofList ℓ (BitString.listBlock ℓ (List.ofFn r) 2)))) = false).card := by
+  have hcard_false : 4 * #{z : BitString ℓ | bad z = false} ≤ 3 * 2 ^ ℓ := by
+    have hsum := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (BitString ℓ)))
+      (p := fun z => bad z = true)
+    simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Bool.not_eq_true] at hsum
+    simp only [Finset.dens_eq_card_div_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      NNRat.cast_div, NNRat.cast_natCast] at hdetect
+    rw [div_le_div_iff₀ (by norm_num) (by positivity), one_mul] at hdetect
+    have : 2 ^ ℓ ≤ #{z : BitString ℓ | bad z = true} * 4 := by exact_mod_cast hdetect
+    omega
+  let ok (w : List Bool) : Prop :=
+    ∀ j : Fin 3, bad (BitString.ofList ℓ (BitString.listBlock ℓ w j)) = false
+  have hslice (r : Fin p_len → Bool) (j : ℕ) (hj : (j + 1) * ℓ ≤ 3 * ℓ) :
+      BitString.listBlock ℓ ((List.ofFn r).take (3 * ℓ)) j =
+        BitString.listBlock ℓ (List.ofFn r) j := by
+    rw [BitString.listBlock, BitString.listBlock, List.drop_take, List.take_take,
+      Nat.min_eq_left (Nat.le_sub_of_add_le (by linarith))]
+  let hit : (Fin p_len → Bool) → Prop := fun r =>
+    (!(bad (BitString.ofList ℓ (BitString.listBlock ℓ (List.ofFn r) 0)) ||
+      bad (BitString.ofList ℓ (BitString.listBlock ℓ (List.ofFn r) 1)) ||
+      bad (BitString.ofList ℓ (BitString.listBlock ℓ (List.ofFn r) 2)))) = false
+  have hnot : (Finset.univ.filter fun r : Fin p_len → Bool => ¬ hit r).card =
+      #{r : Fin p_len → Bool | ok ((List.ofFn r).take (3 * ℓ))} :=
+    congrArg Finset.card (Finset.ext fun r => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hit, Bool.not_eq_false,
+        Bool.not_eq_true', Bool.or_eq_false_iff, ok, Fin.forall_fin_succ, Fin.isValue,
+        Fin.val_zero, Fin.val_succ, IsEmpty.forall_iff, and_true, and_assoc,
+        hslice r 0 (by omega), hslice r 1 (by omega), hslice r 2 (by omega)])
+  have hok : #{u : BitString (3 * ℓ) | ok (List.ofFn u)} =
+      #{z : BitString ℓ | bad z = false} ^ 3 := by
+    simpa only [ok, BitString.listBlock_ofFn, BitString.ofList_ofFn] using
+      BitString.card_filter_forall_block 3 ℓ (fun z => bad z = false)
+  have hcomp := Finset.card_filter_add_card_filter_not
+    (s := (Finset.univ : Finset (Fin p_len → Bool))) (p := hit)
+  rw [hnot, BitString.card_filter_take hp ok, hok, Finset.card_univ, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin] at hcomp
+  have h64 := Nat.mul_le_mul_left (2 ^ (p_len - 3 * ℓ)) (Nat.pow_le_pow_left hcard_false 3)
+  rw [mul_pow, mul_pow, ← pow_mul, mul_comm ℓ 3, ← mul_assoc, ← mul_assoc,
+    mul_comm (2 ^ (p_len - 3 * ℓ)) (4 ^ 3), mul_comm (2 ^ (p_len - 3 * ℓ)) (3 ^ 3),
+    mul_assoc, mul_assoc, ← pow_add, Nat.sub_add_cancel hp] at h64
+  change 2 ^ p_len ≤ 2 * (Finset.univ.filter hit).card
+  omega
 
 private abbrev genClogT {α : Type} (C_g D_g : ℕ) (scaleOf lenOf kOf : α → ℕ) (a : α) : ℕ :=
   Nat.clog 2 C_g + D_g * max (scaleOf a).size (kOf a) + D_g * Nat.clog 2 (lenOf a + 1)
@@ -386,11 +383,12 @@ private theorem mem_PromiseCoRP_of_threeSeedNW {α : Type} {enc : α ↪ List Bo
         (List.ofFn (generator (S.D (scaleOf a))
           ((S.C (scaleOf a)).encode (BitString.ofList (S.msgLen (scaleOf a)) (str a))) z))
         (evalTslice a), 256 * (S.m (scaleOf a) + 1) ^ 4) = some false)
-      refine (card_filter_threeSeeds_le bad (p.eval (enc a).length) (by simpa using hp a)
+      refine (card_filter_threeSeeds_le bad (p_len := p.eval (enc a).length) (by simpa using hp a)
         (by simpa [bad] using hnw)).trans (Nat.mul_le_mul_left 2
         (Finset.card_le_card fun r_bits hr => by
-          simpa only [Finset.mem_filter, Finset.mem_univ, true_and, V, hd, reduceCtorEq,
-            decide_false, Bool.false_eq_true, ↓reduceIte, checkSeed, yBitsOf, bad] using hr))
+          rw [Finset.mem_filter] at hr ⊢
+          simpa only [Finset.mem_univ, true_and, V, hd, reduceCtorEq, decide_false,
+            Bool.false_eq_true, ↓reduceIte, checkSeed, yBitsOf, bad, BitString.listBlock] using hr))
 
 /-! ### Parameter Regimes and `GapMINKT` / `GapMKtP ∈ PromiseCoRP ⊆ PromiseBPP` -/
 
