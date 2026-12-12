@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Floor.Semiring
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -43,34 +44,33 @@ private theorem ceil_sq_le {x η : ℝ} (hx : 0 ≤ x) (hη : 0 < η) :
   field_simp
   nlinarith [sq_nonneg (η * x - 1)]
 
-/-- Every nonnegative demand price satisfying the weighted quadratic dual inequality is
+/-- Every demand price satisfying the weighted quadratic dual inequality is
 dominated by an integral supply width vector of energy at most `H * E + C`. -/
 theorem exists_integer_widths_of_price_sq_le {ι : Type*} [Fintype ι] (q : ι → ℝ)
     (hq : ∀ e, 0 < q e) {h H : ℝ} (hh : 0 < h) (hH : h < H) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ (d : ι → ℝ) (P E : ℝ), (∀ e, 0 ≤ d e) → 0 ≤ P → 0 ≤ E →
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (d : ι → ℝ) (P E : ℝ), (∀ e, 0 ≤ d e) → 0 ≤ E →
       P ^ 2 ≤ E * (h * ∑ e, q e * d e ^ 2) →
       ∃ w : ι → ℕ, P ≤ ∑ e, (w e : ℝ) * d e ∧
         ∑ e, (w e : ℝ) ^ 2 / q e ≤ H * E + C := by
   let η := H / h - 1
   have hη : 0 < η := sub_pos.mpr ((one_lt_div hh).mpr hH)
   refine ⟨∑ e, (1 + 1 / η) / q e, sum_nonneg fun e _ => div_nonneg (by positivity) (hq e).le, ?_⟩
-  intro d P E hd hP hE hPS
+  intro d P E hd hE hPS
   let S := ∑ e, q e * d e ^ 2
   change P ^ 2 ≤ E * (h * S) at hPS
   have hS : 0 ≤ S := sum_nonneg fun e _ => mul_nonneg (hq e).le (sq_nonneg _)
-  by_cases hz : S = 0
-  · refine ⟨fun _ => 0, ?_, ?_⟩
-    · simp only [Nat.cast_zero, zero_mul, sum_const_zero]
-      rw [hz] at hPS
-      nlinarith
-    · simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-        zero_div, sum_const_zero]
-      exact add_nonneg (mul_nonneg (by linarith) hE)
-        (sum_nonneg fun e _ => div_nonneg (by positivity) (hq e).le)
-  have hpos := hS.lt_of_ne' hz
+  rcases le_or_gt P 0 with hP | hP
+  · refine ⟨fun _ => 0, by simpa using hP, ?_⟩
+    simpa using add_nonneg (mul_nonneg (hh.trans hH).le hE)
+      (sum_nonneg (s := Finset.univ) (f := fun e => (1 + 1 / η) / q e)
+        fun e _ => div_nonneg (by positivity) (hq e).le)
+  have hpos : 0 < S := hS.lt_of_ne' fun hz => by
+    rw [hz, mul_zero, mul_zero] at hPS
+    exact (sq_pos_of_pos hP).not_ge hPS
+  have hz := hpos.ne'
   let t := P / S
   let x (e : ι) := t * q e * d e
-  have ht : 0 ≤ t := div_nonneg hP hS
+  have ht : 0 ≤ t := div_nonneg hP.le hS
   have hx (e : ι) : 0 ≤ x e := mul_nonneg (mul_nonneg ht (hq e).le) (hd e)
   refine ⟨fun e => ⌈x e⌉₊, ?_, ?_⟩
   · change P ≤ ∑ e, (⌈x e⌉₊ : ℝ) * d e
