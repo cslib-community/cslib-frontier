@@ -346,7 +346,7 @@ end Simulation
 open MultiTapeTM Simulation
 
 /-- Run a query machine on the original input from a state computed in space `O(S)`.
-From that state, the executor halts by step `time a` with output `encOut (f a)`. If its states
+From that state, the executor first halts at step `time a` with output `encOut (f a)`. If its states
 have encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
 input, and its query, transition, emission, halting test and final word are computable
 within space linear in the encoded state, then `f` is computable within space `O(S a)`. The input
