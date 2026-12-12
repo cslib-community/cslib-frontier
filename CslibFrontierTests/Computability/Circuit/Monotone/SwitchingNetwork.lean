@@ -8,14 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork
-import CslibFrontier.Computability.Circuit.Monotone.Formula
-import CslibFrontier.Computability.Circuit.Unfolding
 
 /-!
 # Tests for Monotone Switching Networks (`mL ⊊ mNL`)
 
 Concrete finite witnesses for monotone switching networks (series-parallel evaluation, directed
-vs. reversed `s-t` path separation, formula simulation, and Potechin's finite lower bound).
+vs. reversed `s-t` path separation, and Potechin's finite lower bound).
 -/
 
 set_option linter.privateModule false
@@ -79,6 +77,17 @@ example (N' : MonotoneSwitchingNetwork ((2 + 6 * 2 ^ 20) * (2 + 6 * 2 ^ 20)))
   by_contra hlt
   have hpow : N'.size ^ 2 ≤ 22 ^ 2 := Nat.pow_le_pow_left (by omega) 2
   omega
+
+-- The empty input slice still represents the zero-vertex connectivity predicate.
+example : dirStConnBitsLang.slice (0 * 0) = dirStConnectivity 0 :=
+  slice_dirStConnBitsLang_sq (m := 0)
+
+-- Empty layers impose no extra size constraint in the finite lower bound.
+example (N' : MonotoneSwitchingNetwork (2 * 2))
+    (hN' : N'.UndirComputes (dirDistStConnectivity 2 3)) :
+    0 ^ (0 + 1) ≤ N'.size ^ 2 * 2 ^ (3 * (0 + 2) ^ 2 + 4) :=
+  pow_le_size_undir_dirDistStConnectivity (r := 0) (m := 0) (N := 2) (k := 3)
+    (by decide) (by decide) hN'
 
 example :
     (MonotoneSwitchingNetwork.ofFormula (.input (0 : Fin 1))).evalDir (fun _ => true) = true ∧

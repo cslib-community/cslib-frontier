@@ -76,6 +76,14 @@ theorem eval_imps_bot (σ : V → Bool) (Δ : List (Formula V)) :
   | nil => rfl
   | cons a Δ ih => simp [ih]
 
+/-- The atoms of `Δ ⇒ ψ` are the atoms of the formulas in `Δ` followed by those of `ψ`. -/
+theorem atoms_imps (Δ : List (Formula V)) (ψ : Formula V) :
+    (imps Δ ψ).atoms = Δ.flatMap Proposition.atoms ++ ψ.atoms := by
+  induction Δ with
+  | nil => rfl
+  | cons a Δ ih =>
+    simp only [imps_cons, imp, Proposition.atoms, ih, List.flatMap_cons, List.append_assoc]
+
 end Frege.Formula
 
 /-- The negation of a literal, as a formula: `¬v` for `(v, true)` and `v` for `(v, false)`. -/
@@ -87,6 +95,11 @@ theorem Literal.eval_negFormula (σ : V → Bool) (l : Literal V) :
     l.negFormula.eval σ = !l.eval σ := by
   obtain ⟨v, b⟩ := l
   cases b <;> cases h : σ v <;> simp [negFormula, Literal.eval, h]
+
+/-- The unique atom occurring in `l.negFormula` is `l.1`. -/
+theorem Literal.atoms_negFormula (l : Literal V) : l.negFormula.atoms = [l.1] := by
+  obtain ⟨v, b⟩ := l
+  cases b <;> rfl
 
 variable [DecidableEq V]
 
@@ -102,6 +115,31 @@ theorem Clause.eval_toFormula (σ : V → Bool) (c : Clause V) : c.toFormula.eva
 
 /-- The formula of the empty clause is `⊥`. -/
 theorem Clause.toFormula_nil : Clause.toFormula ([] : Clause V) = ⊥ := rfl
+
+/-- An atom occurs in `c.toFormula` iff it occurs positively or negatively in `c`. -/
+theorem Clause.mem_atoms_toFormula {c : Clause V} {v : V} :
+    v ∈ c.toFormula.atoms ↔ ∃ b : Bool, (v, b) ∈ c := by
+  simp only [Clause.toFormula, Frege.Formula.atoms_imps, Bot.bot, Proposition.atoms,
+    List.append_nil, List.mem_flatMap, List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨⟨u, b⟩, hmem, rfl⟩, hv⟩
+    simp only [Literal.atoms_negFormula, List.mem_singleton] at hv
+    exact ⟨b, hv ▸ List.mem_dedup.1 hmem⟩
+  · rintro ⟨b, hmem⟩
+    exact ⟨Literal.negFormula (v, b), ⟨(v, b), List.mem_dedup.2 hmem, rfl⟩,
+      by simp [Literal.atoms_negFormula]⟩
+
+/-- An atom occurs in some clause formula of `φ.map Clause.toFormula` iff it occurs in `φ.vars`. -/
+theorem CNF.exists_mem_atoms_map_toFormula {φ : CNF V} {v : V} :
+    (∃ γ ∈ φ.map Clause.toFormula, v ∈ γ.atoms) ↔ v ∈ φ.vars := by
+  rw [CNF.mem_vars]
+  simp only [List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨c, hc, rfl⟩, hv⟩
+    obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hv
+    exact ⟨c, hc, b, hb⟩
+  · rintro ⟨c, hc, b, hb⟩
+    exact ⟨c.toFormula, ⟨c, hc, rfl⟩, Clause.mem_atoms_toFormula.2 ⟨b, hb⟩⟩
 
 /-- A clause formula has at most as many antecedents as the clause has distinct literals. -/
 private theorem length_dedup_map_le_width (c : Clause V) :

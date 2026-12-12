@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -154,6 +155,12 @@ theorem evalOutputs_prefixCode {n m : ℕ} (r : List Bool)
 @[simp] theorem size_prefixCircuit {n m : ℕ} (r : List Bool)
     (c : Circuit signature (r.length + n) m) : (prefixCircuit r c).size = 2 + c.size := by
   simp [prefixCircuit]
+
+/-- Hardwiring a prefix adds at most one layer of depth for the shared constant gates. -/
+theorem depth_prefixCircuit_le {n m : ℕ} (r : List Bool)
+    (c : Circuit signature (r.length + n) m) : (prefixCircuit r c).depth ≤ c.depth + 1 := by
+  have := depth_substituteCircuit_le (prefixInputs r n)
+  circuit_bound [prefixCircuit]
 
 /-- Hardwiring adds two gates and retains every designated output. -/
 @[simp] theorem length_prefixCode (r : List Bool) (n : ℕ)

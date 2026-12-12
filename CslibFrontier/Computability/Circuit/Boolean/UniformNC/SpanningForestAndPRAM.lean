@@ -22,26 +22,21 @@ import CslibFrontier.Algorithms.Lean.Scheduling.Brent
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
-import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import Mathlib.Data.Nat.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Data.Nat.Size
 
 /-!
 # Deterministic Logspace / `L`-Uniform `NC²` MSF & `CREW`-to-`WordRAM`/`NC` Simulation
@@ -1487,31 +1482,6 @@ private theorem computableInLogSpace_canonicalMSFEdgeSelected :
   · dsimp only [canonicalMSFEdgeSelected, Function.comp_apply]
     rw [dite_eq_right hi, decide_eq_false hi, Bool.false_and]
 
-private def keepTrueT : Transducer Bool Unit where
-  q₀ := ()
-  step _ b := ((), if b then [true] else [])
-  final _ := []
-  length_step_le _ b := by cases b <;> simp
-  length_final_le _ := by simp
-
-private theorem run_keepTrueT (l : List Bool) :
-    keepTrueT.run () l = List.replicate (l.count true) true := by
-  induction l with
-  | nil => rfl
-  | cons b l ih =>
-    rw [Transducer.run_cons]
-    cases b
-    · change [] ++ keepTrueT.run () l = _
-      simp [ih]
-    · change [true] ++ keepTrueT.run () l = _
-      simp [ih, List.replicate_succ]
-
-private theorem computableInLogSpace_bitsCountTrue :
-    ComputableInLogSpace (fun l : List Bool => l.count true) encBits encNat :=
-  (keepTrueT.computableInLogSpace (encIn := encBits) (encOut := encUnary) fun l => by
-    change List.replicate (l.count true) true = keepTrueT.run () l
-    exact (run_keepTrueT l).symm).unaryToBinary_inSpace.computableInLogSpace
-
 private theorem list_count_true_map {α : Type*} (l : List α) (f : α → Bool) :
     (l.map f).count true = (l.map fun x => if f x then 1 else 0).sum := by
   induction l with
@@ -1585,7 +1555,7 @@ private theorem computableInLogSpace_msfColSum :
     (by logspace : ComputableInLogSpace (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
       canonicalMSFEdgeSelected q.2.2.numVerts q.2.2.edges q.1 &&
         (q.2.2.edges.getD q.1 ⟨0, 0, 0⟩).weight.testBit q.2.1) (encProd encNat encIn) encBool)
-  exact (computableInLogSpace_bitsCountTrue.comp hbits).congr_fun fun p => by
+  exact ((ComputableInLogSpace.bitsCount true).unaryToBinary.comp hbits).congr_fun fun p => by
     simp only [Function.comp_apply, msfColSum]
     exact (list_count_true_map _ _).symm
 

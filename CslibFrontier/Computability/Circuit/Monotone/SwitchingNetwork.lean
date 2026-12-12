@@ -1282,20 +1282,22 @@ decides `dirStConnectivity m`; returns `false` on all other input lengths. -/
     else
       fun _ => false
 
-/-- On square input length `m * m`, the slice of `dirStConnBitsLang` is `dirStConnectivity m`. -/
+/-- On every square input length `m * m`, including zero, the slice is `dirStConnectivity m`. -/
 theorem slice_dirStConnBitsLang_sq {m : ℕ} :
     dirStConnBitsLang.slice (m * m) = dirStConnectivity m := by
-  rw [dirStConnBitsLang, Language.slice_ofSlices]
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp only [Nat.zero_mul, Nat.sqrt_zero, lt_self_iff_false, false_and, ↓reduceDIte]
-    funext x
-    exact (dirStConnectivity_zero _).symm
-  · have hs : Nat.sqrt (m * m) = m := Nat.sqrt_eq m
+  by_cases hm : 0 < m
+  · rw [dirStConnBitsLang, Language.slice_ofSlices]
+    have hs : Nat.sqrt (m * m) = m := Nat.sqrt_eq m
     have hcond : 0 < Nat.sqrt (m * m) ∧ Nat.sqrt (m * m) * Nat.sqrt (m * m) = m * m := by
       rw [hs]; exact ⟨hm, rfl⟩
     simp only [hcond]
     funext x
     exact dirStConnectivity_congr hs.symm x
+  · have hm0 : m = 0 := by omega
+    subst m
+    rw [dirStConnBitsLang, Language.slice_ofSlices]
+    funext x
+    simp [dirStConnectivity_zero]
 
 /-- **`dirStConnBitsLang ∈ MonotoneNL`**: directed `s-t` connectivity has polynomial-size (`O(n)`)
 directed monotone switching networks. -/
@@ -2904,10 +2906,10 @@ theorem pow_le_size_undir_dirDistStConnectivity {r m N k : ℕ}
     {N' : MonotoneSwitchingNetwork (N * N)}
     (hN' : N'.UndirComputes (dirDistStConnectivity N k)) :
     m ^ (r + 1) ≤ N'.size ^ 2 * 2 ^ (3 * (r + 2) ^ 2 + 4) := by
-  by_cases hm0 : m = 0
-  · subst hm0
-    simp
-  have hm : 1 ≤ m := Nat.pos_of_ne_zero hm0
+  by_cases hzero : m = 0
+  · rw [hzero, zero_pow (Nat.succ_ne_zero r)]
+    exact Nat.zero_le _
+  have hm : 1 ≤ m := by omega
   have hN'd : 2 + nDual r * m ≤ N := hN
   have hkd : nDual r + 1 ≤ k := by
     have := two_le_nDual r

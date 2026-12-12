@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Tagged
-public import CslibFrontier.Logics.SecondOrder.Existential
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Tactic.FirstOrder.Simp
-import Mathlib.Tactic.FinCases
 
 /-!
 # Satisfiability of CNF structures
@@ -35,9 +33,10 @@ formula, which is satisfiable. The machine-level problem, on formulas of
 `Cslib.Logic.PL.CNF ℕ` encoded as lists, is `Cslib.Complexity.SAT`.
 
 The classes `cnf.SAT` and `cnf.ThreeSAT` of satisfiable structures and of satisfiable 3-CNF
-structures are existential second-order definable, hence closed under isomorphism, and they are
-invariant under disjoint copies, so that tagged interpretations reduce to them. The vocabulary
-`cnf.vocabulary` lists the table of `pos` before that of `neg` in encoded structures.
+structures are closed under isomorphism and invariant under disjoint copies, so that tagged
+interpretations reduce to them. Their existential second-order definability is in
+`CslibFrontier.Logics.SecondOrder.CNF`. The vocabulary `cnf.vocabulary` lists the table of `pos`
+before that of `neg` in encoded structures.
 
 ## Main definitions
 
@@ -48,19 +47,14 @@ invariant under disjoint copies, so that tagged interpretations reduce to them. 
   `Cslib.Logic.FO.cnf.Satisfiable`: satisfied clauses, satisfying assignments and satisfiability.
 * `Cslib.Logic.FO.cnf.IsThreeCNF`: every clause has at most three literals.
 * `Cslib.Logic.FO.cnf.SAT`, `Cslib.Logic.FO.cnf.ThreeSAT`: the classes SAT and 3SAT.
-* `Cslib.Logic.FO.cnf.posSym`, `Cslib.Logic.FO.cnf.negSym`, `Cslib.Logic.FO.cnf.trueSym`,
-  `Cslib.Logic.FO.cnf.satMatrix`, `Cslib.Logic.FO.cnf.satSentence`,
-  `Cslib.Logic.FO.cnf.fourLiteralsFormula`, `Cslib.Logic.FO.cnf.threeCNFSentence`,
-  `Cslib.Logic.FO.cnf.nonemptyClausesSentence`: the defining existential second-order and
-  first-order formulas and sentences.
+* `Cslib.Logic.FO.cnf.fourLiteralsFormula`, `Cslib.Logic.FO.cnf.threeCNFSentence`,
+  `Cslib.Logic.FO.cnf.nonemptyClausesSentence`: the defining first-order formulas and sentences.
 * `Cslib.Logic.FO.cnf.vocabulary`: the vocabulary of encoded CNF structures.
 
 ## Main results
 
-* `Cslib.Logic.FO.cnf.realize_satSentence`, `Cslib.Logic.FO.cnf.realize_threeCNFSentence`: the
-  semantics of the defining sentences.
-* `Cslib.Logic.FO.cnf.definable_SAT`, `Cslib.Logic.FO.cnf.definable_ThreeSAT`: SAT and 3SAT are
-  existential second-order definable.
+* `Cslib.Logic.FO.cnf.realize_threeCNFSentence`, `Cslib.Logic.FO.cnf.definable_isThreeCNF`: the
+  semantics and first-order definability of 3-CNF structures.
 * `Cslib.Logic.FO.cnf.isoClosed_SAT`, `Cslib.Logic.FO.cnf.copyInvariant_SAT` and their 3SAT
   versions.
 * `Cslib.Logic.FO.cnf.clauseSatisfied_iff_of_templates`: the clauses of a CNF structure
@@ -71,7 +65,7 @@ invariant under disjoint copies, so that tagged interpretations reduce to them. 
 * [N. Immerman, *Descriptive Complexity*][Immerman1999]
 -/
 
-@[expose] public section
+public section
 
 universe u v w
 
@@ -90,7 +84,7 @@ inductive CNFRel : ℕ → Type
   deriving DecidableEq
 
 /-- The **vocabulary of CNF structures**, with two binary relation symbols. -/
-def cnf : Language :=
+@[expose] def cnf : Language :=
   ⟨fun _ => Empty, CNFRel⟩
   deriving IsRelational
 
@@ -105,7 +99,7 @@ protected abbrev neg : cnf.Relations 2 :=
   .neg
 
 /-- The relation symbol of the literals of a polarity: `pos` for `true`, `neg` for `false`. -/
-def lit : Bool → cnf.Relations 2
+@[expose] def lit : Bool → cnf.Relations 2
   | true => cnf.pos
   | false => cnf.neg
 
@@ -124,7 +118,7 @@ variable {M : Type*} [cnf.Structure M] {N : Type*} [cnf.Structure N]
 /-! ### Satisfiability -/
 
 /-- The literals of the clause named by `c`: a polarity and a variable. -/
-def literals (c : M) : Set (Bool × M) :=
+@[expose] def literals (c : M) : Set (Bool × M) :=
   {l | RelMap (lit l.1) ![c, l.2]}
 
 /-- A pair `(b, x)` belongs to `literals c` iff `lit b` relates `c` and `x`. -/
@@ -133,15 +127,15 @@ theorem mem_literals {c : M} {l : Bool × M} : l ∈ literals c ↔ RelMap (lit 
 
 /-- An assignment **satisfies the clause** named by `c` when the clause has a positive literal whose
 variable is true or a negative literal whose variable is false. -/
-def ClauseSatisfied (A : M → Prop) (c : M) : Prop :=
+@[expose] def ClauseSatisfied (A : M → Prop) (c : M) : Prop :=
   ∃ x, (RelMap cnf.pos ![c, x] ∧ A x) ∨ (RelMap cnf.neg ![c, x] ∧ ¬A x)
 
 /-- An assignment **satisfies** a CNF structure when it satisfies every clause. -/
-def Satisfies (A : M → Prop) : Prop :=
+@[expose] def Satisfies (A : M → Prop) : Prop :=
   ∀ c, ClauseSatisfied A c
 
 /-- A CNF structure is **satisfiable** when some assignment satisfies it. -/
-def Satisfiable (M : Type*) [cnf.Structure M] : Prop :=
+@[expose] def Satisfiable (M : Type*) [cnf.Structure M] : Prop :=
   ∃ A : M → Prop, Satisfies A
 
 /-- A clause is satisfied when it has a literal with the truth value of its polarity. -/
@@ -177,7 +171,7 @@ theorem Satisfiable.literals_nonempty (h : Satisfiable M) (c : M) : (literals c)
 /-! ### 3-CNF structures -/
 
 /-- A CNF structure is a **3-CNF** structure when every clause has at most three literals. -/
-def IsThreeCNF (M : Type*) [cnf.Structure M] : Prop :=
+@[expose] def IsThreeCNF (M : Type*) [cnf.Structure M] : Prop :=
   ∀ c : M, (literals c).encard ≤ 3
 
 /-- A clause has at most three literals exactly when it has no four distinct ones. -/
@@ -205,11 +199,11 @@ theorem isThreeCNF_iff_of_equiv (e : M ≃[cnf] N) : IsThreeCNF M ↔ IsThreeCNF
 /-! ### The classes SAT and 3SAT -/
 
 /-- **SAT**: the class of satisfiable CNF structures. -/
-def SAT : Set (Bundled.{w} cnf.Structure) :=
+@[expose] def SAT : Set (Bundled.{w} cnf.Structure) :=
   {M | Satisfiable M}
 
 /-- **3SAT**: the class of satisfiable 3-CNF structures. -/
-def ThreeSAT : Set (Bundled.{w} cnf.Structure) :=
+@[expose] def ThreeSAT : Set (Bundled.{w} cnf.Structure) :=
   {M | IsThreeCNF M ∧ Satisfiable M}
 
 /-- SAT is closed under isomorphism. -/
@@ -235,7 +229,21 @@ theorem isThreeCNF_of_subsingleton [Subsingleton M] : IsThreeCNF M := fun c => b
   refine (encard_literals_le_three_iff c).2 fun ⟨l, _, hl⟩ => ?_
   have h₁ := Fintype.card_le_of_injective l hl
   have : Fintype.card M ≤ 1 := Fintype.card_le_one_iff_subsingleton.2 inferInstance
-  simp only [Fintype.card_fin, Fintype.card_prod, Fintype.card_bool] at h₁; omega
+  simp only [Fintype.card_fin, Fintype.card_prod, Fintype.card_bool] at h₁
+  omega
+
+/-- A one-element CNF structure is satisfiable iff its single element appears in a positive or
+negative literal of itself. -/
+theorem satisfiable_subsingleton_iff [Subsingleton M] (e : M) :
+    Satisfiable M ↔ RelMap cnf.pos ![e, e] ∨ RelMap cnf.neg ![e, e] := by
+  constructor
+  · rintro ⟨A, hA⟩
+    obtain ⟨x, ⟨h, -⟩ | ⟨h, -⟩⟩ := hA e
+    · exact .inl (Subsingleton.elim x e ▸ h)
+    · exact .inr (Subsingleton.elim x e ▸ h)
+  · rintro (h | h)
+    · exact ⟨fun _ => True, fun c => ⟨e, .inl ⟨Subsingleton.elim e c ▸ h, trivial⟩⟩⟩
+    · exact ⟨fun _ => False, fun c => ⟨e, .inr ⟨Subsingleton.elim e c ▸ h, id⟩⟩⟩
 
 /-! ### Copies -/
 
@@ -331,59 +339,6 @@ end Templates
 
 /-! ### Defining sentences -/
 
-/-- The symbol `pos` among those of the satisfiability sentence. -/
-abbrev posSym : (cnf.sum (ESO.varLanguage fun _ : Unit => 1)).Relations 2 :=
-  Sum.inl cnf.pos
-
-/-- The symbol `neg` among those of the satisfiability sentence. -/
-abbrev negSym : (cnf.sum (ESO.varLanguage fun _ : Unit => 1)).Relations 2 :=
-  Sum.inl cnf.neg
-
-/-- The relation variable `S` of the satisfiability sentence, the set of true variables. -/
-abbrev trueSym : (cnf.sum (ESO.varLanguage fun _ : Unit => 1)).Relations 1 :=
-  Sum.inr ⟨(), rfl⟩
-
-/-- The first-order part of the satisfiability sentence:
-`∀ c, ∃ x, (pos(c, x) ∧ S x) ∨ (neg(c, x) ∧ ¬ S x)`. -/
-def satMatrix : (cnf.sum (ESO.varLanguage fun _ : Unit => 1)).Sentence :=
-  ∀' ∃' ((posSym.boundedFormula₂ &0 &1 ⊓ trueSym.boundedFormula₁ &1) ⊔
-    (negSym.boundedFormula₂ &0 &1 ⊓ ∼(trueSym.boundedFormula₁ &1)))
-
-/-- The **satisfiability sentence** `∃ S, ∀ c, ∃ x, (pos(c, x) ∧ S x) ∨ (neg(c, x) ∧ ¬ S x)`. -/
-def satSentence : ESO.Sentence cnf :=
-  ⟨Unit, fun _ => 1, satMatrix⟩
-
-private theorem relMap_posSym (R : Unit → Set (Fin 1 → M)) (x : Fin 2 → M) :
-    @RelMap _ M (@sumStructure _ _ M _ (ESO.varLanguage.structure R)) 2 posSym x ↔
-      RelMap cnf.pos x :=
-  Iff.rfl
-
-private theorem relMap_negSym (R : Unit → Set (Fin 1 → M)) (x : Fin 2 → M) :
-    @RelMap _ M (@sumStructure _ _ M _ (ESO.varLanguage.structure R)) 2 negSym x ↔
-      RelMap cnf.neg x :=
-  Iff.rfl
-
-private theorem relMap_trueSym (R : Unit → Set (Fin 1 → M)) (x : Fin 1 → M) :
-    @RelMap _ M (@sumStructure _ _ M _ (ESO.varLanguage.structure R)) 1 trueSym x ↔ x ∈ R () :=
-  Iff.rfl
-
-private theorem realize_satMatrix (R : Unit → Set (Fin 1 → M)) :
-    (letI := ESO.varLanguage.structure (arity := fun _ : Unit => 1) R; M ⊨ satMatrix) ↔
-      Satisfies fun x => ![x] ∈ R () := by
-  let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 1) R
-  fo_simp [satMatrix, relMap_posSym, relMap_negSym, relMap_trueSym, Satisfies, ClauseSatisfied]
-
-/-- The satisfiability sentence holds exactly in the satisfiable CNF structures. -/
-theorem realize_satSentence : satSentence.Realize M ↔ Satisfiable M := by
-  change (∃ R : Unit → Set (Fin 1 → M),
-    letI := ESO.varLanguage.structure (arity := fun _ : Unit => 1) R; M ⊨ satMatrix) ↔ _
-  simp only [realize_satMatrix]
-  exact ⟨fun ⟨_, h⟩ => ⟨_, h⟩, fun ⟨A, hA⟩ => ⟨fun _ => {v | A (v 0)}, by simpa using hA⟩⟩
-
-/-- **SAT is existential second-order definable.** -/
-theorem definable_SAT : ESO.Definable SAT.{w} :=
-  ⟨satSentence, fun _ _ => realize_satSentence.symm⟩
-
 /-- The formula in the variables `c` (`Sum.inl ()`) and `x₀, …, x₃` (`Sum.inr i`) saying that the
 literals `(bs i, x i)` of the clause `c` are distinct. -/
 noncomputable def fourLiteralsFormula (bs : Fin 4 → Bool) : cnf.Formula (Unit ⊕ Fin 4) :=
@@ -441,19 +396,18 @@ theorem definable_isThreeCNF :
     FO.Definable {M : Bundled.{w} cnf.Structure | IsThreeCNF M} :=
   ⟨threeCNFSentence, fun _ _ => realize_threeCNFSentence.symm⟩
 
-/-- **3SAT is existential second-order definable.** -/
-theorem definable_ThreeSAT : ESO.Definable ThreeSAT.{w} :=
-  (ESO.Definable.of_fo definable_isThreeCNF).inter definable_SAT
-
 /-! ### Encoded CNF structures -/
 
 /-- The vocabulary of encoded CNF structures: the table of `pos`, then that of `neg`. -/
-def vocabulary : Vocabulary cnf where
+@[expose] def vocabulary : Vocabulary cnf where
   count := 2
   symbol :=
     { toFun := fun i => if i = 0 then ⟨2, cnf.pos⟩ else ⟨2, cnf.neg⟩
       invFun := fun | ⟨_, .pos⟩ => 0 | ⟨_, .neg⟩ => 1
-      left_inv := fun i => by fin_cases i <;> rfl
+      left_inv := by
+        rintro ⟨i, hi⟩
+        match i, hi with
+        | 0, _ | 1, _ => rfl
       right_inv := fun | ⟨_, .pos⟩ => rfl | ⟨_, .neg⟩ => rfl }
 
 end cnf

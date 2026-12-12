@@ -128,6 +128,12 @@ theorem mem_toCFG_rules {r : ContextFreeRule T G.NT} :
 
 variable {G}
 
+/-- Every rule `r ∈ G.rules` yields a one-step production in `G.toCFG`. -/
+theorem produces_of_mem_rules {r : ChomskyNormalFormRule T G.NT} (hr : r ∈ G.rules) :
+    G.toCFG.Produces [.nonterminal r.input] r.output :=
+  ContextFreeGrammar.produces_nonterminal_iff.mpr
+    ⟨r.toContextFreeRule, G.mem_toCFG_rules.mpr (Or.inl ⟨r, hr, rfl⟩), rfl, rfl⟩
+
 /-- Every symbol of a sentential form deriving `ε` is the start symbol, which then has the rule
 `S → ε`. -/
 theorem eq_initial_of_derives_nil {u : List (Symbol T G.NT)} (h : G.toCFG.Derives u []) :
