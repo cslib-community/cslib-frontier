@@ -47,9 +47,10 @@ privacy bridges, and sharing/reconstruction efficiency certificates follow in th
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.noSupportedOdd_singleRowIncidence`:
   monotone levels produce no supported odd sequences.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.polyaSatisfied_comp_equiv`: transfer of
-  `PolyaSatisfied r` along an equivalence `Fin r ≃ T`.
+  `PolyaSatisfied k` along an equivalence `α ≃ T`.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.det_birkhoffMatrix_ne_zero_real`:
-  general real Birkhoff matrix nonsingularity under Pólya + no supported odd sequences.
+  single-row (`singleRowIncidence`) real Birkhoff matrix nonsingularity under Pólya + no supported
+  odd sequences (a step toward #10772, not multi-condition Atkinson–Sharma).
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.det_birkhoffMatrix_ne_zero_real_monotone`:
   real Birkhoff matrix nonsingularity for injective points with monotone levels.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.exists_card_subset_polyaSatisfied`:
@@ -59,8 +60,7 @@ privacy bridges, and sharing/reconstruction efficiency certificates follow in th
   every Pólya-violating coalition has a minimal violating threshold `r < k` whose prefix
   `S.filter (level · ≤ r)` has exact cardinality `r` and satisfies `PolyaSatisfied r`.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.polyaSatisfied_cons_zero`:
-  prepending a level-`0` node to a `PolyaSatisfied r` tuple with levels `≤ r` satisfies
-  `PolyaSatisfied (r + 1)`.
+  prepending a level-`0` node to a `PolyaSatisfied r` tuple satisfies `PolyaSatisfied (r + 1)`.
 * `Cslib.Crypto.Protocols.SecretSharing.Hierarchical.not_accepts_birkhoffMSP_of_isUnit_cons_zero`:
   over any field `F`, invertibility of the `(r + 1) × (r + 1)` Birkhoff matrix obtained by
   prepending `(0, 0)` to `S.filter (level · ≤ r)` certifies
@@ -150,11 +150,11 @@ theorem noSupportedOdd_singleRowIncidence {m k : ℕ} {level : Fin m → ℕ}
   simp only [Fin.lt_def] at hr₂
   omega
 
-/-- Transfer of `PolyaSatisfied` along an equivalence `e : Fin r ≃ T` enumerating a coalition
+/-- Transfer of `PolyaSatisfied` along an equivalence `e : α ≃ T` enumerating a coalition
 `T : Finset Party`. -/
-theorem polyaSatisfied_comp_equiv {Party : Type*} {r : ℕ} {level : Party → ℕ}
-    {T : Finset Party} (e : Fin r ≃ T) (hT : PolyaSatisfied r level T) :
-    PolyaSatisfied r (fun j => level (e j).val) Finset.univ := fun s hs => by
+theorem polyaSatisfied_comp_equiv {Party α : Type*} [Fintype α] {k : ℕ} {level : Party → ℕ}
+    {T : Finset Party} (e : α ≃ T) (hT : PolyaSatisfied k level T) :
+    PolyaSatisfied k (fun j => level (e j).val) Finset.univ := fun s hs => by
   refine (hT s hs).trans_eq (Finset.card_bij (fun j _ => (e j).val)
     (fun j hj => Finset.mem_filter.mpr ⟨(e j).property, (Finset.mem_filter.mp hj).2⟩)
     (fun _ _ _ _ h => e.injective (Subtype.ext h))
@@ -164,10 +164,11 @@ theorem polyaSatisfied_comp_equiv {Party : Type*} {r : ℕ} {level : Party → �
 
 /-! ### Real Birkhoff matrix nonsingularity -/
 
-/-- General Atkinson–Sharma nonsingularity for square real Birkhoff matrices: if `pt : Fin k → ℝ`
-is strictly increasing, `PolyaSatisfied k level Finset.univ` holds, and
-`singleRowIncidence k level` has no supported odd sequences, then `(birkhoffMatrix k pt level).det`
-is nonzero. -/
+/-- Single-row (`singleRowIncidence`) real Birkhoff matrix nonsingularity (a step toward #10772
+via `Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`, not the general multi-condition
+Atkinson–Sharma theorem): if `pt : Fin k → ℝ` is strictly increasing,
+`PolyaSatisfied k level Finset.univ` holds, and `singleRowIncidence k level` has no supported odd
+sequences, then `(birkhoffMatrix k pt level).det` is nonzero. -/
 theorem det_birkhoffMatrix_ne_zero_real {k : ℕ}
     {pt : Fin k → ℝ} (hpt : StrictMono pt) {level : Fin k → ℕ}
     (hpolya : PolyaSatisfied k level Finset.univ)
@@ -307,33 +308,30 @@ theorem exists_minimal_polya_violation {Party : Type*} {k : ℕ} {level : Party 
     rw [heq]
     exact hr_min s hs
 
-/-- Prepending a level-`0` node to a `PolyaSatisfied r` tuple `lvl : Fin r → ℕ` whose entries are
-at most `r` yields a tuple satisfying `PolyaSatisfied (r + 1)`. -/
+/-- Prepending a level-`0` node to a `PolyaSatisfied r` tuple `lvl : Fin r → ℕ` yields a tuple
+satisfying `PolyaSatisfied (r + 1)`. -/
 theorem polyaSatisfied_cons_zero {r : ℕ} {lvl : Fin r → ℕ}
-    (hle : ∀ j : Fin r, lvl j ≤ r) (hpolya : PolyaSatisfied r lvl Finset.univ) :
+    (hpolya : PolyaSatisfied r lvl Finset.univ) :
     PolyaSatisfied (r + 1) (Fin.cons 0 lvl) Finset.univ := fun s hs => by
   let lvl' : Fin (r + 1) → ℕ := Fin.cons 0 lvl
   change s + 1 ≤ (Finset.univ.filter fun a : Fin (r + 1) => lvl' a ≤ s).card
   by_cases hsr : s < r
-  · have h0mem : (0 : Fin (r + 1)) ∈ Finset.univ.filter fun a => lvl' a ≤ s :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [lvl']⟩
-    have hcard :
-        (Finset.univ.filter fun j : Fin r => lvl j ≤ s).card ≤
-          ((Finset.univ.filter fun a : Fin (r + 1) => lvl' a ≤ s).erase 0).card := by
-      refine Finset.card_le_card_of_injOn Fin.succ (fun j hj => ?_)
-        (fun _ _ _ _ h => Fin.succ_injective _ h)
-      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase,
-        lvl', Fin.cons_succ] at hj ⊢
-      exact ⟨Fin.succ_ne_zero j, hj⟩
-    have hge := hpolya s hsr
-    have herase := Finset.card_erase_of_mem h0mem
-    omega
+  · refine (hpolya s hsr).trans (Finset.card_le_card_of_injOn Fin.succ (fun j hj => ?_)
+      (fun _ _ _ _ h => Fin.succ_injective _ h))
+    simpa only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, lvl',
+      Fin.cons_succ] using hj
   · have hall : (Finset.univ.filter fun a : Fin (r + 1) => lvl' a ≤ s) = Finset.univ := by
       refine Finset.filter_true_of_mem fun a _ => ?_
-      refine Fin.cases ?_ (fun j => ?_) a
-      · simp [lvl']
-      · simp only [lvl', Fin.cons_succ]
-        exact (hle j).trans (by omega)
+      refine Fin.cases (Nat.zero_le s) (fun j => ?_) a
+      have hjr : j.val < r := j.isLt
+      have hfull : (Finset.univ.filter fun i : Fin r => lvl i ≤ r - 1) = Finset.univ :=
+        Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _) (by
+          have hge := hpolya (r - 1) (by omega)
+          simp only [Finset.card_univ, Fintype.card_fin]
+          omega)
+      have hjmem : j ∈ Finset.univ.filter fun i : Fin r => lvl i ≤ r - 1 :=
+        hfull.symm ▸ Finset.mem_univ j
+      simpa only [lvl', Fin.cons_succ] using (Finset.mem_filter.mp hjmem).2.trans (by omega)
     rw [hall, Finset.card_univ, Fintype.card_fin]
     omega
 
@@ -442,14 +440,13 @@ private theorem not_accepts_birkhoffMSP_real_of_not_polya {Party : Type*} {tailD
       exact hmono _ (Finset.mem_filter.mp (e a').property).1
         _ (Finset.mem_filter.mp (e b').property).1 hab
   have hpolya' : PolyaSatisfied (r + 1) lvl' Finset.univ :=
-    polyaSatisfied_cons_zero (fun j => (Finset.mem_filter.mp (e j).property).2)
-      (polyaSatisfied_comp_equiv e hSr_polya)
+    polyaSatisfied_cons_zero (polyaSatisfied_comp_equiv e hSr_polya)
   exact not_accepts_birkhoffMSP_of_isUnit_cons_zero hr e
     (isUnit_iff_ne_zero.mpr (det_birkhoffMatrix_ne_zero_real_monotone hpt'_inj hpt'_mono hpolya'))
 
-/-- Real-field intermediate step toward Tassa (2004/2007) (#10772): over positive monotone real
-evaluation points, a coalition `S` is accepted by `birkhoffMSP tailDim pt level` iff it satisfies
-`PolyaSatisfied (tailDim + 1) level S`. -/
+/-- Real-field intermediate step toward #10772 (not Tassa's finite-field theorem): over positive
+monotone real evaluation points, a coalition `S` is accepted by `birkhoffMSP tailDim pt level` iff
+it satisfies `PolyaSatisfied (tailDim + 1) level S`. -/
 theorem accepts_birkhoffMSP_real_iff_polya {Party : Type*} {tailDim : ℕ}
     {pt : Party → ℝ} {level : Party → ℕ} {S : Finset Party}
     (hinj : Set.InjOn pt S) (hpos : ∀ i ∈ S, 0 < pt i)
@@ -459,8 +456,8 @@ theorem accepts_birkhoffMSP_real_iff_polya {Party : Type*} {tailDim : ℕ}
       not_accepts_birkhoffMSP_real_of_not_polya hinj hpos hmono hnp hacc,
     accepts_birkhoffMSP_real_of_polya hinj hmono⟩
 
-/-- Real-field intermediate step toward Tassa (2004/2007) (#10772): over injective positive real
-evaluation points with monotone levels, `birkhoffMSP` recognizes
+/-- Real-field intermediate step toward #10772 (not Tassa's finite-field theorem): over injective
+positive real evaluation points with monotone levels, `birkhoffMSP` recognizes
 `polyaAccessStructure (tailDim + 1) level`. -/
 theorem birkhoffMSP_accessStructure_real_eq_polya {Party : Type*} {tailDim : ℕ}
     {pt : Party → ℝ} {level : Party → ℕ}
