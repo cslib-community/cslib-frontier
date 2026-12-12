@@ -258,24 +258,46 @@ theorem asymMPGame_table_bounds :
   ⟨asymMPGame.exactTreeNashTable_length_le tree2_isTree 0 1,
    asymMPGame.exactTreeNashRootTable_length_le tree2_isTree 0⟩
 
+private theorem asymMPGame_localPayoff_rational :
+    ∀ i u, asymMPGame.localPayoff i u ∈ Set.range ((↑) : ℚ → ℝ) := fun i u => by
+  match i with
+  | 0 =>
+    dsimp only [asymMPGame]
+    cases u ⟨0, Or.inl rfl⟩ <;> cases u ⟨1, Or.inr tree2_adj_01⟩
+    · exact ⟨1, by norm_num⟩
+    · exact ⟨0, by norm_num⟩
+    · exact ⟨0, by norm_num⟩
+    · exact ⟨2, by norm_num⟩
+  | 1 =>
+    dsimp only [asymMPGame]
+    cases u ⟨0, Or.inr tree2_adj_10⟩ <;> cases u ⟨1, Or.inl rfl⟩
+    · exact ⟨0, by norm_num⟩
+    · exact ⟨2, by norm_num⟩
+    · exact ⟨1, by norm_num⟩
+    · exact ⟨0, by norm_num⟩
+
 theorem asymMPGame_rational :
     ∀ i b, asymMPGame.exactTreeNash tree2_isTree 0 i b ∈ Set.range ((↑) : ℚ → ℝ) :=
-  asymMPGame.exactTreeNash_rational tree2_isTree 0 fun i u => by
-    match i with
-    | 0 =>
-      dsimp only [asymMPGame]
-      cases u ⟨0, Or.inl rfl⟩ <;> cases u ⟨1, Or.inr tree2_adj_01⟩
-      · exact ⟨1, by norm_num⟩
-      · exact ⟨0, by norm_num⟩
-      · exact ⟨0, by norm_num⟩
-      · exact ⟨2, by norm_num⟩
-    | 1 =>
-      dsimp only [asymMPGame]
-      cases u ⟨0, Or.inr tree2_adj_10⟩ <;> cases u ⟨1, Or.inl rfl⟩
-      · exact ⟨0, by norm_num⟩
-      · exact ⟨2, by norm_num⟩
-      · exact ⟨1, by norm_num⟩
-      · exact ⟨0, by norm_num⟩
+  asymMPGame.exactTreeNash_rational tree2_isTree 0 asymMPGame_localPayoff_rational
+
+theorem asymMPGame_table_self :
+    asymMPGame.exactTreeNashTable tree2_isTree 0 0 = [] :=
+  asymMPGame.exactTreeNashTable_self tree2_isTree 0
+
+theorem asymMPGame_rational_tables :
+    (∃ R ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1,
+      R.mem (1 / 3) (2 / 3) ∧
+      (R.wInt.lo ∈ Set.range ((↑) : ℚ → ℝ) ∧ R.wInt.hi ∈ Set.range ((↑) : ℚ → ℝ)) ∧
+      (R.vInt.lo ∈ Set.range ((↑) : ℚ → ℝ) ∧ R.vInt.hi ∈ Set.range ((↑) : ℚ → ℝ))) ∧
+    (∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0,
+      I.mem (1 / 3) ∧
+      I.lo ∈ Set.range ((↑) : ℚ → ℝ) ∧ I.hi ∈ Set.range ((↑) : ℚ → ℝ)) := by
+  obtain ⟨R, hR, hRmem⟩ := asymMPGame_edgeTable_witnesses.1.1
+  obtain ⟨I, hI, hImem⟩ := asymMPGame_rootTable_mem_one_third
+  exact ⟨⟨R, hR, hRmem,
+      asymMPGame.exactTreeNashTable_rational tree2_isTree 0 1 asymMPGame_localPayoff_rational hR⟩,
+    ⟨I, hI, hImem,
+      asymMPGame.exactTreeNashRootTable_rational tree2_isTree 0 asymMPGame_localPayoff_rational hI⟩⟩
 
 /-! ### 2. 3-vertex star `K₁,₂` (`1 — 0 — 2`, `k = 2` upstream leaves) -/
 
