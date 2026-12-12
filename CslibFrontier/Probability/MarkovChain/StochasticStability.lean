@@ -875,22 +875,17 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
     (fun ε hε => (hglob ε hε).1) (fun ε hε => (hglob ε hε).2)
   let C_term : ℝ := b₀ * (C_hit + ∑ d ∈ range (r + 1), if h : d ≤ r then C_fn d h else 0)
   let C_ret : ℝ := (Fintype.card S : ℝ) * C_term
-  have hC_hit : b₀ * C_hit ≤ C_term := mul_le_mul_of_nonneg_left (le_add_of_nonneg_right
-    (sum_nonneg fun d _ => by split_ifs with h <;> [exact (hC_fn d h).1.le; exact le_rfl]))
-    hb₀_nonneg
-  have hC_d (d : ℕ) (hd : d ≤ r) : b₀ * C_fn d hd ≤ C_term := by
-    have hsing := single_le_sum (f := fun d' => if h : d' ≤ r then C_fn d' h else 0)
-      (fun d' _ => by split_ifs with h <;> [exact (hC_fn d' h).1.le; exact le_rfl])
-      (mem_range.2 (Nat.lt_succ_of_le hd))
-    exact mul_le_mul_of_nonneg_left
-      (by simpa only [hd, ↓reduceDIte] using hsing.trans (le_add_of_nonneg_left hC_hit_pos.le))
-      hb₀_nonneg
-  have hIoo : ∀ᶠ ε in 𝓝[>] 0, ε ∈ Set.Ioo 0 δ₀ :=
-    (mem_nhdsGT_iff_exists_mem_Ioc_Ioo_subset zero_lt_one).mpr
-      ⟨δ₀, ⟨hδ₀_pos, hδ₀_le⟩, Set.Subset.rfl⟩
+  have hfn_nn : ∀ d ∈ range (r + 1), 0 ≤ if h : d ≤ r then C_fn d h else 0 := fun d _ => by
+    split_ifs with h <;> [exact (hC_fn d h).1.le; exact le_rfl]
+  have hC_hit : b₀ * C_hit ≤ C_term :=
+    mul_le_mul_of_nonneg_left (le_add_of_nonneg_right (sum_nonneg hfn_nn)) hb₀_nonneg
+  have hC_d (d : ℕ) (hd : d ≤ r) : b₀ * C_fn d hd ≤ C_term := mul_le_mul_of_nonneg_left
+    ((by simpa only [hd, ↓reduceDIte] using single_le_sum hfn_nn
+      (mem_range.2 (Nat.lt_succ_of_le hd))).trans (le_add_of_nonneg_left hC_hit_pos.le)) hb₀_nonneg
   have hpi_bounds : ∀ᶠ ε in 𝓝[>] 0,
       (1 + C_ret * ε)⁻¹ ≤ (π ε w).toReal ∧ (π ε w).toReal ≤ 1 := by
-    filter_upwards [hstat, hIoo] with ε hπ_stat hε
+    filter_upwards [hstat, (mem_nhdsGT_iff_exists_mem_Ioc_Ioo_subset zero_lt_one).mpr
+      ⟨δ₀, ⟨hδ₀_pos, hδ₀_le⟩, Set.Subset.rfl⟩] with ε hπ_stat hε
     have hfin := (hglob ε hε).1
     have hsum_ne : (∑ y : S, P ε w y * hittingTime (P ε) w y) ≠ ⊤ := (ENNReal.sum_lt_top.2
       fun y _ => ENNReal.mul_lt_top (PMF.apply_ne_top _ y).lt_top (hfin y).lt_top).ne
