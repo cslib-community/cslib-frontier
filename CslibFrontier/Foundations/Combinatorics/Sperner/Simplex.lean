@@ -20,19 +20,21 @@ import Mathlib.Algebra.Order.Group.Int
 /-!
 # Sperner's lemma on the Kuhn-triangulated standard simplex
 
-This file proves the classical `d`-dimensional Sperner lemma in its parity form [Sperner1928] on
-the Freudenthal / Kuhn triangulation of the `N`-subdivided standard `d`-simplex `Δ_d(N)`,
-represented in cumulative order-simplex coordinates `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N`
-converted to barycentric lattice coordinates `Fin (d + 1) → ℕ` summing to `N`. Whereas
-[Sperner1928] treats general simplicial subdivisions of a simplex, this module specializes to the
-Kuhn triangulation of `Δ_d(N)` and reduces the classical parity theorem to the hypergrid Sperner
-theorem `Cslib.Sperner.IsHypergridSperner.odd_card_isPanchromatic` via a suffix-minimum retraction.
+This file proves the classical `d`-dimensional Sperner lemma in its parity form
+[Sperner1928] (Hilfssatz) on the Freudenthal / Kuhn triangulation of the `N`-subdivided standard
+`d`-simplex `Δ_d(N)`, represented in cumulative order-simplex coordinates
+`0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N` converted to barycentric lattice coordinates
+`Fin (d + 1) → ℕ` summing to `N`. Whereas [Sperner1928] treats general simplicial subdivisions of
+a simplex, this module specializes to the Kuhn triangulation of `Δ_d(N)` and reduces the classical
+parity theorem to the hypergrid Sperner theorem
+`Cslib.Sperner.IsHypergridSperner.odd_card_isPanchromatic` via a suffix-minimum retraction.
 
 For the Kuhn triangulation of the hypergrid `∏ i, [0, N i]`, see
 `CslibFrontier/Foundations/Combinatorics/Sperner/Kuhn.lean`. Note that `IsSpernerColoring` here
 enforces the classical simplex boundary condition (`∑ i, v i = N → v (c v) ≠ 0`, i.e.,
 `v i = 0` forbids colour `i`), whereas `Cslib.Sperner.IsHypergridSperner` enforces the cube
-boundary condition.
+boundary condition. Since `N = 0` admits no coloring satisfying `IsSpernerColoring d 0 c`
+(`IsSpernerColoring.pos`), `0 < N` is derived automatically without an explicit hypothesis.
 
 ## Main definitions
 
@@ -46,6 +48,7 @@ boundary condition.
 
 ## Main results
 
+* `Cslib.Sperner.Simplex.IsSpernerColoring.pos`: any `IsSpernerColoring d N c` forces `0 < N`.
 * `Cslib.Sperner.Simplex.odd_card_isRainbow`: **Sperner's lemma**, parity form (`Odd` count of
   rainbow simplices for every `d, N : ℕ`).
 * `Cslib.Sperner.Simplex.exists_isRainbow`: **Sperner's lemma**, existence of a rainbow simplex.
@@ -95,6 +98,7 @@ instance {d N : ℕ} : DecidableEq (KuhnSimplex d N) := fun s t =>
   else
     isFalse (by rintro rfl; exact h ⟨rfl, rfl⟩)
 
+/-- Extensionality for `KuhnSimplex`: equality of `base` and `perm`. -/
 @[ext]
 theorem KuhnSimplex.ext {d N : ℕ} {s t : KuhnSimplex d N}
     (hb : s.base = t.base) (hp : s.perm = t.perm) : s = t := by
@@ -112,6 +116,7 @@ def allKuhnSimplices (d N : ℕ) : Finset (KuhnSimplex d N) :=
     ⟨fun j => (p.1 j).val, p.2, fun _ _ hab => h.1 _ _ hab, fun j => (p.1 j).isLt,
       fun j hj => h.2 ⟨j, Nat.lt_of_succ_lt hj⟩ hj⟩
 
+/-- Every `σ : KuhnSimplex d N` belongs to `allKuhnSimplices d N`. -/
 @[simp]
 theorem mem_allKuhnSimplices {d N : ℕ} (σ : KuhnSimplex d N) :
     σ ∈ allKuhnSimplices d N := by
@@ -128,7 +133,7 @@ def KuhnSimplex.cumVertex {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) (
 /-- Characterizing equation for `KuhnSimplex.cumVertex`. -/
 theorem KuhnSimplex.cumVertex_apply {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1))
     (j : Fin d) :
-    σ.cumVertex k j = σ.base j + if (σ.perm.symm j).val < k.val then 1 else 0 := by rfl
+    σ.cumVertex k j = σ.base j + if (σ.perm.symm j).val < k.val then 1 else 0 := rfl
 
 private lemma monotone_of_le_succ {d : ℕ} {f : Fin d → ℕ}
     (hstep : ∀ (m : ℕ) (hm : m + 1 < d),
@@ -140,6 +145,7 @@ private lemma monotone_of_le_succ {d : ℕ} {f : Fin d → ℕ}
   | refl => exact le_rfl
   | @step m _ ih => exact (ih (Nat.lt_of_succ_lt hb)).trans (hstep m hb)
 
+/-- Cumulative coordinates of any vertex of `σ` are monotone. -/
 theorem KuhnSimplex.cumVertex_mono {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) :
     Monotone (σ.cumVertex k) := by
   refine monotone_of_le_succ fun m hm => ?_
@@ -152,6 +158,7 @@ theorem KuhnSimplex.cumVertex_mono {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (
   · simp only [cumVertex_apply]
     split_ifs <;> omega
 
+/-- Every cumulative coordinate of any vertex of `σ` is bounded above by `N`. -/
 theorem KuhnSimplex.cumVertex_le_N {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1))
     (j : Fin d) : σ.cumVertex k j ≤ N := by
   have := σ.lt_N j
@@ -170,10 +177,10 @@ def cumToBary {d : ℕ} (N : ℕ) (y : Fin d → ℕ) (i : Fin (d + 1)) : ℕ :=
     N - y ⟨d - 1, by omega⟩
 
 /-- In dimension `0`, `cumToBary` returns `N`. -/
-theorem cumToBary_zero_of_zero {N : ℕ} (y : Fin 0 → ℕ) : cumToBary N y 0 = N := by rfl
+theorem cumToBary_zero_of_zero {N : ℕ} (y : Fin 0 → ℕ) : cumToBary N y 0 = N := rfl
 
 /-- In positive dimension, the `0`-th barycentric coordinate is `y 0`. -/
-theorem cumToBary_zero {d N : ℕ} (y : Fin (d + 1) → ℕ) : cumToBary N y 0 = y 0 := by rfl
+theorem cumToBary_zero {d N : ℕ} (y : Fin (d + 1) → ℕ) : cumToBary N y 0 = y 0 := rfl
 
 /-- Interior barycentric coordinates equal consecutive cumulative differences. -/
 theorem cumToBary_succ_castSucc {d N : ℕ} (y : Fin (d + 1) → ℕ) (j : Fin d) :
@@ -191,37 +198,37 @@ theorem cumToBary_last {d N : ℕ} (y : Fin (d + 1) → ℕ) :
     dite_eq_right (show ¬ (Fin.last (d + 1)).val < d + 1 by simp)]
   rfl
 
+/-- Barycentric coordinates produced by `cumToBary` sum to `N` when `y` is monotone and
+bounded above by `N`. -/
 theorem sum_cumToBary {d N : ℕ} {y : Fin d → ℕ}
     (hmono : Monotone y) (hle : ∀ j, y j ≤ N) :
     ∑ i : Fin (d + 1), cumToBary N y i = N := by
   cases d with
   | zero => simp [cumToBary_zero_of_zero]
   | succ m =>
-    have hprefix (r : ℕ) (hr : r ≤ m) :
-        ∑ i ∈ Finset.range (r + 1),
-          (if hi : i < m + 2 then cumToBary N y ⟨i, hi⟩ else 0) = y ⟨r, by omega⟩ := by
+    have hprefix : ∀ (r : ℕ) (hr : r < m + 1),
+        ∑ i : Fin (r + 1), cumToBary N y ⟨i.val, by omega⟩ = y ⟨r, hr⟩ := by
+      intro r
       induction r with
-      | zero => simp [cumToBary]
+      | zero => intro hr; simp [Fin.sum_univ_one, cumToBary]
       | succ k ih =>
-        rw [Finset.sum_range_succ, ih (by omega)]
-        simp only [show k + 1 < m + 2 by omega, ↓reduceDIte]
-        have hval : cumToBary N y ⟨k + 1, by omega⟩ =
-            y ⟨k + 1, by omega⟩ - y ⟨k, by omega⟩ := by
-          simp [cumToBary, show k + 1 < m + 1 by omega]
-        have hle_k : y ⟨k, by omega⟩ ≤ y ⟨k + 1, by omega⟩ :=
+        intro hk
+        have hk' : k < m + 1 := Nat.lt_of_succ_lt hk
+        rw [Fin.sum_univ_castSucc]
+        simp only [Fin.val_castSucc, Fin.val_last]
+        rw [ih hk']
+        have hval : cumToBary N y ⟨k + 1, by omega⟩ = y ⟨k + 1, hk⟩ - y ⟨k, hk'⟩ := by
+          simp [cumToBary, show k + 1 < m + 1 from hk]
+        have hle_k : y ⟨k, hk'⟩ ≤ y ⟨k + 1, hk⟩ :=
           hmono (Fin.mk_le_mk.mpr (Nat.le_succ k))
+        rw [hval]
         omega
-    have hsum_cast : (∑ i : Fin (m + 1), cumToBary N y i.castSucc) =
-        ∑ i ∈ Finset.range (m + 1),
-          if hi : i < m + 2 then cumToBary N y ⟨i, hi⟩ else 0 := by
-      rw [← Fin.sum_univ_eq_sum_range
-        (fun i => if hi : i < m + 2 then cumToBary N y ⟨i, hi⟩ else 0)]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp only [show i.val < m + 2 by omega, ↓reduceDIte]
-      rfl
-    rw [Fin.sum_univ_castSucc, cumToBary_last, hsum_cast, hprefix m le_rfl]
-    change y (Fin.last m) + (N - y (Fin.last m)) = N
+    rw [Fin.sum_univ_castSucc, cumToBary_last,
+      show (∑ i : Fin (m + 1), cumToBary N y i.castSucc) =
+        ∑ i : Fin (m + 1), cumToBary N y ⟨i.val, by omega⟩ from rfl,
+      hprefix m (Nat.lt_succ_self m)]
     have hle_m := hle (Fin.last m)
+    change y (Fin.last m) + (N - y (Fin.last m)) = N
     omega
 
 /-- The `k`-th vertex of `σ : KuhnSimplex d N` in barycentric lattice coordinates
@@ -231,8 +238,9 @@ def KuhnSimplex.vertex {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) : Fi
 
 /-- Characterizing equation for `KuhnSimplex.vertex`. -/
 theorem KuhnSimplex.vertex_eq {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) :
-    σ.vertex k = cumToBary N (σ.cumVertex k) := by rfl
+    σ.vertex k = cumToBary N (σ.cumVertex k) := rfl
 
+/-- The barycentric coordinates of any vertex of `σ` sum to `N`. -/
 theorem KuhnSimplex.vertex_sum {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) :
     ∑ i : Fin (d + 1), σ.vertex k i = N :=
   sum_cumToBary (σ.cumVertex_mono k) (σ.cumVertex_le_N k)
@@ -258,6 +266,11 @@ boundary condition** on `Δ_d(N)` if every vertex `v` with `∑ i, v i = N` rece
 whose barycentric coordinate `v (c v)` is nonzero (equivalently, `v i = 0 → c v ≠ i`). -/
 @[expose] def IsSpernerColoring (d N : ℕ) (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) : Prop :=
   ∀ v : Fin (d + 1) → ℕ, (∑ i, v i = N) → v (c v) ≠ 0
+
+/-- A simplex carrying a proper Sperner coloring has positive subdivision `N`. -/
+theorem IsSpernerColoring.pos {d N : ℕ} {c : (Fin (d + 1) → ℕ) → Fin (d + 1)}
+    (hc : IsSpernerColoring d N c) : 0 < N :=
+  Nat.pos_of_ne_zero fun h => hc (fun _ => 0) (by simp [h]) rfl
 
 /-- A Kuhn simplex `σ` is **rainbow** (panchromatic) under `c` if its `d + 1` vertices
 receive all `d + 1` distinct colours `Fin (d + 1)`. -/
@@ -315,24 +328,25 @@ private lemma cumToBary_eq_zero_of_eq_zero {d N : ℕ} {z : Fin d → ℕ} {k : 
     rw [hsub, hk]
     exact Nat.zero_sub _
 
+private lemma cumToBary_eq_zero_of_le {d N : ℕ} {z : Fin d → ℕ} {j : ℕ} (hj : j + 1 < d)
+    (hle : z ⟨j + 1, hj⟩ ≤ z ⟨j, Nat.lt_of_succ_lt hj⟩) :
+    cumToBary N z ⟨j + 1, by omega⟩ = 0 := by
+  unfold cumToBary
+  rw [dite_eq_right (Nat.succ_ne_zero j), dite_eq_left hj]
+  exact Nat.sub_eq_zero_of_le hle
+
 private lemma cumToBary_sufMin_succ_eq_zero {d N : ℕ} {y : Fin d → ℕ}
     (hy : ∀ j, y j ≤ N) {i : Fin d} (hi : y i = N) :
     cumToBary N (sufMin y) i.succ = 0 := by
-  unfold cumToBary
-  rw [dite_eq_right (show i.succ.val ≠ 0 from Nat.succ_ne_zero i.val)]
-  by_cases hlt : i.succ.val < d
-  · rw [dite_eq_left hlt]
-    have h1 : (⟨i.succ.val, hlt⟩ : Fin d) = ⟨i.val + 1, hlt⟩ := rfl
-    have h2 : ∀ h, (⟨i.succ.val - 1, h⟩ : Fin d) = i := fun _ =>
-      Fin.ext (Nat.add_sub_cancel i.val 1)
-    rw [h1, h2]
-    refine Nat.sub_eq_zero_of_le (le_inf' _ _ fun k hk => ?_)
+  by_cases hlt : i.val + 1 < d
+  · refine cumToBary_eq_zero_of_le hlt (le_inf' _ _ fun k hk => ?_)
     have hik : i.val ≤ k.val := (mem_filter.mp hk).2
     rcases eq_or_lt_of_le hik with heq | hlt_k
     · rw [Fin.ext heq.symm, hi]
       exact sufMin_le_N hy _
     · exact inf'_le y (mem_filter.mpr ⟨mem_univ k, Fin.mk_le_mk.mpr hlt_k⟩)
-  · rw [dite_eq_right hlt]
+  · unfold cumToBary
+    rw [dite_eq_right (Nat.succ_ne_zero i.val), dite_eq_right hlt]
     refine Nat.sub_eq_zero_of_le (le_inf' _ _ fun k hk => ?_)
     have hk_le : d - 1 ≤ k.val := (mem_filter.mp hk).2
     have hki : k = i := Fin.ext (by
@@ -388,20 +402,10 @@ private lemma not_isPanchromatic_of_vertex_le {d N : ℕ}
     refine le_inf' _ _ fun m hm => ?_
     have hjm : j ≤ m.val := (mem_filter.mp hm).2
     rcases eq_or_lt_of_le hjm with heq | hlt
-    · have hm0 : m = j₀ := Fin.ext heq.symm
-      rw [hm0]
+    · rw [Fin.ext heq.symm]
       exact (sufMin_le (s.vertex k) j₁).trans (hle k)
     · exact inf'_le (s.vertex k) (mem_filter.mpr ⟨mem_univ m, Fin.mk_le_mk.mpr hlt⟩)
-  have hzero : cumToBary N (sufMin (s.vertex k)) j₁.castSucc = 0 := by
-    unfold cumToBary
-    rw [dite_eq_right (show j₁.castSucc.val ≠ 0 from Nat.succ_ne_zero j),
-      dite_eq_left (show j₁.castSucc.val < d from hj)]
-    have h1 : (⟨j₁.castSucc.val, hj⟩ : Fin d) = j₁ := rfl
-    have h2 : ∀ h, (⟨j₁.castSucc.val - 1, h⟩ : Fin d) = j₀ := fun _ =>
-      Fin.ext (Nat.add_sub_cancel j 1)
-    rw [h1, h2]
-    exact Nat.sub_eq_zero_of_le hsuf
-  exact hnz hzero
+  exact absurd (cumToBary_eq_zero_of_le hj hsuf) hnz
 
 private lemma mono_of_isPanchromatic {d N : ℕ}
     {c : (Fin (d + 1) → ℕ) → Fin (d + 1)} (hc : IsSpernerColoring d N c)
@@ -471,7 +475,8 @@ private lemma isPanchromatic_toKuhn_iff {d N : ℕ}
 /-- **Sperner's Lemma (Freudenthal / Kuhn Triangulation):**
 For any dimension `d : ℕ`, subdivision `N : ℕ`, and proper Sperner coloring
 `c : (Fin (d + 1) → ℕ) → Fin (d + 1)` on `Δ_d(N)`, the number of rainbow Kuhn `d`-simplices
-in `Δ_d(N)` is **odd**. (When `N = 0`, `hc` is vacuously unsatisfiable.) -/
+in `Δ_d(N)` is **odd**. (When `N = 0`, `hc` is vacuously unsatisfiable by
+`IsSpernerColoring.pos`.) -/
 theorem odd_card_isRainbow (d : ℕ) {N : ℕ}
     (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) (hc : IsSpernerColoring d N c) :
     Odd ((allKuhnSimplices d N).filter (KuhnSimplex.IsRainbow c)).card := by
@@ -512,7 +517,8 @@ theorem odd_card_isRainbow (d : ℕ) {N : ℕ}
   exact (isHypergridSperner_retractedColoring hc).odd_card_isPanchromatic
 
 /-- **Existence form of Sperner's Lemma:** every proper Sperner coloring of `Δ_d(N)` has at least
-one rainbow Kuhn simplex. (When `N = 0`, `hc` is vacuously unsatisfiable.) -/
+one rainbow Kuhn simplex. (When `N = 0`, `hc` is vacuously unsatisfiable by
+`IsSpernerColoring.pos`.) -/
 theorem exists_isRainbow (d : ℕ) {N : ℕ}
     (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) (hc : IsSpernerColoring d N c) :
     ∃ σ : KuhnSimplex d N, σ.IsRainbow c := by
