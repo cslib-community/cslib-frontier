@@ -4155,6 +4155,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Reduction
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
+public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic
 public import CslibFrontier.Computability.Circuit.ScalarTropical.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore

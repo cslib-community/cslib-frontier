@@ -256,6 +256,7 @@ import CslibFrontierResults.Entries.B2Equivalence
 import CslibFrontierResults.Entries.LocalGoldreichLevin
 import CslibFrontierResults.Entries.EXPCollapse
 import CslibFrontierResults.Entries.LocalityUpperBounds
+import CslibFrontierResults.Entries.SaglamGVBound
 import CslibFrontierResults.Entries.F2PolySystemSAT
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
