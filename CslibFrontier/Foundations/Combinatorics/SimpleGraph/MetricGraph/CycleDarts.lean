@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Cycle
 import Mathlib.Tactic.Linarith
-import Mathlib.Topology.Order.DenselyOrdered
 
 /-!
 # Darts along a cycle parameterization
@@ -341,7 +340,7 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
   -- Reaching `d.snd` from `b` through a cycle vertex `x` within `off` of `b` would close a cycle
   -- shorter than `c`.
   have check_end : ∀ {x : V}, x ∈ c.support → ∀ off : ℝ, Dist.dist b (vertex x) ≤ off →
-      off + vertexDist W.graph W.weight x d.snd + (w - r_y) ≤ r → False := by
+      off + (vertexDist W.graph W.weight x d.snd).toReal + (w - r_y) ≤ r → False := by
     intro x hx off hbx hbound
     have htri : r ≤ off + Dist.dist (vertex v : MetricGraph W) (vertex x) := by
       have := dist_triangle (vertex v : MetricGraph W) (vertex x) b
@@ -351,19 +350,21 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
     obtain ⟨p_d, hp_d_path, hp_d_len⟩ :=
       exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected d.snd x)
     have hp_d_len' : walkLength W.weight (p_d : W.graph.Walk d.snd x) =
-        vertexDist W.graph W.weight x d.snd := by
-      rw [hp_d_len, ← dist_vertex, _root_.dist_comm, dist_vertex]
+        (vertexDist W.graph W.weight x d.snd).toReal := by
+      rw [vertexDist_comm, ← hp_d_len,
+        ENNReal.toReal_ofReal (walkLength_nonneg W.weight W.weight_nonneg p_d)]
     by_cases hv_mem : v ∈ (p_d : W.graph.Walk d.snd x).support
     · let p_a := (p_d : W.graph.Walk d.snd x).takeUntil v hv_mem
       let p_b := (p_d : W.graph.Walk d.snd x).dropUntil v hv_mem
       have happ := (p_d : W.graph.Walk d.snd x).take_spec hv_mem
       have hlen_ab : walkLength W.weight p_a + walkLength W.weight p_b =
-          vertexDist W.graph W.weight x d.snd := by
+          (vertexDist W.graph W.weight x d.snd).toReal := by
         rw [← walkLength_append, happ, hp_d_len']
       have hpa_nn : 0 ≤ walkLength W.weight p_a := walkLength_nonneg W.weight W.weight_nonneg p_a
       have hpb_ge : Dist.dist (vertex v : MetricGraph W) (vertex x) ≤ walkLength W.weight p_b := by
         rw [dist_vertex]
-        exact vertexDist_le W.weight_nonneg p_b
+        exact ENNReal.toReal_le_of_le_ofReal (walkLength_nonneg W.weight W.weight_nonneg p_b)
+          (vertexDist_le p_b)
       have hwr : r_y < w := ht1
       linarith
     · obtain ⟨p_c, hpc_sub, hpc_len⟩ := hs.exists_walk_dist_eq hv hx
@@ -402,8 +403,10 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
     · rw [hdist_by, h] at hle; dsimp only [r_y, w] at hry_pos hle; linarith
     · rw [hdist_by, h, h1w] at hle; exact hle
   rw [hcb, dist_edgePoint_vertex] at hsnd_le
-  rcases min_cases ((t_b : ℝ) * W.weight d_b.edge + vertexDist W.graph W.weight d_b.fst d.snd)
-      ((1 - (t_b : ℝ)) * W.weight d_b.edge + vertexDist W.graph W.weight d_b.snd d.snd) with
+  rcases min_cases
+      ((t_b : ℝ) * W.weight d_b.edge + (vertexDist W.graph W.weight d_b.fst d.snd).toReal)
+      ((1 - (t_b : ℝ)) * W.weight d_b.edge + (vertexDist W.graph W.weight d_b.snd d.snd).toReal)
+    with
     ⟨h, -⟩ | ⟨h, -⟩
   · refine check_end (Walk.fst_mem_support_of_mem_edges c hd_b_edges) _ ?_ (h ▸ hsnd_le)
     rw [hcb, ← edgePoint_zero]

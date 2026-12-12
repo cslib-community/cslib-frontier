@@ -18,13 +18,13 @@ import Mathlib.Order.Iterate
 # Zero-`Real` `Ω(m · α(m, n))` Lower Bound and Two-Parameter Pincer for Disjoint Sets
 
 Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` matching inverse-Ackermann lower bound
-complementing the amortized upper bound of [Tarjan1975] and [CLRS2009] across separable
-ancestor-rewiring pointer forests ([Tarjan1979]; [TarjanVanLeeuwen1984]; [Seidel2006]):
+complementing the amortized upper bound of [Tarjan1975], [Seidel2006], and [CLRS2009] across
+separable ancestor-rewiring pointer forests ([Tarjan1977]; [Tarjan1979]; [TarjanVanLeeuwen1984]):
 
 1. **Separable Ancestor-Rewiring Colored Pointer Forests:** explicit full path compression,
    Tarjan–van Leeuwen path halving, and path splitting ([TarjanVanLeeuwen1984]), the
    coarsened-color star-lift lemma, and the primitive-recursive adversarial schedule
-   ([Tarjan1979]; [Seidel2006]) forcing `k * hardFindCount k d` color-changing pointer traversals
+   ([Tarjan1977]; [Tarjan1979]) forcing `k * hardFindCount k d` color-changing pointer traversals
    under every adversarial tie-breaking and path-rewiring policy.
 2. **Exact Two-Parameter `Θ(m · Nat.inverseAckermannTwo m n)` Pincer and Pure-Query Contrast:**
    tight two-sided inverse-Ackermann sandwich `k + 1 ≤ α(m, N) ≤ k + 2`, matching lower bound
@@ -67,6 +67,7 @@ ancestor-rewiring pointer forests ([Tarjan1979]; [TarjanVanLeeuwen1984]; [Seidel
 * [CLRS2009]
 * [Seidel2006]
 * [Tarjan1975]
+* [Tarjan1977]
 * [Tarjan1979]
 * [TarjanVanLeeuwen1984]
 -/
@@ -2393,7 +2394,7 @@ private theorem ForestTrace.toExec_patch {N V : ℕ} {pol : AdversaryPolicy N V}
     exact ⟨F₁, hch ▸ .find v hex⟩
 
 /-- **Universal Separable Ancestor-Rewiring Lower Bound** (in the memoryless-on-forest-state
-strict-ancestor-rewiring model `AdversaryPolicy`, cf. [Tarjan1979]; [Seidel2006]): for all `k ≥ 1`,
+strict-ancestor-rewiring model `AdversaryPolicy`, cf. [Tarjan1977]; [Tarjan1979]): for all `k ≥ 1`,
 `d : ℕ`, every valid multi-token forest `F₀` with one root token per color, and every
 `AdversaryPolicy`, there exists a valid execution (linking only equal-size, equal-rank components)
 issuing `hardFindCount k d` queries and traversing at least `k * hardFindCount k d` color-changing

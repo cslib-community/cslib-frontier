@@ -31,14 +31,16 @@ callback, not through a gate table.
 This is not [BenSassonSudan2008], Theorem 5.8 (#8457), and it is not [Dinur2007], Lemma 8.3
 (#8457). An arbitrary CNF is not yet routed onto successor triples (#8457). The quasilinear
 size bound is not proved (#8457), and no constant or logarithmic gap is claimed (#8457).
-Polynomial-time evaluation of `wrappedDeBruijnCNFAccepts`, in the form required by
-`computableInPolyTime_wrappedDeBruijnCompiledAffineInput`, remains open (#8457).
+`computableInPolyTime_wrappedDeBruijnCNFCompiledAffineInput` supplies the polynomial-time
+certificate for encoded clauses, with the instance supplying the width and the order.
 
 ## Main definitions
 
 * `Cslib.PCP.WrappedDeBruijnClause`: one clause on a vertex and its two successors.
 * `Cslib.PCP.wrappedDeBruijnCNFInstance`: the coloring instance of a list of such clauses.
 * `Cslib.PCP.wrappedDeBruijnCNFOfClauses`: the same clauses as a CNF over vertices.
+* `Cslib.PCP.wrappedDeBruijnBitClause`: compare one anchor word with a payload and three color
+  indices.
 * `Cslib.PCP.wrappedDeBruijnCNFAccepts`: the executable callback for the compiled verifier.
 
 ## Main results
@@ -154,18 +156,29 @@ theorem satisfiable_wrappedDeBruijnCNFInstance_iff {k m : ℕ}
   simp only [WrappedDeBruijnColoringInstance.Satisfiable, Cslib.Logic.PL.CNF.Satisfiable]
   exact exists_congr (eval_wrappedDeBruijnCNFOfClauses_iff cls)
 
+/-- A bit clause passes when its layer differs, its word differs from the payload, or color
+index `1` meets one polarity. The word is raw bits, least-significant bit first, compared
+only along `word.length`. A short payload is zero-padded by `getD _ false`, and bits past
+`word.length` are ignored. -/
+@[expose]
+def wrappedDeBruijnBitClause (layer : ℕ) (payload : List Bool) (colors : Fin 3 → ℕ)
+    (word : List Bool) (anchorLayer : ℕ) (polarity : Fin 3 → Bool) : Bool :=
+  decide (anchorLayer ≠ layer) ||
+    !((List.range word.length).all fun i => word.getD i false == payload.getD i false) ||
+    ((decide (colors 0 = 1) == polarity 0) ||
+      (decide (colors 1 = 1) == polarity 1) ||
+      (decide (colors 2 = 1) == polarity 2))
+
 /-- Executable clause check. A layer outside `0, …, m` accepts, because it is not a vertex.
-Alphabet index `1` is true and every other index is false. -/
+Alphabet index `1` is true and every other index is false. Each anchor is compared as its
+bit word. -/
 @[expose]
 def wrappedDeBruijnCNFAccepts {k m : ℕ} (cls : List (WrappedDeBruijnClause k m))
     (layer : ℕ) (payload : List Bool) (colors : Fin 3 → ℕ) : Bool :=
-  if h : layer < m + 1 then
-    let v : WrappedDeBruijnVertex k m :=
-      (fun j => BitString.bitEquiv.symm (payload.getD j.val false), ⟨layer, h⟩)
-    let c : Fin 3 → Bool := fun i => decide (colors i = 1)
+  if layer < m + 1 then
     cls.all fun cl =>
-      decide (cl.anchor ≠ v) ||
-        (c 0 == cl.polarity 0 || c 1 == cl.polarity 1 || c 2 == cl.polarity 2)
+      wrappedDeBruijnBitClause layer payload colors
+        (List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)) cl.anchor.2.val cl.polarity
   else
     true
 
@@ -179,6 +192,37 @@ private theorem payload_bit {k : ℕ} (w : Fin (k + 1) → ZMod 2) (j : Fin (k +
   rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left j.isLt]
   simp
 
+/-- On a real vertex the bit clause holds when the anchor differs or color index `1` meets a
+polarity. -/
+private theorem bitClause_eq_true_iff {k m : ℕ} (v : WrappedDeBruijnVertex k m)
+    (colors : Fin 3 → ℕ) (cl : WrappedDeBruijnClause k m) :
+    wrappedDeBruijnBitClause v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j)) colors
+        (List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)) cl.anchor.2.val cl.polarity =
+      true ↔
+      cl.anchor ≠ v ∨
+        ((decide (colors 0 = 1) == cl.polarity 0) ||
+          (decide (colors 1 = 1) == cl.polarity 1) ||
+          (decide (colors 2 = 1) == cl.polarity 2)) = true := by
+  set wordEq := (List.range (k + 1)).all fun i =>
+    (List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)).getD i false ==
+      (List.ofFn fun j => BitString.bitEquiv (v.1 j)).getD i false
+    with hword
+  have hwords : wordEq = true ↔ cl.anchor.1 = v.1 := by
+    rw [hword, List.all_eq_true]
+    constructor
+    · intro hall
+      funext j
+      have hbit := hall j.val (List.mem_range.mpr j.isLt)
+      rw [payload_bit, payload_bit, beq_iff_eq] at hbit
+      exact BitString.bitEquiv.injective hbit
+    · intro heq i hi
+      have hlt := List.mem_range.mp hi
+      rw [payload_bit cl.anchor.1 ⟨i, hlt⟩, payload_bit v.1 ⟨i, hlt⟩, beq_iff_eq, heq]
+  have hneq : cl.anchor.2.val ≠ v.2.val ∨ wordEq ≠ true ↔ cl.anchor ≠ v := by
+    simp only [ne_eq, Prod.ext_iff, not_and_or, Fin.ext_iff, hwords, or_comm]
+  simp only [wrappedDeBruijnBitClause, List.length_ofFn, Bool.or_eq_true_iff, decide_eq_true_eq]
+  rw [← hword, Bool.not_eq, hneq]
+
 /-- On a real vertex, with the payload read least-significant bit first, the callback accepts
 exactly when the coloring instance does. Index `1` is true and every other index is false. -/
 theorem wrappedDeBruijnCNFAccepts_iff {k m : ℕ} (cls : List (WrappedDeBruijnClause k m))
@@ -187,23 +231,16 @@ theorem wrappedDeBruijnCNFAccepts_iff {k m : ℕ} (cls : List (WrappedDeBruijnCl
         colors = true ↔
       (wrappedDeBruijnCNFInstance cls).accepts v (fun i => decide (colors i = 1)) := by
   have hlayer : v.2.val < m + 1 := v.2.isLt
-  let payload := List.ofFn fun j => BitString.bitEquiv (v.1 j)
-  have hword : (fun j => BitString.bitEquiv.symm (payload.getD j.val false)) = v.1 := by
-    funext j
-    rw [payload_bit v.1 j, BitString.bitEquiv.symm_apply_apply]
-  have hv : ((fun j => BitString.bitEquiv.symm (payload.getD j.val false)),
-      (⟨v.2.val, hlayer⟩ : Fin (m + 1))) = v :=
-    Prod.ext hword (Fin.ext rfl)
   unfold wrappedDeBruijnCNFAccepts
-  rw [dite_eq_left hlayer, hv]
+  rw [ite_eq_left hlayer]
   simp only [List.all_eq_true]
   constructor
   · intro h cl hcl hanchor
-    rcases Bool.or_eq_true_iff.mp (h cl hcl) with hne | hok
-    · exact absurd hanchor (of_decide_eq_true hne)
+    rcases (bitClause_eq_true_iff v colors cl).mp (h cl hcl) with hne | hok
+    · exact absurd hanchor hne
     · exact clauseOk_eq_exists.mp hok
   · intro h cl hcl
-    rw [Bool.or_eq_true, decide_eq_true_eq]
+    apply (bitClause_eq_true_iff v colors cl).mpr
     by_cases hanchor : cl.anchor = v
     · exact Or.inr (clauseOk_eq_exists.mpr (h cl hcl hanchor))
     · exact Or.inl hanchor

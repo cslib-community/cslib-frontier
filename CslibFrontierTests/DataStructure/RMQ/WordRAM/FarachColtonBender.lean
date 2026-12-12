@@ -206,8 +206,9 @@ theorem test_rmq_ground_truth :
   obtain ⟨k4, hdec4, hrmq4⟩ := decodeAnswer_rmqBatch rmqSample (j := 4) (by decide)
   obtain ⟨k5, hdec5, hrmq5⟩ := decodeAnswer_rmqBatch rmqSample (j := 5) (by decide)
   have hk0 : k0 = 5 ∨ k0 = 7 := by
-    have hle5 := hrmq0.2.2 5 (by decide) (by decide)
-    have hlo := hrmq0.1; have hhi := hrmq0.2.1
+    have hle5 := hrmq0.min_le 5 (by decide) (by decide)
+    have hlo := hrmq0.left_le
+    have hhi := hrmq0.le_right
     simp only [rmqSample, List.getElem_cons_zero] at hlo hhi hle5
     match k0 with
     | 0 | 1 | 2 | 3 | 4 | 6 => simp [rmqSampleArr] at hle5
@@ -215,8 +216,9 @@ theorem test_rmq_ground_truth :
     | 7 => exact Or.inr rfl
     | _ + 8 => omega
   have hk1 : k1 = 1 ∨ k1 = 3 := by
-    have hle1 := hrmq1.2.2 1 (by decide) (by decide)
-    have hlo := hrmq1.1; have hhi := hrmq1.2.1
+    have hle1 := hrmq1.min_le 1 (by decide) (by decide)
+    have hlo := hrmq1.left_le
+    have hhi := hrmq1.le_right
     simp only [rmqSample, List.getElem_cons_succ, List.getElem_cons_zero] at hlo hhi hle1
     match k1 with
     | 0 | 2 | 4 => simp [rmqSampleArr] at hle1
@@ -224,27 +226,32 @@ theorem test_rmq_ground_truth :
     | 3 => exact Or.inr rfl
     | _ + 5 => omega
   have hk2 : k2 = 3 := by
-    have hle3 := hrmq2.2.2 3 (by decide) (by decide)
-    have hlo := hrmq2.1; have hhi := hrmq2.2.1
+    have hle3 := hrmq2.min_le 3 (by decide) (by decide)
+    have hlo := hrmq2.left_le
+    have hhi := hrmq2.le_right
     simp only [rmqSample, List.getElem_cons_succ, List.getElem_cons_zero] at hlo hhi hle3
     match k2 with
     | 2 | 4 => simp [rmqSampleArr] at hle3
     | 3 => rfl
     | 0 | 1 | _ + 5 => omega
   have hk3 : k3 = 2 := by
-    have hlo := hrmq3.1; have hhi := hrmq3.2.1
-    simp only [rmqSample, List.getElem_cons_succ, List.getElem_cons_zero] at hlo hhi; omega
+    have hlo := hrmq3.left_le
+    have hhi := hrmq3.le_right
+    simp only [rmqSample, List.getElem_cons_succ, List.getElem_cons_zero] at hlo hhi
+    omega
   have hk4 : k4 = 5 := by
-    have hle5 := hrmq4.2.2 5 (by decide) (by decide)
-    have hlo := hrmq4.1; have hhi := hrmq4.2.1
+    have hle5 := hrmq4.min_le 5 (by decide) (by decide)
+    have hlo := hrmq4.left_le
+    have hhi := hrmq4.le_right
     simp only [rmqSample, List.getElem_cons_succ, List.getElem_cons_zero] at hlo hhi hle5
     match k4 with
     | 4 | 6 => simp [rmqSampleArr] at hle5
     | 5 => rfl
     | 0 | 1 | 2 | 3 | _ + 7 => omega
   have hk5 : k5 = 7 := by
-    have hle7 := hrmq5.2.2 7 (by decide) (by decide)
-    have hlo := hrmq5.1; have hhi := hrmq5.2.1
+    have hle7 := hrmq5.min_le 7 (by decide) (by decide)
+    have hlo := hrmq5.left_le
+    have hhi := hrmq5.le_right
     simp only [rmqSample, List.getElem_cons_succ, List.getElem_cons_zero] at hlo hhi hle7
     match k5 with
     | 6 => simp [rmqSampleArr] at hle7

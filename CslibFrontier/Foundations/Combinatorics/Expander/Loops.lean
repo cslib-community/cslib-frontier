@@ -174,7 +174,7 @@ theorem spectralExpansion_union_le [Fintype V] [Nonempty (D ⊕ E)] :
     ring
   simp only [hw]
   refine (Fintype.expect_add_sq_le (by positivity) (by positivity) hG hH
-    (expect_nonneg fun _ _ ↦ sq_nonneg _) (G.expect_walk_sq_le_spectralExpansion_sq_mul hf)
+    (G.expect_walk_sq_le_spectralExpansion_sq_mul hf)
     (H.expect_walk_sq_le_spectralExpansion_sq_mul hf)).trans_eq ?_
   ring
 

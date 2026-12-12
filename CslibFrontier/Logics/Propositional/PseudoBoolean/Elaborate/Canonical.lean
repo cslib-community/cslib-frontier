@@ -8,15 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
-import CslibFrontier.Foundations.Data.Array.QSort
+import Batteries.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Tactic.Ring
--- The proofs unfold the unexposed canonical-form operations and merge helper (`keyOf`,
--- `mergeTerms`, `fadd`, …).
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
--- The proofs reuse the private linear-form accumulator and distinct-variable linear form
--- (`PBConstr.LinAcc.Rep`, `PBConstr.LinAcc.Rep.linStep`, `PBConstr.toLinear_of_nodup`).
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 
 /-!
 # The canonical forms of the VeriPB elaborator agree with the kernel
@@ -32,10 +27,7 @@ on constraints with distinct variables in the case of addition; and on constrain
 the case of the parsed-constraint fast paths).
 
 The main predicates and agreement theorems are public, for downstream proofs of elaborator
-faithfulness (#8782) under ordinary imports. The proofs use `import all` on `Elaborate.Core` to
-unfold the unexposed canonical-form operations and private merge helper (`mergeTerms`), and on
-`Fast` to reuse the private linear-form accumulator (`PBConstr.LinAcc.Rep`) and
-`PBConstr.toLinear_of_nodup`.
+faithfulness (#8782) under ordinary imports.
 
 ## Main definitions
 
@@ -795,23 +787,19 @@ private theorem fweaken_spec {k : Key} {c : PBConstr} (hk : k.WF) (hn : k.Rep c.
 
 /-! ### `keyOf` -/
 
-private theorem lt_var_asymm (a b : KTerm) :
-    (decide (a.var < b.var)) = true → (decide (b.var < a.var)) = false := by
-  simp only [decide_eq_true_eq, decide_eq_false_iff_not]; omega
-
-private theorem lt_var_neg (a b c : KTerm) :
-    (decide (a.var < b.var)) = false → (decide (b.var < c.var)) = false →
-      (decide (a.var < c.var)) = false := by
-  simp only [decide_eq_false_iff_not]; omega
-
 /-- The terms of a constraint in normal form, sorted by variable as `keyOfParsed` sorts them,
 form a well-formed canonical form of it. -/
 private theorem sortKey_spec {E : PBConstr} (hE : Normal E.terms) :
     Key.WF ⟨(E.terms.toArray.map kt).qsort (fun a b => a.var < b.var), E.degree⟩ ∧
       Key.Rep ⟨(E.terms.toArray.map kt).qsort (fun a b => a.var < b.var), E.degree⟩ E := by
-  have hp := Array.qsort_perm (E.terms.toArray.map kt) (fun a b => a.var < b.var)
-  have hs := Array.pairwise_qsort (E.terms.toArray.map kt) (fun a b => a.var < b.var)
-    lt_var_asymm lt_var_neg
+  have hp : ((E.terms.toArray.map kt).qsort (fun a b => a.var < b.var)).toList.Perm
+      (E.terms.toArray.map kt).toList :=
+    Array.perm_iff_toList_perm.1 Array.qsort_perm
+  have hs := Array.pairwise_qsort (xs := E.terms.toArray.map kt) (lt := fun a b => a.var < b.var)
+    (fun _ _ h1 h2 => Nat.lt_asymm (of_decide_eq_true h1) (of_decide_eq_true h2))
+    (fun _ _ _ h1 h2 h3 =>
+      Nat.not_le_of_gt (of_decide_eq_true h3)
+        ((Nat.le_of_not_lt (h2 ∘ decide_eq_true)).trans (Nat.le_of_not_lt (h1 ∘ decide_eq_true))))
   have hp' : ((E.terms.toArray.map kt).qsort (fun a b => a.var < b.var)).toList.map tk
       |>.Perm E.terms := by
     simpa [List.map_map, Function.comp_def] using hp.map tk
@@ -821,7 +809,7 @@ private theorem sortKey_spec {E : PBConstr} (hE : Normal E.terms) :
   refine ⟨⟨?_, fun t ht => ?_⟩, hp', rfl⟩
   · refine (hs.and (List.pairwise_map.1 hnd)).imp ?_
     rintro a b ⟨h1, h2⟩
-    simp only [decide_eq_false_iff_not] at h1
+    simp only [decide_eq_true_eq] at h1
     omega
   · have := hE.2 (tk t) (hp'.mem_iff.1 (List.mem_map_of_mem ht))
     simpa using this

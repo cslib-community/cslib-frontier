@@ -22,6 +22,8 @@ These definitions use the existing `CSP` and its arbitrary-domain semantics.
 
 ## Main definitions
 
+* `Cslib.Logic.PL.CSP.OccurrenceRecord`: executable constraint-index, scope-position, and variable
+  record.
 * `Cslib.Logic.PL.CSP.Occurrence`: dependent indices into the existing instance.
 * `Cslib.Logic.PL.CSP.occurrences`: executable records in constraint-then-scope order.
 * `Cslib.Logic.PL.CSP.ValidLabeling`, `Cslib.Logic.PL.CSP.ConsistentLabeling`: local validity
@@ -44,6 +46,22 @@ namespace Cslib.Logic.PL.CSP
 
 variable {Rel V D : Type*} {F : CSP Rel V}
 
+/-- Executable record of an argument occurrence in a CSP: its constraint index, its argument
+position in that constraint's ordered scope, and the variable at that position. -/
+@[ext]
+structure OccurrenceRecord (V : Type*) where
+  /-- Constraint index in the CSP. -/
+  constraint : ℕ
+  /-- Argument position in that constraint's ordered scope. -/
+  pos : ℕ
+  /-- Variable at this argument position. -/
+  var : V
+  deriving Repr
+
+@[expose] section
+deriving instance DecidableEq, Inhabited for OccurrenceRecord
+end
+
 /-- A constraint position and an argument position in that constraint's ordered scope. -/
 abbrev Occurrence (F : CSP Rel V) := (i : Fin F.length) × Fin F[i.val].scope.length
 
@@ -59,14 +77,14 @@ namespace Occurrence
 @[expose] def var (o : Occurrence F) : V := F[o.1.val].scope[o.2.val]
 
 /-- Executable record: constraint index, scope index, variable. -/
-@[expose] def record (o : Occurrence F) : ℕ × ℕ × V := (o.1, o.2, o.var)
+@[expose] def record (o : Occurrence F) : OccurrenceRecord V := ⟨o.1, o.2, o.var⟩
 
 /-- The two position indices identify an occurrence independently of variable names. -/
 theorem record_injective : Function.Injective (record (F := F)) := by
   rintro ⟨i, j⟩ ⟨i', j'⟩ h
-  have hi : i = i' := Fin.ext (congrArg (fun r => r.1) h)
+  have hi : i = i' := Fin.ext (congrArg OccurrenceRecord.constraint h)
   subst i'
-  have hj : j = j' := Fin.ext (congrArg (fun r => r.2.1) h)
+  have hj : j = j' := Fin.ext (congrArg OccurrenceRecord.pos h)
   subst j'
   rfl
 
@@ -90,18 +108,18 @@ theorem exists_occurrence_iff (v : V) :
 
 /-- Occurrence records in constraint order, then scope order. The positive-CNF adapter preserves
 all positions and lets us reuse the existing executable occurrence enumeration. -/
-@[expose] def occurrences (F : CSP Rel V) : List (ℕ × ℕ × V) :=
-  (Cslib.Logic.PL.occurrences F.varCNF).map fun o => (o.clause, o.pos, o.lit.1)
+@[expose] def occurrences (F : CSP Rel V) : List (OccurrenceRecord V) :=
+  (Cslib.Logic.PL.occurrences F.varCNF).map fun o => ⟨o.clause, o.pos, o.lit.1⟩
 
 /-- The enumeration contains exactly the valid position/variable records. -/
-theorem mem_occurrences {r : ℕ × ℕ × V} :
+theorem mem_occurrences {r : OccurrenceRecord V} :
     r ∈ F.occurrences ↔ ∃ o : Occurrence F, o.record = r := by
   rcases r with ⟨i, j, v⟩
   simp only [occurrences, List.mem_map, Cslib.Logic.PL.mem_occurrences]
   refine ⟨?_, ?_⟩
   · rintro ⟨⟨i', j', v', b⟩, ⟨hi, hj, he⟩, ⟨⟩⟩
     simp only [varCNF, List.length_map, List.getElem_map] at hi hj he
-    exact ⟨⟨⟨i', hi⟩, ⟨j', hj⟩⟩, Prod.ext rfl (Prod.ext rfl (congrArg Prod.fst he.symm))⟩
+    exact ⟨⟨⟨i', hi⟩, ⟨j', hj⟩⟩, OccurrenceRecord.ext rfl rfl (congrArg Prod.fst he.symm)⟩
   · rintro ⟨⟨⟨i', hi⟩, ⟨j', hj⟩⟩, hr⟩
     cases hr
     exact ⟨⟨i', j', (F[i'].scope[j'], true)⟩, ⟨by simpa only [varCNF, List.length_map] using hi,
@@ -110,7 +128,7 @@ theorem mem_occurrences {r : ℕ × ℕ × V} :
 
 /-- Forgetting positions gives the original occurrence list, including repetitions. -/
 theorem map_occurrences (F : CSP Rel V) :
-    F.occurrences.map (fun (_, _, v) => v) = F.vars := by
+    F.occurrences.map OccurrenceRecord.var = F.vars := by
   simpa only [occurrences, List.map_map, Function.comp_def, vars_varCNF] using
     Cslib.Logic.PL.map_occurrences F.varCNF
 
@@ -128,7 +146,7 @@ theorem occurrences_nodup (F : CSP Rel V) : F.occurrences.Nodup := by
     simpa only [varCNF, List.getElem_map] using congrArg Prod.snd he
   apply (Cslib.Logic.PL.occurrences_nodup F.varCNF).map_on
   intro a ha b hb hab
-  simp only [Prod.mk.injEq] at hab
+  simp only [OccurrenceRecord.mk.injEq] at hab
   exact Cslib.Logic.PL.Occurrence.ext hab.1 hab.2.1
     (Prod.ext hab.2.2 ((polarity a ha).trans (polarity b hb).symm))
 

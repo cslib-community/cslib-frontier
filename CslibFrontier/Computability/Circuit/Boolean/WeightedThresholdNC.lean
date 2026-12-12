@@ -9,11 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,9 +45,9 @@ restriction on real weight magnitudes or gate arities):
    arity by `n + C.size`.
 3. **Unconditional non-uniform hierarchy inclusions**:
    `WeightedThreshold.exists_deMorgan_simulation`, `WeightedThreshold.polylogDepth_subset_NC_succ`,
-   `WeightedThreshold.constDepth_subset_NC_one`, `Threshold.exists_deMorgan_simulation`,
-   `Threshold.polylogDepth_subset_NC_succ`, `iUnion_NC_eq_iUnion_TC` (`⋃ i, NC i = ⋃ i, TC i`),
-   and `iUnion_NC_eq_iUnion_weightedThreshold`.
+   `WeightedThreshold.constDepth_subset_NC_one`, `Threshold.exists_deMorgan_simulation`, and
+   `Threshold.polylogDepth_subset_NC_succ` (used by
+   `CslibFrontier.Computability.Circuit.Boolean.NCCollapse` for the `NCPoly` union equalities).
 
 ## References
 
@@ -75,9 +80,30 @@ private theorem Op.toIntOp_spec (op : Op) :
   have hspec := (exists_intLtfEval_eq_ltfEval op.weight op.threshold).choose_spec.choose_spec
   refine ⟨fun x => hspec.2.1 x, fun i => ?_, ?_⟩
   · rw [Int.abs_eq_natAbs]
-    exact_mod_cast hspec.2.2.1 i
+    exact_mod_cast hspec.2.2.2.1 i
   · rw [Int.abs_eq_natAbs]
-    exact_mod_cast hspec.2.2.2.1
+    exact_mod_cast hspec.2.2.2.2.1
+
+private theorem size_mul_factorial_succ_le_sq (k : ℕ) :
+    Nat.size ((2 * k + 2) * ((k + 1).factorial + 1)) ≤ (k + 2) ^ 2 := by
+  rw [Nat.size_le]
+  have hfact : (k + 1).factorial ≤ (k + 1) ^ (k + 1) := Nat.factorial_le_pow _
+  have hpow : k + 1 < 2 ^ (k + 1) := Nat.lt_two_pow_self
+  have h1 : (k + 1) ^ (k + 1) ≤ 2 ^ ((k + 1) * (k + 1)) := by
+    rw [pow_mul]
+    exact Nat.pow_le_pow_left hpow.le _
+  have h2 : (k + 1).factorial + 1 ≤ 2 ^ (1 + (k + 1) * (k + 1)) := by
+    have : 0 < 2 ^ ((k + 1) * (k + 1)) := by positivity
+    rw [pow_add, pow_one]
+    omega
+  have h4 : 2 * k + 2 ≤ 2 ^ (k + 1) := by
+    have : k < 2 ^ k := Nat.lt_two_pow_self
+    rw [pow_succ]
+    omega
+  calc (2 * k + 2) * ((k + 1).factorial + 1)
+      ≤ 2 ^ (k + 1) * 2 ^ (1 + (k + 1) * (k + 1)) := Nat.mul_le_mul h4 h2
+    _ = 2 ^ (k + 1 + (1 + (k + 1) * (k + 1))) := by rw [← pow_add]
+    _ < 2 ^ ((k + 2) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
 
 private theorem Op.width_toIntOp_le (op : Op) : op.toIntOp.width ≤ (op.arity + 2) ^ 2 := by
   obtain ⟨_, hw, hb⟩ := op.toIntOp_spec
@@ -178,19 +204,6 @@ theorem arity_dedupLine_le (line : Line signature n g) :
     (dedupLine line).op.arity ≤ n + g :=
   (List.nodup_dedup _).length_le_card.trans_eq Wire.card
 
-private theorem arity_lines_mapLines_dedupLine_le (p : Program signature n g) (k : Fin g) :
-    ((p.mapLines dedupLine).lines k).op.arity ≤ n + g := by
-  induction p with
-  | empty => exact k.elim0
-  | @gate g p line ih =>
-    induction k using Fin.lastCases with
-    | last =>
-      rw [Program.mapLines_gate, Program.lines_gate_last, Line.mapWires_op]
-      exact (arity_dedupLine_le line).trans (Nat.le_succ _)
-    | cast k =>
-      rw [Program.mapLines_gate, Program.lines_gate_castSucc, Line.mapWires_op]
-      exact (ih k).trans (Nat.le_succ _)
-
 /-- Real-weight threshold circuit with repeated wires aggregated per gate. Preserves semantics
 (`eval_dedup`), gate count (`size_dedup`), and depth (`depth_dedup_le`), while bounding every
 gate's fan-in by `n + C.size` (`fanInAtMost_dedup`). -/
@@ -207,12 +220,9 @@ noncomputable def dedup (C : Circuit signature n m) : Circuit signature n m :=
 theorem depth_dedup_le (C : Circuit signature n m) : (dedup C).depth ≤ C.depth :=
   Circuit.depth_mapLines_le depth_dedupLine_le C
 
-theorem arity_lines_dedup_le (C : Circuit signature n m) (k : Fin (dedup C).size) :
-    ((dedup C).program.lines k).op.arity ≤ n + C.size :=
-  arity_lines_mapLines_dedupLine_le C.program k
-
 theorem fanInAtMost_dedup (C : Circuit signature n m) : (dedup C).FanInAtMost (n + C.size) :=
-  Program.fanInAtMost_iff.2 (arity_lines_dedup_le C)
+  Program.fanInAtMost_iff.2
+    (Program.arity_lines_mapLines_le (B := id) monotone_id arity_dedupLine_le C.program)
 
 /-- **Unrestricted-fan-in De Morgan simulation of real-weight threshold circuits**: any real-weight
 threshold circuit of `n` inputs, `s` gates, depth `d`, and arbitrary fan-in and real weights has an
@@ -231,12 +241,13 @@ theorem exists_deMorgan_simulation (C : Circuit signature n m) :
     refine (sum_le_sum (g := fun _ => 70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2)
       fun k _ => ?_).trans_eq
       (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, size_dedup])
-    have hk := arity_lines_dedup_le C k
+    have hk := Program.fanInAtMost_iff.1 (fanInAtMost_dedup C) k
     exact (Op.size_deMorganCircuit_le _).trans (by gcongr)
   · refine (Circuit.depth_simulate_le _ _).trans
       (((dedup C).depthWith_le_mul_depth fun k => ?_).trans
         (Nat.mul_le_mul_left _ (depth_dedup_le C)))
-    have hk := arity_lines_dedup_le C k
+    have hk : ((dedup C).program.lines k).op.arity ≤ n + C.size :=
+      Program.fanInAtMost_iff.1 (fanInAtMost_dedup C) k
     have h1 := Nat.clog_mono_right 2
       (Nat.add_le_add_right (Nat.pow_le_pow_left (Nat.add_le_add_right hk 2) 2) 2)
     have h2 := Nat.clog_mono_right 2 (Nat.add_le_add_right hk 1)
@@ -275,7 +286,7 @@ theorem constDepth_subset_NC_one : ConstDepth interpretation ⊆ NC 1 :=
 
 end WeightedThreshold
 
-/-! ### Unrestricted-fan-in `Threshold` and `NC`/`TC` hierarchy equalities -/
+/-! ### Unrestricted-fan-in `Threshold` simulation and hierarchy inclusion -/
 
 /-- Unrestricted-fan-in De Morgan simulation of unweighted threshold circuits (arbitrary repeated
 wires). -/
@@ -297,23 +308,5 @@ theorem Threshold.polylogDepth_subset_NC_succ (i : ℕ) :
     PolylogDepth Threshold.interpretation i ⊆ NC (i + 1) :=
   (PolylogDepth.mono (J := WeightedThreshold.interpretation) WeightedThreshold.ofThreshold).trans
     (WeightedThreshold.polylogDepth_subset_NC_succ i)
-
-/-- **`NC = TC`**: the `NC` and `TC` hierarchies have the same union. -/
-theorem iUnion_NC_eq_iUnion_TC : (⋃ i, NC i) = ⋃ i, TC i :=
-  (Set.iUnion_mono fun i => (NC_subset_AC i).trans (AC_subset_TC i)).antisymm <|
-    Set.iUnion_subset fun i =>
-      ((PolylogDepth.mono (J := Threshold.interpretation) Threshold.ofMajority).trans
-        (Threshold.polylogDepth_subset_NC_succ i)).trans (Set.subset_iUnion NC (i + 1))
-
-/-- **`NC = THR`**: arbitrary real-weight polylogarithmic-depth threshold circuits have the same
-union as `NC`. -/
-theorem iUnion_NC_eq_iUnion_weightedThreshold :
-    (⋃ i, NC i) = ⋃ i, PolylogDepth WeightedThreshold.interpretation i :=
-  (Set.iUnion_mono fun i => ((NC_subset_AC i).trans (AC_subset_TC i)).trans
-    ((PolylogDepth.mono (J := Threshold.interpretation) Threshold.ofMajority).trans
-      (PolylogDepth.mono (J := WeightedThreshold.interpretation)
-        WeightedThreshold.ofThreshold))).antisymm <|
-    Set.iUnion_subset fun i =>
-      (WeightedThreshold.polylogDepth_subset_NC_succ i).trans (Set.subset_iUnion NC (i + 1))
 
 end Cslib.Circuits.Boolean

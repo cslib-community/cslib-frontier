@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 import CslibFrontier.Foundations.Data.Array.SetGrow
-import Std.Data.HashMap
+public import Std.Data.HashMap
 import Std.Data.HashSet
 
 /-!
@@ -83,7 +83,7 @@ namespace PBConstr
 
 /-- A linear form under construction: its entries, and the position of each variable among
 them. -/
-private structure LinAcc where
+structure LinAcc where
   /-- The position of each variable among the entries. -/
   pos : Std.HashMap ℕ ℕ
   /-- The entries, one per variable, in the order of `Cslib.Logic.PL.PBConstr.toLinear`. -/
@@ -91,7 +91,7 @@ private structure LinAcc where
 
 /-- Add the term `t` to a linear form under construction, as `Cslib.Logic.PL.PBConstr.insertCoeff`
 does: to the entry of its variable if there is one, and as a new last entry otherwise. -/
-private def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
+@[expose] def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
   match acc.pos[termVar t]? with
   | some i => ⟨acc.pos, acc.entries.modify i fun e => (e.1, e.2 + termCoeff t)⟩
   | none => ⟨acc.pos.insert (termVar t) acc.entries.size, acc.entries.push (termVar t, termCoeff t)⟩
@@ -134,10 +134,11 @@ private theorem findIdx?_modify {α : Type} {p : α → Bool} {f : α → α} (h
   | x :: L, i + 1 => by simp [List.findIdx?_cons, findIdx?_modify hf L i]
 
 /-- The construction represents the linear form `L`. -/
-private def LinAcc.Rep (acc : LinAcc) (L : List (ℕ × ℤ)) : Prop :=
+@[expose] def LinAcc.Rep (acc : LinAcc) (L : List (ℕ × ℤ)) : Prop :=
   acc.entries.toList = L ∧ ∀ v, acc.pos[v]? = L.findIdx? (·.1 == v)
 
-private theorem LinAcc.Rep.linStep {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)
+/-- Updating a represented linear-form accumulator by one term matches `insertCoeff`. -/
+theorem LinAcc.Rep.linStep {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)
     (t : ℕ × Literal ℕ) :
     (PBConstr.linStep t acc).Rep (insertCoeff (termVar t) (termCoeff t) L) := by
   obtain ⟨he, hp⟩ := h
@@ -168,7 +169,7 @@ private theorem toLinearFast_eq (ts : List (ℕ × Literal ℕ)) : toLinearFast 
   exact (key ts _ ⟨by simp [Array.emptyWithCapacity], fun v => by simp⟩).1
 
 /-- The linear form of terms on distinct variables lists them in reverse order. -/
-private theorem toLinear_of_nodup :
+theorem toLinear_of_nodup :
     ∀ {ts : List (ℕ × Literal ℕ)}, (ts.map termVar).Nodup →
       toLinear ts = (ts.map fun t => (termVar t, termCoeff t)).reverse
   | [], _ => rfl

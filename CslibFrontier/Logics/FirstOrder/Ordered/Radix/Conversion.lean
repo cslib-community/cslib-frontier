@@ -103,7 +103,7 @@ theorem realize_convert {d m k : ℕ} (B : (language L).Term α)
     let A := Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((N i).realize v).val)
     let V := Nat.ofDigits A (List.ofFn fun i => ((x i).realize v).val)
     have hV : V < (B.realize v).val ^ d := by
-      simpa only [V, A, he] using Nat.ofDigits_ofFn_lt hB _ hz
+      simpa only [V, A, he] using Nat.ofDigits_ofFn_lt _ hz
     obtain ⟨q, hq0, hqe, hqb, hqs⟩ := Nat.exists_radix_quotients hN
       (fun i => ((x i).realize v).val)
     choose R hR hRv using fun i : Fin (k + 1) =>
@@ -118,10 +118,10 @@ theorem realize_convert {d m k : ℕ} (B : (language L).Term α)
     let w : ((Fin (k + 1) ⊕ Fin 2 × Fin k) × Fin d) → Fin n := fun p =>
       Sum.elim (fun i => R i p.2) (fun i => (![D i.2, T i.2] i.1) p.2) p.1
     refine ⟨hNdigits, hz, w, ?_, ?_, ?_⟩
-    · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R 0 j).val) hB (hR 0) hz
+    · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R 0 j).val) (hR 0) hz
         (by rw [hRv, hq0]; exact he))
     · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R (Fin.last k) j).val)
-        (y := fun _ => 0) hB (hR _) (fun _ => by lia)
+        (y := fun _ => 0) (hR _) (fun _ => by lia)
         (by simp only [hRv, hqe, List.ofFn_const, Nat.ofDigits_replicate_zero]))
     · intro i
       dsimp [w]

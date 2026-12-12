@@ -13,10 +13,8 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -274,7 +272,7 @@ variable [DecidableEq C]
     pure none
 
 /-- Real multi-instance ZK distinguishing game. -/
-noncomputable def multiProofZKRealGame
+@[expose] noncomputable def multiProofZKRealGame
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
     (sys : ProverSystem CommitKey PK C Context Nullifier O Sig Proof)
@@ -285,7 +283,7 @@ noncomputable def multiProofZKRealGame
     (dist ck).run (realProofOracle Com tag S bound sys ck)
 
 /-- Simulated multi-instance ZK distinguishing game. -/
-noncomputable def multiProofZKSimGame
+@[expose] noncomputable def multiProofZKSimGame
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
     (sys : ProverSystem CommitKey PK C Context Nullifier O Sig Proof)
@@ -1068,7 +1066,7 @@ query-bounded step, `#7068`; certified word-level witness `zkDistinguisherWord` 
 `UnlinkabilityPolyTime`): draws a uniform challenge bit `b ← Bool`, runs `unlinkOracleProgram`
 on `b`, and tests whether the adversary's output equals `b` (giving the factor of `2` via
 `Game.advantage_le_two_mul_uniform_bool_xor`). -/
-noncomputable def zkDistinguisher
+@[expose] noncomputable def zkDistinguisher
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier) (tag : C → ℕ → Target)
     (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)

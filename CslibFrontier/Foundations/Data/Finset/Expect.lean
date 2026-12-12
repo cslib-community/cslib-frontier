@@ -78,7 +78,7 @@ random tuple leaves its average unchanged (`Fintype.expect_expect_update`).
   triangle and Cauchy–Schwarz inequalities.
 -/
 
-@[expose] public section
+public section
 
 open scoped BigOperators
 
@@ -368,16 +368,33 @@ theorem expect_expect_one_sub_le {β : Type*} [Nonempty ι] [Fintype β] [Nonemp
     linarith [h i]
 
 /-- **The triangle inequality for `√(𝔼 f²)`**, squared: if `𝔼 X² ≤ α² A` and `𝔼 Y² ≤ β² A`, then
-`𝔼 (a X + b Y)² ≤ (a α + b β)² A` for `a, b ≥ 0`. -/
+`𝔼 (a X + b Y)² ≤ (a α + b β)² A` for `a, b, α, β ≥ 0`. -/
 theorem expect_add_sq_le {X Y : ι → 𝕜} {a b α β A : 𝕜} (ha : 0 ≤ a) (hb : 0 ≤ b) (hα : 0 ≤ α)
-    (hβ : 0 ≤ β) (hA : 0 ≤ A) (hX : 𝔼 i, X i ^ 2 ≤ α ^ 2 * A) (hY : 𝔼 i, Y i ^ 2 ≤ β ^ 2 * A) :
+    (hβ : 0 ≤ β) (hX : 𝔼 i, X i ^ 2 ≤ α ^ 2 * A) (hY : 𝔼 i, Y i ^ 2 ≤ β ^ 2 * A) :
     𝔼 i, (a * X i + b * Y i) ^ 2 ≤ (a * α + b * β) ^ 2 * A := by
+  have hX0 : 0 ≤ 𝔼 i, X i ^ 2 := expect_nonneg fun _ _ ↦ sq_nonneg _
+  have hY0 : 0 ≤ 𝔼 i, Y i ^ 2 := expect_nonneg fun _ _ ↦ sq_nonneg _
   have hXY : 𝔼 i, X i * Y i ≤ α * β * A := by
-    refine (le_abs_self _).trans (abs_le_of_sq_le_sq ?_ (by positivity))
-    calc (𝔼 i, X i * Y i) ^ 2 ≤ (𝔼 i, X i ^ 2) * 𝔼 i, Y i ^ 2 := expect_mul_sq_le_sq_mul_sq _ _ _
-      _ ≤ (α ^ 2 * A) * (β ^ 2 * A) :=
-        mul_le_mul hX hY (expect_nonneg fun _ _ ↦ sq_nonneg _) (by positivity)
-      _ = (α * β * A) ^ 2 := by ring
+    rcases lt_or_ge A 0 with hA | hA
+    · have hα0 : α = 0 := by
+        by_contra hne
+        have : α ^ 2 * A < 0 := mul_neg_of_pos_of_neg (sq_pos_of_ne_zero hne) hA
+        linarith
+      have hβ0 : β = 0 := by
+        by_contra hne
+        have : β ^ 2 * A < 0 := mul_neg_of_pos_of_neg (sq_pos_of_ne_zero hne) hA
+        linarith
+      have hXeq : 𝔼 i, X i ^ 2 = 0 :=
+        le_antisymm (hX.trans_eq (by rw [hα0, zero_pow two_ne_zero, zero_mul])) hX0
+      have hYeq : 𝔼 i, Y i ^ 2 = 0 :=
+        le_antisymm (hY.trans_eq (by rw [hβ0, zero_pow two_ne_zero, zero_mul])) hY0
+      have hsq := expect_mul_sq_le_sq_mul_sq univ X Y
+      rw [hXeq, hYeq, mul_zero] at hsq
+      rw [sq_eq_zero_iff.mp (le_antisymm hsq (sq_nonneg _)), hα0, zero_mul, zero_mul]
+    · refine (le_abs_self _).trans (abs_le_of_sq_le_sq ?_ (by positivity))
+      calc (𝔼 i, X i * Y i) ^ 2 ≤ (𝔼 i, X i ^ 2) * 𝔼 i, Y i ^ 2 := expect_mul_sq_le_sq_mul_sq _ _ _
+        _ ≤ (α ^ 2 * A) * (β ^ 2 * A) := mul_le_mul hX hY hY0 (by positivity)
+        _ = (α * β * A) ^ 2 := by ring
   calc 𝔼 i, (a * X i + b * Y i) ^ 2
       = a ^ 2 * 𝔼 i, X i ^ 2 + 2 * a * b * 𝔼 i, X i * Y i + b ^ 2 * 𝔼 i, Y i ^ 2 := by
         simp only [mul_expect, ← expect_add_distrib]

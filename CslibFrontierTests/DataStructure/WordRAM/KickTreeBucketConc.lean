@@ -52,8 +52,7 @@ open scoped BigOperators ENNReal
 
 /-- All-zero single seed at `c = 0`, capacity `testN`, and arbitrary universe `U`. -/
 @[expose] def zeroSeedAt (U : ℕ) : SingleKickSeed 0 U testN :=
-  (⟨0, Nat.two_pow_pos _⟩,
-    (fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩))
+  ⟨⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 /-- All-zero 32-seed prefix bundle at `c = 0`, capacity `testN`, and arbitrary universe `U`. -/
 @[expose] def zeroThetaAt (U : ℕ) : KickSeedPrefix 0 U testN 32 :=

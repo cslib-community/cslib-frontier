@@ -186,7 +186,7 @@ theorem min_radius_mirror {w : List α} {C c R : ℕ} (hCc : C ≤ c)
     set k := min (radius w x) b
     have hk : k ≤ b := Nat.min_le_right _ _
     have hpal := ((isPalRadius_iff_le_radius hx).mpr (Nat.min_le_left (radius w x) b)).2.2
-    have hrefl := hbig.extract_reflect hpal hRn (by omega) (by omega) (by omega)
+    have hrefl := hbig.extract_reflect hpal hRn (by omega) (by omega)
     rw [show L + R - ((x + 1) / 2 + k) = y / 2 - k by omega,
       show L + R - (x / 2 - k) = (y + 1) / 2 + k by omega] at hrefl
     exact (isPalRadius_iff_le_radius hy).mp ⟨by omega, by omega, hrefl⟩

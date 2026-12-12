@@ -280,7 +280,7 @@ private theorem zeroSteps_not_mem : ⟨acceptDesc, [true], 0⟩ ∉ NEXPBoundedA
 
 -- One strict verifier accepts an honest static proof after one step and bounds every proof
 -- for the same machine and input when the clock starts at zero.
-example : ∃ V : NEXPBoundedAcceptanceInstance → WordOracleComp Unit Bool,
+example : ∃ V : NEXPBoundedAcceptanceInstance → FunctionOracleComp Unit Bool,
     IsOraclePPTOn encNEXPBoundedAcceptanceInstance encBool V ∧
     (∃ π, acceptProb (V ⟨acceptDesc, [true], 1⟩) (Prover.ofProof π) = 1) ∧
     ∀ π, acceptProb (V ⟨acceptDesc, [true], 0⟩) (Prover.ofProof π) ≤ 1 / 2 := by

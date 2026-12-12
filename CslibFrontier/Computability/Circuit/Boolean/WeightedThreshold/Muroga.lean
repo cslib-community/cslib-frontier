@@ -13,7 +13,6 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
-public import Mathlib.Data.Nat.Size
 public import Mathlib.LinearAlgebra.Span.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
@@ -25,8 +24,6 @@ import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -39,7 +36,7 @@ threshold `θ_int : ℤ` satisfying support preservation (`w_int i ≠ 0 → w i
 magnitude bounds `(w_int i).natAbs ^ 2 ≤ (k + 1) ^ (k + 1)` and
 `θ_int.natAbs ^ 2 ≤ (k + 1) ^ (k + 1)`. Since `(k + 1) ^ (k + 1) ≤ ((k + 1).factorial) ^ 2`, every
 integer weight and threshold is also at most `(k + 1).factorial` and fits in
-`murogaBitWidth k = k * (Nat.log 2 (k + 1) + 1)` bits.
+`k * (Nat.log 2 (k + 1) + 1)` bits (`factorial_succ_le_two_pow`).
 
 The proof restricts to the active coordinate support `ltfSupport w`, normalizes the separation
 margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tight_add_smul`, extracts
@@ -52,9 +49,10 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.intLtfEval`: computable integer-weight linear
-  threshold evaluation on `BitString k` with ties accepted.
-* `Cslib.Circuits.Boolean.WeightedThreshold.murogaBitWidth`: explicit `O(k log (k + 2))` bit-width
-  bound `k * (Nat.log 2 (k + 1) + 1)` satisfying `(k + 1).factorial ≤ 2 ^ murogaBitWidth k`.
+  threshold evaluation on `BitString k` with ties accepted (`.toNat`-product form matching
+  `ltfEval`; see `WeightedThreshold.evalLTF` in
+  `CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation` for the
+  `if`-sum form).
 
 ## Main results
 
@@ -63,12 +61,10 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval_sq_le`: Muroga's
   real-to-integer threshold theorem (Hadamard form, inclusive and strict realization with support
   preservation).
-* `Cslib.Circuits.Boolean.WeightedThreshold.factorial_succ_le_two_pow_murogaBitWidth`:
-  `(k + 1).factorial ≤ 2 ^ murogaBitWidth k`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.factorial_succ_le_two_pow`:
+  `(k + 1).factorial ≤ 2 ^ (k * (Nat.log 2 (k + 1) + 1))`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval`: factorial magnitude and
   `ℓ₁` corollary.
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_intLtfEval_eq_ltfEval_bitWidth`: bit-width
-  corollary bounding every integer weight and threshold by `2 ^ murogaBitWidth k`.
 
 ## References
 
@@ -86,7 +82,11 @@ namespace Cslib.Circuits.Boolean.WeightedThreshold
 open Finset Module Matrix
 
 /-- Integer-weight linear threshold function `decide (θ ≤ ∑ i, w i * (x i).toNat)` on
-`BitString k`, accepting ties to match `ltfEval`. -/
+`BitString k`, accepting ties to match `ltfEval`. This uses the `.toNat`-product form matching
+`ltfEval` and linear-algebraic dot products (`ltfEval_intCast`); for the extensionally equal
+`if`-sum form `∑ i, if y i then w i else 0` used by binary carry-chain synthesis (without
+publicly importing this module's matrix/span dependencies), see `WeightedThreshold.evalLTF` in
+`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation`. -/
 @[expose]
 def intLtfEval {k : ℕ} (w : Fin k → ℤ) (θ : ℤ) (x : BitString k) : Bool :=
   decide (θ ≤ ∑ i : Fin k, w i * (x i).toNat)
@@ -101,11 +101,6 @@ theorem ltfEval_intCast {k : ℕ} (w : Fin k → ℤ) (θ : ℤ) (x : BitString 
         ((∑ i : Fin k, w i * ((x i).toNat : ℤ) : ℤ) : ℝ) := by
     simp only [Int.cast_sum, Int.cast_mul, Int.cast_natCast]
   rw [hsum, Int.cast_le]
-
-/-- Explicit `O(k log (k + 2))` bit-width bound for Muroga's integer weights. -/
-@[expose]
-def murogaBitWidth (k : ℕ) : ℕ :=
-  k * (Nat.log 2 (k + 1) + 1)
 
 private theorem pow_succ_le_factorial_succ_sq (k : ℕ) :
     (k + 1) ^ (k + 1) ≤ ((k + 1).factorial) ^ 2 := by
@@ -125,47 +120,23 @@ private theorem pow_succ_le_factorial_succ_sq (k : ℕ) :
         Finset.prod_mul_distrib
     _ = m.factorial ^ 2 := by rw [Finset.prod_range_add_one_eq_factorial, hrefl, sq]
 
-private theorem factorial_succ_le_pow : ∀ k : ℕ, (k + 1).factorial ≤ (k + 1) ^ k
-  | 0 => by norm_num
-  | k + 1 => by
-    rw [Nat.factorial_succ]
-    calc (k + 2) * (k + 1).factorial
-        ≤ (k + 2) * (k + 1) ^ k := Nat.mul_le_mul_left (k + 2) (factorial_succ_le_pow k)
-      _ ≤ (k + 2) * (k + 2) ^ k :=
-          Nat.mul_le_mul_left (k + 2) (Nat.pow_le_pow_left (Nat.le_succ (k + 1)) k)
-      _ = (k + 2) ^ (k + 1) := by rw [pow_succ, mul_comm]
-
-/-- The `(k + 1).factorial` weight bound fits inside `2 ^ murogaBitWidth k`. -/
-theorem factorial_succ_le_two_pow_murogaBitWidth (k : ℕ) :
-    (k + 1).factorial ≤ 2 ^ murogaBitWidth k := by
+/-- The `(k + 1).factorial` weight bound fits inside `2 ^ (k * (Nat.log 2 (k + 1) + 1))`. -/
+theorem factorial_succ_le_two_pow (k : ℕ) :
+    (k + 1).factorial ≤ 2 ^ (k * (Nat.log 2 (k + 1) + 1)) := by
+  have hfac : (k + 1).factorial ≤ (k + 1) ^ k := by
+    rw [← Finset.prod_range_add_one_eq_factorial, Finset.prod_range_succ', Nat.zero_add, mul_one]
+    calc ∏ i ∈ Finset.range k, (i + 1 + 1)
+        ≤ ∏ _ ∈ Finset.range k, (k + 1) :=
+          Finset.prod_le_prod fun i hi => by
+            have := Finset.mem_range.mp hi
+            omega
+      _ = (k + 1) ^ k := by simp
   have hk : k + 1 ≤ 2 ^ (Nat.log 2 (k + 1) + 1) :=
     (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (k + 1)).le
   calc (k + 1).factorial
-      ≤ (k + 1) ^ k := factorial_succ_le_pow k
+      ≤ (k + 1) ^ k := hfac
     _ ≤ (2 ^ (Nat.log 2 (k + 1) + 1)) ^ k := Nat.pow_le_pow_left hk k
-    _ = 2 ^ murogaBitWidth k := by rw [← pow_mul, murogaBitWidth, mul_comm]
-
-/-- The bit size of `(2 * k + 2) * ((k + 1).factorial + 1)` is at most `(k + 2) ^ 2`. -/
-theorem size_mul_factorial_succ_le_sq (k : ℕ) :
-    Nat.size ((2 * k + 2) * ((k + 1).factorial + 1)) ≤ (k + 2) ^ 2 := by
-  rw [Nat.size_le]
-  have hfact : (k + 1).factorial ≤ (k + 1) ^ (k + 1) := Nat.factorial_le_pow _
-  have hpow : k + 1 < 2 ^ (k + 1) := Nat.lt_two_pow_self
-  have h1 : (k + 1) ^ (k + 1) ≤ 2 ^ ((k + 1) * (k + 1)) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left hpow.le _
-  have h2 : (k + 1).factorial + 1 ≤ 2 ^ (1 + (k + 1) * (k + 1)) := by
-    have : 0 < 2 ^ ((k + 1) * (k + 1)) := by positivity
-    rw [pow_add, pow_one]
-    omega
-  have h4 : 2 * k + 2 ≤ 2 ^ (k + 1) := by
-    have : k < 2 ^ k := Nat.lt_two_pow_self
-    rw [pow_succ]
-    omega
-  calc (2 * k + 2) * ((k + 1).factorial + 1)
-      ≤ 2 ^ (k + 1) * 2 ^ (1 + (k + 1) * (k + 1)) := Nat.mul_le_mul h4 h2
-    _ = 2 ^ (k + 1 + (1 + (k + 1) * (k + 1))) := by rw [← pow_add]
-    _ < 2 ^ ((k + 2) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
+    _ = 2 ^ (k * (Nat.log 2 (k + 1) + 1)) := by rw [← pow_mul, mul_comm]
 
 /-! ### Vertex descent and Hadamard–Cramer rounding for `{-1, 0, 1}` separation systems -/
 
@@ -280,9 +251,9 @@ private theorem det_natAbs_sq_le_pow_self {n : ℕ} (A : Matrix (Fin n) (Fin n) 
   exact_mod_cast hreal_sq
 
 /-- **Hadamard–Cramer integer rounding**: if a finite family of `{-1, 0, 1}` rows
-`R : ι → Fin m → ℤ` spans `ℝ^m` and admits a real vector `v` with `1 ≤ (toReal (R j)) ⬝ᵥ v` for
-all `j`, then there exists an integer vector `u : Fin m → ℤ` with `1 ≤ R j ⬝ᵥ u` for all `j` and
-`(u i).natAbs ^ 2 ≤ m ^ m` for all `i`. -/
+`R : ι → Fin m → ℤ` spans `ℝ^m` and admits a real vector `v` with
+`1 ≤ (fun i => (R j i : ℝ)) ⬝ᵥ v` for all `j`, then there exists an integer vector `u : Fin m → ℤ`
+with `1 ≤ R j ⬝ᵥ u` for all `j` and `(u i).natAbs ^ 2 ≤ m ^ m` for all `i`. -/
 theorem exists_int_sep_of_real_sep (R : ι → Fin m → ℤ)
     (hR : ∀ j i, (R j i).natAbs ≤ 1)
     (hspan : Submodule.span ℝ (Set.range fun j => (fun i => (R j i : ℝ))) = ⊤)
@@ -343,33 +314,21 @@ private theorem span_ltfRows_eq_top (N : ℕ) (sgn : BitString N → ℤ)
   set S := Submodule.span ℝ (Set.range fun x : BitString N =>
     toReal (sgn x • Fin.snoc (val x) (-1)))
   have hmem (x : BitString N) : toReal (Fin.snoc (val x) (-1)) ∈ S := by
-    have hsq : (sgn x : ℝ) * sgn x = 1 := by exact_mod_cast hsgn x
-    have hsmul : toReal (Fin.snoc (val x) (-1)) =
-        (sgn x : ℝ) • toReal (sgn x • Fin.snoc (val x) (-1)) := by
-      funext k
-      simp only [toReal, Pi.smul_apply, smul_eq_mul, Int.cast_mul, ← mul_assoc, hsq, one_mul]
-    rw [hsmul]
-    exact S.smul_mem _ (Submodule.subset_span ⟨x, rfl⟩)
+    convert S.smul_mem (sgn x : ℝ) (Submodule.subset_span ⟨x, rfl⟩) using 1
+    funext k
+    simp only [toReal, Pi.smul_apply, smul_eq_mul, Int.cast_mul, ← mul_assoc,
+      show (sgn x : ℝ) * sgn x = 1 by exact_mod_cast hsgn x, one_mul]
   have hlast : (Pi.single (Fin.last N) 1 : Fin (N + 1) → ℝ) ∈ S := by
     convert S.neg_mem (hmem fun _ => false) using 1
-    funext k
-    induction k using Fin.lastCases with
-    | last => simp [toReal]
-    | cast i => simp [toReal, val, Fin.castSucc_ne_last]
+    exact funext fun k => Fin.lastCases (by simp [toReal])
+      (fun _ => by simp [toReal, val, Fin.castSucc_ne_last]) k
   have hcast (i : Fin N) : (Pi.single i.castSucc 1 : Fin (N + 1) → ℝ) ∈ S := by
     convert S.add_mem (hmem fun j => decide (j = i)) hlast using 1
-    funext k
-    induction k using Fin.lastCases with
-    | last => simp [toReal, Fin.castSucc_ne_last]
-    | cast j =>
-      by_cases hij : j = i
-      · subst hij; simp [toReal, val, Fin.castSucc_ne_last]
-      · simp [toReal, val, hij, Fin.castSucc_ne_last, (Fin.castSucc_injective N).ne hij]
+    exact funext fun k => Fin.lastCases (by simp [toReal, Fin.castSucc_ne_last])
+      (fun j => by by_cases hj : j = i <;> simp [toReal, val, Fin.castSucc_inj, hj]) k
   rw [eq_top_iff, ← (Pi.basisFun ℝ (Fin (N + 1))).span_eq, Submodule.span_le]
   rintro _ ⟨k, rfl⟩
-  induction k using Fin.lastCases with
-  | last => simpa using hlast
-  | cast i => simpa using hcast i
+  exact Fin.lastCases (by simpa using hlast) (fun i => by simpa using hcast i) k
 
 private theorem exists_real_sep_of_ltf {N : ℕ} (w : Fin N → ℝ) (θ : ℝ) :
     ∃ v : Fin (N + 1) → ℝ, ∀ x : BitString N,
@@ -381,42 +340,29 @@ private theorem exists_real_sep_of_ltf {N : ℕ} (w : Fin N → ℝ) (θ : ℝ) 
   have hdot (v : Fin N → ℝ) (t : ℝ) (x : BitString N) :
       toReal (sgn x • Fin.snoc (fun i : Fin N => ((x i).toNat : ℤ)) (-1)) ⬝ᵥ Fin.snoc v t =
         (sgn x : ℝ) * ((∑ i : Fin N, v i * (x i).toNat) - t) := by
-    have hrow : toReal (sgn x • Fin.snoc (fun i : Fin N => ((x i).toNat : ℤ)) (-1)) =
-        Fin.snoc (fun i => (sgn x : ℝ) * ((x i).toNat : ℝ)) (-(sgn x : ℝ)) := by
-      funext k
-      induction k using Fin.lastCases <;> simp [toReal]
-    rw [hrow, snoc_dotProduct_snoc]
+    rw [show toReal (sgn x • Fin.snoc (fun i : Fin N => ((x i).toNat : ℤ)) (-1)) =
+        Fin.snoc (fun i => (sgn x : ℝ) * ((x i).toNat : ℝ)) (-(sgn x : ℝ)) from
+        funext fun k => Fin.lastCases (by simp [toReal]) (fun _ => by simp [toReal]) k,
+      snoc_dotProduct_snoc]
     sum_ring [dotProduct]
   set F : Finset (BitString N) := univ.filter fun x => ltfEval w θ x = false
   by_cases hF : F.Nonempty
   · set m := F.sup' hF sumW
-    have hm_lt : m < θ :=
-      (sup'_lt_iff hF).mpr fun x hx => by
-        have hfx : ltfEval w θ x = false := (mem_filter.mp hx).2
-        rw [ltfEval, decide_eq_false_iff_not, not_le] at hfx
-        exact hfx
+    have hm_lt : m < θ := (sup'_lt_iff hF).mpr fun x hx => by
+      simpa only [ltfEval, decide_eq_false_iff_not, not_le] using (mem_filter.mp hx).2
     set δ := (θ - m) / 2 with hδ_def
     have hδ : 0 < δ := by linarith
-    refine ⟨Fin.snoc (fun i => (1 / δ) * w i) ((1 / δ) * ((θ + m) / 2)), fun x => ?_⟩
-    rw [hdot]
-    have hfac : (∑ i : Fin N, (1 / δ) * w i * (x i).toNat) - (1 / δ) * ((θ + m) / 2) =
-        (sumW x - (θ + m) / 2) / δ := by
-      simp only [sumW, mul_assoc, ← Finset.mul_sum]; ring
-    rw [hfac]
+    refine ⟨Fin.snoc (fun i => δ⁻¹ * w i) (δ⁻¹ * ((θ + m) / 2)), fun x => ?_⟩
+    rw [hdot, show (∑ i : Fin N, δ⁻¹ * w i * (x i).toNat) - δ⁻¹ * ((θ + m) / 2) =
+        δ⁻¹ * (sumW x - (θ + m) / 2) by sum_ring [sumW], inv_mul_eq_div]
     cases hfx : ltfEval w θ x
-    · have hle_m : sumW x ≤ m := le_sup' sumW (mem_filter.mpr ⟨mem_univ x, hfx⟩)
-      simp only [sgn, hfx, Bool.false_eq_true, ↓reduceIte, Int.cast_neg, Int.cast_one]
-      rw [neg_one_mul, ← neg_div, le_div_iff₀ hδ]
-      linarith
-    · have hge_θ : θ ≤ sumW x := by simpa only [ltfEval, decide_eq_true_eq] using hfx
-      simp only [sgn, hfx, ↓reduceIte, Int.cast_one, one_mul, le_div_iff₀ hδ]
-      linarith
+    · rw [show (sgn x : ℝ) = -1 by simp [sgn, hfx], neg_one_mul, ← neg_div, le_div_iff₀ hδ]
+      linarith [le_sup' (s := F) sumW (mem_filter.mpr ⟨mem_univ x, hfx⟩)]
+    · rw [show (sgn x : ℝ) = 1 by simp [sgn, hfx], one_mul, le_div_iff₀ hδ]
+      linarith [show θ ≤ sumW x by simpa only [ltfEval, decide_eq_true_eq] using hfx]
   · refine ⟨Fin.snoc (fun _ => 0) (-1), fun x => ?_⟩
     rw [hdot]
-    have htr : ltfEval w θ x = true := by
-      by_contra h
-      exact hF ⟨x, mem_filter.mpr ⟨mem_univ x, Bool.eq_false_iff.mpr h⟩⟩
-    simp [sgn, htr]
+    simp [sgn, Bool.eq_true_of_not_eq_false fun h => hF ⟨x, mem_filter.mpr ⟨mem_univ x, h⟩⟩]
 
 /-- **Muroga's Real-to-Integer Linear Threshold Weight-Bounding Theorem (Hadamard form).**
 For every `k : ℕ`, real weight vector `w : Fin k → ℝ`, and real threshold `θ : ℝ`, there exist
@@ -439,83 +385,65 @@ theorem exists_intLtfEval_eq_ltfEval_sq_le {k : ℕ} (w : Fin k → ℝ) (θ : �
   let e : Fin k' ≃ S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
   let w' : Fin k' → ℝ := fun j => w (e j)
   let sgn : BitString k' → ℤ := fun y => if ltfEval w' θ y then 1 else -1
-  let R : BitString k' → Fin (k' + 1) → ℤ :=
-    fun y => sgn y • Fin.snoc (fun j : Fin k' => ((y j).toNat : ℤ)) (-1)
+  let R (y : BitString k') : Fin (k' + 1) → ℤ := sgn y • Fin.snoc (fun j => (y j).toNat) (-1)
   have hR (y : BitString k') (idx : Fin (k' + 1)) : (R y idx).natAbs ≤ 1 := by
-    have hs : (sgn y).natAbs = 1 := by simp only [sgn]; split_ifs <;> rfl
-    simp only [R, Pi.smul_apply, smul_eq_mul, Int.natAbs_mul, hs, one_mul]
-    induction idx using Fin.lastCases with
-    | last => simp
-    | cast j => simpa using Bool.toNat_le (y j)
-  have hspan := span_ltfRows_eq_top k' sgn fun y => by simp only [sgn]; split_ifs <;> norm_num
-  obtain ⟨u, hu, hub⟩ := exists_int_sep_of_real_sep R hR hspan (exists_real_sep_of_ltf w' θ)
+    simp only [R, Pi.smul_apply, smul_eq_mul, Int.natAbs_mul,
+      show (sgn y).natAbs = 1 by cases h : ltfEval w' θ y <;> simp [sgn, h], one_mul]
+    exact Fin.lastCases (by simp) (fun j => by simpa using Bool.toNat_le (y j)) idx
+  obtain ⟨u, hu, hub⟩ := exists_int_sep_of_real_sep R hR
+    (span_ltfRows_eq_top k' sgn fun y => by cases h : ltfEval w' θ y <;> simp [sgn, h])
+    (exists_real_sep_of_ltf w' θ)
   let w_int : Fin k → ℤ := fun i => if h : i ∈ S then u (e.symm ⟨i, h⟩).castSucc else 0
   let θ_int : ℤ := u (Fin.last k')
   have hpow : (k' + 1) ^ (k' + 1) ≤ (k + 1) ^ (k + 1) :=
     (Nat.pow_le_pow_left (by omega) _).trans (Nat.pow_le_pow_right (by omega) (by omega))
-  have hsumR (x : BitString k) :
-      ∑ i : Fin k, w i * (x i).toNat = ∑ j : Fin k', w' j * (x (e j)).toNat := by
-    rw [← sum_subset (subset_univ S) fun i _ hi => by
-      rw [mem_ltfSupport, not_not] at hi; simp [hi]]
-    exact (sum_coe_sort S fun i => w i * (x i).toNat).symm.trans
-      (Fintype.sum_equiv e (fun j : Fin k' => w' j * (x (e j)).toNat)
-        (fun s : S => w s * (x s).toNat) fun _ => rfl).symm
+  have hsum_supp {α : Type} [AddCommMonoid α] (f : Fin k → α) (hf : ∀ i ∉ S, f i = 0) :
+      ∑ i : Fin k, f i = ∑ j : Fin k', f (e j) :=
+    (sum_subset (subset_univ S) fun i _ hi => hf i hi).symm.trans <|
+      (sum_coe_sort S f).symm.trans
+        (Fintype.sum_equiv e (fun j => f (e j)) (fun s : S => f s) fun _ => rfl).symm
   have hsumZ (x : BitString k) :
-      ∑ i : Fin k, w_int i * (x i).toNat = ∑ j : Fin k', u j.castSucc * (x (e j)).toNat := by
-    rw [← sum_subset (subset_univ S) fun i _ hi => by simp [w_int, hi]]
-    exact (sum_coe_sort S fun i => w_int i * (x i).toNat).symm.trans
-      (Fintype.sum_equiv e.symm (fun s : S => w_int s * (x s).toNat)
-        (fun j : Fin k' => u j.castSucc * (x (e j)).toNat) fun s => by
-          simp [w_int, s.property])
-  have hsep (x : BitString k) :
-      1 ≤ (if ltfEval w θ x then (1 : ℤ) else -1) *
-        ((∑ i : Fin k, w_int i * (x i).toNat) - θ_int) := by
+      ∑ i : Fin k, w_int i * (x i).toNat = ∑ j : Fin k', u j.castSucc * (x (e j)).toNat :=
+    (hsum_supp _ fun i hi => by simp [w_int, hi]).trans <|
+      sum_congr rfl fun j _ => by simp [w_int, (e j).property]
+  have hreal (x : BitString k) :
+      intLtfEval w_int θ_int x = ltfEval w θ x ∧
+      decide (θ_int < ∑ i : Fin k, w_int i * (x i).toNat) = ltfEval w θ x := by
     have hltf : ltfEval w θ x = ltfEval w' θ (fun j => x (e j)) := by
-      simp only [ltfEval, hsumR]
+      simp only [ltfEval, w', hsum_supp (fun i => w i * ((x i).toNat : ℝ)) fun i hi => by
+        simp [not_not.mp (mt (mem_ltfSupport w i).mpr hi)]]
     have h1 := hu (fun j => x (e j))
-    have hu_snoc : u = Fin.snoc (fun j : Fin k' => u j.castSucc) θ_int := by
-      funext idx; induction idx using Fin.lastCases <;> simp [θ_int]
-    have hrow : R (fun j => x (e j)) ⬝ᵥ u =
-        sgn (fun j => x (e j)) * ((∑ i : Fin k, w_int i * (x i).toNat) - θ_int) := by
-      rw [hu_snoc, show R (fun j => x (e j)) = _ from rfl, smul_dotProduct, snoc_dotProduct_snoc,
-        hsumZ, smul_eq_mul]
-      simp only [dotProduct]
-      rw [Finset.sum_congr rfl fun j _ => mul_comm ((x (e j)).toNat : ℤ) (u j.castSucc)]
-      ring
-    rw [hrow] at h1
-    simpa only [sgn, ← hltf] using h1
-  refine ⟨w_int, θ_int, fun x => ?_, fun x => ?_, fun i hi => ?_, fun i => ?_,
-    (hub (Fin.last k')).trans hpow⟩
-  · have h := hsep x
-    cases hf : ltfEval w θ x <;> simp only [hf, intLtfEval, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    · exact decide_eq_false (by omega)
-    · exact decide_eq_true (by omega)
-  · have h := hsep x
-    cases hf : ltfEval w θ x <;> simp only [hf, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    · exact decide_eq_false (by omega)
-    · exact decide_eq_true (by omega)
-  · by_contra h0
-    have hnot : i ∉ S := by simp [S, h0]
-    exact hi (by simp [w_int, hnot])
-  · by_cases hi : i ∈ S
-    · simp only [w_int, hi, ↓reduceDIte]
-      exact (hub _).trans hpow
-    · simp [w_int, hi]
+    rw [show u = Fin.snoc (fun j : Fin k' => u j.castSucc) θ_int from
+        funext fun idx => Fin.lastCases (by simp [θ_int]) (fun _ => by simp) idx,
+      show R (fun j => x (e j)) = _ from rfl, smul_dotProduct, snoc_dotProduct_snoc, smul_eq_mul,
+      show (fun j : Fin k' => ((x (e j)).toNat : ℤ)) ⬝ᵥ (fun j => u j.castSucc) =
+        ∑ i : Fin k, w_int i * (x i).toNat from
+          (Finset.sum_congr rfl fun j _ => mul_comm _ _).trans (hsumZ x).symm] at h1
+    cases hf : ltfEval w θ x <;>
+      simp only [hf, hltf.symm, sgn, intLtfEval, Bool.false_eq_true, ↓reduceIte] at h1 ⊢
+    · exact ⟨decide_eq_false (by omega), decide_eq_false (by omega)⟩
+    · exact ⟨decide_eq_true (by omega), decide_eq_true (by omega)⟩
+  refine ⟨w_int, θ_int, fun x => (hreal x).1, fun x => (hreal x).2,
+    fun i hi h0 => hi (by simp [w_int, S, h0]), fun i => ?_, (hub (Fin.last k')).trans hpow⟩
+  by_cases hi : i ∈ S
+  · simpa only [w_int, hi, ↓reduceDIte] using (hub _).trans hpow
+  · simp [w_int, hi]
 
 /-- **Muroga's Theorem (factorial corollary).**
 Derived from `exists_intLtfEval_eq_ltfEval_sq_le` and `pow_succ_le_factorial_succ_sq`: every real
-linear threshold function has integer weights and threshold bounded by `(k + 1).factorial` (and
-`ℓ₁`-norm at most `k * (k + 1).factorial`), realizing `ltfEval w θ` both inclusively and
-strictly. -/
+linear threshold function has support-preserving integer weights and threshold bounded by
+`(k + 1).factorial` (and `ℓ₁`-norm at most `k * (k + 1).factorial`), realizing `ltfEval w θ` both
+inclusively and strictly. -/
 theorem exists_intLtfEval_eq_ltfEval {k : ℕ} (w : Fin k → ℝ) (θ : ℝ) :
     ∃ (w_int : Fin k → ℤ) (θ_int : ℤ),
       (∀ x : BitString k, intLtfEval w_int θ_int x = ltfEval w θ x) ∧
       (∀ x : BitString k,
         decide (θ_int < ∑ i : Fin k, w_int i * (x i).toNat) = ltfEval w θ x) ∧
+      (∀ i : Fin k, w_int i ≠ 0 → w i ≠ 0) ∧
       (∀ i : Fin k, (w_int i).natAbs ≤ (k + 1).factorial) ∧
       θ_int.natAbs ≤ (k + 1).factorial ∧
       (∑ i : Fin k, (w_int i).natAbs) ≤ k * (k + 1).factorial := by
-  obtain ⟨w_int, θ_int, heq, hstrict, _, hw_sq, hθ_sq⟩ := exists_intLtfEval_eq_ltfEval_sq_le w θ
+  obtain ⟨w_int, θ_int, heq, hstrict, hsupp, hw_sq, hθ_sq⟩ := exists_intLtfEval_eq_ltfEval_sq_le w θ
   have hfac_sq := pow_succ_le_factorial_succ_sq k
   have hw_abs (i : Fin k) : (w_int i).natAbs ≤ (k + 1).factorial :=
     (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp ((hw_sq i).trans hfac_sq)
@@ -523,21 +451,6 @@ theorem exists_intLtfEval_eq_ltfEval {k : ℕ} (w : Fin k → ℝ) (θ : ℝ) :
     (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp (hθ_sq.trans hfac_sq)
   have hW₁_le : (∑ i : Fin k, (w_int i).natAbs) ≤ k * (k + 1).factorial :=
     (Finset.sum_le_sum fun i _ => hw_abs i).trans_eq (by simp)
-  exact ⟨w_int, θ_int, heq, hstrict, hw_abs, hθ_abs, hW₁_le⟩
-
-/-- **Muroga's Theorem (bit-width corollary).**
-Every `k`-ary real-weight linear threshold function equals `intLtfEval w_int θ_int` (and strictly
-`θ_int < ∑ i, w_int i * (x i).toNat`) for integer weights and threshold bounded in magnitude by
-`2 ^ murogaBitWidth k`, where `murogaBitWidth k = k * (Nat.log 2 (k + 1) + 1)`. -/
-theorem exists_intLtfEval_eq_ltfEval_bitWidth {k : ℕ} (w : Fin k → ℝ) (θ : ℝ) :
-    ∃ (w_int : Fin k → ℤ) (θ_int : ℤ),
-      (∀ x : BitString k, intLtfEval w_int θ_int x = ltfEval w θ x) ∧
-      (∀ x : BitString k,
-        decide (θ_int < ∑ i : Fin k, w_int i * (x i).toNat) = ltfEval w θ x) ∧
-      (∀ i : Fin k, (w_int i).natAbs ≤ 2 ^ murogaBitWidth k) ∧
-      θ_int.natAbs ≤ 2 ^ murogaBitWidth k := by
-  obtain ⟨w_int, θ_int, heq, hstrict, hw, hθ, _⟩ := exists_intLtfEval_eq_ltfEval w θ
-  have hfac := factorial_succ_le_two_pow_murogaBitWidth k
-  exact ⟨w_int, θ_int, heq, hstrict, fun i => (hw i).trans hfac, hθ.trans hfac⟩
+  exact ⟨w_int, θ_int, heq, hstrict, hsupp, hw_abs, hθ_abs, hW₁_le⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold

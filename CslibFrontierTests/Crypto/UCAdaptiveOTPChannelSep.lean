@@ -12,18 +12,22 @@ import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.MaskConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.IID
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # UC adaptive OTP channel separation, erasing DDH, dynamic concrete, and dummy-adversary tests
@@ -107,21 +111,22 @@ example (wK wC : List Bool) :
 
 -- Write-once coin extraction: returns `none` on `none`/empty tape and extracts the first logged
 -- `ProbComp.unifFin` draw on a one-record tape.
-example : bhExtractFirstCoin none = none := rfl
+example : firstLoggedCoin (In := SmtInput) (Out := List Bool) (View := BHView) none = none := rfl
 
-example : bhExtractFirstCoin (some []) = none := rfl
+example :
+    firstLoggedCoin (In := SmtInput) (Out := List Bool) (View := BHView) (some []) = none := rfl
 
 example :
     let r : PartyActivationRecord SmtInput (List Bool) BHView :=
       { input := .recv, output := none, coins := [⟨10, ⟨3, by decide⟩⟩],
         postView := .receiver none none }
-    bhExtractFirstCoin (some [r]) = some 3 := rfl
+    firstLoggedCoin (some [r]) = some 3 := rfl
 
 -- `bhSepCheck` rejects an `.erasing` report (`tape := none`).
 example :
     bhSepCheck schnorrDecodableGroups d23 false [] [] []
       { current := { current := .receiver none none, tape := none }, history := none } = false := by
-  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin]
+  simp only [bhSepCheck, bhSepCheckElem, firstLoggedCoin]
   cases schnorrDecodableGroups.decode d23 [] <;> rfl
 
 -- Concrete DH exclusivity witness on `d23`: for the actual honest transcript `(A, B, c)` produced
@@ -146,7 +151,7 @@ private theorem bhSepCheck_honestStateC_exclusivity (F : DecodablePrimeOrderGrou
         F.generator desc) := fun h => by
     rw [smul_smul, smul_smul, mul_comm] at h
     exact F.generator_ne_zero desc (add_right_cancel (h.symm.trans (zero_add _).symm))
-  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin, wA, wB, wC, st, bhHonestStateC,
+  simp only [bhSepCheck, bhSepCheckElem, firstLoggedCoin, wA, wB, wC, st, bhHonestStateC,
     Option.getD_some, r, rep, F.decode_encode, ↓reduceIte, Bool.false_eq_true, zero_add,
     decide_eq_true_eq, decide_eq_false_iff_not, not_and]
   exact ⟨⟨trivial, by rw [smul_smul, smul_smul, mul_comm]⟩, fun _ => hne⟩
@@ -300,6 +305,54 @@ example :
       (schnorrDecodableGroups.order (constD23 0) : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0) by
     change ((11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0)
     norm_num] at hddh
+
+/-! ### `ErasingSim`: concrete lazy `c - m` equivocation against live `adaptiveRouter` on `d23` -/
+
+-- Concrete lazy equivocation (`lazyRecvKey = true`) on `d23` (`q = 11`) against the real
+-- `adaptiveRouter .adaptive (fsmtGroupAdaptive ...)` from a live undelivered `SmtState`: given
+-- simulated ciphertext `c = 2•g` and live ideal plaintext `m = 7•g`, `bhSimBody (.corrupt 1)`
+-- corrupts party `1` on the router, triggers `.net .deliver`, reads `m` via `.party 1 .recv`
+-- (exercising both `1 ∈ corrupted` and `delivered = true`), computes the wrap-around key
+-- `2•g - 7•g = 6•g (mod 11)`, clears `lazyRecvKey := false`, and leaves `corrupted = {1}` and
+-- `delivered = true` on the router.
+example :
+    let g := schnorrDecodableGroups.generator d23
+    let q := schnorrDecodableGroups.order d23
+    let wC := schnorrDecodableGroups.encode d23 ((2 : ZMod q) • g)
+    let wM := schnorrDecodableGroups.encode d23 ((7 : ZMod q) • g)
+    let wK := schnorrDecodableGroups.encode d23 ((6 : ZMod q) • g)
+    let stLazy : BHSimState :=
+      { bh := { pubC := some wC, senderSent := true }, lazyRecvKey := true }
+    let smt0 : SmtState :=
+      { secParam := 0, msg := some wM, armed := true, live := true,
+        receiverActive := true, delivered := false }
+    let rs0 : AdaptiveRouterState
+        ((fsmtGroupAdaptive schnorrDecodableGroups constD23).machine 0).State
+        (Option (List Bool)) 2 :=
+      { inner := smt0, corrupted := ∅, trace := fun _ => [] }
+    (Machine.closeEval
+      ((adaptiveRouter .adaptive (fsmtGroupAdaptive schnorrDecodableGroups constD23) 0 ∅).runFrom
+        (liftAdaptiveNet (bhSimBody schnorrDecodableGroups d23 (.corrupt 1) stLazy))
+        rs0)).map (fun (res, rs') => (res, rs'.corrupted, rs'.inner.delivered)) =
+      PMF.pure
+        ((.corrupt (some { current := .receiver (some wK) none, history := none }),
+          { bh := { pubC := some wC, senderSent := true, corrupted := {1}, recvKey := some wK },
+            lazyRecvKey := false }),
+         ({1} : Finset (Fin 2)), true) := by
+  intro g q wC wM wK stLazy smt0 rs0
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hsub : ((2 : ZMod q) • g) - ((7 : ZMod q) • g) = ((6 : ZMod q) • g) := by
+    rw [← sub_smul]
+    congr 1
+  simp only [bhSimBody, stLazy, rs0, smt0, bhViewOf, queryNet, liftAdaptiveNet,
+    Machine.liftRightProgram_bind, Machine.liftRightProgram_pure, Machine.liftRightProgram_query,
+    Finset.notMem_empty, Finset.insert_empty, Finset.mem_singleton,
+    h10, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+    adaptiveRouter, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive,
+    AdaptiveProtocol.recordSnapshot, SmtState.backdoor, SmtState.input, StateT.run,
+    ProbOracleComp.sample_pure, pure_bind, Option.bind_some,
+    schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
+    Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
 
@@ -958,5 +1011,428 @@ example (P : AdaptiveProtocol 1 Unit Unit Unit Unit Unit)
   ⟨adaptiveExec_dummyAdversary .adaptive P (fun _ => ∅) Zdummy κ z,
     adaptiveAdvantage_compAdaptiveSim .adaptive P P
       (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) A Z κ z⟩
+
+section ConcreteAdaptiveToStatic
+
+private def noisyBitReal : AdaptiveProtocol 2 Unit Bool Unit Unit Unit where
+  machine _ := {
+    State := Bool
+    init := (· == (0 : Fin 4)) <$> ProbComp.unifFin 3
+    handle
+      | .inl (_, _), b => pure (some b, b)
+      | .inr _, b => pure ((), b) }
+  view _ _ _ := ()
+  onCorrupt _ _ b := b
+  memory := .erasing
+
+private def noisyBitIdeal : AdaptiveProtocol 2 Unit Bool Unit Unit Unit where
+  machine _ := {
+    State := Bool
+    init := pure false
+    handle
+      | .inl (_, _), b => pure (some b, b)
+      | .inr _, b => pure ((), b) }
+  view _ _ _ := ()
+  onCorrupt _ _ b := b
+  memory := .erasing
+
+private theorem applyInitialCorruptions_const_onCorrupt
+    (P : AdaptiveProtocol 2 Unit Bool Unit Unit Unit)
+    (hcor : ∀ κ i s, P.onCorrupt κ i s = s)
+    (κ : ℕ) (C : Finset (Fin 2)) (s : (P.machine κ).State) :
+    P.applyInitialCorruptions κ C s = s := by
+  simp only [AdaptiveProtocol.applyInitialCorruptions, List.finRange_succ, List.finRange_zero,
+    List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, hcor, ite_self]
+
+private theorem noisyBitReal_runFrom_eq_ideal {AdvQ AdvR : Type}
+    (A : AdaptiveAdversary 2 Unit Bool Unit Unit Unit AdvQ AdvR)
+    (Z : AdaptiveEnvironment 2 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (sA : (A.machine κ).State) (b : Bool) :
+    Prod.fst <$> (adaptiveExecMachine .adaptive noisyBitReal A κ).runFrom (Z κ z)
+        (sA, { inner := b, corrupted := A.initial κ, trace := fun _ => [()] }) =
+      Prod.fst <$> (adaptiveExecMachine .adaptive noisyBitIdeal A κ).runFrom (Z κ z)
+        (sA, { inner := b, corrupted := A.initial κ, trace := fun _ => [()] }) := by
+  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
+  refine Machine.runFrom_intertwine _ _ (fun _ => True) (· = ·) (Z κ z)
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
+    _ _ rfl _ _ (fun _ _ _ h => by rw [h])
+    fun q x₁ x₂ k₁ k₂ _ hx hcont => by
+      subst hx
+      rcases x₁ with ⟨sA₁, r₁⟩
+      rcases q with (⟨i, u⟩ | _) | a
+      · rw [show ((adaptiveExecMachine .adaptive noisyBitReal A κ).handle
+              (.inl (.party i u))).run (sA₁, r₁) = _ from
+            adaptiveExecMachine_handle_inl_party ..]
+        exact bind_congr fun r => hcont r.1 r.2 r.2 rfl
+      · rw [show ((adaptiveExecMachine .adaptive noisyBitReal A κ).handle
+              (.inl .status)).run (sA₁, r₁) = _ from
+            adaptiveExecMachine_handle_inl_status ..]
+        exact bind_congr fun r => hcont r.1 r.2 r.2 rfl
+      · dsimp only [adaptiveExecMachine, Machine.comp, liftAdaptiveAdversary, Machine.liftRight,
+          StateT.run]
+        refine Eq.trans (bind_map_left _ _ _) (Eq.trans ?_ (bind_map_left _ _ _).symm)
+        refine Machine.runFrom_intertwine _ _ (fun _ => True) (· = ·) _
+          (OracleComp.QueriesSatisfy.of_forall (fun rq => by cases rq <;> trivial) _)
+          _ _ rfl _ _ (fun r s₁' s₂' h => hcont r.1 (r.2, s₁') (r.2, s₂') (by rw [h]))
+          fun rq r₁' r₂' _ _ _ hr hrc => by
+            subst hr
+            dsimp only [adaptiveRouter, noisyBitReal, noisyBitIdeal]
+            exact bind_congr fun r => hrc r.1 r.2 r.2 rfl
+
+private theorem noisyBitReal_adaptiveEmulates_quarter :
+    AdaptiveEmulatesWithin .adaptive noisyBitReal noisyBitIdeal Polynomial.X
+      (fun _ _ _ => (1 / 4 : ℝ≥0)) := by
+  intro AdvQ AdvR A pA hA
+  refine ⟨A, pA, hA, fun κ => by simp only [Polynomial.eval_X]; omega, fun Z _ _ κ z => ?_⟩
+  let runAt (b : Bool) : PMF Bool :=
+    Machine.closeEval (ProbOracleComp.sample (A.machine κ).init >>= fun sA =>
+      Prod.fst <$> (adaptiveExecMachine .adaptive noisyBitReal A κ).runFrom (Z κ z)
+        (sA, { inner := b, corrupted := A.initial κ, trace := fun _ => [()] }))
+  have hreal : (adaptiveExec .adaptive noisyBitReal A Z κ z).eval =
+      ((Probability.PMF.uniformOfFintype (Fin 4)).map (· == (0 : Fin 4))).bind runAt := by
+    refine (congrArg Machine.closeEval
+      (sample_adaptiveExecMachine_init .adaptive noisyBitReal A κ _)).trans ?_
+    rw [Machine.closeEval_bind]
+    have hinit : Machine.closeEval (ProbOracleComp.sample (noisyBitReal.machine κ).init) =
+        (Probability.PMF.uniformOfFintype (Fin 4)).map (· == (0 : Fin 4)) := by
+      change (noisyBitReal.machine κ).init.eval = _
+      dsimp only [noisyBitReal]
+      rw [ProbComp.eval_map, ProbComp.eval_unifFin]
+    rw [hinit]
+    refine congrArg (PMF.bind _) (funext fun b => ?_)
+    simp only [applyInitialCorruptions_const_onCorrupt noisyBitReal (fun _ _ _ => rfl), runAt]
+    rfl
+  have hideal : (adaptiveExec .adaptive noisyBitIdeal A Z κ z).eval = runAt false := by
+    refine (congrArg Machine.closeEval
+      (sample_adaptiveExecMachine_init .adaptive noisyBitIdeal A κ _)).trans ?_
+    simp only [applyInitialCorruptions_const_onCorrupt noisyBitIdeal (fun _ _ _ => rfl)]
+    dsimp only [noisyBitIdeal]
+    rw [ProbOracleComp.sample_pure, pure_bind]
+    refine congrArg Machine.closeEval (bind_congr fun sA => ?_)
+    exact (noisyBitReal_runFrom_eq_ideal A Z κ z sA false).symm
+  rw [adaptiveAdvantage, hreal, hideal, ← NNReal.coe_le_coe, Game.coe_advantage,
+    Game.succProbability, Game.succProbability]
+  have hprob :
+      ((((Probability.PMF.uniformOfFintype (Fin 4)).map (· == (0 : Fin 4))).bind runAt)
+          true).toReal =
+        (1 / 4 : ℝ) * (runAt true true).toReal + (3 / 4 : ℝ) * (runAt false true).toReal := by
+    rw [PMF.bind_map, PMF.bind_apply, tsum_fintype,
+      ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)),
+      Fin.sum_univ_four]
+    simp only [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat,
+      ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat, Function.comp_apply]
+    change (4 : ℝ)⁻¹ * (runAt true true).toReal + (4 : ℝ)⁻¹ * (runAt false true).toReal +
+        (4 : ℝ)⁻¹ * (runAt false true).toReal + (4 : ℝ)⁻¹ * (runAt false true).toReal = _
+    ring
+  change
+    |((((Probability.PMF.uniformOfFintype (Fin 4)).map (· == (0 : Fin 4))).bind runAt)
+          true).toReal -
+        ((runAt false) true).toReal| ≤
+      _
+  rw [hprob]
+  have hbd (b : Bool) : 0 ≤ (runAt b true).toReal ∧ (runAt b true).toReal ≤ 1 :=
+    ⟨ENNReal.toReal_nonneg, by
+      simpa only [ENNReal.toReal_one] using
+        ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)⟩
+  have ⟨_, ht1⟩ := hbd true
+  have ⟨hf0, hf1⟩ := hbd false
+  have hle : |(1 / 4 : ℝ) * (runAt true true).toReal +
+      (3 / 4 : ℝ) * (runAt false true).toReal - (runAt false true).toReal| ≤ 1 / 4 :=
+    abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
+  simpa using hle
+
+private def adaptiveProbeProg :
+    ProbOracleComp (netSpec (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit))
+      (Unit × Unit) := do
+  let _ ← ProbOracleComp.query
+    (spec := netSpec (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit))
+    (AdaptiveNetQ.corrupt (NetQ := Unit) (1 : Fin 2))
+  let _ ← ProbOracleComp.query
+    (spec := netSpec (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit))
+    (AdaptiveNetQ.party (0 : Fin 2) ())
+  let _ ← ProbOracleComp.query
+    (spec := netSpec (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit))
+    (AdaptiveNetQ.net ())
+  pure ((), ())
+
+private def adaptiveProbeAdv (C : ℕ → Finset (Fin 2)) :
+    AdaptiveAdversary 2 Unit Bool Unit Unit Unit Unit Unit where
+  initial := C
+  machine _ := {
+    State := Unit
+    init := pure ()
+    handle _ _ := adaptiveProbeProg }
+
+private def staticProbeProg :
+    ProbOracleComp (netSpec (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit)) (Unit × Unit) := do
+  let _ ← ProbOracleComp.query
+    (spec := netSpec (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit)) (.inl ((0 : Fin 2), ()))
+  let _ ← ProbOracleComp.query
+    (spec := netSpec (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit)) (.inr ())
+  pure ((), ())
+
+private def staticProbeAdv : ExecAdversary 2 Unit Bool Unit Unit Unit Unit :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle _ _ := staticProbeProg }
+
+private theorem adaptiveProbeProg_isQueryBounded :
+    OracleComp.IsQueryBounded adaptiveProbeProg 3 :=
+  (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 2) fun _ =>
+    (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun _ =>
+      (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
+        OracleComp.IsCostBounded.pure (cost := fun _ => 1) _ 0
+
+private theorem staticProbeProg_isQueryBounded :
+    OracleComp.IsQueryBounded staticProbeProg 2 :=
+  (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun _ =>
+    (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
+      OracleComp.IsCostBounded.pure (cost := fun _ => 1) _ 0
+
+private def staticCheckEnv : Environment 2 Unit Bool Unit Unit :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Unit) (.inr ())
+    let out : Option Bool ←
+      ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Unit) (.inl ((1 : Fin 2), ()))
+    pure (out == some true)
+
+private theorem staticProbeAdv_polyBounded :
+    staticProbeAdv.PolyBounded (Polynomial.C 2) := fun κ _ => by
+  rw [Polynomial.eval_C]
+  exact ⟨OracleComp.IsCostBounded.pure _ 2, fun _ _ => staticProbeProg_isQueryBounded⟩
+
+private theorem staticCheckEnv_polyBounded :
+    staticCheckEnv.PolyBounded (Polynomial.C 2) := fun κ _ => by
+  rw [Polynomial.eval_C]
+  exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun _ =>
+    (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
+      OracleComp.IsCostBounded.pure (cost := fun _ => 1) _ 0
+
+private theorem adaptiveProbeProg_lift_runFrom (κ : ℕ) :
+    (adaptiveRouter .static noisyBitIdeal κ {0}).runFrom
+        (liftAdaptiveNet (n := 2) (In := Unit) (Out := Bool) adaptiveProbeProg)
+        { inner := false, corrupted := {0}, trace := fun _ => [()] } =
+      pure (((), ()),
+        { inner := false, corrupted := {0}, trace := fun _ => [(), (), ()] }) := by
+  let rs0 : AdaptiveRouterState Bool Unit 2 :=
+    { inner := false, corrupted := {0}, trace := fun _ => [()] }
+  let rs1 : AdaptiveRouterState Bool Unit 2 :=
+    { inner := false, corrupted := {0}, trace := fun _ => [(), ()] }
+  let rs2 : AdaptiveRouterState Bool Unit 2 :=
+    { inner := false, corrupted := {0}, trace := fun _ => [(), (), ()] }
+  have hL :
+      liftAdaptiveNet (n := 2) (In := Unit) (Out := Bool) adaptiveProbeProg =
+        (ProbOracleComp.query (.inr (AdaptiveNetQ.corrupt (1 : Fin 2))) >>= fun _ =>
+          ProbOracleComp.query (.inr (AdaptiveNetQ.party (0 : Fin 2) ())) >>= fun _ =>
+          ProbOracleComp.query (.inr (AdaptiveNetQ.net ())) >>= fun _ =>
+          pure ((), ())) := by
+    simp only [liftAdaptiveNet, Machine.liftRightProgram, adaptiveProbeProg,
+      OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
+      OracleComp.sumHandler, ProbOracleComp.query]
+  have h1 : ((adaptiveRouter .static noisyBitIdeal κ {0}).handle
+      (.inr (AdaptiveNetQ.corrupt (1 : Fin 2)))).run rs0 =
+      pure (AdaptiveNetR.corrupt none, rs0) := by
+    simp only [adaptiveRouter, StateT.run, rs0]
+    split_ifs with h
+    · exact absurd h (by decide)
+    · rfl
+  have h2 : ((adaptiveRouter .static noisyBitIdeal κ {0}).handle
+      (.inr (AdaptiveNetQ.party (0 : Fin 2) ()))).run rs0 =
+      pure (AdaptiveNetR.party (some false), rs1) := by
+    simp only [adaptiveRouter, noisyBitIdeal, AdaptiveProtocol.recordSnapshot, StateT.run, rs0, rs1]
+    split_ifs with h
+    · rfl
+    · exact absurd (by decide) h
+  have h3 : ((adaptiveRouter .static noisyBitIdeal κ {0}).handle
+      (.inr (AdaptiveNetQ.net ()))).run rs1 =
+      pure (AdaptiveNetR.net (), rs2) := by
+    simp only [adaptiveRouter, noisyBitIdeal, AdaptiveProtocol.recordSnapshot, StateT.run, rs1, rs2]
+    rfl
+  change (adaptiveRouter .static noisyBitIdeal κ {0}).runFrom
+      (liftAdaptiveNet (n := 2) (In := Unit) (Out := Bool) adaptiveProbeProg) rs0 =
+    pure (((), ()), rs2)
+  rw [hL, Machine.runFrom_query_bind_of_pure _ h1, Machine.runFrom_query_bind_of_pure _ h2,
+    Machine.runFrom_query_bind_of_pure _ h3]
+  rfl
+
+-- Budget bounds, `ucGame` lifting, and `toStaticUnit` non-vacuous execution.
+example (κ : ℕ) (z : List Bool) :
+    ((adaptiveProbeAdv (fun _ => {0})).clampStatic.machine κ).IsBounded 3 ∧
+      ((AdaptiveAdversary.ofStatic (View := Unit) staticProbeAdv (fun _ => {0})).machine
+        κ).IsBounded 2 ∧
+      ((adaptiveProbeAdv (fun _ => {0})).toStaticUnit κ {0}).IsBounded 3 ∧
+      ucGame noisyBitReal.toStatic staticProbeAdv ⟨{0}, staticCheckEnv, z⟩ κ =
+        adaptiveWorld .adaptive noisyBitReal
+          (AdaptiveAdversary.ofStatic staticProbeAdv (fun _ => {0}))
+          (⟨{0}, staticCheckEnv, z⟩ : UCTest 2 Unit Bool Unit Unit).toAdaptive κ ∧
+      ucGame noisyBitIdeal.toStatic (adaptiveProbeAdv (fun _ => {0})).toStaticUnit
+          ⟨{0}, staticCheckEnv, z⟩ κ =
+        PMF.pure false := by
+  have hA : ((adaptiveProbeAdv (fun _ => {0})).machine κ).IsBounded 3 :=
+    ⟨OracleComp.IsCostBounded.pure _ 3, fun _ _ => adaptiveProbeProg_isQueryBounded⟩
+  have hSt : (staticProbeAdv κ {0}).IsBounded 2 :=
+    ⟨OracleComp.IsCostBounded.pure _ 2, fun _ _ => staticProbeProg_isQueryBounded⟩
+  refine ⟨AdaptiveAdversary.isBounded_clampStatic hA, AdaptiveAdversary.isBounded_ofStatic hSt,
+    AdaptiveAdversary.isBounded_toStaticUnit hA,
+    ucGame_toStatic_eq_adaptiveWorld_ofStatic .adaptive noisyBitReal staticProbeAdv
+      (fun _ => {0}) ⟨{0}, staticCheckEnv, z⟩ κ rfl, ?_⟩
+  change (exec noisyBitIdeal.toStatic (adaptiveProbeAdv (fun _ => {0})).toStaticUnit
+    ((adaptiveProbeAdv (fun _ => {0})).initial κ) staticCheckEnv κ z).eval = PMF.pure false
+  rw [exec_toStatic_eq_adaptiveExec_static_toStaticUnit noisyBitIdeal rfl
+    (adaptiveProbeAdv (fun _ => {0})) staticCheckEnv κ z]
+  refine (congrArg Machine.closeEval (sample_adaptiveExecMachine_init .static noisyBitIdeal
+    (adaptiveProbeAdv (fun _ => {0})) κ _)).trans ?_
+  simp only [applyInitialCorruptions_const_onCorrupt noisyBitIdeal (fun _ _ _ => rfl)]
+  dsimp only [noisyBitIdeal, adaptiveProbeAdv, liftAdaptiveAdversary]
+  rw [ProbOracleComp.sample_pure, pure_bind, ProbOracleComp.sample_pure, pure_bind]
+  let M := adaptiveExecMachine .static noisyBitIdeal (adaptiveProbeAdv (fun _ => {0})) κ
+  let rs0 : AdaptiveRouterState Bool Unit 2 :=
+    { inner := false, corrupted := {0}, trace := fun _ => [()] }
+  let rs2 : AdaptiveRouterState Bool Unit 2 :=
+    { inner := false, corrupted := {0}, trace := fun _ => [(), (), ()] }
+  have hZ : staticCheckEnv.toAdaptive κ z =
+      (ProbOracleComp.query (.inr ()) >>= fun _ =>
+        ProbOracleComp.query (.inl (AdaptivePartyQ.party (1 : Fin 2) ())) >>=
+          fun (out : Option Bool) => pure (out == some true)) := by
+    simp only [Environment.toAdaptive, staticCheckEnv, liftPartyQuery,
+      OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
+      OracleComp.sumHandler, ProbOracleComp.query]
+    rfl
+  have hadv : (M.handle (.inr ())).run ((), rs0) = pure ((), ((), rs2)) :=
+    (congrArg (Equiv.prodAssoc _ _ _ <$> ·) (adaptiveProbeProg_lift_runFrom κ)).trans rfl
+  have hparty : (M.handle (.inl (AdaptivePartyQ.party (1 : Fin 2) ()))).run ((), rs2) =
+      pure (some false,
+        ((), { inner := false, corrupted := {0}, trace := fun _ => [(), (), (), ()] })) := by
+    refine (adaptiveExecMachine_handle_inl_party ..).trans ?_
+    simp only [noisyBitIdeal, AdaptiveProtocol.recordSnapshot, StateT.run, rs2]
+    split_ifs with h
+    · exact absurd h (by decide)
+    · rfl
+  have hrun : M.runFrom (staticCheckEnv.toAdaptive κ z) ((), rs0) =
+      pure (false,
+        ((), { inner := false, corrupted := {0}, trace := fun _ => [(), (), (), ()] })) := by
+    rw [hZ, Machine.runFrom_query_bind_of_pure _ hadv]
+    exact Machine.runFrom_query_bind_of_pure _ hparty _
+  change Machine.closeEval (Prod.fst <$> M.runFrom (staticCheckEnv.toAdaptive κ z) ((), rs0)) =
+    PMF.pure false
+  rw [hrun]
+  exact (congrArg Machine.closeEval (map_pure _ _)).trans (Machine.closeEval_pure false)
+
+-- Universe-polymorphic (`ULift.{1} ℕ`) concrete transfers, multi-corruption `{0}` / `{0, 1}`,
+-- and exact `κ = 0` (`ε = 2 ≥ 1`) vs. `κ = 1` (`ε = 1 / 4`) boundary.
+example (κ : ℕ) (z : List Bool) :
+    (∃ S : AdaptiveAdversary 2 Unit Bool Unit Unit Unit Unit Unit, S.NoNewCorrupt ∧
+      (∀ κ', (S.machine κ').IsBounded (κ' + (2 ^ κ' + 3))) ∧
+      Game.IndistinguishableWithin
+        (adaptiveWorld .static noisyBitReal (adaptiveProbeAdv (fun _ => {0})))
+        (adaptiveWorld .static noisyBitIdeal S)
+        (fun κ' (r : ULift.{1} ℕ) test => AdaptiveEnvWithin κ' r.down test)
+        (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    (∃ S_ad : AdaptiveAdversary 2 Unit Bool Unit Unit Unit Unit Unit,
+      (∀ κ', (S_ad.machine κ').IsBounded (κ' + (2 ^ κ' + 2))) ∧
+      Game.IndistinguishableWithin (ucGame noisyBitReal.toStatic staticProbeAdv)
+        (fun test κ' => adaptiveWorld .adaptive noisyBitIdeal S_ad test.toAdaptive κ')
+        (fun κ' (r : ULift.{1} ℕ) test => test.corrupted = {0} ∧ ucWithinCalls κ' r.down test)
+        (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    (∃ S_st : ExecAdversary 2 Unit Bool Unit Unit Unit Unit,
+      (∀ κ' C', (S_st κ' C').IsBounded (κ' + (2 ^ κ' + 2))) ∧
+      Game.IndistinguishableWithin (ucGame noisyBitReal.toStatic staticProbeAdv)
+        (ucGame noisyBitIdeal.toStatic S_st)
+        (fun κ' (r : ULift.{1} ℕ) test => ucWithinCalls κ' r.down test)
+        (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      Game.advantage (ucGame noisyBitReal.toStatic staticProbeAdv ⟨{0}, staticCheckEnv, z⟩ κ)
+        (ucGame noisyBitIdeal.toStatic S_st ⟨{0}, staticCheckEnv, z⟩ κ) ≤ 1 / 4 ∧
+      Game.advantage (ucGame noisyBitReal.toStatic staticProbeAdv ⟨{0, 1}, staticCheckEnv, z⟩ κ)
+        (ucGame noisyBitIdeal.toStatic S_st ⟨{0, 1}, staticCheckEnv, z⟩ κ) ≤ 1 / 4) ∧
+    (∃ S_bd : ExecAdversary 2 Unit Bool Unit Unit Unit Unit,
+      advantage noisyBitReal.toStatic noisyBitIdeal.toStatic staticProbeAdv S_bd {0}
+        staticCheckEnv 0 z ≤ 2 ∧
+      advantage noisyBitReal.toStatic noisyBitIdeal.toStatic staticProbeAdv S_bd {0}
+        staticCheckEnv 1 z ≤ 1 / 4) := by
+  have hA : ∀ κ', ((adaptiveProbeAdv (fun _ => {0})).machine κ').IsBounded (2 ^ κ' + 3) :=
+    fun κ' => ⟨OracleComp.IsCostBounded.pure _ (2 ^ κ' + 3),
+      fun _ _ => adaptiveProbeProg_isQueryBounded.mono (Nat.le_add_left 3 (2 ^ κ'))⟩
+  have hS_bd : ∀ κ' C', (staticProbeAdv κ' C').IsBounded (2 ^ κ' + 2) := fun κ' _ =>
+    ⟨OracleComp.IsCostBounded.pure _ (2 ^ κ' + 2),
+      fun _ _ => staticProbeProg_isQueryBounded.mono (Nat.le_add_left 2 (2 ^ κ'))⟩
+  obtain ⟨S, hno, hS, hInd1⟩ := adaptiveEmulatesWithin_to_static_game
+    noisyBitReal_adaptiveEmulates_quarter.static_of_adaptive
+    (adaptiveProbeAdv (fun _ => {0})) (fun κ' => 2 ^ κ' + 3) hA
+    (Resource := ULift.{1} ℕ) (Within := fun κ' r test => AdaptiveEnvWithin κ' r.down test)
+    (fun _ r => r.down) (fun _ _ _ h => h)
+  obtain ⟨S_ad, hSad, hInd2⟩ := adaptiveEmulatesWithin_to_staticUC_game
+    noisyBitReal_adaptiveEmulates_quarter staticProbeAdv (fun _ => {0}) (fun κ' => 2 ^ κ' + 2)
+    (fun κ' => hS_bd κ' {0}) (Resource := ULift.{1} ℕ)
+    (Within := fun κ' r test => test.corrupted = {0} ∧ ucWithinCalls κ' r.down test)
+    (fun _ r => r.down) (fun _ _ _ h => h.1) (fun _ _ _ h => h.2)
+  obtain ⟨S_st, hSst, hInd3⟩ := adaptiveEmulatesWithin_to_ucGame_of_unitErasing
+    (Q := noisyBitIdeal) rfl noisyBitReal_adaptiveEmulates_quarter.static_of_adaptive
+    staticProbeAdv (fun κ' => 2 ^ κ' + 2) hS_bd (Resource := ULift.{1} ℕ)
+    (Within := fun κ' r test => ucWithinCalls κ' r.down test) (fun _ r => r.down) (fun _ _ _ h => h)
+  have hZ : ucWithinCalls (n := 2) (In := Unit) (Out := Bool) (AdvQ := Unit) (AdvR := Unit)
+      κ 2 ⟨{0}, staticCheckEnv, z⟩ :=
+    (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun _ =>
+      (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
+        OracleComp.IsCostBounded.pure (cost := fun _ => 1) _ 0
+  have hlarge : AdaptiveEmulatesWithin .static noisyBitReal noisyBitIdeal Polynomial.X
+      (fun _ _ κ' => if κ' = 0 then (2 : ℝ≥0) else (1 / 4 : ℝ≥0)) :=
+    noisyBitReal_adaptiveEmulates_quarter.static_of_adaptive.mono
+      (fun _ _ κ' => by
+        split_ifs
+        · rw [← NNReal.coe_le_coe]
+          norm_num
+        · exact le_rfl)
+  obtain ⟨S_bd, _, _, _, hadv⟩ :=
+    (adaptiveEmulatesWithin_to_static_emulatesWithin_of_unitErasing
+      (Q := noisyBitIdeal) rfl hlarge) Unit Unit staticProbeAdv (Polynomial.C 2)
+      staticProbeAdv_polyBounded
+  exact ⟨⟨S, hno, fun κ' => by simpa only [Polynomial.eval_X] using hS κ', hInd1⟩,
+    ⟨S_ad, fun κ' => by simpa only [Polynomial.eval_X] using hSad κ', hInd2⟩,
+    ⟨S_st, fun κ' C' => by simpa only [Polynomial.eval_X] using hSst κ' C', hInd3,
+      hInd3 κ (ULift.up 2) ⟨{0}, staticCheckEnv, z⟩ hZ,
+      hInd3 κ (ULift.up 2) ⟨{0, 1}, staticCheckEnv, z⟩ hZ⟩,
+    ⟨S_bd, by simpa using hadv {0} staticCheckEnv (Polynomial.C 2) staticCheckEnv_polyBounded 0 z,
+      by simpa using hadv {0} staticCheckEnv (Polynomial.C 2) staticCheckEnv_polyBounded 1 z⟩⟩
+
+-- Sharp `= 1` adaptive-vs-static separation and `< 3 / 4` `not_of_lt` refutations.
+example (S : AdaptiveAdversary 2 Unit Bool Unit Unit Unit
+    (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit))
+    (κ : ℕ) (z : List Bool) :
+    ∃ P Q : AdaptiveProtocol 2 Unit Bool Unit Unit Unit,
+      AdaptiveEmulatesWithin .static P Q Polynomial.X (fun _ _ _ => 0) ∧
+      (∃ S_st : ExecAdversary 2 Unit Bool Unit Unit Unit Unit,
+        advantage P.toStatic Q.toStatic staticProbeAdv S_st {0} staticCheckEnv κ z = 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (adaptiveWorld .adaptive P (adaptiveDummyAdversary (fun _ => ∅) Unit Unit))
+        (adaptiveWorld .adaptive Q S)
+        (fun κ (r : ULift.{1} ℕ) test => AdaptiveEnvWithin κ r.down test)
+        (fun _ _ => (3 / 4 : ℝ≥0)) ∧
+      (∀ g : Polynomial ℕ,
+        ¬ AdaptiveEmulatesWithin .adaptive P Q g (fun _ _ _ => (3 / 4 : ℝ≥0))) := by
+  obtain ⟨P, Q, Z, _, _, hAdSt, hSt, hWithin, hAdv⟩ :=
+    exists_unitErasing_static_eq_adaptive_advantage_one
+  obtain ⟨S_st, _, _, _, hadv⟩ := hSt Unit Unit staticProbeAdv (Polynomial.C 2)
+    staticProbeAdv_polyBounded
+  refine ⟨P, Q, hAdSt,
+    ⟨S_st, nonpos_iff_eq_zero.mp
+      (hadv {0} staticCheckEnv (Polynomial.C 2) staticCheckEnv_polyBounded κ z)⟩, ?_, ?_⟩
+  · refine Game.IndistinguishableWithin.not_of_lt κ (ULift.up 3) ⟨Z, z⟩ (hWithin κ z) ?_
+    rw [hAdv S κ z]
+    norm_num
+  · intro g hem
+    obtain ⟨S', _, _, _, hadv'⟩ := hem _ _
+      (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) 1
+      (adaptiveDummyAdversary_polyBounded (fun _ => ∅) Unit Unit)
+    have hZ3 : Z.PolyBounded (Polynomial.C 3) := fun κ' z' => by
+      rw [Polynomial.eval_C]
+      exact hWithin κ' z'
+    have hle := hadv' Z (Polynomial.C 3) hZ3 κ z
+    have h1 := hAdv S' κ z
+    rw [adaptiveWorld, adaptiveWorld] at h1
+    rw [adaptiveAdvantage, h1] at hle
+    exact absurd hle (by norm_num)
+
+end ConcreteAdaptiveToStatic
 
 end CslibFrontierTests.Crypto.UCAdaptiveDummyModule

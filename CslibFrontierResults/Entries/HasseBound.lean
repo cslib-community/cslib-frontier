@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Jiahao Zhang, Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
@@ -19,7 +20,7 @@ register_result "hasse-bound-finite-fields" where
     { paper := ChahalSoomroTop2014, theorem := "Hasse inequality", locator := "Section 1, p. 1457" }
   ]
   theorems := [
-    WeierstrassCurve.hasse_bound,
+    Cslib.ForMathlib.WeierstrassCurve.hasse_bound,
     WeierstrassCurve.abs_natCard_point_sub_le
   ]
   review := .agentReviewed

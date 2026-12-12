@@ -127,7 +127,7 @@ theorem mem_L_of_decidingBlock {S : Set EncodedStructure} {C : ℕ → ℕ → �
       regs.getD 0 0 = a.1 → (∀ r ∈ regs, r ≤ ((encStructure a).length + 1) ^ (v.maxArity + k)) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ a ∈ S) ∧
         P.Reaches (encStructure a) (P.Running (((encStructure a).length + 1) ^ (v.maxArity + k)))
-          (b, regs) (if res then T else F, regs') ∧
+          ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         ∀ r ∈ regs', r ≤ ((encStructure a).length + 1) ^ (v.maxArity + k)) :
     S ∈ Complexity.L encStructure := by
   classical
@@ -141,21 +141,21 @@ theorem mem_L_of_decidingBlock {S : Set EncodedStructure} {C : ℕ → ℕ → �
   · rw [ite_eq_left hwf] at hreach₁
     have hreachGuard : (blockDecider v C c s).Reaches (encStructure a)
         ((blockDecider v C c s).Running (((encStructure a).length + 1) ^ (v.maxArity + k)))
-        (4 + 6 * v.count, regs₁)
-        (if a.1 < 2 then 6 + 6 * v.count + c else 5 + 6 * v.count, regs₁) := by
+        ⟨4 + 6 * v.count, regs₁⟩
+        ⟨if a.1 < 2 then 6 + 6 * v.count + c else 5 + 6 * v.count, regs₁⟩ := by
       cp_step [h0₁ hwf]
     by_cases hn : 2 ≤ a.1
     · rw [ite_eq_right (Nat.not_lt.mpr hn)] at hreachGuard
       obtain ⟨res, regs₂, hres, hreach₂, hB₂⟩ := hblock a hwf hn _ _ _ _ regs₁ hcomp
         (by rw [hlen₁, List.length_replicate]) (h0₁ hwf) hB₁
-      refine ⟨(if res then 5 + 6 * v.count + c else 6 + 6 * v.count + c, regs₂),
+      refine ⟨⟨if res then 5 + 6 * v.count + c else 6 + 6 * v.count + c, regs₂⟩,
         (hreach₁.trans hreachGuard).trans hreach₂, ?_, hB₂⟩
       cases res <;> simp [hacc, hrej, ← hres]
     · rw [ite_eq_left (Nat.lt_of_not_ge hn)] at hreachGuard
-      refine ⟨(6 + 6 * v.count + c, regs₁), hreach₁.trans hreachGuard, ?_, hB₁⟩
+      refine ⟨⟨6 + 6 * v.count + c, regs₁⟩, hreach₁.trans hreachGuard, ?_, hB₁⟩
       simpa [hrej] using fun h => hn (hS a h).2
   · rw [ite_eq_right hwf] at hreach₁
-    refine ⟨(6 + 6 * v.count + c, regs₁), hreach₁, ?_, hB₁⟩
+    refine ⟨⟨6 + 6 * v.count + c, regs₁⟩, hreach₁, ?_, hB₁⟩
     simpa [hrej] using fun h => hwf (hS a h).1
 
 end Cslib.Logic.FO.Ordered

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 public import CslibFrontier.Foundations.Data.BitString.Sign
 
-import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -23,20 +22,25 @@ import Mathlib.Tactic.Ring
 /-!
 # Measure-Parametric Discriminators for `MAJ` and `EMAJ`
 
-This module formalizes the measure-parametric discriminator lemmas used in threshold circuit lower
-bounds and `MAJ` / `EMAJ` hardness amplification ([HMPST1993], [ChenRen2020], [ChenRen2022]):
+This module provides self-contained finite-measure discriminator lemmas for real linear
+sign-representers, integer-weight threshold gates (`MAJ_W` / `THR_W`), and exact integer-weight
+threshold gates (`EMAJ_W` / `ETHR_W`), in the tradition of the classical discriminator lemma of
+[HMPST1993] (used for `MAJ ◦ C` lower bounds in [ChenRen2020], ECCC TR20-010, Corollaries 1.2
+and 3.2, pp. 2, 23; journal version [ChenRen2022]):
 
-* `exists_agree_of_signRep_measure`: any Boolean function sign-represented on a finite space `X` by
-  a real linear combination `c₀ + ∑ a ∈ I, c a * (h a x).toNat` of `ℓ₁`-weight `L₁` correlates with
-  some constant bit or literal `h a ^^ flip` by at least `1 / (2 * L₁)` under every finite
-  nonnegative weight function `M : X → ℝ` of positive total mass.
-* `exists_agree_of_intLtf_measure` / `exists_agree_of_intLtf_uniform`: the HMPS discriminator
-  ([HMPST1993]) for integer-weight threshold gates (`MAJ_W` / `THR_W`), achieving agreement
-  `1 / 2 + 1 / (8 * W + 2)`.
-* `exists_agree_of_emaj_measure` / `exists_agree_of_emaj_uniform`: the quadratic discriminator for
-  exact integer-weight threshold gates (`EMAJ_W`, `∑ c_j g_j = T`) via
-  `1 - 2 * (∑ c_j g_j - T) ^ 2`, achieving agreement `1 / 2 + 1 / (16 * W ^ 2 + 2)` against
-  constants or conjunctions `(g j && g l) ^^ flip`.
+* `exists_agree_of_signRep_measure`: original self-contained finite-measure linear
+  sign-representer discriminator—any Boolean function sign-represented on a finite space `X` by
+  `c₀ + ∑ a ∈ I, c a * (h a x).toNat` of `ℓ₁`-weight `L₁` correlates with some constant bit or
+  literal `h a ^^ flip` by at least `1 / (2 * L₁)` under every finite nonnegative weight function
+  `M : X → ℝ` of positive total mass.
+* `exists_agree_of_intLtf_measure`: self-contained finite-measure `{0, 1}`-basis variant of the
+  discriminator lemma of [HMPST1993] for integer-weight threshold gates (`intLtfEval`), achieving
+  agreement `1 / 2 + 1 / (8 * W + 2)` (a `4×` `{0, 1}`-basis constant-factor slack compared to the
+  `±1`-basis bound `1 / 2 + 1 / (2 * W + 1)`).
+* `exists_agree_of_emaj_measure`: original self-contained quadratic discriminator for exact
+  integer-weight threshold gates (`exactIntLtfEval`, `∑ c_j g_j = T`; cf. [ChenRen2020],
+  ECCC TR20-010, p. 3, footnote 8 on `EMAJ`) via `1 - 2 * (∑ c_j g_j - T) ^ 2`, achieving
+  agreement `1 / 2 + 1 / (16 * W ^ 2 + 2)` against constants or conjunctions `(g j && g l) ^^ flip`.
 
 ## Main definitions
 
@@ -46,16 +50,17 @@ bounds and `MAJ` / `EMAJ` hardness amplification ([HMPST1993], [ChenRen2020], [C
 
 * `Cslib.Circuits.Boolean.exists_agree_of_signRep_measure`
 * `Cslib.Circuits.Boolean.exists_agree_of_intLtf_measure`
-* `Cslib.Circuits.Boolean.exists_agree_of_intLtf_uniform`
 * `Cslib.Circuits.Boolean.exists_agree_of_emaj_measure`
-* `Cslib.Circuits.Boolean.exists_agree_of_emaj_uniform`
 
 ## References
 
+* [L. Chen, H. Ren, *Strong Average-Case Lower Bounds from Non-trivial Derandomization*,
+  STOC 2020; full version ECCC TR20-010][ChenRen2020], Corollaries 1.2 and 3.2 (pp. 2, 23) and
+  footnote 8 (p. 3)
 * [L. Chen, H. Ren, *Strong Average-Case Circuit Lower Bounds from Non-trivial Derandomization*,
-  STOC 2020 / SICOMP 2022][ChenRen2020], [ChenRen2022]
+  SICOMP 51(3), 2022][ChenRen2022] (journal version of [ChenRen2020])
 * [A. Hajnal, W. Maass, P. Pudlák, M. Szegedy, G. Turán, *Threshold Circuits of Bounded
-  Depth*][HMPST1993]
+  Depth*, J. Comput. System Sci. 46(2), pp. 129–154, 1993][HMPST1993]
 -/
 
 public section
@@ -65,7 +70,10 @@ namespace Cslib.Circuits.Boolean
 open Finset BitString
 
 /-- Exact integer-weight threshold gate (`EMAJ` / `ETHR_W`): outputs `true` iff
-`∑ j, c j * (v j).toNat = T`. -/
+`∑ j, c j * (v j).toNat = T`. Uses the `.toNat`-product form matching `WeightedThreshold.intLtfEval`
+for algebraic `{0, 1}`-to-`{±1}` discriminator expansions; for the extensionally equal `if`-sum
+form `∑ j, if v j then c j else 0`, see `WeightedThreshold.evalETHR` in
+`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation`. -/
 @[expose] def exactIntLtfEval {k : ℕ} (c : Fin k → ℤ) (T : ℤ) (v : BitString k) : Bool :=
   decide ((∑ j : Fin k, c j * ((v j).toNat : ℤ)) = T)
 
@@ -119,7 +127,8 @@ private lemma abs_sum_pmVal_lt_div_of_agree_lt {X : Type*} [Fintype X]
     field_simp [hL₁.ne']
   nlinarith
 
-/-- **Generic sign-representing linear discriminator on arbitrary finite measures**: if
+/-- **Generic sign-representing linear discriminator on arbitrary finite measures** (original
+self-contained formulation generalizing [HMPST1993]): if
 `(-signVal (f x)) * (c₀ + ∑ a ∈ I, c a * (h a x).toNat) ≥ 1` pointwise on `X` and `M ≥ 0` has
 positive total mass, then `L₁ = |c₀| + ∑ a ∈ I, |c a| ≥ 1` and some candidate in
 `{const false, const true}` or `{h a, !h a | a ∈ I}` agrees with `f` on at least a
@@ -149,84 +158,82 @@ theorem exists_agree_of_signRep_measure {X ι : Type*} [Fintype X] (I : Finset �
       rwa [abs_mul, habs_pm, one_mul] at hle
     have h2 : |∑ a ∈ I, c a * ((h a x₀).toNat : ℝ)| ≤ ∑ a ∈ I, |c a| :=
       (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => by
-        rw [abs_mul]; cases h a x₀ <;> simp [Bool.toNat])
-    have h3 := abs_add_le c₀ (∑ a ∈ I, c a * ((h a x₀).toNat : ℝ))
-    linarith
+        rw [abs_mul]
+        cases h a x₀ <;> simp [Bool.toNat])
+    linarith [abs_add_le c₀ (∑ a ∈ I, c a * ((h a x₀).toNat : ℝ))]
   refine ⟨hL₁_ge1, ?_⟩
   have hL₁_pos : 0 < L₁ := lt_of_lt_of_le zero_lt_one hL₁_ge1
-  set d₀ : ℝ := c₀ + (∑ a ∈ I, c a) / 2
+  let d₀ : ℝ := c₀ + (∑ a ∈ I, c a) / 2
+  let J : Finset (Option ι) := insert none (I.map ⟨some, Option.some_injective _⟩)
+  let w : Option ι → ℝ := Option.elim' d₀ fun a => c a / 2
+  let g : Option ι → X → Bool := Option.elim' (fun _ => true) h
+  have hsumJ (F : Option ι → ℝ) :
+      ∑ a ∈ J, F a = F none + ∑ a ∈ I, F (some a) := by
+    simp only [J, Finset.sum_insert (by simp : none ∉ I.map ⟨some, Option.some_injective _⟩),
+      Finset.sum_map, Function.Embedding.coeFn_mk]
   have hrew (x : X) :
-      c₀ + ∑ a ∈ I, c a * ((h a x).toNat : ℝ) =
-        d₀ * pmVal true + ∑ a ∈ I, (c a / 2) * pmVal (h a x) := by
+      c₀ + ∑ a ∈ I, c a * ((h a x).toNat : ℝ) = ∑ a ∈ J, w a * pmVal (g a x) := by
     have hterm : ∀ a ∈ I, c a * ((h a x).toNat : ℝ) = c a / 2 + (c a / 2) * pmVal (h a x) :=
-      fun a _ => by rw [toNat_eq_one_add_pmVal_div_two]; ring
-    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, ← Finset.sum_div]
-    simp only [pmVal, signVal_true, neg_neg, mul_one, d₀]
+      fun a _ => by
+        rw [toNat_eq_one_add_pmVal_div_two]
+        ring
+    rw [hsumJ, Finset.sum_congr rfl hterm, Finset.sum_add_distrib, ← Finset.sum_div]
+    simp only [w, g, Option.elim'_none, Option.elim'_some, pmVal, signVal_true, neg_neg, mul_one,
+      d₀]
     ring
-  have hhalf : ∑ a ∈ I, |c a / 2| = (∑ a ∈ I, |c a|) / 2 := by
-    rw [Finset.sum_div]
-    exact Finset.sum_congr rfl fun a _ => by rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hcoeff_le : |d₀| + ∑ a ∈ I, |c a / 2| ≤ L₁ := by
+  have hcoeff_le : ∑ a ∈ J, |w a| ≤ L₁ := by
+    rw [hsumJ]
+    have hhalf : ∑ a ∈ I, |c a / 2| = (∑ a ∈ I, |c a|) / 2 := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun a _ => by rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
     have hd₀_le : |d₀| ≤ |c₀| + (∑ a ∈ I, |c a|) / 2 :=
       (abs_add_le _ _).trans (by
         rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
         gcongr
         exact Finset.abs_sum_le_sum_abs _ _)
+    simp only [w, Option.elim'_none, Option.elim'_some]
     linarith
-  set S₀ : ℝ := ∑ x : X, M x * pmVal (f x) * pmVal true
-  set S : ι → ℝ := fun a => ∑ x : X, M x * pmVal (f x) * pmVal (h a x)
-  have hmain : ∑ x : X, M x ≤ |d₀| * |S₀| + ∑ a ∈ I, |c a / 2| * |S a| := by
-    have hsum_ge : ∑ x : X, M x ≤ d₀ * S₀ + ∑ a ∈ I, (c a / 2) * S a := by
-      calc ∑ x : X, M x
-          ≤ ∑ x : X, M x * (pmVal (f x) *
-              (d₀ * pmVal true + ∑ a ∈ I, (c a / 2) * pmVal (h a x))) :=
-            Finset.sum_le_sum fun x _ => by
-              rw [← hrew x]
-              exact le_mul_of_one_le_right (hM x) (hrep x)
-        _ = ∑ x : X, (d₀ * (M x * pmVal (f x) * pmVal true) +
-              ∑ a ∈ I, (c a / 2) * (M x * pmVal (f x) * pmVal (h a x))) :=
-            Finset.sum_congr rfl fun x _ => by
-              rw [mul_add, mul_add, Finset.mul_sum, Finset.mul_sum]
-              exact congrArg₂ (· + ·) (by ring) (Finset.sum_congr rfl fun _ _ => by ring)
-        _ = d₀ * S₀ + ∑ a ∈ I, (c a / 2) * S a := by
-            rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_comm]
-            exact congrArg (d₀ * S₀ + ·) (Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm)
-    calc ∑ x : X, M x ≤ d₀ * S₀ + ∑ a ∈ I, (c a / 2) * S a := hsum_ge
-      _ ≤ |d₀ * S₀| + ∑ a ∈ I, |(c a / 2) * S a| :=
-          add_le_add (le_abs_self _) (Finset.sum_le_sum fun _ _ => le_abs_self _)
-      _ = |d₀| * |S₀| + ∑ a ∈ I, |c a / 2| * |S a| := by simp only [abs_mul]
+  let S : Option ι → ℝ := fun a => ∑ x : X, M x * pmVal (f x) * pmVal (g a x)
+  have hmain : ∑ x : X, M x ≤ ∑ a ∈ J, |w a| * |S a| := by
+    calc ∑ x : X, M x
+        ≤ ∑ x : X, M x * (pmVal (f x) * ∑ a ∈ J, w a * pmVal (g a x)) :=
+          Finset.sum_le_sum fun x _ => by
+            rw [← hrew x]
+            exact le_mul_of_one_le_right (hM x) (hrep x)
+      _ = ∑ a ∈ J, w a * S a := by
+          trans ∑ x : X, ∑ a ∈ J, w a * (M x * pmVal (f x) * pmVal (g a x))
+          · refine Finset.sum_congr rfl fun x _ => ?_
+            rw [Finset.mul_sum, Finset.mul_sum]
+            exact Finset.sum_congr rfl fun _ _ => by ring
+          · rw [Finset.sum_comm]
+            exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm
+      _ ≤ ∑ a ∈ J, |w a| * |S a| :=
+          Finset.sum_le_sum fun a _ => (le_abs_self _).trans_eq (abs_mul _ _)
   by_contra hfail
   push Not at hfail
   obtain ⟨hconst_lt, hmem_lt⟩ := hfail
-  have hS₀_lt : |S₀| < (∑ x : X, M x) / L₁ :=
-    abs_sum_pmVal_lt_div_of_agree_lt M f (fun _ => true) hL₁_pos fun flip =>
-      hconst_lt (true ^^ flip)
-  have hSa_lt : ∀ a ∈ I, |S a| < (∑ x : X, M x) / L₁ := fun a ha =>
-    abs_sum_pmVal_lt_div_of_agree_lt M f (h a) hL₁_pos (hmem_lt a ha)
-  have hle2 : ∑ a ∈ I, |c a / 2| * |S a| ≤ (∑ a ∈ I, |c a / 2|) * ((∑ x : X, M x) / L₁) := by
+  have hSa_lt : ∀ a ∈ J, |S a| < (∑ x : X, M x) / L₁ := by
+    intro a ha
+    rcases a with _ | a
+    · exact abs_sum_pmVal_lt_div_of_agree_lt M f (fun _ => true) hL₁_pos fun flip =>
+        hconst_lt (true ^^ flip)
+    · have haI : a ∈ I := by simpa [J] using ha
+      exact abs_sum_pmVal_lt_div_of_agree_lt M f (h a) hL₁_pos (hmem_lt a haI)
+  have hex_pos : ∃ a ∈ J, 0 < |w a| := by
+    by_contra hno
+    push Not at hno
+    have hzero : ∑ a ∈ J, |w a| * |S a| = 0 := Finset.sum_eq_zero fun a ha => by
+      rw [le_antisymm (hno a ha) (abs_nonneg _), zero_mul]
+    linarith
+  obtain ⟨a₀, ha₀J, ha₀_pos⟩ := hex_pos
+  have hlt : ∑ a ∈ J, |w a| * |S a| < (∑ a ∈ J, |w a|) * ((∑ x : X, M x) / L₁) := by
     rw [Finset.sum_mul]
-    exact Finset.sum_le_sum fun a ha => mul_le_mul_of_nonneg_left (hSa_lt a ha).le (abs_nonneg _)
-  have htop : (|d₀| + ∑ a ∈ I, |c a / 2|) * ((∑ x : X, M x) / L₁) ≤ ∑ x : X, M x :=
+    exact Finset.sum_lt_sum (fun a ha => mul_le_mul_of_nonneg_left (hSa_lt a ha).le (abs_nonneg _))
+      ⟨a₀, ha₀J, mul_lt_mul_of_pos_left (hSa_lt a₀ ha₀J) ha₀_pos⟩
+  have htop : (∑ a ∈ J, |w a|) * ((∑ x : X, M x) / L₁) ≤ ∑ x : X, M x :=
     (mul_le_mul_of_nonneg_right hcoeff_le (div_nonneg hM_pos.le hL₁_pos.le)).trans_eq
       (mul_div_cancel₀ _ hL₁_pos.ne')
-  by_cases hd0 : 0 < |d₀|
-  · have hlt1 := mul_lt_mul_of_pos_left hS₀_lt hd0
-    linarith
-  · have hd0' : |d₀| = 0 := le_antisymm (not_lt.mp hd0) (abs_nonneg _)
-    have hex_pos : ∃ a ∈ I, 0 < |c a / 2| := by
-      by_contra hno
-      push Not at hno
-      have hzero : |d₀| * |S₀| + ∑ a ∈ I, |c a / 2| * |S a| = 0 := by
-        rw [hd0', zero_mul, zero_add]
-        exact Finset.sum_eq_zero fun a ha => by
-          rw [le_antisymm (hno a ha) (abs_nonneg _), zero_mul]
-      linarith
-    obtain ⟨a₀, ha₀I, ha₀_pos⟩ := hex_pos
-    have hlt2 : ∑ a ∈ I, |c a / 2| * |S a| < (∑ a ∈ I, |c a / 2|) * ((∑ x : X, M x) / L₁) := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_lt_sum (fun a ha => mul_le_mul_of_nonneg_left (hSa_lt a ha).le
-        (abs_nonneg _)) ⟨a₀, ha₀I, mul_lt_mul_of_pos_left (hSa_lt a₀ ha₀I) ha₀_pos⟩
-    linarith [mul_le_mul_of_nonneg_left hS₀_lt.le (abs_nonneg d₀)]
+  linarith
 
 /-- Every `{0, 1}`-weighted integer linear combination lies in `[-W, W]` where `W = ∑ |c j|`. -/
 private lemma sum_int_mul_toNat_bounds {k : ℕ} (c : Fin k → ℤ) (v : Fin k → Bool) :
@@ -254,12 +261,17 @@ private lemma agree_const_of_forall_eq {X : Type*} [Fintype X] [DecidableEq Bool
   have hinv : 1 / (D + 2) ≤ 1 / 2 := one_div_le_one_div_of_le (by norm_num) (by linarith)
   exact mul_le_of_le_one_left hM_pos.le (by linarith)
 
-/-- **HMPS discriminator for integer-weight threshold gates (`MAJ_W` / `THR_W`) on arbitrary
-measures** (after [HMPST1993]): if `f x = intLtfEval c T (fun j => g j x)` with
-`W = ∑ j, (c j).natAbs`, then on every nonnegative measure `M` of positive mass, some constant bit
-or `g j ^^ flip` agrees with `f` on at least a `1 / 2 + 1 / (8 * W + 2)` fraction of `M`. -/
+/-- **Discriminator lemma for integer-weight threshold gates (`MAJ_W` / `THR_W`) on arbitrary
+nonnegative measures** (self-contained `{0, 1}`-basis variant of the discriminator lemma of
+[HMPST1993]; used for `MAJ ◦ C` in [ChenRen2020], ECCC TR20-010, Corollaries 1.2 and 3.2,
+pp. 2, 23): if `f x = intLtfEval c T (fun j => g j x)` with `W = ∑ j, (c j).natAbs`, then on every
+nonnegative weight function `M : X → ℝ`, some constant bit or `g j ^^ flip` agrees with `f` on at
+least a `1 / 2 + 1 / (8 * W + 2)` fraction of `M`. Note that applying
+`exists_agree_of_signRep_measure` in the `{0, 1}` basis to `2 * (∑ c_j g_j - T) + 1` gives
+`ℓ₁`-weight `≤ 4 * W + 1` and hence a `4×` constant-factor slack (`1 / (8 * W + 2)`) relative to
+the `±1`-basis bound `1 / (2 * W + 1)`. -/
 theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
-    (M : X → ℝ) (hM : ∀ x, 0 ≤ M x) (hM_pos : 0 < ∑ x : X, M x)
+    (M : X → ℝ) (hM : ∀ x, 0 ≤ M x)
     (c : Fin k → ℤ) (T : ℤ) (g : Fin k → X → Bool) :
     let W : ℕ := ∑ j : Fin k, (c j).natAbs
     let f : X → Bool := fun x => WeightedThreshold.intLtfEval c T (fun j => g j x)
@@ -268,6 +280,10 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
       (1 / 2 + 1 / (8 * (W : ℝ) + 2)) * (∑ x, M x) ≤ ∑ x with (g j x ^^ flip) = f x, M x) := by
   classical
   intro W f
+  rcases (Finset.sum_nonneg fun x _ => hM x).eq_or_lt with hM0 | hM_pos
+  · exact Or.inl ⟨false, by
+      rw [← hM0, mul_zero]
+      exact Finset.sum_nonneg fun x _ => hM x⟩
   have hsum_abs_le (x : X) := sum_int_mul_toNat_bounds c (fun j => g j x)
   by_cases hhi : (W : ℤ) < T
   · refine Or.inl ⟨false, agree_const_of_forall_eq M hM_pos (fun x => ?_) (by positivity)⟩
@@ -284,19 +300,15 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
             ∑ j : Fin k, (2 * (c j : ℝ)) * ((g j x).toNat : ℝ)) := by
         intro x
         set S : ℤ := ∑ j : Fin k, c j * ((g j x).toNat : ℤ)
+        have hS : (S : ℝ) = ∑ j : Fin k, (c j : ℝ) * ((g j x).toNat : ℝ) := by simp [S]
         have hcast :
             (1 - 2 * (T : ℝ)) + ∑ j : Fin k, (2 * (c j : ℝ)) * ((g j x).toNat : ℝ) =
               ((2 * S - 2 * T + 1 : ℤ) : ℝ) := by
-          have hS : (S : ℝ) = ∑ j : Fin k, (c j : ℝ) * ((g j x).toNat : ℝ) := by
-            dsimp only [S]
-            push_cast
-            rfl
-          rw [Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_mul, Int.cast_ofNat, Int.cast_one,
-            hS, Finset.mul_sum]
-          have h2 : ∑ j : Fin k, (2 : ℝ) * ((c j : ℝ) * ((g j x).toNat : ℝ)) =
-              ∑ j : Fin k, 2 * (c j : ℝ) * ((g j x).toNat : ℝ) :=
-            Finset.sum_congr rfl fun _ _ => by ring
+          have h2 : ∑ j : Fin k, (2 * (c j : ℝ)) * ((g j x).toNat : ℝ) = 2 * (S : ℝ) := by
+            rw [hS, Finset.mul_sum]
+            exact Finset.sum_congr rfl fun _ _ => by ring
           rw [h2]
+          push_cast
           ring
         rw [hcast]
         dsimp only [f, WeightedThreshold.intLtfEval]
@@ -317,14 +329,7 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
           have hT2 : -(W : ℝ) ≤ (T : ℝ) := by exact_mod_cast hT_gt.le
           constructor <;> linarith
         have hsum_c : ∑ j : Fin k, |2 * (c j : ℝ)| = 2 * (W : ℝ) := by
-          have hW_cast : (W : ℝ) = ∑ j : Fin k, ((c j).natAbs : ℝ) := by
-            dsimp only [W]
-            push_cast
-            rfl
-          rw [hW_cast, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by
-            rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2), ← Int.cast_abs, Int.abs_eq_natAbs,
-              Int.cast_natCast]
+          simp [W, abs_mul, ← Finset.mul_sum]
         linarith
       have hinv : 1 / (8 * (W : ℝ) + 2) ≤
           1 / (2 * (|1 - 2 * (T : ℝ)| + ∑ j : Fin k, |2 * (c j : ℝ)|)) :=
@@ -336,13 +341,15 @@ theorem exists_agree_of_intLtf_measure {X : Type*} [Fintype X] {k : ℕ}
       · exact Or.inl ⟨b, hstep.trans hb⟩
       · exact Or.inr ⟨j, flip, hstep.trans hj⟩
 
-/-- **Quadratic `EMAJ` discriminator on arbitrary finite measures**: if
+/-- **Quadratic `EMAJ` discriminator on arbitrary finite nonnegative measures** (original
+self-contained construction for exact integer-weight threshold gates `exactIntLtfEval`,
+cf. [ChenRen2020], ECCC TR20-010, p. 3, footnote 8 on `EMAJ`): if
 `f x = decide (∑ j, c j * (g j x).toNat = T)` with `ℓ₁`-weight `W = ∑ j, |c j|`, the exact
 quadratic sign-representer `1 - 2 * (∑ j, c j * g_j - T) ^ 2` yields a constant bit or
 `(g j && g l) ^^ flip` (note `j = l` gives `±g j`) agreeing with `f` on at least a
 `1 / 2 + 1 / (16 * W ^ 2 + 2)` fraction of `M`. -/
 theorem exists_agree_of_emaj_measure {X : Type*} [Fintype X] {k : ℕ}
-    (M : X → ℝ) (hM : ∀ x, 0 ≤ M x) (hM_pos : 0 < ∑ x : X, M x)
+    (M : X → ℝ) (hM : ∀ x, 0 ≤ M x)
     (c : Fin k → ℤ) (T : ℤ) (g : Fin k → X → Bool) :
     let W : ℕ := ∑ j : Fin k, (c j).natAbs
     let f : X → Bool := fun x => exactIntLtfEval c T (fun j => g j x)
@@ -352,6 +359,10 @@ theorem exists_agree_of_emaj_measure {X : Type*} [Fintype X] {k : ℕ}
         ∑ x with ((g j x && g l x) ^^ flip) = f x, M x) := by
   classical
   intro W f
+  rcases (Finset.sum_nonneg fun x _ => hM x).eq_or_lt with hM0 | hM_pos
+  · exact Or.inl ⟨false, by
+      rw [← hM0, mul_zero]
+      exact Finset.sum_nonneg fun x _ => hM x⟩
   have hsum_abs_le (x : X) := sum_int_mul_toNat_bounds c (fun j => g j x)
   by_cases hT_out : (W : ℤ) < |T|
   · refine Or.inl ⟨false, agree_const_of_forall_eq M hM_pos (fun x => ?_) (by positivity)⟩
@@ -360,136 +371,77 @@ theorem exists_agree_of_emaj_measure {X : Type*} [Fintype X] {k : ℕ}
     have hle : |T| ≤ (W : ℤ) := abs_le.mpr (heq ▸ hsum_abs_le x)
     omega
   · have hT_le : |T| ≤ (W : ℤ) := not_lt.mp hT_out
-    let idx := Fin k ⊕ (Fin k × Fin k)
-    let coeff : idx → ℝ := Sum.elim (fun j => 4 * (T : ℝ) * (c j : ℝ))
-      (fun p => -2 * (c p.1 : ℝ) * (c p.2 : ℝ))
-    let basis : idx → X → Bool := Sum.elim (fun j x => g j x && g j x)
-      (fun p x => g p.1 x && g p.2 x)
+    let coeff : Fin k × Fin k → ℝ := fun p =>
+      (if p.1 = p.2 then 4 * (T : ℝ) * (c p.1 : ℝ) else 0) - 2 * (c p.1 : ℝ) * (c p.2 : ℝ)
+    let basis : Fin k × Fin k → X → Bool := fun p x => g p.1 x && g p.2 x
     have hrep : ∀ x : X,
         1 ≤ pmVal (f x) * ((1 - 2 * (T : ℝ) ^ 2) +
-          ∑ a : idx, coeff a * ((basis a x).toNat : ℝ)) := by
+          ∑ p : Fin k × Fin k, coeff p * ((basis p x).toNat : ℝ)) := by
       intro x
       set S : ℤ := ∑ j : Fin k, c j * ((g j x).toNat : ℤ)
-      have hS : (S : ℝ) = ∑ j : Fin k, (c j : ℝ) * ((g j x).toNat : ℝ) := by
-        dsimp only [S]
-        push_cast
-        rfl
+      have hS : (S : ℝ) = ∑ j : Fin k, (c j : ℝ) * ((g j x).toNat : ℝ) := by simp [S]
+      have hand (j l : Fin k) : (((g j x && g l x).toNat : ℕ) : ℝ) =
+          ((g j x).toNat : ℝ) * ((g l x).toNat : ℝ) := by
+        cases g j x <;> cases g l x <;> norm_num
       have hexp :
-          (1 - 2 * (T : ℝ) ^ 2) + ∑ a : idx, coeff a * ((basis a x).toNat : ℝ) =
+          (1 - 2 * (T : ℝ) ^ 2) + ∑ p : Fin k × Fin k, coeff p * ((basis p x).toNat : ℝ) =
             ((1 - 2 * (S - T) ^ 2 : ℤ) : ℝ) := by
-        have hlin : ∑ j : Fin k, coeff (Sum.inl j) * ((basis (Sum.inl j) x).toNat : ℝ) =
-            4 * (T : ℝ) * (S : ℝ) := by
-          rw [hS, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by
-            simp only [coeff, basis, Sum.elim_inl, Bool.and_self]
-            ring
-        have hquad : ∑ p : Fin k × Fin k, coeff (Sum.inr p) * ((basis (Sum.inr p) x).toNat : ℝ) =
-            -2 * (S : ℝ) ^ 2 := by
-          rw [hS, sq, Finset.sum_mul, Finset.mul_sum, Fintype.sum_prod_type]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [Finset.mul_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun l _ => by
-            have hand : (((g j x && g l x).toNat : ℕ) : ℝ) =
-                ((g j x).toNat : ℝ) * ((g l x).toNat : ℝ) := by
-              cases g j x <;> cases g l x <;> norm_num
-            simp only [coeff, basis, Sum.elim_inr, hand]
-            ring
-        rw [Fintype.sum_sum_type, hlin, hquad]
+        rw [show ∑ p : Fin k × Fin k, coeff p * ((basis p x).toNat : ℝ) =
+            4 * (T : ℝ) * (S : ℝ) - 2 * (S : ℝ) ^ 2 by
+          rw [Fintype.sum_prod_type]
+          simp only [coeff, basis, sub_mul, ite_mul, zero_mul, Finset.sum_sub_distrib,
+            Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, Bool.and_self]
+          rw [hS, sq, Finset.mul_sum, Finset.sum_mul, Finset.mul_sum]
+          refine congrArg₂ (· - ·) (Finset.sum_congr rfl fun _ _ => by ring)
+            (Finset.sum_congr rfl fun _ _ => by
+              rw [Finset.mul_sum, Finset.mul_sum]
+              exact Finset.sum_congr rfl fun _ _ => by
+                rw [hand]
+                ring)]
         push_cast
         ring
       rw [hexp]
-      dsimp only [f, exactIntLtfEval]
       change 1 ≤ pmVal (decide (S = T)) * ((1 - 2 * (S - T) ^ 2 : ℤ) : ℝ)
       by_cases hEq : S = T
-      · simp only [hEq, decide_true, pmVal, signVal_true, neg_neg, one_mul, sub_self, ne_eq,
-          OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero, sub_zero, Int.cast_one,
-          le_refl]
+      · simp [hEq, pmVal]
       · simp only [hEq, decide_false, pmVal, signVal_false, neg_one_mul]
         have hsq : (1 : ℤ) ≤ (S - T) ^ 2 := by
           have := sq_pos_of_ne_zero (sub_ne_zero.mpr hEq)
           omega
-        have hR : ((1 : ℤ) : ℝ) ≤ ((-(1 - 2 * (S - T) ^ 2) : ℤ) : ℝ) := by
-          exact_mod_cast (show (1 : ℤ) ≤ -(1 - 2 * (S - T) ^ 2) by omega)
-        simpa only [Int.cast_one, Int.cast_neg] using hR
-    obtain ⟨hL1_ge, hres⟩ := exists_agree_of_signRep_measure (univ : Finset idx) M hM hM_pos f
-      (1 - 2 * (T : ℝ) ^ 2) coeff basis hrep
-    have hW_cast : (W : ℝ) = ∑ j : Fin k, |(c j : ℝ)| := by
-      dsimp only [W]
-      push_cast
-      exact Finset.sum_congr rfl fun j _ => by
-        rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
+        exact_mod_cast (show (1 : ℤ) ≤ -(1 - 2 * (S - T) ^ 2) by omega)
+    obtain ⟨hL1_ge, hres⟩ := exists_agree_of_signRep_measure (univ : Finset (Fin k × Fin k)) M hM
+      hM_pos f (1 - 2 * (T : ℝ) ^ 2) coeff basis hrep
+    have hW_cast : (W : ℝ) = ∑ j : Fin k, |(c j : ℝ)| := by simp [W]
     have hT_absR : |(T : ℝ)| ≤ (W : ℝ) := by exact_mod_cast hT_le
-    have hL1_le : |1 - 2 * (T : ℝ) ^ 2| + ∑ a : idx, |coeff a| ≤ 8 * (W : ℝ) ^ 2 + 1 := by
+    have hL1_le :
+        |1 - 2 * (T : ℝ) ^ 2| + ∑ p : Fin k × Fin k, |coeff p| ≤ 8 * (W : ℝ) ^ 2 + 1 := by
       have hT_sq : (T : ℝ) ^ 2 ≤ (W : ℝ) ^ 2 :=
         sq_abs (T : ℝ) ▸ sq_le_sq' (by linarith [abs_nonneg (T : ℝ)]) hT_absR
-      have h0 : |1 - 2 * (T : ℝ) ^ 2| ≤ 1 + 2 * (W : ℝ) ^ 2 := by
-        have htri := abs_add_le (1 : ℝ) (-(2 * (T : ℝ) ^ 2))
-        rw [← sub_eq_add_neg, abs_one, abs_neg,
-          abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 * (T : ℝ) ^ 2)] at htri
-        linarith
-      have h1 : ∑ j : Fin k, |coeff (Sum.inl j)| ≤ 4 * (W : ℝ) ^ 2 := by
-        have heq : ∑ j : Fin k, |coeff (Sum.inl j)| = 4 * |(T : ℝ)| * (W : ℝ) := by
-          rw [hW_cast, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by
-            simp only [coeff, Sum.elim_inl, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 4)]
-        nlinarith [Nat.cast_nonneg (α := ℝ) W]
-      have h2 : ∑ p : Fin k × Fin k, |coeff (Sum.inr p)| = 2 * (W : ℝ) ^ 2 := by
-        rw [Fintype.sum_prod_type, hW_cast, sq, Finset.sum_mul, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun l _ => by
-          simp only [coeff, Sum.elim_inr, abs_mul, abs_neg, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-          ring
-      rw [Fintype.sum_sum_type]
-      linarith
-    have hstep : (1 / 2 + 1 / (16 * (W : ℝ) ^ 2 + 2)) * (∑ x, M x) ≤
-        (1 / 2 + 1 / (2 * (|1 - 2 * (T : ℝ) ^ 2| + ∑ a : idx, |coeff a|))) * (∑ x, M x) := by
-      have hinv := one_div_le_one_div_of_le
-        (a := 2 * (|1 - 2 * (T : ℝ) ^ 2| + ∑ a : idx, |coeff a|))
-        (b := 16 * (W : ℝ) ^ 2 + 2) (by linarith) (by linarith)
-      exact mul_le_mul_of_nonneg_right (by linarith) hM_pos.le
-    rcases hres with ⟨b, hb⟩ | ⟨a, _, flip, ha⟩
+      have h0 : |1 - 2 * (T : ℝ) ^ 2| ≤ 1 + 2 * (W : ℝ) ^ 2 :=
+        (abs_sub _ _).trans (by
+          rw [abs_one, abs_of_nonneg (by positivity)]
+          linarith)
+      have hsum_le :
+          ∑ p : Fin k × Fin k, |coeff p| ≤ 4 * |(T : ℝ)| * (W : ℝ) + 2 * (W : ℝ) ^ 2 := by
+        calc ∑ p : Fin k × Fin k, |coeff p|
+            ≤ ∑ p : Fin k × Fin k, ((if p.1 = p.2 then 4 * |(T : ℝ)| * |(c p.1 : ℝ)| else 0) +
+                2 * |(c p.1 : ℝ)| * |(c p.2 : ℝ)|) := Finset.sum_le_sum fun p _ => by
+                refine (abs_sub _ _).trans (add_le_add ?_ ?_)
+                · split_ifs <;> simp [abs_mul]
+                · rw [abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+          _ = 4 * |(T : ℝ)| * (W : ℝ) + 2 * (W : ℝ) ^ 2 := by
+                rw [Fintype.sum_prod_type]
+                simp only [Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+                  hW_cast, sq, Finset.mul_sum, Finset.sum_mul]
+                refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun _ _ => by ring)
+                  (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
+      nlinarith [Nat.cast_nonneg (α := ℝ) W]
+    have hstep := mul_le_mul_of_nonneg_right
+      (add_le_add (le_refl (1 / 2 : ℝ)) (one_div_le_one_div_of_le (by linarith) (by linarith :
+        2 * (|1 - 2 * (T : ℝ) ^ 2| + ∑ p : Fin k × Fin k, |coeff p|) ≤ 16 * (W : ℝ) ^ 2 + 2)))
+      hM_pos.le
+    rcases hres with ⟨b, hb⟩ | ⟨⟨j, l⟩, _, flip, ha⟩
     · exact Or.inl ⟨b, hstep.trans hb⟩
-    · rcases a with j | ⟨j, l⟩
-      · exact Or.inr ⟨j, j, flip, hstep.trans ha⟩
-      · exact Or.inr ⟨j, l, flip, hstep.trans ha⟩
-
-private lemma sum_const_one_bitString (n : ℕ) : (∑ _ : BitString n, (1 : ℝ)) = (2 : ℝ) ^ n := by
-  simp only [Finset.sum_const, Finset.card_univ, BitString.card, nsmul_eq_mul, mul_one,
-    Nat.cast_pow, Nat.cast_ofNat]
-
-/-- Uniform-distribution specialization of `exists_agree_of_intLtf_measure` on `BitString n`. -/
-theorem exists_agree_of_intLtf_uniform {n k : ℕ}
-    (c : Fin k → ℤ) (T : ℤ) (g : Fin k → BooleanFunction n) :
-    let W : ℕ := ∑ j : Fin k, (c j).natAbs
-    let f : BooleanFunction n := fun x => WeightedThreshold.intLtfEval c T (fun j => g j x)
-    (∃ b : Bool, (1 / 2 + 1 / (8 * (W : ℝ) + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | b = f x} : ℝ)) ∨
-    (∃ j : Fin k, ∃ flip : Bool,
-      (1 / 2 + 1 / (8 * (W : ℝ) + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | (g j x ^^ flip) = f x} : ℝ)) := by
-  have hsum := sum_const_one_bitString n
-  have hpos : 0 < ∑ _ : BitString n, (1 : ℝ) := by rw [hsum]; positivity
-  have h := exists_agree_of_intLtf_measure (fun _ : BitString n => (1 : ℝ)) (fun _ => zero_le_one)
-    hpos c T g
-  rw [hsum] at h
-  simpa only [Finset.sum_const, nsmul_eq_mul, mul_one] using h
-
-/-- Uniform-distribution specialization of `exists_agree_of_emaj_measure` on `BitString n`. -/
-theorem exists_agree_of_emaj_uniform {n k : ℕ}
-    (c : Fin k → ℤ) (T : ℤ) (g : Fin k → BooleanFunction n) :
-    let W : ℕ := ∑ j : Fin k, (c j).natAbs
-    let f : BooleanFunction n := fun x => exactIntLtfEval c T (fun j => g j x)
-    (∃ b : Bool, (1 / 2 + 1 / (16 * (W : ℝ) ^ 2 + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | b = f x} : ℝ)) ∨
-    (∃ j l : Fin k, ∃ flip : Bool,
-      (1 / 2 + 1 / (16 * (W : ℝ) ^ 2 + 2)) * (2 : ℝ) ^ n ≤
-        (#{x : BitString n | ((g j x && g l x) ^^ flip) = f x} : ℝ)) := by
-  have hsum := sum_const_one_bitString n
-  have hpos : 0 < ∑ _ : BitString n, (1 : ℝ) := by rw [hsum]; positivity
-  have h := exists_agree_of_emaj_measure (fun _ : BitString n => (1 : ℝ)) (fun _ => zero_le_one)
-    hpos c T g
-  rw [hsum] at h
-  simpa only [Finset.sum_const, nsmul_eq_mul, mul_one] using h
+    · exact Or.inr ⟨j, l, flip, hstep.trans ha⟩
 
 end Cslib.Circuits.Boolean

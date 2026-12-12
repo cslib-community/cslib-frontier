@@ -22,12 +22,15 @@ open Finset Cslib.BalancedSchedules Cslib.GenericRAM Turing.MultiTapeTM
 -- Outer index decoding, capping, no-op on assigned/out-of-range slots, and Q=0/r=0/r=1/E=0 regimes.
 example : slotOfIndex 3 2 1 = some (false, 1) ∧ slotOfIndex 3 2 4 = some (true, 1) ∧
     slotOfIndex 3 2 5 = none ∧ slotOfIndex 3 2 99 = none ∧
-    pendingSlotOfState (0, (((2, 1, 2), (2, 4), [(0, 0)]), ([some [1, 0], none], [none]))) =
-      none := by decide +kernel
-example : greedySlotStepBody (0, (((2, 1, 2), (2, 4), [(0, 0)]), ([some [1, 0], none], [none]))) =
-    (((2, 1, 2), (2, 4), [(0, 0)]), ([some [1, 0], none], [none])) := rfl
-example : greedySlotStepBody (7, (((2, 1, 2), (2, 4), [(0, 0)]), ([some [1, 0], none], [none]))) =
-    (((2, 1, 2), (2, 4), [(0, 0)]), ([some [1, 0], none], [none])) := rfl
+    pendingSlotOfState
+      (0, ⟨⟨⟨2, 1, 2⟩, ⟨2, 4⟩, [(0, 0)]⟩, ⟨[some [1, 0], none], [none]⟩⟩) = none := by
+  decide +kernel
+example : greedySlotStepBody
+      (0, ⟨⟨⟨2, 1, 2⟩, ⟨2, 4⟩, [(0, 0)]⟩, ⟨[some [1, 0], none], [none]⟩⟩) =
+    ⟨⟨⟨2, 1, 2⟩, ⟨2, 4⟩, [(0, 0)]⟩, ⟨[some [1, 0], none], [none]⟩⟩ := rfl
+example : greedySlotStepBody
+      (7, ⟨⟨⟨2, 1, 2⟩, ⟨2, 4⟩, [(0, 0)]⟩, ⟨[some [1, 0], none], [none]⟩⟩) =
+    ⟨⟨⟨2, 1, 2⟩, ⟨2, 4⟩, [(0, 0)]⟩, ⟨[some [1, 0], none], [none]⟩⟩ := rfl
 example : constructBalancedSchedules 2 3 0 2 4 [(0, 1)] = ([[], []], [[], [], []]) ∧
     constructBalancedSchedules 2 2 2 0 4 [(0, 1)] = ([[0, 0], [0, 0]], [[0, 0], [0, 0]]) ∧
     constructBalancedSchedules 2 2 3 1 2 [(0, 0)] =
@@ -44,7 +47,7 @@ example : edgesOfFin testEdge = testEdges ∧
     normalizeEmptyFactorSchedules 2 testEdges [[1, 1], [1, 0], [0, 1], [1, 1]] =
       [[1, 1], [0, 0], [0, 1], [0, 0]] ∧
     greedySchedulePass 2 4 2 2 4 testEdges =
-      ([some [0, 0], some [1, 1]], [some [0, 0], some [0, 0], some [1, 0], some [0, 0]]) ∧
+      ⟨[some [0, 0], some [1, 1]], [some [0, 0], some [0, 0], some [1, 0], some [0, 0]]⟩ ∧
     constructBalancedSchedules 2 4 2 2 4 testEdges =
       ([[0, 0], [1, 1]], [[0, 0], [0, 0], [1, 0], [0, 0]]) := by decide +kernel
 -- Exact evaluation of greedyLabelPass and concrete occupancy bounds on testEdge.
@@ -52,8 +55,8 @@ example : (let slots : List (Fin 2 ⊕ Fin 4) :=
       (List.ofFn fun v : Fin 2 => Sum.inl v) ++ (List.ofFn fun f : Fin 4 => Sum.inr f)
     let res := greedyLabelPass testEdge 4 (candidateScheduleList (by decide : 1 ≤ 2) 2) slots
       (fun _ => none, fun _ => none)
-    (partialScheduleListOfFin res.1, partialScheduleListOfFin res.2)) =
-    ([some [0, 0], some [1, 1]], [some [0, 0], some [0, 0], some [1, 0], some [0, 0]]) := by
+    (⟨partialScheduleListOfFin res.1, partialScheduleListOfFin res.2⟩ : PartialSchedules)) =
+    ⟨[some [0, 0], some [1, 1]], [some [0, 0], some [0, 0], some [1, 0], some [0, 0]]⟩ := by
   rw [← greedySchedulePass_eq_greedyLabelPass (by decide : 1 ≤ 2) testEdge 4]
   change greedySchedulePass 2 4 2 2 4 testEdges = _; decide +kernel
 example : let a := constructedVarSchedule (by decide : 1 ≤ 2) 2 4 2 4 (edgesOfFin testEdge)
@@ -92,13 +95,14 @@ example : balD ⟨48, by decide⟩ 0 = 0 ∧ balD ⟨49, by decide⟩ 0 = 0 ∧
 -- All-prefix outer state bit-length bound, fun_prop, and concrete certificate bounds at testParams.
 example : ∀ s ≤ 2 + 4, (encProd encNat encOuterAcc
       (IndexFold.run greedySlotStepBody s
-        (((2, 4, 2), (2, 4), testEdges), (List.replicate 2 none, List.replicate 4 none)))).length ≤
+        ⟨⟨⟨2, 4, 2⟩, ⟨2, 4⟩, testEdges⟩,
+          ⟨List.replicate 2 none, List.replicate 4 none⟩⟩)).length ≤
       2100 :=
   fun _ hs => (length_encOuterState_run_valid_le (n := 2) (m := 4) (Q := 2) (r := 2) (C := 4)
     (edges := testEdges) hs (by decide +kernel)).trans (by decide +kernel)
 example : ComputableInPolyTime (fun ((n, m), s) => (slotOfIndex n m s).isSome)
     (encProd (encProd encUnary encUnary) encNat) encBool := by fun_prop
-private def testParams : ScheduleParams := ((2, 4, 2), (2, 4), testEdges)
+private def testParams : ScheduleParams := ⟨⟨2, 4, 2⟩, ⟨2, 4⟩, testEdges⟩
 /-- info: constructBalancedSchedulesCertificate.time testParams : ℕ -/
 #guard_msgs in
 #check constructBalancedSchedulesCertificate.time testParams
@@ -117,6 +121,25 @@ example : ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
   refine ⟨fun n => p1 n + p2 n, by fun_prop, ?_, (hb1 testParams).2.trans (Nat.le_add_right _ _),
     ?_, (hb2 testParams).2.trans (Nat.le_add_left _ _)⟩ <;> dsimp only <;> omega
 
+-- Checked `rfl` witnesses confirming exact encoded-word preservation (#4385, Rule 5).
+example (n m Q : ℕ) :
+    encScheduleDims ⟨n, m, Q⟩ = encProd encUnary (encProd encUnary encUnary) (n, (m, Q)) := rfl
+
+example (n m Q r C : ℕ) (edges : List (ℕ × ℕ)) :
+    encScheduleParams ⟨⟨n, m, Q⟩, ⟨r, C⟩, edges⟩ =
+      encProd (encProd encUnary (encProd encUnary encUnary))
+        (encProd (encProd encNat encNat) (encList (encProd encNat encNat)))
+        ((n, (m, Q)), ((r, C), edges)) := rfl
+
+example (n m Q r C : ℕ) (edges : List (ℕ × ℕ)) (vs fs : List (Option (List ℕ))) :
+    encOuterAcc ⟨⟨⟨n, m, Q⟩, ⟨r, C⟩, edges⟩, ⟨vs, fs⟩⟩ =
+      encProd
+        (encProd (encProd encUnary (encProd encUnary encUnary))
+          (encProd (encProd encNat encNat) (encList (encProd encNat encNat))))
+        (encProd (encList (encSilentOption (encList encNat)))
+          (encList (encSilentOption (encList encNat))))
+        (((n, (m, Q)), ((r, C), edges)), (vs, fs)) := rfl
+
 end CslibFrontierTests.GreedyLabelSchedule
 
 /-! ### Greedy slot-score arithmetic and streaming candidate selection -/
@@ -128,7 +151,7 @@ open Finset Cslib.BalancedSchedules Cslib.GenericRAM Turing.MultiTapeTM
 example :
     (decodeLabelWord 3 0 17 = [] ∧
       decodeLabelWord 1 4 29 = [0, 0, 0, 0] ∧
-      streamBestSlotLabel 2 3 0 4 [(0, 1)] ([none, none], [none]) (false, 0) = [0, 0, 0] ∧
+      streamBestSlotLabel 2 3 0 4 [(0, 1)] ⟨[none, none], [none]⟩ (false, 0) = [0, 0, 0] ∧
       clearedJointScore 0 2 3 4 [] [] [] = 0 ∧
       clearedJointScore 3 2 2 0 [(0, 1)] [some [1, 0], none, none] [none] =
         clearedGroupPotential 3 2 2 [some [1, 0], none, none] * (4 ^ 2 * 1) ∧
@@ -158,10 +181,11 @@ example :
     partialScheduleListOfFin testVars = [some [0, 1], none] ∧
     normalizedPartialScore testEdge testVars testFacs 4 = 51 / 64 ∧
     (decodeLabelWord 2 2 1 = [1, 0] ∧ decodeLabelWord 2 2 2 = [0, 1]) ∧
-    (let scheds := (partialScheduleListOfFin testVars, partialScheduleListOfFin testFacs);
+    (let scheds : PartialSchedules :=
+        ⟨partialScheduleListOfFin testVars, partialScheduleListOfFin testFacs⟩;
       candidateSlotScore 2 2 2 4 (edgesOfFin testEdge) scheds (false, 1) 1 <
         candidateSlotScore 2 2 2 4 (edgesOfFin testEdge) scheds (false, 1) 2) ∧
-    (let emptyScheds := ([none, none], [none, none]);
+    (let emptyScheds : PartialSchedules := ⟨[none, none], [none, none]⟩;
       candidateSlotScore 2 2 2 4 [(0, 0), (1, 1)] emptyScheds (false, 0) 0 =
         candidateSlotScore 2 2 2 4 [(0, 0), (1, 1)] emptyScheds (false, 0) 3 ∧
         streamBestSlotLabel 2 2 2 4 [(0, 0), (1, 1)] emptyScheds (false, 0) = [0, 0]) ∧
@@ -188,26 +212,70 @@ example :
 example :
     (∀ j ≤ 2 ^ 2,
       (encProd encNat encSlotSelectAcc
-        (IndexFold.run selectSlotStep j (((2, 2), (2, 4), [(0, 0), (0, 1)]),
-          ((false, 1), (([some [0, 1], none], [none]), none))))).length ≤
-        2 * (encStreamSlotIn (((2, 2), (2, 4), [(0, 0), (0, 1)]),
-          ((false, 1), ([some [0, 1], none], [none])))).length + 96) ∧
+        (IndexFold.run selectSlotStep j
+          ⟨⟨⟨2, 2⟩, ⟨2, 4⟩, [(0, 0), (0, 1)]⟩, (false, 1),
+            ⟨[some [0, 1], none], [none]⟩, none⟩)).length ≤
+        2 * (encStreamSlotIn
+          ⟨⟨⟨2, 2⟩, ⟨2, 4⟩, [(0, 0), (0, 1)]⟩, (false, 1),
+            ⟨[some [0, 1], none], [none]⟩⟩).length + 96) ∧
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => decodeLabelWord (p.1.1 + 1) p.1.2 p.2)
       (encProd (encProd encNat encUnary) encNat) (encList encNat) ∧
-    ComputableInPolyTime (fun p : ((Bool × ℕ) × Option (List ℕ)) ×
-        (List (Option (List ℕ)) × List (Option (List ℕ))) =>
+    ComputableInPolyTime (fun p : ((Bool × ℕ) × Option (List ℕ)) × PartialSchedules =>
         readSlotSchedule p.1.1 (updateSlotSchedules p.1.1 p.1.2 p.2))
       (encProd (encProd (encProd encBool encUnary) (encSilentOption (encList encNat)))
         encPartialSchedules) (encSilentOption (encList encNat)) ∧
     ComputableInPolySpace (fun p : StreamSlotIn × ℕ =>
-        streamBestSlotLabel p.1.1.1.1 p.1.1.1.2 p.1.1.2.1.1 p.1.1.2.1.2 p.1.1.2.2 p.1.2.2 p.1.2.1)
+        streamBestSlotLabel p.1.params.numVars p.1.params.wordLen p.1.params.alphabetSize
+          p.1.params.degreeCap p.1.params.edges p.1.scheds p.1.slot)
       (encProd encStreamSlotIn encNat) (encList encNat) :=
   ⟨fun _ hj => (length_encSlotSelectState_run_le 2 2 2 4 [(0, 0), (0, 1)]
-     ([some [0, 1], none], [none]) (false, 1) hj).trans (by
+     ⟨[some [0, 1], none], [none]⟩ (false, 1) hj).trans (by
        simp only [Nat.add_assoc]; exact Nat.add_le_add_left (by decide) _),
    by fun_prop,
    by fun_prop,
    computableInPolySpace_streamBestSlotLabel.comp
      (.of_polyTime (ComputableInPolyTime.fst encStreamSlotIn encNat))⟩
+
+-- Checked `rfl` witnesses confirming exact encoded-word preservation (#4385, Rule 5).
+example (vs fs : List (Option (List ℕ))) :
+    encPartialSchedules ⟨vs, fs⟩ =
+      encProd (encList (encSilentOption (encList encNat)))
+        (encList (encSilentOption (encList encNat))) (vs, fs) := rfl
+
+example (n Q : ℕ) :
+    encScoreDims ⟨n, Q⟩ = encProd encUnary encUnary (n, Q) := rfl
+
+example (r C : ℕ) :
+    encLabelBounds ⟨r, C⟩ = encProd encNat encNat (r, C) := rfl
+
+example (n Q r C : ℕ) (edges : List (ℕ × ℕ)) :
+    encScoreParams ⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩ =
+      encProd (encProd encUnary encUnary)
+        (encProd (encProd encNat encNat) (encList (encProd encNat encNat)))
+        ((n, Q), ((r, C), edges)) := rfl
+
+example (n Q r C : ℕ) (edges : List (ℕ × ℕ)) (slot : Bool × ℕ)
+    (vs fs : List (Option (List ℕ))) (best : Option (List ℕ × ℕ)) :
+    encSlotSelectAcc ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, ⟨vs, fs⟩, best⟩ =
+      encProd
+        (encProd (encProd encUnary encUnary)
+          (encProd (encProd encNat encNat) (encList (encProd encNat encNat))))
+        (encProd (encProd encBool encUnary)
+          (encProd
+            (encProd (encList (encSilentOption (encList encNat)))
+              (encList (encSilentOption (encList encNat))))
+            (encSilentOption (encProd (encList encNat) encNat))))
+        (((n, Q), ((r, C), edges)), (slot, ((vs, fs), best))) := rfl
+
+example (n Q r C : ℕ) (edges : List (ℕ × ℕ)) (slot : Bool × ℕ)
+    (vs fs : List (Option (List ℕ))) :
+    encStreamSlotIn ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, ⟨vs, fs⟩⟩ =
+      encProd
+        (encProd (encProd encUnary encUnary)
+          (encProd (encProd encNat encNat) (encList (encProd encNat encNat))))
+        (encProd (encProd encBool encUnary)
+          (encProd (encList (encSilentOption (encList encNat)))
+            (encList (encSilentOption (encList encNat)))))
+        (((n, Q), ((r, C), edges)), (slot, (vs, fs))) := rfl
 
 end CslibFrontierTests.GreedySlotScore

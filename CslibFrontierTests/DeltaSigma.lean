@@ -28,7 +28,8 @@ Kernel-checked clients of `CslibFrontier.Languages.Electrical.DeltaSigma`.
   odd first seed, which equal its output sequence lengths (the output periods themselves are
   not proved), and a seed that lengthens the period of a zero numerator (Banerjee, p. 171).
 * **Odd seeds** at orders 2, 4 and 5, accumulator return periods against the rows of Hosseini
-  and Kennedy's Table I (p. 2629), and at order 1, which is not a row of the table.
+  and Kennedy's Table I (p. 2629), at order 1, which is not a row of the table, and at order 8,
+  beyond it, where the parity of the input splits the period again.
 * **Ranges**: the bound `[1 − 2^k, 2^k]` of `MASH.output_mem_Icc` is attained at orders 2 to 4
   from seeded states (`M = 10`); from the reset state with `M = 10` the outputs of orders 3 and 4
   stay in `[−2, 3]` and `[−5, 5]` for every numerator.
@@ -276,8 +277,9 @@ example : (runState (MASH.step 16) (fun _ => 2) [⟨1, 0⟩, ⟨0, 0⟩] 8).map 
   decide +kernel
 
 /-- Order 4 with `M = 2^3`: the table's minimum `2^(n+1) = 16` (input 0) and maximum
-`2^(n+2) = 32` (input 1), from the odd seed `(1, 0, 0, 0)`; `MASH.two_pow_succ_dvd_of_odd` and
-`MASH.map_acc_runState_period` show that no other period is possible. -/
+`2^(n+2) = 32` (input 1), from the odd seed `(1, 0, 0, 0)`, by direct runs;
+`MASH.map_acc_runState_eq_iff_of_odd_seed` gives the same split by the parity of the input for
+every `n` and every other seed. -/
 example : (runState (MASH.step 8) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 16).map
       MASH.Stage.acc = [1, 0, 0, 0] ∧
     (∀ t < 16, 0 < t → (runState (MASH.step 8) (fun _ => 0)
@@ -289,11 +291,35 @@ example : (runState (MASH.step 8) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0�
   decide +kernel
 
 /-- Order 5 with `M = 2^3`, input 3 and seeds `(1, 2, 3, 4, 5)`: a direct run first returns
-after `2^(n+2) = 32` cycles, the row's value. -/
+after `2^(n+2) = 32` cycles, the row's value (`MASH.map_acc_runState_eq_iff_of_odd_seed`). -/
 example : (runState (MASH.step 8) (fun _ => 3) [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩, ⟨4, 0⟩, ⟨5, 0⟩] 32).map
       MASH.Stage.acc = [1, 2, 3, 4, 5] ∧
     ∀ t < 32, 0 < t → (runState (MASH.step 8) (fun _ => 3)
       [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩, ⟨4, 0⟩, ⟨5, 0⟩] t).map MASH.Stage.acc ≠ [1, 2, 3, 4, 5] := by
   decide +kernel
+
+/-- Beyond Table I, order 8 with `M = 2^2` and the odd seed `1` in the first of eight stages: by
+`MASH.map_acc_runState_eq_iff_of_odd_seed` the accumulators return exactly at the multiples of
+`2^(2 + ⌊log₂ 7⌋) = 16` for the even input `2`, and of `2^(2 + ⌊log₂ 8⌋) = 32` for the odd input
+`1`; direct runs agree. -/
+example : (∀ t, (runState (MASH.step (2 ^ 2)) (fun _ => 2)
+        (⟨1, 0⟩ :: List.replicate 7 ⟨0, 0⟩) t).map MASH.Stage.acc =
+        (⟨1, 0⟩ :: List.replicate 7 (⟨0, 0⟩ : MASH.Stage)).map MASH.Stage.acc ↔ 2 ^ 4 ∣ t) ∧
+    (∀ t, (runState (MASH.step (2 ^ 2)) (fun _ => 1)
+        (⟨1, 0⟩ :: List.replicate 7 ⟨0, 0⟩) t).map MASH.Stage.acc =
+        (⟨1, 0⟩ :: List.replicate 7 (⟨0, 0⟩ : MASH.Stage)).map MASH.Stage.acc ↔ 2 ^ 5 ∣ t) ∧
+    (runState (MASH.step 4) (fun _ => 2) (⟨1, 0⟩ :: List.replicate 7 ⟨0, 0⟩) 16).map
+      MASH.Stage.acc = [1, 0, 0, 0, 0, 0, 0, 0] ∧
+    (runState (MASH.step 4) (fun _ => 1) (⟨1, 0⟩ :: List.replicate 7 ⟨0, 0⟩) 16).map
+      MASH.Stage.acc ≠ [1, 0, 0, 0, 0, 0, 0, 0] := by
+  have hs : ∀ v ∈ (⟨1, 0⟩ :: List.replicate 7 ⟨0, 0⟩ : List MASH.Stage), v.acc < 2 ^ 2 := by
+    decide +kernel
+  refine ⟨fun t => ?_, fun t => ?_, by decide +kernel, by decide +kernel⟩
+  · rw [MASH.map_acc_runState_eq_iff_of_odd_seed (by simp) hs (by decide) t]
+    rw [show 2 + Nat.log 2 (if Odd 2 then (List.replicate 7 (⟨0, 0⟩ : MASH.Stage)).length + 1
+      else (List.replicate 7 (⟨0, 0⟩ : MASH.Stage)).length) = 4 by decide +kernel]
+  · rw [MASH.map_acc_runState_eq_iff_of_odd_seed (by simp) hs (by decide) t]
+    rw [show 2 + Nat.log 2 (if Odd 1 then (List.replicate 7 (⟨0, 0⟩ : MASH.Stage)).length + 1
+      else (List.replicate 7 (⟨0, 0⟩ : MASH.Stage)).length) = 5 by decide +kernel]
 
 end CslibFrontierTests.DeltaSigma
