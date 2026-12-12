@@ -5145,6 +5145,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLe
 public import CslibFrontier.Computability.Circuit.Monotone.MajorityFormula
 public import CslibFrontier.Computability.Languages.InnerProduct
 public import CslibFrontier.Probability.OptimalStopping.MultiProphet
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Core
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Santhanam
 public import CslibFrontier.Computability.BranchingProgram.Labelled
 public import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
