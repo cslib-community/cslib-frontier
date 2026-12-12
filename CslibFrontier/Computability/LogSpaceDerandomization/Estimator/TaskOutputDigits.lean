@@ -50,6 +50,13 @@ def RowTaskData.unitScoreNode {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds 
     apply NumExpr.child_mem_nodes (τ.outputExpr s c ζBits rounds).main_mem_nodes (b := true)
     simp only [outputExpr, hscore, NumNode.child, Bool.cond_true]⟩
 
+/-- The selected node is the main node of the unit-score expression. -/
+theorem RowTaskData.unitScoreNode_val {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds i : ℕ)
+    (hscore : τ.kind = .score i) :
+    (τ.unitScoreNode s c ζBits rounds i hscore).val = .main (unitRowExpr s .score) := by
+  unfold unitScoreNode
+  rfl
+
 /-- The selected expression gives the task's row function on the final signals and rank.
 The second-signal unit includes the exact dyadic sensitivity of the estimator. -/
 theorem RowTaskData.outputExpr_spec {P : ℕ} [Fact P.Prime] (τ : RowTask P concreteParams)

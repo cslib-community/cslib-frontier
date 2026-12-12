@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Copy
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SinglePortDigit
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
@@ -344,6 +345,40 @@ theorem scoreRowDigit_of_exposure {ι : Type} (e : NumExpr RowOutputInput)
       numericEntryDigit x pos capacity (compatibleCapacity capacity 1 0)
         ⟨numericNode, ⟨i, place⟩⟩ := by
   simp only [scoreRowDigit, pass, ite_true, ordinal, endpoint, Option.elim_some]
+
+open Cslib.LogSpaceEstimation Cslib.RowCompression Cslib.SignedDigitStream
+  Matrix.FourthRootHierarchyParams in
+/-- At an admitted detector endpoint the selected arithmetic node reads the
+unit-interval score of the clamped row, including its default-padded rank. -/
+theorem scoreRowDigit_unitScore_value {ι : Type} {m K : ℕ}
+    (τ : RowTaskData m) {detector : ℕ} (hscore : τ.kind = .score detector)
+    (walk capacity N b c ζBits rounds precision : ℕ) (q : KeptVisitInput)
+    (source : SourceTour.Node K) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι)
+    {pos : ℕ → Option ι} {mask : Finset ι} {z : ℝ} {w : ι → Fin 2 → ℝ}
+    (hlist : PosList mask z w (NormalizedMoments.compatibleCapacity capacity 1 0) pos)
+    (hK : 0 < capacity) (hz0 : 0 ≤ z)
+    (hnorm : ∀ y i, |streamVal (fun t => (x.entry y i t).val)| ≤ 1)
+    (hw : ∀ y i, (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.entry y i t).val) = w y i)
+    (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
+    (hz : (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.oldDefault t).val) = z)
+    {ordinal : ℕ} {y : ι}
+    (pass : SourceTour.retainedExposure m walk capacity N q source .score
+      concreteParams.θ b precision keep x pos = true)
+    (hordinal : SourceTour.retainedOrdinal m walk capacity N q source keep = some ordinal)
+    (endpoint : pos ordinal = some y) :
+    let expr := τ.outputExpr (b + 3) c ζBits rounds
+    let node := τ.unitScoreNode (b + 3) c ζBits rounds detector hscore
+    streamVal (fun t => (scoreRowDigit expr m walk capacity N K .score concreteParams.θ
+        b precision q source t keep x pos (some node)).val) =
+      concreteParams.ϕ (w y 0) * concreteParams.ρ (firstRank mask capacity z w) := by
+  intro expr node
+  simp_rw [scoreRowDigit_of_exposure expr m walk capacity N K .score concreteParams.θ
+    b precision q source _ keep x pos pass hordinal endpoint (some node)]
+  simp only [numericEntryDigit, entryNode, Option.getD_some, node, RowTaskData.unitScoreNode_val]
+  change streamVal (fun t => (x.rowOutputDigits (unitRowExpr (b + 3) .score)
+      pos capacity (NormalizedMoments.compatibleCapacity capacity 1 0) (pos ordinal) t).val) = _
+  rw [endpoint]
+  exact x.unitRowDigits_value b .score hlist hK hz0 hnorm hw hzNorm hz y
 
 open Classical Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
 /-- A retained score uses the row output at its selected ordinal and digit place.

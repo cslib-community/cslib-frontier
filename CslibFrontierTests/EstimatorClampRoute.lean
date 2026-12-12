@@ -688,7 +688,7 @@ example :
     let pos : ℕ → Option Unit := fun i => if i = 0 then some () else none
     let expr : NumExpr RowOutputInput := .mul (.const 1 4) (.leaf .second)
     let selected : expr.ScheduledNode := ⟨.main (.leaf .second), by
-      exact NumExpr.child_mem_nodes expr.main_mem_nodes (b := true)⟩
+      exact NumExpr.child_mem_nodes expr.main_mem_nodes (b := true) rfl⟩
     let oracle := RowOutputStack.scoreRowReply (S := ℕ) expr 3 2 3 2 q
       (fun _ i => i == 0) x pos
     let score := RowOutputStack.scoreProc expr 3 2 3 2 4 .auxiliary 1 0 0 (some selected)
