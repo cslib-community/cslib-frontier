@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.DecisionTree.Leaves
+public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.DecisionTree.Truncate
 import CslibFrontier.Foundations.Data.Finset.Quantile
+import Mathlib.Data.Finset.Prod
 import Mathlib.Tactic.Ring
 
 /-!
@@ -39,6 +42,10 @@ tree.
   bounded by the number of leaves.
 * `Cslib.DecisionTree.card_mul_le_mul_leafCount_sq_biMonotone`,
   `Cslib.DecisionTree.card_mul_le_mul_leafCount_sq`: a monochromatic-area bound forces many leaves.
+
+* `Cslib.DecisionTree.exists_rectangle_lt_path_length` and
+  `Cslib.DecisionTree.sum_ceilDiv_le_card_filter_lt_path_length`: a local depth tail bound
+  and its sum over a finite partition. These refinements are original to this library.
 
 ## References
 
@@ -291,6 +298,77 @@ theorem card_mul_le_mul_leafCount_sq (t : DecisionTree (SeparableComparison X Y)
     A B hA hB fun A' hA' B' hB' z hz => hR A' hA' B' hB' z fun x hx y hy => by
       simpa [Function.comp_def] using hz x hx y hy
   simpa using h
+
+/-- A rectangle too large for a depth-`k` tree contains a large subrectangle on which
+*every* path has length greater than `k`. The cap `R` applies to the original outputs. -/
+theorem exists_rectangle_lt_path_length (t : DecisionTree (SeparableComparison X Y) β)
+    (A : Finset X) (B : Finset Y) {R k : ℕ}
+    (hR : ∀ (A' : Finset X), A' ⊆ A → ∀ (B' : Finset Y), B' ⊆ B → ∀ z,
+      (∀ x ∈ A', ∀ y ∈ B', t.eval (fun q => q.eval x y) = z) → A'.card * B'.card ≤ R)
+    (hlarge : R * (2 ^ k) ^ 2 < A.card * B.card) :
+    ∃ (A' : Finset X) (B' : Finset Y), A' ⊆ A ∧ B' ⊆ B ∧
+      A.card * B.card ≤ A'.card * B'.card * (2 ^ k) ^ 2 ∧
+      ∀ x ∈ A', ∀ y ∈ B', k < (t.path (fun q => q.eval x y)).length := by
+  have hpos := Nat.zero_lt_of_lt hlarge
+  obtain ⟨A', B', p, hA', hB', _, _, ha, hb, hp⟩ :=
+    (t.truncate k).exists_leaf_rectangle A B
+      (Finset.card_pos.mp (Nat.pos_of_mul_pos_right hpos))
+      (Finset.card_pos.mp (Nat.pos_of_mul_pos_left hpos))
+  have hl : (t.truncate k).leafCount ≤ 2 ^ k :=
+    (t.truncate k).leafCount_le_two_pow_depth.trans
+      (Nat.pow_le_pow_right (by decide) (depth_truncate_le k t))
+  have harea : A.card * B.card ≤ A'.card * B'.card * (2 ^ k) ^ 2 := by
+    calc
+      A.card * B.card ≤ (A'.card * 2 ^ k) * (B'.card * 2 ^ k) :=
+        Nat.mul_le_mul (ha.trans (Nat.mul_le_mul_left _ hl)) (hb.trans (Nat.mul_le_mul_left _ hl))
+      _ = _ := by ring
+  refine ⟨A', B', hA', hB', harea, ?_⟩
+  intro x hx y hy
+  apply lt_of_not_ge
+  intro hshort
+  have hmono : A'.card * B'.card ≤ R := by
+    refine hR A' hA' B' hB' (t.eval fun q => q.eval x y) ?_
+    intro u hu v hv
+    have heq := (t.truncate k).eval_eq_of_path_eq ((hp u hu v hv).trans (hp x hx y hy).symm)
+    rw [eval_truncate, eval_truncate, if_pos hshort] at heq
+    split at heq
+    · exact Option.some.inj heq
+    · contradiction
+  exact (not_le.mpr hlarge) (harea.trans (Nat.mul_le_mul_right _ hmono))
+
+/-- Charge long paths over an actual partition of `S`. Each cell may choose its own budget
+`k i` and a rectangle inside the cell. An oversized rectangle forces at least its area divided
+by `4 ^ (k i)` long paths, rounded up. The right side counts each input once, including any
+final residue, which may use an empty rectangle. -/
+theorem sum_ceilDiv_le_card_filter_lt_path_length {ι : Type*} [Fintype ι]
+    (t : DecisionTree (SeparableComparison X Y) β) (S : Finset (X × Y)) (cell : X × Y → ι)
+    (A : ι → Finset X) (B : ι → Finset Y) (R k : ι → ℕ)
+    (hcell : ∀ i, ∀ x ∈ A i, ∀ y ∈ B i, (x, y) ∈ S ∧ cell (x, y) = i)
+    (hR : ∀ i, ∀ (A' : Finset X), A' ⊆ A i → ∀ (B' : Finset Y), B' ⊆ B i → ∀ z,
+      (∀ x ∈ A', ∀ y ∈ B', t.eval (fun q => q.eval x y) = z) → A'.card * B'.card ≤ R i) :
+    (∑ i, if R i * (2 ^ k i) ^ 2 < (A i).card * (B i).card then
+      ((A i).card * (B i).card) ⌈/⌉ (2 ^ k i) ^ 2 else 0) ≤
+      (S.filter fun p => k (cell p) < (t.path (fun q => q.eval p.1 p.2)).length).card := by
+  classical
+  rw [Finset.card_eq_sum_card_fiberwise (f := cell) (t := Finset.univ)
+    (fun p _ => Finset.mem_univ (cell p))]
+  refine Finset.sum_le_sum fun i _ => ?_
+  split
+  next hlarge =>
+    obtain ⟨A', B', ha, hb, harea, htail⟩ :=
+      t.exists_rectangle_lt_path_length (A i) (B i) (hR i) hlarge
+    apply (ceilDiv_le_iff_le_mul (Nat.pow_pos (Nat.two_pow_pos (k i)))).mpr
+    rw [Nat.mul_comm ((2 ^ k i) ^ 2)]
+    refine harea.trans (Nat.mul_le_mul_right _ ?_)
+    rw [← Finset.card_product]
+    apply Finset.card_le_card
+    rintro ⟨x, y⟩ hxy
+    obtain ⟨hx, hy⟩ := Finset.mem_product.mp hxy
+    obtain ⟨hs, hi⟩ := hcell i x (ha hx) y (hb hy)
+    refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hs, ?_⟩, hi⟩
+    rw [hi]
+    exact htail x hx y hy
+  next => exact Nat.zero_le _
 
 end DecisionTree
 
