@@ -1225,6 +1225,7 @@ public import CslibFrontier.Foundations.Data.Code.Linear
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldArithmetic
 public import CslibFrontier.Crypto.Computational.Falcon.Verification
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Localization
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
@@ -4007,6 +4008,7 @@ public import CslibFrontier.Foundations.Data.Fin.BalancedBlocks
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot
 public import CslibFrontier.Computability.Distributed.OrientedCycle.MIS
 public import CslibFrontier.Computability.MCSP.PartialHardness.Construction
+public import CslibFrontier.Probability.KLocality.Factorization
 public import CslibFrontier.Probability.MutualInformation.DirectSum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Routines
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
