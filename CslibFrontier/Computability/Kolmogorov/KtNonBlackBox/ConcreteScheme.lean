@@ -26,7 +26,7 @@ genuinely compressing `PolyTimeNWScheme`:
 
 ## Main definitions
 
-* `Cslib.Kolmogorov.KtNonBlackBox.rsPoint`, `Cslib.Kolmogorov.KtNonBlackBox.concreteDesign`:
+* `Cslib.Kolmogorov.KtNonBlackBox.concreteDesign`:
   concrete `(n * q, n, 1, q ^ 2)` Reed–Solomon combinatorial design for prime `q ≥ n`.
 * `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme`: concrete compressing `PolyTimeNWScheme`
   pairing `concreteDesign` (with `q = Cslib.bertrandPrime (r + 2000)`) and
@@ -34,11 +34,10 @@ genuinely compressing `PolyTimeNWScheme`:
 
 ## Main results
 
-* `Cslib.Kolmogorov.KtNonBlackBox.orderEmbOfFin_concreteDesign_block`,
-  `Cslib.Kolmogorov.KtNonBlackBox.concreteDesign_restrict_getD`,
+* `Cslib.Kolmogorov.KtNonBlackBox.concreteDesign_restrict_getD`,
   `Cslib.Kolmogorov.KtNonBlackBox.overlapCoords_concreteDesign_eq`,
   `Cslib.Kolmogorov.KtNonBlackBox.computableInPolyTime_allOverlapCoords_concreteDesign`:
-  indexing, block restriction, and polynomial-time overlap-coordinate extraction for
+  block restriction and polynomial-time overlap-coordinate extraction for
   `concreteDesign`.
 * `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme_m_bounds`,
   `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme_a`,
@@ -61,7 +60,7 @@ open _root_.Turing.MultiTapeTM ComputableInPolyTime
 /-! ### Concrete `(n * q, n, 1, q ^ 2)` Reed–Solomon design -/
 
 /-- Block coordinate map for `rsDesign q n 2` mapped into `Fin (n * q)` via `finProdFinEquiv`. -/
-@[expose] def rsPoint (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) (x : Fin n) : Fin (n * q) :=
+private def rsPoint (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) (x : Fin n) : Fin (n * q) :=
   finProdFinEquiv (x, ⟨(c₀ + c₁ * x.val) % q, Nat.mod_lt _ hq⟩)
 
 private theorem rsPoint_injective (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) :
@@ -133,14 +132,14 @@ private theorem concreteDesign_card_inter_le {n q : ℕ} (hq : q.Prime) (hnq : n
     (eCoeff.injective.ne hcij)
 
 /-- Concrete `(n * q, n, 1, q ^ 2)`-design from degree-`< 2` polynomials over `ZMod q`. -/
-@[expose] def concreteDesign (n q : ℕ) (hq : q.Prime) (hnq : n ≤ q) :
+def concreteDesign (n q : ℕ) (hq : q.Prime) (hnq : n ≤ q) :
     Design (n * q) n 1 (q ^ 2) where
   block i :=
     let c := finProdFinEquiv.symm (Fin.cast (sq q) i)
     Finset.univ.map ⟨rsPoint n hq.pos c.1.val c.2.val,
       fun _ _ h => (Prod.ext_iff.mp (finProdFinEquiv.injective h)).1⟩
   card_block i := by simp
-  card_inter_le hij := by exact concreteDesign_card_inter_le hq hnq hij
+  card_inter_le hij := concreteDesign_card_inter_le hq hnq hij
 
 private theorem rsPoint_strictMono (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ : ℕ) :
     StrictMono (rsPoint n hq c₀ c₁) := by
@@ -154,7 +153,7 @@ private theorem rsPoint_strictMono (n : ℕ) {q : ℕ} (hq : 0 < q) (c₀ c₁ :
       _ ≤ q * y.val := Nat.mul_le_mul_left q hxy
   omega
 
-theorem orderEmbOfFin_concreteDesign_block {n q : ℕ} (hq : q.Prime) (hnq : n ≤ q)
+private theorem orderEmbOfFin_concreteDesign_block {n q : ℕ} (hq : q.Prime) (hnq : n ≤ q)
     (i : Fin (q ^ 2)) (x : Fin n) :
     ((concreteDesign n q hq hnq).block i).orderEmbOfFin
         ((concreteDesign n q hq hnq).card_block i) x =
@@ -641,10 +640,12 @@ private theorem sudanHadamard_polyTime_decode :
   have hmsg : ComputableInPolyTime (fun rtk : ℕ × List Bool × ℕ => schemeMsgLen rtk.1)
       encIn encUnary := by polytime
   have hcond : ComputableInPolyTime
-      (fun rtk : ℕ × List Bool × ℕ => decide (rtk.2.2 < schemeL rtk.1)) encIn encBool :=
-    (unary_lt.comp' (((snd encBits encUnary).comp' (snd encUnary (encProd encBits encUnary))).prod
-      (computableInPolyTime_schemeL.comp' (fst encUnary (encProd encBits encUnary))))).of_enc_eq
-      fun _ => by dsimp only
+      (fun rtk : ℕ × List Bool × ℕ => decide (rtk.2.2 < schemeL rtk.1)) encIn encBool := by
+    have _ : ComputableInPolyTime (fun rtk : ℕ × List Bool × ℕ => schemeL rtk.1) encIn encUnary :=
+      computableInPolyTime_schemeL.comp (by polytime)
+    exact (unary_lt.comp' (show ComputableInPolyTime
+      (fun rtk : ℕ × List Bool × ℕ => (rtk.2.2, schemeL rtk.1)) encIn (encProd encUnary encUnary)
+      by polytime)).of_enc_eq fun _ => by dsimp only
   have hfull : ComputableInPolyTime
       (fun rtk : ℕ × List Bool × ℕ =>
         if decide (rtk.2.2 < schemeL rtk.1) then
@@ -682,10 +683,8 @@ private theorem sudanHadamard_polyTime_generator :
   let encP := encProd encIn encUnary
   have hproj : ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × ℕ => ((p.1.1, p.1.2.2), p.2))
-      encP (encProd (encProd encUnary encBits) encUnary) :=
-    (((fst encUnary (encProd encBits encBits)).comp' (fst encIn encUnary)).prod
-      (((snd encBits encBits).comp' (snd encUnary (encProd encBits encBits))).comp'
-        (fst encIn encUnary))).prod (snd encIn encUnary)
+      encP (encProd (encProd encUnary encBits) encUnary) := by
+    polytime
   have hZ : ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × ℕ => zRowWord p.1.1 p.1.2.2 p.2)
       encP encBits :=

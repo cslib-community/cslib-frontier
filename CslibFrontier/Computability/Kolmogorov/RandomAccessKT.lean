@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Data.ENat.Basic
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -42,14 +43,12 @@ Turing machine type
   and `[]` representing `⊥` out of range).
 * Target outputs for `x : List Bool` are `(x[i]?).toList` for every `0 ≤ i ≤ x.length` (`[x[i]]`
   on `i < x.length`, and `[]` representing `⊥` at `i = x.length`).
-* `MKTP.enc` pairs `word : List Bool` (`encBits`) with `threshold : ℕ` encoded in little-endian
-  **binary** (`encNat`); since `language U` caps `threshold ≤ word.length`, this is
-  polynomial-time equivalent to unary threshold encoding. Note that capping
-  `1 ≤ threshold ≤ word.length` in `MKTP.language` deliberately deviates from the uncapped
-  `MKTP` definition in
-  [Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006] (where `KT_U(x)`
-  can reach `|x| + O(log |x|)` for a universal machine `U`); finite-state shifted universality for
-  `KT` and uncapped `MKTP` reductions remain tracked under `#798`.
+* `MKTP.enc` pairs `word : List Bool` (`encBits`) with `threshold : ℕ` encoded in **unary**
+  (`encUnary`), matching
+  [Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006] (`(x, 1^s)`) and
+  `MKtP` / `MINKT`, and `MKTP.language U` is the uncapped set
+  `{inst | ktComplexity U inst.word ≤ inst.threshold}`. Finite-state shifted universality for `KT`
+  remains tracked under `#798`.
 
 ## Main definitions
 
@@ -62,7 +61,7 @@ Turing machine type
 * `Cslib.Kolmogorov.MKTP.directCopyMachine`: `0`-work-tape machine forwarding `encNat i` directly
   to `descOracle`.
 * `Cslib.Kolmogorov.MKTP.Instance`, `Cslib.Kolmogorov.MKTP.enc`, `Cslib.Kolmogorov.MKTP.language`:
-  instances, binary-threshold encoding, and decision language for `MKTP_U`.
+  instances, unary-threshold encoding, and decision language for `MKTP_U`.
 
 ## Main results
 
@@ -72,15 +71,16 @@ Turing machine type
 * `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_ktComplexity_le_le`,
   `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexity`,
   `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_ktComplexityWithSideOracle_le_le`,
-  `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexityWithSideOracle`: counting and
-  incompressibility bounds for both `KT_U` and side-oracle `KT_U^O`.
-* `Cslib.Kolmogorov.MKTP.ktComplexity_directCopyMachine_le`: finite upper bound
-  `KT_{directCopyMachine}(x) ≤ |x| + |x|.size + 2` for every binary string `x`.
+  `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexityWithSideOracle`: sharp counting
+  (`≤ 2 ^ s - 1`) and incompressibility (`≥ n + 1`) bounds for both `KT_U` and side-oracle
+  `KT_U^O`.
+* `Cslib.Kolmogorov.MKTP.ktComplexity_directCopyMachine_le`,
+  `Cslib.Kolmogorov.MKTP.le_ktComplexity_directCopyMachine`: matching upper and lower bounds
+  `|x| + (|x| - 1).size + 2 ≤ KT_{directCopyMachine}(x) ≤ |x| + |x|.size + 2` for nonempty `x`.
 * `Cslib.Kolmogorov.MKTP.mem_language_mono`,
   `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_mem_language_le`,
-  `Cslib.Kolmogorov.MKTP.exists_not_mem_language`,
-  `Cslib.Kolmogorov.MKTP.language_directCopyMachine_eq_empty`: monotonicity, counting,
-  incompressibility, and emptiness-for-`directCopyMachine` theorems for `MKTP.language`.
+  `Cslib.Kolmogorov.MKTP.exists_not_mem_language`: monotonicity, counting, and incompressibility
+  theorems for `MKTP.language`.
 
 ## References
 
@@ -247,6 +247,15 @@ theorem ktComplexityWithSideOracle_le_natCast_iff {k : ℕ} {State : Type}
         ∀ i ≤ x.length, HaltsWithWithin U (sideHandler d side) i (x[i]?).toList t :=
   kt_sInf_le_natCast_iff
 
+private theorem pos_of_haltsWithWithin {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+    {U : MultiTapeMachine k Bool State Oracle Id}
+    {handler : Oracle → List Bool → List Bool}
+    {i : ℕ} {out : List Bool} {t : ℕ}
+    (h : HaltsWithWithin U handler i out t) : 1 ≤ t := by
+  cases t with
+  | zero => exact absurd h.1 (Option.some_ne_none _)
+  | succ _ => exact Nat.succ_pos _
+
 private def ktDecodeOf {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
     (mkHandler : List Bool → Oracle → List Bool → List Bool)
@@ -257,16 +266,18 @@ private def ktDecodeOf {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
 private theorem subset_image_shortWords_ktDecodeOf {k : ℕ} {State Oracle : Type}
     [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
-    (mkHandler : List Bool → Oracle → List Bool → List Bool) (n s : ℕ) :
-    {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ (s : ℕ∞)} ⊆
-      ((Cslib.BitString.shortWords s).image (ktDecodeOf U mkHandler n s) : Set (List Bool)) := by
+    (mkHandler : List Bool → Oracle → List Bool → List Bool) (n m : ℕ) :
+    {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ ((m + 1 : ℕ) : ℕ∞)} ⊆
+      ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler n (m + 1)) :
+        Set (List Bool)) := by
   rintro x ⟨rfl, hkt⟩
   obtain ⟨d, t, hdt, hrun⟩ := kt_sInf_le_natCast_iff.mp hkt
+  have ht : 1 ≤ t := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
   rw [Finset.coe_image, Set.mem_image]
   refine ⟨d, Finset.mem_coe.mpr (Cslib.BitString.mem_shortWords.mpr (by omega)), ?_⟩
   refine List.ext_getElem (by simp [ktDecodeOf]) fun i hi _ => ?_
   have hlt : i < x.length := by simpa [ktDecodeOf] using hi
-  have hout := ((hrun i hlt.le).mono (by omega : t ≤ s)).2
+  have hout := ((hrun i hlt.le).mono (by omega : t ≤ m + 1)).2
   simp only [ktDecodeOf, List.getElem_ofFn, hout, List.getElem?_eq_getElem hlt,
     Option.toList_some, List.headD_cons]
 
@@ -275,30 +286,47 @@ private theorem encard_setOf_length_eq_ktComplexityOf_le_le {k : ℕ} {State Ora
     (U : MultiTapeMachine k Bool State Oracle Id)
     (mkHandler : List Bool → Oracle → List Bool → List Bool) (n s : ℕ) :
     {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ (s : ℕ∞)}.encard ≤
-      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by
-  calc _ ≤ (((Cslib.BitString.shortWords s).image (ktDecodeOf U mkHandler n s) :
-            Set (List Bool))).encard :=
-          Set.encard_le_encard (subset_image_shortWords_ktDecodeOf U mkHandler n s)
-    _ = (((Cslib.BitString.shortWords s).image (ktDecodeOf U mkHandler n s)).card : ℕ∞) :=
-          Set.encard_coe_eq_coe_finsetCard _
-    _ ≤ ((Cslib.BitString.shortWords s).card : ℕ∞) :=
-          Nat.cast_le.mpr Finset.card_image_le
-    _ = ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by rw [Cslib.BitString.card_shortWords]
+      ((2 ^ s - 1 : ℕ) : ℕ∞) := by
+  cases s with
+  | zero =>
+    have hempty :
+        {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ ((0 : ℕ) : ℕ∞)} = ∅ := by
+      ext x
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and]
+      intro _ hkt
+      obtain ⟨d, t, hdt, hrun⟩ := kt_sInf_le_natCast_iff.mp hkt
+      have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
+      omega
+    rw [hempty]
+    simp
+  | succ m =>
+    calc _ ≤ (((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler n (m + 1)) :
+              Set (List Bool))).encard :=
+            Set.encard_le_encard (subset_image_shortWords_ktDecodeOf U mkHandler n m)
+      _ = (((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler n (m + 1))).card : ℕ∞) :=
+            Set.encard_coe_eq_coe_finsetCard _
+      _ ≤ ((Cslib.BitString.shortWords m).card : ℕ∞) :=
+            Nat.cast_le.mpr Finset.card_image_le
+      _ = ((2 ^ (m + 1) - 1 : ℕ) : ℕ∞) := by rw [Cslib.BitString.card_shortWords]
 
 private theorem exists_length_eq_le_ktComplexityOf {k : ℕ} {State Oracle : Type}
     [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
     (mkHandler : List Bool → Oracle → List Bool → List Bool) (n : ℕ) :
-    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexityOf U mkHandler x := by
+    ∃ x : List Bool, x.length = n ∧ ((n + 1 : ℕ) : ℕ∞) ≤ ktComplexityOf U mkHandler x := by
   cases n with
-  | zero => exact ⟨[], rfl, bot_le⟩
+  | zero =>
+    refine ⟨[], rfl, le_sInf ?_⟩
+    rintro _ ⟨d, t, rfl, hrun⟩
+    have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
+    exact_mod_cast (by omega : 1 ≤ d.length + t)
   | succ m =>
     have hcard :
-        ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler (m + 1) m)).card <
+        ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler (m + 1) (m + 1))).card <
           (Cslib.BitString.wordsOfLength (m + 1)).card := by
       rw [Cslib.BitString.card_wordsOfLength]
-      have h1 : ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler (m + 1) m)).card ≤
-          2 ^ (m + 1) - 1 :=
+      have h1 : ((Cslib.BitString.shortWords m).image
+          (ktDecodeOf U mkHandler (m + 1) (m + 1))).card ≤ 2 ^ (m + 1) - 1 :=
         Finset.card_image_le.trans_eq (Cslib.BitString.card_shortWords m)
       have h2 : 0 < 2 ^ (m + 1) := Nat.two_pow_pos (m + 1)
       omega
@@ -306,7 +334,7 @@ private theorem exists_length_eq_le_ktComplexityOf {k : ℕ} {State Oracle : Typ
     have hx_len : x.length = m + 1 := Cslib.BitString.mem_wordsOfLength.mp hx_mem
     refine ⟨x, hx_len, ?_⟩
     by_contra hlt
-    have hle : ktComplexityOf U mkHandler x ≤ (m : ℕ∞) := by
+    have hle : ktComplexityOf U mkHandler x ≤ ((m + 1 : ℕ) : ℕ∞) := by
       rcases eq_or_ne (ktComplexityOf U mkHandler x) ⊤ with htop | hne
       · simp [htop] at hlt
       · lift ktComplexityOf U mkHandler x to ℕ using hne with c
@@ -314,36 +342,36 @@ private theorem exists_length_eq_le_ktComplexityOf {k : ℕ} {State Oracle : Typ
     exact hx_not (Finset.mem_coe.mp
       (subset_image_shortWords_ktDecodeOf U mkHandler (m + 1) m ⟨hx_len, hle⟩))
 
-/-- **Counting bound for `ktComplexity`:** at most `2 ^ (s + 1) - 1` binary strings of length `n`
-satisfy `KT_U(x) ≤ s`, since every witness `(d, t)` with `|d| + t ≤ s` determines `x` from `d`
-alone via monotonicity at step `s`. -/
+/-- **Counting bound for `ktComplexity`:** at most `2 ^ s - 1` binary strings of length `n`
+satisfy `KT_U(x) ≤ s`, since every witness `(d, t)` needs `t ≥ 1` (hence `|d| ≤ s - 1`) and
+determines `x` from `d` alone via monotonicity at step `s`. -/
 theorem encard_setOf_length_eq_ktComplexity_le_le {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
     {x : List Bool | x.length = n ∧ ktComplexity U x ≤ (s : ℕ∞)}.encard ≤
-      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) :=
+      ((2 ^ s - 1 : ℕ) : ℕ∞) :=
   encard_setOf_length_eq_ktComplexityOf_le_le U (fun d _ => descOracle d) n s
 
 /-- **Incompressibility for `ktComplexity`:** for every deterministic oracle machine `U` and every
-length `n`, there exists a binary string `x` of length `n` with `KT_U(x) ≥ n`. -/
+length `n`, there exists a binary string `x` of length `n` with `KT_U(x) ≥ n + 1`. -/
 theorem exists_length_eq_le_ktComplexity {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Unit Id) (n : ℕ) :
-    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexity U x :=
+    ∃ x : List Bool, x.length = n ∧ ((n + 1 : ℕ) : ℕ∞) ≤ ktComplexity U x :=
   exists_length_eq_le_ktComplexityOf U (fun d _ => descOracle d) n
 
-/-- **Counting bound for `ktComplexityWithSideOracle`:** at most `2 ^ (s + 1) - 1` binary strings
+/-- **Counting bound for `ktComplexityWithSideOracle`:** at most `2 ^ s - 1` binary strings
 of length `n` satisfy `KT_U^side(x) ≤ s`. -/
 theorem encard_setOf_length_eq_ktComplexityWithSideOracle_le_le {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Bool Id) (side : List Bool → List Bool) (n s : ℕ) :
     {x : List Bool | x.length = n ∧ ktComplexityWithSideOracle U side x ≤ (s : ℕ∞)}.encard ≤
-      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) :=
+      ((2 ^ s - 1 : ℕ) : ℕ∞) :=
   encard_setOf_length_eq_ktComplexityOf_le_le U (fun d => sideHandler d side) n s
 
 /-- **Incompressibility for `ktComplexityWithSideOracle`:** for every two-channel oracle machine
 `U`, side oracle `side`, and length `n`, there exists a binary string `x` of length `n` with
-`KT_U^side(x) ≥ n`. -/
+`KT_U^side(x) ≥ n + 1`. -/
 theorem exists_length_eq_le_ktComplexityWithSideOracle {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Bool Id) (side : List Bool → List Bool) (n : ℕ) :
-    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexityWithSideOracle U side x :=
+    ∃ x : List Bool, x.length = n ∧ ((n + 1 : ℕ) : ℕ∞) ≤ ktComplexityWithSideOracle U side x :=
   exists_length_eq_le_ktComplexityOf U (fun d => sideHandler d side) n
 
 /-- Direct random-access copy machine: streams input bits (`encNat i`) onto the oracle query
@@ -433,77 +461,15 @@ theorem ktComplexity_directCopyMachine_le (x : List Bool) :
     simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hi
   exact (directCopyMachine_run x i).2.mono (by omega)
 
-/-! ### `MKTP` instances, encoding, language, and theorems -/
-
-/-- An instance `(word, threshold)` of the Minimum `KT`-Complexity Problem (`MKTP`). -/
-structure Instance where
-  /-- Target binary string `x`. -/
-  word : List Bool
-  /-- Upper-bound threshold `s` on `ktComplexity U word`. -/
-  threshold : ℕ
-  deriving DecidableEq
-
-/-- Canonical encoding of `MKTP.Instance`: frames `word : List Bool` (`encBits`) followed by
-`threshold : ℕ` in little-endian **binary** (`encNat`); since `language U` caps
-`threshold ≤ word.length`, this is polynomial-time equivalent to unary encoding. -/
-enc_structure enc : Instance where
-  word : encBits, threshold : encNat
-
-/-- Decision language for capped `MKTP_U`: `(x, s) ∈ language U` iff
-`1 ≤ |x| ∧ 1 ≤ s ≤ |x| ∧ ktComplexity U x ≤ s`.
-Note that the `s ≤ |x|` cap deviates from the uncapped `MKTP` definition in
-[Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006] (where `KT_U(x)` can
-reach `|x| + O(log |x|)`); uncapped `MKTP` and shifted universality remain tracked under `#798`. -/
-def language {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) : Set Instance :=
-  { inst | 1 ≤ inst.word.length ∧ 1 ≤ inst.threshold ∧ inst.threshold ≤ inst.word.length ∧
-      ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) }
-
-/-- Membership characterization for `MKTP.language U`. -/
-theorem mem_language_iff {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (inst : Instance) :
-    inst ∈ language U ↔
-      1 ≤ inst.word.length ∧ 1 ≤ inst.threshold ∧ inst.threshold ≤ inst.word.length ∧
-      ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) :=
-  Iff.rfl
-
-/-- `MKTP.language U` is monotone in the threshold up to `|x|`. -/
-theorem mem_language_mono {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) {x : List Bool} {s s' : ℕ}
-    (hmem : (⟨x, s⟩ : Instance) ∈ language U) (hs : s ≤ s') (hle : s' ≤ x.length) :
-    (⟨x, s'⟩ : Instance) ∈ language U := by
-  rw [mem_language_iff] at hmem ⊢
-  exact ⟨hmem.1, hmem.2.1.trans hs, hle, hmem.2.2.2.trans (Nat.cast_le.mpr hs)⟩
-
-/-- **Counting bound for `MKTP.language`:** at most `2 ^ (s + 1) - 1` binary strings of length `n`
-satisfy `⟨x, s⟩ ∈ language U`. -/
-theorem encard_setOf_length_eq_mem_language_le {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
-    {x : List Bool | x.length = n ∧ (⟨x, s⟩ : Instance) ∈ language U}.encard ≤
-      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by
-  refine (Set.encard_le_encard ?_).trans (encard_setOf_length_eq_ktComplexity_le_le U n s)
-  exact fun _ ⟨hlen, hmem⟩ => ⟨hlen, hmem.2.2.2⟩
-
-/-- **Incompressibility for `MKTP.language`:** for every deterministic oracle machine `U`,
-length `n`, and threshold `s < n`, there exists a string `x` of length `n` with
-`⟨x, s⟩ ∉ language U`. -/
-theorem exists_not_mem_language {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) {n s : ℕ} (hs : s < n) :
-    ∃ x : List Bool, x.length = n ∧ (⟨x, s⟩ : Instance) ∉ language U := by
-  obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U n
-  refine ⟨x, hx_len, fun hmem => ?_⟩
-  have hle : (n : ℕ∞) ≤ (s : ℕ∞) := hx_kt.trans hmem.2.2.2
-  have : n ≤ s := by exact_mod_cast hle
-  omega
-
-/-- **`MKTP.language directCopyMachine = ∅`:** every `directCopyMachine` run needs at least `2`
-steps and a description of length `≥ |x|` to reproduce `x` (`|x| ≥ 1`), so `KT(x) ≥ |x| + 2 > |x|`
-and no instance satisfies `threshold ≤ |x|`. -/
-theorem language_directCopyMachine_eq_empty : language directCopyMachine = ∅ := by
-  ext ⟨x, s⟩
-  simp only [Set.mem_empty_iff_false, iff_false, mem_language_iff]
-  rintro ⟨hx, _, hs_le, hkt⟩
-  obtain ⟨d, t, hdt, hrun⟩ := (ktComplexity_le_natCast_iff directCopyMachine x s).mp hkt
+/-- **Direct-copy lower bound:** for every nonempty string `x`, every witness `(d, t)` for
+`directCopyMachine` needs at least `|x|` description bits and `(|x| - 1).size + 2` steps, so
+`|x| + (|x| - 1).size + 2 ≤ KT_{directCopyMachine}(x)` (matching
+`ktComplexity_directCopyMachine_le` within `1`). -/
+theorem le_ktComplexity_directCopyMachine {x : List Bool} (hx : x ≠ []) :
+    ((x.length + (x.length - 1).size + 2 : ℕ) : ℕ∞) ≤ ktComplexity directCopyMachine x := by
+  have hx_pos : 0 < x.length := List.length_pos_of_ne_nil hx
+  refine le_sInf ?_
+  rintro _ ⟨d, t, rfl, hrun⟩
   have hlast := hrun (x.length - 1) (Nat.sub_le _ _)
   have ht_ge : (encNat (x.length - 1)).length + 2 ≤ t := by
     by_contra hlt
@@ -524,45 +490,87 @@ theorem language_directCopyMachine_eq_empty : language directCopyMachine = ∅ :
     by_contra hd_lt
     rw [List.getElem?_eq_none (by omega), hx_some] at hout
     cases hout
+  have hlen_eq : (encNat (x.length - 1)).length = (x.length - 1).size := by
+    simp [encNat_apply, Nat.size_eq_bits_len]
+  exact_mod_cast (by omega : x.length + (x.length - 1).size + 2 ≤ d.length + t)
+
+/-! ### `MKTP` instances, encoding, language, and theorems -/
+
+/-- An instance `(word, threshold)` of the Minimum `KT`-Complexity Problem (`MKTP`). -/
+structure Instance where
+  /-- Target binary string `x`. -/
+  word : List Bool
+  /-- Upper-bound threshold `s` on `ktComplexity U word`. -/
+  threshold : ℕ
+  deriving DecidableEq
+
+/-- Canonical encoding of `MKTP.Instance`: frames `word : List Bool` (`encBits`) followed by
+`threshold : ℕ` in **unary** (`encUnary`), matching
+[Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006] (`(x, 1^s)`) and
+`MKtP` / `MINKT`. -/
+enc_structure enc : Instance where
+  word : encBits, threshold : encUnary
+
+/-- Decision language for `MKTP_U`: `(x, s) ∈ language U` iff `ktComplexity U x ≤ s`
+([Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006]). -/
+def language {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) : Set Instance :=
+  { inst | ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) }
+
+/-- Membership characterization for `MKTP.language U`. -/
+theorem mem_language_iff {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) (inst : Instance) :
+    inst ∈ language U ↔ ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) :=
+  Iff.rfl
+
+/-- `MKTP.language U` is monotone in the threshold. -/
+theorem mem_language_mono {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) {x : List Bool} {s s' : ℕ}
+    (hmem : (⟨x, s⟩ : Instance) ∈ language U) (hs : s ≤ s') :
+    (⟨x, s'⟩ : Instance) ∈ language U :=
+  (mem_language_iff U _).mpr (((mem_language_iff U _).mp hmem).trans (Nat.cast_le.mpr hs))
+
+/-- **Counting bound for `MKTP.language`:** at most `2 ^ s - 1` binary strings of length `n`
+satisfy `⟨x, s⟩ ∈ language U`. -/
+theorem encard_setOf_length_eq_mem_language_le {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
+    {x : List Bool | x.length = n ∧ (⟨x, s⟩ : Instance) ∈ language U}.encard ≤
+      ((2 ^ s - 1 : ℕ) : ℕ∞) :=
+  encard_setOf_length_eq_ktComplexity_le_le U n s
+
+/-- **Incompressibility for `MKTP.language`:** for every deterministic oracle machine `U`,
+length `n`, and threshold `s ≤ n`, there exists a string `x` of length `n` with
+`⟨x, s⟩ ∉ language U`. -/
+theorem exists_not_mem_language {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) {n s : ℕ} (hs : s ≤ n) :
+    ∃ x : List Bool, x.length = n ∧ (⟨x, s⟩ : Instance) ∉ language U := by
+  obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U n
+  refine ⟨x, hx_len, fun hmem => ?_⟩
+  have hle : ((n + 1 : ℕ) : ℕ∞) ≤ (s : ℕ∞) := hx_kt.trans hmem
+  have : n + 1 ≤ s := by exact_mod_cast hle
   omega
 
 /-! ### Non-vacuity and boundary witnesses for `MKTP.language` -/
 
-private def oneBitMachine : MultiTapeMachine 0 Bool Unit Unit Id where
-  initial := ()
-  tr _ inSym _ _ :=
-    match inSym with
-    | none =>
-      .step { state := none, inputTape := 0, workTapes := Fin.elim0, output := some true }
-        (fun _ => none) (fun _ => 0)
-    | some _ =>
-      .step { state := none, inputTape := 0, workTapes := Fin.elim0, output := none }
-        (fun _ => none) (fun _ => 0)
+private example : ⟨[true], 4⟩ ∈ language directCopyMachine :=
+  (mem_language_iff _ _).mpr (ktComplexity_directCopyMachine_le [true])
 
-private example : ⟨[true], 1⟩ ∈ language oneBitMachine := by
+private example : ⟨[true], 2⟩ ∉ language directCopyMachine := by
+  rw [mem_language_iff]
+  intro hle
+  have h : ((3 : ℕ) : ℕ∞) ≤ ((2 : ℕ) : ℕ∞) :=
+    (le_ktComplexity_directCopyMachine (x := [true]) (by decide)).trans hle
+  have : 3 ≤ 2 := by exact_mod_cast h
+  omega
+
+private example : ⟨[], 2⟩ ∈ language directCopyMachine :=
+  (mem_language_iff _ _).mpr (ktComplexity_directCopyMachine_le [])
+
+private example : ⟨[], 0⟩ ∉ language directCopyMachine := by
   rw [mem_language_iff, ktComplexity_le_natCast_iff]
-  refine ⟨by decide, by decide, by decide, [], 1, by decide, fun i hi => ?_⟩
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hi with rfl | rfl <;> exact ⟨rfl, rfl⟩
-
-private example : ⟨[false], 1⟩ ∉ language oneBitMachine := by
-  rw [mem_language_iff, ktComplexity_le_natCast_iff]
-  rintro ⟨_, _, _, d, t, _, h⟩
-  have h0 := h 0 (by decide)
-  cases t with
-  | zero => cases h0.1
-  | succ t =>
-    have h1 := runOracle_mono_halted oneBitMachine (fun _ => descOracle d) (input := encNat 0)
-      (out := [true]) (t := 1) (t' := t + 1) (by omega) rfl rfl
-    have heq : [true] = [false] := h1.2.symm.trans h0.2
-    cases heq
-
-private example : ⟨[], 0⟩ ∉ language oneBitMachine := by
-  rw [mem_language_iff]; intro h; exact absurd h.1 (by decide)
-
-private example : ⟨[true], 0⟩ ∉ language oneBitMachine := by
-  rw [mem_language_iff]; intro h; exact absurd h.2.1 (by decide)
-
-private example : ⟨[true], 2⟩ ∉ language oneBitMachine := by
-  rw [mem_language_iff]; intro h; exact absurd h.2.2.1 (by decide)
+  rintro ⟨d, t, hdt, hrun⟩
+  have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
+  dsimp only at hdt
+  omega
 
 end Cslib.Kolmogorov.MKTP

@@ -440,7 +440,7 @@ for any `(θ, padExp, m)` with `padExp ≤ padBound m`, hardcoding `(θ, padExp)
 `m`-bit input `y`. -/
 theorem exists_padded_distinguisher_of_polyTime
     {H : List Bool × ℕ → Option Bool}
-    (hH : ComputableInPolyTime H (encProd encBits encUnary) (encOption encBool))
+    (hH : ComputableInPolyTime H (encProd encBits encUnary) (encSilentOption encBool))
     {padBound : ℕ → ℕ} (hpad : ComputableInPolyTime padBound encUnary encUnary) :
     ∃ (C_prog C_time D_time : ℕ), 1 ≤ C_prog ∧ 1 ≤ C_time ∧ 1 ≤ D_time ∧
       ∀ {θ padExp m : ℕ}, padExp ≤ padBound m →

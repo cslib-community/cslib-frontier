@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Reconstruction
 public import CslibFrontier.Computability.Kolmogorov.MINKT
-import CslibFrontier.Computability.Kolmogorov.AverageCase
 import CslibFrontier.Computability.Kolmogorov.MKtP
+import CslibFrontier.Computability.Kolmogorov.TimeBounded.Counting
 import CslibFrontier.Foundations.Data.BitString.List.Binary.Bits
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.EncLen
@@ -28,12 +28,13 @@ Building on `PolyTimeNWScheme` and the self-referential reconstruction bounds in
    every generator output `generator (S.D r) ((S.C r).encode x) z` has `K^{t'}` complexity bounded
    by `2 * r.size + 2 * s + 2 * Nat.clog 2 (t + 1) + S.ℓ r + c_gen` for `t' = poly(t, r, s, S.ℓ r)`,
    and `levinKt` bounded by `2 * r.size + 2 * s + O(log t + log r) + S.ℓ r + O(log len)`
-   (`exists_timeBoundedAt_generator_le_of_mem_MINKT`, `exists_levinKt_generator_le_of_mem_MINKT`).
+   (`exists_timeBoundedAt_generator_le_of_mem_MINKT_list`,
+   `exists_levinKt_generator_le_of_mem_MINKT_list`).
 2. **Errorless average-case heuristics on random `m`-bit strings:**
-   Using `card_filter_timeBoundedNat_lt`, any zero-error heuristic `A` for `K^{t'}(y) ≤ θ` on
-   `Fin (S.m r) → Bool` answering `none` on at most a `δ` fraction (with `θ < S.m r - k` and
-   `S.m r + 1 ≤ t'`) must output `some false` on at least a `1 - δ - 2 ^ (-k)` fraction of uniform
-   `m r`-bit strings (`dens_some_false_ge_of_zeroError`).
+   Using `card_filter_timeBoundedAt_le_lt`, any zero-error heuristic `A` for `K^{t'}(y) ≤ θ` on
+   `Fin (S.m r) → Bool` answering `none` on at most a `δ` fraction (with `θ < S.m r - k`) must
+   output `some false` on at least a `1 - δ - 2 ^ (-k)` fraction of uniform `m r`-bit strings
+   (`dens_some_false_ge_of_zeroError`).
 3. **Non-black-box worst-case-to-errorless-average-case reductions (`GapMINKT` / `GapMKtP`):**
    Combining (1), (2), and `nonBlackBox_condTimeBoundedAt_le_of_distinguisher` /
    `nonBlackBox_timeBoundedAt_le_of_distinguisher`, for any program `prog` evaluating
@@ -135,7 +136,7 @@ theorem exists_timeBoundedAt_generator_le_of_mem_MINKT_list :
 /-- **NW generator outputs of a `MINKT` YES-instance remain compressible (with binary `r`):**
 specialization of `exists_timeBoundedAt_generator_le_of_mem_MINKT_list` to fixed-length
 `x : BitString (S.msgLen r)`. -/
-theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
+private theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
     ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
       ∀ {r t_in s_in : ℕ} {x : BitString (S.msgLen r)} (z : Fin (S.ℓ r) → Bool),
         (⟨List.ofFn x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
@@ -171,7 +172,7 @@ theorem exists_levinKt_generator_le_of_mem_MINKT_list :
 /-- **`levinKt` upper bound on NW generator outputs of a `MKtPAt` / `MINKT` YES-instance:**
 specialization of `exists_levinKt_generator_le_of_mem_MINKT_list` to
 `x : BitString (S.msgLen r)`. -/
-theorem exists_levinKt_generator_le_of_mem_MINKT :
+private theorem exists_levinKt_generator_le_of_mem_MINKT :
     ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
       ∀ {r t_in s_in : ℕ} {x : BitString (S.msgLen r)} (z : Fin (S.ℓ r) → Bool),
         (⟨List.ofFn x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
@@ -193,11 +194,10 @@ Suppose `A : (Fin m → Bool) → Option Bool` is a zero-error heuristic for
 1. Whenever `A y = some true`, we have `timeBoundedAt t' (List.ofFn y) ≤ θ`.
 2. `A` answers `none` on at most a `δ` fraction of `m`-bit strings
    (`Finset.dens {y | A y = none} ≤ δ`).
-If `m + 1 ≤ t'` and `θ < m - k`, then `A` outputs `some false` on at least a
-`1 - δ - (2 : ℝ) ^ (-(k : ℝ))` fraction of `m`-bit strings. -/
+If `θ < m - k`, then `A` outputs `some false` on at least a
+`1 - δ - (2 : ℝ) ^ (-(k : ℝ))` fraction of `m`-bit strings (for every `t' : ℕ`). -/
 theorem dens_some_false_ge_of_zeroError {m t' θ k : ℕ} {δ : ℝ}
     (A : (Fin m → Bool) → Option Bool)
-    (ht' : m + 1 ≤ t')
     (hθ : θ < m - k)
     (hcorrect : ∀ y : Fin m → Bool, A y = some true → timeBoundedAt t' (List.ofFn y) ≤ θ)
     (hnone : (Finset.dens {y : Fin m → Bool | A y = none} : ℝ) ≤ δ) :
@@ -208,13 +208,14 @@ theorem dens_some_false_ge_of_zeroError {m t' θ k : ℕ} {δ : ℝ}
       (Finset.dens {y : Fin m → Bool | A y = some true} : ℝ) ≤ (2 : ℝ) ^ (-(k : ℝ)) := by
     have hsub : (Finset.univ.filter fun y : Fin m → Bool => A y = some true).card ≤
         (Finset.univ.filter fun y : Fin m → Bool =>
-          timeBoundedNat (fun _ => t') (List.ofFn y) < m - k).card := by
+          timeBoundedAt t' (List.ofFn y) ≤ θ).card := by
       refine Finset.card_le_card fun y hy => ?_
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-      have hnat := (timeBoundedNat_le_iff (t := fun _ => t')
-        (timeBounded_ne_top (by simpa using ht'))).mpr (hcorrect y hy)
-      omega
-    have hlt := (card_filter_timeBoundedNat_lt (t := fun _ => t') (n := m) ht' (m - k)).le
+      exact hcorrect y hy
+    have hlt : (Finset.univ.filter fun y : Fin m → Bool =>
+        timeBoundedAt t' (List.ofFn y) ≤ θ).card ≤ 2 ^ (m - k) :=
+      (card_filter_timeBoundedAt_le_lt List.ofFn_injective t' θ).le.trans
+        (Nat.pow_le_pow_right two_pos (by omega : θ + 1 ≤ m - k))
     rw [Finset.dens_eq_card_div_card]
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, NNRat.cast_div,
       NNRat.cast_natCast, NNRat.cast_pow, NNRat.cast_ofNat, Nat.cast_pow, Nat.cast_ofNat]
@@ -264,7 +265,7 @@ private theorem dens_add_dens_not_bool {α : Type} [Fintype α] [Nonempty α] (p
 private theorem advantage_not_test_ge_of_zeroError {ℓ m t' θ k : ℕ} {δ α : ℝ}
     (G : Generator (Fin ℓ → Bool) (Fin m → Bool))
     (A : (Fin m → Bool) → Option Bool)
-    (ht' : m + 1 ≤ t') (hθ : θ < m - k)
+    (hθ : θ < m - k)
     (hA_true : ∀ y : Fin m → Bool, A y = some true → timeBoundedAt t' (List.ofFn y) ≤ θ)
     (hnone : (Finset.dens {y : Fin m → Bool | A y = none} : ℝ) ≤ δ)
     (hlt : (Finset.dens {z : Fin ℓ → Bool | A (G z) = some false} : ℝ) < α) :
@@ -275,7 +276,7 @@ private theorem advantage_not_test_ge_of_zeroError {ℓ m t' θ k : ℕ} {δ α 
   set test : (Fin m → Bool) → Bool := fun y => decide (A y = some false)
   have hdens_U : 1 - δ - (2 : ℝ) ^ (-(k : ℝ)) ≤
       Finset.dens {y : Fin m → Bool | test y = true} := by
-    simpa [test] using dens_some_false_ge_of_zeroError A ht' hθ hA_true hnone
+    simpa [test] using dens_some_false_ge_of_zeroError A hθ hA_true hnone
   have hreal_lt : (Finset.dens {z : Fin ℓ → Bool | test (G z) = true} : ℝ) < α := by
     simpa [test] using hlt
   have hsplit_real := dens_add_dens_not_bool (fun z : Fin ℓ → Bool => test (G z))
@@ -290,7 +291,7 @@ variable (S : PolyTimeNWScheme)
 private theorem gapMINKT_of_rec_bound
     {r t_rec t' θ k t_in s_in C_gen D_gen c_gen B t_min : ℕ} {δ α : ℝ} {K : ℕ∞}
     {A : (Fin (S.m r) → Bool) → Option Bool} {x : BitString (S.msgLen r)}
-    (ht' : S.m r + 1 ≤ t') (hθ : θ < S.m r - k)
+    (hθ : θ < S.m r - k)
     (hA_true : ∀ y : Fin (S.m r) → Bool, A y = some true → timeBoundedAt t' (List.ofFn y) ≤ θ)
     (hA_no : ∀ y : Fin (S.m r) → Bool, timeBoundedAt t' (List.ofFn y) ≤ θ → A y ≠ some false)
     (hnone : (Finset.dens {y : Fin (S.m r) → Bool | A y = none} : ℝ) ≤ δ)
@@ -320,13 +321,13 @@ private theorem gapMINKT_of_rec_bound
   ⟨fun hmin hT_out hlen_θ z =>
       hA_no _ ((timeBoundedAt_anti hT_out).trans ((hgen z hmin).trans (Nat.cast_le.mpr hlen_θ))),
     fun hno ht_rec => by_contra fun hlt => not_lt_of_ge (hrec (advantage_not_test_ge_of_zeroError
-      (generator (S.D r) ((S.C r).encode x)) A ht' hθ hA_true hnone (not_le.mp hlt)) ht_rec) hno⟩
+      (generator (S.D r) ((S.C r).encode x)) A hθ hA_true hnone (not_le.mp hlt)) ht_rec) hno⟩
 
 /-- **Non-black-box `GapMINKT` reduction from any zero-error average-case heuristic `A`:**
 Suppose a program `prog` of length `|prog|` computes `y ↦ !decide (A y = some false)` in `T` steps
 under `universalTM` on `Fin (S.m r) → Bool`, and `A` is a zero-error heuristic for
 `K^{t'}(y) ≤ θ` answering `none` on at most a `δ` fraction of `m r`-bit strings (with
-`S.m r + 1 ≤ t'` and `θ < S.m r - k`).
+`θ < S.m r - k`).
 Let `ε = (1 - δ - 2 ^ (-k)) - α` and assume `(S.C r).ListDecodes (1 / 2 - ε / S.m r)`.
 Then for EVERY `x : BitString (S.msgLen r)`:
 * **YES-instance soundness (zero error):** if `⟨List.ofFn x, t_in, s_in⟩ ∈ MINKT` and
@@ -345,7 +346,6 @@ theorem nonBlackBox_gapMINKT_of_zeroErrorHeuristic :
         {A : (Fin (S.m r) → Bool) → Option Bool} {x : BitString (S.msgLen r)},
         (∀ y : Fin (S.m r) → Bool,
           [!decide (A y = some false)] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) →
-        S.m r + 1 ≤ t' →
         θ < S.m r - k →
         (∀ y : Fin (S.m r) → Bool, A y = some true → timeBoundedAt t' (List.ofFn y) ≤ θ) →
         (∀ y : Fin (S.m r) → Bool, timeBoundedAt t' (List.ofFn y) ≤ θ → A y ≠ some false) →
@@ -372,8 +372,8 @@ theorem nonBlackBox_gapMINKT_of_zeroErrorHeuristic :
   obtain ⟨p_rec, c_rec, hp_ge, hcond⟩ := S.nonBlackBox_condTimeBoundedAt_le_of_distinguisher
   obtain ⟨C_gen, D_gen, c_gen, hC, hD, hgen⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT
   refine ⟨p_rec, c_rec, C_gen, D_gen, c_gen, hp_ge, hC, hD,
-    fun {r T t_rec t' θ k t_in s_in prog δ α A x} hprog_neg ht' hθ hA_true hA_no hnone hC_dec =>
-      S.gapMINKT_of_rec_bound ht' hθ hA_true hA_no hnone (fun z => hgen z) (fun hadv ht_rec =>
+    fun {r T t_rec t' θ k t_in s_in prog δ α A x} hprog_neg hθ hA_true hA_no hnone hC_dec =>
+      S.gapMINKT_of_rec_bound hθ hA_true hA_no hnone (fun z => hgen z) (fun hadv ht_rec =>
         hcond (r := r) (prog := prog) (T := T) (t := t_rec)
           (ε := (1 - δ - (2 : ℝ) ^ (-(k : ℝ))) - α)
           (test := fun y => !decide (A y = some false)) (x := x) hprog_neg hC_dec hadv ht_rec)⟩
@@ -389,7 +389,6 @@ theorem nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic :
         {A : (Fin (S.m r) → Bool) → Option Bool} {x : BitString (S.msgLen r)},
         (∀ y : Fin (S.m r) → Bool,
           [!decide (A y = some false)] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) →
-        S.m r + 1 ≤ t' →
         θ < S.m r - k →
         (∀ y : Fin (S.m r) → Bool, A y = some true → timeBoundedAt t' (List.ofFn y) ≤ θ) →
         (∀ y : Fin (S.m r) → Bool, timeBoundedAt t' (List.ofFn y) ≤ θ → A y ≠ some false) →
@@ -413,8 +412,8 @@ theorem nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic :
   obtain ⟨p_rec, c_rec, hp_ge, huncond⟩ := S.nonBlackBox_timeBoundedAt_le_of_distinguisher
   obtain ⟨C_gen, D_gen, c_gen, hC, hD, hgen⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT
   refine ⟨p_rec, c_rec, C_gen, D_gen, c_gen, hp_ge, hC, hD,
-    fun {r T t_rec t' θ k t_in s_in prog δ α A x} hprog_neg ht' hθ hA_true hA_no hnone hC_dec =>
-      S.gapMINKT_of_rec_bound ht' hθ hA_true hA_no hnone (fun z => hgen z) (fun hadv ht_rec =>
+    fun {r T t_rec t' θ k t_in s_in prog δ α A x} hprog_neg hθ hA_true hA_no hnone hC_dec =>
+      S.gapMINKT_of_rec_bound hθ hA_true hA_no hnone (fun z => hgen z) (fun hadv ht_rec =>
         huncond (r := r) (prog := prog) (T := T) (t := t_rec)
           (ε := (1 - δ - (2 : ℝ) ^ (-(k : ℝ))) - α)
           (test := fun y => !decide (A y = some false)) (x := x) hprog_neg hC_dec hadv ht_rec)⟩
@@ -479,14 +478,14 @@ theorem nonBlackBox_gapMKtP_of_zeroErrorHeuristic :
     by_contra hlt
     push Not at hlt
     have hA_true_tb : ∀ y : Fin (S.m r) → Bool, A y = some true →
-        timeBoundedAt (max (S.m r + 1) (2 ^ θ)) (List.ofFn y) ≤ θ := by
+        timeBoundedAt (2 ^ θ) (List.ofFn y) ≤ θ := by
       intro y hy
       obtain ⟨p, hplen, hp⟩ := levinKt_le_natCast_iff_exists_runFor_two_pow.mp (hA_true y hy)
       refine timeBoundedAt_le_natCast_iff.mpr ⟨p, hplen, universalTMRunFor_mono p ?_
         (by simpa [universalTM_runFor] using hp)⟩
-      exact (Nat.pow_le_pow_right (by omega : 0 < 2) (Nat.sub_le _ _)).trans (le_max_right _ _)
+      exact Nat.pow_le_pow_right (by omega : 0 < 2) (Nat.sub_le _ _)
     have hadv := advantage_not_test_ge_of_zeroError
-      (generator (S.D r) ((S.C r).encode x)) A (le_max_left _ _) hθ hA_true_tb hnone hlt
+      (generator (S.D r) ((S.C r).encode x)) A hθ hA_true_tb hnone hlt
     have hbound := hkt (r := r) (prog := prog) (T := T)
       (ε := (1 - δ - (2 : ℝ) ^ (-(k : ℝ))) - α)
       (test := fun y => !decide (A y = some false)) (x := x) hprog_neg hC_dec hadv

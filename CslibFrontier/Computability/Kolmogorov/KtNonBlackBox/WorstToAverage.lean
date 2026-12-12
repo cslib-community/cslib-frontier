@@ -167,7 +167,7 @@ private noncomputable def detOptMINKT (N₀ : ℕ) (i : MINKT.Instance) : Option
   else none
 
 private theorem detOptMINKT_polyTime (N₀ : ℕ) :
-    ComputableInPolyTime (detOptMINKT N₀) MINKT.enc (encOption encBool) := by
+    ComputableInPolyTime (detOptMINKT N₀) MINKT.enc (encSilentOption encBool) := by
   have _ := computableInPolyTime_boundedSearchMINKT
   have _ := decSmallMINKT_polyTime N₀
   polytime [detOptMINKT]
@@ -314,14 +314,14 @@ private theorem nwSlice_setup (S : PolyTimeNWScheme) {L : DistProblem}
 private theorem mem_PromiseCoRP_of_threeSeedNW {α : Type} {enc : α ↪ List Bool}
     {Q : PromiseProblem α} (S : PolyTimeNWScheme)
     {H : List Bool × ℕ → Option Bool}
-    (hH_poly : ComputableInPolyTime H (encProd encBits encUnary) (encOption encBool))
+    (hH_poly : ComputableInPolyTime H (encProd encBits encUnary) (encSilentOption encBool))
     {str : α → List Bool} (hstr : ComputableInPolyTime str enc encBits)
     {scaleOf evalTheta evalTslice : α → ℕ}
     (hscale : ComputableInPolyTime scaleOf enc encUnary)
     (hθ : ComputableInPolyTime evalTheta enc encUnary)
     (hTslice : ComputableInPolyTime evalTslice enc encUnary)
     {detOpt : α → Option Bool}
-    (hdetOpt : ComputableInPolyTime detOpt enc (encOption encBool))
+    (hdetOpt : ComputableInPolyTime detOpt enc (encSilentOption encBool))
     (hyes : ∀ a ∈ Q.yes, detOpt a = some true ∨ (detOpt a = none ∧
       ∀ z : Fin (S.ℓ (scaleOf a)) → Bool,
         H (PaddedKt.encode (evalTheta a)
@@ -353,7 +353,7 @@ private theorem mem_PromiseCoRP_of_threeSeedNW {α : Type} {enc : α ↪ List Bo
     else !(checkSeed ac 0 || checkSeed ac 1 || checkSeed ac 2)
   have hV_poly : ComputableInPolyTime V (encProd enc encBits) encBool := by
     have hdec (b : Bool) : ComputableInPolyTime (fun o : Option Bool => decide (o = some b))
-        (encOption encBool) encBool := of_finite _
+        (encSilentOption encBool) encBool := of_finite _
     have hcheck (j : ℕ) : ComputableInPolyTime (fun ac => checkSeed ac j)
         (encProd enc encBits) encBool := by
       have _ := S.polyTime_generator
@@ -364,8 +364,10 @@ private theorem mem_PromiseCoRP_of_threeSeedNW {α : Type} {enc : α ↪ List Bo
         ).of_enc_eq (g := fun ac => PaddedKt.encode (evalTheta ac.1) (yBitsOf j ac)
           (evalTslice ac.1)) fun _ => congrArg encBits (PaddedKt.encode_eq _ _ _)
       exact (hdec false).comp' (hH_poly.comp' (henc.prod (by polytime)))
-    have hdet1 := hdetOpt.comp' (fst enc encBits)
-    exact ite' ((hdec true).comp' hdet1) (const true) (ite' ((hdec false).comp' hdet1) (const false)
+    have hdec1 (b : Bool) : ComputableInPolyTime (fun ac : α × List Bool =>
+        decide (detOpt ac.1 = some b)) (encProd enc encBits) encBool :=
+      (hdec b).comp' (by polytime)
+    exact ite' (hdec1 true) (const true) (ite' (hdec1 false) (const false)
       (bool_not.comp' (bool_or.comp' ((bool_or.comp' ((hcheck 0).prod (hcheck 1))).prod
         (hcheck 2)))))
   refine mem_PromiseCoRP_iff.mpr ⟨p, V, hV_poly, fun a ha r_bits => ?_, fun a ha => ?_⟩
@@ -426,8 +428,7 @@ structure GapMINKTRegime (S : PolyTimeNWScheme) (σ τ : ℕ → ℕ → ℕ) wh
         let r := scale n s
         let k_t := Nat.clog 2 (t + 1)
         let len := 2 * r.size + 2 * s + 2 * k_t + S.ℓ r + 3
-        let padExp := max (Nat.clog 2 (S.m r + 1))
-          (Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1))
+        let padExp := Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1)
         let θ := 2 * r.size + 2 * s + 2 * k_t + S.ℓ r + c_gen
         let progLen := C_prog * (θ.size + padExp.size + 1) ^ 2
         let T_step := C_time * (2 ^ padExp) ^ D_time * (S.m r + θ.size + padExp.size + 1) ^ D_time
@@ -466,7 +467,7 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
     S.nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic
   obtain ⟨C_g, D_g, c_g, _, _, hgen_list⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT_list
   obtain ⟨C_take, D_take, c_take, _, _, htake⟩ := exists_timeBoundedAt_take_le
-  let padBound (m : ℕ) := (m + 1) + (C_g + D_g * (S.scaleBound.eval m + m) + D_g * (m + 4))
+  let padBound (m : ℕ) := C_g + D_g * (S.scaleBound.eval m + m) + D_g * (m + 4)
   have _ := unary_eval S.scaleBound
   obtain ⟨C_prog, C_time, D_time, _, _, _, hdist⟩ := exists_padded_distinguisher_of_polyTime
     hH.polyTime (padBound := padBound) (by polytime [padBound])
@@ -476,23 +477,18 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
   let evalKt (i : MINKT.Instance) := Nat.clog 2 (i.time + 1)
   let evalLen (i : MINKT.Instance) :=
     2 * (scaleInst i).size + 2 * i.size + 2 * evalKt i + S.ℓ (scaleInst i) + 3
-  let evalPadExp (i : MINKT.Instance) :=
-    max (Nat.clog 2 (S.m (scaleInst i) + 1)) (genClogT C_g D_g scaleInst evalLen evalKt i)
+  let evalPadExp (i : MINKT.Instance) := genClogT C_g D_g scaleInst evalLen evalKt i
   let evalTheta (i : MINKT.Instance) :=
     2 * (scaleInst i).size + 2 * i.size + 2 * evalKt i + S.ℓ (scaleInst i) + c_g
-  let evalUb (i : MINKT.Instance) := 2 * (S.m (scaleInst i) + 1) +
+  let evalUb (i : MINKT.Instance) :=
     2 * (C_g + 1) * (2 * (scaleInst i + i.time + 1)) ^ D_g * (2 * (evalLen i + 1)) ^ D_g
   have hpadExp_le_ub (i : MINKT.Instance) : 2 ^ evalPadExp i ≤ evalUb i := by
-    have hpow_max (a b : ℕ) : 2 ^ max a b = max (2 ^ a) (2 ^ b) :=
-      Monotone.map_max (f := (2 ^ ·)) fun _ _ h => Nat.pow_le_pow_right two_pos h
-    rw [show 2 ^ evalPadExp i = _ from hpow_max _ _]
-    refine max_le ((Nat.pow_clog_le_mul Nat.one_lt_two (by omega)).trans (Nat.le_add_right _ _))
-      (le_trans ?_ (Nat.le_add_left _ _))
     have h2 : 2 ^ max (scaleInst i).size (evalKt i) ≤ 2 * (scaleInst i + i.time + 1) := by
-      rw [hpow_max]
+      rw [Monotone.map_max (f := (2 ^ ·)) fun _ _ h => Nat.pow_le_pow_right two_pos h]
       exact max_le ((Nat.two_pow_size_le _).trans (by omega))
         ((Nat.pow_clog_le_mul Nat.one_lt_two (by omega)).trans (by omega))
-    rw [genClogT, pow_add, pow_add, mul_comm D_g, mul_comm D_g, pow_mul, pow_mul]
+    dsimp only [evalPadExp, genClogT]
+    rw [pow_add, pow_add, mul_comm D_g, mul_comm D_g, pow_mul, pow_mul]
     exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.two_pow_clog_two_le C_g) (Nat.pow_le_pow_left h2 D_g))
       (Nat.pow_le_pow_left (Nat.pow_clog_le_mul Nat.one_lt_two (by omega)) D_g)
   have hscale_poly : ComputableInPolyTime scaleInst MINKT.enc encUnary :=
@@ -500,7 +496,6 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
       (fun i : MINKT.Instance => (i.string.length, i.size))
       MINKT.enc (encProd encUnary encUnary) by polytime)
   have _ := S.polyTime_ℓ.comp' hscale_poly
-  have _ := S.polyTime_m.comp' hscale_poly
   have hTslice_poly : ComputableInPolyTime (fun i => 2 ^ evalPadExp i) MINKT.enc encUnary :=
     (show ComputableInPolyTime (fun i => min (evalUb i) (2 ^ evalPadExp i)) MINKT.enc encUnary from
       binary_min_unary' (by polytime [evalUb, evalLen, evalKt])
@@ -517,8 +512,7 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
       change evalTheta i + 2 < S.m (scaleInst i) at hθ_lt
       exact (PaddedKt.slice_isErrorless_minkt (θ := evalTheta i) (m := S.m (scaleInst i))
         (t := 2 ^ evalPadExp i) (k_conf := 256 * (S.m (scaleInst i) + 1) ^ 4) hH (by omega)).2 _
-        ((timeBoundedAt_anti ((mul_pow_le_two_pow_clog C_g D_g _ _).trans
-          (Nat.pow_le_pow_right two_pos (le_max_right _ _)))).trans (hgen_list z hi))
+        ((timeBoundedAt_anti (mul_pow_le_two_pow_clog C_g D_g _ _)).trans (hgen_list z hi))
   · intro i hi
     rcases detOptMINKT_no N₀ hReg.tau_ge hi with hd | ⟨hd, hN, ht0, hs, hlog⟩
     · exact Or.inl hd
@@ -533,12 +527,10 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
         (S.m r + (evalTheta i).size + (evalPadExp i).size + 1) ^ D_time
       have hpad_le_bound : evalPadExp i ≤ padBound (S.m r) := by
         dsimp only [evalPadExp, genClogT, evalLen, evalKt, padBound, r, scaleInst]
-        exact max_le ((Nat.clog_le_self 2 _).trans (Nat.le_add_right _ _))
-          ((Nat.add_le_add (Nat.add_le_add (Nat.clog_le_self 2 C_g) (Nat.mul_le_mul_left D_g
-            (max_le (((Nat.size_le_self _).trans (S.le_scaleBound _)).trans (Nat.le_add_right _ _))
-              (by omega))))
-            (Nat.mul_le_mul_left D_g ((Nat.clog_le_self 2 _).trans (by omega)))).trans
-            (Nat.le_add_left _ _))
+        exact Nat.add_le_add (Nat.add_le_add (Nat.clog_le_self 2 C_g) (Nat.mul_le_mul_left D_g
+          (max_le (((Nat.size_le_self _).trans (S.le_scaleBound _)).trans (Nat.le_add_right _ _))
+            (by omega))))
+          (Nat.mul_le_mul_left D_g ((Nat.clog_le_self 2 _).trans (by omega)))
       change evalTheta i + 2 < S.m r at hθ_lt
       change recBoundBase S r progLen_ub T_ub + c_rec + 2 * i.string.length.size +
         2 * Nat.clog 2 (recTime S p_rec r progLen_ub T_ub + 1) + c_take ≤
@@ -552,7 +544,6 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
       obtain ⟨hB_base, ht_min_le⟩ :=
         recBoundBase_and_recTime_mono S r p_rec (p₂ := progLen_ub) (T₂ := T_ub) hprog_len hT_le
       refine (hgap (t_in := i.time) (s_in := i.size) hprog_run
-        ((Nat.le_pow_clog Nat.one_lt_two _).trans (Nat.pow_le_pow_right two_pos (le_max_left _ _)))
         hθ_gap hsnd.1 hsnd.2 hnone' hdec).2 ?_ ht_min_le
       by_contra hle
       have htk := htake (n := i.string.length)
