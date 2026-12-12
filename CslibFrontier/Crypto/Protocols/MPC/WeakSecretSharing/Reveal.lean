@@ -52,16 +52,16 @@ weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that theorem.
   public broadcast `exposed i` becomes `P i`'s committed piece (and refusing to broadcast leaves
   `none`, causing every honest party to vote to disqualify).
 * `toOuterMeasure_corruptDealer_cheat_le` combines the deterministic Phase 3 argument (pp. 78–79)
-  with `toOuterMeasure_not_isCoalition_le` (after Lemma 4, p. 78), yielding the explicit bound
-  `|H| * (|H| - 1) / (2 * k).choose k` even when the corrupt dealer chooses Phase 2 disclosure
-  responses and Phase 3 openings adaptively after seeing all Phase 2 challenges.
+  with `toOuterMeasure_not_privateVerificationConsistent_le` (after Lemma 4, p. 78), yielding the
+  explicit bound `|H| * (|H| - 1) / (2 * k).choose k` even when the corrupt dealer chooses Phase 2
+  disclosure responses and Phase 3 openings adaptively after seeing all Phase 2 challenges.
 
 ## Scope
 
 The honest set `H` is fixed (static corruption), whereas the source allows adaptive corruptions.
 The probabilistic honest-dealer unforgeability bound (linking `eval_cutChooseForgeGame_le` to the
-no-forgery premise of `honestDealer_not_disqualified`), sharing-phase privacy and Lemma 3,
-polynomial-time complexity, and the VSS / active MPC layers remain open (#10426).
+no-forgery premise of `honestDealer_not_disqualified_of_noForge`), sharing-phase privacy and Lemma
+3, polynomial-time complexity, and the VSS / active MPC layers remain open (#10426).
 
 ## Main definitions
 
@@ -91,11 +91,11 @@ polynomial-time complexity, and the VSS / active MPC layers remain open (#10426)
 * `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.not_disqualified_imp_committed_eval`,
   `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.not_disqualified_imp_definesSecret`,
   `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.not_disqualified_unique_poly`: deterministic
-  corrupt-dealer binding given `IsCoalition`.
+  corrupt-dealer binding given `PrivateVerificationConsistent` and `t + 1 ≤ |H|`.
 * `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.toOuterMeasure_corruptDealer_cheat_le`:
   probabilistic corrupt-dealer WSS property (`≤ |H| * (|H| - 1) / (2 * k).choose k`).
-* `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.honestDealer_not_disqualified`: deterministic
-  honest-dealer non-disqualification when no corrupt party forges an accepted piece.
+* `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.honestDealer_not_disqualified_of_noForge`:
+  deterministic honest-dealer non-disqualification when no corrupt party forges an accepted piece.
 
 ## References
 
@@ -124,17 +124,6 @@ polynomial `f` whose constant term is `s`. -/
     ∃ f : Polynomial F, f.coeff 0 = s ∧
       ∀ S : Finset (Fin n), S ⊆ H → S.card = t + 1 → Lagrange.interpolate S evalPt piece = f
 
-private lemma natDegree_le_of_degree_lt_succ {F : Type} [Semiring F] {f : Polynomial F} {t : ℕ}
-    (hf : f.degree < (t + 1 : ℕ)) : f.natDegree ≤ t := by
-  by_cases h0 : f = 0
-  · simp [h0]
-  · rw [Polynomial.degree_eq_natDegree h0] at hf
-    exact Nat.lt_succ_iff.mp (Nat.cast_lt.mp hf)
-
-private lemma degree_lt_succ_of_natDegree_le {F : Type} [Semiring F] {f : Polynomial F} {t : ℕ}
-    (hf : f.natDegree ≤ t) : f.degree < (t + 1 : ℕ) :=
-  lt_of_le_of_lt Polynomial.degree_le_natDegree (Nat.cast_lt.mpr (Nat.lt_succ_of_le hf))
-
 /-- A set `H` defines the secret `s` at threshold `t` iff `|H| ≥ t + 1`, the evaluation points on
 `H` are distinct, and all pieces in `H` lie on a single polynomial `f` of degree at most `t` with
 `f.eval 0 = s`. -/
@@ -148,9 +137,9 @@ theorem definesSecret_iff_exists_poly {F : Type} [Field F] {n : ℕ}
   · rintro ⟨hcard, hinj, f, hf0, hinterp⟩
     obtain ⟨S₀, hS₀H, hS₀card⟩ := Finset.exists_subset_card_eq hcard
     have hdeg : f.natDegree ≤ t := by
-      have hlt := Lagrange.degree_interpolate_lt piece (hinj.mono hS₀H)
-      rw [hinterp S₀ hS₀H hS₀card, hS₀card] at hlt
-      exact natDegree_le_of_degree_lt_succ hlt
+      have hle := Lagrange.degree_interpolate_le piece (hinj.mono hS₀H)
+      rw [hinterp S₀ hS₀H hS₀card, hS₀card, Nat.add_sub_cancel] at hle
+      exact Polynomial.natDegree_le_of_degree_le hle
     refine ⟨hcard, hinj, f, hdeg, by rwa [← Polynomial.coeff_zero_eq_eval_zero], fun i hi => ?_⟩
     by_cases hiS : i ∈ S₀
     · rw [← hinterp S₀ hS₀H hS₀card]
@@ -164,24 +153,10 @@ theorem definesSecret_iff_exists_poly {F : Type} [Field F] {n : ℕ}
       exact Lagrange.eval_interpolate_at_node piece (hinj.mono hSH) (Finset.mem_insert_self i _)
   · rintro ⟨hcard, hinj, f, hdeg, hf0, heval⟩
     refine ⟨hcard, hinj, f, by rwa [Polynomial.coeff_zero_eq_eval_zero], fun S hSH hScard => ?_⟩
-    rw [Lagrange.interpolate_eq_of_values_eq_on piece (fun i => f.eval (evalPt i))
-      fun i hi => (heval i (hSH hi)).symm]
-    have hlt : f.degree < S.card := by
-      rw [hScard]
-      exact degree_lt_succ_of_natDegree_le hdeg
-    exact (Lagrange.eq_interpolate (hinj.mono hSH) hlt).symm
-
-private theorem eq_of_natDegree_le_of_eval_eq {F : Type} [Field F] {n : ℕ}
-    {evalPt : Fin n → F} {t : ℕ} {H : Finset (Fin n)} (hcard : t + 1 ≤ H.card)
-    (hinj : Set.InjOn evalPt H) {f₁ f₂ : Polynomial F} (hf₁ : f₁.natDegree ≤ t)
-    (hf₂ : f₂.natDegree ≤ t) (heq : ∀ i ∈ H, f₁.eval (evalPt i) = f₂.eval (evalPt i)) :
-    f₁ = f₂ := by
-  obtain ⟨S, hSH, hScard⟩ := Finset.exists_subset_card_eq hcard
-  have h₁ : f₁.degree < S.card := hScard ▸ degree_lt_succ_of_natDegree_le hf₁
-  have h₂ : f₂.degree < S.card := hScard ▸ degree_lt_succ_of_natDegree_le hf₂
-  rw [Lagrange.eq_interpolate (hinj.mono hSH) h₁, Lagrange.eq_interpolate (hinj.mono hSH) h₂]
-  exact Lagrange.interpolate_eq_of_values_eq_on (fun i => f₁.eval (evalPt i))
-    (fun i => f₂.eval (evalPt i)) fun i hi => heq i (hSH hi)
+    have hlt : f.degree < S.card :=
+      lt_of_le_of_lt Polynomial.degree_le_natDegree (Nat.cast_lt.mpr (by omega))
+    exact (Lagrange.eq_interpolate_of_eval_eq piece (hinj.mono hSH) hlt
+      fun i hi => heval i (hSH hi)).symm
 
 /-- A set of players defines at most one secret. -/
 theorem definesSecret_unique {F : Type} [Field F] {n : ℕ} {evalPt : Fin n → F} {t : ℕ}
@@ -338,44 +313,37 @@ instance {F : Type} [Semiring F] [DecidableEq F] {n k : ℕ} (evalPt : Fin n →
   inferInstanceAs (Decidable
     (t + 1 ≤ (Finset.univ.filter fun j => revealVote evalPt t d D H out rev j = true).card))
 
-private lemma honest_card_ge {n t : ℕ} {H : Finset (Fin n)} (h2t : 2 * t + 1 ≤ n)
-    (hcorrupt : Hᶜ.card ≤ t) : t + 1 ≤ H.card := by
-  have hcompl := Finset.card_compl H
-  rw [Fintype.card_fin] at hcompl
-  omega
-
 private lemma disqualified_of_all_honest_vote {F : Type} [Semiring F] [DecidableEq F] {n t k : ℕ}
     {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k} {H : Finset (Fin n)}
-    {out : Phase2Outcome F n} {rev : RevealInput F n k}
-    (h2t : 2 * t + 1 ≤ n) (hcorrupt : Hᶜ.card ≤ t)
+    {out : Phase2Outcome F n} {rev : RevealInput F n k} (hH : t + 1 ≤ H.card)
     (hall : ∀ j ∈ H, honestVote evalPt t d D out rev j = true) :
     Disqualified evalPt t d D H out rev := by
   have hsub : H ⊆ Finset.univ.filter (fun j => revealVote evalPt t d D H out rev j = true) := by
     intro j hj
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ j, by simp [revealVote, hj, hall j hj]⟩
-  exact (honest_card_ge h2t hcorrupt).trans (Finset.card_le_card hsub)
+  exact hH.trans (Finset.card_le_card hsub)
 
 /-! ### 4. Corrupt-dealer binding and honest-dealer non-disqualification -/
 
 /-- Deterministic corrupt-dealer consistency of Phase 3 (Proof of the WSS Theorem, part 2,
-[RabinBenOr1989] p. 79): under honest majority (`2 * t + 1 ≤ n`, `|Hᶜ| ≤ t`) and the coalition
-property `IsCoalition d D H`, if the dealer is not disqualified in Phase 3 then the broadcast
-polynomial `rev.poly` has degree at most `t` and matches every honest party's Phase 2 committed
-piece. -/
+[RabinBenOr1989] p. 79): when at least `t + 1` parties are honest (`t + 1 ≤ |H|`) and
+`PrivateVerificationConsistent d D H` holds, if the dealer is not disqualified in Phase 3 then the
+broadcast polynomial `rev.poly` has degree at most `t` and matches every honest party's Phase 2
+committed piece. -/
 theorem not_disqualified_imp_committed_eval {F : Type} [Semiring F] [DecidableEq F] {n t k : ℕ}
     {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k} {H : Finset (Fin n)}
     {out : Phase2Outcome F n} {rev : RevealInput F n k}
-    (h2t : 2 * t + 1 ≤ n) (hcorrupt : Hᶜ.card ≤ t) (hcoal : IsCoalition d D H)
+    (hH : t + 1 ≤ H.card) (hcons : PrivateVerificationConsistent d D H)
     (hp2 : HonestPhase2 d D H out) (hp3 : HonestPhase3 d D H out rev)
     (hnd : ¬ Disqualified evalPt t d D H out rev) :
     rev.poly.natDegree ≤ t ∧ ∀ i ∈ H, committedPiece d out i = some (rev.poly.eval (evalPt i)) := by
   refine ⟨?_, fun i hi => ?_⟩
   · by_contra hdeg
-    refine hnd (disqualified_of_all_honest_vote h2t hcorrupt fun j _ => ?_)
+    refine hnd (disqualified_of_all_honest_vote hH fun j _ => ?_)
     simp only [honestVote, decide_eq_true_eq]
     exact Or.inl (Nat.lt_of_not_le hdeg)
   · by_contra hne
-    refine hnd (disqualified_of_all_honest_vote h2t hcorrupt fun j hj => ?_)
+    refine hnd (disqualified_of_all_honest_vote hH fun j hj => ?_)
     simp only [honestVote, decide_eq_true_eq]
     cases hreq : out.requested i
     · have hval : rev.poly.eval (evalPt i) ≠ d.piece i := by
@@ -386,7 +354,7 @@ theorem not_disqualified_imp_committed_eval {F : Type} [Semiring F] [DecidableEq
         exact Or.inr (Or.inl ⟨hreq, hval⟩)
       · have hint := hp2 i hi hreq j hj hij
         have hacc := (DealerReply.recvAcceptsMsg_honestRevealMsg d D i j).mpr
-          (hcoal i hi j hj hij hint)
+          (hcons i hi j hj hij hint)
         have hmsg := hp3 i hi hreq j hj hij
         refine Or.inr (Or.inr (Or.inr ⟨i, hij, hreq, ?_, ?_⟩))
         · rwa [hmsg]
@@ -396,52 +364,54 @@ theorem not_disqualified_imp_committed_eval {F : Type} [Semiring F] [DecidableEq
       exact Or.inr (Or.inr (Or.inl ⟨i, hreq, hexp⟩))
 
 /-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
-theorem: deterministic corrupt-dealer binding given `IsCoalition` (after Definition 1 and Proof of
-the WSS Theorem, part 2, pp. 77–79). When `H` forms a coalition under honest majority, any Phase 3
+theorem: deterministic corrupt-dealer binding given `PrivateVerificationConsistent` and
+`t + 1 ≤ |H|` (after Definition 1 and Proof of the WSS Theorem, part 2, pp. 77–79). Any Phase 3
 execution that avoids disqualification reveals a secret `rev.poly.eval 0` that is defined by `H`'s
 Phase 2 committed pieces. -/
 theorem not_disqualified_imp_definesSecret {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
     {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k} {H : Finset (Fin n)}
     {out : Phase2Outcome F n} {rev : RevealInput F n k}
-    (h2t : 2 * t + 1 ≤ n) (hcorrupt : Hᶜ.card ≤ t) (hinj : Set.InjOn evalPt H)
-    (hcoal : IsCoalition d D H) (hp2 : HonestPhase2 d D H out) (hp3 : HonestPhase3 d D H out rev)
-    (hnd : ¬ Disqualified evalPt t d D H out rev) :
+    (hH : t + 1 ≤ H.card) (hinj : Set.InjOn evalPt H)
+    (hcons : PrivateVerificationConsistent d D H) (hp2 : HonestPhase2 d D H out)
+    (hp3 : HonestPhase3 d D H out rev) (hnd : ¬ Disqualified evalPt t d D H out rev) :
     DefinesSecret evalPt t H (committedPieceVal d out) (rev.poly.eval 0) := by
-  obtain ⟨hdeg, hcomm⟩ := not_disqualified_imp_committed_eval h2t hcorrupt hcoal hp2 hp3 hnd
+  obtain ⟨hdeg, hcomm⟩ := not_disqualified_imp_committed_eval hH hcons hp2 hp3 hnd
   refine (definesSecret_iff_exists_poly evalPt t H (committedPieceVal d out) _).mpr
-    ⟨honest_card_ge h2t hcorrupt, hinj, rev.poly, hdeg, rfl, fun i hi => ?_⟩
+    ⟨hH, hinj, rev.poly, hdeg, rfl, fun i hi => ?_⟩
   simp [committedPieceVal, hcomm i hi]
 
-/-- Phase 3 uniqueness of the revealed polynomial: given a Phase 2 coalition under honest majority,
-any two Phase 3 openings `rev₁` and `rev₂` that avoid disqualification must broadcast the exact same
-polynomial (and hence reveal the same secret `poly.eval 0`). -/
-theorem not_disqualified_unique_poly {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
-    {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k} {H : Finset (Fin n)}
-    {out : Phase2Outcome F n} {rev₁ rev₂ : RevealInput F n k}
-    (h2t : 2 * t + 1 ≤ n) (hcorrupt : Hᶜ.card ≤ t) (hinj : Set.InjOn evalPt H)
-    (hcoal : IsCoalition d D H) (hp2 : HonestPhase2 d D H out)
+/-- Phase 3 uniqueness of the revealed polynomial: given `t + 1 ≤ |H|` and Phase 2
+`PrivateVerificationConsistent`, any two Phase 3 openings `rev₁` and `rev₂` that avoid
+disqualification must broadcast the exact same polynomial (and hence reveal the same secret
+`poly.eval 0`). -/
+theorem not_disqualified_unique_poly {F : Type} [CommRing F] [IsDomain F] [DecidableEq F]
+    {n t k : ℕ} {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k}
+    {H : Finset (Fin n)} {out : Phase2Outcome F n} {rev₁ rev₂ : RevealInput F n k}
+    (hH : t + 1 ≤ H.card) (hinj : Set.InjOn evalPt H)
+    (hcons : PrivateVerificationConsistent d D H) (hp2 : HonestPhase2 d D H out)
     (hp3₁ : HonestPhase3 d D H out rev₁) (hp3₂ : HonestPhase3 d D H out rev₂)
     (hnd₁ : ¬ Disqualified evalPt t d D H out rev₁)
     (hnd₂ : ¬ Disqualified evalPt t d D H out rev₂) :
     rev₁.poly = rev₂.poly := by
-  obtain ⟨hdeg₁, hcomm₁⟩ := not_disqualified_imp_committed_eval h2t hcorrupt hcoal hp2 hp3₁ hnd₁
-  obtain ⟨hdeg₂, hcomm₂⟩ := not_disqualified_imp_committed_eval h2t hcorrupt hcoal hp2 hp3₂ hnd₂
-  refine eq_of_natDegree_le_of_eval_eq (honest_card_ge h2t hcorrupt) hinj hdeg₁ hdeg₂ fun i hi => ?_
-  have h := (hcomm₁ i hi).symm.trans (hcomm₂ i hi)
-  exact Option.some.inj h
+  obtain ⟨hdeg₁, hcomm₁⟩ := not_disqualified_imp_committed_eval hH hcons hp2 hp3₁ hnd₁
+  obtain ⟨hdeg₂, hcomm₂⟩ := not_disqualified_imp_committed_eval hH hcons hp2 hp3₂ hnd₂
+  exact Polynomial.eq_of_degrees_lt_of_eval_index_eq H hinj
+    (lt_of_le_of_lt Polynomial.degree_le_natDegree (Nat.cast_lt.mpr (by omega)))
+    (lt_of_le_of_lt Polynomial.degree_le_natDegree (Nat.cast_lt.mpr (by omega)))
+    fun i hi => Option.some.inj ((hcomm₁ i hi).symm.trans (hcomm₂ i hi))
 
 /-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
-theorem: probabilistic corrupt-dealer binding for a fixed honest set `H` (after Definition 1,
-Lemma 4, and Proof of the WSS Theorem, part 2, pp. 77–79, with the explicit union-bound error term
-from `toOuterMeasure_not_isCoalition_le`). Against every corrupt dealer whose Phase 2 disclosure
-responses `out D` and Phase 3 opening `rev` may be chosen adaptively after seeing all Phase 2
-challenges `D`, the probability that some Phase 3 opening avoids disqualification without matching
-the secret defined by `H`'s Phase 2 committed pieces is at most
+theorem: probabilistic corrupt-dealer binding for a fixed honest set `H` with `t + 1 ≤ |H|` (after
+Definition 1, Lemma 4, and Proof of the WSS Theorem, part 2, pp. 77–79, with the explicit
+union-bound error term from `toOuterMeasure_not_privateVerificationConsistent_le`). Against every
+corrupt dealer whose Phase 2 disclosure responses `out D` and Phase 3 opening `rev` may be chosen
+adaptively after seeing all Phase 2 challenges `D`, the probability that some Phase 3 opening avoids
+disqualification without matching the secret defined by `H`'s Phase 2 committed pieces is at most
 `|H| * (|H| - 1) / (2 * k).choose k`. -/
 theorem toOuterMeasure_corruptDealer_cheat_le {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
     (evalPt : Fin n → F) (d : DealerStrategy F n k) (H : Finset (Fin n))
     (out : Challenges n k → Phase2Outcome F n)
-    (h2t : 2 * t + 1 ≤ n) (hcorrupt : Hᶜ.card ≤ t) (hinj : Set.InjOn evalPt H)
+    (hH : t + 1 ≤ H.card) (hinj : Set.InjOn evalPt H)
     (hp2 : ∀ D, HonestPhase2 d D H (out D)) :
     (PMF.uniformOfFintype (Challenges n k)).toOuterMeasure
         {D | ∃ rev : RevealInput F n k, HonestPhase3 d D H (out D) rev ∧
@@ -449,10 +419,10 @@ theorem toOuterMeasure_corruptDealer_cheat_le {F : Type} [Field F] [DecidableEq 
           ¬ DefinesSecret evalPt t H (committedPieceVal d (out D)) (rev.poly.eval 0)} ≤
       ((H.card * (H.card - 1) : ℕ) : ℝ≥0∞) * ((2 * k).choose k : ℝ≥0∞)⁻¹ := by
   refine ((PMF.uniformOfFintype _).toOuterMeasure.mono fun D hD => ?_).trans
-    (toOuterMeasure_not_isCoalition_le d H)
+    (toOuterMeasure_not_privateVerificationConsistent_le d H)
   obtain ⟨rev, hp3, hnd, hnotdef⟩ := hD
-  exact fun hcoal =>
-    hnotdef (not_disqualified_imp_definesSecret h2t hcorrupt hinj hcoal (hp2 D) hp3 hnd)
+  exact fun hcons =>
+    hnotdef (not_disqualified_imp_definesSecret hH hinj hcons (hp2 D) hp3 hnd)
 
 /-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
 theorem: deterministic honest-dealer non-disqualification (after Proof of the WSS Theorem, part 1,
@@ -461,9 +431,9 @@ degree-`≤ t` polynomial `f`, deals honest pieces `f(evalPt i)` to `H`, answers
 disclosure request with `f(evalPt i)`, and broadcasts `f` in Phase 3, and no corrupt sender outside
 `H` forges an accepted piece differing from `f(evalPt i)`, no honest party votes against the dealer
 and hence at most `|Hᶜ| ≤ t` parties vote, so the dealer is not disqualified. -/
-theorem honestDealer_not_disqualified {F : Type} [Semiring F] [DecidableEq F] {n t k : ℕ}
-    {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k} {H : Finset (Fin n)}
-    {out : Phase2Outcome F n} {rev : RevealInput F n k} {f : Polynomial F}
+theorem honestDealer_not_disqualified_of_noForge {F : Type} [Semiring F] [DecidableEq F]
+    {n t k : ℕ} {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k}
+    {H : Finset (Fin n)} {out : Phase2Outcome F n} {rev : RevealInput F n k} {f : Polynomial F}
     (hcorrupt : Hᶜ.card ≤ t) (hdeg : f.natDegree ≤ t)
     (hpiece : ∀ i ∈ H, d.piece i = f.eval (evalPt i))
     (hexp : ∀ i, out.requested i = true → out.exposed i = some (f.eval (evalPt i)))
@@ -537,7 +507,7 @@ private example :
     have hi2 : i ≠ 2 := fun h => absurd (h ▸ hi) (by decide)
     simp [revHonest, hi2]
   have hndHonest : ¬ Disqualified evalPt 1 dGood D₀ H out revHonest := by
-    refine honestDealer_not_disqualified hcorrupt hfdeg (fun _ _ => rfl)
+    refine honestDealer_not_disqualified_of_noForge hcorrupt hfdeg (fun _ _ => rfl)
       (fun _ h => by simp [out] at h) rfl hp3Honest ?_
     intro j _ i hiH _ hacc
     have hi2 : i = 2 := by
@@ -555,19 +525,18 @@ private example :
       linear_combination hrv
     exact absurd (Nat.cast_injective h99) (by decide)
   refine ⟨?_, hndHonest, ?_, fun rev hp3 hnd => ?_⟩
-  · refine disqualified_of_all_honest_vote (by decide : 2 * 1 + 1 ≤ 3) hcorrupt fun j _ => ?_
+  · refine disqualified_of_all_honest_vote (by decide : 1 + 1 ≤ H.card) fun j _ => ?_
     simp only [honestVote, decide_eq_true_eq]
     refine Or.inr (Or.inl ⟨rfl, ?_⟩)
     simp [revBad, fBad, dGood, f]
   · refine (definesSecret_iff_exists_poly evalPt 1 H (committedPieceVal dGood out) 5).mpr
       ⟨by decide, hinj, f, hfdeg, by simp [f], fun i _ => by simp [committedPieceVal,
         committedPiece, out, dGood]⟩
-  · have hcoal : IsCoalition dGood D₀ H :=
+  · have hcons : PrivateVerificationConsistent dGood D₀ H :=
       fun _ _ _ _ _ _ => ⟨2, by decide, by simp [dGood, goodChecks, CheckVec.Verify]⟩
     have hp2 : HonestPhase2 dGood D₀ H out :=
       fun _ _ _ _ _ _ _ _ => by simp [dGood, goodChecks, CheckVec.Verify]
-    exact not_disqualified_unique_poly (by decide) hcorrupt hinj hcoal hp2 hp3 hp3Honest hnd
-      hndHonest
+    exact not_disqualified_unique_poly (by decide) hinj hcons hp2 hp3 hp3Honest hnd hndHonest
 
 /-- Non-vacuity witness for `toOuterMeasure_corruptDealer_cheat_le` at `n = 3`, `t = 1`, `k = 2`,
 `H = {0, 1}`: with half-consistent check vectors, the cheating event is satisfiable at challenge
@@ -600,7 +569,6 @@ private example :
         (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ ∧
       (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ < 1 := by
   intro evalPt H halfChecks dHalf outHalf D₀ fCheat revCheat
-  have hcorrupt : Hᶜ.card ≤ 1 := by decide
   have hinj : Set.InjOn evalPt H := fun a _ b _ hab =>
     Fin.ext (Nat.cast_injective (add_right_cancel hab))
   have hreq₀ : ∀ i : Fin 3, (outHalf D₀).requested i = false := by
@@ -652,8 +620,7 @@ private example :
       simp only [outHalf, decide_eq_false_iff_not, not_exists, not_and, not_not] at hreq
       exact hnot (hreq j hj hij)
     simpa [H, show (2 * 2).choose 2 = 6 by decide] using
-      toOuterMeasure_corruptDealer_cheat_le evalPt dHalf H outHalf
-        (by decide) hcorrupt hinj hp2
+      toOuterMeasure_corruptDealer_cheat_le evalPt dHalf H outHalf (by decide) hinj hp2
   · rw [← div_eq_mul_inv, ENNReal.div_lt_iff (Or.inl (by simp)) (Or.inl (by simp)), one_mul]
     exact_mod_cast (by decide : 2 < 6)
 
