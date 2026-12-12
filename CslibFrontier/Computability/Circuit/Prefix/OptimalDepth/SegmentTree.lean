@@ -47,11 +47,8 @@ namespace Cslib.Circuits.Prefix
 /-- Nonempty contiguous integer ranges `List.range'` coincide iff their starts and lengths do. -/
 theorem range'_eq_range'_iff {a₁ len₁ a₂ len₂ : ℕ} (h1 : 1 ≤ len₁) :
     List.range' a₁ len₁ = List.range' a₂ len₂ ↔ a₁ = a₂ ∧ len₁ = len₂ := by
-  refine ⟨fun heq => ?_, ?_⟩
-  · obtain ⟨rfl, h⟩ := List.range'_inj.mp heq
-    exact ⟨h.resolve_left (by omega), rfl⟩
-  · rintro ⟨rfl, rfl⟩
-    rfl
+  rw [List.range'_inj]
+  exact ⟨fun ⟨h, h'⟩ => ⟨h'.resolve_left (by omega), h⟩, fun ⟨h', h⟩ => ⟨h, Or.inr h'⟩⟩
 
 /-- Splitting a `mul` gate whose `programWord` is `List.range' a (b - a)` yields a strict midpoint
 `m` partitioning `[a, b)` into `[a, m)` and `[m, b)` on its two inputs. -/
@@ -241,7 +238,7 @@ private theorem firstSlotOfGate_injective {N m : ℕ} (c : Circuit prefixSignatu
   decide (∃ j : Fin N, a ≤ j.val + 1 ∧ j.val + 1 < b ∧ c.outputs j = w)
 
 /-- Whether wire `w` reaches an external output in `[a, b)` along non-root `firstInput` edges. -/
-@[expose] def segActive {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+def segActive {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     (root w : Wire N c.size) : Bool :=
   segHasOut c a b w ||
     (List.finRange c.size).any fun g =>
@@ -259,7 +256,7 @@ decreasing_by
   omega
 
 /-- Active non-root gates whose `firstInput` is `w`. -/
-@[expose] def segChildren {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+def segChildren {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     (root w : Wire N c.size) : List (Fin c.size) :=
   (List.finRange c.size).filter fun g =>
     decide ((Wire.gate g : Wire N c.size) ≠ root ∧ firstInput (c.program.lines g) = w) &&
@@ -407,7 +404,7 @@ theorem ReachesInSeg.segActive_of {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
   | @step p g hg _ _ => exact ((mem_segChildren_iff c a b root p g).mp hg).2.2
 
 /-- Multiplicity with which `target` is visited in the unfolded tree from `w`. -/
-@[expose] def countWireInSeg {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+def countWireInSeg {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     (root target w : Wire N c.size) : ℕ :=
   (if w = target then 1 else 0) +
     ∑ i : Fin (segChildren c a b root w).length,
@@ -418,8 +415,7 @@ decreasing_by
   have hle := Wire.rank_le (Wire.gate (segChildren c a b root w)[i] : Wire N c.size)
   omega
 
-/-- Indicator characterization of `countWireInSeg` in terms of `ReachesInSeg`. -/
-theorem countWireInSeg_iff {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+private theorem countWireInSeg_iff {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     (root target : Wire N c.size) :
     ∀ w : Wire N c.size,
       (ReachesInSeg c a b root w target → countWireInSeg c a b root target w = 1) ∧
@@ -477,8 +473,7 @@ theorem countWireInSeg_le_one {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
   · rw [countWireInSeg_eq_one_of_reaches h]
   · rw [countWireInSeg_eq_zero_of_not_reaches h]; omega
 
-/-- One unfolding of `countWireInSeg` inside a weighted sum of target multiplicities. -/
-theorem sum_countWireInSeg {N : ℕ} {ι : Type*} [Fintype ι] (c : PrefixCircuit N)
+private theorem sum_countWireInSeg {N : ℕ} {ι : Type*} [Fintype ι] (c : PrefixCircuit N)
     (a b : ℕ) (root w : Wire N c.size) (P : ι → Prop) [DecidablePred P]
     (e : ι → Wire N c.size) :
     (∑ x, if P x then countWireInSeg c a b root (e x) w else 0) =
