@@ -54,13 +54,6 @@ namespace Cslib.Quantum
 
 open GateCode
 
-theorem isClassical_map_shift {W' W o : ℕ} {gs : List GateCode} (h : o + W' ≤ W)
-    (hgs : IsClassical W' gs) : IsClassical W (gs.map (GateCode.shift o)) := by
-  intro g hg
-  obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-  obtain ⟨h₁, h₂⟩ := hgs g₀ hg₀
-  exact ⟨h₁, h₂.shift h⟩
-
 /-- Classical gate codes that neither target nor read wire `q` commute with updating wire `q`. -/
 theorem classicalRun_update_of_disjoint {W : ℕ} {gs : List GateCode} {q : ℕ} (hq : q < W)
     (ht : ∀ g ∈ gs, target g ≠ q) (hc : ∀ g ∈ gs, q ∉ controls g)

@@ -38,7 +38,8 @@ of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
 
 * `Cslib.Quantum.sum_agreeOff`: summing over the basis strings that agree with `x` off `e`.
 * `Cslib.Quantum.Circuit.matrix_mapWires`: the entries of a circuit on part of a register.
-* `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: copies on disjoint parts act independently.
+* `Cslib.Quantum.Circuit.matrix_flatMap_mapWires_indexed`,
+  `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: circuits on disjoint parts act independently.
 * `Cslib.Quantum.PlacedGate.matrix_comm_of_disjoint`,
   `Cslib.Quantum.Circuit.matrix_comm_of_disjoint`: placed gates and circuits on disjoint wires
   commute.
@@ -105,16 +106,6 @@ theorem glue_comp_of_agreeOff {e : ι ↪ Fin N} {y x : Fin N → Bool} (h : Agr
   · obtain ⟨_, rfl⟩ := hj
     simp
   · rw [glue_of_not e _ x (forall_not_of_not_exists hj), h j (forall_not_of_not_exists hj)]
-
-@[simp] theorem glue_glue (e : ι ↪ Fin N) (v₁ v₂ : ι → Bool) (x : Fin N → Bool) :
-    glue e v₁ (glue e v₂ x) = glue e v₁ x := by
-  funext j
-  by_cases hj : ∃ i, e i = j
-  · obtain ⟨_, rfl⟩ := hj
-    simp
-  · rw [glue_of_not e _ _ (forall_not_of_not_exists hj),
-      glue_of_not e _ _ (forall_not_of_not_exists hj),
-      glue_of_not e _ _ (forall_not_of_not_exists hj)]
 
 @[simp] theorem glue_self (e : ι ↪ Fin N) (x : Fin N → Bool) :
     glue e (x ∘ e) x = x :=
@@ -225,6 +216,53 @@ theorem Circuit.matrix_mapWires (e : Fin m ↪ Fin N) (C : Circuit m) (y x : Fin
     · refine sum_eq_zero fun z _ => ?_
       split_ifs with h₁ h₂ <;> first | rfl | exact absurd (h₂.trans h₁) hyx
 
+/-- **Circuits on disjoint parts of a register act independently**: placing circuits `C a` on
+pairwise disjoint embeddings `e a` yields the product of their matrix entries when the basis
+strings agree off all parts. -/
+theorem Circuit.matrix_flatMap_mapWires_indexed {α : Type*} (L : List α)
+    (e : α → Fin m ↪ Fin N) (C : α → Circuit m)
+    (hL : L.Pairwise fun a b => ∀ i j, e a i ≠ e b j) (y x : Fin N → Bool) :
+    (Circuit.matrix (L.flatMap fun a => Circuit.mapWires (e a) (C a)) : Matrix _ _ ℂ) y x =
+      if ∀ j, (∀ a ∈ L, ∀ i, e a i ≠ j) → y j = x j then
+        (L.map fun a => (Circuit.matrix (C a) : Matrix _ _ ℂ) (y ∘ e a) (x ∘ e a)).prod
+      else 0 := by
+  induction L generalizing y x with
+  | nil =>
+    simp [OneMemClass.coe_one, Matrix.one_apply, funext_iff]
+  | cons a L ih =>
+    obtain ⟨ha, hL⟩ := List.pairwise_cons.mp hL
+    rw [List.flatMap_cons, matrix_append, Submonoid.coe_mul, Matrix.mul_apply]
+    simp only [ih hL, matrix_mapWires, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
+    -- the only intermediate basis string is `y` on `e a` and `x` elsewhere
+    let z₀ (j : Fin N) : Bool := if ∃ i, e a i = j then y j else x j
+    have hdisj (b : α) (hb : b ∈ L) (i i' : Fin m) : e b i ≠ e a i' :=
+      fun h => ha b hb i' i h.symm
+    rw [sum_eq_single z₀]
+    · have hz₀e : z₀ ∘ e a = y ∘ e a := funext fun i => ite_eq_left ⟨i, rfl⟩
+      have hz₀x : AgreeOff (e a) z₀ x := fun j hj => ite_eq_right (by simpa using hj)
+      have hcond : (∀ j, (∀ b ∈ L, ∀ i, e b i ≠ j) → y j = z₀ j) ↔
+          ∀ j, (∀ b ∈ a :: L, ∀ i, e b i ≠ j) → y j = x j :=
+        ⟨fun h j hj => (h j fun b hb => hj b (List.mem_cons_of_mem _ hb)).trans
+            (ite_eq_right fun ⟨i, hi⟩ => hj a List.mem_cons_self i hi),
+          fun h j hj => by
+            by_cases hj' : ∃ i, e a i = j
+            · exact (ite_eq_left hj').symm
+            · exact (h j (List.forall_mem_cons.mpr ⟨forall_not_of_not_exists hj', hj⟩)).trans
+                (ite_eq_right hj').symm⟩
+      simp only [hz₀x, true_and, hcond, hz₀e, List.map_cons, List.prod_cons]
+      split_ifs
+      · have hz₀L (b : α) (hb : b ∈ L) : z₀ ∘ e b = x ∘ e b :=
+          funext fun i => ite_eq_right fun ⟨i', hi'⟩ => hdisj b hb i i' hi'.symm
+        rw [List.map_congr_left fun b hb => by rw [hz₀L b hb], mul_comm]
+      · rfl
+    · intro z _ hz
+      refine ite_eq_right fun ⟨h₁, h₂⟩ => hz (funext fun j => ?_)
+      by_cases hj : ∃ i, e a i = j
+      · obtain ⟨i, rfl⟩ := hj
+        exact (h₂ (e a i) fun b hb i' => hdisj b hb i' i).symm.trans (ite_eq_left ⟨i, rfl⟩).symm
+      · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
+    · exact fun h => absurd (mem_univ _) h
+
 /-- **Copies of a circuit on disjoint parts of a register act independently**: an entry of the
 whole is the product of the entries of the copies, when the basis strings agree off all parts. -/
 theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin N))
@@ -232,43 +270,8 @@ theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin
     (Circuit.matrix (L.flatMap (Circuit.mapWires · C)) : Matrix _ _ ℂ) y x =
       if ∀ j, (∀ e ∈ L, ∀ i, e i ≠ j) → y j = x j then
         (L.map fun e : Fin m ↪ Fin N => (Circuit.matrix C : Matrix _ _ ℂ) (y ∘ ⇑e) (x ∘ ⇑e)).prod
-      else 0 := by
-  induction L generalizing y x with
-  | nil =>
-    simp [OneMemClass.coe_one, Matrix.one_apply, funext_iff]
-  | cons e L ih =>
-    obtain ⟨he, hL⟩ := List.pairwise_cons.mp hL
-    rw [List.flatMap_cons, matrix_append, Submonoid.coe_mul, Matrix.mul_apply]
-    simp only [ih hL, matrix_mapWires, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
-    -- the only intermediate basis string is `y` on `e` and `x` elsewhere
-    let z₀ (j : Fin N) : Bool := if ∃ i, e i = j then y j else x j
-    have hdisj (e' : Fin m ↪ Fin N) (he' : e' ∈ L) (i i' : Fin m) : e' i ≠ e i' :=
-      fun h => he e' he' i' i h.symm
-    rw [sum_eq_single z₀]
-    · have hz₀e : z₀ ∘ e = y ∘ e := funext fun i => ite_eq_left ⟨i, rfl⟩
-      have hz₀x : AgreeOff e z₀ x := fun j hj => ite_eq_right (by simpa using hj)
-      have hcond : (∀ j, (∀ e' ∈ L, ∀ i, e' i ≠ j) → y j = z₀ j) ↔
-          ∀ j, (∀ e' ∈ e :: L, ∀ i, e' i ≠ j) → y j = x j :=
-        ⟨fun h j hj => (h j fun e' he' => hj e' (List.mem_cons_of_mem _ he')).trans
-            (ite_eq_right fun ⟨i, hi⟩ => hj e List.mem_cons_self i hi),
-          fun h j hj => by
-            by_cases hj' : ∃ i, e i = j
-            · exact (ite_eq_left hj').symm
-            · exact (h j (List.forall_mem_cons.mpr ⟨forall_not_of_not_exists hj', hj⟩)).trans
-                (ite_eq_right hj').symm⟩
-      simp only [hz₀x, true_and, hcond, hz₀e, List.map_cons, List.prod_cons]
-      split_ifs
-      · have hz₀L (e' : Fin m ↪ Fin N) (he' : e' ∈ L) : z₀ ∘ e' = x ∘ e' :=
-          funext fun i => ite_eq_right fun ⟨i', hi'⟩ => hdisj e' he' i i' hi'.symm
-        rw [List.map_congr_left fun e' he' => by rw [hz₀L e' he'], mul_comm]
-      · rfl
-    · intro z _ hz
-      refine ite_eq_right fun ⟨h₁, h₂⟩ => hz (funext fun j => ?_)
-      by_cases hj : ∃ i, e i = j
-      · obtain ⟨i, rfl⟩ := hj
-        exact (h₂ (e i) fun e' he' i' => hdisj e' he' i' i).symm.trans (ite_eq_left ⟨i, rfl⟩).symm
-      · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
-    · exact fun h => absurd (mem_univ _) h
+      else 0 :=
+  by convert Circuit.matrix_flatMap_mapWires_indexed L (fun e => e) (fun _ => C) hL y x
 
 /-! ### Disjoint-wire commutation -/
 
