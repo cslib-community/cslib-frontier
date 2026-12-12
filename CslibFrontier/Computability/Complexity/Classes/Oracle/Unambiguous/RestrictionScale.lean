@@ -28,6 +28,11 @@ public section
 
 namespace Cslib.Complexity.HiddenValues
 
+/-- A constant below `a ^ k` stays below `m ^ k` for every `m ≥ a`. -/
+private theorem le_pow_of_le {a m : ℕ} (k : ℕ) (hm : a ≤ m) {c : ℝ} (hc : c ≤ (a : ℝ) ^ k) :
+    c ≤ (m : ℝ) ^ k :=
+  hc.trans (pow_le_pow_left₀ (Nat.cast_nonneg a) (by exact_mod_cast hm) k)
+
 /-- The probability budget for pairs of interfering trials at scale `m`. -/
 theorem trial_interference_le {m : ℕ} (hm : 2 ≤ m) :
     (8 * ((m ^ 2 + 1) * m ^ 3) : ℝ) ^ 2 * (m ^ 2 * m : ℝ) * ((m : ℝ) ^ 30)⁻¹ ≤ 1 / 8 := by
@@ -43,8 +48,7 @@ theorem trial_interference_le {m : ℕ} (hm : 2 ≤ m) :
         (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) hL 2) (by positivity))
         (by positivity)
     _ ≤ (m : ℝ) ^ 17 * (m : ℝ) ^ 13 := by
-      have h : (2048 : ℝ) ≤ (m : ℝ) ^ 17 :=
-        (show (2048 : ℝ) ≤ 2 ^ 17 by norm_num).trans (pow_le_pow_left₀ (by norm_num) hm' _)
+      have h : (2048 : ℝ) ≤ (m : ℝ) ^ 17 := le_pow_of_le 17 hm (by norm_num)
       linarith only [mul_le_mul_of_nonneg_right h (show 0 ≤ (m : ℝ) ^ 13 by positivity)]
     _ = _ := by ring
 
@@ -83,10 +87,8 @@ theorem reciprocal_sum_le (hn : 4 ≤ n) (hnm : n ≤ m) (hmax : m ≤ 2 ^ n) {w
 /-- At width `m²`, the total reciprocal alphabet budget meets the counting bound. -/
 theorem counting_budget_le (hm : 4 ≤ m) {w : ℝ} (hbound : w ≤ 2 * ((m : ℝ) ^ 10)⁻¹) :
     2 * (m : ℝ) ^ 2 * w ≤ 1 / 4 := by
-  have hm' : (4 : ℝ) ≤ m := by exact_mod_cast hm
-  have hpos : (0 : ℝ) < m := by linarith
-  have h : (16 : ℝ) ≤ (m : ℝ) ^ 8 :=
-    (show (16 : ℝ) ≤ 4 ^ 8 by norm_num).trans (pow_le_pow_left₀ (by norm_num) hm' _)
+  have hpos : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
+  have h : (16 : ℝ) ≤ (m : ℝ) ^ 8 := le_pow_of_le 8 hm (by norm_num)
   refine (mul_le_mul_of_nonneg_left hbound (by positivity : 0 ≤ 2 * (m : ℝ) ^ 2)).trans ?_
   rw [← mul_assoc, mul_inv_le_iff₀ (by positivity)]
   linarith only [mul_le_mul_of_nonneg_right h (show 0 ≤ (m : ℝ) ^ 2 by positivity)]
@@ -98,8 +100,7 @@ theorem invisible_probability_le (hm : 4 ≤ m) :
   have hm0 : (0 : ℝ) < m := by linarith
   rw [← mul_assoc, mul_inv_le_iff₀ (by positivity)]
   have h1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := by nlinarith
-  have h2 : (64 : ℝ) ≤ (m : ℝ) ^ 3 :=
-    (show (64 : ℝ) ≤ 4 ^ 3 by norm_num).trans (pow_le_pow_left₀ (by norm_num) hm' _)
+  have h2 : (64 : ℝ) ≤ (m : ℝ) ^ 3 := le_pow_of_le 3 hm (by norm_num)
   linarith only [mul_le_mul_of_nonneg_right h1 (show 0 ≤ (m : ℝ) ^ 5 by positivity),
     mul_le_mul_of_nonneg_right h2 (show 0 ≤ (m : ℝ) ^ 7 by positivity)]
 
@@ -111,10 +112,8 @@ theorem retention_eq_mul (m : ℕ) :
 /-- The probability for one thinning satisfies the disjoint occurrence estimate's
 bias restriction. -/
 theorem retention_le_half (hm : 2 ≤ m) : ((m : ℝ) ^ 30)⁻¹ ≤ 1 / 2 := by
-  have hm' : (2 : ℝ) ≤ m := by exact_mod_cast hm
   rw [← one_div]
-  exact one_div_le_one_div_of_le (by norm_num)
-    ((show (2 : ℝ) ≤ 2 ^ 30 by norm_num).trans (pow_le_pow_left₀ (by norm_num) hm' _))
+  exact one_div_le_one_div_of_le (by norm_num) (le_pow_of_le 30 hm (by norm_num))
 
 /-- The probability of hitting a fixed set of up to `L` rows is below one half. -/
 theorem cover_probability_lt (hm : 2 ≤ m) :
@@ -123,7 +122,7 @@ theorem cover_probability_lt (hm : 2 ≤ m) :
   have hm0 : (0 : ℝ) < m := by linarith
   have h1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := by nlinarith
   have h2 : (4 : ℝ) < (m : ℝ) ^ 25 :=
-    (show (4 : ℝ) < 2 ^ 25 by norm_num).trans_le (pow_le_pow_left₀ (by norm_num) hm' _)
+    (show (4 : ℝ) < 5 by norm_num).trans_le (le_pow_of_le 25 hm (by norm_num))
   rw [mul_inv_lt_iff₀ (by positivity)]
   linarith only [mul_le_mul_of_nonneg_right h1 (show 0 ≤ (m : ℝ) ^ 3 by positivity),
     mul_lt_mul_of_pos_right h2 (show 0 < (m : ℝ) ^ 5 by positivity)]
@@ -150,10 +149,8 @@ private theorem small_base_error_le (hm : 4 ≤ m) :
 private theorem path_error_le (hm : 4 ≤ m) :
     (2 : ℝ) ^ (2 * m) * (2 * ((m : ℝ) ^ 3 * m ^ 3) * ((m : ℝ) ^ 30)⁻¹) ^ m ≤
       (1 / 2) ^ (m + 2) := by
-  have hm' : (4 : ℝ) ≤ m := by exact_mod_cast hm
-  have hm0 : (0 : ℝ) < m := by linarith
-  have h : (64 : ℝ) ≤ (m : ℝ) ^ 24 :=
-    (show (64 : ℝ) ≤ 4 ^ 24 by norm_num).trans (pow_le_pow_left₀ (by norm_num) hm' _)
+  have hm0 : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
+  have h : (64 : ℝ) ≤ (m : ℝ) ^ 24 := le_pow_of_le 24 hm (by norm_num)
   rw [pow_mul, ← mul_pow]
   refine le_trans (b := ((1 / 2 : ℝ) ^ 3) ^ m) ?_ ?_
   · apply pow_le_pow_left₀ (by positivity)
