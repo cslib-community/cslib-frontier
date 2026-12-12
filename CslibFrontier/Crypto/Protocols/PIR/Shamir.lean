@@ -9,7 +9,6 @@ module
 
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import CslibFrontier.Crypto.Protocols.PIR.Collusion
-public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Languages.Probabilistic.Norm

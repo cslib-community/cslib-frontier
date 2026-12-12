@@ -376,11 +376,11 @@ example :
         computableInPolyTime_corrupt := .const _ }
     IsOraclePPT
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      (threshToSingleBLSWordForger primeDecodablePairing cfg 1 1
+      (threshToSingleBLSWordForger primeDecodablePairing cfg
         (zeroWordThreshBLSForger primeDecodablePairing.toPairingGroupFamily)) ∧
     ¬ StaticThreshBLSEUFCMA primeDecodablePairing cfg := by
   intro cfg
-  refine ⟨isOraclePPT_threshToSingleBLSWordForger primeDecodablePairing cfg 1 1
+  refine ⟨isOraclePPT_threshToSingleBLSWordForger primeDecodablePairing cfg
     (zeroWordThreshBLSForger_isOraclePPT _), ?_⟩
   intro hsec
   have hneg := hsec (zeroWordThreshBLSForger _) (zeroWordThreshBLSForger_isOraclePPT _)
@@ -455,10 +455,10 @@ example (α : ZMod (primePairing.G₀.order testDesc))
 
 /-- External `module` usability witness for `WordThreshBLSForger.IsOraclePPT`: a concrete
 input-reading adversary that queries `.hash` and `.partialSign` (truncating replies to
-`threshReplyCap P 1 1 d`) and outputs `(commitments.headD [], σ)`. -/
+`(P.G₀.encDesc d).length + 1`) and outputs `(commitments.headD [], σ)`. -/
 example (P : PairingGroupFamily) :
     let A : WordThreshBLSForger P := fun _ d commitments corruptShares => do
-      let cap := threshReplyCap P 1 1 d
+      let cap := (P.G₀.encDesc d).length + 1
       let tag := Turing.MultiTapeTM.encNat (corruptShares.headD 0)
       let _h ← List.take cap <$> Cslib.ProbOracleComp.query (ThreshBLSOracleOp.hash, tag)
       let σ ← List.take cap <$> Cslib.ProbOracleComp.query (ThreshBLSOracleOp.partialSign,
@@ -467,7 +467,7 @@ example (P : PairingGroupFamily) :
     A.IsOraclePPT := by
   intro A
   unfold WordThreshBLSForger.IsOraclePPT A
-  realize_ppt [threshReplyCap, encThreshBLSPublicInput]
+  realize_ppt [encThreshBLSPublicInput]
 
 end Merged_ThresholdBLS
 

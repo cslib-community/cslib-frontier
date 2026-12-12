@@ -110,7 +110,7 @@ example : (shamir (Fin 2) params1_3).IsTPrivate 1 ∧ ¬ (shamir (Fin 2) params1
   ⟨isTPrivate_shamir params1_3, not_isTPrivate_succ_shamir params1_3⟩
 
 /-- Matrix-balanced `2`-private `3`-server PIR on `16` bits over `ZMod 5`:
-`3 * (2 * 4 * ⌈log₂ 5⌉) = 3 * 24 = 72` bits (using `threshold_zmodShamirParams`). -/
+`3 * (2 * 4 * ⌈log₂ 5⌉) = 3 * 24 = 72` bits (using `Shamir.threshold_zmodShamirParams`). -/
 example : HasTPrivateScheme (Fin 16) 2 3 72 := by
   have h := hasTPrivateScheme_of_le_mul_self params2_3 (n := 16) (m := 4) (by decide)
   have hclog : Nat.clog 2 5 = 3 := by decide
