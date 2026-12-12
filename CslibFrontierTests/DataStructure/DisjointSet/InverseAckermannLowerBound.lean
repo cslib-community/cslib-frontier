@@ -148,8 +148,10 @@ example :
                         split <;> rfl
                     | succ m' => exact ih (F.parent w) m' (Nat.lt_of_succ_lt_succ hm')
               exact hstep (2 * N) v i hi⟩⟩ }
-    ∃ (F₁ : ColoredPointerForest N (2 * N)) (crossSteps : ℕ),
-      IsValidForestExec pol F₀ F₁ (hardFindCount 2 1) crossSteps ∧
+    ∃ (F₁ : ColoredPointerForest N (2 * N)) (grk₁ : Fin (2 * N) → ℕ) (crossSteps : ℕ),
+      IsValidForestExec pol F₀ F₁ (2 ^ hardRank 2 1 - 1) (hardFindCount 2 1) crossSteps ∧
+      IsValidRankedForestExec pol F₀ (fun _ => 0) F₁ grk₁ (2 ^ hardRank 2 1 - 1)
+        (hardFindCount 2 1) crossSteps ∧
       2 * hardFindCount 2 1 ≤ crossSteps :=
   let N := 2 ^ hardRank 2 1
   have hmod : ∀ c : Fin N, c.val % N = c.val := fun c => Nat.mod_eq_of_lt c.isLt
@@ -169,14 +171,14 @@ example :
       ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
         polHalve.firstWins = firstWins ∧
         (∀ F v, (polHalve.rewire F v).parent = pathHalveChain F.parent (rootChain F N v)) ∧
-        IsValidForestExec polHalve F₀ F₁ (2 * N) crossSteps ∧
+        IsValidForestExec polHalve F₀ F₁ (N - 1) (2 * N) crossSteps ∧
         3 * (2 * N) ≤ crossSteps ∧
         m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) ∧
     (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
       ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
         polSplit.firstWins = firstWins ∧
         (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
-        IsValidForestExec polSplit F₀ F₁ (2 * N) crossSteps ∧
+        IsValidForestExec polSplit F₀ F₁ (N - 1) (2 * N) crossSteps ∧
         3 * (2 * N) ≤ crossSteps ∧
         m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) :=
   pathHalving_and_pathSplitting_omega_inverseAckermann (k := 3) (q := 2) (by decide) (by decide)
