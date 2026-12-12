@@ -516,11 +516,6 @@ theorem two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners
   let S := K ∪ (univ \ X)
   have hInputs := CornerCertificates.card_cornerInputsFor_le_of_cover b2PinSpec p root
     (fun op => Boolean.nonlinearCost fullInterpretation op + 3 * SemiCircuit.xorB2Cost op) S
-    (fun k _ b => by
-      simpa only [CornerCertificates.cornerArgumentsFor, Finset.union_self, ↓reduceIte,
-        Nat.add_assoc] using card_argumentStatesFor_union_le (p.lines k).op (p.lines k).wires
-          (fun a => CornerCertificates.cornerValueFor fullInterpretation p b ((p.lines k).wires a))
-          (fun a => CornerCertificates.cornerValueFor fullInterpretation p b ((p.lines k).wires a)))
     (fun k _ => by
       simpa only [CornerCertificates.cornerArgumentsFor, CornerCertificates.cornerValueFor_gate,
         Nat.add_assoc] using card_argumentStatesFor_union_le (p.lines k).op (p.lines k).wires

@@ -391,7 +391,6 @@ open scoped Classical in
 theorem card_cornerArgumentsFor_union_le {σ : Signature.{u}} {I : Interpretation σ Bool}
     (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (k : Fin g)
     (gateExtra : σ.Op → ℕ)
-    (hOne : ∀ b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
     (hUnion : (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
       (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
         gateExtra (p.lines k).op)
@@ -401,33 +400,56 @@ theorem card_cornerArgumentsFor_union_le {σ : Signature.{u}} {I : Interpretatio
       (if active true then cornerArgumentsFor spec p k true else ∅)).card ≤
       S.card + gateExtra (p.lines k).op := by
   classical
-  let v₀ := cornerValueFor I p false (.gate k)
-  let v₁ := cornerValueFor I p true (.gate k)
-  by_cases h0 : active false <;> by_cases h1 : active true <;>
-    simp only [h0, h1, ↓reduceIte, Finset.union_empty, Finset.empty_union,
-      Finset.card_empty, Nat.zero_le]
-  · by_cases heq : v₀ = v₁
-    · have hcard := Finset.card_pos.mpr ⟨v₀, hActive false h0⟩
-      simp only [v₀, v₁] at heq hUnion
-      simp only [heq, ↓reduceIte] at hUnion
+  by_cases heq : cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k)
+  · simp only [heq, ↓reduceIte] at hUnion
+    by_cases hact : active false ∨ active true
+    · have hcard : 1 ≤ S.card := Finset.card_pos.mpr
+        (hact.elim (fun h => ⟨_, hActive false h⟩) (fun h => ⟨_, hActive true h⟩))
+      have hsub : ((if active false then cornerArgumentsFor spec p k false else ∅) ∪
+          (if active true then cornerArgumentsFor spec p k true else ∅)) ⊆
+          cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true :=
+        Finset.union_subset_union (by split_ifs <;> simp) (by split_ifs <;> simp)
+      exact (Finset.card_le_card hsub).trans (hUnion.trans (Nat.add_le_add_right hcard _))
+    · obtain ⟨h0, h1⟩ := not_or.mp hact
+      simp only [h0, h1, ↓reduceIte, Finset.union_empty, Finset.card_empty, Nat.zero_le]
+  · simp only [heq, ↓reduceIte] at hUnion
+    have hOne (b : Bool) (h : active b) :
+        (cornerArgumentsFor spec p k b).card ≤ S.card + gateExtra (p.lines k).op := by
+      have hcard := Finset.card_pos.mpr ⟨_, hActive b h⟩
+      have hsub : cornerArgumentsFor spec p k b ⊆
+          cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true := by
+        cases b
+        · exact Finset.subset_union_left
+        · exact Finset.subset_union_right
+      have hlt : (cornerArgumentsFor spec p k b).card <
+          (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card := by
+        refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨hsub, fun hEq => heq ?_⟩)
+        have hnot : cornerArgumentsFor spec p k (!b) ⊆ cornerArgumentsFor spec p k b := by
+          rw [hEq]
+          cases b
+          · exact Finset.subset_union_right
+          · exact Finset.subset_union_left
+        have hval : cornerValueFor I p b (.gate k) = cornerValueFor I p (!b) (.gate k) := by
+          rw [cornerValueFor_gate, cornerValueFor_gate]
+          refine spec.agrees _ _ _ fun a ha => ?_
+          obtain ⟨a', _, hpair⟩ := Finset.mem_image.mp (hnot (Finset.mem_image.mpr ⟨a, ha, rfl⟩))
+          exact (congrArg (cornerValueFor I p b) (Prod.mk.inj hpair).1.symm).trans
+            (Prod.mk.inj hpair).2
+        cases b
+        · exact hval
+        · exact hval.symm
       omega
-    · have hset : ({v₀, v₁} : Finset Bool) ⊆ S := by
-        intro b hb
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hb
-        rcases hb with rfl | rfl
-        · exact hActive false h0
-        · exact hActive true h1
-      have hcard := Finset.card_le_card hset
-      simp only [v₀, v₁] at heq hUnion
-      simp only [heq, ↓reduceIte] at hUnion
-      rw [Finset.card_pair heq] at hcard
+    by_cases h0 : active false <;> by_cases h1 : active true <;>
+      simp only [h0, h1, ↓reduceIte, Finset.union_empty, Finset.empty_union,
+        Finset.card_empty, Nat.zero_le]
+    · have hset : ({cornerValueFor I p false (.gate k),
+          cornerValueFor I p true (.gate k)} : Finset Bool) ⊆ S :=
+        Finset.insert_subset (hActive false h0)
+          (Finset.singleton_subset_iff.mpr (hActive true h1))
+      have hcard := (Finset.card_pair heq).symm.trans_le (Finset.card_le_card hset)
       omega
-  · have hcard := Finset.card_pos.mpr ⟨v₀, hActive false h0⟩
-    have hh := hOne false
-    omega
-  · have hcard := Finset.card_pos.mpr ⟨v₁, hActive true h1⟩
-    have hh := hOne true
-    omega
+    · exact hOne false h0
+    · exact hOne true h1
 
 open scoped Classical in
 /-- Partition a wire–value predicate cardinality into input demands and per-gate counts. -/
@@ -465,7 +487,6 @@ requested. -/
 theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretation σ Bool}
     (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (root : Wire n g)
     (gateExtra : σ.Op → ℕ) (S : Finset (Fin g))
-    (hOne : ∀ k ∈ S, ∀ b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
     (hUnion : ∀ k ∈ S,
       (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
         (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
@@ -497,7 +518,7 @@ theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretatio
   have hReq (k : Fin g) (hk : k ∈ S) : (requestedArgumentsFor spec p root k).card ≤
       (neededValuesFor spec p root (.gate k)).card + gateExtra (p.lines k).op := by
     simpa only [requestedArgumentsFor] using
-      card_cornerArgumentsFor_union_le spec p k gateExtra (hOne k hk) (hUnion k hk)
+      card_cornerArgumentsFor_union_le spec p k gateExtra (hUnion k hk)
         (fun b => NeededFor spec p root (.gate k, cornerValueFor I p b (.gate k)))
         (neededValuesFor spec p root (.gate k))
         (fun _ hb => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hb⟩)
@@ -522,14 +543,13 @@ theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretatio
 theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool}
     (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (root : Wire n g)
     (gateExtra : σ.Op → ℕ)
-    (hOne : ∀ k b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
     (hUnion : ∀ k, (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
       (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
         gateExtra (p.lines k).op) :
     (cornerInputsFor spec p root false).card + (cornerInputsFor spec p root true).card ≤
       (∑ k : Fin g, gateExtra (p.lines k).op) + 1 :=
   card_cornerInputsFor_le_of_cover spec p root gateExtra Finset.univ
-    (fun k _ => hOne k) (fun k _ => hUnion k) (fun _ hk => (hk (Finset.mem_univ _)).elim)
+    (fun k _ => hUnion k) (fun _ hk => (hk (Finset.mem_univ _)).elim)
 
 /-- Generic soundness: agreeing on `cornerInputsFor` forces the circuit output to `true`. -/
 theorem agrees_on_cornerInputsFor {σ : Signature.{u}} {I : Interpretation σ Bool}
@@ -689,8 +709,7 @@ theorem card_cornerArguments_union_le (p : Program signature n g) (k : Fin g)
     (hActive : ∀ b, active b → cornerValue p b (.gate k) ∈ S) :
     ((if active false then cornerArguments p k false else ∅) ∪
       (if active true then cornerArguments p k true else ∅)).card ≤ S.card + 1 := by
-  refine card_cornerArgumentsFor_union_le deMorganPinSpec p k (fun _ => 1)
-    (fun b => (card_argumentStates_le ..).trans (by omega)) ?_ active S hActive
+  refine card_cornerArgumentsFor_union_le deMorganPinSpec p k (fun _ => 1) ?_ active S hActive
   exact (union_bound (p.lines k).op (p.lines k).wires
     (fun a => cornerValue p false ((p.lines k).wires a))
     (fun a => cornerValue p true ((p.lines k).wires a))).trans_eq
@@ -700,7 +719,6 @@ theorem card_cornerArguments_union_le (p : Program signature n g) (k : Fin g)
 theorem card_cornerInputs_le (p : Program signature n g) (root : Wire n g) :
     (cornerInputs p root false).card + (cornerInputs p root true).card ≤ g + 1 := by
   have h := card_cornerInputsFor_le deMorganPinSpec p root (fun _ => 1)
-    (fun k b => (card_argumentStates_le ..).trans (by omega))
     (fun k => (union_bound (p.lines k).op (p.lines k).wires
       (fun a => cornerValue p false ((p.lines k).wires a))
       (fun a => cornerValue p true ((p.lines k).wires a))).trans_eq
