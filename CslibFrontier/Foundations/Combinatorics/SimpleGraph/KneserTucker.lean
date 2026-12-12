@@ -608,10 +608,15 @@ theorem kneserGraph_adj {n k : ℕ} (S T : {S : Finset (Fin n) // S.card = k}) :
   unfold kneserGraph
   exact Iff.rfl
 
-/-- **Kneser's upper bound (1955).** For `1 ≤ k` and `2 * k ≤ n`, the Kneser graph `KG(n, k)` is
+/-- **Kneser's upper bound (1955).** For `2 * k ≤ n`, the Kneser graph `KG(n, k)` is
 `(n - 2 * k + 2)`-colorable. -/
-theorem kneserGraph_colorable {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :
+theorem kneserGraph_colorable {n k : ℕ} (hn : 2 * k ≤ n) :
     (kneserGraph n k).Colorable (n - 2 * k + 2) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · refine ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {S T} hAdj _ => ?_⟩
+    have hST : S = T := Subtype.ext
+      ((Finset.card_eq_zero.mp S.property).trans (Finset.card_eq_zero.mp T.property).symm)
+    exact (kneserGraph n 0).loopless.irrefl S (hST ▸ hAdj)
   have hne : ∀ U : {S : Finset (Fin n) // S.card = k}, U.val.Nonempty := fun U =>
     Finset.card_pos.mp (by rw [U.property]; omega)
   refine ⟨SimpleGraph.Coloring.mk (fun S =>
@@ -846,6 +851,6 @@ theorem kneserGraph_chromaticNumber {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n
   have heq : ((n - 2 * k + 2 : ℕ) : ℕ∞) = ((n - 2 * k + 1 : ℕ) : ℕ∞) + 1 := by
     exact_mod_cast (show n - 2 * k + 2 = (n - 2 * k + 1) + 1 by omega)
   rw [heq, SimpleGraph.chromaticNumber_eq_iff_colorable_not_colorable]
-  exact ⟨kneserGraph_colorable hk hn, not_kneserGraph_colorable hk hn⟩
+  exact ⟨kneserGraph_colorable hn, not_kneserGraph_colorable hk hn⟩
 
 end SimpleGraph

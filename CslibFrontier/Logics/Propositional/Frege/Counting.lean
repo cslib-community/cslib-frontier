@@ -500,15 +500,12 @@ private theorem countBits_SzB (leaf : ℕ → Formula V) {s : ℕ} (hs1 : 1 ≤ 
     exact SzB.addBits _ _ hB (countBits_SzB leaf hs1 hs h off)
       (countBits_SzB leaf hs1 hs h (off + 2 ^ h))
 
-private theorem formula_size_pos (φ : Formula V) : 1 ≤ φ.size := by
-  cases φ <;> simp [Proposition.size]
-
 /-- **Polynomial size of the counting tree**: with leaves of size at most `s`, every bit of a
 height-`h` counting tree has symbol size at most `2 * 90 ^ h * s`. -/
 theorem countBits_size_le (leaf : ℕ → Formula V) {s : ℕ}
     (hs : ∀ i, (leaf i).size ≤ s) (h off : ℕ) :
     ∀ x ∈ countBits leaf h off, x.size ≤ 2 * 90 ^ h * s := by
-  have hs1 : 1 ≤ s := (formula_size_pos (leaf 0)).trans (hs 0)
+  have hs1 : 1 ≤ s := (Formula.one_le_size (leaf 0)).trans (hs 0)
   intro x hx
   have h₁ := SzB.size_le _ (countBits_SzB leaf hs1 hs h off) x hx
   rw [countBits_length] at h₁
@@ -1105,7 +1102,7 @@ theorem derivableInSizeAndWidth_le_weaken {H E ℓ : ℕ} (P : Formula V) (C : L
     (hC : C.length ≤ H + 1) (hP : P.size ≤ E) (hEC : ∀ x ∈ C, x.size ≤ E) :
     DerivableInSizeAndWidth Γ (imp (Formula.leAddNat ℓ P C) (Formula.leAddNat (ℓ + 1) ⊥ C))
       (bacLines H) (countWidth H E) := by
-  have hE1 : 1 ≤ E := (formula_size_pos P).trans hP
+  have hE1 : 1 ≤ E := (Formula.one_le_size P).trans hP
   have eC : (varsFrom 1 C.length).map (Proposition.subst (atomσ (P :: C))) = C :=
     varsFrom_subst_eq (pre := [P]) (post := []) (by simp) rfl rfl
   have h90 := le_tmpl H
