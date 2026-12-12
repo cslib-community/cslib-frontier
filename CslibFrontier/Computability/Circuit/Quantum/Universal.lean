@@ -178,10 +178,6 @@ private theorem getD_oneHot (W idx i : ℕ) :
   · rw [List.getD_eq_default _ _ (by simp; omega)]
     simp [hi]
 
-private theorem getD_replicate_false (W i : ℕ) :
-    (List.replicate W false).getD i false = false := by
-  simp [List.getD_eq_getElem?_getD]
-
 private theorem getD_oneHot_and_eq_false {W a b i : ℕ} (hab : a ≠ b) :
     ((oneHot W a).getD i false && (oneHot W b).getD i false) = false := by
   simp only [getD_oneHot, Bool.and_eq_false_iff, decide_eq_false_iff_not]
@@ -350,15 +346,7 @@ private theorem validSlot_encodeSlot_some {W : ℕ} {g : GateCode} (hg : g.WellF
 
 /-- An inactive slot (`none`) is valid. -/
 private theorem validSlot_encodeSlot_none (W : ℕ) : validSlot W (encodeSlot W none) = true := by
-  have hrep (off : ℕ) (hoff : off + W ≤ slotWidth W) :
-      ((List.replicate (slotWidth W) false).drop off).take W = List.replicate W false := by
-    rw [List.drop_replicate, List.take_replicate, Nat.min_eq_left (by omega)]
-  simp only [validSlot, encodeSlot, getD_replicate_false,
-    hrep 2 (by unfold slotWidth; omega),
-    hrep (2 + W) (by unfold slotWidth; omega),
-    hrep (2 + 2 * W) (by unfold slotWidth; omega),
-    List.length_replicate, Bool.not_false, ↓reduceIte, List.count_replicate, beq_iff_eq,
-    Bool.false_eq_true, decide_true, Bool.and_self]
+  simp [validSlot, encodeSlot, List.getD_eq_getElem?_getD, List.count_replicate]
 
 /-- Encoding a well-formed circuit into `S` slots yields a valid circuit description. -/
 theorem validCircuit_encodeCircuit {W S : ℕ} {gs : List GateCode}
@@ -402,7 +390,7 @@ private theorem decodeSlot_encodeSlot_some {W : ℕ} {g : GateCode} (hg : g.Well
   | (false, _, _ :: _ :: _ :: _), ⟨hlen, _, _⟩ => simp at hlen
 
 private theorem decodeSlot_encodeSlot_none (W : ℕ) : decodeSlot W (encodeSlot W none) = none := by
-  simp only [decodeSlot, encodeSlot, getD_replicate_false, Bool.not_false, ↓reduceIte]
+  simp [decodeSlot, encodeSlot, List.getD_eq_getElem?_getD]
 
 /-- Decoding an encoded well-formed circuit of length `≤ S` recovers `gs` verbatim. -/
 theorem decodeCircuit_encodeCircuit {W S : ℕ} {gs : List GateCode}
@@ -728,17 +716,8 @@ theorem ParallelLayout.canonical (W S Q : ℕ) :
       (fun q => S * slotWidth W + q.val * (W + S + 5) + W)
       (fun q => S * slotWidth W + q.val * (W + S + 5) + W + S) := by
   have hsep : ∀ ⦃q₁ q₂ : Fin Q⦄, q₁ ≠ q₂ → ∀ a₁ < W + S + 5, ∀ a₂ < W + S + 5,
-      q₁.val * (W + S + 5) + a₁ ≠ q₂.val * (W + S + 5) + a₂ := by
-    intro q₁ q₂ hne a₁ ha₁ a₂ ha₂
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h | h
-    · have hm : (q₁.val + 1) * (W + S + 5) ≤ q₂.val * (W + S + 5) :=
-        Nat.mul_le_mul_right _ h
-      rw [Nat.add_mul, one_mul] at hm
-      omega
-    · have hm : (q₂.val + 1) * (W + S + 5) ≤ q₁.val * (W + S + 5) :=
-        Nat.mul_le_mul_right _ h
-      rw [Nat.add_mul, one_mul] at hm
-      omega
+      q₁.val * (W + S + 5) + a₁ ≠ q₂.val * (W + S + 5) + a₂ := fun q₁ q₂ hne a₁ ha₁ a₂ ha₂ => by
+    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h | h <;> nlinarith
   refine ⟨fun q => ?_,
     fun q₁ q₂ hne i₁ hi₁ i₂ hi₂ h => hsep hne i₁ (by omega) i₂ (by omega) (by omega),
     fun q₁ q₂ hne i hi j hj h => hsep hne i (by omega) (W + j) (by omega) (by omega),
@@ -811,6 +790,10 @@ private theorem Layout.sc_lt {N witOff regOff hAncOff sc0 W S : ℕ}
     (L : Layout N witOff regOff hAncOff sc0 W S) {k : ℕ} (hk : k < 5) : sc0 + k < N :=
   Nat.lt_of_lt_of_le (Nat.add_lt_add_left hk sc0) L.sc_end
 
+private theorem blockEmb_val {N off W : ℕ} (h : off + W ≤ N) (i : Fin W) :
+    (blockEmb off h i).val = off + i.val :=
+  (blockEmb_apply_val off h i).trans (Nat.add_comm _ _)
+
 private theorem isClassical_swapLayerCodes {N slotOff regOff hAnc sc0 W : ℕ}
     (L : SlotLayout N slotOff regOff hAnc sc0 W) :
     IsClassical N (swapLayerCodes slotOff regOff hAnc sc0 W) := by
@@ -843,28 +826,31 @@ private theorem isClassical_swapLayerCodes {N slotOff regOff hAnc sc0 W : ℕ}
     (L.reg_lt hiW) L.hAnc_lt (fun h => L.reg_disj_sc i hiW 1 (by omega) h.symm)
     (fun h => L.hAnc_disj_sc 1 (by omega) h.symm) (L.reg_disj_hAnc i hiW)⟩, htof⟩
 
-private theorem isClassical_ctrlCheckCodes {N ctrlOff regOff dst W : ℕ}
-    (hc_end : ctrlOff + W ≤ N) (hr_end : regOff + W ≤ N) (hd : dst < N)
-    (hcr : ∀ i < W, ctrlOff + i ≠ regOff + i) (hcd : ∀ i < W, ctrlOff + i ≠ dst)
-    (hrd : ∀ i < W, regOff + i ≠ dst) :
-    IsClassical N (ctrlCheckCodes ctrlOff regOff dst W) := by
+private theorem isClassical_ctrlCheckCodes {N slotOff regOff hAnc sc0 W : ℕ}
+    (L : SlotLayout N slotOff regOff hAnc sc0 W) {m : ℕ} (hm : m ≤ 2) :
+    IsClassical N (ctrlCheckCodes (slotOff + 2 + m * W) regOff (sc0 + m) W) := by
+  have hd : sc0 + m < N := L.sc_lt (by omega)
   refine IsClassical.cons.mpr ⟨⟨rfl, by simp [WellFormed, hd]⟩, IsClassical.flatMap fun i hi => ?_⟩
   have hiW : i < W := List.mem_range.mp hi
+  have hbl := slotWidth_block_lt hm hiW
+  have hci : slotOff + 2 + m * W + i < N := by simpa only [Nat.add_assoc] using L.slot_lt hbl
+  have hcd : sc0 + m ≠ slotOff + 2 + m * W + i := fun h =>
+    L.slot_disj_sc _ hbl m (by omega) (by omega)
+  have hrd : sc0 + m ≠ regOff + i := (L.reg_disj_sc i hiW m (by omega)).symm
+  have hcr : slotOff + 2 + m * W + i ≠ regOff + i := fun h =>
+    L.slot_disj_reg _ hbl i hiW (by omega)
   intro g hg
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
   rcases hg with rfl | rfl
-  · exact ⟨rfl, ⟨by simp, by
-      simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil,
-        not_false_eq_true, and_true]
-      exact ⟨⟨(hcd i hiW).symm, (hrd i hiW).symm⟩, hcr i hiW⟩, by simp [hd]; omega⟩⟩
-  · exact ⟨rfl, ⟨by simp, by simp [(hcd i hiW).symm], by simp [hd]; omega⟩⟩
+  · exact ⟨rfl, ⟨by simp, by simp [hcd, hrd, show slotOff + 2 + m * W ≠ regOff from
+      fun h => hcr (by omega)], by simp [hd, hci, L.reg_lt hiW]⟩⟩
+  · exact ⟨rfl, ⟨by simp, by simp [hcd], by simp [hd, hci]⟩⟩
 
 private theorem isClassical_classicalComputeCodes {N slotOff regOff hAnc sc0 W : ℕ}
     (L : SlotLayout N slotOff regOff hAnc sc0 W) :
     IsClassical N (classicalComputeCodes slotOff regOff sc0 W) := by
   have hsc0 : sc0 < N := L.sc_lt (k := 0) (by omega)
   have hs0 : slotOff < N := L.slot_lt (slotWidth_zero_lt W)
-  have hs1 : slotOff + 1 < N := L.slot_lt (slotWidth_one_lt W)
   have hsc0_s0 : sc0 ≠ slotOff := fun h =>
     L.slot_disj_sc 0 (slotWidth_zero_lt W) 0 (by omega) (by omega)
   have hsc0_s1 : sc0 ≠ slotOff + 1 := fun h =>
@@ -872,32 +858,18 @@ private theorem isClassical_classicalComputeCodes {N slotOff regOff hAnc sc0 W :
   have h1 : IsClassical N [(false, sc0, [slotOff]), (false, sc0, [slotOff, slotOff + 1])] := by
     intro g hg
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl
-    · exact ⟨rfl, ⟨by simp, by simp [hsc0_s0], by simp [hsc0, hs0]⟩⟩
-    · exact ⟨rfl, ⟨by simp, by simp [hsc0_s0, hsc0_s1], by simp [hsc0, hs0, hs1]⟩⟩
-  have hchk (m : ℕ) (hm2 : m ≤ 2) :
-      IsClassical N (ctrlCheckCodes (slotOff + 2 + m * W) regOff (sc0 + m) W) :=
-    isClassical_ctrlCheckCodes
-      (Nat.le_trans (by unfold slotWidth; nlinarith) L.slot_end)
-      L.reg_end (L.sc_lt (by omega))
-      (fun i hi => by
-        simpa only [Nat.add_assoc] using L.slot_disj_reg _ (slotWidth_block_lt hm2 hi) i hi)
-      (fun i hi => by
-        simpa only [Nat.add_assoc] using L.slot_disj_sc _ (slotWidth_block_lt hm2 hi) m (by omega))
-      (fun i hi => L.reg_disj_sc i hi m (by omega))
+    rcases hg with rfl | rfl <;>
+      exact ⟨rfl, by simp [WellFormed, hsc0, hs0, L.slot_lt (slotWidth_one_lt W), hsc0_s0, hsc0_s1]⟩
   have h4 : IsClassical N [(false, sc0 + 3, [sc0, sc0 + 1]),
       (false, sc0 + 4, [sc0 + 3, sc0 + 2])] := by
     intro g hg
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl
-    · exact ⟨rfl, ⟨by simp, by simp,
-        by simp [L.sc_lt (k := 3) (by omega), hsc0, L.sc_lt (k := 1) (by omega)]⟩⟩
-    · exact ⟨rfl, ⟨by simp, by simp,
-        by simp [L.sc_lt (k := 4) (by omega), L.sc_lt (k := 3) (by omega),
-          L.sc_lt (k := 2) (by omega)]⟩⟩
+    rcases hg with rfl | rfl <;>
+      exact ⟨rfl, by simp [WellFormed, hsc0, L.sc_lt (k := 1) (by omega),
+        L.sc_lt (k := 2) (by omega), L.sc_lt (k := 3) (by omega), L.sc_lt (k := 4) (by omega)]⟩
   exact IsClassical.append.mpr ⟨IsClassical.append.mpr ⟨IsClassical.append.mpr
-    ⟨h1, by simpa [one_mul] using hchk 1 (by omega)⟩,
-    hchk 2 le_rfl⟩, h4⟩
+    ⟨h1, by simpa [one_mul] using isClassical_ctrlCheckCodes L (m := 1) (by omega)⟩,
+    isClassical_ctrlCheckCodes L (m := 2) le_rfl⟩, h4⟩
 
 private theorem isClassical_applyBody {N slotOff regOff hAnc sc0 W : ℕ}
     (L : SlotLayout N slotOff regOff hAnc sc0 W) :
@@ -1051,35 +1023,36 @@ private theorem readBit_classicalRun_ctrlCheck_ne {N ctrlOff regOff dst W : ℕ}
   · simp only [List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl <;> exact hq.symm
 
-/-- Action of `ctrlCheckCodes` on `dst` when at most one `i < W` has
-`readBit X (ctrlOff + i) = true` and `readBit X dst = false`. -/
-private theorem readBit_classicalRun_ctrlCheck {N ctrlOff regOff dst W : ℕ}
-    (hc_end : ctrlOff + W ≤ N) (hr_end : regOff + W ≤ N) (hd : dst < N)
-    (hcr : ∀ i < W, ctrlOff + i ≠ regOff + i)
-    (hcd : ∀ i < W, ctrlOff + i ≠ dst) (hrd : ∀ i < W, regOff + i ≠ dst)
-    (X : Fin N → Bool) (hXdst : readBit X dst = false)
-    (huniq : ∀ i < W, ∀ j < W, readBit X (ctrlOff + i) = true →
-      readBit X (ctrlOff + j) = true → i = j) :
-    readBit (classicalRun (ctrlCheckCodes ctrlOff regOff dst W) X) dst =
-      decide (∀ i < W, readBit X (ctrlOff + i) = true → readBit X (regOff + i) = true) := by
-  have hcl := isClassical_ctrlCheckCodes hc_end hr_end hd hcr hcd hrd
-  have hread : ∀ g ∈ ctrlCheckCodes ctrlOff regOff dst W,
-      ∀ g' ∈ ctrlCheckCodes ctrlOff regOff dst W, target g ∉ controls g' := by
+/-- Action of `ctrlCheckCodes` on `sc0 + m` for a `SlotLayout` when at most one `i < W` has
+`readBit X (slotOff + 2 + m * W + i) = true` and `readBit X (sc0 + m) = false`. -/
+private theorem readBit_classicalRun_ctrlCheck {N slotOff regOff hAnc sc0 W : ℕ}
+    (L : SlotLayout N slotOff regOff hAnc sc0 W) {m : ℕ} (hm : m ≤ 2)
+    (X : Fin N → Bool) (hXdst : readBit X (sc0 + m) = false)
+    (huniq : ∀ i < W, ∀ j < W, readBit X (slotOff + 2 + m * W + i) = true →
+      readBit X (slotOff + 2 + m * W + j) = true → i = j) :
+    readBit (classicalRun (ctrlCheckCodes (slotOff + 2 + m * W) regOff (sc0 + m) W) X)
+      (sc0 + m) = decide (∀ i < W, readBit X (slotOff + 2 + m * W + i) = true →
+        readBit X (regOff + i) = true) := by
+  have hread : ∀ g ∈ ctrlCheckCodes (slotOff + 2 + m * W) regOff (sc0 + m) W,
+      ∀ g' ∈ ctrlCheckCodes (slotOff + 2 + m * W) regOff (sc0 + m) W, target g ∉ controls g' := by
     intro g hg g' hg' hmem
     simp only [ctrlCheckCodes, List.mem_cons, List.mem_flatMap, List.mem_range,
       List.not_mem_nil, or_false] at hg hg'
-    have htg : target g = dst := by rcases hg with rfl | ⟨_, _, rfl | rfl⟩ <;> rfl
+    have htg : target g = sc0 + m := by rcases hg with rfl | ⟨_, _, rfl | rfl⟩ <;> rfl
     rcases hg' with rfl | ⟨i, hi, rfl | rfl⟩ <;> simp [htg] at hmem
-    · exact hmem.elim (fun h => hcd i hi h.symm) (fun h => hrd i hi h.symm)
-    · exact hcd i hi hmem.symm
-  rw [readBit_classicalRun_of_forall_notMem hcl hread X dst]
+    · exact hmem.elim (fun h => L.slot_disj_sc _ (slotWidth_block_lt hm hi) m (by omega) (by omega))
+        (fun h => L.reg_disj_sc i hi m (by omega) h.symm)
+    · exact L.slot_disj_sc _ (slotWidth_block_lt hm hi) m (by omega) (by omega)
+  rw [readBit_classicalRun_of_forall_notMem (isClassical_ctrlCheckCodes L hm) hread X (sc0 + m)]
   simp only [ctrlCheckCodes, List.foldl_cons, List.foldl_nil, target_mk, controls_mk, decide_true,
     List.all_cons, List.all_nil, Bool.and_true, Bool.true_and, hXdst, Bool.false_xor,
     List.foldl_flatMap]
-  rw [List.foldl_ext _ (fun b i => b ^^ (readBit X (ctrlOff + i) && !readBit X (regOff + i))) _
-    fun b i _ => by cases b <;> cases readBit X (ctrlOff + i) <;> cases readBit X (regOff + i) <;>
-      rfl]
-  by_cases hex : ∃ i₀ < W, readBit X (ctrlOff + i₀) = true
+  rw [List.foldl_ext _
+    (fun b i => b ^^ (readBit X (slotOff + 2 + m * W + i) && !readBit X (regOff + i))) _
+    fun b i _ => by
+      cases b <;> cases readBit X (slotOff + 2 + m * W + i) <;> cases readBit X (regOff + i) <;>
+        rfl]
+  by_cases hex : ∃ i₀ < W, readBit X (slotOff + 2 + m * W + i₀) = true
   · obtain ⟨i₀, hi₀, hc₀⟩ := hex
     rw [foldl_xor_range W i₀ _ true fun i hi hne => by
       simp [Bool.eq_false_iff.mpr fun h => hne (huniq i hi i₀ hi₀ h hc₀)]]
@@ -1104,30 +1077,26 @@ private theorem classicalRun_swapLayer_iter {N slotOff regOff hAnc sc0 W : ℕ}
   have hswi : 2 + i < slotWidth W := by simpa using slotWidth_block_lt (m := 0) (by omega) hi
   let g : GateCode := (false, sc0 + 1, [sc0, slotOff + 2 + i])
   have hg_inv : target g ∉ controls g := by
-    simp only [g, target_mk, controls_mk, List.mem_cons, List.not_mem_nil, or_false, not_or]
-    exact ⟨by omega, fun h => L.slot_disj_sc (2 + i) hswi 1 (by omega) (by omega)⟩
+    simp [g, show sc0 + 1 ≠ slotOff + 2 + i from fun h =>
+      L.slot_disj_sc (2 + i) hswi 1 (by omega) (by omega)]
   rw [classicalRun_append, classicalRun_append, classicalRun_cons, classicalRun_nil,
     classicalRun_cons, classicalRun_nil]
   set Y := classicalStep g X
   have hYsc1 : Y ⟨sc0 + 1, hsc1⟩ = (readBit X sc0 && readBit X (slotOff + 2 + i)) := by
     rw [← readBit_fin Y, readBit_classicalStep]
     simp [g, hsc1, hXsc1]
-  have hfred := classicalRun_fredkinCodes (c := ⟨sc0 + 1, hsc1⟩) (a := ⟨regOff + i, L.reg_lt hi⟩)
+  rw [classicalRun_fredkinCodes (c := ⟨sc0 + 1, hsc1⟩) (a := ⟨regOff + i, L.reg_lt hi⟩)
     (b := ⟨hAnc, L.hAnc_lt⟩) (fun h => L.hAnc_disj_sc 1 (by omega) (congrArg Fin.val h).symm)
-    (Fin.ne_of_val_ne (L.reg_disj_hAnc i hi)) Y
-  rw [hfred, hYsc1]
+    (Fin.ne_of_val_ne (L.reg_disj_hAnc i hi)) Y, hYsc1]
   split_ifs with hcond
   · rw [classicalStep_comp_swap_of_avoid
       (fun h => L.reg_disj_sc i hi 1 (by omega) h.symm)
       (fun h => L.hAnc_disj_sc 1 (by omega) h.symm)
-      (by
-        simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false, not_or]
-        exact ⟨by simpa using L.reg_disj_sc i hi 0 (by omega),
-          fun h => L.slot_disj_reg (2 + i) hswi i hi (by omega)⟩)
-      (by
-        simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false, not_or]
-        exact ⟨by simpa using L.hAnc_disj_sc 0 (by omega),
-          fun h => L.slot_disj_hAnc (2 + i) hswi (by omega)⟩),
+      (by simp [show regOff + i ≠ sc0 by simpa using L.reg_disj_sc i hi 0 (by omega),
+        show regOff ≠ slotOff + 2 from fun h =>
+          L.slot_disj_reg (2 + i) hswi i hi (by omega)])
+      (by simp [show hAnc ≠ sc0 by simpa using L.hAnc_disj_sc 0 (by omega),
+        show hAnc ≠ slotOff + 2 + i from fun h => L.slot_disj_hAnc (2 + i) hswi (by omega)]),
       classicalStep_classicalStep hg_inv]
   · exact classicalStep_classicalStep hg_inv X
 
@@ -1146,9 +1115,10 @@ private theorem classicalRun_swapLayer {N slotOff regOff hAnc sc0 W : ℕ}
   have hsc0 : sc0 < N := L.sc_lt (k := 0) (by omega)
   let g0 : GateCode := (false, sc0, [slotOff, slotOff + 1])
   have hg0_inv : target g0 ∉ controls g0 := by
-    simp only [g0, target_mk, controls_mk, List.mem_cons, List.not_mem_nil, or_false, not_or]
-    exact ⟨fun h => L.slot_disj_sc 0 (slotWidth_zero_lt W) 0 (by omega) (by omega),
-      fun h => L.slot_disj_sc 1 (slotWidth_one_lt W) 0 (by omega) (by omega)⟩
+    simp [g0, show sc0 ≠ slotOff from fun h =>
+        L.slot_disj_sc 0 (slotWidth_zero_lt W) 0 (by omega) (by omega),
+      show sc0 ≠ slotOff + 1 from fun h =>
+        L.slot_disj_sc 1 (slotWidth_one_lt W) 0 (by omega) (by omega)]
   rw [swapLayerCodes, classicalRun_append, classicalRun_append]
   set Y0 := classicalStep g0 X
   change classicalRun [g0] (classicalRun _ Y0) = _
@@ -1161,82 +1131,74 @@ private theorem classicalRun_swapLayer {N slotOff regOff hAnc sc0 W : ℕ}
     · subst hq
       simpa using congrArg (· ^^ _) (hXsc 0 (by omega))
     · simp [hq]
+  have hY0_sc1 : readBit Y0 (sc0 + 1) = false :=
+    (hY0 _).trans ((ite_eq_right (by omega)).trans (hXsc 1 (by omega)))
+  have hfold (b : Bool) (t : ℕ) (ht : b = true → t < W) (hY0_sc0 : readBit Y0 sc0 = b)
+      (hY0_slot : b = true → ∀ i < W, readBit Y0 (slotOff + 2 + i) = decide (i = t)) :
+      ∀ k ≤ W, (List.range k).foldl (fun Y i => classicalRun
+        ([(false, sc0 + 1, [sc0, slotOff + 2 + i])] ++ fredkinCodes (sc0 + 1) (regOff + i) hAnc ++
+          [(false, sc0 + 1, [sc0, slotOff + 2 + i])]) Y) Y0 =
+        if h : b = true ∧ t < k then
+          Y0 ∘ Equiv.swap ⟨regOff + t, L.reg_lt (ht h.1)⟩ ⟨hAnc, L.hAnc_lt⟩
+        else Y0 := by
+    intro k
+    induction k with
+    | zero => intro _; simp
+    | succ k ih =>
+      intro hk
+      rw [List.range_succ, List.foldl_append, ih (by omega), List.foldl_cons, List.foldl_nil]
+      by_cases htk : b = true ∧ t < k
+      · have hswk : 2 + k < slotWidth W := by
+          simpa using slotWidth_block_lt (m := 0) (by omega) (by omega : k < W)
+        rw [dite_eq_left htk, dite_eq_left ⟨htk.1, by omega⟩,
+          classicalRun_swapLayer_iter L (by omega) _
+            ((readBit_comp_swap_of_ne (fun h => L.reg_disj_sc t (ht htk.1) 1 (by omega) h.symm)
+              (fun h => L.hAnc_disj_sc 1 (by omega) h.symm) Y0).trans hY0_sc1),
+          readBit_comp_swap_of_ne (p := slotOff + 2 + k)
+            (Nat.add_assoc .. ▸ L.slot_disj_reg (2 + k) hswk t (ht htk.1))
+            (Nat.add_assoc .. ▸ L.slot_disj_hAnc (2 + k) hswk),
+          hY0_slot htk.1 k (by omega), decide_eq_false (by omega), Bool.and_false,
+          ite_eq_right Bool.false_ne_true]
+      · rw [dite_eq_right htk, classicalRun_swapLayer_iter L (by omega) Y0 hY0_sc1, hY0_sc0]
+        cases b
+        · simp
+        · rw [Bool.true_and, hY0_slot rfl k (by omega)]
+          by_cases hkeq : k = t
+          · subst hkeq
+            simp
+          · have hnt : ¬ t < k := fun h => htk ⟨rfl, h⟩
+            simp [hkeq, show ¬ t < k + 1 by omega]
   have hnoop (hfalse : (bits.getD 0 false && bits.getD 1 false) = false) :
       classicalRun [g0] (classicalRun ((List.range W).flatMap fun i =>
         [(false, sc0 + 1, [sc0, slotOff + 2 + i])] ++ fredkinCodes (sc0 + 1) (regOff + i) hAnc ++
           [(false, sc0 + 1, [sc0, slotOff + 2 + i])]) Y0) = X := by
-    have hY0_eq : Y0 = X := funext_readBit fun q => by
-      rw [hY0 q, hfalse]
-      split_ifs with hq
-      · exact (hq ▸ hXsc 0 (by omega)).symm
-      · rfl
-    have hloop : ∀ l : List ℕ, (∀ i ∈ l, i < W) → l.foldl (fun Y i => classicalRun
-        ([(false, sc0 + 1, [sc0, slotOff + 2 + i])] ++ fredkinCodes (sc0 + 1) (regOff + i) hAnc ++
-          [(false, sc0 + 1, [sc0, slotOff + 2 + i])]) Y) X = X := fun l hl => by
-      induction l with
-      | nil => rfl
-      | cons i l ih =>
-        rw [List.foldl_cons, classicalRun_swapLayer_iter L (hl i List.mem_cons_self) X
-          (hXsc 1 (by omega)), show readBit X sc0 = false by simpa using hXsc 0 (by omega),
-          Bool.false_and, ite_eq_right Bool.false_ne_true]
-        exact ih fun j hj => hl j (List.mem_cons_of_mem _ hj)
-    rw [hY0_eq, classicalRun_flatMap, hloop (List.range W) (fun _ h => List.mem_range.mp h)]
-    exact hY0_eq
+    rw [classicalRun_flatMap, hfold false 0 (fun h => absurd h Bool.false_ne_true)
+      ((hY0 sc0).trans (by rw [ite_eq_left rfl, hfalse])) (fun h => absurd h Bool.false_ne_true)
+      W le_rfl, dite_eq_right (by simp), classicalRun_cons, classicalRun_nil]
+    exact classicalStep_classicalStep hg0_inv X
   cases validSlot_view hv with
   | inactive h0 _ hdec => exact hdec ▸ hnoop (by rw [h0, Bool.false_and])
   | hadamard t htW h0 h1 htgt hdec =>
     rw [hdec]
     dsimp only
-    rw [dite_eq_left htW, classicalRun_flatMap]
-    have hY0_sc0 : readBit Y0 sc0 = true :=
-      (hY0 sc0).trans (by simp only [↓reduceIte, h0, h1, Bool.and_self])
-    have hY0_sc1 : readBit Y0 (sc0 + 1) = false :=
-      (hY0 _).trans ((ite_eq_right (by omega)).trans (hXsc 1 (by omega)))
-    have hY0_slot (i : ℕ) (hi : i < W) : readBit Y0 (slotOff + 2 + i) = decide (i = t) := by
-      have hswi : 2 + i < slotWidth W := by simpa using slotWidth_block_lt (m := 0) (by omega) hi
-      rw [hY0, ite_eq_right (fun h => L.slot_disj_sc (2 + i) hswi 0 (by omega) (by omega)),
-        Nat.add_assoc, hXslot _ hswi, htgt i hi]
-    let e := Equiv.swap (⟨regOff + t, L.reg_lt htW⟩ : Fin N) ⟨hAnc, L.hAnc_lt⟩
-    have hfold : ∀ k ≤ W, (List.range k).foldl (fun Y i => classicalRun
-        ([(false, sc0 + 1, [sc0, slotOff + 2 + i])] ++ fredkinCodes (sc0 + 1) (regOff + i) hAnc ++
-          [(false, sc0 + 1, [sc0, slotOff + 2 + i])]) Y) Y0 = if t < k then Y0 ∘ e else Y0 := by
-      intro k
-      induction k with
-      | zero =>
-        intro _
-        simp
-      | succ k ih =>
-        intro hk
-        rw [List.range_succ, List.foldl_append, ih (by omega), List.foldl_cons, List.foldl_nil]
-        by_cases htk : t < k
-        · rw [ite_eq_left htk, ite_eq_left (by omega : t < k + 1)]
-          have hswk : 2 + k < slotWidth W := by
-            simpa using slotWidth_block_lt (m := 0) (by omega) (by omega : k < W)
-          rw [classicalRun_swapLayer_iter L (by omega) _
-              ((readBit_comp_swap_of_ne (fun h => L.reg_disj_sc t htW 1 (by omega) h.symm)
-                (fun h => L.hAnc_disj_sc 1 (by omega) h.symm) Y0).trans hY0_sc1),
-            readBit_comp_swap_of_ne (p := slotOff + 2 + k)
-              (Nat.add_assoc .. ▸ L.slot_disj_reg (2 + k) hswk t htW)
-              (Nat.add_assoc .. ▸ L.slot_disj_hAnc (2 + k) hswk),
-            hY0_slot k (by omega), decide_eq_false (by omega), Bool.and_false,
-            ite_eq_right Bool.false_ne_true]
-        · rw [ite_eq_right htk, classicalRun_swapLayer_iter L (by omega) Y0 hY0_sc1, hY0_sc0,
-            hY0_slot k (by omega), Bool.true_and]
-          by_cases hkeq : k = t
-          · subst hkeq
-            simp [e]
-          · simp [hkeq, show ¬ t < k + 1 by omega]
-    rw [hfold W le_rfl, ite_eq_left htW, classicalRun_cons, classicalRun_nil,
+    rw [dite_eq_left htW, classicalRun_flatMap,
+      hfold true t (fun _ => htW) ((hY0 sc0).trans (by rw [ite_eq_left rfl, h0, h1]; rfl))
+        (fun _ i hi => by
+          have hswi : 2 + i < slotWidth W := by
+            simpa using slotWidth_block_lt (m := 0) (by omega) hi
+          rw [hY0, ite_eq_right (fun h => L.slot_disj_sc (2 + i) hswi 0 (by omega) (by omega)),
+            Nat.add_assoc, hXslot _ hswi, htgt i hi]) W le_rfl,
+      dite_eq_left ⟨rfl, htW⟩, classicalRun_cons, classicalRun_nil,
       classicalStep_comp_swap_of_avoid (fun h => L.reg_disj_sc t htW 0 (by omega) h.symm)
         (fun h => L.hAnc_disj_sc 0 (by omega) h.symm)
-        (by
-          simp only [g0, controls_mk, List.mem_cons, List.not_mem_nil, or_false, not_or]
-          exact ⟨fun h => L.slot_disj_reg 0 (slotWidth_zero_lt W) t htW (by omega),
-            fun h => L.slot_disj_reg 1 (slotWidth_one_lt W) t htW (by omega)⟩)
-        (by
-          simp only [g0, controls_mk, List.mem_cons, List.not_mem_nil, or_false, not_or]
-          exact ⟨fun h => L.slot_disj_hAnc 0 (slotWidth_zero_lt W) (by omega),
-            fun h => L.slot_disj_hAnc 1 (slotWidth_one_lt W) (by omega)⟩),
+        (by simp [g0, show regOff + t ≠ slotOff from fun h =>
+            L.slot_disj_reg 0 (slotWidth_zero_lt W) t htW (by omega),
+          show regOff + t ≠ slotOff + 1 from fun h =>
+            L.slot_disj_reg 1 (slotWidth_one_lt W) t htW (by omega)])
+        (by simp [g0, show hAnc ≠ slotOff from fun h =>
+            L.slot_disj_hAnc 0 (slotWidth_zero_lt W) (by omega),
+          show hAnc ≠ slotOff + 1 from fun h =>
+            L.slot_disj_hAnc 1 (slotWidth_one_lt W) (by omega)]),
       classicalStep_classicalStep hg0_inv]
   | classical _ _ _ _ h1 _ _ _ _ _ _ _ hdec => exact hdec ▸ hnoop (by rw [h1, Bool.and_false])
 
@@ -1303,12 +1265,8 @@ private theorem classicalRun_classicalCompute {N slotOff regOff hAnc sc0 W : ℕ
       have hlt := slotWidth_block_lt hm2 hi
       rw [hS_eq _ (fun k hk h => L.slot_disj_sc _ hlt k (by omega) (by omega)),
         show slotOff + 2 + m * W + i = slotOff + (2 + m * W + i) by omega, hZslot _ hlt]
-    rw [readBit_classicalRun_ctrlCheck (Nat.le_trans (by unfold slotWidth; nlinarith) L.slot_end)
-      L.reg_end (L.sc_lt (by omega))
-      (fun i hi h => L.slot_disj_reg _ (slotWidth_block_lt hm2 hi) i hi (by omega))
-      (fun i hi h => L.slot_disj_sc _ (slotWidth_block_lt hm2 hi) m (by omega) (by omega))
-      (fun i hi => L.reg_disj_sc i hi m (by omega))
-      S ((hS_eq _ fun k hk => by omega).trans (hZsc m (by omega)))
+    rw [readBit_classicalRun_ctrlCheck L hm2 S
+      ((hS_eq _ fun k hk => by omega).trans (hZsc m (by omega)))
       (fun i hi j hj h1 h2 => huniq i hi j hj (hSc i hi ▸ h1) (hSc j hj ▸ h2))]
     exact decide_eq_decide.mpr (forall₂_congr fun i hi => by
       rw [hSc i hi, hS_eq _ fun k hk => L.reg_disj_sc i hi k (by omega)])
@@ -1389,17 +1347,11 @@ private theorem classicalRun_classicalApply {N slotOff regOff hAnc sc0 W : ℕ}
   | classical t htW cs h0 h1 htgt huniq1 huniq2 hc1t hc2t hcs_mem _ hdec =>
     rw [hdec]
     set X' := classicalStep (false, regOff + t, cs.map (· + regOff)) X
-    have hX'_reg (i : ℕ) : readBit X' (regOff + i) =
-        if i = t then readBit X (regOff + t) ^^ (cs.map (· + regOff)).all (readBit X)
-        else readBit X (regOff + i) := by
+    have hX' (q : ℕ) : readBit X' q =
+        if q = regOff + t then readBit X (regOff + t) ^^ (cs.map (· + regOff)).all (readBit X)
+        else readBit X q := by
       simp only [X', readBit_classicalStep, target_mk, controls_mk, L.reg_lt htW, and_true]
-      by_cases hit : i = t
-      · subst hit
-        simp
-      · simp [hit]
-    have hX'_off (q : ℕ) (hq : q ≠ regOff + t) : readBit X' q = readBit X q := by
-      simp only [X', readBit_classicalStep, target_mk, controls_mk, L.reg_lt htW, and_true,
-        decide_eq_false hq, Bool.false_and, Bool.xor_false]
+      split_ifs with hq <;> simp [hq]
     have hY_sc4_eq : readBit Y (sc0 + 4) = (cs.map (· + regOff)).all (readBit X) := by
       rw [hY_sc4, hY_sc3, hY_sc0, hY_sc1 huniq1, hY_sc2 huniq2, h0, h1]
       simp only [Bool.not_false, Bool.and_true, Bool.true_and]
@@ -1407,12 +1359,12 @@ private theorem classicalRun_classicalApply {N slotOff regOff hAnc sc0 W : ℕ}
         List.all_eq_true]
       simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
       exact ⟨fun ⟨h1', h2'⟩ c hc => ((hcs_mem c).mp hc).2.elim
-          (fun h => by simpa [Nat.add_comm] using h1' c ((hcs_mem c).mp hc).1 h)
-          (fun h => by simpa [Nat.add_comm] using h2' c ((hcs_mem c).mp hc).1 h),
-        fun hall => ⟨fun i hi h1' => by
-            simpa [Nat.add_comm] using hall i ((hcs_mem i).mpr ⟨hi, .inl h1'⟩),
-          fun i hi h2' => by
-            simpa [Nat.add_comm] using hall i ((hcs_mem i).mpr ⟨hi, .inr h2'⟩)⟩⟩
+          (fun h => Nat.add_comm regOff c ▸ h1' c ((hcs_mem c).mp hc).1 h)
+          (fun h => Nat.add_comm regOff c ▸ h2' c ((hcs_mem c).mp hc).1 h),
+        fun hall => ⟨fun i hi h1' =>
+            Nat.add_comm i regOff ▸ hall i ((hcs_mem i).mpr ⟨hi, .inl h1'⟩),
+          fun i hi h2' =>
+            Nat.add_comm i regOff ▸ hall i ((hcs_mem i).mpr ⟨hi, .inr h2'⟩)⟩⟩
     set Y' := classicalRun (classicalComputeCodes slotOff regOff sc0 W) X'
     suffices hmid :
         classicalRun
@@ -1421,22 +1373,16 @@ private theorem classicalRun_classicalApply {N slotOff regOff hAnc sc0 W : ℕ}
       exact classicalRun_reverse_self hcomp_cl X'
     obtain ⟨hY'_off, hY'_sc0, hY'_sc1, hY'_sc2, hY'_sc3, hY'_sc4⟩ :=
       classicalRun_classicalCompute L X'
-        (fun i hi => (hX'_off _ (L.slot_disj_reg i hi t htW)).trans (hXslot i hi))
-        (fun k hk => (hX'_off _ (fun h => L.reg_disj_sc t htW k hk h.symm)).trans (hXsc k hk))
-    have hsc_c_eq (off : ℕ) (hoff_t : bits.getD (off + t) false = false) :
+        (fun i hi => (hX' _).trans
+          ((ite_eq_right (L.slot_disj_reg i hi t htW)).trans (hXslot i hi)))
+        (fun k hk => (hX' _).trans
+          ((ite_eq_right (L.reg_disj_sc t htW k hk).symm).trans (hXsc k hk)))
+    have hsc_c (off : ℕ) (hoff_t : bits.getD (off + t) false = false) :
         decide (∀ i < W, bits.getD (off + i) false = true → readBit X' (regOff + i) = true) =
         decide (∀ i < W, bits.getD (off + i) false = true → readBit X (regOff + i) = true) :=
       decide_eq_decide.mpr (forall₂_congr fun i _ => imp_congr_right fun hc => by
-        rw [hX'_reg i, ite_eq_right fun he => Bool.false_ne_true ((he ▸ hoff_t).symm.trans hc)])
-    have h0e : readBit Y' sc0 = readBit Y sc0 := by rw [hY'_sc0, hY_sc0]
-    have h1e : readBit Y' (sc0 + 1) = readBit Y (sc0 + 1) := by
-      rw [hY'_sc1 huniq1, hY_sc1 huniq1]
-      exact hsc_c_eq (2 + W) hc1t
-    have h2e : readBit Y' (sc0 + 2) = readBit Y (sc0 + 2) := by
-      rw [hY'_sc2 huniq2, hY_sc2 huniq2]
-      exact hsc_c_eq (2 + 2 * W) hc2t
-    have h3e : readBit Y' (sc0 + 3) = readBit Y (sc0 + 3) := by rw [hY'_sc3, hY_sc3, h0e, h1e]
-    have h4e : readBit Y' (sc0 + 4) = readBit Y (sc0 + 4) := by rw [hY'_sc4, hY_sc4, h3e, h2e]
+        rw [hX', ite_eq_right fun he => Bool.false_ne_true
+          ((Nat.add_left_cancel he ▸ hoff_t).symm.trans hc)])
     have hY_tgt (i : ℕ) (hi : i < W) : readBit Y (slotOff + 2 + i) = decide (i = t) := by
       have hswi : 2 + i < slotWidth W := by simpa using slotWidth_block_lt (m := 0) (by omega) hi
       rw [hY_off _ (fun k hk h => L.slot_disj_sc (2 + i) hswi k hk (by omega)),
@@ -1447,123 +1393,116 @@ private theorem classicalRun_classicalApply {N slotOff regOff hAnc sc0 W : ℕ}
     simp only [htW, decide_true, hY_tgt t htW, Bool.and_true, Bool.true_and]
     by_cases hpsc : ∃ k < 5, p = sc0 + k
     · obtain ⟨k, hk, rfl⟩ := hpsc
-      simp only [(L.reg_disj_sc t htW k hk).symm, decide_false, Bool.false_and, Bool.xor_false]
+      rw [decide_eq_false (L.reg_disj_sc t htW k hk).symm, Bool.false_and, Bool.xor_false]
+      have h0e : readBit Y' sc0 = readBit Y sc0 := hY'_sc0.trans hY_sc0.symm
+      have h1e : readBit Y' (sc0 + 1) = readBit Y (sc0 + 1) :=
+        (hY'_sc1 huniq1).trans ((hsc_c (2 + W) hc1t).trans (hY_sc1 huniq1).symm)
+      have h2e : readBit Y' (sc0 + 2) = readBit Y (sc0 + 2) :=
+        (hY'_sc2 huniq2).trans ((hsc_c (2 + 2 * W) hc2t).trans (hY_sc2 huniq2).symm)
       match k, hk with
       | 0, _ => simpa using h0e.symm
       | 1, _ => exact h1e.symm
       | 2, _ => exact h2e.symm
-      | 3, _ => exact h3e.symm
-      | 4, _ => exact h4e.symm
+      | 3, _ => rw [hY'_sc3, hY_sc3, h0e, h1e]
+      | 4, _ => rw [hY'_sc4, hY_sc4, hY'_sc3, hY_sc3, h0e, h1e, h2e]
     · push Not at hpsc
-      rw [hY'_off p hpsc, hY_off p hpsc, hY_sc4_eq]
-      by_cases hpt : p = regOff + t
-      · subst hpt
-        simp [hX'_reg t]
-      · simp [hpt, hX'_off p hpt]
+      rw [hY'_off p hpsc, hY_off p hpsc, hY_sc4_eq, hX' p]
+      split_ifs with hpt <;> simp [hpt]
 
 /-- Exact unitary action of a single slot `slotCodes` on any basis state `|X⟩` whose slot bits match
-valid `bits`, `hAnc = false`, and `sc0..sc4 = false`. -/
+valid `bits` and `sc0..sc4 = false`: it applies `H` on `hAnc` unless the slot is an active Hadamard
+gate, followed by the decoded gate (if any) on `regOff..regOff+W-1`. -/
 private theorem eval_slotCodes_ket {N slotOff regOff hAnc sc0 W : ℕ}
     (L : SlotLayout N slotOff regOff hAnc sc0 W)
     {bits : List Bool} (hv : validSlot W bits = true)
     (X : Fin N → Bool)
     (hXslot : ∀ i < slotWidth W, readBit X (slotOff + i) = bits.getD i false)
-    (hXhAnc : readBit X hAnc = false)
     (hXsc : ∀ k < 5, readBit X (sc0 + k) = false) :
     Circuit.eval (Circuit.ofCodes N (slotCodes slotOff regOff hAnc sc0 W)) (ket X) =
-      match decodeSlot W bits with
-      | none =>
-        ∑ c : Bool, (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • ket (Function.update X ⟨hAnc, L.hAnc_lt⟩ c)
-      | some (true, t, []) =>
-        if ht : t < W then
-          ∑ c : Bool, ((if X ⟨regOff + t, L.reg_lt ht⟩ && c then -1 else 1) *
-            (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) •
-            ket (Function.update X ⟨regOff + t, L.reg_lt ht⟩ c)
-        else ket X
-      | some (false, t, cs) =>
-        ∑ c : Bool, (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) •
-          ket (classicalStep (false, regOff + t, cs.map (· + regOff))
-            (Function.update X ⟨hAnc, L.hAnc_lt⟩ c))
-      | some (true, _, _ :: _) => ket X := by
+      Circuit.eval
+        ((if bits.getD 0 false && bits.getD 1 false then []
+          else Circuit.mapWires (wire1 ⟨hAnc, L.hAnc_lt⟩) (Circuit.ofCodes 1 [(true, 0, [])])) ++
+         Circuit.mapWires (blockEmb regOff L.reg_end)
+           (Circuit.ofCodes W (decodeSlot W bits).toList)) (ket X) := by
   have hsw_cl := isClassical_swapLayerCodes L
   have hcl_cl := isClassical_classicalApplyCodes L
-  obtain ⟨gh, hgh⟩ : ∃ g, toPlacedGate? N (true, hAnc, []) = some g :=
-    Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr ⟨L.hAnc_lt, rfl⟩)
-  rw [slotCodes, Circuit.ofCodes_append, Circuit.ofCodes_append, Circuit.ofCodes_append,
-    Circuit.eval_append, Circuit.eval_append, Circuit.eval_append,
-    Circuit.eval_ofCodes_ket hsw_cl, show Circuit.ofCodes N [(true, hAnc, [])] = [gh] by
-      simp [Circuit.ofCodes, hgh], Circuit.eval_cons, Circuit.eval_nil]
-  have hnonH (hsw_id : ∀ Z : Fin N → Bool,
-        (∀ i < slotWidth W, readBit Z (slotOff + i) = bits.getD i false) →
-        (∀ k < 5, readBit Z (sc0 + k) = false) →
-        classicalRun (swapLayerCodes slotOff regOff hAnc sc0 W) Z = Z) :
-      Circuit.eval (Circuit.ofCodes N (classicalApplyCodes slotOff regOff sc0 W))
-        (Circuit.eval (Circuit.ofCodes N (swapLayerCodes slotOff regOff hAnc sc0 W))
-          (gh.eval (ket (classicalRun (swapLayerCodes slotOff regOff hAnc sc0 W) X)))) =
-      ∑ c : Bool, (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) •
-        ket (match decodeSlot W bits with
-          | some (false, t, cs) => classicalStep (false, regOff + t, cs.map (· + regOff))
-              (Function.update X ⟨hAnc, L.hAnc_lt⟩ c)
-          | _ => Function.update X ⟨hAnc, L.hAnc_lt⟩ c) := by
-    rw [hsw_id X hXslot hXsc, GateCode.eval_toPlacedGate_hadamard_ket hgh L.hAnc_lt X,
-      show X ⟨hAnc, L.hAnc_lt⟩ = false from (readBit_of_lt X L.hAnc_lt).symm.trans hXhAnc]
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, one_mul, map_sum, map_smul,
-      Circuit.eval_ofCodes_ket hsw_cl, Circuit.eval_ofCodes_ket hcl_cl]
-    refine Finset.sum_congr rfl fun c _ => congrArg _ ?_
-    have hUslot : ∀ i < slotWidth W,
-        readBit (Function.update X ⟨hAnc, L.hAnc_lt⟩ c) (slotOff + i) = bits.getD i false :=
-      fun i hi => by rw [readBit_update, ite_eq_right (L.slot_disj_hAnc i hi), hXslot i hi]
-    have hUsc : ∀ k < 5, readBit (Function.update X ⟨hAnc, L.hAnc_lt⟩ c) (sc0 + k) = false :=
-      fun k hk => by rw [readBit_update, ite_eq_right (L.hAnc_disj_sc k hk).symm, hXsc k hk]
-    rw [hsw_id _ hUslot hUsc, classicalRun_classicalApply L hv _ hUslot hUsc]
-  rcases validSlot_view hv with ⟨-, -, hdec⟩ | ⟨t, htW, -, -, -, hdec⟩ |
-      ⟨t, -, cs, -, -, -, -, -, -, -, -, -, hdec⟩
-  · simpa [hdec] using hnonH fun Z hZs hZsc => by
-      simpa [hdec] using classicalRun_swapLayer L hv Z hZs hZsc
-  · have hsw1 := classicalRun_swapLayer L hv X hXslot hXsc
-    rw [hdec] at hsw1 ⊢
-    dsimp only at hsw1 ⊢
-    let e := Equiv.swap (⟨regOff + t, L.reg_lt htW⟩ : Fin N) ⟨hAnc, L.hAnc_lt⟩
-    rw [dite_eq_left htW] at hsw1 ⊢
-    rw [hsw1, GateCode.eval_toPlacedGate_hadamard_ket hgh L.hAnc_lt]
-    simp only [Function.comp_apply, Equiv.swap_apply_right, map_sum, map_smul,
-      Circuit.eval_ofCodes_ket hsw_cl, Circuit.eval_ofCodes_ket hcl_cl]
-    refine Finset.sum_congr rfl fun c _ => congrArg _ ?_
-    set U := Function.update (X ∘ e) ⟨hAnc, L.hAnc_lt⟩ c
-    have hUslot : ∀ i < slotWidth W, readBit U (slotOff + i) = bits.getD i false := fun i hi => by
-      rw [readBit_update, ite_eq_right (L.slot_disj_hAnc i hi),
-        readBit_comp_swap_of_ne (L.slot_disj_reg i hi t htW) (L.slot_disj_hAnc i hi), hXslot i hi]
-    have hUsc : ∀ k < 5, readBit U (sc0 + k) = false := fun k hk => by
-      rw [readBit_update, ite_eq_right (L.hAnc_disj_sc k hk).symm,
-        readBit_comp_swap_of_ne (L.reg_disj_sc t htW k hk).symm (L.hAnc_disj_sc k hk).symm,
-        hXsc k hk]
-    have hsw2 : classicalRun (swapLayerCodes slotOff regOff hAnc sc0 W) U =
-        Function.update X ⟨regOff + t, L.reg_lt htW⟩ c := by
-      have h := classicalRun_swapLayer L hv U hUslot hUsc
-      rw [hdec] at h
-      dsimp only at h
-      rw [dite_eq_left htW] at h
-      refine h.trans (funext fun q => ?_)
-      by_cases hqa : q = ⟨regOff + t, L.reg_lt htW⟩
-      · subst hqa
-        simp [U, e]
-      · by_cases hqb : q = ⟨hAnc, L.hAnc_lt⟩
-        · subst hqb
-          have hne : (⟨regOff + t, L.reg_lt htW⟩ : Fin N) ≠ ⟨hAnc, L.hAnc_lt⟩ :=
-            Fin.ne_of_val_ne (L.reg_disj_hAnc t htW)
-          simp [U, e, hne, hne.symm]
-        · simp [U, e, hqa, hqb, Equiv.swap_apply_of_ne_of_ne hqa hqb]
-    rw [hsw2]
-    have hVslot : ∀ i < slotWidth W,
-        readBit (Function.update X ⟨regOff + t, L.reg_lt htW⟩ c) (slotOff + i) =
-          bits.getD i false := fun i hi => by
-      rw [readBit_update, ite_eq_right (L.slot_disj_reg i hi t htW), hXslot i hi]
-    have hVsc : ∀ k < 5,
-        readBit (Function.update X ⟨regOff + t, L.reg_lt htW⟩ c) (sc0 + k) = false := fun k hk => by
-      rw [readBit_update, ite_eq_right (L.reg_disj_sc t htW k hk).symm, hXsc k hk]
-    simpa [hdec] using congrArg ket (classicalRun_classicalApply L hv _ hVslot hVsc)
-  · simpa [hdec] using hnonH fun Z hZs hZsc => by
-      simpa [hdec] using classicalRun_swapLayer L hv Z hZs hZsc
+  obtain ⟨gh, hgh⟩ : ∃ g, toPlacedGate? N (true, hAnc, []) = some g := by
+    simp [toPlacedGate?, L.hAnc_lt]
+  have hgh_codes : Circuit.ofCodes N [(true, hAnc, [])] = [gh] := by simp [Circuit.ofCodes, hgh]
+  have hgh_map : Circuit.mapWires (wire1 ⟨hAnc, L.hAnc_lt⟩) (Circuit.ofCodes 1 [(true, 0, [])]) =
+      [gh] := by
+    have hrel := GateCode.toPlacedGate?_relabel (wire1 ⟨hAnc, L.hAnc_lt⟩) (fun _ => hAnc)
+      (fun _ => rfl) (g := (true, 0, [])) (by simp [GateCode.WellFormed])
+    simp only [GateCode.relabel, List.map_nil] at hrel
+    simp [Circuit.ofCodes, Circuit.mapWires, List.map_filterMap, ← hrel, hgh]
+  simp only [slotCodes, Circuit.ofCodes_append, Circuit.eval_append,
+    Circuit.eval_ofCodes_ket hsw_cl, hgh_codes, Circuit.eval_cons, Circuit.eval_nil]
+  let good (Z : Fin N → Bool) : Prop :=
+    (∀ i < slotWidth W, readBit Z (slotOff + i) = bits.getD i false) ∧
+    (∀ k < 5, readBit Z (sc0 + k) = false)
+  have hupd {a : Fin N} (hs : ∀ i < slotWidth W, slotOff + i ≠ a.val)
+      (hsc : ∀ k < 5, sc0 + k ≠ a.val) {Z : Fin N → Bool} (hZ : good Z) (c : Bool) :
+      good (Function.update Z a c) :=
+    ⟨fun i hi => by rw [readBit_update, ite_eq_right (hs i hi), hZ.1 i hi],
+     fun k hk => by rw [readBit_update, ite_eq_right (hsc k hk), hZ.2 k hk]⟩
+  by_cases hisH : (bits.getD 0 false && bits.getD 1 false) = true
+  · cases validSlot_view hv with
+    | inactive h0 _ _ => simp only [h0, Bool.false_and, Bool.false_eq_true] at hisH
+    | classical _ _ _ _ h1 _ _ _ _ _ _ _ _ =>
+      simp only [h1, Bool.and_false, Bool.false_eq_true] at hisH
+    | hadamard t htW h0 h1 _ hdec =>
+      let e := Equiv.swap (⟨regOff + t, L.reg_lt htW⟩ : Fin N) ⟨hAnc, L.hAnc_lt⟩
+      obtain ⟨gr, hgr⟩ : ∃ g, toPlacedGate? N (true, regOff + t, []) = some g := by
+        simp [toPlacedGate?, L.reg_lt htW]
+      rw [classicalRun_swapLayer L hv X hXslot hXsc, h0, h1, hdec,
+        ← Circuit.ofCodes_map_shift L.reg_end (by simp [GateCode.WellFormed, htW])]
+      simp only [Bool.and_self, ↓reduceIte, Option.toList_some, List.map_cons,
+        List.map_nil, GateCode.shift, GateCode.relabel, Nat.add_comm t regOff, dite_eq_left htW,
+        show Circuit.ofCodes N [(true, regOff + t, [])] = [gr] by simp [Circuit.ofCodes, hgr],
+        Circuit.eval_cons, Circuit.eval_nil, GateCode.eval_toPlacedGate_hadamard_ket hgh L.hAnc_lt,
+        GateCode.eval_toPlacedGate_hadamard_ket hgr (L.reg_lt htW) X, Function.comp_apply,
+        Equiv.swap_apply_right, map_sum, map_smul, Circuit.eval_ofCodes_ket hsw_cl,
+        Circuit.eval_ofCodes_ket hcl_cl]
+      refine Finset.sum_congr rfl fun c _ => congrArg (_ • ·) (congrArg ket ?_)
+      have hU := hupd (a := ⟨hAnc, L.hAnc_lt⟩) L.slot_disj_hAnc
+        (fun k hk => (L.hAnc_disj_sc k hk).symm) (Z := X ∘ e)
+        ⟨fun i hi => (readBit_comp_swap_of_ne (L.slot_disj_reg i hi t htW)
+            (L.slot_disj_hAnc i hi) X).trans (hXslot i hi),
+         fun k hk => (readBit_comp_swap_of_ne (L.reg_disj_sc t htW k hk).symm
+            (L.hAnc_disj_sc k hk).symm X).trans (hXsc k hk)⟩ c
+      have hV := hupd (a := ⟨regOff + t, L.reg_lt htW⟩) (fun i hi => L.slot_disj_reg i hi t htW)
+        (fun k hk => (L.reg_disj_sc t htW k hk).symm) ⟨hXslot, hXsc⟩ c
+      rw [show classicalRun (swapLayerCodes slotOff regOff hAnc sc0 W)
+            (Function.update (X ∘ e) ⟨hAnc, L.hAnc_lt⟩ c) =
+            Function.update X ⟨regOff + t, L.reg_lt htW⟩ c by
+          simpa [hdec, dite_eq_left htW, funext_iff, e, Function.update_apply,
+            Equiv.swap_apply_eq_iff] using classicalRun_swapLayer L hv _ hU.1 hU.2,
+        classicalRun_classicalApply L hv _ hV.1 hV.2, hdec]
+  · have hnotH (t : ℕ) (cs : List ℕ) (hd : decodeSlot W bits = some (true, t, cs)) : False := by
+      simp only [decodeSlot] at hd
+      split_ifs at hd <;> simp_all
+    have hcl_dec : IsClassical N ((decodeSlot W bits).toList.map (GateCode.shift regOff)) := by
+      rintro _ hg
+      obtain ⟨⟨_ | _, _, _⟩, hg', rfl⟩ := List.mem_map.mp hg
+      · exact ⟨rfl, (wellFormed_of_validSlot hv (Option.mem_toList.mp hg')).shift L.reg_end⟩
+      · exact (hnotH _ _ (Option.mem_toList.mp hg')).elim
+    have hsw {Z : Fin N → Bool} (hZ : good Z) :
+        classicalRun (swapLayerCodes slotOff regOff hAnc sc0 W) Z = Z := by
+      rcases hd : decodeSlot W bits with _ | ⟨_ | _, _, _⟩ <;>
+        first | exact (hnotH _ _ hd).elim | simpa [hd] using classicalRun_swapLayer L hv Z hZ.1 hZ.2
+    rw [hsw ⟨hXslot, hXsc⟩, ite_eq_right hisH, hgh_map,
+      ← Circuit.ofCodes_map_shift L.reg_end fun g hg =>
+        wellFormed_of_validSlot hv (Option.mem_toList.mp hg),
+      Circuit.eval_cons, Circuit.eval_nil,
+      GateCode.eval_toPlacedGate_hadamard_ket hgh L.hAnc_lt X]
+    simp only [map_sum, map_smul, Circuit.eval_ofCodes_ket hsw_cl, Circuit.eval_ofCodes_ket hcl_cl,
+      Circuit.eval_ofCodes_ket hcl_dec]
+    refine Finset.sum_congr rfl fun c _ => congrArg (_ • ·) (congrArg ket ?_)
+    have hU := hupd (a := ⟨hAnc, L.hAnc_lt⟩) L.slot_disj_hAnc
+      (fun k hk => (L.hAnc_disj_sc k hk).symm) ⟨hXslot, hXsc⟩ c
+    rw [hsw hU, classicalRun_classicalApply L hv _ hU.1 hU.2]
+    rcases hd : decodeSlot W bits with _ | ⟨_ | _, _, _⟩ <;>
+      first | exact (hnotH _ _ hd).elim | simp [GateCode.shift, GateCode.relabel, Nat.add_comm]
 
 /-- Whether the two header bits of slot `j` indicate an active Hadamard gate (exact on valid
 slots). -/
@@ -1571,146 +1510,10 @@ slots). -/
   let row := BitString.listRow (slotWidth W) j bits
   row.getD 0 false && row.getD 1 false
 
-/-- Number of slots `j < k` whose dedicated Hadamard ancilla enters `|+⟩`. -/
+/-- Number of slots `j < k` whose header bits do not indicate an active Hadamard gate, i.e. whose
+dedicated Hadamard ancilla enters `|+⟩` (exact on valid slots). -/
 @[expose] def plusCount (W : ℕ) (bits : List Bool) (k : ℕ) : ℕ :=
   ((List.range k).filter fun j => !isActiveH W bits j).length
-
-/-- Amplitude collapse for a single Hadamard-like step on wire `t` supported on `P`: if `ψ` vanishes
-off `P` and `skC` maps each `|Z⟩` (for `P Z`) to the Hadamard superposition on wire `t`, then
-`(skC ψ)(Y)` is the two-term Hadamard combination over `Function.update Y t b`. -/
-private theorem eval_hadamard_step {N : ℕ} {t : Fin N} {ψ : Qubits N} {skC : Circuit N}
-    {Y : Fin N → Bool} {P : (Fin N → Bool) → Prop}
-    (hψ_zero : ∀ Z, ¬ P Z → ψ.ofLp Z = 0)
-    (hsk : ∀ Z, P Z → Circuit.eval skC (ket Z) =
-      ∑ c : Bool, ((if Z t && c then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) •
-        ket (Function.update Z t c)) :
-    (Circuit.eval skC ψ).ofLp Y =
-      ∑ b : Bool, ψ.ofLp (Function.update Y t b) *
-        ((if b && Y t then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) := by
-  conv_lhs => rw [← sum_smul_ket ψ]
-  rw [map_sum, WithLp.ofLp_sum, Finset.sum_apply]
-  simp only [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-  let y0 := Function.update Y t false
-  let y1 := Function.update Y t true
-  have hne01 : y0 ≠ y1 := fun h => by
-    have := congrFun h t
-    simp [y0, y1] at this
-  have heq_Y (Z : Fin N → Bool) (c : Bool) :
-      Y = Function.update Z t c ↔ Z = Function.update Y t (Z t) ∧ Y t = c := by
-    constructor
-    · intro h
-      refine ⟨funext fun q => ?_, by rw [h, Function.update_self]⟩
-      by_cases hqt : q = t
-      · subst hqt
-        simp
-      · rw [Function.update_of_ne hqt, h, Function.update_of_ne hqt]
-    · rintro ⟨hZ, rfl⟩
-      rw [hZ, Function.update_idem, Function.update_eq_self]
-  have hterm (Z : Fin N → Bool) (hZ : P Z) :
-      (Circuit.eval skC (ket Z)).ofLp Y =
-        if Z = Function.update Y t (Z t) then
-          (if Z t && Y t then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
-        else 0 := by
-    rw [hsk Z hZ, WithLp.ofLp_sum, Finset.sum_apply, Fintype.sum_bool]
-    simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply, heq_Y]
-    by_cases hZY : Z = Function.update Y t (Z t)
-    · rw [ite_eq_left hZY]
-      cases Y t <;> simp [eq_true hZY]
-    · simp [hZY]
-  rw [Finset.sum_eq_add y0 y1 hne01]
-  · conv_rhs => rw [Fintype.sum_bool, add_comm]
-    have hside (b : Bool) :
-        ψ.ofLp (Function.update Y t b) *
-            (Circuit.eval skC (ket (Function.update Y t b))).ofLp Y =
-          ψ.ofLp (Function.update Y t b) *
-            ((if b && Y t then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) := by
-      by_cases hP : P (Function.update Y t b)
-      · rw [hterm _ hP, Function.update_self, ite_eq_left rfl]
-      · rw [hψ_zero _ hP, zero_mul, zero_mul]
-    exact congrArg₂ (· + ·) (hside false) (hside true)
-  · intro Z _ hZne
-    by_cases hP : P Z
-    · rw [hterm Z hP, ite_eq_right (fun h => by cases hzt : Z t <;> rw [hzt] at h <;> tauto),
-        mul_zero]
-    · rw [hψ_zero Z hP, zero_mul]
-  · exact fun h => absurd (Finset.mem_univ y0) h
-  · exact fun h => absurd (Finset.mem_univ y1) h
-
-/-- Amplitude collapse for a single non-Hadamard step (inactive or classical) that places `hAnc`
-into `|+⟩` and applies a basis involution `f` commuting with updates on `hAnc`. -/
-private theorem eval_nonHadamard_step {N : ℕ} {hAnc : Fin N}
-    {ψ : Qubits N} {skC : Circuit N} {Y : Fin N → Bool}
-    {P : (Fin N → Bool) → Prop}
-    {f : (Fin N → Bool) → (Fin N → Bool)}
-    (hf_inv : ∀ Z, f (f Z) = Z)
-    (hf_comm : ∀ Z c, f (Function.update Z hAnc c) = Function.update (f Z) hAnc c)
-    (hψ_zero : ∀ Z, ¬ P Z → ψ.ofLp Z = 0)
-    (hsk : ∀ Z, P Z → Z hAnc = false ∧
-      Circuit.eval skC (ket Z) =
-        ∑ c : Bool, (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • ket (f (Function.update Z hAnc c))) :
-    (Circuit.eval skC ψ).ofLp Y =
-      ψ.ofLp (Function.update (f Y) hAnc false) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-  conv_lhs => rw [← sum_smul_ket ψ]
-  rw [map_sum, WithLp.ofLp_sum, Finset.sum_apply]
-  simp only [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-  let Y0 := Function.update (f Y) hAnc false
-  have hterm (Z : Fin N → Bool) :
-      ψ.ofLp Z * (Circuit.eval skC (ket Z)).ofLp Y =
-        if Z = Y0 then ψ.ofLp Y0 * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else 0 := by
-    by_cases hZ : P Z
-    · obtain ⟨hZh, hev⟩ := hsk Z hZ
-      rw [hev, WithLp.ofLp_sum, Finset.sum_apply, Fintype.sum_bool]
-      simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply, hf_comm]
-      have hupd_eq (c : Bool) : Y = Function.update (f Z) hAnc c ↔ Z = Y0 ∧ Y hAnc = c := by
-        constructor
-        · intro h
-          refine ⟨funext fun q => ?_, by rw [h, Function.update_self]⟩
-          have hfY : f Y = Function.update Z hAnc c := by rw [h, ← hf_comm, hf_inv]
-          by_cases hq : q = hAnc
-          · subst hq
-            simp [Y0, hZh]
-          · simp [Y0, hfY, hq]
-        · rintro ⟨rfl, rfl⟩
-          have hfY0 : f Y0 = Function.update Y hAnc false := by
-            dsimp only [Y0]
-            rw [hf_comm, hf_inv]
-          rw [hfY0, Function.update_idem, Function.update_eq_self]
-      by_cases hZY0 : Z = Y0
-      · subst hZY0
-        rw [ite_eq_left rfl]
-        cases hyc : Y hAnc <;> simp [hupd_eq, hyc]
-      · rw [ite_eq_right hZY0]
-        simp [hupd_eq, hZY0]
-    · rw [hψ_zero Z hZ, zero_mul]
-      split_ifs with hZY0
-      · subst hZY0
-        rw [hψ_zero Y0 hZ, zero_mul]
-      · rfl
-  rw [Finset.sum_congr rfl fun Z _ => hterm Z, Finset.sum_ite_eq' Finset.univ Y0,
-    ite_eq_left (Finset.mem_univ Y0)]
-
-/-- Restricting a shifted classical gate along `blockEmb` agrees with the unshifted gate. -/
-private theorem classicalStep_comp_blockEmb {N regOff W t : ℕ} (hreg : regOff + W ≤ N)
-    (htW : t < W) {cs : List ℕ} (hcs : ∀ c ∈ cs, c < W) (Y : Fin N → Bool) :
-    classicalStep (false, regOff + t, cs.map (· + regOff)) Y ∘ blockEmb regOff hreg =
-      classicalStep (false, t, cs) (Y ∘ blockEmb regOff hreg) := by
-  have hread (c : ℕ) (hcW : c < W) :
-      readBit Y (c + regOff) = readBit (Y ∘ blockEmb regOff hreg) c := by
-    rw [readBit_of_lt _ hcW, Function.comp_apply, readBit_of_lt _ (by omega : c + regOff < N)]
-    rfl
-  have hall : (cs.map (· + regOff)).all (readBit Y) =
-      cs.all (readBit (Y ∘ blockEmb regOff hreg)) := by
-    rw [List.all_map, Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-    exact forall₂_congr fun c hc => by simp only [Function.comp_apply, hread c (hcs c hc)]
-  refine funext_readBit fun i => ?_
-  by_cases hiW : i < W
-  · rw [readBit_of_lt _ hiW, Function.comp_apply,
-      ← readBit_fin (classicalStep _ Y) (blockEmb regOff hreg ⟨i, hiW⟩), blockEmb_apply_val,
-      readBit_classicalStep, readBit_classicalStep, target_mk, controls_mk, target_mk,
-      controls_mk, hall, hread i hiW]
-    simp only [show regOff + t < N by omega, htW, and_true,
-      decide_eq_decide.mpr (show i + regOff = regOff + t ↔ i = t by omega)]
-  · rw [readBit_of_le _ (not_lt.mp hiW), readBit_of_le _ (not_lt.mp hiW)]
 
 /-- Exact amplitude characterization of `Universal.codes` on any basis state `X` holding a valid
 circuit description `bits` at `witOff`, zero Hadamard ancillas, and zero scratch ancillas. -/
@@ -1731,205 +1534,128 @@ theorem eval_codes_ket_apply {N witOff regOff hAncOff sc0 W S : ℕ}
             (X ∘ blockEmb regOff L.reg_end)).ofLp (Y ∘ blockEmb regOff L.reg_end)
       else 0 := by
   let emb := blockEmb regOff L.reg_end
+  let embH := blockEmb hAncOff L.hAnc_end
   let s : ℂ := ((Real.sqrt 2)⁻¹ : ℝ)
-  have hslot_v : ∀ j < S, validSlot W (BitString.listRow (slotWidth W) j bits) = true := by
-    simp only [validCircuit, Bool.and_eq_true, List.all_eq_true, List.mem_range] at hv
-    exact hv.2
-  let offRH (Z : Fin N → Bool) : Prop :=
-    ∀ q : Fin N, (∀ i < W, q.val ≠ regOff + i) → (∀ j < S, q.val ≠ hAncOff + j) → Z q = X q
-  let cond (k : ℕ) (Z : Fin N → Bool) : Prop :=
-    offRH Z ∧ ∀ j < S, (k ≤ j ∨ isActiveH W bits j = true) → readBit Z (hAncOff + j) = false
-  let inv (k : ℕ) : Prop := ∀ Y : Fin N → Bool,
-    (Circuit.eval (Circuit.ofCodes N ((List.range k).flatMap fun j =>
-        slotCodes (witOff + j * slotWidth W) regOff (hAncOff + j) sc0 W)) (ket X)).ofLp Y =
-      if cond k Y then
-        s ^ plusCount W bits k * (Circuit.run (Circuit.ofCodes W ((List.range k).filterMap fun j =>
-          decodeSlot W (BitString.listRow (slotWidth W) j bits))) (X ∘ emb)).ofLp (Y ∘ emb)
-      else 0
-  suffices hmain : ∀ k ≤ S, inv k by
-    refine (hmain S le_rfl Y).trans (if_congr (and_congr_right fun _ => ?_) rfl rfl)
-    exact forall₂_congr fun j hj => ⟨fun h ha => h (Or.inr ha), fun h hdisj =>
-      hdisj.elim (fun hge => absurd hj (not_lt.mpr hge)) h⟩
-  intro k hk
-  induction k with
-  | zero =>
-    intro Y
-    simp only [List.range_zero, List.flatMap_nil, List.filterMap_nil, Circuit.ofCodes_nil,
-      Circuit.eval_nil, Circuit.run, plusCount, List.filter_nil, List.length_nil, pow_zero,
-      one_mul, ket_apply, cond, Nat.zero_le, true_or, forall_const]
-    by_cases hYX : Y = X
-    · subst Y
-      rw [ite_eq_left rfl, ite_eq_left ⟨fun _ _ _ => rfl, hXhAnc⟩, ite_eq_left rfl]
-    · rw [ite_eq_right hYX]
-      by_cases hcond : offRH Y ∧ ∀ j < S, readBit Y (hAncOff + j) = false
-      · rw [ite_eq_left hcond]
-        have hreg_ne : Y ∘ emb ≠ X ∘ emb := fun hreg => hYX (funext fun q => by
-          by_cases hr : ∃ i < W, q.val = regOff + i
-          · obtain ⟨i, hi, hqi⟩ := hr
-            simpa [show emb ⟨i, hi⟩ = q from
-              Fin.ext (by rw [blockEmb_apply_val, Nat.add_comm, hqi])] using congrFun hreg ⟨i, hi⟩
-          · by_cases hh : ∃ j < S, q.val = hAncOff + j
-            · obtain ⟨j, hj, hqj⟩ := hh
-              rw [← readBit_fin Y, ← readBit_fin X, hqj, hcond.2 j hj, hXhAnc j hj]
-            · exact hcond.1 q (fun i hi h => hr ⟨i, hi, h⟩) (fun j hj h => hh ⟨j, hj, h⟩))
-        simp [hreg_ne]
-      · rw [ite_eq_right hcond]
-  | succ k ih =>
-    have hkS : k < S := hk
-    have hih := ih (Nat.le_of_succ_le hk)
-    set prevC := Circuit.ofCodes N ((List.range k).flatMap fun j =>
-      slotCodes (witOff + j * slotWidth W) regOff (hAncOff + j) sc0 W)
-    set prevGs := (List.range k).filterMap fun j =>
-      decodeSlot W (BitString.listRow (slotWidth W) j bits)
-    set row := BitString.listRow (slotWidth W) k bits
-    have hvrow : validSlot W row = true := hslot_v k hkS
-    have hisH : isActiveH W bits k = (row.getD 0 false && row.getD 1 false) := rfl
-    set skC := Circuit.ofCodes N (slotCodes (witOff + k * slotWidth W) regOff (hAncOff + k) sc0 W)
-    have hSL := L.slot hkS
-    have hhAnc_lt : hAncOff + k < N := hSL.hAnc_lt
-    have hZ_props (Z : Fin N → Bool) (hZ : cond k Z) :
-        (∀ i < slotWidth W, readBit Z (witOff + k * slotWidth W + i) = row.getD i false) ∧
-        readBit Z (hAncOff + k) = false ∧ (∀ m < 5, readBit Z (sc0 + m) = false) := by
-      have hZ_off {p : Fin N} (hr : ∀ r < W, p.val ≠ regOff + r)
-          (hh : ∀ j < S, p.val ≠ hAncOff + j) : readBit Z p.val = readBit X p.val := by
-        rw [readBit_fin, hZ.1 p hr hh, readBit_fin]
-      refine ⟨fun i hi => ?_, hZ.2 k hkS (Or.inl le_rfl), fun m hm =>
-        (hZ_off (p := ⟨_, L.sc_lt hm⟩) (fun r hr => (L.reg_disj_sc r hr m hm).symm)
-          (fun j hj => (L.hAnc_disj_sc j hj m hm).symm)).trans (hXsc m hm)⟩
-      have hlt : k * slotWidth W + i < S * slotWidth W := by nlinarith
-      refine (hZ_off (p := ⟨_, Nat.add_assoc .. ▸ L.wit_lt hlt⟩)
-          (fun r hr h => L.wit_disj_reg _ hlt r hr ((Nat.add_assoc ..).symm.trans h))
-          (fun j hj h => L.wit_disj_hAnc _ hlt j hj ((Nat.add_assoc ..).symm.trans h))).trans ?_
-      change readBit X (witOff + k * slotWidth W + i) = row.getD i false
-      rw [Nat.add_assoc, hXwit _ hlt, BitString.getD_listRow hi]
-    have hsk_ket (Z : Fin N → Bool) (hZ : cond k Z) :=
-      eval_slotCodes_ket hSL hvrow Z (hZ_props Z hZ).1 (hZ_props Z hZ).2.1 (hZ_props Z hZ).2.2
-    have hgs_succ : ((List.range (k + 1)).filterMap fun j =>
-          decodeSlot W (BitString.listRow (slotWidth W) j bits)) =
-        prevGs ++ (decodeSlot W row).toList := by
-      rw [List.range_succ, List.filterMap_append, List.filterMap_cons, List.filterMap_nil]
-      cases decodeSlot W row <;> rfl
-    have hplus_succ : plusCount W bits (k + 1) =
-        plusCount W bits k + if isActiveH W bits k then 0 else 1 := by
-      rw [plusCount, List.range_succ, List.filter_append, List.length_append]
-      cases h : isActiveH W bits k <;> simp [plusCount, h]
-    intro Y
-    have hfinish_nonH {f : (Fin N → Bool) → (Fin N → Bool)}
-        (hisH_f : isActiveH W bits k = false) (hf_inv : ∀ Z, f (f Z) = Z)
-        (hf_comm : ∀ Z c, f (Function.update Z ⟨hAncOff + k, hhAnc_lt⟩ c) =
-          Function.update (f Z) ⟨hAncOff + k, hhAnc_lt⟩ c)
-        (hf_off : ∀ q : Fin N, (∀ i < W, q.val ≠ regOff + i) → (∀ j < S, q.val ≠ hAncOff + j) →
-          f Y q = Y q)
-        (hf_hAnc : ∀ j < S, j ≠ k → readBit (f Y) (hAncOff + j) = readBit Y (hAncOff + j))
-        (hsk : ∀ Z, cond k Z → Circuit.eval skC (ket Z) =
-          ∑ c : Bool, s • ket (f (Function.update Z ⟨hAncOff + k, hhAnc_lt⟩ c)))
-        (hrun : (Circuit.run (Circuit.ofCodes W (prevGs ++ (decodeSlot W row).toList))
-            (X ∘ emb)).ofLp (Y ∘ emb) =
-          (Circuit.run (Circuit.ofCodes W prevGs) (X ∘ emb)).ofLp (f Y ∘ emb)) :
-        (Circuit.eval skC (Circuit.eval prevC (ket X))).ofLp Y =
-          if cond (k + 1) Y then s ^ (plusCount W bits k + 1) *
-            (Circuit.run (Circuit.ofCodes W (prevGs ++ (decodeSlot W row).toList))
-              (X ∘ emb)).ofLp (Y ∘ emb) else 0 := by
-      rw [eval_nonHadamard_step (hAnc := ⟨hAncOff + k, hhAnc_lt⟩) (P := cond k) (f := f)
-        hf_inv hf_comm (fun Z hZ => by rw [hih Z, ite_eq_right hZ])
-        (fun Z hZ => ⟨(readBit_of_lt Z hhAnc_lt).symm.trans (hZ_props Z hZ).2.1, hsk Z hZ⟩), hih]
-      have hreg : Function.update (f Y) ⟨hAncOff + k, hhAnc_lt⟩ false ∘ emb = f Y ∘ emb :=
-        funext fun i => Function.update_of_ne (fun h => L.reg_disj_hAnc i.val i.isLt k hkS
-          (by simpa [emb, blockEmb_apply_val, Nat.add_comm] using congrArg Fin.val h)) _ _
-      have hci : cond k (Function.update (f Y) ⟨hAncOff + k, hhAnc_lt⟩ false) ↔ cond (k + 1) Y :=
-        and_congr (forall_congr' fun q => forall_congr' fun hr => forall_congr' fun hh => by
-            rw [Function.update_of_ne (fun h => hh k hkS (congrArg Fin.val h)), hf_off q hr hh])
-          (forall₂_congr fun j hj => by
-            by_cases hjk : j = k
-            · subst j
-              simp [readBit_update, hisH_f]
-            · rw [readBit_update, ite_eq_right (by omega : hAncOff + j ≠ hAncOff + k),
-                hf_hAnc j hj hjk]
-              exact imp_congr_left (or_congr_left ⟨fun h => by omega, fun h => by omega⟩))
-      rw [hreg, hrun, pow_succ]
-      by_cases hc : cond (k + 1) Y
-      · rw [ite_eq_left (hci.2 hc), ite_eq_left hc]
-        ring
-      · simp [mt hci.1 hc, hc]
-    rw [hgs_succ, hplus_succ]
-    conv_lhs => rw [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil, Circuit.ofCodes_append, Circuit.eval_append]
-    cases validSlot_view hvrow with
-    | inactive h0 _ hdec =>
-      have hisH_f : isActiveH W bits k = false := by rw [hisH, h0, Bool.false_and]
-      simp only [hisH_f, Bool.false_eq_true, ↓reduceIte]
-      exact hfinish_nonH (f := id) hisH_f (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
-        (fun _ _ _ => rfl) (fun Z hZ => by simpa [hdec, s] using hsk_ket Z hZ) (by simp [hdec])
-    | hadamard t htW h0 h1 _ hdec =>
-      have hisH_t : isActiveH W bits k = true := by rw [hisH, h0, h1]; rfl
-      have hrt : regOff + t < N := L.reg_lt htW
-      obtain ⟨gt, hgt⟩ : ∃ g, toPlacedGate? W (true, t, []) = some g :=
-        Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr ⟨htW, rfl⟩)
-      simp only [hdec, Option.toList_some, hisH_t, ↓reduceIte, Nat.add_zero]
-      rw [eval_hadamard_step (t := ⟨regOff + t, hrt⟩) (P := cond k)
-        (fun Z hZ => by rw [hih Z, ite_eq_right hZ])
-        (fun Z hZ => by simpa [hdec, htW] using hsk_ket Z hZ)]
-      have hcond_eq (b : Bool) : cond k (Function.update Y ⟨regOff + t, hrt⟩ b) ↔ cond (k + 1) Y :=
-        and_congr (forall_congr' fun q => forall_congr' fun hr => forall_congr' fun _ => by
-            simp [show q ≠ ⟨regOff + t, hrt⟩ from fun h => hr t htW (congrArg Fin.val h)])
-          (forall₂_congr fun j hj => by
-            rw [readBit_update, ite_eq_right (L.reg_disj_hAnc t htW j hj).symm]
-            by_cases hjk : j = k
-            · subst hjk
-              simp [hisH_t]
-            · exact imp_congr_left (or_congr_left ⟨fun h => by omega, fun h => by omega⟩))
-      have hYb_reg (b : Bool) : Function.update Y ⟨regOff + t, hrt⟩ b ∘ emb =
-          Function.update (Y ∘ emb) ⟨t, htW⟩ b := funext fun i => by
-        by_cases hit : i = ⟨t, htW⟩
-        · subst hit
-          simp [Function.comp_apply, emb, blockEmb, Nat.add_comm]
-        · have hne : emb i ≠ ⟨regOff + t, hrt⟩ := fun h => hit (Fin.ext (Nat.add_right_cancel
-            (((by simpa [emb, blockEmb_apply_val] using congrArg Fin.val h) :
-              i.val + regOff = regOff + t).trans (Nat.add_comm regOff t))))
-          simp [hne, hit]
-      by_cases hcond : cond (k + 1) Y
-      · rw [ite_eq_left hcond, Circuit.run, Circuit.ofCodes_append, Circuit.eval_append,
-          show Circuit.ofCodes W [(true, t, [])] = [gt] by simp [Circuit.ofCodes, hgt],
-          eval_hadamard_step (t := ⟨t, htW⟩) (P := fun _ => True) (fun _ h => absurd trivial h)
-            (fun Z _ => by simpa using GateCode.eval_toPlacedGate_hadamard_ket hgt htW Z),
-          Finset.mul_sum]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        rw [hih, ite_eq_left ((hcond_eq b).2 hcond), hYb_reg b,
-          show (Y ∘ emb) ⟨t, htW⟩ = Y ⟨regOff + t, hrt⟩ from
-            congrArg Y (Fin.ext (Nat.add_comm t regOff))]
-        simp only [Circuit.run, s]
-        ring
-      · rw [ite_eq_right hcond]
-        exact Finset.sum_eq_zero fun b _ => by
-          rw [hih, ite_eq_right (mt (hcond_eq b).1 hcond), zero_mul]
-    | classical t htW cs _ h1 _ _ _ _ _ hcs_mem hg_wf hdec =>
-      have hisH_f : isActiveH W bits k = false := by rw [hisH, h1, Bool.and_false]
-      simp only [hisH_f, Bool.false_eq_true, ↓reduceIte]
-      let f : (Fin N → Bool) → _ := classicalStep (false, regOff + t, cs.map (· + regOff))
-      exact hfinish_nonH (f := f) hisH_f
-        (classicalStep_classicalStep (target_notMem_of_wellFormed rfl (by
-          simpa [GateCode.shift, GateCode.relabel, Nat.add_comm] using
-            GateCode.WellFormed.shift L.reg_end hg_wf)))
-        (classicalStep_update_of_avoid (L.reg_disj_hAnc t htW k hkS) fun h => by
-          obtain ⟨c', hc', heq⟩ := List.mem_map.mp h
-          exact L.reg_disj_hAnc c' ((hcs_mem c').mp hc').1 k hkS (Nat.add_comm regOff c' ▸ heq))
-        (fun q hr _ => by
-          rw [← readBit_fin (f Y) q, readBit_classicalStep, target_mk,
-            decide_eq_false (fun h => hr t htW h.1), Bool.false_and, Bool.xor_false, readBit_fin])
-        (fun j hj _ => by
-          rw [readBit_classicalStep, target_mk,
-            decide_eq_false (fun h => (L.reg_disj_hAnc t htW j hj).symm h.1),
-            Bool.false_and, Bool.xor_false])
-        (fun Z hZ => by simpa [hdec, f, s] using hsk_ket Z hZ)
-        (by
-          rw [hdec, Option.toList_some, Circuit.run, Circuit.ofCodes_append, Circuit.eval_append,
-            Circuit.eval_ofCodes_apply (fun g hg => List.mem_singleton.mp hg ▸ ⟨rfl, hg_wf⟩),
-            classicalStep_comp_blockEmb L.reg_end htW (fun c hc => ((hcs_mem c).mp hc).1) Y]
-          rfl)
+  have hslot_v : ∀ j < S, validSlot W (BitString.listRow (slotWidth W) j bits) = true :=
+    fun j hj => List.all_eq_true.mp ((Bool.and_eq_true _ _).mp hv).2 j (List.mem_range.mpr hj)
+  let decPref (k : ℕ) : List GateCode :=
+    (List.range k).filterMap fun j => decodeSlot W (BitString.listRow (slotWidth W) j bits)
+  let freePref (k : ℕ) : List (Fin S) :=
+    ((List.finRange S).take k).filter fun j => !isActiveH W bits j.val
+  let H1 : Circuit 1 := Circuit.ofCodes 1 [(true, 0, [])]
+  let hFreeS (l : List (Fin S)) : Circuit S := (l.map wire1).flatMap (Circuit.mapWires · H1)
+  have hdisj : ∀ (j : Fin S) (i : Fin W), embH j ≠ emb i := fun j i h =>
+    L.reg_disj_hAnc _ i.isLt _ j.isLt ((blockEmb_val L.reg_end i).symm.trans
+      ((congrArg Fin.val h).symm.trans (blockEmb_val L.hAnc_end j)))
+  have hCk_apply (k : ℕ) (Z : Fin N → Bool) :
+      (Circuit.eval (Circuit.mapWires embH (hFreeS (freePref k)) ++
+          Circuit.mapWires emb (Circuit.ofCodes W (decPref k))) (ket X)).ofLp Z =
+        if (∀ p : Fin N, (∀ i < W, p.val ≠ regOff + i) → (∀ j < S, p.val ≠ hAncOff + j) →
+            Z p = X p) ∧
+          (∀ j : Fin S, j ∉ freePref k → Z (embH j) = X (embH j)) then
+          s ^ (freePref k).length *
+            (Circuit.matrix (Circuit.ofCodes W (decPref k)) : Matrix _ _ ℂ) (Z ∘ emb) (X ∘ emb)
+        else 0 := by
+    rw [Circuit.eval_ket_apply, Circuit.matrix_append_mapWires_of_disjoint embH emb hdisj,
+      Circuit.matrix_flatMap_mapWires H1 _
+        (List.pairwise_map.mpr (((List.nodup_finRange S).take.filter _).imp fun h _ _ => h)),
+      List.map_congr_left (g := fun _ => s) fun e he => by
+        obtain ⟨j, _, rfl⟩ := List.mem_map.mp he
+        simp [H1, Circuit.ofCodes, toPlacedGate?, PlacedGate.matrix_apply, Gate.hadamard_apply, s,
+          show X (embH j) = false by rw [← readBit_fin X, blockEmb_val, hXhAnc j.val j.isLt]],
+      List.map_const', List.prod_replicate, List.length_map, ite_mul, zero_mul, ← ite_and]
+    refine if_congr (and_congr
+      ⟨fun h p hr hh => h p (fun j hj => hh _ j.isLt ((congrArg Fin.val hj).symm.trans
+          (blockEmb_val L.hAnc_end j)))
+          (fun i hi => hr _ i.isLt ((congrArg Fin.val hi).symm.trans (blockEmb_val L.reg_end i))),
+        fun h p hh hr => h p
+          (fun i hi he => hr ⟨i, hi⟩ (Fin.ext ((blockEmb_val L.reg_end _).trans he.symm)))
+          (fun j hj he => hh ⟨j, hj⟩ (Fin.ext ((blockEmb_val L.hAnc_end _).trans he.symm)))⟩
+      (forall_congr' fun j => imp_congr_left
+        ⟨fun h hm => h (wire1 j) (List.mem_map_of_mem hm) 0 rfl, fun h _ he _ hi => by
+          obtain ⟨_, hj', rfl⟩ := List.mem_map.mp he
+          exact h (hi ▸ hj')⟩)) rfl rfl
+  have heq : ∀ k ≤ S,
+      Circuit.eval (Circuit.ofCodes N ((List.range k).flatMap fun j =>
+          slotCodes (witOff + j * slotWidth W) regOff (hAncOff + j) sc0 W)) (ket X) =
+        Circuit.eval (Circuit.mapWires embH (hFreeS (freePref k)) ++
+          Circuit.mapWires emb (Circuit.ofCodes W (decPref k))) (ket X) := by
+    intro k hk
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      set row := BitString.listRow (slotWidth W) k bits
+      set stepF : List (Fin S) := if isActiveH W bits k then [] else [⟨k, hk⟩]
+      set ψ := Circuit.eval (Circuit.mapWires embH (hFreeS (freePref k)) ++
+        Circuit.mapWires emb (Circuit.ofCodes W (decPref k))) (ket X)
+      rw [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+        List.append_nil, Circuit.ofCodes_append, Circuit.eval_append, ih (Nat.le_of_succ_le hk)]
+      trans Circuit.eval (Circuit.mapWires embH (hFreeS stepF) ++
+          Circuit.mapWires emb (Circuit.ofCodes W (decodeSlot W row).toList)) ψ
+      · rw [← sum_smul_ket ψ, map_sum, map_sum]
+        refine Finset.sum_congr rfl fun Z _ => ?_
+        by_cases hZ : ψ.ofLp Z = 0
+        · simp [hZ]
+        · have h : (∀ p : Fin N, (∀ i < W, p.val ≠ regOff + i) →
+              (∀ j < S, p.val ≠ hAncOff + j) → Z p = X p) ∧ _ :=
+            by_contra fun hn => hZ (by rw [hCk_apply, ite_eq_right hn])
+          rw [map_smul, map_smul, eval_slotCodes_ket (L.slot hk) (hslot_v k hk) Z
+            (fun i hi => by
+              have hlt : k * slotWidth W + i < S * slotWidth W := by nlinarith
+              rw [Nat.add_assoc, readBit_of_lt Z (L.wit_lt hlt),
+                h.1 ⟨_, L.wit_lt hlt⟩ (L.wit_disj_reg _ hlt) (L.wit_disj_hAnc _ hlt),
+                ← readBit_of_lt X (L.wit_lt hlt), hXwit _ hlt, BitString.getD_listRow hi])
+            (fun m hm => by
+              rw [readBit_of_lt Z (L.sc_lt hm),
+                h.1 ⟨_, L.sc_lt hm⟩ (fun r hr => (L.reg_disj_sc r hr m hm).symm)
+                  (fun j hj => (L.hAnc_disj_sc j hj m hm).symm),
+                ← readBit_of_lt X (L.sc_lt hm), hXsc m hm])]
+          congr 4
+          change (if isActiveH W bits k then [] else
+            Circuit.mapWires (wire1 ⟨hAncOff + k, L.hAnc_lt hk⟩) H1) = _
+          by_cases ha : isActiveH W bits k = true
+          · simp [stepF, hFreeS, ha]
+          · simp only [ite_eq_right ha, stepF, hFreeS, List.map_cons, List.map_nil,
+              List.flatMap_cons, List.flatMap_nil, List.append_nil, Circuit.mapWires_mapWires]
+            exact congrArg (Circuit.mapWires · H1) (Function.Embedding.ext fun _ =>
+              Fin.ext (blockEmb_val L.hAnc_end ⟨k, hk⟩).symm)
+      · rw [← Circuit.eval_append]
+        have hfs : freePref (k + 1) = freePref k ++ stepF := by
+          dsimp only [freePref]
+          rw [List.take_succ_eq_append_getElem (by rw [List.length_finRange]; omega),
+            List.filter_append, List.filter_cons, List.filter_nil]
+          by_cases ha : isActiveH W bits k = true <;> simp [stepF, ha]
+        have hdec_s : decPref (k + 1) = decPref k ++ (decodeSlot W row).toList := by
+          cases h : decodeSlot W (BitString.listRow (slotWidth W) k bits) <;>
+            simp [decPref, List.range_succ, h]
+        simp only [Circuit.eval]
+        congr 2
+        rw [hdec_s, hfs, show hFreeS (freePref k ++ stepF) = hFreeS (freePref k) ++ hFreeS stepF by
+          simp [hFreeS], Circuit.ofCodes_append, Circuit.mapWires_append, Circuit.mapWires_append]
+        simp only [Circuit.matrix_append]
+        rw [mul_assoc, ← mul_assoc (Circuit.matrix (Circuit.mapWires embH (hFreeS stepF))),
+          Circuit.matrix_comm_mapWires_of_disjoint embH emb hdisj, mul_assoc, ← mul_assoc]
+  rw [codes, heq S le_rfl, hCk_apply S Y]
+  have hfreeS_eq : freePref S = (List.finRange S).filter fun j => !isActiveH W bits j.val := by
+    simp [freePref, List.take_of_length_le]
+  have hlen : (freePref S).length = plusCount W bits S := by
+    rw [plusCount, show List.range S = (List.finRange S).map Fin.val from
+      List.ext_getElem (by simp) fun _ _ _ => by simp, List.filter_map, List.length_map]
+    exact congrArg List.length hfreeS_eq
+  refine if_congr (and_congr Iff.rfl ⟨fun h j hj ha => by
+      rw [readBit_of_lt Y (L.hAnc_lt hj), show (⟨hAncOff + j, L.hAnc_lt hj⟩ : Fin N) = embH ⟨j, hj⟩
+        from Fin.ext (blockEmb_val L.hAnc_end ⟨j, hj⟩).symm, h ⟨j, hj⟩ (by simp [hfreeS_eq, ha]),
+        ← readBit_fin X, blockEmb_val, hXhAnc j hj],
+    fun h j hj => by
+      have ha : isActiveH W bits j.val = true := by simpa [hfreeS_eq] using hj
+      rw [← readBit_fin Y, ← readBit_fin X, blockEmb_val, h j.val j.isLt ha, hXhAnc j.val j.isLt]⟩)
+    (by rw [hlen, Circuit.run, Circuit.eval_ket_apply]; rfl) rfl
 
 /-- Exact product amplitudes for `Q` parallel copies of `Universal.codes` under a `ParallelLayout`
 (pairwise-disjoint data registers `regOff q` and Hadamard ancillas `hAncOff q` sharing a read-only
-witness `witOff`, with scratch blocks `sc0 q` disjoint from all data/ancilla wires). -/
+witness `witOff`, with scratch blocks `sc0 q` disjoint from all data/ancilla wires and permitted to
+overlap or be reused across sequentially composed copies since every slot uncomputes scratch back
+to `0`). -/
 theorem eval_parallel_codes_ket_apply {N witOff W S Q : ℕ}
     {regOff hAncOff sc0 : Fin Q → ℕ}
     (L : ParallelLayout N witOff W S Q regOff hAncOff sc0)
@@ -2042,10 +1768,10 @@ theorem eval_parallel_codes_ket_apply {N witOff W S Q : ℕ}
           List.prod_singleton]
         refine if_congr Iff.rfl ?_ rfl
         rw [show Z₀ ∘ blockEmb (regOff q₀) (L.layout q₀).reg_end = X ∘ emb q₀ from funext fun i =>
-          ite_eq_left (Or.inl ⟨i.val, i.isLt, (blockEmb_apply_val ..).trans (Nat.add_comm ..)⟩)]
+          ite_eq_left (Or.inl ⟨i.val, i.isLt, blockEmb_val _ i⟩)]
         exact congrArg (· * _) (congrArg List.prod (List.map_congr_left fun q hq => by
           rw [show Z₀ ∘ emb q = Y ∘ emb q from funext fun i => ite_eq_right (hdisj (hq₀_ne hq)
-            (Or.inl ⟨i.val, i.isLt, (blockEmb_apply_val ..).trans (Nat.add_comm ..)⟩))]))
+            (Or.inl ⟨i.val, i.isLt, blockEmb_val _ i⟩))]))
       · simp [hZ]
     · rw [ih hnd_l Z, ite_eq_right hZl, zero_mul]
       split_ifs <;> first | rfl | exact absurd ((hiff Z).2 ⟨‹_›, ‹_›⟩).1 hZl
@@ -2112,32 +1838,12 @@ private theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
           simp [hjj, ha] at hj'
         · exact L.hAnc_disj_hAnc q' q hqq j'.val j'.isLt j hj hv
 
-/-- Single-copy probability of qubit `0` measuring `b` on a circuit run. -/
-private theorem sum_filter_norm_run_sq {W : ℕ} (hW : 0 < W) (C : Circuit W)
-    (x : Fin W → Bool) (b : Bool) :
-    ∑ z ∈ Finset.univ.filter (fun z : Fin W → Bool => z ⟨0, hW⟩ = b),
-      ‖(Circuit.run C x).ofLp z‖ ^ 2 =
-      if b then measureProb (Circuit.run C x) (accepting W)
-      else 1 - measureProb (Circuit.run C x) (accepting W) := by
-  have hone : ∑ z : Fin W → Bool, ‖(Circuit.run C x).ofLp z‖ ^ 2 = 1 := by
-    rw [← measureProb, measureProb_univ, Circuit.norm_run, one_pow]
-  have htrue : ∑ z ∈ Finset.univ.filter (fun z : Fin W → Bool => z ⟨0, hW⟩ = true),
-      ‖(Circuit.run C x).ofLp z‖ ^ 2 = measureProb (Circuit.run C x) (accepting W) := by
-    unfold measureProb
-    congr 1
-    ext z
-    simp [mem_accepting hW]
-  cases b
-  · rw [ite_eq_right Bool.false_ne_true, ← hone, ← htrue,
-      ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun z : Fin W → Bool => z ⟨0, hW⟩ = true)]
-    simp
-  · simpa using htrue
-
 /-- **Exact parallel multi-copy measurement distribution** for `Q` copies of `Universal.codes`
 under a `ParallelLayout` (pairwise-disjoint data registers `regOff q` and Hadamard ancillas
 `hAncOff q` sharing a read-only witness `witOff`, with scratch blocks `sc0 q` disjoint from all
-data/ancilla wires), followed by a classical postprocessing circuit `post` whose output on qubit `0`
-depends only on the `Q` answer qubits `regOff q`. -/
+data/ancilla wires and permitted to overlap or be reused across sequentially composed copies since
+every slot uncomputes scratch back to `0`), followed by a classical postprocessing circuit `post`
+whose output on qubit `0` depends only on the `Q` answer qubits `regOff q`. -/
 theorem measureProb_parallel_codes_post {N witOff W S Q : ℕ}
     {regOff hAncOff sc0 : Fin Q → ℕ}
     (hW : 0 < W)
@@ -2165,59 +1871,52 @@ theorem measureProb_parallel_codes_post {N witOff W S Q : ℕ}
             (X ∘ blockEmb (regOff q) (L.layout q).reg_end)) (accepting W) := by
   classical
   set C := Circuit.ofCodes W (decodeCircuit W S bits)
-  let sC : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ plusCount W bits S
-  have hfull := eval_parallel_codes_ket_apply L hv X hXwit hXhAnc hXsc
-  rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hpost]
+  let emb (q : Fin Q) := blockEmb (regOff q) (L.layout q).reg_end
   let freeS : Finset (Fin S) := Finset.univ.filter fun j => !isActiveH W bits j.val
+  let domEmb := L.domEmb freeS
   have hfreeS_card : freeS.card = plusCount W bits S := by
     rw [plusCount, ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
       ← Finset.card_map Fin.valEmbedding]
-    congr 1
-    ext a
-    simp [freeS, Fin.exists_iff, and_comm]
-  let domEmb := L.domEmb freeS
-  have hnorm_sC : ‖sC‖ ^ 2 = ((2 : ℝ) ^ plusCount W bits S)⁻¹ := by
-    simp only [sC, norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv,
-      abs_of_nonneg (Real.sqrt_nonneg 2)]
-    rw [← pow_mul, mul_comm (plusCount W bits S) 2, pow_mul, inv_pow,
-      Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
+    exact congrArg Finset.card (Finset.ext fun a => by simp [freeS, Fin.exists_iff, and_comm])
+  have hnorm_sC : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ plusCount W bits S‖ ^ 2 =
+      ((2 : ℝ) ^ plusCount W bits S)⁻¹ := by
+    rw [norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2),
+      ← pow_mul, mul_comm _ 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
+  let F (z : ((Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS})) → Bool) : ℝ :=
+    (((2 : ℝ) ^ plusCount W bits S)⁻¹) ^ Q *
+      ((if P (fun q => z (.inl (q, ⟨0, hW⟩))) then (1 : ℝ) else 0) *
+        ∏ q : Fin Q, ‖(Circuit.run C (X ∘ emb q)).ofLp (fun i => z (.inl (q, i)))‖ ^ 2)
+  rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hpost]
   have hterm_Y (Y : Fin N → Bool) :
       (if classicalRun post Y ∈ accepting N then
         ‖(Circuit.eval (Circuit.ofCodes N ((List.finRange Q).flatMap fun q =>
           codes witOff (regOff q) (hAncOff q) (sc0 q) W S)) (ket X)).ofLp Y‖ ^ 2 else 0) =
-      if AgreeOff domEmb Y X then (((2 : ℝ) ^ plusCount W bits S)⁻¹) ^ Q *
-        ((if P (fun q => (Y ∘ domEmb) (.inl (q, ⟨0, hW⟩))) then (1 : ℝ) else 0) *
-          ∏ q : Fin Q, ‖(Circuit.run C (X ∘ blockEmb (regOff q) (L.layout q).reg_end)).ofLp
-            (fun i => (Y ∘ domEmb) (.inl (q, i)))‖ ^ 2) else 0 := by
+      if AgreeOff domEmb Y X then F (Y ∘ domEmb) else 0 := by
     have hcond := L.agreeOff_domEmb_iff bits X Y hXhAnc
-    rw [hfull Y]
+    rw [eval_parallel_codes_ket_apply L hv X hXwit hXhAnc hXsc Y]
     by_cases hA : AgreeOff domEmb Y X
     · have hq_eq : (fun q : Fin Q => readBit Y (regOff q)) =
-          fun q => (Y ∘ domEmb) (.inl (q, ⟨0, hW⟩)) := funext fun q => by
-        rw [readBit_of_lt Y (Nat.add_zero (regOff q) ▸ (L.layout q).reg_lt hW)]
-        exact congrArg Y (Fin.ext (Nat.add_zero (regOff q)).symm)
+          fun q => (Y ∘ domEmb) (.inl (q, ⟨0, hW⟩)) := funext fun q =>
+        (readBit_of_lt Y (Nat.add_zero (regOff q) ▸ (L.layout q).reg_lt hW)).trans
+          (congrArg Y (Fin.ext (Nat.add_zero _).symm))
       have hreg_eq (q : Fin Q) : Y ∘ blockEmb (regOff q) (L.layout q).reg_end =
           fun i => (Y ∘ domEmb) (.inl (q, i)) := funext fun i =>
-        congrArg Y (Fin.ext (Nat.add_comm i.val (regOff q)))
+        congrArg Y (Fin.ext (blockEmb_val _ i))
       rw [ite_eq_left (hcond.2 hA), ite_eq_left hA, if_congr (hP Y (hcond.2 hA).1) rfl rfl,
         hq_eq, norm_mul, mul_pow, norm_pow, ← pow_mul, mul_comm Q 2, pow_mul, hnorm_sC,
         norm_prod, ← Finset.prod_pow]
-      simp only [hreg_eq]
+      simp only [F, emb, hreg_eq]
       split_ifs <;> ring
     · simp [ite_eq_right (mt hcond.1 hA), ite_eq_right hA]
-  rw [Finset.sum_congr rfl fun Y _ => hterm_Y Y,
-    sum_agreeOff_comp domEmb X fun z => (((2 : ℝ) ^ plusCount W bits S)⁻¹) ^ Q *
-      ((if P (fun q => z (.inl (q, ⟨0, hW⟩))) then (1 : ℝ) else 0) *
-        ∏ q : Fin Q, ‖(Circuit.run C (X ∘ blockEmb (regOff q) (L.layout q).reg_end)).ofLp
-          (fun i => z (.inl (q, i)))‖ ^ 2)]
+  rw [Finset.sum_congr rfl fun Y _ => hterm_Y Y, sum_agreeOff_comp domEmb X F]
+  dsimp only [F]
   let eSplit : (((Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS})) → Bool) ≃
       (Fin Q → Fin W → Bool) × ((Fin Q × {j : Fin S // j ∈ freeS}) → Bool) :=
     (Equiv.sumArrowEquivProdArrow _ _ Bool).trans
       (Equiv.prodCongr (Equiv.curry (Fin Q) (Fin W) Bool) (Equiv.refl _))
   rw [← eSplit.symm.sum_comp, Fintype.sum_prod_type]
   have hcard_anc : (Fintype.card ((Fin Q × {j : Fin S // j ∈ freeS}) → Bool) : ℝ) =
-      ((2 : ℝ) ^ plusCount W bits S) ^ Q := by
-    simp [hfreeS_card, pow_mul']
+      ((2 : ℝ) ^ plusCount W bits S) ^ Q := by simp [hfreeS_card, pow_mul']
   simp only [eSplit, Equiv.symm_trans_apply, Equiv.prodCongr_symm, Equiv.prodCongr_apply,
     Equiv.refl_symm, Equiv.refl_apply, Prod.map_apply,
     Equiv.sumArrowEquivProdArrow_symm_apply_inl, Equiv.curry_symm_apply,
@@ -2227,15 +1926,18 @@ theorem measureProb_parallel_codes_post {N witOff W S Q : ℕ}
   rw [← Finset.sum_fiberwise Finset.univ (fun u : Fin Q → Fin W → Bool => fun q => u q ⟨0, hW⟩)]
   refine Finset.sum_congr rfl fun b _ => ?_
   have hfib : Finset.univ.filter (fun u : Fin Q → Fin W → Bool => (fun q => u q ⟨0, hW⟩) = b) =
-      Fintype.piFinset fun q => Finset.univ.filter fun z : Fin W → Bool => z ⟨0, hW⟩ = b q := by
-    ext u
-    simp [Fintype.mem_piFinset, funext_iff]
+      Fintype.piFinset fun q => Finset.univ.filter fun z : Fin W → Bool => z ⟨0, hW⟩ = b q :=
+    Finset.ext fun u => by simp [Fintype.mem_piFinset, funext_iff]
   rw [Finset.sum_congr rfl fun u hu => by rw [(Finset.mem_filter.mp hu).2],
     ← Finset.mul_sum, hfib,
-    ← Finset.prod_univ_sum
-      (fun q : Fin Q => Finset.univ.filter fun z : Fin W → Bool => z ⟨0, hW⟩ = b q)
-      (fun q z => ‖(Circuit.run C (X ∘ blockEmb (regOff q) (L.layout q).reg_end)).ofLp z‖ ^ 2)]
-  congr 1
-  exact Finset.prod_congr rfl fun q _ => sum_filter_norm_run_sq hW C _ (b q)
+    ← Finset.prod_univ_sum (fun q : Fin Q => Finset.univ.filter fun z : Fin W → Bool =>
+      z ⟨0, hW⟩ = b q) (fun q z => ‖(C.run (X ∘ emb q)).ofLp z‖ ^ 2)]
+  refine congrArg _ (Finset.prod_congr rfl fun q _ => ?_)
+  cases b q
+  · rw [ite_eq_right Bool.false_ne_true, show Finset.univ.filter (fun z : Fin W → Bool =>
+        z ⟨0, hW⟩ = false) = (accepting W)ᶜ by ext z; simp [mem_accepting hW],
+      ← measureProb, measureProb_compl, Circuit.norm_run, one_pow]
+  · rw [ite_eq_left rfl, show Finset.univ.filter (fun z : Fin W → Bool =>
+        z ⟨0, hW⟩ = true) = accepting W by ext z; simp [mem_accepting hW], ← measureProb]
 
 end Cslib.Quantum.Universal
