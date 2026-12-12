@@ -321,7 +321,6 @@ import CslibFrontierResults.Entries.AC0ShortPointList
 import CslibFrontierResults.Entries.ProtocolBalancing
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
-import CslibFrontierResults.Entries.MonoidVariety
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
