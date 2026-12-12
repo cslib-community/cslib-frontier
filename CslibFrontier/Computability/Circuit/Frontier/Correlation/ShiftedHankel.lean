@@ -172,7 +172,9 @@ theorem ncard_bad_shiftedHankel_seeds_mul_le (X : Set (Fin (m * 2 ^ b))) (r t : 
           ncard_image_of_injective _ (shiftedHankelGrid m b).injective] using hY)
         (ncard_bad_hankel_ratio_le (m := m) u r t)
 
-private theorem shiftedHankelTarget_append (x : BitString (m * 2 ^ b))
+/-- Membership in the shifted-Hankel target after splitting the data prefix from the visible
+seed suffix is the quadratic form selected by that suffix. -/
+theorem mem_shiftedHankelTarget_append_iff (x : BitString (m * 2 ^ b))
     (z : BitString (m * b + (m + m - 1 + u))) :
     Fin.append x z ∈ shiftedHankelTarget m b u ↔
       BitString.quadForm (shiftedHankelMatrix m b u z) x :=
@@ -193,7 +195,7 @@ private theorem abs_correlation_shiftedHankelTarget_le_of_unread_aux {σ : Signa
   obtain ⟨X, hx, he⟩ := exists_subset_card_eq hunread
   have hc : X.ncard + Xᶜ.ncard = m * 2 ^ b := (ncard_add_ncard_compl X).trans (Nat.card_fin _)
   refine (abs_correlation_le_of_seededCut c I Acc ∅ X (by simp)
-    (fun _ hi hiX => hx hiX hi.1) _ _ shiftedHankelTarget_append hε (ρ := 2 ^ b * r)
+    (fun _ hi hiX => hx hiX hi.1) _ _ mem_shiftedHankelTarget_append_iff hε (ρ := 2 ^ b * r)
     (by simpa using hgap)).trans (add_le_add le_rfl ?_)
   rw [div_le_iff₀ (by positivity), mul_comm (_ : ℝ) ((2 : ℝ) ^ (m * b + (m + m - 1 + u)))]
   exact hb X he (by omega)
@@ -253,7 +255,7 @@ theorem abs_correlation_shiftedHankelTarget_le {σ : Signature}
     apply Nat.le_floor
     exact ncard_bad_shiftedHankel_seeds_le (u := u) X hγ r t (hx.symm ▸ hsize)
       (hsize.trans (Nat.cast_le.mpr (by omega)))
-  refine (abs_correlation_le_of_seededLayout c I Acc π _ _ shiftedHankelTarget_append
+  refine (abs_correlation_le_of_seededLayout c I Acc π _ _ mem_shiftedHankelTarget_append_iff
     (Nat.div_le_self _ _) hb hε hgap).trans (add_le_add le_rfl ?_)
   change _ / (2 : ℝ) ^ k ≤ D
   rw [div_le_iff₀ (by positivity), mul_comm D]
