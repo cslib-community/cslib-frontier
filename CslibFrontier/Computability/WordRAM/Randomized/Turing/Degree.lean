@@ -532,10 +532,12 @@ theorem runRandSim_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (h
       (fun s => (fun cfg => ⟨0, s.val.width, s.val.prec, cfg⟩) <$>
         runRandSim s.val.width s.val.prec p s.val.remaining s.val.cfg) := by
   obtain ⟨k, State, _, tm, C, htm⟩ := runRandSim_computesTidily hD he heD p hdet
-  refine ⟨C, computesInTimeOn_of_computesTidily tm fun ⟨⟨T, w, prec, cfg₀⟩, hcfg₀⟩ => ?_⟩
-  simpa only [Function.Embedding.trans_apply, Function.Embedding.coe_subtype,
-    Functor.map_map, Function.comp_def] using
-    htm w prec T cfg₀.entryCount cfg₀ hcfg₀
+  refine ⟨C, k, State, inferInstance, tm, fun ⟨⟨T, w, prec, cfg₀⟩, hcfg₀⟩ => ?_⟩
+  have htidy := htm w prec T cfg₀.entryCount cfg₀ hcfg₀
+  dsimp only [Function.Embedding.trans_apply, Function.Embedding.coe_subtype]
+  refine ⟨?_, htidy.closed_halted⟩
+  rw [← ProbComp.eval_map, Functor.map_map]
+  exact htidy.eval_runClosed_sample.symm
 
 end LoopStep
 

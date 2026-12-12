@@ -32,10 +32,10 @@ namespace Cslib.WordRAM
 
 open Turing
 open Turing.MultiTapeTM (encBits encBool encNat encUnary encProd encList radixSortLSB listMax
-  undelimit frames streamState streamRun length_encProd length_encList_le length_encNat_eq_size
-  computableInO_streamMapWith computableInO_radixSortLSB encBool_length_le_two le_listMax
-  listMax_le encList_append encBits_apply encNat_apply encUnary_apply length_padBits
-  padBits_polyTime)
+  undelimit frames streamState streamRun streamState_inv_exact length_encProd length_encList_le
+  length_encNat_eq_size computableInO_streamMapWith computableInO_radixSortLSB
+  encBool_length_le_two le_listMax listMax_le encList_append encBits_apply encNat_apply
+  encUnary_apply length_padBits padBits_polyTime)
 
 private abbrev TMCompO {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool)
     (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
@@ -70,7 +70,7 @@ private theorem core_checkMemSorted {D Kev : ℕ} (hD : 2 ≤ D) (hKev : 1 ≤ K
     (fun qc => by have := hlen qc; dsimp only [coreN] at this ⊢; omega)
     (fun qc j _ => by
       let s0 : MemScanState := ⟨true, false, 0, 0⟩
-      obtain ⟨_, _, ha, hv⟩ := streamState_inv (P := fun (s : MemScanState) (_ : ℕ) =>
+      obtain ⟨ha, hv⟩ := streamState_inv_exact (P := fun (s : MemScanState) (_ : ℕ) =>
           (encNat s.prevAddr).length ≤ Kev * coreW qc ∧ (encNat s.prevVal).length ≤ Kev * coreW qc)
         (Q := fun e => e ∈ evFn qc) (next := fun q => memScanNext q.1 q.2) (s := s0) (xs := evFn qc)
         ⟨by simp [s0], by simp [s0]⟩ (fun _ he => he)
@@ -204,7 +204,11 @@ private theorem core_radixSort_memEvents_inO {D1 Kev : ℕ} (hD1 : 2 ≤ D1) (hK
   have hD1b_Dr : max D1 db ≤ Dr := max_le hD1_Dr ((le_max_right _ _).trans (le_max_left _ _))
   have hdr1_Dr : dr + 1 ≤ Dr := le_max_right _ _
   have hdr_Dr : dr ≤ Dr := (Nat.le_succ _).trans hdr1_Dr
-  refine ⟨Dr, hD1_Dr, weaken_ts hradix (16 * (3 * Kev + 6) ^ Dr + 32 * Kev + 128) fun qc => ?_⟩
+  let M := 16 * (3 * Kev + 6) ^ Dr + 32 * Kev + 128
+  suffices hbd : ∀ qc, _ ∧ _ from
+    ⟨Dr, hD1_Dr, hradix.weaken ⟨M, fun qc => (hbd qc).1⟩ ⟨M, fun qc => (hbd qc).2⟩⟩
+  intro qc
+  dsimp only [M]
   have h1W := coreW_pos qc
   have h1N := coreN_pos qc
   have hbt := hbt_le qc
@@ -265,7 +269,8 @@ private theorem core_sortAndCheck_inO {D1 Kev : ℕ} (hD1 : 2 ≤ D1) (hKev : 1 
   obtain ⟨Dr, hD1_Dr, hradixW⟩ := core_radixSort_memEvents_inO hD1 hKev hbtW hw evFn hev
     hlen_ev hmax_ev
   have hDr2 : 2 ≤ Dr := hD1.trans hD1_Dr
-  obtain ⟨du, hsortedW⟩ := core_streamMap_inO (cN := 5) (K := 3 * Kev + 3) hDr2 hradixW
+  obtain ⟨du, hsortedW⟩ := core_streamMap_inO (cN := 5) (K := 3 * Kev + 3) (Nat.le_of_succ_le hDr2)
+    hradixW
     (Prod.snd : List Bool × MemEvent → MemEvent)
     (MultiTapeTM.ComputableInPolyTime.snd encBits encMemEvent) (fun qc => by
       simp only [radixSortLSB, MultiTapeTM.length_radixStep, List.length_map]
@@ -360,7 +365,7 @@ private theorem core_traceMemEvents_inO {r Dct : ℕ} (p : Program .additive r) 
     (fun qc => by have := hsafeSnaps_len qc; dsimp only [coreN]; omega)
     (fun qc j _ => by
       let s0 : TraceEvState r := ⟨false, 0, zeroSnap r⟩
-      obtain ⟨k, hk, hi, hp⟩ := streamState_inv (P := fun (s : TraceEvState r) (k : ℕ) =>
+      obtain ⟨hi, hp⟩ := streamState_inv_exact (P := fun (s : TraceEvState r) (k : ℕ) =>
           s.idx ≤ k ∧ (s.prev = zeroSnap r ∨ s.prev ∈ coreSafeSnaps p qc))
         (Q := fun a => a ∈ coreSafeSnaps p qc) (next := trNext) (s := s0)
         (xs := coreSafeSnaps p qc) ⟨le_rfl, Or.inl rfl⟩ (fun _ ha => ha)
@@ -372,7 +377,8 @@ private theorem core_traceMemEvents_inO {r Dct : ℕ} (p : Program .additive r) 
       rw [encTraceEvState_apply, encTraceEvStateFields, length_encProd, length_encProd]
       have hb := encBool_length_le_two (streamState s0 trNext (coreSafeSnaps p qc) j).started
       have hidx := core_natLen_le_W (k := (streamState s0 trNext (coreSafeSnaps p qc) j).idx)
-        (qc := qc) ((hi.trans hk).trans ((hsafeSnaps_len qc).trans (by dsimp only [coreN]; omega)))
+        (qc := qc) ((hi.trans (Nat.min_le_right _ _)).trans
+          ((hsafeSnaps_len qc).trans (by dsimp only [coreN]; omega)))
       have h1W := coreW_pos qc
       have hplen : (encTraceSnap r (streamState s0 trNext (coreSafeSnaps p qc) j).prev).length ≤
           (coreKsnap p.length r + r + 4) * coreW qc :=

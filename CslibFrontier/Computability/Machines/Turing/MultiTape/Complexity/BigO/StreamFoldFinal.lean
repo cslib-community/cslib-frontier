@@ -283,7 +283,7 @@ theorem pow_scale_le_of_pos {c d D x y : ℕ} (hc : 1 ≤ c) (hy : 1 ≤ y) (hd 
   | st, o :: t => emit (st, o) ++ streamRun next emit (next (st, o)) t
 
 /-- Encoded output of `streamRun` equals `streamEmit`. -/
-theorem streamRun_streamEmit {σ α β : Type} (encB : β ↪ List Bool)
+theorem streamRun_streamEmit {σ α β : Type*} (encB : β ↪ List Bool)
     (next : σ × α → σ) (emit : σ × α → List β) (st : σ) (xs : List α) :
     encList encB (streamRun next emit st xs) =
       streamEmit next (fun q => encList encB (emit q)) st xs := by

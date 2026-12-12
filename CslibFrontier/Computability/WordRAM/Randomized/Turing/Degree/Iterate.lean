@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.FiniteCfg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
-public import CslibFrontier.Computability.Probabilistic.Time
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -30,8 +29,6 @@ transition) composed with the hoisted `Turing.MultiTapePTM.tidySampleList` kerne
 
 * `Cslib.WordRAM.runRandSim_iterate_aux`: `ComputesTidily` specification of the iterated
   probabilistic step machine on bounded `LoopState` inputs.
-* `Cslib.WordRAM.computesInTimeOn_of_computesTidily`: lift a closed `ComputesTidily` realization
-  to `Cslib.Probability.ComputesInTimeOn`.
 -/
 
 public section
@@ -402,15 +399,5 @@ theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     _ = ((cF + 5 * cL + 21 + cN * 2 ^ D + 17) + 40) * (T + 1) * X ^ D := by
       dsimp only [tRound]
       ring
-
-/-- Lift a closed `ComputesTidily` machine specification to `ComputesInTimeOn`. -/
-theorem computesInTimeOn_of_computesTidily {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {t : α → ℕ} {program : α → ProbComp β}
-    {k : ℕ} {Control : Type} [Finite Control] (M : Turing.MultiTapePTM k Bool Control)
-    (h : ∀ a, M.ComputesTidily (input a) (t a) (ProbOracleComp.sample (output <$> program a))) :
-    ComputesInTimeOn input output t program := by
-  refine ⟨k, Control, inferInstance, M, fun a => ⟨?_, (h a).closed_halted⟩⟩
-  rw [← ProbComp.eval_map]
-  exact ((h a).eval_runClosed_sample).symm
 
 end Cslib.WordRAM

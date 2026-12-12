@@ -54,13 +54,6 @@ private abbrev TMCompO {α β : Type*} (f : α → β) (encA : α ↪ List Bool)
 private abbrev TMPoly {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
 
-/-- Asymmetric time/space weakening to a common `ComputableInO` budget `T'`. -/
-public theorem weaken_ts {α β : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} {T S T' : α → ℕ} (h : MultiTapeTM.ComputableInO f encA encB T S) (c : ℕ)
-    (hb : ∀ a, T a ≤ c * (T' a + 1) ∧ S a ≤ c * (T' a + 1)) :
-    MultiTapeTM.ComputableInO f encA encB T' T' :=
-  h.weaken ⟨c, fun a => (hb a).1⟩ ⟨c, fun a => (hb a).2⟩
-
 /-- Encoded length upper bound for `MemEvent`. -/
 public theorem length_encMemEvent_le (e : MemEvent) : (encMemEvent e).length ≤
     4 * ((encNat e.addr).length + (encNat e.time).length + (encNat e.val).length + 4) := by
@@ -328,12 +321,6 @@ public theorem core_encList_le {α : Type} (encA : α ↪ List Bool) {D cN K : �
     (by nlinarith : 2 * (K * coreW qc) + 1 ≤ 3 * K * coreW qc))).trans_eq (by ring)).trans
     (Nat.mul_le_mul_left _ (coreNW_le_coreT hD qc))
 
-public theorem streamState_inv {σ α : Type*} (P : σ → ℕ → Prop) {Q : α → Prop}
-    {next : σ × α → σ} {s : σ} {xs : List α} (h0 : P s 0) (hQ : ∀ a ∈ xs, Q a)
-    (hstep : ∀ t a k, P t k → Q a → P (next (t, a)) (k + 1)) (j : ℕ) :
-    ∃ k ≤ xs.length, P (streamState s next xs j) k :=
-  ⟨min j xs.length, Nat.min_le_right _ _, streamState_inv_exact h0 hQ hstep j⟩
-
 public theorem coreW_pos (qc : CoreIn) : 1 ≤ coreW qc := by
   dsimp only [coreW]
   omega
@@ -435,7 +422,7 @@ public theorem core_poly_of_coreW {α β : Type} {encA : α ↪ List Bool} {encB
   nlinarith
 
 public theorem core_streamMap_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {elems : CoreIn → List α} {D cN K : ℕ} (hD : 2 ≤ D)
+    {elems : CoreIn → List α} {D cN K : ℕ} (hD : 1 ≤ D)
     (hA : CoreComp elems (encList encA) D) (f : α → β)
     (hf : MultiTapeTM.ComputableInPolyTime f encA encB)
     (hlen : ∀ qc, (elems qc).length + 1 ≤ cN * coreN qc)
@@ -501,8 +488,11 @@ public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS
     ⟨1, fun _ => by omega⟩
   let D' := max D df
   let M := cN * (3 * K + 1) ^ D' + 3 * cN * (K + 1) + 3 * K + cB + 8
-  refine ⟨df, weaken_ts ((hsf.comp (core_prod_same hD hS hA)).of_enc_eq (g := g)
-    fun qc => congrArg (encList encB) (hg qc)) M fun qc => ?_⟩
+  suffices hbd : ∀ qc, _ ∧ _ from
+    ⟨df, ((hsf.comp (core_prod_same hD hS hA)).of_enc_eq (g := g)
+      fun qc => congrArg (encList encB) (hg qc)).weaken
+      ⟨M, fun qc => (hbd qc).1⟩ ⟨M, fun qc => (hbd qc).2⟩⟩
+  intro qc
   dsimp only [Function.comp_apply, D', M]
   have hD' : 2 ≤ max D df := hD.trans (le_max_left _ _)
   have hT := coreT_mono_exp (le_max_left D df) qc
@@ -573,9 +563,12 @@ public theorem core_foldl_finish {α σ β : Type} {encA : α ↪ List Bool} {en
     (fun p j hj => (le_listMax (f := fun a => (encA a).length)
       (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
   let D' := max D df
-  refine ⟨df, weaken_ts (hsf.comp (core_prod_same hD hS hA)) (cN * (2 * K + 1) ^ D' + 4) fun qc =>
-    ?_⟩
-  dsimp only [Function.comp_apply, D']
+  let M := cN * (2 * K + 1) ^ D' + 4
+  suffices hbd : ∀ qc, _ ∧ _ from
+    ⟨df, (hsf.comp (core_prod_same hD hS hA)).weaken
+      ⟨M, fun qc => (hbd qc).1⟩ ⟨M, fun qc => (hbd qc).2⟩⟩
+  intro qc
+  dsimp only [Function.comp_apply, D', M]
   have hT := coreT_mono_exp (le_max_left D df) qc
   have h1W := coreW_pos qc
   have hmaxA := listMax_le (hel qc)
@@ -652,7 +645,7 @@ public theorem core_memBlock_inO {base time : CoreIn → ℕ} {isW : Bool} {xs :
     (fun qc => hg ⟨base qc, time qc, isW, 0⟩ (xs qc)) (fun qc => by simpa using hx_len qc)
     (fun qc j _ => by
       let s0 : BlockEvState := ⟨base qc, time qc, isW, 0⟩
-      obtain ⟨k, hk, hb, ht, hw, hi⟩ := streamState_inv
+      obtain ⟨hb, ht, hw, hi⟩ := streamState_inv_exact
         (P := fun s k => s.base = base qc ∧ s.time = time qc ∧ s.isWrite = isW ∧ s.idx ≤ k)
         (Q := fun _ => True) (next := next) (s := s0) (xs := xs qc)
         ⟨rfl, rfl, rfl, le_rfl⟩ (fun _ _ => trivial)
@@ -662,7 +655,8 @@ public theorem core_memBlock_inO {base time : CoreIn → ℕ} {isW : Bool} {xs :
       have := encBool_length_le_two isW
       have := hb_len qc
       have := ht_len qc
-      have := core_natLen_le_W (qc := qc) ((hi.trans hk).trans ((Nat.le_succ _).trans (hx_len qc)))
+      have := core_natLen_le_W (qc := qc)
+        ((hi.trans (Nat.min_le_right _ _)).trans ((Nat.le_succ _).trans (hx_len qc)))
       have := coreW_pos qc
       dsimp only
       nlinarith)
@@ -921,7 +915,7 @@ public theorem core_pre_snaps_halt {r : ℕ} (p : Program .additive r) : ∃ Dct
       let res := streamState s0 (fun q => stepCheckStep p q.1 q.2) (coreSafeSnaps p qc) j
       res.w = qc.1.w ∧ res.stepBound = qc.1.stepBound ∧ res.stepIdx ≤ qc.1.stepBound ∧
       (res.prev = zeroSnap r ∨ res.prev ∈ coreSafeSnaps p qc) := fun qc j => by
-    obtain ⟨_, _, h⟩ := streamState_inv
+    exact streamState_inv_exact
       (P := fun (s : StepCheckState r) (_ : ℕ) => s.w = qc.1.w ∧ s.stepBound = qc.1.stepBound ∧
         s.stepIdx ≤ qc.1.stepBound ∧ (s.prev = zeroSnap r ∨ s.prev ∈ coreSafeSnaps p qc))
       (Q := fun a => a ∈ coreSafeSnaps p qc) (next := fun q => stepCheckStep p q.1 q.2)
@@ -933,7 +927,6 @@ public theorem core_pre_snaps_halt {r : ℕ} (p : Program .additive r) : ∃ Dct
         · exact ⟨hw, hsb, Nat.zero_le _, Or.inr hcur⟩
         · exact ⟨hw, hsb, hsb ▸ h2.le, Or.inr hcur⟩
         · exact ⟨hw, hsb, hi, Or.inr hcur⟩) j
-    exact h
   have hprev_len : ∀ (qc : CoreIn) (s : TraceSnap r),
       s = zeroSnap r ∨ s ∈ coreSafeSnaps p qc →
       (encTraceSnap r s).length ≤ (coreKsnap p.length r + r + 4) * coreW qc := fun qc _ hp => by
