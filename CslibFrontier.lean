@@ -1133,6 +1133,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Core
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Prefix
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.LogSpaceGame
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
+public import CslibFrontier.Languages.Digital.GlitchCone
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Overmars
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.GoldenRatioParity
@@ -8439,6 +8440,7 @@ public import CslibFrontier.DataStructure.Memory.RecordLink
 public import CslibFrontier.Foundations.Data.BitString.Sign.Xor
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ListPrograms
 public import CslibFrontier.Crypto.Game.HiddenBit
+public import CslibFrontier.Languages.Digital.Lanes
 public import CslibFrontier.Computability.PointerMachine.Notation
 public import CslibFrontier.Computability.Complexity.Classes.SBP.Amplification
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
@@ -14258,6 +14260,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Control.Monad.FindM
 public import CslibFrontier.Computability.WordRAM.Realization.Glue
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.EndUnits
+public import CslibFrontier.Languages.Digital.TruthTable
 public import CslibFrontier.Computability.Interactive.Sumcheck
 public import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertChecker
