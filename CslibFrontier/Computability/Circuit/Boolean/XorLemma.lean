@@ -49,6 +49,9 @@ Everything is nonuniform, over De Morgan circuits with sizes as in `Cslib.Circui
 ## Main results
 
 * `Cslib.Circuits.Boolean.card_eq_sum_le`: the XOR lemma for a measure, over any finite set.
+* `Cslib.Circuits.Boolean.IsHardCoreMeasureFor.card_eq_xorPower_div_le`: class-generic XOR lemma
+  from a hard-core measure `IsHardCoreMeasureFor f C δ ε M`, assuming single-block restrictions
+  (complemented or not) lie in `C`.
 * `Cslib.Circuits.Boolean.IsHardCoreMeasure.card_eq_xorPower_div_le`: a hard-core measure of
   density `δ` against size `s + 3` bounds the agreement of circuits of size `s` with `f^{⊕k}` by
   `1 / 2 + ε + (1 / 2 - ε) (1 - δ) ^ k`.
@@ -141,29 +144,24 @@ theorem card_eq_sum_le {X : Type*} [Fintype X] (f : X → Bool) {M : X → ℝ}
           push_cast
           ring
 
-/-- **A hard-core measure makes the XOR hard.** If `M` is a hard-core measure of density `δ` for
-`f` against circuits of size `s + 3` with advantage `ε ≤ 1 / 2`, then every Boolean function of
-De Morgan circuit complexity at most `s` agrees with the `k`-fold XOR `f^{⊕k}` on at most a
+/-- **A class-generic hard-core measure makes the XOR hard** [Yao1982], [Impagliazzo1995]. If `M`
+is a hard-core measure of density `δ` for `f` against a class `C` with advantage `ε ≤ 1 / 2`, and
+`g` is a Boolean function on `k * n` bits whose single-block restrictions (complemented or not) all
+lie in `C`, then `g` agrees with the `k`-fold XOR `f^{⊕k}` on at most a
 `1 / 2 + ε + (1 / 2 - ε) (1 - δ) ^ k` fraction of its inputs. -/
-theorem IsHardCoreMeasure.card_eq_xorPower_div_le {f : BooleanFunction n} {s : ℕ} {δ ε : ℝ}
-    {M : BitString n → ℝ} (hM : IsHardCoreMeasure f (s + 3) δ ε M) (hε : ε ≤ 1 / 2) (k : ℕ)
-    {g : BooleanFunction (k * n)} (hg : complexity interpretation (single g) ≤ s) :
+theorem IsHardCoreMeasureFor.card_eq_xorPower_div_le {f : BooleanFunction n}
+    {C : BooleanFunction n → Prop} {δ ε : ℝ} {M : BitString n → ℝ}
+    (hM : IsHardCoreMeasureFor f C δ ε M) (hε : ε ≤ 1 / 2) (k : ℕ)
+    {g : BooleanFunction (k * n)}
+    (hg : ∀ (i : Fin k) (t : Fin k → BitString n) (b : Bool),
+      C fun y => g (BitString.blocksEquiv.symm (update t i y)) ^^ b) :
     (#{x | g x = xorPower f k x} : ℝ) / 2 ^ (k * n) ≤ 1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ k := by
   let G : (Fin k → BitString n) → Bool := fun t => g (BitString.blocksEquiv.symm t)
   have hcard : #{x | g x = xorPower f k x} = #{t | G t = ∑ i, f (t i)} :=
     card_equiv BitString.blocksEquiv fun x => by
-      simp only [mem_filter, mem_univ, true_and, G, Equiv.symm_apply_apply, xorPower_apply]; rfl
-  -- Every single-block restriction, complemented or not, costs at most three more gates.
-  have hG (i : Fin k) (t : Fin k → BitString n) (b : Bool) :
-      ∑ y with (G (update t i y) ^^ b) = f y, M y ≤ (1 / 2 + ε) * ∑ y, M y := by
-    refine hM.sum_agree_le _ ?_
-    have hr : complexity interpretation (single fun y => G (update t i y)) ≤ s + 2 :=
-      (complexity_single_block_le G t i).trans <| Nat.add_le_add_right
-        (by simpa only [G, BitString.blocksEquiv_symm_block] using hg) 2
-    cases b
-    · simpa only [Bool.xor_false] using hr.trans (Nat.le_succ _)
-    · simpa only [Bool.xor_true] using (complexity_not_le _).trans (Nat.add_le_add_right hr 1)
-  have hbound := card_eq_sum_le f hM.mem_Icc k G hG
+      simp only [mem_filter, mem_univ, true_and, G, Equiv.symm_apply_apply, xorPower_apply]
+      rfl
+  have hbound := card_eq_sum_le f hM.mem_Icc k G fun i t b => hM.sum_agree_le _ (hg i t b)
   rw [← hcard, BitString.card] at hbound
   push_cast at hbound
   have hpow : ((2 : ℝ) ^ n - ∑ y, M y) ^ k ≤ ((1 - δ) * 2 ^ n) ^ k :=
@@ -177,6 +175,23 @@ theorem IsHardCoreMeasure.card_eq_xorPower_div_le {f : BooleanFunction n} {s : �
     _ = (1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ k) * ((2 : ℝ) ^ n) ^ k := by
         rw [mul_pow]
         ring
+
+/-- **A hard-core measure makes the XOR hard.** If `M` is a hard-core measure of density `δ` for
+`f` against circuits of size `s + 3` with advantage `ε ≤ 1 / 2`, then every Boolean function of
+De Morgan circuit complexity at most `s` agrees with the `k`-fold XOR `f^{⊕k}` on at most a
+`1 / 2 + ε + (1 / 2 - ε) (1 - δ) ^ k` fraction of its inputs. -/
+theorem IsHardCoreMeasure.card_eq_xorPower_div_le {f : BooleanFunction n} {s : ℕ} {δ ε : ℝ}
+    {M : BitString n → ℝ} (hM : IsHardCoreMeasure f (s + 3) δ ε M) (hε : ε ≤ 1 / 2) (k : ℕ)
+    {g : BooleanFunction (k * n)} (hg : complexity interpretation (single g) ≤ s) :
+    (#{x | g x = xorPower f k x} : ℝ) / 2 ^ (k * n) ≤ 1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ k :=
+  IsHardCoreMeasureFor.card_eq_xorPower_div_le hM hε k fun i t b => by
+    have hr : complexity interpretation
+        (single fun y => g (BitString.blocksEquiv.symm (update t i y))) ≤ s + 2 :=
+      (complexity_single_block_le (fun t => g (BitString.blocksEquiv.symm t)) t i).trans <|
+        Nat.add_le_add_right (by simpa only [BitString.blocksEquiv_symm_block] using hg) 2
+    cases b
+    · simpa only [Bool.xor_false] using hr.trans (Nat.le_succ _)
+    · simpa only [Bool.xor_true] using (complexity_not_le _).trans (Nat.add_le_add_right hr 1)
 
 /-- **Yao's XOR lemma** [Yao1982], derived from Impagliazzo's hard-core lemma [Impagliazzo1995],
 with explicit parameters. Let `0 < δ`, `0 < ε ≤ 1 / 2`, and let `T` be a number of rounds with

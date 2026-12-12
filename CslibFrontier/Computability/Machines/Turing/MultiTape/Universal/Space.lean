@@ -47,8 +47,10 @@ namespace Turing.MultiTapeTM.Universal
 
 /-! ### Zippers within the visited positions -/
 
--- vendored: `Tape.Covered`, `Tape.Covered.mono` and `Tape.Covered.apply` are public for the
--- descriptions of nondeterministic machines (`Universal/Nondeterministic.lean`)
+-- vendored: `Tape.Covered`, `Tape.Covered.mono`, `Tape.Covered.apply` and
+-- `Tape.Covered.length_le` are public for nondeterministic machines
+-- (`Universal/Nondeterministic.lean`), windowed simulation (`Universal/Windowed.lean`),
+-- and windowed speedup (`TimeSpace/WindowedSpeedup.lean`)
 /-- The cells of the zipper `t` are at positions in `V`. -/
 public structure Tape.Covered (t : Tape) (V : Set ℤ) : Prop where
   left : ∀ k < t.left.length, t.head - 1 - k ∈ V
@@ -97,7 +99,7 @@ public lemma Tape.Covered.apply {t : Tape} {V : Set ℤ} (h : t.Covered V) (hh :
       exact hr' (k + 1) (by omega)
 
 /-- A covered zipper holds at most as many cells as there are positions in `V`. -/
-lemma Tape.Covered.length_le {t : Tape} {V : Finset ℤ} (h : t.Covered V) :
+public lemma Tape.Covered.length_le {t : Tape} {V : Finset ℤ} (h : t.Covered V) :
     t.left.length + t.right.length ≤ V.card := by
   let f : ℕ → ℤ := fun k => if k < t.left.length then t.head - 1 - k
     else t.head + (k - t.left.length : ℕ)

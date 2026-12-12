@@ -248,20 +248,20 @@ theorem IsPositiveLocalMarkovNetwork.weights_pos [Fintype ι] {G : SimpleGraph �
   rw [hfac s]
   exact div_pos (prod_pos fun i _ => hpos i _) hZ
 
-/-- On finite action sets, the normalization constant `Z` in `IsLocalMarkovNetwork` is uniquely
-determined as the partition function `∑ s, ∏ i, ψ i (fun j => s j.1)` ([Kearns2007],
-Definition 7.11, p. 172). -/
+/-- On finite action sets, any nonzero normalization constant `Z ≠ 0` in a product factorization
+`σ.weights s = (∏ i, ψ i _) / Z` is uniquely determined as the partition function
+`∑ s, ∏ i, ψ i (fun j => s j.1)` ([Kearns2007], Definition 7.11, p. 172). -/
 theorem partition_eq_of_weights_eq_prod_div [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)]
     {G : SimpleGraph ι} {σ : Convexity.StdSimplex ℝ (∀ i, S i)}
-    {ψ : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ} {Z : ℝ} (hZ : 0 < Z)
+    {ψ : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ} {Z : ℝ} (hZ : Z ≠ 0)
     (hfac : ∀ s : (∀ i, S i), σ.weights s = (∏ i : ι, ψ i (fun j => s j.val)) / Z) :
     Z = ∑ s : (∀ i, S i), ∏ i : ι, ψ i (fun j => s j.val) := by
   have hsum : (1 : ℝ) = (∑ s : (∀ i, S i), ∏ i : ι, ψ i (fun j => s j.val)) / Z := by
     rw [← σ.total_of_fintype, div_eq_mul_inv, sum_mul]
     exact sum_congr rfl fun s _ => by rw [hfac s, div_eq_mul_inv]
-  rwa [eq_div_iff hZ.ne', one_mul] at hsum
+  rwa [eq_div_iff hZ, one_mul] at hsum
 
-private theorem exists_prod_div_iff_exists_prod [Fintype ι] [Nonempty ι] {G : SimpleGraph ι}
+private theorem exists_prod_div_iff_exists_prod [Fintype ι] {G : SimpleGraph ι}
     {σ : Convexity.StdSimplex ℝ (∀ i, S i)} (P : ℝ → Prop)
     (hdiv : ∀ x Z, P x → 0 < Z → P (x / Z)) :
     (∃ (ψ : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ) (Z : ℝ),
@@ -272,33 +272,37 @@ private theorem exists_prod_div_iff_exists_prod [Fintype ι] [Nonempty ι] {G : 
   classical
   constructor
   · rintro ⟨ψ, Z, hP, hZ, hfac⟩
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    refine ⟨fun i u => if i = i₀ then ψ i u / Z else ψ i u, fun i u => ?_, fun s => ?_⟩
-    · dsimp only
-      split_ifs
-      · exact hdiv _ _ (hP i u) hZ
-      · exact hP i u
-    · rw [hfac s, ← mul_prod_erase univ (fun i => ψ i (fun j => s j.val)) (mem_univ i₀),
-        ← mul_prod_erase univ (fun i => if i = i₀ then ψ i (fun j => s j.val) / Z
-          else ψ i (fun j => s j.val)) (mem_univ i₀)]
-      simp only [↓reduceIte, div_mul_eq_mul_div]
-      congr 1
-      refine congrArg (ψ i₀ _ * ·) (prod_congr rfl fun i hi => ?_)
-      simp [ne_of_mem_erase hi]
+    by_cases hι : Nonempty ι
+    · obtain ⟨i₀⟩ := hι
+      refine ⟨fun i u => if i = i₀ then ψ i u / Z else ψ i u, fun i u => ?_, fun s => ?_⟩
+      · dsimp only
+        split_ifs
+        · exact hdiv _ _ (hP i u) hZ
+        · exact hP i u
+      · rw [hfac s, ← mul_prod_erase univ (fun i => ψ i (fun j => s j.val)) (mem_univ i₀),
+          ← mul_prod_erase univ (fun i => if i = i₀ then ψ i (fun j => s j.val) / Z
+            else ψ i (fun j => s j.val)) (mem_univ i₀)]
+        simp only [↓reduceIte, div_mul_eq_mul_div]
+        congr 1
+        refine congrArg (ψ i₀ _ * ·) (prod_congr rfl fun i hi => ?_)
+        simp [ne_of_mem_erase hi]
+    · have : IsEmpty ι := not_nonempty_iff.mp hι
+      exact ⟨ψ, hP, fun s => by
+        rw [Convexity.StdSimplex.weights_apply_eq_one, Fintype.prod_empty]⟩
   · rintro ⟨ψ, hP, hfac⟩
     exact ⟨ψ, 1, hP, zero_lt_one, fun s => by rw [hfac s, div_one]⟩
 
-/-- On a nonempty player set, absorbing `Z⁻¹` into a single vertex's potential yields an equivalent
-unnormalized factorization for `IsLocalMarkovNetwork`. -/
-theorem isLocalMarkovNetwork_iff_exists_prod [Fintype ι] [Nonempty ι] {G : SimpleGraph ι}
+/-- Absorbing `Z⁻¹` into a single vertex's potential (or using the empty product when `ι` is empty)
+yields an equivalent unnormalized factorization for `IsLocalMarkovNetwork`. -/
+theorem isLocalMarkovNetwork_iff_exists_prod [Fintype ι] {G : SimpleGraph ι}
     {σ : Convexity.StdSimplex ℝ (∀ i, S i)} :
     IsLocalMarkovNetwork G σ ↔
       ∃ ψ : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ,
         (∀ i u, 0 ≤ ψ i u) ∧ ∀ s : (∀ i, S i), σ.weights s = ∏ i : ι, ψ i (fun j => s j.val) :=
   exists_prod_div_iff_exists_prod (0 ≤ ·) fun _ _ hx hZ => div_nonneg hx hZ.le
 
-/-- Unnormalized characterization of `IsPositiveLocalMarkovNetwork` on a nonempty player set. -/
-theorem isPositiveLocalMarkovNetwork_iff_exists_prod [Fintype ι] [Nonempty ι] {G : SimpleGraph ι}
+/-- Unnormalized characterization of `IsPositiveLocalMarkovNetwork`. -/
+theorem isPositiveLocalMarkovNetwork_iff_exists_prod [Fintype ι] {G : SimpleGraph ι}
     {σ : Convexity.StdSimplex ℝ (∀ i, S i)} :
     IsPositiveLocalMarkovNetwork G σ ↔
       ∃ ψ : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ,
@@ -320,7 +324,6 @@ theorem isLocalMarkovNetwork_top [Fintype ι] (σ : Convexity.StdSimplex ℝ (�
   classical
   by_cases hι : Nonempty ι
   · obtain ⟨i₀⟩ := hι
-    have : Nonempty ι := ⟨i₀⟩
     rw [isLocalMarkovNetwork_iff_exists_prod]
     let fullOf : ∀ i (u : ∀ j : ClosedNeighborhood (⊤ : SimpleGraph ι) i, S j.val), (∀ k, S k) :=
       fun i u k => u ⟨k, if hki : k = i then Or.inl hki
@@ -512,12 +515,12 @@ network on `C₄` (even with nonnegative potentials `ψ_i ≥ 0`). -/
 theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
     ∃ (M : GraphicalGame (Fin 4) (fun _ => Bool)) (σ : Convexity.StdSimplex ℝ (Fin 4 → Bool)),
       M.graph = SimpleGraph.cycleGraph 4 ∧
-      (∀ i u, 0 ≤ M.localPayoff i u ∧ M.localPayoff i u ≤ 1) ∧
+      (∀ i u, M.localPayoff i u = 0 ∨ M.localPayoff i u = 1) ∧
       M.toCostGame.IsCorrelatedEquilibrium σ ∧
       (∀ τ, M.ExpectedPayoffEquiv τ σ → τ = σ) ∧
       ¬ IsLocalMarkovNetwork (SimpleGraph.cycleGraph 4) σ := by
   refine ⟨cycle4UnitGame, cycle4UnitDist, rfl, fun i u => by
-      simp only [cycle4UnitGame]; split_ifs <;> norm_num,
+      simp only [cycle4UnitGame]; split_ifs <;> simp,
     ?_, fun _ => cycle4UnitGame_expectedPayoffEquiv_unique, not_isLocalMarkovNetwork_cycle4UnitDist⟩
   rw [CostGame.isCorrelatedEquilibrium_iff]
   intro i a b
@@ -1460,77 +1463,185 @@ theorem isIntersectionConsistent_neighborhoodMarginal (G : SimpleGraph ι)
       (fun u => (fun k : T => u ⟨k.val, hx k.val k.property⟩) = y)
   exact (hside i (fun _ h => h.1)).trans (hside j (fun _ h => h.2)).symm
 
+omit [Fintype ι] in
+private theorem mem_closedNbhd_inter_iff_of_adj {G : SimpleGraph ι} (hT : G.IsTree)
+    {i j : ι} (hadj : G.Adj i j) (k : ι) :
+    ((k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)) ↔ k = i ∨ k = j := by
+  constructor
+  · rintro ⟨hki | hik, hkj | hjk⟩
+    · exact Or.inl hki
+    · exact Or.inl hki
+    · exact Or.inr hkj
+    · exfalso
+      have hne_ik : i ≠ k := hik.ne
+      have hne_jk : j ≠ k := hjk.ne
+      have hne_ij : i ≠ j := hadj.ne
+      let w : G.Walk i i :=
+        SimpleGraph.Walk.cons hadj
+          (SimpleGraph.Walk.cons hjk (SimpleGraph.Walk.cons hik.symm .nil))
+      have hcyc : w.IsCycle := by
+        refine ⟨⟨⟨?_⟩, ?_⟩, ?_⟩
+        · simp [w, hne_ij, hne_ik, hne_jk, Ne.symm hne_ij, Ne.symm hne_ik]
+        · simp [w]
+        · simp [w, hne_jk, hne_ik.symm, hne_ij.symm]
+      exact hT.isAcyclic w hcyc
+  · rintro (rfl | rfl)
+    · exact ⟨Or.inl rfl, Or.inr hadj.symm⟩
+    · exact ⟨Or.inr hadj, Or.inl rfl⟩
+
+private theorem restrictMarginal_eq_edgeMarginal_of_adj {G : SimpleGraph ι} (hT : G.IsTree)
+    (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ)
+    {i j : ι} (hadj : G.Adj i j)
+    (y : ∀ k : ({k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)} : Set ι), S k.val) :
+    restrictMarginal G q i {k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)}
+          (fun _ h => h.1) y =
+        edgeMarginal G q i j hadj
+          (y ⟨i, (mem_closedNbhd_inter_iff_of_adj hT hadj i).mpr (Or.inl rfl)⟩)
+          (y ⟨j, (mem_closedNbhd_inter_iff_of_adj hT hadj j).mpr (Or.inr rfl)⟩) ∧
+      restrictMarginal G q j {k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)}
+          (fun _ h => h.2) y =
+        edgeMarginal G q j i hadj.symm
+          (y ⟨j, (mem_closedNbhd_inter_iff_of_adj hT hadj j).mpr (Or.inr rfl)⟩)
+          (y ⟨i, (mem_closedNbhd_inter_iff_of_adj hT hadj i).mpr (Or.inl rfl)⟩) := by
+  classical
+  have hT_eq := mem_closedNbhd_inter_iff_of_adj hT hadj
+  let a : S i := y ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩
+  let b : S j := y ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩
+  have hcond (x : ι) (hx : ∀ k ∈ ({k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)} : Set ι),
+      k = x ∨ G.Adj x k) (u : ∀ k : ClosedNeighborhood G x, S k.val) :
+      ((fun k : ({k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)} : Set ι) =>
+          u ⟨k.val, hx k.val k.property⟩) = y) ↔
+        u ⟨i, hx i ((hT_eq i).mpr (Or.inl rfl))⟩ = a ∧
+        u ⟨j, hx j ((hT_eq j).mpr (Or.inr rfl))⟩ = b := by
+    refine ⟨fun h => ⟨congrFun h ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩,
+        congrFun h ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩⟩,
+      fun ⟨ha, hb⟩ => funext fun ⟨k, hk⟩ => ?_⟩
+    rcases (hT_eq k).mp hk with rfl | rfl
+    · exact ha
+    · exact hb
+  constructor
+  · rw [restrictMarginal_def, edgeMarginal_def]
+    exact sum_congr rfl fun u _ => if_congr (hcond i (fun _ h => h.1) u) rfl rfl
+  · rw [restrictMarginal_def, edgeMarginal_def]
+    exact sum_congr rfl fun v _ =>
+      if_congr ((hcond j (fun _ h => h.2) v).trans and_comm) rfl rfl
+
 private theorem isEdgeConsistent_of_isIntersectionConsistent_of_isTree {G : SimpleGraph ι}
     (hT : G.IsTree) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
     (hint : IsIntersectionConsistent G q) :
     IsEdgeConsistent G q := by
   classical
   intro i j hadj a b
+  have hT_eq := mem_closedNbhd_inter_iff_of_adj hT hadj
   let T : Set ι := {k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)}
-  have hT_eq : ∀ k : ι, k ∈ T ↔ k = i ∨ k = j := by
-    intro k
-    constructor
-    · rintro ⟨hki | hik, hkj | hjk⟩
-      · exact Or.inl hki
-      · exact Or.inl hki
-      · exact Or.inr hkj
-      · exfalso
-        have hne_ik : i ≠ k := hik.ne
-        have hne_jk : j ≠ k := hjk.ne
-        have hne_ij : i ≠ j := hadj.ne
-        let w : G.Walk i i :=
-          SimpleGraph.Walk.cons hadj
-            (SimpleGraph.Walk.cons hjk (SimpleGraph.Walk.cons hik.symm .nil))
-        have hcyc : w.IsCycle := by
-          refine ⟨⟨⟨?_⟩, ?_⟩, ?_⟩
-          · simp [w, hne_ij, hne_ik, hne_jk, Ne.symm hne_ij, Ne.symm hne_ik]
-          · simp [w]
-          · simp [w, hne_jk, hne_ik.symm, hne_ij.symm]
-        exact hT.isAcyclic w hcyc
-    · rintro (rfl | rfl)
-      · exact ⟨Or.inl rfl, Or.inr hadj.symm⟩
-      · exact ⟨Or.inr hadj, Or.inl rfl⟩
   let y : ∀ k : T, S k.val := fun k =>
     if hki : k.val = i then hki ▸ a else ((hT_eq k.val).mp k.property).resolve_left hki ▸ b
   have hy_i : y ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩ = a := by simp [y]
   have hy_j : y ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩ = b := by simp [y, hadj.ne']
-  have hcond (x : ι) (hx : ∀ k ∈ T, k = x ∨ G.Adj x k)
-      (u : ∀ k : ClosedNeighborhood G x, S k.val) :
-      ((fun k : T => u ⟨k.val, hx k.val k.property⟩) = y) ↔
-        u ⟨i, hx i ((hT_eq i).mpr (Or.inl rfl))⟩ = a ∧
-        u ⟨j, hx j ((hT_eq j).mpr (Or.inr rfl))⟩ = b := by
-    refine ⟨fun h => ⟨by simpa [hy_i] using congrFun h ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩,
-        by simpa [hy_j] using congrFun h ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩⟩,
-      fun ⟨ha, hb⟩ => funext fun ⟨k, hk⟩ => ?_⟩
-    rcases (hT_eq k).mp hk with rfl | rfl
-    · simpa [hy_i] using ha
-    · simpa [hy_j] using hb
-  have heq := hint i j y
-  rw [edgeMarginal_def, edgeMarginal_def,
-    show (∑ u : (∀ k : ClosedNeighborhood G i, S k.val),
-        if u ⟨i, Or.inl rfl⟩ = a ∧ u ⟨j, Or.inr hadj⟩ = b then q i u else 0) =
-      restrictMarginal G q i T (fun _ h => h.1) y by
+  have ⟨hi, hj⟩ := restrictMarginal_eq_edgeMarginal_of_adj hT q hadj y
+  rw [hy_i, hy_j] at hi hj
+  exact hi.symm.trans ((hint i j y).trans hj)
+
+private theorem sum_edgeMarginal_right [DecidableEq ι] [∀ i, DecidableEq (S i)]
+    {G : SimpleGraph ι} [DecidableRel G.Adj]
+    (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ)
+    (hedge : IsEdgeConsistent G q) {x k : ι} (hxk : G.Adj x k) (c : S k) :
+    (∑ u : (∀ m : ClosedNeighborhood G x, S m.val),
+        if u ⟨k, Or.inr hxk⟩ = c then q x u else 0) =
+      ∑ w : (∀ m : ClosedNeighborhood G k, S m.val),
+        if w ⟨k, Or.inl rfl⟩ = c then q k w else 0 := by
+  have hfold {y : ι} (hyx : x = y ∨ G.Adj y x) (hyk : k = y ∨ G.Adj y k) :
+      (∑ a : S x, ∑ u : (∀ m : ClosedNeighborhood G y, S m.val),
+          if u ⟨x, hyx⟩ = a ∧ u ⟨k, hyk⟩ = c then q y u else 0) =
+        ∑ u : (∀ m : ClosedNeighborhood G y, S m.val), if u ⟨k, hyk⟩ = c then q y u else 0 := by
+    rw [sum_comm]
+    refine sum_congr rfl fun u _ => ?_
+    by_cases huc : u ⟨k, hyk⟩ = c <;> simp [huc, sum_ite_eq]
+  rw [← hfold (Or.inl rfl) (Or.inr hxk), ← hfold (Or.inr hxk.symm) (Or.inl rfl)]
+  refine sum_congr rfl fun a _ => ?_
+  have heq := hedge x k hxk a c
+  simp only [edgeMarginal_def] at heq
+  exact heq.trans (sum_congr rfl fun v _ => if_congr and_comm rfl rfl)
+
+private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι]
+    {G : SimpleGraph ι} [DecidableRel G.Adj] (hT : G.IsTree)
+    {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
+    (hedge : IsEdgeConsistent G q) (i j : ι) :
+    (∑ u : (∀ k : ClosedNeighborhood G i, S k.val), q i u) =
+      ∑ v : (∀ k : ClosedNeighborhood G j, S k.val), q j v := by
+  classical
+  have hadj_sum {x y : ι} (hxy : G.Adj x y) :
+      (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
+        ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := by
+    have hpart {z : ι} (hz : y = z ∨ G.Adj z y) :
+        (∑ c : S y, ∑ u : (∀ m : ClosedNeighborhood G z, S m.val),
+            if u ⟨y, hz⟩ = c then q z u else 0) =
+          ∑ u : (∀ m : ClosedNeighborhood G z, S m.val), q z u := by
+      rw [sum_comm]
+      simp only [sum_ite_eq, mem_univ, ↓reduceIte]
+    rw [← hpart (Or.inr hxy), ← hpart (Or.inl rfl)]
+    exact sum_congr rfl fun c _ => sum_edgeMarginal_right q hedge hxy c
+  have hwalk : ∀ {x y : ι} (p : G.Walk x y),
+      (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
+        ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := fun p => by
+    induction p with
+    | nil => rfl
+    | @cons _ _ _ hab _ ih => exact (hadj_sum hab).trans ih
+  exact hwalk (hT.pathTo j i)
+
+private theorem isIntersectionConsistent_of_isEdgeConsistent_of_isTree {G : SimpleGraph ι}
+    (hT : G.IsTree) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
+    (hedge : IsEdgeConsistent G q) :
+    IsIntersectionConsistent G q := by
+  classical
+  intro i j y
+  by_cases hij : i = j
+  · subst hij; rfl
+  by_cases hadj : G.Adj i j
+  · have ⟨hi, hj⟩ := restrictMarginal_eq_edgeMarginal_of_adj hT q hadj y
+    rw [hi, hj]; exact hedge i j hadj _ _
+  let T : Set ι := {k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)}
+  have hadj_of_mem {k : ι} (hk : k ∈ T) : G.Adj i k ∧ G.Adj j k := by
+    refine ⟨hk.1.resolve_left ?_, hk.2.resolve_left ?_⟩
+    · rintro rfl; exact hk.2.elim hij fun hji => hadj hji.symm
+    · rintro rfl; exact hk.1.elim (Ne.symm hij) hadj
+  by_cases hne : ∃ k, k ∈ T
+  · obtain ⟨k₀, hk₀⟩ := hne
+    have ⟨hik₀, hjk₀⟩ := hadj_of_mem hk₀
+    have huniq : ∀ k ∈ T, k = k₀ := fun k hk => by
+      obtain ⟨hik, hjk⟩ := hadj_of_mem hk
+      have hp {m : ι} (him : G.Adj i m) (hjm : G.Adj j m) :
+          (SimpleGraph.Walk.cons him (.cons hjm.symm .nil)).IsPath :=
+        (SimpleGraph.Walk.IsPath.nil.cons (by simp [hjm.ne'])).cons (by simp [him.ne, hij])
+      have heq := congrArg SimpleGraph.Walk.snd
+        ((hT.eq_pathTo j (hp hik hjk)).trans (hT.eq_pathTo j (hp hik₀ hjk₀)).symm)
+      rw [SimpleGraph.Walk.snd_cons, SimpleGraph.Walk.snd_cons] at heq
+      exact heq
+    have hside (x : ι) (hxk₀ : G.Adj x k₀) (hx : ∀ k ∈ T, k = x ∨ G.Adj x k) :
+        restrictMarginal G q x T hx y = ∑ w : (∀ m : ClosedNeighborhood G k₀, S m.val),
+            if w ⟨k₀, Or.inl rfl⟩ = y ⟨k₀, hk₀⟩ then q k₀ w else 0 := by
+      rw [restrictMarginal_def, ← sum_edgeMarginal_right q hedge hxk₀ (y ⟨k₀, hk₀⟩)]
+      refine sum_congr rfl fun u _ =>
+        if_congr ⟨fun h => congrFun h ⟨k₀, hk₀⟩, fun h => ?_⟩ rfl rfl
+      refine funext fun ⟨k, hk⟩ => ?_
+      obtain rfl := huniq k hk
+      exact h
+    exact (hside i hik₀ fun _ h => h.1).trans (hside j hjk₀ fun _ h => h.2).symm
+  · have hT_empty : IsEmpty T := ⟨fun ⟨k, hk⟩ => hne ⟨k, hk⟩⟩
+    have hside (x : ι) (hx : ∀ k ∈ T, k = x ∨ G.Adj x k) :
+        restrictMarginal G q x T hx y = ∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u := by
       rw [restrictMarginal_def]
-      exact sum_congr rfl fun u _ => if_congr (hcond i (fun _ h => h.1) u).symm rfl rfl,
-    show (∑ v : (∀ k : ClosedNeighborhood G j, S k.val),
-        if v ⟨j, Or.inl rfl⟩ = b ∧ v ⟨i, Or.inr hadj.symm⟩ = a then q j v else 0) =
-      restrictMarginal G q j T (fun _ h => h.2) y by
-      rw [restrictMarginal_def]
-      exact sum_congr rfl fun v _ =>
-        if_congr (and_comm.trans (hcond j (fun _ h => h.2) v).symm) rfl rfl]
-  exact heq
+      exact sum_congr rfl fun u _ => ite_eq_left (funext fun m => hT_empty.elim m)
+    rw [hside i fun _ h => h.1, hside j fun _ h => h.2]
+    exact sum_q_eq_of_isEdgeConsistent hT hedge i j
 
 /-- On any finite tree `G`, full neighborhood-intersection consistency is equivalent to edge
-consistency for locally normalized families `q`. -/
+consistency for arbitrary real-valued families `q`. -/
 theorem isIntersectionConsistent_iff_isEdgeConsistent_of_isTree {G : SimpleGraph ι}
-    (hT : G.IsTree) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
-    (hloc : IsLocalDistribution G q) :
-    IsIntersectionConsistent G q ↔ IsEdgeConsistent G q := by
-  refine ⟨isEdgeConsistent_of_isIntersectionConsistent_of_isTree hT, fun hedge => ?_⟩
-  obtain ⟨σ, _, hmarg⟩ := treeLift_exists_isLocalMarkovNetwork hT hloc hedge
-  have hq_eq : q = neighborhoodMarginal G σ := funext fun i => funext fun u => (hmarg i u).symm
-  rw [hq_eq]
-  exact isIntersectionConsistent_neighborhoodMarginal G σ
+    (hT : G.IsTree) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ} :
+    IsIntersectionConsistent G q ↔ IsEdgeConsistent G q :=
+  ⟨isEdgeConsistent_of_isIntersectionConsistent_of_isTree hT,
+    isIntersectionConsistent_of_isEdgeConsistent_of_isTree hT⟩
 
 end TreeTheorems
 
