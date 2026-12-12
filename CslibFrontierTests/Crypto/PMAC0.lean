@@ -208,7 +208,7 @@ example :
 
 open Turing.MultiTapeTM
 
-private def sampledModulus (fits : Bool) : ℕ := if fits then 5 else 3
+private def sampledModulus (fits : Bool) : ℕ := if fits then 5 else 0
 
 private def sampledOuter (fits : Bool) (_key reply : List Bool) : List Bool :=
   if fits then reply else []
@@ -247,7 +247,7 @@ example (setup : PMF Bool) (n : ℕ) {A : ℕ × Bool → FunctionOracleComp Uni
       (by realize_ppt) (by realize_ppt [sampledOuter]) hA
   · exact withSetup_realPRF_eq_pmac0RealWordGame setup n sampledModulus (fun _ => 1)
       (fun _ => 3) (fun _ => 1) (fun _ => 1) (fun fits _ _ => [fits]) sampledOuter
-      (fun fits => A (n, fits)) (fun fits _ => by cases fits <;> decide)
+      (fun fits => A (n, fits))
       (fun fits _ => by cases fits <;> decide) (fun _ _ _ _ _ _ _ => by simp)
   · exact withSetup_idealInner_eq_realOuter setup n sampledModulus (fun _ => 1)
       (fun _ => 3) (fun _ => 1) (fun _ => 1) sampledOuter (fun fits => A (n, fits))
