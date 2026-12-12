@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Computability.Automata.NA.Map
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.BigOperators
@@ -99,6 +100,42 @@ open Cslib.Automata.Omega
   Tr s a s' := A.IsAcceptEven s'.1 ∧ A.CoversRank a s.1 s'.1 ∧ A.NextOblig a s'.1 s.2 s'.2
   start := {s | A.IsAcceptEven s.1 ∧ (∀ q ∈ A.start, (s.1 q).isSome) ∧ ∀ q, s.2 q = false}
   accept := {s | ∀ q, s.2 q = false}
+
+instance instDecidableIsAcceptEven {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [DecidablePred (· ∈ A.accept)] (g : LevelRanking Q) : Decidable (A.IsAcceptEven g) :=
+  inferInstanceAs (Decidable
+    (∀ q, q ∈ A.accept → ∀ r : Fin (2 * Fintype.card Q + 1), g q = some r → Even r.val))
+
+instance instDecidableCoversRank {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [∀ q a q', Decidable (A.Tr q a q')] (a : α) (g g' : LevelRanking Q) :
+    Decidable (A.CoversRank a g g') :=
+  inferInstanceAs (Decidable (∀ (q q' : Q) (r : Fin (2 * Fintype.card Q + 1)),
+    g q = some r → A.Tr q a q' → ∃ r' : Fin (2 * Fintype.card Q + 1), g' q' = some r' ∧ r' ≤ r))
+
+instance instDecidableNextOblig {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [∀ q a q', Decidable (A.Tr q a q')] (a : α) (g' : LevelRanking Q) (o o' : Q → Bool) :
+    Decidable (A.NextOblig a g' o o') :=
+  inferInstanceAs (Decidable
+    (((∀ q, o q = false) ∧ ∀ q', (o' q' = true ↔ ∃ r', g' q' = some r' ∧ Even r'.val)) ∨
+    ((∃ q, o q = true) ∧ ∀ q', (o' q' = true ↔
+      (∃ q, o q = true ∧ A.Tr q a q') ∧ ∃ r', g' q' = some r' ∧ Even r'.val))))
+
+instance instDecidableMemStartKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [DecidablePred (· ∈ A.start)] [DecidablePred (· ∈ A.accept)] :
+    DecidablePred (· ∈ A.kvComplement.start) := fun s =>
+  decidable_of_iff
+    (A.IsAcceptEven s.1 ∧ (∀ q, q ∈ A.start → (s.1 q).isSome) ∧ ∀ q, s.2 q = false)
+    (by simp only [kvComplement, Set.mem_ofPred_eq])
+
+instance instDecidableMemAcceptKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α) :
+    DecidablePred (· ∈ A.kvComplement.accept) := fun s =>
+  decidable_of_iff (∀ q, s.2 q = false) (by simp only [kvComplement, Set.mem_ofPred_eq])
+
+instance instDecidableTrKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [DecidablePred (· ∈ A.accept)] [∀ q a q', Decidable (A.Tr q a q')]
+    (s : KVState Q) (a : α) (s' : KVState Q) : Decidable (A.kvComplement.Tr s a s') :=
+  inferInstanceAs (Decidable
+    (A.IsAcceptEven s'.1 ∧ A.CoversRank a s.1 s'.1 ∧ A.NextOblig a s'.1 s.2 s'.2))
 
 end Cslib.Automata.NA.Buchi
 
@@ -1342,37 +1379,13 @@ theorem exists_fin_nba_complement_ge_pred_factorial {m : ℕ} (hm : 1 ≤ m) :
         dsimp only
         omega
   }
-  let A : NA.Buchi (Fin m) (Fin m) := {
-    Tr := fun q a q' => (michelNBA n).Tr (e.symm q) (e.symm a) (e.symm q')
-    start := Set.univ
-    accept := {q | e.symm q ∈ (michelNBA n).accept}
-  }
+  let A : NA.Buchi (Fin m) (Fin m) := ((michelNBA n).reindex e).preimage e.symm
   refine ⟨A, fun Q _ B hB => ?_⟩
-  let B' : NA.Buchi Q (Option (Fin n)) := {
-    Tr := fun q a q' => B.Tr q (e a) q'
-    start := B.start
-    accept := B.accept
-  }
-  have hB'_eq : language B' = (language (michelNBA n))ᶜ := by
-    apply ωLanguage.mem_ext
-    intro w
-    have hA_iff : w.map e ∈ language A ↔ w ∈ language (michelNBA n) := by
-      constructor
-      · rintro ⟨r, ⟨_, hstep⟩, hinf⟩
-        refine ⟨r.map e.symm, ⟨trivial, fun k => ?_⟩, hinf⟩
-        have hs := hstep k
-        simp only [A, ωSequence.get_map, Equiv.symm_apply_apply] at hs
-        exact hs
-      · rintro ⟨r, ⟨_, hstep⟩, hinf⟩
-        refine ⟨r.map e, ⟨trivial, fun k => ?_⟩, hinf.mono fun k hacc => ?_⟩
-        · simp only [A, ωSequence.get_map, Equiv.symm_apply_apply]
-          exact hstep k
-        · simp only [A, Set.mem_ofPred_eq, ωSequence.get_map, Equiv.symm_apply_apply]
-          exact hacc
-    have hB_iff : w ∈ language B' ↔ w.map e ∈ language B :=
-      ⟨fun ⟨r, ⟨h0, hs⟩, hi⟩ => ⟨r, ⟨h0, hs⟩, hi⟩, fun ⟨r, ⟨h0, hs⟩, hi⟩ => ⟨r, ⟨h0, hs⟩, hi⟩⟩
-    rw [hB_iff, hB, ωLanguage.mem_compl, ωLanguage.mem_compl, hA_iff]
-  exact michel_complement_card_ge_factorial n B' hB'_eq
+  have hB'_eq : language (B.preimage e) = (language (michelNBA n))ᶜ := by
+    rw [NA.Buchi.preimage_language_eq, hB, NA.Buchi.preimage_language_eq,
+      NA.Buchi.reindex_language_eq, ωLanguage.preimage_compl, ← ωLanguage.preimage_comp,
+      Equiv.symm_comp_self, ωLanguage.preimage_id]
+  exact michel_complement_card_ge_factorial n (B.preimage e) hB'_eq
 
 /-- Tight `2^{Θ(n log n)}` Büchi complementation state-complexity pincer combining
 Kupferman–Vardi and Michel. -/
