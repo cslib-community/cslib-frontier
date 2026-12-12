@@ -263,7 +263,7 @@ example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (_hQ : �
   fin_index [left, right]
 
 example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (i j : Fin b)
-    (hij : i < j) (_hdep : right (a := a) i = right i) :
+    (hij : i < j) (_hrefl : right (a := a) i = right i) :
     right (a := a) i < right j := by
   fin_index [right]
 
@@ -290,11 +290,35 @@ example (n : ℕ) (i : Fin (n + 2)) : (nestedDep n i).val ≠ 0 := by
 example (n : ℕ) (i : Fin (n + 2)) (h : (if i.val = 0 then 5 else i.val) = 0) : False := by
   fin_index
 
-/-! `linter.unusedSimpArgs` parity: lemma, local `let`, and reducible `abbrev` arguments used
-only in a skipped hypothesis must not spuriously warn, while macro-expanded unused entries must
-still warn. -/
+/-! `if` under a binder (loose `.bvar` in condition) and nested `if` inside an `if` condition. -/
+
+example (i : Fin 5) (f : (ℕ → ℕ) → ℕ)
+    (hf : f (fun k => if k = 0 then 1 else 2) = 0) :
+    (⟨f (fun k => if k = 0 then 1 else 2), by omega⟩ : Fin 5) = ⟨0, by omega⟩ ∧
+      (if i.val = 0 then 7 else i.val) ≠ 0 := by
+  fin_index
+
+example (i : Fin 5) :
+    (if (if i.val = 0 then i.val = 0 else i.val < 3) then (1 : Fin 5) else ⟨2, by omega⟩) ≠
+      ⟨3, by omega⟩ := by
+  fin_index
+
+/-! `linter.unusedSimpArgs` parity: lemma, local `let`, reducible `abbrev`, namespaced `used`
+definitions, local `let` in `used`, and top-level rewrite theorems in `used` must not spuriously
+warn when an entry is used only in a skipped hypothesis; macro-expanded and pos-less-token unused
+entries must still warn. -/
 
 private abbrev leftAlias {a b : ℕ} (i : Fin a) : Fin (a + b + 1) := left (b := b) i
+
+/-- A namespaced helper whose `true` branch does not mention `left`, while its `false` branch
+exposes `left` when unfolded in a skipped hypothesis. -/
+@[expose] def tagOrLeft {a b : ℕ} (flag : Bool) (i : Fin a) : Fin (a + b + 1) :=
+  if flag then ⟨0, by omega⟩ else left (b := b) i
+
+private def opaqueLeft {a b : ℕ} (i : Fin a) : Fin (a + b + 1) := left (b := b) i
+
+private theorem left_eq_opaque {a b : ℕ} (i : Fin a) :
+    left (b := b) i = opaqueLeft (b := b) i := rfl
 
 #guard_msgs in
 example {r : ℕ} {f : Fin r → Fin 16} (_hf : ∀ i, (f i).val = i.val + 7)
@@ -318,6 +342,42 @@ example {a b : ℕ} (i : Fin a) (_h : (leftAlias (b := b) i).val = i.val)
     (x y : Fin 5) (hxy : x.val < y.val) : x < y := by
   fin_index [left]
 
+#guard_msgs in
+example {a b : ℕ} (i : Fin a)
+    (_h : ∀ k : Fin a, (tagOrLeft (b := b) false k).val = k.val) :
+    tagOrLeft (b := b) true i = ⟨0, by omega⟩ := by
+  fin_index [tagOrLeft, left]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) : True := by
+  let q : Bool → Fin (a + b + 1) := fun flag => if flag then ⟨0, by omega⟩ else left (b := b) i
+  have _hq : ∀ flag : Bool, (q flag).val < a + b + 1 := fun flag => (q flag).isLt
+  have _goal : q true = ⟨0, by omega⟩ := by fin_index [q, left]
+  trivial
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) : True := by
+  let r : Fin (a + b + 1) := ⟨i.val, by omega⟩
+  let q : Bool → Fin (a + b + 1) := fun flag => if flag then ⟨0, by omega⟩ else r
+  have _hq : ∀ flag : Bool, (q flag).val < a + b + 1 := fun flag => (q flag).isLt
+  have _goal : q true = ⟨0, by omega⟩ := by fin_index [q, r]
+  trivial
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a)
+    (_h : ∀ k : Fin a, (opaqueLeft (b := b) k).val < a + b + 1) :
+    opaqueLeft (b := b) i = left (b := b) i := by
+  fin_index [← left_eq_opaque, left]
+
+private theorem opaqueLeft_eq_left {a b : ℕ} (i : Fin a) :
+    opaqueLeft (b := b) i = left (b := b) i := rfl
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a)
+    (_h : ∀ k : Fin a, (opaqueLeft (b := b) k).val < a + b + 1) :
+    opaqueLeft (b := b) i = left (b := b) i := by
+  fin_index [opaqueLeft_eq_left, left]
+
 /--
 warning: This `fin_index` list entry is unused:
   right
@@ -338,18 +398,71 @@ warning: This `fin_index` list entry is unused:
 example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
   fin_index_macro [left, right]
 
-/-! Outer metavariables bypass speculative fast paths and preserve fallback behavior. -/
+local macro "fin_index_posless_tk " "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => do
+  let info := match (← Lean.getRef).getRange? with
+    | some r => Lean.SourceInfo.synthetic r.start r.stop
+    | none => .none
+  let tk := Lean.Syntax.atom .none "fin_index"
+  let lb := Lean.Syntax.atom .none "["
+  let rb := Lean.Syntax.atom .none "]"
+  let sep := Lean.Syntax.node .none `null xs.elemsAndSeps
+  let listNode := Lean.Syntax.node .none `null #[lb, sep, rb]
+  return ⟨Lean.Syntax.node info ``Cslib.Tactic.FinIndex.finIndex #[tk, listNode]⟩
+
+/--
+warning: This `fin_index` list entry is unused:
+  right
+-/
+#guard_msgs (substring := true) in
+example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index_posless_tk [left, right]
+
+local macro "fin_index_fully_posless" : tactic => do
+  let tk := Lean.Syntax.atom .none "fin_index"
+  let lb := Lean.Syntax.atom .none "["
+  let rb := Lean.Syntax.atom .none "]"
+  let lId := Lean.Syntax.ident .none "".toRawSubstring `FinIndexTest.left []
+  let rId := Lean.Syntax.ident .none "".toRawSubstring `FinIndexTest.right []
+  let comma := Lean.Syntax.atom .none ","
+  let mkLem (id : Lean.Syntax) :=
+    Lean.Syntax.node .none ``Lean.Parser.Tactic.simpLemma
+      #[Lean.Syntax.node .none `null #[], Lean.Syntax.node .none `null #[], id]
+  let sep := Lean.Syntax.node .none `null #[mkLem lId, comma, mkLem rId]
+  let listNode := Lean.Syntax.node .none `null #[lb, sep, rb]
+  return ⟨Lean.Syntax.node .none ``Cslib.Tactic.FinIndex.finIndex #[tk, listNode]⟩
+
+example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index_fully_posless
+
+/-! Fast path 1 `simp`-error fallback: when a target-only `simp` throws a `maxRecDepth` error
+(here cycling on `bad` via `h1`, `h2`), `fin_index` restores state and closes from `_hfalse` via
+the full fallback without simplifying the target. -/
+
+set_option linter.unusedSimpArgs false in
+example (bad : ℕ → ℕ) (_hfalse : False)
+    (_h1 : bad 0 = bad 1) (_h2 : bad 1 = bad 0) : bad 0 = 2 := by
+  fin_index [_h1, _h2]
+
+/-! Outer metavariables bypass speculative fast paths and preserve fallback behavior, including
+when the metavariable appears only inside a local `let` body (`d.value?`). -/
 
 example (n : ℕ) (i : Fin n) : ∃ m : ℕ, m = i.val ∧ i.castSucc < Fin.last n := by
   refine ⟨?m, ?heq, ?hlt⟩
   case hlt => fin_index
   case heq => rfl
 
-example (a b : ℕ) (i : Fin a) : ∃ k : ℕ, k = i.val ∧ left (b := b) i ≠ ⟨a, by omega⟩ := by
-  refine ⟨?k, ?heq, ?hne⟩
-  case hne =>
-    have _hm : ?k = ?k := rfl
-    fin_index [left]
+example : ∃ k : ℕ, (k = 3 → (k = 0 ∨ k = 3)) ∧ k = 3 := by
+  refine ⟨?k, fun hk => ?body, ?heq⟩
+  case body => fin_index
   case heq => rfl
+
+example : ∃ k : ℕ, k = 3 := by
+  refine ⟨?k, ?heq⟩
+  case heq =>
+    let v : ℕ := ?k
+    have _hv : v = 3 → (v = 0 ∨ v = 3) := by
+      intro hk
+      fin_index [v]
+    rfl
 
 end FinIndexTest
