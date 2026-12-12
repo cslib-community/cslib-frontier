@@ -18,12 +18,13 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Deterministic PIT and `P` certification for non-commutative arithmetic formulas
+# Deterministic PIT and polynomial-time deciders for non-commutative arithmetic formulas
 
 This file extends Raz–Shpilka PIT and equivalence from general non-commutative ABPs to
 non-commutative arithmetic formulas (`Cslib.Circuits.Formula (arithSignature K) n`), both
-algebraically over arbitrary fields and as deterministic polynomial-time decision problems over
-each fixed prime field `ZMod p`:
+algebraically over arbitrary fields and via serialized `ComputableInPolyTime` deciders over each
+fixed prime field `ZMod p` (backing the `Cslib.Complexity.P` membership headlines in
+`RazShpilkaPIT.lean`):
 
 * **Algebraic formula-to-ABP translation (`Formula.toGeneralNoncommABP`)**: translates an
   `n`-variable non-commutative formula over any commutative semiring `K` to a
@@ -33,11 +34,11 @@ each fixed prime field `ZMod p`:
 * **Reverse-Polish (RPN) encoding (`NoncommFormulaToken`, `Formula.toRPN`)**: injects formulas into
   postfix token streams (`encNoncommFormula`, `encNoncommFormulaPair`) using unary structural
   fields (`encUnary`) and binary `ZMod p` scalars (`encZMod p`).
-* **Multi-tape Turing machine `P` certification**: evaluates RPN streams on a stack of
+* **Polynomial-time RPN deciders**: evaluates RPN streams on a stack of
   `GeneralNoncommABPData p` values (`evalRPN`), preserving a quadratic stack-size invariant, and
   reduces to `razShpilkaGeneralDataIsZero` / `razShpilkaGeneralDataEquiv` to prove
-  `NoncommFormulaPIT p ∈ P (encNoncommFormula p)` and
-  `NoncommFormulaEquiv p ∈ P (encNoncommFormulaPair p)`.
+  `razShpilkaFormulaIsZero_polyTime` and `razShpilkaFormulaEquiv_polyTime` (assembled into
+  `Cslib.Complexity.P` membership theorems in `RazShpilkaPIT.lean`).
 
 ## Main definitions
 
@@ -135,8 +136,6 @@ theorem Formula.inner_toGeneralNoncommABP_le {K : Type*} [CommSemiring K] {n : �
       omega
 
 end Cslib.Circuits
-
-public section
 
 namespace Cslib.Circuits.Arithmetic
 
@@ -587,7 +586,7 @@ theorem razShpilkaFormulaDataEquiv_eq_true_iff (n : ℕ)
 
 end FormulaCorrectness
 
-/-! ### Polynomial-time bounds and `P` certification for formulas -/
+/-! ### Polynomial-time bounds and decider certificates for formulas -/
 
 section FormulaPolyTime
 

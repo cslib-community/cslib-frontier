@@ -73,36 +73,43 @@ public section
 namespace FreeAlgebra
 
 /-- The reversal anti-automorphism on `FreeAlgebra R X`, reversing every monomial word. -/
-noncomputable def rev {R : Type*} [CommSemiring R] {X : Type*} (p : FreeAlgebra R X) :
+@[expose] noncomputable def rev {R : Type*} [CommSemiring R] {X : Type*} (p : FreeAlgebra R X) :
     FreeAlgebra R X :=
   MulOpposite.unop (FreeAlgebra.lift R (fun x : X => MulOpposite.op (ι R x)) p)
 
-private theorem rev_ι {R : Type*} [CommSemiring R] {X : Type*} (x : X) :
+/-- Reversal fixes generators `ι R x`. -/
+theorem rev_ι {R : Type*} [CommSemiring R] {X : Type*} (x : X) :
     (ι R x).rev = ι R x := by
   simp [rev, lift_ι_apply]
 
-private theorem rev_one {R : Type*} [CommSemiring R] {X : Type*} :
+/-- Reversal fixes `1`. -/
+theorem rev_one {R : Type*} [CommSemiring R] {X : Type*} :
     (1 : FreeAlgebra R X).rev = 1 := by
   simp [rev]
 
-private theorem rev_add {R : Type*} [CommSemiring R] {X : Type*} (a b : FreeAlgebra R X) :
+/-- Reversal distributes over addition. -/
+theorem rev_add {R : Type*} [CommSemiring R] {X : Type*} (a b : FreeAlgebra R X) :
     (a + b).rev = a.rev + b.rev := by
   simp [rev]
 
-private theorem rev_smul {R : Type*} [CommSemiring R] {X : Type*} (r : R) (a : FreeAlgebra R X) :
+/-- Reversal commutes with scalar multiplication. -/
+theorem rev_smul {R : Type*} [CommSemiring R] {X : Type*} (r : R) (a : FreeAlgebra R X) :
     (r • a).rev = r • a.rev := by
   simp [rev]
 
-private theorem rev_sum {R : Type*} [CommSemiring R] {X ι : Type*} (s : Finset ι)
+/-- Reversal distributes over finite sums. -/
+theorem rev_sum {R : Type*} [CommSemiring R] {X ι : Type*} (s : Finset ι)
     (f : ι → FreeAlgebra R X) :
     (∑ i ∈ s, f i).rev = ∑ i ∈ s, (f i).rev := by
   simp [rev, map_sum]
 
-private theorem rev_mul {R : Type*} [CommSemiring R] {X : Type*} (a b : FreeAlgebra R X) :
+/-- Reversal reverses multiplication order: `(a * b).rev = b.rev * a.rev`. -/
+theorem rev_mul {R : Type*} [CommSemiring R] {X : Type*} (a b : FreeAlgebra R X) :
     (a * b).rev = b.rev * a.rev := by
   simp [rev, map_mul]
 
-private theorem rev_rev {R : Type*} [CommSemiring R] {X : Type*} (a : FreeAlgebra R X) :
+/-- Reversal is an involution: `a.rev.rev = a`. -/
+theorem rev_rev {R : Type*} [CommSemiring R] {X : Type*} (a : FreeAlgebra R X) :
     a.rev.rev = a := by
   induction a using FreeAlgebra.induction with
   | grade0 r => simp [rev, AlgHom.commutes]
@@ -343,7 +350,7 @@ private theorem forwardTarget_lt [DecidableEq K] {n d : ℕ} (A : NoncommABP K (
   · by_cases hmd : m = d
     · subst hmd
       simp [forwardTarget, hm0, A.width_deg]
-    · have hinv := razShpilka_inv A m hm
+    · have hinv := razShpilka_inv A m
       have hj_lt : j.val < (razShpilkaLayerAt A m).1.length := by
         simpa [forwardWidth, hm0, hmd] using j.isLt
       have htgt : forwardTarget A m j.val = (razShpilkaLayerAt A m).1[j.val] := by
@@ -372,7 +379,7 @@ private theorem forwardCompress_pre_succ_pos [DecidableEq K] {n d : ℕ} (A : No
     (forwardCompress A).pre (k + 1) j =
       A.pre (k + 1) ⟨forwardTarget A (k + 1) j.val, forwardTarget_lt A hk j⟩ := by
   have hk_lt : k < d := Nat.lt_of_succ_le hk
-  have hinv := razShpilka_inv A k (Nat.le_of_lt hk_lt)
+  have hinv := razShpilka_inv A k
   have hbound_k := hinv.pivots_bound
   have hspan_k := hinv.span hbound_k
   have htgt := forwardTarget_lt A hk j
@@ -464,7 +471,7 @@ private theorem forwardCompress_linearIndependent_pre [DecidableEq K] {n d : ℕ
         congrArg (coeff (1 : FreeMonoid (Fin n))) hs
     exact (Fin.ext (Nat.lt_one_iff.mp ((forwardCompress A).width_zero ▸ i.isLt)) :
       i = ⟨0, (forwardCompress A).width_zero.symm ▸ Nat.zero_lt_one⟩) ▸ h0
-  · have hinv := razShpilka_inv A k (Nat.le_of_lt hk)
+  · have hinv := razShpilka_inv A k
     have hbound := hinv.pivots_bound
     have hlin := hinv.linearIndependent hbound
     have hwk := forwardCompress_width_mid A hk0 (Nat.ne_of_lt hk)
@@ -508,7 +515,7 @@ theorem minimizeNoncommABP_width_le [DecidableEq K] {n d : ℕ} (A : NoncommABP 
     · by_cases hmd : m = d
       · subst hmd
         simp [forwardWidth, hm0, C.width_deg]
-      · have hinv := razShpilka_inv C m hm
+      · have hinv := razShpilka_inv C m
         simpa [forwardWidth, hm0, hmd] using hinv.pivots_length_le
   dsimp only [minimizeNoncommABP]
   split_ifs
@@ -527,7 +534,7 @@ private theorem nisanMatrix_forwardCompress_rhs_eq [DecidableEq K] {n d : ℕ}
           coeff (FreeMonoid.ofFn v) (∑ l : Fin (A.width k),
             ((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 • A.suf k (d - k) l) =
       nisanMatrix k (d - k) A.polynomial u v := by
-  have hinv := razShpilka_inv A k (Nat.le_of_lt hkd)
+  have hinv := razShpilka_inv A k
   have hbound := hinv.pivots_bound
   have hspan := hinv.span hbound
   have hwk := forwardCompress_width_mid A (Nat.ne_of_gt hk0) (Nat.ne_of_lt hkd)
@@ -686,7 +693,7 @@ private theorem forwardCompress_linearIndependent_suf [DecidableEq K] {n d : ℕ
   rw [hsum_eq] at hs
   have hl0 := Fintype.linearIndependent_iff.mp hB_suf _ hs
   -- Evaluate the vanishing coefficient at pivot row `l = pivots[e a]` using unit pivot coordinates
-  have hinv := razShpilka_inv B m (Nat.le_of_lt hmd)
+  have hinv := razShpilka_inv B m
   have hbound := hinv.pivots_bound
   have hpiv := hinv.pivot_coords
   let e : Fin (B1.width m) ≃ Fin (razShpilkaLayerAt B m).1.length :=
@@ -710,8 +717,9 @@ private theorem forwardCompress_linearIndependent_suf [DecidableEq K] {n d : ℕ
 /-- At every internal layer `0 < k < d`, `minimizeNoncommABP A` has width equal to Nisan's
 Hankel-matrix rank `rank (nisanMatrix k (d - k) A.polynomial)`. -/
 theorem minimizeNoncommABP_width_eq_rank_mid [DecidableEq K] {n d : ℕ}
-    (A : NoncommABP K (Fin n) d) (hd : 1 ≤ d) {k : ℕ} (hk0 : 0 < k) (hkd : k < d) :
+    (A : NoncommABP K (Fin n) d) {k : ℕ} (hk0 : 0 < k) (hkd : k < d) :
     (minimizeNoncommABP A).width k = (nisanMatrix k (d - k) A.polynomial).rank := by
+  have hd : 1 ≤ d := by omega
   let A1 := forwardCompress A
   let B := A1.reverse
   let B1 := forwardCompress B
@@ -763,7 +771,7 @@ theorem minimizeNoncommABP_width_eq_rank [DecidableEq K] {n d : ℕ}
     · subst hkd
       rw [(minimizeNoncommABP A).width_deg, Nat.sub_self,
         rank_nisanMatrix_zero_right A.isHomogeneous_polynomial hne]
-    · exact minimizeNoncommABP_width_eq_rank_mid A (by omega) (Nat.pos_of_ne_zero hk0) (by omega)
+    · exact minimizeNoncommABP_width_eq_rank_mid A (Nat.pos_of_ne_zero hk0) (by omega)
 
 /-- `minimizeNoncommABP A` has total size at most that of any equivalent layered ABP `B`. -/
 theorem minimizeNoncommABP_size_le [DecidableEq K] {n d : ℕ}
@@ -777,7 +785,7 @@ theorem minimizeNoncommABP_size_le [DecidableEq K] {n d : ℕ}
   · by_cases hk_d : k = d
     · subst hk_d
       rw [(minimizeNoncommABP A).width_deg, B.width_deg]
-    · rw [minimizeNoncommABP_width_eq_rank_mid A (by omega) (Nat.pos_of_ne_zero hk0) (by omega),
+    · rw [minimizeNoncommABP_width_eq_rank_mid A (Nat.pos_of_ne_zero hk0) (by omega),
         ← hpoly]
       exact B.rank_nisanMatrix_le_width k (d - k) (by omega)
 

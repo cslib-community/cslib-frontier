@@ -20,10 +20,12 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Multi-tape Turing machine `P` certification for layered non-commutative ABP PIT
+# Polynomial-time deciders for serialized layered non-commutative ABP PIT
 
-This file certifies that **Raz–Shpilka PIT and equivalence for layered non-commutative ABPs**
-over each fixed prime field `ZMod p` (`[Fact p.Prime]`) belong to `Cslib.Complexity.P`:
+This file provides the serialized encodings, decision procedures, correctness proofs, and
+`ComputableInPolyTime` certificates for **Raz–Shpilka PIT and equivalence of layered
+non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`), backing the
+`Cslib.Complexity.P` membership headlines in `RazShpilkaPIT.lean`:
 
 * **Shared `ZMod p` and `basisReduce` poly-time infrastructure**: bit-length bounds for
   `encZMod p`, `encZModMat p`, `encBasisVec p`, and `encBasisState p`, together with polynomial-time
@@ -31,8 +33,9 @@ over each fixed prime field `ZMod p` (`[Fact p.Prime]`) belong to `Cslib.Complex
 * **Serialized layered ABPs (`NoncommABPData`, `NoncommABPPairData`)**: unary structural
   encodings (`encUnary`) for `numVars`, `degree`, and `widths`, paired with binary `ZMod p`
   encodings (`encZMod p`) for transition matrix entries.
-* **Languages and `P` membership**: `NoncommABPPIT p ∈ P (encNoncommABPData p)` and
-  `NoncommABPEquiv p ∈ P (encNoncommABPPairData p)`.
+* **Languages and polynomial-time deciders**: `NoncommABPPIT p` / `razShpilkaDataIsZero` and
+  `NoncommABPEquiv p` / `razShpilkaDataEquiv` (assembled into `Cslib.Complexity.P` membership
+  theorems in `RazShpilkaPIT.lean`).
 
 ## Main definitions
 
@@ -731,7 +734,7 @@ def razShpilkaDataIsZero {p : ℕ} [Fact p.Prime] (D : NoncommABPData p) : Bool 
     ((List.range D.degree).foldl (razShpilkaDataStep D) ([0], [[1]])).1.isEmpty
 
 private theorem razShpilkaDataTransitionRows_eq {p : ℕ} [Fact p.Prime] {D : NoncommABPData p}
-    (hD : D.WellFormed) {k : ℕ} (_hk : k < D.degree) (r : ℕ) (C : List (List (ZMod p))) :
+    (hD : D.WellFormed) (k r : ℕ) (C : List (List (ZMod p))) :
     razShpilkaDataTransitionRows D k r C = razShpilkaTransitionRows D.toNoncommABP k r C := by
   dsimp only [razShpilkaDataTransitionRows, NoncommABPData.transEntry, razShpilkaTransitionRows]
   refine range_map_congr (D.width_toNoncommABP_eq hD (k + 1)).symm fun j hj_lt => ?_
@@ -758,7 +761,7 @@ private theorem razShpilkaDataLayers_eq {p : ℕ} [Fact p.Prime] {D : NoncommABP
       simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
       rw [ih (Nat.le_of_lt ht)]
       dsimp only [razShpilkaDataStep, razShpilkaStep]
-      rw [razShpilkaDataTransitionRows_eq hD ht]
+      rw [razShpilkaDataTransitionRows_eq hD]
   exact hprefix D.degree le_rfl
 
 /-- Correctness of the serialized layered-ABP PIT decider `razShpilkaDataIsZero`. -/
@@ -769,12 +772,12 @@ theorem razShpilkaDataIsZero_eq_true_iff {p : ℕ} [Fact p.Prime] (D : NoncommAB
   constructor
   · rintro ⟨hwf, his⟩
     refine ⟨hwf, ?_⟩
-    rw [← (razShpilka_inv D.toNoncommABP D.degree le_rfl).pivots_isEmpty_iff_polynomial_eq_zero]
+    rw [← (razShpilka_inv D.toNoncommABP D.degree).pivots_isEmpty_iff_polynomial_eq_zero]
     simpa [razShpilkaLayers, razShpilkaDataLayers_eq hwf] using his
   · rintro ⟨hwf, hzero⟩
     refine ⟨hwf, ?_⟩
     have h0 :=
-      (razShpilka_inv D.toNoncommABP D.degree le_rfl).pivots_isEmpty_iff_polynomial_eq_zero.mpr
+      (razShpilka_inv D.toNoncommABP D.degree).pivots_isEmpty_iff_polynomial_eq_zero.mpr
         hzero
     simpa [razShpilkaLayers, razShpilkaDataLayers_eq hwf] using h0
 
@@ -967,8 +970,7 @@ def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) : Bo
   P.lhs.checkWellFormed && P.rhs.checkWellFormed &&
     if P.degree == 0 then true else razShpilkaDataIsZero P.subData
 
-private theorem subData_wellFormed {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p}
-    (_hd : 1 ≤ P.degree) (_hL : P.lhs.WellFormed) (_hR : P.rhs.WellFormed) :
+private theorem subData_wellFormed {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p} :
     P.subData.WellFormed := by
   refine ⟨by simp [NoncommABPPairData.subData], ?_, ?_, by simp [NoncommABPPairData.subData],
     fun k hk => ?_⟩
@@ -1001,7 +1003,7 @@ private theorem polynomial_subData {p : ℕ} [Fact p.Prime] {P : NoncommABPPairD
     (hd : 1 ≤ P.degree) (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed) :
     P.subData.toNoncommABP.polynomial =
       (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).polynomial := by
-  have hsub_wf := subData_wellFormed hd hL hR
+  have hsub_wf : P.subData.WellFormed := subData_wellFormed
   have hw_dat : ∀ m ≤ P.degree, P.subData.toNoncommABP.width m = P.subWidthAt m := fun m hm => by
     rw [P.subData.width_toNoncommABP_eq hsub_wf m]
     exact getD_range_map_lt _ _ (Nat.lt_succ_of_le hm)
@@ -1084,7 +1086,7 @@ theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABP
       erw [polynomial_sub, sub_eq_zero] at hzero
       exact ⟨hL, hR, hzero⟩
     · rintro ⟨hL, hR, heq⟩
-      refine ⟨⟨hL, hR⟩, subData_wellFormed hd1 hL hR, ?_⟩
+      refine ⟨⟨hL, hR⟩, subData_wellFormed, ?_⟩
       rw [polynomial_subData hd1 hL hR]
       erw [polynomial_sub, sub_eq_zero]
       exact heq

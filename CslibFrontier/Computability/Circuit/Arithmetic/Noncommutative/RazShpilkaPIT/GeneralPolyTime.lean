@@ -16,11 +16,12 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Multi-tape Turing machine `P` certification for general non-commutative ABP PIT
+# Polynomial-time deciders for serialized general non-commutative ABP PIT
 
-This file certifies that **Raz–Shpilka PIT and equivalence for general (unlayered,
-non-homogeneous) non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`)
-belong to `Cslib.Complexity.P`:
+This file provides the serialized encodings, decision procedures, correctness proofs, and
+`ComputableInPolyTime` certificates for **Raz–Shpilka PIT and equivalence of general (unlayered,
+non-homogeneous) non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`),
+backing the `Cslib.Complexity.P` membership headlines in `RazShpilkaPIT.lean`:
 
 * **Serialized general ABPs (`GeneralNoncommABPData`, `GeneralNoncommABPPairData`)**: unary
   structural encodings (`encUnary`) for `numVars` and `inner`, paired with binary `ZMod p`
@@ -29,9 +30,9 @@ belong to `Cslib.Complexity.P`:
 * **Native nilpotent closure & homogenization**: computes `T = ∑ r < N, C ^ r` via Horner
   iteration (`constClosureData`), builds `T * V_x` and `T * V_x * T`, and invokes layered
   `razShpilkaDataIsZero` across degrees `1 .. inner + 1`.
-* **Languages and `P` membership**:
-  `GeneralNoncommABPPIT p ∈ P (encGeneralNoncommABPData p)` and
-  `GeneralNoncommABPEquiv p ∈ P (encGeneralNoncommABPPairData p)`.
+* **Languages and polynomial-time deciders**: `GeneralNoncommABPPIT p` /
+  `razShpilkaGeneralDataIsZero` and `GeneralNoncommABPEquiv p` / `razShpilkaGeneralDataEquiv`
+  (assembled into `Cslib.Complexity.P` membership theorems in `RazShpilkaPIT.lean`).
 
 ## Main definitions
 
@@ -126,7 +127,7 @@ enc_structure encGeneralNoncommABPPairData (p : ℕ) : GeneralNoncommABPPairData
   rhsVarMats : (encZModMatList p)
 
 attribute [local fun_prop] zmod_add_polyTime zmod_sub_polyTime zmod_mul_polyTime
-  zmod_neg_polyTime zmod_inv_polyTime polytime_getElem?_getD razShpilkaDataIsZero_polyTime
+  zmod_neg_polyTime polytime_getElem?_getD razShpilkaDataIsZero_polyTime
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
   encNoncommABPData_mk_polyTime encGeneralNoncommABPData_mk_polyTime
@@ -879,7 +880,7 @@ private theorem negMat_entry_eq {m : ℕ} (M : List (List (ZMod p))) (i j : Fin 
       simp only [hij, hi0, beq_false_of_ne hi0v, Bool.false_eq_true, ↓reduceIte]
   · simp only [hij, ↓reduceIte, mul_zero, ite_self]
 
-private theorem toGeneralNoncommABP_neg {G : GeneralNoncommABPData p} (_hG : G.WellFormed) :
+private theorem toGeneralNoncommABP_neg {G : GeneralNoncommABPData p} :
     (GeneralNoncommABPData.neg p G).toGeneralNoncommABP =
       G.toGeneralNoncommABP.smul (-1 : ZMod p) := by
   refine GeneralNoncommABP.ext_fields rfl (fun i j => negMat_entry_eq G.constRows i j)
@@ -952,7 +953,7 @@ theorem razShpilkaGeneralDataEquiv_eq_true_iff (P : GeneralNoncommABPPairData p)
         (GeneralNoncommABPData.neg p P.rhs)).toGeneralNoncommABP =
       P.lhs.toGeneralNoncommABP.add (GeneralNoncommABPData.neg p P.rhs).toGeneralNoncommABP at hadd
     rw [hadd]
-    erw [GeneralNoncommABP.polynomial_add, toGeneralNoncommABP_neg hR,
+    erw [GeneralNoncommABP.polynomial_add, toGeneralNoncommABP_neg,
       GeneralNoncommABP.polynomial_smul, neg_one_smul, sub_eq_add_neg]
     rfl
   constructor

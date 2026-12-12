@@ -66,7 +66,8 @@ represented in topological order with `inner + 2` vertices (`0` source, `1, …,
 `Fin.last (inner + 1)` sink) and strictly upper-triangular constant and per-variable edge-weight
 matrices. This matrix representation directly matches the serialized `GeneralNoncommABPData`
 encoding used for polynomial-time identity testing and formula translation, complementing the
-`LabelledBP` representation in `GeneralABP.lean`. -/
+`LabelledBP` representation in
+`CslibFrontier/Computability/Circuit/Arithmetic/Noncommutative/GeneralABP.lean`. -/
 structure GeneralNoncommABP (R : Type*) [CommSemiring R] (X : Type*) where
   /-- Number of internal vertices (total vertices `inner + 2`). -/
   inner : ℕ
@@ -314,6 +315,13 @@ private theorem embedMat_apply_eq {S : Type*} [Semiring S] {M N : ℕ}
     simp [hι.ne hw]
   · intro h
     exact absurd (Finset.mem_univ _) h
+
+private theorem embedMat_apply_of_eq {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : Function.Injective ι)
+    (A : Matrix (Fin M) (Fin M) S) {u v : Fin M} {a b : Fin N}
+    (ha : ι u = a) (hb : ι v = b) :
+    embedMat ι A a b = A u v := by
+  rw [← ha, ← hb, embedMat_apply_eq hι]
 
 private theorem embedMat_apply_of_not_mem_left {S : Type*} [Semiring S] {M N : ℕ}
     {ι : Fin M → Fin N} (A : Matrix (Fin M) (Fin M) S) {i : Fin N} (hi : ∀ u, ι u ≠ i)
@@ -645,29 +653,24 @@ private theorem embedMat_add_apply {S : Type*} [Semiring S] {n1 n2 : ℕ}
       omega
     have hL0 : i.val = 0 → addLeftIdx n1 n2 0 = i := fun hi => Fin.ext (by simp [addLeftIdx, hi])
     have hR0 : i.val = 0 → addRightIdx n1 n2 0 = i := fun hi => Fin.ext (by simp [addRightIdx, hi])
-    have hW1 : ∀ {u v : Fin (n1 + 2)} {a b}, addLeftIdx n1 n2 u = a → addLeftIdx n1 n2 v = b →
-        embedMat (addLeftIdx n1 n2) W₁ a b = W₁ u v := fun ha hb => by
-      rw [← ha, ← hb, embedMat_apply_eq h1m.injective]
-    have hW2 : ∀ {u v : Fin (n2 + 2)} {a b}, addRightIdx n1 n2 u = a → addRightIdx n1 n2 v = b →
-        embedMat (addRightIdx n1 n2) W₂ a b = W₂ u v := fun ha hb => by
-      rw [← ha, ← hb, embedMat_apply_eq h2m.injective]
     split_ifs with hi0 hj1 hj2 hi1 hj1' hj2' hi2 hj1'' hj2''
-    · rw [hW1 (hL0 hi0) (hL j hj1),
+    · rw [embedMat_apply_of_eq h1m.injective W₁ (hL0 hi0) (hL j hj1),
         embedMat_apply_of_not_mem_right W₂ _ (addRightIdx_not_mem n1 n2 (by omega) hj1), add_zero]
     · rw [embedMat_apply_of_not_mem_right W₁ _ (addLeftIdx_not_mem n1 n2 hj1 hj2), zero_add,
-        hW2 (hR0 hi0) (hR j hj1 hj2)]
-    · rw [hW1 (hL0 hi0) (hLl hj2), hW2 (hR0 hi0) (hRl hj2)]
-    · rw [hW1 (hL i hi1) (hL j hj1'),
+        embedMat_apply_of_eq h2m.injective W₂ (hR0 hi0) (hR j hj1 hj2)]
+    · rw [embedMat_apply_of_eq h1m.injective W₁ (hL0 hi0) (hLl hj2),
+        embedMat_apply_of_eq h2m.injective W₂ (hR0 hi0) (hRl hj2)]
+    · rw [embedMat_apply_of_eq h1m.injective W₁ (hL i hi1) (hL j hj1'),
         embedMat_apply_of_not_mem_left W₂ (addRightIdx_not_mem n1 n2 hi0 hi1), add_zero]
     · rw [embedMat_apply_of_not_mem_right W₁ _ (addLeftIdx_not_mem n1 n2 hj1' hj2'),
         embedMat_apply_of_not_mem_left W₂ (addRightIdx_not_mem n1 n2 hi0 hi1), add_zero]
-    · rw [hW1 (hL i hi1) (hLl hj2'),
+    · rw [embedMat_apply_of_eq h1m.injective W₁ (hL i hi1) (hLl hj2'),
         embedMat_apply_of_not_mem_left W₂ (addRightIdx_not_mem n1 n2 hi0 hi1), add_zero]
     · omega
     · rw [embedMat_apply_of_not_mem_left W₁ (addLeftIdx_not_mem n1 n2 hi1 hi2), zero_add,
-        hW2 (hR i hi1 hi2) (hR j hj1'' hj2'')]
+        embedMat_apply_of_eq h2m.injective W₂ (hR i hi1 hi2) (hR j hj1'' hj2'')]
     · rw [embedMat_apply_of_not_mem_left W₁ (addLeftIdx_not_mem n1 n2 hi1 hi2), zero_add,
-        hW2 (hR i hi1 hi2) (hRl hj2'')]
+        embedMat_apply_of_eq h2m.injective W₂ (hR i hi1 hi2) (hRl hj2'')]
     · omega
   · simp only [hij, ↓reduceIte]
     have hji : j ≤ i := Fin.mk_le_mk.mpr (Nat.not_lt.mp hij)
@@ -852,25 +855,19 @@ private theorem embedMat_mul_apply {S : Type*} [Semiring S] {n1 n2 : ℕ}
       refine Fin.ext ?_
       simp only [mulRightIdx]
       omega
-    have hW1 : ∀ {u v : Fin (n1 + 2)} {a b}, mulLeftIdx n1 n2 u = a → mulLeftIdx n1 n2 v = b →
-        embedMat (mulLeftIdx n1 n2) W₁ a b = W₁ u v := fun ha hb => by
-      rw [← ha, ← hb, embedMat_apply_eq h1m.injective]
-    have hW2 : ∀ {u v : Fin (n2 + 2)} {a b}, mulRightIdx n1 n2 u = a → mulRightIdx n1 n2 v = b →
-        embedMat (mulRightIdx n1 n2) W₂ a b = W₂ u v := fun ha hb => by
-      rw [← ha, ← hb, embedMat_apply_eq h2m.injective]
     split_ifs with hi hj hip
-    · rw [hW1 (hL i hi) (hL j hj),
+    · rw [embedMat_apply_of_eq h1m.injective W₁ (hL i hi) (hL j hj),
         embedMat_apply_of_not_mem_left W₂ (mulRightIdx_not_mem n1 n2 (by omega)), add_zero]
     · have hiR : mulRightIdx n1 n2 0 = i := by
         refine Fin.ext ?_
         simp only [mulRightIdx, Fin.val_zero]
         omega
       rw [embedMat_apply_of_not_mem_right W₁ _ (mulLeftIdx_not_mem n1 n2 hj), zero_add,
-        hW2 hiR (hR j (by omega))]
+        embedMat_apply_of_eq h2m.injective W₂ hiR (hR j (by omega))]
     · rw [embedMat_apply_of_not_mem_right W₁ _ (mulLeftIdx_not_mem n1 n2 hj),
         embedMat_apply_of_not_mem_left W₂ (mulRightIdx_not_mem n1 n2 (by omega)), add_zero]
     · rw [embedMat_apply_of_not_mem_left W₁ (mulLeftIdx_not_mem n1 n2 hi), zero_add,
-        hW2 (hR i (by omega)) (hR j (by omega))]
+        embedMat_apply_of_eq h2m.injective W₂ (hR i (by omega)) (hR j (by omega))]
   · simp only [hij, ↓reduceIte]
     have hji : j ≤ i := Fin.mk_le_mk.mpr (Nat.not_lt.mp hij)
     rw [embedMat_strictUpperTri h1m h1tri i j hji,

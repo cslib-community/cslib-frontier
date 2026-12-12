@@ -561,28 +561,19 @@ theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)) :
     exact Fintype.linearIndependent_iff.mpr fun g hg => congrFun
       (LinearMap.ker_eq_bot.mp hker (by simpa [φ, Fintype.linearCombination_apply] using hg))
   -- Assemble each field of `BasisReduceSpec` from `hinv` and `hlin`
-  refine ⟨?_, ?_, hinv.rcLen, fun c hc => by simpa [hst_len] using hinv.rcLe c hc, ?_, ?_, ?_⟩
-  · have hnodup : (st.basis.map BasisVec.rowIdx).Nodup := by
-      rw [List.nodup_iff_injective_getElem]
-      intro a b hab
-      have h1 := hinv.pivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨b.val, by simpa using b.isLt⟩
-      have h2 := hinv.pivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨a.val, by simpa using a.isLt⟩
-      simp only [List.getElem_map] at hab
-      simp only [hab, ↓reduceIte] at h2
-      rw [h2] at h1
-      by_contra hne
-      have hval_ne : a.val ≠ b.val := fun h => hne (Fin.ext h)
-      simp only [hval_ne, ↓reduceIte] at h1
-      exact one_ne_zero h1
-    refine (hnodup.length_le_card_of_subset (s := Finset.range rows.length) fun x hx => ?_).trans_eq
-      (Finset.card_range _)
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
-    exact Finset.mem_range.mpr (hinv.rowIdx_lt ⟨k, hk⟩)
-  · intro i hi
+  have hmem_lt : ∀ i ∈ st.basis.map BasisVec.rowIdx, i < rows.length := by
+    intro i hi
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hi
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
     exact hinv.rowIdx_lt ⟨k, hk⟩
+  refine ⟨?_, hmem_lt, hinv.rcLen, fun c hc => by simpa [hst_len] using hinv.rcLe c hc, ?_, ?_, ?_⟩
+  · have hnodup : (st.basis.map BasisVec.rowIdx).Nodup :=
+      List.nodup_iff_injective_getElem.mpr fun a b hab => Fin.ext <| Fin.mk.inj <|
+        hlin.injective (a₁ := ⟨a.val, by simpa using a.isLt⟩)
+          (a₂ := ⟨b.val, by simpa using b.isLt⟩)
+          (by simpa only [List.getElem_map] using congrArg (rowVec m rows) hab)
+    exact (hnodup.length_le_card_of_subset (s := Finset.range rows.length) fun x hx =>
+      Finset.mem_range.mpr (hmem_lt x hx)).trans_eq (Finset.card_range _)
   · intro j hj col
     change rowVec m rows j col = _
     rw [hinv.coordSpan j hj col]
@@ -910,10 +901,9 @@ private theorem razShpilka_step_preserves [DecidableEq K] {n d : ℕ} (A : Nonco
     rw [← hΨ_row j, hvec, map_sum]
     exact Finset.sum_congr rfl fun a _ => by rw [map_smul, hΨ_row ⟨res1.1[a.val], hbound1 a⟩]
 
-/-- **Layer invariant of Raz–Shpilka PIT**: for every `k ≤ d`, `razShpilkaLayerAt A k` satisfies
+/-- **Layer invariant of Raz–Shpilka PIT**: for every layer `k`, `razShpilkaLayerAt A k` satisfies
 `LayerInv A k`. -/
-theorem razShpilka_inv [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
-    (k : ℕ) (hk : k ≤ d) :
+theorem razShpilka_inv [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) (k : ℕ) :
     LayerInv A k (razShpilkaLayerAt A k).1 (razShpilkaLayerAt A k).2 := by
   dsimp only [razShpilkaLayerAt]
   induction k with
@@ -943,7 +933,7 @@ theorem razShpilka_inv [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
       rfl
   | succ k ih =>
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact razShpilka_step_preserves A k _ (ih (Nat.le_of_lt hk))
+    exact razShpilka_step_preserves A k _ ih
 
 /-- At the output layer `d`, a layer invariant's pivot list is empty iff `A.polynomial = 0`. -/
 theorem LayerInv.pivots_isEmpty_iff_polynomial_eq_zero {n d : ℕ} {A : NoncommABP K (Fin n) d}
@@ -1153,7 +1143,6 @@ private theorem sub_edge_mid_eq {R : Type*} [CommRing R] {X : Type*} [Fintype X]
       else if hi : i.val < A.width k then 0
       else B.edge k ⟨i.val - A.width k, subWidth_mid_lt hk0 (by omega) i.isLt hi⟩
         ⟨j.val - A.width (k + 1), subWidth_mid_lt (Nat.succ_ne_zero k) (by omega) j.isLt hj⟩ := by
-  have hkd1 : k + 1 ≠ d := by omega
   split_ifs with hj hi hi
   · refine Finset.sum_congr rfl fun x _ => ?_
     rw [A.sub_weight_mid B hd hk0 hkd]
