@@ -10,12 +10,8 @@ module
 public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Topology.Constructions
-import Mathlib.Topology.Order.Compact
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Linear Fisher markets and the Eisenberg–Gale convex program
@@ -266,9 +262,34 @@ theorem eisenbergGaleDualPrice_of_nonempty [Fintype I] [Fintype G] [Nonempty I]
         (fun i : I => M.budget i * M.utility i g / M.buyerUtility x i) := by
   simp [eisenbergGaleDualPrice]
 
+theorem le_eisenbergGaleDualPrice [Fintype I] [Fintype G]
+    (M : LinearFisherMarket I G) (x : I → G → ℝ) (i : I) (g : G) :
+    M.budget i * M.utility i g / M.buyerUtility x i ≤ M.eisenbergGaleDualPrice x g := by
+  have : Nonempty I := ⟨i⟩
+  rw [M.eisenbergGaleDualPrice_of_nonempty]
+  exact Finset.le_sup' (fun k => M.budget k * M.utility k g / M.buyerUtility x k)
+    (Finset.mem_univ i)
+
+theorem eisenbergGaleDualPrice_nonneg [Fintype I] [Fintype G]
+    {M : LinearFisherMarket I G} {x : I → G → ℝ} (hx : ∀ i, 0 < M.buyerUtility x i)
+    (g : G) : 0 ≤ M.eisenbergGaleDualPrice x g := by
+  classical
+  by_cases hI : Nonempty I
+  · obtain ⟨i⟩ := hI
+    exact (div_nonneg (mul_nonneg (M.budget_nonneg i) (M.utility_nonneg i g))
+      (hx i).le).trans (M.le_eisenbergGaleDualPrice x i g)
+  · simp [eisenbergGaleDualPrice, not_nonempty_iff.mp hI]
+
 end Definitions
 
 /-! ### Logarithm helper inequalities -/
+
+private theorem div_one_add_le_log {x : ℝ} (hx : 0 < 1 + x) :
+    x / (1 + x) ≤ Real.log (1 + x) := by
+  have h : x / (1 + x) = 1 - (1 + x)⁻¹ := by
+    field_simp [hx.ne']
+    ring
+  exact h.trans_le (Real.one_sub_inv_le_log_of_pos hx)
 
 private theorem directional_log_increase {m₁ m₂ U₁ U₂ u₁ u₂ c : ℝ}
     (hm₁ : 0 < m₁) (hm₂ : 0 < m₂) (hU₁ : 0 < U₁) (hU₂ : 0 < U₂)
@@ -298,16 +319,16 @@ private theorem directional_log_increase {m₁ m₂ U₁ U₂ u₁ u₂ c : ℝ}
   have hx₁ : 0 < 1 - a * ε := sub_pos.2 haε_lt
   have hx₂ : 0 < 1 + b * ε := by nlinarith
   have hU₁_sub : U₁ - u₁ * ε = U₁ * (1 - a * ε) := by
-    rw [← div_mul_cancel₀ u₁ hU₁.ne']; ring
+    rw [← div_mul_cancel₀ u₁ hU₁.ne']
+    ring
   have hU₂_add : U₂ + u₂ * ε = U₂ * (1 + b * ε) := by
-    rw [← div_mul_cancel₀ u₂ hU₂.ne']; ring
+    rw [← div_mul_cancel₀ u₂ hU₂.ne']
+    ring
   refine ⟨ε, hε_pos, hε_lt_c, hU₁_sub.symm ▸ mul_pos hU₁ hx₁, hU₂_add.symm ▸ mul_pos hU₂ hx₂, ?_⟩
-  have hlog₁ : -(a * ε) / (1 - a * ε) ≤ Real.log (1 - a * ε) :=
-    (show -(a * ε) / (1 - a * ε) = 1 - (1 - a * ε)⁻¹ by field_simp [hx₁.ne']; ring).trans_le
-      (Real.one_sub_inv_le_log_of_pos hx₁)
+  have hlog₁ : -(a * ε) / (1 - a * ε) ≤ Real.log (1 - a * ε) := by
+    simpa [sub_eq_add_neg] using div_one_add_le_log (x := -(a * ε)) (by linarith)
   have hlog₂ : (b * ε) / (1 + b * ε) ≤ Real.log (1 + b * ε) :=
-    (show (b * ε) / (1 + b * ε) = 1 - (1 + b * ε)⁻¹ by field_simp [hx₂.ne']; ring).trans_le
-      (Real.one_sub_inv_le_log_of_pos hx₂)
+    div_one_add_le_log hx₂
   have hcross : m₁ * a * (1 + b * ε) < m₂ * b * (1 - a * ε) := by
     have hle : ε * D₂ ≤ m₂ * b - m₁ * a := (le_div_iff₀ hD₂).1 hε_D₂
     have hab_nn : 0 ≤ (m₁ + m₂) * a * b := by positivity
@@ -620,6 +641,28 @@ theorem convex_setOf_exists_isEquilibrium {M : LinearFisherMarket I G}
     linear_combination a * hkkt_x.dual_slackness g + b * hkkt_y.dual_slackness g +
       p g * M.supply g * hab.symm
 
+private theorem eisenbergGaleObjective_perturb_le_zero
+    (M : LinearFisherMarket I G) {x : I → G → ℝ}
+    (hx : M.IsPositiveUtilityAllocation x)
+    (hmax : IsMaxOn M.eisenbergGaleObjective {y | M.IsPositiveUtilityAllocation y} x)
+    (g : G) (d : I → ℝ) (hnn : ∀ i, 0 ≤ x i g + d i)
+    (hsum : ∑ i, x i g + ∑ i, d i ≤ M.supply g)
+    (hpos : ∀ i, 0 < M.buyerUtility x i + M.utility i g * d i) :
+    ∑ i, M.budget i * (Real.log (M.buyerUtility x i + M.utility i g * d i) -
+      Real.log (M.buyerUtility x i)) ≤ 0 := by
+  classical
+  set y : I → G → ℝ := fun i g' => x i g' + if g' = g then d i else 0
+  have hU : ∀ i, M.buyerUtility y i = M.buyerUtility x i + M.utility i g * d i := fun i => by
+    simp [y, buyerUtility_eq, linearUtility_eq_sum, mul_add, Finset.sum_add_distrib]
+  have hy : M.IsPositiveUtilityAllocation y := by
+    refine ⟨⟨fun i g' => ?_, fun g' => ?_⟩, fun i => by rw [hU]; exact hpos i⟩
+    · rcases eq_or_ne g' g with rfl | hg
+      exacts [by simpa [y] using hnn i, by simpa [y, hg] using hx.1.1 i g']
+    · rcases eq_or_ne g' g with rfl | hg
+      exacts [by simpa [y, Finset.sum_add_distrib] using hsum, by simpa [y, hg] using hx.1.2 g']
+  simp only [← hU]
+  linarith [eisenbergGaleObjective_sub M x y, isMaxOn_iff.1 hmax y hy]
+
 /-- **Primal optimality implies Eisenberg–Gale KKT** ([EisenbergGale1959]; [Vazirani2007],
 Section 5.2, p. 106): in a non-degenerate linear Fisher market, any
 maximizer `x` of `M.eisenbergGaleObjective` on `{y | M.IsPositiveUtilityAllocation y}` pairs with
@@ -631,37 +674,11 @@ theorem isEisenbergGaleKKT_eisenbergGaleDualPrice_of_isMaxOn {M : LinearFisherMa
     M.IsEisenbergGaleKKT x (M.eisenbergGaleDualPrice x) := by
   classical
   set p : G → ℝ := M.eisenbergGaleDualPrice x
-  have hstat (i : I) (g : G) : M.budget i * M.utility i g / M.buyerUtility x i ≤ p g := by
-    have hI : (Finset.univ : Finset I).Nonempty := ⟨i, Finset.mem_univ i⟩
-    simpa only [p, eisenbergGaleDualPrice, hI, ↓reduceDIte] using
-      Finset.le_sup' (fun k => M.budget k * M.utility k g / M.buyerUtility x k) (Finset.mem_univ i)
-  have hp_nonneg : ∀ g : G, 0 ≤ p g := fun g => by
-    by_cases hI : (Finset.univ : Finset I).Nonempty
-    · obtain ⟨i, -⟩ := hI
-      exact (div_nonneg (mul_nonneg (M.budget_nonneg i) (M.utility_nonneg i g))
-        (hx.2 i).le).trans (hstat i g)
-    · simp [p, eisenbergGaleDualPrice, hI]
-  -- Giving each buyer `i` an extra amount `d i` of good `g` cannot raise the objective.
-  have hperturb : ∀ (g : G) (d : I → ℝ), (∀ i, 0 ≤ x i g + d i) →
-      ∑ i, x i g + ∑ i, d i ≤ M.supply g →
-      (∀ i, 0 < M.buyerUtility x i + M.utility i g * d i) →
-      ∑ i, M.budget i * (Real.log (M.buyerUtility x i + M.utility i g * d i) -
-        Real.log (M.buyerUtility x i)) ≤ 0 := by
-    intro g d hnn hsum hpos
-    set y : I → G → ℝ := fun i g' => x i g' + if g' = g then d i else 0
-    have hU : ∀ i, M.buyerUtility y i = M.buyerUtility x i + M.utility i g * d i := fun i => by
-      simp [y, buyerUtility_eq, linearUtility_eq_sum, mul_add, Finset.sum_add_distrib]
-    have hy : M.IsPositiveUtilityAllocation y := by
-      refine ⟨⟨fun i g' => ?_, fun g' => ?_⟩, fun i => by rw [hU]; exact hpos i⟩
-      · rcases eq_or_ne g' g with rfl | hg
-        exacts [by simpa [y] using hnn i, by simpa [y, hg] using hx.1.1 i g']
-      · rcases eq_or_ne g' g with rfl | hg
-        exacts [by simpa [y, Finset.sum_add_distrib] using hsum, by simpa [y, hg] using hx.1.2 g']
-    simp only [← hU]
-    linarith [eisenbergGaleObjective_sub M x y, isMaxOn_iff.1 hmax y hy]
-  refine ⟨hp_nonneg, hx, hstat, fun i₁ g hxi₁ => (hstat i₁ g).antisymm ?_, fun g => ?_⟩
-  · by_contra hlt
-    push Not at hlt
+  have hstat (i : I) (g : G) : M.budget i * M.utility i g / M.buyerUtility x i ≤ p g :=
+    M.le_eisenbergGaleDualPrice x i g
+  refine ⟨eisenbergGaleDualPrice_nonneg hx.2, hx, hstat,
+    fun i₁ g hxi₁ => (hstat i₁ g).antisymm ?_, fun g => ?_⟩
+  · by_contra! hlt
     have hI : (Finset.univ : Finset I).Nonempty := ⟨i₁, Finset.mem_univ i₁⟩
     obtain ⟨i₂, -, hi₂_eq⟩ :=
       Finset.exists_mem_eq_sup' hI (fun k => M.budget k * M.utility k g / M.buyerUtility x k)
@@ -674,18 +691,17 @@ theorem isEisenbergGaleKKT_eisenbergGaleDualPrice_of_isMaxOn {M : LinearFisherMa
         (M.utility_nonneg i₁ g) (M.utility_nonneg i₂ g) hxi₁ hlt
     set d : I → ℝ := fun i => if i = i₁ then -ε else if i = i₂ then ε else 0 with hd
     have hd0 : ∀ i, i ≠ i₁ ∧ i ≠ i₂ → d i = 0 := fun i hi => by simp [hd, hi.1, hi.2]
-    have h := hperturb g d
+    have h := eisenbergGaleObjective_perturb_le_zero M hx hmax g d
       (fun i => by
-        simp only [hd]
-        split_ifs with h1
+        simp only [hd]; split_ifs with h1 h2
         · subst h1; linarith
-        all_goals linarith [hx.1.1 i g])
+        · linarith [hx.1.1 i g, hε_pos]
+        · simpa using hx.1.1 i g)
       (by
         rw [Fintype.sum_eq_add (f := d) i₁ i₂ hne hd0]
         simpa [hd, hne.symm] using hx.1.2 g)
       (fun i => by
-        simp only [hd]
-        split_ifs with h1 h2
+        simp only [hd]; split_ifs with h1 h2
         · subst h1; linarith
         · subst h2; linarith
         · simpa using hx.2 i)
@@ -700,7 +716,7 @@ theorem isEisenbergGaleKKT_eisenbergGaleDualPrice_of_isMaxOn {M : LinearFisherMa
     have hδ := sub_pos.2 hslack
     set d : I → ℝ := Pi.single i₀ (M.supply g - ∑ i, x i g)
     have hd : ∀ i, 0 ≤ d i := fun i => by by_cases h : i = i₀ <;> simp [d, h, hδ.le]
-    have h := hperturb g d
+    have h := eisenbergGaleObjective_perturb_le_zero M hx hmax g d
       (fun i => add_nonneg (hx.1.1 i g) (hd i)) (by simp [d])
       (fun i => add_pos_of_pos_of_nonneg (hx.2 i) (mul_nonneg (M.utility_nonneg i g) (hd i)))
     rw [Fintype.sum_eq_single i₀ fun i hi => by simp [d, hi]] at h
