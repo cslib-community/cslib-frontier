@@ -15,9 +15,12 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # Tests for `CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad`
 
-Exercises unrestricted-weight Zero-Weight Triangle (`chanDomZeroTriangleProgram`) and unrestricted
-Convolution-3SUM (`unrestrictedConv3SumProgram`) on 200-bit superpolynomial signed weights,
-all-zeros tie floods, and positive/odd no-instances.
+Non-vacuity admissibility and output instantiation checks for
+`chanDomZeroTriangleProgram_decidesInTime` and `unrestrictedConv3SumProgram_decidesInTime` on
+200-bit superpolynomial signed weights, all-zeros instances (note `chanSlabSize t = 1` for all
+`t < 2 ^ 24 - 2`, so `t = 2` exercises the `d = 1` regime rather than the `d ≥ 2`
+dominance/permutation tie-flood branch), and positive/odd no-instances, together with explicit
+`chanSlabSize` threshold witnesses at `t = 2`, `2 ^ 24 - 3`, and `2 ^ 24 - 2`.
 -/
 
 public section
@@ -36,7 +39,8 @@ open Cslib.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
   wBC := fun j k => if j.val = 1 ∧ k.val = 0 then (3 : ℤ) else 11
   wAC := fun i k => if i.val = 0 ∧ k.val = 0 then -((2 ^ 200 : ℤ) + 3) else 13
 
-/-- `bigZeroTriYes` is admissible at `W = 210` and accepted by `chanDomZeroTriangleProgram`. -/
+/-- `bigZeroTriYes` is admissible at `W = 210` and certified by
+`chanDomZeroTriangleProgram_decidesInTime`. -/
 theorem chanDomZeroTriangle_accepts_big200bit :
     chanDomZeroTriangleProgram.Answers 210 bigZeroTriYes.encode True
       (chanDomZeroTriangleSteps 2 + 1) := by
@@ -50,11 +54,11 @@ theorem chanDomZeroTriangle_accepts_big200bit :
   simpa only [WordSizeDependentProgram.const, Set.mem_ofPred_eq, eq_true hyes,
     show bigZeroTriYes.t = 2 from rfl] using h
 
-/-- All-zeros 2×2 Zero-Weight Triangle instance (worst-case tie flood). -/
+/-- All-zeros 2×2 Zero-Weight Triangle instance (`chanSlabSize 2 = 1`, `d = 1` regime). -/
 @[expose] def allZeroTri : ZeroTriangleInstance :=
   ⟨2, fun _ _ => 0, fun _ _ => 0, fun _ _ => 0⟩
 
-/-- `chanDomZeroTriangleProgram` accepts the all-zeros tie-flood instance at `W = 16`. -/
+/-- `chanDomZeroTriangleProgram_decidesInTime` certifies acceptance of `allZeroTri` at `W = 16`. -/
 theorem chanDomZeroTriangle_accepts_allZeros :
     chanDomZeroTriangleProgram.Answers 16 allZeroTri.encode True
       (chanDomZeroTriangleSteps 2 + 1) := by
@@ -70,7 +74,7 @@ theorem chanDomZeroTriangle_accepts_allZeros :
 @[expose] def posZeroTriNo : ZeroTriangleInstance :=
   ⟨2, fun _ _ => 1, fun _ _ => 1, fun _ _ => 1⟩
 
-/-- `chanDomZeroTriangleProgram` rejects `posZeroTriNo` at `W = 16`. -/
+/-- `chanDomZeroTriangleProgram_decidesInTime` certifies rejection of `posZeroTriNo` at `W = 16`. -/
 theorem chanDomZeroTriangle_rejects_pos :
     chanDomZeroTriangleProgram.Answers 16 posZeroTriNo.encode False
       (chanDomZeroTriangleSteps 2 + 1) := by
@@ -86,7 +90,8 @@ theorem chanDomZeroTriangle_rejects_pos :
 /-- A 200-bit signed Convolution-3SUM yes-instance (`x[1] + x[2] = x[3]`). -/
 @[expose] def bigConvYes : List ℤ := [1, (2 ^ 200 : ℤ), 5, (2 ^ 200 : ℤ) + 5]
 
-/-- `unrestrictedConv3SumProgram` accepts `bigConvYes` at `W = 210` within its step bound. -/
+/-- `unrestrictedConv3SumProgram_decidesInTime` certifies acceptance of `bigConvYes` at `W = 210`.
+-/
 theorem unrestrictedConv3Sum_accepts_big200bit :
     unrestrictedConv3SumProgram.Answers 210 (bigConvYes.map Signed.encode) True
       (unrestrictedConv3SumSteps 4 + 1) := by
@@ -104,7 +109,7 @@ theorem unrestrictedConv3Sum_accepts_big200bit :
 /-- A Convolution-3SUM no-instance (all odd entries: odd + odd ≠ odd). -/
 @[expose] def oddConvNo : List ℤ := [1, 3, 5, 7]
 
-/-- `unrestrictedConv3SumProgram` rejects `oddConvNo` at `W = 24`. -/
+/-- `unrestrictedConv3SumProgram_decidesInTime` certifies rejection of `oddConvNo` at `W = 24`. -/
 theorem unrestrictedConv3Sum_rejects_odd :
     unrestrictedConv3SumProgram.Answers 24 (oddConvNo.map Signed.encode) False
       (unrestrictedConv3SumSteps 4 + 1) := by
@@ -121,5 +126,27 @@ theorem unrestrictedConv3Sum_rejects_odd :
     (inputFits_of_conv3SumAdmissible hadm)
   simpa only [WordSizeDependentProgram.const, Set.mem_ofPred_eq,
     show oddConvNo.length = 4 from rfl, eq_false hno] using h
+
+/-- Concrete threshold values of `chanSlabSize`: `chanSlabSize t = 1` for `t = 2` and
+`t = 2 ^ 24 - 3`, jumping to `chanSlabSize (2 ^ 24 - 2) = 2` at `t + 2 = 2 ^ 24`. -/
+theorem chanSlabSize_threshold_witness :
+    chanSlabSize 2 = 1 ∧ chanSlabSize (2 ^ 24 - 3) = 1 ∧ chanSlabSize (2 ^ 24 - 2) = 2 := by
+  have h23 : Nat.log 2 (2 ^ 24 - 3 + 2) = 23 := by
+    have heq : 2 ^ 24 - 3 + 2 = 2 ^ 24 - 1 := by omega
+    rw [heq, Nat.log_eq_iff (by decide)]
+    refine ⟨?_, Nat.sub_lt (Nat.two_pow_pos 24) Nat.one_pos⟩
+    rw [Nat.pow_succ]
+    have hpos := Nat.two_pow_pos 23
+    omega
+  have h24 : Nat.log 2 (2 ^ 24 - 2 + 2) = 24 := by
+    have heq : 2 ^ 24 - 2 + 2 = 2 ^ 24 := by omega
+    rw [heq, Nat.log_pow Nat.one_lt_two]
+  refine ⟨by unfold chanSlabSize; decide, ?_, ?_⟩
+  · unfold chanSlabSize
+    rw [h23]
+    decide
+  · unfold chanSlabSize
+    rw [h24]
+    decide
 
 end CslibFrontierTests.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
