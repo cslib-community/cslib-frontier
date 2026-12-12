@@ -34,6 +34,10 @@ assert the existence of a near-Ramanujan core family.
 
 ## Main results
 
+* `Cslib.MatchingPencil.mixedPencil_lower_bound` and
+  `Cslib.MatchingPencil.mixedLaplacianPencil_injective`: original two-matching certificates
+  using a common upper bound for the two local losses, with independent path coefficients.
+
 * `Cslib.MatchingPencil.abs_dotProduct_weightedMatching_le`: the matching quadratic-form bound.
 * `Cslib.MatchingPencil.pencil_lower_bound`: the perturbation budget `2 q + 3 δ`.
 * `Cslib.MatchingPencil.laplacianPencil_injective`: nonsingularity on the Laplacian branch.
@@ -210,5 +214,85 @@ theorem signlessPencil_injective (Q : Matrix V V ℝ) (w : V → ℝ) (σ : Equi
   have hlo := pencil_lower_bound Q w σ hw0 hw1 hwσ hq hc hs hδ (x - y)
   rw [mulVec_sub (pencil Q w σ q c s δ), hxy, sub_self, dotProduct_zero] at hlo
   nlinarith [hgap (x - y), mul_pos (sub_pos.mpr hbudget) hnorm]
+
+/-! ### Two matching classes with different path coefficients -/
+
+/-- Two path classes with independent sine quotients, cosines and parity signs. The
+degree correction uses the sum of the vertex weights and appears only once. -/
+def mixedPencil (B : Matrix V V ℝ) (w v : V → ℝ) (σ τ : Equiv.Perm V)
+    (q c s r d t δ : ℝ) : Matrix V V ℝ :=
+  B + q • (c • diagonal w + s • weightedMatching w σ) +
+    r • (d • diagonal v + t • weightedMatching v τ) - δ • coreDegree (w + v)
+
+private theorem matching_loss (w : V → ℝ) (σ : Equiv.Perm V)
+    (hw : ∀ i, 0 ≤ w i) (hσ : ∀ i, w (σ i) = w i)
+    {q c s δ a : ℝ} (ha : |q * s| - q * c - δ ≤ a) (x : V → ℝ) :
+    -(a * (x ⬝ᵥ diagonal w *ᵥ x)) ≤
+      q * (c * (x ⬝ᵥ diagonal w *ᵥ x) + s * (x ⬝ᵥ weightedMatching w σ *ᵥ x)) +
+        δ * (x ⬝ᵥ diagonal w *ᵥ x) := by
+  have hm := abs_dotProduct_weightedMatching_le w σ hw hσ x
+  have h := mul_le_mul_of_nonneg_left hm (abs_nonneg (q * s))
+  rw [← abs_mul] at h
+  nlinarith only [neg_le_of_abs_le h, mul_le_mul_of_nonneg_right ha
+    ((abs_nonneg _).trans hm)]
+
+/-- The perturbation budget is `3δ + a` where `a` bounds each local loss and zero. In
+particular, the costs of the two lengths need not be added. The signs are unrestricted,
+so the estimate includes the negative spectral branch with opposite path parities. -/
+theorem mixedPencil_lower_bound (B : Matrix V V ℝ) (w v : V → ℝ) (σ τ : Equiv.Perm V)
+    (hw : ∀ i, 0 ≤ w i) (hv : ∀ i, 0 ≤ v i) (hcap : ∀ i, w i + v i ≤ 1)
+    (hwσ : ∀ i, w (σ i) = w i) (hvτ : ∀ i, v (τ i) = v i)
+    {q c s r d t δ a : ℝ} (ha : 0 ≤ a)
+    (hq : |q * s| - q * c - δ ≤ a) (hr : |r * t| - r * d - δ ≤ a) (x : V → ℝ) :
+    x ⬝ᵥ B *ᵥ x - (a + 3 * δ) * (x ⬝ᵥ x) ≤
+      x ⬝ᵥ mixedPencil B w v σ τ q c s r d t δ *ᵥ x := by
+  have hd := (diagonal_form_bounds (w + v) (fun i => add_nonneg (hw i) (hv i)) hcap x).2
+  have hdiag : diagonal (w + v) = diagonal w + diagonal v := (diagonal_add w v).symm
+  rw [hdiag, add_mulVec, dotProduct_add] at hd
+  simp only [mixedPencil, sub_mulVec, add_mulVec, smul_mulVec, dotProduct_sub,
+    dotProduct_add, dotProduct_smul, smul_eq_mul, coreDegree_form, hdiag]
+  nlinarith only [matching_loss w σ hw hwσ hq x, matching_loss v τ hv hvτ hr x,
+    mul_le_mul_of_nonneg_left hd ha]
+
+/-- On the positive spectral branch, the mixed pencil is injective when the core gap
+exceeds the shared budget. Strictly positive `δ` makes the constant direction negative
+even if one or both matching classes are empty. -/
+theorem mixedLaplacianPencil_injective [Nonempty V] {L : Matrix V V ℝ} (hL : L.IsSymm)
+    (hLone : L *ᵥ (1 : V → ℝ) = 0) (w v : V → ℝ) (σ τ : Equiv.Perm V)
+    (hσ : Function.Involutive σ) (hτ : Function.Involutive τ)
+    (hw : ∀ i, 0 ≤ w i) (hv : ∀ i, 0 ≤ v i) (hcap : ∀ i, w i + v i ≤ 1)
+    (hwσ : ∀ i, w (σ i) = w i) (hvτ : ∀ i, v (τ i) = v i)
+    {q c r d δ a μ : ℝ} (ha : 0 ≤ a) (hδ : 0 < δ)
+    (hq : 0 ≤ q) (hc : c ≤ 1) (hr : 0 ≤ r) (hd : d ≤ 1)
+    (hqa : q - q * c - δ ≤ a) (hra : r - r * d - δ ≤ a)
+    (hgap : ∀ x : V → ℝ, (1 : V → ℝ) ⬝ᵥ x = 0 → μ * (x ⬝ᵥ x) ≤ x ⬝ᵥ L *ᵥ x)
+    (hbudget : a + 3 * δ < μ) :
+    Function.Injective (mixedPencil L w v σ τ q c (-1) r d (-1) δ).mulVec := by
+  have hs := hL.add (((isSymm_diagonal w).smul c).add
+    ((weightedMatching_isSymm w σ hσ hwσ).smul (-1 : ℝ)) |>.smul q)
+  have hs' := hs.add (((isSymm_diagonal v).smul d).add
+    ((weightedMatching_isSymm v τ hτ hvτ).smul (-1 : ℝ)) |>.smul r)
+  have hsym : (mixedPencil L w v σ τ q c (-1) r d (-1) δ).IsSymm :=
+    hs'.sub ((isSymm_diagonal (fun i => 3 - (w + v) i)).smul δ)
+  apply Matrix.mulVec_injective_of_pos_on_orthogonal hsym (e := 1)
+  · intro x hx hx0
+    have hn : 0 < x ⬝ᵥ x :=
+      (sum_nonneg fun i _ => mul_self_nonneg (x i)).lt_of_ne' (mt dotProduct_self_eq_zero.mp hx0)
+    have hlo := mixedPencil_lower_bound L w v σ τ hw hv hcap hwσ hvτ ha
+      (q := q) (c := c) (s := -1) (r := r) (d := d) (t := -1) (δ := δ)
+      (by simpa [abs_of_nonneg hq] using hqa) (by simpa [abs_of_nonneg hr] using hra) x
+    exact lt_of_lt_of_le (sub_pos.mpr ((mul_lt_mul_of_pos_right hbudget hn).trans_le
+      (hgap x hx))) hlo
+  · have hp : 0 < ∑ i, (3 - (w i + v i)) :=
+      sum_pos (fun i _ => by linarith [hcap i]) univ_nonempty
+    have h₁ := mul_nonneg hq (mul_nonneg (sub_nonneg.mpr hc)
+      (show 0 ≤ ∑ i, w i from sum_nonneg fun i _ => hw i))
+    have h₂ := mul_nonneg hr (mul_nonneg (sub_nonneg.mpr hd)
+      (show 0 ≤ ∑ i, v i from sum_nonneg fun i _ => hv i))
+    simp only [mixedPencil, sub_mulVec, add_mulVec, smul_mulVec, dotProduct_sub, dotProduct_add,
+      dotProduct_smul, smul_eq_mul, hLone, dotProduct_zero, weightedMatching_mulVec_one]
+    simp only [coreDegree, dotProduct, mulVec_diagonal, Pi.one_apply, Pi.add_apply, one_mul,
+      mul_one]
+    nlinarith only [h₁, h₂, mul_pos hδ hp]
 
 end Cslib.MatchingPencil
