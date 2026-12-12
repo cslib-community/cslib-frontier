@@ -246,15 +246,14 @@ private structure SetupBlockPost {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem 
   n2_eq : y.regs LptwyReg.n2Reg = lptwyBlock n d
   mem_eq : y.mem = (Data.init (encodeLptwyInput d reps sys) : Data 38).mem
 
-private def boolToZMod2Equiv : Bool ≃ ZMod 2 where
-  toFun b := if b then 1 else 0
-  invFun a := decide (a = 1)
-  left_inv b := by cases b <;> decide
-  right_inv a := by rcases ZMod.eq_zero_or_one a with rfl | rfl <;> decide
-
 private def flatToMat (r m : ℕ) :
     (Fin (r * m) → Bool) ≃ Matrix (Fin r) (Fin m) (ZMod 2) :=
-  (Equiv.arrowCongr (finProdFinEquiv (m := r) (n := m)).symm boolToZMod2Equiv).trans
+  (Equiv.arrowCongr (finProdFinEquiv (m := r) (n := m)).symm
+    ({ toFun := fun b => if b then 1 else 0
+       invFun := fun a => decide (a = 1)
+       left_inv := fun b => by cases b <;> decide
+       right_inv := fun a => by rcases ZMod.eq_zero_or_one a with rfl | rfl <;> decide } :
+      Bool ≃ ZMod 2)).trans
     (Equiv.curry (Fin r) (Fin m) (ZMod 2))
 
 private theorem flatToMat_apply {r m : ℕ} (f : Fin (r * m) → Bool) (j : Fin r) (i : Fin m) :

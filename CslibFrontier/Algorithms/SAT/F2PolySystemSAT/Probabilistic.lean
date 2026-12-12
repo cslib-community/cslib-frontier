@@ -94,13 +94,6 @@ private theorem zmod2_one_add_eq_one_sub (a : ZMod 2) : (1 : ZMod 2) + a = 1 - a
 private theorem zmod2_add_one_add_one (a : ZMod 2) : a + 1 + 1 = a := by
   rcases ZMod.eq_zero_or_one a with rfl | rfl <;> decide
 
-private theorem zmod2_neg_one_pow_zsmul (k : ℕ) (a : ZMod 2) : (-1 : ℤ) ^ k • a = a := by
-  rcases ZMod.eq_zero_or_one a with rfl | rfl
-  · exact smul_zero _
-  · rw [zsmul_eq_mul, mul_one, Int.cast_pow, Int.cast_neg, Int.cast_one]
-    have hneg : (-1 : ZMod 2) = 1 := by decide
-    rw [hneg, one_pow]
-
 /-- `F2Poly.evalMono` agrees with `Cslib.BitString.monomial (ZMod 2)` on the support set of
 `mono`. -/
 private theorem evalMono_eq_monomial {n : ℕ} (mono : List (Fin n)) (x : BitString n) :
@@ -143,7 +136,9 @@ private theorem subsetMobius_eq_subsetZeta_zmod2 {ι : Type*} (f : Finset ι →
     (S : Finset ι) :
     subsetMobius f S = subsetZeta f S := by
   simp only [subsetMobius, subsetZeta]
-  exact Finset.sum_congr rfl fun T _ => zmod2_neg_one_pow_zsmul (#S - #T) (f T)
+  refine Finset.sum_congr rfl fun T _ => ?_
+  have hneg : (-1 : ZMod 2) = 1 := by decide
+  rw [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, hneg, one_pow, one_mul]
 
 /-- Over `ZMod 2`, the subset zeta transform is an exact involution. -/
 private theorem subsetZeta_subsetZeta_zmod2 {ι : Type*} (f : Finset ι → ZMod 2) :
