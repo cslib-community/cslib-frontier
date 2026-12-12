@@ -110,8 +110,8 @@ theorem Closed.incidenceGraph_incident_iff (D : Closed G) (v : Fin n) (e : Fin m
 
 /-- Integer positions and cycle-erased unit routes in their original vertex and edge orders. -/
 @[expose] def Closed.orthogonalDrawing (D : Closed G) : Cslib.Complexity.Graph.OrthogonalDrawing :=
-  (List.ofFn (fun v : Fin n => integerPoint (D.vertex v)),
-    List.ofFn (fun e : Fin m => (D.path e).unitRoute))
+  ⟨List.ofFn (fun v : Fin n => integerPoint (D.vertex v)),
+    List.ofFn (fun e : Fin m => (D.path e).unitRoute)⟩
 
 private theorem getD_ofFn {α : Type*} (f : Fin m → α) (i : Fin m) (a : α) :
     (List.ofFn f).getD i.val a = f i := by
@@ -130,7 +130,7 @@ theorem Closed.drawingPosition (D : Closed G) (v : Fin n) :
   exact getD_ofFn _ v _
 
 private theorem route_getD (D : Closed G) (i : Fin m) :
-    D.orthogonalDrawing.2.getD i.val [] = (D.path i).unitRoute := getD_ofFn _ i []
+    D.orthogonalDrawing.routes.getD i.val [] = (D.path i).unitRoute := getD_ofFn _ i []
 
 private theorem edge_get (D : Closed G) (i : ℕ) (hi : i < D.incidenceGraph.edges.length) :
     D.incidenceGraph.edges[i] =
@@ -139,7 +139,7 @@ private theorem edge_get (D : Closed G) (i : ℕ) (hi : i < D.incidenceGraph.edg
   List.getElem_ofFn _
 
 private theorem drawing_endpoints (D : Closed G) (i : ℕ) (hi : i < D.incidenceGraph.edges.length) :
-    let r := D.orthogonalDrawing.2.getD i []
+    let r := D.orthogonalDrawing.routes.getD i []
     let a := Cslib.Complexity.Graph.drawingPosition D.incidenceGraph D.orthogonalDrawing
       D.incidenceGraph.edges[i].1
     let b := Cslib.Complexity.Graph.drawingPosition D.incidenceGraph D.orthogonalDrawing
@@ -154,7 +154,7 @@ private theorem drawing_endpoints (D : Closed G) (i : ℕ) (hi : i < D.incidence
 private theorem drawing_avoids (D : Closed G) (i : ℕ) (hi : i < D.incidenceGraph.edges.length)
     (v : ℕ) (hv : v ∈ D.incidenceGraph.vertices)
     (hp : realPoint (Cslib.Complexity.Graph.drawingPosition D.incidenceGraph
-      D.orthogonalDrawing v) ∈ support (D.orthogonalDrawing.2.getD i [])) :
+      D.orthogonalDrawing v) ∈ support (D.orthogonalDrawing.routes.getD i [])) :
     v = D.incidenceGraph.edges[i].1 ∨ v = D.incidenceGraph.edges[i].2 := by
   let e : Fin m := ⟨i, by simpa only [Closed.incidenceGraph, List.length_ofFn] using hi⟩
   let x : Fin n := ⟨v, List.mem_range.1 hv⟩
@@ -165,8 +165,8 @@ private theorem drawing_avoids (D : Closed G) (i : ℕ) (hi : i < D.incidenceGra
 
 private theorem drawing_contacts (D : Closed G) (i : ℕ) (hi : i < D.incidenceGraph.edges.length)
     (j : ℕ) (hj : j < D.incidenceGraph.edges.length) (hij : i ≠ j) (p : ℝ × ℝ)
-    (hp : p ∈ support (D.orthogonalDrawing.2.getD i []))
-    (hq : p ∈ support (D.orthogonalDrawing.2.getD j [])) :
+    (hp : p ∈ support (D.orthogonalDrawing.routes.getD i []))
+    (hq : p ∈ support (D.orthogonalDrawing.routes.getD j [])) :
     ∃ v ∈ D.incidenceGraph.vertices,
       (v = D.incidenceGraph.edges[i].1 ∨ v = D.incidenceGraph.edges[i].2) ∧
       (v = D.incidenceGraph.edges[j].1 ∨ v = D.incidenceGraph.edges[j].2) ∧

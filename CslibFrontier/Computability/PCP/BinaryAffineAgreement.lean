@@ -40,7 +40,7 @@ section
 
 variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)
   (prepare : α → BinaryAffineVerifierInput)
-  (checkLabeling checkQuotient : α × List Bool → WordOracleComp Op Bool)
+  (checkLabeling checkQuotient : α × List Bool → FunctionOracleComp Op Bool)
   (a : α)
   [Fact (Irreducible (polyOfBits ((prepare a).modulusTail ++ [true])))]
 

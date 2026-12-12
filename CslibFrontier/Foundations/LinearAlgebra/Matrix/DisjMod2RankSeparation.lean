@@ -221,7 +221,7 @@ theorem rank_mod2Matrix_le_two (k : ℕ) : (mod2Matrix k).rank ≤ 2 := by
   have hs : mod2Matrix k = vecMulVec p (fun _ => 1) + vecMulVec (fun _ => 1) p := by
     ext x y
     simp only [mod2Matrix, Matrix.add_apply, of_apply, vecMulVec_apply, mul_one, one_mul, p]
-  exact hs ▸ (rank_add_le _ _).trans
+  exact hs ▸ (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
     (Nat.add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
 
 /-- Tightness of `MOD_2` `𝔽₂`-rank: exact rank `2` for every `k ≥ 1`. -/

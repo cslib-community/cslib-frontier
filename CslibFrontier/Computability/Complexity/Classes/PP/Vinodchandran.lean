@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Threshold
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Computability.Complexity.Classes.Toda
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
@@ -814,7 +815,7 @@ private theorem scSound_badPrime_sum {φ : CNF ℕ} {Δ : ℕ} (hΔ_pos : 0 < Δ
         simpa only [scPrimeCount, List.length_ofFn] using
           BitString.binaryValue_lt_two_pow (List.ofFn u)
       have hlt : BitString.binaryValue (List.ofFn u) < ps.length := hlt_k.trans_le hk_len
-      rwa [List.getD_eq_getElem _ _ hlt, ← List.getD_eq_getElem ps 2 hlt]
+      rwa [List.getD_congr_default hlt _ 2]
     · exact List.ofFn_injective (BitString.binaryValue_injective_of_length_eq
         (by rw [List.length_ofFn, List.length_ofFn]) (congrArg Fin.val huv))
   have h6m : 6 * φ.numVars ≤ 2 ^ scPrimeBits φ := by

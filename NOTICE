@@ -149,5 +149,5 @@ The files under tools/hw/opentitan-aes/upstream/ are copied unmodified from Open
 https://github.com/lowRISC/opentitan, revision 5b9b68456fbfad3f23f837c9fe025561b0c6e9a4
 (Copyright lowRISC contributors (OpenTitan project)), under the Apache License, Version 2.0
 (tools/hw/opentitan-aes/upstream/LICENSE). Patch stacks under tools/hw/opentitan-aes/patches/
-modify copies of them. The netlist data generated from them by tools/hw/opentitan-aes/generate.sh
-(CslibFrontierTests/AesWddl/) is a derived work of these files.
+modify copies of them. Data generated from them by the tools under tools/hw/ is a derived work
+of these files.

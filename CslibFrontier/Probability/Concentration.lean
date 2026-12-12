@@ -46,6 +46,10 @@ statements.
   `true` draws in `N` i.i.d. Boolean trials.
 * `Cslib.Probability.PMF.pi_iid_freq_hoeffding_union`: simultaneous two-sided finite Hoeffding
   union bound for empirical frequencies across a finite family of independent i.i.d. trials.
+* `Cslib.Probability.PMF.card_abs_avg_sub_mean_ge_le` and
+  `Cslib.Probability.PMF.exists_samples_avg_close`: finite-sample counting form of two-sided
+  Hoeffding's inequality (`[Hoeffding1963]`, Section 2, Theorem 2, eq. (2.6)) and the resulting
+  union-bound existence of deterministic samples for a finite family of Boolean predicates.
 
 ## References
 
@@ -330,6 +334,91 @@ theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] [De
     (fun _ ⟨i, hi⟩ => ⟨i, Finset.mem_univ i, hi⟩) fun i _ => hcoord i).trans_eq ?_
   rw [Finset.card_univ]
   ring
+
+/-- **Finite-sample two-sided Hoeffding tail bound** ([Hoeffding1963], Section 2, Theorem 2,
+eq. (2.6), p. 16): for a Boolean predicate `f : Ω → Bool` on a nonempty finite sample space `Ω`,
+the number of `T`-tuples (`1 ≤ T`) whose empirical average deviates from the true mean `p` by at
+least `δ ≥ 0` is at most `2 * |Ω| ^ T * exp (-2 * T * δ ^ 2)`. -/
+theorem card_abs_avg_sub_mean_ge_le {Ω : Type*} [Fintype Ω] [Nonempty Ω]
+    (f : Ω → Bool) {T : ℕ} (hT : 1 ≤ T) {δ : ℝ} (hδ : 0 ≤ δ) :
+    let p : ℝ := ((Finset.univ.filter fun r : Ω => f r = true).card : ℝ) / (Fintype.card Ω : ℝ)
+    ((Finset.univ.filter fun rs : Fin T → Ω =>
+        δ ≤ |(∑ t : Fin T, ((f (rs t)).toNat : ℝ)) / (T : ℝ) - p|).card : ℝ) ≤
+      2 * (Fintype.card Ω : ℝ) ^ T * Real.exp (-2 * (T : ℝ) * δ ^ 2) := by
+  classical
+  intro p
+  have hT_pos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
+  have hmean :
+      ∑ r : Ω, ((uniformOfFintype Ω) r).toReal * ((f r).toNat : ℝ) = p := by
+    rw [sum_uniformOfFintype_toReal_mul, Finset.expect_eq_sum_div_card, Finset.card_univ]
+    congr 1
+    rw [Finset.card_filter, Nat.cast_sum]
+    exact Finset.sum_congr rfl fun r _ => by cases f r <;> simp
+  have hprob := pi_sum_abs_sub_mean_ge_card_mul
+    (fun _ : Fin T => uniformOfFintype Ω) (fun _ r => ((f r).toNat : ℝ))
+    (fun _ r _ => by cases f r <;> simp) hδ
+  simp only [hmean, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hprob
+  have hevent : {rs : Fin T → Ω | δ ≤ |(∑ t : Fin T, ((f (rs t)).toNat : ℝ)) / (T : ℝ) - p|} =
+      {rs | (T : ℝ) * δ ≤ |(∑ t : Fin T, ((f (rs t)).toNat : ℝ)) - (T : ℝ) * p|} := by
+    ext rs
+    have hmul : (∑ t : Fin T, ((f (rs t)).toNat : ℝ)) - (T : ℝ) * p =
+        (T : ℝ) * ((∑ t : Fin T, ((f (rs t)).toNat : ℝ)) / (T : ℝ) - p) := by
+      field_simp [hT_pos.ne']
+    simp only [Set.mem_ofPred_eq, hmul, abs_mul, abs_of_pos hT_pos, mul_le_mul_iff_right₀ hT_pos]
+  rw [← hevent] at hprob
+  have hcard := card_filter_pi_le_of_toOuterMeasure_le _ hprob
+  rw [Fintype.card_fin] at hcard
+  exact hcard.trans_eq (by ring)
+
+/-- **Finite-sample two-sided Hoeffding union bound** ([Hoeffding1963], Section 2, Theorem 2,
+eq. (2.6), p. 16): given a finite index type `X`, a nonempty finite sample space `Ω`, a predicate
+`F : X → Ω → Bool`, and `1 ≤ T`, `δ ≥ 0` satisfying `2 * |X| * exp (-2 * T * δ ^ 2) < 1`, there
+exist `T` deterministic samples `rs : Fin T → Ω` whose empirical averages approximate the true
+means of `F x` within `< δ` simultaneously for every `x : X`. -/
+theorem exists_samples_avg_close {X Ω : Type*} [Fintype X] [Fintype Ω] [Nonempty Ω]
+    (F : X → Ω → Bool) {T : ℕ} (hT : 1 ≤ T) {δ : ℝ} (hδ : 0 ≤ δ)
+    (hunion : 2 * (Fintype.card X : ℝ) * Real.exp (-2 * (T : ℝ) * δ ^ 2) < 1) :
+    ∃ rs : Fin T → Ω, ∀ x : X,
+      |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
+        ((Finset.univ.filter fun r : Ω => F x r = true).card : ℝ) / (Fintype.card Ω : ℝ)| < δ := by
+  classical
+  have hΩT_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) ^ T :=
+    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) T
+  set bad := Finset.univ.biUnion fun x : X =>
+    Finset.univ.filter fun rs : Fin T → Ω =>
+      δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
+        ((Finset.univ.filter fun r : Ω => F x r = true).card : ℝ) / (Fintype.card Ω : ℝ)|
+  have hbad_lt : (bad.card : ℝ) < (Fintype.card Ω : ℝ) ^ T := by
+    have hbu : (bad.card : ℝ) ≤ ∑ x : X,
+        ((Finset.univ.filter fun rs : Fin T → Ω =>
+          δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
+            ((Finset.univ.filter fun r : Ω => F x r = true).card : ℝ) /
+              (Fintype.card Ω : ℝ)|).card : ℝ) := by
+      rw [← Nat.cast_sum]
+      exact Nat.cast_le.mpr Finset.card_biUnion_le
+    set E := Real.exp (-2 * (T : ℝ) * δ ^ 2)
+    have hsum_le : ∑ x : X,
+        ((Finset.univ.filter fun rs : Fin T → Ω =>
+          δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
+            ((Finset.univ.filter fun r : Ω => F x r = true).card : ℝ) /
+              (Fintype.card Ω : ℝ)|).card : ℝ) ≤
+        (2 * (Fintype.card X : ℝ) * E) * (Fintype.card Ω : ℝ) ^ T := by
+      calc _ ≤ ∑ _x : X, (2 * (Fintype.card Ω : ℝ) ^ T * E) :=
+            Finset.sum_le_sum fun x _ => card_abs_avg_sub_mean_ge_le (F x) hT hδ
+        _ = (2 * (Fintype.card X : ℝ) * E) * (Fintype.card Ω : ℝ) ^ T := by
+            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+            ring
+    exact (hbu.trans hsum_le).trans_lt
+      ((mul_lt_mul_of_pos_right hunion hΩT_pos).trans_eq (one_mul _))
+  have hbad_lt_nat : bad.card < (Finset.univ : Finset (Fin T → Ω)).card := by
+    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
+    exact_mod_cast hbad_lt
+  obtain ⟨rs, _, hrs_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hbad_lt_nat
+  refine ⟨rs, fun x => ?_⟩
+  by_contra hge
+  push Not at hge
+  exact hrs_not (Finset.mem_biUnion.mpr
+    ⟨x, Finset.mem_univ x, Finset.mem_filter.mpr ⟨Finset.mem_univ rs, hge⟩⟩)
 
 end Average
 

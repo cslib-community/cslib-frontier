@@ -44,7 +44,13 @@ the `q`-Strong Diffie–Hellman assumption `Cslib.Crypto.BonehBoyenSig.QSDHHard`
    satisfy the subgroup quotient identity at `ζ`, or the explicit `τ`-free extractor
    `plookupKZGExtract` (which reads only the SRS, the committed polynomials, and the proof) returns
    `some (z, w)` with `τ ≠ z`, `w = (τ - z)⁻¹ • g₀`, and `e(w, [τ]₁ - z • g₁) = g_T`.
-3. **Word-level strict-PPT reduction to `QSDHHard` (`plookupKZGTranscriptBindGame`,
+3. **Known-polynomial escape probability (`plookupKZGEscape`, `plookupKZG_escape_prob_le`)**: for
+   fixed `(fPoly, tPoly, h₁Poly, h₂Poly)` of degree `≤ tSrs` with some `fPoly(ω ^ i)` outside the
+   table values `tPoly(ω ^ k)`, adaptive degree-`≤ tSrs` strategies `zStrat β γ` and `qStrat β γ v`,
+   and arbitrary evaluation and opening strategies, the probability over uniform `(β, γ, v, ζ)`
+   that `plookupKZGVerify` accepts without `plookupKZGExtract` returning a valid shifted-trapdoor
+   witness is at most `(4 * d + 3 * tSrs + 8) / q`, by `plookupIOP_sound_le` at `D = tSrs`.
+4. **Word-level strict-PPT reduction to `QSDHHard` (`plookupKZGTranscriptBindGame`,
    `plookupTranscriptToQSDH`, `isPPT_plookupTranscriptToQSDH`,
    `succProbability_plookupKZGTranscriptBindGame_le_qsdhGame`,
    `negligible_plookupKZGTranscriptBindGame_of_qsdhHard`)**: exact zero-loss uniform strict-PPT
@@ -55,20 +61,21 @@ the `q`-Strong Diffie–Hellman assumption `Cslib.Crypto.BonehBoyenSig.QSDHHard`
 ## Scope
 
 This module formalizes the KZG-compiled algebraic verifier, its completeness, an
-evaluation-check-or-extraction step, and word-level transcript evaluation binding under
-`BonehBoyenSig.QSDHHard`; no primary-source theorem or section locators or `register_result` entry
-are claimed. These are original steps toward
+evaluation-check-or-extraction step, a known-polynomial escape-probability bound, and word-level
+transcript evaluation binding under `BonehBoyenSig.QSDHHard`; no primary-source theorem or section
+locators or `register_result` entry are claimed. These are original steps toward
 soundness of the KZG-compiled Plookup argument (tracked in #13158), not that soundness theorem
-itself: neither the
-extraction step nor the binding reduction extracts a lookup witness from an arbitrary prover. Key
-boundaries:
+itself: none of the extraction step, the escape-probability bound and the binding reduction
+extracts a lookup witness from an arbitrary prover. Key boundaries:
 
 * Completeness (`plookupKZG_complete`) inherits the fixed-shape subgroup padding (`n = d + 1`,
   subgroup size `d + 2`) and nonzero grand-product denominator assumption from
   `plookupIOP_complete`.
-* The extraction step (`plookupKZGVerify_evalCheck_or_extractTrapdoor`) assumes the prover's six
-  commitments arise from known degree-`≤ tSrs` polynomials (knowledge soundness / algebraic group
-  model extraction is out of scope).
+* The extraction step (`plookupKZGVerify_evalCheck_or_extractTrapdoor`) and the escape-probability
+  bound (`plookupKZG_escape_prob_le`) assume the prover's six commitments arise from known
+  degree-`≤ tSrs` polynomials (knowledge soundness / algebraic group model extraction is out of
+  scope). The escape-probability bound fixes the trapdoor `τ` and bounds only the event that the
+  extractor fails; it is not a computational reduction to `q`-SDH.
 * The computational reduction (`negligible_plookupKZGTranscriptBindGame_of_qsdhHard`) proves
   evaluation binding for the ten-slot KZG opening transcript on `QSDHInput P` (powers `[τ^i]₀` and
   `[τ]₁`); interactive Fiat–Shamir compilation and zero-knowledge blinding are out of scope.
@@ -90,6 +97,8 @@ boundaries:
   `Cslib.Crypto.Protocols.Plookup.plookupKZGExtract`: `τ`-free shifted-trapdoor extractor that
   compares each opened value with the honest evaluation and pairs a forged opening with the honest
   one.
+* `Cslib.Crypto.Protocols.Plookup.plookupKZGEscape`: the event that the compiled verifier accepts
+  while `plookupKZGExtract` returns no valid shifted-trapdoor witness.
 * `Cslib.Crypto.Protocols.Plookup.PlookupSlotWord`,
   `Cslib.Crypto.Protocols.Plookup.PlookupOpenWords`,
   `Cslib.Crypto.Protocols.Plookup.PlookupTranscriptBreak`,
@@ -108,6 +117,9 @@ boundaries:
 * `Cslib.Crypto.Protocols.Plookup.plookupKZGVerify_evalCheck_or_extractTrapdoor`: a verifying
   proof against honest commitments either passes the quotient identity at `ζ` or makes
   `plookupKZGExtract` return a valid shifted trapdoor witness.
+* `Cslib.Crypto.Protocols.Plookup.plookupKZG_escape_prob_le`: known-polynomial
+  `(4 * d + 3 * tSrs + 8) / q` bound on the probability of `plookupKZGEscape` for a witness
+  polynomial with an evaluation outside the table.
 * `Cslib.Crypto.Protocols.Plookup.plookupTranscriptExtractQSDH_sound`: every winning transcript
   break extracts a valid `q`-SDH witness.
 * `Cslib.Crypto.Protocols.Plookup.isPPT_plookupTranscriptToQSDH`,
@@ -132,6 +144,7 @@ namespace Cslib.Crypto.Protocols.Plookup
 
 open Polynomial Finset Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig
 open Cslib.Crypto.Protocols.KZG Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.PolynomialIOP (GrandProdChallenges)
 open scoped BigOperators ENNReal NNReal
 
 /-! ### Algebraic KZG Compilation -/
@@ -489,6 +502,73 @@ theorem plookupKZGVerify_evalCheck_or_extractTrapdoor (τ : ZMod (P.G₀.order d
     exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
   rw [heq] at hchk
   exact (plookupCheckEq_honest d ω β γ v ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly).mp hchk
+
+/-- Event predicate for `plookupKZG_escape_prob_le`: at challenges `ch`, `plookupKZGVerify` accepts
+the proof `(evals ch, opens ch)` against the honest commitments to
+`(fPoly, tPoly, h₁Poly, h₂Poly, zStrat ch.β ch.γ, qStrat ch.β ch.γ ch.α)`, while the `τ`-free
+extractor `plookupKZGExtract` does not return a valid shifted-trapdoor witness `(z, w)`. -/
+@[expose] def plookupKZGEscape (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) (d : ℕ)
+    (ω : ZMod (P.G₀.order desc))
+    (fPoly tPoly h₁Poly h₂Poly : Polynomial (ZMod (P.G₀.order desc)))
+    (zStrat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
+      Polynomial (ZMod (P.G₀.order desc)))
+    (qStrat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
+      Polynomial (ZMod (P.G₀.order desc)))
+    (evals : GrandProdChallenges (ZMod (P.G₀.order desc)) →
+      PlookupEvaluations (ZMod (P.G₀.order desc)))
+    (opens : GrandProdChallenges (ZMod (P.G₀.order desc)) →
+      PlookupOpenings (P.G₀.Carrier desc))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc))) : Prop :=
+  let srs := KZGSRS.setup P desc tSrs τ
+  let zPoly := zStrat ch.β ch.γ
+  let qPoly := qStrat ch.β ch.γ ch.α
+  plookupKZGVerify srs d ω ch.β ch.γ ch.α ch.ζ
+      (plookupKZGCommit srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly) (evals ch) (opens ch) = true ∧
+    ∀ z w, plookupKZGExtract srs ω ch.ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly
+        (evals ch) (opens ch) = some (z, w) →
+      ¬ (τ ≠ z ∧ w = (τ - z)⁻¹ • P.G₀.generator desc ∧
+        P.pair desc w (srs.g1Tau - z • P.G₁.generator desc) = P.GT.generator desc)
+
+/-- Known-polynomial step toward KZG-compiled Plookup soundness (#13158), not that soundness
+theorem: it assumes that the prover's commitments are the honest commitments to known polynomials
+of degree at most `tSrs`, the only degree bound an SRS representation gives. Fix
+`(fPoly, tPoly, h₁Poly, h₂Poly)` such that some subgroup evaluation `fPoly(ω ^ i)`,
+`i : Fin (d + 1)`, is not among the table values `tPoly(ω ^ k)`, `k : Fin (d + 2)`. Then for all
+adaptive strategies `zStrat β γ` and `qStrat β γ v` and all evaluation and opening strategies
+`evals ch` and `opens ch`, the probability over uniform challenges `ch` that `plookupKZGVerify`
+accepts without `plookupKZGExtract` returning a valid shifted-trapdoor witness
+(`plookupKZGEscape`) is at most `(4 * d + 3 * tSrs + 8) / q`, by `plookupIOP_sound_le` at
+`D = tSrs`. -/
+theorem plookupKZG_escape_prob_le (τ : ZMod (P.G₀.order desc)) {d : ℕ}
+    {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : d + 1 ≤ tSrs)
+    {fPoly tPoly h₁Poly h₂Poly : Polynomial (ZMod (P.G₀.order desc))}
+    (hf : fPoly.natDegree ≤ tSrs) (ht : tPoly.natDegree ≤ tSrs)
+    (hh₁ : h₁Poly.natDegree ≤ tSrs) (hh₂ : h₂Poly.natDegree ≤ tSrs)
+    (zStrat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
+      Polynomial (ZMod (P.G₀.order desc)))
+    (hz : ∀ β γ, (zStrat β γ).natDegree ≤ tSrs)
+    (qStrat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
+      Polynomial (ZMod (P.G₀.order desc)))
+    (hq : ∀ β γ v, (qStrat β γ v).natDegree ≤ tSrs)
+    (evals : GrandProdChallenges (ZMod (P.G₀.order desc)) →
+      PlookupEvaluations (ZMod (P.G₀.order desc)))
+    (opens : GrandProdChallenges (ZMod (P.G₀.order desc)) →
+      PlookupOpenings (P.G₀.Carrier desc))
+    (hbad : ∃ i : Fin (d + 1),
+      fPoly.eval (ω ^ i.val) ∉ Set.range fun k : Fin (d + 2) => tPoly.eval (ω ^ k.val)) :
+    (PMF.uniformOfFintype (GrandProdChallenges (ZMod (P.G₀.order desc)))).toOuterMeasure
+        {ch | plookupKZGEscape tSrs τ d ω fPoly tPoly h₁Poly h₂Poly zStrat qStrat evals opens
+          ch} ≤
+      ((4 * d + 3 * tSrs + 8 : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞) := by
+  have hsound := plookupIOP_sound_le hω htSrs hf ht hh₁ hh₂ zStrat hz qStrat
+    (fun β γ v => (Nat.add_le_add_right (hq β γ v) _).trans (by omega)) hbad
+  rw [ZMod.card] at hsound
+  refine (MeasureTheory.measure_mono fun ch hesc => ?_).trans hsound
+  obtain ⟨hver, hno⟩ := hesc
+  rcases plookupKZGVerify_evalCheck_or_extractTrapdoor τ d ω ch.β ch.γ ch.α ch.ζ hf ht hh₁ hh₂
+    (hz ch.β ch.γ) (hq ch.β ch.γ ch.α) hver with hid | ⟨z, w, hext, htrap⟩
+  · exact hid
+  · exact absurd htrap (hno z w hext)
 
 end AlgebraicKZG
 

@@ -115,7 +115,8 @@ theorem logDenom_mul_derivative_logSeries (i : Fin n) :
     have h := congrArg (PowerSeries.rescale ((i : ℕ) + 1 : F))
       (PowerSeries.derivative_log_mul_one_add_X (A := F))
     rw [map_mul, map_add, map_one, PowerSeries.rescale_X] at h
-    rw [logSeries, PowerSeries.derivative_rescale, Algebra.smul_def, mul_assoc, h, mul_one]
+    rw [logSeries, Cslib.ForMathlib.PowerSeries.derivative_rescale, Algebra.smul_def, mul_assoc, h,
+      mul_one]
     rfl
   have h₂ := congrArg (fun p : F[X] => (p : F⟦X⟧)) (logCoeff_mul (F := F) i)
   simp only [Polynomial.coe_mul, Polynomial.coe_add, Polynomial.coe_one, Polynomial.coe_C,
@@ -516,7 +517,7 @@ include hV in
 degree at most `n * r ^ 2`. -/
 theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (Fin r) F V) :
     ∃ w : F[X], w.natDegree ≤ n * r ^ 2 ∧
-      (logDeriv F n).wronskian
+      Cslib.ForMathlib.Derivation.wronskian (logDeriv F n)
         (fun j => MvPolynomial.map (algebraMap F F[X]) (g j : MvPolynomial (Fin n) F)) =
         MvPolynomial.C w := by
   classical
@@ -663,10 +664,11 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
         (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) :=
     hstep.iterate_right m x
   -- the Wronskian of the series is the polynomial `w`
-  have hWh : (logDelta F n).wronskian h = (w : F⟦X⟧) := by
+  have hWh : Cslib.ForMathlib.Derivation.wronskian (logDelta F n) h = (w : F⟦X⟧) := by
     have h₁ := congrArg (MvPolynomial.aeval (logSeries F n)) hW
-    rw [MvPolynomial.aeval_C, Derivation.wronskian, AlgHom.map_det] at h₁
-    rw [Derivation.wronskian, ← (show algebraMap F[X] F⟦X⟧ w = (w : F⟦X⟧) by
+    rw [MvPolynomial.aeval_C, Cslib.ForMathlib.Derivation.wronskian, AlgHom.map_det] at h₁
+    rw [Cslib.ForMathlib.Derivation.wronskian,
+      ← (show algebraMap F[X] F⟦X⟧ w = (w : F⟦X⟧) by
       simp [PowerSeries.algebraMap_apply']), ← h₁]
     refine congrArg det (Matrix.ext fun m j => ?_)
     simp only [AlgHom.mapMatrix_apply, Matrix.map_apply, Derivation.wronskianMatrix,
@@ -712,7 +714,7 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
       fun m => (logDelta F n)^[m] (Ψ f)).det = algebraMap F F⟦X⟧ (u j₀) * (w : F⟦X⟧) := by
     have h₀ := det_updateCol_sum ((logDelta F n).wronskianMatrix h) j₀
       fun j => algebraMap F F⟦X⟧ (u j)
-    rw [← hWh, Derivation.wronskian, ← smul_eq_mul, ← h₀]
+    rw [← hWh, Cslib.ForMathlib.Derivation.wronskian, ← smul_eq_mul, ← h₀]
     exact congrArg det (congrArg _ (funext hlin))
   have hdvdw : PowerSeries.X ^ k ∣ (w : F⟦X⟧) := by
     refine ((isUnit_iff_ne_zero.2 hj₀).map (algebraMap F F⟦X⟧)).dvd_mul_left.1 ?_
@@ -829,7 +831,7 @@ theorem isHittingSet_logHittingSet (r d : ℕ) :
     (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' _
       ((range (d * B + 1)).image fun k : ℕ => (k : F)) (fun x hx => ?_) ?_)
   · obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
-    rw [MvPolynomial.eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact not_not.1 fun h => hall ⟨_, mem_image.2 ⟨k, hk, rfl⟩, h⟩
   · rw [card_image_of_injective _ Nat.cast_injective, card_range]
     exact Nat.lt_succ_of_le
