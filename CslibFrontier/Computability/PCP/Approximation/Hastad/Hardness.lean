@@ -385,7 +385,7 @@ private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪
     (happrox : ∀ x, P x → ρ * (1 - uval x) * len x ≤ (len x : ℝ) - u x) :
     (PromiseProblem.gapMax (fun x => 1 - uval x) (fun _ => c) (fun _ => s)).restrict {x | P x} ∈
       PromiseP enc := by
-  obtain ⟨a, b, hb, hsq, hqρc⟩ := exists_nat_div_nat_btwn hs0 hsρc
+  obtain ⟨a, b, hb, hsq, hqρc⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hs0 hsρc) hsρc
   have hiff (x : α) :
       a * len x + b * u x ≤ b * len x ↔ (a : ℝ) / b * len x ≤ (len x : ℝ) - u x :=
     Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb

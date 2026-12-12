@@ -311,6 +311,21 @@ theorem witness_blockSwitching :
   exact (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
     ⟨ω₀, hnot, Cslib.Probability.PMF.mem_support_uniformOfFintype ω₀⟩
 
+/-- At the first positive size the finite bundle includes level zero and a `Res(1)`
+refutation witness, without assuming a `Res(0)` refutation exists. -/
+example : ¬ (ResKHierarchy.resKHierarchyCNF 0 1).Satisfiable ∧
+    ResK.RefutableInSize 1 (ResKHierarchy.resKHierarchyCNF 0 1)
+      (ResKHierarchy.resKUpperConst 0 * 1 ^ 3) := by
+  obtain ⟨hunsat, _, hupper, _⟩ :=
+    ResKHierarchy.resK_strict_hierarchy_exponential (k := 0) (n := 1) le_rfl
+  exact ⟨hunsat, hupper⟩
+
+/-- The canonical-resolution bound applies just below the old `n ≥ 8` cutoff. -/
+example {s : ℕ} (h : (ResKHierarchy.resKHierarchyCNF 1 7).RefutableInSize s) :
+    1 ≤ 3 * s := by
+  simpa using
+    (ResKHierarchy.resolution_vs_res2_exponential_separation (n := 7) (by decide)).2.2.2 s h
+
 /-- Concrete non-vacuous instantiation of the `Res(1)` vs `Res(2)` separation at `n = 650`
 (yielding `8 ≤ 3 * s`, hence `s ≥ 3`) and the superpolynomial separation at `k = 2, d = 3`. -/
 theorem witness_resK_hierarchy :

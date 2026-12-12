@@ -133,7 +133,7 @@ private theorem sum_subsets [Fintype κ] [DecidableEq κ] (d : ℕ) (f : ℕ →
   rw [Finset.sum_congr rfl fun t ht => congrArg f (Finset.mem_powersetCard.mp ht).2,
     Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul, mul_comm]
 
-variable [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
+variable [Fintype ι] [DecidableEq ι] [Fintype κ]
 
 private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
     (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0) {d : ℕ} (hd : 0 < d) :
@@ -157,7 +157,7 @@ private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Fi
   rw [he, ← Finset.sum_mul, ← sub_mul, abs_mul,
     show |s x| = 1 by simp [s, apply_ite abs], mul_one, sum_subsets, weight_error _ _ hd]
 
-private theorem weighted_rank_frobenius (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
+private theorem weighted_rank_frobenius [DecidableEq κ] (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
     (A : (ι → Bool) → Finset κ)
     (hr : ∀ t : Finset κ, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
       {x | t ⊆ A x} = rectangle X U V) (d : ℕ) :
@@ -282,7 +282,7 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
   rw [sq_abs, hn, he]
   exact sq_signedCount_quadForm_rectangle_mul_le Q X U V
 
-omit [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
+omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
 private theorem subset_rectangles_of_singletons (X : Set ι)
     (A : (ι → Bool) → Finset κ)
     (hr : ∀ s, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
@@ -317,7 +317,6 @@ theorem abs_correlation_quadForm_le_of_binomialTail (Q : Matrix ι ι (ZMod 2)) 
       (add_le_add (signed_error {x | BitString.quadForm Q x} T A hT hd)
         (weighted_rectangles Q X A (subset_rectangles_of_singletons X A hr) d))
 
-omit [DecidableEq κ] in
 /-- **Second-moment inclusion--exclusion bound.** The rank of the truncated sign-polynomial
 matrix is at most the number of rectangle intersections of degree at most `d`, while its
 Frobenius norm is exactly the second moment `P` below. This can be strictly sharper than
@@ -352,7 +351,6 @@ theorem abs_correlation_quadForm_le_of_binomialTailL2
     simpa only [sub_add_cancel] using (abs_add_le (x - y) y).trans (add_le_add hx hy)
   exact aux (signed_error _ T A hT hd) hmain
 
-omit [DecidableEq κ] in
 /-- Control the Frobenius term by the first and second moments of the binomial approximation
 error. The degree-`d` sign polynomial has squared value at most `1 + 4e + 4e²` on an input
 whose error magnitude is `2e`. -/
