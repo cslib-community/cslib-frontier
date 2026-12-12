@@ -18,13 +18,6 @@ public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.ConcentrationW2
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.HittingLemmas
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.MvPolynomial.Supported
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.RingTheory.AlgebraicIndependent.Defs
 import Mathlib.RingTheory.MvPolynomial.Tower
 
 /-!
