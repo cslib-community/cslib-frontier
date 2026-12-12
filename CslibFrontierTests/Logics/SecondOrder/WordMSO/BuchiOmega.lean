@@ -246,22 +246,29 @@ theorem witness_kernel_emptiness :
 /-! ### 3. Kernel-evaluated computable `S1S` satisfiability and validity tests -/
 
 /-- Kernel-evaluated (`decide`) `S1S` satisfiability and validity checks exercising
-`FinBuchi.compl`, `FinBuchi.inter`, `FinBuchi.projVar`, and `FinBuchi.unext`. -/
+`FinBuchi.compl`, `FinBuchi.inter`, `FinBuchi.projVar`, and `FinBuchi.unext`, together with
+soundness (`s1sSatTest_eq_true_iff`) for the nonempty language witness. -/
 theorem witness_s1s_decision :
     s1sSatTest (Formula.falsum : Sentence Bool) = false ∧
     s1sSatTest (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool) = true ∧
     (Sentence.omegaLanguage
       (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).toSet.Nonempty ∧
     s1sSatTest (Formula.imp .falsum .falsum : Sentence Bool) = true ∧
-    s1sValidTest (Formula.falsum : Sentence Bool) = false ∧
+    s1sValidTest (Formula.falsum : Sentence Bool) = false := by
+  refine ⟨by decide, by decide, ?_, by decide, by decide⟩
+  exact (s1sSatTest_eq_true_iff
+    (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).1 (by decide)
+
+/-- Completeness check of `s1sValidTest` against the semantic tautology `⊥ → ⊥`.
+Nested `FinBuchi.compl` calls in `s1sValidTest (.imp .falsum .falsum)` construct profile-class
+products of size `2 ^ (4 * N ^ 2)`, so this validity check is established via
+`s1sValidTest_eq_true_iff` rather than kernel `decide`. -/
+theorem witness_s1s_valid_top :
     s1sValidTest (Formula.imp .falsum .falsum : Sentence Bool) = true := by
-  refine ⟨by decide, by decide, ?_, by decide, by decide, ?_⟩
-  · exact (s1sSatTest_eq_true_iff
-      (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).1 (by decide)
-  · exact (s1sValidTest_eq_true_iff (Formula.imp .falsum .falsum : Sentence Bool)).2 (by
-      apply ωLanguage.mem_ext
-      intro w
-      simp [Sentence.mem_omegaLanguage])
+  exact (s1sValidTest_eq_true_iff (Formula.imp .falsum .falsum : Sentence Bool)).2 (by
+    apply ωLanguage.mem_ext
+    intro w
+    simp [Sentence.mem_omegaLanguage])
 
 end CslibFrontierTests.Logics.SecondOrder.WordMSO.BuchiOmega
 end
