@@ -79,7 +79,8 @@ variable [Fintype X] [Fintype Y] [Fintype A] [Fintype B]
 variable (G : TwoProverGame X Y A B) (α : I)
 
 /-- Sum a score over independently redrawn selected trials and the remaining transcript. -/
-noncomputable def priorTrialScore (Q : PMF Transcript) (read : PairQ → U) (e : Fin m ≃ Free)
+@[expose] noncomputable def priorTrialScore (Q : PMF Transcript) (read : PairQ → U)
+    (e : Fin m ≃ Free)
     (score : Fin m → Label → U → ℝ) : ℝ :=
   ∑ i : Fin m, ∑ z, ((priorTrialAndRest G α C Q (e i)) z).toReal *
     (let ((msg, q), r) := z
@@ -118,7 +119,7 @@ private theorem priorTrialScore_le [Fintype U]
 
 /-- The squared change on an independently redrawn trial uses the same conditional
 states as the winning law. The read function selects the relevant player's question. -/
-noncomputable def priorConditionalTraceNormSq [Fintype U] [DecidableEq U]
+@[expose] noncomputable def priorConditionalTraceNormSq [Fintype U] [DecidableEq U]
     (Q : PMF Transcript) (read : PairQ → U)
     (e : Fin m ≃ Free) (ρ : Label × (Fin m → U) → Matrix D D ℂ) : ℝ :=
   let P := Q.map (questionTranscriptProjection C read e)
@@ -174,7 +175,7 @@ transcript, setting the selected message by `tag`. -/
 
 /-- Average the conditional trace deviation using an independent anchored pair, with the
 noisy message set to the indicated player's question. -/
-noncomputable def taggedPairConditionalTraceNormSq [Fintype U] [DecidableEq U]
+@[expose] noncomputable def taggedPairConditionalTraceNormSq [Fintype U] [DecidableEq U]
     (Q : PMF Transcript) (read : PairQ → U)
     (tag : PairQ → Message) (e : Fin m ≃ Free) (ρ : Label × (Fin m → U) → Matrix D D ℂ) : ℝ :=
   let P := Q.map (questionTranscriptProjection C read e)
@@ -275,7 +276,7 @@ theorem rightTaggedPairConditionalTraceNormSq_le (Q : PMF Transcript) (e : Fin m
 
 /-- Average the squared trace norm between the winning-law states at the selected prior
 question and at its anchor value. Both states use the same restored transcript. -/
-noncomputable def taggedPairAnchorTraceNormSq [Fintype U] [DecidableEq U]
+@[expose] noncomputable def taggedPairAnchorTraceNormSq [Fintype U] [DecidableEq U]
     (Q : PMF Transcript) (read : PairQ → U)
     (tag : PairQ → Message) (anchor : U) (e : Fin m ≃ Free)
     (ρ : Label × (Fin m → U) → Matrix D D ℂ) : ℝ :=
