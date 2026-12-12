@@ -646,7 +646,8 @@ private theorem operand_script (walk : ℕ) (p : VectorPrefixContext) :
     rfl
   | some _ => simp [operandProc, Proc.mapAsk, Proc.guard, Proc.comap, h]
 
-private noncomputable def modelValue {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
+/-- Evaluate the vector operation selected by the current scheduled context. -/
+noncomputable def scheduledValue {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
     (line : VecGroupDigitCall → S → Dig × S) (p : VectorPrefixContext) (s : S) : Dig × S :=
   match p.call with
   | .prefixSum => a.runVectorPrefix P m lines walk x line p.count p.place s
@@ -658,13 +659,13 @@ private noncomputable def modelValue {S : Type} (a : VecCallData) (P m lines wal
 private theorem prefixAnswer_eq {S : Type} (a : VecCallData) (P m lines walk x n : ℕ)
     (line : VecGroupDigitCall → S → Dig × S) (p : VectorPrefixContext) (hclock : p.clock = a.clock)
     (hcount : p.count = n + 1) (r : Option IndexedDigitOffset) (s : S) :
-    modelValue a P m lines walk x line (p.step lines (VectorPrefixRequest.prefixAsk r)) s =
+    scheduledValue a P m lines walk x line (p.step lines (VectorPrefixRequest.prefixAsk r)) s =
       a.prefixReply P m lines walk x (n + 1) line
         (fun child => a.runVectorPrefix P m lines walk x line n child.place)
         (IndexedDigitOffset.decodeRequest p.place r) s := by
   cases r with
   | none =>
-    simp [modelValue, VectorPrefixContext.readLeaf, VectorPrefixContext.step,
+    simp [scheduledValue, VectorPrefixContext.readLeaf, VectorPrefixContext.step,
       VectorPrefixContext.stepCall, VectorPrefixRequest.prefixAsk, VecCallData.prefixReply,
       vecPrefixTarget, IndexedDigitOffset.decodeRequest]
   | some o =>
@@ -673,38 +674,38 @@ private theorem prefixAnswer_eq {S : Type} (a : VecCallData) (P m lines walk x n
       have he : IndexedDigitOffset.decodeRequest p.place (some o) = some (0, j) := by
         simp [IndexedDigitOffset.decodeRequest, h0, j]
       cases ht : vecPrefixGroupPlace lines p.clock (dyadicSlack (groups p.clock) n) j <;>
-        simp [modelValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
+        simp [scheduledValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
           VectorPrefixRequest.prefixAsk, VecCallData.prefixReply, vecPrefixTarget,
           h0, he, ht, ← hclock, hcount, VectorPrefixContext.slack]
     · by_cases h1 : o.operand = 1
-      · simp [modelValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
+      · simp [scheduledValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
           VectorPrefixRequest.prefixAsk, VecCallData.prefixReply, vecPrefixTarget,
           IndexedDigitOffset.decodeRequest, h1, hcount]
-      · simp [modelValue, VectorPrefixContext.readLeaf, VectorPrefixContext.step,
+      · simp [scheduledValue, VectorPrefixContext.readLeaf, VectorPrefixContext.step,
           VectorPrefixContext.stepCall, VectorPrefixRequest.prefixAsk, VecCallData.prefixReply,
           vecPrefixTarget, IndexedDigitOffset.decodeRequest, h0, h1, hcount]
 
 private theorem groupAnswer_eq {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
     (line : VecGroupDigitCall → S → Dig × S) (p : VectorPrefixContext) (hclock : p.clock = a.clock)
     (r : Option IndexedDigitOffset) (s : S) :
-    modelValue a P m lines walk x line (p.step lines (VectorPrefixRequest.groupAsk r)) s =
+    scheduledValue a P m lines walk x line (p.step lines (VectorPrefixRequest.groupAsk r)) s =
       a.runGroupOperand P m x line (vectorOperandPlan a.clock walk p.slack p.place r) s := by
   cases r with
-  | none => simp [modelValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
+  | none => simp [scheduledValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
       VectorPrefixRequest.groupAsk, VectorPrefixContext.readLeaf, VecCallData.runGroupOperand,
       vectorOperandPlan, IndexedDigitOffset.decodeRequest]
-  | some o => simp [modelValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
+  | some o => simp [scheduledValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
       VectorPrefixRequest.groupAsk, VectorPrefixContext.operandPlan, VectorPrefixContext.slack,
       hclock]
 
 private theorem operandAnswer_eq {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
     (line : VecGroupDigitCall → S → Dig × S) (p : VectorPrefixContext) (o : VecGroupDigitPlan)
     (ho : p.operandPlan walk = some o) (r : VectorOperandRequest) (s : S) :
-    modelValue a P m lines walk x line (p.step lines (VectorPrefixRequest.operandAsk r)) s =
+    scheduledValue a P m lines walk x line (p.step lines (VectorPrefixRequest.operandAsk r)) s =
       a.groupOperandAnswer P m x line o r s := by
   have h := ho
   simp only [VectorPrefixContext.operandPlan, VectorPrefixContext.slack] at h
-  cases r <;> simp [modelValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
+  cases r <;> simp [scheduledValue, VectorPrefixContext.step, VectorPrefixContext.stepCall,
     VectorPrefixRequest.operandAsk, VectorPrefixContext.readLeaf, VectorPrefixContext.operandPlan,
     VectorPrefixContext.slack, h, VecCallData.groupOperandAnswer]
 
@@ -712,18 +713,18 @@ private theorem run_model {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
     (line : VecGroupDigitCall → S → Dig × S) (p : VectorPrefixContext) (hclock : p.clock = a.clock)
     (k : VectorPrefixProcKind) (hk : ofCall p.call = some k) (s : S) :
     ((proc lines walk k).script p).run (fun q =>
-      modelValue a P m lines walk x line (p.step lines q)) s =
-        modelValue a P m lines walk x line p s := by
+      scheduledValue a P m lines walk x line (p.step lines q)) s =
+        scheduledValue a P m lines walk x line p s := by
   cases k with
   | prefixSum =>
     have hp : p.call = .prefixSum := by cases h : p.call <;> simp [ofCall, h] at hk ⊢
     change (prefixSumProc.script p).run _ s = _
     rw [prefix_script]
     cases hn : p.count with
-    | zero => simp [modelValue, hp, hn, VecCallData.runVectorPrefix, Script.run_ret]
+    | zero => simp [scheduledValue, hp, hn, VecCallData.runVectorPrefix, Script.run_ret]
     | succ n =>
       simp only [Nat.succ_ne_zero, ↓reduceIte]
-      unfold modelValue at ⊢
+      unfold scheduledValue at ⊢
       rw [hp, hn, VecCallData.runVectorPrefix]
       exact Proc.run_mapAsk VectorPrefixRequest.prefixAsk (vectorPrefixFoldProc.script p.place)
         (prefixAnswer_eq a P m lines walk x n line p hclock hn) s
@@ -733,24 +734,37 @@ private theorem run_model {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
     rw [group_script]
     by_cases ha : p.aligned
     · simp only [ha, ↓reduceIte]
-      unfold modelValue at ⊢
+      unfold scheduledValue at ⊢
       rw [hp]
       simp only [ha, ↓reduceIte, VecCallData.runVectorGroup]
       exact Proc.run_mapAsk VectorPrefixRequest.groupAsk
         ((vectorGroupProc lines walk).script (p.slack, p.place))
         (groupAnswer_eq a P m lines walk x line p hclock) s
-    · simp [modelValue, hp, ha, Script.run_ret]
+    · simp [scheduledValue, hp, ha, Script.run_ret]
   | operand =>
     have hp : p.call = .operand := by cases h : p.call <;> simp [ofCall, h] at hk ⊢
     change ((operandProc walk).script p).run _ s = _
     rw [operand_script]
     cases ho : p.operandPlan walk with
-    | none => simp [modelValue, hp, ho, VecCallData.runGroupOperand, Script.run_ret]
+    | none => simp [scheduledValue, hp, ho, VecCallData.runGroupOperand, Script.run_ret]
     | some o =>
-      unfold modelValue at ⊢
+      unfold scheduledValue at ⊢
       rw [hp, ho, VecCallData.runGroupOperand]
       exact Proc.run_mapAsk VectorPrefixRequest.operandAsk (vectorOperandProc.script o.positive)
         (operandAnswer_eq a P m lines walk x line p o ho) s
+
+/-- The arithmetic controller realizes its scheduled operation when its
+replies supply the same specification at each reconstructed child context. -/
+theorem scheduledValue_runsTo {S : Type} (a : VecCallData) (P m lines walk x : ℕ)
+    (line : VecGroupDigitCall → S → Dig × S) (p : VectorPrefixContext)
+    (hclock : p.clock = a.clock) (k : VectorPrefixProcKind) (hk : ofCall p.call = some k) (s : S) :
+    let controller := proc lines walk k
+    controller.raw.RunsTo p (fun q => scheduledValue a P m lines walk x line (p.step lines q))
+      (controller.start p, none) s (scheduledValue a P m lines walk x line p s) := by
+  intro controller
+  have result := run_model a P m lines walk x line p hclock k hk s
+  exact result ▸ controller.runsTo_raw p
+    (fun q => scheduledValue a P m lines walk x line (p.step lines q)) s
 
 /-- The current request followed by the waiting frames, where each frame stores its request
 and an optional tagged arithmetic state. -/
@@ -1362,19 +1376,17 @@ theorem value_eq_runVectorPrefix {α σ : Type} (encA : α ↪ List Bool) (encS 
     exact initial_legal lines walk _ hcount, initialRequest, [], rfl⟩
   have hLegalClock (q : VectorPrefixContext) (hq : X.Occurs q) : q.clock = v.clock :=
     hq.1.1.trans hclock
-  have hv := X.value_eq_of_spec (spec := modelValue v P m lines walk x line) (p := p) (s := s)
+  have hv := X.value_eq_of_spec (spec := scheduledValue v P m lines walk x line) (p := p) (s := s)
   refine (hv ?_ ?_ hp hs).trans ?_
   · intro q hq hkind state hstate
     change ofCall q.call = none at hkind
     change leaf (((q, q.request), state), a) = _
     rw [hread q state hkind hstate (hLegalClock q hq)]
-    cases he : q.call <;> simp [ofCall, he] at hkind <;> simp [modelValue, he]
+    cases he : q.call <;> simp [ofCall, he] at hkind <;> simp [scheduledValue, he]
   · intro q hq k hkind state _
-    have he := run_model v P m lines walk x line q (hLegalClock q hq) k hkind state
-    exact he ▸ (proc lines walk k).runsTo_raw q
-      (fun r => modelValue v P m lines walk x line (q.step lines r)) state
+    exact scheduledValue_runsTo v P m lines walk x line q (hLegalClock q hq) k hkind state
   · rw [hroot]
-    simp [modelValue, initialRequest]
+    simp [scheduledValue, initialRequest]
 
 /-- The vector prefix scan runs in linear workspace with a certified earlier-line reader.
 The scheduler computes the cursor tests, reconstructs the earlier requests, and uses the

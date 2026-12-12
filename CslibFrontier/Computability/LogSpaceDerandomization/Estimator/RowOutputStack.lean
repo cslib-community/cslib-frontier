@@ -5064,6 +5064,28 @@ theorem waitingPlace_operand {copyEnabled : Bool} {motion : Option (CopyMotion e
   cases read : replayValuePlace origin offset <;>
     simp [advanceClock, originClock, valueClock, read]
 
+/-- The selected copy read and the dispatcher's clock agree when the operand
+and its contribution are the two newest ordinary requests. -/
+theorem waitingPlace_copyValueRead {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+    (first second :
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    {operand contribution : Q} {i : Parameters m K} {origin : ContributionStack.Call}
+    {read : CopyValueRead m}
+    (ho : first.1 = .inl operand) (hc : second.1 = .inl contribution)
+    (hoperand : layout.digitReplay operand = i.current.digitReplay)
+    (hcontribution : layout.digitReplay contribution = some (.inl origin.place))
+    (owned : i.call = some origin) (selected : i.copyValueRead p rounds l N rate = some read) :
+    waitingPlace P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+      (first :: second :: waiting) = some read.place := by
+  obtain ⟨_, call, offset, _, _, chosen, digit, place, _⟩ :=
+    Parameters.copyValueRead_spec p rounds l N rate selected
+  have same : call = origin := Option.some.inj (chosen.symm.trans owned)
+  subst call
+  exact (waitingPlace_operand P layout p rounds l N rate arithmetic hArithmetic
+    first second waiting ho hc (hoperand.trans digit) hcontribution).trans place
+
 /-- A selected child executes an ordinary numeric root under its expanded descriptor
 scope. Both the root and its arithmetic descendants replay the same waiting scope. -/
 theorem system_child_parameters (a : α)
@@ -6230,6 +6252,72 @@ theorem forwarded_copyOperand_budget
     have rateRoom : 2 * outer.factor ≤ extra := by dsimp only [extra]; omega
     exact encoded.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ rateRoom) _)
 
+/-- Use a lower-rank native execution for a scoped copy callback. The lower
+execution receives both the replayed parameters and the physical entry-frame
+credit, which it can spend when suspending that entry. -/
+theorem forwarded_copyCallback_calls
+    {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
+    (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
+      cap decode encode detectorRoute decodeParent copyMotion)
+    (a : α) (stack : List T.Frame)
+    (rowContext : List P.Frame → α → Context m)
+    (replay : Context.ScopeReplay p rounds N rowContext (fun r => (layout.scope r, none)))
+    {i : Parameters m K} {owner : CopyValueRead m} {origin : ContributionStack.Call}
+    (selected : i.copyValueRead p rounds l N rate = some owner)
+    (owned : i.call = some origin) (valid : i.forward.base.ValidGroup)
+    (detector : Option ℕ) (place : ℕ) (tier : Fin 2048) (scale coefficient fee W : ℕ)
+    (s : S) (out : B × S) (AnswerOk : B → Prop) :
+    let outer := copy.outer
+    let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+      (some copyMotion)
+    let parents := outer.waiting stack
+    let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall owner.child)⟩
+    let primary := decide (owner.symbol = 0)
+    let expr := copyWeightedExpr primary rounds
+    let gap := expr.height * gapBound expr
+    let slope := 66 * (copy.numeric primary).factor
+    let reserve := (scale - slope) * (owner.place + gap) + fee + coefficient * target.rankAt tier
+    let child : ScopedPort :=
+      { ScopedPort.copy origin.descriptor owner.child.port owner.place place with
+        detector := detector }
+    let entry := layout.scopedEntry (detector, ⟨origin.descriptor, owner.child.port, place⟩)
+    let history := (copyValueScope (K := K) origin.descriptor owner.child.port).map
+      (fun r => (layout.scope r, none)) ++ older parents
+    let frame := outer.frame (.inr (.inr child), none)
+    rowContext (older parents) a = i.context →
+    waitingPlace P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
+      parents = some owner.place →
+    place ≤ owner.place + gap → slope + 2 * outer.factor ≤ scale →
+    (T.encFrame frame).length + 1 ≤ fee + 2 * outer.factor * (owner.place - place) →
+    ((base.par ((.inr (.inr child), parents), a)).1 = P.par ((entry, history), a) →
+      rowContext history a = target → target.rankAt tier < i.rank →
+      Calls T.body T.encFrame es a W stack ((frame, none), s)
+        ((T.encFrame frame).length + 1 + (scale * place + coefficient * target.rankAt tier))
+        out AnswerOk) →
+    Calls T.body T.encFrame es a W stack ((frame, none), s)
+      ((copy.numeric primary).factor * (66 * place) + reserve) out AnswerOk := by
+  intro outer base parents target primary expr gap slope reserve child entry history frame
+    context clock upper scaleRoom encoded lower
+  obtain ⟨args, row, r, _, paid⟩ := system_copyCallback_rank P layout p rounds l N rate
+    arithmetic hArithmetic rowContext replay a parents owned selected context valid
+    detector place clock
+  have rank : target.rankAt tier < i.rank := by
+    have drop : r.slack + target.rankAt tier ≤ i.rank := (paid tier).1
+    have positive : 0 < r.slack := r.query.slack_pos
+    omega
+  have room : slope ≤ scale := by omega
+  have rateRoom : 2 * outer.factor ≤ scale - slope := by omega
+  have fit : (T.encFrame frame).length + 1 ≤ fee + (scale - slope) * (owner.place - place) :=
+    encoded.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ rateRoom) _)
+  have pay := copyCallback_budget upper room (lower := coefficient * target.rankAt tier) fit
+  have slopeEq : (copy.numeric primary).factor * (66 * place) = slope * place := by
+    dsimp only [slope]
+    rw [← Nat.mul_assoc, Nat.mul_comm (copy.numeric primary).factor 66]
+  rw [slopeEq]
+  exact (lower args row rank).weaken_budget pay
+
 /-- Run the selected copy operand with the installed restoring parent.
 The caller supplies the lower row and detector calls and the interpretation
 of the host's movement replies and shared registers. -/
@@ -6269,6 +6357,8 @@ theorem forwarded_copyOperand_restore_calls
     layout.intercept ordinary = true → P.kind ordinary = none →
     i.isSinglePortValue = false → i.copyValueRead p rounds l N rate = some owner →
     i.call = some origin →
+    waitingPlace P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
+      ((.inl ordinary, none) :: outer.waiting waiting) = some owner.place →
     rootWidth ≤ cap a → 2 * (copy.numeric variant).factor ≤ reserve →
     charge + (parentCharge + readBudget) ≤ budget → budget ≤ W →
     (T.encFrame active).length ≤ W → (T.encFrame (outer.request root, none)).length ≤ W →
@@ -6285,12 +6375,9 @@ theorem forwarded_copyOperand_restore_calls
     (∀ (state : S) (input : CopyWeightedInput) (place : ℕ) (stack : List T.Frame),
       Inv state → (∃ n : expr.ScheduledNode, n.val.leaf? = some input) →
       place ≤ rootWidth →
-      let trace := (.inl ordinary, none) :: outer.waiting waiting
       waitingPlace P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
-          (outer.waiting stack) =
-        waitingPlace P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
-          trace →
-      older (outer.waiting stack) = older trace →
+        (outer.waiting stack) = some owner.place →
+      older (outer.waiting stack) = (ordinary, none) :: older (outer.waiting waiting) →
       let address := ScopedPort.copy origin.descriptor owner.child.port owner.place place
       let child : Call Q := match input with
         | .value => .inr (.inr address)
@@ -6303,8 +6390,9 @@ theorem forwarded_copyOperand_restore_calls
       budget (encode (digit s), s) AnswerOk := by
   classical
   intro outer base i root variant expr rootWidth digitAt move motion digit active charge
-    parentCharge readBudget intercept nativeLeaf copyMode selected owned rootRoom reserveRoom paid
-    budgetRoom entryRoom parentRoom motionRoom stateRoom live codec good motionOk restores callback
+    parentCharge readBudget intercept nativeLeaf copyMode selected owned clockOwner rootRoom
+    reserveRoom paid budgetRoom entryRoom parentRoom motionRoom stateRoom live codec good
+    motionOk restores callback
   let enter := outer.request (copyAction .enter)
   let restore := outer.request (copyAction .restore)
   let query := outer.request (copyAction .read)
@@ -6418,7 +6506,11 @@ theorem forwarded_copyOperand_restore_calls
     change _ = waitingPlace P layout p rounds l N rate arithmetic hArithmetic true
       (some copyMotion) ((.inl ordinary, none) :: outer.waiting waiting) at clock
     change _ = older ((.inl ordinary, none) :: outer.waiting waiting) at ordinaryEq
-    have lower := callback state input place history valid leaf bound clock ordinaryEq
+    have ordinaryTrace :
+        older ((.inl ordinary, none) :: outer.waiting waiting) =
+          (ordinary, none) :: older (outer.waiting waiting) := rfl
+    have lower := callback state input place history valid leaf bound
+      (clock.trans clockOwner) (ordinaryEq.trans ordinaryTrace)
     dsimp only []
     let hostArgs := base.par ((copyAction .read, outer.waiting stack), a)
     change arithmetic hostArgs.1 = i at hostEq

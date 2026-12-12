@@ -822,6 +822,47 @@ local notation "arithmeticKind" =>
   vectorKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
     ec e P idle owner ownerSpace roof roofSpace
 
+/-- The arithmetic controller on the detector stack runs the vector-prefix
+specification with the same reconstructed child requests and shared state. -/
+theorem system_vector_runsTo (a : α) (q : Request baseQ)
+    (waiting : List (detectorStack).Frame)
+    (vector : VecCallData) (modulus cursor : ℕ)
+    (line : VecGroupDigitCall → (ℕ × ℕ × C) → Dig × ℕ × ℕ × C)
+    (op : VectorPrefixProcKind) (state : ℕ × ℕ × C)
+    (oracle : Request baseQ → (ℕ × ℕ × C) → RoutedReply kindReply k × ℕ × ℕ × C) :
+    let args := (detectorStack).par ((q, waiting), a)
+    let current := match args with
+      | (_, _, _, _, current) => current
+    let proc := (detectorStack).proc (arithmeticKind op)
+    let eval := VectorPrefixProcKind.scheduledValue vector modulus m 1 walk cursor line
+    current.clock = vector.clock → VectorPrefixProcKind.ofCall current.call = some op →
+    (∀ child s, oracle (.inr (.inr child)) s =
+      (eval (current.step 1 child) s).map Sum.inl id) →
+    proc.RunsTo args oracle (proc.start args, none) state
+      ((eval current state).map Sum.inl id) := by
+  intro args current proc eval clock kind replies
+  let digit := VectorPrefixProcKind.proc 1 walk op
+  let project :
+      RPar × (ℕ × Context m × DetectorSite × VectorPrefixContext) → VectorPrefixContext :=
+    fun (_, _, _, _, waiting) => waiting
+  let projectSpace := (snd ep (RankTallyParams.encDetectorReplay m)).snd'.snd'.snd'
+  let read (r : VectorPrefixRequest) (s : ℕ × ℕ × C) := eval (current.step 1 r) s
+  have raw := VectorPrefixProcKind.scheduledValue_runsTo vector modulus m 1 walk cursor line
+    current clock op kind state
+  have lifted := RawProc.RunsTo.comap (x' := args) projectSpace raw
+  let routed (r : VectorPrefixRequest) (s : ℕ × ℕ × C) :=
+    oracle (.inr (.inr r)) s
+  have tagged := RawProc.RunsTo.mapAnswers (encR' := answer) (decode := getDigit)
+    (hdecode := getDigit_space (K := K) (capacity := capacity) (k := k))
+    (encode := Sum.inl) (hencode := budget_sumInl (budget_id (.refl _)))
+    (oracle' := routed) (c := ((digit.raw.comap project projectSpace).start args, none)) lifted
+    (fun r s => by
+      change getDigit (routed r s).1 = some (read r s).1 ∧ (routed r s).2 = (read r s).2
+      unfold routed
+      rw [replies]
+      exact ⟨rfl, rfl⟩)
+  exact RawProc.RunsTo.mapAsk (budget_sumInr (budget_sumInr (snd _ _))) tagged
+
 /-- An arithmetic child carries the precision allowance across its relative replay.
 The charge includes the actual saved frame, the outgoing request and the child's
 place and pending operand. With a matching controller the child descends in
