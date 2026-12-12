@@ -154,9 +154,10 @@ example :
 /-! ### 4. Non-degenerate defeater witness instantiations -/
 
 open scoped Classical in
-/-- Instantiating `gsts_polyTime_triple_sat_and_psat_defeater` on the concrete always-`false`
-decider produces length-bounded triples defeating `fun _ => false` at `m₀ = |encCNF ψ|` for both
-`SAT` and `PSAT`. -/
+/-- Instantiating `gsts_polyTime_triple_sat_and_psat_defeater` on `fun _ => false` (for `SAT`) at
+`m₀ = (encCNF ψ).length` and on the prefix-emptiness decider `fun p => p.2.isEmpty` (for `PSAT`) at
+the non-empty-prefix witness `(ψ, [false])` (`m₁ = (encPSAT (ψ, [false])).length`) produces
+length-bounded refutation triples. -/
 example (hSAT : SAT ∉ P encCNF) :
     let ψ : CNF ℕ :=
       [[(2, true), (5, false)], [(5, true), (9, true)], [(2, false), (9, false)]]
@@ -195,7 +196,9 @@ example (hSAT : SAT ∉ P encCNF) :
     have hpsat : (ψ, [false]) ∈ PSAT := by
       refine ⟨fun v => decide (v = 9), ?_, by decide⟩
       intro i hi
-      have hi0 : i = 0 := by simp at hi; omega
+      have hi0 : i = 0 := by
+        simp at hi
+        omega
       subst hi0
       rfl
     have herr : D_empty (ψ, [false]) ≠ decide ((ψ, [false]) ∈ PSAT) := by
