@@ -205,6 +205,33 @@ example :
     fun w => subsetPreimageVerifier_soundness_not_all_true (ofPermFamily bitFlip0)
       [true, false, true, true, true, true] (Or.inr (by decide)) w⟩
 
+/-- Boundary checks for `subsetPreimageVerifier` witness length, width, uncontrolled queries, and
+arity-indexed query counts across `ℓ = 0`, `ℓ = 3 < 6`, and `ℓ = 6`. -/
+example :
+    (subsetPreimageVerifier.description 0).width = 1 ∧
+    (subsetPreimageVerifier.description 3).width = 4 ∧
+    (subsetPreimageVerifier.description 6).width = 78 ∧
+    (subsetPreimageVerifier.description 0).witnessLength = 0 ∧
+    (subsetPreimageVerifier.description 3).witnessLength = 0 ∧
+    (subsetPreimageVerifier.description 6).witnessLength = 24 ∧
+    (subsetPreimageVerifier.description 6).instructions.queryCountAt 6 = 4 ∧
+    (subsetPreimageVerifier.description 6).instructions.queryCountAt 5 = 0 ∧
+    (subsetPreimageVerifier.description 5).instructions.queryCountAt 5 = 0 ∧
+    (∀ q, UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description 6).instructions →
+      q.ctrl = none) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [subsetPreimageVerifier_width]
+  · simp [subsetPreimageVerifier_width]
+  · simp [subsetPreimageVerifier_width]
+  · simp [subsetPreimageVerifier_witnessLength]
+  · simp [subsetPreimageVerifier_witnessLength]
+  · simp [subsetPreimageVerifier_witnessLength]
+  · simp [subsetPreimageVerifier_queryCountAt]
+  · simp [subsetPreimageVerifier_queryCountAt]
+  · simp [subsetPreimageVerifier_queryCountAt]
+  · intro q hq
+    exact subsetPreimageVerifier_query_ctrl_none hq
+
 end CslibFrontierTests.OracleQMASubsetVerification
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.Advice
@@ -226,10 +253,33 @@ example :
   · rw [combineAdviceWitness_ket, hcb]
   · rw [norm_combineAdviceWitness, norm_ket, norm_ket, mul_one]
 
--- Non-vacuous regime check for the Aaronson–Kuperberg query–advice–witness tradeoff at concrete
--- parameters (`ε = 1/6`, `T = 1`, `a = 1`, `m = 1`, `n = 12`): `32*T^2*(a+m+1) < ε^2 * 2^n`.
-example : (32 * (1 : ℝ) ^ 2 * (1 + 1 + 1 : ℝ)) < (1 / 6 : ℝ) ^ 2 * (2 : ℝ) ^ 12 := by
-  norm_num
+-- Non-vacuous witness of `aaronson_kuperberg_query_advice_tradeoff` at `n = 12`, `a = 1`, `m = 1`,
+-- `T = 1`, `ε = 1 / 6` (`32 * 1^2 * (1 + 1 + 1) = 96 < (1 / 6)^2 * 2^12 = 1024 / 9`): no 1-query
+-- 12-qubit circuit with 1 bit of classical advice and a 1-bit witness can distinguish all
+-- `12`-qubit Boolean phase-state reflections from the identity oracle by `1 / 6`.
+example :
+    let qCircuit : UnitaryOracleCircuit := [.query ⟨false, none, List.range 12⟩]
+    let init : (Fin 1 → Bool) → (Fin 1 → Bool) → Qubits 12 := fun s y =>
+      ket fun i => if i.val = 0 then s 0 else if i.val = 1 then y 0 else false
+    ∃ f : (Fin 12 → Bool) → Bool,
+      ∀ (s : Fin 1 → Bool) (y : Fin 1 → Bool),
+        |measureProb ((UnitaryOracleCircuit.toCircuit 12
+              (plantReflection (fun _ => 1) 12 (phaseState f) (norm_phaseState f)) qCircuit).eval
+              (init s y)) (accepting 12) -
+          measureProb ((UnitaryOracleCircuit.toCircuit 12 (fun _ => 1) qCircuit).eval
+              (init s y)) (accepting 12)| < (1 / 6 : ℝ) := by
+  intro qCircuit init
+  have hwf : ∀ g ∈ qCircuit, g.WellFormed 12 := by
+    intro g hg
+    rw [List.mem_singleton.mp hg]
+    exact ⟨List.nodup_range, fun w hw => List.mem_range.mp hw, fun _ h => by cases h⟩
+  have hcnt : qCircuit.queryCountAt 12 = 1 := by decide
+  by_contra hnot
+  push Not at hnot
+  have hle := aaronson_kuperberg_query_advice_tradeoff (W := 12) (n := 12) (a := 1) (m := 1)
+    (V := fun _ => 1) rfl qCircuit hwf init (fun s y => norm_ket _) (by norm_num) hnot
+  rw [hcnt] at hle
+  norm_num at hle
 
 end CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.Advice
 

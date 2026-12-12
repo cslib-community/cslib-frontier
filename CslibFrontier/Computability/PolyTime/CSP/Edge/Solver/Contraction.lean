@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
-import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Transport
 import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Finite-buffer whole-instance contraction
@@ -36,7 +33,7 @@ namespace Cslib.Complexity.CSP.EdgeSolver.Contraction
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 open Cslib.BitString
-open scoped Cslib.Complexity.CSP.EdgeForest
+open scoped Cslib.Complexity.CSP.EdgeAugmenting Cslib.Complexity.CSP.EdgeForest
 
 /-- Actual local rows, in original constraint and argument order, read from the existing buffer. -/
 @[expose] def rows (input : EdgeForest.Input) : List (List Bool) :=
@@ -146,8 +143,7 @@ theorem flatten_referenceRows {F : CSP Table ℕ} (f : OccurrenceLabeling F Bool
     Blossom.transportRows_length f f vs (fun _ => false) (by simp [listSingle]) i
   exact (Solver.materialize_labels G rs hlen hw).symm
 
-attribute [local fun_prop] EdgeAugmenting.poly_zipIdx EdgeAugmenting.poly_readWith
-  computableInPolyTime_tableContract computableInPolyTime_tableProject
+attribute [local fun_prop] computableInPolyTime_tableContract computableInPolyTime_tableProject
 
 @[local fun_prop]
 private theorem poly_rows : ComputableInPolyTime rows EdgeForest.encInput

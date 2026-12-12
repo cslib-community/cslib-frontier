@@ -68,7 +68,6 @@ supermartingales (without `MeasureTheory` or Azuma–Hoeffding filtrations):
 
 ## Main definitions
 
-* `Cslib.Circuits.Formula.Hastad.DMFormula.occ`: number of literal leaves labelled by a variable.
 * `Cslib.Circuits.Formula.Hastad.DMFormula.restrictSimplify`: single-variable restriction with
   constant propagation.
 * `Cslib.Circuits.Formula.Hastad.DMFormula.IsSiblingClean`: sibling-variable cleanliness predicate
@@ -111,72 +110,6 @@ open Cslib.BitString Finset Function
 
 variable {m : ℕ}
 
-/-- Number of literal leaves of `F` labelled by variable `v`. -/
-@[expose] def occ (v : Fin m) : DMFormula m → ℕ
-  | const _ => 0
-  | lit i _ => if i = v then 1 else 0
-  | and A B => occ v A + occ v B
-  | or A B => occ v A + occ v B
-
-@[simp] theorem occ_const (v : Fin m) (c : Bool) : (const c : DMFormula m).occ v = 0 := rfl
-
-@[simp] theorem occ_lit (v i : Fin m) (pos : Bool) :
-    (lit i pos).occ v = if i = v then 1 else 0 := rfl
-
-@[simp] theorem occ_and (v : Fin m) (A B : DMFormula m) :
-    (and A B).occ v = A.occ v + B.occ v := rfl
-
-@[simp] theorem occ_or (v : Fin m) (A B : DMFormula m) :
-    (or A B).occ v = A.occ v + B.occ v := rfl
-
-/-- The sum of variable occurrence counts across all variables equals `leafSize`. -/
-theorem sum_occ_eq_leafSize (F : DMFormula m) : ∑ v : Fin m, F.occ v = F.leafSize := by
-  induction F with
-  | const _ => simp
-  | lit i pos => simp [occ_lit]
-  | and A B ihA ihB => simp [sum_add_distrib, ihA, ihB]
-  | or A B ihA ihB => simp [sum_add_distrib, ihA, ihB]
-
-/-- Constant-propagating conjunction for single-variable restriction and cleaning. -/
-private def cleanMkAnd : DMFormula m → DMFormula m → DMFormula m
-  | const false, _ => const false
-  | const true, B => B
-  | _, const false => const false
-  | A, const true => A
-  | A, B => and A B
-
-/-- Constant-propagating disjunction for single-variable restriction and cleaning. -/
-private def cleanMkOr : DMFormula m → DMFormula m → DMFormula m
-  | const true, _ => const true
-  | const false, B => B
-  | _, const true => const true
-  | A, const false => A
-  | A, B => or A B
-
-private theorem eval_cleanMkAnd (A B : DMFormula m) (x : BitString m) :
-    (cleanMkAnd A B).eval x = (A.eval x && B.eval x) := by
-  unfold cleanMkAnd; split <;> simp
-
-private theorem eval_cleanMkOr (A B : DMFormula m) (x : BitString m) :
-    (cleanMkOr A B).eval x = (A.eval x || B.eval x) := by
-  unfold cleanMkOr; split <;> simp
-
-private theorem leafSize_cleanMkAnd_le (A B : DMFormula m) :
-    (cleanMkAnd A B).leafSize ≤ A.leafSize + B.leafSize := by
-  unfold cleanMkAnd; split <;> simp
-
-private theorem leafSize_cleanMkOr_le (A B : DMFormula m) :
-    (cleanMkOr A B).leafSize ≤ A.leafSize + B.leafSize := by
-  unfold cleanMkOr; split <;> simp
-
-private theorem occ_cleanMkAnd_le (v : Fin m) (A B : DMFormula m) :
-    (cleanMkAnd A B).occ v ≤ A.occ v + B.occ v := by
-  unfold cleanMkAnd; split <;> simp
-
-private theorem occ_cleanMkOr_le (v : Fin m) (A B : DMFormula m) :
-    (cleanMkOr A B).occ v ≤ A.occ v + B.occ v := by
-  unfold cleanMkOr; split <;> simp
-
 /-- Restrict a single variable `v` to `val` and propagate constants bottom-up. -/
 @[expose] def restrictSimplify (F : DMFormula m) (v : Fin m) (val : Bool) : DMFormula m :=
   match F with
@@ -199,11 +132,25 @@ private theorem occ_cleanMkOr_le (v : Fin m) (A B : DMFormula m) :
 
 private theorem restrictSimplify_and (A B : DMFormula m) (v : Fin m) (val : Bool) :
     (and A B).restrictSimplify v val =
-      cleanMkAnd (A.restrictSimplify v val) (B.restrictSimplify v val) := rfl
+      mkAndConst (A.restrictSimplify v val) (B.restrictSimplify v val) := by
+  dsimp only [restrictSimplify, mkAndConst]
+  cases A.restrictSimplify v val with
+  | const c => cases c <;> rfl
+  | lit _ _ | and _ _ | or _ _ =>
+    cases B.restrictSimplify v val with
+    | const d => cases d <;> rfl
+    | lit _ _ | and _ _ | or _ _ => rfl
 
 private theorem restrictSimplify_or (A B : DMFormula m) (v : Fin m) (val : Bool) :
     (or A B).restrictSimplify v val =
-      cleanMkOr (A.restrictSimplify v val) (B.restrictSimplify v val) := rfl
+      mkOrConst (A.restrictSimplify v val) (B.restrictSimplify v val) := by
+  dsimp only [restrictSimplify, mkOrConst]
+  cases A.restrictSimplify v val with
+  | const c => cases c <;> rfl
+  | lit _ _ | and _ _ | or _ _ =>
+    cases B.restrictSimplify v val with
+    | const d => cases d <;> rfl
+    | lit _ _ | and _ _ | or _ _ => rfl
 
 /-- Evaluating `F.restrictSimplify v val` at `x` equals evaluating `F` at `update x v val`. -/
 @[simp] theorem eval_restrictSimplify (F : DMFormula m) (v : Fin m) (val : Bool)
@@ -217,9 +164,9 @@ private theorem restrictSimplify_or (A B : DMFormula m) (v : Fin m) (val : Bool)
     · subst h; simp
     · simp [Function.update_of_ne h]
   | and A B ihA ihB =>
-    simp only [restrictSimplify_and, eval_cleanMkAnd, eval_and, ihA, ihB]
+    simp only [restrictSimplify_and, eval_mkAndConst, eval_and, ihA, ihB]
   | or A B ihA ihB =>
-    simp only [restrictSimplify_or, eval_cleanMkOr, eval_or, ihA, ihB]
+    simp only [restrictSimplify_or, eval_mkOrConst, eval_or, ihA, ihB]
 
 /-- Restricting `v` removes every leaf labelled by `v`, decreasing `leafSize` by at least
 `occ v`. -/
@@ -231,11 +178,11 @@ theorem leafSize_restrictSimplify_add_occ_le (F : DMFormula m) (v : Fin m) (val 
     simp only [restrictSimplify, occ_lit, leafSize_lit]
     split_ifs <;> simp
   | and A B ihA ihB =>
-    have hmk := leafSize_cleanMkAnd_le (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := leafSize_mkAndConst_le (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_and, occ_and, leafSize_and]
     omega
   | or A B ihA ihB =>
-    have hmk := leafSize_cleanMkOr_le (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := leafSize_mkOrConst_le (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_or, occ_or, leafSize_or]
     omega
 
@@ -256,11 +203,11 @@ private theorem leafSize_restrictSimplify_le (F : DMFormula m) (v : Fin m) (val 
     · rfl
     · simp [occ_lit, h]
   | and A B ihA ihB =>
-    have hmk := occ_cleanMkAnd_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkAndConst_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_and]
     omega
   | or A B ihA ihB =>
-    have hmk := occ_cleanMkOr_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkOrConst_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_or]
     omega
 
@@ -273,11 +220,11 @@ theorem occ_restrictSimplify_le (F : DMFormula m) (v w : Fin m) (val : Bool) :
     simp only [restrictSimplify]
     split_ifs <;> simp [occ_lit]
   | and A B ihA ihB =>
-    have hmk := occ_cleanMkAnd_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkAndConst_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_and, occ_and]
     omega
   | or A B ihA ihB =>
-    have hmk := occ_cleanMkOr_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkOrConst_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_or, occ_or]
     omega
 
@@ -316,7 +263,7 @@ private abbrev mkGate (isOr : Bool) (A B : DMFormula m) : DMFormula m :=
   if isOr then or A B else and A B
 
 private abbrev cleanMkGate (isOr : Bool) (A B : DMFormula m) : DMFormula m :=
-  if isOr then cleanMkOr A B else cleanMkAnd A B
+  if isOr then mkOrConst A B else mkAndConst A B
 
 private theorem leafSize_mkGate (isOr : Bool) (A B : DMFormula m) :
     (mkGate isOr A B).leafSize = A.leafSize + B.leafSize := by
@@ -549,8 +496,8 @@ theorem isSiblingClean_siblingClean (F : DMFormula m) : F.siblingClean.IsSibling
 private theorem leafSize_cleanMkGate_comm (isOr : Bool) (A B : DMFormula m) :
     (cleanMkGate isOr A B).leafSize = (cleanMkGate isOr B A).leafSize := by
   have h : ∀ A B : DMFormula m,
-      (cleanMkAnd A B).leafSize = (cleanMkAnd B A).leafSize ∧
-      (cleanMkOr A B).leafSize = (cleanMkOr B A).leafSize := by
+      (mkAndConst A B).leafSize = (mkAndConst B A).leafSize ∧
+      (mkOrConst A B).leafSize = (mkOrConst B A).leafSize := by
     intro A B; cases A with
     | const c => cases c <;> cases B with
       | const d => cases d <;> exact ⟨rfl, rfl⟩
@@ -558,7 +505,7 @@ private theorem leafSize_cleanMkGate_comm (isOr : Bool) (A B : DMFormula m) :
     | lit _ _ | and _ _ | or _ _ => cases B with
       | const d => cases d <;> exact ⟨rfl, rfl⟩
       | lit _ _ | and _ _ | or _ _ =>
-        exact ⟨by simp [cleanMkAnd, Nat.add_comm], by simp [cleanMkOr, Nat.add_comm]⟩
+        exact ⟨by simp [mkAndConst, Nat.add_comm], by simp [mkOrConst, Nat.add_comm]⟩
   cases isOr
   · exact (h A B).1
   · exact (h A B).2
@@ -570,8 +517,10 @@ private theorem drop_cleanMkGate_ge (isOr : Bool) (A B : DMFormula m) (v : Fin m
   have hmk : ((mkGate isOr A B).restrictSimplify v b).leafSize ≤
       (A.restrictSimplify v b).leafSize + (B.restrictSimplify v b).leafSize := by
     cases isOr
-    · exact leafSize_cleanMkAnd_le _ _
-    · exact leafSize_cleanMkOr_le _ _
+    · simpa only [mkGate, Bool.false_eq_true, ↓reduceIte, restrictSimplify_and] using
+        leafSize_mkAndConst_le (A.restrictSimplify v b) (B.restrictSimplify v b)
+    · simpa only [mkGate, ↓reduceIte, restrictSimplify_or] using
+        leafSize_mkOrConst_le (A.restrictSimplify v b) (B.restrictSimplify v b)
   have hA := leafSize_restrictSimplify_le A v b
   have hB := leafSize_restrictSimplify_le B v b
   rw [leafSize_mkGate]; omega
@@ -595,8 +544,8 @@ private theorem min_drop_gate_lit_left (isOr : Bool) {B : DMFormula m} {i : Fin 
     · simp [mkGate, cleanMkGate, restrictSimplify_or, restrictSimplify]
   rw [hocc, hl false, hl true, leafSize_mkGate, leafSize_lit]
   cases isOr
-  · cases p <;> simp [cleanMkGate, cleanMkAnd] <;> omega
-  · cases p <;> simp [cleanMkGate, cleanMkOr] <;> omega
+  · cases p <;> simp [cleanMkGate, mkAndConst] <;> omega
+  · cases p <;> simp [cleanMkGate, mkOrConst] <;> omega
 
 private theorem min_drop_gate_lit_right (isOr : Bool) {A : DMFormula m} {j : Fin m} {q : Bool}
     (hA1 : 1 ≤ A.leafSize) (hAo : A.occ j = 0) :
@@ -614,8 +563,10 @@ private theorem min_drop_gate_lit_right (isOr : Bool) {A : DMFormula m} {j : Fin
   have hR : ∀ b : Bool, ((mkGate isOr A (lit j q)).restrictSimplify j b).leafSize =
       ((mkGate isOr (lit j q) A).restrictSimplify j b).leafSize := by
     intro b; cases isOr
-    · exact leafSize_cleanMkGate_comm false _ _
-    · exact leafSize_cleanMkGate_comm true _ _
+    · simp only [mkGate, Bool.false_eq_true, ↓reduceIte, restrictSimplify_and]
+      exact leafSize_cleanMkGate_comm false _ _
+    · simp only [mkGate, ↓reduceIte, restrictSimplify_or]
+      exact leafSize_cleanMkGate_comm true _ _
   rw [hL, hO, hR false, hR true]
   exact min_drop_gate_lit_left isOr hA1 hAo
 

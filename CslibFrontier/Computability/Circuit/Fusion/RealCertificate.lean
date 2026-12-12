@@ -1753,138 +1753,7 @@ theorem trianglePairCover_length_one_disjoint {U : Type*} {n : ℕ} {target : Se
 
 /-! ### Part 4: Five Collapse & Obstruction Barriers (B1–B5) -/
 
-private structure MonRealPrefix (n : ℕ) (V : Type*) [Preorder V] where
-  size : ℕ
-  gates : (t : Fin size) → CuttingPlanes.MonRealGate n V t.val
-
-private def MonRealPrefix.snoc {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : CuttingPlanes.MonRealGate n V P.size) :
-    MonRealPrefix n V where
-  size := P.size + 1
-  gates t :=
-    if ht : t.val < P.size then P.gates ⟨t.val, ht⟩
-    else
-      have hEq : P.size = t.val := by have := t.isLt; omega
-      hEq ▸ g
-
-private def MonRealPrefix.evalWire {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (x : Fin n → Bool) (t : ℕ) (ht : t < P.size) : V :=
-  match P.gates ⟨t, ht⟩ with
-  | .const c => c
-  | .var e v₀ v₁ _ => if x e then v₁ else v₀
-  | .unary i f _ => f (P.evalWire x i.val (Nat.lt_trans i.isLt ht))
-  | .bin i j g _ =>
-      g (P.evalWire x i.val (Nat.lt_trans i.isLt ht))
-        (P.evalWire x j.val (Nat.lt_trans j.isLt ht))
-termination_by t
-decreasing_by
-  all_goals first | exact i.isLt | exact j.isLt
-
-private theorem MonRealPrefix.evalWire_snoc_lt {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : CuttingPlanes.MonRealGate n V P.size)
-    (x : Fin n → Bool) (t : ℕ) (ht : t < P.size) :
-    (P.snoc g).evalWire x t (Nat.lt_succ_of_lt ht) = P.evalWire x t ht := by
-  induction t using Nat.strongRecOn with
-  | ind t ih =>
-    have ht' : t < (P.snoc g).size := Nat.lt_succ_of_lt ht
-    change (P.snoc g).evalWire x t ht' = P.evalWire x t ht
-    rw [MonRealPrefix.evalWire, MonRealPrefix.evalWire]
-    have hgate : (P.snoc g).gates ⟨t, ht'⟩ = P.gates ⟨t, ht⟩ := dite_eq_left ht
-    rw [hgate]
-    cases P.gates ⟨t, ht⟩ with
-    | const c => rfl
-    | var e v₀ v₁ hle => rfl
-    | unary i f hm => exact congrArg f (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
-    | bin i j op hm =>
-      exact congrArg₂ op (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
-        (ih j.val j.isLt (Nat.lt_trans j.isLt ht))
-
-private theorem MonRealPrefix.evalWire_snoc_last {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : CuttingPlanes.MonRealGate n V P.size)
-    (x : Fin n → Bool) :
-    (P.snoc g).evalWire x P.size (Nat.lt_succ_self P.size) =
-      match g with
-      | .const c => c
-      | .var e v₀ v₁ _ => if x e then v₁ else v₀
-      | .unary i f _ => f (P.evalWire x i.val i.isLt)
-      | .bin i j op _ => op (P.evalWire x i.val i.isLt) (P.evalWire x j.val j.isLt) := by
-  have hsz : P.size < (P.snoc g).size := Nat.lt_succ_self P.size
-  change (P.snoc g).evalWire x P.size hsz = _
-  rw [MonRealPrefix.evalWire]
-  have hgate : (P.snoc g).gates ⟨P.size, hsz⟩ = g := dite_eq_right (Nat.lt_irrefl P.size)
-  rw [hgate]
-  cases g with
-  | const c => rfl
-  | var e v₀ v₁ hle => rfl
-  | unary i f hm => exact congrArg f (P.evalWire_snoc_lt _ x i.val i.isLt)
-  | bin i j op hm =>
-    exact congrArg₂ op (P.evalWire_snoc_lt _ x i.val i.isLt)
-      (P.evalWire_snoc_lt _ x j.val j.isLt)
-
-private def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) :
-    CuttingPlanes.MonRealDAG n V where
-  size := out + 1
-  hPos := Nat.zero_lt_succ out
-  gates t := P.gates ⟨t.val, Nat.lt_of_lt_of_le t.isLt hout⟩
-
-private theorem MonRealPrefix.eval_toDAG {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) (x : Fin n → Bool) :
-    (P.toDAG out hout).eval x = P.evalWire x out hout := by
-  have hwire : ∀ (t : ℕ) (ht : t < out + 1),
-      (P.toDAG out hout).evalWire x ⟨t, ht⟩ = P.evalWire x t (Nat.lt_of_lt_of_le ht hout) := by
-    intro t
-    induction t using Nat.strongRecOn with
-    | ind t ih =>
-      intro ht
-      have htP : t < P.size := Nat.lt_of_lt_of_le ht hout
-      rw [MonRealPrefix.evalWire]
-      cases hg : P.gates ⟨t, htP⟩ with
-      | const c => exact (P.toDAG out hout).evalWire_const x ⟨t, ht⟩ c hg
-      | var e v₀ v₁ hle => exact (P.toDAG out hout).evalWire_var x ⟨t, ht⟩ e v₀ v₁ hle hg
-      | unary i f hm =>
-        rw [(P.toDAG out hout).evalWire_unary x ⟨t, ht⟩ i f hm hg]
-        exact congrArg f (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
-      | bin i j g hm =>
-        rw [(P.toDAG out hout).evalWire_bin x ⟨t, ht⟩ i j g hm hg]
-        exact congrArg₂ g (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
-          (ih j.val j.isLt (Nat.lt_trans j.isLt ht))
-  exact hwire out (Nat.lt_succ_self out)
-
-private def prefixBinCount {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) : ℕ :=
-  (List.finRange P.size).countP fun t => (P.gates t).isBin
-
-private theorem countP_finRange_succ (n : ℕ) (f : Fin (n + 1) → Bool) :
-    (List.finRange (n + 1)).countP f =
-      (List.finRange n).countP (fun i => f i.castSucc) + cond (f (Fin.last n)) 1 0 := by
-  rw [List.finRange_succ_last, List.countP_append, List.countP_map, List.countP_singleton]
-  have hfn : (f ∘ Fin.castSucc) = (fun i => f i.castSucc) := rfl
-  rw [hfn]
-  cases f (Fin.last n) <;> simp
-
-private theorem prefixBinCount_snoc {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : CuttingPlanes.MonRealGate n V P.size) :
-    prefixBinCount (P.snoc g) = prefixBinCount P + cond g.isBin 1 0 := by
-  unfold prefixBinCount
-  have h1 := countP_finRange_succ P.size (fun t => ((P.snoc g).gates t).isBin)
-  change prefixBinCount (P.snoc g) = _ at h1
-  unfold prefixBinCount at h1
-  rw [h1]
-  congr 1
-  · refine List.countP_congr fun t _ => ?_
-    cases t with
-    | mk tv htv =>
-      dsimp only [MonRealPrefix.snoc, Fin.castSucc_mk]
-      rw [dite_eq_left htv]
-  · dsimp only [MonRealPrefix.snoc, Fin.last]
-    rw [dite_eq_right (Nat.lt_irrefl P.size)]
-
-private theorem binCount_toDAG_snoc {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : CuttingPlanes.MonRealGate n V P.size) :
-    ((P.snoc g).toDAG P.size (Nat.lt_succ_self P.size)).binCount =
-      prefixBinCount (P.snoc g) :=
-  rfl
+open CuttingPlanes
 
 private def binValInt {n : ℕ} (x : BitString n) : ℤ :=
   ((BitString.equivFin n x : ℕ) : ℤ)
@@ -1963,7 +1832,7 @@ private theorem exists_append_binFold {m : ℕ} {V : Type*} [Preorder V]
       ∀ (acc : BitString m → V),
         (∀ z : BitString m, acc z = P.evalWire z vHead.val vHead.isLt) →
         ∃ (P' : MonRealPrefix m V) (hsub : P.size ≤ P'.size) (w : Fin P'.size),
-          prefixBinCount P' = prefixBinCount P + len ∧
+          MonRealPrefix.binCount P' = MonRealPrefix.binCount P + len ∧
           (∀ (t : ℕ) (ht : t < P.size) (z : BitString m),
             P'.evalWire z t (Nat.lt_of_lt_of_le ht hsub) = P.evalWire z t ht) ∧
           (∀ z : BitString m,
@@ -1993,8 +1862,8 @@ private theorem exists_append_binFold {m : ℕ} {V : Type*} [Preorder V]
             dsimp only [gb]
             rw [hacc z])
       refine ⟨P₂, (Nat.le_succ P.size).trans hsub₂, wOut, ?_, ?_, ?_⟩
-      · have hb₁ : prefixBinCount P₁ = prefixBinCount P + 1 := by
-          dsimp only [P₁]; rw [prefixBinCount_snoc]; rfl
+      · have hb₁ : MonRealPrefix.binCount P₁ = MonRealPrefix.binCount P + 1 := by
+          dsimp only [P₁]; rw [MonRealPrefix.binCount_snoc]; rfl
         omega
       · intro t ht z
         exact (hpres₂ t (Nat.lt_succ_of_lt ht) z).trans (P.evalWire_snoc_lt gb z t ht)
@@ -2018,7 +1887,7 @@ private theorem exists_append_binFold {m : ℕ} {V : Type*} [Preorder V]
 private theorem exists_append_intBitSum {m n : ℕ} (hn : 1 ≤ n)
     (P : MonRealPrefix m ℤ) (idxMap : Fin n → Fin m) :
     ∃ (P' : MonRealPrefix m ℤ) (hsub : P.size ≤ P'.size) (w : Fin P'.size),
-      prefixBinCount P' = prefixBinCount P + (n - 1) ∧
+      MonRealPrefix.binCount P' = MonRealPrefix.binCount P + (n - 1) ∧
       (∀ (t : ℕ) (ht : t < P.size) (z : BitString m),
         P'.evalWire z t (Nat.lt_of_lt_of_le ht hsub) = P.evalWire z t ht) ∧
       (∀ z : BitString m,
@@ -2026,7 +1895,7 @@ private theorem exists_append_intBitSum {m n : ℕ} (hn : 1 ≤ n)
   have hVars : ∀ (k : ℕ) (hkn : k ≤ n),
       ∃ (Pk : MonRealPrefix m ℤ) (hsub : P.size ≤ Pk.size)
         (ws : Fin k → Fin Pk.size),
-        prefixBinCount Pk = prefixBinCount P ∧
+        MonRealPrefix.binCount Pk = MonRealPrefix.binCount P ∧
         (∀ (t : ℕ) (ht : t < P.size) (z : BitString m),
           Pk.evalWire z t (Nat.lt_of_lt_of_le ht hsub) = P.evalWire z t ht) ∧
         (∀ (j : Fin k) (z : BitString m),
@@ -2047,7 +1916,7 @@ private theorem exists_append_intBitSum {m n : ℕ} (hn : 1 ≤ n)
         if hlt : j.val < k then ⟨(wsk ⟨j.val, hlt⟩).val, Nat.lt_succ_of_lt (wsk _).isLt⟩
         else ⟨Pk.size, Nat.lt_succ_self _⟩
       refine ⟨Pnext, hsubk.trans (Nat.le_succ _), wsNext, ?_, ?_, ?_⟩
-      · dsimp only [Pnext]; rw [prefixBinCount_snoc]; exact hbink
+      · dsimp only [Pnext]; rw [MonRealPrefix.binCount_snoc]; exact hbink
       · intro t ht z
         exact (Pk.evalWire_snoc_lt gk z _ _).trans (hpresk t ht z)
       · intro j z
@@ -2149,9 +2018,8 @@ theorem exists_monRealDAG_literals_le_two_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
   let P₃ := P₂.snoc gOut
   let D := P₃.toDAG P₂.size (Nat.lt_succ_self _)
   refine ⟨D, ?_, ?_⟩
-  · rw [binCount_toDAG_snoc P₂ gOut, prefixBinCount_snoc]
-    have hb₀ : prefixBinCount P₀ = 0 := rfl
-    change prefixBinCount P₂ + 1 ≤ 2 * n - 1
+  · have hD : D.binCount = P₂.binCount + 1 := P₂.binCount_snoc gOut
+    have hb₀ : MonRealPrefix.binCount P₀ = 0 := rfl
     omega
   · intro x
     let lit := Boolean.AltFormula.literals x
@@ -2194,7 +2062,7 @@ theorem exists_conondet_monRealDAG_le_four_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
   have hViolPairs : ∀ (k : ℕ) (hkn : k ≤ n),
       ∃ (Pk : MonRealPrefix (n + (n + n)) ℤ) (hsub : P₃.size ≤ Pk.size)
         (ws : Fin k → Fin Pk.size),
-        prefixBinCount Pk = prefixBinCount P₃ + k ∧
+        MonRealPrefix.binCount Pk = MonRealPrefix.binCount P₃ + k ∧
         (∀ (t : ℕ) (ht : t < P₃.size) (z : BitString (n + (n + n))),
           Pk.evalWire z t (Nat.lt_of_lt_of_le ht hsub) = P₃.evalWire z t ht) ∧
         (∀ (j : Fin k) (z : BitString (n + (n + n))),
@@ -2228,12 +2096,12 @@ theorem exists_conondet_monRealDAG_le_four_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
         else ⟨Qb.size, Nat.lt_succ_self _⟩
       refine ⟨Qc, hsubk.trans (by dsimp only [Qc, Qb, Qa, MonRealPrefix.snoc]; omega),
         wsNext, ?_, ?_, ?_⟩
-      · have hba : prefixBinCount Qa = prefixBinCount Pk := by
-          dsimp only [Qa]; rw [prefixBinCount_snoc]; rfl
-        have hbb : prefixBinCount Qb = prefixBinCount Qa := by
-          dsimp only [Qb]; rw [prefixBinCount_snoc]; rfl
-        have hbc : prefixBinCount Qc = prefixBinCount Qb + 1 := by
-          dsimp only [Qc]; rw [prefixBinCount_snoc]; rfl
+      · have hba : MonRealPrefix.binCount Qa = MonRealPrefix.binCount Pk := by
+          dsimp only [Qa]; rw [MonRealPrefix.binCount_snoc]; rfl
+        have hbb : MonRealPrefix.binCount Qb = MonRealPrefix.binCount Qa := by
+          dsimp only [Qb]; rw [MonRealPrefix.binCount_snoc]; rfl
+        have hbc : MonRealPrefix.binCount Qc = MonRealPrefix.binCount Qb + 1 := by
+          dsimp only [Qc]; rw [MonRealPrefix.binCount_snoc]; rfl
         omega
       · intro t ht z
         have htPk : t < Pk.size := Nat.lt_of_lt_of_le ht hsubk
@@ -2276,16 +2144,11 @@ theorem exists_conondet_monRealDAG_le_four_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
     exists_append_binFold max (fun _ _ _ _ ha hb => max_le_max ha hb) n Pn wFyN vsViol
       (by simp only [vsViol, List.length_map, List.length_finRange])
       (fun z => Pn.evalWire z wFyN.val wFyN.isLt) (fun _ => rfl)
-  let gId : CuttingPlanes.MonRealGate (n + (n + n)) ℤ Pout.size :=
-    .unary wOut id monotone_id
-  let Ptop := Pout.snoc gId
-  let D := Ptop.toDAG Pout.size (Nat.lt_succ_self _)
+  let D := Pout.toDAG wOut.val wOut.isLt
   refine ⟨D, ?_, ?_⟩
-  · rw [binCount_toDAG_snoc Pout gId, prefixBinCount_snoc]
-    have hb₀ : prefixBinCount P₀ = 0 := rfl
-    have hb₃ : prefixBinCount P₃ = prefixBinCount P₂ + 1 := by
-      dsimp only [P₃]; rw [prefixBinCount_snoc]; rfl
-    change prefixBinCount Pout + 0 ≤ 4 * n - 1
+  · have hD : D.binCount ≤ Pout.binCount := Pout.binCount_toDAG_le wOut.val wOut.isLt
+    have hb₀ : MonRealPrefix.binCount P₀ = 0 := rfl
+    have hb₃ : MonRealPrefix.binCount P₃ = MonRealPrefix.binCount P₂ + 1 := P₂.binCount_snoc gFy
     omega
   · intro x
     have hEvalXY : ∀ y : BitString n,
@@ -2293,9 +2156,7 @@ theorem exists_conondet_monRealDAG_le_four_mul_sub_one {n : ℕ} (hn : 1 ≤ n)
           (f y = true ∨ ∃ i : Fin n, x i = true ∧ y i = false) := by
       intro y
       let z := Fin.append x (Boolean.AltFormula.literals y)
-      rw [Ptop.eval_toDAG Pout.size (Nat.lt_succ_self _) z, Pout.evalWire_snoc_last gId z]
-      dsimp only [gId, id_eq]
-      rw [hevalOut z]
+      rw [Pout.eval_toDAG wOut.val wOut.isLt z, hevalOut z]
       have hFyVal : Pn.evalWire z wFyN.val wFyN.isLt = if f y = true then 1 else 0 := by
         rw [hpresn wFy.val wFy.isLt z, P₂.evalWire_snoc_last gFy z]
         dsimp only [gFy]
@@ -2397,7 +2258,7 @@ theorem exists_monRealDAG_preorder_le_sub_one {n : ℕ} (hn : 1 ≤ n)
   let P₀ : MonRealPrefix n (BitString n) := ⟨0, fun t => Fin.elim0 t⟩
   have hVars : ∀ (k : ℕ) (hkn : k ≤ n),
       ∃ (Pk : MonRealPrefix n (BitString n)) (ws : Fin k → Fin Pk.size),
-        prefixBinCount Pk = 0 ∧
+        MonRealPrefix.binCount Pk = 0 ∧
         (∀ (j : Fin k) (x : BitString n),
           Pk.evalWire x (ws j).val (ws j).isLt =
             fun idx : Fin n =>
@@ -2418,7 +2279,7 @@ theorem exists_monRealDAG_preorder_le_sub_one {n : ℕ} (hn : 1 ≤ n)
         if hlt : j.val < k then ⟨(wsk ⟨j.val, hlt⟩).val, Nat.lt_succ_of_lt (wsk _).isLt⟩
         else ⟨Pk.size, Nat.lt_succ_self _⟩
       refine ⟨Pnext, wsNext, ?_, ?_⟩
-      · dsimp only [Pnext]; rw [prefixBinCount_snoc]; exact hbink
+      · dsimp only [Pnext]; rw [MonRealPrefix.binCount_snoc]; exact hbink
       · intro j x
         by_cases hlt : j.val < k
         · have hw : (wsNext j).val = (wsk ⟨j.val, hlt⟩).val := by
@@ -2454,8 +2315,7 @@ theorem exists_monRealDAG_preorder_le_sub_one {n : ℕ} (hn : 1 ≤ n)
   let Ptop := Pjoin.snoc gTop
   let D := Ptop.toDAG Pjoin.size (Nat.lt_succ_self _)
   refine ⟨D, ?_, ?_⟩
-  · rw [binCount_toDAG_snoc Pjoin gTop, prefixBinCount_snoc]
-    change prefixBinCount Pjoin + 0 ≤ n - 1
+  · have hD : D.binCount = Pjoin.binCount := Pjoin.binCount_snoc gTop
     omega
   · intro x
     rw [Ptop.eval_toDAG Pjoin.size (Nat.lt_succ_self _) x, Pjoin.evalWire_snoc_last gTop x]

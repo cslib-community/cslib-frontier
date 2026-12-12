@@ -9,16 +9,11 @@ module
 
 public import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
--- `import all` only to unfold `ViewProtocol.PublicCoin.{errorProb, Solves}` (not `@[expose]`).
-import all CslibFrontier.Computability.Communication.ViewProtocol
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformBridge
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -300,7 +295,7 @@ theorem PublicCoin.exists_simultaneous_gip_protocol {k : ℕ} (hk : 2 ≤ k) (m 
   let μ : PublicCoin X Bool :=
     (PMF.uniformOfFintype (BitString m × EvenSubset k)).bind fun p =>
       (bitsPMF p.1 p.2).map (simProto p.2)
-  refine ⟨μ, ?_, fun x _ => ?_⟩
+  refine ⟨μ, ?_, ViewProtocol.PublicCoin.solves_iff.mpr fun x _ => ?_⟩
   · refine ViewProtocol.PublicCoin.depth_le_iff.mpr fun q hq => ?_
     obtain ⟨p, _, hqp⟩ := (PMF.mem_support_bind_iff _ _ _).mp hq
     obtain ⟨b, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hqp
@@ -343,6 +338,7 @@ theorem PublicCoin.exists_simultaneous_gip_protocol {k : ℕ} (hk : 2 ≤ k) (m 
         sum_boolPMF_signVal]; ring
     have htotal : 1 - 2 * μ.errorProb view (fun x b => gip x = b) x =
         (1 / (2 : ℝ) ^ (k - 1)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
+      rw [ViewProtocol.PublicCoin.errorProb_eq]
       change 1 - 2 * (μ.toOuterMeasure {q : Protocol X Bool | ¬ gip x = q.run x}).toReal = _
       rw [PMF.toOuterMeasure_bind_toReal]
       conv_lhs => rw [← PMF.sum_toReal (PMF.uniformOfFintype (BitString m × EvenSubset k))]
@@ -433,7 +429,6 @@ theorem PublicCoin.exists_simultaneous_gip_protocol {k : ℕ} (hk : 2 ≤ k) (m 
       have h2k : (2 : ℝ) ^ k = 2 * (2 : ℝ) ^ (k - 1) := by
         rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ k)]
       rw [h2k]; field_simp
-    change μ.errorProb view (fun x b => gip x = b) x ≤ _
     linarith [htotal, hpow_half]
 
 end SimultaneousUpperBound
