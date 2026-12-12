@@ -18,8 +18,8 @@ import Mathlib.Tactic.FinCases
 
 Every linear-bounded automaton `M : LinearBoundedAutomaton T` is simulated by a noncontracting
 grammar (with all rules of left-hand-side length at most `2`), and hence by a context-sensitive
-grammar via `Cslib.PhraseStructureGrammar.IsNoncontracting.exists_contextSensitive`
-[Mateescu and Salomaa, Section 2.4][MateescuSalomaa1997].
+grammar via `Cslib.Language.PhraseStructureGrammar.IsNoncontracting.exists_contextSensitive`
+[Mateescu and Salomaa][MateescuSalomaa1997].
 
 For any nonempty input `w : List T` of length `n ≥ 1`, every reachable configuration of `M.ntm`
 on `M.framedInput w` visits at most `s(n) = M.spaceCoeff * n + M.spaceConst` work-tape cells;
@@ -46,14 +46,15 @@ is handled directly by the chapter's `S → ε` convention.
 ## References
 
 * [A. Mateescu and A. Salomaa, *Aspects of Classical Language Theory*,
-  Section 2.4][MateescuSalomaa1997]
+  Handbook of Formal Languages, Vol. 1, Ch. 4][MateescuSalomaa1997]
 -/
 
 public section
 
 namespace Cslib
 
-open _root_.Turing PostCorrespondence Relation PhraseStructureGrammar
+open _root_.Turing PostCorrespondence Relation _root_.Cslib.Language
+  _root_.Cslib.Language.PhraseStructureGrammar
 
 section LBAToGrammar
 
@@ -223,9 +224,6 @@ private theorem finite_lbaNT (M : LinearBoundedAutomaton T) : Finite (LbaNT T M)
   have : Finite T := M.finiteInput
   have : Finite M.Symbol := M.finiteSymbol
   have : Finite M.State := M.finiteState
-  let _ : Fintype T := Fintype.ofFinite T
-  let _ : Fintype M.Symbol := Fintype.ofFinite M.Symbol
-  let _ : Fintype M.State := Fintype.ofFinite M.State
   have : Finite SignType := Finite.of_injective
     (fun s : SignType => match s with | .neg => (0 : Fin 3) | .zero => 1 | .pos => 2)
     (fun x y h => by cases x <;> cases y <;> simp_all)
@@ -610,20 +608,19 @@ private theorem finite_lbaRule (M : LinearBoundedAutomaton T) :
     PhraseStructureGrammar T :=
   open Classical in
   { NT := LbaNT T M
-    finiteNT := finite_lbaNT M
     initial := .start
-    rules := (finite_lbaRule M).toFinset.toList
+    rules := (finite_lbaRule M).toFinset
     hasNonterminal := by
       intro d hd
       have hr : LbaRule M d := by
-        simpa [Finset.mem_toList, Set.Finite.mem_toFinset] using hd
+        simpa [Set.Finite.mem_toFinset] using hd
       cases hr <;> exact ⟨_, List.mem_cons_self⟩ }
 
 private theorem mem_lbaGrammar_rules {M : LinearBoundedAutomaton T}
     {d : Domino (Symbol T (LbaNT T M))} :
     d ∈ (lbaGrammar M).rules ↔ LbaRule M d := by
   classical
-  simp [lbaGrammar, Finset.mem_toList, Set.Finite.mem_toFinset]
+  simp [lbaGrammar, Set.Finite.mem_toFinset]
 
 private theorem lbaGrammar_isNoncontracting (M : LinearBoundedAutomaton T) :
     (lbaGrammar M).IsNoncontracting := by
@@ -898,7 +895,7 @@ private theorem UniqueAt.set_unchanged {α β : Type*} {f : α → Option β} {x
     simpa [Fin.ext_iff] using this
 
 private theorem UniqueAt.set_target {α β : Type*} {f : α → Option β} {xs : List α}
-    {j₀ : Fin xs.length} {v : β} (h : UniqueAt f xs j₀ v) {m : ℕ} (_hm : m < xs.length)
+    {j₀ : Fin xs.length} {v : β} (h : UniqueAt f xs j₀ v) {m : ℕ}
     (heq : j₀.val = m) {d' : α} {v' : β} (hd : f d' = some v') :
     UniqueAt f (xs.set m d') ⟨j₀.val, by simp⟩ v' := by
   intro j
@@ -911,7 +908,7 @@ private theorem UniqueAt.set_target {α β : Type*} {f : α → Option β} {xs :
     simpa [Fin.ext_iff, show j.val ≠ j₀.val by omega] using this
 
 private theorem UniqueAt.set_clear {α β : Type*} {f : α → Option β} {xs : List α}
-    {j₀ : Fin xs.length} {v : β} (h : UniqueAt f xs j₀ v) {m : ℕ} (_hm : m < xs.length)
+    {j₀ : Fin xs.length} {v : β} (h : UniqueAt f xs j₀ v) {m : ℕ}
     (heq : j₀.val = m) {d' : α} (hd : f d' = none) :
     AllNone f (xs.set m d') := by
   intro j
@@ -923,7 +920,7 @@ private theorem UniqueAt.set_clear {α β : Type*} {f : α → Option β} {xs : 
     simpa [Fin.ext_iff, show j.val ≠ j₀.val by omega] using this
 
 private theorem AllNone.set_some {α β : Type*} {f : α → Option β} {xs : List α}
-    (h : AllNone f xs) {m : ℕ} (_hm : m < xs.length) {d' : α} {k : ℕ}
+    (h : AllNone f xs) {m : ℕ} {d' : α} {k : ℕ}
     (hk : k < (xs.set m d').length) (hkm : k = m) {v' : β} (hd : f d' = some v') :
     UniqueAt f (xs.set m d') ⟨k, hk⟩ v' := by
   subst hkm
@@ -1121,6 +1118,29 @@ private theorem moveInputPos_of_stepInHead {M : LinearBoundedAutomaton T} {w : L
       simp only [inHeadToPos, inHeadValidPos, SignType.cast] at hpos hmv ⊢
       exact ⟨hval, by omega⟩
 
+private theorem workTrack_update_eq {M : LinearBoundedAutomaton T} {w : List T}
+    {c : Cfg 1 M.Symbol M.State (M.framedInput w)} {j₁ : ℕ} {neg₁ : Bool}
+    {r₁ : Fin (blockSize M)} {track : Bool → Fin (blockSize M) → Option M.Symbol}
+    (htrack : ∀ b s, track b s = c.workTapes 0 (slotToInt (blockSize M) j₁ b s))
+    (hpos : slotToInt (blockSize M) j₁ neg₁ r₁ = c.workTapePos 0)
+    (wWrite : Option (Option M.Symbol)) (b : Bool) (s : Fin (blockSize M)) :
+    (match wWrite with
+      | none => track
+      | some v => fun b' s' => if b' = neg₁ ∧ s' = r₁ then v else track b' s') b s =
+    (wWrite.elim (c.workTapes 0) (fun v => Function.update (c.workTapes 0) (c.workTapePos 0) v))
+      (slotToInt (blockSize M) j₁ b s) := by
+  cases wWrite with
+  | none => exact htrack b s
+  | some v =>
+    simp only [Option.elim_some, Function.update_apply]
+    by_cases hbs : b = neg₁ ∧ s = r₁
+    · rcases hbs with ⟨rfl, rfl⟩
+      simp [hpos]
+    · have hne : slotToInt (blockSize M) j₁ b s ≠ c.workTapePos 0 := fun heq => by
+        obtain ⟨-, hb, hr⟩ := slotToInt_injective (heq.trans hpos.symm)
+        exact hbs ⟨hb, hr⟩
+      simp [hbs, hne, htrack b s]
+
 private theorem workHead_of_stepWorkHead {M : LinearBoundedAutomaton T} {w : List T}
     {cells : List (CellData M)} {c : Cfg 1 M.Symbol M.State (M.framedInput w)}
     (hposV : PosValid cells) {j₁ : Fin cells.length} {neg₁ : Bool}
@@ -1153,26 +1173,7 @@ private theorem workHead_of_stepWorkHead {M : LinearBoundedAutomaton T} {w : Lis
   have hsym : track neg₁ r₁ = c.workTapeSymbols 0 := by
     rw [htrack neg₁ r₁, hpos]
     rfl
-  have htrackEq : ∀ b s,
-      (match wAct.1 with
-        | none => track
-        | some v => fun b' s' => if b' = neg₁ ∧ s' = r₁ then v else track b' s') b s =
-      (wAct.1.elim (c.workTapes 0) (fun v => Function.update (c.workTapes 0) (c.workTapePos 0) v))
-        (slotToInt (blockSize M) j₁.val b s) := by
-    intro b s
-    cases hw1 : wAct.1 with
-    | none => exact htrack b s
-    | some v =>
-      simp only [Option.elim_some, Function.update_apply]
-      by_cases hbs : b = neg₁ ∧ s = r₁
-      · rcases hbs with ⟨rfl, rfl⟩
-        simp [hpos]
-      · have hne : slotToInt (blockSize M) j₁.val b s ≠ c.workTapePos 0 := by
-          intro heq
-          rw [← hpos] at heq
-          obtain ⟨-, hb, hr⟩ := slotToInt_injective heq
-          exact hbs ⟨hb, hr⟩
-        simp [hbs, hne, htrack b s]
+  have htrackEq := workTrack_update_eq htrack hpos wAct.1
   have hprev : 0 < j₁.val →
       (j₁.val - 1) * blockSize M + (blockSize M - 1) + 1 = j₁.val * blockSize M := fun hjPos => by
     have := Nat.sub_add_cancel hjPos
@@ -1381,7 +1382,7 @@ private inductive LbaInv (M : LinearBoundedAutomaton T) :
         else .scanLeftStep path.last.state (outSummaryOf M path.last.output)))
   | cleanup (w : List T) (cells : List (CellData M)) (m : ℕ)
       (hacc : M.Accepts w) (horig : cells.map CellData.orig = w)
-      (hne : 1 ≤ cells.length) (hpv : PosValid cells) (_hmle : m ≤ cells.length) :
+      (hne : 1 ≤ cells.length) (hpv : PosValid cells) (hmle : m ≤ cells.length) :
       LbaInv M ((w.take m).map Symbol.terminal ++
         (if m < cells.length then cellsWithToken (cells.drop m) 0 .cleanup else []))
 
@@ -1481,9 +1482,9 @@ private theorem inRightInv_local {M : LinearBoundedAutomaton T} {w : List T}
         exact hstep
       rw [hstep']
       rcases hres with ⟨loc', rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨rfl, hcells.set_target hm heq hd'.2.2⟩
+      · exact ⟨rfl, hcells.set_target heq hd'.2.2⟩
       · simp only [heq, and_self, ↓reduceIte]
-        exact ⟨trivial, hcells.set_clear hm heq hd'.2.2⟩
+        exact ⟨trivial, hcells.set_clear heq hd'.2.2⟩
 
 private theorem inRightInv_move {M : LinearBoundedAutomaton T} {w : List T}
     {cells : List (CellData M)} {c : Cfg 1 M.Symbol M.State (M.framedInput w)}
@@ -1527,7 +1528,7 @@ private theorem inRightInv_move {M : LinearBoundedAutomaton T} {w : List T}
         rw [hcarry, hnone] at hdep
         simp only [↓reduceIte, Option.some.injEq] at hdep
         exact ⟨trivial, by rw [List.length_set]; omega,
-          hcells.set_some hm1 (by rw [List.length_set]; omega) (by omega) hdep.symm⟩
+          hcells.set_some (by rw [List.length_set]; omega) (by omega) hdep.symm⟩
       · simp only [hmj, and_false, ↓reduceIte] at hmatch
         obtain ⟨hcarry, hj1, hcells⟩ := hmatch
         rw [hcarry] at hdep
@@ -1615,25 +1616,8 @@ private theorem workRightInv_local {M : LinearBoundedAutomaton T} {w : List T}
           (some (.atSlot neg₁ r₁)) = some (track', workHead', true, carryWork') := by
         rw [hposEq, ← hwsEq]
         exact hstep
-      have htrackUpd : ∀ b s, track' b s =
-          (wAct.1.elim (c.workTapes 0)
-            (fun v => Function.update (c.workTapes 0) (c.workTapePos 0) v))
-            (slotToInt (blockSize M) j₁.val b s) := by
-        rw [htr_body]
-        intro b s
-        cases hw1 : wAct.1 with
-        | none => rfl
-        | some v =>
-          simp only [Option.elim_some, Function.update_apply]
-          by_cases hbs : b = neg₁ ∧ s = r₁
-          · rcases hbs with ⟨rfl, rfl⟩
-            simp [hpos]
-          · have hne : slotToInt (blockSize M) j₁.val b s ≠ c.workTapePos 0 := by
-              intro h
-              rw [← hpos] at h
-              obtain ⟨-, hb, hr⟩ := slotToInt_injective h
-              exact hbs ⟨hb, hr⟩
-            simp [hbs, hne]
+      have htrackUpd := htr_body ▸
+        workTrack_update_eq (fun _ _ => rfl) hpos wAct.1
       refine ⟨hwsEq, fun j hj neg r => ?_, ?_⟩
       · have hj' : j < cells.length := by rwa [List.length_set] at hj
         by_cases hjm : j = m
@@ -1644,17 +1628,15 @@ private theorem workRightInv_local {M : LinearBoundedAutomaton T} {w : List T}
           cases hw1 : wAct.1 with
           | none => rfl
           | some v =>
-            have hne : slotToInt (blockSize M) j neg r ≠ c.workTapePos 0 := by
-              intro h
-              rw [← hpos] at h
-              obtain ⟨hj', -, -⟩ := slotToInt_injective h
+            have hne : slotToInt (blockSize M) j neg r ≠ c.workTapePos 0 := fun h => by
+              obtain ⟨hjEq, -, -⟩ := slotToInt_injective (h.trans hpos.symm)
               omega
             simp [Function.update_of_ne hne]
       · rw [hpos_j1, hstep']
         rcases hres with ⟨loc', rfl, rfl⟩ | ⟨neg', rfl, rfl⟩
-        · exact ⟨rfl, hcells.set_target hm heq hd'.2.2⟩
+        · exact ⟨rfl, hcells.set_target heq hd'.2.2⟩
         · simp only [heq, and_self, ↓reduceIte]
-          exact ⟨trivial, hcells.set_clear hm heq hd'.2.2⟩
+          exact ⟨trivial, hcells.set_clear heq hd'.2.2⟩
 
 private theorem workRightInv_move {M : LinearBoundedAutomaton T} {w : List T}
     {cells : List (CellData M)} {c : Cfg 1 M.Symbol M.State (M.framedInput w)}
@@ -1696,7 +1678,7 @@ private theorem workRightInv_move {M : LinearBoundedAutomaton T} {w : List T}
         rw [hcarry] at hdep
         simp only [depositWorkHead, hnone, Option.some.injEq] at hdep
         exact ⟨trivial, by rw [List.length_set]; omega,
-          hcells.set_some hm1 (by rw [List.length_set]; omega) (by omega) hdep.symm⟩
+          hcells.set_some (by rw [List.length_set]; omega) (by omega) hdep.symm⟩
       · simp only [hmj, and_false, ↓reduceIte] at hmatch
         obtain ⟨hcarry, hj2, hcells⟩ := hmatch
         rw [hcarry, depositWorkHead] at hdep
@@ -1743,7 +1725,7 @@ private theorem inLeftInv_local {M : LinearBoundedAutomaton T} {w : List T}
     · left
       have hres : d'.inHead = none ∧ (scanLeftLocal M cells[m]).2.1 = true := by
         simpa [hcells.get_eq hm hmeq.symm] using hd'.2
-      exact ⟨rfl, hmeq, hres.2, hcells.set_clear hm hmeq.symm hres.1⟩
+      exact ⟨rfl, hmeq, hres.2, hcells.set_clear hmeq.symm hres.1⟩
     · right
       have hres : d'.inHead = none ∧ (scanLeftLocal M cells[m]).2.1 = false := by
         simpa [hcells.get_ne hm (Ne.symm hmeq)] using hd'.2
@@ -1772,7 +1754,7 @@ private theorem inLeftInv_move {M : LinearBoundedAutomaton T} {w : List T}
     have hnone : cells[m - 1].inHead = none := hcells ⟨m - 1, hm1⟩
     rw [hcarry, hnone] at hdep
     simp only [↓reduceIte, Option.some.injEq] at hdep
-    exact ⟨rfl, hcells.set_some hm1 (by simp) (by omega) hdep.symm⟩
+    exact ⟨rfl, hcells.set_some (by simp) (by omega) hdep.symm⟩
   · right
     rw [hcarry] at hdep
     simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hdep
@@ -1816,7 +1798,7 @@ private theorem workLeftInv_local {M : LinearBoundedAutomaton T} {w : List T}
     · left
       have hres : d'.workHead = none ∧ (scanLeftLocal M cells[m]).2.2 = some neg₁ := by
         simpa [hcells.get_eq hm hmeq.symm] using hd'.2
-      exact ⟨rfl, hmeq, hres.2, hcells.set_clear hm hmeq.symm hres.1⟩
+      exact ⟨rfl, hmeq, hres.2, hcells.set_clear hmeq.symm hres.1⟩
     · right
       have hres : d'.workHead = none ∧ (scanLeftLocal M cells[m]).2.2 = none := by
         simpa [hcells.get_ne hm (Ne.symm hmeq)] using hd'.2
@@ -1846,7 +1828,7 @@ private theorem workLeftInv_move {M : LinearBoundedAutomaton T} {w : List T}
     rw [hcarry] at hdep
     simp only [depositWorkHead, hnone, Option.some.injEq] at hdep
     have hrEq : r₁ = ⟨blockSize M - 1, by unfold blockSize; omega⟩ := Fin.ext hr1
-    exact ⟨rfl, hcells.set_some hm1 (by simp) (by omega) (hrEq ▸ hdep.symm)⟩
+    exact ⟨rfl, hcells.set_some (by simp) (by omega) (hrEq ▸ hdep.symm)⟩
   · right
     rw [hcarry, depositWorkHead] at hdep
     simp only [Option.some.injEq] at hdep
@@ -2365,7 +2347,7 @@ private theorem lbaInv_step_scanLeft {M : LinearBoundedAutomaton T} {w : List T}
 private theorem lbaInv_step_cleanup {M : LinearBoundedAutomaton T} {w : List T}
     {cells : List (CellData M)} {m : ℕ}
     (hacc : M.Accepts w) (horig : cells.map CellData.orig = w)
-    (hne : 1 ≤ cells.length) (hpv : PosValid cells) (_hmle : m ≤ cells.length)
+    (hne : 1 ≤ cells.length) (hpv : PosValid cells)
     {p s : List (Symbol T (LbaNT T M))} {d : Domino (Symbol T (LbaNT T M))}
     (hd : LbaRule M d)
     (heq : (w.take m).map Symbol.terminal ++
@@ -2379,12 +2361,11 @@ private theorem lbaInv_step_cleanup {M : LinearBoundedAutomaton T} {w : List T}
       cases hd <;> exact ⟨_, rfl⟩
     have hpGe : m ≤ p.length := by
       by_contra hlt
-      have hpLt : p.length < m := by omega
       have htopPos : 0 < d.top.length := by cases hd <;> simp
       have hg := congrArg (·[p.length]?) heq
       rw [List.getElem?_append_left (by simp [hwLen]; omega),
         List.getElem?_append_left (by simp; omega), List.getElem?_append_right le_rfl, Nat.sub_self,
-        List.getElem?_map, List.getElem?_take_of_lt hpLt,
+        List.getElem?_map, List.getElem?_take_of_lt (by omega),
         List.getElem?_eq_getElem (l := w) (by omega),
         List.getElem?_eq_getElem (l := d.top) htopPos] at hg
       obtain ⟨n, hn⟩ := htopNT
@@ -2399,13 +2380,10 @@ private theorem lbaInv_step_cleanup {M : LinearBoundedAutomaton T} {w : List T}
       rw [h1, List.take_append_drop]
     have hrest : cellsWithToken (cells.drop m) 0 .cleanup = p.drop m ++ d.top ++ s := by
       have h1 := congrArg (List.drop m) heq
-      rw [List.drop_append, hmLen, Nat.sub_self, List.drop_zero,
+      rwa [List.drop_append, hmLen, Nat.sub_self, List.drop_zero,
         List.drop_eq_nil_of_le (by omega), List.nil_append,
         List.drop_append_of_le_length (by simp; omega), List.drop_append_of_le_length hpGe] at h1
-      exact h1
-    have hdropPos : 0 < (cells.drop m).length := by
-      simp only [List.length_drop]
-      omega
+    have hdropPos : 0 < (cells.drop m).length := by simp only [List.length_drop]; omega
     have hresAppend : p ++ d.bottom ++ s =
         (w.take m).map Symbol.terminal ++ (p.drop m ++ d.bottom ++ s) := by
       conv_lhs => rw [hpSplit]
@@ -2420,9 +2398,7 @@ private theorem lbaInv_step_cleanup {M : LinearBoundedAutomaton T} {w : List T}
     | cleanupStep d₁ d₂ hR =>
       obtain ⟨hpDrop0, h1lt, -, hd1, hd2, -⟩ := cellsWithToken_match_right hdropPos hrest
       have hpDropNil : p.drop m = [] := List.length_eq_zero_iff.mp hpDrop0
-      have hm1 : m + 1 < cells.length := by
-        simp only [List.length_drop] at h1lt
-        omega
+      have hm1 : m + 1 < cells.length := by simp only [List.length_drop] at h1lt; omega
       have hd1Eq : d₁ = cells[m] := by simpa [List.getElem_drop] using hd1
       have hd2Eq : d₂ = cells[m + 1] := by simpa [List.getElem_drop] using hd2
       have hsplit := cellsWithToken_drop_zero cells hmlt .cleanup
@@ -2435,43 +2411,34 @@ private theorem lbaInv_step_cleanup {M : LinearBoundedAutomaton T} {w : List T}
         injection htail with _ hs
         exact hs.symm
       rw [hresAppend, hpDropNil, List.nil_append]
-      have hgoal : (w.take m).map Symbol.terminal ++
-            ([.terminal d₁.orig, .nonterminal (.cell (some .cleanup) d₂)] ++ s) =
-          (w.take (m + 1)).map Symbol.terminal ++
-            cellsWithToken (cells.drop (m + 1)) 0 .cleanup := by
-        rw [cellsWithToken_drop_zero cells hm1 .cleanup, hsEq, hd1Eq, hd2Eq, ← hwm,
-          List.take_add_one, List.getElem?_eq_getElem (show m < w.length by omega)]
-        simp only [Option.toList_some, List.map_append, List.map_singleton, List.append_assoc,
-          List.cons_append, List.nil_append]
       have hnext := LbaInv.cleanup w cells (m + 1) hacc horig hne hpv (by omega)
       simp only [hm1, ↓reduceIte] at hnext
-      exact hgoal ▸ hnext
+      convert hnext using 1
+      rw [cellsWithToken_drop_zero cells hm1 .cleanup, hsEq, hd1Eq, hd2Eq, ← hwm,
+        List.take_add_one, List.getElem?_eq_getElem (show m < w.length by omega)]
+      simp only [Option.toList_some, List.map_append, List.map_singleton, List.append_assoc,
+        List.cons_append, List.nil_append]
     | cleanupEnd d0 hR =>
       obtain ⟨hpDrop0, -, hd0, -⟩ := cellsWithToken_match_one hdropPos hrest
       have hpDropNil : p.drop m = [] := List.length_eq_zero_iff.mp hpDrop0
       have hd0Eq : d0 = cells[m] := by simpa [List.getElem_drop] using hd0
-      have hmEnd : m + 1 = cells.length := by
-        have := (hpv m hmlt).2
-        rw [← hd0Eq, hR] at this
-        exact of_decide_eq_true this.symm
+      have hmEnd : m + 1 = cells.length :=
+        of_decide_eq_true ((hpv m hmlt).2.symm.trans (hd0Eq ▸ hR))
       have hsNil : s = [] := by
         have := congrArg List.length hrest
         simp only [hpDropNil, length_cellsWithToken, List.length_append, List.length_nil,
           List.length_singleton, List.length_drop, zero_add] at this
         exact List.length_eq_zero_iff.mp (by omega)
       rw [hresAppend, hpDropNil, hsNil, List.nil_append, List.append_nil]
-      have hgoal : (w.take m).map (Symbol.terminal (N := LbaNT T M)) ++ [.terminal d0.orig] =
-          (w.take (m + 1)).map Symbol.terminal := by
-        rw [hd0Eq, ← hwm, List.take_add_one, List.getElem?_eq_getElem (show m < w.length by omega)]
-        simp only [Option.toList_some, List.map_append, List.map_singleton]
-      have hnotlt : ¬ m + 1 < cells.length := by omega
       have hnext := LbaInv.cleanup w cells (m + 1) hacc horig hne hpv (by omega)
-      simp only [hnotlt, ↓reduceIte, List.append_nil] at hnext
-      exact hgoal ▸ hnext
+      simp only [show ¬ m + 1 < cells.length by omega, ↓reduceIte, List.append_nil] at hnext
+      convert hnext using 1
+      rw [hd0Eq, ← hwm, List.take_add_one, List.getElem?_eq_getElem (show m < w.length by omega)]
+      simp only [Option.toList_some, List.map_append, List.map_singleton]
     | _ => exact False.elim (hbad (by simp))
   · simp only [hmlt, ↓reduceIte, List.append_nil] at heq
-    exact absurd ⟨p, d, s, mem_lbaGrammar_rules.mpr hd, heq, rfl⟩
-      ((lbaGrammar M).not_produces_map_terminal (w.take m) _)
+    exact (Domino.not_rewrites_map_terminal
+      ((lbaGrammar M).hasNonterminal d (mem_lbaGrammar_rules.mpr hd)) ⟨p, s, heq, rfl⟩).elim
 
 private theorem lbaInv_step {M : LinearBoundedAutomaton T} {u v : List (Symbol T (LbaNT T M))}
     (hinv : LbaInv M u) (hstep : (lbaGrammar M).Produces u v) : LbaInv M v := by
@@ -2488,8 +2455,8 @@ private theorem lbaInv_step {M : LinearBoundedAutomaton T} {u v : List (Symbol T
     exact lbaInv_step_scanRight hm hq htr horig hne hpv hcarry0 hinR hworkR hd heq
   | scanLeft _ _ _ _ hm _ _ _ horig hne hpv hcarry0 hinL hworkL =>
     exact lbaInv_step_scanLeft hm horig hne hpv hcarry0 hinL hworkL hd heq
-  | cleanup _ _ _ hacc horig hne hpv hmle =>
-    exact lbaInv_step_cleanup hacc horig hne hpv hmle hd heq
+  | cleanup _ _ _ hacc horig hne hpv _ =>
+    exact lbaInv_step_cleanup hacc horig hne hpv hd heq
 
 private theorem lbaGrammar_sound (M : LinearBoundedAutomaton T) {w : List T}
     (hw : w ∈ (lbaGrammar M).language) : M.Accepts w := by
@@ -2971,7 +2938,6 @@ private theorem derives_leftSweep {M : LinearBoundedAutomaton T} {w : List T}
 private theorem derives_simulate_step (M : LinearBoundedAutomaton T) {w : List T}
     {cells : List (CellData M)} {c : Cfg 1 M.Symbol M.State (M.framedInput w)}
     {q : M.State} {act : Action 1 M.Symbol M.State}
-    (_hq : c.state = some q)
     (htr : M.ntm.Tr q c.inputSymbol c.workTapeSymbols act)
     (hrep : TapeRep M cells c)
     (hbound : ((act.apply c).workTapePos 0).natAbs < blockSize M * cells.length) :
@@ -3203,7 +3169,7 @@ private theorem exists_noncontractingGrammar_type (M : LinearBoundedAutomaton T)
               ((act.apply (q i.castSucc)).workTapePos 0).natAbs < blockSize M * cells.length := by
             rw [hlenEq, ← hnext]
             exact hRunBound i.succ
-          obtain ⟨cells', hrep', hstepDer⟩ := derives_simulate_step M hst htr hrep hbd
+          obtain ⟨cells', hrep', hstepDer⟩ := derives_simulate_step M htr hrep hbd
           refine ⟨cells', hnext ▸ hrep', hder.trans ?_⟩
           rw [hnext]
           exact hstepDer
@@ -3220,109 +3186,26 @@ end LBAToGrammar
 
 section UniverseLift
 
-private def mapSymTerm {T₁ T₂ N : Type*} (f : T₁ → T₂) : Symbol T₁ N → Symbol T₂ N
-  | .terminal a => .terminal (f a)
-  | .nonterminal n => .nonterminal n
-
-@[reducible] private def mapGrammarEquiv {T₁ T₂ : Type*} (e : T₁ ≃ T₂)
-    (G : PhraseStructureGrammar T₁) : PhraseStructureGrammar T₂ where
-  NT := G.NT
-  finiteNT := G.finiteNT
-  initial := G.initial
-  rules := G.rules.map fun d => ⟨d.top.map (mapSymTerm e), d.bottom.map (mapSymTerm e)⟩
-  hasNonterminal := fun d hd => by
-    obtain ⟨d₀, hd₀, rfl⟩ := List.mem_map.mp hd
-    obtain ⟨n, hn⟩ := G.hasNonterminal d₀ hd₀
-    exact ⟨n, List.mem_map.mpr ⟨.nonterminal n, hn, rfl⟩⟩
-
-private theorem derives_mapGrammarEquiv {T₁ T₂ : Type*} (e : T₁ ≃ T₂)
-    {G : PhraseStructureGrammar T₁} {u v : List (Symbol T₁ G.NT)} (h : G.Derives u v) :
-    (mapGrammarEquiv e G).Derives (u.map (mapSymTerm e)) (v.map (mapSymTerm e)) := by
-  refine ReflTransGen.lift (List.map (mapSymTerm e)) (fun a b hab => ?_) _ _ h
-  obtain ⟨p, d, s, hd, rfl, rfl⟩ := hab
-  exact ⟨p.map (mapSymTerm e), ⟨d.top.map (mapSymTerm e), d.bottom.map (mapSymTerm e)⟩,
-    s.map (mapSymTerm e), List.mem_map.mpr ⟨d, hd, rfl⟩,
-    by simp [List.map_append], by simp [List.map_append]⟩
-
 /-- **LBA-to-noncontracting-grammar translation**
-[Mateescu and Salomaa, Section 2.4][MateescuSalomaa1997]: every linear-bounded automaton has an
-equivalent noncontracting grammar generating the exact same language. -/
+[Mateescu and Salomaa][MateescuSalomaa1997]: every linear-bounded automaton has an equivalent
+noncontracting grammar generating the exact same language. -/
 theorem LinearBoundedAutomaton.exists_noncontractingGrammar {T : Type*}
     (M : LinearBoundedAutomaton T) :
     ∃ G : PhraseStructureGrammar T, G.IsNoncontracting ∧ G.language = M.language := by
   have : Finite T := M.finiteInput
   obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin T
-  let M₀ : LinearBoundedAutomaton (Fin n) := {
-    Symbol := M.Symbol
-    finiteSymbol := M.finiteSymbol
-    State := M.State
-    finiteState := M.finiteState
-    embed := e.symm.toEmbedding.trans M.embed
-    leftEnd := M.leftEnd
-    rightEnd := M.rightEnd
-    leftEnd_ne_rightEnd := M.leftEnd_ne_rightEnd
-    leftEnd_notMem_range := fun ⟨a, ha⟩ => M.leftEnd_notMem_range ⟨e.symm a, ha⟩
-    rightEnd_notMem_range := fun ⟨a, ha⟩ => M.rightEnd_notMem_range ⟨e.symm a, ha⟩
-    acceptSymbol := M.acceptSymbol
-    ntm := M.ntm
-    spaceCoeff := M.spaceCoeff
-    spaceConst := M.spaceConst
-    runsInLinearSpace := fun w => by
-      have h := M.runsInLinearSpace (w.map e.symm)
-      simpa [List.map_map] using h
-  }
+  let M₀ : LinearBoundedAutomaton (Fin n) := M.reindex e.symm.toEmbedding
   obtain ⟨G₀, hnc₀, hlang₀⟩ := exists_noncontractingGrammar_type M₀
-  have hcomp : ∀ l : List (_root_.Symbol (Fin n) G₀.NT),
-      (l.map (mapSymTerm e.symm)).map (mapSymTerm e) = l := fun l => by
-    rw [List.map_map]
-    exact List.map_id'' (fun x => by cases x <;> simp [mapSymTerm]) l
-  refine ⟨mapGrammarEquiv e.symm G₀, ⟨fun d hd => ?_, fun ⟨d, hd, htop, hbot⟩ d' hd' => ?_⟩, ?_⟩
-  · obtain ⟨d₀, hd₀, rfl⟩ := List.mem_map.mp hd
-    rcases hnc₀.1 d₀ hd₀ with hlen | ⟨ht, hb⟩
-    · exact Or.inl (by simpa [List.length_map] using hlen)
-    · exact Or.inr ⟨by simp [ht, mapSymTerm], by simp [hb]⟩
-  · obtain ⟨d₀, hd₀, rfl⟩ := List.mem_map.mp hd
-    obtain ⟨d₁, hd₁, rfl⟩ := List.mem_map.mp hd'
-    have hd₀_eps : G₀.IsEpsRule d₀ := by
-      refine ⟨?_, List.map_eq_nil_iff.mp hbot⟩
-      have h1 := congrArg (List.map (mapSymTerm e)) htop
-      rw [hcomp] at h1
-      simpa [mapSymTerm] using h1
-    intro hmem
-    obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-    have : x = .nonterminal G₀.initial := by
-      cases x with
-      | terminal _ => simp [mapSymTerm] at hxEq
-      | nonterminal _ =>
-        simp only [mapSymTerm, Symbol.nonterminal.injEq] at hxEq
-        exact congrArg Symbol.nonterminal hxEq
-    exact hnc₀.2 ⟨d₀, hd₀, hd₀_eps⟩ d₁ hd₁ (this ▸ hx)
-  · ext w
-    have hframed : M₀.framedInput (w.map e) = M.framedInput w := by
-      simp [LinearBoundedAutomaton.framedInput, M₀, List.map_map, Function.comp_def]
-    have hacc : w ∈ M.language ↔ w.map e ∈ M₀.language := by
-      simp only [LinearBoundedAutomaton.mem_language_iff, LinearBoundedAutomaton.Accepts, M₀]
-      rw [hframed]
-    rw [hacc, ← hlang₀]
-    constructor
-    · intro h
-      have h1 : G₀.Derives ([.nonterminal G₀.initial].map (mapSymTerm e))
-          ((w.map .terminal).map (mapSymTerm e)) := by
-        refine ReflTransGen.lift (List.map (mapSymTerm e)) (fun a b hab => ?_) _ _ h
-        obtain ⟨p, d, s, hd, rfl, rfl⟩ := hab
-        obtain ⟨d₀, hd₀, rfl⟩ := List.mem_map.mp hd
-        exact ⟨p.map (mapSymTerm e), d₀, s.map (mapSymTerm e), hd₀,
-          by simp [List.map_append, hcomp], by simp [List.map_append, hcomp]⟩
-      change G₀.Derives _ _
-      simpa [List.map_map, Function.comp_def, mapSymTerm] using h1
-    · intro h
-      have h1 := derives_mapGrammarEquiv e.symm h
-      change (mapGrammarEquiv e.symm G₀).Derives _ _
-      simpa [List.map_map, Function.comp_def, mapSymTerm] using h1
+  refine ⟨G₀.mapTerminals e.symm, hnc₀.mapTerminals e.symm.injective, ?_⟩
+  ext w
+  have hw : (w.map e).map e.symm = w := by simp [List.map_map]
+  conv_lhs => rw [← hw]
+  rw [G₀.mem_mapTerminals_language_iff e.symm.injective, hlang₀,
+    LinearBoundedAutomaton.mem_reindex_language_iff, Equiv.coe_toEmbedding, hw]
 
 /-- **LBA-to-context-sensitive-grammar translation**
-[Mateescu and Salomaa, Section 2.4][MateescuSalomaa1997]: every linear-bounded automaton has an
-equivalent context-sensitive grammar generating the exact same language. -/
+[Mateescu and Salomaa][MateescuSalomaa1997]: every linear-bounded automaton has an equivalent
+context-sensitive grammar generating the exact same language. -/
 theorem LinearBoundedAutomaton.exists_contextSensitiveGrammar {T : Type*}
     (M : LinearBoundedAutomaton T) :
     ∃ G : PhraseStructureGrammar T, G.IsContextSensitive ∧ G.language = M.language := by

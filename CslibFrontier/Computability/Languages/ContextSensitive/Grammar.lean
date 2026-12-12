@@ -7,17 +7,15 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Computability.WordRewrite
-public import Mathlib.Computability.ContextFreeGrammar
+public import CslibFrontier.Computability.Languages.PhraseStructure
 import Cslib.Foundations.Relation.Preserves
 
 /-!
-# Phrase-structure, noncontracting, and context-sensitive grammars
+# Noncontracting and context-sensitive grammars
 
-This module defines phrase-structure (type-0) grammars over the shared finite-word rewriting
-semantics `Cslib.PostCorrespondence.Domino` and `Cslib.PostCorrespondence.Rewrites`, together
-with the noncontracting (length-increasing) and context-sensitive restrictions and the chapter's
-empty-word (`ε`) convention [Mateescu and Salomaa, Section 2][MateescuSalomaa1997].
+This module defines the noncontracting (length-increasing) and context-sensitive restrictions on
+`Cslib.Language.PhraseStructureGrammar` together with the empty-word (`ε`) convention
+[Mateescu and Salomaa][MateescuSalomaa1997].
 
 Under that convention, every rule of a noncontracting grammar satisfies `|α| ≤ |β|`, and every
 rule of a context-sensitive grammar has the form `u A v → u w v` with `w ≠ []`, except that the
@@ -28,55 +26,38 @@ within the target word's length.
 
 ## Main definitions
 
-* `Cslib.PhraseStructureGrammar`: a finite phrase-structure grammar over terminal alphabet `T`,
-  whose rewrite semantics are `Cslib.PostCorrespondence.Rewrites`.
-* `Cslib.PhraseStructureGrammar.Produces`, `Cslib.PhraseStructureGrammar.Derives`,
-  `Cslib.PhraseStructureGrammar.language`: one-step rewriting, derivations, and generated language.
-* `Cslib.PhraseStructureGrammar.IsEpsRule`: the start-erasing rule `S → ε`.
-* `Cslib.PhraseStructureGrammar.IsNoncontracting`: noncontracting (monotonic / length-increasing)
-  grammars under the `S → ε` convention.
-* `Cslib.IsContextSensitiveRule`, `Cslib.PhraseStructureGrammar.IsContextSensitive`:
-  context-sensitive rules `u A v → u w v` (`w ≠ []`) and context-sensitive grammars under the
-  `S → ε` convention.
+* `Cslib.Language.PhraseStructureGrammar.IsEpsRule`: the start-erasing rule `S → ε`.
+* `Cslib.Language.PhraseStructureGrammar.IsNoncontracting`: noncontracting
+  (monotonic / length-increasing) grammars under the `S → ε` convention.
+* `Cslib.Language.IsContextSensitiveRule`,
+  `Cslib.Language.PhraseStructureGrammar.IsContextSensitive`: context-sensitive rules
+  `u A v → u w v` (`w ≠ []`) and context-sensitive grammars under the `S → ε` convention.
 * `Cslib.Language.IsNoncontracting`, `Cslib.Language.IsContextSensitive`: the corresponding
   language classes.
 
 ## Main results
 
-* `Cslib.PhraseStructureGrammar.IsContextSensitive.isNoncontracting`: every context-sensitive
-  grammar is noncontracting.
-* `Cslib.PhraseStructureGrammar.IsNoncontracting.mem_language_nil_iff`: a noncontracting grammar
-  generates `[]` iff `S → ε` is among its rules.
-* `Cslib.PhraseStructureGrammar.IsNoncontracting.derives_noncontracting_of_ne_nil`: every
+* `Cslib.Language.PhraseStructureGrammar.IsContextSensitive.isNoncontracting`: every
+  context-sensitive grammar is noncontracting.
+* `Cslib.Language.PhraseStructureGrammar.IsNoncontracting.mem_language_nil_iff`: a noncontracting
+  grammar generates `[]` iff `S → ε` is among its rules.
+* `Cslib.Language.PhraseStructureGrammar.IsNoncontracting.derives_noncontracting_of_ne_nil`: every
   derivation from `[S]` to a nonempty word uses only rules with `|α| ≤ |β|`, so every
   intermediate sentential form has length between `1` and the target word's length.
+* `Cslib.Language.PhraseStructureGrammar.IsNoncontracting.mapTerminals`: injective terminal
+  renaming preserves `IsNoncontracting`.
 
 ## References
 
 * [A. Mateescu and A. Salomaa, *Aspects of Classical Language Theory*,
-  Section 2][MateescuSalomaa1997]
+  Handbook of Formal Languages, Vol. 1, Ch. 4][MateescuSalomaa1997]
 -/
 
 public section
 
-namespace Cslib
+namespace Cslib.Language
 
-open PostCorrespondence Relation
-
-/-- A phrase-structure (type-0) grammar over terminal alphabet `T`, with finite nonterminal
-alphabet, start nonterminal, and finitely many string-rewriting rules whose left-hand sides each
-contain at least one nonterminal. -/
-structure PhraseStructureGrammar (T : Type*) where
-  /-- The nonterminal alphabet. -/
-  NT : Type
-  /-- The nonterminal alphabet is finite. -/
-  finiteNT : Finite NT
-  /-- The start nonterminal. -/
-  initial : NT
-  /-- The finitely many string-rewriting rules. -/
-  rules : List (Domino (Symbol T NT))
-  /-- Each left-hand side contains a nonterminal. -/
-  hasNonterminal : ∀ d ∈ rules, ∃ n : NT, Symbol.nonterminal n ∈ d.top
+open Cslib.PostCorrespondence Relation
 
 /-- A context-sensitive production: `u A v → u w v` with a nonterminal `A` and nonempty `w`. -/
 @[expose] def IsContextSensitiveRule {T N : Type*} (d : Domino (Symbol T N)) : Prop :=
@@ -96,30 +77,18 @@ namespace PhraseStructureGrammar
 
 variable {T : Type*} (G : PhraseStructureGrammar T)
 
-/-- One rewriting step using a rule of `G`. -/
-@[expose] def Produces : List (Symbol T G.NT) → List (Symbol T G.NT) → Prop :=
-  Rewrites (· ∈ G.rules)
-
-/-- Multi-step derivation in `G`. -/
-@[expose] def Derives : List (Symbol T G.NT) → List (Symbol T G.NT) → Prop :=
-  ReflTransGen G.Produces
-
-/-- The language generated by `G` from its start nonterminal. -/
-@[expose] def language : Language T :=
-  {w | G.Derives [Symbol.nonterminal G.initial] (w.map Symbol.terminal)}
-
 /-- The start-erasing production `S → ε`. -/
 @[expose] def IsEpsRule (d : Domino (Symbol T G.NT)) : Prop :=
   d.top = [Symbol.nonterminal G.initial] ∧ d.bottom = []
 
-/-- `G` is noncontracting (length-increasing) under the chapter's `ε` convention: every rule
-satisfies `|α| ≤ |β|`, except possibly `S → ε` when `S` occurs on no right-hand side. -/
+/-- `G` is noncontracting (length-increasing) under the `ε` convention: every rule satisfies
+`|α| ≤ |β|`, except possibly `S → ε` when `S` occurs on no right-hand side. -/
 @[expose] def IsNoncontracting : Prop :=
   (∀ d ∈ G.rules, d.top.length ≤ d.bottom.length ∨ G.IsEpsRule d) ∧
   ((∃ d ∈ G.rules, G.IsEpsRule d) → ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
 
-/-- `G` is context-sensitive under the chapter's `ε` convention: every rule has the form
-`u A v → u w v` with `w ≠ []`, except possibly `S → ε` when `S` occurs on no right-hand side. -/
+/-- `G` is context-sensitive under the `ε` convention: every rule has the form `u A v → u w v`
+with `w ≠ []`, except possibly `S → ε` when `S` occurs on no right-hand side. -/
 @[expose] def IsContextSensitive : Prop :=
   (∀ d ∈ G.rules, IsContextSensitiveRule d ∨ G.IsEpsRule d) ∧
   ((∃ d ∈ G.rules, G.IsEpsRule d) → ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
@@ -130,6 +99,26 @@ variable {G}
 theorem IsContextSensitive.isNoncontracting (hG : G.IsContextSensitive) :
     G.IsNoncontracting :=
   ⟨fun d hd => (hG.1 d hd).imp IsContextSensitiveRule.length_le id, hG.2⟩
+
+/-- Injective terminal renaming preserves `IsNoncontracting`. -/
+theorem IsNoncontracting.mapTerminals {T₁ T₂ : Type*} {f : T₁ → T₂} (hf : Function.Injective f)
+    {G : PhraseStructureGrammar T₁} (hG : G.IsNoncontracting) :
+    (G.mapTerminals f).IsNoncontracting := by
+  classical
+  refine ⟨fun d hd => ?_, fun ⟨d, hd, htop, hbot⟩ d' hd' => ?_⟩
+  · obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
+    rcases hG.1 d₀ hd₀ with hlen | ⟨ht, hb⟩
+    · exact Or.inl (by simpa [Domino.map] using hlen)
+    · exact Or.inr ⟨by simp [Domino.map, ht], by simp [Domino.map, hb]⟩
+  · obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
+    obtain ⟨d₁, hd₁, rfl⟩ := Finset.mem_image.mp hd'
+    have hd₀_eps : G.IsEpsRule d₀ :=
+      ⟨List.map_injective_iff.mpr (Symbol.mapTerm_injective hf) (by simpa [Domino.map] using htop),
+        List.map_eq_nil_iff.mp hbot⟩
+    intro hmem
+    obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
+    have : x = .nonterminal G.initial := Symbol.mapTerm_injective hf hxEq
+    exact hG.2 ⟨d₀, hd₀, hd₀_eps⟩ d₁ hd₁ (this ▸ hx)
 
 /-- The empty word cannot be rewritten by any rule, since every left-hand side contains a
 nonterminal. -/
@@ -148,28 +137,6 @@ theorem derives_nil_iff {v : List (Symbol T G.NT)} : G.Derives [] v ↔ v = [] :
     cases h using ReflTransGen.head_induction_on with
     | refl => rfl
     | head hstep _ _ => exact absurd hstep (not_produces_nil _)
-  · rintro rfl
-    exact ReflTransGen.refl
-
-/-- A pure terminal word cannot be rewritten. -/
-theorem not_produces_map_terminal (w : List T) (v : List (Symbol T G.NT)) :
-    ¬ G.Produces (w.map Symbol.terminal) v := by
-  rintro ⟨p, d, s, hd, heq, -⟩
-  obtain ⟨n, hn⟩ := G.hasNonterminal d hd
-  have hmem : Symbol.nonterminal n ∈ w.map Symbol.terminal := by
-    rw [heq]
-    simp [hn]
-  obtain ⟨a, -, ha⟩ := List.mem_map.mp hmem
-  cases ha
-
-/-- A pure terminal word derives only itself. -/
-theorem derives_map_terminal_iff {w : List T} {v : List (Symbol T G.NT)} :
-    G.Derives (w.map Symbol.terminal) v ↔ v = w.map Symbol.terminal := by
-  constructor
-  · intro h
-    cases h using ReflTransGen.head_induction_on with
-    | refl => rfl
-    | head hstep _ _ => exact absurd hstep (not_produces_map_terminal w _)
   · rintro rfl
     exact ReflTransGen.refl
 
@@ -194,7 +161,7 @@ theorem reflTransGen_producesNoncontracting_length_le {u v : List (Symbol T G.NT
   | tail _ hstep ih => exact ih.trans hstep.length_le
 
 /-- If the start symbol occurs on no right-hand side, rewriting `[S]` removes it. -/
-theorem initial_notMem_of_first_produces
+private theorem initial_notMem_of_first_produces
     (hno : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
     {v : List (Symbol T G.NT)} (h : G.Produces [Symbol.nonterminal G.initial] v) :
     Symbol.nonterminal G.initial ∉ v := by
@@ -208,7 +175,8 @@ theorem initial_notMem_of_first_produces
   simpa only [hp, hs, List.nil_append, List.append_nil] using hno d hd
 
 /-- If the start symbol occurs on no right-hand side, rewriting preserves its absence. -/
-theorem initial_notMem_of_produces (hno : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
+private theorem initial_notMem_of_produces
+    (hno : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
     {u v : List (Symbol T G.NT)} (h : G.Produces u v) (hu : Symbol.nonterminal G.initial ∉ u) :
     Symbol.nonterminal G.initial ∉ v := by
   obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
@@ -216,7 +184,8 @@ theorem initial_notMem_of_produces (hno : ∀ d ∈ G.rules, Symbol.nonterminal 
   exact ⟨⟨hu.1.1, hno d hd⟩, hu.2⟩
 
 /-- If the start symbol occurs on no right-hand side, derivations preserve its absence. -/
-theorem initial_notMem_of_derives (hno : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
+private theorem initial_notMem_of_derives
+    (hno : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
     {u v : List (Symbol T G.NT)} (h : G.Derives u v) (hu : Symbol.nonterminal G.initial ∉ u) :
     Symbol.nonterminal G.initial ∉ v :=
   (Relation.preserves_reflTransGen_iff (r := G.Produces)
@@ -308,45 +277,40 @@ theorem IsNoncontracting.derives_noncontracting_of_ne_nil (hG : G.IsNoncontracti
 
 end PhraseStructureGrammar
 
-namespace Language
-
 /-- The class of languages generated by noncontracting grammars (under the `S → ε` convention). -/
-@[expose] def IsNoncontracting {T : Type*} (L : Language T) : Prop :=
+@[expose] def IsNoncontracting {T : Type*} (L : _root_.Language T) : Prop :=
   ∃ G : PhraseStructureGrammar T, G.IsNoncontracting ∧ G.language = L
 
 /-- The class of context-sensitive languages (under the `S → ε` convention). -/
-@[expose] def IsContextSensitive {T : Type*} (L : Language T) : Prop :=
+@[expose] def IsContextSensitive {T : Type*} (L : _root_.Language T) : Prop :=
   ∃ G : PhraseStructureGrammar T, G.IsContextSensitive ∧ G.language = L
 
 /-- Every context-sensitive language is noncontracting. -/
-theorem IsContextSensitive.isNoncontracting {T : Type*} {L : Language T}
+theorem IsContextSensitive.isNoncontracting {T : Type*} {L : _root_.Language T}
     (h : IsContextSensitive L) : IsNoncontracting L :=
   let ⟨G, hG, hL⟩ := h
   ⟨G, hG.isNoncontracting, hL⟩
-
-end Language
 
 /-! ### Boundary witnesses for the `ε` convention -/
 
 /-- A context-sensitive grammar accepting `{[], [false, true]}` via `S → ε` with `S` absent from
 all right-hand sides. -/
-private example : Language.IsContextSensitive ({[], [false, true]} : Language Bool) := by
+private example : IsContextSensitive ({[], [false, true]} : _root_.Language Bool) := by
   let G : PhraseStructureGrammar Bool := {
     NT := Unit
-    finiteNT := inferInstance
     initial := ()
-    rules := [⟨[.nonterminal ()], []⟩, ⟨[.nonterminal ()], [.terminal false, .terminal true]⟩]
+    rules := {⟨[.nonterminal ()], []⟩, ⟨[.nonterminal ()], [.terminal false, .terminal true]⟩}
     hasNonterminal := by
       intro d hd
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hd
       rcases hd with rfl | rfl <;> exact ⟨(), by simp⟩
   }
   refine ⟨G, ⟨fun d hd => ?_, fun _ d hd => ?_⟩, ?_⟩
-  · simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+  · simp only [G, Finset.mem_insert, Finset.mem_singleton] at hd
     rcases hd with rfl | rfl
     · exact Or.inr ⟨rfl, rfl⟩
     · exact Or.inl ⟨[], (), [], [.terminal false, .terminal true], by simp, rfl, rfl⟩
-  · simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+  · simp only [G, Finset.mem_insert, Finset.mem_singleton] at hd
     rcases hd with rfl | rfl <;> simp [G]
   · ext w
     constructor
@@ -356,7 +320,7 @@ private example : Language.IsContextSensitive ({[], [false, true]} : Language Bo
         obtain ⟨_, -, h⟩ := List.mem_map.mp this
         cases h
       · have hlen := congrArg List.length heq
-        simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+        simp only [G, Finset.mem_insert, Finset.mem_singleton] at hd
         rcases hd with rfl | rfl
         · simp only [List.length_singleton, List.length_append] at hlen
           have hp : p = [] := List.length_eq_zero_iff.mp (by omega)
@@ -373,7 +337,7 @@ private example : Language.IsContextSensitive ({[], [false, true]} : Language Bo
           simp only [List.nil_append, List.append_nil] at hrest
           have hrest' : G.Derives (([false, true] : List Bool).map Symbol.terminal)
               (w.map Symbol.terminal) := hrest
-          have heqw := PhraseStructureGrammar.derives_map_terminal_iff.mp hrest'
+          have heqw := G.derives_map_terminal_iff.mp hrest'
           rw [show w = [false, true] from
             List.map_injective_iff.mpr (fun (_ _ : Bool) h => Symbol.terminal.inj h) heqw]
           exact Set.mem_insert_of_mem _ (Set.mem_singleton _)
@@ -386,28 +350,28 @@ private example : Language.IsContextSensitive ({[], [false, true]} : Language Bo
 
 /-- A context-sensitive grammar over `Bool` exercising a non-empty left context
 (`A B → A true`, with `S → A B` and `A → false`), generating `{[false, true]}`. -/
-private example : Language.IsContextSensitive ({[false, true]} : Language Bool) := by
+private example : IsContextSensitive ({[false, true]} : _root_.Language Bool) := by
   let r1 : Domino (Symbol Bool (Fin 3)) := ⟨[.nonterminal 0], [.nonterminal 1, .nonterminal 2]⟩
   let r2 : Domino (Symbol Bool (Fin 3)) :=
     ⟨[.nonterminal 1, .nonterminal 2], [.nonterminal 1, .terminal true]⟩
   let r3 : Domino (Symbol Bool (Fin 3)) := ⟨[.nonterminal 1], [.terminal false]⟩
   let G : PhraseStructureGrammar Bool := {
-    NT := Fin 3, finiteNT := inferInstance, initial := 0, rules := [r1, r2, r3]
+    NT := Fin 3, initial := 0, rules := {r1, r2, r3}
     hasNonterminal := by
       intro d hd
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hd
       rcases hd with rfl | rfl | rfl
       · exact ⟨0, by simp [r1]⟩
       · exact ⟨1, by simp [r2]⟩
       · exact ⟨1, by simp [r3]⟩
   }
   refine ⟨G, ⟨fun d hd => ?_, fun ⟨d, hd, _, hbot⟩ => ?_⟩, ?_⟩
-  · simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+  · simp only [G, Finset.mem_insert, Finset.mem_singleton] at hd
     rcases hd with rfl | rfl | rfl
     · exact Or.inl ⟨[], 0, [], [.nonterminal 1, .nonterminal 2], by simp, rfl, rfl⟩
     · exact Or.inl ⟨[.nonterminal 1], 2, [], [.terminal true], by simp, rfl, rfl⟩
     · exact Or.inl ⟨[], 1, [], [.terminal false], by simp, rfl, rfl⟩
-  · simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+  · simp only [G, Finset.mem_insert, Finset.mem_singleton] at hd
     rcases hd with rfl | rfl | rfl <;> cases hbot
   · ext w
     constructor
@@ -422,7 +386,7 @@ private example : Language.IsContextSensitive ({[false, true]} : Language Bool) 
         | refl => exact Or.inl rfl
         | tail _ hstep ih =>
           obtain ⟨p, d, s, hd, heq, rfl⟩ := hstep
-          simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+          simp only [G, Finset.mem_insert, Finset.mem_singleton] at hd
           rcases p with _ | ⟨x, _ | ⟨y, ps⟩⟩ <;>
             rcases hd with rfl | rfl | rfl <;>
             rcases ih with h | h | h | h | h <;>
@@ -448,16 +412,15 @@ side (`S → S S`) is not noncontracting. -/
 private example : ∃ G : PhraseStructureGrammar Unit, ¬ G.IsNoncontracting := by
   let G : PhraseStructureGrammar Unit := {
     NT := Unit
-    finiteNT := inferInstance
     initial := ()
-    rules := [⟨[.nonterminal ()], []⟩, ⟨[.nonterminal ()], [.nonterminal (), .nonterminal ()]⟩]
+    rules := {⟨[.nonterminal ()], []⟩, ⟨[.nonterminal ()], [.nonterminal (), .nonterminal ()]⟩}
     hasNonterminal := by
       intro d hd
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hd
       rcases hd with rfl | rfl <;> exact ⟨(), by simp⟩
   }
   refine ⟨G, fun hG => ?_⟩
   exact hG.2 ⟨⟨[.nonterminal ()], []⟩, by simp [G], by simp [G, PhraseStructureGrammar.IsEpsRule]⟩
     ⟨[.nonterminal ()], [.nonterminal (), .nonterminal ()]⟩ (by simp [G]) (by simp [G])
 
-end Cslib
+end Cslib.Language

@@ -18,7 +18,7 @@ A linear-bounded automaton (LBA) is defined as a bounded specialization of Front
 nondeterministic multi-tape Turing machine `Turing.MultiTapeNTM` with one work tape, finite tape
 alphabet and finite control, explicit left and right endmarkers framing every input word, and an
 explicit linear bound `spaceCoeff * w.length + spaceConst` on visited work-tape cells
-(`Turing.MultiTapeNTM.RunsInSpace`) [Mateescu and Salomaa, Section 2.4][MateescuSalomaa1997].
+(`Turing.MultiTapeNTM.RunsInSpace`) [Mateescu and Salomaa][MateescuSalomaa1997].
 
 An input `w : List T` is presented on the read-only input tape framed by the distinct endmarkers
 `leftEnd` and `rightEnd` (neither in the range of `embed : T ↪ Symbol`) as
@@ -33,18 +33,20 @@ computation path ends halted (`state = none`) with output `[acceptSymbol]`.
   `leftEnd :: w.map embed ++ [rightEnd]`.
 * `Cslib.LinearBoundedAutomaton.Accepts`, `Cslib.LinearBoundedAutomaton.language`: nondeterministic
   acceptance and recognized language.
+* `Cslib.LinearBoundedAutomaton.reindex`: pull back an LBA along an input-alphabet embedding.
 * `Cslib.Language.IsLinearBounded`: languages recognized by a linear-bounded automaton.
 
 ## Main results
 
 * `Cslib.LinearBoundedAutomaton.finiteInput`: the input alphabet of any LBA is finite.
+* `Cslib.LinearBoundedAutomaton.mem_reindex_language_iff`: reindexing preserves language membership.
 * `Cslib.LinearBoundedAutomaton.accepts_iff_exists_running`: acceptance is witnessed by a running
   step path terminating at a halted configuration with output `[acceptSymbol]`.
 
 ## References
 
 * [A. Mateescu and A. Salomaa, *Aspects of Classical Language Theory*,
-  Section 2.4][MateescuSalomaa1997]
+  Handbook of Formal Languages, Vol. 1, Ch. 4][MateescuSalomaa1997]
 -/
 
 public section
@@ -135,6 +137,40 @@ theorem accepts_iff_exists_running {w : List T} :
     let p : M.ntm.RunPath (M.framedInput w) :=
       ⟨q.length, q.toFun, fun i => (q.step i).2⟩
     exact ⟨⟨p, hhead⟩, hhalt, hout⟩
+
+/-- Pull back a linear-bounded automaton along an embedding of input alphabets. -/
+@[expose] def reindex {T₁ T₂ : Type*} (e : T₁ ↪ T₂) (M : LinearBoundedAutomaton T₂) :
+    LinearBoundedAutomaton T₁ where
+  Symbol := M.Symbol
+  finiteSymbol := M.finiteSymbol
+  State := M.State
+  finiteState := M.finiteState
+  embed := e.trans M.embed
+  leftEnd := M.leftEnd
+  rightEnd := M.rightEnd
+  leftEnd_ne_rightEnd := M.leftEnd_ne_rightEnd
+  leftEnd_notMem_range := fun ⟨a, ha⟩ => M.leftEnd_notMem_range ⟨e a, ha⟩
+  rightEnd_notMem_range := fun ⟨a, ha⟩ => M.rightEnd_notMem_range ⟨e a, ha⟩
+  acceptSymbol := M.acceptSymbol
+  ntm := M.ntm
+  spaceCoeff := M.spaceCoeff
+  spaceConst := M.spaceConst
+  runsInLinearSpace := fun w => by
+    have h := M.runsInLinearSpace (w.map e)
+    simpa [List.map_map] using h
+
+@[simp]
+theorem reindex_framedInput {T₁ T₂ : Type*} (e : T₁ ↪ T₂) (M : LinearBoundedAutomaton T₂)
+    (w : List T₁) : (M.reindex e).framedInput w = M.framedInput (w.map e) := by
+  simp only [framedInput, reindex, List.map_map]
+  rfl
+
+/-- Reindexing an LBA along an embedding `e : T₁ ↪ T₂` recognizes the preimage of `M.language`. -/
+theorem mem_reindex_language_iff {T₁ T₂ : Type*} (e : T₁ ↪ T₂) (M : LinearBoundedAutomaton T₂)
+    {w : List T₁} : w ∈ (M.reindex e).language ↔ w.map e ∈ M.language := by
+  simp only [mem_language_iff, Accepts]
+  rw [reindex_framedInput]
+  rfl
 
 end LinearBoundedAutomaton
 
