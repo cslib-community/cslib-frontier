@@ -375,44 +375,43 @@ theorem not_isKrylovSeparating_invertible_zmod5 :
       simpa [A, b, Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congr_fun hann 1
     exact absurd h1 (by decide)
 
-/-- Concrete boundary checks for public `projectedKrylovStepOutput` (status `0` on a non-separating
-projection over `ZMod 2`) and public `adaptiveKrylovOutput` (`decodeAdaptiveVec` lies in
-`krylovSubspace` without `import all`). -/
-private theorem krylov_output_public_decoders_boundary :
-    let inst₁ : ProjectedSparseSystem :=
-      { system := { dim := 1, modulus := 2, rows := ![[(0, 1)]], rhs := ![1] }
-        modulusPrime := by decide
-        proj := ![0] }
-    let inst₂ : PrimeSparseSystem :=
-      { system := { dim := 2, modulus := 2, rows := ![[(0, 1)], []], rhs := ![1, 0] }
-        modulusPrime := by decide }
-    letI : Fact inst₁.system.modulus.Prime := ⟨inst₁.modulusPrime⟩
-    letI : Fact inst₂.system.modulus.Prime := ⟨inst₂.modulusPrime⟩
-    decodeProjectedKrylovStatus (projectedKrylovStepOutput inst₁.system inst₁.proj) = 0 ∧
-      decodeAdaptiveVec inst₂.system (adaptiveKrylovOutput inst₂.system) ∈
-        krylovSubspace inst₂.system.toMatrix inst₂.system.toRhs := by
-  intro inst₁ inst₂
-  have : Fact inst₁.system.modulus.Prime := ⟨inst₁.modulusPrime⟩
-  have : Fact inst₂.system.modulus.Prime := ⟨inst₂.modulusPrime⟩
-  constructor
+/-- Concrete boundary checks for exposed `projectedKrylovStepOutput`, `adaptiveKrylovOutput`,
+`projectedKrylovStepProgram`, and `adaptiveKrylovProgram` without `import all`. -/
+example :
+    let S₁ : SparseModPSystem :=
+      { dim := 1, modulus := 2, rows := ![[(0, 1)]], rhs := ![1] }
+    let u₁ : Fin 1 → ℕ := ![0]
+    let S₂ : SparseModPSystem :=
+      { dim := 2, modulus := 2, rows := ![[(0, 1)], []], rhs := ![1, 0] }
+    letI : Fact (2 : ℕ).Prime := ⟨Nat.prime_two⟩
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S₁ u₁) = 0 ∧
+      decodeAdaptiveVec S₂ (adaptiveKrylovOutput S₂) ∈
+        krylovSubspace S₂.toMatrix S₂.toRhs ∧
+      projectedKrylovStepProgram = projectedKrylovStepCode.program rOut ∧
+      adaptiveKrylovProgram = adaptiveKrylovCode.program rOut := by
+  intro S₁ u₁ S₂ hprime
+  refine ⟨?_, ?_, rfl, rfl⟩
   · rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
     unfold wiedemannStreamStatus wiedemannStreamVec
     dsimp only
     have hseq : (fun k =>
-        (fun i => (inst₁.proj i : ZMod inst₁.system.modulus)) ⬝ᵥ
-          ((inst₁.system.toMatrix ^ k) *ᵥ inst₁.system.toRhs)) = 0 := by
-      ext k; simp [inst₁, dotProduct]
+        (fun i => (u₁ i : ZMod S₁.modulus)) ⬝ᵥ
+          ((S₁.toMatrix ^ k) *ᵥ S₁.toRhs)) = 0 := by
+      ext k
+      simp [S₁, u₁, dotProduct]
     rw [hseq, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr rfl]
-    have hne : (0 : Fin 1 → ZMod 2) ≠ inst₁.system.toRhs := by
-      intro h; have h0 := congr_fun h 0; simp [inst₁, SparseModPSystem.toRhs] at h0
+    have hne : (0 : Fin 1 → ZMod 2) ≠ S₁.toRhs := by
+      intro h
+      have h0 := congr_fun h 0
+      simp [S₁, SparseModPSystem.toRhs] at h0
     simp [hne]
   · rw [decodeAdaptiveVec_adaptiveKrylovOutput]
     unfold adaptiveKrylovVec
     dsimp only
     have hz :
-        (Polynomial.aeval inst₂.system.toMatrix
-          (minpolyVec inst₂.system.toMatrix inst₂.system.toRhs).divX).mulVec
-          inst₂.system.toRhs ∈ krylovSubspace inst₂.system.toMatrix inst₂.system.toRhs :=
+        (Polynomial.aeval S₂.toMatrix
+          (minpolyVec S₂.toMatrix S₂.toRhs).divX).mulVec S₂.toRhs ∈
+          krylovSubspace S₂.toMatrix S₂.toRhs :=
       (mem_krylovSubspace_iff_exists_aeval _ _ _).mpr ⟨_, rfl⟩
     split_ifs
     · exact hz

@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 
--- Accesses private `ZMod 2`, Dickson normal-form, alternating-form, and symplectic-frame helpers.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.SymplecticFrames
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.SymplecticFrames
+import CslibFrontier.Foundations.Data.ZMod.Two
+import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Ring
 
 /-!
@@ -127,12 +127,8 @@ private theorem halfRank_of_weight_eq {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h �
   have hfr : Module.finrank (ZMod 2) (polarRadical f hf) = n - 2 * h := by omega
   classical
   have hcard := card_submodule_eq_pow_finrank (polarRadical f hf)
-  have heq_f : (univ.filter fun u : Fin n → ZMod 2 => u ∈ polarRadical f hf) =
-      univ.filter fun u : Fin n → ZMod 2 => ∀ w, quadPolarForm f u w = 0 := by
-    ext u
-    simp [polarRadical]
-  rw [heq_f, hfr] at hcard
-  exact hcard
+  rw [hfr] at hcard
+  simpa [polarRadical] using hcard
 
 /-- **Sloane–Berlekamp theorem (1970):** exact closed-form counts for every non-balanced,
 non-constant weight of the second-order binary Reed–Muller code `RM(2, n)`. -/
@@ -166,8 +162,8 @@ theorem card_rm2_weight_sloaneBerlekamp {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h
       · intro f hf
         rcases (mem_filter.mp hf).2 with ⟨hdeg, hwt⟩
         rw [Finset.mem_sigma]
-        refine ⟨mem_filter.mpr ⟨mem_univ _, ⟨quadPolarForm_add_right hdeg, quadPolarForm_symm f,
-            quadPolarForm_self f⟩, halfRank_of_weight_eq hh1 hhn hdeg
+        refine ⟨mem_filter.mpr ⟨mem_univ _, quadPolarForm_isAltSymBilin hdeg,
+            halfRank_of_weight_eq hh1 hhn hdeg
               (hw.imp (fun h' => hwt.trans h') (fun h' => hwt.trans h'))⟩,
           mem_filter.mpr ⟨mem_univ _, hdeg, rfl, hwt⟩⟩
       · intro _ _ _ _ h'
@@ -200,19 +196,19 @@ private theorem boolHammingWeight_mem_quadratic_spectrum {n : ℕ} (hn : 1 ≤ n
     have h2h : 2 * h ≤ n := hv.two_mul_le
     by_cases hh0 : h = 0
     · subst hh0
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · left
         simpa using hwf
       · right
         right
         left
-        have h2n := two_pow_eq_two_mul_pred hn
+        have h2n : 2 ^ n = 2 * 2 ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
         simpa [two_mul] using hwf.trans (by omega : 2 ^ (n - 1) + 2 ^ (n - 1) = 2 ^ n)
     · right
       right
       right
       refine ⟨h, by omega, h2h, ?_⟩
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · left
         simpa using hwf
       · right
@@ -235,6 +231,8 @@ theorem card_rm2_weight_balanced {n : ℕ} (hn : 1 ≤ n) :
         2 * ∑ h ∈ (range (n / 2)).map ⟨Nat.succ, Nat.succ_injective⟩,
           sloaneBerlekampCount n h := by
   set Hset := (range (n / 2)).map ⟨Nat.succ, Nat.succ_injective⟩
+  let nbWt (p : ℕ × Bool) : ℕ :=
+    if p.snd then 2 ^ (n - 1) + 2 ^ (n - 1 - p.fst) else 2 ^ (n - 1) - 2 ^ (n - 1 - p.fst)
   have hW_eq : ∀ w, rm2OfWeight n w = univ.filter fun f : (Fin n → ZMod 2) → ZMod 2 =>
       boolAlgDeg f ≤ 2 ∧ boolHammingWeight f = w := fun w => by
     ext f
@@ -244,154 +242,87 @@ theorem card_rm2_weight_balanced {n : ℕ} (hn : 1 ≤ n) :
     have hsing : rm2OfWeight n 0 = {fun _ => 0} := by
       ext f
       simp only [rm2OfWeight, rm2Code, mem_filter, mem_univ, true_and, mem_singleton]
-      constructor
-      · rintro ⟨_, h0⟩
-        ext x
-        by_contra hne
-        have hpos : 0 < boolHammingWeight f := Finset.card_pos.mpr
-          ⟨x, mem_filter.mpr ⟨mem_univ _, hne⟩⟩
-        omega
-      · rintro rfl
-        exact ⟨by
-          rw [boolAlgDeg_const]
-          exact Nat.zero_le 2, by simp [boolHammingWeight]⟩
+      refine ⟨fun ⟨_, h0⟩ => funext fun x => by_contra fun hne => by
+          have : 0 < boolHammingWeight f :=
+            Finset.card_pos.mpr ⟨x, mem_filter.mpr ⟨mem_univ _, hne⟩⟩
+          omega,
+        fun hf => ⟨by
+          rw [hf, boolAlgDeg_const]
+          exact Nat.zero_le 2, by simp [hf, boolHammingWeight]⟩⟩
     rw [hsing, Finset.card_singleton]
   have hWn : (rm2OfWeight n (2 ^ n)).card = 1 := by
     have hsing : rm2OfWeight n (2 ^ n) = {fun _ => 1} := by
       ext f
       simp only [rm2OfWeight, rm2Code, mem_filter, mem_univ, true_and, mem_singleton]
-      constructor
-      · rintro ⟨_, hfull⟩
-        have hall : (univ.filter fun x : Fin n → ZMod 2 => f x ≠ 0) = univ :=
-          Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
-            (card_univ_fin_zmod2 n ▸ hfull.ge)
-        ext x
-        have hxmem : x ∈ univ.filter fun x : Fin n → ZMod 2 => f x ≠ 0 := by
-          rw [hall]
-          exact mem_univ x
-        exact (zmod2_eq_zero_or_one (f x)).resolve_left (mem_filter.mp hxmem).2
-      · rintro rfl
-        exact ⟨by
-          rw [boolAlgDeg_const]
+      refine ⟨fun ⟨_, hfull⟩ => funext fun x => by
+          have hall : (univ.filter fun y : Fin n → ZMod 2 => f y ≠ 0) = univ :=
+            Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
+              (by simpa [boolHammingWeight, Fintype.card_pi] using hfull.ge)
+          have hx : x ∈ univ.filter fun y : Fin n → ZMod 2 => f y ≠ 0 := hall.symm ▸ mem_univ x
+          exact ZMod.eq_one_of_ne_zero (mem_filter.mp hx).2,
+        fun hf => ⟨by
+          rw [hf, boolAlgDeg_const]
           exact Nat.zero_le 2,
-          by simp [boolHammingWeight, Fintype.card_pi, Fintype.card_fin]⟩
+          by simp [hf, boolHammingWeight, Fintype.card_pi, Fintype.card_fin]⟩⟩
     rw [hsing, Finset.card_singleton]
-  -- Step 2: Partition `rm2Code n` over all attainable quadratic weights `Bset`.
-  have hweights_sub : ∀ f ∈ rm2Code n,
-      boolHammingWeight f = 0 ∨ boolHammingWeight f = 2 ^ n ∨
-      boolHammingWeight f = 2 ^ (n - 1) ∨
-      ∃ h ∈ Hset, boolHammingWeight f = 2 ^ (n - 1) - 2 ^ (n - 1 - h) ∨
-        boolHammingWeight f = 2 ^ (n - 1) + 2 ^ (n - 1 - h) := fun f hf => by
-    rcases boolHammingWeight_mem_quadratic_spectrum hn (mem_filter.mp hf).2 with
-      h0 | hmid | hn' | ⟨h, hh1, h2h, hpm⟩
-    · exact Or.inl h0
-    · exact Or.inr (Or.inr (Or.inl hmid))
-    · exact Or.inr (Or.inl hn')
-    · exact Or.inr (Or.inr (Or.inr ⟨h, Finset.mem_map.mpr
-        ⟨h - 1, mem_range.mpr (by omega), Nat.sub_add_cancel hh1⟩, hpm⟩))
-  set Bset : Finset ℕ :=
-    ({0, 2 ^ n, 2 ^ (n - 1)} ∪
-      Hset.image (fun h => 2 ^ (n - 1) - 2 ^ (n - 1 - h))) ∪
-      Hset.image (fun h => 2 ^ (n - 1) + 2 ^ (n - 1 - h))
-  have htot : (rm2Code n).card = ∑ w ∈ Bset, (rm2OfWeight n w).card := by
-    rw [← Finset.card_biUnion]
-    · congr 1
-      ext f
-      simp only [Finset.mem_biUnion, rm2OfWeight, mem_filter]
-      constructor
-      · intro hf
-        refine ⟨boolHammingWeight f, ?_, hf, rfl⟩
-        rcases hweights_sub f hf with h0 | hn' | hmid | ⟨h, hh, hlo | hhi⟩
-        · exact mem_union_left _ (mem_union_left _ (by simp only [mem_insert, h0, true_or]))
-        · exact mem_union_left _ (mem_union_left _
-            (by simp only [mem_insert, mem_singleton, hn', true_or, or_true]))
-        · exact mem_union_left _ (mem_union_left _
-            (by simp only [mem_insert, mem_singleton, hmid, or_true]))
-        · exact mem_union_left _ (mem_union_right _ (Finset.mem_image.mpr ⟨h, hh, hlo.symm⟩))
-        · exact mem_union_right _ (Finset.mem_image.mpr ⟨h, hh, hhi.symm⟩)
-      · rintro ⟨_, _, hf, _⟩
-        exact hf
-    · intro w₁ _ w₂ _ hne
-      change Disjoint (rm2OfWeight n w₁) (rm2OfWeight n w₂)
-      rw [Finset.disjoint_left]
-      intro f hf₁ hf₂
-      exact hne ((mem_filter.mp hf₁).2.symm.trans (mem_filter.mp hf₂).2)
-  -- Step 3: Separate the disjoint weight classes and solve for the balanced weight count.
+  -- Step 2: Partition `rm2Code n` over `{0, 2 ^ n, 2 ^ (n - 1)}` and the `±` non-balanced weights.
   have hH_mem : ∀ h ∈ Hset, 1 ≤ h ∧ 2 * h ≤ n := fun h hh => by
     obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hh
-    have hklt := mem_range.mp hk
-    dsimp
-    omega
+    have := mem_range.mp hk
+    dsimp only [Function.Embedding.coeFn_mk]
+    exact ⟨Nat.succ_pos k, by omega⟩
   have h2pow_gt : ∀ h ∈ Hset, 0 < 2 ^ (n - 1 - h) ∧ 2 ^ (n - 1 - h) < 2 ^ (n - 1) := fun h hh => by
-    obtain ⟨h1, h2⟩ := hH_mem h hh
+    obtain ⟨_, _⟩ := hH_mem h hh
     exact ⟨Nat.pow_pos (by omega), Nat.pow_lt_pow_right (by omega) (by omega)⟩
-  have hdisj_lo_hi : Disjoint
-      (Hset.image fun h => 2 ^ (n - 1) - 2 ^ (n - 1 - h))
-      (Hset.image fun h => 2 ^ (n - 1) + 2 ^ (n - 1 - h)) := by
+  set Nset : Finset ℕ := (Hset ×ˢ (univ : Finset Bool)).image nbWt
+  have h2n : 2 ^ n = 2 * 2 ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
+  have hdisj_base : Disjoint ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ) Nset := by
     rw [Finset.disjoint_left]
     intro w h1 h2
-    obtain ⟨h₁, hh₁, rfl⟩ := Finset.mem_image.mp h1
-    obtain ⟨h₂, hh₂, hEq⟩ := Finset.mem_image.mp h2
-    have g1 := (h2pow_gt h₁ hh₁).1
-    have g2 := (h2pow_gt h₂ hh₂).1
-    have l1 := (h2pow_gt h₁ hh₁).2
-    omega
-  have h2n := two_pow_eq_two_mul_pred hn
-  have hdisj_base : ∀ g : ℕ → ℕ,
-      (∀ h ∈ Hset, g h ≠ 0 ∧ g h ≠ 2 ^ n ∧ g h ≠ 2 ^ (n - 1)) →
-      Disjoint ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ) (Hset.image g) := fun g hg => by
-    rw [Finset.disjoint_left]
-    intro w h1 h2
-    obtain ⟨h, hh, rfl⟩ := Finset.mem_image.mp h2
-    rcases hg h hh with ⟨h0, hfull, hmid⟩
+    obtain ⟨⟨h, b⟩, hp, rfl⟩ := Finset.mem_image.mp h2
+    have g := h2pow_gt h (Finset.mem_product.mp hp).1
     simp only [mem_insert, mem_singleton] at h1
-    rcases h1 with h' | h' | h'
-    · exact h0 h'
-    · exact hfull h'
-    · exact hmid h'
-  have hdisj_base_lo : Disjoint ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ)
-      (Hset.image fun h => 2 ^ (n - 1) - 2 ^ (n - 1 - h)) :=
-    hdisj_base _ fun h hh => by
-      have g := h2pow_gt h hh
-      refine ⟨by omega, by omega, by omega⟩
-  have hdisj_base_hi : Disjoint ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ)
-      (Hset.image fun h => 2 ^ (n - 1) + 2 ^ (n - 1 - h)) :=
-    hdisj_base _ fun h hh => by
-      have g := h2pow_gt h hh
-      refine ⟨by omega, by omega, by omega⟩
-  have hdisj_left_hi : Disjoint
-      (({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ) ∪
-        Hset.image fun h => 2 ^ (n - 1) - 2 ^ (n - 1 - h))
-      (Hset.image fun h => 2 ^ (n - 1) + 2 ^ (n - 1 - h)) :=
-    Finset.disjoint_union_left.mpr ⟨hdisj_base_hi, hdisj_lo_hi⟩
-  have hsum_lo : ∑ w ∈ Hset.image (fun h => 2 ^ (n - 1) - 2 ^ (n - 1 - h)),
-      (rm2OfWeight n w).card = ∑ h ∈ Hset, sloaneBerlekampCount n h := by
-    rw [Finset.sum_image]
-    · refine sum_congr rfl fun h hh => ?_
-      rw [hW_eq]
-      exact (card_rm2_weight_sloaneBerlekamp (hH_mem h hh).1 (hH_mem h hh).2).1
-    · intro h₁ hh₁ h₂ hh₂ heq
-      dsimp only at heq
-      have l1 := (h2pow_gt h₁ hh₁).2
-      have l2 := (h2pow_gt h₂ hh₂).2
-      have hpow : 2 ^ (n - 1 - h₁) = 2 ^ (n - 1 - h₂) := by omega
-      have hexp := Nat.pow_right_injective (by omega : 1 < 2) hpow
-      have b1 := (hH_mem h₁ hh₁).2
-      have b2 := (hH_mem h₂ hh₂).2
-      omega
-  have hsum_hi : ∑ w ∈ Hset.image (fun h => 2 ^ (n - 1) + 2 ^ (n - 1 - h)),
-      (rm2OfWeight n w).card = ∑ h ∈ Hset, sloaneBerlekampCount n h := by
-    rw [Finset.sum_image]
-    · refine sum_congr rfl fun h hh => ?_
-      rw [hW_eq]
-      exact (card_rm2_weight_sloaneBerlekamp (hH_mem h hh).1 (hH_mem h hh).2).2
-    · intro h₁ hh₁ h₂ hh₂ heq
-      dsimp only at heq
-      have hpow : 2 ^ (n - 1 - h₁) = 2 ^ (n - 1 - h₂) := by omega
-      have hexp := Nat.pow_right_injective (by omega : 1 < 2) hpow
-      have b1 := (hH_mem h₁ hh₁).2
-      have b2 := (hH_mem h₂ hh₂).2
-      omega
+    cases b <;> simp only [nbWt, Bool.false_eq_true, ↓reduceIte] at h1 <;>
+      rcases h1 with h' | h' | h' <;> omega
+  have hinj : Set.InjOn nbWt (Hset ×ˢ (univ : Finset Bool) : Finset (ℕ × Bool)) := by
+    rintro ⟨h₁, b₁⟩ hp₁ ⟨h₂, b₂⟩ hp₂ heq
+    have hh₁ := (Finset.mem_product.mp (Finset.mem_coe.mp hp₁)).1
+    have hh₂ := (Finset.mem_product.mp (Finset.mem_coe.mp hp₂)).1
+    have g₁ := h2pow_gt h₁ hh₁
+    have g₂ := h2pow_gt h₂ hh₂
+    have b1 := (hH_mem h₁ hh₁).2
+    have b2 := (hH_mem h₂ hh₂).2
+    cases b₁ <;> cases b₂ <;> simp only [nbWt, Bool.false_eq_true, ↓reduceIte] at heq <;>
+      first
+      | omega
+      | (have hexp := Nat.pow_right_injective (by omega : 1 < 2)
+          (by omega : 2 ^ (n - 1 - h₁) = 2 ^ (n - 1 - h₂))
+         exact Prod.ext (by omega) rfl)
+  have htot : (rm2Code n).card = ∑ w ∈ ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ) ∪ Nset,
+      (rm2OfWeight n w).card := by
+    rw [← Finset.card_biUnion fun w₁ _ w₂ _ hne => Finset.disjoint_left.mpr fun f h₁ h₂ =>
+      hne ((mem_filter.mp h₁).2.symm.trans (mem_filter.mp h₂).2)]
+    congr 1
+    ext f
+    simp only [Finset.mem_biUnion, rm2OfWeight, mem_filter]
+    refine ⟨fun hf => ⟨boolHammingWeight f, ?_, hf, rfl⟩, fun ⟨_, _, hf, _⟩ => hf⟩
+    rcases boolHammingWeight_mem_quadratic_spectrum hn (mem_filter.mp hf).2 with
+      h0 | hmid | hn' | ⟨h, hh1, h2h, hlo | hhi⟩
+    · exact mem_union_left _ (by simp [h0])
+    · exact mem_union_left _ (by simp [hmid])
+    · exact mem_union_left _ (by simp [hn'])
+    · exact mem_union_right _ (Finset.mem_image.mpr ⟨(h, false),
+        Finset.mem_product.mpr ⟨Finset.mem_map.mpr ⟨h - 1, mem_range.mpr (by omega),
+          Nat.sub_add_cancel hh1⟩, mem_univ _⟩, hlo.symm⟩)
+    · exact mem_union_right _ (Finset.mem_image.mpr ⟨(h, true),
+        Finset.mem_product.mpr ⟨Finset.mem_map.mpr ⟨h - 1, mem_range.mpr (by omega),
+          Nat.sub_add_cancel hh1⟩, mem_univ _⟩, hhi.symm⟩)
+  -- Step 3: Evaluate both sums and solve for the balanced count.
+  have hsum_nb : ∑ w ∈ Nset, (rm2OfWeight n w).card = 2 * ∑ h ∈ Hset, sloaneBerlekampCount n h := by
+    rw [Finset.sum_image hinj, Finset.sum_product, two_mul, ← Finset.sum_add_distrib]
+    refine sum_congr rfl fun h hh => ?_
+    have hc := card_rm2_weight_sloaneBerlekamp (hH_mem h hh).1 (hH_mem h hh).2
+    simp [nbWt, hW_eq, hc.1, hc.2]
   have hsum_base : ∑ w ∈ ({0, 2 ^ n, 2 ^ (n - 1)} : Finset ℕ), (rm2OfWeight n w).card =
       2 + (rm2OfWeight n (2 ^ (n - 1))).card := by
     have h0n : (0 : ℕ) ≠ 2 ^ n := (Nat.pow_pos (by omega : 0 < 2)).ne
@@ -401,10 +332,8 @@ theorem card_rm2_weight_balanced {n : ℕ} (hn : 1 ≤ n) :
     rw [Finset.sum_insert (by simp [h0n, h0m]), Finset.sum_insert (by simp [hnm]),
       Finset.sum_singleton, hW0, hWn]
     omega
-  rw [Finset.sum_union hdisj_left_hi, Finset.sum_union hdisj_base_lo, hsum_base,
-    hsum_lo, hsum_hi] at htot
-  have hRM2 : (rm2Code n).card = 2 ^ (1 + n + n.choose 2) := card_boolAlgDeg_le_two n
-  rw [hRM2] at htot
+  rw [Finset.sum_union hdisj_base, hsum_base, hsum_nb] at htot
+  rw [show (rm2Code n).card = 2 ^ (1 + n + n.choose 2) from card_boolAlgDeg_le_two n] at htot
   rw [← hW_eq]
   omega
 
@@ -428,7 +357,7 @@ theorem exists_quadratic_weight_iff {n w : ℕ} (hn : 1 ≤ n) :
           omega, fun _ => rfl⟩ hn
     · refine ⟨dicksonNormalForm n 0 false 1, boolAlgDeg_dicksonNormalForm_le _ _ _ _, ?_⟩
       have h2n : 2 ^ (n - 1) + 2 ^ (n - 1) = 2 ^ n := by
-        have := two_pow_eq_two_mul_pred hn
+        have : 2 ^ n = 2 * 2 ^ (n - 1) := (mul_pow_sub_one (by omega) 2).symm
         omega
       simpa [h2n] using dicksonNormalForm_weight (n := n) (h := 0) (ε := false) (c := 1)
         ⟨by simp, by simp⟩ hn
@@ -477,7 +406,7 @@ theorem card_quadratic_bent {k : ℕ} (hk : 1 ≤ k) :
       have hwf := hwf_fn h2k
       rw [hε] at hwf
       simp only [Bool.false_eq_true, ↓reduceIte] at hwf
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · left
         exact ⟨hf, by simpa using hwf⟩
       · right
@@ -493,14 +422,8 @@ theorem card_quadratic_bent {k : ℕ} (hk : 1 ≤ k) :
       refine ⟨hf, ?_⟩
       classical
       have hrad := halfRank_of_weight_eq hk (le_refl (2 * k)) hf hwt_or
-      have hcard := card_submodule_eq_pow_finrank (polarRadical f hf)
-      have heq_f : (univ.filter fun u : Fin (2 * k) → ZMod 2 => u ∈ polarRadical f hf) =
-          univ.filter fun u : Fin (2 * k) → ZMod 2 => ∀ w, quadPolarForm f u w = 0 := by
-        ext u
-        simp [polarRadical]
-      rw [heq_f, hrad, Nat.sub_self, pow_zero] at hcard
       have hfr0 : Module.finrank (ZMod 2) (polarRadical f hf) = 0 :=
-        Nat.pow_right_injective (by omega : 1 < 2) (by simpa using hcard.symm)
+        finrank_eq_of_card_submodule (polarRadical f hf) (by simpa [polarRadical] using hrad)
       have hrank : 2 * k + Module.finrank (ZMod 2) (polarRadical f hf) = 2 * k := by omega
       obtain ⟨_, _, _, hbent_iff⟩ := quadratic_boolWalshSum_spectrum hf hrank
       exact hbent_iff.mpr (Submodule.finrank_eq_zero.mp hfr0)
