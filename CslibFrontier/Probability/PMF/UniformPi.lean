@@ -67,14 +67,14 @@ theorem bind_uniformOfFintype_pi_pair {ι α β : Type*} [Fintype ι] [Decidable
     ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁)) =
       (PMF.uniformOfFintype α).bind fun x₀ =>
         (PMF.uniformOfFintype α).bind fun x₁ => f x₀ x₁ := by
-  let e : Bool ↪ ι := ⟨fun b => bif b then r₀ else r₁, fun b₁ b₂ h => by
+  let e : Bool ↪ ι := ⟨fun b => bif b then r₁ else r₀, fun b₁ b₂ h => by
     cases b₁ <;> cases b₂ <;> first | rfl | exact absurd h hne | exact absurd h.symm hne⟩
   have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁)) =
-      (PMF.uniformOfFintype (Bool → α)).bind fun g => f (g true) (g false) := by
+      (PMF.uniformOfFintype (Bool → α)).bind fun g => f (g false) (g true) := by
     rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
     rfl
   rw [hmap]
-  relabel_uniform ((Equiv.boolArrowEquivProd α).trans (Equiv.prodComm α α))
+  relabel_uniform (Equiv.boolArrowEquivProd α)
 
 /-- Testing whether two distinct coordinates `r₀ ≠ r₁` of a uniformly random function `f : ι → α`
 agree accepts with probability `(Fintype.card α)⁻¹`. -/

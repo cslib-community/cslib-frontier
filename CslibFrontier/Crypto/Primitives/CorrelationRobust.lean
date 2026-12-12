@@ -85,7 +85,7 @@ noncomputable abbrev advantage [Fintype K] [Nonempty K] [Add K] [Fintype L] [Non
 
 /-- Key-shift invariance: shifting all queries of `H` by a fixed offset `c : K` preserves
 `realGame` identically (original library theorem, not from [IshaiKilianNissimPetrank2003]). -/
-theorem realGame_add_const {m : ℕ} {K L : Type} [AddGroup K] [Fintype K] [Nonempty K]
+theorem realGame_add_const [AddGroup K] [Fintype K]
     (H : Fin m → K → L) (c : K) (A : Adversary m K L) :
     realGame (fun j x => H j (x + c)) A = realGame H A := by
   simp only [realGame, pmf_norm, ProbComp.eval_uniform]
@@ -95,23 +95,23 @@ theorem realGame_add_const {m : ℕ} {K L : Type} [AddGroup K] [Fintype K] [None
 /-- **Exact `1`-query bijective uniformity:** when `m = 1` and `H 0` is a bijection, `realGame H A`
 is identically equal to `idealGame A` for every adversary `A` (original library theorem
 complementing [IshaiKilianNissimPetrank2003], Definition 1). -/
-theorem realGame_oneQuery_eq_idealGame_of_bijective {K L : Type}
-    [AddGroup K] [Fintype K] [Nonempty K] [Fintype L] [Nonempty L]
-    (H : Fin 1 → K → L) (hbij : Function.Bijective (H 0)) (A : Adversary 1 K L) :
+theorem realGame_oneQuery_eq_idealGame_of_bijective [AddGroup K] [Fintype K]
+    [Fintype L] [Nonempty L] (H : Fin 1 → K → L) (hbij : Function.Bijective (H 0))
+    (A : Adversary 1 K L) :
     realGame H A = idealGame A := by
   simp only [realGame, idealGame, pmf_norm, ProbComp.eval_uniform]
   rw [PMF.bind_comm]
   refine congrArg (Cslib.Probability.PMF.uniformOfFintype (Fin 1 → K)).bind (funext fun t => ?_)
   have hbijFn : Function.Bijective (fun s : K => fun j : Fin 1 => H j (t j + s)) := by
-    let eShift : K ≃ K := Equiv.addLeft (t 0)
-    let eH : K ≃ L := Equiv.ofBijective (H 0) hbij
-    let ePi : L ≃ (Fin 1 → L) := (Equiv.funUnique (Fin 1) L).symm
-    have heq : (fun s : K => fun j : Fin 1 => H j (t j + s)) = fun s => ePi (eH (eShift s)) := by
+    let e : K ≃ (Fin 1 → L) :=
+      (Equiv.addLeft (t 0)).trans
+        ((Equiv.ofBijective (H 0) hbij).trans (Equiv.funUnique (Fin 1) L).symm)
+    have heq : (fun s : K => fun j : Fin 1 => H j (t j + s)) = fun s => e s := by
       ext s j
       fin_cases j
       rfl
     rw [heq]
-    exact ePi.bijective.comp (eH.bijective.comp eShift.bijective)
+    exact e.bijective
   exact Cslib.Probability.PMF.uniformOfFintype_bind_bijective hbijFn fun _ => rfl
 
 end Cslib.Crypto.CorrelationRobust
