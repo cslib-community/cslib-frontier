@@ -44,8 +44,8 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
   every finite language is regular.
 * `Cslib.Language.IsRegular.of_nfa`: any language recognized by a finite-state `NA.FinAcc` in any
   universe is regular.
-* `Cslib.Language.IsRegular.leftQuotient`: the left quotient of a regular language by an arbitrary
-  language is regular.
+* `Cslib.Language.IsRegular.leftQuotient`, `Cslib.Language.IsRegular.rightQuotient`: the left and
+  right quotients of a regular language by an arbitrary language are regular.
 * `Cslib.Language.IsRegular.setOf_head`: the words whose first letter satisfies a predicate form
   a regular language.
 * `Cslib.Language.mem_kstar_singleton_iff`: membership in the Kleene star `{u}∗` of a single word.
@@ -218,6 +218,16 @@ theorem IsRegular.leftQuotient (v : Language Symbol) {l : Language Symbol} (h : 
   · rintro ⟨x, hx, s, hs, t, ht, h⟩
     obtain ⟨r, h1, h2⟩ := LTS.MTr.split h
     exact ⟨r, ⟨s, hs, x, hx, h1⟩, t, ht, h2⟩
+
+/-- The right quotient of a regular language by an arbitrary language is regular. -/
+theorem IsRegular.rightQuotient (v : Language Symbol) {l : Language Symbol} (h : l.IsRegular) :
+    Language.IsRegular ({x | ∃ y ∈ v, x ++ y ∈ l} : Language Symbol) := by
+  obtain ⟨State, hfin, M, rfl⟩ := IsRegular.iff_dfa.1 h
+  refine IsRegular.iff_dfa.2 ⟨State, hfin, ⟨M.toDA, {s | ∃ y ∈ v, M.mtr s y ∈ M.accept}⟩, ?_⟩
+  ext x
+  change (∃ y ∈ v, M.mtr (M.mtr M.start x) y ∈ M.accept) ↔
+    ∃ y ∈ v, M.mtr M.start (x ++ y) ∈ M.accept
+  simp only [FLTS.mtr_append_eq]
 
 /-- The words whose first letter satisfies `p` form a regular language. -/
 theorem IsRegular.setOf_head (p : Symbol → Prop) :
