@@ -6755,7 +6755,7 @@ Cited by [SteinerTree/KMB.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/KMB
 Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 *The Composition Theorem for Differential Privacy*.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
-Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
+Theorems 3.4–3.5 (equations (7)–(8), pp. 8–9) were checked against the arXiv v4 PDF (Theorem 3.4 on 2026-11-07; Theorem 3.5 on 2026-12-12); the journal metadata was checked against Crossref.
 
 <a id="kozachinskiy2017"></a>
 ## kozachinskiy2017
