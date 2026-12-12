@@ -8,13 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeights
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Constraint
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.ZMod.Defs
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Tests for explicit, direct, binarized, and binary-weight tensor networks
@@ -166,10 +161,17 @@ example : (ternary.binarize code).MaxDegreeLE 2 ∧ (ternary.binarize code).IsBi
 private def weightedPair : ExplicitTensorNetwork ℕ :=
   ⟨1, [([0], [3, 5]), ([0], [7, 11])]⟩
 
+private def weighted : ExplicitTensorNetwork ℕ :=
+  ⟨2, [([0, 1], [2 ^ 32, 0, 3, 5]), ([0, 1], [1, 1, 1, 1])]⟩
+
 example : ExplicitTensorNetwork.binaryEntry [13] [] = [1, 0, 1, 1] ∧
     ExplicitTensorNetwork.binaryEntry [] [true] = [] ∧
     weightedPair.contraction = 76 ∧
-    weightedPair.binaryDegreeBound 4 = 6 ∧ weightedPair.binaryPrecision 4 = 8 := by
+    weightedPair.binaryDegreeBound 4 = 6 ∧ weightedPair.binaryPrecision 4 = 8 ∧
+    ExplicitTensorNetwork.tablePopcount [] = 0 ∧
+    ExplicitTensorNetwork.tablePopcount [0] = 0 ∧
+    ExplicitTensorNetwork.tablePopcount [2 ^ 32, 1] = 1 ∧
+    weightedPair.localPrecision = 5 ∧ weighted.localPrecision = 4 := by
   decide
 
 example : Polynomial.evalCoeffList 2 (weightedPair.truncContraction
@@ -177,9 +179,6 @@ example : Polynomial.evalCoeffList 2 (weightedPair.truncContraction
   calc _ = weightedPair.contraction :=
       ExplicitTensorNetwork.evalCoeffList_truncContraction_binaryEntry (B := 4) (by decide)
     _ = 76 := by decide
-
-private def weighted : ExplicitTensorNetwork ℕ :=
-  ⟨2, [([0, 1], [2 ^ 32, 0, 3, 5]), ([0, 1], [1, 1, 1, 1])]⟩
 
 -- Non-vacuity of the binary-weight resource bound on a rows-first instance with large entries.
 example : ∃ K : ℕ,

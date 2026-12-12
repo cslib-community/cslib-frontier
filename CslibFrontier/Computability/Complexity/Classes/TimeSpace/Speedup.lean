@@ -15,20 +15,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import Mathlib.Data.Nat.Size
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
@@ -56,7 +47,8 @@ padding.
 each step copies the whole configuration of `O(s + log n)` bits, so a block of `√T` steps costs
 `√T · s` rather than `√T + s`. For a machine that reads its own instance,
 `Cslib.Complexity.TISP_subset_SigmaTwoTIME_windowed` replaces the block check by the windowed
-simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` for `n ≤ s ≤ t`.
+simulation and gets `√(t · (min s t + min (log n) (log t))) · log t`, which matches the textbook
+`√(t s)` up to a logarithmic factor when `log n ≤ s ≤ t`.
 
 ## Main results
 
@@ -413,7 +405,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       rw [hsim, ((hM a).runFrom_of_le hJ).2, ha]
       rfl
     · -- a checked block
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       rw [hiter]
       dsimp only
       rw [hob]
@@ -430,7 +423,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         Nat.mul_le_mul_left _ (by omega)
       enc_len at hblk ⊢
     · -- the final test
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       refine le_trans ?_ hKW
       change (encProd eP (encProd eCfg (encList encUnary)) (P a, _)).length ≤ K * W
       rw [hiter]

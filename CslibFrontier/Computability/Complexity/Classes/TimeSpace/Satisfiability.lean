@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.Nat.SizePow
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -92,17 +93,10 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Cslib.Logic.PL
 /-- A power of `(n + 1) ^ e` times a polylogarithm loses at most one in the exponent. -/
 private theorem exists_polylog_pow_le (e d j : ℕ) :
     ∃ C, ∀ n : ℕ, ((n + 1) ^ e * (n.size + 1) ^ d) ^ j ≤ C * (n + 1) ^ (e * j + 1) := by
-  obtain ⟨C, hC⟩ := exists_pow_length_encNat_le (d * j)
+  obtain ⟨C, hC⟩ := Nat.size_pow_le_const_mul (d * j)
   refine ⟨C, fun n => ?_⟩
-  have h := hC n
-  rw [length_encNat_eq_size] at h
   rw [mul_pow, ← pow_mul, ← pow_mul, pow_succ]
-  exact (Nat.mul_le_mul_left _ h).trans_eq (by ring)
-
-/-- A power of the number of bits of `n` is `O(n)`. -/
-private theorem exists_size_pow_le (d : ℕ) : ∃ C, ∀ n : ℕ, (n.size + 1) ^ d ≤ C * (n + 1) := by
-  obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d
-  exact ⟨C, fun n => by simpa only [length_encNat_eq_size] using hC n⟩
+  exact (Nat.mul_le_mul_left _ (hC n)).trans_eq (by ring)
 
 /-- If `v(m) ^ q ≤ C (m + 1) ^ r` and `m` is at most `n ^ e` up to a polylogarithm, then
 `v(m) = O(n ^ u)` for the exponent `u` with `u q K = e (r K + 1)`: the extra one absorbs the
@@ -424,8 +418,8 @@ private theorem exists_symbolCost_le {dL eL : ℕ} (d₀ dS Cj : ℕ) {clauseBit
     ∃ G, ∀ (x : List Bool) (j : ℕ), j.size ≤ Cj * (x.length.size + 1) →
       symbolCost clauseBits pos κ B dL d₀ dS (x, j) ≤ G * (x.length + 1) ^ (d₀ + 1) := by
   obtain ⟨A, hA⟩ := exists_length_locate_le Cj hL
-  obtain ⟨P, hP⟩ := exists_size_pow_le dL
-  obtain ⟨Q, hQ⟩ := exists_size_pow_le (dL * dS)
+  obtain ⟨P, hP⟩ := Nat.size_pow_le_const_mul dL
+  obtain ⟨Q, hQ⟩ := Nat.size_pow_le_const_mul (dL * dS)
   let G₁ := Cj + 4
   let G₂ := (Cj + 4) ^ dL * P
   let G₃ := (A * P + 4) ^ d₀
@@ -773,8 +767,9 @@ formula. -/
 public theorem notMem_TISP_of_mem_iff_satisfiable {L : Set (CNF ℕ)}
     (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {t s : ℕ → ℕ}
     {p r q C : ℕ} (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     L ∉ TISP encCNF t s := by
+  have hq : 0 < q := by omega
   intro h
   -- the slowdown pays at least linear time for the reduction, so its exponent is `u / q`
   obtain ⟨u, hu⟩ : ∃ u, u = max p q := ⟨_, rfl⟩
@@ -813,18 +808,18 @@ by a deterministic multitape machine in time `O(n ^ (p / q))` and work space `O(
 between natural powers. -/
 public theorem SAT_notMem_TISP {t s : ℕ → ℕ} {p r q C : ℕ}
     (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     SAT ∉ TISP encCNF t s :=
-  notMem_TISP_of_mem_iff_satisfiable (fun _ _ => mem_SAT) ht hs hq hlin hquad
+  notMem_TISP_of_mem_iff_satisfiable (fun _ _ => mem_SAT) ht hs hlin hquad
 
 /-- **Time–space lower bound for `3SAT`**: `Cslib.Complexity.SAT_notMem_TISP` for formulas of
 width three. -/
 public theorem ThreeSAT_notMem_TISP {t s : ℕ → ℕ} {p r q C : ℕ}
     (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     ThreeSAT ∉ TISP encCNF t s :=
   notMem_TISP_of_mem_iff_satisfiable (L := ThreeSAT) (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) ht
-    hs hq hlin hquad
+    hs hlin hquad
 
 /-- **Time–space lower bound for `SAT` with real exponents**: for `0 ≤ β`, `α + 2 * β < 2` and
 `α * (α + 2 * β) < 2`, `SAT` is not decided by a deterministic multitape machine in time `O(n ^ α)`
@@ -832,9 +827,9 @@ and work space `O(n ^ β)`. -/
 public theorem SAT_notMem_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 * β < 2)
     (hquad : α * (α + 2 * β) < 2) :
     SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) := by
-  obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
+  obtain ⟨t, s, p, r, q, ht, hs, -, hlin', hquad', hsub⟩ :=
     exists_nat_bounds_of_rpow hβ hlin hquad
-  exact fun h => SAT_notMem_TISP ht hs hq hlin' hquad' (hsub _ h)
+  exact fun h => SAT_notMem_TISP ht hs hlin' hquad' (hsub _ h)
 
 /-! ### Up to the golden ratio -/
 
