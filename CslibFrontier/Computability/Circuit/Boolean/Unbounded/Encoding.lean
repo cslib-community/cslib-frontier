@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
-import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
@@ -40,10 +39,8 @@ constant factor longer than with the arity in binary.
 * `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_and`,
   `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_or`,
   `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_extOp_toNat`,
-  `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_extOr`,
-  `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_extCircuit_arity`,
-  `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_extCircuit_code`: polynomial-time operation
-  encoding and encoded-circuit projections.
+  `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_extOr`: polynomial-time operation
+  encoding and decoding.
 -/
 
 @[expose] public section
@@ -77,14 +74,12 @@ abbrev encCircuit (m : ℕ) : (Σ n, Circuit signature n m) ↪ List Bool :=
 /-- Writing the conjunction of `m` arguments is polynomial-time from `m` in unary. -/
 theorem computableInPolyTime_and :
     ComputableInPolyTime (fun m : ℕ => (Op.and m : Op)) encUnary encOp :=
-  ComputableInPolyTime.of_enc_eq (f := fun m : ℕ => 2 * m + 1) (encMid := encUnary) (by fun_prop)
-    fun _ => rfl
+  ComputableInPolyTime.of_enc_eq (f := fun m : ℕ => 2 * m + 1) (by fun_prop) fun _ => rfl
 
 /-- Writing the disjunction of `m` arguments is polynomial-time from `m` in unary. -/
 theorem computableInPolyTime_or :
     ComputableInPolyTime (fun m : ℕ => (Op.or m : Op)) encUnary encOp :=
-  ComputableInPolyTime.of_enc_eq (f := fun m : ℕ => 2 * m + 2) (encMid := encUnary) (by fun_prop)
-    fun _ => rfl
+  ComputableInPolyTime.of_enc_eq (f := fun m : ℕ => 2 * m + 2) (by fun_prop) fun _ => rfl
 
 /-! ### Extended unbounded fan-in basis (`ExtOp`) -/
 
@@ -124,22 +119,6 @@ theorem computableInPolyTime_extOp_toNat :
 /-- Writing the disjunction of `m` arguments in `ExtOp` is polynomial-time from `m` in unary. -/
 theorem computableInPolyTime_extOr :
     ComputableInPolyTime (fun m : ℕ => (ExtOp.ac (.or m) : ExtOp)) encUnary encExtOp :=
-  ComputableInPolyTime.of_enc_eq (f := fun m : ℕ => 3 * m + 2) (encMid := encUnary) (by fun_prop)
-    fun _ => rfl
-
-/-- Reading the input count `c.1` in unary from an encoded `extSignature` circuit is
-polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_extCircuit_arity (m : ℕ) :
-    ComputableInPolyTime (fun c : Σ n, Circuit extSignature n m => c.1)
-      (encExtCircuit m) encUnary :=
-  (Circuit.computableInPolyTime_arity_code (σ := extSignature) encExtOp m).fst'
-
-/-- Reading the raw code `c.2.code` from an encoded `extSignature` circuit is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_extCircuit_code (m : ℕ) :
-    ComputableInPolyTime (fun c : Σ n, Circuit extSignature n m => c.2.code)
-      (encExtCircuit m) (Circuit.encCode encExtOp) :=
-  (Circuit.computableInPolyTime_arity_code (σ := extSignature) encExtOp m).snd'
+  ComputableInPolyTime.of_enc_eq (f := fun m : ℕ => 3 * m + 2) (by fun_prop) fun _ => rfl
 
 end Cslib.Circuits.Boolean.Unbounded

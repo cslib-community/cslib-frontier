@@ -21,10 +21,18 @@ import Mathlib.Data.List.GetD
 # Polynomial-time circuit depth computation from raw and encoded codes
 
 Given an input count `n` and a raw circuit code `(gates, outputs)` over an arbitrary operation type
-`Op`, `Cslib.Circuits.Circuit.codeDepth` folds `codeDepthStep` across `gates` starting from
-`List.replicate n 0` (assigning depth `0` to input wires and `max(input depths) + 1` to each gate),
-then takes the maximum depth across `outputs`. On valid circuits `c : Circuit σ n m`,
+`Op`, `Cslib.Circuits.Circuit.codeDepth` folds a single-gate accumulation step across `gates`
+starting from `List.replicate n 0` (assigning depth `0` to input wires and `max(input depths) + 1`
+to each gate), then takes the maximum depth across `outputs`. On valid circuits `c : Circuit σ n m`,
 `Circuit.codeDepth n c.code = c.depth` (`Cslib.Circuits.Circuit.codeDepth_eq_depth`).
+
+Unlike `Cslib.Circuits.Boolean.depthCode` (`CslibFrontier.Computability.Circuit.Boolean.DepthTime`),
+which computes De Morgan raw circuit depth via `evalCode (depthInterpretation 1)` over the fixed
+signature `Boolean.signature` (reading only the first `signature.Arity op` wires of each gate and
+ignoring trailing malformed arguments), `Circuit.codeDepth` is signature-agnostic over any
+`{Op : Type}` without requiring `ComputableInPolyTime σ.Arity`, folding across all listed wire
+indices of each gate. On well-formed typed circuits both agree with `Circuit.depth`, while
+`Circuit.codeDepth` applies uniformly to `Unbounded.extSignature` and arbitrary signatures.
 
 Both `codeDepth` on arbitrary `(n, code)` pairs (`computableInPolyTime_codeDepth`) and `c.2.depth`
 on encoded `m`-output circuits (`computableInPolyTime_depth`) are computable in polynomial time
@@ -32,7 +40,6 @@ into unary `encUnary`, over any explicit operation encoding `encOp : Op ↪ List
 
 ## Main definitions
 
-* `Cslib.Circuits.Circuit.codeDepthStep`: single-gate depth accumulation step.
 * `Cslib.Circuits.Circuit.codeDepth`: depth of a raw circuit code on `n` inputs.
 
 ## Main results
@@ -51,7 +58,7 @@ namespace Cslib.Circuits.Circuit
 open Turing.MultiTapeTM
 
 /-- Single-gate depth accumulation step: appends `1 + max {depths[w] | w ∈ gate.2}` to `depths`. -/
-def codeDepthStep {Op : Type} (depths : List ℕ) (gate : Op × List ℕ) : List ℕ :=
+private def codeDepthStep {Op : Type} (depths : List ℕ) (gate : Op × List ℕ) : List ℕ :=
   let d := (gate.2.map fun w => depths.getD w 0).foldl max 0 + 1
   depths ++ [d]
 

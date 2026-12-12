@@ -205,7 +205,7 @@ theorem computableInO_pow2_unary :
     h2.trans ((Nat.le_add_left _ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))
   omega
 
-/-! ### 3. Polynomial-time circuit depth over `Unbounded.extSignature` -/
+/-! ### 3. Polynomial-time arithmetic and circuit-code helpers -/
 
 /-- `min` of a computed binary natural (left) and a computed unary natural (right), output in unary.
 Kept explicit so `Min.min` search on `encUnary` does not branch against `binary_min_unary'`. -/
@@ -246,13 +246,15 @@ private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Boo
 private theorem computableInPolyTime_extCircuit_gates :
     ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.1)
       (Unbounded.encExtCircuit 1) (encList (Circuit.encGate Unbounded.encExtOp)) :=
-  (Unbounded.computableInPolyTime_extCircuit_code 1).fst'
+  (Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).fst'
 
 @[local fun_prop]
 private theorem computableInPolyTime_extCircuit_outputs :
     ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.2)
       (Unbounded.encExtCircuit 1) (encList encNat) :=
-  (Unbounded.computableInPolyTime_extCircuit_code 1).snd'
+  (Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).snd'
 
 /-! ### 4. Budget-capped polynomial-time compiler internals -/
 

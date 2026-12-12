@@ -519,8 +519,8 @@ theorem computableInO_orExpand :
   let encIn := encProd encC encUnary
   have hkP : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encUnary := by
-    have _ := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).fst'
+    have _ := Circuit.computableInPolyTime_encCircuit_arity (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1
     polytime
   have hkBinP : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encNat :=
@@ -879,8 +879,8 @@ private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
   have := computableInPolyTime_acc0GuardRaw d q
   have := Circuit.computableInPolyTime_depth (σ := Unbounded.extSignature) Unbounded.encExtOp 1
   have := ComputableInPolyTime.encoding_length (Unbounded.encExtCircuit 1)
-  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).fst'
+  have := Circuit.computableInPolyTime_encCircuit_arity (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1
   realize_ppt [acc0Guard]
 
 private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
@@ -888,8 +888,8 @@ private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => Nat.nthRoot p_root c.1)
       (Unbounded.encExtCircuit 1) encUnary :=
   .unary_nthRoot' (.const p_root)
-    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).fst'
+    (Circuit.computableInPolyTime_encCircuit_arity (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1)
 
 end GuardPolyTime
 

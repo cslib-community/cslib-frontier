@@ -523,8 +523,8 @@ private theorem computableInPolyTime_badClauseExt_raw {α : Type} {enc : α ↪ 
       (encProd enc (Unbounded.encExtCircuit 1))
       (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) := by
   have := computableInPolyTime_badClauseExtCode
-  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).snd'
+  have := Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1
   realize_ppt
 
 /-- Compiling `a ↦ ⟨q a, certificateCircuitExt (D a) d (w a)⟩` is computable in polynomial time
@@ -732,8 +732,8 @@ private theorem computableInPolyTime_checkedPad {q₁ q r ℓ : List Bool → �
       (fun p : List Bool × List Bool =>
         (certificateCircuitExt (D (p.1, p.2.take (ℓ p.1))) dW (p.2.drop (ℓ p.1))).code)
       encP (Circuit.encCode Unbounded.encExtOp) :=
-    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).snd'.comp hcert
+    (Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).comp hcert
   have hC₁c : ComputableInPolyTime
       (fun p : List Bool × List Bool => (C₁ (p.1, p.2.take (ℓ p.1))).code) encP
       (Circuit.encCode Unbounded.encExtOp) := by realize_ppt
