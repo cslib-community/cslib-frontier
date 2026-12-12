@@ -32,7 +32,7 @@ namespace Cslib.Complexity.PasswordOracle
 @[simp] theorem lastGate_succ (q : Bool) (k : ℕ) :
     lastGate q (k + 1) = !(lastGate q k) := rfl
 
-theorem lastGate_flip (q : Bool) (k : ℕ) : lastGate (!q) k = !(lastGate q k) := by
+private theorem lastGate_flip (q : Bool) (k : ℕ) : lastGate (!q) k = !(lastGate q k) := by
   induction k with
   | zero => rfl
   | succ k ih => simp only [lastGate_succ, ih]

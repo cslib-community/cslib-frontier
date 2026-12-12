@@ -107,8 +107,8 @@ private theorem finite_at_lengths (M : ClockedOracleMachine) (B : ℕ → Block)
 
 /-- Any clocked candidate with at least one quantifier block fails above any fixed
 prefix of choices. The target starts universally and has one more block. -/
-theorem finite_extension (M : ClockedOracleMachine) (ps : List (Polynomial ℕ)) (hp : ps ≠ [])
-    (B : ℕ → Block) (old : ℕ) :
+private theorem finite_extension (M : ClockedOracleMachine) (ps : List (Polynomial ℕ))
+    (hp : ps ≠ []) (B : ℕ → Block) (old : ℕ) :
     ∃ (C : ℕ → Block) (x : List Bool), (∀ i ≤ old, C i = B i) ∧
       ¬(x ∈ target (oracle C) ps.length ↔ candidate (oracle C) M ps x) := by
   obtain ⟨l, m, d, hl, ho, hnm, hmax, hd, hns, hclock, hfit, herr⟩ :=

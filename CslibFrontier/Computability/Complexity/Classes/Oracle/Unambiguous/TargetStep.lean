@@ -28,7 +28,7 @@ namespace Cslib.Complexity.PasswordOracle
 
 open Finset HiddenValues BitString
 
-theorem length_lengths (k b) : (lengths k b).length = k + 1 := by
+private theorem length_lengths (k b) : (lengths k b).length = k + 1 := by
   simp [lengths, widths]
 
 /-- Number of bits preceding the current last block. -/

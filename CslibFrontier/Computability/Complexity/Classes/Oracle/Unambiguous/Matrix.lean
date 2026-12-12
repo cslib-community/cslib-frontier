@@ -111,7 +111,7 @@ private theorem extension_le_of_covered {L : ℕ} (hcover : Covered (residual F 
 
 /-- Each row's enablement is the complement of its own erasure bit, so a satisfied
 width-`d` term provides an accepting certificate of size at most `d`. -/
-theorem matrixTest_certificate (X : ∀ a, V a) (R : Finset A)
+private theorem matrixTest_certificate (X : ∀ a, V a) (R : Finset A)
     (hw : ∀ t ∈ F, #t.pos + #t.neg ≤ d) :
     ∀ Y ⊆ R, matrixTest F X Y = true → ∃ C : Finset A, #C ≤ d ∧
       ∀ Z ⊆ R, (∀ i ∈ C, i ∈ Z ↔ i ∈ Y) → matrixTest F X Z = true := by
@@ -124,7 +124,7 @@ theorem matrixTest_certificate (X : ∀ a, V a) (R : Finset A)
 
 /-- For one base erasure set, at most a `2⁻ᴴ` fraction of arrays reject there yet
 admit an accepting extension with probability at least one half. -/
-theorem card_matrixTest_large_extension_le [Fintype A] [∀ a, Fintype (V a)]
+private theorem card_matrixTest_large_extension_le [Fintype A] [∀ a, Fintype (V a)]
     (R T : Finset A) (B : Finset (∀ a, V a))
     (hw : ∀ t ∈ F, #t.pos + #t.neg ≤ d) (hc : ∀ t ∈ F, Disjoint t.pos t.neg)
     (hsmall : 2 * (d : ℝ) * (∑ a, (Fintype.card (V a) : ℝ)⁻¹) ≤ 1 / 4)
@@ -157,7 +157,7 @@ theorem sum_bernProb_matrixTest_no_tree_le {J : Type*} [Fintype A] [∀ a, Finty
           (2 * (H * d : ℝ) * p) ^ m) := by
   have h := DecisionTree.sum_bernProb_exists_no_tree_le I (fun i => matrixTest (tests i))
     R (fun _ => True) m H d hR hH (fun i hi X _ => matrixTest_certificate X R (hw i hi))
-    hp0 hp (ε := (1 / 2) ^ H) (by positivity)
+    hp0 hp (ε := (1 / 2) ^ H)
     (fun i hi T _ _ B hB => card_matrixTest_large_extension_le R T B (hw i hi) (hc i hi)
       hsmall hp0 (by linarith) hL fun X hX => (hB X hX).2)
   simpa only [true_and] using h

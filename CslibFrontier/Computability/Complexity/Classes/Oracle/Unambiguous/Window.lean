@@ -90,7 +90,7 @@ private theorem rank_le_size (v : Verifier) (x : List Bool) :
   omega
 
 /-- Reading a password in the chosen range recovers its array coordinate. -/
-theorem stage_password (X : Choices W n m) (Y : Finset ι) (p : Instance n m) :
+private theorem stage_password (X : Choices W n m) (Y : Finset ι) (p : Instance n m) :
     password (stage b f pol X Y) p.val.1 p.val.2 = List.ofFn (X (.inr p)) := by
   classical
   have hn := p.property.1.trans (rank_le_size p.val.1 p.val.2)
@@ -107,7 +107,8 @@ open Classical in
   | .inr p => decide (accepts (oracle (stage b f pol X Y)) p.val.1 p.val.2)
 
 /-- The clock on every legal witness for an instance is smaller than the rank. -/
-theorem clock_lt_rank (v : Verifier) (x w : List Bool) (hw : w.length = v.bound.eval x.length) :
+private theorem clock_lt_rank (v : Verifier) (x w : List Bool)
+    (hw : w.length = v.bound.eval x.length) :
     v.machine.clock (encProd encBits encBits (x, w)).length < rank v x := by
   simp only [length_encProd, encBits_apply, hw, rank]
   omega

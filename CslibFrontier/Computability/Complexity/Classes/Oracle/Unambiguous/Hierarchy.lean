@@ -23,6 +23,7 @@ increasing block lengths.
 
 ## Main results
 
+* `Cslib.Complexity.PasswordOracle.target_mem`: the separating test lies in `PHWithOracle`.
 * `Cslib.Complexity.PasswordOracle.exists_of_finite_extensions` reduces the simultaneous
   separation to finding one disagreement above each fixed prefix, for each clocked machine.
 -/
@@ -31,7 +32,6 @@ public section
 namespace Cslib.Complexity.PasswordOracle
 
 open Turing.MultiTapeTM Polynomial
-attribute [local instance] Polynomial.countable_nat
 
 /-- Block `i` of the separating test has length `4^i * n` on inputs of length `n`. -/
 @[expose] noncomputable def widths (k : ℕ) : List (Polynomial ℕ) :=
@@ -41,6 +41,8 @@ attribute [local instance] Polynomial.countable_nat
 @[expose] def target (A : Set (List Bool)) (k : ℕ) : Set (List Bool) :=
   {x | Alternation false ((widths k).map fun p => p.eval x.length) fun w => false :: w ∈ A}
 
+/-- The separating test lies in the relativized polynomial hierarchy: it is decided by a
+verifier with a length-zero existential block before the universally starting blocks. -/
 theorem target_mem (A : Set (List Bool)) (k : ℕ) :
     target A k ∈ PHWithOracle A encBits := by
   classical

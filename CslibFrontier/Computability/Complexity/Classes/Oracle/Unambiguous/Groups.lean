@@ -60,7 +60,7 @@ theorem card_children_eq_card_inter {r : ℕ} (w : List Bool) (c : ℕ)
     exact ⟨z, mem_filter.mpr ⟨mem_wordsOfLength.mpr hzlen, hzS⟩, Subtype.ext hz.symm⟩
 
 /-- The complete set of rows gives every suffix of the prescribed length. -/
-theorem children_wordsOfLength (w : List Bool) (c : ℕ) :
+private theorem children_wordsOfLength (w : List Bool) (c : ℕ) :
     children (wordsOfLength (w.length + c)) w c = wordsOfLength c := by
   ext z
   simp only [children, mem_filter, mem_wordsOfLength, List.length_append, Nat.add_left_cancel_iff,
@@ -109,11 +109,6 @@ theorem length_layout (S : Finset (List Bool)) (a c : ℕ) (p : Σ i : Rows a, C
     (layout S a c p).length = a + c := by
   rw [layout, List.length_append, mem_wordsOfLength.mp p.1.property,
     mem_wordsOfLength.mp (mem_filter.mp p.2.property).1]
-
-/-- Each word produced by the layout belongs to the surviving row set. -/
-theorem layout_mem (S : Finset (List Bool)) (a c : ℕ) (p : Σ i : Rows a, Columns S c i) :
-    layout S a c p ∈ S :=
-  (mem_filter.mp p.2.property).2
 
 /-- The full set of rows is dense for every loss exponent. -/
 theorem dense_wordsOfLength (a c l : ℕ) : Dense (wordsOfLength (a + c)) a c l := by
