@@ -28,11 +28,11 @@ finite nonterminal alphabet:
 2. **Terminal isolation (`isolateTerminals`)**: replace every terminal appearing in any rule by a
    fresh wrapper nonterminal `wrap a` with rule `wrap a → a`, so all left-hand sides of length at
    least `2` consist solely of nonterminals.
-3. **Left-hand-side length reduction (`reduceLongLhs`)**: repeatedly split a rule
-   `X₁ X₂ rest → Y₁ Y₂ rhsRest` (`rest ≠ []`) into three rules using fresh nonterminals `A, B, C`
-   (`X₁ X₂ → A B`, `B rest → C rhsRest`, `A C → Y₁ Y₂`), reducing every left-hand side to length at
-   most `2`.
-4. **Context-sensitive compilation (`twoSymbolToContextSensitive`)**: compile each binary rule
+3. **Left-hand-side length reduction (`splitOneGrammar` / `exists_lhs_le_two`)**: repeatedly split
+   a rule `X₁ X₂ rest → Y₁ Y₂ rhsRest` (`rest ≠ []`) into three rules using fresh nonterminals
+   `A, B, C` (`X₁ X₂ → A B`, `B rest → C rhsRest`, `A C → Y₁ Y₂`), reducing every left-hand side to
+   length at most `2`.
+4. **Context-sensitive compilation (`twoSymbolToCS`)**: compile each binary rule
    `A B → y₀ yRest` (`yRest ≠ []`) into five context-sensitive rules using three fresh nonterminals
    `P₁, P₂, Q₁` (`A B → P₁ B`, `P₁ B → P₁ P₂`, `P₁ P₂ → Q₁ P₂`, `Q₁ P₂ → Q₁ yRest`, `Q₁ → y₀`).
 
@@ -82,6 +82,12 @@ private theorem map_mapSym_terminal {N₁ N₂ : Type*} (f : N₁ → N₂) (w :
     (w.map (Symbol.terminal (N := N₁))).map (mapSym f) = w.map Symbol.terminal := by
   simp [mapSym]
 
+private theorem notMem_map_mapSym_some {N : Type*} (u : List (Symbol T N)) :
+    Symbol.nonterminal (none : Option N) ∉ u.map (mapSym Option.some) := by
+  intro hmem
+  obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
+  cases x <;> simp [mapSym] at hx
+
 /-! ### Stage 1: Isolate the start symbol -/
 
 /-- A noncontracting grammar in start-isolated form: `initial` never appears on any right-hand side
@@ -91,8 +97,6 @@ private structure StartIsolated (G : PhraseStructureGrammar T) : Prop where
   nc : G.IsNoncontracting
   noInitRhs : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom
   noInitLong : ∀ d ∈ G.rules, 2 ≤ d.top.length → Symbol.nonterminal G.initial ∉ d.top
-  noInitShort : ∀ d ∈ G.rules, d.top = [Symbol.nonterminal G.initial] →
-    d.bottom = [] ∨ d.bottom.length ≥ 1
 
 @[reducible] private noncomputable def freshInitial (G : PhraseStructureGrammar T) :
     PhraseStructureGrammar T :=
@@ -157,10 +161,8 @@ private theorem freshInitial_startIsolated (G : PhraseStructureGrammar T) :
     rcases mem_freshInitial_rules.mp hd with ⟨rfl, _⟩ | rfl | ⟨d₀, -, -, rfl⟩
     · simp
     · simp [freshInitial]
-    · intro hmem
-      obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-      cases x <;> simp [mapSym, freshInitial] at hx
-  refine ⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_, ?_⟩
+    · exact notMem_map_mapSym_some d₀.bottom
+  refine ⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_⟩
   · intro d hd
     rcases mem_freshInitial_rules.mp hd with ⟨rfl, _⟩ | rfl | ⟨d₀, -, hlen, rfl⟩
     · exact Or.inr ⟨rfl, rfl⟩
@@ -170,17 +172,7 @@ private theorem freshInitial_startIsolated (G : PhraseStructureGrammar T) :
     rcases mem_freshInitial_rules.mp hd with ⟨rfl, _⟩ | rfl | ⟨d₀, -, -, rfl⟩
     · simp at hlen
     · simp at hlen
-    · intro hmem
-      obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-      cases x <;> simp [mapSym, freshInitial] at hx
-  · intro d hd htop
-    rcases mem_freshInitial_rules.mp hd with ⟨rfl, _⟩ | rfl | ⟨d₀, -, -, rfl⟩
-    · exact Or.inl rfl
-    · exact Or.inr (by simp)
-    · have : Symbol.nonterminal (none : Option G.NT) ∈ (mapDom Option.some d₀).top := by
-        rw [htop]; simp [freshInitial]
-      obtain ⟨x, -, hx⟩ := List.mem_map.mp this
-      cases x <;> simp [mapSym] at hx
+    · exact notMem_map_mapSym_some d₀.top
 
 private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsNoncontracting) :
     (freshInitial G).language = G.language := by
@@ -194,27 +186,24 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
       rcases mem_freshInitial_rules.mp hd with ⟨_, h⟩ | hstart | ⟨d₀, -, -, hd₀⟩
       · exact h
       · cases hstart
-      · have hmem : Symbol.nonterminal (none : Option G.NT) ∈ (mapDom Option.some d₀).top := by
-          rw [hd₀]; simp [freshInitial]
-        obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-        cases x <;> simp [mapSym] at hx
+      · have htop : d₀.top.map (mapSym Option.some) = [.nonterminal none] := congrArg Domino.top hd₀
+        exact absurd (by rw [htop]; simp) (notMem_map_mapSym_some d₀.top)
     · intro h
       exact mem_freshInitial_rules.mpr (Or.inl ⟨rfl, h⟩)
   | cons a rest =>
     set w := a :: rest
-    have hw : w ≠ [] := List.cons_ne_nil a rest
     constructor
     · intro hder
       have hnc := hSI.nc.derives_noncontracting_of_ne_nil (by simp [w]) hder
       rcases ReflTransGen.cases_head hnc with hnil | ⟨u, hstep, hrest⟩
       · have : Symbol.nonterminal (freshInitial G).initial ∈ w.map Symbol.terminal := by
-          rw [← hnil]; simp
+          rw [← hnil]
+          simp
         obtain ⟨b, -, hb⟩ := List.mem_map.mp this
         cases hb
       · obtain ⟨p, d, s, ⟨hd, hlen⟩, heq, rfl⟩ := hstep
-        have hpos : 0 < d.top.length := by
-          obtain ⟨_, hn⟩ := (freshInitial G).hasNonterminal d hd
-          exact List.length_pos_of_mem hn
+        obtain ⟨_, hn⟩ := (freshInitial G).hasNonterminal d hd
+        have hpos := List.length_pos_of_mem hn
         have hle := congrArg List.length heq
         simp only [List.length_singleton, List.length_append] at hle
         have hp : p = [] := List.length_eq_zero_iff.mp (by omega)
@@ -225,10 +214,8 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
           rcases mem_freshInitial_rules.mp hd with ⟨rfl, _⟩ | rfl | ⟨d₀, -, -, rfl⟩
           · simp at hlen
           · rfl
-          · have hmem : Symbol.nonterminal (none : Option G.NT) ∈ (mapDom Option.some d₀).top := by
-              rw [← heq]; simp
-            obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-            cases x <;> simp [mapSym] at hx
+          · have htop : d₀.top.map (mapSym Option.some) = [.nonterminal none] := heq.symm
+            exact absurd (by rw [htop]; simp) (notMem_map_mapSym_some d₀.top)
         rw [hdbot] at hrest
         have hlift : ∀ u v, ReflTransGen (freshInitial G).ProducesNoncontracting
             (u.map (mapSym Option.some)) v →
@@ -240,36 +227,14 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
             obtain ⟨u₀, rfl, hder₀⟩ := ih
             obtain ⟨p', d', s', ⟨hd', _⟩, htop', rfl⟩ := hs'
             rcases mem_freshInitial_rules.mp hd' with ⟨rfl, _⟩ | rfl | ⟨d₀, hd₀, _, rfl⟩
-            · exfalso
-              have hmem : Symbol.nonterminal (none : Option G.NT) ∈
-                  u₀.map (mapSym Option.some) := by rw [htop']; simp
-              obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-              cases x <;> simp [mapSym] at hx
-            · exfalso
-              have hmem : Symbol.nonterminal (none : Option G.NT) ∈
-                  u₀.map (mapSym Option.some) := by rw [htop']; simp
-              obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-              cases x <;> simp [mapSym] at hx
+            · exact absurd (by rw [htop']; simp) (notMem_map_mapSym_some u₀)
+            · exact absurd (by rw [htop']; simp) (notMem_map_mapSym_some u₀)
             · have hinj := mapSym_injective (T := T) (Option.some_injective G.NT)
-              have hsplit : ∃ p₀ s₀, p' = p₀.map (mapSym Option.some) ∧
-                  s' = s₀.map (mapSym Option.some) ∧ u₀ = p₀ ++ d₀.top ++ s₀ := by
-                have hp_len : p'.length ≤ u₀.length := by
-                  have := congrArg List.length htop'; simp [mapDom] at this; omega
-                refine ⟨u₀.take p'.length, u₀.drop (p'.length + d₀.top.length), ?_, ?_, ?_⟩
-                · have := congrArg (List.take p'.length) htop'
-                  simpa [List.take_append_of_le_length, List.map_take] using this.symm
-                · have := congrArg (List.drop (p'.length + d₀.top.length)) htop'
-                  simpa [List.drop_append_of_le_length, List.map_drop, List.append_assoc, mapDom]
-                    using this.symm
-                · apply List.map_injective_iff.mpr hinj
-                  rw [List.map_append, List.map_append, htop']
-                  have h1 := congrArg (List.take p'.length) htop'
-                  have h2 := congrArg (List.drop (p'.length + d₀.top.length)) htop'
-                  simp only [List.map_take, List.map_drop]
-                  rw [h1, h2]
-                  simp [List.append_assoc, mapDom]
-              obtain ⟨p₀, s₀, rfl, rfl, rfl⟩ := hsplit
-              refine ⟨p₀ ++ d₀.bottom ++ s₀, by simp [mapDom],
+              obtain ⟨u₁, s₀, rfl, h1, rfl⟩ := List.map_eq_append_iff.mp htop'
+              obtain ⟨p₀, d₁, rfl, rfl, hd₁⟩ := List.map_eq_append_iff.mp h1
+              have hd₁' : d₁ = d₀.top := List.map_injective_iff.mpr hinj hd₁
+              subst hd₁'
+              exact ⟨p₀ ++ d₀.bottom ++ s₀, by simp [mapDom],
                 hder₀.tail ⟨p₀, d₀, s₀, hd₀, rfl, rfl⟩⟩
         obtain ⟨v₀, hv₀, hder₀⟩ := hlift [.nonterminal G.initial] (w.map Symbol.terminal) hrest
         have hv₀' : w.map (Symbol.terminal (N := Option G.NT)) = v₀.map (mapSym Option.some) := hv₀
@@ -368,6 +333,19 @@ private theorem wrapList_cons (G : PhraseStructureGrammar T) (x : Symbol T G.NT)
   simp only [wrapList, List.attach_cons, List.map_cons, List.map_map]
   rfl
 
+private theorem wrapList_append (G : PhraseStructureGrammar T) (xs ys : List (Symbol T G.NT))
+    (hx : ∀ a, Symbol.terminal a ∈ xs → a ∈ usedTerminals G)
+    (hy : ∀ a, Symbol.terminal a ∈ ys → a ∈ usedTerminals G)
+    (hxy : ∀ a, Symbol.terminal a ∈ xs ++ ys → a ∈ usedTerminals G) :
+    wrapList G (xs ++ ys) hxy = wrapList G xs hx ++ wrapList G ys hy := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ihxs =>
+    simp only [wrapList, List.cons_append, List.attach_cons, List.map_cons, List.map_map]
+    congr 1
+    exact ihxs (fun a ha => hx a (List.mem_cons_of_mem _ ha))
+      (fun a ha => hxy a (List.mem_cons_of_mem _ ha))
+
 @[reducible] private noncomputable def isolateTerminals (G : PhraseStructureGrammar T) :
     PhraseStructureGrammar T where
   NT := G.NT ⊕ Fin (usedTerminals G).length
@@ -426,7 +404,7 @@ private theorem isolateTerminals_termIsolated {G : PhraseStructureGrammar T}
         simp only [wrapSym, Symbol.nonterminal.injEq, Sum.inl.injEq] at hsEq
         exact hG.noInitRhs d₀ hd₀ (hsEq ▸ hs)
     · simp
-  refine ⟨⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_⟩, ?_⟩
   · intro d hd
     rcases mem_isolateTerminals_rules.mp hd with ⟨d₀, hd₀, rfl⟩ | ⟨i, rfl⟩
     · rcases hG.nc.1 d₀ hd₀ with hlen | ⟨htop, hbot⟩
@@ -449,16 +427,6 @@ private theorem isolateTerminals_termIsolated {G : PhraseStructureGrammar T}
         simp only [wrapSym, Symbol.nonterminal.injEq, Sum.inl.injEq] at hsEq
         exact hG.noInitLong d₀ hd₀ hlen (hsEq ▸ hs)
     · simp at hlen
-  · intro d hd htop
-    rcases mem_isolateTerminals_rules.mp hd with ⟨d₀, hd₀, rfl⟩ | ⟨i, rfl⟩
-    · have h1 : d₀.top = [.nonterminal G.initial] := by
-        have := congrArg (List.map (eraseWrap G)) htop
-        rw [map_eraseWrap_wrapList] at this
-        simpa [eraseWrap, isolateTerminals] using this
-      rcases hG.noInitShort d₀ hd₀ h1 with hbot | hge
-      · exact Or.inl (by simp [wrapList, hbot])
-      · exact Or.inr (by simpa [length_wrapList] using hge)
-    · cases htop
   · intro d hd hlen x hx
     rcases mem_isolateTerminals_rules.mp hd with ⟨d₀, hd₀, rfl⟩ | ⟨i, rfl⟩
     · simp only [wrapList, List.mem_map, List.mem_attach, true_and, Subtype.exists] at hx
@@ -522,25 +490,15 @@ private theorem isolateTerminals_language (G : PhraseStructureGrammar T) :
           hb a (List.mem_append_left _ ha)
         have hpb : ∀ a, Symbol.terminal a ∈ p ++ d.bottom → a ∈ usedTerminals G := fun a ha =>
           hu a (List.mem_append_left _ ha)
-        have hwrapEq : ∀ (xs ys : List (Symbol T G.NT)) hx hy hxy,
-            wrapList G (xs ++ ys) hxy = wrapList G xs hx ++ wrapList G ys hy := by
-          intro xs ys hx hy hxy
-          induction xs with
-          | nil => rfl
-          | cons x xs ihxs =>
-            simp only [wrapList, List.cons_append, List.attach_cons, List.map_cons, List.map_map]
-            congr 1
-            exact ihxs (fun a ha => hx a (List.mem_cons_of_mem _ ha))
-              (fun a ha => hxy a (List.mem_cons_of_mem _ ha))
         have hstep' : (isolateTerminals G).Produces
             (wrapList G (p ++ d.top ++ s) hb) (wrapList G (p ++ d.bottom ++ s) hu) := by
           refine ⟨wrapList G p hp, ⟨wrapList G d.top (fun _ ha => mem_usedTerminals_of_top hd ha),
             wrapList G d.bottom (fun _ ha => mem_usedTerminals_of_bottom hd ha)⟩,
             wrapList G s hs, mem_isolateTerminals_rules.mpr (Or.inl ⟨d, hd, rfl⟩), ?_, ?_⟩
-          · rw [hwrapEq (p ++ d.top) s hpt hs hb,
-              hwrapEq p d.top hp (fun _ ha => mem_usedTerminals_of_top hd ha) hpt]
-          · rw [hwrapEq (p ++ d.bottom) s hpb hs hu,
-              hwrapEq p d.bottom hp (fun _ ha => mem_usedTerminals_of_bottom hd ha) hpb]
+          · rw [wrapList_append G (p ++ d.top) s hpt hs hb,
+              wrapList_append G p d.top hp (fun _ ha => mem_usedTerminals_of_top hd ha) hpt]
+          · rw [wrapList_append G (p ++ d.bottom) s hpb hs hu,
+              wrapList_append G p d.bottom hp (fun _ ha => mem_usedTerminals_of_bottom hd ha) hpb]
         exact (ih hb).tail hstep'
     have hwTerms : ∀ a, Symbol.terminal a ∈ w.map Symbol.terminal → a ∈ usedTerminals G :=
       hterms _ hder
@@ -609,95 +567,104 @@ private theorem flatMap_evalSplitBlock_map_orig {N : Type*} (x₁ x₂ y₁ y₂
   | nil => rfl
   | cons x xs ih => simp [evalSplitBlock, ih]
 
-private theorem splitBlocks_of_eq_append_map {N : Type*}
-    {bs : List (SplitBlock T N)} {p s : List (Symbol T (N ⊕ Fin 3))} {u : List (Symbol T N)}
-    (hu : u ≠ [])
-    (heq : bs.flatMap decodeSplitBlock = p ++ u.map (mapSym Sum.inl) ++ s) :
-    ∃ b₁ b₂, bs = b₁ ++ u.map SplitBlock.orig ++ b₂ ∧
-      p = b₁.flatMap decodeSplitBlock ∧ s = b₂.flatMap decodeSplitBlock := by
-  induction bs generalizing p u with
+private theorem splitBlocks_eq_append {N : Type*}
+    {bs : List (SplitBlock T N)} {p rest : List (Symbol T (N ⊕ Fin 3))}
+    (heq : bs.flatMap decodeSplitBlock = p ++ rest) :
+    (∃ b₁ b₂, bs = b₁ ++ b₂ ∧ p = b₁.flatMap decodeSplitBlock ∧
+      rest = b₂.flatMap decodeSplitBlock) ∨
+    (∃ b₁ b₂, bs = b₁ ++ .pairAB :: b₂ ∧
+      p = b₁.flatMap decodeSplitBlock ++ [.nonterminal (.inr 0)] ∧
+      rest = .nonterminal (.inr 1) :: b₂.flatMap decodeSplitBlock) ∨
+    (∃ b₁ b₂, bs = b₁ ++ .pairAC :: b₂ ∧
+      p = b₁.flatMap decodeSplitBlock ++ [.nonterminal (.inr 0)] ∧
+      rest = .nonterminal (.inr 2) :: b₂.flatMap decodeSplitBlock) := by
+  induction bs generalizing p with
   | nil =>
-    have h1 := congrArg List.length heq
-    have h2 := List.length_pos_of_ne_nil hu
-    simp only [List.flatMap_nil, List.length_nil, List.length_append, List.length_map] at h1
-    omega
+    simp only [List.flatMap_nil] at heq
+    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp heq.symm
+    exact Or.inl ⟨[], [], rfl, rfl, rfl⟩
   | cons b bs ih =>
     cases p with
-    | nil =>
-      cases b with
-      | orig x =>
-        cases u with
-        | nil => exact absurd rfl hu
-        | cons u₀ us =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.nil_append, List.cons_append,
-            List.map_cons, List.cons.injEq] at heq
-          obtain ⟨hx, hrest⟩ := heq
-          have hx' : x = u₀ := mapSym_injective Sum.inl_injective hx
-          subst hx'
-          cases us with
-          | nil =>
-            exact ⟨[], bs, rfl, rfl, by simpa using hrest.symm⟩
-          | cons u₁ us' =>
-            obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih (p := []) (u := u₁ :: us')
-              (List.cons_ne_nil _ _) (by simpa using hrest)
-            have hb₁ : b₁ = [] := by
-              cases b₁ with
-              | nil => rfl
-              | cons b' _ => cases b' <;> simp [decodeSplitBlock] at hp1
-            subst hb₁
-            exact ⟨[], b₂, by simpa using hcat, rfl, hs1⟩
-      | pairAB =>
-        cases u with
-        | nil => exact absurd rfl hu
-        | cons u₀ _ =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.nil_append, List.cons_append,
-            List.map_cons, List.cons.injEq] at heq
-          cases u₀ <;> simp [mapSym] at heq
-      | pairAC =>
-        cases u with
-        | nil => exact absurd rfl hu
-        | cons u₀ _ =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.nil_append, List.cons_append,
-            List.map_cons, List.cons.injEq] at heq
-          cases u₀ <;> simp [mapSym] at heq
+    | nil => exact Or.inl ⟨[], b :: bs, rfl, rfl, heq.symm⟩
     | cons p₀ ps =>
       cases b with
       | orig x =>
         simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
           List.cons.injEq] at heq
         obtain ⟨rfl, hrest⟩ := heq
-        obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hu hrest
-        exact ⟨.orig x :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
+        rcases ih hrest with ⟨b₁, b₂, rfl, rfl, rfl⟩ | ⟨b₁, b₂, rfl, rfl, rfl⟩ |
+            ⟨b₁, b₂, rfl, rfl, rfl⟩
+        · exact Or.inl ⟨.orig x :: b₁, b₂, rfl, rfl, rfl⟩
+        · exact Or.inr (Or.inl ⟨.orig x :: b₁, b₂, rfl, rfl, rfl⟩)
+        · exact Or.inr (Or.inr ⟨.orig x :: b₁, b₂, rfl, rfl, rfl⟩)
       | pairAB =>
         cases ps with
         | nil =>
-          cases u with
-          | nil => exact absurd rfl hu
-          | cons u₀ _ =>
-            simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-              List.map_cons, List.cons.injEq] at heq
-            cases u₀ <;> simp [mapSym] at heq
+          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
+            List.cons.injEq] at heq
+          exact Or.inr (Or.inl ⟨[], bs, rfl, by simp [heq.1], heq.2.symm⟩)
         | cons p₁ ps' =>
           simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
             List.cons.injEq] at heq
           obtain ⟨rfl, rfl, hrest⟩ := heq
-          obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hu hrest
-          exact ⟨.pairAB :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
+          rcases ih hrest with ⟨b₁, b₂, rfl, rfl, rfl⟩ | ⟨b₁, b₂, rfl, rfl, rfl⟩ |
+              ⟨b₁, b₂, rfl, rfl, rfl⟩
+          · exact Or.inl ⟨.pairAB :: b₁, b₂, rfl, rfl, rfl⟩
+          · exact Or.inr (Or.inl ⟨.pairAB :: b₁, b₂, rfl, rfl, rfl⟩)
+          · exact Or.inr (Or.inr ⟨.pairAB :: b₁, b₂, rfl, rfl, rfl⟩)
       | pairAC =>
         cases ps with
         | nil =>
-          cases u with
-          | nil => exact absurd rfl hu
-          | cons u₀ _ =>
-            simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-              List.map_cons, List.cons.injEq] at heq
-            cases u₀ <;> simp [mapSym] at heq
+          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
+            List.cons.injEq] at heq
+          exact Or.inr (Or.inr ⟨[], bs, rfl, by simp [heq.1], heq.2.symm⟩)
         | cons p₁ ps' =>
           simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
             List.cons.injEq] at heq
           obtain ⟨rfl, rfl, hrest⟩ := heq
-          obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hu hrest
-          exact ⟨.pairAC :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
+          rcases ih hrest with ⟨b₁, b₂, rfl, rfl, rfl⟩ | ⟨b₁, b₂, rfl, rfl, rfl⟩ |
+              ⟨b₁, b₂, rfl, rfl, rfl⟩
+          · exact Or.inl ⟨.pairAC :: b₁, b₂, rfl, rfl, rfl⟩
+          · exact Or.inr (Or.inl ⟨.pairAC :: b₁, b₂, rfl, rfl, rfl⟩)
+          · exact Or.inr (Or.inr ⟨.pairAC :: b₁, b₂, rfl, rfl, rfl⟩)
+
+private theorem splitBlocks_of_eq_map_append {N : Type*}
+    {bs : List (SplitBlock T N)} {u : List (Symbol T N)} {s : List (Symbol T (N ⊕ Fin 3))}
+    (heq : bs.flatMap decodeSplitBlock = u.map (mapSym Sum.inl) ++ s) :
+    ∃ b₂, bs = u.map SplitBlock.orig ++ b₂ ∧ s = b₂.flatMap decodeSplitBlock := by
+  induction u generalizing bs with
+  | nil => exact ⟨bs, rfl, heq.symm⟩
+  | cons u₀ us ih =>
+    cases bs with
+    | nil => simp at heq
+    | cons b bs =>
+      cases b with
+      | orig x =>
+        simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
+          List.map_cons, List.cons.injEq] at heq
+        obtain ⟨hx, hrest⟩ := heq
+        obtain ⟨b₂, rfl, hs⟩ := ih hrest
+        exact ⟨b₂, by rw [mapSym_injective Sum.inl_injective hx]; rfl, hs⟩
+      | pairAB | pairAC =>
+        simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.map_cons,
+          List.cons.injEq] at heq
+        cases u₀ <;> simp [mapSym] at heq
+
+private theorem splitBlocks_of_eq_append_map {N : Type*}
+    {bs : List (SplitBlock T N)} {p s : List (Symbol T (N ⊕ Fin 3))} {u : List (Symbol T N)}
+    (hu : u ≠ [])
+    (heq : bs.flatMap decodeSplitBlock = p ++ u.map (mapSym Sum.inl) ++ s) :
+    ∃ b₁ b₂, bs = b₁ ++ u.map SplitBlock.orig ++ b₂ ∧
+      p = b₁.flatMap decodeSplitBlock ∧ s = b₂.flatMap decodeSplitBlock := by
+  rw [List.append_assoc] at heq
+  rcases splitBlocks_eq_append heq with ⟨b₁, b₂, rfl, rfl, hrest⟩ |
+      ⟨b₁, b₂, -, -, hrest⟩ | ⟨b₁, b₂, -, -, hrest⟩
+  · obtain ⟨b₂', rfl, rfl⟩ := splitBlocks_of_eq_map_append hrest.symm
+    exact ⟨b₁, b₂', by simp [List.append_assoc], rfl, rfl⟩
+  all_goals
+    rcases u with _ | ⟨u₀, _⟩
+    · exact absurd rfl hu
+    · cases u₀ <;> simp [mapSym] at hrest
 
 private theorem splitBlocks_of_eq_append_B {N : Type*}
     {bs : List (SplitBlock T N)} {p s : List (Symbol T (N ⊕ Fin 3))} {u : List (Symbol T N)}
@@ -706,58 +673,19 @@ private theorem splitBlocks_of_eq_append_B {N : Type*}
     ∃ b₁ b₂, bs = b₁ ++ .pairAB :: u.map SplitBlock.orig ++ b₂ ∧
       p = b₁.flatMap decodeSplitBlock ++ [.nonterminal (.inr 0)] ∧
       s = b₂.flatMap decodeSplitBlock := by
-  induction bs generalizing p with
-  | nil => simp at heq
-  | cons b bs ih =>
-    cases p with
-    | nil =>
+  rw [List.append_assoc] at heq
+  rcases splitBlocks_eq_append heq with ⟨b₁, b₂, -, -, hrest⟩ |
+      ⟨b₁, b₂, rfl, rfl, hrest⟩ | ⟨b₁, b₂, -, -, hrest⟩
+  · cases b₂ with
+    | nil => simp at hrest
+    | cons b _ =>
       cases b with
-      | orig x =>
-        simp only [List.flatMap_cons, decodeSplitBlock, List.nil_append, List.cons_append,
-          List.cons.injEq] at heq
-        cases x <;> simp [mapSym] at heq
-      | pairAB | pairAC =>
-        simp [decodeSplitBlock] at heq
-    | cons p₀ ps =>
-      cases b with
-      | orig x =>
-        simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-          List.cons.injEq] at heq
-        obtain ⟨rfl, hrest⟩ := heq
-        obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hrest
-        exact ⟨.orig x :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
-      | pairAB =>
-        cases ps with
-        | nil =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-            List.cons.injEq] at heq
-          obtain ⟨rfl, -, hrest⟩ := heq
-          cases u with
-          | nil => exact ⟨[], bs, rfl, rfl, by simpa using hrest.symm⟩
-          | cons u₀ us =>
-            obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := splitBlocks_of_eq_append_map (p := [])
-              (u := u₀ :: us) (List.cons_ne_nil _ _) (by simpa using hrest)
-            have hb₁ : b₁ = [] := by
-              cases b₁ with
-              | nil => rfl
-              | cons b' _ => cases b' <;> simp [decodeSplitBlock] at hp1
-            subst hb₁
-            exact ⟨[], b₂, by simpa using hcat, rfl, hs1⟩
-        | cons p₁ ps' =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-            List.cons.injEq] at heq
-          obtain ⟨rfl, rfl, hrest⟩ := heq
-          obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hrest
-          exact ⟨.pairAB :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
-      | pairAC =>
-        cases ps with
-        | nil => simp [decodeSplitBlock] at heq
-        | cons p₁ ps' =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-            List.cons.injEq] at heq
-          obtain ⟨rfl, rfl, hrest⟩ := heq
-          obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hrest
-          exact ⟨.pairAC :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
+      | orig x => cases x <;> simp [decodeSplitBlock, mapSym] at hrest
+      | pairAB | pairAC => simp [decodeSplitBlock] at hrest
+  · simp only [List.cons_append, List.cons.injEq, true_and] at hrest
+    obtain ⟨b₂', rfl, rfl⟩ := splitBlocks_of_eq_map_append hrest.symm
+    exact ⟨b₁, b₂', by simp [List.append_assoc], rfl, rfl⟩
+  · simp at hrest
 
 private theorem splitBlocks_of_eq_append_AC {N : Type*}
     {bs : List (SplitBlock T N)} {p s : List (Symbol T (N ⊕ Fin 3))}
@@ -765,47 +693,21 @@ private theorem splitBlocks_of_eq_append_AC {N : Type*}
       p ++ [.nonterminal (.inr 0), .nonterminal (.inr 2)] ++ s) :
     ∃ b₁ b₂, bs = b₁ ++ [.pairAC] ++ b₂ ∧
       p = b₁.flatMap decodeSplitBlock ∧ s = b₂.flatMap decodeSplitBlock := by
-  induction bs generalizing p with
-  | nil => simp at heq
-  | cons b bs ih =>
-    cases p with
-    | nil =>
+  rw [List.append_assoc] at heq
+  rcases splitBlocks_eq_append heq with ⟨b₁, b₂, rfl, rfl, hrest⟩ |
+      ⟨b₁, b₂, -, -, hrest⟩ | ⟨b₁, b₂, -, -, hrest⟩
+  · cases b₂ with
+    | nil => simp at hrest
+    | cons b bs' =>
       cases b with
-      | orig x =>
-        simp only [List.flatMap_cons, decodeSplitBlock, List.nil_append, List.cons_append,
-          List.cons.injEq] at heq
-        cases x <;> simp [mapSym] at heq
-      | pairAB => simp [decodeSplitBlock] at heq
+      | orig x => cases x <;> simp [decodeSplitBlock, mapSym] at hrest
+      | pairAB => simp [decodeSplitBlock] at hrest
       | pairAC =>
-        simp only [List.flatMap_cons, decodeSplitBlock, List.nil_append, List.cons_append,
-          List.cons.injEq] at heq
-        exact ⟨[], bs, rfl, rfl, heq.2.2.symm⟩
-    | cons p₀ ps =>
-      cases b with
-      | orig x =>
         simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-          List.cons.injEq] at heq
-        obtain ⟨rfl, hrest⟩ := heq
-        obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hrest
-        exact ⟨.orig x :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
-      | pairAB =>
-        cases ps with
-        | nil => simp [decodeSplitBlock] at heq
-        | cons p₁ ps' =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-            List.cons.injEq] at heq
-          obtain ⟨rfl, rfl, hrest⟩ := heq
-          obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hrest
-          exact ⟨.pairAB :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
-      | pairAC =>
-        cases ps with
-        | nil => simp [decodeSplitBlock] at heq
-        | cons p₁ ps' =>
-          simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-            List.cons.injEq] at heq
-          obtain ⟨rfl, rfl, hrest⟩ := heq
-          obtain ⟨b₁, b₂, hcat, hp1, hs1⟩ := ih hrest
-          exact ⟨.pairAC :: b₁, b₂, by simp [hcat], by simp [decodeSplitBlock, hp1], hs1⟩
+          List.cons.injEq] at hrest
+        exact ⟨b₁, bs', by simp, rfl, hrest.2.2⟩
+  · simp at hrest
+  · simp at hrest
 
 @[reducible] private def splitOneGrammar (G : PhraseStructureGrammar T)
     (before after : List (Domino (Symbol T G.NT)))
@@ -865,7 +767,13 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     (hnt : ∃ n, x₁ = .nonterminal n) :
     let G' := splitOneGrammar G before after x₁ x₂ y₁ y₂ rest rhsRest hsplit hnt
     TermIsolated G' ∧ lhsExcess G' < lhsExcess G := by
-  have hd₀ : ⟨x₁ :: x₂ :: rest, y₁ :: y₂ :: rhsRest⟩ ∈ G.rules := by rw [hsplit]; simp
+  have hd₀ : ⟨x₁ :: x₂ :: rest, y₁ :: y₂ :: rhsRest⟩ ∈ G.rules := by
+    rw [hsplit]
+    simp
+  have hmemG : ∀ d' ∈ before ++ after, d' ∈ G.rules := fun d' hd' => by
+    rw [hsplit]
+    simp only [List.mem_append, List.mem_cons] at hd' ⊢
+    tauto
   have htop_len : 2 ≤ (x₁ :: x₂ :: rest).length := by simp
   have hnoRhs : ∀ d ∈ (splitOneGrammar G before after x₁ x₂ y₁ y₂ rest rhsRest hsplit hnt).rules,
       Symbol.nonterminal (.inl G.initial) ∉ d.bottom := by
@@ -873,10 +781,8 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', rfl⟩ | rfl | rfl | rfl
     · intro hmem
       obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-      have hd'G : d' ∈ G.rules := by
-        rw [hsplit]; simp only [List.mem_append, List.mem_cons] at hd' ⊢; tauto
       have : x = .nonterminal G.initial := mapSym_injective Sum.inl_injective hxEq
-      exact hG.noInitRhs d' hd'G (this ▸ hx)
+      exact hG.noInitRhs d' (hmemG d' hd') (this ▸ hx)
     · simp
     · intro hmem
       simp only [List.mem_cons, List.mem_map] at hmem
@@ -891,12 +797,10 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
         exact hG.noInitRhs _ hd₀ (by simp [this])
       · have : y₂ = .nonterminal G.initial := mapSym_injective Sum.inl_injective h2.symm
         exact hG.noInitRhs _ hd₀ (by simp [this])
-  refine ⟨⟨⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_, ?_⟩, ?_⟩, ?_⟩
+  refine ⟨⟨⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_⟩, ?_⟩, ?_⟩
   · intro d hd
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', rfl⟩ | rfl | rfl | rfl
-    · have hd'G : d' ∈ G.rules := by
-        rw [hsplit]; simp only [List.mem_append, List.mem_cons] at hd' ⊢; tauto
-      rcases hG.nc.1 d' hd'G with h | ⟨ht, hb⟩
+    · rcases hG.nc.1 d' (hmemG d' hd') with h | ⟨ht, hb⟩
       · exact Or.inl (by simpa [mapDom] using h)
       · exact Or.inr ⟨by simp [mapDom, ht, mapSym, splitOneGrammar], by simp [mapDom, hb]⟩
     · exact Or.inl le_rfl
@@ -904,11 +808,9 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     · exact Or.inl le_rfl
   · intro d hd hl hmem
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', rfl⟩ | rfl | rfl | rfl
-    · have hd'G : d' ∈ G.rules := by
-        rw [hsplit]; simp only [List.mem_append, List.mem_cons] at hd' ⊢; tauto
-      obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
+    · obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
       have : x = .nonterminal G.initial := mapSym_injective Sum.inl_injective hxEq
-      exact hG.noInitLong d' hd'G (by simpa [mapDom] using hl) (this ▸ hx)
+      exact hG.noInitLong d' (hmemG d' hd') (by simpa [mapDom] using hl) (this ▸ hx)
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
       rcases hmem with h1 | h2
       · have : x₁ = .nonterminal G.initial := mapSym_injective Sum.inl_injective h1.symm
@@ -921,26 +823,10 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
       · have : x = .nonterminal G.initial := mapSym_injective Sum.inl_injective hxEq
         exact hG.noInitLong _ hd₀ htop_len (by simp [this ▸ hx])
     · simp [splitOneGrammar] at hmem
-  · intro d hd htop
-    rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', rfl⟩ | rfl | rfl | rfl
-    · have hd'G : d' ∈ G.rules := by
-        rw [hsplit]; simp only [List.mem_append, List.mem_cons] at hd' ⊢; tauto
-      have h1 : d'.top = [.nonterminal G.initial] := by
-        apply List.map_injective_iff.mpr (mapSym_injective Sum.inl_injective)
-        simpa [mapDom, mapSym, splitOneGrammar] using htop
-      rcases hG.noInitShort d' hd'G h1 with hb | hge
-      · exact Or.inl (by simp [mapDom, hb])
-      · exact Or.inr (by simpa [mapDom] using hge)
-    · have := congrArg List.length htop; simp at this
-    · have hlen : rest.length = 0 := by simpa using congrArg List.length htop
-      exact absurd (List.eq_nil_of_length_eq_zero hlen) hrest
-    · have := congrArg List.length htop; simp at this
   · intro d hd hl x hx
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', rfl⟩ | rfl | rfl | rfl
-    · have hd'G : d' ∈ G.rules := by
-        rw [hsplit]; simp only [List.mem_append, List.mem_cons] at hd' ⊢; tauto
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-      obtain ⟨n, rfl⟩ := hG.ntOnlyLong d' hd'G (by simpa [mapDom] using hl) y hy
+    · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨n, rfl⟩ := hG.ntOnlyLong d' (hmemG d' hd') (by simpa [mapDom] using hl) y hy
       exact ⟨.inl n, rfl⟩
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl
@@ -1022,35 +908,13 @@ private theorem splitOneGrammar_language {G : PhraseStructureGrammar T}
     have hw : (w.map (Symbol.terminal (N := G.NT ⊕ Fin 3))) =
         (w.map (Symbol.terminal (N := G.NT))).map (mapSym Sum.inl) := by simp [mapSym]
     have huniq : bs = (w.map Symbol.terminal).map SplitBlock.orig := by
-      have hgo : ∀ (bs : List (SplitBlock T G.NT)) (u : List (Symbol T G.NT)),
-          bs.flatMap decodeSplitBlock = u.map (mapSym Sum.inl) →
-          bs = u.map SplitBlock.orig := by
-        intro bs
-        induction bs with
-        | nil =>
-          intro u hu
-          cases u with
-          | nil => rfl
-          | cons _ _ => simp at hu
-        | cons b bs ih =>
-          intro u hu
-          cases b with
-          | orig x =>
-            cases u with
-            | nil => simp [decodeSplitBlock] at hu
-            | cons u₀ us =>
-              simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
-                List.map_cons, List.cons.injEq] at hu
-              rw [mapSym_injective Sum.inl_injective hu.1, ih us hu.2]
-              rfl
-          | pairAB | pairAC =>
-            cases u with
-            | nil => simp [decodeSplitBlock] at hu
-            | cons u₀ _ =>
-              simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.map_cons,
-                List.cons.injEq] at hu
-              cases u₀ <;> simp [mapSym] at hu
-      exact hgo bs (w.map Symbol.terminal) (hbs.symm.trans hw)
+      have heq0 : bs.flatMap decodeSplitBlock =
+          (w.map (Symbol.terminal (N := G.NT))).map (mapSym Sum.inl) ++ [] := by
+        simpa using hbs.symm.trans hw
+      obtain ⟨b₂, rfl, hb₂⟩ := splitBlocks_of_eq_map_append heq0
+      cases b₂ with
+      | nil => simp
+      | cons b _ => cases b <;> simp [decodeSplitBlock] at hb₂
     rw [huniq, flatMap_evalSplitBlock_map_orig] at hder₀
     exact hder₀
   · intro hder
@@ -1307,88 +1171,51 @@ private theorem decodeCS_append {G : PhraseStructureGrammar T} :
   | [], _, _ => rfl
   | [x], w, hw => by
     cases x with
-    | terminal a => simp [decodeCS]
+    | terminal _ => simp [decodeCS]
     | nonterminal n =>
-      rcases n with n | ⟨r, k⟩
+      rcases n with _ | ⟨r, k⟩
       · simp [decodeCS]
       · cases k with
-        | p1 =>
-          cases w with
-          | nil => simp [decodeCS]
-          | cons y ys =>
-            cases y with
-            | terminal _ => simp [decodeCS]
-            | nonterminal m =>
-              rcases m with m | ⟨r', k'⟩
-              · simp [decodeCS]
-              · cases k' with
-                | p1 => simp [decodeCS]
-                | p2 => exact absurd hw id
-                | q1 => simp [decodeCS]
         | p2 => simp [decodeCS]
-        | q1 =>
+        | p1 | q1 =>
           cases w with
           | nil => simp [decodeCS]
           | cons y ys =>
             cases y with
             | terminal _ => simp [decodeCS]
             | nonterminal m =>
-              rcases m with m | ⟨r', k'⟩
+              rcases m with _ | ⟨r', k'⟩
               · simp [decodeCS]
               · cases k' with
-                | p1 => simp [decodeCS]
+                | p1 | q1 => simp [decodeCS]
                 | p2 => exact absurd hw id
-                | q1 => simp [decodeCS]
   | x :: y :: ys, w, hw => by
     have ih1 := decodeCS_append (y :: ys) w hw
     have ih2 := decodeCS_append ys w hw
     rw [List.cons_append] at ih1
     cases x with
-    | terminal a =>
+    | terminal _ =>
       simp only [List.cons_append, decodeCS]
       rw [ih1]
     | nonterminal n =>
-      rcases n with n | ⟨r, k⟩
+      rcases n with _ | ⟨r, k⟩
       · simp only [List.cons_append, decodeCS]
         rw [ih1]
       · cases k with
-        | p1 =>
-          cases y with
-          | terminal _ =>
-            simp only [List.cons_append, decodeCS, List.append_assoc] at ih1 ⊢
-            rw [ih1]
-          | nonterminal m =>
-            rcases m with m | ⟨r', k'⟩
-            · simp only [List.cons_append, decodeCS, List.append_assoc] at ih1 ⊢
-              rw [ih1]
-            · cases k' with
-              | p1 =>
-                simp only [List.cons_append, decodeCS, List.append_assoc]
-                rw [ih1]
-              | p2 =>
-                by_cases hrr : r = r'
-                · subst hrr
-                  simp only [List.cons_append, decodeCS, ↓reduceIte, List.append_assoc]
-                  rw [ih2]
-                · simp only [List.cons_append, decodeCS, hrr, ↓reduceIte, List.append_assoc]
-                  rw [ih2]
-              | q1 =>
-                simp only [List.cons_append, decodeCS, List.append_assoc]
-                rw [ih1]
         | p2 =>
           simp only [List.cons_append, decodeCS, List.append_assoc]
           rw [ih1]
-        | q1 =>
+        | p1 | q1 =>
           cases y with
           | terminal _ =>
             simp only [List.cons_append, decodeCS, List.append_assoc] at ih1 ⊢
             rw [ih1]
           | nonterminal m =>
-            rcases m with m | ⟨r', k'⟩
+            rcases m with _ | ⟨r', k'⟩
             · simp only [List.cons_append, decodeCS, List.append_assoc] at ih1 ⊢
               rw [ih1]
             · cases k' with
-              | p1 =>
+              | p1 | q1 =>
                 simp only [List.cons_append, decodeCS, List.append_assoc]
                 rw [ih1]
               | p2 =>
@@ -1398,9 +1225,6 @@ private theorem decodeCS_append {G : PhraseStructureGrammar T} :
                   rw [ih2]
                 · simp only [List.cons_append, decodeCS, hrr, ↓reduceIte, List.append_assoc]
                   rw [ih2]
-              | q1 =>
-                simp only [List.cons_append, decodeCS, List.append_assoc]
-                rw [ih1]
 
 private theorem decodeCS_map_inl (G : PhraseStructureGrammar T) (u : List (Symbol T G.NT))
     (s : List (Symbol T (G.NT ⊕ (Fin G.rules.length × CSStage)))) :

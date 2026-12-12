@@ -8,6 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextSensitive
+import CslibFrontier.Computability.Languages.ContextSensitive.GrammarToLBA
+import CslibFrontier.Computability.Languages.ContextSensitive.LBAToGrammar
+import CslibFrontier.Computability.Languages.ContextSensitive.NormalForm
 
 /-! # Equivalence of context-sensitive grammars and linear-bounded automata -/
 

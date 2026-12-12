@@ -178,12 +178,6 @@ theorem derives_map_terminal_iff {w : List T} {v : List (Symbol T G.NT)} :
     List (Symbol T G.NT) → List (Symbol T G.NT) → Prop :=
   Rewrites fun d => d ∈ G.rules ∧ d.top.length ≤ d.bottom.length
 
-/-- Every noncontracting step is a grammar step. -/
-theorem ProducesNoncontracting.produces {u v : List (Symbol T G.NT)}
-    (h : G.ProducesNoncontracting u v) : G.Produces u v :=
-  let ⟨p, d, s, hd, hu, hv⟩ := h
-  ⟨p, d, s, hd.1, hu, hv⟩
-
 /-- Noncontracting steps do not decrease word length. -/
 theorem ProducesNoncontracting.length_le {u v : List (Symbol T G.NT)}
     (h : G.ProducesNoncontracting u v) : u.length ≤ v.length := by
@@ -231,7 +225,7 @@ theorem initial_notMem_of_derives (hno : ∀ d ∈ G.rules, Symbol.nonterminal G
 
 /-- In a noncontracting grammar, any step from a start-free word uses a length-nondecreasing
 rule. -/
-theorem IsNoncontracting.producesNoncontracting_of_initial_notMem (hG : G.IsNoncontracting)
+private theorem IsNoncontracting.producesNoncontracting_of_initial_notMem (hG : G.IsNoncontracting)
     {u v : List (Symbol T G.NT)} (h : G.Produces u v) (hu : Symbol.nonterminal G.initial ∉ u) :
     G.ProducesNoncontracting u v := by
   obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
@@ -240,22 +234,31 @@ theorem IsNoncontracting.producesNoncontracting_of_initial_notMem (hG : G.IsNonc
   · exact absurd (by simp [heps.1]) hu
 
 /-- In a noncontracting grammar, every derivation from a start-free word is noncontracting. -/
-theorem IsNoncontracting.derives_noncontracting_of_initial_notMem (hG : G.IsNoncontracting)
+private theorem IsNoncontracting.derives_noncontracting_of_initial_notMem (hG : G.IsNoncontracting)
     {u v : List (Symbol T G.NT)} (h : G.Derives u v)
     (hu : Symbol.nonterminal G.initial ∉ u) :
     ReflTransGen G.ProducesNoncontracting u v := by
   induction h with
   | refl => exact ReflTransGen.refl
   | @tail b c hprev hstep ih =>
-    have hno : ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom → True := fun _ _ _ => trivial
-    rcases hG.1 with hrules
     by_cases heps : ∃ d ∈ G.rules, G.IsEpsRule d
     · have hb := initial_notMem_of_derives (hG.2 heps) hprev hu
       exact ih.tail (hG.producesNoncontracting_of_initial_notMem hstep hb)
     · obtain ⟨p, d, s, hd, rfl, rfl⟩ := hstep
       have hlen : d.top.length ≤ d.bottom.length :=
-        (hrules d hd).resolve_right fun h => heps ⟨d, hd, h⟩
+        (hG.1 d hd).resolve_right fun h => heps ⟨d, hd, h⟩
       exact ih.tail ⟨p, d, s, ⟨hd, hlen⟩, rfl, rfl⟩
+
+private theorem IsNoncontracting.derives_noncontracting_after_first (hG : G.IsNoncontracting)
+    {b v : List (Symbol T G.NT)} (hstep : G.Produces [Symbol.nonterminal G.initial] b)
+    (hrest : G.Derives b v) :
+    ReflTransGen G.ProducesNoncontracting b v := by
+  by_cases hE : ∃ d' ∈ G.rules, G.IsEpsRule d'
+  · exact hG.derives_noncontracting_of_initial_notMem hrest
+      (initial_notMem_of_first_produces (hG.2 hE) hstep)
+  · refine ReflTransGen.mono (fun _ _ hs => ?_) _ _ hrest
+    obtain ⟨p', d', s', hd', rfl, rfl⟩ := hs
+    exact ⟨p', d', s', ⟨hd', (hG.1 d' hd').resolve_right fun h => hE ⟨d', hd', h⟩⟩, rfl, rfl⟩
 
 /-- Under the `ε` convention, a noncontracting grammar generates the empty word if and only if
 `S → ε` is one of its rules. -/
@@ -271,16 +274,9 @@ theorem IsNoncontracting.mem_language_nil_iff (hG : G.IsNoncontracting) :
           have h1 := congrArg List.length heq
           simp only [List.length_singleton, List.length_append] at h1 ⊢
           omega
-        have hnc : ReflTransGen G.ProducesNoncontracting (p ++ d.bottom ++ s) [] := by
-          by_cases hE : ∃ d' ∈ G.rules, G.IsEpsRule d'
-          · have hno := initial_notMem_of_first_produces (hG.2 hE) ⟨p, d, s, hd, heq, rfl⟩
-            exact hG.derives_noncontracting_of_initial_notMem hrest hno
-          · refine ReflTransGen.mono (fun _ _ hs => ?_) _ _ hrest
-            obtain ⟨p', d', s', hd', rfl, rfl⟩ := hs
-            exact ⟨p', d', s', ⟨hd', (hG.1 d' hd').resolve_right fun h => hE ⟨d', hd', h⟩⟩,
-              rfl, rfl⟩
+        have hnc := hG.derives_noncontracting_after_first ⟨p, d, s, hd, heq, rfl⟩ hrest
         have := reflTransGen_producesNoncontracting_length_le hnc
-        simp only [List.length_nil] at this
+        simp only [List.map_nil, List.length_nil] at this
         omega
       · cases d with
         | mk top bot =>
@@ -300,13 +296,8 @@ theorem IsNoncontracting.derives_noncontracting_of_ne_nil (hG : G.IsNoncontracti
   · exact ReflTransGen.refl
   · obtain ⟨p, d, s, hd, heq, rfl⟩ := hstep
     rcases hG.1 d hd with hlen | heps
-    · refine ReflTransGen.head ⟨p, d, s, ⟨hd, hlen⟩, heq, rfl⟩ ?_
-      by_cases hE : ∃ d' ∈ G.rules, G.IsEpsRule d'
-      · have hno := initial_notMem_of_first_produces (hG.2 hE) ⟨p, d, s, hd, heq, rfl⟩
-        exact hG.derives_noncontracting_of_initial_notMem hrest hno
-      · refine ReflTransGen.mono (fun _ _ hs => ?_) _ _ hrest
-        obtain ⟨p', d', s', hd', rfl, rfl⟩ := hs
-        exact ⟨p', d', s', ⟨hd', (hG.1 d' hd').resolve_right fun h => hE ⟨d', hd', h⟩⟩, rfl, rfl⟩
+    · exact ReflTransGen.head ⟨p, d, s, ⟨hd, hlen⟩, heq, rfl⟩
+        (hG.derives_noncontracting_after_first ⟨p, d, s, hd, heq, rfl⟩ hrest)
     · have hlen := congrArg List.length heq
       rw [heps.1] at hlen
       simp only [List.length_singleton, List.length_append] at hlen
@@ -392,6 +383,65 @@ private example : Language.IsContextSensitive ({[], [false, true]} : Language Bo
       · exact ReflTransGen.single ⟨[], ⟨[.nonterminal ()], []⟩, [], by simp [G], rfl, rfl⟩
       · exact ReflTransGen.single
           ⟨[], ⟨[.nonterminal ()], [.terminal false, .terminal true]⟩, [], by simp [G], rfl, rfl⟩
+
+/-- A context-sensitive grammar over `Bool` exercising a non-empty left context
+(`A B → A true`, with `S → A B` and `A → false`), generating `{[false, true]}`. -/
+private example : Language.IsContextSensitive ({[false, true]} : Language Bool) := by
+  let r1 : Domino (Symbol Bool (Fin 3)) := ⟨[.nonterminal 0], [.nonterminal 1, .nonterminal 2]⟩
+  let r2 : Domino (Symbol Bool (Fin 3)) :=
+    ⟨[.nonterminal 1, .nonterminal 2], [.nonterminal 1, .terminal true]⟩
+  let r3 : Domino (Symbol Bool (Fin 3)) := ⟨[.nonterminal 1], [.terminal false]⟩
+  let G : PhraseStructureGrammar Bool := {
+    NT := Fin 3, finiteNT := inferInstance, initial := 0, rules := [r1, r2, r3]
+    hasNonterminal := by
+      intro d hd
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      rcases hd with rfl | rfl | rfl
+      · exact ⟨0, by simp [r1]⟩
+      · exact ⟨1, by simp [r2]⟩
+      · exact ⟨1, by simp [r3]⟩
+  }
+  refine ⟨G, ⟨fun d hd => ?_, fun ⟨d, hd, _, hbot⟩ => ?_⟩, ?_⟩
+  · simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl | rfl
+    · exact Or.inl ⟨[], 0, [], [.nonterminal 1, .nonterminal 2], by simp, rfl, rfl⟩
+    · exact Or.inl ⟨[.nonterminal 1], 2, [], [.terminal true], by simp, rfl, rfl⟩
+    · exact Or.inl ⟨[], 1, [], [.terminal false], by simp, rfl, rfl⟩
+  · simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl | rfl <;> cases hbot
+  · ext w
+    constructor
+    · intro hw
+      let Reach : List (Symbol Bool (Fin 3)) → Prop := fun u =>
+        u = [.nonterminal 0] ∨ u = [.nonterminal 1, .nonterminal 2] ∨
+        u = [.terminal false, .nonterminal 2] ∨ u = [.nonterminal 1, .terminal true] ∨
+        u = [.terminal false, .terminal true]
+      have hreach : ∀ u, G.Derives [.nonterminal 0] u → Reach u := by
+        intro u hu
+        induction hu with
+        | refl => exact Or.inl rfl
+        | tail _ hstep ih =>
+          obtain ⟨p, d, s, hd, heq, rfl⟩ := hstep
+          simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hd
+          rcases p with _ | ⟨x, _ | ⟨y, ps⟩⟩ <;>
+            rcases hd with rfl | rfl | rfl <;>
+            rcases ih with h | h | h | h | h <;>
+            simp [r1, r2, r3] at heq h <;>
+            simp_all [Reach, r1, r2, r3]
+      have hnoNT : ∀ n : Fin 3, Symbol.nonterminal n ∉ w.map Symbol.terminal := fun n h => by
+        obtain ⟨_, -, hb⟩ := List.mem_map.mp h
+        cases hb
+      rcases hreach _ hw with h | h | h | h | h
+      · exact absurd (by rw [h]; simp) (hnoNT 0)
+      · exact absurd (by rw [h]; simp) (hnoNT 1)
+      · exact absurd (by rw [h]; simp) (hnoNT 2)
+      · exact absurd (by rw [h]; simp) (hnoNT 1)
+      · exact List.map_injective_iff.mpr (fun _ _ he => Symbol.terminal.inj he)
+          (h : w.map Symbol.terminal = ([false, true] : List Bool).map Symbol.terminal)
+    · rintro rfl
+      exact ReflTransGen.head ⟨[], r1, [], by simp [G], rfl, rfl⟩
+        (ReflTransGen.head ⟨[], r2, [], by simp [G], rfl, rfl⟩
+          (ReflTransGen.single ⟨[], r3, [.terminal true], by simp [G], rfl, rfl⟩))
 
 /-- Failing witness for the `ε` convention: a grammar with both `S → ε` and `S` on a right-hand
 side (`S → S S`) is not noncontracting. -/

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Machines.Turing.MultiTape.Space
 public import Mathlib.Computability.Language
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Space
 
 /-!
 # Linear-bounded automata
@@ -39,7 +38,6 @@ computation path ends halted (`state = none`) with output `[acceptSymbol]`.
 ## Main results
 
 * `Cslib.LinearBoundedAutomaton.finiteInput`: the input alphabet of any LBA is finite.
-* `Cslib.LinearBoundedAutomaton.one_le_spaceConst`: the additive space constant is at least `1`.
 * `Cslib.LinearBoundedAutomaton.accepts_iff_exists_running`: acceptance is witnessed by a running
   step path terminating at a halted configuration with output `[acceptSymbol]`.
 
@@ -122,17 +120,6 @@ theorem finiteInput (M : LinearBoundedAutomaton T) : Finite T :=
   haveI : Finite M.Symbol := M.finiteSymbol
   Finite.of_injective M.embed M.embed.injective
 
-/-- Every LBA has additive space constant at least `1`, since the initial configuration on `[]`
-already visits cell `0` of the work tape. -/
-theorem one_le_spaceConst : 1 ≤ M.spaceConst := by
-  have h := (M.runsInLinearSpace []).le
-  simpa using h
-
-/-- Every computation prefix on `M.framedInput w` obeys the linear space bound. -/
-theorem runsInSpace (w : List T) :
-    M.ntm.RunsInSpace (M.framedInput w) (M.spaceCoeff * w.length + M.spaceConst) :=
-  M.runsInLinearSpace w
-
 /-- Acceptance is equivalent to the existence of a running step series from the initial
 configuration to a halted configuration with output `[M.acceptSymbol]`. -/
 theorem accepts_iff_exists_running {w : List T} :
@@ -161,111 +148,68 @@ end Language
 
 /-! ### Non-vacuity and input-reading witness -/
 
+open LinearBoundedAutomaton in
 /-- An input-reading LBA over `Bool` recognizing `{w | w.head? = some true}` using 1 work-tape
-cell, verifying both an accepted word (`[true, false]`) and a rejected word (`[false]`). -/
+cell. -/
 private example :
     Language.IsLinearBounded ({w : List Bool | w.head? = some true} : Language Bool) := by
-  let symEmbed : Bool ↪ Fin 4 :=
-    ⟨fun b => if b then 3 else 2, fun a b h => by cases a <;> cases b <;> simp at h ⊢⟩
-  let ntm : MultiTapeNTM 1 (Fin 4) Bool := {
-    q₀ := false
-    Tr := fun q inp _ act =>
-      (q = false ∧ inp = some 0 ∧ act = ⟨.pos, fun _ => (none, .zero), none, some true⟩) ∨
-      (q = true ∧ inp = some 3 ∧ act = ⟨.zero, fun _ => (none, .zero), some 0, none⟩)
-  }
+  let a1 : Action 1 (Fin 4) Bool := ⟨.pos, fun _ => (none, .zero), none, some true⟩
+  let a2 : Action 1 (Fin 4) Bool := ⟨.zero, fun _ => (none, .zero), some 0, none⟩
   let M : LinearBoundedAutomaton Bool := {
-    Symbol := Fin 4, finiteSymbol := inferInstance
-    State := Bool, finiteState := inferInstance
-    embed := symEmbed, leftEnd := 0, rightEnd := 1, acceptSymbol := 0
+    Symbol := Fin 4, finiteSymbol := inferInstance, State := Bool, finiteState := inferInstance
+    embed := ⟨fun b => if b then 3 else 2, fun a b => by cases a <;> cases b <;> decide⟩
+    leftEnd := 0, rightEnd := 1, acceptSymbol := 0, spaceCoeff := 0, spaceConst := 1
     leftEnd_ne_rightEnd := by decide
-    leftEnd_notMem_range := by rintro ⟨b, hb⟩; cases b <;> exact absurd hb (by decide)
-    rightEnd_notMem_range := by rintro ⟨b, hb⟩; cases b <;> exact absurd hb (by decide)
-    ntm := ntm, spaceCoeff := 0, spaceConst := 1
+    leftEnd_notMem_range := by rintro ⟨_ | _, h⟩ <;> exact absurd h (by decide)
+    rightEnd_notMem_range := by rintro ⟨_ | _, h⟩ <;> exact absurd h (by decide)
+    ntm := ⟨false, fun q inp _ act => (q = false ∧ act = a1) ∨ (q = true ∧ inp = some 3 ∧ act = a2)⟩
     runsInLinearSpace := fun w p => by
-      have hpos : ∀ c ∈ p.toRunPath, c.workTapePos 0 ∈ ({0} : Finset ℤ) := by
-        rintro c ⟨i, rfl⟩
-        induction i using Fin.induction with
-        | zero =>
-          change p.toRunPath.head.workTapePos 0 ∈ _
-          rw [p.head_eq]; simp [MultiTapeNTM.initCfg, Cfg.init]
-        | succ i ih =>
-          have hstep : ntm.Step (p.toRunPath i.castSucc) (p.toRunPath i.succ) := p.toRunPath.step i
-          rcases hst : (p.toRunPath i.castSucc).state with _ | q
-          · rw [(MultiTapeNTM.step_of_halt hst).mp hstep]; exact ih
-          · simp only [MultiTapeNTM.Step, hst] at hstep
-            obtain ⟨act, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩, hnext⟩ := hstep <;>
-              simpa [hnext, Action.apply] using ih
-      have hcard := MultiTapeNTM.RunPath.space_le_sum_card p.toRunPath (S := fun _ => {0})
-        (fun c hc i => by obtain rfl := Fin.eq_zero i; exact hpos c hc)
-      simpa [MultiTapeNTM.ComputationPath.space] using hcard
+      have hpos : ∀ i : Fin (p.length + 1), (p.toRunPath i).workTapePos 0 = 0 :=
+        Fin.induction (congrArg (·.workTapePos 0) p.head_eq) fun i ih => by
+          have hs : MultiTapeNTM.Step _ _ _ := p.toRunPath.step i
+          rcases hst : (p.toRunPath i.castSucc).state with _ | _
+          · exact (MultiTapeNTM.step_of_halt hst).mp hs ▸ ih
+          · simp only [MultiTapeNTM.Step, hst] at hs
+            rcases hs with ⟨_, ⟨-, rfl⟩ | ⟨-, -, rfl⟩, hn⟩ <;> simp [hn, Action.apply, a1, a2, ih]
+      exact (MultiTapeNTM.RunPath.space_le_sum_card p.toRunPath (S := fun _ => {0})
+        fun _ ⟨i, hi⟩ k => Fin.eq_zero k ▸ hi ▸ Finset.mem_singleton.mpr (hpos i)).trans (by simp)
   }
   refine ⟨M, Set.ext fun w => ⟨?_, ?_⟩⟩
   · rintro ⟨p, hhalt, _⟩
-    have hinv : ∀ i : Fin (p.length + 1),
-        let c := p.toRunPath i
-        c = M.ntm.initCfg (M.framedInput w) ∨
-        (c.state = some true ∧ c.inputPos.val = 2) ∨
-        (c.state = none ∧ w.head? = some true) := by
-      intro i
-      induction i using Fin.induction with
-      | zero => exact Or.inl p.head_eq
-      | succ i ih =>
-        have hstep : M.ntm.Step (p.toRunPath i.castSucc) (p.toRunPath i.succ) := p.toRunPath.step i
-        rcases ih with h0 | ⟨hq, hpos⟩ | ⟨hq, hhead⟩
-        · rw [h0] at hstep
-          simp only [MultiTapeNTM.Step, MultiTapeNTM.initCfg, Cfg.init, M, ntm] at hstep
-          obtain ⟨act, ⟨_, _, rfl⟩ | ⟨hfalse, _, _⟩, hnext⟩ := hstep
-          · refine Or.inr (Or.inl ⟨by simp [hnext, Action.apply], ?_⟩)
-            simp [hnext, Action.apply, moveInputPos, SignType.cast,
-              LinearBoundedAutomaton.framedInput]
-          · cases hfalse
-        · simp only [MultiTapeNTM.Step, hq, M, ntm] at hstep
-          obtain ⟨act, ⟨hfalse, _, _⟩ | ⟨_, hinp, rfl⟩, hnext⟩ := hstep
-          · cases hfalse
-          · refine Or.inr (Or.inr ⟨by simp [hnext, Action.apply], ?_⟩)
-            have hsym := inputSymbolInner (cfg := p.toRunPath i.castSucc) 1 (by omega)
-              (by rw [M.length_framedInput]; omega)
-            rw [hsym] at hinp
-            cases w with
-            | nil => simp [LinearBoundedAutomaton.framedInput, M] at hinp
-            | cons b bs =>
-              cases b
-              · simp only [LinearBoundedAutomaton.framedInput, M, List.map_cons, List.cons_append,
-                  List.getElem_cons_succ, List.getElem_cons_zero, Option.some.injEq] at hinp
-                exact absurd hinp (by decide)
-              · rfl
-        · rw [(MultiTapeNTM.step_of_halt hq).mp hstep]; exact Or.inr (Or.inr ⟨hq, hhead⟩)
-    change (p.toRunPath (Fin.last p.length)).state = none at hhalt
-    rcases hinv (Fin.last _) with h0 | ⟨hq, _⟩ | ⟨_, hhead⟩
-    · rw [h0] at hhalt; cases hhalt
-    · rw [hq] at hhalt; cases hhalt
-    · exact hhead
+    have hfl := M.length_framedInput w
+    refine (Fin.induction (motive := fun i =>
+        ((p.toRunPath i).state = some false → (p.toRunPath i).inputPos.val = 1) ∧
+        ((p.toRunPath i).state = some true → (p.toRunPath i).inputPos.val = 2) ∧
+        ((p.toRunPath i).state = none → w.head? = some true))
+      (by simp [show p.toRunPath 0 = _ from p.head_eq, MultiTapeNTM.initCfg, Cfg.init, M])
+      (fun i ih => by
+        have hs : MultiTapeNTM.Step _ _ _ := p.toRunPath.step i
+        rcases hst : (p.toRunPath i.castSucc).state with _ | _
+        · exact (MultiTapeNTM.step_of_halt hst).mp hs ▸ ih
+        · simp only [MultiTapeNTM.Step, hst] at hs
+          obtain ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, hinp, rfl⟩, hn⟩ := hs
+          · refine ⟨by simp [hn, Action.apply, a1], fun _ => ?_, by simp [hn, Action.apply, a1]⟩
+            rw [hn, Action.apply,
+              moveInputPos_pos_of_ne_right _ (ne_of_eq_of_ne (ih.1 hst) (by omega))]
+            exact congrArg (· + 1) (ih.1 hst)
+          · rw [inputSymbolInner 1 (ih.2.1 hst) (by omega)] at hinp
+            rcases w with _ | ⟨_ | _, _⟩
+            · simp [framedInput, M] at hinp
+            · exact absurd (by simpa [framedInput, M] using hinp) (by decide)
+            · exact ⟨by simp [hn, Action.apply, a2], by simp [hn, Action.apply, a2], fun _ => rfl⟩)
+      (Fin.last _)).2.2 hhalt
   · intro hhead
-    cases w with
-    | nil => cases hhead
-    | cons b bs =>
-      obtain rfl : b = true := Option.some.inj hhead
-      let x := M.framedInput (true :: bs)
-      let c0 := M.ntm.initCfg x
-      let c1 := (⟨.pos, fun _ => (none, .zero), none, some true⟩ : Action 1 _ _).apply c0
-      let c2 := (⟨.zero, fun _ => (none, .zero), some 0, none⟩ : Action 1 _ _).apply c1
-      have hlen : x.length = (true :: bs).length + 2 := M.length_framedInput (true :: bs)
-      have hmod : (1 : ℕ) % (x.length + 2) = 1 := Nat.mod_eq_of_lt (by omega)
-      have h01 : M.ntm.Step c0 c1 := ⟨_, Or.inl ⟨rfl, by
-        rw [inputSymbolInner 0 (by simp [c0, MultiTapeNTM.initCfg, Cfg.init, hmod]) (by omega)]
-        rfl, rfl⟩, rfl⟩
-      have h12 : M.ntm.Step c1 c2 := ⟨_, Or.inr ⟨rfl, by
-        rw [inputSymbolInner 1 (by
-          simp [c1, c0, Action.apply, moveInputPos, MultiTapeNTM.initCfg, Cfg.init,
-            SignType.cast, hmod, show (2 : ℕ) < x.length + 2 by omega]) (by omega)]
-        rfl, rfl⟩, rfl⟩
-      let s1 := (RelSeries.singleton (M.ntm.stepRel x) c0).snoc c1 h01
-      let s2 := s1.snoc c2 (by
-        change M.ntm.Step s1.last c2
-        simp only [s1]
-        exact h12)
-      exact ⟨⟨s2, (RelSeries.head_snoc _ _ _).trans (RelSeries.head_snoc _ _ _)⟩,
-        by simp [s2, c2, Action.apply, Cfg.Halted],
-        by simp [s2, c2, c1, c0, Action.apply, MultiTapeNTM.initCfg, Cfg.init, M]⟩
+    obtain ⟨bs, rfl⟩ : ∃ bs, w = true :: bs := by rcases w with _ | ⟨_ | _, bs⟩ <;> simp_all
+    let x := M.framedInput (true :: bs)
+    have hlen : x.length = (true :: bs).length + 2 := M.length_framedInput _
+    exact ⟨⟨((RelSeries.singleton (M.ntm.stepRel x) (M.ntm.initCfg x)).snoc _
+        ⟨a1, Or.inl ⟨rfl, rfl⟩, rfl⟩).snoc _ ⟨a2, Or.inr ⟨rfl, by
+          rw [inputSymbolInner 1 (by simp [a1, Action.apply, moveInputPos, MultiTapeNTM.initCfg,
+            Cfg.init, SignType.cast, Nat.mod_eq_of_lt (show 1 < x.length + 2 by omega),
+            show (2 : ℕ) < x.length + 2 by omega]) (by omega)]
+          rfl, rfl⟩, rfl⟩,
+        (RelSeries.head_snoc _ _ _).trans (RelSeries.head_snoc _ _ _)⟩,
+      by simp [a2, Action.apply, Cfg.Halted],
+      by simp [a2, a1, Action.apply, MultiTapeNTM.initCfg, Cfg.init, M]⟩
 
 end Cslib
