@@ -197,11 +197,11 @@ theorem eventually_abs_correlation_hardForm_le_of_boundedWitnesses (hd : 1 ≤ d
     rw [add_comm, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
   have hread : n / 2 ≤ N.read.ncard := by omega
   have ht' : (N.readᶜ.ncard : ℝ) + N.read.ncard = n := by exact_mod_cast ht
+  have hcycle := Compiler.cycleRank_add_ncard_read_hiddenNetwork_le c I (fun _ => Acc) hfan
+    (Compiler.connected c)
   obtain ⟨π, hπ⟩ := hlayout _ _ (Compiler.graph c) (Compiler.connected c) Compiler.loopless
     (Compiler.maxDegreeLE le_rfl hfan) c.innerSize N.read.ncard
-    (by simpa only [Nat.add_one_sub_one, one_mul] using
-      Compiler.cycleRank_add_ncard_read_hiddenNetwork_le c I (fun _ => Acc) hfan
-        (Compiler.connected c))
+    (by simpa only [Nat.add_one_sub_one, one_mul] using hcycle)
     (Compiler.card_vertex_le hfan) hsize (by linarith only [hm, ht'])
   obtain ⟨t, -, hX⟩ := N.exists_ncard_readIn_initial_eq π
     (Compiler.ncard_readAt_hiddenNetwork_le c I _) hread
