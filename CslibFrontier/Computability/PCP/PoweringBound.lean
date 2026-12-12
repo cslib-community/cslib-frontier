@@ -205,6 +205,12 @@ private theorem hit_iff_splitHit (A : V → WalkLabels D T → α) (σ : V → �
   rw [SplitHit, e₂, e₃, e₄, e₁, walkDart_fst, ← R.truthful_take T σ p.1 (hi.le.trans hℓ.le)]
   exact ⟨fun ⟨_, h⟩ ↦ h, fun h ↦ ⟨hi, h⟩⟩
 
+/-- **The crossing count** [Dinur, Section 5.1][Dinur2005]: a uniformly random killed walk is
+killed at its step `ℓ < T` and hit at its step `i < ℓ` with probability `(1 - 1 / q) ^ ℓ / q` times
+the average over the darts `d` violated by `σ` of the product of the proportion of the walks of
+length `i` from the start of `d` and the proportion of the walks of length `ℓ - (i + 1)` from the
+end of `d` whose far ends report `σ` truthfully. Split at step `i`, the killed walk crosses a
+uniformly random dart, and its pieces before and after are independent uniformly random walks. -/
 theorem expect_killTime_eq_and_hit [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
     [Nonempty D] (A : V → WalkLabels D T → α) (σ : V → α) {ℓ i : ℕ} (hℓ : ℓ < T) (hi : i < ℓ)
     [∀ p, Decidable (R.Hit T q A σ p i)] :

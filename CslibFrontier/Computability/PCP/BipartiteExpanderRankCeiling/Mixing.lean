@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.BipartiteExpanderRankCeiling.Spectral
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

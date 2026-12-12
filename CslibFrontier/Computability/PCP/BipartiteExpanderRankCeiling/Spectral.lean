@@ -12,9 +12,6 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

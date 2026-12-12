@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
 public import CslibFrontier.Computability.PCP.Encoded.Witness.Compose
 import CslibFrontier.Computability.PCP.Encoded.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -53,6 +51,10 @@ namespace Encoded
 noncomputable abbrev encAmplifyState :
     Graph (SelectedAlphabet → SelectedAlphabet → Bool) × List SelectedAlphabet ↪ List Bool :=
   encProd (Graph.encoding encConstraintTable) (encList encSelectedAlphabet)
+
+/-- Encoding of a rotation-map query `(n, (v, d))` with unary sizes and label `d`. -/
+abbrev encRotationQuery {D : Type} (label : D ↪ List Bool) : ℕ × (ℕ × D) ↪ List Bool :=
+  encProd encUnary (encProd encUnary label)
 
 end Encoded
 
@@ -169,7 +171,7 @@ theorem isPolyTime_powerPreprocessLabels [Fintype D] [Finite α]
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hlabels : ComputableInPolyTime labels input (encList alphabet))
     (hrotate : ComputableInPolyTime rotate
-      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
+      (encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
     (fallback : C) (default : α) (T : ℕ) :
     ComputableInPolyTime
       (fun x => powerPreprocessLabels fallback default rotate T (graph x) (labels x))
@@ -238,7 +240,7 @@ theorem isPolyTime_amplifyLabels {Input : Type} {input : Input ↪ List Bool}
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encConstraintTable))
     (hlabels : ComputableInPolyTime labels input (encList encSelectedAlphabet))
     (hrotate : ComputableInPolyTime rotate
-      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
+      (encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
     (fallback : Constraint) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime (fun x => amplifyLabels fallback rotate T q (graph x) (labels x))
       input (encList encSelectedAlphabet) := by
@@ -348,7 +350,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
     (hrotate : ∀ n (v : Fin n) d, rotate (n, v.val, d) =
       (((family n).rot (v, d)).1.val, ((family n).rot (v, d)).2))
     (hcost : ComputableInPolyTime rotate
-      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
+      (encRotationQuery labelEncoding) (encProd encUnary labelEncoding))
     (fallback : Constraint) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime
       (fun x => amplifyIterLabels fallback rotate T q

@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.PCP.BipartiteExpanderRankCeiling.CodeD
 public import CslibFrontier.Computability.PCP.BipartiteExpanderRankCeiling.Mixing
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Algebra.Order.Floor.Semiring
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
