@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.Algebra.Polynomial.Derivation
+import CslibFrontier.Foundations.Algebra.LargeChar
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import CslibFrontier.Tactic.SumRing
@@ -143,27 +144,6 @@ private lemma wronskian_coeff_top_of_distinct_deg {F : Type*} [Field F] {m : ℕ
     simpa only [Units.smul_def, zsmul_eq_mul] using wronskian_term_coeff_top e σ]
   sum_ring [Matrix.det_apply', Matrix.of_apply]
 
-private lemma natCast_injective_of_le {F : Type*} [Field F] {m N : ℕ} {d : Fin m → ℕ}
-    (hdegN : ∀ j, d j ≤ N) (hinj : Function.Injective d)
-    (hchar : ringChar F = 0 ∨ N < ringChar F) :
-    Function.Injective fun j : Fin m => (d j : F) := by
-  intro j k hjk
-  have hsub_zero : ∀ a b : Fin m, d a ≤ d b → (d a : F) = (d b : F) → d b - d a = 0 := by
-    intro a b hle hab
-    have h0 : ((d b - d a : ℕ) : F) = 0 := by rw [Nat.cast_sub hle, hab, sub_self]
-    have hdvd : ringChar F ∣ d b - d a := (ringChar.spec F _).1 h0
-    rcases hchar with hc0 | hlt
-    · rw [hc0, zero_dvd_iff] at hdvd
-      exact hdvd
-    · exact Nat.eq_zero_of_dvd_of_lt hdvd (by have := hdegN b; omega)
-  have hd_eq : d j = d k := by
-    rcases le_total (d j) (d k) with hle | hle
-    · have := hsub_zero j k hle hjk
-      omega
-    · have := hsub_zero k j hle hjk.symm
-      omega
-  exact hinj hd_eq
-
 private lemma wronskian_ne_zero_of_distinct_deg {F : Type*} [Field F] {m N : ℕ}
     (e : Fin m → F[X]) (he0 : ∀ j, e j ≠ 0) (hdegN : ∀ j, (e j).natDegree ≤ N)
     (hinj : Function.Injective fun j => (e j).natDegree)
@@ -180,7 +160,7 @@ private lemma wronskian_ne_zero_of_distinct_deg {F : Type*} [Field F] {m N : ℕ
         (fun j : Fin m => ((e j).natDegree : F)) p
         (fun j => by simp [p]) (fun j => monic_descPochhammer F (j : ℕ)),
       Matrix.det_vandermonde_ne_zero_iff]
-    exact natCast_injective_of_le hdegN hinj hchar
+    exact fun j k hjk => hinj (CharZeroOrGt.natCast_eq_imp_eq hchar (hdegN j) (hdegN k) hjk)
   have hlc_ne : (∏ j : Fin m, (e j).leadingCoeff) ≠ 0 :=
     prod_ne_zero_iff.2 fun j _ => Polynomial.leadingCoeff_ne_zero.2 (he0 j)
   intro hW0

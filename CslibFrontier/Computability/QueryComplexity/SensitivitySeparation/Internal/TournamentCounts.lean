@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tournament
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Nat.Choose.Basic
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Tauto
 
@@ -27,6 +28,8 @@ vertices; this bounds the number of gate candidates in the recursive constructio
 
 ## Main results
 
+* `Tournament.mem_internalEdges`: a pair lies in `T.internalEdges I` iff both endpoints lie in `I`
+  and it is an edge.
 * `Tournament.card_internalEdges`: a set `I` spans `I.card.choose 2` internal edges.
 * `Tournament.sum_outdegree_eq`: the internal outdegrees sum to the number of internal edges.
 * `Tournament.card_le_three_of_outdegree_le_one`: internal outdegrees at most one force at most
@@ -40,7 +43,7 @@ vertices; this bounds the number of gate candidates in the recursive constructio
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -54,17 +57,23 @@ open scoped Classical in
 def internalEdges (I : Finset (Fin k)) : Finset (Fin k × Fin k) :=
   (I ×ˢ I).filter fun p => T.Adj p.1 p.2
 
-open scoped Classical in
+/-- A pair `p` belongs to `T.internalEdges I` iff `p.1 ∈ I`, `p.2 ∈ I` and `T.Adj p.1 p.2`. -/
+@[simp] theorem mem_internalEdges {I : Finset (Fin k)} {p : Fin k × Fin k} :
+    p ∈ T.internalEdges I ↔ (p.1 ∈ I ∧ p.2 ∈ I) ∧ T.Adj p.1 p.2 := by
+  classical
+  simp only [internalEdges, Finset.mem_filter, Finset.mem_product]
+
 /-- A vertex set `I` spans exactly `I.card.choose 2` internal directed edges. -/
 theorem card_internalEdges (I : Finset (Fin k)) :
     (T.internalEdges I).card = I.card.choose 2 := by
+  classical
   let U := T.internalEdges I
   let V := (I ×ˢ I).filter fun p => T.Adj p.2 p.1
   have hd : Disjoint U V := Finset.disjoint_left.mpr fun _ hp hq =>
-    T.not_adj_reverse (Finset.mem_filter.mp hp).2 (Finset.mem_filter.mp hq).2
+    T.not_adj_reverse (T.mem_internalEdges.mp hp).2 (Finset.mem_filter.mp hq).2
   have hu : U.disjUnion V hd = I.offDiag := by
     ext ⟨i, j⟩
-    simp only [Finset.mem_disjUnion, U, V, internalEdges, Finset.mem_filter,
+    simp only [Finset.mem_disjUnion, U, V, mem_internalEdges, Finset.mem_filter,
       Finset.mem_product, Finset.mem_offDiag]
     constructor
     · rintro (⟨⟨hi, hj⟩, h⟩ | ⟨⟨hi, hj⟩, h⟩)
@@ -72,7 +81,7 @@ theorem card_internalEdges (I : Finset (Fin k)) :
       · exact ⟨hi, hj, (T.ne_of_adj h).symm⟩
     · exact fun ⟨hi, hj, hne⟩ => (T.adj_or_reverse hne).imp (⟨⟨hi, hj⟩, ·⟩) (⟨⟨hi, hj⟩, ·⟩)
   have hs : U.card = V.card := Finset.card_equiv (Equiv.prodComm (Fin k) (Fin k)) fun p => by
-    simp only [U, V, internalEdges, Finset.mem_filter, Finset.mem_product, Equiv.prodComm_apply]
+    simp only [U, V, mem_internalEdges, Finset.mem_filter, Finset.mem_product, Equiv.prodComm_apply]
     tauto
   have hc := congrArg Finset.card hu
   rw [Finset.card_disjUnion, ← hs, Finset.offDiag_card] at hc

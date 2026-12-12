@@ -125,7 +125,7 @@ theorem matchesEntry_budget {r : α → Register k → ℕ}
     ComputableInSpace (fun a => matchesEntry (n a) (r a) (symbol a) t) enc encBool S := by
   have := inputSymbol_budget hn (hr .inputPos) hs
   have hh := budget_listAll (List.ofFn fun i : Fin k => i)
-    (fun i => budget_natEq (hr (.head i)) (budget_const (symbolCode (t.2.2.1 i))))
+    (fun i => budget_natEq (hr (.head i)) (budget_const (symbolCode (t.workTapes i))))
   simp only [List.map_ofFn, Function.comp_def] at hh
   space [matchesEntry]
 
@@ -150,7 +150,7 @@ theorem edgeWithSymbol_budget (ntm : MultiTapeNTM k Bool State)
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
   refine budget_boolAnd (by space) (budget_boolOr (by space) (budget_listAny _ fun t => by
-    have hnxt := nextRegisters_budget hn hr t.2.2.2
+    have hnxt := nextRegisters_budget hn hr t.action
     have := pack_inSpace hB hnxt
     space))
 
@@ -164,7 +164,7 @@ theorem overflow_budget (ntm : MultiTapeNTM k Bool State)
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
   refine budget_boolAnd (valid_budget hB hn hu) (budget_listAny _ fun t => by
-    have := nextRegisters_budget hn hr t.2.2.2
+    have := nextRegisters_budget hn hr t.action
     space)
 
 /-- Compute the only input query in native deterministic linear workspace. -/

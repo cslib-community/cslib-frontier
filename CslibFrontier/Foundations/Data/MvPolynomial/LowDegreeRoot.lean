@@ -59,7 +59,10 @@ small formula of constant depth has a small formula of constant depth.
 * `MvPolynomial.totalDegree_root_le`: a polynomial root in the last variable of a nonzero
   polynomial has total degree at most that of the polynomial.
 * `MvPolynomial.sum_homogeneousComponent_eq_sum_lagrange_scale`,
+  `MvPolynomial.subsetLowPart_eq_sum_lagrange_scale`,
   `MvPolynomial.lastVariableEquiv_shift`,
+  `MvPolynomial.lastVariableEquiv_coeff_of_addLast`,
+  `MvPolynomial.degreeOf_last_aeval_addLast_le`,
   `MvPolynomial.lastVariableEquiv_factorial_smul_coeff_of_addLast`: algebraic identities shared by
   formula and circuit root interpolation.
 
@@ -278,15 +281,14 @@ theorem lastVariableEquiv_shift {n : ℕ} (x₀ : Fin n → F) (α : F)
   exact RingHom.congr_fun h p
 
 /-- Substituting `y + t` for the last variable `y` (with `t` a fresh last variable) and extracting
-`j!` times the coefficient of `t ^ j` computes the `j`-th derivative in `y`. -/
-theorem lastVariableEquiv_factorial_smul_coeff_of_addLast {n : ℕ}
+the coefficient of `t ^ j` computes the `j`-th Hasse derivative in `y`. -/
+theorem lastVariableEquiv_coeff_of_addLast {n : ℕ}
     {sub : Fin (n + 1) → MvPolynomial (Fin (n + 2)) F}
     (hlast : sub (Fin.last n) = X (Fin.last n).castSucc + X (Fin.last (n + 1)))
     (hcast : ∀ k : Fin n, sub k.castSucc = X k.castSucc.castSucc)
     (j : ℕ) (p : MvPolynomial (Fin (n + 1)) F) :
-    lastVariableEquiv F n ((j.factorial : F) •
-      (lastVariableEquiv F (n + 1) (aeval sub p)).coeff j) =
-      Polynomial.derivative^[j] (lastVariableEquiv F n p) := by
+    lastVariableEquiv F n ((lastVariableEquiv F (n + 1) (aeval sub p)).coeff j) =
+      Polynomial.hasseDeriv j (lastVariableEquiv F n p) := by
   have hhom : (Polynomial.mapRingHom (lastVariableEquiv F n).toRingHom).comp
       ((lastVariableEquiv F (n + 1)).toRingHom.comp
         (aeval sub : MvPolynomial (Fin (n + 1)) F →ₐ[F] MvPolynomial (Fin (n + 2)) F).toRingHom) =
@@ -298,14 +300,104 @@ theorem lastVariableEquiv_factorial_smul_coeff_of_addLast {n : ℕ}
       · simp [hlast, lastVariableEquiv_X_last, lastVariableEquiv_X_castSucc, add_comm]
       · simp [hcast k, lastVariableEquiv_X_castSucc]
   have hj := congrArg (fun q => q.coeff j) (RingHom.congr_fun hhom p)
-  simp only [AlgHom.toRingHom_eq_coe, RingHom.coe_comp, Function.comp_apply, RingHom.coe_coe,
-    Polynomial.coe_mapRingHom, Polynomial.coeff_map, Polynomial.taylorAlgHom_apply,
-    Polynomial.taylor_coeff, Polynomial.hasseDeriv_map, Polynomial.eval_map,
-    Polynomial.eval₂_C_X] at hj
-  change lastVariableEquiv F n ((lastVariableEquiv F (n + 1) (aeval sub p)).coeff j) =
-    (Polynomial.hasseDeriv j) (lastVariableEquiv F n p) at hj
-  rw [smul_eq_C_mul, map_mul, lastVariableEquiv_C, hj, ← Polynomial.factorial_smul_hasseDeriv,
+  simpa only [AlgHom.toRingHom_eq_coe, RingEquiv.toRingHom_eq_coe, AlgEquiv.coe_toRingEquiv,
+    RingHom.coe_comp, Function.comp_apply, RingHom.coe_coe, Polynomial.coe_mapRingHom,
+    Polynomial.coeff_map, Polynomial.taylorAlgHom_apply, Polynomial.taylor_coeff,
+    Polynomial.hasseDeriv_map, Polynomial.eval_map, Polynomial.eval₂_C_X] using hj
+
+/-- Substituting `y + t` for `y` does not increase the degree in the fresh last variable `t` beyond
+the original degree in `y`. -/
+theorem degreeOf_last_aeval_addLast_le {n : ℕ}
+    {sub : Fin (n + 1) → MvPolynomial (Fin (n + 2)) F}
+    (hlast : sub (Fin.last n) = X (Fin.last n).castSucc + X (Fin.last (n + 1)))
+    (hcast : ∀ k : Fin n, sub k.castSucc = X k.castSucc.castSucc)
+    (p : MvPolynomial (Fin (n + 1)) F) :
+    (aeval sub p).degreeOf (Fin.last (n + 1)) ≤ p.degreeOf (Fin.last n) := by
+  rw [← natDegree_lastVariableEquiv]
+  refine Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun j hj =>
+    (lastVariableEquiv F n).injective ?_
+  rw [lastVariableEquiv_coeff_of_addLast hlast hcast j p, map_zero]
+  exact Polynomial.hasseDeriv_eq_zero_of_lt_natDegree _ _ (by rwa [natDegree_lastVariableEquiv])
+
+/-- Substituting `y + t` for the last variable `y` (with `t` a fresh last variable) and extracting
+`j!` times the coefficient of `t ^ j` computes the `j`-th derivative in `y`. -/
+theorem lastVariableEquiv_factorial_smul_coeff_of_addLast {n : ℕ}
+    {sub : Fin (n + 1) → MvPolynomial (Fin (n + 2)) F}
+    (hlast : sub (Fin.last n) = X (Fin.last n).castSucc + X (Fin.last (n + 1)))
+    (hcast : ∀ k : Fin n, sub k.castSucc = X k.castSucc.castSucc)
+    (j : ℕ) (p : MvPolynomial (Fin (n + 1)) F) :
+    lastVariableEquiv F n ((j.factorial : F) •
+      (lastVariableEquiv F (n + 1) (aeval sub p)).coeff j) =
+      Polynomial.derivative^[j] (lastVariableEquiv F n p) := by
+  rw [smul_eq_C_mul, map_mul, lastVariableEquiv_C,
+    lastVariableEquiv_coeff_of_addLast hlast hcast j p, ← Polynomial.factorial_smul_hasseDeriv,
     LinearMap.smul_apply, nsmul_eq_mul, map_natCast, map_natCast]
+
+/-- Arbitrary-node Lagrange interpolation of the `S`-degree-`≤ d` truncation `subsetLowPart S d p`
+from scaling the variables in `S` by `r + 1` distinct nodes `nodes : Fin (r + 1) ↪ F`. -/
+theorem subsetLowPart_eq_sum_lagrange_scale {n r : ℕ} (nodes : Fin (r + 1) ↪ F)
+    (S : Finset (Fin n)) {p : MvPolynomial (Fin n) F}
+    (hr : ∀ s ∈ p.support, subsetDegree S s ≤ r) (d : ℕ) :
+    subsetLowPart S d p =
+      ∑ j : Fin (r + 1),
+        C (∑ i ∈ range (d + 1), (Lagrange.basis univ nodes j).coeff i) *
+          aeval (fun k => C (if k ∈ S then nodes j else 1) * X k) p := by
+  have hcoeff (c : F) (s : Fin n →₀ ℕ) :
+      (aeval (fun k => C (if k ∈ S then c else 1) * X k) p).coeff s =
+        c ^ subsetDegree S s * p.coeff s := by
+    have hmon (t : Fin n →₀ ℕ) :
+        aeval (fun k => C (if k ∈ S then c else 1) * X k) (monomial t (p.coeff t)) =
+          monomial t (c ^ subsetDegree S t * p.coeff t) := by
+      rw [aeval_monomial, algebraMap_eq, monomial_eq, Finsupp.prod, Finsupp.prod]
+      simp only [mul_pow, prod_mul_distrib]
+      have hcprod :
+          (∏ x ∈ t.support, (C (if x ∈ S then c else 1) : MvPolynomial (Fin n) F) ^ t x) =
+            C (c ^ subsetDegree S t) := by
+        rw [prod_subset (subset_univ _) fun x _ hx => by
+            rw [Finsupp.notMem_support_iff.1 hx, pow_zero],
+          ← prod_subset (subset_univ S) (fun x _ hx => by simp [hx]),
+          subsetDegree, map_pow, ← prod_pow_eq_pow_sum]
+        exact prod_congr rfl fun x hx => by simp [hx]
+      rw [hcprod, map_mul]
+      ring
+    conv_lhs => rw [← p.support_sum_monomial_coeff, map_sum]
+    rw [coeff_sum]
+    simp_rw [hmon, coeff_monomial]
+    by_cases hs : s ∈ p.support
+    · rw [sum_eq_single s (fun _ _ h => ite_eq_right h) (fun h => absurd hs h), ite_eq_left rfl]
+    · rw [notMem_support_iff.1 hs, mul_zero, sum_eq_zero]
+      intro t ht
+      refine ite_eq_right ?_
+      rintro rfl
+      exact hs ht
+  ext s
+  rw [coeff_subsetLowPart, coeff_sum]
+  simp only [coeff_C_mul, hcoeff]
+  by_cases hs : s ∈ p.support
+  · have hdeg : ((Polynomial.X : Polynomial F) ^ subsetDegree S s).natDegree <
+        #(univ : Finset (Fin (r + 1))) := by
+      rw [Polynomial.natDegree_X_pow, card_univ, Fintype.card_fin]
+      exact Nat.lt_succ_of_le (hr s hs)
+    have hlag (i : ℕ) :
+        ∑ j : Fin (r + 1), (Lagrange.basis univ nodes j).coeff i * nodes j ^ subsetDegree S s =
+          if i = subsetDegree S s then 1 else 0 := by
+      have h := Lagrange.coeff_eq_sum_coeff_basis_smul_eval nodes.injective.injOn hdeg i
+      simpa [Polynomial.coeff_X_pow, Polynomial.eval_pow, Polynomial.eval_X, smul_eq_mul,
+        eq_comm] using h.symm
+    have hsum :
+        ∑ j : Fin (r + 1),
+          (∑ i ∈ range (d + 1), (Lagrange.basis univ nodes j).coeff i) *
+            (nodes j ^ subsetDegree S s * p.coeff s) =
+        (∑ i ∈ range (d + 1),
+          ∑ j : Fin (r + 1),
+            (Lagrange.basis univ nodes j).coeff i * nodes j ^ subsetDegree S s) * p.coeff s := by
+      simp_rw [Finset.sum_mul]
+      rw [Finset.sum_comm]
+      refine sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    rw [hsum]
+    simp_rw [hlag]
+    simp only [sum_ite_eq', mem_range, Nat.lt_succ_iff, ite_mul, one_mul, zero_mul]
+  · simp [notMem_support_iff.1 hs]
 
 /-- Multivariate specialization of `exists_shift_eq_truncate_sum_of_root` via
 `lastVariableEquiv`. -/
