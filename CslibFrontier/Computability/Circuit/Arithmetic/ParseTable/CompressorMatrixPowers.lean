@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.Matrix.Mul
 import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.Data.List.OfFn
 
 /-!
 # Binary power tables for compressor multiplicities
@@ -50,7 +49,8 @@ def select {α : Type} : List α → ℕ → List α
   | a :: l, n => if n % 2 = 1 then a :: select l (n / 2) else select l (n / 2)
 
 /-- All scalar rows are fixed independently of the exponents. -/
-def table (A : Fin s → Matrix (Fin d) (Fin d) (ZMod p)) (bits : ℕ) :=
+def table (A : Fin s → Matrix (Fin d) (Fin d) (ZMod p)) (bits : ℕ) :
+    Fin s → List (Matrix (Fin d) (Fin d) ℕ) :=
   fun i => powers (A i) bits
 
 /-- All accepting paths from one matrix index to another, with natural multiplicities. -/
