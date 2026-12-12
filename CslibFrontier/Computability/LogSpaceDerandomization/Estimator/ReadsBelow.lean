@@ -39,9 +39,11 @@ themselves.
 
 ## Main results
 
+* `DescriptorRead.Agrees.mono`, `DescriptorRead.Agrees.of_pos_eq`: agreement at a larger slack,
+  and with a port system having the same ports at the clocks read.
 * `DescriptorRead.readBelow_eqBelow`: each level answers the calls below it as the limit does.
-* `DescriptorRead.ofSteps_position`, `ofSteps_row`, `ofSteps_vector`: for a local step, the
-  limit answers each clock by the step applied to the limit.
+* `DescriptorRead.ofSteps_position`, `ofSteps_row`, `ofSteps_vector`: where the step is local,
+  the limit answers each clock by the step applied to the limit.
 * `Desc.encodedEndpoint_congr`, `Desc.portDigits_congr`, `DescriptorRead.incrementDigits_congr`:
   the endpoint, value digits and increment at budget `M` depend only on the reads below `M`.
 * `encodedCandidateRow_congr`, `encodedKeep_congr`, `encodedStreams_congr`: so do the encoded
@@ -145,45 +147,64 @@ theorem readBelow_eqBelow (step : ℕ → DescriptorRead m → DescriptorRead m)
         change _ = (readBelow step (v.clock + 1)).vector v
         rw [hL, readBelow.eq_2]
 
-/-- A step is local when its answers at clock `L` depend only on the answers below `L`. -/
-structure StepLocal (step : ℕ → DescriptorRead m → DescriptorRead m) : Prop where
-  /-- The positions at clock `L` read only calls below `L`. -/
-  position : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
-    ∀ r : RowCallData m, r.clock = L → (step L read).position r = (step L read').position r
-  /-- The row digits at clock `L` read only calls below `L`. -/
-  row : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
-    ∀ r : RowCallData m, r.clock = L → (step L read).row r = (step L read').row r
-  /-- The vector digits at clock `L` read only calls below `L`. -/
-  vector : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
-    ∀ v : VecCallData, v.clock = L → (step L read).vector v = (step L read').vector v
-
-/-- **The reads built from a local step are its fixed point**: a position at clock `k` is the
-step's answer from the reads themselves. -/
-theorem ofSteps_position {step : ℕ → DescriptorRead m → DescriptorRead m} (h : StepLocal step)
+/-- **The reads built from a step are its fixed point** where the step is local: if its positions
+at each clock `L` read only calls below `L`, a position at clock `k` is the step's answer from
+the reads themselves. -/
+theorem ofSteps_position {step : ℕ → DescriptorRead m → DescriptorRead m}
+    (h : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
+      ∀ r : RowCallData m, r.clock = L → (step L read).position r = (step L read').position r)
     (r : RowCallData m) :
     (ofSteps step).position r = (step r.clock (ofSteps step)).position r := by
   change (readBelow step (r.clock + 1)).position r = _
   simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
-  exact h.position _ _ _ (readBelow_eqBelow step r.clock) r rfl
+  exact h _ _ _ (readBelow_eqBelow step r.clock) r rfl
 
-/-- The row digits built from a local step are the step's answers from the reads themselves. -/
-theorem ofSteps_row {step : ℕ → DescriptorRead m → DescriptorRead m} (h : StepLocal step)
+/-- If the row digits of a step at each clock read only calls below it, the built row digits
+are the step's answers from the reads themselves. -/
+theorem ofSteps_row {step : ℕ → DescriptorRead m → DescriptorRead m}
+    (h : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
+      ∀ r : RowCallData m, r.clock = L → (step L read).row r = (step L read').row r)
     (r : RowCallData m) :
     (ofSteps step).row r = (step r.clock (ofSteps step)).row r := by
   change (readBelow step (r.clock + 1)).row r = _
   simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
-  exact h.row _ _ _ (readBelow_eqBelow step r.clock) r rfl
+  exact h _ _ _ (readBelow_eqBelow step r.clock) r rfl
 
-/-- The vector digits built from a local step are the step's answers from the reads
-themselves. -/
-theorem ofSteps_vector {step : ℕ → DescriptorRead m → DescriptorRead m} (h : StepLocal step)
+/-- If the vector digits of a step at each clock read only calls below it, the built vector
+digits are the step's answers from the reads themselves. -/
+theorem ofSteps_vector {step : ℕ → DescriptorRead m → DescriptorRead m}
+    (h : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
+      ∀ v : VecCallData, v.clock = L → (step L read).vector v = (step L read').vector v)
     (v : VecCallData) :
     (ofSteps step).vector v = (step v.clock (ofSteps step)).vector v := by
   change (readBelow step (v.clock + 1)).vector v = _
   simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
-  exact h.vector _ _ _ (readBelow_eqBelow step v.clock) v rfl
+  exact h _ _ _ (readBelow_eqBelow step v.clock) v rfl
 
 end DescriptorRead
+
+namespace DescriptorRead.Agrees
+
+variable {P N : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
+  {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {read : DescriptorRead HP.m}
+  {Q Q' : PortSystem B E N} {c M d : ℕ}
+
+/-- Agreement at a slack gives agreement at every larger slack. -/
+theorem mono {d' : ℕ} (h : read.Agrees Q c M d) (hd : d ≤ d') : read.Agrees Q c M d' where
+  position τ clock σ port z hdepth hclock := h.position τ clock σ port z hdepth (by omega)
+  row τ clock σ port x hclock := h.row τ clock σ port x (by omega)
+  vector τ clock σ x hclock := h.vector τ clock σ x (by omega)
+
+/-- Agreement transfers to a port system with the same ports at the clocks it reads. -/
+theorem of_pos_eq (h : read.Agrees Q c M d)
+    (hpos : ∀ k, k + d ≤ M → ∀ τ, Q'.pos τ k = Q.pos τ k) : read.Agrees Q' c M d where
+  position τ clock σ port z hdepth hclock := by
+    rw [h.position τ clock σ port z hdepth hclock, hpos clock hclock τ]
+  row τ clock σ port x hclock := by
+    rw [h.row τ clock σ port x hclock, PortSystem.val, PortSystem.val, hpos clock hclock τ]
+  vector := h.vector
+
+end DescriptorRead.Agrees
 
 namespace Desc
 

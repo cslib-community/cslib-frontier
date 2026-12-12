@@ -28,6 +28,8 @@ positions at `M` and covers the rows of `M`.
   padded rank read by the exposure test.
 * `cappedPos`: the position of a port at budget `M`, cut and, for correction rows, capped.
 * `cappedPositionRead`: the same positions on stored calls and natural-number cursors.
+* `cappedReads`: reads built budget by budget with these positions and supplied row and vector
+  digit steps.
 
 ## Main results
 
@@ -36,6 +38,12 @@ positions at `M` and covers the rows of `M`.
   through `M` with an extension whose positions at `M` are `cappedPos`.
 * `PortSystem.exists_cappedPos`: a port system covering below `M` whose reads agree with it
   extends by the positions `cappedPos` at `M`, covering the rows of `M`.
+* `PortSystem.exists_cappedPos_readAgrees_of_rows`: a step towards the evaluator's port system.
+  If the rows and vectors read at each clock are correct once the positions and lower answers
+  are, one port system with the positions `cappedPos` covers every budget and agrees with the
+  reads at every budget.
+* `digitStreamKeep_eq_encodedKeep_of_agrees`: the retention bits of such a port system are those
+  computed from the reads.
 -/
 
 public section
@@ -160,6 +168,31 @@ theorem cappedPositionRead_congr {read read' : DescriptorRead concreteParams.m}
   funext z
   simp only [cappedPositionRead, cappedPos_congr h]
 
+/-- Reads built budget by budget whose positions at each clock are `cappedPositionRead` of the
+reads below it. The row and vector digits at each clock are supplied by `rowStep` and `vecStep`
+from the reads below it. -/
+@[expose] def cappedReads (precision K : ℕ)
+    (rowStep :
+      ℕ → DescriptorRead concreteParams.m → RowCallData concreteParams.m → ℕ → ℕ → Dig)
+    (vecStep : ℕ → DescriptorRead concreteParams.m → VecCallData → ℕ → ℕ → Dig) :
+    DescriptorRead concreteParams.m :=
+  DescriptorRead.ofSteps fun L read =>
+    ⟨cappedPositionRead (P := P) F a N p ζBits ηBits c margin precision K read, rowStep L read,
+      vecStep L read⟩
+
+/-- The built reads answer every position by `cappedPositionRead` of themselves. -/
+theorem cappedReads_position (precision K : ℕ)
+    (rowStep :
+      ℕ → DescriptorRead concreteParams.m → RowCallData concreteParams.m → ℕ → ℕ → Dig)
+    (vecStep : ℕ → DescriptorRead concreteParams.m → VecCallData → ℕ → ℕ → Dig)
+    (r : RowCallData concreteParams.m) :
+    (cappedReads (P := P) F a N p ζBits ηBits c margin precision K rowStep vecStep).position r =
+      cappedPositionRead (P := P) F a N p ζBits ηBits c margin precision K
+        (cappedReads (P := P) F a N p ζBits ηBits c margin precision K rowStep vecStep) r :=
+  DescriptorRead.ofSteps_position (fun _ _ _ h r hr => by
+    subst hr
+    exact cappedPositionRead_congr precision K r h) r
+
 /-- **The reads agree with a capped extension through its budget.** If the reads agree with a
 port system below `M`, the extension keeps its ports below `M` and has the positions `cappedPos`
 at `M`, and the reads answer the calls of clock `M` by `cappedPositionRead`, then the reads
@@ -228,6 +261,133 @@ theorem PortSystem.exists_cappedPos [NeZero N] (e₀ : ZMod P → ℝ)
       simp only [PortSystem.capAt, hcorr, Bool.false_eq_true, and_false, ↓reduceIte, hports,
         cappedPos]
       rfl
+
+section Limit
+
+variable [NeZero N] {e₀ : ZMod P → ℝ} {precision K : ℕ}
+
+open Classical in
+/-- **One port system agreeing with reads built budget by budget**, a step towards the
+evaluator's port system: it assumes that the reads answer each clock's rows and vectors
+correctly once their positions and lower answers are right. Reads whose positions at every clock
+are `cappedPositionRead` agree at every budget with the port system whose positions are
+`cappedPos`, which covers every budget, provided that at each clock `M` the row and vector reads
+agree with every port system that covers below `M`, has the positions `cappedPos` through `M`,
+and agrees with the reads below `M`. -/
+theorem PortSystem.exists_cappedPos_readAgrees_of_rows
+    (Q₀ : PortSystem (F.hierarchyBase concreteParams a)
+      (estimates p (F.hierarchyBase concreteParams a) e₀) N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q₀.base x q = F.basePort a P x q.val)
+    (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N)
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hθ : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      (2 : ℝ) ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (estimates p (F.hierarchyBase concreteParams a) e₀ m).Shaped)
+    (hprec : 6 * (2 : ℝ) ^ (c + 4 + margin + 3) ≤ concreteParams.θ / 10000 * 2 ^ precision)
+    (hK : colCap concreteParams ≤ K + 1)
+    (htable : ∀ M τ σ x y,
+      taskTable p (F.hierarchyBase concreteParams a)
+        (estimates p (F.hierarchyBase concreteParams a) e₀) M τ (taskFn p τ) σ x y =
+      taskClamped p (F.hierarchyBase concreteParams a)
+        (estimates p (F.hierarchyBase concreteParams a) e₀) M (c + 4 + margin) τ (taskFn p τ)
+        σ x y)
+    (read : DescriptorRead concreteParams.m)
+    (hfix : ∀ r, read.position r =
+      cappedPositionRead (P := P) F a N p ζBits ηBits c margin precision K read r)
+    (hrows : ∀ M (Q : PortSystem (F.hierarchyBase concreteParams a)
+        (estimates p (F.hierarchyBase concreteParams a) e₀) N), Q.base = Q₀.base →
+      (∀ k < M, Q.CoversRowsAt k) →
+      (∀ k ≤ M, ∀ τ,
+        Q.pos τ k = cappedPos F a N p ζBits ηBits c margin precision K read τ k) →
+      read.Agrees Q c M 1 →
+      (∀ τ σ (port : Fin N) (x : ZMod P), (2 : ℝ) ^ c * streamVal (fun t =>
+        (read.row ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val t).val) = Q.val τ M σ x port) ∧
+      ∀ v σ (x : ZMod P),
+        (streamVal fun t => (read.vector ⟨.ofTask v, M, ofEnv σ⟩ x.val t).val) =
+          (estimates p (F.hierarchyBase concreteParams a) e₀ M).vec v σ x) :
+    ∃ Q : PortSystem (F.hierarchyBase concreteParams a)
+      (estimates p (F.hierarchyBase concreteParams a) e₀) N,
+      Q.base = Q₀.base ∧
+      (∀ M τ, Q.pos τ M = cappedPos F a N p ζBits ηBits c margin precision K read τ M) ∧
+      ∀ M, Q.CoversRowsAt M ∧ read.Agrees Q c M 1 := by
+  have stage (M : ℕ) : ∃ Q : PortSystem (F.hierarchyBase concreteParams a)
+      (estimates p (F.hierarchyBase concreteParams a) e₀) N, Q.base = Q₀.base ∧
+      (∀ k < M, Q.CoversRowsAt k) ∧
+      (∀ k < M, ∀ τ,
+        Q.pos τ k = cappedPos F a N p ζBits ηBits c margin precision K read τ k) ∧
+      read.Agrees Q c M 1 := by
+    induction M with
+    | zero =>
+      exact ⟨Q₀, rfl, fun k hk => absurd hk (Nat.not_lt_zero k),
+        fun k hk => absurd hk (Nat.not_lt_zero k),
+        ⟨fun _ _ _ _ _ _ h => by omega, fun _ _ _ _ _ h => by omega,
+          fun _ _ _ _ h => by omega⟩⟩
+    | succ M ih =>
+      obtain ⟨Q, hQb, hcov, hpos, hagree⟩ := ih
+      obtain ⟨Q', hb', hsame, hM, hcovM⟩ := PortSystem.exists_cappedPos F a N p ζBits ηBits c
+        margin e₀ Q hP (fun x q => hQb ▸ hbase x q) (fun hk => hcov _ hk) hcapN hc hline hb hθ
+        hζ hη hE read (fun j _ => hagree.mono (dyadicSlack_pos _ j)) hprec hK (htable M)
+      have hb'' : Q'.base = Q₀.base := hb'.trans hQb
+      have hcov' (k : ℕ) (hk : k < M) : Q'.CoversRowsAt k := fun τ σ x y hy => by
+        rw [hsame k hk τ]
+        exact hcov k hk τ σ x y hy
+      have hpos' (k : ℕ) (hk : k ≤ M) (τ : RowTask P concreteParams) :
+          Q'.pos τ k = cappedPos F a N p ζBits ηBits c margin precision K read τ k := by
+        rcases hk.lt_or_eq with hk | rfl
+        · rw [hsame k hk τ, hpos k hk τ]
+        · funext σ x i
+          exact hM τ σ x i
+      have hagree' : read.Agrees Q' c M 1 := hagree.of_pos_eq fun k hk τ => hsame k (by omega) τ
+      obtain ⟨hrow, hvec⟩ := hrows M Q' hb'' hcov' hpos' hagree'
+      refine ⟨Q', hb'', fun k hk => ?_, fun k hk τ => hpos' k (by omega) τ, ?_⟩
+      · rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
+        · exact hcov' k hk
+        · exact hcovM
+      refine ⟨PortSystem.positionReadAgrees_succ F a N p ζBits ηBits c margin read
+        hagree.position hsame hM fun r _ => hfix r, fun τ clock σ port x hclock => ?_,
+        fun v clock σ x hclock => ?_⟩
+      · rcases Nat.lt_or_ge clock M with hlt | hge
+        · exact hagree'.row τ clock σ port x (by omega)
+        · obtain rfl : clock = M := by omega
+          exact hrow τ σ port x
+      · rcases Nat.lt_or_ge clock M with hlt | hge
+        · exact hagree'.vector v clock σ x (by omega)
+        · obtain rfl : clock = M := by omega
+          exact hvec v σ x
+  choose Qs hQb hcov hpos hagree using stage
+  refine ⟨{ pos τ k σ := cappedPos F a N p ζBits ηBits c margin precision K read τ k σ
+            base := Q₀.base
+            pos_inj := fun τ m σ x q q' y h h' => ?_
+            base_inj := Q₀.base_inj
+            base_cover := Q₀.base_cover }, rfl, fun M τ => rfl, fun M => ⟨?_, ?_⟩⟩
+  · rw [← hpos (m + 1) m (Nat.lt_succ_self m) τ] at h h'
+    exact (Qs (m + 1)).pos_inj τ m σ x q q' y h h'
+  · intro τ σ x y hy
+    obtain ⟨q, hq⟩ := hcov (M + 1) M (Nat.lt_succ_self M) τ σ x y hy
+    exact ⟨q, (hpos (M + 1) M (Nat.lt_succ_self M) τ ▸ hq :)⟩
+  · exact (hagree M).of_pos_eq fun k hk τ => (hpos M k (by omega) τ).symm
+
+open Classical in
+/-- With coverage of every budget and reads agreeing at every budget, the retention bits of the
+port system are those computed from the reads, at every context. This is the retention premise
+of `terminalRecursivePairedRowMotion_correctionReadAgrees` in the form the machine computes. -/
+theorem digitStreamKeep_eq_encodedKeep_of_agrees {E : ℕ → Estimates P concreteParams}
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    (read : DescriptorRead concreteParams.m) (hcover : ∀ M, Q.CoversRowsAt M)
+    (hagree : ∀ M, read.Agrees Q c M 1) :
+    digitStreamKeep Q p read ζBits ηBits c margin =
+      encodedKeep F a N P p read ζBits ηBits c margin := by
+  funext scope x
+  exact digitStreamKeep_eq_encodedKeep Q hP hbase p read ζBits ηBits c margin scope x
+    (fun _ _ k _ => hcover k)
+    fun r _ j _ => ((hagree r.query.budget).mono (dyadicSlack_pos _ j)).position
+
+end Limit
 
 end
 
