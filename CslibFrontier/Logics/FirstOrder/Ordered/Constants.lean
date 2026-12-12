@@ -38,7 +38,7 @@ logspace and machine-capture results remain separate.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Section 1.2 and Proposition 3.5.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 

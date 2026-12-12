@@ -233,7 +233,9 @@ theorem exists_valid_branchTree {α : Type*} [Fintype α] [DecidableEq α] [None
   let l : List α := (Finset.univ : Finset α).toList
   have hl : l ≠ [] := by
     intro h
-    have h0 : l.length = 0 := by rw [h]; rfl
+    have h0 : l.length = 0 := by
+      rw [h]
+      rfl
     rw [Finset.length_toList, Finset.card_univ] at h0
     exact Fintype.card_ne_zero h0
   refine ⟨branchTreeOfList l hl, ?_, ?_⟩

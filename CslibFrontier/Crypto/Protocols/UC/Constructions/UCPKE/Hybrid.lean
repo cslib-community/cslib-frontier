@@ -736,15 +736,16 @@ private theorem hybrid_party_to_ideal (E : WordPKEScheme) (split κ : ℕ) (C : 
   rcases s with ⟨keys, p0, r0, p1, r1, tbl, cnt⟩
   fin_cases i
   · cases x with
-    | keyGen => cases keys <;> cases p0 <;> simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
-    | decrypt _ => cases keys <;> cases p0 <;> simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
+    | keyGen | decrypt _ => cases keys <;> cases p0 <;>
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run]
     | poll => rcases r0 with _ | (_ | _ | _) <;>
-        simp [hybridMachine, fpke, hybridToIdeal, toPKEReady0, StateT.run]
-    | encrypt _ _ => simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, toPKEReady0, StateT.run]
+    | encrypt _ _ => simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run]
   · cases x with
     | encrypt _ m => cases p1 <;> cases hv : E.validMsg κ m <;>
-        simp [hybridMachine, fpke, hybridToIdeal, StateT.run, hv]
-    | poll | keyGen | decrypt _ => simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run, hv]
+    | poll | keyGen | decrypt _ =>
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run]
 
 private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (s : HybridPKEState)
@@ -784,8 +785,8 @@ private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : F
         ProbOracleComp.runWith_pure, PMF.pure_map]
   · rw [show hybridOracle E split κ C _ s = _ from closeEval_corruptRouter_inr_inr C _ nq _]
     rcases s with ⟨keys, p0, r0, p1, r1, tbl, cnt⟩
-    cases nq <;> simp only [pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, idealNetOracle_inr]
+    cases nq <;> simp only [pkeSim, queryNet, StateT.run, fpke, PKEState.backdoor,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inr]
     · rcases p0 with _ | (_ | c)
       · simp [hybridMachine, hybridToIdeal]
       · obtain rfl : keys = none := hinv rfl

@@ -808,10 +808,10 @@ private theorem reaches_rippleBlock {w : List Bool} {B base ret n d m dst u v : 
       hB, hlen, fun _ _ => rfl, rfl, ?_, fun _ _ => rfl⟩
     cases sgn
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [rippleSubBit.eq_1]
+      rw [rippleSubBit_eq]
       simp
     · simp only [↓reduceIte]
-      rw [rippleAddBit.eq_1]
+      rw [rippleAddBit_eq]
       simp
   | succ rem ih =>
     intro p regs cat hp hB hlen h0 h8 h18 h21 h22 h23 h27 hclen
@@ -854,10 +854,10 @@ private theorem reaches_rippleBlock {w : List Bool} {B base ret n d m dst u v : 
       rw [entryBits_flip_self hpm haddr_lt]
       cases sgn
       · simp only [Bool.false_eq_true, ↓reduceIte]
-        conv_lhs => rw [rippleSubBit.eq_1]
+        conv_lhs => rw [rippleSubBit_eq]
         cases h : oldBit <;> simp [hpm, h, oldBit]
       · simp only [↓reduceIte]
-        conv_lhs => rw [rippleAddBit.eq_1]
+        conv_lhs => rw [rippleAddBit_eq]
         cases h : oldBit <;> simp [hpm, h, oldBit]
     by_cases hcont : oldBit = sgn
     · simp only [hcont, ↓reduceIte] at hstep
