@@ -643,26 +643,33 @@ example :
   obtain rfl : j = false := Finset.mem_singleton.mp hj
   rfl
 
--- Concrete arithmetic-circuit evaluation and exact field-operation counts over `ZMod 5` (`α = 2`).
-example (m : ZMod 5) (k : PaddedKey (ZMod 5)) :
-    let out := (shareCircuit (2 : ZMod 5) k.branch).eval
-      (Cslib.Circuits.arithInterpretation (ZMod 5)) ![m, k.index]
-    tagShare (shareTags k.branch).1 (out 0) = paddedFirst m k ∧
-      tagShare (shareTags k.branch).2 (out 1) = paddedSecond (2 : ZMod 5) m k ∧
-      (reconstructCircuit (2 : ZMod 5) (shareTags k.branch).1 (shareTags k.branch).2).eval
-        (Cslib.Circuits.arithInterpretation (ZMod 5)) ![out 0, out 1] 0 = m := by
-  have hsh := shareCircuit_eval (2 : ZMod 5) m k
-  refine ⟨hsh.1, hsh.2, ?_⟩
-  rw [reconstructCircuit_eval, hsh.1, hsh.2]
-  exact reconstruct_paddedShares (by decide : (2 : ZMod 5) ≠ 1) m k
+-- Concrete executable evaluation of `shareCircuit` and `reconstructCircuit` over `ZMod 5`
+-- (`α = 2`, secret `m = 3`, index `i = 4`, plus non-trivial inverse `α = 3`, `m = 3`, `i = 1`).
+example :
+    let I := Cslib.Circuits.arithInterpretation (ZMod 5)
+    let sc (br : Option Branch) := (shareCircuit (2 : ZMod 5) br).eval I ![3, 4]
+    let rc (t₁ t₂ : Bool) (x y : ZMod 5) := (reconstructCircuit (2 : ZMod 5) t₁ t₂).eval I ![x, y] 0
+    (sc (some .central) 0 = 2 ∧ sc (some .central) 1 = 1) ∧
+    (sc (some .left) 0 = 2 ∧ sc (some .left) 1 = 4 ∧ rc false true 2 4 = 3) ∧
+    (sc (some .right) 0 = 4 ∧ sc (some .right) 1 = 1 ∧ rc true false 4 1 = 3) ∧
+    (sc none 0 = 2 ∧ sc none 1 = 1) ∧
+    rc true true 4 1 = 0 ∧
+    ((shareCircuit (3 : ZMod 5) (some .central)).eval I ![3, 1] 0 = 4 ∧
+     (shareCircuit (3 : ZMod 5) (some .central)).eval I ![3, 1] 1 = 1) := by
+  decide
 
 example :
-    (shareCircuit (2 : ZMod 5) (some .central)).innerSize = 3 ∧
-      (shareCircuit (2 : ZMod 5) (some .left)).innerSize = 1 ∧
-      (shareCircuit (2 : ZMod 5) (some .right)).innerSize = 2 ∧
-      (reconstructCircuit (2 : ZMod 5) false false).innerSize = 3 ∧
-      (reconstructCircuit (2 : ZMod 5) true true).innerSize = 0 := by
-  simp [shareCircuit_innerSize, reconstructCircuit_innerSize]
+    let I := Cslib.Circuits.arithInterpretation (ZMod 5)
+    (reconstructCircuit (2 : ZMod 5) false false).eval I ![2, 1] 0 = 3 ∧
+      (reconstructCircuit (3 : ZMod 5) false false).eval I ![4, 1] 0 = 3 := by
+  have h2 : ((2 : ZMod 5) - 1)⁻¹ = 1 := by
+    rw [show (2 : ZMod 5) - 1 = 1 by decide, inv_one]
+  have h3 : ((3 : ZMod 5) - 1)⁻¹ = 3 := by
+    rw [show (3 : ZMod 5) - 1 = 2 by decide]
+    exact inv_eq_of_mul_eq_one_right (by decide)
+  dsimp only [reconstructCircuit]
+  rw [h2, h3]
+  decide
 
 -- Unified literal-bit Theorem 1.1 instance at `b = 2`: sharing (`shareC`) and reconstruction
 -- (`recC`) each run in `≤ 3` field operations and compose to round-trip every 2-bit message on

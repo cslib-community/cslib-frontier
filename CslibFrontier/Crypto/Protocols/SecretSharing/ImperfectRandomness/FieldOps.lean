@@ -7,11 +7,9 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Circuit.Simulation
 public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Circuit.InnerSize
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomnessBinary
-import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Tactic.Ring
 
 /-!
@@ -24,9 +22,8 @@ as its tag bit followed by the `b`-bit field payload.
 
 We formalize this constant field-operation bound in the repository's arithmetic-circuit model
 (`Cslib.Circuits.arithSignature`, `Cslib.Circuits.arithInterpretation`,
-`Cslib.Circuits.Circuit.innerSize`, `Cslib.Circuits.ArithOp.mulCost`,
-`Cslib.Circuits.ArithOp.addCost`). In an arithmetic circuit, nullary constant gates are leaves and
-`Circuit.innerSize` counts exactly the binary additions and multiplications:
+`Cslib.Circuits.Circuit.innerSize`). In an arithmetic circuit, nullary constant gates are leaves
+and `Circuit.innerSize` counts exactly the binary additions and multiplications:
 
 * For every field `V`, slope `α : V`, and branch `br : Option Branch`, `shareCircuit α br` computes
   both share payloads of `(paddedFirst m ⟨br, i⟩, paddedSecond α m ⟨br, i⟩)` from `![m, i]` with
@@ -54,14 +51,14 @@ We formalize this constant field-operation bound in the repository's arithmetic-
 
 ## Main results
 
-* `shareCircuit_eval`, `shareCircuit_eval_key`: `shareCircuit` computes the exact sharing maps
-  `paddedFirst`/`paddedSecond` and `first`/`second`.
-* `shareCircuit_innerSize`, `shareCircuit_innerSize_le`: sharing uses at most `3` field operations
-  (`≤ 1` multiplication, `≤ 2` additions), independent of the field.
+* `shareCircuit_eval`: `shareCircuit` computes the exact sharing maps `paddedFirst` and
+  `paddedSecond`.
+* `shareCircuit_innerSize`, `shareCircuit_innerSize_le`: sharing uses at most `3` field operations,
+  independent of the field.
 * `reconstructCircuit_eval`: `reconstructCircuit` computes `reconstruct` exactly for every tag
   pair.
 * `reconstructCircuit_innerSize`, `reconstructCircuit_innerSize_le`: reconstruction uses at most
-  `3` field operations (`≤ 2` multiplications, `≤ 1` addition), independent of the field.
+  `3` field operations, independent of the field.
 * `binary_string_separation_with_field_ops`: unified Theorem 1.1 on literal bit strings combining
   all statistical guarantees with `innerSize ≤ 3` arithmetic circuits implementing the exact
   `scheme.share` and `scheme.reconstruct` maps.
@@ -136,29 +133,13 @@ payload. -/
   toFun s := Fin.cons s.isRight (em (Sum.elim id id s))
   invFun w := tagShare (w 0) (em.symm (Fin.tail w))
   left_inv s := by
-    cases s <;> simp [tagShare, Fin.tail_cons]
+    simp only [Fin.cons_zero, Fin.tail_cons, Equiv.symm_apply_apply, tagShare_isRight_elim]
   right_inv w := by
-    cases hw : w 0
-    · simp only [tagShare, hw, Bool.false_eq_true, ↓reduceIte, Sum.isRight_inl, Sum.elim_inl,
-        id_eq, Equiv.apply_symm_apply]
-      rw [← hw]
-      exact Fin.cons_self_tail w
-    · simp only [tagShare, hw, ↓reduceIte, Sum.isRight_inr, Sum.elim_inr, id_eq,
-        Equiv.apply_symm_apply]
-      rw [← hw]
-      exact Fin.cons_self_tail w
+    cases hw : w 0 <;>
+      simpa only [tagShare, hw, Bool.false_eq_true, ↓reduceIte, Sum.isRight_inl, Sum.isRight_inr,
+        Sum.elim_inl, Sum.elim_inr, id_eq, Equiv.apply_symm_apply] using Fin.cons_self_tail w
 
 /-! ### Arithmetic circuits for sharing and reconstruction -/
-
-private theorem arith_innerSize_eq_mulCost_add_addCost {V : Type*} {n m : ℕ}
-    (c : Circuit (arithSignature V) n m) :
-    c.innerSize =
-      c.program.cost ArithOp.mulCost + c.program.cost ArithOp.addCost := by
-  rw [Circuit.innerSize, Program.innerGates, Finset.card_filter,
-    Program.cost_eq_sum, Program.cost_eq_sum, ← Finset.sum_add_distrib]
-  apply Finset.sum_congr rfl
-  intro k _
-  cases (c.program.lines k).op <;> simp [ArithOp.mulCost, ArithOp.addCost]
 
 /-- Arithmetic circuit computing the two share field payloads from inputs `![m, i]` on branch `br`.
 The fixed slope `α` is a nullary constant gate; additions and multiplications are binary inner
@@ -208,37 +189,6 @@ theorem shareCircuit_eval {V : Type*} [Field V] (α m : V) (k : PaddedKey V) :
         one_mul, Sum.inl.injEq, Sum.inr.injEq] <;>
       exact ⟨rfl, rfl⟩
 
-/-- On the unpadded three-branch key alphabet, `shareCircuit` computes `first` and `second`
-exactly. -/
-theorem shareCircuit_eval_key {V : Type*} [Field V] (α m : V) (k : Key V) :
-    let out := (shareCircuit α (some k.branch)).eval (arithInterpretation V) ![m, k.index]
-    tagShare (shareTags (some k.branch)).1 (out 0) = first m k ∧
-      tagShare (shareTags (some k.branch)).2 (out 1) = second α m k := by
-  simpa only [pad_branch, pad_index, paddedFirst, paddedSecond, Option.getD_some] using
-    shareCircuit_eval α m (pad k)
-
-/-- Exact multiplication count of `shareCircuit` on each branch. -/
-theorem shareCircuit_mulCost {V : Type*} (α : V) (br : Option Branch) :
-    (shareCircuit α br).program.cost ArithOp.mulCost =
-      match br with
-      | some .central | none => 1
-      | some .left => 0
-      | some .right => 1 := by
-  cases br with
-  | none => rfl
-  | some b => cases b <;> rfl
-
-/-- Exact addition count of `shareCircuit` on each branch. -/
-theorem shareCircuit_addCost {V : Type*} (α : V) (br : Option Branch) :
-    (shareCircuit α br).program.cost ArithOp.addCost =
-      match br with
-      | some .central | none => 2
-      | some .left => 1
-      | some .right => 1 := by
-  cases br with
-  | none => rfl
-  | some b => cases b <;> rfl
-
 /-- Exact field-operation count (`innerSize`) of `shareCircuit` on each branch. -/
 theorem shareCircuit_innerSize {V : Type*} (α : V) (br : Option Branch) :
     (shareCircuit α br).innerSize =
@@ -246,26 +196,9 @@ theorem shareCircuit_innerSize {V : Type*} (α : V) (br : Option Branch) :
       | some .central | none => 3
       | some .left => 1
       | some .right => 2 := by
-  rw [arith_innerSize_eq_mulCost_add_addCost, shareCircuit_mulCost, shareCircuit_addCost]
   cases br with
   | none => rfl
   | some b => cases b <;> rfl
-
-/-- Sharing uses at most `1` field multiplication on every branch, independent of the field. -/
-theorem shareCircuit_mulCost_le {V : Type*} (α : V) (br : Option Branch) :
-    (shareCircuit α br).program.cost ArithOp.mulCost ≤ 1 := by
-  rw [shareCircuit_mulCost]
-  cases br with
-  | none => decide
-  | some b => cases b <;> decide
-
-/-- Sharing uses at most `2` field additions on every branch, independent of the field. -/
-theorem shareCircuit_addCost_le {V : Type*} (α : V) (br : Option Branch) :
-    (shareCircuit α br).program.cost ArithOp.addCost ≤ 2 := by
-  rw [shareCircuit_addCost]
-  cases br with
-  | none => decide
-  | some b => cases b <;> decide
 
 /-- Sharing uses at most `3` field operations (`innerSize ≤ 3`) on every branch, independent of
 the field. -/
@@ -280,7 +213,7 @@ theorem shareCircuit_innerSize_le {V : Type*} (α : V) (br : Option Branch) :
 inputs `![x, y]` for share tags `(t₁, t₂)`. The scheme constants `α` and `(α - 1)⁻¹` enter only
 as nullary constant gates, independent of the runtime share payloads. Subtraction `x - y` is
 realized as `x + (-1) * y` uniformly over every field. -/
-@[expose] def reconstructCircuit {V : Type*} [Field V] (α : V) :
+@[expose] def reconstructCircuit {V : Type*} [Ring V] [Inv V] (α : V) :
     Bool → Bool → Circuit (arithSignature V) 2 1
   | false, false =>
     let p0 : Program (arithSignature V) 2 1 :=
@@ -330,54 +263,19 @@ theorem reconstructCircuit_eval {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool
     ring
   · rfl
 
-/-- Exact multiplication count of `reconstructCircuit` for each tag pair. -/
-theorem reconstructCircuit_mulCost {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool) :
-    (reconstructCircuit α t₁ t₂).program.cost ArithOp.mulCost =
-      match t₁, t₂ with
-      | false, false => 2
-      | false, true => 1
-      | true, false => 1
-      | true, true => 0 := by
-  cases t₁ <;> cases t₂ <;> rfl
-
-/-- Exact addition count of `reconstructCircuit` for each tag pair. -/
-theorem reconstructCircuit_addCost {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool) :
-    (reconstructCircuit α t₁ t₂).program.cost ArithOp.addCost =
-      match t₁, t₂ with
-      | false, false => 1
-      | false, true => 1
-      | true, false => 1
-      | true, true => 0 := by
-  cases t₁ <;> cases t₂ <;> rfl
-
 /-- Exact field-operation count (`innerSize`) of `reconstructCircuit` for each tag pair. -/
-theorem reconstructCircuit_innerSize {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool) :
+theorem reconstructCircuit_innerSize {V : Type*} [Ring V] [Inv V] (α : V) (t₁ t₂ : Bool) :
     (reconstructCircuit α t₁ t₂).innerSize =
       match t₁, t₂ with
       | false, false => 3
       | false, true => 2
       | true, false => 2
       | true, true => 0 := by
-  rw [arith_innerSize_eq_mulCost_add_addCost, reconstructCircuit_mulCost,
-    reconstructCircuit_addCost]
   cases t₁ <;> cases t₂ <;> rfl
-
-/-- Reconstruction uses at most `2` field multiplications for every tag pair, independent of the
-field. -/
-theorem reconstructCircuit_mulCost_le {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool) :
-    (reconstructCircuit α t₁ t₂).program.cost ArithOp.mulCost ≤ 2 := by
-  rw [reconstructCircuit_mulCost]
-  cases t₁ <;> cases t₂ <;> decide
-
-/-- Reconstruction uses at most `1` field addition for every tag pair, independent of the field. -/
-theorem reconstructCircuit_addCost_le {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool) :
-    (reconstructCircuit α t₁ t₂).program.cost ArithOp.addCost ≤ 1 := by
-  rw [reconstructCircuit_addCost]
-  cases t₁ <;> cases t₂ <;> decide
 
 /-- Reconstruction uses at most `3` field operations (`innerSize ≤ 3`) for every tag pair,
 independent of the field. -/
-theorem reconstructCircuit_innerSize_le {V : Type*} [Field V] (α : V) (t₁ t₂ : Bool) :
+theorem reconstructCircuit_innerSize_le {V : Type*} [Ring V] [Inv V] (α : V) (t₁ t₂ : Bool) :
     (reconstructCircuit α t₁ t₂).innerSize ≤ 3 := by
   rw [reconstructCircuit_innerSize]
   cases t₁ <;> cases t₂ <;> decide
@@ -425,7 +323,7 @@ theorem binary_string_separation_with_field_ops (b : ℕ) (hb : 2 ≤ b) :
   let em : V ≃ (Fin b → Bool) := Fintype.equivOfCardEq (by simpa using hV)
   let ek := encodePaddedKey em
   let es := encodeShare em
-  obtain ⟨hacc, hsrc, hflat, hent, hext⟩ := binaryScheme_statistical hV hα0 hα1 em ek es
+  obtain ⟨hacc, hsrc, hflat, hent, hext⟩ := binaryScheme_statistical hα0 hα1 em ek es
   refine ⟨fun T => (paddedSource T).map ek, binaryScheme hα0 hα1 em ek es, em,
     shareCircuit α, reconstructCircuit α, hacc, hsrc, hflat, hent, hext,
     shareCircuit_innerSize_le α, reconstructCircuit_innerSize_le α, ?_, ?_⟩

@@ -119,10 +119,10 @@ theorem binaryScheme_reconstruct_univ {V : Type*} [Field V] [Fintype V] [Decidab
   simp [binaryScheme, paddedScheme, AccessScheme.mapShare, AccessScheme.restrictSecret,
     AccessScheme.comapKey]
 
-/-- Statistical guarantees of `binaryScheme` for any finite field of cardinality `2 ^ b` and
-any fixed alphabet bijections `em`, `ek`, and `es`. -/
+/-- Statistical guarantees of `binaryScheme` for any finite field and any fixed alphabet
+bijections `em`, `ek`, and `es`. -/
 theorem binaryScheme_statistical {V : Type*} [Field V] [Fintype V] [DecidableEq V]
-    {b : ℕ} (hV : Fintype.card V = 2 ^ b) {α : V} (hα0 : α ≠ 0) (hα1 : α ≠ 1)
+    {b : ℕ} {α : V} (hα0 : α ≠ 0) (hα1 : α ≠ 1)
     (em : V ≃ (Fin b → Bool)) (ek : PaddedKey V ≃ (Fin (b + 2) → Bool))
     (es : Share V ≃ (Fin (b + 1) → Bool)) :
     let sources : Finset V → PMF (Fin (b + 2) → Bool) := fun T => (paddedSource T).map ek
@@ -134,6 +134,7 @@ theorem binaryScheme_statistical {V : Type*} [Field V] [Fintype V] [DecidableEq 
     (∀ ℓ : ℕ, 0 < ℓ → ∀ ext : (Fin (b + 2) → Bool) → (Fin ℓ → Bool),
       ∃ T, (1 : ℝ) / 6 ≤ dist ((sources T).map ext)
         (PMF.uniformOfFintype (Fin ℓ → Bool))) := by
+  have hV : Fintype.card V = 2 ^ b := by simpa using Fintype.card_congr em
   refine ⟨rfl, rfl, ?_, ?_, ?_⟩
   · intro T
     let K := (paddedKeys T).image ek
@@ -207,6 +208,6 @@ theorem binary_string_separation (b : ℕ) (hb : 2 ≤ b) :
   let ek : PaddedKey V ≃ (Fin (b + 2) → Bool) := Fintype.equivOfCardEq (by simpa using hk)
   let es : Share V ≃ (Fin (b + 1) → Bool) := Fintype.equivOfCardEq (by simpa using hs)
   exact ⟨fun T => (paddedSource T).map ek, binaryScheme hα0 hα1 em ek es,
-    binaryScheme_statistical hV hα0 hα1 em ek es⟩
+    binaryScheme_statistical hα0 hα1 em ek es⟩
 
 end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
