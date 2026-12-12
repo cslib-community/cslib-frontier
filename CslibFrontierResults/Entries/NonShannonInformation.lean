@@ -102,14 +102,12 @@ register_result "matus-second-infinite-family" where
   topic := "probability"
   sources := [
     { paper := DoughertyFreilingZeger2011,
-      theorem := "Section IX eq. (81) (Matúš's second infinite list); Section V Theorem 5 \
-        eq. (38) and Section VI Theorem 6 eq. (48)",
-      locator := "arXiv:1104.3602v1 (SHA-256 0e46a170), §V Theorem 5 eq. (38) p. 9, §VI \
-        Theorem 6 eq. (48) p. 10, §IX eq. (81) p. 21" },
+      theorem := "Section V Theorem 5 eq. (38), Section VI Theorem 6 eq. (48), and Section IX \
+        eq. (81)",
+      locator := "arXiv:1104.3602v1, pp. 8–10 and p. 21" },
     { paper := CsirmazCsirmaz2025,
-      theorem := "Section 9, Theorem 22, eq. (29)",
-      locator := "arXiv:2512.23316v2 (SHA-256 9dda45a1), §9 Theorem 22 eq. (29), p. 34" },
-    { paper := Matus2007, theorem := unverified, locator := unverified }
+      theorem := "Section 9 Theorem 22 eq. (29)",
+      locator := "arXiv:2512.23316v2, p. 34" }
   ]
   theorems := [
     matusFive_ineq_entropic,
@@ -127,11 +125,15 @@ register_result "matus-second-infinite-family" where
     matusFiveExpr_eq_matusSecond,
     matusSecondExpr_vamos4Vec
   ]
-  review := .recorded
-  reviewNote := "Checked against open arXiv PDFs DoughertyFreilingZeger2011 arXiv:1104.3602v1 \
-    (SHA-256 0e46a170, §IX eq. (81) p. 21, §V eq. (38) p. 9, §VI eq. (48) p. 10) and \
-    CsirmazCsirmaz2025 arXiv:2512.23316v2 (SHA-256 9dda45a1, §9 Theorem 22 eq. (29) p. 34); \
-    Matus2007 IEEE ISIT proceedings remain paywalled and stay marked unverified."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 6 theorems, 6 corollaries, and exact \
+    entropy expressions (ingletonExpr, matusFiveExpr, matusFiveAltExpr, matusSecondExpr, \
+    matusSecondExpr_eq_classic) term-by-term. Verified DoughertyFreilingZeger2011 \
+    (https://arxiv.org/pdf/1104.3602v1.pdf, SHA-256 0e46a1700e59d99a) at §V Thm. 5 eq. (38) \
+    (pp. 8–9), §VI Thm. 6 eq. (48) (pp. 9–10), and §IX eq. (81) (p. 21), and CsirmazCsirmaz2025 \
+    (https://arxiv.org/pdf/2512.23316v2.pdf, SHA-256 9dda45a1169f2edb) at §9 Thm. 22 eq. (29) \
+    (p. 34). Moved paywalled Matus2007 (IEEE ISIT 2007) credit to scope."
   scope := "Finite-alphabet random variables over Cslib.Probability.PMF. Proves Matúš's \
     five-variable infinite non-Shannon family (CsirmazCsirmaz2025 §9 Theorem 22 eq. (29), p. 34) \
     for both □(A, B; C, D) (matusFiveExpr) and □(A, C; B, D) (matusFiveAltExpr) on \
@@ -141,4 +143,5 @@ register_result "matus-second-infinite-family" where
     family (DoughertyFreilingZeger2011 §IX eq. (81), p. 21; matusSecondExpr_eq_classic verifies \
     exact coefficient equality for all s : ℕ), and specializing Z = A recovers matusFirstExpr \
     (eq. (80), p. 20). The five-variable downward-closed lattice families of \
-    CsirmazCsirmaz2025 Theorems 11 and 16 are not covered."
+    CsirmazCsirmaz2025 Theorems 11 and 16 are not covered. Originating inequalities due to \
+    Matúš (2007, IEEE ISIT, paywalled)."

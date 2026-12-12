@@ -365,6 +365,19 @@ abbrev Steps (C : ObliviousSequenceImpl.{u, v, z} P S w base params) :
       PMF (SeqOutcome C.Latent S.Result (Data r_ds)) → ℝ≥0∞ → Prop :=
   ExecSteps P S C.Latent w base C.space C.encode C.decode
 
+/-- Parameterized multi-operation execution hypothesis asserting that every valid sequence on `C`
+executes under `steps`, satisfies `S.Contract`, and fits within `C.initPotential` plus summed
+charges. -/
+@[expose] def HasStepsBy (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
+    (steps : List S.Op → PMF (SeqOutcome C.Latent S.Result (Data r_ds)) →
+      PMF (SeqOutcome C.Latent S.Result (Data r_ds)) → ℝ≥0∞ → Prop) : Prop :=
+  ∀ (ops : List S.Op) (ν₀ : PMF (LatentState C.Latent (Data r_ds))),
+    S.ValidOpSeq ops → C.initInv ν₀ →
+    ∃ (ν_final : PMF (SeqOutcome C.Latent S.Result (Data r_ds))) (T_ops : ℝ≥0∞),
+      steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+      S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
+      T_ops ≤ (C.initPotential : ℝ≥0∞) + ((ops.map C.charge).sum : ℝ≥0∞)
+
 /-- Transport an `ObliviousSequenceImpl` certificate along a basis simulation `φ : B.Simulates B'`.
 -/
 def mapSimulates (φ : B.Simulates B')

@@ -51,7 +51,7 @@ collision-pair reduction.
 
 ## Main definitions
 
-* `Cslib.Crypto.PRF.hashThenPRFWordReduction`: the explicit word-oracle adversary `B_F`.
+* `Cslib.Crypto.PRF.hashThenPRFWordReduction`: the explicit function-oracle adversary `B_F`.
 * `Cslib.Crypto.PRF.hashThenPRFWordRealGame`: the real game under independent keys.
 * `Cslib.Crypto.PRF.hashThenPRFWordIdealRun`: the decision and final cache in Game 2.
 * `Cslib.Crypto.PRF.hashThenPRFWordIdealQueries`: the word query collector `B'_H` in Game 2.
@@ -93,7 +93,7 @@ noncomputable def hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux => do
   let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
   ProbOracleComp.simulate
-    (precomposeWordOracleQuery (valid n) (H n key) (List.take (outLen n))) (A n aux)
+    (precomposeFunctionOracleQuery (valid n) (H n key) (List.take (outLen n))) (A n aux)
 
 /-- The reduction's query budget is at most that of the original adversary. -/
 theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
@@ -102,7 +102,7 @@ theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (hashThenPRFWordReduction keyLen outLen valid H A n aux).IsQueryBounded Q := by
   rw [hashThenPRFWordReduction, ← Nat.zero_add Q]
   refine (ProbOracleComp.IsQueryBounded.sample _).bind fun key => hQ.simulate fun request => ?_
-  unfold precomposeWordOracleQuery
+  unfold precomposeFunctionOracleQuery
   split_ifs
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 1
@@ -124,7 +124,7 @@ theorem queriesSatisfy_hashThenPRFWordReduction
   rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hkey
   have hlen := BitString.length_of_mem_support_uniformList hkey
   exact ProbOracleComp.queriesSatisfy_simulate
-    (fun request => queriesSatisfy_precomposeWordOracleQuery (hH key request.2 hlen)) _
+    (fun request => queriesSatisfy_precomposeFunctionOracleQuery (hH key request.2 hlen)) _
 
 /-- The word reduction is uniform strict oracle PPT when the hash evaluator, domain test and
 unary width schedules are polynomial-time, and the original adversary is strict oracle PPT. -/
@@ -139,7 +139,7 @@ theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
     IsOraclePPT encBool (hashThenPRFWordReduction keyLen outLen valid H A) := by
   have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun p => ProbOracleComp.simulate
-        (precomposeWordOracleQuery (valid p.1.1) (H p.1.1 p.2) (List.take (outLen p.1.1)))
+        (precomposeFunctionOracleQuery (valid p.1.1) (H p.1.1 p.2) (List.take (outLen p.1.1)))
         (A p.1.1 p.1.2)) :=
     hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
       (by realize_ppt)
@@ -182,7 +182,7 @@ private theorem run_hashThenPRFWordReduction_capped (keyLen outLen : ℕ → ℕ
   congr 1 with hashKey
   apply congrArg ((A n aux).run)
   funext request
-  unfold precomposeWordOracleQuery
+  unfold precomposeFunctionOracleQuery
   split_ifs
   · simp only [ProbOracleComp.run_map, ProbOracleComp.run_query]
   · exact ProbOracleComp.run_pure _ _
@@ -294,7 +294,7 @@ theorem length_le_of_mem_support_hashThenPRFWordIdealQueries {outLen : ℕ → �
 
 /-! ### The ideal-game comparison -/
 
-private def validWordProgram (valid : List Bool → Bool) (program : WordOracleComp Unit Bool) :
+private def validWordProgram (valid : List Bool → Bool) (program : FunctionOracleComp Unit Bool) :
     ProbOracleComp (fun _ : List Bool => List Bool) Bool :=
   ProbOracleComp.simulate (fun req => if valid req.2 then ProbOracleComp.query req.2 else pure [])
     program

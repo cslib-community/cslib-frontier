@@ -523,7 +523,7 @@ theorem succProbability_wordEufCmaGame_schnorrNativeROMScheme_le (F : PrimeOrder
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (width : ℕ → ℕ) (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
     (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen)
-    (adv : List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
     (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
@@ -578,7 +578,7 @@ theorem exists_schnorrConcreteForkingReduction_of_computesOracleInTime
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
     (hpk : ∀ n (u : F.Carrier (description n)), (F.encode (description n) u).length ≤ pkLen n)
-    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv)
     (hq : ∀ n (pk : List Bool), pk.length ≤ pkLen n → (adv n pk).IsQueryBounded (q n)) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)

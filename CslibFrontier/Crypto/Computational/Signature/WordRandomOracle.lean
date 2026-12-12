@@ -109,14 +109,14 @@ def wordQuery (digestEncoding : Digest ↪ List Bool) :
 /-- Route a native word program into the existing typed signature world, retaining its private
 random sampling. Digest encodings affect replies only; all request words remain distinct. -/
 def routeWordProgram (digestEncoding : Digest ↪ List Bool)
-    (program : WordOracleComp Bool α) :
+    (program : FunctionOracleComp Bool α) :
     ProbOracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest) α :=
   interpret (sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
     (fun request => liftOracleForger (wordQuery digestEncoding request.1 request.2))) program
 
 /-- Routing retains the joint output and state of any typed handler. -/
 theorem run_interpret_routeWordProgram (digestEncoding : Digest ↪ List Bool)
-    (program : WordOracleComp Bool α) {Store : Type}
+    (program : FunctionOracleComp Bool α) {Store : Type}
     (handler : (q : List Bool ⊕ List Bool) →
       StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) Digest q)) (s : Store) :
     ProbOracleComp.runWith handler (routeWordProgram digestEncoding program) s =
@@ -155,7 +155,7 @@ and the message was never asked to be signed; repeated signing requests are allo
 noncomputable def wordEufCmaGame {SK : Type} [Fintype Digest] [Nonempty Digest]
     (digestEncoding : Digest ↪ List Bool)
     (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) : Game :=
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) : Game :=
   worldGame scheme (fun pk => routeWordProgram digestEncoding (forger pk))
     (fun verified ⟨msg, _⟩ pairs => verified && !(pairs.map Prod.fst).contains msg)
 
@@ -167,7 +167,7 @@ cannot. This is the native-program form of the existing typed `sufCmaGame`. -/
 noncomputable def wordSufCmaGame {SK : Type} [Fintype Digest] [Nonempty Digest]
     (digestEncoding : Digest ↪ List Bool)
     (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) : Game :=
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) : Game :=
   worldGame scheme (fun pk => routeWordProgram digestEncoding (forger pk))
     (fun verified msig pairs => verified && !pairs.contains msig)
 
@@ -222,7 +222,7 @@ variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (D
 
 /-- EUF-CMA security gives negligible forgery probability for every oracle-PPT word forger. -/
 theorem EUFCMA.negligible (h : EUFCMA digestEncoding scheme)
-    (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     Negligible fun n =>
       Game.succProbability (wordEufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
@@ -230,7 +230,7 @@ theorem EUFCMA.negligible (h : EUFCMA digestEncoding scheme)
 
 /-- Establish EUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
 theorem EUFCMA.of_negligible
-    (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
+    (h : ∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),
       IsOraclePPT (encProd encBits encBits) forger →
       Negligible fun n =>
         Game.succProbability (wordEufCmaGame (digestEncoding n) (scheme n) (forger n))) :
@@ -248,7 +248,7 @@ variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (D
 /-- SUF-CMA security gives negligible fresh-pair forgery probability for every oracle-PPT word
 forger. -/
 theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
-    (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     Negligible fun n =>
       Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
@@ -256,7 +256,7 @@ theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
 
 /-- Establish SUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
 theorem SUFCMA.of_negligible
-    (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
+    (h : ∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),
       IsOraclePPT (encProd encBits encBits) forger →
       Negligible fun n =>
         Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n))) :
@@ -271,7 +271,7 @@ cache; only the final freshness test changes. -/
 theorem succProbability_wordEufCmaGame_le_wordSufCmaGame {SK : Type}
     [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
     (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     Game.succProbability (wordEufCmaGame digestEncoding scheme forger) ≤
       Game.succProbability (wordSufCmaGame digestEncoding scheme forger) := by
   simp only [wordEufCmaGame, wordSufCmaGame, worldGame, PMF.monad_bind_eq_bind]
@@ -438,8 +438,8 @@ theorem callBounded_savedCoinForger {k : ℕ} {Control : Type}
     htotal.of_le (fun q => by cases q <;> simp [hashCost])⟩
 
 private theorem run_interpret_decode_mixture (digestEncoding : Digest ↪ List Bool)
-    (program : WordOracleComp Bool (List Bool × List Bool)) (coins : PMF (List Bool))
-    (replay : List Bool → WordOracleComp Bool (List Bool))
+    (program : FunctionOracleComp Bool (List Bool × List Bool)) (coins : PMF (List Bool))
+    (replay : List Bool → FunctionOracleComp Bool (List Bool))
     (h : ∀ (Store : Type)
       (handler : Bool × List Bool → StateT Store PMF (List Bool)) s,
       ProbOracleComp.runWith handler (encProd encBits encBits <$> program) s =
@@ -464,7 +464,7 @@ theorem exists_savedCoinForger
     {gen : ℕ → ProbComp (List Bool × List Bool)} {keyC keyD : ℕ}
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
@@ -502,7 +502,7 @@ theorem exists_eufCmaGame_savedCoinForger
     {gen : ℕ → ProbComp (List Bool × List Bool)} {keyC keyD : ℕ}
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
@@ -546,7 +546,7 @@ theorem exists_sufCmaGame_savedCoinForger
     {gen : ℕ → ProbComp (List Bool × List Bool)} {keyC keyD : ℕ}
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
@@ -660,7 +660,7 @@ private theorem runWith_machine_runOracle_eq_bind_runCoins {k : ℕ} {Control St
 
 private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool)
-    {adv : WordOracleComp Bool (List Bool × List Bool)} {input : List Bool} {clock q : ℕ}
+    {adv : FunctionOracleComp Bool (List Bool × List Bool)} {input : List Bool} {clock q : ℕ}
     (hq : adv.IsQueryBounded q)
     (hadv : ∀ (State : Type) (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
       ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv) s =
@@ -744,7 +744,7 @@ theorem wordEufCmaGame_eq_concreteCoinForger {Digest SK : Type}
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     {pkLen clock q n : ℕ}
     (hpk : ∀ keys ∈ scheme.keyGen.support, keys.1.length ≤ pkLen)
-    {adv : List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
     (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),

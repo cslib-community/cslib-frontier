@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Pebbling.Blocking
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Data.List.Finset
-import Mathlib.Algebra.Ring.Parity
 
 /-!
 # Black pebbling of pyramids
@@ -184,8 +183,9 @@ theorem PyramidVertex.le_of_blackPebblable {h s : ℕ} {v : PyramidVertex h} (hv
 
 /-- The black pebbling price of a vertex of `Π_h` at level `k ≥ 1` is `k + 2`. -/
 theorem blackPebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level ≠ 0) :
-    blackPebblingPrice (pyramid h) v = v.level + 2 :=
-  blackPebblingPrice_eq (blackPebblable_pyramid v) fun _ => PyramidVertex.le_of_blackPebblable hv
+    blackPebblingPrice (pyramid h) v = v.level + 2 := by
+  exact_mod_cast blackPebblingPrice_eq (blackPebblable_pyramid v) fun _ =>
+    PyramidVertex.le_of_blackPebblable hv
 
 /-- **Cook's theorem.** The pyramid of height `h ≥ 1` has black pebbling price `h + 2`. -/
 theorem blackPebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :

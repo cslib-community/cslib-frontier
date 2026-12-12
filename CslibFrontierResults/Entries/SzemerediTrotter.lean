@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
@@ -17,9 +18,9 @@ register_result "szemeredi-trotter-elekes-sum-product" where
   topic := "combinatorics"
   sources := [
     { paper := Elekes1997,
-      theorem := "Theorem 1, Section 1 Proposition 1, and Section 2 Lemma 2",
-      locator := "Acta Arithmetica 81(4), pp. 365–366 (open EuDML/ICM scan aa8145.pdf, \
-        SHA-256 f217314f)" }
+      theorem := "Theorem 1 and Section 1 Proposition 1",
+      locator := "Acta Arithmetica 81(4), pp. 365–366 (open EuDML/ICM scan \
+        http://matwbn.icm.edu.pl/ksiazki/aa/aa81/aa8145.pdf, SHA-256 f217314f, PDF pp. 1–2)" }
   ]
   theorems := [
     Cslib.Incidence.elekes_sum_product_ge,
@@ -32,7 +33,16 @@ register_result "szemeredi-trotter-elekes-sum-product" where
     Cslib.Incidence.StraightLineDrawing.cube_le_sixtyfour_mul_sq_mul_crossingCount,
     Cslib.Incidence.crossingCount_completeBipartite_ge
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Checked StraightLineDrawing, \
+    AffineLineR2, incidenceCount, richLines, all four primary theorems, and all three corollaries \
+    against Elekes1997 open EuDML/ICM scan \
+    (http://matwbn.icm.edu.pl/ksiazki/aa/aa81/aa8145.pdf, 3 pp., SHA-256 f217314f), Theorem 1 \
+    (p. 365 / PDF p. 1) and §1 Proposition 1 (p. 366 / PDF p. 2). Paywalled historical \
+    references AjtaiChvatalNewbornSzemeredi1982, Leighton1983, \
+    Szekely1997, and SzemerediTrotter1983 were not inspected and remain historical credits in \
+    scope."
   scope := "Proves Elekes's sum-product lower bound unconditionally for every finite A : Finset ℝ \
     (including ∅ and 0 ∈ A) with explicit constant (3 / 8) * |A| ^ (5 / 4) ≤ max(|A + A|, \
     |A * A|), together with explicit-constant forms of the Szemerédi–Trotter point-line incidence \

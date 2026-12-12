@@ -86,7 +86,12 @@ Consequently either `2 ^ (n - n / 2) < 4 * m` or `√(2 ^ (n / 2 - 1)) ≤ 648 *
 ## Main results
 
 * `Cslib.Quantum.subsetPreimageVerifier_isForwardOnly`,
-  `Cslib.Quantum.subsetPreimageVerifier_queryCount`: forward-only 4-query structure.
+  `Cslib.Quantum.subsetPreimageVerifier_query_ctrl_none`,
+  `Cslib.Quantum.subsetPreimageVerifier_queryCount`,
+  `Cslib.Quantum.subsetPreimageVerifier_queryCountAt`,
+  `Cslib.Quantum.subsetPreimageVerifier_width`,
+  `Cslib.Quantum.subsetPreimageVerifier_witnessLength`: forward-only, uncontrolled, 4-query
+  arity/dimension specification.
 * `Cslib.Quantum.subsetPreimageVerifier_completeness`,
   `Cslib.Quantum.subsetPreimageVerifier_soundness`: exact completeness `1` and soundness
   `≤ 81 / 256` against arbitrary entangled `4n`-qubit witnesses.
@@ -398,14 +403,14 @@ private def copyAncBase (n r : ℕ) : ℕ :=
 
 /-- Gate codes testing `coin = false ∧ w_0 = false` into `out` (restoring `coin` and `w_0`). -/
 private def copyHalfZeroTestCodes (w0 coin out : ℕ) : List GateCode :=
-  [(false, coin, []), (false, w0, []), (false, out, [coin, w0]),
-   (false, w0, []), (false, coin, [])]
+  [⟨false, coin, []⟩, ⟨false, w0, []⟩, ⟨false, out, [coin, w0]⟩,
+   ⟨false, w0, []⟩, ⟨false, coin, []⟩]
 
 /-- Gate codes testing `coin = true ∧ (W = 0^n)` into `out` using `zeroTestCodes` on
 `zbase .. zbase + n`. -/
 private def copyZeroTestToOutCodes (n r : ℕ) : List GateCode :=
   GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2) ++
-    [(false, copyAncBase n r + 1, [copyAncBase n r, copyAncBase n r + 2])]
+    [⟨false, copyAncBase n r + 1, [copyAncBase n r, copyAncBase n r + 2]⟩]
 
 /-- Unitary-oracle instructions for a single copy `r ∈ {0, 1, 2, 3}` (1 uncontrolled forward query):
 1. `H` on `coin`,
@@ -417,28 +422,28 @@ private def copyInstructions (n r : ℕ) : UnitaryOracleCircuit :=
   let wBase := n + r * n
   let coin := copyAncBase n r
   let out := copyAncBase n r + 1
-  ([ (true, coin, []) ] ++ copyHalfZeroTestCodes wBase coin out).map
-      (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+  ([ GateCode.mk true coin [] ] ++ copyHalfZeroTestCodes wBase coin out).map
+      (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
     [ UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩ ] ++
     (hadamardCodes (wBase + n / 2) (n - n / 2) ++ copyZeroTestToOutCodes n r).map
-      (fun g => UnitaryOracleGateCode.gate (false, g))
+      (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)
 
 /-- Classical suffix computing `x.all id ∧ out(0) ∧ out(1) ∧ out(2) ∧ out(3)` into
 `10 * n + 17` and swapping into output qubit `0`. -/
 private def preimageFinalAndCodes (n : ℕ) : List GateCode :=
   let fb := 10 * n + 13
-  [ (false, fb, [6 * n, copyAncBase n 0 + 1]),
-    (false, fb + 1, [fb, copyAncBase n 1 + 1]),
-    (false, fb + 2, [fb + 1, copyAncBase n 2 + 1]),
-    (false, fb + 3, [fb + 2, copyAncBase n 3 + 1]) ] ++
+  [ ⟨false, fb, [6 * n, copyAncBase n 0 + 1]⟩,
+    ⟨false, fb + 1, [fb, copyAncBase n 1 + 1]⟩,
+    ⟨false, fb + 2, [fb + 1, copyAncBase n 2 + 1]⟩,
+    ⟨false, fb + 3, [fb + 2, copyAncBase n 3 + 1]⟩ ] ++
     GateCode.swapWireCodes 0 (fb + 3)
 
 /-- Full 4-copy forward-only instruction list for input length `n`. -/
 private def preimageVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
     copyInstructions n 0 ++ copyInstructions n 1 ++
     copyInstructions n 2 ++ copyInstructions n 3 ++
-    (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate (false, g))
+    (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)
 
 private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
   if ℓ = 0 then
@@ -446,7 +451,7 @@ private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :
   else if ℓ < 6 then
     { width := ℓ + 1, witnessLength := 0,
       instructions := (GateCode.swapWireCodes 0 ℓ).map fun g =>
-        UnitaryOracleGateCode.gate (false, g) }
+        UnitaryOracleGateCode.gate ⟨false, g⟩ }
   else
     { width := 10 * ℓ + 18, witnessLength := 4 * ℓ,
       instructions := preimageVerifierInstructions ℓ }
@@ -560,11 +565,6 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     ComputableInPolyTime (fun n : ℕ => copyInstructions n r)
       encUnary (encList encUnitaryOracleGateCode) := by
   open scoped UnitaryOracleQueryCode in
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode; fun_prop
-  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by fun_prop
   have hdiv2 : ComputableInPolyTime (fun n : ℕ => n / 2) encUnary encUnary :=
     computableInPolyTime_div_two
   have hsub2 : ComputableInPolyTime (fun n : ℕ => n - n / 2) encUnary encUnary :=
@@ -579,9 +579,9 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
       encUnary (encList encGateCode) := by
     unfold copyHalfZeroTestCodes; fun_prop
   have hpart1 : ComputableInPolyTime
-      (fun n : ℕ => ((true, copyAncBase n r, []) ::
+      (fun n : ℕ => (⟨true, copyAncBase n r, []⟩ ::
         copyHalfZeroTestCodes (n + r * n) (copyAncBase n r) (copyAncBase n r + 1)).map
-          (fun g => UnitaryOracleGateCode.gate (false, g)))
+          (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩))
       encUnary (encList encUnitaryOracleGateCode) := by fun_prop
   have hpart2 : ComputableInPolyTime
       (fun n : ℕ => [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩])
@@ -600,7 +600,7 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     fun_prop
   have hpart3 : ComputableInPolyTime
       (fun n : ℕ => (hadamardCodes (n + r * n + n / 2) (n - n / 2) ++
-        copyZeroTestToOutCodes n r).map (fun g => UnitaryOracleGateCode.gate (false, g)))
+        copyZeroTestToOutCodes n r).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩))
       encUnary (encList encUnitaryOracleGateCode) := by fun_prop
   unfold copyInstructions
   dsimp only
@@ -609,12 +609,6 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
 open scoped UnitaryOracleCircuitDescription in
 private theorem computableInPolyTime_preimageVerifierDesc :
     ComputableInPolyTime preimageVerifierDesc encUnary encUnitaryOracleCircuitDescription := by
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode
-    fun_prop
-  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by fun_prop
   have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (5 * n) n)
       encUnary (encList encGateCode) := by
     unfold GateCode.checkAllTrueCodes
@@ -638,63 +632,130 @@ def subsetPreimageVerifier : UniformUnitaryOracleVerifierFamily where
   computableInPolyTime_description := computableInPolyTime_preimageVerifierDesc
   wellFormed := preimageVerifierDesc_wellFormed
 
-/-- `subsetPreimageVerifier` is strictly forward-only (`inv = false` on every query). -/
-theorem subsetPreimageVerifier_isForwardOnly : subsetPreimageVerifier.IsForwardOnly := by
-  intro ℓ q hq
+private theorem countP_map_gate_eq_zero (p : UnitaryOracleGateCode → Bool)
+    (hp : ∀ c, p (.gate c) = false) (l : List GateCode) :
+    (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩).countP p = 0 := by
+  rw [List.countP_eq_zero]
+  intro g hg
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
+  exact Bool.eq_false_iff.mp (hp _)
+
+private theorem mem_preimageVerifierDesc_query {ℓ : ℕ} {q : UnitaryOracleQueryCode}
+    (hq : UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description ℓ).instructions) :
+    q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := by
   change UnitaryOracleGateCode.query q ∈ (preimageVerifierDesc ℓ).instructions at hq
   have hnot_gate : ∀ l : List GateCode,
-      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate (false, g)) :=
-    fun l h => by obtain ⟨_, _, heq⟩ := List.mem_map.mp h; cases heq
+      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) :=
+    fun l h => by
+      obtain ⟨_, _, heq⟩ := List.mem_map.mp h
+      cases heq
   unfold preimageVerifierDesc at hq
-  split_ifs at hq
+  split_ifs at hq with h0 hlt
   · cases hq
   · exact absurd hq (hnot_gate _)
   · dsimp only at hq
     unfold preimageVerifierInstructions at hq
     simp only [List.mem_append] at hq
-    have hcopy_fwd : ∀ r, UnitaryOracleGateCode.query q ∈ copyInstructions ℓ r →
-        q.inv = false := fun r h => by
+    have hcopy : ∀ r, UnitaryOracleGateCode.query q ∈ copyInstructions ℓ r →
+        q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := fun r h => by
       unfold copyInstructions at h
       simp only [List.mem_append] at h
       rcases h with (h | h) | h
       · exact absurd h (hnot_gate _)
       · have hqeq := List.mem_singleton.mp h
         cases hqeq
-        rfl
+        simp [copyWitnessWires]
       · exact absurd h (hnot_gate _)
     rcases hq with ((((h | h) | h) | h) | h) | h
     · exact absurd h (hnot_gate _)
-    · exact hcopy_fwd 0 h
-    · exact hcopy_fwd 1 h
-    · exact hcopy_fwd 2 h
-    · exact hcopy_fwd 3 h
+    · exact hcopy 0 h
+    · exact hcopy 1 h
+    · exact hcopy 2 h
+    · exact hcopy 3 h
     · exact absurd h (hnot_gate _)
+
+/-- `subsetPreimageVerifier` is strictly forward-only (`inv = false` on every query). -/
+theorem subsetPreimageVerifier_isForwardOnly : subsetPreimageVerifier.IsForwardOnly :=
+  fun _ _ hq => (mem_preimageVerifierDesc_query hq).1
+
+/-- Every oracle query emitted by `subsetPreimageVerifier` is uncontrolled (`q.ctrl = none`). -/
+theorem subsetPreimageVerifier_query_ctrl_none {ℓ : ℕ} {q : UnitaryOracleQueryCode}
+    (hq : UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description ℓ).instructions) :
+    q.ctrl = none :=
+  (mem_preimageVerifierDesc_query hq).2.1
+
+/-- Register width of `subsetPreimageVerifier` at input length `ℓ`. -/
+theorem subsetPreimageVerifier_width (ℓ : ℕ) :
+    (subsetPreimageVerifier.description ℓ).width =
+      if ℓ < 6 then ℓ + 1 else 10 * ℓ + 18 := by
+  change (preimageVerifierDesc ℓ).width = _
+  unfold preimageVerifierDesc
+  by_cases h0 : ℓ = 0
+  · subst h0
+    rfl
+  · by_cases hlt : ℓ < 6 <;> simp [h0, hlt]
+
+/-- Witness length of `subsetPreimageVerifier` at input length `ℓ` (`0` for `ℓ < 6`, `4 * ℓ` for
+`6 ≤ ℓ`). -/
+theorem subsetPreimageVerifier_witnessLength (ℓ : ℕ) :
+    (subsetPreimageVerifier.description ℓ).witnessLength = if ℓ < 6 then 0 else 4 * ℓ := by
+  change (preimageVerifierDesc ℓ).witnessLength = _
+  unfold preimageVerifierDesc
+  by_cases h0 : ℓ = 0
+  · subst h0
+    rfl
+  · by_cases hlt : ℓ < 6 <;> simp [h0, hlt]
 
 /-- `subsetPreimageVerifier` makes `0` queries on inputs of length `< 6` and exactly `4` queries
 on every input of length `≥ 6`. -/
 theorem subsetPreimageVerifier_queryCount (ℓ : ℕ) :
     (subsetPreimageVerifier.description ℓ).instructions.queryCount = if ℓ < 6 then 0 else 4 := by
   change (preimageVerifierDesc ℓ).instructions.queryCount = _
-  have h0a : ∀ l : List GateCode,
-      (l.map fun g => UnitaryOracleGateCode.gate (false, g)).countP
-        UnitaryOracleGateCode.isQuery = 0 := fun l => by
-    rw [List.countP_eq_zero]
-    intro g hg
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
-    simp [UnitaryOracleGateCode.isQuery]
   unfold preimageVerifierDesc
+  have h0a := countP_map_gate_eq_zero UnitaryOracleGateCode.isQuery (fun _ => rfl)
   by_cases h0 : ℓ = 0
-  · subst h0; rfl
+  · subst h0
+    rfl
   · by_cases hlt : ℓ < 6
     · simp only [h0, hlt, ↓reduceIte, UnitaryOracleCircuit.queryCount, h0a]
     · simp only [h0, hlt, ↓reduceIte]
       unfold preimageVerifierInstructions UnitaryOracleCircuit.queryCount
       have hcopy1 (r : ℕ) :
           (copyInstructions ℓ r).countP UnitaryOracleGateCode.isQuery = 1 := by
-        unfold copyInstructions
-        simp only [List.countP_append, h0a, zero_add, add_zero]
+        rw [copyInstructions, List.countP_append, List.countP_append, h0a, h0a,
+          zero_add, add_zero]
         rfl
-      simp only [List.countP_append, h0a, hcopy1, zero_add, add_zero]
+      rw [List.countP_append, List.countP_append, List.countP_append,
+        List.countP_append, List.countP_append, h0a, h0a,
+        hcopy1 0, hcopy1 1, hcopy1 2, hcopy1 3]
+
+/-- Number of arity-`m` oracle queries made by `subsetPreimageVerifier` at input length `ℓ`: `4`
+when `6 ≤ ℓ ∧ m = ℓ`, and `0` otherwise. -/
+theorem subsetPreimageVerifier_queryCountAt (ℓ m : ℕ) :
+    (subsetPreimageVerifier.description ℓ).instructions.queryCountAt m =
+      if 6 ≤ ℓ ∧ m = ℓ then 4 else 0 := by
+  by_cases hm : m = ℓ
+  · subst hm
+    have hcongr : (subsetPreimageVerifier.description m).instructions.queryCountAt m =
+        (subsetPreimageVerifier.description m).instructions.queryCount := by
+      refine List.countP_congr fun g hg => ?_
+      cases g with
+      | gate _ => rfl
+      | query q =>
+        simp [UnitaryOracleGateCode.isQueryAt, UnitaryOracleGateCode.isQuery,
+          (mem_preimageVerifierDesc_query hg).2.2]
+    rw [hcongr, subsetPreimageVerifier_queryCount]
+    by_cases h6 : 6 ≤ m
+    · simp [h6, not_lt.2 h6]
+    · simp [h6, Nat.lt_of_not_le h6]
+  · have hzero : (subsetPreimageVerifier.description ℓ).instructions.queryCountAt m = 0 := by
+      rw [UnitaryOracleCircuit.queryCountAt, List.countP_eq_zero]
+      intro g hg hq
+      cases g with
+      | gate _ => cases hq
+      | query q =>
+        exact hm ((of_decide_eq_true hq).symm.trans (mem_preimageVerifierDesc_query hg).2.2)
+    simp [hzero, hm]
 
 /-! #### Exact semantics of a single copy and 4-copy completeness / soundness -/
 
@@ -707,21 +768,21 @@ private theorem readBit_classicalRun_copyHalfZeroTestCodes {W w0 coin out : ℕ}
     ∀ q, q ≠ out → readBit y q = readBit z q := by
   intro y
   have h1' : ∀ (s : Fin W → Bool) (q : ℕ),
-      readBit (GateCode.classicalStep (false, coin, []) s) q =
+      readBit (GateCode.classicalStep ⟨false, coin, []⟩ s) q =
         if q = coin then !readBit s q else readBit s q := fun s q => by
     rw [GateCode.readBit_classicalStep]
     by_cases hq : q = coin
     · subst hq; simp [hcoin]
     · simp [hq]
   have h2 : ∀ (s : Fin W → Bool) (q : ℕ),
-      readBit (GateCode.classicalStep (false, w0, []) s) q =
+      readBit (GateCode.classicalStep ⟨false, w0, []⟩ s) q =
         if q = w0 then !readBit s q else readBit s q := fun s q => by
     rw [GateCode.readBit_classicalStep]
     by_cases hq : q = w0
     · subst hq; simp [hw0]
     · simp [hq]
   have h3 : ∀ (s : Fin W → Bool) (q : ℕ),
-      readBit (GateCode.classicalStep (false, out, [coin, w0]) s) q =
+      readBit (GateCode.classicalStep ⟨false, out, [coin, w0]⟩ s) q =
         if q = out then readBit s q ^^ (readBit s coin && readBit s w0) else readBit s q :=
     fun s q => by
       rw [GateCode.readBit_classicalStep]
@@ -751,22 +812,22 @@ private theorem readBit_preimageFinalAndCodes_zero {n : ℕ} (hn : 6 ≤ n)
   let W := 10 * n + 18
   let fb := 10 * n + 13
   rw [preimageFinalAndCodes, GateCode.classicalRun_append]
-  set y1 := GateCode.classicalStep (false, fb, [6 * n, copyAncBase n 0 + 1]) z
-  set y2 := GateCode.classicalStep (false, fb + 1, [fb, copyAncBase n 1 + 1]) y1
-  set y3 := GateCode.classicalStep (false, fb + 2, [fb + 1, copyAncBase n 2 + 1]) y2
-  set y4 := GateCode.classicalStep (false, fb + 3, [fb + 2, copyAncBase n 3 + 1]) y3
+  set y1 := GateCode.classicalStep ⟨false, fb, [6 * n, copyAncBase n 0 + 1]⟩ z
+  set y2 := GateCode.classicalStep ⟨false, fb + 1, [fb, copyAncBase n 1 + 1]⟩ y1
+  set y3 := GateCode.classicalStep ⟨false, fb + 2, [fb + 1, copyAncBase n 2 + 1]⟩ y2
+  set y4 := GateCode.classicalStep ⟨false, fb + 3, [fb + 2, copyAncBase n 3 + 1]⟩ y3
   have hy_eq : GateCode.classicalRun
-      [ (false, fb, [6 * n, copyAncBase n 0 + 1]),
-        (false, fb + 1, [fb, copyAncBase n 1 + 1]),
-        (false, fb + 2, [fb + 1, copyAncBase n 2 + 1]),
-        (false, fb + 3, [fb + 2, copyAncBase n 3 + 1]) ] z = y4 := rfl
+      [ ⟨false, fb, [6 * n, copyAncBase n 0 + 1]⟩,
+        ⟨false, fb + 1, [fb, copyAncBase n 1 + 1]⟩,
+        ⟨false, fb + 2, [fb + 1, copyAncBase n 2 + 1]⟩,
+        ⟨false, fb + 3, [fb + 2, copyAncBase n 3 + 1]⟩ ] z = y4 := rfl
   rw [hy_eq]
   have hswap := GateCode.readBit_classicalRun_swapWireCodes (width := W)
     (by omega : 0 ≠ fb + 3) (by omega : 0 < W) (by omega : fb + 3 < W) y4
   rw [readBit_of_lt _ (by omega : 0 < W)] at hswap
   refine hswap.trans ?_
   have hstep : ∀ (t c1 c2 : ℕ) (ht : t < W) (s : Fin W → Bool) (q : ℕ),
-      readBit (GateCode.classicalStep (false, t, [c1, c2]) s) q =
+      readBit (GateCode.classicalStep ⟨false, t, [c1, c2]⟩ s) q =
         if q = t then readBit s q ^^ (readBit s c1 && readBit s c2) else readBit s q :=
     fun t c1 c2 ht s q => by
       rw [GateCode.readBit_classicalStep]
@@ -802,11 +863,11 @@ private theorem readBit_preimageFinalAndCodes_zero {n : ℕ} (hn : 6 ≤ n)
 /-- Single-qubit Hadamard evaluation at a basis string `y` with `y k = false`. -/
 private theorem eval_singleHadamard_apply_false {W : ℕ} (k : Fin W) (ψ : Qubits W)
     (y : Fin W → Bool) (hyk : y k = false) :
-    ((Circuit.ofCodes W [(true, k.val, [])]).eval ψ).ofLp y =
+    ((Circuit.ofCodes W [⟨true, k.val, []⟩]).eval ψ).ofLp y =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (ψ.ofLp y + ψ.ofLp (Function.update y k true)) := by
   have hklt : k.val < W := k.isLt
   set e : Fin 1 ↪ Fin W := ⟨![k], fun i j _ => Subsingleton.elim i j⟩
-  have hcode : Circuit.ofCodes W [(true, k.val, [])] = [⟨1, Gate.hadamard, e⟩] := by
+  have hcode : Circuit.ofCodes W [⟨true, k.val, []⟩] = [⟨1, Gate.hadamard, e⟩] := by
     simp only [Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, GateCode.toPlacedGate?,
       dite_eq_left hklt]
     rfl
@@ -868,7 +929,7 @@ private theorem eval_hadamardCodes_apply_zero {W o p : ℕ} (h : o + p ≤ W) (�
   | succ p ih =>
     have hp : o + p ≤ W := by omega
     have hlt : o + p < W := by omega
-    have hsplit : hadamardCodes o (p + 1) = hadamardCodes o p ++ [(true, o + p, [])] := by
+    have hsplit : hadamardCodes o (p + 1) = hadamardCodes o p ++ [⟨true, o + p, []⟩] := by
       simp [hadamardCodes, List.range_succ]
     rw [hsplit, Circuit.ofCodes_append, Circuit.eval_append]
     have hylast : y ⟨o + p, hlt⟩ = false := by
@@ -1001,7 +1062,7 @@ private def InCopyBlock (n r q : ℕ) : Prop :=
 placed gate satisfies `P`. -/
 private theorem gateCode_toPlacedGate?_wires_mem {W : ℕ} {P : ℕ → Prop} (gc : GateCode)
     (pg : PlacedGate W) (hpg : gc.toPlacedGate? W = some pg)
-    (hmem : ∀ w ∈ gc.2.1 :: gc.2.2, P w) (i : Fin pg.arity) : P (pg.wires i).val := by
+    (hmem : ∀ w ∈ gc.target :: gc.controls, P w) (i : Fin pg.arity) : P (pg.wires i).val := by
   rcases gc with ⟨hflag, t, cs⟩
   cases hflag
   · rcases cs with _ | ⟨c1, _ | ⟨c2, _ | _⟩⟩
@@ -1037,7 +1098,7 @@ private theorem gateCode_toPlacedGate?_wires_mem {W : ℕ} {P : ℕ → Prop} (g
 `[w0, w0 + cs.length]`. -/
 private theorem andCodes_wires_mem {P : ℕ → Prop} (cs : List ℕ) (w0 : ℕ)
     (hcs : ∀ c ∈ cs, P c) :
-    ∀ g ∈ GateCode.andCodes cs w0, ∀ u ∈ g.2.1 :: g.2.2,
+    ∀ g ∈ GateCode.andCodes cs w0, ∀ u ∈ g.target :: g.controls,
       P u ∨ (w0 ≤ u ∧ u ≤ w0 + cs.length) := by
   induction cs generalizing w0 with
   | nil =>
@@ -1074,7 +1135,7 @@ private theorem copyInstructions_wires_in_block {n r : ℕ} (hn : 6 ≤ n) (_hr 
   set W := 10 * n + 18
   have hgate_mem (l : List GateCode) (pg : PlacedGate W)
       (hpg : pg ∈ UnitaryOracleCircuit.toCircuit W U
-        (l.map fun g => UnitaryOracleGateCode.gate (false, g))) :
+        (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)) :
       ∃ gc ∈ l, gc.toPlacedGate? W = some pg := by
     rw [UnitaryOracleCircuit.toCircuit_map_gateCode, Circuit.ofCodes, List.mem_filterMap] at hpg
     exact hpg
@@ -1270,7 +1331,7 @@ private theorem copyStep34_avoid {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4) (U : Un
 
 /-- Step 5 (`copyZeroTestToOutCodes n r`) never writes to `coin`. -/
 private theorem copyStep5_ne_coin (n r : ℕ) :
-    ∀ g ∈ copyZeroTestToOutCodes n r, g.2.1 ≠ copyAncBase n r := by
+    ∀ g ∈ copyZeroTestToOutCodes n r, g.target ≠ copyAncBase n r := by
   intro g hg
   unfold copyZeroTestToOutCodes at hg
   rcases List.mem_append.mp hg with hg | hg
@@ -1307,7 +1368,7 @@ private theorem copyInstructions_toCircuit_split {n r : ℕ} (hr : r < 4) (U : U
     let coin := copyCoinFin n r hr
     let out := copyOutFin n r hr
     UnitaryOracleCircuit.toCircuit W U (copyInstructions n r) =
-      (Circuit.ofCodes W [(true, coin.val, [])] ++
+      (Circuit.ofCodes W [⟨true, coin.val, []⟩] ++
           Circuit.ofCodes W (copyHalfZeroTestCodes (n + r * n) coin.val out.val)) ++
         ((UnitaryOracleCircuit.toCircuit W U
             [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩] ++
@@ -1321,7 +1382,7 @@ private theorem copyInstructions_toCircuit_split {n r : ℕ} (hr : r < 4) (U : U
 /-- The zero-test subcircuit of step 5 never writes to `out`. -/
 private theorem copyStep5_zeroTest_ne_out {n r : ℕ} (hr : r < 4) :
     ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2),
-      g.2.1 ≠ copyAncBase n r + 1 := by
+      g.target ≠ copyAncBase n r + 1 := by
   have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
   intro g hg
   unfold GateCode.zeroTestCodes at hg
@@ -1348,7 +1409,8 @@ private theorem copyStep5_classicalRun_out_of_coin_false {n r : ℕ} (_hn : 6 �
     (GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2)) z
   have hu_coin : readBit u (copyAncBase n r) = false := by
     have hne : ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2),
-        g.2.1 ≠ copyAncBase n r := fun g hg => copyStep5_ne_coin n r g (List.mem_append_left _ hg)
+        g.target ≠ copyAncBase n r :=
+      fun g hg => copyStep5_ne_coin n r g (List.mem_append_left _ hg)
     rw [GateCode.readBit_classicalRun_of_forall_ne hne,
       readBit_of_lt _ (by
         have := (copyCoinFin n r hr).isLt
@@ -1360,10 +1422,9 @@ private theorem copyStep5_classicalRun_out_of_coin_false {n r : ℕ} (_hn : 6 �
     simp only [copyAncBase]
     omega
   have hstep := GateCode.readBit_classicalStep
-    (false, copyAncBase n r + 1, [copyAncBase n r, copyAncBase n r + 2]) u (copyAncBase n r + 1)
+    ⟨false, copyAncBase n r + 1, [copyAncBase n r, copyAncBase n r + 2]⟩ u (copyAncBase n r + 1)
   rw [readBit_of_lt _ hout_lt] at hstep
-  simp only [GateCode.target_mk, GateCode.controls_mk,
-    List.all_cons, List.all_nil, Bool.and_true, hu_coin, Bool.false_and,
+  simp only [List.all_cons, List.all_nil, Bool.and_true, hu_coin, Bool.false_and,
     Bool.and_false, Bool.xor_false] at hstep
   exact hstep.trans (by rw [hu_out]; exact readBit_of_lt z hout_lt)
 
@@ -1406,7 +1467,7 @@ private theorem copyStep12_norm_sq_false {n r : ℕ} (_hn : 6 ≤ n) (hr : r < 4
       have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
       omega
     ‖((Circuit.ofCodes W (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval
-        ((Circuit.ofCodes W [(true, coin.val, [])]).eval φ)).ofLp y‖ ^ 2 =
+        ((Circuit.ofCodes W [⟨true, coin.val, []⟩]).eval φ)).ofLp y‖ ^ 2 =
       if y ⟨n + r * n, hwBase_lt⟩ = false then
         (1 / 2 : ℝ) * ‖φ.ofLp (Function.update y out false)‖ ^ 2
       else 0 := by
@@ -1546,7 +1607,7 @@ private theorem copyCircuit_branch_false {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4)
   have hwBase_lt : wBase < W := by
     dsimp only [wBase, W]
     omega
-  let cStep1 := Circuit.ofCodes W [(true, coin.val, [])]
+  let cStep1 := Circuit.ofCodes W [⟨true, coin.val, []⟩]
   let cStep2 := Circuit.ofCodes W (copyHalfZeroTestCodes wBase coin.val out.val)
   let cStep3 := UnitaryOracleCircuit.toCircuit W U
     [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩]
@@ -1615,7 +1676,7 @@ private theorem copyStep12_apply_true {n r : ℕ} (_hn : 6 ≤ n) (hr : r < 4)
     let coin := copyCoinFin n r hr
     let out := copyOutFin n r hr
     ((Circuit.ofCodes W (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval
-      ((Circuit.ofCodes W [(true, coin.val, [])]).eval φ)).ofLp z =
+      ((Circuit.ofCodes W [⟨true, coin.val, []⟩]).eval φ)).ofLp z =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * φ.ofLp (Function.update z coin false) := by
   intro W coin out
   have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
@@ -1649,7 +1710,7 @@ private theorem copyStep12_apply_true {n r : ℕ} (_hn : 6 ≤ n) (hr : r < 4)
     conv_lhs => rw [← hfix]
     exact GateCode.classicalUnrun_classicalRun hcl2 z
   rw [Circuit.eval_ofCodes_apply hcl2, hunfix]
-  set cStep1 := Circuit.ofCodes W [(true, coin.val, [])]
+  set cStep1 := Circuit.ofCodes W [⟨true, coin.val, []⟩]
   set z0 := Function.update z coin false
   have hz0_c : z0 coin = false := Function.update_self ..
   have hz_eq : z = Function.update z0 coin true := by
@@ -1658,7 +1719,7 @@ private theorem copyStep12_apply_true {n r : ℕ} (_hn : 6 ≤ n) (hr : r < 4)
     · subst hj
       rw [Function.update_self, hzc]
     · simp only [z0, Function.update_of_ne hj]
-  have hwf1 : GateCode.WellFormed W (true, coin.val, []) := ⟨coin.isLt, rfl⟩
+  have hwf1 : GateCode.WellFormed W ⟨true, coin.val, []⟩ := ⟨coin.isLt, rfl⟩
   have hket_z : (cStep1.eval (ket z)).ofLp z0 = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
     have h1 := eval_singleHadamard_apply_false coin (ket z) z0 hz0_c
     have hne : z0 ≠ z := fun h => by
@@ -1668,7 +1729,7 @@ private theorem copyStep12_apply_true {n r : ℕ} (_hn : 6 ≤ n) (hr : r < 4)
     rw [ket_apply, ite_eq_right hne, ← hz_eq, ket_apply, ite_eq_left rfl, zero_add, mul_one] at h1
     exact h1
   have hinner_eq : (cStep1.eval φ).ofLp z = inner ℂ (cStep1.eval (ket z)) φ := by
-    have hrev := Circuit.eval_ofCodes_reverse (m := W) (gs := [(true, coin.val, [])])
+    have hrev := Circuit.eval_ofCodes_reverse (m := W) (gs := [⟨true, coin.val, []⟩])
       (fun g hg => by rw [List.mem_singleton.mp hg]; exact hwf1) φ
     rw [List.reverse_singleton] at hrev
     calc (cStep1.eval φ).ofLp z = inner ℂ (ket z) (cStep1.eval φ) := by
@@ -1743,7 +1804,8 @@ private theorem copyStep5_classicalRun_out_iff_witness_zero {n r : ℕ} (_hn : 6
     have hout_lt : copyAncBase n r + 1 < 10 * n + 18 := by simp only [copyAncBase]; omega
     have hu_coin : readBit u (copyAncBase n r) = true := by
       have hne : ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2),
-          g.2.1 ≠ copyAncBase n r := fun g hg => copyStep5_ne_coin n r g (List.mem_append_left _ hg)
+          g.target ≠ copyAncBase n r :=
+        fun g hg => copyStep5_ne_coin n r g (List.mem_append_left _ hg)
       rw [GateCode.readBit_classicalRun_of_forall_ne hne, readBit_of_lt _ hcoin_lt]
       exact hsupp.1
     have hu_out : readBit u (copyAncBase n r + 1) = false := by
@@ -1752,9 +1814,9 @@ private theorem copyStep5_classicalRun_out_iff_witness_zero {n r : ℕ} (_hn : 6
       exact hsupp.2 (copyOutFin n r hr) (by simp only [copyOutFin]; omega)
         (by simp only [copyOutFin]; omega)
     have hstep := GateCode.readBit_classicalStep
-      (false, copyAncBase n r + 1, [copyAncBase n r, copyAncBase n r + 2]) u (copyAncBase n r + 1)
+      ⟨false, copyAncBase n r + 1, [copyAncBase n r, copyAncBase n r + 2]⟩ u (copyAncBase n r + 1)
     rw [readBit_of_lt _ hout_lt] at hstep
-    simp only [GateCode.target_mk, GateCode.controls_mk, hout_lt, true_and, decide_true,
+    simp only [hout_lt, true_and, decide_true,
       Bool.true_and, List.all_cons, List.all_nil, Bool.and_true, hu_coin, hu_out,
       Bool.false_xor] at hstep
     exact hstep.trans hzt
@@ -1877,7 +1939,7 @@ private theorem copyStep34_hadamard_term {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4)
     let coin := copyCoinFin n r hr
     let out := copyOutFin n r hr
     let ψ₂ := (Circuit.ofCodes W (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval
-      ((Circuit.ofCodes W [(true, coin.val, [])]).eval φ)
+      ((Circuit.ofCodes W [⟨true, coin.val, []⟩]).eval φ)
     let cStep3 := UnitaryOracleCircuit.toCircuit W U
       [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩]
     have htail_le : n + r * n + n / 2 + (n - n / 2) ≤ W := by
@@ -1975,7 +2037,7 @@ private theorem copyStep34_apply_of_witness_zero {n r : ℕ} (hn : 6 ≤ n) (hr 
     let coin := copyCoinFin n r hr
     let out := copyOutFin n r hr
     let ψ₂ := (Circuit.ofCodes W (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval
-      ((Circuit.ofCodes W [(true, coin.val, [])]).eval φ)
+      ((Circuit.ofCodes W [⟨true, coin.val, []⟩]).eval φ)
     (((UnitaryOracleCircuit.toCircuit W U
         [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩] ++
       Circuit.ofCodes W (hadamardCodes (n + r * n + n / 2) (n - n / 2))).eval
@@ -2031,7 +2093,7 @@ private theorem copyStep34_support_true {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4) 
     let coin := copyCoinFin n r hr
     let out := copyOutFin n r hr
     let ψ₂ := (Circuit.ofCodes W (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval
-      ((Circuit.ofCodes W [(true, coin.val, [])]).eval φ)
+      ((Circuit.ofCodes W [⟨true, coin.val, []⟩]).eval φ)
     let ψ₄ := (UnitaryOracleCircuit.toCircuit W U
         [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩] ++
       Circuit.ofCodes W (hadamardCodes (n + r * n + n / 2) (n - n / 2))).eval
@@ -2091,7 +2153,7 @@ private theorem copyCircuit_branch_true {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4)
   intro W coin out
   have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
   let wBase := n + r * n
-  let cStep1 := Circuit.ofCodes W [(true, coin.val, [])]
+  let cStep1 := Circuit.ofCodes W [⟨true, coin.val, []⟩]
   let cStep2 := Circuit.ofCodes W (copyHalfZeroTestCodes wBase coin.val out.val)
   let cStep3 := UnitaryOracleCircuit.toCircuit W U
     [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩]
@@ -2452,11 +2514,10 @@ private theorem copyCircuit_preserves_bitProj_zero {n r : ℕ} (hn : 6 ≤ n) (h
       0 := by
   rw [← copyCircuit_comm_bitProj hn hr U q hq b ψ, h0, map_zero]
 
+/-- Witness length of `subsetPreimageVerifier` for input lengths `n ≥ 6` is `4 * n`. -/
 private theorem subsetPreimageVerifier_witnessLength_eq {n : ℕ} (hn : 6 ≤ n) :
     (subsetPreimageVerifier.description n).witnessLength = 4 * n := by
-  change (preimageVerifierDesc n).witnessLength = 4 * n
-  unfold preimageVerifierDesc
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  rw [subsetPreimageVerifier_witnessLength, ite_eq_right (by omega)]
 
 private theorem subsetPreimageVerifier_acceptProb_eq_of_len {n : ℕ} (hn : 6 ≤ n)
     (U : UnitaryOracle) (x : List Bool) (hlen : x.length = n)
@@ -3069,7 +3130,7 @@ private theorem subsetPreimageVerifier_acceptProb_small (U : UnitaryOracle) (x :
   let smallDesc : UnitaryOracleCircuitDescription :=
     { width := x.length + 1, witnessLength := 0,
       instructions := (GateCode.swapWireCodes 0 x.length).map fun g =>
-        UnitaryOracleGateCode.gate (false, g) }
+        UnitaryOracleGateCode.gate ⟨false, g⟩ }
   have hdesc : subsetPreimageVerifier.description x.length = smallDesc := by
     change preimageVerifierDesc x.length = _
     unfold preimageVerifierDesc

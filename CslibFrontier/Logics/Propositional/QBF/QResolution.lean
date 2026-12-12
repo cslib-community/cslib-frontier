@@ -33,7 +33,7 @@ Formalizes proof complexity for quantified Boolean formulas in prenex conjunctiv
 * **QU-Resolution** (`PCNF.IsProof true`, Van Gelder [VanGelder2012]): extends Q-Resolution by also
   permitting universal variables as resolution pivots (still rejecting tautological resolvents).
 * **Soundness, strategy extraction, and completeness**: causal universal winning strategies
-  (`evalPrefStrategy`, `PCNF.IsProof.exists_winningStrategy`), soundness of `QU-Resolution`
+  (`PCNF.evalPrefStrategy`, `PCNF.IsProof.exists_winningStrategy`), soundness of `QU-Resolution`
   (`PCNF.IsProof.soundness`), refutation completeness of `Q-Resolution` (`PCNF.completeness_qRes`),
   and `ClauseDecisionList` strategy extraction (`strategyExtraction_quRes_clauseDL`) following
   Beyersdorff–Chew–Janota [BeyersdorffChewJanota2019].
@@ -41,9 +41,9 @@ Formalizes proof complexity for quantified Boolean formulas in prenex conjunctiv
   - `qParity_quRes_lowerBound`: `2 ^ (n / 8) ≤ 9 * s` for `QU-Resolution` on `QParity_n`.
   - `qDotProduct_quRes_lowerBound`: `2 ^ n ≤ (s + 1) ^ 2` for `QU-Resolution` on `QDotProduct_n`
     via canonical `Cslib.DecisionTree.two_pow_le_depth_add_one_sq_of_isDecisionList_dotProduct`.
-  - `kbkf_quRes_upperBound`, `kbkf_qRes_lowerBound`, `qRes_lt_quRes_kbkf`: `KBKF_n` has `O(n)`-size
-    `QU-Resolution` refutations (`≤ 13 * n`) while every `Q-Resolution` refutation requires size
-    at least `2 ^ (n - 1)`.
+  - `kbkf_quRes_upperBound`, `kbkf_qRes_lowerBound`, `qRes_lt_quRes_kbkf`: for `n ≥ 1`, `KBKF_n` has
+    `O(n)`-size `QU-Resolution` refutations (`≤ 13 * n`) while every `Q-Resolution` refutation
+    requires size at least `2 ^ (n - 1)`.
 
 ## References
 
@@ -637,10 +637,11 @@ private theorem PCNF.exists_quantOf?_of_isAll {Φ : PCNF V} {u : V} (hu : Φ.isA
     · exact ⟨ku, rfl⟩
     · simp [hq] at hu
 
-/-- **Soundness of Q-Resolution and QU-Resolution**: any well-formed `PCNF` refutable in
-`QU-Resolution` (and hence in `Q-Resolution`) evaluates to `false`. -/
+/-- **Soundness of Q-Resolution and QU-Resolution**: any `PCNF` with duplicate-free prefix
+variables (`Φ.prefVars.Nodup`) that is refutable in `QU-Resolution` (and hence in
+`Q-Resolution`) evaluates to `false` under the background assignment `fun _ => false`. -/
 theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clause V)}
-    (hwf : Φ.WellFormed) (hpf : Φ.IsProof allowUniv ls) (hnil : [] ∈ ls) :
+    (hnd : Φ.prefVars.Nodup) (hpf : Φ.IsProof allowUniv ls) (hnil : [] ∈ ls) :
     Φ.toQBF.eval (fun _ => false) = false := by
   refine Bool.eq_false_iff.2 fun htrue => ?_
   have ht : (PCNF.prefixQBF (prefDual Φ.pref) (.not (QBF.ofCNF Φ.matrix))).eval (fun _ => false) =
@@ -649,7 +650,7 @@ theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clau
       (fun _ => false) = true from htrue]
     rfl
   obtain ⟨E, hE⟩ := (prefixQBF_eval_eq_false_iff_exists_winningStrategy (prefDual Φ.pref)
-    (prefVarsList_prefDual Φ.pref ▸ hwf.1) (.not (QBF.ofCNF Φ.matrix)) (fun _ => false)).1 ht
+    (prefVarsList_prefDual Φ.pref ▸ hnd) (.not (QBF.ofCNF Φ.matrix)) (fun _ => false)).1 ht
   have hE_mat : ∀ β : V → Bool,
       Φ.matrix.eval (PCNF.evalPrefStrategy (prefDual Φ.pref) E β (fun _ => false)) = true :=
     fun β => by simpa only [QBF.eval, QBF.eval_ofCNF, Bool.not_eq_false'] using hE β
@@ -682,7 +683,7 @@ theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clau
         have hnt : CNF.isTautClause c = false := h.isTautClause_eq_false hcin
         let b₀ : Bool := !decide ((u, true) ∈ c)
         obtain ⟨ku, hqu⟩ := Φ.exists_quantOf?_of_isAll hu
-        have hagr := evalPrefStrategy_prefDual_update_agree Φ.pref hwf.1 E β (fun _ => false)
+        have hagr := evalPrefStrategy_prefDual_update_agree Φ.pref hnd E β (fun _ => false)
           u b₀ ku hqu
         have hct_ih := ih _ hcin (Function.update β u b₀)
         rw [Clause.eval] at hct_ih
@@ -710,15 +711,16 @@ theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clau
       · exact ih _ hc'
   exact Bool.noConfusion (hclause hpf [] hnil (fun _ => false))
 
-/-- Every well-formed `PCNF` refutable in `QU-Resolution` admits a causal universal winning
-strategy falsifying `Φ.matrix`. -/
+/-- Every `PCNF` with duplicate-free prefix variables (`Φ.prefVars.Nodup`) that is refutable in
+`QU-Resolution` admits a causal universal winning strategy falsifying `Φ.matrix` under the
+background assignment `fun _ => false`. -/
 theorem PCNF.IsProof.exists_winningStrategy {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clause V)}
-    (hwf : Φ.WellFormed) (hpf : Φ.IsProof allowUniv ls) (hnil : [] ∈ ls) :
+    (hnd : Φ.prefVars.Nodup) (hpf : Φ.IsProof allowUniv ls) (hnil : [] ∈ ls) :
     ∃ S : V → (V → Bool) → Bool,
       ∀ α : V → Bool,
         Φ.matrix.eval (PCNF.evalPrefStrategy Φ.pref S α (fun _ => false)) = false := by
-  have hfalse := hpf.soundness hwf hnil
-  obtain ⟨S, hS⟩ := (prefixQBF_eval_eq_false_iff_exists_winningStrategy Φ.pref hwf.1
+  have hfalse := hpf.soundness hnd hnil
+  obtain ⟨S, hS⟩ := (prefixQBF_eval_eq_false_iff_exists_winningStrategy Φ.pref hnd
     (QBF.ofCNF Φ.matrix) (fun _ => false)).1 hfalse
   refine ⟨S, fun α => ?_⟩
   have h := hS α
@@ -1034,7 +1036,7 @@ theorem PCNF.completeness_qRes {Φ : PCNF V} (hwf : Φ.WellFormed)
 theorem PCNF.refutable_iff_eval_false {Φ : PCNF V} (hwf : Φ.WellFormed) :
     (∃ ls : List (Clause V), Φ.IsProof false ls ∧ [] ∈ ls) ↔
       Φ.toQBF.eval (fun _ => false) = false :=
-  ⟨fun ⟨_, hpf, hnil⟩ => hpf.soundness hwf hnil, PCNF.completeness_qRes hwf⟩
+  ⟨fun ⟨_, hpf, hnil⟩ => hpf.soundness hwf.1 hnil, PCNF.completeness_qRes hwf⟩
 
 end SoundnessCompleteness
 
@@ -3017,7 +3019,7 @@ theorem kbkf_quRes_upperBound (n : ℕ) (hn : 1 ≤ n) :
 theorem kbkfPCNF_eval_false (n : ℕ) : (kbkfPCNF n).toQBF.eval (fun _ => false) = false := by
   by_cases hn : 1 ≤ n
   · obtain ⟨ls, hpf, hnil, _⟩ := kbkf_quRes_upperBound n hn
-    exact PCNF.IsProof.soundness (kbkfPCNF_wellFormed n) hpf hnil
+    exact PCNF.IsProof.soundness (kbkfPCNF_wellFormed n).1 hpf hnil
   · have hn0 : n = 0 := by omega
     subst hn0
     refine PCNF.eval_toQBF_eq_false_of_winningStrategy (kbkfPCNF_wellFormed 0).1

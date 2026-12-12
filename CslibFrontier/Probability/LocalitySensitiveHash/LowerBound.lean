@@ -157,8 +157,8 @@ private theorem bernoulliAverage_weight_pred_le_sum_filter {ι : Type*} [Fintype
 /-- Upper-tail Hoeffding bound for the Hamming weight under `bernoulliAverage p`: for
 `p ∈ [0, 1]` and `t ≥ 0`, the probability that `weight z > p * |ι| + t` is at most
 `exp (-2 * t ^ 2 / |ι|)`. -/
-private theorem bernoulliAverage_weight_gt_le_exp {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {p t : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht : 0 ≤ t) :
+private theorem bernoulliAverage_weight_gt_le_exp {ι : Type*} [Fintype ι] [Nonempty ι]
+    [DecidableEq ι] {p t : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht : 0 ≤ t) :
     bernoulliAverage p (fun z : ι → Bool =>
         if (Fintype.card ι : ℝ) * p + t < (BitString.weight z : ℝ) then (1 : ℝ) else 0) ≤
       Real.exp (-2 * t ^ 2 / Fintype.card ι) :=
@@ -166,13 +166,13 @@ private theorem bernoulliAverage_weight_gt_le_exp {ι : Type*} [Fintype ι] [Dec
       (P := fun k : ℕ => (Fintype.card ι : ℝ) * p + t < (k : ℝ))
       (Q := fun k : ℕ => t ≤ (k : ℝ) - (Fintype.card ι : ℝ) * p)
       fun _ hk => by linarith).trans
-    (Cslib.sum_filter_le_sub_choose_mul_pow_le (Fintype.card ι) hp0 hp1 ht)
+    (Cslib.sum_filter_le_sub_choose_mul_pow_le (Fintype.card ι) Fintype.card_pos hp0 hp1 ht)
 
 /-- Lower-tail Hoeffding bound for the Hamming weight under `bernoulliAverage p`: for
 `p ∈ [0, 1]` and `t ≥ 0`, the probability that `weight z < p * |ι| - t` is at most
 `exp (-2 * t ^ 2 / |ι|)`. -/
-private theorem bernoulliAverage_weight_lt_le_exp {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {p t : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht : 0 ≤ t) :
+private theorem bernoulliAverage_weight_lt_le_exp {ι : Type*} [Fintype ι] [Nonempty ι]
+    [DecidableEq ι] {p t : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht : 0 ≤ t) :
     bernoulliAverage p (fun z : ι → Bool =>
         if (BitString.weight z : ℝ) < (Fintype.card ι : ℝ) * p - t then (1 : ℝ) else 0) ≤
       Real.exp (-2 * t ^ 2 / Fintype.card ι) :=
@@ -180,7 +180,7 @@ private theorem bernoulliAverage_weight_lt_le_exp {ι : Type*} [Fintype ι] [Dec
       (P := fun k : ℕ => (k : ℝ) < (Fintype.card ι : ℝ) * p - t)
       (Q := fun k : ℕ => t ≤ (Fintype.card ι : ℝ) * p - (k : ℝ))
       fun _ hk => by linarith).trans
-    (Cslib.sum_filter_le_mul_sub_choose_mul_pow_le (Fintype.card ι) hp0 hp1 ht)
+    (Cslib.sum_filter_le_mul_sub_choose_mul_pow_le (Fintype.card ι) Fintype.card_pos hp0 hp1 ht)
 
 /-! ### Section 2: Linking `IsLocalitySensitive` to `avgCorrelatedCollisionProb` -/
 

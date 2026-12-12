@@ -39,11 +39,11 @@ theorem computableInSpace_decision {E : ScheduleSearch.Evaluator} {M : MultiTape
       (fun a => decide ((M.runFrom (Cfg.init M.q₀ (enc a)) (τ a)).output = [true]))
       enc encBool time (fun a => c * space k A P (enc a).length (τ a)) := by
   classical
-  choose clock hpre hhalt hout hsize using fun a =>
+  choose clock _ hhalt hout hsize using fun a =>
     exists_first_decision P hE (enc a) (τ a) (hτ a)
   have hM := machine_linearSpace E k P
   refine QueryMachine.computableInSpace (encS := encState E) (machine E k P)
-    hM.query hM.next hM.emit hM.halted hM.finish clock hhalt hpre ?_
+    hM.query hM.next hM.emit hM.halted hM.finish clock hhalt ?_
     (fun a => space k A P (enc a).length (τ a)) ?_ ⟨1, ?_⟩
   · intro w
     exact (hout w).symm

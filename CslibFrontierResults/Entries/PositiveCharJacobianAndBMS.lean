@@ -19,11 +19,10 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
   topic := "algebraic complexity"
   sources := [
     { paper := BeeckenMittmannSaxena2013,
-      theorem := "Section 2.2 Lemma 7 and Theorem 6 (Jacobian criterion), Section 3 Theorem 12 & \
-        Corollary 13, Section 3.1 Lemma 14, and Section 3.2 Lemma 16",
-      locator := "arXiv:1102.2789v1 (SHA-256 6d119f11), Section 2.1 Theorem 4 p. 5, Section 2.2 \
-        Theorem 6 & Lemma 7 pp. 5–6, Section 3 pp. 7–10, Appendix A.2 pp. 20–22, and Appendix B \
-        pp. 24–28" }
+      theorem := "Section 2.1 Theorem 4, Section 2.2 Theorem 6 and Lemma 7, Section 3 Theorem 12 \
+        and Corollary 13, Section 3.1 Lemma 14, and Section 3.2 Lemma 16",
+      locator := "arXiv:1102.2789v1, pp. 5–10 (proofs in Appendices A.2, B.1, B.2, \
+        pp. 21–22, 24, 26–28)" }
   ]
   theorems := [
     MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero,
@@ -31,16 +30,15 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
     MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff,
     MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff
   ]
-  review := .recorded
-  reviewNote := "Primary-source locators verified by authoring pass against \
-    BeeckenMittmannSaxena2013 arXiv:1102.2789v1 (SHA-256 6d119f11, Section 2.1 Thm 4 p. 5, \
-    Section 2.2 Thm 6 & Lemma 7 pp. 5–6, Section 3 pp. 7–10, Appendix A.2 pp. 20–22, Appendix B \
-    pp. 24–28); Information and Computation 222 journal pagination and historical monograph \
-    Perron1927 (Algebra I: Die Grundlagen) were not inspected locally. Independent non-author \
-    6-point statement-and-definition check by agent up-rev-12180-r3 (not human review; \
-    primary-source PDFs not inspected in that pass) at \
-    https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
-    awaiting independent non-author verification of the pinned PDF locators."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 4 theorems and \
+    bmsVandermondeHom/Jacobian definitions for faithfulness and non-vacuity. Verified \
+    BeeckenMittmannSaxena2013 (arXiv:1102.2789v1, https://arxiv.org/pdf/1102.2789v1.pdf, \
+    SHA-256 6d119f1161aaae48) at §2.1 Thm. 4 (p. 5), §2.2 Thm. 6 & Lemma 7 (p. 6; App. A.2 \
+    pp. 21–22), §3 Thm. 12 (p. 7) & Cor. 13 (p. 8), §3.1 Lemma 14 (p. 8; App. B.1 p. 24), and \
+    §3.2 Lemma 16 (p. 10; App. B.2 pp. 26–28). Information and Computation 222 journal \
+    pagination and Perron1927 were not checked."
   scope := "Over any field F (including imperfect fields of positive characteristic), proves \
     universal separable Jacobi soundness (algebraicIndependent_of_exists_jacobian_minor_ne_zero, \
     matching BMS Lemma 7), the sharp Perron–BMS large-characteristic Jacobian criterion \
@@ -49,8 +47,9 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
     m × m minor, matching BMS Theorem 6 with Perron's 1927 annihilator degree bound proved inline; \
     Perron1927 uninspected locally), and existential n → #B degree-nonincreasing faithful variable \
     reductions over explicit Schwartz–Zippel grids Sc, Sv preserving all polynomial relations on f \
-    (exists_coordFreezeHom_aeval_eq_zero_iff, cf. BMS Lemma 14; and \
-    exists_bmsVandermondeHom_aeval_eq_zero_iff via bmsVandermondeHom sending \
+    (exists_coordFreezeHom_aeval_eq_zero_iff, assuming p = 0 ∨ ∏ i ∈ B, max 1 (f i).totalDegree \
+    < p, unlike BMS §3.1 Lemma 14 which holds in arbitrary characteristic over infinite fields; \
+    and exists_bmsVandermondeHom_aeval_eq_zero_iff via bmsVandermondeHom sending \
     X j ↦ c j + ∑ l, v j ^ (l + 1) * X l, an affine grid-parametrized counterpart of BMS §3.2 \
     Lemma 16 rather than the univariate mod-(t^p - 1) blackbox hitting-set construction Ψ_{D,p,c} \
     for PIT Theorems 1–3)."
@@ -61,21 +60,19 @@ register_result "multivariate-mason-stothers-radical-degree-bound" where
   sources := [
     { paper := Snyder2000,
       theorem := "Lemma and Theorem (Mason's Theorem, generalized to multivariate polynomials)",
-      locator := "Elemente der Mathematik 55(3), 2000, pp. 93–94 \
-        (EMS Press PDF, SHA-256 012e63db)" }
+      locator := "Elem. Math. 55(3), pp. 93–94 (EMS Press open PDF)" }
   ]
   theorems := [
     MvPolynomial.max_totalDegree_lt_sum_prime_totalDegree_of_three_term
   ]
-  review := .recorded
-  reviewNote := "Primary-source locator verified by authoring pass against Snyder2000 \
-    Elemente der Mathematik 55(3), pp. 93–94 (EMS Press PDF, SHA-256 012e63db); historical \
-    origins Stothers1981 (Q. J. Math. 32(3):349–370) and Mason1984 (LMS Lecture Note Series 96) \
-    are paywalled and were not inspected locally. Independent non-author 6-point \
-    statement-and-definition check by agent up-rev-12180-r3 (not human review; primary-source \
-    PDFs not inspected in that pass) at \
-    https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
-    awaiting independent non-author verification of the pinned PDF locator."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked \
+    max_totalDegree_lt_sum_prime_totalDegree_of_three_term for faithfulness and non-vacuity. \
+    Verified Snyder2000 against open EMS Press PDF \
+    (https://www.ems-ph.org/journals/show_pdf.php?issn=0013-6018&vol=55&iss=3&rank=1, SHA-256 \
+    012e63dbe3d95a8c): Lemma (pp. 93–94) and Theorem (Mason's Theorem, p. 94). Paywalled \
+    historical origins Stothers1981 and Mason1984 remain credited in scope."
   scope := "Over any field F of characteristic p with p = 0 or max_i deg(T_i) < p, if \
     T₁, T₂, T₃ ∈ MvPolynomial (Fin n) F are nonzero with T₁ + T₂ + T₃ = 0, IsRelPrime T₁ T₂, and \
     0 < max_i deg(T_i), then any finite set S containing an associate of every prime factor of \

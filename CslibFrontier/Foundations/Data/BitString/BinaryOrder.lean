@@ -47,7 +47,7 @@ private theorem binaryValue_highBits {w : ℕ} (x : Fin (2 ^ w)) :
   unfold highBits
   simp only [min_eq_left hx]
   change binaryValue (List.ofFn fun i => (equivFin w).symm x i.rev) = x
-  rw [← List.reverse_ofFn, binaryValue_reverse_ofFn, Equiv.apply_symm_apply]
+  rw [← Cslib.ForMathlib.List.reverse_ofFn, binaryValue_reverse_ofFn, Equiv.apply_symm_apply]
 
 /-- Within the indicated width, numeric order agrees with lexicographic order on the words. -/
 theorem strictMono_highBits (w : ℕ) :

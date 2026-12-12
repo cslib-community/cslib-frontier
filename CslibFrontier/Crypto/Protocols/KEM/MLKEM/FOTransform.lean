@@ -11,19 +11,15 @@ public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Security
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.Failure
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Fallback
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Lazy
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Pushforward
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
 import CslibFrontier.Languages.Probabilistic.Simulation.Log
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Product.Reindex
@@ -64,6 +60,20 @@ security are addressed in downstream modules / #5204).
   matrix `A` in place of `ρ`/`XOF`, fair-coin CBD in place of `PRF`, `G` returning `Coins P`
   directly instead of a 32-byte seed, and coefficient-form keys/ciphertexts without
   `ByteEncode`/§7 input-validation checks (open gaps tracked in #5293 and #5204).
+
+## Implementation notes
+
+* **Eager/lazy bridge**: `eval_mlkemRoIndCcaGame_eq_eager` rewrites the lazy cache-based game
+  `mlkemRoIndCcaGame` to the full-table eager game `mlkemEagerIndCcaGame` via
+  `RandomOracle.eval_run_interpret_eq_complete_bind`.
+* **Fallback decoupling (Hop 1)**: `mlkem_advantage_eagerIndCcaGame_eagerFbGame_le` replaces
+  implicit-rejection answers `J(dk.seed, c)` with an independent fallback table `Jfb : CT → K`
+  using `OracleComp.IdenticalUntilBad` and seed-query logging (`mlkemLogZ`), losing at most
+  `qJ * pSeed` per world.
+* **Reduction to `FO-notbot` (Hop 2)**: `mlkem_eagerFbGame_eq_fo_eagerFbGame` identifies
+  `mlkemEagerFbGame` identically with `FujisakiOkamoto.Scheme.eagerFbGame` played by
+  `mlkemToFoAdversary`, gluing the `H(pk)` slice of `G` from `FO-notbot`'s `(G_fo, H_fo)` tables
+  via `mlkemGlueG`.
 
 ## Main definitions
 
@@ -153,28 +163,6 @@ structure MLKEMRandomizedROAdversary (PK M R Hk Z CT K : Type) where
   /-- Oracle adversary parameterized by its sampled random coins. -/
   run : Coins → MLKEMROAdversary PK M R Hk Z CT K
 
-/-- Play a two-world game by sampling the adversary's coins first. -/
-@[expose] def MLKEMRandomizedROAdversary.play {PK M R Hk Z CT K : Type}
-    (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K)
-    (game : MLKEMROAdversary PK M R Hk Z CT K → Bool → ProbComp Bool) (b : Bool) :
-    ProbComp Bool := do
-  let ω ← A.coins
-  game (A.run ω) b
-
-/-- Query bounds `(qG, qJ)` on `G` and `J` calls (decapsulation calls are unbounded). -/
-@[expose] def MLKEMROQueryBounds {PK M R Hk Z CT K : Type}
-    (A : MLKEMROAdversary PK M R Hk Z CT K) (qG qJ : ℕ) : Prop :=
-  ∀ ch,
-    OracleComp.IsCostBounded
-      (fun (q : MLKEMROQuery M Hk Z CT) => match q with | .G _ => 1 | _ => 0) (A ch) qG ∧
-    OracleComp.IsCostBounded
-      (fun (q : MLKEMROQuery M Hk Z CT) => match q with | .J _ => 1 | _ => 0) (A ch) qJ
-
-/-- Coin-uniform query bounds `(qG, qJ)` for a randomized adversary. -/
-@[expose] def MLKEMRandomizedROAdversary.QueryBounds {PK M R Hk Z CT K : Type}
-    (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) (qG qJ : ℕ) : Prop :=
-  ∀ ω, MLKEMROQueryBounds (A.run ω) qG qJ
-
 /-- Lazy caches for `G` and `J` in the `MLKEMTransform` ROM IND-CCA2 game. -/
 structure MLKEMROCache (M R Hk Z CT K : Type) where
   /-- Association list caching random-oracle outputs of `G`. -/
@@ -186,8 +174,36 @@ structure MLKEMROCache (M R Hk Z CT K : Type) where
 abbrev MLKEMROSpec (M R Hk Z CT K : Type) :=
   (fun _ : M × Hk => K × R) ⊕ₒ (fun _ : Z × CT => K)
 
+section
+
+variable {PK SK M R Hk Z CT K : Type}
+
+/-- Play a two-world game by sampling the adversary's coins first. -/
+@[expose] def MLKEMRandomizedROAdversary.play
+    (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K)
+    (game : MLKEMROAdversary PK M R Hk Z CT K → Bool → ProbComp Bool) (b : Bool) :
+    ProbComp Bool := do
+  let ω ← A.coins
+  game (A.run ω) b
+
+/-- Query bounds `(qG, qJ)` on `G` and `J` calls (decapsulation calls are unbounded). -/
+structure MLKEMROQueryBounds (A : MLKEMROAdversary PK M R Hk Z CT K) (qG qJ : ℕ) : Prop where
+  /-- Every challenge execution makes at most `qG` queries to `G`. -/
+  boundG : ∀ ch,
+    OracleComp.IsCostBounded
+      (fun (q : MLKEMROQuery M Hk Z CT) => match q with | .G _ => 1 | _ => 0) (A ch) qG
+  /-- Every challenge execution makes at most `qJ` queries to `J`. -/
+  boundJ : ∀ ch,
+    OracleComp.IsCostBounded
+      (fun (q : MLKEMROQuery M Hk Z CT) => match q with | .J _ => 1 | _ => 0) (A ch) qJ
+
+/-- Coin-uniform query bounds `(qG, qJ)` for a randomized adversary. -/
+@[expose] def MLKEMRandomizedROAdversary.QueryBounds
+    (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) (qG qJ : ℕ) : Prop :=
+  ∀ ω, MLKEMROQueryBounds (A.run ω) qG qJ
+
 /-- Monadic implicit-rejection decapsulation program making oracle calls to `(G, J)`. -/
-@[expose] def mlkemDecapsM {PK SK M R Hk Z CT K : Type} [DecidableEq CT]
+@[expose] def mlkemDecapsM [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (dk : MLKEMTransform.DecapsKey PK SK Hk Z) (c : CT) :
     OracleComp (MLKEMROSpec M R Hk Z CT K) (Option K) :=
   match pke.dec dk.sk c with
@@ -199,10 +215,9 @@ abbrev MLKEMROSpec (M R Hk Z CT K : Type) :=
 
 /-- Stateful lazy random-oracle and challenge-punctured decapsulation handler for
 `mlkemRoIndCcaGame`. -/
-@[expose] def mlkemRoHandler {PK SK M R Hk Z CT K : Type} [DecidableEq M] [DecidableEq Hk]
-    [DecidableEq Z] [DecidableEq CT] (pke : ExplicitCoinPKE PK SK M R CT)
-    (sampleKey : ProbComp K) (dk : MLKEMTransform.DecapsKey PK SK Hk Z) (cStar : CT)
-    (q : MLKEMROQuery M Hk Z CT) :
+@[expose] def mlkemRoHandler [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
+    (pke : ExplicitCoinPKE PK SK M R CT) (sampleKey : ProbComp K)
+    (dk : MLKEMTransform.DecapsKey PK SK Hk Z) (cStar : CT) (q : MLKEMROQuery M Hk Z CT) :
     StateT (MLKEMROCache M R Hk Z CT K) ProbComp (MLKEMROResp R K q) :=
   let gOracle : M × Hk → StateT (MLKEMROCache M R Hk Z CT K) ProbComp (K × R) := fun x st => do
     let (kr, g') ← (Cslib.memoize (fun _ =>
@@ -221,10 +236,10 @@ abbrev MLKEMROSpec (M R Hk Z CT K : Type) :=
 /-- Lazy executable single-challenge classical-ROM IND-CCA2 game for `MLKEMTransform`: calls
 `MLKEMTransform.keyGenWith`, programs `(K*, r*) = G(m*, H(pk))`, and answers decapsulation via
 `mlkemDecapsM` with challenge puncturing at `cStar`. -/
-@[expose] def mlkemRoIndCcaGame {PK SK M R Hk Z CT K : Type} [DecidableEq M] [DecidableEq Hk]
-    [DecidableEq Z] [DecidableEq CT] (pke : ExplicitCoinPKE PK SK M R CT)
-    (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z) (sampleKey : ProbComp K)
-    (H : PK → Hk) (A : MLKEMROAdversary PK M R Hk Z CT K) (b : Bool) : ProbComp Bool := do
+@[expose] def mlkemRoIndCcaGame [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
+    (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
+    (sampleKey : ProbComp K) (H : PK → Hk) (A : MLKEMROAdversary PK M R Hk Z CT K) (b : Bool) :
+    ProbComp Bool := do
   let (pk, dk) ← MLKEMTransform.keyGenWith pke sampleSeed H
   let mStar ← sampleMsg
   let rStar ← pke.sampleCoins
@@ -240,7 +255,7 @@ abbrev MLKEMROSpec (M R Hk Z CT K : Type) :=
 
 /-- Two-world classical-ROM IND-CCA2 distinguishing advantage (`Experiment.advantage`, twice the
 hidden-bit advantage `|Pr[b' = b] - 1/2|`) for `MLKEMTransform`. -/
-@[expose] noncomputable def mlkemIndCcaRomAdvantage {PK SK M R Hk Z CT K : Type}
+@[expose] noncomputable def mlkemIndCcaRomAdvantage
     [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
     (sampleKey : ProbComp K) (H : PK → Hk) (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) :
@@ -251,36 +266,35 @@ hidden-bit advantage `|Pr[b' = b] - 1/2|`) for `MLKEMTransform`. -/
 
 /-! #### Eager/lazy equivalence for `mlkemRoIndCcaGame` -/
 
-private noncomputable def mlkemGTable {PK SK M R Hk CT K : Type}
-    [Fintype M] [Fintype Hk] [Finite R] [Finite K]
+private noncomputable def mlkemGTable [Fintype M] [Fintype Hk] [Finite R] [Finite K]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleKey : ProbComp K) :
     PMF (M × Hk → K × R) :=
   pi fun _ => ProbComp.eval (Prod.mk <$> sampleKey <*> pke.sampleCoins)
 
-private noncomputable def mlkemJTable {Z CT K : Type} [Fintype Z] [Fintype CT] [Finite K]
+private noncomputable def mlkemJTable [Fintype Z] [Fintype CT] [Finite K]
     (sampleKey : ProbComp K) : PMF (Z × CT → K) :=
   pi fun _ => ProbComp.eval sampleKey
 
-private def mlkemHashG {M R Hk Z CT K : Type} [DecidableEq M] [DecidableEq Hk]
+private def mlkemHashG [DecidableEq M] [DecidableEq Hk]
     (sampleKey : ProbComp K) (sampleCoins : ProbComp R) (x : M × Hk) :
     StateT (MLKEMROCache M R Hk Z CT K) ProbComp (K × R) :=
   RandomOracle.zoomStateT MLKEMROCache.gCache (fun st c => { st with gCache := c })
     (memoize (fun _ => Prod.mk <$> sampleKey <*> sampleCoins) x)
 
-private def mlkemHashJ {M R Hk Z CT K : Type} [DecidableEq Z] [DecidableEq CT]
+private def mlkemHashJ [DecidableEq Z] [DecidableEq CT]
     (sampleKey : ProbComp K) (x : Z × CT) :
     StateT (MLKEMROCache M R Hk Z CT K) ProbComp K :=
   RandomOracle.zoomStateT MLKEMROCache.jCache (fun st c => { st with jCache := c })
     (memoize (fun _ => sampleKey) x)
 
-private noncomputable def mlkemEagerHandler {PK SK M R Hk Z CT K : Type} [DecidableEq CT]
+private noncomputable def mlkemEagerHandler [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (G : M × Hk → K × R) (J : Z × CT → K)
     (dk : MLKEMTransform.DecapsKey PK SK Hk Z) (cStar : CT) (q : MLKEMROQuery M Hk Z CT) :
     PMF (MLKEMROResp R K q) :=
   MLKEMROQuery.dispatch (PMF.pure ∘ G) (PMF.pure ∘ J)
     (fun c => PMF.pure (some (MLKEMTransform.decapsWith pke G J dk c))) cStar q
 
-private noncomputable def mlkemEagerIndCcaGame {PK SK M R Hk Z CT K : Type}
+private noncomputable def mlkemEagerIndCcaGame
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
     (sampleKey : ProbComp K) (H : PK → Hk) (A : MLKEMROAdversary PK M R Hk Z CT K) (b : Bool) :
@@ -293,7 +307,7 @@ private noncomputable def mlkemEagerIndCcaGame {PK SK M R Hk Z CT K : Type}
   OracleComp.interpret (mlkemEagerHandler pke G J dk cStar)
     (A ⟨pk, cStar, if b then kRand else kReal⟩)
 
-private theorem interpret_mlkemDecapsM {PK SK M R Hk Z CT K : Type} [DecidableEq CT]
+private theorem interpret_mlkemDecapsM [DecidableEq CT]
     {n : Type → Type} [Monad n] [LawfulMonad n]
     (oracle : (q : (M × Hk) ⊕ (Z × CT)) → n (MLKEMROSpec M R Hk Z CT K q))
     (pke : ExplicitCoinPKE PK SK M R CT) (dk : MLKEMTransform.DecapsKey PK SK Hk Z) (c : CT) :
@@ -310,7 +324,7 @@ private theorem interpret_mlkemDecapsM {PK SK M R Hk Z CT K : Type} [DecidableEq
   · simp only [OracleComp.interpret_bind, OracleComp.interpret_query]
     exact congrArg _ (funext fun _ => by split_ifs <;> simp)
 
-private theorem mlkemDecapsM_eager_eq {PK SK M R Hk Z CT K : Type} [DecidableEq CT]
+private theorem mlkemDecapsM_eager_eq [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (G : M × Hk → K × R) (J : Z × CT → K)
     (dk : MLKEMTransform.DecapsKey PK SK Hk Z) (c : CT) :
     OracleComp.interpret (OracleComp.sumHandler (fun x => PMF.pure (G x))
@@ -324,12 +338,12 @@ private theorem mlkemDecapsM_eager_eq {PK SK M R Hk Z CT K : Type} [DecidableEq 
     simp only [_root_.PMF.pure_bind]
     split_ifs with henc <;> simp [Functor.map, henc]
 
-private abbrev mlkemRoTables {M R Hk Z CT K : Type} [DecidableEq M] [DecidableEq Hk]
-    [DecidableEq Z] [DecidableEq CT] (st : MLKEMROCache M R Hk Z CT K) :
+private abbrev mlkemRoTables [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
+    (st : MLKEMROCache M R Hk Z CT K) :
     RandomOracle.Cache (MLKEMROSpec M R Hk Z CT K) :=
   RandomOracle.Cache.sum (RandomOracle.ofList st.gCache) (RandomOracle.ofList st.jCache)
 
-private theorem eval_mlkemHash_map_tables {M R Hk Z CT K : Type}
+private theorem eval_mlkemHash_map_tables
     [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
     (sampleKey : ProbComp K) (sampleCoins : ProbComp R)
     (q : (M × Hk) ⊕ (Z × CT)) (st : MLKEMROCache M R Hk Z CT K) :
@@ -349,7 +363,7 @@ private theorem eval_mlkemHash_map_tables {M R Hk Z CT K : Type}
       (fun st c => { st with jCache := c }) sampleKey x st (fun k => k) mlkemRoTables
       (fun c => RandomOracle.Cache.sum (RandomOracle.ofList st.gCache) c) (fun _ => rfl)
 
-private theorem eval_mlkemRoHandler_run_eq {PK SK M R Hk Z CT K : Type}
+private theorem eval_mlkemRoHandler_run_eq
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleKey : ProbComp K) (H : PK → Hk)
@@ -373,6 +387,7 @@ private theorem eval_mlkemRoHandler_run_eq {PK SK M R Hk Z CT K : Type}
     | .G x => OracleComp.query (spec := MLKEMROSpec M R Hk Z CT K) (.inl x)
     | .J x => OracleComp.query (spec := MLKEMROSpec M R Hk Z CT K) (.inr x)
     | .decaps c => if c = cStar then pure none else mlkemDecapsM pke dk c
+  -- Factor `mlkemRoHandler` through `prog` and the sum of the two lazy `(G, J)` cache handlers.
   have hcomp : OracleComp.interpret (mlkemRoHandler pke sampleKey dk cStar)
         (A ⟨dk.pk, cStar, if b then kRand else kReal⟩) =
       OracleComp.interpret
@@ -388,13 +403,14 @@ private theorem eval_mlkemRoHandler_run_eq {PK SK M R Hk Z CT K : Type}
       · simp [mlkemRoHandler, prog, hc]
       · simp only [mlkemRoHandler, prog, hc, ↓reduceIte]
         rfl
+  -- Switch from lazy memoization to completion of the initial `(G, J)` cache tables.
   rw [hcomp, RandomOracle.eval_run_interpret_eq_complete_bind _ _ mlkemRoTables
       (eval_mlkemHash_map_tables sampleKey pke.sampleCoins),
     ← RandomOracle.complete_ofList_singleton (distribution := dG) (mStar, H dk.pk) (kReal, rStar),
-    show pi dJ = RandomOracle.complete dJ (RandomOracle.ofList []) from by
-      rw [RandomOracle.ofList_nil]; rfl,
+    ← RandomOracle.complete_empty (distribution := dJ), ← RandomOracle.ofList_nil,
     ← RandomOracle.bind_complete_sum]
   congr 1 with t : 1
+  -- Match the completed table lookup with `mlkemEagerHandler` on each query constructor.
   have hsplit : (fun q => _root_.PMF.pure (t q)) = OracleComp.sumHandler
       (fun x => _root_.PMF.pure (t (.inl x))) (fun x => _root_.PMF.pure (t (.inr x))) := by
     funext q
@@ -411,7 +427,7 @@ private theorem eval_mlkemRoHandler_run_eq {PK SK M R Hk Z CT K : Type}
     · simp only [prog, hc, ↓reduceIte, mlkemEagerHandler, MLKEMROQuery.dispatch]
       exact mlkemDecapsM_eager_eq pke _ _ dk c
 
-private theorem eval_mlkemRoIndCcaGame_eq_eager {PK SK M R Hk Z CT K : Type}
+private theorem eval_mlkemRoIndCcaGame_eq_eager
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
@@ -430,28 +446,25 @@ private theorem eval_mlkemRoIndCcaGame_eq_eager {PK SK M R Hk Z CT K : Type}
   have hprod : ProbComp.eval (Prod.mk <$> sampleKey <*> pke.sampleCoins) =
       (ProbComp.eval sampleKey).bind fun k => (ProbComp.eval pke.sampleCoins).map (k, ·) := by
     simp [Seq.seq, ProbComp.eval_bind, ProbComp.eval_map, _root_.PMF.map]
-  have hstep (rStar : R) (kReal kRand : K) :
-      (ProbComp.eval ((OracleComp.interpret (mlkemRoHandler pke sampleKey
-          ⟨ks.2, ks.1, H ks.1, z⟩ (pke.encDet ks.1 mStar rStar))
-        (A ⟨ks.1, pke.encDet ks.1 mStar rStar, if b then kRand else kReal⟩)).run
-        { gCache := [((mStar, H ks.1), (kReal, rStar))], jCache := [] })).bind
-        (fun x => _root_.PMF.pure x.1) =
-      (pi (Function.update dG (mStar, H ks.1) (_root_.PMF.pure (kReal, rStar)))).bind fun G =>
-        (pi dJ).bind fun J =>
-          OracleComp.interpret (mlkemEagerHandler pke G J ⟨ks.2, ks.1, H ks.1, z⟩
-            (pke.encDet ks.1 mStar rStar))
-            (A ⟨ks.1, pke.encDet ks.1 mStar rStar, if b then kRand else kReal⟩) :=
+  -- Replace the lazy game execution with the programmed-point eager completion.
+  have hstep (rStar : R) (kReal kRand : K) :=
     eval_mlkemRoHandler_run_eq pke sampleKey H A b ⟨ks.2, ks.1, H ks.1, z⟩
       (pke.encDet ks.1 mStar rStar) mStar rStar kReal kRand
+  simp only [_root_.PMF.map, Function.comp_def] at hstep
   simp only [hstep]
   dsimp only [mlkemGTable, mlkemJTable]
+  -- Fold the programmed `(mStar, H pk)` entry back into the full product table `pi dG`.
   rw [← bind_pi_update dG (mStar, H ks.1) fun kr G =>
     (pi dJ).bind fun J => (ProbComp.eval sampleKey).bind fun kRand =>
       OracleComp.interpret (mlkemEagerHandler pke G J ⟨ks.2, ks.1, H ks.1, z⟩
         (pke.encDet ks.1 mStar kr.2))
         (A ⟨ks.1, pke.encDet ks.1 mStar kr.2, if b then kRand else kr.1⟩)]
   conv_rhs =>
-    rw [show dG (mStar, H ks.1) = _ from hprod, _root_.PMF.bind_bind]
+    enter [1]
+    dsimp only [dG]
+    rw [hprod]
+  conv_rhs =>
+    rw [_root_.PMF.bind_bind]
     simp only [_root_.PMF.bind_map, Function.comp_def]
     rw [_root_.PMF.bind_comm]
   peel_binds rStar kReal
@@ -461,7 +474,7 @@ private theorem eval_mlkemRoIndCcaGame_eq_eager {PK SK M R Hk Z CT K : Type}
 
 /-! #### Hop 1: Decoupling `J(dk.seed, c)` to an independent fallback table `Jfb : CT → K` -/
 
-private noncomputable def mlkemEagerFbHandler {PK SK M R Hk Z CT K : Type} [DecidableEq CT]
+private noncomputable def mlkemEagerFbHandler [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (G : M × Hk → K × R) (J : Z × CT → K) (Jfb : CT → K)
     (pk : PK) (sk : SK) (h : Hk) (cStar : CT) (q : MLKEMROQuery M Hk Z CT) :
     PMF (MLKEMROResp R K q) :=
@@ -471,7 +484,7 @@ private noncomputable def mlkemEagerFbHandler {PK SK M R Hk Z CT K : Type} [Deci
       | none => Jfb c)))
     cStar q
 
-private noncomputable def mlkemEagerFbGame {PK SK M R Hk Z CT K : Type}
+private noncomputable def mlkemEagerFbGame
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleKey : ProbComp K)
     (H : PK → Hk) (A : MLKEMROAdversary PK M R Hk Z CT K) (b : Bool) : Game := do
@@ -486,47 +499,50 @@ private noncomputable def mlkemEagerFbGame {PK SK M R Hk Z CT K : Type}
   OracleComp.interpret (mlkemEagerFbHandler pke G J Jfb pk sk (H pk) cStar)
     (A ⟨pk, cStar, if b then kRand else kReal⟩)
 
-private def mlkemLogZ {M Hk Z CT : Type} : MLKEMROQuery M Hk Z CT → List Z → List Z
+private def mlkemLogZ : MLKEMROQuery M Hk Z CT → List Z → List Z
   | .J x, l => x.1 :: l
   | .G _, l => l
   | .decaps _, l => l
 
-private noncomputable def mlkemElig {PK SK M R Hk CT K : Type} [DecidableEq CT]
+private noncomputable def mlkemElig [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (H : PK → Hk) (pk : PK) (sk : SK)
     (G : M × Hk → K × R) (m : M) (ct : CT) : Bool :=
   haveI := Classical.decEq (Option M)
   decide (ct ≠ pke.encDet pk m (G (m, H pk)).2 ∧
     decT pke (fun m => (G (m, H pk)).2) pk sk ct = none)
 
-private def mlkemFbTable {Z CT K : Type} [DecidableEq Z] (elig : CT → Bool) (z : Z)
+private def mlkemFbTable [DecidableEq Z] (elig : CT → Bool) (z : Z)
     (J : Z × CT → K) (Jfb : CT → K) : Z × CT → K :=
   fun x => if x.1 = z ∧ elig x.2 then Jfb x.2 else J x
 
 open Classical in
-private theorem mlkem_identUntilBad_log {PK SK M R Hk Z CT K : Type}
-    [DecidableEq CT] (pke : ExplicitCoinPKE PK SK M R CT) (H : PK → Hk)
+private theorem mlkem_identUntilBad_log [DecidableEq CT]
+    (pke : ExplicitCoinPKE PK SK M R CT) (H : PK → Hk)
     (pk : PK) (sk : SK) (z : Z) (G : M × Hk → K × R) (J : Z × CT → K) (Jfb : CT → K)
     (m : M) :
-    let c := pke.encDet pk m (G (m, H pk)).2
-    let J' := mlkemFbTable (mlkemElig pke H pk sk G m) z J Jfb
     OracleComp.IdenticalUntilBad
-      (fun q st => (mlkemEagerHandler pke G J' ⟨sk, pk, H pk, z⟩ c q).map (·, mlkemLogZ q st))
-      (fun q st => (mlkemEagerFbHandler pke G J Jfb pk sk (H pk) c q).map (·, mlkemLogZ q st))
+      (fun q st =>
+        (mlkemEagerHandler pke G (mlkemFbTable (mlkemElig pke H pk sk G m) z J Jfb)
+          ⟨sk, pk, H pk, z⟩ (pke.encDet pk m (G (m, H pk)).2) q).map (·, mlkemLogZ q st))
+      (fun q st =>
+        (mlkemEagerFbHandler pke G J Jfb pk sk (H pk)
+          (pke.encDet pk m (G (m, H pk)).2) q).map (·, mlkemLogZ q st))
       (fun st => z ∈ st) := by
-  intro c J'
+  set c := pke.encDet pk m (G (m, H pk)).2
+  set J' := mlkemFbTable (mlkemElig pke H pk sk G m) z J Jfb
   refine ⟨?_, ?_, ?_⟩
   · intro q st _ a st' hst'
     by_cases hbad : ∃ x, q = .J x ∧ x.1 = z
-    · obtain ⟨x, rfl, hx⟩ := hbad
+    · -- A `J` query with seed `z` always sets the bad event `z ∈ st'`.
+      obtain ⟨x, rfl, hx⟩ := hbad
       have hz (μ : PMF K) :
           (μ.map (·, mlkemLogZ (MLKEMROQuery.J (M := M) (Hk := Hk) x) st)) (a, st') = 0 :=
         (_root_.PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
-          hst' (by
-            rw [show st' = mlkemLogZ (MLKEMROQuery.J (M := M) (Hk := Hk) x) st from
-              snd_eq_of_mem_support_map_pair hmem]
-            simp [mlkemLogZ, hx])
+          hst' (Eq.mpr (congrArg (z ∈ ·) (snd_eq_of_mem_support_map_pair hmem))
+            (by simp [mlkemLogZ, hx]))
       exact (hz _).trans (hz _).symm
-    · have heqH : mlkemEagerHandler pke G J' ⟨sk, pk, H pk, z⟩ c q =
+    · -- For every query not querying `J(z, ·)`, both handlers agree identically.
+      have heqH : mlkemEagerHandler pke G J' ⟨sk, pk, H pk, z⟩ c q =
           mlkemEagerFbHandler pke G J Jfb pk sk (H pk) c q := by
         cases q with
         | G _ => rfl
@@ -547,7 +563,7 @@ private theorem mlkem_identUntilBad_log {PK SK M R Hk Z CT K : Type}
     rw [snd_eq_of_mem_support_map_pair hx]
     cases q <;> simp [mlkemLogZ, hst]
 
-private noncomputable def mlkemExpect {PK SK M R Hk Z CT K : Type}
+private noncomputable def mlkemExpect
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
     (sampleKey : ProbComp K)
@@ -561,7 +577,7 @@ private noncomputable def mlkemExpect {PK SK M R Hk Z CT K : Type}
   (ProbComp.eval sampleMsg).bind fun m =>
   (ProbComp.eval sampleKey).bind fun kRand => F ks.1 ks.2 z G J Jfb m kRand
 
-private theorem closeTo_mlkemExpect {PK SK M R Hk Z CT K : Type}
+private theorem closeTo_mlkemExpect
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
     (sampleKey : ProbComp K)
@@ -578,7 +594,7 @@ private theorem closeTo_mlkemExpect {PK SK M R Hk Z CT K : Type}
     refine CloseTo.bind_right_tsum _ fun _ _ => ?_
   exact h _ _ _ _ _ _ _ _
 
-private theorem mlkemExpect_hitSeed_le {PK SK M R Hk Z CT K : Type}
+private theorem mlkemExpect_hitSeed_le
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     [DecidableEq Z] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
@@ -586,11 +602,11 @@ private theorem mlkemExpect_hitSeed_le {PK SK M R Hk Z CT K : Type}
     {qG qJ : ℕ} (hq : MLKEMROQueryBounds A qG qJ) {pSeed : ℝ≥0}
     (hp : ∀ z, ProbComp.eval sampleSeed z ≤ pSeed) (b : Bool) :
     mlkemExpect pke sampleMsg sampleSeed sampleKey (fun pk sk z G J Jfb m kRand =>
-      let c := pke.encDet pk m (G (m, H pk)).2
       ((OracleComp.interpret (m := StateT (List Z) PMF)
-        (fun q st => (mlkemEagerFbHandler pke G J Jfb pk sk (H pk) c q).map (·, mlkemLogZ q st))
-        (A ⟨pk, c, if b then kRand else (G (m, H pk)).1⟩)).run []).map
-        fun x => decide (z ∈ x.2)) true ≤ qJ * pSeed := by
+        (fun q st => (mlkemEagerFbHandler pke G J Jfb pk sk (H pk)
+          (pke.encDet pk m (G (m, H pk)).2) q).map (·, mlkemLogZ q st))
+        (A ⟨pk, pke.encDet pk m (G (m, H pk)).2, if b then kRand else (G (m, H pk)).1⟩)).run
+        []).map fun x => decide (z ∈ x.2)) true ≤ qJ * pSeed := by
   refine bind_apply_le_on_support _ fun _ _ => ?_
   iterate 5
     rw [_root_.PMF.bind_comm (ProbComp.eval sampleSeed)]
@@ -599,13 +615,11 @@ private theorem mlkemExpect_hitSeed_le {PK SK M R Hk Z CT K : Type}
   rw [_root_.PMF.bind_comm (ProbComp.eval sampleSeed)]
   refine bind_apply_le_on_support _ fun x hx => ?_
   have hlen : x.2.length ≤ qJ := by
-    simpa using (hq _).2.measure_le _ List.length
-      (fun q st _ st' hmem => by
-        rw [show st' = mlkemLogZ q st from snd_eq_of_mem_support_map_pair hmem]
-        cases q <;> simp [mlkemLogZ]) hx
+    simpa using (hq.boundJ _).measure_le _ List.length (fun q st _ st' hmem => by
+      have hst' : st' = mlkemLogZ q st := snd_eq_of_mem_support_map_pair hmem
+      cases q <;> simp [hst', mlkemLogZ]) hx
   have hμ : ∀ z, ((ProbComp.eval sampleSeed).map id) z ≤ pSeed := fun z => by
-    rw [_root_.PMF.map_id]
-    exact hp z
+    simpa only [_root_.PMF.map_id] using hp z
   calc ((ProbComp.eval sampleSeed).map fun z => decide (z ∈ x.2)) true
       ≤ (ProbComp.eval sampleSeed).toOuterMeasure {a | ∃ e ∈ x.2.map (·, ()), e.1 = id a} :=
         map_apply_le_toOuterMeasure _ _ _ fun a _ ha => by simpa using ha
@@ -614,7 +628,7 @@ private theorem mlkemExpect_hitSeed_le {PK SK M R Hk Z CT K : Type}
         rw [List.length_map]
         gcongr
 
-private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le {PK SK M R Hk Z CT K : Type}
+private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
@@ -624,6 +638,7 @@ private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le {PK SK M R Hk Z C
     (Game.advantage (mlkemEagerIndCcaGame pke sampleMsg sampleSeed sampleKey H A b)
         (mlkemEagerFbGame pke sampleMsg sampleKey H A b) : ℝ) ≤ qJ * (pSeed : ℝ) := by
   classical
+  -- Express both games as expectations over the shared `(pk, sk, z, G, J, Jfb, m, kRand)` draws.
   have heqFb : mlkemEagerFbGame pke sampleMsg sampleKey H A b =
       mlkemExpect pke sampleMsg sampleSeed sampleKey (fun pk sk _ G J Jfb m kRand =>
         let c := pke.encDet pk m (G (m, H pk)).2
@@ -639,8 +654,9 @@ private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le {PK SK M R Hk Z C
           (mlkemEagerHandler pke G (mlkemFbTable (mlkemElig pke H pk sk G m) z J Jfb)
             ⟨sk, pk, H pk, z⟩ c)
           (A ⟨pk, c, if b then kRand else (G (m, H pk)).1⟩)) := by
-    simp only [mlkemEagerIndCcaGame, mlkemExpect, MLKEMTransform.keyGenWith,
-      MLKEMTransform.encapsWith, mlkemGTable, mlkemJTable, pmf_norm]
+    dsimp only [mlkemEagerIndCcaGame, mlkemExpect, MLKEMTransform.keyGenWith,
+      MLKEMTransform.encapsWith, mlkemGTable, mlkemJTable]
+    simp only [pmf_norm]
     peel_binds ks z G
     pmf_hoist (ProbComp.eval sampleMsg)
     peel_binds m
@@ -652,6 +668,7 @@ private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le {PK SK M R Hk Z C
     rw [_root_.PMF.bind_map]
     peel_binds Jfb
     rfl
+  -- Apply the identical-until-bad bound pointwise and average against `mlkemExpect_hitSeed_le`.
   rw [heqReal, heqFb]
   have hclose := Game.closeTo_iff_coe_advantage_le.mp <|
     (closeTo_mlkemExpect pke sampleMsg sampleSeed sampleKey _ _ _
@@ -670,7 +687,7 @@ private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le {PK SK M R Hk Z C
 /-! #### Hop 2: Exact reduction from `mlkemEagerFbGame` to `FO-notbot`'s `eagerFbGame` -/
 
 /-- Typed oracle handler mapping `MLKEMROQuery` calls into `FO-notbot` `ROQuery` calls. -/
-@[expose] def mlkemToFoHandler {PK M R Hk Z CT K : Type} [DecidableEq Hk]
+@[expose] def mlkemToFoHandler [DecidableEq Hk]
     (encDet : PK → M → R → CT) (H : PK → Hk) (gAux : M × Hk → K × R) (jTbl : Z × CT → K)
     (pk : PK) : (q : MLKEMROQuery M Hk Z CT) →
     OracleComp (ROResp (M := M) (CT := CT) R K) (MLKEMROResp R K q)
@@ -685,7 +702,7 @@ private theorem mlkem_advantage_eagerIndCcaGame_eagerFbGame_le {PK SK M R Hk Z C
 
 /-- Typed noncomputable reduction adversary simulating `MLKEMROAdversary` against `FO-notbot` by
 pre-sampling full auxiliary `(M × Hk)` and `(Z × CT)` tables in `Coins`. -/
-@[expose] noncomputable def mlkemToFoAdversary {PK M R Hk Z CT K : Type}
+@[expose] noncomputable def mlkemToFoAdversary
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [DecidableEq Hk]
     (encDet : PK → M → R → CT) (sampleCoins : ProbComp R) (sampleKey : ProbComp K)
     (H : PK → Hk) (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) :
@@ -703,7 +720,7 @@ pre-sampling full auxiliary `(M × Hk)` and `(Z × CT)` tables in `Coins`. -/
         (fun x => jTbl (Fintype.equivFin (Z × CT) x)) ch.pk)
       (A.run ω ch)
 
-private theorem mlkemToFoAdversary_queryBounds {PK M R Hk Z CT K : Type}
+private theorem mlkemToFoAdversary_queryBounds
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [DecidableEq Hk]
     (encDet : PK → M → R → CT) (sampleCoins : ProbComp R) (sampleKey : ProbComp K)
     (H : PK → Hk) (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) {qG qJ : ℕ}
@@ -720,7 +737,7 @@ private theorem mlkemToFoAdversary_queryBounds {PK M R Hk Z CT K : Type}
       OracleComp.IsCostBounded cost (OracleComp.interpret
         (mlkemToFoHandler encDet H (fun x => gAux (Fintype.equivFin (M × Hk) x))
           (fun x => jTbl (Fintype.equivFin (Z × CT) x)) ch.pk) (A.run ω ch)) qG := by
-    refine OracleComp.IsCostBounded.interpret (fun q => ?_) (hq ω ch).1
+    refine OracleComp.IsCostBounded.interpret (fun q => ?_) ((hq ω).boundG ch)
     cases q with
     | G x =>
       rcases x with ⟨m, h⟩
@@ -735,12 +752,12 @@ private theorem mlkemToFoAdversary_queryBounds {PK M R Hk Z CT K : Type}
       (OracleComp.IsCostBounded.query (ROQuery.H (false, m, encDet ch.pk m r))).bind fun k =>
         OracleComp.IsCostBounded.pure (k, r) 0).mono (by simp)
 
-private noncomputable def mlkemGlueG {PK M R Hk CT K : Type} [DecidableEq Hk]
+private noncomputable def mlkemGlueG [DecidableEq Hk]
     (encDet : PK → M → R → CT) (H : PK → Hk) (pk : PK)
     (G_fo : M → R) (H_fo : Bool × M × CT → K) (gAux : M × Hk → K × R) : M × Hk → K × R
   | (m, h) => if h = H pk then (H_fo (false, m, encDet pk m (G_fo m)), G_fo m) else gAux (m, h)
 
-private theorem mlkemGlueG_law {PK SK M R Hk CT K : Type}
+private theorem mlkemGlueG_law
     [Fintype M] [Fintype Hk] [Fintype CT] [Finite R] [Finite K] [DecidableEq Hk]
     (S : Scheme PK SK M R CT K) (H : PK → Hk) (pk : PK) :
     (S.coinTable.bind fun G_fo => (S.keyTable (Bool × M × CT)).bind fun H_fo =>
@@ -754,7 +771,8 @@ private theorem mlkemGlueG_law {PK SK M R Hk CT K : Type}
     { toFun := fun m => ⟨(m, H pk), rfl⟩
       invFun := fun x => x.val.1
       left_inv := fun _ => rfl
-      right_inv := fun ⟨⟨m, h⟩, hh⟩ => by dsimp only [P] at hh; subst hh; rfl }
+      right_inv := fun ⟨⟨_, _⟩, hh⟩ => Subtype.ext (Prod.ext rfl hh.symm) }
+  -- Show the `H pk` slice `(m ↦ (H_fo (false, m, Enc(pk, m; G_fo m)), G_fo m))` has law `pi μ`.
   have hM : (S.coinTable.bind fun G_fo => (S.keyTable (Bool × M × CT)).map fun H_fo =>
         fun m : M => (H_fo (false, m, S.pke.encDet pk m (G_fo m)), G_fo m)) =
       pi fun _ : M => μ := by
@@ -778,6 +796,7 @@ private theorem mlkemGlueG_law {PK SK M R Hk CT K : Type}
     rw [← pi_map_comp_injective (fun _ : Bool × M × CT => ProbComp.eval S.sampleKey) hinj,
       _root_.PMF.map_comp]
     rfl
+  -- Combine the `H pk` slice with the complementary `gAux` entries via `piEquivPiSubtypeProd`.
   have hslice := congrArg (_root_.PMF.map fun f (x : {x : M × Hk // P x}) => f (eM.symm x)) hM
   rw [pi_map_comp_equiv _ eM.symm] at hslice
   conv_rhs =>
@@ -786,8 +805,7 @@ private theorem mlkemGlueG_law {PK SK M R Hk CT K : Type}
   simp only [pmf_norm, Function.comp_def]
   congr 1 with G_fo : 1
 
-private theorem mlkemToFoHandler_interpret_eq {PK SK M R Hk Z CT K : Type}
-    [DecidableEq Hk] [DecidableEq CT]
+private theorem mlkemToFoHandler_interpret_eq [DecidableEq Hk] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (H : PK → Hk) (pk : PK) (sk : SK)
     (G_fo : M → R) (H_fo : Bool × M × CT → K) (Hfb : CT → K)
     (gAux : M × Hk → K × R) (jTbl : Z × CT → K) (mStar : M) :
@@ -819,56 +837,51 @@ private theorem mlkemToFoHandler_interpret_eq {PK SK M R Hk Z CT K : Type}
         have henc : pke.encDet pk m' (G_fo m') = c := encT_of_decT_eq_some hdec
         simp [mlkemGlueG, henc]
 
-private theorem mlkem_eagerFbGame_eq_fo_eagerFbGame {PK SK M R Hk Z CT K : Type}
+private theorem mlkem_eagerFbGame_eq_fo_eagerFbGame
     [Fintype M] [Fintype Hk] [Fintype Z] [Fintype CT] [Finite R] [Finite K]
     [DecidableEq Hk] [DecidableEq CT]
-    (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleKey : ProbComp K)
-    (H : PK → Hk) (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) (b : Bool) :
-    let S : Scheme PK SK M R CT K := ⟨pke, sampleMsg, sampleKey⟩
-    let B := mlkemToFoAdversary pke.encDet pke.sampleCoins sampleKey H A
-    (ProbComp.eval A.coins).bind (fun ω => mlkemEagerFbGame pke sampleMsg sampleKey H (A.run ω) b) =
-      (ProbComp.eval B.coins).bind (fun ω' => S.eagerFbGame (B.run ω') b) := by
-  intro S B
+    (S : Scheme PK SK M R CT K) (H : PK → Hk)
+    (A : MLKEMRandomizedROAdversary PK M R Hk Z CT K) (b : Bool) :
+    (ProbComp.eval A.coins).bind
+        (fun ω => mlkemEagerFbGame S.pke S.sampleMsg S.sampleKey H (A.run ω) b) =
+      (ProbComp.eval (mlkemToFoAdversary S.pke.encDet S.pke.sampleCoins S.sampleKey H A).coins).bind
+        fun ω' => S.eagerFbGame
+          ((mlkemToFoAdversary S.pke.encDet S.pke.sampleCoins S.sampleKey H A).run ω') b := by
   have hg : (ProbComp.eval (OracleComp.replicateFin (Fintype.card (M × Hk))
-        (Prod.mk <$> sampleKey <*> pke.sampleCoins))).map
-      (fun f x => f (Fintype.equivFin (M × Hk) x)) = mlkemGTable pke sampleKey := by
+        (Prod.mk <$> S.sampleKey <*> S.pke.sampleCoins))).map
+      (fun f x => f (Fintype.equivFin (M × Hk) x)) = mlkemGTable S.pke S.sampleKey := by
     rw [ProbComp.eval_replicateFin]
     exact pi_map_comp_equiv _ (Fintype.equivFin (M × Hk))
-  have hj : (ProbComp.eval (OracleComp.replicateFin (Fintype.card (Z × CT)) sampleKey)).map
-      (fun f x => f (Fintype.equivFin (Z × CT) x)) = mlkemJTable sampleKey := by
+  have hj : (ProbComp.eval (OracleComp.replicateFin (Fintype.card (Z × CT)) S.sampleKey)).map
+      (fun f x => f (Fintype.equivFin (Z × CT) x)) = mlkemJTable S.sampleKey := by
     rw [ProbComp.eval_replicateFin]
     exact pi_map_comp_equiv _ (Fintype.equivFin (Z × CT))
-  dsimp only [B, mlkemToFoAdversary]
-  simp only [pmf_norm]
+  -- Unfold both games and peel off the adversary coins and key-generation draws.
+  simp only [mlkemToFoAdversary, pmf_norm]
   pmf_hoist (ProbComp.eval A.coins)
   peel_binds ω
   simp only [mlkemEagerFbGame, Scheme.eagerFbGame, Scheme.keyGenNotBot,
     Scheme.encapsNotBot, Scheme.encapsBot, encT, pmf_norm]
   unfold Scheme.eagerFbHandler
   dsimp only
-  pmf_hoist (ProbComp.eval pke.keyGen)
+  pmf_hoist (ProbComp.eval S.pke.keyGen)
   peel_binds ks
-  conv_rhs => enter [2, gAux, 2, jTbl]; rw [_root_.PMF.bind_const]
-  dsimp only [mlkemGTable, mlkemJTable, S] at *
-  rw [← mlkemGlueG_law ⟨pke, sampleMsg, sampleKey⟩ H ks.1]
+  simp_rw [_root_.PMF.bind_const]
+  -- Rewrite the `G` table using `mlkemGlueG_law`, then reindex the auxiliary tables `gAux`, `jTbl`.
+  dsimp only [mlkemGTable, mlkemJTable] at *
+  rw [← mlkemGlueG_law S H ks.1]
   simp only [Scheme.coinTable, Scheme.keyTable, pmf_norm, Function.comp_def]
-  conv_lhs =>
-    enter [2, G_fo, 2, H_fo]
-    rw [← hg, _root_.PMF.bind_map]
-  dsimp only [Function.comp_def]
-  conv_lhs =>
-    enter [2, G_fo, 2, H_fo, 2, gAux]
-    rw [← hj, _root_.PMF.bind_map]
-  dsimp only [Function.comp_def]
+  simp_rw [← hg, ← hj, _root_.PMF.bind_map, Function.comp_def]
   pmf_hoist (ProbComp.eval (OracleComp.replicateFin (Fintype.card (M × Hk))
-    (Prod.mk <$> sampleKey <*> pke.sampleCoins)))
+    (Prod.mk <$> S.sampleKey <*> S.pke.sampleCoins)))
   peel_binds gAux
-  pmf_hoist (ProbComp.eval (OracleComp.replicateFin (Fintype.card (Z × CT)) sampleKey))
+  pmf_hoist (ProbComp.eval (OracleComp.replicateFin (Fintype.card (Z × CT)) S.sampleKey))
   peel_binds jTbl G_fo H_fo Jfb mStar kRand
+  -- Identify the composed `FO-notbot` handler with `mlkemEagerFbHandler` query by query.
   simp only [mlkemGlueG, ↓reduceIte]
   rw [OracleComp.interpret_interpret]
   exact congrArg (OracleComp.interpret · _) (funext fun q =>
-    (mlkemToFoHandler_interpret_eq pke H ks.1 ks.2 G_fo H_fo Jfb _ _ mStar q).symm)
+    (mlkemToFoHandler_interpret_eq S.pke H ks.1 ks.2 G_fo H_fo Jfb _ _ mStar q).symm)
 
 /-! #### Shared averaging helper and concrete advantage bounds -/
 
@@ -890,7 +903,7 @@ advantage of `S.romCpaReduction (mlkemToFoAdversary ...)`, the `J(z, c)` seed-gu
 `2 * qJ * pSeed`, the `G` guessing term `4 * qG / |M|`, and the `δ`-correctness error
 `2 * (2 * qG + 1) * δ`. Non-asymptotic (no running-time bound; `mlkemToFoAdversary` is
 `noncomputable`). -/
-theorem mlkemTransform_indCcaRomAdvantage_le {PK SK M R Hk Z CT K : Type}
+theorem mlkemTransform_indCcaRomAdvantage_le
     [Fintype M] [Nonempty M] [Fintype Hk] [Fintype Z] [Finite R] [Fintype CT] [Finite K]
     [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
@@ -908,6 +921,7 @@ theorem mlkemTransform_indCcaRomAdvantage_le {PK SK M R Hk Z CT K : Type}
   let B := mlkemToFoAdversary pke.encDet pke.sampleCoins sampleKey H A
   have hB : B.QueryBounds qG qG :=
     mlkemToFoAdversary_queryBounds pke.encDet pke.sampleCoins sampleKey H A hq
+  -- Hop 1: decouple `J(dk.seed, c)` to the independent fallback table `mlkemEagerFbGame`.
   have hAdv1 : (mlkemIndCcaRomAdvantage pke sampleMsg sampleSeed sampleKey H A : ℝ) ≤
       (Game.advantage
         ((ProbComp.eval A.coins).bind fun ω =>
@@ -923,9 +937,10 @@ theorem mlkemTransform_indCcaRomAdvantage_le {PK SK M R Hk Z CT K : Type}
         rw [eval_mlkemRoIndCcaGame_eq_eager]
         simpa using mlkem_advantage_eagerIndCcaGame_eagerFbGame_le pke sampleMsg sampleSeed
           sampleKey H (A.run ω) (hq ω) hseed b
-    simp only [mlkemIndCcaRomAdvantage, Experiment.advantage, MLKEMRandomizedROAdversary.play,
-      ProbComp.eval_bind]
+    dsimp only [mlkemIndCcaRomAdvantage, Experiment.advantage, MLKEMRandomizedROAdversary.play]
+    simp only [ProbComp.eval_bind]
     simpa [mul_assoc] using h
+  -- Hop 2: transfer to `FO-notbot`'s coupled game and apply the `δ`-correctness & OW-CPA bounds.
   have hCpl (b : Bool) : (ProbComp.eval B.coins).bind (fun ω' => S.eagerFbGame (B.run ω') b) =
       ProbComp.eval (B.play S.coupledGame b) := by
     simp only [RandomizedROAdversary.play, ProbComp.eval_bind]
@@ -936,8 +951,8 @@ theorem mlkemTransform_indCcaRomAdvantage_le {PK SK M R Hk Z CT K : Type}
     (by positivity : 0 ≤ 2 * ((qG + qG + 1 : ℕ) : ℝ) * δ) fun ω' =>
       (S.advantage_coupledGame_le (B.run ω') (hB ω') hδ).trans_eq (by ring)
   have how := S.succProbability_simFilterOwExperiment_le (fun _ _ _ => true) B hB hmsg
-  rw [mlkem_eagerFbGame_eq_fo_eagerFbGame, mlkem_eagerFbGame_eq_fo_eagerFbGame,
-    hCpl false, hCpl true] at hAdv1
+  rw [mlkem_eagerFbGame_eq_fo_eagerFbGame S H A false,
+    mlkem_eagerFbGame_eq_fo_eagerFbGame S H A true, hCpl false, hCpl true] at hAdv1
   change _ ≤ (Experiment.advantage (B.play S.coupledGame false) (B.play S.coupledGame true) : ℝ) +
     2 * (qJ : ℝ) * (pSeed : ℝ) at hAdv1
   have heq : 2 * (((qG : ℝ) + qG) / Fintype.card M) = 4 * qG / Fintype.card M := by ring
@@ -953,7 +968,7 @@ theorem mlkemTransform_indCcaRomAdvantage_le {PK SK M R Hk Z CT K : Type}
 `[HofheinzHoevelmannsKiltz2017]` §3.2.2 Figure 13): bounds `mlkemIndCcaRomAdvantage` directly by
 `Scheme.indCcaRomAdvantage` of the noncomputable reduction `mlkemToFoAdversary` plus the
 seed-guessing term `2 * qJ * pSeed` and message-guessing term `2 * qG * pMsg`. -/
-theorem mlkemTransform_indCcaRomAdvantage_le_fo {PK SK M R Hk Z CT K : Type}
+theorem mlkemTransform_indCcaRomAdvantage_le_fo
     [Fintype M] [Fintype Hk] [Fintype Z] [Finite R] [Fintype CT] [Finite K]
     [DecidableEq M] [DecidableEq Hk] [DecidableEq Z] [DecidableEq CT]
     (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (sampleSeed : ProbComp Z)
@@ -969,6 +984,7 @@ theorem mlkemTransform_indCcaRomAdvantage_le_fo {PK SK M R Hk Z CT K : Type}
   let B := mlkemToFoAdversary pke.encDet pke.sampleCoins sampleKey H A
   have hB : B.QueryBounds qG qG :=
     mlkemToFoAdversary_queryBounds pke.encDet pke.sampleCoins sampleKey H A hq
+  -- Bound the hop from `mlkemRoIndCcaGame` to `mlkemEagerFbGame` and then to `S.roIndCcaGame`.
   have h1 := advantage_bind_le_of_pointwise (ProbComp.eval A.coins)
     (fun ω b => ProbComp.eval (mlkemRoIndCcaGame pke sampleMsg sampleSeed sampleKey H
       (A.run ω) b))
@@ -983,12 +999,14 @@ theorem mlkemTransform_indCcaRomAdvantage_le_fo {PK SK M R Hk Z CT K : Type}
     (ε := qG * pMsg) fun ω' b => by
       rw [Game.advantage_comm, S.eval_roIndCcaGame_eq_eagerIndCcaGame]
       simpa using S.advantage_eagerIndCcaGame_eagerFbGame_le (B.run ω') (hB ω') hmsg b
-  rw [mlkem_eagerFbGame_eq_fo_eagerFbGame, mlkem_eagerFbGame_eq_fo_eagerFbGame] at h1
-  simp only [mlkemIndCcaRomAdvantage, Scheme.indCcaRomAdvantage, Experiment.advantage,
-    MLKEMRandomizedROAdversary.play, RandomizedROAdversary.play, ProbComp.eval_bind]
-  dsimp only [S, B] at h2
-  simp only [NNReal.coe_mul, NNReal.coe_natCast] at h1 h2
+  rw [mlkem_eagerFbGame_eq_fo_eagerFbGame S H A false,
+    mlkem_eagerFbGame_eq_fo_eagerFbGame S H A true] at h1
+  unfold mlkemIndCcaRomAdvantage Scheme.indCcaRomAdvantage Experiment.advantage
+    MLKEMRandomizedROAdversary.play RandomizedROAdversary.play
+  simp only [ProbComp.eval_bind, NNReal.coe_mul, NNReal.coe_natCast] at h1 h2 ⊢
   linarith
+
+end
 
 /-- **Concrete per-instance classical-ROM IND-CCA2 advantage bound for `MLKEMTransform` on the
 idealized K-PKE `toExplicitCoinPKE P`**: combines `mlkemTransform_indCcaRomAdvantage_le`, two-hop

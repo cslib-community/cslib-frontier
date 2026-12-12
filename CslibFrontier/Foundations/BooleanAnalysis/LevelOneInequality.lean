@@ -82,7 +82,7 @@ private theorem expect_abs_sum_mul_signVal_mul_ite_le {c : ι → ℝ} (hc : ∑
   refine (expect_mul_le_sqrt_mul_sqrt _ _ _).trans ?_
   simp only [sq_abs, expect_sq_sum_mul_signVal, hc, sqrt_one, one_mul, Fintype.expect_boole_sq]
   refine sqrt_le_sqrt ?_
-  have hcard := card_filter_le_abs_sum_mul_signVal_le c hs
+  have hcard := card_filter_le_abs_sum_mul_signVal_le c (by rw [hc]; norm_num) hs
   rw [hc, mul_one] at hcard
   rw [nnratCast_dens, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
     div_le_iff₀ (by positivity)]

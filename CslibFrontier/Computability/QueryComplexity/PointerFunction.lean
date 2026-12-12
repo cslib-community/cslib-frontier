@@ -16,7 +16,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -204,9 +203,9 @@ Out-of-range pointer bit patterns are reduced modulo `m` and `m + 1`, respective
   ((finProdFinEquiv (m := m) (n := m + 1)).prodCongr (Equiv.refl _)).trans
     (finProdFinEquiv (m := m * (m + 1)) (n := cellBits m))
 
-/-- The value-bit index of cell `(i, j)`. -/
-private def valBit (m : ℕ) (i : Fin m) (j : Fin (m + 1)) : Fin (pointerBits m) :=
-  pointerIndexEquiv m ((i, j), ⟨0, cellBits_pos m⟩)
+/-- The value-bit index of cell `(i, j)` in `pointerFn m`. -/
+@[expose] def valBit (m : ℕ) (i : Fin m) (j : Fin (m + 1)) : Fin (pointerBits m) :=
+  pointerIndexEquiv m ((i, j), ⟨0, by unfold cellBits; omega⟩)
 
 /-- The finite set of all `cellBits m` input-bit indices belonging to cell `(i, j)`. -/
 private def cellBitSet (m : ℕ) (i : Fin m) (j : Fin (m + 1)) : Finset (Fin (pointerBits m)) :=
@@ -391,20 +390,25 @@ private theorem pointerFn_eq_false_iff {m : ℕ} (x : BitString (pointerBits m))
     pointerFn m x = false ↔ ∀ j : Fin (m + 1), ¬ IsValidCol x j := by
   simp [pointerFn]
 
+/-- In a valid column `j`, the column pointers `cellColPtr x · j` map `Fin m` bijectively onto
+`Finset.univ.erase j`. -/
+theorem IsValidCol.image_cellColPtr_eq_erase {m : ℕ} {x : BitString (pointerBits m)}
+    {j : Fin (m + 1)} (h : IsValidCol x j) :
+    (Finset.univ.image fun i : Fin m => cellColPtr x i j) = Finset.univ.erase j := by
+  have himg_sub : (Finset.univ.image fun i : Fin m => cellColPtr x i j) ⊆ Finset.univ.erase j :=
+    Finset.image_subset_iff.2 fun i _ => Finset.mem_erase.2 ⟨h.colPtr_ne i, Finset.mem_univ _⟩
+  have hcard : (Finset.univ.image fun i : Fin m => cellColPtr x i j).card =
+      (Finset.univ.erase j).card := by
+    rw [Finset.card_image_of_injective _ h.colPtr_inj, Finset.card_erase_of_mem (Finset.mem_univ j)]
+    simp
+  exact Finset.eq_of_subset_of_card_le himg_sub hcard.ge
+
 /-- **Uniqueness of the valid column**: at most one column can satisfy `IsValidCol x`. -/
 theorem isValidCol_unique {m : ℕ} {x : BitString (pointerBits m)} {j₁ j₂ : Fin (m + 1)}
     (h₁ : IsValidCol x j₁) (h₂ : IsValidCol x j₂) : j₁ = j₂ := by
   by_contra hne
-  have himg_sub : (Finset.univ.image fun i : Fin m => cellColPtr x i j₁) ⊆ Finset.univ.erase j₁ :=
-    Finset.image_subset_iff.2 fun i _ => Finset.mem_erase.2 ⟨h₁.colPtr_ne i, Finset.mem_univ _⟩
-  have hcard : (Finset.univ.image fun i : Fin m => cellColPtr x i j₁).card =
-      (Finset.univ.erase j₁).card := by
-    rw [Finset.card_image_of_injective _ h₁.colPtr_inj,
-      Finset.card_erase_of_mem (Finset.mem_univ j₁)]
-    simp
-  have himg_eq := Finset.eq_of_subset_of_card_le himg_sub hcard.ge
   have hj₂_mem : j₂ ∈ Finset.univ.image fun i : Fin m => cellColPtr x i j₁ := by
-    rw [himg_eq]
+    rw [h₁.image_cellColPtr_eq_erase]
     exact Finset.mem_erase.2 ⟨Ne.symm hne, Finset.mem_univ _⟩
   obtain ⟨i, -, hi⟩ := Finset.mem_image.1 hj₂_mem
   have hfalse := h₁.pointed_false i

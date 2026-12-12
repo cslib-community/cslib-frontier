@@ -95,12 +95,11 @@ private theorem realizes_fallbackAndHealGen :
     | (have hnU := henv.2.2.2.2.1
        have hop1 : (encodeOpWhp op).1 = opTag := congrArg Prod.fst hop_enc
        have hop2 : (encodeOpWhp op).2 = uv := congrArg Prod.snd hop_enc
-       obtain ⟨hseed1, hrep1, _, _, _, _⟩ :=
-         csrStepOpGenProg_spec henv hseed hrep hcsr op hval_op (s := s)
+       have hcsr_step := csrStepOpGenProg_spec henv hseed hrep hcsr op hval_op (s := s)
        obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr hqv hval_op
        rw [← hop1, ← hop2]
        exact ⟨c, U, V, w, n_max, θ, (csrStepOp c U n_max θ.1 csr op).1,
-         (Dynamic.step dict op).1, henv, rfl, hseed1, hrep1, hcsr1, hqv1⟩)
+         (Dynamic.step dict op).1, henv, rfl, hcsr_step.seedRep, hcsr_step.csrRep, hcsr1, hqv1⟩)
   )
 
 private theorem fallbackAndHealGenProg_spec {c U V w n_max base : ℕ}
@@ -293,19 +292,16 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
     have henv_sm : WhpSmallEnv c U V w n_max w base :=
       ⟨hc, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩
     obtain ⟨hsm_out_rep, hsm_fr, hsm_res, hsm_mc, hsm_vp, hsm_out⟩ :=
-      smallStepOpGenProg_spec henv_sm hsm_rep hv.2 op hval_op (s := s)
-    set p_sm := match op with
-      | .query u => (sm, smallQuery n_max sm u.val)
-      | .delete u => (smallDelete n_max sm u.val, none)
-      | .insert u v => (smallInsert n_max sm u.val v, none)
-    have hwhp_eq : whpStepPure c U n_max θ (.small sm) op = (.small p_sm.1, p_sm.2) := by
+      smallStepOpGenProg_spec henv_sm hsm_rep op hval_op (s := s)
+    have hwhp_eq : whpStepPure c U n_max θ (.small sm) op =
+        (.small (smallStepPure n_max sm op).1, (smallStepPure n_max sm op).2) := by
       cases op <;> rfl
     rw [hwhp_eq]
     have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog
         ((Memory.spec 0).clientState s
           (smallStepOpGenProg
             (((mkWhpCoreParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2)))
-        (encodeOptRes p_sm.2) := by
+        (encodeOptRes (smallStepPure n_max sm op).2) := by
       simp only [prog, whpStepPureGenProg, pure_bind, hwp1]
       refine (StepSpec.read hbase_lt).bind ?_
       simp only [hm0, ↓reduceIte, hsp_eq]
