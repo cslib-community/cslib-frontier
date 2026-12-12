@@ -20,7 +20,8 @@ import CslibFrontier.Tactic.RealizePPT
 Instantiates `SingleServerCPIRTwoParam` with the 2D Goldwasser–Micali matrix protocol
 `gmMatrixCPIR` for arbitrary database lengths `N` (not only perfect squares), tracked under #13761.
 A database `Fin N → Bool` is zero-padded to a `ceilSqrt N × ceilSqrt N` square matrix (`ceilSqrt N
-= ⌈√N⌉`). One uniform protocol then simultaneously achieves:
+= ⌈√N⌉`, with `ceilSqrt N ≤ Nat.sqrt N + 1`). One protocol parameterized by `(κ, N)` then
+simultaneously achieves:
 
 * exact correctness for every `(κ, N)` under `GoldwasserMicali.keyGen` and `blumKeyGen`, and
   `1 / 2 ^ κ`-statistical correctness under `textbookKeyGen`;
@@ -44,11 +45,26 @@ A database `Fin N → Bool` is zero-padded to a `ceilSqrt N × ceilSqrt N` squar
 * `isCorrect_gmMatrixTwoParam_keyGen`, `isCorrect_gmMatrixTwoParam_blum`,
   `isStatCorrect_gmMatrixTwoParam_textbook`: correctness for every `(κ, N)`.
 * `hasCommBound_gmMatrixTwoParam_blum`, `hasCommBound_gmMatrixTwoParam_textbook`,
-  `gmMatrixWireBound_ceilSqrt_lt`: `O(√N · K)` worst-case communication and strict sublinearity.
+  `ceilSqrt_le_sqrt_add_one`, `gmMatrixWireBound_ceilSqrt_lt`: `O(√N · K)` worst-case
+  communication and strict sublinearity.
 * `isChosenIndexPrivate_gmMatrixTwoParam_blum`, `isChosenIndexPrivate_gmMatrixTwoParam_textbook`:
   two-parameter chosen-index privacy from `QuadraticResiduosityHard`.
 * `nonuniformWordINDCPA_isNonuniformPrivate_gmMatrixTwoParam`: two-parameter nonuniform privacy
   across all polynomially bounded size schedules from `Encryption.NonuniformWordINDCPA`.
+
+## Scope and modeling boundaries
+
+* **Honest-party efficiency**: two-parameter honest-party efficiency certificates (`IsEfficient`
+  taking both `1^κ` and `N`) are not defined or proved here and remain open under #13761 / #12909.
+* **Nonuniform QR lift**: `nonuniformWordINDCPA_isNonuniformPrivate_gmMatrixTwoParam` reduces to
+  `Encryption.NonuniformWordINDCPA`; lifting Goldwasser–Micali from a nonuniform
+  `QuadraticResiduosityHard` assumption remains open under #13761.
+* **Modulus generator & QR assumption (#5293 §3, #5578)**: correctness, communication, and uniform
+  chosen-index privacy are parameterized by a caller-supplied modulus generator `gen` under
+  `QuadraticResiduosityHard`.
+* **Source locators**: full proceedings text of [KushilevitzOstrovsky1997] was not locally
+  inspected (`manual/sources.md#kushilevitzostrovsky1997`); no internal theorem numbers are
+  claimed.
 
 ## References
 
@@ -88,6 +104,13 @@ theorem ceilSqrt_le (N : ℕ) : ceilSqrt N ≤ N := by
   · simp only [ceilSqrt, h0, ↓reduceIte]
     have hle := Nat.sqrt_le_self (N - 1)
     omega
+
+/-- `ceilSqrt N` is at most `Nat.sqrt N + 1`. -/
+theorem ceilSqrt_le_sqrt_add_one (N : ℕ) : ceilSqrt N ≤ Nat.sqrt N + 1 := by
+  by_cases h0 : N = 0
+  · simp [h0, ceilSqrt]
+  · simp only [ceilSqrt, h0, ↓reduceIte]
+    exact Nat.add_le_add_right (Nat.sqrt_le_sqrt (Nat.sub_le N 1)) 1
 
 /-- Strict sublinearity of `gmMatrixWireBound` at side `ceilSqrt N`: whenever
 `8 * K + 6 ≤ ceilSqrt N`, the worst-case wire bound is strictly less than `N`. -/
@@ -209,6 +232,21 @@ private theorem computableInPolyTime_gmTwoParamEncodeWord {N : ℕ → ℕ}
   have hs := computableInPolyTime_ceilSqrt hN
   realize_ppt
 
+private theorem isChosenIndexPrivate_gmMatrixTwoParam_of_indcpaOn
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    (hIND : ∀ s : ℕ → ℕ, ComputableInPolyTime s encUnary encUnary →
+      Encryption.INDCPAOn (Encryption.validBoundedWords s) encBits keyGen
+        GoldwasserMicali.encryptWord) :
+    (gmMatrixTwoParam keyGen).IsChosenIndexPrivate := fun N hN =>
+  SingleServerCPIRFamily.indcpaOn_chosenIndexPrivate_family
+    (encodeWord := fun κ w => oneHotNat (ceilSqrt (N κ)) (ofBits w % ceilSqrt (N κ)))
+    (hIND (fun κ => ceilSqrt (N κ)) (computableInPolyTime_ceilSqrt hN))
+    (computableInPolyTime_gmTwoParamEncodeWord hN)
+    (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
+    (fun κ i => by
+      simpa only [encFinNat_apply, ofBits_encNat] using
+        eval_serverQuery_gmMatrixTwoParam keyGen N κ i)
+
 /-- Two-parameter adaptive chosen-index privacy step toward #13761 / #12909 for `gmMatrixTwoParam`
 under `blumKeyGen` across all unary polynomial-time size schedules `N` (after
 [KushilevitzOstrovsky1997], Section 3.1; parameterized by a modulus generator `gen` under
@@ -217,16 +255,9 @@ theorem isChosenIndexPrivate_gmMatrixTwoParam_blum {gen : ℕ → ProbComp Modul
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
-    (gmMatrixTwoParam (GoldwasserMicali.blumKeyGen gen)).IsChosenIndexPrivate := fun N hN =>
-  SingleServerCPIRFamily.indcpaOn_chosenIndexPrivate_family
-    (encodeWord := fun κ w => oneHotNat (ceilSqrt (N κ)) (ofBits w % ceilSqrt (N κ)))
-    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR
-      (computableInPolyTime_ceilSqrt hN))
-    (computableInPolyTime_gmTwoParamEncodeWord hN)
-    (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
-    (fun κ i => by
-      simpa only [encFinNat_apply, ofBits_encNat] using
-        eval_serverQuery_gmMatrixTwoParam (GoldwasserMicali.blumKeyGen gen) N κ i)
+    (gmMatrixTwoParam (GoldwasserMicali.blumKeyGen gen)).IsChosenIndexPrivate :=
+  isChosenIndexPrivate_gmMatrixTwoParam_of_indcpaOn fun _ hs =>
+    GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR hs
 
 /-- Two-parameter adaptive chosen-index privacy step toward #13761 / #12909 for `gmMatrixTwoParam`
 under `textbookKeyGen` across all unary polynomial-time size schedules `N` (after
@@ -235,16 +266,9 @@ under `textbookKeyGen` across all unary polynomial-time size schedules `N` (afte
 theorem isChosenIndexPrivate_gmMatrixTwoParam_textbook {gen : ℕ → ProbComp ModulusDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
-    (gmMatrixTwoParam (GoldwasserMicali.textbookKeyGen gen)).IsChosenIndexPrivate := fun N hN =>
-  SingleServerCPIRFamily.indcpaOn_chosenIndexPrivate_family
-    (encodeWord := fun κ w => oneHotNat (ceilSqrt (N κ)) (ofBits w % ceilSqrt (N κ)))
-    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR
-      (computableInPolyTime_ceilSqrt hN))
-    (computableInPolyTime_gmTwoParamEncodeWord hN)
-    (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
-    (fun κ i => by
-      simpa only [encFinNat_apply, ofBits_encNat] using
-        eval_serverQuery_gmMatrixTwoParam (GoldwasserMicali.textbookKeyGen gen) N κ i)
+    (gmMatrixTwoParam (GoldwasserMicali.textbookKeyGen gen)).IsChosenIndexPrivate :=
+  isChosenIndexPrivate_gmMatrixTwoParam_of_indcpaOn fun _ hs =>
+    GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR hs
 
 /-- Under `Encryption.NonuniformWordINDCPA keyGen GoldwasserMicali.encryptWord`,
 `gmMatrixTwoParam keyGen` satisfies `SingleServerCPIRTwoParam.IsNonuniformPrivate` across every

@@ -38,6 +38,8 @@ applies to each schedule.
 
 ## Main results
 
+* `SingleServerCPIRTwoParam.run_eq`, `SingleServerCPIRTwoParam.serverQuery_toFamily`: unfolding
+  equations for execution and induced server queries.
 * `SingleServerCPIRTwoParam.isCorrect_ofFixed`, `SingleServerCPIRTwoParam.isStatCorrect_ofFixed`,
   `SingleServerCPIRTwoParam.hasCommBound_ofFixed`: lifting pointwise fixed-length guarantees.
 * `SingleServerCPIRTwoParam.isCorrect_toFamily`, `SingleServerCPIRTwoParam.isStatCorrect_toFamily`,
@@ -105,6 +107,13 @@ def run (P : SingleServerCPIRTwoParam β) (κ N : ℕ) (x : Fin N → β) (i : F
     ProbComp β := do
   let (st, q) ← P.query κ N i
   return P.reconstruct κ N i st (P.answer κ N x q)
+
+/-- Unfolding equation for `SingleServerCPIRTwoParam.run`. -/
+theorem run_eq (P : SingleServerCPIRTwoParam β) (κ N : ℕ) (x : Fin N → β) (i : Fin N) :
+    P.run κ N x i = (do
+      let (st, q) ← P.query κ N i
+      return P.reconstruct κ N i st (P.answer κ N x q)) := by
+  rw [run]
 
 /-- Perfect correctness at every security parameter, database length, database, and index. -/
 @[expose] def IsCorrect (P : SingleServerCPIRTwoParam β) : Prop :=
@@ -220,7 +229,7 @@ private example : download.IsCorrect ∧ download.IsStatCorrect (fun _ _ => 0) �
     download.HasCommBound fun _ N => N := by
   have hcorr : download.IsCorrect := fun κ N x i => by
     simp [download, run, List.getD_eq_getElem?_getD]
-  refine ⟨hcorr, fun κ N x i => by rw [hcorr κ N x i]; exact CloseTo.refl _,
+  refine ⟨hcorr, fun κ N x i => hcorr κ N x i ▸ CloseTo.refl _,
     fun N _ A _ => ?_, fun N _ i₀ i₁ _ _ => ?_, fun κ N x i r q h => ?_⟩
   · refine negligible_zero.congr fun κ => ?_
     have hq : ∀ bit, (download.toFamily N).chosenIndexGame A bit κ =

@@ -324,32 +324,16 @@ private def leakIndexTwoParam : SingleServerCPIRTwoParam where
   answer _ _ x _ := List.ofFn x
   reconstruct _ _ i _ ans := ans.getD i.val false
 
-/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsCompPrivate` (#13761): on the
-constant schedule `N κ = 2`, the indices `0` and `1` are distinguished by the first query bit with
-advantage `1`. -/
-private theorem not_isCompPrivate_leakIndexTwoParam : ¬ leakIndexTwoParam.IsCompPrivate := by
-  intro hpriv
-  have hi (j : Fin 2) : ComputableInPolyTime
-      (fun _ : ℕ => (some j : Option (Fin 2)).map (encFinNat 2)) encUnary
-      (encSilentOption encBits) := by
-    simp only [Option.map_some, encFinNat_apply]
-    realize_ppt
-  let D : Distinguisher := fun _ q => pure (q.headD false)
-  have hD : IsPPT encBool D := by dsimp only [D]; realize_ppt
-  have hneg := hpriv (fun _ => 2) (by realize_ppt) (fun _ => some 0) (fun _ => some 1)
-    (hi 0) (hi 1) D hD
-  refine not_negligible_of_eventually_eq_one (Filter.Eventually.of_forall fun n => ?_) hneg
-  have h0 : distinguishingGame (ProbComp.eval
-      ((leakIndexTwoParam.toFamily fun _ => 2).serverQuery n 0)) (D n) = PMF.pure false := by
-    simp [D, leakIndexTwoParam, SingleServerCPIRTwoParam.serverQuery_toFamily,
-      distinguishingGame_eq_bind, pmf_norm]
-  have h1 : distinguishingGame (ProbComp.eval
-      ((leakIndexTwoParam.toFamily fun _ => 2).serverQuery n 1)) (D n) = PMF.pure true := by
-    simp [D, leakIndexTwoParam, SingleServerCPIRTwoParam.serverQuery_toFamily,
-      distinguishingGame_eq_bind, pmf_norm]
-  dsimp only
-  rw [h0, h1, Game.advantage_comm, Game.advantage_pure_false]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+/-- External-`module` unfolding witness for `SingleServerCPIRTwoParam.run_eq`: `leakIndexTwoParam`
+satisfies `IsCorrect` directly without `import all`. -/
+private example : leakIndexTwoParam.IsCorrect := fun κ N x i => by
+  simp [SingleServerCPIRTwoParam.run_eq, leakIndexTwoParam, pmf_norm, List.getD_eq_getElem?_getD]
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsCompPrivate` (#13761): restricting
+`leakIndexTwoParam` to the unary polynomial-time schedule `n ↦ n ^ 2` gives `leakIndexCPIRFamily`
+definitionally, discharging via `not_isCompPrivate_leakIndexFamily`. -/
+private theorem not_isCompPrivate_leakIndexTwoParam : ¬ leakIndexTwoParam.IsCompPrivate :=
+  fun hpriv => not_isCompPrivate_leakIndexFamily (hpriv (fun n => n ^ 2) (by realize_ppt))
 
 /-- Negative privacy witness for `SingleServerCPIRTwoParam.IsChosenIndexPrivate` (#13761). -/
 private theorem not_isChosenIndexPrivate_leakIndexTwoParam :
