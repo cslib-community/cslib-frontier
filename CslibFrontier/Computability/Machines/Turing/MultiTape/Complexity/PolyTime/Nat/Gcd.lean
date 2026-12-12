@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Nat.ModEq
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -36,6 +37,9 @@ whenever `Nat.Coprime a m`.
 * `Turing.MultiTapeTM.BinaryGcd.gcdStep`: one Euclidean remainder step on `ℕ × ℕ`.
 * `Turing.MultiTapeTM.BinaryGcd.gcdCount`: the fuel `a.bits.length + b.bits.length + 1` sufficient
   to reach a zero remainder.
+* `Turing.MultiTapeTM.BinaryGcd.ModInvState`, `.encModInvState`: state
+  `⟨rem0, rem1, coeff0, coeff1⟩` of the extended-Euclidean modular-inverse loop and its framed
+  binary encoding.
 * `Turing.MultiTapeTM.BinaryGcd.modInv`: unsigned extended-Euclidean modular inverse modulo `m`.
 
 ## Main results
@@ -182,53 +186,63 @@ theorem length_encProd_iterate_gcdStep_le (p : ℕ × ℕ) (i : ℕ) :
   simp only [length_encProd, encNat_apply, Nat.size_eq_bits_len] at hs₁ hs₂ hm ⊢
   lia
 
-/-- Initial state `((m, a), (0, if m ≤ 1 then 0 else 1))` for the unsigned extended-Euclidean
+/-- State of the unsigned extended-Euclidean modular-inverse loop modulo `m`: current remainders
+`rem0, rem1` and unsigned Bézout coefficients `coeff0, coeff1` tracking
+`a * coeff0 ≡ rem0 [MOD m]` and `a * coeff1 ≡ rem1 [MOD m]`. -/
+@[ext]
+structure ModInvState where
+  /-- Current leading remainder `r₀`. -/
+  rem0 : ℕ
+  /-- Current active remainder `r₁`; the loop fixes states with `rem1 = 0`. -/
+  rem1 : ℕ
+  /-- Unsigned Bézout coefficient `t₀` paired with `rem0`. -/
+  coeff0 : ℕ
+  /-- Unsigned Bézout coefficient `t₁` paired with `rem1`. -/
+  coeff1 : ℕ
+  deriving DecidableEq, Inhabited
+
+/-- Framed binary encoding of `ModInvState`: `rem0`, `rem1`, and `coeff0` each framed (`encNat`),
+followed by `coeff1` (`encNat`). -/
+enc_structure encModInvState : ModInvState where
+  rem0 : encNat, rem1 : encNat, coeff0 : encNat, coeff1 : encNat
+
+/-- Initial state `⟨m, a, 0, if m ≤ 1 then 0 else 1⟩` for the unsigned extended-Euclidean
 modular-inverse loop. -/
-def modInvInit (a m : ℕ) : (ℕ × ℕ) × (ℕ × ℕ) :=
-  ((m, a), (0, if m ≤ 1 then 0 else 1))
+def modInvInit (a m : ℕ) : ModInvState :=
+  ⟨m, a, 0, if m ≤ 1 then 0 else 1⟩
 
 /-- Next unsigned Bézout coefficient `(t₀ + m - (q * t₁) % m) % m` modulo `m`. -/
 def modInvNext (m q t₀ t₁ : ℕ) : ℕ :=
   (t₀ + m - (q * t₁) % m) % m
 
-/-- First remainder `s.1.1` of the extended-Euclidean state `((r₀, r₁), (t₀, t₁))`. -/
-abbrev modInvRem0 (s : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := s.1.1
-
-/-- Second remainder `s.1.2` of the extended-Euclidean state `((r₀, r₁), (t₀, t₁))`. -/
-abbrev modInvRem1 (s : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := s.1.2
-
-/-- First Bézout coefficient `s.2.1` of the extended-Euclidean state `((r₀, r₁), (t₀, t₁))`. -/
-abbrev modInvCoeff0 (s : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := s.2.1
-
-/-- Second Bézout coefficient `s.2.2` of the extended-Euclidean state `((r₀, r₁), (t₀, t₁))`. -/
-abbrev modInvCoeff1 (s : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := s.2.2
-
 /-- One step of the unsigned extended-Euclidean loop modulo `m`: advance the remainder pair
-`(r₀, r₁)` by `gcdStep` and update `(t₀, t₁)` to `(t₁, modInvNext m (r₀ / r₁) t₀ t₁)`
-while `r₁ ≠ 0`. -/
-def modInvStep (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) : (ℕ × ℕ) × (ℕ × ℕ) :=
-  if modInvRem1 s = 0 then s
-  else ((modInvRem1 s, modInvRem0 s % modInvRem1 s),
-    (modInvCoeff1 s, modInvNext m (modInvRem0 s / modInvRem1 s) (modInvCoeff0 s) (modInvCoeff1 s)))
+`(rem0, rem1)` by `gcdStep` and update `(coeff0, coeff1)` to
+`(coeff1, modInvNext m (rem0 / rem1) coeff0 coeff1)` while `rem1 ≠ 0`. -/
+def modInvStep (m : ℕ) (s : ModInvState) : ModInvState :=
+  if s.rem1 = 0 then s
+  else ⟨s.rem1, s.rem0 % s.rem1, s.coeff1, modInvNext m (s.rem0 / s.rem1) s.coeff0 s.coeff1⟩
 
 /-- Unsigned modular inverse of `a` modulo `m`, computed by the extended Euclidean algorithm.
 When `0 < m`, `a * modInv a m ≡ Nat.gcd m a [MOD m]` and `modInv a m < m`; when
 `Nat.Coprime a m`, `a * modInv a m ≡ 1 [MOD m]`. -/
 def modInv (a m : ℕ) : ℕ :=
-  modInvCoeff0 ((modInvStep m)^[gcdCount (m, a)] (modInvInit a m))
+  ((modInvStep m)^[gcdCount (m, a)] (modInvInit a m)).coeff0
 
-private lemma fst_modInvStep (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) :
-    (modInvStep m s).1 = gcdStep s.1 := by
-  dsimp only [modInvStep, modInvRem0, modInvRem1, gcdStep]
+private lemma remPair_modInvStep (m : ℕ) (s : ModInvState) :
+    ((modInvStep m s).rem0, (modInvStep m s).rem1) = gcdStep (s.rem0, s.rem1) := by
+  dsimp only [modInvStep, gcdStep]
   split_ifs <;> rfl
 
-private lemma fst_iterate_modInvStep (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) (i : ℕ) :
-    ((modInvStep m)^[i] s).1 = gcdStep^[i] s.1 :=
-  (show Function.Semiconj Prod.fst (modInvStep m) gcdStep from fst_modInvStep m).iterate_right i s
+private lemma remPair_iterate_modInvStep (a m i : ℕ) :
+    (((modInvStep m)^[i] (modInvInit a m)).rem0,
+      ((modInvStep m)^[i] (modInvInit a m)).rem1) = gcdStep^[i] (m, a) :=
+  (show Function.Semiconj (fun q : ModInvState => (q.rem0, q.rem1)) (modInvStep m) gcdStep from
+    remPair_modInvStep m).iterate_right i (modInvInit a m)
 
-private lemma snd_modInvStep_le (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) (h₁ : s.2.1 ≤ m) (h₂ : s.2.2 ≤ m) :
-    (modInvStep m s).2.1 ≤ m ∧ (modInvStep m s).2.2 ≤ m := by
-  dsimp only [modInvStep, modInvRem0, modInvRem1, modInvCoeff0, modInvCoeff1, modInvNext]
+private lemma coeff_modInvStep_le (m : ℕ) (s : ModInvState)
+    (h₁ : s.coeff0 ≤ m) (h₂ : s.coeff1 ≤ m) :
+    (modInvStep m s).coeff0 ≤ m ∧ (modInvStep m s).coeff1 ≤ m := by
+  dsimp only [modInvStep, modInvNext]
   split_ifs with hr
   · exact ⟨h₁, h₂⟩
   · refine ⟨h₂, ?_⟩
@@ -236,78 +250,62 @@ private lemma snd_modInvStep_le (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) (h�
     · simp [Nat.le_zero.mp h₁, Nat.le_zero.mp h₂]
     · exact (Nat.mod_lt _ hm).le
 
-private lemma snd_iterate_modInvStep_le (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ))
-    (h₁ : s.2.1 ≤ m) (h₂ : s.2.2 ≤ m) (i : ℕ) :
-    ((modInvStep m)^[i] s).2.1 ≤ m ∧ ((modInvStep m)^[i] s).2.2 ≤ m :=
-  Set.MapsTo.iterate (s := {q : (ℕ × ℕ) × (ℕ × ℕ) | q.2.1 ≤ m ∧ q.2.2 ≤ m})
-    (fun q ⟨h₁, h₂⟩ => snd_modInvStep_le m q h₁ h₂) i ⟨h₁, h₂⟩
-
-private lemma snd_modInvInit_le (a m : ℕ) :
-    (modInvInit a m).2.1 ≤ m ∧ (modInvInit a m).2.2 ≤ m := by
-  unfold modInvInit
+private lemma coeff_iterate_modInvStep_le (a m i : ℕ) :
+    ((modInvStep m)^[i] (modInvInit a m)).coeff0 ≤ m ∧
+      ((modInvStep m)^[i] (modInvInit a m)).coeff1 ≤ m := by
+  refine Set.MapsTo.iterate (s := {q : ModInvState | q.coeff0 ≤ m ∧ q.coeff1 ≤ m})
+    (fun q ⟨h₁, h₂⟩ => coeff_modInvStep_le m q h₁ h₂) i ⟨Nat.zero_le m, ?_⟩
+  dsimp only [modInvInit]
   split_ifs <;> lia
 
-private lemma snd_modInvStep_lt {m : ℕ} (hm : 0 < m) (s : (ℕ × ℕ) × (ℕ × ℕ))
-    (h₁ : s.2.1 < m) (h₂ : s.2.2 < m) :
-    (modInvStep m s).2.1 < m ∧ (modInvStep m s).2.2 < m := by
-  dsimp only [modInvStep, modInvRem0, modInvRem1, modInvCoeff0, modInvCoeff1, modInvNext]
+private lemma coeff_modInvStep_lt {m : ℕ} (hm : 0 < m) (s : ModInvState)
+    (h₁ : s.coeff0 < m) (h₂ : s.coeff1 < m) :
+    (modInvStep m s).coeff0 < m ∧ (modInvStep m s).coeff1 < m := by
+  dsimp only [modInvStep, modInvNext]
   split_ifs with hr
   · exact ⟨h₁, h₂⟩
   · exact ⟨h₂, Nat.mod_lt _ hm⟩
 
-private lemma snd_iterate_modInvStep_lt {m : ℕ} (hm : 0 < m) (s : (ℕ × ℕ) × (ℕ × ℕ))
-    (h₁ : s.2.1 < m) (h₂ : s.2.2 < m) (i : ℕ) :
-    ((modInvStep m)^[i] s).2.1 < m ∧ ((modInvStep m)^[i] s).2.2 < m :=
-  Set.MapsTo.iterate (s := {q : (ℕ × ℕ) × (ℕ × ℕ) | q.2.1 < m ∧ q.2.2 < m})
-    (fun q ⟨h₁, h₂⟩ => snd_modInvStep_lt hm q h₁ h₂) i ⟨h₁, h₂⟩
-
 /-- When `0 < m`, `modInv a m < m`. -/
 theorem modInv_lt {a m : ℕ} (hm : 0 < m) : modInv a m < m := by
-  refine (snd_iterate_modInvStep_lt hm (modInvInit a m) hm ?_ (gcdCount (m, a))).1
-  unfold modInvInit
+  refine (Set.MapsTo.iterate (s := {q : ModInvState | q.coeff0 < m ∧ q.coeff1 < m})
+    (fun q ⟨h₁, h₂⟩ => coeff_modInvStep_lt hm q h₁ h₂) (gcdCount (m, a)) ⟨hm, ?_⟩).1
+  dsimp only [modInvInit]
   split_ifs <;> lia
 
 /-- For every `a` and `m`, `modInv a m ≤ m`. -/
 theorem modInv_le (a m : ℕ) : modInv a m ≤ m :=
-  (snd_iterate_modInvStep_le m _ (snd_modInvInit_le a m).1 (snd_modInvInit_le a m).2
-    (gcdCount (m, a))).1
+  (coeff_iterate_modInvStep_le a m (gcdCount (m, a))).1
 
-private lemma modEq_modInvStep {a m : ℕ} (hm : 0 < m) (s : (ℕ × ℕ) × (ℕ × ℕ))
-    (hm₁ : a * s.2.1 ≡ s.1.1 [MOD m]) (hm₂ : a * s.2.2 ≡ s.1.2 [MOD m]) :
-    a * (modInvStep m s).2.1 ≡ (modInvStep m s).1.1 [MOD m] ∧
-      a * (modInvStep m s).2.2 ≡ (modInvStep m s).1.2 [MOD m] := by
-  dsimp only [modInvStep, modInvRem0, modInvRem1, modInvCoeff0, modInvCoeff1, modInvNext]
+private lemma modEq_modInvStep {a m : ℕ} (hm : 0 < m) (s : ModInvState)
+    (hm₁ : a * s.coeff0 ≡ s.rem0 [MOD m]) (hm₂ : a * s.coeff1 ≡ s.rem1 [MOD m]) :
+    a * (modInvStep m s).coeff0 ≡ (modInvStep m s).rem0 [MOD m] ∧
+      a * (modInvStep m s).coeff1 ≡ (modInvStep m s).rem1 [MOD m] := by
+  dsimp only [modInvStep, modInvNext]
   split_ifs with hr
   · exact ⟨hm₁, hm₂⟩
   · refine ⟨hm₂, (ZMod.natCast_eq_natCast_iff _ _ _).1 ?_⟩
-    have hu : s.1.1 / s.1.2 * s.2.2 % m ≤ s.2.1 + m := (Nat.mod_lt _ hm).le.trans (by lia)
-    have hd := congrArg (Nat.cast : ℕ → ZMod m) (Nat.mod_add_div s.1.1 s.1.2)
+    have hu : s.rem0 / s.rem1 * s.coeff1 % m ≤ s.coeff0 + m := (Nat.mod_lt _ hm).le.trans (by lia)
+    have hd := congrArg (Nat.cast : ℕ → ZMod m) (Nat.mod_add_div s.rem0 s.rem1)
     rw [← ZMod.natCast_eq_natCast_iff] at hm₁ hm₂
     push_cast [ZMod.natCast_mod, Nat.cast_sub hu, ZMod.natCast_self] at hm₁ hm₂ hd ⊢
-    linear_combination hm₁ - ((s.1.1 / s.1.2 : ℕ) : ZMod m) * hm₂ - hd
-
-private lemma modEq_iterate_modInvStep {a m : ℕ} (hm : 0 < m) (s : (ℕ × ℕ) × (ℕ × ℕ))
-    (hm₁ : a * s.2.1 ≡ s.1.1 [MOD m]) (hm₂ : a * s.2.2 ≡ s.1.2 [MOD m]) (i : ℕ) :
-    a * ((modInvStep m)^[i] s).2.1 ≡ ((modInvStep m)^[i] s).1.1 [MOD m] ∧
-      a * ((modInvStep m)^[i] s).2.2 ≡ ((modInvStep m)^[i] s).1.2 [MOD m] := by
-  induction i generalizing s with
-  | zero => exact ⟨hm₁, hm₂⟩
-  | succ i ih =>
-    rw [Function.iterate_succ_apply]
-    exact ih _ (modEq_modInvStep hm s hm₁ hm₂).1 (modEq_modInvStep hm s hm₁ hm₂).2
+    linear_combination hm₁ - ((s.rem0 / s.rem1 : ℕ) : ZMod m) * hm₂ - hd
 
 /-- Extended Euclidean correctness modulo `m`: `a * modInv a m ≡ Nat.gcd m a [MOD m]`. -/
 theorem mul_modInv_modEq_gcd (a : ℕ) {m : ℕ} (hm : 0 < m) :
     a * modInv a m ≡ Nat.gcd m a [MOD m] := by
-  have hm₁ : a * (modInvInit a m).2.1 ≡ (modInvInit a m).1.1 [MOD m] := by
-    simp [modInvInit, Nat.ModEq]
-  have hm₂ : a * (modInvInit a m).2.2 ≡ (modInvInit a m).1.2 [MOD m] := by
-    dsimp only [modInvInit]
-    split_ifs with hle
-    · exact (show m = 1 by lia) ▸ Nat.modEq_one
-    · rw [Nat.mul_one]
-  simpa only [modInv, modInvCoeff0, fst_iterate_modInvStep, modInvInit, iterate_gcdStep_eq] using
-    (modEq_iterate_modInvStep hm (modInvInit a m) hm₁ hm₂ (gcdCount (m, a))).1
+  have hstep := Set.MapsTo.iterate
+    (s := {q : ModInvState | a * q.coeff0 ≡ q.rem0 [MOD m] ∧ a * q.coeff1 ≡ q.rem1 [MOD m]})
+    (fun q ⟨h₁, h₂⟩ => modEq_modInvStep hm q h₁ h₂) (gcdCount (m, a)) (x := modInvInit a m)
+    ⟨by simp [modInvInit, Nat.ModEq], by
+      dsimp only [modInvInit]
+      split_ifs with hle
+      · exact (show m = 1 by lia) ▸ Nat.modEq_one
+      · rw [Nat.mul_one]⟩
+  have hrem0 : ((modInvStep m)^[gcdCount (m, a)] (modInvInit a m)).rem0 = Nat.gcd m a :=
+    congrArg Prod.fst ((remPair_iterate_modInvStep a m (gcdCount (m, a))).trans
+      (iterate_gcdStep_eq (m, a)))
+  simpa only [modInv, hrem0] using hstep.1
 
 /-- Modular inverse correctness: when `Nat.Coprime a m`, `a * modInv a m ≡ 1 [MOD m]`. -/
 theorem mul_modInv_modEq_one {a m : ℕ} (hm : 0 < m) (hcop : Nat.Coprime a m) :
@@ -341,22 +339,19 @@ theorem natCast_modInv_eq_inv_of_prime {a q : ℕ} (hq : q.Prime) (ha1 : 1 ≤ a
     (hq.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha1 hlt)).symm
 
 /-- At every extended-Euclidean step, the encoded state has length at most
-`9 * (encProd encNat encNat (a, m)).length`. -/
-private theorem length_encProd_iterate_modInvStep_le (a m i : ℕ) :
-    (encProd (encProd encNat encNat) (encProd encNat encNat)
-      ((modInvStep m)^[i] (modInvInit a m))).length ≤
-      9 * (encProd encNat encNat (a, m)).length := by
-  set s := (modInvStep m)^[i] (modInvInit a m)
-  have hfst : s.1 = gcdStep^[i] (m, a) := fst_iterate_modInvStep m (modInvInit a m) i
-  have hmax := hfst ▸ max_iterate_gcdStep_le (m, a) i
+`7 * (encProd encNat encNat (a, m)).length`. -/
+private theorem length_encModInvState_iterate_modInvStep_le (a m i : ℕ) :
+    (encModInvState ((modInvStep m)^[i] (modInvInit a m))).length ≤
+      7 * (encProd encNat encNat (a, m)).length := by
+  have hmax := max_iterate_gcdStep_le (m, a) i
+  rw [← remPair_iterate_modInvStep a m i] at hmax
   have hsr₁ := Nat.size_le_size ((le_max_left _ _).trans hmax)
   have hsr₂ := Nat.size_le_size ((le_max_right _ _).trans hmax)
   have hm : (max m a).size ≤ m.size + a.size := by grind
-  obtain ⟨hinit₁, hinit₂⟩ := snd_modInvInit_le a m
-  obtain ⟨ht₁, ht₂⟩ := snd_iterate_modInvStep_le m (modInvInit a m) hinit₁ hinit₂ i
-  have hst₁ := Nat.size_le_size ht₁
-  have hst₂ := Nat.size_le_size ht₂
-  simp only [length_encProd, encNat_apply, Nat.size_eq_bits_len] at hsr₁ hsr₂ hm hst₁ hst₂ ⊢
+  have hst₁ := Nat.size_le_size (coeff_iterate_modInvStep_le a m i).1
+  have hst₂ := Nat.size_le_size (coeff_iterate_modInvStep_le a m i).2
+  simp only [encModInvState_apply, encModInvStateFields, length_encProd, encNat_apply,
+    Nat.size_eq_bits_len] at hsr₁ hsr₂ hm hst₁ hst₂ ⊢
   lia
 
 attribute [irreducible] modInv
@@ -394,18 +389,19 @@ theorem binary_gcd' {α : Type} {input : α ↪ List Bool} {left right : α → 
     ComputableInPolyTime (fun a => Nat.gcd (left a) (right a)) input encNat :=
   binary_gcd.comp (hleft.prod hright)
 
+open scoped BinaryGcd in
 /-- Unsigned modular inverse of binary naturals via the extended Euclidean algorithm. -/
 @[fun_prop, program_certificate]
 theorem binary_modInv : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.modInv p.1 p.2)
     (encProd encNat encNat) encNat := by
   unfold BinaryGcd.modInv
-  exact (iterateWith (snd encNat encNat)
-    (by polytime [BinaryGcd.gcdCount])
-    (by polytime [BinaryGcd.modInvInit])
-    (by polytime [BinaryGcd.modInvStep, BinaryGcd.modInvNext])
-    (bound := fun p => 9 * (encProd encNat encNat p).length)
-    ((PolyBounded.const 9).mul .self)
-    fun p i _ => BinaryGcd.length_encProd_iterate_modInvStep_le p.1 p.2 i).snd'.fst'
+  refine BinaryGcd.encModInvState_coeff0_polyTime <| iterateWith (snd encNat encNat)
+    (by polytime [BinaryGcd.gcdCount]) (by polytime [BinaryGcd.modInvInit]) ?_
+    (bound := fun p => 7 * (encProd encNat encNat p).length) ((PolyBounded.const 7).mul .self)
+    fun p i _ => BinaryGcd.length_encModInvState_iterate_modInvStep_le p.1 p.2 i
+  unfold BinaryGcd.modInvStep BinaryGcd.modInvNext
+  exact ite_decide (by polytime) (snd _ _) (BinaryGcd.encModInvState_mk_polyTime
+    (by fun_prop) (by polytime) (by fun_prop) (by polytime))
 
 /-- Unsigned modular inverse of computed binary values, fixing their intermediate encodings for
 proof search. -/
