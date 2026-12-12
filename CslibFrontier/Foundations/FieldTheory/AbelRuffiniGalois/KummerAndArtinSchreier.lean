@@ -88,11 +88,14 @@ theorem exists_eq_of_eval_prod_X_sub_C_eq_zero {R ι : Type*} [CommRing R] [IsDo
   simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at h0
   exact ⟨k, hk, h0⟩
 
-/-- Any reducible monic polynomial of degree `≥ 2` over a field admits a proper monic divisor of
+/-- Any reducible polynomial of degree `≥ 2` over a field admits a proper monic divisor of
 positive degree. -/
 theorem exists_monic_dvd_of_not_irreducible {K : Type u} [Field K]
-    {f : Polynomial K} (hmon : f.Monic) (hdeg : 2 ≤ f.natDegree) (hnot : ¬ Irreducible f) :
+    {f : Polynomial K} (hdeg : 2 ≤ f.natDegree) (hnot : ¬ Irreducible f) :
     ∃ g : Polynomial K, g.Monic ∧ g ∣ f ∧ 1 ≤ g.natDegree ∧ g.natDegree < f.natDegree := by
+  have hf0 : f ≠ 0 := fun h0 => by
+    rw [h0, Polynomial.natDegree_zero] at hdeg
+    omega
   have hnu : ¬ IsUnit f := fun hu => by
     have h0 := Polynomial.natDegree_eq_zero_of_isUnit hu
     omega
@@ -107,10 +110,10 @@ theorem exists_monic_dvd_of_not_irreducible {K : Type u} [Field K]
   obtain ⟨g, h, hgh, hgn, hhn⟩ := hred
   have hg0 : g ≠ 0 := fun h0 => by
     rw [h0, zero_mul] at hgh
-    exact hmon.ne_zero hgh
+    exact hf0 hgh
   have hh0 : h ≠ 0 := fun h0 => by
     rw [h0, mul_zero] at hgh
-    exact hmon.ne_zero hgh
+    exact hf0 hgh
   have hg_pos : 1 ≤ g.natDegree := by
     by_contra h0
     have hd0 : g.natDegree = 0 := by omega
@@ -364,22 +367,6 @@ private theorem finrank_eq_natDegree_minpoly_of_adjoin_top [FiniteDimensional K 
     IntermediateField.topEquiv.toLinearEquiv.finrank_eq
   rw [← h1, ← hadj, IntermediateField.adjoin.finrank (IsIntegral.of_finite K α)]
 
-private theorem not_isRoot_of_irreducible_of_two_le_natDegree
-    {f : Polynomial K} (hirr : Irreducible f) (hdeg : 2 ≤ f.natDegree) (r : K) :
-    ¬ f.IsRoot r := by
-  intro hroot
-  obtain ⟨c, hc⟩ := Polynomial.dvd_iff_isRoot.mpr hroot
-  rcases hirr.isUnit_or_isUnit hc with hu | hu
-  · exact Polynomial.not_isUnit_X_sub_C r hu
-  · have hc_ne : c ≠ 0 := fun h0 => by
-      rw [h0, mul_zero] at hc
-      exact hirr.ne_zero hc
-    have hdeg_add : f.natDegree = 1 + c.natDegree := by
-      rw [hc, Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hc_ne,
-        Polynomial.natDegree_X_sub_C]
-    have hc0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-    omega
-
 private theorem nat_card_aut_eq_orderOf_gen [FiniteDimensional K L] [IsGalois K L]
     [IsCyclic (L ≃ₐ[K] L)] :
     ∃ σ : L ≃ₐ[K] L,
@@ -406,14 +393,13 @@ private theorem irreducible_X_pow_sub_C_of_prime {q : ℕ} (hq : q.Prime) {ζ : 
     exact hq.two_le
   constructor
   · intro hirr r hr
-    exact not_isRoot_of_irreducible_of_two_le_natDegree hirr hdeg2 r
-      (by simp [Polynomial.IsRoot, hr])
+    exact hirr.not_isRoot_of_natDegree_ne_one (by omega) (x := r) (by simp [Polynomial.IsRoot, hr])
   · intro hno
     have ha : a ≠ 0 := fun h0 => hno 0 (by rw [zero_pow hq.ne_zero, h0])
     by_contra hnot
     -- Extract a proper monic divisor `g₁` of degree `1 ≤ k < q` and pass to the splitting field.
     obtain ⟨g₁, hg₁_mon, hg₁_dvd, hk1, hk_lt⟩ :=
-      exists_monic_dvd_of_not_irreducible hmon hdeg2 hnot
+      exists_monic_dvd_of_not_irreducible hdeg2 hnot
     rw [hdegq] at hk_lt
     set k := g₁.natDegree
     let S := (Polynomial.X ^ q - Polynomial.C a : Polynomial K).SplittingField
@@ -787,18 +773,6 @@ section ArtinSchreierHelpers
 
 variable {K : Type u} [Field K] {p : ℕ} [Fact p.Prime] [CharP K p]
 
-private theorem natCast_pow_char (j : ℕ) : (j : K) ^ p = (j : K) := by
-  have h1 : ((j : ZMod p) ^ p) = (j : ZMod p) := ZMod.pow_card (j : ZMod p)
-  have h2 := congrArg (ZMod.castHom (dvd_rfl : p ∣ p) K) h1
-  simpa only [map_pow, map_natCast] using h2
-
-private theorem add_natCast_injective_of_charP (r : K)
-    {i j : ℕ} (hi : i < p) (hj : j < p) (heq : r + (i : K) = r + (j : K)) : i = j := by
-  have hij : (i : K) = (j : K) := add_left_cancel heq
-  have hzm : (i : ZMod p) = (j : ZMod p) :=
-    (ZMod.castHom (dvd_rfl : p ∣ p) K).injective (by simpa only [map_natCast] using hij)
-  rwa [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at hzm
-
 private theorem artinSchreierPoly_eq_prod {a r : K} (hr : r ^ p - r = a) :
     artinSchreierPoly p a =
       ∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (r + (j : K))) := by
@@ -813,15 +787,16 @@ private theorem artinSchreierPoly_eq_prod {a r : K} (hr : r ^ p - r = a) :
       mul_one]
   have hroot : ∀ j ∈ Finset.range p, (artinSchreierPoly p a).IsRoot (r + (j : K)) := by
     intro j _
-    rw [Polynomial.IsRoot, eval_artinSchreierPoly, add_pow_char, natCast_pow_char, ← hr]
+    have hj_pow : (j : K) ^ p = (j : K) := map_natCast (frobenius K p) j
+    rw [Polynomial.IsRoot, eval_artinSchreierPoly, add_pow_char, hj_pow, ← hr]
     ring
   have hdvd : (∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (r + (j : K)))) ∣
       artinSchreierPoly p a := by
     refine Finset.prod_dvd_of_coprime ?_ fun j hj => Polynomial.dvd_iff_isRoot.mpr (hroot j hj)
     intro i hi j hj hne
     refine Polynomial.isCoprime_X_sub_C_of_isUnit_sub (IsUnit.mk0 _ fun h0 => ?_)
-    exact hne (add_natCast_injective_of_charP r (Finset.mem_range.mp hi)
-      (Finset.mem_range.mp hj) (sub_eq_zero.mp h0))
+    exact hne (CharP.natCast_injOn_Iio K p (Finset.mem_range.mp hi) (Finset.mem_range.mp hj)
+      (add_left_cancel (sub_eq_zero.mp h0)))
   exact Polynomial.eq_of_monic_of_dvd_of_natDegree_le hmon2 hmon1 hdvd
     ((artinSchreierPoly_natDegree hp.two_le a).trans hdeg2.symm).le
 
@@ -860,13 +835,12 @@ private theorem irreducible_artinSchreierPoly_iff (a : K) :
     exact hp.two_le
   constructor
   · intro hirr r hr
-    exact not_isRoot_of_irreducible_of_two_le_natDegree hirr hdeg2 r
-      (by simp [Polynomial.IsRoot, hr])
+    exact hirr.not_isRoot_of_natDegree_ne_one (by omega) (x := r) (by simp [Polynomial.IsRoot, hr])
   · intro hno
     by_contra hnot
     -- Extract a proper monic divisor `g₁` of degree `1 ≤ k < p` and pass to the splitting field.
     obtain ⟨g₁, hg₁_mon, hg₁_dvd, hk1, hk_lt⟩ :=
-      exists_monic_dvd_of_not_irreducible hmon hdeg2 hnot
+      exists_monic_dvd_of_not_irreducible hdeg2 hnot
     rw [hdeg] at hk_lt
     set k := g₁.natDegree
     let S := (artinSchreierPoly p a).SplittingField
@@ -1008,8 +982,8 @@ theorem artinSchreierPoly_dichotomy {K : Type u} [Field K] {p : ℕ} [Fact p.Pri
     ArtinSchreierDichotomy p a :=
   { separable := artinSchreierPoly_separable a
     eq_prod_of_root := fun _ hr => artinSchreierPoly_eq_prod hr
-    roots_injective := fun r i j heq =>
-      Fin.ext (add_natCast_injective_of_charP r i.isLt j.isLt heq)
+    roots_injective := fun _ i j heq =>
+      Fin.ext (CharP.natCast_injOn_Iio K p i.isLt j.isLt (add_left_cancel heq))
     irreducible_iff := irreducible_artinSchreierPoly_iff a
     isCyclicSplittingField := isCyclicSplittingField_artinSchreierPoly }
 
@@ -1050,7 +1024,8 @@ theorem artin_schreier_cyclic_iff {K : Type u} {L : Type v} [Field K] [Field L]
     have hfix_as : ∀ τ : L ≃ₐ[K] L, τ (α ^ p - α) = α ^ p - α := by
       intro τ
       obtain ⟨k, rfl⟩ := mem_powers_iff_mem_zpowers.mpr (hσ_gen τ)
-      rw [map_sub, map_pow, hσ_pow_α k, add_pow_char, natCast_pow_char]
+      have hk_pow : (k : L) ^ p = (k : L) := map_natCast (frobenius L p) k
+      rw [map_sub, map_pow, hσ_pow_α k, add_pow_char, hk_pow]
       ring
     obtain ⟨a, ha⟩ :=
       (IsGalois.mem_range_algebraMap_iff_fixed (F := K) (E := L) (α ^ p - α)).mpr hfix_as

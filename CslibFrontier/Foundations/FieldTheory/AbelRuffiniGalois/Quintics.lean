@@ -123,7 +123,7 @@ private theorem exists_monic_factor_pair_of_not_irreducible {K : Type*} [Field K
     (hmon : f.Monic) (hdeg : 2 ≤ f.natDegree) (hnot : ¬ Irreducible f) :
     ∃ g h : Polynomial K, g.Monic ∧ h.Monic ∧ f = g * h ∧
       1 ≤ g.natDegree ∧ g.natDegree < f.natDegree ∧ g.natDegree + h.natDegree = f.natDegree := by
-  obtain ⟨g, hg_mon, ⟨h, hh⟩, hg1, hg_lt⟩ := exists_monic_dvd_of_not_irreducible hmon hdeg hnot
+  obtain ⟨g, hg_mon, ⟨h, hh⟩, hg1, hg_lt⟩ := exists_monic_dvd_of_not_irreducible hdeg hnot
   have hh_ne : h ≠ 0 := fun h0 => by
     rw [h0, mul_zero] at hh
     exact hmon.ne_zero hh
@@ -134,19 +134,6 @@ private theorem exists_monic_factor_pair_of_not_irreducible {K : Type*} [Field K
     rw [hmon.leadingCoeff, Polynomial.leadingCoeff_mul, hg_mon.leadingCoeff, one_mul] at hlc
     exact hlc.symm
   exact ⟨g, h, hg_mon, hh_mon, hh, hg1, hg_lt, hsum⟩
-
-private theorem monic_natDegree_one_eq {K : Type*} [Field K] {u : Polynomial K} (hu : u.Monic)
-    (h1 : u.natDegree = 1) :
-    u = Polynomial.X - Polynomial.C (-u.coeff 0) := by
-  have hdeg : u.degree ≤ 1 := by
-    rw [Polynomial.degree_eq_natDegree hu.ne_zero, h1]
-    exact le_rfl
-  have hlin := Polynomial.eq_X_add_C_of_degree_le_one hdeg
-  have hc1 : u.coeff 1 = 1 := by
-    rw [← h1, ← Polynomial.leadingCoeff, hu.leadingCoeff]
-  rw [hc1, map_one, one_mul] at hlin
-  conv_lhs => rw [hlin]
-  rw [map_neg, sub_neg_eq_add]
 
 section QuinticConcreteHelpers
 
@@ -223,14 +210,12 @@ private theorem irreducible_mod2_quad :
     Irreducible (Polynomial.X ^ 2 + Polynomial.X + 1 : Polynomial (ZMod 2)) := by
   have hno : ∀ x : ZMod 2, x ^ 2 + x + 1 ≠ 0 := by decide
   have : Fact (Nat.Prime 2) := ⟨by decide⟩
-  have hmon : (Polynomial.X ^ 2 + Polynomial.X + 1 : Polynomial (ZMod 2)).Monic := by monicity!
   have hdeg : (Polynomial.X ^ 2 + Polynomial.X + 1 : Polynomial (ZMod 2)).natDegree = 2 := by
     compute_degree!
   by_contra hnot
-  obtain ⟨g, hg_mon, hg_dvd, hg1, hg_lt⟩ :=
-    exists_monic_dvd_of_not_irreducible hmon (by omega) hnot
-  rw [monic_natDegree_one_eq hg_mon (by omega)] at hg_dvd
-  exact hno (-g.coeff 0) (by simpa [Polynomial.IsRoot] using Polynomial.dvd_iff_isRoot.mp hg_dvd)
+  obtain ⟨g, -, hg_dvd, hg1, hg_lt⟩ := exists_monic_dvd_of_not_irreducible (by omega) hnot
+  obtain ⟨r, hr⟩ := Polynomial.exists_root_of_natDegree_eq_one (by omega : g.natDegree = 1)
+  exact hno r (by simpa [Polynomial.IsRoot] using hr.dvd hg_dvd)
 
 private theorem irreducible_mod2_cubic :
     Irreducible (Polynomial.X ^ 3 + Polynomial.X ^ 2 + 1 : Polynomial (ZMod 2)) := by
@@ -240,16 +225,16 @@ private theorem irreducible_mod2_cubic :
   have hdeg : (Polynomial.X ^ 3 + Polynomial.X ^ 2 + 1 : Polynomial (ZMod 2)).natDegree = 3 := by
     compute_degree!
   by_contra hnot
-  obtain ⟨g, h, hg_mon, hh_mon, hh, hg1, hg_lt, hsum⟩ :=
+  obtain ⟨g, h, -, -, hh, hg1, hg_lt, hsum⟩ :=
     exists_monic_factor_pair_of_not_irreducible hmon (by omega) hnot
-  have hex_lin : ∃ u : Polynomial (ZMod 2), u.Monic ∧ u.natDegree = 1 ∧
+  have hex_lin : ∃ u : Polynomial (ZMod 2), u.natDegree = 1 ∧
       u ∣ (Polynomial.X ^ 3 + Polynomial.X ^ 2 + 1 : Polynomial (ZMod 2)) := by
     by_cases hg_eq1 : g.natDegree = 1
-    · exact ⟨g, hg_mon, hg_eq1, ⟨h, hh⟩⟩
-    · exact ⟨h, hh_mon, by omega, ⟨g, by rw [hh, mul_comm]⟩⟩
-  obtain ⟨u, hu_mon, hu1, hu_dvd⟩ := hex_lin
-  rw [monic_natDegree_one_eq hu_mon hu1] at hu_dvd
-  exact hno (-u.coeff 0) (by simpa [Polynomial.IsRoot] using Polynomial.dvd_iff_isRoot.mp hu_dvd)
+    · exact ⟨g, hg_eq1, ⟨h, hh⟩⟩
+    · exact ⟨h, by omega, ⟨g, by rw [hh, mul_comm]⟩⟩
+  obtain ⟨u, hu1, hu_dvd⟩ := hex_lin
+  obtain ⟨r, hr⟩ := Polynomial.exists_root_of_natDegree_eq_one hu1
+  exact hno r (by simpa [Polynomial.IsRoot] using hr.dvd hu_dvd)
 
 private theorem irreducible_mod3_quintic :
     Irreducible (quinticIntPoly.map (Int.castRingHom (ZMod 3))) := by
@@ -276,15 +261,14 @@ private theorem irreducible_mod3_quintic :
     · exact ⟨h, hh_mon, by omega, by omega, ⟨g, by rw [hh, mul_comm]⟩⟩
   obtain ⟨u, hu_mon, hu1, hu2, hu_dvd⟩ := hex_le2
   have hu_ne1 : u.natDegree ≠ 1 := fun hd1 => by
-    rw [monic_natDegree_one_eq hu_mon hd1] at hu_dvd
-    exact hno_root (-u.coeff 0) (Polynomial.dvd_iff_isRoot.mp hu_dvd)
+    obtain ⟨r, hr⟩ := Polynomial.exists_root_of_natDegree_eq_one hd1
+    exact hno_root r (hr.dvd hu_dvd)
   have hu_deg2 : u.natDegree = 2 := by omega
   have hu_irr : Irreducible u := by
     by_contra hu_not
-    obtain ⟨v, hv_mon, hv_dvd, hv1, hv_lt⟩ :=
-      exists_monic_dvd_of_not_irreducible hu_mon (by omega) hu_not
-    rw [monic_natDegree_one_eq hv_mon (by omega)] at hv_dvd
-    exact hno_root (-v.coeff 0) (Polynomial.dvd_iff_isRoot.mp (hv_dvd.trans hu_dvd))
+    obtain ⟨v, -, hv_dvd, hv1, hv_lt⟩ := exists_monic_dvd_of_not_irreducible (by omega) hu_not
+    obtain ⟨r, hr⟩ := Polynomial.exists_root_of_natDegree_eq_one (by omega : v.natDegree = 1)
+    exact hno_root r (hr.dvd (hv_dvd.trans hu_dvd))
   -- A root `x` of `u` lies in `𝔽_9 = AdjoinRoot u`, where `x^8 = 1` contradicts `x^5 = x + 1`.
   have : Fact (Irreducible u) := ⟨hu_irr⟩
   let F9 := AdjoinRoot u
