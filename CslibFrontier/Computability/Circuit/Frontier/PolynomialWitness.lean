@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Basic
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.ReedMullerBias
 public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
@@ -21,6 +23,8 @@ import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.LRATTauto
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.FieldTheory.Finiteness
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 
@@ -106,6 +110,8 @@ polynomial-time construction or language in `P` is established here.
   quartic polynomial families achieving `agreement ≤ 1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` and
   `|correlation| ≤ 2 (n + 1) ^ (-β) + 2 exp (-γ n)` for every `0 < β < 1 / 2` all the way up to
   `L₃ ≈ 4.575972 n` (`457597 / 100000 · n`) gates.
+* `Cslib.Circuits.Frontier.exists_lowDegree_affineDisperser`: an explicit dimension criterion
+  for avoiding monochromatic affine flats, using all degree splits jointly.
 
 ## References
 
@@ -959,6 +965,107 @@ theorem exists_quartic_rectangleFree (n : ℕ) :
       (∀ v : ZMod 2, RectangleFree {x | f x = v} (polyThreshold 2 (n + 2))) ∧
       2 ^ (n - 1) ≤ {x | f x = 1}.ncard := by
   simpa using exists_lowDegree_rectangleFree (p := 2) (by decide) n
+
+/-! ### Affine flats -/
+
+section AffineFlats
+
+open BitString
+
+/-- Subtract the common value to encode each bad polynomial by a bit and a kernel element. -/
+private theorem card_const_lowDegree_mul_le {n d D : ℕ}
+    [Fintype (lowDegree (ZMod 2) (Fin n) D)]
+    (g : BitString d → BitString n) (hg : Function.Injective g)
+    (B : Finset ↥(lowDegree (ZMod 2) (Fin n) D))
+    (hb : ∀ f ∈ B, ∀ x y, f.val (g x) = f.val (g y)) :
+    #B * 2 ^ (∑ i ∈ range (D + 1), d.choose i) ≤
+      2 * Fintype.card (lowDegree (ZMod 2) (Fin n) D) := by
+  classical
+  let V := lowDegree (ZMod 2) (Fin n) D
+  let S := univ.image g
+  let L := lowDegreeRestrict (ZMod 2) S D
+  have hc : #S = 2 ^ d := by
+    unfold S
+    rw [card_image_of_injective _ hg, card_univ, BitString.card]
+  have hrank := rmMinDim_le_finrank_lowDegreeRestrict (K := ZMod 2) D S
+  have heq : rmMinDim D #S = ∑ i ∈ range (D + 1), d.choose i := by
+    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (Nat.two_pow_pos d))
+    rw [hc, hm]
+    cases D with
+    | zero => simp
+    | succ a =>
+      rw [rmMinDim_succ_succ, ← hm, Nat.log_pow (by decide : 1 < 2), Nat.sub_self,
+        rmMinDim_zero_right, add_zero]
+  rw [heq] at hrank
+  let C (b : ZMod 2) : V := ⟨fun _ => b, const_mem_lowDegree D b⟩
+  have hker (f : B) : f.val - C (f.val.val (g 0)) ∈ LinearMap.ker L := by
+    rw [LinearMap.mem_ker]
+    funext x
+    change f.val.val x.val - f.val.val (g 0) = 0
+    obtain ⟨i, -, hi⟩ := mem_image.mp x.property
+    rw [← hi]
+    exact sub_eq_zero.mpr (hb f.val f.property i 0)
+  let key (f : B) : ZMod 2 × LinearMap.ker L := (f.val.val (g 0), ⟨_, hker f⟩)
+  have hi : Function.Injective key := by
+    intro f f' h
+    have he : f.val.val (g 0) = f'.val.val (g 0) := congrArg Prod.fst h
+    have hz : f.val - C (f.val.val (g 0)) = f'.val - C (f'.val.val (g 0)) :=
+      congrArg (fun p : ZMod 2 × LinearMap.ker L => p.2.val) h
+    rw [he] at hz
+    exact Subtype.ext (sub_left_inj.mp hz)
+  letI := Fintype.ofFinite (LinearMap.ker L)
+  have hcard := Fintype.card_le_of_injective key hi
+  rw [Fintype.card_coe, Fintype.card_prod, ZMod.card] at hcard
+  refine (Nat.mul_le_mul_right _ hcard).trans ?_
+  rw [Nat.mul_assoc]
+  refine Nat.mul_le_mul_left 2 ?_
+  rw [Module.card_eq_pow_finrank (K := ZMod 2) (V := LinearMap.ker L),
+    Module.card_eq_pow_finrank (K := ZMod 2) (V := V), ZMod.card, ← pow_add, add_comm]
+  exact Nat.pow_le_pow_right (by decide : 0 < 2)
+    ((Nat.add_le_add_right hrank _).trans_eq (LinearMap.finrank_range_add_finrank_ker L))
+
+/-- A low-degree polynomial nonconstant on every affine `d`-flat. This includes products of
+affine sides on disjoint coordinates of combined dimension `d`. Counting affine maps charges
+`n (d + 1)` bits, while restricting to the entire flat keeps all degree splits. For `D = 4`
+the right side grows as `d^4 / 24`, giving a cube-root dimension threshold. -/
+theorem exists_lowDegree_affineDisperser {n d D : ℕ}
+    (h : n * (d + 1) + 1 < ∑ i ∈ range (D + 1), d.choose i) :
+    ∃ f ∈ lowDegree (ZMod 2) (Fin n) D, IsAffineDisperser (fun x => bitEquiv (f x)) d := by
+  classical
+  let V := lowDegree (ZMod 2) (Fin n) D
+  letI := Fintype.ofFinite V
+  let A := univ.filter fun g : BitString d → BitString n => BitString.IsAffine g
+  let bad (g : BitString d → BitString n) := univ.filter fun f : V =>
+    Function.Injective g ∧ ∀ x y, f.val (g x) = f.val (g y)
+  let K := ∑ i ∈ range (D + 1), d.choose i
+  have hbad (g : BitString d → BitString n) : #(bad g) * 2 ^ K ≤ 2 * Fintype.card V := by
+    by_cases hg : Function.Injective g
+    · exact card_const_lowDegree_mul_le g hg (bad g) fun f hf => (mem_filter.mp hf).2.2
+    · simp [bad, hg]
+  have hlt : #(A.biUnion bad) < #(univ : Finset V) := by
+    rw [card_univ]
+    refine Nat.lt_of_mul_lt_mul_right (a := 2 ^ K) ?_
+    calc
+      _ ≤ ∑ g ∈ A, #(bad g) * 2 ^ K := by
+        rw [← sum_mul]
+        exact Nat.mul_le_mul_right _ card_biUnion_le
+      _ ≤ ∑ _g ∈ A, 2 * Fintype.card V := sum_le_sum fun g _ => hbad g
+      _ = #A * (2 * Fintype.card V) := by rw [sum_const, smul_eq_mul]
+      _ ≤ 2 ^ (n * (d + 1)) * (2 * Fintype.card V) :=
+        Nat.mul_le_mul_right _ (card_isAffine_le d n)
+      _ = Fintype.card V * 2 ^ (n * (d + 1) + 1) := by
+        rw [pow_succ]
+        ring
+      _ < Fintype.card V * 2 ^ K :=
+        Nat.mul_lt_mul_of_pos_left (Nat.pow_lt_pow_right (by decide) h) Fintype.card_pos
+  obtain ⟨f, -, hf⟩ := exists_mem_notMem_of_card_lt_card hlt
+  refine ⟨f.val, f.property, ?_⟩
+  intro g hg hinj
+  by_contra! hc
+  exact hf (mem_biUnion.mpr ⟨g, mem_filter.mpr ⟨mem_univ _, hg⟩,
+    mem_filter.mpr ⟨mem_univ _, hinj, fun x y => bitEquiv.injective (hc x y)⟩⟩)
+
+end AffineFlats
 
 /-! ### Quantitative `RectangleBias` for low-degree polynomials -/
 
