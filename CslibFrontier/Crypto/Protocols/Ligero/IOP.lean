@@ -53,9 +53,6 @@ columns) is not proved in this file.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Ligero.toOuterMeasure_repChal_ldtDot`,
-  `toOuterMeasure_repChal_ldtQuad`, `toOuterMeasure_repChal_ldt`: uniform marginal laws on
-  `LigeroRepChal`.
 * `Cslib.Crypto.Protocols.Ligero.ligeroExtractFromTable_eq_of_agreement`: unique UDR decoding from
   Round 0.
 * `Cslib.Crypto.Protocols.Ligero.ligeroPublicCoinIOP_queries_no_padding`: every Round-0 query lies
@@ -183,18 +180,14 @@ structure LigeroRepChal (F : Type) (m nLin nQuad : ℕ) where
   cQuad : Fin nQuad → F
   deriving DecidableEq
 
-/-- Bijection `LigeroRepChal ≃ ((Fin m → F) × (Fin nLin → F)) × (Fin nQuad → F)`. -/
-@[expose] def ligeroRepChalEquivDot (F : Type) (m nLin nQuad : ℕ) :
-    LigeroRepChal F m nLin nQuad ≃ ((Fin m → F) × (Fin nLin → F)) × (Fin nQuad → F) where
-  toFun c := ((c.cLdt, c.cDot), c.cQuad)
-  invFun | ((a, b), c) => ⟨a, b, c⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
 /-- `Fintype` instance for `LigeroRepChal`. -/
 instance instFintypeLigeroRepChal {F : Type} [Fintype F] {m nLin nQuad : ℕ} :
     Fintype (LigeroRepChal F m nLin nQuad) :=
-  Fintype.ofEquiv _ (ligeroRepChalEquivDot F m nLin nQuad).symm
+  Fintype.ofEquiv (((Fin m → F) × (Fin nLin → F)) × (Fin nQuad → F))
+    { toFun := fun ((a, b), c) => ⟨a, b, c⟩
+      invFun := fun c => ((c.cLdt, c.cDot), c.cQuad)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- `Nonempty` instance for `LigeroRepChal`. -/
 instance instNonemptyLigeroRepChal {F : Type} [Nonempty F] {m nLin nQuad : ℕ} :
@@ -208,7 +201,12 @@ theorem toOuterMeasure_repChal_ldtDot {F : Type} [Fintype F] [Nonempty F] {m nLi
     (uniformOfFintype (LigeroRepChal F m nLin nQuad)).toOuterMeasure
         {c | (c.cLdt, c.cDot) ∈ S} =
       (uniformOfFintype ((Fin m → F) × (Fin nLin → F))).toOuterMeasure S :=
-  toOuterMeasure_uniformOfFintype_fst (ligeroRepChalEquivDot F m nLin nQuad) (· ∈ S)
+  let e : LigeroRepChal F m nLin nQuad ≃ ((Fin m → F) × (Fin nLin → F)) × (Fin nQuad → F) :=
+    { toFun := fun c => ((c.cLdt, c.cDot), c.cQuad)
+      invFun := fun ((a, b), c) => ⟨a, b, c⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  toOuterMeasure_uniformOfFintype_fst e (· ∈ S)
 
 /-- Marginal probability on `(c.cLdt, c.cQuad)` under uniform `LigeroRepChal`. -/
 theorem toOuterMeasure_repChal_ldtQuad {F : Type} [Fintype F] [Nonempty F] {m nLin nQuad : ℕ}
@@ -273,7 +271,7 @@ abbrev LigeroChal (F : Type) (m nLin nQuad n rRep t : ℕ) : Type :=
   fun i => (colOfTable hnd π₀ i).uQuad r
 
 /-- Straight-line UDR witness extractor operating solely on a Round-0 commitment table `π₀`. -/
-@[expose] noncomputable def ligeroExtractFromTable {F : Type} [Field F]
+noncomputable def ligeroExtractFromTable {F : Type} [Field F]
     {m n d rRep : ℕ} (α : Fin n → F) (k : ℕ) (hnd : n ≤ 2 ^ d) (e : ℕ)
     (π₀ : OracleTable d (LigeroOracleSym F m n rRep)) : Fin m → Fin n → F :=
   open scoped Classical in

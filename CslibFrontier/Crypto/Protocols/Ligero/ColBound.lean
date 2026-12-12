@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol
 public import CslibFrontier.Crypto.Protocols.Ligero.IOP
-import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueAffine
+import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Tactic.Ring
 
@@ -26,10 +26,6 @@ and straight-line deterministic round-by-round knowledge soundness
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Ligero.extendRsFromS`: canonical degree-`<(2*k - 1)` RS extension from
-  `S ⊆ Fin n`.
-* `Cslib.Crypto.Protocols.Ligero.linResidual`, `quadResidual`: decoded linear/copy and per-slot
-  quadratic violation residuals.
 * `Cslib.Crypto.Protocols.Ligero.ligeroRepBadSet`: per-repetition pre-response exceptional
   challenge set on `LigeroRepChal F m nLin nQuad`.
 * `Cslib.Crypto.Protocols.Ligero.passingColsOfResp`: columns surviving all `rRep` repetitions
@@ -39,8 +35,6 @@ and straight-line deterministic round-by-round knowledge soundness
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Ligero.exists_uniqueMaximal_of_near`: unique maximal correlated
-  agreement in the near case (`2 * e + k ≤ n`).
 * `Cslib.Crypto.Protocols.Ligero.ligeroRepBadSet_prob_le`: single-repetition bad-event probability
   `≤ n / |F|` with zero factor-of-2 loss across linear/copy and quadratic failures.
 * `Cslib.Crypto.Protocols.Ligero.card_passingColsOfResp_le`: deterministic passing-column upper
@@ -50,8 +44,8 @@ and straight-line deterministic round-by-round knowledge soundness
   `IOPDeterministicRoundByRoundKnowledgeSoundness` for `ligeroPublicCoinIOP` with
   `ligeroIopExtract`.
 * `Cslib.Crypto.Protocols.Ligero.ligeroGoodStep_round0_escape_le`,
-  `ligeroGoodStep_round1_escape_le`: per-round challenge escape bounds `(n / |F|) ^ rRep` and
-  `(gMax / n) ^ t`.
+  `ligeroGoodStep_round1_escape_le`, `ligeroGoodStep_escape_le`: per-round and combined challenge
+  escape bounds `(n / |F|) ^ rRep`, `(gMax / n) ^ t`, and their maximum across all doomed prefixes.
 
 ## References
 
@@ -71,9 +65,7 @@ open scoped ENNReal
 
 section LigeroBadAndCols
 
-/-- Auxiliary extraction of the unique maximal correlated agreement set and codewords in the near
-case, shared identically by `ligeroRepBadSet` and its soundness proofs. -/
-theorem exists_uniqueMaximal_of_near {F : Type} [Field F]
+private theorem exists_uniqueMaximal_of_near {F : Type} [Field F]
     {m n k e : ℕ} {α : Fin n → F} (hα : Function.Injective α) (he : 2 * e + k ≤ n)
     {u₀ : Fin n → F} {U : Fin m → Fin n → F} (hnear : HasInterleavedAgreement α k e u₀ U) :
     ∃ D' : Finset (Fin n), Fintype.card (Fin n) - e ≤ D'.card ∧
@@ -90,22 +82,18 @@ theorem exists_uniqueMaximal_of_near {F : Type} [Field F]
         | none => exact (hag i hi).1
         | some row => exact (hag i hi).2 row⟩
 
-/-- Canonical extension of a word on `S` to a degree-`<(2*k - 1)` RS codeword on `Fin n`. -/
-@[expose] noncomputable def extendRsFromS {F : Type} [Field F] {n : ℕ} (α : Fin n → F) (k : ℕ)
+private noncomputable def extendRsFromS {F : Type} [Field F] {n : ℕ} (α : Fin n → F) (k : ℕ)
     (S : Finset (Fin n)) (q : S → F) : Fin n → F :=
   open scoped Classical in
   if h : ∃ w : Fin n → F, w ∈ reedSolomon α (2 * k - 1) ∧ ∀ i : S, w i.val = q i then
     Classical.choose h
   else 0
 
-/-- Linear/copy residual vector `Δ_lin(c) = verTarget(∑ row, A c row * V row) - b c`. -/
-@[expose] def linResidual {F : Type} [Field F] {m nLin nQuad w n k : ℕ} {α : Fin n → F}
+private def linResidual {F : Type} [Field F] {m nLin nQuad w n k : ℕ} {α : Fin n → F}
     (x : LigeroFullStmt F m nLin nQuad w n k α) (V : Fin m → Fin n → F) (c : Fin nLin) : F :=
   x.verTarget (fun i => ∑ row : Fin m, x.A c row i * V row i) - x.b c
 
-/-- Quadratic residual vector at slot `s : Fin w`:
-`Δ_quad(s, q) = slotEval s (V (zRow q) - V (xRow q) * V (yRow q))`. -/
-@[expose] def quadResidual {F : Type} [Field F] {m nLin nQuad w n k : ℕ} {α : Fin n → F}
+private def quadResidual {F : Type} [Field F] {m nLin nQuad w n k : ℕ} {α : Fin n → F}
     (x : LigeroFullStmt F m nLin nQuad w n k α) (V : Fin m → Fin n → F)
     (s : Fin w) (q : Fin nQuad) : F :=
   x.slotEval s (fun i => V (x.zRow q) i - V (x.xRow q) i * V (x.yRow q) i)
@@ -113,7 +101,7 @@ theorem exists_uniqueMaximal_of_near {F : Type} [Field F]
 /-- Per-repetition pre-response bad challenge event on `LigeroRepChal F m nLin nQuad`:
 deterministic pre-challenge split across far LDT, near linear/copy violation, and near quadratic
 violation at a fixed violated slot `s₀`, incurring **zero** union-bound factor of 2. -/
-@[expose] noncomputable def ligeroRepBadSet {F : Type} [Field F] [DecidableEq F] [Fintype F]
+noncomputable def ligeroRepBadSet {F : Type} [Field F] [DecidableEq F] [Fintype F]
     {m nLin nQuad w n k d rRep e : ℕ} {α : Fin n → F} (hα : Function.Injective α)
     (he : 2 * e + k ≤ n) (hnd : n ≤ 2 ^ d)
     (x : LigeroFullStmt F m nLin nQuad w n k α)
@@ -495,6 +483,19 @@ theorem ligeroGoodStep_singleton {F : Type} [Field F] [DecidableEq F] [Fintype F
               ∃ q : Fin t, c₁.2 q ∉ passingColsOfResp hnd x π₀ c₀.1 resp) :=
   rfl
 
+@[simp]
+theorem ligeroGoodStep_cons_cons {F : Type} [Field F] [DecidableEq F] [Fintype F]
+    {m nLin nQuad w n k d rRep t e : ℕ} {α : Fin n → F} (hα : Function.Injective α)
+    (he : 2 * e + k ≤ n) (hnd : n ≤ 2 ^ d)
+    (x : LigeroFullStmt F m nLin nQuad w n k α)
+    (e₀ e₁ : OracleTable d (LigeroOracleSym F m n rRep) × LigeroChal F m nLin nQuad n rRep t)
+    (rest : List (OracleTable d (LigeroOracleSym F m n rRep) × LigeroChal F m nLin nQuad n rRep t))
+    (π : OracleTable d (LigeroOracleSym F m n rRep))
+    (c : LigeroChal F m nLin nQuad n rRep t) :
+    ligeroGoodStep hα he hnd x (e₀ :: e₁ :: rest) π c = True := by
+  simp only [ligeroGoodStep, List.cons_append]
+  cases rest <;> rfl
+
 /-- **Straight-line `IOPDeterministicRoundByRoundKnowledgeSoundness`** of `ligeroPublicCoinIOP`
 with Round-0 UDR extractor `ligeroIopExtract` (for arbitrary honest blinding masks `masks`). -/
 theorem ligeroPublicCoinIOP_rbrKnowledgeSound {F : Type} [Field F] [DecidableEq F] [Fintype F]
@@ -584,20 +585,21 @@ theorem ligeroGoodStep_round1_escape_le {F : Type} [Field F] [DecidableEq F] [Fi
         {c | ¬ ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c} ≤
       (((max (max (n - e - 1) (e + k - 1)) (johnsonThreshold n k - 1) : ℕ) : ℝ≥0∞) /
         (n : ℝ≥0∞)) ^ t := by
+  have hEmpty : (∀ c : LigeroChal F m nLin nQuad n rRep t,
+      ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c) →
+      (uniformOfFintype (LigeroChal F m nLin nQuad n rRep t)).toOuterMeasure
+          {c | ¬ ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c} ≤
+        (((max (max (n - e - 1) (e + k - 1)) (johnsonThreshold n k - 1) : ℕ) : ℝ≥0∞) /
+          (n : ℝ≥0∞)) ^ t := fun hAll => by
+    rw [show {c : LigeroChal F m nLin nQuad n rRep t |
+        ¬ ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c} = ∅ from
+      Set.eq_empty_iff_forall_notMem.mpr fun c hc => hc (hAll c), MeasureTheory.measure_empty]
+    exact zero_le
   by_cases hrel : ligeroFullRel x (ligeroExtractFromTable α k hnd e π₀)
-  · have hemp : {c : LigeroChal F m nLin nQuad n rRep t |
-        ¬ ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c} = ∅ :=
-      Set.eq_empty_iff_forall_notMem.mpr fun _ hc => hc (Or.inl hrel)
-    rw [hemp]
-    simp only [PMF.toOuterMeasure_apply, Set.indicator_empty, tsum_zero, zero_le]
+  · exact hEmpty fun _ => Or.inl hrel
   · obtain ⟨r₀, hgood⟩ := hd.resolve_left hrel
     cases h1 : π₁ ⟨0, Nat.two_pow_pos d⟩ with
-    | inl _ =>
-      have hemp : {c : LigeroChal F m nLin nQuad n rRep t |
-          ¬ ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c} = ∅ :=
-        Set.eq_empty_iff_forall_notMem.mpr fun _ hc => hc (Or.inr (by simp only [h1]))
-      rw [hemp]
-      simp only [PMF.toOuterMeasure_apply, Set.indicator_empty, tsum_zero, zero_le]
+    | inl _ => exact hEmpty fun _ => Or.inr (by simp only [h1])
     | inr resp =>
       by_cases hresp : ligeroRespValid x c₀.1 resp
       · have hsub : {c : LigeroChal F m nLin nQuad n rRep t |
@@ -623,14 +625,37 @@ theorem ligeroGoodStep_round1_escape_le {F : Type} [Field F] [DecidableEq F] [Fi
               simpa only [Fintype.card_fin] using toOuterMeasure_colQuery_withRep_le
                 (passingColsOfResp hnd x π₀ c₀.1 resp)
                 (card_passingColsOfResp_le hα he hSdeg hnd x π₀ hrel c₀.1 r₀ hgood resp hresp) t
-      · have hemp : {c : LigeroChal F m nLin nQuad n rRep t |
-            ¬ ligeroGoodStep hα he hnd x [(π₀, c₀)] π₁ c} = ∅ :=
-          Set.eq_empty_iff_forall_notMem.mpr fun _ hc => by
-            refine hc (Or.inr ?_)
-            simp only [h1]
-            exact Or.inl hresp
-        rw [hemp]
-        simp only [PMF.toOuterMeasure_apply, Set.indicator_empty, tsum_zero, zero_le]
+      · exact hEmpty fun _ => Or.inr (by
+          simp only [h1]
+          exact Or.inl hresp)
+
+/-- **Combined per-round escape bound** for `ligeroPublicCoinIOP`: from any doomed transcript
+prefix `pref`, any prover oracle `π` escapes `ligeroGoodStep` with probability at most
+`max ((n / |F|) ^ rRep) ((gMax / n) ^ t)` (directly discharging `BCS` per-round escape premises). -/
+theorem ligeroGoodStep_escape_le {F : Type} [Field F] [DecidableEq F] [Fintype F]
+    {m nLin nQuad w n k d rRep t e : ℕ} [NeZero n] {α : Fin n → F} (hα : Function.Injective α)
+    (hk : 1 ≤ k) (he : 2 * e + k ≤ n) (hSdeg : 2 * k - 1 ≤ n - e) (hnd : n ≤ 2 ^ d)
+    (x : LigeroFullStmt F m nLin nQuad w n k α)
+    (pref : List (OracleTable d (LigeroOracleSym F m n rRep) × LigeroChal F m nLin nQuad n rRep t))
+    (hd : ligeroDoomed hα he hnd x pref)
+    (π : OracleTable d (LigeroOracleSym F m n rRep)) :
+    (uniformOfFintype (LigeroChal F m nLin nQuad n rRep t)).toOuterMeasure
+        {c | ¬ ligeroGoodStep hα he hnd x pref π c} ≤
+      max (((n : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) ^ rRep)
+        ((((max (max (n - e - 1) (e + k - 1)) (johnsonThreshold n k - 1) : ℕ) : ℝ≥0∞) /
+          (n : ℝ≥0∞)) ^ t) := by
+  match pref with
+  | [] =>
+    exact (ligeroGoodStep_round0_escape_le hα hk he hSdeg hnd x π).trans (le_max_left _ _)
+  | [(π₀, c₀)] =>
+    exact (ligeroGoodStep_round1_escape_le hα he hSdeg hnd x π₀ c₀ hd π).trans (le_max_right _ _)
+  | e₀ :: e₁ :: rest =>
+    rw [show {c : LigeroChal F m nLin nQuad n rRep t |
+        ¬ ligeroGoodStep hα he hnd x (e₀ :: e₁ :: rest) π c} = ∅ from
+      Set.eq_empty_iff_forall_notMem.mpr fun _ hc => hc (by
+        rw [ligeroGoodStep_cons_cons]
+        trivial), MeasureTheory.measure_empty]
+    exact zero_le
 
 -- Non-vacuous cheating-oracle witness over any finite field `F` (`n = 2`, `k = 1`, `e = 0`,
 -- `d = 1`, `rRep = 1`): on an all-zero Round-0 oracle against `b = 1`, `ligeroRepBadSet` has
