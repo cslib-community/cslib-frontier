@@ -1266,6 +1266,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Partitioned
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
+public import CslibFrontier.Foundations.LinearAlgebra.SimultaneousCompression
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.BktTick
 public import CslibFrontier.Logics.SecondOrder.Horn.PebbleGame
 public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
@@ -13102,6 +13103,7 @@ public import CslibFrontier.Foundations.NumberTheory.Cyclotomic.IntegralUnits
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceScalar
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.Crypto.Primitives.Hash.ExtendableOutput
+public import CslibFrontier.Foundations.Combinatorics.Additive.HyperedgeCover
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Picks
