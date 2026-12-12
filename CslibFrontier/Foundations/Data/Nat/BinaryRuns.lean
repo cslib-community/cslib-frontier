@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import Mathlib.Order.Lattice.Nat
+public import Mathlib.Order.Lattice.Nat
 
 /-!
 # Binary runs and signed powers of two
@@ -25,6 +25,8 @@ bound on its length.
 
 ## Main results
 
+* `Nat.exists_signedWeight` and `Nat.signedWeight_le` characterize `Nat.signedWeight` via
+  witnessing positive and negative exponent lists.
 * `Nat.binaryRuns_le_signedWeight` bounds the number of runs by the signed weight.
 * `Nat.signedWeight_add_le` and `Nat.signedWeight_sub_le` give subadditivity for both
   addition and subtraction.
@@ -98,35 +100,37 @@ private theorem binaryRuns_add_pow (n k : ℕ) :
       have := ih (n / 2)
       omega
 
-private def powerSum (xs : List ℕ) : ℕ := (xs.map (fun a => 2 ^ a)).sum
-
 private theorem binaryRuns_add_powerSum (xs : List ℕ) (n : ℕ) :
-    binaryRuns (n + powerSum xs) ≤ binaryRuns n + xs.length ∧
-    binaryRuns n ≤ binaryRuns (n + powerSum xs) + xs.length := by
+    binaryRuns (n + (xs.map (2 ^ ·)).sum) ≤ binaryRuns n + xs.length ∧
+    binaryRuns n ≤ binaryRuns (n + (xs.map (2 ^ ·)).sum) + xs.length := by
   induction xs with
-  | nil => simp [powerSum]
+  | nil => simp
   | cons k xs ih =>
-    rw [show powerSum (k :: xs) = 2 ^ k + powerSum xs from rfl, add_comm (2 ^ k),
-      ← add_assoc, List.length_cons]
-    have := binaryRuns_add_pow (n + powerSum xs) k
+    rw [List.map_cons, List.sum_cons, add_comm (2 ^ k), ← add_assoc, List.length_cons]
+    have := binaryRuns_add_pow (n + (xs.map (2 ^ ·)).sum) k
     omega
 
 /-- Minimum number of powers of two, each with either sign and a nonnegative
 exponent, whose sum is `n`. The two lists store the exponents of positive and
 negative terms respectively. -/
-noncomputable def signedWeight (n : ℕ) : ℕ :=
-  sInf {k | ∃ p q : List ℕ, powerSum p = n + powerSum q ∧ p.length + q.length = k}
+@[expose] noncomputable def signedWeight (n : ℕ) : ℕ :=
+  sInf {k | ∃ p q : List ℕ,
+    (p.map (2 ^ ·)).sum = n + (q.map (2 ^ ·)).sum ∧ p.length + q.length = k}
 
-private theorem signedWeight_min (n : ℕ) :
-    ∃ p q : List ℕ, powerSum p = n + powerSum q ∧ p.length + q.length = signedWeight n := by
-  exact Nat.sInf_mem (s := {k | ∃ p q : List ℕ,
-    powerSum p = n + powerSum q ∧ p.length + q.length = k})
-    ⟨n, List.replicate n 0, [], by simp [powerSum]⟩
+/-- Every natural number has a signed power-of-two representation achieving `signedWeight n`. -/
+theorem exists_signedWeight (n : ℕ) :
+    ∃ p q : List ℕ, (p.map (2 ^ ·)).sum = n + (q.map (2 ^ ·)).sum ∧
+      p.length + q.length = signedWeight n :=
+  Nat.sInf_mem (s := {k | ∃ p q : List ℕ,
+    (p.map (2 ^ ·)).sum = n + (q.map (2 ^ ·)).sum ∧ p.length + q.length = k})
+    ⟨n, List.replicate n 0, [], by simp⟩
 
-private theorem signedWeight_le {n : ℕ} {p q : List ℕ} (h : powerSum p = n + powerSum q) :
+/-- Any signed power-of-two representation bounds `signedWeight n` from above. -/
+theorem signedWeight_le {n : ℕ} {p q : List ℕ}
+    (h : (p.map (2 ^ ·)).sum = n + (q.map (2 ^ ·)).sum) :
     signedWeight n ≤ p.length + q.length :=
   Nat.sInf_le (s := {k | ∃ p q : List ℕ,
-    powerSum p = n + powerSum q ∧ p.length + q.length = k}) ⟨p, q, h, rfl⟩
+    (p.map (2 ^ ·)).sum = n + (q.map (2 ^ ·)).sum ∧ p.length + q.length = k}) ⟨p, q, h, rfl⟩
 
 /-- The empty representation has weight zero. -/
 @[simp] theorem signedWeight_zero : signedWeight 0 = 0 :=
@@ -134,15 +138,15 @@ private theorem signedWeight_le {n : ℕ} {p q : List ℕ} (h : powerSum p = n +
 
 /-- A power of two needs at most one term. -/
 theorem signedWeight_pow_le (k : ℕ) : signedWeight (2 ^ k) ≤ 1 :=
-  signedWeight_le (p := [k]) (q := []) (by simp [powerSum])
+  signedWeight_le (p := [k]) (q := []) (by simp)
 
 /-- Concatenating the positive and negative lists gives a representation of a sum. -/
 theorem signedWeight_add_le (m n : ℕ) :
     signedWeight (m + n) ≤ signedWeight m + signedWeight n := by
-  obtain ⟨p, q, hp, hm⟩ := signedWeight_min m
-  obtain ⟨r, s, hr, hn⟩ := signedWeight_min n
-  have he : powerSum (p ++ r) = m + n + powerSum (q ++ s) := by
-    simp only [powerSum, List.map_append, List.sum_append] at *
+  obtain ⟨p, q, hp, hm⟩ := exists_signedWeight m
+  obtain ⟨r, s, hr, hn⟩ := exists_signedWeight n
+  have he : ((p ++ r).map (2 ^ ·)).sum = m + n + ((q ++ s).map (2 ^ ·)).sum := by
+    simp only [List.map_append, List.sum_append]
     omega
   have := signedWeight_le he
   rw [List.length_append, List.length_append] at this
@@ -153,10 +157,10 @@ theorem signedWeight_sub_le (m n : ℕ) :
     signedWeight (m - n) ≤ signedWeight m + signedWeight n := by
   by_cases h : m ≤ n
   · simp [Nat.sub_eq_zero_of_le h]
-  obtain ⟨p, q, hp, hm⟩ := signedWeight_min m
-  obtain ⟨r, s, hr, hn⟩ := signedWeight_min n
-  have he : powerSum (p ++ s) = m - n + powerSum (q ++ r) := by
-    simp only [powerSum, List.map_append, List.sum_append] at *
+  obtain ⟨p, q, hp, hm⟩ := exists_signedWeight m
+  obtain ⟨r, s, hr, hn⟩ := exists_signedWeight n
+  have he : ((p ++ s).map (2 ^ ·)).sum = m - n + ((q ++ r).map (2 ^ ·)).sum := by
+    simp only [List.map_append, List.sum_append]
     omega
   have := signedWeight_le he
   rw [List.length_append, List.length_append] at this
@@ -165,7 +169,7 @@ theorem signedWeight_sub_le (m n : ℕ) :
 /-- Adding all positive terms and then removing all negative terms changes
 the number of runs by at most the length of the representation. -/
 theorem binaryRuns_le_signedWeight (n : ℕ) : binaryRuns n ≤ signedWeight n := by
-  obtain ⟨p, q, hp, hm⟩ := signedWeight_min n
+  obtain ⟨p, q, hp, hm⟩ := exists_signedWeight n
   have h₁ := (binaryRuns_add_powerSum p 0).1
   have h₂ := (binaryRuns_add_powerSum q n).2
   rw [zero_add, hp, binaryRuns_zero] at h₁

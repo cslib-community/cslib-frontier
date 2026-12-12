@@ -30,7 +30,7 @@ namespace Cslib.BitString.SubcubePartition
 private theorem pointCount_le_fifty {ι : Type*} [Fintype ι] [DecidableEq ι]
     {P : Finset (PartialAssignment ι)} (h : IsMinimalCover P)
     (hk : P.card = Fintype.card ι + 47) : pointCount P ≤ 50 := by
-  have hl := h.pointCount_lt hk (by decide : 0 < 53) (by norm_num)
+  have hl := h.pointCount_lt hk.le (by decide : 0 < 53) (by norm_num)
   by_contra! hv
   have he := h.normalized_nonpoints hk
   rcases (by omega : pointCount P = 51 ∨ pointCount P = 52) with hf | hf

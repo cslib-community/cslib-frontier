@@ -42,13 +42,6 @@ open Finset
 
 variable {p n k : ℕ}
 
-/-- Read the least significant digit even when the number is zero. -/
-private theorem digit_step (hp : 1 < p) (x : ℕ) :
-    (p.digits x).sum = x % p + (p.digits (x / p)).sum := by
-  by_cases hx : x = 0
-  · simp [hx]
-  rw [Nat.digits_def' hp (Nat.pos_of_ne_zero hx), List.sum_cons]
-
 /-- The digits of two complementary words add to the largest digit in every position. -/
 private theorem sum_digits_complement (hp : 1 < p) {x y : ℕ} (h : x + y + 1 = p ^ n) :
     (p.digits x).sum + (p.digits y).sum = (p - 1) * n := by
@@ -68,7 +61,7 @@ private theorem sum_digits_complement (hp : 1 < p) {x y : ℕ} (h : x + y + 1 = 
     have hdiv : x / p + y / p + 1 = p ^ n := by
       apply Nat.eq_of_mul_eq_mul_left (show 0 < p by omega)
       linarith only [h, hmod, Nat.mod_add_div x p, Nat.mod_add_div y p]
-    rw [digit_step hp x, digit_step hp y, Nat.mul_succ]
+    rw [Nat.sum_digits_eq_mod_add_div p x, Nat.sum_digits_eq_mod_add_div p y, Nat.mul_succ]
     have := ih hdiv
     omega
 
@@ -177,7 +170,7 @@ private theorem exists_cover (α : Type*) [Fintype α] (hp : 1 < p) (hα : Finty
     have hb : (p.digits a).sum + (p - 1) * (d - a) ≤ a := by
       rcases le_total d (j / p) with h | h
       · simpa [a, min_eq_left h] using Nat.digit_sum_le p d
-      · rw [digit_step hp j] at hd
+      · rw [Nat.sum_digits_eq_mod_add_div p j] at hd
         have hj : j % p + p * a = j := by
           rw [show a = j / p from min_eq_right h, Nat.mod_add_div]
         rw [show a = j / p from min_eq_right h] at hsum hmul hj ⊢
@@ -423,7 +416,7 @@ private example (t : ℕ) :
     (∃ P : Finset (PartialAssignment (Fin 6)), IsPartition P ∧ Tight P ∧
       P.card = 18 + t ∧ pointCount P = 18) ↔ 4 ≤ t ∧ t ≤ 23 := by
   have hd : (Nat.digits 2 (2 ^ 6 - 18)).sum = 4 := by
-    iterate 6 rw [digit_step (by decide : 1 < 2)]
+    iterate 6 rw [Nat.sum_digits_eq_mod_add_div 2]
     simp
   rw [exists_pointCount_iff (by decide) (by decide), even_iff_two_dvd, hd]
   omega

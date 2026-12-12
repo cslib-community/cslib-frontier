@@ -37,7 +37,7 @@ variable {k n d : ℕ} {P : Finset (PartialAssignment (Fin n))}
 
 /-- Reduce to a nonsingular partition without changing the deficiency or losing a common
 degree lower bound. The reduced partition may have no coordinates if `k = 1`. -/
-theorem exists_nonsingular_of_degree (h : IsPartition P) (ht : Tight P)
+private theorem exists_nonsingular_of_degree (h : IsPartition P) (ht : Tight P)
     (hc : P.card = n + k) (hd : ∀ i, d ≤ degree P i) :
     ∃ (m : ℕ) (Q : Finset (PartialAssignment (Fin m))), m ≤ n ∧ IsPartition Q ∧
       Nonsingular Q ∧ Q.card = m + k ∧ ∀ i, d ≤ degree Q i := by

@@ -46,7 +46,7 @@ variable {k : ℕ}
 private theorem upper (k : ℕ) :
     k + 1 + Nat.log 2 k ∈ upperBounds (pointCounts (fun _ => IsMinimalCover) k) := by
   rintro _ ⟨n, P, hp, _, hc, rfl⟩
-  exact hp.pointCount_le_log (by simpa using hc)
+  exact hp.pointCount_le_log (by simpa using hc.le)
 
 /-- Both extrema are genuine maxima whenever the deficiency is positive. -/
 theorem isGreatest_minimal_pointCount (hk : 0 < k) :
@@ -137,11 +137,11 @@ theorem pointGap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
   exact ⟨k, by omega, by omega, hscale, pointGap_le_log (by omega)⟩
 
 /-- The finite optimum obeys the same logarithmic degree bound as all minimal covers. -/
-theorem hittingDegree_le_log (hk : 2 ≤ k) : hittingDegree k ≤ k + 1 + Nat.log 2 k := by
+private theorem hittingDegree_le_log (hk : 2 ≤ k) : hittingDegree k ≤ k + 1 + Nat.log 2 k := by
   obtain ⟨n, P, hp, _, hc, hm⟩ := (isGreatest_hittingDegree hk).1
   obtain ⟨j, _⟩ := hm.1
   have : Nonempty (Fin n) := ⟨j⟩
-  obtain ⟨i, hi⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc)
+  obtain ⟨i, hi⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc.le)
   exact (hm.2 (Set.mem_range_self i)).trans hi
 
 /-- Relative to the greatest point count of partitions, the minimum degree optimum
@@ -173,9 +173,9 @@ theorem hittingDegree_gap_unbounded (G K : ℕ) :
       sSup (pointCounts (fun _ => IsMinimalCover) k) + G ≤ hittingDegree k := by
   obtain ⟨k, n, hk, hn, P, hp, _, hc, hgap⟩ := degree_point_gap_unbounded.{0} (G + 2 * K + 4)
   obtain ⟨m, Q, hQ, _, hcQ, hf⟩ := (isGreatest_minimal_pointCount hk).1
-  have hs := hgap Q hQ (by simpa using hcQ)
+  have hs := hgap Q hQ (by simpa using hcQ.le)
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  obtain ⟨j, hj⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc)
+  obtain ⟨j, hj⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc.le)
   have hlarge := hs j
   have := Nat.log_le_self 2 k
   have hk2 : 2 ≤ k := by omega

@@ -166,26 +166,21 @@ public theorem exists_minimalCover_two_blocks (r s : ℕ) :
     exact ⟨P, hp.isMinimalCover, by simpa [hpc] using hc, by simpa using hpc⟩
   rcases eq_or_ne r 1 with rfl | hr1
   · let i₀ : Fin (2 * 1 ^ 2 + s) := ⟨0, by omega⟩
-    let f : Bool → PartialAssignment (Fin (2 * 1 ^ 2 + s)) :=
-      fun b => Function.update empty i₀ (some b)
-    obtain ⟨P, hp, hc, hpt, _⟩ := exists_of_disjoint f fun a b x ha hb =>
-      (ha i₀ a (by simp [f])).symm.trans (hb i₀ b (by simp [f]))
-    have hfree (b : Bool) : (f b).free = univ.erase i₀ := by
-      ext i
-      by_cases hi : i = i₀ <;> simp [f, hi]
-    have hpow : 2 ^ (2 * 1 ^ 2 + s) = 2 * 2 ^ (2 * 1 ^ 2 + s - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel (by omega)]
-    have hpc := hpt fun b => ⟨⟨1, by omega⟩, by simp [hfree, i₀]⟩
-    simp only [hfree, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin,
-      Fintype.card_bool, sum_const, Nat.nsmul_eq_mul] at hc hpc
-    refine ⟨P, hp.isMinimalCover, ?_, by omega⟩
-    simp
-    omega
+    let f (b : Bool) : PartialAssignment (Fin (2 * 1 ^ 2 + s)) := Function.update empty i₀ (some b)
+    have hf : Function.Injective f := fun _ _ h => by simpa [f] using congrFun h i₀
+    have ha (b) (x) : (f b).Agrees x ↔ x i₀ = b := by simp [f, Agrees, Function.update_apply]
+    have hp : IsPartition (univ.map ⟨f, hf⟩) := fun x =>
+      ⟨f (x i₀), ⟨mem_map_of_mem _ (mem_univ _), (ha _ _).mpr rfl⟩, fun ρ ⟨hρ, hx⟩ => by
+        obtain ⟨b, _, rfl⟩ := mem_map.mp hρ
+        exact congrArg f ((ha b x).mp hx).symm⟩
+    have hn (b) : (f b).free.Nonempty := ⟨⟨1, by omega⟩, by simp [f, i₀]⟩
+    have hpt : pointCount (univ.map ⟨f, hf⟩) = 0 := by simp [pointCount, hn]
+    exact ⟨univ.map ⟨f, hf⟩, hp.isMinimalCover, by simpa using hpt,
+      by simp only [hpt, card_map, card_univ, Fintype.card_bool, zero_add, mul_one]⟩
   have hr : 2 ≤ r := by omega
   let k (i : Fin r) : Fin (r ^ 2) := ⟨r * i.val + 1, by
-    have h := Nat.mul_le_mul_left r (show i.val + 1 ≤ r from i.isLt)
-    rw [Nat.mul_succ] at h
-    rw [pow_two]
+    have h := Nat.mul_le_mul_left r (Nat.succ_le_of_lt i.isLt)
+    rw [pow_two, Nat.mul_succ] at *
     omega⟩
   have hk : StrictMono k :=
     fun _ _ h => Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_left h (by omega)) _

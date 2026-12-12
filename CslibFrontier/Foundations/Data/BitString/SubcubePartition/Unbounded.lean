@@ -29,7 +29,7 @@ number of runs, forcing a gap even when the competing cover has overlaps.
 * `exists_alternating_separation` gives a gap of at least `⌊log₄ r⌋` in dimension
   `2 * r ^ 2`.
 * `degree_point_gap_unbounded` gives a tight partition with any prescribed gap
-  against all minimal covers of the same deficiency.
+  against all minimal covers of deficiency at most that of the partition.
 -/
 
 public section
@@ -68,7 +68,7 @@ private theorem alternating_point_bound {r n k m : ℕ} (hr : 0 < r) (hn : 3 * r
     (hm : m + ∑ i ∈ range r, 2 ^ (r + 2 * i) = 2 ^ n + r)
     (hmax : m < 2 ^ n) (hk : m = n + k)
     {ι : Type u} [Fintype ι] [DecidableEq ι] {Q : Finset (PartialAssignment ι)}
-    (hQ : IsMinimalCover Q) (hq : Q.card = Fintype.card ι + k) :
+    (hQ : IsMinimalCover Q) (hq : Q.card ≤ Fintype.card ι + k) :
     pointCount Q + Nat.log 4 r < m := by
   have scale {f : ℕ} (hfm : f ≤ m) : (f : ℚ) * 2 ^ k / 2 ^ f < 2 ^ (m - f) := by
     rw [div_lt_iff₀ (by positivity), ← pow_add, Nat.sub_add_cancel hfm, hk, pow_add]
@@ -78,12 +78,13 @@ private theorem alternating_point_bound {r n k m : ℕ} (hr : 0 < r) (hn : 3 * r
   · have hruns := binaryRuns_alternating (f := pointCount Q) hn
       ((Nat.sub_le r (m - pointCount Q)).trans_lt Nat.lt_two_pow_self) (by omega)
     have hb := binaryRuns_le_normalizedCount_sq (nonpoints Q)
-    rw [hQ.card_models_nonpoints, hQ.normalized_nonpoints hq] at hb
+    rw [hQ.card_models_nonpoints] at hb
+    have hnorm := (hQ.normalized_nonpoints_le hq).trans_lt (scale hf.le)
     have hh : (r : ℚ) < 4 ^ (m - pointCount Q) := calc
       _ ≤ (Nat.binaryRuns (pointCount Q) : ℚ) := Nat.cast_le.mpr hruns
-      _ ≤ _ := hb
+      _ ≤ normalizedCount (nonpoints Q) ^ 2 := hb
       _ < ((2 : ℚ) ^ (m - pointCount Q)) ^ 2 :=
-        pow_lt_pow_left₀ (scale hf.le) (by positivity) (by decide)
+        pow_lt_pow_left₀ hnorm (by unfold normalizedCount; positivity) (by decide)
       _ = _ := by rw [pow_right_comm, show (2 : ℚ) ^ 2 = 4 by norm_num]
     have := Nat.log_lt_of_lt_pow hr.ne' (show r < 4 ^ (m - pointCount Q) by exact_mod_cast hh)
     omega
@@ -91,13 +92,13 @@ private theorem alternating_point_bound {r n k m : ℕ} (hr : 0 < r) (hn : 3 * r
     omega
 
 /-- Every coordinate of this partition occurs at least `⌊log₄ r⌋` more often
-than the number of points of any minimal cover of the same deficiency.
+than the number of points of any minimal cover of deficiency at most `k`.
 The competing cover may have a different number of coordinates. -/
 theorem exists_alternating_separation (r : ℕ) :
     ∃ k : ℕ, 0 < k ∧ ∃ P : Finset (PartialAssignment (Fin (2 * r ^ 2))),
       IsPartition P ∧ Tight P ∧ P.card = 2 * r ^ 2 + k ∧
       ∀ {ι : Type u} [Fintype ι] [DecidableEq ι] (Q : Finset (PartialAssignment ι)),
-        IsMinimalCover Q → Q.card = Fintype.card ι + k →
+        IsMinimalCover Q → Q.card ≤ Fintype.card ι + k →
         ∀ i, pointCount Q + Nat.log 4 r ≤ degree P i := by
   rcases eq_or_ne r 0 with rfl | hr0
   · refine ⟨1, by decide, {PartialAssignment.empty}, ?_, fun i => Fin.elim0 i, rfl,
@@ -134,12 +135,12 @@ theorem exists_alternating_separation (r : ℕ) :
     omega
 
 /-- Minimum degree of tight partitions exceeds the maximum possible point count
-of minimal covers of the same deficiency by arbitrarily large amounts. -/
+of minimal covers of deficiency at most `k` by arbitrarily large amounts. -/
 theorem degree_point_gap_unbounded (G : ℕ) :
     ∃ k n : ℕ, 0 < k ∧ 0 < n ∧ ∃ P : Finset (PartialAssignment (Fin n)),
       IsPartition P ∧ Tight P ∧ P.card = n + k ∧
       ∀ {ι : Type u} [Fintype ι] [DecidableEq ι] (Q : Finset (PartialAssignment ι)),
-        IsMinimalCover Q → Q.card = Fintype.card ι + k →
+        IsMinimalCover Q → Q.card ≤ Fintype.card ι + k →
         ∀ i, pointCount Q + G ≤ degree P i := by
   obtain ⟨k, hk, P, hp, ht, hc, hd⟩ := exists_alternating_separation.{u} (4 ^ (G + 1))
   refine ⟨k, 2 * (4 ^ (G + 1)) ^ 2, hk, by positivity, P, hp, ht, hc, ?_⟩
