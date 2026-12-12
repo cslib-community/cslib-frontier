@@ -7,6 +7,7 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Communication.Lifting.MaskHit
 public import CslibFrontier.Computability.Communication.Lifting.TagHit
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
@@ -37,16 +38,18 @@ variable {ι Y : Type*} [Fintype ι] [DecidableEq ι]
 theorem card_probeColumns_pos (y : (ι → Probe) → Y) : 0 < (probeColumns y).card := by
   simp [probeColumns]
 
-/-- Every target string can be realized as the XOR of the sampled bits and proposed bits,
-provided the row influences are small compared with the two densities. -/
-theorem exists_probe_hit (f : (RowBit ι → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1)
+-- Flip the proposed bits by the target string before invoking a hitting lemma.
+private theorem exists_column_hit {X : Type*} (f : X → ℝ) (read : X → ι → Bool → Fin 4 → Bool)
     (y : (ι → Probe) → Y) (W : Finset (((ι → Probe) → Y) × (ι → Probe)))
     (hw : W ⊆ probeColumns y) {c : ℕ} (hcard : (probeColumns y).card ≤ W.card * 2 ^ c)
-    (h : (2 : ℝ) ^ 256 * ∑ i, tagInf f i ^ 2 < (𝔼 x, f x) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4)
-    (z : ι → Bool) :
+    (z : ι → Bool)
+    (hit : ∀ g : (ι → Probe) → ℝ, (∀ b, g b ∈ Set.Icc 0 1) → ((2 : ℝ) ^ c)⁻¹ ≤ (𝔼 b, g b) →
+      ∃ x b, 0 < f x ∧ 0 < g b ∧ ∀ i,
+        let (side, d, bit) := b i
+        read x i side d = bit) :
     ∃ x b, 0 < f x ∧ (y, b) ∈ W ∧ ∀ i,
       let (side, d, bit) := b i
-      (x ((i, side), d) ^^ bit) = z i := by
+      (read x i side d ^^ bit) = z i := by
   let flip (b : ι → Probe) (i : ι) : Probe := ((b i).1, (b i).2.1, (b i).2.2 ^^ z i)
   have hinv (b : ι → Probe) : flip (flip b) = b := by
     funext i
@@ -72,11 +75,40 @@ theorem exists_probe_hit (f : (RowBit ι → Bool) → ℝ) (hf : ∀ x, f x ∈
       div_le_div_iff₀ (by positivity) (by positivity), one_mul]
     simp only [probeColumns, card_product, card_singleton, one_mul] at hcard
     exact_mod_cast hcard
-  obtain ⟨x, b, hx, hb, hxb⟩ := tag_hit f g hf hg (h.trans_le
-    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hd 4) (by positivity)))
+  obtain ⟨x, b, hx, hb, hxb⟩ := hit g hg hd
   refine ⟨x, flip b, hx, ?_, fun i => ?_⟩
   · by_contra hmem
     simp [g, P, hmem] at hb
   · simp [flip, hxb]
+
+/-- Every target string can be realized as the XOR of the sampled bits and proposed bits,
+provided the row influences are small compared with the two densities. -/
+theorem exists_probe_hit (f : (RowBit ι → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1)
+    (y : (ι → Probe) → Y) (W : Finset (((ι → Probe) → Y) × (ι → Probe)))
+    (hw : W ⊆ probeColumns y) {c : ℕ} (hcard : (probeColumns y).card ≤ W.card * 2 ^ c)
+    (h : (2 : ℝ) ^ 256 * ∑ i, tagInf f i ^ 2 < (𝔼 x, f x) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4)
+    (z : ι → Bool) :
+    ∃ x b, 0 < f x ∧ (y, b) ∈ W ∧ ∀ i,
+      let (side, d, bit) := b i
+      (x ((i, side), d) ^^ bit) = z i := by
+  refine exists_column_hit f (fun x i side d => x ((i, side), d)) y W hw hcard z ?_
+  exact fun g hg hd => tag_hit f g hf hg (h.trans_le
+    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hd 4) (by positivity)))
+
+/-- Every target string is attained by the XOR of the masked reads and proposed bits
+under the influence bound for four-bit addresses. -/
+theorem exists_mask_hit (f : (ι × Fin 4 → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1)
+    (y : (ι → Probe) → Y) (W : Finset (((ι → Probe) → Y) × (ι → Probe)))
+    (hw : W ⊆ probeColumns y) {c : ℕ} (hcard : (probeColumns y).card ≤ W.card * 2 ^ c)
+    (h : (2 : ℝ) ^ 256 * ∑ i, blockInf Prod.fst ((99 / 100 : ℝ) ^ 2) f i ^ 2 <
+      (𝔼 x, f x) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4)
+    (z : ι → Bool) :
+    ∃ x b, 0 < f x ∧ (y, b) ∈ W ∧ ∀ i,
+      let (side, d, bit) := b i
+      (maskRead (side, d) (fun j => x (i, j)) ^^ bit) = z i := by
+  refine exists_column_hit f (fun x i side d => maskRead (side, d) (fun j => x (i, j)))
+    y W hw hcard z ?_
+  exact fun g hg hd => mask_hit f g hf hg (h.trans_le
+    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hd 4) (by positivity)))
 
 end Cslib.Communication.Lifting

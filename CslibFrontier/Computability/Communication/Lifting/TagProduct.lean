@@ -19,10 +19,12 @@ Average out one coordinate in both functions. The local inequality charges the r
 error to the fourth moment of that coordinate's centered part of the first function.
 Averaging decreases all the remaining error terms by Jensen's inequality.
 
-## Main result
+## Main results
 
 * `Cslib.Communication.Lifting.tag_product` bounds the expectation on coupled inputs
   from below by the fourth powers of the two means minus a sum of errors.
+* `Cslib.Communication.Lifting.exists_tag_product_pos` extracts a coupled pair in the
+  two supports when the error is small enough.
 -/
 
 public section
@@ -163,5 +165,20 @@ theorem tag_product (f : (ι → Reveal) → ℝ) (g : (ι → Probe) → ℝ)
   have hv := hg (joint u b)
   exact mul_le_mul (pow_le_of_le_one hu.1 hu.2 (by decide))
     (pow_le_of_le_one hv.1 hv.2 (by decide)) (pow_nonneg hv.1 _) hu.1
+
+/-- If the error bound is strictly smaller than the product of fourth powers of the means,
+the reveal test and the probe test are simultaneously positive for some choice of sides. -/
+theorem exists_tag_product_pos (f : (ι → Reveal) → ℝ) (g : (ι → Probe) → ℝ)
+    (hf : ∀ u, f u ∈ Set.Icc 0 1) (hg : ∀ v, g v ∈ Set.Icc 0 1)
+    {err : ι → ℝ} (herr : ∀ i, (𝔼 u, (f u - 𝔼 r, f (Function.update u i r)) ^ 4) ≤ err i)
+    (h : (2 : ℝ) ^ 256 * ∑ i, err i < (𝔼 u, f u) ^ 4 * (𝔼 v, g v) ^ 4) :
+    ∃ (u : ι → Reveal) (b : ι → Bool), 0 < f u ∧ 0 < g (fun i => (b i, u i (b i))) := by
+  have hs := sum_le_sum (s := univ) fun i _ => herr i
+  have hpos := pos_of_lt_add_left
+    ((mul_le_mul_of_nonneg_left hs (show 0 ≤ (2 : ℝ) ^ 256 by positivity)).trans_lt
+      (h.trans_le (tag_product f g hf hg)))
+  obtain ⟨u, _, hpos⟩ := exists_lt_of_lt_expect univ_nonempty hpos
+  obtain ⟨b, _, hpos⟩ := exists_lt_of_lt_expect univ_nonempty hpos
+  exact ⟨u, b, pos_of_mul_pos_left hpos (hg _).1, pos_of_mul_pos_right hpos (hf _).1⟩
 
 end Cslib.Communication.Lifting

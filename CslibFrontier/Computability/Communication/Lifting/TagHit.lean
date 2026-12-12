@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Communication.Lifting.TagFourth
 import CslibFrontier.Computability.Communication.Lifting.TagProduct
 import CslibFrontier.Foundations.Probability.CoordinateExpectation
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Positivity
 
 /-!
 # A one-sided hitting lemma for tagged bits
@@ -88,16 +87,7 @@ private theorem tagMean_update_fourth (f : (RowBit ι → Bool) → ℝ) (i : ι
     simp only [tagMean, F, expect_sub_distrib]
   simp only [h]
   refine (tagMean_fourth F).trans_eq ?_
-  rw [tagInf, sum_filter]
-  unfold RowBit.coord
-  apply congrArg (fun r : ℝ => r ^ 2)
-  refine sum_congr rfl fun S _ => ?_
-  have hs : S ⊆ outsideBlock i ↔ i ∉ S.image (fun p => p.1.1) := by
-    simp only [Finset.subset_iff, outsideBlock, mem_filter, mem_univ, true_and, mem_image,
-      not_exists, not_and, ne_eq]
-  unfold F
-  rw [fourierCoeff_sub, fourierCoeff_expect_piecewise]
-  by_cases hi : i ∈ S.image (fun p => p.1.1) <;> simp [hs, hi]
+  exact congrArg (· ^ 2) (blockInf_eq_centered_energy RowBit.coord (3 / 4) f i).symm
 
 /-- **One-sided hitting lemma.** If the squared smoothed influences of the row function
 sum to less than the fourth power of the product of the densities divided by `2^256`,
@@ -111,18 +101,11 @@ theorem tag_hit (f : (RowBit ι → Bool) → ℝ) (g : (ι → Probe) → ℝ)
   have hu (u) : tagMean f u ∈ Set.Icc 0 1 := by
     unfold tagMean
     exact ⟨expect_nonneg fun _ _ => (hf _).1, expect_le univ_nonempty fun _ _ => (hf _).2⟩
-  have hp := tag_product (tagMean f) g hu hg
-  rw [expect_tagMean] at hp
-  have herr := sum_le_sum (s := (univ : Finset ι)) fun i _ => tagMean_update_fourth f i
-  have hpos := pos_of_lt_add_left
-    ((mul_le_mul_of_nonneg_left herr (show 0 ≤ (2 : ℝ) ^ 256 by positivity)).trans_lt
-      (h.trans_le hp))
-  obtain ⟨u, _, hpos⟩ := exists_lt_of_lt_expect univ_nonempty hpos
-  obtain ⟨b, _, hpos⟩ := exists_lt_of_lt_expect univ_nonempty hpos
-  have hx := pos_of_mul_pos_left hpos (hg _).1
+  obtain ⟨u, b, hx, hb⟩ := exists_tag_product_pos (tagMean f) g hu hg
+    (tagMean_update_fourth f) (by rwa [expect_tagMean])
   unfold tagMean at hx
   obtain ⟨x, _, hx⟩ := exists_lt_of_lt_expect univ_nonempty hx
-  refine ⟨fillRow u x, fun i => (b i, u i (b i)), hx, pos_of_mul_pos_right hpos (hu u).1, ?_⟩
+  refine ⟨fillRow u x, fun i => (b i, u i (b i)), hx, hb, ?_⟩
   exact fun i => by simp [fillRow]
 
 end Cslib.Communication.Lifting

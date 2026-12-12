@@ -73,29 +73,40 @@ private theorem prob_subset_selected_le (S : Finset (ι × Bool)) :
     rw [he, Nat.cast_zero, zero_div]
     positivity
 
+/-- A random set of fixed coordinates has a hypercontractive second-moment
+bound whenever the probability of containing each `S` is at most `ρ ^ #S`.
+The coordinates within a sample need not be independent. -/
+theorem expect_sq_subcubeAverage_le {Ω : Type*} [Fintype Ω] (fixed : Ω → Finset ι)
+    {ρ : ℝ} (hρ : 0 ≤ ρ) (hρ' : ρ ≤ 1)
+    (hfixed : ∀ S, (𝔼 s, if S ⊆ fixed s then (1 : ℝ) else 0) ≤ ρ ^ #S)
+    (f : (ι → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) :
+    (𝔼 s, 𝔼 x, (𝔼 z, f ((fixed s).piecewise x z)) ^ 2) ≤
+      (𝔼 x, f x) ^ (2 / (1 + ρ)) := by
+  calc
+    _ ≤ noiseStability ρ f := by
+      simp only [expect_sq_eq_sum_fourierCoeff_sq (ι := ι), fourierCoeff_expect_piecewise,
+        expect_sum_comm, noiseStability_eq_sum]
+      refine sum_le_sum fun S _ => ?_
+      refine le_trans ?_ (mul_le_mul_of_nonneg_right (hfixed S) (sq_nonneg (fourierCoeff f S)))
+      rw [expect_mul]
+      exact expect_le_expect fun s _ => by split_ifs <;> simp
+    _ ≤ lpNorm (1 + ρ) f ^ 2 := noiseStability_le_lpNorm_sq hρ hρ' _
+    _ ≤ _ := by
+      rw [lpNorm_of_nonneg _ fun x => (hf x).1, ← Real.rpow_mul_natCast (by
+        exact expect_nonneg fun x _ => Real.rpow_nonneg (hf x).1 _),
+        show ((1 + ρ)⁻¹ * ↑(2 : ℕ)) = 2 / (1 + ρ) by norm_num [div_eq_mul_inv, mul_comm]]
+      exact Real.rpow_le_rpow (expect_nonneg fun x _ => Real.rpow_nonneg (hf x).1 _)
+        (expect_le_expect fun x _ => Real.rpow_le_self_of_le_one (hf x).1 (hf x).2
+          (le_add_of_nonneg_right hρ)) (by positivity)
+
 /-- Sampling one bit from each pair and averaging the rest has second moment
 bounded by the `4/3` power of the mean for functions valued in the unit interval. -/
 theorem expect_sq_pairAverage_le (f : (ι × Bool → Bool) → ℝ)
     (hf : ∀ x, f x ∈ Set.Icc 0 1) :
     (𝔼 s : ι → Bool, 𝔼 x : ι × Bool → Bool,
       (𝔼 z, f ((selected s).piecewise x z)) ^ 2) ≤ (𝔼 x, f x) ^ (4 / 3 : ℝ) := by
-  calc
-    _ ≤ noiseStability (1 / 2) f := by
-      simp only [expect_sq_eq_sum_fourierCoeff_sq (ι := ι × Bool), fourierCoeff_expect_piecewise,
-        expect_sum_comm, noiseStability_eq_sum]
-      refine sum_le_sum fun S _ => ?_
-      refine le_trans ?_ (mul_le_mul_of_nonneg_right (prob_subset_selected_le S)
-        (sq_nonneg (fourierCoeff f S)))
-      rw [expect_mul]
-      exact expect_le_expect fun s _ => by split_ifs <;> simp
-    _ ≤ lpNorm (1 + 1 / 2) f ^ 2 :=
-      noiseStability_le_lpNorm_sq (by norm_num) (by norm_num) _
-    _ ≤ _ := by
-      rw [lpNorm_of_nonneg _ fun x => (hf x).1, ← Real.rpow_mul_natCast (by
-        exact expect_nonneg fun x _ => Real.rpow_nonneg (hf x).1 _),
-        show ((1 + 1 / 2 : ℝ)⁻¹ * ↑(2 : ℕ)) = 4 / 3 by norm_num]
-      exact Real.rpow_le_rpow (expect_nonneg fun x _ => Real.rpow_nonneg (hf x).1 _)
-        (expect_le_expect fun x _ => Real.rpow_le_self_of_le_one (hf x).1 (hf x).2
-          (by norm_num)) (by norm_num)
+  rw [show (4 / 3 : ℝ) = 2 / (1 + 1 / 2) by norm_num]
+  exact expect_sq_subcubeAverage_le selected (by norm_num) (by norm_num)
+    prob_subset_selected_le f hf
 
 end Cslib.Communication.Lifting

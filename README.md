@@ -6,35 +6,33 @@
 
 ### 1. Constant-overhead lifting from deterministic to real communication
 
-**Every deterministic communication lower bound for a promise relation lifted
-with 16-entry Index transfers, up to a constant factor, to real communication
-with 256-entry Index.** The outer relation is unchanged.
+**Every deterministic lower bound for a search relation lifted by balanced
+eight-entry Index transfers to real communication with balanced sixteen-entry
+Index.** The same outer relation and promise work on both sides.
 
-Let $R$ be any search relation on $m$ bits. In $R_q=R\circ\mathrm{Ind}_q^m$,
-Alice holds addresses $a_i\in[q]$ and Bob holds unrestricted $q$-bit tables $Y_i$.
-They seek a valid answer for $z_i=Y_i[a_i]$. Allow every answer off the promise.
-Write $D^{\mathrm{cc}}$ for deterministic bit complexity and $D_{\mathbb R}$
-for the minimum worst-case number of adaptive comparisons of private real values.
-The [simulation theorem](CslibFrontier/Computability/Communication/Lifting/PromiseSimulation.lean) gives
+For even $q$, put $B_q(a,Y)=\mathbf 1[a\in Y]$ for $a\in[q]$ and $|Y|=q/2$.
+In $R\circ B_q^m$, Alice holds the addresses and Bob the sets. They must find
+an answer valid for the string $z_i=B_q(a_i,Y_i)$. Write $D^{\mathrm{cc}}$ for
+deterministic bit complexity and $D_{\mathbb R}$ for the minimum worst-case number
+of adaptive comparisons of private real values.
 
-$$
-D_{\mathbb R}(R_{256})\ \ge\ \frac{D^{\mathrm{cc}}(R_{16})}{22\,768}.
-$$
-
-The factor is independent of $m$ and $R$. In fact, given a real protocol of depth
-$c$, one can fix a set of at most $2^{22\,000c}$ coordinates before seeing the
-inputs. A bit protocol reading only those coordinates produces a single answer
-valid for **every promised completion** of their lookup bits.
-
-For [balanced tables](CslibFrontier/Computability/Communication/Lifting/BalancedIndex.lean), where each table has exactly
-$q/2$ ones, write $B_q$ for the gadget. Lean also proves
+For **every promise search relation** $R$ on $m$ bits,
+[the Lean theorem](CslibFrontier/Computability/Communication/Lifting/Balanced16.lean) gives
 
 $$
-D_{\mathbb R}\bigl(R\circ B_{512}^m\bigr)
-\ \ge\ \frac{D^{\mathrm{cc}}\bigl(R\circ B_8^m\bigr)}{22\,768}.
+\boxed{D_{\mathbb R}(R\circ B_{16}^m)
+\ \ge\ \frac{D^{\mathrm{cc}}(R\circ B_8^m)}{50\,672}.}
 $$
 
-For unrestricted tables the denominator improves to $775$ whenever each answer
+Given a real protocol of depth $c$, the bit protocol reads only a fixed set of
+at most $2^{50\,000c}$ coordinates. Its one answer works for **every promised
+completion** of their lookup bits. The [proof](CslibFrontier/Computability/Communication/Lifting/README.md) explains how
+four address bits suffice and why the cost has no additive $\log m$ term.
+
+For unrestricted tables, write $R_q=R\circ\mathrm{Ind}_q^m$, where Bob may
+use any $q$-bit table. The [unrestricted simulation](CslibFrontier/Computability/Communication/Lifting/PromiseSimulation.lean)
+gives $D_{\mathbb R}(R_{256})\ge D^{\mathrm{cc}}(R_{16})/22\,768$.
+The denominator improves to $775$ whenever each answer
 is valid on a subcube or nowhere. This includes finding a falsified clause in
 any unsatisfiable CNF, independently of its width.
 
