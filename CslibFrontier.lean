@@ -5532,6 +5532,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPot
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.LinkedLists
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Classes
+public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.ParameterizedRootPoly
 public import CslibFrontier.Computability.PointerMachine.Blocks
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.State
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
@@ -8639,6 +8640,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Semantics
 public import CslibFrontier.Crypto.Computational.UniformChoice
 public import CslibFrontier.Computability.Circuit.Boolean.Sipser.DepthHierarchy
 public import CslibFrontier.Computability.Kolmogorov.MINcKT
+public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.FactorClosure
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Foundations.Data.List.TwoBitTable
 public import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
