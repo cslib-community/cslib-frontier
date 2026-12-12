@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger, Mayank Rathee
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import Mathlib.Algebra.Order.Field.Rat
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
@@ -39,6 +38,8 @@ without passing through `ℝ≥0∞` (`ProbComp.coe_evalRat_eq_toReal_eval`,
   `Cslib.ProbComp.evalRat_unifFin`, `Cslib.ProbComp.evalRat_uniform`,
   `Cslib.ProbComp.evalRat_bind`, `Cslib.ProbComp.evalRat_map`: range bounds and structural laws of
   `evalRat`.
+* `Cslib.ProbComp.isQueryBounded_bernoulliRat`: `bernoulliRat p` makes at most one private random
+  draw.
 * `Cslib.ProbComp.eval_bernoulliRat_true`, `Cslib.ProbComp.toReal_eval_bernoulliRat_true`,
   `Cslib.ProbComp.evalRat_bernoulliRat_true`, `Cslib.ProbComp.evalRat_bernoulliRat_false`:
   exact `ℝ≥0∞`, `ℝ`, and `ℚ` outcome probabilities of `bernoulliRat`.
@@ -134,6 +135,13 @@ uniform draw from `Fin q.den`. -/
   let q := min (max p 0) 1
   (fun u : Fin q.den => decide (u.val < q.num.toNat)) <$>
     (Fin.cast (Nat.sub_add_cancel q.den_pos) <$> unifFin (q.den - 1))
+
+/-- The rational coin `ProbComp.bernoulliRat p` makes at most one private random draw. -/
+theorem isQueryBounded_bernoulliRat (p : ℚ) :
+    OracleComp.IsQueryBounded (bernoulliRat p) 1 := by
+  dsimp only [bernoulliRat]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
 
 /-- Exact `ℝ≥0∞` acceptance probability of `bernoulliRat p`. -/
 theorem eval_bernoulliRat_true (p : ℚ) :

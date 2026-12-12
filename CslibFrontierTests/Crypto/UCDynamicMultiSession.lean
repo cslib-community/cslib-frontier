@@ -983,6 +983,13 @@ example :
 /-! ### Composed upper bounds and OR-hybrid sharpness witnesses -/
 
 open scoped NNReal in
+private theorem bernoulliRat_eval_true_toNNReal {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (r : ℝ≥0) (hr : (r : ℝ) = p) : ((ProbComp.bernoulliRat p).eval true).toNNReal = r := by
+  apply NNReal.eq
+  rw [hr]
+  exact ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc hp0 hp1
+
+open scoped NNReal in
 /-- `composeFamily_coinOutput_emulatesDummyWithin` composes nontrivial per-session rational coins
 `1 / 10` and `3 / 10` into the `EmulatesDummyWithin` upper bound `1 / 10 + 3 / 10`. -/
 example :
@@ -992,19 +999,16 @@ example :
           (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)))
       (composeFamily (orMultiHybrid 2) fun _ => falseInitProto (In := Unit) (NQ := Unit))
       (Polynomial.C 2 + 1)
-      (fun _ _ =>
-        ((ProbComp.bernoulliRat (1 / 10)).eval true).toNNReal +
-          ((ProbComp.bernoulliRat (3 / 10)).eval true).toNNReal) := by
-  simpa [Fin.sum_univ_two] using composeFamily_coinOutput_emulatesDummyWithin
+      (fun _ _ => (1 / 10 : ℝ≥0) + 3 / 10) := by
+  have h1_10 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 1 / 10) (by norm_num) (1 / 10) (by norm_num)
+  have h3_10 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 3 / 10) (by norm_num) (3 / 10) (by norm_num)
+  have h := composeFamily_coinOutput_emulatesDummyWithin
     (fun j : Fin 2 => ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10))
-    (fun _ => isQueryBounded_bernoulliRat _)
-
-open scoped NNReal in
-private theorem bernoulliRat_eval_true_toNNReal {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (r : ℝ≥0) (hr : (r : ℝ) = p) : ((ProbComp.bernoulliRat p).eval true).toNNReal = r := by
-  apply NNReal.eq
-  rw [hr]
-  exact ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc hp0 hp1
+    (fun _ => ProbComp.isQueryBounded_bernoulliRat _)
+  simp only [Fin.sum_univ_two, Fin.isValue, ite_true, Fin.reduceEq, ite_false, h1_10, h3_10] at h
+  exact h
 
 open scoped NNReal in
 private theorem advantage_c1_orMulti_eq
