@@ -96,7 +96,7 @@ omit [Fintype X] [Fintype Y] [Fintype Ω] [∀ i, DecidableEq (V i)] in
 /-- The filtered transcript mass is the original checked-answer mass divided by the
 win probability on the retained event, and zero off that event. -/
 theorem checkedWinTranscriptLaw_apply_toReal (h : (0 : ℝ) < ((Law).toOuterMeasure Win).toReal)
-    (ω : Ω) (a : C → A) (b : C → B) (y : ∀ i, V i) [∀ ω, DecidablePred (· ∈ W ω)] :
+    (ω : Ω) (a : C → A) (b : C → B) (y : ∀ i, V i) [Decidable ((a, b) ∈ W ω)] :
     (S.checkedWinTranscriptLaw C V p r s q W h ((ω, a, b), y)).toReal =
       if (a, b) ∈ W ω then ((Law) ((ω, y), a, b)).toReal / ((Law).toOuterMeasure Win).toReal
       else 0 := by
