@@ -575,7 +575,8 @@ theorem isPPTOn_sessionWithPadsStep_and_support {α Param : Type}
         (s p) (m p) (limit p) (att p) (f (a p)) (w p) (state p))).support →
       (next.1 = (state p).1 ∨
         next.1 ∈ OracleComp.support
-          (sessionStep machine (limit p) (state p).1.1 2 (state p).1.2)) ∧
+          (Function.uncurry (fun rem cfg => sessionStep machine (limit p) rem 2 cfg)
+            (state p).1)) ∧
       (encList encBits next.2).length ≤ (encList encBits (state p).2).length := by
   let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
   let encSt := encProd encUnary encCfg
