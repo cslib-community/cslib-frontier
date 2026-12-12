@@ -526,7 +526,7 @@ def toFiniteRC (rc : W.RandomnessComposition) (k : ℕ) (f : Fn) :
     (r : BitString (W.coinLen k f)) (r' : BitString (W.rerandCoinLen k f)) :
     (W.toFiniteRC rc k f).explainGb r r' =
       BitString.ofList (W.coinLen k f) (rc.explainGb k f (List.ofFn r) (List.ofFn r')) := by
-  rw [toFiniteRC]
+  rfl
 
 /-- `toFiniteRC` projects `explainRerand` through `List.ofFn` and `BitString.ofList`. -/
 @[simp] theorem toFiniteRC_explainRerand (rc : W.RandomnessComposition) (k : ℕ) (f : Fn)
@@ -534,7 +534,7 @@ def toFiniteRC (rc : W.RandomnessComposition) (k : ℕ) (f : Fn) :
     (W.toFiniteRC rc k f).explainRerand r₁ r₂ =
       BitString.ofList (W.rerandCoinLen k f)
         (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂)) := by
-  rw [toFiniteRC]
+  rfl
 
 private theorem bitString_bijective_of_inj {n : ℕ} (g : List Bool → List Bool)
     (hlen : ∀ w, w.length = n → (g w).length = n)
@@ -630,7 +630,7 @@ noncomputable def toFiniteInvertible {rc : W.RandomnessComposition}
     (r : BitString (W.coinLen k f)) (r' : BitString (W.rerandCoinLen k f)) :
     (W.toFiniteInvertible hinv k f).unexplainGb r r' =
       BitString.ofList (W.coinLen k f) (hinv.unexplainGb k f (List.ofFn r) (List.ofFn r')) := by
-  rw [toFiniteInvertible]
+  rfl
 
 /-- `toFiniteInvertible` projects `invRerand` through `List.ofFn` and `BitString.ofList`. -/
 @[simp] theorem toFiniteInvertible_invRerand {rc : W.RandomnessComposition}
@@ -638,7 +638,6 @@ noncomputable def toFiniteInvertible {rc : W.RandomnessComposition}
     (r' : BitString (W.rerandCoinLen k f)) :
     (W.toFiniteInvertible hinv k f).invRerand r' =
       BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn r')) := by
-  rw [toFiniteInvertible]
   rfl
 
 /-- Under randomness composition `rc`, word-level correctness implies rerandomization correctness
