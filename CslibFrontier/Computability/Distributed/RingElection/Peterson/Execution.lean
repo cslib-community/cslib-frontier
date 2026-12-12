@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.RingElection.Peterson.Confluence
 public import CslibFrontier.Computability.Distributed.RingElection.Peterson.Phase
+import CslibFrontier.Foundations.Data.Fin.OfNat
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Semantics.LTS.Terminal
 
 /-!
 # Canonical Wave Execution and Main Correctness / Message Bounds
@@ -45,16 +47,6 @@ open Cslib
 
 /-! ### Canonical wave execution across passive relays and active nodes -/
 
-private theorem ofNat_sub_add_of_le {n d k : ℕ} [NeZero n] (hk : k ≤ d) :
-    Fin.ofNat n d = Fin.ofNat n (d - k) + Fin.ofNat n k := by
-  ext
-  change d % n = ((d - k) % n + k % n) % n
-  rw [← Nat.add_mod, Nat.sub_add_cancel hk]
-
-private theorem ofNat_succ_eq {n : ℕ} [NeZero n] (k : ℕ) :
-    Fin.ofNat n (k + 1) = Fin.ofNat n k + 1 :=
-  Fin.ext (Nat.add_mod k 1 n)
-
 /-- Points `p + Fin.ofNat n k` on half-open clockwise arcs `0 ≤ k < arcLen A p` (`p ∈ A`) are
 pairwise distinct across `A`. -/
 private theorem arc_point_inj {n : ℕ} [NeZero n] {A : Finset (Fin n)}
@@ -65,7 +57,7 @@ private theorem arc_point_inj {n : ℕ} [NeZero n] {A : Finset (Fin n)}
   have key : ∀ {p₁ p₂ : Fin n} {k₁ k₂ : ℕ}, p₁ ∈ A → p₂ ∈ A → k₂ < arcLen A p₂ → k₁ < k₂ →
       p₁ + Fin.ofNat n k₁ ≠ p₂ + Fin.ofNat n k₂ := by
     intro p₁ p₂ k₁ k₂ hp₁ hp₂ hk₂ hlt heq
-    rw [ofNat_sub_add_of_le hlt.le, ← add_assoc] at heq
+    rw [← Nat.sub_add_cancel hlt.le, ← Fin.ofNat_add_ofNat, ← add_assoc] at heq
     exact (arcLen_bounds_and_mem hp₂).2.2.2 (k₂ - k₁) (by omega) (by omega)
       (add_right_cancel heq ▸ hp₁)
   rcases lt_trichotomy k₁ k₂ with hlt | rfl | hgt
@@ -110,13 +102,13 @@ private theorem mtr_wave_relay {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     have hlast (p) (hp : p ∈ A) : p + Fin.ofNat n (prog p) + 1 = p + Fin.ofNat n (arcLen A p) := by
       have hp_eq := le_antisymm (hprog_le p hp)
         (Nat.sub_eq_zero_iff_le.mp (Finset.sum_eq_zero_iff.mp hrem p hp))
-      rw [add_assoc, hp_eq, ← ofNat_succ_eq, Nat.sub_add_cancel (arcLen_bounds_and_mem hp).1]
+      rw [add_assoc, hp_eq, Fin.ofNat_add_one, Nat.sub_add_cancel (arcLen_bounds_and_mem hp).1]
     refine ⟨[], cfg, LTS.MTr.refl, rfl, hnode, fun e => ?_⟩
     split_ifs with heA
-    · have hpA := prevActive_mem heA
+    · have hpA := prevActive_mem ⟨e + 1, heA⟩ (e + 1)
       rw [← hchan_at _ hpA]
       exact congrArg _ (add_right_cancel ((hlast _ hpA).trans (nextActive_prevActive heA))).symm
-    · exact hchan_else e fun p hp hcontra => heA (hcontra ▸ hlast p hp ▸ nextActive_mem hp)
+    · exact hchan_else e fun p hp hcontra => heA (hcontra ▸ hlast p hp ▸ nextActive_mem ⟨p, hp⟩ p)
   | r + 1, prog, cfg, hrem, hprog_le, hnode, hchan_at, hchan_else => by
     have hlt {x} (hx : x ∈ A) : prog x < arcLen A x :=
       Nat.lt_of_le_of_lt (hprog_le x hx) (Nat.sub_lt (arcLen_bounds_and_mem hx).1 Nat.zero_lt_one)
@@ -124,7 +116,7 @@ private theorem mtr_wave_relay {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     replace hp : prog p + 1 < arcLen A p := by omega
     let t := p + Fin.ofNat n (prog p + 1)
     have ht_pred : t - 1 = p + Fin.ofNat n (prog p) := by
-      simp only [t, ofNat_succ_eq, ← add_assoc, add_sub_cancel_right]
+      simp only [t, ← Fin.ofNat_add_one, ← add_assoc, add_sub_cancel_right]
     have hchan_pred : cfg.chan (t - 1) = [payload p] := by rw [ht_pred, hchan_at p hpA]
     have hnode_t : cfg.node t = .relay :=
       (congrFun hnode t).trans (hnode₀ t ((arcLen_bounds_and_mem hpA).2.2.2 _ (by omega) hp))
@@ -291,7 +283,7 @@ private theorem mtr_elimination_phase {n : ℕ} [NeZero n] {U : Type*} [LinearOr
           [.hop2 (st.tidMap (prevActive st.active q))]⟩ := by
     intro q hq
     have htid_ne : st.tidMap (prevActive st.active q) ≠ st.tidMap q := fun h =>
-      prevActive_ne_self_of_two_le_card h2 hq (hinj (prevActive_mem hq) hq h)
+      prevActive_ne_self_of_two_le_card h2 q (hinj (prevActive_mem hA_ne q) hq h)
     rw [hstart.1 q]
     simp only [hq, ↓reduceIte, twoHopRecv, htid_ne]
   have hmsgs₁_eq : twoHopEmittedMsgs cfg₀ w₁ = n := by
@@ -350,7 +342,7 @@ private theorem mtr_allActive_phases {n : ℕ} [NeZero n] {U : Type*} [LinearOrd
   | succ k ih =>
     obtain ⟨sk, cfg_k, hmtr_k, hstart_k, hmsgs_k⟩ := ih (by omega)
     have hk2 : 2 ≤ (twoHopAllActivePhase uid k).active.card :=
-      (twoHopAllActivePhases_prefix_spec uid n).2.1 k (Nat.lt_of_succ_le hkK)
+      two_le_active_card_of_lt_twoHopAllActivePhases uid (Nat.lt_of_succ_le hkK)
     obtain ⟨w, cfg_next, hmtr_w, hmsgs_w, hstart_next⟩ :=
       mtr_elimination_phase hstart_k hk2 (twoHopAllActivePhase_inv huid k).2.1
     have hphase_succ : twoHopAllActivePhase uid (k + 1) =
@@ -391,7 +383,7 @@ private theorem exists_canonical_terminal {n : ℕ} [NeZero n] {U : Type*} [Line
   obtain ⟨iStar, hiStar_eq⟩ := Finset.card_eq_one.mp hcard_K
   let stK := twoHopAllActivePhase uid K
   have hiStar_mem : iStar ∈ stK.active := hiStar_eq ▸ Finset.mem_singleton_self iStar
-  obtain ⟨_, _, ⟨qMax, hqMax_mem, hqMax_eq, _⟩⟩ := twoHopAllActivePhase_inv huid K
+  obtain ⟨_, _, ⟨qMax, hqMax_mem, hqMax_exists, hqMax_le⟩⟩ := twoHopAllActivePhase_inv huid K
   obtain rfl : qMax = iStar := Finset.mem_singleton.mp (hiStar_eq ▸ hqMax_mem)
   let maxUid := stK.tidMap qMax
   obtain ⟨w_end, cfg_term, hmtr_end, hmsgs_end, hnode_end, hchan_end⟩ :=
@@ -399,7 +391,7 @@ private theorem exists_canonical_terminal {n : ℕ} [NeZero n] {U : Type*} [Line
       (fun i (hi : i ∉ (twoHopAllActivePhase uid K).active) => by simp [hstartK.1 i, hi])
       hstartK.2
   have hprev_self : prevActive stK.active qMax = qMax :=
-    Finset.mem_singleton.mp (hiStar_eq ▸ prevActive_mem hiStar_mem)
+    Finset.mem_singleton.mp (hiStar_eq ▸ prevActive_mem ⟨qMax, hiStar_mem⟩ qMax)
   have hout_iStar :
       twoHopRecv (cfgK.node qMax) (.hop1 (stK.tidMap (prevActive stK.active qMax))) =
         ⟨.leader maxUid, []⟩ := by
@@ -416,21 +408,16 @@ private theorem exists_canonical_terminal {n : ℕ} [NeZero n] {U : Type*} [Line
     rw [hmsgs_end, hact, Finset.card_singleton, Finset.sum_singleton, ← hiStar_eq, hout_iStar]
     rfl
   have hn_pos : 1 ≤ n := Nat.pos_of_ne_zero (NeZero.ne n)
-  have hne_univ : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn_pos⟩, Finset.mem_univ _⟩
-  rcases Finset.mem_image.mp (Finset.max'_mem (Finset.univ.image uid) (hne_univ.image uid)) with
-    ⟨j₀, _, hj₀_eq⟩
   refine ⟨⟨sK ++ w_end, cfg_term, qMax, maxUid, hmtrK.comp (twoHopLTS n U) hmtr_end, hterm,
-    ?_, fun j => ?_, ⟨j₀, hj₀_eq.trans hqMax_eq.symm⟩,
+    ?_, hqMax_le, hqMax_exists,
     by simp only [hnode_end qMax, hiStar_mem, ↓reduceIte, hout_iStar],
     fun j hj => by
       have hj_not : j ∉ stK.active := fun h => hj (Finset.mem_singleton.mp (hiStar_eq ▸ h))
       simp only [hnode_end j, hj_not, ↓reduceIte]⟩⟩
-  · rw [twoHopAllActiveExecMsgs, twoHopEmittedMsgs_append, twoHopExec_of_mtr hmtrK, hmsgs_end_eq]
-    change n + (twoHopEmittedMsgs (twoHopAllActiveInit uid) sK + (n - 1)) = 2 * n * K + n
-    rw [← add_assoc, hmsgsK, hcard_K]
-    omega
-  · dsimp only [maxUid, stK]
-    exact hqMax_eq ▸ Finset.le_max' _ (uid j) (Finset.mem_image_of_mem uid (Finset.mem_univ j))
+  rw [twoHopAllActiveExecMsgs, twoHopEmittedMsgs_append, twoHopExec_of_mtr hmtrK, hmsgs_end_eq]
+  change n + (twoHopEmittedMsgs (twoHopAllActiveInit uid) sK + (n - 1)) = 2 * n * K + n
+  rw [← add_assoc, hmsgsK, hcard_K]
+  omega
 
 /-- A bounded-termination and unique-leader election step for all-initially-active basic two-hop
 unidirectional FIFO ring election (a step towards [Peterson][Peterson1982], not the
@@ -457,7 +444,7 @@ theorem twoHopAllActive_elects_leader {n : ℕ} [NeZero n] {U : Type*} [LinearOr
   · exact (confluence_of_canonical_terminal t.mtr t.terminal hmtr).imp fun _ h =>
       ⟨_, h.1, t.terminal⟩
   · obtain ⟨rem, hrem, _, _⟩ := confluence_of_canonical_terminal t.mtr t.terminal hmtr
-    obtain ⟨_, rfl⟩ := mtr_eq_nil_of_isTerminal hrem hcfg_term
+    obtain ⟨_, rfl⟩ := hrem.eq_nil_of_isTerminal hcfg_term
     refine ⟨t.leader, ⟨by simp [TwoHopConfig.isLeader, t.node_leader, TwoHopNode.isLeader],
       ⟨t.maxUid, t.node_leader, t.le_max, t.exists_max⟩, t.node_relay⟩, fun k hk => ?_⟩
     by_contra hne
@@ -476,7 +463,7 @@ theorem twoHopAllActive_execMsgs_eq {n : ℕ} [NeZero n] {U : Type*} [LinearOrde
     twoHopAllActiveExecMsgs uid sched = 2 * n * twoHopAllActivePhases uid + n := by
   obtain ⟨t⟩ := exists_canonical_terminal huid
   obtain ⟨rem, hrem, _, hw⟩ := confluence_of_canonical_terminal t.mtr t.terminal hmtr
-  obtain ⟨rfl, _⟩ := mtr_eq_nil_of_isTerminal hrem hterm
+  obtain ⟨rfl, _⟩ := hrem.eq_nil_of_isTerminal hterm
   simp only [twoHopEmittedMsgs, add_zero] at hw
   rw [twoHopAllActiveExecMsgs, hw, ← twoHopAllActiveExecMsgs, t.msgs]
 

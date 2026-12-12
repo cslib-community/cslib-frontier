@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Group.Fin.Basic
+import CslibFrontier.Foundations.Data.Fin.OfNat
 
 /-!
 # Operational Model and Arc Geometry for Unidirectional FIFO Ring Election
@@ -135,39 +136,6 @@ ring (`a + 1, a + 2, …, a + n = a`). -/
     (uid : Fin n → U) : ℕ :=
   ∑ s : Fin n, crHops uid s
 
-private theorem ofNat_self_fin (n : ℕ) [NeZero n] : Fin.ofNat n n = 0 :=
-  Fin.ext (Nat.mod_self n)
-
-private theorem ofNat_zero_fin (n : ℕ) [NeZero n] : Fin.ofNat n 0 = 0 :=
-  Fin.ext (Nat.zero_mod n)
-
-private theorem ofNat_add_fin {n : ℕ} [NeZero n] (a b : ℕ) :
-    Fin.ofNat n (a + b) = Fin.ofNat n a + Fin.ofNat n b :=
-  Fin.ext (Nat.add_mod a b n)
-
-private theorem ofNat_val_eq_self {n : ℕ} [NeZero n] (x : Fin n) :
-    Fin.ofNat n x.val = x :=
-  Fin.ext (Nat.mod_eq_of_lt x.isLt)
-
-private theorem add_ofNat_fin_inj {n : ℕ} [NeZero n] (a : Fin n) {k₁ k₂ : ℕ} (h₁ : k₁ < n)
-    (h₂ : k₂ < n) (h : a + Fin.ofNat n k₁ = a + Fin.ofNat n k₂) : k₁ = k₂ := by
-  have hv := congrArg Fin.val (add_left_cancel h)
-  change k₁ % n = k₂ % n at hv
-  rwa [Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at hv
-
-/-- For `1 ≤ d ≤ n`, stepping `d` hops clockwise from `a` returns to `a` iff `d = n`. -/
-theorem fin_add_ofNat_eq_self_iff {n : ℕ} [NeZero n] (a : Fin n) {d : ℕ}
-    (hd1 : 1 ≤ d) (hdn : d ≤ n) :
-    a + Fin.ofNat n d = a ↔ d = n := by
-  constructor
-  · intro h
-    have hmod : d % n = 0 := congrArg Fin.val (add_left_cancel (h.trans (add_zero a).symm))
-    rcases lt_or_eq_of_le hdn with hlt | heq
-    · rw [Nat.mod_eq_of_lt hlt] at hmod; omega
-    · exact heq
-  · rintro rfl
-    rw [ofNat_self_fin, add_zero]
-
 theorem arcLen_bounds_and_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} {a : Fin n} (ha : a ∈ A) :
     1 ≤ arcLen A a ∧ arcLen A a ≤ n ∧ a + Fin.ofNat n (arcLen A a) ∈ A ∧
       ∀ k, 1 ≤ k → k < arcLen A a → a + Fin.ofNat n k ∉ A := by
@@ -178,7 +146,7 @@ theorem arcLen_bounds_and_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} {a : Fin
     have hn : 1 ≤ n := Nat.pos_of_ne_zero (NeZero.ne n)
     have hnone := List.find?_eq_none.mp hfind
     refine ⟨hn, le_rfl, ?_, fun d hd1 hdn => ?_⟩
-    · rwa [ofNat_self_fin, add_zero]
+    · rwa [Fin.ofNat_self, add_zero]
     · have hfalse := hnone (d - 1) (List.mem_range.mpr (by omega))
       rwa [show d - 1 + 1 = d by omega, decide_eq_true_eq] at hfalse
   | some k =>
@@ -232,15 +200,15 @@ theorem crHops_eq_n_iff_max {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
   constructor
   · intro heq j
     have hkj : s + Fin.ofNat n (j - s).val = j := by
-      rw [ofNat_val_eq_self (j - s), add_sub_cancel]
+      rw [Fin.ofNat_val_eq_self (j - s), add_sub_cancel]
     rcases eq_or_ne (j - s).val 0 with hk0 | hkne
-    · have hjs : j = s := by rw [← hkj, hk0, ofNat_zero_fin, add_zero]
+    · have hjs : j = s := by rw [← hkj, hk0, Fin.ofNat_zero, add_zero]
       exact hjs ▸ le_rfl
     · exact le_of_lt (hkj ▸ hlt (j - s).val (by omega) (heq.symm ▸ (j - s).isLt))
   · intro hmax
     by_contra hne
-    exact hne ((fin_add_ofNat_eq_self_iff s h1 hn).mp
-      (huid (le_antisymm (hmax _) hle)))
+    exact hne ((Fin.ofNat_eq_zero_iff_of_pos_le h1 hn).mp
+      (add_eq_left.mp (huid (le_antisymm (hmax _) hle))))
 
 /-- For any nonempty subset `A ⊆ Fin n`, the clockwise distances `arcLen A a` between consecutive
 elements of `A` around the `n`-ring sum to `n`. -/
@@ -248,7 +216,7 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
     ∑ a ∈ A, arcLen A a = n := by
   have hex : ∀ x : Fin n, ∃ k : ℕ, x - Fin.ofNat n k ∈ A := fun x => by
     obtain ⟨a₀, ha₀⟩ := hA
-    exact ⟨(x - a₀).val, by rwa [ofNat_val_eq_self (x - a₀), sub_sub_cancel]⟩
+    exact ⟨(x - a₀).val, by rwa [Fin.ofNat_val_eq_self (x - a₀), sub_sub_cancel]⟩
   let prevDist (x : Fin n) : ℕ := Nat.find (hex x)
   let prevNode (x : Fin n) : Fin n := x - Fin.ofNat n (prevDist x)
   have hpart := Finset.card_eq_sum_card_fiberwise (s := (Finset.univ : Finset (Fin n)))
@@ -267,7 +235,7 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
       let d := prevDist x
       have hd_le : arcLen A a ≤ d := not_lt.mp hge
       have hcast : Fin.ofNat n d = Fin.ofNat n (arcLen A a) + Fin.ofNat n (d - arcLen A a) := by
-        rw [← ofNat_add_fin, Nat.add_sub_cancel' hd_le]
+        rw [Fin.ofNat_add_ofNat, Nat.add_sub_cancel' hd_le]
       have hx_sub : x - Fin.ofNat n (d - arcLen A a) = a + Fin.ofNat n (arcLen A a) := by
         have hx : x = a + Fin.ofNat n d := by rw [← hprev, sub_add_cancel]
         rw [hx, hcast, ← add_assoc, add_sub_cancel_right]
@@ -279,7 +247,7 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
         rcases lt_trichotomy p k with hlt | heq | hgt
         · exfalso
           have hcast : Fin.ofNat n k = Fin.ofNat n (k - p) + Fin.ofNat n p := by
-            rw [← ofNat_add_fin, Nat.sub_add_cancel hlt.le]
+            rw [Fin.ofNat_add_ofNat, Nat.sub_add_cancel hlt.le]
           rw [hcast, ← add_assoc, add_sub_cancel_right] at hp_mem
           exact hamin (k - p) (by omega) (by omega) hp_mem
         · exact heq
@@ -287,8 +255,8 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
             (Nat.find_min (hex _) hgt)
       simp only [prevNode, show prevDist (a + Fin.ofNat n k) = k from hpk, add_sub_cancel_right]
   rw [hfib, Finset.card_image_of_injOn, Finset.card_range]
-  intro k₁ hk₁ k₂ hk₂
+  intro k₁ hk₁ k₂ hk₂ h
   simp only [Finset.coe_range, Set.mem_Iio] at hk₁ hk₂
-  exact add_ofNat_fin_inj a (by omega) (by omega)
+  exact (Fin.ofNat_eq_ofNat_iff_of_lt (by omega) (by omega)).mp (add_left_cancel h)
 
 end Cslib.Distributed.RingElection

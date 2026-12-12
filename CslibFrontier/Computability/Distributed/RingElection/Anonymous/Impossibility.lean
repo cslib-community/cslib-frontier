@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous.Waves
+public import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Fin
 
 /-!

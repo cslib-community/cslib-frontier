@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Defs
-public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Fin.OfNat
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 
@@ -79,32 +80,32 @@ private theorem prevActive_eq_neg_nextActive {n : ℕ} [NeZero n] (A : Finset (F
   simp only [prevActive, nextActive, backLen]
   abel
 
-private theorem backLen_bounds_and_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} {q : Fin n}
-    (hq : q ∈ A) :
-    1 ≤ backLen A q ∧ backLen A q ≤ n ∧ prevActive A q ∈ A ∧
-      ∀ k, 1 ≤ k → k < backLen A q → q - Fin.ofNat n k ∉ A := by
-  have hnq : -q ∈ A.image (fun y : Fin n => -y) := (mem_neg_image_iff A q).mpr hq
-  obtain ⟨h1, hn, hmem, hmin⟩ := arcLen_bounds_and_mem hnq
-  have hneg_sub : ∀ d, -q + Fin.ofNat n d = -(q - Fin.ofNat n d) := fun d => by abel
-  rw [hneg_sub, mem_neg_image_iff] at hmem
-  exact ⟨h1, hn, hmem, fun k hk1 hk2 => by
-    simpa only [hneg_sub, mem_neg_image_iff] using hmin k hk1 hk2⟩
+/-- The clockwise active successor of any node lies in `A` whenever `A` is nonempty. -/
+theorem nextActive_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty) (p : Fin n) :
+    nextActive A p ∈ A := by
+  obtain ⟨a, ha⟩ := hA
+  rcases eq_or_ne a p with rfl | hap
+  · exact (arcLen_bounds_and_mem ha).2.2.1
+  · let d := (a - p).val
+    have hd_pos : 1 ≤ d := Nat.one_le_iff_ne_zero.mpr fun h0 =>
+      hap (sub_eq_zero.mp (Fin.ext h0))
+    have hd_mem : p + Fin.ofNat n d ∈ A := by
+      rwa [Fin.ofNat_val_eq_self (a - p), add_sub_cancel]
+    dsimp only [nextActive, arcLen]
+    cases hfind : (List.range n).find? (fun k => decide (p + Fin.ofNat n (k + 1) ∈ A)) with
+    | none =>
+      have hfalse := List.find?_eq_none.mp hfind (d - 1) (List.mem_range.mpr (by omega))
+      rw [show d - 1 + 1 = d by omega, decide_eq_true_eq] at hfalse
+      exact absurd hd_mem hfalse
+    | some k =>
+      have h := List.find?_some hfind
+      exact of_decide_eq_true h
 
-/-- The clockwise active successor of any element of `A` lies in `A`. -/
-theorem nextActive_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} {p : Fin n} (hp : p ∈ A) :
-    nextActive A p ∈ A :=
-  (arcLen_bounds_and_mem hp).2.2.1
-
-/-- The counter-clockwise active predecessor of any element of `A` lies in `A`. -/
-theorem prevActive_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} {q : Fin n} (hq : q ∈ A) :
-    prevActive A q ∈ A :=
-  (backLen_bounds_and_mem hq).2.2.1
-
-private theorem ofNat_sub_add_of_le {n d k : ℕ} [NeZero n] (hk : k ≤ d) :
-    Fin.ofNat n d = Fin.ofNat n (d - k) + Fin.ofNat n k := by
-  ext
-  change d % n = ((d - k) % n + k % n) % n
-  rw [← Nat.add_mod, Nat.sub_add_cancel hk]
+/-- The counter-clockwise active predecessor of any node lies in `A` whenever `A` is nonempty. -/
+theorem prevActive_mem {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty) (q : Fin n) :
+    prevActive A q ∈ A := by
+  rw [← mem_neg_image_iff, prevActive_eq_neg_nextActive, neg_neg]
+  exact nextActive_mem (hA.image _) (-q)
 
 private theorem backLen_nextActive_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} {p : Fin n}
     (hp : p ∈ A) :
@@ -113,8 +114,10 @@ private theorem backLen_nextActive_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} 
   have hnq : -nextActive A p ∈ A.image (fun y : Fin n => -y) := (mem_neg_image_iff A _).mpr hqA
   refine arcLen_eq_of_isFirst hnq hd1 ?_ fun k hk1 hk2 => ?_
   · rwa [nextActive, neg_add_rev, add_right_comm, neg_add_cancel, zero_add, mem_neg_image_iff]
-  · have heq : -nextActive A p + Fin.ofNat n k = -(p + Fin.ofNat n (arcLen A p - k)) := by
-      rw [nextActive, ofNat_sub_add_of_le hk2.le]
+  · have hcast : Fin.ofNat n (arcLen A p) = Fin.ofNat n (arcLen A p - k) + Fin.ofNat n k := by
+      rw [Fin.ofNat_add_ofNat, Nat.sub_add_cancel hk2.le]
+    have heq : -nextActive A p + Fin.ofNat n k = -(p + Fin.ofNat n (arcLen A p - k)) := by
+      rw [nextActive, hcast]
       abel
     rw [heq, mem_neg_image_iff]
     exact hmin (arcLen A p - k) (by omega) (by omega)
@@ -141,21 +144,42 @@ private theorem prevActive_injOn {n : ℕ} [NeZero n] (A : Finset (Fin n)) :
   simpa only [nextActive_prevActive hr₁, nextActive_prevActive hr₂] using
     congrArg (nextActive A) heq
 
-/-- When at least two nodes are active (`2 ≤ A.card`), no active node is its own predecessor. -/
+/-- When at least two nodes are active (`2 ≤ A.card`), no node is its own active predecessor. -/
 theorem prevActive_ne_self_of_two_le_card {n : ℕ} [NeZero n] {A : Finset (Fin n)}
-    (hcard : 2 ≤ A.card) {q : Fin n} (hq : q ∈ A) :
+    (hcard : 2 ≤ A.card) (q : Fin n) :
     prevActive A q ≠ q := by
-  intro heq
-  have hnext : nextActive A q = q :=
-    (congrArg (nextActive A) heq.symm).trans (nextActive_prevActive hq)
-  obtain ⟨h1, hdn, _, hmin⟩ := arcLen_bounds_and_mem hq
-  have hd_eq_n : arcLen A q = n := (fin_add_ofNat_eq_self_iff q h1 hdn).mp hnext
   obtain ⟨x, hxA, hxq⟩ := Finset.exists_mem_ne (by omega : 1 < A.card) q
-  let k := (x - q).val
-  have hval : Fin.ofNat n k = x - q := Fin.ext (Nat.mod_eq_of_lt (x - q).isLt)
-  have hkx : q + Fin.ofNat n k = x := hval ▸ add_sub_cancel q x
-  have hk_pos : 1 ≤ k := Nat.one_le_iff_ne_zero.mpr fun h0 => hxq (by simpa [h0] using hkx.symm)
-  exact hmin k hk_pos (hd_eq_n.symm ▸ (x - q).isLt) (hkx ▸ hxA)
+  let d := (q - x).val
+  have hd_pos : 1 ≤ d := Nat.one_le_iff_ne_zero.mpr fun h0 =>
+    hxq (sub_eq_zero.mp (Fin.ext h0)).symm
+  have hd_mem : -q + Fin.ofNat n d ∈ A.image (fun y : Fin n => -y) := by
+    have hEq : -q + Fin.ofNat n d = -x := by
+      rw [Fin.ofNat_val_eq_self (q - x)]
+      abel
+    rw [hEq]
+    exact (mem_neg_image_iff A x).mpr hxA
+  have hbl : 1 ≤ backLen A q ∧ backLen A q < n := by
+    dsimp only [backLen, arcLen]
+    cases hfind : (List.range n).find?
+        (fun k => decide (-q + Fin.ofNat n (k + 1) ∈ A.image fun y : Fin n => -y)) with
+    | none =>
+      have hfalse := List.find?_eq_none.mp hfind (d - 1) (List.mem_range.mpr (by omega))
+      rw [show d - 1 + 1 = d by omega, decide_eq_true_eq] at hfalse
+      exact absurd hd_mem hfalse
+    | some k =>
+      dsimp only
+      refine ⟨Nat.succ_pos k, ?_⟩
+      by_contra hge
+      obtain ⟨_, i, hi, hget, hprev⟩ := List.find?_eq_some_iff_getElem.mp hfind
+      have hik : i = k := by simpa using hget
+      have hfalse := hprev (d - 1) (by omega)
+      simp only [List.getElem_range, show d - 1 + 1 = d by omega, Bool.not_eq_true',
+        decide_eq_false_iff_not] at hfalse
+      exact hfalse hd_mem
+  intro heq
+  have hEq : backLen A q = n :=
+    (Fin.ofNat_eq_zero_iff_of_pos_le hbl.1 hbl.2.le).mp (sub_eq_self.mp heq)
+  omega
 
 /-- Surviving active nodes after a two-hop comparison phase on active set `A` with temporary
 identifier assignment `tidMap`: nodes `r ∈ A` whose predecessor `q = prevActive A r` is a strict
@@ -176,7 +200,7 @@ theorem twoHopSurvivors_card_halving {n : ℕ} [NeZero n] {U : Type*} [LinearOrd
   let S := twoHopSurvivors A tidMap
   let P := S.image (prevActive A)
   have hSP_sub : S ∪ P ⊆ A := Finset.union_subset (Finset.filter_subset _ _)
-    (Finset.image_subset_iff.mpr fun r hr => prevActive_mem (Finset.mem_filter.mp hr).1)
+    (Finset.image_subset_iff.mpr fun r hr => prevActive_mem ⟨r, (Finset.mem_filter.mp hr).1⟩ r)
   have hSP_disj : Disjoint S P := by
     refine Finset.disjoint_left.mpr fun r₁ hr₁ hr₂ => ?_
     rcases Finset.mem_image.mp hr₂ with ⟨r₂, hr₂S, hprev_eq⟩
@@ -208,25 +232,26 @@ private theorem twoHopSurvivors_nonempty_and_max {n : ℕ} [NeZero n] {U : Type*
   have hmax_all : ∀ x ∈ A, tidMap x ≤ tidMap qStar := fun x hx =>
     hqMax ▸ Finset.le_max' _ (tidMap x) (Finset.mem_image_of_mem tidMap hx)
   let rStar := nextActive A qStar
-  have hrA : rStar ∈ A := nextActive_mem hqA
+  have hrA : rStar ∈ A := nextActive_mem hne qStar
   have hprev_r : prevActive A rStar = qStar := prevActive_nextActive hqA
-  have hp_ne_q : prevActive A qStar ≠ qStar := prevActive_ne_self_of_two_le_card hcard hqA
+  have hp_ne_q : prevActive A qStar ≠ qStar := prevActive_ne_self_of_two_le_card hcard qStar
   have hr_ne_q : rStar ≠ qStar := fun h => hp_ne_q ((congrArg (prevActive A) h.symm).trans hprev_r)
   have hp_lt : tidMap (prevActive A qStar) < tidMap qStar :=
-    lt_of_le_of_ne (hmax_all _ (prevActive_mem hqA)) fun heq =>
-      hp_ne_q (hinj (prevActive_mem hqA) hqA heq)
+    lt_of_le_of_ne (hmax_all _ (prevActive_mem hne qStar)) fun heq =>
+      hp_ne_q (hinj (prevActive_mem hne qStar) hqA heq)
   have hr_lt : tidMap rStar < tidMap qStar :=
     lt_of_le_of_ne (hmax_all _ hrA) fun heq => hr_ne_q (hinj hrA hqA heq)
   have hrS : rStar ∈ S := Finset.mem_filter.mpr ⟨hrA, by rw [hprev_r]; exact ⟨hp_lt, hr_lt⟩⟩
   refine ⟨⟨rStar, hrS⟩,
-    (hinj.comp (prevActive_injOn A) fun _ hr => prevActive_mem hr).mono (Finset.filter_subset _ _),
+    (hinj.comp (prevActive_injOn A) fun r _ => prevActive_mem hne r).mono
+      (Finset.filter_subset _ _),
     ?_⟩
   rintro M ⟨q, hq_in, rfl, hq_le⟩
   have hq_eq : q = qStar :=
     hinj hq_in hqA (le_antisymm (hmax_all q hq_in) (hq_le qStar hqA))
   subst hq_eq
-  exact ⟨rStar, hrS, by dsimp only [tidMap']; rw [hprev_r], fun x hxS =>
-    hmax_all (prevActive A x) (prevActive_mem (Finset.mem_filter.mp hxS).1)⟩
+  exact ⟨rStar, hrS, by dsimp only [tidMap']; rw [hprev_r], fun x _ =>
+    hmax_all (prevActive A x) (prevActive_mem hne x)⟩
 
 /-- Combinatorial state of active nodes and their temporary identifiers at phase `k`. -/
 structure TwoHopPhaseState (n : ℕ) (U : Type*) where
@@ -265,31 +290,33 @@ theorem twoHopAllActive_phase_halving {n : ℕ} [NeZero n] {U : Type*} [LinearOr
     (twoHopAllActivePhase uid k).tidMap
 
 /-- Phase invariant: for every phase `k`, the active set is nonempty, `tidMap` is injective on it,
-and some active node holds the global maximum identifier `max_j (uid j)`. -/
+and some active node holds the global maximum identifier (`uid j₀` with `∀ j, uid j ≤ uid j₀`). -/
 theorem twoHopAllActivePhase_inv {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
-    {uid : Fin n → U} (huid : Function.Injective uid) :
-    let hne_univ : (Finset.univ : Finset (Fin n)).Nonempty :=
-      ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne n)⟩, Finset.mem_univ _⟩
-    let maxUid := (Finset.univ.image uid).max' (hne_univ.image uid)
-    ∀ k : ℕ,
+    {uid : Fin n → U} (huid : Function.Injective uid) (k : ℕ) :
+    (twoHopAllActivePhase uid k).active.Nonempty ∧
+    Set.InjOn (twoHopAllActivePhase uid k).tidMap (twoHopAllActivePhase uid k).active ∧
+    ∃ q ∈ (twoHopAllActivePhase uid k).active,
+      (∃ j₀ : Fin n, uid j₀ = (twoHopAllActivePhase uid k).tidMap q) ∧
+      ∀ j : Fin n, uid j ≤ (twoHopAllActivePhase uid k).tidMap q := by
+  obtain ⟨iStar, -, hiStar_max⟩ := Finset.univ.exists_max_image uid Finset.univ_nonempty
+  suffices ∀ k : ℕ,
       let st := twoHopAllActivePhase uid k
       st.active.Nonempty ∧
       Set.InjOn st.tidMap st.active ∧
-      (∃ q ∈ st.active, st.tidMap q = maxUid ∧ ∀ x ∈ st.active, st.tidMap x ≤ maxUid) := by
-  intro hne_univ maxUid k
+      ∃ q ∈ st.active, st.tidMap q = uid iStar ∧ ∀ x ∈ st.active, st.tidMap x ≤ uid iStar by
+    obtain ⟨hne, hinj, q, hq, hqid, _⟩ := this k
+    exact ⟨hne, hinj, q, hq, ⟨iStar, hqid.symm⟩, fun j => hqid ▸ hiStar_max j (Finset.mem_univ j)⟩
+  intro k
   induction k with
   | zero =>
-    dsimp only [twoHopAllActivePhase]
-    rcases Finset.mem_image.mp (Finset.max'_mem (Finset.univ.image uid) (hne_univ.image uid)) with
-      ⟨iStar, _, hiStar⟩
-    exact ⟨hne_univ, huid.injOn, ⟨iStar, Finset.mem_univ iStar, hiStar, fun x _ =>
-      Finset.le_max' _ (uid x) (Finset.mem_image_of_mem uid (Finset.mem_univ x))⟩⟩
+    exact ⟨Finset.univ_nonempty, huid.injOn, iStar, Finset.mem_univ iStar, rfl,
+      fun x _ => hiStar_max x (Finset.mem_univ x)⟩
   | succ k ih =>
     obtain ⟨hne_k, hinj_k, hmax_k⟩ := ih
     dsimp only [twoHopAllActivePhase]
     by_cases h2 : 2 ≤ (twoHopAllActivePhase uid k).active.card
     · obtain ⟨hne', hinj', hmax'⟩ := twoHopSurvivors_nonempty_and_max h2 hinj_k
-      simpa only [h2, ↓reduceIte] using ⟨hne', hinj', hmax' maxUid hmax_k⟩
+      simpa only [h2, ↓reduceIte] using ⟨hne', hinj', hmax' (uid iStar) hmax_k⟩
     · simpa only [h2, ↓reduceIte] using ⟨hne_k, hinj_k, hmax_k⟩
 
 private theorem pow_two_mul_phase_card_le {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
@@ -326,7 +353,7 @@ private theorem phase_stable_of_lt_two {n : ℕ} [NeZero n] {U : Type*} [LinearO
     simp only [h1, ↓reduceIte]
 
 /-- Prefix characterization of the elimination-phase count over `List.range m`. -/
-theorem twoHopAllActivePhases_prefix_spec {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
+private theorem twoHopAllActivePhases_prefix_spec {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     (uid : Fin n → U) (m : ℕ) :
     let cnt := (List.range m).countP fun k => decide (2 ≤ (twoHopAllActivePhase uid k).active.card)
     cnt ≤ m ∧
@@ -359,6 +386,12 @@ theorem twoHopAllActivePhases_prefix_spec {n : ℕ} [NeZero n] {U : Type*} [Line
       rcases eq_or_lt_of_le hKm with heq | hlt
       · rwa [heq]
       · exact hstop hlt
+
+/-- Every elimination phase `j < twoHopAllActivePhases uid` has at least two active nodes. -/
+theorem two_le_active_card_of_lt_twoHopAllActivePhases {n : ℕ} [NeZero n] {U : Type*}
+    [LinearOrder U] (uid : Fin n → U) {j : ℕ} (hj : j < twoHopAllActivePhases uid) :
+    2 ≤ (twoHopAllActivePhase uid j).active.card :=
+  (twoHopAllActivePhases_prefix_spec uid n).2.1 j hj
 
 /-- A logarithmic phase-bound step for all-initially-active basic two-hop ring election (a step
 towards [Peterson][Peterson1982], not the cited endpoint): for any injective `uid : Fin n → U`, the

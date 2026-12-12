@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Defs
+import CslibFrontier.Foundations.Data.Fin.OfNat
 import CslibFrontier.Foundations.Data.Finset.Update
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -28,9 +29,8 @@ election (steps towards [Chang and Roberts][ChangRoberts1979]).
 * `Cslib.Distributed.RingElection.crAllInit_isLeader_le`: safety step from `crAllInit uid`.
 * `Cslib.Distributed.RingElection.crAllInit_isLeader_iff_max`: quiescent leader characterization
   step from `crAllInit uid`.
-* `Cslib.Distributed.RingElection.crAllInit_execMsgs_eq_totalMsgs`,
-  `Cslib.Distributed.RingElection.crAllInit_execMsgs_le_totalMsgs`: complete-run and partial-run
-  message accounting steps against `crAllInitTotalMsgs uid`.
+* `Cslib.Distributed.RingElection.crAllInit_execMsgs_eq_totalMsgs`: complete-run message
+  accounting step against `crAllInitTotalMsgs uid`.
 * `Cslib.Distributed.RingElection.crAllInit_terminates`: bounded-termination and unique-leader step
   from `crAllInit uid`.
 
@@ -47,13 +47,6 @@ namespace Cslib.Distributed.RingElection
 open Cslib
 
 /-! ### Single-step channel and leader semantics -/
-
-private theorem ofNat_zero_fin (n : ℕ) [NeZero n] : Fin.ofNat n 0 = 0 :=
-  Fin.ext (Nat.zero_mod n)
-
-private theorem ofNat_add_one_fin {n : ℕ} [NeZero n] (a : ℕ) :
-    Fin.ofNat n (a + 1) = Fin.ofNat n a + 1 :=
-  Fin.ext (Nat.add_mod a 1 n)
 
 private theorem crStep_chan_of_cons {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     (uid : Fin n → U) {target : Fin n} {cfg : CRConfig n U} {m : U} {rest : List U}
@@ -150,32 +143,6 @@ private structure CRStateInv {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
   isLeader_eq : ∀ i, cfg.isLeader i = decide ((∀ j, uid j ≤ uid i) ∧ prog i = crHops uid i)
   len_eq : schedLen = ∑ s : Fin n, prog s
 
-private theorem CRStateInv.inFlight_eq {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
-    {uid : Fin n → U} {len : ℕ} {cfg : CRConfig n U} {prog : Fin n → ℕ}
-    (hinv : CRStateInv uid len cfg prog) (huid : Function.Injective uid) :
-    cfg.inFlight = (Finset.univ.filter fun s => prog s < crHops uid s).card := by
-  have hlen : ∀ e : Fin n, (cfg.chan e).length = ∑ s : Fin n, (cfg.chan e).count (uid s) := by
-    intro e
-    have hsub : ∀ a ∈ (cfg.chan e : Multiset U), a ∈ Finset.univ.image uid := by
-      intro a ha
-      obtain ⟨s, rfl⟩ := hinv.mem_uid e a ha
-      exact Finset.mem_image_of_mem uid (Finset.mem_univ s)
-    rw [← Finset.sum_image (f := fun a => (cfg.chan e).count a) (fun _ _ _ _ h => huid h),
-      ← Multiset.coe_card]
-    simpa only [Multiset.coe_count] using (Multiset.sum_count_eq_card hsub).symm
-  calc cfg.inFlight
-      = ∑ e : Fin n, ∑ s : Fin n, (cfg.chan e).count (uid s) :=
-        Finset.sum_congr rfl fun e _ => hlen e
-    _ = ∑ s : Fin n, ∑ e : Fin n, (cfg.chan e).count (uid s) := Finset.sum_comm
-    _ = ∑ s : Fin n, if prog s < crHops uid s then 1 else 0 :=
-        Finset.sum_congr rfl fun s _ => by
-          by_cases hs : prog s < crHops uid s
-          · simp only [hinv.count_uid, hs, true_and, Finset.sum_ite_eq', Finset.mem_univ,
-              ↓reduceIte]
-          · simp only [hinv.count_uid, hs, false_and, ↓reduceIte, Finset.sum_const_zero]
-    _ = (Finset.univ.filter fun s => prog s < crHops uid s).card :=
-        (Finset.card_filter _ _).symm
-
 private theorem crStateInv_init {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) :
     CRStateInv uid 0 (crAllInit uid) (fun _ => 0) := by
@@ -183,7 +150,7 @@ private theorem crStateInv_init {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     Finset.sum_const_zero.symm⟩
   · intro e s
     have h1 : 0 < crHops uid s := (crHops_spec uid s).1
-    simp only [crAllInit, ofNat_zero_fin, add_zero, h1, true_and]
+    simp only [crAllInit, Fin.ofNat_zero, add_zero, h1, true_and]
     rcases eq_or_ne e s with rfl | hes
     · simp only [List.count_singleton_self, ↓reduceIte]
     · simp only [hes, ↓reduceIte, List.count_cons_of_ne (huid.ne hes), List.count_nil]
@@ -206,7 +173,7 @@ private theorem crStateInv_step {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     obtain ⟨hs_lt, htarget_pred⟩ : prog s < crHops uid s ∧ target - 1 = s + Fin.ofNat n (prog s) :=
       by_contra fun hnot => by simp only [hnot, ↓reduceIte] at hcnt_s; omega
     have htarget_eq : target = s + Fin.ofNat n (prog s + 1) := by
-      rw [← sub_add_cancel target 1, htarget_pred, add_assoc, ← ofNat_add_one_fin]
+      rw [← sub_add_cancel target 1, htarget_pred, add_assoc, Fin.ofNat_add_one]
     let prog' := Function.update prog s (prog s + 1)
     obtain ⟨_, hcr_le, hcr_stop, hcr_pass⟩ := crHops_spec uid s
     have hlt_iff : uid target < uid s ↔ prog s + 1 < crHops uid s := by
@@ -214,7 +181,7 @@ private theorem crStateInv_step {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
       · exact iff_of_true (htarget_eq ▸ hcr_pass (prog s + 1) (Nat.succ_pos _) hmore) hmore
       · exact iff_of_false (not_lt_of_ge (htarget_eq ▸ hdone ▸ hcr_stop)) (by omega)
     have hts_iff : target = s ↔ (∀ j, uid j ≤ uid s) ∧ prog s + 1 = crHops uid s := by
-      rw [htarget_eq, fin_add_ofNat_eq_self_iff s (by omega) (by omega),
+      rw [htarget_eq, add_eq_left, Fin.ofNat_eq_zero_iff_of_pos_le (by omega) (by omega),
         ← crHops_eq_n_iff_max huid s]
       omega
     refine ⟨prog', fun x => ?_, fun e x hx => ?_, fun e s' => ?_, fun i => ?_, ?_⟩
@@ -332,24 +299,6 @@ theorem crAllInit_execMsgs_eq_totalMsgs {n : ℕ} [NeZero n] {U : Type*} [Linear
   rw [hzero, add_zero, hlen] at hmsgs
   exact ⟨hmsgs, hlen⟩
 
-/-- Every finite execution from `crAllInit uid` delivers at most `crAllInitTotalMsgs uid` messages
-and transmits at most `crAllInitTotalMsgs uid` messages in total. -/
-theorem crAllInit_execMsgs_le_totalMsgs {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
-    {uid : Fin n → U} (huid : Function.Injective uid) {sched : List (Fin n)} {cfg : CRConfig n U}
-    (hmtr : (crLTS uid).MTr (crAllInit uid) sched cfg) :
-    sched.length ≤ crAllInitTotalMsgs uid ∧
-      crAllInitMsgs uid sched ≤ crAllInitTotalMsgs uid := by
-  obtain ⟨prog, hinv⟩ := crStateInv_of_mtr huid hmtr
-  have hlen : sched.length ≤ crAllInitTotalMsgs uid := by
-    rw [hinv.len_eq, crAllInitTotalMsgs]
-    exact Finset.sum_le_sum fun s _ => hinv.prog_le s
-  refine ⟨hlen, ?_⟩
-  rw [crExecMsgs_eq_length_add_inFlight uid hmtr, hinv.len_eq, hinv.inFlight_eq huid]
-  simp only [Finset.card_filter, ← Finset.sum_add_distrib, crAllInitTotalMsgs]
-  refine Finset.sum_le_sum fun s _ => ?_
-  have := hinv.prog_le s
-  split_ifs <;> omega
-
 /-- A bounded-termination and unique-leader step for simultaneous all-initiator unidirectional FIFO
 ring election (a step towards [Chang and Roberts][ChangRoberts1979], not the arbitrary-initiator
 endpoint): every configuration reachable from `crAllInit uid` extends to quiescence, and every
@@ -375,7 +324,10 @@ theorem crAllInit_terminates {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
       simp only [LTS.IsTerminal, not_forall, Classical.not_not] at hterm
       obtain ⟨target, c', htr⟩ := hterm
       have hmtr' := hmtr.stepR (crLTS uid) htr
-      have hlen' := (crAllInit_execMsgs_le_totalMsgs huid hmtr').1
+      have hlen' : (sched ++ [target]).length ≤ crAllInitTotalMsgs uid := by
+        obtain ⟨prog, hinv⟩ := crStateInv_of_mtr huid hmtr'
+        rw [hinv.len_eq, crAllInitTotalMsgs]
+        exact Finset.sum_le_sum fun s _ => hinv.prog_le s
       have hlt : remaining (sched ++ [target]) < remaining sched := by
         simp only [remaining, List.length_append, List.length_singleton] at hlen' ⊢
         omega

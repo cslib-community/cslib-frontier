@@ -332,15 +332,4 @@ theorem confluence_of_canonical_terminal {n : ℕ} [NeZero n] {U : Type*} [Linea
     simp only [twoHopEmittedMsgs]
     linarith
 
-/-- Any multi-step trace starting at a terminal configuration of `twoHopLTS` is empty. -/
-theorem mtr_eq_nil_of_isTerminal {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
-    {cfg cfg_term : TwoHopConfig n U} {rem : List (Fin n)}
-    (hrem : (twoHopLTS n U).MTr cfg rem cfg_term) (hterm : (twoHopLTS n U).IsTerminal cfg) :
-    rem = [] ∧ cfg = cfg_term := by
-  cases rem with
-  | nil => exact ⟨rfl, LTS.MTr.nil_eq (twoHopLTS n U) hrem⟩
-  | cons a _ =>
-    rcases LTS.MTr.cons_iff.mp hrem with ⟨c', htr, _⟩
-    exact absurd htr (hterm a c')
-
 end Cslib.Distributed.RingElection

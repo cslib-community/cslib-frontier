@@ -4823,6 +4823,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.GaoMateer
 public import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 public import CslibFrontier.Computability.Probabilistic.IntBox
+public import CslibFrontier.Foundations.Semantics.LTS.Terminal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
@@ -10566,6 +10567,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Dimacs
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryRotation
 public import CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Active
+public import CslibFrontier.Foundations.Data.Fin.OfNat
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Base
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Correctness
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NoCheck

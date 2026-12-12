@@ -14,7 +14,6 @@ public import Mathlib.Data.Finset.Fold
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Order.Lattice
 import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # State-Based Convergent Replicated Data Types (`CvRDT`) and Asynchronous Gossip

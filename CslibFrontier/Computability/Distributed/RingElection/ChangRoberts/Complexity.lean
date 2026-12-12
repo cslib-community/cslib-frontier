@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Safety
+public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Defs
 public import Mathlib.Algebra.Field.Rat
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Safety
+import CslibFrontier.Foundations.Data.Fin.OfNat
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -48,16 +50,12 @@ open Cslib
 
 /-! ### Tight worst-case and best-case message bounds -/
 
-private theorem val_add_ofNat_fin {n : ℕ} [NeZero n] (a : Fin n) {k : ℕ} (h : a.val + k < n) :
-    (a + Fin.ofNat n k).val = a.val + k := by
-  change (a.val + k % n) % n = a.val + k
-  rw [Nat.mod_eq_of_lt (show k < n by omega), Nat.mod_eq_of_lt h]
-
-private theorem add_ofNat_fin_inj {n : ℕ} [NeZero n] (a : Fin n) {k₁ k₂ : ℕ} (h₁ : k₁ < n)
-    (h₂ : k₂ < n) (h : a + Fin.ofNat n k₁ = a + Fin.ofNat n k₂) : k₁ = k₂ := by
-  have hv := congrArg Fin.val (add_left_cancel h)
-  change k₁ % n = k₂ % n at hv
-  rwa [Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at hv
+private theorem crForwardedMsgs_le_append {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
+    (uid : Fin n → U) (cfg : CRConfig n U) (s₁ s₂ : List (Fin n)) :
+    crForwardedMsgs uid cfg s₁ ≤ crForwardedMsgs uid cfg (s₁ ++ s₂) := by
+  induction s₁ generalizing cfg with
+  | nil => exact Nat.zero_le _
+  | cons t rest ih => exact Nat.add_le_add_left (ih _) _
 
 private theorem crAllInitTotalMsgs_le {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) :
@@ -73,9 +71,9 @@ private theorem crAllInitTotalMsgs_le {n : ℕ} [NeZero n] {U : Type*} [LinearOr
       rw [Finset.mem_Ico] at hk
       exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt k hk.1 hk.2⟩
     have hinj : Set.InjOn (fun k : ℕ => s + Fin.ofNat n k) (Finset.Ico 1 (crHops uid s)) :=
-      fun k₁ hk₁ k₂ hk₂ => by
+      fun k₁ hk₁ k₂ hk₂ h => by
         simp only [Finset.coe_Ico, Set.mem_Ico] at hk₁ hk₂
-        exact add_ofNat_fin_inj s (by omega) (by omega)
+        exact (Fin.ofNat_eq_ofNat_iff_of_lt (by omega) (by omega)).mp (add_left_cancel h)
     have hcard : passed.card = crHops uid s - 1 := by
       rw [Finset.card_image_of_injOn hinj, Nat.card_Ico]
     have hle := Finset.card_le_card hsub
@@ -108,8 +106,12 @@ every execution `(crLTS uid).MTr (crAllInit uid) sched cfg`, total messages tran
 theorem crAllInit_messages_le {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) {sched : List (Fin n)} {cfg : CRConfig n U}
     (hmtr : (crLTS uid).MTr (crAllInit uid) sched cfg) :
-    crAllInitMsgs uid sched ≤ n * (n + 1) / 2 :=
-  (crAllInit_execMsgs_le_totalMsgs huid hmtr).2.trans (crAllInitTotalMsgs_le huid)
+    crAllInitMsgs uid sched ≤ n * (n + 1) / 2 := by
+  obtain ⟨tail, cfg', htail, hterm⟩ := (crAllInit_terminates huid).1 sched cfg hmtr
+  have hfull := (crAllInit_execMsgs_eq_totalMsgs huid (hmtr.comp (crLTS uid) htail) hterm).1
+  have hle : crAllInitMsgs uid sched ≤ crAllInitMsgs uid (sched ++ tail) :=
+    Nat.add_le_add_left (crForwardedMsgs_le_append uid (crAllInit uid) sched tail) n
+  exact (hle.trans_eq hfull).trans (crAllInitTotalMsgs_le huid)
 
 /-- A reverse-ordered evaluation step for `crAllInitTotalMsgs` (a step towards
 [Chang and Roberts][ChangRoberts1979], not the cited endpoint): when identifiers decrease along the
@@ -124,17 +126,11 @@ theorem crAllInit_totalMsgs_rev_eq (n : ℕ) [NeZero n] :
       Finset.mem_filter.mpr ⟨Finset.mem_univ s, le_rfl⟩
     refine arcLen_eq_of_isFirst hs_mem (by omega) ?_ ?_
     · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def, Fin.val_rev]
-      have hzero : (s + Fin.ofNat n (n - s.val)).val = 0 := by
-        change (s.val + (n - s.val) % n) % n = 0
-        rcases eq_or_ne s.val 0 with hs0 | hs_pos
-        · rw [hs0, Nat.sub_zero, Nat.mod_self, Nat.zero_add, Nat.zero_mod]
-        · rw [Nat.mod_eq_of_lt (show n - s.val < n by omega),
-            show s.val + (n - s.val) = n by omega, Nat.mod_self]
-      rw [hzero]
+      rw [Fin.add_ofNat, Fin.val_ofNat, Nat.add_sub_cancel' hs_lt.le, Nat.mod_self]
       omega
     · intro k hk1 hk2
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def, Fin.val_rev, not_le]
-      rw [val_add_ofNat_fin s (by omega)]
+      rw [Fin.add_ofNat, Fin.val_ofNat, Nat.mod_eq_of_lt (by omega)]
       omega
   have hsum : crAllInitTotalMsgs (Fin.rev : Fin n → Fin n) = ∑ i ∈ Finset.range n, (n - i) := by
     rw [crAllInitTotalMsgs, ← Fin.sum_univ_eq_sum_range (fun i => n - i) n]
@@ -177,7 +173,7 @@ theorem crAllInit_totalMsgs_id_eq (n : ℕ) [NeZero n] :
           Finset.mem_filter.mpr ⟨Finset.mem_univ s, le_rfl⟩
         refine arcLen_eq_of_isFirst hs_mem le_rfl ?_ fun k hk1 hk2 => by omega
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def]
-        rw [val_add_ofNat_fin s (by omega)]
+        rw [Fin.add_ofNat, Fin.val_ofNat, Nat.mod_eq_of_lt (by omega)]
         omega
     let sLast : Fin n := ⟨n - 1, by omega⟩
     have hhop' : ∀ s : Fin n,
