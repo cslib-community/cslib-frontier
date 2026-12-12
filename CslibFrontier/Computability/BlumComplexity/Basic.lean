@@ -113,7 +113,7 @@ theorem partrec_cost : Partrec₂ Φ.cost := by
 `b` is decidable. -/
 theorem computablePred_cost_le :
     ComputablePred fun (((c, n), b) : (Code × ℕ) × ℕ) => ∃ m ∈ Φ.cost c n, m ≤ b := by
-  refine (ComputablePred.exists_lt
+  refine (ForMathlib.ComputablePred.exists_lt
     (p := fun (x : (Code × ℕ) × ℕ) m => m ∈ Φ.cost x.1.1 x.1.2)
     (Φ.computablePred_mem_cost_comp (Computable.fst.comp (Computable.fst.comp Computable.fst))
       (Computable.snd.comp (Computable.fst.comp Computable.fst)) Computable.snd)

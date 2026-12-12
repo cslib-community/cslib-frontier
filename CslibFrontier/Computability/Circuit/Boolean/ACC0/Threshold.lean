@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
 import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -734,7 +733,9 @@ theorem size_weightBound_le (n : ℕ) :
   rw [← pow_mul, mul_comm] at hpow
   exact lt_of_le_of_lt hfact hpow
 
-private theorem maxWeightBits_le_of_weightBound {n m_out : ℕ} (C : AccThrCircuit n m_out)
+/-- Weight-bit bound on an `AccThrCircuit` whose bottom weights and thresholds are bounded in
+absolute value by `SmallWeights.weightBound n`. -/
+theorem maxWeightBits_le_of_weightBound {n m_out : ℕ} (C : AccThrCircuit n m_out)
     (hw : ∀ j i, |(C.bottom j).weights i| ≤ SmallWeights.weightBound n)
     (ht : ∀ j, |(C.bottom j).threshold| ≤ SmallWeights.weightBound n) :
     C.maxWeightBits ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) + 1 :=
@@ -757,11 +758,56 @@ private theorem length_encIntLTFCode_le {n : ℕ} (g : IntLTF n) :
   dsimp only
   nlinarith
 
-/-- **Short weight-counting codes for `AccThrCircuit`**: for `0 < q`, normalizing the top circuit's
-fan-in via `Unbounded.exists_length_encCode_le` produces an equivalent `AccThrCircuit` of the same
-`bottomCount`, `size`, `maxWeightBits`, and no larger `topDepth`, whose `encAccThrCode` length is
-polynomially bounded in `n`, `bottomCount`, `top.size`, `maxWeightBits`, `m_out`, and `q`. -/
-theorem AccThrCircuit.exists_length_encCode_le {n m_out q : ℕ} (hq : 0 < q)
+/-- Replace `MOD_0` gates by unbounded `OR` and deduplicate every wire list. -/
+private def modZeroNormLine {n g : ℕ} :
+    Line Unbounded.extSignature n g → Line Unbounded.extSignature n g
+  | ⟨.ac op, w⟩ =>
+    let l := Unbounded.dedupLine ⟨op, w⟩
+    ⟨.ac l.op, l.wires⟩
+  | ⟨.gate k, w⟩ =>
+    let l := Unbounded.dedupLine ⟨.or k, w⟩
+    ⟨.ac l.op, l.wires⟩
+
+private theorem exists_top_length_encCode_le {b m_out : ℕ} (q : ℕ)
+    (T : Circuit Unbounded.extSignature b m_out) :
+    ∃ T' : Circuit Unbounded.extSignature b m_out,
+      T'.eval (Unbounded.extInterpretation (modGate q)) =
+        T.eval (Unbounded.extInterpretation (modGate q)) ∧
+      T'.size = T.size ∧
+      T'.depth ≤ T.depth ∧
+      (Circuit.encCode Unbounded.encExtOp T'.code).length ≤
+        32 * (max q 1 * (b + T.size) + 1) * (b + T.size + 1) * (T.size + m_out + 1) := by
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · refine ⟨T.mapLines modZeroNormLine, Circuit.eval_mapLines (fun line x gates => ?_) T, rfl,
+      Circuit.depth_mapLines_le (fun line depths => ?_) T, ?_⟩
+    · obtain ⟨op, w⟩ := line
+      cases op with
+      | ac op₀ => exact Unbounded.eval_dedupLine ⟨op₀, w⟩ x gates
+      | gate k =>
+        exact (Unbounded.eval_dedupLine ⟨.or k, w⟩ x gates).trans (by
+          simp only [Line.eval, Unbounded.extInterpretation_gate, modGate_zero])
+    · obtain ⟨op, w⟩ := line
+      cases op with
+      | ac op₀ => exact Unbounded.depth_dedupLine_le ⟨op₀, w⟩ depths
+      | gate k => exact Unbounded.depth_dedupLine_le ⟨.or k, w⟩ depths
+    · have harity : ∀ k, Unbounded.extSignature.Arity
+          ((T.mapLines modZeroNormLine).program.lines k).op ≤ 1 * (b + T.size) := fun k => by
+        rw [Nat.one_mul]
+        exact Program.arity_lines_mapLines_le (B := id) (fun _ _ h => h)
+          (fun ⟨op, w⟩ => by
+            cases op with
+            | ac op₀ => exact Unbounded.arity_dedupLine_le ⟨op₀, w⟩
+            | gate k => exact Unbounded.arity_dedupLine_le ⟨.or k, w⟩)
+          T.program k
+      simpa using Unbounded.length_encCode_le_of_arity_le (T.mapLines modZeroNormLine) harity
+  · simpa [Nat.max_eq_left hq] using Unbounded.exists_length_encCode_le hq T
+
+/-- **Short weight-counting codes for `AccThrCircuit`**: for any modulus `q : ℕ`, normalizing the
+top circuit's fan-in (via `Unbounded.exists_length_encCode_le` for `0 < q`, or `Unbounded.dedupLine`
+and `modGate_zero` for `q = 0`) produces an equivalent `AccThrCircuit` of the same `bottomCount`,
+`size`, `maxWeightBits`, and no larger `topDepth`, whose `encAccThrCode` length is polynomially
+bounded in `n`, `bottomCount`, `top.size`, `maxWeightBits`, `m_out`, and `max q 1`. -/
+theorem AccThrCircuit.exists_length_encCode_le {n m_out : ℕ} (q : ℕ)
     (C : AccThrCircuit n m_out) :
     ∃ C' : AccThrCircuit n m_out,
       C'.eval q = C.eval q ∧
@@ -771,8 +817,8 @@ theorem AccThrCircuit.exists_length_encCode_le {n m_out q : ℕ} (hq : 0 < q)
       C'.maxWeightBits = C.maxWeightBits ∧
       (encAccThrCode C'.code).length ≤
         20 * C.bottomCount * (n + 1) * (C.maxWeightBits + 1) + 1 +
-          32 * (q * C.size + 1) * (C.size + 1) * (C.top.size + m_out + 1) := by
-  obtain ⟨T', hTe, hTs, hTd, hTc⟩ := Unbounded.exists_length_encCode_le hq C.top
+          32 * (max q 1 * C.size + 1) * (C.size + 1) * (C.top.size + m_out + 1) := by
+  obtain ⟨T', hTe, hTs, hTd, hTc⟩ := exists_top_length_encCode_le q C.top
   refine ⟨⟨C.bottomCount, C.bottom, T'⟩, funext fun x => ?_, rfl, by simp [size, hTs], hTd, rfl, ?_⟩
   · simp only [eval, hTe]
   · have hbot : (encList encIntLTFCode (List.ofFn fun j => (C.bottom j).code)).length ≤
@@ -798,8 +844,8 @@ theorem AccThrCircuit.exists_length_encCode_le {n m_out q : ℕ} (hq : 0 < q)
 /-- **Short weight-counting codes for `RealAccThrCircuit`**: discretizing via the factorial
 (Leibniz determinant) weight bound `SmallWeights.weightBound` and normalizing the top fan-in
 produces an equivalent `AccThrCircuit` with weight bit-width `O(n log n)` and weight-counting
-`encAccThrCircuit` length polynomial in `n`, `C.size`, `m_out`, and `q`. -/
-theorem RealAccThrCircuit.exists_length_encAccThrCircuit_le {n m_out q : ℕ} (hq : 0 < q)
+`encAccThrCircuit` length polynomial in `n`, `C.size`, `m_out`, and `max q 1`. -/
+theorem RealAccThrCircuit.exists_length_encAccThrCircuit_le {n m_out : ℕ} (q : ℕ)
     (C : RealAccThrCircuit n m_out) :
     ∃ C' : AccThrCircuit n m_out,
       C'.eval q = C.eval q ∧
@@ -810,9 +856,9 @@ theorem RealAccThrCircuit.exists_length_encAccThrCircuit_le {n m_out q : ℕ} (h
       (encAccThrCircuit m_out ⟨n, C'⟩).length ≤
         2 * n + 2 +
           20 * C.bottomCount * (n + 1) * ((n + 1) * (Nat.log 2 (n + 1) + 1) + 2) +
-          32 * (q * C.size + 1) * (C.size + 1) * (C.top.size + m_out + 1) := by
+          32 * (max q 1 * C.size + 1) * (C.size + 1) * (C.top.size + m_out + 1) := by
   obtain ⟨C₀, he₀, hb₀, hs₀, hd₀, hw₀, ht₀⟩ := C.exists_intLTF_equiv
-  obtain ⟨C', he', hb', hs', hd', hm', hlen⟩ := C₀.exists_length_encCode_le hq
+  obtain ⟨C', he', hb', hs', hd', hm', hlen⟩ := C₀.exists_length_encCode_le q
   have hbits := maxWeightBits_le_of_weightBound C₀ hw₀ ht₀
   have htop_sz : C₀.top.size = C.top.size := by
     simp only [AccThrCircuit.size, size] at hs₀
