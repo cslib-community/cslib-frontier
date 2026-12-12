@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
-public import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Fintype.Prod
@@ -296,7 +296,7 @@ private theorem manyBlocks (a b t : ℕ) (h : t * (3 * (2 ^ b - (b + 1))) ≤ a)
 `2 ^ (card α + t * b)` distinct words. In particular it reaches outside every smaller
 forbidden set up to `t` changes. The first inequality pays for the blocks, the second
 leaves room for all the active coordinates. The absent address contributes zero. -/
-theorem exists_threeProbe_near_missing {α β : Type} [Fintype α] [Fintype β]
+theorem exists_threeProbe_near_missing {α β : Type*} [Fintype α] [Fintype β]
     (b t : ℕ) (hseed : t * (3 * (2 ^ b - (b + 1))) ≤ Fintype.card α)
     (hspace : Fintype.card α + t * b ≤ Fintype.card β) :
     ∃ F : (α → Bool) → β → Bool,

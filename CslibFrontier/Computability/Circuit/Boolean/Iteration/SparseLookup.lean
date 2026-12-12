@@ -106,12 +106,7 @@ theorem synthesis_allMinterms {k : ℕ} (s : Set (BooleanFunction a))
     Synthesis interpretation s
       (Set.range fun w : BitString k => fun x => decide (bits x = w))
       (4 * 2 ^ k) := by
-  refine (Synthesis.circuit (I := interpretation) (s := s) (mintermCircuit k)
-    (fun i x => bits x i) fun i => hb ⟨i, rfl⟩).mono .rfl ?_ ?_
-  · rintro _ ⟨w, rfl⟩
-    exact ⟨BitString.equivFin k w, funext fun _ => by simp⟩
-  · have := size_mintermCircuit_add_three_le k
-    lia
+  exact (synthesis_mintermCircuit s bits fun i => hb ⟨i, rfl⟩).mono .rfl .rfl (Nat.sub_le _ _)
 
 /-- Testing a whole key reuses the minterm for each half-word. -/
 private theorem synthesize_matches {l r : ℕ} (keys : Fin M → BitString (l + r)) :

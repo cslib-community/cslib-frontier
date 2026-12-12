@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Complexity
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Computability.Circuit.Boolean.Minterms
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Synthesis
 import Mathlib.Data.Fintype.Pi
@@ -30,13 +31,14 @@ including all answers that the continuation might request.
 
 ## Main definitions
 
-* `runIndexedAction` evaluates the output word with the continuation fixed.
-* `indexedRepairCost` takes the smaller of the direct and shared lookup bounds.
+* `Cslib.Circuits.Boolean.runIndexedAction` evaluates the output word with the continuation fixed.
+* `Cslib.Circuits.Boolean.indexedRepairCost` takes the cheaper lookup bound.
 
 ## Main results
 
-* `exists_runIndexedAction_eq` repairs any output word for at most `2 * w + 2` gates per
-  disagreement plus eight gates, or two gates per disagreement after table setup.
+* `Cslib.Circuits.Boolean.exists_runIndexedAction_eq` repairs any word for at most
+  `2 * w + 2` gates per disagreement plus eight gates, or two gates per disagreement
+  after table setup plus the same eight gates.
 
 This is an original finite bound.
 -/
@@ -61,7 +63,14 @@ cheaper for sparse repairs. Otherwise the zero and one tests share both lookup t
 @[expose] def indexedRepairCost (w d : ℕ) : ℕ :=
   let p := w / 2
   let q := w - p
-  min (d * (2 * w + 2)) (2 ^ p * (2 * p + 1) + 2 ^ q * (2 * q + 1) + d * 2) + 8
+  min (d * (2 * w + 2)) ((4 * 2 ^ p - 3) + (4 * 2 ^ q - 3) + d * 2) + 8
+
+/-- Paying for more disagreeing addresses cannot lower the repair budget. -/
+theorem indexedRepairCost_mono (w : ℕ) : Monotone (indexedRepairCost w) := by
+  intro a b hab
+  dsimp only [indexedRepairCost]
+  exact Nat.add_le_add_right (min_le_min (Nat.mul_le_mul_right _ hab)
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ hab) _)) _
 
 /-- Choose a setup and a single-address test. After building two tables of half-address
 matches, one conjunction tests both halves. An unshared test needs no setup. -/
@@ -75,7 +84,7 @@ private theorem exists_matcher (d p q : ℕ) (hp : p = w / 2) (hq : q = w - p) :
   dsimp only [indexedRepairCost]
   rw [← hp, ← hq]
   rcases le_total (d * (2 * w + 2))
-      (2 ^ p * (2 * p + 1) + 2 ^ q * (2 * q + 1) + d * 2) with hd | hs
+      ((4 * 2 ^ p - 3) + (4 * 2 ^ q - 3) + d * 2) with hd | hs
   · refine ⟨∅, 0, 2 * w + 1, fun i x => decide ((fun j => x (Fin.castAdd m j)) = code i),
       Synthesis.of_subset (Set.empty_subset _), fun i => ?_, fun i j z => ?_, ?_⟩
     · exact (synthesis_minterm (Fin.castAdd m) (code i)).mono Set.subset_union_left .rfl le_rfl
@@ -87,10 +96,9 @@ private theorem exists_matcher (d p q : ℕ) (hp : p = w / 2) (hq : q = w - p) :
       (x : BitString (p + q + m)) := decide ((fun j => x (Fin.castAdd m (u j))) = b)
   have table {k : ℕ} (u : Fin k → Fin (p + q)) :
       Synthesis interpretation (inputs (p + q + m)) (Set.range (eqBits u))
-        (2 ^ k * (2 * k + 1)) := by
-    have ht := Synthesis.family (eqBits u) (fun _ => 2 * k + 1)
-      (fun b => synthesis_minterm (Fin.castAdd m ∘ u) b)
-    simpa [BitString, Fintype.card_fun] using ht
+        (4 * 2 ^ k - 3) :=
+    synthesis_mintermCircuit _ (fun x i => x (Fin.castAdd m (u i)))
+      (fun i => ⟨Fin.castAdd m (u i), rfl⟩)
   let left : Fin p → Fin (p + q) := Fin.castAdd q
   let right : Fin q → Fin (p + q) := Fin.natAdd p
   let hit := fun (i : ι) (x : BitString (p + q + m)) =>

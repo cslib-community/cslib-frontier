@@ -19,8 +19,10 @@ import Mathlib.Data.Finset.Prod
 A generator with three nonadaptive exclusive-or inputs per bit challenges any small
 set of allowed output words. If a continuation only produces allowed words for cheap
 actions, the action cost and the number of mistaken output positions must pay for
-the available gate budget, up to an explicit repair term. Continuations may depend
-on the seed. The gate basis is the Boolean interpretation of CSLib.
+the available gate budget, up to an explicit repair term. For a fixed allowed set,
+a continuation may depend on the seed if its cheap outputs belong to the set. For
+the family bound, only the choice of a member of the fixed family can depend on
+the seed. The gate basis is the Boolean interpretation of CSLib.
 
 ## Main results
 
@@ -40,7 +42,7 @@ open Finset
 threshold. For each family, the same seed witnesses the bound for all continuations
 whose actions of size at most `s` stay in that family, and all candidate circuits.
 The error is counted in output positions. -/
-theorem exists_threeProbe_action_bound {α ι : Type} [Fintype α] [Fintype ι]
+theorem exists_threeProbe_action_bound {α ι : Type*} [Fintype α] [Fintype ι]
     (b t : ℕ) (hseed : t * (3 * (2 ^ b - (b + 1))) ≤ Fintype.card α)
     (hspace : Fintype.card α + t * b ≤ Fintype.card ι) :
     ∃ F : (α → Bool) → ι → Bool,
@@ -64,22 +66,19 @@ theorem exists_threeProbe_action_bound {α ι : Type} [Fintype α] [Fintype ι]
     lt_of_not_ge fun h => hy (hg ▸ hB' g h)
   have hd := (hammingDist_triangle (runIndexedAction code halt value resume f) (F x) y).trans
     (Nat.add_le_add_left hxy _)
-  refine (hlt.trans_le hc).trans_le (Nat.add_le_add_left ?_ _)
-  dsimp only [indexedRepairCost]
-  exact Nat.add_le_add_right (min_le_min (Nat.mul_le_mul_right _ hd)
-    (Nat.add_le_add_left (Nat.mul_le_mul_right _ hd) _)) _
+  exact (hlt.trans_le hc).trans_le (Nat.add_le_add_left (indexedRepairCost_mono w hd) _)
 
 /-- One seed defeats all the indexed choices of address encoding, query pair and
 continuation at once, up to the stated error cost. The sole counting condition uses
 the De Morgan circuit count with the factorial saving for gate relabelings. The family
 is chosen after the generator but before the seed. -/
-theorem exists_threeProbe_family_bound {α ι : Type} [Fintype α] [Fintype ι]
+theorem exists_threeProbe_family_bound {α ι : Type*} [Fintype α] [Fintype ι]
     (b t : ℕ) (hseed : t * (3 * (2 ^ b - (b + 1))) ≤ Fintype.card α)
     (hspace : Fintype.card α + t * b ≤ Fintype.card ι) :
     ∃ F : (α → Bool) → ι → Bool,
       (∀ i, ∃ p q r : Option α, ∀ x, F x i =
         (p.elim false x ^^ q.elim false x ^^ r.elim false x)) ∧
-      ∀ {δ : Type} [Fintype δ] {w m : ℕ} (code : δ → ι ↪ BitString w)
+      ∀ {δ : Type*} [Fintype δ] {w m : ℕ} (code : δ → ι ↪ BitString w)
         (halt value : δ → BitString m) (resume : δ → ι → BooleanFunction m → Bool) (s : ℕ),
         (∀ j, halt j ≠ value j) →
         Fintype.card δ * ((s + 1) * (5 * (w + m + s + 1) ^ 2) ^ s * (w + m + s)) <
@@ -113,18 +112,18 @@ theorem exists_threeProbe_family_bound {α ι : Type} [Fintype α] [Fintype ι]
     ⟨mem_univ _, (Set.Finite.mem_toFinset _).mpr hg'⟩, rfl⟩
 
 -- Direct repair of 50000 positions would cost 2500008 gates, more than the entire
--- budget of 390000. The shared tables cost 204800, leaving a positive lower bound
+-- budget of 390000. The shared tables cost 32762, leaving a positive lower bound
 -- even for a family of 2^780000 different ways to use the same action interface.
 private example :
     ∃ F : BitString 16477216 → BitString 24 → Bool,
       (∀ i, ∃ p q r : Option (Fin 16477216), ∀ x, F x i =
         (p.elim false x ^^ q.elim false x ^^ r.elim false x)) ∧
-      ∀ {δ : Type} [Fintype δ], Fintype.card δ ≤ 2 ^ 780000 →
+      ∀ {δ : Type*} [Fintype δ], Fintype.card δ ≤ 2 ^ 780000 →
         ∀ (code : δ → BitString 24 ↪ BitString 24) (halt value : δ → BitString 1)
           (resume : δ → BitString 24 → BooleanFunction 1 → Bool),
           (∀ j, halt j ≠ value j) → ∃ x, ∀ j (f : BooleanFunction (24 + 1)),
             runIndexedAction (code j) (halt j) (value j) (resume j) f = F x →
-            85193 ≤ complexity interpretation (single f) := by
+            257231 ≤ complexity interpretation (single f) := by
   have ha := Fintype.card_fin 16477216
   have hi : Fintype.card (BitString 24) = 2 ^ 24 := by simp [BitString]
   obtain ⟨F, reads, H⟩ := exists_threeProbe_family_bound (α := Fin 16477216) (ι := BitString 24)
@@ -150,7 +149,7 @@ private example :
   refine ⟨x, fun j f heq => ?_⟩
   have h := hx j f
   rw [heq, hammingDist_self, zero_add,
-    show indexedRepairCost 24 50000 = 304808 from by decide] at h
+    show indexedRepairCost 24 50000 = 132770 from by decide] at h
   omega
 
 end Cslib.Circuits.Boolean
