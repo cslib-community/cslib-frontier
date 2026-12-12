@@ -29,7 +29,8 @@ This file connects state-free oblivious-sequence specifications
    - end-to-end expected-time and distributional correctness theorems `seq_expected` and
      `seq_expected_clear` certifying both `S.Contract ops (ν_final.map SeqOutcome.transcript)` and
      the total expected instruction bound;
-   - basis simulation transport `mapSimulates` and exact-to-standard lifting `toStandard`.
+   - basis simulation transport `mapSimulates`, exact-to-standard lifting `toStandard`, and
+     trailing-parameter binding `bindLastInitParam` (with `ExecStepsBy.bindLastInitParam`).
 
 2. **Canonical embedding
    `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl.toObliviousSequenceImpl`**:

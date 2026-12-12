@@ -25,15 +25,17 @@ Plain-`module` instantiation checks (without `import all`) covering growing (`w�
   growing/shrinking chaining via `adjustAndReduceDynamicCertificate`.
 * Fixed-memory deterministic `StateTransitionImpl` with genuine uniformity witnesses (a single
   compiled `SubroutineCode` quantified over `(w₁, w₂, base)` across both growing and shrinking
-  regimes, width-rule elimination via `bindLastInitParamStateTransition` and 5-register
-  `adjustAndReduceStateTransitionWithWidthRule`, 6-register `adjustAndReduceStateTransition`,
-  nonempty `initParams` and `inRegs`, and `.toStandard` transport).
+  regimes, width-rule elimination via `StateTransitionImpl.bindLastInitParam` (both before and
+  after `.toStandard`) and 5-register `adjustAndReduceStateTransitionWithWidthRule`, 6-register
+  `adjustAndReduceStateTransition`, nonempty `initParams` and `inRegs`, and `.toStandard`).
 * Fixed-memory randomized `StateTransitionImpl` (including genuine `(w₁, w₂, base)` uniformity,
-  width-rule `bindLastInitParamRandStateTransition`, non-dyadic `ProbComp.unifFin 2` draws with
-  nonempty `initParams` and `inRegs`), `ObliviousSequenceImpl` (uniform in `(w₁, w₂, base)` with
-  a nontrivial uniform-coin transcript `Contract`, width-rule `bindLastInitParamObliviousSequence`,
-  and an unguarded total decoder exercised via `saturatingDecode`), and growing/shrinking chaining
-  via `adjustAndReduceRandStateTransition` and `adjustAndReduceObliviousSequence`.
+  width-rule `Randomized.StateTransitionImpl.bindLastInitParam`, non-dyadic `ProbComp.unifFin 2`
+  draws with nonempty `initParams` and `inRegs`), `ObliviousSequenceImpl` (uniform in
+  `(w₁, w₂, base)` with a nontrivial uniform-coin transcript `Contract`, width-rule
+  `Randomized.ObliviousSequenceImpl.bindLastInitParam`, and an unguarded total decoder exercised
+  via `saturatingDecode`), and growing/shrinking chaining via `adjustAndReduceRandStateTransition`,
+  `adjustAndReduceRandStateTransitionWithWidthRule`, `adjustAndReduceObliviousSequence`, and
+  `adjustAndReduceObliviousSequenceWithWidthRule`.
 * Resizable deterministic `StateTransitionImpl` (both empty and nonempty `k_init = 1`,
   `inRegs = [0]` witnesses, exercising the `w₂ < w₁ →` guard in the growing regime and the
   `w₁ < w₂ →` guard in the shrinking regime) and base-zero register-count reduction via
