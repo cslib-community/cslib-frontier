@@ -342,37 +342,6 @@ private def codes (n p m R : ℕ) (gs : List GateCode) : List GateCode :=
 
 /-! ### Classical circuit correctness lemmas -/
 
-private theorem classicalRun_reverse_self {W : ℕ} {gs : List GateCode} (hgs : IsClassical W gs)
-    (X : Fin W → Bool) : classicalRun gs.reverse (classicalRun gs X) = X :=
-  (classicalUnrun_eq_classicalRun_reverse gs _).symm.trans (classicalUnrun_classicalRun hgs X)
-
-private theorem classicalRun_update_of_avoid {W : ℕ} {gs : List GateCode} {q : Fin W}
-    (h : ∀ g ∈ gs, g.target ≠ q.val ∧ q.val ∉ g.controls) (X : Fin W → Bool) (b : Bool) :
-    classicalRun gs (Function.update X q b) = Function.update (classicalRun gs X) q b := by
-  induction gs generalizing X with
-  | nil => rfl
-  | cons g gs ih =>
-    rw [classicalRun_cons, classicalRun_cons]
-    have hg := h g (List.mem_cons_self ..)
-    have hstep : classicalStep g (Function.update X q b) =
-        Function.update (classicalStep g X) q b := by
-      apply funext_readBit
-      intro c
-      have hall :
-          g.controls.all (readBit (Function.update X q b)) = g.controls.all (readBit X) := by
-        rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-        refine ⟨fun h1 k hk => ?_, fun h1 k hk => ?_⟩
-        · have hne : k ≠ q.val := fun heq => hg.2 (heq ▸ hk)
-          simpa [readBit_update, hne] using h1 k hk
-        · have hne : k ≠ q.val := fun heq => hg.2 (heq ▸ hk)
-          simpa [readBit_update, hne] using h1 k hk
-      rw [readBit_classicalStep, hall, readBit_update, readBit_update, readBit_classicalStep]
-      by_cases hcq : c = q.val
-      · subst hcq
-        simp [hg.1.symm]
-      · simp [hcq]
-    rw [hstep, ih fun g' hg' => h g' (List.mem_cons_of_mem _ hg')]
-
 /-- Conjugated-CNOT lemma: for any classical circuit `gs` that neither reads nor writes `rec`,
 `gs ++ [⟨false, rec, [ans]⟩] ++ gs.reverse` leaves every qubit except `rec` unchanged and flips
 `rec` iff `readBit (classicalRun gs X) ans = true`. -/

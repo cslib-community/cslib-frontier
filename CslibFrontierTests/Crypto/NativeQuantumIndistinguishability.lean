@@ -26,7 +26,7 @@ abbrev bitDescription (j n ℓ : ℕ) : OracleCircuitDescription where
   responseWidth := 0
   quantumInputWidth := 0
   outputWidth := 1
-  instructions := ((GateCode.swapCodes (2 * n + 1 + j)).map fun g => (false, g)).map
+  instructions := ((GateCode.swapCodes (2 * n + 1 + j)).map fun g => ⟨false, g⟩).map
     OracleGateCode.gate
 
 private theorem polyTime_bitDescription (j : ℕ) : ComputableInPolyTime

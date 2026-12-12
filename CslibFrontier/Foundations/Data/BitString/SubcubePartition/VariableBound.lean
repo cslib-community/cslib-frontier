@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.SearchBlocks
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Forest
@@ -20,14 +20,17 @@ import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Rank
 
 Write `m` for the number of cells and `n` for the number of coordinates. A maximum
 matching of size `q` in the crossing graph satisfies `1 + n + q ≤ m` by orthogonality.
-Using the same bound after a Tutte–Berge deletion and counting the lost patterns gives
-`2n + 2 ≤ m + 3q`. Combining these inequalities gives `5n + 5 ≤ 4m`. Equality forces a
-selector coordinate except in dimension three.
+After a Tutte–Berge deletion, we keep at most three vertices of each end component and
+at most two of each other component. Applying the rank bound after deletion gives
+`3n + 2 ≤ m + 3q + u`, where `u` vertices are retained. Combining
+these inequalities gives `5n + 5 + (n - u) ≤ 4m`. Equality in `5n + 5 ≤ 4m` forces a selector
+coordinate except in dimension three.
 
 ## Main results
 
 * `IsPartition.matching_bounds` retains the dependence on the matching size.
 * `IsPartition.variable_bound` states the bound in terms of the deficiency.
+* `IsPartition.exists_search_blocks` controls the crossing graph near equality.
 * `IsPartition.selector_of_equality` identifies the root in the equality case.
 -/
 
@@ -58,42 +61,37 @@ private theorem full_rank [Finite ι] (h : IsPartition P) (ht : Tight P)
   rw [Set.ncard_univ] at hr
   simpa only [patterns_card_univ] using hr
 
-variable [Nonempty ι]
-
 omit [Fintype ι] in
-private theorem deletion_bound [Finite ι] (h : IsPartition P) (hs : Nonsingular P)
-    {M : (crossingGraph P).Subgraph} (hm : M.IsMatching) (S : Set ι)
-    (he : 2 * M.edgeSet.ncard + ((crossingGraph P).induce Sᶜ).oddComponents.ncard =
-      Nat.card ι + S.ncard) :
-    2 * Nat.card ι + 2 + S.ncard ≤ P.card + 3 * M.edgeSet.ncard ∧
-      (5 * Nat.card ι + 5 = 4 * P.card →
-        2 * {i | ((crossingGraph P).induce Sᶜ).IsIsolated i}.ncard + 1 =
-          Nat.card ((crossingGraph P).induce Sᶜ).ConnectedComponent) := by
-  have hc := Set.ncard_add_ncard_compl S
-  have hu : (Sᶜ).Nonempty := by
-    have ho := Set.ncard_le_card ((crossingGraph P).induce Sᶜ).oddComponents
-    have hle := Nat.card_le_card_of_surjective
-      ((crossingGraph P).induce Sᶜ).connectedComponentMk (fun c => c.exists_rep)
-    rw [Nat.card_coe_set_eq] at hle
-    have hv := Set.ncard_le_card M.verts
-    rw [hm.ncard_verts_eq_two_mul] at hv
-    have := Nat.card_pos (α := ι)
-    exact (Set.ncard_pos (Set.toFinite _)).mp (by omega)
-  obtain ⟨N, hn, hnS, hl⟩ := hm.exists_subset_compl S
-  have hr := h.rank_le hs.tight Sᶜ N hn hnS
-  have hi := hs.isolates_le Sᶜ hu
-  have hw := ((crossingGraph P).induce Sᶜ).oddComponents_add_components_le
-  rw [Nat.card_coe_set_eq] at hw
-  have hfull := full_rank h hs.tight hm
-  constructor
-  · omega
-  intro hEq
-  omega
+private theorem exists_blocks (P : Finset (PartialAssignment ι)) (S : Set ι) [Finite S] :
+    ∃ U : Finset ι, (U : Set ι) ⊆ S ∧ HasSearchBlocks P U ∧
+      2 * ((crossingGraph P).induce S).oddComponents.ncard + (endComponents P S).ncard ≤
+        U.card + 2 * {v | ((crossingGraph P).induce S).IsIsolated v}.ncard := by
+  obtain ⟨U, hU, hblocks, hcount⟩ :=
+    (crossingGraph P).exists_small_components_subset S (endComponents P S)
+  refine ⟨U, hU, ?_, hcount⟩
+  intro i hi
+  obtain ⟨T, hT, hiT, hsize, hclosed, htriple⟩ := hblocks i hi
+  refine ⟨T, hT, hiT, hsize, hclosed, ?_⟩
+  intro hthree
+  obtain ⟨c, hc, hTc, hrest⟩ := htriple hthree
+  rcases hc with hsing | hend
+  · have hle := Set.ncard_le_ncard hTc (c.supp.toFinite.image Subtype.val)
+    rw [Set.ncard_coe_finset, Set.ncard_image_of_injective _ Subtype.val_injective] at hle
+    omega
+  rintro ρ hρ σ hσ ⟨u, hu, huρ⟩ ⟨v, hv, hvσ⟩ j hj hjT
+  obtain ⟨x, hx, rfl⟩ := hTc hu
+  obtain ⟨y, hy, rfl⟩ := hTc hv
+  exact hend ρ hρ σ hσ ⟨x, hx, huρ⟩ ⟨y, hy, hvσ⟩ ⟨j, hU hj⟩
+    (fun h => hrest j hj hjT _ h rfl)
+
+variable [Nonempty ι]
 
 omit [Fintype ι] in
 private theorem exists_deletion [Finite ι] (h : IsPartition P) (hs : Nonsingular P)
     {M : (crossingGraph P).Subgraph} (hm : IsMaximumMatching M) :
-    ∃ S : Set ι, 2 * Nat.card ι + 2 + S.ncard ≤ P.card + 3 * M.edgeSet.ncard ∧
+    ∃ (S : Set ι) (U : Finset ι), S.ncard + U.card ≤ Nat.card ι ∧
+      HasSearchBlocks P U ∧
+      3 * Nat.card ι + 2 ≤ P.card + 3 * M.edgeSet.ncard + U.card ∧
       (5 * Nat.card ι + 5 = 4 * P.card →
         2 * {i | ((crossingGraph P).induce Sᶜ).IsIsolated i}.ncard + 1 =
           Nat.card ((crossingGraph P).induce Sᶜ).ConnectedComponent) ∧
@@ -101,8 +99,32 @@ private theorem exists_deletion [Finite ι] (h : IsPartition P) (hs : Nonsingula
         Nat.card ι + S.ncard := by
   obtain ⟨S, he⟩ := hm.exists_ncard_verts_add_ncard_oddComponents_eq
   rw [hm.isMatching.ncard_verts_eq_two_mul, odd_after_deletion] at he
-  obtain ⟨hl, heq⟩ := deletion_bound h hs hm.isMatching S he
-  exact ⟨S, hl, heq, he⟩
+  have hc := Set.ncard_add_ncard_compl S
+  have hu : (Sᶜ).Nonempty := by
+    have ho := Set.ncard_le_card ((crossingGraph P).induce Sᶜ).oddComponents
+    have hle := Nat.card_le_card_of_surjective
+      ((crossingGraph P).induce Sᶜ).connectedComponentMk (fun c => c.exists_rep)
+    rw [Nat.card_coe_set_eq] at hle
+    have hv := Set.ncard_le_card M.verts
+    rw [hm.isMatching.ncard_verts_eq_two_mul] at hv
+    have := Nat.card_pos (α := ι)
+    exact (Set.ncard_pos (Set.toFinite _)).mp (by omega)
+  obtain ⟨N, hn, hnS, hl⟩ := hm.isMatching.exists_subset_compl S
+  have hr := h.rank_le hs.tight Sᶜ N hn hnS
+  have hi := hs.isolates_le_end Sᶜ hu
+  obtain ⟨U, hU, hsmall, hw⟩ := exists_blocks P Sᶜ
+  have hcard := Set.ncard_le_ncard hU
+  rw [Set.ncard_coe_finset] at hcard
+  refine ⟨S, U, by omega, hsmall, by omega, ?_, he⟩
+  intro hEq
+  have hfull := full_rank h hs.tight hm.isMatching
+  -- Equality also forces the isolate bound for all components to be tight.
+  have hi' := hs.isolates_le Sᶜ hu
+  obtain ⟨W, hW, _, hall⟩ := (crossingGraph P).exists_small_components_subset Sᶜ Set.univ
+  have hcW := Set.ncard_le_ncard hW
+  rw [Set.ncard_coe_finset] at hcW
+  rw [Set.ncard_univ] at hall
+  omega
 
 /-- The rank and deletion bounds for a maximum matching of the crossing graph. -/
 theorem IsPartition.matching_bounds (h : IsPartition P) (hs : Nonsingular P)
@@ -110,7 +132,7 @@ theorem IsPartition.matching_bounds (h : IsPartition P) (hs : Nonsingular P)
     1 + Fintype.card ι + M.edgeSet.ncard ≤ P.card ∧
       2 * Fintype.card ι + 2 ≤ P.card + 3 * M.edgeSet.ncard := by
   rw [← Nat.card_eq_fintype_card]
-  obtain ⟨S, hl, -⟩ := exists_deletion h hs hm
+  obtain ⟨_, _, hu, _, hl, -⟩ := exists_deletion h hs hm
   exact ⟨full_rank h hs.tight hm.isMatching, by omega⟩
 
 /-- With `k = m - n`, a nonsingular partition on a nonempty coordinate type has
@@ -122,6 +144,21 @@ theorem IsPartition.variable_bound (h : IsPartition P) (hs : Nonsingular P) :
   omega
 
 omit [Nonempty ι] in
+/-- Deleting at most the slack in the variable bound leaves a crossing graph in which
+each component contains at most three coordinates. All rows that touch a triple agree on
+the other retained coordinates. -/
+theorem IsPartition.exists_search_blocks (h : IsPartition P) (hs : Nonsingular P) :
+    ∃ U : Finset ι, Fintype.card ι - U.card ≤ 4 * P.card - (5 * Fintype.card ι + 5) ∧
+      HasSearchBlocks P U := by
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · exact ⟨∅, by simp, by simp [HasSearchBlocks]⟩
+  rw [← Nat.card_eq_fintype_card]
+  obtain ⟨M, hm⟩ := Cslib.ForMathlib.SimpleGraph.exists_isMaximumMatching (crossingGraph P)
+  obtain ⟨_, U, _, hsmall, hl, -⟩ := exists_deletion h hs hm
+  have hr := full_rank h hs.tight hm.isMatching
+  exact ⟨U, by omega, hsmall⟩
+
+omit [Nonempty ι] in
 /-- In equality above dimension three there is an everywhere fixed coordinate, with
 every other variable confined to just one of its two branches. -/
 theorem IsPartition.selector_of_equality (h : IsPartition P) (hs : Nonsingular P)
@@ -130,7 +167,7 @@ theorem IsPartition.selector_of_equality (h : IsPartition P) (hs : Nonsingular P
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   rw [← Nat.card_eq_fintype_card] at hn he
   obtain ⟨M, hm⟩ := Cslib.ForMathlib.SimpleGraph.exists_isMaximumMatching (crossingGraph P)
-  obtain ⟨S, hl, heq, ho⟩ := exists_deletion h hs hm
+  obtain ⟨S, _, hu, _, hl, heq, ho⟩ := exists_deletion h hs hm
   have hr := full_rank h hs.tight hm.isMatching
   have hs0 : S = ∅ := (Set.ncard_eq_zero (Set.toFinite _)).mp (by omega)
   subst S

@@ -185,7 +185,8 @@ register_result "pudlak-rodl-projective-dimension-branching-programs" where
     PudlakRodl1992 (Combinatorica 12(2):221–226) is paywalled and uninspected locally."
 
 register_result "schonhage-strassen-b2-multiplication" where
-  title := "Schönhage–Strassen O(w log w log log w) B₂ Boolean circuits for integer multiplication"
+  title := "Schönhage–Strassen O(w log w log log w) non-uniform B₂ Boolean circuit upper bounds \
+    for integer multiplication"
   topic := "circuit complexity"
   sources := [
     { paper := SchonhageStrassen1971,
@@ -202,12 +203,14 @@ register_result "schonhage-strassen-b2-multiplication" where
     Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates_le_mul_log
   ]
   review := .recorded
-  scope := "Constructs explicit fan-in-2 Boolean circuits over the canonical full binary basis \
-    fullInterpretation (k := 2) computing 2w-bit unsigned multiplication mulBits w using Fermat \
-    quotient rings ℤ / (2^m + 1)ℤ, power-of-2 negacyclic Cooley–Tukey butterflies, and \
-    multiplier-free Garner CRT reconstruction, proving O(w log₂ w log₂ log₂ w) gate complexity \
-    that strictly beats Karatsuba's O(w^{log₂ 3}) bound asymptotically. Circuit size only (no \
-    depth bound or Turing-machine time bound). SchonhageStrassen1971 (Computing 7:281–292) and \
+  scope := "Establishes non-uniform existential fan-in-2 Boolean circuit upper bounds (via \
+    Prop-valued Synthesis over the canonical full binary basis fullInterpretation (k := 2)) for \
+    w × w → 2w-bit unsigned multiplication mulBits w using Fermat quotient rings \
+    ℤ / (2^m + 1)ℤ, power-of-2 negacyclic Cooley–Tukey butterflies, and multiplier-free Garner CRT \
+    reconstruction, proving O(w log₂ w log₂ log₂ w) gate complexity that strictly beats \
+    Karatsuba's O(w^{log₂ 3}) bound asymptotically. Non-uniform circuit-size upper bounds only \
+    (no computable Circuit constructor, depth bound, or Turing-machine time bound). \
+    SchonhageStrassen1971 (Computing 7:281–292) and \
     vonZurGathenGerhard2013 are paywalled and unverified locally; awaits independent \
     statement-to-source check."
 

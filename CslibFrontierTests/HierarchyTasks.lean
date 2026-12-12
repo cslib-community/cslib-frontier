@@ -5,10 +5,9 @@ Authors: Christian Reitwiessner
 -/
 module
 
-import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
 import CslibFrontier.Computability.LogSpaceDerandomization.SignedResidualBins
-import all CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
-import all CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
+import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
+import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -171,9 +170,13 @@ private abbrev primary (P : HierarchyParams 2 1 1 1 0) (x : V P 0) (l : ℕ) :=
 private theorem W1_primary (P : HierarchyParams 2 1 1 1 0) (x : V P 0) :
     W P 1 (primary P x 1) = if x = 0 then 1 else 0 := by
   rw [W1_eq]
-  simp only [primary, primaryCopy, Equiv.apply_symm_apply, ofLex_toLex]
+  simp only [primary, primaryCopy_succ, primaryCopy_zero, Equiv.apply_symm_apply, ofLex_toLex]
   rw [P.weight_eq]
   simp [detectorWeight]
+
+private theorem W0_primary (P : HierarchyParams 2 1 1 1 0) (x : V P 0) :
+    W P 0 (primary P x 0) = if x = 0 then 1 else 0 := by
+  simp [W, primary, primaryCopy_zero, rewardTransport]
 
 -- A nonzero forward path with a nonconstant reward after TWO actual copy/correction stages.
 -- The source reward is supported at 0, so its zero at the later parent 2 is preserved by
@@ -197,7 +200,7 @@ private theorem two_stage_nonconstant (P : HierarchyParams 2 1 1 1 0) :
     simp [primary, primaryCopy, P.weight_eq, detectorWeight]
   constructor
   · rw [hstep, W1_primary]
-    have := mulVec_nonneg hE0 (W1_nonneg P) (primary P 0 1)
+    have := Cslib.ForMathlib.Matrix.mulVec_nonneg hE0 (W1_nonneg P) (primary P 0 1)
     norm_num at *
     linarith
   · rw [hstep, W1_primary]

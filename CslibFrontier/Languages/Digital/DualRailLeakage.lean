@@ -19,9 +19,9 @@ import Mathlib.Tactic.Positivity
 # The switching leakage of a WDDL netlist
 
 Two declared leakage models for the supply current of a clocked netlist, and what the switching
-theorem of `Cslib.Digital.DualRail` gives for a WDDL netlist under each. Both models are
-*declared*: they are assumptions about the silicon, not consequences of the netlist, and whether
-they hold is a measurement question.
+theorem of `CslibFrontier.Languages.Digital.DualRail` gives for a WDDL netlist under each.
+Both models are *declared*: they are assumptions about the silicon, not consequences of the
+netlist, and whether they hold is a measurement question.
 
 * **The switching-count model**: the charge drawn in a cycle is a function `f` of the number of
   wires that rise `0 → 1` in the cycle. In a WDDL netlist with valid dual-rail inputs and state
@@ -59,13 +59,14 @@ they hold is a measurement question.
 
 namespace Cslib.Digital
 
-variable {K : Type*} [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
-
 /-- **The capacitive switching model** (declared): the energy drawn from the supply at voltage
 `V` when the first `n` wires go from the values `before` to the values `after`, with load
 capacitance `C w` on wire `w`: `C w * V ^ 2` for every rising wire. -/
-def switchingEnergy (C : ℕ → K) (V : K) (n : ℕ) (before after : List Bool) : K :=
+def switchingEnergy {K : Type*} [Semiring K] (C : ℕ → K) (V : K) (n : ℕ)
+    (before after : List Bool) : K :=
   ∑ w ∈ risingWires n before after, C w * V ^ 2
+
+variable {K : Type*} [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
 
 private theorem abs_sum_map_sub_le {α : Type*} (l : List α) (f g b : α → K)
     (h : ∀ a ∈ l, |f a - g a| ≤ b a) :

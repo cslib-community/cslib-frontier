@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatrixMult.Basic
-import CslibFrontier.Computability.Circuit.Program
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Computability.Circuit.CriticalPath
 import Mathlib.Tactic.Ring
 
 /-!
@@ -80,18 +79,7 @@ open Finset
 
 section Helpers
 
-private def wireRank {n g : ℕ} : Wire n g → ℕ
-  | .input _ => 0
-  | .gate j => j.val + 1
-
-private theorem wireRank_child_lt {n g : ℕ} (P : Program signature n g) (k : Fin g)
-    (a : Fin (signature.Arity (P.lines k).op)) :
-    wireRank ((P.lines k).wires a) < wireRank (Wire.gate (inputCount := n) k) := by
-  cases hw : (P.lines k).wires a with
-  | input _ => exact Nat.succ_pos _
-  | gate j => exact Nat.succ_lt_succ (P.lt_of_lines_wires_eq_gate k a j hw)
-
-private def lowerWire {n g k : ℕ} : (w : Wire n g) → wireRank w ≤ k → Wire n k
+private def lowerWire {n g k : ℕ} : (w : Wire n g) → w.rank ≤ k → Wire n k
   | .input i, _ => .input i
   | .gate j, h => .gate (Fin.mk j.val h)
 
@@ -99,7 +87,7 @@ private def castWire {n k g : ℕ} (h : k ≤ g) : Wire n k → Wire n g
   | .input i => .input i
   | .gate j => .gate (j.castLE h)
 
-private theorem castWire_lowerWire {n g k : ℕ} (hkg : k ≤ g) (w : Wire n g) (hw : wireRank w ≤ k) :
+private theorem castWire_lowerWire {n g k : ℕ} (hkg : k ≤ g) (w : Wire n g) (hw : w.rank ≤ k) :
     castWire hkg (lowerWire w hw) = w := by
   cases w <;> rfl
 
@@ -124,21 +112,20 @@ private theorem buildProgram_lines {n : ℕ} :
       cases (f j.castSucc).wires a <;> rfl
 
 private def resolveWire {n g : ℕ} (repl : Fin g → Option (Wire n g))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k)) :
+    (hrepl : ∀ k w, repl k = some w → w.rank < (Wire.gate (inputCount := n) k).rank) :
     Wire n g → Wire n g
   | .input i => .input i
   | .gate k =>
-      match h : repl k with
+      match _h : repl k with
       | none => .gate k
-      | some w =>
-        have _ : wireRank w < wireRank (Wire.gate (inputCount := n) k) := hrepl k w h
-        resolveWire repl hrepl w
-termination_by w => wireRank w
+      | some w => resolveWire repl hrepl w
+termination_by w => w.rank
+decreasing_by exact hrepl k w _h
 
-private theorem wireRank_resolveWire_le {n g : ℕ} (repl : Fin g → Option (Wire n g))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
-    (w : Wire n g) : wireRank (resolveWire repl hrepl w) ≤ wireRank w := by
-  induction hr : wireRank w using Nat.strong_induction_on generalizing w with
+private theorem rank_resolveWire_le {n g : ℕ} (repl : Fin g → Option (Wire n g))
+    (hrepl : ∀ k w, repl k = some w → w.rank < (Wire.gate (inputCount := n) k).rank)
+    (w : Wire n g) : (resolveWire repl hrepl w).rank ≤ w.rank := by
+  induction hr : w.rank using Nat.strong_induction_on generalizing w with
   | _ r ih =>
     subst hr
     cases w with
@@ -153,7 +140,7 @@ private theorem wireRank_resolveWire_le {n g : ℕ} (repl : Fin g → Option (Wi
 
 private def bypassProgram {n g : ℕ} (P : Program signature n g)
     (repl : Fin g → Option (Wire n g))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k)) :
+    (hrepl : ∀ k w, repl k = some w → w.rank < (Wire.gate (inputCount := n) k).rank) :
     Program signature n g :=
   buildProgram fun k =>
     if (repl k).isSome then { op := .const false, wires := Fin.elim0 }
@@ -161,12 +148,12 @@ private def bypassProgram {n g : ℕ} (P : Program signature n g)
       { op := (P.lines k).op
         wires := fun a =>
           lowerWire (resolveWire repl hrepl ((P.lines k).wires a))
-            (Nat.le_of_lt_succ ((wireRank_resolveWire_le repl hrepl _).trans_lt
-              (wireRank_child_lt P k a))) }
+            (Nat.le_of_lt_succ ((rank_resolveWire_le repl hrepl _).trans_lt
+              (P.rank_lt_of_lines_eq k rfl a))) }
 
 private def bypassCircuit {n o : ℕ} (C : Circuit signature n o)
     (repl : Fin C.size → Option (Wire n C.size))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k)) :
+    (hrepl : ∀ k w, repl k = some w → w.rank < (Wire.gate (inputCount := n) k).rank) :
     Circuit signature n o where
   size := C.size
   program := bypassProgram C.program repl hrepl
@@ -174,7 +161,7 @@ private def bypassCircuit {n o : ℕ} (C : Circuit signature n o)
 
 private theorem cost_bypassProgram_add {n g : ℕ} (P : Program signature n g)
     (repl : Fin g → Option (Wire n g))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
+    (hrepl : ∀ k w, repl k = some w → w.rank < (Wire.gate (inputCount := n) k).rank)
     (cost : Op → ℕ) (hfalse : cost (.const false) = 0) :
     (bypassProgram P repl hrepl).cost cost +
       ∑ k ∈ Finset.univ.filter (fun k : Fin g => (repl k).isSome), cost (P.lines k).op =
@@ -191,7 +178,7 @@ private theorem cost_bypassProgram_add {n g : ℕ} (P : Program signature n g)
 
 private theorem trace_bypassProgram_rel {n g : ℕ} (P : Program signature n g)
     (repl : Fin g → Option (Wire n g))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
+    (hrepl : ∀ k w, repl k = some w → w.rank < (Wire.gate (inputCount := n) k).rank)
     (R : Bool → Bool → Prop) (hR_refl : ∀ b, R b b)
     (hR_trans : ∀ {a b c}, R a b → R b c → R a c)
     (hR_op : ∀ op {u v : Fin (signature.Arity op) → Bool},
@@ -202,7 +189,7 @@ private theorem trace_bypassProgram_rel {n g : ℕ} (P : Program signature n g)
     (w : Wire n g) :
     R (P.trace interpretation x w)
       ((bypassProgram P repl hrepl).trace interpretation x (resolveWire repl hrepl w)) := by
-  induction hr : wireRank w using Nat.strong_induction_on generalizing w with
+  induction hr : w.rank using Nat.strong_induction_on generalizing w with
   | _ r ih =>
     cases w with
     | input i =>
@@ -220,7 +207,7 @@ private theorem trace_bypassProgram_rel {n g : ℕ} (P : Program signature n g)
           simp only [h, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
           exact Line.ext rfl (funext fun a => castWire_lowerWire (Nat.le_of_lt k.isLt) _ _)
         rw [hlin]
-        exact hR_op (P.lines k).op fun a => ih _ (hr ▸ wireRank_child_lt P k a) _ rfl
+        exact hR_op (P.lines k).op fun a => ih _ (hr ▸ P.rank_lt_of_lines_eq k rfl a) _ rfl
       · rename_i w' h
         exact hR_trans (hstep k w' h) (ih _ (hr ▸ hrepl k w' h) w' rfl)
 
@@ -429,7 +416,7 @@ private theorem exists_lt_cost_of_collision {b : Bool} {S : Finset (Fin m × Fin
     by_cases hk : k = g <;> simp only [repl, hk, ↓reduceIte, Option.some.injEq, reduceCtorEq] at h
     exact ⟨hk, h.symm⟩
   have hrepl k w (h : repl k = some w) :
-      wireRank w < wireRank (Wire.gate (inputCount := m * p + p * q) k) :=
+      w.rank < (Wire.gate (inputCount := m * p + p * q) k).rank :=
     (hrepl_eq h).2.symm ▸ Nat.succ_pos _
   let C' := bypassCircuit C repl hrepl
   have hcost : C'.program.cost cost < C.program.cost cost :=
@@ -509,7 +496,7 @@ private theorem exists_erased_of_injective_collapse {b : Bool} {S : Finset (Fin 
     {i₀ : Fin m} {k₀ : Fin p}
     {g : Fin q → Fin C.size} (hinj : Function.Injective g)
     (child : Fin q → Wire (m * p + p * q) C.size)
-    (hrank : ∀ j, wireRank (child j) < wireRank (Wire.gate (inputCount := m * p + p * q) (g j)))
+    (hrank : ∀ j, (child j).rank < (Wire.gate (inputCount := m * p + p * q) (g j)).rank)
     (hunit : ∀ j, cost (C.program.lines (g j)).op = 1)
     (hcoll : ∀ (x : Fin (m * p + p * q) → Bool) (j : Fin q),
       C.program.trace interpretation (Function.update x (idxA m p q i₀ k₀) b) (.gate (g j)) =
@@ -526,7 +513,7 @@ private theorem exists_erased_of_injective_collapse {b : Bool} {S : Finset (Fin 
       exact ⟨j, rfl, (Option.some.inj (hgj.symm.trans h)).symm⟩
     · exact nomatch (Function.extend_apply' _ _ _ hk).symm.trans h
   have hrepl k w (h : repl k = some w) :
-      wireRank w < wireRank (Wire.gate (inputCount := m * p + p * q) k) :=
+      w.rank < (Wire.gate (inputCount := m * p + p * q) k).rank :=
     (hrepl_eq h).elim fun j hj => hj.1 ▸ hj.2 ▸ hrank j
   refine ⟨fixInputCircuit (bypassCircuit C repl hrepl) (idxA m p q i₀ k₀) b, fun x => ?_, ?_⟩
   · rw [eval_fixInputCircuit, ← partialFn_update b S i₀ k₀ x, ← hC]
@@ -585,7 +572,7 @@ private theorem potential_mul_le_gateCost_of_computes_partialFn
               else le_of_eq_of_le (decide_eq_false hv) (Bool.false_le _)) w)
         let Goal (j : Fin q) : Prop :=
           ∃ (g : Fin C.size) (v : Wire (m * p + p * q) C.size),
-            (C.program.lines g).op = cond b .and .or ∧ wireRank v < g.val + 1 ∧
+            (C.program.lines g).op = cond b .and .or ∧ v.rank < g.val + 1 ∧
             tr (pairInput i₀ k₀ j) (.gate g) = true ∧
             tr (zeroPivotInput i₀ k₀ j) (.gate g) = false ∧
             ∀ x, x a₀ = b → tr x (.gate g) = tr x v
@@ -602,7 +589,7 @@ private theorem potential_mul_le_gateCost_of_computes_partialFn
                   or_true, decide_true, Bool.true_eq_false] at hz)
             (fun k ih ⟨hp1, haux, hz⟩ => by
               have hgate (x) : tr x (.gate k) = _ := C.program.trace_gate interpretation x k
-              have hlt := wireRank_child_lt C.program k
+              have hlt := C.program.rank_lt_of_lines_eq k rfl
               revert ih hgate hlt
               generalize hline : C.program.lines k = l
               rcases l with ⟨op, wires⟩
@@ -610,7 +597,7 @@ private theorem potential_mul_le_gateCost_of_computes_partialFn
               have hbin (c' : Bool) (wires : Fin 2 → _)
                   (hop : (C.program.lines k).op = cond c' .and .or)
                   (ih : ∀ a : Fin 2, Wit (wires a) → Goal j)
-                  (hlt : ∀ a : Fin 2, wireRank (wires a) < k.val + 1)
+                  (hlt : ∀ a : Fin 2, (wires a).rank < k.val + 1)
                   (hg : ∀ x, tr x (.gate k) = cond c' and or (tr x (wires 0)) (tr x (wires 1))) :
                   Goal j := by
                 have hdesc (h0 : tr aux (wires 0) = !b) (h1 : tr aux (wires 1) = !b) : Goal j := by
