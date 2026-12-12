@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Equivalenc
 public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Rename
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -660,19 +661,6 @@ section RenameMul
 
 variable {σ τ : Type*}
 
-private lemma pderiv_rename_of_not_mem_range {f : σ → τ} {k : τ}
-    (hk : ∀ j : σ, f j ≠ k) (R : MvPolynomial σ ℝ) :
-    MvPolynomial.pderiv k (MvPolynomial.rename f R) = 0 := by
-  classical
-  induction R using MvPolynomial.induction_on with
-  | C r => rw [MvPolynomial.rename_C, MvPolynomial.pderiv_C]
-  | add R₁ R₂ ih₁ ih₂ => rw [map_add, map_add, ih₁, ih₂, add_zero]
-  | mul_X R j ih =>
-    rw [map_mul, MvPolynomial.rename_X, MvPolynomial.pderiv_mul, ih, zero_mul, zero_add,
-      MvPolynomial.pderiv_X, Pi.single_apply]
-    have hne : ¬ f j = k := hk j
-    simp only [hne, ↓reduceIte, mul_zero]
-
 /-- Diagonalization / variable identification `MvPolynomial.rename f` preserves `IsLorentzian`. -/
 theorem IsLorentzian.rename [Fintype σ] [Fintype τ]
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P) (f : σ → τ) :
@@ -754,7 +742,7 @@ theorem IsLorentzian.mul [Fintype σ]
             ext j
             simp
           rw [hcL, hcR, iterPDeriv_add_single, MvPolynomial.pderiv_mul,
-            pderiv_rename_of_not_mem_range (fun _ => Sum.inr_ne_inl),
+            MvPolynomial.pderiv_rename_of_ne (fun _ => Sum.inr_ne_inl),
             MvPolynomial.pderiv_rename Sum.inl_injective, mul_zero, add_zero]
         | inr i =>
           have hcL : (β + Finsupp.single (Sum.inr i) (1 : ℕ)).comapDomain Sum.inl
@@ -769,7 +757,7 @@ theorem IsLorentzian.mul [Fintype σ]
             simp only [Finsupp.comapDomain_apply, Finsupp.coe_add, Pi.add_apply,
               Finsupp.single_apply, Sum.inr.injEq]
           rw [hcL, hcR, iterPDeriv_add_single, MvPolynomial.pderiv_mul,
-            pderiv_rename_of_not_mem_range (fun _ => Sum.inl_ne_inr),
+            MvPolynomial.pderiv_rename_of_ne (fun _ => Sum.inl_ne_inr),
             MvPolynomial.pderiv_rename Sum.inr_injective, zero_mul, zero_add]
     rw [hiter_prod]
     by_cases h0L : Lorentzian.iterPDeriv αL P = 0

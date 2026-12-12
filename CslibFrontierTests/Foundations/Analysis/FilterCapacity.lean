@@ -55,7 +55,22 @@ private theorem meetsGainSpec_one_X_add_one :
 /-- The reduction applied to `1 / (s + 1)`: its two-slit rings compare with `d = 1`. -/
 example : twoSlitCap ((1 / 2 / 3) ^ 2) ≤ (1 : ℕ) * twoSlitCap ((5 / 4 - 1) / (10 - 1)) :=
   twoSlitCap_le_mul_of_meetsGainSpec meetsGainSpec_one_X_add_one one_pos (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by simp) (by compute_degree!)
+    (by norm_num) (by norm_num) (by compute_degree!)
+
+/-- Direct `twoSlitCap_le_mul_of_eval_div` application on `(2 * X) / 2` over `[0, 1/4]` without a
+separate denominator-nonzero hypothesis. -/
+example : twoSlitCap (1 / 4 : ℝ) ≤ (1 : ℕ) * twoSlitCap (1 / 2 : ℝ) := by
+  refine twoSlitCap_le_mul_of_eval_div (N := C 2 * X) (D := C 2)
+    (by compute_degree!) (by compute_degree!) (by norm_num) (by norm_num) ?_ ?_ ?_
+  · intro x hx
+    simp only [eval_mul, eval_X, eval_C]
+    exact ⟨by norm_num, by constructor <;> linarith [hx.1, hx.2]⟩
+  · intro x hx _
+    simp only [eval_mul, eval_X, eval_C]
+    linarith
+  · intro x _ hD
+    simp only [eval_C] at hD
+    norm_num at hD
 
 /-- A denominator root on the stopband excludes the specification. -/
 example {P : ℝ[X]} {wp L M c : ℝ} : ¬ MeetsGainSpec P (X ^ 2 + 1) wp 1 L M c := by

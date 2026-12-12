@@ -32,6 +32,8 @@ multiplies the transform at `ξ` by `e (ξ.1 * t.1 + ξ.2 * t.2)`, and the shear
 
 ## Main results
 
+* `ZMod.sum_conj_mul_dftProd`: Plancherel's identity
+  `∑ ξ, conj (dftProd f ξ) * dftProd g ξ = (N : ℂ) ^ 2 * ∑ v, conj (f v) * g v`.
 * `ZMod.sum_norm_sq_dftProd`: Parseval's identity
   `∑ ξ, ‖dftProd f ξ‖ ^ 2 = N ^ 2 * ∑ v, ‖f v‖ ^ 2`.
 * `ZMod.dftProd_zero`: the transform at the zero frequency is the sum of the values.
@@ -103,6 +105,23 @@ theorem dftProd_sub (f g : ZMod N × ZMod N → ℂ) :
     dftProd (f - g) = dftProd f - dftProd g := by
   ext ξ
   simp only [dftProd_eq_fourierCoeff, map_sub, Pi.sub_apply, mul_sub]
+
+/-- **Plancherel's identity** on `ZMod N × ZMod N`:
+`∑ ξ, conj (dftProd f ξ) * dftProd g ξ = (N : ℂ) ^ 2 * ∑ v, conj (f v) * g v`. -/
+theorem sum_conj_mul_dftProd (f g : ZMod N × ZMod N → ℂ) :
+    ∑ ξ, conj (dftProd f ξ) * dftProd g ξ = (N : ℂ) ^ 2 * ∑ v, conj (f v) * g v := by
+  have hcard : (Fintype.card (ZMod N × ZMod N) : ℂ) = (N : ℂ) ^ 2 := by
+    simp [Fintype.card_prod, sq]
+  have hne : ((N : ℂ) ^ 2) ≠ 0 := pow_ne_zero 2 (Nat.cast_ne_zero.mpr (NeZero.ne N))
+  simp_rw [dftProd_eq_fourierCoeff, map_mul, map_natCast, hcard,
+    show ∀ a b : ℂ, (N : ℂ) ^ 2 * a * ((N : ℂ) ^ 2 * b) = ((N : ℂ) ^ 2 * (N : ℂ) ^ 2) * (b * a)
+      by intros; ring, ← mul_sum]
+  rw [Fintype.sum_equiv prodChar.toEquiv
+      (fun ξ ↦ fourierCoeff g (prodChar ξ) * conj (fourierCoeff f (prodChar ξ)))
+      (fun χ ↦ fourierCoeff g χ * conj (fourierCoeff f χ)) fun _ ↦ rfl,
+    sum_fourierCoeff_mul_conj, Fintype.expect_eq_sum_div_card, hcard, mul_assoc,
+    mul_div_cancel₀ _ hne]
+  exact congrArg _ (sum_congr rfl fun _ _ ↦ mul_comm _ _)
 
 /-- **Parseval's identity** on `ZMod N × ZMod N`. -/
 theorem sum_norm_sq_dftProd (f : ZMod N × ZMod N → ℂ) :

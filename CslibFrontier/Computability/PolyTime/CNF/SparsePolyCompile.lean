@@ -10,73 +10,46 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Algebra
+public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Restriction
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
-public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
 # Polynomial-time compilation of CNF parity checks to sparse `𝔽₂` monomial systems
 
-This module implements the executable sparse `𝔽₂` polynomial compilation and heavy-variable
-restriction algorithms from §5.5 (pp. 38–39) and §6 / §6.2–6.3 (pp. 39–40, 42–43) of
-[OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH]:
+This module implements the executable clause-falsification and parity-row compilers from
+§6 / §6.2–6.3 (pp. 39–40, 42–43) of
+[OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH],
+and re-exports the canonical monomial-list algebra and heavy-variable restriction submodules:
 
-1. **Canonical monomial-list algebra over `𝔽₂`**: strictly increasing monomials
-   (`IsCanonicalMonomial`), duplicate-free equations (`IsCanonicalEquation`), Boolean evaluation
-   (`evalMonomialList`, `evalSystem`), and mod-2 symmetric difference (`xorEquation`).
-2. **Clause falsification and parity-row compilation (§6 eq. (6.1), §6.2–6.3)**:
-   `compileClause`, `compileParityRow`, and `compileParitySystem`, plus width-`k` guarded
-   polynomial-time variants (`compileClauseBounded`, `compileParityRowBounded`,
-   `compileParitySystemBounded`).
-3. **Heavy-variable detection and single-variable restriction (§5.5)**:
-   `equationVars`, `varDegree`, `findHeavyVar`, `restrictEquation`, and `restrictSystem`, all
-   certified by plain `ComputableInPolyTime`.
+* `CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Algebra`: canonical monomial-list
+  representation (`IsCanonicalMonomial`, `IsCanonicalEquation`), evaluation (`evalMonomialList`,
+  `evalSystem`), mod-2 symmetric difference (`toggleMonomial`, `reduceEquation`, `xorEquation`),
+  variable deduplication (`insertSorted`, `sortDedup`), and encodings (`encSparseEquation`,
+  `encSparseSystem`).
+* `CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Restriction`: heavy-variable
+  detection (`equationVars`, `varDegree`, `findHeavyVar`) and single-variable Boolean restriction
+  (`restrictEquation`, `restrictSystem`).
 
 ## Main definitions
 
-* `Cslib.Complexity.IsCanonicalMonomial`, `Cslib.Complexity.IsCanonicalEquation`: canonical sorted
-  monomials and duplicate-free sparse `𝔽₂` equations.
-* `Cslib.Complexity.evalMonomialList`, `Cslib.Complexity.evalSystem`: Boolean evaluation of a
-  sparse `𝔽₂` equation and common-zero test for a sparse system.
-* `Cslib.Complexity.toggleMonomial`, `Cslib.Complexity.reduceEquation`,
-  `Cslib.Complexity.xorEquation`: executable mod-2 duplicate cancellation and symmetric difference.
-* `Cslib.Complexity.insertSorted`, `Cslib.Complexity.sortDedup`: strictly increasing variable
-  insertion and deduplication.
-* `Cslib.Complexity.isTautologicalClause`, `Cslib.Complexity.compileClause`,
+* `Cslib.Complexity.isTautologicalClause`, `Cslib.Complexity.posVars`, `Cslib.Complexity.negVars`,
+  `Cslib.Complexity.expandPosVars`, `Cslib.Complexity.compileClause`,
   `Cslib.Complexity.compileParityRow`, `Cslib.Complexity.compileParitySystem`: executable clause
   falsification and parity-row compilation.
 * `Cslib.Complexity.compileClauseBounded`, `Cslib.Complexity.compileParityRowBounded`,
   `Cslib.Complexity.compileParitySystemBounded`: width-`k` guarded polynomial-time compilers.
-* `Cslib.Complexity.equationVars`, `Cslib.Complexity.varDegree`, `Cslib.Complexity.findHeavyVar`:
-  equation variable support, variable incidence degree, and heavy-variable finder.
-* `Cslib.Complexity.restrictEquation`, `Cslib.Complexity.restrictSystem`: single-variable Boolean
-  substitution on sparse `𝔽₂` equations and systems.
-* `Cslib.Complexity.encSparseEquation`, `Cslib.Complexity.encSparseSystem`: the encodings of sparse
-  `𝔽₂` equations and systems, with variable indices in binary.
 
 ## Main results
 
-* `Cslib.Complexity.evalMonomialList_xorEquation`, `Cslib.Complexity.length_xorEquation_le`,
-  `Cslib.Complexity.isCanonicalEquation_xorEquation`,
-  `Cslib.Complexity.length_enc_reduceEquation_le`,
-  `Cslib.Complexity.computableInPolyTime_reduceEquation`,
-  `Cslib.Complexity.computableInPolyTime_xorEquation`: mod-2 equation reduction/addition specs.
-* `Cslib.Complexity.bitVal_evalMonomialList_eq_sum_monomial`,
-  `Cslib.Complexity.bitVal_evalMonomialList_mem_lowDegree`: bridge to `BitString.monomial (ZMod 2)`
-  and `BitString.lowDegree (ZMod 2) ℕ k`.
+* `Cslib.Complexity.mem_posVars_iff`, `Cslib.Complexity.mem_negVars_iff`,
+  `Cslib.Complexity.isTautologicalClause_eq_true_iff`: clause polarity and tautology specs.
 * `Cslib.Complexity.evalMonomialList_compileClause`,
   `Cslib.Complexity.length_compileClause_le`, `Cslib.Complexity.length_mem_compileClause_le`,
   `Cslib.Complexity.isCanonicalEquation_compileClause`: clause compilation semantics and bounds.
@@ -85,375 +58,68 @@ restriction algorithms from §5.5 (pp. 38–39) and §6 / §6.2–6.3 (pp. 39–
   `Cslib.Complexity.length_compileParityRow_le`,
   `Cslib.Complexity.length_mem_compileParityRow_le`: parity-row semantics and sparsity/degree
   bounds.
+* `Cslib.Complexity.compileClauseBounded_eq_compileClause`,
+  `Cslib.Complexity.compileParityRowBounded_eq_compileParityRow`,
+  `Cslib.Complexity.compileParitySystemBounded_eq_compileParitySystem`: agreement of guarded
+  compilers on width-`≤ k` inputs.
 * `Cslib.Complexity.computableInPolyTime_compileClauseBounded`,
   `Cslib.Complexity.computableInPolyTime_compileParityRowBounded`,
   `Cslib.Complexity.computableInPolyTime_compileParitySystemBounded`: polynomial-time compilation.
-* `Cslib.Complexity.length_sortDedup_le`, `Cslib.Complexity.length_equationVars_le`,
-  `Cslib.Complexity.computableInPolyTime_equationVars`: `sortDedup` never lengthens a list, a scope
-  has at most `k` variables per monomial of degree at most `k`, and the scope `equationVars` is
-  polynomial-time.
-* `Cslib.Complexity.findHeavyVar_eq_some_iff`, `Cslib.Complexity.findHeavyVar_eq_none_iff`,
-  `Cslib.Complexity.evalMonomialList_restrictEquation`,
-  `Cslib.Complexity.length_restrictEquation_le`, `Cslib.Complexity.length_mem_restrictEquation_le`,
-  `Cslib.Complexity.not_mem_of_mem_restrictEquation`,
-  `Cslib.Complexity.computableInPolyTime_varDegree`,
-  `Cslib.Complexity.computableInPolyTime_findHeavyVar`,
-  `Cslib.Complexity.computableInPolyTime_restrictEquation`,
-  `Cslib.Complexity.computableInPolyTime_restrictSystem`: heavy-variable and restriction specs.
 
 ## References
 
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], §5.5 (pp. 38–39) and
-  §6 / §6.2–6.3 (pp. 39–40, 42–43)
+  §6 / §6.2–6.3 (pp. 39–40, 42–43).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
 open Cslib.Logic.PL Cslib.BitString Turing.MultiTapeTM
 open scoped List
 
-/-! ### 1. Canonical Sparse `𝔽₂` Monomial-List Representation & Mod-2 Algebra -/
-
-/-- A canonical multilinear monomial is a strictly increasing list of variable indices. -/
-def IsCanonicalMonomial (m : List ℕ) : Prop := m.Pairwise (· < ·)
-
-theorem IsCanonicalMonomial.nodup {m : List ℕ} (hm : IsCanonicalMonomial m) : m.Nodup :=
-  hm.imp ne_of_lt
-
-theorem IsCanonicalMonomial.eq_of_toFinset_eq {m₁ m₂ : List ℕ}
-    (hm₁ : IsCanonicalMonomial m₁) (hm₂ : IsCanonicalMonomial m₂)
-    (h : m₁.toFinset = m₂.toFinset) : m₁ = m₂ :=
-  List.Pairwise.eq_of_mem_iff hm₁ hm₂ fun v => by rw [← List.mem_toFinset, h, List.mem_toFinset]
-
-/-- A sparse `𝔽₂` polynomial equation is canonical when its monomial list is duplicate-free and
-every monomial is strictly increasing. -/
-def IsCanonicalEquation (eq : List (List ℕ)) : Prop :=
-  eq.Nodup ∧ ∀ m ∈ eq, IsCanonicalMonomial m
-
-/-- The variable sets of the monomials of a canonical equation are distinct. -/
-theorem IsCanonicalEquation.nodup_map_toFinset {eq : List (List ℕ)} (heq : IsCanonicalEquation eq) :
-    (eq.map List.toFinset).Nodup :=
-  heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
-
-theorem isCanonicalEquation_nil : IsCanonicalEquation [] :=
-  ⟨List.nodup_nil, fun _ hm => False.elim (List.not_mem_nil hm)⟩
-
-/-- Evaluate a sparse `𝔽₂` monomial list on a Boolean assignment `σ : ℕ → Bool`. -/
-def evalMonomialList (eq : List (List ℕ)) (σ : ℕ → Bool) : Bool :=
-  eq.foldl (fun acc m => xor acc (m.all σ)) false
-
-/-- Evaluate a sparse `𝔽₂` polynomial system (`true` iff every equation evaluates to `false`). -/
-def evalSystem (sys : List (List (List ℕ))) (σ : ℕ → Bool) : Bool :=
-  sys.all fun eq => !evalMonomialList eq σ
-
-private theorem foldl_xor_all (eq : List (List ℕ)) (σ : ℕ → Bool) (init : Bool) :
-    eq.foldl (fun acc m => xor acc (m.all σ)) init = xor init (evalMonomialList eq σ) := by
-  induction eq generalizing init with
-  | nil => simp only [evalMonomialList, List.foldl_nil, Bool.xor_false]
-  | cons m _ ih =>
-    simp only [evalMonomialList, List.foldl_cons, Bool.false_xor]
-    rw [ih, ih (m.all σ), Bool.xor_assoc]
-
-@[simp] theorem evalMonomialList_nil (σ : ℕ → Bool) : evalMonomialList [] σ = false := rfl
-
-@[simp] theorem evalMonomialList_cons (m : List ℕ) (eq : List (List ℕ)) (σ : ℕ → Bool) :
-    evalMonomialList (m :: eq) σ = xor (m.all σ) (evalMonomialList eq σ) := by
-  simpa only [evalMonomialList, List.foldl_cons, Bool.false_xor] using foldl_xor_all eq σ (m.all σ)
-
-theorem evalMonomialList_singleton (m : List ℕ) (σ : ℕ → Bool) :
-    evalMonomialList [m] σ = m.all σ := by
-  simp only [evalMonomialList_cons, evalMonomialList_nil, Bool.xor_false]
-
-theorem evalMonomialList_append (eq1 eq2 : List (List ℕ)) (σ : ℕ → Bool) :
-    evalMonomialList (eq1 ++ eq2) σ = xor (evalMonomialList eq1 σ) (evalMonomialList eq2 σ) := by
-  induction eq1 with
-  | nil => simp only [List.nil_append, evalMonomialList_nil, Bool.false_xor]
-  | cons _ _ ih => simp only [List.cons_append, evalMonomialList_cons, ih, Bool.xor_assoc]
-
-theorem evalSystem_eq_true_iff (sys : List (List (List ℕ))) (σ : ℕ → Bool) :
-    evalSystem sys σ = true ↔ ∀ eq ∈ sys, evalMonomialList eq σ = false := by
-  simp only [evalSystem, List.all_eq_true, Bool.not_eq_true']
-
-private theorem bitVal_all_eq_monomial (m : List ℕ) (σ : ℕ → Bool) :
-    bitVal (ZMod 2) (m.all σ) = monomial (ZMod 2) m.toFinset σ := by
-  rw [monomial_apply]
-  split_ifs with h'
-  · rw [List.all_eq_true.mpr fun i hi => h' i (List.mem_toFinset.mpr hi), bitVal_true]
-  · rw [Bool.eq_false_iff.mpr fun h => h' fun i hi =>
-      List.all_eq_true.mp h i (List.mem_toFinset.mp hi), bitVal_false]
-
-private theorem bitVal_evalMonomialList_eq_list_sum (eq : List (List ℕ)) (σ : ℕ → Bool) :
-    bitVal (ZMod 2) (evalMonomialList eq σ) =
-      (eq.map fun m => monomial (ZMod 2) m.toFinset σ).sum := by
-  rw [← bitEquiv_symm_apply, evalMonomialList,
-    ← List.foldl_map (f := fun m : List ℕ => m.all σ) (g := xor),
-    bitEquiv_symm_foldl_xor, List.map_map]
-  refine congrArg List.sum (List.map_congr_left fun m _ => ?_)
-  simp only [Function.comp_apply, bitEquiv_symm_apply, bitVal_all_eq_monomial]
-
-/-- On a canonical equation `eq`, reading `evalMonomialList eq σ` in `ZMod 2` equals the `Finset`
-sum of `BitString.monomial (ZMod 2)` over `(eq.map List.toFinset).toFinset`. -/
-theorem bitVal_evalMonomialList_eq_sum_monomial {eq : List (List ℕ)}
-    (heq : IsCanonicalEquation eq) (σ : ℕ → Bool) :
-    bitVal (ZMod 2) (evalMonomialList eq σ) =
-      ∑ S ∈ (eq.map List.toFinset).toFinset, monomial (ZMod 2) S σ := by
-  have hnd : (eq.map List.toFinset).Nodup :=
-    heq.nodup_map_toFinset
-  have hmap : (eq.map fun m => monomial (ZMod 2) m.toFinset σ) =
-      (eq.map List.toFinset).map fun S => monomial (ZMod 2) S σ := by
-    simp only [List.map_map, Function.comp_def]
-  rw [bitVal_evalMonomialList_eq_list_sum, hmap, ← List.sum_toFinset _ hnd]
-
-/-- Every sparse `𝔽₂` equation whose monomials have length at most `k` defines a Boolean-cube
-function of `ZMod 2`-degree at most `k`. -/
-theorem bitVal_evalMonomialList_mem_lowDegree {k : ℕ} {eq : List (List ℕ)}
-    (hdeg : ∀ m ∈ eq, m.length ≤ k) :
-    (fun σ : ℕ → Bool => bitVal (ZMod 2) (evalMonomialList eq σ)) ∈ lowDegree (ZMod 2) ℕ k := by
-  induction eq with
-  | nil =>
-    rw [show (fun σ : ℕ → Bool => bitVal (ZMod 2) (evalMonomialList [] σ)) = fun _ => 0 from
-      funext fun _ => by simp only [evalMonomialList_nil, bitVal_false]]
-    exact const_mem_lowDegree k 0
-  | cons m ms ih =>
-    rw [show (fun σ : ℕ → Bool => bitVal (ZMod 2) (evalMonomialList (m :: ms) σ)) =
-        monomial (ZMod 2) m.toFinset + fun σ => bitVal (ZMod 2) (evalMonomialList ms σ) from
-      funext fun σ => by
-        rw [evalMonomialList_cons, Pi.add_apply, ← bitVal_all_eq_monomial]
-        cases m.all σ <;> cases evalMonomialList ms σ <;> rfl]
-    exact Submodule.add_mem _
-      (monomial_mem_lowDegree ((List.toFinset_card_le m).trans (hdeg m List.mem_cons_self)))
-      (ih fun m' hm' => hdeg m' (List.mem_cons_of_mem _ hm'))
-
-/-- Toggle the presence of monomial `m` in a duplicate-free list `eq` modulo 2. -/
-def toggleMonomial (eq : List (List ℕ)) (m : List ℕ) : List (List ℕ) :=
-  if decide (m ∈ eq) then eq.filter (fun m' => decide (m' ≠ m)) else eq ++ [m]
-
-/-- Cancel duplicate monomials in `eq` modulo 2 by folding `toggleMonomial` from `[]`. -/
-def reduceEquation (eq : List (List ℕ)) : List (List ℕ) := eq.foldl toggleMonomial []
-
-/-- Executable mod-2 symmetric difference of two sparse `𝔽₂` equations. -/
-def xorEquation (eq1 eq2 : List (List ℕ)) : List (List ℕ) := reduceEquation (eq1 ++ eq2)
-
-private theorem nodup_toggleMonomial {eq : List (List ℕ)} (heq : eq.Nodup) (m : List ℕ) :
-    (toggleMonomial eq m).Nodup := by
-  unfold toggleMonomial; split_ifs with h
-  · exact heq.filter _
-  · rw [decide_eq_true_iff] at h
-    exact List.nodup_middle.mpr (by simpa only [List.append_nil, List.nodup_cons] using ⟨h, heq⟩)
-
-private theorem mem_of_mem_toggleMonomial {eq : List (List ℕ)} {m m' : List ℕ}
-    (hm' : m' ∈ toggleMonomial eq m) : m' ∈ eq ∨ m' = m := by
-  unfold toggleMonomial at hm'; split_ifs at hm'
-  · exact Or.inl (List.mem_filter.mp hm').1
-  · exact (List.mem_append.mp hm').imp id List.mem_singleton.mp
-
-private theorem length_toggleMonomial_le (eq : List (List ℕ)) (m : List ℕ) :
-    (toggleMonomial eq m).length ≤ eq.length + 1 := by
-  unfold toggleMonomial; split_ifs
-  · exact (List.length_filter_le _ _).trans (Nat.le_succ _)
-  · simp only [List.length_append, List.length_singleton, le_rfl]
-
-private theorem evalMonomialList_toggleMonomial {eq : List (List ℕ)} (heq : eq.Nodup)
-    (m : List ℕ) (σ : ℕ → Bool) :
-    evalMonomialList (toggleMonomial eq m) σ = xor (evalMonomialList eq σ) (m.all σ) := by
-  unfold toggleMonomial; split_ifs with hm
-  · rw [decide_eq_true_iff] at hm
-    induction eq with
-    | nil => exact False.elim (List.not_mem_nil hm)
-    | cons x xs ih =>
-      rw [List.nodup_cons] at heq
-      by_cases hxm : x = m
-      · subst hxm
-        have hfilter : ((x :: xs).filter fun m' => decide (m' ≠ x)) = xs := by
-          rw [List.filter_cons_of_neg (by simp only [ne_eq, not_true_eq_false, decide_false,
-            Bool.false_eq_true, not_false_eq_true])]
-          exact List.filter_eq_self.mpr fun m' hm' => decide_eq_true (fun h => heq.1 (h ▸ hm'))
-        rw [hfilter, evalMonomialList_cons, Bool.xor_comm (x.all σ), Bool.xor_assoc,
-          Bool.xor_self, Bool.xor_false]
-      · have hmxs : m ∈ xs := (List.mem_cons.mp hm).resolve_left (Ne.symm hxm)
-        simp only [List.filter_cons, decide_eq_true hxm, ↓reduceIte, evalMonomialList_cons]
-        rw [ih heq.2 hmxs, Bool.xor_assoc]
-  · exact (evalMonomialList_append eq [m] σ).trans (by rw [evalMonomialList_singleton])
-
-private theorem foldl_toggleMonomial_props (eq acc : List (List ℕ)) (hacc : acc.Nodup) :
-    (eq.foldl toggleMonomial acc).Nodup ∧
-      (∀ m, m ∈ eq.foldl toggleMonomial acc → m ∈ acc ∨ m ∈ eq) ∧
-      (eq.foldl toggleMonomial acc).length ≤ acc.length + eq.length ∧
-      ∀ σ, evalMonomialList (eq.foldl toggleMonomial acc) σ =
-        xor (evalMonomialList acc σ) (evalMonomialList eq σ) := by
-  induction eq generalizing acc with
-  | nil =>
-    exact ⟨hacc, fun _ hm => Or.inl hm,
-      by simp only [List.foldl_nil, List.length_nil, Nat.add_zero, le_rfl],
-      fun _ => by simp only [List.foldl_nil, evalMonomialList_nil, Bool.xor_false]⟩
-  | cons x xs ih =>
-    obtain ⟨hnd, hsub, hlen, heval⟩ := ih (toggleMonomial acc x) (nodup_toggleMonomial hacc x)
-    refine ⟨hnd, fun m hm => ?_, ?_, fun σ => ?_⟩
-    · rcases hsub m hm with hmx | hmxs
-      · rcases mem_of_mem_toggleMonomial hmx with hma | rfl
-        · exact Or.inl hma
-        · exact Or.inr List.mem_cons_self
-      · exact Or.inr (List.mem_cons_of_mem x hmxs)
-    · have ht := length_toggleMonomial_le acc x
-      simp only [List.foldl_cons, List.length_cons]; omega
-    · simp only [List.foldl_cons]
-      rw [heval σ, evalMonomialList_toggleMonomial hacc x σ, evalMonomialList_cons, Bool.xor_assoc]
-
-theorem nodup_reduceEquation (eq : List (List ℕ)) : (reduceEquation eq).Nodup :=
-  (foldl_toggleMonomial_props eq [] List.nodup_nil).1
-
-theorem mem_of_mem_reduceEquation {eq : List (List ℕ)} {m : List ℕ}
-    (hm : m ∈ reduceEquation eq) : m ∈ eq :=
-  ((foldl_toggleMonomial_props eq [] List.nodup_nil).2.1 m hm).resolve_left List.not_mem_nil
-
-theorem length_reduceEquation_le (eq : List (List ℕ)) :
-    (reduceEquation eq).length ≤ eq.length := by
-  simpa only [reduceEquation, List.length_nil, Nat.zero_add] using
-    (foldl_toggleMonomial_props eq [] List.nodup_nil).2.2.1
-
-theorem evalMonomialList_reduceEquation (eq : List (List ℕ)) (σ : ℕ → Bool) :
-    evalMonomialList (reduceEquation eq) σ = evalMonomialList eq σ := by
-  simpa only [reduceEquation, evalMonomialList_nil, Bool.false_xor] using
-    (foldl_toggleMonomial_props eq [] List.nodup_nil).2.2.2 σ
-
-theorem nodup_xorEquation (eq1 eq2 : List (List ℕ)) : (xorEquation eq1 eq2).Nodup :=
-  nodup_reduceEquation (eq1 ++ eq2)
-
-theorem mem_of_mem_xorEquation {eq1 eq2 : List (List ℕ)} {m : List ℕ}
-    (hm : m ∈ xorEquation eq1 eq2) : m ∈ eq1 ∨ m ∈ eq2 :=
-  List.mem_append.mp (mem_of_mem_reduceEquation hm)
-
-/-- `xorEquation` preserves canonical sorted monomials and `Nodup`. -/
-theorem isCanonicalEquation_xorEquation {eq1 eq2 : List (List ℕ)}
-    (h1 : IsCanonicalEquation eq1) (h2 : IsCanonicalEquation eq2) :
-    IsCanonicalEquation (xorEquation eq1 eq2) :=
-  ⟨nodup_xorEquation eq1 eq2, fun m hm => (mem_of_mem_xorEquation hm).elim (h1.2 m) (h2.2 m)⟩
-
-/-- `xorEquation` evaluates to the Boolean XOR of the two equations' evaluations. -/
-theorem evalMonomialList_xorEquation (eq1 eq2 : List (List ℕ)) (σ : ℕ → Bool) :
-    evalMonomialList (xorEquation eq1 eq2) σ =
-      xor (evalMonomialList eq1 σ) (evalMonomialList eq2 σ) := by
-  rw [xorEquation, evalMonomialList_reduceEquation, evalMonomialList_append]
-
-/-- `xorEquation` outputs at most `eq1.length + eq2.length` monomials. -/
-theorem length_xorEquation_le (eq1 eq2 : List (List ℕ)) :
-    (xorEquation eq1 eq2).length ≤ eq1.length + eq2.length := by
-  simpa only [xorEquation, List.length_append] using length_reduceEquation_le (eq1 ++ eq2)
-
-/-! ### 2. Executable Clause Falsification & Parity-Row Compiler (§6 eq. (6.1) & §6.3) -/
-
-/-- Insert `v` into a strictly increasing monomial `m`, omitting duplicates. -/
-def insertSorted (m : List ℕ) (v : ℕ) : List ℕ :=
-  m.filter (fun u => decide (u < v)) ++ [v] ++ m.filter (fun u => decide (v < u))
-
-/-- Canonical strictly increasing deduplication of variable indices. -/
-def sortDedup (vs : List ℕ) : List ℕ := vs.foldl insertSorted []
-
-theorem mem_insertSorted {m : List ℕ} {v u : ℕ} :
-    u ∈ insertSorted m v ↔ u ∈ m ∨ u = v := by
-  simp only [insertSorted, List.append_assoc, List.mem_append, List.mem_filter,
-    List.mem_cons, List.not_mem_nil, or_false, decide_eq_true_eq]
-  rcases lt_trichotomy u v with hlt | rfl | hgt
-  · exact ⟨fun h => h.elim (fun h1 => Or.inl h1.1) (fun h2 => h2.imp_right And.left |>.symm),
-      fun h => h.elim (fun hu => Or.inl ⟨hu, hlt⟩) fun h => absurd (h ▸ hlt) (lt_irrefl _)⟩
-  · simp only [lt_irrefl, and_false, or_true, true_or]
-  · exact ⟨fun h => h.elim (fun h1 => Or.inl h1.1) (fun h2 => h2.elim Or.inr (Or.inl ∘ And.left)),
-      fun h => h.elim (fun hu => Or.inr (Or.inr ⟨hu, hgt⟩))
-        fun h => absurd (h ▸ hgt) (lt_irrefl _)⟩
-
-@[simp] theorem toFinset_insertSorted (m : List ℕ) (v : ℕ) :
-    (insertSorted m v).toFinset = insert v m.toFinset := by
-  ext u; simp only [List.mem_toFinset, Finset.mem_insert, mem_insertSorted, or_comm]
-
-theorem isCanonicalMonomial_insertSorted {m : List ℕ} (hm : IsCanonicalMonomial m) (v : ℕ) :
-    IsCanonicalMonomial (insertSorted m v) := by
-  unfold IsCanonicalMonomial insertSorted
-  rw [List.pairwise_append]
-  refine ⟨List.pairwise_append.mpr ⟨hm.filter _, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩,
-    hm.filter _, fun a ha b hb => ?_⟩
-  · exact List.mem_singleton.mp hb ▸ of_decide_eq_true (List.mem_filter.mp ha).2
-  · have hb' : v < b := of_decide_eq_true (List.mem_filter.mp hb).2
-    exact (List.mem_append.mp ha).elim
-      (fun ha1 => lt_trans (of_decide_eq_true (List.mem_filter.mp ha1).2) hb')
-      fun ha2 => List.mem_singleton.mp ha2 ▸ hb'
-
-private theorem length_insertSorted_le {m : List ℕ} (hm : IsCanonicalMonomial m) (v : ℕ) :
-    (insertSorted m v).length ≤ m.length + 1 := by
-  rw [← List.toFinset_card_of_nodup (isCanonicalMonomial_insertSorted hm v).nodup,
-    toFinset_insertSorted, ← List.toFinset_card_of_nodup hm.nodup]
-  exact Finset.card_insert_le v m.toFinset
-
-theorem all_insertSorted (m : List ℕ) (v : ℕ) (σ : ℕ → Bool) :
-    (insertSorted m v).all σ = (m.all σ && σ v) := by
-  rw [Bool.eq_iff_iff, List.all_eq_true, Bool.and_eq_true, List.all_eq_true]
-  exact ⟨fun h => ⟨fun u hu => h u (mem_insertSorted.mpr (Or.inl hu)),
-      h v (mem_insertSorted.mpr (Or.inr rfl))⟩,
-    fun ⟨hm, hv⟩ u hu => (mem_insertSorted.mp hu).elim (hm u) fun h => h ▸ hv⟩
-
-private theorem foldl_insertSorted_props (vs acc : List ℕ) (hacc : IsCanonicalMonomial acc) :
-    IsCanonicalMonomial (vs.foldl insertSorted acc) ∧
-      ∀ u, u ∈ vs.foldl insertSorted acc ↔ u ∈ acc ∨ u ∈ vs := by
-  induction vs generalizing acc with
-  | nil => exact ⟨hacc, fun _ => by simp only [List.foldl_nil, List.not_mem_nil, or_false]⟩
-  | cons v vs ih =>
-    obtain ⟨hcan, hmem⟩ := ih (insertSorted acc v) (isCanonicalMonomial_insertSorted hacc v)
-    exact ⟨hcan, fun u => by
-      simp only [List.foldl_cons, hmem, mem_insertSorted, List.mem_cons, or_assoc]⟩
-
-theorem isCanonicalMonomial_sortDedup (vs : List ℕ) : IsCanonicalMonomial (sortDedup vs) :=
-  (foldl_insertSorted_props vs [] List.Pairwise.nil).1
-
-theorem nodup_sortDedup (vs : List ℕ) : (sortDedup vs).Nodup :=
-  (isCanonicalMonomial_sortDedup vs).nodup
-
-@[simp] theorem mem_sortDedup {vs : List ℕ} {u : ℕ} : u ∈ sortDedup vs ↔ u ∈ vs := by
-  simpa only [sortDedup, List.not_mem_nil, false_or] using
-    (foldl_insertSorted_props vs [] List.Pairwise.nil).2 u
-
-@[simp] theorem toFinset_sortDedup (vs : List ℕ) : (sortDedup vs).toFinset = vs.toFinset := by
-  ext u; simp only [List.mem_toFinset, mem_sortDedup]
-
-/-- Sorting and deduplicating never lengthens a list. -/
-theorem length_sortDedup_le (vs : List ℕ) : (sortDedup vs).length ≤ vs.length := by
-  rw [← List.toFinset_card_of_nodup (nodup_sortDedup vs), toFinset_sortDedup]
-  exact List.toFinset_card_le vs
+/-! ### 1. Executable Clause Falsification & Parity-Row Compiler (§6 eq. (6.1) & §6.3) -/
 
 /-- Check whether clause `c` contains both `(v, true)` and `(v, false)` for some `v`. -/
-def isTautologicalClause (c : Clause ℕ) : Bool :=
+@[expose] def isTautologicalClause (c : Clause ℕ) : Bool :=
   c.any fun l => c.any fun l' => decide (l.1 = l'.1 ∧ l.2 ≠ l'.2)
 
 /-- Sorted distinct positive-literal variables of `c`. -/
-def posVars (c : Clause ℕ) : List ℕ := sortDedup ((c.filter Prod.snd).map Prod.fst)
+@[expose] def posVars (c : Clause ℕ) : List ℕ := sortDedup ((c.filter Prod.snd).map Prod.fst)
 
 /-- Sorted distinct negative-literal variables of `c`. -/
-def negVars (c : Clause ℕ) : List ℕ := sortDedup ((c.filter fun l => !l.2).map Prod.fst)
+@[expose] def negVars (c : Clause ℕ) : List ℕ := sortDedup ((c.filter fun l => !l.2).map Prod.fst)
 
 /-- Expand `∏_{v ∈ vs} (1 ⊕ x_v)` starting from a canonical base monomial `base`. -/
-def expandPosVars (base : List ℕ) (vs : List ℕ) : List (List ℕ) :=
+@[expose] def expandPosVars (base : List ℕ) (vs : List ℕ) : List (List ℕ) :=
   vs.foldl (fun acc v => acc ++ acc.map fun m => insertSorted m v) [base]
 
 /-- Compile the falsification indicator `v_c(x) = !c.eval x` of a clause `c : Clause ℕ` into a
 canonical sparse `𝔽₂` polynomial (§6, p. 39). Tautological clauses compile to `[]` (`0`). -/
-def compileClause (c : Clause ℕ) : List (List ℕ) :=
+@[expose] def compileClause (c : Clause ℕ) : List (List ℕ) :=
   if isTautologicalClause c then [] else expandPosVars (negVars c) (posVars c)
 
-private theorem mem_posVars_iff {c : Clause ℕ} {v : ℕ} : v ∈ posVars c ↔ (v, true) ∈ c := by
+/-- A variable lies in `posVars c` iff `(v, true)` occurs in `c`. -/
+theorem mem_posVars_iff {c : Clause ℕ} {v : ℕ} : v ∈ posVars c ↔ (v, true) ∈ c := by
   simp only [posVars, mem_sortDedup, List.mem_map, List.mem_filter, Prod.exists]
   exact ⟨fun ⟨_, b, ⟨hl, hb⟩, hv⟩ => hv ▸ hb ▸ hl, fun hl => ⟨v, true, ⟨hl, rfl⟩, rfl⟩⟩
 
-private theorem mem_negVars_iff {c : Clause ℕ} {v : ℕ} : v ∈ negVars c ↔ (v, false) ∈ c := by
+/-- A variable lies in `negVars c` iff `(v, false)` occurs in `c`. -/
+theorem mem_negVars_iff {c : Clause ℕ} {v : ℕ} : v ∈ negVars c ↔ (v, false) ∈ c := by
   simp only [negVars, mem_sortDedup, List.mem_map, List.mem_filter, Bool.not_eq_true', Prod.exists]
   exact ⟨fun ⟨_, b, ⟨hl, hb⟩, hv⟩ => hv ▸ hb ▸ hl, fun hl => ⟨v, false, ⟨hl, rfl⟩, rfl⟩⟩
 
-private theorem length_posVars_le (c : Clause ℕ) : (posVars c).length ≤ c.length :=
+/-- `posVars c` has at most `c.length` variables. -/
+theorem length_posVars_le (c : Clause ℕ) : (posVars c).length ≤ c.length :=
   (length_sortDedup_le _).trans ((List.length_map _).trans_le (List.length_filter_le _ c))
 
-private theorem length_negVars_le (c : Clause ℕ) : (negVars c).length ≤ c.length :=
+/-- `negVars c` has at most `c.length` variables. -/
+theorem length_negVars_le (c : Clause ℕ) : (negVars c).length ≤ c.length :=
   (length_sortDedup_le _).trans ((List.length_map _).trans_le (List.length_filter_le _ c))
 
-private theorem isTautologicalClause_eq_true_iff {c : Clause ℕ} :
+/-- `isTautologicalClause c = true` iff `c` contains a variable both positively and negatively. -/
+theorem isTautologicalClause_eq_true_iff {c : Clause ℕ} :
     isTautologicalClause c = true ↔ ∃ v, (v, true) ∈ c ∧ (v, false) ∈ c := by
   simp only [isTautologicalClause, List.any_eq_true, decide_eq_true_eq, Prod.exists]
   refine ⟨fun ⟨v, b, hl, _, b', hl', rfl, hne⟩ => ?_,
@@ -614,13 +280,13 @@ theorem evalMonomialList_compileClause (c : Clause ℕ) (σ : ℕ → Bool) :
 
 /-- Compile a parity-check row `row : List Bool` on `φ : CNF ℕ` into a sparse `𝔽₂` polynomial
 equation by XORing `compileClause φ[e]` over `e < φ.length` with `row.getD e false = true`. -/
-def compileParityRow (φ : CNF ℕ) (row : List Bool) : List (List ℕ) :=
+@[expose] def compileParityRow (φ : CNF ℕ) (row : List Bool) : List (List ℕ) :=
   (List.range φ.length).foldl
     (fun acc e => if row.getD e false then xorEquation acc (compileClause (φ.getD e [])) else acc)
     []
 
 /-- Compile a list of parity-check rows on `φ : CNF ℕ` into a sparse `𝔽₂` polynomial system. -/
-def compileParitySystem (φ : CNF ℕ) (rows : List (List Bool)) : List (List (List ℕ)) :=
+@[expose] def compileParitySystem (φ : CNF ℕ) (rows : List (List Bool)) : List (List (List ℕ)) :=
   rows.map (compileParityRow φ)
 
 private theorem compileParityRow_prefix_props (φ : CNF ℕ) (row : List Bool) (k : ℕ)
@@ -661,6 +327,7 @@ private theorem compileParityRow_prefix_props (φ : CNF ℕ) (row : List Bool) (
           _ = (((List.range n).countP fun e => row.getD e false) + (0 + 1)) * 2 ^ k := by ring
     · simpa only [Nat.add_zero] using ⟨hcan, hdeg, hlen⟩
 
+/-- `compileParityRow φ row` always produces a canonical sparse `𝔽₂` equation. -/
 theorem isCanonicalEquation_compileParityRow (φ : CNF ℕ) (row : List Bool) :
     IsCanonicalEquation (compileParityRow φ row) :=
   (compileParityRow_prefix_props φ row _
@@ -672,6 +339,7 @@ theorem length_mem_compileParityRow_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈
     (row : List Bool) {m : List ℕ} (hm : m ∈ compileParityRow φ row) : m.length ≤ k :=
   ((compileParityRow_prefix_props φ row k hφ φ.length le_rfl).2.1 m hm).1
 
+/-- Every variable occurring in `compileParityRow φ row` occurs in `φ`. -/
 theorem mem_vars_of_mem_compileParityRow {φ : CNF ℕ} {row : List Bool} {m : List ℕ} {v : ℕ}
     (hm : m ∈ compileParityRow φ row) (hv : v ∈ m) : v ∈ φ.vars :=
   ((compileParityRow_prefix_props φ row _
@@ -739,236 +407,44 @@ theorem evalSystem_compileParitySystem_iff_passesTests (φ : CNF ℕ) (rows : Li
     evalMonomialList_compileParityRow_eq_dotProduct]
 
 /-- Width-`k` guarded clause compiler (agrees with `compileClause` on clauses of width `≤ k`). -/
-def compileClauseBounded (k : ℕ) (c : Clause ℕ) : List (List ℕ) := compileClause (c.take k)
+@[expose] def compileClauseBounded (k : ℕ) (c : Clause ℕ) : List (List ℕ) :=
+  compileClause (c.take k)
 
 /-- Width-`k` guarded parity-row compiler. -/
-def compileParityRowBounded (k : ℕ) (φ : CNF ℕ) (row : List Bool) : List (List ℕ) :=
+@[expose] def compileParityRowBounded (k : ℕ) (φ : CNF ℕ) (row : List Bool) : List (List ℕ) :=
   compileParityRow (φ.map (List.take k)) row
 
 /-- Width-`k` guarded parity-system compiler. -/
-def compileParitySystemBounded (k : ℕ) (φ : CNF ℕ) (rows : List (List Bool)) :
+@[expose] def compileParitySystemBounded (k : ℕ) (φ : CNF ℕ) (rows : List (List Bool)) :
     List (List (List ℕ)) :=
   compileParitySystem (φ.map (List.take k)) rows
 
+/-- On clauses of width at most `k`, `compileClauseBounded k` agrees with `compileClause`. -/
+theorem compileClauseBounded_eq_compileClause {k : ℕ} {c : Clause ℕ} (hc : c.length ≤ k) :
+    compileClauseBounded k c = compileClause c := by
+  rw [compileClauseBounded, List.take_of_length_le hc]
+
+/-- On formulas whose clauses have width at most `k`, `compileParityRowBounded k` agrees with
+`compileParityRow`. -/
+theorem compileParityRowBounded_eq_compileParityRow {k : ℕ} {φ : CNF ℕ}
+    (hφ : ∀ c ∈ φ, c.length ≤ k) (row : List Bool) :
+    compileParityRowBounded k φ row = compileParityRow φ row := by
+  rw [compileParityRowBounded,
+    (List.map_congr_left fun c hc => List.take_of_length_le (hφ c hc)).trans (List.map_id φ)]
+
+/-- On formulas whose clauses have width at most `k`, `compileParitySystemBounded k` agrees with
+`compileParitySystem`. -/
 theorem compileParitySystemBounded_eq_compileParitySystem {k : ℕ} {φ : CNF ℕ}
     (hφ : ∀ c ∈ φ, c.length ≤ k) (rows : List (List Bool)) :
     compileParitySystemBounded k φ rows = compileParitySystem φ rows := by
   rw [compileParitySystemBounded,
     (List.map_congr_left fun c hc => List.take_of_length_le (hφ c hc)).trans (List.map_id φ)]
 
-/-! ### 3. Executable Heavy-Variable Finder & Variable Restriction (§5.5, pp. 38–39) -/
-
-/-- Canonical duplicate-free variable scope of an equation `eq`. -/
-def equationVars (eq : List (List ℕ)) : List ℕ := sortDedup eq.flatten
-
-/-- Incidence degree of variable `v` in `sys`: number of equation scopes containing `v`. -/
-def varDegree (v : ℕ) (sys : List (List (List ℕ))) : ℕ :=
-  sys.countP fun eq => decide (v ∈ equationVars eq)
-
-/-- First variable `v < n` with `varDegree v sys > b₀`, or `none` if none exists (§5.5, p. 38). -/
-def findHeavyVar (n b₀ : ℕ) (sys : List (List (List ℕ))) : Option ℕ :=
-  (List.range n).find? fun v => decide (b₀ < varDegree v sys)
-
-/-- Substitute `x_v = val` into `eq` over `𝔽₂`, dropping monomials containing `v` when
-`val = false` and erasing `v` then cancelling mod-2 duplicates when `val = true` (§5.5, p. 38). -/
-def restrictEquation (v : ℕ) (val : Bool) (eq : List (List ℕ)) : List (List ℕ) :=
-  if val then reduceEquation (eq.map fun m => m.filter fun u => decide (u ≠ v))
-  else eq.filter fun m => !decide (v ∈ m)
-
-/-- Substitute `x_v = val` across every equation of a sparse `𝔽₂` system. -/
-def restrictSystem (v : ℕ) (val : Bool) (sys : List (List (List ℕ))) : List (List (List ℕ)) :=
-  sys.map (restrictEquation v val)
-
-@[simp] theorem mem_equationVars {eq : List (List ℕ)} {v : ℕ} :
-    v ∈ equationVars eq ↔ ∃ m ∈ eq, v ∈ m := by
-  simp only [equationVars, mem_sortDedup, List.mem_flatten]
-
-/-- A scope has at most as many variables as the monomials of the equation have entries: at most
-`k * eq.length` for monomials of degree at most `k`. -/
-theorem length_equationVars_le {k : ℕ} {eq : List (List ℕ)} (hk : ∀ m ∈ eq, m.length ≤ k) :
-    (equationVars eq).length ≤ k * eq.length := by
-  refine (length_sortDedup_le _).trans ?_
-  rw [List.length_flatten, mul_comm]
-  exact List.sum_map_le_length_mul hk
-
-/-- `findHeavyVar n b₀ sys = some v` iff `v < n` is minimal with `varDegree v sys > b₀`. -/
-theorem findHeavyVar_eq_some_iff {n b₀ : ℕ} {sys : List (List (List ℕ))} {v : ℕ} :
-    findHeavyVar n b₀ sys = some v ↔
-      v < n ∧ b₀ < varDegree v sys ∧ ∀ u < v, varDegree u sys ≤ b₀ := by
-  rw [findHeavyVar, List.find?_eq_some_iff_append]
-  simp only [decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not, not_lt]
-  constructor
-  · rintro ⟨hgt, xs, ys, hr, hmin⟩
-    have hv_mem : v ∈ List.range n := hr ▸ List.mem_append_right _ List.mem_cons_self
-    refine ⟨List.mem_range.mp hv_mem, hgt, fun u hu => hmin u ?_⟩
-    have hu_mem : u ∈ List.range n := List.mem_range.mpr (lt_trans hu (List.mem_range.mp hv_mem))
-    rw [hr, List.mem_append, List.mem_cons] at hu_mem
-    rcases hu_mem with hux | rfl | huy
-    · exact hux
-    · exact absurd hu (lt_irrefl _)
-    · have hp : (List.range n).Pairwise (· < ·) := List.pairwise_lt_range
-      rw [hr, List.pairwise_append] at hp
-      exact absurd (lt_trans hu ((List.pairwise_cons.mp hp.2.1).1 u huy)) (lt_irrefl _)
-  · rintro ⟨hv, hgt, hmin⟩
-    have hv' : v < (List.range n).length := by simpa only [List.length_range] using hv
-    have hsplit : List.range n = List.range v ++ v :: (List.range n).drop (v + 1) := by
-      conv_lhs => rw [← List.take_append_drop v (List.range n), List.take_range,
-        Nat.min_eq_left (Nat.le_of_lt hv), ← List.getElem_cons_drop hv', List.getElem_range]
-    exact ⟨hgt, List.range v, (List.range n).drop (v + 1), hsplit,
-      fun u hu => hmin u (List.mem_range.mp hu)⟩
-
-/-- `findHeavyVar n b₀ sys = none` iff every `v < n` occurs in at most `b₀` equation scopes. -/
-theorem findHeavyVar_eq_none_iff {n b₀ : ℕ} {sys : List (List (List ℕ))} :
-    findHeavyVar n b₀ sys = none ↔ ∀ v < n, varDegree v sys ≤ b₀ := by
-  rw [findHeavyVar, List.find?_eq_none]
-  simp only [List.mem_range, Bool.not_eq_true, decide_eq_false_iff_not, not_lt]
-
-theorem exists_sublist_of_mem_restrictEquation {v : ℕ} {val : Bool} {eq : List (List ℕ)}
-    {m' : List ℕ} (hm' : m' ∈ restrictEquation v val eq) : ∃ m ∈ eq, m' <+ m := by
-  unfold restrictEquation at hm'; cases val
-  · simp only [Bool.false_eq_true, ↓reduceIte, List.mem_filter] at hm'
-    exact ⟨m', hm'.1, List.Sublist.refl m'⟩
-  · simp only [↓reduceIte] at hm'
-    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp (mem_of_mem_reduceEquation hm')
-    exact ⟨m, hm, List.filter_sublist⟩
-
-/-- `restrictEquation` preserves any monomial degree bound `≤ k`. -/
-theorem length_mem_restrictEquation_le {k v : ℕ} {val : Bool} {eq : List (List ℕ)}
-    (hdeg : ∀ m ∈ eq, m.length ≤ k) {m' : List ℕ} (hm' : m' ∈ restrictEquation v val eq) :
-    m'.length ≤ k := by
-  obtain ⟨m, hm, hsub⟩ := exists_sublist_of_mem_restrictEquation hm'
-  exact hsub.length_le.trans (hdeg m hm)
-
-/-- `restrictEquation` never increases the number of monomials. -/
-theorem length_restrictEquation_le (v : ℕ) (val : Bool) (eq : List (List ℕ)) :
-    (restrictEquation v val eq).length ≤ eq.length := by
-  unfold restrictEquation; cases val
-  · simp only [Bool.false_eq_true, ↓reduceIte]; exact List.length_filter_le _ _
-  · simp only [↓reduceIte]
-    exact (length_reduceEquation_le _).trans (by simp only [List.length_map, le_rfl])
-
-/-- `restrictEquation v val eq` eliminates `v` from all output monomials. -/
-theorem not_mem_of_mem_restrictEquation {v : ℕ} {val : Bool} {eq : List (List ℕ)} {m' : List ℕ}
-    (hm' : m' ∈ restrictEquation v val eq) : v ∉ m' := by
-  unfold restrictEquation at hm'; cases val
-  · simp only [Bool.false_eq_true, ↓reduceIte, List.mem_filter, Bool.not_eq_true',
-      decide_eq_false_iff_not] at hm'
-    exact hm'.2
-  · simp only [↓reduceIte] at hm'
-    obtain ⟨m, -, rfl⟩ := List.mem_map.mp (mem_of_mem_reduceEquation hm')
-    exact fun hvm => absurd rfl (of_decide_eq_true (List.mem_filter.mp hvm).2)
-
-/-- **Exact variable-restriction semantics (§5.5, p. 38)**: evaluating `restrictEquation v val eq`
-on `σ` agrees with evaluating `eq` on `Function.update σ v val`. -/
-theorem evalMonomialList_restrictEquation (v : ℕ) (val : Bool) (eq : List (List ℕ))
-    (σ : ℕ → Bool) :
-    evalMonomialList (restrictEquation v val eq) σ =
-      evalMonomialList eq (Function.update σ v val) := by
-  unfold restrictEquation; cases val
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    induction eq with
-    | nil => rfl
-    | cons m ms ih =>
-      by_cases hvm : v ∈ m
-      · have hall : m.all (Function.update σ v false) = false :=
-          List.all_eq_false.mpr ⟨v, hvm, by simp only [Function.update_self, Bool.not_eq_true]⟩
-        simp only [List.filter_cons, hvm, decide_true, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, evalMonomialList_cons, hall, Bool.false_xor, ih]
-      · have hall : m.all (Function.update σ v false) = m.all σ := by
-          rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-          refine ⟨fun h u hu => ?_, fun h u hu => ?_⟩ <;>
-            simpa only [Function.update_of_ne (ne_of_mem_of_not_mem hu hvm)] using h u hu
-        simp only [List.filter_cons, hvm, decide_false, Bool.not_false, ↓reduceIte,
-          evalMonomialList_cons, hall, ih]
-  · simp only [↓reduceIte, evalMonomialList_reduceEquation]
-    induction eq with
-    | nil => rfl
-    | cons m ms ih =>
-      rw [List.map_cons, evalMonomialList_cons, evalMonomialList_cons, ih]
-      congr 1; rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-      refine ⟨fun h u hu => ?_, fun h u hu => ?_⟩
-      · by_cases huv : u = v
-        · subst huv; simp only [Function.update_self]
-        · simpa only [Function.update_of_ne huv] using
-            h u (List.mem_filter.mpr ⟨hu, decide_eq_true huv⟩)
-      · obtain ⟨hum, huv⟩ := List.mem_filter.mp hu
-        simpa only [Function.update_of_ne (of_decide_eq_true huv)] using h u hum
-
-/-! ### 4. Polynomial-Time Complexity Proofs (Plain `ComputableInPolyTime`) -/
+/-! ### 2. Polynomial-Time Compilation Certificates -/
 
 section PolyTime
 
 open ComputableInPolyTime
-
-/-- Sparse `𝔽₂` equations with variable indices in binary: the concatenation of the framed
-monomials, each monomial the concatenation of its framed variable indices, each encoded by
-`encNat`. This is the layout `encList (encList encNat)` of `Cslib.LinearAlgebra.encVarSets` and
-`Cslib.LinearAlgebra.encSchedules`; the name records the role. -/
-abbrev encSparseEquation : List (List ℕ) ↪ List Bool :=
-  encList (encList encNat)
-
-/-- Sparse `𝔽₂` polynomial systems with variable indices in binary: the concatenation of the framed
-equations, each encoded by `encSparseEquation`. -/
-abbrev encSparseSystem : List (List (List ℕ)) ↪ List Bool :=
-  encList encSparseEquation
-
-private theorem computableInPolyTime_toggleMonomial :
-    ComputableInPolyTime (fun p : List (List ℕ) × List ℕ => toggleMonomial p.1 p.2)
-      (encProd (encList (encList encNat)) (encList encNat)) (encList (encList encNat)) := by
-  unfold toggleMonomial; fun_prop
-
-/-- Mod-2 duplicate monomial cancellation `reduceEquation` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_reduceEquation :
-    ComputableInPolyTime reduceEquation
-      encSparseEquation encSparseEquation := by
-  unfold reduceEquation
-  let eM := encList encNat; let eEq := encList eM
-  exact foldlWithInput_of_bounded_growth (encA := eM) (encL := eEq) (encB := eEq)
-    (step := fun _ state m => toggleMonomial state m)
-    (const []) ⟨id', by have := computableInPolyTime_toggleMonomial; realize_ppt,
-      inferInstance, inferInstance⟩
-    (growth := fun eq => 2 * (eEq eq).length + 1)
-    ⟨by growth_poly, fun eq state m hm => by
-      have hmem : (eM m).length ≤ (eEq eq).length := by
-        simp only [enc_component, hm]
-      unfold toggleMonomial; split_ifs
-      · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
-      · enc_len [eEq, eM, encList_append, List.append_nil] at hmem ⊢⟩
-
-/-- Mod-2 equation symmetric difference `xorEquation` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_xorEquation :
-    ComputableInPolyTime (fun p : List (List ℕ) × List (List ℕ) => xorEquation p.1 p.2)
-      (encProd encSparseEquation encSparseEquation) encSparseEquation := by
-  exact computableInPolyTime_reduceEquation.comp (listAppend' (fst _ _) (snd _ _))
-
-private theorem computableInPolyTime_insertSorted :
-    ComputableInPolyTime (fun p : List ℕ × ℕ => insertSorted p.1 p.2)
-      (encProd (encList encNat) encNat) (encList encNat) := by
-  unfold insertSorted; fun_prop
-
-private theorem length_encM_sortDedup_le (vs : List ℕ) :
-    (encList encNat (sortDedup vs)).length ≤ vs.length * (2 * (encList encNat vs).length + 1) :=
-  (length_encList_le encNat (sortDedup vs) fun u hu =>
-    by simp only [enc_component, mem_sortDedup.mp hu]).trans
-      (Nat.mul_le_mul_right _ (length_sortDedup_le vs))
-
-/-- Sorting and deduplicating the variables of a monomial runs in polynomial time. -/
-theorem computableInPolyTime_sortDedup :
-    ComputableInPolyTime sortDedup (encList encNat) (encList encNat) := by
-  let eM := encList encNat
-  exact foldl' (encA := encNat) (encL := eM) (encB := eM)
-    (list := fun x => x) (init := fun _ => []) (step := insertSorted)
-    id' (const []) computableInPolyTime_insertSorted
-    (B := fun vs => (eM vs).length * (2 * (eM vs).length + 1)) (by growth_poly)
-    (fun vs i _ => by
-      change (eM (sortDedup (vs.take i))).length ≤ _
-      have htake := length_encList_sublist encNat (List.take_sublist i vs)
-      have hlen := (List.length_take_le' i vs).trans
-        (SizedListEncoding.length_le (encA := encNat) (encL := eM) vs)
-      exact (length_encM_sortDedup_le (vs.take i)).trans
-        (Nat.mul_le_mul hlen (Nat.add_le_add_right (Nat.mul_le_mul_left 2 htake) 1)))
 
 private theorem computableInPolyTime_isTautologicalClause :
     ComputableInPolyTime isTautologicalClause (encList (encProd encNat encBool)) encBool := by
@@ -976,11 +452,13 @@ private theorem computableInPolyTime_isTautologicalClause :
 
 private theorem computableInPolyTime_posVars :
     ComputableInPolyTime posVars (encList (encProd encNat encBool)) (encList encNat) := by
-  exact computableInPolyTime_sortDedup.comp (by fun_prop)
+  unfold posVars
+  fun_prop
 
 private theorem computableInPolyTime_negVars :
     ComputableInPolyTime negVars (encList (encProd encNat encBool)) (encList encNat) := by
-  exact computableInPolyTime_sortDedup.comp (by fun_prop)
+  unfold negVars
+  fun_prop
 
 private theorem length_encNat_le_of_mem_clause {c : Clause ℕ} {v : ℕ} {b : Bool}
     (h : (v, b) ∈ c) : (encNat v).length ≤ (encList (encProd encNat encBool) c).length := by
@@ -990,7 +468,7 @@ private theorem length_encNat_le_of_mem_clause {c : Clause ℕ} {v : ℕ} {b : B
 
 private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, (encNat u).length ≤ B) :
     ∀ (acc : List (List ℕ)) (d : ℕ),
-      (∀ m ∈ acc, IsCanonicalMonomial m ∧ m.length ≤ d ∧ ∀ u ∈ m, (encNat u).length ≤ B) →
+      (∀ m ∈ acc, m.length ≤ d ∧ ∀ u ∈ m, (encNat u).length ≤ B) →
       let res := l.foldl (fun a v => a ++ a.map fun m => insertSorted m v) acc
       res.length = acc.length * 2 ^ l.length ∧
         ∀ m ∈ res, m.length ≤ d + l.length ∧ ∀ u ∈ m, (encNat u).length ≤ B := by
@@ -998,17 +476,16 @@ private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, 
   | nil =>
     intro acc d hacc
     exact ⟨by simp only [List.foldl_nil, List.length_nil, pow_zero, Nat.mul_one], fun m hm =>
-      ⟨by simpa only [List.length_nil, Nat.add_zero] using (hacc m hm).2.1, (hacc m hm).2.2⟩⟩
+      ⟨by simpa only [List.length_nil, Nat.add_zero] using (hacc m hm).1, (hacc m hm).2⟩⟩
   | cons v vs ih =>
     intro acc d hacc
     obtain ⟨hr_len, hr_mem⟩ := ih (fun u hu => hl u (List.mem_cons_of_mem v hu))
       (acc ++ acc.map fun m => insertSorted m v) (d + 1) fun m' hm' => by
       rcases List.mem_append.mp hm' with hm1 | hm2
-      · obtain ⟨hmc, hml, hmsz⟩ := hacc m' hm1; exact ⟨hmc, Nat.le_succ_of_le hml, hmsz⟩
+      · exact ⟨Nat.le_succ_of_le (hacc m' hm1).1, (hacc m' hm1).2⟩
       · obtain ⟨m₀, hm₀, rfl⟩ := List.mem_map.mp hm2
-        obtain ⟨hmc, hml, hmsz⟩ := hacc m₀ hm₀
-        refine ⟨isCanonicalMonomial_insertSorted hmc v,
-          (length_insertSorted_le hmc v).trans (Nat.succ_le_succ hml), fun u hu => ?_⟩
+        obtain ⟨hml, hmsz⟩ := hacc m₀ hm₀
+        refine ⟨(length_insertSorted_le m₀ v).trans (Nat.succ_le_succ hml), fun u hu => ?_⟩
         rcases mem_insertSorted.mp hu with hum₀ | huv
         · exact hmsz u hum₀
         · exact huv ▸ hl v List.mem_cons_self
@@ -1017,7 +494,7 @@ private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, 
     exact ⟨by have := (hr_mem m hm).1; simp only [List.length_cons]; omega, (hr_mem m hm).2⟩
 
 private theorem expandPosVars_size_aux (base vs : List ℕ) (k B : ℕ)
-    (hbase_can : IsCanonicalMonomial base) (hbase_len : base.length ≤ k) (hvs_len : vs.length ≤ k)
+    (hbase_len : base.length ≤ k) (hvs_len : vs.length ≤ k)
     (hbase_sz : ∀ u ∈ base, (encNat u).length ≤ B) (hvs_sz : ∀ u ∈ vs, (encNat u).length ≤ B) :
     ∀ i ≤ vs.length,
       (encList (encList encNat) ((vs.take i).foldl
@@ -1027,7 +504,7 @@ private theorem expandPosVars_size_aux (base vs : List ℕ) (k B : ℕ)
   have htake_len : (vs.take i).length ≤ k := (List.length_take_le' i vs).trans hvs_len
   obtain ⟨hr_len, hr_mem⟩ := foldl_expand_bounds (vs.take i) B
     (fun u hu => hvs_sz u (List.mem_of_mem_take hu)) [base] k
-    (fun m hm => List.mem_singleton.mp hm ▸ ⟨hbase_can, hbase_len, hbase_sz⟩)
+    (fun m hm => List.mem_singleton.mp hm ▸ ⟨hbase_len, hbase_sz⟩)
   refine (length_encList_le (encList encNat) _ (b := (2 * k) * (2 * B + 1)) fun m hm => ?_).trans ?_
   · obtain ⟨hml, hmu⟩ := hr_mem m hm
     exact (length_encList_le encNat m hmu).trans (Nat.mul_le_mul_right _ (by omega))
@@ -1045,7 +522,7 @@ theorem computableInPolyTime_compileClauseBounded (k : ℕ) :
   have hstep : ComputableInPolyTime
       (fun p : List (List ℕ) × ℕ => p.1 ++ p.1.map fun m => insertSorted m p.2)
       (encProd eEq encNat) eEq := by
-    have := computableInPolyTime_insertSorted; fun_prop
+    fun_prop
   have hexpand : ComputableInPolyTime
       (fun c : Clause ℕ => expandPosVars (negVars (c.take k)) (posVars (c.take k))) eC eEq := by
     unfold expandPosVars
@@ -1060,7 +537,6 @@ theorem computableInPolyTime_compileClauseBounded (k : ℕ) :
       (fun c i hi => by
         have hlen_c' : (c.take k).length ≤ k := List.length_take_le k c
         exact expandPosVars_size_aux (negVars (c.take k)) (posVars (c.take k)) k (eC c).length
-          (isCanonicalMonomial_sortDedup _)
           ((length_negVars_le _).trans hlen_c') ((length_posVars_le _).trans hlen_c')
           (fun _ hu =>
             length_encNat_le_of_mem_clause (List.mem_of_mem_take (mem_negVars_iff.mp hu)))
@@ -1068,36 +544,6 @@ theorem computableInPolyTime_compileClauseBounded (k : ℕ) :
             length_encNat_le_of_mem_clause (List.mem_of_mem_take (mem_posVars_iff.mp hu)))
           i hi)
   exact (computableInPolyTime_isTautologicalClause.comp htake).ite (const []) hexpand
-
-/-- Reducing an equation modulo `2` (`reduceEquation`) does not increase its encoded length. -/
-theorem length_enc_reduceEquation_le (l : List (List ℕ)) :
-    (encSparseEquation (reduceEquation l)).length ≤ (encSparseEquation l).length := by
-  let eM := encList encNat; let eEq := encList eM
-  have hred : ∀ (L acc : List (List ℕ)),
-      (eEq (L.foldl toggleMonomial acc)).length ≤ (eEq acc).length + (eEq L).length := by
-    intro L
-    induction L with
-    | nil =>
-      intro acc; simp only [List.foldl_nil, eEq, encList_nil, List.length_nil, Nat.add_zero, le_rfl]
-    | cons m ms ih =>
-      intro acc
-      have hstep : (eEq (toggleMonomial acc m)).length ≤
-          (eEq acc).length + (delimit (eM m)).length := by
-        unfold toggleMonomial; split_ifs
-        · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
-        · simp only [eEq, encList_append, encList_cons, encList_nil, List.append_nil,
-            List.length_append, le_rfl]
-      calc (eEq ((m :: ms).foldl toggleMonomial acc)).length
-          ≤ (eEq (toggleMonomial acc m)).length + (eEq ms).length := ih _
-        _ ≤ (eEq acc).length + (delimit (eM m)).length + (eEq ms).length := by gcongr
-        _ = (eEq acc).length + (eEq (m :: ms)).length := by enc_len [eEq]
-  simpa only [reduceEquation, eEq, encList_nil, List.length_nil, Nat.zero_add] using hred l []
-
-private theorem length_encEq_xorEquation_le (eq1 eq2 : List (List ℕ)) :
-    (encList (encList encNat) (xorEquation eq1 eq2)).length ≤
-      (encList (encList encNat) eq1).length + (encList (encList encNat) eq2).length :=
-  (length_enc_reduceEquation_le (eq1 ++ eq2)).trans_eq (by
-    simp only [encList_append, List.length_append])
 
 private theorem compileParityRowBounded_eq_foldl (k : ℕ) (φ : CNF ℕ) (row : List Bool) :
     compileParityRowBounded k φ row =
@@ -1176,7 +622,7 @@ theorem computableInPolyTime_compileParityRowBounded (k : ℕ)
           have hcb := (length_encEq_compileClauseBounded_le k (p.1.getD e [])).trans
             (Nat.mul_le_mul_left (2 ^ k) (Nat.add_le_add_right (Nat.mul_le_mul_left 2
               (Nat.mul_le_mul_left k (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hc_sz) 1))) 1))
-          exact (length_encEq_xorEquation_le acc _).trans (Nat.add_le_add_left hcb _)
+          exact (length_enc_xorEquation_le acc _).trans (Nat.add_le_add_left hcb _)
         · exact Nat.le_add_right _ _⟩
   exact hfold.of_enc_eq fun p => congrArg eEq (compileParityRowBounded_eq_foldl k p.1 p.2)
 
@@ -1193,81 +639,6 @@ theorem computableInPolyTime_compileParitySystemBounded (k : ℕ)
   change ComputableInPolyTime (fun p : CNF ℕ × List (List Bool) =>
     p.2.map (compileParityRowBounded k p.1)) _ _
   realize_ppt
-
-/-- The variable scope `equationVars` of an equation is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_equationVars :
-    ComputableInPolyTime equationVars encSparseEquation (encList encNat) := by
-  exact computableInPolyTime_sortDedup.comp ((ComputableInPolyTime.flatten encNat))
-
-/-- Computing `varDegree v sys` (returned in unary) is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_varDegree :
-    ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => varDegree p.1 p.2)
-      (encProd encNat encSparseSystem) encUnary := by
-  unfold varDegree; fun_prop
-
-/-- Finding the first heavy variable `v < n` with `varDegree v sys > b₀` (`n` in unary, `b₀` in
-binary, result in `encSilentOption encNat`) is polynomial-time. -/
-theorem computableInPolyTime_findHeavyVar :
-    ComputableInPolyTime
-      (fun (((n, b), sys) : (ℕ × ℕ) × List (List (List ℕ))) => findHeavyVar n b sys)
-      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encNat) := by
-  have hfind : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => findHeavyVar p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encUnary) := by
-    realize_ppt [findHeavyVar]
-  have hmap : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => (findHeavyVar p.1.1 p.1.2 p.2).map id)
-      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encNat) := by
-    realize_ppt
-  exact hmap.of_enc_eq fun ⟨⟨_, _⟩, _⟩ => by simp only [Option.map_id, id_eq]
-
-@[fun_prop]
-theorem computableInPolyTime_findHeavyVar_apply {α : Type} {encIn : α ↪ List Bool}
-    {fn fb : α → ℕ} {fsys : α → List (List (List ℕ))}
-    (hn : ComputableInPolyTime fn encIn encUnary)
-    (hb : ComputableInPolyTime fb encIn encNat)
-    (hsys : ComputableInPolyTime fsys encIn encSparseSystem) :
-    ComputableInPolyTime (fun x => findHeavyVar (fn x) (fb x) (fsys x)) encIn
-      (encSilentOption encNat) :=
-  by exact computableInPolyTime_findHeavyVar.comp ((hn.prod hb).prod hsys)
-
-/-- Substituting `x_v = val` into a sparse `𝔽₂` equation (`restrictEquation`) is polynomial-time. -/
-theorem computableInPolyTime_restrictEquation :
-    ComputableInPolyTime
-      (fun (((v, val), eq) : (ℕ × Bool) × List (List ℕ)) => restrictEquation v val eq)
-      (encProd (encProd encNat encBool) encSparseEquation) encSparseEquation := by
-  refine ComputableInPolyTime.of_enc_eq (f := fun p : (ℕ × Bool) × List (List ℕ) =>
-    restrictEquation p.1.1 p.1.2 p.2) ?_ fun ⟨⟨_, _⟩, _⟩ => rfl
-  unfold restrictEquation; fun_prop
-
-@[fun_prop]
-theorem computableInPolyTime_restrictEquation_apply {α : Type} {encIn : α ↪ List Bool}
-    {fv : α → ℕ} {fval : α → Bool} {feq : α → List (List ℕ)}
-    (hv : ComputableInPolyTime fv encIn encNat)
-    (hval : ComputableInPolyTime fval encIn encBool)
-    (heq : ComputableInPolyTime feq encIn encSparseEquation) :
-    ComputableInPolyTime (fun x => restrictEquation (fv x) (fval x) (feq x))
-      encIn encSparseEquation := by
-  exact computableInPolyTime_restrictEquation.comp ((hv.prod hval).prod heq)
-
-/-- Substituting `x_v = val` across a sparse `𝔽₂` system (`restrictSystem`) is polynomial-time. -/
-theorem computableInPolyTime_restrictSystem :
-    ComputableInPolyTime
-      (fun (((v, val), sys) : (ℕ × Bool) × List (List (List ℕ))) => restrictSystem v val sys)
-      (encProd (encProd encNat encBool) encSparseSystem) encSparseSystem := by
-  realize_ppt [restrictSystem]
-
-@[fun_prop]
-theorem computableInPolyTime_restrictSystem_apply {α : Type} {encIn : α ↪ List Bool}
-    {fv : α → ℕ} {fval : α → Bool} {fsys : α → List (List (List ℕ))}
-    (hv : ComputableInPolyTime fv encIn encNat)
-    (hval : ComputableInPolyTime fval encIn encBool)
-    (hsys : ComputableInPolyTime fsys encIn encSparseSystem) :
-    ComputableInPolyTime (fun x => restrictSystem (fv x) (fval x) (fsys x))
-      encIn encSparseSystem := by
-  exact computableInPolyTime_restrictSystem.comp ((hv.prod hval).prod hsys)
 
 end PolyTime
 

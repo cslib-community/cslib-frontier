@@ -67,7 +67,7 @@ end
 variable {g : ContextFreeGrammar T}
 
 /-- Concatenate two parse forests. -/
-def ParseForest.append {α β : List (Symbol T g.NT)} {u v : List T} :
+@[expose] def ParseForest.append {α β : List (Symbol T g.NT)} {u v : List T} :
     ParseForest g α u → ParseForest g β v → ParseForest g (α ++ β) (u ++ v)
   | .nil, fb => fb
   | .cons h t, fb => List.append_assoc _ _ _ ▸ .cons h (t.append fb)

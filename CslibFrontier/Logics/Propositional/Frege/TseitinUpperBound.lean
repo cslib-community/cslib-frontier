@@ -97,34 +97,17 @@ variable {V : Type*}
 @[expose] def xor (φ ψ : Formula V) : Formula V :=
   .and (imp φ (Proposition.neg ψ)) (imp (Proposition.neg φ) ψ)
 
-/-- Propositional Boolean constant (`⊤` for `true`, `⊥` for `false`). -/
-@[expose] def boolConst (b : Bool) : Formula V :=
-  if b then ⊤ else ⊥
-
 private theorem eval_xor (σ : V → Bool) (φ ψ : Formula V) :
     (xor φ ψ).eval σ = (φ.eval σ ^^ ψ.eval σ) := by
   simp only [xor, Proposition.neg, Proposition.eval_and_bool, Proposition.eval_imp_bool,
     Proposition.eval_bot_bool]
   cases φ.eval σ <;> cases ψ.eval σ <;> rfl
 
-private theorem eval_boolConst (σ : V → Bool) (b : Bool) :
-    (boolConst b : Formula V).eval σ = b := by
-  cases b <;> rfl
-
 /-- Formula size of `xor φ ψ`. -/
 theorem size_xor (φ ψ : Formula V) :
     (xor φ ψ).size = 2 * φ.size + 2 * ψ.size + 7 := by
   simp only [xor, Proposition.neg, Bot.bot, Proposition.size]
   omega
-
-private theorem size_boolConst (b : Bool) :
-    (boolConst b : Formula V).size = if b then 3 else 1 := by
-  cases b <;> rfl
-
-/-- Upper bound on the formula size of `boolConst b`. -/
-theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := by
-  rw [size_boolConst]
-  cases b <;> decide
 
 /-- Instantiate any 4-variable propositional tautology of symbol size `≤ 210` via quantitative
 Kalmár completeness (`derivableInSizeAndWidth_of_valid`). -/
@@ -147,7 +130,7 @@ theorem tpl_valid {V : Type*} {Γ : List (Formula V)}
     change A.size + (B.size + (D.size + (F.size + 0))) ≤ 4 * M
     omega
   have hts : (T.subst ![A, B, D, F]).size ≤ 210 * (M + 1) :=
-    (size_subst_le hf T).trans (Nat.mul_le_mul_right (M + 1) hsz)
+    (size_subst_le fun a _ => hf a).trans (Nat.mul_le_mul hsz (by omega))
   have hlen : atoms.length = 4 := rfl
   have h := derivableInSizeAndWidth_of_valid (Γ := Γ) atoms (by decide) ![A, B, D, F] T
     (fun a _ => by fin_cases a <;> decide) hvalid
