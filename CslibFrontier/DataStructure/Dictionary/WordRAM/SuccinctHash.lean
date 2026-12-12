@@ -312,7 +312,7 @@ theorem tsum_uniform_probeExcess_reducedPolyHash_le_five {U n_max : ℕ} (hnU : 
     (S : Finset (Fin U)) (u : Fin U) (hS : #(S.erase u) ≤ n_max) :
     (∑' θ : QuotHashSeed U n_max,
       (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ *
-        (probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 S u : ℝ≥0∞)) ≤ 5 := by
+        (probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot S u : ℝ≥0∞)) ≤ 5 := by
   classical
   let S_Q : Finset (Fin (2 ^ quotientBits U n_max)) :=
     (insert u (S.erase u)).image (quotientFin U n_max)
@@ -352,9 +352,13 @@ theorem tsum_uniform_probeExcess_reducedPolyHash_le_five {U n_max : ℕ} (hnU : 
         _ = (2 * 2 ^ (qBits U n_max - 1)) * 2 ^ (3 * hashB n_max) := by ring
     simpa [ReducedTopSeed] using
       Nat.le_of_mul_le_mul_right hmul (Nat.two_pow_pos (3 * hashB n_max))
-  simpa using tsum_uniform_probeExcess_twoStage_le
+  have hle := tsum_uniform_probeExcess_twoStage_le
     (qOf := qStage1 U n_max) (H := polyStage2 U n_max) (C_bad := 2)
     (isKWiseIndependentHash_polyStage2 U n_max) S u hS G hG hbad
+  rw [← Equiv.tsum_eq ReducedPolySeed.equivProd] at hle
+  simpa only [ReducedPolySeed.equivProd, Equiv.coe_fn_mk,
+    PMF.uniformOfFintype_apply, Fintype.card_congr ReducedPolySeed.equivProd] using
+    hle.trans_eq (by norm_num)
 
 /-! ## Section 3: `bucketMapOfState`, `DictStateInv`, and probe-excess cardinality bounds -/
 
@@ -387,16 +391,16 @@ theorem mOfSeed_lt (U n_max : ℕ) (θ : QuotHashSeed U n_max) (q : ℕ) :
 
 theorem evalQuotHash_keyQuotient_eq (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
     evalQuotHash U n_max θ (keyQuotient (bucketBits n_max) u.val) =
-      polyStage2 U n_max θ.2 (qStage1 U n_max θ.1 u) :=
+      polyStage2 U n_max θ.bot (qStage1 U n_max θ.top u) :=
   rfl
 
 theorem feistelBucketHash_val_eq_hValOfSeed (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
-    (feistelBucketHash n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 u).val =
+    (feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u).val =
       feistelBucket (bucketBits n_max) (hValOfSeed U n_max θ) u.val := by
   rw [feistelBucketHash_val_eq_feistelBucket]; rfl
 
 theorem feistelLocalMicro_val_eq_mOfSeed (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
-    (feistelLocalMicro n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 u).val =
+    (feistelLocalMicro n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u).val =
       mOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val) := by
   dsimp only [feistelLocalMicro, mOfSeed, hValOfSeed]
   rw [Nat.shiftRight_eq_div_pow, evalQuotHash_keyQuotient_eq]
@@ -494,13 +498,13 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
     let m := mOfSeed U n_max θ q
     let gm := gmAt base U V w₀ n_max (hashSpace U w₀ n_max) s.mem
     (L b m).length ≤
-      1 + microCollCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + microCollCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u ∧
     bCount n_max gm b - effBucketCap n_max ≤
-      1 + bucketOvfCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + bucketOvfCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u ∧
     8 * (L b m).length + 6 * (bCount n_max gm b - effBucketCap n_max) ≤
-      14 + 8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      14 + 8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
   classical
   intro h1 b q m gm
@@ -526,8 +530,8 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
     if hj : j < bCount n_max gm b then ⟨uVal j, (hslot_key j hj).1⟩ else u
   have hkeyAt_props : ∀ j (hj : j < bCount n_max gm b),
       keyAt j ∈ Dictionary.dom s_abs ∧
-      feistelBucketHash n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 (keyAt j) =
-        feistelBucketHash n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 u ∧
+      feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot (keyAt j) =
+        feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u ∧
       keyQuotient (bucketBits n_max) (keyAt j).val = qSlot j := by
     intro j hj
     obtain ⟨hu_j, hdom, hb_j, hq_j⟩ := hslot_key j hj
@@ -541,10 +545,10 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
       ((heq ▸ (hkeyAt_props j₁ hj₁).2.2).symm.trans (hkeyAt_props j₂ hj₂).2.2)
   -- Bound 1: micro-chain length
   have hlen : (L b m).length ≤
-      1 + microCollCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + microCollCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
     rw [← List.toFinset_card_of_nodup (hinv.hchains.1 b hb m hm).nodup]
-    refine card_microSlots_le (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+    refine card_microSlots_le (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
       (Dictionary.dom s_abs) u (L b m).toFinset keyAt ?_ ?_
     · intro j₁ hj₁ j₂ hj₂ heq
       exact hkeyAt_inj j₁ (((hinv.hchain_mem b hb m hm j₁).mp (List.mem_toFinset.mp hj₁)).1) j₂
@@ -552,13 +556,13 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
     · intro j hj
       obtain ⟨hj_lt, _, hm_j⟩ := (hinv.hchain_mem b hb m hm j).mp (List.mem_toFinset.mp hj)
       obtain ⟨hdom, hb_eq, hq_eq⟩ := hkeyAt_props j hj_lt
-      refine ⟨hdom, (feistelMicroHash_eq_iff n_max _ _ θ.2 (keyAt j) u).mpr ⟨hb_eq, Fin.ext ?_⟩⟩
+      refine ⟨hdom, (feistelMicroHash_eq_iff n_max _ _ θ.bot (keyAt j) u).mpr ⟨hb_eq, Fin.ext ?_⟩⟩
       simpa only [feistelLocalMicro_val_eq_mOfSeed, hq_eq] using hm_j
   -- Bound 2: bucket overflow
   have hovf : bCount n_max gm b - effBucketCap n_max ≤
-      1 + bucketOvfCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + bucketOvfCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
-    refine bucketOverflow_le (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+    refine bucketOverflow_le (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
       (Dictionary.dom s_abs) u (fun j : Fin (bCount n_max gm b) => keyAt j.val) ?_ ?_
     · exact fun j₁ j₂ heq => Fin.ext (hkeyAt_inj j₁.val j₁.isLt j₂.val j₂.isLt heq)
     · exact fun j => ⟨(hkeyAt_props j.val j.isLt).1, (hkeyAt_props j.val j.isLt).2.1⟩
@@ -1072,7 +1076,7 @@ theorem queryWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog = s_abs u ∧
     memoryCost prog s ≤
-      26 + 8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      26 + 8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
   intro h_q d prog
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -1113,7 +1117,7 @@ theorem insertWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     DictStateInv U V w₀ n_max base θ (Function.update s_abs u (some v)) s' ∧
     memoryCost prog s + 66 * slotPotential n_max gm' ≤
       66 * slotPotential n_max gm₀ + 184 +
-        8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+        8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
           (Dictionary.dom s_abs) u := by
   intro h_q d prog s' gm₀ gm'
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -1179,7 +1183,7 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
       DictStateInv U V w₀ n_max base θ (Function.update s_abs u none) s' ∧
       memoryCost prog_prep s + memoryCost prog_fin s + 66 * slotPotential n_max gm' ≤
         66 * slotPotential n_max gm₀ + 270 +
-          8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+          8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
             (Dictionary.dom s_abs) u := by
   intro h_q d_prep prog_prep
   obtain ⟨L, hb_inv⟩ := hinv.hbucket

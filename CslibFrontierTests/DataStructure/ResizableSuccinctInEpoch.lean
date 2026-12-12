@@ -270,7 +270,7 @@ def s_abs_one : Dictionary.State 2 :=
 
 /-- Quotient hash seed for `U = 2, N = 1`. -/
 def θ_one : QuotHashSeed 2 1 :=
-  (⟨0, by decide⟩, fun _ => ⟨0, Nat.two_pow_pos _⟩)
+  ⟨⟨0, by decide⟩, fun _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 /-- Reference fixed-capacity memory state for `n = 1`. -/
 def testFixMem (a : ℕ) : ℕ :=
@@ -829,4 +829,32 @@ example (U V N n : ℕ) :
 example (U V w N n : ℕ) :
     compactedItemWords U V w N n = packedWords n (quotientBits U N + valBits V) w := by
   rfl
+
+-- `ReducedPolySeed` executable `DecidableEq`, `Fintype.card`, and `equivProd` bridge checks.
+private def sampleReducedPolySeed : ReducedPolySeed 2 1 1 1 :=
+  { top := ⟨0, by decide⟩, bot := fun _ => ⟨0, Nat.two_pow_pos _⟩ }
+
+example : sampleReducedPolySeed = ⟨⟨0, by decide⟩, fun _ => ⟨0, Nat.two_pow_pos _⟩⟩ := by decide
+
+example : sampleReducedPolySeed ≠ { sampleReducedPolySeed with top := ⟨1, by decide⟩ } := by
+  decide
+
+example :
+    sampleReducedPolySeed ≠
+      { sampleReducedPolySeed with
+        bot := fun _ =>
+          ⟨1, Nat.one_lt_two_pow
+            (Nat.mul_pos Nat.zero_lt_two (Nat.pow_pos (by decide))).ne'⟩ } := by
+  decide
+
+example : Fintype.card (ReducedPolySeed 2 1 1 0) = 2 := by decide
+
+example : Fintype.card (ReducedPolySeed 2 1 1 1) = 8 := by
+  rw [Fintype.card_congr ReducedPolySeed.equivProd, Fintype.card_prod, Fintype.card_fun,
+    Fintype.card_fin, Fintype.card_fin, Fintype.card_fin]
+  unfold reducedTrinomialDeg reducedTrinomialStep reducedTargetBits trinomialStepAux
+  decide
+
+example (θ : ReducedPolySeed 2 1 1 1) :
+    ReducedPolySeed.equivProd.symm (ReducedPolySeed.equivProd θ) = θ := rfl
 

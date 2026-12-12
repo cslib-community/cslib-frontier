@@ -171,7 +171,7 @@ private theorem inEpochOpCode_rename_active_demonicExec {U V w N n n_init base :
       steps + inEpochPotential U w N base z ≤
         inEpochPotential U w N base x + inEpochBaseCharge +
           (12 * inEpochFactor) *
-            probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2
+            probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
               (Dictionary.dom s_abs) (opKey o) := by
   obtain ⟨y, steps, hex, hdec, hyb, hyf, hsplit_y, hy_base, hbelow, hcost⟩ :=
     inEpochOpCode_active_demonicExec o (hx.comap epochEmb) hn hev hval hfr hsplit
@@ -814,7 +814,7 @@ private def StepCert (U V w base : ℕ) (st : EpochState U) (ls : LatentSeed U) 
         ((resizableBaseCharge : ℝ≥0∞) +
           if 0 < n then
             (12 * inEpochFactor : ℝ≥0∞) *
-              (probeExcess st.cap (qStage1 U st.cap θ.1) (polyStage2 U st.cap) θ.2
+              (probeExcess st.cap (qStage1 U st.cap θ.top) (polyStage2 U st.cap) θ.bot
                 (Dictionary.dom st.dict) (opKey o) : ℝ≥0∞)
           else 0)
 
@@ -935,8 +935,8 @@ private theorem of_pure {c : RCode .exact rResize} {T : ℕ}
       resizablePotential U w st.cap (Dictionary.dom st.dict).card st.initCount base x₀ +
         resizableBaseCharge +
           if 0 < (Dictionary.dom st.dict).card then
-            12 * inEpochFactor * probeExcess st.cap (qStage1 U st.cap (ls.seedAt st.cap).1)
-              (polyStage2 U st.cap) (ls.seedAt st.cap).2 (Dictionary.dom st.dict) (opKey o)
+            12 * inEpochFactor * probeExcess st.cap (qStage1 U st.cap (ls.seedAt st.cap).top)
+              (polyStage2 U st.cap) (ls.seedAt st.cap).bot (Dictionary.dom st.dict) (opKey o)
           else 0) :
     StepCert U V w base st ls o x₀ k c x := by
   refine ⟨PMF.pure q, T, (ExecRCodeDist.of_demonicExec hex).congr_dist (by simp) le_rfl,
@@ -1254,7 +1254,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
           ((resizableBaseCharge : ℝ≥0∞) +
             if 0 < n then
               (12 * inEpochFactor : ℝ≥0∞) *
-                (probeExcess st.cap (qStage1 U st.cap θ.1) (polyStage2 U st.cap) θ.2
+                (probeExcess st.cap (qStage1 U st.cap θ.top) (polyStage2 U st.cap) θ.bot
                   (Dictionary.dom st.dict) (opKey o) : ℝ≥0∞)
             else 0) := by
   suffices h : StepCert U V w base st ls o x 0 resizableOpCode x by
@@ -1619,7 +1619,7 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
     simp_rw [Cslib.Probability.PMF.tsum_map_mul]
     rw [← tsum_add]; simp_rw [← mul_add]
     let prFn (θ₀ : QuotHashSeed U st.cap) : ℝ≥0∞ :=
-      (probeExcess st.cap (qStage1 U st.cap θ₀.1) (polyStage2 U st.cap) θ₀.2
+      (probeExcess st.cap (qStage1 U st.cap θ₀.top) (polyStage2 U st.cap) θ₀.bot
         (Dictionary.dom st.dict) (opKey o) : ℝ≥0∞)
     have hpot_prep (t : SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)) :
         resizablePotential U w st.cap n st.initCount base (P.prepare resizableEncode o t.data) =
