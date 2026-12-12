@@ -45,6 +45,9 @@ through a union tree.
 * `Cslib.Circuits.Fusion.ecomplexityFrom_le_pairCoverComplexity_sq`: the minimum AND cost is at
   most the square of unrestricted cover complexity.
 
+* `Cslib.Circuits.Fusion.PairClosureCompiler.exists_circuit_of_levels`: an original refinement
+  using a sum of squares for any topologically ordered partition of the pair dependencies.
+
 ## References
 
 * [B. P. Cavalar and I. C. Oliveira, *Boolean Circuit Complexity and Two-Dimensional Cover
@@ -95,15 +98,15 @@ private theorem readState_congr_point {s t : Fin pairs.length → Set U} {point 
   change (_ ∨ _ ∨ ∃ j, _ ∧ point ∈ s j) ↔ (_ ∨ _ ∨ ∃ j, _ ∧ point ∈ t j)
   simp only [h]
 
-private theorem finite_chain_stable {m : ℕ} (a : ℕ → Finset (Fin m)) (ha : Monotone a)
+private theorem finite_chain_stable {t : ℕ} (m : ℕ) (a : ℕ → Finset (Fin t)) (ha : Monotone a)
+    (hb : ∀ k, (a k).card ≤ m)
     (hstep : ∀ k, a k = a (k + 1) → a (k + 1) = a (k + 2)) : a m = a (m + 1) := by
   have hanti : Antitone fun k => m - (a k).card :=
     fun _ _ hkl => Nat.sub_le_sub_left (Finset.card_le_card (ha hkl)) m
   have heq (k : ℕ) (h : m - (a k).card = m - (a (k + 1)).card) : a k = a (k + 1) := by
     refine Finset.eq_of_subset_of_card_le (ha (Nat.le_succ k)) ?_
-    have := Finset.card_le_univ (a k)
-    have := Finset.card_le_univ (a (k + 1))
-    simp only [Fintype.card_fin] at *
+    have := hb k
+    have := hb (k + 1)
     lia
   obtain ⟨k, hk, hstable⟩ := Nat.stabilises_of_antitone hanti fun k h => by rw [hstep k (heq k h)]
   exact heq m <| (hstable m (by lia)).trans
@@ -130,7 +133,8 @@ theorem stages_stable :
     exact and_congr (readState_congr_point target input pairs hpt _)
       (readState_congr_point target input pairs hpt _)
   simpa only [a, Finset.mem_filter, Finset.mem_univ, true_and] using
-    Finset.ext_iff.mp (finite_chain_stable a ha hstep) j
+    Finset.ext_iff.mp (finite_chain_stable pairs.length a ha
+      (fun k => by simpa using Finset.card_le_univ (a k)) hstep) j
 
 /-- All finite propagation stages are contained in the generated pair values. -/
 private theorem stages_le_pairValues (k : ℕ) :
@@ -198,6 +202,180 @@ theorem eval_stageCircuit (k : ℕ) :
     rw [houtput]
     simp only [circuit_simps, roundCircuit, Fin.append_comp_castAdd, eval_updateCircuit, hrestrict]
     rfl
+
+/-- Carry the pair wires through a prescribed sequence of local rounds. -/
+private theorem compile_rounds (b : Finset (Fin pairs.length))
+    (c : Circuit Monotone.signature n (pairs.length + 1))
+    (x : ℕ → Fin pairs.length → Set U)
+    (hc : c.eval (Monotone.setInterpretation U) input ∘ Fin.castSucc = x 0)
+    (hnext : ∀ k i, x (k + 1) i = if i ∈ b then step target input pairs (x k) i else x k i)
+    (k : ℕ) : ∃ d : Circuit Monotone.signature n (pairs.length + 1),
+      d.program.cost Monotone.andCost = c.program.cost Monotone.andCost + k * b.card ∧
+      d.eval (Monotone.setInterpretation U) input ∘ Fin.castSucc = x k := by
+  let g (i : Fin pairs.length) : Formula Monotone.signature (n + (pairs.length + 1)) :=
+    if i ∈ b then updateFormula target input pairs i.castSucc
+    else .input (Fin.natAdd n i.castSucc)
+  let r := Circuit.pi fun j =>
+    (Fin.lastCases (motive := fun _ => Formula Monotone.signature (n + (pairs.length + 1)))
+      (Monotone.const false) g j).toCircuit
+  have hr : r.program.cost Monotone.andCost = b.card := by
+    unfold r
+    rw [Circuit.cost_program_pi, Fin.sum_univ_castSucc]
+    simp [g, Formula.cost_toCircuit, apply_ite, updateFormula, Monotone.and, Fin.sum_univ_two,
+      cost_readFormula, Monotone.const, ← Finset.card_filter, Finset.filter_mem_eq_inter]
+  induction k with
+  | zero => exact ⟨c, by simp, hc⟩
+  | succ k ih =>
+    obtain ⟨d, hd, he⟩ := ih
+    refine ⟨r.comp ((Circuit.wiring Monotone.signature id).append d), ?_, ?_⟩
+    · rw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_wiring,
+        zero_add, hd, hr, Nat.succ_mul, add_assoc]
+    · funext i
+      rw [Function.comp_apply, hnext]
+      by_cases hi : i ∈ b
+      · simp [r, g, hi, updateFormula, Monotone.and, eval_readFormula, he, step]
+      · simp [r, g, hi, ← he]
+
+/-- Iterate a single block with all other pair values frozen. Each local round compiles only
+the conjunctions in the block, forwarding the other wires. -/
+private theorem compile_block (b : Finset (Fin pairs.length))
+    (c : Circuit Monotone.signature n (pairs.length + 1))
+    (s : Fin pairs.length → Set U)
+    (hc : c.eval (Monotone.setInterpretation U) input ∘ Fin.castSucc = s)
+    (hzero : ∀ i ∈ b, s i = ∅) (hs : s ≤ pairValues target input pairs) :
+    ∃ (d : Circuit Monotone.signature n (pairs.length + 1)) (t : Fin pairs.length → Set U),
+      d.program.cost Monotone.andCost = c.program.cost Monotone.andCost + b.card ^ 2 ∧
+      d.eval (Monotone.setInterpretation U) input ∘ Fin.castSucc = t ∧
+      t ≤ pairValues target input pairs ∧ (∀ i ∉ b, t i = s i) ∧
+      ∀ i ∈ b, step target input pairs t i ⊆ t i := by
+  classical
+  let f (x : Fin pairs.length → Set U) (i : Fin pairs.length) :=
+    if i ∈ b then step target input pairs x i else x i
+  let x (k : ℕ) := f^[k] s
+  have hnext (k : ℕ) : x (k + 1) = f (x k) := Function.iterate_succ_apply' _ _ _
+  have off (k : ℕ) (i) (hi : i ∉ b) : x k i = s i := by
+    induction k with
+    | zero => rfl
+    | succ k ih => rw [hnext, show f (x k) i = x k i from if_neg hi, ih]
+  have onBlock (k : ℕ) (i) (hi : i ∈ b) :
+      x (k + 1) i = step target input pairs (x k) i := by
+    rw [hnext]
+    exact if_pos hi
+  have hx : Monotone x := by
+    apply monotone_nat_of_le_succ
+    intro k
+    induction k with
+    | zero =>
+      intro i
+      by_cases hi : i ∈ b
+      · change s i ⊆ _
+        rw [hzero i hi]
+        exact Set.empty_subset _
+      · exact (off 1 i hi).symm.le
+    | succ k ih =>
+      intro i
+      by_cases hi : i ∈ b
+      · rw [onBlock k i hi, onBlock (k + 1) i hi]
+        exact step_mono target input pairs ih i
+      · exact ((off _ i hi).trans (off _ i hi).symm).le
+  have hle (k : ℕ) : x k ≤ pairValues target input pairs := by
+    induction k with
+    | zero => exact hs
+    | succ k ih =>
+      intro i
+      by_cases hi : i ∈ b
+      · rw [onBlock k i hi]
+        simpa only [step, readState_pairValues, pairValues] using
+          step_mono target input pairs ih i
+      · rw [off _ i hi]
+        exact hs i
+  have stable (i) (hi : i ∈ b) : step target input pairs (x b.card) i ⊆ x b.card i := by
+    intro p hp
+    let a (k : ℕ) := b.filter fun j => p ∈ x k j
+    have ha : Monotone a := fun _ _ h _ hj => Finset.mem_filter.mpr
+      ((Finset.mem_filter.mp hj).imp_right (hx h _ ·))
+    have he (k : ℕ) (h : a k = a (k + 1)) : a (k + 1) = a (k + 2) := by
+      have hpt (j) : p ∈ x k j ↔ p ∈ x (k + 1) j := by
+        by_cases hj : j ∈ b
+        · simpa only [a, Finset.mem_filter, hj, true_and] using Finset.ext_iff.mp h j
+        · rw [off _ j hj, off _ j hj]
+      ext j
+      by_cases hj : j ∈ b
+      · simp only [a, Finset.mem_filter, hj, true_and]
+        rw [onBlock k j hj, onBlock (k + 1) j hj]
+        exact and_congr (readState_congr_point target input pairs hpt _)
+          (readState_congr_point target input pairs hpt _)
+      · simp [a, hj]
+    have h := finite_chain_stable b.card a ha (fun _ => Finset.card_filter_le b _) he
+    rw [← onBlock b.card i hi] at hp
+    have hi' : i ∈ a (b.card + 1) := Finset.mem_filter.mpr ⟨hi, hp⟩
+    rw [← h] at hi'
+    exact (Finset.mem_filter.mp hi').2
+  obtain ⟨d, hd, he⟩ := compile_rounds target input pairs b c x hc
+    (fun k i => congrFun (hnext k) i) b.card
+  exact ⟨d, x b.card, by rw [hd, pow_two], he, hle _, off _, stable⟩
+
+/-- Original blockwise compilation. Give each pair a level below `m`, increasing weakly
+along dependencies through either free union. A topological numbering of strongly connected
+components is one such choice. Each level costs the square of its own cardinality. -/
+theorem exists_circuit_of_levels (level : Fin pairs.length → ℕ) (m : ℕ)
+    (hlevel : ∀ i, level i < m)
+    (hdep : ∀ i j, (pairs.get i).1 ∩ (pairs.get i).2 ⊆ (pairs.get j).1 ∨
+      (pairs.get i).1 ∩ (pairs.get i).2 ⊆ (pairs.get j).2 → level i ≤ level j) :
+    ∃ c : Circuit Monotone.signature n 1,
+      c.program.cost Monotone.andCost =
+        ∑ k ∈ Finset.range m, (Finset.univ.filter fun i => level i = k).card ^ 2 ∧
+      c.eval (Monotone.setInterpretation U) input = fun _ => pairClosure target input pairs ∅ := by
+  have build (k : ℕ) :
+      ∃ (c : Circuit Monotone.signature n (pairs.length + 1)) (s : Fin pairs.length → Set U),
+        c.program.cost Monotone.andCost =
+          ∑ l ∈ Finset.range k, (Finset.univ.filter fun i => level i = l).card ^ 2 ∧
+        c.eval (Monotone.setInterpretation U) input ∘ Fin.castSucc = s ∧
+        s ≤ pairValues target input pairs ∧ (∀ i, k ≤ level i → s i = ∅) ∧
+        ∀ i, level i < k → step target input pairs s i ⊆ s i := by
+    induction k with
+    | zero =>
+      refine ⟨Circuit.pi (fun _ => (Monotone.const false :
+        Formula Monotone.signature n).toCircuit), ⊥, ?_, ?_, bot_le, fun _ _ => rfl,
+        fun _ h => (Nat.not_lt_zero _ h).elim⟩
+      · simp [Circuit.cost_program_pi, Formula.cost_toCircuit, Monotone.const]
+      · funext i
+        simp [Monotone.const]
+    | succ k ih =>
+      obtain ⟨c, s, hc, he, hs, hz, hclosed⟩ := ih
+      let b := Finset.univ.filter fun i => level i = k
+      have mem (i) : i ∈ b ↔ level i = k := by simp [b]
+      obtain ⟨d, t, hd, het, ht, hoff, hon⟩ := compile_block target input pairs b c s he
+        (fun i hi => hz i ((mem i).mp hi).ge) hs
+      refine ⟨d, t, by rw [hd, hc, Finset.sum_range_succ], het, ht, ?_, ?_⟩
+      · intro i hi
+        rw [hoff i (by rw [mem]; omega), hz i (by omega)]
+      · intro j hj
+        by_cases h : level j = k
+        · exact hon j ((mem j).mpr h)
+        have old : level j < k := by omega
+        have read (a : Set ↥(targetᶜ))
+            (ha : ∀ i, (pairs.get i).1 ∩ (pairs.get i).2 ⊆ a → level i ≤ level j) :
+            readState target input pairs t a ⊆ readState target input pairs s a := by
+          rintro p (hu | hi | ⟨i, hi, hp⟩)
+          · exact Or.inl hu
+          · exact Or.inr (Or.inl hi)
+          · have hil := ha i hi
+            rw [hoff i (by rw [mem]; omega)] at hp
+            exact Or.inr (Or.inr ⟨i, hi, hp⟩)
+        rw [hoff j (mt (mem j).mp h)]
+        exact (Set.inter_subset_inter (read _ fun i hi => hdep i j (.inl hi))
+          (read _ fun i hi => hdep i j (.inr hi))).trans (hclosed j old)
+  obtain ⟨c, s, hc, he, hs, _, hclosed⟩ := build m
+  have hread := le_antisymm ((readState_mono target input pairs hs).trans_eq
+    (readState_pairValues target input pairs))
+    (pairClosure_le_readState target input pairs s fun i => hclosed i (hlevel i))
+  refine ⟨(readFormula target input pairs ∅).toCircuit.comp
+    ((Circuit.wiring Monotone.signature id).append c), ?_, ?_⟩
+  · rw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_wiring,
+      zero_add, Formula.cost_toCircuit, cost_readFormula, add_zero, hc]
+  · funext i
+    simp [eval_readFormula, he, hread]
 
 /-- A union tree has one disjunction per argument and its seed constant. -/
 theorem size_joinFormula {r : ℕ} (seed : Bool) (fs : List (Formula Monotone.signature r)) :
