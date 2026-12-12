@@ -269,7 +269,7 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
           (by rw [hg₁_w, List.mem_range'_1]; omega)
         obtain ⟨p₀, q₀, hp₀, hpq₀, hq₀, hg₁_pq⟩ := (ancMul_range_and_card c.program (u r) (T r)
           (T (r + 1) - T r) (hseg r hrD).rightWord).1 g₁ hg₁_ur
-        obtain ⟨rfl, hlen⟩ := range'_eq_range'_iff (by omega) (hg₁_w.symm.trans hg₁_pq)
+        obtain ⟨rfl, hlen⟩ := (range'_eq_range'_iff (by omega)).mp (hg₁_w.symm.trans hg₁_pq)
         obtain rfl : r = d := by
           by_contra hne_rd
           rcases lt_or_gt_of_ne hne_rd with h | h
