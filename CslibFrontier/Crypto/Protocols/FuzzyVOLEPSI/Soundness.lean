@@ -35,6 +35,19 @@ that decoding, hence the whole evaluation, is exactly uniform.
 These are original analyses of a construction after [vanBaarsenPu2025], not statements of the
 paper's theorems.
 
+## Scope
+
+Tracked under `#14000`:
+
+* **Ideal-VOLE hybrid:** all bounds live in `execDist`, which draws correlations from
+  `voleIdealDist` rather than a concrete VOLE realization.
+* **Component hypotheses:** soundness assumes `ActiveRowsInjective` on the first-layer OKVS and
+  `HasSlack (2 * δ + 1)` on the second-layer OKVS (both discharged for the concrete polynomial
+  OKVS instance below).
+* **Caller-supplied cells and deferred properties:** queries take explicit target cells `G`;
+  bounding the failure probability of the second-layer rank hypothesis `hQ` in `Basic.lean`,
+  receiver-side view analysis, and general `L_p` distance sharing live in follow-up modules.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FuzzyVOLEPSI.ActiveRowsInjective`: the first-layer OKVS gives distinct
@@ -61,36 +74,34 @@ open scoped ENNReal Cslib.Probability.PMF
 
 namespace Cslib.Crypto.Protocols.FuzzyVOLEPSI
 
-variable {F : Type} [Field F] {d mP mQ nX nY : ℕ}
-
 /-- The first-layer OKVS gives distinct rows to distinct active keys of every coordinate `j`: the
-sender's cell keys and the receiver's window keys `(G k, coordWindow δ (Y k j) i)`. -/
-@[expose] def ActiveRowsInjective (O_P : LinearOKVS (CellKey d) F mP) (δ : ℕ)
-    (X : Fin nX → Fin d → ℤ) (Y G : Fin nY → Fin d → ℤ) : Prop :=
+sender's cell keys and the receiver's window keys `⟨G k, coordWindow δ (Y k j) i⟩`. -/
+@[expose] def ActiveRowsInjective {R : Type} {d mP nX nY : ℕ} (O_P : LinearOKVS (CellKey d) R mP)
+    (δ : ℕ) (X : Fin nX → Fin d → ℤ) (Y G : Fin nY → Fin d → ℤ) : Prop :=
   ∀ j, Set.InjOn O_P.row (Set.range (senderCellKeys δ X j) ∪
-    Set.range fun p : Fin nY × Fin (2 * δ + 1) ↦ (G p.1, coordWindow δ (Y p.1 j) p.2))
+    Set.range fun p : Fin nY × Fin (2 * δ + 1) ↦ ⟨G p.1, coordWindow δ (Y p.1 j) p.2⟩)
 
 section Soundness
 
-variable [Fintype F] {O_P : LinearOKVS (CellKey d) F mP} {H : CellKey d → F}
-  {O_Q : LinearOKVS F F mQ} {δ : ℕ} {X : Fin nX → Fin d → ℤ} {Y G : Fin nY → Fin d → ℤ}
-  {targets : Fin nY → F}
+variable {F : Type} [Field F] [Fintype F] {d mP mQ nX nY : ℕ}
+  {O_P : LinearOKVS (CellKey d) F mP} {H : CellKey d → F} {O_Q : LinearOKVS F F mQ} {δ : ℕ}
+  {X : Fin nX → Fin d → ℤ} {Y G : Fin nY → Fin d → ℤ} {targets : Fin nY → F}
 
 /-- A non-matching pair has a coordinate whose sender key misses every receiver window key. -/
 private theorem exists_cellKey_ne_of_not_mem [NeZero d] {a : Fin nX} {k : Fin nY}
     (h : (a, k) ∉ cellMatches δ X Y G) :
-    ∃ j, ∀ i, cellKey δ (X a) j ≠ (G k, coordWindow δ (Y k j) i) := by
+    ∃ j, ∀ i, cellKey δ (X a) j ≠ ⟨G k, coordWindow δ (Y k j) i⟩ := by
   simp only [cellMatches, Finset.mem_filter, Finset.mem_univ, true_and, not_and] at h
   by_cases hcell : gridCell δ (X a) = G k
   · obtain ⟨j, hj⟩ := not_forall.1 (mt distLinf_le_iff.2 (h hcell))
     refine ⟨j, fun i hi ↦ hj ?_⟩
-    exact (exists_coordWindow_eq_iff δ (Y k j) (X a j)).1 ⟨i, (congrArg Prod.snd hi).symm⟩
-  · exact ⟨0, fun _ hi ↦ hcell (congrArg Prod.fst hi)⟩
+    exact (exists_coordWindow_eq_iff δ (Y k j) (X a j)).1 ⟨i, (congrArg CellKey.coord hi).symm⟩
+  · exact ⟨0, fun _ hi ↦ hcell (congrArg CellKey.cell hi)⟩
 
 /-- Over round 1, the sender's OPRF key at `x` collides with the receiver's `i`-th key at a key
 with a different row with probability at most `1 / |F|`. -/
 private theorem round1_keyHit_le {x : Fin d → ℤ} {g : Fin d → ℤ} {t : ℤ} {j : Fin d}
-    {i : Fin (2 * δ + 1)} (hrow : O_P.row (g, coordWindow δ t i) ≠ O_P.row (cellKey δ x j)) :
+    {i : Fin (2 * δ + 1)} (hrow : O_P.row ⟨g, coordWindow δ t i⟩ ≠ O_P.row (cellKey δ x j)) :
     (round1Dist O_P H δ X).toOuterMeasure {pc |
       receiverOPRFKeys O_P H δ (pc.2 j) (pc.1 j) g t i = senderOPRFKey O_P δ (pc.2 j) x j} ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
@@ -98,7 +109,7 @@ private theorem round1_keyHit_le {x : Fin d → ℤ} {g : Fin d → ℤ} {t : �
   rw [PMF.toOuterMeasure_map_apply]
   have hpre : (P, ·) ⁻¹' {pc : (Fin d → Fin mP → F) × (Fin d → VOLECorrelation F mP) |
       receiverOPRFKeys O_P H δ (pc.2 j) (pc.1 j) g t i = senderOPRFKey O_P δ (pc.2 j) x j} =
-      (fun c ↦ c j) ⁻¹' {cj | senderOPRF O_P H cj (P j) (g, coordWindow δ t i) =
+      (fun c ↦ c j) ⁻¹' {cj | senderOPRF O_P H cj (P j) ⟨g, coordWindow δ t i⟩ =
         receiverOPRF O_P cj (cellKey δ x j)} := rfl
   rw [hpre, ← PMF.toOuterMeasure_map_apply, PMF.pi_map_eval]
   exact (voleIdealDist_senderOPRF_eq_receiverOPRF_prob O_P H (Or.inr hrow)).le
@@ -170,7 +181,7 @@ theorem dist_senderEval_uniform_le [NeZero d] (hOP : ActiveRowsInjective O_P δ 
           senderOPRFKey O_P δ (pc.2 j) (X a) j}) (c := (Fintype.card F : ℝ)⁻¹)
       (fun pc hpc ↦ ?_) fun i _ ↦ ?_).trans_eq ?_
     · simpa [good] using hpc
-    · have hrow : O_P.row (G k, coordWindow δ (Y k j) i) ≠ O_P.row (cellKey δ (X a) j) :=
+    · have hrow : O_P.row ⟨G k, coordWindow δ (Y k j) i⟩ ≠ O_P.row (cellKey δ (X a) j) :=
         fun heq ↦ hj i (hOP j (Or.inl ⟨a, rfl⟩) (Or.inr ⟨(k, i), rfl⟩) heq.symm)
       ennreal_to_real using round1_keyHit_le (H := H) (X := X) hrow
     · simp [div_eq_mul_inv]
@@ -222,7 +233,8 @@ section Witness
 local instance : Fact (Nat.Prime 29) := ⟨by norm_num⟩
 
 /-- A key hash into `ZMod 29` separating all keys of the instance below. -/
-private def witnessHash (p : CellKey 2) : ZMod 29 := ((5 * p.1 0 + 11 * p.1 1 + p.2 : ℤ) : ZMod 29)
+private def witnessHash (p : CellKey 2) : ZMod 29 :=
+  ((5 * p.cell 0 + 11 * p.cell 1 + p.coord : ℤ) : ZMod 29)
 
 /-- The first-layer polynomial OKVS over `ZMod 29` with two slots, keyed through `witnessHash`. -/
 private def witnessOP : LinearOKVS (CellKey 2) (ZMod 29) 2 where
@@ -235,26 +247,31 @@ private theorem witnessOP_activeRowsInjective :
   have hh : witnessHash k₁ = witnessHash k₂ := by
     simpa [witnessOP] using congrFun hrow 1
   clear hrow
+  rw [CellKey.ext_iff]
   revert hh
   rcases hk₁ with ⟨a, rfl⟩ | ⟨⟨k, i⟩, rfl⟩ <;> rcases hk₂ with ⟨b, rfl⟩ | ⟨⟨k', i'⟩, rfl⟩ <;>
     decide +revert
 
 /-- Non-vacuity: for `d = 2`, `δ = 1` over `ZMod 29`, the sender points `(0, 0), (4, 4)` and the
-queries `(1, 1), (2, 2)` (both in cell `(0, 0)`), with a four-slot polynomial OKVS in the second
-layer:
-1. some supported execution has right inverses in both layers, so the first sender point
-   evaluates the first query to its target `7`, and this pair is the only true match;
+queries `(1, 1), (2, 2)` (both in cell `(0, 0)`), with quadratic `H`, nonzero VOLE key `Δ = 1`,
+and a four-slot polynomial OKVS in the second layer:
+1. some supported execution with `(e.vole 0).delta ≠ 0` has right inverses in both layers, so the
+   first sender point evaluates the first query to its target `7`, and this pair is the only true
+   match;
 2. both soundness hypotheses hold, and the false-positive bound is `3 * 4 / 29 < 1`. -/
 private example :
-    (∃ e ∈ (execDist witnessOP (fun _ ↦ 1) (vandermondeOKVS (ZMod 29) 4) 1 ![![0, 0], ![4, 4]]
+    let H : CellKey 2 → ZMod 29 := fun k ↦ witnessHash k ^ 2
+    (∃ e ∈ (execDist witnessOP H (vandermondeOKVS (ZMod 29) 4) 1 ![![0, 0], ![4, 4]]
         ![![1, 1], ![2, 2]] ![0, 0] ![7, 13]).support,
+      (e.vole 0).delta ≠ 0 ∧
       senderEval witnessOP (vandermondeOKVS (ZMod 29) 4) 1 e ![0, 0] 0 = 7) ∧
     cellMatches 1 ![![0, 0], ![4, 4]] ![![1, 1], ![2, 2]] ![0, 0] = {(0, 0)} ∧
-    ((execDist witnessOP (fun _ ↦ 1) (vandermondeOKVS (ZMod 29) 4) 1 ![![0, 0], ![4, 4]]
+    ((execDist witnessOP H (vandermondeOKVS (ZMod 29) 4) 1 ![![0, 0], ![4, 4]]
         ![![1, 1], ![2, 2]] ![0, 0] ![7, 13]).toOuterMeasure
       {e | ∃ p ∈ matchOutput witnessOP (vandermondeOKVS (ZMod 29) 4) 1 e ![![0, 0], ![4, 4]]
         ![7, 13], p ∉ cellMatches 1 ![![0, 0], ![4, 4]] ![![1, 1], ![2, 2]] ![0, 0]}).toReal ≤
       12 / 29 := by
+  intro H
   set X : Fin 2 → Fin 2 → ℤ := ![![0, 0], ![4, 4]]
   set Y : Fin 2 → Fin 2 → ℤ := ![![1, 1], ![2, 2]]
   set G : Fin 2 → Fin 2 → ℤ := ![0, 0]
@@ -265,35 +282,41 @@ private example :
   · rw [hmatch, ZMod.card]
     norm_num [Finset.card_compl]
   have hP (j : Fin 2) :
-      ∃ R : Matrix (Fin 2) (Fin 2) (ZMod 29), witnessOP.rowMatrix (senderCellKeys 1 X j) * R = 1 :=
+      ∃ M : Matrix (Fin 2) (Fin 2) (ZMod 29), witnessOP.rowMatrix (senderCellKeys 1 X j) * M = 1 :=
     vandermondeOKVS_exists_rightInv (keys := witnessHash ∘ senderCellKeys 1 X j)
       (by fin_cases j <;> decide) le_rfl
-  obtain ⟨P, hPs⟩ := (PMF.pi fun j ↦
-    let M := witnessOP.rowMatrix (senderCellKeys 1 X j)
-    encodeDist M (rightInvOrZero M) ((fun _ ↦ 1) ∘ senderCellKeys 1 X j)).support_nonempty
-  let c : Fin 2 → VOLECorrelation (ZMod 29) 2 := fun _ ↦ voleSample 0 ![0, 1] 0
+  let P : Fin 2 → Fin 2 → ZMod 29 := fun _ ↦ ![0, 20]
+  have hPs : P ∈ (PMF.pi fun j ↦
+      let M := witnessOP.rowMatrix (senderCellKeys 1 X j)
+      encodeDist M (rightInvOrZero M) (H ∘ senderCellKeys 1 X j)).support :=
+    (PMF.mem_support_pi_iff _ _).2 fun j ↦
+      (mem_support_encodeDist_iff (mul_rightInvOrZero (hP j)) _ _).2 (by fin_cases j <;> decide)
+  let c : Fin 2 → VOLECorrelation (ZMod 29) 2 := fun _ ↦ voleSample ![3, 5] ![0, 1] 1
   have hc : c ∈ (PMF.pi fun _ ↦ voleIdealDist (ZMod 29) 2).support :=
     (PMF.mem_support_pi_iff _ _).2 fun _ ↦
       (mem_support_voleIdealDist_iff _).2 (valid_voleSample _ _ _)
-  obtain ⟨sq, hsq⟩ := (PMF.pi fun k ↦ queryDist witnessOP (fun _ ↦ 1)
+  obtain ⟨sq, hsq⟩ := (PMF.pi fun k ↦ queryDist witnessOP H
     (vandermondeOKVS (ZMod 29) 4) 1 (Y k) (G k) (![7, 13] k) P c).support_nonempty
   let e : FuzzyVOLEExec (ZMod 29) 2 2 4 2 := ⟨P, c, fun k ↦ (sq k).1, fun k ↦ (sq k).2⟩
-  have he : e ∈ (execDist witnessOP (fun _ ↦ 1) (vandermondeOKVS (ZMod 29) 4) 1 X Y G
-      ![7, 13]).support :=
+  have he : e ∈ (execDist witnessOP H (vandermondeOKVS (ZMod 29) 4) 1 X Y G ![7, 13]).support :=
     (PMF.mem_support_bind_iff _ _ _).2 ⟨(P, c), (PMF.mem_support_bind_iff _ _ _).2
       ⟨P, hPs, (PMF.mem_support_map_iff _ _ _).2 ⟨c, hc, rfl⟩⟩,
       (PMF.mem_support_map_iff _ _ _).2 ⟨sq, hsq, rfl⟩⟩
-  have hQ (j : Fin 2) : ∃ R : Matrix (Fin 4) (Fin 3) (ZMod 29),
+  have hQ (j : Fin 2) : ∃ M : Matrix (Fin 4) (Fin 3) (ZMod 29),
       (vandermondeOKVS (ZMod 29) 4).rowMatrix
-      (receiverOPRFKeys witnessOP (fun _ ↦ 1) 1 (e.vole j) (e.storeP j) (G 0) (Y 0 j)) * R = 1 := by
-    have hkeys : receiverOPRFKeys witnessOP (fun _ ↦ 1) 1 (e.vole j) (e.storeP j) (G 0) (Y 0 j) =
-        fun i ↦ witnessHash (G 0, coordWindow 1 (Y 0 j) i) := by
+      (receiverOPRFKeys witnessOP H 1 (e.vole j) (e.storeP j) (G 0) (Y 0 j)) * M = 1 := by
+    have hkeys : receiverOPRFKeys witnessOP H 1 (e.vole j) (e.storeP j) (G 0) (Y 0 j) =
+        fun i ↦ 21 * witnessHash ⟨G 0, coordWindow 1 (Y 0 j) i⟩ -
+          witnessHash ⟨G 0, coordWindow 1 (Y 0 j) i⟩ ^ 2 := by
       funext i
-      simp [e, c, receiverOPRFKeys, senderOPRF_eq _ _ (valid_voleSample _ _ _), receiverOPRF,
-        LinearOKVS.decode, witnessOP, dotProduct, Fin.sum_univ_two]
+      simp only [e, c, P, H, receiverOPRFKeys, senderOPRF_eq _ _ (valid_voleSample _ _ _),
+        receiverOPRF, LinearOKVS.decode, witnessOP, dotProduct, Fin.sum_univ_two, Matrix.cons_val,
+        voleSample_v, voleSample_delta, Fin.val_zero, pow_zero, Fin.val_one, pow_one]
+      ring
     rw [hkeys]
     exact vandermondeOKVS_exists_rightInv (by fin_cases j <;> decide) (by norm_num)
-  exact ⟨e, he, senderEval_eq_of_mem_support (a := 0) he (by decide) (by decide) hP hQ⟩
+  exact ⟨e, he, by simp [e, c],
+    senderEval_eq_of_mem_support (a := 0) he (by decide) (by decide) hP hQ⟩
 
 end Witness
 
