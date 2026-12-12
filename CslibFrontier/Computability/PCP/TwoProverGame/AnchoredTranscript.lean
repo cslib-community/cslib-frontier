@@ -64,6 +64,13 @@ def winsOnRest (j : Free) : Set (Rest j) :=
     (r.answers i).1 (r.answers i).2}
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+/-- Membership characterization for `winsOnRest`. -/
+theorem mem_winsOnRest_iff (j : Free) (r : Rest j) :
+    r ∈ winsOnRest G α C j ↔
+      ∀ i : C, (G.anchored α).accepts (r.questions i).1 (r.questions i).2
+        (r.answers i).1 (r.answers i).2 := by rfl
+
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 theorem preimage_winsOnRest (j : Free) :
     restTranscript C j ⁻¹' winsOnRest G α C j = winsOnChecked (A := A) (B := B) G α C := by
   ext ⟨⟨t, v⟩, u⟩
@@ -151,11 +158,11 @@ structure RestQuestions (X Y : Type*) {n : ℕ} (C : Finset (Fin n)) (j : {i : F
 local notation "Saved" => RestQuestions (Option X) (Option Y) C
 
 /-- Forget the selected message in the question information. -/
-def omitMessage (j : Free) (t : Info) : Saved j :=
+@[expose] def omitMessage (j : Free) (t : Info) : Saved j :=
   ⟨t.questions, fun i => t.halves i⟩
 
 /-- Forget the answers in the remaining transcript. -/
-def restQuestions (j : Free) (r : Rest j) : Saved j :=
+@[expose] def restQuestions (j : Free) (r : Rest j) : Saved j :=
   ⟨r.questions, r.halves⟩
 
 /-- Restore the unused message with a dummy value so that the full questions can be recombined. -/
@@ -165,6 +172,11 @@ def restQuestions (j : Free) (r : Rest j) : Saved j :=
 /-- The retained question information has a distribution independent of the selected pair. -/
 noncomputable def restQuestionsLaw (j : Free) : PMF (Saved j) :=
   (infoLaw G α C).map (omitMessage C j)
+
+omit [Fintype A] [Fintype B] in
+/-- Defining map formula for `restQuestionsLaw`. -/
+theorem restQuestionsLaw_eq (j : Free) :
+    restQuestionsLaw G α C j = (infoLaw G α C).map (omitMessage C j) := by rfl
 
 /-- Reconstruct the full question tuples from the retained information and a fixed selected
 pair. Other free coordinates are filled in from their own noisy messages. -/

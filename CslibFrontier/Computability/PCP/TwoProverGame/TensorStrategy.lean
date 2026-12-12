@@ -45,6 +45,16 @@ noncomputable def tensor :
   alice x := (S.alice x.1).kronecker (T.alice x.2)
   bob y := (S.bob y.1).kronecker (T.bob y.2)
 
+@[simp] theorem tensor_alice (x : X × X') :
+    (S.tensor T).alice x = (S.alice x.1).kronecker (T.alice x.2) := by rfl
+
+@[simp] theorem tensor_bob (y : Y × Y') :
+    (S.tensor T).bob y = (S.bob y.1).kronecker (T.bob y.2) := by rfl
+
+@[simp] theorem tensor_state_apply (i : ι × ι') (j : κ × κ') :
+    (S.tensor T).state (i, j) = S.state (i.1, j.1) * T.state (i.2, j.2) := by
+  exact prodState_apply S.state T.state ((i.1, j.1), (i.2, j.2))
+
 /-- The Born probability of a pair of independent outcomes is the product of their probabilities. -/
 theorem prob_tensor (x : X × X') (y : Y × Y') (a : A × A') (b : B × B') :
     (S.tensor T).prob x y a b = S.prob x.1 y.1 a.1 b.1 * T.prob x.2 y.2 a.2 b.2 := by

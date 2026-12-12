@@ -91,17 +91,34 @@ theorem observable_asymmetricLinearity
         (fun r => (cond (BitString.lexSwap c d) Prod.swap id r).1)).observable :=
   Measurement.observable_average _
 
-private theorem prob_asymmetricLinearity
+/-- Bob's measurement in the asymmetric strategy restores the sorted pair and is independent of
+the dummy string. -/
+theorem asymmetricLinearity_bob
+    (S : CommutingStrategy ((Fin n → Bool) × (Fin n → Bool)) ((Fin n → Bool) × (Fin n → Bool))
+      (Bool × Bool) (Bool × Bool) 𝒜) (q : (Fin n → Bool) × (Fin n → Bool)) :
+    S.asymmetricLinearity.bob q =
+      (S.bob (cond (BitString.lexSwap q.1 q.2) Prod.swap id q)).map
+        (cond (BitString.lexSwap q.1 q.2) Prod.swap id) := by rfl
+
+/-- Averaging Alice's point-role measurements gives the mean of the per-dummy mapped
+probabilities. -/
+theorem prob_asymmetricLinearity
     (S : CommutingStrategy ((Fin n → Bool) × (Fin n → Bool)) ((Fin n → Bool) × (Fin n → Bool))
       (Bool × Bool) (Bool × Bool) 𝒜) (c : Fin n → Bool)
     (q : (Fin n → Bool) × (Fin n → Bool)) (a : Bool) (b : Bool × Bool) :
-    S.asymmetricLinearity.prob c q a b = 𝔼 d, (S.withLinearityDummy d).prob c q a b := by
-  simp only [asymmetricLinearity, prob, Measurement.average, withLinearityDummy, map, Finset.expect]
+    S.asymmetricLinearity.prob c q a b =
+      𝔼 d, (S.map (fun x => cond (BitString.lexSwap x d) Prod.swap id (x, d))
+        (fun r => cond (BitString.lexSwap r.1 r.2) Prod.swap id r)
+        (fun x r => (cond (BitString.lexSwap x d) Prod.swap id r).1)
+        (fun r s => cond (BitString.lexSwap r.1 r.2) Prod.swap id s)).prob c q a b := by
+  simp only [asymmetricLinearity, prob, Measurement.average, withLinearityDummy, map,
+    Finset.expect, sortPair, unsortAnswer]
   have hcoeff (t : ℚ≥0) (z : ℂ) : ((t : ℂ) * z).re = t • z.re := by
     rw [← RCLike.ofReal_nnratCast (K := ℂ)]
     exact (Complex.re_ofReal_mul (t : ℝ) z).trans (NNRat.smul_def t z.re).symm
   rw [← NNRat.cast_smul_eq_nnqsmul ℂ, smul_mul_assoc, map_smul, sum_mul, map_sum, smul_eq_mul,
     hcoeff, Complex.re_sum]
+  rfl
 
 private theorem linearityTestProb_asymmetricLinearity
     (S : CommutingStrategy ((Fin n → Bool) × (Fin n → Bool)) ((Fin n → Bool) × (Fin n → Bool))
@@ -112,7 +129,7 @@ private theorem linearityTestProb_asymmetricLinearity
   unfold linearityTestProb
   refine expect_congr rfl fun k _ => expect_congr rfl fun a _ => expect_congr rfl fun b _ => ?_
   simp_rw [expect_sum_comm, prob_asymmetricLinearity]
-  exact sum_congr rfl fun γ _ => sum_congr rfl fun r _ => by split_ifs <;> simp
+  exact sum_congr rfl fun γ _ => sum_congr rfl fun r _ => by split_ifs <;> first | rfl | simp
 
 omit [Module ℚ≥0 𝒜] [PosSMulMono ℚ≥0 𝒜] in
 private theorem symmetricLinearityRound_eq
@@ -172,6 +189,15 @@ section CStar
 variable [CStarAlgebra 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
   [Module ℚ≥0 𝒜] [PosSMulMono ℚ≥0 𝒜]
 
+/-- Bob's measurements remain projective in the asymmetric linearity strategy when the underlying
+Bob measurements are projective. -/
+theorem isProjective_asymmetricLinearity_bob
+    (S : CommutingStrategy ((Fin n → Bool) × (Fin n → Bool)) ((Fin n → Bool) × (Fin n → Bool))
+      (Bool × Bool) (Bool × Bool) 𝒜)
+    (hB : ∀ q, (S.bob q).IsProjective) (q : (Fin n → Bool) × (Fin n → Bool)) :
+    (S.asymmetricLinearity.bob q).IsProjective := by
+  exact (hB _).map _
+
 /-- If the symmetric game rejects with probability at most `ε`, either player's observable
 averaged over the dummy has triple-product correlation at least `1 - 12ε - 2√(24ε)`.
 The pair measurements are projective on both sides, since either player can play that role. -/
@@ -200,8 +226,8 @@ theorem one_sub_le_expect_re_apply_mul_mul_of_symmetricLinearityGame
       linarith [hmax S.swap]
   have hpair (q : (Fin n → Bool) × (Fin n → Bool)) : (T.bob q).IsProjective := by
     cases roles
-    · exact (hA (sortPair q)).map _
-    · exact (hB (sortPair q)).map _
+    · exact S.swap.isProjective_asymmetricLinearity_bob hA q
+    · exact S.isProjective_asymmetricLinearity_bob hB q
   have h := T.one_sub_le_expect_re_apply_mul_mul_of_linearityTest hpair hscore
   rwa [show 6 * (2 * ε) = 12 * ε by ring, show 12 * (2 * ε) = 24 * ε by ring] at h
 

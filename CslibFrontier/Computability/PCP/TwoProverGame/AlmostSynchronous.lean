@@ -45,6 +45,10 @@ variable [Fintype ι]
 noncomputable def spectralCutWeight (d : ι → ℝ) (s : Cuts) : ℝ :=
   diagonalCutWidth d s * s.val.card
 
+/-- Defining product formula for `spectralCutWeight`. -/
+theorem spectralCutWeight_eq (d : ι → ℝ) (s : Cuts) :
+    spectralCutWeight d s = diagonalCutWidth d s * s.val.card := by rfl
+
 /-- The totally mixed state on the cut, as a density matrix on the original space. -/
 @[expose] noncomputable def spectralCutDensity [DecidableEq ι] (s : Cuts) : Matrix ι ι ℂ :=
   (s.val.card : ℝ)⁻¹ • diagonal (fun i => if i ∈ s.val then (1 : ℂ) else 0)
@@ -159,15 +163,13 @@ omit [Fintype ι] in
 @[simp] theorem ofSpectralCut_alice_effect (s : Cuts)
     (M : X → Measurement A (Matrix {i : ι // i ∈ s.val} {i : ι // i ∈ s.val} ℂ))
     (x : X) (a : A) : ((ofSpectralCut s M).alice x).effect a = (M x).effect a := by
-  unfold ofSpectralCut
-  rw [ofSchmidt_alice_effect]
+  exact ofSchmidt_alice_effect _ _ _ _ x a
 
 omit [Fintype ι] in
 @[simp] theorem ofSpectralCut_bob_effect (s : Cuts)
     (M : X → Measurement A (Matrix {i : ι // i ∈ s.val} {i : ι // i ∈ s.val} ℂ))
     (x : X) (a : A) : ((ofSpectralCut s M).bob x).effect a = ((M x).effect a)ᵀ := by
-  unfold ofSpectralCut
-  rw [ofSchmidt_bob_effect]
+  exact ofSchmidt_bob_effect _ _ _ _ x a
 
 omit [Fintype ι] in
 theorem partialTraceRight_pureState_ofSpectralCut (s : Cuts)
@@ -193,8 +195,7 @@ theorem ofSpectralCut_prob_eq_trace (s : Cuts)
     (x y : X) (a b : A) :
     (ofSpectralCut s M).prob x y a b =
       (s.val.card : ℝ)⁻¹ * (Matrix.trace ((M x).effect a * (M y).effect b)).re := by
-  unfold ofSpectralCut
-  rw [prob_ofSchmidt_const _ (inv_nonneg.mpr (cut_card_pos s).le)]
+  exact prob_ofSchmidt_const _ (inv_nonneg.mpr (cut_card_pos s).le) _ _ x y a b
 
 omit [Fintype ι] in
 open scoped Matrix.Norms.L2Operator in
@@ -275,11 +276,7 @@ theorem exists_projective_spectral_mixture (d : ι → ℝ) (hd : ∀ i, 0 ≤ d
     simp_rw [T, ofSpectralCut_alice_effect, herr, ← sum_div]
     have hweight (s : Cuts) (c : ℝ) :
         spectralCutWeight d s * (c / (s.val.card : ℝ)) = diagonalCutWidth d s * c := by
-      unfold spectralCutWeight
-      rw [div_eq_mul_inv]
-      calc
-        _ = (diagonalCutWidth d s * s.val.card * (s.val.card : ℝ)⁻¹) * c := by ring
-        _ = _ := by rw [mul_card_inv_cancel]
+      rw [spectralCutWeight_eq, div_eq_mul_inv, mul_comm c, ← mul_assoc, mul_card_inv_cancel]
     simp_rw [hweight]
     dsimp only [δ]
     simp_rw [hagree]

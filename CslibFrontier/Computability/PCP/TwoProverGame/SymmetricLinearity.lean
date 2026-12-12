@@ -83,11 +83,9 @@ by the sampled choice even when candidate query strings coincide. -/
         linearityCheck k (cond (BitString.lexSwap a b) Prod.swap id pair) }
 
 instance {n : ℕ} (seed : SymmetricLinearitySeed n)
-    (alice bob : Bool × Bool) : Decidable ((symmetricLinearityGame n).accepts seed alice bob) := by
-  rcases seed with ⟨swapRoles, k, a, b, dummy⟩
-  unfold symmetricLinearityGame
-  dsimp only
-  infer_instance
+    (alice bob : Bool × Bool) : Decidable ((symmetricLinearityGame n).accepts seed alice bob) :=
+  match seed with
+  | ⟨_, _, _, _, _⟩ => inferInstanceAs (Decidable (_ = _))
 
 /-- Evaluating one additive Boolean function at both visible coordinates always passes,
 for every width and private seed. -/

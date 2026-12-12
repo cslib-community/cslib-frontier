@@ -170,6 +170,14 @@ noncomputable def observedCheckedAnswersBy {O : Type*} (S : RepeatedStrategy) (j
     let rest := restTranscript C j r
     ((observe (freeTrials C r j), restQuestions C j rest), rest.answers)
 
+/-- Defining pushforward formula for `observedCheckedAnswersBy`. -/
+theorem observedCheckedAnswersBy_eq_map {O : Type*} (S : RepeatedStrategy) (j : Free)
+    (observe : Trial → O) :
+    observedCheckedAnswersBy G α C S j observe =
+      (transcriptLaw G α C S).map fun r =>
+        let rest := restTranscript C j r
+        ((observe (freeTrials C r j), restQuestions C j rest), rest.answers) := by rfl
+
 /-- Disintegrate the original checked answers by the selected trial and retained information,
 then apply the requested observation to the selected trial. -/
 theorem observedCheckedAnswersBy_eq_bind {O : Type*} (S : RepeatedStrategy) (j : Free)
@@ -196,6 +204,10 @@ theorem observedCheckedAnswersBy_eq_bind {O : Type*} (S : RepeatedStrategy) (j :
 noncomputable def observedCheckedAnswers (S : RepeatedStrategy) (j : Free) :
     PMF ((PairQ × Saved j) × (C → A × B)) :=
   observedCheckedAnswersBy G α C S j Prod.snd
+
+/-- Specialize the observed-checked-answers law to keeping the selected question pair. -/
+theorem observedCheckedAnswers_eq (S : RepeatedStrategy) (j : Free) :
+    observedCheckedAnswers G α C S j = observedCheckedAnswersBy G α C S j Prod.snd := by rfl
 
 /-- The effect-based branch weight agrees with the conditional answer probability in
 the original sampler, given the selected question pair and retained question information. -/

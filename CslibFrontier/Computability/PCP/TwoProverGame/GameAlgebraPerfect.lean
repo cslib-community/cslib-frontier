@@ -103,12 +103,13 @@ def GameAlgebra.measurement (π : G.GameAlgebra →⋆ₐ[ℂ] B) (x : X) : Meas
     exact star_mul_self_nonneg _
   sum_effect := by rw [← map_sum, GameAlgebra.sum_effect, map_one]
 
+@[simp] theorem GameAlgebra.measurement_effect (π : G.GameAlgebra →⋆ₐ[ℂ] B) (x : X) (a : A) :
+    (GameAlgebra.measurement G π x).effect a = π (GameAlgebra.effect G x a) := by rfl
+
 /-- Representations send the game generators to projective measurements. -/
 theorem GameAlgebra.measurement_isProjective (π : G.GameAlgebra →⋆ₐ[ℂ] B) (x : X) :
-    (GameAlgebra.measurement G π x).IsProjective := by
-  intro a
-  change π (GameAlgebra.effect G x a) * π (GameAlgebra.effect G x a) = π (GameAlgebra.effect G x a)
-  rw [← map_mul, GameAlgebra.effect_mul_self]
+    (GameAlgebra.measurement G π x).IsProjective := fun a => by
+  simp only [measurement_effect, ← map_mul, GameAlgebra.effect_mul_self]
 
 /-- A tracial representation gives a pointwise perfect strategy through the GNS actions. -/
 theorem GameAlgebra.isPerfectCommuting_ofTracial (π : G.GameAlgebra →⋆ₐ[ℂ] B)
@@ -145,10 +146,8 @@ private theorem gns_faithful (τ : AlgState B) (hτ : τ.IsTracial) (P : X → M
   have hcomm (a : B) : Commute T (τ.gnsRight hτ (op a)) := by
     let R := τ.gnsRight hτ (op a)
     have hc : S.aliceAlgebra ≤ StarSubalgebra.centralizer ℂ {R} := by
-      refine S.aliceAlgebra_le
-        (by
-          rw [StarSubalgebra.coe_centralizer]
-          exact Set.isClosed_centralizer _) fun x b => ?_
+      refine S.aliceAlgebra_le (StarSubalgebra.coe_centralizer ℂ {R} ▸ Set.isClosed_centralizer _)
+        fun x b => ?_
       refine (StarSubalgebra.mem_centralizer_iff ℂ).mpr ?_
       rintro _ rfl
       dsimp only [S]
@@ -159,9 +158,9 @@ private theorem gns_faithful (τ : AlgState B) (hτ : τ.IsTracial) (P : X → M
     exact ((StarSubalgebra.mem_centralizer_iff ℂ).mp (hc z.property) R rfl).1.symm
   suffices hT : T = 0 from Subtype.ext hT
   refine τ.gns_ext fun a => ?_
-  have hpre : (τ.toPreGNS a : τ.toPositiveLinearMap.GNS) = τ.gnsRight hτ (op a) ξ := by
-    rw [show ξ = τ.toPreGNS 1 from rfl, τ.gnsRight_toPreGNS, one_mul]
-  rw [hpre, ← mul_apply_eq_comp, (hcomm a).eq, mul_apply_eq_comp, hξ, map_zero, zero_apply]
+  rw [show (τ.toPreGNS a : τ.toPositiveLinearMap.GNS) = τ.gnsRight hτ (op a) ξ from by
+    rw [show ξ = τ.toPreGNS 1 from rfl, τ.gnsRight_toPreGNS, one_mul], ← mul_apply_eq_comp,
+    (hcomm a).eq, mul_apply_eq_comp, hξ, map_zero, zero_apply]
 
 private theorem projective_of_synchronous_of_faithful
     (S : CommutingStrategy X X A A B) (hS : S.IsSynchronous) (hfaith : S.aliceState.IsFaithful)
@@ -212,11 +211,9 @@ theorem exists_faithful_tracial_representation (hG : G.IsSynchronous)
   let τ := S.aliceState
   let P := S.aliceMeasurements
   let T := CommutingStrategy.ofTracial τ hsyn.aliceState_isTracial P
-  have hprob (x y : X) (a b : A) : T.prob x y a b = S.prob x y a b := by
-    apply Complex.ofReal_injective
-    change ((CommutingStrategy.ofTracial τ hsyn.aliceState_isTracial P).prob x y a b : ℂ) = _
-    rw [CommutingStrategy.ofTracial_prob]
-    exact (hsyn.ofReal_prob_eq_aliceState x y a b).symm
+  have hprob (x y : X) (a b : A) : T.prob x y a b = S.prob x y a b := Complex.ofReal_injective
+    ((CommutingStrategy.ofTracial_prob _ _ _ x y a b).trans
+      (hsyn.ofReal_prob_eq_aliceState x y a b).symm)
   have hT : G.IsPerfectCommuting T := fun x y a b hr => (hprob x y a b).trans (hS x y a b hr)
   have hTs := hT.isSynchronous G hG
   have hfaith := gns_faithful τ hsyn.aliceState_isTracial P

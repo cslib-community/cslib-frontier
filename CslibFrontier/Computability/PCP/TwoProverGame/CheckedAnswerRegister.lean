@@ -85,11 +85,11 @@ noncomputable def checkedAnswerProductReference (p : L → PMF X) (r : PMF L) :
   blockDiagonal fun (y, _) =>
     ((r y).toReal / Fintype.card Answer) • S.averagedCheckedMarginalAlice C (p y)
 
-open Classical in
 /-- The blocks of the checked-answer register are the weighted Alice marginals on the
 retained branches. -/
 theorem checkedAnswerRegister_eq_blockDiagonal [DecidableEq (L × Answer)]
-    (p : L → PMF X) (r : PMF L) (q : L → PMF Y) (W : L → Set Answer) :
+    (p : L → PMF X) (r : PMF L) (q : L → PMF Y) (W : L → Set Answer)
+    [∀ y, DecidablePred (· ∈ W y)] :
     S.checkedAnswerRegister C p r q W = blockDiagonal fun (y, a, b) =>
       if (a, b) ∈ W y then
         (r y).toReal • partialTraceRight (pureState (S.averagedCheckedVector C (p y) (q y) a b))
@@ -98,7 +98,6 @@ theorem checkedAnswerRegister_eq_blockDiagonal [DecidableEq (L × Answer)]
   simp only [checkedAnswerRegister, blockDiagonal_apply]
 
 omit [Fintype Y] in
-open Classical in
 /-- The product reference has the Alice state in each block and assigns equal weight to
 every checked answer at that label. -/
 theorem checkedAnswerProductReference_eq_blockDiagonal [DecidableEq (L × Answer)]

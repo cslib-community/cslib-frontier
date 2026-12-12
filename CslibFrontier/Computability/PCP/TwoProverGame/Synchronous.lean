@@ -326,14 +326,16 @@ noncomputable def ofTracial :
 /-- Alice's effect in the tracial realization acts by left multiplication. -/
 theorem ofTracial_alice_effect (x : X) (a : A) :
     ((ofTracial τ hτ P).alice x).effect a =
-      τ.toPositiveLinearMap.gnsStarAlgHom ((P x).effect a) := by
-  rfl
+      τ.toPositiveLinearMap.gnsStarAlgHom ((P x).effect a) := by rfl
+
+/-- Bob's effect in the tracial realization acts by right multiplication. -/
+theorem ofTracial_bob_effect (x : X) (a : A) :
+    ((ofTracial τ hτ P).bob x).effect a = τ.gnsRight hτ (op ((P x).effect a)) := by rfl
 
 /-- The state in the tracial realization is the vector state of the unit element. -/
 theorem ofTracial_state_apply (T : τ.toPositiveLinearMap.GNS →L[ℂ] τ.toPositiveLinearMap.GNS) :
     (ofTracial τ hτ P).state T =
-      inner ℂ (τ.toPreGNS 1 : τ.toPositiveLinearMap.GNS) (T (τ.toPreGNS 1)) := by
-  rfl
+      inner ℂ (τ.toPreGNS 1 : τ.toPositiveLinearMap.GNS) (T (τ.toPreGNS 1)) := by rfl
 
 /-- The GNS strategy realizes the full complex trace of the product of the effects. -/
 theorem ofTracial_prob (x y : X) (a b : A) :
@@ -352,9 +354,8 @@ theorem ofTracial_prob (x y : X) (a b : A) :
 theorem ofTracial_isProjective (hP : ∀ x, (P x).IsProjective) (x : X) :
     ((ofTracial τ hτ P).alice x).IsProjective ∧ ((ofTracial τ hτ P).bob x).IsProjective := by
   refine ⟨fun a => ?_, fun a => ?_⟩
-  · simpa only [ofTracial, ← map_mul] using congrArg τ.toPositiveLinearMap.gnsStarAlgHom (hP x a)
-  · simpa only [ofTracial, Function.comp_apply, ← map_mul, ← op_mul] using
-      congrArg (τ.gnsRight hτ ∘ op) (hP x a)
+  · rw [ofTracial_alice_effect, ← map_mul, hP x a]
+  · rw [ofTracial_bob_effect, ← map_mul, ← op_mul, hP x a]
 
 /-- The GNS strategy answers synchronously because distinct effects of each
 projective measurement are orthogonal. -/

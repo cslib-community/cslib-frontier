@@ -93,18 +93,18 @@ theorem checkedWinTranscriptLaw_eq_filter_map (h : (0 : ℝ) < ((Law).toOuterMea
   rfl
 
 omit [Fintype X] [Fintype Y] [Fintype Ω] [∀ i, DecidableEq (V i)] in
-open Classical in
 /-- The filtered transcript mass is the original checked-answer mass divided by the
 win probability on the retained event, and zero off that event. -/
 theorem checkedWinTranscriptLaw_apply_toReal (h : (0 : ℝ) < ((Law).toOuterMeasure Win).toReal)
-    (ω : Ω) (a : C → A) (b : C → B) (y : ∀ i, V i) :
+    (ω : Ω) (a : C → A) (b : C → B) (y : ∀ i, V i) [∀ ω, DecidablePred (· ∈ W ω)] :
     (S.checkedWinTranscriptLaw C V p r s q W h ((ω, a, b), y)).toReal =
       if (a, b) ∈ W ω then ((Law) ((ω, y), a, b)).toReal / ((Law).toOuterMeasure Win).toReal
       else 0 := by
+  classical
   let e := checkedTranscriptEquiv (C := C) (A := A) (B := B) (Ω := Ω) V
   change ((((Law).filter Win _).map e) (e ((ω, y), a, b))).toReal = _
   rw [map_equiv_apply, Equiv.symm_apply_apply, filter_apply_toReal]
-  rfl
+  simp only [Set.mem_ofPred_eq]
 
 /-- The coordinate-information sum of the actual filtered checked-answer experiment.
 On supported outcomes the conditional blocks are the normalized marginals of the

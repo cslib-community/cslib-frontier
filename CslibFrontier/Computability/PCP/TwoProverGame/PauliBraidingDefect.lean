@@ -51,9 +51,19 @@ when each branch deficit is bounded by `ε`. -/
 noncomputable def pauliBraidingRoundedConsistencyError (ε : ℝ) : ℝ :=
   6 * pauliBraidingRoundingError ε + 4 * (832 * ε)
 
+theorem pauliBraidingRoundedConsistencyError_eq (ε : ℝ) :
+    pauliBraidingRoundedConsistencyError ε =
+      6 * pauliBraidingRoundingError ε + 4 * (832 * ε) := by rfl
+
+theorem pauliBraidingRoundedConsistencyError_nonneg {ε : ℝ} (hε : 0 ≤ ε) :
+    0 ≤ pauliBraidingRoundedConsistencyError ε := by
+  rw [pauliBraidingRoundedConsistencyError_eq]
+  have hr := pauliBraidingRoundingError_nonneg hε
+  positivity
+
 @[simp]
 theorem pauliBraidingRoundedConsistencyError_zero : pauliBraidingRoundedConsistencyError 0 = 0 := by
-  simp [pauliBraidingRoundedConsistencyError]
+  simp [pauliBraidingRoundedConsistencyError_eq]
 
 /-- The mean squared twisted commutation error of the rounded X and Z families. -/
 noncomputable def pauliBraidingTwistedCommutationError (ε : ℝ) : ℝ :=
@@ -62,18 +72,44 @@ noncomputable def pauliBraidingTwistedCommutationError (ε : ℝ) : ℝ :=
   let a := (9 / 2) * (4096 * ε + 2 * chshAnticommConst * ε)
   64 * pauliBraidingRoundedConsistencyError ε + 33 * (9 * (2 * r + 2 * c + a))
 
+theorem pauliBraidingTwistedCommutationError_eq (ε : ℝ) :
+    pauliBraidingTwistedCommutationError ε =
+      64 * pauliBraidingRoundedConsistencyError ε +
+        33 * (9 * (2 * pauliBraidingRoundingError ε + 2 * (832 * ε) +
+          (9 / 2) * (4096 * ε + 2 * chshAnticommConst * ε))) := by rfl
+
+theorem pauliBraidingTwistedCommutationError_nonneg {ε : ℝ} (hε : 0 ≤ ε) :
+    0 ≤ pauliBraidingTwistedCommutationError ε := by
+  rw [pauliBraidingTwistedCommutationError_eq]
+  have hr := pauliBraidingRoundingError_nonneg hε
+  have hc := pauliBraidingRoundedConsistencyError_nonneg hε
+  have ha := chshAnticommConst_nonneg
+  positivity
+
 /-- The tested Pauli-family multiplication defect budget when all three branch deficits are
 at most `ε`. The coefficients are independent of the string width. -/
 noncomputable def pauliBraidingRoundedDefectError (ε : ℝ) : ℝ :=
   5 * (8 * pauliBraidingRoundedConsistencyError ε + pauliBraidingTwistedCommutationError ε)
 
+theorem pauliBraidingRoundedDefectError_eq (ε : ℝ) :
+    pauliBraidingRoundedDefectError ε =
+      5 * (8 * pauliBraidingRoundedConsistencyError ε +
+        pauliBraidingTwistedCommutationError ε) := by rfl
+
+theorem pauliBraidingRoundedDefectError_nonneg {ε : ℝ} (hε : 0 ≤ ε) :
+    0 ≤ pauliBraidingRoundedDefectError ε := by
+  rw [pauliBraidingRoundedDefectError_eq]
+  have hc := pauliBraidingRoundedConsistencyError_nonneg hε
+  have ht := pauliBraidingTwistedCommutationError_nonneg hε
+  positivity
+
 @[simp]
 theorem pauliBraidingTwistedCommutationError_zero : pauliBraidingTwistedCommutationError 0 = 0 := by
-  simp [pauliBraidingTwistedCommutationError]
+  simp [pauliBraidingTwistedCommutationError_eq]
 
 @[simp]
 theorem pauliBraidingRoundedDefectError_zero : pauliBraidingRoundedDefectError 0 = 0 := by
-  simp [pauliBraidingRoundedDefectError]
+  simp [pauliBraidingRoundedDefectError_eq]
 
 omit [Nonempty (Fin n)] in
 private theorem masked_expect_le_uniform_of_nonneg (f : (Fin n → Bool) → ℝ) (hf : ∀ a, 0 ≤ f a) :
@@ -295,7 +331,9 @@ theorem exists_local_pauliFamily_of_pauliBraidingBranchScores
   have h0_le : (branch 0).quantumWinProb S ≤ 1 := (branch 0).answersWinProb_le_one S.answers
   have hε : 0 ≤ ε := by linarith only [hlin, h0_le]
   have hlin' : 1 - (branch 0).commutingWinProb T ≤ ε := by
-    linarith only [hlin, (branch 0).commutingWinProb_toCommuting S]
+    have h : 1 - ε ≤ (branch 0).commutingWinProb T :=
+      (branch 0).commutingWinProb_toCommuting S ▸ hlin
+    linarith only [h]
   have hcons' : 1 - (branch 2).commutingWinProb T ≤ ε :=
     (branch 2).commutingWinProb_toCommuting S ▸ hcons
   have hac' : Real.cos (π / 8) ^ 2 - (branch 1).commutingWinProb T ≤ ε :=
@@ -408,8 +446,8 @@ private theorem quantum_branch_deficits_le
     ((branch i).commutingWinProb_toCommuting S) ▸
       pauliBraidingBranch_deficit_le TwoProverGame.chsh id (fun _ => id) T.answers
         upper hupper hfull i
-  have hδ0 : 1 - (branch 0).quantumWinProb S ≤ 3 * ε := hδ 0
-  exact ⟨by linarith only [hδ0], hδ 2, hδ 1⟩
+  have h0 : 1 - (branch 0).quantumWinProb S ≤ 3 * ε := hδ 0
+  exact ⟨by linarith only [h0], hδ 2, hδ 1⟩
 
 /-- Near the mean of the branch upper bounds, a projective-basis tensor strategy admits
 local isometries compressing the rounded products and intertwining the individual

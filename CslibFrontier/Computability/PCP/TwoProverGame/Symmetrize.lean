@@ -71,9 +71,20 @@ noncomputable def symmetrize (S : QuantumStrategy Q Q A A ι κ) :
   bob q := (S.alice q).directSum (S.bob q)
 
 theorem symmetrize_bob_eq_alice (S : QuantumStrategy Q Q A A ι κ) :
-    S.symmetrize.bob = S.symmetrize.alice := by
-  unfold symmetrize
-  rfl
+    S.symmetrize.bob = S.symmetrize.alice := by rfl
+
+@[simp] theorem symmetrize_alice_effect (S : QuantumStrategy Q Q A A ι κ) (q : Q) (a : A) :
+    ((S.symmetrize.alice q).effect a) =
+      fromBlocks ((S.alice q).effect a) 0 0 ((S.bob q).effect a) := by
+  exact POVM.directSum_effect (S.alice q) (S.bob q) a
+
+@[simp] theorem symmetrize_state_apply (S : QuantumStrategy Q Q A A ι κ) (i j : ι ⊕ κ) :
+    S.symmetrize.state.ofLp (i, j) =
+      match i, j with
+      | .inl i, .inr j => (Real.sqrt 2 : ℂ)⁻¹ * S.state.ofLp (i, j)
+      | .inr j, .inl i => (Real.sqrt 2 : ℂ)⁻¹ * S.state.ofLp (i, j)
+      | _, _ => 0 := by
+  cases i <;> cases j <;> simp [symmetrize, roleState, roleVec]
 
 theorem symmetrize_state_swap (S : QuantumStrategy Q Q A A ι κ) (i j : ι ⊕ κ) :
     S.symmetrize.state.ofLp (i, j) = S.symmetrize.state.ofLp (j, i) := by
@@ -130,10 +141,7 @@ theorem symmetrize_expectation (S : QuantumStrategy Q Q A A ι κ) (q : Q) (a : 
     rw [star_inv₀, Complex.star_def, Complex.conj_ofReal, ← mul_inv, ← pow_two,
       ← Complex.ofReal_pow, Real.sq_sqrt (by norm_num)]
     norm_num
-  have heff : (S.symmetrize.alice q).effect a =
-      fromBlocks ((S.alice q).effect a) 0 0 ((S.bob q).effect a) :=
-    POVM.directSum_effect (S.alice q) (S.bob q) a
-  rw [heff]
+  rw [S.symmetrize_alice_effect q a]
   change star (t • roleVec S.state.ofLp) ⬝ᵥ
       ((fromBlocks (S.alice q |>.effect a) 0 0 (S.bob q |>.effect a) ⊗ₖ R) *ᵥ
         (t • roleVec S.state.ofLp)) = _

@@ -125,11 +125,13 @@ local notation "Rest" => Shared (Option X) (Option Y) A B C
 local notation "Transcript" => ((Revealed (Option X) (Option Y) C × (C → A × B)) × (Free → PairQ))
 
 /-- The law of the remaining transcript conditioned on the selected question pair. -/
-noncomputable def restGivenPair (Q : PMF Transcript) (j : Free) (q : PairQ) : PMF (Rest j) :=
+@[expose] noncomputable def restGivenPair (Q : PMF Transcript) (j : Free) (q : PairQ) :
+    PMF (Rest j) :=
   conditionalSnd (Q.map fun r => ((freeTrials C r j).2, restTranscript C j r)) q
 
 /-- The joint law of the selected message and the remaining transcript. -/
-noncomputable def messageAndRest (Q : PMF Transcript) (j : Free) : PMF (Message × Rest j) :=
+@[expose] noncomputable def messageAndRest (Q : PMF Transcript) (j : Free) :
+    PMF (Message × Rest j) :=
   Q.map fun r => ((freeTrials C r j).1, restTranscript C j r)
 
 private theorem dist_prior_completions_given_wins (S : RepeatedStrategy) (j : Free)
@@ -176,16 +178,19 @@ private theorem anchor_mass (m : Message) :
 
 /-- The law of the selected message and the remaining transcript, keeping the message marginal
 and generating the rest from the two-anchor conditional law. -/
-noncomputable def messageAndAnchoredRest (Q : PMF Transcript) (j : Free) : PMF (Message × Rest j) :=
+@[expose] noncomputable def messageAndAnchoredRest (Q : PMF Transcript) (j : Free) :
+    PMF (Message × Rest j) :=
   ((messageAndRest C Q j).map Prod.fst).bind fun m =>
     (restGivenPair C Q j (none, none)).map (m, ·)
 
 /-- The prior selected questions followed by the transcript law conditional on those questions. -/
-noncomputable def questionsAndRest (Q : PMF Transcript) (j : Free) : PMF (PairQ × Rest j) :=
+@[expose] noncomputable def questionsAndRest (Q : PMF Transcript) (j : Free) :
+    PMF (PairQ × Rest j) :=
   ((law G.questions α).map Prod.snd).bind fun q => (restGivenPair C Q j q).map (q, ·)
 
 /-- The prior selected questions independently of the two-anchor conditional transcript. -/
-noncomputable def questionsAndAnchoredRest (Q : PMF Transcript) (j : Free) : PMF (PairQ × Rest j) :=
+@[expose] noncomputable def questionsAndAnchoredRest (Q : PMF Transcript) (j : Free) :
+    PMF (PairQ × Rest j) :=
   ((law G.questions α).map Prod.snd).bind fun q =>
     (restGivenPair C Q j (none, none)).map (q, ·)
 

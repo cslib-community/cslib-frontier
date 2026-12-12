@@ -42,18 +42,15 @@ noncomputable def swap (S : QuantumStrategy X Y A B ι κ) : QuantumStrategy Y X
   alice := S.bob
   bob := S.alice
 
-@[simp] theorem swap_alice (S : QuantumStrategy X Y A B ι κ) : S.swap.alice = S.bob := by
-  unfold swap
-  rfl
+@[simp] theorem swap_alice (S : QuantumStrategy X Y A B ι κ) : S.swap.alice = S.bob := by rfl
 
-@[simp] theorem swap_bob (S : QuantumStrategy X Y A B ι κ) : S.swap.bob = S.alice := by
-  unfold swap
-  rfl
+@[simp] theorem swap_bob (S : QuantumStrategy X Y A B ι κ) : S.swap.bob = S.alice := by rfl
 
 theorem swap_state (S : QuantumStrategy X Y A B ι κ) :
-    S.swap.state = WithLp.toLp 2 (S.state.ofLp ∘ Equiv.prodComm κ ι) := by
-  unfold swap
-  rfl
+    S.swap.state = WithLp.toLp 2 (S.state.ofLp ∘ Equiv.prodComm κ ι) := by rfl
+
+@[simp] theorem swap_state_apply (S : QuantumStrategy X Y A B ι κ) (k : κ) (i : ι) :
+    S.swap.state.ofLp (k, i) = S.state.ofLp (i, k) := by rfl
 
 @[simp] theorem prob_swap (S : QuantumStrategy X Y A B ι κ) (x : X) (y : Y) (a : A) (b : B) :
     S.swap.prob y x b a = S.prob x y a b := by
@@ -97,16 +94,17 @@ noncomputable def changeBasis (S : QuantumStrategy X Y A B ι κ)
     (U : Matrix ι ι ℂ) (V : Matrix κ κ ℂ)
     (hU : U ∈ unitaryGroup ι ℂ) (hV : V ∈ unitaryGroup κ ℂ) (i : ι) (k : κ) :
     (S.changeBasis U V hU hV).state.ofLp (i, k) =
-      ((U ⊗ₖ V)ᴴ *ᵥ S.state.ofLp) (i, k) := by
-  unfold changeBasis
-  rfl
+      ((U ⊗ₖ V)ᴴ *ᵥ S.state.ofLp) (i, k) := by rfl
 
 @[simp] theorem changeBasis_alice_effect (S : QuantumStrategy X Y A B ι κ)
     (U : Matrix ι ι ℂ) (V : Matrix κ κ ℂ)
     (hU : U ∈ unitaryGroup ι ℂ) (hV : V ∈ unitaryGroup κ ℂ) (x : X) (a : A) :
-    ((S.changeBasis U V hU hV).alice x).effect a = Uᴴ * (S.alice x).effect a * U := by
-  unfold changeBasis
-  rfl
+    ((S.changeBasis U V hU hV).alice x).effect a = Uᴴ * (S.alice x).effect a * U := by rfl
+
+@[simp] theorem changeBasis_bob_effect (S : QuantumStrategy X Y A B ι κ)
+    (U : Matrix ι ι ℂ) (V : Matrix κ κ ℂ)
+    (hU : U ∈ unitaryGroup ι ℂ) (hV : V ∈ unitaryGroup κ ℂ) (y : Y) (b : B) :
+    ((S.changeBasis U V hU hV).bob y).effect b = Vᴴ * (S.bob y).effect b * V := by rfl
 
 /-- Local changes of basis preserve the strategy probabilities. -/
 @[simp] theorem prob_changeBasis (S : QuantumStrategy X Y A B ι κ)
@@ -160,9 +158,7 @@ theorem partialTraceRight_pureState_changeBasis (S : QuantumStrategy X Y A B ι 
     (hU : U ∈ unitaryGroup ι ℂ) (hV : V ∈ unitaryGroup κ ℂ) :
     partialTraceRight (pureState (S.changeBasis U V hU hV).state) =
       Uᴴ * partialTraceRight (pureState S.state) * U := by
-  have hV' : V * Vᴴ = 1 := by
-    rw [← star_eq_conjTranspose]
-    exact mem_unitaryGroup_iff.mp hV
+  have hV' : V * Vᴴ = 1 := star_eq_conjTranspose V ▸ mem_unitaryGroup_iff.mp hV
   rw [partialTraceRight_eq_stateMatrix_gram, stateMatrix_changeBasis,
     partialTraceRight_eq_stateMatrix_gram]
   let Y := stateMatrix S.state

@@ -57,9 +57,7 @@ noncomputable def anchored (α : I) : TwoProverGame (Option X) (Option Y) A B wh
 
 /-- The anchored question law uses the same replacement rate for each player. -/
 theorem anchored_questions (α : I) :
-    (G.anchored α).questions = Probability.PMF.anchorPair G.questions α α := by
-  unfold anchored
-  rfl
+    (G.anchored α).questions = Probability.PMF.anchorPair G.questions α α := by rfl
 
 /-- On two ordinary questions the anchored verifier uses the original predicate.
 If either question is an anchor, it accepts every answer. -/
@@ -69,6 +67,19 @@ theorem anchored_accepts (α : I) (x : Option X) (y : Option Y) (a : A) (b : B) 
       | some x, some y => G.accepts x y a b
       | _, _ => True := by
   cases x <;> cases y <;> rfl
+
+/-- On two unanchored questions, `G.anchored α` checks the original acceptance predicate. -/
+@[simp] theorem anchored_accepts_some_some (α : I) (x : X) (y : Y) (a : A) (b : B) :
+    (G.anchored α).accepts (some x) (some y) a b ↔ G.accepts x y a b := by rfl
+
+/-- If Alice receives an anchor, `G.anchored α` accepts every answer pair. -/
+@[simp] theorem anchored_accepts_none_left (α : I) (y : Option Y) (a : A) (b : B) :
+    (G.anchored α).accepts none y a b := by trivial
+
+/-- If Bob receives an anchor, `G.anchored α` accepts every answer pair. -/
+@[simp] theorem anchored_accepts_none_right (α : I) (x : Option X) (a : A) (b : B) :
+    (G.anchored α).accepts x none a b := by
+  cases x <;> trivial
 
 /-- If only one question is retained, its law is the corresponding original marginal.
 The two anchor flags contribute their independent masses in each case. -/

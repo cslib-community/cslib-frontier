@@ -38,9 +38,17 @@ and the averaged basis observables. -/
 noncomputable def pauliBraidingRoundingError (ε : ℝ) : ℝ :=
   96 * (24 * ε + 2 * √(48 * ε)) + 48 * ε
 
+theorem pauliBraidingRoundingError_eq (ε : ℝ) :
+    pauliBraidingRoundingError ε = 96 * (24 * ε + 2 * √(48 * ε)) + 48 * ε := by rfl
+
+theorem pauliBraidingRoundingError_nonneg {ε : ℝ} (hε : 0 ≤ ε) :
+    0 ≤ pauliBraidingRoundingError ε := by
+  rw [pauliBraidingRoundingError_eq]
+  positivity
+
 @[simp]
 theorem pauliBraidingRoundingError_zero : pauliBraidingRoundingError 0 = 0 := by
-  simp [pauliBraidingRoundingError]
+  simp [pauliBraidingRoundingError_eq]
 
 variable {n : ℕ} [Nonempty (Fin n)] {ι κ η Q A : Type*}
   [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] [Fintype A]
@@ -104,11 +112,9 @@ private theorem roundPauliSide [Fintype η] [DecidableEq η]
   simp only [AlgState.norm_comap, map_sub, ← hL] at hround
   have hdec := expect_norm_asymmetricLinearity_sub_basis_sq_le G special decode S basis roles
   change (𝔼 c, S.state.norm ((T.alice c).observable - B c) ^ 2) ≤ _ at hdec
-  have hε : 0 ≤ ε := by
-    have h := SeededGame.answersWinProb_le_one (pauliBraidingBranchGame n G special decode 0)
-      S.answers
-    change (pauliBraidingBranchGame n G special decode 0).commutingWinProb S ≤ 1 at h
-    linarith only [h, hwin]
+  have hreject : 0 ≤ 1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S :=
+    sub_nonneg.mpr (SeededGame.answersWinProb_le_one _ S.answers)
+  have hε : 0 ≤ ε := by linarith only [hwin, hreject]
   have hdec' : (𝔼 c, S.state.norm ((T.alice c).observable - B c) ^ 2) ≤ 24 * ε := by
     refine hdec.trans ?_
     cases basis
@@ -117,8 +123,6 @@ private theorem roundPauliSide [Fintype η] [DecidableEq η]
     · simp only [ite_true]
       have hsize : (2 : ℝ) ≤ Fintype.card (Fin n → Bool) := by
         exact_mod_cast Nat.succ_le_of_lt (Fintype.one_lt_card (α := Fin n → Bool))
-      have hreject : 0 ≤ 1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S :=
-        sub_nonneg.mpr (SeededGame.answersWinProb_le_one _ S.answers)
       have hweight : (48 : ℝ) / Fintype.card (Fin n → Bool) ≤ 24 := by
         apply (div_le_iff₀ (lt_of_lt_of_le (by norm_num) hsize)).mpr
         linarith only [hsize]

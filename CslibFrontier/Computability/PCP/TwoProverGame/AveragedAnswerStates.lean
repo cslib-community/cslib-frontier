@@ -59,6 +59,18 @@ open Classical in
 noncomputable def checkedBob (y : Y) : POVM (C → B) κ :=
   (S.bob y).map fun b i => b i
 
+/-- Effect matrix of Alice's checked-answer measurement. -/
+theorem checkedAlice_effect [DecidableEq A] (x : X) (c : C → A) :
+    (S.checkedAlice C x).effect c = ∑ a with (fun i => a i) = c, (S.alice x).effect a := by
+  simp only [checkedAlice, POVM.map_effect]
+  convert rfl
+
+/-- Effect matrix of Bob's checked-answer measurement. -/
+theorem checkedBob_effect [DecidableEq B] (y : Y) (c : C → B) :
+    (S.checkedBob C y).effect c = ∑ b with (fun i => b i) = c, (S.bob y).effect b := by
+  simp only [checkedBob, POVM.map_effect]
+  convert rfl
+
 /-- The law obtained by keeping each player's answers on the checked coordinates. -/
 @[expose] noncomputable def checkedAnswers (x : X) (y : Y) : PMF ((C → A) × (C → B)) :=
   (S.answers x y).map (Prod.map (fun a i => a i) (fun b i => b i))
@@ -76,6 +88,11 @@ variable [Fintype X] [Fintype Y]
 /-- Average the two players' checked measurements over independent full questions. -/
 noncomputable def averagedChecked (p : PMF X) (q : PMF Y) : POVM ((C → A) × (C → B)) (ι × κ) :=
   (POVM.mixture p (S.checkedAlice C)).kronecker (POVM.mixture q (S.checkedBob C))
+
+/-- The joint averaged checked measurement as a Kronecker product of local mixtures. -/
+theorem averagedChecked_eq (p : PMF X) (q : PMF Y) :
+    S.averagedChecked C p q =
+      (POVM.mixture p (S.checkedAlice C)).kronecker (POVM.mixture q (S.checkedBob C)) := by rfl
 
 /-- Drawing independent local questions and retaining the checked answers has the same
 distribution as measuring the state with the averaged checked effects. -/
@@ -107,11 +124,13 @@ theorem partialTraceRight_averagedCheckedVector_swap (p : PMF X) (q : PMF Y)
       (S.averagedCheckedVector C p q a b).ofLp ∘ e := by
     rw [averagedCheckedVector_eq, averagedCheckedVector_eq]
     have hA : S.swap.checkedAlice C = S.checkedBob C := by
-      funext y
-      simp only [checkedAlice, checkedBob, QuantumStrategy.swap_alice]
+      classical
+      ext y c
+      simp only [checkedAlice_effect, checkedBob_effect, swap_alice]
     have hB : S.swap.checkedBob C = S.checkedAlice C := by
-      funext x
-      simp only [checkedAlice, checkedBob, QuantumStrategy.swap_bob]
+      classical
+      ext x c
+      simp only [checkedAlice_effect, checkedBob_effect, swap_bob]
     rw [hA, hB, QuantumStrategy.swap_state]
     let M := (POVM.mixture p (S.checkedAlice C)).sqrtEffect a
     let N := (POVM.mixture q (S.checkedBob C)).sqrtEffect b
@@ -150,6 +169,11 @@ noncomputable def normalizedCheckedVector (p : PMF X) (q : PMF Y)
     (a : C → A) (b : C → B) : EuclideanSpace ℂ (ι × κ) :=
   let v := S.averagedCheckedVector C p q a b
   ‖v‖⁻¹ • v
+
+/-- Defining scaling formula for `normalizedCheckedVector`. -/
+theorem normalizedCheckedVector_eq (p : PMF X) (q : PMF Y) (a : C → A) (b : C → B) :
+    S.normalizedCheckedVector C p q a b =
+      ‖S.averagedCheckedVector C p q a b‖⁻¹ • S.averagedCheckedVector C p q a b := by rfl
 
 /-- Recover an unnormalized branch from its normalized vector and original norm.
 The identity also holds for a zero-weight branch. -/

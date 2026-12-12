@@ -84,6 +84,11 @@ noncomputable def observedCheckedAnswersByBob (S : RepeatedStrategy) (j : Free) 
     PMF (((Message × Option Y) × Saved j) × (C → A × B)) :=
   observedCheckedAnswersBy G α C S j (fun (m, _, y) => (m, y))
 
+/-- Specialize the observed-checked-answers law to the selected message and Bob's question. -/
+theorem observedCheckedAnswersByBob_eq (S : RepeatedStrategy) (j : Free) :
+    observedCheckedAnswersByBob G α C S j =
+      observedCheckedAnswersBy G α C S j (fun (m, _, y) => (m, y)) := by rfl
+
 /-- Conditional answer law with the selected message and Bob's question fixed. -/
 theorem conditionalSnd_observedCheckedAnswersByBob (S : RepeatedStrategy) (j : Free) (t : Saved j)
     (m : Message) (y : Option Y) (ht : t ∈ (restQuestionsLaw G α C j).support)
@@ -122,6 +127,13 @@ noncomputable def checkedVectorGivenBob (S : RepeatedStrategy) (j : Free) (t : S
   S.averagedCheckedVector C
     ((aliceGivenMessage G.questions α m).bind fun x => aliceQuestionsGivenRest G α C j t (x, y))
     (bobQuestionsGivenRest G α C j t (none, y)) a b
+
+/-- Defining averaged checked-answer vector at a fixed message and Bob's question. -/
+theorem checkedVectorGivenBob_eq (S : RepeatedStrategy) (j : Free) (t : Saved j)
+    (m : Message) (y : Option Y) (a : C → A) (b : C → B) :
+    checkedVectorGivenBob G α C S j t m y a b = S.averagedCheckedVector C
+      ((aliceGivenMessage G.questions α m).bind fun x => aliceQuestionsGivenRest G α C j t (x, y))
+      (bobQuestionsGivenRest G α C j t (none, y)) a b := by rfl
 
 /-- The branch has the correct checked-answer probability in the original transcript
 when Alice's question is hidden and the selected message and Bob's question are fixed. -/
