@@ -618,10 +618,10 @@ theorem lemma_5_2 (h : Fin m) (q : ℕ → ℕ) :
   have e1 : ∀ U ∈ (keySet ξ).powerset, ∀ σt ∈ (univ : Finset (Choice n)),
       weight L (build h ξ U σt) * ((if NonConst f β (build h ξ U σt) h then 1 else 0) *
         q (freeSupport S (build h ξ U σt).1 h))
-      = outerWeight L ξ * (L ^ (keySet ξ \ U).card * ((if Bad (f h) (β h) (fiberDefault h ξ β)
-          (keySet ξ) U
-          (firstIn (keySet ξ \ U) σt.1 (σt.2.val % ((keySet ξ \ U).card + 1))) then 1 else 0) *
-              q U.card)) := by
+      = outerWeight L ξ * (L ^ (keySet ξ \ U).card *
+        ((if Bad (f h) (β h) (fiberDefault h ξ β) (keySet ξ) U
+            (firstIn (keySet ξ \ U) σt.1 (σt.2.val % ((keySet ξ \ U).card + 1))) then 1 else 0) *
+          q U.card)) := by
     intro U hU σt _
     rw [mem_powerset] at hU
     rw [build_weight L h σt hU, freeSupport, build_freeSet h σt hξ hU]

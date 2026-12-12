@@ -331,20 +331,20 @@ private theorem card_srcPart_eq {Q P : Finset (Fin n)} {b i : ℕ}
     ext p
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg, mem_sdiff]
     simp only [srcPart]
-    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;> simp [h1,
-        h2, h3]
+    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;>
+      simp [h1, h2, h3]
   have a1 : univ.filter (fun p => srcPart Q P b p = 1) = P := by
     ext p
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     simp only [srcPart]
-    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;> simp [h1,
-        h2, h3]
+    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;>
+      simp [h1, h2, h3]
   have a2 : univ.filter (fun p => srcPart Q P b p = 2) = (Q \ P) \ initSeg (Q \ P) b := by
     ext p
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, initSeg, mem_sdiff]
     simp only [srcPart]
-    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;> simp [h1,
-        h2, h3]
+    by_cases h1 : p ∈ P <;> by_cases h2 : p ∈ Q <;> by_cases h3 : rankIn (Q \ P) p < b <;>
+      simp [h1, h2, h3]
   have a3 : univ.filter (fun p => srcPart Q P b p = 3) = univ \ Q := by
     ext p
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_sdiff]
@@ -506,8 +506,8 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
         P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card :=
       fun π hπ => ⟨hπ, hP.2, by rw [card_map]; exact hb⟩
     have hQ : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
-        K.map (π.trans (reorder (K.map π.toEmbedding) P b i)).toEmbedding = K.map π.toEmbedding :=
-            by
+        K.map (π.trans (reorder (K.map π.toEmbedding) P b i)).toEmbedding =
+          K.map π.toEmbedding := by
       intro π hπ
       rw [map_perm_trans, map_reorder (hcond π hπ)]
     apply Finset.sum_nbij' (fun π => π.trans (reorder (K.map π.toEmbedding) P b i))
@@ -547,8 +547,8 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
         intro x; rw [hQdef, mem_map_equiv]; simp
       -- characterization through the parts
       have hrk : ∀ x, x ∈ K → (dstPart Q b i (τ (π x)) = 0 ↔ rankIn Q (τ (π x)) < b) ∧
-          (dstPart Q b i (τ (π x)) = 1 ↔ ¬ rankIn Q (τ (π x)) < b ∧ rankIn Q (τ (π x)) < b + i) :=
-              by
+          (dstPart Q b i (τ (π x)) = 1 ↔
+            ¬ rankIn Q (τ (π x)) < b ∧ rankIn Q (τ (π x)) < b + i) := by
         intro x hx
         have hq : τ (π x) ∈ Q := (reorder_mem_iff hc (π x)).2 ((hxK x).1 hx)
         simp only [dstPart, hq, ite_true]

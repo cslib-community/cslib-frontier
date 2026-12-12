@@ -5470,6 +5470,7 @@ public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.Program
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding
 public import CslibFrontier.Computability.PolyTime.CSP.StateSize
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Layering
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Simplification
 public import CslibFrontier.Computability.Languages.GrammarSystems.TerminalMode
@@ -13164,6 +13165,7 @@ public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.CASCounter
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.WideClauses
 public import CslibFrontier.Computability.BranchingProgram.Erasure.Peak
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WeightedMainLemma
 public import CslibFrontier.Probability.Uniform
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
@@ -14169,6 +14171,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchL
 public import CslibFrontier.Foundations.Analysis.RieszBernstein
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredCircuit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchBounds
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Allocation
 public import CslibFrontier.Foundations.Analysis.CompressedSensing.SparkAndGelfandWidth
@@ -14292,6 +14295,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Ora
 public import CslibFrontier.Computability.Complexity.Classes.StoqMA
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ActualMoment

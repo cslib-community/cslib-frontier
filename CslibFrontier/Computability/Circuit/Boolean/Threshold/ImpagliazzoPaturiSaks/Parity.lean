@@ -7,6 +7,7 @@ Authors: Alexej Hörner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Layering
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WireBound
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Computability.Circuit.Depth
@@ -15,7 +16,7 @@ public import CslibFrontier.Computability.Circuit.FanIn
 /-!
 # Wire lower bound for parity in bounded-depth threshold circuits
 
-This module transfers Corollary 2 of
+This module transfers Corollary 2 and Corollary 4 of
 [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] to CSLib's weighted threshold circuits
 (`Circuit` over `WeightedThreshold.signature`). A program truncated at depth `d` becomes a
 leveled circuit (`toLeveled`): a gate keeps its depth as level, its input weights `inputWeight`,
@@ -25,7 +26,8 @@ program (`wires_toLeveled_le`).
 
 The headline `sq_le_of_computes_parity` bounds the active wire count `Circuit.wireCount`, which is
 at most the total fan-in (`Circuit.wireCount_le_cost_arity`); the depth-two case is
-`le_of_computes_parity_of_depth_le_two`.
+`le_of_computes_parity_of_depth_le_two`. The bound `le_of_computes_parity` with the base `1 + √2`
+makes the leveled circuit layered first (`LeveledCircuit.layer`).
 
 ## Main definitions
 
@@ -38,11 +40,14 @@ at most the total fan-in (`Circuit.wireCount_le_cost_arity`); the depth-two case
   `n² ≤ (6K²)^(3^(d-1) - 1)`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity_of_depth_le_two`: in depth two,
   total fan-in at most `n K` forces `n ≤ 6K²`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity`: Corollary 4 with the base
+  `1 + √2`, `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`; for `d ≥ 3` its
+  exponent is better than the one with `3^(d-1)`.
 
 ## References
 
 * [R. Impagliazzo, R. Paturi, M. E. Saks, *Size--Depth Tradeoffs for Threshold Circuits*,
-  Corollary 2][ImpagliazzoPaturiSaks1997]
+  Corollary 2 and Corollary 4][ImpagliazzoPaturiSaks1997]
 -/
 
 public section
@@ -181,5 +186,36 @@ theorem le_of_computes_parity_of_depth_le_two {K : ℕ} (c : Circuit signature n
   have h := sq_le_of_computes_parity c hc hd hK (c.wireCount_le_cost_arity.trans hw)
   norm_num at h
   exact (Nat.pow_le_pow_iff_left (by norm_num)).1 h
+
+/-- **Corollary 4 of Impagliazzo, Paturi and Saks** for arbitrary weighted threshold circuits: a
+circuit of depth at most `d` computing parity on `n` bits with at most `n * K` active wires
+(`K ≥ 1`) satisfies `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`, where `ν_d = depthExponent d` grows like
+`(1 + √2)^d` and `c_d = (layerConst (d - 1)).2`. So it needs at least
+`n (n / c_d)^(1 / (ν_d - 1)) / (d + 2)` wires. -/
+theorem le_of_computes_parity {d K : ℕ} (c : Circuit signature n 1)
+    (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) (hK : 1 ≤ K)
+    (hw : c.wireCount ≤ n * K) :
+    n ≤ (layerConst (d - 1)).2 * ((d + 2) * K) ^ (depthExponent d - 1) := by
+  have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
+    fun x => congrFun (hc x) 0
+  have hout : c.program.wireDepths (c.outputs 0) ≤ d := (c.outputDepths_le_depth 0).trans hd
+  cases ho : c.outputs 0 with
+  | input i =>
+    rw [ho] at hpar
+    calc n ≤ 1 := le_one_of_parity_eq_apply i hpar
+      _ ≤ _ := Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero
+          (Nat.one_le_iff_ne_zero.1 (one_le_layerConst _).2) (by positivity))
+  | gate j =>
+    rw [ho] at hpar hout
+    rw [Program.wireDepths_gateWire] at hout
+    have hd1 : 1 ≤ d := (c.program.depths_pos j).trans_le hout
+    have hlev : ∀ i, (toLeveled c.program d).level i ≤ d := fun i => by
+      change (if c.program.depths i ≤ d then c.program.depths i else 1) ≤ d
+      split_ifs <;> omega
+    have hval : ∀ x, (toLeveled c.program d).eval x j = parity n x := fun x => by
+      rw [eval_toLeveled c.program d x _ j rfl hout]
+      exact hpar x
+    exact parity_wire_bound_general (toLeveled c.program d) j d hd1 hlev K hK
+      ((wires_toLeveled_le c.program d).trans hw) hval
 
 end Cslib.Circuits.Boolean.WeightedThreshold

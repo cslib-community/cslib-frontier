@@ -186,8 +186,8 @@ end LeveledCircuit
 
 omit [IsOrderedAddMonoid R] in
 theorem gateValue_congr_inputs {N : ℕ} (w : Fin n → R) (v : Fin N → R) (b : R) (y : Fin N → Bool)
-    {α α' : BitString n}
-        (h : ∀ x, w x ≠ 0 → α x = α' x) : gateValue w v b α y = gateValue w v b α' y := by
+    {α α' : BitString n} (h : ∀ x, w x ≠ 0 → α x = α' x) :
+    gateValue w v b α y = gateValue w v b α' y := by
   unfold gateValue
   congr 3
   apply sum_congr rfl
@@ -245,8 +245,8 @@ variable {C ρ1 F1 T}
 
 /-- A level-one gate depending on at most one free variable is determined by that variable. -/
 theorem eval_eq_litValue (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
-      ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i,
-          α x = α' x) → C.eval α i = C.eval α' i)
+      ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i, α x = α' x) →
+        C.eval α i = C.eval α' i)
     {i : Fin C.N} (hi : C.level i = 1) {α : BitString n} (hα : AgreesOff F1 ρ1 α) :
     C.eval α i = litValue C ρ1 T i ((freeVar C T i).elim false α) := by
   obtain ⟨hc, hk⟩ := hT i hi
@@ -269,16 +269,15 @@ theorem eval_eq_litValue (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
     intro x hx; exact absurd ⟨x, hx⟩ hne
 
 /-- The levels of the collapsed circuit: level one stays, higher levels drop by one. -/
-theorem level_collapse (j : Fin C.N) : (collapse C ρ1 T).level j = if C.level j =
-    1 then 1 else C.level j - 1 := rfl
+theorem level_collapse (j : Fin C.N) :
+    (collapse C ρ1 T).level j = if C.level j = 1 then 1 else C.level j - 1 := rfl
 
 /-- On the subcube `(ρ1, F1)`, the collapsed circuit has the same gate values. -/
 theorem eval_collapse (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
-      ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i,
-          α x = α' x) → C.eval α i = C.eval α' i)
-    {α : BitString n}
-        (hα : AgreesOff F1 ρ1 α) : ∀ L, ∀ j,
-            C.level j = L → (collapse C ρ1 T).eval α j = C.eval α j := by
+      ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i, α x = α' x) →
+        C.eval α i = C.eval α' i)
+    {α : BitString n} (hα : AgreesOff F1 ρ1 α) :
+    ∀ L, ∀ j, C.level j = L → (collapse C ρ1 T).eval α j = C.eval α j := by
   intro L
   induction L using Nat.strong_induction_on with
   | _ L ih =>
@@ -370,8 +369,8 @@ theorem wires_collapse {F : Finset (Fin n)} (hF : F1 ⊆ F) :
   -- new input wires are old ones or variables of absorbed gates
   let Z := (univ.filter (fun i => C.level i = 1 ∧ C.v j i ≠ 0)).biUnion (fun i =>
       (freeVar C T i).toFinset)
-  have h1 : F1.filter (fun x => (collapse C ρ1 T).w j x ≠ 0) ⊆ F.filter (fun x =>
-      C.w j x ≠ 0) ∪ Z := by
+  have h1 : F1.filter (fun x => (collapse C ρ1 T).w j x ≠ 0) ⊆
+      F.filter (fun x => C.w j x ≠ 0) ∪ Z := by
     intro x hx
     obtain ⟨hxF, hw⟩ := mem_filter.1 hx
     by_cases hw0 : C.w j x = 0

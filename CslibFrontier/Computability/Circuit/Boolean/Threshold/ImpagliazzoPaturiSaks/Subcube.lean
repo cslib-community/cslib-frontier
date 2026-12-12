@@ -257,8 +257,8 @@ theorem exists_cut {f : BitString n → Bool} {β : BitString n} (hf : Monotone 
 /-! ### Corollary 1 -/
 
 private theorem card_three_parts (j : ℕ) :
-    n ≤ #(univ.filter fun i : Fin n => j ≤ i.val) + #(univ.filter fun i : Fin n => i.val + 1 < j) +
-        1 := by
+    n ≤ #(univ.filter fun i : Fin n => j ≤ i.val) +
+      #(univ.filter fun i : Fin n => i.val + 1 < j) + 1 := by
   classical
   have hcov : (univ : Finset (Fin n)) ⊆ (univ.filter fun i : Fin n => j ≤
       i.val) ∪ (univ.filter fun i : Fin n => i.val + 1 < j) ∪

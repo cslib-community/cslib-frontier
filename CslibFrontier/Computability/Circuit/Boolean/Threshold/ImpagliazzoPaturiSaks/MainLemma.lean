@@ -36,6 +36,8 @@ one (`dropped`). The averaging over the weighted outcomes is `expected_finalFree
 
 * `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma`: Lemma 3.1.
 * `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma_rel`: Lemma 3.1 relative to a subcube.
+* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.exists_restriction_dependsOn_atMostOne`:
+  Lemma 3.1 for partial assignments and `restrictFn`.
 
 ## References
 
@@ -79,8 +81,8 @@ private theorem sum_prod_lotWeight_none (x : Fin n) :
       = ∏ y ∈ univ.erase x, (1 + L * (gatesOf S y).card) := by
   let G : Fin n → Option (Fin m) → ℕ := fun y o =>
     if y = x then (if o = none then lotWeight L o else 0) else lotWeight L o
-  have e1 : ∀ t : Lots n m, (∏ y, lotWeight L (t y)) * (if t x = none then 1 else 0) = ∏ y,
-      G y (t y) := by
+  have e1 : ∀ t : Lots n m,
+      (∏ y, lotWeight L (t y)) * (if t x = none then 1 else 0) = ∏ y, G y (t y) := by
     intro t
     by_cases ht : t x = none
     · rw [ite_eq_left ht, mul_one]
@@ -106,8 +108,8 @@ private theorem sum_prod_lotWeight_none (x : Fin n) :
   exact sum_lotsOf S L y
 
 private theorem sum_outcomes (g : Lots n m → ℕ) :
-    ∑ ω ∈ outcomes S, g ω.1 = Fintype.card (Fin m → Choice n) * ∑ t ∈ Fintype.piFinset (lotsOf S),
-        g t := by
+    ∑ ω ∈ outcomes S, g ω.1 =
+      Fintype.card (Fin m → Choice n) * ∑ t ∈ Fintype.piFinset (lotsOf S), g t := by
   rw [outcomes, sum_product, mul_sum]
   apply sum_congr rfl
   intro t _
@@ -142,8 +144,16 @@ private def dropped (ω : Outcome n m) (h : Fin m) : Finset (Fin n) :=
 
 open scoped Classical in
 /-- The variables that remain free at the end. -/
-private noncomputable def finalFree (ω : Outcome n m) : Finset (Fin n) :=
+noncomputable def finalFree (ω : Outcome n m) : Finset (Fin n) :=
   freeSet ω.1 \ (univ.filter (fun h => NonConst f β ω h)).biUnion (dropped S ω)
+
+/-- The finally free variables are free after step 2. -/
+theorem finalFree_subset (ω : Outcome n m) : finalFree S f β ω ⊆ freeSet ω.1 := sdiff_subset
+
+/-- Every outcome has positive weight when `L ≥ 1`. -/
+theorem weight_pos {L : ℕ} (hL : 1 ≤ L) (ω : Outcome n m) : 0 < weight L ω := by
+  apply prod_pos; intro x _
+  cases ω.1 x <;> simp [lotWeight]; omega
 
 private theorem card_dropped (ω : Outcome n m)
     (h : Fin m) : (dropped S ω h).card ≤ freeSupport S ω.1 h - 1 := by
@@ -179,13 +189,14 @@ private theorem card_freeSet_le (ω : Outcome n m) :
           _ = ∑ h, (if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1) := by
               rw [sum_filter]; apply sum_congr rfl; intro h _; split_ifs <;> simp
 
-private theorem atMostOneFree_finalFree (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x) → f i α = f i α')
+/-- After step 3, every function depends on at most one finally free variable. -/
+theorem atMostOneFree_finalFree (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x) → f i α = f i α')
     (ω : Outcome n m) (h : Fin m) :
     AtMostOneFree (f h) (assignment β ω.1 ω.2) (finalFree S f β ω) := by
   classical
-  have hsub : finalFree S f β ω ⊆ freeSet ω.1 := sdiff_subset
-  have herw : ∀ α, AgreesOff (finalFree S f β ω) (assignment β ω.1 ω.2) α → AgreesOff (freeSet ω.1)
-      (assignment β ω.1 ω.2) α :=
+  have hsub : finalFree S f β ω ⊆ freeSet ω.1 := finalFree_subset S f β ω
+  have herw : ∀ α, AgreesOff (finalFree S f β ω) (assignment β ω.1 ω.2) α →
+      AgreesOff (freeSet ω.1) (assignment β ω.1 ω.2) α :=
     fun α hα x hx => hα x (fun h' => hx (hsub h'))
   by_cases hc : NonConst f β ω h
   · refine ⟨(freeSet ω.1 ∩ S h) \ dropped S ω h, ?_, ?_⟩
@@ -233,7 +244,7 @@ include hm hf hS
 open scoped Classical in
 /-- The expected number of finally free variables, as a count:
 `n · Σ w ≤ (4k² + 2) · Σ w · |finalFree|`. -/
-private theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card ≤ n * k) :
+theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card ≤ n * k) :
     n * ∑ ω ∈ outcomes S, weight (2 * k) ω ≤
       (4 * k * k + 2) * ∑ ω ∈ outcomes S, weight (2 * k) ω * (finalFree S f β ω).card := by
   set L := 2 * k with hL
@@ -297,8 +308,8 @@ private theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h)
     have hWx : (W : ℤ) = (1 + L * (gatesOf S x).card) * e x := by exact_mod_cast (hW x).symm
     rw [hWx, hL]
     push_cast
-    have : (0 : ℤ) ≤ (e x : ℤ) * (2 * k * (1 + 4 * k * k) * (((gatesOf S x).card : ℤ) - k) ^ 2) :=
-        by
+    have : (0 : ℤ) ≤
+        (e x : ℤ) * (2 * k * (1 + 4 * k * k) * (((gatesOf S x).card : ℤ) - k) ^ 2) := by
       positivity
     nlinarith [this]
   have ssum := sum_le_sum (fun x (_ : x ∈ univ) => tang x)
@@ -317,8 +328,8 @@ private theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h)
       (mul_nonneg h6 (by positivity : (0 : ℤ) ≤ 1 + 4 * k * k))]
   have key2 : (n : ℤ) * W ≤ (4 * k * k + 2) * A := by
     have hp : (0 : ℤ) < k * (1 + 2 * k * k) := by positivity
-    have : (k * (1 + 2 * k * k)) * ((n : ℤ) * W) ≤ (k * (1 + 2 * k * k)) * ((4 * k * k + 2) * A) :=
-        by
+    have : (k * (1 + 2 * k * k)) * ((n : ℤ) * W) ≤
+        (k * (1 + 2 * k * k)) * ((4 * k * k + 2) * A) := by
       nlinarith [key]
     exact le_of_mul_le_mul_left this hp
   have key3 : n * W ≤ (4 * k * k + 2) * A := by exact_mod_cast key2
@@ -339,9 +350,7 @@ theorem main_lemma (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card ≤ n * k)
   have hlt : ∀ ω ∈ outcomes S,
       (4 * k * k + 2) * (weight L ω * (finalFree S f β ω).card) < n * weight L ω := by
     intro ω _
-    have hpos : 0 < weight L ω := by
-      apply prod_pos; intro x _
-      cases ω.1 x <;> simp [lotWeight, hL]; omega
+    have hpos : 0 < weight L ω := weight_pos (by omega) ω
     have := hno (assignment β ω.1 ω.2) (finalFree S f β ω)
     have h7 : (4 * k * k + 2) * (finalFree S f β ω).card < n := by
       rcases Nat.lt_or_ge ((4 * k * k + 2) * (finalFree S f β ω).card) n with h8 | h8
@@ -378,6 +387,33 @@ theorem AtMostOneFree.of_lift {f : BitString n → Bool} {zk : BitString F.card}
   intro j hj
   exact hag _ (mem_map_of_mem _ hj)
 
+/-- A function depending only on `S` gives, after lifting, a function depending only on the
+positions of `S ∩ F`. -/
+theorem congr_lift {f : BitString n → Bool} {S : Finset (Fin n)}
+    (hS : ∀ x y, (∀ j ∈ S, x j = y j) → f x = f y) (γ γ' : BitString F.card)
+    (hag : ∀ j ∈ univ.filter (fun j => embed F j ∈ S), γ j = γ' j) :
+    f (lift z F γ) = f (lift z F γ') := by
+  apply hS
+  intro x hx
+  by_cases hxF : x ∈ F
+  · simp only [lift, hxF, ↓reduceDIte]
+    apply hag
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    rw [embed_equivFin F hxF]; exact hx
+  · simp [lift, hxF]
+
+/-- The positions of `S ∩ F` are as many as the elements of `S ∩ F`. -/
+theorem card_filter_embed_mem (S : Finset (Fin n)) :
+    (univ.filter (fun j => embed F j ∈ S)).card = (S ∩ F).card := by
+  rw [← card_map (embed F)]
+  congr 1
+  ext x
+  simp only [mem_map, Finset.mem_filter, Finset.mem_univ, true_and, mem_inter]
+  constructor
+  · rintro ⟨j, hj, rfl⟩; exact ⟨hj, embed_mem F j⟩
+  · rintro ⟨hx, hxF⟩
+    exact ⟨F.equivFin ⟨x, hxF⟩, by rw [embed_equivFin F hxF]; exact hx, embed_equivFin F hxF⟩
+
 /-- **Lemma 3.1 relative to a subcube**: only the support variables inside `F` are counted. -/
 theorem main_lemma_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitString n)
     (hf : ∀ i, Monotone fun x => f i (x + β i)) (S : Fin m → Finset (Fin n))
@@ -392,26 +428,9 @@ theorem main_lemma_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitS
   have hm : ∀ i, Monotone (hh i) := fun i => monotone_lift_add z F (hf i)
   have hgf : ∀ i γ, g i γ = hh i (γ + β' i) := fun i γ => by simp only [hh, add_add_self]
   let S' : Fin m → Finset (Fin F.card) := fun i => univ.filter (fun j => embed F j ∈ S i)
-  have hS' : ∀ i γ γ', (∀ j ∈ S' i, γ j = γ' j) → g i γ = g i γ' := by
-    intro i γ γ' hag
-    apply hS i
-    intro x hx
-    by_cases hxF : x ∈ F
-    · simp only [lift, hxF, ↓reduceDIte]
-      apply hag
-      simp only [S', Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [embed_equivFin F hxF]; exact hx
-    · simp [lift, hxF]
-  have hcard : ∀ i, (S' i).card = (S i ∩ F).card := by
-    intro i
-    rw [← card_map (embed F)]
-    congr 1
-    ext x
-    simp only [S', mem_map, Finset.mem_filter, Finset.mem_univ, true_and, mem_inter]
-    constructor
-    · rintro ⟨j, hj, rfl⟩; exact ⟨hj, embed_mem F j⟩
-    · rintro ⟨hx, hxF⟩
-      exact ⟨F.equivFin ⟨x, hxF⟩, by rw [embed_equivFin F hxF]; exact hx, embed_equivFin F hxF⟩
+  have hS' : ∀ i γ γ', (∀ j ∈ S' i, γ j = γ' j) → g i γ = g i γ' :=
+    fun i => congr_lift z F (hS i)
+  have hcard : ∀ i, (S' i).card = (S i ∩ F).card := fun i => card_filter_embed_mem F (S i)
   have hsum' : ∑ i, (S' i).card ≤ F.card * k := by
     simp only [hcard]; exact hsum
   obtain ⟨zk, Fk, hc, hk'⟩ := main_lemma S' g β' hh hm hgf hS' k hk hsum'
@@ -419,5 +438,28 @@ theorem main_lemma_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitS
   rw [card_map]; exact hc
 
 end Relative
+
+/-- **Lemma 3.1** for partial assignments: under the hypotheses of `main_lemma`, some partial
+assignment `ρ` leaves at least `n / (4k² + 2)` variables free such that every `restrictFn (f i) ρ`
+depends on at most one variable. -/
+theorem exists_restriction_dependsOn_atMostOne (f : Fin m → BitString n → Bool)
+    (β : Fin m → BitString n) (hf : ∀ i, Monotone fun x => f i (x + β i))
+    (S : Fin m → Finset (Fin n)) (hS : ∀ i, DependsOn (f i) (S i : Set (Fin n)))
+    (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ i, (S i).card ≤ n * k) :
+    ∃ ρ : PartialAssignment (Fin n), n ≤ (4 * k * k + 2) * #ρ.free ∧
+      ∀ i, ∃ T : Finset (Fin n), T.card ≤ 1 ∧ DependsOn (restrictFn (f i) ρ) (T : Set (Fin n)) := by
+  classical
+  have hsum' : ∑ i, (S i ∩ univ).card ≤ (univ : Finset (Fin n)).card * k := by
+    simpa using hsum
+  obtain ⟨z', F', -, hc, hF'⟩ :=
+    main_lemma_rel (fun _ => false) univ f β hf S (fun i x y h => hS i h) k hk hsum'
+  refine ⟨PartialAssignment.outside F' z', ?_, fun i => ?_⟩
+  · rw [free_outside]; simpa using hc
+  obtain ⟨T, hT, hT'⟩ := hF' i
+  refine ⟨T, hT, fun x y hxy => ?_⟩
+  simp only [restrictFn_apply, PartialAssignment.fill_outside]
+  apply hT' _ _ (fun j hj => by simp [hj]) (fun j hj => by simp [hj])
+  intro j hj
+  by_cases hjF : j ∈ F' <;> simp [hjF, hxy j hj]
 
 end Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks

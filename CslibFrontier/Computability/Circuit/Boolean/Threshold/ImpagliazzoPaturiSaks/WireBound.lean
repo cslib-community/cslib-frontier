@@ -74,8 +74,8 @@ namespace LeveledCircuit
 /-- An output gate of level one: Corollary 1. -/
 theorem exists_constOn_of_level_one (C : LeveledCircuit n R) (out : Fin C.N) (ho : C.level out = 1)
     (ρ : BitString n) (F : Finset (Fin n)) :
-    ∃ ρ' F', Refines ρ F ρ' F' ∧ F.card ≤ 2 * F'.card + 1 ∧ ConstOn (fun α => C.eval α out) ρ' F' :=
-        by
+    ∃ ρ' F', Refines ρ F ρ' F' ∧ F.card ≤ 2 * F'.card + 1 ∧
+      ConstOn (fun α => C.eval α out) ρ' F' := by
   have e : ∀ α, C.eval α out = gateValue (C.w out) (C.v out) (C.b out) α (fun _ => false) :=
     fun α => C.eval_of_level_one α ho
   have hf : Monotone fun x => C.eval (x + orientation (C.w out)) out := by
@@ -142,8 +142,8 @@ theorem exists_constOn_output : ∀ d (C : LeveledCircuit n R) (out : Fin C.N), 
         simp only [mem_inter, mem_filter, mem_univ, true_and] at hx ⊢
         exact ⟨hx.2, hx.1⟩
       · simp [S, hi]
-    obtain ⟨ρ1, F1, hv1, hc1,
-        hhe⟩ := main_lemma_rel ρ F f (fun i => orientation (C.w i)) hf S hS k hk hsum
+    obtain ⟨ρ1, F1, hv1, hc1, hhe⟩ :=
+      main_lemma_rel ρ F f (fun i => orientation (C.w i)) hf S hS k hk hsum
     choose T hT using hhe
     have hT' : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
         ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i, α x = α' x) →
@@ -199,6 +199,7 @@ end LeveledCircuit
 
 /-! ### Estimating `depthFactor` -/
 
+/-- The square of the bound of Theorem 1 is at most `(6k²)^(3^d - 1)`. -/
 theorem depthFactor_sq_le : ∀ d k, 1 ≤ k → depthFactor (d + 1) k ^ 2 ≤ (6 * k * k) ^ (3 ^ d - 1)
   | 0, k, _ => by simp [depthFactor]
   | d + 1, k, hk => by
