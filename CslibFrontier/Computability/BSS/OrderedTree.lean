@@ -1038,7 +1038,7 @@ Burgisser2000], specialization of `FP_BSS R PosBranch`). -/
   FP_BSS R PosBranch
 
 /-- Ordered polynomial-depth algebraic tree function class `FP_OrdADT_poly` (specialization
-of `FP_ADT_poly R PosBranch`, strictly larger than `FP_R^≤/poly`). -/
+of `FP_ADT_poly R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev FP_OrdADT_poly (R : Type u) [Field R] [LinearOrder R] :=
   FP_ADT_poly R PosBranch
 
@@ -1047,8 +1047,8 @@ specialization of `SumFP_BSS R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev SumFP_OrdBSS (R : Type u) [Field R] [LinearOrder R] :=
   SumFP_BSS R PosBranch
 
-/-- Ordered polynomial-depth algebraic tree Boolean-sum class `SumFP_OrdADT_poly` (specialization
-of `SumFP_ADT_poly R PosBranch`, strictly larger than `∑·FP_R^≤/poly`). -/
+/-- Ordered polynomial-depth algebraic tree Boolean-sum class `SumFP_OrdADT_poly`
+(specialization of `SumFP_ADT_poly R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev SumFP_OrdADT_poly (R : Type u) [Field R] [LinearOrder R] :=
   SumFP_ADT_poly R PosBranch
 

@@ -61,6 +61,78 @@ example :
     norm_num [Function.update]
   exact ⟨hrun, M.evalArg_unroll_of_halted hrun, M.depth_unroll_le 1 5⟩
 
+/-- Unbounded-size polynomial-depth tree collapse (`ADT_poly`): every Boolean-slice predicate
+family over `ℚ` lies in `ADT_poly ℚ` via depth-`≤ 3 * n` `AlgTree`s. -/
+example :
+    ∀ S : ∀ n, (Fin n → Bool) → Prop,
+      ({ inputDim := fun n => n
+         mem := fun n => { x : Fin n → ℚ | ∃ b : Fin n → Bool, x = boolToField b ∧ S n b } } :
+        AlgLanguage ℚ) ∈ ADT_poly ℚ := by
+  classical
+  intro S
+  refine ⟨Cslib.PolynomiallyBounded.id, fun n => 3 * n,
+    (Cslib.PolynomiallyBounded.const 3).mul Cslib.PolynomiallyBounded.id, fun N => ?_⟩
+  have hbuild : ∀ (m k : ℕ) (hk : k ≤ N) (_ : m = N - k)
+      (pref : (i : Fin N) → i.val < k → Bool) (nextVal : ℕ),
+      ∃ T : AlgTree ℚ (Fin N) Bool, T.depth ≤ 3 * m ∧
+        ∀ (x : Fin N → ℚ) (vals : List ℚ), vals.length = nextVal →
+          (∀ i (hi : i.val < k), x i = if pref i hi then 1 else 0) →
+          T.evalFrom x vals = some (decide (∃ b : Fin N → Bool, x = boolToField b ∧ S N b)) := by
+    intro m
+    induction m with
+    | zero =>
+      intro k hk hm pref _
+      have hk_eq : k = N := by omega
+      let b₀ : Fin N → Bool := fun i => pref i (hk_eq ▸ i.isLt)
+      refine ⟨.leaf (decide (S N b₀)), by simp [AlgTree.depth], fun x vals _ hpref => ?_⟩
+      have hx_eq : x = boolToField b₀ := funext fun i => hpref i (hk_eq ▸ i.isLt)
+      have heq_prop : (∃ b : Fin N → Bool, x = boolToField b ∧ S N b) ↔ S N b₀ := by
+        refine ⟨?_, fun hS => ⟨b₀, hx_eq, hS⟩⟩
+        rintro ⟨b, hb, hSb⟩
+        have hb_eq : b = b₀ := funext fun i => by
+          have hcomp := congrFun (hb.symm.trans hx_eq) i
+          cases h1 : b i <;> cases h2 : b₀ i <;> simp [boolToField, h1, h2] at hcomp <;> rfl
+        exact hb_eq ▸ hSb
+      simp [AlgTree.evalFrom_leaf, heq_prop]
+    | succ m ih =>
+      intro k hk hm pref nextVal
+      have hlt : k < N := by omega
+      let extPref (b : Bool) : (i : Fin N) → i.val < k + 1 → Bool :=
+        fun i hi => if heq : i.val = k then b else pref i (by omega)
+      obtain ⟨T0, h0d, h0ev⟩ := ih (k + 1) hlt (by omega) (extPref false) nextVal
+      obtain ⟨T1, h1d, h1ev⟩ := ih (k + 1) hlt (by omega) (extPref true) (nextVal + 1)
+      refine ⟨.branch .zero (.input ⟨k, hlt⟩) T0
+        (.comp .sub (.input ⟨k, hlt⟩) (.const 1) (.branch .zero (.val nextVal) T1 (.leaf false))),
+        ?_, fun x vals hlen hpref => ?_⟩
+      · simp only [AlgTree.depth]; omega
+      · have hstep (b : Bool) (hxb : x ⟨k, hlt⟩ = if b then 1 else 0) :
+            ∀ i (hi : i.val < k + 1), x i = if extPref b i hi then 1 else 0 := fun i hi => by
+          by_cases heq : i.val = k
+          · have hi_eq : i = ⟨k, hlt⟩ := Fin.ext heq
+            simp [extPref, hi_eq, hxb]
+          · simp [extPref, heq, hpref i (by omega)]
+        rw [AlgTree.evalFrom_branch]
+        split_ifs with hxk
+        · simp only [BranchSem.branchPred, AlgArg.eval] at hxk
+          exact h0ev x vals hlen (hstep false (by simpa using hxk))
+        · simp only [BranchSem.branchPred, AlgArg.eval] at hxk
+          subst hlen
+          have hval : (vals ++ [x ⟨k, hlt⟩ - 1])[vals.length]?.getD 0 = x ⟨k, hlt⟩ - 1 := by simp
+          rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
+          split_ifs with hxk1
+          · simp only [BranchSem.branchPred, AlgArg.eval, List.getD_eq_getElem?_getD, hval] at hxk1
+            exact h1ev x _ (by simp) (hstep true (by simpa using sub_eq_zero.mp hxk1))
+          · simp only [BranchSem.branchPred, AlgArg.eval, List.getD_eq_getElem?_getD, hval] at hxk1
+            rw [AlgTree.evalFrom_leaf]
+            congr 1; symm; rw [decide_eq_false_iff_not]
+            rintro ⟨b, rfl, _⟩
+            cases hbk : b ⟨k, hlt⟩ <;> simp [boolToField, hbk] at hxk hxk1
+  obtain ⟨T, hTd, hTev⟩ :=
+    hbuild N 0 (Nat.zero_le N) (Nat.sub_zero N) (fun _ h => absurd h (Nat.not_lt_zero _)) 0
+  refine ⟨T, hTd, fun x => ?_⟩
+  simp only [AlgTree.Accepts, AlgTree.eval, hTev x [] rfl (fun _ h => absurd h (Nat.not_lt_zero _))]
+  simp
+
 end CslibTests.BSS.AlgTree
 
 namespace CslibTests.BSS.OrderedTree
@@ -112,90 +184,5 @@ example :
   dsimp [M, BSSMachine.run, BSSMachine.runFrom, BSSMachine.step, BSSMachine.initState,
     BSSInstr.exec]
   simp [Function.update]
-
-/-- Unbounded-size polynomial-depth tree collapse (`ADT_poly`): every Boolean-slice predicate
-family over `ℚ` lies in `ADT_poly ℚ` via depth-`≤ 3 * n` `AlgTree`s. -/
-example :
-    ∀ S : ∀ n, (Fin n → Bool) → Prop,
-      ({ inputDim := fun n => n
-         mem := fun n => { x : Fin n → ℚ | ∃ b : Fin n → Bool, x = boolToField b ∧ S n b } } :
-        AlgLanguage ℚ) ∈ ADT_poly ℚ := by
-  classical
-  intro S
-  refine ⟨Cslib.PolynomiallyBounded.id, fun n => 3 * n,
-    (Cslib.PolynomiallyBounded.const 3).mul Cslib.PolynomiallyBounded.id, fun N => ?_⟩
-  have hbuild : ∀ (m k : ℕ) (hk : k ≤ N) (_ : m = N - k)
-      (pref : (i : Fin N) → i.val < k → Bool) (nextVal : ℕ),
-      ∃ T : AlgTree ℚ (Fin N) Bool, T.depth ≤ 3 * m ∧
-        ∀ (x : Fin N → ℚ) (vals : List ℚ), vals.length = nextVal →
-          (∀ i (hi : i.val < k), x i = if pref i hi then 1 else 0) →
-          T.evalFrom x vals = some (decide (∃ b : Fin N → Bool, x = boolToField b ∧ S N b)) := by
-    intro m
-    induction m with
-    | zero =>
-      intro k hk hm pref _
-      have hk_eq : k = N := by omega
-      let b₀ : Fin N → Bool := fun i => pref i (hk_eq ▸ i.isLt)
-      refine ⟨.leaf (decide (S N b₀)), by simp [AlgTree.depth], fun x vals _ hpref => ?_⟩
-      have hx_eq : x = boolToField b₀ := funext fun i => hpref i (hk_eq ▸ i.isLt)
-      have heq_prop : (∃ b : Fin N → Bool, x = boolToField b ∧ S N b) ↔ S N b₀ := by
-        refine ⟨?_, fun hS => ⟨b₀, hx_eq, hS⟩⟩
-        rintro ⟨b, hb, hSb⟩
-        have hb_eq : b = b₀ := funext fun i => by
-          have hcomp := congrFun (hb.symm.trans hx_eq) i
-          cases h1 : b i <;> cases h2 : b₀ i <;>
-            simp only [boolToField, h1, h2, Bool.false_eq_true, ↓reduceIte] at hcomp
-          · rfl
-          · norm_num at hcomp
-          · norm_num at hcomp
-          · rfl
-        exact hb_eq ▸ hSb
-      simp [AlgTree.evalFrom_leaf, heq_prop]
-    | succ m ih =>
-      intro k hk hm pref nextVal
-      have hlt : k < N := by omega
-      let pref0 : (i : Fin N) → i.val < k + 1 → Bool :=
-        fun i hi => if heq : i.val = k then false else pref i (by omega)
-      let pref1 : (i : Fin N) → i.val < k + 1 → Bool :=
-        fun i hi => if heq : i.val = k then true else pref i (by omega)
-      obtain ⟨T0, h0d, h0ev⟩ := ih (k + 1) hlt (by omega) pref0 nextVal
-      obtain ⟨T1, h1d, h1ev⟩ := ih (k + 1) hlt (by omega) pref1 (nextVal + 1)
-      refine ⟨.branch .zero (.input ⟨k, hlt⟩) T0
-        (.comp .sub (.input ⟨k, hlt⟩) (.const 1) (.branch .zero (.val nextVal) T1 (.leaf false))),
-        ?_, fun x vals hlen hpref => ?_⟩
-      · simp only [AlgTree.depth]
-        omega
-      · rw [AlgTree.evalFrom_branch]
-        split_ifs with hxk
-        · simp only [BranchSem.branchPred, AlgArg.eval] at hxk
-          refine h0ev x vals hlen fun i hi => ?_
-          by_cases heq : i.val = k
-          · have hi_eq : i = ⟨k, hlt⟩ := Fin.ext heq
-            simp [pref0, hi_eq, hxk]
-          · simp [pref0, heq, hpref i (by omega)]
-        · simp only [BranchSem.branchPred, AlgArg.eval] at hxk
-          subst hlen
-          have hval : (vals ++ [x ⟨k, hlt⟩ - 1])[vals.length]?.getD 0 = x ⟨k, hlt⟩ - 1 := by simp
-          rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
-          split_ifs with hxk1
-          · simp only [BranchSem.branchPred, AlgArg.eval, List.getD_eq_getElem?_getD, hval] at hxk1
-            have hxk_eq : x ⟨k, hlt⟩ = 1 := sub_eq_zero.mp hxk1
-            refine h1ev x _ (by simp) fun i hi => ?_
-            by_cases heq : i.val = k
-            · have hi_eq : i = ⟨k, hlt⟩ := Fin.ext heq
-              simp [pref1, hi_eq, hxk_eq]
-            · simp [pref1, heq, hpref i (by omega)]
-          · simp only [BranchSem.branchPred, AlgArg.eval, List.getD_eq_getElem?_getD, hval] at hxk1
-            rw [AlgTree.evalFrom_leaf]
-            congr 1
-            symm
-            rw [decide_eq_false_iff_not]
-            rintro ⟨b, rfl, _⟩
-            cases hbk : b ⟨k, hlt⟩ <;> simp [boolToField, hbk] at hxk hxk1
-  obtain ⟨T, hTd, hTev⟩ :=
-    hbuild N 0 (Nat.zero_le N) (Nat.sub_zero N) (fun _ h => absurd h (Nat.not_lt_zero _)) 0
-  refine ⟨T, hTd, fun x => ?_⟩
-  simp only [AlgTree.Accepts, AlgTree.eval, hTev x [] rfl (fun _ h => absurd h (Nat.not_lt_zero _))]
-  simp
 
 end CslibTests.BSS.OrderedTree

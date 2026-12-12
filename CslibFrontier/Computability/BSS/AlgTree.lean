@@ -309,9 +309,10 @@ structure AlgLanguage (K : Type u) : Type u where
   /-- Accepted points at size parameter `n`. -/
   mem (n : ℕ) : Set (Fin (inputDim n) → K)
 
-/-- Index-parameterized polynomial-depth algebraic decision tree class `ADT_poly` (trees
-`AlgTree` of depth `T.depth ≤ d n` with unrestricted tree size / leaf count up to `2 ^ (d n)`
-and arbitrary constants; strictly larger than `P_K/poly` over finite fields and Boolean slices). -/
+/-- Index-parameterized polynomial-depth algebraic decision tree class `ADT_poly`: languages
+whose input dimension is polynomially bounded and that are decided by `AlgTree`s of depth
+`T.depth ≤ d n` (so leaf count is at most `2 ^ (d n)`, while total node count and field
+constants remain unrestricted). -/
 @[expose, nolint defsWithUnderscore] def ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (AlgLanguage K) :=
   {L | PolynomiallyBounded L.inputDim ∧
@@ -2155,8 +2156,8 @@ or `β = PosBranch` for ordered `FP_R^≤`). -/
 
 /-- Index-parameterized polynomial-depth algebraic computation tree function class
 `FP_ADT_poly`: families of polynomially bounded input dimension computed by `AlgTree`s of depth
-`T.depth ≤ d n` (unbounded tree size and constants; strictly larger than `FP_K/poly` over finite
-fields and Boolean slices). -/
+`T.depth ≤ d n` (with leaf count at most `2 ^ (d n)`, while total node count and constants remain
+unrestricted). -/
 @[expose, nolint defsWithUnderscore] def FP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
@@ -2179,8 +2180,8 @@ Boolean-sum analogue of `#P`, distinct from Meer's discrete root-counting `#P_K`
           f.eval n x = ∑ e : Fin (w n) → Bool, v e}
 
 /-- Index-parameterized polynomial-depth algebraic tree Boolean-sum class `SumFP_ADT_poly`:
-families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for trees `T_n` of depth
-`T_n.depth ≤ d n` (unbounded tree size and constants; strictly larger than `∑·FP_K/poly`). -/
+families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for `AlgTree`s `T_n` of depth
+`T_n.depth ≤ d n` (unrestricted total node count and constants). -/
 @[expose, nolint defsWithUnderscore] def SumFP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
