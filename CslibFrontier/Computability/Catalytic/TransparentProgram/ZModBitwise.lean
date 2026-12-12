@@ -271,11 +271,6 @@ theorem zmod_ne_zero_iff_exists_testBit_add_ne {m : ℕ} (τ x : ZMod (2 ^ m)) :
 @[expose] def extractBit (τ s : ℕ) (i : ℕ) : Bool :=
   s.testBit i ^^ τ.testBit i ^^ extractCarry τ s i
 
-private theorem testBit_eq_decide_div_mod (a i : ℕ) :
-    a.testBit i = decide (a / 2 ^ i % 2 = 1) := by
-  rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
-  rcases Nat.mod_two_eq_zero_or_one (a / 2 ^ i) with h | h <;> simp [h]
-
 private theorem extractCarry_add (τ x : ℕ) :
     ∀ i : ℕ, extractCarry τ (τ + x) i = decide (2 ^ i ≤ τ % 2 ^ i + x % 2 ^ i)
   | 0 => by simp [extractCarry, Nat.mod_one]
@@ -287,7 +282,7 @@ private theorem extractCarry_add (τ x : ℕ) :
       rw [pow_succ, Nat.mod_mul]
     have hltτ : τ % 2 ^ i < 2 ^ i := Nat.mod_lt _ (Nat.two_pow_pos i)
     have hltx : x % 2 ^ i < 2 ^ i := Nat.mod_lt _ (Nat.two_pow_pos i)
-    rw [testBit_eq_decide_div_mod (τ + x) i, testBit_eq_decide_div_mod τ i,
+    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
       Nat.add_div (Nat.two_pow_pos i), hτ, hx, pow_succ]
     rcases Nat.mod_two_eq_zero_or_one (τ / 2 ^ i) with h0 | h0 <;>
     rcases Nat.mod_two_eq_zero_or_one (x / 2 ^ i) with h1 | h1 <;>
@@ -308,8 +303,8 @@ theorem extractBit_zmod_add {m : ℕ} (τ x : ZMod (2 ^ m)) (i : Fin m) :
   have : NeZero (2 ^ m) := ⟨Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos m)⟩
   rw [ZMod.val_add, extractBit, extractCarry_mod_eq i.val (Nat.le_of_lt i.isLt),
     Nat.testBit_mod_two_pow, decide_eq_true i.isLt, Bool.true_and, extractCarry_add,
-    testBit_eq_decide_div_mod (τ.val + x.val) i.val, testBit_eq_decide_div_mod τ.val i.val,
-    testBit_eq_decide_div_mod x.val i.val, Nat.add_div (Nat.two_pow_pos i.val)]
+    Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
+    Nat.testBit_eq_decide_div_mod_eq, Nat.add_div (Nat.two_pow_pos i.val)]
   rcases Nat.mod_two_eq_zero_or_one (τ.val / 2 ^ i.val) with h0 | h0 <;>
   rcases Nat.mod_two_eq_zero_or_one (x.val / 2 ^ i.val) with h1 | h1 <;>
   by_cases hc : 2 ^ i.val ≤ τ.val % 2 ^ i.val + x.val % 2 ^ i.val <;>

@@ -189,21 +189,6 @@ every active internal gate (`1 ≤ gateDepth g ≤ L.val`). -/
     (layerProg (ℓ + 1) dir).foldl
       (execLayerOp C x L Lprev (layerExec C x ℓ (by omega))) st
 
-private theorem list_map_add_sum {α R : Type*} [AddCommMonoid R] (l : List α) (f g : α → R) :
-    (l.map fun a => f a + g a).sum = (l.map f).sum + (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons, ih]
-    abel
-
-private theorem list_map_mul_sum {α R : Type*} [Ring R] (l : List α) (c : R) (f : α → R) :
-    (l.map fun a => c * f a).sum = c * (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons, ih, mul_add]
-
 /-- Net effect of one toggle block `S_g -= ∑ O_{ℓ}; P_ℓ^{cdir}; S_g += ∑ O_{ℓ}` at level `ℓ + 1`. -/
 private def toggleOut {N : ℕ} (C : SymLayerCircuit) (x : Fin C.numInputs → Bool)
     (ℓ : ℕ) (hℓ : ℓ + 1 ≤ C.maxDepth) (cdir : Bool)
@@ -252,7 +237,7 @@ private theorem toggle_step_eq {N : ℕ} (C : SymLayerCircuit) (x : Fin C.numInp
           refine List.map_congr_left fun h hh => ?_
           have hlt := C.child_depth_lt g hact.1 h hh
           simp only [show C.gateDepth h ≤ ℓ by omega, ↓reduceIte]
-        rw [hchild, list_map_add_sum, list_map_mul_sum, ← C.childWeight_natCast_eq N x g]
+        rw [hchild, List.sum_map_add, List.sum_map_mul_left, ← C.childWeight_natCast_eq N x g]
         simp only [signedOne_false, signedOne_true, neg_mul, one_mul]
         abel
       · simp only [hact, ↓reduceIte]
