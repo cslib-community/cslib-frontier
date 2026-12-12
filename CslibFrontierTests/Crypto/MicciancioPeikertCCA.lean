@@ -7,8 +7,8 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
-import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
+import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree
@@ -32,12 +32,18 @@ import Mathlib.Tactic.FinCases
    `n = 2`, `w = 14`, `mbar = 42`, `B_R = 1`, `B_e = 1`, `B₁ = 2000`, checks
    `2 * lhlBound 2 42 14 + smudgingBound 2 14 42 1 1 2000 = 7 / 32 + 1176 / 4001 < 1` together with
    discharged `CloseTo (lhlReal _) uniform (lhlBound 2 42 14)`.
+5. **Word-level MP12 non-vacuity and boundary witnesses (`MicciancioPeikertCCA.Word`)**:
+   instantiates `selTagCCA_of_decisionLWE`, `isEfficient_wordTagPKE`, and `isPPT_wordReduction`
+   on a concrete non-vacuous parameter schedule (`n = 2`, `f = X ^ 2 + X + 1`, `η = 1`,
+   `b1 = κ + 4`, `w = κ + 12`, `mbar = 4 * κ + 25`) and a concrete non-constant, input-reading,
+   oracle-querying strict-PPT `WordSelTagAdversary`; checks word-level decryption correctness,
+   challenge-tag oracle query rejection, and zero/wrong-length tag rejection.
 -/
 
 set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.MP12
-  Cslib.Crypto.LWE.Trapdoor Cslib.Probability Polynomial
+  Cslib.Crypto.LWE.Trapdoor Cslib.Probability Polynomial Turing.MultiTapeTM
 open scoped NNReal
 
 private theorem natDegree_X_sq_add_X_add_one : (X ^ 2 + X + 1 : (ZMod 2)[X]).natDegree = 2 := by
@@ -69,6 +75,7 @@ private theorem exampleParams_valid : exampleParams.Valid 1 where
     simp only [exampleParams, ProbComp.eval_map, PMF.support_map, Set.mem_image] at he
     obtain ⟨x, hx, rfl⟩ := he
     exact natAbs_le_of_mem_support_sampleBox (ι := Unit) (B := 1) hx ()
+  e1_le _ he := natAbs_le_of_mem_support_sampleBox (ι := Fin 2 × Fin 12) (B := 500) he
   margin := by
     dsimp only [exampleParams]
     norm_num
@@ -202,6 +209,7 @@ private theorem lhlParams_valid {trapS : ProbComp (Matrix (Fin 42) (Fin 2 × Fin
     simp only [lhlParams, ProbComp.eval_map, PMF.support_map, Set.mem_image] at he
     obtain ⟨x, hx, rfl⟩ := he
     exact natAbs_le_of_mem_support_sampleBox (ι := Unit) (B := 1) hx ()
+  e1_le _ he := natAbs_le_of_mem_support_sampleBox (ι := Fin 2 × Fin 14) (B := 2000) he
   margin := by
     dsimp only [lhlParams]
     norm_num
@@ -240,3 +248,107 @@ example :
     closeTo_lhlReal_of_sampleTrapdoorMatrix _ le_rfl rfl, ?_, ?_⟩ <;>
   · rw [hlhl, hsm]
     norm_num
+
+/-! ### Word-level MP12 non-vacuity and boundary witnesses -/
+
+private theorem polyOfBits_true_true :
+    polyOfBits [true, true] = (X ^ 2 + X + 1 : (ZMod 2)[X]) := by
+  simp [polyOfBits, Finset.sum_range_succ]
+  ring
+
+private theorem concreteMargin (κ : ℕ) :
+    4 * (2 ^ (κ + 4) + (4 * κ + 25) * 1) < 2 ^ (κ + 12) := by
+  have hlt : κ < 2 ^ κ := Nat.lt_two_pow_self
+  have hpos : 1 ≤ 2 ^ κ := Nat.one_le_two_pow
+  have h1 : 2 ^ (κ + 4) = 16 * 2 ^ κ := by
+    rw [pow_add]
+    ring
+  have h2 : 2 ^ (κ + 12) = 4096 * 2 ^ κ := by
+    rw [pow_add]
+    ring
+  omega
+
+private def probeSelTagAdv : WordSelTagAdversary where
+  commit _ := pure ([true, false], [false, true])
+  phase1 _ st pk := do
+    let r1 ← List.take 1 <$> ProbOracleComp.query ((), Cslib.Encoding.delimit [true, false] ++ pk)
+    let r2 ← List.take 1 <$> ProbOracleComp.query ((), Cslib.Encoding.delimit st ++ pk)
+    return (r1 ++ r2 ++ pk.take 1)
+  phase2 _ st ct := do
+    let r ← List.take 1 <$> ProbOracleComp.query ((), Cslib.Encoding.delimit [false, true] ++ ct)
+    return (((st.headD false) != (r.headD false)) != (ct.headD false))
+
+private theorem isPPT_probeSelTagAdv : probeSelTagAdv.IsPPT where
+  commit := by realize_ppt [probeSelTagAdv]
+  phase1 := by
+    have := Turing.MultiTapeTM.ComputableInPolyTime.delimit
+    realize_ppt [probeSelTagAdv]
+  phase2 := by
+    have := Turing.MultiTapeTM.ComputableInPolyTime.delimit
+    realize_ppt [probeSelTagAdv]
+
+/-- Non-vacuity witness for `selTagCCA_of_decisionLWE`, `isEfficient_wordTagPKE`, and
+`isPPT_wordReduction` on a concrete parameter schedule (`n = 2`, `f = X ^ 2 + X + 1`, `η = 1`,
+`b1 = κ + 4`, `w = κ + 12`, `mbar = 4 * κ + 25`) and the non-constant oracle-querying
+adversary `probeSelTagAdv`. -/
+example :
+    (wordTagPKE (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+      (fun κ => κ + 4) (fun _ => [true, true])).IsEfficient ∧
+    IsPPT encBool (wordReduction (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12)
+      (fun _ => 1) (fun κ => κ + 4) (fun _ => [true, true]) probeSelTagAdv) ∧
+    (DecisionLWE (fun _ => 2) (fun κ => (4 * κ + 25) + 1) (fun κ => κ + 12)
+        (fun κ => LWE.noiseLaw (κ + 12) 1) →
+      (wordTagPKE (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+        (fun κ => κ + 4) (fun _ => [true, true])).SelTagCCA) := by
+  have hn : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    by realize_ppt
+  have hmbar : Turing.MultiTapeTM.ComputableInPolyTime (fun κ => 4 * κ + 25) encUnary encUnary :=
+    by realize_ppt
+  have hw : Turing.MultiTapeTM.ComputableInPolyTime (fun κ => κ + 12) encUnary encUnary :=
+    by realize_ppt
+  have hη : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary :=
+    by realize_ppt
+  have hb1 : Turing.MultiTapeTM.ComputableInPolyTime (fun κ => κ + 4) encUnary encUnary :=
+    by realize_ppt
+  have hf : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => [true, true])
+      encUnary encBits := by realize_ppt
+  refine ⟨isEfficient_wordTagPKE hn hmbar hw hη hb1 hf,
+    isPPT_wordReduction hn hmbar hw hη hb1 hf isPPT_probeSelTagAdv,
+    fun hLWE => selTagCCA_of_decisionLWE hn hmbar hw hη hb1 hf (fun _ => by omega) (fun _ => rfl)
+      (fun _ => polyOfBits_true_true ▸ irreducible_X_sq_add_X_add_one) concreteMargin
+      (fun κ => by
+        have hpos : 1 ≤ 2 ^ κ := Nat.one_le_two_pow
+        have h2 : 2 ^ (κ + 12) = 4096 * 2 ^ κ := by
+          rw [pow_add]
+          ring
+        omega)
+      (Filter.Eventually.of_forall fun κ => by omega)
+      (Filter.Eventually.of_forall fun κ => by omega) hLWE⟩
+
+/-- Word-level boundary witnesses: exact decryption correctness on valid tag `[true, false]` at
+`κ = 0`, challenge-tag query rejection in `WordTagPKE.selTagOracle`, and rejection of zero
+(`[false, false]`) and wrong-length (`[true]`) tags in `wordEncrypt` and `wordDecrypt`. -/
+example :
+    (∀ keys ∈ (ProbComp.eval (wordKeyGen (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12)
+        0)).support, ∀ μ : Bool,
+      ∀ ctWord ∈ (ProbComp.eval (wordEncrypt (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12)
+          (fun _ => 1) (fun κ => κ + 4) (fun _ => [true, true]) 0 keys.1 [true, false] μ)).support,
+        wordDecrypt (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+          (fun κ => κ + 4) (fun _ => [true, true]) 0 keys.2 keys.1 [true, false] ctWord =
+          some μ) ∧
+    (wordTagPKE (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+        (fun κ => κ + 4) (fun _ => [true, true])).selTagOracle 0 [] [] [true, false]
+        ((), Cslib.Encoding.delimit [true, false] ++ [true, true]) () = pure ([], ()) ∧
+    wordEncrypt (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+      (fun κ => κ + 4) (fun _ => [true, true]) 0 [] [false, false] true = pure [] ∧
+    wordDecrypt (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+      (fun κ => κ + 4) (fun _ => [true, true]) 0 [] [] [false, false] [] = none ∧
+    wordDecrypt (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12) (fun _ => 1)
+      (fun κ => κ + 4) (fun _ => [true, true]) 0 [] [] [true] [] = none :=
+  ⟨fun _ hkeys μ _ hct => wordTagPKE_correct_valid (by omega) rfl
+      (polyOfBits_true_true ▸ irreducible_X_sq_add_X_add_one) (concreteMargin 0) (by norm_num)
+      hkeys (by decide) μ hct,
+    by simp [WordTagPKE.selTagOracle],
+    wordEncrypt_of_isValidTagWord_eq_false _ _ _ _ _ _ 0 [] [false, false] true (by decide),
+    wordDecrypt_of_isValidTagWord_eq_false _ _ _ _ _ _ 0 [] [] [false, false] [] (by decide),
+    wordDecrypt_of_isValidTagWord_eq_false _ _ _ _ _ _ 0 [] [] [true] [] (by decide)⟩
