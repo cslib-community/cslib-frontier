@@ -42,7 +42,7 @@ the simulation hypothesis of `Cslib.Complexity.ManyOneReducibleBy.lift`.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Proviso 1.15 and Definition 1.26.
 -/
 
-@[expose] public section
+public section
 
 open FirstOrder Language Structure
 

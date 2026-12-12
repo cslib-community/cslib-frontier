@@ -173,7 +173,7 @@ private theorem buildScr_lt {qTab : ℕ} (B : BankSpec qTab) {k : ℕ} (hk : k <
   omega
 
 /-- Compute sub-table `t`'s runtime capacity bound `B.cap Lc Lf t` into `rDst`. -/
-private def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
+@[expose] def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
     (rDst rLc rLf rTmp1 rTmp2 : Fin r) : Code .standard r :=
   if B.isCompat t then .op (.copy rDst rLc)
   else
@@ -307,7 +307,8 @@ theorem buildBankCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab)
   simp only [buildBankCode, buildBankPass1Code, Code.ReadsWidth, Op.ReadsWidth, not_or]
   exact ⟨⟨id, id, hp1 qTab le_rfl, id⟩, hp2 qTab le_rfl⟩
 
-private theorem bankCapCode_execBounded {qTab r w L Lc Lf : ℕ} (B : BankSpec qTab)
+/-- Execute `bankCapCode` to compute `B.cap Lc Lf t` into `rDst` within `4` bounded instructions. -/
+theorem bankCapCode_execBounded {qTab r w L Lc Lf : ℕ} (B : BankSpec qTab)
     (t : Fin qTab) (rDst rLc rLf rTmp1 rTmp2 : Fin r)
     (hw0 : B.w₀ ≤ w) (h13 : rDst ≠ rTmp2) (ht1Lf : rTmp1 ≠ rLf)
     {x : Data r} (hxLc : x.regs rLc = Lc) (hxLf : x.regs rLf = Lf)
@@ -354,7 +355,8 @@ private def bankPass1Inv {qTab r : ℕ} (B : BankSpec qTab)
       tableLayoutWords ((B.bank tabBase w Lc Lf).layouts t) j) ∧
   ∀ reg, (∀ u, env u ≠ reg) → (∀ j, scr j ≠ reg) → y.regs reg = initRegs reg
 
-private theorem prefixSum_step {qTab : ℕ} (f : Fin qTab → ℕ) (m : ℕ) (hm : m < qTab) :
+/-- Split the indicator prefix sum up to `m + 1` into the sum up to `m` plus the `m`-th term. -/
+theorem prefixSum_step {qTab : ℕ} (f : Fin qTab → ℕ) (m : ℕ) (hm : m < qTab) :
     (∑ s : Fin qTab, if s.val < m + 1 then f s else 0) =
       (∑ s : Fin qTab, if s.val < m then f s else 0) + f ⟨m, hm⟩ := by
   let t : Fin qTab := ⟨m, hm⟩
@@ -995,5 +997,20 @@ theorem buildBankCode_execBounded {qTab r w tabBase Lc Lf : ℕ}
     (hpres2 _ (fun u => (hdis_ei u).2.2.1) (fun j => (hdis_si j).2.2.1)).trans hx_lf,
     (hpres2 _ (fun u => (hdis_ei u).2.2.2) (fun j => (hdis_si j).2.2.2)).trans hx_w,
     hpres2⟩
+
+/-- `TableBank.Rep` holds whenever memory in `[tabBase, tabBase + tableWords)` agrees. -/
+theorem bank_rep_preserves_outside {qTab : ℕ} {B : BankSpec qTab} {tabBase w Lc Lf : ℕ}
+    {mem mem' : ℕ → ℕ} (hrep : (B.bank tabBase w Lc Lf).Rep mem)
+    (hpres : ∀ a, tabBase ≤ a → a < tabBase + B.tableWords Lc Lf → mem' a = mem a) :
+    (B.bank tabBase w Lc Lf).Rep mem' := by
+  intro t k arg hk
+  change k ≤ B.cap Lc Lf t at hk
+  have hle := B.tableOffset_add_le Lc Lf t
+  have hp := prefixIndex_lt hk arg.isLt
+  have hpow := Nat.pow_le_pow_right two_pos (Nat.succ_le_succ hk)
+  have hm := hpres (tabBase + B.tableOffset Lc Lf t + prefixIndex k arg.val) (by omega)
+    (by omega)
+  simpa only [BankSpec.bank, TableBank.Rep, StorageBackend.wordAligned_read, hm] using
+    hrep t k arg hk
 
 end Cslib.WordRAM.FourRussians

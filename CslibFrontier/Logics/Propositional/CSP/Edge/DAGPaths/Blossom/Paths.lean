@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-import Mathlib.Data.Bool.Basic
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -125,7 +124,7 @@ theorem getElem_copies (w : Walk F) {ts : List ℕ} (hl : ts.length = w.steps.le
     (j : ℕ) (hj : j < w.steps.length) :
     let (input, _) := w.steps[j]
     (w.copies ts)[j]'(by simp [copies, hl, hj]) =
-      (input.1, ts[j]'(by omega)) := by
+      ⟨input.1, ts[j]'(by omega)⟩ := by
   simp [copies, List.getElem_zip]
 
 /-- Equal copied nodes identify the actual cycle step, including repeated original constraints. -/
@@ -133,8 +132,8 @@ theorem DistinctCopies.index_eq {w : Walk F} {ts : List ℕ} (h : w.DistinctCopi
     {i j : ℕ} (hi : i < w.steps.length) (hj : j < w.steps.length)
     (he : let (firstInput, _) := w.steps[i]
       let (secondInput, _) := w.steps[j]
-      (firstInput.1, ts[i]'(by have := h.1; omega)) =
-        (secondInput.1, ts[j]'(by have := h.1; omega))) : i = j := by
+      (⟨firstInput.1, ts[i]'(by have := h.1; omega)⟩ : DAG.Copy F) =
+        ⟨secondInput.1, ts[j]'(by have := h.1; omega)⟩) : i = j := by
   apply (h.2.getElem_inj_iff (hi := by simp [copies, h.1, hi])
     (hj := by simp [copies, h.1, hj])).mp
   simpa only [getElem_copies w h.1 i hi, getElem_copies w h.1 j hj] using he
@@ -150,7 +149,7 @@ theorem blossomArcs_copy {w : Walk F} {ts : List ℕ} {pivot : ℕ}
     (hw : w.IsWalk) (hd : w.DistinctCopies ts) {j : ℕ} (hj : j < w.steps.length)
     {e : Arc F} (he : e ∈ blossomArcs w.steps ts pivot)
     (hc : let (input, _) := w.steps[j]
-      e.copy = (input.1, ts[j]'(by have := hd.1; omega))) :
+      e.copy = ⟨input.1, ts[j]'(by have := hd.1; omega)⟩) :
     e = ⟨w.steps[j].1, ts[j]'(by have := hd.1; omega), decide (j < pivot)⟩ ∨
       e = ⟨w.steps[j].2, ts[j]'(by have := hd.1; omega), decide (pivot ≤ j + 1)⟩ := by
   obtain ⟨k, hk, he⟩ := blossomArcs_mem hd.1 he
@@ -174,7 +173,7 @@ theorem blossomDAG_pairedCopies [DecidableEq V] {w : Walk F} {ts : List ℕ} {pi
   have hm := blossomArcs_get_mem hd.1 pivot j hj
   have ha : a ∈ (blossomDAG w ts pivot).arcs := List.mem_toFinset.mpr hm.1
   have hb : b ∈ (blossomDAG w ts pivot).arcs := List.mem_toFinset.mpr hm.2
-  have habc : a.copy = b.copy := Prod.ext (linked_constraint hw.1 (List.getElem_mem hj)) rfl
+  have habc : a.copy = b.copy := Copy.ext (linked_constraint hw.1 (List.getElem_mem hj)) rfl
   have hec : e.copy = a.copy := heq.elim (fun h => h ▸ rfl) fun h => h ▸ habc.symm
   have hab : a ≠ b := fun hh =>
     (List.nodup_cons.mp (hw.2.sublist ((List.singleton_sublist.mpr (List.getElem_mem hj)).flatMap
@@ -268,7 +267,7 @@ theorem blossomDAG_copies [DecidableEq V] {w : Walk F} {ts : List ℕ} (hw : w.I
     change w.steps[j].1.1 = w.steps[j].2.1 at hs
     rcases he with rfl | rfl
     · rfl
-    · exact congrArg (fun i : Fin F.length => (i, ts[j]'(by omega))) hs
+    · exact congrArg (fun i : Fin F.length => Copy.mk i (ts[j]'(by omega))) hs
   · intro hc
     obtain ⟨j, hjc, he⟩ := List.mem_iff_getElem.mp hc
     have hj : j < w.steps.length := by simpa [Walk.copies, hl] using hjc
@@ -279,7 +278,7 @@ theorem blossomDAG_copies [DecidableEq V] {w : Walk F} {ts : List ℕ} (hw : w.I
 theorem blossomDAG_copy_not_take [DecidableEq V] {w : Walk F} {ts : List ℕ}
     (hw : w.IsWalk) (hd : w.DistinctCopies ts) (pivot j : ℕ) (hj : j < w.steps.length) :
     let (input, _) := w.steps[j]
-    (input.1, ts[j]'(by have := hd.1; omega)) ∉
+    ⟨input.1, ts[j]'(by have := hd.1; omega)⟩ ∉
       (blossomDAG (w.take j) (ts.take j) pivot).copies := by
   dsimp only
   rw [blossomDAG_copies (hw.take j) (hd.take j).1, Walk.copies_take, List.mem_toFinset,
@@ -295,7 +294,7 @@ theorem blossomDAG_copy_not_take [DecidableEq V] {w : Walk F} {ts : List ℕ}
 theorem blossomDAG_copy_not_drop [DecidableEq V] {w : Walk F} {ts : List ℕ}
     (hw : w.IsWalk) (hd : w.DistinctCopies ts) (pivot j : ℕ) (hj : j < w.steps.length) :
     let (input, _) := w.steps[j]
-    (input.1, ts[j]'(by have := hd.1; omega)) ∉
+    ⟨input.1, ts[j]'(by have := hd.1; omega)⟩ ∉
       (blossomDAG (w.drop (j + 1)) (ts.drop (j + 1)) pivot).copies := by
   dsimp only
   rw [blossomDAG_copies (hw.drop (j + 1)) (hd.drop (j + 1)).1, Walk.copies_drop,

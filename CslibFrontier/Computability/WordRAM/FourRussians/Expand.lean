@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Trace
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SuppCases
 
@@ -110,6 +109,15 @@ theorem embedData_bounded {r s w : ℕ} {extra : Fin s → ℕ} {x : Data r}
     (he : ∀ j, Fits w (extra j)) (hx : x.Bounded w) : (embedData extra x).Bounded w :=
   ⟨Fin.addCases (fun i => by simpa [embedData] using hx.1 i)
     (fun j => by simpa [embedData] using he j), hx.2⟩
+
+/-- Reconstruct `d` as `embedData aux (d.comap _)` when its auxiliary register tail equals
+`aux`. -/
+theorem embedData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : Data (r + nAux)}
+    (h : ∀ j, d.regs (Fin.natAdd r j) = aux j) :
+    d = embedData aux (d.comap (Fin.castAdd nAux)) :=
+  Data.ext (funext fun reg => Fin.addCases
+    (fun _ => by simp only [embedData, Fin.append_left, Data.comap, Function.comp_apply])
+    (fun j => by simp only [embedData, Fin.append_right, h j]) reg) rfl
 
 /-- Open a gap `[base, base + len)` in addresses while keeping `[0, base)` unchanged. -/
 @[expose] def shiftAddr (base len a : ℕ) : ℕ :=
@@ -741,28 +749,6 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
     hCode hinv h
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
-private theorem expandCode_execRand_inv {B B' : Basis} {r r' w K : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
-    (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
-    (hcond : ∀ (t : Cond r) x, (t.rename liftReg).Holds (emb x) ↔ t.Holds x)
-    (hreg : ∀ d (i : Fin r), (emb d).regs (liftReg i) = d.regs i)
-    (hset : ∀ d (i : Fin r) v, emb (d.set i v) = (emb d).set (liftReg i) v)
-    (hInv_set : ∀ d (dst src : Fin r) v, Inv d → v ≤ d.regs src → Inv (d.set dst v))
-    (hOp : ∀ o x y, OpOk o → Inv x → o.eval w x = some y →
-      ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
-    {c : Code B r} (hCode : Code.AllOps OpOk c) {x : Data r} (hinv : Inv x)
-    {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m) : ∃ m',
-      ExecRand w (expandCode compileOp liftReg c) (emb x) m' ∧ RandMatch emb Inv K m m' :=
-  expandCode_execRand_gen (instructionSet w B r).eval (instructionSet w B' r').eval
-    (evalGenericOp w) (evalGenericOp w) emb Inv OpOk hK hcond hreg hset hInv_set
-    (fun o x _ hok hinv hro => by
-      simp only [evalGenericOp, Option.map_eq_some_iff] at hro
-      obtain ⟨y, ho, rfl⟩ := hro
-      obtain ⟨⟨n, hn, hex⟩, hy'⟩ := hOp o x y hok hinv ho
-      exact ⟨y, n, rfl, hn, hy', hex.execRand⟩)
-    (fun dst src x _ hro => let ⟨hf, hm⟩ := evalGenericOp_rand (B := B) hro
-      ⟨hf, hm, by simp [evalGenericOp, hreg, hf]⟩) hCode hinv h
-
 private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
@@ -889,26 +875,44 @@ private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ 
     rcases hz with ⟨y, hy, hzy⟩
     exact (ih₂ y hy (hInv₁ y hy)).2 z hzy
 
-theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
-    (emb_inj : Function.Injective emb) (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
+/-- Parametric distributional macro-expansion simulation lowering `ExecCodeDistBy` over a custom
+source evaluator (`evSrc`/`evRandSrc`, matching `evalGenericOp` on `.inr`) into `ExecCodeDist w`
+on `expandCode compileOp liftReg c`. -/
+theorem expandCode_execCodeDistBy_inv {B B' : Basis} {r r' w K : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'}
+    (evSrc : GenericOp B r → Data r → Option (Data r))
+    (evRandSrc : GenericOp B r → Data r → Option (ProbComp (Data r)))
+    (emb : Data r → Data r') (emb_inj : Function.Injective emb) (Inv : Data r → Prop)
+    (OpOk : Op B r → Prop) (hK : 1 ≤ K)
     (hset : ∀ d (i : Fin r) v, emb (d.set i v) = (emb d).set (liftReg i) v)
     (hInv_set : ∀ d (dst src : Fin r) v, Inv d → v ≤ d.regs src → Inv (d.set dst v))
-    (hOp : ∀ o x y, OpOk o → Inv x → o.eval w x = some y →
-      ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
+    (hOp : ∀ o x m₀, OpOk o → Inv x → evRandSrc (.inl o) x = some m₀ →
+      ∃ y, m₀ = pure y ∧ ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
+    (hRand : ∀ (dst src : Fin r) x m₀, evRandSrc (.inr (dst, src)) x = some m₀ →
+      evalGenericOp (B := B) w (.inr (dst, src)) x = some m₀)
     {c : Code B r} (hCode : Code.AllOps OpOk c) {x : Data r} (hinv : Inv x) {μ : PMF (Data r)}
-    {T : ℝ≥0∞} (h : ExecCodeDist w c x μ T) : ExecCodeDist w (expandCode compileOp liftReg c)
-      (emb x) (μ.map emb) ((K : ℝ≥0∞) * T) ∧ ∀ y ∈ μ.support, Inv y := by
+    {T : ℝ≥0∞}
+    (h : ExecCodeDistBy (Cslib.Program.ExecRand
+      (I := { instructionSet w B r with eval := evSrc }) evRandSrc) c x μ T) :
+    ExecCodeDist w (expandCode compileOp liftReg c) (emb x) (μ.map emb) ((K : ℝ≥0∞) * T) ∧
+      ∀ y ∈ μ.support, Inv y := by
   have hreg := reg_of_set_eq hset
   have hcond := cond_of_reg_eq hreg
   induction h with
   | @of_execRand _ _ m hm =>
-    obtain ⟨m', hm', hrm⟩ :=
-      expandCode_execRand_inv emb Inv OpOk hK hcond hreg hset hInv_set hOp hCode hinv hm
-    refine ⟨(ExecCodeDist.of_execRand hm').congr_dist hrm.1 hrm.2.1, fun y hy => ?_⟩
+    obtain ⟨m', hm', heval, hexp, _, hsup⟩ := expandCode_execRand_gen evSrc
+      (instructionSet w B' r').eval evRandSrc (evalGenericOp w) emb Inv OpOk hK hcond hreg hset
+      hInv_set
+      (fun o x₁ m₁ hok hx₁ hro => by
+        obtain ⟨y, rfl, ⟨n, hn, hex⟩, hy'⟩ := hOp o x₁ m₁ hok hx₁ hro
+        exact ⟨y, n, rfl, hn, hy', hex.execRand⟩)
+      (fun dst src x₁ m₁ hro =>
+        let ⟨hf, hr⟩ := evalGenericOp_rand (B := B) (hRand dst src x₁ m₁ hro)
+        ⟨hf, hr, by simp only [evalGenericOp, hreg, hf, ↓reduceIte]⟩) hCode hinv hm
+    refine ⟨(ExecCodeDist.of_execRand hm').congr_dist heval hexp, fun y hy => ?_⟩
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
     obtain ⟨z, hz, rfl⟩ := hy
-    exact hrm.2.2.2 z (ProbComp.support_eval m ▸ hz)
+    exact hsup z (ProbComp.support_eval m ▸ hz)
   | mono _ hT ih =>
     exact (ih hCode hinv).imp (·.mono (mul_le_mul_of_nonneg_left hT (by positivity))) id
   | @seq _ _ _ μ₁ μ₂ _ T₂ _ _ ih₁ ih₂ =>
@@ -918,7 +922,8 @@ theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
   | branch_pos hc _ ih =>
     obtain ⟨hb, hi⟩ := ih hCode.1 hinv
     exact ⟨(ExecCodeDist.branch_pos ((hcond _ _).mpr hc) hb).mono
-      (by simpa [mul_add] using add_le_add le_rfl (nat_le_mul_of_one_le (c := 1) hK)), hi⟩
+      (by simpa only [mul_add, Nat.cast_one] using
+        add_le_add le_rfl (nat_le_mul_of_one_le (c := 1) hK)), hi⟩
   | branch_neg hc _ ih =>
     obtain ⟨hb, hi⟩ := ih hCode.2 hinv
     exact ⟨(ExecCodeDist.branch_neg (mt (hcond _ _).mp hc) hb).mono (mul_add_two_le hK _), hi⟩
@@ -930,6 +935,24 @@ theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
   | loop_geometric I Q hp_pos hp_top _ hB hinv_l hp_exit hx ih_body =>
     exact expandCode_loop_geometric_inv emb emb_inj Inv hK hcond hp_pos hp_top
       (fun z hz hc hiz => ih_body z hz hc hCode hiz) hB hinv_l hp_exit hx hinv
+
+theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
+    (emb_inj : Function.Injective emb) (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
+    (hset : ∀ d (i : Fin r) v, emb (d.set i v) = (emb d).set (liftReg i) v)
+    (hInv_set : ∀ d (dst src : Fin r) v, Inv d → v ≤ d.regs src → Inv (d.set dst v))
+    (hOp : ∀ o x y, OpOk o → Inv x → o.eval w x = some y →
+      ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
+    {c : Code B r} (hCode : Code.AllOps OpOk c) {x : Data r} (hinv : Inv x) {μ : PMF (Data r)}
+    {T : ℝ≥0∞} (h : ExecCodeDist w c x μ T) : ExecCodeDist w (expandCode compileOp liftReg c)
+      (emb x) (μ.map emb) ((K : ℝ≥0∞) * T) ∧ ∀ y ∈ μ.support, Inv y :=
+  expandCode_execCodeDistBy_inv (instructionSet w B r).eval (evalGenericOp w) emb emb_inj Inv OpOk
+    hK hset hInv_set
+    (fun o x₀ _ hok hx₀ hro => by
+      simp only [evalGenericOp, Option.map_eq_some_iff] at hro
+      obtain ⟨y, ho, rfl⟩ := hro
+      exact ⟨y, rfl, hOp o x₀ y hok hx₀ ho⟩)
+    (fun _ _ _ _ hro => hro) hCode hinv h
 
 theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak' K : ℕ}
     {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}
