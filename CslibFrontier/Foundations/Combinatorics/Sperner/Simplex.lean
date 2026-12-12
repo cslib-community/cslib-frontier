@@ -133,7 +133,8 @@ def KuhnSimplex.cumVertex {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) (
 /-- Characterizing equation for `KuhnSimplex.cumVertex`. -/
 theorem KuhnSimplex.cumVertex_apply {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1))
     (j : Fin d) :
-    σ.cumVertex k j = σ.base j + if (σ.perm.symm j).val < k.val then 1 else 0 := rfl
+    σ.cumVertex k j = σ.base j + if (σ.perm.symm j).val < k.val then 1 else 0 := by
+  simp [KuhnSimplex.cumVertex]
 
 private lemma monotone_of_le_succ {d : ℕ} {f : Fin d → ℕ}
     (hstep : ∀ (m : ℕ) (hm : m + 1 < d),
@@ -177,10 +178,12 @@ def cumToBary {d : ℕ} (N : ℕ) (y : Fin d → ℕ) (i : Fin (d + 1)) : ℕ :=
     N - y ⟨d - 1, by omega⟩
 
 /-- In dimension `0`, `cumToBary` returns `N`. -/
-theorem cumToBary_zero_of_zero {N : ℕ} (y : Fin 0 → ℕ) : cumToBary N y 0 = N := rfl
+theorem cumToBary_zero_of_zero {N : ℕ} (y : Fin 0 → ℕ) : cumToBary N y 0 = N := by
+  simp [cumToBary]
 
 /-- In positive dimension, the `0`-th barycentric coordinate is `y 0`. -/
-theorem cumToBary_zero {d N : ℕ} (y : Fin (d + 1) → ℕ) : cumToBary N y 0 = y 0 := rfl
+theorem cumToBary_zero {d N : ℕ} (y : Fin (d + 1) → ℕ) : cumToBary N y 0 = y 0 := by
+  simp [cumToBary]
 
 /-- Interior barycentric coordinates equal consecutive cumulative differences. -/
 theorem cumToBary_succ_castSucc {d N : ℕ} (y : Fin (d + 1) → ℕ) (j : Fin d) :
@@ -210,7 +213,7 @@ theorem sum_cumToBary {d N : ℕ} {y : Fin d → ℕ}
         ∑ i : Fin (r + 1), cumToBary N y ⟨i.val, by omega⟩ = y ⟨r, hr⟩ := by
       intro r
       induction r with
-      | zero => intro hr; simp [Fin.sum_univ_one, cumToBary]
+      | zero => intro hr; simp [cumToBary]
       | succ k ih =>
         intro hk
         have hk' : k < m + 1 := Nat.lt_of_succ_lt hk
@@ -238,7 +241,8 @@ def KuhnSimplex.vertex {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) : Fi
 
 /-- Characterizing equation for `KuhnSimplex.vertex`. -/
 theorem KuhnSimplex.vertex_eq {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) :
-    σ.vertex k = cumToBary N (σ.cumVertex k) := rfl
+    σ.vertex k = cumToBary N (σ.cumVertex k) := by
+  simp [KuhnSimplex.vertex]
 
 /-- The barycentric coordinates of any vertex of `σ` sum to `N`. -/
 theorem KuhnSimplex.vertex_sum {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) :
@@ -346,7 +350,8 @@ private lemma cumToBary_sufMin_succ_eq_zero {d N : ℕ} {y : Fin d → ℕ}
       exact sufMin_le_N hy _
     · exact inf'_le y (mem_filter.mpr ⟨mem_univ k, Fin.mk_le_mk.mpr hlt_k⟩)
   · unfold cumToBary
-    rw [dite_eq_right (Nat.succ_ne_zero i.val), dite_eq_right hlt]
+    rw [dite_eq_right (show i.succ.val ≠ 0 from Nat.succ_ne_zero i.val),
+      dite_eq_right (show ¬ i.succ.val < d from hlt)]
     refine Nat.sub_eq_zero_of_le (le_inf' _ _ fun k hk => ?_)
     have hk_le : d - 1 ≤ k.val := (mem_filter.mp hk).2
     have hki : k = i := Fin.ext (by
@@ -402,7 +407,7 @@ private lemma not_isPanchromatic_of_vertex_le {d N : ℕ}
     refine le_inf' _ _ fun m hm => ?_
     have hjm : j ≤ m.val := (mem_filter.mp hm).2
     rcases eq_or_lt_of_le hjm with heq | hlt
-    · rw [Fin.ext heq.symm]
+    · rw [show m = j₀ from Fin.ext heq.symm]
       exact (sufMin_le (s.vertex k) j₁).trans (hle k)
     · exact inf'_le (s.vertex k) (mem_filter.mpr ⟨mem_univ m, Fin.mk_le_mk.mpr hlt⟩)
   exact absurd (cumToBary_eq_zero_of_le hj hsuf) hnz
