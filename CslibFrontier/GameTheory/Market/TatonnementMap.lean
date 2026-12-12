@@ -28,8 +28,8 @@ At each price vector `p ∈ priceSimplex G`, goods in positive excess demand (`z
 their relative prices raised, and dividing by `1 + ∑ k, max (z p k) 0 ≥ 1` renormalizes back
 into `priceSimplex G`. Under Walras's law (`expenditure p (z p) ≤ 0`), fixed points of
 `gndPriceMap z` on `priceSimplex G` coincide exactly with excess-demand clearing vectors
-`∀ g, z p g ≤ 0`. Combined with Brouwer's fixed-point theorem on the simplex (`Cslib.Brouwer.exists_isFixedPt_simplex`), this
-gives a direct single-valued fixed-point proof of the Gale–Nikaido–Debreu equilibrium existence
+`∀ g, z p g ≤ 0`. Combined with Brouwer's fixed-point theorem on the simplex
+(`Cslib.Brouwer.exists_isFixedPt_simplex`), this gives a direct single-valued fixed-point proof of the Gale–Nikaido–Debreu equilibrium existence
 lemma (`exists_excessDemand_le_zero_of_continuousOn` in `GaleNikaidoDebreu.lean`, whose set-valued
 existence theorem historically traces to [Gale1955], [Nikaido1956], and [Debreu1956]).
 

@@ -652,7 +652,7 @@ theorem forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes {Z : (G → �
       (continuousOn_const.mul (continuousOn_id.sub continuousOn_const))
   let S : Set ℝ := Icc a t ∩ ⋂ k : G, (Icc a t ∩ (f k) ⁻¹' Ici m₀)
   have haS : a ∈ S := ⟨⟨le_rfl, hat.le⟩, mem_iInter.2 fun k => ⟨⟨le_rfl, hat.le⟩, by
-    show m₀ ≤ γ a k / pHat k + ε * (a - a)
+    change m₀ ≤ γ a k / pHat k + ε * (a - a)
     rw [sub_self, mul_zero, add_zero]
     exact (le_div_iff₀ (heq.1 k)).2 (ha k)⟩⟩
   have hS_comp : IsCompact S := isCompact_Icc.of_isClosed_subset
@@ -718,7 +718,8 @@ theorem exists_tendsto_equilibrium_of_isWeakGrossSubstitutes {Z : (G → ℝ) �
         (Finset.lt_inf'_iff _).2 fun k _ => div_pos (hp_pos 0 le_rfl k) (heq.1 k)
       have hpMin : 0 < pMin := (Finset.lt_inf'_iff _).2 fun k _ => heq.1 k
       refine ⟨m₀ * pMin, mul_pos hm₀ hpMin, fun t ht g => ?_⟩
-      have hmul := forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes hH hW hWGS heq hα
+      have hmul := forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes (m₀ := m₀)
+        hH hW hWGS heq hα
         (hode.isIntegralCurveOn.mono Icc_subset_Ici_self) (fun s hs => hp_pos s hs.1)
         (fun k =>
           (mul_le_mul_of_nonneg_right
@@ -1134,9 +1135,9 @@ theorem CobbDouglasExchangeMarket.existsUnique_tatonnement_and_tendsto [Nonempty
       ⟨Classical.arbitrary I, hw _ g, hend _ j⟩
   refine ⟨pHat, heq, fun q hq => hGS.eq_smul_of_isWalrasianEquilibrium
     E.isHomogeneousDegZero_excessDemandFn E.satisfiesWalrasLaw_excessDemandFn heq hq,
-    fun hα {p₀} hp₀ => existsUnique_tatonnement_of_isGrossSubstitutes
+    fun {α} hα {p₀} hp₀ => existsUnique_tatonnement_of_isGrossSubstitutes
       E.locallyLipschitzOn_excessDemandFn E.isHomogeneousDegZero_excessDemandFn
-      E.satisfiesWalrasLaw_excessDemandFn hGS heq hα hp₀⟩
+      E.satisfiesWalrasLaw_excessDemandFn hGS heq (α := α) hα (p₀ := p₀) hp₀⟩
 
 end CobbDouglasClient
 
