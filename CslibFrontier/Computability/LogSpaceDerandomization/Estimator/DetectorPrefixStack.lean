@@ -553,7 +553,8 @@ def copyLayout (layout : portLayout terminalEnc terminalReplyEnc capacity) :
     detectorEntry_space := budget_sumInr (budget_sumInl (encEntry_mk_budget site place))
     scope_space := budget_comp_linear (g := tag) embed layout.scope_space }
 
-private def liftCopyMotion {B : Type} {eb : B ↪ List Bool} (k : ℕ)
+/-- Put the scored copy reply on the detector stack without changing the cursor or state. -/
+@[expose] def liftCopyMotion {B : Type} {eb : B ↪ List Bool} (k : ℕ)
     (motion : RowOutputStack.ValueOperand.CopyMotion live eb) :
     RowOutputStack.ValueOperand.CopyMotion live (encRoutedReply eb k) where
   cursor := motion.cursor
@@ -598,6 +599,28 @@ noncomputable def withCopiedDetectors
     roof roofSpace (digit ∘ liftedDecode) readSpace
     (fun d => .inr (.inr (scoredCopyDigit d))) (budget_sumInr (budget_sumInr scoredCopyDigit_space))
     liftedDecode liftedDecodeSpace request requestSpace (liftCopyMotion ec k (scoredCopyMotion ec))
+
+/-- The scored copy parent decodes movement flags and restores the digit tag
+used by its arithmetic child. -/
+theorem copiedDetector_parent_codec
+    (p : EstimatorParams) (l N rate : ℕ)
+    (arithmetic : RPar → ContributionStack.Parameters m capacity)
+    (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m capacity)
+      fun x => (ep x).length) :
+    let installed := withCopiedDetectors (m := m) (walk := walk) (scale := scale)
+      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace
+      p l N rate arithmetic hArithmetic
+    (∀ accepted : Bool, installed.2.parent.decode (.inr (.inr (.inl (.inr (.inl accepted))))) =
+      .inl accepted) ∧
+    (∀ d : Dig, installed.2.parent.decode (.inr (.inr (scoredCopyDigit d))) = .inr d) ∧
+    (∀ d : Dig, installed.2.parent.encode d = .inr (.inr (scoredCopyDigit d))) := by
+  intro installed
+  obtain ⟨decodeEq, encodeEq⟩ := installed.2.parentCodec
+  refine ⟨fun accepted => ?_, fun digit => ?_, fun digit => congrFun encodeEq digit⟩
+  · rw [decodeEq]
+    exact scoredCopyAnswer_flag accepted
+  · rw [decodeEq]
+    exact scoredCopyAnswer_digit digit
 
 /-- Project the ordinary requests visible to the scored evaluator.
 Vector frames and the local state of suspended ordinary frames do not enter replay. -/

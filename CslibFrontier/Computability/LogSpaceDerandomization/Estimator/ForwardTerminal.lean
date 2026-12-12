@@ -22396,6 +22396,44 @@ theorem Parameters.copyValueMove_roundTrip (p : EstimatorParams) (rounds l N rat
       (copyEnter_eq_true_iff_copyComplete hx).mp moved
   · simp [Parameters.copyValueMove, owner, hx] at enter
 
+/-- The guarded copy moves preserve the field range of the live cursor. -/
+theorem Parameters.copyValueMove_cursor_lt (p : EstimatorParams) (rounds l N rate : ℕ)
+    (i : Parameters m K) (restore : Bool) {x : ℕ} (hx : x < i.context.modulus) :
+    (i.copyValueMove p rounds l N rate restore x).2 < i.context.modulus := by
+  cases selected : i.copyValueRead p rounds l N rate with
+  | none => simpa only [Parameters.copyValueMove, selected, Option.elim_none] using hx
+  | some owner =>
+    cases restore
+    · have parentFits := (copyEnter_cursor_le (j := owner.symbol)).trans_lt hx
+      simpa only [Parameters.copyValueMove, selected, Option.elim_some, Bool.false_eq_true,
+        ↓reduceIte, hx] using parentFits
+    · simpa only [Parameters.copyValueMove, selected, Option.elim_some, ↓reduceIte] using
+        copyComplete_cursor_lt (j := owner.symbol) hx
+
+/-- An accepted copy restores its original cursor after the read.
+A rejected entry keeps that cursor and skips restoration. -/
+theorem Parameters.copyValueMove_restore_cursor (p : EstimatorParams) (rounds l N rate : ℕ)
+    {i : Parameters m K} {q : CopyValueRead m}
+    (owner : i.copyValueRead p rounds l N rate = some q) (x : ℕ) :
+    let enter := i.copyValueMove p rounds l N rate false x
+    (if enter.1 then (i.copyValueMove p rounds l N rate true enter.2).2 else enter.2) = x := by
+  intro enter
+  cases accepted : enter.1 with
+  | true =>
+    have moved : i.copyValueMove p rounds l N rate false x = (true, enter.2) :=
+      Prod.ext accepted rfl
+    simp only [↓reduceIte,
+      Parameters.copyValueMove_roundTrip p rounds l N rate owner moved]
+  | false =>
+    change enter.2 = x
+    by_cases inRange : x < i.context.modulus
+    · have move : enter = copyEnter m q.symbol x := by
+        simp only [enter, Parameters.copyValueMove, owner, Option.elim_some,
+          Bool.false_eq_true, ↓reduceIte, inRange]
+      rw [move] at accepted ⊢
+      exact congrArg Prod.snd (copyEnter_of_false accepted)
+    · simp [enter, Parameters.copyValueMove, owner, inRange]
+
 /-- A resolved operand enters the very row specified by the descriptor's single-port value.
 The compact scope keeps the common field and roof. The lower clock leaves at least the
 producing group's slack for the suspended frames. -/

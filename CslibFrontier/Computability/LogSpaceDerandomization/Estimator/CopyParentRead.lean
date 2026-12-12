@@ -226,6 +226,16 @@ structure EntryRun (T : ProcSystem ea ep eq eb es) (q : Q) (route : Request → 
       Calls T.body T.encFrame es a W waiting (((q, none), none), s)
         budget (out.map encode id) AnswerOk
 
+/-- Express a certified entry using equal request labels while keeping its
+reply codec and frame overhead available to the caller. -/
+@[expose] def EntryRun.relabel {T : ProcSystem ea ep eq eb es} {q q' : Q}
+    {route route' : Request → Q} {fallback : R} (run : EntryRun T q route fallback)
+    (rootEq : q = q') (routeEq : route = route') : EntryRun T q' route' fallback where
+  decode := run.decode
+  encode := run.encode
+  overhead := run.overhead
+  calls := by subst q'; subst route'; exact run.calls
+
 private def hostTrace (P : ProcSystem ea ep eq eb es)
     {Z : Type} (x : Q × List (Q × Z)) : Q × List P.Frame :=
   (x.1, x.2.map fun f => (f.1, none))
@@ -349,6 +359,14 @@ noncomputable def withHostStack_entryRun (q : Q) (selected : entry q = true) :
     exact ⟨preserves, need action, (Nat.add_le_add_right paid _).trans (affordable action),
       childRun⟩
 
+/-- The installed entry uses the supplied guard decoder and digit encoder. -/
+theorem withHostStack_entryRun_codecs (q : Q) (selected : entry q = true) :
+    let run := withHostStack_entryRun P entry entrySpace fallback route decode decodeSpace
+      encode encodeSpace q selected
+    run.decode = decode ∧ run.encode = encode := by
+  unfold withHostStack_entryRun
+  exact ⟨rfl, rfl⟩
+
 /-- The parent controller forwards all requests except its reserved entry,
 with the same parameters and one additional finite kind tag. -/
 noncomputable def withHostStack_forwarding : P.Forwarding (installed) := by
@@ -443,6 +461,21 @@ theorem run_proc_if {S R : Type} [Finite R] (fallback : R) (restoreAfter : R →
     · by_cases hr : restoreAfter (read z).1 <;>
         simp only [proc, script, Script.run_ask, Script.run_ret, oracle, he, reply,
           Sum.elim_inr, id_eq, hr, ↓reduceIte, Bool.false_eq_true]
+
+/-- The restoring result depends on the state returned by the final action.
+Its reply flag is immaterial once the read has supplied a digit. -/
+theorem run_proc_of_answers {S R : Type} [Finite R] (fallback : R)
+    (answer : Request → S → Answer R × S) (s moved back : S) (accepted : Bool) (value : R)
+    (entry : answer .enter s = (.inl accepted, moved))
+    (read : answer .read moved = (.inr value, moved))
+    (restore : (answer .restore moved).2 = back) :
+    ((proc fallback).script ()).run answer s =
+      if accepted then (value, back) else (fallback, moved) := by
+  cases accepted
+  · simp only [proc, script, Script.run_ask, Script.run_ret, entry,
+      Bool.false_eq_true, ↓reduceIte]
+  · simp only [proc, script, Script.run_ask, Script.run_ret, entry, read, restore,
+      reply, Sum.elim_inr, id_eq, ↓reduceIte]
 
 /-- Restore the cursor unconditionally after an accepted parent read. -/
 theorem run_proc {S R : Type} [Finite R] (fallback : R) (enter : S → Bool × S)

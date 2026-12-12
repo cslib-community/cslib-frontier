@@ -20912,6 +20912,18 @@ theorem scoredCopyAnswer_space :
 def scoredCopyDigit (d : Dig) : SharedGraphReply :=
   .inl (.inl (.inr (.inr (.inr (.inr d)))))
 
+/-- The scored copy digit tag decodes as a numeric answer. -/
+theorem scoredCopyAnswer_digit (d : Dig) :
+    scoredCopyAnswer (K := K) (capacity := capacity) (scoredCopyDigit d) = .inr d := by
+  unfold scoredCopyDigit scoredCopyAnswer
+  rfl
+
+/-- The scored copy movement tag decodes as the original guard. -/
+theorem scoredCopyAnswer_flag (b : Bool) :
+    scoredCopyAnswer (K := K) (capacity := capacity) (.inl (.inr (.inl b))) = .inl b := by
+  unfold scoredCopyAnswer
+  rfl
+
 /-- Construct the ordinary value reply within the digit register budget. -/
 theorem scoredCopyDigit_space :
     ComputableInSpace (scoredCopyDigit (K := K) (capacity := capacity)) encDig

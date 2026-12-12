@@ -4497,33 +4497,36 @@ replaced leaves. The dispatcher path reaches the controllers replacing them.
 The reserved copy parent entry has a separate run certificate. -/
 structure CopyForwarding {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
     (T : ProcSystem ea ep' eq' eb es) (cap : α → ℕ) (decode : B → Option Dig)
-    (encode : Dig → B) (detectorRoute : ScopedPort × ℕ → Call Q) where
-  /-- The motion operations installed in the dispatcher. -/
-  motion : CopyMotion es eb
+    (encode : Dig → B) (detectorRoute : ScopedPort × ℕ → Call Q)
+    (decodeParent : B → CopyParentRead.Answer Dig) (copyMotion : CopyMotion es eb) where
   /-- Embed the original procedure system where its steps are preserved. -/
   native : P.Forwarding T
   /-- The dispatcher replaces only intercepted native leaves. -/
   nativeAdmits : ∀ q, native.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false
   /-- Embed the operand dispatcher after installing the copy schedules. -/
   outer : (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
-    (some motion)).Forwarding T
+    (some copyMotion)).Forwarding T
   /-- The copy schedules preserve every ordinary dispatcher step. -/
   outerAdmits : ∀ q : Q, outer.admits (.inl q)
   /-- Scoped row and detector children also execute through the dispatcher. -/
   outerScoped : ∀ child : ScopedPort, outer.admits (.inr (.inr child))
   /-- The three actions of the installed copy parent reach the dispatcher. -/
   outerAction : ∀ action : CopyParentRead.Request, outer.admits (copyAction action)
+  /-- The three actions retain distinct request tags in the combined evaluator. -/
+  actionInjective : Function.Injective (outer.request ∘ copyAction)
   /-- A fresh dispatcher request starts with no saved local state on the copy stack. -/
   outerFresh : ∀ q, outer.frame (q, none) = (outer.request q, none)
   /-- Run the reserved copy parent entry and certify its three callbacks. -/
   parent : CopyParentRead.EntryRun T (outer.request (.inr (.inl (.inl true))))
     (outer.request ∘ copyAction) zeroDig
+  /-- Relabeling the parent entry preserves its reply codec. -/
+  parentCodec : parent.decode = decodeParent ∧ parent.encode = encode
   /-- Execute either installed arithmetic root with its lower callbacks. -/
-  numeric : ∀ primary, CopyNumericRun P layout p rounds l N rate arithmetic hArithmetic T motion
-    outer cap decode encode detectorRoute primary
+  numeric : ∀ primary, CopyNumericRun P layout p rounds l N rate arithmetic hArithmetic T
+    copyMotion outer cap decode encode detectorRoute primary
   /-- Both embeddings translate an original frame to the same target frame. -/
   nativeFrame : ∀ f, native.frame f = outer.frame
-    (hostFrame P layout p rounds l N rate arithmetic hArithmetic true (some motion) f)
+    (hostFrame P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion) f)
 
 /-- Install the primary and weighted schedules and the restoring copy-parent
 controller. The forwarding certificate covers every native procedure and the
@@ -4642,12 +4645,21 @@ noncomputable def withCopySchedules (cap : α → ℕ)
     (outer.frame_request (q, none)).symm.trans (congrArg Prod.fst (fresh q))
   have outerFresh (q : Call Q) : outer.frame (q, none) = (outer.request q, none) := by
     rw [fresh, tagged]
+  have actionInjective : Function.Injective (outer.request ∘ copyAction) := by
+    intro x y h
+    change outer.request (copyAction x) = outer.request (copyAction y) at h
+    rw [tagged, tagged] at h
+    cases x <;> cases y <;> simp [copyAction] at h ⊢
+  have actions : outer.request ∘ copyAction = parentRoute := funext fun action =>
+    tagged (copyAction action)
+  let parentEntry := CopyParentRead.withHostStack_entryRun both entry entrySpace zeroDig
+    parentRoute decodeParent parentSpace encode encodeSpace (.inl (.inl (.inr (.inl (.inl true)))))
+    rfl
   let parent : CopyParentRead.EntryRun full (outer.request (.inr (.inl (.inl true))))
-      (outer.request ∘ copyAction) zeroDig := by
-    have actions : outer.request ∘ copyAction = parentRoute := funext fun action =>
-      tagged (copyAction action)
-    rw [tagged, actions]
-    exact CopyParentRead.withHostStack_entryRun both entry entrySpace zeroDig parentRoute
+      (outer.request ∘ copyAction) zeroDig :=
+    parentEntry.relabel (tagged _).symm actions.symm
+  have codecs : parent.decode = decodeParent ∧ parent.encode = encode :=
+    CopyParentRead.withHostStack_entryRun_codecs both entry entrySpace zeroDig parentRoute
       decodeParent parentSpace encode encodeSpace (.inl (.inl (.inr (.inl (.inl true))))) rfl
   let primaryLift := parentForward.comp secondForward
   let certified₀ := CopySchedule.withSchedule_root_calls true rounds
@@ -4803,10 +4815,11 @@ noncomputable def withCopySchedules (cap : α → ℕ)
       dsimp only [] at ran
       rwa [Nat.add_comm (2 * _), Nat.add_assoc] at ran
   exact (⟨full,
-    ⟨copyMotion, forward, admits, outer, outerAdmits, scopedAdmits, actionAdmits,
-      outerFresh, parent, numeric, fun _ => rfl⟩⟩ :
+    ⟨forward, admits, outer, outerAdmits, scopedAdmits, actionAdmits,
+      actionInjective, outerFresh, parent, codecs, numeric, fun _ => rfl⟩⟩ :
     Σ S : ProcSystem ea (CopySchedule.encArgs firstArgs m false rounds) eu eb es,
-      CopyForwarding P layout p rounds l N rate arithmetic hArithmetic S cap decode encode detector)
+      CopyForwarding P layout p rounds l N rate arithmetic hArithmetic S
+        cap decode encode detector decodeParent copyMotion)
 
 /-- A recognized value request that was a leaf starts the operand dispatcher. -/
 theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = true)
@@ -5561,13 +5574,14 @@ theorem forwarded_selectedOperand_calls (outer : (dispatcher).Forwarding T) (hN 
 
 private theorem copyAction_waiting
     {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
-    {detectorRoute : ScopedPort × ℕ → Call Q}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
     (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
-      cap decode encode detectorRoute)
+      cap decode encode detectorRoute decodeParent copyMotion)
     (ordinary : Q) (waiting : List T.Frame) (parentFrame : T.Frame) :
     let outer := copy.outer
     let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
-      (some copy.motion)
+      (some copyMotion)
     let root : Call Q := .inr (.inl (.inl true))
     ∀ (operandFrame : base.Frame), operandFrame.1 = .inl ordinary →
       parentFrame.1 = outer.request root →
@@ -5587,14 +5601,15 @@ private theorem copyAction_waiting
 original copy operand and the same arithmetic parameters for lower callbacks. -/
 theorem forwarded_copyRead_owner
     {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
-    {detectorRoute : ScopedPort × ℕ → Call Q}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
     (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
-      cap decode encode detectorRoute)
+      cap decode encode detectorRoute decodeParent copyMotion)
     (a : α) (ordinary : Q) (waiting : List T.Frame) (parentFrame : T.Frame)
     (owner : CopyValueRead m) :
     let outer := copy.outer
     let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
-      (some copy.motion)
+      (some copyMotion)
     let route : Call Q := copyAction .read
     let i := arithmetic (P.par ((ordinary, older (outer.waiting waiting)), a))
     ∀ (operandFrame : base.Frame), operandFrame.1 = .inl ordinary →
@@ -5603,7 +5618,7 @@ theorem forwarded_copyRead_owner
       i.copyValueRead p rounds l N rate = some owner →
       let callers := outer.waiting (parentFrame :: outer.frame operandFrame :: waiting)
       copyNumericOwner P layout p rounds l N rate arithmetic hArithmetic
-        (copyEnabled := true) (motion := some copy.motion) ((route, none) :: callers) a =
+        (copyEnabled := true) (motion := some copyMotion) ((route, none) :: callers) a =
           some owner ∧
         arithmetic (base.par ((route, callers), a)).1 = i := by
   intro outer base route i operandFrame operandRoute parentRoute intercept selected callers
@@ -5630,21 +5645,22 @@ theorem forwarded_copyRead_owner
 beneath the copy entry, then execute its guarded cursor move in one leaf step. -/
 theorem forwarded_copyMotion_body
     {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
-    {detectorRoute : ScopedPort × ℕ → Call Q}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
     (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
-      cap decode encode detectorRoute)
+      cap decode encode detectorRoute decodeParent copyMotion)
     (a : α) (ordinary : Q) (waiting : List T.Frame) (s : S) (restore : Bool)
     (parentFrame : T.Frame) :
     let outer := copy.outer
     let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
-      (some copy.motion)
+      (some copyMotion)
     ∀ (operandFrame : base.Frame), operandFrame.1 = .inl ordinary →
       parentFrame.1 = outer.request (.inr (.inl (.inl true))) →
       layout.intercept ordinary = true →
       let action := if restore then CopyParentRead.Request.restore else .enter
       let i := arithmetic (P.par ((ordinary, older (outer.waiting waiting)), a))
-      let result := copy.motion.reply
-        (s, i.copyValueMove p rounds l N rate restore (copy.motion.cursor s))
+      let result := copyMotion.reply
+        (s, i.copyValueMove p rounds l N rate restore (copyMotion.cursor s))
       T.body (((((outer.request (copyAction action), none), none),
         parentFrame :: outer.frame operandFrame :: waiting), s), a) =
           (.inr result.1, result.2) := by
@@ -5673,15 +5689,16 @@ theorem forwarded_copyMotion_body
 empty dispatcher local. Its lower callbacks see the original owner history. -/
 theorem forwarded_copyRead_calls
     {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
-    {detectorRoute : ScopedPort × ℕ → Call Q}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
     (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
-      cap decode encode detectorRoute)
+      cap decode encode detectorRoute decodeParent copyMotion)
     (a : α) (waiting : List T.Frame) (owner : CopyValueRead m)
     (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) (s : S)
     (W reserve : ℕ) (AnswerOk : B → Prop) :
     let outer := copy.outer
     let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
-      (some copy.motion)
+      (some copyMotion)
     let route : Call Q := copyAction .read
     let owners := (route, none) :: outer.waiting waiting
     let hostArgs := base.par ((route, outer.waiting waiting), a)
@@ -5692,7 +5709,7 @@ theorem forwarded_copyRead_calls
     let remaining := numeric.factor * (66 * owner.place + numeric.constant) + reserve
     let budget := readFee + remaining
     copyNumericOwner P layout p rounds l N rate arithmetic hArithmetic
-      (copyEnabled := true) (motion := some copy.motion) owners a = some owner →
+      (copyEnabled := true) (motion := some copyMotion) owners a = some owner →
     owner.place + expr.height * gapBound expr ≤ cap a →
     (∀ d, decode (encode d) = some d) → (∀ d, AnswerOk (encode d)) →
     (es s).length ≤ W → 2 * numeric.factor ≤ reserve → budget ≤ W →
@@ -5710,7 +5727,7 @@ theorem forwarded_copyRead_calls
       AnswerOk := by
   intro outer base route owners hostArgs variant expr numeric readFee remaining budget
     selected rootRoom codec good stateRoom idleRoom room callback
-  let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic true (some copy.motion)
+  let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
   let args := base.par ((route, outer.waiting waiting), a)
   let proc := base.proc tag
   let root := copyNumericRoot (Q := Q) variant
@@ -5718,7 +5735,7 @@ theorem forwarded_copyRead_calls
   let oracle : Call Q → S → B × S := fun _ state => (encode digit, state)
   have decision : args.2 = some (some (.inl (.inr variant))) :=
     system_copyRead_decision P layout p rounds l N rate arithmetic hArithmetic
-      (copyEnabled := true) (motion := some copy.motion) a (outer.waiting waiting) owner selected
+      (copyEnabled := true) (motion := some copyMotion) a (outer.waiting waiting) owner selected
   have raw := valueProc_runsTo (ep := ep) (eq := eq) (eb := eb) layout.zero args oracle s
   rw [decision] at raw
   have run : proc.RunsTo args oracle (proc.start args, none) s (encode digit, s) := raw
@@ -5780,9 +5797,10 @@ controller. The two suspended frames are charged together, while the parent
 controller pays its three action calls individually. -/
 theorem forwarded_copyOperand_calls
     {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
-    {detectorRoute : ScopedPort × ℕ → Call Q}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
     (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
-      cap decode encode detectorRoute)
+      cap decode encode detectorRoute decodeParent copyMotion)
     (a : α) (ordinary : Q) (waiting : List T.Frame)
     (previous : Option (Σ k, (P.proc k).Z)) (returned : Option B)
     (read : CopyValueRead m) (W budget parentBudget : ℕ) (s : S) (digit : S → Dig)
@@ -5790,7 +5808,7 @@ theorem forwarded_copyOperand_calls
     (need : CopyParentRead.Request → ℕ) :
     let outer := copy.outer
     let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
-      (some copy.motion)
+      (some copyMotion)
     let i := arithmetic (P.par ((ordinary, older (outer.waiting waiting)), a))
     let copyRequest : Call Q := .inr (.inl (.inl true))
     let root := outer.request copyRequest
@@ -5798,7 +5816,7 @@ theorem forwarded_copyOperand_calls
       outer.factor * (2 * Nat.card base.κ + 6)
     let parentCharge := 2 * (eq' root).length + copy.parent.overhead
     let active := outer.frame (hostFrame P layout p rounds l N rate arithmetic hArithmetic
-      true (some copy.motion) (ordinary, previous))
+      true (some copyMotion) (ordinary, previous))
     let narrow : CopyParentRead.Request → S → CopyParentRead.Answer Dig × S :=
       fun action state => (wide (outer.request (copyAction action)) state).map copy.parent.decode id
     layout.intercept ordinary = true → P.kind ordinary = none →
@@ -5812,7 +5830,7 @@ theorem forwarded_copyOperand_calls
       (CopyParentRead.proc zeroDig).raw.RunsTo () narrow
         ((CopyParentRead.proc zeroDig).start (), none) state (digit state, state)) →
     (let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic
-        true (some copy.motion)
+        true (some copyMotion)
       let proc := base.proc tag
       ∀ z, (proc.enc z).length = 0 →
         let suspended := outer.frame (.inl ordinary, some ⟨tag, z⟩)
@@ -5838,18 +5856,18 @@ theorem forwarded_copyOperand_calls
         (arithmetic (P.par ((ordinary, older (outer.waiting waiting)), a))) = some read := selected
     simp [dispatch, single, chosen]
   have dispatchRun := forwarded_operand_calls P layout p rounds l N rate arithmetic hArithmetic
-    true (some copy.motion) outer a waiting ordinary intercept nativeLeaf
+    true (some copyMotion) outer a waiting ordinary intercept nativeLeaf
     (copy.outerAdmits ordinary) previous returned W budget s (copy.parent.encode ∘ digit)
     Inv AnswerOk room stateRoom live
   dsimp only [] at dispatchRun
   rw [decision] at dispatchRun
   refine dispatchRun (by simpa using good s live) ?_
   intro z state _ empty fits
-  let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic true (some copy.motion)
+  let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
   let suspended := outer.frame (.inl ordinary, some ⟨tag, z⟩)
   have paid : (T.encFrame suspended).length + 1 ≤ charge :=
     forwarded_operand_frame_charge P layout p rounds l N rate arithmetic hArithmetic true
-      (some copy.motion) outer ordinary z empty
+      (some copyMotion) outer ordinary z empty
   have parentFits : parentCharge ≤ W := by
     have := affordable .enter
     omega
@@ -5864,6 +5882,220 @@ theorem forwarded_copyOperand_calls
     (copy.parent.encode (digit state), state) AnswerOk
   rw [fresh]
   exact parentRun
+
+/-- Frames for the read selector and arithmetic root, plus the lower callback
+reserve. The initial place is charged in the arithmetic root's units. -/
+noncomputable def copyReadBudget
+    {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
+    (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
+      cap decode encode detectorRoute decodeParent copyMotion)
+    (owner : CopyValueRead m) (reserve : ℕ) : ℕ :=
+  let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+    (some copyMotion)
+  let numeric := copy.numeric (decide (owner.symbol = 0))
+  copy.outer.factor * (2 * (encCall eq (copyAction .read)).length + 2 * Nat.card base.κ + 4) +
+    (numeric.factor * (66 * owner.place + numeric.constant) + reserve)
+
+/-- Run the selected copy operand with the installed restoring parent.
+The caller supplies the lower row and detector calls and the interpretation
+of the host's movement replies and shared registers. -/
+theorem forwarded_copyOperand_restore_calls
+    {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
+    {detectorRoute : ScopedPort × ℕ → Call Q} {decodeParent : B → CopyParentRead.Answer Dig}
+    {copyMotion : CopyMotion es eb}
+    (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
+      cap decode encode detectorRoute decodeParent copyMotion)
+    (a : α) (ordinary : Q) (waiting : List T.Frame)
+    (previous : Option (Σ k, (P.proc k).Z)) (returned : Option B)
+    (owner : CopyValueRead m) (origin : ContributionStack.Call) (W budget reserve : ℕ)
+    (value : S → ℕ → Dig) (detector : S → ℕ → ℕ → Dig)
+    (s : S) (Inv : S → Prop) (AnswerOk : B → Prop) :
+    let outer := copy.outer
+    let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+      (some copyMotion)
+    let i := arithmetic (P.par ((ordinary, older (outer.waiting waiting)), a))
+    let root : Call Q := .inr (.inl (.inl true))
+    let variant := decide (owner.symbol = 0)
+    let expr := copyWeightedExpr variant rounds
+    let rootWidth := owner.place + expr.height * gapBound expr
+    let digitAt := fun state => copyWeightedDigits variant rounds (value state) (detector state)
+      owner.place
+    let move := fun restore state =>
+      i.copyValueMove p rounds l N rate restore (copyMotion.cursor state)
+    let motion := fun restore state => copyMotion.reply (state, move restore state)
+    let digit := fun state =>
+      if (move false state).1 then digitAt (motion false state).2 else zeroDig
+    let active := outer.frame (hostFrame P layout p rounds l N rate arithmetic hArithmetic
+      true (some copyMotion) (ordinary, previous))
+    let charge := 2 * outer.factor * (eq ordinary).length +
+      outer.factor * (2 * Nat.card base.κ + 6)
+    let parentCharge := 2 * (eq' (outer.request root)).length + copy.parent.overhead
+    let readBudget := copyReadBudget P layout p rounds l N rate arithmetic hArithmetic copy
+      owner reserve
+    layout.intercept ordinary = true → P.kind ordinary = none →
+    i.isSinglePortValue = false → i.copyValueRead p rounds l N rate = some owner →
+    i.call = some origin →
+    rootWidth ≤ cap a → 2 * (copy.numeric variant).factor ≤ reserve →
+    charge + (parentCharge + readBudget) ≤ budget → budget ≤ W →
+    (T.encFrame active).length ≤ W → (T.encFrame (outer.request root, none)).length ≤ W →
+    (∀ restore : Bool, (T.encFrame
+      (outer.request (copyAction (if restore then .restore else .enter)), none)).length ≤ W) →
+    (∀ state, Inv state → (es state).length ≤ W) → Inv s →
+    (∀ d, decode (encode d) = some d ∧ copy.parent.decode (encode d) = .inr d) →
+    (∀ d, AnswerOk (encode d)) →
+    (∀ restore state, Inv state →
+      copy.parent.decode (motion restore state).1 = .inl (move restore state).1 ∧
+        Inv (motion restore state).2 ∧ AnswerOk (motion restore state).1) →
+    (∀ state, Inv state → (if (move false state).1 then (motion true (motion false state).2).2
+      else (motion false state).2) = state) →
+    (∀ (state : S) (input : CopyWeightedInput) (place : ℕ) (stack : List T.Frame),
+      Inv state → (∃ n : expr.ScheduledNode, n.val.leaf? = some input) →
+      place ≤ rootWidth →
+      let trace := (.inl ordinary, none) :: outer.waiting waiting
+      waitingPlace P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
+          (outer.waiting stack) =
+        waitingPlace P layout p rounds l N rate arithmetic hArithmetic true (some copyMotion)
+          trace →
+      older (outer.waiting stack) = older trace →
+      let address := ScopedPort.copy origin.descriptor owner.child.port owner.place place
+      let child : Call Q := match input with
+        | .value => .inr (.inr address)
+        | .detector index => detectorRoute (address, index)
+      Calls T.body T.encFrame es a W stack ((outer.frame (child, none), none), state)
+        reserve (encode (CopyWeightedInput.readDigit (value state) (detector state) input place),
+          state) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting ((active, returned), s)
+      budget (encode (digit s), s) AnswerOk := by
+  classical
+  intro outer base i root variant expr rootWidth digitAt move motion digit active charge
+    parentCharge readBudget intercept nativeLeaf copyMode selected owned rootRoom reserveRoom paid
+    budgetRoom entryRoom parentRoom motionRoom stateRoom live codec good motionOk restores callback
+  let enter := outer.request (copyAction .enter)
+  let restore := outer.request (copyAction .restore)
+  let query := outer.request (copyAction .read)
+  let wide : Req' → S → B × S := fun q state =>
+    if q = enter then motion false state
+    else if q = restore then motion true state else (encode (digitAt state), state)
+  have different₀ : restore ≠ enter := fun eq =>
+    CopyParentRead.Request.noConfusion (copy.actionInjective eq)
+  have different₁ : query ≠ enter := fun eq =>
+    CopyParentRead.Request.noConfusion (copy.actionInjective eq)
+  have different₂ : query ≠ restore := fun eq =>
+    CopyParentRead.Request.noConfusion (copy.actionInjective eq)
+  have enterWide (state : S) : wide enter state = motion false state := by simp [wide]
+  have restoreWide (state : S) : wide restore state = motion true state := by
+    simp [wide, different₀]
+  have readWide (state : S) : wide query state = (encode (digitAt state), state) := by
+    simp [wide, different₁, different₂]
+  let need : CopyParentRead.Request → ℕ
+    | .read => readBudget
+    | _ => 0
+  let oracle : CopyParentRead.Request → S → CopyParentRead.Answer Dig × S :=
+    fun action state => (wide (outer.request (copyAction action)) state).map copy.parent.decode id
+  have semantics (state : S) (valid : Inv state) :
+      (CopyParentRead.proc zeroDig).raw.RunsTo () oracle
+        ((CopyParentRead.proc zeroDig).start (), none) state (digit state, state) := by
+    let moved := (motion false state).2
+    have entry : oracle .enter state = (.inl (move false state).1, moved) := by
+      change (wide enter state).map copy.parent.decode id = _
+      rw [enterWide, Prod.map, (motionOk false state valid).1]
+      rfl
+    have read : oracle .read moved = (.inr (digitAt moved), moved) := by
+      change (wide query moved).map copy.parent.decode id = _
+      rw [readWide, Prod.map, (codec (digitAt moved)).2]
+      rfl
+    have back : (oracle .restore moved).2 = (motion true moved).2 := by
+      change ((wide restore moved).map copy.parent.decode id).2 = _
+      rw [restoreWide]
+      rfl
+    have run := (CopyParentRead.proc zeroDig).runsTo_raw () oracle state
+    rw [CopyParentRead.run_proc_of_answers _ _ _ _ _ _ _ entry read back] at run
+    have result : (if (move false state).1 then (digitAt moved, (motion true moved).2)
+        else (zeroDig, moved)) = (digit state, state) := by
+      have moveBack := restores state valid
+      change (if (move false state).1 then (motion true moved).2 else moved) = state
+        at moveBack
+      dsimp only [digit]
+      by_cases accepted : (move false state).1 = true
+      · rw [ite_eq_left accepted] at moveBack
+        rw [ite_eq_left accepted, ite_eq_left accepted, moveBack]
+      · rw [ite_eq_right accepted] at moveBack
+        rw [ite_eq_right accepted, ite_eq_right accepted, moveBack]
+    rwa [result] at run
+  rw [← copy.parentCodec.2]
+  have affordable (action : CopyParentRead.Request) :
+      parentCharge + need action ≤ parentCharge + readBudget := by
+    cases action
+    · exact Nat.le_add_right _ _
+    · exact le_rfl
+    · exact Nat.le_add_right _ _
+  refine forwarded_copyOperand_calls P layout p rounds l N rate arithmetic hArithmetic
+    copy a ordinary waiting previous returned owner W budget (parentCharge + readBudget) s
+    digit wide Inv AnswerOk need intercept nativeLeaf copyMode selected budgetRoom paid
+    affordable entryRoom parentRoom stateRoom live
+    (fun state _ => by rw [copy.parentCodec.2]; exact good (digit state)) semantics ?_
+  intro tag proc z _ suspended action saved state savedRoot _ valid
+  let stack := saved :: suspended :: waiting
+  have motionCall (restoreFlag : Bool) :
+      let action := if restoreFlag then CopyParentRead.Request.restore
+        else CopyParentRead.Request.enter
+      Calls T.body T.encFrame es a W stack
+        (((outer.request (copyAction action), none), none), state)
+        0 (motion restoreFlag state) AnswerOk := by
+    intro action
+    have body := forwarded_copyMotion_body P layout p rounds l N rate arithmetic hArithmetic
+      copy a ordinary waiting state restoreFlag saved (.inl ordinary, some ⟨tag, z⟩)
+      rfl savedRoot intercept
+    exact .ret body (motionRoom restoreFlag) (stateRoom state valid)
+      (motionOk restoreFlag state valid).2.2
+  cases action with
+  | enter =>
+    change Inv (wide enter state).2 ∧
+      Calls T.body T.encFrame es a W stack (((enter, none), none), state)
+        0 (wide enter state) AnswerOk
+    rw [enterWide]
+    exact ⟨(motionOk false state valid).2.1, motionCall false⟩
+  | restore =>
+    change Inv (wide restore state).2 ∧
+      Calls T.body T.encFrame es a W stack (((restore, none), none), state)
+        0 (wide restore state) AnswerOk
+    rw [restoreWide]
+    exact ⟨(motionOk true state valid).2.1, motionCall true⟩
+  | read =>
+    change Inv (wide query state).2 ∧ _
+    rw [readWide]
+    refine ⟨valid, ?_⟩
+    obtain ⟨selectedRead, hostEq⟩ := forwarded_copyRead_owner P layout p rounds l N rate
+      arithmetic hArithmetic copy a ordinary waiting saved owner (.inl ordinary, some ⟨tag, z⟩)
+      rfl savedRoot intercept selected
+    have width : readBudget ≤ W := by omega
+    refine forwarded_copyRead_calls P layout p rounds l N rate arithmetic hArithmetic
+      copy a stack owner (value state) (detector state) state W reserve AnswerOk
+      selectedRead rootRoom (fun d => (codec d).1) good (stateRoom state valid) reserveRoom width ?_
+    intro input place history leaf bound same
+    have project := copyAction_waiting P layout p rounds l N rate arithmetic hArithmetic
+      copy ordinary waiting saved (.inl ordinary, some ⟨tag, z⟩) rfl savedRoot
+    change outer.waiting stack = _ at project
+    have ⟨clock, ordinaryEq⟩ := copyNumeric_history_replay P layout p rounds l N rate arithmetic
+      hArithmetic (copyEnabled := true) (motion := some copyMotion) variant
+      ((copyAction .read, none) :: outer.waiting stack) (outer.waiting history) same
+    rw [project] at clock ordinaryEq
+    change _ = waitingPlace P layout p rounds l N rate arithmetic hArithmetic true
+      (some copyMotion) ((.inl ordinary, none) :: outer.waiting waiting) at clock
+    change _ = older ((.inl ordinary, none) :: outer.waiting waiting) at ordinaryEq
+    have lower := callback state input place history valid leaf bound clock ordinaryEq
+    dsimp only []
+    let hostArgs := base.par ((copyAction .read, outer.waiting stack), a)
+    change arithmetic hostArgs.1 = i at hostEq
+    have owns : (arithmetic hostArgs.1).call = some origin := by rw [hostEq]; exact owned
+    have choice : (arithmetic hostArgs.1).copyValueRead p rounds l N rate = some owner := by
+      rw [hostEq]
+      exact selected
+    rw [copyLowerRoute_eq p rounds l N rate arithmetic detectorRoute hostArgs input place
+      owns choice]
+    exact lower
 
 end ForwardedOperand
 
