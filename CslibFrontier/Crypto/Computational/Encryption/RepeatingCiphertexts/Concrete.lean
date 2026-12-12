@@ -75,7 +75,7 @@ section DeterministicAttackAndCPAbound
 
 /-- Two-query adaptive adversary for `repeatCiphertextGame` that queries the encryption oracle twice
 on the all-zero `n`-bit string `0^n` and outputs `()`. -/
-@[expose] def twoZeroRepeatAdversary : ℕ → List Bool → WordOracleComp Unit Unit :=
+@[expose] def twoZeroRepeatAdversary : ℕ → List Bool → FunctionOracleComp Unit Unit :=
   fun n _ => do
     let _ ← List.take 0 <$> ProbOracleComp.query ((), List.replicate n false)
     let _ ← List.take 0 <$> ProbOracleComp.query ((), List.replicate n false)

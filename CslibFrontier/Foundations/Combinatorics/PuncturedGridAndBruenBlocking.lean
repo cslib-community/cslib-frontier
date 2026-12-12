@@ -779,7 +779,7 @@ private theorem totalDegree_specializeLast_le {m : ℕ} {R : Type*} [CommSemirin
     refine Fin.lastCases ?_ (fun j => ?_) i
     · simp
     · simpa only [Fin.lastCases_castSucc] using MvPolynomial.totalDegree_X_le (R := R) j
-  exact MvPolynomial.totalDegree_aeval_le hle P
+  exact Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hle P
 
 private theorem mvHasseDeriv_sum {ι σ R : Type*} [CommSemiring R] (α : σ →₀ ℕ)
     (s : Finset ι) (f : ι → MvPolynomial σ R) :

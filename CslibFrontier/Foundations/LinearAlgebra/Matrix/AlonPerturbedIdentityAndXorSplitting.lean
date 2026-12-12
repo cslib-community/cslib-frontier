@@ -1311,7 +1311,7 @@ theorem exists_symplectic_identity_xor_zmodTwo_rank_le (d m : ℕ) (hd : 2 ≤ d
     have h21 : 2 - 1 = 1 := rfl
     simp only [Nat.add_sub_cancel, h21, Nat.choose_one_right] at hpow_rk
     have hle : Wmat.rank ^ m ≤ (2 * d) ^ m := Nat.pow_le_pow_left hWrank m
-    exact (Matrix.rank_add_le J _).trans (by omega)
+    exact (Cslib.ForMathlib.Matrix.rank_add_le J _).trans (by omega)
 
 end Matrix
 end

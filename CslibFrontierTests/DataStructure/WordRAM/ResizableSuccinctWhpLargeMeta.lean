@@ -69,11 +69,11 @@ exercising the read-only `FramedTriple` specs without `Fits feistelL.w s.frontie
 abbrev feistelSUnfit : Memory.State := ⟨feistelMem, 2 ^ 16 + 100⟩
 
 private abbrev feistelTheta : BitPackedDoubleTabulation.Seed 8 1 1 2 2 :=
-  (⟨3, by decide⟩,
-   fun i j ch => ⟨readPacked 2 2 16 feistelMem ((j.val * 2 + i.val) * 4 + ch.val),
-     readPacked_lt ..⟩,
-   fun j ch => ⟨readPacked (1 + feistelOb) 2 16 feistelMem (j.val * 4 + ch.val),
-     readPacked_lt ..⟩)
+  { alpha := ⟨3, by decide⟩
+    top := fun i j ch => ⟨readPacked 2 2 16 feistelMem ((j.val * 2 + i.val) * 4 + ch.val),
+      readPacked_lt ..⟩
+    bot := fun j ch => ⟨readPacked (1 + feistelOb) 2 16 feistelMem (j.val * 4 + ch.val),
+      readPacked_lt ..⟩ }
 
 private theorem feistel_hmem_fit : ∀ a, Fits 16 (feistelMem a) := fun a => by
   dsimp only [feistelMem]

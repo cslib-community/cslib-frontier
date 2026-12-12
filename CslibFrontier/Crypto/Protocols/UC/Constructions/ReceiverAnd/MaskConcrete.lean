@@ -126,7 +126,7 @@ honest party `1` forwards the delivered OT bit directly. -/
 /-- Deterministic `4`-query distinguishing environment at `C = {0}`: corrupted sender submits
 `⟨true, false⟩` to `fot Bool`, honest receiver inputs `false`, OT is delivered, and the receiver is
 polled (`true` iff output is `some (.output true)`). -/
-def noRecvMaskSepEnv : Environment 2 (SFEInput Bool) (SFEOutput Bool) NetQ NetR :=
+@[expose] def noRecvMaskSepEnv : Environment 2 (SFEInput Bool) (SFEOutput Bool) NetQ NetR :=
   fun _ _ => do
     let _ ← ProbOracleComp.query
       (spec := execSpec 2 (SFEInput Bool) (SFEOutput Bool) NetQ NetR)

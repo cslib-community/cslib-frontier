@@ -49,6 +49,7 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.Karger
+open Cslib.ForMathlib.SimpleGraph (IsSeparator)
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 /-! ### Uniform minimum vertex separator by vertex splitting -/
@@ -699,10 +700,10 @@ theorem exists_minSeparator_program :
           steps + 1 ≤ C * (n + 1) ^ 5 ∧
           out.sep.Nodup ∧
           (∀ v ∈ out.sep, vget Z v = false) ∧
-          G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+          IsSeparator G {v | vget A v = true} {v | vget B v = true}
             ({v | vget Z v = true} ∪ {v | v ∈ out.sep}) ∧
           (∀ Y : Finset (Fin n),
-            G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+            IsSeparator G {v | vget A v = true} {v | vget B v = true}
               ({v | vget Z v = true} ∪ ↑Y) → out.sep.length ≤ Y.card) ∧
           (∀ {u v : Fin n}, G.Adj u v → vget Z u = false → vget Z v = false →
             u ∉ out.sep → v ∉ out.sep → vget out.side u = vget out.side v) ∧

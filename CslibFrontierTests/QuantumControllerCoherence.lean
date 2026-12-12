@@ -147,7 +147,7 @@ private theorem run_measure_phase (H : (Fin 2 → Bool) → Fin 1 → Bool)
 
 /-- The two-round native program with an additional memory measurement between its rounds.
 The controller discards this extra classical bit; the measurement still changes quantum memory. -/
-@[expose] def interrupted (_input : List Bool) : WordOracleComp PointerWalk.Operation Bool := do
+@[expose] def interrupted (_input : List Bool) : FunctionOracleComp PointerWalk.Operation Bool := do
   PointerWalk.prepare
   let address ← PointerWalk.round false
   let _ ← DeviceProgram.requestBit (.inl .measure) (Turing.MultiTapeTM.encUnary 0)
