@@ -190,7 +190,7 @@ theorem rank_razMatrix_sum_le [Field K] {ι : Type*} (A B : Finset σ)
   | empty => simp
   | insert a s ha ih =>
     rw [Finset.sum_insert ha, razMatrix_add, Finset.sum_insert ha]
-    exact (Matrix.rank_add_le _ _).trans (Nat.add_le_add_left ih _)
+    exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans (Nat.add_le_add_left ih _)
 
 private noncomputable def restrictInd [DecidableEq σ] (K : Type*) [Semiring K]
     (A U : Finset σ) : Matrix (A → Bool) ((A ∩ U : Finset σ) → Bool) K :=

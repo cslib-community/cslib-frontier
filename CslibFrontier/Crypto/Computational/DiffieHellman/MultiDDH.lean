@@ -187,13 +187,13 @@ uniformly in `ddhFixedURerandomize` ([BonehShoup2023], Exercise 10.8, p. 425). -
   return F.ddhFixedURerandomize d u v w σ τ
 
 /-- The real DDH pair distribution `(β • g, (α * β) • g)` for a fixed first exponent `α`. -/
-noncomputable def ddhFixedURealLaw (d : F.Desc) (α : ZMod (F.order d)) :
+@[expose] noncomputable def ddhFixedURealLaw (d : F.Desc) (α : ZMod (F.order d)) :
     PMF (F.Carrier d × F.Carrier d) := do
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   return (β • F.generator d, (α * β) • F.generator d)
 
 /-- The random pair distribution `(β • g, γ • g)` on `F.Carrier d × F.Carrier d`. -/
-noncomputable def ddhFixedURandomLaw (d : F.Desc) :
+@[expose] noncomputable def ddhFixedURandomLaw (d : F.Desc) :
     PMF (F.Carrier d × F.Carrier d) := do
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   let γ ← PMF.uniformOfFintype (ZMod (F.order d))

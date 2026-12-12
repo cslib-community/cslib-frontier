@@ -124,7 +124,7 @@ public noncomputable def windowProtocolCert :
         (fun x => pure (unitPort.reply (), x.2.2)) :=
       ((ComputableInPolyTime.const (unitPort.reply ())).prod hstate).isPPTOn.isOraclePPTOn
     let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-        WordOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+        FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
       match c with
       | .inl () =>
         if (coinPartyPort.queryDecoder.decode x.2.1.2).1 = 0 then
@@ -187,7 +187,7 @@ public theorem windowProtocol_isPPT : windowProtocol.IsPPT coinPartyPort unitPor
 /-- Polling `windowProtocol` on a length-`2 * κ` state returns length `κ < 2 * κ`. -/
 theorem windowProtocol_poll_shorter_than_state (κ : ℕ) (hκ : 1 ≤ κ) :
     let s : (windowProtocol κ ∅).State := List.replicate (2 * κ) true
-    ProbOracleComp.runWith emptyWordOracle
+    ProbOracleComp.runWith emptyFunctionOracle
         (ProbOracleComp.lowerWith WordInterface.empty 0
           (((windowProtocol κ ∅).handle (Sum.inl ((1 : Fin 2), false))).run s)) () =
       PMF.pure (((some (List.replicate κ true) : Option (List Bool)), s), ()) ∧
@@ -672,7 +672,7 @@ private theorem honestWordEcho_isPPT : honestWordEcho.IsPPT echoPartyPort unitPo
       (f := echoPartyPort.reply) (fun _ => rfl)).comp
       ((ComputableInPolyTime.optionSome encBits).comp hreq)
   let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-      WordOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+      FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
     match c with
     | .inl () => pure (echoPartyPort.reply (some (echoPartyPort.queryDecoder.decode x.2.1.2).2), [])
     | .inr () => pure (unitPort.reply (), [])

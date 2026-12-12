@@ -31,8 +31,10 @@ out-degree `0` that is not a designated output wire.
 When a fan-in-`2` circuit has no dead gates, no isolated variables, and pairwise disjoint critical
 paths, counting outgoing gate slots against critical endpoints gives `2 * n - 2 * m ≤ C.size`
 (Lemma 7.4). Conversely, if two distinct inputs `x ≠ y` of a single-output fan-in-`2` circuit with
-no dead gates have intersecting critical paths, every `2`-variable restriction to `(x, y)` factors
-through a single binary gate operation `opG` via unary pre- and post-processing
+no dead gates have intersecting critical paths, there exist a shared internal gate `G` on both
+critical paths and distinct input slots `tx ≠ ty` of `G` fed by the two paths (independent of
+interpretation and base assignment) through whose gate operation `I (C.program.lines G).op` every
+`2`-variable restriction to `(x, y)` factors via unary pre- and post-processing
 (`C.exists_bottleneck_of_not_disjoint_criticalPath`).
 
 ## Main definitions
@@ -667,19 +669,28 @@ private theorem Circuit.exists_first_meet_criticalPath (C : Circuit σ n m) {x y
   exact hfirst k (by omega) (List.mem_of_mem_take hvy)
 
 /-- **Critical-path bottleneck lemma**: if two distinct input variables `x ≠ y` of a single-output
-fan-in-`2` circuit `C` with `NoDeadGates` have intersecting critical paths, then there exists a
-single binary operation `opG : U → U → U` (determined by the first shared gate `G` and independent
-of the restriction `ρ`) such that for every assignment `ρ : Fin n → U` there exist unary functions
-`f₁, f₂, f₃ : U → U` satisfying
-`C.eval I (Function.update (Function.update ρ x bx) y by_) 0 = f₁ (opG (f₂ bx) (f₃ by_))`
-for all `bx, by_ : U`. -/
-theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath {U : Type u} [DecidableEq (Fin n)]
-    (C : Circuit σ n 1) (I : Interpretation σ U)
+fan-in-`2` circuit `C` with `NoDeadGates` have intersecting critical paths, then there exist a
+shared internal gate `G` on both critical paths and two distinct input slots `tx ≠ ty` of `G`
+reading wires of `C.criticalPath x` and `C.criticalPath y` respectively (independent of the
+carrier, interpretation, and base assignment) such that for every carrier `U`, interpretation
+`I : Interpretation σ U`, and assignment `ρ : Fin n → U`, there exist unary functions
+`f₁, f₂, f₃ : U → U` such that for all `bx, by_ : U`, gate `G` evaluates to
+`I (C.program.lines G).op (fun t => if t = tx then f₂ bx else f₃ by_)` and the circuit output
+evaluates to `f₁ (I (C.program.lines G).op fun t => if t = tx then f₂ bx else f₃ by_)`. -/
+theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath
+    (C : Circuit σ n 1)
     (hfan : C.FanInAtMost 2) (hnoDead : C.NoDeadGates) {x y : Fin n} (hxy : x ≠ y)
     (hinter : ¬ Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset) :
-    ∃ opG : U → U → U, ∀ ρ : Fin n → U, ∃ f₁ f₂ f₃ : U → U, ∀ bx by_ : U,
-      C.eval I (Function.update (Function.update ρ x bx) y by_) 0 =
-        f₁ (opG (f₂ bx) (f₃ by_)) := by
+    ∃ (G : Fin C.size) (tx ty : Fin (σ.Arity (C.program.lines G).op)),
+      Wire.gate G ∈ C.criticalPath x ∧ Wire.gate G ∈ C.criticalPath y ∧
+      C.slotWire ⟨G, tx⟩ ∈ C.criticalPath x ∧ C.slotWire ⟨G, ty⟩ ∈ C.criticalPath y ∧
+      tx ≠ ty ∧
+      ∀ {U : Type u} (I : Interpretation σ U) (ρ : Fin n → U), ∃ f₁ f₂ f₃ : U → U,
+        ∀ bx by_ : U,
+          C.program.trace I (Function.update (Function.update ρ x bx) y by_) (.gate G) =
+            I (C.program.lines G).op (fun t => if t = tx then f₂ bx else f₃ by_) ∧
+          C.eval I (Function.update (Function.update ρ x bx) y by_) 0 =
+            f₁ (I (C.program.lines G).op fun t => if t = tx then f₂ bx else f₃ by_) := by
   obtain ⟨a, b, ha, hb, G, tx, ty, hxRead, hyRead, hxGate, hyGate, hdisj⟩ :=
     C.exists_first_meet_criticalPath hxy hinter
   /- The prefixes `Px` and `Py` of the two paths before `G` are disjoint, lie below `G`, and are
@@ -711,8 +722,9 @@ theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath {U : Type u} [Dec
     have := Program.fanInAtMost_iff.mp hfan G
     have := Fin.val_ne_of_ne htxy
     omega
-  let opG : U → U → U := fun u v => I (C.program.lines G).op fun t => if t = tx then u else v
-  refine ⟨opG, fun ρ => ?_⟩
+  refine ⟨G, tx, ty, hxGate ▸ List.getElem_mem ha, hyGate ▸ List.getElem_mem hb,
+    hxWire ▸ List.getElem_mem (Nat.lt_of_succ_lt ha),
+    hyWire ▸ List.getElem_mem (Nat.lt_of_succ_lt hb), htxy, fun {U} I ρ => ?_⟩
   /- Write `T w (bx, by_)` for the value of wire `w` under `ρ` updated to `bx` at `x` and `by_` at
   `y`. -/
   let assign : U × U → Fin n → U := fun p => Function.update (Function.update ρ x p.1) y p.2
@@ -740,10 +752,9 @@ theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath {U : Type u} [Dec
       rcases eq_or_ne k G with rfl | hkG
       · exact hpq.resolve_left (lt_irrefl _)
       simp only [T, Program.trace_gate]
-      refine congrArg _ (funext fun t => ?_)
-      exact ih t (fun ht => (hclosedX ⟨k, t⟩ ht).elim hkG hkx)
+      refine congrArg _ (funext fun t => ih t (fun ht => (hclosedX ⟨k, t⟩ ht).elim hkG hkx)
         (fun ht => (hclosedY ⟨k, t⟩ ht).elim hkG hky) p q
-        (hpq.imp_left (C.rank_lt_of_slotWire_eq (s := ⟨k, t⟩) rfl).trans)
+        (hpq.imp_left (C.rank_lt_of_slotWire_eq (s := ⟨k, t⟩) rfl).trans))
   /- A wire of `Px` depends only on `bx`, and a wire of `Py` only on `by_`. Both follow from one
   argument about a prefix `P` whose only input is `z`: a slot read on `P` from outside `P` lies
   below `G`, and also outside the other prefix `Q`, so it lies on neither prefix. -/
@@ -778,14 +789,14 @@ theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath {U : Type u} [Dec
     hprefix y Prod.snd Py Px
       (fun _ hu => (C.input_mem_criticalPath_iff).mp (List.mem_of_mem_take hu)) hassignY hrankY
       hclosedX hdisj.symm fun w hPy hPx p q hlt => hout w hPx hPy p q (Or.inl hlt)
-  /- Hence `G` computes `opG (f₂ bx) (f₃ by_)`, and the output factors through `G`, since it has
-  out-degree `0` and so lies on neither prefix. -/
-  have hG (p) : T (.gate G) p = opG (T px[a] (p.1, p.1)) (T py[b] (p.2, p.2)) := by
-    simp only [T, Program.trace_gate, opG]
+  /- Hence `G` computes `I (C.program.lines G).op` on `(f₂ bx, f₃ by_)`, and the output factors
+  through `G`, since it has out-degree `0` and so lies on neither prefix. -/
+  have hG (p) : T (.gate G) p = I (C.program.lines G).op
+      (fun t => if t = tx then T px[a] (p.1, p.1) else T py[b] (p.2, p.2)) := by
+    simp only [T, Program.trace_gate]
     refine congrArg _ (funext fun t => ?_)
     split_ifs with ht
-    · subst ht
-      exact (congrArg (T · p) hxWire).trans (hX _ hxMem _ _ rfl)
+    · exact ht ▸ (congrArg (T · p) hxWire).trans (hX _ hxMem _ _ rfl)
     · obtain rfl := (hslots t).resolve_left ht
       exact (congrArg (T · p) hyWire).trans (hY _ hyMem _ _ rfl)
   have hnot1 : C.outDeg (C.outputs 0) ≠ 1 := by
@@ -794,7 +805,7 @@ theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath {U : Type u} [Dec
     hout _ (fun h => hnot1 (C.outDeg_eq_one_of_mem_take_criticalPath x ha h))
       (fun h => hnot1 (C.outDeg_eq_one_of_mem_take_criticalPath y hb h)) p q (Or.inr hpq)
   exact ⟨Function.extend (T (.gate G)) (T (C.outputs 0)) _root_.id, fun bx => T px[a] (bx, bx),
-    fun by_ => T py[b] (by_, by_),
-    fun bx by_ => (hfactor.extend_apply _ (bx, by_)).symm.trans (congrArg _ (hG (bx, by_)))⟩
+    fun by_ => T py[b] (by_, by_), fun bx by_ =>
+      ⟨hG (bx, by_), (hfactor.extend_apply _ (bx, by_)).symm.trans (congrArg _ (hG (bx, by_)))⟩⟩
 
 end Cslib.Circuits

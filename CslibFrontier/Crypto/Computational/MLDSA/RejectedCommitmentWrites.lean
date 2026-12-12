@@ -126,13 +126,23 @@ theorem terminalRetries_stable (μ : PMF Y) (ν : PMF V) (addr : Y → I)
 /-- Erasing rejected register writes in a `fuel`-attempt retry loop changes the acceptance
 probability by at most `fuel * B`. -/
 theorem eraseRetries_le (μ : PMF Y) (ν : PMF V) (addr : Y → I)
-    (out : Y → V → Option (Option R)) (done : (I → V) → Option R → Game) {B : ℝ} (hb : 0 ≤ B)
+    (out : Y → V → Option (Option R)) (done : (I → V) → Option R → Game) {B : ℝ}
     (tail : ∀ D (rep : Y → V) r,
       PMF.meanAbsDiffAt μ true (fun y => done (Function.update D (addr y) (rep y)) r)
         (fun _ => done D r) ≤ B)
     (fuel : ℕ) (D : I → V) :
     |(runRetries μ ν addr out done true fuel D true).toReal -
       (runRetries μ ν addr out done false fuel D true).toReal| ≤ fuel * B := by
+  have hb : 0 ≤ B := by
+    have h := tail D (fun y => D (addr y)) none
+    have h0 : 0 ≤ PMF.meanAbsDiffAt μ true
+        (fun y => done (Function.update D (addr y) (D (addr y))) none)
+        (fun y => done D none) := by
+      unfold PMF.meanAbsDiffAt
+      apply Finset.sum_nonneg
+      intro y _
+      positivity
+    linarith
   let _ := Fintype.ofFinite V
   induction fuel generalizing D with
   | zero => simp [runRegisterRetries]
@@ -171,6 +181,7 @@ end Retry
 
 /-- Terminal attempt outcome for mask `y` and fresh digest bits `v`, evaluated directly without
 reading `D`. -/
+@[expose]
 def attemptResult (s : Level) (H : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
     (y : Fin s.params.ℓ → Poly) (v : BitString (8 * digestBytes s)) :=
   let d := (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm v
@@ -239,7 +250,7 @@ private theorem abs_retryCall_keep_sub_erase_le (C : QuantumSigningForger) (s : 
   split
   · simp only [sub_self, abs_zero]
     positivity
-  · apply eraseRetries_le _ _ _ _ _ (by positivity)
+  · apply eraseRetries_le
     intro T rep r
     exact C.mean_expansionContinuation_gap_le s H A _ T rep keys (k r) dev
       (q.logReply r log) rows (hash r) (calls r)

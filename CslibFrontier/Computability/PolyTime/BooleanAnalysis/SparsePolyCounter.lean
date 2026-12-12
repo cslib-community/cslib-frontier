@@ -447,9 +447,8 @@ theorem exists_replacementDesign_of_checkBranchFeasible {N₀_branch n' : ℕ}
   dsimp only [prepareBranchEvalInput] at hF
   rw [← sum_card_branchNeutralScope] at hF
   exact ReplacementParams.Feasible.exists_replacementDesign (branchNeutralScope n' eqs') hF
-    (one_le_branchMaxFactorIncidence n' eqs') (one_le_branchMaxFactorWidth n' eqs')
+    (one_le_branchMaxFactorIncidence n' eqs')
     (varIncidence_branchNeutralScope_le n' eqs') (card_branchNeutralScope_le n' eqs')
-    (by rw [sum_card_branchNeutralScope]; exact branchAugmentedIncidence_le_mul n' eqs')
 
 /-- **Proposition 5.3 / §5.4–5.5 semantic bridge**: when `checkBranchFeasible` holds, `n' < ℓ`,
 and `D` is any `ReplacementDesign` at `prepareBranchEvalInput (n', eqs')`, the cleared integer

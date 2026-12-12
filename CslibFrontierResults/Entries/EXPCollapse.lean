@@ -53,9 +53,9 @@ register_result "exp-eq-ma-of-exp-subset-ppoly" where
     { paper := BabaiFortnowNisanWigderson1993, theorem := unverified, locator := unverified }
   ]
   theorems := [Cslib.Complexity.EXP_eq_MA_of_EXP_subset_PPoly]
-  scope := "For languages of bit strings (`encBits`): if every language in EXP is in P/poly \
-    (nonuniform De Morgan circuit families of polynomial gate count), then EXP equals MA. No \
-    version for other instance encodings is stated. Nothing is claimed about NEXP."
+  scope := "Hypothesis: every language of bit strings (`encBits`) in EXP is in P/poly \
+    (nonuniform De Morgan circuit families of polynomial gate count). Then EXP equals MA for \
+    every instance encoding. Nothing is claimed about NEXP."
 
 register_result "nexp-eq-exp-of-nexp-subset-ppoly" where
   title := "If NEXP is contained in P/poly, then NEXP equals EXP and MA \
@@ -70,6 +70,6 @@ register_result "nexp-eq-exp-of-nexp-subset-ppoly" where
   theorems := [Cslib.Complexity.NEXP_eq_EXP_of_NEXP_subset_PPoly]
   corollaries := [Cslib.Complexity.NEXP_eq_MA_of_NEXP_subset_PPoly]
   scope := "Hypothesis: every language of bit strings in NEXP is in P/poly (nonuniform De Morgan \
-    circuit families of polynomial gate count). Then NEXP equals EXP for every instance encoding, \
-    and for bit strings (`encBits`) NEXP equals MA. The converse, that NEXP equal to MA puts NEXP \
-    in P/poly, is not proved here."
+    circuit families of polynomial gate count). Then NEXP equals EXP and NEXP equals MA for every \
+    instance encoding. The converse, that NEXP equal to MA puts NEXP in P/poly, is not proved \
+    here."

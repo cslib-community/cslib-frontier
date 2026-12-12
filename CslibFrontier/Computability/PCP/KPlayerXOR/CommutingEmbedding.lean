@@ -303,7 +303,7 @@ private theorem sum_stdAddChar_neg_dotProduct {p : ℕ} [Fact p.Prime] {ι : Typ
       if a = 0 then (p : ℂ) ^ Fintype.card ι else 0 := by
   have hterm (f : ι → ZMod p) :
       ZMod.stdAddChar (- ∑ u : ι, a u * f u) = ∏ u : ι, ZMod.stdAddChar ((-a u) * f u) := by
-    rw [← Finset.sum_neg_distrib, AddChar.map_sum_eq_prod]
+    rw [← Finset.sum_neg_distrib, Cslib.ForMathlib.AddChar.map_sum_eq_prod]
     exact Finset.prod_congr rfl fun u _ => by rw [neg_mul]
   simp_rw [hterm]
   rw [← Fintype.prod_sum (fun u x => ZMod.stdAddChar ((-a u) * x))]

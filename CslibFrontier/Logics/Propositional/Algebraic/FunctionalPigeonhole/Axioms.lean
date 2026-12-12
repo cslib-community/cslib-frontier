@@ -95,9 +95,9 @@ theorem mem_algFPHPWithTwins_iff :
     p ∈ algFPHPWithTwins m n R ↔
       (∃ i : Fin m, p = sumEqOnePoly Finset.univ (fun j : Fin n => ((i, j), true))) ∨
         IsFPHPSharedAxiom m n R p := by
-  rw [algFPHPWithTwins, List.mem_append, IsFPHPSharedAxiom, ← or_assoc, ← or_assoc]
+  rw [algFPHPWithTwins, PC.mem_toPCRSystem, IsFPHPSharedAxiom, ← or_assoc, ← or_assoc]
   refine or_congr ?_ Iff.rfl
-  rw [or_assoc, List.mem_map]
+  rw [or_assoc]
   constructor
   · rintro ⟨q, hq, rfl⟩
     rcases mem_algFPHPConstraints.1 hq with ⟨i, rfl⟩ | ⟨i, j, k, h, rfl⟩ | ⟨i, k, j, h, rfl⟩

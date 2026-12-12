@@ -82,9 +82,9 @@ width `E.blockLen n` on `adversary n []`, answering each admissible pair by draw
   encryption and decryption core.
 * `Cslib.Crypto.BlockCipher.cbcEncrypt`, `Cslib.Crypto.BlockCipher.cbcDecrypt`: random-IV CBC
   encryption and decryption for an arbitrary `BlockCipher`.
-* `Cslib.Crypto.cbcBodyStep`, `Cslib.Crypto.cbcBodyQueries`: the CBC body computed from a word
+* `Cslib.Crypto.cbcBodyStep`, `Cslib.Crypto.cbcBodyQueries`: the CBC body computed from a function
   oracle.
-* `Cslib.Crypto.BlockCipher.cbcToPrpDistinguisher`: the certified word-oracle block-cipher
+* `Cslib.Crypto.BlockCipher.cbcToPrpDistinguisher`: the certified function-oracle block-cipher
   reduction.
 
 ## Main results
@@ -391,14 +391,14 @@ theorem BlockCipher.computableInPolyTime_cbcDecrypt (E : BlockCipher) :
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [BlockCipher.cbcDecrypt, ivModeDecrypt]
 
-/-! ### Certified word-oracle reduction -/
+/-! ### Certified function-oracle reduction -/
 
 /-- One CBC encryption query step: send the XOR of the chaining block `prev` and the next message
 block to the function oracle, keep at most `n` bits of the reply as the next chaining block, and
 append it to the ciphertext body so far. -/
 def cbcBodyStep (n : ℕ) :
     List (List Bool) × List Bool × List Bool →
-      WordOracleComp Unit (List (List Bool) × List Bool × List Bool)
+      FunctionOracleComp Unit (List (List Bool) × List Bool × List Bool)
   | (blocks, prev, acc) =>
     (fun c => (blocks.tail, c, acc ++ c)) <$>
       (List.take n <$>
@@ -406,11 +406,11 @@ def cbcBodyStep (n : ℕ) :
 
 /-- The CBC ciphertext body of `msg` from initial value `iv`, computed with one query to the
 function oracle per `n`-bit block. -/
-def cbcBodyQueries (n : ℕ) (iv msg : List Bool) : WordOracleComp Unit (List Bool) :=
+def cbcBodyQueries (n : ℕ) (iv msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   let blocks := BitString.listRows (msg.length / n) n msg
   (fun (_, _, acc) => acc) <$> OracleComp.iterate blocks.length (cbcBodyStep n) (blocks, iv, [])
 
-/-- The width-parameterized word-oracle distinguisher built from a left-or-right CPA adversary
+/-- The width-parameterized function-oracle distinguisher built from a left-or-right CPA adversary
 against random-IV CBC mode: run the adversary and answer each admissible whole-block pair
 `(m₀, m₁)` by drawing a uniform `n`-bit initial value `iv` and computing the CBC ciphertext body of
 the selected message via `cbcBodyQueries`; inadmissible requests are answered with `[]` and no

@@ -15,7 +15,6 @@ public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -30,20 +29,15 @@ nonempty (`0 < candidateTupleCount m P`)—appending the first candidate in enum
 minimizing `countSys (rows ++ [h_γ])` (falling back to the length-`m` zero row
 `List.replicate m false` when `candidateTupleCount m P = 0`, i.e., `m = 0` and `P > 0`).
 
-## Scope and fixed-counter quantifier
+## Scope and native certificates
 
-In the native certificates (`selectBestStepCertificate`, `selectBestTestRowCertificate`,
-`greedyParityRowsCertificate`), the candidate counter `countSys : List (List Bool) → ℕ` and its
-certificate `cCount : NativeCertificate countSys (encList encBits) encNat` are fixed before the
-runtime inputs `(m, P, rows)` / `(n, m, P, rows)`. Neither the original CNF formula `φ` nor an
-arbitrary encoded context is a runtime input to this machine: choosing a separate `countSys` per
-`φ` allows a different machine and polynomial bound per `φ`. Uniform composition with a
-variable-CNF Theorem 2.2 common-zero counter therefore requires a captured-context certificate
-interface—for example, a counter on `(context, rows)` whose encoded `context` is retained and
-charged throughout `IndexFold` and the outer `3n`-round loop. `GreedyParityContext` supplies that
-interface; its unit-context case gives the fixed-counter time and workspace bounds
-`computableInO_selectBestTestRow`, `computableInO_greedyParityRows` and
-`computableInPolySpace_greedyParityRows`.
+This module defines the streaming selector `selectBestTestRow`, the `3n`-round greedy loop
+`greedyParityRows`, their semantic correctness results (Lemma 6.2), and the polynomial-time step
+helpers and live-state length bound used to construct native certificates. Uniform context-carrying
+native certificates (`GreedyContext.selectCertificate`, `GreedyContext.greedyCertificate`) and
+their unit-context fixed-counter bounds (`computableInO_selectBestTestRow`,
+`computableInO_greedyParityRows`, `computableInPolySpace_greedyParityRows`) live in
+`GreedyParityContext`.
 
 ## Main definitions
 
@@ -51,10 +45,8 @@ interface; its unit-context case gives the fixed-counter time and workspace boun
   `Cslib.Logic.PL.CNF.decodeTestTuple`, `Cslib.Logic.PL.CNF.materializeTestRow`: base-`2m` codec
   and length-`m` mod-`2` parity-test row materializer.
 * `Cslib.Logic.PL.CNF.encTestPairs`: the encoding of test tuples, with clause indices in unary.
-* `Cslib.Logic.PL.CNF.selectBestTestRow`, `Cslib.Logic.PL.CNF.greedyParityRows`,
-  `Cslib.Logic.PL.CNF.selectBestTestRowCertificate`,
-  `Cslib.Logic.PL.CNF.greedyParityRowsCertificate`: streaming selector, `3n`-round greedy loop, and
-  fixed-counter native certificates.
+* `Cslib.Logic.PL.CNF.selectBestTestRow`, `Cslib.Logic.PL.CNF.greedyParityRows`: streaming
+  selector and `3n`-round greedy loop.
 
 ## Main results
 
@@ -154,9 +146,8 @@ theorem encodeTestTuple_lt {m : ℕ} {γ : List (ℕ × Bool)} (hγ : ∀ p ∈ 
   rcases γ with _ | ⟨p, tl⟩
   · simp only [encodeTestTuple, List.map_nil, Nat.ofDigits_nil, List.length_nil,
       candidateTupleCount_zero_right, zero_lt_one]
-  · have hp : p.1 < m := hγ p List.mem_cons_self
-    simpa only [encodeTestTuple, candidateTupleCount, List.length_map] using
-      Nat.ofDigits_lt_base_pow_length_of_pos (B := 2 * m) (by omega)
+  · simpa only [encodeTestTuple, candidateTupleCount, List.length_map] using
+      Nat.ofDigits_lt_base_pow_length_of_pos (B := 2 * m)
         ((p :: tl).map fun q => 2 * q.1 + q.2.toNat) (fun a ha => by
           obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
           have := hγ q hq; have := Bool.toNat_le q.2; omega)
@@ -168,7 +159,7 @@ theorem decodeTestTuple_encodeTestTuple {m : ℕ} {γ : List (ℕ × Bool)} (hγ
   have hi_lt : γ[i].1 < m := hγ γ[i] (List.getElem_mem h2)
   have hm0 : m ≠ 0 := by omega
   have hdig : Cslib.Radix.digit (2 * m) (encodeTestTuple m γ) i = 2 * γ[i].1 + γ[i].2.toNat := by
-    rw [encodeTestTuple, Cslib.Radix.digit_ofDigits (B := 2 * m) (by omega)
+    rw [encodeTestTuple, Cslib.Radix.digit_ofDigits (B := 2 * m)
       (γ.map fun p => 2 * p.1 + p.2.toNat)
       (fun a ha => by
         obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
@@ -193,7 +184,7 @@ theorem encodeTestTuple_decodeTestTuple {m P j : ℕ} (hj : j < candidateTupleCo
     intro i _ h2
     have hi : i < P := by simpa only [List.length_ofFn] using h2
     have hdig : Cslib.Radix.digit (2 * m) (Nat.ofDigits (2 * m) (List.ofFn x)) i = x ⟨i, hi⟩ := by
-      rw [Cslib.Radix.digit_ofDigits hB (List.ofFn x)
+      rw [Cslib.Radix.digit_ofDigits (List.ofFn x)
         (fun a ha => by obtain ⟨r, rfl⟩ := List.mem_ofFn.mp ha; exact hx r)
         i (by simp only [List.length_ofFn]; exact hi), List.getElem_ofFn]
     simp only [decodeTestTuple, List.getElem_map, List.getElem_range, hm0, ↓reduceIte, hdig,
@@ -734,7 +725,7 @@ namespace Cslib.Logic.PL.CNF
 
 open Finset Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 
-/-! ### Native `IndexFold` certificates and `ComputableInO` / `ComputableInPolySpace` bounds -/
+/-! ### Polynomial-time step helpers and live-state length bound -/
 
 /-- Candidate test row decoded and materialized from an `IndexFold` state `(j, acc)`. -/
 @[expose] def candRowOfState (s : ℕ × SelectBestAcc) : List Bool :=
@@ -767,109 +758,6 @@ theorem computableInPolyTime_finishSelectBestStep :
     ComputableInPolyTime finishSelectBestStep
       (encProd (encProd encNat encSelectBestAcc) encNat) encSelectBestAcc := by
   polytime [finishSelectBestStep]
-
-/-- Native callback certificate for one candidate step `selectBestStep countSys`. -/
-noncomputable def selectBestStepCertificate {countSys : List (List Bool) → ℕ}
-    (cCount : NativeCertificate countSys (encList encBits) encNat) :
-    NativeCertificate (selectBestStep countSys)
-      (encProd encNat encSelectBestAcc) encSelectBestAcc :=
-  let cId : NativeCertificate id (encProd encNat encSelectBestAcc)
-      (encProd encNat encSelectBestAcc) :=
-    NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
-  ((NativeCertificate.ofPolyTime computableInPolyTime_finishSelectBestStep).comp
-    (cId.prod (cCount.comp (NativeCertificate.ofPolyTime
-      computableInPolyTime_augCandidateRows)))).congr fun _ => rfl
-
-private def selectBestCountIn (a : ℕ × ℕ × List (List Bool)) : ℕ := candidateTupleCount a.1 a.2.1
-
-private theorem computableInPolyTime_selectBestCountIn :
-    ComputableInPolyTime selectBestCountIn encSelectBestIn encNat := by
-  polytime [selectBestCountIn, encSelectBestIn]
-
-private def selectBestInitIn (a : ℕ × ℕ × List (List Bool)) : SelectBestAcc :=
-  ⟨(a.1, a.2.1), a.2.2, none⟩
-
-private theorem computableInPolyTime_selectBestInitIn :
-    ComputableInPolyTime selectBestInitIn encSelectBestIn encSelectBestAcc := by
-  polytime [selectBestInitIn, encSelectBestIn]
-
-private def extractSelectBestRow (r : ℕ × SelectBestAcc) : List Bool :=
-  r.2.best.elim (List.replicate r.2.dims.1 false) Prod.fst
-
-private theorem computableInPolyTime_extractSelectBestRow :
-    ComputableInPolyTime extractSelectBestRow (encProd encNat encSelectBestAcc) encBits := by
-  polytime [extractSelectBestRow]
-
-/-- Native streaming machine certificate for `selectBestTestRow` via `IndexFold.certificate`, for a
-fixed counter `(countSys, cCount)` supplied before runtime inputs `(m, P, rows)`. -/
-noncomputable def selectBestTestRowCertificate {countSys : List (List Bool) → ℕ}
-    (cCount : NativeCertificate countSys (encList encBits) encNat) :
-    NativeCertificate (fun (m, P, rows) =>
-        selectBestTestRow countSys m P rows) encSelectBestIn encBits :=
-  let cLoop := IndexFold.certificate
-    (NativeCertificate.ofPolyTime computableInPolyTime_selectBestCountIn)
-    (NativeCertificate.ofPolyTime computableInPolyTime_selectBestInitIn)
-    (selectBestStepCertificate cCount)
-  ((NativeCertificate.ofPolyTime computableInPolyTime_extractSelectBestRow).comp cLoop).congr
-    fun (m, P, rows) => by
-      have hp := (run_selectBestStep_params countSys m P
-        (candidateTupleCount m P) rows).1
-      simp only [Function.comp_apply, extractSelectBestRow, selectBestCountIn, selectBestInitIn,
-        selectBestTestRow, hp]
-
-private def appendSelectedRow (p : (ℕ × ℕ × List (List Bool)) × List Bool) :
-    ℕ × ℕ × List (List Bool) := (p.1.1, p.1.2.1, p.1.2.2 ++ [p.2])
-
-private theorem computableInPolyTime_appendSelectedRow :
-    ComputableInPolyTime appendSelectedRow (encProd encSelectBestIn encBits) encSelectBestIn := by
-  polytime [appendSelectedRow, encSelectBestIn]
-
-private def greedyOuterStep (countSys : List (List Bool) → ℕ)
-    (s : ℕ × ℕ × List (List Bool)) : ℕ × ℕ × List (List Bool) :=
-  (s.1, s.2.1, s.2.2 ++ [selectBestTestRow countSys s.1 s.2.1 s.2.2])
-
-private theorem greedyOuterStep_iterate (countSys : List (List Bool) → ℕ)
-    (m P k : ℕ) (initRows : List (List Bool)) :
-    (greedyOuterStep countSys)^[k] (m, P, initRows) =
-      (m, P, greedyParityRowsAt countSys m P initRows k) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, greedyOuterStep, greedyParityRowsAt_succ]
-
-private noncomputable def greedyOuterStepCertificate {countSys : List (List Bool) → ℕ}
-    (cCount : NativeCertificate countSys (encList encBits) encNat) :
-    NativeCertificate (greedyOuterStep countSys) encSelectBestIn encSelectBestIn :=
-  let cId : NativeCertificate id encSelectBestIn encSelectBestIn :=
-    NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
-  ((NativeCertificate.ofPolyTime computableInPolyTime_appendSelectedRow).comp
-    (cId.prod (selectBestTestRowCertificate cCount))).congr fun _ => rfl
-
-private def greedyRoundCountIn (a : ℕ × ℕ × ℕ × List (List Bool)) : ℕ := 3 * a.1
-
-private theorem computableInPolyTime_greedyRoundCountIn :
-    ComputableInPolyTime greedyRoundCountIn encGreedyIn encNat := by
-  polytime [greedyRoundCountIn, encGreedyIn]
-
-/-- Native machine certificate for the `3 * n`-round `greedyParityRows` procedure for a fixed
-counter `(countSys, cCount)`.
-
-Here `countSys` and `cCount` are fixed before the runtime inputs `(n, m, P, rows)` encoded by
-`encGreedyIn`; neither the original CNF nor an arbitrary encoded context is an input to this
-machine, and choosing a separate `countSys` per `φ` allows a different machine and polynomial per
-`φ`. Uniform composition with a variable-CNF Theorem 2.2 counter requires a captured-context
-certificate interface (such as a counter on `(context, rows)` retaining and charging `context`
-throughout the loop). -/
-noncomputable def greedyParityRowsCertificate {countSys : List (List Bool) → ℕ}
-    (cCount : NativeCertificate countSys (encList encBits) encNat) :
-    NativeCertificate (fun (n, m, P, rows) =>
-        greedyParityRows countSys n m P rows) encGreedyIn (encList encBits) :=
-  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.iterate
-    (NativeCertificate.ofPolyTime computableInPolyTime_greedyRoundCountIn)
-    (NativeCertificate.payload encUnary encSelectBestIn)
-    (greedyOuterStepCertificate cCount)))).congr fun ⟨_, _, _, _⟩ => by
-      simp only [greedyRoundCountIn, greedyOuterStep_iterate]; rfl
-
-/-! ### Live-state length bound -/
 
 /-- Live accumulator length bound during `IndexFold.run (selectBestStep countSys)`, independent of
 the number `k` of visited candidates. -/
