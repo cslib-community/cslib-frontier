@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Algorithms.Lean.CYK.Basic
+public import CslibFrontier.Algorithms.Lean.Parsing.Earley
 public import CslibFrontier.Algorithms.WordRAM.CYK
 
 /-!
@@ -238,5 +239,28 @@ example (G : ChomskyNormalFormGrammar Char) (h : G.nilRule = true) :
   fun hr => G.initial_notMem_output h _ hr (by simp [output])
 
 example : dyck.nilRule = true := rfl
+
+/-! ### Parsing-schema, parse-tree, and Earley compatibility -/
+
+open Cslib.Algorithms.Lean.Parsing in
+example : (cykSchema anbn).Recognizes ['a', 'a', 'b', 'b'] :=
+  (recognizes_cykSchema_iff_cyk anbn ['a', 'a', 'b', 'b']).mpr (by decide)
+
+open Cslib.Algorithms.Lean.Parsing in
+example : (earleySchema dyck.toCFG).Recognizes [] :=
+  (recognizes_earleySchema_iff_cyk dyck []).mpr (by decide)
+
+open Cslib.Algorithms.Lean.Parsing in
+example : ¬ (earleySchema dyck.toCFG).Recognizes ['(', ')', ')', '('] :=
+  fun h => absurd ((recognizes_earleySchema_iff_cyk dyck ['(', ')', ')', '(']).mp h) (by decide)
+
+open Cslib.Algorithms.Lean.Parsing in
+example : Nonempty (ContextFreeGrammar.ParseTree anbn.toCFG (.nonterminal N.X)
+    (['a', 'a', 'b', 'b'].extract 1 4)) :=
+  (derivable_cyk_nonterminal_iff_nonempty_parseTree (G := anbn) (w := ['a', 'a', 'b', 'b'])
+    (i := 1) (j := 4) (by decide) (by decide) (show anbn.NT from N.X)).mp
+    ((derivable_cyk_nonterminal_iff_mem_table (G := anbn) (w := ['a', 'a', 'b', 'b'])
+      (L := 4) (i := 1) (j := 4) (by decide) (by decide) (by decide) (show anbn.NT from N.X)).mpr
+      (by decide))
 
 end CslibFrontierTests.CYK

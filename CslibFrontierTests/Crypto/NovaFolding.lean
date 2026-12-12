@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.NovaFolding
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
@@ -205,9 +204,8 @@ theorem novaFold_zmod17_dlRelation_witness :
   have hsat₀ := nova_fold_complete colR1CS17 colKey17 U₁ U₂ W₁ W₂ hU₁ hU₂ 4 1
   have hsat₁ := nova_fold_complete colR1CS17 colKey17 U₁ U₂ W₁ W₂ hU₁ hU₂ 4 2
   have hsat₂ : (novaFoldInstance U₁ U₂ commT 3).IsSatisfied colR1CS17 colKey17 W'₂_cheat := by
-    unfold CommittedRelaxedR1CS.IsSatisfied RelaxedR1CS.IsSatisfied novaFoldInstance W'₂_cheat
-      novaFoldWitness commT T U₁ U₂ W₁ W₂ toCommittedRelaxed toRelaxedWitness novaCrossTerm
-      colR1CS17 colKey17 assembleZ vecPedersen
+    unfold novaFoldInstance W'₂_cheat novaFoldWitness commT T U₁ U₂ W₁ W₂ toCommittedRelaxed
+      toRelaxedWitness novaCrossTerm colR1CS17 colKey17 assembleZ vecPedersen
     decide
   have hne : W₁.W + (3 : ZMod 17) • W₂.W ≠ W'₂_cheat.W := by
     unfold W'₂_cheat novaFoldWitness W₁ W₂ toRelaxedWitness
@@ -226,7 +224,8 @@ theorem novaFold_zmod17_dlRelation_witness :
     (by decide : (1 : ZMod 17) ≠ 2) (by decide) (by decide) W'₀ W'₁ W'₂_cheat hsat₀ hsat₁ hsat₂
   rw [hext_eq] at hext_spec
   rw [hext_std_eq] at hext_std
-  exact ⟨hsat₀, hsat₁, hsat₂, _, hext_eq, hext_std_eq, hext_std, hext_spec.2.1, hext_spec.2.2⟩
+  obtain ⟨-, haW, haE⟩ := hext_spec
+  exact ⟨hsat₀, hsat₁, hsat₂, _, hext_eq, hext_std_eq, hext_std, haW, haE⟩
 
 private def schnorrDesc23 : schnorrGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
@@ -329,9 +328,10 @@ theorem novaFold_schnorr23_dl_extract_and_hiding :
   rw [hext_eq] at hext_spec
   rcases hext_spec with ⟨hrel, haW, haE⟩
   have hfin1 := extractDL_of_fin_one_dlRelation schnorrGroups schnorrDesc23
-    (fun j => (1 : Q23) • g) 2 (by simpa only [schnorrKey23, one_smul] using hrel.1) haE haW
+    (fun j => (1 : Q23) • g) 2 (by simpa only [schnorrKey23, one_smul] using hrel.sum_eq_zero)
+    haE haW
   have hgen := extractDL_of_dlRelation schnorrGroups schnorrDesc23 (fun _ => 1) (fun _ => 1) 2
-    (by simpa only [schnorrKey23] using hrel.1) hfin1.1
+    (by simpa only [schnorrKey23] using hrel.sum_eq_zero) hfin1.1
   exact ⟨vecPedersenLaw_perfectHiding schnorrGroups schnorrDesc23 _ hh ![0] ![1],
     hsat₀, hsat₁, hsat₂, _, hext_eq, hrel, haE, hfin1.1, hfin1.2, hgen⟩
 
