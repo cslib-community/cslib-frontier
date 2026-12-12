@@ -70,12 +70,12 @@ example :
 
 example :
     UnitaryOracleCircuit.queryCount
-      [.gate (false, ⟨false, 0, []⟩), .query ⟨false, none, [0, 1]⟩] = 1 := by
+      [.gate ⟨false, ⟨false, 0, []⟩⟩, .query ⟨false, none, [0, 1]⟩] = 1 := by
   decide
 
 example :
     UnitaryOracleCircuit.maxQueryArity
-      [.gate (false, ⟨false, 0, []⟩), .query ⟨true, some 2, [0, 1]⟩] = 2 := by
+      [.gate ⟨false, ⟨false, 0, []⟩⟩, .query ⟨true, some 2, [0, 1]⟩] = 2 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -292,8 +292,8 @@ example : realHadamardCount [] = 0 := rfl
 
 example :
     realHadamardCount
-      [.gate (true, ⟨false, 0, []⟩), .gate (false, ⟨true, 0, []⟩),
-       .gate (false, ⟨false, 0, []⟩), .query ⟨false, none, [0]⟩] = 3 := by
+      [.gate ⟨true, ⟨false, 0, []⟩⟩, .gate ⟨false, ⟨true, 0, []⟩⟩,
+       .gate ⟨false, ⟨false, 0, []⟩⟩, .query ⟨false, none, [0]⟩] = 3 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -360,7 +360,7 @@ example (x : List Bool) (d : ℕ) :
     (fun _ s => (s, false)) (fun _ _ => rfl) idOracle_eval x d
 
 example :
-    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate (true, ⟨true, 0, [1]⟩)] = 2 := by
+    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate ⟨true, ⟨true, 0, [1]⟩⟩] = 2 := by
   decide
 
 example (A : Set (List Bool)) (enc : ℕ ↪ List Bool) :

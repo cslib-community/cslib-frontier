@@ -85,9 +85,9 @@ private def witnessWireList (n : ℕ) : List ℕ :=
 /-- Full 1-query Hadamard-test unitary-oracle instruction list for input length `n` (used by
 `markedVerifierDesc` for `n ≥ 1`; `n = 0` uses `[]`). -/
 private def markedVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate ⟨false, g⟩) ++
     hadamardTestCodes (3 * n + 1) (witnessWireList n) ++
-    (finishCheckCodes n).map (fun g => .gate (false, g))
+    (finishCheckCodes n).map (fun g => .gate ⟨false, g⟩)
 
 /-- Circuit description for `markedStateVerifier` at input length `ℓ`. -/
 private def markedVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
@@ -143,13 +143,6 @@ def markedStateVerifier : UniformUnitaryOracleVerifierFamily where
   description := markedVerifierDesc
   computableInPolyTime_description := by
     open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
     have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (2 * n) n)
         encUnary (encList encGateCode) := by
       unfold GateCode.checkAllTrueCodes

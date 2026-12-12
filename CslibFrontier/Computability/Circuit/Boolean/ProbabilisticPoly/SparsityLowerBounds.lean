@@ -35,7 +35,7 @@ degree-to-sparsity compression over every prime-characteristic ring
   `COMP_n` under `IsUnit (2 : R)` (ITCS 2025, Theorem 7) and the sharp `1 / 4` integer boundary
   over `ℤ`.
 * `SparsityLowerBounds.MajorityLowerBound`: Razborov–Smolensky sparsity-to-degree compression,
-  generic `Ω(2 ^ d)` degree-to-sparsity bound, and unconditional `2 ^ Ω(√n / p)` sparsity lower
+  generic `Ω(2 ^ ℓ)` degree-to-sparsity bound, and unconditional `2 ^ Ω(√n / p)` sparsity lower
   bound for `majority n` over every prime-characteristic field.
 
 ## Main definitions

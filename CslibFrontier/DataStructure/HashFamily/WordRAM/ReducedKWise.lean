@@ -190,9 +190,9 @@ theorem two_mul_reducedChunkBits_lt_of_fits_space {w base w₀ b b' k : ℕ}
   let t := reducedTrinomialStep w₀ b b'
   let c := reducedChunkBits t
   let L := reducedLimbCount t
-  mem base = θ.1.val ∧
+  mem base = θ.top.val ∧
   ∀ (j : Fin k) (m : Fin L),
-    mem (base + 1 + (m.val + L * j.val)) = getLimb c (θ.2 j).val m.val
+    mem (base + 1 + (m.val + L * j.val)) = getLimb c (θ.bot j).val m.val
 
 /-- Combined table + seed invariant `TableRep ∧ SeedRep`. -/
 @[expose] def Rep (base w w₀ b b' k : ℕ) (θ : ReducedPolySeed w₀ b b' k) (mem : ℕ → ℕ) : Prop :=
@@ -229,9 +229,10 @@ theorem two_mul_reducedChunkBits_lt_of_fits_space {w base w₀ b b' k : ℕ}
   botSliceEquiv w₀ b b' k
     (Tabulation.extractSlice (base + 1) (reducedChunkBits t) (k * reducedLimbCount t) mem)
 
-/-- Extract the full seed `(α, β) : ReducedPolySeed w₀ b b' k` from memory. -/
+/-- Extract the full seed `⟨α, β⟩ : ReducedPolySeed w₀ b b' k` from memory. -/
 @[expose] def extractSeed (base w₀ b b' k : ℕ) (mem : ℕ → ℕ) : ReducedPolySeed w₀ b b' k :=
-  (extractTop base w₀ mem, extractBot base w₀ b b' k mem)
+  { top := extractTop base w₀ mem
+    bot := extractBot base w₀ b b' k mem }
 
 @[simp]
 theorem extractTop_val (base w₀ : ℕ) (mem : ℕ → ℕ) :
@@ -256,10 +257,10 @@ theorem extractSeed_of_seedRep {base w₀ b b' k : ℕ}
     extractSeed base w₀ b b' k mem = θ := by
   unfold extractSeed
   obtain ⟨h0, hlimb⟩ := hseed
-  refine Prod.ext (Fin.ext ?_) (funext fun j => Fin.ext ?_)
+  refine ReducedPolySeed.ext (Fin.ext ?_) (funext fun j => Fin.ext ?_)
   · dsimp only
     rw [extractTop_val, h0]
-    exact Cslib.WordRAM.wordOfNat_val_of_lt θ.1.isLt
+    exact Cslib.WordRAM.wordOfNat_val_of_lt θ.top.isLt
   · dsimp only
     set t := reducedTrinomialStep w₀ b b'
     set c := reducedChunkBits t
@@ -268,13 +269,13 @@ theorem extractSeed_of_seedRep {base w₀ b b' k : ℕ}
     have hpow : L * c = 2 * 3 ^ t := reducedLimbCount_mul_chunkBits t
     have ha : (extractBot base w₀ b b' k mem j).val < 2 ^ (L * c) :=
       hpow.symm ▸ (extractBot base w₀ b b' k mem j).isLt
-    have hb : (θ.2 j).val < 2 ^ (L * c) := hpow.symm ▸ (θ.2 j).isLt
+    have hb : (θ.bot j).val < 2 ^ (L * c) := hpow.symm ▸ (θ.bot j).isLt
     rw [← packLimbs_getLimb hc L ha, ← packLimbs_getLimb hc L hb]
     refine packLimbs_congr fun m hm => ?_
     have hm' := getLimb_extractBot_val base w₀ b b' k mem j ⟨m, hm⟩
     dsimp only at hm'
     rw [hm', hlimb j ⟨m, hm⟩]
-    exact Cslib.WordRAM.wordOfNat_val_of_lt (getLimb_lt c (θ.2 j).val m)
+    exact Cslib.WordRAM.wordOfNat_val_of_lt (getLimb_lt c (θ.bot j).val m)
 
 /-- Memory holding a `(w₀ - 1)`-bit word at `base` and `k * L` words of `c` bits at
 `[base + 1, base + 1 + k * L)` satisfies `SeedRep` for its extracted seed. -/
@@ -309,7 +310,8 @@ theorem map_extractSeed_bind {α β : Type*} (base w₀ b b' k : ℕ)
       PMF.uniformOfFintype (ReducedTopSeed w₀) := by
     change μ₁.map (topSliceEquiv w₀ ∘ fun z => Tabulation.extractSlice base (w₀ - 1) 1 (mem₁ z)) = _
     rw [← PMF.map_comp, h₁, PMF.uniformOfFintype_map_equiv]
-  rw [PMF.map_bind, ← PMF.uniformOfFintype_prod, ← htop, PMF.bind_map]
+  rw [PMF.map_bind, ← PMF.uniformOfFintype_map_equiv ReducedPolySeed.equivProd.symm,
+    ← PMF.uniformOfFintype_prod, PMF.map_bind, ← htop, PMF.bind_map]
   refine Cslib.Probability.PMF.bind_congr_on_support μ₁ _ _ fun z₁ hz₁ => ?_
   have hbot : (μ₂ z₁).map (fun z => extractBot base w₀ b b' k (mem₂ z)) =
       PMF.uniformOfFintype (ReducedBotSeed w₀ b b' k) := by
@@ -317,10 +319,11 @@ theorem map_extractSeed_bind {α β : Type*} (base w₀ b b' k : ℕ)
       fun z => Tabulation.extractSlice (base + 1) _ _ (mem₂ z)) = _
     rw [← PMF.map_comp, h₂ z₁ hz₁, PMF.uniformOfFintype_map_equiv]
   dsimp only [Function.comp_apply]
-  rw [← hbot, PMF.map_comp]
+  rw [← hbot, PMF.map_comp, PMF.map_comp]
   refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
-    Prod.ext (Fin.ext (by
-      simp only [Function.comp_apply, extractSeed, extractTop_val, hkeep z₁ hz₁ z₂ hz₂])) rfl
+    ReducedPolySeed.ext (Fin.ext (by
+      simp only [Function.comp_apply, extractSeed, extractTop_val, hkeep z₁ hz₁ z₂ hz₂,
+        ReducedPolySeed.equivProd, Equiv.coe_fn_symm_mk])) rfl
 
 /-! ## Register layout on `Data 240` -/
 
@@ -1373,7 +1376,7 @@ private theorem reduceAddStep_exec {base w w₀ b b' k r_val P_val : ℕ}
     let c := reducedChunkBits t
     let L := reducedLimbCount t
     let L₀ := reducedHalfLimbs t
-    let newAcc := reduceTrinomialCode t P_val ^^^ (θ.2 coeffIdx).val
+    let newAcc := reduceTrinomialCode t P_val ^^^ (θ.bot coeffIdx).val
     ∃ y, Exec w (reduceAddStep L₀ coeffIdx.val m) x y 6 ∧
       HornerConsts base w w₀ b b' k r_val y ∧
       (∀ d < 2 * L, y.regs (prodReg d) = getLimb c P_val d) ∧
@@ -1393,13 +1396,13 @@ private theorem reduceAddStep_exec {base w w₀ b b' k r_val P_val : ℕ}
   have hfit_off : Fits w off := by wram_omega
   have hfit_addr : Fits w (base + off) := by wram_omega
   have h0 : x.regs 0 = base := hc.1
-  have hmem_eq : x.mem (base + off) = getLimb c (θ.2 coeffIdx).val m := by
+  have hmem_eq : x.mem (base + off) = getLimb c (θ.bot coeffIdx).val m := by
     have hrep := hseed.2 coeffIdx ⟨m, hm⟩
     rwa [show base + off = base + 1 + (m + L * coeffIdx.val) by
       dsimp only [off, L, L₀, reducedLimbCount]; ring]
   set redLimb := getLimb c (reduceTrinomialCode t P_val) m
-  have hnew_eq : redLimb ^^^ getLimb c (θ.2 coeffIdx).val m = getLimb c newAcc m :=
-    (getLimb_xor c (reduceTrinomialCode t P_val) (θ.2 coeffIdx).val m).symm
+  have hnew_eq : redLimb ^^^ getLimb c (θ.bot coeffIdx).val m = getLimb c newAcc m :=
+    (getLimb_xor c (reduceTrinomialCode t P_val) (θ.bot coeffIdx).val m).symm
   have hfit_red : Fits w redLimb := (getLimb_lt _ _ _).trans hpow_c_lt
   have hfit_new : Fits w (getLimb c newAcc m) := (getLimb_lt _ _ _).trans hpow_c_lt
   have hp_m : x.regs (prodReg m) = getLimb c P_val m := hprod m (by omega)
@@ -1446,7 +1449,7 @@ private theorem reduceAddCode_exec {base w w₀ b b' k r_val P_val : ℕ}
     let c := reducedChunkBits t
     let L := reducedLimbCount t
     let L₀ := reducedHalfLimbs t
-    let newAcc := reduceTrinomialCode t P_val ^^^ (θ.2 coeffIdx).val
+    let newAcc := reduceTrinomialCode t P_val ^^^ (θ.bot coeffIdx).val
     ∃ y, Exec w (reduceAddCode L₀ coeffIdx.val) x y (L * 6 + 1) ∧
       HornerConsts base w w₀ b b' k r_val y ∧
       (∀ m < L, y.regs (accReg m) = getLimb c newAcc m) ∧
@@ -1498,7 +1501,7 @@ private theorem hornerCode_exec {base w w₀ b b' k : ℕ}
     let t := reducedTrinomialStep w₀ b b'
     let c := reducedChunkBits t
     let L := reducedLimbCount t
-    let evalVal := (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.2 r).val
+    let evalVal := (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.bot r).val
     ∃ y, Exec w (hornerCode t k) x y (k * hornerStepSteps t + 1) ∧
       HornerConsts base w w₀ b b' k r.val y ∧
       (∀ m < L, y.regs (accReg m) = getLimb c evalVal m) ∧
@@ -1508,7 +1511,7 @@ private theorem hornerCode_exec {base w w₀ b b' k : ℕ}
   have hr_deg : r.val < 2 ^ (2 * 3 ^ t) :=
     r.isLt.trans_le (two_pow_min_le_two_pow_reducedTrinomialDeg w₀ b b')
   have hx_lt : r.val < 2 ^ (L * c) := hLc.symm ▸ hr_deg
-  set c_field : Fin k → TrinomialField t := fun j => (TrinomialField.equivFin t).symm (θ.2 j)
+  set c_field : Fin k → TrinomialField t := fun j => (TrinomialField.equivFin t).symm (θ.bot j)
   set x_field : TrinomialField t := AdjoinRoot.mk (trinomial t) (polyOfCode r.val)
   have hx_val : (TrinomialField.equivFin t x_field).val = r.val :=
     TrinomialField.val_equivFin_mk_polyOfCode t hr_deg
@@ -1674,19 +1677,19 @@ theorem evalCode_exec {base w U w₀ b b' k : ℕ}
       y.regs 2 = (reducedPolyHash U w₀ b b' k θ u).val ∧
       y.mem = x.mem := by
   set t := reducedTrinomialStep w₀ b b'
-  set r := multiplyShiftReduced U w₀ (3 * b) θ.1 u
+  set r := multiplyShiftReduced U w₀ (3 * b) θ.top u
   have hr_eq : oddMulModWord w₀ (x.mem (x.regs 0)) (x.regs 1) >>> (w₀ - min w₀ (3 * b)) =
       r.val := by
     rw [h0, hseed.1, h1, show w₀ - min w₀ (3 * b) = w₀ - 3 * b by omega]
-    exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.1 u
+    exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.top u
   have hr_lt_w : r.val < 2 ^ w := by stride_omega [r.isLt]
-  have heval_lt : (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.2 r).val <
+  have heval_lt : (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.bot r).val <
       2 ^ (reducedLimbCount t * reducedChunkBits t) := by
     rw [reducedLimbCount_mul_chunkBits]
-    exact (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.2 r).isLt
+    exact (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.bot r).isLt
   unfold evalCode
   refine WP.Exact.exists_exec (WP.Exact.seq ?_)
-  wram_call (reduceKeyCode_exec (b := b) hw₀_pos hw₀ x (by rw [h0, hseed.1]; exact θ.1.isLt)
+  wram_call (reduceKeyCode_exec (b := b) hw₀_pos hw₀ x (by rw [h0, hseed.1]; exact θ.top.isLt)
     (by rw [h1]; exact u.isLt.trans_le hU)) with y1 ⟨hy1_0, hy1_3, hy1_mem⟩
   refine WP.Exact.seq ?_
   wram_call (initLimbsCode_exec (t := t) hc_lt hr_lt_w y1 (hy1_3.trans hr_eq))
@@ -1705,7 +1708,7 @@ theorem evalCode_exec {base w U w₀ b b' k : ℕ}
     with y4 ⟨hy4_hc, hy4_acc, hy4_mem⟩
   wram_call (packOutCode_exec hc_lt hb' heval_lt y4 hy4_acc) with y5 ⟨hy5_0, _, hy5_2, hy5_mem⟩
   exact ⟨by dsimp only [evalSteps, t]; ring, hy5_0.trans hy4_hc.1,
-    hy5_2.trans (val_trinomialPolyHash t k (2 ^ min w₀ (3 * b)) b' θ.2 r).symm,
+    hy5_2.trans (val_trinomialPolyHash t k (2 ^ min w₀ (3 * b)) b' θ.bot r).symm,
     hy5_mem.trans (hy4_mem.trans hm3)⟩
 
 /-- `ExecWithin` wrapper for `evalCode_exec`. -/

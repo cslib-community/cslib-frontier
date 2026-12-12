@@ -169,8 +169,10 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
       obtain ⟨u, hu, hval, hmem⟩ := h
       exact ⟨u, hu, hval, hmem, fun i hi => hu.regs_eq (passCellBody_preserves i hi)⟩
     have hX_mem : X ∈ dom := List.getElem_mem hp
-    have ht_cur_s : HoldsTrie s.mem free d curRoot curFn := htrie_cur.congr_below hsmem
-    have ht_fb_s : HoldsTrie s.mem free d fbRoot fbFn := htrie_fb.congr_below hsmem
+    have ht_cur_s : HoldsTrie s.mem free d curRoot curFn :=
+      htrie_cur.congr_below fun _ _ => hsmem _
+    have ht_fb_s : HoldsTrie s.mem free d fbRoot fbFn :=
+      htrie_fb.congr_below fun _ _ => hsmem _
     have hmlt := setMask_lt X
     have hand_eq : setMask X &&& (1 <<< coord.val) =
         (if coord ∈ X then 2 ^ coord.val else 0) := by
@@ -363,7 +365,7 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
         obtain ⟨fbFn, hfb_tr, hfb_eq⟩ := hfb_all k hk
         refine ⟨s.mem (fbBase + k), fbFn, ite_eq_right hcut0, ?_, hfb_eq⟩
         exact hsframe (fbBase + k) (Or.inl (by omega)) ▸
-          (hfb_tr.congr_below fun a ha => hsframe a (Or.inl ha)).mono_bound (by omega)
+          (hfb_tr.congr_below fun a _ ha => hsframe a (Or.inl ha)).mono_bound (by omega)
     have hdom_s : HoldsDom s.mem domPtr dom := fun p hp => by
       rw [hsframe _ (Or.inl (by omega)), hsframe _ (Or.inl (by omega))]
       exact hdom p hp
@@ -436,7 +438,7 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
       obtain rfl : j = 0 := Nat.eq_zero_of_le_zero (by simpa using hj)
       simp only [Nat.add_zero, List.take_zero, yatesTransform_nil]
       wram_simp
-      exact ⟨initFn, (htrie_init.congr_below fun a ha =>
+      exact ⟨initFn, (htrie_init.congr_below fun a _ ha =>
         Function.update_of_ne ha.ne _ _).toOutside_of_le le_rfl (by omega), hinit_eq⟩
     · have hne : a ≠ free := by omega
       wram_simp [hne]

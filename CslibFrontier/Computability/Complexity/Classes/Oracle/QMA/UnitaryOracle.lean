@@ -645,10 +645,10 @@ theorem toCircuit_map_gate (m : ℕ) (U : UnitaryOracle) (codes : List PhaseGate
   rfl
 
 theorem toCircuit_map_gateCode (m : ℕ) (U : UnitaryOracle) (codes : List GateCode) :
-    toCircuit m U (codes.map fun g => UnitaryOracleGateCode.gate (false, g)) =
+    toCircuit m U (codes.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) =
       Circuit.ofCodes m codes := by
-  rw [show codes.map (fun g => UnitaryOracleGateCode.gate (false, g)) =
-      (codes.map fun g => (false, g)).map UnitaryOracleGateCode.gate by
+  rw [show codes.map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) =
+      (codes.map fun g => ⟨false, g⟩).map UnitaryOracleGateCode.gate by
     rw [List.map_map]; rfl]
   rw [toCircuit_map_gate, Circuit.ofPhaseCodes_map]
 
@@ -656,7 +656,7 @@ theorem toCircuit_map_gateCode (m : ℕ) (U : UnitaryOracle) (codes : List GateC
 mapped from elementary `GateCode`s. -/
 theorem countP_map_gateCode_eq_zero (p : UnitaryOracleGateCode → Bool)
     (hp : ∀ c, p (.gate c) = false) (codes : List GateCode) :
-    (codes.map fun g => UnitaryOracleGateCode.gate (false, g)).countP p = 0 := by
+    (codes.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩).countP p = 0 := by
   rw [List.countP_eq_zero]
   intro g hg
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
@@ -665,7 +665,7 @@ theorem countP_map_gateCode_eq_zero (p : UnitaryOracleGateCode → Bool)
 /-- No oracle query instruction appears in a circuit mapped from elementary `GateCode`s. -/
 theorem query_not_mem_map_gateCode (q : UnitaryOracleQueryCode) (codes : List GateCode) :
     UnitaryOracleGateCode.query q ∉
-      codes.map fun g => UnitaryOracleGateCode.gate (false, g) := by
+      codes.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩ := by
   intro h
   obtain ⟨_, _, heq⟩ := List.mem_map.mp h
   cases heq
@@ -901,7 +901,7 @@ private def copyWitnessGateCodes (ℓ w m : ℕ) : List GateCode :=
   (List.range m).map fun i => ⟨false, w + i, [ℓ + i]⟩
 
 private def copyWitnessCodes (ℓ w m : ℕ) : UnitaryOracleCircuit :=
-  (copyWitnessGateCodes ℓ w m).map fun g => UnitaryOracleGateCode.gate (false, g)
+  (copyWitnessGateCodes ℓ w m).map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩
 
 private theorem isClassical_copyWitnessGateCodes {ℓ w m : ℕ} (hℓ : ℓ + m ≤ w) :
     GateCode.IsClassical (w + m) (copyWitnessGateCodes ℓ w m) := by
@@ -1034,20 +1034,10 @@ private abbrev decohereWitnessDesc (V : UniformUnitaryOracleVerifierFamily) (ℓ
       copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
         (V.description ℓ).instructions }
 
-private theorem computableInPolyTime_unphasedGate :
-    ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode
-    fun_prop
-  fun_prop
-
 private theorem decohereWitness_computableInPolyTime (V : UniformUnitaryOracleVerifierFamily) :
     ComputableInPolyTime (decohereWitnessDesc V) encUnary encUnitaryOracleCircuitDescription := by
   open scoped UnitaryOracleCircuitDescription in
   have hd := V.computableInPolyTime_description
-  have hgate := computableInPolyTime_unphasedGate
   have hcopy_gc : ComputableInPolyTime
       (fun ℓ => copyWitnessGateCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength)
       encUnary (encList encGateCode) := by
@@ -1547,7 +1537,7 @@ private abbrev ofOracleCircuitFamilyDesc (F : UniformOracleCircuitFamily) (ℓ :
   { width := (F.description 0 ℓ).width
     witnessLength := 0
     instructions :=
-      (shiftInputRightCodes ℓ).map (fun g => .gate (false, g)) ++
+      (shiftInputRightCodes ℓ).map (fun g => .gate ⟨false, g⟩) ++
         translateOracleInstructions (F.description 0 ℓ).queryWidth
           (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions }
 
@@ -1589,7 +1579,6 @@ private theorem ofOracleCircuitFamily_computableInPolyTime (F : UniformOracleCir
       encUnary encOracleInputSize := by fun_prop
   have hD : ComputableInPolyTime (fun ℓ => F.description 0 ℓ)
       encUnary encOracleCircuitDescription := hd.comp hin
-  have hgate := UniformUnitaryOracleVerifierFamily.computableInPolyTime_unphasedGate
   have htrans : ComputableInPolyTime
       (fun ℓ => translateOracleInstructions (F.description 0 ℓ).queryWidth
         (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions)
@@ -1658,7 +1647,7 @@ private theorem description_ofOracleCircuitFamily (F : UniformOracleCircuitFamil
       { width := (F.description 0 ℓ).width
         witnessLength := 0
         instructions :=
-          (shiftInputRightCodes ℓ).map (fun g => .gate (false, g)) ++
+          (shiftInputRightCodes ℓ).map (fun g => .gate ⟨false, g⟩) ++
             translateOracleInstructions (F.description 0 ℓ).queryWidth
               (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions } :=
   rfl

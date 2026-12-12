@@ -113,7 +113,7 @@ private theorem crossingParity_of_embedding {K : Graph} {D : PolygonalDrawing K}
   rw [openSegment_eq_image_lineMap] at hz
   obtain ⟨w, hw, rfl⟩ := hz
   exact hD.segment_interior_disjoint ⟨a, s⟩ ⟨b, t⟩
-    (fun he => hne (congrArg Sigma.fst he).symm) w hw
+    (fun he => hne (congrArg PolygonalDrawing.SegmentIndex.edge he).symm) w hw
     (openSegment_subset_segment ℝ _ _ hzt)
 
 private theorem rotation_genus_zero : rotation.NumericalGenusZero := by

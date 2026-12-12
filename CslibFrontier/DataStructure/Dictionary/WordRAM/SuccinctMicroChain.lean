@@ -106,9 +106,8 @@ theorem lmSlotIdx_lt {n_max b j : ℕ} (hb : b < numBuckets n_max) (hj : j < eff
 
 theorem fits_of_le_totalMicroBuckets {U V w₀ n_max h_space w base x : ℕ}
     (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hx : x ≤ totalMicroBuckets n_max) : Fits w x :=
-  fits_of_le_max_n_one h hw hnU hU (hx.trans (totalMicroBuckets_le n_max))
+  fits_of_le_max_n_one h (hx.trans (totalMicroBuckets_le n_max))
 
 theorem numMicroPerBucket_le_totalMicroBuckets (n_max : ℕ) :
     numMicroPerBucket n_max ≤ totalMicroBuckets n_max := by
@@ -224,7 +223,7 @@ theorem realizes_readLMHeadGen :
       (fun _ _ => 0) := by
   realizeDictWith [p_w_mk, lmReadBase, lmReadBucket, lmReadIdx] using
     [realizes_readLMGen ⟨0, by decide⟩]
-  · exact fits_of_le_totalMicroBuckets h.1 hw hnU hU (le_of_lt (lmHeadIdx_lt h.2.1 h.2.2))
+  · exact fits_of_le_totalMicroBuckets h.1 (le_of_lt (lmHeadIdx_lt h.2.1 h.2.2))
   · exact h.1
   · exact lmHeadIdx_lt h.2.1 h.2.2
 
@@ -238,7 +237,7 @@ theorem realizes_writeLMHeadGen :
       (fun _ _ => 0) := by
   realizeDictWith [p_w_mk, lmWriteBase, lmWriteBucket, lmWriteIdx] using
     [realizes_writeLMGen ⟨0, by decide⟩]
-  · exact fits_of_le_totalMicroBuckets h.1 hw hnU hU (le_of_lt (lmHeadIdx_lt h.2.1 h.2.2))
+  · exact fits_of_le_totalMicroBuckets h.1 (le_of_lt (lmHeadIdx_lt h.2.1 h.2.2))
   · exact h.1
   · exact lmHeadIdx_lt h.2.1 h.2.2
 
@@ -459,7 +458,7 @@ local macro "lmMod4Side" "[" certificates:term,* "]" : tactic => `(tactic| (
     | decide
     | exact hpre.1
     | exact lmSlotIdx_lt hpre.2.1 hpre.2.2
-    | exact fits_of_le_totalMicroBuckets hpre.1 ‹0 < _› ‹_ ≤ _› ‹_ < 2 ^ _›
+    | exact fits_of_le_totalMicroBuckets hpre.1
         (le_of_lt (lmSlotIdx_lt hpre.2.1 hpre.2.2))
     | exact fits_const_of_dictEnv hpre.1 (by decide)))
 
@@ -1118,7 +1117,7 @@ theorem realizes_lmPrependGen :
     | exact h.2.1
     | exact h.2.2.1
     | exact h.2.2.2.1
-    | exact fits_of_le_max_n_one h.1 hw hnU hU (by have := h.2.2.2.2.1; omega)
+    | exact fits_of_le_max_n_one h.1 (by have := h.2.2.2.2.1; omega)
     | omega
     | (have hh : (Memory.spec 0).clientResult s (readLMHeadProg U V w₀ n_max h_space d.1) =
            lmHead n_max (lmAt d.1.1.1 U V w₀ n_max h_space s.mem) d.1.1.2 d.1.2 :=
