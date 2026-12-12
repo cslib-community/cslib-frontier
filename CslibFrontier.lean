@@ -6943,6 +6943,7 @@ public import CslibFrontier.Computability.Languages.BracketedLSystem
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessComplete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge
+public import CslibFrontier.Foundations.RingTheory.PowerSeries.BlowupFurstenberg
 public import CslibFrontier.Foundations.Data.Polynomial.FiniteDifference
 public import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 public import CslibFrontier.Computability.Complexity.FineGrained.SharpSatisfiabilityHypothesis
