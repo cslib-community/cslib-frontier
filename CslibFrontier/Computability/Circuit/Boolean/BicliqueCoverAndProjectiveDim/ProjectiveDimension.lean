@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.Basic
-public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants
 public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
-public import CslibFrontier.Computability.Circuit.Formula.Composition
-import Mathlib.Tactic.Ring
+public import Mathlib.Algebra.Module.Pi
+public import Mathlib.Algebra.Module.Submodule.Lattice
 
 /-!
 # Pudlák–Rödl Branching-Program Subspaces and NNF-to-Branching-Program Translation
@@ -23,7 +22,7 @@ projective-dimension lower bound and `NC¹` transfer in
 
 * The left and right linear-equation subspaces `bpLeftSubmodule` and `bpRightSubmodule` in
   `Fin (bp.size + 1) → K` characterizing a deterministic branching program's evaluation over any
-  division ring `K` [PudlakRodl1992], and
+  semiring `K` [PudlakRodl1992], and
 * Sequential branching-program composition (`seqBP`) compiling any depth-`d` NNF Boolean formula
   into a deterministic branching program of size at most `3 * 2 ^ d`.
 
@@ -37,11 +36,8 @@ projective-dimension lower bound and `NC¹` transfer in
 
 * `Cslib.Circuits.Boolean.mem_inf_bpSubmodules_iff_eval`: exact characterization of vectors in
   `bpLeftSubmodule K bp u ⊓ bpRightSubmodule K bp v` in terms of `bp.nodes.eval (Fin.append u v)`.
-* `Cslib.Circuits.Boolean.exists_bp_of_isNNF`, `Cslib.Circuits.Boolean.isNNF_rename`:
-  depth-preserving NNF-to-branching-program compilation (`size ≤ 3 * 2 ^ depth`) and NNF stability
-  under input renaming.
-* `Cslib.Circuits.Boolean.three_mul_two_pow_log_le_pow`: polynomial size envelope
-  `3 * 2 ^ d + 1 ≤ m ^ (3 * c + 3)` from `d ≤ c * (log₂(2m) + 1) + 1` (`4 ≤ m`).
+* `Cslib.Circuits.Boolean.exists_bp_of_isNNF`: depth-preserving NNF-to-branching-program
+  compilation (`size ≤ 3 * 2 ^ depth`).
 
 ## Implementation notes
 
@@ -300,7 +296,7 @@ private theorem bpCond_iff_eval [Zero K]
 
 /-- Left Pudlák–Rödl subspace in `K ^ (bp.size + 1)` imposing sink and left-input branch equations
 for `u : BitString m₁` [PudlakRodl1992]. -/
-def bpLeftSubmodule (K : Type*) [DivisionRing K] {m₁ m₂ : ℕ}
+def bpLeftSubmodule (K : Type*) [Semiring K] {m₁ m₂ : ℕ}
     (bp : BranchingProgram (Fin (m₁ + m₂)) Bool) (u : BitString m₁) :
     Submodule K (Fin (bp.size + 1) → K) where
   carrier := {ψ | bpLeftCond bp.nodes Fin.castSucc u ψ}
@@ -310,7 +306,7 @@ def bpLeftSubmodule (K : Type*) [DivisionRing K] {m₁ m₂ : ℕ}
 
 /-- Right Pudlák–Rödl subspace in `K ^ (bp.size + 1)` imposing right-input branch equations for
 `v : BitString m₂` and the start-node acceptance equation [PudlakRodl1992]. -/
-def bpRightSubmodule (K : Type*) [DivisionRing K] {m₁ m₂ : ℕ}
+def bpRightSubmodule (K : Type*) [Semiring K] {m₁ m₂ : ℕ}
     (bp : BranchingProgram (Fin (m₁ + m₂)) Bool) (v : BitString m₂) :
     Submodule K (Fin (bp.size + 1) → K) where
   carrier := {ψ | bpRightCond bp.nodes Fin.castSucc v ψ ∧
@@ -323,7 +319,7 @@ def bpRightSubmodule (K : Type*) [DivisionRing K] {m₁ m₂ : ℕ}
 
 /-- Membership in `bpLeftSubmodule K bp u ⊓ bpRightSubmodule K bp v` is equivalent to consistency
 with `bp.nodes.eval (Fin.append u v)` together with `ψ bp.start.castSucc = ψ (Fin.last bp.size)`. -/
-theorem mem_inf_bpSubmodules_iff_eval (K : Type*) [DivisionRing K] {m₁ m₂ : ℕ}
+theorem mem_inf_bpSubmodules_iff_eval (K : Type*) [Semiring K] {m₁ m₂ : ℕ}
     (bp : BranchingProgram (Fin (m₁ + m₂)) Bool) (u : BitString m₁) (v : BitString m₂)
     (ψ : Fin (bp.size + 1) → K) :
     ψ ∈ bpLeftSubmodule K bp u ⊓ bpRightSubmodule K bp v ↔
@@ -493,74 +489,6 @@ theorem exists_bp_of_isNNF :
         cases F₁.eval Boolean.interpretation x <;> rfl
       · rw [Formula.depth_or]
         exact size_seqBP_le i₀ false P₁ P₂ hsz₁ hsz₂
-
-/-- Renaming input variables preserves negation normal form (`Formula.IsNNF`). -/
-theorem isNNF_rename {n₁ n₂ : ℕ} (f : Fin n₁ → Fin n₂)
-    (H : Formula Boolean.signature n₁) (hH : H.IsNNF) : (H.rename f).IsNNF := by
-  induction hH with
-  | input i => exact .input (f i)
-  | not_input i =>
-    have heq : ((Formula.input i).not).rename f = (Formula.input (f i)).not := by
-      simp only [Formula.rename, Formula.not, Formula.gate_bind]
-      congr 1
-      funext j
-      fin_cases j
-      rfl
-    rw [heq]
-    exact .not_input (f i)
-  | const b =>
-    have heq : (Formula.const b : Formula Boolean.signature n₁).rename f = Formula.const b := by
-      simp only [Formula.rename, Formula.const, Formula.gate_bind]
-      congr 1
-      funext j
-      exact j.elim0
-    rw [heq]
-    exact .const b
-  | @and G₁ G₂ _ _ ih₁ ih₂ =>
-    have heq : (G₁.and G₂).rename f = (G₁.rename f).and (G₂.rename f) := by
-      simp only [Formula.rename, Formula.and, Formula.gate_bind]
-      congr 1
-      funext j
-      fin_cases j <;> rfl
-    rw [heq]
-    exact .and ih₁ ih₂
-  | @or G₁ G₂ _ _ ih₁ ih₂ =>
-    have heq : (G₁.or G₂).rename f = (G₁.rename f).or (G₂.rename f) := by
-      simp only [Formula.rename, Formula.or, Formula.gate_bind]
-      congr 1
-      funext j
-      fin_cases j <;> rfl
-    rw [heq]
-    exact .or ih₁ ih₂
-
-/-- Arithmetic envelope bounding branching-program size from an `NC¹` depth bound
-`d ≤ c * (log₂(2m) + 1) + 1`. -/
-theorem three_mul_two_pow_log_le_pow {m c d : ℕ} (hm2 : 2 ≤ m)
-    (hd : d ≤ c * (Nat.log 2 (2 * m) + 1) + 1) :
-    3 * 2 ^ d + 1 ≤ m ^ (3 * c + 3) := by
-  have h2log : 2 ^ (Nat.log 2 (2 * m) + 1) ≤ m ^ 3 := by
-    have h1 : 2 ^ Nat.log 2 (2 * m) ≤ 2 * m := Nat.pow_log_le_self 2 (by omega)
-    have hm2_sq : 4 ≤ m * m := Nat.mul_le_mul hm2 hm2
-    calc 2 ^ (Nat.log 2 (2 * m) + 1) = 2 * 2 ^ Nat.log 2 (2 * m) := pow_succ' 2 _
-      _ ≤ 4 * m := by omega
-      _ ≤ (m * m) * m := Nat.mul_le_mul_right m hm2_sq
-      _ = m ^ 3 := by ring
-  calc 3 * 2 ^ d + 1
-      ≤ 3 * 2 ^ (c * (Nat.log 2 (2 * m) + 1) + 1) + 1 :=
-        Nat.add_le_add_right (Nat.mul_le_mul_left 3 (Nat.pow_le_pow_right (by decide) hd)) 1
-    _ = 6 * (2 ^ (Nat.log 2 (2 * m) + 1)) ^ c + 1 := by
-        rw [pow_succ, pow_mul']
-        ring
-    _ ≤ 6 * (m ^ 3) ^ c + 1 :=
-        Nat.add_le_add_right (Nat.mul_le_mul_left 6 (Nat.pow_le_pow_left h2log c)) 1
-    _ = 6 * m ^ (3 * c) + 1 := by rw [← pow_mul]
-    _ ≤ m ^ 3 * m ^ (3 * c) := by
-        have hm3 : 8 ≤ m ^ 3 :=
-          (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_left hm2 3)
-        have hmc_pos : 1 ≤ m ^ (3 * c) := Nat.one_le_pow _ _ (by omega)
-        have h6 : 6 * m ^ (3 * c) + 1 ≤ 7 * m ^ (3 * c) := by omega
-        exact h6.trans (Nat.mul_le_mul_right _ (by omega))
-    _ = m ^ (3 * c + 3) := by rw [← pow_add, add_comm]
 
 end FormulaToBranchingProgram
 

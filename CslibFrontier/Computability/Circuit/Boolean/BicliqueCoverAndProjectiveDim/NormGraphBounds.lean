@@ -56,21 +56,6 @@ open Finset Cslib.Circuits
 
 section ProjectiveNormDegree
 
-/-- For `2 ≤ p` and `s ≠ 0`, `p ^ s - 1` is strictly positive. -/
-theorem pow_sub_one_pos {p s : ℕ} (hp : 2 ≤ p) (hs : s ≠ 0) : 0 < p ^ s - 1 := by
-  have h2le : 2 ≤ p ^ s :=
-    (by simpa using hp : 2 ≤ p ^ 1).trans
-      (Nat.pow_le_pow_right (by omega) (Nat.pos_of_ne_zero hs))
-  omega
-
-/-- Common degree envelope `max (s * maxRowWeight M) (s! * maxColWeight M) ≤ s! * w` when both
-row and column weights of `M` are at most `w`. -/
-theorem max_deg_bound_of_weights_le {U V : Type*} [Fintype U] [Fintype V]
-    (M : Matrix U V Bool) (s : ℕ) {w : ℕ}
-    (hrow : Cslib.maxRowWeight M ≤ w) (hcol : Cslib.maxColWeight M ≤ w) :
-    max (s * Cslib.maxRowWeight M) (s.factorial * Cslib.maxColWeight M) ≤ s.factorial * w :=
-  max_le (Nat.mul_le_mul (Nat.self_le_factorial s) hrow) (Nat.mul_le_mul_left _ hcol)
-
 /-- Every row of `projectiveNormMatrix p s` (`s ≠ 0`) has at most `p ^ s - 1` `true` entries. -/
 theorem maxRowWeight_projectiveNormMatrix_le (p : ℕ) [Fact p.Prime] {s : ℕ} (hs : s ≠ 0) :
     Cslib.maxRowWeight (projectiveNormMatrix p s) ≤ p ^ s - 1 :=
@@ -100,7 +85,7 @@ variable {U₀ U : Type*} {N M : ℕ}
 
 /-- Zero-padding a matrix `A : Matrix U₀ U₀ Bool` into `Matrix U U Bool` via index bijections
 `eV : U₀ ≃ Fin N` and `eB : U ≃ Fin M` (`N ≤ M`). -/
-@[expose] def zeroPadMatrix (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
+def zeroPadMatrix (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
     (A : Matrix U₀ U₀ Bool) : Matrix U U Bool :=
   Matrix.of fun u v =>
     if ha : (eB u).val < N then

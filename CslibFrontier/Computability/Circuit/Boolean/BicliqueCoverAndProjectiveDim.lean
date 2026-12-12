@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
 import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.StarCoverReductions
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.ValiantDepthReduction
+import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Circuit.Unfolding
 import Mathlib.NumberTheory.Bertrand
 
@@ -298,6 +299,12 @@ theorem boolMatrixWeight_le_altFormula_three_of_bipartiteFree {s t d : ℕ}
     _ ≤ ∑ _idx : Fin F.length, B := sum_le_sum fun idx _ => hH_le_B idx
     _ = F.length * B := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
 
+private theorem max_deg_bound_of_weights_le {U V : Type*} [Fintype U] [Fintype V]
+    (M : Matrix U V Bool) (s : ℕ) {w : ℕ}
+    (hrow : Cslib.maxRowWeight M ≤ w) (hcol : Cslib.maxColWeight M ≤ w) :
+    max (s * Cslib.maxRowWeight M) (s.factorial * Cslib.maxColWeight M) ≤ s.factorial * w :=
+  max_le (Nat.mul_le_mul (Nat.self_le_factorial s) hrow) (Nat.mul_le_mul_left _ hcol)
+
 /-- Unconditional Zarankiewicz biclique-cover lower bound on Kollár–Rónyai–Szabó projective norm
 graphs ([KollarRonyaiSzabo1996]): for every prime `p` and `s ≠ 0`,
 `p ^ s * (p - 1) ≤ s.factorial * Cslib.bicliqueCoverNumber (projectiveNormMatrix p s)`. -/
@@ -317,7 +324,8 @@ theorem bicliqueCoverNumber_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s 
           hlb.trans (Nat.mul_le_mul_left _ hmax)
       _ = (s.factorial * Cslib.bicliqueCoverNumber (projectiveNormMatrix p s)) * (p ^ s - 1) := by
           ring
-  exact Nat.le_of_mul_le_mul_right hmul (pow_sub_one_pos (Fact.out : p.Prime).two_le hs)
+  exact Nat.le_of_mul_le_mul_right hmul
+    (Nat.sub_pos_of_lt (Nat.one_lt_pow hs (Fact.out : p.Prime).one_lt))
 
 /-- Unconditional `2 ^ Ω(n / 2)` non-monotone DNF and bounded-middle-fan-in depth-3 `AltFormula`
 lower bounds obtained by zero-padding `projectiveNormMatrix p s` ([KollarRonyaiSzabo1996]) into
@@ -381,7 +389,7 @@ theorem exists_normGraph_altFormula_two_and_three_lb {s q : ℕ} (hs : s ≠ 0) 
       (Nat.succ_pos s.factorial) (not_exists_allTrue_submatrix_projectiveNormMatrix p hs)
   have hs2 : 2 ≤ s + 1 := Nat.succ_le_succ (Nat.pos_of_ne_zero hs)
   have ht2 : 2 ≤ s.factorial + 1 := Nat.succ_le_succ (Nat.factorial_pos s)
-  have hps_pos : 0 < p ^ s - 1 := pow_sub_one_pos hp_prime.two_le hs
+  have hps_pos : 0 < p ^ s - 1 := Nat.sub_pos_of_lt (Nat.one_lt_pow hs hp_prime.one_lt)
   have hmax_deg : max (((s + 1) - 1) * Cslib.maxRowWeight (splitMatrix f))
       (((s.factorial + 1) - 1) * Cslib.maxColWeight (splitMatrix f)) ≤
       s.factorial * (p ^ s - 1) := by
@@ -427,6 +435,20 @@ end NormGraphLowerBounds
 /-! ### Section 3: Star-cover reductions to `SIZE-DEPTH(O(n), O(log n))` `B₂` & depth-3 `P` -/
 
 section StarCoverCircuitReductions
+
+private theorem one_add_length_le_altFormula_size {n : ℕ} (g : AltFormula n 2) :
+    1 + g.length ≤ AltFormula.size g := by
+  have hsum : g.length ≤ (g.map AltFormula.size).sum := by
+    induction g with
+    | nil => simp
+    | cons c cs ih =>
+      have hc1 : 1 ≤ AltFormula.size c := by
+        simp only [AltFormula.size]
+        omega
+      simp only [List.map_cons, List.sum_cons, List.length_cons]
+      omega
+  change 1 + g.length ≤ 1 + (g.map AltFormula.size).sum
+  omega
 
 /-- Every unrestricted depth-3 `OR ∘ AND ∘ OR` formula `F : AltFormula (m₁ + m₂) 3` satisfies
 `bipartiteStarCoverCost (splitMatrix (AltFormula.eval .or F)) + 1 ≤ AltFormula.size F`. -/
@@ -593,6 +615,33 @@ theorem bipartiteProjDim_le_branchingProgram_size_add_one (K : Type*) [DivisionR
         · simp only [Pi.zero_apply, hall q, hlast0, ite_self]
       exact False.elim (hψ_ne hψ_eq0)
 
+private theorem three_mul_two_pow_log_le_pow {m c d : ℕ} (hm2 : 2 ≤ m)
+    (hd : d ≤ c * (Nat.log 2 (2 * m) + 1) + 1) :
+    3 * 2 ^ d + 1 ≤ m ^ (3 * c + 3) := by
+  have h2log : 2 ^ (Nat.log 2 (2 * m) + 1) ≤ m ^ 3 := by
+    have h1 : 2 ^ Nat.log 2 (2 * m) ≤ 2 * m := Nat.pow_log_le_self 2 (by omega)
+    have hm2_sq : 4 ≤ m * m := Nat.mul_le_mul hm2 hm2
+    calc 2 ^ (Nat.log 2 (2 * m) + 1) = 2 * 2 ^ Nat.log 2 (2 * m) := pow_succ' 2 _
+      _ ≤ 4 * m := by omega
+      _ ≤ (m * m) * m := Nat.mul_le_mul_right m hm2_sq
+      _ = m ^ 3 := by ring
+  calc 3 * 2 ^ d + 1
+      ≤ 3 * 2 ^ (c * (Nat.log 2 (2 * m) + 1) + 1) + 1 :=
+        Nat.add_le_add_right (Nat.mul_le_mul_left 3 (Nat.pow_le_pow_right (by decide) hd)) 1
+    _ = 6 * (2 ^ (Nat.log 2 (2 * m) + 1)) ^ c + 1 := by
+        rw [pow_succ, pow_mul']
+        ring
+    _ ≤ 6 * (m ^ 3) ^ c + 1 :=
+        Nat.add_le_add_right (Nat.mul_le_mul_left 6 (Nat.pow_le_pow_left h2log c)) 1
+    _ = 6 * m ^ (3 * c) + 1 := by rw [← pow_mul]
+    _ ≤ m ^ 3 * m ^ (3 * c) := by
+        have hm3 : 8 ≤ m ^ 3 :=
+          (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_left hm2 3)
+        have hmc_pos : 1 ≤ m ^ (3 * c) := Nat.one_le_pow _ _ (by omega)
+        have h6 : 6 * m ^ (3 * c) + 1 ≤ 7 * m ^ (3 * c) := by omega
+        exact h6.trans (Nat.mul_le_mul_right _ (by omega))
+    _ = m ^ (3 * c + 3) := by rw [← pow_add, add_comm]
+
 /-- Conditional step transferring superpolynomial `bipartiteProjDim K (G m)` over any division ring
 `K` to non-membership of `languageOfBipartiteFamily G` in nonuniform `NC 1`, `TC0`, and `ACC0`
 [PudlakRodl1992]. -/
@@ -610,13 +659,14 @@ theorem notMem_NC_one_of_bipartiteProjDim (K : Type*) [DivisionRing K]
     dsimp only at hCd
     rw [pow_one] at hCd
     -- Step 1: Unfold the `NC 1` circuit into a logarithmic-depth NNF formula and branching program.
-    let F₀ : Formula Boolean.signature (m + m) :=
-      ((C.toFormula 0).nnf false).rename (Fin.cast (Nat.two_mul m))
-    have hF₀_nnf : F₀.IsNNF := isNNF_rename _ _ ((C.toFormula 0).isNNF_nnf false)
+    let F₁ : Formula Boolean.signature (m + m) :=
+      (C.toFormula 0).rename (Fin.cast (Nat.two_mul m))
+    let F₀ : Formula Boolean.signature (m + m) := F₁.nnf false
+    have hF₀_nnf : F₀.IsNNF := F₁.isNNF_nnf false
     have hF₀_depth : F₀.depth ≤ c * (Nat.log 2 (2 * m) + 1) + 1 := by
-      rw [Formula.depth_rename]
-      calc ((C.toFormula 0).nnf false).depth
-          ≤ (C.toFormula 0).depthWith binaryCost + 1 := (C.toFormula 0).depth_nnf_le false
+      calc F₀.depth
+          ≤ F₁.depthWith binaryCost + 1 := F₁.depth_nnf_le false
+        _ = (C.toFormula 0).depthWith binaryCost + 1 := by rw [Formula.depthWith_rename]
         _ ≤ (C.toFormula 0).depth + 1 :=
           Nat.add_le_add_right ((C.toFormula 0).depthWith_le_depth binaryCost_le_one) 1
         _ ≤ C.depth + 1 := Nat.add_le_add_right (C.depth_toFormula_le 0) 1
@@ -625,8 +675,8 @@ theorem notMem_NC_one_of_bipartiteProjDim (K : Type*) [DivisionRing K]
     -- Step 2: Apply the Pudlák–Rödl projective-dimension bound and contradict `m ^ k_exp < pd_K`.
     have hsplit_eq : splitMatrix bp.eval = G m := by
       ext u v
-      simp only [splitMatrix, Matrix.of_apply, hbp_ev, F₀, Formula.eval_rename, Formula.eval_nnf]
-      simp only [Bool.bne_false, Function.comp_def, Circuit.eval_toFormula]
+      simp only [splitMatrix, Matrix.of_apply, hbp_ev, F₀, F₁, Formula.eval_nnf,
+        Formula.eval_rename, Bool.bne_false, Function.comp_def, Circuit.eval_toFormula]
       have hc0 := congrFun (hComp (fun k => (Fin.append u v) (Fin.cast (Nat.two_mul m) k))) 0
       rw [hc0, single_apply]
       exact slice_two_mul_languageOfBipartiteFamily G m u v

@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.LinarithCast
 This module provides the combinatorial core behind the two-level star-cover lower-bound reductions
 in `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim`:
 
-* Translating depth-1 `AltFormula` clauses into `CoBicliqueClause`s and bounding `AltFormula.size`,
+* Translating depth-1 `AltFormula` clauses into `CoBicliqueClause`s,
 * Converting any depth-`≤ 3` unbounded-fan-in DAG computing a selector-switched bipartite matrix
   into a two-level co-biclique star cover of cost at most `(C.size + 2) ^ 2`, and
 * Selector-bit input packing (`selfDualInp`) and the real-exponent arithmetic envelope connecting
@@ -36,9 +36,8 @@ in `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim`:
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.eval_altClauseToCoBiclique_iff`,
-  `Cslib.Circuits.Boolean.one_add_length_le_altFormula_size`: semantics and size bound for
-  depth-3 `AltFormula` star covers.
+* `Cslib.Circuits.Boolean.eval_altClauseToCoBiclique_iff`: semantics of `altClauseToCoBiclique`
+  on `Fin.append u v`.
 * `Cslib.Circuits.Boolean.starCoverCost_le_sq_of_depthThree_selfDual`: any depth-`≤ 3` unbounded
   circuit computing `sel != A u v` satisfies `bipartiteStarCoverCost A ≤ (C.size + 2) ^ 2`
   [Jukna2006], [PaturiSaksZane2000].
@@ -72,7 +71,7 @@ namespace Cslib.Circuits.Boolean
 
 open Finset Cslib.Circuits
 
-/-! ### Section 1: Depth-1 `AltFormula` co-biclique clauses and size bound -/
+/-! ### Section 1: Depth-1 `AltFormula` co-biclique clauses -/
 
 section AltFormulaStarCover
 
@@ -107,22 +106,6 @@ theorem eval_altClauseToCoBiclique_iff {m₁ m₂ : ℕ} (c : AltFormula (m₁ +
     · refine ⟨lit, hlit, ?_⟩
       rw [hi₂, Fin.append_right]
       exact hv
-
-/-- Every depth-2 alternating formula `g : AltFormula n 2` satisfies
-`1 + g.length ≤ AltFormula.size g`. -/
-theorem one_add_length_le_altFormula_size {n : ℕ} (g : AltFormula n 2) :
-    1 + g.length ≤ AltFormula.size g := by
-  have hsum : g.length ≤ (g.map AltFormula.size).sum := by
-    induction g with
-    | nil => simp
-    | cons c cs ih =>
-      have hc1 : 1 ≤ AltFormula.size c := by
-        simp only [AltFormula.size]
-        omega
-      simp only [List.map_cons, List.sum_cons, List.length_cons]
-      omega
-  change 1 + g.length ≤ 1 + (g.map AltFormula.size).sum
-  omega
 
 end AltFormulaStarCover
 
@@ -880,7 +863,7 @@ end DepthThreeDAGToStarCover
 
 section SelfDualPacking
 
-/-- Selector-bit input packing `(sel, u, v, 0…)` into `BitString n` (`n ≥ 7`, `m = (n - 1) / 2`). -/
+/-- Selector-bit input packing `(sel, u, v, 0…)` into `BitString n`. -/
 @[expose] def selfDualInp {n : ℕ} (sel : Bool) (u v : BitString ((n - 1) / 2)) : BitString n :=
   fun idx =>
     if idx.val = 0 then sel
