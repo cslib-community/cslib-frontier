@@ -172,7 +172,7 @@ theorem bounds_of_check {n m : ℕ} {G : RatLTI n m 1} {j : Fin m} {b : GainBand
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨h₀, hlo⟩, hle⟩, hge⟩, hle'⟩ := h
   have hω := mem_toFreqBand h₀ hf
-  exact ⟨G.le_norm_of_gainGe hlo hge hω, G.norm_le_of_gainLe (hlo.trans hle) hle' hω⟩
+  exact ⟨G.le_norm_of_gainGe hge hω, G.norm_le_of_gainLe (hlo.trans hle) hle' hω⟩
 
 end GainBand
 

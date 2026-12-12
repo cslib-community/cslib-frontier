@@ -1099,13 +1099,16 @@ private theorem BigOLe.le_linearPolyBox_base {ι : Type*} {f E N W : ι → ℕ}
     f ≼ fun q => linearPolyBox (E q) (N q) (W q) d :=
   BigOLe.of_le fun q => (hf q).trans (Nat.le_add_right _ _)
 
+/-- A uniform linear bound on list entries yields `listMax f (L q) ≼ W`. -/
+theorem BigOLe.listMax_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ}
+    {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :
+    (fun q => listMax f (L q)) ≼ W :=
+  ⟨c, fun q => listMax_le (hmem q)⟩
+
 private theorem BigOLe.listMax_succ_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ}
     {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :
     (fun q => listMax f (L q) + 1) ≼ W :=
-  ⟨c + 1, fun q => by
-    have := listMax_le (hmem q)
-    have := Nat.succ_pos (W q)
-    nlinarith⟩
+  (BigOLe.listMax_of_mem_le hmem).add (BigOLe.const 1 W)
 
 private theorem encList_length_le_mul_succ {β : Type} (enc : β ↪ List Bool) {L : List β}
     {len m c B : ℕ} (hlen : L.length ≤ len) (hmem : ∀ r ∈ L, (enc r).length ≤ m)

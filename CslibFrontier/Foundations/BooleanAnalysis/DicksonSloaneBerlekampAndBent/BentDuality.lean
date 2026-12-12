@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Algebra.Group.Even
 
--- Accesses private `ZMod 2`, Walsh, ANF, and Dickson normal-form helpers.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
+import CslibFrontier.Foundations.Data.ZMod.Two
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Choose.Multinomial
-import Mathlib.LinearAlgebra.Dual.Lemmas
+import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -137,7 +137,7 @@ theorem isBent_bentDual_and_involutive {k : ℕ} {f : (Fin (2 * k) → ZMod 2) �
     ext x
     change (if boolWalshSum (bentDual f) x = -((2 : ℤ) ^ k) then (1 : ZMod 2) else 0) = f x
     rw [hwalsh_dual x]
-    rcases zmod2_eq_zero_or_one (f x) with h0 | h1
+    rcases ZMod.eq_zero_or_one (f x) with h0 | h1
     · rw [h0, zmod2Sign_zero, mul_one, ite_eq_right]
       linarith only [h2k_pos]
     · rw [h1, zmod2Sign_one, mul_neg_one, ite_eq_left rfl]
@@ -266,7 +266,7 @@ private theorem two_pow_dvd_boolHammingWeight {n d : ℕ} (hd : 1 ≤ d)
       rw [hsub]
       refine sum_congr rfl fun S hS => ?_
       have hc1 : boolAnfCoeff f S = 1 :=
-        (zmod2_eq_zero_or_one _).resolve_left (mem_filter.mp hS).2
+        ZMod.eq_one_of_ne_zero (mem_filter.mp hS).2
       rw [hc1, one_mul, prod_eq_ite_subset]
       split_ifs <;> simp
     by_cases hfx : f x = 0
@@ -281,7 +281,7 @@ private theorem two_pow_dvd_boolHammingWeight {n d : ℕ} (hd : 1 ≤ d)
         omega
       exact dvd_mul_of_dvd_left (pow_dvd_pow (2 : ℤ) hle) _
     · rw [ite_eq_left hfx]
-      have hfx1 : f x = 1 := (zmod2_eq_zero_or_one _).resolve_left hfx
+      have hfx1 : f x = 1 := ZMod.eq_one_of_ne_zero hfx
       rw [hfx1] at hcast
       have hdvd2 : (2 : ℤ) ∣ F x - 1 := by
         refine (ZMod.intCast_zmod_eq_zero_iff_dvd (F x - 1) 2).mp ?_
@@ -348,8 +348,7 @@ private theorem two_pow_dvd_boolHammingWeight {n d : ℕ} (hd : 1 ≤ d)
             rw [mem_powerset]
             exact Finset.sdiff_subset_sdiff (Finset.subset_univ _) Subset.rfl
           · intro x₁ hx₁ x₂ hx₂ h'
-            apply (vecSuppEquiv n).injective
-            change vecSupp x₁ = vecSupp x₂
+            apply vecSupp_injective
             rw [← Finset.union_sdiff_of_subset (mem_filter.mp hx₁).2,
               ← Finset.union_sdiff_of_subset (mem_filter.mp hx₂).2, h']
           · intro U hU
@@ -436,7 +435,7 @@ private theorem bent_subset_walsh_identity {k : ℕ} {f : (Fin (2 * k) → ZMod 
         intro i hi
         exact (mem_filter.mp hα).2 i (mem_filter.mp hi).2
       · intro α₁ _ α₂ _ h'
-        exact (vecSuppEquiv (2 * k)).injective h'
+        exact vecSupp_injective h'
       · intro T hT
         refine ⟨indVec T, ?_, vecSupp_indVec T⟩
         rw [mem_filter]
@@ -495,7 +494,7 @@ private theorem bent_subset_walsh_identity {k : ℕ} {f : (Fin (2 * k) → ZMod 
       · rw [ite_eq_right hx0]
         push Not at hx0
         obtain ⟨i, hiS, hxi⟩ := hx0
-        have hxi1 : x i = 1 := (zmod2_eq_zero_or_one (x i)).resolve_left hxi
+        have hxi1 : x i = 1 := ZMod.eq_one_of_ne_zero hxi
         let e : Fin (2 * k) → ZMod 2 := Pi.single i 1
         have he_sub : ∀ α ∈ subS, α + e ∈ subS := fun α hα => by
           rw [mem_filter]
@@ -509,10 +508,10 @@ private theorem bent_subset_walsh_identity {k : ℕ} {f : (Fin (2 * k) → ZMod 
           refine Finset.sum_nbij (fun α => α + e) (fun α hα => he_sub α hα) ?_ ?_ (fun _ _ => rfl)
           · intro α₁ _ α₂ _ h'
             ext j
-            simpa [zmod2_add_cancel_right] using congrArg (· + e j) (congrFun h' j)
+            simpa [CharTwo.add_cancel_right] using congrArg (· + e j) (congrFun h' j)
           · intro β hβ
             refine ⟨β + e, Finset.mem_coe.mpr (he_sub β (Finset.mem_coe.mp hβ)),
-              funext fun j => zmod2_add_cancel_right (β j) (e j)⟩
+              funext fun j => CharTwo.add_cancel_right (β j) (e j)⟩
         have hneg : ∀ α ∈ subS,
             zmod2Sign (dotProduct x (α + e)) = -zmod2Sign (dotProduct x α) := fun α _ => by
           have hxe : dotProduct x e = 1 := by simp [e, dotProduct, Pi.single_apply, hxi1]
@@ -532,7 +531,7 @@ private theorem bent_subset_walsh_identity {k : ℕ} {f : (Fin (2 * k) → ZMod 
           rw [mem_sdiff]
           refine ⟨mem_univ _, fun hiS => (mem_filter.mp hi).2 ((mem_filter.mp hx).2 i hiS)⟩
         · intro x₁ _ x₂ _ h'
-          exact (vecSuppEquiv (2 * k)).injective h'
+          exact vecSupp_injective h'
         · intro T hT
           refine ⟨indVec T, ?_, vecSupp_indVec T⟩
           rw [mem_filter]
@@ -578,7 +577,7 @@ private theorem boolAnfCoeff_eq_zero_of_two_dvd_wt_sub {n : ℕ}
       simp
     rw [hfilt, Finset.card_filter, Nat.cast_sum]
     refine sum_congr rfl fun α _ => ?_
-    rcases zmod2_eq_zero_or_one (g α) with h' | h' <;> simp [h']
+    rcases ZMod.eq_zero_or_one (g α) with h' | h' <;> simp [h']
   rw [← hcast]
   have hcast_int : (((univ.filter fun α : Fin n → ZMod 2 =>
       (∀ i, α i ≠ 0 → i ∈ S) ∧ g α ≠ 0).card : ℤ) : ZMod 2) = 0 :=
@@ -662,10 +661,10 @@ private theorem two_le_boolAlgDeg_of_isBent {k : ℕ} (hk : 1 ≤ k)
       rw [hf_aff x]
       congr 1
       calc dotProduct x α + c + dotProduct x α = c + (dotProduct x α + dotProduct x α) := by ring
-        _ = c := by rw [zmod2_add_self, add_zero]
+        _ = c := by rw [CharTwo.add_self_eq_zero, add_zero]
     simp_rw [hterm]
-    rw [Finset.sum_const, card_univ_fin_zmod2, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
-      mul_comm]
+    rw [Finset.sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, nsmul_eq_mul,
+      Nat.cast_pow, Nat.cast_ofNat, mul_comm]
   have hsq := hf α
   rw [hwα, mul_pow, zmod2Sign_sq, one_mul, ← pow_mul] at hsq
   have hpow_lt : (2 : ℤ) ^ (2 * k) < (2 : ℤ) ^ (2 * k * 2) :=
