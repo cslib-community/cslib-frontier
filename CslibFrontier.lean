@@ -2747,6 +2747,7 @@ public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Uniqueness
 public import CslibFrontier.Computability.Kolmogorov.MultiTape
 public import CslibFrontier.Computability.Streaming.MomentLowerBound
 public import CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
+public import CslibFrontier.Computability.Communication.Nondeterministic.Localization
 public import CslibFrontier.Probability.PMF.UniformImage
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
