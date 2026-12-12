@@ -8,17 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 public import CslibFrontier.GameTheory.Market.EllipsoidWGS
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
+public import Mathlib.Analysis.ODE.Basic
+public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 import CslibFrontier.GameTheory.Market.Existence
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.Deriv.Slope
-import Mathlib.Analysis.Calculus.FDeriv.Pi
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
@@ -67,6 +69,26 @@ Walrasian tâtonnement dynamical system `dp_g/dt = α_g Z_g(p(t))`:
      instantiation on positive Cobb–Douglas exchange economies (global forward existence,
      uniqueness, and convergence to the unique equilibrium ray from every `p₀ > 0`).
 
+## Main definitions
+
+* `Cslib.GameTheory.Market.posOrthant`: the strictly positive price orthant `{p | ∀ g, 0 < p g}`.
+
+## Main results
+
+* `Cslib.GameTheory.Market.isWalrasianEquilibrium_iff_const_isContinuousTatonnementOn`,
+  `Cslib.GameTheory.Market.tatonnementLyapunov_zero_eq_const`,
+  `Cslib.GameTheory.Market.sum_sq_eq_of_isContinuousTatonnementOn`,
+  `Cslib.GameTheory.Market.IsContinuousTatonnementOn.smul_comp_div`: rest-point characterization,
+  Walras's law norm conservation, and radial homogeneity invariance.
+* `Cslib.GameTheory.Market.exists_local_isContinuousTatonnementOn`,
+  `Cslib.GameTheory.Market.eqOn_Ici_of_isContinuousTatonnementOn`,
+  `Cslib.GameTheory.Market.existsUnique_isContinuousTatonnementOn_Ici_of_barrier`: local
+  Picard–Lindelöf existence, forward uniqueness, and barrier-based global existence.
+* `Cslib.GameTheory.Market.exists_tendsto_equilibrium_of_isWeakGrossSubstitutes`,
+  `Cslib.GameTheory.Market.exists_tendsto_smul_of_isGrossSubstitutes`,
+  `Cslib.GameTheory.Market.CobbDouglasExchangeMarket.existsUnique_tatonnement_and_tendsto`: global
+  convergence under weak/strict gross substitutes and Cobb–Douglas instantiation.
+
 ## References
 
 * [ArrowBlockHurwicz1959] (primary PDF unverified; cited via [CodenottiVaradarajan2007])
@@ -96,34 +118,16 @@ theorem isOpen_posOrthant [Finite G] : IsOpen (posOrthant G) := by
   rw [h]
   exact isOpen_iInter_of_finite fun g => isOpen_Ioi.preimage (continuous_apply g)
 
-private lemma hasDerivAtFilter_pi {p : ℝ → G → ℝ} {v : G → ℝ} {L : Filter (ℝ × ℝ)} :
-    HasDerivAtFilter p v L ↔ ∀ g : G, HasDerivAtFilter (fun τ => p τ g) (v g) L := by
-  have heq : ∀ g : G, (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : G => ℝ) g).comp
-      (ContinuousLinearMap.toSpanSingleton ℝ v) =
-      ContinuousLinearMap.toSpanSingleton ℝ (v g) := fun g => by
-    ext
-    simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.proj_apply,
-      ContinuousLinearMap.toSpanSingleton_apply, Pi.smul_apply]
-  simp only [HasDerivAtFilter, hasFDerivAtFilter_pi', heq]
-
-theorem hasDerivAt_pi {p : ℝ → G → ℝ} {v : G → ℝ} {t : ℝ} :
-    HasDerivAt p v t ↔ ∀ g : G, HasDerivAt (fun τ => p τ g) (v g) t :=
-  hasDerivAtFilter_pi
-
-theorem hasDerivWithinAt_pi {p : ℝ → G → ℝ} {v : G → ℝ} {s : Set ℝ} {t : ℝ} :
-    HasDerivWithinAt p v s t ↔ ∀ g : G, HasDerivWithinAt (fun τ => p τ g) (v g) s t :=
-  hasDerivAtFilter_pi
-
 /-- Unit-speed continuous tâtonnement `IsContinuousTatonnementOn Z (fun _ z => z) s p` is
 equivalent to `HasDerivAt p (Z (p t)) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_unit_iff {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
+theorem isContinuousTatonnementOn_unit_iff [Fintype G] {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
     {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun _ z => z) s p ↔ ∀ t ∈ s, HasDerivAt p (Z (p t)) t :=
   forall₂_congr fun _ _ => hasDerivAt_pi.symm
 
 /-- Weighted continuous tâtonnement `IsContinuousTatonnementOn Z (fun g z => α g * z) s p` is
 equivalent to `HasDerivAt p (fun g => α g * Z (p t) g) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_iff_hasDerivAt_smul {Z : (G → ℝ) → G → ℝ}
+theorem isContinuousTatonnementOn_iff_hasDerivAt_smul [Fintype G] {Z : (G → ℝ) → G → ℝ}
     {α : G → ℝ} {s : Set ℝ} {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun g z => α g * z) s p ↔
       ∀ t ∈ s, HasDerivAt p (fun g => α g * Z (p t) g) t :=
@@ -266,11 +270,10 @@ theorem eqOn_Ici_of_isContinuousTatonnementOn {Z : (G → ℝ) → G → ℝ}
     (hp_ode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) p)
     (hp_pos : ∀ t ≥ 0, p t ∈ posOrthant G)
     (hq_ode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) q)
-    (hq_pos : ∀ t ≥ 0, q t ∈ posOrthant G)
     (h0 : p 0 = q 0) : EqOn p q (Ici 0) :=
   IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
     (locallyLipschitzOn_smul_speed α hLip) hp_ode.isIntegralCurveOn hp_pos
-    hq_ode.isIntegralCurveOn hq_pos h0
+    hq_ode.isIntegralCurveOn h0
 
 /-- Any forward continuous tâtonnement trajectory visiting an equilibrium at `t₀ ≥ 0` stays
 constant for all `t ≥ t₀`. -/
@@ -290,7 +293,7 @@ theorem eq_const_of_isContinuousTatonnementOn_isWalrasianEquilibrium {Z : (G →
   have hsub : Ici t₀ ⊆ Ici 0 := Ici_subset_Ici.2 ht₀
   exact fun t ht => IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
     (locallyLipschitzOn_smul_speed α hLip) (hode.isIntegralCurveOn.mono hsub)
-    (fun s hs => hp s (hsub hs)) hconst.isIntegralCurveOn (fun _ _ => hp t₀ ht₀) rfl ht
+    (fun s hs => hp s (hsub hs)) hconst.isIntegralCurveOn rfl ht
 
 /-- **Lower-barrier invariance**: if a solution on `[a, b]` starts at `∀ g, δ ≤ p a g` and
 whenever `p t g = δ` the excess demand `Z (p t) g` is strictly positive, then `δ ≤ p t g`
@@ -350,7 +353,9 @@ theorem forall_le_of_isIntegralCurveOn_barrier {Z : (G → ℝ) → G → ℝ} {
   rw [hslope_eq, mul_pos_iff_of_pos_left (inv_pos.2 hus)] at hu_slope
   linarith
 
-private lemma tatonnementLyapunov_zero_const_on_Icc {Z : (G → ℝ) → G → ℝ} {α : G → ℝ}
+/-- Under Walras's law, `∑ g, γ t g ^ 2 / α g` is constant along any positive integral curve of
+continuous tâtonnement on `[a, b]`. -/
+theorem tatonnementLyapunov_zero_const_on_Icc {Z : (G → ℝ) → G → ℝ} {α : G → ℝ}
     {γ : ℝ → G → ℝ} {a b C₀ : ℝ} (hW : SatisfiesWalrasLaw Z) (hα : ∀ g, 0 < α g)
     (hγd : IsIntegralCurveOn γ (fun _ q g => α g * Z q g) (Icc a b))
     (hγU : ∀ t ∈ Icc a b, γ t ∈ posOrthant G) (ha : ∑ g : G, γ a g ^ 2 / α g = C₀) :
@@ -425,8 +430,7 @@ theorem existsUnique_isContinuousTatonnementOn_Ici_of_barrier [Nonempty G]
       (∀ t ≥ 0, p t ∈ posOrthant G) ∧
       (∃ δ > (0 : ℝ), ∀ t ≥ 0, ∀ g, δ ≤ p t g) ∧
       ∀ q : ℝ → G → ℝ, q 0 = p₀ →
-        IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) q →
-        (∀ t ≥ 0, q t ∈ posOrthant G) → EqOn q p (Ici 0) := by
+        IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) q → EqOn q p (Ici 0) := by
   set C₀ : ℝ := ∑ g : G, p₀ g ^ 2 / α g
   have hC₀ : 0 < C₀ :=
     sum_pos (fun g _ => div_pos (pow_pos (hp₀ g) 2) (hα g)) univ_nonempty
@@ -455,9 +459,9 @@ theorem existsUnique_isContinuousTatonnementOn_Ici_of_barrier [Nonempty G]
   have hp_ode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) p :=
     fun t ht => hasDerivAt_pi.1 (hpd t ht)
   exact ⟨p, hp0, hp_ode, fun t ht => hKU (hpK t ht), ⟨δ, hδ, fun t ht g => (hpK t ht).1.1 g⟩,
-    fun q hq0 hq_ode hq_pos =>
-      eqOn_Ici_of_isContinuousTatonnementOn hLip hq_ode hq_pos hp_ode (fun t ht => hKU (hpK t ht))
-        (hq0.trans hp0.symm)⟩
+    fun q hq0 hq_ode =>
+      (eqOn_Ici_of_isContinuousTatonnementOn hLip hp_ode (fun t ht => hKU (hpK t ht)) hq_ode
+        (hp0.trans hq0.symm)).symm⟩
 
 end LocalExistenceUniquenessAndBarrier
 
@@ -519,7 +523,9 @@ private lemma tatonnementLyapunov_strictAnti_on_Icc_of_isIntegralCurveOn
       (hγU s (Ioo_subset_Icc_self hs)) (hnot s hs)]
   exact hanti ⟨le_rfl, hε.le⟩ ⟨hε.le, le_rfl⟩ hε
 
-private lemma tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < α g)
+/-- Sublevel coercivity of `tatonnementLyapunov α e`: small Lyapunov potential implies small
+Euclidean distance to `e`. -/
+theorem tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < α g)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ η > (0 : ℝ), ∀ q : G → ℝ, tatonnementLyapunov α e q < η → dist q e < ε := by
   rcases isEmpty_or_nonempty G with _ | _
@@ -552,7 +558,8 @@ private lemma tatonnementLyapunov_coercive {α e : G → ℝ} (hα : ∀ g, 0 < 
         _ = ε ^ 2 := mul_div_cancel₀ _ hα_max.ne'
     exact abs_lt.2 (abs_lt_of_sq_lt_sq' hsq_lt hε.le)
 
-private lemma continuous_tatonnementLyapunov (α pHat : G → ℝ) :
+/-- Continuity of `tatonnementLyapunov α pHat` on price vectors `G → ℝ`. -/
+theorem continuous_tatonnementLyapunov (α pHat : G → ℝ) :
     Continuous (tatonnementLyapunov α pHat) := by
   have heq : tatonnementLyapunov α pHat =
       fun q => (1 / 2 : ℝ) * ∑ g : G, (q g - pHat g) ^ 2 / α g :=
@@ -592,7 +599,7 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
       _ = ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) := by ring
       _ < 1 * (r / 2) := mul_lt_mul_of_pos_right hL1 (half_pos hr)
       _ < r - 0 := by linarith
-  have hγball := hγd.mem_ball_of_norm_le hε.1.le hr
+  have hγball := hγd.mem_ball_of_norm_le hr
     (by simpa only [hγ0] using mem_closedBall_self le_rfl)
     (fun q hq => hnorm q (closedBall_subset_closedBall (min_le_right _ _) hq)) hLε
   have hnot : ∀ s ∈ Ioo 0 ε, ¬ IsWalrasianEquilibrium Z (γ s) := fun s hs heqs =>
@@ -702,7 +709,9 @@ private lemma concaveOn_cobbDouglasUtility_zero {α : G → ℝ}
   rw [hM, hN, add_zero]
   exact cobbDouglasUtility_nonneg hw_nn (α := α)
 
-private lemma concaveOn_cobbDouglasUtility {α : G → ℝ}
+/-- Concavity of Cobb–Douglas utility `∏ g, b g ^ α g` on the nonnegative orthant when
+`α g > 0` and `∑ g, α g = 1`. -/
+theorem concaveOn_cobbDouglasUtility {α : G → ℝ}
     (hα_pos : ∀ g, 0 < α g) (hα_sum : ∑ g : G, α g = 1) :
     ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (cobbDouglasUtility α) := by
   classical
@@ -750,7 +759,9 @@ private lemma concaveOn_cobbDouglasUtility {α : G → ℝ}
     rw [mul_comm _ (cobbDouglasUtility α w), hdiv_eq, one_mul] at hmul
     simpa only [smul_eq_mul] using hmul
 
-private lemma isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → ℝ}
+/-- Strict local nonsatiation of Cobb–Douglas utility `∏ g, b g ^ α g` when `[Nonempty G]` and
+`∀ g, 0 < α g`. -/
+theorem isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → ℝ}
     (hα : ∀ g, 0 < α g) :
     IsLocallyNonsatiated (cobbDouglasUtility α) := by
   classical
@@ -784,7 +795,9 @@ private lemma isLocallyNonsatiated_cobbDouglasUtility [Nonempty G] {α : G → �
   exact half_lt_self hε
 
 omit [Fintype I] in
-private lemma cobbDouglas_term_lipschitz
+/-- Coordinatewise Lipschitz bound for a single Cobb–Douglas trader's excess-demand term on a
+compact positive coordinate box `[m / 2, 2 * M]^G`. -/
+theorem cobbDouglas_term_lipschitz
     (E : CobbDouglasExchangeMarket I G) {m M : ℝ} (hm : 0 < m)
     {x y : G → ℝ} (hx : ∀ g, m / 2 ≤ x g ∧ x g ≤ 2 * M)
     (hy : ∀ g, m / 2 ≤ y g ∧ y g ≤ 2 * M) (i : I) (g : G) :
@@ -1016,7 +1029,9 @@ private lemma cobbDouglas_exists_coord_ge [Nonempty G] {α q : G → ℝ}
       _ = q k ^ 2 := mul_div_cancel₀ _ (hα k).ne'
   exact (Real.sqrt_le_sqrt hsq_ge).trans_eq (Real.sqrt_sq (hq k).le)
 
-private lemma CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonempty G]
+/-- Positive lower barrier for `CobbDouglasExchangeMarket.excessDemandFn` on every weighted energy
+sphere `∑ g, q g ^ 2 / α g = R`. -/
+theorem CobbDouglasExchangeMarket.exists_lower_barrier [Nonempty I] [Nonempty G]
     (E : CobbDouglasExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g) (hw : ∀ i g, 0 < E.weight i g)
     {α : G → ℝ} (hα : ∀ g, 0 < α g) :
@@ -1096,7 +1111,7 @@ theorem CobbDouglasExchangeMarket.existsUnique_tatonnement_and_tendsto [Nonempty
         (∀ t ≥ 0, p t ∈ posOrthant G) ∧
         (∀ q : ℝ → G → ℝ, q 0 = p₀ →
           IsContinuousTatonnementOn E.excessDemandFn (fun g z => α g * z) (Ici 0) q →
-          (∀ t ≥ 0, q t ∈ posOrthant G) → EqOn q p (Ici 0)) ∧
+          EqOn q p (Ici 0)) ∧
         ∃ c : ℝ, 0 < c ∧ Tendsto p atTop (𝓝 (c • pHat)) := by
   obtain ⟨pHat, _, heq⟩ := E.exists_isWalrasianEquilibrium hend hw
   obtain ⟨p, hp0, hode, hp_pos, hbound, huniq⟩ :=

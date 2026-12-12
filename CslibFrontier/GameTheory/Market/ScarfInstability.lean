@@ -11,10 +11,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.GameTheory.Market.Leontief
+import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
@@ -469,39 +471,6 @@ theorem scarf_prod_const {p : ℝ → Fin 3 → ℝ}
     (fun s hs => (hd s hs).continuousAt.continuousWithinAt)
     (fun s hs => (hd s (Set.Ico_subset_Icc_self hs)).hasDerivWithinAt) t ⟨ht, le_rfl⟩
 
-private lemma scarf_sum_sq_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b S₀ : ℝ}
-    (hγd : IsIntegralCurveOn γ (fun _ => scarfExcessDemand) (Set.Icc a b))
-    (hγU : ∀ t ∈ Set.Icc a b, γ t ∈ posOrthant (Fin 3)) (ha : ∑ j : Fin 3, γ a j ^ 2 = S₀) :
-    ∀ t ∈ Set.Icc a b, ∑ j : Fin 3, γ t j ^ 2 = S₀ := by
-  have hd : ∀ t ∈ Set.Ico a b,
-      HasDerivWithinAt (fun τ => ∑ j : Fin 3, γ τ j ^ 2) 0 (Set.Ici t) t :=
-    fun t ht => by
-      have hd_pi := hasDerivWithinAt_pi.1
-        ((hγd t (Set.Ico_subset_Icc_self ht)).mono_of_mem_nhdsWithin
-          (Icc_mem_nhdsGE_of_mem ht))
-      have hterm : ∀ j : Fin 3, HasDerivWithinAt (fun τ => γ τ j ^ 2)
-          (2 * (γ t j * scarfExcessDemand (γ t) j)) (Set.Ici t) t := fun j => by
-        convert (hd_pi j).pow 2 using 1
-        simp only [Nat.reduceSub, pow_one]
-        push_cast
-        ring
-      have hsum : HasDerivWithinAt (fun τ => ∑ j : Fin 3, γ τ j ^ 2)
-          (∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j)) (Set.Ici t) t :=
-        HasDerivWithinAt.fun_sum (u := Finset.univ) fun j _ => hterm j
-      have h0 : ∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j) = 0 := by
-        have hwt := satisfiesWalrasLaw_scarfExcessDemand (hγU t (Set.Ico_subset_Icc_self ht))
-        rw [expenditure_eq_sum] at hwt
-        calc ∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j)
-            = 2 * ∑ j : Fin 3, γ t j * scarfExcessDemand (γ t) j := by rw [← mul_sum]
-          _ = 0 := by rw [hwt, mul_zero]
-      exact hsum.congr_deriv h0
-  have hcont : ContinuousOn (fun τ => ∑ j : Fin 3, γ τ j ^ 2) (Set.Icc a b) :=
-    continuousOn_finsetSum Finset.univ fun j _ =>
-      ((continuous_apply j : Continuous fun q : Fin 3 → ℝ => q j).comp_continuousOn
-        hγd.continuousOn).pow 2
-  intro t ht
-  exact (constant_of_has_deriv_right_zero hcont hd t ht).trans ha
-
 private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : ℝ}
     (hγd : IsIntegralCurveOn γ (fun _ => scarfExcessDemand) (Set.Icc a b))
     (hγU : ∀ t ∈ Set.Icc a b, γ t ∈ posOrthant (Fin 3)) (ha : ∏ j : Fin 3, γ a j = P₀) :
@@ -525,7 +494,7 @@ private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : �
   intro t ht
   exact (constant_of_has_deriv_right_zero hcont hd t ht).trans ha
 
-private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀) (_hP₀ : 0 < P₀)
+private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀)
     {q : Fin 3 → ℝ} (hq : q ∈ posOrthant (Fin 3))
     (hsum : ∑ j : Fin 3, q j ^ 2 = S₀) (hprod : ∏ j : Fin 3, q j = P₀) :
     q ∈ Set.Icc (fun _ => P₀ / S₀) (fun _ => Real.sqrt S₀) := by
@@ -556,7 +525,7 @@ theorem existsUnique_scarf_tatonnement {p₀ : Fin 3 → ℝ} (hp₀ : p₀ ∈ 
       (∀ t ≥ 0, p t ∈ posOrthant (Fin 3)) ∧
       ∀ q : ℝ → Fin 3 → ℝ, q 0 = p₀ →
         IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) q →
-        (∀ t ≥ 0, q t ∈ posOrthant (Fin 3)) → Set.EqOn q p (Set.Ici 0) := by
+        Set.EqOn q p (Set.Ici 0) := by
   set S₀ : ℝ := ∑ j : Fin 3, p₀ j ^ 2
   set P₀ : ℝ := ∏ j : Fin 3, p₀ j
   have hS₀ : 0 < S₀ := sum_pos (fun j _ => pow_pos (hp₀ j) 2) univ_nonempty
@@ -574,24 +543,29 @@ theorem existsUnique_scarf_tatonnement {p₀ : Fin 3 → ℝ} (hp₀ : p₀ ∈ 
       Set.inter_subset_left
   have hKU : K ⊆ posOrthant (Fin 3) := fun q hq j =>
     lt_of_lt_of_le (div_pos hP₀ hS₀) (hq.1.1 j)
-  have hp₀K : p₀ ∈ K := ⟨scarf_mem_invariant_box hS₀ hP₀ hp₀ rfl rfl, rfl, rfl⟩
+  have hp₀K : p₀ ∈ K := ⟨scarf_mem_invariant_box hS₀ hp₀ rfl rfl, rfl, rfl⟩
   have hinv : ∀ ⦃a b : ℝ⦄ ⦃γ : ℝ → Fin 3 → ℝ⦄, a ≤ b → γ a ∈ K →
       IsIntegralCurveOn γ (fun _ => scarfExcessDemand) (Set.Icc a b) →
       (∀ t ∈ Set.Icc a b, γ t ∈ posOrthant (Fin 3)) →
       ∀ t ∈ Set.Icc a b, γ t ∈ K := fun a b γ _ hγa hγd hγU t ht => by
-    have hsum := scarf_sum_sq_const_on_Icc hγd hγU hγa.2.1 t ht
+    have hγd' : IsIntegralCurveOn γ (fun _ q j => (1 : ℝ) * scarfExcessDemand q j)
+        (Set.Icc a b) := fun τ hτ => by
+      simpa only [one_mul] using hγd τ hτ
+    have hsum' := tatonnementLyapunov_zero_const_on_Icc satisfiesWalrasLaw_scarfExcessDemand
+      (fun _ : Fin 3 => one_pos) hγd' hγU (by simpa only [div_one] using hγa.2.1) t ht
+    have hsum : ∑ j : Fin 3, γ t j ^ 2 = S₀ := by simpa only [div_one] using hsum'
     have hprod := scarf_prod_const_on_Icc hγd hγU hγa.2.2 t ht
-    exact ⟨scarf_mem_invariant_box hS₀ hP₀ (hγU t ht) hsum hprod, hsum, hprod⟩
+    exact ⟨scarf_mem_invariant_box hS₀ (hγU t ht) hsum hprod, hsum, hprod⟩
   obtain ⟨p, hp0, hpd, hpK⟩ := exists_hasDerivAt_Ici_of_isCompact_invariant isOpen_posOrthant
     locallyLipschitzOn_scarfExcessDemand hK_comp hKU hinv hp₀K
   have hp_ode : IsContinuousTatonnementOn scarfExcessDemand (fun _ z => z) (Set.Ici 0) p :=
     fun t ht => hasDerivAt_pi.1 (hpd t ht)
-  refine ⟨p, hp0, hp_ode, fun t ht => hKU (hpK t ht), fun q hq0 hq_ode hq_pos => ?_⟩
-  exact eqOn_Ici_of_isContinuousTatonnementOn (α := fun _ => (1 : ℝ))
+  refine ⟨p, hp0, hp_ode, fun t ht => hKU (hpK t ht), fun q hq0 hq_ode => ?_⟩
+  exact (eqOn_Ici_of_isContinuousTatonnementOn (α := fun _ => (1 : ℝ))
     locallyLipschitzOn_scarfExcessDemand
-    (fun s hs g => by simpa only [one_mul] using hq_ode s hs g) hq_pos
     (fun s hs g => by simpa only [one_mul] using hp_ode s hs g) (fun t ht => hKU (hpK t ht))
-    (hq0.trans hp0.symm)
+    (fun s hs g => by simpa only [one_mul] using hq_ode s hs g)
+    (hp0.trans hq0.symm)).symm
 
 private lemma cubic_amgm_eq_zero_iff_eq {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
     (heq : (a + b + c) ^ 3 = 27 * (a * b * c)) : a = b ∧ b = c := by

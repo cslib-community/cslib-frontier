@@ -40,6 +40,8 @@ gives the direct fixed-point proof of the single-valued Gale–Nikaido–Debreu 
 
 * `Cslib.GameTheory.Market.gndPriceMap_mapsTo`,
   `Cslib.GameTheory.Market.continuousOn_gndPriceMap`: simplex invariance and continuity.
+* `Cslib.GameTheory.Market.lt_gndPriceMap_div`: strict relative price increase for goods with
+  positive excess demand over goods with nonpositive excess demand.
 * `Cslib.GameTheory.Market.isFixedPt_gndPriceMap_iff`: under weak Walras's law
   `expenditure p (z p) ≤ 0`, `IsFixedPt (gndPriceMap z) p ↔ ∀ g, z p g ≤ 0`.
 * `Cslib.GameTheory.Market.isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap`: equivalence with
@@ -104,6 +106,17 @@ theorem continuousOn_gndPriceMap {z : (G → ℝ) → G → ℝ} {s : Set (G →
   refine continuousOn_pi.2 fun g => ContinuousOn.div ?_ hden fun p _ =>
     (gndPriceMap_denom_pos z p).ne'
   exact ((continuous_apply g).continuousOn.mono (subset_univ s)).add (hmax g)
+
+/-- **Relative price-raising property**: if `p i > 0`, good `i` has nonpositive excess demand
+`z p i ≤ 0`, and good `j` has strictly positive excess demand `0 < z p j`, then one step of
+`gndPriceMap z` strictly increases the relative price `p j / p i`. -/
+theorem lt_gndPriceMap_div {z : (G → ℝ) → G → ℝ} {p : G → ℝ} {i j : G}
+    (hpi : 0 < p i) (hzi : z p i ≤ 0) (hzj : 0 < z p j) :
+    p j / p i < gndPriceMap z p j / gndPriceMap z p i := by
+  have hden : (1 + ∑ k : G, max (z p k) 0) ≠ 0 := (gndPriceMap_denom_pos z p).ne'
+  rw [gndPriceMap_apply, gndPriceMap_apply, max_eq_right hzi, add_zero, max_eq_left hzj.le,
+    div_div_div_cancel_right₀ hden]
+  exact div_lt_div_of_pos_right (lt_add_of_pos_right (p j) hzj) hpi
 
 /-- **Exact fixed-point characterization** of `gndPriceMap`: at any price vector `p` satisfying
 weak Walras's law `expenditure p (z p) ≤ 0`, `p` is a fixed point of `gndPriceMap z` if and only

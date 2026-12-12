@@ -39,6 +39,25 @@ vector fields `v : E → E` that are locally Lipschitz (`LocallyLipschitzOn`) on
   `[0, ∞)` staying in `K` (differentiable at `0` as well via a short backward extension).
 * `eq_zero_of_tendsto_subseq_of_lyapunov` and `exists_tendsto_of_lyapunov_family`: a LaSalle /
   Lyapunov convergence principle for forward trajectories in a compact invariant set `K ⊆ U`.
+
+## Main definitions
+
+No new structures or definitions are introduced; this module builds directly on Mathlib's
+`IsIntegralCurveOn` and `LocallyLipschitzOn`.
+
+## Main results
+
+* `IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: convergent forward solutions tend to zeros of
+  the vector field.
+* `IsIntegralCurveOn.mem_ball_of_norm_le`: MVT ball-trapping estimate.
+* `IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
+  `IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: uniqueness on `[a, b]` and `[t₀, ∞)`.
+* `exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn`, `exists_uniform_step_of_isCompact`,
+  `concat_integralCurveOn`, `exists_hasDerivAt_Ici_of_isCompact_invariant`: local Picard–Lindelöf
+  existence, uniform compact step, interval gluing, and global forward existence in a compact
+  positively invariant set.
+* `eq_zero_of_tendsto_subseq_of_lyapunov` and `exists_tendsto_of_lyapunov_family`: LaSalle /
+  Lyapunov cluster-point and trajectory convergence theorems.
 -/
 
 public section
@@ -131,7 +150,7 @@ private lemma exists_ball_lipschitz_norm_le {U : Set E} {v : E → E}
 /-- If `α` solves `ẋ = v x` on `[a, b]` starting in `closedBall y r₀` (`r₀ < r`), `‖v x‖ ≤ L` on
 `closedBall y r`, and `L * (b - a) < r - r₀`, then `α t ∈ ball y r` for all `t ∈ [a, b]`. -/
 theorem IsIntegralCurveOn.mem_ball_of_norm_le {v : E → E} {α : ℝ → E} {y : E}
-    {r₀ r : ℝ} {L : ℝ≥0} {a b : ℝ} (_hab : a ≤ b) (hr₀ : r₀ < r)
+    {r₀ r : ℝ} {L : ℝ≥0} {a b : ℝ} (hr₀ : r₀ < r)
     (hα : IsIntegralCurveOn α (fun _ => v) (Icc a b))
     (ha : α a ∈ closedBall y r₀)
     (hnorm : ∀ x ∈ closedBall y r, ‖v x‖ ≤ L)
@@ -208,7 +227,6 @@ theorem IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn {v : E → E} {x y : �
     (hx : IsIntegralCurveOn x (fun _ => v) (Icc a b))
     (hxU : ∀ t ∈ Icc a b, x t ∈ U)
     (hy : IsIntegralCurveOn y (fun _ => v) (Icc a b))
-    (_hyU : ∀ t ∈ Icc a b, y t ∈ U)
     (h0 : x a = y a) : EqOn x y (Icc a b) := by
   let T : Set ℝ := {t ∈ Icc a b | EqOn x y (Icc a t)}
   have haT : a ∈ T := ⟨⟨le_rfl, hab⟩, fun s hs => by
@@ -260,11 +278,10 @@ theorem IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn {v : E → E} {x y : �
     (hx : IsIntegralCurveOn x (fun _ => v) (Ici t₀))
     (hxU : ∀ t ∈ Ici t₀, x t ∈ U)
     (hy : IsIntegralCurveOn y (fun _ => v) (Ici t₀))
-    (hyU : ∀ t ∈ Ici t₀, y t ∈ U)
     (h0 : x t₀ = y t₀) : EqOn x y (Ici t₀) := fun t ht => by
   have hsub : Icc t₀ t ⊆ Ici t₀ := Icc_subset_Ici_self
   exact eqOn_Icc_of_locallyLipschitzOn hU hv ht (hx.mono hsub) (fun s hs => hxU s (hsub hs))
-    (hy.mono hsub) (fun s hs => hyU s (hsub hs)) h0 ⟨ht, le_rfl⟩
+    (hy.mono hsub) h0 ⟨ht, le_rfl⟩
 
 end Uniqueness
 
@@ -315,7 +332,7 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
   · have hsub_Icc : Icc t₀ (t₀ + ε) ⊆ Icc (t₀ - ε) (t₀ + ε) :=
       fun s hs => ⟨by linarith [hs.1], hs.2⟩
     exact ball_subset_closedBall <| (hαd'.mono hsub_Icc).mem_ball_of_norm_le
-      (by linarith) (half_lt_self hr) (hα0 ▸ hy) hnorm hLε_lt t ⟨ht_ge, ht.2⟩
+      (half_lt_self hr) (hα0 ▸ hy) hnorm hLε_lt t ⟨ht_ge, ht.2⟩
   · let β : ℝ → E := fun s => α (t₀ - s)
     have hβ_deriv : IsIntegralCurveOn β (fun _ => -v) (Icc 0 ε) := fun s hs => by
       have ht_mem : t₀ - s ∈ Icc (t₀ - ε) (t₀ + ε) := ⟨by linarith [hs.2], by linarith [hs.1]⟩
@@ -330,12 +347,15 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
       simpa only [Pi.neg_apply, norm_neg] using hnorm x hx
     have hLε_lt' : (L : ℝ) * (ε - 0) < r - r / 2 := by
       simpa only [sub_zero, add_sub_cancel_left] using hLε_lt
-    have hmem := hβ_deriv.mem_ball_of_norm_le hε.le (half_lt_self hr)
+    have hmem := hβ_deriv.mem_ball_of_norm_le (half_lt_self hr)
       (by simpa only [β, sub_zero, hα0] using hy) hβ_norm hLε_lt' (t₀ - t)
       ⟨sub_nonneg.2 ht_le, by linarith [ht.1]⟩
     simpa only [β, sub_sub_cancel] using ball_subset_closedBall hmem
 
-private lemma exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
+/-- **Uniform local existence step on a compact subset**: if `K ⊆ U` is compact and nonempty in
+an open set `U` where `v` is locally Lipschitz, there exists a uniform step duration `ε > 0`
+yielding local integral curves on `[t₀, t₀ + ε]` inside `U` from every `(t₀, y) ∈ ℝ × K`. -/
+theorem exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
     (hU : IsOpen U) (hv : LocallyLipschitzOn U v) (hK : IsCompact K) (hKU : K ⊆ U)
     (hKne : K.Nonempty) :
     ∃ ε > (0 : ℝ), ∀ (t₀ : ℝ) (y : E), y ∈ K → ∃ α : ℝ → E, α t₀ = y ∧
@@ -376,8 +396,10 @@ private lemma exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
       fun s hs => ⟨hs.1, hs.2.trans (by linarith)⟩
     exact ⟨α, hα0, hαd.mono hsub_Icc, fun s hs => hsubU x (hαball s (hsub_Icc hs))⟩
 
-omit [CompleteSpace E] in
-private lemma concat_integralCurveOn {v : E → E} {α β : ℝ → E} {T ε : ℝ} (hT : 0 ≤ T) (hε : 0 < ε)
+/-- **Interval concatenation for integral curves**: gluing an integral curve `α` on `[0, T]` with
+an integral curve `β` on `[T, T + ε]` satisfying `β T = α T` yields an integral curve on
+`[0, T + ε]`. -/
+theorem concat_integralCurveOn {v : E → E} {α β : ℝ → E} {T ε : ℝ} (hT : 0 ≤ T) (hε : 0 < ε)
     (hαd : IsIntegralCurveOn α (fun _ => v) (Icc 0 T))
     (hβd : IsIntegralCurveOn β (fun _ => v) (Icc T (T + ε))) (hβ0 : β T = α T) :
     IsIntegralCurveOn (fun t => if t ≤ T then α t else β t) (fun _ => v) (Icc 0 (T + ε)) := by
@@ -503,8 +525,7 @@ theorem exists_hasDerivAt_Ici_of_isCompact_invariant {v : E → E} {U K : Set E}
         hε.le)⟩
     exact IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn hU hv (by positivity)
       (hαd m) (fun s hs => hKU (hαK m s hs))
-      ((hαd n).mono hsub) (fun s hs => hKU (hαK n s (hsub hs)))
-      ((hα0 m).trans (hα0 n).symm)
+      ((hαd n).mono hsub) ((hα0 m).trans (hα0 n).symm)
   obtain ⟨_, _, δ, hδ, _, _, _, _, _, hpl⟩ :=
     exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn hU hv (hKU hx₀) 0
   obtain ⟨β₀, hβ₀0, hβ₀d, _⟩ := hpl x₀ (mem_closedBall_self (by positivity))
@@ -578,7 +599,7 @@ private lemma tendsto_shift_of_tendsto_subseq {v : E → E} {x γ : ℝ → E} {
       simpa only [x_n, Function.comp_def, one_smul] using
         (hx (φ n + s) (hmaps hs)).scomp s hadd_d hmaps
     have hx_n_ball : ∀ s ∈ Icc 0 ε, x_n s ∈ closedBall y r := fun s hs =>
-      ball_subset_closedBall <| hx_n_deriv.mem_ball_of_norm_le hε.le (by linarith)
+      ball_subset_closedBall <| hx_n_deriv.mem_ball_of_norm_le (by linarith)
         (by simpa only [x_n, add_zero] using hn) hnorm hLε s hs
     have hgr := dist_le_of_trajectories_ODE_of_mem (s := fun _ => closedBall y r)
       (fun _ _ => hlip) hx_n_deriv.continuousOn
