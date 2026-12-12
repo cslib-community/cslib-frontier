@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
+import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -41,6 +42,11 @@ backup tables and the causal `PrefixBackup` bridge for `MPC.Protocol 2 noOracleS
   `[Finite (Coins i)]`).
 * A self-message schedule boundary showing `hneq` is needed to rule out sender fallback changes
   under `PrefixBackup.step_const_of_ne_receiver`.
+* Multiparty fail-stop witnesses for `CleveMultiparty`: a 4-party (`n = 2t`, `t = 2`) XOR protocol
+  with internal and cross-coalition rounds exercising `mpc_cleve_two_t_bias`, `protocolOutFailStop`,
+  `protocolOutQuit_length`, `stepsLocalDefaultOut`, and `mpc_cleve_partition_bias` (exact bias
+  `1 / 4` vs. lower bound `1 / 18 ∈ (0, 1)`), plus a 3-party (`m = 3`, `⌈m / 2⌉ = 2`) witness
+  exercising `mpc_cleve_half_corrupt_bias` (lower bound `1 / 14 ∈ (0, 1)`).
 -/
 
 namespace CslibFrontierTests.Crypto.MPCCleveLowerBound
@@ -602,5 +608,197 @@ example :
     final_eq := fun i _ => by
       fin_cases i <;> rfl
   }, rfl, rfl, rfl⟩
+
+/-! ### Multiparty fail-stop witnesses (`CleveMultiparty`) -/
+
+private theorem eval_map_const_of_det {m : ℕ} {sc : Schedule m noOracleSpec} {Coins : Fin m → Type}
+    (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
+    (f : ((i : Fin m) → Bool) → Bool) (b : Bool)
+    (h : ∀ coins, f (protocolOutDet proto (fun _ => ()) coins) = b) :
+    (((proto.evalWith noOracleWorld (fun _ => ())).map fun res => f res.2) true).toReal =
+      if b then 1 else 0 := by
+  rw [Protocol.evalWith_eq]
+  simp_rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map]
+  rw [PMF.map_bind]
+  simp_rw [PMF.pure_map]
+  have hconst : (fun a : (i : Fin m) → Coins i =>
+      PMF.pure (f fun i => proto.outputOfView i
+        { input := (), coins := a i, received := stepsExecDet proto.steps (fun j => ((), a j)) i }))
+      = fun _ => PMF.pure b :=
+    funext fun a => congrArg PMF.pure (h a)
+  rw [hconst, PMF.bind_const]
+  cases b <;> simp
+
+private abbrev seqXor4Schedule : Schedule 4 noOracleSpec :=
+  [.message 1 0 Bool, .message 3 2 Bool, .message 0 2 Bool, .message 2 0 Bool]
+
+private noncomputable def seqXor4Protocol :
+    Protocol 4 noOracleSpec seqXor4Schedule (fun _ => Unit) (fun _ => Bool) (fun _ => Bool) where
+  sampleCoins _ := ProbComp.uniform Bool
+  steps :=
+    .message (fun (_, c₁) => c₁)
+      (.message (fun ((_, c₃), _) => c₃)
+        (.message (fun (((_, c₀), r₁), _) => c₀ ^^ r₁ rfl)
+          (.message (fun ((((_, c₂), _), r₃), _) => c₂ ^^ r₃ rfl)
+            (.done fun i st =>
+              match i with
+              | 0 =>
+                let (((((_, c₀), r₁), _), _), r₂) := st
+                (c₀ ^^ r₁ rfl) ^^ r₂ rfl
+              | 2 =>
+                let (((((_, c₂), _), r₃), r₀), _) := st
+                r₀ rfl ^^ (c₂ ^^ r₃ rfl)
+              | 1 =>
+                let (((((_, c₁), _), _), _), _) := st
+                c₁
+              | 3 =>
+                let (((((_, c₃), _), _), _), _) := st
+                c₃))))
+
+private def seqXor4Quit : QuitMsgs seqXor4Schedule :=
+  (false, (false, (false, (false, ()))))
+
+private theorem seqXor4_failStop_eval (c₀ c₁ c₂ c₃ : Bool) :
+    protocolOutFailStop seqXor4Protocol seqXor4Quit (halfSide 4) 0 (by decide) 2 (by decide)
+        (.condAbort ⟨3, by decide⟩ false)
+        (Fin.cons c₀ (Fin.cons c₁ (Fin.cons c₂ (Fin.cons c₃ fun i => i.elim0)))) =
+      if ((c₀ ^^ c₁) ^^ (c₂ ^^ c₃)) = false then c₀ ^^ c₁ else (c₀ ^^ c₁) ^^ (c₂ ^^ c₃) := by
+  cases c₀ <;> cases c₁ <;> cases c₂ <;> cases c₃ <;> rfl
+
+/-- Concrete `n = 2t` (`t = 2`, 4-party) multiparty witness with internal (`1 → 0`, `3 → 2`) and
+cross-coalition (`0 → 2`, `2 → 0`) rounds: `agree = 1`, `mpc_cleve_two_t_bias` yields a size-2
+corrupt coalition with lower bound `1 / 18 ∈ (0, 1)`, `mpc_cleve_partition_bias` at `p = 1 / 4`
+yields `1 / 36 ∈ (0, 1)`, and explicit strategy `.condAbort ⟨3, _⟩ false` (corrupting `{2, 3}`,
+leaving honest rep `0` outside) achieves exact interactive fail-stop bias `1 / 4`. -/
+example :
+    let hrep₀ : halfSide 4 0 = 0 := by decide
+    let hrep₁ : halfSide 4 2 = 1 := by decide
+    let strat : AbortStrategy seqXor4Schedule.length := .condAbort ⟨3, by decide⟩ false
+    let prob (s : AbortStrategy seqXor4Schedule.length) : ℝ :=
+      (((ProbComp.eval (OracleComp.pi seqXor4Protocol.sampleCoins)).map fun coins =>
+        protocolOutFailStop seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁ s coins)
+        true).toReal
+    (∀ coins, protocolOutQuit seqXor4Protocol seqXor4Quit (fun i => halfSide 4 i == 1) 4 coins 0 =
+        protocolOutDet seqXor4Protocol (fun _ => ()) coins 0) ∧
+      (∀ c₀ c₁, stepsLocalDefaultOut seqXor4Quit (fun i => halfSide 4 i == 0)
+        seqXor4Protocol.steps (fun j _ => ((), if j = 0 then c₀ else c₁)) 0 (by decide) =
+          c₀ ^^ c₁) ∧
+      (strat.corruptCoalition (halfSide 4)).card = 2 ∧
+      strat.honestRep (halfSide 4) 0 2 ∉ strat.corruptCoalition (halfSide 4) ∧
+      (∃ s, (s.corruptCoalition (halfSide 4)).card = 2 ∧
+        s.honestRep (halfSide 4) 0 2 ∉ s.corruptCoalition (halfSide 4) ∧
+        (1 / 18 : ℝ) ≤ |prob s - 1 / 2|) ∧
+      |prob strat - 1 / 2| = 1 / 4 ∧
+      (∃ s, (1 / 36 : ℝ) ≤ |prob s - 1 / 4|) := by
+  intro hrep₀ hrep₁ strat prob
+  have hagree : (((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 0 = res.2 2)) true).toReal = 1 := by
+    simpa using eval_map_const_of_det seqXor4Protocol (fun out => decide (out 0 = out 2)) true
+      fun _ => decide_eq_true rfl
+  have hdis : (((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 0 ≠ res.2 2)) true).toReal = 0 := by
+    simpa using eval_map_const_of_det seqXor4Protocol (fun out => decide (out 0 ≠ out 2)) false
+      fun _ => decide_eq_false (not_not.mpr rfl)
+  have htwo : ∃ s, (s.corruptCoalition (halfSide 4)).card = 2 ∧
+      s.honestRep (halfSide 4) 0 2 ∉ s.corruptCoalition (halfSide 4) ∧
+      (1 / 18 : ℝ) ≤ |prob s - 1 / 2| := by
+    rcases mpc_cleve_two_t_bias (t := 2) (by omega) seqXor4Protocol seqXor4Quit with
+      ⟨s, hcard, hmem, hbound⟩
+    refine ⟨s, hcard, hmem, ?_⟩
+    change ((((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 0 = res.2 2)) true).toReal - 1 / 2) /
+        (2 * seqXor4Schedule.length + 1 : ℝ) ≤ |prob s - 1 / 2| at hbound
+    have hnum : ((((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 0 = res.2 2)) true).toReal - 1 / 2) /
+        (2 * seqXor4Schedule.length + 1 : ℝ) = 1 / 18 := by
+      rw [hagree]
+      norm_num [seqXor4Schedule]
+    rwa [hnum] at hbound
+  have hpart : ∃ s, (1 / 36 : ℝ) ≤ |prob s - 1 / 4| := by
+    rcases mpc_cleve_partition_bias seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁
+      (1 / 4) with ⟨s, hbound⟩
+    refine ⟨s, ?_⟩
+    have hnum : (1 - 2 * (((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 0 ≠ res.2 2)) true).toReal - |2 * (1 / 4 : ℝ) - 1|) /
+        (4 * seqXor4Schedule.length + 2 : ℝ) = 1 / 36 := by
+      rw [hdis]
+      norm_num [seqXor4Schedule]
+    rwa [hnum] at hbound
+  have habort : prob strat = 3 / 4 := by
+    dsimp only [prob, strat]
+    have hpi : ProbComp.eval (OracleComp.pi seqXor4Protocol.sampleCoins) =
+        (uniformOfFintype Bool).bind fun c₀ =>
+          (uniformOfFintype Bool).bind fun c₁ =>
+            (uniformOfFintype Bool).bind fun c₂ =>
+              (uniformOfFintype Bool).bind fun c₃ =>
+                PMF.pure
+                  (Fin.cons c₀ (Fin.cons c₁ (Fin.cons c₂ (Fin.cons c₃ fun i => i.elim0)))) := by
+      simp only [seqXor4Protocol, OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_uniform,
+        pmf_norm]
+    rw [hpi, PMF.map_bind, bind_apply_toReal]
+    simp_rw [PMF.map_bind, bind_apply_toReal, PMF.pure_map, seqXor4_failStop_eval]
+    simp
+    norm_num
+  refine ⟨fun coins => protocolOutQuit_length seqXor4Protocol seqXor4Quit _ coins 0,
+    fun c₀ c₁ => by cases c₀ <;> cases c₁ <;> rfl,
+    by decide, strat.honestRep_notMem_corruptCoalition (halfSide 4) hrep₀ hrep₁, htwo, ?_, hpart⟩
+  rw [habort]
+  norm_num
+
+private abbrev seqXor3Schedule : Schedule 3 noOracleSpec :=
+  [.message 1 0 Bool, .message 0 2 Bool, .message 2 0 Bool]
+
+private noncomputable def seqXor3Protocol :
+    Protocol 3 noOracleSpec seqXor3Schedule (fun _ => Unit) (fun _ => Bool) (fun _ => Bool) where
+  sampleCoins _ := ProbComp.uniform Bool
+  steps :=
+    .message (fun (_, c₁) => c₁)
+      (.message (fun ((_, c₀), r₁) => c₀ ^^ r₁ rfl)
+        (.message (fun (((_, c₂), _), _) => c₂)
+          (.done fun i st =>
+            match i with
+            | 0 =>
+              let ((((_, c₀), r₁), _), r₂) := st
+              (c₀ ^^ r₁ rfl) ^^ r₂ rfl
+            | 2 =>
+              let ((((_, c₂), _), r₀), _) := st
+              r₀ rfl ^^ c₂
+            | 1 =>
+              let ((((_, c₁), _), _), _) := st
+              c₁)))
+
+private def seqXor3Quit : QuitMsgs seqXor3Schedule :=
+  (false, (false, (false, ())))
+
+/-- Odd-`m` (`m = 3`, `⌈3 / 2⌉ = 2`) multiparty witness exercising `mpc_cleve_half_corrupt_bias`:
+coalition size `≤ 2`, honest representative outside the coalition, and non-trivial lower bound
+`(1 - 1 / 2) / (2 * 3 + 1) = 1 / 14 ∈ (0, 1)`. -/
+example :
+    let hrep₀ : halfSide 3 0 = 0 := by decide
+    let hrep₁ : halfSide 3 2 = 1 := by decide
+    ∃ s : AbortStrategy seqXor3Schedule.length,
+      (s.corruptCoalition (halfSide 3)).card ≤ 2 ∧
+        s.honestRep (halfSide 3) 0 2 ∉ s.corruptCoalition (halfSide 3) ∧
+        (1 / 14 : ℝ) ≤
+          |(((ProbComp.eval (OracleComp.pi seqXor3Protocol.sampleCoins)).map fun coins =>
+            protocolOutFailStop seqXor3Protocol seqXor3Quit (halfSide 3) 0 hrep₀ 2 hrep₁ s
+              coins) true).toReal - 1 / 2| := by
+  intro hrep₀ hrep₁
+  have hagree : (((seqXor3Protocol.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 0 = res.2 2)) true).toReal = 1 := by
+    simpa using eval_map_const_of_det seqXor3Protocol (fun out => decide (out 0 = out 2)) true
+      fun _ => decide_eq_true rfl
+  rcases mpc_cleve_half_corrupt_bias (m := 3) (by omega) seqXor3Protocol seqXor3Quit with
+    ⟨s, hcard, hmem, hbound⟩
+  refine ⟨s, hcard, hmem, ?_⟩
+  change ((((seqXor3Protocol.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 0 = res.2 2)) true).toReal - 1 / 2) /
+      (2 * seqXor3Schedule.length + 1 : ℝ) ≤ _ at hbound
+  have hnum : ((((seqXor3Protocol.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 0 = res.2 2)) true).toReal - 1 / 2) /
+      (2 * seqXor3Schedule.length + 1 : ℝ) = 1 / 14 := by
+    rw [hagree]
+    norm_num [seqXor3Schedule]
+  rwa [hnum] at hbound
 
 end CslibFrontierTests.Crypto.MPCCleveLowerBound
