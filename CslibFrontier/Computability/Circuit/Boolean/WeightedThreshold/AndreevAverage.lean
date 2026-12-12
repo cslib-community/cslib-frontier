@@ -375,11 +375,11 @@ theorem mem_window_of_tableScore_and_blockSum_lt {b m B : ℕ} {S : Finset (Fin 
       Int.cast_natCast, Nat.cast_mul, Nat.cast_ofNat] <;>
     constructor <;> linarith
 
-/-- **Hoeffding union bound on out-of-window inputs**: for any `t ≥ 0` with `3 * t + 1 / 2 ≤ B`,
-at most `#(andreevPrefixSubsets b r) * 2 * 2 ^ (2 ^ b + b * m) *
+/-- **Hoeffding union bound on out-of-window inputs**: for `0 < b`, `0 < m`, and any `t ≥ 0` with
+`3 * t + 1 / 2 ≤ B`, at most `#(andreevPrefixSubsets b r) * 2 * 2 ^ (2 ^ b + b * m) *
 (exp (-(2 * t ^ 2 / 2 ^ b)) + exp (-(2 * t ^ 2 / (b * m))))` inputs `w` violate
 `andreevInWindow b m r B w`. -/
-theorem card_not_andreevInWindow_le (b m r B : ℕ) {t : ℝ} (ht : 0 ≤ t)
+theorem card_not_andreevInWindow_le (b m r B : ℕ) (hb : 0 < b) (hm : 0 < m) {t : ℝ} (ht : 0 ≤ t)
     (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
     (#{w : BitString (2 ^ b + b * m) | ¬ andreevInWindow b m r B w} : ℝ) ≤
       #(andreevPrefixSubsets b r) * (2 * 2 ^ (2 ^ b + b * m)) *
@@ -398,22 +398,22 @@ theorem card_not_andreevInWindow_le (b m r B : ℕ) {t : ℝ} (ht : 0 ≤ t)
   refine ((Nat.cast_le (α := ℝ).mpr hcard).trans ((Nat.cast_sum _ _).trans_le (sum_le_sum
     fun S _ => (Nat.cast_add _ _).trans_le (add_le_add
       (card_filter_le_abs_andreevTableScore b m S ht)
-      (card_filter_le_abs_andreevBlockSum_sub_half_bm b m S ht))))).trans_eq ?_
+      (card_filter_le_abs_andreevBlockSum_sub_half_bm b m hb hm S ht))))).trans_eq ?_
   simp only [sum_const, nsmul_eq_mul]; ring
 
 /-- **High-probability `(1 - δ)`-agreement depth-two threshold circuit upper bound (`r = b`)**:
-`andreevWindowedCircuit b m b B` has `4 * 2 ^ b * B + 1` gates and depth at most `2`, and disagrees
-with `Boolean.andreev b m` on at most
+for `0 < b` and `0 < m`, `andreevWindowedCircuit b m b B` has `4 * 2 ^ b * B + 1` gates and depth
+at most `2`, and disagrees with `Boolean.andreev b m` on at most
 `2 ^ b * (2 * 2 ^ (2 ^ b + b * m)) * (exp (-(2 * t ^ 2 / 2 ^ b)) + exp (-(2 * t ^ 2 / (b * m))))`
 inputs whenever `0 ≤ t` and `3 * t + 1 / 2 ≤ B`. -/
-theorem card_eval_andreevWindowedCircuit_self_ne_le (b m B : ℕ) (o : Fin 1)
-    {t : ℝ} (ht : 0 ≤ t) (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
+theorem card_eval_andreevWindowedCircuit_self_ne_le (b m B : ℕ) (hb : 0 < b) (hm : 0 < m)
+    (o : Fin 1) {t : ℝ} (ht : 0 ≤ t) (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
     (#{w : BitString (2 ^ b + b * m) |
       (andreevWindowedCircuit b m b B).eval interpretation w o ≠ andreev b m w} : ℝ) ≤
       2 ^ b * (2 * 2 ^ (2 ^ b + b * m)) *
         (exp (-(2 * t ^ 2 / (2 ^ b : ℝ))) + exp (-(2 * t ^ 2 / (b * m : ℝ)))) := by
   refine ((Nat.cast_le.mpr (card_le_card fun w hw => ?_)).trans
-    (card_not_andreevInWindow_le b m b B ht hB)).trans_eq
+    (card_not_andreevInWindow_le b m b B hb hm ht hB)).trans_eq
     (by rw [card_andreevPrefixSubsets le_rfl, Nat.cast_pow, Nat.cast_ofNat])
   simp only [mem_filter, mem_univ, true_and] at hw ⊢
   exact fun hin => hw (eval_andreevWindowedCircuit_self_eq_andreev_of_inWindow hin o)
@@ -430,14 +430,14 @@ theorem card_andreevSubcubeEval_eq_le_card_eval_andreevWindowedCircuit_add (b m 
     (fun hin => (eval_andreevWindowedCircuit_eq_subcubeEval_of_inWindow hin o).trans hw) id
 
 /-- **Average-case `(1 / 2 + ε)`-correlation depth-two threshold circuit upper bound (`r < b`)**:
-for `r < b`, `0 ≤ t`, and `3 * t + 1 / 2 ≤ B`, `andreevWindowedCircuit b m r B` has
+for `r < b`, `0 < m`, `0 ≤ t`, and `3 * t + 1 / 2 ≤ B`, `andreevWindowedCircuit b m r B` has
 `4 * 2 ^ r * B + 1` gates and depth at most `2`, and agrees with `Boolean.andreev b m` on at least
 `2 ^ (2 ^ b + b * m) / 2 + 2 ^ (2 ^ b + b * m - (2 ^ (b - r) - 1)) *
   (2 ^ (b - r) - 1).choose (2 ^ (b - r - 1) - 1) / 2 -
   2 ^ r * (2 * 2 ^ (2 ^ b + b * m)) * (exp (-(2 * t ^ 2 / 2 ^ b)) + exp (-(2 * t ^ 2 / (b * m))))`
 inputs. -/
 theorem card_eval_andreevWindowedCircuit_eq_andreev_ge {b r : ℕ} (hr : r < b) (m B : ℕ)
-    (o : Fin 1) {t : ℝ} (ht : 0 ≤ t) (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
+    (hm : 0 < m) (o : Fin 1) {t : ℝ} (ht : 0 ≤ t) (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
     (2 ^ (2 ^ b + b * m) : ℝ) / 2 +
       (2 ^ (2 ^ b + b * m - (2 ^ (b - r) - 1)) : ℝ) *
         ((2 ^ (b - r) - 1).choose (2 ^ (b - r - 1) - 1) : ℝ) / 2 -
@@ -448,7 +448,7 @@ theorem card_eval_andreevWindowedCircuit_eq_andreev_ge {b r : ℕ} (hr : r < b) 
   have hsplit := Nat.cast_le (α := ℝ).mpr
     (card_andreevSubcubeEval_eq_le_card_eval_andreevWindowedCircuit_add b m r B o)
   rw [Nat.cast_add] at hsplit
-  have htail := card_not_andreevInWindow_le b m r B ht hB
+  have htail := card_not_andreevInWindow_le b m r B (Nat.zero_lt_of_lt hr) hm ht hB
   rw [card_andreevPrefixSubsets hr.le, Nat.cast_pow, Nat.cast_ofNat] at htail
   linarith [cast_two_mul_card_andreevSubcubeEval_eq_andreev hr m]
 
@@ -487,16 +487,16 @@ theorem two_pow_mul_le_card_andreevSubcubeEval_eq_andreev {b r : ℕ} (hr : r < 
     two_pow_mul_half_add_le_two_pow_add_choose hr m]
 
 /-- Closed-form square-root correlation lower bound for `andreevWindowedCircuit b m r B` when
-`r < b`, combining `card_eval_andreevWindowedCircuit_eq_andreev_ge` with the central binomial
-lower bound `pow_two_mul_sub_one_sq_le`. -/
+`r < b` and `0 < m`, combining `card_eval_andreevWindowedCircuit_eq_andreev_ge` with the central
+binomial lower bound `pow_two_mul_sub_one_sq_le`. -/
 theorem card_eval_andreevWindowedCircuit_eq_andreev_ge_sqrt {b r : ℕ} (hr : r < b) (m B : ℕ)
-    (o : Fin 1) {t : ℝ} (ht : 0 ≤ t) (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
+    (hm : 0 < m) (o : Fin 1) {t : ℝ} (ht : 0 ≤ t) (hB : 3 * t + 1 / 2 ≤ (B : ℝ)) :
     (2 ^ (2 ^ b + b * m) : ℝ) * (1 / 2 + 1 / (2 * Real.sqrt (2 * 2 ^ (b - r)))) -
       2 ^ r * (2 * 2 ^ (2 ^ b + b * m)) *
         (exp (-(2 * t ^ 2 / (2 ^ b : ℝ))) + exp (-(2 * t ^ 2 / (b * m : ℝ)))) ≤
       (#{w : BitString (2 ^ b + b * m) |
         (andreevWindowedCircuit b m r B).eval interpretation w o = andreev b m w} : ℝ) :=
   (sub_le_sub_right (two_pow_mul_half_add_le_two_pow_add_choose hr m) _).trans
-    (card_eval_andreevWindowedCircuit_eq_andreev_ge hr m B o ht hB)
+    (card_eval_andreevWindowedCircuit_eq_andreev_ge hr m B hm o ht hB)
 
 end Cslib.Circuits.Boolean.WeightedThreshold
