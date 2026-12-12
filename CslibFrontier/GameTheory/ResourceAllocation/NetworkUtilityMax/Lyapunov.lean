@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
@@ -413,22 +414,5 @@ theorem tendsto_zero_of_lyapunov_pointwise_le_neg {L : Type*} [Fintype L]
   have hneg_int : IntervalIntegrable (fun s => -φ s) volume a b :=
     (hφ_cont.mono fun s (hs : s ∈ uIcc a b) => (le_min ha hb).trans hs.1).neg.intervalIntegrable
   exact intervalIntegral.integral_mono_on hab hint hneg_int fun s hs => hdecay s (ha.trans hs.1)
-
-/-- Uniform continuity on `s` of a map into a product follows from that of each coordinate. -/
-theorem uniformContinuousOn_pi {ι α : Type*} {β : ι → Type*} [UniformSpace α]
-    [∀ i, UniformSpace (β i)] {f : α → ∀ i, β i} {s : Set α}
-    (h : ∀ i, UniformContinuousOn (fun a => f a i) s) : UniformContinuousOn f s := by
-  simp only [uniformContinuousOn_iff_restrict] at h ⊢
-  exact uniformContinuous_pi.mpr h
-
-/-- If `f` eventually stays in a compact set `K` on which `Φ` is continuous and vanishes only at
-`a`, then `Φ ∘ f → 0` forces `f → a`. -/
-theorem tendsto_of_tendsto_comp_zero {ι E : Type*} [TopologicalSpace E] {l : Filter ι}
-    {f : ι → E} {Φ : E → ℝ} {K : Set E} {a : E} (hK : IsCompact K) (hΦ : ContinuousOn Φ K)
-    (hzero : ∀ y ∈ K, Φ y = 0 → y = a) (hf : ∀ᶠ t in l, f t ∈ K)
-    (hlim : Tendsto (fun t => Φ (f t)) l (𝓝 0)) : Tendsto f l (𝓝 a) :=
-  hK.tendsto_nhds_of_unique_mapClusterPt hf fun y hy hclus => hzero y hy <| eq_of_nhds_neBot <|
-    (hclus.tendsto_comp' ((hΦ y hy).mono_left
-      (inf_le_inf_left _ (tendsto_principal.mpr hf)))).clusterPt.mono hlim
 
 end Cslib.GameTheory

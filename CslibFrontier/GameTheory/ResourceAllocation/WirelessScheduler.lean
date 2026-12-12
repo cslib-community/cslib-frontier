@@ -10,13 +10,10 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Compactness.Compact
 
 /-!
 # Wireless Max-Weight trajectory existence, Cesàro optimality, and approximate scheduling

@@ -14,12 +14,8 @@ import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -152,10 +148,6 @@ section NashEquilibrium
 
 variable [Fintype ι] [DecidableEq ι]
 
-private theorem sum_update_eq_add_erase (w : ι → ℝ) (i : ι) (t : ℝ) :
-    ∑ j, Function.update w i t j = t + ∑ j ∈ Finset.univ.erase i, w j := by
-  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ z => z)]
-
 /-- At any Nash equilibrium with strictly increasing utilities and positive capacity, the sum of
 all *other* users' bids is strictly positive for every user `i` (so at least two users bid
 strictly positively; in particular, no Nash equilibrium exists with a single user). -/
@@ -169,7 +161,7 @@ theorem IsNashEquilibrium.sum_erase_pos {G : KellyGame ι} (hC : 0 < G.capacity)
   have hupd_alloc : ∀ t : ℝ, 0 < t → G.allocation (Function.update w i t) i = G.capacity :=
     fun t ht => by
       have hsum : ∑ j, Function.update w i t j = t := by
-        rw [sum_update_eq_add_erase, hzero, add_zero]
+        rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ z => z), hzero, add_zero]
       simp only [allocation, Function.update_self, hsum, mul_div_cancel_right₀ _ ht.ne']
   rcases eq_or_lt_of_le (hw i) with hwi0 | hwi_pos
   · have hsum0 : ∑ j, w j = 0 := hsum_w.trans hwi0.symm
@@ -243,7 +235,8 @@ private theorem strictConcaveOn_userPayoff {C s : ℝ} {u : ℝ → ℝ} (hC : 0
 private theorem payoff_update_eq (G : KellyGame ι) (w : ι → ℝ) (i : ι) (t : ℝ) :
     G.payoff (Function.update w i t) i =
       G.utility i (G.capacity * t / (t + ∑ j ∈ Finset.univ.erase i, w j)) - t := by
-  simp only [payoff, allocation, Function.update_self, sum_update_eq_add_erase]
+  simp only [payoff, allocation, Function.update_self,
+    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ z => z)]
 
 private theorem hasDerivWithinAt_userPayoff {C s t : ℝ} {u : ℝ → ℝ} (hC : 0 < C) (hs : 0 < s)
     (ht : 0 ≤ t) (hu : IsAdmissibleUtility u) :
@@ -251,8 +244,9 @@ private theorem hasDerivWithinAt_userPayoff {C s t : ℝ} {u : ℝ → ℝ} (hC 
       (derivWithin u (Ici 0) (C * t / (t + s)) * (C * s / (t + s) ^ 2) - 1) (Ici 0) t := by
   have hmaps : MapsTo (fun x : ℝ => C * x / (x + s)) (Ici 0) (Ici 0) := fun x hx =>
     div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
-  exact ((hu.hasDerivWithinAt (hmaps ht)).comp t (hasDerivAt_propAlloc hs ht).hasDerivWithinAt
-    hmaps).sub (hasDerivAt_id' t).hasDerivWithinAt
+  exact ((hu.hasDerivWithinAt (hmaps ht)).comp t
+    (hasDerivAt_propAlloc (by linarith)).hasDerivWithinAt hmaps).sub
+    (hasDerivAt_id' t).hasDerivWithinAt
 
 /-- **Strict concavity of single-user payoff** ([RoughgardenTardos2007], §17.2.4, p. 453 and
 Exercise 17.4, p. 459): for `C > 0`, an admissible utility `G.utility i`, and competing bids with

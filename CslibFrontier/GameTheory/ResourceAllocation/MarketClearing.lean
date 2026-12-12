@@ -12,11 +12,6 @@ public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Characterization
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.FunctionalForm
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Convex.Mul
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp

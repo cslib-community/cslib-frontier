@@ -15,13 +15,10 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
@@ -29,9 +26,6 @@ import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Kelly resource allocation model, simplex KKT, and competitive equilibrium
@@ -261,11 +255,11 @@ theorem strictConcaveOn_propAlloc {C s : ℝ} (hC : 0 < C) (hs : 0 < s) :
   linarith
 
 /-- Derivative of the single-variable proportional allocation response `x ↦ C * x / (x + s)` at
-`t ≥ 0` when competing bids `s > 0`. -/
-theorem hasDerivAt_propAlloc {C s t : ℝ} (hs : 0 < s) (ht : 0 ≤ t) :
+any `t` with `t + s ≠ 0`. -/
+theorem hasDerivAt_propAlloc {C s t : ℝ} (hts : t + s ≠ 0) :
     HasDerivAt (fun x : ℝ => C * x / (x + s)) (C * s / (t + s) ^ 2) t := by
   refine (((hasDerivAt_id' t).const_mul C).div ((hasDerivAt_id' t).add_const s)
-    (by linarith)).congr_deriv ?_
+    hts).congr_deriv ?_
   ring
 
 /-- Every positive-slope linear utility `x ↦ a * x` (`0 < a`) satisfies `IsAdmissibleUtility`. -/
@@ -351,19 +345,6 @@ theorem isCompact_isFeasibleAllocation {G : KellyGame ι} :
     IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} :=
   isCompact_nonneg_sum_le G.capacity
 
-/-- Boundedness above of the others' aggregate welfare `∑_{j ≠ i} U_j(x_j)` over the feasible
-allocation simplex for continuous utilities on `[0, C]`. -/
-theorem bddAbove_erase_welfare [DecidableEq ι] {G : KellyGame ι}
-    (hcont : ∀ j, ContinuousOn (G.utility j) (Icc 0 G.capacity)) (i : ι) :
-    BddAbove ((fun x : ι → ℝ => ∑ j ∈ Finset.univ.erase i, G.utility j (x j)) ''
-      {x | G.IsFeasibleAllocation x}) := by
-  have hsum_cont : ContinuousOn (fun x : ι → ℝ => ∑ j ∈ Finset.univ.erase i, G.utility j (x j))
-      {x | G.IsFeasibleAllocation x} :=
-    continuousOn_finsetSum _ fun j _ =>
-      (hcont j).comp (continuous_apply j).continuousOn fun x hx =>
-        ⟨hx.1 j, G.isFeasibleAllocation_le_capacity hx j⟩
-  exact (isCompact_isFeasibleAllocation.image_of_continuousOn hsum_cont).bddAbove
-
 private theorem nonempty_feasibleAllocation {G : KellyGame ι} (hC : 0 ≤ G.capacity) :
     ({d : ι → ℝ | G.IsFeasibleAllocation d}).Nonempty :=
   ⟨0, fun _ => le_rfl, by simp [hC]⟩
@@ -379,12 +360,6 @@ theorem exists_simplex_maximizer {G : KellyGame ι} (hC : 0 ≤ G.capacity)
       (hcont i).comp (continuous_apply i).continuousOn fun d hd =>
         ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩
   exact ⟨d, hd, fun x hx => hmax hx⟩
-
-private theorem sum_comp_update_eq [DecidableEq ι] (g : ι → ℝ → ℝ) (d : ι → ℝ)
-    (i₀ : ι) (v : ℝ) :
-    ∑ i, g i (Function.update d i₀ v i) = ∑ i, g i (d i) - g i₀ (d i₀) + g i₀ v := by
-  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i₀) g,
-    Finset.sum_erase_eq_sub (Finset.mem_univ i₀), add_comm]
 
 /-- Any maximizer of a strictly increasing separable objective on the feasible simplex exhausts the
 resource capacity. -/
@@ -406,14 +381,15 @@ theorem simplex_maximizer_sum_eq_capacity [Nonempty ι] {G : KellyGame ι}
         linarith [hd.1 i]
       · simp only [x, Function.update_of_ne hi]
         exact hd.1 i
-    · linarith [sum_comp_update_eq (fun _ t => t) d i₀ (d i₀ + δ)]
+    · linarith [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i₀) (fun _ t => t) d
+        (d i₀ + δ)]
   have hdi₀ : d i₀ ∈ Icc 0 G.capacity := ⟨hd.1 i₀, G.isFeasibleAllocation_le_capacity hd i₀⟩
   have hxi₀ : d i₀ + δ ∈ Icc 0 G.capacity :=
     ⟨by linarith [hd.1 i₀],
       by linarith [Finset.add_sum_erase Finset.univ d (Finset.mem_univ i₀),
         Finset.sum_nonneg (s := Finset.univ.erase i₀) fun j _ => hd.1 j]⟩
   have hle := hmax x hx_feas
-  rw [sum_comp_update_eq f d i₀ (d i₀ + δ)] at hle
+  rw [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i₀) f d (d i₀ + δ)] at hle
   linarith [hmono i₀ hdi₀ hxi₀ (lt_add_of_pos_right (d i₀) (sub_pos.mpr hlt))]
 
 /-- Pairwise first-order optimality condition on the simplex: at a social optimum `d`, if user `i`
@@ -458,12 +434,15 @@ theorem IsSocialOptimum.swap_deriv_le {G : KellyGame ι} {d : ι → ℝ} (hd : 
           · simp only [x, d₁, Function.update_of_ne hkj, Function.update_self]
             linarith [ht.2]
           · simpa only [x, d₁, Function.update_of_ne hkj, Function.update_of_ne hki] using hd.1.1 k
-      · have h1 := sum_comp_update_eq (fun _ z => z) d₁ j (d j + t)
-        rw [hd₁j, sum_comp_update_eq (fun _ z => z) d i (d i - t)] at h1
+      · have h1 := Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ j) (fun _ z => z)
+          d₁ (d j + t)
+        rw [hd₁j, Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i) (fun _ z => z)
+          d (d i - t)] at h1
         linarith [hd.1.2]
     have hle := hd.2 x hx_feas
-    have h1 := sum_comp_update_eq G.utility d₁ j (d j + t)
-    rw [hd₁j, sum_comp_update_eq G.utility d i (d i - t)] at h1
+    have h1 := Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ j) G.utility d₁ (d j + t)
+    rw [hd₁j, Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i) G.utility d (d i - t)]
+      at h1
     simp only [welfare, φ, sub_zero, add_zero] at hle ⊢
     linarith
   linarith [hasDerivWithinAt_nonpos_of_eventually_le hφ_deriv

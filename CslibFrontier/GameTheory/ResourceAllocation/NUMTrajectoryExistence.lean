@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax
-public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.Basic
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.CompactSelection
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Global trajectory existence and uniqueness for projected dual congestion control

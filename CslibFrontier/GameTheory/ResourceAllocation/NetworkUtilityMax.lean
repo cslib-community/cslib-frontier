@@ -12,13 +12,8 @@ public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Dual
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Lyapunov
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.PropFair
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Module.FiniteDimension
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Multi-link network utility maximization, dual congestion control, and wireless Max-Weight

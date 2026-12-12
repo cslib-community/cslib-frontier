@@ -10,18 +10,11 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Core
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Weighted proportional fairness and myopic bid alignment in multi-link NUM

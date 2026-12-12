@@ -12,11 +12,7 @@ import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.Continuous
 import Mathlib.Analysis.Convex.Deriv
@@ -24,7 +20,6 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Johari–Tsitsiklis characterization of regular smooth market-clearing mechanisms
@@ -292,7 +287,7 @@ theorem IsRegularMarketClearing.isMarketNashEquilibrium_iff_kkt
       (hD.concaveOn_payoff_nonneg_fintype hcard hC (hU i) hθ0
         ⟨k₀, Finset.ne_of_mem_erase hk₀_mem, hk₀_nz⟩).congr fun x hx => hpay_upd x hx
     have hfrac : HasDerivAt (fun x : ℝ => C * x / (x + s)) (C * s / (θ i + s) ^ 2) (θ i) :=
-      KellyGame.hasDerivAt_propAlloc hs (hθ0 i)
+      KellyGame.hasDerivAt_propAlloc (hW_eq ▸ hW_pos.ne')
     have hmaps : MapsTo (fun x : ℝ => C * x / (x + s)) (Ici 0) (Ici 0) := fun x hx =>
       div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
     have hdΛ : HasDerivAt Λ (deriv Λ ((θ i + s) / C)) ((θ i + s) / C) :=
@@ -474,18 +469,18 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
       gap i μ₂ x < gap i μ₁ x := fun i x hx μ₁ μ₂ hμ₁ hlt => by
     have hμ₂ := hμ₁.trans hlt
     have hΛlt := hD.invPriceScale_strictMonoOn hμ₁ hμ₂ hlt
-    have hd₁ : 0 < deriv Λ μ₁ := by
-      nlinarith [hD.invPriceScale_le_mul_deriv hμ₁, (hD.invPriceScale_spec hμ₁).1]
-    have hPlt : μ₁ * deriv Λ μ₁ < μ₂ * deriv Λ μ₂ := by
-      have hmono := hΛ_conv.monotoneOn_deriv
-        (fun z hz => hΛ_diff.differentiableAt (Ioi_mem_nhds hz)) hμ₁ hμ₂ hlt.le
-      nlinarith [mul_le_mul_of_nonneg_left hmono hμ₂.le]
+    have hd₁ : 0 < deriv Λ μ₁ := pos_of_mul_pos_right
+      ((hD.invPriceScale_spec hμ₁).1.trans_le (hD.invPriceScale_le_mul_deriv hμ₁)) hμ₁.le
+    have hPlt : μ₁ * deriv Λ μ₁ < μ₂ * deriv Λ μ₂ :=
+      (mul_lt_mul_of_pos_right hlt hd₁).trans_le <| mul_le_mul_of_nonneg_left
+        (hΛ_conv.monotoneOn_deriv (fun z hz => hΛ_diff.differentiableAt (Ioi_mem_nhds hz))
+          hμ₁ hμ₂ hlt.le) hμ₂.le
     have hw1 : 0 ≤ 1 - x / C := sub_nonneg.2 ((div_le_one hC).2 hx.2)
     simp only [gap]
     rcases (div_nonneg hx.1 hC.le).eq_or_lt with h0 | hpos
     · rw [← h0]
       linarith
-    · nlinarith [mul_le_mul_of_nonneg_right hΛlt.le hw1, mul_lt_mul_of_pos_right hPlt hpos]
+    · linarith [mul_le_mul_of_nonneg_right hΛlt.le hw1, mul_lt_mul_of_pos_right hPlt hpos]
   choose! sol hsol using fun i μ (hμ : 0 < μ) =>
     IsKKTPoint.exists_of_continuousOn (g := gap i μ) hC.le
       ((((hU i).continuousOn_derivWithin.mono Icc_subset_Ici_self).mul (by fun_prop)).sub
@@ -505,14 +500,13 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
   have hm : 0 < m := (hU i₁).derivWithin_pos (by positivity)
   set μ_lo := B (m / 2) / 2
   have hμ_lo : 0 < μ_lo := half_pos (hD.priceScale_pos (half_pos hm))
-  have hΛ2 : Λ (2 * μ_lo) = m / 2 := by
-    rw [show 2 * μ_lo = B (m / 2) by ring]
-    exact hD.invPriceScale_priceScale (half_pos hm)
+  have hΛ2 : Λ (2 * μ_lo) = m / 2 :=
+    (show 2 * μ_lo = B (m / 2) by ring) ▸ hD.invPriceScale_priceScale (half_pos hm)
   have htan : μ_lo * deriv Λ μ_lo ≤ Λ (2 * μ_lo) - Λ μ_lo := by
-    have h := hΛ_conv.neg.le_add_mul_of_hasDerivWithinAt (y := 2 * μ_lo) hμ_lo
-      (by simpa using hμ_lo)
-      ((hΛ_diff _ hμ_lo).differentiableAt (Ioi_mem_nhds hμ_lo)).hasDerivAt.neg.hasDerivWithinAt
-    simp only [Pi.neg_apply] at h
+    have h := hΛ_conv.le_slope_of_hasDerivWithinAt_Ioi (y := 2 * μ_lo) hμ_lo
+      (by simpa using hμ_lo) (by linarith)
+      ((hΛ_diff _ hμ_lo).differentiableAt (Ioi_mem_nhds hμ_lo)).hasDerivAt.hasDerivWithinAt
+    rw [slope_def_field, show 2 * μ_lo - μ_lo = μ_lo by ring, le_div_iff₀ hμ_lo] at h
     linarith
   have hsum_lo : C < ∑ i, sol i μ_lo := by
     have hgt : ∀ i, C / 2 < sol i μ_lo := fun i =>
@@ -521,40 +515,36 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
         linarith [hi₁ i, (hD.invPriceScale_spec hμ_lo).1])
     exact (by cast_nlinarith [hcard] : C ≤ Fintype.card ι * (C / 2)).trans_lt
       (by simpa using Finset.card_mul_lt_sum Finset.univ_nonempty fun i _ => hgt i)
-  obtain ⟨μs, ⟨hμs_pos, hμs⟩, hμs_uniq⟩ := IsKKTPoint.existsUnique_sum_eq hC hsol hgap_anti
+  obtain ⟨μs, ⟨hμs0, hμs⟩, hμs_uniq⟩ := IsKKTPoint.existsUnique_sum_eq hC hsol hgap_anti
     (fun i => hgap_μ i) (fun i x => continuousOn_const.sub
       (((hΛ_conv.continuousOn isOpen_Ioi).mul continuousOn_const).add
         ((continuousOn_id.mul (hΛ_conv.continuousOn_deriv_Ioi hΛ_diff)).mul continuousOn_const)))
     hμ_lo hμ_hi hsum_lo hsum_hi
   set θs : ι → ℝ := fun i => μs * sol i μs
-  have hμ_θs : (∑ i, θs i) / C = μs := by
-    simp only [θs, ← Finset.mul_sum, hμs, mul_div_cancel_right₀ _ hC.ne']
+  have hμ_θs : (∑ i, θs i) / G.capacity = μs := by
+    simp only [θs, ← Finset.mul_sum, hμs, C, mul_div_cancel_right₀ _ hC.ne']
   have halloc : ∀ i, G.allocation θs i = sol i μs := fun i => by
-    rw [G.allocation_eq_div_price hC.ne', KellyGame.price, hμ_θs]
-    exact mul_div_cancel_left₀ _ hμs_pos.ne'
+    rw [G.allocation_eq_div_price hC.ne', KellyGame.price, hμ_θs, mul_div_cancel_left₀ _ hμs0.ne']
   have hkkt := fun θ => hD.isMarketNashEquilibrium_iff_kkt hcard hC hU (θ := θ)
-  refine ⟨θs, (hkkt θs).2 ⟨fun i => mul_nonneg hμs_pos.le (hsol i μs hμs_pos).1.1, fun i => ?_,
-    fun i => by rw [halloc, hμ_θs]; exact sub_nonpos.1 (hsol i μs hμs_pos).2.1,
-    fun i h => by rw [halloc, hμ_θs]; exact sub_eq_zero.1 ((hsol i μs hμs_pos).2.2 (halloc i ▸ h))⟩,
-    fun θ hθ => ?_⟩
+  refine ⟨θs, (hkkt θs).2 ⟨fun i => mul_nonneg hμs0.le (hsol i μs hμs0).1.1, fun i => ?_,
+    fun i => by simpa only [halloc, hμ_θs, C, Λ] using sub_nonpos.1 (hsol i μs hμs0).2.1,
+    fun i h => by
+      simpa only [halloc, hμ_θs, C, Λ] using
+        sub_eq_zero.1 ((hsol i μs hμs0).2.2 (halloc i ▸ h))⟩, fun θ hθ => ?_⟩
   · rw [← Finset.mul_sum, Finset.sum_erase_eq_sub (Finset.mem_univ i), hμs]
-    exact mul_pos hμs_pos (sub_pos.2 ((hsol i μs hμs_pos).lt_of_neg (hgap_anti i _ hμs_pos)
-      ⟨hC.le, le_rfl⟩ hC (hgap_C i hμs_pos)))
+    exact mul_pos hμs0 (sub_pos.2 ((hsol i μs hμs0).lt_of_neg (hgap_anti i _ hμs0)
+      ⟨hC.le, le_rfl⟩ hC (hgap_C i hμs0)))
   obtain ⟨hθ0, herase, hle, heq⟩ := (hkkt θ).1 hθ
   have hW := sum_pos_of_sum_erase_pos hθ0 herase
-  set μ := (∑ j, θ j) / C
-  have hμ : 0 < μ := div_pos hW hC
-  have hd : ∀ i, G.allocation θ i = sol i μ := fun i =>
-    IsKKTPoint.unique (hgap_anti i μ hμ) ⟨⟨G.allocation_nonneg hC.le hθ0 i,
+  have hμ : 0 < G.price θ := div_pos hW hC
+  have hd : ∀ i, G.allocation θ i = sol i (G.price θ) := fun i =>
+    IsKKTPoint.unique (hgap_anti i _ hμ) ⟨⟨G.allocation_nonneg hC.le hθ0 i,
       G.allocation_le_capacity hC.le hθ0 i⟩, sub_nonpos.2 (hle i), fun h => sub_eq_zero.2 (heq i h)⟩
-      (hsol i μ hμ)
-  have hμ_eq : μ = μs := hμs_uniq μ ⟨hμ, by
-    simp only [← hd]
-    exact G.sum_allocation_eq_capacity hW.ne'⟩
-  funext i
-  have h : G.allocation θ i = θ i / μ := G.allocation_eq_div_price hC.ne' i
-  rw [hd i, hμ_eq] at h
-  simp only [θs, h, mul_div_cancel₀ _ hμs_pos.ne']
+      (hsol i _ hμ)
+  have hμ_eq : G.price θ = μs := hμs_uniq _ ⟨hμ, by
+    simpa only [← hd] using G.sum_allocation_eq_capacity hW.ne'⟩
+  exact funext fun i => (div_eq_iff hμs0.ne').mp
+    ((hμ_eq ▸ G.allocation_eq_div_price hC.ne' i).symm.trans (hμ_eq ▸ hd i)) |>.trans (mul_comm _ _)
 
 end NashEquilibrium
 
@@ -676,16 +666,13 @@ theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyBound
   set A := (s + 1) * Λ μ
   have hA_pos : 0 < A := by positivity
   set d₁ := 1 / (s + 1)
-  obtain ⟨n, hn⟩ := exists_nat_gt (max (max s (s ^ 4 / ε)) 2)
-  have hn_gt_s : s < (n : ℝ) := (le_max_left _ _).trans_lt ((le_max_left _ _).trans_lt hn)
-  have hn_gt_err : s ^ 4 / ε < (n : ℝ) :=
-    (le_max_right _ _).trans_lt ((le_max_left _ _).trans_lt hn)
-  have hn2 : 2 ≤ n := by exact_mod_cast ((le_max_right _ _).trans_lt hn).le
-  have hn_pos : (0 : ℝ) < (n : ℝ) := hs_pos.trans hn_gt_s
+  obtain ⟨n, hn_gt_s, hn_gt_err⟩ : ∃ n : ℕ, s < n ∧ s ^ 4 / ε < n :=
+    (exists_nat_gt (max s (s ^ 4 / ε))).imp fun _ h => max_lt_iff.mp h
+  have hn1 : 1 < n := by exact_mod_cast hs_ge.trans_lt hn_gt_s
+  have hn_pos : (0 : ℝ) < n := hs_pos.trans hn_gt_s
   set d := s / ((n : ℝ) * (s + 1))
   set Den := (n : ℝ) * (s + 1) - s
   have hsq_le_den : s ^ 2 ≤ Den := by
-    dsimp only [Den]
     linarith [mul_lt_mul_of_pos_right hn_gt_s (by positivity : (0 : ℝ) < s + 1),
       show s * (s + 1) = s ^ 2 + s by ring]
   have hden_pos : 0 < Den := (sq_pos_of_pos hs_pos).trans_le hsq_le_den
@@ -694,29 +681,24 @@ theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyBound
   have hα_le_A : α ≤ A := by
     have hdiv : s ^ 3 / Den ≤ s := (div_le_iff₀ hden_pos).2 <|
       (show s ^ 3 = s * s ^ 2 by ring) ▸ mul_le_mul_of_nonneg_left hsq_le_den hs_pos.le
-    exact (mul_le_mul_of_nonneg_left (by linarith : 1 + s ^ 3 / Den ≤ s + 1) hΛμ_pos.le).trans_eq
-      (mul_comm _ _)
+    exact (mul_le_mul_of_nonneg_left (by linarith) hΛμ_pos.le).trans_eq (mul_comm _ _)
   set G_inst : KellyGame (Fin (n + 1)) := KellyGame.twoTierLinearGame (0 : Fin (n + 1)) A α
   set alloc : Fin (n + 1) → ℝ := fun r => if r = 0 then d₁ else d
   set θ_inst : Fin (n + 1) → ℝ := fun r => if r = 0 then μ * d₁ else μ * d
   have hU_inst := KellyGame.twoTierLinearGame_admissible (0 : Fin (n + 1)) hA_pos hα_pos
   have hθ0_inst : ∀ r, 0 ≤ θ_inst r := fun r => by
-    dsimp only [θ_inst]
-    split_ifs <;> positivity
-  have hnd : (n : ℝ) * d = s / (s + 1) := by
-    rw [← mul_div_assoc, mul_div_mul_left _ _ hn_pos.ne']
+    by_cases h : r = 0 <;> simp only [θ_inst, h, ↓reduceIte] <;> positivity
+  have hnd : (n : ℝ) * d = s / (s + 1) := by rw [← mul_div_assoc, mul_div_mul_left _ _ hn_pos.ne']
+  have hsum_d : d₁ + (n : ℝ) * d = 1 := by
+    rw [hnd, ← add_div, add_comm, div_self (by positivity)]
   have hsum_θ_arg : μ * d₁ + ((Fintype.card (Fin (n + 1)) - 1 : ℕ) : ℝ) * (μ * d) = μ := by
-    rw [Fintype.card_fin, Nat.add_sub_cancel, show (n : ℝ) * (μ * d) = μ * ((n : ℝ) * d) by ring,
-      hnd]
-    dsimp only [d₁]
-    field_simp [(by positivity : s + 1 ≠ 0)]
-    ring
+    rw [Fintype.card_fin, Nat.add_sub_cancel,
+      show μ * d₁ + (n : ℝ) * (μ * d) = μ * (d₁ + (n : ℝ) * d) by ring, hsum_d, mul_one]
   have hsum_θ_inst : ∑ r, θ_inst r = μ :=
     (KellyGame.twoTierLinearGame_sum_twoTier (0 : Fin (n + 1)) (μ * d₁) (μ * d)).trans hsum_θ_arg
   have halloc_eq : G_inst.allocation θ_inst = alloc := funext fun r => by
     rw [KellyGame.twoTierLinearGame_allocation_twoTier (0 : Fin (n + 1)) A α hsum_θ_arg r]
-    dsimp only [alloc]
-    split_ifs <;> simp [mul_div_cancel_left₀ _ hμ.ne']
+    by_cases h : r = 0 <;> simp [alloc, h, mul_div_cancel_left₀ _ hμ.ne']
   have hne_inst : IsMarketNashEquilibrium D G_inst θ_inst := by
     rw [hD.isMarketNashEquilibrium_iff_kkt (by simp; omega) zero_lt_one hU_inst]
     have hμ_eq : (∑ j, θ_inst j) / G_inst.capacity = μ := by
@@ -736,15 +718,15 @@ theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyBound
         field_simp [hden_pos.ne', (by positivity : s + 1 ≠ 0), hn_pos.ne']
         dsimp only [Den]
         ring
-    refine ⟨hθ0_inst, fun r => ?_, fun r => by rw [hμ_eq]; exact (hfoc r).le,
-      fun r _ => by rw [hμ_eq]; exact hfoc r⟩
-    have hθ_lt : θ_inst r < μ := by
-      dsimp only [θ_inst, d₁, d]
-      split_ifs
-      · exact mul_lt_of_lt_one_right hμ ((div_lt_one (by positivity)).2 (by linarith))
-      · exact mul_lt_of_lt_one_right hμ ((div_lt_one (by positivity)).2
-          (by linarith [mul_lt_mul_of_pos_right hn_gt_s (by positivity : (0 : ℝ) < s + 1),
-            sq_nonneg (s - 1)]))
+    refine ⟨hθ0_inst, fun r => ?_, fun r => by simpa only [hμ_eq, G_inst, Λ] using (hfoc r).le,
+      fun r _ => by simpa only [hμ_eq, G_inst, Λ] using hfoc r⟩
+    have hpos : 0 < d₁ ∧ 0 < d := ⟨by positivity, by positivity⟩
+    have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1.le
+    have hθ_lt : θ_inst r < μ :=
+      (show θ_inst r = μ * alloc r by by_cases h : r = 0 <;> simp [θ_inst, alloc, h]) ▸
+        mul_lt_of_lt_one_right hμ (by
+          by_cases h : r = 0 <;> simp only [alloc, h, ↓reduceIte] <;>
+            linarith [mul_pos hn_pos hpos.2, le_mul_of_one_le_left hpos.2.le h1])
     linarith [Finset.add_sum_erase Finset.univ θ_inst (Finset.mem_univ r)]
   obtain ⟨hopt_inst, hopt_w⟩ :=
     KellyGame.twoTierLinearGame_isSocialOptimum (0 : Fin (n + 1)) hA_pos.le hα_le_A
@@ -755,23 +737,19 @@ theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyBound
     hne_inst.exists_ne_zero, halloc_eq, KellyGame.twoTierLinearGame_welfare_twoTier, hopt_w,
     elasticityEfficiencyBound_def]
   simp only [Fintype.card_fin, Nat.add_sub_cancel]
-  have hratio_eq : (A * d₁ + (n : ℝ) * (α * d)) / A =
-      (2 * s + 1) / (s + 1) ^ 2 + s ^ 4 / ((s + 1) ^ 2 * Den) := by
+  rw [show (A * d₁ + (n : ℝ) * (α * d)) / A =
+      (2 * s + 1) / (s + 1) ^ 2 + s ^ 4 / ((s + 1) ^ 2 * Den) by
     rw [show (n : ℝ) * (α * d) = α * ((n : ℝ) * d) by ring, hnd]
     dsimp only [A, d₁, α]
     field_simp
-    ring
-  change (A * d₁ + (n : ℝ) * (α * d)) / A < (2 * s + 1) / (s + 1) ^ 2 + ε
-  rw [hratio_eq]
-  have herr_lt : s ^ 4 / ((s + 1) ^ 2 * Den) < ε := by
-    rw [div_lt_iff₀ (mul_pos (by positivity) hden_pos)]
-    have hns : (n : ℝ) ≤ Den := by
-      have hge1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-      dsimp only [Den]
-      linarith [le_mul_of_one_le_left hs_pos.le hge1]
-    have h2 : (n : ℝ) ≤ (s + 1) ^ 2 * Den :=
-      hns.trans (le_mul_of_one_le_left hden_pos.le (by linarith [sq_nonneg s]))
-    linarith [mul_le_mul_of_nonneg_left h2 hε.le, (div_lt_iff₀ hε).1 hn_gt_err]
+    ring]
+  have hns : (n : ℝ) ≤ Den := by
+    linarith [le_mul_of_one_le_left hs_pos.le (by exact_mod_cast hn1.le : (1 : ℝ) ≤ n)]
+  have h2 : (n : ℝ) ≤ (s + 1) ^ 2 * Den :=
+    hns.trans (le_mul_of_one_le_left hden_pos.le (by linarith [sq_nonneg s]))
+  have herr_lt : s ^ 4 / ((s + 1) ^ 2 * Den) < ε :=
+    (div_lt_iff₀ (mul_pos (by positivity) hden_pos)).2 <| by
+      linarith [mul_le_mul_of_nonneg_left h2 hε.le, (div_lt_iff₀ hε).1 hn_gt_err]
   linarith
 
 /-- **Upper bound on the efficiency of mechanisms in `𝒟`** ([Johari2007], §21.3,

@@ -9,16 +9,13 @@ module
 
 public import CslibFrontier.GameTheory.ResourceAllocation.SSVCG
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Direct-revelation VCG mechanisms for divisible resource allocation and price discrimination
@@ -206,8 +203,7 @@ theorem divisibleVCG_pivot_apply (C : ℝ) (U : ι → ℝ → ℝ) (i : ι) :
     (divisibleVCG C).pivot i U =
       sSup ((fun x : ι → ℝ => ∑ j ∈ Finset.univ.erase i, U j (x j)) ''
         {x | (⟨C, U⟩ : KellyGame ι).IsFeasibleAllocation x}) := by
-  unfold divisibleVCG
-  rfl
+  unfold divisibleVCG; rfl
 
 /-- The Clarke pivot of `divisibleVCG C` for user `i` is independent of user `i`'s declaration. -/
 theorem divisibleVCG_pivot_update_self (C : ℝ) (U : ι → ℝ → ℝ) (i : ι) (u : ℝ → ℝ) :
@@ -230,7 +226,7 @@ theorem divisibleVCG_payment_nonneg {C : ℝ} (hC : 0 ≤ C) {U : ι → ℝ →
     (hcont : ∀ i, ContinuousOn (U i) (Icc 0 C)) (i : ι) :
     0 ≤ (divisibleVCG C).payment U i := by
   rw [DivisibleGrovesMechanism.payment, sub_nonneg]
-  exact le_csSup (KellyGame.bddAbove_erase_welfare (G := ⟨C, U⟩) hcont i)
+  exact le_csSup (bddAbove_erase_welfare hcont i)
     ⟨(divisibleVCG C).allocation U, (divisibleVCG_allocation_isSocialOptimum hC hcont).1, rfl⟩
 
 /-- **Individual rationality of `divisibleVCG`**: under truthful reporting of continuous utilities
@@ -253,9 +249,7 @@ theorem divisibleVCG_payoff_ge_zero_utility {C : ℝ} (hC : 0 ≤ C) {U : ι →
       · rcases eq_or_ne j i with rfl | hji
         · simp [y]
         · simp [y, hji, hx.1 j]
-      · have hsum_y : ∑ j, y j = ∑ j ∈ Finset.univ.erase i, x j := by
-          simpa [y] using Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ v => v) x 0
-        have hsum_x := Finset.add_sum_erase Finset.univ x (Finset.mem_univ i)
+      · have hsum_y := Finset.sum_apply_update_add_of_mem (Finset.mem_univ i) (fun _ v => v) x 0
         linarith [hx.1 i, hx.2]
     have hmax := hd.2 y hy_feas
     rw [KellyGame.welfare, KellyGame.welfare, Finset.sum_apply_update_of_mem (Finset.mem_univ i) U,
@@ -288,36 +282,32 @@ private theorem priceDiscrim_admissible_and_strictConcave :
   have hfam := isSSVCGSurrogateFamily_mul_log_one_add
   refine ⟨fun i => ?_, fun i => ?_⟩
   · fin_cases i
-    · rw [Fin.zero_eta, priceDiscrimUtilities_zero]
-      exact hfam.admissible 3 (by norm_num)
-    · rw [Fin.mk_one, priceDiscrimUtilities_one]
-      exact hfam.admissible 2 (by norm_num)
+    · rw [Fin.zero_eta, priceDiscrimUtilities_zero]; exact hfam.admissible 3 (by norm_num)
+    · rw [Fin.mk_one, priceDiscrimUtilities_one]; exact hfam.admissible 2 (by norm_num)
   · fin_cases i
-    · rw [Fin.zero_eta, priceDiscrimUtilities_zero]
-      exact hfam.strictConcaveOn 3 (by norm_num)
-    · rw [Fin.mk_one, priceDiscrimUtilities_one]
-      exact hfam.strictConcaveOn 2 (by norm_num)
+    · rw [Fin.zero_eta, priceDiscrimUtilities_zero]; exact hfam.strictConcaveOn 3 (by norm_num)
+    · rw [Fin.mk_one, priceDiscrimUtilities_one]; exact hfam.strictConcaveOn 2 (by norm_num)
 
 private theorem priceDiscrim_isSocialOptimum :
     (⟨3, priceDiscrimUtilities⟩ : KellyGame (Fin 2)).IsSocialOptimum ![2, 1] := by
   obtain ⟨hU, _⟩ := priceDiscrim_admissible_and_strictConcave
   rw [KellyGame.isSocialOptimum_iff_kkt (by norm_num : (0 : ℝ) < 3) hU]
-  have hsum : ∑ i : Fin 2, (![2, 1] : Fin 2 → ℝ) i = 3 := by
-    simp [Fin.sum_univ_two]
-    norm_num
-  have hder : ∀ i : Fin 2,
-      derivWithin (priceDiscrimUtilities i) (Ici 0) ((![2, 1] : Fin 2 → ℝ) i) = 1 := fun i => by
-    fin_cases i
-    · rw [Fin.zero_eta, priceDiscrimUtilities_zero]
-      change derivWithin (fun t => 3 * Real.log (1 + t)) (Ici 0) 2 = 1
+  refine ⟨⟨fun i => by fin_cases i <;> norm_num, by simp [Fin.sum_univ_two]; norm_num⟩,
+    by simp [Fin.sum_univ_two]; norm_num, 1, zero_lt_one, fun i => ?_, fun i _ => ?_⟩
+  · fin_cases i
+    · change derivWithin (fun t => 3 * Real.log (1 + t)) (Ici 0) 2 ≤ 1
       rw [derivWithin_mul_log_one_add 3 (by norm_num)]
       norm_num
-    · rw [Fin.mk_one, priceDiscrimUtilities_one]
-      change derivWithin (fun t => 2 * Real.log (1 + t)) (Ici 0) 1 = 1
+    · change derivWithin (fun t => 2 * Real.log (1 + t)) (Ici 0) 1 ≤ 1
       rw [derivWithin_mul_log_one_add 2 zero_le_one]
       norm_num
-  exact ⟨⟨fun i => by fin_cases i <;> norm_num, hsum.le⟩, hsum, 1, zero_lt_one,
-    fun i => (hder i).le, fun i _ => hder i⟩
+  · fin_cases i
+    · change derivWithin (fun t => 3 * Real.log (1 + t)) (Ici 0) 2 = 1
+      rw [derivWithin_mul_log_one_add 3 (by norm_num)]
+      norm_num
+    · change derivWithin (fun t => 2 * Real.log (1 + t)) (Ici 0) 1 = 1
+      rw [derivWithin_mul_log_one_add 2 zero_le_one]
+      norm_num
 
 private theorem sSup_twoUser_erase {C : ℝ} (hC : 0 ≤ C) {U : Fin 2 → ℝ → ℝ}
     (hmono : ∀ j, StrictMonoOn (U j) (Ici 0)) (i j : Fin 2) (hij : j ≠ i) :
@@ -403,29 +393,6 @@ theorem exists_divisibleVCG_ne_perUnitPrice :
     real_log [h]
   exact ⟨hU, halloc, hpay0, hpay1, hpu0, hpu1, hlt⟩
 
-/-- Bridge between `SSVCGMechanism` on reported profile `θ` and `divisibleVCG M.capacity` on the
-induced surrogate utility profile `fun j => M.surrogate (θ j)`. -/
-private theorem ssvcg_eq_divisibleVCG {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (M : SSVCGMechanism ι) (θ : ι → ℝ) {U : ι → ℝ → ℝ}
-    (hU : (fun j => M.surrogate (θ j)) = U) :
-    M.allocation θ = (divisibleVCG M.capacity).allocation U ∧
-      ∀ i, M.payment θ i = (divisibleVCG M.capacity).payment U i := by
-  have hrep : M.reportedGame θ = ⟨M.capacity, U⟩ := by
-    simp only [SSVCGMechanism.reportedGame, hU]
-  have halloc : M.allocation θ = (divisibleVCG M.capacity).allocation U := by
-    unfold SSVCGMechanism.allocation divisibleVCG
-    dsimp only
-    rw [hrep]
-  refine ⟨halloc, fun i => ?_⟩
-  have hpiv : M.clarkePivot θ i = (divisibleVCG M.capacity).pivot i U := by
-    simp only [SSVCGMechanism.clarkePivot, divisibleVCG, hrep]
-    congr 1
-    exact image_congr fun x _ =>
-      Finset.sum_congr rfl fun j _ => congrFun (congrFun hU j) (x j)
-  simp only [SSVCGMechanism.payment, DivisibleGrovesMechanism.payment, hpiv, halloc]
-  congr 1
-  exact Finset.sum_congr rfl fun j _ => congrFun (congrFun hU j) _
-
 /-- The logarithmic SSVCG mechanism likewise charges strictly distinct per-unit prices on the same
 two-user profile `θ = ![3, 2]` with capacity `3` ([Johari2007], §21.4 and Exercise 21.3). -/
 theorem exists_ssvcg_ne_perUnitPrice :
@@ -435,9 +402,28 @@ theorem exists_ssvcg_ne_perUnitPrice :
     M.payment θ 0 / M.allocation θ 0 < M.payment θ 1 / M.allocation θ 1 := by
   intro M θ
   obtain ⟨_, halloc, _, _, _, _, hlt⟩ := exists_divisibleVCG_ne_perUnitPrice
-  obtain ⟨halloc_eq, hpay_eq⟩ := ssvcg_eq_divisibleVCG M θ (U := priceDiscrimUtilities) <| by
+  have hU_eq : (fun j : Fin 2 => M.surrogate (θ j)) = priceDiscrimUtilities := by
     funext j x
-    fin_cases j <;> simp [M, θ, priceDiscrimUtilities]
+    fin_cases j
+    · simp [M, θ, priceDiscrimUtilities]
+    · simp [M, θ, priceDiscrimUtilities]
+  have hrep : M.reportedGame θ = ⟨3, priceDiscrimUtilities⟩ := by
+    simp only [SSVCGMechanism.reportedGame, M, hU_eq]
+  have halloc_eq : M.allocation θ = (divisibleVCG 3).allocation priceDiscrimUtilities := by
+    unfold SSVCGMechanism.allocation divisibleVCG
+    dsimp only
+    rw [hrep]
+  have hpiv_eq : ∀ i, M.clarkePivot θ i = (divisibleVCG 3).pivot i priceDiscrimUtilities := by
+    intro i
+    simp only [SSVCGMechanism.clarkePivot, divisibleVCG, hrep]
+    congr 1
+    exact image_congr fun x _ =>
+      Finset.sum_congr rfl fun j _ => congrFun (congrFun hU_eq j) (x j)
+  have hpay_eq : ∀ i, M.payment θ i = (divisibleVCG 3).payment priceDiscrimUtilities i :=
+    fun i => by
+    simp only [SSVCGMechanism.payment, DivisibleGrovesMechanism.payment, hpiv_eq, halloc_eq]
+    congr 1
+    exact Finset.sum_congr rfl fun j _ => congrFun (congrFun hU_eq j) _
   refine ⟨halloc_eq.trans halloc, ?_⟩
   simpa only [hpay_eq, halloc_eq, DivisibleGrovesMechanism.perUnitPrice] using hlt
 
@@ -447,36 +433,42 @@ end Exercise21_3
 
 section SSVCGNoDominantStrategy
 
-/-- Corner-allocation criterion for the unit-capacity two-user logarithmic SSVCG mechanism
-`U(x; θ) = θ log (1 + x)`: user `k` receives the entire capacity (`Pi.single k 1`) iff
-`2 * θ j ≤ θ k` for the other user `j ≠ k`. -/
-private theorem logSSVCG_alloc_eq_single_iff {θ : Fin 2 → ℝ} (hθ : ∀ i, 0 < θ i) (k : Fin 2) :
-    (⟨1, fun t x => t * Real.log (1 + x)⟩ : SSVCGMechanism (Fin 2)).allocation θ = Pi.single k 1 ↔
-      ∀ j, j ≠ k → 2 * θ j ≤ θ k := by
-  set M : SSVCGMechanism (Fin 2) := ⟨1, fun t x => t * Real.log (1 + x)⟩
+private theorem logSSVCG_alloc_eq_single_iff {a b : ℝ} (ha : 0 < a) (hb : 0 < b)
+    {i₀ j₀ : Fin 2} (hne : i₀ ≠ j₀) {d : Fin 2 → ℝ} (hdi : d i₀ = 1) (hdj : d j₀ = 0) :
+    ({ capacity := 1, surrogate := fun θ x => θ * Real.log (1 + x) } :
+        SSVCGMechanism (Fin 2)).allocation ![a, b] = d ↔
+      ![a, b] j₀ ≤ ![a, b] i₀ / 2 := by
+  let M : SSVCGMechanism (Fin 2) := ⟨1, fun θ x => θ * Real.log (1 + x)⟩
   have hfam := isSSVCGSurrogateFamily_mul_log_one_add
-  have hadm : ∀ i, IsAdmissibleUtility ((M.reportedGame θ).utility i) :=
-    fun i => hfam.admissible (θ i) (hθ i)
-  constructor
-  · intro heq j hjk
-    have hopt := M.allocation_isSocialOptimum zero_le_one hfam hθ
-    rw [heq, KellyGame.isSocialOptimum_iff_kkt zero_lt_one hadm] at hopt
-    obtain ⟨_, _, μ, _, hle_μ, heq_μ⟩ := hopt
-    have hk := heq_μ k (by simp)
-    have hj := hle_μ j
-    simp only [SSVCGMechanism.reportedGame, M, Pi.single_eq_same, Pi.single_eq_of_ne hjk] at hk hj
-    rw [derivWithin_mul_log_one_add (θ k) zero_le_one] at hk
-    rw [derivWithin_mul_log_one_add (θ j) le_rfl] at hj
-    linarith
-  · intro hdom
-    refine M.allocation_eq_of_isSocialOptimum zero_le_one hfam hθ <|
-      isSocialOptimum_finTwo_single hadm k (half_pos (hθ k)) ?_ fun j hjk => ?_
-    · simp only [SSVCGMechanism.reportedGame, M]
-      rw [derivWithin_mul_log_one_add (θ k) zero_le_one]
-      ring
-    · simp only [SSVCGMechanism.reportedGame, M]
-      rw [derivWithin_mul_log_one_add (θ j) le_rfl]
-      linarith [hdom j hjk]
+  have hθ : ∀ i : Fin 2, 0 < (![a, b] : Fin 2 → ℝ) i := fun i => by
+    fin_cases i
+    · exact ha
+    · exact hb
+  have hadm : ∀ i, IsAdmissibleUtility (M.surrogate (![a, b] i)) :=
+    fun i => hfam.admissible _ (hθ i)
+  have hderiv :
+      (derivWithin (fun t => ![a, b] j₀ * Real.log (1 + t)) (Ici 0) 0 ≤
+        derivWithin (fun t => ![a, b] i₀ * Real.log (1 + t)) (Ici 0) 1) ↔
+        ![a, b] j₀ ≤ ![a, b] i₀ / 2 := by
+    rw [derivWithin_mul_log_one_add _ le_rfl, derivWithin_mul_log_one_add _ zero_le_one]
+    norm_num
+  rw [← hderiv, ← isSocialOptimum_finTwo_single_iff hadm hne hdi hdj]
+  exact ⟨fun heq => heq ▸ M.allocation_isSocialOptimum zero_le_one hfam hθ,
+    fun hd => M.allocation_eq_of_isSocialOptimum zero_le_one hfam hθ hd⟩
+
+private theorem logSSVCG_alloc_feasible {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
+    let alloc := ({ capacity := 1, surrogate := fun θ x => θ * Real.log (1 + x) } :
+      SSVCGMechanism (Fin 2)).allocation ![a, b]
+    0 ≤ alloc 0 ∧ 0 ≤ alloc 1 ∧ alloc 0 + alloc 1 ≤ 1 := by
+  have hθ : ∀ i : Fin 2, 0 < (![a, b] : Fin 2 → ℝ) i := fun i => by
+    fin_cases i
+    · exact ha
+    · exact hb
+  have hfeas := (SSVCGMechanism.allocation_isSocialOptimum
+    (M := ⟨1, fun θ x => θ * Real.log (1 + x)⟩)
+    zero_le_one isSSVCGSurrogateFamily_mul_log_one_add hθ).1
+  exact ⟨hfeas.1 0, hfeas.1 1,
+    by simpa [Fin.sum_univ_two, SSVCGMechanism.reportedGame] using hfeas.2⟩
 
 /-- **Absence of dominant strategies in SSVCG** ([Johari2007], §21.4.2, p. 564): unlike full
 direct-revelation VCG (`divisibleVCG_isDSICOn_continuousOn`), the logarithmic SSVCG mechanism
@@ -490,13 +482,12 @@ theorem exists_ssvcg_no_dominant_strategy :
       M.payoff U ![t, θ₁] 0 ≤ M.payoff U ![θ₀, θ₁] 0 := by
   intro M U
   rintro ⟨θ₀, hθ₀, hdom⟩
-  have hfam := isSSVCGSurrogateFamily_mul_log_one_add
   obtain ⟨hlog_adm, _, hlog_deriv⟩ := isAdmissibleUtility_log_one_add
-  have hpay_diff : ∀ {a b θ₁ : ℝ}, 0 < a → 0 < b → 0 < θ₁ →
+  have hpay_diff : ∀ {a b θ₁ : ℝ},
       M.payoff U ![b, θ₁] 0 ≤ M.payoff U ![a, θ₁] 0 →
       M.allocation ![b, θ₁] 0 + θ₁ * Real.log (1 + M.allocation ![b, θ₁] 1) ≤
         M.allocation ![a, θ₁] 0 + θ₁ * Real.log (1 + M.allocation ![a, θ₁] 1) := by
-    intro a b θ₁ _ _ _ hle
+    intro a b θ₁ hle
     have hupd : Function.update (![a, θ₁] : Fin 2 → ℝ) 0 b = ![b, θ₁] := by
       funext j
       fin_cases j <;> simp
@@ -504,72 +495,50 @@ theorem exists_ssvcg_no_dominant_strategy :
       rw [← hupd, M.clarkePivot_update_self]
     have her0 : Finset.univ.erase (0 : Fin 2) = {1} := by decide
     simp only [SSVCGMechanism.payoff, SSVCGMechanism.payment, hpiv, her0, Finset.sum_singleton, U,
-      M] at hle
-    change M.allocation ![b, θ₁] 0 - (M.clarkePivot ![a, θ₁] 0 -
-        θ₁ * Real.log (1 + M.allocation ![b, θ₁] 1)) ≤
-      M.allocation ![a, θ₁] 0 - (M.clarkePivot ![a, θ₁] 0 -
-        θ₁ * Real.log (1 + M.allocation ![a, θ₁] 1)) at hle
+      M, Matrix.cons_val_one, Matrix.cons_val_zero] at hle
     linarith
-  have hvec_pos : ∀ {a b : ℝ}, 0 < a → 0 < b → ∀ i : Fin 2, 0 < (![a, b] : Fin 2 → ℝ) i :=
-    fun ha hb i => by fin_cases i <;> simp [ha, hb]
-  -- Against `θ₁ = 1`, `t = 2` attains `[1, 0]` (hybrid welfare `1`), forcing `2 ≤ θ₀`.
   have hge2 : 2 ≤ θ₀ := by
     by_contra hlt2
     push Not at hlt2
-    have ha21 : M.allocation ![2, 1] = Pi.single (0 : Fin 2) 1 :=
-      (logSSVCG_alloc_eq_single_iff (hvec_pos two_pos zero_lt_one) 0).2 fun j hj => by
-        fin_cases j
-        · exact absurd rfl hj
-        · norm_num
-    have ha01_ne : M.allocation ![θ₀, 1] ≠ Pi.single (0 : Fin 2) 1 := fun heq => by
-      have h := (logSSVCG_alloc_eq_single_iff (hvec_pos hθ₀ zero_lt_one) 0).1 heq 1 (by decide)
-      norm_num at h
+    have ha21 : M.allocation ![2, 1] = ![1, 0] :=
+      (logSSVCG_alloc_eq_single_iff two_pos zero_lt_one zero_ne_one rfl rfl).mpr (by norm_num)
+    have ha01_ne : M.allocation ![θ₀, 1] ≠ ![1, 0] := fun heq => by
+      have hle := (logSSVCG_alloc_eq_single_iff hθ₀ zero_lt_one zero_ne_one rfl rfl).mp heq
+      norm_num at hle
       linarith
-    have hfeas := (M.allocation_isSocialOptimum zero_le_one hfam
-      (hvec_pos hθ₀ zero_lt_one)).1
-    have hsum_le : M.allocation ![θ₀, 1] 0 + M.allocation ![θ₀, 1] 1 ≤ 1 := by
-      simpa [Fin.sum_univ_two, SSVCGMechanism.reportedGame, M] using hfeas.2
+    obtain ⟨_, h1_nn, hsum_le⟩ := logSSVCG_alloc_feasible hθ₀ zero_lt_one
     have hstrict : M.allocation ![θ₀, 1] 0 + 1 * Real.log (1 + M.allocation ![θ₀, 1] 1) < 1 := by
-      rcases (hfeas.1 1).eq_or_lt with h10 | h1pos
-      · have h0lt : M.allocation ![θ₀, 1] 0 < 1 :=
-          lt_of_le_of_ne (by linarith) fun h01 => ha01_ne <| by
-            funext j
-            fin_cases j <;> simp [h01, ← h10]
+      rcases eq_or_lt_of_le h1_nn with h10 | h1pos
+      · have h0lt : M.allocation ![θ₀, 1] 0 < 1 := by
+          refine lt_of_le_of_ne (by linarith) fun h01 => ha01_ne ?_
+          funext j
+          fin_cases j <;> simp [M, h01, h10.symm]
         rw [← h10]
         simp [h0lt]
-      · have hlog_lt := Real.log_lt_sub_one_of_pos
-          (by linarith : (0 : ℝ) < 1 + M.allocation ![θ₀, 1] 1) (by linarith)
-        linarith
-    have hbr := hpay_diff hθ₀ two_pos zero_lt_one (hdom 1 zero_lt_one 2 two_pos)
+      · linarith [Real.log_lt_sub_one_of_pos
+          (by linarith : (0 : ℝ) < 1 + M.allocation ![θ₀, 1] 1) (by linarith)]
+    have hbr := hpay_diff (hdom 1 zero_lt_one 2 two_pos)
     rw [ha21] at hbr
-    simp only [Pi.single_eq_same, Pi.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0),
-      add_zero, Real.log_one, mul_zero] at hbr
+    simp at hbr
     linarith
-  -- Against `θ₁ = 3`, `t = 1` attains `[0, 1]` (hybrid welfare `3 log 2`), contradicting `2 ≤ θ₀`.
-  have ha13 : M.allocation ![1, 3] = Pi.single (1 : Fin 2) 1 :=
-    (logSSVCG_alloc_eq_single_iff (hvec_pos zero_lt_one (by norm_num)) 1).2 fun j hj => by
-      fin_cases j
-      · norm_num
-      · exact absurd rfl hj
-  have ha03_ne : M.allocation ![θ₀, 3] ≠ Pi.single (1 : Fin 2) 1 := fun heq => by
-    have h := (logSSVCG_alloc_eq_single_iff (hvec_pos hθ₀ (by norm_num)) 1).1 heq 0 (by decide)
-    norm_num at h
+  have ha13 : M.allocation ![1, 3] = ![0, 1] :=
+    (logSSVCG_alloc_eq_single_iff zero_lt_one (by norm_num) one_ne_zero rfl rfl).mpr (by norm_num)
+  have ha03_ne : M.allocation ![θ₀, 3] ≠ ![0, 1] := fun heq => by
+    have hle := (logSSVCG_alloc_eq_single_iff hθ₀ (by norm_num) one_ne_zero rfl rfl).mp heq
+    norm_num at hle
     linarith
-  have hfeas := (M.allocation_isSocialOptimum zero_le_one hfam
-    (hvec_pos hθ₀ (by norm_num : (0 : ℝ) < 3))).1
-  have hsum_le : M.allocation ![θ₀, 3] 0 + M.allocation ![θ₀, 3] 1 ≤ 1 := by
-    simpa [Fin.sum_univ_two, SSVCGMechanism.reportedGame, M] using hfeas.2
-  have htan := hlog_adm.le_add_derivWithin zero_le_one (hfeas.1 1)
+  obtain ⟨h0_nn, h1_nn, hsum_le⟩ := logSSVCG_alloc_feasible hθ₀ (by norm_num : (0 : ℝ) < 3)
+  have htan := hlog_adm.le_add_derivWithin zero_le_one h1_nn
   rw [hlog_deriv 1 zero_le_one] at htan
-  have h1lt : M.allocation ![θ₀, 3] 1 < 1 :=
-    lt_of_le_of_ne (by linarith [hfeas.1 0]) fun h11 => ha03_ne <| by
-      have h00 : M.allocation ![θ₀, 3] 0 = 0 := by linarith [hfeas.1 0]
-      funext j
-      fin_cases j <;> simp [h00, h11]
-  have hbr := hpay_diff hθ₀ zero_lt_one (by norm_num) (hdom 3 (by norm_num) 1 zero_lt_one)
+  have h1lt : M.allocation ![θ₀, 3] 1 < 1 := by
+    refine lt_of_le_of_ne (by linarith) fun h11 => ha03_ne ?_
+    have h00 : M.allocation ![θ₀, 3] 0 = 0 := by linarith
+    funext j
+    fin_cases j <;> simp [h00, h11]
+  have hbr := hpay_diff (hdom 3 (by norm_num) 1 zero_lt_one)
   rw [ha13] at hbr
-  simp only [Pi.single_eq_same, Pi.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at hbr
-  norm_num at htan hbr
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, zero_add] at hbr
+  norm_num at hbr htan
   linarith
 
 end SSVCGNoDominantStrategy

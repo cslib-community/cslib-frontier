@@ -57,6 +57,20 @@ open scoped Topology
 
 namespace Cslib.GameTheory
 
+private theorem uniformContinuousOn_pi {ι α : Type*} {β : ι → Type*} [UniformSpace α]
+    [∀ i, UniformSpace (β i)] {f : α → ∀ i, β i} {s : Set α}
+    (h : ∀ i, UniformContinuousOn (fun a => f a i) s) : UniformContinuousOn f s := by
+  simp only [uniformContinuousOn_iff_restrict] at h ⊢
+  exact uniformContinuous_pi.mpr h
+
+private theorem tendsto_of_tendsto_comp_zero {ι E : Type*} [TopologicalSpace E] {l : Filter ι}
+    {f : ι → E} {Φ : E → ℝ} {K : Set E} {a : E} (hK : IsCompact K) (hΦ : ContinuousOn Φ K)
+    (hzero : ∀ y ∈ K, Φ y = 0 → y = a) (hf : ∀ᶠ t in l, f t ∈ K)
+    (hlim : Tendsto (fun t => Φ (f t)) l (𝓝 0)) : Tendsto f l (𝓝 a) :=
+  hK.tendsto_nhds_of_unique_mapClusterPt hf fun y hy hclus => hzero y hy <| eq_of_nhds_neBot <|
+    (hclus.tendsto_comp' ((hΦ y hy).mono_left
+      (inf_le_inf_left _ (tendsto_principal.mpr hf)))).clusterPt.mono hlim
+
 namespace NetworkUtilityModel
 
 variable {R L : Type*} (M : NetworkUtilityModel R L)

@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Lyap
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Convex.Combination
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -136,15 +135,15 @@ theorem projEulerSeq_nonneg {L S : Type*}
   | 0, l => hp₀ l
   | _ + 1, _ => le_max_left 0 _
 
-theorem abs_max_zero_add_sub_le {a d h B : ℝ} (ha : 0 ≤ a) (hh : 0 < h)
+theorem abs_max_zero_add_sub_le {a d h B : ℝ} (ha : 0 ≤ a) (hh : 0 ≤ h)
     (hd : |d| ≤ B) : |max 0 (a + h * d) - a| ≤ h * B := by
   rcases le_or_gt 0 (a + h * d) with hpos | hneg
-  · rw [max_eq_right hpos, add_sub_cancel_left, abs_mul, abs_of_pos hh]
-    exact mul_le_mul_of_nonneg_left hd hh.le
+  · rw [max_eq_right hpos, add_sub_cancel_left, abs_mul, abs_of_nonneg hh]
+    exact mul_le_mul_of_nonneg_left hd hh
   · rw [max_eq_left hneg.le, zero_sub, abs_neg, abs_of_nonneg ha]
     have h1 : a ≤ h * (-d) := by linarith
     have h2 : -d ≤ B := (neg_le_abs d).trans hd
-    have h3 : h * (-d) ≤ h * B := mul_le_mul_of_nonneg_left h2 hh.le
+    have h3 : h * (-d) ≤ h * B := mul_le_mul_of_nonneg_left h2 hh
     linarith
 
 theorem projEulerInterp_zero {L : Type*} (seq : ℕ → L → ℝ) (h : ℝ) :
@@ -171,17 +170,6 @@ theorem projEulerInterp_nonneg {L : Type*} {seq : ℕ → L → ℝ}
     have hθ1 : t / h - (Nat.floor (t / h) : ℝ) ≤ 1 := by
       linarith [Nat.lt_floor_add_one (t / h)]
     exact add_nonneg (mul_nonneg (sub_nonneg.mpr hθ1) (hseq _ l)) (mul_nonneg hθ0 (hseq _ l))
-
-theorem sum_Ico_succ_sub_self (f : ℕ → ℝ) {a b : ℕ} (hab : a ≤ b) :
-    ∑ k ∈ Finset.Ico a b, (f (k + 1) - f k) = f b - f a := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hab
-  clear hab
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [show a + (m + 1) = (a + m) + 1 by omega, Finset.sum_Ico_succ_top (Nat.le_add_right a m),
-      ih]
-    ring
 
 private theorem abs_projEulerInterp_sub_le_of_le {L : Type*} {seq : ℕ → L → ℝ} {h B : ℝ}
     (hh : 0 < h) (hstep : ∀ k l, |seq (k + 1) l - seq k l| ≤ h * B)
@@ -271,19 +259,6 @@ theorem abs_projEulerInterp_sub_le {L : Type*} {seq : ℕ → L → ℝ} {h B : 
   · rw [abs_sub_comm (projEulerInterp seq h t l), abs_sub_comm t s,
       abs_of_nonneg (sub_nonneg.mpr hts)]
     exact abs_projEulerInterp_sub_le_of_le hh hstep ht hts l
-
-/-- Finite uniform average `(1 / (k₂ - k₁)) ∑_{k ∈ Ico k₁ k₂} v k` of points in a convex set `K`
-lies in `K`. -/
-theorem avg_mem_of_convex {S : Type*} {K : Set (S → ℝ)} (hK : Convex ℝ K)
-    {k₁ k₂ : ℕ} (hk : k₁ < k₂) {v : ℕ → S → ℝ} (hv : ∀ k ∈ Finset.Ico k₁ k₂, v k ∈ K) :
-    (((k₂ - k₁ : ℕ) : ℝ)⁻¹ • ∑ k ∈ Finset.Ico k₁ k₂, v k) ∈ K := by
-  have hcard : (Finset.Ico k₁ k₂).card = k₂ - k₁ := Nat.card_Ico k₁ k₂
-  have hpos : (0 : ℝ) < ((k₂ - k₁ : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.sub_pos_of_lt hk)
-  have hsum_w : ∑ _k ∈ Finset.Ico k₁ k₂, (((k₂ - k₁ : ℕ) : ℝ)⁻¹) = 1 := by
-    rw [Finset.sum_const, hcard, nsmul_eq_mul, mul_inv_cancel₀ hpos.ne']
-  have hmem := hK.sum_mem (t := Finset.Ico k₁ k₂) (w := fun _ => (((k₂ - k₁ : ℕ) : ℝ)⁻¹))
-    (z := v) (fun _ _ => inv_nonneg.mpr hpos.le) hsum_w hv
-  simpa only [Finset.smul_sum] using hmem
 
 /-- Enlarging a modulus radius `r` on the nonnegative orthant by a small margin `ρ > 0` increases
 oscillation of a continuous function `g` by at most `η`. -/

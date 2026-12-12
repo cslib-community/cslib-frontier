@@ -8,17 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Basic
-import Mathlib.Analysis.Calculus.FDeriv.Comp
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Analysis.Calculus.FDeriv.Prod
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Monoid
 
 /-!
 # Basic definitions for smooth market-clearing mechanisms
@@ -262,9 +258,7 @@ theorem update_nonneg_and_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
     (∀ j, 0 ≤ Function.update θ i t j) ∧
       ∑ j, Function.update θ i t j = t + ∑ j ∈ Finset.univ.erase i, θ j := by
   refine ⟨fun j => by by_cases hj : j = i <;> simp [hj, ht, hθ], ?_⟩
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), Function.update_self]
-  exact congrArg (t + ·) (Finset.sum_congr rfl fun j hj =>
-    Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _)
+  exact Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ z => z) θ t
 
 /-- If every user faces positive competing bids, the total bid is strictly positive. -/
 theorem sum_pos_of_sum_erase_pos {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]

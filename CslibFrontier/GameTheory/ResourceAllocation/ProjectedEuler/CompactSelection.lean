@@ -8,18 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.Basic
-public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.DiagonalAscoli
+import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.DiagonalAscoli
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
-import Mathlib.LinearAlgebra.FiniteDimensional.Defs
-import Mathlib.MeasureTheory.Function.AbsolutelyContinuous
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.DerivIntegrable
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Module.FiniteDimension
 
 /-!
 # Global Carathéodory existence for projected-orthant dynamics with compact selection
@@ -99,7 +95,13 @@ private theorem fAvg_mem {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
     (t δ : ℝ) (n : ℕ) : ctx.fAvg t δ n ∈ ctx.K := by
   dsimp only [fAvg]
   split_ifs with hlt
-  · exact avg_mem_of_convex ctx.hK_convex hlt fun k _ => ctx.hsel_mem _ (ctx.hseq_nn n k)
+  · have hpos : (0 : ℝ) < ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) :=
+      Nat.cast_pos.mpr (Nat.sub_pos_of_lt hlt)
+    have hsum_w : ∑ _k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n),
+        (((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ)⁻¹) = 1 := by
+      rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul, mul_inv_cancel₀ hpos.ne']
+    simpa only [Finset.smul_sum] using ctx.hK_convex.sum_mem
+      (fun _ _ => inv_nonneg.mpr hpos.le) hsum_w fun k _ => ctx.hsel_mem _ (ctx.hseq_nn n k)
   · exact ctx.hsel_mem ctx.p₀ ctx.hp₀
 
 private theorem sum_svc_fAvg_eq {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
@@ -341,7 +343,7 @@ private theorem diffQuot_bounds {L S : Type*} [Fintype L] (ctx : CompactSelEuler
             ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
               (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) ≤
             ctx.seq (ψ r) (ctx.k₂ t δ (ψ r)) l - ctx.seq (ψ r) (ctx.k₁ t (ψ r)) l := by
-          rw [← sum_Ico_succ_sub_self (fun k => ctx.seq (ψ r) k l) hlt.le]
+          rw [← Finset.sum_Ico_sub (fun k => ctx.seq (ψ r) k l) hlt.le]
           refine Finset.sum_le_sum fun k _ => ?_
           have hmax : ctx.seq (ψ r) k l + ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
               (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) ≤
@@ -365,7 +367,7 @@ private theorem diffQuot_bounds {L S : Type*} [Fintype L] (ctx : CompactSelEuler
             ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
               ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
                 (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) := by
-          rw [← sum_Ico_succ_sub_self (fun k => ctx.seq (ψ r) k l) hlt.le]
+          rw [← Finset.sum_Ico_sub (fun k => ctx.seq (ψ r) k l) hlt.le]
           refine Finset.sum_congr rfl fun k hk => ?_
           have hdk := abs_eulerSeq_sub_limit_le hpos ht.le hδ.le ctx.hB0 ctx.hp_lip hunif hk l
           have hpk_pos : ctx.B * ctx.hn (ψ r) < ctx.seq (ψ r) k l := by
@@ -568,7 +570,7 @@ theorem exists_projDrift_trajectory_of_compactSelection {L S : Type*} [Fintype L
   have hseq_nn : ∀ n k l, 0 ≤ seq n k l := fun n =>
     projEulerSeq_nonneg g c₀ svc sel hp₀ (hseq n)
   have hstep : ∀ n k l, |seq n (k + 1) l - seq n k l| ≤ hseq n * B := fun n k l =>
-    abs_max_zero_add_sub_le (hseq_nn n k l) (hh_pos n)
+    abs_max_zero_add_sub_le (hseq_nn n k l) (hh_pos n).le
       (hB (seq n k) (hseq_nn n k) (sel (seq n k)) (hsel_mem _ (hseq_nn n k)) l)
   have hu0 : ∀ n, u n 0 = p₀ := fun n => projEulerInterp_zero (seq n) (hseq n)
   have hu_lip : ∀ n l, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
