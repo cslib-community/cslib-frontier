@@ -494,15 +494,15 @@ private theorem sq_size_succ_le_of_le_mul_pow {K b n m : ℕ} (hm : m ≤ K * (n
 /-- **The speedup by a virtual run, with polynomial bounds.** Let `M` compute the bit `g x` from an
 input `ι x` of length `O(n ^ a)`, where `n` is the length of `x`, within time `O(n ^ (2 u))` and
 work space `O(n ^ v)`, and let a symbol of `ι x` be computable from `x` and its position within time
-and space `O(n ^ D)`. Then `{x | g x}` is in `Σ₂TIME(n ^ (u + v + D))`: the square root of the
-time, times the space and the cost of a symbol. -/
+and space `O(n ^ D)`, with `0 < v + D`. Then `{x | g x}` is in `Σ₂TIME(n ^ (u + v + D))`: the square
+root of the time, times the space and the cost of a symbol. -/
 theorem mem_SigmaTwoTIME_succ_pow_of_virtualRun {k : ℕ} {State : Type} [Finite State]
     {M : MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
     {T S : List Bool → ℕ} (hM : ∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x))
     {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
     (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
     (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
-    {G N Kt Ks a u v D : ℕ} (hD : 0 < D)
+    {G N Kt Ks a u v D : ℕ} (hvD : 0 < v + D)
     (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ D)
     (hN : ∀ x, (ι x).length ≤ N * (x.length + 1) ^ a)
     (hT : ∀ x, T x ≤ Kt * (x.length + 1) ^ (2 * u))
