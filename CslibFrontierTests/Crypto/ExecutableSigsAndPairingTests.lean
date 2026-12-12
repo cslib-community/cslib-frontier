@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.BBSPlusSig
 import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
+import CslibFrontier.Crypto.Primitives.ChameleonSignature
 import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 import CslibFrontier.Init
@@ -771,6 +772,111 @@ example :
     norm_num
   · rw [primeFields.advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one p7 hbad1 0]
     norm_num
+
+/-! ### Fair-coin bridge and chameleon signature consumer over `ZMod 7` -/
+
+/-- Executable checks for `dlChameleonForgeNat` (including `q = 2` boundary), canonical input
+validity `validDLChameleonInput`, and colliding `dlChameleonWordHash` evaluations over `ZMod 7`. -/
+theorem dlChameleon_fairCoin_wordHash_exec :
+    dlChameleonForgeNat 2 1 0 0 1 = 1 ∧
+      dlChameleonForgeNat 7 3 0 0 1 = 2 ∧
+      dlChameleonForgeNat 11 3 4 5 2 = 2 ∧
+      primeFields.validDLChameleonInput 0 (p7, primeFields.encode p7 (3 : ZMod 7))
+        (encProd encBits encBits ([], [])) = true ∧
+      primeFields.validDLChameleonInput 0 (p7, primeFields.encode p7 (3 : ZMod 7))
+        (encProd encBits encBits ([false], [])) = false ∧
+      isCollisionFor (Param := primeFields.Desc × List Bool) (Digest := fun _ => List Bool)
+        primeFields.dlChameleonWordHash primeFields.validDLChameleonInput 0
+        (p7, primeFields.encode p7 (3 : ZMod 7))
+        (encProd encBits encBits ([], []))
+        (encProd encBits encBits ([true], [false, true])) = true := by
+  simp only [isCollisionFor, primeFields.validDLChameleonInput_encProd,
+    primeFields.dlChameleonWordHash_encProd, primeFields.encodePedersenCommit_encode,
+    PrimeOrderGroupFamily.pedersenCommit]
+  decide
+
+/-- Concrete non-vacuity regime check for fair-coin valid key generation and the `2 * ε + 1 / 2^n`
+control bound (`n = 2`, `ε = 1 / 4` gives `3 / 4 < 1`). -/
+example :
+    (∀ pk sk, (pk, sk) ∈ (Cslib.ProbComp.eval (primeFields.dlChameleonKeyGenProb 2 p7)).support →
+        (primeFields.dlChameleonHash p7).ValidKey pk sk) ∧
+      (2 * ((1 : ℝ≥0) / 4) + 1 / 2 ^ 2 < 1) := by
+  refine ⟨fun pk sk hmem =>
+    primeFields.validKey_of_mem_support_dlChameleonKeyGenProb 2 p7 hmem, ?_⟩
+  norm_num
+
+/-- Toy echo `Signature.Scheme` on `ZMod 7` exercising `ChameleonSignature.scheme`. -/
+private def echoSig7 : Signature.Scheme Unit Unit (ZMod 7) (ZMod 7) where
+  keyGen := pure ((), ())
+  sign _ h := pure h
+  verify _ h σ := decide (σ = h)
+
+private theorem echoSig7_correct : echoSig7.Correct := by
+  intro keys _ m σ hσ
+  simp only [echoSig7, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hσ
+  simp [echoSig7, hσ]
+
+/-- Concrete typed chameleon signature checks over `primeFields.dlChameleonHash p7`: correctness,
+online–offline adaptation verification, exact distribution equality, and probability-`1` trapdoor
+recipient forgeability. -/
+example :
+    (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
+        echoSig7).Correct ∧
+      (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
+          echoSig7).verify ((), (3 : ZMod 7)) 1
+        (ChameleonSignature.adaptSig (primeFields.dlChameleonHash p7) 3 0 1 (0, 0)) = true ∧
+      Cslib.ProbComp.eval (ChameleonSignature.onlineOfflineSign
+          (primeFields.dlChameleonHash p7) echoSig7 () (3 : ZMod 7) 3 0 1) =
+        Cslib.ProbComp.eval ((ChameleonSignature.scheme (primeFields.dlChameleonHash p7)
+          (pure ((3 : ZMod 7), 3)) echoSig7).sign ((), (3 : ZMod 7)) 1) ∧
+      ((ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
+          echoSig7).eufCmaExperiment
+        (ChameleonSignature.trapdoorForger (primeFields.dlChameleonHash p7) 3 0 1)).succProbability
+        = 1 := by
+  refine ⟨ChameleonSignature.scheme_correct _ _ echoSig7_correct, ?_,
+    ChameleonSignature.eval_onlineOfflineSign_eq_sign _ _ _ () p7_validKey_3 0 1,
+    ChameleonSignature.succProbability_eufCmaExperiment_trapdoorForger_eq_one _
+      echoSig7_correct p7_validKey_3 (by decide)⟩
+  rw [ChameleonSignature.verify_adaptSig _ _ _ p7_validKey_3 () 0 1 (0, 0)]
+  decide
+
+/-- Toy echo `WordSignatureScheme` exercising `dlChameleonSigVerify` and `dlChameleonSigAdapt`. -/
+private def echoWordSig : WordSignatureScheme where
+  keyGen _ := pure ([], [])
+  sign _ m := pure m
+  verify _ m σ := decide (σ = m)
+  keyGen_ppt := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn
+  sign_ppt := (ComputableInPolyTime.snd encBits encBits).isPPTOn
+  verify_polyTime := by realize_ppt
+  verify_sign _ _ _ _ m σ hσ := by
+    simp only [Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hσ
+    simp [hσ]
+
+/-- Concrete word-level DL chameleon signature checks over `ZMod 7`: honest verification,
+online–offline adaptation to `1`, and rejection of tampered messages, tampered signatures,
+non-canonical messages (`[false]`), and non-canonical randomness (`[false]`). -/
+theorem dlChameleonSig_zmod7_exec_and_boundaries :
+    let encPk := primeFields.encode p7 (3 : ZMod 7)
+    let sig0 := encProd encBits encBits
+      ([], primeFields.encodePedersenCommit (p7, encPk, 0, 0))
+    let sig1 := ChameleonSignature.dlChameleonSigAdapt primeFields p7 (3 : ℕ).bits [] [true] sig0
+    ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [] sig0 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true] sig1 =
+        true ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false, true]
+        sig1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true]
+        (encProd encBits encBits ([false, true], [true])) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false]
+        sig0 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
+        (encProd encBits encBits ([false], primeFields.encodePedersenCommit (p7, encPk, 0, 0))) =
+        false := by
+  dsimp only
+  simp only [ChameleonSignature.dlChameleonSigAdapt_encProd,
+    ChameleonSignature.dlChameleonSigVerify_encProd, echoWordSig,
+    primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
+  decide
 
 end Concrete
 

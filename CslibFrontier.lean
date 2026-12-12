@@ -2102,6 +2102,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.PartialSynthesis
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SmallRegime
+public import CslibFrontier.Crypto.Primitives.ChameleonSignature
 public import CslibFrontier.Foundations.Algebra.Covering.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reduction
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.Probabilistic
@@ -15641,6 +15642,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
 public import CslibFrontier.Algorithms.PointerMachine.MergeSort
 public import CslibFrontier.Computability.Circuit.Boolean.PUniform
+public import CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GaussianRounding
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
