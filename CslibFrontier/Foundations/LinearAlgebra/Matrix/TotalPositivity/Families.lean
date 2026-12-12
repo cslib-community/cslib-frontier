@@ -11,11 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Fekete
 public import Mathlib.LinearAlgebra.Vandermonde
 
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -55,8 +52,8 @@ matrices `(x i + y j)⁻¹`, and rectangular symmetric Pascal matrices `C(i + j,
   factors the resulting geometric sums `x i ^ m - x 0 ^ m = (x i - x 0) * ∑ x i ^ β * x 0 ^ ...`
   as a matrix product `P * Q`, and applies Cauchy–Binet (`single_le_orderedMinor_mul`) using a
   `0`-`1` interlacing determinant lemma (`det_interlacing_step_zero_or_one`).
-* `det_ordCauchyMatrix` proves Cauchy's double-alternant formula by inductive Gaussian row and
-  column elimination (`det_ordCauchyMatrix_div`), complementing the subtraction-convention
+* `det_ordCauchyMatrix` proves Cauchy's double-alternant formula by inductive column elimination
+  (`det_ordCauchyMatrix_div`), complementing the subtraction-convention
   nonsingularity theorem `Matrix.det_cauchy_ne_zero` in
   `CslibFrontier/Foundations/Data/Matrix/TotallyRegular.lean`.
 * `orderedMinor_pascalMatrix_initial` evaluates shifted Pascal blocks (`det_shiftedPascal`) by
@@ -351,17 +348,17 @@ section OrderedFieldAlternant
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
 
 /-- Strict positivity of square generalized `ℕ`-exponent alternant determinants. -/
-theorem det_alternantMatrix_pos :
-    ∀ {n : ℕ} {x : Fin n → K} {α : Fin n → ℕ},
-      (∀ i, 0 < x i) → StrictMono x → StrictMono α →
-      0 < (alternantMatrix x α).det
-  | 0, _, _, _, _, _ => by
+theorem det_alternantMatrix_pos {n : ℕ} {x : Fin n → K} {α : Fin n → ℕ}
+    (hxpos : ∀ i, 0 < x i) (hx : StrictMono x) (hα : StrictMono α) :
+    0 < (alternantMatrix x α).det := by
+  match n with
+  | 0 =>
     rw [Matrix.det_isEmpty]
     exact zero_lt_one
-  | 1, x, α, hxpos, _, _ => by
+  | 1 =>
     rw [Matrix.det_fin_one]
     exact pow_pos (hxpos 0) _
-  | k + 2, x, α, hxpos, hx, hα => by
+  | k + 2 =>
     -- Shift exponents down by `α 0`, factoring out `∏ x i ^ α 0 > 0`.
     let α' : Fin (k + 2) → ℕ := fun j => α j - α 0
     have hα'_zero : α' 0 = 0 := Nat.sub_self _
@@ -525,74 +522,45 @@ private theorem det_ordCauchyMatrix_div {K : Type*} [Field K] {d : ℕ} (x y : F
   | zero =>
     simp only [Matrix.det_isEmpty, Finset.univ_eq_empty, Finset.prod_empty, mul_one, div_one]
   | succ d ih =>
-    -- Subtract row `0` via `L`, then clear row `0` past column `0` via `U`.
+    -- Clear row `0` past column `0` via right-multiplication by `U`.
     let M : Matrix (Fin (d + 1)) (Fin (d + 1)) K := ordCauchyMatrix x y
-    let L : Matrix (Fin (d + 1)) (Fin (d + 1)) K :=
-      Matrix.of fun i j => if i = j then 1 else if j = 0 then -1 else 0
     let U : Matrix (Fin (d + 1)) (Fin (d + 1)) K :=
       Matrix.of fun i j =>
         if i = j then 1 else if i = 0 then -((x 0 + y 0) * (x 0 + y j)⁻¹) else 0
-    have hL_det : L.det = 1 :=
-      det_eq_one_of_isLowerTriangular_diag_one
-        (fun i j (hij : i < j) => by
-          simp [L, ne_of_lt hij, ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij)])
-        (fun i => by simp [L])
     have hU_det : U.det = 1 := by
       rw [Matrix.det_of_isUpperTriangular fun i j (hij : j < i) => by
         simp [U, ne_of_gt hij, ne_of_gt (lt_of_le_of_lt (Fin.zero_le j) hij)]]
       simp [U]
-    have hLM0 (s : Fin (d + 1)) : (L * M) 0 s = (x 0 + y s)⁻¹ := by
-      rw [Matrix.mul_apply, Fin.sum_univ_succ]
-      have htail : ∑ k : Fin d, L 0 k.succ * M k.succ s = 0 :=
-        Finset.sum_eq_zero fun k _ => by simp [L, (Fin.succ_ne_zero k).symm]
-      rw [htail, add_zero]
-      simp [L, M, ordCauchyMatrix]
-    have hLMs (r : Fin d) (s : Fin (d + 1)) :
-        (L * M) r.succ s = (x r.succ + y s)⁻¹ - (x 0 + y s)⁻¹ := by
-      rw [Matrix.mul_apply, Fin.sum_univ_succ,
-        Finset.sum_eq_single_of_mem r (Finset.mem_univ r) fun k _ hkr => by simp [L, hkr.symm]]
-      simp only [L, M, ordCauchyMatrix, Matrix.of_apply, Fin.succ_ne_zero, ↓reduceIte]
-      ring
-    have hA00 : (L * M * U) 0 0 = (x 0 + y 0)⁻¹ := by
-      rw [Matrix.mul_apply, Fin.sum_univ_succ, hLM0]
-      have htail : ∑ k : Fin d, (L * M) 0 k.succ * U k.succ 0 = 0 :=
-        Finset.sum_eq_zero fun k _ => by simp [U]
-      rw [htail, add_zero]
-      simp [U]
-    have hLMU_succ (i : Fin (d + 1)) (s : Fin d) :
-        (L * M * U) i s.succ =
-          -(L * M) i 0 * ((x 0 + y 0) * (x 0 + y s.succ)⁻¹) + (L * M) i s.succ := by
+    have hA00 : (M * U) 0 0 = (x 0 + y 0)⁻¹ := by
+      rw [Matrix.mul_apply, Finset.sum_eq_single 0 (fun k _ hk => by simp [U, hk]) (by simp)]
+      simp [M, U, ordCauchyMatrix]
+    have hMU_succ (i : Fin (d + 1)) (s : Fin d) :
+        (M * U) i s.succ =
+          -(x i + y 0)⁻¹ * ((x 0 + y 0) * (x 0 + y s.succ)⁻¹) + (x i + y s.succ)⁻¹ := by
       rw [Matrix.mul_apply, Fin.sum_univ_succ,
         Finset.sum_eq_single_of_mem s (Finset.mem_univ s) fun k _ hks => by simp [U, hks]]
-      simp only [U, Matrix.of_apply, (Fin.succ_ne_zero s).symm, ↓reduceIte]
+      simp only [M, U, ordCauchyMatrix, Matrix.of_apply, (Fin.succ_ne_zero s).symm, ↓reduceIte]
       ring
-    have hA0s (s : Fin d) : (L * M * U) 0 s.succ = 0 := by
-      rw [hLMU_succ, hLM0, hLM0]
+    have hA0s (s : Fin d) : (M * U) 0 s.succ = 0 := by
+      rw [hMU_succ]
       field_simp [hxy 0 0, hxy 0 s.succ]
       ring
-    have hAss (r s : Fin d) : (L * M * U) r.succ s.succ =
-        ((x r.succ - x 0) / (x r.succ + y 0)) * ((y s.succ - y 0) / (x 0 + y s.succ)) *
-          (x r.succ + y s.succ)⁻¹ := by
-      rw [hLMU_succ, hLMs r 0, hLMs r s.succ]
-      field_simp [hxy 0 0, hxy 0 s.succ, hxy r.succ 0, hxy r.succ s.succ]
-      ring
     -- Factor out the `(0, 0)` pivot and diagonal scalings, then apply the inductive hypothesis.
-    have hdet_eq : M.det = (x 0 + y 0)⁻¹ * ((L * M * U).submatrix Fin.succ Fin.succ).det := by
-      have h1 : M.det = (L * M * U).det := by
-        rw [Matrix.det_mul, Matrix.det_mul, hL_det, hU_det, one_mul, mul_one]
-      rw [h1, Matrix.det_succ_row_zero, Fin.sum_univ_succ]
-      have htail : ∑ s : Fin d, (-1 : K) ^ (s.succ : ℕ) * (L * M * U) 0 s.succ *
-          ((L * M * U).submatrix Fin.succ s.succ.succAbove).det = 0 :=
+    have hdet_eq : M.det = (x 0 + y 0)⁻¹ * ((M * U).submatrix Fin.succ Fin.succ).det := by
+      rw [← mul_one M.det, ← hU_det, ← Matrix.det_mul, Matrix.det_succ_row_zero, Fin.sum_univ_succ]
+      have htail : ∑ s : Fin d, (-1 : K) ^ (s.succ : ℕ) * (M * U) 0 s.succ *
+          ((M * U).submatrix Fin.succ s.succ.succAbove).det = 0 :=
         Finset.sum_eq_zero fun s _ => by rw [hA0s s, mul_zero, zero_mul]
       rw [htail, add_zero, hA00, Fin.val_zero, pow_zero, one_mul]
       rfl
-    let α : Fin d → K := fun r => (x r.succ - x 0) / (x r.succ + y 0)
-    let β : Fin d → K := fun s => (y s.succ - y 0) / (x 0 + y s.succ)
-    have hsub : (L * M * U).submatrix Fin.succ Fin.succ =
-        Matrix.diagonal α * ordCauchyMatrix (x ∘ Fin.succ) (y ∘ Fin.succ) * Matrix.diagonal β := by
+    have hsub : (M * U).submatrix Fin.succ Fin.succ =
+        Matrix.diagonal (fun r => (x r.succ - x 0) / (x r.succ + y 0)) *
+          ordCauchyMatrix (x ∘ Fin.succ) (y ∘ Fin.succ) *
+          Matrix.diagonal (fun s => (y s.succ - y 0) / (x 0 + y s.succ)) := by
       ext r s
-      rw [Matrix.submatrix_apply, hAss r s, Matrix.mul_diagonal, Matrix.diagonal_mul]
-      simp only [α, β, ordCauchyMatrix, Matrix.of_apply, Function.comp_apply]
+      simp only [Matrix.submatrix_apply, hMU_succ, Matrix.mul_diagonal, Matrix.diagonal_mul,
+        ordCauchyMatrix, Matrix.of_apply, Function.comp_apply]
+      field_simp [hxy 0 0, hxy 0 s.succ, hxy r.succ 0, hxy r.succ s.succ]
       ring
     change M.det = _
     rw [hdet_eq, hsub, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal,
@@ -600,16 +568,10 @@ private theorem det_ordCauchyMatrix_div {K : Type*} [Field K] {d : ℕ} (x y : F
     have hprod_xy : ∏ r : Fin (d + 1), ∏ s : Fin (d + 1), (x r + y s) =
         (x 0 + y 0) * (∏ s : Fin d, (x 0 + y s.succ)) * (∏ r : Fin d, (x r.succ + y 0)) *
           ∏ r : Fin d, ∏ s : Fin d, (x r.succ + y s.succ) := by
-      rw [Fin.prod_univ_succ, Fin.prod_univ_succ]
-      have hinner : ∏ r : Fin d, ∏ s : Fin (d + 1), (x r.succ + y s) =
-          (∏ r : Fin d, (x r.succ + y 0)) * ∏ r : Fin d, ∏ s : Fin d, (x r.succ + y s.succ) := by
-        rw [← Finset.prod_mul_distrib]
-        exact Finset.prod_congr rfl fun r _ => Fin.prod_univ_succ _
-      rw [hinner]
+      simp only [Fin.prod_univ_succ, Finset.prod_mul_distrib]
       ring
     rw [prod_lt_pairs_succ x, prod_lt_pairs_succ y, hprod_xy]
-    simp only [α, β, Function.comp_apply, Finset.prod_div_distrib]
-    have hd00 : x 0 + y 0 ≠ 0 := hxy 0 0
+    simp only [Function.comp_apply, Finset.prod_div_distrib]
     have hdx : ∏ r : Fin d, (x r.succ + y 0) ≠ 0 :=
       Finset.prod_ne_zero_iff.mpr fun r _ => hxy r.succ 0
     have hdy : ∏ s : Fin d, (x 0 + y s.succ) ≠ 0 :=
@@ -617,10 +579,10 @@ private theorem det_ordCauchyMatrix_div {K : Type*} [Field K] {d : ℕ} (x y : F
     have hdxy : ∏ r : Fin d, ∏ s : Fin d, (x r.succ + y s.succ) ≠ 0 :=
       Finset.prod_ne_zero_iff.mpr fun r _ =>
         Finset.prod_ne_zero_iff.mpr fun s _ => hxy r.succ s.succ
-    field_simp
+    field_simp [hxy 0 0]
 
 /-- **Cauchy's double-alternant determinant formula** over any field `K`, proved by inductive
-Gaussian row and column elimination. -/
+Gaussian column elimination. -/
 theorem det_ordCauchyMatrix {K : Type*} [Field K] {n : ℕ} (x y : Fin n → K)
     (hxy : ∀ i j, x i + y j ≠ 0) :
     (ordCauchyMatrix x y).det * (∏ i : Fin n, ∏ j : Fin n, (x i + y j)) =

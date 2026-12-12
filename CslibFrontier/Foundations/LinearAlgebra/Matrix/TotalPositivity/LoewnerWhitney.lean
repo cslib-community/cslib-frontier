@@ -16,6 +16,7 @@ import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.LinearAlgebra.Matrix.Block
+import Mathlib.LinearAlgebra.Matrix.Determinant.TotallyNonneg
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -191,53 +192,6 @@ section TotalNonnegativity
 
 variable {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R]
 
-private theorem isTotallyNonnegative_diagonal {n : ℕ} {d : Fin n → R} (hd : ∀ i, 0 ≤ d i) :
-    IsTotallyNonnegative (Matrix.diagonal d) := by
-  intro I J hIJ
-  unfold orderedMinor
-  by_cases hEq : I = J
-  · subst hEq
-    have hsub : (Matrix.diagonal d).submatrix (I.orderEmbOfFin rfl) (I.orderEmbOfFin rfl) =
-        Matrix.diagonal (d ∘ I.orderEmbOfFin rfl) := by
-      ext a b
-      simp [Matrix.diagonal_apply]
-    rw [hsub, Matrix.det_diagonal]
-    exact Finset.prod_nonneg fun a _ => hd _
-  · have hex : ∃ a : Fin I.card, I.orderEmbOfFin rfl a ∉ J := by
-      by_contra h
-      push Not at h
-      have hsub : I ⊆ J := by
-        intro x hx
-        have hrange : x ∈ Set.range (I.orderEmbOfFin rfl) := by
-          rw [Finset.range_orderEmbOfFin]
-          exact hx
-        rcases hrange with ⟨a, rfl⟩
-        exact h a
-      exact hEq (Finset.eq_of_subset_of_card_le hsub (le_of_eq hIJ.symm))
-    rcases hex with ⟨a, ha⟩
-    rw [Matrix.det_eq_zero_of_row_eq_zero a]
-    intro b
-    have hne : I.orderEmbOfFin rfl a ≠ J.orderEmbOfFin hIJ.symm b :=
-      fun heq => ha (heq ▸ Finset.orderEmbOfFin_mem J hIJ.symm b)
-    simp [hne]
-
-private theorem isTotallyNonnegative_one {n : ℕ} :
-    IsTotallyNonnegative (1 : Matrix (Fin n) (Fin n) R) := by
-  rw [← Matrix.diagonal_one]
-  exact isTotallyNonnegative_diagonal fun _ => zero_le_one
-
-private theorem det_one_submatrix_nonneg {n k : ℕ} {f g : Fin k → Fin n}
-    (hf : StrictMono f) (hg : StrictMono g) :
-    0 ≤ ((1 : Matrix (Fin n) (Fin n) R).submatrix f g).det := by
-  have hcard : ∀ {u : Fin k → Fin n}, StrictMono u → (Finset.univ.image u).card = k :=
-    fun hu => by simpa using Finset.card_image_of_injective Finset.univ hu.injective
-  have hEq := orderedMinor_eq_det_of_strictMono (1 : Matrix (Fin n) (Fin n) R)
-    (Finset.univ.image f) (Finset.univ.image g) ((hcard hf).trans (hcard hg).symm) (hcard hf)
-    (fun a => Finset.mem_image_of_mem f (Finset.mem_univ a)) hf
-    (fun b => Finset.mem_image_of_mem g (Finset.mem_univ b)) hg
-  rw [← hEq]
-  exact isTotallyNonnegative_one _ _ _
-
 private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)) {c : R}
     (hc : 0 ≤ c) : IsTotallyNonnegative (lowerJacobiShear i c) := by
   intro I J hIJ
@@ -276,7 +230,7 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
         simp [M₁, Matrix.one_apply, u, ha₀]
       · simp [Matrix.updateRow_ne ha]
     rw [hsplit, Matrix.det_updateRow_add, Matrix.det_updateRow_smul, hM1eq]
-    have h1 : 0 ≤ M₁.det := det_one_submatrix_nonneg f.strictMono g.strictMono
+    have h1 : 0 ≤ M₁.det := Matrix.IsTotallyNonneg.one f.strictMono g.strictMono
     have h2 : 0 ≤ (M₁.updateRow a₀ v).det := by
       by_cases hr₀ : r₀ ∈ I
       · obtain ⟨a₁, ha₁⟩ : ∃ a₁ : Fin I.card, f a₁ = r₀ := by
@@ -321,7 +275,7 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
             simp [f', v, Matrix.one_apply]
           · simp [f', M₁, Matrix.updateRow_ne ha, Function.update_of_ne ha, Matrix.one_apply]
         rw [hM2eq]
-        exact det_one_submatrix_nonneg hf'_mono g.strictMono
+        exact Matrix.IsTotallyNonneg.one hf'_mono g.strictMono
     exact add_nonneg h1 (mul_nonneg hc h2)
   · -- Row `r₁` is absent: the submatrix agrees entrywise with the identity matrix.
     have hsub : (lowerJacobiShear i c).submatrix f g =
@@ -333,12 +287,15 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
         if f a = g b then 1 else 0
       simp [hne]
     rw [hsub]
-    exact det_one_submatrix_nonneg f.strictMono g.strictMono
+    exact Matrix.IsTotallyNonneg.one f.strictMono g.strictMono
 
 private theorem isTotallyNonnegative_list_prod {n : ℕ} (L : List (Matrix (Fin n) (Fin n) R))
     (hL : ∀ M ∈ L, IsTotallyNonnegative M) : IsTotallyNonnegative L.prod := by
   induction L with
-  | nil => exact isTotallyNonnegative_one
+  | nil =>
+    exact fun I J hIJ =>
+      Matrix.IsTotallyNonneg.one
+        (I.orderEmbOfFin rfl).strictMono (J.orderEmbOfFin hIJ.symm).strictMono
   | cons M rest ih =>
     rw [List.prod_cons]
     exact (hL M List.mem_cons_self).mul (ih fun X hX => hL X (List.mem_cons_of_mem M hX))
@@ -359,8 +316,11 @@ theorem LoewnerWhitneyData.isTotallyNonnegative {n : ℕ} {P : LoewnerWhitneyDat
       exact isTotallyNonnegative_lowerJacobiShear _ (hf s t)
   unfold LoewnerWhitneyData.toMatrix
   rw [upperJacobiProd_eq_transpose P.upper]
-  exact ((hlow P.lower hP.lower_nonneg).mul
-    (isTotallyNonnegative_diagonal hP.diag_nonneg)).mul (hlow P.upper hP.upper_nonneg).transpose
+  have hdiag : IsTotallyNonnegative (Matrix.diagonal P.diag) := fun I J hIJ =>
+    Matrix.IsTotallyNonneg.diagonal hP.diag_nonneg
+      (I.orderEmbOfFin rfl).strictMono (J.orderEmbOfFin hIJ.symm).strictMono
+  exact ((hlow P.lower hP.lower_nonneg).mul hdiag).mul
+    (hlow P.upper hP.upper_nonneg).transpose
 
 end TotalNonnegativity
 

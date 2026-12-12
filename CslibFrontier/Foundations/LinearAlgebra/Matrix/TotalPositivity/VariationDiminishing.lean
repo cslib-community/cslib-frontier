@@ -12,9 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Bas
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.LoewnerWhitney
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -1172,15 +1170,8 @@ private theorem strictSignChanges_mulVec_lt_of_rank_le {m n r : ℕ}
   by_contra hge
   push Not at hge
   rcases exists_strict_alternating_of_strictSignChanges hge hr1 with ⟨idx, ε₀, hε₀, hysgn⟩
-  let T₀ : Finset (Fin n) := (Finset.univ : Finset (Fin n)).filter fun j => j.val < r
-  have hT0_card : T₀.card = r := by
-    have hbij : T₀.card = (Finset.univ : Finset (Fin r)).card :=
-      Finset.card_bij (fun j hj => ⟨j.val, (Finset.mem_filter.mp hj).right⟩)
-        (fun _ _ => Finset.mem_univ _)
-        (fun _ _ _ _ h => Fin.ext (by simpa using congrArg Fin.val h))
-        (fun j _ => ⟨⟨j.val, by omega⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.isLt⟩, Fin.ext rfl⟩)
-    simpa [Fintype.card_fin] using hbij
+  let T₀ : Finset (Fin n) := Finset.univ.map (Fin.castLEEmb hrn)
+  have hT0_card : T₀.card = r := by simp [T₀]
   let eT0 : Fin r ↪o Fin n := T₀.orderEmbOfFin hT0_card
   -- Form the `(r + 1) × (r + 1)` matrix `N = [At *ᵥ x | At_{*, T₀}]` on the alternating rows.
   let N : Matrix (Fin (r + 1)) (Fin (r + 1)) K :=

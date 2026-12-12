@@ -16,8 +16,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -65,7 +63,8 @@ totally positive and totally nonnegative matrices over linearly ordered rings an
   `Matrix.det_mul_det_fromBlocks_fin2`, then transfers to every `CommRing` by evaluating the
   generic matrix over `MvPolynomial (Fin (k + 2) × Fin (k + 2)) ℤ`.
 * `IsTotallyPositive.checkerboard_inv` computes the sign of the block-shuffle permutation
-  `shufflePerm S` by induction on `n` and combines it with Jacobi's complementary minor identity.
+  `shufflePerm S` by direct inversion counting (`Equiv.Perm.sign_eq_prod_prod_Ioi`) and combines it
+  with Jacobi's complementary minor identity.
 * `assert_not_exists Real` guards the strictly ordered-field scope.
 
 ## References
@@ -620,233 +619,94 @@ private theorem shuffleEquiv_inr {n : ℕ} (S : Finset (Fin n)) (b : Fin Sᶜ.ca
 private def shufflePerm {n : ℕ} (S : Finset (Fin n)) : Equiv.Perm (Fin n) :=
   ((finCongr (card_add_card_compl_fin S).symm).trans finSumFinEquiv.symm).trans (shuffleEquiv S)
 
-private theorem orderEmbOfFin_insert_zero {m : ℕ} {T : Finset (Fin (m + 1))} {T' : Finset (Fin m)}
-    (hT : T = insert 0 (T'.map ⟨Fin.succ, Fin.succ_injective _⟩))
-    (hcard : T.card = T'.card + 1) (a : Fin T.card) :
-    T.orderEmbOfFin rfl a =
-      Fin.cases 0 (fun b => (T'.orderEmbOfFin rfl b).succ) (finCongr hcard a) := by
-  let g : Fin T.card → Fin (m + 1) :=
-    fun x => Fin.cases 0 (fun b => (T'.orderEmbOfFin rfl b).succ) (finCongr hcard x)
-  have hg_mem : ∀ x, g x ∈ T := fun x => by
-    dsimp only [g]
-    generalize finCongr hcard x = u
-    refine Fin.cases (hT ▸ Finset.mem_insert_self 0 _) (fun b => ?_) u
-    rw [hT]
-    exact Finset.mem_insert_of_mem (Finset.mem_map.mpr
-      ⟨T'.orderEmbOfFin rfl b, Finset.orderEmbOfFin_mem T' rfl b, rfl⟩)
-  have hg_mono : StrictMono g := by
-    intro a₁ a₂ hlt
-    dsimp only [g]
-    have hlt' : finCongr hcard a₁ < finCongr hcard a₂ := hlt
-    generalize finCongr hcard a₁ = u₁, finCongr hcard a₂ = u₂ at hlt' ⊢
-    revert hlt'
-    refine Fin.cases ?_ ?_ u₁ <;> refine Fin.cases ?_ ?_ u₂
-    · intro hlt'
-      exact absurd hlt' (lt_irrefl _)
-    · intro _ _
-      exact Fin.succ_pos _
-    · intro _ hlt'
-      exact absurd hlt' (Fin.not_lt_zero _)
-    · intro b₁ b₂ hlt'
-      simp only [Fin.cases_succ, Fin.succ_lt_succ_iff] at hlt' ⊢
-      exact (T'.orderEmbOfFin rfl).strictMono hlt'
-  exact congrFun (Finset.orderEmbOfFin_unique rfl hg_mem hg_mono).symm a
-
-private theorem orderEmbOfFin_map_succ {m : ℕ} {T : Finset (Fin (m + 1))} {T' : Finset (Fin m)}
-    (hT : T = T'.map ⟨Fin.succ, Fin.succ_injective _⟩)
-    (hcard : T.card = T'.card) (b : Fin T.card) :
-    T.orderEmbOfFin rfl b = (T'.orderEmbOfFin rfl (finCongr hcard b)).succ := by
-  let g : Fin T.card → Fin (m + 1) :=
-    fun x => (T'.orderEmbOfFin rfl (finCongr hcard x)).succ
-  have hg_mem : ∀ x, g x ∈ T := fun x => by
-    rw [hT]
-    exact Finset.mem_map.mpr
-      ⟨T'.orderEmbOfFin rfl _, Finset.orderEmbOfFin_mem T' rfl _, rfl⟩
-  have hg_mono : StrictMono g := fun _ _ hlt =>
-    Fin.succ_lt_succ_iff.mpr ((T'.orderEmbOfFin rfl).strictMono hlt)
-  exact congrFun (Finset.orderEmbOfFin_unique rfl hg_mem hg_mono).symm b
-
-private theorem shufflePerm_apply_lt {p : ℕ} (T : Finset (Fin p)) (x : Fin p)
-    (hlt : x.val < T.card) :
-    shufflePerm T x = T.orderEmbOfFin rfl ⟨x.val, hlt⟩ := by
-  have hfs : finSumFinEquiv.symm (finCongr (card_add_card_compl_fin T).symm x) =
-      Sum.inl ⟨x.val, hlt⟩ := by
-    apply finSumFinEquiv.injective
-    ext
-    simp [finSumFinEquiv_apply_left]
-  simp only [shufflePerm, Equiv.trans_apply, hfs, shuffleEquiv_inl]
-
-private theorem shufflePerm_apply_ge {p : ℕ} (T : Finset (Fin p)) (x : Fin p)
-    (hge : T.card ≤ x.val) (hlt : x.val - T.card < Tᶜ.card) :
-    shufflePerm T x = Tᶜ.orderEmbOfFin rfl ⟨x.val - T.card, hlt⟩ := by
-  have hfs : finSumFinEquiv.symm (finCongr (card_add_card_compl_fin T).symm x) =
-      Sum.inr ⟨x.val - T.card, hlt⟩ := by
-    apply finSumFinEquiv.injective
-    ext
-    simp only [Equiv.apply_symm_apply, finCongr_apply, Fin.val_cast, finSumFinEquiv_apply_right,
-      Fin.val_natAdd]
-    omega
-  simp only [shufflePerm, Equiv.trans_apply, hfs, shuffleEquiv_inr]
-
 private theorem sign_shufflePerm {n : ℕ} (S : Finset (Fin n)) :
     Equiv.Perm.sign (shufflePerm S) =
       (-1 : ℤˣ) ^ ((∑ i ∈ S, i.val) + ∑ a : Fin S.card, a.val) := by
-  induction n with
-  | zero =>
-    have hS : S = ∅ := Finset.eq_empty_of_isEmpty S
-    subst hS
-    have hp : shufflePerm (∅ : Finset (Fin 0)) = 1 := Subsingleton.elim _ _
-    have hsum0 : (∑ a : Fin (∅ : Finset (Fin 0)).card, a.val) = 0 :=
-      Finset.sum_eq_zero fun a _ => by
-        have := a.isLt
-        simp at this
-    rw [hp, map_one, Finset.sum_empty, hsum0]
-    simp
-  | succ m ih =>
-    let S' : Finset (Fin m) := Finset.univ.filter fun j => j.succ ∈ S
-    have hsumS : S.card + Sᶜ.card = m + 1 := card_add_card_compl_fin S
-    have hsumS' : S'.card + S'ᶜ.card = m := card_add_card_compl_fin S'
-    have hsplit_mem : ∀ (T : Finset (Fin (m + 1))) (T' : Finset (Fin m)),
-        (0 : Fin (m + 1)) ∈ T → (∀ j, j ∈ T' ↔ j.succ ∈ T) →
-        T = insert 0 (T'.map ⟨Fin.succ, Fin.succ_injective _⟩) ∧ T.card = T'.card + 1 := by
-      intro T T' h0T hmem
-      have hEq : T = insert 0 (T'.map ⟨Fin.succ, Fin.succ_injective _⟩) := by
-        ext i
-        exact Fin.cases (by simp [h0T]) (fun j => by simp [hmem]) i
-      exact ⟨hEq, by rw [hEq, Finset.card_insert_of_notMem (by simp), Finset.card_map]⟩
-    have hsplit_notMem : ∀ (T : Finset (Fin (m + 1))) (T' : Finset (Fin m)),
-        (0 : Fin (m + 1)) ∉ T → (∀ j, j ∈ T' ↔ j.succ ∈ T) →
-        T = T'.map ⟨Fin.succ, Fin.succ_injective _⟩ ∧ T.card = T'.card := by
-      intro T T' h0T hmem
-      have hEq : T = T'.map ⟨Fin.succ, Fin.succ_injective _⟩ := by
-        ext i
-        exact Fin.cases (by simp [h0T]) (fun j => by simp [hmem]) i
-      exact ⟨hEq, by rw [hEq, Finset.card_map]⟩
-    by_cases h0 : (0 : Fin (m + 1)) ∈ S
-    · -- Case `0 ∈ S`: `shufflePerm S` fixes `0` and restricts to `shufflePerm S'`.
-      obtain ⟨hS_eq, hScard⟩ := hsplit_mem S S' h0 (by simp [S'])
-      obtain ⟨hSc_eq, hSccard⟩ := hsplit_notMem Sᶜ S'ᶜ (by simp [h0]) (by simp [S'])
-      have hembS := orderEmbOfFin_insert_zero hS_eq hScard
-      have hembSc := orderEmbOfFin_map_succ hSc_eq hSccard
-      have hperm : shufflePerm S = Equiv.Perm.decomposeFin.symm (0, shufflePerm S') := by
-        ext x
-        refine Fin.cases ?_ ?_ x
-        · have h0lt : (0 : Fin (m + 1)).val < S.card := by simp [hScard]
-          rw [Equiv.Perm.decomposeFin_symm_apply_zero, shufflePerm_apply_lt S 0 h0lt, hembS]
-          have hz : finCongr hScard ⟨(0 : Fin (m + 1)).val, h0lt⟩ = 0 := Fin.ext rfl
-          rw [hz, Fin.cases_zero]
-        · intro y
-          rw [Equiv.Perm.decomposeFin_symm_apply_succ, Equiv.swap_self, Equiv.refl_apply]
-          by_cases hy : y.val < S'.card
-          · have hlt : y.succ.val < S.card := by
-              simp only [Fin.val_succ, hScard]
-              omega
-            rw [shufflePerm_apply_lt S y.succ hlt, shufflePerm_apply_lt S' y hy, hembS]
-            have hsuc : finCongr hScard ⟨y.succ.val, hlt⟩ = (⟨y.val, hy⟩ : Fin S'.card).succ :=
-              Fin.ext rfl
-            rw [hsuc, Fin.cases_succ]
-          · have hge : S.card ≤ y.succ.val := by
-              simp only [Fin.val_succ, hScard]
-              omega
-            have hlt : y.succ.val - S.card < Sᶜ.card := by
-              have := y.isLt
-              omega
-            have hlt' : y.val - S'.card < S'ᶜ.card := by
-              have := y.isLt
-              omega
-            rw [shufflePerm_apply_ge S y.succ hge hlt,
-              shufflePerm_apply_ge S' y (by omega) hlt', hembSc]
-            congr 2
-            ext
-            simp [hScard]
-      rw [hperm, Equiv.Perm.decomposeFin.symm_sign, ite_eq_left rfl, one_mul, ih S']
-      have hsumSval : ∑ i ∈ S, i.val = (∑ j ∈ S', j.val) + S'.card := by
-        rw [hS_eq, Finset.sum_insert (by simp), Finset.sum_map]
-        simp [Finset.sum_add_distrib]
-      have hsumA : ∑ a : Fin S.card, a.val = (∑ a : Fin S'.card, a.val) + S'.card := by
-        rw [← Equiv.sum_comp (finCongr hScard).symm]
-        simp only [finCongr_symm, finCongr_apply, Fin.val_cast, Fin.sum_univ_castSucc,
-          Fin.val_castSucc, Fin.val_last]
-      rw [hsumSval, hsumA]
-      have hexp :
-          ((∑ j ∈ S', j.val) + S'.card) + ((∑ a : Fin S'.card, a.val) + S'.card) =
-          ((∑ j ∈ S', j.val) + ∑ a : Fin S'.card, a.val) + 2 * S'.card := by omega
-      rw [hexp, pow_add _ _ (2 * S'.card), pow_mul]
+  let eS := S.orderEmbOfFin rfl
+  let eSc := Sᶜ.orderEmbOfFin rfl
+  let c : Fin (S.card + Sᶜ.card) ≃ Fin n := finCongr (card_add_card_compl_fin S)
+  have hcast (a : Fin S.card) : shufflePerm S (c (Fin.castAdd Sᶜ.card a)) = eS a := by
+    simp [shufflePerm, c, eS, shuffleEquiv_inl]
+  have hnat (b : Fin Sᶜ.card) : shufflePerm S (c (Fin.natAdd S.card b)) = eSc b := by
+    simp [shufflePerm, c, eSc, shuffleEquiv_inr]
+  -- Count inversions via `sign_eq_prod_prod_Ioi`: only `(S, Sᶜ)` cross-pairs can invert.
+  rw [Equiv.Perm.sign_eq_prod_prod_Ioi, ← Equiv.prod_comp c, Fin.prod_univ_add]
+  have hright : ∏ b : Fin Sᶜ.card, ∏ j ∈ Finset.Ioi (c (Fin.natAdd S.card b)),
+      (if shufflePerm S (c (Fin.natAdd S.card b)) < shufflePerm S j then (1 : ℤˣ) else -1) = 1 :=
+    Finset.prod_eq_one fun b _ => Finset.prod_eq_one fun j hj => by
+      have hcard := card_add_card_compl_fin S
+      have hlt : S.card + b.val < j.val := by simpa [c, Fin.lt_def] using Finset.mem_Ioi.mp hj
+      have hj_eq : j = c (Fin.natAdd S.card ⟨j.val - S.card, by have := j.isLt; omega⟩) := by
+        ext
+        fin_index [c, finCongr_apply]
+      rw [hj_eq, hnat, hnat, ite_eq_left (eSc.strictMono (Fin.mk_lt_mk.mpr (by omega)))]
+  rw [hright, mul_one]
+  -- Each `a : Fin S.card` has `(eS a).val - a.val` elements of `Sᶜ` strictly below `eS a`.
+  have hcard_lt (T : Finset (Fin n)) (u : Fin n) :
+      (Finset.univ.filter fun i : Fin T.card => T.orderEmbOfFin rfl i < u).card =
+        ((Finset.Iio u).filter (· ∈ T)).card := by
+    have hmap : (Finset.univ.filter fun i : Fin T.card => T.orderEmbOfFin rfl i < u).map
+        (T.orderEmbOfFin rfl).toEmbedding = (Finset.Iio u).filter (· ∈ T) := by
+      ext x
+      simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio,
+        RelEmbedding.coe_toEmbedding]
+      refine ⟨fun ⟨i, hi, hx⟩ => hx ▸ ⟨hi, Finset.orderEmbOfFin_mem T rfl i⟩, ?_⟩
+      rintro ⟨hxlt, hxT⟩
+      obtain ⟨i, rfl⟩ : x ∈ Set.range (T.orderEmbOfFin rfl) := by
+        rw [Finset.range_orderEmbOfFin]
+        exact hxT
+      exact ⟨i, hxlt, rfl⟩
+    rw [← hmap, Finset.card_map]
+  have hrow (a : Fin S.card) :
+      (∏ j ∈ Finset.Ioi (c (Fin.castAdd Sᶜ.card a)),
+        if shufflePerm S (c (Fin.castAdd Sᶜ.card a)) < shufflePerm S j then (1 : ℤˣ) else -1) =
+        (-1 : ℤˣ) ^ ((eS a).val + a.val) := by
+    set x := c (Fin.castAdd Sᶜ.card a)
+    have hIoi : Finset.Ioi x = Finset.univ.filter (x < ·) := by
+      ext j
       simp
-    · -- Case `0 ∉ S`: factor out the `S.card`-cycle moving `0` past the `S.card` elements of `S`.
-      obtain ⟨hS_eq, hScard⟩ := hsplit_notMem S S' h0 (by simp [S'])
-      obtain ⟨hSc_eq, hSccard⟩ := hsplit_mem Sᶜ S'ᶜ (by simp [h0]) (by simp [S'])
-      have hembS := orderEmbOfFin_map_succ hS_eq hScard
-      have hembSc := orderEmbOfFin_insert_zero hSc_eq hSccard
-      have hk_lt : S.card < m + 1 := by omega
-      let kFin : Fin (m + 1) := ⟨S.card, hk_lt⟩
-      have hperm : shufflePerm S =
-          Equiv.Perm.decomposeFin.symm (0, shufflePerm S') * Fin.cycleRange kFin := by
-        ext x
-        rw [Equiv.Perm.mul_apply]
-        rcases lt_trichotomy x kFin with hlt | rfl | hgt
-        · have hx_lt : x.val < S.card := hlt
-          have hx_lt' : (⟨x.val, by omega⟩ : Fin m).val < S'.card := by
-            dsimp
-            omega
-          have hcyc : Fin.cycleRange kFin x = (⟨x.val, by omega⟩ : Fin m).succ := by
-            ext
-            rw [Fin.coe_cycleRange_of_lt hlt, Fin.val_succ]
-          rw [hcyc, Equiv.Perm.decomposeFin_symm_apply_succ, Equiv.swap_self, Equiv.refl_apply,
-            shufflePerm_apply_lt S x hx_lt,
-            shufflePerm_apply_lt S' ⟨x.val, by omega⟩ hx_lt', hembS]
-          rfl
-        · rw [Fin.cycleRange_self, Equiv.Perm.decomposeFin_symm_apply_zero]
-          have h0lt : kFin.val - S.card < Sᶜ.card := by
-            dsimp [kFin]
-            omega
-          rw [shufflePerm_apply_ge S kFin (by simp [kFin]) h0lt, hembSc]
-          have hz : finCongr hSccard ⟨kFin.val - S.card, h0lt⟩ = 0 := by
-            ext
-            simp [kFin]
-          rw [hz, Fin.cases_zero]
-        · have hx_gt : S.card < x.val := hgt
-          have hcyc : Fin.cycleRange kFin x = x := Fin.cycleRange_of_gt hgt
-          let x' : Fin m := ⟨x.val - 1, by have := x.isLt; omega⟩
-          have hxsucc : x = x'.succ := by
-            ext
-            simp only [x', Fin.val_succ]
-            omega
-          rw [hcyc, hxsucc, Equiv.Perm.decomposeFin_symm_apply_succ, Equiv.swap_self,
-            Equiv.refl_apply, ← hxsucc]
-          have hlt1 : x.val - S.card < Sᶜ.card := by
-            have := x.isLt
-            omega
-          have hge2 : S'.card ≤ x'.val := by
-            dsimp [x']
-            omega
-          have hlt2 : x'.val - S'.card < S'ᶜ.card := by
-            have := x.isLt
-            dsimp [x']
-            omega
-          rw [shufflePerm_apply_ge S x (by omega) hlt1,
-            shufflePerm_apply_ge S' x' hge2 hlt2, hembSc]
-          have hsuc : finCongr hSccard ⟨x.val - S.card, hlt1⟩ =
-              (⟨x'.val - S'.card, hlt2⟩ : Fin S'ᶜ.card).succ := by
-            ext
-            dsimp [x']
-            fin_index
-          rw [hsuc, Fin.cases_succ]
-      rw [hperm, map_mul, Equiv.Perm.decomposeFin.symm_sign, ite_eq_left rfl, one_mul,
-        Fin.sign_cycleRange, ih S']
-      have hsumSval : ∑ i ∈ S, i.val = (∑ j ∈ S', j.val) + S'.card := by
-        rw [hS_eq, Finset.sum_map]
-        simp [Finset.sum_add_distrib]
-      have hsumA : ∑ a : Fin S.card, a.val = ∑ a : Fin S'.card, a.val := by
-        rw [← Equiv.sum_comp (finCongr hScard).symm]
-        rfl
-      rw [hsumSval, hsumA]
-      have hexp :
-          ((∑ j ∈ S', j.val) + S'.card) + ∑ a : Fin S'.card, a.val =
-          ((∑ j ∈ S', j.val) + ∑ a : Fin S'.card, a.val) + kFin.val := by
-        simp only [kFin]
-        omega
-      rw [hexp, pow_add _ _ kFin.val]
+    rw [hIoi, Finset.prod_filter, ← Equiv.prod_comp c, Fin.prod_univ_add]
+    have hAA : ∏ a' : Fin S.card,
+        (if x < c (Fin.castAdd Sᶜ.card a') then
+          if shufflePerm S x < shufflePerm S (c (Fin.castAdd Sᶜ.card a'))
+            then (1 : ℤˣ) else -1 else 1) = 1 :=
+      Finset.prod_eq_one fun a' _ => by
+        by_cases hlt : x < c (Fin.castAdd Sᶜ.card a')
+        · have ha : a < a' := hlt
+          simp [hlt, x, hcast, eS.strictMono ha]
+        · simp [hlt]
+    have hite (b : Fin Sᶜ.card) :
+        (if x < c (Fin.natAdd S.card b) then
+          if shufflePerm S x < shufflePerm S (c (Fin.natAdd S.card b))
+            then (1 : ℤˣ) else -1 else 1) = if eSc b < eS a then (-1 : ℤˣ) else 1 := by
+      have hlt : x < c (Fin.natAdd S.card b) := by
+        fin_index [x, c, finCongr_apply]
+      have hne : eS a ≠ eSc b := fun h =>
+        (Finset.mem_compl.mp (Finset.orderEmbOfFin_mem Sᶜ rfl b))
+          (h ▸ Finset.orderEmbOfFin_mem S rfl a)
+      simp only [hlt, ↓reduceIte, x, hcast, hnat]
+      rcases hne.lt_or_gt with h | h <;> simp [h, not_lt_of_gt h]
+    have hS_lt : ((Finset.Iio (eS a)).filter (· ∈ S)).card = a.val := by
+      rw [← hcard_lt S (eS a), ← Fin.card_Iio a]
+      congr 1
+      ext a'
+      simp [eS]
+    have hSc_lt : (Finset.univ.filter fun b : Fin Sᶜ.card => eSc b < eS a).card =
+        ((Finset.Iio (eS a)).filter (· ∉ S)).card := by
+      simpa [eSc, Finset.mem_compl] using hcard_lt Sᶜ (eS a)
+    have hpart := (Finset.Iio (eS a)).card_filter_add_card_filter_not (· ∈ S)
+    rw [Fin.card_Iio, hS_lt, ← hSc_lt] at hpart
+    have hpar : (Finset.univ.filter fun b : Fin Sᶜ.card => eSc b < eS a).card + 2 * a.val =
+        (eS a).val + a.val := by omega
+    rw [hAA, one_mul]
+    simp only [hite, Finset.prod_ite, Finset.prod_const]
+    rw [← hpar, pow_add, pow_mul]
+    simp
+  simp_rw [hrow, Finset.prod_pow_eq_pow_sum, Finset.sum_add_distrib]
+  have hsumS : ∑ a : Fin S.card, (eS a).val = ∑ i ∈ S, i.val := by
+    rw [← Finset.sum_coe_sort S fun i => i.val, ← Equiv.sum_comp (S.orderIsoOfFin rfl).toEquiv]
+    rfl
+  rw [hsumS]
 
 /-- Block Jacobi identity: if `B * C = 1` in block form, then `(toBlocks₁₁ B).det * C.det =
 (toBlocks₂₂ C).det`. -/
