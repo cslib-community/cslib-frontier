@@ -368,33 +368,27 @@ example :
       · simp only [hd, hne0, hne2, ↓reduceIte, add_zero]
 
 example :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     tmBit 0 = 0 ∧ tmBit 1 = 1 ∧ tmBit 2 = 1 ∧ tmBit 3 = 0 ∧ tmSeries.coeff 6 = 0 ∧
     (1 + seriesX) ^ 3 * tmSeries ^ 2 + (1 + seriesX) ^ 2 * tmSeries + seriesX = 0 ∧
     ¬ IsRationalSeries tmSeries := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have htm := tmSeries_algebraic_and_not_rational
   exact ⟨by decide, by decide, by decide, by decide, by decide, htm.quad_eq, htm.not_isRational⟩
 
 example :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     rudinShapiroBit 0 = 0 ∧ rudinShapiroBit 3 = 1 ∧ rudinShapiroBit 6 = 1 ∧
     rudinShapiroBit 7 = 0 ∧ rudinShapiroSeries.coeff 3 = 1 ∧
     (1 + seriesX) ^ 5 * rudinShapiroSeries ^ 2 + (1 + seriesX) ^ 4 * rudinShapiroSeries +
       seriesX ^ 3 = 0 ∧
     ¬ IsRationalSeries rudinShapiroSeries := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hrs := rudinShapiroSeries_algebraic_and_not_rational
   exact ⟨by decide, by decide, by decide, by decide, by decide, hrs.quad_eq, hrs.not_isRational⟩
 
 example :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     baumSweetBit 0 = 1 ∧ baumSweetBit 1 = 1 ∧ baumSweetBit 2 = 0 ∧ baumSweetBit 3 = 1 ∧
     baumSweetBit 4 = 1 ∧ baumSweetSeries.coeff 5 = 0 ∧
     baumSweetSeries ^ 3 + seriesX * baumSweetSeries + 1 = 0 ∧
     ¬ IsRationalSeries baumSweetSeries ∧
     evalSeriesPoly (Polynomial.X ^ 2 + 1) baumSweetSeries ≠ 0 := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hbs := baumSweetSeries_cubic_and_automatic
   have hP_ne : (Polynomial.X ^ 2 + 1 : Polynomial (Polynomial (ZMod 2))) ≠ 0 := by
     intro hzero
@@ -413,8 +407,6 @@ example :
     baumSweetSeries_not_quadratic _ hP_ne hP_deg⟩
 
 example :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-    let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
     isPowTwo 8 = true ∧ isPowTwo 6 = false ∧
     isDoubleExpTwo 16 = true ∧ isDoubleExpTwo 8 = false ∧
     isNatSquare 9 = true ∧ isNatSquare 10 = false ∧
@@ -427,10 +419,8 @@ example :
     ¬ IsAlgebraicSeries (fredholmSeries (ZMod 3)) ∧
     ¬ IsAlgebraicSeries (fredholmSeries ℚ) ∧
     ¬ IsAlgebraicSeries doubleExpSeries ∧
-    ¬ IsAlgebraicSeries squaresSeries := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ¬ IsAlgebraicSeries squaresSeries :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     fredholmSeries_zmod2_eq,
     isAlgebraicSeries_fredholmSeries_zmod2,
     not_isRationalSeries_fredholmSeries_zmod2,

@@ -90,8 +90,6 @@ namespace Cslib.RingTheory.ChristolAutomaticSeries
 
 open scoped BigOperators
 
-private local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-
 universe u v
 
 /-! ### Computable indicator predicates and lacunary series definitions -/
@@ -469,7 +467,6 @@ end TranscendenceHelpers
 /-- Exact characteristic-two quadratic equation `F^2 + F + X = 0` for `fredholmSeries (ZMod 2)`. -/
 theorem fredholmSeries_zmod2_eq :
     (fredholmSeries (ZMod 2)) ^ 2 + fredholmSeries (ZMod 2) + seriesX = 0 := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hsq : (fredholmSeries (ZMod 2)) ^ 2 = seriesDilate 2 (fredholmSeries (ZMod 2)) := by
     simpa only [ZMod.card, pow_one] using
       formalSeries_pow_card_pow_eq_dilate (fredholmSeries (ZMod 2)) 1
@@ -519,9 +516,7 @@ theorem fredholmSeries_zmod2_eq :
       · simp only [hd, h1, Bool.false_eq_true, ↓reduceIte, zero_add]
 
 /-- The Fredholm series `∑ X^(2^k)` is algebraic over `(ZMod 2)[X]`. -/
-theorem isAlgebraicSeries_fredholmSeries_zmod2 :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-    IsAlgebraicSeries (fredholmSeries (ZMod 2)) :=
+theorem isAlgebraicSeries_fredholmSeries_zmod2 : IsAlgebraicSeries (fredholmSeries (ZMod 2)) :=
   isAlgebraicSeries_of_trinomial_eq (a := 1) (b := 1) (c := Polynomial.X) (d := 2)
     (le_refl 2) one_ne_zero
     (by simpa only [map_one, one_mul, (polyToSeries_spec (R := ZMod 2)).map_X] using
@@ -529,9 +524,8 @@ theorem isAlgebraicSeries_fredholmSeries_zmod2 :
 
 /-- The Fredholm series `∑ X^(2^k)` is not rational over `(ZMod 2)[X]`. -/
 theorem not_isRationalSeries_fredholmSeries_zmod2 :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     ¬ IsRationalSeries (fredholmSeries (ZMod 2)) := by
-  rintro _ ⟨A, C, hC_ne, hCA⟩
+  rintro ⟨A, C, hC_ne, hCA⟩
   have hpoly0 : A ^ 2 + A * C + Polynomial.X * C ^ 2 = 0 := by
     apply (polyToSeries_spec (R := ZMod 2)).injective
     rw [map_zero, map_add, map_add, map_pow, map_mul, map_mul, map_pow,
@@ -576,9 +570,7 @@ theorem not_isRationalSeries_fredholmSeries_zmod2 :
 /-- The Fredholm series `∑ X^(2^k)` is transcendental over `(ZMod 3)[X]` (by exhibiting an
 infinite `3`-kernel via Lifting the Exponent and applying Christol's theorem). -/
 theorem not_isAlgebraicSeries_fredholmSeries_zmod3 :
-    let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
     ¬ IsAlgebraicSeries (fredholmSeries (ZMod 3)) := by
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
   let g : ℕ → (ℕ → ZMod 3) := fun k n => (fredholmSeries (ZMod 3)).coeff (3 ^ (k + 1) * n + 1)
   let N : ℕ → ℕ := fun k => (2 ^ (2 * 3 ^ k) - 1) / 3 ^ (k + 1)
   have hg_mem :
@@ -671,7 +663,6 @@ private theorem mapSeries_fredholmSeries_int (R : Type u) [CommRing R] :
 /-- The Fredholm series `∑ X^(2^k)` is transcendental over `ℚ[X]` (by clearing denominators to
 `ℤ[X][Y]`, stripping common factors of `3`, and reducing modulo `3`). -/
 theorem not_isAlgebraicSeries_fredholmSeries_rat : ¬ IsAlgebraicSeries (fredholmSeries ℚ) := by
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
   rintro ⟨P, hP_ne, hPf⟩
   -- Step 1: Clear all rational denominators in `P ∈ ℚ[X][Y]` to lift to `PZ ∈ ℤ[X][Y]`.
   let D : ℕ :=
@@ -770,10 +761,7 @@ theorem not_isAlgebraicSeries_fredholmSeries_rat : ¬ IsAlgebraicSeries (fredhol
 /-! ### Doubly-exponential and squares transcendence over `ZMod 2` -/
 
 /-- The doubly-exponential lacunary series `∑ X^(2^(2^k))` is transcendental over `(ZMod 2)[X]`. -/
-theorem not_isAlgebraicSeries_doubleExpSeries :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-    ¬ IsAlgebraicSeries doubleExpSeries := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+theorem not_isAlgebraicSeries_doubleExpSeries : ¬ IsAlgebraicSeries doubleExpSeries := by
   let h : ℕ → (ℕ → ZMod 2) := fun m n => doubleExpSeries.coeff (2 ^ (2 ^ (m + 1) + 1) * n + 0)
   let N : ℕ → ℕ := fun m => 2 ^ (2 ^ (m + 1) - 1)
   have hh_mem : ∀ m : ℕ, h m ∈ seriesQKernel (Fintype.card (ZMod 2)) doubleExpSeries := fun m => by
@@ -838,10 +826,7 @@ theorem not_isAlgebraicSeries_doubleExpSeries :
     (fun _ => Nat.zero_le _) hN_strict hh_one hh_zero
 
 /-- The characteristic-two squares series `∑ X^(m^2)` is transcendental over `(ZMod 2)[X]`. -/
-theorem not_isAlgebraicSeries_squaresSeries :
-    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-    ¬ IsAlgebraicSeries squaresSeries := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+theorem not_isAlgebraicSeries_squaresSeries : ¬ IsAlgebraicSeries squaresSeries := by
   let s : ℕ → (ℕ → ZMod 2) := fun t n => squaresSeries.coeff (2 ^ (2 * (t + 2)) * n + 1)
   let N : ℕ → ℕ := fun t => 2 ^ (2 * (t + 2) - 2) - 1
   let M : ℕ → ℕ := fun t => 2 ^ (2 * (t + 2) - 1) - 1
