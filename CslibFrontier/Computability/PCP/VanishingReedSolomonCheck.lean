@@ -211,15 +211,15 @@ price for external queries. In the query-count model the coordinate decoder is p
 theorem isCostBounded_vanishingReedSolomonRandomCheck (α : ι → F) (H : Finset F) (r l : ℕ)
     (coordinate : List Bool → ι)
     (checkQuotient : List Bool → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool)
-    {q : ℕ} (hq : ∀ seed, seed.length ≤ r → (checkQuotient seed).IsQueryBounded q)
+    {q : ℕ} (hq : ∀ seed, seed.length = r → (checkQuotient seed).IsQueryBounded q)
     (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (vanishingReedSolomonRandomCheck α H r l coordinate checkQuotient)
       (max r l * coinPrice 1 + (q + 2) * queryPrice) := by
   exact ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max r l)
-    (fun tape _ => isQueryBounded_vanishingReedSolomonOracleCheck α H
+    (fun tape hlen => isQueryBounded_vanishingReedSolomonOracleCheck α H
       (fun t => coordinate (t.take l)) (fun t => checkQuotient (t.take r)) tape
-      (hq (tape.take r) (List.length_take_le r tape)))
+      (hq (tape.take r) (by rw [List.length_take, hlen, min_eq_left (le_max_left r l)])))
     coinPrice queryPrice
 
 /-- For fixed word, quotient, and proof replies, the sampled program has the law of applying the
