@@ -444,7 +444,7 @@ private theorem exists_padded_enum {γ : Type*} [Inhabited γ] {B : ℕ} (S : Fi
 
 /-- A finite set `V` of depth-`n` label trees is a **sequential `0`-cover** of `H` on an instance
 tree `x` if for every `h ∈ H` and sign path `ε : Fin n → Bool`, some `v ∈ V` agrees with `h ∘ x`
-at every depth along `ε` [RakhlinSridharanTewari2015, Definition 6]. -/
+at every depth along `ε` [RakhlinSridharanTewari2015]. -/
 @[expose] def IsSeqTreeCover {α β : Type*} {n : ℕ} (H : Set (α → β)) (x : SeqTree α n)
     (V : Finset (SeqTree β n)) : Prop :=
   ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n, v.evalPath ε i = h (x.evalPath ε i)

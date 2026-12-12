@@ -10,8 +10,8 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.ImportanceWeighted
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Probability.BennettStep
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -32,7 +32,7 @@ For an exploration parameter `γ ∈ (0, 1]`, `exp3GammaPolicy γ` plays the mix
 `(1 - γ) * w_i / W + γ / K` and updates weights multiplicatively by
 `w_i ↦ w_i * exp ((γ / K) * ĝ_i)` where `ĝ_i` is the importance-weighted reward estimator
 (`importanceWeightedEst`). Pathwise telescoping of `log W_t` using `exp x ≤ 1 + x + (e - 2) x²`
-(`Real.exp_le_one_add_add_exp_one_sub_two_mul_sq`) yields expected weak regret at most
+(`Real.exp_sub_one_sub_le_mul_sq` at `b = 1`) yields expected weak regret at most
 `(e - 1) γ G_max + K ln K / γ` (`exp3Gamma_rewardRegret_le`), and tuning
 `γ = min 1 √(K ln K / ((e - 1) T))` (`exp3GammaRate`) gives `2 √((e - 1) T K ln K)`
 (`exp3Gamma_rewardRegret_le_sqrt`).
@@ -256,7 +256,7 @@ private theorem exp3Gamma_log_sum_weight_step_le [Nonempty ι] {γ : ℝ} (hγ0 
       linarith [div_nonneg hγ0.le hK.le]
     have hquad : 0 ≤ x + (exp 1 - 2) * x ^ 2 :=
       add_nonneg hx0 (mul_nonneg (by linarith [add_one_le_exp (1 : ℝ)]) (sq_nonneg x))
-    nlinarith [Real.exp_le_one_add_add_exp_one_sub_two_mul_sq hx1,
+    nlinarith [Real.exp_sub_one_sub_le_mul_sq zero_lt_one hx1,
       mul_le_mul_of_nonneg_right hw_le_p hquad,
       div_nonneg (exp3GammaWeight_pos γ hist j).le hW.le]
   have hratio : (∑ j, exp3GammaWeight γ (hist ++ [step]) j) / W ≤
