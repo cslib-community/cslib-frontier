@@ -736,7 +736,9 @@ example (adv : DeepALIProver airUnsatGoldilocks) :
     ENNReal.coe_ofNat, ENNReal.coe_one, goldilocksP,
     (by decide : 7 ^ 1 = 7), Nat.cast_ofNat] using ENNReal.coe_lt_coe.mpr hnn
 
--- External `module` transparency and membership/cardinality checks for `traceColCandList`.
+/-! ### 5. External `module` trace-column candidate-list specs (`traceColCandList`) -/
+
+/-- External `module` transparency and membership/cardinality checks for `traceColCandList`. -/
 example :
     let sys2 : DeepALISystem (ZMod 257) 2 2 2 0 :=
       { params := airSat257.params
@@ -762,8 +764,8 @@ example :
   have huniq : Fintype.card (Fin (2 ^ sys2.params.d)) + (sys2.params.dim 0 + 1) ≤ 2 * 6 := by
     decide
   have hle1 : (traceColCandList sys2 T 6 0).card ≤ 1 :=
-    card_traceColCandList_le sys2 T le_rfl
-      (fun i => card_agreePolyList_le_one_of_unique sys2.evalDom_injective huniq (T i)) 0
+    card_traceColCandList_le sys2 T 0 le_rfl
+      (card_agreePolyList_le_one_of_unique sys2.evalDom_injective huniq (T 0))
   refine ⟨hle1, ?_, ?_, ?_⟩
   · simp only [mem_traceColCandList, hyes, ↓reduceIte, mem_agreePolyList]
     refine ⟨?_, ?_⟩

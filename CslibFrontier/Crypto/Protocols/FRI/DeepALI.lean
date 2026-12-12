@@ -1007,18 +1007,16 @@ theorem mem_traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
   unfold traceColCandList
   split_ifs <;> simp
 
-/-- Cardinality bound for `traceColCandList`: at most `L` whenever every column's candidate list
-has cardinality at most `L ≥ 1`. -/
-lemma card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
+/-- Cardinality bound for `traceColCandList`: at most `L` whenever column `i`'s candidate list
+has cardinality at most `L` and `1 ≤ L`. -/
+theorem card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
-    (T : Fin w → OracleTable sys.params.d F) {a L : ℕ} (hL1 : 1 ≤ L)
-    (hcard : ∀ i : Fin w,
-      (agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a).card ≤ L)
-    (i : Fin w) :
+    (T : Fin w → OracleTable sys.params.d F) {a L : ℕ} (i : Fin w) (hL1 : 1 ≤ L)
+    (hcard : (agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a).card ≤ L) :
     (traceColCandList sys T a i).card ≤ L := by
   unfold traceColCandList
   split_ifs
-  · exact hcard i
+  · exact hcard
   · simp only [Finset.card_singleton, hL1]
 
 /-- **Deterministic correlated-agreement extraction bridge from `batchStmt ∈ batchProximityLang` to
@@ -1318,7 +1316,7 @@ private lemma deepALIGame_le_of_listBound {F : Type} [Field F] [Fintype F] [Deci
     rw [Fintype.card_piFinset]
     simpa only [Finset.card_univ, Fintype.card_fin] using
       Finset.prod_le_pow_card Finset.univ _ L fun i _ =>
-        card_traceColCandList_le sys T hL1 (fun i => hlist (T i)) i
+        card_traceColCandList_le sys T i hL1 (hlist (T i))
   have hP_deg_of_mem : ∀ P ∈ L_P, ∀ i : Fin w, (P i).degree < (sys.params.dim 0 + 1 : ℕ) := by
     intro P hP i
     have hi := (Fintype.mem_piFinset.mp hP) i
