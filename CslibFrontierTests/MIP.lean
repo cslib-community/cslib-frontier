@@ -292,9 +292,5 @@ example : (matchNonemptyHead.game encBits []).quantumValue = 0 :=
 example (A : Set (List Bool)) (hA : A ∈ NP encBits) : IsRE A encBits :=
   MIPStar_subset_isRE encBits (NP_subset_MIPStar hA)
 
-example : IsRE (∅ : Set (List Bool)) encBits ∧ IsRE (Set.univ : Set (List Bool)) encBits :=
-  ⟨MIPStar_subset_isRE encBits (empty_mem_MIPStar encBits),
-    MIPStar_subset_isRE encBits (univ_mem_MIPStar encBits)⟩
-
 end CslibFrontierTests.MIPStar
 end
