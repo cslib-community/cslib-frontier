@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeSearch
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Lattice.Nat
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeBound
@@ -15,20 +15,23 @@ import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Factorial
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.GapScale
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.ProductCover
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Square
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Unbounded
 
 /-!
 # The logarithmic gap between full-clause maxima
 
 At every positive deficiency, both maxima are attained. Their difference is at most
-the ceiling logarithm of the deficiency. For every positive denominator `q`, arbitrarily
-large deficiencies realize at least a proportion `(q-1)/q` of this logarithm. This states
-the limsup-one result in integer form, without real-valued rounding errors.
+the floor logarithm of the deficiency. For every positive denominator `q`, arbitrarily
+large deficiencies realize at least a proportion `(q-1)/q` of the ceiling logarithm.
+The finite degree optimum also exhibits gaps above both point count maxima.
 
 ## Main results
 
 * `isGreatest_minimal_pointCount` proves attainment in the class allowing overlaps.
-* `pointGap_le_clog` gives the upper bound.
+* `pointGap_le_log` gives the upper bound.
 * `pointGap_logarithmic` proves the matching lower scale.
+* `hittingDegree_gap_logarithmic` and `hittingDegree_gap_unbounded` compare the greatest
+  minimum degree of partitions with the two full-clause maxima.
 -/
 
 public section
@@ -52,10 +55,25 @@ theorem pointCount_le_degree (P : Finset (PartialAssignment ι)) (i : ι) :
 private theorem tight_of_pos (hp : 0 < pointCount P) : Tight P :=
   tight_iff_degree_pos.mpr fun i => hp.trans_le (pointCount_le_degree P i)
 
+omit [DecidableEq ι] in
+/-- Some variable in a minimal cover has degree at most the deficiency plus one
+and the floor of its base-two logarithm. -/
+theorem IsMinimalCover.exists_degree_le_log [Nonempty ι] (h : IsMinimalCover P) {k : ℕ}
+    (hk : P.card = Fintype.card ι + k) : ∃ i, degree P i ≤ k + 1 + Nat.log 2 k := by
+  by_contra! hgt
+  let a := Nat.log 2 k
+  have hpow : k + 1 + a + 1 < 2 ^ (a + 1 + 1) := by
+    have he : k < 2 ^ (a + 1) := Nat.lt_pow_succ_log_self (by decide) k
+    have := Nat.lt_two_pow_self (n := a + 1)
+    rw [pow_succ]
+    omega
+  have := h.degree_bound (by omega) hpow hgt
+  omega
+
 /-- The degree bound caps the point count for every minimal cover. -/
-theorem IsMinimalCover.pointCount_le_clog (h : IsMinimalCover P) {k : ℕ}
+theorem IsMinimalCover.pointCount_le_log (h : IsMinimalCover P) {k : ℕ}
     (hk : P.card = Fintype.card ι + k) :
-    pointCount P ≤ k + 1 + Nat.clog 2 k := by
+    pointCount P ≤ k + 1 + Nat.log 2 k := by
   cases isEmpty_or_nonempty ι with
   | inl he =>
     have := card_filter_le P (fun ρ => ρ.free = ∅)
@@ -63,23 +81,15 @@ theorem IsMinimalCover.pointCount_le_clog (h : IsMinimalCover P) {k : ℕ}
     unfold pointCount
     omega
   | inr hn =>
-    by_contra! hgt
-    let a := Nat.clog 2 k
-    have hpow : k + 1 + a + 1 < 2 ^ (a + 1 + 1) := by
-      have he : k ≤ 2 ^ a := Nat.le_pow_clog (by decide) k
-      have := Nat.lt_two_pow_self (n := a)
-      rw [pow_succ, pow_succ]
-      omega
-    have := h.degree_bound (by omega) hpow
-      (fun i => Nat.le_trans hgt (pointCount_le_degree P i))
-    omega
+    obtain ⟨i, hi⟩ := h.exists_degree_le_log hk
+    exact (pointCount_le_degree P i).trans hi
 
 variable {k : ℕ}
 
 private theorem upper (k : ℕ) :
-    k + 1 + Nat.clog 2 k ∈ upperBounds (pointCounts (fun _ => IsMinimalCover) k) := by
+    k + 1 + Nat.log 2 k ∈ upperBounds (pointCounts (fun _ => IsMinimalCover) k) := by
   rintro _ ⟨n, P, hp, _, hc, rfl⟩
-  exact hp.pointCount_le_clog (by simpa using hc)
+  exact hp.pointCount_le_log (by simpa using hc)
 
 /-- Both extrema are genuine maxima whenever the deficiency is positive. -/
 theorem isGreatest_minimal_pointCount (hk : 0 < k) :
@@ -101,8 +111,8 @@ private theorem sSup_partitions (hk : 0 < k) :
       sInf {u : ℕ | 2 ^ k ∣ u.factorial} :=
   (isGreatest_pointCount hk).csSup_eq
 
-/-- The gap between the two maxima never exceeds the ceiling logarithm. -/
-theorem pointGap_le_clog (hk : 0 < k) : pointGap k ≤ Nat.clog 2 k := by
+/-- The gap between the two maxima never exceeds the floor logarithm. -/
+theorem pointGap_le_log (hk : 0 < k) : pointGap k ≤ Nat.log 2 k := by
   have := upper k (isGreatest_minimal_pointCount hk).1
   have := le_sInf_pow_dvd_factorial Nat.prime_two hk
   rw [pointGap, sSup_partitions hk]
@@ -127,11 +137,58 @@ private theorem square_transfer (r : ℕ) (hr : 3 ≤ r)
   omega
 
 /-- In every tail the gap reaches at least a `(q - 1) / q` fraction of the logarithm.
-Together with `pointGap_le_clog` this gives a limsup of one. -/
+Together with `pointGap_le_log` this gives a limsup of one. -/
 theorem pointGap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
     ∃ k ≥ K, 2 ≤ k ∧ (q - 1) * Nat.clog 2 k ≤ q * pointGap k ∧
-      pointGap k ≤ Nat.clog 2 k := by
+      pointGap k ≤ Nat.log 2 k := by
   obtain ⟨k, hk, hl⟩ := exists_gap_ge_clog_mul square_transfer q (K + 2) hq
-  exact ⟨k, by omega, by omega, hl, pointGap_le_clog (by omega)⟩
+  exact ⟨k, by omega, by omega, hl, pointGap_le_log (by omega)⟩
+
+/-- The finite optimum obeys the same logarithmic degree bound as all minimal covers. -/
+theorem hittingDegree_le_log (hk : 2 ≤ k) : hittingDegree k ≤ k + 1 + Nat.log 2 k := by
+  obtain ⟨n, P, hp, _, hc, hm⟩ := (isGreatest_hittingDegree hk).1
+  obtain ⟨j, _⟩ := hm.1
+  have : Nonempty (Fin n) := ⟨j⟩
+  obtain ⟨i, hi⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc)
+  exact (hm.2 (Set.mem_range_self i)).trans hi
+
+/-- Relative to the greatest point count of partitions, the minimum degree optimum
+has a logarithmic upper bound and reaches any fraction below half that scale. -/
+theorem hittingDegree_gap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
+    ∃ k ≥ K, 2 ≤ k ∧
+      let f := sSup (pointCounts (fun _ => IsPartition) k)
+      2 * q * f + (q - 1) * Nat.clog 2 k ≤ 2 * q * hittingDegree k ∧
+        hittingDegree k ≤ f + Nat.log 2 k := by
+  obtain ⟨k, hk, hk0, n, hn, P, hp, ht, hc, hgap⟩ :=
+    exists_degree_gap_ge_clog_mul q (K + 2) hq
+  have hk2 : 2 ≤ k := by omega
+  obtain ⟨m, Q, hQ, htQ, hcQ, hf⟩ := (isGreatest_pointCount hk0).1
+  obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree ht hc hk2 hn
+  refine ⟨k, by omega, hk2, ?_⟩
+  dsimp only
+  rw [sSup_partitions hk0]
+  constructor
+  · rw [← hf]
+    exact (hgap m Q hQ htQ hcQ i).trans (Nat.mul_le_mul_left _ hi)
+  · have := hittingDegree_le_log hk2
+    have := le_sInf_pow_dvd_factorial Nat.prime_two hk0
+    omega
+
+/-- Even the largest point count among minimal covers falls arbitrarily far below
+the hitting minimum degree optimum, at arbitrarily large deficiencies. -/
+theorem hittingDegree_gap_unbounded (G K : ℕ) :
+    ∃ k ≥ K, 2 ≤ k ∧
+      sSup (pointCounts (fun _ => IsMinimalCover) k) + G ≤ hittingDegree k := by
+  obtain ⟨k, n, hk, hn, P, hp, ht, hc, hgap⟩ := degree_point_gap_unbounded.{0} (G + 2 * K + 4)
+  obtain ⟨m, Q, hQ, _, hcQ, hf⟩ := (isGreatest_minimal_pointCount hk).1
+  have hs := hgap Q hQ (by simpa using hcQ)
+  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+  obtain ⟨j, hj⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc)
+  have hlarge := hs j
+  have := Nat.log_le_self 2 k
+  have hk2 : 2 ≤ k := by omega
+  obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree ht hc hk2 hn
+  have := hs i
+  exact ⟨k, by omega, hk2, by omega⟩
 
 end Cslib.BitString.SubcubePartition

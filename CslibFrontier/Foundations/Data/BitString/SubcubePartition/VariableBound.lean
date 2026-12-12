@@ -110,17 +110,11 @@ theorem IsPartition.matching_bounds (h : IsPartition P) (hs : Nonsingular P)
   obtain ⟨S, hl, -⟩ := exists_deletion h hs hm
   exact ⟨full_rank h hs.tight hm.isMatching, by omega⟩
 
-omit [Nonempty ι] [Fintype ι] in
-private theorem exists_maximum [Finite ι] (G : SimpleGraph ι) :
-    ∃ M : G.Subgraph, IsMaximumMatching M := by
-  obtain ⟨M, S, hm, he⟩ := G.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq
-  exact ⟨M, hm.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq.mpr ⟨S, he⟩⟩
-
 /-- With `k = m - n`, a nonsingular partition on a nonempty coordinate type has
 at most `4k - 5` occurring variables. The additive form avoids truncated subtraction. -/
 theorem IsPartition.variable_bound (h : IsPartition P) (hs : Nonsingular P) :
     5 * Fintype.card ι + 5 ≤ 4 * P.card := by
-  obtain ⟨M, hm⟩ := exists_maximum (crossingGraph P)
+  obtain ⟨M, hm⟩ := Cslib.ForMathlib.SimpleGraph.exists_isMaximumMatching (crossingGraph P)
   obtain ⟨hl, hr⟩ := h.matching_bounds hs hm
   omega
 
@@ -130,7 +124,7 @@ theorem IsPartition.selector_of_equality (h : IsPartition P) (hs : Nonsingular P
     (hn : 3 < Fintype.card ι) (he : 5 * Fintype.card ι + 5 = 4 * P.card) :
     ∃ i, (∀ ρ ∈ P, ρ i ≠ none) ∧ ∀ j ≠ i, ∃ b, ∀ ρ ∈ P, ρ j ≠ none → ρ i = some b := by
   rw [← Nat.card_eq_fintype_card] at hn he
-  obtain ⟨M, hm⟩ := exists_maximum (crossingGraph P)
+  obtain ⟨M, hm⟩ := Cslib.ForMathlib.SimpleGraph.exists_isMaximumMatching (crossingGraph P)
   obtain ⟨S, hl, heq, ho⟩ := exists_deletion h hs hm
   have hr := full_rank h hs.tight hm.isMatching
   have hs0 : S = ∅ := (Set.ncard_eq_zero (Set.toFinite _)).mp (by omega)

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.FiniteSearch
 public import Mathlib.Data.Finset.Lattice.Fold
@@ -106,5 +105,13 @@ theorem isGreatest_hittingDegree (hk : 2 ≤ k) :
     have hmem := mem_nonsingularPartitions.mpr ⟨hQ, hs, hm⟩
     obtain ⟨i, hi⟩ := (isLeast_minimumDegree (pos hmem) Q).1
     exact Finset.le_sup_of_le hmem ((hdeg i).trans_eq hi)
+
+/-- In every tight partition of deficiency at least two, some coordinate has degree
+at most the value computed by the search. -/
+theorem IsPartition.exists_degree_le_hittingDegree (h : IsPartition P) (ht : Tight P)
+    (hc : P.card = n + k) (hk : 2 ≤ k) (hn : 0 < n) : ∃ i, degree P i ≤ hittingDegree k := by
+  have hm := isLeast_minimumDegree hn P
+  obtain ⟨i, hi⟩ := hm.1
+  exact ⟨i, hi.le.trans ((isGreatest_hittingDegree hk).2 ⟨n, P, h, ht, hc, hm⟩)⟩
 
 end Cslib.BitString.SubcubePartition
