@@ -3803,10 +3803,11 @@ example :
         (sumElim (budget_const reject) (sumElim (budget_const reject) (of_finite Sum.inr)))
     let weightedExpr := copyWeightedExpr false 3
     let cap := 7 + weightedExpr.height * NumExpr.gapBound weightedExpr
-    let sys := RowOutputStack.ValueOperand.withCopySchedules
+    let installed := RowOutputStack.ValueOperand.withCopySchedules
       base layout copyActionParams 3 0 2 32 id (budget_id (.refl _)) (fun _ => cap)
       (budget_const cap) (fun _ => none) (budget_const none) encode encodeSpace decode decodeSpace
       (fun _ => .inr (.inl (.inl false))) (budget_const _) motion
+    let sys := installed.1
     let request := RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3)
     let lift (q : request) : (request ⊕ Option (copyWeightedExpr true 3).RelativeOperandCall) ⊕
         Option (copyWeightedExpr false 3).RelativeOperandCall := .inl (.inl q)
@@ -3983,9 +3984,10 @@ example :
       encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
     let invocation : Invocation 3 1 := ⟨owner, .row .enter, none, .test, [], 9⟩
     let arithmetic : Parameters 3 1 := ⟨invocation, operandRoute 9 true 7, none, none⟩
-    let copies := DetectorPrefix.withCopiedDetectors (walk := 1) (scale := 2) (rounds := 3)
+    let installed := DetectorPrefix.withCopiedDetectors (walk := 1) (scale := 2) (rounds := 3)
       encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
       copyActionParams 0 2 32 (fun _ => arithmetic) (budget_const arithmetic)
+    let copies := installed.1
     let seed : DetectorPrefix.Entry := ⟨⟨true, 2⟩, 35⟩
     let stack : List sys.Frame := [(.inr (.inl seed), none)]
     let check := .inr (.inr (⟨.check, none⟩ : VectorPrefixRequest))
@@ -3996,7 +3998,10 @@ example :
     let state := (512, 7, ())
     let started := sys.body (((((digit, none), none), stack), state), ())
     let copyPort := (RowOutputStack.ValueOperand.ScopedPort.copy 4 0 7 11).withDetector 2
-    (copies.kind (.inl (.inl (.inr (.inr copyPort))))).isSome = true ∧
+    let lift := installed.2.val
+    let rankFrame : sys.Frame := (.inl idle, none)
+    lift.waiting [(.inr none, none), lift.frame rankFrame] = [rankFrame] ∧
+      (copies.kind (.inl (.inl (.inr (.inr copyPort))))).isSome = true ∧
       (advanced.clock, advanced.count, advanced.place) = (8, 3, 31) ∧
       sys.body (((((check, none), none), stack), state), ()) = (.inr (.inl zeroDig), state) ∧
       sys.body (((((.inl idle, none), none), stack), state), ()) =
@@ -4004,6 +4009,6 @@ example :
       started.1.elim (fun frames => match frames.2.1 with
         | .inr (.inr ⟨.check, none⟩) => true
         | _ => false) (fun _ => false) = true := by
-  intro e row owner eq eb host idle sys invocation arithmetic copies seed stack check digit
-    earlier advanced state started copyPort
-  exact ⟨rfl, by decide +kernel, rfl, rfl, rfl⟩
+  intro e row owner eq eb host idle sys invocation arithmetic installed copies seed stack
+    check digit earlier advanced state started copyPort lift rankFrame
+  exact ⟨rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩

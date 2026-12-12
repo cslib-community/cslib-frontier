@@ -267,6 +267,56 @@ theorem withHostStack_entry (q : Q) (h : entry q = true) :
         decode decodeSpace encode encodeSpace).raw := by
   exact ⟨.inr (), ite_eq_left h, rfl⟩
 
+local notation "installed" =>
+  withHostStack P entry entrySpace fallback route decode decodeSpace encode encodeSpace
+
+/-- The parent controller forwards all requests except its reserved entry,
+with the same parameters and one additional finite kind tag. -/
+noncomputable def withHostStack_forwarding : P.Forwarding (installed) := by
+  let tag : P.κ ↪ (installed).κ := ⟨Sum.inl, Sum.inl_injective⟩
+  let frame := P.forwardFrame (installed) id tag (fun _ z => z)
+  let projection (l : List (installed).Frame) : List P.Frame :=
+    l.map fun f => (f.1, none)
+  refine {
+    request := id
+    frame := frame
+    frame_request := fun _ => rfl
+    waiting := projection
+    waiting_erase := ?_
+    push := fun _ _ => rfl
+    admits := fun q => entry q = false
+    step := ?_
+    factor := 2 * Nat.card (installed).κ + 1
+    charge := P.forwardFrame_charge (installed) id tag (fun _ z => z) 0
+      (fun _ => le_rfl) (fun _ _ => le_rfl) }
+  · intro l
+    simp only [projection, List.map_map, Function.comp_def]
+  · rintro a waiting ⟨⟨q, saved⟩, reply⟩ s openHost
+    have selected : (installed).kind q = (P.kind q).map tag := by
+      change (if entry q then some (.inr ()) else (P.kind q).map Sum.inl) = _
+      have closed : entry q ≠ true := by simp [show entry q = false from openHost]
+      exact ite_eq_right closed
+    cases hk : P.kind q with
+    | none =>
+      rw [hk, Option.map_none] at selected
+      change (installed).body (((((q, (frame (q, saved)).2), reply), waiting), s), a) = _
+      rw [(installed).body_leaf_of_kind selected, P.body_leaf_of_kind hk]
+      rfl
+    | some k =>
+      rw [hk, Option.map_some] at selected
+      apply P.body_forward_proc (installed) id tag (fun _ z => z) a (projection waiting)
+        waiting q k hk selected
+      intro state answer
+      change (P.proc k).again (P.par ((q, projection waiting), a)) (state.map id) answer = _
+      rw [show state.map id = state by cases state <;> rfl]
+      cases (P.proc k).again (P.par ((q, projection waiting), a)) state answer <;> rfl
+
+/-- The reserved entry is the only request consumed by the parent controller. -/
+theorem withHostStack_forwarding_admits (q : Q) :
+    (withHostStack_forwarding P entry entrySpace fallback route
+      decode decodeSpace encode encodeSpace).admits q ↔ entry q = false :=
+  Iff.rfl
+
 end Install
 
 /-- Interpret the entry, read, and restore requests. -/

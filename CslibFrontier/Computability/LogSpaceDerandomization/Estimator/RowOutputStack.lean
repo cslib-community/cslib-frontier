@@ -3071,98 +3071,35 @@ private theorem host_proc_body (a : α) (source : List P.Frame)
       (saved.map id) returned = _
     cases saved <;> rfl
 
-/-- Forward a native run on the value-operand stack. An intercepted source leaf
-has a separate certificate with the same reply and live state. Its extra stack
-budget is paid once along a call path. The other steps charge their translated
-frames, including the request and procedure tags. -/
-theorem system_host_calls (a : α) (q : Q) (waiting : List (target).Frame)
-    {source : List P.Frame} (hwaiting : older waiting =
-      source.map fun f => (f.1, none))
-    (hpar : ∀ q frames, P.par ((q, frames.map fun f => (f.1, none)), a) = P.par ((q, frames), a))
-    (hleaf : ∀ q frames s, P.leaf (((q, frames.map fun f => (f.1, none)), s), a) =
-      P.leaf (((q, frames), s), a))
-    {s : S} {out : B × S} {W W' n H : ℕ} (hsize : hostCharge * (W + 1) ≤ W')
-    {AnswerOk : B → Prop}
-    (intercepted : ∀ q frames (waiting : List (target).Frame),
-      older waiting = frames.map (fun f => (f.1, none)) →
-      P.kind q = none → layout.intercept q = true →
-      ∀ z reply s, (P.encFrame (q, z)).length ≤ W → (es s).length ≤ W →
-        AnswerOk (P.leaf (((q, frames), s), a)).1 →
-        Calls (target).body (target).encFrame es a W' waiting
-          (((liftHost (q, z), reply), s)) H (P.leaf (((q, frames), s), a)) AnswerOk)
-    (run : Calls P.body P.encFrame es a W source (((q, none), none), s) n out AnswerOk) :
-    Calls (target).body (target).encFrame es a W' waiting
-      (((.inl q, none), none), s) (hostCharge * n + H) out AnswerOk := by
-  have stateFits : W ≤ W' := by
-    have h := Nat.le_mul_of_pos_left (W + 1) (show 0 < hostCharge by omega)
-    omega
-  have costs := hostFrame_charge P layout p rounds l N rate arithmetic hArithmetic
-    copyEnabled motion
-  have frameFits (f : P.Frame) (hf : (P.encFrame f).length ≤ W) :
-      ((target).encFrame (liftHost f)).length ≤ W' :=
-    (Nat.le_succ _).trans ((costs f).trans
-      ((Nat.mul_le_mul_left _ (Nat.succ_le_succ hf)).trans hsize))
-  let Related (frames : List P.Frame) (waiting : List (target).Frame) :=
-    waitingFrames P layout waiting  = frames.map fun f => (f.1, none)
-  have push {frames waiting} (rel : Related frames waiting) (f : P.Frame) :
-      Related (f :: frames) (liftHost f :: waiting) := by
-    unfold Related at rel ⊢
-    exact (host_push P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
-      f waiting).trans (congrArg ((f.1, none) :: ·) rel)
-  have procBody {frames waiting} (rel : Related frames waiting) {q k} (hk : P.kind q = some k) z r s :=
-    host_proc_body P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
-      a frames waiting (fun q => (congrArg (fun w => P.par ((q, w), a)) rel).trans (hpar q frames))
-      q k hk z r s
-  have onCall {frames waiting c s saved child s'} (rel : Related frames waiting)
-      (step : P.body (((c, frames), s), a) = (.inl (saved, child), s')) :
-      (target).body ((((liftHost c.1, c.2.map id), waiting), s), a) =
-        (.inl (liftHost saved, liftHost child), s') := by
-    obtain ⟨⟨q, z⟩, r⟩ := c
-    cases hk : P.kind q with
-    | none => rw [P.body_leaf_of_kind hk] at step; cases step
-    | some k =>
-      change (target).body ((((liftHost (q, z), r.map id), waiting), s), a) = _
-      rw [show r.map id = r by cases r <;> rfl, procBody rel hk z r s, step]
-      rfl
-  have onReturn {frames waiting c s v s'} (rel : Related frames waiting)
-      (step : P.body (((c, frames), s), a) = (.inr v, s'))
-      (frameRoom : (P.encFrame c.1).length ≤ W) (stateRoom : (es s).length ≤ W)
-      (answerOk : AnswerOk v) :
-      Calls (target).body (target).encFrame es a W' waiting
-        ((liftHost c.1, c.2.map id), s) H (v, s') AnswerOk := by
-    obtain ⟨⟨q, z⟩, r⟩ := c
-    change Calls (target).body (target).encFrame es a W' waiting
-      ((liftHost (q, z), r.map id), s) H (v, s') AnswerOk
-    rw [show r.map id = r by cases r <;> rfl]
+/-- The dispatcher forwards native procedures and unhandled leaves. The
+ordinary projection still expands suspended descriptor scopes for their callers. -/
+noncomputable def dispatchForwarding : P.Forwarding (target) where
+  request := Sum.inl
+  frame := liftHost
+  frame_request _ := rfl
+  waiting := older
+  waiting_erase waiting := by
+    change waitingFrames P layout (waiting.map fun f => (f.1, none)) = _
+    simp only [waitingFrames, replayWaiting, List.foldr_map]
+    rfl
+  push := host_push P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+  admits q := P.kind q ≠ none ∨ layout.intercept q = false
+  step a waiting := by
+    rintro ⟨⟨q, saved⟩, reply⟩ s allowed
     cases hk : P.kind q with
     | some k =>
-      exact .ret (by rw [procBody rel hk z r s, step]; rfl)
-        (frameFits _ frameRoom) (stateRoom.trans stateFits) answerOk
+      exact host_proc_body P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+        a (waitingFrames P layout waiting) waiting (fun _ => rfl) q k hk saved reply s
     | none =>
-      have exactLeaf : P.leaf (((q, frames), s), a) = (v, s') := by
-        rw [P.body_leaf_of_kind hk] at step
-        have keepState := congrArg
-          (Prod.snd : ((P.Frame × P.Frame) ⊕ B) × S → S) step
-        exact Prod.ext (Sum.inr.inj (congrArg Prod.fst step)) keepState
-      cases gate : layout.intercept q with
-      | true =>
-        have ok : AnswerOk (P.leaf (((q, frames), s), a)).1 := by rw [exactLeaf]; exact answerOk
-        simpa only [exactLeaf] using
-          intercepted q frames waiting rel hk gate z r s frameRoom stateRoom ok
-      | false =>
-        have selected : (target).kind (.inl q) = none := by
-          change kind P layout (.inl q) = none
-          simp [kind, hk, gate]
-        refine .ret ?_ (frameFits _ frameRoom) (stateRoom.trans stateFits) answerOk
-        change (target).body
-          (((((.inl q, (liftHost (q, z)).2), r), waiting), s), a) = _
-        rw [(target).body_leaf_of_kind selected]
-        change (P.leaf (((q, waitingFrames P layout waiting), s), a)).map Sum.inr id = _
-        rw [rel, hleaf, exactLeaf]
-        rfl
-  have lifted := Calls.map_of_return liftHost id id Related (fun rel _ => push rel _)
-    onReturn onCall costs hsize (fun _ room => room.trans stateFits) run hwaiting
-  simpa only [Prod.map, Option.map_none, hostFrame, ProcSystem.forwardFrame, id_eq] using lifted
+      have gate := allowed.resolve_left (by change ¬ P.kind q ≠ none; simpa only [not_not] using hk)
+      have selected : (target).kind (.inl q) = none := by
+        change kind P layout (.inl q) = none
+        simp [kind, hk, gate]
+      change (target).body (((((.inl q, (liftHost (q, saved)).2), reply), waiting), s), a) = _
+      rw [(target).body_leaf_of_kind selected, P.body_leaf_of_kind hk]
+      rfl
+  factor := hostCharge
+  charge := hostFrame_charge P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
 
 end OrdinaryCalls
 
@@ -3705,6 +3642,75 @@ noncomputable def withSchedule
     have num := budget_let (S := fun a => (ea a).length.log2) scope.snd' configureSpace cover input
     exact budget_prod host (budget_ite scope.fst' num (budget_const none))
 
+section Forwarding
+
+variable (configure :
+    (List P.Frame × List (Option (copyWeightedExpr primary rounds).RelativeOperandCall)) × α →
+      Option (RowCallData m × (copyWeightedExpr primary rounds).ScheduleContext))
+  (configureSpace :
+    ComputableInSpace configure
+      (encPair (encPair (encList P.encFrame)
+        (encList (encRelativeScheduledRequest (copyWeightedExpr primary rounds)))) ea)
+      (encOption (encCopyReadRegisters m primary rounds))
+      fun x => (encPair (encList P.encFrame)
+        (encList (encRelativeScheduledRequest (copyWeightedExpr primary rounds)))
+        x.1).length + (ea x.2).length.log2)
+
+local notation "installed" =>
+  withSchedule primary rounds entry entrySpace P idle decode decodeSpace encode encodeSpace
+    lower lowerSpace configure configureSpace
+
+/-- A schedule forwards the host's ordinary requests and charges only the
+request and kind tags it adds to the suspended frame. -/
+noncomputable def withSchedule_forwarding : P.Forwarding (installed) := by
+  let tag : P.κ ↪ (installed).κ := ⟨Sum.inl, Sum.inl_injective⟩
+  let frame := P.forwardFrame (installed) Sum.inl tag (fun _ z => z)
+  let projection := hostWaiting primary rounds P idle (Z := Option (Σ k, ((installed).proc k).Z))
+  refine {
+    request := Sum.inl
+    frame := frame
+    frame_request := fun _ => rfl
+    waiting := projection
+    waiting_erase := ?_
+    push := fun _ _ => rfl
+    admits := fun q => entry q = false
+    step := ?_
+    factor := 2 * Nat.card (installed).κ + 3
+    charge := P.forwardFrame_charge (installed) Sum.inl tag (fun _ z => z) 1
+      (fun _ => le_rfl) (fun _ _ => le_rfl) }
+  · intro l
+    simp only [projection, hostWaiting, hostTrace, List.filterMap_map, Function.comp_def]
+  · rintro a waiting ⟨⟨q, saved⟩, reply⟩ s openHost
+    have selected : (installed).kind (.inl q) = (P.kind q).map tag := by
+      change (if entry q then some (.inr (rootNode primary rounds)) else
+        (P.kind q).map Sum.inl) = _
+      have closed : entry q ≠ true := by simp [show entry q = false from openHost]
+      exact ite_eq_right closed
+    cases hk : P.kind q with
+    | none =>
+      rw [hk, Option.map_none] at selected
+      change (installed).body (((((.inl q, (frame (q, saved)).2), reply), waiting), s), a) = _
+      rw [(installed).body_leaf_of_kind selected, P.body_leaf_of_kind hk]
+      rfl
+    | some k =>
+      rw [hk, Option.map_some] at selected
+      apply P.body_forward_proc (installed) Sum.inl tag (fun _ z => z) a (projection waiting)
+        waiting q k hk selected
+      intro state answer
+      have args : ((installed).par ((.inl q, waiting), a)).1 =
+          P.par ((q, projection waiting), a) := by
+        change P.par ((if entry q then _ else (q, projection waiting)), a) = _
+        have closed : entry q ≠ true := by simp [show entry q = false from openHost]
+        exact congrArg (fun trace => P.par (trace, a)) (ite_eq_right closed)
+      change (controller primary rounds P idle decode decodeSpace encode encodeSpace
+        lower lowerSpace (.inl k)).again ((installed).par ((.inl q, waiting), a))
+        (state.map id) answer = _
+      cases state <;>
+        simp only [RawProc.again_eq, controller, RawProc.mapAsk, RawProc.comap, args,
+          Option.map_none, Option.map_some, id_eq, Option.elim_none, Option.elim_some] <;> rfl
+
+end Forwarding
+
 /-- A numeric leaf on the shared stack queries the lower host route. The host
 supplies that lower call's reply and resulting shared state. -/
 theorem withSchedule_leaf_runsTo
@@ -3892,10 +3898,9 @@ theorem withCopySchedule_leaf_runsTo (primary : Bool) (cap : α → ℕ)
   cases target <;> simpa only [withCopySchedule, copyLowerRoute, howner, hread,
     Option.bind_some, Option.getD_some, Sum.elim_inl, Sum.elim_inr] using ran
 
-/-- Use separate arithmetic tags for the primary and weighted expressions on
-one evaluator. Both issue ordinary lower calls. When an inner copy starts, its
-configuration sees its own owner through the same ordinary request projection
-used by the value operand dispatcher. -/
+/-- Install the primary and weighted schedules and the restoring copy-parent
+controller. The forwarding certificate covers every native procedure and the
+ordinary leaves the value dispatcher leaves in place. -/
 noncomputable def withCopySchedules (cap : α → ℕ)
     (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
     (decode : B → Option Dig)
@@ -3914,10 +3919,14 @@ noncomputable def withCopySchedules (cap : α → ℕ)
   let lower := copyLowerRoute p rounds l N rate arithmetic detector
   let lowerSpace := copyLowerRoute_space p rounds l N rate arithmetic hArithmetic
     detector detectorSpace
+  let primary := copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic true cap
+  let primarySpace := copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic
+    true cap capSpace
   let first := CopySchedule.withSchedule true rounds (isNumericRoot true) (isNumericRoot_space true)
-    host copyLowerIdle decode decodeSpace encode encodeSpace lower lowerSpace
-    (copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic true cap)
-    (copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic true cap capSpace)
+    host copyLowerIdle decode decodeSpace encode encodeSpace lower lowerSpace primary primarySpace
+  let firstForward := CopySchedule.withSchedule_forwarding true rounds
+    (isNumericRoot true) (isNumericRoot_space true) host copyLowerIdle
+    decode decodeSpace encode encodeSpace lower lowerSpace primary primarySpace
   let _ := first.finite
   let eq₀ := encCall eq
   let eq₁ := CopySchedule.encRequest eq₀ true rounds
@@ -3947,12 +3956,22 @@ noncomputable def withCopySchedules (cap : α → ℕ)
   have projected := budget_comp_linear
     (CopySchedule.hostWaiting_space true rounds host copyLowerIdle (encOption first.encZ))
     reads.fst'
+  let nextCall (x : ((Par × Decision) × Option (RowCallData m ×
+      (copyWeightedExpr true rounds).ScheduleContext)) × ((RowCallData m ⊕ ℕ) × ℕ)) :=
+    let ((hostArgs, _), address) := x
+    (Sum.inl (lower (hostArgs, address)) :
+      Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall)
+  let nextCallSpace := budget_sumInl
+    (encC := encRelativeScheduledRequest (copyWeightedExpr true rounds)) call
+  let secondary (x : (List first.Frame ×
+      List (Option (copyWeightedExpr false rounds).RelativeOperandCall)) × α) :=
+    configure ((waiting x.1.1, x.1.2), x.2)
+  let secondarySpace := budget_let (S := fun a => (ea a).length.log2)
+    (budget_prod projected reads.snd') configureSpace cover input
   let both := CopySchedule.withSchedule false rounds label labelSpace first idle₁
-    decode decodeSpace encode encodeSpace
-    (fun x => .inl (lower (x.1.1, x.2))) (budget_sumInl call)
-    (fun ((frames, calls), a) => configure ((waiting frames, calls), a))
-    (budget_let (S := fun a => (ea a).length.log2)
-      (budget_prod projected reads.snd') configureSpace cover input)
+    decode decodeSpace encode encodeSpace nextCall nextCallSpace secondary secondarySpace
+  let secondForward := CopySchedule.withSchedule_forwarding false rounds label labelSpace
+    first idle₁ decode decodeSpace encode encodeSpace nextCall nextCallSpace secondary secondarySpace
   let eu := CopySchedule.encRequest eq₁ false rounds
   let entry₁ : Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall → Bool :=
     Sum.elim isCopyEntry (fun _ => false)
@@ -3961,8 +3980,28 @@ noncomputable def withCopySchedules (cap : α → ℕ)
     Sum.elim entry₁ (fun _ => false)
   have entrySpace : ComputableInSpace entry eu encBool fun x => (eu x).length :=
     sumElim (sumElim (isCopyEntry_space eq) (budget_const false)) (budget_const false)
-  exact CopyParentRead.withHostStack both entry entrySpace zeroDig
-    (fun action => .inl (.inl (copyAction action))) decodeParent parentSpace encode encodeSpace
+  let parentRoute (action : CopyParentRead.Request) :
+      (Call Q ⊕ Option (copyWeightedExpr true rounds).RelativeOperandCall) ⊕
+        Option (copyWeightedExpr false rounds).RelativeOperandCall :=
+    .inl (.inl (copyAction action))
+  let full := CopyParentRead.withHostStack both entry entrySpace zeroDig parentRoute
+    decodeParent parentSpace encode encodeSpace
+  let parentForward := CopyParentRead.withHostStack_forwarding both entry entrySpace zeroDig
+    parentRoute decodeParent parentSpace encode encodeSpace
+  let dispatch := dispatchForwarding P layout p rounds l N rate arithmetic hArithmetic
+    true (some copyMotion)
+  let scheduled := secondForward.comp (firstForward.comp dispatch)
+  let forward := parentForward.comp scheduled
+  have admits (q : Q) : forward.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false := by
+    change (((P.kind q ≠ none ∨ layout.intercept q = false) ∧ false = false) ∧
+      false = false) ∧ parentForward.admits (.inl (.inl (.inl q))) ↔ _
+    rw [CopyParentRead.withHostStack_forwarding_admits]
+    change (((P.kind q ≠ none ∨ layout.intercept q = false) ∧ false = false) ∧
+      false = false) ∧ false = false ↔ _
+    simp
+  exact (⟨full, ⟨forward, admits⟩⟩ :
+    Σ S : ProcSystem ea (CopySchedule.encArgs firstArgs m false rounds) eu eb es,
+      { F : P.Forwarding S // ∀ q, F.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false })
 
 /-- A recognized value request that was a leaf starts the operand dispatcher. -/
 theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = true)

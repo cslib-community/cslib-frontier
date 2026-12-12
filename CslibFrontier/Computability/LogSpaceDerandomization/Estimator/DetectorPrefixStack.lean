@@ -815,6 +815,77 @@ private theorem system_par_erase
     S.par ((q, waiting.map fun f => (f.1, none)), a) = S.par ((q, waiting), a) :=
   parameters_erase ec e P idle owner roof q waiting a
 
+include ownerSpace roofSpace in
+private theorem system_leaf_erase
+    (q : Request baseQ) (waiting : List (detectorStack).Frame) (a : α) (s : ℕ × ℕ × C) :
+    (detectorStack).leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      (detectorStack).leaf (((q, waiting), s), a) := by
+  change List (Request baseQ × Saved (m := m) ec e P walk scale rounds) at waiting
+  change leaf ec e P idle owner roof (((q, waiting.map fun f => (f.1, none)), s), a) =
+    leaf ec e P idle owner roof (((q, waiting), s), a)
+  cases q with
+  | inl req => dsimp only [leaf]; rw [baseTrace_erase]
+  | inr req => dsimp only [leaf]; rw [parameters_erase]
+
+include ownerSpace roofSpace in
+private theorem system_body_erase (a : α) (waiting : List (detectorStack).Frame)
+    (control : (detectorStack).Frame × Option (RoutedReply kindReply k)) (s : ℕ × ℕ × C) :
+    (detectorStack).body (((control, waiting.map fun f => (f.1, none)), s), a) =
+      (detectorStack).body (((control, waiting), s), a) := by
+  obtain ⟨⟨q, saved⟩, returned⟩ := control
+  cases h : (detectorStack).kind q with
+  | none =>
+    rw [(detectorStack).body_leaf_of_kind h, (detectorStack).body_leaf_of_kind h,
+      system_leaf_erase ec e P idle owner ownerSpace roof roofSpace q waiting a s]
+  | some kind =>
+    rw [(detectorStack).body_proc_of_kind h, (detectorStack).body_proc_of_kind h,
+      system_par_erase ec e P idle owner ownerSpace roof roofSpace q waiting a]
+
+/-- Lift a detector run through the value dispatcher and all three copy controllers.
+Only intercepted leaf requests require a restoring replacement run on the combined
+stack. The frame factor covers all translated frames and their delimiters. -/
+theorem system_copied_calls (p : EstimatorParams) (l N rate : ℕ)
+    (arithmetic : RPar → ContributionStack.Parameters m capacity)
+    (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m capacity)
+      fun x => (ep x).length) (a : α) :
+    let S := (detectorStack)
+    let installed := withCopiedDetectors (m := m) (walk := walk) (scale := scale)
+      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace
+      p l N rate arithmetic hArithmetic
+    let T := installed.1
+    let certified := installed.2
+    let lift := certified.val
+    ∀ {W W' n H : ℕ}, lift.factor * (W + 1) ≤ W' →
+      ∀ {AnswerOk : RoutedReply kindReply k → Prop},
+      (∀ {source : List S.Frame} {waiting : List T.Frame}
+        {c : S.Frame × Option (RoutedReply kindReply k)} {s s' : ℕ × ℕ × C}
+        {v : RoutedReply kindReply k}, lift.waiting waiting = source.map (fun f => (f.1, none)) →
+        let (active, reply) := c
+        ¬lift.admits active.1 → S.body (((c, source), s), a) = (.inr v, s') →
+        (S.encFrame active).length ≤ W → ((encMotionState ec) s).length ≤ W → AnswerOk v →
+        Calls T.body T.encFrame live a W' waiting ((lift.frame active, reply), s)
+          H (v, s') AnswerOk) →
+      ∀ {source : List S.Frame} {waiting : List T.Frame},
+        lift.waiting waiting = source.map (fun f => (f.1, none)) →
+        ∀ {c out}, Calls S.body S.encFrame live a W source c n out AnswerOk →
+          let ((active, reply), state) := c
+          Calls T.body T.encFrame live a W' waiting ((lift.frame active, reply), state)
+            (lift.factor * n + H) out AnswerOk := by
+  intro S installed T certified lift W W' n H room AnswerOk restore source waiting projection c out
+    run
+  have admitted {frames control s saved child s'}
+      (step : S.body (((control, frames), s), a) = (.inl (saved, child), s')) :
+      lift.admits control.1.1 := by
+    apply (certified.property _).2
+    left
+    intro rejected
+    obtain ⟨⟨q, state⟩, reply⟩ := control
+    rw [S.body_leaf_of_kind rejected] at step
+    cases step
+  exact lift.calls_of_return a
+    (system_body_erase ec e P idle owner ownerSpace roof roofSpace a)
+    (fun step => admitted step) room (fun rel => restore rel) projection run
+
 /-- The guarded detector stack has a recursive parameter replay law on every
 request history, including histories without an enclosing ordinary caller. -/
 theorem system_replay_cons (a : α) (q : Request baseQ) :
@@ -839,12 +910,7 @@ theorem system_replay_leaf (a : α) (q : Request baseQ) (s : ℕ × ℕ × C) :
   intro S waiting
   apply S.withRequestTrace_leaf a
   intro req waiting state
-  change List (Request baseQ × Saved (m := m) ec e P walk scale rounds) at waiting
-  change leaf ec e P idle owner roof (((req, waiting.map fun f => (f.1, none)), state), a) =
-    leaf ec e P idle owner roof (((req, waiting), state), a)
-  cases req with
-  | inl req => dsimp only [leaf]; rw [baseTrace_erase]
-  | inr req => dsimp only [leaf]; rw [parameters_erase]
+  exact system_leaf_erase ec e P idle owner ownerSpace roof roofSpace req waiting a state
 
 /-- A relative vector child inherits its ordinary owner and advances the same
 prefix context. A caller in an active phase has an enclosing prefix seed. -/
