@@ -97,7 +97,8 @@ theorem query_take_with [Finite Operation] {opEncoding : Operation ↪ List Bool
 /-- Sequence two strict oracle PPT programs. The intermediate output length bounds the
 continuation's clock, and every effect of both phases on the shared oracle is retained. -/
 @[fun_prop]
-theorem bind {first : α → WordOracleComp Operation β} {second : β → WordOracleComp Operation γ}
+theorem bind {first : α → FunctionOracleComp Operation β}
+    {second : β → FunctionOracleComp Operation γ}
     (hfirst : IsOraclePPTOn input middle first) (hsecond : IsOraclePPTOn middle output second) :
     IsOraclePPTOn input output (fun a => do
       let b ← first a
@@ -106,22 +107,22 @@ theorem bind {first : α → WordOracleComp Operation β} {second : β → WordO
 
 /-- Retain efficiently computed input data beside an oracle result. -/
 @[fun_prop]
-theorem pair' {program : α → WordOracleComp Operation γ} {f : α → β}
+theorem pair' {program : α → FunctionOracleComp Operation γ} {f : α → β}
     (hprogram : IsOraclePPTOn input output program)
     (hf : ComputableInPolyTime f input middle) :
     IsOraclePPTOn input (encProd middle output) (fun a => (fun b => (f a, b)) <$> program a) :=
   (hprogram.oraclePhase.pair hf).isOraclePPTOn
 
 /-- Keep the original argument available to a later computation, charging its encoded copy. -/
-theorem keep_input {program : α → WordOracleComp Operation β}
+theorem keep_input {program : α → FunctionOracleComp Operation β}
     (hprogram : IsOraclePPTOn input middle program) :
     IsOraclePPTOn input (encProd input middle) (fun a => (fun b => (a, b)) <$> program a) :=
   hprogram.pair' ComputableInPolyTime.id'
 
 /-- A continuation may use both the caller's input and the first result. -/
 @[fun_prop]
-theorem bind_with {first : α → WordOracleComp Operation β}
-    {second : α → β → WordOracleComp Operation γ}
+theorem bind_with {first : α → FunctionOracleComp Operation β}
+    {second : α → β → FunctionOracleComp Operation γ}
     (hfirst : IsOraclePPTOn input middle first)
     (hsecond : IsOraclePPTOn (encProd input middle) output (fun pair => second pair.1 pair.2)) :
     IsOraclePPTOn input output (fun a => do
@@ -131,7 +132,7 @@ theorem bind_with {first : α → WordOracleComp Operation β}
 
 /-- Efficiently prepare the argument of a strict oracle PPT program with a plain certificate. -/
 @[fun_prop]
-theorem preprocess {program : β → WordOracleComp Operation γ} {prepare : α → β}
+theorem preprocess {program : β → FunctionOracleComp Operation γ} {prepare : α → β}
     (hprogram : IsOraclePPTOn middle output program)
     (hprepare : ComputableInPolyTime prepare input middle) :
     IsOraclePPTOn input output (fun a => program (prepare a)) :=
@@ -139,7 +140,7 @@ theorem preprocess {program : β → WordOracleComp Operation γ} {prepare : α 
 
 /-- Plain deterministic postprocessing of every result preserves strict oracle PPT. -/
 @[fun_prop]
-theorem map {program : α → WordOracleComp Operation β} {f : β → γ}
+theorem map {program : α → FunctionOracleComp Operation β} {f : β → γ}
     (hprogram : IsOraclePPTOn input middle program)
     (hf : ComputableInPolyTime f middle output) :
     IsOraclePPTOn input output (fun a => f <$> program a) :=
@@ -147,7 +148,7 @@ theorem map {program : α → WordOracleComp Operation β} {f : β → γ}
 
 /-- A plain deterministic callback may capture the original argument. -/
 @[fun_prop]
-theorem map_with {program : α → WordOracleComp Operation β} {f : α → β → γ}
+theorem map_with {program : α → FunctionOracleComp Operation β} {f : α → β → γ}
     (hprogram : IsOraclePPTOn input middle program)
     (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encProd input middle) output) :
     IsOraclePPTOn input output (fun a => f a <$> program a) :=
@@ -156,7 +157,7 @@ theorem map_with {program : α → WordOracleComp Operation β} {f : α → β �
 /-- Select a branch with a plain computed Boolean condition. Only the selected branch runs;
 the other branch makes no external call and cannot change the oracle state. -/
 @[fun_prop]
-theorem cond {condition : α → Bool} {yes no : α → WordOracleComp Operation γ}
+theorem cond {condition : α → Bool} {yes no : α → FunctionOracleComp Operation γ}
     (hcondition : ComputableInPolyTime condition input encBool)
     (hyes : IsOraclePPTOn input output yes) (hno : IsOraclePPTOn input output no) :
     IsOraclePPTOn input output (fun a => if condition a then yes a else no a) :=
@@ -165,7 +166,7 @@ theorem cond {condition : α → Bool} {yes no : α → WordOracleComp Operation
 /-- Select a branch with a plain efficiently decidable condition, executing only that branch. -/
 @[fun_prop]
 theorem ite {condition : α → Prop} [∀ a, Decidable (condition a)]
-    {yes no : α → WordOracleComp Operation γ}
+    {yes no : α → FunctionOracleComp Operation γ}
     (hcondition : ComputableInPolyTime (fun a => decide (condition a)) input encBool)
     (hyes : IsOraclePPTOn input output yes) (hno : IsOraclePPTOn input output no) :
     IsOraclePPTOn input output (fun a => if condition a then yes a else no a) :=
@@ -173,7 +174,7 @@ theorem ite {condition : α → Prop} [∀ a, Decidable (condition a)]
 
 /-- A plain computed finite tag selects one certified branch, which alone is executed. -/
 theorem finite_cases {Tag : Type} [Finite Tag] {tagEncoding : Tag ↪ List Bool} {tag : α → Tag}
-    {branch : Tag → α → WordOracleComp Operation γ} [Finite Operation]
+    {branch : Tag → α → FunctionOracleComp Operation γ} [Finite Operation]
     (htag : ComputableInPolyTime tag input tagEncoding)
     (hbranch : ∀ choice, IsOraclePPTOn input output (branch choice)) :
     IsOraclePPTOn input output (fun a => branch (tag a) a) :=
@@ -184,7 +185,7 @@ theorem finite_cases {Tag : Type} [Finite Tag] {tagEncoding : Tag ↪ List Bool}
 state. The invariant holds for every possible result under every stateful oracle, and it is also
 established for the final state. Every iteration may query the shared oracle. -/
 theorem iterate_spec {initial : α → σ} {count : α → ℕ}
-    {step : σ → WordOracleComp Operation σ}
+    {step : σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsOraclePPTOn stateEncoding stateEncoding step)
@@ -205,7 +206,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
 /-- The loop body may capture the original input. Plain count and initial-state certificates
 combine with an invariant that bounds every reachable prefix, including the final state. -/
 theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
-    {step : α → σ → WordOracleComp Operation σ}
+    {step : α → σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsOraclePPTOn (encProd input stateEncoding) stateEncoding
@@ -227,7 +228,7 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
 /-- Captured-input steps may grow by a polynomially bounded amount depending on that input, for
 every possible next state under every stateful oracle. -/
 theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
-    {step : α → σ → WordOracleComp Operation σ}
+    {step : α → σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsOraclePPTOn (encProd input stateEncoding) stateEncoding
@@ -243,7 +244,7 @@ theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
 
 /-- A strict oracle PPT step with constant growth can be repeated a polynomial number of times. -/
 theorem iterate_of_bounded_growth {initial : α → σ} {count : α → ℕ}
-    {step : σ → WordOracleComp Operation σ}
+    {step : σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsOraclePPTOn stateEncoding stateEncoding step)

@@ -35,7 +35,7 @@ one-time semantic security, Attack Game 2.1 with a uniform `keyLen n`-bit key
   of at most `ℓ n` distinct blocks is semantically secure
   (`BlockCipher.PRP.ecb_demOneTimeKeyINDCPAOn`). The reduction `BlockCipher.ecbToPrpDistinguisher`
   runs the typed reduction `ECB.reduction` of `CslibFrontier.Crypto.Primitives.BlockCipher.ECB`
-  against the word oracle, and it is uniform strict oracle PPT
+  against the function oracle, and it is uniform strict oracle PPT
   (`BlockCipher.isOraclePPT_ecbToPrpDistinguisher`). At each parameter the advantage is exactly
   twice the block-cipher advantage of that reduction
   (`BlockCipher.advantage_demKeyGameOn_ecbEncrypt`), from the typed equation (4.3).
@@ -141,7 +141,7 @@ private noncomputable def ecbTypedAdversary (ℓ : ℕ → ℕ) (A : Encryption.
 
 /-- The block-cipher distinguisher of Theorem 4.1 on words: the typed reduction `ECB.reduction`,
 for the typed one-time adversary that `A` induces (its messages cut into `blockLen n`-bit blocks,
-its challenge flattened back into a word), run against the word oracle, each block query sent as
+its challenge flattened back into a word), run against the function oracle, each block query sent as
 its `blockLen n` bits and each reply read back as a block. -/
 noncomputable def ecbToPrpDistinguisher (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool)) :
     OracleDistinguisher := fun n _ =>
@@ -225,7 +225,7 @@ private theorem eval_demKeyGameOn_ecbEncrypt (ℓ : ℕ → ℕ) (A : Encryption
   · simp [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs, hv,
       ECB.distinctAdmissible]
 
-/-- Against the word oracle of a key, the distinguisher runs the typed reduction against the
+/-- Against the function oracle of a key, the distinguisher runs the typed reduction against the
 induced permutation. -/
 private theorem eval_prpRealGame_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
     (A : Encryption.AdversaryOf (List Bool)) (n : ℕ) :
@@ -273,7 +273,7 @@ theorem advantage_demKeyGameOn_ecbEncrypt (ℓ : ℕ → ℕ) (A : Encryption.Ad
 blocks of the selected message to the oracle in one traversal, cut each reply to `blockLen n` bits,
 pad it back to `blockLen n` bits and give the concatenation to `A`. -/
 private noncomputable def ecbChallenge (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool))
-    (n : ℕ) (b : Bool) (c : Encryption.ChoiceOut (List Bool)) : WordOracleComp Unit Bool :=
+    (n : ℕ) (b : Bool) (c : Encryption.ChoiceOut (List Bool)) : FunctionOracleComp Unit Bool :=
   if E.ecbValid ℓ n [] c.1.1 c.1.2 then do
     let replies ← (E.ecbBlocks n (if b then c.1.2 else c.1.1)).mapM fun x =>
       List.take (E.blockLen n) <$>

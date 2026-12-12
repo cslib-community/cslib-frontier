@@ -7,15 +7,11 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Contraction
+public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.Dedup
 
 /-!
 # Native binary-position walk operations
@@ -32,6 +28,7 @@ namespace Cslib.Complexity.CSP.EdgeSolver.NativeWalk
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 open EdgeAugmenting (WalkCode encWalkCode encRecord)
+open scoped EdgeAugmenting
 
 /-- Both binary global positions of each step, in traversal order. -/
 @[expose] def edges (w : WalkCode) : List ℕ := w.steps.flatMap fun (a, b) => [a, b]
@@ -100,7 +97,6 @@ theorem computableInPolyTime_mk : ComputableInPolyTime
 
 attribute [local fun_prop] computableInPolyTime_portWith computableInPolyTime_start
   computableInPolyTime_steps computableInPolyTime_mk
-  EdgeAugmenting.poly_zipIdx
 
 /-- Binary-position flips scan the actual buffer, including on huge malformed indices. -/
 theorem computableInPolyTime_flip : ComputableInPolyTime

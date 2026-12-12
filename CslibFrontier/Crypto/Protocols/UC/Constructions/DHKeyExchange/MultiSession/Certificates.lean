@@ -56,7 +56,7 @@ section SimCert
 private def optMultiQueryBackdoor (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (limit : ℕ) (sid : SID) (ob : Option KeBackdoor) :
-    WordOracleComp Unit Unit :=
+    FunctionOracleComp Unit Unit :=
   match ob with
   | none => pure ()
   | some b =>
