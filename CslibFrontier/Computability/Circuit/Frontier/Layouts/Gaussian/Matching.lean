@@ -57,6 +57,9 @@ graphs gives `CubicLayoutBound μ` (`cubicLayoutBound_of_matching_vec_mean`).
 
 ## Main results
 
+* `exists_vecScore_grid_sample` bounds both tail counts and all window counts on a single
+  sample avoiding a prescribed family of cost deviations.
+
 * `Cslib.Circuits.Frontier.Gaussian.exists_good_matching_sample_of_vec_mean` produces a layout
   of width at most `|V| * matchingBoundOfMean μ T ε K`.
 * `Cslib.Circuits.Frontier.Gaussian.cubicLayoutBound_of_matching_vec_mean` turns the uniform
@@ -381,6 +384,49 @@ theorem twelve_mul_ncard_edgeScore_tail_le [Fintype E] (hloop : G.Loopless)
       Fintype.card V * (18 / T ^ 2) + 12 * c :=
   twelve_mul_ncard_vecScore_tail_le hloop h3 hunit hT hp hdev
 
+/-- Original common grid estimate for weighted and unweighted matching costs. The cost
+events may use different dependency neighborhoods. Only their failure probabilities
+enter the union bound. The score vectors must be local and of unit norm. -/
+theorem exists_vecScore_grid_sample [Fintype E] (hloop : G.Loopless)
+    (h3 : ∀ v, (G.incidenceSet v).ncard = 3) {vec : E → EuclideanSpace ℝ V} {R : ℕ}
+    (hunit : ∀ e, ‖vec e‖ = 1)
+    (hsupp : ∀ {v : V} {e : E}, e ∈ G.incidenceSet v →
+      ∀ {z : V}, z ∉ closedBall G.toSimpleGraph v (R + 1) → vec e z = 0)
+    {T ε C : ℝ} {K : ℕ} (hT : 0 < T) (hε : 0 < ε) (hC : 0 ≤ C)
+    {costDev : ℕ → Set (V → ℝ)}
+    (large : ((C + 3 / 2) * K + 3) * (vertexOverlap 3 (R + 1) : ℝ) / ε ^ 2 <
+      Fintype.card V)
+    (hCost : ∀ i < K, (Measure.pi fun _ : V => gaussianReal 0 1).real (costDev i) ≤
+      C * Fintype.card V * (vertexOverlap 3 (R + 1) : ℝ) / (ε * Fintype.card V) ^ 2) :
+    let δ := 2 * T / K
+    let n : ℝ := Fintype.card V
+    ∃ ω, (∀ i < K, ω ∉ costDev i ∧
+      ({e | -T + i * δ ≤ vecScore vec ω e ∧ vecScore vec ω e < -T + i * δ + δ}.ncard : ℝ) <
+        3 / 2 * n * (δ / √(2 * π)) + ε * n) ∧
+      12 * ({e | vecScore vec ω e < -T}.ncard : ℝ) ≤ n * (18 / T ^ 2 + 12 * ε) ∧
+      12 * ({e | T ≤ vecScore vec ω e}.ncard : ℝ) ≤ n * (18 / T ^ 2 + 12 * ε) := by
+  let n : ℝ := Fintype.card V
+  let δ := 2 * T / K
+  have hn : 0 < n := lt_of_le_of_lt (by positivity) large
+  have hc := mul_pos hε hn
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
+    (T := T) (D := (vertexOverlap 3 (R + 1) : ℝ))
+    (edgeDev := fun s => deviation (vecScoreEvent vec (· ∈ s)) (ε * n))
+    hC (by positivity) hε large hCost
+    (fun hs => measureReal_deviation_vecScoreEvent_le hloop h3 hsupp hs hc)
+  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
+      (he : ω ∉ deviation (vecScoreEvent vec p) (ε * n)) :
+      12 * ({e | p (vecScore vec ω e)}.ncard : ℝ) ≤ n * (18 / T ^ 2 + 12 * ε) :=
+    (twelve_mul_ncard_vecScore_tail_le hloop h3 hunit hT hp he).trans_eq (by dsimp [n]; ring)
+  refine ⟨ω, fun i hi => ⟨(hmid i hi).1, ?_⟩,
+    tail (· < -T) (fun x hx => by rw [abs_of_neg (by linarith)]; linarith) hlo, ?_⟩
+  · refine (ncard_lt_of_notMem_deviation (hmid i hi).2).trans_le (add_le_add ?_ le_rfl)
+    have hδ : 0 ≤ δ := by positivity
+    refine (Finset.sum_le_sum fun e _ =>
+      measureReal_window_le (hunit e) (-T + i * δ) hδ).trans_eq ?_
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, card_edges_eq hloop h3]
+  · exact tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhi
+
 /-- **A good matching sample from a mean bound on local unit edge vectors.** Let `G` be a loopless
 cubic multigraph (parallel edges allowed) with a matching `M : Set E` and unit edge vectors
 `vec : E → EuclideanSpace ℝ V` vanishing outside `closedBall G.toSimpleGraph v (R + 1)` around
@@ -407,9 +453,7 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
   set c : ℝ := ε * h
   have hcpos : 0 < c := mul_pos hε hhpos
   have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have hE : (Fintype.card E : ℝ) = 3 / 2 * h := card_edges_eq hloop h3
   let grid (i : ℕ) : ℝ := -T + i * δ
-  let winEv (i : ℕ) : E → Set (V → ℝ) := vecScoreEvent vec fun x => grid i ≤ x ∧ x < grid i + δ
   let badCost (i : ℕ) : Set (V → ℝ) :=
     deviation (unmatchedVecStraddleEvent G M vec (grid i)) c ∪
       deviation (pairAnyVecEvent G M vec (grid i)) c ∪
@@ -425,37 +469,26 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
     refine ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add hS hA)) hB)).trans_eq ?_
     ring
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
-    (T := T) (ε := ε) (K := K) (D := D) (C := 4) (costDev := badCost)
-    (edgeDev := fun s => deviation (vecScoreEvent vec (· ∈ s)) c)
-    (by norm_num) (by positivity) hε (lt_of_le_of_lt (by
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_vecScore_grid_sample hloop h3 hunit hsupp hT hε
+    (K := K) (C := 4) (costDev := badCost) (by norm_num) (lt_of_le_of_lt (by
       gcongr
       linarith) large) hCost_le
-    (fun hs => measureReal_deviation_vecScoreEvent_le hloop h3 hsupp hs hcpos)
   set B : ℝ := h * matchingBoundOfMean μ T ε K
   have hB1 : h * (18 / T ^ 2 + 12 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_left _ _) hhpos.le
   have hB2 : h * (μ + 18 * δ / √(2 * π) + 15 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_right _ _) hhpos.le
-  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
-      (hdev : ω ∉ deviation (vecScoreEvent vec p) c) :
-      12 * ({e | p (vecScore vec ω e)}.ncard : ℝ) ≤ B := by
-    refine (twelve_mul_ncard_vecScore_tail_le hloop h3 hunit hT hp hdev).trans ?_
-    dsimp [c, h] at hB1 ⊢
-    linarith
   have htop_eq : -T + K * δ = T := by
     dsimp [δ]; field_simp; ring
   refine Multigraph.exists_width_le_of_matching_edgeScore hloop h3 hM (vecScore vec ω)
-    hδpos K (a := -T) (B := B)
-    (tail (· < -T) (fun x hx => by rw [abs_of_neg (by linarith)]; linarith) hlo)
-    (by rw [htop_eq]; exact tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhi) ?_
+    hδpos K (a := -T) (B := B) (hlo.trans hB1) (by rw [htop_eq]; exact hhi.trans hB1) ?_
   intro i hi
   have hthr : -T + ((i : ℝ) + 1) * δ = grid i + δ := by dsimp [grid]; ring
   rw [hthr]
   have hS := ncard_lt_of_notMem_deviation fun h => (hmid i hi).1 (Or.inl (Or.inl h))
   have hA := ncard_lt_of_notMem_deviation fun h => (hmid i hi).1 (Or.inl (Or.inr h))
   have hB := ncard_lt_of_notMem_deviation fun h => (hmid i hi).1 (Or.inr h)
-  have hW := ncard_lt_of_notMem_deviation (hmid i hi).2
+  have hW := (hmid i hi).2
   have hS_eq : {v | ω ∈ unmatchedVecStraddleEvent G M vec (grid i) v} =
       {v | v ∉ G.matchedVertices M ∧ G.EdgeStraddles (vecScore vec ω) (grid i) v} := by
     ext v
@@ -471,12 +504,8 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
   rw [hS_eq] at hS
   rw [hA_eq] at hA
   rw [hB_eq] at hB
-  change ∑ e, P.real (winEv i e) + c >
-    ({e | grid i ≤ vecScore vec ω e ∧ vecScore vec ω e < grid i + δ}.ncard : ℝ) at hW
-  have hWmean : ∑ e, P.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
-    refine (Finset.sum_le_sum fun e _ =>
-      measureReal_window_le (hunit e) (grid i) hδpos.le).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hE]
+  change ({e | grid i ≤ vecScore vec ω e ∧ vecScore vec ω e < grid i + δ}.ncard : ℝ) <
+    3 / 2 * h * (δ / √(2 * π)) + c at hW
   have hEm := hmean (grid i)
   change (G.matchingCost M (vecScore vec ω) (grid i) : ℝ) +
     12 * ({e | grid i ≤ vecScore vec ω e ∧ vecScore vec ω e < grid i + δ}.ncard : ℝ) ≤ B
